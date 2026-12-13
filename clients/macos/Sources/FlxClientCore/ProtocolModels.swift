@@ -1,0 +1,231 @@
+// SPDX-License-Identifier: Apache-2.0
+
+import Foundation
+
+/// Recursive JSON value matching `serde_json::Value` in `flx-daemon`.
+public enum JSONValue: Codable, Equatable, Sendable {
+    case null
+    case bool(Bool)
+    case int(Int64)
+    case double(Double)
+    case string(String)
+    case array([JSONValue])
+    case object([String: JSONValue])
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.singleValueContainer()
+        if container.decodeNil() {
+            self = .null
+        } else if let boolVal = try? container.decode(Bool.self) {
+            self = .bool(boolVal)
+        } else if let intVal = try? container.decode(Int64.self) {
+            self = .int(intVal)
+        } else if let doubleVal = try? container.decode(Double.self) {
+            self = .double(doubleVal)
+        } else if let strVal = try? container.decode(String.self) {
+            self = .string(strVal)
+        } else if let arrVal = try? container.decode([JSONValue].self) {
+            self = .array(arrVal)
+        } else if let objVal = try? container.decode([String: JSONValue].self) {
+            self = .object(objVal)
+        } else {
+            throw DecodingError.dataCorruptedError(
+                in: container,
+                debugDescription: "Unsupported JSON value"
+            )
+        }
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.singleValueContainer()
+        switch self {
+        case .null:
+            try container.encodeNil()
+        case .bool(let v):
+            try container.encode(v)
+        case .int(let v):
+            try container.encode(v)
+        case .double(let v):
+            try container.encode(v)
+        case .string(let v):
+            try container.encode(v)
+        case .array(let v):
+            try container.encode(v)
+        case .object(let v):
+            try container.encode(v)
+        }
+    }
+
+    public func decode<T: Decodable>(_ type: T.Type) -> T? {
+        guard let data = try? JSONEncoder().encode(self) else { return nil }
+        return try? JSONDecoder().decode(type, from: data)
+    }
+
+    public subscript(key: String) -> JSONValue? {
+        guard case .object(let dict) = self else { return nil }
+        return dict[key]
+    }
+
+    public var stringValue: String? {
+        if case .string(let s) = self { return s }
+        return nil
+    }
+
+    public var uint64Value: UInt64? {
+        switch self {
+        case .int(let i) where i >= 0: return UInt64(i)
+        case .double(let d) where d >= 0: return UInt64(d)
+        default: return nil
+        }
+    }
+
+    public var boolValue: Bool? {
+        if case .bool(let b) = self { return b }
+        return nil
+    }
+}
+
+/// Machine-stable response status codes matching `flx_i18n::ResponseCode`.
+public enum ResponseCode: String, Codable, Equatable, Sendable {
+    case ok = "OK"
+    case approvalRequired = "APPROVAL_REQUIRED"
+    case pinnedByAntiSelfLockout = "PINNED_BY_ANTI_SELF_LOCKOUT"
+    case rollbackTriggered = "ROLLBACK_TRIGGERED"
+    case unauthorized = "UNAUTHORIZED"
+    case invalidArgument = "INVALID_ARGUMENT"
+    case daemonUnreachable = "DAEMON_UNREACHABLE"
+    case notFound = "NOT_FOUND"
+    case conflict = "CONFLICT"
+    case internalError = "INTERNAL_ERROR"
+}
+
+/// Writing direction matching `flx_i18n::TextDirection`.
+public enum TextDirection: String, Codable, Equatable, Sendable {
+    case ltr
+    case rtl
+}
+
+/// Routing mode matching `flx_core::RoutingMode`.
+public enum RoutingMode: String, Codable, CaseIterable, Equatable, Sendable, Identifiable {
+    case rule
+    case global
+    case direct
+
+    public var id: String { rawValue }
+}
+
+/// Tri-state theme preference matching `flx_core::ThemeMode`.
+/// Persisted strictly as `system | light | dark`, never overwritten by derived appearance.
+public enum ThemePreference: String, Codable, CaseIterable, Equatable, Sendable, Identifiable {
+    case system
+    case light
+    case dark
+
+    public var id: String { rawValue }
+}
+
+/// Runtime-derived appearance matching `flx_core::EffectiveTheme`.
+public enum EffectiveAppearance: String, Codable, Equatable, Sendable {
+    case light
+    case dark
+}
+
+/// JSON-RPC 2.0 request envelope sent over local 0600 UDS.
+public struct RpcRequest: Codable, Equatable, Sendable {
+    public let jsonrpc: String
+    public let id: JSONValue
+    public let method: String
+    public let params: JSONValue
+    public let token: String?
+    public let locale: String?
+
+    public init(
+        id: Int64 = 1,
+        method: String,
+        params: JSONValue = .object([:]),
+        token: String?,
+        locale: String?
+    ) {
+        self.jsonrpc = "2.0"
+        self.id = .int(id)
+        self.method = method
+        self.params = params
+        self.token = token
+        self.locale = locale
+    }
+}
+
+/// Dual-layer response envelope returned by `flx-daemon`.
+/// Machine-stable layer: `ok`, `code`, `stepId`, `retryable`, `facts`, `activeLocale`, `direction`, `messageKey`, `params`.
+/// Human presentation layer: `message`, `nextAction`, `diagnostic`.
+public struct ResponseEnvelope: Codable, Equatable, Sendable {
+    public let ok: Bool
+    public let code: ResponseCode
+    public let stepId: String?
+    public let retryable: Bool
+    public let facts: JSONValue
+    public let activeLocale: String
+    public let direction: TextDirection
+    public let messageKey: String
+    public let params: [String: String]
+    public let message: String
+    public let nextAction: String?
+    public let diagnostic: String?
+
+    enum CodingKeys: String, CodingKey {
+        case ok
+        case code
+        case stepId = "step_id"
+        case retryable
+        case facts
+        case activeLocale = "active_locale"
+        case direction
+        case messageKey = "message_key"
+        case params
+        case message
+        case nextAction = "next_action"
+        case diagnostic
+    }
+
+    public init(
+        ok: Bool,
+        code: ResponseCode,
+        stepId: String?,
+        retryable: Bool,
+        facts: JSONValue,
+        activeLocale: String,
+        direction: TextDirection,
+        messageKey: String,
+        params: [String: String],
+        message: String,
+        nextAction: String?,
+        diagnostic: String?
+    ) {
+        self.ok = ok
+        self.code = code
+        self.stepId = stepId
+        self.retryable = retryable
+        self.facts = facts
+        self.activeLocale = activeLocale
+        self.direction = direction
+        self.messageKey = messageKey
+        self.params = params
+        self.message = message
+        self.nextAction = nextAction
+        self.diagnostic = diagnostic
+    }
+}
+
+/// JSON-RPC 2.0 response wrapper matching `flx_daemon::protocol::RpcResponse`.
+public struct RpcResponse: Codable, Equatable, Sendable {
+    public let jsonrpc: String
+    public let id: JSONValue
+    public let result: ResponseEnvelope
+}
+
+/// Localized triplet returned inside diagnostic steps & advice.
+public struct LocalizedTriplet: Codable, Equatable, Sendable {
+    public let key: String
+    public let params: [String: String]
+    public let localized: String
+}

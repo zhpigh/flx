@@ -1,0 +1,287 @@
+// SPDX-License-Identifier: Apache-2.0
+
+import Foundation
+
+/// Metadata for one entry in `locales/manifest.json` (200 global languages).
+public struct GlobalLocaleEntry: Codable, Equatable, Sendable, Identifiable {
+    public let code: String
+    public let endonym: String
+    public let englishName: String
+    public let dir: TextDirection
+    public let fallback: [String]
+    public let tier: String
+    public let packFile: String?
+
+    public var id: String { code }
+
+    enum CodingKeys: String, CodingKey {
+        case code
+        case endonym
+        case englishName = "english_name"
+        case dir
+        case fallback
+        case tier
+        case packFile = "pack_file"
+    }
+}
+
+/// Root schema of `locales/manifest.json`.
+public struct LocaleManifest: Codable, Equatable, Sendable {
+    public let schemaVersion: Int
+    public let defaultLocale: String
+    public let sourcePack: String
+    public let locales: [GlobalLocaleEntry]
+
+    enum CodingKeys: String, CodingKey {
+        case schemaVersion = "schema_version"
+        case defaultLocale = "default_locale"
+        case sourcePack = "source_pack"
+        case locales
+    }
+}
+
+/// Manages the 200-locale manifest, on-demand loading of all 26 Tier-1/2 JSON packs,
+/// explicit BCP-47 fallback chains, RTL detection, and `{var}` named interpolation.
+public final class GlobalLocaleStore: ObservableObject {
+    public static let storageKey = "flx.localePreference"
+
+    @Published public private(set) var preference: String
+    @Published public private(set) var systemDetectedLocale: String
+    @Published public private(set) var entries: [GlobalLocaleEntry] = []
+    @Published public private(set) var loadedPacks: [String: [String: String]] = [:]
+
+    private let localesDir: URL?
+    private let defaults: UserDefaults
+    private var entryIndex: [String: GlobalLocaleEntry] = [:]
+
+    public init(
+        localesDirectory: URL? = nil,
+        defaults: UserDefaults = .standard,
+        preferredLanguages: [String]? = nil
+    ) {
+        self.defaults = defaults
+        self.localesDir = localesDirectory ?? Self.discoverLocalesDirectory()
+        self.systemDetectedLocale = BCP47Resolver.detectSystemLocale(
+            preferredLanguages: preferredLanguages ?? Locale.preferredLanguages
+        )
+
+        if let saved = defaults.string(forKey: Self.storageKey),
+           !saved.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            self.preference = saved.lowercased() == "system"
+                ? "system"
+                : (BCP47Resolver.canonicalize(saved) ?? "system")
+        } else {
+            self.preference = "system"
+        }
+
+        loadManifest()
+        _ = loadPackIfAvailable(code: "en")
+        _ = ensureActivePacksLoaded()
+    }
+
+    public var requestedLocale: String {
+        if preference.lowercased() == "system" || preference.isEmpty {
+            return systemDetectedLocale
+        }
+        return BCP47Resolver.canonicalize(preference) ?? "en"
+    }
+
+    public var activeLocale: String {
+        for tag in fallbackChain(for: requestedLocale) {
+            if loadPackIfAvailable(code: tag) {
+                return tag
+            }
+        }
+        return "en"
+    }
+
+    public var direction: TextDirection {
+        direction(for: requestedLocale)
+    }
+
+    public func setPreference(_ raw: String) {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        let normalized: String
+        if trimmed.isEmpty || trimmed.lowercased() == "system" {
+            normalized = "system"
+        } else if let canon = BCP47Resolver.canonicalize(trimmed) {
+            normalized = canon
+        } else {
+            return
+        }
+        guard preference != normalized else { return }
+        preference = normalized
+        defaults.set(normalized, forKey: Self.storageKey)
+        _ = ensureActivePacksLoaded()
+    }
+
+    public func entry(for tag: String) -> GlobalLocaleEntry? {
+        guard let canon = BCP47Resolver.canonicalize(tag) else { return nil }
+        if let exact = entryIndex[canon.lowercased()] {
+            return exact
+        }
+        let primary = String(canon.split(separator: "-").first ?? "")
+        return entryIndex[primary.lowercased()]
+    }
+
+    public var detectedSystemEndonym: String {
+        entry(for: systemDetectedLocale)?.endonym ?? systemDetectedLocale
+    }
+
+    public func searchLocales(query: String) -> [GlobalLocaleEntry] {
+        let needle = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        if needle.isEmpty { return entries }
+        return entries.filter { item in
+            item.endonym.lowercased().contains(needle)
+                || item.englishName.lowercased().contains(needle)
+                || item.code.lowercased().contains(needle)
+        }
+    }
+
+    public func fallbackChain(for tag: String) -> [String] {
+        let canon = BCP47Resolver.canonicalize(tag)
+        let manifestEntry = canon.flatMap { entryIndex[$0.lowercased()] }
+        return BCP47Resolver.fallbackChain(for: tag, manifestEntry: manifestEntry)
+    }
+
+    public func direction(for tag: String) -> TextDirection {
+        BCP47Resolver.direction(for: tag, manifestEntry: entry(for: tag))
+    }
+
+    public func translate(
+        key: String,
+        params: [String: String] = [:],
+        locale overrideLocale: String? = nil
+    ) -> String {
+        let target = overrideLocale ?? requestedLocale
+        let chain = fallbackChain(for: target)
+        for tag in chain {
+            if loadPackIfAvailable(code: tag), let template = loadedPacks[tag]?[key] {
+                return BCP47Resolver.interpolate(template, params: params)
+            }
+        }
+        if let enTemplate = loadedPacks["en"]?[key] {
+            return BCP47Resolver.interpolate(enTemplate, params: params)
+        }
+        return UiCopyCatalog.translate(key: key, chain: chain, params: params)
+    }
+
+    public func renderEnvelopeMessage(_ envelope: ResponseEnvelope) -> String {
+        if envelope.activeLocale.lowercased() == activeLocale.lowercased()
+            && !envelope.message.isEmpty {
+            return envelope.message
+        }
+        let resolved = translate(key: envelope.messageKey, params: envelope.params)
+        return resolved == envelope.messageKey ? envelope.message : resolved
+    }
+
+    public func ui(_ key: String, params: [String: String] = [:]) -> String {
+        UiCopyCatalog.translate(key: key, chain: fallbackChain(for: requestedLocale), params: params)
+    }
+
+    @discardableResult
+    public func loadAllBundledPacks() -> [String] {
+        var loaded: [String] = []
+        for entry in entries where entry.packFile != nil {
+            if loadPackIfAvailable(code: entry.code) {
+                loaded.append(entry.code)
+            }
+        }
+        return loaded.sorted()
+    }
+
+    public func registerPack(code: String, dictionary: [String: String]) {
+        guard let canon = BCP47Resolver.canonicalize(code) else { return }
+        loadedPacks[canon] = dictionary
+    }
+
+    @discardableResult
+    public func loadPackIfAvailable(code: String) -> Bool {
+        if loadedPacks[code] != nil { return true }
+        guard let dir = localesDir else { return false }
+        let fileURL = dir.appendingPathComponent("\(code).json")
+        guard let data = try? Data(contentsOf: fileURL),
+              let dict = try? JSONDecoder().decode([String: String].self, from: data) else {
+            return false
+        }
+        loadedPacks[code] = dict
+        return true
+    }
+
+    public static func interpolate(_ template: String, params: [String: String]) -> String {
+        BCP47Resolver.interpolate(template, params: params)
+    }
+
+    public static func canonicalizeBCP47(_ input: String) -> String? {
+        BCP47Resolver.canonicalize(input)
+    }
+
+    private func ensureActivePacksLoaded() -> Bool {
+        var foundAny = false
+        for tag in fallbackChain(for: requestedLocale) {
+            if loadPackIfAvailable(code: tag) { foundAny = true }
+        }
+        return foundAny
+    }
+
+    private func loadManifest() {
+        guard let dir = localesDir else {
+            entries = Self.minimalFallbackEntries()
+            rebuildIndex()
+            return
+        }
+        let manifestURL = dir.appendingPathComponent("manifest.json")
+        guard let data = try? Data(contentsOf: manifestURL),
+              let manifest = try? JSONDecoder().decode(LocaleManifest.self, from: data) else {
+            entries = Self.minimalFallbackEntries()
+            rebuildIndex()
+            return
+        }
+        entries = manifest.locales
+        rebuildIndex()
+    }
+
+    private func rebuildIndex() {
+        entryIndex = Dictionary(uniqueKeysWithValues: entries.map { ($0.code.lowercased(), $0) })
+    }
+
+    public static func discoverLocalesDirectory() -> URL? {
+        let fm = FileManager.default
+        if let envDir = ProcessInfo.processInfo.environment["FLX_LOCALES_DIR"] {
+            let url = URL(fileURLWithPath: envDir, isDirectory: true)
+            if fm.fileExists(atPath: url.appendingPathComponent("manifest.json").path) {
+                return url
+            }
+        }
+        if let resURL = Bundle.main.resourceURL?.appendingPathComponent("locales", isDirectory: true),
+           fm.fileExists(atPath: resURL.appendingPathComponent("manifest.json").path) {
+            return resURL
+        }
+        let anchors: [URL] = [
+            URL(fileURLWithPath: fm.currentDirectoryPath, isDirectory: true),
+            URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+        ]
+        for anchor in anchors {
+            var cursor = anchor
+            for _ in 0..<8 {
+                let candidate = cursor.appendingPathComponent("locales", isDirectory: true)
+                if fm.fileExists(atPath: candidate.appendingPathComponent("manifest.json").path) {
+                    return candidate
+                }
+                let parent = cursor.deletingLastPathComponent()
+                if parent.path == cursor.path { break }
+                cursor = parent
+            }
+        }
+        return nil
+    }
+
+    private static func minimalFallbackEntries() -> [GlobalLocaleEntry] {
+        [
+            GlobalLocaleEntry(code: "en", endonym: "English", englishName: "English", dir: .ltr, fallback: ["en"], tier: "builtin", packFile: "locales/en.json"),
+            GlobalLocaleEntry(code: "zh-Hans", endonym: "简体中文", englishName: "Chinese (Simplified)", dir: .ltr, fallback: ["en"], tier: "builtin", packFile: "locales/zh-Hans.json"),
+            GlobalLocaleEntry(code: "zh-Hant", endonym: "繁體中文", englishName: "Chinese (Traditional)", dir: .ltr, fallback: ["en"], tier: "external_pack", packFile: "locales/zh-Hant.json"),
+            GlobalLocaleEntry(code: "ar", endonym: "العربية", englishName: "Arabic", dir: .rtl, fallback: ["en"], tier: "external_pack", packFile: "locales/ar.json")
+        ]
+    }
+}
