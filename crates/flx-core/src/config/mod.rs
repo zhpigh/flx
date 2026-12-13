@@ -1,5 +1,8 @@
 pub mod import;
+pub mod legacy;
+pub mod surge;
 pub mod uri;
+pub mod wg_quick;
 
 use std::collections::BTreeMap;
 use std::fs;
@@ -156,9 +159,19 @@ pub enum OutboundProtocol {
     Tailscale,
     EasyTier,
     ZeroTier,
+    NetBird,
+    Nebula,
+    L2tpIpsec,
+    Pptp,
+    SoftEther,
 }
 
 impl OutboundProtocol {
+    /// Returns true if this protocol relies on legacy/weak cryptography and requires an explicit upgrade warning.
+    pub const fn is_legacy_weak_crypto(self) -> bool {
+        matches!(self, Self::L2tpIpsec | Self::Pptp | Self::SoftEther)
+    }
+
     pub const fn as_str(self) -> &'static str {
         match self {
             Self::Direct => "direct",
@@ -187,6 +200,11 @@ impl OutboundProtocol {
             Self::Tailscale => "tailscale",
             Self::EasyTier => "easytier",
             Self::ZeroTier => "zerotier",
+            Self::NetBird => "netbird",
+            Self::Nebula => "nebula",
+            Self::L2tpIpsec => "l2tp_ipsec",
+            Self::Pptp => "pptp",
+            Self::SoftEther => "softether",
         }
     }
 }

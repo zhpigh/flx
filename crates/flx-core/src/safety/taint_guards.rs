@@ -1,6 +1,11 @@
+use std::collections::BTreeMap;
+
+use flx_i18n::{MessageKey, ResponseCode};
+
 use crate::config::{OutboundNode, RoutingMode};
 use crate::plane::PlaneContext;
 use crate::safety::engine::{ChangeOutcome, ControlPlane};
+use crate::safety::state::{bump_version, record_audit_with_context};
 use crate::safety::{Actor, GuardrailError, Snapshot, StatusView};
 
 impl ControlPlane {
@@ -213,5 +218,45 @@ impl ControlPlane {
                 .await);
         }
         self.revoke_isolated_proxy(actor, proxy_id, reason).await
+    }
+
+    /// Record an audited subsystem mutation (e.g., `mesh.expose`) under the authoritative
+    /// `ControlPlane` monotonic `state_version` and five-plane audit ledger (L-008).
+    pub async fn record_audited_mutation(
+        &self,
+        actor: &Actor,
+        stage: &str,
+        reason: &str,
+        after_detail: String,
+        ctx: &PlaneContext,
+    ) -> Result<u64, GuardrailError> {
+        if ctx.trust.is_untrusted() {
+            return Err(self
+                .reject_untrusted_action(
+                    actor,
+                    stage,
+                    reason,
+                    "untrusted_external cannot perform audited subsystem mutation",
+                    ctx,
+                )
+                .await);
+        }
+        let mut st = self.inner.write().await;
+        bump_version(&mut st);
+        record_audit_with_context(
+            &mut st,
+            stage,
+            ResponseCode::Ok,
+            0,
+            actor,
+            reason,
+            None,
+            None,
+            Some(after_detail),
+            MessageKey::StatusConnected,
+            BTreeMap::new(),
+            ctx,
+        );
+        Ok(st.state_version)
     }
 }

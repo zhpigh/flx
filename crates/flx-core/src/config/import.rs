@@ -2,43 +2,104 @@ use std::collections::BTreeMap;
 
 use serde_json::Value;
 
+use crate::config::legacy::{
+    ImportReport, MAX_IMPORT_PAYLOAD_BYTES, detect_legacy_warnings, is_legacy_vpn_descriptor,
+    parse_legacy_vpn_descriptor,
+};
+use crate::config::surge::{is_surge_or_shadowrocket_conf, parse_surge_conf};
 use crate::config::uri::{decode_base64_flexible, parse_share_uri};
+use crate::config::wg_quick::{is_wg_quick_conf, parse_wg_quick_report};
 use crate::config::{ConfigError, OutboundNode, OutboundProtocol};
 
-/// Lossless importer supporting:
-/// - Single or multi-line share URIs (`vless://`, `hysteria2://`, `ss://`, `trojan://`, `socks5://`, `http://`)
+/// Lossless importer returning a full `ImportReport` (nodes, rules, proxy groups, wg-quick metadata,
+/// and explicit `LegacyWeakCryptoWarning` warnings).
+/// Supports:
+/// - Single or multi-line share URIs (`vless://`, `hysteria2://`, `ss://`, `trojan://`, `socks5://`, `http://`, `snell://`, `l2tp://`, `pptp://`, `softether://`)
 /// - Base64-encoded subscription bundles
 /// - Sing-box JSON (`{"outbounds": [...]}`)
 /// - Clash YAML (`proxies:` list in block or inline flow syntax)
-pub fn import_nodes(raw: &str) -> Result<Vec<OutboundNode>, ConfigError> {
+/// - Shadowrocket / Surge `.conf` (`[General]`, `[Proxy]`, `[Proxy Group]`, `[Rule]`)
+/// - WireGuard `wg-quick .conf` (`[Interface]`, `[Peer]`)
+/// - Legacy VPN descriptors (`[L2TP/IPsec]`, `[PPTP]`, `[SoftEther]`) with explicit weak-crypto warnings
+pub fn import_with_report(raw: &str) -> Result<ImportReport, ConfigError> {
+    if raw.len() > MAX_IMPORT_PAYLOAD_BYTES {
+        return Err(ConfigError::ParseError(
+            "import payload exceeds 1 MiB limit".to_string(),
+        ));
+    }
     let trimmed = raw.trim();
     if trimmed.is_empty() {
         return Err(ConfigError::ParseError("empty import payload".to_string()));
     }
 
+    if is_wg_quick_conf(trimmed) {
+        return parse_wg_quick_report(trimmed);
+    }
+
+    if is_surge_or_shadowrocket_conf(trimmed) {
+        return parse_surge_conf(trimmed);
+    }
+
+    if is_legacy_vpn_descriptor(trimmed) {
+        return parse_legacy_vpn_descriptor(trimmed);
+    }
+
     if trimmed.starts_with('{') || trimmed.starts_with('[') {
-        return parse_singbox_json(trimmed);
+        let nodes = parse_singbox_json(trimmed)?;
+        let legacy_warnings = detect_legacy_warnings(&nodes);
+        return Ok(ImportReport {
+            format: "singbox_json".to_string(),
+            nodes,
+            legacy_warnings,
+            ..Default::default()
+        });
     }
 
     if trimmed.contains("proxies:") {
-        return parse_clash_yaml(trimmed);
+        let nodes = parse_clash_yaml(trimmed)?;
+        let legacy_warnings = detect_legacy_warnings(&nodes);
+        return Ok(ImportReport {
+            format: "clash_yaml".to_string(),
+            nodes,
+            legacy_warnings,
+            ..Default::default()
+        });
     }
 
     // Try direct share URIs line-by-line
     if trimmed.contains("://") {
-        return parse_uri_lines(trimmed);
+        let nodes = parse_uri_lines(trimmed)?;
+        let legacy_warnings = detect_legacy_warnings(&nodes);
+        return Ok(ImportReport {
+            format: "share_uri".to_string(),
+            nodes,
+            legacy_warnings,
+            ..Default::default()
+        });
     }
 
     // Try base64-encoded subscription payload
     if let Some(decoded) = decode_base64_flexible(trimmed)
         && decoded.contains("://")
     {
-        return parse_uri_lines(&decoded);
+        let nodes = parse_uri_lines(&decoded)?;
+        let legacy_warnings = detect_legacy_warnings(&nodes);
+        return Ok(ImportReport {
+            format: "base64_subscription".to_string(),
+            nodes,
+            legacy_warnings,
+            ..Default::default()
+        });
     }
 
     Err(ConfigError::ParseError(
-        "unrecognized import format (expected share URI, Clash YAML, or Sing-box JSON)".to_string(),
+        "unrecognized import format (expected share URI, Clash YAML, Sing-box JSON, Surge/Shadowrocket .conf, wg-quick .conf, or legacy VPN descriptor)".to_string(),
     ))
+}
+
+/// Lossless importer returning all parsed `OutboundNode`s across every supported ecosystem format.
+pub fn import_nodes(raw: &str) -> Result<Vec<OutboundNode>, ConfigError> {
+    Ok(import_with_report(raw)?.nodes)
 }
 
 fn parse_uri_lines(text: &str) -> Result<Vec<OutboundNode>, ConfigError> {
@@ -269,6 +330,10 @@ fn map_protocol_name(kind: &str) -> Option<OutboundProtocol> {
         "anytls" => Some(OutboundProtocol::AnyTls),
         "masque" => Some(OutboundProtocol::Masque),
         "chain" => Some(OutboundProtocol::Chain),
+        "snell" => Some(OutboundProtocol::Snell),
+        "l2tp" | "l2tp_ipsec" | "l2tp-ipsec" => Some(OutboundProtocol::L2tpIpsec),
+        "pptp" => Some(OutboundProtocol::Pptp),
+        "softether" => Some(OutboundProtocol::SoftEther),
         _ => None,
     }
 }

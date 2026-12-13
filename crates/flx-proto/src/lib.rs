@@ -111,6 +111,11 @@ pub fn protocol_capabilities() -> ProtocolCapabilities {
             "tailscale".into(),
             "easytier".into(),
             "zerotier".into(),
+            "netbird".into(),
+            "nebula".into(),
+            "l2tp_ipsec_legacy_warn".into(),
+            "pptp_legacy_warn".into(),
+            "softether_legacy_warn".into(),
         ],
         transports: vec![
             "tcp".into(),
@@ -138,6 +143,10 @@ pub fn protocol_capabilities() -> ProtocolCapabilities {
             "multi_hop_chain".into(),
             "ss2022_replay_guard".into(),
             "orthogonal_p2p_mesh".into(),
+            "universal_zero_account_mesh".into(),
+            "one_click_self_heal".into(),
+            "post_quantum_kex_hybrid".into(),
+            "intent_routing".into(),
             "bounded_script_sandbox".into(),
         ],
     }
