@@ -4,26 +4,26 @@
   "gates": {
     "g1": {
       "passed": true,
-      "totalRawBytes": 112188,
-      "totalRawKb": 109.56,
-      "totalGzipBytes": 26830,
-      "totalGzipKb": 26.2,
+      "totalRawBytes": 118807,
+      "totalRawKb": 116.02,
+      "totalGzipBytes": 28093,
+      "totalGzipKb": 27.43,
       "limitKb": 300,
       "breakdown": [
         {
           "file": "app.js",
-          "rawBytes": 50020,
-          "gzipBytes": 10368
+          "rawBytes": 50817,
+          "gzipBytes": 10551
         },
         {
           "file": "i18n.js",
-          "rawBytes": 27964,
-          "gzipBytes": 7837
+          "rawBytes": 28716,
+          "gzipBytes": 8012
         },
         {
           "file": "index.html",
-          "rawBytes": 2285,
-          "gzipBytes": 948
+          "rawBytes": 2470,
+          "gzipBytes": 1031
         },
         {
           "file": "qr.js",
@@ -37,8 +37,8 @@
         },
         {
           "file": "styles.css",
-          "rawBytes": 21562,
-          "gzipBytes": 4100
+          "rawBytes": 26447,
+          "gzipBytes": 4922
         }
       ]
     },
@@ -72,34 +72,39 @@
       "passed": true,
       "mutationsOnEquivalentUpdate": 0,
       "runningAnimationsAtRest": 0,
-      "idleDiff3sDarkPct": 0,
-      "idleDiff3sLightPct": 0,
+      "idleDiffByThemePct": {
+        "dark": 0,
+        "light": 0,
+        "midnight": 0,
+        "warm-paper": 0,
+        "high-contrast": 0
+      },
       "failures": []
     },
     "g7": {
       "passed": true,
-      "totalBytes": 286889,
-      "totalKb": 280.2,
+      "totalBytes": 288849,
+      "totalKb": 282.1,
       "screenshots": [
         {
           "file": "01-router-800-dark-de.png",
-          "bytes": 52601
+          "bytes": 52924
         },
         {
           "file": "02-router-800-light-zh-empty-lease.png",
-          "bytes": 50138
+          "bytes": 50579
         },
         {
           "file": "03-router-1280-dark-en-diagnostics.png",
-          "bytes": 56053
+          "bytes": 56220
         },
         {
           "file": "04-router-800-dark-ar-rtl-lang-popover.png",
-          "bytes": 68914
+          "bytes": 69409
         },
         {
           "file": "05-router-800-dark-lan-push.png",
-          "bytes": 59183
+          "bytes": 59717
         }
       ]
     }
