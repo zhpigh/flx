@@ -10,6 +10,19 @@ use crate::safety::engine::ControlPlane;
 use crate::safety::state::{preempt_ai_state, prune_expired_leases, record_audit, unix_now_ms};
 use crate::safety::{Actor, AuditEntry, GuardrailError, TempRuleLease};
 
+/// Maximum allowed TTL for ephemeral AI leases and isolated local proxies (24 hours).
+pub const MAX_TTL_SECS: u64 = 86_400;
+
+fn validate_ttl(ttl: Duration) -> Result<(), GuardrailError> {
+    if ttl.is_zero() || ttl > Duration::from_secs(MAX_TTL_SECS) {
+        return Err(GuardrailError::invalid_argument(
+            "ttl_secs",
+            "ttl must be > 0 and <= 86400 seconds",
+        ));
+    }
+    Ok(())
+}
+
 impl ControlPlane {
     /// Add an ephemeral TTL-scoped rule to the overlay (never mutates permanent profile).
     /// Guardrail 1: rejects any AI rule matching Anti-Self-Lockout pins.
@@ -22,6 +35,7 @@ impl ControlPlane {
         reason: &str,
     ) -> Result<(u64, TempRuleLease), GuardrailError> {
         let started = Instant::now();
+        validate_ttl(ttl)?;
         let mut st = self.inner.write().await;
         prune_expired_leases(&mut st);
 
@@ -47,6 +61,7 @@ impl ControlPlane {
         let lease_id = format!("lease_{}", st.next_seq);
         st.next_seq += 1;
         let now_ms = unix_now_ms();
+        let ttl_ms = u64::try_from(ttl.as_millis()).unwrap_or(u64::MAX);
         let lease = TempRuleLease {
             lease_id: lease_id.clone(),
             rule: RouteRule {
@@ -57,7 +72,7 @@ impl ControlPlane {
             actor_id: actor.actor_id(),
             reason: redact_sensitive(reason),
             created_at_ms: now_ms,
-            expires_at_ms: now_ms.saturating_add(ttl.as_millis() as u64),
+            expires_at_ms: now_ms.saturating_add(ttl_ms),
         };
         st.overlay_leases.push(lease.clone());
         st.state_version += 1;
@@ -133,6 +148,7 @@ impl ControlPlane {
         reason: &str,
     ) -> Result<(u64, IsolatedProxyInfo), GuardrailError> {
         let started = Instant::now();
+        validate_ttl(ttl)?;
         let (proxy_id, node) = {
             let mut st = self.inner.write().await;
             let node = st
@@ -227,18 +243,26 @@ impl ControlPlane {
         locale_override: Option<&str>,
         probe_timeout: Duration,
     ) -> Result<DiagnoseReport, GuardrailError> {
-        let (mode, primary, fake_ip, nodes, rules, locale_pref, catalog) = {
+        let (mode, primary, fake_ip, nodes, ai_overlay, base_rules, locale_pref, catalog) = {
             let mut st = self.inner.write().await;
             prune_expired_leases(&mut st);
-            let mut combined_rules: Vec<RouteRule> =
-                st.overlay_leases.iter().map(|l| l.rule.clone()).collect();
-            combined_rules.extend(st.base_rules.clone());
+            let mut ai_overlay = Vec::new();
+            let mut base_rules = Vec::new();
+            for lease in &st.overlay_leases {
+                if lease.actor_id.starts_with("ai:") {
+                    ai_overlay.push(lease.rule.clone());
+                } else {
+                    base_rules.push(lease.rule.clone());
+                }
+            }
+            base_rules.extend(st.base_rules.clone());
             (
                 st.profile.mode,
                 st.profile.selected_outbound.clone(),
                 st.profile.fake_ip,
                 st.profile.nodes.clone(),
-                combined_rules,
+                ai_overlay,
+                base_rules,
                 locale_override
                     .map(String::from)
                     .unwrap_or_else(|| st.profile.locale.clone()),
@@ -246,7 +270,7 @@ impl ControlPlane {
             )
         };
 
-        let engine = RoutingEngine::compile(&rules, &primary);
+        let engine = RoutingEngine::compile_with_overlay(&ai_overlay, &base_rules, &primary);
         let mut pool_copy = self.inner.read().await.fake_ip_pool.clone();
         let ctx = DiagnoseContext {
             mode,

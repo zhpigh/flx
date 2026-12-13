@@ -1,7 +1,13 @@
+use std::fs;
+use std::net::IpAddr;
 use std::time::Duration;
 
+use flx_core::config::uri::parse_share_uri;
 use flx_core::outbound::{HttpConnectOutbound, Outbound, Socks5Outbound, TargetAddr};
-use flx_core::{Actor, ChangeOutcome, ControlPlane, Profile, RoutingMode, RuleExpr};
+use flx_core::{
+    Actor, ChangeOutcome, ControlPlane, Profile, RouteQuery, RouteRule, RoutingEngine, RoutingMode,
+    RuleExpr, ThemeMode,
+};
 use flx_i18n::ResponseCode;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
@@ -209,4 +215,172 @@ async fn isolated_proxy_real_loopback_http_connect_socks5_and_ttl_release() {
     assert!(TcpStream::connect(&proxy_info.listen_addr).await.is_err());
 
     echo_task.abort();
+}
+
+#[tokio::test]
+async fn regression_p1_1_not_and_combinators_cannot_bypass_anti_self_lockout_or_routing() {
+    let cp = ControlPlane::default();
+    let ai = Actor::Ai("agent-bypass".to_string());
+
+    for bad_expr in [
+        RuleExpr::Not(Box::new(RuleExpr::DomainExact("nonpinned.example".into()))),
+        RuleExpr::And(vec![
+            RuleExpr::Not(Box::new(RuleExpr::DomainExact("a.example".into()))),
+            RuleExpr::Not(Box::new(RuleExpr::DomainExact("b.example".into()))),
+        ]),
+        RuleExpr::IpCidr("127.42.0.0/16".into()),
+    ] {
+        let err = cp
+            .add_temp_rule(
+                &ai,
+                bad_expr,
+                "reject".into(),
+                Duration::from_secs(30),
+                "bypass",
+            )
+            .await
+            .unwrap_err();
+        assert_eq!(err.code, ResponseCode::PinnedByAntiSelfLockout);
+    }
+
+    // Benign scoped negation that never matches pinned targets MUST still be allowed
+    let benign = RuleExpr::And(vec![
+        RuleExpr::DomainSuffix("example.org".into()),
+        RuleExpr::Not(Box::new(RuleExpr::DomainExact("skip.example.org".into()))),
+    ]);
+    assert!(
+        cp.add_temp_rule(&ai, benign, "direct".into(), Duration::from_secs(30), "ok")
+            .await
+            .is_ok()
+    );
+
+    // Defense-in-depth in RoutingEngine: AI overlay rules NEVER match pinned domains or loopback
+    let malicious_overlay = vec![RouteRule {
+        id: "ai_not_all".into(),
+        expr: RuleExpr::Not(Box::new(RuleExpr::DomainExact("nonpinned.example".into()))),
+        outbound: "reject".into(),
+    }];
+    let engine = RoutingEngine::compile_with_overlay(&malicious_overlay, &[], "direct");
+    let d_llm = engine.resolve(
+        RoutingMode::Rule,
+        "direct",
+        &RouteQuery {
+            domain: Some("api.openai.com".into()),
+            ip: None,
+        },
+    );
+    assert_eq!(d_llm.outbound, "direct");
+    let d_loop = engine.resolve(
+        RoutingMode::Rule,
+        "direct",
+        &RouteQuery {
+            domain: None,
+            ip: Some("127.0.0.1".parse::<IpAddr>().unwrap()),
+        },
+    );
+    assert_eq!(d_loop.outbound, "direct");
+    let d_other = engine.resolve(
+        RoutingMode::Rule,
+        "direct",
+        &RouteQuery {
+            domain: Some("other.example".into()),
+            ip: None,
+        },
+    );
+    assert_eq!(d_other.outbound, "reject");
+}
+
+#[tokio::test]
+async fn regression_p1_2_human_preemption_and_disk_isolation_under_pending_2pc() {
+    let tmp = std::env::temp_dir().join(format!("flx-p1-2-reg-{}.json", std::process::id()));
+    let _ = fs::remove_file(&tmp);
+
+    let ai = Actor::Ai("agent-2pc".into());
+    let human = Actor::Human("owner".into());
+
+    // (A) AI proposes global -> human.preempt -> immediately restores rule and never drifts
+    let cp_a = ControlPlane::new(Profile::default(), Duration::from_millis(200));
+    cp_a.propose_mode_switch(&ai, RoutingMode::Global, "ai switch")
+        .await
+        .unwrap();
+    assert_eq!(cp_a.status().await.mode, RoutingMode::Global);
+    let (_, preempted) = cp_a.human_preempt("owner", "take back").await;
+    assert_eq!(preempted, 1);
+    assert_eq!(cp_a.status().await.mode, RoutingMode::Rule);
+    assert!(cp_a.status().await.pending_tx.is_none());
+    tokio::time::sleep(Duration::from_millis(260)).await;
+    assert_eq!(cp_a.status().await.mode, RoutingMode::Rule);
+
+    // (B) AI proposes global -> human node.select -> disk profile.json remains rule
+    let cp_b = ControlPlane::new(Profile::default(), Duration::from_secs(5));
+    cp_b.set_profile_path(tmp.clone()).await;
+    cp_b.propose_mode_switch(&ai, RoutingMode::Global, "ai switch")
+        .await
+        .unwrap();
+    cp_b.propose_select_node(&human, "direct", "human node pick")
+        .await
+        .unwrap();
+    assert_eq!(cp_b.status().await.mode, RoutingMode::Rule);
+    let on_disk_b = Profile::load_from_file(&tmp).unwrap();
+    assert_eq!(on_disk_b.mode, RoutingMode::Rule);
+
+    // (C) AI proposes global -> import_nodes & set_preferences -> disk profile.json stays rule
+    cp_b.propose_mode_switch(&ai, RoutingMode::Global, "ai switch 2")
+        .await
+        .unwrap();
+    let imported = parse_share_uri("socks5://127.0.0.1:1080#s1").unwrap();
+    cp_b.import_nodes(&human, vec![imported], "import during 2pc")
+        .await;
+    cp_b.set_preferences(&human, Some("dark"), None, "prefs during 2pc")
+        .await
+        .unwrap();
+    let on_disk_c = Profile::load_from_file(&tmp).unwrap();
+    assert_eq!(on_disk_c.mode, RoutingMode::Rule);
+    assert_eq!(on_disk_c.theme, ThemeMode::Dark);
+    assert!(on_disk_c.nodes.iter().any(|n| n.name == "s1"));
+
+    let _ = fs::remove_file(&tmp);
+}
+
+#[tokio::test]
+async fn regression_p2_bounded_ttl_deterministic_revoke_and_http_431() {
+    let cp = ControlPlane::default();
+    let ai = Actor::Ai("agent-p2".into());
+
+    for bad_ttl in [Duration::from_secs(0), Duration::from_secs(86_401)] {
+        let e1 = cp
+            .add_temp_rule(
+                &ai,
+                RuleExpr::DomainExact("a.example".into()),
+                "direct".into(),
+                bad_ttl,
+                "bad",
+            )
+            .await
+            .unwrap_err();
+        assert_eq!(e1.code, ResponseCode::InvalidArgument);
+        let e2 = cp
+            .create_isolated_proxy(&ai, "direct", bad_ttl, "bad")
+            .await
+            .unwrap_err();
+        assert_eq!(e2.code, ResponseCode::InvalidArgument);
+    }
+
+    // Oversized HTTP header (> 16 KB without \r\n\r\n) returns HTTP 431, and revoke releases port immediately
+    let (_, info) = cp
+        .create_isolated_proxy(&ai, "direct", Duration::from_secs(30), "http 431 test")
+        .await
+        .unwrap();
+    let mut sock = TcpStream::connect(&info.listen_addr).await.unwrap();
+    let junk = vec![b'A'; 17_000];
+    sock.write_all(&junk).await.unwrap();
+    let mut resp = [0u8; 32];
+    let n = sock.read(&mut resp).await.unwrap();
+    assert!(String::from_utf8_lossy(&resp[..n]).starts_with("HTTP/1.1 431"));
+    drop(sock);
+
+    cp.revoke_isolated_proxy(&ai, &info.proxy_id, "done")
+        .await
+        .unwrap();
+    assert!(TcpStream::connect(&info.listen_addr).await.is_err());
 }

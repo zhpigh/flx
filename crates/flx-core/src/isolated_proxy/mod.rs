@@ -1,4 +1,5 @@
 use std::collections::BTreeMap;
+use std::io::{Error, ErrorKind};
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -7,9 +8,12 @@ use serde::{Deserialize, Serialize};
 use tokio::io::{AsyncReadExt, AsyncWriteExt, copy_bidirectional};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::{RwLock, oneshot};
+use tokio::task::JoinHandle;
 
 use crate::config::uri::split_host_port;
 use crate::outbound::{Outbound, TargetAddr};
+
+const MAX_ISOLATED_PROXY_TTL_SECS: u64 = 86_400;
 
 /// Public descriptor for an active AI-isolated local proxy port (`127.0.0.1:0`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -26,6 +30,7 @@ pub struct IsolatedProxyInfo {
 struct ActiveProxyEntry {
     info: IsolatedProxyInfo,
     shutdown_tx: Option<oneshot::Sender<()>>,
+    join: Option<JoinHandle<()>>,
 }
 
 /// Manages TTL-scoped isolated local proxy listeners bound to `127.0.0.1:0`
@@ -49,10 +54,18 @@ impl IsolatedProxyManager {
         reason: String,
         ttl: Duration,
     ) -> Result<IsolatedProxyInfo, std::io::Error> {
+        if ttl.is_zero() || ttl > Duration::from_secs(MAX_ISOLATED_PROXY_TTL_SECS) {
+            return Err(Error::new(
+                ErrorKind::InvalidInput,
+                "ttl must be > 0 and <= 86400 seconds",
+            ));
+        }
+
         let listener = TcpListener::bind(("127.0.0.1", 0)).await?;
         let local_addr = listener.local_addr()?;
         let now_ms = unix_now_ms();
-        let expires_at_ms = now_ms.saturating_add(ttl.as_millis() as u64);
+        let ttl_ms = u64::try_from(ttl.as_millis()).unwrap_or(u64::MAX);
+        let expires_at_ms = now_ms.saturating_add(ttl_ms);
 
         let info = IsolatedProxyInfo {
             proxy_id: proxy_id.clone(),
@@ -64,20 +77,9 @@ impl IsolatedProxyManager {
         };
 
         let (shutdown_tx, mut shutdown_rx) = oneshot::channel::<()>();
-        {
-            let mut guard = self.entries.write().await;
-            guard.insert(
-                proxy_id.clone(),
-                ActiveProxyEntry {
-                    info: info.clone(),
-                    shutdown_tx: Some(shutdown_tx),
-                },
-            );
-        }
-
         let entries_ref = Arc::clone(&self.entries);
         let id_clone = proxy_id.clone();
-        tokio::spawn(async move {
+        let join = tokio::spawn(async move {
             let sleep = tokio::time::sleep(ttl);
             tokio::pin!(sleep);
 
@@ -109,6 +111,18 @@ impl IsolatedProxyManager {
             guard.remove(&id_clone);
         });
 
+        {
+            let mut guard = self.entries.write().await;
+            guard.insert(
+                proxy_id,
+                ActiveProxyEntry {
+                    info: info.clone(),
+                    shutdown_tx: Some(shutdown_tx),
+                    join: Some(join),
+                },
+            );
+        }
+
         Ok(info)
     }
 
@@ -118,12 +132,18 @@ impl IsolatedProxyManager {
         guard.values().map(|e| e.info.clone()).collect()
     }
 
-    /// Revoke and close an isolated proxy listener immediately.
+    /// Revoke and deterministically await listener release for an isolated proxy.
     pub async fn revoke(&self, proxy_id: &str) -> bool {
-        let mut guard = self.entries.write().await;
-        if let Some(mut entry) = guard.remove(proxy_id) {
+        let removed = {
+            let mut guard = self.entries.write().await;
+            guard.remove(proxy_id)
+        };
+        if let Some(mut entry) = removed {
             if let Some(tx) = entry.shutdown_tx.take() {
                 let _ = tx.send(());
+            }
+            if let Some(join) = entry.join.take() {
+                let _ = join.await;
             }
             true
         } else {
@@ -131,13 +151,19 @@ impl IsolatedProxyManager {
         }
     }
 
-    /// Gracefully stop all active isolated proxies (called on daemon shutdown).
+    /// Gracefully stop all active isolated proxies and await deterministic socket release.
     pub async fn shutdown_all(&self) -> usize {
-        let mut guard = self.entries.write().await;
-        let count = guard.len();
-        for (_, mut entry) in std::mem::take(&mut *guard) {
+        let entries = {
+            let mut guard = self.entries.write().await;
+            std::mem::take(&mut *guard)
+        };
+        let count = entries.len();
+        for (_, mut entry) in entries {
             if let Some(tx) = entry.shutdown_tx.take() {
                 let _ = tx.send(());
+            }
+            if let Some(join) = entry.join.take() {
+                let _ = join.await;
             }
         }
         count
@@ -245,6 +271,12 @@ async fn handle_http(mut client: TcpStream, outbound: Arc<dyn Outbound>) -> std:
         if buf.ends_with(b"\r\n\r\n") {
             break;
         }
+    }
+    if !buf.ends_with(b"\r\n\r\n") {
+        let _ = client
+            .write_all(b"HTTP/1.1 431 Request Header Fields Too Large\r\n\r\n")
+            .await;
+        return Ok(());
     }
 
     let head = String::from_utf8_lossy(&buf);

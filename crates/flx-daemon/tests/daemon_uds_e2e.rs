@@ -153,7 +153,15 @@ async fn uds_daemon_full_lifecycle_auth_guardrails_and_clean_shutdown() {
     assert!(audit.ok);
     assert!(!audit.facts["entries"].as_array().unwrap().is_empty());
 
-    // 11. Graceful shutdown removes socket & token files cleanly
+    // 11. CapabilityToken Debug output MUST redact secret
+    let dbg = format!(
+        "{:?}",
+        flx_daemon::CapabilityToken::from_fixed("super_secret_tok".into(), Duration::from_secs(60))
+    );
+    assert!(!dbg.contains("super_secret_tok"));
+    assert!(dbg.contains("[REDACTED]"));
+
+    // 12. Graceful shutdown removes socket & token files cleanly
     handle.shutdown().await;
     assert!(!sock_path.exists());
     assert!(!token_path.exists());

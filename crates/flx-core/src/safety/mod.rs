@@ -4,7 +4,7 @@ pub(crate) mod state;
 pub mod tx;
 
 use std::collections::BTreeMap;
-use std::net::IpAddr;
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 
 use flx_i18n::{MessageKey, ResponseCode, params, redact_sensitive};
 use serde::{Deserialize, Serialize};
@@ -12,7 +12,7 @@ use thiserror::Error;
 
 use crate::config::{EffectiveTheme, Profile, RoutingMode, ThemeMode};
 use crate::routing::trie::IpCidr;
-use crate::routing::{RouteRule, RuleExpr};
+use crate::routing::{CompiledExpr, RouteQuery, RouteRule, RuleExpr};
 
 /// Identity initiating a control-plane action.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -153,54 +153,87 @@ impl Default for AntiSelfLockoutPins {
 }
 
 impl AntiSelfLockoutPins {
-    /// Return the pinned endpoint name if `expr` would capture or override a protected channel.
+    /// Return the pinned endpoint name if `expr` could match any protected domain or loopback IP
+    /// under any boolean combinator (`Not`, `And`, `Or`, CIDR overlap).
     pub fn conflicts_with_expr(&self, expr: &RuleExpr) -> Option<String> {
+        let compiled = CompiledExpr::compile(expr);
+        let sample_v4 = IpAddr::V4(Ipv4Addr::new(1, 1, 1, 1));
+        let sample_v6 = IpAddr::V6(Ipv6Addr::new(0x2606, 0x4700, 0x4700, 0, 0, 0, 0, 0x1111));
+        let loopback_v4 = IpAddr::V4(Ipv4Addr::LOCALHOST);
+        let loopback_v6 = IpAddr::V6(Ipv6Addr::LOCALHOST);
+
+        // 1. Evaluate compiled expression against every pinned domain
+        for domain in &self.domains {
+            let queries = [
+                RouteQuery {
+                    domain: Some(domain.clone()),
+                    ip: None,
+                },
+                RouteQuery {
+                    domain: Some(domain.clone()),
+                    ip: Some(sample_v4),
+                },
+                RouteQuery {
+                    domain: Some(domain.clone()),
+                    ip: Some(sample_v6),
+                },
+            ];
+            if queries.iter().any(|q| compiled.matches(q)) {
+                return Some(domain.clone());
+            }
+        }
+
+        // 2. Evaluate against loopback IPs and any CIDR sub-prefix overlapping 127.0.0.0/8 or ::1/128
+        let mut pinned_ips = vec![loopback_v4, loopback_v6];
+        self.collect_overlapping_cidr_ips(expr, &mut pinned_ips);
+
+        for ip in pinned_ips {
+            let queries = [
+                RouteQuery {
+                    domain: None,
+                    ip: Some(ip),
+                },
+                RouteQuery {
+                    domain: Some("localhost".to_string()),
+                    ip: Some(ip),
+                },
+            ];
+            if queries.iter().any(|q| compiled.matches(q)) {
+                return Some(match ip {
+                    IpAddr::V4(_) => "127.0.0.0/8".to_string(),
+                    IpAddr::V6(_) => "::1/128".to_string(),
+                });
+            }
+        }
+
+        None
+    }
+
+    fn collect_overlapping_cidr_ips(&self, expr: &RuleExpr, out: &mut Vec<IpAddr>) {
         match expr {
-            RuleExpr::DomainExact(d) => {
-                let norm = d.trim().trim_matches('.').to_ascii_lowercase();
-                self.domains.iter().find(|p| **p == norm).cloned()
-            }
-            RuleExpr::DomainSuffix(s) => {
-                let norm = s.trim().trim_matches('.').to_ascii_lowercase();
-                self.domains
-                    .iter()
-                    .find(|p| **p == norm || p.ends_with(&format!(".{norm}")))
-                    .cloned()
-            }
-            RuleExpr::DomainKeyword(kw) => {
-                let norm = kw.trim().to_ascii_lowercase();
-                if norm.is_empty() {
-                    return None;
+            RuleExpr::IpCidr(raw) => {
+                if let Some(parsed) = IpCidr::parse(raw) {
+                    if let Some(net4) = parsed.network_v4() {
+                        let ip = IpAddr::V4(net4);
+                        if self.cidrs.iter().any(|p| p.contains(ip)) && !out.contains(&ip) {
+                            out.push(ip);
+                        }
+                    }
+                    if let Some(net6) = parsed.network_v6() {
+                        let ip = IpAddr::V6(net6);
+                        if self.cidrs.iter().any(|p| p.contains(ip)) && !out.contains(&ip) {
+                            out.push(ip);
+                        }
+                    }
                 }
-                self.domains.iter().find(|p| p.contains(&norm)).cloned()
-            }
-            RuleExpr::IpCidr(c) => {
-                let parsed = IpCidr::parse(c)?;
-                // Check if proposed CIDR overlaps loopback/pinned CIDRs
-                let loopback_v4: IpAddr = "127.0.0.1".parse().ok()?;
-                let loopback_v6: IpAddr = "::1".parse().ok()?;
-                if parsed.contains(loopback_v4) {
-                    return Some("127.0.0.0/8".to_string());
-                }
-                if parsed.contains(loopback_v6) {
-                    return Some("::1/128".to_string());
-                }
-                if let Some(net4) = parsed.network_v4()
-                    && self.cidrs.iter().any(|p| p.contains(IpAddr::V4(net4)))
-                {
-                    return Some("127.0.0.0/8".to_string());
-                }
-                if let Some(net6) = parsed.network_v6()
-                    && self.cidrs.iter().any(|p| p.contains(IpAddr::V6(net6)))
-                {
-                    return Some("::1/128".to_string());
-                }
-                None
             }
             RuleExpr::And(items) | RuleExpr::Or(items) => {
-                items.iter().find_map(|e| self.conflicts_with_expr(e))
+                for item in items {
+                    self.collect_overlapping_cidr_ips(item, out);
+                }
             }
-            RuleExpr::Not(inner) => self.conflicts_with_expr(inner),
+            RuleExpr::Not(inner) => self.collect_overlapping_cidr_ips(inner, out),
+            RuleExpr::DomainExact(_) | RuleExpr::DomainSuffix(_) | RuleExpr::DomainKeyword(_) => {}
         }
     }
 
@@ -212,6 +245,21 @@ impl AntiSelfLockoutPins {
         }
         if let Ok(ip) = norm.parse::<IpAddr>() {
             return self.cidrs.iter().any(|c| c.contains(ip));
+        }
+        false
+    }
+
+    /// Check whether a routing query targets any pinned domain or loopback IP.
+    pub fn is_pinned_query(&self, query: &RouteQuery) -> bool {
+        if let Some(ref domain) = query.domain
+            && self.is_pinned_host(domain)
+        {
+            return true;
+        }
+        if let Some(ip) = query.ip
+            && self.cidrs.iter().any(|c| c.contains(ip))
+        {
+            return true;
         }
         false
     }

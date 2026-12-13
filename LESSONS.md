@@ -38,3 +38,17 @@ A living ledger of hard-won operational and engineering lessons.
 - **Evidence**: `crates/flx-i18n/src/macos_locale.rs`, `scripts/bench-stage1.sh`.
 - **Seen**: 1× (2026-12-14)
 - **Status**: Active (guarded by `scripts/bench-stage1.sh`)
+
+### L-005: Evaluate compiled `RuleExpr` against pinned endpoints — never recurse syntactically through `Not`
+- **Rule**: Guardrail validation (`AntiSelfLockoutPins::conflicts_with_expr`) MUST compile `RuleExpr` and evaluate it against every pinned domain and loopback IP/CIDR, and `RoutingEngine::resolve` MUST enforce defense-in-depth so AI overlay rules can never match pinned endpoints.
+- **Reason**: Syntactically recursing `RuleExpr::Not(inner) => conflicts_with_expr(inner)` inverted negation semantics, allowing `Not(DomainExact("nonpinned.example"))` to bypass the Anti-Self-Lockout guardrail and block `api.openai.com` and `127.0.0.1`.
+- **Evidence**: Independent PR #2 audit (`ctx_09f1bdb6b85b`); regression test `regression_p1_1_not_and_combinators_cannot_bypass_anti_self_lockout_or_routing` in `crates/flx-core/tests/safety_and_proxy_e2e.rs`.
+- **Seen**: 1× (2026-12-14)
+- **Status**: Guarded by unit & routing defense-in-depth tests
+
+### L-006: Restore pre-2PC snapshot on human preemption and never persist unconfirmed 2PC state to disk
+- **Rule**: `preempt_ai_state` MUST restore `mode`/`selected_outbound` from `tx.snapshot_id` before clearing `pending_tx`; high-impact human mutations MUST preempt and read baseline inside a single write lock; `persist_if_configured` MUST write the confirmed snapshot's `mode`/`selected_outbound` whenever `pending_tx.is_some()`.
+- **Reason**: Clearing `pending_tx` without rolling back locked unconfirmed AI mutations permanently, and saving `st.profile` during a pending 2PC window leaked unconfirmed AI mode changes to `profile.json`.
+- **Evidence**: Independent PR #2 audit (`ctx_09f1bdb6b85b`); regression test `regression_p1_2_human_preemption_and_disk_isolation_under_pending_2pc` in `crates/flx-core/tests/safety_and_proxy_e2e.rs`.
+- **Seen**: 1× (2026-12-14)
+- **Status**: Guarded by regression tests in `safety_and_proxy_e2e.rs`

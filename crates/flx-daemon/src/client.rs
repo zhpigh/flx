@@ -26,11 +26,21 @@ impl DaemonClient {
     }
 
     pub async fn call(&self, method: &str, req_params: Value) -> ResponseEnvelope {
+        self.call_with_locale(method, req_params, None).await
+    }
+
+    pub async fn call_with_locale(
+        &self,
+        method: &str,
+        req_params: Value,
+        locale_override: Option<String>,
+    ) -> ResponseEnvelope {
+        let effective_locale = locale_override.or_else(|| self.locale.clone());
         let stream = match UnixStream::connect(&self.socket_path).await {
             Ok(s) => s,
             Err(err) => {
                 let catalog = LocaleCatalog::new();
-                let loc = self.locale.as_deref().unwrap_or("system");
+                let loc = effective_locale.as_deref().unwrap_or("system");
                 let sock_s = self.socket_path.display().to_string();
                 return ResponseEnvelope::build(
                     &catalog,
@@ -57,7 +67,7 @@ impl DaemonClient {
             method: method.to_string(),
             params: req_params,
             token: Some(self.token.clone()),
-            locale: self.locale.clone(),
+            locale: effective_locale,
         };
 
         let (reader, mut writer) = stream.into_split();

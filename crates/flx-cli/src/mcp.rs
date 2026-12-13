@@ -26,7 +26,7 @@ impl McpBackend {
         locale: Option<String>,
     ) -> ResponseEnvelope {
         match self {
-            Self::Daemon(client) => client.call(method, req_params).await,
+            Self::Daemon(client) => client.call_with_locale(method, req_params, locale).await,
             Self::Embedded(cp) => {
                 let req = RpcRequest {
                     jsonrpc: "2.0".to_string(),
@@ -110,10 +110,7 @@ pub async fn run_mcp_stdio(
             }),
             "tools/call" => {
                 let tool_name = params_val.get("name").and_then(Value::as_str).unwrap_or("");
-                let args = params_val
-                    .get("arguments")
-                    .cloned()
-                    .unwrap_or_else(|| json!({}));
+                let args = normalize_tool_args(params_val.get("arguments"));
                 let env = call_tool(&backend, tool_name, &args, locale_override.as_deref()).await;
                 let summary = format_tool_text(&env);
                 json!({
@@ -169,22 +166,10 @@ async fn call_tool(
                     )
                     .await
             } else {
-                let mut p = args.clone();
-                if let Some(obj) = p.as_object_mut() {
-                    obj.insert("actor_kind".into(), json!("ai"));
-                    obj.insert("actor_id".into(), json!("mcp"));
-                }
-                backend.rpc("mode.set", p, loc).await
+                backend.rpc("mode.set", with_ai_actor(args), loc).await
             }
         }
-        "flx_select_node" => {
-            let mut p = args.clone();
-            if let Some(obj) = p.as_object_mut() {
-                obj.insert("actor_kind".into(), json!("ai"));
-                obj.insert("actor_id".into(), json!("mcp"));
-            }
-            backend.rpc("node.select", p, loc).await
-        }
+        "flx_select_node" => backend.rpc("node.select", with_ai_actor(args), loc).await,
         "flx_add_temp_rule" => {
             let match_type = args
                 .get("match_type")
@@ -220,23 +205,30 @@ async fn call_tool(
                 .await
         }
         "flx_create_isolated_proxy" => {
-            let mut p = args.clone();
-            if let Some(obj) = p.as_object_mut() {
-                obj.insert("actor_kind".into(), json!("ai"));
-                obj.insert("actor_id".into(), json!("mcp"));
-            }
-            backend.rpc("isolated_proxy.create", p, loc).await
+            backend
+                .rpc("isolated_proxy.create", with_ai_actor(args), loc)
+                .await
         }
-        "flx_rollback" => {
-            let mut p = args.clone();
-            if let Some(obj) = p.as_object_mut() {
-                obj.insert("actor_kind".into(), json!("ai"));
-                obj.insert("actor_id".into(), json!("mcp"));
-            }
-            backend.rpc("rollback", p, loc).await
-        }
+        "flx_rollback" => backend.rpc("rollback", with_ai_actor(args), loc).await,
         other => invalid_tool_arg("tool", other, loc.as_deref().unwrap_or("system")),
     }
+}
+
+fn normalize_tool_args(raw: Option<&Value>) -> Value {
+    match raw {
+        Some(Value::Object(map)) => Value::Object(map.clone()),
+        _ => json!({}),
+    }
+}
+
+fn with_ai_actor(args: &Value) -> Value {
+    let mut map = match args {
+        Value::Object(m) => m.clone(),
+        _ => serde_json::Map::new(),
+    };
+    map.insert("actor_kind".to_string(), json!("ai"));
+    map.insert("actor_id".to_string(), json!("mcp"));
+    Value::Object(map)
 }
 
 async fn probe_target(args: &Value, locale_pref: &str) -> ResponseEnvelope {

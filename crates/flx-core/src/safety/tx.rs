@@ -19,8 +19,7 @@ impl ControlPlane {
         target_mode: RoutingMode,
         reason: &str,
     ) -> Result<ChangeOutcome, GuardrailError> {
-        let selected = self.inner.read().await.profile.selected_outbound.clone();
-        self.apply_high_impact_change(actor, target_mode, selected, reason, "mode_switch")
+        self.apply_high_impact_change(actor, Some(target_mode), None, reason, "mode_switch")
             .await
     }
 
@@ -30,22 +29,21 @@ impl ControlPlane {
         node_name: &str,
         reason: &str,
     ) -> Result<ChangeOutcome, GuardrailError> {
-        let mode = {
-            let st = self.inner.read().await;
-            if !st.profile.nodes.iter().any(|n| n.name == node_name) {
-                return Err(GuardrailError::not_found(node_name));
-            }
-            st.profile.mode
-        };
-        self.apply_high_impact_change(actor, mode, node_name.to_string(), reason, "select_node")
-            .await
+        self.apply_high_impact_change(
+            actor,
+            None,
+            Some(node_name.to_string()),
+            reason,
+            "select_node",
+        )
+        .await
     }
 
     async fn apply_high_impact_change(
         &self,
         actor: &Actor,
-        target_mode: RoutingMode,
-        target_outbound: String,
+        mode_change: Option<RoutingMode>,
+        outbound_change: Option<String>,
         reason: &str,
         stage: &str,
     ) -> Result<ChangeOutcome, GuardrailError> {
@@ -53,27 +51,37 @@ impl ControlPlane {
         let mut st = self.inner.write().await;
         prune_expired_leases(&mut st);
 
-        let before = format!(
-            "mode={},outbound={}",
-            st.profile.mode.as_str(),
-            st.profile.selected_outbound
-        );
-        let after = format!("mode={},outbound={target_outbound}", target_mode.as_str());
-
-        let snap_id = format!("snap_{}", st.next_seq);
-        st.next_seq += 1;
-        let snapshot = Snapshot {
-            snapshot_id: snap_id.clone(),
-            state_version: st.state_version,
-            created_at_ms: unix_now_ms(),
-            mode: st.profile.mode,
-            selected_outbound: st.profile.selected_outbound.clone(),
-            profile: st.profile.clone(),
-        };
-        st.snapshots.push(snapshot);
+        if let Some(ref node_name) = outbound_change
+            && !st.profile.nodes.iter().any(|n| n.name == *node_name)
+        {
+            return Err(GuardrailError::not_found(node_name));
+        }
 
         if actor.is_human() {
+            // Preempt & restore any unconfirmed AI 2PC state BEFORE reading baseline or snapshotting
             let preempted = preempt_ai_state(&mut st, actor, reason);
+            let target_mode = mode_change.unwrap_or(st.profile.mode);
+            let target_outbound =
+                outbound_change.unwrap_or_else(|| st.profile.selected_outbound.clone());
+            let before = format!(
+                "mode={},outbound={}",
+                st.profile.mode.as_str(),
+                st.profile.selected_outbound
+            );
+            let after = format!("mode={},outbound={target_outbound}", target_mode.as_str());
+
+            let snap_id = format!("snap_{}", st.next_seq);
+            st.next_seq += 1;
+            let snapshot = Snapshot {
+                snapshot_id: snap_id.clone(),
+                state_version: st.state_version,
+                created_at_ms: unix_now_ms(),
+                mode: st.profile.mode,
+                selected_outbound: st.profile.selected_outbound.clone(),
+                profile: st.profile.clone(),
+            };
+            st.snapshots.push(snapshot);
+
             st.profile.mode = target_mode;
             st.profile.selected_outbound = target_outbound.clone();
             st.state_version += 1;
@@ -115,10 +123,33 @@ impl ControlPlane {
             ));
         }
 
+        let target_mode = mode_change.unwrap_or(st.profile.mode);
+        let target_outbound =
+            outbound_change.unwrap_or_else(|| st.profile.selected_outbound.clone());
+        let before = format!(
+            "mode={},outbound={}",
+            st.profile.mode.as_str(),
+            st.profile.selected_outbound
+        );
+        let after = format!("mode={},outbound={target_outbound}", target_mode.as_str());
+
+        let snap_id = format!("snap_{}", st.next_seq);
+        st.next_seq += 1;
+        let snapshot = Snapshot {
+            snapshot_id: snap_id.clone(),
+            state_version: st.state_version,
+            created_at_ms: unix_now_ms(),
+            mode: st.profile.mode,
+            selected_outbound: st.profile.selected_outbound.clone(),
+            profile: st.profile.clone(),
+        };
+        st.snapshots.push(snapshot);
+
         let tx_id = format!("tx_{}", st.next_seq);
         st.next_seq += 1;
         let window = st.confirm_window;
-        let deadline_ms = unix_now_ms().saturating_add(window.as_millis() as u64);
+        let deadline_ms =
+            unix_now_ms().saturating_add(u64::try_from(window.as_millis()).unwrap_or(u64::MAX));
         let before_mode = st.profile.mode.as_str().to_string();
 
         st.profile.mode = target_mode;

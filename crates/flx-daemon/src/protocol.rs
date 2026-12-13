@@ -37,10 +37,19 @@ impl RpcResponse {
 }
 
 /// Short-lived capability token validator with constant-time comparison.
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub struct CapabilityToken {
     secret: String,
     expires_at: Instant,
+}
+
+impl std::fmt::Debug for CapabilityToken {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("CapabilityToken")
+            .field("secret", &"[REDACTED]")
+            .field("expires_at", &self.expires_at)
+            .finish()
+    }
 }
 
 impl CapabilityToken {

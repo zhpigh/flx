@@ -53,6 +53,7 @@ pub(crate) fn preempt_ai_state(st: &mut ControlPlaneState, actor: &Actor, reason
     st.overlay_leases.retain(|l| !l.actor_id.starts_with("ai:"));
     preempted += before - st.overlay_leases.len();
 
+    let mut restored_snap: Option<String> = None;
     if st
         .pending_tx
         .as_ref()
@@ -61,7 +62,18 @@ pub(crate) fn preempt_ai_state(st: &mut ControlPlaneState, actor: &Actor, reason
         if let Some(cancel) = st.pending_cancel.take() {
             let _ = cancel.send(());
         }
-        st.pending_tx = None;
+        if let Some(tx) = st.pending_tx.take() {
+            if let Some(snap) = st
+                .snapshots
+                .iter()
+                .find(|s| s.snapshot_id == tx.snapshot_id)
+                .cloned()
+            {
+                st.profile.mode = snap.mode;
+                st.profile.selected_outbound = snap.selected_outbound;
+            }
+            restored_snap = Some(tx.snapshot_id);
+        }
         preempted += 1;
     }
 
@@ -74,9 +86,13 @@ pub(crate) fn preempt_ai_state(st: &mut ControlPlaneState, actor: &Actor, reason
             0,
             actor,
             reason,
+            restored_snap,
             None,
-            None,
-            Some(format!("preempted={preempted}")),
+            Some(format!(
+                "preempted={preempted},mode={},outbound={}",
+                st.profile.mode.as_str(),
+                st.profile.selected_outbound
+            )),
             MessageKey::AuditHumanPreemption,
             params(&[("count", &count_s)]),
         );
@@ -84,8 +100,23 @@ pub(crate) fn preempt_ai_state(st: &mut ControlPlaneState, actor: &Actor, reason
     preempted
 }
 
+/// Persist profile to disk, NEVER leaking unconfirmed 2PC `mode`/`selected_outbound`.
 pub(crate) fn persist_if_configured(st: &ControlPlaneState) {
-    if let Some(ref path) = st.profile_path {
+    let Some(ref path) = st.profile_path else {
+        return;
+    };
+    if let Some(ref tx) = st.pending_tx {
+        let mut clean = st.profile.clone();
+        if let Some(snap) = st
+            .snapshots
+            .iter()
+            .find(|s| s.snapshot_id == tx.snapshot_id)
+        {
+            clean.mode = snap.mode;
+            clean.selected_outbound = snap.selected_outbound.clone();
+        }
+        let _ = clean.save_to_file(path);
+    } else {
         let _ = st.profile.save_to_file(path);
     }
 }

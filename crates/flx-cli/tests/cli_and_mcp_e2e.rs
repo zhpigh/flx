@@ -1,6 +1,9 @@
+use std::fs;
 use std::io::{BufRead, BufReader, Write};
 use std::process::{Command, Stdio};
+use std::time::Duration;
 
+use flx_daemon::{DaemonConfig, start_daemon};
 use serde_json::{Value, json};
 use tokio::net::TcpListener;
 
@@ -209,17 +212,21 @@ async fn mcp_stdio_subprocess_full_9_tool_e2e() {
     );
     assert_eq!(rb["result"]["structuredContent"]["facts"]["mode"], "rule");
 
-    // 8. flx_create_isolated_proxy spawns real ephemeral listener
+    // 8. flx_create_isolated_proxy with null arguments MUST normalize & enforce actor=ai:mcp
     let px = send_recv(json!({
         "jsonrpc": "2.0",
         "id": 9,
         "method": "tools/call",
         "params": {
             "name": "flx_create_isolated_proxy",
-            "arguments": { "outbound": "direct", "ttl_secs": 30, "reason": "mcp probe" }
+            "arguments": null
         }
     }));
     assert_eq!(px["result"]["structuredContent"]["code"], "OK");
+    assert_eq!(
+        px["result"]["structuredContent"]["facts"]["proxy"]["actor_id"],
+        "ai:mcp"
+    );
     assert!(
         px["result"]["structuredContent"]["facts"]["proxy"]["listen_addr"]
             .as_str()
@@ -227,9 +234,87 @@ async fn mcp_stdio_subprocess_full_9_tool_e2e() {
             .starts_with("127.0.0.1:")
     );
 
+    // 9. flx_rollback with omitted arguments MUST still execute cleanly as ai:mcp
+    let rb2 = send_recv(json!({
+        "jsonrpc": "2.0",
+        "id": 10,
+        "method": "tools/call",
+        "params": { "name": "flx_rollback" }
+    }));
+    assert_eq!(
+        rb2["result"]["structuredContent"]["code"],
+        "ROLLBACK_TRIGGERED"
+    );
+
     // Clean EOF shutdown
     drop(stdin);
     let status = child.wait().unwrap();
     assert!(status.success());
     accept_task.abort();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn mcp_daemon_backend_forwards_per_tool_locale_override() {
+    let tmp = std::env::temp_dir().join(format!("flx-mcp-daemon-loc-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&tmp);
+    fs::create_dir_all(&tmp).unwrap();
+    let sock_path = tmp.join("flx.sock");
+    let tok_path = tmp.join("flx.token");
+
+    let handle = start_daemon(DaemonConfig {
+        socket_path: sock_path.clone(),
+        token_file: tok_path.clone(),
+        profile_path: None,
+        confirm_window: Duration::from_secs(5),
+        token_ttl: Duration::from_secs(600),
+    })
+    .await
+    .unwrap();
+
+    let mut child = Command::new(flxctl_bin())
+        .args([
+            "--socket",
+            sock_path.to_str().unwrap(),
+            "--token-file",
+            tok_path.to_str().unwrap(),
+            "--locale",
+            "en",
+            "mcp",
+        ])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+
+    let mut stdin = child.stdin.take().unwrap();
+    let stdout = child.stdout.take().unwrap();
+    let mut reader = BufReader::new(stdout);
+
+    let req = json!({
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "tools/call",
+        "params": {
+            "name": "flx_status",
+            "arguments": { "locale": "zh-Hans" }
+        }
+    });
+    writeln!(stdin, "{}", serde_json::to_string(&req).unwrap()).unwrap();
+    stdin.flush().unwrap();
+
+    let mut resp_line = String::new();
+    reader.read_line(&mut resp_line).unwrap();
+    let resp: Value = serde_json::from_str(&resp_line).unwrap();
+    assert_eq!(resp["result"]["structuredContent"]["code"], "OK");
+    assert_eq!(
+        resp["result"]["structuredContent"]["active_locale"],
+        "zh-Hans"
+    );
+
+    drop(stdin);
+    let status = child.wait().unwrap();
+    assert!(status.success());
+    handle.shutdown().await;
+    let _ = fs::remove_dir_all(&tmp);
 }

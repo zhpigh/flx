@@ -6,6 +6,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::config::RoutingMode;
 use crate::routing::trie::{DomainSuffixTrie, IpCidr};
+use crate::safety::AntiSelfLockoutPins;
 
 /// Declarative routing matcher supporting domains, IPv4/IPv6 CIDRs, and boolean combinators.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -51,7 +52,7 @@ pub struct ActiveConnection {
 }
 
 #[derive(Debug, Clone)]
-enum CompiledExpr {
+pub(crate) enum CompiledExpr {
     DomainExact(String),
     DomainSuffix(DomainSuffixTrie),
     DomainKeyword(String),
@@ -63,7 +64,7 @@ enum CompiledExpr {
 }
 
 impl CompiledExpr {
-    fn compile(expr: &RuleExpr) -> Self {
+    pub(crate) fn compile(expr: &RuleExpr) -> Self {
         match expr {
             RuleExpr::DomainExact(d) => {
                 Self::DomainExact(d.trim().trim_matches('.').to_ascii_lowercase())
@@ -81,7 +82,7 @@ impl CompiledExpr {
         }
     }
 
-    fn matches(&self, query: &RouteQuery) -> bool {
+    pub(crate) fn matches(&self, query: &RouteQuery) -> bool {
         match self {
             Self::DomainExact(expected) => query
                 .domain
@@ -106,6 +107,7 @@ struct CompiledRule {
     id: String,
     expr: CompiledExpr,
     outbound: String,
+    is_ai_overlay: bool,
 }
 
 /// Compiled rule engine evaluating `Rule`, `Global`, and `Direct` modes cleanly.
@@ -113,22 +115,43 @@ struct CompiledRule {
 pub struct RoutingEngine {
     rules: Vec<CompiledRule>,
     default_outbound: String,
+    pins: AntiSelfLockoutPins,
 }
 
 impl RoutingEngine {
-    /// Compile rules into an immutable fast-path engine.
+    /// Compile permanent profile rules into an immutable fast-path engine.
     pub fn compile(rules: &[RouteRule], default_outbound: impl Into<String>) -> Self {
-        let compiled = rules
-            .iter()
-            .map(|r| CompiledRule {
+        Self::compile_with_overlay(&[], rules, default_outbound)
+    }
+
+    /// Compile ephemeral AI overlay rules ahead of permanent rules.
+    /// Defense-in-depth: AI overlay rules are never permitted to match pinned anti-self-lockout targets.
+    pub fn compile_with_overlay(
+        ai_overlay_rules: &[RouteRule],
+        base_rules: &[RouteRule],
+        default_outbound: impl Into<String>,
+    ) -> Self {
+        let mut compiled = Vec::with_capacity(ai_overlay_rules.len() + base_rules.len());
+        for r in ai_overlay_rules {
+            compiled.push(CompiledRule {
                 id: r.id.clone(),
                 expr: CompiledExpr::compile(&r.expr),
                 outbound: r.outbound.clone(),
-            })
-            .collect();
+                is_ai_overlay: true,
+            });
+        }
+        for r in base_rules {
+            compiled.push(CompiledRule {
+                id: r.id.clone(),
+                expr: CompiledExpr::compile(&r.expr),
+                outbound: r.outbound.clone(),
+                is_ai_overlay: false,
+            });
+        }
         Self {
             rules: compiled,
             default_outbound: default_outbound.into(),
+            pins: AntiSelfLockoutPins::default(),
         }
     }
 
@@ -149,7 +172,11 @@ impl RoutingEngine {
                 matched_rule: "mode:global".to_string(),
             },
             RoutingMode::Rule => {
+                let query_pinned = self.pins.is_pinned_query(query);
                 for rule in &self.rules {
+                    if rule.is_ai_overlay && query_pinned {
+                        continue;
+                    }
                     if rule.expr.matches(query) {
                         return RouteDecision {
                             outbound: rule.outbound.clone(),
