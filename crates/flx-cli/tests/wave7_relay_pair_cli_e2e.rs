@@ -34,9 +34,12 @@ fn cli_pair_create_inspect_and_negative_controls() {
     assert_eq!(env["step_id"], "pair.create");
     assert_eq!(env["facts"]["zero_audit_plaintext"], true);
     let uri = env["facts"]["uri"].as_str().expect("uri string");
-    let tok_hash = env["facts"]["token_hash_sha256"].as_str().expect("hash");
+    let tok_fp = env["facts"]["token_fingerprint_sha256"]
+        .as_str()
+        .expect("fingerprint");
     assert!(uri.starts_with("flx://pair?relay="));
-    assert_eq!(tok_hash.len(), 64);
+    assert_eq!(tok_fp.len(), 64);
+    assert_eq!(env["facts"]["auth_domain_separated"], true);
 
     let raw_tok = uri
         .split('&')
@@ -58,7 +61,7 @@ fn cli_pair_create_inspect_and_negative_controls() {
     assert_eq!(insp_env["ok"], true);
     assert_eq!(insp_env["code"], "OK");
     assert_eq!(insp_env["facts"]["valid"], true);
-    assert_eq!(insp_env["facts"]["token_hash_sha256"], tok_hash);
+    assert_eq!(insp_env["facts"]["token_fingerprint_sha256"], tok_fp);
     assert_eq!(
         insp_env["facts"]["relay_url"],
         "https://relay.flx.example:443"

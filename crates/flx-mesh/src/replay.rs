@@ -8,9 +8,12 @@
 //! - Callers decrypting AEAD MUST call `check(seq)` before/with decryption and `commit(seq)`
 //!   ONLY after AEAD authentication succeeds, preventing forged high-seq DoS window poisoning.
 
+use std::collections::HashMap;
+
 use thiserror::Error;
 
 pub const REPLAY_WINDOW_BITS: u64 = 64;
+pub const DEFAULT_MAX_REPLAY_WINDOWS: usize = 256;
 
 #[derive(Debug, Error, Clone, Copy, PartialEq, Eq)]
 pub enum ReplayError {
@@ -90,5 +93,68 @@ impl ReplayWindow {
         self.check(seq)?;
         self.commit(seq);
         Ok(())
+    }
+}
+
+/// Bounded per-`(src_tag, session_salt)` replay table using LRU eviction (P2-2: never wipes all peers).
+#[derive(Debug, Clone)]
+pub struct ReplayWindowTable {
+    max_entries: usize,
+    tick: u64,
+    windows: HashMap<([u8; 8], [u8; 4]), (ReplayWindow, u64)>,
+}
+
+impl Default for ReplayWindowTable {
+    fn default() -> Self {
+        Self::new(DEFAULT_MAX_REPLAY_WINDOWS)
+    }
+}
+
+impl ReplayWindowTable {
+    pub fn new(max_entries: usize) -> Self {
+        Self {
+            max_entries: max_entries.max(1),
+            tick: 0,
+            windows: HashMap::new(),
+        }
+    }
+
+    pub fn len(&self) -> usize {
+        self.windows.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.windows.is_empty()
+    }
+
+    pub fn check(&self, key: ([u8; 8], [u8; 4]), seq: u64) -> Result<(), ReplayError> {
+        if let Some((win, _)) = self.windows.get(&key) {
+            win.check(seq)
+        } else if seq == 0 {
+            Err(ReplayError::ZeroSequence)
+        } else {
+            Ok(())
+        }
+    }
+
+    pub fn commit(&mut self, key: ([u8; 8], [u8; 4]), seq: u64) {
+        self.tick = self.tick.saturating_add(1);
+        let tick = self.tick;
+        if self.windows.len() >= self.max_entries
+            && !self.windows.contains_key(&key)
+            && let Some(&oldest) = self
+                .windows
+                .iter()
+                .min_by_key(|(_, (_, t))| *t)
+                .map(|(k, _)| k)
+        {
+            self.windows.remove(&oldest);
+        }
+        let entry = self
+            .windows
+            .entry(key)
+            .or_insert_with(|| (ReplayWindow::new(), tick));
+        entry.0.commit(seq);
+        entry.1 = tick;
     }
 }

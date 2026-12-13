@@ -17,6 +17,7 @@ pub mod primitives;
 pub mod qos;
 pub mod relay;
 pub mod relay_hub;
+pub mod relay_state;
 pub mod replay;
 pub mod roaming;
 
@@ -38,7 +39,9 @@ pub use nat::{
 pub use pairing::{
     CreatedPairing, DEFAULT_PAIRING_TOKEN_BYTES, MAX_PAIRING_TTL_SECS, MIN_PAIRING_TOKEN_BYTES,
     PairingError, PairingTokenRecord, ParsedPairing, RelayTokenRegistry, create_pairing_uri,
-    hash_routing_token, parse_pairing_uri, validate_relay_url,
+    derive_group_verifier, derive_group_wire_auth, derive_pair_fingerprint,
+    derive_relay_credentials, derive_routing_tag, derive_server_verifier, derive_wire_auth,
+    parse_pairing_uri, validate_relay_url,
 };
 pub use peer_drop::{PeerDropConfig, PeerDropReceipt, peer_drop_recv, peer_drop_send};
 pub use primitives::{
@@ -51,7 +54,7 @@ pub use relay::{
     LocalMeshRelay, LocalStunServer, MeshRelayClient, RelayConfig, RelayStats,
     probe_stun_reflexive_addr,
 };
-pub use replay::{REPLAY_WINDOW_BITS, ReplayError, ReplayWindow};
+pub use replay::{REPLAY_WINDOW_BITS, ReplayError, ReplayWindow, ReplayWindowTable};
 pub use roaming::{LinkSwitchDebouncer, LinkSwitchEvent, UdpQosMonitor, probe_direct_disco};
 
 /// End-state truth for every Mesh link (never claims Verified before real probe receipt).

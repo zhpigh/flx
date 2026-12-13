@@ -1,10 +1,12 @@
 //! One-time pairing URI protocol (`flx://pair?relay=<url>&token=<b64url>&pub=<hex>&exp=<unix>`).
 //!
-//! Security invariants:
-//! - Strict validation of scheme, relay URL (CRLF/whitespace/control rejection), token entropy
-//!   (>= 128 bits), 32-byte Ed25519 public key hex, and expiration timestamp.
-//! - Server memory (`RelayTokenRegistry`) and `ParsedPairing` store ONLY `SHA-256(routing_token)`
-//!   and NEVER retain plaintext routing tokens or write message payloads to disk.
+//! Domain-separated authentication (eliminates Pass-the-Hash hijacking):
+//! - Display/audit fingerprint: `SHA-256("flx-pair-fingerprint:" || raw_token)` (safe to log/inspect)
+//! - Client wire credential:    `SHA-256("flx-relay-wire-auth:" || raw_token)` (sent in handshake/header only)
+//! - Server RAM verifier:       `SHA-256("flx-relay-verifier:" || wire_auth)` (stored & compared by relay)
+//! - Routing tag:               `server_verifier[..8]`
+//!
+//! Neither `token_fingerprint` nor `server_verifier` can authenticate a relay session.
 
 use std::collections::HashMap;
 use std::fmt;
@@ -49,16 +51,17 @@ pub enum PairingError {
 }
 
 /// Output of creating a one-time pairing URI.
-/// The URI carries the one-time token for QR/clipboard transfer; all server-side / audit
-/// metadata uses only `token_hash` (`SHA-256(raw_token)`).
+/// Safe display/audit fields use domain-separated `token_fingerprint` (cannot authenticate sessions).
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CreatedPairing {
     pub uri: String,
     pub relay_url: String,
     pub pubkey_hex: String,
     pub pubkey_fingerprint: String,
-    pub token_hash: [u8; 32],
-    pub token_hash_hex: String,
+    pub token_fingerprint: [u8; 32],
+    pub token_fingerprint_hex: String,
+    #[serde(skip)]
+    pub server_verifier: [u8; 32],
     pub routing_tag: [u8; 8],
     pub routing_tag_hex: String,
     pub expires_at: u64,
@@ -70,7 +73,7 @@ impl fmt::Debug for CreatedPairing {
         f.debug_struct("CreatedPairing")
             .field("relay_url", &self.relay_url)
             .field("pubkey_fingerprint", &self.pubkey_fingerprint)
-            .field("token_hash_hex", &self.token_hash_hex)
+            .field("token_fingerprint_hex", &self.token_fingerprint_hex)
             .field("routing_tag_hex", &self.routing_tag_hex)
             .field("expires_at", &self.expires_at)
             .field("uri", &"<redacted>")
@@ -78,27 +81,57 @@ impl fmt::Debug for CreatedPairing {
     }
 }
 
-/// Validated pairing URI metadata. Plaintext routing token is hashed immediately and discarded.
+/// Validated pairing URI metadata. Plaintext token is domain-hashed and discarded immediately.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ParsedPairing {
     pub relay_url: String,
     pub pubkey_hex: String,
     pub pubkey_fingerprint: String,
-    pub token_hash: [u8; 32],
-    pub token_hash_hex: String,
+    pub token_fingerprint: [u8; 32],
+    pub token_fingerprint_hex: String,
+    #[serde(skip)]
+    pub server_verifier: [u8; 32],
     pub routing_tag: [u8; 8],
     pub routing_tag_hex: String,
     pub expires_at: u64,
 }
 
-/// Compute `SHA-256(raw_token)` and its 8-byte routing tag prefix.
-pub fn hash_routing_token(raw_token: &[u8]) -> ([u8; 32], [u8; 8]) {
-    let digest = Sha256::digest(raw_token);
-    let mut hash = [0u8; 32];
-    hash.copy_from_slice(&digest);
+/// Compute domain-separated SHA-256 hash.
+fn domain_sha256(prefix: &[u8], data: &[u8]) -> [u8; 32] {
+    let mut h = Sha256::new();
+    h.update(prefix);
+    h.update(data);
+    h.finalize().into()
+}
+
+pub fn derive_pair_fingerprint(raw_token: &[u8]) -> [u8; 32] {
+    domain_sha256(b"flx-pair-fingerprint:", raw_token)
+}
+pub fn derive_wire_auth(raw_token: &[u8]) -> [u8; 32] {
+    domain_sha256(b"flx-relay-wire-auth:", raw_token)
+}
+pub fn derive_server_verifier(wire_auth: &[u8; 32]) -> [u8; 32] {
+    domain_sha256(b"flx-relay-verifier:", wire_auth)
+}
+pub fn derive_routing_tag(server_verifier: &[u8; 32]) -> [u8; 8] {
     let mut tag = [0u8; 8];
-    tag.copy_from_slice(&hash[..8]);
-    (hash, tag)
+    tag.copy_from_slice(&server_verifier[..8]);
+    tag
+}
+pub fn derive_group_wire_auth(group_secret: &[u8]) -> [u8; 32] {
+    domain_sha256(b"flx-relay-group-auth:", group_secret)
+}
+pub fn derive_group_verifier(group_wire_auth: &[u8; 32]) -> [u8; 32] {
+    domain_sha256(b"flx-relay-group-verifier:", group_wire_auth)
+}
+pub fn derive_relay_credentials(raw_token: &[u8]) -> ([u8; 32], [u8; 32], [u8; 8]) {
+    let wire_auth = derive_wire_auth(raw_token);
+    let server_verifier = derive_server_verifier(&wire_auth);
+    (
+        wire_auth,
+        server_verifier,
+        derive_routing_tag(&server_verifier),
+    )
 }
 
 /// Validate a relay endpoint URL (allowed schemes, non-empty host, zero CRLF/control chars).
@@ -112,10 +145,10 @@ pub fn validate_relay_url(raw: &str) -> Result<(), PairingError> {
     let Some((scheme, rest)) = raw.split_once("://") else {
         return Err(PairingError::InvalidRelayUrl);
     };
-    if !matches!(scheme, "https" | "wss" | "tls" | "tcp" | "ws" | "http") {
-        return Err(PairingError::InvalidRelayUrl);
-    }
-    if rest.is_empty() || rest.contains('#') {
+    if !matches!(scheme, "https" | "wss" | "tls" | "tcp" | "ws" | "http")
+        || rest.is_empty()
+        || rest.contains('#')
+    {
         return Err(PairingError::InvalidRelayUrl);
     }
     let authority = rest.split(['/', '?']).next().unwrap_or("");
@@ -123,27 +156,28 @@ pub fn validate_relay_url(raw: &str) -> Result<(), PairingError> {
         return Err(PairingError::InvalidRelayUrl);
     }
     let host = if let Some(inner) = authority.strip_prefix('[') {
-        let Some((v6, after)) = inner.split_once(']') else {
-            return Err(PairingError::InvalidRelayUrl);
-        };
+        let (v6, after) = inner.split_once(']').ok_or(PairingError::InvalidRelayUrl)?;
         if !after.is_empty() {
-            let Some(port_s) = after.strip_prefix(':') else {
-                return Err(PairingError::InvalidRelayUrl);
-            };
-            if port_s.parse::<u16>().ok().filter(|&p| p > 0).is_none() {
-                return Err(PairingError::InvalidRelayUrl);
-            }
+            let port_s = after
+                .strip_prefix(':')
+                .ok_or(PairingError::InvalidRelayUrl)?;
+            validate_port(port_s)?;
         }
         v6
     } else if let Some((h, port_s)) = authority.rsplit_once(':') {
-        if port_s.parse::<u16>().ok().filter(|&p| p > 0).is_none() {
-            return Err(PairingError::InvalidRelayUrl);
-        }
+        validate_port(port_s)?;
         h
     } else {
         authority
     };
     if host.is_empty() {
+        return Err(PairingError::InvalidRelayUrl);
+    }
+    Ok(())
+}
+
+fn validate_port(port_s: &str) -> Result<(), PairingError> {
+    if port_s.parse::<u16>().ok().filter(|&p| p > 0).is_none() {
         return Err(PairingError::InvalidRelayUrl);
     }
     Ok(())
@@ -167,9 +201,8 @@ pub fn create_pairing_uri(
     let mut raw_token = [0u8; DEFAULT_PAIRING_TOKEN_BYTES];
     getrandom::fill(&mut raw_token).map_err(|_| PairingError::Csprng)?;
     let token_b64 = URL_SAFE_NO_PAD.encode(raw_token);
-    let (token_hash, routing_tag) = hash_routing_token(&raw_token);
-    let token_hash_hex = encode_hex(&token_hash);
-    let routing_tag_hex = encode_hex(&routing_tag);
+    let token_fingerprint = derive_pair_fingerprint(&raw_token);
+    let (_, server_verifier, routing_tag) = derive_relay_credentials(&raw_token);
 
     let encoded_relay = percent_encode_query_value(relay_url);
     let pubkey_hex = identity.pubkey_hex().to_string();
@@ -181,17 +214,18 @@ pub fn create_pairing_uri(
         relay_url: relay_url.to_string(),
         pubkey_hex,
         pubkey_fingerprint: identity.pubkey_fingerprint().to_string(),
-        token_hash,
-        token_hash_hex,
+        token_fingerprint,
+        token_fingerprint_hex: encode_hex(&token_fingerprint),
+        server_verifier,
         routing_tag,
-        routing_tag_hex,
+        routing_tag_hex: encode_hex(&routing_tag),
         expires_at,
         ttl_secs,
     })
 }
 
 /// Parse and strictly validate a `flx://pair?...` URI against `now_unix`.
-/// Plaintext token is decoded solely to verify entropy and derive `SHA-256(raw_token)`, then dropped.
+/// Plaintext token is domain-hashed into display fingerprint & server verifier, then discarded.
 pub fn parse_pairing_uri(uri: &str, now_unix: u64) -> Result<ParsedPairing, PairingError> {
     if uri.len() > MAX_PAIRING_URI_LEN || uri.bytes().any(|b| b <= 0x20 || b == 0x7F) {
         return Err(PairingError::MalformedUri);
@@ -203,69 +237,40 @@ pub fn parse_pairing_uri(uri: &str, now_unix: u64) -> Result<ParsedPairing, Pair
         return Err(PairingError::MalformedUri);
     }
 
-    let mut relay_raw: Option<String> = None;
-    let mut token_raw: Option<&str> = None;
-    let mut pub_raw: Option<&str> = None;
-    let mut exp_raw: Option<&str> = None;
-
+    let (mut relay_raw, mut token_raw, mut pub_raw, mut exp_raw) = (None, None, None, None);
     for pair in query.split('&') {
-        let Some((k, v)) = pair.split_once('=') else {
-            return Err(PairingError::MalformedUri);
-        };
+        let (k, v) = pair.split_once('=').ok_or(PairingError::MalformedUri)?;
         if v.is_empty() {
             return Err(PairingError::MalformedUri);
         }
         match k {
-            "relay" => {
-                if relay_raw.is_some() {
-                    return Err(PairingError::DuplicateParam("relay"));
-                }
-                relay_raw = Some(percent_decode(v)?);
-            }
-            "token" => {
-                if token_raw.is_some() {
-                    return Err(PairingError::DuplicateParam("token"));
-                }
-                token_raw = Some(v);
-            }
-            "pub" => {
-                if pub_raw.is_some() {
-                    return Err(PairingError::DuplicateParam("pub"));
-                }
-                pub_raw = Some(v);
-            }
-            "exp" => {
-                if exp_raw.is_some() {
-                    return Err(PairingError::DuplicateParam("exp"));
-                }
-                exp_raw = Some(v);
-            }
+            "relay" => set_once(&mut relay_raw, percent_decode(v)?, "relay")?,
+            "token" => set_once(&mut token_raw, v, "token")?,
+            "pub" => set_once(&mut pub_raw, v, "pub")?,
+            "exp" => set_once(&mut exp_raw, v, "exp")?,
             _ => return Err(PairingError::MalformedUri),
         }
     }
 
     let relay_url = relay_raw.ok_or(PairingError::MissingParam("relay"))?;
     validate_relay_url(&relay_url)?;
-
-    let token_b64 = token_raw.ok_or(PairingError::MissingParam("token"))?;
     let raw_token = URL_SAFE_NO_PAD
-        .decode(token_b64.as_bytes())
+        .decode(
+            token_raw
+                .ok_or(PairingError::MissingParam("token"))?
+                .as_bytes(),
+        )
         .map_err(|_| PairingError::InvalidToken)?;
     if !(MIN_PAIRING_TOKEN_BYTES..=MAX_PAIRING_TOKEN_BYTES).contains(&raw_token.len()) {
         return Err(PairingError::InvalidToken);
     }
-    let (token_hash, routing_tag) = hash_routing_token(&raw_token);
-
-    let pub_hex_in = pub_raw.ok_or(PairingError::MissingParam("pub"))?;
-    let pub_bytes = decode_hex(pub_hex_in).ok_or(PairingError::InvalidPublicKey)?;
-    if pub_bytes.len() != 32 {
-        return Err(PairingError::InvalidPublicKey);
-    }
-    let pubkey_hex = encode_hex(&pub_bytes);
-    let pubkey_fingerprint = compute_pubkey_fingerprint(&pub_bytes);
-
-    let exp_str = exp_raw.ok_or(PairingError::MissingParam("exp"))?;
-    let expires_at = exp_str
+    let token_fingerprint = derive_pair_fingerprint(&raw_token);
+    let (_, server_verifier, routing_tag) = derive_relay_credentials(&raw_token);
+    let pub_bytes = decode_hex(pub_raw.ok_or(PairingError::MissingParam("pub"))?)
+        .filter(|b| b.len() == 32)
+        .ok_or(PairingError::InvalidPublicKey)?;
+    let expires_at = exp_raw
+        .ok_or(PairingError::MissingParam("exp"))?
         .parse::<u64>()
         .map_err(|_| PairingError::InvalidExpiry)?;
     if expires_at <= now_unix {
@@ -277,18 +282,27 @@ pub fn parse_pairing_uri(uri: &str, now_unix: u64) -> Result<ParsedPairing, Pair
 
     Ok(ParsedPairing {
         relay_url,
-        pubkey_hex,
-        pubkey_fingerprint,
-        token_hash,
-        token_hash_hex: encode_hex(&token_hash),
+        pubkey_hex: encode_hex(&pub_bytes),
+        pubkey_fingerprint: compute_pubkey_fingerprint(&pub_bytes),
+        token_fingerprint,
+        token_fingerprint_hex: encode_hex(&token_fingerprint),
+        server_verifier,
         routing_tag,
         routing_tag_hex: encode_hex(&routing_tag),
         expires_at,
     })
 }
 
+fn set_once<T>(slot: &mut Option<T>, val: T, name: &'static str) -> Result<(), PairingError> {
+    if slot.is_some() {
+        return Err(PairingError::DuplicateParam(name));
+    }
+    *slot = Some(val);
+    Ok(())
+}
+
 /// In-memory zero-plaintext token registry for relay servers.
-/// Stores ONLY `SHA-256(routing_token)` hashes and expiry metadata; never persists messages.
+/// Keys entries ONLY by `server_verifier = SHA-256("flx-relay-verifier:" || wire_auth)`.
 #[derive(Debug, Default)]
 pub struct RelayTokenRegistry {
     entries: HashMap<[u8; 32], PairingTokenRecord>,
@@ -304,7 +318,7 @@ pub struct PairingTokenRecord {
 impl RelayTokenRegistry {
     pub fn register(&mut self, parsed: &ParsedPairing) {
         self.entries.insert(
-            parsed.token_hash,
+            parsed.server_verifier,
             PairingTokenRecord {
                 routing_tag: parsed.routing_tag,
                 pubkey_fingerprint: parsed.pubkey_fingerprint.clone(),
@@ -313,9 +327,14 @@ impl RelayTokenRegistry {
         );
     }
 
-    /// Authorize and consume a one-time pairing hash (returns `None` if unknown or expired).
-    pub fn consume(&mut self, token_hash: &[u8; 32], now_unix: u64) -> Option<PairingTokenRecord> {
-        let rec = self.entries.remove(token_hash)?;
+    /// Verify a client-presented `wire_auth` by hashing to `server_verifier` and consuming once.
+    pub fn consume_wire_auth(
+        &mut self,
+        wire_auth: &[u8; 32],
+        now_unix: u64,
+    ) -> Option<PairingTokenRecord> {
+        let verifier = derive_server_verifier(wire_auth);
+        let rec = self.entries.remove(&verifier)?;
         (rec.expires_at > now_unix).then_some(rec)
     }
 

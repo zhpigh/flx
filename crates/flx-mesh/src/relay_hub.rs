@@ -1,8 +1,7 @@
 //! Zero-storage ciphertext Relay Hub: per-peer bounded backpressure isolation,
-//! dedicated high-priority heartbeat/control channel, and configurable Socket Resume Grace.
-//! Stores ONLY `SHA-256(routing_token)` in RAM (never plaintext tokens, zero disk writes).
+//! dedicated high-priority heartbeat/control channel, double-hashed server verifier auth,
+//! byte-capped Socket Resume Grace, and Slowloris handshake/body read timeouts.
 
-use std::collections::{HashMap, VecDeque};
 use std::io::Error;
 use std::net::SocketAddr;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -11,56 +10,18 @@ use std::time::{Duration, Instant};
 
 use sha2::{Digest, Sha256};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
-use tokio::net::tcp::OwnedWriteHalf;
+use tokio::net::tcp::{OwnedReadHalf, OwnedWriteHalf};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::{Notify, mpsc, watch};
 use tokio::task::JoinHandle;
+use tokio::time::timeout;
 
-use crate::relay::{RelayConfig, RelayStats};
-
-pub const MAX_RELAY_FRAME_BYTES: usize = 65_536;
-pub const DEFAULT_RESUME_GRACE_SECS: u64 = 30;
-pub const RELAY_V2_MAGIC: [u8; 8] = *b"FLXR2\x00\x00\x01";
-pub const CTRL_MAGIC_PING: [u8; 4] = *b"FLXP";
-pub const CTRL_MAGIC_PONG: [u8; 4] = *b"FLXQ";
-pub const CTRL_MAGIC_CONTROL: [u8; 4] = *b"FLXC";
-pub const CTRL_MAGIC_ACK: [u8; 4] = *b"FLXA";
-
-type DataQueue = Arc<StdMutex<VecDeque<Vec<u8>>>>;
-
-#[derive(Debug)]
-struct ActivePeer {
-    conn_id: u64,
-    ctrl_tx: mpsc::Sender<Vec<u8>>,
-    data_queue: DataQueue,
-    data_notify: Arc<Notify>,
-    peer_stop: watch::Sender<bool>,
-}
-
-#[derive(Debug)]
-struct SessionState {
-    token_hash: [u8; 32],
-    acked_seq: u64,
-    cached_control: VecDeque<(u64, Vec<u8>)>,
-    disconnected_at: Option<Instant>,
-}
-
-impl SessionState {
-    fn advance_ack(&mut self, ack: u64) {
-        self.acked_seq = self.acked_seq.max(ack);
-        let floor = self.acked_seq;
-        self.cached_control.retain(|(seq, _)| *seq > floor);
-    }
-}
-
-#[derive(Debug, Default)]
-struct HubInner {
-    active: HashMap<[u8; 8], ActivePeer>,
-    sessions: HashMap<[u8; 8], SessionState>,
-    next_conn_id: u64,
-    resumed_sessions: u64,
-    expired_sessions: u64,
-}
+use crate::pairing::{derive_group_verifier, derive_routing_tag, derive_server_verifier};
+use crate::relay_state::{BoundedDataQueue, DataQueue, HubInner, PeerHandshake};
+pub use crate::relay_state::{
+    CTRL_MAGIC_ACK, CTRL_MAGIC_CONTROL, CTRL_MAGIC_PING, CTRL_MAGIC_PONG,
+    DEFAULT_RESUME_GRACE_SECS, MAX_RELAY_FRAME_BYTES, RELAY_V2_MAGIC, RelayConfig, RelayStats,
+};
 
 #[derive(Debug)]
 pub(crate) struct RelayHub {
@@ -68,6 +29,13 @@ pub(crate) struct RelayHub {
     inner: StdMutex<HubInner>,
     dropped_slow_frames: AtomicU64,
     pongs_sent: AtomicU64,
+}
+
+struct AttachedPeer {
+    conn_id: u64,
+    ctrl_tx: mpsc::Sender<Vec<u8>>,
+    peer_stop_rx: watch::Receiver<bool>,
+    writer: JoinHandle<()>,
 }
 
 impl RelayHub {
@@ -85,75 +53,34 @@ impl RelayHub {
     }
 
     fn stats(&self) -> RelayStats {
-        let g = self.lock();
-        RelayStats {
-            active_peers: g.active.len(),
-            dormant_sessions: g
-                .sessions
-                .values()
-                .filter(|s| s.disconnected_at.is_some())
-                .count(),
-            resumed_sessions: g.resumed_sessions,
-            expired_sessions: g.expired_sessions,
-            dropped_slow_frames: self.dropped_slow_frames.load(Ordering::Relaxed),
-            pongs_sent: self.pongs_sent.load(Ordering::Relaxed),
-        }
+        self.lock().snapshot_stats(
+            self.dropped_slow_frames.load(Ordering::Relaxed),
+            self.pongs_sent.load(Ordering::Relaxed),
+        )
     }
 
     fn attach_peer(
         &self,
-        tag: [u8; 8],
-        token_hash: [u8; 32],
-        last_acked_seq: u64,
+        hs: PeerHandshake,
         mut wr: OwnedWriteHalf,
         mut writer_stop: watch::Receiver<bool>,
-    ) -> Option<(u64, mpsc::Sender<Vec<u8>>, JoinHandle<()>)> {
+    ) -> Option<AttachedPeer> {
         let (ctrl_tx, mut ctrl_rx) = mpsc::channel(self.config.resume_cache_cap.max(64));
-        let data_queue = Arc::new(StdMutex::new(VecDeque::with_capacity(
+        let data_queue: DataQueue = Arc::new(StdMutex::new(BoundedDataQueue::with_capacity(
             self.config.data_queue_cap,
         )));
         let data_notify = Arc::new(Notify::new());
-        let (peer_stop, mut peer_stop_rx) = watch::channel(false);
+        let (peer_stop, peer_stop_rx) = watch::channel(false);
+        let mut writer_peer_stop = peer_stop_rx.clone();
 
-        let (conn_id, replay) = {
-            let mut g = self.lock();
-            let replay = match g.sessions.get_mut(&tag) {
-                Some(s) if s.token_hash != token_hash => return None,
-                Some(s) => {
-                    let resumed = s.disconnected_at.take().is_some();
-                    s.advance_ack(last_acked_seq);
-                    let pending = s.cached_control.iter().map(|(_, f)| f.clone()).collect();
-                    g.resumed_sessions += u64::from(resumed);
-                    pending
-                }
-                None => {
-                    g.sessions.insert(
-                        tag,
-                        SessionState {
-                            token_hash,
-                            acked_seq: last_acked_seq,
-                            cached_control: VecDeque::new(),
-                            disconnected_at: None,
-                        },
-                    );
-                    Vec::new()
-                }
-            };
-            g.next_conn_id += 1;
-            let conn_id = g.next_conn_id;
-            let peer = ActivePeer {
-                conn_id,
-                ctrl_tx: ctrl_tx.clone(),
-                data_queue: Arc::clone(&data_queue),
-                data_notify: Arc::clone(&data_notify),
-                peer_stop,
-            };
-            if let Some(prev) = g.active.insert(tag, peer) {
-                let _ = prev.peer_stop.send(true);
-            }
-            (conn_id, replay)
-        };
-
+        let (conn_id, replay) = self.lock().admit_and_attach(
+            hs,
+            &self.config,
+            ctrl_tx.clone(),
+            Arc::clone(&data_queue),
+            Arc::clone(&data_notify),
+            peer_stop,
+        )?;
         for frame in replay {
             let _ = ctrl_tx.try_send(frame);
         }
@@ -162,7 +89,7 @@ impl RelayHub {
                 tokio::select! {
                     biased;
                     _ = writer_stop.changed() => break,
-                    _ = peer_stop_rx.changed() => break,
+                    _ = writer_peer_stop.changed() => break,
                     ctrl = ctrl_rx.recv() => {
                         let Some(frame) = ctrl else { break };
                         if wr.write_all(&frame).await.is_err() { break; }
@@ -172,7 +99,7 @@ impl RelayHub {
                             while let Ok(c) = ctrl_rx.try_recv() {
                                 if wr.write_all(&c).await.is_err() { return; }
                             }
-                            data_queue.lock().unwrap_or_else(|e| e.into_inner()).pop_front()
+                            data_queue.lock().unwrap_or_else(|e| e.into_inner()).pop()
                         } {
                             if wr.write_all(&frame).await.is_err() { return; }
                         }
@@ -180,7 +107,12 @@ impl RelayHub {
                 }
             }
         });
-        Some((conn_id, ctrl_tx, writer))
+        Some(AttachedPeer {
+            conn_id,
+            ctrl_tx,
+            peer_stop_rx,
+            writer,
+        })
     }
 
     fn route_data(&self, dst_tag: [u8; 8], wire: Vec<u8>) {
@@ -190,28 +122,42 @@ impl RelayHub {
             .get(&dst_tag)
             .map(|p| (Arc::clone(&p.data_queue), Arc::clone(&p.data_notify)));
         if let Some((queue, notify)) = target {
-            let mut q = queue.lock().unwrap_or_else(|e| e.into_inner());
-            if q.len() >= self.config.data_queue_cap {
-                q.pop_front();
-                self.dropped_slow_frames.fetch_add(1, Ordering::Relaxed);
+            let dropped = queue
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .push_bounded(
+                    wire,
+                    self.config.data_queue_cap,
+                    self.config.data_queue_max_bytes,
+                );
+            if dropped > 0 {
+                self.dropped_slow_frames
+                    .fetch_add(dropped, Ordering::Relaxed);
             }
-            q.push_back(wire);
-            drop(q);
             notify.notify_one();
         }
     }
 
-    fn route_control(&self, dst_tag: [u8; 8], ctrl_seq: u64, wire: Vec<u8>) {
+    fn route_control(
+        &self,
+        src_tag: [u8; 8],
+        src_group_verifier: [u8; 32],
+        dst_tag: [u8; 8],
+        ctrl_seq: u64,
+        wire: Vec<u8>,
+    ) {
         let ctrl_tx = {
             let mut g = self.lock();
-            if let Some(sess) = g.sessions.get_mut(&dst_tag)
-                && ctrl_seq > sess.acked_seq
-            {
-                if sess.cached_control.len() >= self.config.resume_cache_cap {
-                    sess.cached_control.pop_front();
-                }
-                sess.cached_control.push_back((ctrl_seq, wire.clone()));
+            let global_bytes = g.global_cached_bytes;
+            let Some(sess) = g.sessions.get_mut(&dst_tag) else {
+                return;
+            };
+            if sess.group_verifier != src_group_verifier {
+                return;
             }
+            let added =
+                sess.try_cache_control(src_tag, ctrl_seq, wire.clone(), &self.config, global_bytes);
+            g.global_cached_bytes = g.global_cached_bytes.saturating_add(added);
             g.active.get(&dst_tag).map(|p| p.ctrl_tx.clone())
         };
         if let Some(tx) = ctrl_tx {
@@ -219,13 +165,24 @@ impl RelayHub {
         }
     }
 
-    fn ack_control(&self, tag: [u8; 8], acked_seq: u64) {
-        if let Some(sess) = self.lock().sessions.get_mut(&tag) {
-            sess.advance_ack(acked_seq);
+    fn ack_control(&self, tag: [u8; 8], conn_id: u64, acked_seq: u64) {
+        let mut g = self.lock();
+        if !g.active.get(&tag).is_some_and(|p| p.conn_id == conn_id) {
+            return;
         }
+        let freed = g
+            .sessions
+            .get_mut(&tag)
+            .map_or(0, |s| s.advance_ack(acked_seq));
+        g.global_cached_bytes = g.global_cached_bytes.saturating_sub(freed);
     }
 
-    fn disconnect_peer(self: &Arc<Self>, tag: [u8; 8], conn_id: u64) {
+    fn disconnect_peer(
+        self: &Arc<Self>,
+        tag: [u8; 8],
+        conn_id: u64,
+        mut stop: watch::Receiver<bool>,
+    ) {
         let mut g = self.lock();
         if !g.active.get(&tag).is_some_and(|p| p.conn_id == conn_id) {
             return;
@@ -239,15 +196,20 @@ impl RelayHub {
 
         let (hub, grace) = (Arc::clone(self), self.config.resume_grace);
         tokio::spawn(async move {
-            tokio::time::sleep(grace).await;
+            tokio::select! {
+                biased;
+                _ = stop.changed() => return,
+                _ = tokio::time::sleep(grace) => {}
+            }
             let mut g = hub.lock();
             if !g.active.contains_key(&tag)
                 && g.sessions
                     .get(&tag)
                     .and_then(|s| s.disconnected_at)
                     .is_some_and(|at| at.elapsed() >= grace)
+                && let Some(removed) = g.sessions.remove(&tag)
             {
-                g.sessions.remove(&tag);
+                g.global_cached_bytes = g.global_cached_bytes.saturating_sub(removed.cached_bytes);
                 g.expired_sessions += 1;
             }
         });
@@ -310,6 +272,48 @@ impl LocalMeshRelay {
     }
 }
 
+async fn read_handshake(
+    rd: &mut OwnedReadHalf,
+    wait: Duration,
+    global_stop: &mut watch::Receiver<bool>,
+) -> Option<PeerHandshake> {
+    tokio::select! {
+        biased;
+        _ = global_stop.changed() => None,
+        res = timeout(wait, async {
+            let mut head = [0u8; 8];
+            rd.read_exact(&mut head).await?;
+            if head == RELAY_V2_MAGIC {
+                let (mut claimed, mut wire_auth, mut grp_auth, mut ack_b) =
+                    ([0u8; 8], [0u8; 32], [0u8; 32], [0u8; 8]);
+                rd.read_exact(&mut claimed).await?;
+                rd.read_exact(&mut wire_auth).await?;
+                rd.read_exact(&mut grp_auth).await?;
+                rd.read_exact(&mut ack_b).await?;
+                let server_verifier = derive_server_verifier(&wire_auth);
+                if claimed != derive_routing_tag(&server_verifier) {
+                    return Ok(None);
+                }
+                Ok(Some(PeerHandshake {
+                    tag: claimed,
+                    server_verifier,
+                    group_verifier: derive_group_verifier(&grp_auth),
+                    last_acked_seq: u64::from_be_bytes(ack_b),
+                }))
+            } else {
+                let v1_auth: [u8; 32] =
+                    Sha256::digest([b"flx-v1-compat:".as_slice(), &head].concat()).into();
+                Ok(Some(PeerHandshake {
+                    tag: head,
+                    server_verifier: derive_server_verifier(&v1_auth),
+                    group_verifier: [0u8; 32],
+                    last_acked_seq: 0,
+                }))
+            }
+        }) => res.ok().and_then(|r: Result<_, Error>| r.ok()).flatten(),
+    }
+}
+
 async fn handle_relay_client(
     stream: TcpStream,
     hub: Arc<RelayHub>,
@@ -318,62 +322,75 @@ async fn handle_relay_client(
     let _ = stream.set_nodelay(true);
     let (mut rd, wr) = stream.into_split();
 
-    let mut head = [0u8; 8];
-    rd.read_exact(&mut head).await?;
-    let (my_tag, token_hash, last_acked_seq) = if head == RELAY_V2_MAGIC {
-        let (mut tok_hash, mut ack_buf) = ([0u8; 32], [0u8; 8]);
-        rd.read_exact(&mut tok_hash).await?;
-        rd.read_exact(&mut ack_buf).await?;
-        (tag8(&tok_hash[..8]), tok_hash, u64::from_be_bytes(ack_buf))
-    } else {
-        (head, Sha256::digest(head).into(), 0)
-    };
-
-    let Some((conn_id, ctrl_tx, writer)) =
-        hub.attach_peer(my_tag, token_hash, last_acked_seq, wr, global_stop.clone())
+    let Some(hs) = read_handshake(&mut rd, hub.config.handshake_timeout, &mut global_stop).await
     else {
+        hub.lock().rejected_connections += 1;
+        return Ok(());
+    };
+    let (my_tag, group_verifier) = (hs.tag, hs.group_verifier);
+    let Some(mut att) = hub.attach_peer(hs, wr, global_stop.clone()) else {
         return Ok(());
     };
 
+    let body_wait = hub.config.frame_body_timeout;
     let mut len_buf = [0u8; 4];
-    while tokio::select! {
-        biased;
-        _ = global_stop.changed() => false,
-        r = rd.read_exact(&mut len_buf) => r.is_ok(),
-    } {
-        let body_len = u32::from_be_bytes(len_buf) as usize;
-        if !(12..=MAX_RELAY_FRAME_BYTES).contains(&body_len) {
+    loop {
+        let first_ok = tokio::select! {
+            biased;
+            _ = global_stop.changed() => false,
+            _ = att.peer_stop_rx.changed() => false,
+            r = rd.read_exact(&mut len_buf[0..1]) => r.is_ok(),
+        };
+        if !first_ok {
             break;
         }
-        let mut body = vec![0u8; body_len];
-        if rd.read_exact(&mut body).await.is_err() {
+        let body = tokio::select! {
+            biased;
+            _ = global_stop.changed() => None,
+            _ = att.peer_stop_rx.changed() => None,
+            res = timeout(body_wait, async {
+                rd.read_exact(&mut len_buf[1..4]).await?;
+                let body_len = u32::from_be_bytes(len_buf) as usize;
+                if !(12..=MAX_RELAY_FRAME_BYTES).contains(&body_len) {
+                    return Ok(None);
+                }
+                let mut body = vec![0u8; body_len];
+                rd.read_exact(&mut body).await?;
+                Ok(Some(body))
+            }) => res.ok().and_then(|r: Result<_, Error>| r.ok()).flatten(),
+        };
+        let Some(body) = body else { break };
+        if *att.peer_stop_rx.borrow() {
             break;
         }
-
-        match (body_len, &body[0..4]) {
+        match (body.len(), &body[0..4]) {
             (20, b"FLXP") => {
                 let pong = [&20u32.to_be_bytes()[..], &CTRL_MAGIC_PONG, &body[4..20]].concat();
-                let _ = ctrl_tx.try_send(pong);
+                let _ = att.ctrl_tx.try_send(pong);
                 hub.pongs_sent.fetch_add(1, Ordering::Relaxed);
             }
-            (12, b"FLXA") => hub.ack_control(my_tag, u64::from_be_bytes(tag8(&body[4..12]))),
+            (12, b"FLXA") => {
+                hub.ack_control(my_tag, att.conn_id, u64::from_be_bytes(tag8(&body[4..12])))
+            }
             (n, b"FLXC") if n >= 20 => {
                 let seq = u64::from_be_bytes(tag8(&body[12..20]));
                 hub.route_control(
+                    my_tag,
+                    group_verifier,
                     tag8(&body[4..12]),
                     seq,
                     [len_buf.as_slice(), &body].concat(),
                 );
             }
             (n, _) if n >= 28 => {
-                hub.route_data(tag8(&body[0..8]), [len_buf.as_slice(), &body].concat());
+                hub.route_data(tag8(&body[0..8]), [len_buf.as_slice(), &body].concat())
             }
             _ => break,
         }
     }
 
-    hub.disconnect_peer(my_tag, conn_id);
-    writer.abort();
+    hub.disconnect_peer(my_tag, att.conn_id, global_stop);
+    att.writer.abort();
     Ok(())
 }
 

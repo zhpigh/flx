@@ -94,3 +94,24 @@ A living ledger of hard-won operational and engineering lessons.
 - **Evidence**: Independent Wave 5 audit (`ctx_8fe85fb46b77`); fixed in `crates/flx-mesh/src/relay.rs` with reconnect salt uniqueness regression test in `crates/flx-mesh/tests/mesh_nat_relay_e2e.rs`.
 - **Seen**: 1× (2026-12-14)
 - **Status**: Guarded by reconnect nonce-salt regression test in `mesh_nat_relay_e2e.rs`
+
+### L-013: Domain-separate display fingerprints from wire authentication proofs and double-hash server verifiers (no Pass-the-Hash)
+- **Rule**: Pairing inspection/audit/display output MUST emit a domain-separated `token_fingerprint = SHA-256("flx-pair-fingerprint:" || raw_token)` that is NEVER accepted on the wire; clients MUST authenticate via header/handshake-only `wire_auth = SHA-256("flx-relay-wire-auth:" || raw_token)` (never in URL query strings), and relays MUST immediately compute and store only `server_verifier = SHA-256("flx-relay-verifier:" || wire_auth)` in RAM.
+- **Reason**: Accepting the same raw SHA-256 hash emitted by `pair inspect` or URL query logs as the relay handshake credential allows Pass-the-Hash session hijacking and preemption of active peers.
+- **Evidence**: Independent Wave 7 audit (`task_476538936273`); fixed in `crates/flx-mesh/src/{pairing,relay,relay_hub}.rs` and `packaging/relay/cloudflare-worker/worker.js` with negative-control test `p1_2_pass_the_hash_fingerprint_and_server_verifier_cannot_hijack_session` in `crates/flx-mesh/tests/wave7_security_hardening_e2e.rs`.
+- **Seen**: 1× (2026-12-14)
+- **Status**: Guarded by Pass-the-Hash regression test in `wave7_security_hardening_e2e.rs`
+
+### L-014: Bound every relay by peer/session counts, byte budgets, handshake/body timeouts, and preempted reader cancellation
+- **Rule**: Every network relay MUST enforce hard `max_active_peers`, `max_sessions` (active + dormant), per-peer `data_queue` byte caps, per-session & global `resume_cache` byte caps, handshake & frame-body read timeouts, `select!` cancellation on both `global_stop` and `peer_stop_rx` inside read loops and grace reapers, and group-verifier + per-sender quota authorization on dormant `FLXC` control caching.
+- **Reason**: Frame-count-only queues allow 64 KiB frame OOM amplification; missing timeouts enable Slowloris FD exhaustion; leaving a superseded connection's read loop running lets stale sockets inject `FLXA` to wipe the new session's resume cache; unauthenticated `FLXC` caching lets unrelated peers evict dormant victims' control frames.
+- **Evidence**: Independent Wave 7 audit (`task_476538936273`); fixed in `crates/flx-mesh/src/{relay_state,relay_hub}.rs` and `packaging/relay/cloudflare-worker/worker.js` with negative-control tests in `crates/flx-mesh/tests/wave7_security_hardening_e2e.rs`.
+- **Seen**: 1× (2026-12-14)
+- **Status**: Guarded by DoS/Slowloris/eviction/takeover regression tests in `wave7_security_hardening_e2e.rs`
+
+### L-015: Enforce AEAD recipient/reflection tag binding on decrypt and LRU-evict replay window tables
+- **Rule**: Every E2E relay client decrypting AEAD frames MUST assert `dst_tag == self.my_tag` and `src_tag != self.my_tag` (both bound in AAD) to defeat reflection and cross-recipient redirection by a malicious relay, and bounded `ReplayWindowTable` maps MUST evict only the least-recently-used entry rather than `.clear()`ing all active peers' anti-replay state.
+- **Reason**: When peers share a network symmetric key, omitting explicit `dst_tag`/`src_tag` checks allows a malicious relay to bounce a sender's own ciphertext back or redirect ciphertext meant for another peer; clearing the whole replay table resets replay protection for every active session simultaneously.
+- **Evidence**: Independent Wave 7 audit (`task_476538936273`); fixed in `crates/flx-mesh/src/{relay,replay}.rs` with regression tests in `wave7_security_hardening_e2e.rs` and `wave7_pairing_replay_e2e.rs`.
+- **Seen**: 1× (2026-12-14)
+- **Status**: Guarded by reflection/redirect & LRU replay regression tests

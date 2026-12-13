@@ -507,8 +507,9 @@ try:
         created = json.loads(pair_create.stdout)
         assert created["ok"] is True and created["code"] == "OK"
         pair_uri = created["facts"]["uri"]
-        tok_hash = created["facts"]["token_hash_sha256"]
-        assert pair_uri.startswith("flx://pair?relay=") and len(tok_hash) == 64
+        tok_fp = created["facts"]["token_fingerprint_sha256"]
+        assert pair_uri.startswith("flx://pair?relay=") and len(tok_fp) == 64
+        assert created["facts"]["auth_domain_separated"] is True
         raw_tok = [kv.split("=", 1)[1] for kv in pair_uri.split("&") if kv.startswith("token=")][0]
 
         pair_inspect = subprocess.run(
@@ -521,7 +522,7 @@ try:
         assert raw_tok not in pair_inspect.stdout, "pair inspect leaked plaintext token"
         inspected = json.loads(pair_inspect.stdout)
         assert inspected["ok"] is True and inspected["facts"]["valid"] is True
-        assert inspected["facts"]["token_hash_sha256"] == tok_hash
+        assert inspected["facts"]["token_fingerprint_sha256"] == tok_fp
         assert inspected["facts"]["relay_url"] == f"tcp://{relay_addr}"
     finally:
         relay_proc.send_signal(signal.SIGTERM)

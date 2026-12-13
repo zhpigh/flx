@@ -1,9 +1,12 @@
 use std::io::ErrorKind;
 use std::time::Duration;
 
+use base64::Engine as _;
+use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use flx_mesh::{
     LocalMeshRelay, MeshNetworkConfig, MeshRelayClient, PairingError, PeerIdentity,
-    RelayTokenRegistry, ReplayError, ReplayWindow, create_pairing_uri, parse_pairing_uri,
+    RelayTokenRegistry, ReplayError, ReplayWindow, ReplayWindowTable, create_pairing_uri,
+    derive_wire_auth, parse_pairing_uri,
 };
 
 #[test]
@@ -12,7 +15,7 @@ fn pairing_uri_lifecycle_validation_and_zero_plaintext_registry() {
     let now = 1_800_000_000u64;
     let created = create_pairing_uri("https://relay.flx.example:443/ws", &id, 300, now).unwrap();
     assert!(created.uri.starts_with("flx://pair?relay="));
-    assert_eq!(created.token_hash_hex.len(), 64);
+    assert_eq!(created.token_fingerprint_hex.len(), 64);
     assert_eq!(created.routing_tag_hex.len(), 16);
     assert!(format!("{created:?}").contains("<redacted>"));
 
@@ -23,27 +26,42 @@ fn pairing_uri_lifecycle_validation_and_zero_plaintext_registry() {
         .find_map(|kv| kv.strip_prefix("token="))
         .unwrap()
         .to_string();
+    let raw_token_bytes = URL_SAFE_NO_PAD.decode(raw_token_param.as_bytes()).unwrap();
     assert!(raw_token_param.len() >= 40);
 
     let parsed = parse_pairing_uri(&created.uri, now + 10).unwrap();
     assert_eq!(parsed.relay_url, "https://relay.flx.example:443/ws");
     assert_eq!(parsed.pubkey_hex, id.pubkey_hex());
-    assert_eq!(parsed.token_hash, created.token_hash);
+    assert_eq!(parsed.token_fingerprint, created.token_fingerprint);
+    assert_eq!(parsed.server_verifier, created.server_verifier);
     assert_eq!(parsed.routing_tag, created.routing_tag);
     assert_eq!(parsed.expires_at, now + 300);
+    // Domain separation: display fingerprint != wire_auth != server_verifier
+    let wire_auth = derive_wire_auth(&raw_token_bytes);
+    assert_ne!(parsed.token_fingerprint, wire_auth);
+    assert_ne!(parsed.token_fingerprint, parsed.server_verifier);
+    assert_ne!(wire_auth, parsed.server_verifier);
     let serialized = serde_json::to_string(&parsed).unwrap();
     assert!(
         !serialized.contains(&raw_token_param),
         "plaintext token must never be retained or serialized"
     );
 
-    // One-time consumption in RelayTokenRegistry (stores only SHA-256 hash)
+    // One-time consumption in RelayTokenRegistry (rejects display fingerprint & server_verifier!)
     let mut reg = RelayTokenRegistry::default();
     reg.register(&parsed);
     assert_eq!(reg.len(), 1);
-    let rec = reg.consume(&parsed.token_hash, now + 20).unwrap();
+    assert!(
+        reg.consume_wire_auth(&parsed.token_fingerprint, now + 20)
+            .is_none()
+    );
+    assert!(
+        reg.consume_wire_auth(&parsed.server_verifier, now + 20)
+            .is_none()
+    );
+    let rec = reg.consume_wire_auth(&wire_auth, now + 20).unwrap();
     assert_eq!(rec.routing_tag, parsed.routing_tag);
-    assert!(reg.consume(&parsed.token_hash, now + 21).is_none());
+    assert!(reg.consume_wire_auth(&wire_auth, now + 21).is_none());
 
     // Negative controls: expired, weak token, bad pubkey, CRLF/illegal relay URL, bad scheme, dup param
     assert_eq!(
@@ -210,4 +228,28 @@ async fn replay_window_64_frame_unit_and_wire_aead_negative_controls() {
         b"frame-after-forged"
     );
     relay.shutdown();
+
+    // 3. P2-2: ReplayWindowTable LRU eviction never wipes active peers' replay windows
+    let mut table = ReplayWindowTable::new(3);
+    let (ka, kb, kc, kd) = (
+        (*b"peerA001", [1u8; 4]),
+        (*b"peerB001", [2u8; 4]),
+        (*b"peerC001", [3u8; 4]),
+        (*b"peerD001", [4u8; 4]),
+    );
+    table.commit(ka, 10);
+    table.commit(kb, 1);
+    table.commit(kc, 1);
+    table.commit(ka, 11); // refreshes peerA so peerB is now LRU
+    table.commit(kd, 1); // evicts ONLY peerB
+    assert_eq!(table.len(), 3);
+    assert_eq!(
+        table.check(ka, 10),
+        Err(ReplayError::ReplayDetected { seq: 10 })
+    );
+    assert_eq!(
+        table.check(kc, 1),
+        Err(ReplayError::ReplayDetected { seq: 1 })
+    );
+    assert_eq!(table.check(kb, 1), Ok(())); // evicted LRU peerB
 }

@@ -120,14 +120,14 @@ Measured locally by `CARGO_BUILD_JOBS=2 RUST_TEST_THREADS=2 bash scripts/bench-s
 
 | Metric | Target Redline | Measured (macOS arm64) |
 |--------|---------------|------------------------|
-| Single binary `flxctl` disk size | `<= 4.00 MB` (`<= 2.50 MB` goal) | **`2.15 MB`** (`2,256,576 bytes`) |
+| Single binary `flxctl` disk size | `<= 4.00 MB` (`<= 2.50 MB` goal) | **`2.17 MB`** (`2,273,136 bytes`) |
 | All-in-one macOS `Flx.app` (native SwiftUI + embedded `flxctl`) | `<= 10.0 MB` (`< 6.0 MB` goal) | **`3.729 MB`** |
-| `flxctl --version` cold start (median / P95) | `< 100 ms` (`< 10 ms` median) | **`4.01 ms`** / **`4.74 ms`** |
-| `flxctl status --offline --json` cold start (median / P95) | `< 100 ms` (`< 10 ms` median) | **`4.16 ms`** / **`5.12 ms`** |
-| `flxctl daemon` idle RSS | `< 25.0 MB` (`< 5.0 MB` goal) | **`3.05 MB`** (`3,120 KB`) |
+| `flxctl --version` cold start (median / P95) | `< 100 ms` (`< 10 ms` median) | **`5.80 ms`** / **`9.91 ms`** |
+| `flxctl status --offline --json` cold start (median / P95) | `< 100 ms` (`< 10 ms` median) | **`6.51 ms`** / **`10.64 ms`** |
+| `flxctl daemon` idle RSS | `< 25.0 MB` (`< 5.0 MB` goal) | **`3.17 MB`** (`3,248 KB`) |
 | `flx-ffi` real C11 static link & execution harness | Exit `0` | **PASS** (`ABI 0x00010000`) |
 | `scripts/e2e-live-stack.sh` 10-chain live E2E (0 mocks) | Exit `0` | **PASS** (`10/10`) |
-| Zero-cost self-hosted Relay templates (`packaging/relay/`) | `FROM scratch` + 0-npm Worker | **PASS** (`< 5 MB` OCI + 164-line Worker) |
+| Zero-cost self-hosted Relay templates (`packaging/relay/`) | `FROM scratch` + 0-npm Worker | **PASS** (`< 5 MB` OCI + 190-line Worker) |
 
 ---
 

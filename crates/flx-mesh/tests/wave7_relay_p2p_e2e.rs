@@ -5,7 +5,8 @@ use std::time::{Duration, Instant};
 
 use flx_mesh::{
     DiscoFrame, LocalMeshRelay, MeshEngine, MeshLinkTruth, MeshNetworkConfig, MeshPeerRecord,
-    MeshRelayClient, PeerIdentity, RelayConfig, hash_routing_token, probe_direct_disco,
+    MeshRelayClient, PeerIdentity, RelayConfig, derive_group_wire_auth, derive_relay_credentials,
+    probe_direct_disco,
 };
 use tokio::io::AsyncWriteExt;
 use tokio::net::{TcpStream, UdpSocket};
@@ -101,15 +102,18 @@ async fn mobile_socket_resume_grace_and_deterministic_expiry_e2e() {
     let relay = LocalMeshRelay::start(cfg).await.unwrap();
     let net_key = MeshNetworkConfig::zero_account("resume-e2e", "secret").derive_network_key();
 
-    let (desktop_hash, _) = hash_routing_token(b"desktop-high-entropy-token-0001");
-    let (mobile_hash, mobile_tag) = hash_routing_token(b"mobile-high-entropy-token-0002");
+    let group_auth = derive_group_wire_auth(b"shared-pairing-group-secret-01");
+    let (desktop_auth, _, _) = derive_relay_credentials(b"desktop-high-entropy-token-0001");
+    let (mobile_auth, _, mobile_tag) = derive_relay_credentials(b"mobile-high-entropy-token-0002");
 
-    let mut desktop = MeshRelayClient::connect_v2(relay.listen_addr, desktop_hash, net_key, 0)
-        .await
-        .unwrap();
-    let mut mobile = MeshRelayClient::connect_v2(relay.listen_addr, mobile_hash, net_key, 0)
-        .await
-        .unwrap();
+    let mut desktop =
+        MeshRelayClient::connect_v2(relay.listen_addr, desktop_auth, group_auth, net_key, 0)
+            .await
+            .unwrap();
+    let mut mobile =
+        MeshRelayClient::connect_v2(relay.listen_addr, mobile_auth, group_auth, net_key, 0)
+            .await
+            .unwrap();
     // Deterministic registration barrier via priority PING/PONG
     desktop.ping(Duration::from_secs(1)).await.unwrap();
     mobile.ping(Duration::from_secs(1)).await.unwrap();
@@ -153,12 +157,19 @@ async fn mobile_socket_resume_grace_and_deterministic_expiry_e2e() {
     }
     desktop.ping(Duration::from_secs(1)).await.unwrap();
 
-    // Spoofed reconnect with same 8-byte tag prefix but wrong 32-byte SHA-256 hash MUST be rejected
-    let mut bad_hash = mobile_hash;
-    bad_hash[31] ^= 0xFF;
-    let mut imposter = MeshRelayClient::connect_v2(relay.listen_addr, bad_hash, net_key, 2)
-        .await
-        .unwrap();
+    // Spoofed reconnect claiming mobile_tag with wrong wire_auth MUST be rejected
+    let mut bad_auth = mobile_auth;
+    bad_auth[31] ^= 0xFF;
+    let mut imposter = MeshRelayClient::connect_v2_with_claimed_tag(
+        relay.listen_addr,
+        mobile_tag,
+        bad_auth,
+        group_auth,
+        net_key,
+        2,
+    )
+    .await
+    .unwrap();
     assert!(
         imposter
             .recv_control_encrypted(Duration::from_millis(40))
@@ -167,9 +178,9 @@ async fn mobile_socket_resume_grace_and_deterministic_expiry_e2e() {
     );
     drop(imposter);
 
-    // Legitimate mobile resumes within 200ms grace with same token_hash + last_acked_seq=2
+    // Legitimate mobile resumes within 200ms grace with same wire_auth + last_acked_seq=2
     let mut mobile_resumed =
-        MeshRelayClient::connect_v2(relay.listen_addr, mobile_hash, net_key, 2)
+        MeshRelayClient::connect_v2(relay.listen_addr, mobile_auth, group_auth, net_key, 2)
             .await
             .unwrap();
     for expected in 3..=5u64 {
