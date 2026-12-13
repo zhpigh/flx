@@ -1,0 +1,31 @@
+//! Global i18n catalog, compact BCP-47 registry, and two-layer response envelope for `flx`.
+
+pub mod catalog;
+pub mod envelope;
+pub mod keys;
+#[cfg(target_os = "macos")]
+mod macos_locale;
+pub mod registry;
+pub mod registry_data;
+
+pub use catalog::{
+    EMBEDDED_EN_JSON, EMBEDDED_ZH_HANS_JSON, LocaleCatalog, PackError, contains_printf_placeholder,
+    extract_placeholders,
+};
+pub use envelope::{
+    EnvelopeInput, LocalizedMessage, ResponseCode, ResponseEnvelope, redact_sensitive,
+};
+pub use keys::{Locale, MessageKey};
+pub use registry::{
+    canonicalize_bcp47, detect_system_locale, direction_for, fallback_chain,
+    global_locale_registry, lookup_locale,
+};
+pub use registry_data::{GLOBAL_LOCALE_REGISTRY, LocaleMeta, TextDirection};
+
+/// Helper macro/function to build a parameter map cleanly.
+pub fn params(pairs: &[(&str, &str)]) -> std::collections::BTreeMap<String, String> {
+    pairs
+        .iter()
+        .map(|(k, v)| ((*k).to_string(), (*v).to_string()))
+        .collect()
+}

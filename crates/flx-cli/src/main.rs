@@ -1,0 +1,320 @@
+mod args;
+mod mcp;
+mod mcp_schema;
+
+use std::collections::BTreeMap;
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::process::ExitCode;
+use std::time::Duration;
+
+use clap::Parser;
+use flx_core::{EffectiveTheme, Profile};
+use flx_daemon::{DaemonClient, DaemonConfig, start_daemon};
+use flx_i18n::{EnvelopeInput, LocaleCatalog, MessageKey, ResponseCode, ResponseEnvelope, params};
+use serde_json::{Value, json};
+
+use crate::args::{Cli, Commands, IsolatedProxyCommands, LeaseCommands};
+
+/// Exit codes:
+/// - `0`: success
+/// - `2`: invalid arguments / validation failure
+/// - `3`: daemon unreachable
+/// - `4`: authentication or safety guardrail rejection
+fn main() -> ExitCode {
+    let cli = match Cli::try_parse() {
+        Ok(c) => c,
+        Err(err) => {
+            let code = if err.use_stderr() { 2 } else { 0 };
+            let _ = err.print();
+            return ExitCode::from(code);
+        }
+    };
+
+    // Fast synchronous path for offline status (zero Tokio threadpool cold-start overhead!)
+    if let Commands::Status { offline: true } = &cli.command {
+        let env = build_offline_status_envelope(cli.locale.as_deref());
+        emit_envelope(&env, cli.json);
+        return ExitCode::SUCCESS;
+    }
+
+    let rt = match tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+    {
+        Ok(rt) => rt,
+        Err(err) => {
+            eprintln!("failed to initialize runtime: {err}");
+            return ExitCode::from(2);
+        }
+    };
+
+    rt.block_on(async move { run_async(cli).await })
+}
+
+async fn run_async(cli: Cli) -> ExitCode {
+    match cli.command {
+        Commands::Daemon {
+            profile,
+            confirm_ms,
+        } => run_daemon_cmd(&cli.socket, &cli.token_file, profile, confirm_ms).await,
+        Commands::Mcp { confirm_ms } => {
+            let tok = resolve_token(cli.token.as_deref(), &cli.token_file);
+            match mcp::run_mcp_stdio(&cli.socket, tok, cli.locale, confirm_ms).await {
+                Ok(()) => ExitCode::SUCCESS,
+                Err(err) => {
+                    eprintln!("mcp stdio error: {err}");
+                    ExitCode::from(2)
+                }
+            }
+        }
+        other => {
+            let token = resolve_token(cli.token.as_deref(), &cli.token_file).unwrap_or_default();
+            let client = DaemonClient::new(&cli.socket, token, cli.locale.clone());
+            let env = execute_client_cmd(&client, other).await;
+            emit_envelope(&env, cli.json);
+            envelope_exit_code(&env)
+        }
+    }
+}
+
+async fn run_daemon_cmd(
+    socket: &str,
+    token_file: &str,
+    profile: Option<String>,
+    confirm_ms: u64,
+) -> ExitCode {
+    let config = DaemonConfig {
+        socket_path: PathBuf::from(socket),
+        token_file: PathBuf::from(token_file),
+        profile_path: profile.map(PathBuf::from),
+        confirm_window: Duration::from_millis(confirm_ms),
+        token_ttl: Duration::from_secs(24 * 3600),
+    };
+    let handle = match start_daemon(config).await {
+        Ok(h) => h,
+        Err(err) => {
+            eprintln!("daemon startup failed: {err}");
+            return ExitCode::from(2);
+        }
+    };
+
+    wait_for_shutdown_signal().await;
+    handle.shutdown().await;
+    ExitCode::SUCCESS
+}
+
+#[cfg(unix)]
+async fn wait_for_shutdown_signal() {
+    use tokio::signal::unix::{SignalKind, signal};
+    let mut sigterm = signal(SignalKind::terminate()).ok();
+    let ctrl_c = tokio::signal::ctrl_c();
+    match sigterm.as_mut() {
+        Some(term) => {
+            tokio::select! {
+                _ = ctrl_c => {}
+                _ = term.recv() => {}
+            }
+        }
+        None => {
+            let _ = ctrl_c.await;
+        }
+    }
+}
+
+#[cfg(not(unix))]
+async fn wait_for_shutdown_signal() {
+    let _ = tokio::signal::ctrl_c().await;
+}
+
+async fn execute_client_cmd(client: &DaemonClient, cmd: Commands) -> ResponseEnvelope {
+    match cmd {
+        Commands::Status { .. } => client.call("status", json!({})).await,
+        Commands::Nodes => client.call("nodes.list", json!({})).await,
+        Commands::Import { source } => {
+            let payload = if Path::new(&source).is_file() {
+                fs::read_to_string(&source).unwrap_or(source)
+            } else {
+                source
+            };
+            client
+                .call(
+                    "nodes.import",
+                    json!({ "payload": payload, "actor_kind": "human", "actor_id": "cli" }),
+                )
+                .await
+        }
+        Commands::Diagnose { url, timeout_ms } => {
+            client
+                .call("diagnose", json!({ "url": url, "timeout_ms": timeout_ms }))
+                .await
+        }
+        Commands::Mode {
+            mode,
+            actor,
+            reason,
+        } => {
+            client
+                .call(
+                    "mode.set",
+                    json!({ "mode": mode, "actor_kind": actor, "actor_id": "cli", "reason": reason }),
+                )
+                .await
+        }
+        Commands::Confirm { tx_id, actor } => {
+            client
+                .call(
+                    "tx.confirm",
+                    json!({ "tx_id": tx_id, "actor_kind": actor, "actor_id": "cli" }),
+                )
+                .await
+        }
+        Commands::Rollback {
+            snapshot_id,
+            reason,
+        } => {
+            client
+                .call(
+                    "rollback",
+                    json!({ "snapshot_id": snapshot_id, "actor_kind": "human", "actor_id": "cli", "reason": reason }),
+                )
+                .await
+        }
+        Commands::Lease { action } => match action {
+            LeaseCommands::List => client.call("lease.list", json!({})).await,
+            LeaseCommands::Revoke { lease_id } => {
+                client
+                    .call(
+                        "lease.revoke",
+                        json!({ "lease_id": lease_id, "actor_kind": "human", "actor_id": "cli" }),
+                    )
+                    .await
+            }
+        },
+        Commands::IsolatedProxy { action } => match action {
+            IsolatedProxyCommands::Create {
+                outbound,
+                ttl,
+                reason,
+                actor,
+            } => {
+                client
+                    .call(
+                        "isolated_proxy.create",
+                        json!({
+                            "outbound": outbound,
+                            "ttl_secs": ttl,
+                            "reason": reason,
+                            "actor_kind": actor,
+                            "actor_id": "cli"
+                        }),
+                    )
+                    .await
+            }
+            IsolatedProxyCommands::List => client.call("isolated_proxy.list", json!({})).await,
+            IsolatedProxyCommands::Revoke { proxy_id } => {
+                client
+                    .call(
+                        "isolated_proxy.revoke",
+                        json!({ "proxy_id": proxy_id, "actor_kind": "human", "actor_id": "cli" }),
+                    )
+                    .await
+            }
+        },
+        Commands::Audit => client.call("audit.list", json!({})).await,
+        Commands::Theme { value } => {
+            client
+                .call(
+                    "preferences.set",
+                    json!({ "theme": value, "actor_kind": "human", "actor_id": "cli" }),
+                )
+                .await
+        }
+        Commands::Locale { value } => {
+            client
+                .call(
+                    "preferences.set",
+                    json!({ "locale": value, "actor_kind": "human", "actor_id": "cli" }),
+                )
+                .await
+        }
+        Commands::Daemon { .. } | Commands::Mcp { .. } => unreachable!(),
+    }
+}
+
+fn build_offline_status_envelope(locale_override: Option<&str>) -> ResponseEnvelope {
+    let profile = Profile::default();
+    let catalog = LocaleCatalog::new();
+    let loc_pref = locale_override.unwrap_or(&profile.locale);
+    let active_locale = catalog.resolve_locale(loc_pref);
+    let effective_theme = profile.theme.resolve_effective(EffectiveTheme::Light);
+
+    ResponseEnvelope::build(
+        &catalog,
+        loc_pref,
+        EnvelopeInput {
+            ok: true,
+            code: ResponseCode::Ok,
+            step_id: Some("status.offline".to_string()),
+            retryable: false,
+            facts: json!({
+                "offline": true,
+                "state_version": 0,
+                "mode": profile.mode,
+                "capture": profile.capture,
+                "fake_ip": profile.fake_ip,
+                "sniffing": profile.sniffing,
+                "kill_switch": profile.kill_switch,
+                "theme": profile.theme,
+                "effective_theme": effective_theme,
+                "locale": profile.locale,
+                "active_locale": active_locale,
+                "selected_outbound": profile.selected_outbound,
+                "node_count": profile.nodes.len(),
+            }),
+            message_key: MessageKey::StatusOffline,
+            params: params(&[("mode", profile.mode.as_str())]),
+            next_action_key: None,
+            next_action_params: BTreeMap::new(),
+            diagnostic: None,
+        },
+    )
+}
+
+fn resolve_token(explicit: Option<&str>, token_file: &str) -> Option<String> {
+    if let Some(t) = explicit {
+        return Some(t.trim().to_string());
+    }
+    fs::read_to_string(token_file)
+        .ok()
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+}
+
+fn emit_envelope(env: &ResponseEnvelope, as_json: bool) {
+    if as_json {
+        println!(
+            "{}",
+            serde_json::to_string_pretty(env).unwrap_or_else(|_| Value::Null.to_string())
+        );
+    } else {
+        println!("{}", env.message);
+        if let Some(ref next) = env.next_action {
+            println!("{next}");
+        }
+    }
+}
+
+fn envelope_exit_code(env: &ResponseEnvelope) -> ExitCode {
+    match env.code {
+        ResponseCode::Ok | ResponseCode::ApprovalRequired | ResponseCode::RollbackTriggered => {
+            ExitCode::SUCCESS
+        }
+        ResponseCode::InvalidArgument | ResponseCode::NotFound | ResponseCode::Conflict => {
+            ExitCode::from(2)
+        }
+        ResponseCode::DaemonUnreachable => ExitCode::from(3),
+        ResponseCode::Unauthorized | ResponseCode::PinnedByAntiSelfLockout => ExitCode::from(4),
+        ResponseCode::InternalError => ExitCode::from(2),
+    }
+}

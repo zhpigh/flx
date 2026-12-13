@@ -1,0 +1,130 @@
+use clap::{Parser, Subcommand};
+
+#[derive(Debug, Parser)]
+#[command(
+    name = "flxctl",
+    version,
+    about = "flx Apache-2.0 single-core VPN & AI-safe network control plane"
+)]
+pub struct Cli {
+    /// Emit machine-readable two-layer JSON envelope
+    #[arg(long, global = true)]
+    pub json: bool,
+
+    /// Path to daemon Unix Domain Socket
+    #[arg(long, global = true, default_value = "/tmp/flx.sock")]
+    pub socket: String,
+
+    /// Path to daemon capability token file
+    #[arg(long, global = true, default_value = "/tmp/flx.token")]
+    pub token_file: String,
+
+    /// Explicit capability token override
+    #[arg(long, global = true)]
+    pub token: Option<String>,
+
+    /// Locale override (`system` or BCP-47 tag)
+    #[arg(long, global = true)]
+    pub locale: Option<String>,
+
+    #[command(subcommand)]
+    pub command: Commands,
+}
+
+#[derive(Debug, Subcommand)]
+pub enum Commands {
+    /// Run the local 0600 UDS daemon
+    Daemon {
+        /// Optional path to persist profile JSON
+        #[arg(long)]
+        profile: Option<String>,
+        /// 2PC dead-man's switch confirmation window in milliseconds
+        #[arg(long, default_value_t = 10_000)]
+        confirm_ms: u64,
+    },
+    /// Show control-plane status
+    Status {
+        /// Read local default status without connecting to daemon
+        #[arg(long)]
+        offline: bool,
+    },
+    /// List configured outbound nodes
+    Nodes,
+    /// Import nodes from share URI, Clash YAML, or Sing-box JSON (string or file path)
+    Import {
+        /// Share URI string or path to file
+        source: String,
+    },
+    /// Diagnose a single URL end-to-end
+    Diagnose {
+        url: String,
+        #[arg(long, default_value_t = 2000)]
+        timeout_ms: u64,
+    },
+    /// Switch routing mode (rule | global | direct)
+    Mode {
+        mode: String,
+        #[arg(long, default_value = "human")]
+        actor: String,
+        #[arg(long, default_value = "cli mode switch")]
+        reason: String,
+    },
+    /// Confirm a pending 2PC transaction before dead-man's switch expiry
+    Confirm {
+        tx_id: String,
+        #[arg(long, default_value = "ai")]
+        actor: String,
+    },
+    /// Roll back to latest or specific immutable snapshot
+    Rollback {
+        snapshot_id: Option<String>,
+        #[arg(long, default_value = "cli rollback")]
+        reason: String,
+    },
+    /// Manage ephemeral TTL rule leases
+    Lease {
+        #[command(subcommand)]
+        action: LeaseCommands,
+    },
+    /// Manage AI-isolated local proxy ports (`127.0.0.1:0`)
+    IsolatedProxy {
+        #[command(subcommand)]
+        action: IsolatedProxyCommands,
+    },
+    /// Inspect structured redacted audit log
+    Audit,
+    /// Set persisted tri-state theme preference (system | light | dark)
+    Theme { value: String },
+    /// Set persisted locale preference (`system` or BCP-47 tag)
+    Locale { value: String },
+    /// Run native stdio JSON-RPC 2.0 MCP server (9 tools)
+    Mcp {
+        /// 2PC confirmation window in ms when running standalone embedded mode
+        #[arg(long, default_value_t = 10_000)]
+        confirm_ms: u64,
+    },
+}
+
+#[derive(Debug, Subcommand)]
+pub enum LeaseCommands {
+    List,
+    Revoke { lease_id: String },
+}
+
+#[derive(Debug, Subcommand)]
+pub enum IsolatedProxyCommands {
+    Create {
+        #[arg(long, default_value = "direct")]
+        outbound: String,
+        #[arg(long, default_value_t = 120)]
+        ttl: u64,
+        #[arg(long, default_value = "cli isolated proxy")]
+        reason: String,
+        #[arg(long, default_value = "ai")]
+        actor: String,
+    },
+    List,
+    Revoke {
+        proxy_id: String,
+    },
+}

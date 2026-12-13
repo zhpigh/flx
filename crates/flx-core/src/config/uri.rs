@@ -1,0 +1,218 @@
+use std::collections::BTreeMap;
+
+use base64::Engine;
+use base64::engine::general_purpose::{STANDARD, STANDARD_NO_PAD, URL_SAFE, URL_SAFE_NO_PAD};
+
+use crate::config::{ConfigError, OutboundNode, OutboundProtocol};
+
+/// Parse a single standard share URI into a strongly typed `OutboundNode`.
+/// Supports: `vless://`, `hysteria2://` (`hy2://`), `ss://`, `trojan://`, `socks5://`, `http://` (`https://`).
+pub fn parse_share_uri(raw: &str) -> Result<OutboundNode, ConfigError> {
+    let trimmed = raw.trim();
+    let (scheme_raw, rest) = trimmed
+        .split_once("://")
+        .ok_or_else(|| ConfigError::ParseError("missing scheme://".to_string()))?;
+    let scheme = scheme_raw.to_ascii_lowercase();
+
+    match scheme.as_str() {
+        "vless" => parse_standard_uri(rest, OutboundProtocol::Vless, 443),
+        "hysteria2" | "hy2" => parse_standard_uri(rest, OutboundProtocol::Hysteria2, 443),
+        "trojan" => parse_standard_uri(rest, OutboundProtocol::Trojan, 443),
+        "socks5" | "socks" => parse_standard_uri(rest, OutboundProtocol::Socks5, 1080),
+        "http" => parse_standard_uri(rest, OutboundProtocol::HttpConnect, 8080),
+        "https" => parse_standard_uri(rest, OutboundProtocol::HttpConnect, 443),
+        "ss" => parse_shadowsocks_uri(rest),
+        other => Err(ConfigError::ParseError(format!(
+            "unsupported URI scheme: {other}"
+        ))),
+    }
+}
+
+fn parse_standard_uri(
+    rest: &str,
+    protocol: OutboundProtocol,
+    default_port: u16,
+) -> Result<OutboundNode, ConfigError> {
+    let (before_frag, fragment) = match rest.split_once('#') {
+        Some((a, b)) => (a, Some(percent_decode(b))),
+        None => (rest, None),
+    };
+    let (before_query, query_str) = match before_frag.split_once('?') {
+        Some((a, b)) => (a, Some(b)),
+        None => (before_frag, None),
+    };
+    let authority = before_query.split('/').next().unwrap_or("");
+    let (userinfo, hostport) = match authority.rsplit_once('@') {
+        Some((u, hp)) => (Some(u), hp),
+        None => (None, authority),
+    };
+
+    let (server, port) = split_host_port(hostport, default_port)?;
+    let mut transport_options = parse_query(query_str.unwrap_or(""));
+
+    if protocol == OutboundProtocol::Vless
+        && transport_options
+            .get("security")
+            .is_some_and(|v| v.eq_ignore_ascii_case("reality"))
+    {
+        transport_options.insert("reality".to_string(), "true".to_string());
+    }
+
+    let name = fragment
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| format!("{}-{server}:{port}", protocol.as_str()));
+
+    Ok(OutboundNode {
+        name,
+        protocol,
+        server,
+        port,
+        credential_ref: userinfo
+            .filter(|u| !u.is_empty())
+            .map(|_| "uri_credential".to_string()),
+        transport_options,
+    })
+}
+
+fn parse_shadowsocks_uri(rest: &str) -> Result<OutboundNode, ConfigError> {
+    let (before_frag, fragment) = match rest.split_once('#') {
+        Some((a, b)) => (a, Some(percent_decode(b))),
+        None => (rest, None),
+    };
+    let (before_query, query_str) = match before_frag.split_once('?') {
+        Some((a, b)) => (a, Some(b)),
+        None => (before_frag, None),
+    };
+
+    let mut transport_options = parse_query(query_str.unwrap_or(""));
+    let (method, server, port) =
+        if let Some((userinfo_raw, hostport)) = before_query.rsplit_once('@') {
+            // SIP002: ss://BASE64(method:password)@host:port
+            let decoded = decode_base64_flexible(userinfo_raw)
+                .unwrap_or_else(|| percent_decode(userinfo_raw));
+            let (method, _pass) = decoded
+                .split_once(':')
+                .ok_or_else(|| ConfigError::ParseError("invalid ss SIP002 userinfo".to_string()))?;
+            let (server, port) = split_host_port(hostport, 8388)?;
+            (method.to_string(), server, port)
+        } else {
+            // Legacy full-base64: ss://BASE64(method:password@host:port)
+            let decoded = decode_base64_flexible(before_query)
+                .ok_or_else(|| ConfigError::ParseError("invalid ss base64 payload".to_string()))?;
+            let (cred, hostport) = decoded.rsplit_once('@').ok_or_else(|| {
+                ConfigError::ParseError("missing @ in decoded ss URI".to_string())
+            })?;
+            let (method, _pass) = cred.split_once(':').ok_or_else(|| {
+                ConfigError::ParseError("missing method:pass in ss URI".to_string())
+            })?;
+            let (server, port) = split_host_port(hostport, 8388)?;
+            (method.to_string(), server, port)
+        };
+
+    let protocol = if method.starts_with("2022-") {
+        OutboundProtocol::Shadowsocks2022
+    } else {
+        OutboundProtocol::Shadowsocks
+    };
+    transport_options.insert("cipher".to_string(), method);
+
+    let name = fragment
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| format!("ss-{server}:{port}"));
+
+    Ok(OutboundNode {
+        name,
+        protocol,
+        server,
+        port,
+        credential_ref: Some("uri_credential".to_string()),
+        transport_options,
+    })
+}
+
+pub(crate) fn split_host_port(
+    input: &str,
+    default_port: u16,
+) -> Result<(String, u16), ConfigError> {
+    let trimmed = input.trim();
+    if trimmed.is_empty() {
+        return Err(ConfigError::ParseError("empty host".to_string()));
+    }
+    if let Some(rest) = trimmed.strip_prefix('[') {
+        let (host, after) = rest
+            .split_once(']')
+            .ok_or_else(|| ConfigError::ParseError("unclosed IPv6 bracket".to_string()))?;
+        let port = if let Some(p_str) = after.strip_prefix(':') {
+            p_str
+                .parse::<u16>()
+                .map_err(|_| ConfigError::ParseError("invalid port".to_string()))?
+        } else if after.is_empty() {
+            default_port
+        } else {
+            return Err(ConfigError::ParseError(
+                "invalid IPv6 host:port".to_string(),
+            ));
+        };
+        return Ok((host.to_string(), port));
+    }
+
+    if let Some((host, p_str)) = trimmed.rsplit_once(':')
+        && !host.is_empty()
+        && !p_str.is_empty()
+        && p_str.bytes().all(|b| b.is_ascii_digit())
+    {
+        let port = p_str
+            .parse::<u16>()
+            .map_err(|_| ConfigError::ParseError("invalid port".to_string()))?;
+        return Ok((host.to_string(), port));
+    }
+
+    Ok((trimmed.to_string(), default_port))
+}
+
+fn parse_query(q: &str) -> BTreeMap<String, String> {
+    let mut map = BTreeMap::new();
+    for pair in q.split('&') {
+        if pair.is_empty() {
+            continue;
+        }
+        if let Some((k, v)) = pair.split_once('=') {
+            map.insert(percent_decode(k), percent_decode(v));
+        } else {
+            map.insert(percent_decode(pair), String::new());
+        }
+    }
+    map
+}
+
+pub(crate) fn decode_base64_flexible(input: &str) -> Option<String> {
+    let cleaned: String = input.chars().filter(|c| !c.is_whitespace()).collect();
+    for engine in [&STANDARD, &STANDARD_NO_PAD, &URL_SAFE, &URL_SAFE_NO_PAD] {
+        if let Ok(bytes) = engine.decode(&cleaned)
+            && let Ok(text) = String::from_utf8(bytes)
+        {
+            return Some(text);
+        }
+    }
+    None
+}
+
+fn percent_decode(input: &str) -> String {
+    let bytes = input.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'%'
+            && i + 2 < bytes.len()
+            && let Ok(hex_str) = std::str::from_utf8(&bytes[i + 1..i + 3])
+            && let Ok(val) = u8::from_str_radix(hex_str, 16)
+        {
+            out.push(val);
+            i += 3;
+            continue;
+        }
+        out.push(bytes[i]);
+        i += 1;
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}

@@ -1,0 +1,132 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Architecture DAG & Rust source file line-cap guard for flx.
+# Usage:
+#   bash scripts/check-architecture.sh           # verify current workspace
+#   bash scripts/check-architecture.sh --selftest # verify guard catches violations
+
+MAX_LINES=400
+
+run_check() {
+    local metadata_json="$1"
+    local crates_dir="$2"
+    local max_lines="$3"
+
+    python3 - "$metadata_json" "$crates_dir" "$max_lines" <<'PY'
+import json
+import os
+import sys
+from pathlib import Path
+
+metadata_raw = sys.argv[1]
+crates_dir = Path(sys.argv[2])
+max_lines = int(sys.argv[3])
+
+ALLOWED_DAG = {
+    "flx-i18n": set(),
+    "flx-core": {"flx-i18n"},
+    "flx-daemon": {"flx-core", "flx-i18n"},
+    "flx-cli": {"flx-daemon", "flx-core", "flx-i18n"},
+}
+
+meta = json.loads(metadata_raw)
+workspace_members = set(meta.get("workspace_members", []))
+packages = [p for p in meta.get("packages", []) if p.get("id") in workspace_members]
+workspace_names = {p["name"] for p in packages}
+
+errors = []
+
+# 1. Verify DAG
+for pkg in packages:
+    name = pkg["name"]
+    if name not in ALLOWED_DAG:
+        errors.append(f"Unexpected workspace crate '{name}' not declared in ALLOWED_DAG")
+        continue
+    allowed = ALLOWED_DAG[name]
+    for dep in pkg.get("dependencies", []):
+        dep_name = dep["name"]
+        if dep_name in workspace_names and dep_name not in allowed:
+            errors.append(
+                f"DAG violation: '{name}' depends on workspace crate '{dep_name}' "
+                f"(allowed: {sorted(allowed)})"
+            )
+
+# 2. Verify <= MAX_LINES per non-generated .rs file
+checked_files = 0
+if crates_dir.exists():
+    for rs_file in sorted(crates_dir.rglob("*.rs")):
+        if "target" in rs_file.parts or "generated" in rs_file.parts:
+            continue
+        checked_files += 1
+        with rs_file.open("r", encoding="utf-8") as fh:
+            line_count = sum(1 for _ in fh)
+        if line_count > max_lines:
+            errors.append(
+                f"Line-cap violation: {rs_file} has {line_count} lines (max {max_lines})"
+            )
+
+if errors:
+    for err in errors:
+        print(f"FAIL: {err}", file=sys.stderr)
+    sys.exit(1)
+
+print(
+    f"PASS architecture check ({len(packages)} workspace crates DAG verified, "
+    f"{checked_files} Rust files <= {max_lines} lines)"
+)
+PY
+}
+
+run_selftest() {
+    local tmpdir
+    tmpdir="$(mktemp -d)"
+    trap 'rm -rf "${SELFTEST_TMPDIR:-}"' EXIT
+    SELFTEST_TMPDIR="$tmpdir"
+
+    # Valid fixture
+    local valid_meta='{
+      "workspace_members": ["id-i18n", "id-core", "id-daemon", "id-cli"],
+      "packages": [
+        {"id": "id-i18n", "name": "flx-i18n", "dependencies": []},
+        {"id": "id-core", "name": "flx-core", "dependencies": [{"name": "flx-i18n"}]},
+        {"id": "id-daemon", "name": "flx-daemon", "dependencies": [{"name": "flx-core"}, {"name": "flx-i18n"}]},
+        {"id": "id-cli", "name": "flx-cli", "dependencies": [{"name": "flx-daemon"}, {"name": "flx-core"}]}
+      ]
+    }'
+    mkdir -p "$tmpdir/good/src"
+    printf 'fn ok() {}\n' > "$tmpdir/good/src/lib.rs"
+    run_check "$valid_meta" "$tmpdir/good" "$MAX_LINES" >/dev/null
+
+    # Invalid DAG fixture: flx-core -> flx-daemon (reverse dependency)
+    local bad_dag_meta='{
+      "workspace_members": ["id-i18n", "id-core", "id-daemon"],
+      "packages": [
+        {"id": "id-i18n", "name": "flx-i18n", "dependencies": []},
+        {"id": "id-core", "name": "flx-core", "dependencies": [{"name": "flx-daemon"}]},
+        {"id": "id-daemon", "name": "flx-daemon", "dependencies": [{"name": "flx-core"}]}
+      ]
+    }'
+    if run_check "$bad_dag_meta" "$tmpdir/good" "$MAX_LINES" >/dev/null 2>&1; then
+        echo "FAIL selftest: reverse DAG violation was NOT caught" >&2
+        exit 1
+    fi
+
+    # Invalid line-cap fixture: 401 lines
+    mkdir -p "$tmpdir/long/src"
+    python3 -c 'print("\n".join(f"// line {i}" for i in range(401)))' > "$tmpdir/long/src/lib.rs"
+    if run_check "$valid_meta" "$tmpdir/long" "$MAX_LINES" >/dev/null 2>&1; then
+        echo "FAIL selftest: 401-line file violation was NOT caught" >&2
+        exit 1
+    fi
+
+    echo "PASS check-architecture.sh --selftest (DAG violation & 401-line guard verified)"
+}
+
+if [[ "${1:-}" == "--selftest" ]]; then
+    run_selftest
+    exit 0
+fi
+
+METADATA_JSON="$(cargo metadata --format-version 1 --no-deps)"
+run_check "$METADATA_JSON" "crates" "$MAX_LINES"

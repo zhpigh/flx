@@ -1,0 +1,54 @@
+# LESSONS.md — flx Structured Engineering Ledger
+
+A living ledger of hard-won operational and engineering lessons.
+
+## Promotion Policy (RSI Rule)
+
+- Every entry MUST include **Rule**, **Reason**, **Evidence**, and **Seen N× (dates)**.
+- Once a lesson reaches **Seen 3×**, it MUST be promoted into an automated guard test, linter rule, or CI script (and marked `Status: Promoted -> <guard path>`).
+
+---
+
+## Active Entries
+
+### L-001: Never introduce copyleft dependencies or vendor third-party proxy cores
+- **Rule**: Every crate in `Cargo.lock` must pass SPDX permissive allowlist verification (`Apache-2.0`, `MIT`, `BSD-*`, `ISC`, `Unicode-3.0`, `Zlib`, `CDLA-Permissive-2.0`, `BSL-1.0`, `0BSD`). Never copy or link GPL/AGPL/LGPL/SSPL code.
+- **Reason**: `flx` is an Apache-2.0 clean-room single core; a single transitive copyleft dependency contaminates distribution rights.
+- **Evidence**: `deny.toml`, `scripts/check-licenses.py`, `docs/adr/0001-apache2-rust-single-core.md`.
+- **Seen**: 1× (2026-12-14)
+- **Status**: Enforced proactively via `just check-licenses`
+
+### L-002: Keep CLI cold-start synchronous until async runtime is required
+- **Rule**: Do not annotate `flxctl`'s `main()` with `#[tokio::main]` unconditionally; construct a minimal Tokio runtime only for subcommands that perform async I/O (`daemon`, UDS RPC calls, `diagnose`, `mcp`).
+- **Reason**: Spinning up a multi-threaded Tokio runtime on `--version` or `--offline` adds latency and RSS overhead.
+- **Evidence**: `crates/flx-cli/src/main.rs`, `scripts/bench-stage1.sh`.
+- **Seen**: 1× (2026-12-14)
+- **Status**: Active
+
+### L-003: Keep every `.rs` source file <= 400 lines
+- **Rule**: Split cohesive logic into focused submodules before a file approaches 400 lines.
+- **Reason**: Small, single-responsibility files prevent monolithic drift and keep code review and AI context windows sharp.
+- **Evidence**: `scripts/check-architecture.sh`.
+- **Seen**: 1× (2026-12-14)
+- **Status**: Enforced proactively via `just check-arch`
+
+### L-004: Parse macOS `.GlobalPreferences.plist` (`bplist00`) in-process instead of spawning `defaults`
+- **Rule**: Read `AppleLanguages` directly from `~/Library/Preferences/.GlobalPreferences.plist` via pure-Rust `bplist00` decoding, falling back to `defaults` only when absent.
+- **Reason**: Spawning `defaults read -g AppleLanguages` added ~105 ms per CLI invocation whenever `LANG`/`LC_ALL` were unset, breaking the < 100 ms cold-start redline.
+- **Evidence**: `crates/flx-i18n/src/macos_locale.rs`, `scripts/bench-stage1.sh`.
+- **Seen**: 1× (2026-12-14)
+- **Status**: Active (guarded by `scripts/bench-stage1.sh`)
+
+### L-005: Evaluate compiled `RuleExpr` against pinned endpoints — never recurse syntactically through `Not`
+- **Rule**: Guardrail validation (`AntiSelfLockoutPins::conflicts_with_expr`) MUST compile `RuleExpr` and evaluate it against every pinned domain and loopback IP/CIDR, and `RoutingEngine::resolve` MUST enforce defense-in-depth so AI overlay rules can never match pinned endpoints.
+- **Reason**: Syntactically recursing `RuleExpr::Not(inner) => conflicts_with_expr(inner)` inverted negation semantics, allowing `Not(DomainExact("nonpinned.example"))` to bypass the Anti-Self-Lockout guardrail and block `api.openai.com` and `127.0.0.1`.
+- **Evidence**: Independent PR #2 audit (`ctx_09f1bdb6b85b`); regression test `regression_p1_1_not_and_combinators_cannot_bypass_anti_self_lockout_or_routing` in `crates/flx-core/tests/safety_and_proxy_e2e.rs`.
+- **Seen**: 1× (2026-12-14)
+- **Status**: Guarded by unit & routing defense-in-depth tests
+
+### L-006: Restore pre-2PC snapshot on human preemption and never persist unconfirmed 2PC state to disk
+- **Rule**: `preempt_ai_state` MUST restore `mode`/`selected_outbound` from `tx.snapshot_id` before clearing `pending_tx`; high-impact human mutations MUST preempt and read baseline inside a single write lock; `persist_if_configured` MUST write the confirmed snapshot's `mode`/`selected_outbound` whenever `pending_tx.is_some()`.
+- **Reason**: Clearing `pending_tx` without rolling back locked unconfirmed AI mutations permanently, and saving `st.profile` during a pending 2PC window leaked unconfirmed AI mode changes to `profile.json`.
+- **Evidence**: Independent PR #2 audit (`ctx_09f1bdb6b85b`); regression test `regression_p1_2_human_preemption_and_disk_isolation_under_pending_2pc` in `crates/flx-core/tests/safety_and_proxy_e2e.rs`.
+- **Seen**: 1× (2026-12-14)
+- **Status**: Guarded by regression tests in `safety_and_proxy_e2e.rs`
