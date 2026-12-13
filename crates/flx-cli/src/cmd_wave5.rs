@@ -2,7 +2,7 @@ use flx_daemon::DaemonClient;
 use flx_i18n::ResponseEnvelope;
 use serde_json::json;
 
-use crate::args::{IntentCommands, MeshCommands};
+use crate::args::{IntentCommands, MeshCommands, SysproxyCommands};
 
 pub(crate) async fn execute_heal_cmd(
     client: &DaemonClient,
@@ -84,6 +84,27 @@ pub(crate) async fn execute_intent_cmd(
                         "actor_kind": actor,
                         "actor_id": "cli",
                         "reason": reason
+                    }),
+                )
+                .await
+        }
+    }
+}
+
+pub(crate) async fn execute_sysproxy_cmd(
+    client: &DaemonClient,
+    action: SysproxyCommands,
+) -> ResponseEnvelope {
+    match action {
+        SysproxyCommands::Status { .. } => client.call("sysproxy.status", json!({})).await,
+        SysproxyCommands::Restore { .. } => {
+            client
+                .call(
+                    "sysproxy.restore",
+                    json!({
+                        "actor_kind": "human",
+                        "actor_id": "cli",
+                        "reason": "cli sysproxy restore"
                     }),
                 )
                 .await

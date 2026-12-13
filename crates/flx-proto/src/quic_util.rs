@@ -1,11 +1,11 @@
 use std::fmt;
 use std::io::Error;
-use std::net::SocketAddr;
+use std::net::{IpAddr, SocketAddr};
 use std::pin::Pin;
 use std::sync::Arc;
 use std::task::{Context, Poll};
 
-use flx_core::OutboundError;
+use flx_core::{OutboundError, TargetAddr};
 use quinn::crypto::rustls::{QuicClientConfig, QuicServerConfig};
 use quinn::{ClientConfig, Endpoint, RecvStream, SendStream, ServerConfig, TransportConfig};
 use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
@@ -98,4 +98,34 @@ pub fn create_client_endpoint(server_addr: SocketAddr) -> Result<Endpoint, Outbo
         ([0, 0, 0, 0], 0).into()
     };
     Endpoint::client(bind).map_err(OutboundError::Io)
+}
+
+/// Resolve a `TargetAddr` (socket or domain) into a concrete `SocketAddr` via async DNS lookup.
+pub async fn resolve_target_socket_addr(target: &TargetAddr) -> Result<SocketAddr, OutboundError> {
+    match target {
+        TargetAddr::Socket(sa) => Ok(*sa),
+        TargetAddr::Domain(host, port) => {
+            if let Ok(ip) = host.parse::<IpAddr>() {
+                return Ok(SocketAddr::new(ip, *port));
+            }
+            let mut addrs = tokio::net::lookup_host((host.as_str(), *port))
+                .await
+                .map_err(OutboundError::Io)?;
+            // Prefer IPv4 when available for local loopback/QUIC parity, else first resolved addr
+            let mut first_v6 = None;
+            for sa in &mut addrs {
+                if sa.is_ipv4() {
+                    return Ok(sa);
+                }
+                if first_v6.is_none() {
+                    first_v6 = Some(sa);
+                }
+            }
+            first_v6.ok_or_else(|| {
+                OutboundError::HandshakeFailed(format!(
+                    "DNS lookup returned no addresses for {host}:{port}"
+                ))
+            })
+        }
+    }
 }

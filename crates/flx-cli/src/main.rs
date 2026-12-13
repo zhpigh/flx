@@ -16,8 +16,10 @@ use flx_i18n::{ResponseCode, ResponseEnvelope};
 use serde_json::{Value, json};
 
 use crate::args::{Cli, Commands, IsolatedProxyCommands, LeaseCommands};
-use crate::cmd_wave5::{execute_heal_cmd, execute_intent_cmd, execute_mesh_cmd};
-use crate::offline::{build_offline_protocols_envelope, build_offline_status_envelope};
+use crate::cmd_wave5::{
+    execute_heal_cmd, execute_intent_cmd, execute_mesh_cmd, execute_sysproxy_cmd,
+};
+use crate::offline::try_handle_offline_cmd;
 
 /// Exit codes:
 /// - `0`: success
@@ -35,15 +37,9 @@ fn main() -> ExitCode {
     };
 
     // Fast synchronous paths (zero Tokio threadpool cold-start overhead!)
-    if let Commands::Status { offline: true } = &cli.command {
-        let env = build_offline_status_envelope(cli.locale.as_deref());
+    if let Some(env) = try_handle_offline_cmd(&cli.command, cli.locale.as_deref()) {
         emit_envelope(&env, cli.json);
-        return ExitCode::SUCCESS;
-    }
-    if let Commands::Protocols { offline: true } = &cli.command {
-        let env = build_offline_protocols_envelope(cli.locale.as_deref());
-        emit_envelope(&env, cli.json);
-        return ExitCode::SUCCESS;
+        return envelope_exit_code(&env);
     }
 
     let rt = match tokio::runtime::Builder::new_current_thread()
@@ -66,6 +62,8 @@ async fn run_async(cli: Cli) -> ExitCode {
             profile,
             confirm_ms,
             mixed_listen,
+            sysproxy,
+            sysproxy_snapshot,
         } => {
             run_daemon_cmd(
                 &cli.socket,
@@ -73,6 +71,8 @@ async fn run_async(cli: Cli) -> ExitCode {
                 profile,
                 confirm_ms,
                 mixed_listen,
+                sysproxy,
+                sysproxy_snapshot,
             )
             .await
         }
@@ -102,6 +102,8 @@ async fn run_daemon_cmd(
     profile: Option<String>,
     confirm_ms: u64,
     mixed_listen: Option<String>,
+    sysproxy: bool,
+    sysproxy_snapshot: Option<String>,
 ) -> ExitCode {
     let mixed_listen_addr = match mixed_listen {
         Some(raw) => match raw.parse::<SocketAddr>() {
@@ -134,6 +136,23 @@ async fn run_daemon_cmd(
             return ExitCode::from(2);
         }
     };
+    if let Some(snap_path) = sysproxy_snapshot {
+        handle
+            .runtime
+            .set_sysproxy_snapshot_path(PathBuf::from(snap_path));
+    }
+    if sysproxy {
+        let Some(listen) = handle.mixed_listen_addr else {
+            eprintln!("--sysproxy requires --mixed-listen to be set");
+            handle.shutdown().await;
+            return ExitCode::from(2);
+        };
+        if let Err(err) = handle.runtime.enable_os_sysproxy(listen, None) {
+            eprintln!("failed to enable OS system proxy: {err}");
+            handle.shutdown().await;
+            return ExitCode::from(2);
+        }
+    }
 
     wait_for_shutdown_signal().await;
     handle.shutdown().await;
@@ -311,6 +330,7 @@ async fn execute_client_cmd(client: &DaemonClient, cmd: Commands) -> ResponseEnv
         } => execute_heal_cmd(client, target, timeout_ms, min_kbps).await,
         Commands::Mesh { action } => execute_mesh_cmd(client, action).await,
         Commands::Intent { action } => execute_intent_cmd(client, action).await,
+        Commands::Sysproxy { action } => execute_sysproxy_cmd(client, action).await,
         Commands::Daemon { .. } | Commands::Mcp { .. } => unreachable!(),
     }
 }

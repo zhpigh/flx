@@ -55,5 +55,8 @@ check-ffi:
 bench:
     bash scripts/bench-stage1.sh
 
+e2e-live:
+    bash scripts/e2e-live-stack.sh
+
 build-release:
     cargo build --release -p flx-cli

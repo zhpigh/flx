@@ -1,4 +1,4 @@
-# flx Architecture Overview (Wave 5: Universal Zero-Account Mesh, One-Click Self-Heal & 100-Year Connectivity)
+# flx Architecture Overview (Wave 6A: Real Protocol Interop, Anti-DPI, OS SysProxy Snapshot, TUN L3 Unpack & Live E2E)
 
 `flx` is an Apache-2.0, clean-room Rust single-core VPN, universal P2P mesh, self-healing transport engine, and programmable network control plane designed for both **humans** and **AI agents**.
 
@@ -75,4 +75,13 @@ Every dependency edge is statically enforced in CI by `scripts/check-architectur
 
 ## 5. Control Plane (`flx-daemon`), CLI (`flxctl`), 14-Tool MCP & `flx-ffi`
 
-- Exposes `heal.run`, `mesh.status`, `mesh.peers`, `mesh.expose`, and `intent.connect` alongside Wave 1–4 RPCs over the `0600` UDS JSON-RPC 2.0 server, CLI subcommands (`flxctl heal`, `flxctl mesh`, `flxctl intent`), and 14 native stdio MCP tools (`flxctl mcp`), all enforcing fail-closed `parse_plane_context`, `UntrustedExternal` taint isolation, and authoritative `ControlPlane` audit versioning.
+- Exposes `heal.run`, `mesh.status`, `mesh.peers`, `mesh.expose`, `intent.connect`, `sysproxy.status`, and `sysproxy.restore` alongside Wave 1–4 RPCs over the `0600` UDS JSON-RPC 2.0 server, CLI subcommands (`flxctl heal`, `flxctl mesh`, `flxctl intent`, `flxctl sysproxy status|restore`), and 14 native stdio MCP tools (`flxctl mcp`), all enforcing fail-closed `parse_plane_context`, `UntrustedExternal` taint isolation, and authoritative `ControlPlane` audit versioning.
+
+## 6. Wave 6A Real-World Interoperability, Anti-DPI, SysProxy Snapshot & TUN L3 Engine
+
+- **Shadowsocks AEAD Lazy `resp_salt` Interop (`flx-proto/src/ss.rs`, `aead_stream.rs`)**: Defers reading the server's `resp_salt` into `AsyncRead::poll_read`, preventing deadlocks with standard Shadowsocks AEAD servers (shadowsocks-rust / shadowsocks-libev) that emit `resp_salt` only after receiving client request data.
+- **Anti-SNI DPI TLS ClientHello Fragmentation & RFC 9460 ECH (`flx-proto/src/transport/{tls_fragment,ech}.rs`)**: `TlsFragmentStream` / `TlsFragmentTransport` detects outbound TLS Handshake (`0x16 0x03`) first packets and splits them across configurable TCP write chunks with optional inter-fragment delay, passing subsequent traffic and non-TLS streams through zero-copy. `parse_ech_config_list` parses RFC 9460 `ECHConfigList` payloads with strict L-007 bounds checks.
+- **Full `build_proto_outbound` DNS & Transport Pipeline (`flx-proto/src/builder.rs`, `wg_outbound.rs`)**: Asynchronously resolves domain endpoints via `tokio::net::lookup_host` for Hysteria2, TUIC v5, and WireGuard; composes full VLESS pipelines (`tls_fragment` → `tls`/`reality`/`ech` → `ws`/`http_upgrade`/`xhttp` + `flow`).
+- **Real OS System Proxy & Crash-Safe `0600` Snapshot (`flx-capture/src/sysproxy*.rs`)**: Read-only macOS `/usr/sbin/networksetup` probing (`probe_live()`), cross-platform macOS / Linux (`gsettings`) / Windows (`WinINet`) command generators and output parsers, atomic `0600` `ProxySnapshotFile` persistence before live mutation, and automatic graceful/crash restore (`flxctl sysproxy status|restore`, `flxctl daemon --sysproxy`).
+- **Pure-Safe TUN L3 Packet Unpacker & OS Capability Probe (`flx-capture/src/tun_{packet,dispatch,os}.rs`)**: Zero-`unsafe` RFC 791 IPv4 (with IHL options) & RFC 8200 IPv6 (with extension headers) packet parser, RFC 1071 & pseudo-header checksums, Fake-IP reverse domain resolution, WireGuard/MASQUE/Mesh CGNAT L3 zero-unpack fast-path, synthetic TCP RST & ICMP/ICMPv6 Unreachable generation for `Reject`/`KillSwitch`, and truthful `CaptureMode::MixedFallback` downgrade when unprivileged.
+- **Full-Stack Live E2E (`scripts/e2e-live-stack.sh` / `just e2e-live`)**: Zero-mock end-to-end verification of the Release `flxctl` binary & live daemon across 9 core chains.

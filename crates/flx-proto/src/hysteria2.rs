@@ -8,7 +8,9 @@ use flx_core::{Outbound, OutboundError, TargetAddr};
 use quinn::{Connection, Endpoint};
 
 use crate::addr::{decode_quic_varint_slice, encode_quic_varint, fill_random, read_quic_varint};
-use crate::quic_util::{QuicBidiStream, build_quic_client_config, create_client_endpoint};
+use crate::quic_util::{
+    QuicBidiStream, build_quic_client_config, create_client_endpoint, resolve_target_socket_addr,
+};
 use crate::transport::TlsConfig;
 
 pub use crate::hysteria2_server::Hysteria2Server;
@@ -166,7 +168,7 @@ impl UdpFragmentReassembler {
 #[derive(Debug)]
 pub struct Hysteria2Outbound {
     name: String,
-    server: SocketAddr,
+    server: TargetAddr,
     password: String,
     brutal: BrutalConfig,
     tls: TlsConfig,
@@ -176,6 +178,16 @@ impl Hysteria2Outbound {
     pub fn new(
         name: impl Into<String>,
         server: SocketAddr,
+        password: impl Into<String>,
+        brutal: BrutalConfig,
+        tls: TlsConfig,
+    ) -> Self {
+        Self::with_target(name, TargetAddr::Socket(server), password, brutal, tls)
+    }
+
+    pub fn with_target(
+        name: impl Into<String>,
+        server: TargetAddr,
         password: impl Into<String>,
         brutal: BrutalConfig,
         mut tls: TlsConfig,
@@ -192,15 +204,16 @@ impl Hysteria2Outbound {
         }
     }
 
-    /// Establish a QUIC connection and perform Hysteria2 HTTP/3 `/auth` handshake.
+    /// Establish a QUIC connection (resolving domain endpoints asynchronously) and perform `/auth`.
     pub async fn connect_authenticated(
         &self,
     ) -> Result<(Endpoint, Connection, u64), OutboundError> {
+        let server_addr = resolve_target_socket_addr(&self.server).await?;
         let client_cfg = build_quic_client_config(&self.tls)?;
-        let mut endpoint = create_client_endpoint(self.server)?;
+        let mut endpoint = create_client_endpoint(server_addr)?;
         endpoint.set_default_client_config(client_cfg);
         let conn = endpoint
-            .connect(self.server, &self.tls.sni)
+            .connect(server_addr, &self.tls.sni)
             .map_err(|e| OutboundError::HandshakeFailed(e.to_string()))?
             .await
             .map_err(|e| OutboundError::HandshakeFailed(format!("Hy2 QUIC connect: {e}")))?;
