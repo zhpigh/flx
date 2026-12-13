@@ -1,5 +1,8 @@
+use std::net::SocketAddr;
+
 use flx_capture::{OsSysProxyDriver, ProxySnapshotFile, probe_tun_capability};
 use flx_core::GuardrailError;
+use flx_heal::{EscalationCandidate, EscalationTier};
 use flx_i18n::{GLOBAL_LOCALE_REGISTRY, LocaleCatalog, MessageKey, ResponseEnvelope, params};
 use serde_json::{Value, json};
 
@@ -149,4 +152,77 @@ pub(crate) async fn handle_sysproxy_restore(
             GuardrailError::invalid_argument("sysproxy", &err.to_string()),
         ),
     }
+}
+
+/// Fail-closed parser for `heal.run` `candidates` parameter (L-010).
+///
+/// Accepts both serde `snake_case` tier values (e.g. `"relay443"`) and backward-compatible
+/// aliases (`"relay_443"`, `"relay"`, `"udp"`, `"tls"`), rejecting unknown or non-string tiers
+/// with `InvalidArgument` rather than silently downgrading to `Direct`.
+pub(crate) fn parse_candidates_param(
+    p: &Value,
+) -> Result<Vec<EscalationCandidate>, GuardrailError> {
+    let arr = match p.get("candidates") {
+        None | Some(Value::Null) => return Ok(Vec::new()),
+        Some(Value::Array(items)) => items,
+        Some(_) => {
+            return Err(GuardrailError::invalid_argument(
+                "candidates",
+                "candidates must be a JSON array",
+            ));
+        }
+    };
+    let mut out = Vec::with_capacity(arr.len());
+    for item in arr {
+        let Some(name) = item.get("name").and_then(Value::as_str) else {
+            continue;
+        };
+        let Some(addr_s) = item.get("addr").and_then(Value::as_str) else {
+            continue;
+        };
+        let Ok(addr) = addr_s.parse::<SocketAddr>() else {
+            continue;
+        };
+        let tier = match item.get("tier") {
+            None | Some(Value::Null) => EscalationTier::Direct,
+            Some(Value::String(s)) => EscalationTier::parse_wire(s).ok_or_else(|| {
+                GuardrailError::invalid_argument(
+                    "candidates[].tier",
+                    &format!(
+                        "unknown escalation tier '{s}' (expected direct | udp_quic | tcp_tls | relay443 | relay_443)"
+                    ),
+                )
+            })?,
+            Some(_) => {
+                return Err(GuardrailError::invalid_argument(
+                    "candidates[].tier",
+                    "candidates[].tier must be a string",
+                ));
+            }
+        };
+        let proto = item
+            .get("protocol")
+            .and_then(Value::as_str)
+            .unwrap_or(tier.as_str());
+        let cand = match tier {
+            EscalationTier::Direct => EscalationCandidate::direct(name, addr),
+            EscalationTier::UdpQuic => EscalationCandidate::udp_quic(name, proto, addr),
+            EscalationTier::TcpTls => {
+                let frag = item
+                    .get("fragment_bytes")
+                    .and_then(Value::as_u64)
+                    .map(|v| v as usize);
+                EscalationCandidate::tcp_tls(name, proto, addr, frag)
+            }
+            EscalationTier::Relay443 => {
+                let is_primary = item
+                    .get("is_primary")
+                    .and_then(Value::as_bool)
+                    .unwrap_or(false);
+                EscalationCandidate::relay_443(name, proto, addr, is_primary)
+            }
+        };
+        out.push(cand);
+    }
+    Ok(out)
 }

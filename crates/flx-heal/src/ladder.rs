@@ -10,16 +10,32 @@ pub enum EscalationTier {
     Direct = 1,
     UdpQuic = 2,
     TcpTls = 3,
+    #[serde(alias = "relay_443")]
     Relay443 = 4,
 }
 
 impl EscalationTier {
+    /// Complete ordered list of all escalation tiers for exhaustive round-trip verification.
+    pub const ALL: [Self; 4] = [Self::Direct, Self::UdpQuic, Self::TcpTls, Self::Relay443];
+
     pub const fn as_str(self) -> &'static str {
         match self {
             Self::Direct => "direct",
             Self::UdpQuic => "udp_quic",
             Self::TcpTls => "tcp_tls",
             Self::Relay443 => "relay_443",
+        }
+    }
+
+    /// Parse a wire tier string (matching both serde `snake_case` output like `"relay443"`
+    /// and human/legacy aliases like `"relay_443"` / `"relay"`). Returns `None` on unknown values.
+    pub fn parse_wire(raw: &str) -> Option<Self> {
+        match raw.trim().to_ascii_lowercase().as_str() {
+            "direct" => Some(Self::Direct),
+            "udp_quic" | "udp" => Some(Self::UdpQuic),
+            "tcp_tls" | "tls" => Some(Self::TcpTls),
+            "relay443" | "relay_443" | "relay" => Some(Self::Relay443),
+            _ => None,
         }
     }
 }

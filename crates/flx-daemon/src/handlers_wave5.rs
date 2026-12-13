@@ -12,6 +12,7 @@ use serde_json::{Value, json};
 
 use crate::handlers::{err_env, ok_env, parse_actor};
 use crate::handlers_ops::parse_plane_context;
+use crate::handlers_wave6::parse_candidates_param;
 use crate::runtime::DaemonRuntime;
 
 const MAX_HEAL_TIMEOUT_MS: u64 = 15_000;
@@ -72,7 +73,10 @@ pub(crate) async fn handle_heal_run(
         .and_then(|v| u32::try_from(v).ok())
         .unwrap_or(100);
 
-    let custom_candidates = parse_candidates_param(p);
+    let custom_candidates = match parse_candidates_param(p) {
+        Ok(c) => c,
+        Err(err) => return err_env(catalog, locale_pref, "heal.run", err),
+    };
     let used_custom_candidates = !custom_candidates.is_empty();
     let profile_node_names: Vec<String> = rt
         .cp
@@ -319,53 +323,6 @@ pub(crate) async fn handle_mesh_expose(
         ),
         Err(err) => err_env(catalog, locale_pref, "mesh.expose", err),
     }
-}
-
-fn parse_candidates_param(p: &Value) -> Vec<EscalationCandidate> {
-    let Some(arr) = p.get("candidates").and_then(Value::as_array) else {
-        return Vec::new();
-    };
-    let mut out = Vec::new();
-    for item in arr {
-        let Some(name) = item.get("name").and_then(Value::as_str) else {
-            continue;
-        };
-        let Some(addr_s) = item.get("addr").and_then(Value::as_str) else {
-            continue;
-        };
-        let Ok(addr) = addr_s.parse::<SocketAddr>() else {
-            continue;
-        };
-        let tier = item
-            .get("tier")
-            .and_then(Value::as_str)
-            .unwrap_or("direct")
-            .to_ascii_lowercase();
-        let proto = item
-            .get("protocol")
-            .and_then(Value::as_str)
-            .unwrap_or(tier.as_str());
-        let cand = match tier.as_str() {
-            "udp_quic" | "udp" => EscalationCandidate::udp_quic(name, proto, addr),
-            "tcp_tls" | "tls" => {
-                let frag = item
-                    .get("fragment_bytes")
-                    .and_then(Value::as_u64)
-                    .map(|v| v as usize);
-                EscalationCandidate::tcp_tls(name, proto, addr, frag)
-            }
-            "relay_443" | "relay" => {
-                let is_primary = item
-                    .get("is_primary")
-                    .and_then(Value::as_bool)
-                    .unwrap_or(false);
-                EscalationCandidate::relay_443(name, proto, addr, is_primary)
-            }
-            _ => EscalationCandidate::direct(name, addr),
-        };
-        out.push(cand);
-    }
-    out
 }
 
 async fn build_default_candidates(rt: &DaemonRuntime, target: &str) -> Vec<EscalationCandidate> {
