@@ -24,6 +24,7 @@ async fn uds_daemon_full_lifecycle_auth_guardrails_and_clean_shutdown() {
         profile_path: Some(profile_path.clone()),
         confirm_window: Duration::from_millis(200),
         token_ttl: Duration::from_secs(600),
+        mixed_listen_addr: None,
     })
     .await
     .unwrap();

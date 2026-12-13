@@ -1,0 +1,165 @@
+use std::collections::HashMap;
+use std::net::SocketAddr;
+use std::sync::Arc;
+
+use flx_core::{FakeIpPool, Outbound, RoutingEngine, RoutingMode};
+use serde::{Deserialize, Serialize};
+use tokio::net::TcpListener;
+use tokio::sync::{RwLock, oneshot};
+use tokio::task::JoinHandle;
+
+use crate::killswitch::KillSwitch;
+use crate::mixed_handlers::handle_mixed_client;
+use crate::tracker::{ConnectionTracker, InvalidationReport, TrackedConnInfo};
+
+/// Shared mutable routing state consulted by `MixedInbound` for every new connection.
+#[derive(Debug)]
+pub struct MixedRoutingState {
+    pub engine: RoutingEngine,
+    pub mode: RoutingMode,
+    pub primary_outbound: String,
+    pub outbounds: HashMap<String, Arc<dyn Outbound>>,
+    pub fake_ip_pool: FakeIpPool,
+    pub sniffing_enabled: bool,
+}
+
+impl MixedRoutingState {
+    pub fn new(
+        engine: RoutingEngine,
+        mode: RoutingMode,
+        primary_outbound: impl Into<String>,
+        outbounds: HashMap<String, Arc<dyn Outbound>>,
+    ) -> Self {
+        Self {
+            engine,
+            mode,
+            primary_outbound: primary_outbound.into(),
+            outbounds,
+            fake_ip_pool: FakeIpPool::default(),
+            sniffing_enabled: true,
+        }
+    }
+}
+
+/// Snapshot of Mixed inbound runtime telemetry for CLI & daemon RPC.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MixedInboundStatus {
+    pub listen_addr: String,
+    pub active_connections: usize,
+    pub connections: Vec<TrackedConnInfo>,
+    pub last_invalidation: InvalidationReport,
+}
+
+/// Live handle to a single-port Mixed inbound (`HTTP CONNECT` + `HTTP proxy` + `SOCKS5`)
+/// wired to `RoutingEngine`, `FakeIpPool`, `Sniffer`, `KillSwitch`, and `ConnectionTracker`.
+#[derive(Debug)]
+pub struct MixedInboundHandle {
+    pub listen_addr: SocketAddr,
+    state: Arc<RwLock<MixedRoutingState>>,
+    tracker: ConnectionTracker,
+    kill_switch: KillSwitch,
+    shutdown_tx: Option<oneshot::Sender<()>>,
+    join: JoinHandle<()>,
+}
+
+impl MixedInboundHandle {
+    /// Start a real single-port Mixed TCP listener bound strictly to a loopback address.
+    pub async fn start(
+        bind_addr: SocketAddr,
+        initial_state: MixedRoutingState,
+        kill_switch: KillSwitch,
+    ) -> std::io::Result<Self> {
+        if !bind_addr.ip().is_loopback() {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::PermissionDenied,
+                format!("mixed inbound refuses non-loopback bind address {bind_addr}"),
+            ));
+        }
+        let listener = TcpListener::bind(bind_addr).await?;
+        let listen_addr = listener.local_addr()?;
+        let state = Arc::new(RwLock::new(initial_state));
+        let tracker = ConnectionTracker::new();
+        let (shutdown_tx, mut shutdown_rx) = oneshot::channel();
+
+        let state_loop = Arc::clone(&state);
+        let tracker_loop = tracker.clone();
+        let ks_loop = kill_switch.clone();
+        let join = tokio::spawn(async move {
+            loop {
+                tokio::select! {
+                    _ = &mut shutdown_rx => break,
+                    accepted = listener.accept() => {
+                        match accepted {
+                            Ok((stream, _peer)) => {
+                                let st = Arc::clone(&state_loop);
+                                let tr = tracker_loop.clone();
+                                let ks = ks_loop.clone();
+                                tokio::spawn(async move {
+                                    let _ = handle_mixed_client(stream, st, tr, ks).await;
+                                });
+                            }
+                            Err(_) => break,
+                        }
+                    }
+                }
+            }
+            drop(listener);
+            tracker_loop.cancel_all();
+        });
+
+        Ok(Self {
+            listen_addr,
+            state,
+            tracker,
+            kill_switch,
+            shutdown_tx: Some(shutdown_tx),
+            join,
+        })
+    }
+
+    pub fn tracker(&self) -> &ConnectionTracker {
+        &self.tracker
+    }
+
+    pub fn kill_switch(&self) -> &KillSwitch {
+        &self.kill_switch
+    }
+
+    /// Atomically install a new routing state and trigger **selective connection invalidation**,
+    /// disconnecting ONLY active connections whose routing decision changed.
+    pub async fn update_routing_and_reconcile(
+        &self,
+        new_engine: RoutingEngine,
+        new_mode: RoutingMode,
+        new_primary_outbound: String,
+        new_outbounds: Option<HashMap<String, Arc<dyn Outbound>>>,
+    ) -> InvalidationReport {
+        {
+            let mut guard = self.state.write().await;
+            guard.engine = new_engine.clone();
+            guard.mode = new_mode;
+            guard.primary_outbound = new_primary_outbound.clone();
+            if let Some(obs) = new_outbounds {
+                guard.outbounds = obs;
+            }
+        }
+        self.tracker
+            .reconcile_routing(&new_engine, new_mode, &new_primary_outbound)
+    }
+
+    pub fn status(&self) -> MixedInboundStatus {
+        MixedInboundStatus {
+            listen_addr: self.listen_addr.to_string(),
+            active_connections: self.tracker.active_count(),
+            connections: self.tracker.list(),
+            last_invalidation: self.tracker.last_invalidation(),
+        }
+    }
+
+    pub async fn shutdown(mut self) {
+        if let Some(tx) = self.shutdown_tx.take() {
+            let _ = tx.send(());
+        }
+        let _ = self.join.await;
+    }
+}

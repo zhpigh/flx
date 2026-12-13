@@ -260,10 +260,15 @@ fn map_protocol_name(kind: &str) -> Option<OutboundProtocol> {
         "http" | "https" | "http_connect" => Some(OutboundProtocol::HttpConnect),
         "vless" => Some(OutboundProtocol::Vless),
         "hysteria2" | "hy2" => Some(OutboundProtocol::Hysteria2),
+        "tuic" => Some(OutboundProtocol::Tuic),
         "ss" | "shadowsocks" => Some(OutboundProtocol::Shadowsocks),
         "shadowsocks2022" | "ss2022" => Some(OutboundProtocol::Shadowsocks2022),
         "trojan" => Some(OutboundProtocol::Trojan),
         "wireguard" | "wg" => Some(OutboundProtocol::WireGuard),
+        "vmess" => Some(OutboundProtocol::Vmess),
+        "anytls" => Some(OutboundProtocol::AnyTls),
+        "masque" => Some(OutboundProtocol::Masque),
+        "chain" => Some(OutboundProtocol::Chain),
         _ => None,
     }
 }

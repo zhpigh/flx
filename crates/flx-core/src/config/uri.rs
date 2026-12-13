@@ -17,7 +17,12 @@ pub fn parse_share_uri(raw: &str) -> Result<OutboundNode, ConfigError> {
     match scheme.as_str() {
         "vless" => parse_standard_uri(rest, OutboundProtocol::Vless, 443),
         "hysteria2" | "hy2" => parse_standard_uri(rest, OutboundProtocol::Hysteria2, 443),
+        "tuic" => parse_standard_uri(rest, OutboundProtocol::Tuic, 443),
         "trojan" => parse_standard_uri(rest, OutboundProtocol::Trojan, 443),
+        "vmess" => parse_standard_uri(rest, OutboundProtocol::Vmess, 443),
+        "anytls" => parse_standard_uri(rest, OutboundProtocol::AnyTls, 443),
+        "masque" => parse_standard_uri(rest, OutboundProtocol::Masque, 443),
+        "wg" | "wireguard" => parse_standard_uri(rest, OutboundProtocol::WireGuard, 51820),
         "socks5" | "socks" => parse_standard_uri(rest, OutboundProtocol::Socks5, 1080),
         "http" => parse_standard_uri(rest, OutboundProtocol::HttpConnect, 8080),
         "https" => parse_standard_uri(rest, OutboundProtocol::HttpConnect, 443),
@@ -130,10 +135,7 @@ fn parse_shadowsocks_uri(rest: &str) -> Result<OutboundNode, ConfigError> {
     })
 }
 
-pub(crate) fn split_host_port(
-    input: &str,
-    default_port: u16,
-) -> Result<(String, u16), ConfigError> {
+pub fn split_host_port(input: &str, default_port: u16) -> Result<(String, u16), ConfigError> {
     let trimmed = input.trim();
     if trimmed.is_empty() {
         return Err(ConfigError::ParseError("empty host".to_string()));

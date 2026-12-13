@@ -7,7 +7,9 @@ use crate::isolated_proxy::IsolatedProxyInfo;
 use crate::outbound::build_outbound;
 use crate::routing::{RouteRule, RoutingEngine, RuleExpr};
 use crate::safety::engine::ControlPlane;
-use crate::safety::state::{preempt_ai_state, prune_expired_leases, record_audit, unix_now_ms};
+use crate::safety::state::{
+    bump_version, preempt_ai_state, prune_expired_leases, record_audit, unix_now_ms,
+};
 use crate::safety::{Actor, AuditEntry, GuardrailError, TempRuleLease};
 
 /// Maximum allowed TTL for ephemeral AI leases and isolated local proxies (24 hours).
@@ -75,7 +77,7 @@ impl ControlPlane {
             expires_at_ms: now_ms.saturating_add(ttl_ms),
         };
         st.overlay_leases.push(lease.clone());
-        st.state_version += 1;
+        bump_version(&mut st);
         let ttl_s = ttl.as_secs().to_string();
         record_audit(
             &mut st,
@@ -113,7 +115,7 @@ impl ControlPlane {
         if st.overlay_leases.len() == before_len {
             return Err(GuardrailError::not_found(lease_id));
         }
-        st.state_version += 1;
+        bump_version(&mut st);
         record_audit(
             &mut st,
             "lease_revoke",
@@ -135,7 +137,7 @@ impl ControlPlane {
         let mut st = self.inner.write().await;
         let actor = Actor::Human(human_id.to_string());
         let count = preempt_ai_state(&mut st, &actor, reason);
-        st.state_version += 1;
+        bump_version(&mut st);
         (st.state_version, count)
     }
 
@@ -177,7 +179,7 @@ impl ControlPlane {
             .map_err(|e| GuardrailError::invalid_argument("isolated_proxy", &e.to_string()))?;
 
         let mut st = self.inner.write().await;
-        st.state_version += 1;
+        bump_version(&mut st);
         record_audit(
             &mut st,
             "isolated_proxy_create",
@@ -216,7 +218,7 @@ impl ControlPlane {
             return Err(GuardrailError::not_found(proxy_id));
         }
         let mut st = self.inner.write().await;
-        st.state_version += 1;
+        bump_version(&mut st);
         record_audit(
             &mut st,
             "isolated_proxy_revoke",

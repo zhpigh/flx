@@ -8,10 +8,22 @@ use crate::handlers_ops::{
     handle_diagnose, handle_isolated_proxy_create, handle_isolated_proxy_revoke, handle_lease_add,
     handle_lease_revoke, handle_mode_set, handle_node_select, handle_nodes_import,
 };
+use crate::handlers_wave2::{
+    handle_ewma_probe, handle_ewma_status, handle_inbound_status, handle_killswitch_set,
+    handle_killswitch_status, handle_protocols_list, handle_scene_evaluate, handle_scene_status,
+};
 use crate::protocol::RpcRequest;
+use crate::runtime::DaemonRuntime;
 
-/// Dispatch a verified JSON-RPC 2.0 request to `ControlPlane` and build a two-layer envelope.
+/// Dispatch a verified JSON-RPC 2.0 request to a standalone `ControlPlane`.
 pub async fn dispatch_rpc(cp: &ControlPlane, req: &RpcRequest) -> ResponseEnvelope {
+    let rt = DaemonRuntime::new(cp.clone());
+    dispatch_rpc_with_runtime(&rt, req).await
+}
+
+/// Dispatch a verified JSON-RPC 2.0 request against a live `DaemonRuntime`.
+pub async fn dispatch_rpc_with_runtime(rt: &DaemonRuntime, req: &RpcRequest) -> ResponseEnvelope {
+    let cp = &rt.cp;
     let status_snapshot = cp.status().await;
     let locale_pref = req
         .locale
@@ -20,7 +32,7 @@ pub async fn dispatch_rpc(cp: &ControlPlane, req: &RpcRequest) -> ResponseEnvelo
         .to_string();
     let catalog = cp.catalog().await;
 
-    match req.method.as_str() {
+    let response = match req.method.as_str() {
         "status" => ok_env(
             &catalog,
             &locale_pref,
@@ -92,13 +104,37 @@ pub async fn dispatch_rpc(cp: &ControlPlane, req: &RpcRequest) -> ResponseEnvelo
                 params(&[("version", &status_snapshot.state_version.to_string())]),
             )
         }
+        "protocols.list" => handle_protocols_list(rt, &catalog, &locale_pref).await,
+        "ewma.status" => handle_ewma_status(rt, &catalog, &locale_pref).await,
+        "ewma.probe" => handle_ewma_probe(rt, &catalog, &locale_pref, &req.params).await,
+        "inbound.status" => handle_inbound_status(rt, &catalog, &locale_pref).await,
+        "killswitch.status" => handle_killswitch_status(rt, &catalog, &locale_pref).await,
+        "killswitch.set" => handle_killswitch_set(rt, &catalog, &locale_pref, &req.params).await,
+        "scene.status" => handle_scene_status(rt, &catalog, &locale_pref).await,
+        "scene.evaluate" => handle_scene_evaluate(rt, &catalog, &locale_pref, &req.params).await,
         other => err_env(
             &catalog,
             &locale_pref,
             "rpc.dispatch",
             GuardrailError::not_found(other),
         ),
+    };
+
+    if matches!(
+        req.method.as_str(),
+        "mode.set"
+            | "node.select"
+            | "tx.confirm"
+            | "rollback"
+            | "lease.add"
+            | "lease.revoke"
+            | "human.preempt"
+            | "nodes.import"
+    ) {
+        let _ = rt.reconcile_mixed_routing().await;
     }
+
+    response
 }
 
 async fn handle_tx_confirm(

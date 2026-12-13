@@ -11,6 +11,8 @@ workspace = true
 
 [dependencies]
 flx-core.workspace = true
+flx-proto.workspace = true
+flx-capture.workspace = true
 flx-i18n.workspace = true
 serde.workspace = true
 serde_json.workspace = true

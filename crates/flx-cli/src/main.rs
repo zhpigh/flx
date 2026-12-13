@@ -1,20 +1,21 @@
 mod args;
 mod mcp;
 mod mcp_schema;
+mod offline;
 
-use std::collections::BTreeMap;
 use std::fs;
+use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::time::Duration;
 
 use clap::Parser;
-use flx_core::{EffectiveTheme, Profile};
 use flx_daemon::{DaemonClient, DaemonConfig, start_daemon};
-use flx_i18n::{EnvelopeInput, LocaleCatalog, MessageKey, ResponseCode, ResponseEnvelope, params};
+use flx_i18n::{ResponseCode, ResponseEnvelope};
 use serde_json::{Value, json};
 
 use crate::args::{Cli, Commands, IsolatedProxyCommands, LeaseCommands};
+use crate::offline::{build_offline_protocols_envelope, build_offline_status_envelope};
 
 /// Exit codes:
 /// - `0`: success
@@ -31,9 +32,14 @@ fn main() -> ExitCode {
         }
     };
 
-    // Fast synchronous path for offline status (zero Tokio threadpool cold-start overhead!)
+    // Fast synchronous paths (zero Tokio threadpool cold-start overhead!)
     if let Commands::Status { offline: true } = &cli.command {
         let env = build_offline_status_envelope(cli.locale.as_deref());
+        emit_envelope(&env, cli.json);
+        return ExitCode::SUCCESS;
+    }
+    if let Commands::Protocols { offline: true } = &cli.command {
+        let env = build_offline_protocols_envelope(cli.locale.as_deref());
         emit_envelope(&env, cli.json);
         return ExitCode::SUCCESS;
     }
@@ -57,7 +63,17 @@ async fn run_async(cli: Cli) -> ExitCode {
         Commands::Daemon {
             profile,
             confirm_ms,
-        } => run_daemon_cmd(&cli.socket, &cli.token_file, profile, confirm_ms).await,
+            mixed_listen,
+        } => {
+            run_daemon_cmd(
+                &cli.socket,
+                &cli.token_file,
+                profile,
+                confirm_ms,
+                mixed_listen,
+            )
+            .await
+        }
         Commands::Mcp { confirm_ms } => {
             let tok = resolve_token(cli.token.as_deref(), &cli.token_file);
             match mcp::run_mcp_stdio(&cli.socket, tok, cli.locale, confirm_ms).await {
@@ -83,13 +99,31 @@ async fn run_daemon_cmd(
     token_file: &str,
     profile: Option<String>,
     confirm_ms: u64,
+    mixed_listen: Option<String>,
 ) -> ExitCode {
+    let mixed_listen_addr = match mixed_listen {
+        Some(raw) => match raw.parse::<SocketAddr>() {
+            Ok(sa) if sa.ip().is_loopback() => Some(sa),
+            Ok(sa) => {
+                eprintln!(
+                    "refusing non-loopback --mixed-listen address '{sa}': only loopback binds (127.0.0.1 / ::1) are permitted"
+                );
+                return ExitCode::from(2);
+            }
+            Err(err) => {
+                eprintln!("invalid --mixed-listen address '{raw}': {err}");
+                return ExitCode::from(2);
+            }
+        },
+        None => None,
+    };
     let config = DaemonConfig {
         socket_path: PathBuf::from(socket),
         token_file: PathBuf::from(token_file),
         profile_path: profile.map(PathBuf::from),
         confirm_window: Duration::from_millis(confirm_ms),
         token_ttl: Duration::from_secs(24 * 3600),
+        mixed_listen_addr,
     };
     let handle = match start_daemon(config).await {
         Ok(h) => h,
@@ -238,47 +272,38 @@ async fn execute_client_cmd(client: &DaemonClient, cmd: Commands) -> ResponseEnv
                 )
                 .await
         }
+        Commands::Protocols { .. } => client.call("protocols.list", json!({})).await,
+        Commands::Ewma { probe } => {
+            let method = if probe { "ewma.probe" } else { "ewma.status" };
+            client.call(method, json!({})).await
+        }
+        Commands::Inbound => client.call("inbound.status", json!({})).await,
+        Commands::Killswitch { armed, healthy } => {
+            if armed.is_some() || healthy.is_some() {
+                client
+                    .call(
+                        "killswitch.set",
+                        json!({ "armed": armed, "tunnel_healthy": healthy }),
+                    )
+                    .await
+            } else {
+                client.call("killswitch.status", json!({})).await
+            }
+        }
+        Commands::Scene { ssid, interface } => {
+            if ssid.is_some() || interface.is_some() {
+                client
+                    .call(
+                        "scene.evaluate",
+                        json!({ "ssid": ssid, "interface": interface, "apply": true }),
+                    )
+                    .await
+            } else {
+                client.call("scene.status", json!({})).await
+            }
+        }
         Commands::Daemon { .. } | Commands::Mcp { .. } => unreachable!(),
     }
-}
-
-fn build_offline_status_envelope(locale_override: Option<&str>) -> ResponseEnvelope {
-    let profile = Profile::default();
-    let catalog = LocaleCatalog::new();
-    let loc_pref = locale_override.unwrap_or(&profile.locale);
-    let active_locale = catalog.resolve_locale(loc_pref);
-    let effective_theme = profile.theme.resolve_effective(EffectiveTheme::Light);
-
-    ResponseEnvelope::build(
-        &catalog,
-        loc_pref,
-        EnvelopeInput {
-            ok: true,
-            code: ResponseCode::Ok,
-            step_id: Some("status.offline".to_string()),
-            retryable: false,
-            facts: json!({
-                "offline": true,
-                "state_version": 0,
-                "mode": profile.mode,
-                "capture": profile.capture,
-                "fake_ip": profile.fake_ip,
-                "sniffing": profile.sniffing,
-                "kill_switch": profile.kill_switch,
-                "theme": profile.theme,
-                "effective_theme": effective_theme,
-                "locale": profile.locale,
-                "active_locale": active_locale,
-                "selected_outbound": profile.selected_outbound,
-                "node_count": profile.nodes.len(),
-            }),
-            message_key: MessageKey::StatusOffline,
-            params: params(&[("mode", profile.mode.as_str())]),
-            next_action_key: None,
-            next_action_params: BTreeMap::new(),
-            diagnostic: None,
-        },
-    )
 }
 
 fn resolve_token(explicit: Option<&str>, token_file: &str) -> Option<String> {

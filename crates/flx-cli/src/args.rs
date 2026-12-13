@@ -41,6 +41,9 @@ pub enum Commands {
         /// 2PC dead-man's switch confirmation window in milliseconds
         #[arg(long, default_value_t = 10_000)]
         confirm_ms: u64,
+        /// Optional Mixed proxy inbound bind address (e.g. `127.0.0.1:7890` or `127.0.0.1:0`)
+        #[arg(long)]
+        mixed_listen: Option<String>,
     },
     /// Show control-plane status
     Status {
@@ -97,6 +100,33 @@ pub enum Commands {
     Theme { value: String },
     /// Set persisted locale preference (`system` or BCP-47 tag)
     Locale { value: String },
+    /// Show supported protocols, transports, and encrypted DNS capabilities
+    Protocols {
+        /// Emit built-in capabilities locally without connecting to daemon
+        #[arg(long)]
+        offline: bool,
+    },
+    /// Show EWMA quality scores or run live TCP probes against configured nodes
+    Ewma {
+        #[arg(long)]
+        probe: bool,
+    },
+    /// Show live Mixed inbound port, active connections, and last selective invalidation
+    Inbound,
+    /// Inspect or update Kill Switch armed / tunnel health state
+    Killswitch {
+        #[arg(long)]
+        armed: Option<bool>,
+        #[arg(long)]
+        healthy: Option<bool>,
+    },
+    /// Inspect or evaluate network Scene auto-switching rules
+    Scene {
+        #[arg(long)]
+        ssid: Option<String>,
+        #[arg(long)]
+        interface: Option<String>,
+    },
     /// Run native stdio JSON-RPC 2.0 MCP server (9 tools)
     Mcp {
         /// 2PC confirmation window in ms when running standalone embedded mode

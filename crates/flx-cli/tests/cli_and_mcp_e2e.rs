@@ -48,6 +48,27 @@ fn cli_offline_status_exit_codes_and_two_layer_envelope() {
         .output()
         .unwrap();
     assert_eq!(bad.status.code(), Some(2));
+
+    // 4. Offline protocols capability inventory returns OK with full Wave 2 P0 stack
+    let protos = Command::new(flxctl_bin())
+        .args(["protocols", "--offline", "--json", "--locale", "en"])
+        .output()
+        .unwrap();
+    assert!(protos.status.success());
+    let p_env: Value = serde_json::from_slice(&protos.stdout).unwrap();
+    assert_eq!(p_env["code"], "OK");
+    let p_arr = p_env["facts"]["protocols"].as_array().unwrap();
+    assert!(p_arr.iter().any(|v| v == "shadowsocks_2022"));
+    assert!(p_arr.iter().any(|v| v == "hysteria2"));
+    assert!(p_arr.iter().any(|v| v == "tuic"));
+    assert!(p_arr.iter().any(|v| v == "wireguard"));
+
+    // 5. Daemon MUST fail fast with exit code 2 on non-loopback --mixed-listen
+    let non_loopback = Command::new(flxctl_bin())
+        .args(["daemon", "--mixed-listen", "0.0.0.0:7890"])
+        .output()
+        .unwrap();
+    assert_eq!(non_loopback.status.code(), Some(2));
 }
 
 #[tokio::test]
@@ -267,6 +288,7 @@ async fn mcp_daemon_backend_forwards_per_tool_locale_override() {
         profile_path: None,
         confirm_window: Duration::from_secs(5),
         token_ttl: Duration::from_secs(600),
+        mixed_listen_addr: None,
     })
     .await
     .unwrap();

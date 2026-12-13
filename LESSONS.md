@@ -52,3 +52,17 @@ A living ledger of hard-won operational and engineering lessons.
 - **Evidence**: Independent PR #2 audit (`ctx_09f1bdb6b85b`); regression test `regression_p1_2_human_preemption_and_disk_isolation_under_pending_2pc` in `crates/flx-core/tests/safety_and_proxy_e2e.rs`.
 - **Seen**: 1× (2026-12-14)
 - **Status**: Guarded by regression tests in `safety_and_proxy_e2e.rs`
+
+### L-007: Validate wire lengths, arithmetic overflow, and remaining capacity before slicing or allocating in network decoders
+- **Rule**: Under `panic = "abort"`, every untrusted wire decoder (VMess, WebSocket, Hysteria2, DoH, HTTPUpgrade, `.flxgeo`) MUST verify explicit upper bounds, `checked_add`/`checked_mul` overflow safety, and remaining buffer length BEFORE indexing slices or calling `Vec::with_capacity` / `vec![0u8; n]`, and local proxy listeners MUST reject non-loopback binds (`!ip.is_loopback()`) with `PermissionDenied`.
+- **Reason**: Unchecked length prefixes or slice indices allow a single malformed packet to abort the daemon process or trigger remote OOM, and unguarded wildcard binds expose an open proxy on LAN/WAN.
+- **Evidence**: Independent PR #6 security audit (`ctx_085855f079b3`); regression tests in `crates/flx-proto/tests/security_hardening_regression.rs` and `crates/flx-capture/tests/loopback_guard.rs`.
+- **Seen**: 1× (2026-12-14)
+- **Status**: Guarded by negative-control regression tests in `flx-proto` and `flx-capture`
+
+### L-008: Route every mutating RPC through `parse_actor` and `ControlPlane` — never hardcode `Actor::Human` or bypass authoritative state
+- **Rule**: Every new daemon RPC handler that mutates routing or safety state (such as `scene.evaluate` and `killswitch.set`) MUST extract the caller identity via `parse_actor(p)`, enforce 2PC Dead-Man's Switch / AI guardrails inside `ControlPlane`, persist authoritative state in `Profile` with monotonic `state_version` + `AuditEntry`, and synchronize runtime handles from `ControlPlane` snapshots so reconcilers never silently overwrite settings.
+- **Reason**: Hardcoding `Actor::Human` inside an RPC lets an AI actor bypass the 2PC Dead-Man's Switch, and mutating sidecar runtime flags outside `ControlPlane` skips audit logging and gets clobbered on the next `reconcile_mixed_routing`.
+- **Evidence**: Independent PR #6 security audit (`ctx_085855f079b3`); regression test `regression_p1_1_and_p1_5_loopback_guard_scene_2pc_and_audited_killswitch` in `crates/flx-daemon/tests/wave2_daemon_e2e.rs`.
+- **Seen**: 1× (2026-12-14)
+- **Status**: Guarded by regression tests in `wave2_daemon_e2e.rs`
