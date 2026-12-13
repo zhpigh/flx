@@ -69,12 +69,12 @@ public struct FlxIosPalette: Equatable, Sendable {
         bgRaised: FlxColorToken("#ECEEF2"),
         borderHairline: FlxColorToken("#000000", alpha: 0.07),
         textPrimary: FlxColorToken("#111316"),
-        textSecondary: FlxColorToken("#5E6470"),
+        textSecondary: FlxColorToken("#4B515E"),
         accent: FlxColorToken("#2F6FEB"),
         accentContrast: FlxColorToken("#FFFFFF"),
         statusSuccess: FlxColorToken("#15803D"),
-        statusDanger: FlxColorToken("#E5484D"),
-        statusAmber: FlxColorToken("#D97706")
+        statusDanger: FlxColorToken("#C93137"),
+        statusAmber: FlxColorToken("#B45309")
     )
 
     public static let dark = FlxIosPalette(
@@ -86,11 +86,11 @@ public struct FlxIosPalette: Equatable, Sendable {
         bgRaised: FlxColorToken("#272B35"),
         borderHairline: FlxColorToken("#FFFFFF", alpha: 0.08),
         textPrimary: FlxColorToken("#F2F4F8"),
-        textSecondary: FlxColorToken("#8C93A1"),
+        textSecondary: FlxColorToken("#9FA7B5"),
         accent: FlxColorToken("#58A6FF"),
         accentContrast: FlxColorToken("#0C1118"),
         statusSuccess: FlxColorToken("#3FB950"),
-        statusDanger: FlxColorToken("#E5484D"),
+        statusDanger: FlxColorToken("#F87171"),
         statusAmber: FlxColorToken("#F59E0B")
     )
 

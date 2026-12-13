@@ -45,11 +45,11 @@ namespace Flx.Windows.Shell
             BgElevated: "#FFFFFF",
             BgRaised: "#ECEEF2",
             TextPrimary: "#111316",
-            TextSecondary: "#5E6470",
+            TextSecondary: "#4B515E",
             Accent: "#2F6FEB",
             StatusSuccess: "#15803D",
-            StatusDanger: "#E5484D",
-            StatusAmber: "#D97706"
+            StatusDanger: "#C93137",
+            StatusAmber: "#B45309"
         );
 
         public static readonly FlxThemePalette Dark = new(
@@ -60,10 +60,10 @@ namespace Flx.Windows.Shell
             BgElevated: "#1C1F26",
             BgRaised: "#272B35",
             TextPrimary: "#F2F4F8",
-            TextSecondary: "#8C93A1",
+            TextSecondary: "#9FA7B5",
             Accent: "#58A6FF",
             StatusSuccess: "#3FB950",
-            StatusDanger: "#E5484D",
+            StatusDanger: "#F87171",
             StatusAmber: "#F59E0B"
         );
 

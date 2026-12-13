@@ -94,7 +94,7 @@ impl LocaleCatalog {
         Ok(canonical)
     }
 
-    /// Hot-load all `<bcp47>.json` packs from an external directory.
+    /// Hot-load all `<bcp47>.json` packs from an external directory (skipping metadata `manifest.json`).
     pub fn load_external_dir(&mut self, dir: &Path) -> Result<Vec<String>, PackError> {
         let mut loaded = Vec::new();
         for entry in fs::read_dir(dir)? {
@@ -106,6 +106,9 @@ impl LocaleCatalog {
             let Some(stem) = path.file_stem().and_then(|s| s.to_str()) else {
                 continue;
             };
+            if stem.eq_ignore_ascii_case("manifest") {
+                continue;
+            }
             let content = fs::read_to_string(&path)?;
             let canonical = self.load_pack_json(stem, &content)?;
             loaded.push(canonical);
