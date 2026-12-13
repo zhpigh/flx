@@ -8,7 +8,9 @@ use quinn::{Connection, Endpoint};
 use ring::hmac;
 use tokio::io::{AsyncRead, AsyncReadExt};
 
-use crate::quic_util::{QuicBidiStream, build_quic_client_config, create_client_endpoint};
+use crate::quic_util::{
+    QuicBidiStream, build_quic_client_config, create_client_endpoint, resolve_target_socket_addr,
+};
 use crate::transport::TlsConfig;
 
 pub use crate::tuic_server::TuicServer;
@@ -218,7 +220,7 @@ impl TuicUdpPacket {
 #[derive(Debug)]
 pub struct TuicOutbound {
     name: String,
-    server: SocketAddr,
+    server: TargetAddr,
     uuid: [u8; 16],
     password: String,
     tls: TlsConfig,
@@ -228,6 +230,16 @@ impl TuicOutbound {
     pub fn new(
         name: impl Into<String>,
         server: SocketAddr,
+        uuid: [u8; 16],
+        password: impl Into<String>,
+        tls: TlsConfig,
+    ) -> Self {
+        Self::with_target(name, TargetAddr::Socket(server), uuid, password, tls)
+    }
+
+    pub fn with_target(
+        name: impl Into<String>,
+        server: TargetAddr,
         uuid: [u8; 16],
         password: impl Into<String>,
         mut tls: TlsConfig,
@@ -244,13 +256,14 @@ impl TuicOutbound {
         }
     }
 
-    /// Connect over QUIC and send the TUIC v5 `Authenticate` frame.
+    /// Connect over QUIC (resolving domain endpoints asynchronously) and send TUIC v5 `Authenticate`.
     pub async fn connect_authenticated(&self) -> Result<(Endpoint, Connection), OutboundError> {
+        let server_addr = resolve_target_socket_addr(&self.server).await?;
         let client_cfg = build_quic_client_config(&self.tls)?;
-        let mut endpoint = create_client_endpoint(self.server)?;
+        let mut endpoint = create_client_endpoint(server_addr)?;
         endpoint.set_default_client_config(client_cfg);
         let conn = endpoint
-            .connect(self.server, &self.tls.sni)
+            .connect(server_addr, &self.tls.sni)
             .map_err(|e| OutboundError::HandshakeFailed(e.to_string()))?
             .await
             .map_err(|e| OutboundError::HandshakeFailed(format!("TUIC QUIC connect: {e}")))?;

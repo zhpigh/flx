@@ -1,4 +1,6 @@
+pub mod ech;
 pub mod http_upgrade;
+pub mod tls_fragment;
 pub mod ws;
 
 use std::sync::Arc;
@@ -12,6 +14,11 @@ use serde::{Deserialize, Serialize};
 use tokio_rustls::TlsConnector;
 
 pub use http_upgrade::{HttpUpgradeTransport, XhttpFrame, XhttpTransport, accept_http_upgrade};
+pub use tls_fragment::{
+    ECH_VERSION_DRAFT13_RFC, EchCipherSuite, EchConfig, MAX_ECH_CONFIG_LIST_BYTES, MAX_ECH_CONFIGS,
+    TlsFragmentConfig, TlsFragmentStream, TlsFragmentTransport, encode_ech_config_list,
+    parse_ech_config_list, parse_ech_config_list_base64,
+};
 pub use ws::{MAX_WS_FRAME_PAYLOAD, WebSocketTransport, WsStream, accept_ws_server};
 
 /// Reality TLS camouflage parameters carried orthogonally in `TlsConfig`.
@@ -23,12 +30,13 @@ pub struct RealityParams {
     pub fingerprint: String,
 }
 
-/// TLS client configuration supporting SNI, ALPN, Reality parameters, and custom CA roots.
+/// TLS client configuration supporting SNI, ALPN, Reality, ECHConfigList, and custom CA roots.
 #[derive(Debug, Clone)]
 pub struct TlsConfig {
     pub sni: String,
     pub alpn: Vec<Vec<u8>>,
     pub reality: Option<RealityParams>,
+    pub ech_config_list: Option<Vec<EchConfig>>,
     pub root_certs_der: Vec<Vec<u8>>,
     pub insecure_skip_verify: bool,
 }
@@ -39,6 +47,7 @@ impl TlsConfig {
             sni: sni.into(),
             alpn: Vec::new(),
             reality: None,
+            ech_config_list: None,
             root_certs_der: Vec::new(),
             insecure_skip_verify: false,
         }
@@ -56,6 +65,11 @@ impl TlsConfig {
 
     pub fn with_reality(mut self, reality: RealityParams) -> Self {
         self.reality = Some(reality);
+        self
+    }
+
+    pub fn with_ech_config_list(mut self, configs: Vec<EchConfig>) -> Self {
+        self.ech_config_list = Some(configs);
         self
     }
 
