@@ -38,10 +38,12 @@ jobs:
       - name: Anti-collusion origin/master baseline guard
         if: github.event_name == 'pull_request'
         shell: bash
+        env:
+          BASE_REF: ${{ github.base_ref }}
         run: |
           set -euo pipefail
-          BASE_REF="${{ github.base_ref || 'master' }}"
-          git fetch --no-tags --depth=1 origin "$BASE_REF"
+          BASE_REF="${BASE_REF:-master}"
+          git fetch --no-tags --depth=1 origin -- "$BASE_REF"
           BASELINE_DIR="$(mktemp -d)"
           trap 'rm -rf "$BASELINE_DIR"' EXIT
           git archive "origin/$BASE_REF" -- scripts/check-licenses.py scripts/check-architecture.sh | tar -x -C "$BASELINE_DIR"

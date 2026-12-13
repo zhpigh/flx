@@ -318,3 +318,52 @@ fn sandbox_script_engine_routing_and_negative_controls() {
         Err(ScriptError::SyntaxError { .. })
     ));
 }
+
+#[test]
+fn regression_p1_1_script_lexer_multibyte_utf8_escapes_never_panic() {
+    let engine = SandboxEngine::new(ScriptBudget::default());
+
+    // Escaped multi-byte CJK char ("\\中") and 4-byte emoji ("\\🚀") MUST parse cleanly without char-boundary panic
+    let cjk = engine
+        .compile("if (scene(\"\\中\")) { return \"node:\\中\"; } return \"direct\";")
+        .unwrap();
+    let d_cjk = engine
+        .eval(
+            &cjk,
+            &ScriptContext {
+                scene: Some("中".into()),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+    assert_eq!(d_cjk, Some(ScriptDecision::Node("中".into())));
+
+    let emoji = engine
+        .compile("if (scene(\"\\🚀\")) { return \"proxy\"; } return \"direct\";")
+        .unwrap();
+    let d_emoji = engine
+        .eval(
+            &emoji,
+            &ScriptContext {
+                scene: Some("🚀".into()),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+    assert_eq!(d_emoji, Some(ScriptDecision::Proxy));
+
+    // Trailing lone backslash and unterminated string MUST return SyntaxError, never panic
+    assert!(matches!(
+        engine.compile("return \"\\"),
+        Err(ScriptError::SyntaxError { .. })
+    ));
+    assert!(matches!(
+        engine.compile("return \"abc\\"),
+        Err(ScriptError::SyntaxError { .. })
+    ));
+    // Multi-byte non-ASCII token outside string MUST return SyntaxError, never panic
+    assert!(matches!(
+        engine.compile("中"),
+        Err(ScriptError::SyntaxError { .. })
+    ));
+}

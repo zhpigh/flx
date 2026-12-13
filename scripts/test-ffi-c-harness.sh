@@ -100,6 +100,19 @@ int main(void) {
     assert_contains(bad_req.data, "\"INVALID_ARGUMENT\"", "null_rpc_req");
     flx_json_buffer_free(bad_req);
 
+    /* Negative control: oversized (> 1 MiB) C string rejected without unbounded scan */
+    size_t huge_len = (1024u * 1024u) + 64u;
+    char *huge = (char *)malloc(huge_len + 1u);
+    assert(huge != NULL);
+    memset(huge, 'a', huge_len);
+    huge[huge_len] = '\0';
+    assert(flx_engine_create(huge) == NULL);
+    flx_json_buffer_t huge_rpc = flx_engine_handle_rpc(engine, huge);
+    assert(huge_rpc.status_code == FLX_ERR_INVALID_ARG);
+    assert_contains(huge_rpc.data, "\"INVALID_ARGUMENT\"", "oversized_rpc_req");
+    flx_json_buffer_free(huge_rpc);
+    free(huge);
+
     /* 4. Query `status` via JSON-RPC and verify Dual-Layer ResponseEnvelope */
     flx_json_buffer_t st1 = flx_engine_handle_rpc(
         engine,

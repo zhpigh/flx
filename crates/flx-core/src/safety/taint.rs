@@ -3,17 +3,16 @@ use std::time::{Duration, Instant};
 
 use flx_i18n::{MessageKey, ResponseCode, params, redact_sensitive};
 
-use crate::config::{OutboundNode, RoutingMode};
 use crate::isolated_proxy::IsolatedProxyInfo;
 use crate::outbound::build_outbound;
 use crate::plane::{MAX_UNTRUSTED_TTL_SECS, PlaneContext};
 use crate::routing::{RouteRule, RuleExpr};
-use crate::safety::engine::{ChangeOutcome, ControlPlane};
+use crate::safety::engine::ControlPlane;
 use crate::safety::ops::MAX_TTL_SECS;
 use crate::safety::state::{
     bump_version, prune_expired_leases, record_audit_with_context, unix_now_ms,
 };
-use crate::safety::{Actor, GuardrailError, Snapshot, StatusView, TempRuleLease};
+use crate::safety::{Actor, GuardrailError, TempRuleLease};
 
 fn effective_actor_for_taint(actor: &Actor, ctx: &PlaneContext) -> Actor {
     if ctx.trust.is_untrusted() {
@@ -40,7 +39,8 @@ fn validate_ttl_for_context(ttl: Duration, ctx: &PlaneContext) -> Result<(), Gua
 }
 
 impl ControlPlane {
-    async fn reject_tainted(
+    /// Record an audited `taint_guard_reject` event and return `GuardrailError::tainted`.
+    pub async fn reject_untrusted_action(
         &self,
         actor: &Actor,
         action: &str,
@@ -82,7 +82,7 @@ impl ControlPlane {
         if let Err(err) = validate_ttl_for_context(ttl, ctx) {
             if ctx.trust.is_untrusted() {
                 let _ = self
-                    .reject_tainted(
+                    .reject_untrusted_action(
                         &eff_actor,
                         "lease.add",
                         reason,
@@ -170,7 +170,7 @@ impl ControlPlane {
         if let Err(err) = validate_ttl_for_context(ttl, ctx) {
             if ctx.trust.is_untrusted() {
                 let _ = self
-                    .reject_tainted(
+                    .reject_untrusted_action(
                         &eff_actor,
                         "isolated_proxy.create",
                         reason,
@@ -234,154 +234,5 @@ impl ControlPlane {
             ctx,
         );
         Ok((st.state_version, info))
-    }
-
-    pub async fn set_preferences_with_context(
-        &self,
-        actor: &Actor,
-        theme: Option<&str>,
-        locale: Option<&str>,
-        reason: &str,
-        ctx: &PlaneContext,
-    ) -> Result<StatusView, GuardrailError> {
-        if ctx.trust.is_untrusted() {
-            return Err(self
-                .reject_tainted(
-                    actor,
-                    "preferences.set",
-                    reason,
-                    "untrusted_external cannot mutate permanent profile preferences",
-                    ctx,
-                )
-                .await);
-        }
-        self.set_preferences(actor, theme, locale, reason).await
-    }
-
-    pub async fn import_nodes_with_context(
-        &self,
-        actor: &Actor,
-        nodes: Vec<OutboundNode>,
-        reason: &str,
-        ctx: &PlaneContext,
-    ) -> Result<(u64, usize), GuardrailError> {
-        if ctx.trust.is_untrusted() {
-            return Err(self
-                .reject_tainted(
-                    actor,
-                    "nodes.import",
-                    reason,
-                    "untrusted_external cannot mutate permanent node inventory",
-                    ctx,
-                )
-                .await);
-        }
-        Ok(self.import_nodes(actor, nodes, reason).await)
-    }
-
-    pub async fn set_kill_switch_with_context(
-        &self,
-        actor: &Actor,
-        armed: Option<bool>,
-        tunnel_healthy: Option<bool>,
-        reason: &str,
-        ctx: &PlaneContext,
-    ) -> Result<(u64, bool), GuardrailError> {
-        if ctx.trust.is_untrusted() {
-            return Err(self
-                .reject_tainted(
-                    actor,
-                    "killswitch.set",
-                    reason,
-                    "untrusted_external cannot disarm or alter kill switch",
-                    ctx,
-                )
-                .await);
-        }
-        self.set_kill_switch(actor, armed, tunnel_healthy, reason)
-            .await
-    }
-
-    pub async fn human_preempt_with_context(
-        &self,
-        human_id: &str,
-        reason: &str,
-        ctx: &PlaneContext,
-    ) -> Result<(u64, usize), GuardrailError> {
-        if ctx.trust.is_untrusted() {
-            return Err(self
-                .reject_tainted(
-                    &Actor::Ai(format!("untrusted:{human_id}")),
-                    "human.preempt",
-                    reason,
-                    "untrusted_external cannot preempt as Human",
-                    ctx,
-                )
-                .await);
-        }
-        Ok(self.human_preempt(human_id, reason).await)
-    }
-
-    pub async fn propose_mode_switch_with_context(
-        &self,
-        actor: &Actor,
-        target_mode: RoutingMode,
-        reason: &str,
-        ctx: &PlaneContext,
-    ) -> Result<ChangeOutcome, GuardrailError> {
-        if ctx.trust.is_untrusted() {
-            return Err(self
-                .reject_tainted(
-                    actor,
-                    "mode.set",
-                    reason,
-                    "untrusted_external cannot change global routing mode",
-                    ctx,
-                )
-                .await);
-        }
-        self.propose_mode_switch(actor, target_mode, reason).await
-    }
-
-    pub async fn propose_select_node_with_context(
-        &self,
-        actor: &Actor,
-        node_name: &str,
-        reason: &str,
-        ctx: &PlaneContext,
-    ) -> Result<ChangeOutcome, GuardrailError> {
-        if ctx.trust.is_untrusted() {
-            return Err(self
-                .reject_tainted(
-                    actor,
-                    "node.select",
-                    reason,
-                    "untrusted_external cannot change primary outbound node",
-                    ctx,
-                )
-                .await);
-        }
-        self.propose_select_node(actor, node_name, reason).await
-    }
-
-    pub async fn rollback_with_context(
-        &self,
-        actor: &Actor,
-        snapshot_id: Option<&str>,
-        reason: &str,
-        ctx: &PlaneContext,
-    ) -> Result<(u64, Snapshot), GuardrailError> {
-        if ctx.trust.is_untrusted() {
-            return Err(self
-                .reject_tainted(
-                    actor,
-                    "rollback",
-                    reason,
-                    "untrusted_external cannot trigger profile rollback",
-                    ctx,
-                )
-                .await);
-        }
-        self.rollback(actor, snapshot_id, reason).await
     }
 }

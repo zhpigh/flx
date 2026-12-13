@@ -110,10 +110,11 @@ pub(crate) fn tokenize(source: &str, budget: &ScriptBudget) -> Result<Vec<Token>
                 alloc += ident.len();
                 TokenKind::Ident(ident)
             }
-            other => {
+            _ => {
+                let bad_ch = source[i..].chars().next().unwrap_or('?');
                 return Err(ScriptError::SyntaxError {
                     line,
-                    message: format!("unexpected character '{}'", other as char),
+                    message: format!("unexpected character '{bad_ch}'"),
                 });
             }
         };
@@ -131,33 +132,46 @@ pub(crate) fn tokenize(source: &str, budget: &ScriptBudget) -> Result<Vec<Token>
 }
 
 fn lex_string(source: &str, i: &mut usize, quote: u8, line: usize) -> Result<String, ScriptError> {
-    let bytes = source.as_bytes();
-    *i += 1;
+    let quote_ch = quote as char;
+    let start = *i + 1;
+    let mut chars = source[start..].char_indices();
     let mut s = String::new();
-    while *i < bytes.len() {
-        let ch = bytes[*i];
-        if ch == quote {
-            *i += 1;
+    while let Some((rel, ch)) = chars.next() {
+        if ch == quote_ch {
+            *i = start + rel + ch.len_utf8();
             return Ok(s);
         }
-        if ch == b'\\' && *i + 1 < bytes.len() {
-            *i += 1;
-            s.push(bytes[*i] as char);
-            *i += 1;
+        if ch == '\\' {
+            let Some((_, escaped)) = chars.next() else {
+                return Err(ScriptError::SyntaxError {
+                    line,
+                    message: "unterminated escape sequence in string literal".into(),
+                });
+            };
+            if escaped == '\n' {
+                return Err(ScriptError::SyntaxError {
+                    line,
+                    message: "unterminated string literal".into(),
+                });
+            }
+            match escaped {
+                'n' => s.push('\n'),
+                'r' => s.push('\r'),
+                't' => s.push('\t'),
+                '\\' => s.push('\\'),
+                '"' => s.push('"'),
+                '\'' => s.push('\''),
+                other => s.push(other),
+            }
             continue;
         }
-        if ch == b'\n' {
+        if ch == '\n' {
             return Err(ScriptError::SyntaxError {
                 line,
                 message: "unterminated string literal".into(),
             });
         }
-        let rest = &source[*i..];
-        let Some(c) = rest.chars().next() else {
-            break;
-        };
-        s.push(c);
-        *i += c.len_utf8();
+        s.push(ch);
     }
     Err(ScriptError::SyntaxError {
         line,

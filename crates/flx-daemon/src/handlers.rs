@@ -154,7 +154,14 @@ async fn handle_tx_confirm(
         );
     };
     let actor = parse_actor(p);
-    match cp.confirm_transaction(&actor, tx_id).await {
+    let ctx = match parse_plane_context(p) {
+        Ok(c) => c,
+        Err(err) => return err_env(catalog, locale_pref, "tx.confirm", err),
+    };
+    match cp
+        .confirm_transaction_with_context(&actor, tx_id, &ctx)
+        .await
+    {
         Ok((state_version, mode, outbound)) => ok_env(
             catalog,
             locale_pref,

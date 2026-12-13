@@ -5,9 +5,12 @@
 
 mod engine;
 
-use std::ffi::{CStr, CString, c_char, c_void};
+use std::ffi::{CString, c_char, c_void};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::ptr;
+
+/// Hard upper bound (1 MiB) for scanning incoming C strings across the FFI boundary.
+pub const MAX_FFI_CSTR_BYTES: usize = 1024 * 1024;
 
 use flx_i18n::{MessageKey, ResponseCode, params};
 
@@ -66,21 +69,31 @@ fn error_json_buffer(status_code: i32, field: &str, diag: &str) -> FlxJsonBuffer
     alloc_json_buffer(status_code, payload)
 }
 
-/// Borrow a NUL-terminated UTF-8 C string strictly for the duration of the FFI call.
+/// Borrow a NUL-terminated UTF-8 C string strictly for the duration of the FFI call,
+/// bounded by `MAX_FFI_CSTR_BYTES` to prevent unbounded reads on unterminated pointers.
 fn read_c_str<'a>(ptr: *const c_char) -> Result<&'a str, i32> {
     if ptr.is_null() {
         return Err(FLX_ERR_INVALID_ARG);
     }
-    // SAFETY: Caller contract in `flx_core.h` guarantees non-NULL `const char *` is a valid
-    // NUL-terminated C string alive for the duration of this call; we checked non-NULL above.
-    let cstr = unsafe { CStr::from_ptr(ptr) };
-    cstr.to_str().map_err(|_| FLX_ERR_INVALID_ARG)
+    let mut len = 0usize;
+    while len < MAX_FFI_CSTR_BYTES {
+        // SAFETY: Caller contract in `flx_core.h` guarantees non-NULL `const char *` is readable
+        // up to its NUL terminator; scanning terminates immediately at NUL or MAX_FFI_CSTR_BYTES.
+        let byte = unsafe { *ptr.add(len) };
+        if byte == 0 {
+            // SAFETY: All `len` bytes preceding the NUL terminator were read within the buffer.
+            let slice = unsafe { std::slice::from_raw_parts(ptr.cast::<u8>(), len) };
+            return std::str::from_utf8(slice).map_err(|_| FLX_ERR_INVALID_ARG);
+        }
+        len += 1;
+    }
+    Err(FLX_ERR_INVALID_ARG)
 }
 
 /// Returns the packed semantic ABI version (`FLX_FFI_ABI_PACKED`).
 #[unsafe(no_mangle)]
 pub extern "C" fn flx_abi_version() -> u32 {
-    FLX_FFI_ABI_PACKED
+    catch_unwind(|| FLX_FFI_ABI_PACKED).unwrap_or(0)
 }
 
 /// Allocates and initializes a new `flx_engine_t` from UTF-8 JSON config.
@@ -114,10 +127,10 @@ pub unsafe extern "C" fn flx_engine_create(config_json: *const c_char) -> *mut F
 /// `engine` must either be NULL or a handle returned by `flx_engine_create` with no active concurrent callers.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn flx_engine_destroy(engine: *mut FlxEngine) {
-    if engine.is_null() {
-        return;
-    }
     let _ = catch_unwind(AssertUnwindSafe(|| {
+        if engine.is_null() {
+            return;
+        }
         // SAFETY: `engine` was created by `Box::into_raw` in `flx_engine_create`, is non-NULL,
         // and caller contract guarantees exclusive ownership with no concurrent calls remaining.
         let boxed = unsafe { Box::from_raw(engine) };
@@ -136,10 +149,10 @@ pub unsafe extern "C" fn flx_tunnel_set_protect_callback(
     cb: FlxTunnelProtectCallback,
     user_data: *mut c_void,
 ) -> i32 {
-    if engine.is_null() {
-        return FLX_ERR_INVALID_ARG;
-    }
     let result = catch_unwind(AssertUnwindSafe(|| {
+        if engine.is_null() {
+            return FLX_ERR_INVALID_ARG;
+        }
         // SAFETY: `engine` is a valid non-NULL pointer created by `flx_engine_create` and alive
         // for the duration of this call; interior mutability is synchronized by `Mutex`.
         let eng = unsafe { &*engine };
@@ -163,10 +176,10 @@ pub unsafe extern "C" fn flx_tunnel_start_with_fd(
     tun_handle: FlxTunHandle,
     config_json: *const c_char,
 ) -> i32 {
-    if engine.is_null() || tun_handle < 0 {
-        return FLX_ERR_INVALID_ARG;
-    }
     let result = catch_unwind(AssertUnwindSafe(|| {
+        if engine.is_null() || tun_handle < 0 {
+            return FLX_ERR_INVALID_ARG;
+        }
         let cfg_str = if config_json.is_null() {
             "{}"
         } else {
@@ -227,10 +240,10 @@ pub unsafe extern "C" fn flx_tunnel_start_with_fd(
 /// `engine` must be NULL or a valid handle returned by `flx_engine_create`.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn flx_tunnel_stop(engine: *mut FlxEngine) -> i32 {
-    if engine.is_null() {
-        return FLX_ERR_INVALID_ARG;
-    }
     let result = catch_unwind(AssertUnwindSafe(|| {
+        if engine.is_null() {
+            return FLX_ERR_INVALID_ARG;
+        }
         // SAFETY: `engine` is a valid non-NULL handle alive for this call; state is Mutex-guarded.
         let eng = unsafe { &*engine };
         let Ok(mut guard) = eng.tunnel.lock() else {
@@ -257,17 +270,17 @@ pub unsafe extern "C" fn flx_engine_handle_rpc(
     engine: *mut FlxEngine,
     rpc_request_json: *const c_char,
 ) -> FlxJsonBuffer {
-    if engine.is_null() {
-        return error_json_buffer(FLX_ERR_INVALID_ARG, "engine", "null flx_engine_t handle");
-    }
     let result = catch_unwind(AssertUnwindSafe(|| {
+        if engine.is_null() {
+            return error_json_buffer(FLX_ERR_INVALID_ARG, "engine", "null flx_engine_t handle");
+        }
         let raw = match read_c_str(rpc_request_json) {
             Ok(s) => s,
             Err(code) => {
                 return error_json_buffer(
                     code,
                     "rpc_request_json",
-                    "null or invalid UTF-8 JSON-RPC request",
+                    "null, oversized, or invalid UTF-8 JSON-RPC request",
                 );
             }
         };
@@ -277,11 +290,18 @@ pub unsafe extern "C" fn flx_engine_handle_rpc(
         alloc_json_buffer(status, payload)
     }));
     result.unwrap_or_else(|_| {
-        error_json_buffer(
-            FLX_ERR_INTERNAL,
-            "ffi",
-            "internal panic caught at FFI boundary",
-        )
+        catch_unwind(|| {
+            error_json_buffer(
+                FLX_ERR_INTERNAL,
+                "ffi",
+                "internal panic caught at FFI boundary",
+            )
+        })
+        .unwrap_or(FlxJsonBuffer {
+            data: ptr::null_mut(),
+            len: 0,
+            status_code: FLX_ERR_INTERNAL,
+        })
     })
 }
 
@@ -292,10 +312,10 @@ pub unsafe extern "C" fn flx_engine_handle_rpc(
 /// `ptr` must be NULL or a pointer previously returned by `flx_ffi` and not yet freed.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn flx_string_free(ptr: *mut c_char) {
-    if ptr.is_null() {
-        return;
-    }
     let _ = catch_unwind(AssertUnwindSafe(|| {
+        if ptr.is_null() {
+            return;
+        }
         // SAFETY: `ptr` was produced by `CString::into_raw` inside `flx_ffi` and has not been
         // freed yet (caller contract in `flx_core.h`).
         unsafe {
@@ -310,8 +330,10 @@ pub unsafe extern "C" fn flx_string_free(ptr: *mut c_char) {
 /// `buf.data` must be NULL or a pointer previously returned by `flx_engine_handle_rpc` and not yet freed.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn flx_json_buffer_free(buf: FlxJsonBuffer) {
-    // SAFETY: Caller contract guarantees `buf.data` is NULL or an unfreed `flx_ffi` string.
-    unsafe {
-        flx_string_free(buf.data);
-    }
+    let _ = catch_unwind(AssertUnwindSafe(|| {
+        // SAFETY: Caller contract guarantees `buf.data` is NULL or an unfreed `flx_ffi` string.
+        unsafe {
+            flx_string_free(buf.data);
+        }
+    }));
 }

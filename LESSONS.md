@@ -66,3 +66,17 @@ A living ledger of hard-won operational and engineering lessons.
 - **Evidence**: Independent PR #6 security audit (`ctx_085855f079b3`); regression test `regression_p1_1_and_p1_5_loopback_guard_scene_2pc_and_audited_killswitch` in `crates/flx-daemon/tests/wave2_daemon_e2e.rs`.
 - **Seen**: 1× (2026-12-14)
 - **Status**: Guarded by regression tests in `wave2_daemon_e2e.rs`
+
+### L-009: Never slice `&str` after raw byte `+ 1` — consume Unicode scalars via `char_indices()` / `chars()`
+- **Rule**: In lexers, URI/config parsers, and escape decoders operating on `&str`, never advance by raw byte `+ 1` after a multi-byte-capable prefix (such as `\`) and then slice `&source[i..]`; always iterate with `char_indices()` or `chars()` and advance by `ch.len_utf8()`.
+- **Reason**: Under `panic = "abort"`, escaping a multi-byte UTF-8 character (`"\\中"`, `"\\🚀"`) after a single-byte `+ 1` lands inside a UTF-8 sequence and aborts the process with a char-boundary panic.
+- **Evidence**: Independent Wave 4 audit (`ctx_55d502289278`); fixed in `crates/flx-core/src/script/lexer.rs` with regression test `regression_p1_1_script_lexer_multibyte_utf8_escapes_never_panic` in `crates/flx-core/tests/wave4_plane_script_theme.rs`.
+- **Seen**: 1× (2026-12-14)
+- **Status**: Guarded by multi-byte UTF-8 negative-control tests in `wave4_plane_script_theme.rs`
+
+### L-010: Trust/taint boundaries must be fail-closed across every mutating/confirm/revoke/MCP path, and GitHub Actions expressions must pass via `env:`
+- **Rule**: (1) Parse `trust`, `client_plane`, and `qos_class` fail-closed (reject any non-string JSON type or unknown enum with `InvalidArgument`, never silently falling back to `TrustedUser`), and enforce `UntrustedExternal` isolation on EVERY state-changing or confirmation RPC (`tx.confirm`, `lease.revoke`, `isolated_proxy.revoke`, `scene.evaluate` including `apply=false`, and MCP `flx_switch_mode(confirm_tx_id)`). (2) Never interpolate `${{ github.* }}` expressions directly inside GitHub Actions `run:` bash scripts; always pass them via step-level `env:` and quote `"$VAR"`.
+- **Reason**: Partial taint coverage lets untrusted callers confirm pending 2PC transactions, revoke trusted leases/proxies, or mutate scene state; silent `.and_then(Value::as_str)` fallbacks downgrade malformed `trust` payloads to `TrustedUser`; direct `${{ ... }}` interpolation enables shell injection on untrusted ref names.
+- **Evidence**: Independent Wave 4 audit (`ctx_55d502289278`); fixed in `crates/flx-core/src/safety/taint_guards.rs`, `crates/flx-daemon/src/handlers{,_ops,_util,_wave2}.rs`, `crates/flx-cli/src/mcp.rs`, and `.github/workflows/ci.yml`, with regression tests in `crates/flx-daemon/tests/wave4_taint_guard_regression.rs` and `crates/flx-cli/tests/mcp_taint_regression.rs`.
+- **Seen**: 1× (2026-12-14)
+- **Status**: Guarded by daemon & MCP fail-closed taint regression tests

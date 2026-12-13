@@ -243,6 +243,20 @@ pub(crate) async fn handle_scene_evaluate(
         .and_then(Value::as_str)
         .unwrap_or("scene auto-switch");
 
+    if ctx.trust.is_untrusted() {
+        let err = rt
+            .cp
+            .reject_untrusted_action(
+                &actor,
+                "scene.evaluate",
+                reason,
+                "untrusted_external cannot mutate scene state",
+                &ctx,
+            )
+            .await;
+        return err_env(catalog, locale_pref, "scene.evaluate", err);
+    }
+
     let ctx_net = NetworkContext {
         ssid,
         interface: iface,

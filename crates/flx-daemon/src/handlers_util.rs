@@ -1,6 +1,8 @@
 use std::collections::BTreeMap;
 
-use flx_core::{Actor, ChangeOutcome, GuardrailError};
+use flx_core::{
+    Actor, ChangeOutcome, ClientPlane, GuardrailError, PlaneContext, QosClass, TrustLevel,
+};
 use flx_i18n::{EnvelopeInput, LocaleCatalog, MessageKey, ResponseCode, ResponseEnvelope, params};
 use serde_json::{Value, json};
 
@@ -77,6 +79,49 @@ pub(crate) fn parse_actor(p: &Value) -> Actor {
     } else {
         Actor::Human(id.to_string())
     }
+}
+
+/// Fail-closed parser for optional five-plane metadata (`client_plane`, `qos_class`, `trust`).
+/// Any non-string type (number/bool/object/array) or unknown variant is strictly rejected with
+/// `InvalidArgument` — NEVER silently downgraded to `TrustedUser`.
+pub(crate) fn parse_plane_context(p: &Value) -> Result<PlaneContext, GuardrailError> {
+    let client_plane = match p.get("client_plane") {
+        None | Some(Value::Null) => ClientPlane::User,
+        Some(Value::String(raw)) => ClientPlane::parse(raw)
+            .ok_or_else(|| GuardrailError::invalid_argument("client_plane", raw))?,
+        Some(_) => {
+            return Err(GuardrailError::invalid_argument(
+                "client_plane",
+                "client_plane must be a string",
+            ));
+        }
+    };
+    let qos_class = match p.get("qos_class") {
+        None | Some(Value::Null) => None,
+        Some(Value::String(raw)) => Some(
+            QosClass::parse(raw)
+                .ok_or_else(|| GuardrailError::invalid_argument("qos_class", raw))?,
+        ),
+        Some(_) => {
+            return Err(GuardrailError::invalid_argument(
+                "qos_class",
+                "qos_class must be a string",
+            ));
+        }
+    };
+    let trust = match p.get("trust") {
+        None | Some(Value::Null) => TrustLevel::TrustedUser,
+        Some(Value::String(raw)) => {
+            TrustLevel::parse(raw).ok_or_else(|| GuardrailError::invalid_argument("trust", raw))?
+        }
+        Some(_) => {
+            return Err(GuardrailError::invalid_argument(
+                "trust",
+                "trust must be a string",
+            ));
+        }
+    };
+    Ok(PlaneContext::new(client_plane, qos_class, trust))
 }
 
 pub(crate) fn ok_env(

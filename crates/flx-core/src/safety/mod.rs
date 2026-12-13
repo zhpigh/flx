@@ -2,6 +2,7 @@ pub mod engine;
 pub mod ops;
 pub(crate) mod state;
 pub mod taint;
+pub mod taint_guards;
 pub mod tx;
 
 use std::collections::BTreeMap;

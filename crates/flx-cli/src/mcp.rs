@@ -158,13 +158,17 @@ async fn call_tool(
         "flx_diagnose" => backend.rpc("diagnose", args.clone(), loc).await,
         "flx_switch_mode" => {
             if let Some(tx_id) = args.get("confirm_tx_id").and_then(Value::as_str) {
-                backend
-                    .rpc(
-                        "tx.confirm",
-                        json!({ "tx_id": tx_id, "actor_kind": "ai", "actor_id": "mcp" }),
-                        loc,
-                    )
-                    .await
+                let mut payload = json!({
+                    "tx_id": tx_id,
+                    "actor_kind": "ai",
+                    "actor_id": "mcp"
+                });
+                for field in ["client_plane", "qos_class", "trust"] {
+                    if let Some(v) = args.get(field) {
+                        payload[field] = v.clone();
+                    }
+                }
+                backend.rpc("tx.confirm", payload, loc).await
             } else {
                 backend.rpc("mode.set", with_ai_actor(args), loc).await
             }

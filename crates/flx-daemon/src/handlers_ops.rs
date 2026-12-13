@@ -1,37 +1,12 @@
 use std::time::Duration;
 
 use flx_core::config::import::import_nodes;
-use flx_core::{
-    ClientPlane, ControlPlane, GuardrailError, PlaneContext, QosClass, RoutingMode, RuleExpr,
-    TrustLevel,
-};
+use flx_core::{ControlPlane, GuardrailError, RoutingMode, RuleExpr};
 use flx_i18n::{LocaleCatalog, MessageKey, ResponseEnvelope, params};
 use serde_json::{Value, json};
 
 use crate::handlers::{err_env, ok_env, outcome_to_envelope, parse_actor};
-
-/// Parse optional backwards-compatible five-plane metadata (`client_plane`, `qos_class`, `trust`).
-pub(crate) fn parse_plane_context(p: &Value) -> Result<PlaneContext, GuardrailError> {
-    let client_plane = match p.get("client_plane").and_then(Value::as_str) {
-        Some(raw) => ClientPlane::parse(raw)
-            .ok_or_else(|| GuardrailError::invalid_argument("client_plane", raw))?,
-        None => ClientPlane::User,
-    };
-    let qos_class = match p.get("qos_class").and_then(Value::as_str) {
-        Some(raw) => Some(
-            QosClass::parse(raw)
-                .ok_or_else(|| GuardrailError::invalid_argument("qos_class", raw))?,
-        ),
-        None => None,
-    };
-    let trust = match p.get("trust").and_then(Value::as_str) {
-        Some(raw) => {
-            TrustLevel::parse(raw).ok_or_else(|| GuardrailError::invalid_argument("trust", raw))?
-        }
-        None => TrustLevel::TrustedUser,
-    };
-    Ok(PlaneContext::new(client_plane, qos_class, trust))
-}
+pub(crate) use crate::handlers_util::parse_plane_context;
 
 pub(crate) async fn handle_nodes_import(
     cp: &ControlPlane,
@@ -262,11 +237,18 @@ pub(crate) async fn handle_lease_revoke(
         );
     };
     let actor = parse_actor(p);
+    let ctx = match parse_plane_context(p) {
+        Ok(c) => c,
+        Err(err) => return err_env(catalog, locale_pref, "lease.revoke", err),
+    };
     let reason = p
         .get("reason")
         .and_then(Value::as_str)
         .unwrap_or("revoke lease");
-    match cp.revoke_lease(&actor, lease_id, reason).await {
+    match cp
+        .revoke_lease_with_context(&actor, lease_id, reason, &ctx)
+        .await
+    {
         Ok(state_version) => ok_env(
             catalog,
             locale_pref,
@@ -340,11 +322,18 @@ pub(crate) async fn handle_isolated_proxy_revoke(
         );
     };
     let actor = parse_actor(p);
+    let ctx = match parse_plane_context(p) {
+        Ok(c) => c,
+        Err(err) => return err_env(catalog, locale_pref, "isolated_proxy.revoke", err),
+    };
     let reason = p
         .get("reason")
         .and_then(Value::as_str)
         .unwrap_or("revoke proxy");
-    match cp.revoke_isolated_proxy(&actor, proxy_id, reason).await {
+    match cp
+        .revoke_isolated_proxy_with_context(&actor, proxy_id, reason, &ctx)
+        .await
+    {
         Ok(state_version) => ok_env(
             catalog,
             locale_pref,
