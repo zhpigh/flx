@@ -6,10 +6,14 @@ pub mod aead;
 pub mod dns_client;
 pub mod dns_server;
 pub mod dns_wire;
+pub mod enterprise;
+pub mod enterprise_desc;
+pub mod enterprise_vpn;
 pub mod ewma;
 pub mod geo;
 pub mod hysteria2;
 pub mod hysteria2_server;
+pub mod mesh;
 pub mod quic_util;
 pub mod ss;
 pub mod ss2022;
@@ -38,12 +42,22 @@ pub use advanced::{
 pub use aead::AeadCipher;
 pub use dns_client::{DnsClient, DnsUpstream, LocalDnsServer};
 pub use dns_wire::{DnsAnswer, DnsRecordType};
+pub use enterprise::{OvpnConfig, OvpnOpcode, OvpnPacket, OvpnProto};
+pub use enterprise_desc::{EnterpriseProtocolDescriptor, parse_enterprise_uri};
+pub use enterprise_vpn::{
+    CstpFrame, CstpType, IKEV2_EXCHANGE_AUTH, IKEV2_EXCHANGE_SA_INIT, IKEV2_FLAG_INITIATOR,
+    IKEV2_VERSION_2_0, IkeV2Message, IkeV2Payload, OpenConnectAuthXml,
+};
 pub use ewma::{
     EwmaConfig, EwmaFailoverGroup, EwmaGroupSnapshot, NodeQuality, probe_tcp_and_record,
 };
 pub use geo::{CompactGeoBuilder, CompactGeoDb};
 pub use hysteria2::{
     BrutalConfig, Hysteria2Outbound, Hysteria2Server, Hysteria2UdpPacket, UdpFragmentReassembler,
+};
+pub use mesh::{
+    DerpFrame, DerpRelayPolicy, MeshOverlay, MeshPeer, MeshPeerState, MeshProvider,
+    MeshRouteDecision, cgnat_ipv4,
 };
 pub use ss::{ShadowsocksOutbound, ShadowsocksServer};
 pub use ss2022::{SaltReplayCache, Ss2022Cipher, Ss2022Outbound, Ss2022Server};
@@ -86,6 +100,17 @@ pub fn protocol_capabilities() -> ProtocolCapabilities {
             "anytls".into(),
             "masque".into(),
             "chain".into(),
+            "openvpn".into(),
+            "openconnect".into(),
+            "ikev2".into(),
+            "ssh".into(),
+            "snell".into(),
+            "naiveproxy".into(),
+            "mieru".into(),
+            "trusttunnel".into(),
+            "tailscale".into(),
+            "easytier".into(),
+            "zerotier".into(),
         ],
         transports: vec![
             "tcp".into(),
@@ -96,6 +121,8 @@ pub fn protocol_capabilities() -> ProtocolCapabilities {
             "xhttp".into(),
             "quic".into(),
             "xtls_vision".into(),
+            "cstp".into(),
+            "derp".into(),
         ],
         dns_protocols: vec![
             "do53_udp".into(),
@@ -103,12 +130,15 @@ pub fn protocol_capabilities() -> ProtocolCapabilities {
             "dot".into(),
             "doh".into(),
             "doq".into(),
+            "magic_dns".into(),
         ],
         features: vec![
             "ewma_failover".into(),
             "compact_flxgeo".into(),
             "multi_hop_chain".into(),
             "ss2022_replay_guard".into(),
+            "orthogonal_p2p_mesh".into(),
+            "bounded_script_sandbox".into(),
         ],
     }
 }
