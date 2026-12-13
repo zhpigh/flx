@@ -587,6 +587,7 @@ function runGate2Static() {
   }
 
   const jsFiles = walkFiles(PUBLIC_DIR, ['.js']);
+  const htmlFiles = walkFiles(PUBLIC_DIR, ['.html']);
   const jsViolations = [];
   for (const file of jsFiles) {
     const stripped = stripJsCommentsAndStrings(fs.readFileSync(file, 'utf8'));
@@ -594,6 +595,21 @@ function runGate2Static() {
     for (let i = 0; i < lines.length; i += 1) {
       if (lines[i].includes('??') || lines[i].includes('?.')) {
         jsViolations.push({ file: path.relative(WEBUI_DIR, file), line: i + 1, snippet: lines[i].trim() });
+      }
+    }
+  }
+  const inlineScriptRe = /<script\b(?![^>]*\bsrc\s*=)[^>]*>([\s\S]*?)<\/script>/gi;
+  for (const file of htmlFiles) {
+    const html = fs.readFileSync(file, 'utf8');
+    let match;
+    while ((match = inlineScriptRe.exec(html)) !== null) {
+      const prefixLines = html.slice(0, match.index).split('\n').length;
+      const stripped = stripJsCommentsAndStrings(match[1]);
+      const lines = stripped.split('\n');
+      for (let i = 0; i < lines.length; i += 1) {
+        if (lines[i].includes('??') || lines[i].includes('?.')) {
+          jsViolations.push({ file: `${path.relative(WEBUI_DIR, file)} (inline <script>)`, line: prefixLines + i, snippet: lines[i].trim() });
+        }
       }
     }
   }
@@ -703,34 +719,69 @@ async function main() {
       }
     }
 
-    /* Tri-state theme + Atomic Focus & Scroll Preservation */
+    /* Six-Theme Engine + Atomic Focus, Scroll, DOM Identity & 0-Animation Preservation */
     await browser.setViewport(800, 640);
     await browser.emulateColorScheme('dark');
     await browser.navigate(`${srv.baseUrl}/?lang=zh-Hans&theme=system&tab=nodes&token=${encTok}`);
     const sysDark = await browser.evalJs(`({
       mode: document.documentElement.getAttribute('data-theme-mode'),
       theme: document.documentElement.getAttribute('data-theme'),
+      scheme: document.documentElement.style.colorScheme,
       bg: getComputedStyle(document.body).backgroundColor
     })`);
-    if (sysDark.mode !== 'system' || sysDark.theme !== 'dark' || sysDark.bg !== 'rgb(17, 19, 22)') {
+    if (sysDark.mode !== 'system' || sysDark.theme !== 'dark' || sysDark.scheme !== 'dark' || sysDark.bg !== 'rgb(17, 19, 22)') {
       layoutFailures.push(`System-dark mismatch: ${JSON.stringify(sysDark)}`);
     }
 
-    const atomicCheck = await browser.evalJs(`(() => {
+    const expectedThemes = [
+      { id: 'light', bg: 'rgb(255, 255, 255)', scheme: 'light' },
+      { id: 'dark', bg: 'rgb(17, 19, 22)', scheme: 'dark' },
+      { id: 'midnight', bg: 'rgb(11, 16, 27)', scheme: 'dark' },
+      { id: 'warm-paper', bg: 'rgb(247, 244, 238)', scheme: 'light' },
+      { id: 'high-contrast', bg: 'rgb(0, 0, 0)', scheme: 'dark' }
+    ];
+    const atomicSteps = await browser.evalJs(`((expected) => {
       const inp = document.getElementById('router-node-filter');
+      const navRef = document.querySelector('.router-nav');
       inp.focus();
       window.scrollTo(0, 12);
       const beforeY = window.scrollY;
-      window.__FLX_ROUTER_TEST_API__.setThemeMode('light');
-      return {
-        stillFocused: document.activeElement === inp,
-        scrollPreserved: window.scrollY === beforeY,
-        bg: getComputedStyle(document.body).backgroundColor,
-        theme: document.documentElement.getAttribute('data-theme')
-      };
+      const steps = [];
+      for (const exp of expected) {
+        window.__FLX_ROUTER_TEST_API__.setThemeMode(exp.id);
+        const runningAnims = (document.getAnimations ? document.getAnimations() : []).filter((a) => a.playState === 'running').length;
+        steps.push({
+          id: exp.id,
+          stillFocused: document.activeElement === inp,
+          scrollPreserved: window.scrollY === beforeY,
+          sameDomShell: document.querySelector('.router-nav') === navRef,
+          runningAnims,
+          bg: getComputedStyle(document.body).backgroundColor,
+          theme: document.documentElement.getAttribute('data-theme'),
+          mode: document.documentElement.getAttribute('data-theme-mode'),
+          scheme: document.documentElement.style.colorScheme
+        });
+      }
+      return steps;
+    })(${JSON.stringify(expectedThemes)})`);
+    for (let i = 0; i < expectedThemes.length; i += 1) {
+      const exp = expectedThemes[i];
+      const got = atomicSteps[i];
+      if (!got || !got.stillFocused || !got.scrollPreserved || !got.sameDomShell || got.runningAnims !== 0 || got.bg !== exp.bg || got.theme !== exp.id || got.mode !== exp.id || got.scheme !== exp.scheme) {
+        layoutFailures.push(`Atomic 6-theme switch failed for ${exp.id}: ${JSON.stringify(got)}`);
+      }
+    }
+
+    const themeGridCheck = await browser.evalJs(`(() => {
+      window.__FLX_ROUTER_TEST_API__.openThemePopover();
+      const ids = Array.from(document.querySelectorAll('.theme-opt')).map((el) => el.getAttribute('data-theme-id'));
+      const overflow = document.documentElement.scrollWidth !== document.documentElement.clientWidth;
+      window.__FLX_ROUTER_TEST_API__.closePopover();
+      return { ids, overflow };
     })()`);
-    if (!atomicCheck.stillFocused || !atomicCheck.scrollPreserved || atomicCheck.bg !== 'rgb(255, 255, 255)') {
-      layoutFailures.push(`Atomic theme switch failed: ${JSON.stringify(atomicCheck)}`);
+    const expectedIds = ['system', 'light', 'dark', 'midnight', 'warm-paper', 'high-contrast'];
+    if (JSON.stringify(themeGridCheck.ids) !== JSON.stringify(expectedIds) || themeGridCheck.overflow) {
+      layoutFailures.push(`Router theme popover 6-theme grid check failed: ${JSON.stringify(themeGridCheck)}`);
     }
 
     await browser.evalJs(`window.__FLX_ROUTER_TEST_API__.setThemeMode('system')`);
@@ -739,9 +790,10 @@ async function main() {
     const sysLight = await browser.evalJs(`({
       mode: document.documentElement.getAttribute('data-theme-mode'),
       theme: document.documentElement.getAttribute('data-theme'),
+      scheme: document.documentElement.style.colorScheme,
       bg: getComputedStyle(document.body).backgroundColor
     })`);
-    if (sysLight.mode !== 'system' || sysLight.theme !== 'light' || sysLight.bg !== 'rgb(255, 255, 255)') {
+    if (sysLight.mode !== 'system' || sysLight.theme !== 'light' || sysLight.scheme !== 'light' || sysLight.bg !== 'rgb(255, 255, 255)') {
       layoutFailures.push(`System-light live follow failed: ${JSON.stringify(sysLight)}`);
     }
 
@@ -870,26 +922,24 @@ async function main() {
     if (mutRes.mutations !== 0) flickerFailures.push(`MutationObserver expected 0, got ${mutRes.mutations}`);
     if (mutRes.runningAnims !== 0) flickerFailures.push(`Running animations expected 0, got ${mutRes.runningAnims}`);
 
-    const fDarkA = await browser.screenshotPng();
-    await sleep(3050);
-    const fDarkB = await browser.screenshotPng();
-    const diffDark = diffPngBuffers(fDarkA, fDarkB);
-    if (diffDark.diffPixels !== 0) flickerFailures.push(`Dark 3s idle pixel diff: ${diffDark.diffPixels} px`);
-
-    await browser.evalJs(`window.__FLX_ROUTER_TEST_API__.setThemeMode('light')`);
-    await sleep(200);
-    const fLightA = await browser.screenshotPng();
-    await sleep(3050);
-    const fLightB = await browser.screenshotPng();
-    const diffLight = diffPngBuffers(fLightA, fLightB);
-    if (diffLight.diffPixels !== 0) flickerFailures.push(`Light 3s idle pixel diff: ${diffLight.diffPixels} px`);
+    const solidThemes = ['dark', 'light', 'midnight', 'warm-paper', 'high-contrast'];
+    const idleDiffByTheme = {};
+    for (const tm of solidThemes) {
+      await browser.evalJs(`window.__FLX_ROUTER_TEST_API__.setThemeMode('${tm}')`);
+      await sleep(180);
+      const fA = await browser.screenshotPng();
+      await sleep(3050);
+      const fB = await browser.screenshotPng();
+      const diff = diffPngBuffers(fA, fB);
+      idleDiffByTheme[tm] = Number((diff.diffRatio * 100).toFixed(4));
+      if (diff.diffPixels !== 0) flickerFailures.push(`${tm} 3s idle pixel diff: ${diff.diffPixels} px`);
+    }
 
     const g6 = {
       passed: flickerFailures.length === 0,
       mutationsOnEquivalentUpdate: mutRes.mutations,
       runningAnimationsAtRest: mutRes.runningAnims,
-      idleDiff3sDarkPct: Number((diffDark.diffRatio * 100).toFixed(4)),
-      idleDiff3sLightPct: Number((diffLight.diffRatio * 100).toFixed(4)),
+      idleDiffByThemePct: idleDiffByTheme,
       failures: flickerFailures
     };
 

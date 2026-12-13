@@ -14,6 +14,16 @@
   var I18n = root.FlxExtI18n;
   var RpcMod = root.FlxExtRpc;
 
+  var VALID_THEMES = {
+    system: 1,
+    light: 1,
+    dark: 1,
+    midnight: 1,
+    'warm-paper': 1,
+    'high-contrast': 1
+  };
+  var THEME_MODES = ['system', 'light', 'dark', 'midnight', 'warm-paper', 'high-contrast'];
+
   var DEFAULT_NODES = [
     { name: 'jp-tokyo-01', iso: 'JP', cityKey: 'city.tokyo', protocol: 'vless', rttMs: 38 },
     { name: 'us-sanjose-01', iso: 'US', cityKey: 'city.sanjose', protocol: 'hysteria2', rttMs: 112 },
@@ -107,13 +117,13 @@
     var savedLocale = 'system';
     try {
       var st = root.localStorage.getItem('flx.themeMode');
-      if (st === 'system' || st === 'light' || st === 'dark') savedTheme = st;
+      if (st && VALID_THEMES[st]) savedTheme = st;
       var sl = root.localStorage.getItem('flx.locale');
       if (sl) savedLocale = sl;
     } catch (e) {}
 
     var state = {
-      themeMode: (qs.theme === 'system' || qs.theme === 'light' || qs.theme === 'dark') ? qs.theme : savedTheme,
+      themeMode: (qs.theme && VALID_THEMES[qs.theme]) ? qs.theme : savedTheme,
       localePref: qs.lang || savedLocale || 'zh-Hans',
       explicitDir: qs.dir || null,
       connectionMode: qs.lite === '1' ? 'lite' : 'linked',
@@ -159,14 +169,19 @@
     }
 
     function resolveTheme() {
-      if (state.themeMode === 'light' || state.themeMode === 'dark') {
+      if (state.themeMode && state.themeMode !== 'system' && VALID_THEMES[state.themeMode]) {
         return state.themeMode;
       }
       return (mqDark && mqDark.matches) ? 'dark' : 'light';
     }
 
+    function resolveColorScheme(resolved) {
+      return (resolved === 'light' || resolved === 'warm-paper') ? 'light' : 'dark';
+    }
+
     function applyThemeAtomic() {
       var resolved = resolveTheme();
+      var scheme = resolveColorScheme(resolved);
       var html = document.documentElement;
       if (html.getAttribute('data-theme-mode') !== state.themeMode) {
         html.setAttribute('data-theme-mode', state.themeMode);
@@ -174,8 +189,8 @@
       if (html.getAttribute('data-theme') !== resolved) {
         html.setAttribute('data-theme', resolved);
       }
-      if (html.style.colorScheme !== resolved) {
-        html.style.colorScheme = resolved;
+      if (html.style.colorScheme !== scheme) {
+        html.style.colorScheme = scheme;
       }
     }
 
@@ -411,7 +426,7 @@
               Icons.svgMarkup('languages', 16) +
             '</button>' +
             '<button type="button" class="ext-icon-btn" data-action="open-theme" aria-label="' + escapeHtml(tr('theme.label')) + '">' +
-              Icons.svgMarkup(resolveTheme() === 'dark' ? 'moon' : 'sun', 16) +
+              Icons.svgMarkup(resolveColorScheme(resolveTheme()) === 'dark' ? 'moon' : 'sun', 16) +
             '</button>' +
           '</div>' +
         '</header>' +
@@ -509,20 +524,18 @@
         }
       } else if (state.activePopover === 'theme') {
         title = tr('theme.label');
-        var tModes = [
-          { id: 'system', icon: 'monitor' },
-          { id: 'light', icon: 'sun' },
-          { id: 'dark', icon: 'moon' }
-        ];
         bodyHtml = '<div class="ext-theme-grid">';
         var j;
-        for (j = 0; j < tModes.length; j += 1) {
-          var tm = tModes[j];
-          var tSel = state.themeMode === tm.id ? ' is-selected' : '';
+        for (j = 0; j < THEME_MODES.length; j += 1) {
+          var tmId = THEME_MODES[j];
+          var tSel = state.themeMode === tmId ? ' is-selected' : '';
+          var swatchHtml = tmId === 'system'
+            ? Icons.svgMarkup('monitor', 18)
+            : '<span class="ext-theme-swatch is-' + tmId + '" aria-hidden="true"><span class="ext-theme-swatch-dot"></span></span>';
           bodyHtml +=
-            '<button type="button" class="ext-theme-opt' + tSel + '" data-action="pick-theme" data-theme-id="' + tm.id + '">' +
-              Icons.svgMarkup(tm.icon, 18) +
-              '<span>' + escapeHtml(tr('theme.' + tm.id)) + '</span>' +
+            '<button type="button" class="ext-theme-opt' + tSel + '" data-action="pick-theme" data-theme-id="' + tmId + '">' +
+              swatchHtml +
+              '<span class="ext-theme-opt-label">' + escapeHtml(tr('theme.' + tmId)) + '</span>' +
             '</button>';
         }
         bodyHtml += '</div>';
@@ -571,7 +584,7 @@
                 '<span class="ext-iso-pill tech-ltr" data-tech-field="1" dir="ltr">' + escapeHtml(cn.iso) + '</span>' +
                 '<span class="ext-popover-opt-title">' + escapeHtml(formatNodeCity(cn)) + '</span>' +
               '</span>' +
-              '<span class="ext-popover-opt-sub mono tabular-nums">' + escapeHtml(cn.rttMs + ' ms') + '</span>' +
+              '<span class="ext-popover-opt-sub mono tabular-nums tech-ltr" data-tech-field="1" dir="ltr">' + escapeHtml(cn.rttMs + ' ms') + '</span>' +
             '</button>';
         }
       } else if (state.activePopover === 'lite') {
@@ -677,7 +690,7 @@
     }
 
     function setThemeMode(mode) {
-      if (mode !== 'system' && mode !== 'light' && mode !== 'dark') return;
+      if (!mode || !VALID_THEMES[mode]) return;
       state.themeMode = mode;
       try { root.localStorage.setItem('flx.themeMode', mode); } catch (e) {}
       applyThemeAtomic();
@@ -884,6 +897,10 @@
     root.__FLX_EXT_TEST_API__ = {
       setThemeMode: setThemeMode,
       setLocale: setLocalePref,
+      openThemePopover: function () {
+        state.activePopover = 'theme';
+        renderPopover();
+      },
       openLanguagePopover: function () {
         state.activePopover = 'lang';
         state.langSearch = '';

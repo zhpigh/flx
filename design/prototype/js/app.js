@@ -17,6 +17,15 @@
 
   var MODES = ['smart', 'global', 'direct'];
   var FORM_FACTORS = ['desktop', 'mobile', 'tv', 'router-compact', 'extension'];
+  var THEME_MODES = ['system', 'light', 'dark', 'midnight', 'warm-paper', 'high-contrast'];
+  var VALID_THEMES = {
+    system: 1,
+    light: 1,
+    dark: 1,
+    midnight: 1,
+    'warm-paper': 1,
+    'high-contrast': 1
+  };
 
   /* ---------- Idempotent DOM Helpers (Zero Spurious Mutations) ---------- */
 
@@ -176,29 +185,61 @@
     refs: {}
   };
 
-  /* ---------- Tri-State Theme Engine (Atomic Root Attribute Flip) ---------- */
+  /* ---------- Six-Theme Engine (Atomic Root Attribute Flip, Zero FOUC) ---------- */
 
   var darkMediaQuery = global.matchMedia ? global.matchMedia('(prefers-color-scheme: dark)') : null;
 
   function resolveTheme(mode) {
-    if (mode === 'light' || mode === 'dark') return mode;
+    if (mode && mode !== 'system' && VALID_THEMES[mode]) return mode;
     return (darkMediaQuery && darkMediaQuery.matches) ? 'dark' : 'light';
   }
 
+  function resolveColorScheme(resolved) {
+    return (resolved === 'light' || resolved === 'warm-paper') ? 'light' : 'dark';
+  }
+
   function applyThemeAtomic(mode, persist) {
-    var nextMode = (mode === 'light' || mode === 'dark' || mode === 'system') ? mode : 'system';
+    var nextMode = (mode && VALID_THEMES[mode]) ? mode : 'system';
     var nextResolved = resolveTheme(nextMode);
+    var nextScheme = resolveColorScheme(nextResolved);
     state.themeMode = nextMode;
     state.resolvedTheme = nextResolved;
     setAttr(rootEl, 'data-theme-mode', nextMode);
     setAttr(rootEl, 'data-theme', nextResolved);
-    if (rootEl.style.colorScheme !== nextResolved) {
-      rootEl.style.colorScheme = nextResolved;
+    if (rootEl.style.colorScheme !== nextScheme) {
+      rootEl.style.colorScheme = nextScheme;
     }
     if (persist) {
       try {
         global.localStorage.setItem('flx.themeMode', nextMode);
       } catch (e) {}
+    }
+  }
+
+  function makeThemeSwatch(themeId) {
+    var sw = document.createElement('span');
+    sw.className = 'theme-swatch is-' + themeId;
+    sw.setAttribute('aria-hidden', 'true');
+    if (themeId === 'system') {
+      setIconHtml(sw, 'monitor', 11);
+    } else {
+      var dot = document.createElement('span');
+      dot.className = 'theme-swatch-dot';
+      sw.appendChild(dot);
+    }
+    return sw;
+  }
+
+  function updateThemeSwatch(sw, themeId, extraClass) {
+    var cls = 'theme-swatch is-' + themeId + (extraClass ? ' ' + extraClass : '');
+    if (sw.className !== cls) {
+      sw.className = cls;
+    }
+    if (themeId === 'system') {
+      setIconHtml(sw, 'monitor', 11);
+    } else if (sw.getAttribute('data-icon-sig') || !sw.querySelector('.theme-swatch-dot')) {
+      sw.removeAttribute('data-icon-sig');
+      sw.innerHTML = '<span class="theme-swatch-dot"></span>';
     }
   }
 
@@ -422,6 +463,18 @@
       options.push({ id: '15m', label: tr('prefs.lease15'), sub: '', meta: '', selected: state.leasePolicy === '15m' });
       options.push({ id: '30m', label: tr('prefs.lease30'), sub: '', meta: '', selected: state.leasePolicy === '30m' });
       options.push({ id: 'strict', label: tr('prefs.leaseStrict'), sub: '', meta: '', selected: state.leasePolicy === 'strict' });
+    } else if (kind === 'theme') {
+      for (i = 0; i < THEME_MODES.length; i += 1) {
+        var tmId = THEME_MODES[i];
+        options.push({
+          id: tmId,
+          label: tr('theme.' + tmId),
+          sub: tr('theme.desc.' + tmId),
+          meta: '',
+          swatch: tmId,
+          selected: state.themeMode === tmId
+        });
+      }
     } else if (kind === 'language') {
       /* Anti-Lost Law: First item ALWAYS pinned to Follow System (<detected native endonym>) */
       var detectedCode = I18n.detectSystemLocale();
@@ -461,6 +514,12 @@
         btn.className = 'popover-option';
         btn.setAttribute('role', 'option');
 
+        var lead = document.createElement('span');
+        lead.className = 'popover-opt-lead';
+        var swatchSlot = document.createElement('span');
+        swatchSlot.className = 'theme-swatch popover-opt-swatch';
+        swatchSlot.hidden = true;
+
         var main = document.createElement('span');
         main.className = 'popover-opt-main';
         var title = document.createElement('span');
@@ -469,6 +528,8 @@
         sub.className = 'popover-opt-sub';
         main.appendChild(title);
         main.appendChild(sub);
+        lead.appendChild(swatchSlot);
+        lead.appendChild(main);
 
         var right = document.createElement('span');
         right.className = 'popover-opt-meta tabular-nums';
@@ -479,7 +540,7 @@
         right.appendChild(metaText);
         right.appendChild(checkSlot);
 
-        btn.appendChild(main);
+        btn.appendChild(lead);
         btn.appendChild(right);
 
         btn.addEventListener('click', function () {
@@ -494,6 +555,13 @@
         setAttr(btn, 'data-opt-kind', kind);
         setAttr(btn, 'aria-selected', opt.selected ? 'true' : 'false');
         setClass(btn, 'is-selected', opt.selected);
+        var swEl = btn.querySelector('.popover-opt-swatch');
+        if (opt.swatch) {
+          setHidden(swEl, false);
+          updateThemeSwatch(swEl, opt.swatch, 'popover-opt-swatch');
+        } else {
+          setHidden(swEl, true);
+        }
         setText(btn.querySelector('.popover-opt-title'), opt.label);
         var subEl = btn.querySelector('.popover-opt-sub');
         setText(subEl, opt.sub);
@@ -543,6 +611,8 @@
       state.dnsPolicy = id;
     } else if (kind === 'leasePolicy') {
       state.leasePolicy = id;
+    } else if (kind === 'theme') {
+      applyThemeAtomic(id, true);
     } else if (kind === 'language') {
       state.langPref = id;
       state.explicitDir = null;
@@ -616,30 +686,36 @@
       var body = document.createElement('div');
       body.className = 'modal-body';
 
-      /* Row 1: Tri-State Theme + Anti-Lost Language Picker (Grid align-items: end) */
-      var grid1 = document.createElement('div');
-      grid1.className = 'form-grid';
-
+      /* Row 1: Native 6-Theme Swatch Grid (Zero native <select>, instant auto-save) */
       var themeField = document.createElement('div');
       themeField.className = 'field-group';
       var themeLabel = document.createElement('label');
       themeLabel.className = 'field-label modal-theme-label';
-      var themeSeg = document.createElement('div');
-      themeSeg.className = 'theme-tri-segment';
-      themeSeg.setAttribute('role', 'radiogroup');
-      ['system', 'light', 'dark'].forEach(function (tm) {
+      var themeGrid = document.createElement('div');
+      themeGrid.className = 'theme-multi-grid';
+      themeGrid.setAttribute('role', 'radiogroup');
+      THEME_MODES.forEach(function (tm) {
         var b = document.createElement('button');
         b.type = 'button';
-        b.className = 'theme-tri-btn';
+        b.className = 'theme-multi-btn';
         b.setAttribute('data-theme-choice', tm);
+        var sw = makeThemeSwatch(tm);
+        var lbl = document.createElement('span');
+        lbl.className = 'theme-multi-label';
+        b.appendChild(sw);
+        b.appendChild(lbl);
         b.addEventListener('click', function () {
           applyThemeAtomic(tm, true);
           render(false);
         });
-        themeSeg.appendChild(b);
+        themeGrid.appendChild(b);
       });
       themeField.appendChild(themeLabel);
-      themeField.appendChild(themeSeg);
+      themeField.appendChild(themeGrid);
+
+      /* Row 2: Anti-Lost Language Picker */
+      var grid1 = document.createElement('div');
+      grid1.className = 'form-grid is-single';
 
       var langField = document.createElement('div');
       langField.className = 'field-group';
@@ -660,7 +736,6 @@
       langField.appendChild(langLabel);
       langField.appendChild(langTrigger);
 
-      grid1.appendChild(themeField);
       grid1.appendChild(langField);
 
       /* Row 2: DNS Policy + AI Lease Policy (Grid align-items: end, custom popovers) */
@@ -739,6 +814,7 @@
         render(false);
       }));
 
+      body.appendChild(themeField);
       body.appendChild(grid1);
       body.appendChild(grid2);
       body.appendChild(switchesWrap);
@@ -765,7 +841,7 @@
     for (i = 0; i < themeBtns.length; i += 1) {
       var tb = themeBtns[i];
       var choice = tb.getAttribute('data-theme-choice');
-      setText(tb, tr('theme.' + choice));
+      setText(tb.querySelector('.theme-multi-label'), tr('theme.' + choice));
       setClass(tb, 'is-active', state.themeMode === choice);
       setAttr(tb, 'aria-checked', state.themeMode === choice ? 'true' : 'false');
     }
@@ -803,6 +879,9 @@
     setText(ffSlot.querySelector('.studio-ff-label'), tr('ff.' + state.formFactor));
 
     if (!themeSlot.firstChild) {
+      var wrap = document.createElement('div');
+      wrap.className = 'studio-theme-wrap';
+
       var seg = document.createElement('div');
       seg.className = 'studio-theme-seg';
       seg.setAttribute('role', 'radiogroup');
@@ -817,7 +896,26 @@
         });
         seg.appendChild(b);
       });
-      themeSlot.appendChild(seg);
+
+      var moreBtn = document.createElement('button');
+      moreBtn.type = 'button';
+      moreBtn.className = 'popover-trigger is-compact studio-theme-more-btn';
+      var moreSw = makeThemeSwatch(state.themeMode);
+      moreSw.classList.add('studio-theme-swatch');
+      var moreLbl = document.createElement('span');
+      moreLbl.className = 'studio-theme-more-label';
+      var moreCar = document.createElement('span');
+      setIconHtml(moreCar, 'chevronDown', 16);
+      moreBtn.appendChild(moreSw);
+      moreBtn.appendChild(moreLbl);
+      moreBtn.appendChild(moreCar);
+      moreBtn.addEventListener('click', function () {
+        openPopover('theme', moreBtn);
+      });
+
+      wrap.appendChild(seg);
+      wrap.appendChild(moreBtn);
+      themeSlot.appendChild(wrap);
     }
     var stBtns = themeSlot.querySelectorAll('[data-studio-theme]');
     var i;
@@ -827,6 +925,11 @@
       setText(sb, tr('theme.' + tmVal));
       setClass(sb, 'is-active', state.themeMode === tmVal);
     }
+    var studioSw = themeSlot.querySelector('.studio-theme-swatch');
+    if (studioSw) {
+      updateThemeSwatch(studioSw, state.themeMode, 'studio-theme-swatch');
+    }
+    setText(themeSlot.querySelector('.studio-theme-more-label'), tr('theme.' + state.themeMode));
 
     if (!langSlot.firstChild) {
       var lBtn = document.createElement('button');
@@ -1123,7 +1226,9 @@
     verdictCode.setAttribute('dir', 'ltr');
     verdictCode.setAttribute('data-tech-field', '1');
     var verdictRtt = document.createElement('span');
-    verdictRtt.className = 'mono tabular-nums verdict-rtt';
+    verdictRtt.className = 'mono tabular-nums tech-ltr verdict-rtt';
+    verdictRtt.setAttribute('dir', 'ltr');
+    verdictRtt.setAttribute('data-tech-field', '1');
     verdictRtt.style.fontSize = '12px';
     verdictTop.appendChild(verdictCode);
     verdictTop.appendChild(verdictRtt);
@@ -1418,7 +1523,7 @@
         }
 
         grid.appendChild(kv('lk-port', true));
-        grid.appendChild(kv('lk-ttl', false));
+        grid.appendChild(kv('lk-ttl', true));
         grid.appendChild(kv('lk-exit', false));
         grid.appendChild(kv('lk-scope', true));
 
@@ -1537,6 +1642,13 @@
 
     var tbActions = document.createElement('div');
     tbActions.className = 'topbar-actions';
+    var tbThemeBtn = document.createElement('button');
+    tbThemeBtn.type = 'button';
+    tbThemeBtn.className = 'icon-btn tb-theme-btn';
+    setIconHtml(tbThemeBtn, 'contrast', 18);
+    tbThemeBtn.addEventListener('click', function () {
+      openPopover('theme', tbThemeBtn);
+    });
     var tbLangBtn = document.createElement('button');
     tbLangBtn.type = 'button';
     tbLangBtn.className = 'icon-btn tb-lang-btn';
@@ -1552,6 +1664,7 @@
       state.modalOpen = true;
       render(false);
     });
+    tbActions.appendChild(tbThemeBtn);
     tbActions.appendChild(tbLangBtn);
     tbActions.appendChild(tbPrefsBtn);
 
@@ -1577,6 +1690,19 @@
 
     var mhActions = document.createElement('div');
     mhActions.className = 'main-header-actions';
+    var mhThemeBtn = document.createElement('button');
+    mhThemeBtn.type = 'button';
+    mhThemeBtn.className = 'kbd-hint mh-theme-btn';
+    var mhThemeSwatch = makeThemeSwatch(state.themeMode);
+    mhThemeSwatch.classList.add('mh-theme-swatch');
+    var mhThemeText = document.createElement('span');
+    mhThemeText.className = 'mh-theme-text';
+    mhThemeBtn.appendChild(mhThemeSwatch);
+    mhThemeBtn.appendChild(mhThemeText);
+    mhThemeBtn.addEventListener('click', function () {
+      openPopover('theme', mhThemeBtn);
+    });
+
     var mhLangBtn = document.createElement('button');
     mhLangBtn.type = 'button';
     mhLangBtn.className = 'kbd-hint mh-lang-btn';
@@ -1598,7 +1724,9 @@
     var mhInspText = document.createElement('span');
     mhInspText.className = 'mh-insp-text';
     var mhInspKey = document.createElement('span');
-    mhInspKey.className = 'mono';
+    mhInspKey.className = 'mono tech-ltr';
+    mhInspKey.setAttribute('dir', 'ltr');
+    mhInspKey.setAttribute('data-tech-field', '1');
     mhInspKey.textContent = '\u2318\\';
     mhInspBtn.appendChild(mhInspIcon);
     mhInspBtn.appendChild(mhInspText);
@@ -1608,6 +1736,7 @@
       render(false);
     });
 
+    mhActions.appendChild(mhThemeBtn);
     mhActions.appendChild(mhLangBtn);
     mhActions.appendChild(mhInspBtn);
     mainHeader.appendChild(mhBrand);
@@ -1812,7 +1941,9 @@
     leasePort.setAttribute('dir', 'ltr');
     leasePort.setAttribute('data-tech-field', '1');
     var leaseTtl = document.createElement('span');
-    leaseTtl.className = 'meta-pill tabular-nums row-lease-ttl';
+    leaseTtl.className = 'meta-pill tabular-nums tech-ltr row-lease-ttl';
+    leaseTtl.setAttribute('dir', 'ltr');
+    leaseTtl.setAttribute('data-tech-field', '1');
     leaseVal.appendChild(leaseSummary);
     leaseVal.appendChild(leasePort);
     leaseVal.appendChild(leaseTtl);
@@ -2006,11 +2137,17 @@
       setClass(mb, 'is-active', state.compactView === v);
       setText(refs.mobileNav.querySelector('.mob-nav-lbl-' + v), tr('nav.' + v));
     });
+    setAttr(refs.topbar.querySelector('.tb-theme-btn'), 'aria-label', tr('theme.label'));
     setAttr(refs.topbar.querySelector('.tb-lang-btn'), 'aria-label', tr('lang.label'));
     setAttr(refs.topbar.querySelector('.tb-prefs-btn'), 'aria-label', tr('nav.preferences'));
 
     /* Main Header */
     setText(appEl.querySelector('.mh-tagline'), tr('app.tagline'));
+    var mhSw = appEl.querySelector('.mh-theme-swatch');
+    if (mhSw) {
+      updateThemeSwatch(mhSw, state.themeMode, 'mh-theme-swatch');
+    }
+    setText(appEl.querySelector('.mh-theme-text'), tr('theme.' + state.themeMode));
     setText(appEl.querySelector('.mh-lang-text'), currentLangLabel());
     setText(appEl.querySelector('.mh-insp-text'), tr('nav.inspector'));
     setClass(appEl.querySelector('.mh-insp-btn'), 'is-active', state.inspectorOpen);
@@ -2065,9 +2202,14 @@
     var hasLeases = state.leases.length > 0;
     setClass(appEl.querySelector('.row-lease-dot'), 'is-amber', hasLeases);
     setText(appEl.querySelector('.row-lease-label'), tr('row.leases'));
+    var leaseSumEl = appEl.querySelector('.row-lease-summary');
     if (hasLeases) {
       var primaryLease = state.leases[0];
-      setText(appEl.querySelector('.row-lease-summary'), primaryLease.agent);
+      setText(leaseSumEl, primaryLease.agent);
+      setClass(leaseSumEl, 'mono', true);
+      setClass(leaseSumEl, 'tech-ltr', true);
+      setAttr(leaseSumEl, 'dir', 'ltr');
+      setAttr(leaseSumEl, 'data-tech-field', '1');
       setText(appEl.querySelector('.row-lease-port'), primaryLease.port);
       setText(appEl.querySelector('.row-lease-ttl'), primaryLease.ttlText);
       setHidden(appEl.querySelector('.row-lease-port'), false);
@@ -2075,7 +2217,11 @@
       setHidden(appEl.querySelector('.row-preempt-btn'), false);
       setText(appEl.querySelector('.row-preempt-btn'), tr('leases.preemptShort'));
     } else {
-      setText(appEl.querySelector('.row-lease-summary'), tr('leases.none'));
+      setText(leaseSumEl, tr('leases.none'));
+      setClass(leaseSumEl, 'mono', false);
+      setClass(leaseSumEl, 'tech-ltr', false);
+      if (leaseSumEl.hasAttribute('dir')) leaseSumEl.removeAttribute('dir');
+      if (leaseSumEl.hasAttribute('data-tech-field')) leaseSumEl.removeAttribute('data-tech-field');
       setHidden(appEl.querySelector('.row-lease-port'), true);
       setHidden(appEl.querySelector('.row-lease-ttl'), true);
       setHidden(appEl.querySelector('.row-preempt-btn'), true);
@@ -2602,6 +2748,17 @@
       state.leases = enabled ? Kernel.createInitialLeases(state.langPref) : [];
       state.leaseReceipt = null;
       return render(false);
+    },
+    openThemePopover: function () {
+      var candidates = document.querySelectorAll('.mh-theme-btn, .tb-theme-btn, .studio-theme-more-btn');
+      var i;
+      for (i = 0; i < candidates.length; i += 1) {
+        if (candidates[i].offsetParent !== null) {
+          openPopover('theme', candidates[i]);
+          return Boolean(state.popover);
+        }
+      }
+      return false;
     },
     openLanguagePopover: function () {
       var candidates = document.querySelectorAll('.mh-lang-btn, .tb-lang-btn, .studio-lang-btn');

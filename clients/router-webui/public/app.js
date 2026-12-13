@@ -43,6 +43,16 @@
     );
   }
 
+  var VALID_THEMES = {
+    system: 1,
+    light: 1,
+    dark: 1,
+    midnight: 1,
+    'warm-paper': 1,
+    'high-contrast': 1
+  };
+  var THEME_MODES = ['system', 'light', 'dark', 'midnight', 'warm-paper', 'high-contrast'];
+
   var PROTO_LABELS = {
     vless: 'VLESS Reality',
     hysteria2: 'Hysteria2',
@@ -120,14 +130,14 @@
     var savedLocale = 'system';
     try {
       var st = root.localStorage.getItem('flx.themeMode');
-      if (st === 'system' || st === 'light' || st === 'dark') savedTheme = st;
+      if (st && VALID_THEMES[st]) savedTheme = st;
       var sl = root.localStorage.getItem('flx.locale');
       if (sl) savedLocale = sl;
     } catch (e) {}
 
     var state = {
       tab: qs.tab || 'overview',
-      themeMode: (qs.theme === 'system' || qs.theme === 'light' || qs.theme === 'dark') ? qs.theme : savedTheme,
+      themeMode: (qs.theme && VALID_THEMES[qs.theme]) ? qs.theme : savedTheme,
       localePref: qs.lang || savedLocale || 'zh-Hans',
       explicitDir: qs.dir || null,
       enabled: true,
@@ -183,16 +193,21 @@
     }
 
     function resolveTheme() {
-      if (state.themeMode === 'light' || state.themeMode === 'dark') return state.themeMode;
+      if (state.themeMode && state.themeMode !== 'system' && VALID_THEMES[state.themeMode]) return state.themeMode;
       return (mqDark && mqDark.matches) ? 'dark' : 'light';
+    }
+
+    function resolveColorScheme(res) {
+      return (res === 'light' || res === 'warm-paper') ? 'light' : 'dark';
     }
 
     function applyThemeAtomic() {
       var res = resolveTheme();
+      var scheme = resolveColorScheme(res);
       var html = document.documentElement;
       if (html.getAttribute('data-theme-mode') !== state.themeMode) html.setAttribute('data-theme-mode', state.themeMode);
       if (html.getAttribute('data-theme') !== res) html.setAttribute('data-theme', res);
-      if (html.style.colorScheme !== res) html.style.colorScheme = res;
+      if (html.style.colorScheme !== scheme) html.style.colorScheme = scheme;
     }
 
     function applyLocaleAttrs() {
@@ -325,7 +340,7 @@
             '<span>·</span>' +
             '<span class="mono tech-ltr" data-tech-field="1" dir="ltr">' + esc(protoLabel) + '</span>' +
             '<span>·</span>' +
-            '<span class="mono tabular-nums">0.0%</span>' +
+            '<span class="mono tabular-nums tech-ltr" data-tech-field="1" dir="ltr">0.0%</span>' +
           '</div>' +
           '<div class="hero-block">' +
             '<div class="status-ring' + (state.enabled ? ' is-on' : '') + '">' + iconSvg('power', 20) + '</div>' +
@@ -417,7 +432,7 @@
               '<span class="row-main"><span>' + esc(city) + '</span><span class="pill-neutral mono tech-ltr" data-tech-field="1" dir="ltr">' + esc(proto) + '</span></span>' +
             '</span>' +
             '<span class="row-actions">' +
-              '<span class="mono tabular-nums">' + esc(n.rttMs + ' ms') + '</span>' +
+              '<span class="mono tabular-nums tech-ltr" data-tech-field="1" dir="ltr">' + esc(n.rttMs + ' ms') + '</span>' +
               (sel ? iconSvg('check', 16) : '') +
             '</span>' +
           '</button>';
@@ -502,7 +517,7 @@
             '<div class="row-main">' +
               '<span class="' + outcomeCls + '">' + esc(tr('route.outcome.' + rep.outcome)) + '</span>' +
               '<span class="mono tech-ltr" data-tech-field="1" dir="ltr">' + esc(rep.host + ':' + rep.port) + '</span>' +
-              (typeof rep.latency_ms === 'number' ? '<span class="pill-neutral mono tabular-nums">' + esc(rep.latency_ms + ' ms') + '</span>' : '') +
+              (typeof rep.latency_ms === 'number' ? '<span class="pill-neutral mono tabular-nums tech-ltr" data-tech-field="1" dir="ltr">' + esc(rep.latency_ms + ' ms') + '</span>' : '') +
             '</div>' +
             '<div class="diag-verdict-msg">' + esc(verdictMsg) + '</div>' +
             (nextAct ? '<div class="diag-verdict-action">' + esc(nextAct) + '</div>' : '') +
@@ -589,13 +604,13 @@
             '<div class="hairline-row">' +
               '<div class="row-body">' +
                 '<div class="row-main">' +
-                  '<span class="pill-neutral mono tabular-nums">v' + esc(a.state_version) + '</span>' +
+                  '<span class="pill-neutral mono tabular-nums tech-ltr" data-tech-field="1" dir="ltr">v' + esc(a.state_version) + '</span>' +
                   '<span class="mono tech-ltr" data-tech-field="1" dir="ltr">' + esc(a.stage) + '</span>' +
                   '<span class="row-sub mono tech-ltr" data-tech-field="1" dir="ltr">' + esc(a.actor_id) + '</span>' +
                 '</div>' +
                 '<span class="row-sub">' + esc(a.reason || '') + '</span>' +
               '</div>' +
-              '<span class="pill-neutral mono">' + esc(a.code) + '</span>' +
+              '<span class="pill-neutral mono tech-ltr" data-tech-field="1" dir="ltr">' + esc(a.code) + '</span>' +
             '</div>';
         }
       }
@@ -697,7 +712,7 @@
           '<div class="nav-items">' + navBtns + '</div>' +
           '<div class="nav-utilities">' +
             '<button type="button" class="util-btn" data-action="open-lang" aria-label="' + esc(tr('lang.label')) + '">' + iconSvg('languages', 17) + '</button>' +
-            '<button type="button" class="util-btn" data-action="open-theme" aria-label="' + esc(tr('theme.label')) + '">' + iconSvg(resolveTheme() === 'dark' ? 'moon' : 'sun', 17) + '</button>' +
+            '<button type="button" class="util-btn" data-action="open-theme" aria-label="' + esc(tr('theme.label')) + '">' + iconSvg(resolveColorScheme(resolveTheme()) === 'dark' ? 'moon' : 'sun', 17) + '</button>' +
           '</div>' +
         '</nav>' +
         '<main class="router-main">' +
@@ -750,15 +765,17 @@
         }
       } else if (state.activePopover === 'theme') {
         title = tr('theme.label');
-        var tModes = [{ id: 'system', icon: 'monitor' }, { id: 'light', icon: 'sun' }, { id: 'dark', icon: 'moon' }];
         bodyHtml = '<div class="theme-grid">';
         var j;
-        for (j = 0; j < tModes.length; j += 1) {
-          var tm = tModes[j];
+        for (j = 0; j < THEME_MODES.length; j += 1) {
+          var tmId = THEME_MODES[j];
+          var swHtml = tmId === 'system'
+            ? iconSvg('monitor', 18)
+            : '<span class="theme-swatch is-' + tmId + '" aria-hidden="true"><span class="theme-swatch-dot"></span></span>';
           bodyHtml +=
-            '<button type="button" class="theme-opt' + (state.themeMode === tm.id ? ' is-selected' : '') + '" data-action="pick-theme" data-theme-id="' + tm.id + '">' +
-              iconSvg(tm.icon, 18) +
-              '<span>' + esc(tr('theme.' + tm.id)) + '</span>' +
+            '<button type="button" class="theme-opt' + (state.themeMode === tmId ? ' is-selected' : '') + '" data-action="pick-theme" data-theme-id="' + tmId + '">' +
+              swHtml +
+              '<span class="theme-opt-label">' + esc(tr('theme.' + tmId)) + '</span>' +
             '</button>';
         }
         bodyHtml += '</div>';
@@ -815,7 +832,7 @@
     }
 
     function setThemeMode(mode) {
-      if (mode !== 'system' && mode !== 'light' && mode !== 'dark') return;
+      if (!mode || !VALID_THEMES[mode]) return;
       state.themeMode = mode;
       try { root.localStorage.setItem('flx.themeMode', mode); } catch (e) {}
       applyThemeAtomic();
@@ -987,7 +1004,7 @@
                 '<button type="button" class="node-row-btn' + (sel ? ' is-selected' : '') + '" data-action="select-node" data-node="' + esc(n.name) + '">' +
                   '<span class="row-lead"><span class="iso-pill tech-ltr" data-tech-field="1" dir="ltr">' + esc(n.iso) + '</span>' +
                   '<span class="row-main"><span>' + esc(city) + '</span><span class="pill-neutral mono tech-ltr" data-tech-field="1" dir="ltr">' + esc(proto) + '</span></span></span>' +
-                  '<span class="row-actions"><span class="mono tabular-nums">' + esc(n.rttMs + ' ms') + '</span>' + (sel ? iconSvg('check', 16) : '') + '</span>' +
+                  '<span class="row-actions"><span class="mono tabular-nums tech-ltr" data-tech-field="1" dir="ltr">' + esc(n.rttMs + ' ms') + '</span>' + (sel ? iconSvg('check', 16) : '') + '</span>' +
                 '</button>';
             }
             list.innerHTML = rows;
@@ -1064,6 +1081,10 @@
       setTab: function (tab) {
         state.tab = tab;
         renderApp();
+      },
+      openThemePopover: function () {
+        state.activePopover = 'theme';
+        renderPopover();
       },
       openLanguagePopover: function () {
         state.activePopover = 'lang';

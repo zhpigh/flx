@@ -1,5 +1,5 @@
 {
-  "timestamp": "2026-12-13T16:27:06.171Z",
+  "timestamp": "2026-12-13T17:33:19.573Z",
   "allPassed": true,
   "gates": [
     {
@@ -9,17 +9,20 @@
       "violations": []
     },
     {
-      "name": "Gate 2: ES2017 Syntax + CSS Logical Properties & Zero-Infinite Scan",
+      "name": "Gate 2: ES2017 Syntax (JS + HTML Inline Scripts) + CSS Logical Properties & Zero-Infinite Scan",
       "passed": true,
       "jsFilesScanned": 4,
+      "htmlFilesScanned": 1,
+      "inlineScriptsScanned": 1,
       "cssFilesScanned": 2,
       "jsViolations": [],
       "cssViolations": []
     },
     {
-      "name": "Gate 3: Multi-Form-Factor & Multi-Language Overflow, RTL, Ergonomics & Tri-State Theme",
+      "name": "Gate 3: Multi-Form-Factor & Multi-Language Overflow, RTL, Ergonomics & 6-Theme Atomic Switching",
       "passed": true,
       "matrixChecks": 20,
+      "themesVerified": 6,
       "failures": []
     },
     {
@@ -34,63 +37,141 @@
       "passed": true,
       "equivalentFrameMutations": 0,
       "quiescentActiveAnimations": 0,
-      "darkIdleDiffPercent": "0.0000%",
-      "lightIdleDiffPercent": "0.0000%",
+      "idleDiffByTheme": {
+        "dark": "0.0000%",
+        "light": "0.0000%",
+        "midnight": "0.0000%",
+        "warm-paper": "0.0000%",
+        "high-contrast": "0.0000%"
+      },
       "failures": []
     },
     {
       "name": "Gate 6: Real Headless Screenshot Evidence",
       "passed": true,
-      "totalBytes": 691717,
-      "totalKB": 675.5,
+      "totalBytes": 1023292,
+      "totalKB": 999.3,
       "limitKB": 1536,
       "screenshots": [
         {
           "file": "design/evidence/01-desktop-light.png",
           "viewport": "1440x900",
-          "bytes": 62353
+          "bytes": 64055
         },
         {
           "file": "design/evidence/02-desktop-dark-inspector-ai-lease.png",
           "viewport": "1440x900",
-          "bytes": 108024
+          "bytes": 109930
         },
         {
           "file": "design/evidence/03-desktop-dark-route-diagnostics.png",
           "viewport": "1440x900",
-          "bytes": 119765
+          "bytes": 122131
         },
         {
           "file": "design/evidence/04-desktop-light-empty-lease.png",
           "viewport": "1440x900",
-          "bytes": 59159
+          "bytes": 60647
         },
         {
           "file": "design/evidence/05-mobile-dark.png",
           "viewport": "390x844",
-          "bytes": 52006
+          "bytes": 52888
         },
         {
           "file": "design/evidence/06-tv-10foot-focus.png",
           "viewport": "1920x1080",
-          "bytes": 92627
+          "bytes": 93321
         },
         {
           "file": "design/evidence/07-router-compact-800.png",
           "viewport": "800x640",
-          "bytes": 53342
+          "bytes": 54470
         },
         {
           "file": "design/evidence/08-extension-360.png",
           "viewport": "360x520",
-          "bytes": 27755
+          "bytes": 27947
         },
         {
           "file": "design/evidence/09-desktop-ar-rtl-lang-popover.png",
           "viewport": "1440x900",
-          "bytes": 116686
+          "bytes": 118956
+        },
+        {
+          "file": "design/evidence/10-desktop-midnight.png",
+          "viewport": "1440x900",
+          "bytes": 103359
+        },
+        {
+          "file": "design/evidence/11-desktop-warm-paper.png",
+          "viewport": "1440x900",
+          "bytes": 89845
+        },
+        {
+          "file": "design/evidence/12-desktop-high-contrast.png",
+          "viewport": "1440x900",
+          "bytes": 125743
         }
       ]
+    },
+    {
+      "name": "Gate 7: WCAG Mathematical Contrast Gate (All 5 Solid Themes)",
+      "passed": true,
+      "themesChecked": 5,
+      "matrix": {
+        "light": {
+          "primaryOnCanvas": 18.61,
+          "primaryOnSidebar": 17.51,
+          "secondaryOnCanvas": 7.96,
+          "secondaryOnSidebar": 7.49,
+          "mutedOnCanvas": 5.58,
+          "mutedOnSidebar": 5.25,
+          "mutedOnElevated": 5.58,
+          "buttonContrastOnAccent": 4.57
+        },
+        "dark": {
+          "primaryOnCanvas": 16.9,
+          "primaryOnSidebar": 16.13,
+          "secondaryOnCanvas": 7.68,
+          "secondaryOnSidebar": 7.33,
+          "mutedOnCanvas": 5.43,
+          "mutedOnSidebar": 5.18,
+          "mutedOnElevated": 4.81,
+          "buttonContrastOnAccent": 7.5
+        },
+        "midnight": {
+          "primaryOnCanvas": 16.95,
+          "primaryOnSidebar": 15.96,
+          "secondaryOnCanvas": 9.38,
+          "secondaryOnSidebar": 8.83,
+          "mutedOnCanvas": 6.52,
+          "mutedOnSidebar": 6.14,
+          "mutedOnElevated": 5.59,
+          "buttonContrastOnAccent": 7.49
+        },
+        "warm-paper": {
+          "primaryOnCanvas": 16.11,
+          "primaryOnSidebar": 14.75,
+          "secondaryOnCanvas": 8.21,
+          "secondaryOnSidebar": 7.52,
+          "mutedOnCanvas": 6.2,
+          "mutedOnSidebar": 5.68,
+          "mutedOnElevated": 5.23,
+          "buttonContrastOnAccent": 6.29
+        },
+        "high-contrast": {
+          "primaryOnCanvas": 21,
+          "primaryOnSidebar": 19.46,
+          "secondaryOnCanvas": 15.92,
+          "secondaryOnSidebar": 14.76,
+          "mutedOnCanvas": 11.63,
+          "mutedOnSidebar": 10.77,
+          "mutedOnElevated": 9.76,
+          "buttonContrastOnAccent": 11.2
+        }
+      },
+      "failures": []
     }
   ]
 }

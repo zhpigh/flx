@@ -5,9 +5,17 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light dark">
   <title>flx — Router Console</title>
-  <!-- 0ms FOUC Synchronous Theme & Direction Bootstrap (MUST precede stylesheet) -->
+  <!-- 0ms FOUC Synchronous 6-Theme & Direction Bootstrap (MUST precede stylesheet) -->
   <script>
     (function () {
+      var VALID_THEMES = {
+        system: 1,
+        light: 1,
+        dark: 1,
+        midnight: 1,
+        'warm-paper': 1,
+        'high-contrast': 1
+      };
       var params = {};
       try {
         var qs = window.location.search.replace(/^\?/, '').split('&');
@@ -19,12 +27,12 @@
       } catch (e) {}
 
       var mode = 'system';
-      if (params.theme === 'system' || params.theme === 'light' || params.theme === 'dark') {
+      if (params.theme && VALID_THEMES[params.theme]) {
         mode = params.theme;
       } else {
         try {
           var saved = window.localStorage.getItem('flx.themeMode');
-          if (saved === 'system' || saved === 'light' || saved === 'dark') {
+          if (saved && VALID_THEMES[saved]) {
             mode = saved;
           }
         } catch (e) {}
@@ -32,10 +40,11 @@
 
       var mq = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)');
       var resolved = mode === 'system' ? (mq && mq.matches ? 'dark' : 'light') : mode;
+      var scheme = (resolved === 'light' || resolved === 'warm-paper') ? 'light' : 'dark';
       var root = document.documentElement;
       root.setAttribute('data-theme-mode', mode);
       root.setAttribute('data-theme', resolved);
-      root.style.colorScheme = resolved;
+      root.style.colorScheme = scheme;
 
       var lang = params.lang || '';
       if (!lang) {
