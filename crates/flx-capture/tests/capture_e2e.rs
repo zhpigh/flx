@@ -309,10 +309,7 @@ async fn tun_l3_fastpath_nftables_killswitch_and_scene_manager() {
         l3.classify_packet(&normal_pkt),
         L3RouteDecision::DropKillSwitch { .. }
     ));
-    let pinned_llm = RouteQuery {
-        domain: Some("api.openai.com".to_string()),
-        ip: None,
-    };
+    let pinned_llm = RouteQuery::new(Some("api.openai.com".to_string()), None);
     assert!(matches!(
         ks.check_query(&pinned_llm),
         KillSwitchDecision::AllowPinned { .. }

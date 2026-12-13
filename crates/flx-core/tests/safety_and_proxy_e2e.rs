@@ -264,28 +264,19 @@ async fn regression_p1_1_not_and_combinators_cannot_bypass_anti_self_lockout_or_
     let d_llm = engine.resolve(
         RoutingMode::Rule,
         "direct",
-        &RouteQuery {
-            domain: Some("api.openai.com".into()),
-            ip: None,
-        },
+        &RouteQuery::new(Some("api.openai.com".into()), None),
     );
     assert_eq!(d_llm.outbound, "direct");
     let d_loop = engine.resolve(
         RoutingMode::Rule,
         "direct",
-        &RouteQuery {
-            domain: None,
-            ip: Some("127.0.0.1".parse::<IpAddr>().unwrap()),
-        },
+        &RouteQuery::new(None, Some("127.0.0.1".parse::<IpAddr>().unwrap())),
     );
     assert_eq!(d_loop.outbound, "direct");
     let d_other = engine.resolve(
         RoutingMode::Rule,
         "direct",
-        &RouteQuery {
-            domain: Some("other.example".into()),
-            ip: None,
-        },
+        &RouteQuery::new(Some("other.example".into()), None),
     );
     assert_eq!(d_other.outbound, "reject");
 }

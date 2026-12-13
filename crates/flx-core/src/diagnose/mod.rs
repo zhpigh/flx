@@ -130,14 +130,14 @@ pub async fn diagnose_url(
     };
 
     // Step 2: Rule resolution
-    let query = RouteQuery {
-        domain: if parsed_ip.is_none() {
+    let query = RouteQuery::new(
+        if parsed_ip.is_none() {
             Some(host.clone())
         } else {
             None
         },
-        ip: parsed_ip,
-    };
+        parsed_ip,
+    );
     let decision = ctx.engine.resolve(ctx.mode, ctx.primary_outbound, &query);
     let (_, rule_msg) = ctx.catalog.render(
         ctx.locale_pref,

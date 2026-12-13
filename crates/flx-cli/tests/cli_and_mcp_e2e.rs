@@ -255,6 +255,57 @@ async fn mcp_stdio_subprocess_full_9_tool_e2e() {
             .starts_with("127.0.0.1:")
     );
 
+    // 8b. Five-plane QoS/Trust fields on MCP tool & UntrustedExternal TTL taint guard (> 300s rejected)
+    let tainted_px = send_recv(json!({
+        "jsonrpc": "2.0",
+        "id": 11,
+        "method": "tools/call",
+        "params": {
+            "name": "flx_create_isolated_proxy",
+            "arguments": {
+                "outbound": "direct",
+                "ttl_secs": 600,
+                "client_plane": "ori",
+                "qos_class": "realtime_av",
+                "trust": "untrusted_external"
+            }
+        }
+    }));
+    assert_eq!(
+        tainted_px["result"]["structuredContent"]["code"],
+        "UNAUTHORIZED"
+    );
+    let ok_plane_rule = send_recv(json!({
+        "jsonrpc": "2.0",
+        "id": 12,
+        "method": "tools/call",
+        "params": {
+            "name": "flx_add_temp_rule",
+            "arguments": {
+                "match_type": "domain_suffix",
+                "value": "media.ori.internal",
+                "outbound": "direct",
+                "ttl_secs": 120,
+                "client_plane": "ori",
+                "qos_class": "realtime_av",
+                "trust": "untrusted_external"
+            }
+        }
+    }));
+    assert_eq!(ok_plane_rule["result"]["structuredContent"]["code"], "OK");
+    assert_eq!(
+        ok_plane_rule["result"]["structuredContent"]["facts"]["lease"]["client_plane"],
+        "ori"
+    );
+    assert_eq!(
+        ok_plane_rule["result"]["structuredContent"]["facts"]["lease"]["qos_class"],
+        "realtime_av"
+    );
+    assert_eq!(
+        ok_plane_rule["result"]["structuredContent"]["facts"]["lease"]["trust"],
+        "untrusted_external"
+    );
+
     // 9. flx_rollback with omitted arguments MUST still execute cleanly as ai:mcp
     let rb2 = send_recv(json!({
         "jsonrpc": "2.0",

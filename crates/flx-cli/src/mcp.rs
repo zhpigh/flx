@@ -189,20 +189,20 @@ async fn call_tool(
                     );
                 }
             };
-            backend
-                .rpc(
-                    "lease.add",
-                    json!({
-                        "actor_kind": "ai",
-                        "actor_id": "mcp",
-                        "expr": expr,
-                        "outbound": args.get("outbound").and_then(Value::as_str).unwrap_or("direct"),
-                        "ttl_secs": args.get("ttl_secs").and_then(Value::as_u64).unwrap_or(60),
-                        "reason": args.get("reason").and_then(Value::as_str).unwrap_or("mcp temp rule")
-                    }),
-                    loc,
-                )
-                .await
+            let mut payload = json!({
+                "actor_kind": "ai",
+                "actor_id": "mcp",
+                "expr": expr,
+                "outbound": args.get("outbound").and_then(Value::as_str).unwrap_or("direct"),
+                "ttl_secs": args.get("ttl_secs").and_then(Value::as_u64).unwrap_or(60),
+                "reason": args.get("reason").and_then(Value::as_str).unwrap_or("mcp temp rule")
+            });
+            for field in ["client_plane", "qos_class", "trust"] {
+                if let Some(v) = args.get(field) {
+                    payload[field] = v.clone();
+                }
+            }
+            backend.rpc("lease.add", payload, loc).await
         }
         "flx_create_isolated_proxy" => {
             backend

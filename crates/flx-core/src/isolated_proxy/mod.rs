@@ -12,6 +12,7 @@ use tokio::task::JoinHandle;
 
 use crate::config::uri::split_host_port;
 use crate::outbound::{Outbound, TargetAddr};
+use crate::plane::{ClientPlane, PlaneContext, QosClass, TrustLevel};
 
 const MAX_ISOLATED_PROXY_TTL_SECS: u64 = 86_400;
 
@@ -24,6 +25,12 @@ pub struct IsolatedProxyInfo {
     pub actor_id: String,
     pub reason: String,
     pub expires_at_ms: u64,
+    #[serde(default)]
+    pub client_plane: ClientPlane,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub qos_class: Option<QosClass>,
+    #[serde(default)]
+    pub trust: TrustLevel,
 }
 
 #[derive(Debug)]
@@ -54,6 +61,27 @@ impl IsolatedProxyManager {
         reason: String,
         ttl: Duration,
     ) -> Result<IsolatedProxyInfo, std::io::Error> {
+        self.create_with_context(
+            proxy_id,
+            outbound,
+            actor_id,
+            reason,
+            ttl,
+            &PlaneContext::default(),
+        )
+        .await
+    }
+
+    /// Spawn an isolated proxy carrying five-plane `client_plane` / `qos_class` / `trust` metadata.
+    pub async fn create_with_context(
+        &self,
+        proxy_id: String,
+        outbound: Arc<dyn Outbound>,
+        actor_id: String,
+        reason: String,
+        ttl: Duration,
+        ctx: &PlaneContext,
+    ) -> Result<IsolatedProxyInfo, std::io::Error> {
         if ttl.is_zero() || ttl > Duration::from_secs(MAX_ISOLATED_PROXY_TTL_SECS) {
             return Err(Error::new(
                 ErrorKind::InvalidInput,
@@ -74,6 +102,9 @@ impl IsolatedProxyManager {
             actor_id,
             reason,
             expires_at_ms,
+            client_plane: ctx.client_plane,
+            qos_class: ctx.qos_class,
+            trust: ctx.trust,
         };
 
         let (shutdown_tx, mut shutdown_rx) = oneshot::channel::<()>();

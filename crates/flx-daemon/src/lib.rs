@@ -3,6 +3,7 @@
 pub mod client;
 pub mod handlers;
 mod handlers_ops;
+mod handlers_util;
 mod handlers_wave2;
 pub mod protocol;
 pub mod runtime;

@@ -7,6 +7,7 @@ use flx_proto::{probe_tcp_and_record, protocol_capabilities};
 use serde_json::{Value, json};
 
 use crate::handlers::{err_env, ok_env, parse_actor};
+use crate::handlers_ops::parse_plane_context;
 use crate::runtime::DaemonRuntime;
 
 pub(crate) async fn handle_protocols_list(
@@ -172,6 +173,10 @@ pub(crate) async fn handle_killswitch_set(
     p: &Value,
 ) -> ResponseEnvelope {
     let actor = parse_actor(p);
+    let ctx = match parse_plane_context(p) {
+        Ok(c) => c,
+        Err(err) => return err_env(catalog, locale_pref, "killswitch.set", err),
+    };
     let armed = p.get("armed").and_then(Value::as_bool);
     let healthy = p.get("tunnel_healthy").and_then(Value::as_bool);
     let reason = p
@@ -179,7 +184,11 @@ pub(crate) async fn handle_killswitch_set(
         .and_then(Value::as_str)
         .unwrap_or("killswitch update");
 
-    match rt.cp.set_kill_switch(&actor, armed, healthy, reason).await {
+    match rt
+        .cp
+        .set_kill_switch_with_context(&actor, armed, healthy, reason, &ctx)
+        .await
+    {
         Ok((_ver, effective_armed)) => {
             rt.kill_switch.set_armed(effective_armed);
             if let Some(h) = healthy {
@@ -218,6 +227,10 @@ pub(crate) async fn handle_scene_evaluate(
     p: &Value,
 ) -> ResponseEnvelope {
     let actor = parse_actor(p);
+    let ctx = match parse_plane_context(p) {
+        Ok(c) => c,
+        Err(err) => return err_env(catalog, locale_pref, "scene.evaluate", err),
+    };
     let ssid = p.get("ssid").and_then(Value::as_str).map(String::from);
     let iface = p
         .get("interface")
@@ -230,17 +243,17 @@ pub(crate) async fn handle_scene_evaluate(
         .and_then(Value::as_str)
         .unwrap_or("scene auto-switch");
 
-    let ctx = NetworkContext {
+    let ctx_net = NetworkContext {
         ssid,
         interface: iface,
         gateway_ip: None,
     };
     let mut preview_scene = rt.scene.read().await.clone();
-    let transition = preview_scene.evaluate(ctx);
+    let transition = preview_scene.evaluate(ctx_net);
     if apply && transition.changed {
         match rt
             .cp
-            .propose_mode_switch(&actor, transition.target_mode, reason)
+            .propose_mode_switch_with_context(&actor, transition.target_mode, reason, &ctx)
             .await
         {
             Ok(ChangeOutcome::PendingConfirm { state_version, tx }) => {

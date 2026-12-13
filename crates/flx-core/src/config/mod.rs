@@ -51,23 +51,41 @@ pub enum CaptureMode {
     Mixed,
 }
 
-/// Persisted tri-state theme preference.
+/// Persisted 6-tier authoritative theme preference.
 /// NEVER overwritten by runtime OS appearance resolution.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Default)]
-#[serde(rename_all = "lowercase")]
+#[serde(rename_all = "kebab-case")]
 pub enum ThemeMode {
     #[default]
     System,
     Light,
     Dark,
+    Midnight,
+    WarmPaper,
+    HighContrast,
 }
 
+/// Canonical alias for the 6-tier persisted theme preference.
+pub type ThemePreference = ThemeMode;
+
 impl ThemeMode {
+    pub const ALL: &'static [ThemeMode] = &[
+        Self::System,
+        Self::Light,
+        Self::Dark,
+        Self::Midnight,
+        Self::WarmPaper,
+        Self::HighContrast,
+    ];
+
     pub const fn as_str(self) -> &'static str {
         match self {
             Self::System => "system",
             Self::Light => "light",
             Self::Dark => "dark",
+            Self::Midnight => "midnight",
+            Self::WarmPaper => "warm-paper",
+            Self::HighContrast => "high-contrast",
         }
     }
 
@@ -76,6 +94,9 @@ impl ThemeMode {
             "system" => Ok(Self::System),
             "light" => Ok(Self::Light),
             "dark" => Ok(Self::Dark),
+            "midnight" => Ok(Self::Midnight),
+            "warm-paper" | "warm_paper" => Ok(Self::WarmPaper),
+            "high-contrast" | "high_contrast" => Ok(Self::HighContrast),
             other => Err(ConfigError::InvalidTheme(other.to_string())),
         }
     }
@@ -86,17 +107,23 @@ impl ThemeMode {
             Self::System => system_appearance,
             Self::Light => EffectiveTheme::Light,
             Self::Dark => EffectiveTheme::Dark,
+            Self::Midnight => EffectiveTheme::Midnight,
+            Self::WarmPaper => EffectiveTheme::WarmPaper,
+            Self::HighContrast => EffectiveTheme::HighContrast,
         }
     }
 }
 
 /// Runtime-derived effective theme (never persisted in place of `ThemeMode::System`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Default)]
-#[serde(rename_all = "lowercase")]
+#[serde(rename_all = "kebab-case")]
 pub enum EffectiveTheme {
     #[default]
     Light,
     Dark,
+    Midnight,
+    WarmPaper,
+    HighContrast,
 }
 
 /// Supported outbound protocols across `flx-core` and `flx-proto`.
@@ -118,6 +145,17 @@ pub enum OutboundProtocol {
     AnyTls,
     Masque,
     Chain,
+    OpenVpn,
+    OpenConnect,
+    IkeV2,
+    Ssh,
+    Snell,
+    NaiveProxy,
+    Mieru,
+    TrustTunnel,
+    Tailscale,
+    EasyTier,
+    ZeroTier,
 }
 
 impl OutboundProtocol {
@@ -138,6 +176,17 @@ impl OutboundProtocol {
             Self::AnyTls => "anytls",
             Self::Masque => "masque",
             Self::Chain => "chain",
+            Self::OpenVpn => "openvpn",
+            Self::OpenConnect => "openconnect",
+            Self::IkeV2 => "ikev2",
+            Self::Ssh => "ssh",
+            Self::Snell => "snell",
+            Self::NaiveProxy => "naiveproxy",
+            Self::Mieru => "mieru",
+            Self::TrustTunnel => "trusttunnel",
+            Self::Tailscale => "tailscale",
+            Self::EasyTier => "easytier",
+            Self::ZeroTier => "zerotier",
         }
     }
 }

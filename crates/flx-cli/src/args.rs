@@ -96,7 +96,7 @@ pub enum Commands {
     },
     /// Inspect structured redacted audit log
     Audit,
-    /// Set persisted tri-state theme preference (system | light | dark)
+    /// Set persisted 6-tier theme preference (system | light | dark | midnight | warm-paper | high-contrast)
     Theme { value: String },
     /// Set persisted locale preference (`system` or BCP-47 tag)
     Locale { value: String },

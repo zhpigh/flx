@@ -1,6 +1,7 @@
 pub mod engine;
 pub mod ops;
 pub(crate) mod state;
+pub mod taint;
 pub mod tx;
 
 use std::collections::BTreeMap;
@@ -11,6 +12,7 @@ use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
 use crate::config::{EffectiveTheme, Profile, RoutingMode, ThemeMode};
+use crate::plane::{ClientPlane, QosClass, TrustLevel};
 use crate::routing::trie::IpCidr;
 use crate::routing::{CompiledExpr, RouteQuery, RouteRule, RuleExpr};
 
@@ -117,6 +119,19 @@ impl GuardrailError {
             diagnostic: None,
         }
     }
+
+    pub fn tainted(action: &str, detail: &str) -> Self {
+        Self {
+            code: ResponseCode::Unauthorized,
+            message_key: MessageKey::ErrUnauthorized,
+            params: BTreeMap::new(),
+            next_action_key: Some(MessageKey::NextUseIsolatedProxy),
+            retryable: false,
+            diagnostic: Some(redact_sensitive(&format!(
+                "untrusted_external taint guard blocked {action}: {detail}"
+            ))),
+        }
+    }
 }
 
 /// Default Anti-Self-Lockout pin registry protecting loopback, local control plane, and LLM APIs.
@@ -165,18 +180,9 @@ impl AntiSelfLockoutPins {
         // 1. Evaluate compiled expression against every pinned domain
         for domain in &self.domains {
             let queries = [
-                RouteQuery {
-                    domain: Some(domain.clone()),
-                    ip: None,
-                },
-                RouteQuery {
-                    domain: Some(domain.clone()),
-                    ip: Some(sample_v4),
-                },
-                RouteQuery {
-                    domain: Some(domain.clone()),
-                    ip: Some(sample_v6),
-                },
+                RouteQuery::new(Some(domain.clone()), None),
+                RouteQuery::new(Some(domain.clone()), Some(sample_v4)),
+                RouteQuery::new(Some(domain.clone()), Some(sample_v6)),
             ];
             if queries.iter().any(|q| compiled.matches(q)) {
                 return Some(domain.clone());
@@ -189,14 +195,8 @@ impl AntiSelfLockoutPins {
 
         for ip in pinned_ips {
             let queries = [
-                RouteQuery {
-                    domain: None,
-                    ip: Some(ip),
-                },
-                RouteQuery {
-                    domain: Some("localhost".to_string()),
-                    ip: Some(ip),
-                },
+                RouteQuery::new(None, Some(ip)),
+                RouteQuery::new(Some("localhost".to_string()), Some(ip)),
             ];
             if queries.iter().any(|q| compiled.matches(q)) {
                 return Some(match ip {
@@ -285,6 +285,12 @@ pub struct TempRuleLease {
     pub reason: String,
     pub created_at_ms: u64,
     pub expires_at_ms: u64,
+    #[serde(default)]
+    pub client_plane: ClientPlane,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub qos_class: Option<QosClass>,
+    #[serde(default)]
+    pub trust: TrustLevel,
 }
 
 /// Pending 2PC high-impact transaction protected by an async Dead-Man's Switch.
@@ -318,6 +324,12 @@ pub struct AuditEntry {
     pub after: Option<String>,
     pub message_key: MessageKey,
     pub params: BTreeMap<String, String>,
+    #[serde(default)]
+    pub client_plane: ClientPlane,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub qos_class: Option<QosClass>,
+    #[serde(default)]
+    pub trust: TrustLevel,
 }
 
 /// Read-only status view returned by the control plane.

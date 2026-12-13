@@ -82,7 +82,10 @@ pub fn mcp_tool_definitions() -> Value {
                     "value": { "type": "string" },
                     "outbound": { "type": "string" },
                     "ttl_secs": { "type": "integer", "default": 60 },
-                    "reason": { "type": "string" }
+                    "reason": { "type": "string" },
+                    "client_plane": { "type": "string", "enum": ["ori", "emo", "flx", "mgo", "sen", "user"] },
+                    "qos_class": { "type": "string", "enum": ["signaling", "realtime_av", "spatial_sensor", "control_tunnel", "database_long_lived", "object_stream", "bulk"] },
+                    "trust": { "type": "string", "enum": ["trusted_user", "untrusted_external"] }
                 }
             }
         },
@@ -94,7 +97,10 @@ pub fn mcp_tool_definitions() -> Value {
                 "properties": {
                     "outbound": { "type": "string", "default": "direct" },
                     "ttl_secs": { "type": "integer", "default": 120 },
-                    "reason": { "type": "string" }
+                    "reason": { "type": "string" },
+                    "client_plane": { "type": "string", "enum": ["ori", "emo", "flx", "mgo", "sen", "user"] },
+                    "qos_class": { "type": "string", "enum": ["signaling", "realtime_av", "spatial_sensor", "control_tunnel", "database_long_lived", "object_stream", "bulk"] },
+                    "trust": { "type": "string", "enum": ["trusted_user", "untrusted_external"] }
                 }
             }
         },
