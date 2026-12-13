@@ -38,9 +38,9 @@ Every surface, component, and prototype in `flx` obeys five hard laws enforced b
   - **TV (10-foot)**: `28px`, `32px`, `36px`.
 
 ### Law 3 — Single Brand Accent & Singular Primary CTA
-- **One restrained cold accent**: Stardust Blue (`#2F6FEB` Light / `#58A6FF` Obsidian Dark).
+- **One restrained cold accent per theme**: Studio Light (`#2F6FEB`), Linear Obsidian (`#58A6FF`), Midnight Slate (`#60A5FA`), Warm Paper (`#2459C8`), High-Contrast (`#7CC4FF`).
 - **Strictly forbidden**: rainbow gradients, neon glows, generic AI purple-pink gradients.
-- **One high-contrast primary CTA per screen**. Latency, protocol (`VLESS`, `Hysteria2`, `WireGuard`), counts, and quality metadata use quiet neutral capsules (`--color-bg-subtle`).
+- **One high-contrast primary CTA per screen** with WCAG AA/AAA foreground-on-accent contrast (`>= 4.5:1`). Latency, protocol (`VLESS`, `Hysteria2`, `WireGuard`), counts, and quality metadata use quiet neutral capsules (`--color-bg-subtle`).
 
 ### Law 4 — Zero Card-in-Card & Instant Auto-Save
 - Never nest bordered cards inside bordered cards.
@@ -56,65 +56,75 @@ Every surface, component, and prototype in `flx` obeys five hard laws enforced b
 
 ---
 
-## 3. Tri-State Theme System (`System / Light / Dark`) & Zero-FOUC Contract
+## 3. Native Six-Theme System (`System / Light / Dark / Midnight / Warm Paper / High Contrast`) & Zero-FOUC Contract
 
-### 3.1 Tri-State Behavior
-- Supported modes: **`system` (default)**, **`light`**, **`dark`**.
-- In `system` mode, the client subscribes live to `window.matchMedia('(prefers-color-scheme: dark)')` and switches instantaneously with zero reload.
-- Switching between `System / Light / Dark` persists immediately with no "Save" button.
+### 3.1 Six-Theme Modes (Single Source of Truth)
+All themes are derived from a single token source (`design/tokens/tokens.json` -> `design/tokens/tokens.css`), strictly preserving architectural restraint, a single cold accent per theme, zero neon gradients, and automated WCAG AA/AAA mathematical verification:
+
+1. **`system` (default)**: Follows OS `prefers-color-scheme` live (`light` or `dark`) via `matchMedia`. Persisted storage **never** overwrites `"system"` with the resolved theme.
+2. **`light` (Studio Light)**: Crisp architectural daylight (`#FFFFFF` canvas, `#F7F8FA` sidebar, `#2F6FEB` accent).
+3. **`dark` (Linear Obsidian)**: Neutral low-glare obsidian (`#111316` canvas, `#16181D` sidebar, `#1C1F26` elevated, `#58A6FF` accent).
+4. **`midnight` (Midnight Slate)**: Deep oceanic slate blue crafted for extended night engineering sessions (`#0B101B` canvas, `#101726` sidebar, `#162033` elevated, `#1F2D45` raised, `#60A5FA` accent, `rgba(255,255,255,0.09)` hairlines).
+5. **`warm-paper` (Warm Alabaster)**: Eye-friendly low-glare reading parchment without harsh pure white (`#F7F4EE` canvas, `#EFEAE0` sidebar, `#E7E1D5` elevated, `#2459C8` accent, `rgba(24,20,14,0.09)` hairlines).
+6. **`high-contrast` (High-Contrast)**: Accessibility ultra-contrast professional theme (`#000000` canvas, `#0A0D12` sidebar, `#141922` elevated, `#7CC4FF` accent, `>= 12:1` primary text, `>= 7:1` secondary & muted text, crisp `2px` borders and focus rings).
+
+Switching between any of the 6 themes persists immediately with zero "Save" button.
 
 ### 3.2 First-Paint Zero-FOUC Inline Contract & Atomic Theme Switching
-To guarantee **0ms FOUC (zero white flash)** when launching in Dark or System-Dark mode:
+To guarantee **0ms FOUC (zero white flash)** across all 6 theme modes:
 
-1. **Web / WebView `<head>` Synchronous Bootstrap**: Place `<meta name="color-scheme" content="light dark">` and a minimal synchronous inline `<script>` at the very top of `<head>`—**before** any `<link rel="stylesheet">` or `<body>`. Never overwrite the persisted `"system"` preference with the resolved `"light"` or `"dark"` value.
-2. **Atomic Root Attribute Flip (Zero Transition Flicker)**: **Never** apply global `* { transition: background-color, color }` rules. Switching theme updates only `document.documentElement.dataset.theme` atomically so CSS custom properties snap in a single frame—preserving active `<input>` focus, scroll position, and causing `0` DOM rebuilds.
+1. **Web / WebView `<head>` Synchronous Bootstrap**: Place `<meta name="color-scheme" content="light dark">` and a minimal synchronous inline `<script>` at the very top of `<head>`—**before** any `<link rel="stylesheet">` or `<body>`. Validate all 6 legal theme IDs (`system`, `light`, `dark`, `midnight`, `warm-paper`, `high-contrast`), map resolved `light` / `warm-paper` to `colorScheme = 'light'` and `dark` / `midnight` / `high-contrast` to `colorScheme = 'dark'`, and never overwrite `"system"` in persistence.
+2. **Atomic Root Attribute Flip (Zero Transition Flicker)**: **Never** apply global `* { transition: background-color, color }` rules. Switching theme updates only `document.documentElement` attributes atomically so CSS custom properties snap in a single frame—preserving active `<input>` focus, scroll position, and causing `0` DOM rebuilds.
 3. **Native Shell Zero-FOUC Specification**:
-   - **macOS (`AppKit` / `WKWebView`)**: Set `NSWindow.backgroundColor` to the resolved canvas color (`#111316` Dark / `#FFFFFF` Light) before showing the window, and configure `WKWebView.setValue(false, forKey: "drawsBackground")` so the webview never flashes white before first paint.
+   - **macOS (`AppKit` / `WKWebView`)**: Set `NSWindow.backgroundColor` to the resolved theme canvas color (`#FFFFFF`, `#111316`, `#0B101B`, `#F7F4EE`, or `#000000`) before showing the window, and configure `WKWebView.setValue(false, forKey: "drawsBackground")` so the webview never flashes white before first paint.
    - **Windows (`WebView2`)**: Set `ICoreWebView2Controller2.DefaultBackgroundColor` synchronously during controller initialization to match the resolved theme canvas.
-   - **Android (`WindowInsetsControllerCompat`)**: Synchronize system status bar and navigation bar icon contrast (`isAppearanceLightStatusBars` / `isAppearanceLightNavigationBars`) and window background immediately in `Activity.onCreate` before inflating content.
+   - **Android (`WindowInsetsControllerCompat`)**: Synchronize system status bar and navigation bar icon contrast (`isAppearanceLightStatusBars` / `isAppearanceLightNavigationBars` = `true` for `light`/`warm-paper`, `false` for `dark`/`midnight`/`high-contrast`) and window background immediately in `Activity.onCreate` before inflating content.
 
 ```html
 <meta name="color-scheme" content="light dark">
 <script>
   (function () {
+    var VALID = { system: 1, light: 1, dark: 1, midnight: 1, 'warm-paper': 1, 'high-contrast': 1 };
     var mode = 'system';
     try {
       var saved = window.localStorage.getItem('flx.themeMode');
-      if (saved === 'light' || saved === 'dark' || saved === 'system') mode = saved;
+      if (saved && VALID[saved]) mode = saved;
     } catch (e) {}
     var mq = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)');
     var resolved = mode === 'system' ? (mq && mq.matches ? 'dark' : 'light') : mode;
+    var scheme = (resolved === 'light' || resolved === 'warm-paper') ? 'light' : 'dark';
     var root = document.documentElement;
     root.setAttribute('data-theme-mode', mode);
     root.setAttribute('data-theme', resolved);
-    root.style.colorScheme = resolved;
+    root.style.colorScheme = scheme;
   })();
 </script>
 ```
 
 Short theme labels are standardized across all form factors:
-- `zh-Hans`: `系统` / `浅色` / `深色` (default: `系统`)
-- `en`: `System` / `Light` / `Dark` (default: `System`)
+- `zh-Hans`: `系统` / `浅色` / `深色` / `深海蓝` / `暖纸` / `高对比`
+- `en`: `System` / `Light` / `Dark` / `Midnight` / `Warm Paper` / `High Contrast`
 
-### 3.3 Color & Surface Matrix
+### 3.3 Color & Surface Matrix (WCAG AA/AAA Verified)
 
-Obsidian Dark is engineered on Linear-grade neutral obsidian planes—never a naive luminance inversion of Light mode.
+Every solid theme is independently tuned—never naive luminance inversion. Gate 7 mathematically asserts `text-primary >= 7.0:1` (`>= 12.0:1` in High-Contrast), `text-secondary >= 4.5:1` (`>= 7.0:1` in High-Contrast), `text-muted >= 4.5:1` (`>= 7.0:1` in High-Contrast) on both canvas and sidebar surfaces, and primary button foreground-on-accent `>= 4.5:1`.
 
-| Role | CSS Token | Light Mode | Obsidian Dark Mode | Usage |
-| :--- | :--- | :--- | :--- | :--- |
-| Canvas | `--color-bg-canvas` | `#FFFFFF` | `#111316` | Primary stage canvas |
-| Sidebar / Rail | `--color-bg-sidebar` | `#F7F8FA` | `#16181D` | Left icon rail & docked inspector |
-| Subtle / Capsule | `--color-bg-subtle` | `#F2F3F5` | `#1C1F26` | Segmented track, neutral pills, hover rows |
-| Elevated Surface | `--color-bg-elevated` | `#FFFFFF` | `#1C1F26` | Modals, popovers, TV panel base |
-| Raised Surface | `--color-bg-raised` | `#ECEEF2` | `#272B35` | Segmented active thumb, TV focused tile |
-| Hairline Border | `--color-border-hairline` | `rgba(0, 0, 0, 0.07)` | `rgba(255, 255, 255, 0.08)` | 1px dividers (dropped on TV) |
-| Primary Text | `--color-text-primary` | `#111316` | `#F2F4F8` | Exit headline, primary labels |
-| Secondary Text | `--color-text-secondary` | `#5E6470` | `#8C93A1` | Descriptions, metadata, tabs |
-| Brand Accent | `--color-accent` | `#2F6FEB` | `#58A6FF` | Single brand accent & focus ring |
-| Success | `--color-status-success` | `#15803D` | `#3FB950` | Connected indicator dot, verified hop |
-| Danger | `--color-status-danger` | `#E5484D` | `#E5484D` | Critical errors, failed hops |
-| Amber / AI Lease | `--color-status-amber` | `#D97706` | `#F59E0B` | Attention hints & active AI temporary lease |
-| Light Control Shadow | `--shadow-control` | `0 1px 2px rgba(0, 0, 0, 0.04)` | `0 1px 2px rgba(0, 0, 0, 0.32)` | Minimal instrument grounding |
+| Role | CSS Token | Studio Light | Linear Obsidian | Midnight Slate | Warm Paper | High-Contrast |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| Canvas | `--color-bg-canvas` | `#FFFFFF` | `#111316` | `#0B101B` | `#F7F4EE` | `#000000` |
+| Sidebar / Rail | `--color-bg-sidebar` | `#F7F8FA` | `#16181D` | `#101726` | `#EFEAE0` | `#0A0D12` |
+| Subtle / Capsule | `--color-bg-subtle` | `#F2F3F5` | `#1C1F26` | `#162033` | `#ECE6DA` | `#141922` |
+| Elevated Surface | `--color-bg-elevated` | `#FFFFFF` (TV `#EEF1F6`) | `#1C1F26` | `#162033` | `#E7E1D5` | `#141922` |
+| Raised Surface | `--color-bg-raised` | `#ECEEF2` (TV `#DFE5F0`) | `#272B35` | `#1F2D45` | `#DDD5C6` (TV `#D9D0BE`) | `#222A38` |
+| Hairline Border | `--color-border-hairline` | `rgba(0,0,0,0.07)` | `rgba(255,255,255,0.08)` | `rgba(255,255,255,0.09)` | `rgba(24,20,14,0.09)` | `rgba(255,255,255,0.34)` |
+| Primary Text | `--color-text-primary` | `#111316` | `#F2F4F8` | `#ECF2FF` | `#1B1814` | `#FFFFFF` |
+| Secondary Text | `--color-text-secondary` | `#4B515E` | `#9FA7B5` | `#A8B7D1` | `#4F483E` | `#D8E1EE` |
+| Muted Text | `--color-text-muted` | `#626876` | `#838B9A` | `#8698B8` | `#615A4F` | `#B4C2D6` |
+| Brand Accent | `--color-accent` | `#2F6FEB` | `#58A6FF` | `#60A5FA` | `#2459C8` | `#7CC4FF` |
+| Accent Contrast | `--color-accent-contrast` | `#FFFFFF` | `#0C1118` | `#08101D` | `#FFFFFF` | `#000000` |
+| Success | `--color-status-success` | `#15803D` | `#3FB950` | `#4ADE80` | `#166534` | `#5CE67A` |
+| Danger | `--color-status-danger` | `#C93137` | `#F87171` | `#F87171` | `#B91C1C` | `#FF7B82` |
+| Amber / AI Lease | `--color-status-amber` | `#B45309` | `#F59E0B` | `#FBBF24` | `#9A4E04` | `#FFD15C` |
 
 ---
 
@@ -212,14 +222,15 @@ The `flx` kernel emits diagnostic and governance events using a **Dual-Layer Env
 
 ## 7. Automated Verification Gates
 
-Run `node design/scripts/verify-ui-gates.mjs` (zero external dependencies; uses local Headless Chrome via CDP) to verify all 6 gates:
+Run `node design/scripts/verify-ui-gates.mjs` (zero external dependencies; uses local Headless Chrome via CDP) to verify all 7 gates:
 
 1. **Gate 1 — Zero Emoji Scan**: `design/` and `docs/design/` contain `0` pictographic or flag emoji.
-2. **Gate 2 — ES2017 Syntax Gate**: `design/**/*.js` contains `0` uses of `??` or `?.`.
-3. **Gate 3 — Multi-Form-Factor & Multi-Language Overflow + Tri-State Theme Gate**: Verifies `scrollWidth === clientWidth` across all 5 form factors in `zh-Hans`, `en`, `de` (long German words), and `ar` (`dir === "rtl"`), zero native `<select>`, Mobile ergonomics, TV zero-hairline + `3px` D-pad focus ring, and `System / Light / Dark` computed theme colors.
+2. **Gate 2 — ES2017 Syntax Gate (JS + HTML Inline `<script>`)**: `design/**/*.js` and inline `<script>` blocks in `design/**/*.html` contain `0` uses of `??` or `?.`; `design/**/*.css` enforces 100% logical properties, zero `infinite` animations, and zero global `*` theme transitions.
+3. **Gate 3 — Multi-Form-Factor & Multi-Language Overflow + 6-Theme Atomic Gate**: Verifies `scrollWidth === clientWidth` across all 5 form factors in `zh-Hans`, `en`, `de` (long German words), and `ar` (`dir === "rtl"`), zero native `<select>`, Mobile ergonomics, TV zero-hairline + `3px` D-pad focus ring + Light/Warm-Paper 3-meter tonal surface elevation distinction, and atomic 6-theme switching (`system` dark/light, `light`, `dark`, `midnight`, `warm-paper`, `high-contrast`) preserving focus, scroll, and zero DOM rebuilds.
 4. **Gate 4 — Behavioral Render-Level i18n Probe**: Injects live Dual-Layer Kernel Envelopes (`code`/`facts` + `active_locale` + triplet `message`/`next_action`) and asserts `0` CJK characters in `en` and verbatim backend Chinese rendering in `zh-Hans` with zero English sentence leakage.
 5. **Gate 5 — Three-Layer Zero-Flicker Gate**:
    - `MutationObserver`: Two consecutive equivalent state frames produce `0` DOM mutations.
    - Quiescent state: `0` running animations (`animationName === "none"` on every element, `0` `infinite` CSS rules).
-   - 3-Second Idle Pixel Diff: `0.0000%` pixel difference across Light, Dark, and System modes.
-6. **Gate 6 — Headless Screenshot Evidence**: Saves visual verification screenshots in `design/evidence/` (total `< 1.5 MB`), including both active AI lease and zero-lease empty-state subtraction views.
+   - 3-Second Idle Pixel Diff: `0.0000%` pixel difference across all 5 solid themes (`dark`, `light`, `midnight`, `warm-paper`, `high-contrast`).
+6. **Gate 6 — Headless Screenshot Evidence**: Saves visual verification screenshots in `design/evidence/` (total `< 1.5 MB`), covering all 5 form factors, active/empty AI lease states, RTL language popover, and `midnight`, `warm-paper`, and `high-contrast` themes.
+7. **Gate 7 — WCAG Mathematical Contrast Gate**: Parses `design/tokens/tokens.json` directly and mathematically computes relative luminance and contrast ratios for all 5 solid themes (`light`, `dark`, `midnight`, `warm-paper`, `high-contrast`), hard-asserting primary text `>= 7.0:1` (`>= 12.0:1` in High-Contrast), secondary & muted text `>= 4.5:1` (`>= 7.0:1` in High-Contrast) on canvas and sidebar surfaces, and primary button foreground-on-accent `>= 4.5:1`.

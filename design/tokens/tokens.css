@@ -1,8 +1,8 @@
 /*
- * flx Design Tokens — Two-Layer Architecture
- * Layer 1: Shared Semantic Tokens (:root + [data-theme="dark"])
+ * flx Design Tokens — Two-Layer Multi-Theme Single Source of Truth
+ * Layer 1: Shared Semantic Tokens (:root light + dark + midnight + warm-paper + high-contrast)
  * Layer 2: Form-Factor Mapping Tokens ([data-form-factor="*"])
- * Zero infinite animations. Full CSS Logical Properties support.
+ * Zero infinite animations. Full CSS Logical Properties support. WCAG AA/AAA verified.
  */
 
 :root {
@@ -34,20 +34,20 @@
   --modal-max-height: min(82vh, 680px);
   --popover-blur: 16px;
 
-  /* Layer 1 — Light Theme Surface & Semantic Colors */
+  /* Layer 1 — Studio Light Theme Surface & Semantic Colors */
   --color-bg-canvas: #FFFFFF;
   --color-bg-sidebar: #F7F8FA;
   --color-bg-subtle: #F2F3F5;
   --color-bg-elevated: #FFFFFF;
   --color-bg-raised: #ECEEF2;
-  --color-bg-popover: rgba(255, 255, 255, 0.90);
+  --color-bg-popover: rgba(255, 255, 255, 0.92);
 
   --color-border-hairline: rgba(0, 0, 0, 0.07);
   --color-border-strong: rgba(0, 0, 0, 0.14);
 
   --color-text-primary: #111316;
-  --color-text-secondary: #5E6470;
-  --color-text-muted: #8A909E;
+  --color-text-secondary: #4B515E;
+  --color-text-muted: #626876;
 
   --color-accent: #2F6FEB;
   --color-accent-hover: #255ED0;
@@ -56,13 +56,13 @@
 
   --color-status-success: #15803D;
   --color-status-success-subtle: rgba(21, 128, 61, 0.10);
-  --color-status-danger: #E5484D;
-  --color-status-danger-subtle: rgba(229, 72, 77, 0.10);
-  --color-status-amber: #D97706;
-  --color-status-amber-subtle: rgba(217, 119, 6, 0.11);
+  --color-status-danger: #C93137;
+  --color-status-danger-subtle: rgba(201, 49, 55, 0.10);
+  --color-status-amber: #B45309;
+  --color-status-amber-subtle: rgba(180, 83, 9, 0.11);
 
   /* Light Mode Precision Grounding (1px hairline + subtle 0 1px 2px rgba(0,0,0,0.04)) */
-  --shadow-popover: 0 10px 28px rgba(17, 19, 22, 0.09), 0 1px 2px rgba(0, 0, 0, 0.04);
+  --shadow-popover: 0 10px 28px rgba(17, 19, 22, 0.09), 0 1px 2px rgba(17, 19, 22, 0.04);
   --shadow-control: 0 1px 2px rgba(0, 0, 0, 0.04);
 
   /* Layer 2 — Default Form Factor (desktop) */
@@ -89,7 +89,7 @@
   --ff-safe-bottom: 0px;
 }
 
-/* Layer 1 — Obsidian Dark Theme (Linear-grade neutral obsidian) */
+/* Layer 1 — Linear Obsidian Dark Theme */
 [data-theme="dark"] {
   --color-bg-canvas: #111316;
   --color-bg-sidebar: #16181D;
@@ -102,8 +102,8 @@
   --color-border-strong: rgba(255, 255, 255, 0.15);
 
   --color-text-primary: #F2F4F8;
-  --color-text-secondary: #8C93A1;
-  --color-text-muted: #636A78;
+  --color-text-secondary: #9FA7B5;
+  --color-text-muted: #838B9A;
 
   --color-accent: #58A6FF;
   --color-accent-hover: #79B8FF;
@@ -112,13 +112,111 @@
 
   --color-status-success: #3FB950;
   --color-status-success-subtle: rgba(63, 185, 80, 0.14);
-  --color-status-danger: #E5484D;
-  --color-status-danger-subtle: rgba(229, 72, 77, 0.16);
+  --color-status-danger: #F87171;
+  --color-status-danger-subtle: rgba(248, 113, 113, 0.16);
   --color-status-amber: #F59E0B;
   --color-status-amber-subtle: rgba(245, 158, 11, 0.15);
 
   --shadow-popover: 0 14px 36px rgba(0, 0, 0, 0.46), 0 1px 2px rgba(0, 0, 0, 0.34);
   --shadow-control: 0 1px 2px rgba(0, 0, 0, 0.32);
+}
+
+/* Layer 1 — Midnight Slate Theme (Deep Oceanic Slate Blue for Long Night Sessions) */
+[data-theme="midnight"] {
+  --color-bg-canvas: #0B101B;
+  --color-bg-sidebar: #101726;
+  --color-bg-subtle: #162033;
+  --color-bg-elevated: #162033;
+  --color-bg-raised: #1F2D45;
+  --color-bg-popover: rgba(16, 23, 38, 0.94);
+
+  --color-border-hairline: rgba(255, 255, 255, 0.09);
+  --color-border-strong: rgba(255, 255, 255, 0.18);
+
+  --color-text-primary: #ECF2FF;
+  --color-text-secondary: #A8B7D1;
+  --color-text-muted: #8698B8;
+
+  --color-accent: #60A5FA;
+  --color-accent-hover: #83BCFC;
+  --color-accent-subtle: rgba(96, 165, 250, 0.15);
+  --color-accent-contrast: #08101D;
+
+  --color-status-success: #4ADE80;
+  --color-status-success-subtle: rgba(74, 222, 128, 0.14);
+  --color-status-danger: #F87171;
+  --color-status-danger-subtle: rgba(248, 113, 113, 0.16);
+  --color-status-amber: #FBBF24;
+  --color-status-amber-subtle: rgba(251, 191, 36, 0.15);
+
+  --shadow-popover: 0 16px 40px rgba(4, 8, 16, 0.56), 0 1px 2px rgba(4, 8, 16, 0.38);
+  --shadow-control: 0 1px 2px rgba(4, 8, 16, 0.36);
+}
+
+/* Layer 1 — Warm Alabaster Paper Theme (Low-Glare Reading Surface) */
+[data-theme="warm-paper"] {
+  --color-bg-canvas: #F7F4EE;
+  --color-bg-sidebar: #EFEAE0;
+  --color-bg-subtle: #ECE6DA;
+  --color-bg-elevated: #E7E1D5;
+  --color-bg-raised: #DDD5C6;
+  --color-bg-popover: rgba(247, 244, 238, 0.94);
+
+  --color-border-hairline: rgba(24, 20, 14, 0.09);
+  --color-border-strong: rgba(24, 20, 14, 0.18);
+
+  --color-text-primary: #1B1814;
+  --color-text-secondary: #4F483E;
+  --color-text-muted: #615A4F;
+
+  --color-accent: #2459C8;
+  --color-accent-hover: #1D49A6;
+  --color-accent-subtle: rgba(36, 89, 200, 0.11);
+  --color-accent-contrast: #FFFFFF;
+
+  --color-status-success: #166534;
+  --color-status-success-subtle: rgba(22, 101, 52, 0.11);
+  --color-status-danger: #B91C1C;
+  --color-status-danger-subtle: rgba(185, 28, 28, 0.11);
+  --color-status-amber: #9A4E04;
+  --color-status-amber-subtle: rgba(154, 78, 4, 0.12);
+
+  --shadow-popover: 0 10px 28px rgba(24, 20, 14, 0.10), 0 1px 2px rgba(24, 20, 14, 0.05);
+  --shadow-control: 0 1px 2px rgba(24, 20, 14, 0.05);
+}
+
+/* Layer 1 — High-Contrast Accessibility Theme (>=12:1 Primary, >=7:1 Secondary, Crisp 2px Borders) */
+[data-theme="high-contrast"] {
+  --color-bg-canvas: #000000;
+  --color-bg-sidebar: #0A0D12;
+  --color-bg-subtle: #141922;
+  --color-bg-elevated: #141922;
+  --color-bg-raised: #222A38;
+  --color-bg-popover: rgba(10, 13, 18, 0.97);
+
+  --color-border-hairline: rgba(255, 255, 255, 0.34);
+  --color-border-strong: rgba(255, 255, 255, 0.68);
+
+  --color-text-primary: #FFFFFF;
+  --color-text-secondary: #D8E1EE;
+  --color-text-muted: #B4C2D6;
+
+  --color-accent: #7CC4FF;
+  --color-accent-hover: #A5D7FF;
+  --color-accent-subtle: rgba(124, 196, 255, 0.22);
+  --color-accent-contrast: #000000;
+
+  --color-status-success: #5CE67A;
+  --color-status-success-subtle: rgba(92, 230, 122, 0.22);
+  --color-status-danger: #FF7B82;
+  --color-status-danger-subtle: rgba(255, 123, 130, 0.22);
+  --color-status-amber: #FFD15C;
+  --color-status-amber-subtle: rgba(255, 209, 92, 0.22);
+
+  --shadow-popover: 0 16px 40px rgba(0, 0, 0, 0.78), 0 0 0 2px rgba(255, 255, 255, 0.36);
+  --shadow-control: 0 0 0 1px rgba(255, 255, 255, 0.22);
+  --ff-border-width: 2px;
+  --ff-focus-ring-width: 2px;
 }
 
 /* Layer 2 — Form Factor: Desktop */
@@ -189,6 +287,17 @@
   --ff-min-target: 64px;
 }
 
+/* TV 10-Foot Light & Warm-Paper Surface Elevation Distinction (Zero 1px hairlines, clear 3m tonal steps) */
+[data-form-factor="tv"][data-theme="light"] {
+  --color-bg-elevated: #EEF1F6;
+  --color-bg-raised: #DFE5F0;
+}
+
+[data-form-factor="tv"][data-theme="warm-paper"] {
+  --color-bg-elevated: #E7E1D5;
+  --color-bg-raised: #D9D0BE;
+}
+
 /* Layer 2 — Form Factor: Router Compact (800px Web Console) */
 [data-form-factor="router-compact"] {
   --ff-rail-width: 0px;
@@ -233,6 +342,15 @@
   --ff-min-target: 36px;
 }
 
+/* High-Contrast 2px Borders on Non-TV Form Factors */
+[data-theme="high-contrast"][data-form-factor="desktop"],
+[data-theme="high-contrast"][data-form-factor="mobile"],
+[data-theme="high-contrast"][data-form-factor="router-compact"],
+[data-theme="high-contrast"][data-form-factor="extension"] {
+  --ff-border-width: 2px;
+  --ff-focus-ring-width: 2px;
+}
+
 /* Shared Numeric & Accessibility Helpers */
 .tabular-nums {
   font-variant-numeric: tabular-nums;
@@ -247,4 +365,3 @@
   direction: ltr;
   unicode-bidi: isolate;
 }
-

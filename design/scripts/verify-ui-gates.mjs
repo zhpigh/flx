@@ -1,15 +1,16 @@
 #!/usr/bin/env node
 /**
- * flx Design System & Prototype Automated 6-Gate Verification Suite
+ * flx Design System & Prototype Automated 7-Gate Verification Suite
  * Zero external dependencies: uses Node built-ins + local Headless Chrome over CDP.
  *
  * Gates:
  *   1. Zero Emoji Scan (design/ and docs/design/)
- *   2. ES2017 Syntax Gate (design/**\/*.js) + CSS Logical-Properties & Zero-Infinite Static Scan
- *   3. Multi-Form-Factor & Multi-Language Overflow (zh-Hans, en, de, ar RTL), Ergonomics & Tri-State Theme
+ *   2. ES2017 Syntax Gate (design/**\/*.js + inline <script> in design/**\/*.html) + CSS Logical-Properties & Zero-Infinite Scan
+ *   3. Multi-Form-Factor & Multi-Language Overflow (zh-Hans, en, de, ar RTL), Ergonomics (incl. TV Light/Warm-Paper Elevation) & 6-Theme Atomic Switching
  *   4. Behavioral Render-Level i18n Probe (Dual-Layer Kernel Envelope / Triplet)
- *   5. Three-Layer Zero-Flicker Gate (MutationObserver=0, Quiescent Animations=0, 3s Pixel Diff=0.0000%)
- *   6. Real Headless Screenshot Evidence (design/evidence/, total < 1.5 MB)
+ *   5. Three-Layer Zero-Flicker Gate (MutationObserver=0, Quiescent Animations=0, 3s Pixel Diff=0.0000% across all 5 solid themes)
+ *   6. Real Headless Screenshot Evidence (design/evidence/, total < 1.5 MB, incl. midnight/warm-paper/high-contrast)
+ *   7. WCAG Mathematical Contrast Gate (parses design/tokens/tokens.json directly for all 5 solid themes)
  */
 
 import fs from 'node:fs';
@@ -474,7 +475,9 @@ function stripJsCommentsAndStrings(src) {
 
 function runGate2SyntaxAndCss() {
   const jsFiles = walkFiles(DESIGN_DIR, ['.js']);
+  const htmlFiles = walkFiles(DESIGN_DIR, ['.html']);
   const jsViolations = [];
+  let inlineScriptsScanned = 0;
 
   for (const file of jsFiles) {
     const src = fs.readFileSync(file, 'utf8');
@@ -487,6 +490,28 @@ function runGate2SyntaxAndCss() {
           line: i + 1,
           snippet: lines[i].trim()
         });
+      }
+    }
+  }
+
+  /* Scan inline <script> blocks inside HTML files for ES2017 compliance */
+  const inlineScriptRe = /<script\b(?![^>]*\bsrc\s*=)[^>]*>([\s\S]*?)<\/script>/gi;
+  for (const file of htmlFiles) {
+    const html = fs.readFileSync(file, 'utf8');
+    let match;
+    while ((match = inlineScriptRe.exec(html)) !== null) {
+      inlineScriptsScanned += 1;
+      const prefixLines = html.slice(0, match.index).split('\n').length;
+      const stripped = stripJsCommentsAndStrings(match[1]);
+      const lines = stripped.split('\n');
+      for (let i = 0; i < lines.length; i += 1) {
+        if (lines[i].includes('??') || lines[i].includes('?.')) {
+          jsViolations.push({
+            file: `${path.relative(REPO_ROOT, file)} (inline <script>)`,
+            line: prefixLines + i,
+            snippet: lines[i].trim()
+          });
+        }
       }
     }
   }
@@ -532,9 +557,11 @@ function runGate2SyntaxAndCss() {
   }
 
   return {
-    name: 'Gate 2: ES2017 Syntax + CSS Logical Properties & Zero-Infinite Scan',
+    name: 'Gate 2: ES2017 Syntax (JS + HTML Inline Scripts) + CSS Logical Properties & Zero-Infinite Scan',
     passed: jsViolations.length === 0 && cssViolations.length === 0,
     jsFilesScanned: jsFiles.length,
+    htmlFilesScanned: htmlFiles.length,
+    inlineScriptsScanned,
     cssFilesScanned: cssFiles.length,
     jsViolations,
     cssViolations
@@ -659,36 +686,91 @@ async function runGate3LayoutAndTheme(browser, baseUrl) {
     failures.push(`TV body font size < 24px: got ${tvCheck.bodyFs}`);
   }
 
-  /* Tri-State Theme (System / Light / Dark) + Atomic Focus Preservation + Anti-Lost Language Popover */
+  /* TV 10-foot Light & Warm-Paper tonal surface elevation distinction (clear 3m hierarchy without 1px hairlines) */
+  for (const tvTheme of ['light', 'warm-paper']) {
+    await browser.navigate(`${baseUrl}/prototype/index.html?stage=pure&ff=tv&lang=en&theme=${tvTheme}`);
+    const tvElev = await browser.evalJs(`(() => {
+      const canvasBg = getComputedStyle(document.body).backgroundColor;
+      const hero = document.querySelector('.tv-hero-panel');
+      const selectedTile = document.querySelector('.tv-exit-tile.is-selected');
+      return {
+        canvasBg,
+        heroBg: hero ? getComputedStyle(hero).backgroundColor : '',
+        heroBorder: hero ? getComputedStyle(hero).borderTopWidth : '',
+        selectedBg: selectedTile ? getComputedStyle(selectedTile).backgroundColor : ''
+      };
+    })()`);
+    if (tvElev.heroBorder !== '0px' || tvElev.canvasBg === tvElev.heroBg || tvElev.heroBg === tvElev.selectedBg) {
+      failures.push(`TV ${tvTheme} tonal surface elevation not distinct: ${JSON.stringify(tvElev)}`);
+    }
+  }
+
+  /* Six-Theme Engine (System / Light / Dark / Midnight / Warm Paper / High Contrast) + Atomic Focus/Scroll Preservation */
   await browser.setViewport(1440, 900, 1);
   await browser.emulateColorScheme('dark');
   await browser.navigate(`${baseUrl}/prototype/index.html?stage=pure&ff=desktop&lang=zh-Hans&theme=system&inspector=1&tab=nodes`);
   const sysDark = await browser.evalJs(`({
     mode: document.documentElement.getAttribute('data-theme-mode'),
     theme: document.documentElement.getAttribute('data-theme'),
+    scheme: document.documentElement.style.colorScheme,
     bg: getComputedStyle(document.body).backgroundColor
   })`);
-  if (sysDark.mode !== 'system' || sysDark.theme !== 'dark' || sysDark.bg !== 'rgb(17, 19, 22)') {
+  if (sysDark.mode !== 'system' || sysDark.theme !== 'dark' || sysDark.scheme !== 'dark' || sysDark.bg !== 'rgb(17, 19, 22)') {
     failures.push(`System-Dark theme mismatch: ${JSON.stringify(sysDark)}`);
   }
 
-  /* Focus visible inspector filter input, flip theme atomically, confirm focus & scroll preserved with 0 app DOM rebuilds */
-  const focusPreserved = await browser.evalJs(`(() => {
+  /* Focus visible inspector filter input, flip atomically across all 5 solid themes, confirm focus, scroll, exact RGB, colorScheme & 0 DOM rebuilds */
+  const expectedThemes = [
+    { id: 'light', bg: 'rgb(255, 255, 255)', scheme: 'light' },
+    { id: 'dark', bg: 'rgb(17, 19, 22)', scheme: 'dark' },
+    { id: 'midnight', bg: 'rgb(11, 16, 27)', scheme: 'dark' },
+    { id: 'warm-paper', bg: 'rgb(247, 244, 238)', scheme: 'light' },
+    { id: 'high-contrast', bg: 'rgb(0, 0, 0)', scheme: 'dark' }
+  ];
+  const multiAtomic = await browser.evalJs(`((expected) => {
     const inp = document.querySelector('.app-inspector .node-filter-input');
     const scroller = document.querySelector('.app-inspector .inspector-body');
+    const railRef = document.querySelector('.app-rail');
     if (scroller) scroller.scrollTop = 24;
     inp.focus();
     const beforeScroll = scroller ? scroller.scrollTop : 0;
-    window.__FLX_TEST_API__.setThemeMode('light');
-    return {
-      stillFocused: document.activeElement === inp,
-      scrollPreserved: (scroller ? scroller.scrollTop : 0) === beforeScroll,
-      bg: getComputedStyle(document.body).backgroundColor,
-      theme: document.documentElement.getAttribute('data-theme')
-    };
+    const steps = [];
+    for (const exp of expected) {
+      window.__FLX_TEST_API__.setThemeMode(exp.id);
+      const runningAnims = (document.getAnimations ? document.getAnimations() : []).filter((a) => a.playState === 'running').length;
+      steps.push({
+        id: exp.id,
+        mode: document.documentElement.getAttribute('data-theme-mode'),
+        theme: document.documentElement.getAttribute('data-theme'),
+        scheme: document.documentElement.style.colorScheme,
+        bg: getComputedStyle(document.body).backgroundColor,
+        stillFocused: document.activeElement === inp,
+        scrollPreserved: (scroller ? scroller.scrollTop : 0) === beforeScroll,
+        sameDomShell: document.querySelector('.app-rail') === railRef,
+        runningAnims
+      });
+    }
+    return steps;
+  })(${JSON.stringify(expectedThemes)})`);
+
+  for (let i = 0; i < expectedThemes.length; i += 1) {
+    const exp = expectedThemes[i];
+    const got = multiAtomic[i];
+    if (!got || !got.stillFocused || !got.scrollPreserved || !got.sameDomShell || got.mode !== exp.id || got.theme !== exp.id || got.scheme !== exp.scheme || got.bg !== exp.bg || got.runningAnims !== 0) {
+      failures.push(`Atomic 6-theme switch failed for ${exp.id}: ${JSON.stringify(got)}`);
+    }
+  }
+
+  /* Verify 6-theme frosted-glass popover renders all 6 choices */
+  const themePopCheck = await browser.evalJs(`(() => {
+    window.__FLX_TEST_API__.openThemePopover();
+    const ids = Array.from(document.querySelectorAll('.popover-option')).map((el) => el.getAttribute('data-opt-id'));
+    window.__FLX_TEST_API__.closePopover();
+    return ids;
   })()`);
-  if (!focusPreserved.stillFocused || !focusPreserved.scrollPreserved || focusPreserved.bg !== 'rgb(255, 255, 255)') {
-    failures.push(`Atomic Light theme switch failed: ${JSON.stringify(focusPreserved)}`);
+  const expectedIds = ['system', 'light', 'dark', 'midnight', 'warm-paper', 'high-contrast'];
+  if (JSON.stringify(themePopCheck) !== JSON.stringify(expectedIds)) {
+    failures.push(`Theme popover options mismatch: got ${JSON.stringify(themePopCheck)}`);
   }
 
   await browser.evalJs(`window.__FLX_TEST_API__.setThemeMode('system')`);
@@ -697,9 +779,10 @@ async function runGate3LayoutAndTheme(browser, baseUrl) {
   const sysLight = await browser.evalJs(`({
     mode: document.documentElement.getAttribute('data-theme-mode'),
     theme: document.documentElement.getAttribute('data-theme'),
+    scheme: document.documentElement.style.colorScheme,
     bg: getComputedStyle(document.body).backgroundColor
   })`);
-  if (sysLight.mode !== 'system' || sysLight.theme !== 'light' || sysLight.bg !== 'rgb(255, 255, 255)') {
+  if (sysLight.mode !== 'system' || sysLight.theme !== 'light' || sysLight.scheme !== 'light' || sysLight.bg !== 'rgb(255, 255, 255)') {
     failures.push(`System-Light live matchMedia mismatch: ${JSON.stringify(sysLight)}`);
   }
 
@@ -724,9 +807,10 @@ async function runGate3LayoutAndTheme(browser, baseUrl) {
   }
 
   return {
-    name: 'Gate 3: Multi-Form-Factor & Multi-Language Overflow, RTL, Ergonomics & Tri-State Theme',
+    name: 'Gate 3: Multi-Form-Factor & Multi-Language Overflow, RTL, Ergonomics & 6-Theme Atomic Switching',
     passed: failures.length === 0,
     matrixChecks: checksRun,
+    themesVerified: 6,
     failures
   };
 }
@@ -871,23 +955,20 @@ async function runGate5ZeroFlicker(browser, baseUrl) {
     failures.push(`Layer 2 Quiescent animation violation: ${JSON.stringify(animReport)}`);
   }
 
-  /* Layer 3: 3-second idle pixel diff in Obsidian Dark AND Light */
-  const pngDark0 = await browser.screenshotPng();
-  await sleep(3000);
-  const pngDark1 = await browser.screenshotPng();
-  const darkDiff = diffPngBuffers(pngDark0, pngDark1);
-  if (darkDiff.diffPixels !== 0) {
-    failures.push(`Layer 3 Dark 3s idle pixel diff non-zero: ${darkDiff.diffPixels}/${darkDiff.totalPixels} (${(darkDiff.diffRatio * 100).toFixed(4)}%)`);
-  }
-
-  await browser.evalJs(`window.__FLX_TEST_API__.setThemeMode('light')`);
-  await sleep(250);
-  const pngLight0 = await browser.screenshotPng();
-  await sleep(3000);
-  const pngLight1 = await browser.screenshotPng();
-  const lightDiff = diffPngBuffers(pngLight0, pngLight1);
-  if (lightDiff.diffPixels !== 0) {
-    failures.push(`Layer 3 Light 3s idle pixel diff non-zero: ${lightDiff.diffPixels}/${lightDiff.totalPixels} (${(lightDiff.diffRatio * 100).toFixed(4)}%)`);
+  /* Layer 3: 3-second idle pixel diff across all 5 solid themes */
+  const solidThemes = ['dark', 'light', 'midnight', 'warm-paper', 'high-contrast'];
+  const idleDiffByTheme = {};
+  for (const tm of solidThemes) {
+    await browser.evalJs(`window.__FLX_TEST_API__.setThemeMode('${tm}')`);
+    await sleep(220);
+    const png0 = await browser.screenshotPng();
+    await sleep(3000);
+    const png1 = await browser.screenshotPng();
+    const diff = diffPngBuffers(png0, png1);
+    idleDiffByTheme[tm] = `${(diff.diffRatio * 100).toFixed(4)}%`;
+    if (diff.diffPixels !== 0) {
+      failures.push(`Layer 3 ${tm} 3s idle pixel diff non-zero: ${diff.diffPixels}/${diff.totalPixels} (${idleDiffByTheme[tm]})`);
+    }
   }
 
   return {
@@ -895,8 +976,7 @@ async function runGate5ZeroFlicker(browser, baseUrl) {
     passed: failures.length === 0,
     equivalentFrameMutations: mutationReport.mutations,
     quiescentActiveAnimations: animReport.activeAnimEls.length + animReport.runningWebAnims,
-    darkIdleDiffPercent: `${(darkDiff.diffRatio * 100).toFixed(4)}%`,
-    lightIdleDiffPercent: `${(lightDiff.diffRatio * 100).toFixed(4)}%`,
+    idleDiffByTheme,
     failures
   };
 }
@@ -975,6 +1055,28 @@ async function runGate6Screenshots(browser, baseUrl) {
         await browser.evalJs(`window.__FLX_TEST_API__.openLanguagePopover()`);
         await sleep(160);
       }
+    },
+    {
+      file: '10-desktop-midnight.png',
+      width: 1440,
+      height: 900,
+      url: '/prototype/index.html?stage=pure&ff=desktop&lang=zh-Hans&theme=midnight&inspector=1&tab=nodes'
+    },
+    {
+      file: '11-desktop-warm-paper.png',
+      width: 1440,
+      height: 900,
+      url: '/prototype/index.html?stage=pure&ff=desktop&lang=en&theme=warm-paper&inspector=0',
+      afterLoad: async () => {
+        await browser.evalJs(`window.__FLX_TEST_API__.openThemePopover()`);
+        await sleep(160);
+      }
+    },
+    {
+      file: '12-desktop-high-contrast.png',
+      width: 1440,
+      height: 900,
+      url: '/prototype/index.html?stage=pure&ff=desktop&lang=zh-Hans&theme=high-contrast&inspector=1&tab=route'
     }
   ];
 
@@ -1008,6 +1110,116 @@ async function runGate6Screenshots(browser, baseUrl) {
 }
 
 /* ==========================================================================
+   Gate 7 — WCAG Mathematical Contrast Gate (Direct tokens.json Verification)
+   ========================================================================== */
+
+function parseHexColor(hex) {
+  const clean = String(hex || '').trim().replace(/^#/, '');
+  if (!/^[0-9a-fA-F]{6}$/.test(clean)) {
+    throw new Error(`Invalid 6-digit hex color token: ${hex}`);
+  }
+  return [
+    parseInt(clean.slice(0, 2), 16),
+    parseInt(clean.slice(2, 4), 16),
+    parseInt(clean.slice(4, 6), 16)
+  ];
+}
+
+function relativeLuminance(hex) {
+  const [r, g, b] = parseHexColor(hex).map((v) => {
+    const s = v / 255;
+    return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+  });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+function contrastRatio(hexA, hexB) {
+  const l1 = relativeLuminance(hexA);
+  const l2 = relativeLuminance(hexB);
+  const lighter = Math.max(l1, l2);
+  const darker = Math.min(l1, l2);
+  return (lighter + 0.05) / (darker + 0.05);
+}
+
+function runGate7WcagContrast() {
+  const tokensPath = path.join(DESIGN_DIR, 'tokens', 'tokens.json');
+  const cssPath = path.join(DESIGN_DIR, 'tokens', 'tokens.css');
+  const tokens = JSON.parse(fs.readFileSync(tokensPath, 'utf8'));
+  const cssSrc = fs.readFileSync(cssPath, 'utf8');
+
+  const expectedModes = ['system', 'light', 'dark', 'midnight', 'warm-paper', 'high-contrast'];
+  const solidThemes = ['light', 'dark', 'midnight', 'warm-paper', 'high-contrast'];
+  const failures = [];
+  const matrix = {};
+
+  if (!tokens.meta || JSON.stringify(tokens.meta.themeModes) !== JSON.stringify(expectedModes)) {
+    failures.push(`tokens.json meta.themeModes mismatch: ${JSON.stringify(tokens.meta ? tokens.meta.themeModes : null)}`);
+  }
+
+  for (const themeId of solidThemes) {
+    if (themeId !== 'light' && !cssSrc.includes(`[data-theme="${themeId}"]`)) {
+      failures.push(`tokens.css missing [data-theme="${themeId}"] block`);
+    }
+    const palette = tokens.shared && tokens.shared.color && tokens.shared.color[themeId];
+    if (!palette) {
+      failures.push(`tokens.json missing shared.color.${themeId}`);
+      continue;
+    }
+
+    const isHc = themeId === 'high-contrast';
+    const minPrimary = isHc ? 12.0 : 7.0;
+    const minSecondary = isHc ? 7.0 : 4.5;
+    const minMuted = isHc ? 7.0 : 4.5;
+    const minButton = 4.5;
+
+    const ratios = {
+      primaryOnCanvas: Number(contrastRatio(palette.textPrimary, palette.bgCanvas).toFixed(2)),
+      primaryOnSidebar: Number(contrastRatio(palette.textPrimary, palette.bgSidebar).toFixed(2)),
+      secondaryOnCanvas: Number(contrastRatio(palette.textSecondary, palette.bgCanvas).toFixed(2)),
+      secondaryOnSidebar: Number(contrastRatio(palette.textSecondary, palette.bgSidebar).toFixed(2)),
+      mutedOnCanvas: Number(contrastRatio(palette.textMuted, palette.bgCanvas).toFixed(2)),
+      mutedOnSidebar: Number(contrastRatio(palette.textMuted, palette.bgSidebar).toFixed(2)),
+      mutedOnElevated: Number(contrastRatio(palette.textMuted, palette.bgElevated).toFixed(2)),
+      buttonContrastOnAccent: Number(contrastRatio(palette.accentContrast, palette.accent).toFixed(2))
+    };
+    matrix[themeId] = ratios;
+
+    if (ratios.primaryOnCanvas < minPrimary) {
+      failures.push(`${themeId}: textPrimary on bgCanvas = ${ratios.primaryOnCanvas} < ${minPrimary}`);
+    }
+    if (ratios.primaryOnSidebar < minPrimary) {
+      failures.push(`${themeId}: textPrimary on bgSidebar = ${ratios.primaryOnSidebar} < ${minPrimary}`);
+    }
+    if (ratios.secondaryOnCanvas < minSecondary) {
+      failures.push(`${themeId}: textSecondary on bgCanvas = ${ratios.secondaryOnCanvas} < ${minSecondary}`);
+    }
+    if (ratios.secondaryOnSidebar < minSecondary) {
+      failures.push(`${themeId}: textSecondary on bgSidebar = ${ratios.secondaryOnSidebar} < ${minSecondary}`);
+    }
+    if (ratios.mutedOnCanvas < minMuted) {
+      failures.push(`${themeId}: textMuted on bgCanvas = ${ratios.mutedOnCanvas} < ${minMuted}`);
+    }
+    if (ratios.mutedOnSidebar < minMuted) {
+      failures.push(`${themeId}: textMuted on bgSidebar = ${ratios.mutedOnSidebar} < ${minMuted}`);
+    }
+    if (ratios.mutedOnElevated < minMuted) {
+      failures.push(`${themeId}: textMuted on bgElevated = ${ratios.mutedOnElevated} < ${minMuted}`);
+    }
+    if (ratios.buttonContrastOnAccent < minButton) {
+      failures.push(`${themeId}: accentContrast on accent = ${ratios.buttonContrastOnAccent} < ${minButton}`);
+    }
+  }
+
+  return {
+    name: 'Gate 7: WCAG Mathematical Contrast Gate (All 5 Solid Themes)',
+    passed: failures.length === 0,
+    themesChecked: solidThemes.length,
+    matrix,
+    failures
+  };
+}
+
+/* ==========================================================================
    Main Entry
    ========================================================================== */
 
@@ -1030,6 +1242,8 @@ async function main() {
     server.close();
   }
 
+  results.push(runGate7WcagContrast());
+
   const allPassed = results.every((r) => r.passed);
   const summary = {
     timestamp: new Date().toISOString(),
@@ -1040,7 +1254,7 @@ async function main() {
   fs.mkdirSync(EVIDENCE_DIR, { recursive: true });
   fs.writeFileSync(path.join(EVIDENCE_DIR, 'gate-report.json'), JSON.stringify(summary, null, 2) + '\n');
 
-  console.log('\n=== flx UI Design System 6-Gate Verification Report ===');
+  console.log('\n=== flx UI Design System 7-Gate Verification Report ===');
   for (const g of results) {
     console.log(`[${g.passed ? 'PASS' : 'FAIL'}] ${g.name}`);
     if (!g.passed) {
@@ -1048,7 +1262,9 @@ async function main() {
     }
   }
   const g6 = results[5];
+  const g7 = results[6];
   console.log(`\nScreenshots: ${g6.screenshots.length} files, total ${g6.totalKB} KB (limit ${g6.limitKB} KB)`);
+  console.log('WCAG Contrast Matrix:', JSON.stringify(g7.matrix, null, 2));
   console.log(`Report saved: design/evidence/gate-report.json\n`);
 
   if (!allPassed) {
