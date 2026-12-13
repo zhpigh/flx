@@ -1,0 +1,131 @@
+use std::collections::BTreeMap;
+use std::path::PathBuf;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+use flx_i18n::{LocaleCatalog, MessageKey, ResponseCode, params, redact_sensitive};
+use tokio::sync::oneshot;
+
+use crate::config::{EffectiveTheme, Profile};
+use crate::dns::FakeIpPool;
+use crate::routing::RouteRule;
+use crate::safety::{
+    Actor, AntiSelfLockoutPins, AuditEntry, PendingTransaction, Snapshot, TempRuleLease,
+};
+
+pub(crate) struct ControlPlaneState {
+    pub state_version: u64,
+    pub next_seq: u64,
+    pub profile: Profile,
+    pub profile_path: Option<PathBuf>,
+    pub system_appearance: EffectiveTheme,
+    pub base_rules: Vec<RouteRule>,
+    pub overlay_leases: Vec<TempRuleLease>,
+    pub snapshots: Vec<Snapshot>,
+    pub audit_log: Vec<AuditEntry>,
+    pub pending_tx: Option<PendingTransaction>,
+    pub pending_cancel: Option<oneshot::Sender<()>>,
+    pub pins: AntiSelfLockoutPins,
+    pub fake_ip_pool: FakeIpPool,
+    pub catalog: LocaleCatalog,
+    pub confirm_window: Duration,
+}
+
+impl std::fmt::Debug for ControlPlaneState {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ControlPlaneState")
+            .field("state_version", &self.state_version)
+            .field("mode", &self.profile.mode)
+            .field("selected_outbound", &self.profile.selected_outbound)
+            .field("active_leases", &self.overlay_leases.len())
+            .field("pending_tx", &self.pending_tx)
+            .finish()
+    }
+}
+
+pub(crate) fn prune_expired_leases(st: &mut ControlPlaneState) {
+    let now = unix_now_ms();
+    st.overlay_leases.retain(|l| l.expires_at_ms > now);
+}
+
+pub(crate) fn preempt_ai_state(st: &mut ControlPlaneState, actor: &Actor, reason: &str) -> usize {
+    let mut preempted = 0usize;
+    let before = st.overlay_leases.len();
+    st.overlay_leases.retain(|l| !l.actor_id.starts_with("ai:"));
+    preempted += before - st.overlay_leases.len();
+
+    if st
+        .pending_tx
+        .as_ref()
+        .is_some_and(|tx| tx.actor_id.starts_with("ai:"))
+    {
+        if let Some(cancel) = st.pending_cancel.take() {
+            let _ = cancel.send(());
+        }
+        st.pending_tx = None;
+        preempted += 1;
+    }
+
+    if preempted > 0 {
+        let count_s = preempted.to_string();
+        record_audit(
+            st,
+            "human_preemption",
+            ResponseCode::Ok,
+            0,
+            actor,
+            reason,
+            None,
+            None,
+            Some(format!("preempted={preempted}")),
+            MessageKey::AuditHumanPreemption,
+            params(&[("count", &count_s)]),
+        );
+    }
+    preempted
+}
+
+pub(crate) fn persist_if_configured(st: &ControlPlaneState) {
+    if let Some(ref path) = st.profile_path {
+        let _ = st.profile.save_to_file(path);
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn record_audit(
+    st: &mut ControlPlaneState,
+    stage: &str,
+    code: ResponseCode,
+    elapsed_ms: u64,
+    actor: &Actor,
+    reason: &str,
+    snapshot_id: Option<String>,
+    before: Option<String>,
+    after: Option<String>,
+    message_key: MessageKey,
+    msg_params: BTreeMap<String, String>,
+) {
+    let seq = st.next_seq;
+    st.next_seq += 1;
+    st.audit_log.push(AuditEntry {
+        seq,
+        state_version: st.state_version,
+        timestamp_ms: unix_now_ms(),
+        stage: stage.to_string(),
+        code,
+        elapsed_ms,
+        actor_id: actor.actor_id(),
+        reason: redact_sensitive(reason),
+        snapshot_id,
+        before: before.map(|s| redact_sensitive(&s)),
+        after: after.map(|s| redact_sensitive(&s)),
+        message_key,
+        params: msg_params,
+    });
+}
+
+pub(crate) fn unix_now_ms() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_millis() as u64)
+        .unwrap_or(0)
+}
