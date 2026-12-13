@@ -94,9 +94,23 @@ final class AppViewModelTests: XCTestCase {
         await vm.preemptAiLeases()
         XCTAssertEqual(vm.totalActiveAiGovernanceCount, 0)
 
-        await vm.setThemePreference(.dark)
-        XCTAssertEqual(vm.themeController.preference, .dark)
-        XCTAssertEqual(vm.status?.theme, .dark)
+        await vm.setThemePreference(.midnight)
+        XCTAssertEqual(vm.themeController.preference, .midnight)
+        XCTAssertEqual(vm.themeController.resolvedTheme, .midnight)
+        XCTAssertEqual(vm.status?.theme, .midnight)
+        XCTAssertEqual(vm.status?.effectiveTheme, .midnight)
+
+        await vm.setThemePreference(.warmPaper)
+        XCTAssertEqual(vm.themeController.preference, .warmPaper)
+        XCTAssertEqual(vm.themeController.effectiveAppearance, .light)
+        XCTAssertEqual(vm.status?.theme, .warmPaper)
+        XCTAssertEqual(vm.status?.effectiveTheme, .warmPaper)
+
+        await vm.setThemePreference(.highContrast)
+        XCTAssertEqual(vm.themeController.preference, .highContrast)
+        XCTAssertEqual(vm.themeController.effectiveAppearance, .dark)
+        XCTAssertEqual(vm.status?.theme, .highContrast)
+        XCTAssertEqual(vm.status?.effectiveTheme, .highContrast)
 
         await vm.setLocalePreference("ar-SA")
         XCTAssertEqual(vm.localeStore.direction, .rtl)

@@ -4,8 +4,8 @@ import AppKit
 import FlxClientCore
 import SwiftUI
 
-/// Synchronously aligns `NSWindow.backgroundColor` and `NSWindow.appearance` with the
-/// active `ThemeController` before first paint (0ms FOUC) and observes `NSApp.effectiveAppearance`
+/// Synchronously aligns `NSWindow.backgroundColor` and `NSWindow.appearance` with all 6 themes
+/// in `ThemeController` before first paint (0ms FOUC) and observes `NSApp.effectiveAppearance`
 /// changes in real time without overwriting a persisted `.system` preference.
 struct WindowZeroFoucHelper: NSViewRepresentable {
     @ObservedObject var themeController: ThemeController
@@ -64,18 +64,10 @@ struct WindowZeroFoucHelper: NSViewRepresentable {
 
         func applyToWindow() {
             guard let window else { return }
-            let effective = themeController.effectiveAppearance
-            let palette = FlxThemePalette.palette(for: effective)
+            let resolved = themeController.resolvedTheme
+            let palette = FlxThemePalette.palette(for: resolved)
             window.backgroundColor = palette.bgCanvas.nsColor
-
-            switch themeController.preference {
-            case .system:
-                window.appearance = nil
-            case .light:
-                window.appearance = NSAppearance(named: .aqua)
-            case .dark:
-                window.appearance = NSAppearance(named: .darkAqua)
-            }
+            window.appearance = themeController.preference.windowAppearance
         }
 
         static func resolveSystemAppearance(_ appearance: NSAppearance) -> EffectiveAppearance {
