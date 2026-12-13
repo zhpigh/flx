@@ -1,0 +1,213 @@
+use std::collections::BTreeMap;
+use std::fs;
+use std::os::unix::fs::PermissionsExt;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::time::Duration;
+
+use flx_core::{ControlPlane, Profile};
+use flx_i18n::{EnvelopeInput, MessageKey, ResponseCode, ResponseEnvelope};
+use serde_json::{Value, json};
+use thiserror::Error;
+use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+use tokio::net::{UnixListener, UnixStream};
+use tokio::sync::oneshot;
+use tokio::task::JoinHandle;
+
+use crate::handlers::dispatch_rpc;
+use crate::protocol::{CapabilityToken, RpcRequest, RpcResponse};
+
+#[derive(Debug, Error)]
+pub enum DaemonError {
+    #[error("daemon I/O error: {0}")]
+    Io(#[from] std::io::Error),
+    #[error("profile load error: {0}")]
+    Profile(#[from] flx_core::ConfigError),
+}
+
+/// Configuration for launching the local Unix Domain Socket control plane.
+#[derive(Debug, Clone)]
+pub struct DaemonConfig {
+    pub socket_path: PathBuf,
+    pub token_file: PathBuf,
+    pub profile_path: Option<PathBuf>,
+    pub confirm_window: Duration,
+    pub token_ttl: Duration,
+}
+
+impl Default for DaemonConfig {
+    fn default() -> Self {
+        Self {
+            socket_path: PathBuf::from("/tmp/flx.sock"),
+            token_file: PathBuf::from("/tmp/flx.token"),
+            profile_path: None,
+            confirm_window: Duration::from_secs(10),
+            token_ttl: Duration::from_secs(24 * 3600),
+        }
+    }
+}
+
+/// Live handle to a running UDS daemon.
+#[derive(Debug)]
+pub struct DaemonHandle {
+    pub socket_path: PathBuf,
+    pub token_file: PathBuf,
+    pub token: String,
+    pub control_plane: ControlPlane,
+    shutdown_tx: Option<oneshot::Sender<()>>,
+    join: JoinHandle<()>,
+}
+
+impl DaemonHandle {
+    /// Gracefully stop the daemon, close all isolated proxies, and remove socket/token files.
+    pub async fn shutdown(mut self) {
+        if let Some(tx) = self.shutdown_tx.take() {
+            let _ = tx.send(());
+        }
+        let _ = self.join.await;
+    }
+}
+
+/// Start the 0600 UDS JSON-RPC 2.0 daemon with capability token authentication.
+pub async fn start_daemon(config: DaemonConfig) -> Result<DaemonHandle, DaemonError> {
+    if let Some(parent) = config.socket_path.parent() {
+        fs::create_dir_all(parent)?;
+    }
+    if let Some(parent) = config.token_file.parent() {
+        fs::create_dir_all(parent)?;
+    }
+    if config.socket_path.exists() {
+        let _ = fs::remove_file(&config.socket_path);
+    }
+
+    let profile = match &config.profile_path {
+        Some(path) if path.exists() => Profile::load_from_file(path)?,
+        _ => Profile::default(),
+    };
+    let cp = ControlPlane::new(profile, config.confirm_window);
+    if let Some(path) = config.profile_path.clone() {
+        cp.set_profile_path(path).await;
+    }
+
+    let token = CapabilityToken::generate(config.token_ttl)?;
+    write_restricted_file(&config.token_file, token.as_str())?;
+
+    let listener = UnixListener::bind(&config.socket_path)?;
+    fs::set_permissions(&config.socket_path, fs::Permissions::from_mode(0o600))?;
+
+    let token_arc = Arc::new(token);
+    let token_str = token_arc.as_str().to_string();
+    let cp_clone = cp.clone();
+    let sock_cleanup = config.socket_path.clone();
+    let token_cleanup = config.token_file.clone();
+
+    let (shutdown_tx, mut shutdown_rx) = oneshot::channel::<()>();
+    let join = tokio::spawn(async move {
+        loop {
+            tokio::select! {
+                _ = &mut shutdown_rx => break,
+                accepted = listener.accept() => {
+                    match accepted {
+                        Ok((stream, _)) => {
+                            let cp_req = cp_clone.clone();
+                            let tok_req = Arc::clone(&token_arc);
+                            tokio::spawn(async move {
+                                let _ = handle_connection(stream, cp_req, tok_req).await;
+                            });
+                        }
+                        Err(_) => break,
+                    }
+                }
+            }
+        }
+        drop(listener);
+        let _ = cp_clone.shutdown_isolated_proxies().await;
+        let _ = fs::remove_file(&sock_cleanup);
+        let _ = fs::remove_file(&token_cleanup);
+    });
+
+    Ok(DaemonHandle {
+        socket_path: config.socket_path,
+        token_file: config.token_file,
+        token: token_str,
+        control_plane: cp,
+        shutdown_tx: Some(shutdown_tx),
+        join,
+    })
+}
+
+fn write_restricted_file(path: &Path, content: &str) -> std::io::Result<()> {
+    fs::write(path, content)?;
+    fs::set_permissions(path, fs::Permissions::from_mode(0o600))?;
+    Ok(())
+}
+
+async fn handle_connection(
+    stream: UnixStream,
+    cp: ControlPlane,
+    token: Arc<CapabilityToken>,
+) -> std::io::Result<()> {
+    let (reader, mut writer) = stream.into_split();
+    let mut lines = BufReader::new(reader).lines();
+
+    while let Some(line) = lines.next_line().await? {
+        if line.trim().is_empty() {
+            continue;
+        }
+        let response = match serde_json::from_str::<RpcRequest>(&line) {
+            Ok(req) => {
+                let id = req.id.clone();
+                if !token.verify(req.token.as_deref()) {
+                    let catalog = cp.catalog().await;
+                    let locale = req.locale.as_deref().unwrap_or("system");
+                    let env = ResponseEnvelope::build(
+                        &catalog,
+                        locale,
+                        EnvelopeInput {
+                            ok: false,
+                            code: ResponseCode::Unauthorized,
+                            step_id: Some("auth".to_string()),
+                            retryable: false,
+                            facts: json!({}),
+                            message_key: MessageKey::ErrUnauthorized,
+                            params: BTreeMap::new(),
+                            next_action_key: Some(MessageKey::NextCheckToken),
+                            next_action_params: BTreeMap::new(),
+                            diagnostic: Some("invalid or expired capability token".to_string()),
+                        },
+                    );
+                    RpcResponse::from_envelope(id, env)
+                } else {
+                    let env = dispatch_rpc(&cp, &req).await;
+                    RpcResponse::from_envelope(id, env)
+                }
+            }
+            Err(err) => {
+                let catalog = cp.catalog().await;
+                let env = ResponseEnvelope::build(
+                    &catalog,
+                    "en",
+                    EnvelopeInput {
+                        ok: false,
+                        code: ResponseCode::InvalidArgument,
+                        step_id: Some("rpc.parse".to_string()),
+                        retryable: false,
+                        facts: json!({}),
+                        message_key: MessageKey::ErrInvalidArgument,
+                        params: flx_i18n::params(&[("field", "jsonrpc")]),
+                        next_action_key: Some(MessageKey::NextVerifyInputs),
+                        next_action_params: BTreeMap::new(),
+                        diagnostic: Some(err.to_string()),
+                    },
+                );
+                RpcResponse::from_envelope(Value::Null, env)
+            }
+        };
+
+        let mut encoded = serde_json::to_string(&response)?;
+        encoded.push('\n');
+        writer.write_all(encoded.as_bytes()).await?;
+        writer.flush().await?;
+    }
+    Ok(())
+}
