@@ -1,13 +1,19 @@
 //! Apache-2.0 traffic capture engine: Mixed inbound, selective connection invalidation,
-//! system proxy snapshot/guard, TUN + L3 fast-path router, Kill Switch, and Scene auto-switcher.
+//! system proxy snapshot/guard, TUN + L3 packet unpacking & OS capability probe, Kill Switch, and Scene auto-switcher.
 
 pub mod killswitch;
 pub mod mixed;
 mod mixed_handlers;
 pub mod scene;
 pub mod sysproxy;
+pub mod sysproxy_cmds;
+pub mod sysproxy_os;
+pub mod sysproxy_snapshot;
 pub mod tracker;
 pub mod tun;
+pub mod tun_dispatch;
+pub mod tun_os;
+pub mod tun_packet;
 
 pub use killswitch::{KillSwitch, KillSwitchDecision, KillSwitchStatus};
 pub use mixed::{MixedInboundHandle, MixedInboundStatus, MixedRoutingState};
@@ -15,11 +21,23 @@ pub use scene::{
     InterfaceKind, NetworkContext, SceneManager, SceneRule, SceneStatus, SceneTransition,
 };
 pub use sysproxy::{
-    GuardCheckResult, InMemorySysProxyDriver, OsSysProxyDriver, ProxyEndpoint, ProxySnapshot,
-    SysProxyDriver, SysProxyManager,
+    GuardCheckResult, InMemorySysProxyDriver, OsPlatform, OsSysProxyDriver, OsSysProxyProbe,
+    ProxyEndpoint, ProxySnapshot, ProxySnapshotFile, SysProxyDriver, SysProxyManager,
+    SysProxySnapshotRecord, enable_commands_for_platform, parse_linux_gsettings_proxy,
+    parse_macos_bypass_output, parse_macos_network_services, parse_macos_proxy_output,
+    parse_windows_reg_proxy, restore_commands_for_platform,
 };
 pub use tracker::{ConnectionTracker, InvalidationReport, TrackedConnInfo};
 pub use tun::{
     L3FastPathRouter, L3RouteDecision, L3TunnelKind, NftablesTproxyConfig, TunBackend, TunConfig,
     TunDevice, VirtualTunDevice, generate_nftables_tproxy_rules,
+};
+pub use tun_os::{
+    CaptureMode, TunCapabilityReport, TunOpenOutcome, open_tun_or_fallback,
+    parse_linux_proc_status_net_admin, probe_tun_capability, probe_tun_capability_with_inputs,
+};
+pub use tun_packet::{
+    IpProtocol, ParsedIpPacket, TunPacketError, TunPacketProcessor, TunProcessAction,
+    build_icmp_unreachable_response, build_tcp_rst_response, parse_l3_packet, rfc1071_checksum,
+    transport_checksum, verify_ipv4_header_checksum,
 };

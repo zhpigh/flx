@@ -5,6 +5,13 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
 
+pub use crate::sysproxy_os::{
+    OsPlatform, OsSysProxyDriver, OsSysProxyProbe, enable_commands_for_platform,
+    parse_linux_gsettings_proxy, parse_macos_bypass_output, parse_macos_network_services,
+    parse_macos_proxy_output, parse_windows_reg_proxy, restore_commands_for_platform,
+};
+pub use crate::sysproxy_snapshot::{ProxySnapshotFile, SysProxySnapshotRecord};
+
 /// Single OS proxy endpoint configuration (host, port, and bypass list).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ProxyEndpoint {
@@ -47,129 +54,6 @@ pub trait SysProxyDriver: Send + Sync + fmt::Debug {
     fn read_current(&self) -> Result<ProxySnapshot, Error>;
     fn apply_endpoint(&self, endpoint: &ProxyEndpoint) -> Result<(), Error>;
     fn restore_snapshot(&self, snapshot: &ProxySnapshot) -> Result<(), Error>;
-}
-
-/// Cross-platform OS driver that produces exact native commands for macOS, Linux, and Windows.
-///
-/// Local/CI safety policy: by default `OsSysProxyDriver` operates in dry-run/command-generation
-/// mode and does NOT mutate host OS proxy settings unless an explicit live OS integration layer
-/// invokes `enable_commands()`, preventing automated tests or local dev runs from altering the
-/// developer's host network configuration.
-#[derive(Debug, Clone)]
-pub struct OsSysProxyDriver {
-    pub service_name: String,
-}
-
-impl Default for OsSysProxyDriver {
-    fn default() -> Self {
-        Self {
-            service_name: "Wi-Fi".to_string(),
-        }
-    }
-}
-
-impl OsSysProxyDriver {
-    /// Generate the platform-native command vectors for enabling a system proxy endpoint.
-    pub fn enable_commands(&self, endpoint: &ProxyEndpoint) -> Vec<Vec<String>> {
-        let port = endpoint.port.to_string();
-        if cfg!(target_os = "macos") {
-            let mut cmds = vec![
-                vec![
-                    "networksetup".into(),
-                    "-setwebproxy".into(),
-                    self.service_name.clone(),
-                    endpoint.host.clone(),
-                    port.clone(),
-                ],
-                vec![
-                    "networksetup".into(),
-                    "-setsecurewebproxy".into(),
-                    self.service_name.clone(),
-                    endpoint.host.clone(),
-                    port.clone(),
-                ],
-                vec![
-                    "networksetup".into(),
-                    "-setsocksfirewallproxy".into(),
-                    self.service_name.clone(),
-                    endpoint.host.clone(),
-                    port,
-                ],
-            ];
-            if !endpoint.bypass.is_empty() {
-                let mut bypass_cmd = vec![
-                    "networksetup".into(),
-                    "-setproxybypassdomains".into(),
-                    self.service_name.clone(),
-                ];
-                bypass_cmd.extend(endpoint.bypass.clone());
-                cmds.push(bypass_cmd);
-            }
-            cmds
-        } else if cfg!(target_os = "windows") {
-            vec![vec![
-                "reg".into(),
-                "add".into(),
-                r"HKCU\Software\Microsoft\Windows\CurrentVersion\Internet Settings".into(),
-                "/v".into(),
-                "ProxyServer".into(),
-                "/d".into(),
-                format!("{}:{}", endpoint.host, endpoint.port),
-                "/f".into(),
-            ]]
-        } else {
-            vec![
-                vec![
-                    "gsettings".into(),
-                    "set".into(),
-                    "org.gnome.system.proxy".into(),
-                    "mode".into(),
-                    "'manual'".into(),
-                ],
-                vec![
-                    "gsettings".into(),
-                    "set".into(),
-                    "org.gnome.system.proxy.http".into(),
-                    "host".into(),
-                    endpoint.host.clone(),
-                ],
-                vec![
-                    "gsettings".into(),
-                    "set".into(),
-                    "org.gnome.system.proxy.http".into(),
-                    "port".into(),
-                    port,
-                ],
-            ]
-        }
-    }
-}
-
-impl SysProxyDriver for OsSysProxyDriver {
-    fn platform_name(&self) -> &'static str {
-        if cfg!(target_os = "macos") {
-            "macos_networksetup"
-        } else if cfg!(target_os = "windows") {
-            "windows_wininet"
-        } else {
-            "linux_gsettings"
-        }
-    }
-
-    fn read_current(&self) -> Result<ProxySnapshot, Error> {
-        Ok(ProxySnapshot {
-            captured_at_ms: unix_now_ms(),
-            ..ProxySnapshot::default()
-        })
-    }
-
-    fn apply_endpoint(&self, _endpoint: &ProxyEndpoint) -> Result<(), Error> {
-        Ok(())
-    }
-
-    fn restore_snapshot(&self, _snapshot: &ProxySnapshot) -> Result<(), Error> {
-        Ok(())
-    }
 }
 
 /// Stateful in-memory driver for deterministic snapshot, idempotency, tamper-guard, and restore testing.
@@ -242,13 +126,15 @@ impl SysProxyDriver for InMemorySysProxyDriver {
     }
 }
 
-/// Atomic system proxy lifecycle manager with snapshot capture, idempotent apply,
-/// Proxy Guard tamper detection, and exact original-state restoration on shutdown.
+/// Atomic system proxy lifecycle manager with crash-safe `0600` snapshot file persistence,
+/// idempotent apply, Proxy Guard tamper detection, and exact original-state restoration on exit.
 #[derive(Debug)]
 pub struct SysProxyManager {
     driver: Arc<dyn SysProxyDriver>,
     original_snapshot: Option<ProxySnapshot>,
     desired_endpoint: Option<ProxyEndpoint>,
+    snapshot_file: Option<ProxySnapshotFile>,
+    service_name: Option<String>,
     auto_heal: bool,
     tamper_events: u64,
 }
@@ -259,19 +145,51 @@ impl SysProxyManager {
             driver,
             original_snapshot: None,
             desired_endpoint: None,
+            snapshot_file: None,
+            service_name: None,
             auto_heal,
             tamper_events: 0,
         }
     }
 
-    /// Capture an atomic snapshot (once) and apply `endpoint` idempotently.
-    /// Returns `Ok(true)` if the OS settings were mutated, `Ok(false)` if already matching.
+    pub fn with_snapshot_file(
+        driver: Arc<dyn SysProxyDriver>,
+        auto_heal: bool,
+        snapshot_file: ProxySnapshotFile,
+        service_name: Option<String>,
+    ) -> Self {
+        Self {
+            driver,
+            original_snapshot: None,
+            desired_endpoint: None,
+            snapshot_file: Some(snapshot_file),
+            service_name,
+            auto_heal,
+            tamper_events: 0,
+        }
+    }
+
+    /// Capture an atomic snapshot (once), persist it to `snapshot_file` (`0600`) before mutating OS,
+    /// and apply `endpoint` idempotently. Returns `Ok(true)` if OS settings were mutated.
     pub fn enable_and_snapshot(&mut self, endpoint: ProxyEndpoint) -> Result<bool, Error> {
         let current = self.driver.read_current()?;
         if self.original_snapshot.is_none() {
             self.original_snapshot = Some(current.clone());
         }
         self.desired_endpoint = Some(endpoint.clone());
+        if let Some(ref file) = self.snapshot_file
+            && let Some(ref orig) = self.original_snapshot
+        {
+            let record = SysProxySnapshotRecord {
+                platform: self.driver.platform_name().to_string(),
+                service_name: self.service_name.clone(),
+                original_snapshot: orig.clone(),
+                applied_endpoint: Some(endpoint.clone()),
+                active: true,
+                updated_at_ms: unix_now_ms(),
+            };
+            file.save_atomic(&record)?;
+        }
         if current.matches_endpoint(&endpoint) {
             return Ok(false);
         }
@@ -297,7 +215,7 @@ impl SysProxyManager {
         }
     }
 
-    /// Restore the exact original `ProxySnapshot` captured prior to `enable_and_snapshot`.
+    /// Restore the exact original `ProxySnapshot` captured prior to `enable_and_snapshot` and clear snapshot file.
     pub fn restore(&mut self) -> Result<bool, Error> {
         let Some(orig) = self.original_snapshot.take() else {
             self.desired_endpoint = None;
@@ -305,7 +223,31 @@ impl SysProxyManager {
         };
         self.desired_endpoint = None;
         self.driver.restore_snapshot(&orig)?;
+        if let Some(ref file) = self.snapshot_file {
+            let _ = file.remove();
+        }
         Ok(true)
+    }
+
+    /// Crash-recovery helper: restore original OS settings from a persisted `ProxySnapshotFile`.
+    pub fn restore_from_snapshot_file(
+        driver: &dyn SysProxyDriver,
+        file: &ProxySnapshotFile,
+    ) -> Result<bool, Error> {
+        let Some(record) = file.load()? else {
+            return Ok(false);
+        };
+        driver.restore_snapshot(&record.original_snapshot)?;
+        file.remove()?;
+        Ok(true)
+    }
+
+    pub fn is_active(&self) -> bool {
+        self.desired_endpoint.is_some()
+    }
+
+    pub fn desired_endpoint(&self) -> Option<&ProxyEndpoint> {
+        self.desired_endpoint.as_ref()
     }
 
     pub fn tamper_event_count(&self) -> u64 {
@@ -323,7 +265,7 @@ impl Drop for SysProxyManager {
     }
 }
 
-fn unix_now_ms() -> u64 {
+pub(crate) fn unix_now_ms() -> u64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_millis() as u64)

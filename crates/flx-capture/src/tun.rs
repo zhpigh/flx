@@ -180,6 +180,7 @@ pub fn generate_nftables_tproxy_rules(cfg: &NftablesTproxyConfig) -> String {
 pub enum L3TunnelKind {
     WireGuard,
     MasqueIp,
+    Mesh,
 }
 
 /// Decision produced by `L3FastPathRouter::classify_packet`.
