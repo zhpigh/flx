@@ -1,0 +1,66 @@
+#!/usr/sbin/nft -f
+# SPDX-License-Identifier: Apache-2.0
+#
+# flx Linux nftables TProxy transparent-proxy ruleset.
+# - Bypasses fwmark 0x1 (flx outbound sockets) to eliminate routing loops.
+# - Bypasses RFC1918, loopback, link-local, CGNAT, and multicast LAN traffic.
+# - Intercepts Fake-IP 198.18.0.0/15 and non-LAN TCP/UDP flows to TProxy port 10810.
+
+define FLX_TPROXY_PORT = 10810
+define FLX_TPROXY_MARK = 0x100
+define FLX_BYPASS_MARK = 0x1
+
+define FLX_LAN_V4 = {
+    0.0.0.0/8,
+    10.0.0.0/8,
+    100.64.0.0/10,
+    127.0.0.0/8,
+    169.254.0.0/16,
+    172.16.0.0/12,
+    192.168.0.0/16,
+    224.0.0.0/4,
+    240.0.0.0/4
+}
+
+define FLX_LAN_V6 = {
+    ::1/128,
+    fc00::/7,
+    fe80::/10,
+    ff00::/8
+}
+
+table inet flx_tproxy
+delete table inet flx_tproxy
+
+table inet flx_tproxy {
+    chain prerouting {
+        type filter hook prerouting priority mangle; policy accept;
+
+        # Prevent loopback / self-routing loop from flx outbound sockets
+        meta mark $FLX_BYPASS_MARK return
+
+        # Always redirect Fake-IP range (198.18.0.0/15) into flx TProxy listener
+        ip daddr 198.18.0.0/15 meta l4proto { tcp, udp } tproxy ip to :$FLX_TPROXY_PORT meta mark set $FLX_TPROXY_MARK accept
+
+        # Bypass local LAN and multicast addresses
+        ip daddr $FLX_LAN_V4 return
+        ip6 daddr $FLX_LAN_V6 return
+
+        # Intercept remaining TCP/UDP transit flows
+        meta l4proto { tcp, udp } tproxy to :$FLX_TPROXY_PORT meta mark set $FLX_TPROXY_MARK accept
+    }
+
+    chain output {
+        type route hook output priority mangle; policy accept;
+
+        # Prevent self-loop on sockets marked by flx-daemon or owned by flx user
+        meta mark $FLX_BYPASS_MARK return
+        meta skuid "flx" return
+
+        ip daddr 198.18.0.0/15 meta l4proto { tcp, udp } meta mark set $FLX_TPROXY_MARK accept
+        ip daddr $FLX_LAN_V4 return
+        ip6 daddr $FLX_LAN_V6 return
+
+        meta l4proto { tcp, udp } meta mark set $FLX_TPROXY_MARK accept
+    }
+}
