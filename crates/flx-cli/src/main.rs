@@ -1,4 +1,5 @@
 mod args;
+mod cmd_wave5;
 mod mcp;
 mod mcp_schema;
 mod offline;
@@ -15,6 +16,7 @@ use flx_i18n::{ResponseCode, ResponseEnvelope};
 use serde_json::{Value, json};
 
 use crate::args::{Cli, Commands, IsolatedProxyCommands, LeaseCommands};
+use crate::cmd_wave5::{execute_heal_cmd, execute_intent_cmd, execute_mesh_cmd};
 use crate::offline::{build_offline_protocols_envelope, build_offline_status_envelope};
 
 /// Exit codes:
@@ -302,6 +304,13 @@ async fn execute_client_cmd(client: &DaemonClient, cmd: Commands) -> ResponseEnv
                 client.call("scene.status", json!({})).await
             }
         }
+        Commands::Heal {
+            target,
+            timeout_ms,
+            min_kbps,
+        } => execute_heal_cmd(client, target, timeout_ms, min_kbps).await,
+        Commands::Mesh { action } => execute_mesh_cmd(client, action).await,
+        Commands::Intent { action } => execute_intent_cmd(client, action).await,
         Commands::Daemon { .. } | Commands::Mcp { .. } => unreachable!(),
     }
 }

@@ -3,7 +3,7 @@ use std::path::Path;
 use std::time::{Duration, Instant};
 
 use flx_core::{ControlPlane, Profile, RuleExpr};
-use flx_daemon::{DaemonClient, RpcRequest, dispatch_rpc};
+use flx_daemon::{DaemonClient, DaemonRuntime, RpcRequest, dispatch_rpc_with_runtime};
 use flx_i18n::{EnvelopeInput, LocaleCatalog, MessageKey, ResponseCode, ResponseEnvelope, params};
 use serde_json::{Value, json};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
@@ -12,10 +12,10 @@ use tokio::time::timeout;
 
 use crate::mcp_schema::mcp_tool_definitions;
 
-/// Backend target for `flxctl mcp`: either a live UDS daemon or an embedded `ControlPlane`.
+/// Backend target for `flxctl mcp`: either a live UDS daemon or an embedded `DaemonRuntime`.
 enum McpBackend {
     Daemon(DaemonClient),
-    Embedded(ControlPlane),
+    Embedded(DaemonRuntime),
 }
 
 impl McpBackend {
@@ -27,7 +27,7 @@ impl McpBackend {
     ) -> ResponseEnvelope {
         match self {
             Self::Daemon(client) => client.call_with_locale(method, req_params, locale).await,
-            Self::Embedded(cp) => {
+            Self::Embedded(rt) => {
                 let req = RpcRequest {
                     jsonrpc: "2.0".to_string(),
                     id: json!(1),
@@ -36,7 +36,7 @@ impl McpBackend {
                     token: None,
                     locale,
                 };
-                dispatch_rpc(cp, &req).await
+                dispatch_rpc_with_runtime(rt, &req).await
             }
         }
     }
@@ -54,10 +54,8 @@ pub async fn run_mcp_stdio(
     {
         McpBackend::Daemon(DaemonClient::new(socket_path, tok, locale_override.clone()))
     } else {
-        McpBackend::Embedded(ControlPlane::new(
-            Profile::default(),
-            Duration::from_millis(confirm_ms),
-        ))
+        let cp = ControlPlane::new(Profile::default(), Duration::from_millis(confirm_ms));
+        McpBackend::Embedded(DaemonRuntime::new(cp))
     };
 
     let stdin = tokio::io::stdin();
@@ -133,8 +131,8 @@ pub async fn run_mcp_stdio(
         write_line(&mut stdout, &reply).await?;
     }
 
-    if let McpBackend::Embedded(cp) = backend {
-        let _ = cp.shutdown_isolated_proxies().await;
+    if let McpBackend::Embedded(rt) = backend {
+        let _ = rt.cp.shutdown_isolated_proxies().await;
     }
     Ok(())
 }
@@ -214,6 +212,15 @@ async fn call_tool(
                 .await
         }
         "flx_rollback" => backend.rpc("rollback", with_ai_actor(args), loc).await,
+        "flx_heal" => backend.rpc("heal.run", with_ai_actor(args), loc).await,
+        "flx_mesh_status" => backend.rpc("mesh.status", json!({}), loc).await,
+        "flx_mesh_peers" => backend.rpc("mesh.peers", json!({}), loc).await,
+        "flx_mesh_expose" => backend.rpc("mesh.expose", with_ai_actor(args), loc).await,
+        "flx_intent_connect" => {
+            backend
+                .rpc("intent.connect", with_ai_actor(args), loc)
+                .await
+        }
         other => invalid_tool_arg("tool", other, loc.as_deref().unwrap_or("system")),
     }
 }

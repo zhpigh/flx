@@ -2,9 +2,11 @@
 
 pub mod client;
 pub mod handlers;
+mod handlers_intent;
 mod handlers_ops;
 mod handlers_util;
 mod handlers_wave2;
+mod handlers_wave5;
 pub mod protocol;
 pub mod runtime;
 pub mod server;

@@ -127,7 +127,26 @@ pub enum Commands {
         #[arg(long)]
         interface: Option<String>,
     },
-    /// Run native stdio JSON-RPC 2.0 MCP server (9 tools)
+    /// Run one-click self-healing connectivity escalation ladder for a target
+    Heal {
+        /// Target `host:port` or URL to probe and heal
+        target: String,
+        #[arg(long, default_value_t = 1500)]
+        timeout_ms: u64,
+        #[arg(long, default_value_t = 100)]
+        min_kbps: u32,
+    },
+    /// Manage zero-config universal P2P Mesh (`flx-mesh`)
+    Mesh {
+        #[command(subcommand)]
+        action: MeshCommands,
+    },
+    /// AI intent-level connectivity (TTL-scoped isolated proxy or overlay lease)
+    Intent {
+        #[command(subcommand)]
+        action: IntentCommands,
+    },
+    /// Run native stdio JSON-RPC 2.0 MCP server (14 tools)
     Mcp {
         /// 2PC confirmation window in ms when running standalone embedded mode
         #[arg(long, default_value_t = 10_000)]
@@ -156,5 +175,48 @@ pub enum IsolatedProxyCommands {
     List,
     Revoke {
         proxy_id: String,
+    },
+}
+
+#[derive(Debug, Subcommand)]
+pub enum MeshCommands {
+    /// Show sovereign node identity, CGNAT virtual IP, end-state truth, and exposed ports
+    Status,
+    /// List discovered/configured Mesh peers
+    Peers,
+    /// Expose a local service port to authorized Mesh peers (enforces PortExposureAcl)
+    Expose {
+        port: u16,
+        /// Optional peer node IDs allowed to access this port (repeatable)
+        #[arg(long = "peer")]
+        allowed_peers: Vec<String>,
+        #[arg(long, default_value = "mesh-service")]
+        label: String,
+        #[arg(long, default_value = "human")]
+        actor: String,
+        #[arg(long, default_value_t = false)]
+        allow_high_risk: bool,
+    },
+}
+
+#[derive(Debug, Subcommand)]
+pub enum IntentCommands {
+    /// Request an intent-level connection (anti-self-lockout + TTL + human-preemptible)
+    Connect {
+        target: String,
+        #[arg(long)]
+        region: Option<String>,
+        #[arg(long)]
+        capability: Option<String>,
+        #[arg(long)]
+        qos: Option<String>,
+        #[arg(long)]
+        max_latency_ms: Option<u32>,
+        #[arg(long, default_value_t = 120)]
+        ttl: u64,
+        #[arg(long, default_value = "ai")]
+        actor: String,
+        #[arg(long, default_value = "cli intent connect")]
+        reason: String,
     },
 }

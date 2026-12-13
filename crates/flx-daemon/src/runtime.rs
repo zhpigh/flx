@@ -7,10 +7,12 @@ use flx_capture::{
     SceneManager,
 };
 use flx_core::{ControlPlane, Outbound, OutboundNode};
+use flx_heal::SelfHealEngine;
+use flx_mesh::MeshEngine;
 use flx_proto::{EwmaConfig, EwmaFailoverGroup, build_proto_outbound};
 use tokio::sync::RwLock;
 
-/// Shared daemon runtime bundling `ControlPlane` with Wave 2 capture, EWMA, Kill Switch, and Scene state.
+/// Shared daemon runtime bundling `ControlPlane` with capture, EWMA, Kill Switch, Scene, Mesh, and Heal state.
 #[derive(Debug, Clone)]
 pub struct DaemonRuntime {
     pub cp: ControlPlane,
@@ -18,6 +20,8 @@ pub struct DaemonRuntime {
     pub ewma: Arc<RwLock<EwmaFailoverGroup>>,
     pub kill_switch: KillSwitch,
     pub scene: Arc<RwLock<SceneManager>>,
+    pub mesh: Arc<RwLock<MeshEngine>>,
+    pub heal: Arc<RwLock<SelfHealEngine>>,
 }
 
 impl DaemonRuntime {
@@ -31,6 +35,8 @@ impl DaemonRuntime {
             ))),
             kill_switch: KillSwitch::new(true, true),
             scene: Arc::new(RwLock::new(SceneManager::default())),
+            mesh: Arc::new(RwLock::new(MeshEngine::default())),
+            heal: Arc::new(RwLock::new(SelfHealEngine::default())),
         }
     }
 

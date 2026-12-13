@@ -10,7 +10,12 @@
 
 ## Why flx
 
-Traditional VPN clients wrap copyleft cores in heavy desktop shells and assume only humans click buttons. `flx` is a clean-room **Apache-2.0** Rust single core (`unsafe_code = "forbid"` across all 6 core/data/control/CLI crates, with a thin panic-safe `flx-ffi` C11 ABI library) featuring:
+Traditional VPN clients wrap copyleft cores in heavy desktop shells and assume only humans click buttons. `flx` is a clean-room **Apache-2.0** Rust single core (`unsafe_code = "forbid"` across all 8 core/data/mesh/heal/control/CLI crates, with a thin panic-safe `flx-ffi` C11 ABI library) featuring:
+
+- **100% Backward-Compatible Config Importers & Weak-Crypto Guard (`flx-core::config`)**: Lossless import of Share URIs, Base64 subscriptions, Clash YAML, Sing-box JSON, **Shadowrocket & Surge `.conf`** (`[General]`, `[Proxy]`, `[Proxy Group]`, `[Rule]`), **WireGuard `wg-quick .conf`** (`[Interface]` + multiple `[Peer]`), and legacy enterprise VPN descriptors (`L2TP/IPsec`, `PPTP`, `SoftEther`) with explicit `LegacyWeakCryptoWarning` diagnostics recommending `WireGuard`/`VLESS`/`Hysteria2`.
+- **Zero-Config Universal P2P Mesh (`crates/flx-mesh`)**: Sovereign Ed25519 identity (`flx://peer/<pubkey_hex>`), zero-account deterministic CGNAT (`100.64.0.0/10`), RFC 5389 STUN + UPnP/NAT-PMP/PCP + IPv6-first RFC 8445 ICE + Disco + ChaCha20-Poly1305 443 encrypted relay with millisecond direct↔relay downgrade/upgrade, ISP UDP QoS throttle auto-switch, debounced link-switch events (`emo`), Subnet Router, Exit Node, Serve/Funnel, default-deny `PortExposureAcl` + verified peer fingerprint passthrough (`mgo`), `PeerDrop` encrypted chunked file transfer, anti-HoL multi-QoS scheduler (`mgo · sen · ori · emo`), and zero-extra-permission mobile companion mode.
+- **One-Click Self-Healing Connectivity (`crates/flx-heal`)**: Automatic protocol escalation ladder (`Direct -> UDP/QUIC -> TCP+TLS/ClientHello Fragment -> 443 WSS/H3/Proxy-over-Proxy/Decentralized Relay`), Captive Portal HTTP 302 isolated auth (never disarms Kill Switch), Happy Eyeballs v2 (RFC 8305), automatic PMTU blackhole clamping (`1420 -> 1280`), corporate HTTP CONNECT chaining, and DNS poison failover — verified by real bidirectional end-state truth probes.
+- **100-Year Forward Abstractions (`flx-core::future`, ADR 0005)**: Pluggable post-quantum `KeyExchangeSuite` (`X25519` + `HybridX25519MlKem768`), goal-driven AI `IntentRoute` (`flx_intent_connect`), and medium-agnostic `TransportMedium` (`IpInternet`, `QuicDatagram`, `HttpsRelay`, `LocalNearFieldMesh`, `DelayTolerantDtn`).
 
 - **Kernel-Level AI Safety Guardrails + Five-Plane Taint Isolation (`ori · emo · flx · mgo · sen`)**: Anti-Self-Lockout Pin, 2PC + Dead-Man's Switch auto-rollback, Ephemeral TTL Overlay, Human Preemption + redacted monotonic Audit Ledger, AI Isolated Local Proxy (`127.0.0.1:0`), isomorphic `client_plane` / `qos_class` / `trust` metadata, and hard `UntrustedExternal` taint isolation (blocks permanent config edits, Kill Switch disarm, or Human preemption; caps ephemeral TTL `<= 300s`).
 - **Full Clean-Room Protocol Stack (P0 + P1/P2 Enterprise + Orthogonal P2P Mesh)**:
@@ -33,7 +38,7 @@ Traditional VPN clients wrap copyleft cores in heavy desktop shells and assume o
 # Seconds-level fast static & cross-platform RSI gate
 just check-fast
 
-# Full single completion gate (fmt, clippy, workspace tests, licenses, 7-crate DAG,
+# Full single completion gate (fmt, clippy, workspace tests, licenses, 9-crate DAG,
 # 26-pack i18n, 200-locale sync, native platform shells, real C11 FFI link & run)
 just check
 
@@ -47,9 +52,12 @@ flxctl protocols --offline --json
 # Start the 0600 UDS daemon with capability token auth (optional loopback Mixed inbound)
 flxctl daemon --socket /tmp/flx.sock --token-file /tmp/flx.token --mixed-listen 127.0.0.1:7890
 
-# Import nodes, diagnose a URL, or spin up an AI-isolated local proxy
-flxctl --socket /tmp/flx.sock --token-file /tmp/flx.token import "socks5://127.0.0.1:1080#local-socks" --json
+# Import nodes, diagnose/self-heal a target, inspect Mesh, or spin up an intent/isolated proxy
+flxctl --socket /tmp/flx.sock --token-file /tmp/flx.token import ./profile.conf --json
 flxctl --socket /tmp/flx.sock --token-file /tmp/flx.token diagnose https://example.com --json
+flxctl --socket /tmp/flx.sock --token-file /tmp/flx.token heal 127.0.0.1:443 --json
+flxctl --socket /tmp/flx.sock --token-file /tmp/flx.token mesh status --json
+flxctl --socket /tmp/flx.sock --token-file /tmp/flx.token intent connect api.example.com:443 --qos realtime_av --ttl 120 --json
 flxctl --socket /tmp/flx.sock --token-file /tmp/flx.token isolated-proxy create --outbound direct --ttl 60 --reason "probe" --json
 
 # 6-tier theme & global BCP-47 locale preferences
@@ -72,38 +80,41 @@ Add `flxctl` directly to any MCP-compatible AI agent harness:
 }
 ```
 
-Exposes 9 typed tools (`flx_status`, `flx_list_nodes`, `flx_probe_target`, `flx_diagnose`, `flx_switch_mode`, `flx_select_node`, `flx_add_temp_rule`, `flx_create_isolated_proxy`, `flx_rollback`) with optional five-plane `client_plane` / `qos_class` / `trust` parameters.
+Exposes 14 typed tools (`flx_status`, `flx_list_nodes`, `flx_probe_target`, `flx_diagnose`, `flx_switch_mode`, `flx_select_node`, `flx_add_temp_rule`, `flx_create_isolated_proxy`, `flx_rollback`, `flx_heal`, `flx_mesh_status`, `flx_mesh_peers`, `flx_mesh_expose`, `flx_intent_connect`) with fail-closed five-plane `client_plane` / `qos_class` / `trust` parameters.
 
 ---
 
-## Architecture (Strict 7-Crate One-Way DAG)
+## Architecture (Strict 9-Crate One-Way DAG)
 
 ```mermaid
 flowchart TD
-    CLI["flx-cli (flxctl + flxctl mcp)"] --> DAEMON["flx-daemon (0600 UDS JSON-RPC 2.0 + Capability Token)"]
+    CLI["flx-cli (flxctl + 14-tool flxctl mcp)"] --> DAEMON["flx-daemon (0600 UDS JSON-RPC 2.0 + Capability Token)"]
     FFI["flx-ffi (C11/C++ staticlib/cdylib -> packaging/ffi/flx_core.h)"] --> DAEMON
+    DAEMON --> HEAL["flx-heal (Escalation Ladder, Captive Portal, Happy Eyeballs v2, PMTU, Proxy Chain, DNS Heal)"]
     DAEMON --> CAPTURE["flx-capture (Mixed Inbound, Selective Invalidation, TUN/L3, SysProxy, KillSwitch, Scene)"]
-    DAEMON --> PROTO["flx-proto (P0 + P1/P2 Enterprise, Orthogonal Mesh, DNS, .flxgeo, EWMA)"]
-    CAPTURE --> PROTO
-    CAPTURE --> CORE["flx-core (Config/6 Themes, Trie Routing, Script Sandbox, Five-Plane Taint Guard, 4 AI Guardrails, Isolated Proxy)"]
-    PROTO --> CORE
+    DAEMON --> MESH["flx-mesh (Ed25519 Sovereign ID, CGNAT, STUN/ICE/443 Relay, Anti-HoL QoS, PortACL, PeerDrop)"]
+    HEAL --> CAPTURE
+    HEAL --> MESH
+    CAPTURE --> PROTO["flx-proto (P0 + P1/P2 Enterprise, Orthogonal Mesh Wire, DNS, .flxgeo, EWMA)"]
+    MESH --> PROTO
+    PROTO --> CORE["flx-core (URI/Clash/Sing-box/Surge/wg-quick/Legacy Importers, 6 Themes, Trie, Script Sandbox, Taint Guard, Future Traits)"]
     CORE --> I18N["flx-i18n (200-Locale BCP-47 Registry + Embedded en/zh-Hans + 26-Pack Hot-Loader)"]
 ```
 
-See [docs/architecture/overview.md](docs/architecture/overview.md) and ADRs under `docs/adr/` (including [ADR 0004: Five-Plane Hooks, FFI & Script Sandbox](docs/adr/0004-five-plane-hooks-ffi-and-sandbox.md)).
+See [docs/architecture/overview.md](docs/architecture/overview.md) and ADRs under `docs/adr/` (including [ADR 0004](docs/adr/0004-five-plane-hooks-ffi-and-sandbox.md) and [ADR 0005: Backward Compatibility, Universal Mesh, Self-Heal & 100-Year Connectivity](docs/adr/0005-backward-compat-and-future-connectivity.md)).
 
 ---
 
-## Measured Wave 4 Metrics
+## Measured Wave 5 Metrics
 
 Measured locally by `CARGO_BUILD_JOBS=2 RUST_TEST_THREADS=2 bash scripts/bench-stage1.sh` (release profile: `opt-level = "z"`, `lto = true`, `codegen-units = 1`, `strip = true`, `panic = "abort"`):
 
 | Metric | Target Redline | Measured (macOS arm64) |
 |--------|---------------|------------------------|
-| Single binary `flxctl` disk size | `< 12.0 MB` (`< 3 MB` goal) | **`1.87 MB`** (`1,956,320 bytes`) |
-| `flxctl --version` cold start (median / P95) | `< 100 ms` | **`10.55 ms`** / **`41.60 ms`** |
-| `flxctl status --offline --json` cold start (median / P95) | `< 100 ms` | **`8.31 ms`** / **`19.95 ms`** |
-| `flxctl daemon` idle RSS | `< 25.0 MB` | **`2.58 MB`** (`2,640 KB`) |
+| Single binary `flxctl` disk size | `< 12.0 MB` (`< 3 MB` goal) | **`1.99 MB`** (`2,090,048 bytes`) |
+| `flxctl --version` cold start (median / P95) | `< 100 ms` | **`6.66 ms`** / **`10.97 ms`** |
+| `flxctl status --offline --json` cold start (median / P95) | `< 100 ms` | **`5.47 ms`** / **`10.23 ms`** |
+| `flxctl daemon` idle RSS | `< 25.0 MB` | **`3.28 MB`** (`3,360 KB`) |
 | `flx-ffi` real C11 static link & execution harness | Exit `0` | **PASS** (`ABI 0x00010000`) |
 
 ---
@@ -112,8 +123,8 @@ Measured locally by `CARGO_BUILD_JOBS=2 RUST_TEST_THREADS=2 bash scripts/bench-s
 
 `flx` 是一个从零构建、严格遵守 **Apache-2.0** 协议的纯 Rust 单内核代理与网络控制平面（零 GPL/AGPL/LGPL/SSPL 依赖、零第三方代理内核代码）。
 
-- **全协议 + 独立正交 Mesh + 有界脚本沙盒**：覆盖 P0 现代协议（VLESS/Vision、Hysteria2、TUIC v5、SS2022、Trojan、WireGuard/AmneziaWG、VMess AEAD、AnyTLS、MASQUE、多跳链式）、P1/P2 企业协议（OpenVPN、OpenConnect、IKEv2、SSH Tunnel、Snell、NaiveProxy、Mieru、TrustTunnel）、独立正交 P2P Mesh（Tailscale/Headscale、EasyTier/ZeroTier + MagicDNS + DERP 回退），以及零重依赖纯 Rust 有界燃料沙盒脚本引擎。
-- **人机共治与五件套同构**：四大内核级 AI 安全护栏 + 五件套（`ori · emo · flx · mgo · sen`）`client_plane` / `qos_class` / `trust` 同构字段与 `UntrustedExternal` 污点护栏 + AI 隔离代理端口 + 原生 9 工具 MCP 服务器。
+- **全协议 + 零配置万能 Mesh + 一键自愈 + 100% 向后兼容**：覆盖 P0 现代协议、P1/P2 企业协议、无损导入 Shadowrocket/Surge/wg-quick 及遗留 VPN（显式 `LegacyWeakCryptoWarning` 告警）、去中心化 Ed25519 主权异地组网 `flx-mesh`（STUN/ICE/443 加密中继无缝升降级、防队头阻塞多 QoS、`PortExposureAcl` + 指纹透传、`PeerDrop` 加密直传）、一键断网自愈 `flx-heal`（自动协议升级阶梯、Captive Portal 隔离认证、Happy Eyeballs v2、PMTU 钳制、DNS 污染自愈），以及面向未来百年的 `KeyExchangeSuite` / `IntentRoute` / `TransportMedium` 抽象。
+- **人机共治与五件套同构**：四大内核级 AI 安全护栏 + 五件套（`ori · emo · flx · mgo · sen`）`client_plane` / `qos_class` / `trust` 同构字段与 `UntrustedExternal` 污点护栏 + AI 隔离代理端口 + 原生 14 工具 MCP 服务器。
 - **全终端原生 + 6 档主题 + 200 语种全球化**：通过 `crates/flx-ffi` 真实 C11 ABI 静态/动态库统一驱动 4 桌面 / 3 手机 / 路由器 / 电视 / 4 浏览器扩展；内核同步 6 档权威主题（`system | light | dark | midnight | warm-paper | high-contrast`）与 200 语种注册表（26 份完整语言包含 4 个 RTL）。
 
 ## License

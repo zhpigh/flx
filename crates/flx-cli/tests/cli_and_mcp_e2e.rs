@@ -120,7 +120,7 @@ async fn mcp_stdio_subprocess_full_9_tool_e2e() {
     }));
     assert_eq!(init["result"]["serverInfo"]["name"], "flxctl-mcp");
 
-    // 2. tools/list must expose all 9 required tools
+    // 2. tools/list must expose all 14 required tools (Wave 1-4 + Wave 5)
     let list = send_recv(json!({
         "jsonrpc": "2.0",
         "id": 2,
@@ -128,7 +128,7 @@ async fn mcp_stdio_subprocess_full_9_tool_e2e() {
         "params": {}
     }));
     let tools = list["result"]["tools"].as_array().unwrap();
-    assert_eq!(tools.len(), 9);
+    assert_eq!(tools.len(), 14);
     let names: Vec<&str> = tools.iter().map(|t| t["name"].as_str().unwrap()).collect();
     for expected in [
         "flx_status",
@@ -140,6 +140,11 @@ async fn mcp_stdio_subprocess_full_9_tool_e2e() {
         "flx_add_temp_rule",
         "flx_create_isolated_proxy",
         "flx_rollback",
+        "flx_heal",
+        "flx_mesh_status",
+        "flx_mesh_peers",
+        "flx_mesh_expose",
+        "flx_intent_connect",
     ] {
         assert!(names.contains(&expected), "missing MCP tool {expected}");
     }

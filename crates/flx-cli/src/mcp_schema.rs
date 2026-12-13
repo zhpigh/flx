@@ -1,6 +1,6 @@
 use serde_json::{Value, json};
 
-/// Static JSON Schema definitions for the 9 native MCP tools exposed by `flxctl mcp`.
+/// Static JSON Schema definitions for the 14 native MCP tools exposed by `flxctl mcp`.
 pub fn mcp_tool_definitions() -> Value {
     json!([
         {
@@ -112,6 +112,81 @@ pub fn mcp_tool_definitions() -> Value {
                 "properties": {
                     "snapshot_id": { "type": "string" },
                     "reason": { "type": "string" }
+                }
+            }
+        },
+        {
+            "name": "flx_heal",
+            "description": "Run one-click self-healing connectivity escalation ladder (Direct -> UDP/QUIC -> TCP+TLS -> 443 Relay, Captive Portal, PMTU, DNS heal) with verified bidirectional probe proof.",
+            "inputSchema": {
+                "type": "object",
+                "required": ["target"],
+                "properties": {
+                    "target": { "type": "string" },
+                    "timeout_ms": { "type": "integer", "default": 1500 },
+                    "min_throughput_kbps": { "type": "integer", "default": 100 },
+                    "candidates": { "type": "array", "items": { "type": "object" } },
+                    "client_plane": { "type": "string", "enum": ["ori", "emo", "flx", "mgo", "sen", "user"] },
+                    "qos_class": { "type": "string", "enum": ["signaling", "realtime_av", "spatial_sensor", "control_tunnel", "database_long_lived", "object_stream", "bulk"] },
+                    "trust": { "type": "string", "enum": ["trusted_user", "untrusted_external"] }
+                }
+            }
+        },
+        {
+            "name": "flx_mesh_status",
+            "description": "Inspect zero-config universal Mesh sovereign identity, CGNAT virtual IP, end-state link truth, debounced interface state, exposed port ACL, and subnet routes.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "locale": { "type": "string" }
+                }
+            }
+        },
+        {
+            "name": "flx_mesh_peers",
+            "description": "List all Mesh peers with sovereign identity, virtual IP, provider, verified link truth, and measured RTT.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "locale": { "type": "string" }
+                }
+            }
+        },
+        {
+            "name": "flx_mesh_expose",
+            "description": "Expose a local service port on flx-mesh strictly guarded by PortExposureAcl (blocks high-risk ports like :17320 by default) and UntrustedExternal taint isolation.",
+            "inputSchema": {
+                "type": "object",
+                "required": ["port"],
+                "properties": {
+                    "port": { "type": "integer", "minimum": 1, "maximum": 65535 },
+                    "allowed_peers": { "type": "array", "items": { "type": "string" } },
+                    "label": { "type": "string" },
+                    "reason": { "type": "string" },
+                    "client_plane": { "type": "string", "enum": ["ori", "emo", "flx", "mgo", "sen", "user"] },
+                    "qos_class": { "type": "string", "enum": ["signaling", "realtime_av", "spatial_sensor", "control_tunnel", "database_long_lived", "object_stream", "bulk"] },
+                    "trust": { "type": "string", "enum": ["trusted_user", "untrusted_external"] }
+                }
+            }
+        },
+        {
+            "name": "flx_intent_connect",
+            "description": "Request an AI intent-level connection (region/capability/QoS/medium/KEX/TTL) mapped safely to an isolated local proxy or ephemeral lease under Anti-Self-Lockout and Human preemption.",
+            "inputSchema": {
+                "type": "object",
+                "required": ["target"],
+                "properties": {
+                    "target": { "type": "string" },
+                    "capability": { "type": "string" },
+                    "preferred_region": { "type": "string" },
+                    "max_latency_ms": { "type": "integer" },
+                    "ttl_secs": { "type": "integer", "default": 120 },
+                    "preferred_medium": { "type": "string", "enum": ["ip_internet", "quic_datagram", "https_relay", "local_near_field_mesh", "delay_tolerant_dtn"] },
+                    "preferred_kex": { "type": "string", "enum": ["x25519", "hybrid_x25519_ml_kem_768"] },
+                    "reason": { "type": "string" },
+                    "client_plane": { "type": "string", "enum": ["ori", "emo", "flx", "mgo", "sen", "user"] },
+                    "qos_class": { "type": "string", "enum": ["signaling", "realtime_av", "spatial_sensor", "control_tunnel", "database_long_lived", "object_stream", "bulk"] },
+                    "trust": { "type": "string", "enum": ["trusted_user", "untrusted_external"] }
                 }
             }
         }

@@ -4,6 +4,7 @@ use flx_core::{ControlPlane, GuardrailError};
 use flx_i18n::{EnvelopeInput, LocaleCatalog, MessageKey, ResponseCode, ResponseEnvelope, params};
 use serde_json::{Value, json};
 
+use crate::handlers_intent::handle_intent_connect;
 use crate::handlers_ops::{
     handle_diagnose, handle_isolated_proxy_create, handle_isolated_proxy_revoke, handle_lease_add,
     handle_lease_revoke, handle_mode_set, handle_node_select, handle_nodes_import,
@@ -13,6 +14,9 @@ pub(crate) use crate::handlers_util::{err_env, ok_env, outcome_to_envelope, pars
 use crate::handlers_wave2::{
     handle_ewma_probe, handle_ewma_status, handle_inbound_status, handle_killswitch_set,
     handle_killswitch_status, handle_protocols_list, handle_scene_evaluate, handle_scene_status,
+};
+use crate::handlers_wave5::{
+    handle_heal_run, handle_mesh_expose, handle_mesh_peers, handle_mesh_status,
 };
 use crate::protocol::RpcRequest;
 use crate::runtime::DaemonRuntime;
@@ -114,6 +118,11 @@ pub async fn dispatch_rpc_with_runtime(rt: &DaemonRuntime, req: &RpcRequest) -> 
         "killswitch.set" => handle_killswitch_set(rt, &catalog, &locale_pref, &req.params).await,
         "scene.status" => handle_scene_status(rt, &catalog, &locale_pref).await,
         "scene.evaluate" => handle_scene_evaluate(rt, &catalog, &locale_pref, &req.params).await,
+        "heal.run" => handle_heal_run(rt, &catalog, &locale_pref, &req.params).await,
+        "mesh.status" => handle_mesh_status(rt, &catalog, &locale_pref).await,
+        "mesh.peers" => handle_mesh_peers(rt, &catalog, &locale_pref).await,
+        "mesh.expose" => handle_mesh_expose(rt, &catalog, &locale_pref, &req.params).await,
+        "intent.connect" => handle_intent_connect(rt, &catalog, &locale_pref, &req.params).await,
         other => err_env(
             &catalog,
             &locale_pref,
@@ -132,6 +141,7 @@ pub async fn dispatch_rpc_with_runtime(rt: &DaemonRuntime, req: &RpcRequest) -> 
             | "lease.revoke"
             | "human.preempt"
             | "nodes.import"
+            | "intent.connect"
     ) {
         let _ = rt.reconcile_mixed_routing().await;
     }

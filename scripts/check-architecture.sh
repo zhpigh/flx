@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Architecture DAG & Rust source file line-cap guard for flx (7-crate strict one-way DAG).
+# Architecture DAG & Rust source file line-cap guard for flx (9-crate strict one-way DAG).
 # Usage:
 #   bash scripts/check-architecture.sh           # verify current workspace
 #   bash scripts/check-architecture.sh --selftest # verify guard catches violations
@@ -26,10 +26,12 @@ ALLOWED_DAG = {
     "flx-i18n": set(),
     "flx-core": {"flx-i18n"},
     "flx-proto": {"flx-core", "flx-i18n"},
+    "flx-mesh": {"flx-core", "flx-proto", "flx-i18n"},
     "flx-capture": {"flx-core", "flx-proto", "flx-i18n"},
-    "flx-daemon": {"flx-core", "flx-proto", "flx-capture", "flx-i18n"},
-    "flx-cli": {"flx-daemon", "flx-core", "flx-proto", "flx-capture", "flx-i18n"},
-    "flx-ffi": {"flx-daemon", "flx-core", "flx-proto", "flx-capture", "flx-i18n"},
+    "flx-heal": {"flx-core", "flx-proto", "flx-mesh", "flx-capture", "flx-i18n"},
+    "flx-daemon": {"flx-core", "flx-proto", "flx-mesh", "flx-capture", "flx-heal", "flx-i18n"},
+    "flx-cli": {"flx-daemon", "flx-core", "flx-proto", "flx-mesh", "flx-capture", "flx-heal", "flx-i18n"},
+    "flx-ffi": {"flx-daemon", "flx-core", "flx-proto", "flx-mesh", "flx-capture", "flx-heal", "flx-i18n"},
 }
 
 meta = json.loads(metadata_raw)
@@ -39,7 +41,7 @@ workspace_names = {p["name"] for p in packages}
 
 errors = []
 
-# 1. Verify strict one-way 7-crate DAG (no crate may reverse-depend on flx-ffi or higher layers)
+# 1. Verify strict one-way 9-crate DAG (no crate may reverse-depend on flx-ffi or higher layers)
 for pkg in packages:
     name = pkg["name"]
     if name not in ALLOWED_DAG:
@@ -79,7 +81,7 @@ if errors:
     sys.exit(1)
 
 print(
-    f"PASS architecture check ({len(packages)} workspace crates 7-crate DAG verified, "
+    f"PASS architecture check ({len(packages)} workspace crates 9-crate DAG verified, "
     f"{checked_files} Rust files <= {max_lines} lines, max={max_seen} in {max_seen_file})"
 )
 PY
@@ -91,17 +93,19 @@ run_selftest() {
     trap 'rm -rf "${SELFTEST_TMPDIR:-}"' EXIT
     SELFTEST_TMPDIR="$tmpdir"
 
-    # Valid 7-crate fixture
+    # Valid 9-crate fixture
     local valid_meta='{
-      "workspace_members": ["id-i18n", "id-core", "id-proto", "id-capture", "id-daemon", "id-cli", "id-ffi"],
+      "workspace_members": ["id-i18n", "id-core", "id-proto", "id-mesh", "id-capture", "id-heal", "id-daemon", "id-cli", "id-ffi"],
       "packages": [
         {"id": "id-i18n", "name": "flx-i18n", "dependencies": []},
         {"id": "id-core", "name": "flx-core", "dependencies": [{"name": "flx-i18n"}]},
         {"id": "id-proto", "name": "flx-proto", "dependencies": [{"name": "flx-core"}, {"name": "flx-i18n"}]},
+        {"id": "id-mesh", "name": "flx-mesh", "dependencies": [{"name": "flx-core"}, {"name": "flx-proto"}, {"name": "flx-i18n"}]},
         {"id": "id-capture", "name": "flx-capture", "dependencies": [{"name": "flx-core"}, {"name": "flx-proto"}, {"name": "flx-i18n"}]},
-        {"id": "id-daemon", "name": "flx-daemon", "dependencies": [{"name": "flx-core"}, {"name": "flx-proto"}, {"name": "flx-capture"}, {"name": "flx-i18n"}]},
-        {"id": "id-cli", "name": "flx-cli", "dependencies": [{"name": "flx-daemon"}, {"name": "flx-core"}, {"name": "flx-proto"}, {"name": "flx-capture"}, {"name": "flx-i18n"}]},
-        {"id": "id-ffi", "name": "flx-ffi", "dependencies": [{"name": "flx-daemon"}, {"name": "flx-core"}, {"name": "flx-proto"}, {"name": "flx-capture"}, {"name": "flx-i18n"}]}
+        {"id": "id-heal", "name": "flx-heal", "dependencies": [{"name": "flx-core"}, {"name": "flx-proto"}, {"name": "flx-mesh"}, {"name": "flx-capture"}, {"name": "flx-i18n"}]},
+        {"id": "id-daemon", "name": "flx-daemon", "dependencies": [{"name": "flx-core"}, {"name": "flx-proto"}, {"name": "flx-mesh"}, {"name": "flx-capture"}, {"name": "flx-heal"}, {"name": "flx-i18n"}]},
+        {"id": "id-cli", "name": "flx-cli", "dependencies": [{"name": "flx-daemon"}, {"name": "flx-core"}, {"name": "flx-proto"}, {"name": "flx-mesh"}, {"name": "flx-capture"}, {"name": "flx-heal"}, {"name": "flx-i18n"}]},
+        {"id": "id-ffi", "name": "flx-ffi", "dependencies": [{"name": "flx-daemon"}, {"name": "flx-core"}, {"name": "flx-proto"}, {"name": "flx-mesh"}, {"name": "flx-capture"}, {"name": "flx-heal"}, {"name": "flx-i18n"}]}
       ]
     }'
     mkdir -p "$tmpdir/good/src"
@@ -137,7 +141,22 @@ run_selftest() {
         exit 1
     fi
 
-    # Invalid DAG fixture 3: reverse dependency onto flx-ffi (flx-cli -> flx-ffi)
+    # Invalid DAG fixture 3: flx-mesh -> flx-heal (reverse dependency)
+    local bad_mesh_dag='{
+      "workspace_members": ["id-i18n", "id-core", "id-mesh", "id-heal"],
+      "packages": [
+        {"id": "id-i18n", "name": "flx-i18n", "dependencies": []},
+        {"id": "id-core", "name": "flx-core", "dependencies": [{"name": "flx-i18n"}]},
+        {"id": "id-mesh", "name": "flx-mesh", "dependencies": [{"name": "flx-heal"}]},
+        {"id": "id-heal", "name": "flx-heal", "dependencies": [{"name": "flx-core"}]}
+      ]
+    }'
+    if run_check "$bad_mesh_dag" "$tmpdir/good" "$MAX_LINES" >/dev/null 2>&1; then
+        echo "FAIL selftest: reverse DAG violation (flx-mesh -> flx-heal) was NOT caught" >&2
+        exit 1
+    fi
+
+    # Invalid DAG fixture 4: reverse dependency onto flx-ffi (flx-cli -> flx-ffi)
     local bad_ffi_dag='{
       "workspace_members": ["id-i18n", "id-core", "id-cli", "id-ffi"],
       "packages": [
@@ -160,7 +179,7 @@ run_selftest() {
         exit 1
     fi
 
-    echo "PASS check-architecture.sh --selftest (7-crate DAG, flx-ffi reverse-dep & 401-line guard verified)"
+    echo "PASS check-architecture.sh --selftest (9-crate DAG, flx-mesh/flx-heal/flx-ffi reverse-dep & 401-line guard verified)"
 }
 
 if [[ "${1:-}" == "--selftest" ]]; then
