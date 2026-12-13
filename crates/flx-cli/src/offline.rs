@@ -164,7 +164,15 @@ pub(crate) fn build_offline_sysproxy_restore_envelope(
         .map(PathBuf::from)
         .unwrap_or_else(|| std::env::temp_dir().join("flx-sysproxy-snapshot.json"));
     let file = ProxySnapshotFile::new(&snap_path);
-    let driver = OsSysProxyDriver::live("auto");
+    let svc = file
+        .load()
+        .ok()
+        .flatten()
+        .and_then(|rec| rec.service_name)
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| "auto".to_string());
+    let driver = OsSysProxyDriver::live(svc);
     match SysProxyManager::restore_from_snapshot_file(&driver, &file) {
         Ok(restored) => ResponseEnvelope::build(
             &catalog,

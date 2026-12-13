@@ -25,7 +25,19 @@ if [[ ! -x "$BIN" ]]; then
     exit 1
 fi
 
-python3 - "$BIN" <<'PY'
+PY_PID=""
+cleanup_trap() {
+    local sig="$1"
+    if [[ -n "$PY_PID" ]] && kill -0 "$PY_PID" 2>/dev/null; then
+        kill -TERM "$PY_PID" 2>/dev/null || true
+        wait "$PY_PID" 2>/dev/null || true
+    fi
+    exit $((128 + sig))
+}
+trap 'cleanup_trap 15' TERM
+trap 'cleanup_trap 2' INT
+
+python3 - "$BIN" <<'PY' &
 import ipaddress
 import json
 import os
@@ -180,8 +192,16 @@ def parse_host_port(addr: str) -> tuple[str, int]:
     return host.strip("[]"), int(port_s)
 
 
+def _handle_term(signum, _frame):
+    raise SystemExit(128 + signum)
+
+
+signal.signal(signal.SIGTERM, _handle_term)
+signal.signal(signal.SIGINT, _handle_term)
+
 echo = LoopbackEchoServer()
-with tempfile.TemporaryDirectory(prefix="flx-e2e-live-") as tmp:
+try:
+  with tempfile.TemporaryDirectory(prefix="flx-e2e-live-") as tmp:
     tmpdir = Path(tmp)
     sock_path = tmpdir / "flx.sock"
     tok_path = tmpdir / "flx.token"
@@ -416,7 +436,11 @@ with tempfile.TemporaryDirectory(prefix="flx-e2e-live-") as tmp:
         finally:
             if mcp_proc.stdin:
                 mcp_proc.stdin.close()
-            mcp_proc.wait(timeout=5.0)
+            try:
+                mcp_proc.wait(timeout=5.0)
+            except subprocess.TimeoutExpired:
+                mcp_proc.kill()
+                mcp_proc.wait(timeout=5.0)
 
         # --- Check 8: Real C11 flx-ffi static link & execution harness ---
         ffi = subprocess.run(
@@ -449,7 +473,9 @@ with tempfile.TemporaryDirectory(prefix="flx-e2e-live-") as tmp:
     except ProcessLookupError:
         pass
     print("[Check 9/9] SIGTERM graceful shutdown + socket/token cleanup + 0 leftover processes PASS")
-
-echo.close()
+finally:
+    echo.close()
 print("✅ All 9 Wave 6A live full-stack E2E checks PASSED (0 mocks).")
 PY
+PY_PID=$!
+wait "$PY_PID"

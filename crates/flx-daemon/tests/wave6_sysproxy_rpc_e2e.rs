@@ -91,15 +91,40 @@ async fn daemon_sysproxy_status_restore_taint_guard_and_status_metadata() {
         .await;
     assert_eq!(untrusted.code, ResponseCode::Unauthorized);
 
-    // 4. Trusted restore when no snapshot exists is a safe no-op returning restored=false
+    // 4. Trusted restore increments state_version and writes a redacted audit record (L-008)
+    let v_before = client.call("status", json!({})).await.facts["state_version"]
+        .as_u64()
+        .unwrap();
     let restored = client
         .call(
             "sysproxy.restore",
-            json!({ "actor_kind": "human", "actor_id": "owner" }),
+            json!({
+                "actor_kind": "human",
+                "actor_id": "owner",
+                "reason": "manual restore password=super-secret-value"
+            }),
         )
         .await;
     assert_eq!(restored.code, ResponseCode::Ok);
     assert_eq!(restored.facts["restored"], json!(false));
+    let v_after = restored.facts["state_version"].as_u64().unwrap();
+    assert!(
+        v_after > v_before,
+        "sysproxy.restore must increment state_version ({v_before} -> {v_after})"
+    );
+
+    let audit = client.call("audit.list", json!({})).await;
+    assert_eq!(audit.code, ResponseCode::Ok);
+    let entries = audit.facts["entries"].as_array().unwrap();
+    let restore_entry = entries
+        .iter()
+        .find(|e| e["stage"] == "sysproxy_restore" && e["state_version"] == json!(v_after))
+        .expect("audit.list must contain sysproxy_restore entry at new state_version");
+    let serialized_entry = serde_json::to_string(restore_entry).unwrap();
+    assert!(
+        !serialized_entry.contains("super-secret-value"),
+        "sysproxy_restore audit entry must redact secrets"
+    );
 
     handle.shutdown().await;
     let _ = std::fs::remove_dir_all(&dir);

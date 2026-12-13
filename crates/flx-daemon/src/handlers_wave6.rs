@@ -124,26 +124,38 @@ pub(crate) async fn handle_sysproxy_restore(
 
     match rt.restore_sysproxy() {
         Ok(restored) => {
-            let st = rt.cp.status().await;
             let snap_path = rt.sysproxy_snapshot_path();
             let snapshot_present = ProxySnapshotFile::new(&snap_path)
                 .load()
                 .ok()
                 .flatten()
                 .is_some();
-            ok_env(
-                catalog,
-                locale_pref,
-                "sysproxy.restore",
-                json!({
-                    "state_version": st.state_version,
-                    "restored": restored,
-                    "snapshot_path": snap_path.display().to_string(),
-                    "snapshot_present": snapshot_present,
-                }),
-                MessageKey::StatusConnected,
-                params(&[("version", &st.state_version.to_string())]),
-            )
+            match rt
+                .cp
+                .record_audited_mutation(
+                    &actor,
+                    "sysproxy_restore",
+                    reason,
+                    format!("restored={restored},snapshot_present={snapshot_present}"),
+                    &ctx,
+                )
+                .await
+            {
+                Ok(state_version) => ok_env(
+                    catalog,
+                    locale_pref,
+                    "sysproxy.restore",
+                    json!({
+                        "state_version": state_version,
+                        "restored": restored,
+                        "snapshot_path": snap_path.display().to_string(),
+                        "snapshot_present": snapshot_present,
+                    }),
+                    MessageKey::StatusConnected,
+                    params(&[("version", &state_version.to_string())]),
+                ),
+                Err(err) => err_env(catalog, locale_pref, "sysproxy.restore", err),
+            }
         }
         Err(err) => err_env(
             catalog,

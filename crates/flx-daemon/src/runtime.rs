@@ -68,10 +68,16 @@ impl DaemonRuntime {
         mixed_addr: SocketAddr,
         service_name: Option<String>,
     ) -> std::io::Result<bool> {
-        let svc = service_name.clone().unwrap_or_else(|| "auto".to_string());
-        let driver = Arc::new(OsSysProxyDriver::live(svc));
+        let explicit_svc = service_name
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty());
+        let driver = Arc::new(OsSysProxyDriver::live(
+            explicit_svc.clone().unwrap_or_else(|| "auto".to_string()),
+        ));
+        let resolved_svc =
+            explicit_svc.or_else(|| driver.probe_live().ok().map(|p| p.service_name));
         let snap_file = ProxySnapshotFile::new(self.sysproxy_snapshot_path());
-        let mut mgr = SysProxyManager::with_snapshot_file(driver, true, snap_file, service_name);
+        let mut mgr = SysProxyManager::with_snapshot_file(driver, true, snap_file, resolved_svc);
         let endpoint = ProxyEndpoint {
             host: mixed_addr.ip().to_string(),
             port: mixed_addr.port(),
@@ -96,8 +102,14 @@ impl DaemonRuntime {
             return mgr.restore();
         }
         let snap_file = ProxySnapshotFile::new(self.sysproxy_snapshot_path());
-        if snap_file.load()?.is_some() {
-            let driver = OsSysProxyDriver::live("auto");
+        if let Some(record) = snap_file.load()? {
+            let svc = record
+                .service_name
+                .as_deref()
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .unwrap_or("auto");
+            let driver = OsSysProxyDriver::live(svc);
             return SysProxyManager::restore_from_snapshot_file(&driver, &snap_file);
         }
         Ok(false)
