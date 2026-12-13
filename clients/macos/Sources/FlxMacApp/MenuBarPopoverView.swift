@@ -133,6 +133,14 @@ struct MenuBarPopoverView: View {
                 }
             }
 
+            // Compact 6-theme switcher (instant apply, zero Save button)
+            MenuBarThemeStripView(
+                viewModel: viewModel,
+                themeController: themeController,
+                localeStore: localeStore,
+                palette: palette
+            )
+
             Rectangle()
                 .fill(palette.borderHairline.swiftUIColor)
                 .frame(height: 1)
@@ -160,6 +168,7 @@ struct MenuBarPopoverView: View {
         .frame(width: 296)
         .background(palette.bgElevated.swiftUIColor)
         .environment(\.layoutDirection, layoutDir)
+        .preferredColorScheme(themeController.preference.preferredColorScheme)
         .onAppear {
             Task { await viewModel.refreshIfChanged() }
         }

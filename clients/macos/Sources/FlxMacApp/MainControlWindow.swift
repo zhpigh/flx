@@ -29,17 +29,9 @@ struct MainControlWindow: View {
         .background(palette.bgCanvas.swiftUIColor)
         .background(WindowZeroFoucHelper(themeController: themeController))
         .environment(\.layoutDirection, layoutDir)
-        .preferredColorScheme(preferredColorScheme)
+        .preferredColorScheme(themeController.preference.preferredColorScheme)
         .onAppear {
             viewModel.startPolling()
-        }
-    }
-
-    private var preferredColorScheme: ColorScheme? {
-        switch themeController.preference {
-        case .system: return nil
-        case .light: return .light
-        case .dark: return .dark
         }
     }
 }

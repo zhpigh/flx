@@ -5,7 +5,7 @@ import SwiftUI
 
 /// Docked 360pt right inspector (never a canvas-blocking overlay drawer; toggled via `Cmd+\`).
 /// Hosts: Nodes switcher, Single-URL route diagnostics waterfall, live Audit log,
-/// and Preferences (tri-state theme + anti-lost searchable Language Popover).
+/// and Preferences (6-mode theme selector + anti-lost searchable Language Popover).
 struct DockedInspectorView: View {
     @ObservedObject var viewModel: AppViewModel
     let palette: FlxThemePalette
@@ -306,41 +306,8 @@ struct DockedInspectorView: View {
 
     private var preferencesContent: some View {
         VStack(alignment: .leading, spacing: 20) {
-            // Tri-state Theme: System / Light / Dark
-            VStack(alignment: .leading, spacing: 8) {
-                Text(viewModel.localeStore.ui("prefs.theme"))
-                    .font(.system(size: 12, weight: .medium))
-                    .foregroundStyle(palette.textSecondary.swiftUIColor)
-
-                HStack(spacing: 2) {
-                    ForEach(ThemePreference.allCases) { pref in
-                        let isSelected = viewModel.themeController.preference == pref
-                        Button {
-                            Task { await viewModel.setThemePreference(pref) }
-                        } label: {
-                            Text(viewModel.localeStore.ui("prefs.theme.\(pref.rawValue)"))
-                                .font(.system(size: 12, weight: isSelected ? .medium : .regular))
-                                .foregroundStyle(
-                                    isSelected
-                                        ? palette.textPrimary.swiftUIColor
-                                        : palette.textSecondary.swiftUIColor
-                                )
-                                .frame(maxWidth: .infinity)
-                                .frame(height: 30)
-                                .background(
-                                    RoundedRectangle(cornerRadius: 7)
-                                        .fill(isSelected ? palette.bgRaised.swiftUIColor : .clear)
-                                )
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
-                .padding(3)
-                .background(
-                    RoundedRectangle(cornerRadius: 9)
-                        .fill(palette.bgSubtle.swiftUIColor)
-                )
-            }
+            // Six-mode Theme: System / Light / Dark / Midnight / Warm Paper / High Contrast
+            InspectorThemeSelectorView(viewModel: viewModel, palette: palette)
 
             // Anti-lost Searchable Global Language Popover trigger
             VStack(alignment: .leading, spacing: 8) {

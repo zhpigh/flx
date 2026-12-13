@@ -31,7 +31,7 @@ public struct StatusSnapshot: Codable, Equatable, Sendable {
     public let mode: RoutingMode
     public let selectedOutbound: String
     public let theme: ThemePreference
-    public let effectiveTheme: EffectiveAppearance
+    public let effectiveTheme: SolidTheme
     public let locale: String
     public let activeLocale: String
     public let fakeIp: Bool

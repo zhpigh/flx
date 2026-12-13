@@ -445,7 +445,7 @@ final class TestUdsServer: @unchecked Sendable {
             mode: mode,
             selectedOutbound: selectedOutbound,
             theme: theme,
-            effectiveTheme: theme == .dark ? .dark : .light,
+            effectiveTheme: theme.resolve(systemAppearance: .light),
             locale: locale,
             activeLocale: locale == "system" ? "en" : locale,
             fakeIp: true,

@@ -114,17 +114,60 @@ public enum RoutingMode: String, Codable, CaseIterable, Equatable, Sendable, Ide
     public var id: String { rawValue }
 }
 
-/// Tri-state theme preference matching `flx_core::ThemeMode`.
-/// Persisted strictly as `system | light | dark`, never overwritten by derived appearance.
+/// Six-mode theme preference matching `design/tokens/tokens.json` (`meta.themeModes`).
+/// Persisted strictly as `system | light | dark | midnight | warm-paper | high-contrast`,
+/// never overwritten by runtime-derived OS appearance.
 public enum ThemePreference: String, Codable, CaseIterable, Equatable, Sendable, Identifiable {
-    case system
-    case light
-    case dark
+    case system = "system"
+    case light = "light"
+    case dark = "dark"
+    case midnight = "midnight"
+    case warmPaper = "warm-paper"
+    case highContrast = "high-contrast"
 
     public var id: String { rawValue }
+
+    /// Resolve to one of the five solid themes without mutating a persisted `.system` preference.
+    public func resolve(systemAppearance: EffectiveAppearance) -> SolidTheme {
+        switch self {
+        case .system:
+            return systemAppearance == .dark ? .dark : .light
+        case .light:
+            return .light
+        case .dark:
+            return .dark
+        case .midnight:
+            return .midnight
+        case .warmPaper:
+            return .warmPaper
+        case .highContrast:
+            return .highContrast
+        }
+    }
 }
 
-/// Runtime-derived appearance matching `flx_core::EffectiveTheme`.
+/// Five concrete solid themes matching `design/tokens/tokens.json` (`meta.solidThemes`).
+public enum SolidTheme: String, Codable, CaseIterable, Equatable, Sendable, Identifiable {
+    case light = "light"
+    case dark = "dark"
+    case midnight = "midnight"
+    case warmPaper = "warm-paper"
+    case highContrast = "high-contrast"
+
+    public var id: String { rawValue }
+
+    /// Underlying light/dark color scheme matching `shared.color.<theme>.colorScheme`.
+    public var colorScheme: EffectiveAppearance {
+        switch self {
+        case .light, .warmPaper:
+            return .light
+        case .dark, .midnight, .highContrast:
+            return .dark
+        }
+    }
+}
+
+/// Runtime-derived OS color scheme (`light | dark`) used for resolving `.system` and native window chrome.
 public enum EffectiveAppearance: String, Codable, Equatable, Sendable {
     case light
     case dark
