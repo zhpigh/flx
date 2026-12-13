@@ -194,7 +194,7 @@ struct PrimaryStageView: View {
         let proto = viewModel.activeOutboundNode?.protocolName.uppercased() ?? "DIRECT"
         let endpoint: String
         if let node = viewModel.activeOutboundNode, !node.server.isEmpty {
-            endpoint = "\(node.server):\(node.port)"
+            endpoint = "\(node.server):\(String(node.port))"
         } else {
             endpoint = "local"
         }
