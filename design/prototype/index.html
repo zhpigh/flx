@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="zh-Hans" dir="ltr" data-theme-mode="system" data-theme="light" data-form-factor="desktop">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="light dark">
+  <title>flx — Design System Prototype</title>
+  <!-- 0ms FOUC Synchronous Theme & Form-Factor Bootstrap (MUST precede all stylesheets and body) -->
+  <script>
+    (function () {
+      var params = {};
+      try {
+        var qs = window.location.search.replace(/^\?/, '').split('&');
+        for (var i = 0; i < qs.length; i += 1) {
+          if (!qs[i]) continue;
+          var pair = qs[i].split('=');
+          params[decodeURIComponent(pair[0])] = decodeURIComponent(pair[1] || '');
+        }
+      } catch (e) {}
+
+      var mode = 'system';
+      if (params.theme === 'system' || params.theme === 'light' || params.theme === 'dark') {
+        mode = params.theme;
+      } else {
+        try {
+          var saved = window.localStorage.getItem('flx.themeMode');
+          if (saved === 'system' || saved === 'light' || saved === 'dark') {
+            mode = saved;
+          }
+        } catch (e) {}
+      }
+
+      var mq = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)');
+      var resolved = mode === 'system' ? (mq && mq.matches ? 'dark' : 'light') : mode;
+      var root = document.documentElement;
+      root.setAttribute('data-theme-mode', mode);
+      root.setAttribute('data-theme', resolved);
+      root.style.colorScheme = resolved;
+
+      var ff = params.ff || 'desktop';
+      if (ff === 'desktop' || ff === 'mobile' || ff === 'tv' || ff === 'router-compact' || ff === 'extension') {
+        root.setAttribute('data-form-factor', ff);
+      }
+      if (params.stage === 'pure') {
+        root.setAttribute('data-stage', 'pure');
+      } else {
+        root.setAttribute('data-stage', 'studio');
+      }
+      if (params.dir === 'rtl' || params.lang === 'ar') {
+        root.setAttribute('dir', 'rtl');
+      }
+    })();
+  </script>
+  <link rel="stylesheet" href="../tokens/tokens.css">
+  <link rel="stylesheet" href="./styles/app.css">
+</head>
+<body>
+  <!-- Quiet Studio Switcher Bar (hidden automatically in ?stage=pure for native viewport capture) -->
+  <header id="flx-studio-bar" class="studio-bar" aria-label="Prototype Workbench">
+    <div class="studio-bar-group">
+      <span class="studio-wordmark">flx</span>
+      <span class="studio-sep" aria-hidden="true"></span>
+      <div id="studio-ff-trigger-slot" class="studio-slot"></div>
+      <div id="studio-theme-slot" class="studio-slot"></div>
+      <div id="studio-lang-trigger-slot" class="studio-slot"></div>
+    </div>
+    <div class="studio-bar-group">
+      <button type="button" id="studio-lease-toggle" class="studio-chip-btn"></button>
+      <button type="button" id="studio-rtl-toggle" class="studio-chip-btn mono">RTL</button>
+    </div>
+  </header>
+
+  <!-- Primary Application Viewport Frame -->
+  <main id="flx-stage-wrap" class="stage-wrap">
+    <div id="flx-app" class="flx-app" role="application" aria-label="flx"></div>
+  </main>
+
+  <!-- Shared Custom Frosted-Glass Popover Host (Zero Native <select>) -->
+  <div id="flx-popover-layer" class="popover-layer" hidden></div>
+
+  <!-- Shared Preferences Modal Host (Strict Flex Scroll Chain) -->
+  <div id="flx-modal-layer" class="modal-layer" hidden></div>
+
+  <script src="./js/icons.js"></script>
+  <script src="./js/i18n.js"></script>
+  <script src="./js/mock-kernel.js"></script>
+  <script src="./js/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,96 @@
+{
+  "timestamp": "2026-12-13T16:27:06.171Z",
+  "allPassed": true,
+  "gates": [
+    {
+      "name": "Gate 1: Zero Emoji Scan",
+      "passed": true,
+      "filesScanned": 11,
+      "violations": []
+    },
+    {
+      "name": "Gate 2: ES2017 Syntax + CSS Logical Properties & Zero-Infinite Scan",
+      "passed": true,
+      "jsFilesScanned": 4,
+      "cssFilesScanned": 2,
+      "jsViolations": [],
+      "cssViolations": []
+    },
+    {
+      "name": "Gate 3: Multi-Form-Factor & Multi-Language Overflow, RTL, Ergonomics & Tri-State Theme",
+      "passed": true,
+      "matrixChecks": 20,
+      "failures": []
+    },
+    {
+      "name": "Gate 4: Behavioral Render-Level i18n Probe",
+      "passed": true,
+      "enCjkCount": 0,
+      "zhVerbatimRendered": true,
+      "failures": []
+    },
+    {
+      "name": "Gate 5: Three-Layer Zero-Flicker Gate",
+      "passed": true,
+      "equivalentFrameMutations": 0,
+      "quiescentActiveAnimations": 0,
+      "darkIdleDiffPercent": "0.0000%",
+      "lightIdleDiffPercent": "0.0000%",
+      "failures": []
+    },
+    {
+      "name": "Gate 6: Real Headless Screenshot Evidence",
+      "passed": true,
+      "totalBytes": 691717,
+      "totalKB": 675.5,
+      "limitKB": 1536,
+      "screenshots": [
+        {
+          "file": "design/evidence/01-desktop-light.png",
+          "viewport": "1440x900",
+          "bytes": 62353
+        },
+        {
+          "file": "design/evidence/02-desktop-dark-inspector-ai-lease.png",
+          "viewport": "1440x900",
+          "bytes": 108024
+        },
+        {
+          "file": "design/evidence/03-desktop-dark-route-diagnostics.png",
+          "viewport": "1440x900",
+          "bytes": 119765
+        },
+        {
+          "file": "design/evidence/04-desktop-light-empty-lease.png",
+          "viewport": "1440x900",
+          "bytes": 59159
+        },
+        {
+          "file": "design/evidence/05-mobile-dark.png",
+          "viewport": "390x844",
+          "bytes": 52006
+        },
+        {
+          "file": "design/evidence/06-tv-10foot-focus.png",
+          "viewport": "1920x1080",
+          "bytes": 92627
+        },
+        {
+          "file": "design/evidence/07-router-compact-800.png",
+          "viewport": "800x640",
+          "bytes": 53342
+        },
+        {
+          "file": "design/evidence/08-extension-360.png",
+          "viewport": "360x520",
+          "bytes": 27755
+        },
+        {
+          "file": "design/evidence/09-desktop-ar-rtl-lang-popover.png",
+          "viewport": "1440x900",
+          "bytes": 116686
+        }
+      ]
+    }
+  ]
+}
