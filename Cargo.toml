@@ -1,0 +1,43 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/flx-i18n",
+    "crates/flx-core",
+    "crates/flx-daemon",
+    "crates/flx-cli",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.85"
+license = "Apache-2.0"
+repository = "https://github.com/zhpigh/flx"
+homepage = "https://github.com/zhpigh/flx"
+authors = ["flx contributors"]
+
+[workspace.dependencies]
+flx-i18n = { path = "crates/flx-i18n" }
+flx-core = { path = "crates/flx-core" }
+flx-daemon = { path = "crates/flx-daemon" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+base64 = "0.22"
+getrandom = "0.3"
+tokio = { version = "1", default-features = false, features = ["rt", "rt-multi-thread", "net", "io-util", "io-std", "sync", "time", "signal", "macros"] }
+clap = { version = "4", default-features = false, features = ["std", "derive", "help", "usage", "error-context"] }
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+missing_debug_implementations = "warn"
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+strip = true
+panic = "abort"
