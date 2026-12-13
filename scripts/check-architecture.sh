@@ -26,8 +26,10 @@ max_lines = int(sys.argv[3])
 ALLOWED_DAG = {
     "flx-i18n": set(),
     "flx-core": {"flx-i18n"},
-    "flx-daemon": {"flx-core", "flx-i18n"},
-    "flx-cli": {"flx-daemon", "flx-core", "flx-i18n"},
+    "flx-proto": {"flx-core", "flx-i18n"},
+    "flx-capture": {"flx-core", "flx-proto", "flx-i18n"},
+    "flx-daemon": {"flx-core", "flx-proto", "flx-capture", "flx-i18n"},
+    "flx-cli": {"flx-daemon", "flx-core", "flx-proto", "flx-capture", "flx-i18n"},
 }
 
 meta = json.loads(metadata_raw)
@@ -84,21 +86,23 @@ run_selftest() {
     trap 'rm -rf "${SELFTEST_TMPDIR:-}"' EXIT
     SELFTEST_TMPDIR="$tmpdir"
 
-    # Valid fixture
+    # Valid 6-crate fixture
     local valid_meta='{
-      "workspace_members": ["id-i18n", "id-core", "id-daemon", "id-cli"],
+      "workspace_members": ["id-i18n", "id-core", "id-proto", "id-capture", "id-daemon", "id-cli"],
       "packages": [
         {"id": "id-i18n", "name": "flx-i18n", "dependencies": []},
         {"id": "id-core", "name": "flx-core", "dependencies": [{"name": "flx-i18n"}]},
-        {"id": "id-daemon", "name": "flx-daemon", "dependencies": [{"name": "flx-core"}, {"name": "flx-i18n"}]},
-        {"id": "id-cli", "name": "flx-cli", "dependencies": [{"name": "flx-daemon"}, {"name": "flx-core"}]}
+        {"id": "id-proto", "name": "flx-proto", "dependencies": [{"name": "flx-core"}, {"name": "flx-i18n"}]},
+        {"id": "id-capture", "name": "flx-capture", "dependencies": [{"name": "flx-core"}, {"name": "flx-proto"}, {"name": "flx-i18n"}]},
+        {"id": "id-daemon", "name": "flx-daemon", "dependencies": [{"name": "flx-core"}, {"name": "flx-proto"}, {"name": "flx-capture"}, {"name": "flx-i18n"}]},
+        {"id": "id-cli", "name": "flx-cli", "dependencies": [{"name": "flx-daemon"}, {"name": "flx-core"}, {"name": "flx-proto"}, {"name": "flx-capture"}, {"name": "flx-i18n"}]}
       ]
     }'
     mkdir -p "$tmpdir/good/src"
     printf 'fn ok() {}\n' > "$tmpdir/good/src/lib.rs"
     run_check "$valid_meta" "$tmpdir/good" "$MAX_LINES" >/dev/null
 
-    # Invalid DAG fixture: flx-core -> flx-daemon (reverse dependency)
+    # Invalid DAG fixture 1: flx-core -> flx-daemon (reverse dependency)
     local bad_dag_meta='{
       "workspace_members": ["id-i18n", "id-core", "id-daemon"],
       "packages": [
@@ -108,7 +112,22 @@ run_selftest() {
       ]
     }'
     if run_check "$bad_dag_meta" "$tmpdir/good" "$MAX_LINES" >/dev/null 2>&1; then
-        echo "FAIL selftest: reverse DAG violation was NOT caught" >&2
+        echo "FAIL selftest: reverse DAG violation (flx-core -> flx-daemon) was NOT caught" >&2
+        exit 1
+    fi
+
+    # Invalid DAG fixture 2: flx-proto -> flx-capture (reverse dependency)
+    local bad_proto_dag='{
+      "workspace_members": ["id-i18n", "id-core", "id-proto", "id-capture"],
+      "packages": [
+        {"id": "id-i18n", "name": "flx-i18n", "dependencies": []},
+        {"id": "id-core", "name": "flx-core", "dependencies": [{"name": "flx-i18n"}]},
+        {"id": "id-proto", "name": "flx-proto", "dependencies": [{"name": "flx-capture"}]},
+        {"id": "id-capture", "name": "flx-capture", "dependencies": [{"name": "flx-proto"}]}
+      ]
+    }'
+    if run_check "$bad_proto_dag" "$tmpdir/good" "$MAX_LINES" >/dev/null 2>&1; then
+        echo "FAIL selftest: reverse DAG violation (flx-proto -> flx-capture) was NOT caught" >&2
         exit 1
     fi
 

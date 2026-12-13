@@ -3,10 +3,13 @@
 pub mod client;
 pub mod handlers;
 mod handlers_ops;
+mod handlers_wave2;
 pub mod protocol;
+pub mod runtime;
 pub mod server;
 
 pub use client::DaemonClient;
-pub use handlers::dispatch_rpc;
+pub use handlers::{dispatch_rpc, dispatch_rpc_with_runtime};
 pub use protocol::{CapabilityToken, RpcRequest, RpcResponse};
+pub use runtime::DaemonRuntime;
 pub use server::{DaemonConfig, DaemonError, DaemonHandle, start_daemon};

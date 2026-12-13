@@ -1,6 +1,7 @@
 use std::collections::BTreeMap;
 use std::fs::{self, OpenOptions};
 use std::io::Write;
+use std::net::SocketAddr;
 use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -15,8 +16,9 @@ use tokio::net::{UnixListener, UnixStream};
 use tokio::sync::oneshot;
 use tokio::task::JoinHandle;
 
-use crate::handlers::dispatch_rpc;
+use crate::handlers::dispatch_rpc_with_runtime;
 use crate::protocol::{CapabilityToken, RpcRequest, RpcResponse};
+use crate::runtime::DaemonRuntime;
 
 #[derive(Debug, Error)]
 pub enum DaemonError {
@@ -34,6 +36,8 @@ pub struct DaemonConfig {
     pub profile_path: Option<PathBuf>,
     pub confirm_window: Duration,
     pub token_ttl: Duration,
+    /// Optional single-port Mixed inbound bind address (e.g. `127.0.0.1:0` or `127.0.0.1:7890`).
+    pub mixed_listen_addr: Option<SocketAddr>,
 }
 
 impl Default for DaemonConfig {
@@ -44,6 +48,7 @@ impl Default for DaemonConfig {
             profile_path: None,
             confirm_window: Duration::from_secs(10),
             token_ttl: Duration::from_secs(24 * 3600),
+            mixed_listen_addr: None,
         }
     }
 }
@@ -55,6 +60,8 @@ pub struct DaemonHandle {
     pub token_file: PathBuf,
     pub token: String,
     pub control_plane: ControlPlane,
+    pub runtime: DaemonRuntime,
+    pub mixed_listen_addr: Option<SocketAddr>,
     shutdown_tx: Option<oneshot::Sender<()>>,
     join: JoinHandle<()>,
 }
@@ -89,6 +96,12 @@ pub async fn start_daemon(config: DaemonConfig) -> Result<DaemonHandle, DaemonEr
     if let Some(path) = config.profile_path.clone() {
         cp.set_profile_path(path).await;
     }
+    let runtime = DaemonRuntime::new(cp.clone());
+    let mixed_listen_addr = if let Some(bind_addr) = config.mixed_listen_addr {
+        Some(runtime.start_mixed_inbound(bind_addr).await?)
+    } else {
+        None
+    };
 
     let token = CapabilityToken::generate(config.token_ttl)?;
     write_restricted_file(&config.token_file, token.as_str())?;
@@ -98,22 +111,28 @@ pub async fn start_daemon(config: DaemonConfig) -> Result<DaemonHandle, DaemonEr
 
     let token_arc = Arc::new(token);
     let token_str = token_arc.as_str().to_string();
-    let cp_clone = cp.clone();
+    let rt_clone = runtime.clone();
     let sock_cleanup = config.socket_path.clone();
     let token_cleanup = config.token_file.clone();
+    let mut version_rx = cp.subscribe_state_version().await;
 
     let (shutdown_tx, mut shutdown_rx) = oneshot::channel::<()>();
     let join = tokio::spawn(async move {
         loop {
             tokio::select! {
                 _ = &mut shutdown_rx => break,
+                changed = version_rx.changed() => {
+                    if changed.is_ok() {
+                        let _ = rt_clone.reconcile_mixed_routing().await;
+                    }
+                }
                 accepted = listener.accept() => {
                     match accepted {
                         Ok((stream, _)) => {
-                            let cp_req = cp_clone.clone();
+                            let rt_req = rt_clone.clone();
                             let tok_req = Arc::clone(&token_arc);
                             tokio::spawn(async move {
-                                let _ = handle_connection(stream, cp_req, tok_req).await;
+                                let _ = handle_connection(stream, rt_req, tok_req).await;
                             });
                         }
                         Err(_) => break,
@@ -122,7 +141,8 @@ pub async fn start_daemon(config: DaemonConfig) -> Result<DaemonHandle, DaemonEr
             }
         }
         drop(listener);
-        let _ = cp_clone.shutdown_isolated_proxies().await;
+        rt_clone.shutdown_mixed().await;
+        let _ = rt_clone.cp.shutdown_isolated_proxies().await;
         let _ = fs::remove_file(&sock_cleanup);
         let _ = fs::remove_file(&token_cleanup);
     });
@@ -132,6 +152,8 @@ pub async fn start_daemon(config: DaemonConfig) -> Result<DaemonHandle, DaemonEr
         token_file: config.token_file,
         token: token_str,
         control_plane: cp,
+        runtime,
+        mixed_listen_addr,
         shutdown_tx: Some(shutdown_tx),
         join,
     })
@@ -152,7 +174,7 @@ fn write_restricted_file(path: &Path, content: &str) -> std::io::Result<()> {
 
 async fn handle_connection(
     stream: UnixStream,
-    cp: ControlPlane,
+    rt: DaemonRuntime,
     token: Arc<CapabilityToken>,
 ) -> std::io::Result<()> {
     let (reader, mut writer) = stream.into_split();
@@ -166,7 +188,7 @@ async fn handle_connection(
             Ok(req) => {
                 let id = req.id.clone();
                 if !token.verify(req.token.as_deref()) {
-                    let catalog = cp.catalog().await;
+                    let catalog = rt.cp.catalog().await;
                     let locale = req.locale.as_deref().unwrap_or("system");
                     let env = ResponseEnvelope::build(
                         &catalog,
@@ -186,12 +208,12 @@ async fn handle_connection(
                     );
                     RpcResponse::from_envelope(id, env)
                 } else {
-                    let env = dispatch_rpc(&cp, &req).await;
+                    let env = dispatch_rpc_with_runtime(&rt, &req).await;
                     RpcResponse::from_envelope(id, env)
                 }
             }
             Err(err) => {
-                let catalog = cp.catalog().await;
+                let catalog = rt.cp.catalog().await;
                 let env = ResponseEnvelope::build(
                     &catalog,
                     "en",
