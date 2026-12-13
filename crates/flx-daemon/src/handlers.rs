@@ -18,6 +18,7 @@ use crate::handlers_wave2::{
 use crate::handlers_wave5::{
     handle_heal_run, handle_mesh_expose, handle_mesh_peers, handle_mesh_status,
 };
+use crate::handlers_wave6::{handle_status, handle_sysproxy_restore, handle_sysproxy_status};
 use crate::protocol::RpcRequest;
 use crate::runtime::DaemonRuntime;
 
@@ -39,17 +40,7 @@ pub async fn dispatch_rpc_with_runtime(rt: &DaemonRuntime, req: &RpcRequest) -> 
     let catalog = cp.catalog().await;
 
     let response = match req.method.as_str() {
-        "status" => ok_env(
-            &catalog,
-            &locale_pref,
-            "status",
-            serde_json::to_value(&status_snapshot).unwrap_or(Value::Null),
-            MessageKey::StatusRunning,
-            params(&[
-                ("mode", status_snapshot.mode.as_str()),
-                ("outbound", &status_snapshot.selected_outbound),
-            ]),
-        ),
+        "status" => handle_status(rt, &catalog, &locale_pref).await,
         "nodes.list" => {
             let nodes = cp.list_nodes().await;
             ok_env(
@@ -123,6 +114,10 @@ pub async fn dispatch_rpc_with_runtime(rt: &DaemonRuntime, req: &RpcRequest) -> 
         "mesh.peers" => handle_mesh_peers(rt, &catalog, &locale_pref).await,
         "mesh.expose" => handle_mesh_expose(rt, &catalog, &locale_pref, &req.params).await,
         "intent.connect" => handle_intent_connect(rt, &catalog, &locale_pref, &req.params).await,
+        "sysproxy.status" => handle_sysproxy_status(rt, &catalog, &locale_pref).await,
+        "sysproxy.restore" => {
+            handle_sysproxy_restore(rt, &catalog, &locale_pref, &req.params).await
+        }
         other => err_env(
             &catalog,
             &locale_pref,

@@ -7,6 +7,7 @@ mod handlers_ops;
 mod handlers_util;
 mod handlers_wave2;
 mod handlers_wave5;
+mod handlers_wave6;
 pub mod protocol;
 pub mod runtime;
 pub mod server;

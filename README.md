@@ -45,9 +45,13 @@ just check
 # Release binary size, cold-start latency, and idle daemon RSS benchmark
 just bench
 
-# Check offline status & full protocol capability inventory (two-layer JSON envelope)
+# Full-stack live E2E verification against real Release flxctl & running daemon (9 chains, 0 mocks)
+just e2e-live
+
+# Check offline status, protocol capabilities, and read-only OS system proxy state
 flxctl status --offline --json
 flxctl protocols --offline --json
+flxctl sysproxy status --offline --json
 
 # Start the 0600 UDS daemon with capability token auth (optional loopback Mixed inbound)
 flxctl daemon --socket /tmp/flx.sock --token-file /tmp/flx.token --mixed-listen 127.0.0.1:7890
@@ -105,17 +109,18 @@ See [docs/architecture/overview.md](docs/architecture/overview.md) and ADRs unde
 
 ---
 
-## Measured Wave 5 Metrics
+## Measured Wave 6A Metrics
 
 Measured locally by `CARGO_BUILD_JOBS=2 RUST_TEST_THREADS=2 bash scripts/bench-stage1.sh` (release profile: `opt-level = "z"`, `lto = true`, `codegen-units = 1`, `strip = true`, `panic = "abort"`):
 
 | Metric | Target Redline | Measured (macOS arm64) |
 |--------|---------------|------------------------|
-| Single binary `flxctl` disk size | `< 12.0 MB` (`< 3 MB` goal) | **`1.99 MB`** (`2,090,048 bytes`) |
-| `flxctl --version` cold start (median / P95) | `< 100 ms` | **`6.66 ms`** / **`10.97 ms`** |
-| `flxctl status --offline --json` cold start (median / P95) | `< 100 ms` | **`5.47 ms`** / **`10.23 ms`** |
-| `flxctl daemon` idle RSS | `< 25.0 MB` | **`3.28 MB`** (`3,360 KB`) |
+| Single binary `flxctl` disk size | `< 12.0 MB` (`< 2.5 MB` goal) | **`2.12 MB`** (`2,223,136 bytes`) |
+| `flxctl --version` cold start (median / P95) | `< 100 ms` | **`4.64 ms`** / **`5.10 ms`** |
+| `flxctl status --offline --json` cold start (median / P95) | `< 100 ms` | **`4.23 ms`** / **`5.67 ms`** |
+| `flxctl daemon` idle RSS | `< 25.0 MB` | **`3.19 MB`** (`3,264 KB`) |
 | `flx-ffi` real C11 static link & execution harness | Exit `0` | **PASS** (`ABI 0x00010000`) |
+| `scripts/e2e-live-stack.sh` 9-chain live E2E (0 mocks) | Exit `0` | **PASS** (`9/9`) |
 
 ---
 

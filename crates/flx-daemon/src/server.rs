@@ -97,6 +97,11 @@ pub async fn start_daemon(config: DaemonConfig) -> Result<DaemonHandle, DaemonEr
         cp.set_profile_path(path).await;
     }
     let runtime = DaemonRuntime::new(cp.clone());
+    if let Some(parent) = config.socket_path.parent()
+        && !parent.as_os_str().is_empty()
+    {
+        runtime.set_sysproxy_snapshot_path(parent.join("sysproxy-snapshot.json"));
+    }
     let mixed_listen_addr = if let Some(bind_addr) = config.mixed_listen_addr {
         Some(runtime.start_mixed_inbound(bind_addr).await?)
     } else {
@@ -141,6 +146,7 @@ pub async fn start_daemon(config: DaemonConfig) -> Result<DaemonHandle, DaemonEr
             }
         }
         drop(listener);
+        let _ = rt_clone.restore_sysproxy();
         rt_clone.shutdown_mixed().await;
         let _ = rt_clone.cp.shutdown_isolated_proxies().await;
         let _ = fs::remove_file(&sock_cleanup);

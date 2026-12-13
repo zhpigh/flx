@@ -44,6 +44,12 @@ pub enum Commands {
         /// Optional Mixed proxy inbound bind address (e.g. `127.0.0.1:7890` or `127.0.0.1:0`)
         #[arg(long)]
         mixed_listen: Option<String>,
+        /// Explicitly configure host OS system proxy with crash-safe 0600 snapshot & auto-restore on exit
+        #[arg(long, default_value_t = false)]
+        sysproxy: bool,
+        /// Optional path for the crash-safe OS system proxy snapshot JSON file
+        #[arg(long)]
+        sysproxy_snapshot: Option<String>,
     },
     /// Show control-plane status
     Status {
@@ -146,6 +152,11 @@ pub enum Commands {
         #[command(subcommand)]
         action: IntentCommands,
     },
+    /// Inspect live OS system proxy state or restore from crash-safe snapshot
+    Sysproxy {
+        #[command(subcommand)]
+        action: SysproxyCommands,
+    },
     /// Run native stdio JSON-RPC 2.0 MCP server (14 tools)
     Mcp {
         /// 2PC confirmation window in ms when running standalone embedded mode
@@ -218,5 +229,27 @@ pub enum IntentCommands {
         actor: String,
         #[arg(long, default_value = "cli intent connect")]
         reason: String,
+    },
+}
+
+#[derive(Debug, Subcommand)]
+pub enum SysproxyCommands {
+    /// Inspect real OS system proxy state (read-only) and snapshot file presence
+    Status {
+        /// Probe host OS directly without connecting to daemon
+        #[arg(long)]
+        offline: bool,
+        /// Optional snapshot file path to inspect when running offline
+        #[arg(long)]
+        snapshot: Option<String>,
+    },
+    /// Restore original OS system proxy settings from active manager or crash-recovery snapshot
+    Restore {
+        /// Restore directly from a snapshot file without requiring a running daemon
+        #[arg(long)]
+        offline: bool,
+        /// Snapshot file path for offline crash-recovery restore
+        #[arg(long)]
+        snapshot: Option<String>,
     },
 }

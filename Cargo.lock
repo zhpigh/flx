@@ -427,6 +427,7 @@ name = "flx-cli"
 version = "0.1.0"
 dependencies = [
  "clap",
+ "flx-capture",
  "flx-core",
  "flx-daemon",
  "flx-i18n",

@@ -119,6 +119,7 @@ pub(crate) async fn handle_inbound_status(
     locale_pref: &str,
 ) -> ResponseEnvelope {
     let st = rt.cp.status().await;
+    let tun_cap = flx_capture::probe_tun_capability();
     let facts = match rt.mixed_status().await {
         Some(ms) => json!({
             "state_version": st.state_version,
@@ -127,6 +128,7 @@ pub(crate) async fn handle_inbound_status(
             "active_connections": ms.active_connections,
             "connections": ms.connections,
             "last_invalidation": ms.last_invalidation,
+            "tun_capability": tun_cap,
         }),
         None => json!({
             "state_version": st.state_version,
@@ -134,6 +136,7 @@ pub(crate) async fn handle_inbound_status(
             "listen_addr": Value::Null,
             "active_connections": 0,
             "connections": [],
+            "tun_capability": tun_cap,
         }),
     };
     ok_env(
