@@ -1,168 +1,74 @@
-//! Real UDP STUN responder and 443-style ChaCha20-Poly1305 encrypted TCP relay.
+//! ChaCha20-Poly1305 encrypted TCP relay client with 64-frame anti-replay & priority control.
+//!
+//! Combines:
+//! - Fresh 4-byte CSPRNG `session_salt` per connection (prevents AEAD nonce reuse on reconnect, L-012)
+//! - Per-`(src_tag, session_salt)` 64-frame sliding `ReplayWindow` checked pre-AEAD, committed post-auth
+//! - Priority `PING`/`PONG` heartbeat RTT probe and AEAD-protected resumable `CONTROL` frames (`FLXC`)
 
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::io::{Error, ErrorKind};
-use std::net::SocketAddr;
-use std::sync::Arc;
-use std::time::Duration;
+use std::net::{IpAddr, Ipv4Addr, SocketAddr};
+use std::time::{Duration, Instant};
 
 use ring::aead::{Aad, CHACHA20_POLY1305, LessSafeKey, Nonce, UnboundKey};
 use serde::{Deserialize, Serialize};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
-use tokio::net::{TcpListener, TcpStream, UdpSocket};
-use tokio::sync::{Mutex, mpsc};
-use tokio::task::JoinHandle;
+use tokio::net::TcpStream;
 use tokio::time::timeout;
 
-use crate::nat::{STUN_BINDING_REQUEST, STUN_BINDING_SUCCESS, StunPacket};
+pub use crate::MeshLinkTruth;
+pub use crate::relay_hub::{
+    CTRL_MAGIC_ACK, CTRL_MAGIC_CONTROL, CTRL_MAGIC_PING, CTRL_MAGIC_PONG,
+    DEFAULT_RESUME_GRACE_SECS, LocalMeshRelay, MAX_RELAY_FRAME_BYTES, RELAY_V2_MAGIC,
+};
+use crate::replay::{ReplayError, ReplayWindow};
+pub use crate::roaming::{LocalStunServer, probe_stun_reflexive_addr};
 
-pub const MAX_RELAY_FRAME_BYTES: usize = 65_536;
+const MAX_REPLAY_WINDOWS: usize = 256;
 
-/// End-state truth for every Mesh link (never claims Verified before real probe receipt).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
-#[serde(rename_all = "snake_case")]
-pub enum MeshLinkTruth {
-    #[default]
-    PendingVerify,
-    Connecting,
-    DirectVerified,
-    RelayedVerified,
-    Degraded,
-    Offline,
-}
-
-/// Real local RFC 5389 UDP STUN Binding responder bound to loopback for E2E NAT traversal tests.
-#[derive(Debug)]
-pub struct LocalStunServer {
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RelayConfig {
     pub listen_addr: SocketAddr,
-    task: JoinHandle<()>,
+    pub resume_grace: Duration,
+    pub data_queue_cap: usize,
+    pub resume_cache_cap: usize,
 }
 
-impl LocalStunServer {
-    pub async fn start_loopback() -> Result<Self, Error> {
-        let sock = UdpSocket::bind("127.0.0.1:0").await?;
-        let listen_addr = sock.local_addr()?;
-        let task = tokio::spawn(async move {
-            let mut buf = [0u8; 1500];
-            while let Ok((n, peer)) = sock.recv_from(&mut buf).await {
-                if let Ok(req) = StunPacket::decode(&buf[..n])
-                    && req.msg_type == STUN_BINDING_REQUEST
-                {
-                    let resp = StunPacket::binding_success(req.transaction_id, peer).encode();
-                    let _ = sock.send_to(&resp, peer).await;
-                }
-            }
-        });
-        Ok(Self { listen_addr, task })
-    }
-
-    pub fn shutdown(self) {
-        self.task.abort();
-    }
-}
-
-/// Send a real RFC 5389 STUN Binding Request over `sock` and return the observed reflexive `SocketAddr`.
-pub async fn probe_stun_reflexive_addr(
-    sock: &UdpSocket,
-    stun_server: SocketAddr,
-    wait: Duration,
-) -> Result<SocketAddr, Error> {
-    let mut tx_id = [0u8; 12];
-    getrandom::fill(&mut tx_id).map_err(|_| Error::other("csprng failure"))?;
-    let req = StunPacket::binding_request(tx_id).encode();
-    sock.send_to(&req, stun_server).await?;
-    let mut buf = [0u8; 1500];
-    let (n, _) = timeout(wait, sock.recv_from(&mut buf))
-        .await
-        .map_err(|_| Error::new(ErrorKind::TimedOut, "STUN probe timed out"))??;
-    let resp = StunPacket::decode(&buf[..n])?;
-    if resp.msg_type != STUN_BINDING_SUCCESS || resp.transaction_id != tx_id {
-        return Err(Error::new(ErrorKind::InvalidData, "mismatched STUN reply"));
-    }
-    resp.xor_mapped_addr.ok_or_else(|| {
-        Error::new(
-            ErrorKind::InvalidData,
-            "STUN reply missing XOR-MAPPED-ADDRESS",
+impl RelayConfig {
+    pub fn loopback() -> Self {
+        Self::new(
+            SocketAddr::new(IpAddr::V4(Ipv4Addr::LOCALHOST), 0),
+            Duration::from_secs(DEFAULT_RESUME_GRACE_SECS),
         )
-    })
-}
-
-/// Real local 443-style TCP encrypted relay forwarding opaque AEAD frames by 8-byte peer tag.
-#[derive(Debug)]
-pub struct LocalMeshRelay {
-    pub listen_addr: SocketAddr,
-    task: JoinHandle<()>,
-}
-
-type PeerTxMap = Arc<Mutex<HashMap<[u8; 8], mpsc::Sender<Vec<u8>>>>>;
-
-impl LocalMeshRelay {
-    pub async fn start_loopback() -> Result<Self, Error> {
-        let listener = TcpListener::bind("127.0.0.1:0").await?;
-        let listen_addr = listener.local_addr()?;
-        let peers: PeerTxMap = Arc::new(Mutex::new(HashMap::new()));
-        let task = tokio::spawn(async move {
-            while let Ok((stream, _)) = listener.accept().await {
-                let peers_clone = Arc::clone(&peers);
-                tokio::spawn(async move {
-                    let _ = handle_relay_client(stream, peers_clone).await;
-                });
-            }
-        });
-        Ok(Self { listen_addr, task })
     }
 
-    pub fn shutdown(self) {
-        self.task.abort();
+    pub fn new(listen_addr: SocketAddr, resume_grace: Duration) -> Self {
+        Self {
+            listen_addr,
+            resume_grace,
+            data_queue_cap: 64,
+            resume_cache_cap: 64,
+        }
     }
 }
 
-async fn handle_relay_client(stream: TcpStream, peers: PeerTxMap) -> Result<(), Error> {
-    let (mut rd, mut wr) = stream.into_split();
-    let mut my_tag = [0u8; 8];
-    rd.read_exact(&mut my_tag).await?;
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RelayStats {
+    pub active_peers: usize,
+    pub dormant_sessions: usize,
+    pub resumed_sessions: u64,
+    pub expired_sessions: u64,
+    pub dropped_slow_frames: u64,
+    pub pongs_sent: u64,
+}
 
-    let (tx, mut rx) = mpsc::channel::<Vec<u8>>(64);
-    peers.lock().await.insert(my_tag, tx);
-
-    let writer = tokio::spawn(async move {
-        while let Some(frame) = rx.recv().await {
-            if wr.write_all(&frame).await.is_err() {
-                break;
-            }
-        }
-    });
-
-    loop {
-        let mut len_buf = [0u8; 4];
-        if rd.read_exact(&mut len_buf).await.is_err() {
-            break;
-        }
-        let body_len = u32::from_be_bytes(len_buf) as usize;
-        if !(28..=MAX_RELAY_FRAME_BYTES).contains(&body_len) {
-            break;
-        }
-        let mut body = vec![0u8; body_len];
-        if rd.read_exact(&mut body).await.is_err() {
-            break;
-        }
-        let mut dst_tag = [0u8; 8];
-        dst_tag.copy_from_slice(&body[0..8]);
-        let mut wire = Vec::with_capacity(4 + body_len);
-        wire.extend_from_slice(&len_buf);
-        wire.extend_from_slice(&body);
-        if let Some(dst_tx) = peers.lock().await.get(&dst_tag).cloned() {
-            let _ = dst_tx.try_send(wire);
-        }
-    }
-
-    peers.lock().await.remove(&my_tag);
-    writer.abort();
-    Ok(())
+enum DecodedWire {
+    Pong([u8; 8]),
+    Data([u8; 8], Vec<u8>),
+    Control([u8; 8], u64, Vec<u8>),
 }
 
 /// Authenticated ChaCha20-Poly1305 client for `LocalMeshRelay`.
-/// Generates a fresh 4-byte CSPRNG `session_salt` per connection to prevent AEAD nonce reuse on reconnect (L-012).
 #[derive(Debug)]
 pub struct MeshRelayClient {
     my_tag: [u8; 8],
@@ -170,6 +76,9 @@ pub struct MeshRelayClient {
     session_salt: [u8; 4],
     stream: TcpStream,
     seq: u64,
+    replay_windows: HashMap<([u8; 8], [u8; 4]), ReplayWindow>,
+    pending_data: VecDeque<([u8; 8], Vec<u8>)>,
+    pending_control: VecDeque<([u8; 8], u64, Vec<u8>)>,
 }
 
 impl MeshRelayClient {
@@ -178,21 +87,67 @@ impl MeshRelayClient {
         my_tag: [u8; 8],
         net_key: [u8; 32],
     ) -> Result<Self, Error> {
+        Self::connect_with_handshake(relay_addr, my_tag, net_key, &my_tag).await
+    }
+
+    /// Connect or resume using SHA-256 `token_hash` (never plaintext token) and `last_acked_seq`.
+    pub async fn connect_v2(
+        relay_addr: SocketAddr,
+        token_hash: [u8; 32],
+        net_key: [u8; 32],
+        last_acked_seq: u64,
+    ) -> Result<Self, Error> {
+        let mut hs = Vec::with_capacity(48);
+        hs.extend_from_slice(&RELAY_V2_MAGIC);
+        hs.extend_from_slice(&token_hash);
+        hs.extend_from_slice(&last_acked_seq.to_be_bytes());
+        Self::connect_with_handshake(relay_addr, copy_arr::<8>(&token_hash[..8]), net_key, &hs)
+            .await
+    }
+
+    async fn connect_with_handshake(
+        relay_addr: SocketAddr,
+        my_tag: [u8; 8],
+        net_key: [u8; 32],
+        handshake: &[u8],
+    ) -> Result<Self, Error> {
         let mut session_salt = [0u8; 4];
         getrandom::fill(&mut session_salt).map_err(|_| Error::other("csprng failure"))?;
         let mut stream = TcpStream::connect(relay_addr).await?;
-        stream.write_all(&my_tag).await?;
+        let _ = stream.set_nodelay(true);
+        stream.write_all(handshake).await?;
         Ok(Self {
             my_tag,
             net_key,
             session_salt,
             stream,
             seq: 1,
+            replay_windows: HashMap::new(),
+            pending_data: VecDeque::new(),
+            pending_control: VecDeque::new(),
         })
+    }
+
+    pub fn my_tag(&self) -> [u8; 8] {
+        self.my_tag
     }
 
     pub fn session_salt(&self) -> [u8; 4] {
         self.session_salt
+    }
+
+    /// Seal a data frame into wire bytes without sending (useful for wire-level replay/reorder tests).
+    pub fn seal_data_wire(
+        &mut self,
+        dst_tag: [u8; 8],
+        plaintext: &[u8],
+    ) -> Result<(u64, Vec<u8>), Error> {
+        let aad = [dst_tag.as_slice(), &self.my_tag].concat();
+        self.seal_wire_with_aad(&aad, plaintext)
+    }
+
+    pub async fn send_raw_wire(&mut self, wire: &[u8]) -> Result<(), Error> {
+        self.stream.write_all(wire).await
     }
 
     pub async fn send_encrypted(
@@ -200,58 +155,132 @@ impl MeshRelayClient {
         dst_tag: [u8; 8],
         plaintext: &[u8],
     ) -> Result<(), Error> {
-        if plaintext.len() > MAX_RELAY_FRAME_BYTES - 64 {
+        let (_, wire) = self.seal_data_wire(dst_tag, plaintext)?;
+        self.stream.write_all(&wire).await
+    }
+
+    /// Send an E2E AEAD-encrypted high-priority resumable control frame (`FLXC`).
+    pub async fn send_control_encrypted(
+        &mut self,
+        dst_tag: [u8; 8],
+        ctrl_seq: u64,
+        plaintext: &[u8],
+    ) -> Result<(), Error> {
+        let seq_b = ctrl_seq.to_be_bytes();
+        let aad = [
+            CTRL_MAGIC_CONTROL.as_slice(),
+            &dst_tag,
+            &seq_b,
+            &self.my_tag,
+        ]
+        .concat();
+        let (_, wire) = self.seal_wire_with_aad(&aad, plaintext)?;
+        self.stream.write_all(&wire).await
+    }
+
+    fn seal_wire_with_aad(
+        &mut self,
+        aad: &[u8],
+        plaintext: &[u8],
+    ) -> Result<(u64, Vec<u8>), Error> {
+        if plaintext.len() > MAX_RELAY_FRAME_BYTES - 80 {
             return Err(Error::new(
                 ErrorKind::InvalidInput,
                 "relay payload too large",
             ));
         }
-        if self.seq == u64::MAX {
-            return Err(Error::other(
-                "relay session nonce counter exhausted; reconnect required",
-            ));
-        }
-        let mut nonce_bytes = [0u8; 12];
-        nonce_bytes[..4].copy_from_slice(&self.session_salt);
-        nonce_bytes[4..12].copy_from_slice(&self.seq.to_be_bytes());
-        self.seq += 1;
-
-        let key = LessSafeKey::new(
-            UnboundKey::new(&CHACHA20_POLY1305, &self.net_key)
-                .map_err(|_| Error::other("aead key error"))?,
-        );
-        let mut aad = [0u8; 16];
-        aad[..8].copy_from_slice(&dst_tag);
-        aad[8..16].copy_from_slice(&self.my_tag);
-        let mut ct = plaintext.to_vec();
-        key.seal_in_place_append_tag(
-            Nonce::assume_unique_for_key(nonce_bytes),
-            Aad::from(&aad),
-            &mut ct,
-        )
-        .map_err(|_| Error::other("aead seal error"))?;
-
-        let body_len = 8usize
-            .checked_add(8)
-            .and_then(|v| v.checked_add(12))
+        let (seq, nonce) = self.next_nonce()?;
+        let ct = self.aead_seal(nonce, aad, plaintext)?;
+        let body_len = aad
+            .len()
+            .checked_add(12)
             .and_then(|v| v.checked_add(ct.len()))
             .ok_or_else(|| Error::new(ErrorKind::InvalidInput, "relay length overflow"))?;
-        let mut wire = Vec::with_capacity(4 + body_len);
-        wire.extend_from_slice(&(body_len as u32).to_be_bytes());
-        wire.extend_from_slice(&dst_tag);
-        wire.extend_from_slice(&self.my_tag);
-        wire.extend_from_slice(&nonce_bytes);
-        wire.extend_from_slice(&ct);
+        let len_b = (body_len as u32).to_be_bytes();
+        Ok((seq, [len_b.as_slice(), aad, &nonce, &ct].concat()))
+    }
+
+    /// Acknowledge control frames up to `acked_seq` so the relay trims its resume cache.
+    pub async fn ack_control(&mut self, acked_seq: u64) -> Result<(), Error> {
+        let wire = [
+            &12u32.to_be_bytes()[..],
+            &CTRL_MAGIC_ACK,
+            &acked_seq.to_be_bytes(),
+        ]
+        .concat();
         self.stream.write_all(&wire).await
     }
 
+    /// Send a priority `PING` on the control channel and measure `PONG` RTT.
+    pub async fn ping(&mut self, wait: Duration) -> Result<Duration, Error> {
+        let mut nonce = [0u8; 8];
+        getrandom::fill(&mut nonce).map_err(|_| Error::other("csprng failure"))?;
+        let started = Instant::now();
+        let wire = [
+            &20u32.to_be_bytes()[..],
+            &CTRL_MAGIC_PING,
+            &nonce,
+            &0u64.to_be_bytes(),
+        ]
+        .concat();
+        self.stream.write_all(&wire).await?;
+
+        let deadline = started + wait;
+        loop {
+            let rem = remaining(deadline, "relay ping timed out")?;
+            match self.read_and_decode_one(rem).await? {
+                DecodedWire::Pong(reply) if reply == nonce => return Ok(started.elapsed()),
+                DecodedWire::Pong(_) => continue,
+                DecodedWire::Data(src, plain) => self.pending_data.push_back((src, plain)),
+                DecodedWire::Control(src, seq, plain) => {
+                    self.pending_control.push_back((src, seq, plain));
+                }
+            }
+        }
+    }
+
     pub async fn recv_encrypted(&mut self, wait: Duration) -> Result<([u8; 8], Vec<u8>), Error> {
+        if let Some(item) = self.pending_data.pop_front() {
+            return Ok(item);
+        }
+        let deadline = Instant::now() + wait;
+        loop {
+            let rem = remaining(deadline, "relay recv timed out")?;
+            match self.read_and_decode_one(rem).await? {
+                DecodedWire::Data(src, plain) => return Ok((src, plain)),
+                DecodedWire::Control(src, seq, plain) => {
+                    self.pending_control.push_back((src, seq, plain));
+                }
+                DecodedWire::Pong(_) => continue,
+            }
+        }
+    }
+
+    pub async fn recv_control_encrypted(
+        &mut self,
+        wait: Duration,
+    ) -> Result<([u8; 8], u64, Vec<u8>), Error> {
+        if let Some(item) = self.pending_control.pop_front() {
+            return Ok(item);
+        }
+        let deadline = Instant::now() + wait;
+        loop {
+            let rem = remaining(deadline, "relay control recv timed out")?;
+            match self.read_and_decode_one(rem).await? {
+                DecodedWire::Control(src, seq, plain) => return Ok((src, seq, plain)),
+                DecodedWire::Data(src, plain) => self.pending_data.push_back((src, plain)),
+                DecodedWire::Pong(_) => continue,
+            }
+        }
+    }
+
+    async fn read_and_decode_one(&mut self, wait: Duration) -> Result<DecodedWire, Error> {
         let mut len_buf = [0u8; 4];
         timeout(wait, self.stream.read_exact(&mut len_buf))
             .await
             .map_err(|_| Error::new(ErrorKind::TimedOut, "relay recv timed out"))??;
         let body_len = u32::from_be_bytes(len_buf) as usize;
-        if !(44..=MAX_RELAY_FRAME_BYTES).contains(&body_len) {
+        if !(20..=MAX_RELAY_FRAME_BYTES).contains(&body_len) {
             return Err(Error::new(
                 ErrorKind::InvalidData,
                 "invalid relay frame length",
@@ -262,28 +291,104 @@ impl MeshRelayClient {
             .await
             .map_err(|_| Error::new(ErrorKind::TimedOut, "relay body timed out"))??;
 
-        let mut dst_tag = [0u8; 8];
-        let mut src_tag = [0u8; 8];
-        let mut nonce_bytes = [0u8; 12];
-        dst_tag.copy_from_slice(&body[0..8]);
-        src_tag.copy_from_slice(&body[8..16]);
-        nonce_bytes.copy_from_slice(&body[16..28]);
+        if body_len == 20 && body[0..4] == CTRL_MAGIC_PONG {
+            return Ok(DecodedWire::Pong(copy_arr::<8>(&body[4..12])));
+        }
+        if body_len >= 56 && body[0..4] == CTRL_MAGIC_CONTROL {
+            let ctrl_seq = u64::from_be_bytes(copy_arr::<8>(&body[12..20]));
+            let src_tag = copy_arr::<8>(&body[20..28]);
+            let nonce = copy_arr::<12>(&body[28..40]);
+            let plain = self.aead_open_with_replay(src_tag, nonce, &body[0..28], &body[40..])?;
+            return Ok(DecodedWire::Control(src_tag, ctrl_seq, plain));
+        }
+        if body_len < 44 {
+            return Err(Error::new(
+                ErrorKind::InvalidData,
+                "invalid relay data frame length",
+            ));
+        }
+        let src_tag = copy_arr::<8>(&body[8..16]);
+        let nonce = copy_arr::<12>(&body[16..28]);
+        let plain = self.aead_open_with_replay(src_tag, nonce, &body[0..16], &body[28..])?;
+        Ok(DecodedWire::Data(src_tag, plain))
+    }
 
-        let key = LessSafeKey::new(
+    fn next_nonce(&mut self) -> Result<(u64, [u8; 12]), Error> {
+        if self.seq == u64::MAX {
+            return Err(Error::other(
+                "relay session nonce counter exhausted; reconnect required",
+            ));
+        }
+        let seq = self.seq;
+        self.seq += 1;
+        let mut nonce_bytes = [0u8; 12];
+        nonce_bytes[..4].copy_from_slice(&self.session_salt);
+        nonce_bytes[4..12].copy_from_slice(&seq.to_be_bytes());
+        Ok((seq, nonce_bytes))
+    }
+
+    fn aead_key(&self) -> Result<LessSafeKey, Error> {
+        Ok(LessSafeKey::new(
             UnboundKey::new(&CHACHA20_POLY1305, &self.net_key)
                 .map_err(|_| Error::other("aead key error"))?,
-        );
-        let mut aad = [0u8; 16];
-        aad[..8].copy_from_slice(&dst_tag);
-        aad[8..16].copy_from_slice(&src_tag);
-        let mut ct = body[28..].to_vec();
-        let plain = key
-            .open_in_place(
-                Nonce::assume_unique_for_key(nonce_bytes),
-                Aad::from(&aad),
-                &mut ct,
-            )
-            .map_err(|_| Error::new(ErrorKind::PermissionDenied, "relay AEAD auth failed"))?;
-        Ok((src_tag, plain.to_vec()))
+        ))
     }
+
+    fn aead_seal(&self, nonce: [u8; 12], aad: &[u8], plaintext: &[u8]) -> Result<Vec<u8>, Error> {
+        let mut ct = plaintext.to_vec();
+        self.aead_key()?
+            .seal_in_place_append_tag(Nonce::assume_unique_for_key(nonce), Aad::from(aad), &mut ct)
+            .map_err(|_| Error::other("aead seal error"))?;
+        Ok(ct)
+    }
+
+    fn aead_open_with_replay(
+        &mut self,
+        src_tag: [u8; 8],
+        nonce: [u8; 12],
+        aad: &[u8],
+        ciphertext: &[u8],
+    ) -> Result<Vec<u8>, Error> {
+        let salt = copy_arr::<4>(&nonce[..4]);
+        let seq = u64::from_be_bytes(copy_arr::<8>(&nonce[4..12]));
+        if let Some(win) = self.replay_windows.get(&(src_tag, salt)) {
+            win.check(seq).map_err(replay_io_error)?;
+        } else if seq == 0 {
+            return Err(replay_io_error(ReplayError::ZeroSequence));
+        }
+
+        let mut ct = ciphertext.to_vec();
+        let plain = self
+            .aead_key()?
+            .open_in_place(Nonce::assume_unique_for_key(nonce), Aad::from(aad), &mut ct)
+            .map_err(|_| Error::new(ErrorKind::PermissionDenied, "relay AEAD auth failed"))?
+            .to_vec();
+
+        if self.replay_windows.len() >= MAX_REPLAY_WINDOWS
+            && !self.replay_windows.contains_key(&(src_tag, salt))
+        {
+            self.replay_windows.clear();
+        }
+        self.replay_windows
+            .entry((src_tag, salt))
+            .or_default()
+            .commit(seq);
+        Ok(plain)
+    }
+}
+
+fn copy_arr<const N: usize>(slice: &[u8]) -> [u8; N] {
+    let mut out = [0u8; N];
+    out.copy_from_slice(&slice[..N]);
+    out
+}
+
+fn remaining(deadline: Instant, msg: &'static str) -> Result<Duration, Error> {
+    deadline
+        .checked_duration_since(Instant::now())
+        .ok_or_else(|| Error::new(ErrorKind::TimedOut, msg))
+}
+
+fn replay_io_error(err: ReplayError) -> Error {
+    Error::new(ErrorKind::PermissionDenied, err.to_string())
 }

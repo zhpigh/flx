@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 use tokio::net::UdpSocket;
 use tokio::time::timeout;
 
-use crate::nat::DiscoFrame;
+use crate::nat::{DiscoFrame, STUN_BINDING_REQUEST, STUN_BINDING_SUCCESS, StunPacket};
 
 /// ISP UDP QoS throttle detector (monitors UDP loss ratio & throughput floor).
 #[derive(Debug, Clone)]
@@ -185,4 +185,60 @@ pub async fn probe_direct_disco(
             "unexpected Disco reply frame",
         )),
     }
+}
+
+/// Real local RFC 5389 UDP STUN Binding responder bound to loopback for E2E NAT traversal tests.
+#[derive(Debug)]
+pub struct LocalStunServer {
+    pub listen_addr: SocketAddr,
+    task: tokio::task::JoinHandle<()>,
+}
+
+impl LocalStunServer {
+    pub async fn start_loopback() -> Result<Self, Error> {
+        let sock = UdpSocket::bind("127.0.0.1:0").await?;
+        let listen_addr = sock.local_addr()?;
+        let task = tokio::spawn(async move {
+            let mut buf = [0u8; 1500];
+            while let Ok((n, peer)) = sock.recv_from(&mut buf).await {
+                if let Ok(req) = StunPacket::decode(&buf[..n])
+                    && req.msg_type == STUN_BINDING_REQUEST
+                {
+                    let resp = StunPacket::binding_success(req.transaction_id, peer).encode();
+                    let _ = sock.send_to(&resp, peer).await;
+                }
+            }
+        });
+        Ok(Self { listen_addr, task })
+    }
+
+    pub fn shutdown(self) {
+        self.task.abort();
+    }
+}
+
+/// Send a real RFC 5389 STUN Binding Request over `sock` and return the observed reflexive `SocketAddr`.
+pub async fn probe_stun_reflexive_addr(
+    sock: &UdpSocket,
+    stun_server: SocketAddr,
+    wait: Duration,
+) -> Result<SocketAddr, Error> {
+    let mut tx_id = [0u8; 12];
+    getrandom::fill(&mut tx_id).map_err(|_| Error::other("csprng failure"))?;
+    let req = StunPacket::binding_request(tx_id).encode();
+    sock.send_to(&req, stun_server).await?;
+    let mut buf = [0u8; 1500];
+    let (n, _) = timeout(wait, sock.recv_from(&mut buf))
+        .await
+        .map_err(|_| Error::new(ErrorKind::TimedOut, "STUN probe timed out"))??;
+    let resp = StunPacket::decode(&buf[..n])?;
+    if resp.msg_type != STUN_BINDING_SUCCESS || resp.transaction_id != tx_id {
+        return Err(Error::new(ErrorKind::InvalidData, "mismatched STUN reply"));
+    }
+    resp.xor_mapped_addr.ok_or_else(|| {
+        Error::new(
+            ErrorKind::InvalidData,
+            "STUN reply missing XOR-MAPPED-ADDRESS",
+        )
+    })
 }

@@ -431,6 +431,7 @@ dependencies = [
  "flx-core",
  "flx-daemon",
  "flx-i18n",
+ "flx-mesh",
  "flx-proto",
  "serde",
  "serde_json",
@@ -506,6 +507,7 @@ dependencies = [
 name = "flx-mesh"
 version = "0.1.0"
 dependencies = [
+ "base64",
  "blake3",
  "flx-core",
  "flx-i18n",

@@ -11,10 +11,13 @@
 
 pub mod identity;
 pub mod nat;
+pub mod pairing;
 pub mod peer_drop;
 pub mod primitives;
 pub mod qos;
 pub mod relay;
+pub mod relay_hub;
+pub mod replay;
 pub mod roaming;
 
 use std::collections::BTreeMap;
@@ -32,6 +35,11 @@ pub use nat::{
     DiscoFrame, IceCandidate, IceCandidateKind, NatPortMapping, NatPortMappingProto, StunPacket,
     rank_ice_candidates,
 };
+pub use pairing::{
+    CreatedPairing, DEFAULT_PAIRING_TOKEN_BYTES, MAX_PAIRING_TTL_SECS, MIN_PAIRING_TOKEN_BYTES,
+    PairingError, PairingTokenRecord, ParsedPairing, RelayTokenRegistry, create_pairing_uri,
+    hash_routing_token, parse_pairing_uri, validate_relay_url,
+};
 pub use peer_drop::{PeerDropConfig, PeerDropReceipt, peer_drop_recv, peer_drop_send};
 pub use primitives::{
     ExitNodeConfig, HIGH_RISK_DEFAULT_DENIED_PORTS, InboundPeerContext, MobileCompanionConfig,
@@ -40,9 +48,24 @@ pub use primitives::{
 };
 pub use qos::{QosPacket, QosPacketScheduler, QosSchedulerStats};
 pub use relay::{
-    LocalMeshRelay, LocalStunServer, MeshLinkTruth, MeshRelayClient, probe_stun_reflexive_addr,
+    LocalMeshRelay, LocalStunServer, MeshRelayClient, RelayConfig, RelayStats,
+    probe_stun_reflexive_addr,
 };
+pub use replay::{REPLAY_WINDOW_BITS, ReplayError, ReplayWindow};
 pub use roaming::{LinkSwitchDebouncer, LinkSwitchEvent, UdpQosMonitor, probe_direct_disco};
+
+/// End-state truth for every Mesh link (never claims Verified before real probe receipt).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum MeshLinkTruth {
+    #[default]
+    PendingVerify,
+    Connecting,
+    DirectVerified,
+    RelayedVerified,
+    Degraded,
+    Offline,
+}
 
 /// Live record of a discovered or configured Mesh peer (never reports Verified before probe receipt).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

@@ -15,6 +15,7 @@ workspace = true
 flx-core.workspace = true
 flx-proto.workspace = true
 flx-i18n.workspace = true
+base64.workspace = true
 blake3.workspace = true
 getrandom.workspace = true
 ring.workspace = true
