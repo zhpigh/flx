@@ -4,7 +4,9 @@ members = [
     "crates/flx-i18n",
     "crates/flx-core",
     "crates/flx-proto",
+    "crates/flx-mesh",
     "crates/flx-capture",
+    "crates/flx-heal",
     "crates/flx-daemon",
     "crates/flx-cli",
     "crates/flx-ffi",
@@ -23,7 +25,9 @@ authors = ["flx contributors"]
 flx-i18n = { path = "crates/flx-i18n" }
 flx-core = { path = "crates/flx-core" }
 flx-proto = { path = "crates/flx-proto" }
+flx-mesh = { path = "crates/flx-mesh" }
 flx-capture = { path = "crates/flx-capture" }
+flx-heal = { path = "crates/flx-heal" }
 flx-daemon = { path = "crates/flx-daemon" }
 flx-ffi = { path = "crates/flx-ffi" }
 serde = { version = "1", features = ["derive"] }

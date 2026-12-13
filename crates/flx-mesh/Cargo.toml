@@ -1,0 +1,25 @@
+[package]
+name = "flx-mesh"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+description = "Zero-config decentralized P2P mesh engine for flx (sovereign Ed25519 identity, STUN/ICE/443 relay, QoS anti-HoL, PeerDrop, PortExposureAcl)"
+
+[lints]
+workspace = true
+
+[dependencies]
+flx-core.workspace = true
+flx-proto.workspace = true
+flx-i18n.workspace = true
+blake3.workspace = true
+getrandom.workspace = true
+ring.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
