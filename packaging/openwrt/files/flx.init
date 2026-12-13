@@ -1,0 +1,57 @@
+#!/bin/sh /etc/rc.common
+# SPDX-License-Identifier: Apache-2.0
+# OpenWrt procd init script for flx (/etc/init.d/flx).
+
+START=95
+STOP=15
+USE_PROCD=1
+
+PROG="/usr/bin/flxctl"
+PROFILE_FILE="/etc/flx/profile.json"
+SOCK_FILE="/var/run/flx/flx.sock"
+TOKEN_FILE="/var/run/flx/flx.token"
+
+start_service() {
+    local enabled locale confirm_ms
+
+    config_load flx
+    config_get_bool enabled main enabled 1
+    [ "$enabled" -eq 1 ] || return 0
+
+    config_get locale main locale "system"
+    config_get confirm_ms main confirm_ms "10000"
+
+    mkdir -p /var/run/flx /etc/flx
+    chmod 0700 /var/run/flx
+
+    # Flags aligned strictly with `crates/flx-cli/src/args.rs`:
+    #   global: --socket, --token-file, --locale
+    #   daemon: --profile, --confirm-ms
+    # Static router WebUI files live in /www/flx (served by uhttpd) and TProxy
+    # rules live in /usr/share/nftables.d/table-post/99-flx-tproxy.nft.
+    procd_open_instance "flx"
+    procd_set_param command "$PROG" \
+        --socket "$SOCK_FILE" \
+        --token-file "$TOKEN_FILE" \
+        --locale "$locale" \
+        daemon \
+        --profile "$PROFILE_FILE" \
+        --confirm-ms "$confirm_ms"
+    procd_set_param respawn 3600 5 5
+    procd_set_param stdout 1
+    procd_set_param stderr 1
+    procd_set_param limits nofile="65535 65535"
+    procd_close_instance
+}
+
+service_triggers() {
+    procd_add_reload_trigger "flx"
+}
+
+reload_service() {
+    stop
+    start
+    if [ -x /etc/init.d/firewall ]; then
+        /etc/init.d/firewall reload >/dev/null 2>&1 || true
+    fi
+}

@@ -1,0 +1,18 @@
+# SPDX-License-Identifier: Apache-2.0
+# OpenWrt fw4 nftables table-post include (/usr/share/nftables.d/table-post/99-flx-tproxy.nft).
+
+chain flx_tproxy_prerouting {
+    type filter hook prerouting priority mangle; policy accept;
+
+    # Bypass outbound flx packets marked with 0x1 to prevent self-loop
+    meta mark 0x1 return
+
+    # Intercept Fake-IP 198.18.0.0/15 traffic into flx TProxy port 10810
+    ip daddr 198.18.0.0/15 meta l4proto { tcp, udp } tproxy ip to :10810 meta mark set 0x100 accept
+
+    # Bypass local LAN and multicast destinations
+    ip daddr { 10.0.0.0/8, 127.0.0.0/8, 169.254.0.0/16, 172.16.0.0/12, 192.168.0.0/16, 224.0.0.0/4 } return
+    ip6 daddr { ::1/128, fc00::/7, fe80::/10, ff00::/8 } return
+
+    meta l4proto { tcp, udp } tproxy to :10810 meta mark set 0x100 accept
+}
