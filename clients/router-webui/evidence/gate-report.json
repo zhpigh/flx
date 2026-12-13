@@ -1,0 +1,107 @@
+{
+  "suite": "flx-router-webui",
+  "passed": true,
+  "gates": {
+    "g1": {
+      "passed": true,
+      "totalRawBytes": 112188,
+      "totalRawKb": 109.56,
+      "totalGzipBytes": 26830,
+      "totalGzipKb": 26.2,
+      "limitKb": 300,
+      "breakdown": [
+        {
+          "file": "app.js",
+          "rawBytes": 50020,
+          "gzipBytes": 10368
+        },
+        {
+          "file": "i18n.js",
+          "rawBytes": 27964,
+          "gzipBytes": 7837
+        },
+        {
+          "file": "index.html",
+          "rawBytes": 2285,
+          "gzipBytes": 948
+        },
+        {
+          "file": "qr.js",
+          "rawBytes": 6257,
+          "gzipBytes": 2135
+        },
+        {
+          "file": "rpc.js",
+          "rawBytes": 4100,
+          "gzipBytes": 1442
+        },
+        {
+          "file": "styles.css",
+          "rawBytes": 21562,
+          "gzipBytes": 4100
+        }
+      ]
+    },
+    "g2": {
+      "passed": true,
+      "filesScanned": 6,
+      "emojiViolations": [],
+      "jsViolations": [],
+      "cssViolations": [],
+      "cdnViolations": []
+    },
+    "g3": {
+      "passed": true,
+      "matrixChecks": 8,
+      "minCoreWidthAt800": 752,
+      "failures": []
+    },
+    "g4": {
+      "passed": true,
+      "quietRedundantFullFetches": 0,
+      "diagStagesVerified": 4,
+      "lanQrRendered": true,
+      "failures": []
+    },
+    "g5": {
+      "passed": true,
+      "enCjkCount": 0,
+      "failures": []
+    },
+    "g6": {
+      "passed": true,
+      "mutationsOnEquivalentUpdate": 0,
+      "runningAnimationsAtRest": 0,
+      "idleDiff3sDarkPct": 0,
+      "idleDiff3sLightPct": 0,
+      "failures": []
+    },
+    "g7": {
+      "passed": true,
+      "totalBytes": 286889,
+      "totalKb": 280.2,
+      "screenshots": [
+        {
+          "file": "01-router-800-dark-de.png",
+          "bytes": 52601
+        },
+        {
+          "file": "02-router-800-light-zh-empty-lease.png",
+          "bytes": 50138
+        },
+        {
+          "file": "03-router-1280-dark-en-diagnostics.png",
+          "bytes": 56053
+        },
+        {
+          "file": "04-router-800-dark-ar-rtl-lang-popover.png",
+          "bytes": 68914
+        },
+        {
+          "file": "05-router-800-dark-lan-push.png",
+          "bytes": 59183
+        }
+      ]
+    }
+  }
+}

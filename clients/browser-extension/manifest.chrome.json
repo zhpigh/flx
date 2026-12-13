@@ -1,0 +1,32 @@
+{
+  "manifest_version": 3,
+  "name": "flx",
+  "short_name": "flx",
+  "version": "0.2.0",
+  "description": "Shared Human & AI network infrastructure companion for Chrome and Edge. Bridges local flx-daemon with graceful standalone proxy fallback.",
+  "icons": {
+    "128": "icons/icon-128.svg"
+  },
+  "action": {
+    "default_title": "flx",
+    "default_popup": "popup/popup.html",
+    "default_icon": {
+      "128": "icons/icon-128.svg"
+    }
+  },
+  "background": {
+    "service_worker": "src/background.js"
+  },
+  "permissions": [
+    "proxy",
+    "contextMenus",
+    "storage",
+    "nativeMessaging",
+    "tabs"
+  ],
+  "host_permissions": [
+    "http://127.0.0.1/*",
+    "http://localhost/*"
+  ],
+  "minimum_chrome_version": "110"
+}

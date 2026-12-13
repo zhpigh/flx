@@ -1,0 +1,311 @@
+/*
+ * flx Browser Extension — Dual-Mode Daemon JSON-RPC 2.0 Adapter
+ * Aligns 1:1 with crates/flx-daemon/src/protocol.rs & handlers.rs:
+ *   Request:  { jsonrpc: "2.0", id, method, params, token, locale }
+ *   Response: { jsonrpc: "2.0", id, result: ResponseEnvelope }
+ *   Envelope: { ok, code, step_id, retryable, facts, active_locale, direction, message_key, params, message, next_action, diagnostic }
+ *
+ * Dual-Mode Architecture:
+ *   1. Linked Mode (Primary): Native Messaging ("com.flx.daemon") or Local Loopback HTTP JSON-RPC with Capability Token.
+ *   2. Standalone Lite Mode (Fallback): Graceful degradation when daemon is unreachable, managing native browser HTTP/SOCKS5 proxy.
+ *
+ * Strict ES2017: zero nullish coalescing and zero optional chaining.
+ */
+(function (root) {
+  'use strict';
+
+  var NATIVE_HOST_NAME = 'com.flx.daemon';
+  var DEFAULT_RPC_URL = 'http://127.0.0.1:9099/rpc';
+
+  function parseEnvelope(rawResponse) {
+    if (!rawResponse || typeof rawResponse !== 'object') {
+      return {
+        ok: false,
+        code: 'INTERNAL_ERROR',
+        step_id: 'rpc.parse',
+        retryable: true,
+        facts: {},
+        active_locale: 'en',
+        direction: 'ltr',
+        message_key: 'err.internal',
+        params: {},
+        message: 'Invalid RPC response envelope',
+        next_action: null,
+        diagnostic: 'empty response'
+      };
+    }
+    var env = rawResponse.result && typeof rawResponse.result === 'object'
+      ? rawResponse.result
+      : rawResponse;
+
+    return {
+      ok: Boolean(env.ok),
+      code: typeof env.code === 'string' ? env.code : (env.ok ? 'OK' : 'INTERNAL_ERROR'),
+      step_id: typeof env.step_id === 'string' ? env.step_id : null,
+      retryable: Boolean(env.retryable),
+      facts: env.facts && typeof env.facts === 'object' ? env.facts : {},
+      active_locale: typeof env.active_locale === 'string' ? env.active_locale : 'en',
+      direction: env.direction === 'rtl' ? 'rtl' : 'ltr',
+      message_key: typeof env.message_key === 'string' ? env.message_key : '',
+      params: env.params && typeof env.params === 'object' ? env.params : {},
+      message: env.message !== undefined ? env.message : '',
+      next_action: env.next_action !== undefined ? env.next_action : null,
+      diagnostic: env.diagnostic !== undefined ? env.diagnostic : null
+    };
+  }
+
+  function makeUnreachableEnvelope(locale, endpoint, detail) {
+    return {
+      ok: false,
+      code: 'DAEMON_UNREACHABLE',
+      step_id: 'transport',
+      retryable: true,
+      facts: { endpoint: endpoint || DEFAULT_RPC_URL },
+      active_locale: locale || 'en',
+      direction: locale === 'ar' ? 'rtl' : 'ltr',
+      message_key: 'err.daemon_unreachable',
+      params: { socket: endpoint || DEFAULT_RPC_URL },
+      message: '',
+      next_action: null,
+      diagnostic: detail || 'daemon unreachable'
+    };
+  }
+
+  function createRpcClient(options) {
+    var opts = options || {};
+    var config = {
+      rpcUrl: opts.rpcUrl || DEFAULT_RPC_URL,
+      token: opts.token || '',
+      locale: opts.locale || 'system',
+      transport: opts.transport || 'auto',
+      timeoutMs: typeof opts.timeoutMs === 'number' ? opts.timeoutMs : 2500,
+      fetchImpl: opts.fetchImpl || (typeof fetch === 'function' ? fetch.bind(root) : null),
+      nativeSender: opts.nativeSender || null
+    };
+    var nextId = 1;
+    var mode = 'linked';
+    var lastStateVersion = -1;
+
+    function configure(next) {
+      if (!next) return;
+      if (typeof next.rpcUrl === 'string' && next.rpcUrl) config.rpcUrl = next.rpcUrl;
+      if (typeof next.token === 'string') config.token = next.token;
+      if (typeof next.locale === 'string' && next.locale) config.locale = next.locale;
+      if (typeof next.transport === 'string') config.transport = next.transport;
+    }
+
+    function sendNative(payload) {
+      if (typeof config.nativeSender === 'function') {
+        return Promise.resolve(config.nativeSender(NATIVE_HOST_NAME, payload));
+      }
+      var extApi = (typeof browser !== 'undefined' && browser.runtime && browser.runtime.sendNativeMessage)
+        ? browser
+        : ((typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.sendNativeMessage) ? chrome : null);
+
+      if (!extApi) {
+        return Promise.reject(new Error('nativeMessaging unavailable'));
+      }
+      return new Promise(function (resolve, reject) {
+        try {
+          var maybePromise = extApi.runtime.sendNativeMessage(NATIVE_HOST_NAME, payload, function (resp) {
+            var lastErr = extApi.runtime && extApi.runtime.lastError;
+            if (lastErr) {
+              reject(new Error(lastErr.message || 'native messaging error'));
+              return;
+            }
+            resolve(resp);
+          });
+          if (maybePromise && typeof maybePromise.then === 'function') {
+            maybePromise.then(resolve, reject);
+          }
+        } catch (err) {
+          reject(err);
+        }
+      });
+    }
+
+    function sendLoopbackHttp(payload) {
+      if (!config.fetchImpl) {
+        return Promise.reject(new Error('fetch unavailable'));
+      }
+      var controller = typeof AbortController === 'function' ? new AbortController() : null;
+      var timer = null;
+      if (controller) {
+        timer = setTimeout(function () {
+          try { controller.abort(); } catch (e) {}
+        }, config.timeoutMs);
+      }
+      var headers = { 'Content-Type': 'application/json' };
+      if (config.token) {
+        headers['X-Flx-Token'] = config.token;
+      }
+      var fetchOpts = {
+        method: 'POST',
+        headers: headers,
+        body: JSON.stringify(payload)
+      };
+      if (controller) {
+        fetchOpts.signal = controller.signal;
+      }
+      return config.fetchImpl(config.rpcUrl, fetchOpts)
+        .then(function (resp) {
+          if (timer) clearTimeout(timer);
+          if (!resp.ok) {
+            return resp.json().catch(function () {
+              throw new Error('HTTP ' + resp.status);
+            });
+          }
+          return resp.json();
+        })
+        .catch(function (err) {
+          if (timer) clearTimeout(timer);
+          throw err;
+        });
+    }
+
+    function call(method, params, overrideLocale) {
+      var reqLocale = overrideLocale || config.locale || 'system';
+      var payload = {
+        jsonrpc: '2.0',
+        id: nextId,
+        method: method,
+        params: params || {},
+        locale: reqLocale
+      };
+      nextId += 1;
+      if (config.token) {
+        payload.token = config.token;
+      }
+
+      var attempt;
+      if (config.transport === 'native') {
+        attempt = sendNative(payload);
+      } else if (config.transport === 'http') {
+        attempt = sendLoopbackHttp(payload);
+      } else {
+        attempt = sendLoopbackHttp(payload).catch(function () {
+          return sendNative(payload);
+        });
+      }
+
+      return attempt.then(function (raw) {
+        var env = parseEnvelope(raw);
+        mode = 'linked';
+        if (env.facts && typeof env.facts.state_version === 'number') {
+          lastStateVersion = env.facts.state_version;
+        }
+        return env;
+      }).catch(function (err) {
+        mode = 'lite';
+        return makeUnreachableEnvelope(reqLocale, config.rpcUrl, err && err.message ? err.message : 'unreachable');
+      });
+    }
+
+    function getStatus(locale) {
+      return call('status', {}, locale);
+    }
+
+    function listNodes(locale) {
+      return call('nodes.list', {}, locale);
+    }
+
+    function listLeases(locale) {
+      return call('lease.list', {}, locale);
+    }
+
+    function listIsolatedProxies(locale) {
+      return call('isolated_proxy.list', {}, locale);
+    }
+
+    function setMode(nextMode, reason, locale) {
+      return call('mode.set', {
+        mode: nextMode,
+        actor_kind: 'human',
+        actor_id: 'browser-ext',
+        reason: reason || 'browser extension mode switch'
+      }, locale);
+    }
+
+    function selectNode(outbound, reason, locale) {
+      return call('node.select', {
+        outbound: outbound,
+        actor_kind: 'human',
+        actor_id: 'browser-ext',
+        reason: reason || 'browser extension exit selection'
+      }, locale);
+    }
+
+    function addTempDomainRule(domain, outbound, ttlSecs, reason, locale) {
+      return call('lease.add', {
+        expr: { type: 'domain_suffix', value: domain },
+        outbound: outbound,
+        ttl_secs: typeof ttlSecs === 'number' ? ttlSecs : 900,
+        actor_kind: 'human',
+        actor_id: 'browser-ext',
+        reason: reason || 'browser context menu temp split rule'
+      }, locale);
+    }
+
+    function humanPreempt(reason, locale) {
+      return call('human.preempt', {
+        actor_id: 'browser-ext-owner',
+        reason: reason || 'human preempt from browser extension'
+      }, locale);
+    }
+
+    function setPreferences(theme, prefLocale, locale) {
+      var p = {
+        actor_kind: 'human',
+        actor_id: 'browser-ext',
+        reason: 'extension preference update'
+      };
+      if (theme) p.theme = theme;
+      if (prefLocale) p.locale = prefLocale;
+      return call('preferences.set', p, locale);
+    }
+
+    function diagnose(url, timeoutMs, locale) {
+      return call('diagnose', {
+        url: url,
+        timeout_ms: typeof timeoutMs === 'number' ? timeoutMs : 2000
+      }, locale);
+    }
+
+    return {
+      configure: configure,
+      call: call,
+      getStatus: getStatus,
+      listNodes: listNodes,
+      listLeases: listLeases,
+      listIsolatedProxies: listIsolatedProxies,
+      setMode: setMode,
+      selectNode: selectNode,
+      addTempDomainRule: addTempDomainRule,
+      humanPreempt: humanPreempt,
+      setPreferences: setPreferences,
+      diagnose: diagnose,
+      getMode: function () { return mode; },
+      getLastStateVersion: function () { return lastStateVersion; },
+      getConfig: function () {
+        return {
+          rpcUrl: config.rpcUrl,
+          hasToken: Boolean(config.token),
+          locale: config.locale,
+          transport: config.transport
+        };
+      }
+    };
+  }
+
+  var api = {
+    NATIVE_HOST_NAME: NATIVE_HOST_NAME,
+    DEFAULT_RPC_URL: DEFAULT_RPC_URL,
+    parseEnvelope: parseEnvelope,
+    createRpcClient: createRpcClient
+  };
+
+  if (typeof module !== 'undefined' && module.exports) {
+    module.exports = api;
+  }
+  root.FlxExtRpc = api;
+})(typeof window !== 'undefined' ? window : globalThis);

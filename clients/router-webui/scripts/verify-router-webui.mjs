@@ -1,0 +1,942 @@
+#!/usr/bin/env node
+/**
+ * flx Router 800px Lightweight Web Console Automated Verification Suite
+ * Zero external dependencies: Node built-ins + real local HTTP JSON-RPC 2.0 mock daemon + Headless Chrome CDP.
+ *
+ * Gates:
+ *   1. Footprint Gate: Raw < 300 KB & Gzip < 300 KB (target gzip < 40 KB)
+ *   2. Static Gate: Zero Emoji, ES2017 (zero ?? / ?.), 100% Logical CSS, Zero infinite, Zero global * theme transition, Zero external CDN
+ *   3. Multi-Viewport (800x640 & 1280x800) & Multi-Language (zh-Hans, en, de, ar RTL) Overflow, Core Width >= 520px, RTL Tech Isolation, Tri-State Atomic Theme & Language Popover
+ *   4. Live JSON-RPC Operations & Monotonic state_version Quiet-Period Zero-Redundant-Fetch Gate
+ *   5. Behavioral Render-Level i18n Probe (en 0 CJK, zh-Hans verbatim backend envelope)
+ *   6. Three-Layer Zero-Flicker Gate (MutationObserver === 0, 0 running animations, 3s idle pixel diff === 0.0000%)
+ *   7. Screenshot Evidence (clients/router-webui/evidence/, total < 500 KB)
+ */
+
+import fs from 'node:fs';
+import path from 'node:path';
+import http from 'node:http';
+import zlib from 'node:zlib';
+import os from 'node:os';
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const WEBUI_DIR = path.resolve(__dirname, '..');
+const PUBLIC_DIR = path.join(WEBUI_DIR, 'public');
+const EVIDENCE_DIR = path.join(WEBUI_DIR, 'evidence');
+
+const CHROME_CANDIDATES = [
+  process.env.CHROME_PATH,
+  '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+  '/Applications/Chromium.app/Contents/MacOS/Chromium',
+  '/usr/bin/google-chrome',
+  '/usr/bin/chromium',
+  '/usr/bin/chromium-browser'
+].filter(Boolean);
+
+function findChrome() {
+  for (const p of CHROME_CANDIDATES) {
+    if (fs.existsSync(p)) return p;
+  }
+  throw new Error('Headless Chrome/Chromium binary not found. Set CHROME_PATH.');
+}
+
+function sleep(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function walkFiles(dir, exts) {
+  const out = [];
+  if (!fs.existsSync(dir)) return out;
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    if (entry.name.startsWith('.') || entry.name === 'evidence') continue;
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) out.push(...walkFiles(full, exts));
+    else if (!exts || exts.includes(path.extname(entry.name).toLowerCase())) out.push(full);
+  }
+  return out;
+}
+
+/* ==========================================================================
+   Pure Node PNG Decoder & Pixel Diff
+   ========================================================================== */
+
+function paethPredictor(a, b, c) {
+  const p = a + b - c;
+  const pa = Math.abs(p - a);
+  const pb = Math.abs(p - b);
+  const pc = Math.abs(p - c);
+  if (pa <= pb && pa <= pc) return a;
+  if (pb <= pc) return b;
+  return c;
+}
+
+function decodePngToRgba(buf) {
+  const sig = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
+  if (!buf.subarray(0, 8).equals(sig)) throw new Error('Invalid PNG signature');
+  let offset = 8;
+  let width = 0;
+  let height = 0;
+  let colorType = 0;
+  const idatChunks = [];
+  while (offset < buf.length) {
+    const length = buf.readUInt32BE(offset);
+    const type = buf.subarray(offset + 4, offset + 8).toString('ascii');
+    const data = buf.subarray(offset + 8, offset + 8 + length);
+    offset += 12 + length;
+    if (type === 'IHDR') {
+      width = data.readUInt32BE(0);
+      height = data.readUInt32BE(4);
+      colorType = data[9];
+    } else if (type === 'IDAT') {
+      idatChunks.push(data);
+    } else if (type === 'IEND') {
+      break;
+    }
+  }
+  const bpp = colorType === 6 ? 4 : 3;
+  const stride = width * bpp;
+  const raw = zlib.inflateSync(Buffer.concat(idatChunks));
+  const recon = Buffer.alloc(height * stride);
+  let inPos = 0;
+  for (let y = 0; y < height; y += 1) {
+    const filter = raw[inPos++];
+    const rowStart = y * stride;
+    for (let x = 0; x < stride; x += 1) {
+      const byte = raw[inPos++];
+      const a = x >= bpp ? recon[rowStart + x - bpp] : 0;
+      const b = y > 0 ? recon[rowStart - stride + x] : 0;
+      const c = (x >= bpp && y > 0) ? recon[rowStart - stride + x - bpp] : 0;
+      let val = byte;
+      if (filter === 1) val = (byte + a) & 0xff;
+      else if (filter === 2) val = (byte + b) & 0xff;
+      else if (filter === 3) val = (byte + ((a + b) >> 1)) & 0xff;
+      else if (filter === 4) val = (byte + paethPredictor(a, b, c)) & 0xff;
+      recon[rowStart + x] = val;
+    }
+  }
+  return { width, height, bpp, data: recon };
+}
+
+function diffPngBuffers(bufA, bufB) {
+  const a = decodePngToRgba(bufA);
+  const b = decodePngToRgba(bufB);
+  if (a.width !== b.width || a.height !== b.height || a.bpp !== b.bpp) {
+    return { totalPixels: a.width * a.height, diffPixels: a.width * a.height, diffRatio: 1 };
+  }
+  const totalPixels = a.width * a.height;
+  let diffPixels = 0;
+  for (let i = 0; i < a.data.length; i += a.bpp) {
+    for (let k = 0; k < a.bpp; k += 1) {
+      if (a.data[i + k] !== b.data[i + k]) {
+        diffPixels += 1;
+        break;
+      }
+    }
+  }
+  return { totalPixels, diffPixels, diffRatio: totalPixels > 0 ? diffPixels / totalPixels : 0 };
+}
+
+/* ==========================================================================
+   Real Local HTTP Static + Mock flx-daemon JSON-RPC 2.0 Server
+   ========================================================================== */
+
+const CAPABILITY_TOKEN = 'flx-router-cap-token';
+
+function startTestServer() {
+  const daemonState = {
+    state_version: 12,
+    mode: 'rule',
+    selected_outbound: 'jp-tokyo-01',
+    theme: 'system',
+    effective_theme: 'dark',
+    locale: 'zh-Hans',
+    active_locale: 'zh-Hans',
+    fake_ip: true,
+    sniffing: true,
+    kill_switch: true,
+    nodes: [
+      { name: 'direct', protocol: 'direct', server: '', port: 0, transport_options: {} },
+      { name: 'reject', protocol: 'reject', server: '', port: 0, transport_options: {} },
+      { name: 'jp-tokyo-01', protocol: 'vless', server: 'jp.flx.example', port: 443, transport_options: { rtt_ms: '38' } },
+      { name: 'sg-edge-01', protocol: 'vless', server: 'sg.flx.example', port: 443, transport_options: { rtt_ms: '49' } },
+      { name: 'us-sanjose-01', protocol: 'hysteria2', server: 'us.flx.example', port: 443, transport_options: { rtt_ms: '112' } },
+      { name: 'de-fra-01', protocol: 'wireguard', server: 'de.flx.example', port: 51820, transport_options: { rtt_ms: '146' } }
+    ],
+    leases: [
+      {
+        lease_id: 'lease-201',
+        rule: { id: 'lease-201', expr: { type: 'domain_suffix', value: 'anthropic.com' }, outbound: 'jp-tokyo-01' },
+        actor_id: 'ai:claude-code-agent',
+        reason: 'scoped api verification',
+        created_at_ms: Date.now() - 40000,
+        expires_at_ms: Date.now() + 860000
+      }
+    ],
+    proxies: [
+      {
+        proxy_id: 'px-10809',
+        listen_addr: '127.0.0.1:10809',
+        outbound: 'jp-tokyo-01',
+        actor_id: 'ai:claude-code-agent',
+        reason: 'isolated agent session',
+        expires_at_ms: Date.now() + 860000
+      }
+    ],
+    audit: [
+      {
+        seq: 1,
+        state_version: 12,
+        timestamp_ms: Date.now() - 20000,
+        stage: 'isolated_proxy.create',
+        code: 'OK',
+        elapsed_ms: 4,
+        actor_id: 'ai:claude-code-agent',
+        reason: 'isolated agent session',
+        snapshot_id: 'snap-11',
+        message_key: 'audit.isolated_proxy_created',
+        params: { proxy_id: 'px-10809' }
+      }
+    ]
+  };
+
+  const MIME = {
+    '.html': 'text/html; charset=utf-8',
+    '.css': 'text/css; charset=utf-8',
+    '.js': 'application/javascript; charset=utf-8',
+    '.json': 'application/json; charset=utf-8',
+    '.svg': 'image/svg+xml'
+  };
+
+  function makeEnv(locale, ok, code, stepId, facts, msgKey, msgParams, message, nextAction) {
+    const loc = locale && locale !== 'system' ? locale : 'en';
+    return {
+      ok,
+      code,
+      step_id: stepId,
+      retryable: false,
+      facts,
+      active_locale: loc,
+      direction: loc === 'ar' ? 'rtl' : 'ltr',
+      message_key: msgKey,
+      params: msgParams || {},
+      message,
+      next_action: nextAction || null,
+      diagnostic: null
+    };
+  }
+
+  function statusMsg(loc) {
+    if (loc === 'zh-Hans') return `控制平面运行中，当前模式为 ${daemonState.mode}，主出站为 ${daemonState.selected_outbound}。`;
+    if (loc === 'de') return `Steuerebene aktiv im Modus ${daemonState.mode} \u00fcber ${daemonState.selected_outbound}.`;
+    if (loc === 'ar') return `\u0627\u0644\u062e\u062f\u0645\u0629 \u0646\u0634\u0637\u0629 \u0641\u064a \u0648\u0636\u0639 ${daemonState.mode} \u0639\u0628\u0631 ${daemonState.selected_outbound}.`;
+    return `Control plane is running in ${daemonState.mode} mode via ${daemonState.selected_outbound}.`;
+  }
+
+  function handleRpc(reqObj) {
+    const loc = reqObj.locale && reqObj.locale !== 'system' ? reqObj.locale : daemonState.active_locale;
+    if (reqObj.token !== CAPABILITY_TOKEN) {
+      return {
+        jsonrpc: '2.0',
+        id: reqObj.id,
+        result: makeEnv(loc, false, 'UNAUTHORIZED', 'auth', {}, 'err.unauthorized', {}, 'Unauthorized')
+      };
+    }
+
+    const m = reqObj.method;
+    const p = reqObj.params || {};
+    let result;
+    if (m === 'status') {
+      result = makeEnv(
+        loc, true, 'OK', 'status',
+        {
+          state_version: daemonState.state_version,
+          mode: daemonState.mode,
+          selected_outbound: daemonState.selected_outbound,
+          theme: daemonState.theme,
+          effective_theme: daemonState.effective_theme,
+          locale: daemonState.locale,
+          active_locale: loc,
+          fake_ip: daemonState.fake_ip,
+          sniffing: daemonState.sniffing,
+          kill_switch: daemonState.kill_switch,
+          node_count: daemonState.nodes.length,
+          active_leases: daemonState.leases.length,
+          active_isolated_proxies: daemonState.proxies.length
+        },
+        'status.running',
+        { mode: daemonState.mode, outbound: daemonState.selected_outbound },
+        statusMsg(loc)
+      );
+    } else if (m === 'nodes.list') {
+      result = makeEnv(loc, true, 'OK', 'nodes.list', { state_version: daemonState.state_version, nodes: daemonState.nodes }, 'status.connected', {}, 'ok');
+    } else if (m === 'lease.list') {
+      result = makeEnv(loc, true, 'OK', 'lease.list', { state_version: daemonState.state_version, leases: daemonState.leases }, 'status.connected', {}, 'ok');
+    } else if (m === 'isolated_proxy.list') {
+      result = makeEnv(loc, true, 'OK', 'isolated_proxy.list', { state_version: daemonState.state_version, proxies: daemonState.proxies }, 'status.connected', {}, 'ok');
+    } else if (m === 'audit.list') {
+      result = makeEnv(loc, true, 'OK', 'audit.list', { state_version: daemonState.state_version, entries: daemonState.audit }, 'status.connected', {}, 'ok');
+    } else if (m === 'mode.set') {
+      daemonState.mode = p.mode || 'rule';
+      daemonState.state_version += 1;
+      daemonState.audit.push({ seq: daemonState.audit.length + 1, state_version: daemonState.state_version, timestamp_ms: Date.now(), stage: 'mode.set', code: 'OK', elapsed_ms: 2, actor_id: 'human:router-ui', reason: p.reason || 'mode switch', message_key: 'audit.mode_switch_confirmed', params: {} });
+      result = makeEnv(loc, true, 'OK', 'mode.set', { state_version: daemonState.state_version, committed: true }, 'audit.mode_switch_confirmed', { mode: daemonState.mode }, `Mode set to ${daemonState.mode}.`);
+    } else if (m === 'node.select') {
+      daemonState.selected_outbound = p.outbound || 'jp-tokyo-01';
+      daemonState.state_version += 1;
+      result = makeEnv(loc, true, 'OK', 'node.select', { state_version: daemonState.state_version, committed: true }, 'audit.node_selected', { outbound: daemonState.selected_outbound }, `Selected ${daemonState.selected_outbound}.`);
+    } else if (m === 'nodes.import') {
+      daemonState.nodes.push({ name: 'hk-imported-01', protocol: 'vless', server: 'hk.flx.example', port: 443, transport_options: { rtt_ms: '26' } });
+      daemonState.state_version += 1;
+      result = makeEnv(loc, true, 'OK', 'nodes.import', { state_version: daemonState.state_version, imported: 1, names: ['hk-imported-01'] }, 'audit.node_imported', { count: '1' }, loc === 'zh-Hans' ? '已导入 1 个出站节点。' : 'Imported 1 outbound node.');
+    } else if (m === 'diagnose') {
+      const target = p.url || 'https://api.anthropic.com';
+      let host = 'api.anthropic.com';
+      try { host = new URL(target).hostname; } catch {}
+      const report = {
+        url: target,
+        host,
+        port: 443,
+        fake_ip: '198.18.0.42',
+        matched_rule: 'rule:ai-apis',
+        selected_outbound: daemonState.selected_outbound,
+        outbound_protocol: 'vless',
+        outcome: 'HEALTHY',
+        probe_ok: true,
+        latency_ms: 38,
+        steps: [
+          { step_id: 'fake_ip_map', ok: true, detail: { key: 'diag.fake_ip_map', params: { host, fake_ip: '198.18.0.42' }, localized: loc === 'zh-Hans' ? `已为域名 ${host} 分配虚拟地址 198.18.0.42。` : `Mapped domain ${host} to Fake-IP 198.18.0.42.` } },
+          { step_id: 'rule_match', ok: true, detail: { key: 'diag.rule_match', params: { rule: 'rule:ai-apis', outbound: daemonState.selected_outbound }, localized: loc === 'zh-Hans' ? `命中分流规则 rule:ai-apis，流量导向出站 ${daemonState.selected_outbound}。` : `Matched rule rule:ai-apis directing traffic to ${daemonState.selected_outbound}.` } },
+          { step_id: 'outbound_select', ok: true, detail: { key: 'diag.outbound_select', params: { outbound: daemonState.selected_outbound, protocol: 'vless' }, localized: loc === 'zh-Hans' ? `已选择出站 ${daemonState.selected_outbound}（协议 vless）。` : `Selected outbound ${daemonState.selected_outbound} (vless).` } },
+          { step_id: 'tcp_probe', ok: true, detail: { key: 'diag.tcp_probe_ok', params: { target: `${host}:443`, latency_ms: '38' }, localized: loc === 'zh-Hans' ? `已成功连通 ${host}:443，耗时 38 毫秒。` : `Reached ${host}:443 in 38 ms.` } }
+        ],
+        advice: { key: 'diag.advice.direct_ok', params: { outbound: daemonState.selected_outbound }, localized: loc === 'zh-Hans' ? `经由 ${daemonState.selected_outbound} 的连接状态正常。` : `Connection is healthy through ${daemonState.selected_outbound}.` }
+      };
+      result = makeEnv(loc, true, 'OK', 'diagnose', report, report.advice.key, report.advice.params, report.advice.localized);
+    } else if (m === 'human.preempt') {
+      const cnt = daemonState.leases.length + daemonState.proxies.length;
+      daemonState.leases = [];
+      daemonState.proxies = [];
+      daemonState.state_version += 1;
+      result = makeEnv(loc, true, 'OK', 'human.preempt', { state_version: daemonState.state_version, preempted: cnt }, 'audit.human_preemption', { count: String(cnt) }, `Preempted ${cnt} leases.`);
+    } else if (m === 'rollback') {
+      daemonState.mode = 'rule';
+      daemonState.selected_outbound = 'jp-tokyo-01';
+      daemonState.state_version += 1;
+      result = makeEnv(loc, true, 'ROLLBACK_TRIGGERED', 'rollback', { state_version: daemonState.state_version, snapshot_id: 'snap-11', mode: 'rule', selected_outbound: 'jp-tokyo-01' }, 'audit.manual_rollback', { snapshot_id: 'snap-11' }, 'Rolled back to snap-11.');
+    } else if (m === 'preferences.set') {
+      if (p.theme) daemonState.theme = p.theme;
+      if (p.locale) daemonState.locale = p.locale;
+      result = makeEnv(loc, true, 'OK', 'preferences.set', { state_version: daemonState.state_version, theme: daemonState.theme, locale: daemonState.locale, active_locale: loc }, 'audit.preferences_updated', {}, 'Updated preferences.');
+    } else {
+      result = makeEnv(loc, false, 'NOT_FOUND', 'rpc.dispatch', {}, 'err.not_found', { resource: m }, `Not found: ${m}`);
+    }
+
+    return { jsonrpc: '2.0', id: reqObj.id, result };
+  }
+
+  return new Promise((resolve, reject) => {
+    const server = http.createServer((req, res) => {
+      const urlPath = (req.url || '/').split('?')[0];
+      if (req.method === 'POST' && urlPath === '/rpc') {
+        let body = '';
+        req.on('data', (c) => { body += c.toString(); });
+        req.on('end', () => {
+          try {
+            const resp = handleRpc(JSON.parse(body));
+            res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+            res.end(JSON.stringify(resp));
+          } catch (e) {
+            res.writeHead(400, { 'Content-Type': 'application/json' });
+            res.end(JSON.stringify({ error: e.message }));
+          }
+        });
+        return;
+      }
+      const safeRel = path.normalize(urlPath).replace(/^(\.\.(\/|\\|$))+/, '');
+      const fullPath = path.join(PUBLIC_DIR, safeRel === '/' ? 'index.html' : safeRel);
+      if (!fullPath.startsWith(PUBLIC_DIR) || !fs.existsSync(fullPath) || fs.statSync(fullPath).isDirectory()) {
+        res.writeHead(404);
+        res.end('Not found');
+        return;
+      }
+      const ext = path.extname(fullPath).toLowerCase();
+      res.writeHead(200, { 'Content-Type': MIME[ext] || 'application/octet-stream' });
+      fs.createReadStream(fullPath).pipe(res);
+    });
+    server.on('error', reject);
+    server.listen(0, '127.0.0.1', () => {
+      const addr = server.address();
+      resolve({ server, daemonState, baseUrl: `http://127.0.0.1:${addr.port}`, rpcUrl: `http://127.0.0.1:${addr.port}/rpc` });
+    });
+  });
+}
+
+/* ==========================================================================
+   Headless Chrome CDP Client
+   ========================================================================== */
+
+class CdpClient {
+  constructor(wsUrl) {
+    this.wsUrl = wsUrl;
+    this.nextId = 1;
+    this.pending = new Map();
+    this.eventWaiters = [];
+  }
+  connect() {
+    return new Promise((resolve, reject) => {
+      this.ws = new WebSocket(this.wsUrl);
+      this.ws.addEventListener('open', () => resolve());
+      this.ws.addEventListener('error', (err) => reject(err));
+      this.ws.addEventListener('message', (ev) => {
+        const msg = JSON.parse(String(ev.data));
+        if (msg.id && this.pending.has(msg.id)) {
+          const { resolve: res, reject: rej } = this.pending.get(msg.id);
+          this.pending.delete(msg.id);
+          if (msg.error) rej(new Error(`CDP error ${msg.error.code}: ${msg.error.message}`));
+          else res(msg.result);
+        } else if (msg.method) {
+          for (let i = this.eventWaiters.length - 1; i >= 0; i -= 1) {
+            const w = this.eventWaiters[i];
+            if (w.method === msg.method && (!w.sessionId || w.sessionId === msg.sessionId)) {
+              this.eventWaiters.splice(i, 1);
+              w.resolve(msg.params);
+            }
+          }
+        }
+      });
+    });
+  }
+  send(method, params = {}, sessionId = undefined) {
+    const id = this.nextId++;
+    const payload = { id, method, params };
+    if (sessionId) payload.sessionId = sessionId;
+    return new Promise((resolve, reject) => {
+      this.pending.set(id, { resolve, reject });
+      this.ws.send(JSON.stringify(payload));
+    });
+  }
+  waitEvent(method, sessionId, timeoutMs = 10000) {
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error(`CDP timeout: ${method}`)), timeoutMs);
+      this.eventWaiters.push({ method, sessionId, resolve: (params) => { clearTimeout(timer); resolve(params); } });
+    });
+  }
+  close() { if (this.ws) { try { this.ws.close(); } catch {} } }
+}
+
+async function launchChrome() {
+  const chromeBin = findChrome();
+  const userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'flx-router-verify-'));
+  const proc = spawn(chromeBin, [
+    '--headless=new',
+    '--disable-gpu',
+    '--no-first-run',
+    '--no-default-browser-check',
+    '--disable-extensions',
+    '--disable-background-networking',
+    '--disable-sync',
+    '--hide-scrollbars',
+    '--mute-audio',
+    `--user-data-dir=${userDataDir}`,
+    '--remote-debugging-port=0',
+    'about:blank'
+  ], { stdio: ['ignore', 'pipe', 'pipe'] });
+
+  const wsUrl = await new Promise((resolve, reject) => {
+    let stderr = '';
+    const timer = setTimeout(() => { proc.kill('SIGKILL'); reject(new Error(`Chrome timeout: ${stderr}`)); }, 12000);
+    proc.stderr.on('data', (chunk) => {
+      stderr += chunk.toString();
+      const m = stderr.match(/ws:\/\/127\.0\.0\.1:\d+\/devtools\/browser\/[^\s]+/);
+      if (m) { clearTimeout(timer); resolve(m[0]); }
+    });
+    proc.on('exit', (code) => { clearTimeout(timer); reject(new Error(`Chrome exited (${code}): ${stderr}`)); });
+  });
+
+  const cdp = new CdpClient(wsUrl);
+  await cdp.connect();
+  const { targetId } = await cdp.send('Target.createTarget', { url: 'about:blank' });
+  const { sessionId } = await cdp.send('Target.attachToTarget', { targetId, flatten: true });
+  await cdp.send('Page.enable', {}, sessionId);
+  await cdp.send('Runtime.enable', {}, sessionId);
+
+  return {
+    async setViewport(width, height) {
+      await cdp.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false }, sessionId);
+    },
+    async emulateColorScheme(scheme) {
+      await cdp.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: scheme }] }, sessionId);
+    },
+    async navigate(url) {
+      const done = cdp.waitEvent('Page.loadEventFired', sessionId, 12000);
+      await cdp.send('Page.navigate', { url }, sessionId);
+      await done;
+      await sleep(240);
+    },
+    async evalJs(expression) {
+      const res = await cdp.send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true }, sessionId);
+      if (res.exceptionDetails) {
+        const msg = res.exceptionDetails.exception ? res.exceptionDetails.exception.description : res.exceptionDetails.text;
+        throw new Error(`Page eval error: ${msg}`);
+      }
+      return res.result ? res.result.value : undefined;
+    },
+    async screenshotPng() {
+      const res = await cdp.send('Page.captureScreenshot', { format: 'png', fromSurface: true }, sessionId);
+      return Buffer.from(res.data, 'base64');
+    },
+    async close() {
+      cdp.close();
+      proc.kill('SIGTERM');
+      await sleep(180);
+      if (!proc.killed) proc.kill('SIGKILL');
+      try { fs.rmSync(userDataDir, { recursive: true, force: true }); } catch {}
+    }
+  };
+}
+
+/* ==========================================================================
+   Gate 1 — Bundle Size Gate (< 300 KB Raw & Gzip)
+   ========================================================================== */
+
+function runGate1BundleSize() {
+  const files = walkFiles(PUBLIC_DIR);
+  let totalRaw = 0;
+  let totalGzip = 0;
+  const breakdown = [];
+  for (const file of files) {
+    const raw = fs.readFileSync(file);
+    const gz = zlib.gzipSync(raw, { level: 9 });
+    totalRaw += raw.length;
+    totalGzip += gz.length;
+    breakdown.push({
+      file: path.relative(PUBLIC_DIR, file),
+      rawBytes: raw.length,
+      gzipBytes: gz.length
+    });
+  }
+  const passed = totalRaw < 300 * 1024 && totalGzip < 300 * 1024;
+  return {
+    passed,
+    totalRawBytes: totalRaw,
+    totalRawKb: Number((totalRaw / 1024).toFixed(2)),
+    totalGzipBytes: totalGzip,
+    totalGzipKb: Number((totalGzip / 1024).toFixed(2)),
+    limitKb: 300,
+    breakdown
+  };
+}
+
+/* ==========================================================================
+   Gate 2 — Static Gate (Zero Emoji, ES2017, 100% Logical CSS, Zero CDN)
+   ========================================================================== */
+
+function stripJsCommentsAndStrings(src) {
+  let out = '';
+  let i = 0;
+  const n = src.length;
+  while (i < n) {
+    const ch = src[i];
+    const next = src[i + 1];
+    if (ch === '/' && next === '/') {
+      while (i < n && src[i] !== '\n') i += 1;
+    } else if (ch === '/' && next === '*') {
+      i += 2;
+      while (i < n && !(src[i] === '*' && src[i + 1] === '/')) {
+        if (src[i] === '\n') out += '\n';
+        i += 1;
+      }
+      i += 2;
+    } else if (ch === '\'' || ch === '"' || ch === '`') {
+      const q = ch;
+      out += ' ';
+      i += 1;
+      while (i < n && src[i] !== q) {
+        if (src[i] === '\\') i += 2;
+        else { if (src[i] === '\n') out += '\n'; i += 1; }
+      }
+      i += 1;
+    } else {
+      out += ch;
+      i += 1;
+    }
+  }
+  return out;
+}
+
+function runGate2Static() {
+  const allFiles = walkFiles(PUBLIC_DIR, ['.html', '.css', '.js', '.json', '.svg']);
+  const emojiRe = /[\p{Extended_Pictographic}\u{1F1E6}-\u{1F1FF}\u{FE0F}]/gu;
+  const emojiViolations = [];
+  const cdnViolations = [];
+
+  for (const file of allFiles) {
+    const content = fs.readFileSync(file, 'utf8');
+    const lines = content.split('\n');
+    for (let i = 0; i < lines.length; i += 1) {
+      const m = lines[i].match(emojiRe);
+      if (m) emojiViolations.push({ file: path.relative(WEBUI_DIR, file), line: i + 1, chars: m });
+    }
+    if (path.extname(file) === '.html' && /(?:src|href)\s*=\s*["']https?:\/\//i.test(content)) {
+      cdnViolations.push({ file: path.relative(WEBUI_DIR, file), detail: 'External CDN link forbidden' });
+    }
+  }
+
+  const jsFiles = walkFiles(PUBLIC_DIR, ['.js']);
+  const jsViolations = [];
+  for (const file of jsFiles) {
+    const stripped = stripJsCommentsAndStrings(fs.readFileSync(file, 'utf8'));
+    const lines = stripped.split('\n');
+    for (let i = 0; i < lines.length; i += 1) {
+      if (lines[i].includes('??') || lines[i].includes('?.')) {
+        jsViolations.push({ file: path.relative(WEBUI_DIR, file), line: i + 1, snippet: lines[i].trim() });
+      }
+    }
+  }
+
+  const cssFiles = walkFiles(PUBLIC_DIR, ['.css']);
+  const physicalRe = /(?:^|[;{\s])(margin-left|margin-right|padding-left|padding-right|border-left|border-right|left|right)\s*:/i;
+  const infiniteRe = /\binfinite\b/i;
+  const cssViolations = [];
+  for (const file of cssFiles) {
+    const src = fs.readFileSync(file, 'utf8');
+    const lines = src.split('\n');
+    for (let i = 0; i < lines.length; i += 1) {
+      const trimmed = lines[i].trim();
+      if (trimmed.startsWith('/*') || trimmed.startsWith('*')) continue;
+      if (physicalRe.test(lines[i])) {
+        cssViolations.push({ type: 'physical-css', file: path.relative(WEBUI_DIR, file), line: i + 1, snippet: trimmed });
+      }
+      if (infiniteRe.test(lines[i])) {
+        cssViolations.push({ type: 'infinite-animation', file: path.relative(WEBUI_DIR, file), line: i + 1, snippet: trimmed });
+      }
+    }
+    if (/\*\s*\{[^}]*transition\s*:[^}]*(background|color)/i.test(src)) {
+      cssViolations.push({ type: 'global-theme-transition', file: path.relative(WEBUI_DIR, file), line: 1 });
+    }
+  }
+
+  return {
+    passed: emojiViolations.length === 0 && jsViolations.length === 0 && cssViolations.length === 0 && cdnViolations.length === 0,
+    filesScanned: allFiles.length,
+    emojiViolations,
+    jsViolations,
+    cssViolations,
+    cdnViolations
+  };
+}
+
+/* ==========================================================================
+   Main Runner
+   ========================================================================== */
+
+async function main() {
+  fs.mkdirSync(EVIDENCE_DIR, { recursive: true });
+  const srv = await startTestServer();
+  let browser;
+  try {
+    const g1 = runGate1BundleSize();
+    const g2 = runGate2Static();
+
+    browser = await launchChrome();
+    const encTok = encodeURIComponent(CAPABILITY_TOKEN);
+
+    /* Gate 3 — Multi-Viewport (800x640 & 1280x800) & Multi-Language Matrix, Core Net Width >= 520px, Tri-State Atomic Theme & Language Popover */
+    const viewports = [
+      { label: 'router-800', width: 800, height: 640 },
+      { label: 'desktop-1280', width: 1280, height: 800 }
+    ];
+    const locales = ['zh-Hans', 'en', 'de', 'ar'];
+    const layoutFailures = [];
+    let minCoreWidthAt800 = Infinity;
+
+    for (const vp of viewports) {
+      await browser.setViewport(vp.width, vp.height);
+      for (const loc of locales) {
+        await browser.emulateColorScheme('dark');
+        await browser.navigate(`${srv.baseUrl}/?lang=${loc}&theme=dark&token=${encTok}`);
+        const metrics = await browser.evalJs(`(() => {
+          const doc = document.documentElement;
+          const body = document.body;
+          const core = document.getElementById('flx-router-core');
+          const nav = document.querySelector('.router-nav');
+          const selects = document.querySelectorAll('select').length;
+          const techEls = Array.from(document.querySelectorAll('[data-tech-field="1"]'));
+          const badTech = [];
+          for (const el of techEls) {
+            const st = getComputedStyle(el);
+            if (st.display === 'none' || el.offsetParent === null) continue;
+            if (el.getAttribute('dir') !== 'ltr' || st.unicodeBidi !== 'isolate') {
+              badTech.push({ text: el.textContent, dir: el.getAttribute('dir'), bidi: st.unicodeBidi });
+            }
+          }
+          return {
+            scrollWidth: doc.scrollWidth,
+            clientWidth: doc.clientWidth,
+            bodyScrollWidth: body.scrollWidth,
+            dir: doc.dir,
+            coreWidth: core ? core.getBoundingClientRect().width : 0,
+            navHeight: nav ? nav.getBoundingClientRect().height : 0,
+            selects,
+            badTech
+          };
+        })()`);
+
+        if (metrics.scrollWidth !== metrics.clientWidth || metrics.bodyScrollWidth > metrics.clientWidth) {
+          layoutFailures.push(`Overflow in ${vp.label}/${loc}: ${JSON.stringify(metrics)}`);
+        }
+        const expectedDir = loc === 'ar' ? 'rtl' : 'ltr';
+        if (metrics.dir !== expectedDir) layoutFailures.push(`Dir mismatch in ${vp.label}/${loc}: ${metrics.dir}`);
+        if (metrics.selects !== 0) layoutFailures.push(`Native select found in ${vp.label}/${loc}`);
+        if (loc === 'ar' && metrics.badTech.length > 0) {
+          layoutFailures.push(`RTL tech isolation failed in ${vp.label}/ar: ${JSON.stringify(metrics.badTech)}`);
+        }
+        if (vp.width === 800) {
+          minCoreWidthAt800 = Math.min(minCoreWidthAt800, metrics.coreWidth);
+          if (metrics.coreWidth < 520) layoutFailures.push(`800px core net width < 520px in ${loc}: ${metrics.coreWidth}`);
+          if (metrics.navHeight > 52) layoutFailures.push(`800px top nav height > 52px in ${loc}: ${metrics.navHeight}`);
+        }
+      }
+    }
+
+    /* Tri-state theme + Atomic Focus & Scroll Preservation */
+    await browser.setViewport(800, 640);
+    await browser.emulateColorScheme('dark');
+    await browser.navigate(`${srv.baseUrl}/?lang=zh-Hans&theme=system&tab=nodes&token=${encTok}`);
+    const sysDark = await browser.evalJs(`({
+      mode: document.documentElement.getAttribute('data-theme-mode'),
+      theme: document.documentElement.getAttribute('data-theme'),
+      bg: getComputedStyle(document.body).backgroundColor
+    })`);
+    if (sysDark.mode !== 'system' || sysDark.theme !== 'dark' || sysDark.bg !== 'rgb(17, 19, 22)') {
+      layoutFailures.push(`System-dark mismatch: ${JSON.stringify(sysDark)}`);
+    }
+
+    const atomicCheck = await browser.evalJs(`(() => {
+      const inp = document.getElementById('router-node-filter');
+      inp.focus();
+      window.scrollTo(0, 12);
+      const beforeY = window.scrollY;
+      window.__FLX_ROUTER_TEST_API__.setThemeMode('light');
+      return {
+        stillFocused: document.activeElement === inp,
+        scrollPreserved: window.scrollY === beforeY,
+        bg: getComputedStyle(document.body).backgroundColor,
+        theme: document.documentElement.getAttribute('data-theme')
+      };
+    })()`);
+    if (!atomicCheck.stillFocused || !atomicCheck.scrollPreserved || atomicCheck.bg !== 'rgb(255, 255, 255)') {
+      layoutFailures.push(`Atomic theme switch failed: ${JSON.stringify(atomicCheck)}`);
+    }
+
+    await browser.evalJs(`window.__FLX_ROUTER_TEST_API__.setThemeMode('system')`);
+    await browser.emulateColorScheme('light');
+    await sleep(140);
+    const sysLight = await browser.evalJs(`({
+      mode: document.documentElement.getAttribute('data-theme-mode'),
+      theme: document.documentElement.getAttribute('data-theme'),
+      bg: getComputedStyle(document.body).backgroundColor
+    })`);
+    if (sysLight.mode !== 'system' || sysLight.theme !== 'light' || sysLight.bg !== 'rgb(255, 255, 255)') {
+      layoutFailures.push(`System-light live follow failed: ${JSON.stringify(sysLight)}`);
+    }
+
+    /* Anti-lost language popover check */
+    const langCheck = await browser.evalJs(`(() => {
+      window.__FLX_ROUTER_TEST_API__.openLanguagePopover();
+      const opts = Array.from(document.querySelectorAll('.popover-opt')).map((el) => ({
+        id: el.getAttribute('data-opt-id'),
+        title: (el.querySelector('.popover-opt-title') || {}).textContent || ''
+      }));
+      window.__FLX_ROUTER_TEST_API__.closePopover();
+      return {
+        firstId: opts[0] ? opts[0].id : null,
+        count: opts.length,
+        hasJa: opts.some((o) => o.id === 'ja' && o.title === '\u65e5\u672c\u8a9e'),
+        hasAr: opts.some((o) => o.id === 'ar' && o.title === '\u0627\u0644\u0639\u0631\u0628\u064a\u0629'),
+        hasDe: opts.some((o) => o.id === 'de' && o.title === 'Deutsch')
+      };
+    })()`);
+    if (langCheck.firstId !== 'system' || !langCheck.hasJa || !langCheck.hasAr || !langCheck.hasDe || langCheck.count < 30) {
+      layoutFailures.push(`Anti-lost language popover failed: ${JSON.stringify(langCheck)}`);
+    }
+
+    const g3 = {
+      passed: layoutFailures.length === 0,
+      matrixChecks: viewports.length * locales.length,
+      minCoreWidthAt800: Math.round(minCoreWidthAt800),
+      failures: layoutFailures
+    };
+
+    /* Gate 4 — Live JSON-RPC Operations & Monotonic state_version Quiet-Period Zero-Redundant-Fetch Gate */
+    await browser.emulateColorScheme('dark');
+    await browser.navigate(`${srv.baseUrl}/?lang=en&theme=dark&token=${encTok}`);
+    const rpcCheck = await browser.evalJs(`(async () => {
+      const before = window.__FLX_ROUTER_TEST_API__.getRpcCallCounts();
+      await window.__FLX_ROUTER_TEST_API__.syncIncremental(false);
+      await window.__FLX_ROUTER_TEST_API__.syncIncremental(false);
+      await window.__FLX_ROUTER_TEST_API__.syncIncremental(false);
+      const afterQuiet = window.__FLX_ROUTER_TEST_API__.getRpcCallCounts();
+
+      const diagEnv = await window.__FLX_ROUTER_TEST_API__.runDiagnose('https://api.anthropic.com/v1/messages');
+      window.__FLX_ROUTER_TEST_API__.setTab('lan');
+      const hasQrSvg = Boolean(document.querySelector('.flx-qr-svg path'));
+      return {
+        before,
+        afterQuiet,
+        diagOk: diagEnv && diagEnv.ok && diagEnv.facts && diagEnv.facts.steps && diagEnv.facts.steps.length === 4,
+        hasQrSvg
+      };
+    })()`);
+
+    const redundantNodes = (rpcCheck.afterQuiet['nodes.list'] || 0) - (rpcCheck.before['nodes.list'] || 0);
+    const redundantLeases = (rpcCheck.afterQuiet['lease.list'] || 0) - (rpcCheck.before['lease.list'] || 0);
+    const redundantProxies = (rpcCheck.afterQuiet['isolated_proxy.list'] || 0) - (rpcCheck.before['isolated_proxy.list'] || 0);
+    const redundantAudit = (rpcCheck.afterQuiet['audit.list'] || 0) - (rpcCheck.before['audit.list'] || 0);
+    const rpcFailures = [];
+    if (redundantNodes !== 0 || redundantLeases !== 0 || redundantProxies !== 0 || redundantAudit !== 0) {
+      rpcFailures.push(`Redundant full fetches during quiet state_version polling: nodes=${redundantNodes}, leases=${redundantLeases}, proxies=${redundantProxies}, audit=${redundantAudit}`);
+    }
+    if (!rpcCheck.diagOk) rpcFailures.push('Single-URL diagnose RPC failed or did not return 4 stages');
+    if (!rpcCheck.hasQrSvg) rpcFailures.push('LAN Push pure-SVG QR failed to render');
+    const g4 = {
+      passed: rpcFailures.length === 0,
+      quietRedundantFullFetches: redundantNodes + redundantLeases + redundantProxies + redundantAudit,
+      diagStagesVerified: rpcCheck.diagOk ? 4 : 0,
+      lanQrRendered: rpcCheck.hasQrSvg,
+      failures: rpcFailures
+    };
+
+    /* Gate 5 — Behavioral Render-Level i18n Probe */
+    const i18nFailures = [];
+    await browser.navigate(`${srv.baseUrl}/?lang=en&theme=dark&token=${encTok}`);
+    const enProbe = await browser.evalJs(`(() => {
+      window.__FLX_ROUTER_TEST_API__.ingestEnvelope({
+        ok: true,
+        code: 'OK',
+        facts: { state_version: 13, mode: 'rule', selected_outbound: 'jp-tokyo-01' },
+        active_locale: 'en',
+        direction: 'ltr',
+        message_key: 'status.running',
+        params: {},
+        message: 'Router daemon verified clean route via JP Tokyo (38 ms)'
+      });
+      const text = document.getElementById('flx-router-app').innerText || '';
+      const cjk = text.match(/[\\u4E00-\\u9FFF\\u3400-\\u4DBF\\u3000-\\u303F\\uFF00-\\uFFEF]/g) || [];
+      return { verbatim: text.includes('Router daemon verified clean route via JP Tokyo (38 ms)'), cjkCount: cjk.length };
+    })()`);
+    if (!enProbe.verbatim || enProbe.cjkCount !== 0) i18nFailures.push(`EN probe failed: ${JSON.stringify(enProbe)}`);
+
+    await browser.navigate(`${srv.baseUrl}/?lang=zh-Hans&theme=dark&token=${encTok}`);
+    const zhProbe = await browser.evalJs(`(() => {
+      const sentinel = '路由器守护进程双层信封验证通过，出口链路稳定无丢包（38 ms）';
+      window.__FLX_ROUTER_TEST_API__.ingestEnvelope({
+        ok: true,
+        code: 'OK',
+        facts: { state_version: 14, mode: 'rule', selected_outbound: 'jp-tokyo-01' },
+        active_locale: 'zh-Hans',
+        direction: 'ltr',
+        message_key: 'status.running',
+        params: {},
+        message: sentinel
+      });
+      const text = document.getElementById('flx-router-app').innerText || '';
+      const enSentences = text.match(/\\b[A-Z][a-z]{2,}\\s+[a-z]{2,}\\s+[a-z]{2,}\\b/g) || [];
+      return { verbatim: text.includes(sentinel), enSentences };
+    })()`);
+    if (!zhProbe.verbatim || zhProbe.enSentences.length !== 0) i18nFailures.push(`zh-Hans probe failed: ${JSON.stringify(zhProbe)}`);
+    const g5 = { passed: i18nFailures.length === 0, enCjkCount: enProbe.cjkCount, failures: i18nFailures };
+
+    /* Gate 6 — Three-Layer Zero-Flicker Gate (MutationObserver=0, 0 running animations, 3s Idle Diff=0.0000%) */
+    const flickerFailures = [];
+    await browser.setViewport(800, 640);
+    await browser.navigate(`${srv.baseUrl}/?lang=zh-Hans&theme=dark&token=${encTok}`);
+    const mutRes = await browser.evalJs(`(() => {
+      const target = document.getElementById('flx-router-app');
+      let count = 0;
+      const obs = new MutationObserver((recs) => { count += recs.length; });
+      obs.observe(target, { childList: true, subtree: true, attributes: true, characterData: true });
+      window.__FLX_ROUTER_TEST_API__.rerenderSameState();
+      window.__FLX_ROUTER_TEST_API__.rerenderSameState();
+      count += obs.takeRecords().length;
+      obs.disconnect();
+      const runningAnims = (document.getAnimations ? document.getAnimations() : []).filter((a) => a.playState === 'running').length;
+      return { mutations: count, runningAnims };
+    })()`);
+    if (mutRes.mutations !== 0) flickerFailures.push(`MutationObserver expected 0, got ${mutRes.mutations}`);
+    if (mutRes.runningAnims !== 0) flickerFailures.push(`Running animations expected 0, got ${mutRes.runningAnims}`);
+
+    const fDarkA = await browser.screenshotPng();
+    await sleep(3050);
+    const fDarkB = await browser.screenshotPng();
+    const diffDark = diffPngBuffers(fDarkA, fDarkB);
+    if (diffDark.diffPixels !== 0) flickerFailures.push(`Dark 3s idle pixel diff: ${diffDark.diffPixels} px`);
+
+    await browser.evalJs(`window.__FLX_ROUTER_TEST_API__.setThemeMode('light')`);
+    await sleep(200);
+    const fLightA = await browser.screenshotPng();
+    await sleep(3050);
+    const fLightB = await browser.screenshotPng();
+    const diffLight = diffPngBuffers(fLightA, fLightB);
+    if (diffLight.diffPixels !== 0) flickerFailures.push(`Light 3s idle pixel diff: ${diffLight.diffPixels} px`);
+
+    const g6 = {
+      passed: flickerFailures.length === 0,
+      mutationsOnEquivalentUpdate: mutRes.mutations,
+      runningAnimationsAtRest: mutRes.runningAnims,
+      idleDiff3sDarkPct: Number((diffDark.diffRatio * 100).toFixed(4)),
+      idleDiff3sLightPct: Number((diffLight.diffRatio * 100).toFixed(4)),
+      failures: flickerFailures
+    };
+
+    /* Gate 7 — Headless Screenshot Evidence (< 500 KB total) */
+    const shots = [];
+    async function snap(fileName, w, h, url, afterJs) {
+      await browser.setViewport(w, h);
+      await browser.navigate(url);
+      if (afterJs) {
+        await browser.evalJs(afterJs);
+        await sleep(180);
+      }
+      const png = await browser.screenshotPng();
+      fs.writeFileSync(path.join(EVIDENCE_DIR, fileName), png);
+      shots.push({ file: fileName, bytes: png.length });
+    }
+
+    await browser.emulateColorScheme('dark');
+    await snap('01-router-800-dark-de.png', 800, 640, `${srv.baseUrl}/?lang=de&theme=dark&token=${encTok}`);
+    await snap('02-router-800-light-zh-empty-lease.png', 800, 640, `${srv.baseUrl}/?lang=zh-Hans&theme=light&token=${encTok}`, `window.__FLX_ROUTER_TEST_API__.setLeases([], [])`);
+    await snap('03-router-1280-dark-en-diagnostics.png', 1280, 800, `${srv.baseUrl}/?lang=en&theme=dark&tab=route&token=${encTok}`, `window.__FLX_ROUTER_TEST_API__.runDiagnose('https://api.anthropic.com/v1/messages')`);
+    await snap('04-router-800-dark-ar-rtl-lang-popover.png', 800, 640, `${srv.baseUrl}/?lang=ar&theme=dark&token=${encTok}`, `window.__FLX_ROUTER_TEST_API__.openLanguagePopover()`);
+    await snap('05-router-800-dark-lan-push.png', 800, 640, `${srv.baseUrl}/?lang=zh-Hans&theme=dark&tab=lan&token=${encTok}`);
+
+    const totalEvidenceBytes = shots.reduce((s, x) => s + x.bytes, 0);
+    const g7 = {
+      passed: totalEvidenceBytes < 500 * 1024,
+      totalBytes: totalEvidenceBytes,
+      totalKb: Number((totalEvidenceBytes / 1024).toFixed(1)),
+      screenshots: shots
+    };
+
+    const report = {
+      suite: 'flx-router-webui',
+      passed: g1.passed && g2.passed && g3.passed && g4.passed && g5.passed && g6.passed && g7.passed,
+      gates: { g1, g2, g3, g4, g5, g6, g7 }
+    };
+    fs.writeFileSync(path.join(EVIDENCE_DIR, 'gate-report.json'), JSON.stringify(report, null, 2));
+    console.log(JSON.stringify(report, null, 2));
+    if (!report.passed) process.exitCode = 1;
+  } finally {
+    if (browser) await browser.close();
+    srv.server.close();
+  }
+}
+
+main().catch((err) => {
+  console.error(err);
+  process.exit(1);
+});
