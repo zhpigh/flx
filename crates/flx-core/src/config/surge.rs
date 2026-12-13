@@ -347,22 +347,34 @@ fn is_secret_key(key: &str) -> bool {
 
 fn strip_surge_comment(line: &str) -> &str {
     let mut in_quotes = false;
-    let mut prev_slash = false;
+    let mut prev_ch: Option<char> = None;
+    let mut slash_start_idx: Option<usize> = None;
     for (idx, ch) in line.char_indices() {
         if ch == '"' {
             in_quotes = !in_quotes;
-            prev_slash = false;
+            slash_start_idx = None;
+            prev_ch = Some(ch);
             continue;
         }
         if !in_quotes {
             if ch == '#' || ch == ';' {
                 return &line[..idx];
             }
-            if ch == '/' && prev_slash {
-                return &line[..idx - 1];
+            if ch == '/' {
+                if let Some(start) = slash_start_idx {
+                    return &line[..start];
+                }
+                // Only treat `//` as a comment at start-of-line or after whitespace (never `http://`).
+                if prev_ch.is_none_or(char::is_whitespace) {
+                    slash_start_idx = Some(idx);
+                } else {
+                    slash_start_idx = None;
+                }
+            } else {
+                slash_start_idx = None;
             }
         }
-        prev_slash = ch == '/';
+        prev_ch = Some(ch);
     }
     line
 }

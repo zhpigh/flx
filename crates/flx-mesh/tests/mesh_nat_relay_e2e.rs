@@ -214,6 +214,21 @@ async fn real_loopback_stun_direct_to_relay_downgrade_and_upgrade_e2e() {
 
     b_udp_task.abort();
     b_relay_task.abort();
+
+    // Regression P2-3 (L-012): reconnecting with the same identity & static net_key MUST generate
+    // a fresh CSPRNG session_salt so AEAD nonces never repeat across connections!
+    let r1 = MeshRelayClient::connect(relay.listen_addr, tag_a, net_key)
+        .await
+        .unwrap();
+    let r2 = MeshRelayClient::connect(relay.listen_addr, tag_a, net_key)
+        .await
+        .unwrap();
+    assert_ne!(
+        r1.session_salt(),
+        r2.session_salt(),
+        "reconnect MUST NOT reuse the same AEAD session_salt"
+    );
+
     stun.shutdown();
     relay.shutdown();
 }

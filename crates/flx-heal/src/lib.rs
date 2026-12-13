@@ -17,6 +17,7 @@ mod probe;
 pub use causes::{
     CaptivePortalStatus, DnsHealResult, PmtuClampResult, dial_via_http_connect_proxy,
     happy_eyeballs_race, probe_captive_portal, probe_pmtu_and_clamp, resolve_with_dns_heal,
+    udp_bind_addr_for,
 };
 pub use engine::{HealReport, HealRequest, SelfHealEngine};
 pub use ladder::{

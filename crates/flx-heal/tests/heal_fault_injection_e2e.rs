@@ -299,12 +299,16 @@ async fn fault_5_captive_portal_302_isolated_auth_keeps_kill_switch_armed_then_r
         "Kill Switch MUST remain armed during portal auth"
     );
 
-    // Phase B: User completes portal login (now returns 204) -> full tunnel auto-restores!
+    // Phase B: User completes portal login (now returns 204) -> probe verifies HealthyVerified,
+    // and SelfHealEngine MUST NOT bypass ControlPlane by mutating KillSwitch directly (P1-1)!
     portal_active.store(false, Ordering::SeqCst);
     let rep2 = engine.run_heal(&req, Some(&ks)).await;
     assert_eq!(rep2.state, HealState::HealthyVerified);
     assert_eq!(rep2.verified_bidirectional_bytes, 4096);
-    assert!(ks.status().tunnel_healthy);
+    assert!(
+        !ks.status().tunnel_healthy,
+        "SelfHealEngine must never mutate KillSwitch directly outside ControlPlane"
+    );
 }
 
 #[tokio::test]

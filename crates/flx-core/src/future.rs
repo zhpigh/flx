@@ -7,6 +7,8 @@
 //! 3. `TransportMedium` (medium-agnostic transport abstraction: IP, QUIC, HTTPS relay,
 //!    near-field mesh, Delay-Tolerant Networking / DTN).
 
+use std::net::IpAddr;
+
 use serde::{Deserialize, Serialize};
 
 use crate::plane::{MAX_UNTRUSTED_TTL_SECS, PlaneContext, QosClass};
@@ -252,7 +254,7 @@ pub fn plan_intent_route(
         .unwrap_or(QosClass::ControlTunnel);
 
     // Pinned hosts (loopback / control plane / LLM APIs) are never redirected by AI intents.
-    let host_only = extract_host_from_target(target);
+    let host_only = extract_canonical_host(target)?;
     if pins.is_pinned_host(&host_only) {
         return Ok(IntentRoutePlan {
             target: target.to_string(),
@@ -326,18 +328,63 @@ fn select_outbound_for_intent(intent: &IntentRoute, available: &[String]) -> Str
         .unwrap_or_else(|| "direct".to_string())
 }
 
-fn extract_host_from_target(raw: &str) -> String {
-    let without_scheme = raw.split_once("://").map(|(_, rest)| rest).unwrap_or(raw);
-    let authority = without_scheme.split('/').next().unwrap_or("");
-    if let Some(bracketed) = authority.strip_prefix('[')
-        && let Some((ipv6, _)) = bracketed.split_once(']')
-    {
-        return ipv6.to_string();
+/// Canonical URL/target host extractor shared by Anti-Self-Lockout pin checks and `intent.connect`.
+/// Strips scheme, truncates at `/`, `?`, or `#`, strips `userinfo@`, handles `[ipv6]` and bare IPv6,
+/// strips trailing `.`, and rejects empty/malformed hosts with `InvalidArgument` (L-011).
+pub fn extract_canonical_host(raw: &str) -> Result<String, GuardrailError> {
+    let bad = |msg: &str| GuardrailError::invalid_argument("target", msg);
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return Err(bad("target host cannot be empty"));
     }
-    authority
-        .split(':')
+    let after_scheme = trimmed
+        .split_once("://")
+        .map(|(_, rest)| rest)
+        .unwrap_or(trimmed);
+    let authority = after_scheme
+        .split(['/', '?', '#'])
         .next()
+        .unwrap_or("")
+        .trim();
+    let hostport = authority
+        .rsplit_once('@')
+        .map(|(_, hp)| hp)
         .unwrap_or(authority)
-        .trim()
-        .to_string()
+        .trim();
+    if hostport.is_empty() {
+        return Err(bad("missing host in target"));
+    }
+
+    let host = if let Some(rest) = hostport.strip_prefix('[') {
+        let (ipv6, after) = rest
+            .split_once(']')
+            .ok_or_else(|| bad("unclosed IPv6 bracket"))?;
+        if let Some(port_s) = after.strip_prefix(':') {
+            if port_s.parse::<u16>().is_err() {
+                return Err(bad("invalid port after IPv6 bracket"));
+            }
+        } else if !after.is_empty() {
+            return Err(bad("invalid suffix after IPv6 bracket"));
+        }
+        ipv6
+    } else if hostport.parse::<IpAddr>().is_ok() {
+        hostport
+    } else if let Some((h, port_s)) = hostport.rsplit_once(':') {
+        if h.contains(':') || port_s.parse::<u16>().is_err() {
+            return Err(bad("invalid host:port or unbracketed IPv6 with port"));
+        }
+        h
+    } else {
+        hostport
+    };
+
+    let canonical = host.trim().trim_end_matches('.');
+    if canonical.is_empty()
+        || canonical
+            .chars()
+            .any(|c| c.is_whitespace() || c.is_control())
+    {
+        return Err(bad("empty or malformed target host"));
+    }
+    Ok(canonical.to_string())
 }

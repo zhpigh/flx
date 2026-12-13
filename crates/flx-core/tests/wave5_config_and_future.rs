@@ -77,6 +77,18 @@ FINAL,Select
         .to_route_rule("r1".to_string())
         .expect("DOMAIN-SUFFIX converts to RouteRule");
     assert_eq!(route_rule.outbound, "Auto");
+
+    // Regression P2-1: `http://` inside `[Proxy Group]` MUST NOT be truncated as a `//` comment!
+    let auto_grp = &report.proxy_groups[0];
+    assert_eq!(auto_grp.name, "Auto");
+    assert_eq!(
+        auto_grp.options.get("url").map(String::as_str),
+        Some("http://www.gstatic.com/generate_204")
+    );
+    assert_eq!(
+        auto_grp.options.get("interval").map(String::as_str),
+        Some("300")
+    );
 }
 
 #[test]
@@ -315,4 +327,51 @@ fn future_kex_medium_and_intent_route_guardrails() {
     };
     let err = plan_intent_route(&tainted_intent, &outbounds, &pins).unwrap_err();
     assert_eq!(err.code, ResponseCode::Unauthorized);
+
+    // Regression P1-2 (L-011): userinfo@, query ?, fragment #, bare ::1, and bracketed [::1]
+    // MUST ALL resolve to DirectPinnedBypass and never bypass Anti-Self-Lockout!
+    for bypass_attempt in [
+        "https://user@api.openai.com/v1/chat",
+        "http://127.0.0.1?q=1",
+        "http://api.openai.com#x",
+        "::1",
+        "http://user@[::1]:8080/",
+    ] {
+        let attempt_intent = IntentRoute {
+            target: bypass_attempt.to_string(),
+            capability: Some("proxy".to_string()),
+            preferred_region: Some("hk".to_string()),
+            qos_class: Some(QosClass::ControlTunnel),
+            max_latency_ms: None,
+            ttl_secs: 60,
+            preferred_medium: TransportMedium::IpInternet,
+            preferred_kex: KeyExchangeSuite::HybridX25519MlKem768,
+            plane_context: PlaneContext::default(),
+        };
+        let plan = plan_intent_route(&attempt_intent, &outbounds, &pins)
+            .unwrap_or_else(|e| panic!("expected DirectPinnedBypass for {bypass_attempt}: {e}"));
+        assert_eq!(
+            plan.strategy,
+            IntentChannelStrategy::DirectPinnedBypass,
+            "Anti-Self-Lockout bypass detected for {bypass_attempt}"
+        );
+        assert_eq!(plan.selected_outbound, "direct");
+    }
+
+    // Empty / malformed hosts MUST fail with InvalidArgument
+    for bad_target in ["https:///path", "https://user@?q=1", "http://[::1"] {
+        let bad_intent = IntentRoute {
+            target: bad_target.to_string(),
+            capability: None,
+            preferred_region: None,
+            qos_class: None,
+            max_latency_ms: None,
+            ttl_secs: 60,
+            preferred_medium: TransportMedium::IpInternet,
+            preferred_kex: KeyExchangeSuite::X25519,
+            plane_context: PlaneContext::default(),
+        };
+        let err = plan_intent_route(&bad_intent, &outbounds, &pins).unwrap_err();
+        assert_eq!(err.code, ResponseCode::InvalidArgument);
+    }
 }

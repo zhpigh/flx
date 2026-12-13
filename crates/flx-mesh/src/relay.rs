@@ -162,10 +162,12 @@ async fn handle_relay_client(stream: TcpStream, peers: PeerTxMap) -> Result<(), 
 }
 
 /// Authenticated ChaCha20-Poly1305 client for `LocalMeshRelay`.
+/// Generates a fresh 4-byte CSPRNG `session_salt` per connection to prevent AEAD nonce reuse on reconnect (L-012).
 #[derive(Debug)]
 pub struct MeshRelayClient {
     my_tag: [u8; 8],
     net_key: [u8; 32],
+    session_salt: [u8; 4],
     stream: TcpStream,
     seq: u64,
 }
@@ -176,14 +178,21 @@ impl MeshRelayClient {
         my_tag: [u8; 8],
         net_key: [u8; 32],
     ) -> Result<Self, Error> {
+        let mut session_salt = [0u8; 4];
+        getrandom::fill(&mut session_salt).map_err(|_| Error::other("csprng failure"))?;
         let mut stream = TcpStream::connect(relay_addr).await?;
         stream.write_all(&my_tag).await?;
         Ok(Self {
             my_tag,
             net_key,
+            session_salt,
             stream,
             seq: 1,
         })
+    }
+
+    pub fn session_salt(&self) -> [u8; 4] {
+        self.session_salt
     }
 
     pub async fn send_encrypted(
@@ -197,10 +206,15 @@ impl MeshRelayClient {
                 "relay payload too large",
             ));
         }
+        if self.seq == u64::MAX {
+            return Err(Error::other(
+                "relay session nonce counter exhausted; reconnect required",
+            ));
+        }
         let mut nonce_bytes = [0u8; 12];
-        nonce_bytes[..4].copy_from_slice(&self.my_tag[..4]);
+        nonce_bytes[..4].copy_from_slice(&self.session_salt);
         nonce_bytes[4..12].copy_from_slice(&self.seq.to_be_bytes());
-        self.seq = self.seq.wrapping_add(1);
+        self.seq += 1;
 
         let key = LessSafeKey::new(
             UnboundKey::new(&CHACHA20_POLY1305, &self.net_key)

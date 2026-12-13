@@ -206,6 +206,34 @@ async fn peer_drop_encrypted_chunked_file_transfer_e2e_and_backpressure() {
     )
     .await;
     assert!(recv_bad.await.unwrap().is_err());
+
+    // Regression P2-2: 0-byte chunk (ct_len == 48) MUST be rejected immediately instead of looping!
+    let listener3 = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr3 = listener3.local_addr().unwrap();
+    let recv_zero = tokio::spawn(async move {
+        let (mut s, _) = listener3.accept().await.unwrap();
+        peer_drop_recv(&mut s, &shared_key).await
+    });
+    let mut cli3 = TcpStream::connect(addr3).await.unwrap();
+    let hdr = serde_json::json!({
+        "file_name": "empty-chunk.bin",
+        "total_bytes": 16,
+        "expected_sha256": "00",
+        "salt": [1, 2, 3, 4]
+    })
+    .to_string();
+    cli3.write_all(b"FLXP").await.unwrap();
+    cli3.write_all(&(hdr.len() as u16).to_be_bytes())
+        .await
+        .unwrap();
+    cli3.write_all(hdr.as_bytes()).await.unwrap();
+    cli3.write_all(&0u64.to_be_bytes()).await.unwrap();
+    cli3.write_all(&48u32.to_be_bytes()).await.unwrap(); // 0-byte payload chunk!
+    cli3.write_all(&[0u8; 48]).await.unwrap();
+    assert!(
+        recv_zero.await.unwrap().is_err(),
+        "0-byte PeerDrop chunk must be rejected immediately"
+    );
 }
 
 #[test]

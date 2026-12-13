@@ -2,11 +2,12 @@
 //! Maps a goal-driven `IntentRoute` into an Anti-Self-Lockout-safe, TTL-bounded,
 //! human-preemptible isolated local proxy or ephemeral overlay rule lease.
 
+use std::net::IpAddr;
 use std::time::Duration;
 
 use flx_core::{
     AntiSelfLockoutPins, GuardrailError, IntentChannelStrategy, IntentRoute, KeyExchangeSuite,
-    RuleExpr, TransportMedium, plan_intent_route,
+    RuleExpr, TransportMedium, extract_canonical_host, plan_intent_route,
 };
 use flx_i18n::{LocaleCatalog, MessageKey, ResponseEnvelope, params};
 use serde_json::{Value, json};
@@ -148,12 +149,20 @@ pub(crate) async fn handle_intent_connect(
             }
         }
         IntentChannelStrategy::EphemeralRuleLease => {
-            let host = extract_domain_for_lease(target);
+            let host = match extract_canonical_host(target) {
+                Ok(h) => h,
+                Err(err) => return err_env(catalog, locale_pref, "intent.connect", err),
+            };
+            let expr = match host.parse::<IpAddr>() {
+                Ok(IpAddr::V4(v4)) => RuleExpr::IpCidr(format!("{v4}/32")),
+                Ok(IpAddr::V6(v6)) => RuleExpr::IpCidr(format!("{v6}/128")),
+                Err(_) => RuleExpr::DomainExact(host),
+            };
             match rt
                 .cp
                 .add_temp_rule_with_context(
                     &actor,
-                    RuleExpr::DomainExact(host),
+                    expr,
                     plan.selected_outbound.clone(),
                     Duration::from_secs(plan.ttl_secs),
                     reason,
@@ -204,10 +213,4 @@ fn parse_optional_kex(p: &Value) -> Result<KeyExchangeSuite, GuardrailError> {
             "must be a string",
         )),
     }
-}
-
-fn extract_domain_for_lease(target: &str) -> String {
-    let no_scheme = target.split_once("://").map(|(_, r)| r).unwrap_or(target);
-    let auth = no_scheme.split('/').next().unwrap_or(no_scheme);
-    auth.split(':').next().unwrap_or(auth).trim().to_string()
 }

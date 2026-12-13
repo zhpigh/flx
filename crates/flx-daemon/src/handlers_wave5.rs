@@ -6,7 +6,7 @@ use std::net::SocketAddr;
 use std::time::Duration;
 
 use flx_core::{GuardrailError, OutboundProtocol};
-use flx_heal::{EscalationCandidate, HealRequest};
+use flx_heal::{EscalationCandidate, HealRequest, HealState};
 use flx_i18n::{LocaleCatalog, MessageKey, ResponseEnvelope, params};
 use serde_json::{Value, json};
 
@@ -22,8 +22,28 @@ pub(crate) async fn handle_heal_run(
     locale_pref: &str,
     p: &Value,
 ) -> ResponseEnvelope {
-    let _actor = parse_actor(p);
-    if let Err(err) = parse_plane_context(p) {
+    let actor = parse_actor(p);
+    let ctx = match parse_plane_context(p) {
+        Ok(c) => c,
+        Err(err) => return err_env(catalog, locale_pref, "heal.run", err),
+    };
+    let reason = p
+        .get("reason")
+        .and_then(Value::as_str)
+        .unwrap_or("heal run");
+
+    // Hard P1-1 / L-010 taint guard: UntrustedExternal cannot invoke heal.run or alter Kill Switch.
+    if ctx.trust.is_untrusted() {
+        let err = rt
+            .cp
+            .reject_untrusted_action(
+                &actor,
+                "heal.run",
+                reason,
+                "untrusted_external cannot run self-heal or alter global kill switch state",
+                &ctx,
+            )
+            .await;
         return err_env(catalog, locale_pref, "heal.run", err);
     }
 
@@ -52,10 +72,26 @@ pub(crate) async fn handle_heal_run(
         .and_then(|v| u32::try_from(v).ok())
         .unwrap_or(100);
 
-    let mut candidates = parse_candidates_param(p);
-    if candidates.is_empty() {
-        candidates = build_default_candidates(rt, target).await;
-    }
+    let custom_candidates = parse_candidates_param(p);
+    let used_custom_candidates = !custom_candidates.is_empty();
+    let profile_node_names: Vec<String> = rt
+        .cp
+        .list_nodes()
+        .await
+        .into_iter()
+        .filter(|n| {
+            !matches!(
+                n.protocol,
+                OutboundProtocol::Direct | OutboundProtocol::Reject
+            )
+        })
+        .map(|n| n.name)
+        .collect();
+    let candidates = if used_custom_candidates {
+        custom_candidates
+    } else {
+        build_default_candidates(rt, target).await
+    };
 
     let mut req = HealRequest::simple(target, candidates);
     req.probe_timeout = Duration::from_millis(timeout_ms);
@@ -86,6 +122,31 @@ pub(crate) async fn handle_heal_run(
         let mut engine = rt.heal.write().await;
         engine.run_heal(&req, Some(&rt.kill_switch)).await
     };
+
+    // P1-1 / L-008: Only update global Kill Switch health via authoritative ControlPlane audit
+    // when healing verified a configured profile node (NEVER via caller-injected custom candidates).
+    let winner_is_profile_node = !used_custom_candidates
+        && report
+            .winning_candidate
+            .as_ref()
+            .is_some_and(|w| profile_node_names.contains(w));
+    if report.state == HealState::HealthyVerified
+        && winner_is_profile_node
+        && !rt.kill_switch.status().tunnel_healthy
+    {
+        match rt
+            .cp
+            .set_kill_switch_with_context(&actor, None, Some(true), reason, &ctx)
+            .await
+        {
+            Ok((_ver, effective_armed)) => {
+                rt.kill_switch.set_armed(effective_armed);
+                rt.kill_switch.set_tunnel_healthy(true);
+            }
+            Err(err) => return err_env(catalog, locale_pref, "heal.run", err),
+        }
+    }
+
     let st = rt.cp.status().await;
 
     ok_env(

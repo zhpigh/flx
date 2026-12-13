@@ -8,7 +8,7 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpStream, UdpSocket};
 use tokio::time::timeout;
 
-use crate::causes::dial_via_http_connect_proxy;
+use crate::causes::{dial_via_http_connect_proxy, udp_bind_addr_for};
 use crate::ladder::{
     CandidateTransport, EscalationCandidate, FailureRootCause, ProbeAttemptRecord,
 };
@@ -54,7 +54,7 @@ async fn verify_udp_candidate(
     wait: Duration,
     min_kbps: u32,
 ) -> ProbeAttemptRecord {
-    let Ok(sock) = UdpSocket::bind("127.0.0.1:0").await else {
+    let Ok(sock) = UdpSocket::bind(udp_bind_addr_for(cand.addr)).await else {
         return fail_record(cand, FailureRootCause::UdpBlocked, "udp bind failed".into());
     };
     let payload = vec![0x55u8; 1024];

@@ -33,6 +33,19 @@ pub enum CaptivePortalStatus {
     },
 }
 
+/// Select the dual-stack UDP wildcard bind address matching the target address family.
+pub fn udp_bind_addr_for(target: SocketAddr) -> &'static str {
+    if target.is_ipv6() {
+        "[::]:0"
+    } else {
+        "0.0.0.0:0"
+    }
+}
+
+fn contains_http_crlf_or_nul(host: &str) -> bool {
+    host.is_empty() || host.chars().any(|c| matches!(c, '\r' | '\n' | '\0'))
+}
+
 /// Perform a real HTTP Captive Portal probe (e.g. `GET /generate_204`).
 /// Detects HTTP 302/301/307/308 redirects or hijacked HTML login bodies without disarming Kill Switch.
 pub async fn probe_captive_portal(
@@ -40,6 +53,11 @@ pub async fn probe_captive_portal(
     probe_host: &str,
     wait: Duration,
 ) -> CaptivePortalStatus {
+    if contains_http_crlf_or_nul(probe_host) {
+        return CaptivePortalStatus::ProbeUnreachable {
+            detail: "invalid probe_host: contains CRLF or NUL characters".to_string(),
+        };
+    }
     let Ok(Ok(mut stream)) = timeout(wait, TcpStream::connect(probe_addr)).await else {
         return CaptivePortalStatus::ProbeUnreachable {
             detail: format!("captive portal probe {probe_addr} unreachable"),
@@ -195,7 +213,7 @@ pub async fn probe_pmtu_and_clamp(
     initial_mtu: u16,
     wait: Duration,
 ) -> Result<PmtuClampResult, Error> {
-    let sock = UdpSocket::bind("127.0.0.1:0").await?;
+    let sock = UdpSocket::bind(udp_bind_addr_for(pmtu_server)).await?;
     let small_ok = udp_sized_echo(&sock, pmtu_server, 256, wait).await;
     if !small_ok {
         return Err(Error::new(
@@ -247,6 +265,12 @@ pub async fn dial_via_http_connect_proxy(
     target_port: u16,
     wait: Duration,
 ) -> Result<TcpStream, Error> {
+    if contains_http_crlf_or_nul(target_host) || target_host.chars().any(char::is_whitespace) {
+        return Err(Error::new(
+            ErrorKind::InvalidInput,
+            "invalid target_host: contains CRLF, NUL, or whitespace",
+        ));
+    }
     let mut stream = timeout(wait, TcpStream::connect(proxy_addr))
         .await
         .map_err(|_| Error::new(ErrorKind::TimedOut, "upstream proxy connect timeout"))??;
@@ -330,7 +354,7 @@ pub async fn resolve_with_dns_heal(
 }
 
 async fn query_udp_dns_a(dns: SocketAddr, domain: &str, wait: Duration) -> Result<IpAddr, Error> {
-    let sock = UdpSocket::bind("127.0.0.1:0").await?;
+    let sock = UdpSocket::bind(udp_bind_addr_for(dns)).await?;
     let query = encode_dns_query(0x5A5A, domain, DnsRecordType::A)?;
     sock.send_to(&query, dns).await?;
     let mut buf = [0u8; 1500];

@@ -193,11 +193,13 @@ pub async fn peer_drop_recv<R: AsyncRead + Unpin>(
             ));
         }
         let ct_len = u32::from_be_bytes(len_buf) as usize;
+        // Minimum encrypted chunk is 32B chunk SHA-256 + >=1B payload + 16B AEAD tag = 49B.
+        // Rejecting 0-byte chunks prevents an authenticated peer from spinning the receive loop forever.
         let max_ct = MAX_PEERDROP_CHUNK_BYTES + 32 + 16;
-        if !(48..=max_ct).contains(&ct_len) {
+        if !(49..=max_ct).contains(&ct_len) {
             return Err(Error::new(
                 ErrorKind::InvalidData,
-                "invalid PeerDrop chunk length",
+                "invalid or empty PeerDrop chunk length",
             ));
         }
         let mut ct = vec![0u8; ct_len];
@@ -208,10 +210,10 @@ pub async fn peer_drop_recv<R: AsyncRead + Unpin>(
         let plain = aead_key
             .open_in_place(nonce, Aad::from(&aad), &mut ct)
             .map_err(|_| Error::new(ErrorKind::PermissionDenied, "PeerDrop AEAD verify failed"))?;
-        if plain.len() < 32 {
+        if plain.len() <= 32 {
             return Err(Error::new(
                 ErrorKind::InvalidData,
-                "PeerDrop decrypted chunk too short",
+                "PeerDrop decrypted chunk missing payload bytes",
             ));
         }
         let expected_chunk_sha = &plain[..32];

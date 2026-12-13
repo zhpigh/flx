@@ -25,7 +25,7 @@ pub use dns::{FakeIpPool, sniffer};
 pub use future::{
     DefaultKeyExchangeNegotiator, IntentChannelStrategy, IntentRoute, IntentRoutePlan,
     KeyExchangeNegotiator, KeyExchangeOffer, KeyExchangeSuite, MediumCapabilities, MediumTransport,
-    TransportMedium, plan_intent_route,
+    TransportMedium, extract_canonical_host, plan_intent_route,
 };
 pub use isolated_proxy::{IsolatedProxyInfo, IsolatedProxyManager};
 pub use outbound::{Outbound, OutboundError, TargetAddr, Transport, build_outbound};

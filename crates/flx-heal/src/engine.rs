@@ -189,9 +189,8 @@ impl SelfHealEngine {
             attempts.push(attempt.clone());
 
             if passed {
-                if let Some(ks) = kill_switch {
-                    ks.set_tunnel_healthy(true);
-                }
+                // Never mutate KillSwitch directly inside SelfHealEngine — callers must sync
+                // KillSwitch state exclusively through ControlPlane with actor/taint audit (L-008/P1-1).
                 let report = HealReport {
                     target: req.target.clone(),
                     state: HealState::HealthyVerified,
