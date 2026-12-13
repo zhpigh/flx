@@ -1,0 +1,42 @@
+{
+  "manifest_version": 3,
+  "name": "flx",
+  "short_name": "flx",
+  "version": "0.2.0",
+  "description": "Shared Human & AI network infrastructure companion for Firefox with per-tab and container-level exit routing via browser.proxy.onRequest.",
+  "icons": {
+    "128": "icons/icon-128.svg"
+  },
+  "action": {
+    "default_title": "flx",
+    "default_popup": "popup/popup.html",
+    "default_icon": {
+      "128": "icons/icon-128.svg"
+    }
+  },
+  "background": {
+    "scripts": [
+      "src/tab-router.js",
+      "src/rpc-adapter.js",
+      "src/background.js"
+    ]
+  },
+  "permissions": [
+    "proxy",
+    "contextMenus",
+    "storage",
+    "nativeMessaging",
+    "tabs",
+    "contextualIdentities",
+    "cookies"
+  ],
+  "host_permissions": [
+    "<all_urls>"
+  ],
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "flx@flx.dev",
+      "strict_min_version": "115.0"
+    }
+  }
+}

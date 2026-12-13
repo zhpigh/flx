@@ -1,0 +1,533 @@
+/*
+ * flx Browser Extension — Global Language Registry, Live Dictionaries (zh-Hans, en, ja, de, ar),
+ * External Pack Loader Interface, and Dual-Layer Kernel Envelope Renderer.
+ * Strict ES2017: zero nullish coalescing and zero optional chaining.
+ */
+(function (root) {
+  'use strict';
+
+  var GLOBAL_LANGUAGES = [
+    ['zh-Hans', '\u7b80\u4f53\u4e2d\u6587', 'Chinese (Simplified)', 'ltr', true],
+    ['en', 'English', 'English', 'ltr', true],
+    ['ja', '\u65e5\u672c\u8a9e', 'Japanese', 'ltr', true],
+    ['de', 'Deutsch', 'German', 'ltr', true],
+    ['ar', '\u0627\u0644\u0639\u0631\u0628\u064a\u0629', 'Arabic', 'rtl', true],
+    ['zh-Hant', '\u7e41\u9ad4\u4e2d\u6587', 'Chinese (Traditional)', 'ltr', false],
+    ['ko', '\ud55c\uad6d\uc5b4', 'Korean', 'ltr', false],
+    ['fr', 'Fran\u00e7ais', 'French', 'ltr', false],
+    ['es', 'Espa\u00f1ol', 'Spanish', 'ltr', false],
+    ['pt-BR', 'Portugu\u00eas (Brasil)', 'Portuguese (Brazil)', 'ltr', false],
+    ['pt-PT', 'Portugu\u00eas (Portugal)', 'Portuguese (Portugal)', 'ltr', false],
+    ['ru', '\u0420\u0443\u0441\u0441\u043a\u0438\u0439', 'Russian', 'ltr', false],
+    ['uk', '\u0423\u043a\u0440\u0430\u0457\u043d\u0441\u044c\u043a\u0430', 'Ukrainian', 'ltr', false],
+    ['he', '\u05e2\u05d1\u05e8\u05d9\u05ea', 'Hebrew', 'rtl', false],
+    ['fa', '\u0641\u0627\u0631\u0633\u06cc', 'Persian', 'rtl', false],
+    ['ur', '\u0627\u0631\u062f\u0648', 'Urdu', 'rtl', false],
+    ['hi', '\u0939\u093f\u0928\u094d\u0926\u0940', 'Hindi', 'ltr', false],
+    ['bn', '\u09ac\u09be\u0982\u09b2\u09be', 'Bengali', 'ltr', false],
+    ['ta', '\u0ba4\u0bae\u0bbf\u0bb4\u0bcd', 'Tamil', 'ltr', false],
+    ['th', '\u0e44\u0e17\u0e22', 'Thai', 'ltr', false],
+    ['vi', 'Ti\u1ebfng Vi\u1ec7t', 'Vietnamese', 'ltr', false],
+    ['id', 'Bahasa Indonesia', 'Indonesian', 'ltr', false],
+    ['ms', 'Bahasa Melayu', 'Malay', 'ltr', false],
+    ['tr', 'T\u00fcrk\u00e7e', 'Turkish', 'ltr', false],
+    ['pl', 'Polski', 'Polish', 'ltr', false],
+    ['nl', 'Nederlands', 'Dutch', 'ltr', false],
+    ['it', 'Italiano', 'Italian', 'ltr', false],
+    ['sv', 'Svenska', 'Swedish', 'ltr', false],
+    ['nb', 'Norsk bokm\u00e5l', 'Norwegian Bokmal', 'ltr', false],
+    ['da', 'Dansk', 'Danish', 'ltr', false],
+    ['fi', 'Suomi', 'Finnish', 'ltr', false],
+    ['cs', '\u010ce\u0161tina', 'Czech', 'ltr', false],
+    ['el', '\u0395\u03bb\u03bb\u03b7\u03bd\u03b9\u03ba\u03ac', 'Greek', 'ltr', false],
+    ['hu', 'Magyar', 'Hungarian', 'ltr', false],
+    ['ro', 'Rom\u00e2n\u0103', 'Romanian', 'ltr', false],
+    ['sk', 'Sloven\u010dina', 'Slovak', 'ltr', false],
+    ['bg', '\u0411\u044a\u043b\u0433\u0430\u0440\u0441\u043a\u0438', 'Bulgarian', 'ltr', false],
+    ['sw', 'Kiswahili', 'Swahili', 'ltr', false],
+    ['fil', 'Filipino', 'Filipino', 'ltr', false],
+    ['kk', '\u049a\u0430\u0437\u0430\u049b \u0442\u0456\u043b\u0456', 'Kazakh', 'ltr', false]
+  ];
+
+  var DICTS = {
+    'zh-Hans': {
+      'status.connected': '已保护',
+      'status.standby': '待命',
+      'status.lite': '独立轻模式',
+      'status.linked': '守护联动',
+      'cta.connect': '开启保护',
+      'cta.disconnect': '暂停保护',
+      'mode.rule': '规则',
+      'mode.global': '全局',
+      'mode.direct': '直连',
+      'row.currentTab': '当前标签页',
+      'row.tabExit': '标签独立出口',
+      'row.exit': '全局主出口',
+      'row.leases': 'AI 临时租约',
+      'row.standaloneProxy': '独立代理端点',
+      'tab.followGlobal': '跟随全局',
+      'tab.directSite': '此站直连',
+      'tab.tempRule': '15 分钟分流',
+      'leases.none': '当前无活跃租约',
+      'leases.preemptShort': '抢占',
+      'leases.preemptBtn': '抢占 {port}',
+      'leases.activeSingle': '隔离端口 {port}',
+      'leases.activeMany': '{count} 个隔离端口活跃',
+      'lite.banner': '未检测到本机 flx 守护进程，当前使用浏览器原生代理。',
+      'lite.connect': '连接本机守护进程',
+      'lite.configure': '配置端点',
+      'lite.scheme': '代理协议',
+      'lite.host': '代理主机',
+      'lite.port': '端口',
+      'lite.autoSave': '修改即时生效，无需保存按钮',
+      'theme.label': '外观主题',
+      'theme.system': '系统',
+      'theme.light': '浅色',
+      'theme.dark': '深色',
+      'lang.label': '界面语言',
+      'lang.followSystem': '跟随系统（{detected}）',
+      'lang.searchPlaceholder': '搜索母语、英文名或代码',
+      'lang.builtinTag': '内置',
+      'lang.onDemandTag': '按需包',
+      'exit.popoverTitle': '选择出口节点',
+      'tabExit.popoverTitle': '标签页独立出口',
+      'tabExit.hint': 'Firefox 支持按标签页与容器隔离出口 IP',
+      'city.tokyo': '东京',
+      'city.singapore': '新加坡',
+      'city.sanjose': '圣何塞',
+      'city.frankfurt': '法兰克福',
+      'city.hongkong': '香港',
+      'city.direct': '本地直连',
+      'status.running': '守护进程运行中，当前 {mode} 模式经由 {outbound}',
+      'audit.node_selected': '已将主出口切换至 {outbound}',
+      'audit.mode_switch_confirmed': '路由模式已切换至 {mode}',
+      'audit.human_preemption': '已抢占并回收 {count} 项代理租约',
+      'audit.temp_rule_added': '已为当前站点添加临时分流规则（{ttl_secs} 秒）',
+      'err.daemon_unreachable': '未连接到本机 flx 守护进程，已切至独立轻模式'
+    },
+    'en': {
+      'status.connected': 'Protected',
+      'status.standby': 'Standby',
+      'status.lite': 'Lite Mode',
+      'status.linked': 'Daemon Linked',
+      'cta.connect': 'Enable Protection',
+      'cta.disconnect': 'Pause Protection',
+      'mode.rule': 'Rule',
+      'mode.global': 'Global',
+      'mode.direct': 'Direct',
+      'row.currentTab': 'Active Tab',
+      'row.tabExit': 'Tab Exit Route',
+      'row.exit': 'Primary Exit',
+      'row.leases': 'AI Temp Leases',
+      'row.standaloneProxy': 'Standalone Proxy',
+      'tab.followGlobal': 'Follow Global',
+      'tab.directSite': 'Direct Site',
+      'tab.tempRule': '15m Temp Rule',
+      'leases.none': 'None active',
+      'leases.preemptShort': 'Preempt',
+      'leases.preemptBtn': 'Preempt {port}',
+      'leases.activeSingle': 'Port {port}',
+      'leases.activeMany': '{count} isolated ports active',
+      'lite.banner': 'Local flx daemon not detected. Running via native browser proxy.',
+      'lite.connect': 'Link Local Daemon',
+      'lite.configure': 'Configure',
+      'lite.scheme': 'Scheme',
+      'lite.host': 'Host',
+      'lite.port': 'Port',
+      'lite.autoSave': 'Changes apply immediately without saving',
+      'theme.label': 'Theme',
+      'theme.system': 'System',
+      'theme.light': 'Light',
+      'theme.dark': 'Dark',
+      'lang.label': 'Language',
+      'lang.followSystem': 'Follow System ({detected})',
+      'lang.searchPlaceholder': 'Search endonym, English, or code',
+      'lang.builtinTag': 'Built-in',
+      'lang.onDemandTag': 'On-demand',
+      'exit.popoverTitle': 'Select Exit Node',
+      'tabExit.popoverTitle': 'Per-Tab Exit Route',
+      'tabExit.hint': 'Firefox isolates exit IPs per tab and container',
+      'city.tokyo': 'Tokyo',
+      'city.singapore': 'Singapore',
+      'city.sanjose': 'San Jose',
+      'city.frankfurt': 'Frankfurt',
+      'city.hongkong': 'Hong Kong',
+      'city.direct': 'Direct',
+      'status.running': 'Daemon active in {mode} mode via {outbound}',
+      'audit.node_selected': 'Primary exit switched to {outbound}',
+      'audit.mode_switch_confirmed': 'Routing mode switched to {mode}',
+      'audit.human_preemption': 'Preempted {count} active agent leases',
+      'audit.temp_rule_added': 'Added temporary split rule ({ttl_secs}s)',
+      'err.daemon_unreachable': 'Local daemon unreachable; switched to standalone Lite mode'
+    },
+    'ja': {
+      'status.connected': '保護中',
+      'status.standby': '待機中',
+      'status.lite': '単体ライト',
+      'status.linked': 'デーモン連携',
+      'cta.connect': '保護を有効化',
+      'cta.disconnect': '保護を一時停止',
+      'mode.rule': 'ルール',
+      'mode.global': 'グローバル',
+      'mode.direct': '直接',
+      'row.currentTab': '現在のタブ',
+      'row.tabExit': 'タブ別出口',
+      'row.exit': '主出口ノード',
+      'row.leases': 'AI一時リース',
+      'row.standaloneProxy': '単体プロキシ',
+      'tab.followGlobal': '全体に従う',
+      'tab.directSite': 'このサイト直結',
+      'tab.tempRule': '15分一時ルール',
+      'leases.none': '稼働中のリースなし',
+      'leases.preemptShort': '奪取',
+      'leases.preemptBtn': '奪取 {port}',
+      'leases.activeSingle': '分離ポート {port}',
+      'leases.activeMany': '{count} 件の分離ポート稼働中',
+      'lite.banner': 'ローカル flx デーモン未検出のため標準プロキシで動作中です。',
+      'lite.connect': 'ローカルデーモンに接続',
+      'lite.configure': '設定',
+      'lite.scheme': 'プロトコル',
+      'lite.host': 'ホスト',
+      'lite.port': 'ポート',
+      'lite.autoSave': '変更は即座に自動反映されます',
+      'theme.label': '外観テーマ',
+      'theme.system': 'システム',
+      'theme.light': 'ライト',
+      'theme.dark': 'ダーク',
+      'lang.label': '表示言語',
+      'lang.followSystem': 'システムに合わせる（{detected}）',
+      'lang.searchPlaceholder': '現地語名・英語名・コードで検索',
+      'lang.builtinTag': '内蔵',
+      'lang.onDemandTag': 'オンデマンド',
+      'exit.popoverTitle': '出口ノードを選択',
+      'tabExit.popoverTitle': 'タブ別の出口ルート',
+      'tabExit.hint': 'Firefox ではタブ・コンテナごとに独立出口を利用可能',
+      'city.tokyo': '東京',
+      'city.singapore': 'シンガポール',
+      'city.sanjose': 'サンノゼ',
+      'city.frankfurt': 'フランクフルト',
+      'city.hongkong': '香港',
+      'city.direct': '直接接続',
+      'status.running': 'デーモン稼働中（{mode} / {outbound}）',
+      'audit.node_selected': '主出口を {outbound} に切替えました',
+      'audit.mode_switch_confirmed': 'モードを {mode} に変更しました',
+      'audit.human_preemption': '{count} 件のAIリースを奪取しました',
+      'audit.temp_rule_added': '一時ルールを追加しました（{ttl_secs} 秒）',
+      'err.daemon_unreachable': 'デーモン未接続のためライトモードで動作中'
+    },
+    'de': {
+      'status.connected': 'Gesch\u00fctzt',
+      'status.standby': 'Bereitschaft',
+      'status.lite': 'Lite-Modus',
+      'status.linked': 'Daemon gekoppelt',
+      'cta.connect': 'Schutz aktivieren',
+      'cta.disconnect': 'Schutz pausieren',
+      'mode.rule': 'Regeln',
+      'mode.global': 'Global',
+      'mode.direct': 'Direkt',
+      'row.currentTab': 'Aktiver Tab',
+      'row.tabExit': 'Tab-Ausgang',
+      'row.exit': 'Hauptausgang',
+      'row.leases': 'KI-Freigaben',
+      'row.standaloneProxy': 'Einzel-Proxy',
+      'tab.followGlobal': 'Global folgen',
+      'tab.directSite': 'Direkt f\u00fcr Seite',
+      'tab.tempRule': '15m Regel',
+      'leases.none': 'Keine aktiven Freigaben',
+      'leases.preemptShort': 'Widerrufen',
+      'leases.preemptBtn': 'Stopp {port}',
+      'leases.activeSingle': 'Port {port}',
+      'leases.activeMany': '{count} isolierte Ports aktiv',
+      'lite.banner': 'Kein lokaler flx-Daemon gefunden. Browser-Proxy aktiv.',
+      'lite.connect': 'Lokalen Daemon verbinden',
+      'lite.configure': 'Konfigurieren',
+      'lite.scheme': 'Protokoll',
+      'lite.host': 'Server',
+      'lite.port': 'Port',
+      'lite.autoSave': '\u00c4nderungen werden sofort aktiv',
+      'theme.label': 'Design',
+      'theme.system': 'System',
+      'theme.light': 'Hell',
+      'theme.dark': 'Dunkel',
+      'lang.label': 'Sprache',
+      'lang.followSystem': 'Systemsprache ({detected})',
+      'lang.searchPlaceholder': 'Eigenname, Englisch oder Code',
+      'lang.builtinTag': 'Integriert',
+      'lang.onDemandTag': 'Nachladbar',
+      'exit.popoverTitle': 'Ausgangsknoten w\u00e4hlen',
+      'tabExit.popoverTitle': 'Tab-Ausgangsroute',
+      'tabExit.hint': 'Firefox trennt Ausgangs-IPs pro Tab und Container',
+      'city.tokyo': 'Tokio',
+      'city.singapore': 'Singapur',
+      'city.sanjose': 'San Jose',
+      'city.frankfurt': 'Frankfurt',
+      'city.hongkong': 'Hongkong',
+      'city.direct': 'Direkt',
+      'status.running': 'Daemon aktiv im Modus {mode} \u00fcber {outbound}',
+      'audit.node_selected': 'Hauptausgang auf {outbound} gesetzt',
+      'audit.mode_switch_confirmed': 'Modus auf {mode} umgestellt',
+      'audit.human_preemption': '{count} aktive KI-Freigaben widerrufen',
+      'audit.temp_rule_added': 'Tempor\u00e4re Regel aktiviert ({ttl_secs}s)',
+      'err.daemon_unreachable': 'Daemon nicht erreichbar; Lite-Modus aktiv'
+    },
+    'ar': {
+      'status.connected': '\u0645\u062d\u0645\u064a',
+      'status.standby': '\u0627\u0646\u062a\u0638\u0627\u0631',
+      'status.lite': '\u0648\u0636\u0639 \u062e\u0641\u064a\u0641',
+      'status.linked': '\u0645\u062a\u0635\u0644 \u0628\u0627\u0644\u062e\u062f\u0645\u0629',
+      'cta.connect': '\u062a\u0641\u0639\u064a\u0644 \u0627\u0644\u062d\u0645\u0627\u064a\u0629',
+      'cta.disconnect': '\u0625\u064a\u0642\u0627\u0641 \u0645\u0624\u0642\u062a',
+      'mode.rule': '\u0642\u0648\u0627\u0639\u062f',
+      'mode.global': '\u0634\u0627\u0645\u0644',
+      'mode.direct': '\u0645\u0628\u0627\u0634\u0631',
+      'row.currentTab': '\u0627\u0644\u062a\u0628\u0648\u064a\u0628 \u0627\u0644\u062d\u0627\u0644\u064a',
+      'row.tabExit': '\u0645\u062e\u0631\u062c \u0627\u0644\u062a\u0628\u0648\u064a\u0628',
+      'row.exit': '\u0639\u0642\u062f\u0629 \u0627\u0644\u062e\u0631\u0648\u062c',
+      'row.leases': '\u062a\u0635\u0627\u0631\u064a\u062d AI',
+      'row.standaloneProxy': '\u0648\u0643\u064a\u0644 \u0645\u0633\u062a\u0642\u0644',
+      'tab.followGlobal': '\u0627\u062a\u0628\u0627\u0639 \u0627\u0644\u0639\u0627\u0645',
+      'tab.directSite': '\u0645\u0628\u0627\u0634\u0631 \u0644\u0644\u0645\u0648\u0642\u0639',
+      'tab.tempRule': '\u0642\u0627\u0639\u062f\u0629 15 \u062f\u0642\u064a\u0642\u0629',
+      'leases.none': '\u0644\u0627 \u062a\u0648\u062c\u062f \u062a\u0635\u0627\u0631\u064a\u062d \u0646\u0634\u0637\u0629',
+      'leases.preemptShort': '\u0627\u0633\u062a\u0631\u062f\u0627\u062f',
+      'leases.preemptBtn': '\u0627\u0633\u062a\u0631\u062f\u0627\u062f {port}',
+      'leases.activeSingle': '\u0645\u0646\u0641\u0630 {port}',
+      'leases.activeMany': '{count} \u0645\u0646\u0627\u0641\u0630 \u0645\u0639\u0632\u0648\u0644\u0629',
+      'lite.banner': '\u0644\u0645 \u064a\u062a\u0645 \u0627\u0644\u0639\u062b\u0648\u0631 \u0639\u0644\u0649 \u062e\u062f\u0645\u0629 flx \u0627\u0644\u0645\u062d\u0644\u064a\u0629. \u064a\u0639\u0645\u0644 \u0628\u0648\u0643\u064a\u0644 \u0627\u0644\u0645\u062a\u0635\u0641\u062d.',
+      'lite.connect': '\u0631\u0628\u0637 \u0627\u0644\u062e\u062f\u0645\u0629 \u0627\u0644\u0645\u062d\u0644\u064a\u0629',
+      'lite.configure': '\u0625\u0639\u062f\u0627\u062f',
+      'lite.scheme': '\u0627\u0644\u0628\u0631\u0648\u062a\u0648\u0643\u0648\u0644',
+      'lite.host': '\u0627\u0644\u062e\u0627\u062f\u0645',
+      'lite.port': '\u0627\u0644\u0645\u0646\u0641\u0630',
+      'lite.autoSave': '\u062a\u064f\u0637\u0628\u0651\u0642 \u0627\u0644\u062a\u063a\u064a\u064a\u0631\u0627\u062a \u0641\u0648\u0631\u064b\u0627',
+      'theme.label': '\u0627\u0644\u0645\u0638\u0647\u0631',
+      'theme.system': '\u0627\u0644\u0646\u0638\u0627\u0645',
+      'theme.light': '\u0641\u0627\u062a\u062d',
+      'theme.dark': '\u062f\u0627\u0643\u0646',
+      'lang.label': '\u0627\u0644\u0644\u063a\u0629',
+      'lang.followSystem': '\u0627\u062a\u0628\u0627\u0639 \u0627\u0644\u0646\u0638\u0627\u0645 ({detected})',
+      'lang.searchPlaceholder': '\u0627\u0628\u062d\u062b \u0628\u0627\u0644\u0627\u0633\u0645 \u0627\u0644\u0623\u0635\u0644\u064a \u0623\u0648 \u0627\u0644\u0625\u0646\u062c\u0644\u064a\u0632\u064a',
+      'lang.builtinTag': '\u0645\u062f\u0645\u062c',
+      'lang.onDemandTag': '\u0639\u0646\u062f \u0627\u0644\u0637\u0644\u0628',
+      'exit.popoverTitle': '\u0627\u062e\u062a\u0631 \u0639\u0642\u062f\u0629 \u0627\u0644\u062e\u0631\u0648\u062c',
+      'tabExit.popoverTitle': '\u0645\u0633\u0627\u0631 \u0627\u0644\u062a\u0628\u0648\u064a\u0628 \u0627\u0644\u0645\u0633\u062a\u0642\u0644',
+      'tabExit.hint': '\u064a\u0639\u0632\u0644 Firefox \u0639\u0646\u0648\u0627\u0646 \u0627\u0644\u062e\u0631\u0648\u062c \u0644\u0643\u0644 \u062a\u0628\u0648\u064a\u0628',
+      'city.tokyo': '\u0637\u0648\u0643\u064a\u0648',
+      'city.singapore': '\u0633\u0646\u063a\u0627\u0641\u0648\u0631\u0629',
+      'city.sanjose': '\u0633\u0627\u0646 \u062e\u0648\u0633\u064a\u0647',
+      'city.frankfurt': '\u0641\u0631\u0627\u0646\u0643\u0641\u0648\u0631\u062a',
+      'city.hongkong': '\u0647\u0648\u0646\u063a \u0643\u0648\u0646\u063a',
+      'city.direct': '\u0645\u0628\u0627\u0634\u0631',
+      'status.running': '\u0627\u0644\u062e\u062f\u0645\u0629 \u0646\u0634\u0637\u0629 \u0641\u064a \u0648\u0636\u0639 {mode} \u0639\u0628\u0631 {outbound}',
+      'audit.node_selected': '\u062a\u0645 \u0627\u062e\u062a\u064a\u0627\u0631 \u0639\u0642\u062f\u0629 {outbound}',
+      'audit.mode_switch_confirmed': '\u062a\u0645 \u062a\u063a\u064a\u064a\u0631 \u0627\u0644\u0648\u0636\u0639 \u0625\u0644\u0649 {mode}',
+      'audit.human_preemption': '\u062a\u0645 \u0627\u0633\u062a\u0631\u062f\u0627\u062f {count} \u0645\u0646 \u062a\u0635\u0627\u0631\u064a\u062d AI',
+      'audit.temp_rule_added': '\u062a\u0645\u062a \u0625\u0636\u0627\u0641\u0629 \u0642\u0627\u0639\u062f\u0629 \u0645\u0624\u0642\u062a\u0629 ({ttl_secs}s)',
+      'err.daemon_unreachable': '\u062a\u0639\u0630\u0631 \u0627\u0644\u0627\u062a\u0635\u0627\u0644 \u0628\u0627\u0644\u062e\u062f\u0645\u0629 \u0627\u0644\u0645\u062d\u0644\u064a\u0629'
+    }
+  };
+
+  var externalPacks = {};
+
+  function registerLanguagePack(localeCode, dictionary) {
+    if (!localeCode || !dictionary || typeof dictionary !== 'object') return false;
+    externalPacks[localeCode] = dictionary;
+    return true;
+  }
+
+  function loadExternalPack(localeCode, url) {
+    if (typeof fetch !== 'function' || !url) {
+      return Promise.resolve(false);
+    }
+    return fetch(url)
+      .then(function (resp) {
+        if (!resp.ok) return null;
+        return resp.json();
+      })
+      .then(function (dict) {
+        if (dict && typeof dict === 'object') {
+          registerLanguagePack(localeCode, dict);
+          return true;
+        }
+        return false;
+      })
+      .catch(function () {
+        return false;
+      });
+  }
+
+  function findLanguageEntry(bcp47) {
+    var i;
+    for (i = 0; i < GLOBAL_LANGUAGES.length; i += 1) {
+      if (GLOBAL_LANGUAGES[i][0] === bcp47) {
+        return {
+          code: GLOBAL_LANGUAGES[i][0],
+          endonym: GLOBAL_LANGUAGES[i][1],
+          englishName: GLOBAL_LANGUAGES[i][2],
+          dir: GLOBAL_LANGUAGES[i][3],
+          builtin: GLOBAL_LANGUAGES[i][4]
+        };
+      }
+    }
+    return null;
+  }
+
+  function detectSystemLocale() {
+    var nav = (typeof navigator !== 'undefined' && (navigator.language || (navigator.languages && navigator.languages[0]))) || 'zh-Hans';
+    var lower = String(nav).toLowerCase();
+    if (lower.indexOf('zh') === 0) {
+      if (lower.indexOf('tw') !== -1 || lower.indexOf('hk') !== -1 || lower.indexOf('hant') !== -1) {
+        return 'zh-Hant';
+      }
+      return 'zh-Hans';
+    }
+    if (lower.indexOf('ja') === 0) return 'ja';
+    if (lower.indexOf('de') === 0) return 'de';
+    if (lower.indexOf('ar') === 0) return 'ar';
+    if (lower.indexOf('en') === 0) return 'en';
+    var base = lower.split('-')[0];
+    var i;
+    for (i = 0; i < GLOBAL_LANGUAGES.length; i += 1) {
+      if (GLOBAL_LANGUAGES[i][0].toLowerCase() === lower || GLOBAL_LANGUAGES[i][0].toLowerCase() === base) {
+        return GLOBAL_LANGUAGES[i][0];
+      }
+    }
+    return 'en';
+  }
+
+  function resolveCatalogLocale(requested) {
+    var target = requested === 'system' ? detectSystemLocale() : String(requested || 'en');
+    if (externalPacks[target] || DICTS[target]) return target;
+    if (target === 'zh-Hant') return 'zh-Hans';
+    var prefix = target.split('-')[0];
+    if (externalPacks[prefix] || DICTS[prefix]) return prefix;
+    return 'en';
+  }
+
+  function resolveDirection(requested, explicitDir) {
+    if (explicitDir === 'rtl' || explicitDir === 'ltr') return explicitDir;
+    var actual = requested === 'system' ? detectSystemLocale() : requested;
+    var entry = findLanguageEntry(actual);
+    return entry ? entry.dir : 'ltr';
+  }
+
+  function interpolate(template, params) {
+    if (!params) return String(template || '');
+    return String(template || '').replace(/\{([a-zA-Z0-9_]+)\}/g, function (match, key) {
+      if (Object.prototype.hasOwnProperty.call(params, key) && params[key] !== undefined && params[key] !== null) {
+        return String(params[key]);
+      }
+      return match;
+    });
+  }
+
+  function t(locale, key, params) {
+    var cat = resolveCatalogLocale(locale);
+    var dict = externalPacks[cat] || DICTS[cat] || DICTS.en;
+    var raw;
+    if (Object.prototype.hasOwnProperty.call(dict, key)) {
+      raw = dict[key];
+    } else if (Object.prototype.hasOwnProperty.call(DICTS.en, key)) {
+      raw = DICTS.en[key];
+    } else {
+      raw = key;
+    }
+    return interpolate(raw, params);
+  }
+
+  /*
+   * Dual-Layer Kernel Envelope Renderer:
+   * Supports BOTH flx-daemon native ResponseEnvelope (`message: string, message_key, params, active_locale`)
+   * AND Triplet format (`message: { key, params, localized }`).
+   * Invariant: when active_locale matches UI locale, backend localized text is rendered verbatim.
+   */
+  function renderTriplet(triplet, activeLocale, envelopeLocale, fallbackKey, fallbackParams) {
+    var uiCat = resolveCatalogLocale(activeLocale);
+    var localeMatches = !envelopeLocale || resolveCatalogLocale(envelopeLocale) === uiCat;
+
+    if (typeof triplet === 'string' && triplet.length > 0) {
+      if (localeMatches) {
+        return triplet;
+      }
+      if (fallbackKey) {
+        return t(uiCat, fallbackKey, fallbackParams);
+      }
+      return triplet;
+    }
+    if (triplet && typeof triplet === 'object') {
+      var hasLoc = typeof triplet.localized === 'string' && triplet.localized.length > 0;
+      if (hasLoc && localeMatches) {
+        return triplet.localized;
+      }
+      if (triplet.key) {
+        return t(uiCat, triplet.key, triplet.params || fallbackParams);
+      }
+      if (hasLoc) {
+        return triplet.localized;
+      }
+    }
+    if (fallbackKey) {
+      return t(uiCat, fallbackKey, fallbackParams);
+    }
+    return '';
+  }
+
+  function renderEnvelopeMessage(envelope, activeLocale) {
+    if (!envelope || typeof envelope !== 'object') return '';
+    return renderTriplet(
+      envelope.message,
+      activeLocale,
+      envelope.active_locale,
+      envelope.message_key,
+      envelope.params
+    );
+  }
+
+  function renderEnvelopeNextAction(envelope, activeLocale) {
+    if (!envelope || !envelope.next_action) return '';
+    return renderTriplet(envelope.next_action, activeLocale, envelope.active_locale);
+  }
+
+  function searchLanguages(query) {
+    var q = String(query || '').trim().toLowerCase();
+    var out = [];
+    var i;
+    for (i = 0; i < GLOBAL_LANGUAGES.length; i += 1) {
+      var row = GLOBAL_LANGUAGES[i];
+      if (!q ||
+          row[0].toLowerCase().indexOf(q) !== -1 ||
+          row[1].toLowerCase().indexOf(q) !== -1 ||
+          row[2].toLowerCase().indexOf(q) !== -1) {
+        out.push({
+          code: row[0],
+          endonym: row[1],
+          englishName: row[2],
+          dir: row[3],
+          builtin: row[4]
+        });
+      }
+    }
+    return out;
+  }
+
+  var api = {
+    GLOBAL_LANGUAGES: GLOBAL_LANGUAGES,
+    BUILTIN_LOCALES: ['zh-Hans', 'en', 'ja', 'de', 'ar'],
+    registerLanguagePack: registerLanguagePack,
+    loadExternalPack: loadExternalPack,
+    findLanguageEntry: findLanguageEntry,
+    detectSystemLocale: detectSystemLocale,
+    resolveCatalogLocale: resolveCatalogLocale,
+    resolveDirection: resolveDirection,
+    t: t,
+    renderTriplet: renderTriplet,
+    renderEnvelopeMessage: renderEnvelopeMessage,
+    renderEnvelopeNextAction: renderEnvelopeNextAction,
+    searchLanguages: searchLanguages
+  };
+
+  if (typeof module !== 'undefined' && module.exports) {
+    module.exports = api;
+  }
+  root.FlxExtI18n = api;
+})(typeof window !== 'undefined' ? window : globalThis);

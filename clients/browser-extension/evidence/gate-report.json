@@ -1,0 +1,68 @@
+{
+  "suite": "flx-browser-extension",
+  "passed": true,
+  "gates": {
+    "g1": {
+      "passed": true,
+      "manifestsValidated": 4
+    },
+    "g2": {
+      "passed": true,
+      "filesScanned": 13,
+      "jsFilesScanned": 6,
+      "cssFilesScanned": 1,
+      "emojiViolations": [],
+      "jsViolations": [],
+      "cssViolations": []
+    },
+    "g3": {
+      "passed": true,
+      "assertionsPassed": 18
+    },
+    "g4": {
+      "passed": true,
+      "localesChecked": 4,
+      "failures": []
+    },
+    "g5": {
+      "passed": true,
+      "enCjkCount": 0,
+      "failures": []
+    },
+    "g6": {
+      "passed": true,
+      "mutationsOnEquivalentUpdate": 0,
+      "runningAnimationsAtRest": 0,
+      "idleDiff3sDarkPct": 0,
+      "idleDiff3sLightPct": 0,
+      "failures": []
+    },
+    "g7": {
+      "passed": true,
+      "totalBytes": 154372,
+      "totalKb": 150.8,
+      "screenshots": [
+        {
+          "file": "01-ext-dark-zh-active-lease.png",
+          "bytes": 28609
+        },
+        {
+          "file": "02-ext-light-en-empty-lease.png",
+          "bytes": 23776
+        },
+        {
+          "file": "03-ext-dark-de-tab-router.png",
+          "bytes": 28513
+        },
+        {
+          "file": "04-ext-dark-ar-rtl-lang-popover.png",
+          "bytes": 33590
+        },
+        {
+          "file": "05-ext-dark-lite-fallback.png",
+          "bytes": 39884
+        }
+      ]
+    }
+  }
+}

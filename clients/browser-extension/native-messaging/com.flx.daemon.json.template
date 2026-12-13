@@ -1,0 +1,12 @@
+{
+  "name": "com.flx.daemon",
+  "description": "flx Local Control Plane Native Messaging Bridge (JSON-RPC 2.0 + Capability Token)",
+  "path": "__FLX_NATIVE_BRIDGE_PATH__",
+  "type": "stdio",
+  "allowed_origins": [
+    "chrome-extension://__FLX_CHROME_EXTENSION_ID__/"
+  ],
+  "allowed_extensions": [
+    "flx@flx.dev"
+  ]
+}

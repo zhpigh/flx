@@ -1,0 +1,931 @@
+/*
+ * flx Browser Extension Popup Controller (360x520)
+ * - Deterministic renderSignature -> 0 DOM mutations on equivalent state updates
+ * - Atomic tri-state theme switching (System / Light / Dark) preserving focus & scroll
+ * - Anti-lost searchable language popover with native endonyms & Follow System pinned #1
+ * - Dual-Layer Kernel Envelope verbatim rendering + Standalone Lite fallback
+ * - Firefox per-tab independent exit selector
+ * Strict ES2017: zero nullish coalescing and zero optional chaining.
+ */
+(function (root) {
+  'use strict';
+
+  var Icons = root.FlxExtIcons;
+  var I18n = root.FlxExtI18n;
+  var RpcMod = root.FlxExtRpc;
+
+  var DEFAULT_NODES = [
+    { name: 'jp-tokyo-01', iso: 'JP', cityKey: 'city.tokyo', protocol: 'vless', rttMs: 38 },
+    { name: 'us-sanjose-01', iso: 'US', cityKey: 'city.sanjose', protocol: 'hysteria2', rttMs: 112 },
+    { name: 'sg-edge-01', iso: 'SG', cityKey: 'city.singapore', protocol: 'vless', rttMs: 49 },
+    { name: 'de-fra-01', iso: 'DE', cityKey: 'city.frankfurt', protocol: 'wireguard', rttMs: 146 },
+    { name: 'hk-core-01', iso: 'HK', cityKey: 'city.hongkong', protocol: 'trojan', rttMs: 26 }
+  ];
+
+  var PROTOCOL_LABELS = {
+    vless: 'VLESS Reality',
+    hysteria2: 'Hysteria2',
+    wireguard: 'WireGuard',
+    trojan: 'Trojan',
+    shadowsocks: 'Shadowsocks',
+    shadowsocks_2022: 'SS-2022',
+    socks5: 'SOCKS5',
+    http_connect: 'HTTP',
+    direct: 'Direct',
+    reject: 'Reject'
+  };
+
+  function parseQueryParams() {
+    var out = {};
+    try {
+      var qs = (root.location && root.location.search ? root.location.search : '').replace(/^\?/, '').split('&');
+      var i;
+      for (i = 0; i < qs.length; i += 1) {
+        if (!qs[i]) continue;
+        var pair = qs[i].split('=');
+        out[decodeURIComponent(pair[0])] = decodeURIComponent(pair[1] || '');
+      }
+    } catch (e) {}
+    return out;
+  }
+
+  function escapeHtml(str) {
+    return String(str === undefined || str === null ? '' : str)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
+  function extractIsoFromNodeName(name) {
+    var upper = String(name || '').toUpperCase();
+    var m = upper.match(/^(JP|US|SG|DE|HK|NL|GB|KR|TW|FR|CA|AU)\b/);
+    if (m) return m[1];
+    if (upper === 'DIRECT') return 'LO';
+    return 'GL';
+  }
+
+  function cityKeyForIso(iso, name) {
+    if (iso === 'JP') return 'city.tokyo';
+    if (iso === 'US') return 'city.sanjose';
+    if (iso === 'SG') return 'city.singapore';
+    if (iso === 'DE') return 'city.frankfurt';
+    if (iso === 'HK') return 'city.hongkong';
+    if (name === 'direct') return 'city.direct';
+    return '';
+  }
+
+  function enrichNode(rawNode, idx) {
+    if (!rawNode || !rawNode.name) return null;
+    if (rawNode.name === 'direct' || rawNode.name === 'reject') return null;
+    var iso = rawNode.iso || extractIsoFromNodeName(rawNode.name);
+    var existing = null;
+    var i;
+    for (i = 0; i < DEFAULT_NODES.length; i += 1) {
+      if (DEFAULT_NODES[i].name === rawNode.name) {
+        existing = DEFAULT_NODES[i];
+        break;
+      }
+    }
+    var rtt = typeof rawNode.rttMs === 'number'
+      ? rawNode.rttMs
+      : (rawNode.transport_options && rawNode.transport_options.rtt_ms
+        ? Number(rawNode.transport_options.rtt_ms)
+        : (existing ? existing.rttMs : (36 + (idx * 19))));
+    return {
+      name: rawNode.name,
+      iso: iso,
+      cityKey: rawNode.cityKey || (existing ? existing.cityKey : cityKeyForIso(iso, rawNode.name)),
+      protocol: rawNode.protocol || (existing ? existing.protocol : 'vless'),
+      rttMs: isNaN(rtt) ? 42 : rtt
+    };
+  }
+
+  function createPopupController() {
+    var qs = parseQueryParams();
+    var savedTheme = 'system';
+    var savedLocale = 'system';
+    try {
+      var st = root.localStorage.getItem('flx.themeMode');
+      if (st === 'system' || st === 'light' || st === 'dark') savedTheme = st;
+      var sl = root.localStorage.getItem('flx.locale');
+      if (sl) savedLocale = sl;
+    } catch (e) {}
+
+    var state = {
+      themeMode: (qs.theme === 'system' || qs.theme === 'light' || qs.theme === 'dark') ? qs.theme : savedTheme,
+      localePref: qs.lang || savedLocale || 'zh-Hans',
+      explicitDir: qs.dir || null,
+      connectionMode: qs.lite === '1' ? 'lite' : 'linked',
+      enabled: true,
+      routingMode: 'rule',
+      selectedOutbound: 'jp-tokyo-01',
+      nodes: DEFAULT_NODES.slice(),
+      leases: [],
+      isolatedProxies: [],
+      stateVersion: 0,
+      activeTabHost: qs.tabHost || 'github.com',
+      activeTabExit: qs.tabExit || 'global',
+      firefoxTabRouting: qs.browser === 'firefox' || Boolean(typeof browser !== 'undefined' && browser.proxy && browser.proxy.onRequest),
+      standaloneProxy: {
+        scheme: 'socks5',
+        host: '127.0.0.1',
+        port: 7891
+      },
+      lastEnvelope: null,
+      activePopover: null,
+      langSearch: ''
+    };
+
+    var rpc = RpcMod.createRpcClient({
+      rpcUrl: qs.rpc || RpcMod.DEFAULT_RPC_URL,
+      token: qs.token || 'flx-dev-capability-token',
+      locale: I18n.resolveCatalogLocale(state.localePref),
+      transport: qs.rpc ? 'http' : 'auto'
+    });
+
+    var lastMainSignature = '';
+    var lastPopoverSignature = '';
+    var rootEl = document.getElementById('flx-ext-root');
+    var popoverEl = document.getElementById('flx-ext-popover');
+    var mqDark = root.matchMedia ? root.matchMedia('(prefers-color-scheme: dark)') : null;
+
+    function activeLocale() {
+      return I18n.resolveCatalogLocale(state.localePref);
+    }
+
+    function tr(key, params) {
+      return I18n.t(state.localePref, key, params);
+    }
+
+    function resolveTheme() {
+      if (state.themeMode === 'light' || state.themeMode === 'dark') {
+        return state.themeMode;
+      }
+      return (mqDark && mqDark.matches) ? 'dark' : 'light';
+    }
+
+    function applyThemeAtomic() {
+      var resolved = resolveTheme();
+      var html = document.documentElement;
+      if (html.getAttribute('data-theme-mode') !== state.themeMode) {
+        html.setAttribute('data-theme-mode', state.themeMode);
+      }
+      if (html.getAttribute('data-theme') !== resolved) {
+        html.setAttribute('data-theme', resolved);
+      }
+      if (html.style.colorScheme !== resolved) {
+        html.style.colorScheme = resolved;
+      }
+    }
+
+    function applyLocaleRootAttributes() {
+      var html = document.documentElement;
+      var loc = activeLocale();
+      var dir = I18n.resolveDirection(state.localePref, state.explicitDir);
+      if (html.getAttribute('lang') !== loc) html.setAttribute('lang', loc);
+      if (html.getAttribute('dir') !== dir) html.setAttribute('dir', dir);
+    }
+
+    function getSelectedNodeObj() {
+      var i;
+      for (i = 0; i < state.nodes.length; i += 1) {
+        if (state.nodes[i].name === state.selectedOutbound) return state.nodes[i];
+      }
+      return state.nodes[0] || DEFAULT_NODES[0];
+    }
+
+    function formatNodeDisplay(node) {
+      if (!node) return 'JP ' + tr('city.tokyo');
+      var city = node.cityKey ? tr(node.cityKey) : node.name;
+      return node.iso + ' ' + city;
+    }
+
+    function formatNodeCity(node) {
+      if (!node) return tr('city.tokyo');
+      return node.cityKey ? tr(node.cityKey) : node.name;
+    }
+
+    function getPrimaryIsolatedPort() {
+      if (state.isolatedProxies.length > 0 && state.isolatedProxies[0].listen_addr) {
+        var addr = String(state.isolatedProxies[0].listen_addr);
+        var parts = addr.split(':');
+        return parts[parts.length - 1] || '10809';
+      }
+      return '';
+    }
+
+    function computeFooterText() {
+      if (state.connectionMode === 'lite') {
+        return tr('err.daemon_unreachable');
+      }
+      if (state.lastEnvelope) {
+        var rendered = I18n.renderEnvelopeMessage(state.lastEnvelope, state.localePref);
+        if (rendered) return rendered;
+      }
+      return tr('status.running', {
+        mode: tr('mode.' + state.routingMode),
+        outbound: formatNodeDisplay(getSelectedNodeObj())
+      });
+    }
+
+    function computeMainSignature() {
+      return JSON.stringify({
+        l: state.localePref,
+        d: state.explicitDir,
+        cm: state.connectionMode,
+        en: state.enabled,
+        rm: state.routingMode,
+        so: state.selectedOutbound,
+        th: state.activeTabHost,
+        te: state.activeTabExit,
+        ff: state.firefoxTabRouting,
+        sp: state.standaloneProxy,
+        lc: state.leases.length,
+        px: state.isolatedProxies.map(function (p) { return p.proxy_id + '@' + p.listen_addr; }),
+        ft: computeFooterText(),
+        ns: state.nodes.map(function (n) { return n.name + ':' + n.rttMs; })
+      });
+    }
+
+    function renderMain() {
+      applyLocaleRootAttributes();
+      var sig = computeMainSignature();
+      if (sig === lastMainSignature) {
+        return false;
+      }
+      lastMainSignature = sig;
+
+      var node = getSelectedNodeObj();
+      var protoLabel = PROTOCOL_LABELS[node.protocol] || String(node.protocol || 'VLESS').toUpperCase();
+      var isLite = state.connectionMode === 'lite';
+      var totalAiActive = state.isolatedProxies.length + state.leases.length;
+      var firstProxy = state.isolatedProxies[0] || null;
+      var primaryPort = getPrimaryIsolatedPort();
+      var statusDotClass = !state.enabled ? '' : (isLite ? ' is-lite' : ' is-connected');
+      var statusLabel = !state.enabled
+        ? tr('status.standby')
+        : (isLite ? tr('status.lite') : tr('status.connected'));
+
+      var tabExitLabel;
+      if (state.activeTabExit === 'global') {
+        tabExitLabel = tr('tab.followGlobal');
+      } else if (state.activeTabExit === 'direct') {
+        tabExitLabel = tr('tab.directSite');
+      } else {
+        var tabNode = null;
+        var tIdx;
+        for (tIdx = 0; tIdx < state.nodes.length; tIdx += 1) {
+          if (state.nodes[tIdx].name === state.activeTabExit) {
+            tabNode = state.nodes[tIdx];
+            break;
+          }
+        }
+        tabExitLabel = tabNode ? formatNodeDisplay(tabNode) : state.activeTabExit;
+      }
+
+      var leaseValueHtml;
+      if (totalAiActive === 0) {
+        leaseValueHtml = '<span class="ext-row-text ext-row-muted">' + escapeHtml(tr('leases.none')) + '</span>';
+      } else if (firstProxy && firstProxy.listen_addr) {
+        leaseValueHtml =
+          '<span class="ext-row-text mono ext-row-amber tech-ltr" data-tech-field="1" dir="ltr">' +
+          escapeHtml(firstProxy.listen_addr) +
+          '</span>';
+      } else {
+        leaseValueHtml =
+          '<span class="ext-row-text ext-row-amber">' +
+          escapeHtml(tr('leases.activeMany', { count: totalAiActive })) +
+          '</span>';
+      }
+
+      var preemptHtml = '';
+      if (!isLite && totalAiActive > 0) {
+        var preemptLabel = primaryPort
+          ? tr('leases.preemptBtn', { port: primaryPort })
+          : tr('leases.preemptShort');
+        preemptHtml =
+          '<button type="button" class="ext-preempt-pill tabular-nums" data-action="preempt">' +
+          escapeHtml(preemptLabel) +
+          '</button>';
+      }
+
+      var liteBannerHtml = '';
+      if (isLite) {
+        liteBannerHtml =
+          '<div class="ext-lite-strip">' +
+            '<span class="ext-lite-copy">' + escapeHtml(tr('lite.banner')) + '</span>' +
+            '<button type="button" class="ext-lite-action" data-action="reconnect">' +
+              escapeHtml(tr('lite.connect')) +
+            '</button>' +
+          '</div>';
+      }
+
+      var middleRowHtml;
+      if (isLite) {
+        var spText = state.standaloneProxy.scheme.toUpperCase() + ' ' +
+          state.standaloneProxy.host + ':' + state.standaloneProxy.port;
+        middleRowHtml =
+          '<div class="ext-row">' +
+            '<span class="ext-row-label">' + escapeHtml(tr('row.standaloneProxy')) + '</span>' +
+            '<div class="ext-row-value">' +
+              '<button type="button" class="ext-trigger-chip" data-action="open-lite">' +
+                '<span class="ext-trigger-chip-text mono tech-ltr" data-tech-field="1" dir="ltr">' +
+                  escapeHtml(spText) +
+                '</span>' +
+                Icons.svgMarkup('chevronDown', 14) +
+              '</button>' +
+            '</div>' +
+          '</div>';
+      } else {
+        middleRowHtml =
+          '<div class="ext-row">' +
+            '<span class="ext-row-label">' + escapeHtml(tr('row.exit')) + '</span>' +
+            '<div class="ext-row-value">' +
+              '<button type="button" class="ext-trigger-chip" data-action="open-exit">' +
+                '<span class="ext-trigger-chip-text tabular-nums">' +
+                  escapeHtml(formatNodeDisplay(node) + ' · ' + node.rttMs + ' ms') +
+                '</span>' +
+                Icons.svgMarkup('chevronDown', 14) +
+              '</button>' +
+            '</div>' +
+          '</div>';
+      }
+
+      var tabRowRightHtml = state.firefoxTabRouting && !isLite
+        ? '<button type="button" class="ext-trigger-chip" data-action="open-tab-exit">' +
+            '<span class="ext-trigger-chip-text">' + escapeHtml(tabExitLabel) + '</span>' +
+            Icons.svgMarkup('chevronDown', 14) +
+          '</button>'
+        : '<span class="ext-row-text mono tech-ltr" data-tech-field="1" dir="ltr">' +
+            escapeHtml(state.activeTabHost) +
+          '</span>';
+
+      var tabRowLabel = state.firefoxTabRouting && !isLite
+        ? tr('row.tabExit')
+        : tr('row.currentTab');
+
+      var thirdRowHtml = isLite
+        ? '<div class="ext-row">' +
+            '<span class="ext-row-label">' + escapeHtml(tr('row.leases')) + '</span>' +
+            '<div class="ext-row-value"><span class="ext-row-text ext-row-muted">' + escapeHtml(tr('leases.none')) + '</span></div>' +
+          '</div>'
+        : '<div class="ext-row">' +
+            '<span class="ext-row-label">' + escapeHtml(tr('row.leases')) + '</span>' +
+            '<div class="ext-row-value">' + leaseValueHtml + '</div>' +
+          '</div>';
+
+      var heroTitle = isLite
+        ? (state.standaloneProxy.scheme.toUpperCase() + ' ' + state.standaloneProxy.port)
+        : formatNodeCity(node);
+      var heroMeta = isLite
+        ? '<span class="mono tech-ltr" data-tech-field="1" dir="ltr">' +
+            escapeHtml(state.standaloneProxy.host + ':' + state.standaloneProxy.port) +
+          '</span>'
+        : '<span class="tabular-nums tech-ltr" data-tech-field="1" dir="ltr">' + escapeHtml(node.rttMs + ' ms') + '</span>' +
+          '<span>·</span>' +
+          '<span class="tech-ltr" data-tech-field="1" dir="ltr">' + escapeHtml(protoLabel) + '</span>';
+
+      var modes = ['rule', 'global', 'direct'];
+      var segBtns = '';
+      var mIdx;
+      for (mIdx = 0; mIdx < modes.length; mIdx += 1) {
+        var m = modes[mIdx];
+        var activeCls = state.routingMode === m ? ' is-active' : '';
+        segBtns +=
+          '<button type="button" class="ext-mode-btn' + activeCls + '" data-action="set-mode" data-mode="' + m + '" aria-pressed="' + (state.routingMode === m ? 'true' : 'false') + '">' +
+            escapeHtml(tr('mode.' + m)) +
+          '</button>';
+      }
+
+      rootEl.innerHTML =
+        '<header class="ext-topbar">' +
+          '<div class="ext-brand-group">' +
+            '<span class="ext-brand-mark">' + Icons.svgMarkup('brand', 16) + '<span>flx</span></span>' +
+            '<span class="ext-status-dot' + statusDotClass + '" aria-hidden="true"></span>' +
+            '<span class="ext-status-text">' + escapeHtml(statusLabel) + '</span>' +
+          '</div>' +
+          '<div class="ext-utility-group">' +
+            preemptHtml +
+            '<button type="button" class="ext-icon-btn" data-action="open-lang" aria-label="' + escapeHtml(tr('lang.label')) + '">' +
+              Icons.svgMarkup('languages', 16) +
+            '</button>' +
+            '<button type="button" class="ext-icon-btn" data-action="open-theme" aria-label="' + escapeHtml(tr('theme.label')) + '">' +
+              Icons.svgMarkup(resolveTheme() === 'dark' ? 'moon' : 'sun', 16) +
+            '</button>' +
+          '</div>' +
+        '</header>' +
+        '<section class="ext-primary-stage">' +
+          '<div class="ext-hero-row">' +
+            '<div class="ext-hero-info">' +
+              '<div class="ext-hero-title-line">' +
+                '<span class="ext-iso-pill tech-ltr" data-tech-field="1" dir="ltr">' + escapeHtml(isLite ? 'PRX' : node.iso) + '</span>' +
+                '<h1 class="ext-hero-title">' + escapeHtml(heroTitle) + '</h1>' +
+              '</div>' +
+              '<div class="ext-hero-meta">' + heroMeta + '</div>' +
+            '</div>' +
+            '<button type="button" class="ext-power-cta' + (state.enabled ? ' is-on' : '') + '" data-action="toggle-power" aria-label="' + escapeHtml(state.enabled ? tr('cta.disconnect') : tr('cta.connect')) + '">' +
+              Icons.svgMarkup('power', 20) +
+            '</button>' +
+          '</div>' +
+          '<div class="ext-mode-seg" role="group" aria-label="' + escapeHtml(tr('mode.rule')) + '">' +
+            segBtns +
+          '</div>' +
+          liteBannerHtml +
+        '</section>' +
+        '<section class="ext-rows">' +
+          '<div class="ext-row">' +
+            '<span class="ext-row-label">' + escapeHtml(tabRowLabel) + '</span>' +
+            '<div class="ext-row-value">' + tabRowRightHtml + '</div>' +
+          '</div>' +
+          middleRowHtml +
+          thirdRowHtml +
+        '</section>' +
+        '<footer class="ext-footer" data-role="envelope-verdict">' +
+          escapeHtml(computeFooterText()) +
+        '</footer>';
+
+      return true;
+    }
+
+    function renderPopover() {
+      var sig = JSON.stringify({
+        p: state.activePopover,
+        l: state.localePref,
+        q: state.langSearch,
+        tm: state.themeMode,
+        so: state.selectedOutbound,
+        te: state.activeTabExit,
+        sp: state.standaloneProxy
+      });
+      if (sig === lastPopoverSignature) {
+        return false;
+      }
+      lastPopoverSignature = sig;
+
+      if (!state.activePopover) {
+        popoverEl.hidden = true;
+        popoverEl.innerHTML = '';
+        return true;
+      }
+
+      popoverEl.hidden = false;
+      var bodyHtml = '';
+      var title = '';
+      var searchHtml = '';
+
+      if (state.activePopover === 'lang') {
+        title = tr('lang.label');
+        searchHtml =
+          '<div class="ext-popover-search-wrap">' +
+            Icons.svgMarkup('search', 15) +
+            '<input type="text" class="ext-popover-search" id="ext-lang-search" value="' + escapeHtml(state.langSearch) + '" placeholder="' + escapeHtml(tr('lang.searchPlaceholder')) + '" autocomplete="off">' +
+          '</div>';
+
+        var sysCode = I18n.detectSystemLocale();
+        var sysEntry = I18n.findLanguageEntry(sysCode);
+        var sysEndonym = sysEntry ? sysEntry.endonym : 'English';
+        var sysSelected = state.localePref === 'system' ? ' is-selected' : '';
+        bodyHtml +=
+          '<button type="button" class="ext-popover-opt' + sysSelected + '" data-action="pick-lang" data-opt-id="system">' +
+            '<span class="ext-popover-opt-main"><span class="ext-popover-opt-title">' +
+              escapeHtml(tr('lang.followSystem', { detected: sysEndonym })) +
+            '</span></span>' +
+            (state.localePref === 'system' ? Icons.svgMarkup('check', 15) : '') +
+          '</button>';
+
+        var matches = I18n.searchLanguages(state.langSearch);
+        var i;
+        for (i = 0; i < matches.length; i += 1) {
+          var item = matches[i];
+          var isSel = state.localePref === item.code ? ' is-selected' : '';
+          bodyHtml +=
+            '<button type="button" class="ext-popover-opt' + isSel + '" data-action="pick-lang" data-opt-id="' + escapeHtml(item.code) + '">' +
+              '<span class="ext-popover-opt-main">' +
+                '<span class="ext-popover-opt-title" dir="' + item.dir + '">' + escapeHtml(item.endonym) + '</span>' +
+              '</span>' +
+              '<span class="ext-popover-opt-sub">' + escapeHtml(item.builtin ? tr('lang.builtinTag') : item.englishName) + '</span>' +
+            '</button>';
+        }
+      } else if (state.activePopover === 'theme') {
+        title = tr('theme.label');
+        var tModes = [
+          { id: 'system', icon: 'monitor' },
+          { id: 'light', icon: 'sun' },
+          { id: 'dark', icon: 'moon' }
+        ];
+        bodyHtml = '<div class="ext-theme-grid">';
+        var j;
+        for (j = 0; j < tModes.length; j += 1) {
+          var tm = tModes[j];
+          var tSel = state.themeMode === tm.id ? ' is-selected' : '';
+          bodyHtml +=
+            '<button type="button" class="ext-theme-opt' + tSel + '" data-action="pick-theme" data-theme-id="' + tm.id + '">' +
+              Icons.svgMarkup(tm.icon, 18) +
+              '<span>' + escapeHtml(tr('theme.' + tm.id)) + '</span>' +
+            '</button>';
+        }
+        bodyHtml += '</div>';
+      } else if (state.activePopover === 'exit') {
+        title = tr('exit.popoverTitle');
+        var k;
+        for (k = 0; k < state.nodes.length; k += 1) {
+          var n = state.nodes[k];
+          var nSel = state.selectedOutbound === n.name ? ' is-selected' : '';
+          bodyHtml +=
+            '<button type="button" class="ext-popover-opt' + nSel + '" data-action="pick-exit" data-node="' + escapeHtml(n.name) + '">' +
+              '<span class="ext-popover-opt-main">' +
+                '<span class="ext-iso-pill tech-ltr" data-tech-field="1" dir="ltr">' + escapeHtml(n.iso) + '</span>' +
+                '<span class="ext-popover-opt-title">' + escapeHtml(formatNodeCity(n)) + '</span>' +
+              '</span>' +
+              '<span class="ext-popover-opt-sub mono tabular-nums tech-ltr" data-tech-field="1" dir="ltr">' + escapeHtml(n.rttMs + ' ms') + '</span>' +
+            '</button>';
+        }
+      } else if (state.activePopover === 'tab-exit') {
+        title = tr('tabExit.popoverTitle');
+        bodyHtml += '<div class="ext-popover-hint">' + escapeHtml(tr('tabExit.hint')) + '</div>';
+        var baseOpts = [
+          { id: 'global', iso: 'GL', label: tr('tab.followGlobal') },
+          { id: 'direct', iso: 'LO', label: tr('tab.directSite') }
+        ];
+        var bIdx;
+        for (bIdx = 0; bIdx < baseOpts.length; bIdx += 1) {
+          var bo = baseOpts[bIdx];
+          var bSel = state.activeTabExit === bo.id ? ' is-selected' : '';
+          bodyHtml +=
+            '<button type="button" class="ext-popover-opt' + bSel + '" data-action="pick-tab-exit" data-node="' + bo.id + '">' +
+              '<span class="ext-popover-opt-main">' +
+                '<span class="ext-iso-pill tech-ltr" data-tech-field="1" dir="ltr">' + bo.iso + '</span>' +
+                '<span class="ext-popover-opt-title">' + escapeHtml(bo.label) + '</span>' +
+              '</span>' +
+              (state.activeTabExit === bo.id ? Icons.svgMarkup('check', 15) : '') +
+            '</button>';
+        }
+        var cIdx;
+        for (cIdx = 0; cIdx < state.nodes.length; cIdx += 1) {
+          var cn = state.nodes[cIdx];
+          var cSel = state.activeTabExit === cn.name ? ' is-selected' : '';
+          bodyHtml +=
+            '<button type="button" class="ext-popover-opt' + cSel + '" data-action="pick-tab-exit" data-node="' + escapeHtml(cn.name) + '">' +
+              '<span class="ext-popover-opt-main">' +
+                '<span class="ext-iso-pill tech-ltr" data-tech-field="1" dir="ltr">' + escapeHtml(cn.iso) + '</span>' +
+                '<span class="ext-popover-opt-title">' + escapeHtml(formatNodeCity(cn)) + '</span>' +
+              '</span>' +
+              '<span class="ext-popover-opt-sub mono tabular-nums">' + escapeHtml(cn.rttMs + ' ms') + '</span>' +
+            '</button>';
+        }
+      } else if (state.activePopover === 'lite') {
+        title = tr('row.standaloneProxy');
+        bodyHtml =
+          '<div class="ext-lite-form">' +
+            '<div class="ext-field">' +
+              '<span class="ext-field-label">' + escapeHtml(tr('lite.scheme')) + '</span>' +
+              '<div class="ext-scheme-seg">' +
+                '<button type="button" class="ext-scheme-btn' + (state.standaloneProxy.scheme === 'socks5' ? ' is-selected' : '') + '" data-action="set-lite-scheme" data-scheme="socks5">SOCKS5</button>' +
+                '<button type="button" class="ext-scheme-btn' + (state.standaloneProxy.scheme === 'http' ? ' is-selected' : '') + '" data-action="set-lite-scheme" data-scheme="http">HTTP</button>' +
+              '</div>' +
+            '</div>' +
+            '<div class="ext-field-row">' +
+              '<label class="ext-field">' +
+                '<span class="ext-field-label">' + escapeHtml(tr('lite.host')) + '</span>' +
+                '<input type="text" class="ext-input mono tech-ltr" data-tech-field="1" dir="ltr" id="ext-lite-host" value="' + escapeHtml(state.standaloneProxy.host) + '">' +
+              '</label>' +
+              '<label class="ext-field">' +
+                '<span class="ext-field-label">' + escapeHtml(tr('lite.port')) + '</span>' +
+                '<input type="text" class="ext-input mono tech-ltr" data-tech-field="1" dir="ltr" id="ext-lite-port" value="' + escapeHtml(state.standaloneProxy.port) + '">' +
+              '</label>' +
+            '</div>' +
+            '<div class="ext-popover-hint">' + escapeHtml(tr('lite.autoSave')) + '</div>' +
+          '</div>';
+      }
+
+      popoverEl.innerHTML =
+        '<div class="ext-popover-panel" role="dialog" aria-label="' + escapeHtml(title) + '">' +
+          '<div class="ext-popover-head">' +
+            '<span class="ext-popover-title">' + escapeHtml(title) + '</span>' +
+            '<button type="button" class="ext-icon-btn" data-action="close-popover" aria-label="Close">' +
+              Icons.svgMarkup('close', 15) +
+            '</button>' +
+          '</div>' +
+          searchHtml +
+          '<div class="ext-popover-body">' + bodyHtml + '</div>' +
+        '</div>';
+
+      return true;
+    }
+
+    function renderAll() {
+      applyThemeAtomic();
+      renderMain();
+      renderPopover();
+    }
+
+    function syncFromDaemon(forceDetails) {
+      var loc = activeLocale();
+      return rpc.getStatus(loc).then(function (statusEnv) {
+        if (!statusEnv.ok && statusEnv.code === 'DAEMON_UNREACHABLE') {
+          state.connectionMode = 'lite';
+          state.lastEnvelope = statusEnv;
+          renderAll();
+          return statusEnv;
+        }
+        state.connectionMode = 'linked';
+        state.lastEnvelope = statusEnv;
+        var facts = statusEnv.facts || {};
+        var prevVersion = state.stateVersion;
+        if (typeof facts.state_version === 'number') state.stateVersion = facts.state_version;
+        if (facts.mode === 'rule' || facts.mode === 'global' || facts.mode === 'direct') {
+          state.routingMode = facts.mode;
+        }
+        if (typeof facts.selected_outbound === 'string' && facts.selected_outbound && facts.selected_outbound !== 'direct') {
+          state.selectedOutbound = facts.selected_outbound;
+        }
+
+        if (!forceDetails && prevVersion > 0 && state.stateVersion === prevVersion) {
+          renderAll();
+          return statusEnv;
+        }
+
+        return Promise.all([
+          rpc.listNodes(loc),
+          rpc.listLeases(loc),
+          rpc.listIsolatedProxies(loc)
+        ]).then(function (results) {
+          var nodesEnv = results[0];
+          var leasesEnv = results[1];
+          var proxiesEnv = results[2];
+
+          if (nodesEnv.ok && nodesEnv.facts && Array.isArray(nodesEnv.facts.nodes)) {
+            var enriched = [];
+            var i;
+            for (i = 0; i < nodesEnv.facts.nodes.length; i += 1) {
+              var en = enrichNode(nodesEnv.facts.nodes[i], i);
+              if (en) enriched.push(en);
+            }
+            if (enriched.length > 0) state.nodes = enriched;
+          }
+          if (leasesEnv.ok && leasesEnv.facts && Array.isArray(leasesEnv.facts.leases)) {
+            state.leases = leasesEnv.facts.leases;
+          }
+          if (proxiesEnv.ok && proxiesEnv.facts && Array.isArray(proxiesEnv.facts.proxies)) {
+            state.isolatedProxies = proxiesEnv.facts.proxies;
+          }
+          renderAll();
+          return statusEnv;
+        });
+      });
+    }
+
+    function setThemeMode(mode) {
+      if (mode !== 'system' && mode !== 'light' && mode !== 'dark') return;
+      state.themeMode = mode;
+      try { root.localStorage.setItem('flx.themeMode', mode); } catch (e) {}
+      applyThemeAtomic();
+      /* Re-render popover selection only when theme popover is open; preserve focus/scroll otherwise */
+      if (state.activePopover === 'theme') {
+        renderPopover();
+      }
+      if (state.connectionMode === 'linked' && qs.rpc) {
+        rpc.setPreferences(mode, null, activeLocale());
+      }
+    }
+
+    function setLocalePref(loc) {
+      state.localePref = loc || 'system';
+      try { root.localStorage.setItem('flx.locale', state.localePref); } catch (e) {}
+      rpc.configure({ locale: activeLocale() });
+      state.activePopover = null;
+      state.langSearch = '';
+      renderAll();
+      if (state.connectionMode === 'linked' && qs.rpc) {
+        rpc.setPreferences(null, state.localePref, activeLocale()).then(function () {
+          return syncFromDaemon(false);
+        });
+      }
+    }
+
+    function bindEvents() {
+      if (mqDark) {
+        var onMq = function () {
+          if (state.themeMode === 'system') applyThemeAtomic();
+        };
+        if (typeof mqDark.addEventListener === 'function') mqDark.addEventListener('change', onMq);
+        else if (typeof mqDark.addListener === 'function') mqDark.addListener(onMq);
+      }
+
+      rootEl.addEventListener('click', function (ev) {
+        var btn = ev.target && ev.target.closest ? ev.target.closest('[data-action]') : null;
+        if (!btn) return;
+        var act = btn.getAttribute('data-action');
+        if (act === 'toggle-power') {
+          state.enabled = !state.enabled;
+          renderMain();
+          return;
+        }
+        if (act === 'set-mode') {
+          var nextMode = btn.getAttribute('data-mode');
+          state.routingMode = nextMode;
+          renderMain();
+          if (state.connectionMode === 'linked') {
+            rpc.setMode(nextMode, 'popup mode toggle', activeLocale()).then(function (env) {
+              state.lastEnvelope = env;
+              renderMain();
+            });
+          }
+          return;
+        }
+        if (act === 'preempt') {
+          rpc.humanPreempt('popup quick preempt', activeLocale()).then(function (env) {
+            state.lastEnvelope = env;
+            state.leases = [];
+            state.isolatedProxies = [];
+            renderMain();
+          });
+          return;
+        }
+        if (act === 'reconnect') {
+          syncFromDaemon(true);
+          return;
+        }
+        if (act === 'open-lang') {
+          state.activePopover = 'lang';
+          state.langSearch = '';
+          renderPopover();
+          var inp = document.getElementById('ext-lang-search');
+          if (inp) inp.focus();
+          return;
+        }
+        if (act === 'open-theme') {
+          state.activePopover = 'theme';
+          renderPopover();
+          return;
+        }
+        if (act === 'open-exit') {
+          state.activePopover = 'exit';
+          renderPopover();
+          return;
+        }
+        if (act === 'open-tab-exit') {
+          state.activePopover = 'tab-exit';
+          renderPopover();
+          return;
+        }
+        if (act === 'open-lite') {
+          state.activePopover = 'lite';
+          renderPopover();
+        }
+      });
+
+      popoverEl.addEventListener('click', function (ev) {
+        if (ev.target === popoverEl) {
+          state.activePopover = null;
+          renderPopover();
+          return;
+        }
+        var btn = ev.target && ev.target.closest ? ev.target.closest('[data-action]') : null;
+        if (!btn) return;
+        var act = btn.getAttribute('data-action');
+        if (act === 'close-popover') {
+          state.activePopover = null;
+          renderPopover();
+          return;
+        }
+        if (act === 'pick-lang') {
+          setLocalePref(btn.getAttribute('data-opt-id'));
+          return;
+        }
+        if (act === 'pick-theme') {
+          setThemeMode(btn.getAttribute('data-theme-id'));
+          state.activePopover = null;
+          renderPopover();
+          return;
+        }
+        if (act === 'pick-exit') {
+          var nodeName = btn.getAttribute('data-node');
+          state.selectedOutbound = nodeName;
+          state.activePopover = null;
+          renderAll();
+          if (state.connectionMode === 'linked') {
+            rpc.selectNode(nodeName, 'popup exit select', activeLocale()).then(function (env) {
+              state.lastEnvelope = env;
+              renderMain();
+            });
+          }
+          return;
+        }
+        if (act === 'pick-tab-exit') {
+          state.activeTabExit = btn.getAttribute('data-node');
+          state.activePopover = null;
+          renderAll();
+          return;
+        }
+        if (act === 'set-lite-scheme') {
+          state.standaloneProxy.scheme = btn.getAttribute('data-scheme');
+          renderAll();
+        }
+      });
+
+      popoverEl.addEventListener('input', function (ev) {
+        var target = ev.target;
+        if (!target) return;
+        if (target.id === 'ext-lang-search') {
+          state.langSearch = target.value;
+          var body = popoverEl.querySelector('.ext-popover-body');
+          if (body) {
+            var sysCode = I18n.detectSystemLocale();
+            var sysEntry = I18n.findLanguageEntry(sysCode);
+            var sysEndonym = sysEntry ? sysEntry.endonym : 'English';
+            var html =
+              '<button type="button" class="ext-popover-opt' + (state.localePref === 'system' ? ' is-selected' : '') + '" data-action="pick-lang" data-opt-id="system">' +
+                '<span class="ext-popover-opt-main"><span class="ext-popover-opt-title">' +
+                  escapeHtml(tr('lang.followSystem', { detected: sysEndonym })) +
+                '</span></span>' +
+              '</button>';
+            var matches = I18n.searchLanguages(state.langSearch);
+            var i;
+            for (i = 0; i < matches.length; i += 1) {
+              var item = matches[i];
+              html +=
+                '<button type="button" class="ext-popover-opt' + (state.localePref === item.code ? ' is-selected' : '') + '" data-action="pick-lang" data-opt-id="' + escapeHtml(item.code) + '">' +
+                  '<span class="ext-popover-opt-main"><span class="ext-popover-opt-title" dir="' + item.dir + '">' + escapeHtml(item.endonym) + '</span></span>' +
+                  '<span class="ext-popover-opt-sub">' + escapeHtml(item.builtin ? tr('lang.builtinTag') : item.englishName) + '</span>' +
+                '</button>';
+            }
+            body.innerHTML = html;
+          }
+          return;
+        }
+        if (target.id === 'ext-lite-host') {
+          state.standaloneProxy.host = target.value.trim() || '127.0.0.1';
+          renderMain();
+          return;
+        }
+        if (target.id === 'ext-lite-port') {
+          var p = parseInt(target.value, 10);
+          if (!isNaN(p) && p > 0 && p <= 65535) {
+            state.standaloneProxy.port = p;
+            renderMain();
+          }
+        }
+      });
+    }
+
+    function init() {
+      bindEvents();
+      renderAll();
+      if (qs.rpc && qs.lite !== '1') {
+        syncFromDaemon(true);
+      } else if (qs.lite === '1') {
+        state.connectionMode = 'lite';
+        renderAll();
+      }
+    }
+
+    root.__FLX_EXT_TEST_API__ = {
+      setThemeMode: setThemeMode,
+      setLocale: setLocalePref,
+      openLanguagePopover: function () {
+        state.activePopover = 'lang';
+        state.langSearch = '';
+        renderPopover();
+      },
+      openLitePopover: function () {
+        state.activePopover = 'lite';
+        renderPopover();
+      },
+      closePopover: function () {
+        state.activePopover = null;
+        renderPopover();
+      },
+      ingestEnvelope: function (envelope) {
+        state.connectionMode = 'linked';
+        state.lastEnvelope = RpcMod.parseEnvelope(envelope);
+        renderMain();
+      },
+      setLeases: function (leases, proxies) {
+        state.leases = Array.isArray(leases) ? leases : [];
+        state.isolatedProxies = Array.isArray(proxies) ? proxies : [];
+        renderMain();
+      },
+      setLiteMode: function (flag) {
+        state.connectionMode = flag ? 'lite' : 'linked';
+        renderAll();
+      },
+      syncFromDaemon: syncFromDaemon,
+      rerenderSameState: function () {
+        return renderMain();
+      },
+      getState: function () {
+        return Object.assign({}, state);
+      }
+    };
+
+    init();
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', createPopupController);
+  } else {
+    createPopupController();
+  }
+})(window);
