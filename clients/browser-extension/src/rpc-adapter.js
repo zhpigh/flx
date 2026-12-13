@@ -271,6 +271,53 @@
       }, locale);
     }
 
+    function runHeal(target, opts, locale) {
+      var o = opts || {};
+      var p = {
+        target: target,
+        timeout_ms: typeof o.timeout_ms === 'number' ? o.timeout_ms : 1500,
+        min_throughput_kbps: typeof o.min_throughput_kbps === 'number' ? o.min_throughput_kbps : 100,
+        actor_kind: 'human',
+        actor_id: 'browser-ext',
+        reason: o.reason || 'browser extension one-click site heal'
+      };
+      if (o.captive_portal_probe_addr) p.captive_portal_probe_addr = o.captive_portal_probe_addr;
+      if (o.captive_portal_probe_host) p.captive_portal_probe_host = o.captive_portal_probe_host;
+      if (o.pmtu_probe_addr) p.pmtu_probe_addr = o.pmtu_probe_addr;
+      return call('heal.run', p, locale);
+    }
+
+    function getMeshStatus(locale) {
+      return call('mesh.status', {}, locale);
+    }
+
+    function listMeshPeers(locale) {
+      return call('mesh.peers', {}, locale);
+    }
+
+    function exposeMeshPort(port, allowedPeers, label, allowHighRisk, locale) {
+      return call('mesh.expose', {
+        port: Number(port),
+        allowed_peers: Array.isArray(allowedPeers) ? allowedPeers : [],
+        label: label || 'mesh-service',
+        allow_high_risk: Boolean(allowHighRisk),
+        actor_kind: 'human',
+        actor_id: 'browser-ext',
+        reason: 'browser extension mesh expose'
+      }, locale);
+    }
+
+    function intentConnect(target, opts, locale) {
+      var o = opts || {};
+      return call('intent.connect', Object.assign({
+        target: target,
+        ttl_secs: typeof o.ttl_secs === 'number' ? o.ttl_secs : 300,
+        actor_kind: 'human',
+        actor_id: 'browser-ext',
+        reason: o.reason || 'browser extension intent route'
+      }, o), locale);
+    }
+
     return {
       configure: configure,
       call: call,
@@ -284,6 +331,11 @@
       humanPreempt: humanPreempt,
       setPreferences: setPreferences,
       diagnose: diagnose,
+      runHeal: runHeal,
+      getMeshStatus: getMeshStatus,
+      listMeshPeers: listMeshPeers,
+      exposeMeshPort: exposeMeshPort,
+      intentConnect: intentConnect,
       getMode: function () { return mode; },
       getLastStateVersion: function () { return lastStateVersion; },
       getConfig: function () {

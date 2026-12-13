@@ -191,6 +191,58 @@ function startTestServer() {
         reason: 'isolated agent task',
         expires_at_ms: Date.now() + 840000
       }
+    ],
+    mesh: {
+      network_name: 'flx-home',
+      magic_dns_suffix: 'flx-home.flx.mesh',
+      local_node_id: 'flx://peer/9f4c8a21e7b03d5512a9c4e8f067b1d3',
+      local_pubkey_fingerprint: 'sha256:9f4c8a21e7b03d55',
+      local_virtual_ip: '100.64.12.5',
+      overall_truth: 'direct_verified',
+      active_interface: 'en0',
+      suppressed_link_flickers: 1,
+      peer_count: 2,
+      exposed_ports: [],
+      subnet_routes: [],
+      exit_node: {
+        peer_id: 'flx://peer/a1b2c3d4e5f60718',
+        allow_lan_access: true,
+        state: 'direct_verified'
+      },
+      companion_mode: {
+        enabled: true,
+        bind_loopback: '127.0.0.1:0',
+        requires_vpn_permission: false,
+        required_mobile_permissions: ['android.permission.INTERNET']
+      }
+    },
+    mesh_peers: [
+      {
+        identity: {
+          node_id: 'flx://peer/a1b2c3d4e5f60718',
+          pubkey_hex: 'a1b2c3d4e5f60718a1b2c3d4e5f60718a1b2c3d4e5f60718a1b2c3d4e5f60718',
+          pubkey_fingerprint: 'sha256:a1b2c3d4e5f60718',
+          hostname: 'studio-nas',
+          virtual_ip: '100.64.12.18'
+        },
+        endpoints: ['198.51.100.18:41641'],
+        link_truth: 'direct_verified',
+        last_rtt_ms: 14,
+        advertised_subnets: ['192.168.1.0/24']
+      },
+      {
+        identity: {
+          node_id: 'flx://peer/b4e91f02c8d73a61',
+          pubkey_hex: 'b4e91f02c8d73a61b4e91f02c8d73a61b4e91f02c8d73a61b4e91f02c8d73a61',
+          pubkey_fingerprint: 'sha256:b4e91f02c8d73a61',
+          hostname: 'tokyo-exit',
+          virtual_ip: '100.64.12.24'
+        },
+        endpoints: ['203.0.113.24:443'],
+        link_truth: 'relayed_verified',
+        last_rtt_ms: 52,
+        advertised_subnets: []
+      }
     ]
   };
 
@@ -323,6 +375,104 @@ function startTestServer() {
         loc === 'zh-Hans'
           ? `人工操作已抢占并撤销 ${count} 条代理租约。`
           : `Human operator preempted ${count} active agent leases.`
+      );
+    } else if (m === 'lease.add') {
+      daemonState.state_version += 1;
+      const lease = {
+        lease_id: `lease-${daemonState.state_version}`,
+        rule: { id: `lease-${daemonState.state_version}`, expr: p.expr || { type: 'domain_suffix', value: 'github.com' }, outbound: p.outbound || 'jp-tokyo-01' },
+        actor_id: p.actor_id || 'human:browser-ext',
+        reason: p.reason || 'temp rule',
+        created_at_ms: Date.now(),
+        expires_at_ms: Date.now() + (Number(p.ttl_secs) || 900) * 1000
+      };
+      daemonState.leases.push(lease);
+      result = makeEnv(
+        loc, true, 'OK', 'lease.add',
+        { state_version: daemonState.state_version, lease },
+        'audit.temp_rule_added',
+        { rule: lease.lease_id, ttl_secs: String(p.ttl_secs || 900) },
+        loc === 'zh-Hans'
+          ? `已为当前站点添加临时分流规则（${p.ttl_secs || 900} 秒）。`
+          : `Added temporary split rule (${p.ttl_secs || 900}s).`
+      );
+    } else if (m === 'heal.run') {
+      const target = String(p.target || '').trim();
+      if (!target) {
+        result = makeEnv(loc, false, 'INVALID_ARGUMENT', 'heal.run', {}, 'err.invalid_argument', { field: 'target' }, 'Missing target');
+      } else if (target.includes('pending')) {
+        const report = {
+          target,
+          state: 'pending_verify',
+          detected_causes: ['all_candidates_exhausted'],
+          winning_candidate: null,
+          winning_tier: null,
+          winning_protocol: null,
+          verified_rtt_ms: null,
+          verified_throughput_kbps: null,
+          verified_bidirectional_bytes: 0,
+          effective_mtu: null,
+          effective_mss: null,
+          captive_portal_url: null,
+          captive_portal_allowed_domain: null,
+          kill_switch_kept_armed: true,
+          attempts: []
+        };
+        result = makeEnv(
+          loc, true, 'OK', 'heal.run',
+          { state_version: daemonState.state_version, report },
+          'status.connected',
+          { version: String(daemonState.state_version) },
+          loc === 'zh-Hans' ? '尚未收到双向实测回执，状态保持待验证。' : 'Awaiting bidirectional echo; state remains PendingVerify.'
+        );
+      } else {
+        const report = {
+          target,
+          state: 'healthy_verified',
+          detected_causes: ['udp_blocked'],
+          winning_candidate: 'jp-tokyo-01',
+          winning_tier: 'tcp_tls',
+          winning_protocol: 'vless',
+          verified_rtt_ms: 41,
+          verified_throughput_kbps: 16200,
+          verified_bidirectional_bytes: 256,
+          effective_mtu: 1280,
+          effective_mss: 1240,
+          captive_portal_url: null,
+          captive_portal_allowed_domain: null,
+          kill_switch_kept_armed: true,
+          attempts: [
+            { candidate: 'us-sanjose-01', tier: 'udp_quic', protocol_label: 'hysteria2', ok: false, root_cause: 'udp_blocked', rtt_ms: null, throughput_kbps: null, verified_bytes: 0, detail: 'UDP blocked' },
+            { candidate: 'jp-tokyo-01', tier: 'tcp_tls', protocol_label: 'vless', ok: true, root_cause: 'none', rtt_ms: 41, throughput_kbps: 16200, verified_bytes: 256, detail: 'TCP+TLS verified' }
+          ]
+        };
+        result = makeEnv(
+          loc, true, 'OK', 'heal.run',
+          { state_version: daemonState.state_version, report },
+          'status.connected',
+          { version: String(daemonState.state_version) },
+          loc === 'zh-Hans'
+            ? `已自动绕过 UDP 阻断，经由 jp-tokyo-01 双向实测连通 ${target}（41 ms）。`
+            : (loc === 'de'
+              ? `UDP-Sperre umgangen; bidirektionaler Pfad zu ${target} \u00fcber jp-tokyo-01 verifiziert (41 ms).`
+              : `Bypassed UDP block; verified bidirectional route to ${target} via jp-tokyo-01 (41 ms).`)
+        );
+      }
+    } else if (m === 'mesh.status') {
+      result = makeEnv(
+        loc, true, 'OK', 'mesh.status',
+        { state_version: daemonState.state_version, mesh: daemonState.mesh },
+        'status.connected',
+        { version: String(daemonState.state_version) },
+        loc === 'zh-Hans' ? '异地组网已就绪。' : 'Mesh status ready.'
+      );
+    } else if (m === 'mesh.peers') {
+      result = makeEnv(
+        loc, true, 'OK', 'mesh.peers',
+        { state_version: daemonState.state_version, peers: daemonState.mesh_peers },
+        'status.connected',
+        { version: String(daemonState.state_version) },
+        loc === 'zh-Hans' ? '已获取组网对等体。' : 'Mesh peers loaded.'
       );
     } else if (m === 'preferences.set') {
       if (p.theme) daemonState.theme = p.theme;
@@ -613,6 +763,9 @@ function runGate2Static() {
       if (lines[i].includes('??') || lines[i].includes('?.')) {
         jsViolations.push({ file: path.relative(EXT_DIR, file), line: i + 1, snippet: lines[i].trim() });
       }
+      if (/\beval\s*\(|new\s+Function\s*\(/.test(lines[i])) {
+        jsViolations.push({ file: path.relative(EXT_DIR, file), line: i + 1, snippet: `XSS/eval forbidden: ${lines[i].trim()}` });
+      }
     }
   }
   const inlineScriptRe = /<script\b(?![^>]*\bsrc\s*=)[^>]*>([\s\S]*?)<\/script>/gi;
@@ -746,7 +899,28 @@ async function runGate3UnitTests(rpcUrl) {
   assert.equal(downEnv.code, 'DAEMON_UNREACHABLE');
   assert.equal(offlineClient.getMode(), 'lite');
 
-  return { passed: true, assertionsPassed: 18 };
+  /* Wave 5 RPC Contracts: heal.run, mesh.status, mesh.peers */
+  const healOk = await goodClient.runHeal('github.com:443', {}, 'en');
+  assert.equal(healOk.ok, true);
+  assert.equal(healOk.facts.report.state, 'healthy_verified');
+  assert.equal(healOk.facts.report.winning_candidate, 'jp-tokyo-01');
+  assert.ok(healOk.facts.report.verified_bidirectional_bytes > 0);
+
+  const healPending = await goodClient.runHeal('pending.example.com:443', {}, 'en');
+  assert.equal(healPending.ok, true);
+  assert.equal(healPending.facts.report.state, 'pending_verify');
+  assert.equal(healPending.facts.report.verified_bidirectional_bytes, 0);
+
+  const meshStatusEnv = await goodClient.getMeshStatus('en');
+  assert.equal(meshStatusEnv.ok, true);
+  assert.equal(meshStatusEnv.facts.mesh.overall_truth, 'direct_verified');
+  assert.equal(meshStatusEnv.facts.mesh.magic_dns_suffix, 'flx-home.flx.mesh');
+
+  const meshPeersEnv = await goodClient.listMeshPeers('en');
+  assert.equal(meshPeersEnv.ok, true);
+  assert.equal(meshPeersEnv.facts.peers.length, 2);
+
+  return { passed: true, assertionsPassed: 29 };
 }
 
 /* ==========================================================================
@@ -791,13 +965,15 @@ async function main() {
         return {
           scrollWidth: doc.scrollWidth,
           clientWidth: doc.clientWidth,
+          scrollHeight: doc.scrollHeight,
+          clientHeight: doc.clientHeight,
           bodyScrollWidth: body.scrollWidth,
           dir: doc.dir,
           selects,
           badTech
         };
       })()`);
-      if (metrics.scrollWidth !== metrics.clientWidth || metrics.bodyScrollWidth > metrics.clientWidth) {
+      if (metrics.scrollWidth !== metrics.clientWidth || metrics.bodyScrollWidth > metrics.clientWidth || metrics.scrollHeight > metrics.clientHeight) {
         layoutFailures.push(`Overflow in ${loc}: ${JSON.stringify(metrics)}`);
       }
       const expectedDir = loc === 'ar' ? 'rtl' : 'ltr';
@@ -908,7 +1084,35 @@ async function main() {
       layoutFailures.push(`Anti-lost language popover failed: ${JSON.stringify(langCheck)}`);
     }
 
-    const g4 = { passed: layoutFailures.length === 0, localesChecked: locales.length, failures: layoutFailures };
+    /* Wave 5 Heal End-State Truth + Mesh Quiet Empty Collapse & Peer Switch Check */
+    await browser.emulateColorScheme('dark');
+    await browser.navigate(`${srv.baseUrl}/popup/popup.html?lang=en&theme=dark&rpc=${encRpc}&token=${encTok}`);
+    const wave5ExtCheck = await browser.evalJs(`(async () => {
+      await window.__FLX_EXT_TEST_API__.runSiteHeal('pending.example.com:443');
+      const pendEl = document.querySelector('[data-role="ext-heal-truth"]');
+      const pendIsGreen = pendEl ? (pendEl.classList.contains('is-success') || pendEl.getAttribute('data-truth-green') === 'true') : true;
+
+      await window.__FLX_EXT_TEST_API__.runSiteHeal('github.com:443');
+      const okEl = document.querySelector('[data-role="ext-heal-truth"]');
+      const okIsGreen = okEl ? (okEl.classList.contains('is-success') && okEl.getAttribute('data-truth-green') === 'true') : false;
+      const healOverflow = document.documentElement.scrollWidth !== document.documentElement.clientWidth || document.documentElement.scrollHeight > document.documentElement.clientHeight;
+
+      window.__FLX_EXT_TEST_API__.openMeshPopover();
+      const meshOpts = document.querySelectorAll('[data-action="pick-mesh-peer"]').length;
+      await window.__FLX_EXT_TEST_API__.selectMeshPeer('flx://peer/a1b2c3d4e5f60718', 'studio-nas');
+      const routedText = document.querySelector('[data-role="ext-mesh-row"]').innerText || '';
+
+      window.__FLX_EXT_TEST_API__.setMeshState({ overall_truth: 'pending_verify', peer_count: 0 }, []);
+      const emptyCollapsed = Boolean(document.querySelector('[data-role="ext-mesh-row"][data-mesh-empty="1"]'));
+      const emptyNotGreen = Boolean(document.querySelector('[data-role="ext-mesh-row"] [data-truth-green="false"]'));
+
+      return { pendIsGreen, okIsGreen, healOverflow, meshOpts, routedToNas: routedText.includes('studio-nas'), emptyCollapsed, emptyNotGreen };
+    })()`);
+    if (wave5ExtCheck.pendIsGreen || !wave5ExtCheck.okIsGreen || wave5ExtCheck.healOverflow || wave5ExtCheck.meshOpts < 3 || !wave5ExtCheck.routedToNas || !wave5ExtCheck.emptyCollapsed || !wave5ExtCheck.emptyNotGreen) {
+      layoutFailures.push(`Wave 5 extension heal/mesh check failed: ${JSON.stringify(wave5ExtCheck)}`);
+    }
+
+    const g4 = { passed: layoutFailures.length === 0, localesChecked: locales.length, wave5ExtCheck, failures: layoutFailures };
 
     /* Gate 5 — Behavioral Render-Level i18n Probe */
     const i18nFailures = [];
@@ -1015,10 +1219,11 @@ async function main() {
 
     await browser.emulateColorScheme('dark');
     await snap('01-ext-dark-zh-active-lease.png', `${srv.baseUrl}/popup/popup.html?lang=zh-Hans&theme=dark&rpc=${encRpc}&token=${encTok}`);
-    await snap('02-ext-light-en-empty-lease.png', `${srv.baseUrl}/popup/popup.html?lang=en&theme=light&rpc=${encRpc}&token=${encTok}`, `window.__FLX_EXT_TEST_API__.setLeases([], [])`);
-    await snap('03-ext-dark-de-tab-router.png', `${srv.baseUrl}/popup/popup.html?lang=de&theme=dark&browser=firefox&tabExit=us-sanjose-01&rpc=${encRpc}&token=${encTok}`);
+    await snap('02-ext-light-en-empty-lease.png', `${srv.baseUrl}/popup/popup.html?lang=en&theme=light&rpc=${encRpc}&token=${encTok}`, `window.__FLX_EXT_TEST_API__.setLeases([], []); window.__FLX_EXT_TEST_API__.setMeshState({ overall_truth: 'pending_verify', peer_count: 0 }, []);`);
+    await snap('03-ext-dark-de-tab-router.png', `${srv.baseUrl}/popup/popup.html?lang=de&theme=dark&browser=firefox&tabExit=us-sanjose-01&rpc=${encRpc}&token=${encTok}`, `window.__FLX_EXT_TEST_API__.runSiteHeal('github.com:443')`);
     await snap('04-ext-dark-ar-rtl-lang-popover.png', `${srv.baseUrl}/popup/popup.html?lang=ar&theme=dark&rpc=${encRpc}&token=${encTok}`, `window.__FLX_EXT_TEST_API__.openLanguagePopover()`);
     await snap('05-ext-dark-lite-fallback.png', `${srv.baseUrl}/popup/popup.html?lang=zh-Hans&theme=dark&lite=1`);
+    await snap('06-ext-dark-zh-mesh-popover.png', `${srv.baseUrl}/popup/popup.html?lang=zh-Hans&theme=dark&rpc=${encRpc}&token=${encTok}`, `window.__FLX_EXT_TEST_API__.openMeshPopover()`);
 
     const totalEvidenceBytes = shots.reduce((sum, s) => sum + s.bytes, 0);
     const g7 = {

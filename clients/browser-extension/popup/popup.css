@@ -256,9 +256,9 @@ input:focus-visible {
   flex-direction: column;
   inline-size: 100%;
   block-size: 100%;
-  padding-block: 14px;
+  padding-block: 12px;
   padding-inline: 16px;
-  gap: 12px;
+  gap: 9px;
   background-color: var(--color-bg-canvas);
   overflow: hidden;
 }
@@ -303,6 +303,14 @@ input:focus-visible {
 
 .ext-status-dot.is-lite {
   background-color: var(--color-status-amber);
+}
+
+.ext-status-dot.is-accent {
+  background-color: var(--color-accent);
+}
+
+.ext-status-dot.is-danger {
+  background-color: var(--color-status-danger);
 }
 
 .ext-status-text {
@@ -366,9 +374,9 @@ input:focus-visible {
 .ext-primary-stage {
   display: flex;
   flex-direction: column;
-  gap: 16px;
-  padding-block-start: 10px;
-  padding-block-end: 6px;
+  gap: 12px;
+  padding-block-start: 6px;
+  padding-block-end: 4px;
 }
 
 .ext-hero-row {
@@ -541,9 +549,9 @@ input:focus-visible {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
-  min-block-size: 46px;
-  padding-block: 8px;
+  gap: 8px;
+  min-block-size: 38px;
+  padding-block: 6px;
   border-block-end: 1px solid var(--color-border-hairline);
 }
 
@@ -560,7 +568,7 @@ input:focus-visible {
   justify-content: flex-end;
   gap: 6px;
   min-inline-size: 0;
-  max-inline-size: 62%;
+  max-inline-size: 68%;
   font-size: 13px;
   color: var(--color-text-primary);
 }
@@ -610,6 +618,87 @@ input:focus-visible {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.ext-heal-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-block-size: 26px;
+  padding-block: 2px;
+  padding-inline: 8px;
+  border-radius: var(--radius-xs);
+  background-color: var(--color-bg-subtle);
+  border: 1px solid var(--color-border-hairline);
+  color: var(--color-text-primary);
+  font-size: 11px;
+  font-weight: 500;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: transform var(--motion-base) var(--motion-ease);
+}
+
+.ext-heal-btn:hover {
+  border-color: var(--color-border-strong);
+}
+
+.ext-heal-btn:active {
+  transform: scale(0.97);
+}
+
+.ext-heal-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-block: 6px;
+  padding-inline: 10px;
+  border-radius: var(--radius-sm);
+  background-color: var(--color-bg-subtle);
+  border: 1px solid var(--color-border-hairline);
+  font-size: 11px;
+}
+
+.ext-heal-strip-main {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-inline-size: 0;
+  flex: 1 1 auto;
+}
+
+.ext-truth-pill {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: 20px;
+  padding-inline: 6px;
+  border-radius: var(--radius-xs);
+  background-color: var(--color-bg-raised);
+  color: var(--color-text-secondary);
+  font-size: 11px;
+  font-weight: 500;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.ext-truth-pill.is-success {
+  background-color: var(--color-status-success-subtle);
+  color: var(--color-status-success);
+}
+
+.ext-truth-pill.is-accent {
+  background-color: var(--color-accent-subtle);
+  color: var(--color-accent);
+}
+
+.ext-truth-pill.is-amber {
+  background-color: var(--color-status-amber-subtle);
+  color: var(--color-status-amber);
+}
+
+.ext-truth-pill.is-danger {
+  background-color: var(--color-status-danger-subtle);
+  color: var(--color-status-danger);
 }
 
 /* Footer Verdict Line (Backend Dual-Layer Envelope Verbatim) */

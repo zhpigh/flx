@@ -45,6 +45,44 @@
     reject: 'Reject'
   };
 
+  function normalizeTruth(raw) {
+    if (!raw) return 'pending_verify';
+    return String(raw).replace(/([a-z0-9])([A-Z])/g, '$1_$2').toLowerCase();
+  }
+
+  function healTruthTone(raw) {
+    var st = normalizeTruth(raw);
+    if (st === 'healthy_verified') return 'success';
+    if (st === 'captive_portal_auth' || st === 'degraded') return 'amber';
+    if (st === 'failed') return 'danger';
+    return 'neutral';
+  }
+
+  function meshTruthTone(raw) {
+    var tr = normalizeTruth(raw);
+    if (tr === 'direct_verified') return 'success';
+    if (tr === 'relayed_verified') return 'accent';
+    if (tr === 'degraded') return 'amber';
+    if (tr === 'offline') return 'danger';
+    return 'neutral';
+  }
+
+  function toneDotClass(tone) {
+    if (tone === 'success') return ' is-connected';
+    if (tone === 'accent') return ' is-accent';
+    if (tone === 'amber') return ' is-lite';
+    if (tone === 'danger') return ' is-danger';
+    return '';
+  }
+
+  function tonePillClass(tone) {
+    if (tone === 'success') return ' is-success';
+    if (tone === 'accent') return ' is-accent';
+    if (tone === 'amber') return ' is-amber';
+    if (tone === 'danger') return ' is-danger';
+    return '';
+  }
+
   function parseQueryParams() {
     var out = {};
     try {
@@ -142,6 +180,19 @@
         host: '127.0.0.1',
         port: 7891
       },
+      healReport: null,
+      meshStatus: {
+        network_name: 'flx-default',
+        magic_dns_suffix: 'flx-default.flx.mesh',
+        local_node_id: '',
+        local_pubkey_fingerprint: '',
+        local_virtual_ip: '',
+        overall_truth: 'pending_verify',
+        peer_count: 0,
+        exit_node: null
+      },
+      meshPeers: [],
+      activeTabMeshPeer: null,
       lastEnvelope: null,
       activePopover: null,
       langSearch: ''
@@ -258,6 +309,10 @@
         sp: state.standaloneProxy,
         lc: state.leases.length,
         px: state.isolatedProxies.map(function (p) { return p.proxy_id + '@' + p.listen_addr; }),
+        hr: state.healReport,
+        ms: state.meshStatus,
+        mp: state.meshPeers.length,
+        amp: state.activeTabMeshPeer,
         ft: computeFooterText(),
         ns: state.nodes.map(function (n) { return n.name + ':' + n.rttMs; })
       });
@@ -367,18 +422,84 @@
           '</div>';
       }
 
+      var healBtnHtml = !isLite
+        ? '<button type="button" class="ext-heal-btn" data-action="run-site-heal" title="' + escapeHtml(tr('heal.btnTitle')) + '">' +
+            Icons.svgMarkup('heal', 13) +
+            '<span>' + escapeHtml(tr('heal.btn')) + '</span>' +
+          '</button>'
+        : '';
+
       var tabRowRightHtml = state.firefoxTabRouting && !isLite
         ? '<button type="button" class="ext-trigger-chip" data-action="open-tab-exit">' +
             '<span class="ext-trigger-chip-text">' + escapeHtml(tabExitLabel) + '</span>' +
             Icons.svgMarkup('chevronDown', 14) +
-          '</button>'
+          '</button>' + healBtnHtml
         : '<span class="ext-row-text mono tech-ltr" data-tech-field="1" dir="ltr">' +
             escapeHtml(state.activeTabHost) +
-          '</span>';
+          '</span>' + healBtnHtml;
 
       var tabRowLabel = state.firefoxTabRouting && !isLite
         ? tr('row.tabExit')
         : tr('row.currentTab');
+
+      var meshPeers = Array.isArray(state.meshPeers) ? state.meshPeers : [];
+      var activeMeshCount = 0;
+      var mPeerIdx;
+      for (mPeerIdx = 0; mPeerIdx < meshPeers.length; mPeerIdx += 1) {
+        var mpTruth = normalizeTruth(meshPeers[mPeerIdx].link_truth);
+        if (mpTruth === 'direct_verified' || mpTruth === 'relayed_verified') {
+          activeMeshCount += 1;
+        }
+      }
+      var meshTruth = normalizeTruth(state.meshStatus && state.meshStatus.overall_truth);
+      var meshTone = meshTruthTone(meshTruth);
+      var meshRowHtml;
+      if (isLite || meshPeers.length === 0) {
+        meshRowHtml =
+          '<div class="ext-row" data-role="ext-mesh-row" data-mesh-empty="1">' +
+            '<span class="ext-row-label">' + escapeHtml(tr('mesh.rowLabel')) + '</span>' +
+            '<div class="ext-row-value">' +
+              '<span class="ext-row-text ext-row-muted" data-mesh-truth="pending_verify" data-truth-green="false">' + escapeHtml(tr('mesh.empty')) + '</span>' +
+            '</div>' +
+          '</div>';
+      } else {
+        var meshChipLabel = state.activeTabMeshPeer
+          ? state.activeTabMeshPeer.hostname
+          : (tr('mesh.truth.' + meshTruth) + ' · ' + (activeMeshCount > 0 ? activeMeshCount : meshPeers.length));
+        meshRowHtml =
+          '<div class="ext-row" data-role="ext-mesh-row">' +
+            '<span class="ext-row-label">' + escapeHtml(tr('mesh.rowLabel')) + '</span>' +
+            '<div class="ext-row-value">' +
+              '<button type="button" class="ext-trigger-chip" data-action="open-mesh" data-mesh-truth="' + escapeHtml(meshTruth) + '" data-truth-green="' + (meshTone === 'success' ? 'true' : 'false') + '">' +
+                '<span class="ext-status-dot' + toneDotClass(meshTone) + '" aria-hidden="true"></span>' +
+                '<span class="ext-trigger-chip-text tabular-nums">' + escapeHtml(meshChipLabel) + '</span>' +
+                Icons.svgMarkup('chevronDown', 14) +
+              '</button>' +
+            '</div>' +
+          '</div>';
+      }
+
+      var healStripHtml = '';
+      if (!isLite && state.healReport) {
+        var hs = normalizeTruth(state.healReport.state);
+        var hTone = healTruthTone(hs);
+        var hDetail = '';
+        if (state.healReport.winning_candidate) {
+          hDetail = state.healReport.winning_candidate + (typeof state.healReport.verified_rtt_ms === 'number' ? ' · ' + state.healReport.verified_rtt_ms + ' ms' : '');
+        } else if (state.healReport.captive_portal_allowed_domain) {
+          hDetail = state.healReport.captive_portal_allowed_domain;
+        } else {
+          hDetail = state.healReport.target || state.activeTabHost;
+        }
+        healStripHtml =
+          '<div class="ext-heal-strip" data-role="ext-heal-strip" data-heal-truth="' + escapeHtml(hs) + '" data-truth-green="' + (hTone === 'success' ? 'true' : 'false') + '">' +
+            '<div class="ext-heal-strip-main">' +
+              '<span class="ext-truth-pill' + tonePillClass(hTone) + '" data-role="ext-heal-truth" data-heal-truth="' + escapeHtml(hs) + '" data-truth-green="' + (hTone === 'success' ? 'true' : 'false') + '">' + escapeHtml(tr('heal.state.' + hs)) + '</span>' +
+              '<span class="ext-row-text mono tech-ltr" data-tech-field="1" dir="ltr">' + escapeHtml(hDetail) + '</span>' +
+            '</div>' +
+            '<button type="button" class="ext-icon-btn" data-action="dismiss-heal" aria-label="Dismiss">' + Icons.svgMarkup('close', 13) + '</button>' +
+          '</div>';
+      }
 
       var thirdRowHtml = isLite
         ? '<div class="ext-row">' +
@@ -447,6 +568,7 @@
             segBtns +
           '</div>' +
           liteBannerHtml +
+          healStripHtml +
         '</section>' +
         '<section class="ext-rows">' +
           '<div class="ext-row">' +
@@ -454,6 +576,7 @@
             '<div class="ext-row-value">' + tabRowRightHtml + '</div>' +
           '</div>' +
           middleRowHtml +
+          meshRowHtml +
           thirdRowHtml +
         '</section>' +
         '<footer class="ext-footer" data-role="envelope-verdict">' +
@@ -471,6 +594,8 @@
         tm: state.themeMode,
         so: state.selectedOutbound,
         te: state.activeTabExit,
+        amp: state.activeTabMeshPeer,
+        mp: state.meshPeers.length,
         sp: state.standaloneProxy
       });
       if (sig === lastPopoverSignature) {
@@ -587,6 +712,40 @@
               '<span class="ext-popover-opt-sub mono tabular-nums tech-ltr" data-tech-field="1" dir="ltr">' + escapeHtml(cn.rttMs + ' ms') + '</span>' +
             '</button>';
         }
+      } else if (state.activePopover === 'mesh') {
+        title = tr('mesh.popoverTitle');
+        bodyHtml += '<div class="ext-popover-hint">' + escapeHtml(tr('mesh.popoverHint')) + '</div>';
+        var glSel = !state.activeTabMeshPeer ? ' is-selected' : '';
+        bodyHtml +=
+          '<button type="button" class="ext-popover-opt' + glSel + '" data-action="pick-mesh-peer" data-peer-id="">' +
+            '<span class="ext-popover-opt-main">' +
+              '<span class="ext-iso-pill tech-ltr" data-tech-field="1" dir="ltr">GL</span>' +
+              '<span class="ext-popover-opt-title">' + escapeHtml(tr('tab.followGlobal')) + '</span>' +
+            '</span>' +
+            (!state.activeTabMeshPeer ? Icons.svgMarkup('check', 15) : '') +
+          '</button>';
+        var exitPeerId = (state.meshStatus && state.meshStatus.exit_node && state.meshStatus.exit_node.peer_id) || '';
+        var pIdx;
+        for (pIdx = 0; pIdx < state.meshPeers.length; pIdx += 1) {
+          var peer = state.meshPeers[pIdx];
+          var pident = peer.identity || {};
+          var pid = pident.node_id || '';
+          var phost = pident.hostname || pid;
+          var pTruth = normalizeTruth(peer.link_truth);
+          var pTone = meshTruthTone(pTruth);
+          var isExit = Boolean(exitPeerId && exitPeerId === pid);
+          var pSel = (state.activeTabMeshPeer && state.activeTabMeshPeer.node_id === pid) ? ' is-selected' : '';
+          bodyHtml +=
+            '<button type="button" class="ext-popover-opt' + pSel + '" data-action="pick-mesh-peer" data-peer-id="' + escapeHtml(pid) + '" data-peer-host="' + escapeHtml(phost) + '">' +
+              '<span class="ext-popover-opt-main">' +
+                '<span class="ext-status-dot' + toneDotClass(pTone) + '" aria-hidden="true"></span>' +
+                '<span class="ext-popover-opt-title">' + escapeHtml(phost) + (isExit ? ' · ' + escapeHtml(tr('mesh.exitTag')) : '') + '</span>' +
+              '</span>' +
+              '<span class="ext-popover-opt-sub mono tabular-nums tech-ltr" data-tech-field="1" dir="ltr">' +
+                escapeHtml(tr('mesh.truth.' + pTruth) + (typeof peer.last_rtt_ms === 'number' ? ' · ' + peer.last_rtt_ms + ' ms' : '')) +
+              '</span>' +
+            '</button>';
+        }
       } else if (state.activePopover === 'lite') {
         title = tr('row.standaloneProxy');
         bodyHtml =
@@ -662,11 +821,15 @@
         return Promise.all([
           rpc.listNodes(loc),
           rpc.listLeases(loc),
-          rpc.listIsolatedProxies(loc)
+          rpc.listIsolatedProxies(loc),
+          rpc.getMeshStatus(loc),
+          rpc.listMeshPeers(loc)
         ]).then(function (results) {
           var nodesEnv = results[0];
           var leasesEnv = results[1];
           var proxiesEnv = results[2];
+          var meshStatusEnv = results[3];
+          var meshPeersEnv = results[4];
 
           if (nodesEnv.ok && nodesEnv.facts && Array.isArray(nodesEnv.facts.nodes)) {
             var enriched = [];
@@ -683,10 +846,55 @@
           if (proxiesEnv.ok && proxiesEnv.facts && Array.isArray(proxiesEnv.facts.proxies)) {
             state.isolatedProxies = proxiesEnv.facts.proxies;
           }
+          if (meshStatusEnv && meshStatusEnv.ok && meshStatusEnv.facts && meshStatusEnv.facts.mesh) {
+            state.meshStatus = meshStatusEnv.facts.mesh;
+          }
+          if (meshPeersEnv && meshPeersEnv.ok && meshPeersEnv.facts && Array.isArray(meshPeersEnv.facts.peers)) {
+            state.meshPeers = meshPeersEnv.facts.peers;
+          }
           renderAll();
           return statusEnv;
         });
       });
+    }
+
+    function runSiteHeal(customTarget) {
+      var targetHost = customTarget || (state.activeTabHost ? (state.activeTabHost.indexOf(':') !== -1 ? state.activeTabHost : state.activeTabHost + ':443') : 'github.com:443');
+      return rpc.runHeal(targetHost, { reason: 'popup site self-heal' }, activeLocale()).then(function (env) {
+        state.lastEnvelope = env;
+        if (env.ok && env.facts && env.facts.report) {
+          state.healReport = env.facts.report;
+        }
+        renderMain();
+        return env;
+      });
+    }
+
+    function selectMeshPeer(peerId, peerHost) {
+      if (!peerId) {
+        state.activeTabMeshPeer = null;
+        state.activePopover = null;
+        renderAll();
+        return Promise.resolve(null);
+      }
+      var label = peerHost || peerId;
+      state.activeTabMeshPeer = { node_id: peerId, hostname: label };
+      state.activePopover = null;
+      renderAll();
+      if (state.connectionMode === 'linked') {
+        return rpc.addTempDomainRule(
+          state.activeTabHost || 'github.com',
+          'mesh:' + peerId,
+          900,
+          'route active tab via mesh peer',
+          activeLocale()
+        ).then(function (env) {
+          state.lastEnvelope = env;
+          renderMain();
+          return env;
+        });
+      }
+      return Promise.resolve(null);
     }
 
     function setThemeMode(mode) {
@@ -783,6 +991,20 @@
           renderPopover();
           return;
         }
+        if (act === 'open-mesh') {
+          state.activePopover = 'mesh';
+          renderPopover();
+          return;
+        }
+        if (act === 'run-site-heal') {
+          runSiteHeal();
+          return;
+        }
+        if (act === 'dismiss-heal') {
+          state.healReport = null;
+          renderMain();
+          return;
+        }
         if (act === 'open-lite') {
           state.activePopover = 'lite';
           renderPopover();
@@ -830,6 +1052,10 @@
           state.activeTabExit = btn.getAttribute('data-node');
           state.activePopover = null;
           renderAll();
+          return;
+        }
+        if (act === 'pick-mesh-peer') {
+          selectMeshPeer(btn.getAttribute('data-peer-id'), btn.getAttribute('data-peer-host'));
           return;
         }
         if (act === 'set-lite-scheme') {
@@ -910,9 +1136,20 @@
         state.activePopover = 'lite';
         renderPopover();
       },
+      openMeshPopover: function () {
+        state.activePopover = 'mesh';
+        renderPopover();
+      },
       closePopover: function () {
         state.activePopover = null;
         renderPopover();
+      },
+      runSiteHeal: runSiteHeal,
+      selectMeshPeer: selectMeshPeer,
+      setMeshState: function (meshStatus, peers) {
+        if (meshStatus) state.meshStatus = meshStatus;
+        if (Array.isArray(peers)) state.meshPeers = peers;
+        renderAll();
       },
       ingestEnvelope: function (envelope) {
         state.connectionMode = 'linked';

@@ -17,11 +17,20 @@
     },
     "g3": {
       "passed": true,
-      "assertionsPassed": 18
+      "assertionsPassed": 29
     },
     "g4": {
       "passed": true,
       "localesChecked": 4,
+      "wave5ExtCheck": {
+        "pendIsGreen": false,
+        "okIsGreen": true,
+        "healOverflow": false,
+        "meshOpts": 3,
+        "routedToNas": true,
+        "emptyCollapsed": true,
+        "emptyNotGreen": true
+      },
       "failures": []
     },
     "g5": {
@@ -44,28 +53,32 @@
     },
     "g7": {
       "passed": true,
-      "totalBytes": 155541,
-      "totalKb": 151.9,
+      "totalBytes": 213446,
+      "totalKb": 208.4,
       "screenshots": [
         {
           "file": "01-ext-dark-zh-active-lease.png",
-          "bytes": 28893
+          "bytes": 32786
         },
         {
           "file": "02-ext-light-en-empty-lease.png",
-          "bytes": 23851
+          "bytes": 26791
         },
         {
           "file": "03-ext-dark-de-tab-router.png",
-          "bytes": 28773
+          "bytes": 38110
         },
         {
           "file": "04-ext-dark-ar-rtl-lang-popover.png",
-          "bytes": 33769
+          "bytes": 33951
         },
         {
           "file": "05-ext-dark-lite-fallback.png",
-          "bytes": 40255
+          "bytes": 43073
+        },
+        {
+          "file": "06-ext-dark-zh-mesh-popover.png",
+          "bytes": 38735
         }
       ]
     }
