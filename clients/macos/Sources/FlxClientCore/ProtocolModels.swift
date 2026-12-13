@@ -271,4 +271,10 @@ public struct LocalizedTriplet: Codable, Equatable, Sendable {
     public let key: String
     public let params: [String: String]
     public let localized: String
+
+    public init(key: String, params: [String: String] = [:], localized: String) {
+        self.key = key
+        self.params = params
+        self.localized = localized
+    }
 }

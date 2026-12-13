@@ -15,6 +15,9 @@ public enum UiCopyCatalog {
                 return GlobalLocaleStore.interpolate(template, params: params)
             }
         }
+        if let wave56 = UiCopyCatalogWave56.translate(key: key, chain: chain, params: params) {
+            return wave56
+        }
         let fallback = tables["en"]?[key] ?? key
         return GlobalLocaleStore.interpolate(fallback, params: params)
     }
@@ -272,6 +275,12 @@ public enum UiCopyCatalog {
             "lease.ttl_remaining": "متبقي {secs} ثانية",
             "tx.confirm": "تأكيد التغيير",
             "tx.rollback": "تراجع",
+            "quality.protocol": "البروتوكول",
+            "quality.fake_ip": "Fake-IP",
+            "quality.kill_switch": "مفتاح القطع",
+            "quality.state_ver": "الحالة v{ver}",
+            "bool.on": "مفعّل",
+            "bool.off": "معطّل",
             "inspector.nodes": "العقد",
             "inspector.diagnose": "تشخيص",
             "inspector.audit": "السجل",

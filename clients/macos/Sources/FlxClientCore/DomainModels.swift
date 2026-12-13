@@ -23,6 +23,24 @@ public struct PendingTransaction: Codable, Equatable, Sendable, Identifiable {
         case proposedMode = "proposed_mode"
         case proposedOutbound = "proposed_outbound"
     }
+
+    public init(
+        txId: String,
+        snapshotId: String,
+        actorId: String,
+        reason: String,
+        deadlineMs: UInt64,
+        proposedMode: RoutingMode,
+        proposedOutbound: String
+    ) {
+        self.txId = txId
+        self.snapshotId = snapshotId
+        self.actorId = actorId
+        self.reason = reason
+        self.deadlineMs = deadlineMs
+        self.proposedMode = proposedMode
+        self.proposedOutbound = proposedOutbound
+    }
 }
 
 /// Status snapshot returned by `status` and `preferences.set`.
@@ -41,6 +59,10 @@ public struct StatusSnapshot: Codable, Equatable, Sendable {
     public let activeLeases: Int
     public let activeIsolatedProxies: Int
     public let pendingTx: PendingTransaction?
+    public let availableThemes: [String]?
+    public let supportedLocalesCount: Int?
+    public let mixedListen: String?
+    public let tunCapability: TunCapabilityReport?
 
     enum CodingKeys: String, CodingKey {
         case stateVersion = "state_version"
@@ -57,6 +79,50 @@ public struct StatusSnapshot: Codable, Equatable, Sendable {
         case activeLeases = "active_leases"
         case activeIsolatedProxies = "active_isolated_proxies"
         case pendingTx = "pending_tx"
+        case availableThemes = "available_themes"
+        case supportedLocalesCount = "supported_locales_count"
+        case mixedListen = "mixed_listen"
+        case tunCapability = "tun_capability"
+    }
+
+    public init(
+        stateVersion: UInt64,
+        mode: RoutingMode,
+        selectedOutbound: String,
+        theme: ThemePreference,
+        effectiveTheme: SolidTheme,
+        locale: String,
+        activeLocale: String,
+        fakeIp: Bool,
+        sniffing: Bool,
+        killSwitch: Bool,
+        nodeCount: Int,
+        activeLeases: Int,
+        activeIsolatedProxies: Int,
+        pendingTx: PendingTransaction? = nil,
+        availableThemes: [String]? = nil,
+        supportedLocalesCount: Int? = nil,
+        mixedListen: String? = nil,
+        tunCapability: TunCapabilityReport? = nil
+    ) {
+        self.stateVersion = stateVersion
+        self.mode = mode
+        self.selectedOutbound = selectedOutbound
+        self.theme = theme
+        self.effectiveTheme = effectiveTheme
+        self.locale = locale
+        self.activeLocale = activeLocale
+        self.fakeIp = fakeIp
+        self.sniffing = sniffing
+        self.killSwitch = killSwitch
+        self.nodeCount = nodeCount
+        self.activeLeases = activeLeases
+        self.activeIsolatedProxies = activeIsolatedProxies
+        self.pendingTx = pendingTx
+        self.availableThemes = availableThemes
+        self.supportedLocalesCount = supportedLocalesCount
+        self.mixedListen = mixedListen
+        self.tunCapability = tunCapability
     }
 }
 
@@ -103,6 +169,12 @@ public struct TempRuleLease: Codable, Equatable, Sendable, Identifiable {
         public let id: String
         public let expr: JSONValue
         public let outbound: String
+
+        public init(id: String, expr: JSONValue, outbound: String) {
+            self.id = id
+            self.expr = expr
+            self.outbound = outbound
+        }
     }
 
     public let leaseId: String
@@ -121,6 +193,22 @@ public struct TempRuleLease: Codable, Equatable, Sendable, Identifiable {
         case reason
         case createdAtMs = "created_at_ms"
         case expiresAtMs = "expires_at_ms"
+    }
+
+    public init(
+        leaseId: String,
+        rule: RuleInfo,
+        actorId: String,
+        reason: String,
+        createdAtMs: UInt64,
+        expiresAtMs: UInt64
+    ) {
+        self.leaseId = leaseId
+        self.rule = rule
+        self.actorId = actorId
+        self.reason = reason
+        self.createdAtMs = createdAtMs
+        self.expiresAtMs = expiresAtMs
     }
 }
 
@@ -142,6 +230,22 @@ public struct IsolatedProxyInfo: Codable, Equatable, Sendable, Identifiable {
         case actorId = "actor_id"
         case reason
         case expiresAtMs = "expires_at_ms"
+    }
+
+    public init(
+        proxyId: String,
+        listenAddr: String,
+        outbound: String,
+        actorId: String,
+        reason: String,
+        expiresAtMs: UInt64
+    ) {
+        self.proxyId = proxyId
+        self.listenAddr = listenAddr
+        self.outbound = outbound
+        self.actorId = actorId
+        self.reason = reason
+        self.expiresAtMs = expiresAtMs
     }
 }
 
@@ -190,6 +294,36 @@ public struct DiagnoseReport: Codable, Equatable, Sendable {
         case steps
         case advice
         case diagnostic
+    }
+
+    public init(
+        url: String,
+        host: String,
+        port: UInt16,
+        fakeIp: String? = nil,
+        matchedRule: String,
+        selectedOutbound: String,
+        outboundProtocol: String,
+        outcome: String,
+        probeOk: Bool,
+        latencyMs: UInt64? = nil,
+        steps: [DiagnoseStep] = [],
+        advice: LocalizedTriplet,
+        diagnostic: String? = nil
+    ) {
+        self.url = url
+        self.host = host
+        self.port = port
+        self.fakeIp = fakeIp
+        self.matchedRule = matchedRule
+        self.selectedOutbound = selectedOutbound
+        self.outboundProtocol = outboundProtocol
+        self.outcome = outcome
+        self.probeOk = probeOk
+        self.latencyMs = latencyMs
+        self.steps = steps
+        self.advice = advice
+        self.diagnostic = diagnostic
     }
 }
 

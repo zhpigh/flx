@@ -13,6 +13,7 @@ public enum DaemonConnectionPhase: Equatable, Sendable {
 /// Active tab inside the docked right inspector.
 public enum InspectorTab: String, CaseIterable, Identifiable, Sendable {
     case nodes
+    case mesh
     case diagnose
     case audit
     case preferences
@@ -28,17 +29,29 @@ public enum InspectorTab: String, CaseIterable, Identifiable, Sendable {
 /// 4. Single-click human preemption over AI leases and isolated proxies.
 @MainActor
 public final class AppViewModel: ObservableObject {
-    @Published public private(set) var connectionPhase: DaemonConnectionPhase = .connecting
-    @Published public private(set) var status: StatusSnapshot?
-    @Published public private(set) var nodes: [OutboundNode] = []
-    @Published public private(set) var leases: [TempRuleLease] = []
-    @Published public private(set) var isolatedProxies: [IsolatedProxyInfo] = []
-    @Published public private(set) var auditEntries: [AuditEntry] = []
-    @Published public private(set) var lastDiagnoseReport: DiagnoseReport?
-    @Published public private(set) var isDiagnosing: Bool = false
-    @Published public private(set) var lastEnvelope: ResponseEnvelope?
-    @Published public private(set) var bannerMessage: String?
-    @Published public private(set) var isBannerError: Bool = false
+    @Published public var connectionPhase: DaemonConnectionPhase = .connecting
+    @Published public var status: StatusSnapshot?
+    @Published public var nodes: [OutboundNode] = []
+    @Published public var leases: [TempRuleLease] = []
+    @Published public var isolatedProxies: [IsolatedProxyInfo] = []
+    @Published public var auditEntries: [AuditEntry] = []
+    @Published public var lastDiagnoseReport: DiagnoseReport?
+    @Published public var isDiagnosing: Bool = false
+    @Published public var lastHealReport: HealReport?
+    @Published public var isHealing: Bool = false
+    @Published public var healTargetInput: String = "1.1.1.1:443"
+    @Published public var meshStatus: MeshStatusSnapshot?
+    @Published public var meshPeers: [MeshPeerRecord] = []
+    @Published public var meshExposeWarning: String?
+    @Published public var sysProxyStatus: SysProxyStatusReport?
+    @Published public var isImportSheetPresented: Bool = false
+    @Published public var importPayloadInput: String = ""
+    @Published public var isImporting: Bool = false
+    @Published public var lastImportResult: NodesImportResult?
+    @Published public var lastImportError: String?
+    @Published public var lastEnvelope: ResponseEnvelope?
+    @Published public var bannerMessage: String?
+    @Published public var isBannerError: Bool = false
 
     @Published public var inspectorVisible: Bool = true
     @Published public var activeInspectorTab: InspectorTab = .nodes
@@ -51,9 +64,9 @@ public final class AppViewModel: ObservableObject {
     public private(set) var lastRenderedStateVersion: UInt64 = 0
     public private(set) var uiRefreshCount: Int = 0
 
-    private let transport: FlxRpcTransport
+    internal let transport: FlxRpcTransport
     private let offlineGraceSeconds: TimeInterval
-    private let nowProvider: () -> Date
+    internal let nowProvider: () -> Date
     private var offlineSince: Date?
     private var pollTask: Task<Void, Never>?
 
@@ -133,6 +146,7 @@ public final class AppViewModel: ObservableObject {
         uiRefreshCount += 1
 
         await fetchSupportingCollections()
+        await fetchWave56Collections()
         return true
     }
 
@@ -349,40 +363,9 @@ public final class AppViewModel: ObservableObject {
         leases.count + isolatedProxies.count
     }
 
-    /// Extract ISO 3166-1 alpha-2 region code (e.g., `JP`, `US`, `SG`, `DE`) from node name.
-    /// Strictly monospace ASCII codes; zero flag emoji.
-    public static func isoCode(for outboundName: String) -> String {
-        let upper = outboundName.uppercased()
-        if upper == "DIRECT" { return "DR" }
-        if upper == "REJECT" { return "RJ" }
-        let known = ["JP", "US", "SG", "DE", "HK", "TW", "GB", "UK", "NL", "FR", "KR", "CA", "AU", "CH", "SE"]
-        let tokens = upper.split(whereSeparator: { !$0.isLetter }).map(String.init)
-        for token in tokens where known.contains(token) {
-            return token
-        }
-        if upper.contains("TOKYO") || upper.contains("OSAKA") { return "JP" }
-        if upper.contains("SINGAPORE") { return "SG" }
-        if upper.contains("FRANKFURT") || upper.contains("BERLIN") { return "DE" }
-        if upper.contains("NEWYORK") || upper.contains("LOSANGELES") || upper.contains("SILICON") { return "US" }
-        let letters = upper.filter(\.isLetter)
-        return String(letters.prefix(2)).isEmpty ? "EX" : String(letters.prefix(2))
-    }
-
-    /// Remaining seconds for an expiring lease or isolated proxy.
-    public func remainingSeconds(until expiresAtMs: UInt64) -> Int {
-        let nowMs = UInt64(max(0, nowProvider().timeIntervalSince1970 * 1000.0))
-        if expiresAtMs <= nowMs { return 0 }
-        return Int((expiresAtMs - nowMs + 999) / 1000)
-    }
-
-    private func applyActionEnvelope(_ env: ResponseEnvelope) {
+    internal func applyActionEnvelope(_ env: ResponseEnvelope) {
         lastEnvelope = env
-        if !env.ok {
-            bannerMessage = localeStore.renderEnvelopeMessage(env)
-            isBannerError = true
-        } else {
-            bannerMessage = localeStore.renderEnvelopeMessage(env)
-            isBannerError = false
-        }
+        bannerMessage = localeStore.renderEnvelopeMessage(env)
+        isBannerError = !env.ok
     }
 }

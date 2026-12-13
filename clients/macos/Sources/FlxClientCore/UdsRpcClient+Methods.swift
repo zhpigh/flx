@@ -148,4 +148,131 @@ public extension UdsRpcClient {
     func listAudit(locale: String? = nil) async -> ResponseEnvelope {
         await call(method: "audit.list", params: .object([:]), locale: locale)
     }
+
+    // MARK: - Wave 5 & Wave 6 Control-Plane Methods
+
+    func importNodes(
+        payload: String,
+        actorKind: String = "human",
+        actorId: String = "macos",
+        reason: String = "macos paste import",
+        locale: String? = nil
+    ) async -> ResponseEnvelope {
+        await call(
+            method: "nodes.import",
+            params: .object([
+                "payload": .string(payload),
+                "actor_kind": .string(actorKind),
+                "actor_id": .string(actorId),
+                "reason": .string(reason)
+            ]),
+            locale: locale
+        )
+    }
+
+    func createIsolatedProxy(
+        outbound: String = "direct",
+        ttlSecs: UInt64 = 120,
+        actorKind: String = "ai",
+        actorId: String = "macos-e2e",
+        reason: String = "isolated proxy request",
+        locale: String? = nil
+    ) async -> ResponseEnvelope {
+        await call(
+            method: "isolated_proxy.create",
+            params: .object([
+                "outbound": .string(outbound),
+                "ttl_secs": .int(Int64(ttlSecs)),
+                "actor_kind": .string(actorKind),
+                "actor_id": .string(actorId),
+                "reason": .string(reason)
+            ]),
+            locale: locale
+        )
+    }
+
+    func revokeIsolatedProxy(
+        proxyId: String,
+        actorKind: String = "human",
+        actorId: String = "macos",
+        reason: String = "revoke isolated proxy",
+        locale: String? = nil
+    ) async -> ResponseEnvelope {
+        await call(
+            method: "isolated_proxy.revoke",
+            params: .object([
+                "proxy_id": .string(proxyId),
+                "actor_kind": .string(actorKind),
+                "actor_id": .string(actorId),
+                "reason": .string(reason)
+            ]),
+            locale: locale
+        )
+    }
+
+    func runHeal(
+        target: String,
+        timeoutMs: UInt64 = 1500,
+        minThroughputKbps: UInt32 = 100,
+        candidates: [JSONValue]? = nil,
+        trust: String? = nil,
+        actorKind: String = "human",
+        actorId: String = "macos",
+        reason: String = "macos one-click self-heal",
+        locale: String? = nil
+    ) async -> ResponseEnvelope {
+        var payload: [String: JSONValue] = [
+            "target": .string(target),
+            "timeout_ms": .int(Int64(timeoutMs)),
+            "min_throughput_kbps": .int(Int64(minThroughputKbps)),
+            "actor_kind": .string(actorKind),
+            "actor_id": .string(actorId),
+            "reason": .string(reason)
+        ]
+        if let candidates {
+            payload["candidates"] = .array(candidates)
+        }
+        if let trust {
+            payload["trust"] = .string(trust)
+        }
+        return await call(method: "heal.run", params: .object(payload), locale: locale)
+    }
+
+    func meshStatus(locale: String? = nil) async -> ResponseEnvelope {
+        await call(method: "mesh.status", params: .object([:]), locale: locale)
+    }
+
+    func meshPeers(locale: String? = nil) async -> ResponseEnvelope {
+        await call(method: "mesh.peers", params: .object([:]), locale: locale)
+    }
+
+    func meshExpose(
+        port: UInt16,
+        allowedPeers: [String] = [],
+        label: String = "mesh-service",
+        allowHighRisk: Bool = false,
+        trust: String? = nil,
+        actorKind: String = "human",
+        actorId: String = "macos",
+        reason: String = "macos mesh port expose",
+        locale: String? = nil
+    ) async -> ResponseEnvelope {
+        var payload: [String: JSONValue] = [
+            "port": .int(Int64(port)),
+            "allowed_peers": .array(allowedPeers.map { .string($0) }),
+            "label": .string(label),
+            "allow_high_risk": .bool(allowHighRisk),
+            "actor_kind": .string(actorKind),
+            "actor_id": .string(actorId),
+            "reason": .string(reason)
+        ]
+        if let trust {
+            payload["trust"] = .string(trust)
+        }
+        return await call(method: "mesh.expose", params: .object(payload), locale: locale)
+    }
+
+    func sysproxyStatus(locale: String? = nil) async -> ResponseEnvelope {
+        await call(method: "sysproxy.status", params: .object([:]), locale: locale)
+    }
 }
