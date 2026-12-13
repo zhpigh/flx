@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Architecture DAG & Rust source file line-cap guard for flx.
+# Architecture DAG & Rust source file line-cap guard for flx (7-crate strict one-way DAG).
 # Usage:
 #   bash scripts/check-architecture.sh           # verify current workspace
 #   bash scripts/check-architecture.sh --selftest # verify guard catches violations
@@ -15,7 +15,6 @@ run_check() {
 
     python3 - "$metadata_json" "$crates_dir" "$max_lines" <<'PY'
 import json
-import os
 import sys
 from pathlib import Path
 
@@ -30,6 +29,7 @@ ALLOWED_DAG = {
     "flx-capture": {"flx-core", "flx-proto", "flx-i18n"},
     "flx-daemon": {"flx-core", "flx-proto", "flx-capture", "flx-i18n"},
     "flx-cli": {"flx-daemon", "flx-core", "flx-proto", "flx-capture", "flx-i18n"},
+    "flx-ffi": {"flx-daemon", "flx-core", "flx-proto", "flx-capture", "flx-i18n"},
 }
 
 meta = json.loads(metadata_raw)
@@ -39,7 +39,7 @@ workspace_names = {p["name"] for p in packages}
 
 errors = []
 
-# 1. Verify DAG
+# 1. Verify strict one-way 7-crate DAG (no crate may reverse-depend on flx-ffi or higher layers)
 for pkg in packages:
     name = pkg["name"]
     if name not in ALLOWED_DAG:
@@ -56,6 +56,8 @@ for pkg in packages:
 
 # 2. Verify <= MAX_LINES per non-generated .rs file
 checked_files = 0
+max_seen = 0
+max_seen_file = ""
 if crates_dir.exists():
     for rs_file in sorted(crates_dir.rglob("*.rs")):
         if "target" in rs_file.parts or "generated" in rs_file.parts:
@@ -63,6 +65,9 @@ if crates_dir.exists():
         checked_files += 1
         with rs_file.open("r", encoding="utf-8") as fh:
             line_count = sum(1 for _ in fh)
+        if line_count > max_seen:
+            max_seen = line_count
+            max_seen_file = str(rs_file)
         if line_count > max_lines:
             errors.append(
                 f"Line-cap violation: {rs_file} has {line_count} lines (max {max_lines})"
@@ -74,8 +79,8 @@ if errors:
     sys.exit(1)
 
 print(
-    f"PASS architecture check ({len(packages)} workspace crates DAG verified, "
-    f"{checked_files} Rust files <= {max_lines} lines)"
+    f"PASS architecture check ({len(packages)} workspace crates 7-crate DAG verified, "
+    f"{checked_files} Rust files <= {max_lines} lines, max={max_seen} in {max_seen_file})"
 )
 PY
 }
@@ -86,16 +91,17 @@ run_selftest() {
     trap 'rm -rf "${SELFTEST_TMPDIR:-}"' EXIT
     SELFTEST_TMPDIR="$tmpdir"
 
-    # Valid 6-crate fixture
+    # Valid 7-crate fixture
     local valid_meta='{
-      "workspace_members": ["id-i18n", "id-core", "id-proto", "id-capture", "id-daemon", "id-cli"],
+      "workspace_members": ["id-i18n", "id-core", "id-proto", "id-capture", "id-daemon", "id-cli", "id-ffi"],
       "packages": [
         {"id": "id-i18n", "name": "flx-i18n", "dependencies": []},
         {"id": "id-core", "name": "flx-core", "dependencies": [{"name": "flx-i18n"}]},
         {"id": "id-proto", "name": "flx-proto", "dependencies": [{"name": "flx-core"}, {"name": "flx-i18n"}]},
         {"id": "id-capture", "name": "flx-capture", "dependencies": [{"name": "flx-core"}, {"name": "flx-proto"}, {"name": "flx-i18n"}]},
         {"id": "id-daemon", "name": "flx-daemon", "dependencies": [{"name": "flx-core"}, {"name": "flx-proto"}, {"name": "flx-capture"}, {"name": "flx-i18n"}]},
-        {"id": "id-cli", "name": "flx-cli", "dependencies": [{"name": "flx-daemon"}, {"name": "flx-core"}, {"name": "flx-proto"}, {"name": "flx-capture"}, {"name": "flx-i18n"}]}
+        {"id": "id-cli", "name": "flx-cli", "dependencies": [{"name": "flx-daemon"}, {"name": "flx-core"}, {"name": "flx-proto"}, {"name": "flx-capture"}, {"name": "flx-i18n"}]},
+        {"id": "id-ffi", "name": "flx-ffi", "dependencies": [{"name": "flx-daemon"}, {"name": "flx-core"}, {"name": "flx-proto"}, {"name": "flx-capture"}, {"name": "flx-i18n"}]}
       ]
     }'
     mkdir -p "$tmpdir/good/src"
@@ -131,6 +137,21 @@ run_selftest() {
         exit 1
     fi
 
+    # Invalid DAG fixture 3: reverse dependency onto flx-ffi (flx-cli -> flx-ffi)
+    local bad_ffi_dag='{
+      "workspace_members": ["id-i18n", "id-core", "id-cli", "id-ffi"],
+      "packages": [
+        {"id": "id-i18n", "name": "flx-i18n", "dependencies": []},
+        {"id": "id-core", "name": "flx-core", "dependencies": [{"name": "flx-i18n"}]},
+        {"id": "id-cli", "name": "flx-cli", "dependencies": [{"name": "flx-ffi"}]},
+        {"id": "id-ffi", "name": "flx-ffi", "dependencies": [{"name": "flx-core"}]}
+      ]
+    }'
+    if run_check "$bad_ffi_dag" "$tmpdir/good" "$MAX_LINES" >/dev/null 2>&1; then
+        echo "FAIL selftest: reverse DAG violation (flx-cli -> flx-ffi) was NOT caught" >&2
+        exit 1
+    fi
+
     # Invalid line-cap fixture: 401 lines
     mkdir -p "$tmpdir/long/src"
     python3 -c 'print("\n".join(f"// line {i}" for i in range(401)))' > "$tmpdir/long/src/lib.rs"
@@ -139,7 +160,7 @@ run_selftest() {
         exit 1
     fi
 
-    echo "PASS check-architecture.sh --selftest (DAG violation & 401-line guard verified)"
+    echo "PASS check-architecture.sh --selftest (7-crate DAG, flx-ffi reverse-dep & 401-line guard verified)"
 }
 
 if [[ "${1:-}" == "--selftest" ]]; then
