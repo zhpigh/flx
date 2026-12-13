@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="zh-Hans" dir="ltr" data-theme-mode="system" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>flx — Router Console</title>
+  <!-- 0ms FOUC Synchronous Theme & Direction Bootstrap (MUST precede stylesheet) -->
+  <script>
+    (function () {
+      var params = {};
+      try {
+        var qs = window.location.search.replace(/^\?/, '').split('&');
+        for (var i = 0; i < qs.length; i += 1) {
+          if (!qs[i]) continue;
+          var pair = qs[i].split('=');
+          params[decodeURIComponent(pair[0])] = decodeURIComponent(pair[1] || '');
+        }
+      } catch (e) {}
+
+      var mode = 'system';
+      if (params.theme === 'system' || params.theme === 'light' || params.theme === 'dark') {
+        mode = params.theme;
+      } else {
+        try {
+          var saved = window.localStorage.getItem('flx.themeMode');
+          if (saved === 'system' || saved === 'light' || saved === 'dark') {
+            mode = saved;
+          }
+        } catch (e) {}
+      }
+
+      var mq = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)');
+      var resolved = mode === 'system' ? (mq && mq.matches ? 'dark' : 'light') : mode;
+      var root = document.documentElement;
+      root.setAttribute('data-theme-mode', mode);
+      root.setAttribute('data-theme', resolved);
+      root.style.colorScheme = resolved;
+
+      var lang = params.lang || '';
+      if (!lang) {
+        try { lang = window.localStorage.getItem('flx.locale') || 'system'; } catch (e) { lang = 'system'; }
+      }
+      if (params.dir === 'rtl' || lang === 'ar' || lang === 'he' || lang === 'fa' || lang === 'ur') {
+        root.setAttribute('dir', 'rtl');
+      } else {
+        root.setAttribute('dir', 'ltr');
+      }
+    })();
+  </script>
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <div id="flx-router-app" class="router-shell" role="application" aria-label="flx Router Console"></div>
+  <div id="flx-router-popover" class="popover-layer" hidden></div>
+  <script src="./i18n.js"></script>
+  <script src="./rpc.js"></script>
+  <script src="./qr.js"></script>
+  <script src="./app.js"></script>
+</body>
+</html>
