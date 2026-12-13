@@ -15,13 +15,18 @@ let package = Package(
         .library(name: "FlxIosApp", targets: ["FlxIosApp"])
     ],
     targets: [
+        .systemLibrary(
+            name: "CFlxCore",
+            path: "Sources/CFlxCore"
+        ),
         .target(
             name: "FlxIosCore",
+            dependencies: ["CFlxCore"],
             path: "Sources/FlxIosCore"
         ),
         .target(
             name: "FlxIosPacketTunnel",
-            dependencies: ["FlxIosCore"],
+            dependencies: ["FlxIosCore", "CFlxCore"],
             path: "Sources/FlxIosPacketTunnel"
         ),
         .target(

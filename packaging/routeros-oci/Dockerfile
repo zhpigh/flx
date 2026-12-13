@@ -43,4 +43,6 @@ ENV SSL_CERT_FILE=/etc/ssl/certs/ca-certificates.crt \
 
 EXPOSE 9090/tcp 10808/tcp 10809/tcp 10810/tcp 10810/udp
 
-ENTRYPOINT ["/flxctl", "daemon", "--socket", "/run/flx/flx.sock", "--config", "/etc/flx/config.json", "--webui-dir", "/www/flx", "--webui-listen", "0.0.0.0:9090"]
+# Flags aligned strictly with `crates/flx-cli/src/args.rs` (`--socket`, `--token-file`, `daemon --profile --confirm-ms`).
+# Static router WebUI assets are bundled under /www/flx for companion HTTP serving.
+ENTRYPOINT ["/flxctl", "--socket", "/run/flx/flx.sock", "--token-file", "/run/flx/flx.token", "daemon", "--profile", "/etc/flx/profile.json", "--confirm-ms", "10000"]

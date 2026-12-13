@@ -2,18 +2,59 @@
  * SPDX-License-Identifier: Apache-2.0
  *
  * Android JNI glue bridging `FlxNativeBridge.kt` to `packaging/ffi/flx_core.h`.
+ * Tracks per-engine protect callback contexts under a mutex so GlobalRefs and
+ * heap contexts are deterministically released on replacement, stop, or destroy.
  */
 
 #include <jni.h>
+#include <pthread.h>
 #include <stdint.h>
 #include <stdlib.h>
-#include "../../../../../../../packaging/ffi/flx_core.h"
+#include "../../../../../../packaging/ffi/flx_core.h"
 
 typedef struct flx_jni_protect_ctx {
+    flx_engine_t *engine;
     JavaVM *jvm;
     jobject callback_global;
     jmethodID protect_method;
+    struct flx_jni_protect_ctx *next;
 } flx_jni_protect_ctx_t;
+
+static pthread_mutex_t g_protect_lock = PTHREAD_MUTEX_INITIALIZER;
+static flx_jni_protect_ctx_t *g_protect_head = NULL;
+
+static flx_jni_protect_ctx_t *flx_jni_detach_registry_locked(flx_engine_t *engine) {
+    flx_jni_protect_ctx_t **cur = &g_protect_head;
+    while (*cur != NULL) {
+        if ((*cur)->engine == engine) {
+            flx_jni_protect_ctx_t *found = *cur;
+            *cur = found->next;
+            found->next = NULL;
+            return found;
+        }
+        cur = &(*cur)->next;
+    }
+    return NULL;
+}
+
+static void flx_jni_release_protect_ctx(JNIEnv *env, flx_engine_t *engine) {
+    if (engine == NULL) {
+        return;
+    }
+    /* Detach callback in core first so no concurrent outbound dial invokes old ctx. */
+    (void)flx_tunnel_set_protect_callback(engine, NULL, NULL);
+
+    pthread_mutex_lock(&g_protect_lock);
+    flx_jni_protect_ctx_t *old = flx_jni_detach_registry_locked(engine);
+    pthread_mutex_unlock(&g_protect_lock);
+
+    if (old != NULL) {
+        if (env != NULL && old->callback_global != NULL) {
+            (*env)->DeleteGlobalRef(env, old->callback_global);
+        }
+        free(old);
+    }
+}
 
 static int32_t flx_jni_protect_trampoline(int32_t socket_fd, void *user_data) {
     flx_jni_protect_ctx_t *ctx = (flx_jni_protect_ctx_t *)user_data;
@@ -65,9 +106,10 @@ Java_dev_flx_android_ffi_FlxNativeBridge_flx_1engine_1create(JNIEnv *env, jobjec
 
 JNIEXPORT void JNICALL
 Java_dev_flx_android_ffi_FlxNativeBridge_flx_1engine_1destroy(JNIEnv *env, jobject thiz, jlong handle) {
-    (void)env;
     (void)thiz;
-    flx_engine_destroy((flx_engine_t *)(uintptr_t)handle);
+    flx_engine_t *engine = (flx_engine_t *)(uintptr_t)handle;
+    flx_jni_release_protect_ctx(env, engine);
+    flx_engine_destroy(engine);
 }
 
 JNIEXPORT jint JNICALL
@@ -79,9 +121,16 @@ Java_dev_flx_android_ffi_FlxNativeBridge_flx_1tunnel_1set_1protect_1callback(
 ) {
     (void)thiz;
     flx_engine_t *engine = (flx_engine_t *)(uintptr_t)handle;
-    if (callback == NULL) {
-        return flx_tunnel_set_protect_callback(engine, NULL, NULL);
+    if (engine == NULL) {
+        return FLX_ERR_INVALID_ARG;
     }
+
+    /* Always clear and free any previous GlobalRef + context before replacing. */
+    flx_jni_release_protect_ctx(env, engine);
+    if (callback == NULL) {
+        return FLX_OK;
+    }
+
     JavaVM *jvm = NULL;
     if ((*env)->GetJavaVM(env, &jvm) != JNI_OK) {
         return FLX_ERR_INTERNAL;
@@ -95,10 +144,27 @@ Java_dev_flx_android_ffi_FlxNativeBridge_flx_1tunnel_1set_1protect_1callback(
     if (ctx == NULL) {
         return FLX_ERR_OUT_OF_MEMORY;
     }
+    ctx->engine = engine;
     ctx->jvm = jvm;
     ctx->callback_global = (*env)->NewGlobalRef(env, callback);
     ctx->protect_method = mid;
-    return flx_tunnel_set_protect_callback(engine, flx_jni_protect_trampoline, ctx);
+    if (ctx->callback_global == NULL) {
+        free(ctx);
+        return FLX_ERR_OUT_OF_MEMORY;
+    }
+
+    int32_t rc = flx_tunnel_set_protect_callback(engine, flx_jni_protect_trampoline, ctx);
+    if (rc != FLX_OK) {
+        (*env)->DeleteGlobalRef(env, ctx->callback_global);
+        free(ctx);
+        return (jint)rc;
+    }
+
+    pthread_mutex_lock(&g_protect_lock);
+    ctx->next = g_protect_head;
+    g_protect_head = ctx;
+    pthread_mutex_unlock(&g_protect_lock);
+    return FLX_OK;
 }
 
 JNIEXPORT jint JNICALL
@@ -111,7 +177,11 @@ Java_dev_flx_android_ffi_FlxNativeBridge_flx_1tunnel_1start_1with_1fd(
 ) {
     (void)thiz;
     const char *raw = config_json ? (*env)->GetStringUTFChars(env, config_json, NULL) : "{}";
-    int32_t rc = flx_tunnel_start_with_fd((flx_engine_t *)(uintptr_t)handle, (int32_t)tun_fd, raw);
+    int32_t rc = flx_tunnel_start_with_fd(
+        (flx_engine_t *)(uintptr_t)handle,
+        (flx_tun_handle_t)(intptr_t)tun_fd,
+        raw
+    );
     if (config_json != NULL) {
         (*env)->ReleaseStringUTFChars(env, config_json, raw);
     }
@@ -120,9 +190,11 @@ Java_dev_flx_android_ffi_FlxNativeBridge_flx_1tunnel_1start_1with_1fd(
 
 JNIEXPORT jint JNICALL
 Java_dev_flx_android_ffi_FlxNativeBridge_flx_1tunnel_1stop(JNIEnv *env, jobject thiz, jlong handle) {
-    (void)env;
     (void)thiz;
-    return (jint)flx_tunnel_stop((flx_engine_t *)(uintptr_t)handle);
+    flx_engine_t *engine = (flx_engine_t *)(uintptr_t)handle;
+    int32_t rc = flx_tunnel_stop(engine);
+    flx_jni_release_protect_ctx(env, engine);
+    return (jint)rc;
 }
 
 JNIEXPORT jstring JNICALL

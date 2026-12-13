@@ -1,55 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import Foundation
+import CFlxCore
 
-/// C-ABI `flx_json_buffer_t` layout mirroring `packaging/ffi/flx_core.h`.
-public struct FlxCJsonBuffer {
-    public var data: UnsafeMutablePointer<CChar>?
-    public var len: Int
-    public var statusCode: Int32
-}
-
-/// Platform socket protection callback matching `flx_tunnel_protect_callback`.
-public typealias FlxTunnelProtectCallback = @convention(c) (Int32, UnsafeMutableRawPointer?) -> Int32
-
-// Direct C-ABI symbols exported by `libflx_core` (`packaging/ffi/flx_core.h`).
-@_silgen_name("flx_abi_version")
-public func flx_abi_version() -> UInt32
-
-@_silgen_name("flx_engine_create")
-public func flx_engine_create(_ configJson: UnsafePointer<CChar>?) -> OpaquePointer?
-
-@_silgen_name("flx_engine_destroy")
-public func flx_engine_destroy(_ engine: OpaquePointer?)
-
-@_silgen_name("flx_tunnel_set_protect_callback")
-public func flx_tunnel_set_protect_callback(
-    _ engine: OpaquePointer?,
-    _ cb: FlxTunnelProtectCallback?,
-    _ userData: UnsafeMutableRawPointer?
-) -> Int32
-
-@_silgen_name("flx_tunnel_start_with_fd")
-public func flx_tunnel_start_with_fd(
-    _ engine: OpaquePointer?,
-    _ tunFd: Int32,
-    _ configJson: UnsafePointer<CChar>?
-) -> Int32
-
-@_silgen_name("flx_tunnel_stop")
-public func flx_tunnel_stop(_ engine: OpaquePointer?) -> Int32
-
-@_silgen_name("flx_engine_handle_rpc")
-public func flx_engine_handle_rpc(
-    _ engine: OpaquePointer?,
-    _ rpcRequestJson: UnsafePointer<CChar>?
-) -> FlxCJsonBuffer
-
-@_silgen_name("flx_string_free")
-public func flx_string_free(_ ptr: UnsafeMutablePointer<CChar>?)
-
-@_silgen_name("flx_json_buffer_free")
-public func flx_json_buffer_free(_ buf: FlxCJsonBuffer)
+/// Platform socket protection callback imported via Clang module `CFlxCore` (true C ABI).
+public typealias FlxTunnelProtectCallback = flx_tunnel_protect_callback
 
 /// Routing modes matching `flx_core::RoutingMode`.
 public enum FlxRoutingMode: String, Codable, CaseIterable, Equatable, Sendable, Identifiable {
@@ -195,7 +150,8 @@ public struct FlxLocaleEntry: Codable, Equatable, Sendable, Identifiable {
     }
 }
 
-/// Safe Swift wrapper around the `flx_core.h` C-ABI handle.
+/// Safe Swift wrapper around the `CFlxCore` (`flx_core.h`) C-ABI handle.
+/// All calls use the Clang-imported C calling convention (zero `@_silgen_name` ABI mismatch).
 public final class FlxCoreFfiEngine {
     private let handle: OpaquePointer?
     private let lock = NSLock()
@@ -214,6 +170,10 @@ public final class FlxCoreFfiEngine {
         flx_abi_version()
     }
 
+    public static func freeCString(_ ptr: UnsafeMutablePointer<CChar>?) {
+        flx_string_free(ptr)
+    }
+
     public func setProtectCallback(_ cb: FlxTunnelProtectCallback?, userData: UnsafeMutableRawPointer? = nil) -> Int32 {
         lock.lock()
         defer { lock.unlock() }
@@ -223,7 +183,8 @@ public final class FlxCoreFfiEngine {
     public func startTunnel(tunFd: Int32, configJson: String) -> Int32 {
         lock.lock()
         defer { lock.unlock() }
-        return configJson.withCString { flx_tunnel_start_with_fd(handle, tunFd, $0) }
+        let tunHandle = flx_tun_handle_t(tunFd)
+        return configJson.withCString { flx_tunnel_start_with_fd(handle, tunHandle, $0) }
     }
 
     public func stopTunnel() -> Int32 {
@@ -235,11 +196,11 @@ public final class FlxCoreFfiEngine {
     public func handleRpc(requestJson: String) -> (statusCode: Int32, payload: String?) {
         lock.lock()
         defer { lock.unlock() }
-        let buf = requestJson.withCString { flx_engine_handle_rpc(handle, $0) }
+        let buf: flx_json_buffer_t = requestJson.withCString { flx_engine_handle_rpc(handle, $0) }
         defer { flx_json_buffer_free(buf) }
         guard let ptr = buf.data else {
-            return (buf.statusCode, nil)
+            return (buf.status_code, nil)
         }
-        return (buf.statusCode, String(cString: ptr))
+        return (buf.status_code, String(cString: ptr))
     }
 }

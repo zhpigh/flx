@@ -2,12 +2,132 @@
  * SPDX-License-Identifier: Apache-2.0
  *
  * HarmonyOS OHOS N-API C11 bridge binding `FlxNativeNapi.d.ts` to `packaging/ffi/flx_core.h`.
+ * Uses `napi_ref` + `napi_threadsafe_function` so the ArkTS `protect(socketFd)` callback
+ * is properly retained, invoked across core threads, validated, and released without leaks.
  */
 
 #include <napi/native_api.h>
+#include <pthread.h>
+#include <stdbool.h>
 #include <stdint.h>
 #include <stdlib.h>
 #include "../../../../../../packaging/ffi/flx_core.h"
+
+typedef struct flx_ohos_protect_call {
+    int32_t socket_fd;
+    int32_t result_code;
+    bool completed;
+    pthread_mutex_t mu;
+    pthread_cond_t cv;
+} flx_ohos_protect_call_t;
+
+typedef struct flx_ohos_protect_ctx {
+    flx_engine_t *engine;
+    napi_ref fn_ref;
+    napi_threadsafe_function tsfn;
+    struct flx_ohos_protect_ctx *next;
+} flx_ohos_protect_ctx_t;
+
+static pthread_mutex_t g_ohos_protect_lock = PTHREAD_MUTEX_INITIALIZER;
+static flx_ohos_protect_ctx_t *g_ohos_protect_head = NULL;
+
+static void flx_ohos_call_js_protect(
+    napi_env env,
+    napi_value js_cb,
+    void *context,
+    void *data
+) {
+    (void)context;
+    flx_ohos_protect_call_t *call = (flx_ohos_protect_call_t *)data;
+    if (call == NULL) {
+        return;
+    }
+
+    int32_t rc = FLX_ERR_NOT_READY;
+    if (env != NULL && js_cb != NULL) {
+        napi_value undefined_val = NULL;
+        napi_value arg_fd = NULL;
+        napi_value ret_val = NULL;
+        napi_get_undefined(env, &undefined_val);
+        napi_create_int32(env, call->socket_fd, &arg_fd);
+        if (napi_call_function(env, undefined_val, js_cb, 1, &arg_fd, &ret_val) == napi_ok && ret_val != NULL) {
+            if (napi_get_value_int32(env, ret_val, &rc) != napi_ok) {
+                rc = FLX_OK;
+            }
+        } else {
+            rc = FLX_ERR_TUN_FAILED;
+        }
+    }
+
+    pthread_mutex_lock(&call->mu);
+    call->result_code = rc;
+    call->completed = true;
+    pthread_cond_signal(&call->cv);
+    pthread_mutex_unlock(&call->mu);
+}
+
+static int32_t flx_ohos_protect_trampoline(int32_t socket_fd, void *user_data) {
+    flx_ohos_protect_ctx_t *ctx = (flx_ohos_protect_ctx_t *)user_data;
+    if (ctx == NULL || ctx->tsfn == NULL) {
+        return FLX_ERR_NOT_READY;
+    }
+
+    flx_ohos_protect_call_t call;
+    call.socket_fd = socket_fd;
+    call.result_code = FLX_ERR_INTERNAL;
+    call.completed = false;
+    pthread_mutex_init(&call.mu, NULL);
+    pthread_cond_init(&call.cv, NULL);
+
+    napi_status st = napi_call_threadsafe_function(ctx->tsfn, &call, napi_tsfn_blocking);
+    if (st != napi_ok) {
+        pthread_cond_destroy(&call.cv);
+        pthread_mutex_destroy(&call.mu);
+        return FLX_ERR_TUN_FAILED;
+    }
+
+    pthread_mutex_lock(&call.mu);
+    while (!call.completed) {
+        pthread_cond_wait(&call.cv, &call.mu);
+    }
+    int32_t result = call.result_code;
+    pthread_mutex_unlock(&call.mu);
+
+    pthread_cond_destroy(&call.cv);
+    pthread_mutex_destroy(&call.mu);
+    return result;
+}
+
+static void flx_ohos_release_protect_ctx(napi_env env, flx_engine_t *engine) {
+    if (engine == NULL) {
+        return;
+    }
+    (void)flx_tunnel_set_protect_callback(engine, NULL, NULL);
+
+    pthread_mutex_lock(&g_ohos_protect_lock);
+    flx_ohos_protect_ctx_t **cur = &g_ohos_protect_head;
+    flx_ohos_protect_ctx_t *old = NULL;
+    while (*cur != NULL) {
+        if ((*cur)->engine == engine) {
+            old = *cur;
+            *cur = old->next;
+            old->next = NULL;
+            break;
+        }
+        cur = &(*cur)->next;
+    }
+    pthread_mutex_unlock(&g_ohos_protect_lock);
+
+    if (old != NULL) {
+        if (old->tsfn != NULL) {
+            napi_release_threadsafe_function(old->tsfn, napi_tsfn_abort);
+        }
+        if (env != NULL && old->fn_ref != NULL) {
+            napi_delete_reference(env, old->fn_ref);
+        }
+        free(old);
+    }
+}
 
 static napi_value napi_flx_abi_version(napi_env env, napi_callback_info info) {
     (void)info;
@@ -44,7 +164,9 @@ static napi_value napi_flx_engine_destroy(napi_env env, napi_callback_info info)
     uint64_t raw = 0;
     bool lossless = false;
     napi_get_value_bigint_uint64(env, args[0], &raw, &lossless);
-    flx_engine_destroy((flx_engine_t *)(uintptr_t)raw);
+    flx_engine_t *engine = (flx_engine_t *)(uintptr_t)raw;
+    flx_ohos_release_protect_ctx(env, engine);
+    flx_engine_destroy(engine);
     return NULL;
 }
 
@@ -53,13 +175,75 @@ static napi_value napi_flx_tunnel_set_protect_callback(napi_env env, napi_callba
     napi_value args[2] = { NULL, NULL };
     napi_get_cb_info(env, info, &argc, args, NULL, NULL);
 
+    napi_value out = NULL;
+    if (argc < 2) {
+        napi_throw_type_error(env, "FLX_INVALID_ARG", "Expected (engineHandle, callback|null)");
+        napi_create_int32(env, FLX_ERR_INVALID_ARG, &out);
+        return out;
+    }
+
     uint64_t raw = 0;
     bool lossless = false;
     napi_get_value_bigint_uint64(env, args[0], &raw, &lossless);
-    int32_t rc = flx_tunnel_set_protect_callback((flx_engine_t *)(uintptr_t)raw, NULL, NULL);
+    flx_engine_t *engine = (flx_engine_t *)(uintptr_t)raw;
+    if (engine == NULL) {
+        napi_create_int32(env, FLX_ERR_INVALID_ARG, &out);
+        return out;
+    }
 
-    napi_value out = NULL;
-    napi_create_int32(env, rc, &out);
+    napi_valuetype cb_type = napi_undefined;
+    napi_typeof(env, args[1], &cb_type);
+    if (cb_type == napi_null || cb_type == napi_undefined) {
+        flx_ohos_release_protect_ctx(env, engine);
+        napi_create_int32(env, FLX_OK, &out);
+        return out;
+    }
+    if (cb_type != napi_function) {
+        napi_throw_type_error(env, "FLX_INVALID_ARG", "Protect callback must be a function or null");
+        napi_create_int32(env, FLX_ERR_INVALID_ARG, &out);
+        return out;
+    }
+
+    flx_ohos_release_protect_ctx(env, engine);
+    flx_ohos_protect_ctx_t *ctx = (flx_ohos_protect_ctx_t *)calloc(1, sizeof(flx_ohos_protect_ctx_t));
+    if (ctx == NULL) {
+        napi_create_int32(env, FLX_ERR_OUT_OF_MEMORY, &out);
+        return out;
+    }
+    ctx->engine = engine;
+
+    if (napi_create_reference(env, args[1], 1, &ctx->fn_ref) != napi_ok) {
+        free(ctx);
+        napi_create_int32(env, FLX_ERR_INTERNAL, &out);
+        return out;
+    }
+
+    napi_value resource_name = NULL;
+    napi_create_string_utf8(env, "flx_ohos_protect_cb", NAPI_AUTO_LENGTH, &resource_name);
+    if (napi_create_threadsafe_function(
+            env, args[1], NULL, resource_name, 0, 1, NULL, NULL, NULL,
+            flx_ohos_call_js_protect, &ctx->tsfn) != napi_ok) {
+        napi_delete_reference(env, ctx->fn_ref);
+        free(ctx);
+        napi_create_int32(env, FLX_ERR_INTERNAL, &out);
+        return out;
+    }
+
+    int32_t rc = flx_tunnel_set_protect_callback(engine, flx_ohos_protect_trampoline, ctx);
+    if (rc != FLX_OK) {
+        napi_release_threadsafe_function(ctx->tsfn, napi_tsfn_abort);
+        napi_delete_reference(env, ctx->fn_ref);
+        free(ctx);
+        napi_create_int32(env, rc, &out);
+        return out;
+    }
+
+    pthread_mutex_lock(&g_ohos_protect_lock);
+    ctx->next = g_ohos_protect_head;
+    g_ohos_protect_head = ctx;
+    pthread_mutex_unlock(&g_ohos_protect_lock);
+
+    napi_create_int32(env, FLX_OK, &out);
     return out;
 }
 
@@ -81,7 +265,11 @@ static napi_value napi_flx_tunnel_start_with_fd(napi_env env, napi_callback_info
         return NULL;
     }
     napi_get_value_string_utf8(env, args[2], cfg, str_len + 1, &str_len);
-    int32_t rc = flx_tunnel_start_with_fd((flx_engine_t *)(uintptr_t)raw, tun_fd, cfg);
+    int32_t rc = flx_tunnel_start_with_fd(
+        (flx_engine_t *)(uintptr_t)raw,
+        (flx_tun_handle_t)(intptr_t)tun_fd,
+        cfg
+    );
     free(cfg);
 
     napi_value out = NULL;
@@ -97,7 +285,9 @@ static napi_value napi_flx_tunnel_stop(napi_env env, napi_callback_info info) {
     uint64_t raw = 0;
     bool lossless = false;
     napi_get_value_bigint_uint64(env, args[0], &raw, &lossless);
-    int32_t rc = flx_tunnel_stop((flx_engine_t *)(uintptr_t)raw);
+    flx_engine_t *engine = (flx_engine_t *)(uintptr_t)raw;
+    int32_t rc = flx_tunnel_stop(engine);
+    flx_ohos_release_protect_ctx(env, engine);
 
     napi_value out = NULL;
     napi_create_int32(env, rc, &out);

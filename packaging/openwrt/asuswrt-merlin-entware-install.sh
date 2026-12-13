@@ -36,7 +36,7 @@ cat > "${ENTWARE_ROOT}/etc/init.d/S99flx" <<'INIT_EOF'
 #!/bin/sh
 ENABLED=yes
 PROCS=flxctl
-ARGS="daemon --socket /opt/var/run/flx/flx.sock --config /opt/etc/flx/config.json"
+ARGS="--socket /opt/var/run/flx/flx.sock --token-file /opt/var/run/flx/flx.token daemon --profile /opt/etc/flx/profile.json --confirm-ms 10000"
 PREARGS=""
 DESC="flx network tunnel daemon"
 PATH=/opt/sbin:/opt/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin

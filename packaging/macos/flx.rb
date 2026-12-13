@@ -15,7 +15,14 @@ class Flx < Formula
   end
 
   service do
-    run [opt_bin/"flxctl", "daemon", "--socket", var/"run/flx/flx.sock"]
+    run [
+      opt_bin/"flxctl",
+      "--socket", var/"run/flx/flx.sock",
+      "--token-file", var/"run/flx/flx.token",
+      "daemon",
+      "--profile", var/"flx/profile.json",
+      "--confirm-ms", "10000"
+    ]
     keep_alive true
     working_dir var/"flx"
     log_path var/"log/flx-daemon.log"

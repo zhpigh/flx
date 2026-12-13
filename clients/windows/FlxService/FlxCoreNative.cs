@@ -49,7 +49,7 @@ namespace Flx.Windows.Service
         [DllImport(FlxCoreDll, CallingConvention = CallingConvention.Cdecl)]
         public static extern int flx_tunnel_start_with_fd(
             IntPtr engine,
-            int tunFd,
+            IntPtr tunHandle,
             [MarshalAs(UnmanagedType.LPUTF8Str)] string configJson
         );
 

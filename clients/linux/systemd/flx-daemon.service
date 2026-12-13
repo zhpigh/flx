@@ -12,7 +12,7 @@ Wants=network-online.target
 Type=simple
 User=flx
 Group=flx
-ExecStart=/usr/local/bin/flxctl daemon --socket /run/flx/flx.sock --config /etc/flx/config.json
+ExecStart=/usr/local/bin/flxctl --socket /run/flx/flx.sock --token-file /run/flx/flx.token daemon --profile /etc/flx/profile.json --confirm-ms 10000
 Restart=on-failure
 RestartSec=3s
 

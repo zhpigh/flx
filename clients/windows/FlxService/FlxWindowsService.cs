@@ -73,8 +73,8 @@ namespace Flx.Windows.Service
                 _wintunSession = FlxCoreNative.WintunStartSession(_wintunAdapter, WintunRingCapacity);
                 if (_wintunSession != IntPtr.Zero)
                 {
-                    int handleToken = _wintunSession.ToInt32();
-                    FlxCoreNative.flx_tunnel_start_with_fd(_engineHandle, handleToken, configJson);
+                    // Pass full pointer-sized WINTUN_SESSION_HANDLE via flx_tun_handle_t (intptr_t) without truncation.
+                    FlxCoreNative.flx_tunnel_start_with_fd(_engineHandle, _wintunSession, configJson);
                 }
             }
 

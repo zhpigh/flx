@@ -1,26 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import Foundation
+import CFlxCore
 #if canImport(NetworkExtension)
 import NetworkExtension
 #endif
-
-// C-ABI bindings mirroring `packaging/ffi/flx_core.h` for tvOS 17+ Packet Tunnel.
-@_silgen_name("flx_engine_create")
-private func flx_tv_engine_create(_ configJson: UnsafePointer<CChar>?) -> OpaquePointer?
-
-@_silgen_name("flx_engine_destroy")
-private func flx_tv_engine_destroy(_ engine: OpaquePointer?)
-
-@_silgen_name("flx_tunnel_start_with_fd")
-private func flx_tv_tunnel_start_with_fd(
-    _ engine: OpaquePointer?,
-    _ tunFd: Int32,
-    _ configJson: UnsafePointer<CChar>?
-) -> Int32
-
-@_silgen_name("flx_tunnel_stop")
-private func flx_tv_tunnel_stop(_ engine: OpaquePointer?) -> Int32
 
 public enum FlxTvAppGroup {
     public static let suiteName = "group.dev.flx.tv"
@@ -71,15 +55,16 @@ public final class FlxTvPacketTunnelProvider: NEPacketTunnelProvider {
             }
             let defaults = UserDefaults(suiteName: FlxTvAppGroup.suiteName)
             let configJson = defaults?.string(forKey: FlxTvAppGroup.configKey) ?? "{}"
-            let handle = configJson.withCString { flx_tv_engine_create($0) }
+            let handle = configJson.withCString { flx_engine_create($0) }
             guard let handle else {
                 completionHandler(NSError(domain: "dev.flx.tv.tunnel", code: -3))
                 return
             }
             self.engineHandle = handle
-            let rc = configJson.withCString { flx_tv_tunnel_start_with_fd(handle, tunFd, $0) }
+            let tunHandle = flx_tun_handle_t(tunFd)
+            let rc = configJson.withCString { flx_tunnel_start_with_fd(handle, tunHandle, $0) }
             if rc != 0 {
-                flx_tv_engine_destroy(handle)
+                flx_engine_destroy(handle)
                 self.engineHandle = nil
                 completionHandler(NSError(domain: "dev.flx.tv.tunnel", code: Int(rc)))
                 return
@@ -93,8 +78,8 @@ public final class FlxTvPacketTunnelProvider: NEPacketTunnelProvider {
         completionHandler: @escaping () -> Void
     ) {
         if let handle = engineHandle {
-            _ = flx_tv_tunnel_stop(handle)
-            flx_tv_engine_destroy(handle)
+            _ = flx_tunnel_stop(handle)
+            flx_engine_destroy(handle)
             engineHandle = nil
         }
         completionHandler()

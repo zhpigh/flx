@@ -11,9 +11,15 @@
     <key>ProgramArguments</key>
     <array>
         <string>Contents/MacOS/flxctl</string>
-        <string>daemon</string>
         <string>--socket</string>
         <string>/var/run/flx/flx.sock</string>
+        <string>--token-file</string>
+        <string>/var/run/flx/flx.token</string>
+        <string>daemon</string>
+        <string>--profile</string>
+        <string>/var/lib/flx/profile.json</string>
+        <string>--confirm-ms</string>
+        <string>10000</string>
     </array>
     <key>AssociatedBundleIdentifiers</key>
     <array>

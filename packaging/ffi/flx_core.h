@@ -73,6 +73,13 @@ typedef enum flx_status {
 typedef struct flx_engine flx_engine_t;
 
 /**
+ * Cross-platform tunnel handle type:
+ * - Unix (iOS, tvOS, macOS, Android, HarmonyOS, Linux): holds a POSIX file descriptor (`int`).
+ * - Windows (x64 / ARM64 / x86): holds a lossless pointer-sized `WINTUN_SESSION_HANDLE` / `HANDLE`.
+ */
+typedef intptr_t flx_tun_handle_t;
+
+/**
  * Platform socket-protection callback invoked before outbound dials so
  * Android `VpnService.protect(fd)` / HarmonyOS `vpnConnection.protect(fd)` /
  * iOS interface binding prevents routing loops.
@@ -123,16 +130,17 @@ FLX_API int32_t flx_tunnel_set_protect_callback(
 );
 
 /**
- * Starts packet tunneling using a platform-provided TUN file descriptor
- * (iOS/tvOS utun fd, Android ParcelFileDescriptor.fd, HarmonyOS VPN fd,
- * Linux `/dev/net/tun` fd, or Windows Wintun adapter handle cast to int32_t).
+ * Starts packet tunneling using a platform-provided tunnel handle:
+ * - Unix (iOS/tvOS utun fd, Android ParcelFileDescriptor.fd, HarmonyOS VPN fd,
+ *   Linux `/dev/net/tun` fd): POSIX file descriptor cast to `flx_tun_handle_t`.
+ * - Windows: pointer-sized `WINTUN_SESSION_HANDLE` passed losslessly via `intptr_t`.
  *
  * `config_json` may carry Fake-IP subnet (`198.18.0.0/15`, reserved offsets
  * `+1/+2/+3/+4`), excluded LAN routes, DNS servers, and routing mode.
  */
 FLX_API int32_t flx_tunnel_start_with_fd(
     flx_engine_t *engine,
-    int32_t tun_fd,
+    flx_tun_handle_t tun_handle,
     const char *config_json
 );
 

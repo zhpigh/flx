@@ -14,13 +14,17 @@ let package = Package(
         .library(name: "FlxTvApp", targets: ["FlxTvApp"])
     ],
     targets: [
+        .systemLibrary(
+            name: "CFlxCore",
+            path: "CFlxCore"
+        ),
         .target(
             name: "FlxTvLanPush",
             path: "lan-push"
         ),
         .target(
             name: "FlxTvApp",
-            dependencies: ["FlxTvLanPush"],
+            dependencies: ["FlxTvLanPush", "CFlxCore"],
             path: "tvos"
         )
     ]
