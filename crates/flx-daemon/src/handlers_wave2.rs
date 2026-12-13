@@ -1,12 +1,12 @@
 use std::time::Duration;
 
 use flx_capture::{InterfaceKind, NetworkContext};
-use flx_core::{Actor, GuardrailError, OutboundProtocol};
-use flx_i18n::{LocaleCatalog, MessageKey, ResponseEnvelope, params};
+use flx_core::{ChangeOutcome, OutboundProtocol};
+use flx_i18n::{EnvelopeInput, LocaleCatalog, MessageKey, ResponseCode, ResponseEnvelope, params};
 use flx_proto::{probe_tcp_and_record, protocol_capabilities};
 use serde_json::{Value, json};
 
-use crate::handlers::{err_env, ok_env};
+use crate::handlers::{err_env, ok_env, parse_actor};
 use crate::runtime::DaemonRuntime;
 
 pub(crate) async fn handle_protocols_list(
@@ -171,13 +171,24 @@ pub(crate) async fn handle_killswitch_set(
     locale_pref: &str,
     p: &Value,
 ) -> ResponseEnvelope {
-    if let Some(armed) = p.get("armed").and_then(Value::as_bool) {
-        rt.kill_switch.set_armed(armed);
+    let actor = parse_actor(p);
+    let armed = p.get("armed").and_then(Value::as_bool);
+    let healthy = p.get("tunnel_healthy").and_then(Value::as_bool);
+    let reason = p
+        .get("reason")
+        .and_then(Value::as_str)
+        .unwrap_or("killswitch update");
+
+    match rt.cp.set_kill_switch(&actor, armed, healthy, reason).await {
+        Ok((_ver, effective_armed)) => {
+            rt.kill_switch.set_armed(effective_armed);
+            if let Some(h) = healthy {
+                rt.kill_switch.set_tunnel_healthy(h);
+            }
+            handle_killswitch_status(rt, catalog, locale_pref).await
+        }
+        Err(err) => err_env(catalog, locale_pref, "killswitch.set", err),
     }
-    if let Some(healthy) = p.get("tunnel_healthy").and_then(Value::as_bool) {
-        rt.kill_switch.set_tunnel_healthy(healthy);
-    }
-    handle_killswitch_status(rt, catalog, locale_pref).await
 }
 
 pub(crate) async fn handle_scene_status(
@@ -206,6 +217,7 @@ pub(crate) async fn handle_scene_evaluate(
     locale_pref: &str,
     p: &Value,
 ) -> ResponseEnvelope {
+    let actor = parse_actor(p);
     let ssid = p.get("ssid").and_then(Value::as_str).map(String::from);
     let iface = p
         .get("interface")
@@ -213,41 +225,72 @@ pub(crate) async fn handle_scene_evaluate(
         .map(InterfaceKind::parse)
         .unwrap_or(InterfaceKind::Wifi);
     let apply = p.get("apply").and_then(Value::as_bool).unwrap_or(true);
+    let reason = p
+        .get("reason")
+        .and_then(Value::as_str)
+        .unwrap_or("scene auto-switch");
 
     let ctx = NetworkContext {
         ssid,
         interface: iface,
         gateway_ip: None,
     };
-    let transition = rt.scene.write().await.evaluate(ctx);
+    let mut preview_scene = rt.scene.read().await.clone();
+    let transition = preview_scene.evaluate(ctx);
     if apply && transition.changed {
-        let actor = Actor::Human("scene_auto".to_string());
-        if let Err(err) = rt
+        match rt
             .cp
-            .propose_mode_switch(&actor, transition.target_mode, "scene auto-switch")
+            .propose_mode_switch(&actor, transition.target_mode, reason)
             .await
         {
-            return err_env(catalog, locale_pref, "scene.evaluate", err);
+            Ok(ChangeOutcome::PendingConfirm { state_version, tx }) => {
+                let _ = rt.reconcile_mixed_routing().await;
+                let scene = rt.scene.read().await.status();
+                return ResponseEnvelope::build(
+                    catalog,
+                    locale_pref,
+                    EnvelopeInput {
+                        ok: true,
+                        code: ResponseCode::ApprovalRequired,
+                        step_id: Some("scene.evaluate".to_string()),
+                        retryable: false,
+                        facts: json!({
+                            "state_version": state_version,
+                            "committed": false,
+                            "pending_tx": tx,
+                            "transition": transition,
+                            "scene": scene,
+                        }),
+                        message_key: MessageKey::ErrApprovalRequired,
+                        params: params(&[
+                            ("tx_id", &tx.tx_id),
+                            ("deadline_ms", &tx.deadline_ms.to_string()),
+                        ]),
+                        next_action_key: Some(MessageKey::NextConfirmOrWaitRollback),
+                        next_action_params: params(&[("tx_id", &tx.tx_id)]),
+                        diagnostic: None,
+                    },
+                );
+            }
+            Ok(ChangeOutcome::Committed { .. }) => {
+                *rt.scene.write().await = preview_scene;
+                let _ = rt.reconcile_mixed_routing().await;
+            }
+            Err(err) => return err_env(catalog, locale_pref, "scene.evaluate", err),
         }
-        let _ = rt.reconcile_mixed_routing().await;
+    } else {
+        *rt.scene.write().await = preview_scene;
     }
 
     let st = rt.cp.status().await;
     let scene = rt.scene.read().await.status();
-    if st.state_version == 0 {
-        return err_env(
-            catalog,
-            locale_pref,
-            "scene.evaluate",
-            GuardrailError::invalid_argument("scene", "invalid state"),
-        );
-    }
     ok_env(
         catalog,
         locale_pref,
         "scene.evaluate",
         json!({
             "state_version": st.state_version,
+            "committed": true,
             "transition": transition,
             "scene": scene,
         }),

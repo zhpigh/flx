@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::io::{Error, ErrorKind};
 use std::net::SocketAddr;
 
@@ -15,6 +15,10 @@ pub use crate::hysteria2_server::Hysteria2Server;
 
 pub const HY2_TCP_STREAM_TYPE: u64 = 0x401;
 pub(crate) const HY2_AUTH_STATUS: u16 = 233;
+pub const HY2_MAX_ADDR_LEN: usize = 2048;
+pub const HY2_MAX_MSG_LEN: usize = 4096;
+pub const HY2_MAX_PAD_LEN: usize = 65_536;
+pub const HY2_MAX_PENDING_FRAGMENTS: usize = 256;
 
 /// Brutal congestion control bandwidth negotiation parameters for Hysteria2.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -68,8 +72,16 @@ impl Hysteria2UdpPacket {
         let frag_id = buf[6];
         let frag_count = buf[7];
         let (addr_len, consumed) = decode_quic_varint_slice(&buf[8..])?;
+        if addr_len > HY2_MAX_ADDR_LEN as u64 {
+            return Err(Error::new(
+                ErrorKind::InvalidData,
+                "Hy2 UDP addr_len exceeds maximum",
+            ));
+        }
         let addr_start = 8 + consumed;
-        let addr_end = addr_start + addr_len as usize;
+        let addr_end = addr_start
+            .checked_add(addr_len as usize)
+            .ok_or_else(|| Error::new(ErrorKind::InvalidData, "Hy2 UDP addr_len overflow"))?;
         if buf.len() < addr_end {
             return Err(Error::new(
                 ErrorKind::UnexpectedEof,
@@ -95,10 +107,11 @@ struct PendingFragments {
     parts: Vec<Option<Vec<u8>>>,
 }
 
-/// Reassembles fragmented Hysteria2 QUIC Datagram UDP payloads.
+/// Reassembles fragmented Hysteria2 QUIC Datagram UDP payloads with bounded memory.
 #[derive(Debug, Default)]
 pub struct UdpFragmentReassembler {
     pending: HashMap<(u32, u16), PendingFragments>,
+    order: VecDeque<(u32, u16)>,
 }
 
 impl UdpFragmentReassembler {
@@ -107,11 +120,28 @@ impl UdpFragmentReassembler {
         if pkt.frag_count <= 1 {
             return Some((pkt.addr, pkt.payload));
         }
+        if pkt.frag_count > 64 || pkt.frag_id >= pkt.frag_count {
+            return None;
+        }
         let key = (pkt.session_id, pkt.packet_id);
-        let entry = self.pending.entry(key).or_insert_with(|| PendingFragments {
-            addr: pkt.addr.clone(),
-            parts: vec![None; pkt.frag_count as usize],
-        });
+        if !self.pending.contains_key(&key) {
+            while self.pending.len() >= HY2_MAX_PENDING_FRAGMENTS {
+                if let Some(oldest) = self.order.pop_front() {
+                    self.pending.remove(&oldest);
+                } else {
+                    break;
+                }
+            }
+            self.order.push_back(key);
+            self.pending.insert(
+                key,
+                PendingFragments {
+                    addr: pkt.addr.clone(),
+                    parts: vec![None; pkt.frag_count as usize],
+                },
+            );
+        }
+        let entry = self.pending.get_mut(&key)?;
         let idx = pkt.frag_id as usize;
         if idx < entry.parts.len() {
             entry.parts[idx] = Some(pkt.payload);
@@ -125,6 +155,10 @@ impl UdpFragmentReassembler {
             return Some((completed.addr, merged));
         }
         None
+    }
+
+    pub fn pending_len(&self) -> usize {
+        self.pending.len()
     }
 }
 
@@ -235,14 +269,26 @@ impl Hysteria2Outbound {
         recv.read_exact(&mut status)
             .await
             .map_err(|e| OutboundError::HandshakeFailed(format!("Hy2 tcp status: {e}")))?;
-        let msg_len = read_quic_varint(&mut recv).await? as usize;
+        let msg_len_u64 = read_quic_varint(&mut recv).await?;
+        if msg_len_u64 > HY2_MAX_MSG_LEN as u64 {
+            return Err(OutboundError::HandshakeFailed(format!(
+                "Hy2 tcp msg_len {msg_len_u64} exceeds cap {HY2_MAX_MSG_LEN}"
+            )));
+        }
+        let msg_len = msg_len_u64 as usize;
         let mut msg = vec![0u8; msg_len];
         if msg_len > 0 {
             recv.read_exact(&mut msg)
                 .await
                 .map_err(|e| OutboundError::HandshakeFailed(e.to_string()))?;
         }
-        let pad_len = read_quic_varint(&mut recv).await? as usize;
+        let pad_len_u64 = read_quic_varint(&mut recv).await?;
+        if pad_len_u64 > HY2_MAX_PAD_LEN as u64 {
+            return Err(OutboundError::HandshakeFailed(format!(
+                "Hy2 tcp pad_len {pad_len_u64} exceeds cap {HY2_MAX_PAD_LEN}"
+            )));
+        }
+        let pad_len = pad_len_u64 as usize;
         if pad_len > 0 {
             let mut p = vec![0u8; pad_len];
             recv.read_exact(&mut p)

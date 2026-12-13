@@ -63,12 +63,18 @@ pub struct MixedInboundHandle {
 }
 
 impl MixedInboundHandle {
-    /// Start a real single-port Mixed TCP listener (supports `127.0.0.1:0` in tests).
+    /// Start a real single-port Mixed TCP listener bound strictly to a loopback address.
     pub async fn start(
         bind_addr: SocketAddr,
         initial_state: MixedRoutingState,
         kill_switch: KillSwitch,
     ) -> std::io::Result<Self> {
+        if !bind_addr.ip().is_loopback() {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::PermissionDenied,
+                format!("mixed inbound refuses non-loopback bind address {bind_addr}"),
+            ));
+        }
         let listener = TcpListener::bind(bind_addr).await?;
         let listen_addr = listener.local_addr()?;
         let state = Arc::new(RwLock::new(initial_state));

@@ -103,7 +103,13 @@ async fn run_daemon_cmd(
 ) -> ExitCode {
     let mixed_listen_addr = match mixed_listen {
         Some(raw) => match raw.parse::<SocketAddr>() {
-            Ok(sa) => Some(sa),
+            Ok(sa) if sa.ip().is_loopback() => Some(sa),
+            Ok(sa) => {
+                eprintln!(
+                    "refusing non-loopback --mixed-listen address '{sa}': only loopback binds (127.0.0.1 / ::1) are permitted"
+                );
+                return ExitCode::from(2);
+            }
             Err(err) => {
                 eprintln!("invalid --mixed-listen address '{raw}': {err}");
                 return ExitCode::from(2);

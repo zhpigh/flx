@@ -54,6 +54,12 @@ impl Transport for HttpUpgradeTransport {
                     break;
                 }
             }
+            if !buf.ends_with(b"\r\n\r\n") {
+                return Err(OutboundError::Io(Error::new(
+                    ErrorKind::InvalidData,
+                    "HTTPUpgrade response header exceeded 4096 bytes",
+                )));
+            }
             let head = String::from_utf8_lossy(&buf);
             let status = head.lines().next().unwrap_or("");
             if !status.contains(" 101") {
@@ -79,6 +85,12 @@ where
         if buf.ends_with(b"\r\n\r\n") {
             break;
         }
+    }
+    if !buf.ends_with(b"\r\n\r\n") {
+        return Err(Error::new(
+            ErrorKind::InvalidData,
+            "HTTPUpgrade request header exceeded 4096 bytes",
+        ));
     }
     let head = String::from_utf8_lossy(&buf);
     let path = head

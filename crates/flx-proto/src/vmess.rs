@@ -260,6 +260,12 @@ pub fn open_vmess_aead_request(
         ));
     }
     let body_end = plain.len() - 4;
+    if body_end < 41 {
+        return Err(Error::new(
+            ErrorKind::UnexpectedEof,
+            "truncated VMess request header body",
+        ));
+    }
     let got_fnv = u32::from_be_bytes(plain[body_end..].try_into().unwrap());
     if fnv1a_32(&plain[..body_end]) != got_fnv {
         return Err(Error::new(
@@ -277,16 +283,43 @@ pub fn open_vmess_aead_request(
     let port = u16::from_be_bytes([plain[38], plain[39]]);
     let target = match plain[40] {
         0x01 => {
+            if body_end < 45 {
+                return Err(Error::new(
+                    ErrorKind::UnexpectedEof,
+                    "truncated VMess IPv4 address",
+                ));
+            }
             let ip = Ipv4Addr::new(plain[41], plain[42], plain[43], plain[44]);
             TargetAddr::Socket(SocketAddr::new(IpAddr::V4(ip), port))
         }
         0x02 => {
+            if body_end < 42 {
+                return Err(Error::new(
+                    ErrorKind::UnexpectedEof,
+                    "truncated VMess domain length",
+                ));
+            }
             let len = plain[41] as usize;
-            let host = String::from_utf8(plain[42..42 + len].to_vec())
+            let domain_end = 42usize.checked_add(len).ok_or_else(|| {
+                Error::new(ErrorKind::InvalidData, "VMess domain length overflow")
+            })?;
+            if domain_end > body_end {
+                return Err(Error::new(
+                    ErrorKind::UnexpectedEof,
+                    "truncated VMess domain bytes",
+                ));
+            }
+            let host = String::from_utf8(plain[42..domain_end].to_vec())
                 .map_err(|_| Error::new(ErrorKind::InvalidData, "invalid VMess utf-8 domain"))?;
             TargetAddr::Domain(host, port)
         }
         0x03 => {
+            if body_end < 57 {
+                return Err(Error::new(
+                    ErrorKind::UnexpectedEof,
+                    "truncated VMess IPv6 address",
+                ));
+            }
             let mut octets = [0u8; 16];
             octets.copy_from_slice(&plain[41..57]);
             TargetAddr::Socket(SocketAddr::new(IpAddr::V6(Ipv6Addr::from(octets)), port))

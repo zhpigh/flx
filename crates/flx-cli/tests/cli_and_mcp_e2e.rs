@@ -62,6 +62,13 @@ fn cli_offline_status_exit_codes_and_two_layer_envelope() {
     assert!(p_arr.iter().any(|v| v == "hysteria2"));
     assert!(p_arr.iter().any(|v| v == "tuic"));
     assert!(p_arr.iter().any(|v| v == "wireguard"));
+
+    // 5. Daemon MUST fail fast with exit code 2 on non-loopback --mixed-listen
+    let non_loopback = Command::new(flxctl_bin())
+        .args(["daemon", "--mixed-listen", "0.0.0.0:7890"])
+        .output()
+        .unwrap();
+    assert_eq!(non_loopback.status.code(), Some(2));
 }
 
 #[tokio::test]

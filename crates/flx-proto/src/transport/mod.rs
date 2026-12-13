@@ -12,7 +12,7 @@ use serde::{Deserialize, Serialize};
 use tokio_rustls::TlsConnector;
 
 pub use http_upgrade::{HttpUpgradeTransport, XhttpFrame, XhttpTransport, accept_http_upgrade};
-pub use ws::{WebSocketTransport, WsStream, accept_ws_server};
+pub use ws::{MAX_WS_FRAME_PAYLOAD, WebSocketTransport, WsStream, accept_ws_server};
 
 /// Reality TLS camouflage parameters carried orthogonally in `TlsConfig`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

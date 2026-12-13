@@ -11,6 +11,7 @@ use tokio::sync::oneshot;
 use tokio::task::JoinHandle;
 use tokio_rustls::TlsAcceptor;
 
+use crate::dns_client::{DOH_MAX_BODY_LEN, DOH_MAX_HEADER_LEN};
 use crate::dns_wire::{decode_dns_query, encode_dns_response};
 use crate::quic_util::build_quic_server_config;
 use crate::transport::build_tls_server_config;
@@ -203,12 +204,22 @@ async fn handle_doh_conn(
     let mut tls = acceptor.accept(tcp).await?;
     let mut head = Vec::with_capacity(512);
     let mut b = [0u8; 1];
-    while head.len() < 4096 {
+    while head.len() < DOH_MAX_HEADER_LEN {
         tls.read_exact(&mut b).await?;
         head.push(b[0]);
         if head.ends_with(b"\r\n\r\n") {
             break;
         }
+    }
+    if !head.ends_with(b"\r\n\r\n") {
+        let _ = tls
+            .write_all(b"HTTP/1.1 431 Request Header Fields Too Large\r\nConnection: close\r\n\r\n")
+            .await;
+        let _ = tls.shutdown().await;
+        return Err(Error::new(
+            ErrorKind::InvalidData,
+            "DoH request header exceeded 4096 bytes",
+        ));
     }
     let head_str = String::from_utf8_lossy(&head);
     let content_len = head_str
@@ -221,6 +232,16 @@ async fn handle_doh_conn(
                 .flatten()
         })
         .unwrap_or(0);
+    if content_len > DOH_MAX_BODY_LEN {
+        let _ = tls
+            .write_all(b"HTTP/1.1 413 Payload Too Large\r\nConnection: close\r\n\r\n")
+            .await;
+        let _ = tls.shutdown().await;
+        return Err(Error::new(
+            ErrorKind::InvalidData,
+            format!("DoH request body {content_len} exceeds cap {DOH_MAX_BODY_LEN}"),
+        ));
+    }
     let mut body = vec![0u8; content_len];
     tls.read_exact(&mut body).await?;
     let resp = answer_query(&body, records)?;

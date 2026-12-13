@@ -12,7 +12,8 @@ use tokio::task::JoinHandle;
 
 use crate::addr::{encode_quic_varint, read_quic_varint};
 use crate::hysteria2::{
-    BrutalConfig, HY2_AUTH_STATUS, HY2_TCP_STREAM_TYPE, Hysteria2UdpPacket, UdpFragmentReassembler,
+    BrutalConfig, HY2_AUTH_STATUS, HY2_MAX_ADDR_LEN, HY2_MAX_PAD_LEN, HY2_TCP_STREAM_TYPE,
+    Hysteria2UdpPacket, UdpFragmentReassembler,
 };
 use crate::quic_util::{QuicBidiStream, build_quic_server_config};
 
@@ -134,6 +135,9 @@ async fn handle_hy2_conn(
             let Ok(addr_len) = read_quic_varint(&mut recv).await else {
                 return;
             };
+            if addr_len > HY2_MAX_ADDR_LEN as u64 {
+                return;
+            }
             let mut addr_bytes = vec![0u8; addr_len as usize];
             if recv.read_exact(&mut addr_bytes).await.is_err() {
                 return;
@@ -141,6 +145,9 @@ async fn handle_hy2_conn(
             let Ok(pad_len) = read_quic_varint(&mut recv).await else {
                 return;
             };
+            if pad_len > HY2_MAX_PAD_LEN as u64 {
+                return;
+            }
             if pad_len > 0 {
                 let mut pad = vec![0u8; pad_len as usize];
                 if recv.read_exact(&mut pad).await.is_err() {

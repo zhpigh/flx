@@ -34,8 +34,14 @@ impl DaemonRuntime {
         }
     }
 
-    /// Start the optional single-port Mixed inbound bound to `bind_addr` using the current routing snapshot.
+    /// Start the optional single-port Mixed inbound bound strictly to a loopback `bind_addr`.
     pub async fn start_mixed_inbound(&self, bind_addr: SocketAddr) -> std::io::Result<SocketAddr> {
+        if !bind_addr.ip().is_loopback() {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::PermissionDenied,
+                format!("mixed inbound refuses non-loopback bind address {bind_addr}"),
+            ));
+        }
         let snap = self.cp.routing_snapshot().await;
         let outbounds = build_outbound_map(&snap.nodes);
         self.kill_switch.set_armed(snap.kill_switch);

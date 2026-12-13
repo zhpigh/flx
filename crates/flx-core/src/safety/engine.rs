@@ -219,6 +219,61 @@ impl ControlPlane {
         Ok(self.status().await)
     }
 
+    /// Update Kill Switch `armed` state through `ControlPlane` with actor enforcement & audit trail.
+    /// Guardrail: AI actors are forbidden from disarming (`armed = false`) the Kill Switch.
+    pub async fn set_kill_switch(
+        &self,
+        actor: &Actor,
+        armed: Option<bool>,
+        tunnel_healthy: Option<bool>,
+        reason: &str,
+    ) -> Result<(u64, bool), GuardrailError> {
+        let started = Instant::now();
+        let mut st = self.inner.write().await;
+        let before = format!("armed={}", st.profile.kill_switch);
+        if actor.is_ai() && armed == Some(false) {
+            record_audit(
+                &mut st,
+                "killswitch_ai_disarm_reject",
+                ResponseCode::PinnedByAntiSelfLockout,
+                started.elapsed().as_millis() as u64,
+                actor,
+                reason,
+                None,
+                Some(before),
+                Some("rejected=ai_cannot_disarm_kill_switch".to_string()),
+                MessageKey::ErrPinnedByAntiSelfLockout,
+                params(&[("target", "kill_switch")]),
+            );
+            return Err(GuardrailError::pinned("kill_switch"));
+        }
+
+        if let Some(a) = armed {
+            st.profile.kill_switch = a;
+        }
+        let ver = bump_version(&mut st);
+        persist_if_configured(&st);
+        let after = match tunnel_healthy {
+            Some(h) => format!("armed={},tunnel_healthy={h}", st.profile.kill_switch),
+            None => format!("armed={}", st.profile.kill_switch),
+        };
+        let ver_s = ver.to_string();
+        record_audit(
+            &mut st,
+            "killswitch_set",
+            ResponseCode::Ok,
+            started.elapsed().as_millis() as u64,
+            actor,
+            reason,
+            None,
+            Some(before),
+            Some(after),
+            MessageKey::StatusConnected,
+            params(&[("version", &ver_s)]),
+        );
+        Ok((ver, st.profile.kill_switch))
+    }
+
     /// Subscribe to monotonic `state_version` notifications (fires on mode/node/rule/2PC rollback).
     pub async fn subscribe_state_version(&self) -> watch::Receiver<u64> {
         self.inner.read().await.version_tx.subscribe()

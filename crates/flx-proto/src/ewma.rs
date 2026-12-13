@@ -45,7 +45,7 @@ pub struct NodeQuality {
     pub ewma_loss_rate: f64,
     pub consecutive_failures: u32,
     pub sample_count: u64,
-    pub composite_score: f64,
+    pub composite_score: Option<f64>,
     pub healthy: bool,
 }
 
@@ -58,21 +58,23 @@ impl NodeQuality {
             ewma_loss_rate: 0.0,
             consecutive_failures: 0,
             sample_count: 0,
-            composite_score: f64::INFINITY,
+            composite_score: None,
             healthy: true,
         }
     }
 
     fn recompute_score(&mut self, cfg: &EwmaConfig) {
         if self.sample_count == 0 {
-            self.composite_score = f64::INFINITY;
+            self.composite_score = None;
             return;
         }
         let fail_penalty = f64::from(self.consecutive_failures) * cfg.loss_penalty_ms;
-        self.composite_score = self.ewma_ttfb_ms
-            + self.ewma_jitter_ms * cfg.jitter_weight
-            + self.ewma_loss_rate * cfg.loss_penalty_ms
-            + fail_penalty;
+        self.composite_score = Some(
+            self.ewma_ttfb_ms
+                + self.ewma_jitter_ms * cfg.jitter_weight
+                + self.ewma_loss_rate * cfg.loss_penalty_ms
+                + fail_penalty,
+        );
         self.healthy = self.consecutive_failures < cfg.max_consecutive_failures;
     }
 }
@@ -177,9 +179,14 @@ impl EwmaFailoverGroup {
         let best = self
             .nodes
             .values()
-            .filter(|q| q.sample_count > 0 && q.healthy)
-            .min_by(|a, b| a.composite_score.total_cmp(&b.composite_score))?
+            .filter(|q| q.sample_count > 0 && q.healthy && q.composite_score.is_some())
+            .min_by(|a, b| {
+                a.composite_score
+                    .unwrap_or(f64::MAX)
+                    .total_cmp(&b.composite_score.unwrap_or(f64::MAX))
+            })?
             .clone();
+        let best_score = best.composite_score?;
 
         let Some(ref current_name) = self.active_node else {
             self.active_node = Some(best.node.clone());
@@ -208,8 +215,14 @@ impl EwmaFailoverGroup {
             return None;
         }
 
-        let threshold = current.composite_score * (1.0 - self.config.switch_hysteresis_ratio);
-        if best.composite_score < threshold {
+        let Some(current_score) = current.composite_score else {
+            self.active_node = Some(best.node.clone());
+            self.last_switch_at = Some(now);
+            self.switch_count += 1;
+            return Some(best.node);
+        };
+        let threshold = current_score * (1.0 - self.config.switch_hysteresis_ratio);
+        if best_score < threshold {
             self.active_node = Some(best.node.clone());
             self.last_switch_at = Some(now);
             self.switch_count += 1;

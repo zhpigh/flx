@@ -237,6 +237,16 @@ impl Outbound for Ss2022Outbound {
                     "SS2022 response request-salt mismatch".to_string(),
                 ));
             }
+            let init_len = u16::from_be_bytes([plain[9 + key_len], plain[10 + key_len]]) as usize;
+            let initial_plain = if init_len > 0 {
+                let mut enc_init = vec![0u8; init_len + AEAD_TAG_LEN];
+                stream.read_exact(&mut enc_init).await?;
+                let dec_init = aead.open_in_place(&resp_subkey, dec_nonce, &mut enc_init)?;
+                increment_nonce_le(&mut dec_nonce);
+                dec_init.to_vec()
+            } else {
+                Vec::new()
+            };
 
             let aead_stream = AeadChunkStream::new(
                 stream,
@@ -245,7 +255,7 @@ impl Outbound for Ss2022Outbound {
                 &resp_subkey,
                 enc_nonce,
                 dec_nonce,
-                Vec::new(),
+                initial_plain,
             )?;
             Ok(Box::new(aead_stream) as BoxedStream)
         })

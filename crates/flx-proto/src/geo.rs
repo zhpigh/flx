@@ -137,7 +137,7 @@ impl CompactGeoDb {
         }
         pos += 5;
 
-        let tag_count = read_u16(buf, &mut pos)? as usize;
+        let tag_count = checked_table_count(read_u16(buf, &mut pos)? as usize, 1, buf.len() - pos)?;
         let mut tags = Vec::with_capacity(tag_count);
         for _ in 0..tag_count {
             let len = read_u8(buf, &mut pos)? as usize;
@@ -147,7 +147,7 @@ impl CompactGeoDb {
             tags.push(tag);
         }
 
-        let v4_count = read_u32(buf, &mut pos)? as usize;
+        let v4_count = checked_table_count(read_u32(buf, &mut pos)? as usize, 10, buf.len() - pos)?;
         let mut v4_ranges = Vec::with_capacity(v4_count);
         for _ in 0..v4_count {
             let start = read_u32(buf, &mut pos)?;
@@ -156,7 +156,7 @@ impl CompactGeoDb {
             v4_ranges.push(Ipv4Range { start, end, tag_id });
         }
 
-        let v6_count = read_u32(buf, &mut pos)? as usize;
+        let v6_count = checked_table_count(read_u32(buf, &mut pos)? as usize, 34, buf.len() - pos)?;
         let mut v6_ranges = Vec::with_capacity(v6_count);
         for _ in 0..v6_count {
             let start = read_u128(buf, &mut pos)?;
@@ -165,7 +165,7 @@ impl CompactGeoDb {
             v6_ranges.push(Ipv6Range { start, end, tag_id });
         }
 
-        let dom_count = read_u32(buf, &mut pos)? as usize;
+        let dom_count = checked_table_count(read_u32(buf, &mut pos)? as usize, 3, buf.len() - pos)?;
         let mut domain_entries = Vec::with_capacity(dom_count);
         let mut domain_trie = TrieNode::default();
         for _ in 0..dom_count {
@@ -327,6 +327,23 @@ fn insert_trie(root: &mut TrieNode, domain: &str, tag_id: u16) {
         }
     }
     node.tag_id = Some(tag_id);
+}
+
+fn checked_table_count(
+    count: usize,
+    min_entry_bytes: usize,
+    remaining: usize,
+) -> Result<usize, Error> {
+    let needed = count
+        .checked_mul(min_entry_bytes)
+        .ok_or_else(|| Error::new(ErrorKind::InvalidData, ".flxgeo table count overflow"))?;
+    if needed > remaining {
+        return Err(Error::new(
+            ErrorKind::InvalidData,
+            format!(".flxgeo declared count {count} exceeds remaining {remaining} bytes"),
+        ));
+    }
+    Ok(count)
 }
 
 fn read_u8(buf: &[u8], pos: &mut usize) -> Result<u8, Error> {

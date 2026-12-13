@@ -50,6 +50,11 @@ pub trait SysProxyDriver: Send + Sync + fmt::Debug {
 }
 
 /// Cross-platform OS driver that produces exact native commands for macOS, Linux, and Windows.
+///
+/// Local/CI safety policy: by default `OsSysProxyDriver` operates in dry-run/command-generation
+/// mode and does NOT mutate host OS proxy settings unless an explicit live OS integration layer
+/// invokes `enable_commands()`, preventing automated tests or local dev runs from altering the
+/// developer's host network configuration.
 #[derive(Debug, Clone)]
 pub struct OsSysProxyDriver {
     pub service_name: String,

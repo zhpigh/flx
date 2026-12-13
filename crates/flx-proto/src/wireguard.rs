@@ -215,10 +215,9 @@ impl WireGuardPeer {
     pub async fn step_receive(&mut self) -> Result<Option<Vec<u8>>, Error> {
         let mut raw = vec![0u8; 4096];
         let (n, src) = self.socket.recv_from(&mut raw).await?;
-        self.peer_addr = src;
         let wg_bytes = if let Some(ref awg) = self.amnezia {
             let Some(restored) = awg.deobfuscate_inbound(&raw[..n]) else {
-                return Ok(None); // Junk packet discarded cleanly
+                return Ok(None); // Junk packet discarded cleanly without updating peer_addr
             };
             restored
         } else {
@@ -228,6 +227,8 @@ impl WireGuardPeer {
         let mut dst = vec![0u8; 4096];
         match self.tunn.decapsulate(None, &wg_bytes, &mut dst) {
             TunnResult::WriteToNetwork(reply) => {
+                // Only update roaming peer_addr after cryptographic verification succeeds
+                self.peer_addr = src;
                 let first = reply.to_vec();
                 self.send_wire(&first).await?;
                 // Drain any queued packets ready right after handshake completes
@@ -244,9 +245,13 @@ impl WireGuardPeer {
                 Ok(None)
             }
             TunnResult::WriteToTunnelV4(ip, _) | TunnResult::WriteToTunnelV6(ip, _) => {
+                self.peer_addr = src;
                 Ok(Some(ip.to_vec()))
             }
-            TunnResult::Done => Ok(None),
+            TunnResult::Done => {
+                self.peer_addr = src;
+                Ok(None)
+            }
             TunnResult::Err(e) => Err(Error::new(
                 ErrorKind::InvalidData,
                 format!("WG decapsulate error: {e:?}"),

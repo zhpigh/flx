@@ -14,6 +14,9 @@ use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, ReadBuf};
 use crate::addr::fill_random;
 
 const WS_GUID: &str = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11";
+/// Hard cap on a single RFC 6455 WebSocket frame payload (4 MiB) to prevent OOM / overflow.
+pub const MAX_WS_FRAME_PAYLOAD: usize = 4 * 1024 * 1024;
+const MAX_WS_READ_RAW: usize = MAX_WS_FRAME_PAYLOAD + 16;
 
 fn compute_ws_accept(key: &str) -> String {
     let mut input = String::with_capacity(key.len() + WS_GUID.len());
@@ -104,14 +107,36 @@ impl<S> WsStream<S> {
                     return Ok(None);
                 }
                 pos = 10;
-                u64::from_be_bytes([
+                let raw_len = u64::from_be_bytes([
                     buf[2], buf[3], buf[4], buf[5], buf[6], buf[7], buf[8], buf[9],
-                ]) as usize
+                ]);
+                if (raw_len & (1u64 << 63)) != 0 {
+                    return Err(Error::new(
+                        ErrorKind::InvalidData,
+                        "RFC 6455 64-bit payload length MSB must be 0",
+                    ));
+                }
+                usize::try_from(raw_len).map_err(|_| {
+                    Error::new(ErrorKind::InvalidData, "WebSocket payload length overflow")
+                })?
             }
             n => n as usize,
         };
+        if payload_len > MAX_WS_FRAME_PAYLOAD {
+            return Err(Error::new(
+                ErrorKind::InvalidData,
+                format!(
+                    "WebSocket frame payload {payload_len} exceeds limit {MAX_WS_FRAME_PAYLOAD}"
+                ),
+            ));
+        }
         let mask_len = if masked { 4 } else { 0 };
-        let total = pos + mask_len + payload_len;
+        let payload_start = pos.checked_add(mask_len).ok_or_else(|| {
+            Error::new(ErrorKind::InvalidData, "WebSocket header offset overflow")
+        })?;
+        let total = payload_start
+            .checked_add(payload_len)
+            .ok_or_else(|| Error::new(ErrorKind::InvalidData, "WebSocket frame size overflow"))?;
         if buf.len() < total {
             return Ok(None);
         }
@@ -121,7 +146,6 @@ impl<S> WsStream<S> {
         } else {
             [0u8; 4]
         };
-        let payload_start = pos + mask_len;
         if opcode == 0x8 {
             self.read_raw.drain(..total);
             return Ok(Some(true));
@@ -171,6 +195,12 @@ impl<S: AsyncRead + Unpin> AsyncRead for WsStream<S> {
                     let filled = rb.filled();
                     if filled.is_empty() {
                         return Poll::Ready(Ok(()));
+                    }
+                    if this.read_raw.len().saturating_add(filled.len()) > MAX_WS_READ_RAW {
+                        return Poll::Ready(Err(Error::new(
+                            ErrorKind::InvalidData,
+                            "WebSocket frame buffer exceeded limit",
+                        )));
                     }
                     this.read_raw.extend_from_slice(filled);
                 }

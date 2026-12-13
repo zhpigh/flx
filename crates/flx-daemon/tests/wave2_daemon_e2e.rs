@@ -151,3 +151,117 @@ async fn daemon_wave2_rpcs_mixed_inbound_and_2pc_rollback_selective_invalidation
     handle.shutdown().await;
     let _ = fs::remove_dir_all(&tmp);
 }
+
+#[tokio::test]
+async fn regression_p1_1_and_p1_5_loopback_guard_scene_2pc_and_audited_killswitch() {
+    let tmp = std::env::temp_dir().join(format!("flx-wave2-sec-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&tmp);
+    fs::create_dir_all(&tmp).unwrap();
+
+    let sock_path = tmp.join("flx.sock");
+    let token_path = tmp.join("flx.token");
+    let profile_path = tmp.join("profile.json");
+
+    // P1-1: Daemon MUST refuse non-loopback mixed_listen_addr (`0.0.0.0:0`)
+    let bad_daemon = start_daemon(DaemonConfig {
+        socket_path: sock_path.clone(),
+        token_file: token_path.clone(),
+        profile_path: Some(profile_path.clone()),
+        confirm_window: Duration::from_millis(200),
+        token_ttl: Duration::from_secs(600),
+        mixed_listen_addr: Some("0.0.0.0:0".parse().unwrap()),
+    })
+    .await;
+    assert!(bad_daemon.is_err());
+
+    // Start valid loopback daemon
+    let handle = start_daemon(DaemonConfig {
+        socket_path: sock_path.clone(),
+        token_file: token_path.clone(),
+        profile_path: Some(profile_path.clone()),
+        confirm_window: Duration::from_millis(200),
+        token_ttl: Duration::from_secs(600),
+        mixed_listen_addr: Some("127.0.0.1:0".parse().unwrap()),
+    })
+    .await
+    .unwrap();
+    let client = DaemonClient::new(&sock_path, handle.token.clone(), Some("en".into()));
+
+    // P1-5a: AI actor calling scene.evaluate(apply: true) MUST enter 2PC APPROVAL_REQUIRED (no bypass!)
+    let ai_scene = client
+        .call(
+            "scene.evaluate",
+            json!({
+                "actor_kind": "ai",
+                "actor_id": "agent-scene",
+                "ssid": "CafeFreeWiFi",
+                "interface": "wifi",
+                "apply": true,
+                "reason": "ai wifi switch"
+            }),
+        )
+        .await;
+    assert!(ai_scene.ok);
+    assert_eq!(ai_scene.code, ResponseCode::ApprovalRequired);
+    assert_eq!(ai_scene.facts["committed"], false);
+    assert!(ai_scene.facts["pending_tx"]["tx_id"].as_str().is_some());
+
+    // Unconfirmed AI 2PC mode MUST NOT leak to persisted profile.json, and MUST auto-rollback
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    let st_after_rb = client.call("status", json!({})).await;
+    assert_eq!(st_after_rb.facts["mode"], "rule");
+
+    // P1-5b: AI actor attempting to disarm Kill Switch MUST be rejected and audited
+    let ai_disarm = client
+        .call(
+            "killswitch.set",
+            json!({
+                "actor_kind": "ai",
+                "actor_id": "agent-ks",
+                "armed": false,
+                "reason": "attempt disable killswitch"
+            }),
+        )
+        .await;
+    assert!(!ai_disarm.ok);
+    assert_eq!(ai_disarm.code, ResponseCode::PinnedByAntiSelfLockout);
+
+    // Human actor disarming Kill Switch goes through ControlPlane, persists across mode.set/reconcile, and is audited
+    let human_disarm = client
+        .call(
+            "killswitch.set",
+            json!({
+                "actor_kind": "human",
+                "actor_id": "owner",
+                "armed": false,
+                "reason": "maintenance window"
+            }),
+        )
+        .await;
+    assert!(human_disarm.ok);
+    assert_eq!(human_disarm.facts["kill_switch"]["armed"], false);
+
+    // Trigger mode.set -> reconcile_mixed_routing MUST NOT silently overwrite armed back to true!
+    let mode_sw = client
+        .call(
+            "mode.set",
+            json!({ "actor_kind": "human", "actor_id": "owner", "mode": "direct" }),
+        )
+        .await;
+    assert!(mode_sw.ok);
+    let ks_after_reconcile = client.call("killswitch.status", json!({})).await;
+    assert_eq!(ks_after_reconcile.facts["kill_switch"]["armed"], false);
+
+    // Audit log contains both the rejected AI attempt and the committed human killswitch_set
+    let audit = client.call("audit.list", json!({})).await;
+    let entries = audit.facts["entries"].as_array().unwrap();
+    assert!(
+        entries
+            .iter()
+            .any(|e| e["stage"] == "killswitch_ai_disarm_reject")
+    );
+    assert!(entries.iter().any(|e| e["stage"] == "killswitch_set"));
+
+    handle.shutdown().await;
+    let _ = fs::remove_dir_all(&tmp);
+}

@@ -8,11 +8,16 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpStream, UdpSocket};
 use tokio_rustls::TlsConnector;
 
+use crate::addr::fill_random;
 use crate::dns_wire::{DnsAnswer, DnsRecordType, decode_dns_response, encode_dns_query};
 use crate::quic_util::{build_quic_client_config, create_client_endpoint};
 use crate::transport::{TlsConfig, build_tls_client_config};
 
 pub use crate::dns_server::LocalDnsServer;
+
+/// Hard cap on RFC 8484 DoH DNS wire message body (65535 bytes) to prevent untrusted OOM.
+pub const DOH_MAX_BODY_LEN: usize = 65_535;
+pub const DOH_MAX_HEADER_LEN: usize = 4096;
 
 /// Encrypted & plain DNS upstream transports (`Do53` UDP/TCP, `DoH`, `DoT`, `DoQ`).
 #[derive(Debug, Clone)]
@@ -52,7 +57,9 @@ impl DnsClient {
         domain: &str,
         qtype: DnsRecordType,
     ) -> Result<Vec<DnsAnswer>, OutboundError> {
-        let tx_id = 0x4242u16;
+        let mut id_bytes = [0u8; 2];
+        fill_random(&mut id_bytes)?;
+        let tx_id = u16::from_be_bytes(id_bytes);
         let query = encode_dns_query(tx_id, domain, qtype)?;
         let resp = match &self.upstream {
             DnsUpstream::Do53Udp(addr) => exchange_do53_udp(*addr, &query).await?,
@@ -155,12 +162,17 @@ async fn exchange_doh(
 
     let mut head = Vec::with_capacity(512);
     let mut b = [0u8; 1];
-    while head.len() < 4096 {
+    while head.len() < DOH_MAX_HEADER_LEN {
         stream.read_exact(&mut b).await?;
         head.push(b[0]);
         if head.ends_with(b"\r\n\r\n") {
             break;
         }
+    }
+    if !head.ends_with(b"\r\n\r\n") {
+        return Err(OutboundError::HandshakeFailed(
+            "DoH HTTP response header exceeded 4096 bytes".to_string(),
+        ));
     }
     let head_str = String::from_utf8_lossy(&head);
     if !head_str.lines().next().unwrap_or("").contains(" 200") {
@@ -179,6 +191,11 @@ async fn exchange_doh(
                 .flatten()
         })
         .ok_or_else(|| OutboundError::HandshakeFailed("DoH missing Content-Length".to_string()))?;
+    if content_len > DOH_MAX_BODY_LEN {
+        return Err(OutboundError::HandshakeFailed(format!(
+            "DoH Content-Length {content_len} exceeds cap {DOH_MAX_BODY_LEN}"
+        )));
+    }
     let mut body = vec![0u8; content_len];
     stream.read_exact(&mut body).await?;
     Ok(body)
