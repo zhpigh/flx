@@ -21,6 +21,9 @@
     route: '<circle cx="5.5" cy="6.5" r="2" /><circle cx="18.5" cy="17.5" r="2" /><path d="M7.5 6.5h4.5a3 3 0 0 1 3 3v5a3 3 0 0 0 1.5 2.6" />',
     leases: '<rect x="7" y="7" width="10" height="10" rx="2" /><path d="M9.5 3.5v3.5M14.5 3.5v3.5M9.5 17v3.5M14.5 17v3.5M3.5 9.5H7M3.5 14.5H7M17 9.5h3.5M17 14.5h3.5" />',
     lan: '<rect x="3.5" y="5" width="17" height="11" rx="2" /><path d="M8 19.5h8M12 16v3.5" />',
+    mesh: '<circle cx="6" cy="6" r="2.2" /><circle cx="18" cy="6" r="2.2" /><circle cx="12" cy="18" r="2.2" /><path d="M8.2 6h7.6M7.1 7.9l3.8 8.2M16.9 7.9l-3.8 8.2" />',
+    heal: '<path d="M12 3.5l7 3v5.2c0 4.2-2.9 7.8-7 8.8-4.1-1-7-4.6-7-8.8V6.5l7-3z" /><path d="M9.2 12.2l2 2 3.8-4" />',
+    warn: '<path d="M12 4L3.5 19h17L12 4z" /><path d="M12 9.5v4.5M12 16.5h.01" />',
     power: '<path d="M12 3v8" /><path d="M6.8 6.4a7.5 7.5 0 1 0 10.4 0" />',
     languages: '<path d="M4 6h9M8.5 4v2M11 6c-.8 3.6-3.1 6.7-6.5 8.5M6.5 9.5c1.3 1.7 3.1 3.2 5 4.2" /><path d="M13 19l3.2-8.5L19.5 19M14.2 16.2h4.1" />',
     sun: '<circle cx="12" cy="12" r="4" /><path d="M12 3v2M12 19v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M3 12h2M19 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" />',
@@ -56,15 +59,63 @@
   var PROTO_LABELS = {
     vless: 'VLESS Reality',
     hysteria2: 'Hysteria2',
+    tuic: 'TUIC',
     wireguard: 'WireGuard',
     trojan: 'Trojan',
+    vmess: 'VMess',
     shadowsocks: 'Shadowsocks',
     shadowsocks_2022: 'SS-2022',
     socks5: 'SOCKS5',
     http_connect: 'HTTP',
+    pptp: 'PPTP',
+    l2tp_ipsec: 'L2TP/IPsec',
+    softether: 'SoftEther',
     direct: 'Direct',
     reject: 'Reject'
   };
+
+  var HIGH_RISK_PORTS = { 22: 1, 2375: 1, 6443: 1, 17320: 1 };
+
+  function normalizeTruth(raw) {
+    if (!raw) return 'pending_verify';
+    var s = String(raw)
+      .replace(/([a-z0-9])([A-Z])/g, '$1_$2')
+      .toLowerCase();
+    return s;
+  }
+
+  function healTruthTone(rawState) {
+    var st = normalizeTruth(rawState);
+    if (st === 'healthy_verified') return 'success';
+    if (st === 'captive_portal_auth' || st === 'degraded') return 'amber';
+    if (st === 'failed') return 'danger';
+    return 'neutral';
+  }
+
+  function meshTruthTone(rawTruth) {
+    var tr = normalizeTruth(rawTruth);
+    if (tr === 'direct_verified') return 'success';
+    if (tr === 'relayed_verified') return 'accent';
+    if (tr === 'degraded') return 'amber';
+    if (tr === 'offline') return 'danger';
+    return 'neutral';
+  }
+
+  function toneToPillClass(tone) {
+    if (tone === 'success') return 'pill-success';
+    if (tone === 'accent') return 'pill-accent';
+    if (tone === 'amber') return 'pill-amber';
+    if (tone === 'danger') return 'pill-danger';
+    return 'pill-neutral';
+  }
+
+  function toneToDotClass(tone) {
+    if (tone === 'success') return ' is-connected';
+    if (tone === 'accent') return ' is-accent';
+    if (tone === 'amber') return ' is-amber';
+    if (tone === 'danger') return ' is-danger';
+    return '';
+  }
 
   function parseQuery() {
     var out = {};
@@ -86,6 +137,29 @@
       .replace(/</g, '&lt;')
       .replace(/>/g, '&gt;')
       .replace(/"/g, '&quot;');
+  }
+
+  function tech(cls, val) {
+    return '<span class="' + cls + ' tech-ltr" data-tech-field="1" dir="ltr">' + esc(val) + '</span>';
+  }
+
+  function truthPill(tone, attr, val, label, role) {
+    return '<span class="' + toneToPillClass(tone) + '"' + (role ? ' data-role="' + role + '"' : '') +
+      ' ' + attr + '="' + esc(val) + '" data-truth-green="' + (tone === 'success' ? 'true' : 'false') + '">' +
+      esc(label) + '</span>';
+  }
+
+  function hRow(leadIcon, kicker, mainHtml, subHtml, actHtml, role) {
+    return '<div class="hairline-row"' + (role ? ' data-role="' + role + '"' : '') + '>' +
+      '<div class="row-lead">' + (leadIcon || '') +
+        '<div class="row-body">' +
+          (kicker ? '<span class="row-kicker">' + esc(kicker) + '</span>' : '') +
+          '<div class="row-main">' + mainHtml + '</div>' +
+          (subHtml ? '<div class="row-sub">' + subHtml + '</div>' : '') +
+        '</div>' +
+      '</div>' +
+      (actHtml ? '<div class="row-actions">' + actHtml + '</div>' : '') +
+    '</div>';
   }
 
   function extractIso(name) {
@@ -164,8 +238,23 @@
       showAdvanced: false,
       importText: '',
       importNotice: '',
+      importReport: null,
       diagInput: 'https://api.anthropic.com/v1/messages',
       diagReport: null,
+      healTarget: 'api.anthropic.com:443',
+      healReport: null,
+      healEnvelope: null,
+      meshStatus: { overall_truth: 'pending_verify', peer_count: 0, exposed_ports: [], subnet_routes: [], exit_node: null },
+      meshPeers: [],
+      subnetRouterEnabled: true,
+      exitNodeEnabled: false,
+      exitNodeAllowLan: true,
+      exposePort: '',
+      exposeLabel: '',
+      exposePeers: '',
+      exposeAllowHighRisk: false,
+      exposeNotice: '',
+      exposeError: false,
       lastEnvelope: null,
       copiedKey: '',
       activePopover: null,
@@ -262,8 +351,22 @@
         si: state.showImport,
         sa: state.showAdvanced,
         inote: state.importNotice,
+        irep: state.importReport,
         di: state.diagInput,
         dr: state.diagReport,
+        ht: state.healTarget,
+        hr: state.healReport,
+        ms: state.meshStatus,
+        mp: state.meshPeers,
+        sre: state.subnetRouterEnabled,
+        ene: state.exitNodeEnabled,
+        enl: state.exitNodeAllowLan,
+        ep: state.exposePort,
+        el: state.exposeLabel,
+        eps: state.exposePeers,
+        ehr: state.exposeAllowHighRisk,
+        enot: state.exposeNotice,
+        eerr: state.exposeError,
         lv: latestVerdictText(),
         la: latestActionText(),
         ck: state.copiedKey,
@@ -294,51 +397,43 @@
 
       var aiRowHtml;
       if (totalAi === 0) {
-        aiRowHtml =
-          '<div class="hairline-row" data-role="ai-lease-empty">' +
-            '<div class="row-lead">' +
-              '<span class="status-dot" aria-hidden="true"></span>' +
-              '<div class="row-body">' +
-                '<span class="row-kicker">' + esc(tr('row.leases')) + '</span>' +
-                '<div class="row-main"><span class="row-sub">' + esc(tr('leases.none')) + '</span></div>' +
-              '</div>' +
-            '</div>' +
-            '<div class="row-actions">' +
-              '<button type="button" class="btn-subtle" data-action="go-tab" data-tab="leases">' + esc(tr('row.inspect')) + '</button>' +
-            '</div>' +
-          '</div>';
+        aiRowHtml = hRow(
+          '<span class="status-dot" aria-hidden="true"></span>',
+          tr('row.leases'),
+          '<span class="row-sub">' + esc(tr('leases.none')) + '</span>',
+          '',
+          '<button type="button" class="btn-subtle" data-action="go-tab" data-tab="leases">' + esc(tr('row.inspect')) + '</button>',
+          'ai-lease-empty'
+        );
       } else {
         var actorName = (firstProxy && firstProxy.actor_id) || (firstLease && firstLease.actor_id) || 'ai:agent';
-        var addrPill = firstProxy && firstProxy.listen_addr
-          ? '<span class="pill-amber mono tech-ltr" data-tech-field="1" dir="ltr">' + esc(firstProxy.listen_addr) + '</span>'
-          : '';
-        aiRowHtml =
-          '<div class="hairline-row" data-role="ai-lease-active">' +
-            '<div class="row-lead">' +
-              '<span class="status-dot is-amber" aria-hidden="true"></span>' +
-              '<div class="row-body">' +
-                '<span class="row-kicker">' + esc(tr('row.leases')) + '</span>' +
-                '<div class="row-main">' +
-                  '<span class="mono tech-ltr" data-tech-field="1" dir="ltr">' + esc(actorName) + '</span>' +
-                  addrPill +
-                '</div>' +
-              '</div>' +
-            '</div>' +
-            '<div class="row-actions">' +
-              '<button type="button" class="btn-amber" data-action="preempt">' + esc(tr('leases.preemptShort')) + '</button>' +
-              '<button type="button" class="btn-subtle" data-action="go-tab" data-tab="leases">' + esc(tr('row.inspect')) + '</button>' +
-            '</div>' +
-          '</div>';
+        var addrPill = firstProxy && firstProxy.listen_addr ? tech('pill-amber mono', firstProxy.listen_addr) : '';
+        aiRowHtml = hRow(
+          '<span class="status-dot is-amber" aria-hidden="true"></span>',
+          tr('row.leases'),
+          tech('mono', actorName) + addrPill,
+          '',
+          '<button type="button" class="btn-amber" data-action="preempt">' + esc(tr('leases.preemptShort')) + '</button>' +
+          '<button type="button" class="btn-subtle" data-action="go-tab" data-tab="leases">' + esc(tr('row.inspect')) + '</button>',
+          'ai-lease-active'
+        );
       }
 
       var actionSub = latestActionText();
+      var meshTruth = normalizeTruth(state.meshStatus && state.meshStatus.overall_truth);
+      var meshTone = meshTruthTone(meshTruth);
+      var meshPeerCount = (state.meshStatus && typeof state.meshStatus.peer_count === 'number')
+        ? state.meshStatus.peer_count
+        : state.meshPeers.length;
+      var meshVip = (state.meshStatus && state.meshStatus.local_virtual_ip) ? state.meshStatus.local_virtual_ip : '';
+
       return (
         '<section class="primary-stage">' +
           '<div class="status-eyebrow">' +
             '<span class="status-dot' + (state.enabled ? ' is-connected' : '') + '" aria-hidden="true"></span>' +
             '<span>' + esc(state.enabled ? tr('status.connected') : tr('status.standby')) + '</span>' +
             '<span>·</span>' +
-            '<span class="mono tech-ltr" data-tech-field="1" dir="ltr">' + esc(protoLabel) + '</span>' +
+            tech('mono', protoLabel) +
             '<span>·</span>' +
             '<span class="mono tabular-nums tech-ltr" data-tech-field="1" dir="ltr">0.0%</span>' +
           '</div>' +
@@ -347,12 +442,12 @@
             '<div class="hero-copy">' +
               '<div class="hero-title-row">' +
                 '<h1 class="hero-title">' + esc(nodeCity(node)) + '</h1>' +
-                '<span class="iso-pill tech-ltr" data-tech-field="1" dir="ltr">' + esc(node.iso) + '</span>' +
+                tech('iso-pill', node.iso) +
               '</div>' +
               '<div class="hero-metrics">' +
-                '<span class="mono tabular-nums tech-ltr" data-tech-field="1" dir="ltr">' + esc(node.rttMs + ' ms') + '</span>' +
+                tech('mono tabular-nums', node.rttMs + ' ms') +
                 '<span>·</span>' +
-                '<span class="mono tabular-nums tech-ltr" data-tech-field="1" dir="ltr">' + esc(state.throughputMbps) + '</span>' +
+                tech('mono tabular-nums', state.throughputMbps) +
                 '<span>·</span>' +
                 '<span class="mono tabular-nums tech-ltr" data-tech-field="1" dir="ltr">v' + esc(state.stateVersion) + '</span>' +
               '</div>' +
@@ -364,90 +459,113 @@
               '<span>' + esc(state.enabled ? tr('cta.disconnect') : tr('cta.connect')) + '</span>' +
             '</button>' +
             '<div class="mode-seg" role="group">' + segHtml + '</div>' +
+            '<button type="button" class="btn-subtle" data-action="quick-heal">' +
+              iconSvg('heal', 15) +
+              '<span>' + esc(tr('heal.btn')) + '</span>' +
+            '</button>' +
           '</div>' +
         '</section>' +
         '<section class="hairline-list">' +
-          '<div class="hairline-row">' +
-            '<div class="row-lead">' +
-              '<span class="iso-pill tech-ltr" data-tech-field="1" dir="ltr">' + esc(node.iso) + '</span>' +
-              '<div class="row-body">' +
-                '<span class="row-kicker">' + esc(tr('row.exit')) + '</span>' +
-                '<div class="row-main">' +
-                  '<span>' + esc(nodeCity(node)) + '</span>' +
-                  '<span class="pill-neutral mono tabular-nums tech-ltr" data-tech-field="1" dir="ltr">' + esc(node.rttMs + ' ms') + '</span>' +
-                  '<span class="pill-neutral mono tech-ltr" data-tech-field="1" dir="ltr">' + esc(protoLabel) + '</span>' +
-                '</div>' +
-              '</div>' +
-            '</div>' +
-            '<div class="row-actions">' +
-              '<button type="button" class="btn-subtle" data-action="go-tab" data-tab="nodes">' + esc(tr('row.switch')) + '</button>' +
-            '</div>' +
-          '</div>' +
+          hRow(tech('iso-pill', node.iso), tr('row.exit'), '<span>' + esc(nodeCity(node)) + '</span>' + tech('pill-neutral mono tabular-nums', node.rttMs + ' ms') + tech('pill-neutral mono', protoLabel), '', '<button type="button" class="btn-subtle" data-action="go-tab" data-tab="nodes">' + esc(tr('row.switch')) + '</button>') +
           aiRowHtml +
-          '<div class="hairline-row">' +
-            '<div class="row-lead">' +
-              iconSvg('route', 16) +
-              '<div class="row-body">' +
-                '<span class="row-kicker">' + esc(tr('row.routeVerdict')) + '</span>' +
-                '<div class="row-main" data-role="envelope-verdict">' + esc(latestVerdictText()) + '</div>' +
-                (actionSub ? '<div class="row-sub">' + esc(actionSub) + '</div>' : '') +
-              '</div>' +
-            '</div>' +
-            '<div class="row-actions">' +
-              '<button type="button" class="btn-subtle" data-action="go-tab" data-tab="route">' + esc(tr('row.diagnoseUrl')) + '</button>' +
-            '</div>' +
-          '</div>' +
-          '<div class="hairline-row">' +
-            '<div class="row-lead">' +
-              iconSvg('lan', 16) +
-              '<div class="row-body">' +
-                '<span class="row-kicker">' + esc(tr('row.lanPush')) + '</span>' +
-                '<div class="row-main"><span class="mono tech-ltr" data-tech-field="1" dir="ltr">' + esc(state.lanGatewayIp + ':7890') + '</span></div>' +
-              '</div>' +
-            '</div>' +
-            '<div class="row-actions">' +
-              '<button type="button" class="btn-subtle" data-action="go-tab" data-tab="lan">' + esc(tr('row.openLan')) + '</button>' +
-            '</div>' +
-          '</div>' +
+          hRow('<span class="status-dot' + toneToDotClass(meshTone) + '" aria-hidden="true"></span>', tr('mesh.rowLabel'), truthPill(meshTone, 'data-mesh-truth', meshTruth, tr('mesh.truth.' + meshTruth)) + '<span class="row-sub">' + esc(tr('mesh.peersCount', { count: meshPeerCount })) + '</span>' + (meshVip ? tech('pill-neutral mono', meshVip) : ''), '', '<button type="button" class="btn-subtle" data-action="go-tab" data-tab="mesh">' + esc(tr('mesh.open')) + '</button>', 'overview-mesh-row') +
+          '<div class="hairline-row"><div class="row-lead">' + iconSvg('route', 16) + '<div class="row-body"><span class="row-kicker">' + esc(tr('row.routeVerdict')) + '</span><div class="row-main" data-role="envelope-verdict">' + esc(latestVerdictText()) + '</div>' + (actionSub ? '<div class="row-sub">' + esc(actionSub) + '</div>' : '') + '</div></div><div class="row-actions"><button type="button" class="btn-subtle" data-action="go-tab" data-tab="route">' + esc(tr('row.diagnoseUrl')) + '</button></div></div>' +
+          hRow(iconSvg('lan', 16), tr('row.lanPush'), tech('mono', state.lanGatewayIp + ':7890'), '', '<button type="button" class="btn-subtle" data-action="go-tab" data-tab="lan">' + esc(tr('row.openLan')) + '</button>') +
         '</section>'
       );
     }
 
-    function renderNodes() {
+    function buildNodeRows() {
       var q = state.nodeFilter.trim().toLowerCase();
       var rows = '';
       var i;
       for (i = 0; i < state.nodes.length; i += 1) {
         var n = state.nodes[i];
         var city = nodeCity(n);
-        if (q && n.name.toLowerCase().indexOf(q) === -1 && n.iso.toLowerCase().indexOf(q) === -1 && city.toLowerCase().indexOf(q) === -1) {
-          continue;
-        }
+        if (q && n.name.toLowerCase().indexOf(q) === -1 && n.iso.toLowerCase().indexOf(q) === -1 && city.toLowerCase().indexOf(q) === -1) continue;
         var sel = n.name === state.selectedOutbound;
         var proto = PROTO_LABELS[n.protocol] || String(n.protocol || '').toUpperCase();
         rows +=
           '<button type="button" class="node-row-btn' + (sel ? ' is-selected' : '') + '" data-action="select-node" data-node="' + esc(n.name) + '">' +
-            '<span class="row-lead">' +
-              '<span class="iso-pill tech-ltr" data-tech-field="1" dir="ltr">' + esc(n.iso) + '</span>' +
-              '<span class="row-main"><span>' + esc(city) + '</span><span class="pill-neutral mono tech-ltr" data-tech-field="1" dir="ltr">' + esc(proto) + '</span></span>' +
+            '<span class="row-lead">' + tech('iso-pill', n.iso) +
+              '<span class="row-main"><span>' + esc(city) + '</span>' + tech('pill-neutral mono', proto) + '</span>' +
             '</span>' +
-            '<span class="row-actions">' +
-              '<span class="mono tabular-nums tech-ltr" data-tech-field="1" dir="ltr">' + esc(n.rttMs + ' ms') + '</span>' +
-              (sel ? iconSvg('check', 16) : '') +
-            '</span>' +
+            '<span class="row-actions">' + tech('mono tabular-nums', n.rttMs + ' ms') + (sel ? iconSvg('check', 16) : '') + '</span>' +
           '</button>';
+      }
+      return rows;
+    }
+
+    function buildLangRows() {
+      var sysCode = I18n.detectSystemLocale();
+      var sysEntry = I18n.findLanguageEntry(sysCode);
+      var sysEndonym = sysEntry ? sysEntry.endonym : 'English';
+      var html =
+        '<button type="button" class="popover-opt' + (state.localePref === 'system' ? ' is-selected' : '') + '" data-action="pick-lang" data-opt-id="system">' +
+          '<span class="popover-opt-title">' + esc(tr('lang.followSystem', { detected: sysEndonym })) + '</span>' +
+          (state.localePref === 'system' ? iconSvg('check', 15) : '') +
+        '</button>';
+      var matches = I18n.searchLanguages(state.langSearch);
+      var i;
+      for (i = 0; i < matches.length; i += 1) {
+        var item = matches[i];
+        html +=
+          '<button type="button" class="popover-opt' + (state.localePref === item.code ? ' is-selected' : '') + '" data-action="pick-lang" data-opt-id="' + esc(item.code) + '">' +
+            '<span class="popover-opt-title" dir="' + item.dir + '">' + esc(item.endonym) + '</span>' +
+            '<span class="popover-opt-sub">' + esc(item.builtin ? tr('lang.builtinTag') : item.englishName) + '</span>' +
+          '</button>';
+      }
+      return html;
+    }
+
+    function renderNodes() {
+      var rows = buildNodeRows();
+
+      var legacyWarnHtml = '';
+      if (state.importReport && Array.isArray(state.importReport.legacy_warnings) && state.importReport.legacy_warnings.length > 0) {
+        var lwItems = '';
+        var wi;
+        for (wi = 0; wi < state.importReport.legacy_warnings.length; wi += 1) {
+          var w = state.importReport.legacy_warnings[wi];
+          var upgList = Array.isArray(w.recommended_upgrades) ? w.recommended_upgrades.join(' / ') : 'WireGuard / VLESS / Hysteria2';
+          var wProto = PROTO_LABELS[w.protocol] || String(w.protocol || '').toUpperCase();
+          lwItems +=
+            '<div class="amber-strip-item">' +
+              tech('pill-amber mono', wProto) +
+              tech('mono', w.node_name || '') +
+              '<span class="row-sub">' + esc(tr('nodes.legacyUpgrade', { upgrades: upgList })) + '</span>' +
+            '</div>';
+        }
+        legacyWarnHtml =
+          '<div class="amber-strip" data-role="legacy-crypto-warning">' +
+            '<div class="amber-strip-title">' + iconSvg('warn', 14) + '<span>' + esc(tr('nodes.legacyWarnTitle')) + '</span></div>' +
+            lwItems +
+          '</div>';
+      }
+
+      var importSummaryHtml = '';
+      if (state.importReport) {
+        importSummaryHtml = '<span class="row-sub">' + esc(tr('nodes.importSummary', {
+          format: state.importReport.format || 'auto',
+          imported: state.importReport.imported || 0,
+          rules: state.importReport.rules_imported || 0,
+          groups: state.importReport.proxy_groups_imported || 0
+        })) + '</span>';
+      } else if (state.importNotice) {
+        importSummaryHtml = '<span class="row-sub">' + esc(state.importNotice) + '</span>';
       }
 
       var importBlock = state.showImport
         ? '<div class="disclosure-content">' +
             '<label class="field-group">' +
               '<span class="field-label">' + esc(tr('nodes.importLabel')) + '</span>' +
-              '<textarea class="text-area mono tech-ltr" data-tech-field="1" dir="ltr" id="router-import-input" placeholder="vless://... or hysteria2://...">' + esc(state.importText) + '</textarea>' +
+              '<textarea class="text-area mono tech-ltr" data-tech-field="1" dir="ltr" id="router-import-input" placeholder="vless://... | proxies: ... | [Proxy] ... | [Interface] ...">' + esc(state.importText) + '</textarea>' +
             '</label>' +
             '<div class="row-actions">' +
               '<button type="button" class="btn-subtle" data-action="run-import">' + esc(tr('nodes.importBtn')) + '</button>' +
-              (state.importNotice ? '<span class="row-sub">' + esc(state.importNotice) + '</span>' : '') +
+              importSummaryHtml +
             '</div>' +
+            legacyWarnHtml +
           '</div>'
         : '';
 
@@ -485,6 +603,114 @@
       );
     }
 
+    function renderHealPanel() {
+      var hr = state.healReport;
+      var healBodyHtml = '';
+      if (!hr) {
+        healBodyHtml = '<div class="section-hint">' + esc(tr('heal.emptyHint')) + '</div>';
+      } else {
+        var hState = normalizeTruth(hr.state);
+        var hTone = healTruthTone(hState);
+        var hEnvMsg = state.healEnvelope ? I18n.renderEnvelopeMessage(state.healEnvelope, state.localePref) : '';
+        var hNextAct = state.healEnvelope ? I18n.renderEnvelopeNextAction(state.healEnvelope, state.localePref) : '';
+        var causesHtml = '';
+        var causes = Array.isArray(hr.detected_causes) ? hr.detected_causes : [];
+        var ci;
+        for (ci = 0; ci < causes.length; ci += 1) {
+          var cKey = normalizeTruth(causes[ci]);
+          if (cKey === 'none') continue;
+          causesHtml += '<span class="pill-amber">' + esc(tr('heal.cause.' + cKey)) + '</span>';
+        }
+
+        var metaPills = '';
+        if (hr.winning_candidate) {
+          var wTier = hr.winning_tier ? normalizeTruth(hr.winning_tier) : '';
+          metaPills += '<span class="pill-neutral">' + esc(tr('heal.winner')) + ': ' + esc(hr.winning_candidate) + (wTier ? ' · ' + esc(tr('heal.tier.' + wTier)) : '') + '</span>';
+        }
+        if (hr.winning_protocol) {
+          metaPills += tech('pill-neutral mono', hr.winning_protocol);
+        }
+        if (typeof hr.verified_rtt_ms === 'number') {
+          metaPills += tech('pill-neutral mono tabular-nums', hr.verified_rtt_ms + ' ms');
+        }
+        if (typeof hr.verified_throughput_kbps === 'number') {
+          metaPills += tech('pill-neutral mono tabular-nums', hr.verified_throughput_kbps + ' kbps');
+        }
+        if (typeof hr.verified_bidirectional_bytes === 'number' && hr.verified_bidirectional_bytes > 0) {
+          metaPills += tech('pill-neutral mono tabular-nums', hr.verified_bidirectional_bytes + ' B');
+        }
+        if (typeof hr.effective_mtu === 'number') {
+          var mtuStr = 'MTU ' + hr.effective_mtu + (typeof hr.effective_mss === 'number' ? ' / MSS ' + hr.effective_mss : '');
+          metaPills += tech('pill-amber mono tabular-nums', mtuStr);
+        }
+
+        var portalHtml = '';
+        if (hr.captive_portal_url || hState === 'captive_portal_auth') {
+          portalHtml =
+            '<div class="amber-strip" data-role="captive-portal-notice">' +
+              '<div class="amber-strip-title">' + iconSvg('warn', 14) + '<span>' + esc(tr('heal.portalTitle')) + '</span></div>' +
+              '<div class="amber-strip-item">' +
+                '<span>' + esc(tr('heal.portalHint')) + '</span>' +
+                (hr.kill_switch_kept_armed ? '<span class="pill-amber">' + esc(tr('heal.killSwitchArmed')) + '</span>' : '') +
+              '</div>' +
+              (hr.captive_portal_url ? '<div class="mono tech-ltr" data-tech-field="1" dir="ltr">' + esc(hr.captive_portal_url) + '</div>' : '') +
+            '</div>';
+        }
+
+        var ladderHtml = '';
+        var attempts = Array.isArray(hr.attempts) ? hr.attempts : [];
+        var ai;
+        for (ai = 0; ai < attempts.length; ai += 1) {
+          var at = attempts[ai];
+          var atTier = normalizeTruth(at.tier);
+          var atCause = normalizeTruth(at.root_cause);
+          var atTone = at.ok ? 'success' : 'amber';
+          var atSub = esc(at.ok ? tr('heal.verifiedBytes') : tr('heal.cause.' + atCause)) +
+            (typeof at.rtt_ms === 'number' ? ' · ' + tech('mono tabular-nums', at.rtt_ms + ' ms') : '') +
+            (typeof at.verified_bytes === 'number' && at.verified_bytes > 0 ? ' · ' + tech('mono tabular-nums', at.verified_bytes + ' B') : '');
+          ladderHtml += hRow(
+            '<span class="status-dot' + toneToDotClass(atTone) + '" aria-hidden="true"></span>',
+            '',
+            '<span class="pill-neutral">' + esc(tr('heal.tier.' + atTier)) + '</span>' + tech('mono', at.candidate || '') + tech('pill-neutral mono', at.protocol_label || ''),
+            atSub,
+            '<span class="' + (at.ok ? 'pill-success' : 'pill-amber') + '">' + (at.ok ? 'OK' : esc(tr('heal.cause.' + atCause))) + '</span>',
+            'heal-attempt'
+          );
+        }
+
+        healBodyHtml =
+          '<div class="diag-verdict-bar" data-role="heal-truth-bar" data-heal-truth="' + esc(hState) + '" data-truth-green="' + (hTone === 'success' ? 'true' : 'false') + '">' +
+            '<div class="pill-wrap">' +
+              truthPill(hTone, 'data-heal-truth', hState, tr('heal.state.' + hState), 'heal-truth-badge') +
+              tech('mono', hr.target || state.healTarget) +
+              causesHtml +
+            '</div>' +
+            (metaPills ? '<div class="pill-wrap">' + metaPills + '</div>' : '') +
+            (hEnvMsg ? '<div class="diag-verdict-msg">' + esc(hEnvMsg) + '</div>' : '') +
+            (hNextAct ? '<div class="diag-verdict-action">' + esc(hNextAct) + '</div>' : '') +
+          '</div>' +
+          portalHtml +
+          (ladderHtml ? '<div class="hairline-list">' + ladderHtml + '</div>' : '');
+      }
+
+      return (
+        '<div class="section-head">' +
+          '<h1 class="section-title">' + esc(tr('heal.panelTitle')) + '</h1>' +
+        '</div>' +
+        '<div class="inline-form">' +
+          '<label class="field-group">' +
+            '<span class="field-label">' + esc(tr('heal.targetLabel')) + '</span>' +
+            '<input type="text" class="text-input mono tech-ltr" data-tech-field="1" dir="ltr" id="router-heal-target" value="' + esc(state.healTarget) + '">' +
+          '</label>' +
+          '<button type="button" class="primary-cta is-standby" data-action="run-heal">' +
+            iconSvg('heal', 16) +
+            '<span>' + esc(tr('heal.btn')) + '</span>' +
+          '</button>' +
+        '</div>' +
+        healBodyHtml
+      );
+    }
+
     function renderRoute() {
       var rep = state.diagReport;
       var bodyHtml = '';
@@ -516,8 +742,8 @@
           '<div class="diag-verdict-bar" data-role="envelope-verdict">' +
             '<div class="row-main">' +
               '<span class="' + outcomeCls + '">' + esc(tr('route.outcome.' + rep.outcome)) + '</span>' +
-              '<span class="mono tech-ltr" data-tech-field="1" dir="ltr">' + esc(rep.host + ':' + rep.port) + '</span>' +
-              (typeof rep.latency_ms === 'number' ? '<span class="pill-neutral mono tabular-nums tech-ltr" data-tech-field="1" dir="ltr">' + esc(rep.latency_ms + ' ms') + '</span>' : '') +
+              tech('mono', rep.host + ':' + rep.port) +
+              (typeof rep.latency_ms === 'number' ? tech('pill-neutral mono tabular-nums', rep.latency_ms + ' ms') : '') +
             '</div>' +
             '<div class="diag-verdict-msg">' + esc(verdictMsg) + '</div>' +
             (nextAct ? '<div class="diag-verdict-action">' + esc(nextAct) + '</div>' : '') +
@@ -532,17 +758,123 @@
       }
 
       return (
-        '<div class="section-head">' +
-          '<h1 class="section-title">' + esc(tr('route.title')) + '</h1>' +
+        renderHealPanel() +
+        '<div class="sub-divider">' +
+          '<div class="section-head">' +
+            '<h2 class="section-title">' + esc(tr('route.title')) + '</h2>' +
+          '</div>' +
+          '<div class="inline-form">' +
+            '<label class="field-group">' +
+              '<span class="field-label">' + esc(tr('route.urlLabel')) + '</span>' +
+              '<input type="text" class="text-input mono tech-ltr" data-tech-field="1" dir="ltr" id="router-diag-url" value="' + esc(state.diagInput) + '">' +
+            '</label>' +
+            '<button type="button" class="btn-subtle" data-action="run-diag">' + esc(tr('route.run')) + '</button>' +
+          '</div>' +
+          bodyHtml +
+        '</div>'
+      );
+    }
+
+    function renderMesh() {
+      var ms = state.meshStatus || {};
+      var overallTruth = normalizeTruth(ms.overall_truth);
+      var overallTone = meshTruthTone(overallTruth);
+      var peers = Array.isArray(state.meshPeers) ? state.meshPeers : [];
+      var exposed = Array.isArray(ms.exposed_ports) ? ms.exposed_ports : [];
+      var subnets = Array.isArray(ms.subnet_routes) ? ms.subnet_routes : [];
+      var exitNode = ms.exit_node || null;
+
+      var peersHtml = '';
+      var i;
+      if (peers.length === 0) {
+        peersHtml = hRow('<span class="status-dot"></span>', '', '<span class="row-sub">' + esc(tr('mesh.peersEmpty')) + '</span>');
+      } else {
+        for (i = 0; i < peers.length; i += 1) {
+          var peer = peers[i];
+          var ident = peer.identity || {};
+          var pTruth = normalizeTruth(peer.link_truth);
+          var pTone = meshTruthTone(pTruth);
+          var ep0 = Array.isArray(peer.endpoints) && peer.endpoints.length > 0 ? peer.endpoints[0] : '';
+          var advList = Array.isArray(peer.advertised_subnets) ? peer.advertised_subnets.join(', ') : '';
+          var pSub = '<span class="pill-wrap">' + tech('mono', ident.pubkey_fingerprint || '') + (ep0 ? tech('mono', ep0) : '') + (advList ? tech('mono', advList) : '') + '</span>';
+          peersHtml += hRow(
+            '<span class="status-dot' + toneToDotClass(pTone) + '" aria-hidden="true"></span>',
+            '',
+            '<span>' + esc(ident.hostname || ident.node_id || 'peer') + '</span>' + tech('pill-neutral mono', ident.virtual_ip || '') + (typeof peer.last_rtt_ms === 'number' ? tech('pill-neutral mono tabular-nums', peer.last_rtt_ms + ' ms') : ''),
+            pSub,
+            truthPill(pTone, 'data-peer-truth', pTruth, tr('mesh.truth.' + pTruth)),
+            'mesh-peer-row'
+          );
+        }
+      }
+
+      var subnetPills = '';
+      for (i = 0; i < subnets.length; i += 1) {
+        subnetPills += tech((subnets[i].verified ? 'pill-success' : 'pill-neutral') + ' mono', subnets[i].cidr);
+      }
+      if (!subnetPills) subnetPills = '<span class="row-sub">' + esc(tr('mesh.subnetEmpty')) + '</span>';
+
+      var exitTruth = exitNode ? normalizeTruth(exitNode.state) : 'pending_verify';
+      var exitTone = exitNode ? meshTruthTone(exitTruth) : 'neutral';
+      var exitMetaHtml = exitNode
+        ? tech('mono', exitNode.peer_id) + truthPill(exitTone, 'data-exit-truth', exitTruth, tr('mesh.truth.' + exitTruth))
+        : '<span class="row-sub">' + esc(tr('mesh.exitNodeNone')) + '</span>';
+
+      var aclRowsHtml = '';
+      if (exposed.length === 0) {
+        aclRowsHtml = '<div class="hairline-row"><span class="row-sub">' + esc(tr('mesh.aclEmpty')) + '</span></div>';
+      } else {
+        for (i = 0; i < exposed.length; i += 1) {
+          var rule = exposed[i];
+          var peerText = (Array.isArray(rule.allowed_peers) && rule.allowed_peers.length > 0) ? rule.allowed_peers.join(', ') : tr('mesh.aclAllPeers');
+          aclRowsHtml += hRow(
+            '',
+            '',
+            tech('pill-neutral mono tabular-nums', ':' + rule.port) + '<span>' + esc(rule.label || 'mesh-service') + '</span>' + (rule.require_peer_signature ? '<span class="pill-accent">' + esc(tr('mesh.aclSigRequired')) + '</span>' : ''),
+            tech('mono', peerText),
+            '',
+            'mesh-acl-row'
+          );
+        }
+      }
+
+      var parsedPort = parseInt(state.exposePort, 10);
+      var highRiskHtml = (!isNaN(parsedPort) && Boolean(HIGH_RISK_PORTS[parsedPort]))
+        ? '<div class="amber-strip" data-role="high-risk-port-warning">' +
+            '<div class="amber-strip-title">' + iconSvg('warn', 14) + '<span>' + esc(tr('mesh.aclHighRiskWarn', { port: parsedPort })) + '</span></div>' +
+            '<label class="inline-check"><input type="checkbox" id="router-mesh-high-risk"' + (state.exposeAllowHighRisk ? ' checked' : '') + '><span>' + esc(tr('mesh.aclHighRiskConfirm')) + '</span></label>' +
+          '</div>'
+        : '';
+
+      var exposeNoticeHtml = state.exposeNotice
+        ? (state.exposeError ? '<div class="amber-strip" data-role="mesh-expose-notice"><span>' + esc(state.exposeNotice) + '</span></div>' : '<div class="row-sub" data-role="mesh-expose-notice">' + esc(state.exposeNotice) + '</div>')
+        : '';
+
+      return (
+        '<div class="section-head"><h1 class="section-title">' + esc(tr('mesh.title')) + '</h1>' + truthPill(overallTone, 'data-mesh-truth', overallTruth, tr('mesh.truth.' + overallTruth), 'mesh-overall-truth') + '</div>' +
+        '<div class="section-hint">' + esc(tr('mesh.subtitle')) + '</div>' +
+        '<div class="hairline-list">' +
+          hRow('', tr('mesh.identity'), tech('mono', ms.local_pubkey_fingerprint || 'ed25519:pending'), tech('mono', ms.local_node_id || '')) +
+          hRow('', tr('mesh.magicDns'), tech('mono', ms.magic_dns_suffix || 'flx-default.flx.mesh') + tech('pill-neutral mono', ms.local_virtual_ip || '100.64.0.2') + tech('pill-neutral mono', ms.active_interface || 'en0')) +
         '</div>' +
+        '<div class="section-head"><h2 class="section-title">' + esc(tr('mesh.peersTitle')) + '</h2><span class="section-hint">' + esc(tr('mesh.peersCount', { count: peers.length })) + '</span></div>' +
+        '<div class="hairline-list">' + peersHtml + '</div>' +
+        '<div class="section-head"><h2 class="section-title">' + esc(tr('mesh.controlsTitle')) + '</h2></div>' +
+        '<div class="hairline-list">' +
+          hRow('', tr('mesh.subnetRouter'), subnetPills, '', '<button type="button" class="toggle-switch' + (state.subnetRouterEnabled ? ' is-on' : '') + '" data-action="toggle-subnet" aria-pressed="' + (state.subnetRouterEnabled ? 'true' : 'false') + '"><span class="toggle-thumb"></span></button>') +
+          hRow('', tr('mesh.exitNode'), exitMetaHtml, '', '<button type="button" class="toggle-switch' + (state.exitNodeEnabled ? ' is-on' : '') + '" data-action="toggle-exit-node" aria-pressed="' + (state.exitNodeEnabled ? 'true' : 'false') + '"><span class="toggle-thumb"></span></button>') +
+        '</div>' +
+        '<div class="section-head"><h2 class="section-title">' + esc(tr('mesh.aclTitle')) + '</h2></div>' +
+        '<div class="section-hint">' + esc(tr('mesh.aclSubtitle')) + '</div>' +
+        '<div class="hairline-list">' + aclRowsHtml + '</div>' +
         '<div class="inline-form">' +
-          '<label class="field-group">' +
-            '<span class="field-label">' + esc(tr('route.urlLabel')) + '</span>' +
-            '<input type="text" class="text-input mono tech-ltr" data-tech-field="1" dir="ltr" id="router-diag-url" value="' + esc(state.diagInput) + '">' +
-          '</label>' +
-          '<button type="button" class="primary-cta is-standby" data-action="run-diag">' + esc(tr('route.run')) + '</button>' +
+          '<label class="field-group field-compact"><span class="field-label">' + esc(tr('mesh.aclPort')) + '</span><input type="text" class="text-input mono tech-ltr" data-tech-field="1" dir="ltr" id="router-mesh-port" value="' + esc(state.exposePort) + '" placeholder="17322"></label>' +
+          '<label class="field-group"><span class="field-label">' + esc(tr('mesh.aclLabel')) + '</span><input type="text" class="text-input" id="router-mesh-label" value="' + esc(state.exposeLabel) + '" placeholder="mgo-agent"></label>' +
+          '<label class="field-group"><span class="field-label">' + esc(tr('mesh.aclPeers')) + '</span><input type="text" class="text-input mono tech-ltr" data-tech-field="1" dir="ltr" id="router-mesh-peers" value="' + esc(state.exposePeers) + '" placeholder="flx://peer/..."></label>' +
+          '<button type="button" class="btn-subtle" data-action="expose-port">' + esc(tr('mesh.aclExposeBtn')) + '</button>' +
         '</div>' +
-        bodyHtml
+        highRiskHtml +
+        exposeNoticeHtml
       );
     }
 
@@ -551,45 +883,27 @@
       var listHtml = '';
       var i;
       if (total === 0) {
-        listHtml =
-          '<div class="hairline-row">' +
-            '<div class="row-lead"><span class="status-dot"></span><span class="row-sub">' + esc(tr('leases.none')) + '</span></div>' +
-          '</div>';
+        listHtml = hRow('<span class="status-dot"></span>', '', '<span class="row-sub">' + esc(tr('leases.none')) + '</span>');
       } else {
         for (i = 0; i < state.proxies.length; i += 1) {
           var p = state.proxies[i];
-          listHtml +=
-            '<div class="hairline-row">' +
-              '<div class="row-lead">' +
-                '<span class="status-dot is-amber"></span>' +
-                '<div class="row-body">' +
-                  '<div class="row-main">' +
-                    '<span class="mono tech-ltr" data-tech-field="1" dir="ltr">' + esc(p.actor_id) + '</span>' +
-                    '<span class="pill-amber mono tech-ltr" data-tech-field="1" dir="ltr">' + esc(p.listen_addr) + '</span>' +
-                    '<span class="pill-neutral mono tech-ltr" data-tech-field="1" dir="ltr">' + esc(p.outbound) + '</span>' +
-                  '</div>' +
-                  '<span class="row-sub">' + esc(p.reason || p.proxy_id) + '</span>' +
-                '</div>' +
-              '</div>' +
-              '<button type="button" class="btn-subtle" data-action="revoke-proxy" data-id="' + esc(p.proxy_id) + '">' + esc(tr('leases.revoke')) + '</button>' +
-            '</div>';
+          listHtml += hRow(
+            '<span class="status-dot is-amber"></span>',
+            '',
+            tech('mono', p.actor_id) + tech('pill-amber mono', p.listen_addr) + tech('pill-neutral mono', p.outbound),
+            esc(p.reason || p.proxy_id),
+            '<button type="button" class="btn-subtle" data-action="revoke-proxy" data-id="' + esc(p.proxy_id) + '">' + esc(tr('leases.revoke')) + '</button>'
+          );
         }
         for (i = 0; i < state.leases.length; i += 1) {
           var l = state.leases[i];
-          listHtml +=
-            '<div class="hairline-row">' +
-              '<div class="row-lead">' +
-                '<span class="status-dot is-amber"></span>' +
-                '<div class="row-body">' +
-                  '<div class="row-main">' +
-                    '<span class="mono tech-ltr" data-tech-field="1" dir="ltr">' + esc(l.actor_id) + '</span>' +
-                    '<span class="pill-neutral mono tech-ltr" data-tech-field="1" dir="ltr">' + esc(l.lease_id) + '</span>' +
-                  '</div>' +
-                  '<span class="row-sub">' + esc(l.reason || '') + '</span>' +
-                '</div>' +
-              '</div>' +
-              '<button type="button" class="btn-subtle" data-action="revoke-lease" data-id="' + esc(l.lease_id) + '">' + esc(tr('leases.revoke')) + '</button>' +
-            '</div>';
+          listHtml += hRow(
+            '<span class="status-dot is-amber"></span>',
+            '',
+            tech('mono', l.actor_id) + tech('pill-neutral mono', l.lease_id),
+            esc(l.reason || ''),
+            '<button type="button" class="btn-subtle" data-action="revoke-lease" data-id="' + esc(l.lease_id) + '">' + esc(tr('leases.revoke')) + '</button>'
+          );
         }
       }
 
@@ -600,18 +914,13 @@
         var limit = Math.min(state.audit.length, 6);
         for (i = state.audit.length - 1; i >= state.audit.length - limit; i -= 1) {
           var a = state.audit[i];
-          auditHtml +=
-            '<div class="hairline-row">' +
-              '<div class="row-body">' +
-                '<div class="row-main">' +
-                  '<span class="pill-neutral mono tabular-nums tech-ltr" data-tech-field="1" dir="ltr">v' + esc(a.state_version) + '</span>' +
-                  '<span class="mono tech-ltr" data-tech-field="1" dir="ltr">' + esc(a.stage) + '</span>' +
-                  '<span class="row-sub mono tech-ltr" data-tech-field="1" dir="ltr">' + esc(a.actor_id) + '</span>' +
-                '</div>' +
-                '<span class="row-sub">' + esc(a.reason || '') + '</span>' +
-              '</div>' +
-              '<span class="pill-neutral mono tech-ltr" data-tech-field="1" dir="ltr">' + esc(a.code) + '</span>' +
-            '</div>';
+          auditHtml += hRow(
+            '',
+            '',
+            tech('pill-neutral mono tabular-nums', 'v' + a.state_version) + tech('mono', a.stage) + tech('row-sub mono', a.actor_id),
+            esc(a.reason || ''),
+            tech('pill-neutral mono', a.code)
+          );
         }
       }
 
@@ -642,7 +951,7 @@
           '<div class="hairline-row">' +
             '<div class="row-body">' +
               '<span class="row-kicker">' + esc(label) + '</span>' +
-              '<span class="row-main mono tech-ltr" data-tech-field="1" dir="ltr">' + esc(value) + '</span>' +
+              tech('row-main mono', value) +
             '</div>' +
             '<button type="button" class="btn-subtle" data-action="copy-text" data-copy-key="' + key + '" data-copy-val="' + esc(value) + '">' +
               esc(state.copiedKey === key ? tr('lan.copied') : tr('lan.copy')) +
@@ -681,27 +990,22 @@
       if (sig === lastAppSig) return false;
       lastAppSig = sig;
 
-      var tabs = [
-        { id: 'overview', icon: 'overview' },
-        { id: 'nodes', icon: 'nodes' },
-        { id: 'route', icon: 'route' },
-        { id: 'leases', icon: 'leases' },
-        { id: 'lan', icon: 'lan' }
-      ];
+      var tabs = ['overview', 'nodes', 'route', 'mesh', 'leases', 'lan'];
       var navBtns = '';
       var i;
       for (i = 0; i < tabs.length; i += 1) {
         var tb = tabs[i];
         navBtns +=
-          '<button type="button" class="nav-btn' + (state.tab === tb.id ? ' is-active' : '') + '" data-action="go-tab" data-tab="' + tb.id + '" aria-label="' + esc(tr('nav.' + tb.id)) + '">' +
-            iconSvg(tb.icon, 18) +
-            '<span class="nav-btn-label">' + esc(tr('nav.' + tb.id)) + '</span>' +
+          '<button type="button" class="nav-btn' + (state.tab === tb ? ' is-active' : '') + '" data-action="go-tab" data-tab="' + tb + '" aria-label="' + esc(tr('nav.' + tb)) + '">' +
+            iconSvg(tb, 18) +
+            '<span class="nav-btn-label">' + esc(tr('nav.' + tb)) + '</span>' +
           '</button>';
       }
 
       var contentHtml;
       if (state.tab === 'nodes') contentHtml = renderNodes();
       else if (state.tab === 'route') contentHtml = renderRoute();
+      else if (state.tab === 'mesh') contentHtml = renderMesh();
       else if (state.tab === 'leases') contentHtml = renderLeases();
       else if (state.tab === 'lan') contentHtml = renderLan();
       else contentHtml = renderOverview();
@@ -745,24 +1049,7 @@
             iconSvg('search', 15) +
             '<input type="text" class="popover-search" id="router-lang-search" value="' + esc(state.langSearch) + '" placeholder="' + esc(tr('lang.searchPlaceholder')) + '" autocomplete="off">' +
           '</div>';
-        var sysCode = I18n.detectSystemLocale();
-        var sysEntry = I18n.findLanguageEntry(sysCode);
-        var sysEndonym = sysEntry ? sysEntry.endonym : 'English';
-        bodyHtml +=
-          '<button type="button" class="popover-opt' + (state.localePref === 'system' ? ' is-selected' : '') + '" data-action="pick-lang" data-opt-id="system">' +
-            '<span class="popover-opt-title">' + esc(tr('lang.followSystem', { detected: sysEndonym })) + '</span>' +
-            (state.localePref === 'system' ? iconSvg('check', 15) : '') +
-          '</button>';
-        var matches = I18n.searchLanguages(state.langSearch);
-        var i;
-        for (i = 0; i < matches.length; i += 1) {
-          var item = matches[i];
-          bodyHtml +=
-            '<button type="button" class="popover-opt' + (state.localePref === item.code ? ' is-selected' : '') + '" data-action="pick-lang" data-opt-id="' + esc(item.code) + '">' +
-              '<span class="popover-opt-title" dir="' + item.dir + '">' + esc(item.endonym) + '</span>' +
-              '<span class="popover-opt-sub">' + esc(item.builtin ? tr('lang.builtinTag') : item.englishName) + '</span>' +
-            '</button>';
-        }
+        bodyHtml = buildLangRows();
       } else if (state.activePopover === 'theme') {
         title = tr('theme.label');
         bodyHtml = '<div class="theme-grid">';
@@ -822,6 +1109,16 @@
         if (res.auditEnv && res.auditEnv.ok && Array.isArray(res.auditEnv.facts.entries)) {
           state.audit = res.auditEnv.facts.entries;
         }
+        if (res.meshStatusEnv && res.meshStatusEnv.ok && res.meshStatusEnv.facts && res.meshStatusEnv.facts.mesh) {
+          state.meshStatus = res.meshStatusEnv.facts.mesh;
+          state.exitNodeEnabled = Boolean(state.meshStatus.exit_node);
+          if (state.meshStatus.exit_node && typeof state.meshStatus.exit_node.allow_lan_access === 'boolean') {
+            state.exitNodeAllowLan = state.meshStatus.exit_node.allow_lan_access;
+          }
+        }
+        if (res.meshPeersEnv && res.meshPeersEnv.ok && res.meshPeersEnv.facts && Array.isArray(res.meshPeersEnv.facts.peers)) {
+          state.meshPeers = res.meshPeersEnv.facts.peers;
+        }
       }
       renderApp();
       return res;
@@ -863,6 +1160,98 @@
         }
         renderApp();
         return env;
+      });
+    }
+
+    function runHeal(target, extraOpts) {
+      var tgt = target || state.healTarget || 'api.anthropic.com:443';
+      state.healTarget = tgt;
+      var reqParams = Object.assign({
+        target: tgt,
+        timeout_ms: 1500,
+        actor_kind: 'human',
+        actor_id: 'router-ui',
+        reason: 'router ui self-heal'
+      }, extraOpts || {});
+      return rpc.call('heal.run', reqParams, activeLocale()).then(function (env) {
+        state.healEnvelope = env;
+        state.lastEnvelope = env;
+        if (env.ok && env.facts && env.facts.report) {
+          state.healReport = env.facts.report;
+        }
+        renderApp();
+        return env;
+      });
+    }
+
+    function refreshMesh() {
+      var loc = activeLocale();
+      return Promise.all([
+        rpc.call('mesh.status', {}, loc),
+        rpc.call('mesh.peers', {}, loc)
+      ]).then(function (res) {
+        if (res[0] && res[0].ok && res[0].facts && res[0].facts.mesh) {
+          state.meshStatus = res[0].facts.mesh;
+          state.exitNodeEnabled = Boolean(state.meshStatus.exit_node);
+        }
+        if (res[1] && res[1].ok && res[1].facts && Array.isArray(res[1].facts.peers)) {
+          state.meshPeers = res[1].facts.peers;
+        }
+        renderApp();
+        return { statusEnv: res[0], peersEnv: res[1] };
+      });
+    }
+
+    function exposeMeshPort(portVal, peersList, labelVal, allowHighRisk) {
+      var portNum = parseInt(portVal, 10);
+      var peersArr = Array.isArray(peersList)
+        ? peersList
+        : String(peersList || '').split(',').map(function (s) { return s.trim(); }).filter(function (s) { return s.length > 0; });
+      return rpc.call('mesh.expose', {
+        port: portNum,
+        allowed_peers: peersArr,
+        label: labelVal || 'mesh-service',
+        allow_high_risk: Boolean(allowHighRisk),
+        actor_kind: 'human',
+        actor_id: 'router-ui',
+        reason: 'router ui port expose'
+      }, activeLocale()).then(function (env) {
+        state.lastEnvelope = env;
+        state.exposeError = !env.ok;
+        state.exposeNotice = I18n.renderEnvelopeMessage(env, state.localePref) || (env.diagnostic || env.code);
+        if (env.ok) {
+          state.exposePort = '';
+          state.exposeLabel = '';
+          state.exposePeers = '';
+          state.exposeAllowHighRisk = false;
+          return refreshMesh().then(function () { return env; });
+        }
+        renderApp();
+        return env;
+      });
+    }
+
+    function importNodes(payload) {
+      state.importText = payload || '';
+      return rpc.call('nodes.import', {
+        payload: state.importText,
+        actor_kind: 'human',
+        actor_id: 'router-ui',
+        reason: 'router ui import'
+      }, activeLocale()).then(function (env) {
+        state.lastEnvelope = env;
+        state.importNotice = I18n.renderEnvelopeMessage(env, state.localePref);
+        if (env.ok && env.facts) {
+          state.importReport = {
+            format: env.facts.format || 'auto',
+            imported: env.facts.imported || 0,
+            rules_imported: env.facts.rules_imported || 0,
+            proxy_groups_imported: env.facts.proxy_groups_imported || 0,
+            legacy_warnings: Array.isArray(env.facts.legacy_warnings) ? env.facts.legacy_warnings : [],
+            diagnostic: env.diagnostic || null
+          };
+        }
+        return sync(true).then(function () { return env; });
       });
     }
 
@@ -915,14 +1304,54 @@
         }
         if (act === 'run-import') {
           var ta = document.getElementById('router-import-input');
-          var payload = ta ? ta.value : state.importText;
-          state.importText = payload;
-          rpc.call('nodes.import', { payload: payload, actor_kind: 'human', actor_id: 'router-ui', reason: 'router ui import' }, activeLocale())
-            .then(function (env) {
-              state.lastEnvelope = env;
-              state.importNotice = I18n.renderEnvelopeMessage(env, state.localePref);
-              return sync(true);
+          importNodes(ta ? ta.value : state.importText);
+          return;
+        }
+        if (act === 'quick-heal') {
+          state.tab = 'route';
+          renderApp();
+          runHeal(state.healTarget);
+          return;
+        }
+        if (act === 'run-heal') {
+          var hInp = document.getElementById('router-heal-target');
+          runHeal(hInp ? hInp.value : state.healTarget);
+          return;
+        }
+        if (act === 'toggle-subnet') {
+          state.subnetRouterEnabled = !state.subnetRouterEnabled;
+          renderApp();
+          return;
+        }
+        if (act === 'toggle-exit-node') {
+          state.exitNodeEnabled = !state.exitNodeEnabled;
+          if (!state.exitNodeEnabled) {
+            state.meshStatus = Object.assign({}, state.meshStatus, { exit_node: null });
+          } else if (!state.meshStatus.exit_node && state.meshPeers.length > 0) {
+            var p0 = state.meshPeers[0];
+            var p0Id = (p0.identity && p0.identity.node_id) ? p0.identity.node_id : 'flx://peer/exit';
+            state.meshStatus = Object.assign({}, state.meshStatus, {
+              exit_node: {
+                peer_id: p0Id,
+                allow_lan_access: state.exitNodeAllowLan,
+                state: 'pending_verify'
+              }
             });
+          }
+          renderApp();
+          return;
+        }
+        if (act === 'expose-port') {
+          var pEl = document.getElementById('router-mesh-port');
+          var lEl = document.getElementById('router-mesh-label');
+          var prEl = document.getElementById('router-mesh-peers');
+          var hrEl = document.getElementById('router-mesh-high-risk');
+          exposeMeshPort(
+            pEl ? pEl.value : state.exposePort,
+            prEl ? prEl.value : state.exposePeers,
+            lEl ? lEl.value : state.exposeLabel,
+            hrEl ? hrEl.checked : state.exposeAllowHighRisk
+          );
           return;
         }
         if (act === 'run-diag') {
@@ -990,31 +1419,35 @@
         if (t.id === 'router-node-filter') {
           state.nodeFilter = t.value;
           var list = appEl.querySelector('.hairline-list');
-          if (list) {
-            var q = state.nodeFilter.trim().toLowerCase();
-            var rows = '';
-            var i;
-            for (i = 0; i < state.nodes.length; i += 1) {
-              var n = state.nodes[i];
-              var city = nodeCity(n);
-              if (q && n.name.toLowerCase().indexOf(q) === -1 && n.iso.toLowerCase().indexOf(q) === -1 && city.toLowerCase().indexOf(q) === -1) continue;
-              var sel = n.name === state.selectedOutbound;
-              var proto = PROTO_LABELS[n.protocol] || String(n.protocol || '').toUpperCase();
-              rows +=
-                '<button type="button" class="node-row-btn' + (sel ? ' is-selected' : '') + '" data-action="select-node" data-node="' + esc(n.name) + '">' +
-                  '<span class="row-lead"><span class="iso-pill tech-ltr" data-tech-field="1" dir="ltr">' + esc(n.iso) + '</span>' +
-                  '<span class="row-main"><span>' + esc(city) + '</span><span class="pill-neutral mono tech-ltr" data-tech-field="1" dir="ltr">' + esc(proto) + '</span></span></span>' +
-                  '<span class="row-actions"><span class="mono tabular-nums tech-ltr" data-tech-field="1" dir="ltr">' + esc(n.rttMs + ' ms') + '</span>' + (sel ? iconSvg('check', 16) : '') + '</span>' +
-                '</button>';
-            }
-            list.innerHTML = rows;
-          }
+          if (list) list.innerHTML = buildNodeRows();
           return;
         }
         if (t.id === 'router-diag-url') {
           state.diagInput = t.value;
+        } else if (t.id === 'router-heal-target') {
+          state.healTarget = t.value;
         } else if (t.id === 'router-import-input') {
           state.importText = t.value;
+        } else if (t.id === 'router-mesh-port') {
+          var prevHr = Boolean(HIGH_RISK_PORTS[parseInt(state.exposePort, 10)]);
+          state.exposePort = t.value;
+          var nextHr = Boolean(HIGH_RISK_PORTS[parseInt(state.exposePort, 10)]);
+          if (!nextHr) state.exposeAllowHighRisk = false;
+          if (prevHr !== nextHr) {
+            renderApp();
+            var reEl = document.getElementById('router-mesh-port');
+            if (reEl) reEl.focus();
+          }
+        } else if (t.id === 'router-mesh-label') {
+          state.exposeLabel = t.value;
+        } else if (t.id === 'router-mesh-peers') {
+          state.exposePeers = t.value;
+        }
+      });
+
+      appEl.addEventListener('change', function (ev) {
+        if (ev.target && ev.target.id === 'router-mesh-high-risk') {
+          state.exposeAllowHighRisk = Boolean(ev.target.checked);
         }
       });
 
@@ -1043,26 +1476,7 @@
         if (ev.target && ev.target.id === 'router-lang-search') {
           state.langSearch = ev.target.value;
           var body = popoverEl.querySelector('.popover-body');
-          if (body) {
-            var sysCode = I18n.detectSystemLocale();
-            var sysEntry = I18n.findLanguageEntry(sysCode);
-            var sysEndonym = sysEntry ? sysEntry.endonym : 'English';
-            var html =
-              '<button type="button" class="popover-opt' + (state.localePref === 'system' ? ' is-selected' : '') + '" data-action="pick-lang" data-opt-id="system">' +
-                '<span class="popover-opt-title">' + esc(tr('lang.followSystem', { detected: sysEndonym })) + '</span>' +
-              '</button>';
-            var matches = I18n.searchLanguages(state.langSearch);
-            var i;
-            for (i = 0; i < matches.length; i += 1) {
-              var item = matches[i];
-              html +=
-                '<button type="button" class="popover-opt' + (state.localePref === item.code ? ' is-selected' : '') + '" data-action="pick-lang" data-opt-id="' + esc(item.code) + '">' +
-                  '<span class="popover-opt-title" dir="' + item.dir + '">' + esc(item.endonym) + '</span>' +
-                  '<span class="popover-opt-sub">' + esc(item.builtin ? tr('lang.builtinTag') : item.englishName) + '</span>' +
-                '</button>';
-            }
-            body.innerHTML = html;
-          }
+          if (body) body.innerHTML = buildLangRows();
         }
       });
     }
@@ -1105,6 +1519,20 @@
         renderApp();
       },
       runDiagnose: runDiagnose,
+      runHeal: runHeal,
+      refreshMesh: refreshMesh,
+      exposeMeshPort: exposeMeshPort,
+      importNodes: importNodes,
+      setHealReport: function (report, env) {
+        state.healReport = report || null;
+        if (env) state.healEnvelope = RpcMod.parseEnvelope(env);
+        renderApp();
+      },
+      setMeshState: function (meshStatus, peers) {
+        if (meshStatus) state.meshStatus = meshStatus;
+        if (Array.isArray(peers)) state.meshPeers = peers;
+        renderApp();
+      },
       syncIncremental: function (force) {
         return sync(Boolean(force));
       },

@@ -200,6 +200,85 @@ function startTestServer() {
         message_key: 'audit.isolated_proxy_created',
         params: { proxy_id: 'px-10809' }
       }
+    ],
+    mesh: {
+      network_name: 'flx-home',
+      magic_dns_suffix: 'flx-home.flx.mesh',
+      local_node_id: 'flx://peer/9f4c8a21e7b03d5512a9c4e8f067b1d3',
+      local_pubkey_fingerprint: 'sha256:9f4c8a21e7b03d55',
+      local_virtual_ip: '100.64.12.5',
+      overall_truth: 'direct_verified',
+      active_interface: 'en0',
+      suppressed_link_flickers: 2,
+      peer_count: 3,
+      exposed_ports: [
+        {
+          port: 17322,
+          allowed_peers: ['flx://peer/a1b2c3d4e5f60718'],
+          require_peer_signature: true,
+          label: 'mgo-sync'
+        }
+      ],
+      subnet_routes: [
+        {
+          cidr: '192.168.1.0/24',
+          gateway_peer_id: 'flx://peer/a1b2c3d4e5f60718',
+          metric: 10,
+          verified: true
+        }
+      ],
+      exit_node: {
+        peer_id: 'flx://peer/a1b2c3d4e5f60718',
+        allow_lan_access: true,
+        state: 'direct_verified'
+      },
+      companion_mode: {
+        enabled: true,
+        bind_loopback: '127.0.0.1:0',
+        requires_vpn_permission: false,
+        required_mobile_permissions: ['android.permission.INTERNET']
+      }
+    },
+    mesh_peers: [
+      {
+        identity: {
+          node_id: 'flx://peer/a1b2c3d4e5f60718',
+          pubkey_hex: 'a1b2c3d4e5f60718a1b2c3d4e5f60718a1b2c3d4e5f60718a1b2c3d4e5f60718',
+          pubkey_fingerprint: 'sha256:a1b2c3d4e5f60718',
+          hostname: 'studio-nas',
+          virtual_ip: '100.64.12.18'
+        },
+        endpoints: ['198.51.100.18:41641'],
+        link_truth: 'direct_verified',
+        last_rtt_ms: 14,
+        advertised_subnets: ['192.168.1.0/24']
+      },
+      {
+        identity: {
+          node_id: 'flx://peer/b4e91f02c8d73a61',
+          pubkey_hex: 'b4e91f02c8d73a61b4e91f02c8d73a61b4e91f02c8d73a61b4e91f02c8d73a61',
+          pubkey_fingerprint: 'sha256:b4e91f02c8d73a61',
+          hostname: 'tokyo-exit',
+          virtual_ip: '100.64.12.24'
+        },
+        endpoints: ['203.0.113.24:443'],
+        link_truth: 'relayed_verified',
+        last_rtt_ms: 52,
+        advertised_subnets: []
+      },
+      {
+        identity: {
+          node_id: 'flx://peer/c7d10e44a398f205',
+          pubkey_hex: 'c7d10e44a398f205c7d10e44a398f205c7d10e44a398f205c7d10e44a398f205',
+          pubkey_fingerprint: 'sha256:c7d10e44a398f205',
+          hostname: 'mobile-edge',
+          virtual_ip: '100.64.12.39'
+        },
+        endpoints: [],
+        link_truth: 'pending_verify',
+        last_rtt_ms: null,
+        advertised_subnets: []
+      }
     ]
   };
 
@@ -289,9 +368,197 @@ function startTestServer() {
       daemonState.state_version += 1;
       result = makeEnv(loc, true, 'OK', 'node.select', { state_version: daemonState.state_version, committed: true }, 'audit.node_selected', { outbound: daemonState.selected_outbound }, `Selected ${daemonState.selected_outbound}.`);
     } else if (m === 'nodes.import') {
-      daemonState.nodes.push({ name: 'hk-imported-01', protocol: 'vless', server: 'hk.flx.example', port: 443, transport_options: { rtt_ms: '26' } });
+      const payload = String(p.payload || '');
+      const lower = payload.toLowerCase();
+      let format = 'share_uri';
+      if (lower.includes('[interface]')) format = 'wg_quick';
+      else if (lower.includes('[proxy]')) format = lower.includes('surge') ? 'surge_conf' : 'shadowrocket_conf';
+      else if (lower.includes('proxies:')) format = 'clash_yaml';
+
+      const legacyWarnings = [];
+      if (lower.includes('pptp')) {
+        legacyWarnings.push({
+          code: 'LEGACY_WEAK_CRYPTO',
+          node_name: 'corp-legacy-pptp',
+          protocol: 'pptp',
+          severity: 'high',
+          recommended_upgrades: ['wireguard', 'vless', 'hysteria2'],
+          detail: 'PPTP uses MS-CHAPv2/MPPE which is cryptographically broken; migrate to WireGuard, VLESS, or Hysteria2'
+        });
+        daemonState.nodes.push({ name: 'corp-legacy-pptp', protocol: 'pptp', server: 'vpn.corp.example', port: 1723, transport_options: { rtt_ms: '88' } });
+      } else {
+        daemonState.nodes.push({ name: 'hk-imported-01', protocol: 'vless', server: 'hk.flx.example', port: 443, transport_options: { rtt_ms: '26' } });
+      }
       daemonState.state_version += 1;
-      result = makeEnv(loc, true, 'OK', 'nodes.import', { state_version: daemonState.state_version, imported: 1, names: ['hk-imported-01'] }, 'audit.node_imported', { count: '1' }, loc === 'zh-Hans' ? '已导入 1 个出站节点。' : 'Imported 1 outbound node.');
+      const importedName = legacyWarnings.length > 0 ? 'corp-legacy-pptp' : 'hk-imported-01';
+      result = makeEnv(
+        loc, true, 'OK', 'nodes.import',
+        {
+          state_version: daemonState.state_version,
+          format,
+          imported: 1,
+          names: [importedName],
+          rules_imported: format === 'clash_yaml' || format === 'surge_conf' ? 3 : 0,
+          proxy_groups_imported: format === 'clash_yaml' || format === 'surge_conf' ? 1 : 0,
+          legacy_warnings: legacyWarnings
+        },
+        'audit.node_imported',
+        { count: '1' },
+        loc === 'zh-Hans' ? '已导入 1 个出站节点。' : 'Imported 1 outbound node.'
+      );
+      if (legacyWarnings.length > 0) {
+        result.diagnostic = 'LEGACY_WEAK_CRYPTO: corp-legacy-pptp (pptp) -> upgrade to wireguard/vless/hysteria2';
+      }
+    } else if (m === 'heal.run') {
+      const target = String(p.target || '').trim();
+      if (!target) {
+        result = makeEnv(loc, false, 'INVALID_ARGUMENT', 'heal.run', {}, 'err.invalid_argument', { field: 'target' }, 'Missing target');
+      } else if (target.includes('portal') || p.captive_portal_probe_addr) {
+        const report = {
+          target,
+          state: 'captive_portal_auth',
+          detected_causes: ['captive_portal_detected'],
+          winning_candidate: null,
+          winning_tier: null,
+          winning_protocol: null,
+          verified_rtt_ms: null,
+          verified_throughput_kbps: null,
+          verified_bidirectional_bytes: 0,
+          effective_mtu: null,
+          effective_mss: null,
+          captive_portal_url: 'http://portal.airport.local/login',
+          captive_portal_allowed_domain: 'portal.airport.local',
+          kill_switch_kept_armed: true,
+          attempts: []
+        };
+        result = makeEnv(
+          loc, true, 'OK', 'heal.run',
+          { state_version: daemonState.state_version, report },
+          'status.connected',
+          { version: String(daemonState.state_version) },
+          loc === 'zh-Hans' ? '检测到认证门户，请先完成登录认证（断网保护保持开启）。' : 'Captive portal detected; complete sign-in while Kill Switch remains armed.'
+        );
+      } else if (target.includes('pending')) {
+        const report = {
+          target,
+          state: 'pending_verify',
+          detected_causes: ['all_candidates_exhausted'],
+          winning_candidate: null,
+          winning_tier: null,
+          winning_protocol: null,
+          verified_rtt_ms: null,
+          verified_throughput_kbps: null,
+          verified_bidirectional_bytes: 0,
+          effective_mtu: null,
+          effective_mss: null,
+          captive_portal_url: null,
+          captive_portal_allowed_domain: null,
+          kill_switch_kept_armed: true,
+          attempts: []
+        };
+        result = makeEnv(
+          loc, true, 'OK', 'heal.run',
+          { state_version: daemonState.state_version, report },
+          'status.connected',
+          { version: String(daemonState.state_version) },
+          loc === 'zh-Hans' ? '尚未收到双向实测回执，状态保持待验证。' : 'Awaiting real bidirectional echo; status remains PendingVerify.'
+        );
+      } else {
+        const report = {
+          target,
+          state: 'healthy_verified',
+          detected_causes: ['udp_blocked', 'pmtu_blackhole'],
+          winning_candidate: 'jp-tokyo-01',
+          winning_tier: 'tcp_tls',
+          winning_protocol: 'vless',
+          verified_rtt_ms: 42,
+          verified_throughput_kbps: 18400,
+          verified_bidirectional_bytes: 256,
+          effective_mtu: 1280,
+          effective_mss: 1240,
+          captive_portal_url: null,
+          captive_portal_allowed_domain: null,
+          kill_switch_kept_armed: true,
+          attempts: [
+            {
+              candidate: 'us-sanjose-01',
+              tier: 'udp_quic',
+              protocol_label: 'hysteria2',
+              ok: false,
+              root_cause: 'udp_blocked',
+              rtt_ms: null,
+              throughput_kbps: null,
+              verified_bytes: 0,
+              detail: 'UDP/QUIC probe timed out'
+            },
+            {
+              candidate: 'jp-tokyo-01',
+              tier: 'tcp_tls',
+              protocol_label: 'vless',
+              ok: true,
+              root_cause: 'none',
+              rtt_ms: 42,
+              throughput_kbps: 18400,
+              verified_bytes: 256,
+              detail: 'TCP+TLS bidirectional echo verified (256 B)'
+            }
+          ]
+        };
+        result = makeEnv(
+          loc, true, 'OK', 'heal.run',
+          { state_version: daemonState.state_version, report },
+          'status.connected',
+          { version: String(daemonState.state_version) },
+          loc === 'zh-Hans' ? '已避开 UDP 阻断与 PMTU 黑洞，经由 jp-tokyo-01（TCP+TLS）双向实测通过（42 ms）。' : 'Bypassed UDP block and PMTU blackhole; verified bidirectional path via jp-tokyo-01 (42 ms).'
+        );
+      }
+    } else if (m === 'mesh.status') {
+      result = makeEnv(
+        loc, true, 'OK', 'mesh.status',
+        { state_version: daemonState.state_version, mesh: daemonState.mesh },
+        'status.connected',
+        { version: String(daemonState.state_version) },
+        loc === 'zh-Hans' ? '异地组网运行中，主权身份已就绪。' : 'flx-mesh status snapshot ready.'
+      );
+    } else if (m === 'mesh.peers') {
+      result = makeEnv(
+        loc, true, 'OK', 'mesh.peers',
+        { state_version: daemonState.state_version, peers: daemonState.mesh_peers },
+        'status.connected',
+        { version: String(daemonState.state_version) },
+        loc === 'zh-Hans' ? '已获取组网对等体列表。' : 'Loaded mesh peer records.'
+      );
+    } else if (m === 'mesh.expose') {
+      const HIGH_RISK = [22, 2375, 6443, 17320];
+      const port = Number(p.port);
+      const allowHighRisk = Boolean(p.allow_high_risk);
+      if (!Number.isInteger(port) || port < 1 || port > 65535) {
+        result = makeEnv(loc, false, 'INVALID_ARGUMENT', 'mesh.expose', {}, 'err.invalid_argument', { field: 'port' }, 'port must be 1..=65535');
+      } else if (HIGH_RISK.includes(port) && !allowHighRisk) {
+        result = makeEnv(
+          loc, false, 'ERR_TAINTED_ACTION', 'mesh.expose',
+          { port },
+          'err.tainted_action', { action: 'mesh.expose' },
+          loc === 'zh-Hans' ? `端口 :${port} 为默认拒绝的高危管理端口，需人工显式确认。` : `Port :${port} is a high-risk local control port denied by default by PortExposureAcl.`
+        );
+      } else {
+        const rule = {
+          port,
+          allowed_peers: Array.isArray(p.allowed_peers) ? p.allowed_peers : [],
+          require_peer_signature: true,
+          label: String(p.label || 'mesh-service')
+        };
+        daemonState.mesh.exposed_ports = daemonState.mesh.exposed_ports.filter((r) => r.port !== port);
+        daemonState.mesh.exposed_ports.push(rule);
+        daemonState.state_version += 1;
+        result = makeEnv(
+          loc, true, 'OK', 'mesh.expose',
+          { state_version: daemonState.state_version, exposed: rule },
+          'status.connected',
+          { version: String(daemonState.state_version) },
+          loc === 'zh-Hans' ? `已通过 PortExposureAcl 放行签名端口 :${port}。` : `Exposed Ed25519-authenticated port :${port} via PortExposureAcl.`
+        );
+      }
     } else if (m === 'diagnose') {
       const target = p.url || 'https://api.anthropic.com';
       let host = 'api.anthropic.com';
@@ -519,14 +786,15 @@ function runGate1BundleSize() {
       gzipBytes: gz.length
     });
   }
-  const passed = totalRaw < 300 * 1024 && totalGzip < 300 * 1024;
+  const passed = totalRaw < 300 * 1024 && totalGzip < 35 * 1024;
   return {
     passed,
     totalRawBytes: totalRaw,
     totalRawKb: Number((totalRaw / 1024).toFixed(2)),
     totalGzipBytes: totalGzip,
     totalGzipKb: Number((totalGzip / 1024).toFixed(2)),
-    limitKb: 300,
+    limitRawKb: 300,
+    limitGzipKb: 35,
     breakdown
   };
 }
@@ -675,46 +943,50 @@ async function main() {
       for (const loc of locales) {
         await browser.emulateColorScheme('dark');
         await browser.navigate(`${srv.baseUrl}/?lang=${loc}&theme=dark&token=${encTok}`);
-        const metrics = await browser.evalJs(`(() => {
-          const doc = document.documentElement;
-          const body = document.body;
-          const core = document.getElementById('flx-router-core');
-          const nav = document.querySelector('.router-nav');
-          const selects = document.querySelectorAll('select').length;
-          const techEls = Array.from(document.querySelectorAll('[data-tech-field="1"]'));
-          const badTech = [];
-          for (const el of techEls) {
-            const st = getComputedStyle(el);
-            if (st.display === 'none' || el.offsetParent === null) continue;
-            if (el.getAttribute('dir') !== 'ltr' || st.unicodeBidi !== 'isolate') {
-              badTech.push({ text: el.textContent, dir: el.getAttribute('dir'), bidi: st.unicodeBidi });
+        for (const tabId of ['overview', 'mesh', 'route']) {
+          await browser.evalJs(`window.__FLX_ROUTER_TEST_API__.setTab('${tabId}')`);
+          await sleep(40);
+          const metrics = await browser.evalJs(`(() => {
+            const doc = document.documentElement;
+            const body = document.body;
+            const core = document.getElementById('flx-router-core');
+            const nav = document.querySelector('.router-nav');
+            const selects = document.querySelectorAll('select').length;
+            const techEls = Array.from(document.querySelectorAll('[data-tech-field="1"]'));
+            const badTech = [];
+            for (const el of techEls) {
+              const st = getComputedStyle(el);
+              if (st.display === 'none' || el.offsetParent === null) continue;
+              if (el.getAttribute('dir') !== 'ltr' || st.unicodeBidi !== 'isolate') {
+                badTech.push({ text: el.textContent, dir: el.getAttribute('dir'), bidi: st.unicodeBidi });
+              }
             }
-          }
-          return {
-            scrollWidth: doc.scrollWidth,
-            clientWidth: doc.clientWidth,
-            bodyScrollWidth: body.scrollWidth,
-            dir: doc.dir,
-            coreWidth: core ? core.getBoundingClientRect().width : 0,
-            navHeight: nav ? nav.getBoundingClientRect().height : 0,
-            selects,
-            badTech
-          };
-        })()`);
+            return {
+              scrollWidth: doc.scrollWidth,
+              clientWidth: doc.clientWidth,
+              bodyScrollWidth: body.scrollWidth,
+              dir: doc.dir,
+              coreWidth: core ? core.getBoundingClientRect().width : 0,
+              navHeight: nav ? nav.getBoundingClientRect().height : 0,
+              selects,
+              badTech
+            };
+          })()`);
 
-        if (metrics.scrollWidth !== metrics.clientWidth || metrics.bodyScrollWidth > metrics.clientWidth) {
-          layoutFailures.push(`Overflow in ${vp.label}/${loc}: ${JSON.stringify(metrics)}`);
-        }
-        const expectedDir = loc === 'ar' ? 'rtl' : 'ltr';
-        if (metrics.dir !== expectedDir) layoutFailures.push(`Dir mismatch in ${vp.label}/${loc}: ${metrics.dir}`);
-        if (metrics.selects !== 0) layoutFailures.push(`Native select found in ${vp.label}/${loc}`);
-        if (loc === 'ar' && metrics.badTech.length > 0) {
-          layoutFailures.push(`RTL tech isolation failed in ${vp.label}/ar: ${JSON.stringify(metrics.badTech)}`);
-        }
-        if (vp.width === 800) {
-          minCoreWidthAt800 = Math.min(minCoreWidthAt800, metrics.coreWidth);
-          if (metrics.coreWidth < 520) layoutFailures.push(`800px core net width < 520px in ${loc}: ${metrics.coreWidth}`);
-          if (metrics.navHeight > 52) layoutFailures.push(`800px top nav height > 52px in ${loc}: ${metrics.navHeight}`);
+          if (metrics.scrollWidth !== metrics.clientWidth || metrics.bodyScrollWidth > metrics.clientWidth) {
+            layoutFailures.push(`Overflow in ${vp.label}/${loc}/${tabId}: ${JSON.stringify(metrics)}`);
+          }
+          const expectedDir = loc === 'ar' ? 'rtl' : 'ltr';
+          if (metrics.dir !== expectedDir) layoutFailures.push(`Dir mismatch in ${vp.label}/${loc}/${tabId}: ${metrics.dir}`);
+          if (metrics.selects !== 0) layoutFailures.push(`Native select found in ${vp.label}/${loc}/${tabId}`);
+          if (loc === 'ar' && metrics.badTech.length > 0) {
+            layoutFailures.push(`RTL tech isolation failed in ${vp.label}/ar/${tabId}: ${JSON.stringify(metrics.badTech)}`);
+          }
+          if (vp.width === 800) {
+            minCoreWidthAt800 = Math.min(minCoreWidthAt800, metrics.coreWidth);
+            if (metrics.coreWidth < 520) layoutFailures.push(`800px core net width < 520px in ${loc}/${tabId}: ${metrics.coreWidth}`);
+            if (metrics.navHeight > 52) layoutFailures.push(`800px top nav height > 52px in ${loc}/${tabId}: ${metrics.navHeight}`);
+          }
         }
       }
     }
@@ -824,7 +1096,7 @@ async function main() {
       failures: layoutFailures
     };
 
-    /* Gate 4 — Live JSON-RPC Operations & Monotonic state_version Quiet-Period Zero-Redundant-Fetch Gate */
+    /* Gate 4 — Live JSON-RPC Operations (Wave 5 heal/mesh/import), Monotonic state_version & End-State Truth Gate */
     await browser.emulateColorScheme('dark');
     await browser.navigate(`${srv.baseUrl}/?lang=en&theme=dark&token=${encTok}`);
     const rpcCheck = await browser.evalJs(`(async () => {
@@ -834,13 +1106,56 @@ async function main() {
       await window.__FLX_ROUTER_TEST_API__.syncIncremental(false);
       const afterQuiet = window.__FLX_ROUTER_TEST_API__.getRpcCallCounts();
 
+      window.__FLX_ROUTER_TEST_API__.setTab('route');
       const diagEnv = await window.__FLX_ROUTER_TEST_API__.runDiagnose('https://api.anthropic.com/v1/messages');
+
+      /* End-State Truth Check 1: PendingVerify MUST NOT turn green */
+      const healPendingEnv = await window.__FLX_ROUTER_TEST_API__.runHeal('pending.example.com:443');
+      const pendingBadge = document.querySelector('[data-role="heal-truth-badge"]');
+      const pendingIsGreen = pendingBadge ? (pendingBadge.classList.contains('pill-success') || pendingBadge.getAttribute('data-truth-green') === 'true') : true;
+
+      /* End-State Truth Check 2: CaptivePortalAuth MUST NOT turn green and shows portal notice */
+      const healPortalEnv = await window.__FLX_ROUTER_TEST_API__.runHeal('portal.airport.local:80');
+      const portalBadge = document.querySelector('[data-role="heal-truth-badge"]');
+      const portalIsGreen = portalBadge ? (portalBadge.classList.contains('pill-success') || portalBadge.getAttribute('data-truth-green') === 'true') : true;
+      const hasPortalNotice = Boolean(document.querySelector('[data-role="captive-portal-notice"]'));
+
+      /* End-State Truth Check 3: HealthyVerified turns green after bidirectional echo */
+      const healOkEnv = await window.__FLX_ROUTER_TEST_API__.runHeal('api.anthropic.com:443');
+      const okBadge = document.querySelector('[data-role="heal-truth-badge"]');
+      const okIsGreen = okBadge ? (okBadge.classList.contains('pill-success') && okBadge.getAttribute('data-truth-green') === 'true') : false;
+      const healAttemptCount = document.querySelectorAll('[data-role="heal-attempt"]').length;
+
+      /* Mesh View + End-State Truth + Default-Deny PortExposureAcl */
+      window.__FLX_ROUTER_TEST_API__.setTab('mesh');
+      const meshRes = await window.__FLX_ROUTER_TEST_API__.refreshMesh();
+      const pendingPeerBadge = document.querySelector('[data-peer-truth="pending_verify"]');
+      const pendingPeerIsGreen = pendingPeerBadge ? (pendingPeerBadge.classList.contains('pill-success') || pendingPeerBadge.getAttribute('data-truth-green') === 'true') : true;
+      const directPeerBadge = document.querySelector('[data-peer-truth="direct_verified"]');
+      const directPeerIsGreen = directPeerBadge ? (directPeerBadge.classList.contains('pill-success') && directPeerBadge.getAttribute('data-truth-green') === 'true') : false;
+
+      const highRiskDeniedEnv = await window.__FLX_ROUTER_TEST_API__.exposeMeshPort(17320, [], 'admin-ui', false);
+      const safePortOkEnv = await window.__FLX_ROUTER_TEST_API__.exposeMeshPort(17323, ['flx://peer/a1b2c3d4e5f60718'], 'mgo-relay', false);
+
+      /* Universal Format Import + Legacy Weak Crypto Amber Warning */
+      window.__FLX_ROUTER_TEST_API__.setTab('nodes');
+      document.querySelector('[data-action="toggle-import"]').click();
+      const legacyImportEnv = await window.__FLX_ROUTER_TEST_API__.importNodes('[Proxy]\\ncorp-legacy-pptp = pptp, vpn.corp.example, 1723');
+      const hasLegacyWarn = Boolean(document.querySelector('[data-role="legacy-crypto-warning"]'));
+
       window.__FLX_ROUTER_TEST_API__.setTab('lan');
       const hasQrSvg = Boolean(document.querySelector('.flx-qr-svg path'));
       return {
         before,
         afterQuiet,
         diagOk: diagEnv && diagEnv.ok && diagEnv.facts && diagEnv.facts.steps && diagEnv.facts.steps.length === 4,
+        healPendingOk: healPendingEnv && healPendingEnv.ok && healPendingEnv.facts.report.state === 'pending_verify' && !pendingIsGreen,
+        healPortalOk: healPortalEnv && healPortalEnv.ok && healPortalEnv.facts.report.state === 'captive_portal_auth' && !portalIsGreen && hasPortalNotice,
+        healOk: healOkEnv && healOkEnv.ok && healOkEnv.facts.report.state === 'healthy_verified' && okIsGreen && healAttemptCount === 2,
+        meshTruthOk: meshRes && meshRes.statusEnv.ok && meshRes.peersEnv.ok && !pendingPeerIsGreen && directPeerIsGreen,
+        aclHighRiskDenied: highRiskDeniedEnv && !highRiskDeniedEnv.ok && highRiskDeniedEnv.code === 'ERR_TAINTED_ACTION',
+        aclSafePortOk: safePortOkEnv && safePortOkEnv.ok && safePortOkEnv.facts.exposed && safePortOkEnv.facts.exposed.port === 17323,
+        legacyImportWarnOk: legacyImportEnv && legacyImportEnv.ok && Array.isArray(legacyImportEnv.facts.legacy_warnings) && legacyImportEnv.facts.legacy_warnings.length > 0 && hasLegacyWarn,
         hasQrSvg
       };
     })()`);
@@ -849,16 +1164,28 @@ async function main() {
     const redundantLeases = (rpcCheck.afterQuiet['lease.list'] || 0) - (rpcCheck.before['lease.list'] || 0);
     const redundantProxies = (rpcCheck.afterQuiet['isolated_proxy.list'] || 0) - (rpcCheck.before['isolated_proxy.list'] || 0);
     const redundantAudit = (rpcCheck.afterQuiet['audit.list'] || 0) - (rpcCheck.before['audit.list'] || 0);
+    const redundantMeshStatus = (rpcCheck.afterQuiet['mesh.status'] || 0) - (rpcCheck.before['mesh.status'] || 0);
+    const redundantMeshPeers = (rpcCheck.afterQuiet['mesh.peers'] || 0) - (rpcCheck.before['mesh.peers'] || 0);
     const rpcFailures = [];
-    if (redundantNodes !== 0 || redundantLeases !== 0 || redundantProxies !== 0 || redundantAudit !== 0) {
-      rpcFailures.push(`Redundant full fetches during quiet state_version polling: nodes=${redundantNodes}, leases=${redundantLeases}, proxies=${redundantProxies}, audit=${redundantAudit}`);
+    if (redundantNodes !== 0 || redundantLeases !== 0 || redundantProxies !== 0 || redundantAudit !== 0 || redundantMeshStatus !== 0 || redundantMeshPeers !== 0) {
+      rpcFailures.push(`Redundant full fetches during quiet state_version polling: nodes=${redundantNodes}, leases=${redundantLeases}, proxies=${redundantProxies}, audit=${redundantAudit}, meshStatus=${redundantMeshStatus}, meshPeers=${redundantMeshPeers}`);
     }
     if (!rpcCheck.diagOk) rpcFailures.push('Single-URL diagnose RPC failed or did not return 4 stages');
+    if (!rpcCheck.healPendingOk) rpcFailures.push('End-State Truth failed: PendingVerify heal state turned green or failed');
+    if (!rpcCheck.healPortalOk) rpcFailures.push('End-State Truth failed: CaptivePortalAuth turned green or portal notice missing');
+    if (!rpcCheck.healOk) rpcFailures.push('heal.run HealthyVerified escalation ladder verification failed');
+    if (!rpcCheck.meshTruthOk) rpcFailures.push('mesh.status/mesh.peers End-State Truth failed (PendingVerify must never be green)');
+    if (!rpcCheck.aclHighRiskDenied) rpcFailures.push('PortExposureAcl failed to deny high-risk port :17320 by default');
+    if (!rpcCheck.aclSafePortOk) rpcFailures.push('PortExposureAcl failed to expose authenticated port :17323');
+    if (!rpcCheck.legacyImportWarnOk) rpcFailures.push('nodes.import legacy weak-crypto amber warning missing');
     if (!rpcCheck.hasQrSvg) rpcFailures.push('LAN Push pure-SVG QR failed to render');
     const g4 = {
       passed: rpcFailures.length === 0,
-      quietRedundantFullFetches: redundantNodes + redundantLeases + redundantProxies + redundantAudit,
+      quietRedundantFullFetches: redundantNodes + redundantLeases + redundantProxies + redundantAudit + redundantMeshStatus + redundantMeshPeers,
       diagStagesVerified: rpcCheck.diagOk ? 4 : 0,
+      healTruthVerified: Boolean(rpcCheck.healPendingOk && rpcCheck.healPortalOk && rpcCheck.healOk),
+      meshTruthAndAclVerified: Boolean(rpcCheck.meshTruthOk && rpcCheck.aclHighRiskDenied && rpcCheck.aclSafePortOk),
+      legacyImportWarnVerified: Boolean(rpcCheck.legacyImportWarnOk),
       lanQrRendered: rpcCheck.hasQrSvg,
       failures: rpcFailures
     };
@@ -960,9 +1287,10 @@ async function main() {
     await browser.emulateColorScheme('dark');
     await snap('01-router-800-dark-de.png', 800, 640, `${srv.baseUrl}/?lang=de&theme=dark&token=${encTok}`);
     await snap('02-router-800-light-zh-empty-lease.png', 800, 640, `${srv.baseUrl}/?lang=zh-Hans&theme=light&token=${encTok}`, `window.__FLX_ROUTER_TEST_API__.setLeases([], [])`);
-    await snap('03-router-1280-dark-en-diagnostics.png', 1280, 800, `${srv.baseUrl}/?lang=en&theme=dark&tab=route&token=${encTok}`, `window.__FLX_ROUTER_TEST_API__.runDiagnose('https://api.anthropic.com/v1/messages')`);
-    await snap('04-router-800-dark-ar-rtl-lang-popover.png', 800, 640, `${srv.baseUrl}/?lang=ar&theme=dark&token=${encTok}`, `window.__FLX_ROUTER_TEST_API__.openLanguagePopover()`);
+    await snap('03-router-1280-dark-en-diagnostics.png', 1280, 800, `${srv.baseUrl}/?lang=en&theme=dark&tab=route&token=${encTok}`, `(async () => { await window.__FLX_ROUTER_TEST_API__.runHeal('api.anthropic.com:443'); await window.__FLX_ROUTER_TEST_API__.runDiagnose('https://api.anthropic.com/v1/messages'); })()`);
+    await snap('04-router-800-dark-ar-rtl-lang-popover.png', 800, 640, `${srv.baseUrl}/?lang=ar&theme=dark&tab=mesh&token=${encTok}`, `window.__FLX_ROUTER_TEST_API__.openLanguagePopover()`);
     await snap('05-router-800-dark-lan-push.png', 800, 640, `${srv.baseUrl}/?lang=zh-Hans&theme=dark&tab=lan&token=${encTok}`);
+    await snap('06-router-800-dark-mesh.png', 800, 640, `${srv.baseUrl}/?lang=zh-Hans&theme=dark&tab=mesh&token=${encTok}`);
 
     const totalEvidenceBytes = shots.reduce((s, x) => s + x.bytes, 0);
     const g7 = {

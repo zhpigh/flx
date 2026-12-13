@@ -83,7 +83,9 @@
           call('nodes.list', {}, loc),
           call('lease.list', {}, loc),
           call('isolated_proxy.list', {}, loc),
-          call('audit.list', {}, loc)
+          call('audit.list', {}, loc),
+          call('mesh.status', {}, loc).catch(function () { return null; }),
+          call('mesh.peers', {}, loc).catch(function () { return null; })
         ]).then(function (res) {
           lastSyncedVersion = sv;
           return {
@@ -93,7 +95,9 @@
             nodesEnv: res[0],
             leasesEnv: res[1],
             proxiesEnv: res[2],
-            auditEnv: res[3]
+            auditEnv: res[3],
+            meshStatusEnv: res[4],
+            meshPeersEnv: res[5]
           };
         });
       });
