@@ -1,0 +1,23 @@
+[package]
+name = "flx-heal"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+description = "One-click self-healing connectivity engine for flx (protocol escalation ladder, Captive Portal isolation, Happy Eyeballs v2, PMTU clamp, Proxy-over-Proxy, DNS heal)"
+
+[lints]
+workspace = true
+
+[dependencies]
+flx-core.workspace = true
+flx-proto.workspace = true
+flx-mesh.workspace = true
+flx-capture.workspace = true
+flx-i18n.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
