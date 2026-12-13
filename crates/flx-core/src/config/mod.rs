@@ -99,7 +99,7 @@ pub enum EffectiveTheme {
     Dark,
 }
 
-/// Supported outbound protocols (real Stage 1 implementations + Stage 2 P0 protocol descriptors).
+/// Supported outbound protocols across `flx-core` and `flx-proto`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum OutboundProtocol {
@@ -109,10 +109,15 @@ pub enum OutboundProtocol {
     HttpConnect,
     Vless,
     Hysteria2,
+    Tuic,
     Shadowsocks,
     Shadowsocks2022,
     Trojan,
     WireGuard,
+    Vmess,
+    AnyTls,
+    Masque,
+    Chain,
 }
 
 impl OutboundProtocol {
@@ -124,10 +129,15 @@ impl OutboundProtocol {
             Self::HttpConnect => "http_connect",
             Self::Vless => "vless",
             Self::Hysteria2 => "hysteria2",
+            Self::Tuic => "tuic",
             Self::Shadowsocks => "shadowsocks",
             Self::Shadowsocks2022 => "shadowsocks_2022",
             Self::Trojan => "trojan",
             Self::WireGuard => "wireguard",
+            Self::Vmess => "vmess",
+            Self::AnyTls => "anytls",
+            Self::Masque => "masque",
+            Self::Chain => "chain",
         }
     }
 }

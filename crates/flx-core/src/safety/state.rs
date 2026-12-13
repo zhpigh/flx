@@ -3,7 +3,7 @@ use std::path::PathBuf;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use flx_i18n::{LocaleCatalog, MessageKey, ResponseCode, params, redact_sensitive};
-use tokio::sync::oneshot;
+use tokio::sync::{oneshot, watch};
 
 use crate::config::{EffectiveTheme, Profile};
 use crate::dns::FakeIpPool;
@@ -28,6 +28,13 @@ pub(crate) struct ControlPlaneState {
     pub fake_ip_pool: FakeIpPool,
     pub catalog: LocaleCatalog,
     pub confirm_window: Duration,
+    pub version_tx: watch::Sender<u64>,
+}
+
+pub(crate) fn bump_version(st: &mut ControlPlaneState) -> u64 {
+    st.state_version += 1;
+    let _ = st.version_tx.send(st.state_version);
+    st.state_version
 }
 
 impl std::fmt::Debug for ControlPlaneState {

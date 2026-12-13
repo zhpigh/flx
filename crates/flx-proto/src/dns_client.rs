@@ -1,0 +1,225 @@
+use std::io::Error;
+use std::net::SocketAddr;
+use std::sync::Arc;
+
+use flx_core::OutboundError;
+use rustls::pki_types::ServerName;
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::net::{TcpStream, UdpSocket};
+use tokio_rustls::TlsConnector;
+
+use crate::dns_wire::{DnsAnswer, DnsRecordType, decode_dns_response, encode_dns_query};
+use crate::quic_util::{build_quic_client_config, create_client_endpoint};
+use crate::transport::{TlsConfig, build_tls_client_config};
+
+pub use crate::dns_server::LocalDnsServer;
+
+/// Encrypted & plain DNS upstream transports (`Do53` UDP/TCP, `DoH`, `DoT`, `DoQ`).
+#[derive(Debug, Clone)]
+pub enum DnsUpstream {
+    Do53Udp(SocketAddr),
+    Do53Tcp(SocketAddr),
+    DoT {
+        addr: SocketAddr,
+        tls: TlsConfig,
+    },
+    DoH {
+        addr: SocketAddr,
+        host: String,
+        path: String,
+        tls: TlsConfig,
+    },
+    DoQ {
+        addr: SocketAddr,
+        tls: TlsConfig,
+    },
+}
+
+/// Unified encrypted DNS client supporting Do53 (UDP/TCP), DoH, DoT, and DoQ.
+#[derive(Debug, Clone)]
+pub struct DnsClient {
+    upstream: DnsUpstream,
+}
+
+impl DnsClient {
+    pub fn new(upstream: DnsUpstream) -> Self {
+        Self { upstream }
+    }
+
+    /// Resolve a domain over the configured DNS transport and return A/AAAA answers.
+    pub async fn resolve(
+        &self,
+        domain: &str,
+        qtype: DnsRecordType,
+    ) -> Result<Vec<DnsAnswer>, OutboundError> {
+        let tx_id = 0x4242u16;
+        let query = encode_dns_query(tx_id, domain, qtype)?;
+        let resp = match &self.upstream {
+            DnsUpstream::Do53Udp(addr) => exchange_do53_udp(*addr, &query).await?,
+            DnsUpstream::Do53Tcp(addr) => exchange_do53_tcp(*addr, &query).await?,
+            DnsUpstream::DoT { addr, tls } => exchange_dot(*addr, tls, &query).await?,
+            DnsUpstream::DoH {
+                addr,
+                host,
+                path,
+                tls,
+            } => exchange_doh(*addr, host, path, tls, &query).await?,
+            DnsUpstream::DoQ { addr, tls } => exchange_doq(*addr, tls, &query).await?,
+        };
+        let (resp_id, answers) = decode_dns_response(&resp)?;
+        if resp_id != tx_id {
+            return Err(OutboundError::HandshakeFailed(
+                "DNS tx_id mismatch".to_string(),
+            ));
+        }
+        Ok(answers)
+    }
+}
+
+async fn exchange_do53_udp(addr: SocketAddr, query: &[u8]) -> Result<Vec<u8>, OutboundError> {
+    let bind: SocketAddr = if addr.is_ipv6() {
+        ([0, 0, 0, 0, 0, 0, 0, 0], 0).into()
+    } else {
+        ([0, 0, 0, 0], 0).into()
+    };
+    let sock = UdpSocket::bind(bind).await?;
+    sock.send_to(query, addr).await?;
+    let mut buf = vec![0u8; 4096];
+    let (n, _) = sock.recv_from(&mut buf).await?;
+    buf.truncate(n);
+    Ok(buf)
+}
+
+async fn exchange_do53_tcp(addr: SocketAddr, query: &[u8]) -> Result<Vec<u8>, OutboundError> {
+    let mut tcp = TcpStream::connect(addr).await?;
+    tcp.write_all(&(query.len() as u16).to_be_bytes()).await?;
+    tcp.write_all(query).await?;
+    tcp.flush().await?;
+    let mut len_buf = [0u8; 2];
+    tcp.read_exact(&mut len_buf).await?;
+    let mut resp = vec![0u8; u16::from_be_bytes(len_buf) as usize];
+    tcp.read_exact(&mut resp).await?;
+    Ok(resp)
+}
+
+async fn exchange_dot(
+    addr: SocketAddr,
+    tls: &TlsConfig,
+    query: &[u8],
+) -> Result<Vec<u8>, OutboundError> {
+    let tcp = TcpStream::connect(addr).await?;
+    let cfg = build_tls_client_config(tls)?;
+    let connector = TlsConnector::from(Arc::new(cfg));
+    let sni = ServerName::try_from(tls.sni.clone())
+        .map_err(|e| OutboundError::HandshakeFailed(e.to_string()))?;
+    let mut stream = connector
+        .connect(sni, tcp)
+        .await
+        .map_err(|e| OutboundError::HandshakeFailed(format!("DoT TLS handshake: {e}")))?;
+    stream
+        .write_all(&(query.len() as u16).to_be_bytes())
+        .await?;
+    stream.write_all(query).await?;
+    stream.flush().await?;
+    let mut len_buf = [0u8; 2];
+    stream.read_exact(&mut len_buf).await?;
+    let mut resp = vec![0u8; u16::from_be_bytes(len_buf) as usize];
+    stream.read_exact(&mut resp).await?;
+    Ok(resp)
+}
+
+async fn exchange_doh(
+    addr: SocketAddr,
+    host: &str,
+    path: &str,
+    tls: &TlsConfig,
+    query: &[u8],
+) -> Result<Vec<u8>, OutboundError> {
+    let tcp = TcpStream::connect(addr).await?;
+    let cfg = build_tls_client_config(tls)?;
+    let connector = TlsConnector::from(Arc::new(cfg));
+    let sni = ServerName::try_from(tls.sni.clone())
+        .map_err(|e| OutboundError::HandshakeFailed(e.to_string()))?;
+    let mut stream = connector
+        .connect(sni, tcp)
+        .await
+        .map_err(|e| OutboundError::HandshakeFailed(format!("DoH TLS handshake: {e}")))?;
+
+    let req = format!(
+        "POST {path} HTTP/1.1\r\nHost: {host}\r\nContent-Type: application/dns-message\r\nAccept: application/dns-message\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+        query.len()
+    );
+    stream.write_all(req.as_bytes()).await?;
+    stream.write_all(query).await?;
+    stream.flush().await?;
+
+    let mut head = Vec::with_capacity(512);
+    let mut b = [0u8; 1];
+    while head.len() < 4096 {
+        stream.read_exact(&mut b).await?;
+        head.push(b[0]);
+        if head.ends_with(b"\r\n\r\n") {
+            break;
+        }
+    }
+    let head_str = String::from_utf8_lossy(&head);
+    if !head_str.lines().next().unwrap_or("").contains(" 200") {
+        return Err(OutboundError::HandshakeFailed(format!(
+            "DoH HTTP status error: {}",
+            head_str.lines().next().unwrap_or("")
+        )));
+    }
+    let content_len = head_str
+        .lines()
+        .find_map(|l| {
+            let (k, v) = l.split_once(':')?;
+            k.trim()
+                .eq_ignore_ascii_case("content-length")
+                .then(|| v.trim().parse::<usize>().ok())
+                .flatten()
+        })
+        .ok_or_else(|| OutboundError::HandshakeFailed("DoH missing Content-Length".to_string()))?;
+    let mut body = vec![0u8; content_len];
+    stream.read_exact(&mut body).await?;
+    Ok(body)
+}
+
+async fn exchange_doq(
+    addr: SocketAddr,
+    tls: &TlsConfig,
+    query: &[u8],
+) -> Result<Vec<u8>, OutboundError> {
+    let mut doq_tls = tls.clone();
+    if doq_tls.alpn.is_empty() {
+        doq_tls.alpn = vec![b"doq".to_vec()];
+    }
+    let client_cfg = build_quic_client_config(&doq_tls)?;
+    let mut endpoint = create_client_endpoint(addr)?;
+    endpoint.set_default_client_config(client_cfg);
+    let conn = endpoint
+        .connect(addr, &doq_tls.sni)
+        .map_err(|e| OutboundError::HandshakeFailed(e.to_string()))?
+        .await
+        .map_err(|e| OutboundError::HandshakeFailed(format!("DoQ connect: {e}")))?;
+    let (mut send, mut recv) = conn
+        .open_bi()
+        .await
+        .map_err(|e| OutboundError::HandshakeFailed(format!("DoQ stream: {e}")))?;
+    send.write_all(&(query.len() as u16).to_be_bytes())
+        .await
+        .map_err(Error::other)?;
+    send.write_all(query).await.map_err(Error::other)?;
+    send.finish()
+        .map_err(|e| OutboundError::HandshakeFailed(e.to_string()))?;
+
+    let mut len_buf = [0u8; 2];
+    recv.read_exact(&mut len_buf)
+        .await
+        .map_err(|e| OutboundError::HandshakeFailed(format!("DoQ read len: {e}")))?;
+    let mut resp = vec![0u8; u16::from_be_bytes(len_buf) as usize];
+    recv.read_exact(&mut resp)
+        .await
+        .map_err(|e| OutboundError::HandshakeFailed(format!("DoQ read body: {e}")))?;
+    conn.close(0u32.into(), b"done");
+    Ok(resp)
+}

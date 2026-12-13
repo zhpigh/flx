@@ -1,19 +1,36 @@
+use std::net::Ipv4Addr;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use flx_i18n::{LocaleCatalog, MessageKey, ResponseCode, params};
-use tokio::sync::RwLock;
+use tokio::sync::{RwLock, watch};
 
-use crate::config::{EffectiveTheme, OutboundNode, Profile, ThemeMode};
+use crate::config::{EffectiveTheme, OutboundNode, Profile, RoutingMode, ThemeMode};
 use crate::dns::FakeIpPool;
 use crate::isolated_proxy::IsolatedProxyManager;
+use crate::routing::{RouteRule, RoutingEngine};
 use crate::safety::state::{
-    ControlPlaneState, persist_if_configured, prune_expired_leases, record_audit, unix_now_ms,
+    ControlPlaneState, bump_version, persist_if_configured, prune_expired_leases, record_audit,
+    unix_now_ms,
 };
 use crate::safety::{
     Actor, AntiSelfLockoutPins, GuardrailError, PendingTransaction, Snapshot, StatusView,
 };
+
+/// Compiled routing snapshot used by `flx-capture` and `flx-daemon` to evaluate traffic
+/// and perform selective connection invalidation when state changes.
+#[derive(Debug, Clone)]
+pub struct RoutingSnapshot {
+    pub state_version: u64,
+    pub mode: RoutingMode,
+    pub selected_outbound: String,
+    pub nodes: Vec<OutboundNode>,
+    pub engine: RoutingEngine,
+    pub fake_ip: bool,
+    pub sniffing: bool,
+    pub kill_switch: bool,
+}
 
 /// Result of proposing a high-impact change (committed immediately for Human, 2PC pending for AI).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -53,6 +70,7 @@ impl ControlPlane {
             selected_outbound: profile.selected_outbound.clone(),
             profile: profile.clone(),
         };
+        let (version_tx, _) = watch::channel(1u64);
         let state = ControlPlaneState {
             state_version: 1,
             next_seq: 1,
@@ -69,6 +87,7 @@ impl ControlPlane {
             fake_ip_pool: FakeIpPool::default(),
             catalog: LocaleCatalog::new(),
             confirm_window,
+            version_tx,
         };
         Self {
             inner: Arc::new(RwLock::new(state)),
@@ -129,7 +148,7 @@ impl ControlPlane {
             }
             added += 1;
         }
-        st.state_version += 1;
+        bump_version(&mut st);
         persist_if_configured(&st);
         let count_s = added.to_string();
         record_audit(
@@ -174,7 +193,7 @@ impl ControlPlane {
                 .map_err(|_| GuardrailError::invalid_locale(l_raw))?;
         }
 
-        st.state_version += 1;
+        bump_version(&mut st);
         persist_if_configured(&st);
         let after = format!(
             "theme={},locale={}",
@@ -198,5 +217,58 @@ impl ControlPlane {
         );
         drop(st);
         Ok(self.status().await)
+    }
+
+    /// Subscribe to monotonic `state_version` notifications (fires on mode/node/rule/2PC rollback).
+    pub async fn subscribe_state_version(&self) -> watch::Receiver<u64> {
+        self.inner.read().await.version_tx.subscribe()
+    }
+
+    /// Add a permanent base routing rule and bump state_version.
+    pub async fn add_base_rule(&self, rule: RouteRule) -> u64 {
+        let mut st = self.inner.write().await;
+        st.base_rules.push(rule);
+        bump_version(&mut st)
+    }
+
+    /// Reverse-lookup a domain from the control plane's Fake-IP pool.
+    pub async fn lookup_fake_ip(&self, ip: Ipv4Addr) -> Option<String> {
+        self.inner
+            .read()
+            .await
+            .fake_ip_pool
+            .lookup_domain(ip)
+            .map(String::from)
+    }
+
+    /// Build a live `RoutingSnapshot` combining AI overlay leases, permanent rules, and profile.
+    pub async fn routing_snapshot(&self) -> RoutingSnapshot {
+        let mut st = self.inner.write().await;
+        prune_expired_leases(&mut st);
+        let mut ai_overlay = Vec::new();
+        let mut base_rules = Vec::new();
+        for lease in &st.overlay_leases {
+            if lease.actor_id.starts_with("ai:") {
+                ai_overlay.push(lease.rule.clone());
+            } else {
+                base_rules.push(lease.rule.clone());
+            }
+        }
+        base_rules.extend(st.base_rules.clone());
+        let engine = RoutingEngine::compile_with_overlay(
+            &ai_overlay,
+            &base_rules,
+            &st.profile.selected_outbound,
+        );
+        RoutingSnapshot {
+            state_version: st.state_version,
+            mode: st.profile.mode,
+            selected_outbound: st.profile.selected_outbound.clone(),
+            nodes: st.profile.nodes.clone(),
+            engine,
+            fake_ip: st.profile.fake_ip,
+            sniffing: st.profile.sniffing,
+            kill_switch: st.profile.kill_switch,
+        }
     }
 }

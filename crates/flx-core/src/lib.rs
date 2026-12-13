@@ -20,7 +20,7 @@ pub use routing::{
     ActiveConnection, RouteDecision, RouteQuery, RouteRule, RoutingEngine, RuleExpr,
     compute_invalidated_connections,
 };
-pub use safety::engine::{ChangeOutcome, ControlPlane};
+pub use safety::engine::{ChangeOutcome, ControlPlane, RoutingSnapshot};
 pub use safety::{
     Actor, AntiSelfLockoutPins, AuditEntry, GuardrailError, PendingTransaction, Snapshot,
     StatusView, TempRuleLease,

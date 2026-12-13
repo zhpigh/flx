@@ -1,0 +1,229 @@
+pub mod http_upgrade;
+pub mod ws;
+
+use std::sync::Arc;
+
+use flx_core::outbound::{BoxFuture, BoxedStream, TcpTransport};
+use flx_core::{Outbound, OutboundError, TargetAddr, Transport};
+use rustls::client::danger::{HandshakeSignatureValid, ServerCertVerified, ServerCertVerifier};
+use rustls::pki_types::{CertificateDer, PrivateKeyDer, ServerName, UnixTime};
+use rustls::{ClientConfig, DigitallySignedStruct, RootCertStore, ServerConfig, SignatureScheme};
+use serde::{Deserialize, Serialize};
+use tokio_rustls::TlsConnector;
+
+pub use http_upgrade::{HttpUpgradeTransport, XhttpFrame, XhttpTransport, accept_http_upgrade};
+pub use ws::{WebSocketTransport, WsStream, accept_ws_server};
+
+/// Reality TLS camouflage parameters carried orthogonally in `TlsConfig`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RealityParams {
+    pub public_key: String,
+    pub short_id: String,
+    pub server_name: String,
+    pub fingerprint: String,
+}
+
+/// TLS client configuration supporting SNI, ALPN, Reality parameters, and custom CA roots.
+#[derive(Debug, Clone)]
+pub struct TlsConfig {
+    pub sni: String,
+    pub alpn: Vec<Vec<u8>>,
+    pub reality: Option<RealityParams>,
+    pub root_certs_der: Vec<Vec<u8>>,
+    pub insecure_skip_verify: bool,
+}
+
+impl TlsConfig {
+    pub fn new(sni: impl Into<String>) -> Self {
+        Self {
+            sni: sni.into(),
+            alpn: Vec::new(),
+            reality: None,
+            root_certs_der: Vec::new(),
+            insecure_skip_verify: false,
+        }
+    }
+
+    pub fn with_alpn(mut self, alpn: Vec<Vec<u8>>) -> Self {
+        self.alpn = alpn;
+        self
+    }
+
+    pub fn with_root_cert_der(mut self, cert_der: Vec<u8>) -> Self {
+        self.root_certs_der.push(cert_der);
+        self
+    }
+
+    pub fn with_reality(mut self, reality: RealityParams) -> Self {
+        self.reality = Some(reality);
+        self
+    }
+
+    pub fn with_insecure_skip_verify(mut self, skip: bool) -> Self {
+        self.insecure_skip_verify = skip;
+        self
+    }
+}
+
+#[derive(Debug)]
+struct NoCertVerifier;
+
+impl ServerCertVerifier for NoCertVerifier {
+    fn verify_server_cert(
+        &self,
+        _end_entity: &CertificateDer<'_>,
+        _intermediates: &[CertificateDer<'_>],
+        _server_name: &ServerName<'_>,
+        _ocsp_response: &[u8],
+        _now: UnixTime,
+    ) -> Result<ServerCertVerified, rustls::Error> {
+        Ok(ServerCertVerified::assertion())
+    }
+
+    fn verify_tls12_signature(
+        &self,
+        _message: &[u8],
+        _cert: &CertificateDer<'_>,
+        _dss: &DigitallySignedStruct,
+    ) -> Result<HandshakeSignatureValid, rustls::Error> {
+        Ok(HandshakeSignatureValid::assertion())
+    }
+
+    fn verify_tls13_signature(
+        &self,
+        _message: &[u8],
+        _cert: &CertificateDer<'_>,
+        _dss: &DigitallySignedStruct,
+    ) -> Result<HandshakeSignatureValid, rustls::Error> {
+        Ok(HandshakeSignatureValid::assertion())
+    }
+
+    fn supported_verify_schemes(&self) -> Vec<SignatureScheme> {
+        ring_crypto_provider()
+            .signature_verification_algorithms
+            .supported_schemes()
+    }
+}
+
+#[allow(deprecated)]
+fn ring_crypto_provider() -> Arc<rustls::crypto::CryptoProvider> {
+    // Intentionally use rustls's `ring` provider (Apache-2.0 AND ISC, compact binary, zero CMake).
+    Arc::new(rustls::crypto::ring::default_provider())
+}
+
+/// Build a `rustls::ClientConfig` backed by the `ring` crypto provider.
+pub fn build_tls_client_config(cfg: &TlsConfig) -> Result<ClientConfig, OutboundError> {
+    let provider = ring_crypto_provider();
+    let mut client_cfg = if cfg.insecure_skip_verify {
+        ClientConfig::builder_with_provider(provider)
+            .with_safe_default_protocol_versions()
+            .map_err(|e| OutboundError::HandshakeFailed(e.to_string()))?
+            .dangerous()
+            .with_custom_certificate_verifier(Arc::new(NoCertVerifier))
+            .with_no_client_auth()
+    } else {
+        let mut roots = RootCertStore::empty();
+        for der in &cfg.root_certs_der {
+            roots
+                .add(CertificateDer::from(der.clone()))
+                .map_err(|e| OutboundError::HandshakeFailed(format!("invalid root cert: {e}")))?;
+        }
+        ClientConfig::builder_with_provider(provider)
+            .with_safe_default_protocol_versions()
+            .map_err(|e| OutboundError::HandshakeFailed(e.to_string()))?
+            .with_root_certificates(roots)
+            .with_no_client_auth()
+    };
+    client_cfg.alpn_protocols = cfg.alpn.clone();
+    Ok(client_cfg)
+}
+
+/// Build a `rustls::ServerConfig` backed by the `ring` crypto provider.
+pub fn build_tls_server_config(
+    cert_chain_der: Vec<Vec<u8>>,
+    private_key_der: Vec<u8>,
+    alpn: Vec<Vec<u8>>,
+) -> Result<ServerConfig, OutboundError> {
+    let provider = ring_crypto_provider();
+    let certs: Vec<CertificateDer<'static>> = cert_chain_der
+        .into_iter()
+        .map(CertificateDer::from)
+        .collect();
+    let key = PrivateKeyDer::try_from(private_key_der)
+        .map_err(|e| OutboundError::HandshakeFailed(format!("invalid private key: {e}")))?;
+    let mut server_cfg = ServerConfig::builder_with_provider(provider)
+        .with_safe_default_protocol_versions()
+        .map_err(|e| OutboundError::HandshakeFailed(e.to_string()))?
+        .with_no_client_auth()
+        .with_single_cert(certs, key)
+        .map_err(|e| OutboundError::HandshakeFailed(format!("invalid server cert: {e}")))?;
+    server_cfg.alpn_protocols = alpn;
+    Ok(server_cfg)
+}
+
+/// Orthogonal TLS transport composable over any inner `Transport` (TCP, chained outbound, etc.).
+#[derive(Debug)]
+pub struct TlsTransport {
+    inner: Arc<dyn Transport>,
+    config: TlsConfig,
+}
+
+impl TlsTransport {
+    pub fn over_tcp(config: TlsConfig) -> Self {
+        Self {
+            inner: Arc::new(TcpTransport),
+            config,
+        }
+    }
+
+    pub fn new(inner: Arc<dyn Transport>, config: TlsConfig) -> Self {
+        Self { inner, config }
+    }
+}
+
+impl Transport for TlsTransport {
+    fn dial<'a>(
+        &'a self,
+        addr: &'a TargetAddr,
+    ) -> BoxFuture<'a, Result<BoxedStream, OutboundError>> {
+        Box::pin(async move {
+            let stream = self.inner.dial(addr).await?;
+            let client_cfg = build_tls_client_config(&self.config)?;
+            let connector = TlsConnector::from(Arc::new(client_cfg));
+            let sni_str = self
+                .config
+                .reality
+                .as_ref()
+                .map(|r| r.server_name.as_str())
+                .unwrap_or(self.config.sni.as_str());
+            let server_name = ServerName::try_from(sni_str.to_string()).map_err(|e| {
+                OutboundError::HandshakeFailed(format!("invalid SNI '{sni_str}': {e}"))
+            })?;
+            let tls_stream = connector.connect(server_name, stream).await.map_err(|e| {
+                OutboundError::HandshakeFailed(format!("TLS handshake failed: {e}"))
+            })?;
+            Ok(Box::new(tls_stream) as BoxedStream)
+        })
+    }
+}
+
+/// Adapts any `Outbound` into a `Transport` so downstream protocols can chain over upstream hops.
+#[derive(Debug)]
+pub struct OutboundTransport {
+    outbound: Arc<dyn Outbound>,
+}
+
+impl OutboundTransport {
+    pub fn new(outbound: Arc<dyn Outbound>) -> Self {
+        Self { outbound }
+    }
+}
+
+impl Transport for OutboundTransport {
+    fn dial<'a>(
+        &'a self,
+        addr: &'a TargetAddr,
+    ) -> BoxFuture<'a, Result<BoxedStream, OutboundError>> {
+        self.outbound.connect(addr)
+    }
+}

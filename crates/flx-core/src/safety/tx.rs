@@ -7,8 +7,8 @@ use tokio::sync::{RwLock, oneshot};
 use crate::config::RoutingMode;
 use crate::safety::engine::{ChangeOutcome, ControlPlane};
 use crate::safety::state::{
-    ControlPlaneState, persist_if_configured, preempt_ai_state, prune_expired_leases, record_audit,
-    unix_now_ms,
+    ControlPlaneState, bump_version, persist_if_configured, preempt_ai_state, prune_expired_leases,
+    record_audit, unix_now_ms,
 };
 use crate::safety::{Actor, GuardrailError, PendingTransaction, Snapshot};
 
@@ -84,7 +84,7 @@ impl ControlPlane {
 
             st.profile.mode = target_mode;
             st.profile.selected_outbound = target_outbound.clone();
-            st.state_version += 1;
+            bump_version(&mut st);
             persist_if_configured(&st);
             let (msg_key, msg_params) = if stage == "select_node" {
                 (
@@ -154,7 +154,7 @@ impl ControlPlane {
 
         st.profile.mode = target_mode;
         st.profile.selected_outbound = target_outbound.clone();
-        st.state_version += 1;
+        bump_version(&mut st);
 
         let tx = PendingTransaction {
             tx_id: tx_id.clone(),
@@ -202,7 +202,7 @@ impl ControlPlane {
         if let Some(cancel) = st.pending_cancel.take() {
             let _ = cancel.send(());
         }
-        st.state_version += 1;
+        bump_version(&mut st);
         persist_if_configured(&st);
         let mode = st.profile.mode;
         let outbound = st.profile.selected_outbound.clone();
@@ -255,7 +255,7 @@ impl ControlPlane {
         st.pending_tx = None;
         st.profile.mode = snap.mode;
         st.profile.selected_outbound = snap.selected_outbound.clone();
-        st.state_version += 1;
+        bump_version(&mut st);
         persist_if_configured(&st);
         let after = format!(
             "mode={},outbound={}",
@@ -308,7 +308,7 @@ fn spawn_deadman_watchdog(
                     }
                     guard.pending_tx = None;
                     guard.pending_cancel = None;
-                    guard.state_version += 1;
+                    bump_version(&mut guard);
                     let after_rb = format!(
                         "mode={},outbound={}",
                         guard.profile.mode.as_str(),
