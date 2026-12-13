@@ -1,0 +1,17 @@
+# SPDX-License-Identifier: Apache-2.0
+# Zero-cost Cloudflare Workers + Durable Objects deployment for flx ciphertext relay.
+
+name = "flx-relay"
+main = "worker.js"
+compatibility_date = "2026-01-01"
+
+[vars]
+RESUME_GRACE_MS = "30000"
+
+[[durable_objects.bindings]]
+name = "RELAY_ROOM"
+class_name = "RelayRoom"
+
+[[migrations]]
+tag = "v1"
+new_classes = ["RelayRoom"]

@@ -250,17 +250,18 @@ def check_lines_shell_and_docker(repo_root: Path) -> List[str]:
             if proc.returncode != 0:
                 errors.append(f"[Gate 6 Shell] bash -n failed for {path.relative_to(repo_root)}: {proc.stderr.strip()}")
 
-    dockerfile = repo_root / "packaging/routeros-oci/Dockerfile"
-    if not dockerfile.exists():
-        errors.append("[Gate 6 Docker] Missing packaging/routeros-oci/Dockerfile")
-    else:
+    for rel_df in ("packaging/routeros-oci/Dockerfile", "packaging/relay/Dockerfile"):
+        dockerfile = repo_root / rel_df
+        if not dockerfile.exists():
+            errors.append(f"[Gate 6 Docker] Missing {rel_df}")
+            continue
         from_lines = [
             ln.strip()
             for ln in dockerfile.read_text(encoding="utf-8").splitlines()
             if ln.strip().upper().startswith("FROM ")
         ]
         if not from_lines or from_lines[-1].lower() != "from scratch":
-            errors.append(f"[Gate 6 Docker] Dockerfile final stage must be 'FROM scratch' (got {from_lines[-1:]!r})")
+            errors.append(f"[Gate 6 Docker] {rel_df} final stage must be 'FROM scratch' (got {from_lines[-1:]!r})")
     return errors
 
 

@@ -8,6 +8,7 @@ use flx_proto::protocol_capabilities;
 use serde_json::{Value, json};
 
 use crate::args::{Commands, SysproxyCommands};
+use crate::cmd_wave7::handle_pair_cmd;
 
 /// Handle purely synchronous `--offline` CLI subcommands without spinning up a Tokio runtime (L-002).
 pub(crate) fn try_handle_offline_cmd(
@@ -39,6 +40,7 @@ pub(crate) fn try_handle_offline_cmd(
             locale_override,
             snapshot.as_deref(),
         )),
+        Commands::Pair { action } => Some(handle_pair_cmd(action, locale_override)),
         _ => None,
     }
 }

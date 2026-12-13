@@ -17,6 +17,7 @@ workspace = true
 flx-i18n.workspace = true
 flx-core.workspace = true
 flx-proto.workspace = true
+flx-mesh.workspace = true
 flx-capture.workspace = true
 flx-daemon.workspace = true
 clap.workspace = true

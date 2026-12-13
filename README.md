@@ -45,13 +45,18 @@ just check
 # Release binary size, cold-start latency, and idle daemon RSS benchmark
 just bench
 
-# Full-stack live E2E verification against real Release flxctl & running daemon (9 chains, 0 mocks)
+# Full-stack live E2E verification against real Release flxctl & running daemon (10 chains, 0 mocks)
 just e2e-live
 
 # Check offline status, protocol capabilities, and read-only OS system proxy state
 flxctl status --offline --json
 flxctl protocols --offline --json
 flxctl sysproxy status --offline --json
+
+# Run zero-storage pure-ciphertext self-hosted Relay & one-time pairing URIs (`flx://pair?...`)
+flxctl relay --listen 127.0.0.1:0 --resume-grace-secs 30 --json
+flxctl pair create --relay https://relay.example.com --ttl-secs 300 --json
+flxctl pair inspect "flx://pair?relay=..." --json
 
 # Start the 0600 UDS daemon with capability token auth (optional loopback Mixed inbound)
 flxctl daemon --socket /tmp/flx.sock --token-file /tmp/flx.token --mixed-listen 127.0.0.1:7890
@@ -109,18 +114,20 @@ See [docs/architecture/overview.md](docs/architecture/overview.md) and ADRs unde
 
 ---
 
-## Measured Wave 6A Metrics
+## Measured Wave 7 Metrics
 
 Measured locally by `CARGO_BUILD_JOBS=2 RUST_TEST_THREADS=2 bash scripts/bench-stage1.sh` (release profile: `opt-level = "z"`, `lto = true`, `codegen-units = 1`, `strip = true`, `panic = "abort"`):
 
 | Metric | Target Redline | Measured (macOS arm64) |
 |--------|---------------|------------------------|
-| Single binary `flxctl` disk size | `< 12.0 MB` (`< 2.5 MB` goal) | **`2.12 MB`** (`2,223,136 bytes`) |
-| `flxctl --version` cold start (median / P95) | `< 100 ms` | **`4.64 ms`** / **`5.10 ms`** |
-| `flxctl status --offline --json` cold start (median / P95) | `< 100 ms` | **`4.23 ms`** / **`5.67 ms`** |
-| `flxctl daemon` idle RSS | `< 25.0 MB` | **`3.19 MB`** (`3,264 KB`) |
+| Single binary `flxctl` disk size | `<= 4.00 MB` (`<= 2.50 MB` goal) | **`2.15 MB`** (`2,256,576 bytes`) |
+| All-in-one macOS `Flx.app` (native SwiftUI + embedded `flxctl`) | `<= 10.0 MB` (`< 6.0 MB` goal) | **`3.729 MB`** |
+| `flxctl --version` cold start (median / P95) | `< 100 ms` (`< 10 ms` median) | **`4.01 ms`** / **`4.74 ms`** |
+| `flxctl status --offline --json` cold start (median / P95) | `< 100 ms` (`< 10 ms` median) | **`4.16 ms`** / **`5.12 ms`** |
+| `flxctl daemon` idle RSS | `< 25.0 MB` (`< 5.0 MB` goal) | **`3.05 MB`** (`3,120 KB`) |
 | `flx-ffi` real C11 static link & execution harness | Exit `0` | **PASS** (`ABI 0x00010000`) |
-| `scripts/e2e-live-stack.sh` 9-chain live E2E (0 mocks) | Exit `0` | **PASS** (`9/9`) |
+| `scripts/e2e-live-stack.sh` 10-chain live E2E (0 mocks) | Exit `0` | **PASS** (`10/10`) |
+| Zero-cost self-hosted Relay templates (`packaging/relay/`) | `FROM scratch` + 0-npm Worker | **PASS** (`< 5 MB` OCI + 164-line Worker) |
 
 ---
 

@@ -157,6 +157,20 @@ pub enum Commands {
         #[command(subcommand)]
         action: SysproxyCommands,
     },
+    /// Run zero-storage pure-ciphertext self-hosted relay server
+    Relay {
+        /// TCP listen address (e.g. `127.0.0.1:0` or `0.0.0.0:443`)
+        #[arg(long, default_value = "127.0.0.1:0")]
+        listen: String,
+        /// Mobile disconnect Socket Resume Grace window in seconds
+        #[arg(long, default_value_t = 30)]
+        resume_grace_secs: u64,
+    },
+    /// Create or inspect one-time `flx://pair?...` pairing URIs (offline, zero audit plaintext)
+    Pair {
+        #[command(subcommand)]
+        action: PairCommands,
+    },
     /// Run native stdio JSON-RPC 2.0 MCP server (14 tools)
     Mcp {
         /// 2PC confirmation window in ms when running standalone embedded mode
@@ -251,5 +265,23 @@ pub enum SysproxyCommands {
         /// Snapshot file path for offline crash-recovery restore
         #[arg(long)]
         snapshot: Option<String>,
+    },
+}
+
+#[derive(Debug, Subcommand)]
+pub enum PairCommands {
+    /// Generate a one-time `flx://pair?...` URI with CSPRNG 256-bit routing token
+    Create {
+        /// Relay endpoint URL (e.g. `https://relay.example.com` or `tcp://127.0.0.1:8443`)
+        #[arg(long)]
+        relay: String,
+        /// Expiration TTL in seconds (1..=86400)
+        #[arg(long, default_value_t = 300)]
+        ttl_secs: u64,
+    },
+    /// Validate and inspect a `flx://pair?...` URI without retaining plaintext token
+    Inspect {
+        /// One-time `flx://pair?...` URI to validate
+        uri: String,
     },
 }

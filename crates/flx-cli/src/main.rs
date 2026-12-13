@@ -1,5 +1,6 @@
 mod args;
 mod cmd_wave5;
+mod cmd_wave7;
 mod mcp;
 mod mcp_schema;
 mod offline;
@@ -75,6 +76,13 @@ async fn run_async(cli: Cli) -> ExitCode {
                 sysproxy_snapshot,
             )
             .await
+        }
+        Commands::Relay {
+            listen,
+            resume_grace_secs,
+        } => {
+            cmd_wave7::run_relay_cmd(&listen, resume_grace_secs, cli.json, cli.locale.as_deref())
+                .await
         }
         Commands::Mcp { confirm_ms } => {
             let tok = resolve_token(cli.token.as_deref(), &cli.token_file);
@@ -160,7 +168,7 @@ async fn run_daemon_cmd(
 }
 
 #[cfg(unix)]
-async fn wait_for_shutdown_signal() {
+pub(crate) async fn wait_for_shutdown_signal() {
     use tokio::signal::unix::{SignalKind, signal};
     let mut sigterm = signal(SignalKind::terminate()).ok();
     let ctrl_c = tokio::signal::ctrl_c();
@@ -178,7 +186,7 @@ async fn wait_for_shutdown_signal() {
 }
 
 #[cfg(not(unix))]
-async fn wait_for_shutdown_signal() {
+pub(crate) async fn wait_for_shutdown_signal() {
     let _ = tokio::signal::ctrl_c().await;
 }
 
@@ -331,7 +339,10 @@ async fn execute_client_cmd(client: &DaemonClient, cmd: Commands) -> ResponseEnv
         Commands::Mesh { action } => execute_mesh_cmd(client, action).await,
         Commands::Intent { action } => execute_intent_cmd(client, action).await,
         Commands::Sysproxy { action } => execute_sysproxy_cmd(client, action).await,
-        Commands::Daemon { .. } | Commands::Mcp { .. } => unreachable!(),
+        Commands::Daemon { .. }
+        | Commands::Mcp { .. }
+        | Commands::Relay { .. }
+        | Commands::Pair { .. } => unreachable!(),
     }
 }
 

@@ -6,7 +6,7 @@ export RUST_TEST_THREADS="${RUST_TEST_THREADS:-2}"
 
 # Stage 1 real performance redline verification for flxctl.
 # Checks:
-#   1. Release binary size < 12.0 MB
+#   1. Release binary size <= 4.00 MB (Wave 7 tightened lean redline; target <= 2.50 MB)
 #   2. Cold-start latency (10 runs each of --version and status --offline --json) < 100 ms
 #   3. Real daemon idle RSS < 25.0 MB + clean socket cleanup on SIGTERM
 
@@ -34,9 +34,9 @@ bin_path = Path(sys.argv[1]).resolve()
 # 1. Binary size
 size_bytes = bin_path.stat().st_size
 size_mb = size_bytes / (1024 * 1024)
-print(f"[Metric 1] Binary size: {size_mb:.2f} MB ({size_bytes} bytes) | Redline: < 12.00 MB")
-if size_mb >= 12.0:
-    print(f"FAIL: binary size {size_mb:.2f} MB >= 12.00 MB", file=sys.stderr)
+print(f"[Metric 1] Binary size: {size_mb:.2f} MB ({size_bytes} bytes) | Redline: <= 4.00 MB")
+if size_mb > 4.0:
+    print(f"FAIL: binary size {size_mb:.2f} MB > 4.00 MB", file=sys.stderr)
     sys.exit(1)
 
 # 2. Cold-start latency (1 warmup to avoid macOS AMFI first-link scan + 10 measured runs each)
