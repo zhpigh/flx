@@ -1,0 +1,397 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
+"""Automated platform shells & packaging verification gate for flx Wave 3.
+
+Zero external dependencies (Python 3 standard library only).
+Usage:
+  python3 packaging/scripts/verify-platform-shells.py --check
+  python3 packaging/scripts/verify-platform-shells.py --selftest
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import xml.etree.ElementTree as ET
+from pathlib import Path
+from typing import Dict, Iterable, List, Set
+
+MAX_LINES = 400
+
+OWNED_ROOTS = (
+    "packaging",
+    "clients/ios",
+    "clients/android",
+    "clients/harmonyos",
+    "clients/tv",
+    "clients/windows",
+    "clients/linux",
+)
+
+ANDROID_ALLOWED_PERMISSIONS = {
+    "android.permission.INTERNET",
+    "android.permission.FOREGROUND_SERVICE",
+    "android.permission.FOREGROUND_SERVICE_SPECIAL_USE",
+    "android.permission.RECEIVE_BOOT_COMPLETED",
+    "android.permission.POST_NOTIFICATIONS",
+}
+
+ALLOWED_SYSTEMD_CAPS = {"CAP_NET_ADMIN", "CAP_NET_BIND_SERVICE"}
+
+REQUIRED_THEME_IDS = (
+    "system",
+    "light",
+    "dark",
+    "midnight",
+    "warm-paper",
+    "high-contrast",
+)
+
+TOKEN_KEYS_TO_MATCH = (
+    "bgCanvas",
+    "bgSidebar",
+    "bgSubtle",
+    "bgRaised",
+    "textPrimary",
+    "textSecondary",
+    "accent",
+    "statusSuccess",
+    "statusDanger",
+    "statusAmber",
+)
+
+FFI_BRIDGE_FILES = (
+    "clients/ios/Sources/FlxIosCore/FlxCoreFfiBridge.swift",
+    "clients/android/app/src/main/java/dev/flx/android/ffi/FlxNativeBridge.kt",
+    "clients/android/app/src/main/cpp/flx_jni.c",
+    "clients/harmonyos/entry/src/main/ets/ffi/FlxNativeNapi.d.ts",
+    "clients/harmonyos/entry/src/main/cpp/flx_ohos_napi.c",
+    "clients/windows/FlxService/FlxCoreNative.cs",
+)
+
+THEME_FILES = (
+    "clients/ios/Sources/FlxIosCore/FlxThemeTokens.swift",
+    "clients/android/app/src/main/java/dev/flx/android/ui/FlxTokens.kt",
+    "clients/harmonyos/entry/src/main/ets/theme/FlxThemeTokens.ets",
+    "clients/windows/FlxShell/FlxThemeTokens.cs",
+    "clients/linux/gtk4/flx_panel.py",
+)
+
+# Detect copyleft license declarations without embedding raw banned literals.
+COPYLEFT_DECL_RE = re.compile(
+    r"(SPDX-License-Identifier|PKG_LICENSE|license[s]?)\s*[:=]\s*['\"]?[^\n]*\b"
+    + r"(A?" + r"GPL|L" + r"GPL|SS" + r"PL)\b",
+    re.IGNORECASE,
+)
+
+
+def is_emoji_char(ch: str) -> bool:
+    cp = ord(ch)
+    return (
+        0x1F300 <= cp <= 0x1FAFF
+        or 0x2600 <= cp <= 0x27BF
+        or 0x1F1E6 <= cp <= 0x1F1FF
+    )
+
+
+def iter_owned_files(repo_root: Path) -> Iterable[Path]:
+    for rel in OWNED_ROOTS:
+        base = repo_root / rel
+        if not base.exists():
+            continue
+        for path in sorted(base.rglob("*")):
+            if path.is_file() and ".git" not in path.parts and "__pycache__" not in path.parts:
+                yield path
+
+
+def check_zero_emoji(repo_root: Path) -> List[str]:
+    errors: List[str] = []
+    for path in iter_owned_files(repo_root):
+        try:
+            text = path.read_text(encoding="utf-8")
+        except UnicodeDecodeError:
+            continue
+        for lineno, line in enumerate(text.splitlines(), start=1):
+            for ch in line:
+                if is_emoji_char(ch):
+                    errors.append(
+                        f"[Gate 1 Emoji] {path.relative_to(repo_root)}:{lineno} contains U+{ord(ch):04X}"
+                    )
+                    break
+    return errors
+
+
+def check_android_permissions(repo_root: Path) -> List[str]:
+    manifest = repo_root / "clients/android/app/src/main/AndroidManifest.xml"
+    if not manifest.exists():
+        return ["[Gate 2 Android] Missing AndroidManifest.xml"]
+    tree = ET.parse(manifest)
+    root = tree.getroot()
+    android_ns = "{http://schemas.android.com/apk/res/android}"
+    found: Set[str] = set()
+    errors: List[str] = []
+    for elem in root.findall("uses-permission"):
+        name = elem.attrib.get(f"{android_ns}name", "")
+        if not name:
+            continue
+        found.add(name)
+        if name not in ANDROID_ALLOWED_PERMISSIONS:
+            errors.append(f"[Gate 2 Android] Forbidden permission in AndroidManifest.xml: {name}")
+    if "android.permission.INTERNET" not in found:
+        errors.append("[Gate 2 Android] Missing mandatory android.permission.INTERNET")
+    return errors
+
+
+def check_linux_systemd(repo_root: Path) -> List[str]:
+    unit = repo_root / "clients/linux/systemd/flx-daemon.service"
+    if not unit.exists():
+        return ["[Gate 3 systemd] Missing clients/linux/systemd/flx-daemon.service"]
+    kv: Dict[str, str] = {}
+    for raw in unit.read_text(encoding="utf-8").splitlines():
+        line = raw.strip()
+        if not line or line.startswith("#") or line.startswith("["):
+            continue
+        if "=" in line:
+            k, v = line.split("=", 1)
+            kv[k.strip()] = v.strip()
+
+    errors: List[str] = []
+    if kv.get("NoNewPrivileges") != "true":
+        errors.append("[Gate 3 systemd] NoNewPrivileges=true is required")
+    if kv.get("ProtectSystem") != "strict":
+        errors.append("[Gate 3 systemd] ProtectSystem=strict is required")
+    if kv.get("RuntimeDirectoryMode") != "0700":
+        errors.append("[Gate 3 systemd] RuntimeDirectoryMode=0700 is required")
+    caps_raw = kv.get("CapabilityBoundingSet", "")
+    caps = {c for c in caps_raw.split() if c}
+    if not caps or not caps.issubset(ALLOWED_SYSTEMD_CAPS):
+        errors.append(
+            f"[Gate 3 systemd] CapabilityBoundingSet={caps_raw!r} must be a non-empty subset of {sorted(ALLOWED_SYSTEMD_CAPS)}"
+        )
+    if kv.get("User") in (None, "", "root"):
+        errors.append("[Gate 3 systemd] Service must run as non-root User")
+    return errors
+
+
+def extract_ffi_symbols(header_path: Path) -> List[str]:
+    text = header_path.read_text(encoding="utf-8")
+    # Match function declarations marked with FLX_API across single or multiple lines.
+    pattern = re.compile(r"FLX_API\s+[\w\s\*]+?\b(flx_[a-z0-9_]+)\s*\(", re.MULTILINE)
+    return sorted(set(pattern.findall(text)))
+
+
+def check_ffi_and_licenses(repo_root: Path) -> List[str]:
+    header = repo_root / "packaging/ffi/flx_core.h"
+    if not header.exists():
+        return ["[Gate 4 FFI] Missing packaging/ffi/flx_core.h"]
+    errors: List[str] = []
+    header_text = header.read_text(encoding="utf-8")
+    if "SPDX-License-Identifier: Apache-2.0" not in header_text:
+        errors.append("[Gate 4 FFI] packaging/ffi/flx_core.h missing Apache-2.0 SPDX header")
+
+    symbols = extract_ffi_symbols(header)
+    if len(symbols) < 7:
+        errors.append(f"[Gate 4 FFI] Expected >= 7 FLX_API symbols in flx_core.h, found {symbols}")
+        return errors
+
+    for rel in FFI_BRIDGE_FILES:
+        path = repo_root / rel
+        if not path.exists():
+            errors.append(f"[Gate 4 FFI] Missing bridge file: {rel}")
+            continue
+        content = path.read_text(encoding="utf-8")
+        for sym in symbols:
+            if sym not in content:
+                errors.append(f"[Gate 4 FFI] Symbol '{sym}' missing in {rel}")
+
+    for path in iter_owned_files(repo_root):
+        try:
+            content = path.read_text(encoding="utf-8")
+        except UnicodeDecodeError:
+            continue
+        if COPYLEFT_DECL_RE.search(content):
+            errors.append(f"[Gate 4 License] Disallowed copyleft declaration in {path.relative_to(repo_root)}")
+    return errors
+
+
+def check_theme_tokens(repo_root: Path) -> List[str]:
+    tokens_file = repo_root / "design/tokens/tokens.json"
+    if not tokens_file.exists():
+        return ["[Gate 5 Theme] Missing design/tokens/tokens.json"]
+    data = json.loads(tokens_file.read_text(encoding="utf-8"))
+    colors = data["shared"]["color"]
+    expected_hexes: Set[str] = set()
+    for mode in ("light", "dark"):
+        for key in TOKEN_KEYS_TO_MATCH:
+            val = colors[mode][key].upper()
+            expected_hexes.add(val)
+            expected_hexes.add(val.lstrip("#"))
+
+    errors: List[str] = []
+    for rel in THEME_FILES:
+        path = repo_root / rel
+        if not path.exists():
+            errors.append(f"[Gate 5 Theme] Missing theme file: {rel}")
+            continue
+        content = path.read_text(encoding="utf-8")
+        upper = content.upper()
+        for tid in REQUIRED_THEME_IDS:
+            if f'"{tid}"' not in content and f"'{tid}'" not in content:
+                errors.append(f"[Gate 5 Theme] Theme ID '{tid}' missing in {rel}")
+        for mode in ("light", "dark"):
+            for key in TOKEN_KEYS_TO_MATCH:
+                hex_val = colors[mode][key].upper()
+                bare = hex_val.lstrip("#")
+                if hex_val not in upper and f"0XFF{bare}" not in upper and f"0X{bare}" not in upper:
+                    errors.append(
+                        f"[Gate 5 Theme] Token {mode}.{key} ({hex_val}) missing in {rel}"
+                    )
+    return errors
+
+
+def check_lines_shell_and_docker(repo_root: Path) -> List[str]:
+    errors: List[str] = []
+    for path in iter_owned_files(repo_root):
+        try:
+            lines = path.read_text(encoding="utf-8").splitlines()
+        except UnicodeDecodeError:
+            continue
+        if len(lines) > MAX_LINES:
+            errors.append(
+                f"[Gate 6 LineCap] {path.relative_to(repo_root)} has {len(lines)} lines (max {MAX_LINES})"
+            )
+        if path.suffix == ".sh":
+            proc = subprocess.run(
+                ["bash", "-n", str(path)],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            if proc.returncode != 0:
+                errors.append(
+                    f"[Gate 6 Shell] bash -n failed for {path.relative_to(repo_root)}: {proc.stderr.strip()}"
+                )
+
+    dockerfile = repo_root / "packaging/routeros-oci/Dockerfile"
+    if not dockerfile.exists():
+        errors.append("[Gate 6 Docker] Missing packaging/routeros-oci/Dockerfile")
+    else:
+        from_lines = [
+            ln.strip()
+            for ln in dockerfile.read_text(encoding="utf-8").splitlines()
+            if ln.strip().upper().startswith("FROM ")
+        ]
+        if not from_lines or from_lines[-1].lower() != "from scratch":
+            errors.append(
+                f"[Gate 6 Docker] Dockerfile final stage must be 'FROM scratch' (got {from_lines[-1:]!r})"
+            )
+    return errors
+
+
+def run_all_checks(repo_root: Path) -> List[str]:
+    errors: List[str] = []
+    errors.extend(check_zero_emoji(repo_root))
+    errors.extend(check_android_permissions(repo_root))
+    errors.extend(check_linux_systemd(repo_root))
+    errors.extend(check_ffi_and_licenses(repo_root))
+    errors.extend(check_theme_tokens(repo_root))
+    errors.extend(check_lines_shell_and_docker(repo_root))
+    return errors
+
+
+def copy_repo_subset(src_root: Path, dst_root: Path) -> None:
+    for rel in (*OWNED_ROOTS, "design/tokens"):
+        src = src_root / rel
+        dst = dst_root / rel
+        if src.exists():
+            shutil.copytree(src, dst, dirs_exist_ok=True)
+
+
+def run_selftest(repo_root: Path) -> int:
+    mutations = [
+        ("illegal_android_permission", _mutate_android_permission),
+        ("missing_systemd_no_new_privs", _mutate_systemd),
+        ("injected_cartoon_emoji", _mutate_emoji),
+        ("missing_ffi_symbol", _mutate_ffi_symbol),
+        ("non_scratch_dockerfile", _mutate_dockerfile),
+    ]
+    for name, mutator in mutations:
+        with tempfile.TemporaryDirectory(prefix=f"flx-selftest-{name}-") as tmp:
+            sandbox = Path(tmp)
+            copy_repo_subset(repo_root, sandbox)
+            mutator(sandbox)
+            errs = run_all_checks(sandbox)
+            if not errs:
+                print(f"FAIL selftest: mutation '{name}' was NOT caught!", file=sys.stderr)
+                return 1
+            print(f"PASS selftest mutation '{name}': caught ({errs[0]})")
+    print(f"PASS verify-platform-shells.py --selftest ({len(mutations)}/5 negative mutations caught)")
+    return 0
+
+
+def _mutate_android_permission(root: Path) -> None:
+    p = root / "clients/android/app/src/main/AndroidManifest.xml"
+    text = p.read_text(encoding="utf-8")
+    injected = '    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />\n'
+    p.write_text(text.replace("</manifest>", injected + "</manifest>"), encoding="utf-8")
+
+
+def _mutate_systemd(root: Path) -> None:
+    p = root / "clients/linux/systemd/flx-daemon.service"
+    text = p.read_text(encoding="utf-8")
+    p.write_text(text.replace("NoNewPrivileges=true", "NoNewPrivileges=false"), encoding="utf-8")
+
+
+def _mutate_emoji(root: Path) -> None:
+    p = root / "clients/ios/Sources/FlxIosCore/FlxThemeTokens.swift"
+    p.write_text(p.read_text(encoding="utf-8") + "\n// injected: \U0001F680\n", encoding="utf-8")
+
+
+def _mutate_ffi_symbol(root: Path) -> None:
+    p = root / "clients/windows/FlxService/FlxCoreNative.cs"
+    text = p.read_text(encoding="utf-8")
+    p.write_text(text.replace("flx_tunnel_start_with_fd", "flx_removed_symbol"), encoding="utf-8")
+
+
+def _mutate_dockerfile(root: Path) -> None:
+    p = root / "packaging/routeros-oci/Dockerfile"
+    text = p.read_text(encoding="utf-8")
+    p.write_text(text.replace("FROM scratch", "FROM ubuntu:24.04"), encoding="utf-8")
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="flx Wave 3 platform shell & packaging gate")
+    parser.add_argument("--check", action="store_true", help="Run all 6 positive verification gates")
+    parser.add_argument("--selftest", action="store_true", help="Run 5 negative-control mutation tests")
+    args = parser.parse_args()
+
+    repo_root = Path(__file__).resolve().parents[2]
+    if not args.check and not args.selftest:
+        args.check = True
+
+    if args.check:
+        errors = run_all_checks(repo_root)
+        if errors:
+            for err in errors:
+                print(f"FAIL: {err}", file=sys.stderr)
+            return 1
+        file_count = sum(1 for _ in iter_owned_files(repo_root))
+        symbols = extract_ffi_symbols(repo_root / "packaging/ffi/flx_core.h")
+        print(
+            f"PASS verify-platform-shells.py --check "
+            f"({file_count} files verified, {len(symbols)} FFI symbols aligned across all bridges, "
+            f"6 themes aligned, Android/systemd/Docker/Emoji/LineCap clean)"
+        )
+
+    if args.selftest:
+        return run_selftest(repo_root)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
