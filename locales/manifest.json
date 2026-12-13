@@ -1,0 +1,2225 @@
+{
+  "schema_version": 1,
+  "default_locale": "en",
+  "source_pack": "locales/en.json",
+  "tiers": {
+    "builtin": "Compiled into the binary via include_str! (en, zh-Hans)",
+    "external_pack": "Pre-translated Tier-2 JSON packs under locales/ (24 major global languages)",
+    "on_demand": "Indexed in the 200-locale registry; scaffoldable or AI/community-generated on demand with explicit BCP-47 fallback"
+  },
+  "locales": [
+    {
+      "code": "aa",
+      "endonym": "Qafaraf",
+      "english_name": "Afar",
+      "dir": "ltr",
+      "fallback": [
+        "en"
+      ],
+      "tier": "on_demand",
+      "pack_file": null
+    },
+    {
+      "code": "ab",
+      "endonym": "Аҧсуа",
+      "english_name": "Abkhazian",
+      "dir": "ltr",
+      "fallback": [
+        "en"
+      ],
+      "tier": "on_demand",
+      "pack_file": null
+    },
+    {
+      "code": "ae",
+      "endonym": "Avesta",
+      "english_name": "Avestan",
+      "dir": "rtl",
+      "fallback": [
+        "en"
+      ],
+      "tier": "on_demand",
+      "pack_file": null
+    },
+    {
+      "code": "af",
+      "endonym": "Afrikaans",
+      "english_name": "Afrikaans",
+      "dir": "ltr",
+      "fallback": [
+        "en"
+      ],
+      "tier": "on_demand",
+      "pack_file": null
+    },
+    {
+      "code": "ak",
+      "endonym": "Akan",
+      "english_name": "Akan",
+      "dir": "ltr",
+      "fallback": [
+        "en"
+      ],
+      "tier": "on_demand",
+      "pack_file": null
+    },
+    {
+      "code": "am",
+      "endonym": "አማርኛ",
+      "english_name": "Amharic",
+      "dir": "ltr",
+      "fallback": [
+        "en"
+      ],
+      "tier": "on_demand",
+      "pack_file": null
+    },
+    {
+      "code": "an",
+      "endonym": "Aragonés",
+      "english_name": "Aragonese",
+      "dir": "ltr",
+      "fallback": [
+        "en"
+      ],
+      "tier": "on_demand",
+      "pack_file": null
+    },
+    {
+      "code": "ar",
+      "endonym": "العربية",
+      "english_name": "Arabic",
+      "dir": "rtl",
+      "fallback": [
+        "en"
+      ],
+      "tier": "external_pack",
+      "pack_file": "locales/ar.json"
+    },
+    {
+      "code": "ar-EG",
+      "endonym": "العربية (مصر)",
+      "english_name": "Arabic (Egypt)",
+      "dir": "rtl",
+      "fallback": [
+        "ar",
+        "en"
+      ],
+      "tier": "on_demand",
+      "pack_file": null
+    },
+    {
+      "code": "ar-SA",
+      "endonym": "العربية (السعودية)",
+      "english_name": "Arabic (Saudi Arabia)",
+      "dir": "rtl",
+      "fallback": [
+        "ar",
+        "en"
+      ],
+      "tier": "on_demand",
+      "pack_file": null
+    },
+    {
+      "code": "as",
+      "endonym": "অসমীয়া",
+      "english_name": "Assamese",
+      "dir": "ltr",
+      "fallback": [
+        "en"
+      ],
+      "tier": "on_demand",
+      "pack_file": null
+    },
+    {
+      "code": "av",
+      "endonym": "Авар",
+      "english_name": "Avaric",
+      "dir": "ltr",
+      "fallback": [
+        "en"
+      ],
+      "tier": "on_demand",
+      "pack_file": null
+    },
+    {
+      "code": "ay",
+      "endonym": "Aymar aru",
+      "english_name": "Aymara",
+      "dir": "ltr",
+      "fallback": [
+        "en"
+      ],
+      "tier": "on_demand",
+      "pack_file": null
+    },
+    {
+      "code": "az",
+      "endonym": "Azərbaycanca",
+      "english_name": "Azerbaijani",
+      "dir": "ltr",
+      "fallback": [
+        "en"
+      ],
+      "tier": "on_demand",
+      "pack_file": null
+    },
+    {
+      "code": "ba",
+      "endonym": "Башҡортса",
+      "english_name": "Bashkir",
+      "dir": "ltr",
+      "fallback": [
+        "en"
+      ],
+      "tier": "on_demand",
+      "pack_file": null
+    },
+    {
+      "code": "be",
+      "endonym": "Беларуская",
+      "english_name": "Belarusian",
+      "dir": "ltr",
+      "fallback": [
+        "en"
+      ],
+      "tier": "on_demand",
+      "pack_file": null
+    },
+    {
+      "code": "bg",
+      "endonym": "Български",
+      "english_name": "Bulgarian",
+      "dir": "ltr",
+      "fallback": [
+        "en"
+      ],
+      "tier": "on_demand",
+      "pack_file": null
+    },
+    {
+      "code": "bh",
+      "endonym": "भोजपुरी",
+      "english_name": "Bihari",
+      "dir": "ltr",
+      "fallback": [
+        "en"
+      ],
+      "tier": "on_demand",
+      "pack_file": null
+    },
+    {
+      "code": "bi",
+      "endonym": "Bislama",
+      "english_name": "Bislama",
+      "dir": "ltr",
+      "fallback": [
+        "en"
+      ],
+      "tier": "on_demand",
+      "pack_file": null
+    },
+    {
+      "code": "bm",
+      "endonym": "Bamanankan",
+      "english_name": "Bambara",
+      "dir": "ltr",
+      "fallback": [
+        "en"
+      ],
+      "tier": "on_demand",
+      "pack_file": null
+    },
+    {
+      "code": "bn",
+      "endonym": "বাংলা",
+      "english_name": "Bengali",
+      "dir": "ltr",
+      "fallback": [
+        "en"
+      ],
+      "tier": "external_pack",
+      "pack_file": "locales/bn.json"
+    },
+    {
+      "code": "bo",
+      "endonym": "བོད་ཡིག",
+      "english_name": "Tibetan",
+      "dir": "ltr",
+      "fallback": [
+        "en"
+      ],
+      "tier": "on_demand",
+      "pack_file": null
+    },
+    {
+      "code": "br",
+      "endonym": "Brezhoneg",
+      "english_name": "Breton",
+      "dir": "ltr",
+      "fallback": [
+        "en"
+      ],
+      "tier": "on_demand",
+      "pack_file": null
+    },
+    {
+      "code": "bs",
+      "endonym": "Bosanski",
+      "english_name": "Bosnian",
+      "dir": "ltr",
+      "fallback": [
+        "en"
+      ],
+      "tier": "on_demand",
+      "pack_file": null
+    },
+    {
+      "code": "ca",
+      "endonym": "Català",
+      "english_name": "Catalan",
+      "dir": "ltr",
+      "fallback": [
+        "en"
+      ],
+      "tier": "on_demand",
+      "pack_file": null
+    },
+    {
+      "code": "ce",
+      "endonym": "Нохчийн",
+      "english_name": "Chechen",
+      "dir": "ltr",
+      "fallback": [
+        "en"
+      ],
+      "tier": "on_demand",
+      "pack_file": null
+    },
+    {
+      "code": "ch",
+      "endonym": "Chamoru",
+      "english_name": "Chamorro",
+      "dir": "ltr",
+      "fallback": [
+        "en"
+      ],
+      "tier": "on_demand",
+      "pack_file": null
+    },
+    {
+      "code": "co",
+      "endonym": "Corsu",
+      "english_name": "Corsican",
+      "dir": "ltr",
+      "fallback": [
+        "en"
+      ],
+      "tier": "on_demand",
+      "pack_file": null
+    },
+    {
+      "code": "cr",
+      "endonym": "ᓀᐦᐃᔭᐍᐏᐣ",
+      "english_name": "Cree",
+      "dir": "ltr",
+      "fallback": [
+        "en"
+      ],
+      "tier": "on_demand",
+      "pack_file": null
+    },
+    {
+      "code": "cs",
+      "endonym": "Čeština",
+      "english_name": "Czech",
+      "dir": "ltr",
+      "fallback": [
+        "en"
+      ],
+      "tier": "on_demand",
+      "pack_file": null
+    },
+    {
+      "code": "cu",
+      "endonym": "Словѣньскъ",
+      "english_name": "Church Slavic",
+      "dir": "ltr",
+      "fallback": [
+        "en"
+      ],
+      "tier": "on_demand",
+      "pack_file": null
+    },
+    {
+      "code": "cv",
+      "endonym": "Чӑвашла",
+      "english_name": "Chuvash",
+      "dir": "ltr",
+      "fallback": [
+        "en"
+      ],
+      "tier": "on_demand",
+      "pack_file": null
+    },
+    {
+      "code": "cy",
+      "endonym": "Cymraeg",
+      "english_name": "Welsh",
+      "dir": "ltr",
+      "fallback": [
+        "en"
+      ],
+      "tier": "on_demand",
+      "pack_file": null
+    },
+    {
+      "code": "da",
+      "endonym": "Dansk",
+      "english_name": "Danish",
+      "dir": "ltr",
+      "fallback": [
+        "en"
+      ],
+      "tier": "on_demand",
+      "pack_file": null
+    },
+    {
+      "code": "de",
+      "endonym": "Deutsch",
+      "english_name": "German",
+      "dir": "ltr",
+      "fallback": [
+        "en"
+      ],
+      "tier": "external_pack",
+      "pack_file": "locales/de.json"
+    },
+    {
+      "code": "de-AT",
+      "endonym": "Deutsch (Österreich)",
+      "english_name": "German (Austria)",
+      "dir": "ltr",
+      "fallback": [
+        "de",
+        "en"
+      ],
+      "tier": "on_demand",
+      "pack_file": null
+    },
+    {
+      "code": "de-CH",
+      "endonym": "Deutsch (Schweiz)",
+      "english_name": "German (Switzerland)",
+      "dir": "ltr",
+      "fallback": [
+        "de",
+        "en"
+      ],
+      "tier": "on_demand",
+      "pack_file": null
+    },
+    {
+      "code": "dv",
+      "endonym": "ދިވެހި",
+      "english_name": "Divehi",
+      "dir": "rtl",
+      "fallback": [
+        "en"
+      ],
+      "tier": "on_demand",
+      "pack_file": null
+    },
+    {
+      "code": "dz",
+      "endonym": "རྫོང་ཁ",
+      "english_name": "Dzongkha",
+      "dir": "ltr",
+      "fallback": [
+        "en"
+      ],
+      "tier": "on_demand",
+      "pack_file": null
+    },
+    {
+      "code": "ee",
+      "endonym": "Eʋegbe",
+      "english_name": "Ewe",
+      "dir": "ltr",
+      "fallback": [
+        "en"
+      ],
+      "tier": "on_demand",
+      "pack_file": null
+    },
+    {
+      "code": "el",
+      "endonym": "Ελληνικά",
+      "english_name": "Greek",
+      "dir": "ltr",
+      "fallback": [
+        "en"
+      ],
+      "tier": "on_demand",
+      "pack_file": null
+    },
+    {
+      "code": "en",
+      "endonym": "English",
+      "english_name": "English",
+      "dir": "ltr",
+      "fallback": [],
+      "tier": "builtin",
+      "pack_file": "locales/en.json"
+    },
+    {
+      "code": "en-GB",
+      "endonym": "English (UK)",
+      "english_name": "English (United Kingdom)",
+      "dir": "ltr",
+      "fallback": [
+        "en"
+      ],
+      "tier": "on_demand",
+      "pack_file": null
+    },
+    {
+      "code": "en-US",
+      "endonym": "English (US)",
+      "english_name": "English (United States)",
+      "dir": "ltr",
+      "fallback": [
+        "en"
+      ],
+      "tier": "on_demand",
+      "pack_file": null
+    },
+    {
+      "code": "eo",
+      "endonym": "Esperanto",
+      "english_name": "Esperanto",
+      "dir": "ltr",
+      "fallback": [
+        "en"
+      ],
+      "tier": "on_demand",
+      "pack_file": null
+    },
+    {
+      "code": "es",
+      "endonym": "Español",
+      "english_name": "Spanish",
+      "dir": "ltr",
+      "fallback": [
+        "en"
+      ],
+      "tier": "external_pack",
+      "pack_file": "locales/es.json"
+    },
+    {
+      "code": "es-419",
+      "endonym": "Español (Latinoamérica)",
+      "english_name": "Spanish (Latin America)",
+      "dir": "ltr",
+      "fallback": [
+        "es",
+        "en"
+      ],
+      "tier": "on_demand",
+      "pack_file": null
+    },
+    {
+      "code": "es-MX",
+      "endonym": "Español (México)",
+      "english_name": "Spanish (Mexico)",
+      "dir": "ltr",
+      "fallback": [
+        "es",
+        "en"
+      ],
+      "tier": "on_demand",
+      "pack_file": null
+    },
+    {
+      "code": "et",
+      "endonym": "Eesti",
+      "english_name": "Estonian",
+      "dir": "ltr",
+      "fallback": [
+        "en"
+      ],
+      "tier": "on_demand",
+      "pack_file": null
+    },
+    {
+      "code": "eu",
+      "endonym": "Euskara",
+      "english_name": "Basque",
+      "dir": "ltr",
+      "fallback": [
+        "en"
+      ],
+      "tier": "on_demand",
+      "pack_file": null
+    },
+    {
+      "code": "fa",
+      "endonym": "فارسی",
+      "english_name": "Persian",
+      "dir": "rtl",
+      "fallback": [
+        "en"
+      ],
+      "tier": "external_pack",
+      "pack_file": "locales/fa.json"
+    },
+    {
+      "code": "ff",
+      "endonym": "Fulfulde",
+      "english_name": "Fulah",
+      "dir": "ltr",
+      "fallback": [
+        "en"
+      ],
+      "tier": "on_demand",
+      "pack_file": null
+    },
+    {
+      "code": "fi",
+      "endonym": "Suomi",
+      "english_name": "Finnish",
+      "dir": "ltr",
+      "fallback": [
+        "en"
+      ],
+      "tier": "on_demand",
+      "pack_file": null
+    },
+    {
+      "code": "fj",
+      "endonym": "Vosa Vakaviti",
+      "english_name": "Fijian",
+      "dir": "ltr",
+      "fallback": [
+        "en"
+      ],
+      "tier": "on_demand",
+      "pack_file": null
+    },
+    {
+      "code": "fo",
+      "endonym": "Føroyskt",
+      "english_name": "Faroese",
+      "dir": "ltr",
+      "fallback": [
+        "en"
+      ],
+      "tier": "on_demand",
+      "pack_file": null
+    },
+    {
+      "code": "fr",
+      "endonym": "Français",
+      "english_name": "French",
+      "dir": "ltr",
+      "fallback": [
+        "en"
+      ],
+      "tier": "external_pack",
+      "pack_file": "locales/fr.json"
+    },
+    {
+      "code": "fr-CA",
+      "endonym": "Français (Canada)",
+      "english_name": "French (Canada)",
+      "dir": "ltr",
+      "fallback": [
+        "fr",
+        "en"
+      ],
+      "tier": "on_demand",
+      "pack_file": null
+    },
+    {
+      "code": "fy",
+      "endonym": "Frysk",
+      "english_name": "Western Frisian",
+      "dir": "ltr",
+      "fallback": [
+        "en"
+      ],
+      "tier": "on_demand",
+      "pack_file": null
+    },
+    {
+      "code": "ga",
+      "endonym": "Gaeilge",
+      "english_name": "Irish",
+      "dir": "ltr",
+      "fallback": [
+        "en"
+      ],
+      "tier": "on_demand",
+      "pack_file": null
+    },
+    {
+      "code": "gd",
+      "endonym": "Gàidhlig",
+      "english_name": "Scottish Gaelic",
+      "dir": "ltr",
+      "fallback": [
+        "en"
+      ],
+      "tier": "on_demand",
+      "pack_file": null
+    },
+    {
+      "code": "gl",
+      "endonym": "Galego",
+      "english_name": "Galician",
+      "dir": "ltr",
+      "fallback": [
+        "en"
+      ],
+      "tier": "on_demand",
+      "pack_file": null
+    },
+    {
+      "code": "gn",
+      "endonym": "Avañe'ẽ",
+      "english_name": "Guarani",
+      "dir": "ltr",
+      "fallback": [
+        "en"
+      ],
+      "tier": "on_demand",
+      "pack_file": null
+    },
+    {
+      "code": "gu",
+      "endonym": "ગુજરાતી",
+      "english_name": "Gujarati",
+      "dir": "ltr",
+      "fallback": [
+        "en"
+      ],
+      "tier": "on_demand",
+      "pack_file": null
+    },
+    {
+      "code": "gv",
+      "endonym": "Gaelg",
+      "english_name": "Manx",
+      "dir": "ltr",
+      "fallback": [
+        "en"
+      ],
+      "tier": "on_demand",
+      "pack_file": null
+    },
+    {
+      "code": "ha",
+      "endonym": "Hausa",
+      "english_name": "Hausa",
+      "dir": "ltr",
+      "fallback": [
+        "en"
+      ],
+      "tier": "on_demand",
+      "pack_file": null
+    },
+    {
+      "code": "he",
+      "endonym": "עברית",
+      "english_name": "Hebrew",
+      "dir": "rtl",
+      "fallback": [
+        "en"
+      ],
+      "tier": "external_pack",
+      "pack_file": "locales/he.json"
+    },
+    {
+      "code": "hi",
+      "endonym": "हिन्दी",
+      "english_name": "Hindi",
+      "dir": "ltr",
+      "fallback": [
+        "en"
+      ],
+      "tier": "external_pack",
+      "pack_file": "locales/hi.json"
+    },
+    {
+      "code": "ho",
+      "endonym": "Hiri Motu",
+      "english_name": "Hiri Motu",
+      "dir": "ltr",
+      "fallback": [
+        "en"
+      ],
+      "tier": "on_demand",
+      "pack_file": null
+    },
+    {
+      "code": "hr",
+      "endonym": "Hrvatski",
+      "english_name": "Croatian",
+      "dir": "ltr",
+      "fallback": [
+        "en"
+      ],
+      "tier": "on_demand",
+      "pack_file": null
+    },
+    {
+      "code": "ht",
+      "endonym": "Kreyòl ayisyen",
+      "english_name": "Haitian",
+      "dir": "ltr",
+      "fallback": [
+        "en"
+      ],
+      "tier": "on_demand",
+      "pack_file": null
+    },
+    {
+      "code": "hu",
+      "endonym": "Magyar",
+      "english_name": "Hungarian",
+      "dir": "ltr",
+      "fallback": [
+        "en"
+      ],
+      "tier": "on_demand",
+      "pack_file": null
+    },
+    {
+      "code": "hy",
+      "endonym": "Հայերեն",
+      "english_name": "Armenian",
+      "dir": "ltr",
+      "fallback": [
+        "en"
+      ],
+      "tier": "on_demand",
+      "pack_file": null
+    },
+    {
+      "code": "hz",
+      "endonym": "Otjiherero",
+      "english_name": "Herero",
+      "dir": "ltr",
+      "fallback": [
+        "en"
+      ],
+      "tier": "on_demand",
+      "pack_file": null
+    },
+    {
+      "code": "ia",
+      "endonym": "Interlingua",
+      "english_name": "Interlingua",
+      "dir": "ltr",
+      "fallback": [
+        "en"
+      ],
+      "tier": "on_demand",
+      "pack_file": null
+    },
+    {
+      "code": "id",
+      "endonym": "Bahasa Indonesia",
+      "english_name": "Indonesian",
+      "dir": "ltr",
+      "fallback": [
+        "en"
+      ],
+      "tier": "external_pack",
+      "pack_file": "locales/id.json"
+    },
+    {
+      "code": "ie",
+      "endonym": "Interlingue",
+      "english_name": "Interlingue",
+      "dir": "ltr",
+      "fallback": [
+        "en"
+      ],
+      "tier": "on_demand",
+      "pack_file": null
+    },
+    {
+      "code": "ig",
+      "endonym": "Asụsụ Igbo",
+      "english_name": "Igbo",
+      "dir": "ltr",
+      "fallback": [
+        "en"
+      ],
+      "tier": "on_demand",
+      "pack_file": null
+    },
+    {
+      "code": "ii",
+      "endonym": "ꆈꌠ꒿",
+      "english_name": "Sichuan Yi",
+      "dir": "ltr",
+      "fallback": [
+        "en"
+      ],
+      "tier": "on_demand",
+      "pack_file": null
+    },
+    {
+      "code": "ik",
+      "endonym": "Iñupiaq",
+      "english_name": "Inupiaq",
+      "dir": "ltr",
+      "fallback": [
+        "en"
+      ],
+      "tier": "on_demand",
+      "pack_file": null
+    },
+    {
+      "code": "io",
+      "endonym": "Ido",
+      "english_name": "Ido",
+      "dir": "ltr",
+      "fallback": [
+        "en"
+      ],
+      "tier": "on_demand",
+      "pack_file": null
+    },
+    {
+      "code": "is",
+      "endonym": "Íslenska",
+      "english_name": "Icelandic",
+      "dir": "ltr",
+      "fallback": [
+        "en"
+      ],
+      "tier": "on_demand",
+      "pack_file": null
+    },
+    {
+      "code": "it",
+      "endonym": "Italiano",
+      "english_name": "Italian",
+      "dir": "ltr",
+      "fallback": [
+        "en"
+      ],
+      "tier": "external_pack",
+      "pack_file": "locales/it.json"
+    },
+    {
+      "code": "iu",
+      "endonym": "ᐃᓄᒃᑎᑐᑦ",
+      "english_name": "Inuktitut",
+      "dir": "ltr",
+      "fallback": [
+        "en"
+      ],
+      "tier": "on_demand",
+      "pack_file": null
+    },
+    {
+      "code": "ja",
+      "endonym": "日本語",
+      "english_name": "Japanese",
+      "dir": "ltr",
+      "fallback": [
+        "en"
+      ],
+      "tier": "external_pack",
+      "pack_file": "locales/ja.json"
+    },
+    {
+      "code": "jv",
+      "endonym": "Basa Jawa",
+      "english_name": "Javanese",
+      "dir": "ltr",
+      "fallback": [
+        "en"
+      ],
+      "tier": "on_demand",
+      "pack_file": null
+    },
+    {
+      "code": "ka",
+      "endonym": "ქართული",
+      "english_name": "Georgian",
+      "dir": "ltr",
+      "fallback": [
+        "en"
+      ],
+      "tier": "on_demand",
+      "pack_file": null
+    },
+    {
+      "code": "kg",
+      "endonym": "Kikongo",
+      "english_name": "Kongo",
+      "dir": "ltr",
+      "fallback": [
+        "en"
+      ],
+      "tier": "on_demand",
+      "pack_file": null
+    },
+    {
+      "code": "ki",
+      "endonym": "Gĩkũyũ",
+      "english_name": "Kikuyu",
+      "dir": "ltr",
+      "fallback": [
+        "en"
+      ],
+      "tier": "on_demand",
+      "pack_file": null
+    },
+    {
+      "code": "kj",
+      "endonym": "Kuanyama",
+      "english_name": "Kuanyama",
+      "dir": "ltr",
+      "fallback": [
+        "en"
+      ],
+      "tier": "on_demand",
+      "pack_file": null
+    },
+    {
+      "code": "kk",
+      "endonym": "Қазақша",
+      "english_name": "Kazakh",
+      "dir": "ltr",
+      "fallback": [
+        "en"
+      ],
+      "tier": "on_demand",
+      "pack_file": null
+    },
+    {
+      "code": "kl",
+      "endonym": "Kalaallisut",
+      "english_name": "Kalaallisut",
+      "dir": "ltr",
+      "fallback": [
+        "en"
+      ],
+      "tier": "on_demand",
+      "pack_file": null
+    },
+    {
+      "code": "km",
+      "endonym": "ខ្មែរ",
+      "english_name": "Khmer",
+      "dir": "ltr",
+      "fallback": [
+        "en"
+      ],
+      "tier": "on_demand",
+      "pack_file": null
+    },
+    {
+      "code": "kn",
+      "endonym": "ಕನ್ನಡ",
+      "english_name": "Kannada",
+      "dir": "ltr",
+      "fallback": [
+        "en"
+      ],
+      "tier": "on_demand",
+      "pack_file": null
+    },
+    {
+      "code": "ko",
+      "endonym": "한국어",
+      "english_name": "Korean",
+      "dir": "ltr",
+      "fallback": [
+        "en"
+      ],
+      "tier": "external_pack",
+      "pack_file": "locales/ko.json"
+    },
+    {
+      "code": "kr",
+      "endonym": "Kanuri",
+      "english_name": "Kanuri",
+      "dir": "ltr",
+      "fallback": [
+        "en"
+      ],
+      "tier": "on_demand",
+      "pack_file": null
+    },
+    {
+      "code": "ks",
+      "endonym": "कॉशुर",
+      "english_name": "Kashmiri",
+      "dir": "rtl",
+      "fallback": [
+        "en"
+      ],
+      "tier": "on_demand",
+      "pack_file": null
+    },
+    {
+      "code": "ku",
+      "endonym": "Kurdî",
+      "english_name": "Kurdish",
+      "dir": "ltr",
+      "fallback": [
+        "en"
+      ],
+      "tier": "on_demand",
+      "pack_file": null
+    },
+    {
+      "code": "kv",
+      "endonym": "Коми",
+      "english_name": "Komi",
+      "dir": "ltr",
+      "fallback": [
+        "en"
+      ],
+      "tier": "on_demand",
+      "pack_file": null
+    },
+    {
+      "code": "kw",
+      "endonym": "Kernewek",
+      "english_name": "Cornish",
+      "dir": "ltr",
+      "fallback": [
+        "en"
+      ],
+      "tier": "on_demand",
+      "pack_file": null
+    },
+    {
+      "code": "ky",
+      "endonym": "Кыргызча",
+      "english_name": "Kyrgyz",
+      "dir": "ltr",
+      "fallback": [
+        "en"
+      ],
+      "tier": "on_demand",
+      "pack_file": null
+    },
+    {
+      "code": "la",
+      "endonym": "Latina",
+      "english_name": "Latin",
+      "dir": "ltr",
+      "fallback": [
+        "en"
+      ],
+      "tier": "on_demand",
+      "pack_file": null
+    },
+    {
+      "code": "lb",
+      "endonym": "Lëtzebuergesch",
+      "english_name": "Luxembourgish",
+      "dir": "ltr",
+      "fallback": [
+        "en"
+      ],
+      "tier": "on_demand",
+      "pack_file": null
+    },
+    {
+      "code": "lg",
+      "endonym": "Luganda",
+      "english_name": "Ganda",
+      "dir": "ltr",
+      "fallback": [
+        "en"
+      ],
+      "tier": "on_demand",
+      "pack_file": null
+    },
+    {
+      "code": "li",
+      "endonym": "Limburgs",
+      "english_name": "Limburgan",
+      "dir": "ltr",
+      "fallback": [
+        "en"
+      ],
+      "tier": "on_demand",
+      "pack_file": null
+    },
+    {
+      "code": "ln",
+      "endonym": "Lingála",
+      "english_name": "Lingala",
+      "dir": "ltr",
+      "fallback": [
+        "en"
+      ],
+      "tier": "on_demand",
+      "pack_file": null
+    },
+    {
+      "code": "lo",
+      "endonym": "ລາວ",
+      "english_name": "Lao",
+      "dir": "ltr",
+      "fallback": [
+        "en"
+      ],
+      "tier": "on_demand",
+      "pack_file": null
+    },
+    {
+      "code": "lt",
+      "endonym": "Lietuvių",
+      "english_name": "Lithuanian",
+      "dir": "ltr",
+      "fallback": [
+        "en"
+      ],
+      "tier": "on_demand",
+      "pack_file": null
+    },
+    {
+      "code": "lu",
+      "endonym": "Tshiluba",
+      "english_name": "Luba-Katanga",
+      "dir": "ltr",
+      "fallback": [
+        "en"
+      ],
+      "tier": "on_demand",
+      "pack_file": null
+    },
+    {
+      "code": "lv",
+      "endonym": "Latviešu",
+      "english_name": "Latvian",
+      "dir": "ltr",
+      "fallback": [
+        "en"
+      ],
+      "tier": "on_demand",
+      "pack_file": null
+    },
+    {
+      "code": "mg",
+      "endonym": "Malagasy",
+      "english_name": "Malagasy",
+      "dir": "ltr",
+      "fallback": [
+        "en"
+      ],
+      "tier": "on_demand",
+      "pack_file": null
+    },
+    {
+      "code": "mh",
+      "endonym": "Kajin M̧ajeļ",
+      "english_name": "Marshallese",
+      "dir": "ltr",
+      "fallback": [
+        "en"
+      ],
+      "tier": "on_demand",
+      "pack_file": null
+    },
+    {
+      "code": "mi",
+      "endonym": "Te Reo Māori",
+      "english_name": "Maori",
+      "dir": "ltr",
+      "fallback": [
+        "en"
+      ],
+      "tier": "on_demand",
+      "pack_file": null
+    },
+    {
+      "code": "mk",
+      "endonym": "Македонски",
+      "english_name": "Macedonian",
+      "dir": "ltr",
+      "fallback": [
+        "en"
+      ],
+      "tier": "on_demand",
+      "pack_file": null
+    },
+    {
+      "code": "ml",
+      "endonym": "മലയാളം",
+      "english_name": "Malayalam",
+      "dir": "ltr",
+      "fallback": [
+        "en"
+      ],
+      "tier": "on_demand",
+      "pack_file": null
+    },
+    {
+      "code": "mn",
+      "endonym": "Монгол",
+      "english_name": "Mongolian",
+      "dir": "ltr",
+      "fallback": [
+        "en"
+      ],
+      "tier": "on_demand",
+      "pack_file": null
+    },
+    {
+      "code": "mr",
+      "endonym": "मराठी",
+      "english_name": "Marathi",
+      "dir": "ltr",
+      "fallback": [
+        "en"
+      ],
+      "tier": "on_demand",
+      "pack_file": null
+    },
+    {
+      "code": "ms",
+      "endonym": "Bahasa Melayu",
+      "english_name": "Malay",
+      "dir": "ltr",
+      "fallback": [
+        "en"
+      ],
+      "tier": "external_pack",
+      "pack_file": "locales/ms.json"
+    },
+    {
+      "code": "mt",
+      "endonym": "Malti",
+      "english_name": "Maltese",
+      "dir": "ltr",
+      "fallback": [
+        "en"
+      ],
+      "tier": "on_demand",
+      "pack_file": null
+    },
+    {
+      "code": "my",
+      "endonym": "မြန်မာဘာသာ",
+      "english_name": "Burmese",
+      "dir": "ltr",
+      "fallback": [
+        "en"
+      ],
+      "tier": "on_demand",
+      "pack_file": null
+    },
+    {
+      "code": "na",
+      "endonym": "Dorerin Naoero",
+      "english_name": "Nauru",
+      "dir": "ltr",
+      "fallback": [
+        "en"
+      ],
+      "tier": "on_demand",
+      "pack_file": null
+    },
+    {
+      "code": "nb",
+      "endonym": "Norsk bokmål",
+      "english_name": "Norwegian Bokmål",
+      "dir": "ltr",
+      "fallback": [
+        "no",
+        "en"
+      ],
+      "tier": "on_demand",
+      "pack_file": null
+    },
+    {
+      "code": "nd",
+      "endonym": "isiNdebele",
+      "english_name": "North Ndebele",
+      "dir": "ltr",
+      "fallback": [
+        "en"
+      ],
+      "tier": "on_demand",
+      "pack_file": null
+    },
+    {
+      "code": "ne",
+      "endonym": "नेपाली",
+      "english_name": "Nepali",
+      "dir": "ltr",
+      "fallback": [
+        "en"
+      ],
+      "tier": "on_demand",
+      "pack_file": null
+    },
+    {
+      "code": "ng",
+      "endonym": "Owambo",
+      "english_name": "Ndonga",
+      "dir": "ltr",
+      "fallback": [
+        "en"
+      ],
+      "tier": "on_demand",
+      "pack_file": null
+    },
+    {
+      "code": "nl",
+      "endonym": "Nederlands",
+      "english_name": "Dutch",
+      "dir": "ltr",
+      "fallback": [
+        "en"
+      ],
+      "tier": "external_pack",
+      "pack_file": "locales/nl.json"
+    },
+    {
+      "code": "nn",
+      "endonym": "Norsk nynorsk",
+      "english_name": "Norwegian Nynorsk",
+      "dir": "ltr",
+      "fallback": [
+        "no",
+        "en"
+      ],
+      "tier": "on_demand",
+      "pack_file": null
+    },
+    {
+      "code": "no",
+      "endonym": "Norsk",
+      "english_name": "Norwegian",
+      "dir": "ltr",
+      "fallback": [
+        "en"
+      ],
+      "tier": "on_demand",
+      "pack_file": null
+    },
+    {
+      "code": "nr",
+      "endonym": "isiNdebele",
+      "english_name": "South Ndebele",
+      "dir": "ltr",
+      "fallback": [
+        "en"
+      ],
+      "tier": "on_demand",
+      "pack_file": null
+    },
+    {
+      "code": "nv",
+      "endonym": "Diné bizaad",
+      "english_name": "Navajo",
+      "dir": "ltr",
+      "fallback": [
+        "en"
+      ],
+      "tier": "on_demand",
+      "pack_file": null
+    },
+    {
+      "code": "ny",
+      "endonym": "Chichewa",
+      "english_name": "Chichewa",
+      "dir": "ltr",
+      "fallback": [
+        "en"
+      ],
+      "tier": "on_demand",
+      "pack_file": null
+    },
+    {
+      "code": "oc",
+      "endonym": "Occitan",
+      "english_name": "Occitan",
+      "dir": "ltr",
+      "fallback": [
+        "en"
+      ],
+      "tier": "on_demand",
+      "pack_file": null
+    },
+    {
+      "code": "oj",
+      "endonym": "ᐊᓂᔑᓈᐯᒧᐎᓐ",
+      "english_name": "Ojibwa",
+      "dir": "ltr",
+      "fallback": [
+        "en"
+      ],
+      "tier": "on_demand",
+      "pack_file": null
+    },
+    {
+      "code": "om",
+      "endonym": "Afaan Oromoo",
+      "english_name": "Oromo",
+      "dir": "ltr",
+      "fallback": [
+        "en"
+      ],
+      "tier": "on_demand",
+      "pack_file": null
+    },
+    {
+      "code": "or",
+      "endonym": "ଓଡ଼ିଆ",
+      "english_name": "Oriya",
+      "dir": "ltr",
+      "fallback": [
+        "en"
+      ],
+      "tier": "on_demand",
+      "pack_file": null
+    },
+    {
+      "code": "os",
+      "endonym": "Ирон",
+      "english_name": "Ossetian",
+      "dir": "ltr",
+      "fallback": [
+        "en"
+      ],
+      "tier": "on_demand",
+      "pack_file": null
+    },
+    {
+      "code": "pa",
+      "endonym": "ਪੰਜਾਬੀ",
+      "english_name": "Punjabi",
+      "dir": "ltr",
+      "fallback": [
+        "en"
+      ],
+      "tier": "on_demand",
+      "pack_file": null
+    },
+    {
+      "code": "pi",
+      "endonym": "पाऴि",
+      "english_name": "Pali",
+      "dir": "ltr",
+      "fallback": [
+        "en"
+      ],
+      "tier": "on_demand",
+      "pack_file": null
+    },
+    {
+      "code": "pl",
+      "endonym": "Polski",
+      "english_name": "Polish",
+      "dir": "ltr",
+      "fallback": [
+        "en"
+      ],
+      "tier": "external_pack",
+      "pack_file": "locales/pl.json"
+    },
+    {
+      "code": "ps",
+      "endonym": "پښتو",
+      "english_name": "Pashto",
+      "dir": "rtl",
+      "fallback": [
+        "en"
+      ],
+      "tier": "on_demand",
+      "pack_file": null
+    },
+    {
+      "code": "pt",
+      "endonym": "Português",
+      "english_name": "Portuguese",
+      "dir": "ltr",
+      "fallback": [
+        "en"
+      ],
+      "tier": "on_demand",
+      "pack_file": null
+    },
+    {
+      "code": "pt-BR",
+      "endonym": "Português (Brasil)",
+      "english_name": "Portuguese (Brazil)",
+      "dir": "ltr",
+      "fallback": [
+        "pt",
+        "en"
+      ],
+      "tier": "external_pack",
+      "pack_file": "locales/pt-BR.json"
+    },
+    {
+      "code": "pt-PT",
+      "endonym": "Português (Portugal)",
+      "english_name": "Portuguese (Portugal)",
+      "dir": "ltr",
+      "fallback": [
+        "pt",
+        "en"
+      ],
+      "tier": "on_demand",
+      "pack_file": null
+    },
+    {
+      "code": "qu",
+      "endonym": "Runa Simi",
+      "english_name": "Quechua",
+      "dir": "ltr",
+      "fallback": [
+        "en"
+      ],
+      "tier": "on_demand",
+      "pack_file": null
+    },
+    {
+      "code": "rm",
+      "endonym": "Rumantsch",
+      "english_name": "Romansh",
+      "dir": "ltr",
+      "fallback": [
+        "en"
+      ],
+      "tier": "on_demand",
+      "pack_file": null
+    },
+    {
+      "code": "rn",
+      "endonym": "Kirundi",
+      "english_name": "Rundi",
+      "dir": "ltr",
+      "fallback": [
+        "en"
+      ],
+      "tier": "on_demand",
+      "pack_file": null
+    },
+    {
+      "code": "ro",
+      "endonym": "Română",
+      "english_name": "Romanian",
+      "dir": "ltr",
+      "fallback": [
+        "en"
+      ],
+      "tier": "on_demand",
+      "pack_file": null
+    },
+    {
+      "code": "ru",
+      "endonym": "Русский",
+      "english_name": "Russian",
+      "dir": "ltr",
+      "fallback": [
+        "en"
+      ],
+      "tier": "external_pack",
+      "pack_file": "locales/ru.json"
+    },
+    {
+      "code": "rw",
+      "endonym": "Kinyarwanda",
+      "english_name": "Kinyarwanda",
+      "dir": "ltr",
+      "fallback": [
+        "en"
+      ],
+      "tier": "on_demand",
+      "pack_file": null
+    },
+    {
+      "code": "sa",
+      "endonym": "संस्कृतम्",
+      "english_name": "Sanskrit",
+      "dir": "ltr",
+      "fallback": [
+        "en"
+      ],
+      "tier": "on_demand",
+      "pack_file": null
+    },
+    {
+      "code": "sc",
+      "endonym": "Sardu",
+      "english_name": "Sardinian",
+      "dir": "ltr",
+      "fallback": [
+        "en"
+      ],
+      "tier": "on_demand",
+      "pack_file": null
+    },
+    {
+      "code": "sd",
+      "endonym": "سنڌي",
+      "english_name": "Sindhi",
+      "dir": "rtl",
+      "fallback": [
+        "en"
+      ],
+      "tier": "on_demand",
+      "pack_file": null
+    },
+    {
+      "code": "se",
+      "endonym": "Davvisámegiella",
+      "english_name": "Northern Sami",
+      "dir": "ltr",
+      "fallback": [
+        "en"
+      ],
+      "tier": "on_demand",
+      "pack_file": null
+    },
+    {
+      "code": "sg",
+      "endonym": "Sängö",
+      "english_name": "Sango",
+      "dir": "ltr",
+      "fallback": [
+        "en"
+      ],
+      "tier": "on_demand",
+      "pack_file": null
+    },
+    {
+      "code": "si",
+      "endonym": "සිංහල",
+      "english_name": "Sinhala",
+      "dir": "ltr",
+      "fallback": [
+        "en"
+      ],
+      "tier": "on_demand",
+      "pack_file": null
+    },
+    {
+      "code": "sk",
+      "endonym": "Slovenčina",
+      "english_name": "Slovak",
+      "dir": "ltr",
+      "fallback": [
+        "en"
+      ],
+      "tier": "on_demand",
+      "pack_file": null
+    },
+    {
+      "code": "sl",
+      "endonym": "Slovenščina",
+      "english_name": "Slovenian",
+      "dir": "ltr",
+      "fallback": [
+        "en"
+      ],
+      "tier": "on_demand",
+      "pack_file": null
+    },
+    {
+      "code": "sm",
+      "endonym": "Gagana Sāmoa",
+      "english_name": "Samoan",
+      "dir": "ltr",
+      "fallback": [
+        "en"
+      ],
+      "tier": "on_demand",
+      "pack_file": null
+    },
+    {
+      "code": "sn",
+      "endonym": "chiShona",
+      "english_name": "Shona",
+      "dir": "ltr",
+      "fallback": [
+        "en"
+      ],
+      "tier": "on_demand",
+      "pack_file": null
+    },
+    {
+      "code": "so",
+      "endonym": "Soomaali",
+      "english_name": "Somali",
+      "dir": "ltr",
+      "fallback": [
+        "en"
+      ],
+      "tier": "on_demand",
+      "pack_file": null
+    },
+    {
+      "code": "sq",
+      "endonym": "Shqip",
+      "english_name": "Albanian",
+      "dir": "ltr",
+      "fallback": [
+        "en"
+      ],
+      "tier": "on_demand",
+      "pack_file": null
+    },
+    {
+      "code": "sr",
+      "endonym": "Српски",
+      "english_name": "Serbian",
+      "dir": "ltr",
+      "fallback": [
+        "en"
+      ],
+      "tier": "on_demand",
+      "pack_file": null
+    },
+    {
+      "code": "ss",
+      "endonym": "SiSwati",
+      "english_name": "Swati",
+      "dir": "ltr",
+      "fallback": [
+        "en"
+      ],
+      "tier": "on_demand",
+      "pack_file": null
+    },
+    {
+      "code": "st",
+      "endonym": "Sesotho",
+      "english_name": "Southern Sotho",
+      "dir": "ltr",
+      "fallback": [
+        "en"
+      ],
+      "tier": "on_demand",
+      "pack_file": null
+    },
+    {
+      "code": "su",
+      "endonym": "Basa Sunda",
+      "english_name": "Sundanese",
+      "dir": "ltr",
+      "fallback": [
+        "en"
+      ],
+      "tier": "on_demand",
+      "pack_file": null
+    },
+    {
+      "code": "sv",
+      "endonym": "Svenska",
+      "english_name": "Swedish",
+      "dir": "ltr",
+      "fallback": [
+        "en"
+      ],
+      "tier": "external_pack",
+      "pack_file": "locales/sv.json"
+    },
+    {
+      "code": "sw",
+      "endonym": "Kiswahili",
+      "english_name": "Swahili",
+      "dir": "ltr",
+      "fallback": [
+        "en"
+      ],
+      "tier": "on_demand",
+      "pack_file": null
+    },
+    {
+      "code": "ta",
+      "endonym": "தமிழ்",
+      "english_name": "Tamil",
+      "dir": "ltr",
+      "fallback": [
+        "en"
+      ],
+      "tier": "on_demand",
+      "pack_file": null
+    },
+    {
+      "code": "te",
+      "endonym": "తెలుగు",
+      "english_name": "Telugu",
+      "dir": "ltr",
+      "fallback": [
+        "en"
+      ],
+      "tier": "on_demand",
+      "pack_file": null
+    },
+    {
+      "code": "tg",
+      "endonym": "Тоҷикӣ",
+      "english_name": "Tajik",
+      "dir": "ltr",
+      "fallback": [
+        "en"
+      ],
+      "tier": "on_demand",
+      "pack_file": null
+    },
+    {
+      "code": "th",
+      "endonym": "ไทย",
+      "english_name": "Thai",
+      "dir": "ltr",
+      "fallback": [
+        "en"
+      ],
+      "tier": "external_pack",
+      "pack_file": "locales/th.json"
+    },
+    {
+      "code": "ti",
+      "endonym": "ትግርኛ",
+      "english_name": "Tigrinya",
+      "dir": "ltr",
+      "fallback": [
+        "en"
+      ],
+      "tier": "on_demand",
+      "pack_file": null
+    },
+    {
+      "code": "tk",
+      "endonym": "Türkmençe",
+      "english_name": "Turkmen",
+      "dir": "ltr",
+      "fallback": [
+        "en"
+      ],
+      "tier": "on_demand",
+      "pack_file": null
+    },
+    {
+      "code": "tl",
+      "endonym": "Tagalog",
+      "english_name": "Tagalog",
+      "dir": "ltr",
+      "fallback": [
+        "en"
+      ],
+      "tier": "on_demand",
+      "pack_file": null
+    },
+    {
+      "code": "tn",
+      "endonym": "Setswana",
+      "english_name": "Tswana",
+      "dir": "ltr",
+      "fallback": [
+        "en"
+      ],
+      "tier": "on_demand",
+      "pack_file": null
+    },
+    {
+      "code": "to",
+      "endonym": "Lea Faka-Tonga",
+      "english_name": "Tonga",
+      "dir": "ltr",
+      "fallback": [
+        "en"
+      ],
+      "tier": "on_demand",
+      "pack_file": null
+    },
+    {
+      "code": "tr",
+      "endonym": "Türkçe",
+      "english_name": "Turkish",
+      "dir": "ltr",
+      "fallback": [
+        "en"
+      ],
+      "tier": "external_pack",
+      "pack_file": "locales/tr.json"
+    },
+    {
+      "code": "ts",
+      "endonym": "Xitsonga",
+      "english_name": "Tsonga",
+      "dir": "ltr",
+      "fallback": [
+        "en"
+      ],
+      "tier": "on_demand",
+      "pack_file": null
+    },
+    {
+      "code": "tt",
+      "endonym": "Татарча",
+      "english_name": "Tatar",
+      "dir": "ltr",
+      "fallback": [
+        "en"
+      ],
+      "tier": "on_demand",
+      "pack_file": null
+    },
+    {
+      "code": "tw",
+      "endonym": "Twi",
+      "english_name": "Twi",
+      "dir": "ltr",
+      "fallback": [
+        "en"
+      ],
+      "tier": "on_demand",
+      "pack_file": null
+    },
+    {
+      "code": "ty",
+      "endonym": "Reo Tahiti",
+      "english_name": "Tahitian",
+      "dir": "ltr",
+      "fallback": [
+        "en"
+      ],
+      "tier": "on_demand",
+      "pack_file": null
+    },
+    {
+      "code": "ug",
+      "endonym": "ئۇيغۇرچە",
+      "english_name": "Uyghur",
+      "dir": "rtl",
+      "fallback": [
+        "en"
+      ],
+      "tier": "on_demand",
+      "pack_file": null
+    },
+    {
+      "code": "uk",
+      "endonym": "Українська",
+      "english_name": "Ukrainian",
+      "dir": "ltr",
+      "fallback": [
+        "en"
+      ],
+      "tier": "external_pack",
+      "pack_file": "locales/uk.json"
+    },
+    {
+      "code": "ur",
+      "endonym": "اردو",
+      "english_name": "Urdu",
+      "dir": "rtl",
+      "fallback": [
+        "en"
+      ],
+      "tier": "external_pack",
+      "pack_file": "locales/ur.json"
+    },
+    {
+      "code": "uz",
+      "endonym": "Oʻzbekcha",
+      "english_name": "Uzbek",
+      "dir": "ltr",
+      "fallback": [
+        "en"
+      ],
+      "tier": "on_demand",
+      "pack_file": null
+    },
+    {
+      "code": "ve",
+      "endonym": "Tshivenḓa",
+      "english_name": "Venda",
+      "dir": "ltr",
+      "fallback": [
+        "en"
+      ],
+      "tier": "on_demand",
+      "pack_file": null
+    },
+    {
+      "code": "vi",
+      "endonym": "Tiếng Việt",
+      "english_name": "Vietnamese",
+      "dir": "ltr",
+      "fallback": [
+        "en"
+      ],
+      "tier": "external_pack",
+      "pack_file": "locales/vi.json"
+    },
+    {
+      "code": "vo",
+      "endonym": "Volapük",
+      "english_name": "Volapük",
+      "dir": "ltr",
+      "fallback": [
+        "en"
+      ],
+      "tier": "on_demand",
+      "pack_file": null
+    },
+    {
+      "code": "wa",
+      "endonym": "Walon",
+      "english_name": "Walloon",
+      "dir": "ltr",
+      "fallback": [
+        "en"
+      ],
+      "tier": "on_demand",
+      "pack_file": null
+    },
+    {
+      "code": "wo",
+      "endonym": "Wollof",
+      "english_name": "Wolof",
+      "dir": "ltr",
+      "fallback": [
+        "en"
+      ],
+      "tier": "on_demand",
+      "pack_file": null
+    },
+    {
+      "code": "xh",
+      "endonym": "isiXhosa",
+      "english_name": "Xhosa",
+      "dir": "ltr",
+      "fallback": [
+        "en"
+      ],
+      "tier": "on_demand",
+      "pack_file": null
+    },
+    {
+      "code": "yi",
+      "endonym": "ייִדיש",
+      "english_name": "Yiddish",
+      "dir": "rtl",
+      "fallback": [
+        "en"
+      ],
+      "tier": "on_demand",
+      "pack_file": null
+    },
+    {
+      "code": "yo",
+      "endonym": "Yorùbá",
+      "english_name": "Yoruba",
+      "dir": "ltr",
+      "fallback": [
+        "en"
+      ],
+      "tier": "on_demand",
+      "pack_file": null
+    },
+    {
+      "code": "za",
+      "endonym": "Saɯ cueŋƅ",
+      "english_name": "Zhuang",
+      "dir": "ltr",
+      "fallback": [
+        "en"
+      ],
+      "tier": "on_demand",
+      "pack_file": null
+    },
+    {
+      "code": "zh-Hans",
+      "endonym": "简体中文",
+      "english_name": "Chinese (Simplified)",
+      "dir": "ltr",
+      "fallback": [
+        "en"
+      ],
+      "tier": "builtin",
+      "pack_file": "locales/zh-Hans.json"
+    },
+    {
+      "code": "zh-Hant",
+      "endonym": "繁體中文",
+      "english_name": "Chinese (Traditional)",
+      "dir": "ltr",
+      "fallback": [
+        "en"
+      ],
+      "tier": "external_pack",
+      "pack_file": "locales/zh-Hant.json"
+    },
+    {
+      "code": "zh-HK",
+      "endonym": "繁體中文（香港）",
+      "english_name": "Chinese (Hong Kong)",
+      "dir": "ltr",
+      "fallback": [
+        "zh-Hant",
+        "en"
+      ],
+      "tier": "on_demand",
+      "pack_file": null
+    },
+    {
+      "code": "zh-MO",
+      "endonym": "繁體中文（澳門）",
+      "english_name": "Chinese (Macau)",
+      "dir": "ltr",
+      "fallback": [
+        "zh-Hant",
+        "en"
+      ],
+      "tier": "on_demand",
+      "pack_file": null
+    },
+    {
+      "code": "zh-SG",
+      "endonym": "简体中文（新加坡）",
+      "english_name": "Chinese (Singapore)",
+      "dir": "ltr",
+      "fallback": [
+        "zh-Hans",
+        "en"
+      ],
+      "tier": "on_demand",
+      "pack_file": null
+    },
+    {
+      "code": "zh-TW",
+      "endonym": "繁體中文（台灣）",
+      "english_name": "Chinese (Taiwan)",
+      "dir": "ltr",
+      "fallback": [
+        "zh-Hant",
+        "en"
+      ],
+      "tier": "on_demand",
+      "pack_file": null
+    },
+    {
+      "code": "zu",
+      "endonym": "isiZulu",
+      "english_name": "Zulu",
+      "dir": "ltr",
+      "fallback": [
+        "en"
+      ],
+      "tier": "on_demand",
+      "pack_file": null
+    }
+  ]
+}
