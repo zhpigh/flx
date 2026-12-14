@@ -30,7 +30,6 @@ pub(crate) async fn handle_intent_connect(
     let Some(target) = p
         .get("target")
         .and_then(Value::as_str)
-        .map(str::trim)
         .filter(|s| !s.is_empty())
     else {
         return err_env(

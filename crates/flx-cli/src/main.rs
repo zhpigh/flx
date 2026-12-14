@@ -18,7 +18,8 @@ use serde_json::{Value, json};
 
 use crate::args::{Cli, Commands, IsolatedProxyCommands, LeaseCommands};
 use crate::cmd_wave5::{
-    execute_heal_cmd, execute_intent_cmd, execute_mesh_cmd, execute_sysproxy_cmd,
+    execute_heal_cmd, execute_intent_cmd, execute_liquid_cmd, execute_mesh_cmd,
+    execute_sysproxy_cmd,
 };
 use crate::offline::try_handle_offline_cmd;
 
@@ -339,6 +340,7 @@ async fn execute_client_cmd(client: &DaemonClient, cmd: Commands) -> ResponseEnv
         Commands::Mesh { action } => execute_mesh_cmd(client, action).await,
         Commands::Intent { action } => execute_intent_cmd(client, action).await,
         Commands::Sysproxy { action } => execute_sysproxy_cmd(client, action).await,
+        Commands::Liquid { action } => execute_liquid_cmd(client, action).await,
         Commands::Daemon { .. }
         | Commands::Mcp { .. }
         | Commands::Relay { .. }

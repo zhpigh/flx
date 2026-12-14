@@ -221,6 +221,8 @@ async fn call_tool(
                 .rpc("intent.connect", with_ai_actor(args), loc)
                 .await
         }
+        "flx_liquid_status" => backend.rpc("liquid.status", json!({}), loc).await,
+        "flx_liquid_route" => backend.rpc("liquid.route", args.clone(), loc).await,
         other => invalid_tool_arg("tool", other, loc.as_deref().unwrap_or("system")),
     }
 }

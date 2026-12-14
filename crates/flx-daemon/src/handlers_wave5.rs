@@ -5,7 +5,7 @@
 use std::net::SocketAddr;
 use std::time::Duration;
 
-use flx_core::{GuardrailError, OutboundProtocol};
+use flx_core::{GuardrailError, OutboundProtocol, contains_forbidden_host_char};
 use flx_heal::{EscalationCandidate, HealRequest, HealState};
 use flx_i18n::{LocaleCatalog, MessageKey, ResponseEnvelope, params};
 use serde_json::{Value, json};
@@ -51,7 +51,6 @@ pub(crate) async fn handle_heal_run(
     let Some(target) = p
         .get("target")
         .and_then(Value::as_str)
-        .map(str::trim)
         .filter(|s| !s.is_empty())
     else {
         return err_env(
@@ -61,6 +60,17 @@ pub(crate) async fn handle_heal_run(
             GuardrailError::invalid_argument("target", "missing target host:port or URL"),
         );
     };
+    if contains_forbidden_host_char(target) {
+        return err_env(
+            catalog,
+            locale_pref,
+            "heal.run",
+            GuardrailError::invalid_argument(
+                "target",
+                "target contains forbidden control, whitespace, or invisible Unicode characters",
+            ),
+        );
+    }
 
     let timeout_ms = p
         .get("timeout_ms")

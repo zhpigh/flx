@@ -171,7 +171,12 @@ pub enum Commands {
         #[command(subcommand)]
         action: PairCommands,
     },
-    /// Run native stdio JSON-RPC 2.0 MCP server (14 tools)
+    /// Liquid Mesh per-destination cascading egress & shortest/fastest path control
+    Liquid {
+        #[command(subcommand)]
+        action: LiquidCommands,
+    },
+    /// Run native stdio JSON-RPC 2.0 MCP server (16 tools)
     Mcp {
         /// 2PC confirmation window in ms when running standalone embedded mode
         #[arg(long, default_value_t = 10_000)]
@@ -265,6 +270,20 @@ pub enum SysproxyCommands {
         /// Snapshot file path for offline crash-recovery restore
         #[arg(long)]
         snapshot: Option<String>,
+    },
+}
+
+#[derive(Debug, Subcommand)]
+pub enum LiquidCommands {
+    /// Inspect Liquid Mesh trust-circle status, verified egress count, and hysteresis stats
+    Status,
+    /// Solve optimal per-destination QoS-aware path across local direct, peer cascades, and upstreams
+    Route {
+        /// Destination host or URL (fail-closed canonical validation)
+        target: String,
+        /// Optional QoS lane (ControlTunnel | Signaling | RealtimeAv | ObjectStream | Bulk | ...)
+        #[arg(long)]
+        qos: Option<String>,
     },
 }
 

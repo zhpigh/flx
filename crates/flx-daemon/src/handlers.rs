@@ -10,6 +10,7 @@ use crate::handlers_ops::{
     handle_lease_revoke, handle_mode_set, handle_node_select, handle_nodes_import,
     parse_plane_context,
 };
+use crate::handlers_pair::{handle_pair_create, handle_pair_inspect};
 pub(crate) use crate::handlers_util::{err_env, ok_env, outcome_to_envelope, parse_actor};
 use crate::handlers_wave2::{
     handle_ewma_probe, handle_ewma_status, handle_inbound_status, handle_killswitch_set,
@@ -19,6 +20,7 @@ use crate::handlers_wave5::{
     handle_heal_run, handle_mesh_expose, handle_mesh_peers, handle_mesh_status,
 };
 use crate::handlers_wave6::{handle_status, handle_sysproxy_restore, handle_sysproxy_status};
+use crate::handlers_wave8::{handle_liquid_policy, handle_liquid_route, handle_liquid_status};
 use crate::protocol::RpcRequest;
 use crate::runtime::DaemonRuntime;
 
@@ -71,7 +73,7 @@ pub async fn dispatch_rpc_with_runtime(rt: &DaemonRuntime, req: &RpcRequest) -> 
             )
         }
         "lease.revoke" => handle_lease_revoke(cp, &catalog, &locale_pref, &req.params).await,
-        "human.preempt" => handle_human_preempt(cp, &catalog, &locale_pref, &req.params).await,
+        "human.preempt" => handle_human_preempt(rt, &catalog, &locale_pref, &req.params).await,
         "isolated_proxy.create" => {
             handle_isolated_proxy_create(cp, &catalog, &locale_pref, &req.params).await
         }
@@ -118,6 +120,11 @@ pub async fn dispatch_rpc_with_runtime(rt: &DaemonRuntime, req: &RpcRequest) -> 
         "sysproxy.restore" => {
             handle_sysproxy_restore(rt, &catalog, &locale_pref, &req.params).await
         }
+        "liquid.status" => handle_liquid_status(rt, &catalog, &locale_pref).await,
+        "liquid.route" => handle_liquid_route(rt, &catalog, &locale_pref, &req.params).await,
+        "liquid.policy" => handle_liquid_policy(rt, &catalog, &locale_pref, &req.params).await,
+        "pair.create" => handle_pair_create(rt, &catalog, &locale_pref, &req.params).await,
+        "pair.inspect" => handle_pair_inspect(rt, &catalog, &locale_pref, &req.params).await,
         other => err_env(
             &catalog,
             &locale_pref,
@@ -230,7 +237,7 @@ async fn handle_rollback(
 }
 
 async fn handle_human_preempt(
-    cp: &ControlPlane,
+    rt: &DaemonRuntime,
     catalog: &LocaleCatalog,
     locale_pref: &str,
     p: &Value,
@@ -244,15 +251,26 @@ async fn handle_human_preempt(
         .get("reason")
         .and_then(Value::as_str)
         .unwrap_or("human preempt");
-    match cp.human_preempt_with_context(human_id, reason, &ctx).await {
-        Ok((state_version, count)) => ok_env(
-            catalog,
-            locale_pref,
-            "human.preempt",
-            json!({ "state_version": state_version, "preempted": count }),
-            MessageKey::AuditHumanPreemption,
-            params(&[("count", &count.to_string())]),
-        ),
+    match rt
+        .cp
+        .human_preempt_with_context(human_id, reason, &ctx)
+        .await
+    {
+        Ok((state_version, count)) => {
+            let liquid_pins = rt.mesh.write().await.liquid.preempt_ai_pins();
+            ok_env(
+                catalog,
+                locale_pref,
+                "human.preempt",
+                json!({
+                    "state_version": state_version,
+                    "preempted": count,
+                    "preempted_liquid_pins": liquid_pins,
+                }),
+                MessageKey::AuditHumanPreemption,
+                params(&[("count", &(count + liquid_pins).to_string())]),
+            )
+        }
         Err(err) => err_env(catalog, locale_pref, "human.preempt", err),
     }
 }

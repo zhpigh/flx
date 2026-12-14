@@ -1,0 +1,363 @@
+{
+  "$schema_version": "flx-rpc-contract-v1",
+  "description": "Authoritative cross-repo JSON-RPC 2.0 wire contract vectors for flx Rust core, Swift/Kotlin/C# native shells, and MCP clients (L-014). Verified byte-for-byte by `crates/flx-daemon/tests/wave8_rpc_contract_vectors.rs` during `just check`.",
+  "envelope_required_fields": [
+    "ok",
+    "code",
+    "retryable",
+    "facts",
+    "active_locale",
+    "direction",
+    "message_key",
+    "params",
+    "message"
+  ],
+  "enums": {
+    "EscalationTier": {
+      "canonical_wire": [
+        "direct",
+        "udp_quic",
+        "tcp_tls",
+        "relay443"
+      ],
+      "accepted_aliases": {
+        "relay_443": "relay443"
+      }
+    },
+    "QosClass": {
+      "canonical_wire": [
+        "signaling",
+        "realtime_av",
+        "spatial_sensor",
+        "control_tunnel",
+        "database_long_lived",
+        "object_stream",
+        "bulk"
+      ],
+      "accepted_parse_aliases": {
+        "Signaling": "signaling",
+        "RealtimeAv": "realtime_av",
+        "SpatialSensor": "spatial_sensor",
+        "ControlTunnel": "control_tunnel",
+        "DatabaseLongLived": "database_long_lived",
+        "ObjectStream": "object_stream",
+        "Bulk": "bulk"
+      }
+    },
+    "TrustLevel": {
+      "canonical_wire": [
+        "trusted_user",
+        "untrusted_external"
+      ]
+    },
+    "ClientPlane": {
+      "canonical_wire": [
+        "ori",
+        "emo",
+        "flx",
+        "mgo",
+        "sen",
+        "user"
+      ]
+    },
+    "ShareEgressPolicy": {
+      "canonical_wire": [
+        "auto",
+        "always",
+        "off"
+      ]
+    },
+    "LiquidRouteKind": {
+      "canonical_wire": [
+        "local_direct",
+        "peer_single_hop_egress",
+        "peer_multi_hop_cascade",
+        "upstream_proxy",
+        "pinned_bypass",
+        "unreachable"
+      ]
+    },
+    "LiquidMedium": {
+      "canonical_wire": [
+        "lan_direct",
+        "ipv6_direct",
+        "p2p_udp",
+        "peer_relay",
+        "relay443"
+      ],
+      "accepted_aliases": {
+        "relay_443": "relay443"
+      }
+    },
+    "EgressTruth": {
+      "canonical_wire": [
+        "verified",
+        "degraded",
+        "unreachable"
+      ]
+    }
+  },
+  "rpc_methods": {
+    "liquid.status": {
+      "request_params": {},
+      "expected_code": "OK",
+      "required_fact_keys": [
+        "state_version",
+        "liquid"
+      ],
+      "required_nested_keys": {
+        "liquid": [
+          "local_node_id",
+          "share_egress",
+          "paired_nodes_count",
+          "verified_egress_count",
+          "active_edges_count",
+          "active_route_cache_count",
+          "active_pins_count",
+          "hysteresis_holds",
+          "route_switches",
+          "end_state_truth"
+        ]
+      }
+    },
+    "liquid.route": {
+      "request_params": {
+        "target": "github.com",
+        "qos_class": "ControlTunnel"
+      },
+      "expected_code": "OK",
+      "required_fact_keys": [
+        "state_version",
+        "decision"
+      ],
+      "required_nested_keys": {
+        "decision": [
+          "target",
+          "qos_class",
+          "selected_kind",
+          "hops",
+          "estimated_rtt_ms",
+          "estimated_jitter_ms",
+          "estimated_throughput_kbps",
+          "end_state_truth",
+          "reason_code",
+          "alternatives_considered"
+        ]
+      },
+      "expected_decision_values": {
+        "target": "github.com",
+        "qos_class": "control_tunnel",
+        "selected_kind": "local_direct",
+        "end_state_truth": "verified"
+      }
+    },
+    "liquid.policy": {
+      "request_params": {
+        "share_egress": "always",
+        "pin_target": "api.example.org",
+        "pin_peer_id": "local",
+        "ttl_secs": 120,
+        "actor_kind": "human",
+        "actor_id": "contract-test",
+        "client_plane": "user",
+        "trust": "trusted_user"
+      },
+      "expected_code": "OK",
+      "required_fact_keys": [
+        "state_version",
+        "liquid"
+      ],
+      "taint_rejection_params": {
+        "share_egress": "off",
+        "actor_kind": "ai",
+        "actor_id": "ext",
+        "trust": "untrusted_external"
+      },
+      "taint_expected_code": "UNAUTHORIZED"
+    },
+    "pair.create": {
+      "request_params": {
+        "relay_url": "https://relay.example.com",
+        "ttl_secs": 180,
+        "actor_kind": "human",
+        "actor_id": "contract-test",
+        "trust": "trusted_user"
+      },
+      "expected_code": "OK",
+      "required_fact_keys": [
+        "state_version",
+        "uri",
+        "relay_url",
+        "pubkey_hex",
+        "pubkey_fingerprint",
+        "token_fingerprint_sha256",
+        "routing_tag",
+        "expires_at",
+        "ttl_secs",
+        "zero_audit_plaintext",
+        "auth_domain_separated"
+      ]
+    },
+    "pair.inspect": {
+      "expected_code": "OK",
+      "required_fact_keys": [
+        "state_version",
+        "valid",
+        "relay_url",
+        "pubkey_hex",
+        "pubkey_fingerprint",
+        "token_fingerprint_sha256",
+        "routing_tag",
+        "expires_at",
+        "expires_in_secs",
+        "auth_domain_separated"
+      ]
+    },
+    "heal.run": {
+      "request_params_template": {
+        "target": "{{ECHO_ADDR}}",
+        "timeout_ms": 500,
+        "min_throughput_kbps": 1,
+        "actor_kind": "human",
+        "actor_id": "contract-test",
+        "client_plane": "user",
+        "trust": "trusted_user"
+      },
+      "expected_code": "OK",
+      "required_fact_keys": [
+        "state_version",
+        "report"
+      ],
+      "required_nested_keys": {
+        "report": [
+          "target",
+          "state",
+          "winning_tier",
+          "winning_candidate",
+          "winning_protocol",
+          "detected_causes",
+          "verified_bidirectional_bytes",
+          "kill_switch_kept_armed",
+          "attempts"
+        ]
+      },
+      "expected_report_values": {
+        "state": "healthy_verified",
+        "winning_tier": "direct"
+      }
+    },
+    "mesh.status": {
+      "request_params": {},
+      "expected_code": "OK",
+      "required_fact_keys": [
+        "state_version",
+        "mesh"
+      ],
+      "required_nested_keys": {
+        "mesh": [
+          "local_node_id",
+          "local_virtual_ip",
+          "overall_truth",
+          "peer_count"
+        ]
+      }
+    },
+    "mesh.peers": {
+      "request_params": {},
+      "expected_code": "OK",
+      "required_fact_keys": [
+        "state_version",
+        "peers"
+      ]
+    },
+    "mesh.expose": {
+      "request_params": {
+        "port": 18443,
+        "allowed_peers": [
+          "peer-alpha"
+        ],
+        "label": "contract-svc",
+        "actor_kind": "human",
+        "actor_id": "contract-test",
+        "trust": "trusted_user"
+      },
+      "expected_code": "OK",
+      "required_fact_keys": [
+        "state_version",
+        "exposed"
+      ],
+      "required_nested_keys": {
+        "exposed": [
+          "port",
+          "allowed_peers",
+          "label"
+        ]
+      }
+    },
+    "isolated_proxy.create": {
+      "request_params": {
+        "outbound": "direct",
+        "ttl_secs": 60,
+        "actor_kind": "ai",
+        "actor_id": "contract-ai",
+        "client_plane": "ori",
+        "qos_class": "control_tunnel",
+        "trust": "trusted_user"
+      },
+      "expected_code": "OK",
+      "required_fact_keys": [
+        "state_version",
+        "proxy"
+      ],
+      "required_nested_keys": {
+        "proxy": [
+          "proxy_id",
+          "listen_addr",
+          "outbound",
+          "expires_at_ms"
+        ]
+      }
+    },
+    "isolated_proxy.list": {
+      "request_params": {},
+      "expected_code": "OK",
+      "required_fact_keys": [
+        "state_version",
+        "proxies"
+      ]
+    },
+    "isolated_proxy.revoke": {
+      "expected_code": "OK",
+      "required_fact_keys": [
+        "state_version",
+        "proxy_id"
+      ]
+    },
+    "intent.connect": {
+      "request_params": {
+        "target": "https://api.example.org/v1",
+        "preferred_region": "us",
+        "qos_class": "control_tunnel",
+        "ttl_secs": 60,
+        "actor_kind": "ai",
+        "actor_id": "contract-ai",
+        "client_plane": "ori",
+        "trust": "trusted_user"
+      },
+      "expected_code": "OK",
+      "required_fact_keys": [
+        "state_version",
+        "plan"
+      ],
+      "required_nested_keys": {
+        "plan": [
+          "target",
+          "selected_outbound",
+          "strategy",
+          "qos_class",
+          "ttl_secs"
+        ]
+      }
+    }
+  }
+}

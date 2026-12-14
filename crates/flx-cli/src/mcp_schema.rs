@@ -1,6 +1,6 @@
 use serde_json::{Value, json};
 
-/// Static JSON Schema definitions for the 14 native MCP tools exposed by `flxctl mcp`.
+/// Static JSON Schema definitions for the 16 native MCP tools exposed by `flxctl mcp`.
 pub fn mcp_tool_definitions() -> Value {
     json!([
         {
@@ -187,6 +187,29 @@ pub fn mcp_tool_definitions() -> Value {
                     "client_plane": { "type": "string", "enum": ["ori", "emo", "flx", "mgo", "sen", "user"] },
                     "qos_class": { "type": "string", "enum": ["signaling", "realtime_av", "spatial_sensor", "control_tunnel", "database_long_lived", "object_stream", "bulk"] },
                     "trust": { "type": "string", "enum": ["trusted_user", "untrusted_external"] }
+                }
+            }
+        },
+        {
+            "name": "flx_liquid_status",
+            "description": "Inspect Liquid Mesh trust-circle topology status, share_egress policy, verified egress count, active pins, and hysteresis counters.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "locale": { "type": "string" }
+                }
+            }
+        },
+        {
+            "name": "flx_liquid_route",
+            "description": "Solve the optimal per-destination QoS-aware path (local direct, peer single/multi-hop cascade, or upstream proxy) with explainable alternatives.",
+            "inputSchema": {
+                "type": "object",
+                "required": ["target"],
+                "properties": {
+                    "target": { "type": "string" },
+                    "qos_class": { "type": "string", "enum": ["signaling", "realtime_av", "spatial_sensor", "control_tunnel", "database_long_lived", "object_stream", "bulk", "Signaling", "RealtimeAv", "SpatialSensor", "ControlTunnel", "DatabaseLongLived", "ObjectStream", "Bulk"] },
+                    "locale": { "type": "string" }
                 }
             }
         }
