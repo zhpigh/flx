@@ -26,6 +26,7 @@ enum EvidenceFixtures {
             localeStore: ls,
             nowProvider: { fixedNow }
         )
+        vm.inspectorVisible = true
         vm.connectionPhase = .connected
         vm.nodes = [
             OutboundNode(name: "jp-tokyo-01", protocolName: "vless", server: "tokyo.flx.example", port: 443),
@@ -346,7 +347,7 @@ enum EvidenceFixtures {
     }
 }
 
-private struct StaticNoopTransport: FlxRpcTransport {
+struct StaticNoopTransport: FlxRpcTransport {
     func call(method: String, params: JSONValue, locale: String?) async -> ResponseEnvelope {
         ResponseEnvelope(
             ok: true,

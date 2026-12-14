@@ -4,12 +4,19 @@ import AppKit
 import FlxClientCore
 import SwiftUI
 
-/// Entry point supporting both normal interactive `Flx.app` launch and headless 2x Retina
-/// SwiftUI screenshot rendering (`--render-evidence <dir>`).
+/// Entry point supporting normal interactive `Flx.app` launch, headless 2x Retina SwiftUI
+/// screenshot rendering (`--render-evidence <dir>`), and read-only startup/RSS benchmarking
+/// (`--bench-startup-json`).
 @main
 enum FlxAppEntry {
     static func main() {
+        let entryNanos = DispatchTime.now().uptimeNanoseconds
         let args = CommandLine.arguments
+        if args.contains("--bench-startup-json") {
+            MainActor.assumeIsolated {
+                StartupBenchmark.runAndExit(entryNanos: entryNanos)
+            }
+        }
         if let idx = args.firstIndex(of: "--render-evidence"), idx + 1 < args.count {
             let outputDir = URL(fileURLWithPath: args[idx + 1], isDirectory: true)
             MainActor.assumeIsolated {

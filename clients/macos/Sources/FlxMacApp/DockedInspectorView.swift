@@ -73,7 +73,7 @@ struct DockedInspectorView: View {
             ForEach(InspectorTab.allCases) { tab in
                 let isSelected = viewModel.activeInspectorTab == tab
                 Button {
-                    viewModel.activeInspectorTab = tab
+                    viewModel.selectInspectorTab(tab)
                 } label: {
                     Text(localeStore.ui("inspector.\(tab.rawValue)"))
                         .font(.system(size: 11.5, weight: isSelected ? .semibold : .regular))

@@ -163,8 +163,12 @@ struct OneClickPairSectionView: View {
 }
 
 /// Zero-dependency native CoreImage QR generator (0 bundle size increase).
+/// Deferred software CIContext avoids Metal shader/device RSS overhead on cold start and QR open.
 private enum CoreImageQrGenerator {
-    private static let context = CIContext(options: [.useSoftwareRenderer: false])
+    private static let context = CIContext(options: [
+        .useSoftwareRenderer: true,
+        .cacheIntermediates: false
+    ])
 
     static func render(payload: String) -> NSImage? {
         guard let data = payload.data(using: .utf8),

@@ -4,7 +4,7 @@ import Foundation
 
 /// Wave 8 Liquid Mesh & One-Click Pairing (`flx://pair`) JSON-RPC 2.0 wrappers
 /// matching `contracts/rpc-contract-vectors.json` and `crates/flx-daemon/src/handlers_{wave8,pair}.rs`.
-public extension UdsRpcClient {
+public extension FlxRpcTransport {
     func liquidStatus(locale: String? = nil) async -> ResponseEnvelope {
         await call(method: "liquid.status", params: .object([:]), locale: locale)
     }

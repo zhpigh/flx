@@ -3,7 +3,7 @@
 import Foundation
 
 /// Typed JSON-RPC 2.0 control-plane method wrappers matching `crates/flx-daemon/src/handlers*.rs`.
-public extension UdsRpcClient {
+public extension FlxRpcTransport {
     func status(locale: String? = nil) async -> ResponseEnvelope {
         await call(method: "status", params: .object([:]), locale: locale)
     }

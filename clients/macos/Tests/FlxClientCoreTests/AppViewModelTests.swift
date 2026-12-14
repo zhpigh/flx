@@ -128,4 +128,38 @@ final class AppViewModelTests: XCTestCase {
         XCTAssertEqual(AppViewModel.isoCode(for: "de-frankfurt"), "DE")
         XCTAssertEqual(AppViewModel.isoCode(for: "direct"), "DR")
     }
+
+    func testColdStartDefersHeavyInspectorCollectionsUntilPanelOpens() async throws {
+        let server = try TestUdsServer()
+        defer { server.stop() }
+
+        let defaults = makeIsolatedDefaults()
+        let client = UdsRpcClient(socketPath: server.socketPath, tokenFilePath: server.tokenFilePath)
+        let vm = AppViewModel(
+            transport: client,
+            themeController: ThemeController(defaults: defaults),
+            localeStore: GlobalLocaleStore(defaults: defaults, preferredLanguages: ["en-US"])
+        )
+
+        XCTAssertFalse(vm.inspectorVisible, "Inspector must start deferred on cold launch")
+
+        await vm.refreshIfChanged()
+        XCTAssertEqual(server.callCount(for: "status"), 1)
+        XCTAssertEqual(server.callCount(for: "nodes.list"), 1)
+        XCTAssertEqual(server.callCount(for: "lease.list"), 0, "Empty leases should not trigger RPC on cold start")
+        XCTAssertEqual(server.callCount(for: "isolated_proxy.list"), 0, "Empty proxies should not trigger RPC on cold start")
+        XCTAssertEqual(server.callCount(for: "audit.list"), 0, "Audit collection must defer until inspector opens")
+        XCTAssertEqual(server.callCount(for: "mesh.status"), 0, "Mesh status must defer until inspector opens")
+        XCTAssertEqual(server.callCount(for: "liquid.status"), 0, "Liquid status must defer until inspector opens")
+
+        // Opening the Audit tab lazily hydrates auditEntries exactly once for this state_version
+        vm.inspectorVisible = true
+        vm.activeInspectorTab = .audit
+        await vm.hydrateActiveInspectorIfNeeded()
+        XCTAssertEqual(server.callCount(for: "audit.list"), 1)
+
+        // Second call at identical state_version must skip redundant fetch
+        await vm.hydrateActiveInspectorIfNeeded()
+        XCTAssertEqual(server.callCount(for: "audit.list"), 1)
+    }
 }

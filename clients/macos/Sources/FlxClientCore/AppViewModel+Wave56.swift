@@ -9,11 +9,18 @@ import Foundation
 /// - Read-only OS system proxy & capture mode status (`sysproxy.status`)
 @MainActor
 public extension AppViewModel {
+    func fetchSysProxyStatus() async {
+        let spEnv = await transport.sysproxyStatus(locale: localeStore.requestedLocale)
+        if spEnv.ok, let decoded = spEnv.facts.decode(SysProxyStatusReport.self) {
+            sysProxyStatus = decoded
+        }
+    }
+
     func fetchWave56Collections() async {
         let locale = localeStore.requestedLocale
-        async let meshStatusEnv = transport.call(method: "mesh.status", params: .object([:]), locale: locale)
-        async let meshPeersEnv = transport.call(method: "mesh.peers", params: .object([:]), locale: locale)
-        async let sysProxyEnv = transport.call(method: "sysproxy.status", params: .object([:]), locale: locale)
+        async let meshStatusEnv = transport.meshStatus(locale: locale)
+        async let meshPeersEnv = transport.meshPeers(locale: locale)
+        async let sysProxyEnv = transport.sysproxyStatus(locale: locale)
 
         let (mStatus, mPeers, spEnv) = await (meshStatusEnv, meshPeersEnv, sysProxyEnv)
 
@@ -34,18 +41,7 @@ public extension AppViewModel {
         isHealing = true
         defer { isHealing = false }
 
-        let env = await transport.call(
-            method: "heal.run",
-            params: .object([
-                "target": .string(resolvedTarget),
-                "timeout_ms": .int(1500),
-                "min_throughput_kbps": .int(100),
-                "actor_kind": .string("human"),
-                "actor_id": .string("macos"),
-                "reason": .string("macos one-click self-heal")
-            ]),
-            locale: localeStore.requestedLocale
-        )
+        let env = await transport.runHeal(target: resolvedTarget, locale: localeStore.requestedLocale)
         lastEnvelope = env
         if env.ok, let report = env.facts["report"]?.decode(HealReport.self) {
             lastHealReport = report
@@ -66,17 +62,11 @@ public extension AppViewModel {
         let trimmedLabel = label.trimmingCharacters(in: .whitespacesAndNewlines)
         let effectiveLabel = trimmedLabel.isEmpty ? "mesh-service" : trimmedLabel
 
-        let env = await transport.call(
-            method: "mesh.expose",
-            params: .object([
-                "port": .int(Int64(port)),
-                "allowed_peers": .array(allowedPeers.map { .string($0) }),
-                "label": .string(effectiveLabel),
-                "allow_high_risk": .bool(allowHighRisk),
-                "actor_kind": .string("human"),
-                "actor_id": .string("macos"),
-                "reason": .string("macos mesh port expose")
-            ]),
+        let env = await transport.meshExpose(
+            port: port,
+            allowedPeers: allowedPeers,
+            label: effectiveLabel,
+            allowHighRisk: allowHighRisk,
             locale: localeStore.requestedLocale
         )
         lastEnvelope = env
@@ -95,16 +85,7 @@ public extension AppViewModel {
         isImporting = true
         defer { isImporting = false }
 
-        let env = await transport.call(
-            method: "nodes.import",
-            params: .object([
-                "payload": .string(raw),
-                "actor_kind": .string("human"),
-                "actor_id": .string("macos"),
-                "reason": .string("macos paste import")
-            ]),
-            locale: localeStore.requestedLocale
-        )
+        let env = await transport.importNodes(payload: raw, locale: localeStore.requestedLocale)
         lastEnvelope = env
         if env.ok, let result = env.facts.decode(NodesImportResult.self) {
             lastImportResult = result

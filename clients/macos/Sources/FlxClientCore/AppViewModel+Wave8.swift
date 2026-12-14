@@ -8,12 +8,7 @@ import Foundation
 @MainActor
 public extension AppViewModel {
     func fetchWave8Collections() async {
-        let locale = localeStore.requestedLocale
-        let env = await transport.call(
-            method: "liquid.status",
-            params: .object([:]),
-            locale: locale
-        )
+        let env = await transport.liquidStatus(locale: localeStore.requestedLocale)
         if env.ok, let decoded = env.facts["liquid"]?.decode(LiquidStatusSnapshot.self) {
             liquidStatus = decoded
         }
@@ -27,12 +22,9 @@ public extension AppViewModel {
         isProbingLiquid = true
         defer { isProbingLiquid = false }
 
-        let env = await transport.call(
-            method: "liquid.route",
-            params: .object([
-                "target": .string(resolvedTarget),
-                "qos_class": .string(resolvedQos.wireRequestParam)
-            ]),
+        let env = await transport.liquidRoute(
+            target: resolvedTarget,
+            qosClass: resolvedQos.wireRequestParam,
             locale: localeStore.requestedLocale
         )
         lastEnvelope = env
@@ -48,16 +40,9 @@ public extension AppViewModel {
         isUpdatingLiquidPolicy = true
         defer { isUpdatingLiquidPolicy = false }
 
-        let env = await transport.call(
-            method: "liquid.policy",
-            params: .object([
-                "share_egress": .string(policy.rawValue),
-                "actor_kind": .string("human"),
-                "actor_id": .string("macos"),
-                "client_plane": .string("user"),
-                "trust": .string("trusted_user"),
-                "reason": .string("macos share_egress switch")
-            ]),
+        let env = await transport.liquidPolicy(
+            shareEgress: policy,
+            reason: "macos share_egress switch",
             locale: localeStore.requestedLocale
         )
         lastEnvelope = env
@@ -78,16 +63,9 @@ public extension AppViewModel {
         pairCopied = false
         defer { isCreatingPair = false }
 
-        let env = await transport.call(
-            method: "pair.create",
-            params: .object([
-                "relay_url": .string(effectiveRelay),
-                "ttl_secs": .int(Int64(ttlSecs)),
-                "actor_kind": .string("human"),
-                "actor_id": .string("macos"),
-                "trust": .string("trusted_user"),
-                "reason": .string("macos one-click pair")
-            ]),
+        let env = await transport.pairCreate(
+            relayUrl: effectiveRelay,
+            ttlSecs: ttlSecs,
             locale: localeStore.requestedLocale
         )
         // L-014: Strip plaintext `facts["uri"]` before retaining envelope in general UI state.

@@ -66,7 +66,7 @@ public final class AppViewModel: ObservableObject {
     @Published public var bannerMessage: String?
     @Published public var isBannerError: Bool = false
 
-    @Published public var inspectorVisible: Bool = true
+    @Published public var inspectorVisible: Bool = false
     @Published public var activeInspectorTab: InspectorTab = .nodes
     @Published public var diagnoseUrlInput: String = "https://api.anthropic.com"
 
@@ -82,6 +82,7 @@ public final class AppViewModel: ObservableObject {
     internal let nowProvider: () -> Date
     private var offlineSince: Date?
     private var pollTask: Task<Void, Never>?
+    private var hydratedInspectorVersions: [InspectorTab: UInt64] = [:]
 
     public init(
         transport: FlxRpcTransport = UdsRpcClient(),
@@ -121,11 +122,7 @@ public final class AppViewModel: ObservableObject {
     /// Returns `true` if a state mutation triggered a UI refresh, `false` when skipped (0-flicker).
     @discardableResult
     public func refreshIfChanged(force: Bool = false) async -> Bool {
-        let env = await transport.call(
-            method: "status",
-            params: .object([:]),
-            locale: localeStore.requestedLocale
-        )
+        let env = await transport.status(locale: localeStore.requestedLocale)
         lastEnvelope = env
 
         if env.code == .daemonUnreachable {
@@ -158,9 +155,10 @@ public final class AppViewModel: ObservableObject {
         lastRenderedStateVersion = snapshot.stateVersion
         uiRefreshCount += 1
 
-        await fetchSupportingCollections()
-        await fetchWave56Collections()
-        await fetchWave8Collections()
+        await fetchPrimaryCollections(snapshot: snapshot)
+        if inspectorVisible {
+            await hydrateActiveInspectorIfNeeded(force: true)
+        }
         return true
     }
 
@@ -184,26 +182,56 @@ public final class AppViewModel: ObservableObject {
         }
     }
 
-    private func fetchSupportingCollections() async {
+    private func fetchPrimaryCollections(snapshot: StatusSnapshot) async {
         let locale = localeStore.requestedLocale
-        async let nodesEnv = transport.call(method: "nodes.list", params: .object([:]), locale: locale)
-        async let leasesEnv = transport.call(method: "lease.list", params: .object([:]), locale: locale)
-        async let proxiesEnv = transport.call(method: "isolated_proxy.list", params: .object([:]), locale: locale)
-        async let auditEnv = transport.call(method: "audit.list", params: .object([:]), locale: locale)
-
-        let (nEnv, lEnv, pEnv, aEnv) = await (nodesEnv, leasesEnv, proxiesEnv, auditEnv)
-
+        let nEnv = await transport.listNodes(locale: locale)
         if nEnv.ok, let decoded = nEnv.facts["nodes"]?.decode([OutboundNode].self) {
             nodes = decoded
         }
-        if lEnv.ok, let decoded = lEnv.facts["leases"]?.decode([TempRuleLease].self) {
-            leases = decoded
+
+        if snapshot.activeLeases > 0 {
+            let lEnv = await transport.listLeases(locale: locale)
+            if lEnv.ok, let decoded = lEnv.facts["leases"]?.decode([TempRuleLease].self) {
+                leases = decoded
+            }
+        } else if !leases.isEmpty {
+            leases = []
         }
-        if pEnv.ok, let decoded = pEnv.facts["proxies"]?.decode([IsolatedProxyInfo].self) {
-            isolatedProxies = decoded
+
+        if snapshot.activeIsolatedProxies > 0 {
+            let pEnv = await transport.listIsolatedProxies(locale: locale)
+            if pEnv.ok, let decoded = pEnv.facts["proxies"]?.decode([IsolatedProxyInfo].self) {
+                isolatedProxies = decoded
+            }
+        } else if !isolatedProxies.isEmpty {
+            isolatedProxies = []
         }
-        if aEnv.ok, let decoded = aEnv.facts["entries"]?.decode([AuditEntry].self) {
-            auditEntries = decoded
+    }
+
+    /// Lazily hydrate only the collections required by the currently visible inspector tab.
+    public func hydrateActiveInspectorIfNeeded(force: Bool = false) async {
+        guard inspectorVisible else { return }
+        let version = lastRenderedStateVersion
+        if !force, version > 0, hydratedInspectorVersions[activeInspectorTab] == version {
+            return
+        }
+        let locale = localeStore.requestedLocale
+        switch activeInspectorTab {
+        case .nodes, .preferences:
+            await fetchSysProxyStatus()
+        case .mesh:
+            await fetchWave56Collections()
+            await fetchWave8Collections()
+        case .audit:
+            let aEnv = await transport.listAudit(locale: locale)
+            if aEnv.ok, let decoded = aEnv.facts["entries"]?.decode([AuditEntry].self) {
+                auditEntries = decoded
+            }
+        case .diagnose:
+            break
+        }
+        if version > 0 {
+            hydratedInspectorVersions[activeInspectorTab] = version
         }
     }
 
@@ -216,75 +244,34 @@ public final class AppViewModel: ObservableObject {
     }
 
     public func setMode(_ mode: RoutingMode) async {
-        let env = await transport.call(
-            method: "mode.set",
-            params: .object([
-                "mode": .string(mode.rawValue),
-                "actor_kind": .string("human"),
-                "actor_id": .string("macos"),
-                "reason": .string("macos mode switch")
-            ]),
-            locale: localeStore.requestedLocale
-        )
+        let env = await transport.setMode(mode, locale: localeStore.requestedLocale)
         applyActionEnvelope(env)
         await refreshIfChanged(force: true)
     }
 
     public func selectNode(_ outboundName: String) async {
-        let env = await transport.call(
-            method: "node.select",
-            params: .object([
-                "outbound": .string(outboundName),
-                "actor_kind": .string("human"),
-                "actor_id": .string("macos"),
-                "reason": .string("macos node select")
-            ]),
-            locale: localeStore.requestedLocale
-        )
+        let env = await transport.selectNode(outbound: outboundName, locale: localeStore.requestedLocale)
         applyActionEnvelope(env)
         await refreshIfChanged(force: true)
     }
 
     public func preemptAiLeases() async {
-        let env = await transport.call(
-            method: "human.preempt",
-            params: .object([
-                "actor_id": .string("macos-owner"),
-                "reason": .string("human preempt from macOS app")
-            ]),
-            locale: localeStore.requestedLocale
-        )
+        let env = await transport.humanPreempt(locale: localeStore.requestedLocale)
         applyActionEnvelope(env)
         await refreshIfChanged(force: true)
     }
 
     public func confirmPendingTransaction() async {
         guard let txId = status?.pendingTx?.txId else { return }
-        let env = await transport.call(
-            method: "tx.confirm",
-            params: .object([
-                "tx_id": .string(txId),
-                "actor_kind": .string("human"),
-                "actor_id": .string("macos")
-            ]),
-            locale: localeStore.requestedLocale
-        )
+        let env = await transport.confirmTransaction(txId: txId, locale: localeStore.requestedLocale)
         applyActionEnvelope(env)
         await refreshIfChanged(force: true)
     }
 
     public func rollbackPendingTransaction() async {
-        var params: [String: JSONValue] = [
-            "actor_kind": .string("human"),
-            "actor_id": .string("macos"),
-            "reason": .string("macos manual rollback")
-        ]
-        if let snapId = status?.pendingTx?.snapshotId {
-            params["snapshot_id"] = .string(snapId)
-        }
-        let env = await transport.call(
-            method: "rollback",
-            params: .object(params),
+        let env = await transport.rollback(
+            snapshotId: status?.pendingTx?.snapshotId,
+            reason: "macos manual rollback",
             locale: localeStore.requestedLocale
         )
         applyActionEnvelope(env)
@@ -297,14 +284,7 @@ public final class AppViewModel: ObservableObject {
         isDiagnosing = true
         defer { isDiagnosing = false }
 
-        let env = await transport.call(
-            method: "diagnose",
-            params: .object([
-                "url": .string(target),
-                "timeout_ms": .int(2500)
-            ]),
-            locale: localeStore.requestedLocale
-        )
+        let env = await transport.diagnose(url: target, timeoutMs: 2500, locale: localeStore.requestedLocale)
         lastEnvelope = env
         if env.ok, let report = env.facts.decode(DiagnoseReport.self) {
             lastDiagnoseReport = report
@@ -320,14 +300,9 @@ public final class AppViewModel: ObservableObject {
 
     public func setThemePreference(_ pref: ThemePreference) async {
         themeController.setPreference(pref)
-        let env = await transport.call(
-            method: "preferences.set",
-            params: .object([
-                "theme": .string(pref.rawValue),
-                "actor_kind": .string("human"),
-                "actor_id": .string("macos"),
-                "reason": .string("instant theme auto-save")
-            ]),
+        let env = await transport.setPreferences(
+            theme: pref,
+            reason: "instant theme auto-save",
             locale: localeStore.requestedLocale
         )
         if env.ok {
@@ -337,14 +312,9 @@ public final class AppViewModel: ObservableObject {
 
     public func setLocalePreference(_ pref: String) async {
         localeStore.setPreference(pref)
-        let env = await transport.call(
-            method: "preferences.set",
-            params: .object([
-                "locale": .string(localeStore.preference),
-                "actor_kind": .string("human"),
-                "actor_id": .string("macos"),
-                "reason": .string("instant locale auto-save")
-            ]),
+        let env = await transport.setPreferences(
+            localePref: localeStore.preference,
+            reason: "instant locale auto-save",
             locale: localeStore.requestedLocale
         )
         if env.ok {
@@ -354,11 +324,22 @@ public final class AppViewModel: ObservableObject {
 
     public func toggleInspector() {
         inspectorVisible.toggle()
+        if inspectorVisible {
+            Task { await hydrateActiveInspectorIfNeeded() }
+        }
     }
 
     public func openInspector(tab: InspectorTab) {
         activeInspectorTab = tab
         inspectorVisible = true
+        Task { await hydrateActiveInspectorIfNeeded() }
+    }
+
+    public func selectInspectorTab(_ tab: InspectorTab) {
+        activeInspectorTab = tab
+        if inspectorVisible {
+            Task { await hydrateActiveInspectorIfNeeded() }
+        }
     }
 
     // MARK: - Presentation Helpers (Zero Emoji)
