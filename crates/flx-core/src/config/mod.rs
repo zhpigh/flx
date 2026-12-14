@@ -209,6 +209,13 @@ impl OutboundProtocol {
     }
 }
 
+/// Returns `true` if `name` matches a reserved built-in outbound (`"direct"` or `"reject"`,
+/// ASCII case-insensitive) that imported configs and subscriptions MUST NEVER overwrite.
+pub fn is_reserved_outbound_name(name: &str) -> bool {
+    let trimmed = name.trim();
+    trimmed.eq_ignore_ascii_case("direct") || trimmed.eq_ignore_ascii_case("reject")
+}
+
 /// Declarative outbound node definition imported from share URIs, Clash YAML, or Sing-box JSON.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct OutboundNode {

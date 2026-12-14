@@ -136,6 +136,7 @@ pub struct SysProxyManager {
     desired_endpoint: Option<ProxyEndpoint>,
     snapshot_file: Option<ProxySnapshotFile>,
     service_name: Option<String>,
+    service_names: Vec<String>,
     auto_heal: bool,
     tamper_events: u64,
 }
@@ -148,6 +149,7 @@ impl SysProxyManager {
             desired_endpoint: None,
             snapshot_file: None,
             service_name: None,
+            service_names: Vec::new(),
             auto_heal,
             tamper_events: 0,
         }
@@ -165,9 +167,15 @@ impl SysProxyManager {
             desired_endpoint: None,
             snapshot_file: Some(snapshot_file),
             service_name,
+            service_names: Vec::new(),
             auto_heal,
             tamper_events: 0,
         }
+    }
+
+    pub fn with_service_names(mut self, service_names: Vec<String>) -> Self {
+        self.service_names = service_names;
+        self
     }
 
     /// Capture an atomic snapshot (once), persist it to `snapshot_file` (`0600`) before mutating OS
@@ -190,9 +198,16 @@ impl SysProxyManager {
             if let Some(ref file) = self.snapshot_file
                 && let Some(ref orig) = self.original_snapshot
             {
+                let mut service_names = self.service_names.clone();
+                if service_names.is_empty()
+                    && let Some(ref svc) = self.service_name
+                {
+                    service_names.push(svc.clone());
+                }
                 let record = SysProxySnapshotRecord {
                     platform: self.driver.platform_name().to_string(),
                     service_name: self.service_name.clone(),
+                    service_names,
                     original_snapshot: orig.clone(),
                     applied_endpoint: Some(endpoint.clone()),
                     active: true,

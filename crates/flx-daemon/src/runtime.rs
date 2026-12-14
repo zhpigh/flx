@@ -152,7 +152,9 @@ impl DaemonRuntime {
             .as_ref()
             .map(|p| p.detected_services.clone())
             .unwrap_or_default();
-        let resolved_svc = explicit_svc.or_else(|| probe.map(|p| p.service_name));
+        let resolved_svc = explicit_svc
+            .clone()
+            .or_else(|| probe.map(|p| p.service_name));
         let snap_path = self.sysproxy_snapshot_path();
         let snap_file = ProxySnapshotFile::new(&snap_path);
 
@@ -185,12 +187,20 @@ impl DaemonRuntime {
                 } else {
                     Arc::new(OsSysProxyDriver::live(&svc_arg))
                 };
+                let target_services = if let Some(ref explicit) = explicit_svc {
+                    vec![explicit.clone()]
+                } else if !active_services.is_empty() {
+                    active_services.clone()
+                } else {
+                    resolved_svc.iter().cloned().collect()
+                };
                 let mut mgr = SysProxyManager::with_snapshot_file(
                     driver,
                     true,
                     snap_file.clone(),
                     resolved_svc,
-                );
+                )
+                .with_service_names(target_services);
                 mgr.enable_and_snapshot(endpoint)?;
                 *guard = Some(mgr);
             }
@@ -206,25 +216,35 @@ impl DaemonRuntime {
         }
 
         let active_mgr = self.sysproxy.lock().ok().and_then(|mut g| g.take());
+        let mut restored_services = active_services;
         if let Some(mut mgr) = active_mgr {
             let _ = mgr.disable_or_restore()?;
+        } else if let Some(record) = snap_file.load()? {
+            // P2-2: Strictly restore every service recorded in ProxySnapshotFile after daemon restart.
+            let saved_services = record.resolved_services();
+            for svc in &saved_services {
+                let driver = if dry_run {
+                    OsSysProxyDriver::read_only(svc)
+                } else {
+                    OsSysProxyDriver::live(svc)
+                };
+                driver.restore_snapshot(&record.original_snapshot)?;
+            }
+            let _ = snap_file.remove()?;
+            restored_services = saved_services;
         } else {
             let driver = if dry_run {
                 OsSysProxyDriver::read_only(&svc_arg)
             } else {
                 OsSysProxyDriver::live(&svc_arg)
             };
-            if snap_file.load()?.is_some() {
-                let _ = SysProxyManager::restore_from_snapshot_file(&driver, &snap_file)?;
-            } else {
-                driver.restore_snapshot(&ProxySnapshot::default())?;
-            }
+            driver.restore_snapshot(&ProxySnapshot::default())?;
         }
         let snapshot_exists = snap_file.load().ok().flatten().is_some();
         Ok(SysProxyApplyOutcome {
             enabled: false,
             mixed_listen: mixed_addr.map(|a| a.to_string()),
-            active_services,
+            active_services: restored_services,
             snapshot_exists,
             dry_run,
         })
@@ -239,18 +259,16 @@ impl DaemonRuntime {
         }
         let snap_file = ProxySnapshotFile::new(self.sysproxy_snapshot_path());
         if let Some(record) = snap_file.load()? {
-            let svc = record
-                .service_name
-                .as_deref()
-                .map(str::trim)
-                .filter(|s| !s.is_empty())
-                .unwrap_or("auto");
-            let driver = if dry_run {
-                OsSysProxyDriver::read_only(svc)
-            } else {
-                OsSysProxyDriver::live(svc)
-            };
-            return SysProxyManager::restore_from_snapshot_file(&driver, &snap_file);
+            for svc in record.resolved_services() {
+                let driver = if dry_run {
+                    OsSysProxyDriver::read_only(&svc)
+                } else {
+                    OsSysProxyDriver::live(&svc)
+                };
+                driver.restore_snapshot(&record.original_snapshot)?;
+            }
+            snap_file.remove()?;
+            return Ok(true);
         }
         Ok(false)
     }

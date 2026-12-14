@@ -1,245 +1,261 @@
-//! Safe subscription URL validation (SSRF + control-char guard), zero-dep `curl` fetching,
-//! and multi-format subscription decoding (Base64 URIs, Clash YAML, Shadowrocket/Surge, wg-quick).
+//! Hardened subscription URL fetcher (P0 + P1-1 + P2-1):
+//! - Manual hop-by-hop HTTP 3xx redirect handling (max 3 hops, NO `curl -L` / `--max-redirs`)
+//! - Strict global-unicast IP check on every hop after `tokio::net::lookup_host`
+//! - Pins resolved IP via `curl --resolve <host>:<port>:<validated_ip>` (defeats DNS rebinding)
+//! - Streams stdout via `AsyncReadExt::take(MAX + 1)` and kills `curl` immediately on >4 MiB (defeats chunked OOM)
 
 use std::net::IpAddr;
+use std::process::Stdio;
 use std::time::Duration;
 
-use flx_core::config::import::import_with_report;
-use flx_core::config::uri::{decode_base64_flexible, parse_share_uri};
-use flx_core::{GuardrailError, OutboundNode, extract_canonical_host};
+use flx_core::GuardrailError;
+use tokio::io::AsyncReadExt;
+use tokio::net::lookup_host;
 use tokio::process::Command;
 
+pub(crate) use crate::sub_parse::validate_sub_url;
+use crate::sub_parse::{ValidatedSubUrl, is_allowed_subscription_ip, resolve_redirect_url};
+
 const MAX_SUB_BODY_BYTES: usize = 4 * 1024 * 1024;
+const MAX_HEADER_BYTES: usize = 64 * 1024;
+const MAX_REDIRECT_HOPS: usize = 3;
 
-#[derive(Debug, Clone)]
-pub(crate) struct ValidatedSubUrl {
-    pub host: String,
-}
-
-#[derive(Debug, Clone)]
-pub(crate) struct ParsedSubscription {
-    pub nodes: Vec<OutboundNode>,
-    pub skipped_count: usize,
-    pub warnings: Vec<String>,
-}
-
-/// Validate subscription URL strictly:
-/// - Must use `http://` or `https://`
-/// - Rejects control/whitespace/invisible chars via `extract_canonical_host` (L-011/L-014)
-/// - Always rejects link-local metadata (`169.254.0.0/16`, `fe80::/10`) and unspecified (`0.0.0.0`, `::`)
-/// - Rejects loopback (`127.0.0.0/8`, `::1`, `localhost`) unless `allow_loopback` is enabled in tests
-pub(crate) fn validate_sub_url(
-    url: &str,
-    allow_loopback: bool,
-) -> Result<ValidatedSubUrl, GuardrailError> {
-    let host = extract_canonical_host(url)?;
-    let Some((scheme, _)) = url.split_once("://") else {
-        return Err(GuardrailError::invalid_argument(
-            "url",
-            "subscription URL must specify http:// or https:// scheme",
-        ));
-    };
-    if !scheme.eq_ignore_ascii_case("http") && !scheme.eq_ignore_ascii_case("https") {
-        return Err(GuardrailError::invalid_argument(
-            "url",
-            "only http:// and https:// subscription URLs are allowed",
-        ));
-    }
-
-    let host_lower = host.to_ascii_lowercase();
-    if host_lower == "localhost" || host_lower.ends_with(".localhost") {
-        if !allow_loopback {
-            return Err(GuardrailError::invalid_argument(
-                "url",
-                "SSRF guard blocked loopback/localhost subscription host",
-            ));
-        }
-        return Ok(ValidatedSubUrl { host });
-    }
-
-    if let Ok(parsed_ip) = host_lower.parse::<IpAddr>() {
-        let effective = match parsed_ip {
-            IpAddr::V6(v6) => v6.to_ipv4_mapped().map(IpAddr::V4).unwrap_or(parsed_ip),
-            other => other,
-        };
-        if effective.is_unspecified() {
-            return Err(GuardrailError::invalid_argument(
-                "url",
-                "SSRF guard blocked unspecified IP subscription host",
-            ));
-        }
-        let is_link_local = match effective {
-            IpAddr::V4(v4) => v4.is_link_local(),
-            IpAddr::V6(v6) => (v6.segments()[0] & 0xffc0) == 0xfe80,
-        };
-        if is_link_local {
-            return Err(GuardrailError::invalid_argument(
-                "url",
-                "SSRF guard blocked link-local/metadata subscription host",
-            ));
-        }
-        if effective.is_loopback() && !allow_loopback {
-            return Err(GuardrailError::invalid_argument(
-                "url",
-                "SSRF guard blocked loopback subscription host",
-            ));
-        }
-    } else if host_lower.parse::<u128>().is_ok()
-        || host_lower.starts_with("0x")
-        || host_lower.split('.').all(|p| {
-            !p.is_empty() && (p.starts_with("0x") || p.bytes().all(|b| b.is_ascii_digit()))
-        })
-    {
-        return Err(GuardrailError::invalid_argument(
-            "url",
-            "SSRF guard blocked non-canonical numeric IP subscription host",
-        ));
-    }
-
-    Ok(ValidatedSubUrl { host })
-}
-
-/// Fetch subscription body using OS `curl` via strict argv array (zero shell, zero new crates).
+/// Fetch subscription body across up to 3 manually-validated HTTP redirects,
+/// pinning every hop's resolved IP via `curl --resolve` and enforcing a streaming 4 MiB stdout cap.
 pub(crate) async fn fetch_subscription_body(
-    url: &str,
+    initial_url: &str,
     timeout_secs: u64,
-) -> Result<String, GuardrailError> {
+    allow_loopback_initial: bool,
+) -> Result<(String, String), GuardrailError> {
     let clamped = timeout_secs.clamp(1, 60);
-    let max_time = clamped.to_string();
+    let mut current_url = initial_url.to_string();
+    let mut initial_host = String::new();
+
+    for hop in 0..=MAX_REDIRECT_HOPS {
+        // Redirects (hop > 0) NEVER allow loopback even under test mode, blocking 302 -> 127.0.0.1 SSRF.
+        let hop_allow_loopback = allow_loopback_initial && hop == 0;
+        let validated = validate_sub_url(&current_url, hop_allow_loopback)?;
+        if hop == 0 {
+            initial_host = validated.host.clone();
+        }
+        let pinned_ip = resolve_and_validate_ip(&validated, hop_allow_loopback).await?;
+        let raw_response =
+            fetch_single_hop_pinned(&current_url, &validated, pinned_ip, clamped).await?;
+
+        let (status, location, body_bytes) = parse_http_response(&raw_response)?;
+        if matches!(status, 301 | 302 | 303 | 307 | 308) {
+            if hop >= MAX_REDIRECT_HOPS {
+                return Err(GuardrailError::invalid_argument(
+                    "url",
+                    "subscription fetch exceeded maximum redirect hops (3)",
+                ));
+            }
+            let Some(loc) = location else {
+                return Err(GuardrailError::invalid_argument(
+                    "url",
+                    "redirect response missing Location header",
+                ));
+            };
+            current_url = resolve_redirect_url(&current_url, &validated, &loc)?;
+            continue;
+        }
+        if !(200..=299).contains(&status) {
+            return Err(GuardrailError::invalid_argument(
+                "url",
+                &format!("subscription fetch failed (HTTP {status})"),
+            ));
+        }
+        if body_bytes.len() > MAX_SUB_BODY_BYTES {
+            return Err(GuardrailError::invalid_argument(
+                "url",
+                "subscription payload exceeds 4 MiB cap",
+            ));
+        }
+        let body = String::from_utf8(body_bytes.to_vec()).map_err(|_| {
+            GuardrailError::invalid_argument("url", "subscription response is not valid UTF-8")
+        })?;
+        return Ok((initial_host, body));
+    }
+
+    Err(GuardrailError::invalid_argument(
+        "url",
+        "subscription fetch exceeded maximum redirect hops (3)",
+    ))
+}
+
+async fn resolve_and_validate_ip(
+    validated: &ValidatedSubUrl,
+    allow_loopback: bool,
+) -> Result<IpAddr, GuardrailError> {
+    if let Ok(ip) = validated.host.parse::<IpAddr>() {
+        if !is_allowed_subscription_ip(ip, allow_loopback) {
+            return Err(GuardrailError::invalid_argument(
+                "url",
+                "SSRF guard blocked non-global subscription IP",
+            ));
+        }
+        return Ok(ip);
+    }
+
+    let addrs = tokio::time::timeout(
+        Duration::from_secs(5),
+        lookup_host((validated.host.as_str(), validated.port)),
+    )
+    .await
+    .map_err(|_| GuardrailError::invalid_argument("url", "DNS resolution timed out"))?
+    .map_err(|_| GuardrailError::invalid_argument("url", "DNS resolution failed"))?;
+
+    let mut chosen: Option<IpAddr> = None;
+    for sa in addrs {
+        if !is_allowed_subscription_ip(sa.ip(), allow_loopback) {
+            return Err(GuardrailError::invalid_argument(
+                "url",
+                "SSRF guard blocked DNS-resolved non-global IP",
+            ));
+        }
+        if chosen.is_none() {
+            chosen = Some(sa.ip());
+        }
+    }
+    chosen.ok_or_else(|| GuardrailError::invalid_argument("url", "DNS returned no addresses"))
+}
+
+async fn fetch_single_hop_pinned(
+    url: &str,
+    validated: &ValidatedSubUrl,
+    pinned_ip: IpAddr,
+    timeout_secs: u64,
+) -> Result<Vec<u8>, GuardrailError> {
+    let max_time = timeout_secs.to_string();
     let max_size = MAX_SUB_BODY_BYTES.to_string();
+    let host_part = if validated.host.contains(':') {
+        format!("[{}]", validated.host)
+    } else {
+        validated.host.clone()
+    };
+    let ip_part = match pinned_ip {
+        IpAddr::V4(v4) => v4.to_string(),
+        IpAddr::V6(v6) => format!("[{v6}]"),
+    };
+    let resolve_pin = format!("{host_part}:{}:{ip_part}", validated.port);
 
     let mut cmd = Command::new("curl");
     cmd.args([
         "--proto",
         "=http,https",
-        "--max-redirs",
-        "3",
         "--max-filesize",
         &max_size,
         "--connect-timeout",
         "8",
         "--max-time",
         &max_time,
-        "-fsSL",
+        "--resolve",
+        &resolve_pin,
+        "-sS",
+        "-i",
         "--",
         url,
     ]);
-    cmd.kill_on_drop(true);
+    cmd.stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .kill_on_drop(true);
 
-    let fut = cmd.output();
-    let output = tokio::time::timeout(Duration::from_secs(clamped.saturating_add(5)), fut)
-        .await
-        .map_err(|_| GuardrailError::invalid_argument("url", "subscription fetch timed out"))?
-        .map_err(|e| {
-            GuardrailError::invalid_argument("url", &format!("failed to invoke curl: {}", e.kind()))
-        })?;
+    let mut child = cmd.spawn().map_err(|e| {
+        GuardrailError::invalid_argument("url", &format!("failed to invoke curl: {}", e.kind()))
+    })?;
+    let stdout = child
+        .stdout
+        .take()
+        .ok_or_else(|| GuardrailError::invalid_argument("url", "failed to capture curl stdout"))?;
 
-    if !output.status.success() {
-        let code = output.status.code().unwrap_or(-1);
-        return Err(GuardrailError::invalid_argument(
-            "url",
-            &format!("subscription fetch failed (curl exit code {code})"),
-        ));
+    // P2-1: Stream-cap stdout via `take(MAX + 1)` so chunked responses without Content-Length cannot OOM.
+    let hard_cap = MAX_SUB_BODY_BYTES + MAX_HEADER_BYTES;
+    let mut buf = Vec::new();
+    let read_res = tokio::time::timeout(
+        Duration::from_secs(timeout_secs.saturating_add(5)),
+        stdout.take((hard_cap + 1) as u64).read_to_end(&mut buf),
+    )
+    .await;
+
+    match read_res {
+        Err(_) => {
+            let _ = child.kill().await;
+            let _ = child.wait().await;
+            return Err(GuardrailError::invalid_argument(
+                "url",
+                "subscription fetch timed out",
+            ));
+        }
+        Ok(Err(_)) => {
+            let _ = child.kill().await;
+            let _ = child.wait().await;
+            return Err(GuardrailError::invalid_argument(
+                "url",
+                "failed to read subscription stream",
+            ));
+        }
+        Ok(Ok(_)) => {}
     }
-    if output.stdout.len() > MAX_SUB_BODY_BYTES {
+
+    if buf.len() > hard_cap {
+        let _ = child.kill().await;
+        let _ = child.wait().await;
         return Err(GuardrailError::invalid_argument(
             "url",
             "subscription payload exceeds 4 MiB cap",
         ));
     }
 
-    String::from_utf8(output.stdout).map_err(|_| {
-        GuardrailError::invalid_argument("url", "subscription response is not valid UTF-8")
-    })
-}
-
-/// Parse a fetched subscription body (Base64 URI bundle, raw URI lines, Clash YAML,
-/// Shadowrocket/Surge `.conf`, Sing-box JSON, or `wg-quick`) and stamp `group` on every node.
-pub(crate) fn parse_subscription_body(
-    raw: &str,
-    group: &str,
-) -> Result<ParsedSubscription, GuardrailError> {
-    let trimmed = raw.trim();
-    if trimmed.is_empty() {
+    let status = child.wait().await.map_err(|_| {
+        GuardrailError::invalid_argument("url", "failed waiting for curl subprocess")
+    })?;
+    if !status.success() {
+        let code = status.code().unwrap_or(-1);
         return Err(GuardrailError::invalid_argument(
             "url",
-            "subscription response is empty",
+            &format!("subscription fetch failed (curl exit code {code})"),
         ));
     }
-
-    let is_structured = trimmed.contains("proxies:")
-        || trimmed.starts_with('{')
-        || trimmed.starts_with('[')
-        || trimmed.contains("[Proxy]")
-        || trimmed.contains("[Interface]");
-
-    let mut parsed = if !is_structured && trimmed.contains("://") {
-        parse_uri_lines_tolerant(trimmed)
-    } else if !is_structured && let Some(decoded) = decode_base64_flexible(trimmed) {
-        if decoded.contains("://") {
-            parse_uri_lines_tolerant(&decoded)
-        } else {
-            parse_via_universal_importer(&decoded)?
-        }
-    } else {
-        parse_via_universal_importer(trimmed)?
-    };
-
-    if parsed.nodes.is_empty() {
-        return Err(GuardrailError::invalid_argument(
-            "url",
-            "no valid proxy nodes parsed from subscription",
-        ));
-    }
-
-    for node in &mut parsed.nodes {
-        node.group = Some(group.to_string());
-        node.last_rtt_ms = None;
-    }
-
-    Ok(parsed)
+    Ok(buf)
 }
 
-fn parse_uri_lines_tolerant(text: &str) -> ParsedSubscription {
-    let mut nodes = Vec::new();
-    let mut skipped_count = 0usize;
-    let mut warnings = Vec::new();
-
-    for (idx, line) in text.lines().enumerate() {
-        let l = line.trim();
-        if l.is_empty() || l.starts_with('#') {
+fn parse_http_response(raw: &[u8]) -> Result<(u16, Option<String>, &[u8]), GuardrailError> {
+    let mut slice = raw;
+    loop {
+        let Some(pos) = slice.windows(4).position(|w| w == b"\r\n\r\n") else {
+            return Err(GuardrailError::invalid_argument(
+                "url",
+                "malformed HTTP response from subscription server",
+            ));
+        };
+        let header_text = std::str::from_utf8(&slice[..pos]).map_err(|_| {
+            GuardrailError::invalid_argument("url", "non-UTF8 HTTP headers from subscription")
+        })?;
+        let rest = &slice[pos + 4..];
+        let mut lines = header_text.split("\r\n");
+        let status_line = lines.next().unwrap_or("");
+        let status = status_line
+            .split_whitespace()
+            .nth(1)
+            .and_then(|s| s.parse::<u16>().ok())
+            .ok_or_else(|| {
+                GuardrailError::invalid_argument("url", "invalid HTTP status line in subscription")
+            })?;
+        if (100..200).contains(&status) {
+            slice = rest;
             continue;
         }
-        match parse_share_uri(l) {
-            Ok(node) => nodes.push(node),
-            Err(err) => {
-                skipped_count += 1;
-                if warnings.len() < 16 {
-                    // Never echo raw URI line (may contain credentials); report line number & parser error only.
-                    warnings.push(format!("line {}: skipped ({err})", idx + 1));
+        let mut location = None;
+        for line in lines {
+            if let Some((k, v)) = line.split_once(':')
+                && k.trim().eq_ignore_ascii_case("location")
+            {
+                let trimmed = v.trim();
+                if !trimmed.is_empty() {
+                    location = Some(trimmed.to_string());
                 }
             }
         }
+        return Ok((status, location, rest));
     }
-
-    ParsedSubscription {
-        nodes,
-        skipped_count,
-        warnings,
-    }
-}
-
-fn parse_via_universal_importer(text: &str) -> Result<ParsedSubscription, GuardrailError> {
-    let report = import_with_report(text)
-        .map_err(|e| GuardrailError::invalid_argument("url", &e.to_string()))?;
-    let warnings: Vec<String> = report
-        .legacy_warnings
-        .iter()
-        .map(|w| format!("{}: {}", w.node_name, w.code))
-        .collect();
-    Ok(ParsedSubscription {
-        nodes: report.nodes,
-        skipped_count: 0,
-        warnings,
-    })
 }

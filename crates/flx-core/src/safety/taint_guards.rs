@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 
 use flx_i18n::{MessageKey, ResponseCode};
 
-use crate::config::{OutboundNode, RoutingMode};
+use crate::config::{OutboundNode, RoutingMode, is_reserved_outbound_name};
 use crate::plane::PlaneContext;
 use crate::safety::engine::{ChangeOutcome, ControlPlane};
 use crate::safety::state::{
@@ -288,6 +288,9 @@ impl ControlPlane {
         }
         let mut imported = 0usize;
         for mut node in nodes {
+            if is_reserved_outbound_name(&node.name) {
+                continue;
+            }
             node.last_rtt_ms = None;
             if let Some(existing) = st.profile.nodes.iter_mut().find(|n| n.name == node.name) {
                 *existing = node;

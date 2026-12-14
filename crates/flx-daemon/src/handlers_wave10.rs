@@ -15,7 +15,8 @@ use crate::handlers::{err_env, ok_env, parse_actor};
 use crate::handlers_ops::parse_plane_context;
 use crate::latency::probe_nodes_latency;
 use crate::runtime::DaemonRuntime;
-use crate::sub_fetch::{fetch_subscription_body, parse_subscription_body, validate_sub_url};
+use crate::sub_fetch::{fetch_subscription_body, validate_sub_url};
+use crate::sub_parse::parse_subscription_body;
 
 pub(crate) async fn handle_sub_fetch(
     rt: &DaemonRuntime,
@@ -61,10 +62,11 @@ pub(crate) async fn handle_sub_fetch(
         .unwrap_or(15)
         .clamp(1, 60);
 
-    let body = match fetch_subscription_body(url, timeout_secs).await {
-        Ok(b) => b,
-        Err(err) => return err_env(catalog, locale_pref, "sub.fetch", err),
-    };
+    let (_host, body) =
+        match fetch_subscription_body(url, timeout_secs, rt.allow_loopback_sub_fetch()).await {
+            Ok(b) => b,
+            Err(err) => return err_env(catalog, locale_pref, "sub.fetch", err),
+        };
     let parsed = match parse_subscription_body(&body, &group) {
         Ok(res) => res,
         Err(err) => return err_env(catalog, locale_pref, "sub.fetch", err),

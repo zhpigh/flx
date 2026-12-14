@@ -14,10 +14,38 @@ const MAX_SNAPSHOT_FILE_BYTES: u64 = 64 * 1024;
 pub struct SysProxySnapshotRecord {
     pub platform: String,
     pub service_name: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub service_names: Vec<String>,
     pub original_snapshot: ProxySnapshot,
     pub applied_endpoint: Option<ProxyEndpoint>,
     pub active: bool,
     pub updated_at_ms: u64,
+}
+
+impl SysProxySnapshotRecord {
+    /// Return the authoritative list of OS network services to restore after a restart or toggle-off.
+    pub fn resolved_services(&self) -> Vec<String> {
+        let mut out: Vec<String> = self
+            .service_names
+            .iter()
+            .map(|s| s.trim())
+            .filter(|s| !s.is_empty())
+            .map(String::from)
+            .collect();
+        if out.is_empty()
+            && let Some(svc) = self
+                .service_name
+                .as_deref()
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+        {
+            out.push(svc.to_string());
+        }
+        if out.is_empty() {
+            out.push("auto".to_string());
+        }
+        out
+    }
 }
 
 /// Atomic `0600` file store for crash-safe OS system proxy restoration across daemon restarts.

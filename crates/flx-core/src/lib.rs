@@ -19,7 +19,7 @@ pub use config::surge::{SurgeProxyGroup, SurgeRule, parse_surge_conf};
 pub use config::wg_quick::{WgQuickConfig, WgQuickInterface, WgQuickPeer, parse_wg_quick_conf};
 pub use config::{
     CaptureMode, ConfigError, EffectiveTheme, OutboundNode, OutboundProtocol, Profile, RoutingMode,
-    ThemeMode, ThemePreference,
+    ThemeMode, ThemePreference, is_reserved_outbound_name,
 };
 pub use diagnose::{DiagnoseOutcome, DiagnoseReport, DiagnoseStep, diagnose_url};
 pub use dns::{FakeIpPool, sniffer};

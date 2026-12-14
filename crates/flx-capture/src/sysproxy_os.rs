@@ -136,10 +136,7 @@ impl SysProxyDriver for OsSysProxyDriver {
         if !self.apply_live || is_sysproxy_dry_run_env() {
             return Ok(());
         }
-        let service = self
-            .probe_live()
-            .map(|p| p.service_name)
-            .unwrap_or_else(|_| self.service_name.clone());
+        let service = self.resolve_target_service();
         let cmds = enable_commands_for_platform(OsPlatform::host(), &service, endpoint);
         execute_command_batch(&cmds)
     }
@@ -148,12 +145,21 @@ impl SysProxyDriver for OsSysProxyDriver {
         if !self.apply_live || is_sysproxy_dry_run_env() {
             return Ok(());
         }
-        let service = self
-            .probe_live()
-            .map(|p| p.service_name)
-            .unwrap_or_else(|_| self.service_name.clone());
+        let service = self.resolve_target_service();
         let cmds = restore_commands_for_platform(OsPlatform::host(), &service, snapshot);
         execute_command_batch(&cmds)
+    }
+}
+
+impl OsSysProxyDriver {
+    fn resolve_target_service(&self) -> String {
+        let trimmed = self.service_name.trim();
+        if !trimmed.is_empty() && trimmed != "auto" {
+            return trimmed.to_string();
+        }
+        self.probe_live()
+            .map(|p| p.service_name)
+            .unwrap_or_else(|_| self.service_name.clone())
     }
 }
 

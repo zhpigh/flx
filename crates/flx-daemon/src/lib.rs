@@ -16,6 +16,7 @@ pub mod protocol;
 pub mod runtime;
 pub mod server;
 mod sub_fetch;
+mod sub_parse;
 
 pub use client::DaemonClient;
 pub use handlers::{dispatch_rpc, dispatch_rpc_with_runtime};

@@ -6,7 +6,9 @@ use std::time::{Duration, Instant};
 use flx_i18n::{LocaleCatalog, MessageKey, ResponseCode, params};
 use tokio::sync::{RwLock, watch};
 
-use crate::config::{EffectiveTheme, OutboundNode, Profile, RoutingMode, ThemeMode};
+use crate::config::{
+    EffectiveTheme, OutboundNode, Profile, RoutingMode, ThemeMode, is_reserved_outbound_name,
+};
 use crate::dns::FakeIpPool;
 use crate::isolated_proxy::IsolatedProxyManager;
 use crate::routing::{RouteRule, RoutingEngine};
@@ -145,6 +147,9 @@ impl ControlPlane {
         let mut st = self.inner.write().await;
         let mut added = 0usize;
         for node in nodes {
+            if is_reserved_outbound_name(&node.name) {
+                continue;
+            }
             if let Some(existing) = st.profile.nodes.iter_mut().find(|n| n.name == node.name) {
                 *existing = node;
             } else {
