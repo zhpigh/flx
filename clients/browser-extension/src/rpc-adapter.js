@@ -318,6 +318,46 @@
       }, o), locale);
     }
 
+    function getLiquidStatus(locale) {
+      return call('liquid.status', {}, locale);
+    }
+
+    function probeLiquidRoute(target, qosClass, locale) {
+      var p = { target: target || 'github.com' };
+      if (qosClass) p.qos_class = qosClass;
+      return call('liquid.route', p, locale);
+    }
+
+    function setLiquidPolicy(opts, locale) {
+      var o = opts || {};
+      var p = {
+        actor_kind: 'human',
+        actor_id: 'browser-ext',
+        reason: o.reason || 'browser extension liquid policy'
+      };
+      if (o.share_egress) p.share_egress = o.share_egress;
+      if (o.pin_target) p.pin_target = o.pin_target;
+      if (o.pin_peer_id) p.pin_peer_id = o.pin_peer_id;
+      if (o.clear_pin_target) p.clear_pin_target = o.clear_pin_target;
+      if (typeof o.ttl_secs === 'number') p.ttl_secs = o.ttl_secs;
+      return call('liquid.policy', p, locale);
+    }
+
+    function createPairUri(relayUrl, ttlSecs, locale) {
+      var p = {
+        ttl_secs: typeof ttlSecs === 'number' ? ttlSecs : 300,
+        actor_kind: 'human',
+        actor_id: 'browser-ext',
+        reason: 'browser extension one-click pair'
+      };
+      if (relayUrl) p.relay_url = relayUrl;
+      return call('pair.create', p, locale);
+    }
+
+    function inspectPairUri(uri, locale) {
+      return call('pair.inspect', { uri: uri || '' }, locale);
+    }
+
     return {
       configure: configure,
       call: call,
@@ -336,6 +376,11 @@
       listMeshPeers: listMeshPeers,
       exposeMeshPort: exposeMeshPort,
       intentConnect: intentConnect,
+      getLiquidStatus: getLiquidStatus,
+      probeLiquidRoute: probeLiquidRoute,
+      setLiquidPolicy: setLiquidPolicy,
+      createPairUri: createPairUri,
+      inspectPairUri: inspectPairUri,
       getMode: function () { return mode; },
       getLastStateVersion: function () { return lastStateVersion; },
       getConfig: function () {

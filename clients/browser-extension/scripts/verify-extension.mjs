@@ -243,7 +243,9 @@ function startTestServer() {
         last_rtt_ms: 52,
         advertised_subnets: []
       }
-    ]
+    ],
+    liquid_share_egress: 'auto',
+    pair_counter: 0
   };
 
   const MIME = {
@@ -474,6 +476,131 @@ function startTestServer() {
         { version: String(daemonState.state_version) },
         loc === 'zh-Hans' ? '已获取组网对等体。' : 'Mesh peers loaded.'
       );
+    } else if (m === 'liquid.status') {
+      result = makeEnv(
+        loc, true, 'OK', 'liquid.status',
+        {
+          state_version: daemonState.state_version,
+          share_egress: daemonState.liquid_share_egress,
+          trust_circle_peers: 2,
+          online_egress_peers: 2,
+          available_media: ['wan', 'lan'],
+          end_state_truth: 'verified'
+        },
+        'status.connected',
+        { version: String(daemonState.state_version) },
+        loc === 'zh-Hans' ? '自由畅联已就绪。' : 'Liquid mesh ready.'
+      );
+    } else if (m === 'liquid.route') {
+      const target = String(p.target || 'github.com').trim();
+      let decision;
+      if (target === '127.0.0.1' || target === 'localhost') {
+        decision = {
+          target,
+          qos_class: 'control_tunnel',
+          kind: 'pinned_bypass',
+          hops: [],
+          media: ['lan'],
+          est_rtt_ms: 1,
+          est_jitter_ms: 0,
+          est_throughput_kbps: 1000000,
+          end_state_truth: 'verified',
+          reason_code: 'anti_self_lockout_pin',
+          alternatives: []
+        };
+      } else if (target.includes('degraded')) {
+        decision = {
+          target,
+          qos_class: 'control_tunnel',
+          kind: 'peer_multi_hop_cascade',
+          hops: ['flx://peer/a1b2c3d4e5f60718', 'flx://peer/b4e91f02c8d73a61'],
+          media: ['wan'],
+          est_rtt_ms: 188,
+          est_jitter_ms: 24,
+          est_throughput_kbps: 1400,
+          end_state_truth: 'degraded',
+          reason_code: 'cascade_high_jitter',
+          alternatives: []
+        };
+      } else if (target.includes('unreachable')) {
+        decision = {
+          target,
+          qos_class: 'control_tunnel',
+          kind: 'unreachable',
+          hops: [],
+          media: [],
+          est_rtt_ms: null,
+          est_jitter_ms: null,
+          est_throughput_kbps: null,
+          end_state_truth: 'unreachable',
+          reason_code: 'no_verified_egress',
+          alternatives: []
+        };
+      } else {
+        decision = {
+          target,
+          qos_class: 'control_tunnel',
+          kind: 'peer_single_hop_egress',
+          hops: ['flx://peer/a1b2c3d4e5f60718'],
+          media: ['wan'],
+          est_rtt_ms: 29,
+          est_jitter_ms: 3,
+          est_throughput_kbps: 84000,
+          end_state_truth: 'verified',
+          reason_code: 'lowest_rtt_verified_peer',
+          alternatives: []
+        };
+      }
+      result = makeEnv(
+        loc, true, 'OK', 'liquid.route',
+        { state_version: daemonState.state_version, decision },
+        'status.connected',
+        { version: String(daemonState.state_version) },
+        loc === 'zh-Hans'
+          ? `自由畅联已为 ${target} 选择最优路径（${decision.kind}）。`
+          : `Liquid route resolved for ${target} (${decision.kind}).`
+      );
+    } else if (m === 'liquid.policy') {
+      if (p.share_egress) daemonState.liquid_share_egress = p.share_egress;
+      daemonState.state_version += 1;
+      result = makeEnv(
+        loc, true, 'OK', 'liquid.policy',
+        { state_version: daemonState.state_version, share_egress: daemonState.liquid_share_egress },
+        'status.connected',
+        { version: String(daemonState.state_version) },
+        loc === 'zh-Hans' ? '自由畅联策略已更新。' : 'Liquid policy updated.'
+      );
+    } else if (m === 'pair.create') {
+      daemonState.pair_counter += 1;
+      const ttl = typeof p.ttl_secs === 'number' ? p.ttl_secs : 300;
+      const tokenHex = `deadbeef0000111122223333444455556666777788889999aaaabbbb${String(daemonState.pair_counter).padStart(8, '0')}`;
+      const fpHex = `9a8b7c6d5e4f3a2b1c0d9e8f7a6b5c4d3e2f1a0b9c8d7e6f5a4b3c2d${String(daemonState.pair_counter).padStart(8, '0')}`;
+      const uri = `flx://pair?v=1&node=flx%3A%2F%2Fpeer%2F9f4c8a21e7b03d55&pk=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa&token=${tokenHex}&exp=${Math.floor(Date.now() / 1000) + ttl}&domain=flx-pair-v1`;
+      result = makeEnv(
+        loc, true, 'OK', 'pair.create',
+        {
+          uri,
+          token_fingerprint_sha256: fpHex,
+          domain_tag: 'flx-pair-v1',
+          ttl_secs: ttl,
+          expires_at_unix_ms: Date.now() + ttl * 1000
+        },
+        'status.connected',
+        { version: String(daemonState.state_version) },
+        loc === 'zh-Hans' ? '已生成一次性配对码。' : 'Created one-time pairing URI.'
+      );
+    } else if (m === 'pair.inspect') {
+      const uri = String(p.uri || '');
+      const valid = uri.startsWith('flx://pair?') && uri.includes('domain=flx-pair-v1');
+      result = makeEnv(
+        loc, valid, valid ? 'OK' : 'INVALID_ARGUMENT', 'pair.inspect',
+        valid
+          ? { version: 1, domain_tag: 'flx-pair-v1', domain_separated: true, node_id: 'flx://peer/9f4c8a21e7b03d55' }
+          : {},
+        valid ? 'status.connected' : 'err.invalid_argument',
+        {},
+        valid ? 'Pairing URI valid.' : 'Invalid pairing URI.'
+      );
     } else if (m === 'preferences.set') {
       if (p.theme) daemonState.theme = p.theme;
       if (p.locale) daemonState.locale = p.locale;
@@ -610,7 +737,7 @@ async function launchChrome() {
     `--user-data-dir=${userDataDir}`,
     '--remote-debugging-port=0',
     'about:blank'
-  ], { stdio: ['ignore', 'pipe', 'pipe'] });
+  ], { stdio: ['ignore', 'pipe', 'pipe'], detached: true });
 
   const wsUrl = await new Promise((resolve, reject) => {
     let stderr = '';
@@ -662,10 +789,11 @@ async function launchChrome() {
       return Buffer.from(res.data, 'base64');
     },
     async close() {
+      try { await Promise.race([cdp.send('Browser.close', {}), sleep(500)]); } catch {}
       cdp.close();
-      proc.kill('SIGTERM');
-      await sleep(180);
-      if (!proc.killed) proc.kill('SIGKILL');
+      try { process.kill(-proc.pid, 'SIGTERM'); } catch { try { proc.kill('SIGTERM'); } catch {} }
+      await sleep(220);
+      try { process.kill(-proc.pid, 'SIGKILL'); } catch { try { proc.kill('SIGKILL'); } catch {} }
       try { fs.rmSync(userDataDir, { recursive: true, force: true }); } catch {}
     }
   };
@@ -766,6 +894,13 @@ function runGate2Static() {
       if (/\beval\s*\(|new\s+Function\s*\(/.test(lines[i])) {
         jsViolations.push({ file: path.relative(EXT_DIR, file), line: i + 1, snippet: `XSS/eval forbidden: ${lines[i].trim()}` });
       }
+      if (/\.replace\s*\([^)]*\)\s*\.replace\s*\(/.test(lines[i])) {
+        jsViolations.push({ file: path.relative(EXT_DIR, file), line: i + 1, snippet: `L-013 chained .replace() forbidden: ${lines[i].trim()}` });
+      }
+    }
+    const collapsed = stripped.replace(/\s+/g, ' ');
+    if (/\.replace\s*\([^)]*\)\s*\.replace\s*\(/.test(collapsed)) {
+      jsViolations.push({ file: path.relative(EXT_DIR, file), line: 1, snippet: 'L-013 multiline chained .replace() forbidden' });
     }
   }
   const inlineScriptRe = /<script\b(?![^>]*\bsrc\s*=)[^>]*>([\s\S]*?)<\/script>/gi;
@@ -920,7 +1055,34 @@ async function runGate3UnitTests(rpcUrl) {
   assert.equal(meshPeersEnv.ok, true);
   assert.equal(meshPeersEnv.facts.peers.length, 2);
 
-  return { passed: true, assertionsPassed: 29 };
+  /* Wave 8B RPC Contracts: liquid.status, liquid.route, liquid.policy, pair.create, pair.inspect */
+  const liqStatus = await goodClient.getLiquidStatus('en');
+  assert.equal(liqStatus.ok, true);
+  assert.equal(liqStatus.facts.end_state_truth, 'verified');
+
+  const liqRoute = await goodClient.probeLiquidRoute('github.com', 'ControlTunnel', 'en');
+  assert.equal(liqRoute.ok, true);
+  assert.equal(liqRoute.facts.decision.kind, 'peer_single_hop_egress');
+  assert.equal(liqRoute.facts.decision.end_state_truth, 'verified');
+
+  const liqPinned = await goodClient.probeLiquidRoute('127.0.0.1', 'ControlTunnel', 'en');
+  assert.equal(liqPinned.ok, true);
+  assert.equal(liqPinned.facts.decision.kind, 'pinned_bypass');
+
+  const liqPolicy = await goodClient.setLiquidPolicy({ share_egress: 'always' }, 'en');
+  assert.equal(liqPolicy.ok, true);
+  assert.equal(liqPolicy.facts.share_egress, 'always');
+
+  const pairCreated = await goodClient.createPairUri('', 300, 'en');
+  assert.equal(pairCreated.ok, true);
+  assert.ok(String(pairCreated.facts.uri).startsWith('flx://pair?'));
+  assert.ok(String(pairCreated.facts.token_fingerprint_sha256).length >= 16);
+
+  const pairInspected = await goodClient.inspectPairUri(pairCreated.facts.uri, 'en');
+  assert.equal(pairInspected.ok, true);
+  assert.equal(pairInspected.facts.domain_separated, true);
+
+  return { passed: true, assertionsPassed: 42 };
 }
 
 /* ==========================================================================
@@ -1112,7 +1274,48 @@ async function main() {
       layoutFailures.push(`Wave 5 extension heal/mesh check failed: ${JSON.stringify(wave5ExtCheck)}`);
     }
 
-    const g4 = { passed: layoutFailures.length === 0, localesChecked: locales.length, wave5ExtCheck, failures: layoutFailures };
+    /* Wave 8B Liquid Route End-State Truth + Lite Graceful Fallback + One-Click Pair L-014 Zero Leak */
+    await browser.emulateColorScheme('dark');
+    await browser.navigate(`${srv.baseUrl}/popup/popup.html?lang=en&theme=dark&rpc=${encRpc}&token=${encTok}`);
+    const wave8bExtCheck = await browser.evalJs(`(async () => {
+      const initEl = document.querySelector('[data-role="ext-liquid-truth"]');
+      const initGreen = initEl ? initEl.getAttribute('data-truth-green') === 'true' : false;
+      const initKind = initEl ? initEl.getAttribute('data-liquid-kind') : '';
+
+      await window.__FLX_EXT_TEST_API__.probeLiquidRoute('degraded.example.com', 'ControlTunnel');
+      const degEl = document.querySelector('[data-role="ext-liquid-truth"]');
+      const degNotGreen = degEl ? degEl.getAttribute('data-truth-green') === 'false' && degEl.classList.contains('is-amber') : false;
+
+      await window.__FLX_EXT_TEST_API__.probeLiquidRoute('127.0.0.1', 'ControlTunnel');
+      const pinEl = document.querySelector('[data-role="ext-liquid-truth"]');
+      const pinKind = pinEl ? pinEl.getAttribute('data-liquid-kind') : '';
+
+      window.__FLX_EXT_TEST_API__.openPairPopover();
+      await window.__FLX_EXT_TEST_API__.createPairCode();
+      const fpText = (document.querySelector('[data-role="ext-pair-fp"]') || {}).textContent || '';
+      const domHtml = document.documentElement.innerHTML;
+      let lsDump = '';
+      for (let i = 0; i < localStorage.length; i += 1) {
+        const k = localStorage.key(i);
+        lsDump += k + '=' + localStorage.getItem(k) + ';';
+      }
+      const noTokenLeak = !domHtml.includes('deadbeef0000') && !lsDump.includes('deadbeef0000') && !lsDump.includes('flx://pair');
+      const copiedOk = window.__FLX_EXT_TEST_API__.copyEphemeralPairUri();
+      const pairOverflow = document.documentElement.scrollWidth !== document.documentElement.clientWidth || document.documentElement.scrollHeight > document.documentElement.clientHeight;
+      window.__FLX_EXT_TEST_API__.closePopover();
+
+      window.__FLX_EXT_TEST_API__.setLiteMode(true);
+      const liteEl = document.querySelector('[data-role="ext-liquid-truth"]');
+      const liteReadOnlyNotGreen = liteEl ? liteEl.getAttribute('data-truth-green') === 'false' && liteEl.getAttribute('data-liquid-truth') === 'lite' : false;
+      const liteOverflow = document.documentElement.scrollWidth !== document.documentElement.clientWidth || document.documentElement.scrollHeight > document.documentElement.clientHeight;
+
+      return { initGreen, initKind, degNotGreen, pinKind, fpHasPrefix: fpText.startsWith('fp:'), noTokenLeak, copiedOk, pairOverflow, liteReadOnlyNotGreen, liteOverflow };
+    })()`);
+    if (!wave8bExtCheck.initGreen || wave8bExtCheck.initKind !== 'peer_single_hop_egress' || !wave8bExtCheck.degNotGreen || wave8bExtCheck.pinKind !== 'pinned_bypass' || !wave8bExtCheck.fpHasPrefix || !wave8bExtCheck.noTokenLeak || !wave8bExtCheck.copiedOk || wave8bExtCheck.pairOverflow || !wave8bExtCheck.liteReadOnlyNotGreen || wave8bExtCheck.liteOverflow) {
+      layoutFailures.push(`Wave 8B extension liquid/pair check failed: ${JSON.stringify(wave8bExtCheck)}`);
+    }
+
+    const g4 = { passed: layoutFailures.length === 0, localesChecked: locales.length, wave5ExtCheck, wave8bExtCheck, failures: layoutFailures };
 
     /* Gate 5 — Behavioral Render-Level i18n Probe */
     const i18nFailures = [];
@@ -1223,7 +1426,7 @@ async function main() {
     await snap('03-ext-dark-de-tab-router.png', `${srv.baseUrl}/popup/popup.html?lang=de&theme=dark&browser=firefox&tabExit=us-sanjose-01&rpc=${encRpc}&token=${encTok}`, `window.__FLX_EXT_TEST_API__.runSiteHeal('github.com:443')`);
     await snap('04-ext-dark-ar-rtl-lang-popover.png', `${srv.baseUrl}/popup/popup.html?lang=ar&theme=dark&rpc=${encRpc}&token=${encTok}`, `window.__FLX_EXT_TEST_API__.openLanguagePopover()`);
     await snap('05-ext-dark-lite-fallback.png', `${srv.baseUrl}/popup/popup.html?lang=zh-Hans&theme=dark&lite=1`);
-    await snap('06-ext-dark-zh-mesh-popover.png', `${srv.baseUrl}/popup/popup.html?lang=zh-Hans&theme=dark&rpc=${encRpc}&token=${encTok}`, `window.__FLX_EXT_TEST_API__.openMeshPopover()`);
+    await snap('06-ext-dark-zh-mesh-popover.png', `${srv.baseUrl}/popup/popup.html?lang=zh-Hans&theme=dark&rpc=${encRpc}&token=${encTok}`, `(async () => { window.__FLX_EXT_TEST_API__.openPairPopover(); await window.__FLX_EXT_TEST_API__.createPairCode(); })()`);
 
     const totalEvidenceBytes = shots.reduce((sum, s) => sum + s.bytes, 0);
     const g7 = {
@@ -1246,6 +1449,9 @@ async function main() {
   } finally {
     if (browser) await browser.close();
     srv.server.close();
+    if (typeof srv.server.closeAllConnections === 'function') {
+      srv.server.closeAllConnections();
+    }
   }
 }
 

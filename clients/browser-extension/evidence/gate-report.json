@@ -17,7 +17,7 @@
     },
     "g3": {
       "passed": true,
-      "assertionsPassed": 29
+      "assertionsPassed": 42
     },
     "g4": {
       "passed": true,
@@ -30,6 +30,18 @@
         "routedToNas": true,
         "emptyCollapsed": true,
         "emptyNotGreen": true
+      },
+      "wave8bExtCheck": {
+        "initGreen": true,
+        "initKind": "peer_single_hop_egress",
+        "degNotGreen": true,
+        "pinKind": "pinned_bypass",
+        "fpHasPrefix": true,
+        "noTokenLeak": true,
+        "copiedOk": true,
+        "pairOverflow": false,
+        "liteReadOnlyNotGreen": true,
+        "liteOverflow": false
       },
       "failures": []
     },
@@ -53,32 +65,32 @@
     },
     "g7": {
       "passed": true,
-      "totalBytes": 213446,
-      "totalKb": 208.4,
+      "totalBytes": 224592,
+      "totalKb": 219.3,
       "screenshots": [
         {
           "file": "01-ext-dark-zh-active-lease.png",
-          "bytes": 32786
+          "bytes": 36579
         },
         {
           "file": "02-ext-light-en-empty-lease.png",
-          "bytes": 26791
+          "bytes": 30116
         },
         {
           "file": "03-ext-dark-de-tab-router.png",
-          "bytes": 38110
+          "bytes": 41670
         },
         {
           "file": "04-ext-dark-ar-rtl-lang-popover.png",
-          "bytes": 33951
+          "bytes": 34065
         },
         {
           "file": "05-ext-dark-lite-fallback.png",
-          "bytes": 43073
+          "bytes": 45276
         },
         {
           "file": "06-ext-dark-zh-mesh-popover.png",
-          "bytes": 38735
+          "bytes": 36886
         }
       ]
     }
