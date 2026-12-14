@@ -48,6 +48,18 @@ impl AnyTlsServer {
         key_der: Vec<u8>,
         alpn: Vec<Vec<u8>>,
     ) -> Result<Self, flx_core::OutboundError> {
+        Self::bind_with_upstream_override(bind_addr, password, cert_der, key_der, alpn, None).await
+    }
+
+    /// Bind a local TLS AnyTLS v2 server optionally redirecting dialed targets to a local test upstream.
+    pub async fn bind_with_upstream_override(
+        bind_addr: SocketAddr,
+        password: &str,
+        cert_der: Vec<u8>,
+        key_der: Vec<u8>,
+        alpn: Vec<Vec<u8>>,
+        upstream_override: Option<SocketAddr>,
+    ) -> Result<Self, flx_core::OutboundError> {
         let server_cfg = build_tls_server_config(vec![cert_der], key_der, alpn)?;
         let acceptor = TlsAcceptor::from(Arc::new(server_cfg));
         let listener = TcpListener::bind(bind_addr).await?;
@@ -68,7 +80,7 @@ impl AnyTlsServer {
                                 let st = Arc::clone(&stats_loop);
                                 let conn_stop = shutdown_rx.clone();
                                 tokio::spawn(async move {
-                                    let _ = handle_anytls_conn(tcp, acc, expected_hash, st, conn_stop).await;
+                                    let _ = handle_anytls_conn(tcp, acc, expected_hash, st, conn_stop, upstream_override).await;
                                 });
                             }
                             Err(_) => break,
@@ -100,6 +112,7 @@ async fn handle_anytls_conn(
     expected_hash: [u8; 32],
     stats: Arc<AnyTlsServerStats>,
     mut stop_rx: watch::Receiver<bool>,
+    upstream_override: Option<SocketAddr>,
 ) -> std::io::Result<()> {
     let mut tls = acceptor.accept(tcp).await?;
     stats.tls_accepts.fetch_add(1, Ordering::Relaxed);
@@ -183,7 +196,7 @@ async fn handle_anytls_conn(
                 let streams_clone = Arc::clone(&streams);
                 let send_ack = peer_version >= 2;
                 tokio::spawn(async move {
-                    serve_logical_stream(sid, in_rx, out_clone, send_ack).await;
+                    serve_logical_stream(sid, in_rx, out_clone, send_ack, upstream_override).await;
                     if let Ok(mut guard) = streams_clone.lock() {
                         guard.remove(&sid);
                     }
@@ -228,6 +241,7 @@ async fn serve_logical_stream(
     mut in_rx: mpsc::Receiver<Vec<u8>>,
     out_tx: mpsc::Sender<AnyTlsFrame>,
     send_syn_ack: bool,
+    upstream_override: Option<SocketAddr>,
 ) {
     let (mut pipe_client, mut pipe_writer) = tokio::io::duplex(65_536);
     let pump_in = tokio::spawn(async move {
@@ -253,9 +267,12 @@ async fn serve_logical_stream(
         }
     };
 
-    let upstream = match target {
-        TargetAddr::Socket(sa) => TcpStream::connect(sa).await,
-        TargetAddr::Domain(ref host, port) => TcpStream::connect((host.as_str(), port)).await,
+    let upstream = match upstream_override {
+        Some(sa) => TcpStream::connect(sa).await,
+        None => match target {
+            TargetAddr::Socket(sa) => TcpStream::connect(sa).await,
+            TargetAddr::Domain(ref host, port) => TcpStream::connect((host.as_str(), port)).await,
+        },
     };
     let upstream = match upstream {
         Ok(sock) => {

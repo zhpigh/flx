@@ -1,6 +1,7 @@
 pub mod clash;
 pub mod import;
 pub mod legacy;
+pub mod security;
 pub mod surge;
 pub mod uri;
 pub mod wg_quick;
@@ -12,6 +13,11 @@ use std::path::Path;
 use flx_i18n::canonicalize_bcp47;
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
+
+pub use security::{
+    OutboundNodeView, is_sensitive_transport_option_key, strip_reserved_transport_options,
+    write_atomic_restricted_file,
+};
 
 /// Routing mode for the single core.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Default)]
@@ -348,14 +354,10 @@ impl Profile {
         Ok(removed)
     }
 
-    /// Save profile atomically to a JSON file.
+    /// Save profile atomically to a JSON file with strict `0600` permissions (P1-3).
     pub fn save_to_file(&self, path: &Path) -> Result<(), ConfigError> {
-        if let Some(parent) = path.parent() {
-            fs::create_dir_all(parent)?;
-        }
         let body = serde_json::to_string_pretty(self)?;
-        fs::write(path, body)?;
-        Ok(())
+        write_atomic_restricted_file(path, body.as_bytes())
     }
 
     /// Load and validate profile from a JSON file.

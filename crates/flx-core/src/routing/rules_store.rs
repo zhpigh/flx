@@ -3,13 +3,12 @@
 //! User rules are stored independently from subscription nodes (`rules.json`) so refetching or
 //! replacing a subscription NEVER wipes out user routing rules.
 
-use std::fs::{self, OpenOptions};
-use std::io::Write;
+use std::fs;
 use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 
-use crate::config::ConfigError;
+use crate::config::{ConfigError, write_atomic_restricted_file};
 use crate::host::extract_canonical_host;
 use crate::routing::region::PolicyTarget;
 use crate::routing::service_packs::lookup_service_pack;
@@ -266,31 +265,13 @@ struct PersistedRulesFile {
     rules: Vec<UserRouteRule>,
 }
 
-/// Atomically persist user rules to an independent JSON file (`0600` on Unix) via temp+rename.
+/// Atomically persist user rules to an independent JSON file (`0600` on Unix) via unique temp+rename (P2-3).
 pub fn save_user_rules_atomic(path: &Path, rules: &[UserRouteRule]) -> Result<(), ConfigError> {
-    if let Some(parent) = path.parent()
-        && !parent.as_os_str().is_empty()
-    {
-        fs::create_dir_all(parent)?;
-    }
     let body = serde_json::to_string_pretty(&PersistedRulesFile {
         version: 1,
         rules: rules.to_vec(),
     })?;
-    let tmp_path = path.with_extension("json.tmp");
-    let mut opts = OpenOptions::new();
-    opts.write(true).create(true).truncate(true);
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::OpenOptionsExt;
-        opts.mode(0o600);
-    }
-    let mut file = opts.open(&tmp_path)?;
-    file.write_all(body.as_bytes())?;
-    file.sync_all()?;
-    drop(file);
-    fs::rename(&tmp_path, path)?;
-    Ok(())
+    write_atomic_restricted_file(path, body.as_bytes())
 }
 
 /// Load persisted user rules from `path`, returning an empty list if the file does not exist yet.

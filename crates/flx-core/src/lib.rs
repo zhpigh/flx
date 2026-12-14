@@ -18,8 +18,10 @@ pub use config::legacy::{
 pub use config::surge::{SurgeProxyGroup, SurgeRule, parse_surge_conf};
 pub use config::wg_quick::{WgQuickConfig, WgQuickInterface, WgQuickPeer, parse_wg_quick_conf};
 pub use config::{
-    CaptureMode, ConfigError, EffectiveTheme, OutboundNode, OutboundProtocol, Profile, RoutingMode,
-    ThemeMode, ThemePreference, is_reserved_outbound_name,
+    CaptureMode, ConfigError, EffectiveTheme, OutboundNode, OutboundNodeView, OutboundProtocol,
+    Profile, RoutingMode, ThemeMode, ThemePreference, is_reserved_outbound_name,
+    is_sensitive_transport_option_key, strip_reserved_transport_options,
+    write_atomic_restricted_file,
 };
 pub use diagnose::{DiagnoseOutcome, DiagnoseReport, DiagnoseStep, diagnose_url};
 pub use dns::{FakeIpPool, sniffer};

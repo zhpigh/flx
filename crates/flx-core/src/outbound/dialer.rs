@@ -234,9 +234,18 @@ impl DialerRegistry {
         self.dialers.get(target).cloned()
     }
 
-    /// Resolve the dialer for a declarative `OutboundNode`, honoring custom `protocol_plugin`
-    /// transport option overrides before falling back to `node.protocol.as_str()`.
+    /// Resolve the dialer for a declarative `OutboundNode`.
+    ///
+    /// Security invariant (P1-1):
+    /// 1. Built-in / registered protocols (`node.protocol.as_str()`) ALWAYS resolve strictly to their
+    ///    own dialer and can NEVER be overridden or downgraded by `transport_options["protocol_plugin"]`.
+    /// 2. Only when `node.protocol` has no registered dialer may a custom `protocol_plugin` resolve,
+    ///    and it is strictly forbidden from resolving to cleartext/built-in downgrade dialers
+    ///    (`direct`, `reject`, `socks5`, `http_connect`).
     pub fn resolve_for_node(&self, node: &OutboundNode) -> Option<Arc<dyn OutboundDialer>> {
+        if let Some(d) = self.get(node.protocol.as_str()) {
+            return Some(d);
+        }
         if let Some(custom_id) = node
             .transport_options
             .get("protocol_plugin")
@@ -244,9 +253,15 @@ impl DialerRegistry {
             .filter(|s| !s.trim().is_empty())
             && let Some(d) = self.get(custom_id)
         {
-            return Some(d);
+            let target_id = normalize_protocol_key(d.protocol_id());
+            if !matches!(
+                target_id.as_str(),
+                "direct" | "reject" | "socks5" | "http_connect"
+            ) {
+                return Some(d);
+            }
         }
-        self.get(node.protocol.as_str())
+        None
     }
 
     /// Build an executable `Outbound` for `node` via the registered dialer, or return a

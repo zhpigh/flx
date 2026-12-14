@@ -183,21 +183,34 @@ fn resolve_macos_port_owner(local_port: u16) -> Option<ProcessIdentity> {
         return None;
     }
     let text = String::from_utf8_lossy(&out.stdout);
-    let mut pid: Option<u32> = None;
-    let mut name: Option<String> = None;
+    let self_pid = std::process::id();
+    let mut current_pid: Option<u32> = None;
+    let mut current_name: Option<String> = None;
+    let mut matched: Option<(u32, String)> = None;
     for line in text.lines() {
-        if let Some(p) = line.strip_prefix('p')
-            && pid.is_none()
-        {
-            pid = p.trim().parse::<u32>().ok();
-        } else if let Some(c) = line.strip_prefix('c')
-            && name.is_none()
-        {
-            name = Some(c.trim().to_string());
+        if let Some(p) = line.strip_prefix('p') {
+            if let Some(pid) = current_pid
+                && pid != self_pid
+            {
+                matched = Some((
+                    pid,
+                    current_name.take().unwrap_or_else(|| format!("pid-{pid}")),
+                ));
+                break;
+            }
+            current_pid = p.trim().parse::<u32>().ok();
+            current_name = None;
+        } else if let Some(c) = line.strip_prefix('c') {
+            current_name = Some(c.trim().to_string());
         }
     }
-    let pid = pid?;
-    let name = name.unwrap_or_else(|| format!("pid-{pid}"));
+    if matched.is_none()
+        && let Some(pid) = current_pid
+        && pid != self_pid
+    {
+        matched = Some((pid, current_name.unwrap_or_else(|| format!("pid-{pid}"))));
+    }
+    let (pid, name) = matched?;
     let ancestors = collect_macos_ancestors(pid);
     Some(ProcessIdentity {
         pid,

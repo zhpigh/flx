@@ -72,7 +72,18 @@ async fn wave11a_rules_rpcs_match_authoritative_contract_vectors() {
     .await;
     assert_envelope_and_keys(&v, "rules.list", &list);
 
-    // 2. rules.set (+ UntrustedExternal taint rejection)
+    // 2. rules.set (+ AI-actor rejection & UntrustedExternal taint rejection)
+    let set_ai = rpc_json(
+        &rt,
+        "rules.set",
+        v["rpc_methods"]["rules.set"]["ai_rejection_params"].clone(),
+    )
+    .await;
+    assert_eq!(
+        set_ai["code"],
+        v["rpc_methods"]["rules.set"]["ai_expected_code"]
+    );
+
     let set_taint = rpc_json(
         &rt,
         "rules.set",
@@ -136,6 +147,10 @@ fn wave11a_rsi06_zero_trust_serialize_only_source_guard() {
         (
             "../../crates/flx-core/src/routing/rules_store.rs",
             &["pub struct UserRuleView"],
+        ),
+        (
+            "../../crates/flx-core/src/config/security.rs",
+            &["pub struct OutboundNodeView"],
         ),
     ];
 

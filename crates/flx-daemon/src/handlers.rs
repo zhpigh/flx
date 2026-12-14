@@ -54,11 +54,13 @@ pub async fn dispatch_rpc_with_runtime(rt: &DaemonRuntime, req: &RpcRequest) -> 
             for node in &mut nodes {
                 node.last_rtt_ms = cache.get(&node.name).copied();
             }
+            // P1-3: Never emit plaintext proxy credentials (password/uuid/token/key) over RPC or MCP.
+            let redacted: Vec<_> = nodes.iter().map(|n| n.to_redacted_view()).collect();
             ok_env(
                 &catalog,
                 &locale_pref,
                 "nodes.list",
-                json!({ "state_version": status_snapshot.state_version, "nodes": nodes }),
+                json!({ "state_version": status_snapshot.state_version, "nodes": redacted }),
                 MessageKey::StatusConnected,
                 params(&[("version", &status_snapshot.state_version.to_string())]),
             )

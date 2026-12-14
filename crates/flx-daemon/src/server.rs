@@ -100,7 +100,13 @@ pub async fn start_daemon(config: DaemonConfig) -> Result<DaemonHandle, DaemonEr
             .map(|p| p.join("rules.json"))
             .unwrap_or_else(|| PathBuf::from("rules.json"));
         cp.set_profile_path(path).await;
-        let _ = cp.set_rules_path(rules_path).await;
+        // P2-3: Surface corrupt/unreadable rules.json rather than silently discarding rules_path.
+        cp.set_rules_path(rules_path).await.map_err(|e| {
+            let detail = e.diagnostic.clone().unwrap_or_else(|| e.to_string());
+            DaemonError::Profile(flx_core::ConfigError::ParseError(format!(
+                "failed to load rules.json: {detail}"
+            )))
+        })?;
     }
     let runtime = DaemonRuntime::new(cp.clone());
     if let Some(parent) = config.socket_path.parent()

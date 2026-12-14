@@ -71,13 +71,9 @@ async fn spawn_daemon(
     (dir, handle, client)
 }
 
-async fn http_connect_status(mixed: SocketAddr, target: SocketAddr) -> (String, TcpStream) {
+async fn http_connect_domain(mixed: SocketAddr, host: &str, port: u16) -> (String, TcpStream) {
     let mut s = TcpStream::connect(mixed).await.unwrap();
-    let req = format!(
-        "CONNECT 127.0.0.1:{} HTTP/1.1\r\nHost: 127.0.0.1:{}\r\n\r\n",
-        target.port(),
-        target.port()
-    );
+    let req = format!("CONNECT {host}:{port} HTTP/1.1\r\nHost: {host}:{port}\r\n\r\n");
     s.write_all(req.as_bytes()).await.unwrap();
     let mut hdr = Vec::new();
     let mut b = [0u8; 1];
@@ -95,12 +91,13 @@ async fn e2e_1_anytls_real_tls_mixed_http_connect_socks5_and_honest_failure() {
     let echo = spawn_echo().await;
     let (cert_der, key_der) = self_signed_localhost();
     let cert_b64 = STANDARD.encode(&cert_der);
-    let srv = AnyTlsServer::bind(
+    let srv = AnyTlsServer::bind_with_upstream_override(
         ([127, 0, 0, 1], 0).into(),
         "real-anytls-pass",
         cert_der,
         key_der,
         vec![],
+        Some(echo),
     )
     .await
     .unwrap();
@@ -153,7 +150,7 @@ async fn e2e_1_anytls_real_tls_mixed_http_connect_socks5_and_honest_failure() {
     );
 
     // 1. Real HTTP CONNECT through MixedInbound -> AnyTlsOutbound -> AnyTlsServer -> Echo
-    let (resp_hdr, mut s) = http_connect_status(mixed, echo).await;
+    let (resp_hdr, mut s) = http_connect_domain(mixed, "echo.example.test", 443).await;
     assert!(resp_hdr.contains("200"), "expected 200, got: {resp_hdr}");
     let payload = b"wave11-real-anytls-http-connect-tunnel!";
     s.write_all(payload).await.unwrap();
@@ -175,14 +172,16 @@ async fn e2e_1_anytls_real_tls_mixed_http_connect_socks5_and_honest_failure() {
     assert!(rec["up_bytes"].as_u64().unwrap() >= payload.len() as u64);
     drop(s);
 
-    // 2. Real SOCKS5 through MixedInbound -> AnyTlsOutbound (reusing pooled TLS session!)
+    // 2. Real SOCKS5 (ATYP=0x03 Domain) through MixedInbound -> AnyTlsOutbound (reusing pooled TLS session!)
     let mut s5 = TcpStream::connect(mixed).await.unwrap();
     s5.write_all(&[0x05, 0x01, 0x00]).await.unwrap();
     let mut m_ack = [0u8; 2];
     s5.read_exact(&mut m_ack).await.unwrap();
     assert_eq!(m_ack, [0x05, 0x00]);
-    let mut s5_req = vec![0x05, 0x01, 0x00, 0x01, 127, 0, 0, 1];
-    s5_req.extend_from_slice(&echo.port().to_be_bytes());
+    let dom = b"socks.example.test";
+    let mut s5_req = vec![0x05, 0x01, 0x00, 0x03, dom.len() as u8];
+    s5_req.extend_from_slice(dom);
+    s5_req.extend_from_slice(&443u16.to_be_bytes());
     s5.write_all(&s5_req).await.unwrap();
     let mut s5_rep = [0u8; 10];
     s5.read_exact(&mut s5_rep).await.unwrap();
@@ -208,7 +207,7 @@ async fn e2e_1_anytls_real_tls_mixed_http_connect_socks5_and_honest_failure() {
             .code,
         ResponseCode::Ok
     );
-    let (bad_hdr, _s_bad) = http_connect_status(mixed, echo).await;
+    let (bad_hdr, _s_bad) = http_connect_domain(mixed, "echo.example.test", 443).await;
     assert!(
         bad_hdr.contains("502"),
         "wrong-password explicit node must fail closed with 502, got: {bad_hdr}"
@@ -226,30 +225,33 @@ async fn e2e_2_auto_region_failover_and_anti_drift_fail_closed_negative_control(
     let (cert_der, key_der) = self_signed_localhost();
     let cert_b64 = STANDARD.encode(&cert_der);
 
-    let us_primary = AnyTlsServer::bind(
+    let us_primary = AnyTlsServer::bind_with_upstream_override(
         ([127, 0, 0, 1], 0).into(),
         "us-pw-1",
         cert_der.clone(),
         key_der.clone(),
         vec![],
+        Some(echo),
     )
     .await
     .unwrap();
-    let us_backup = AnyTlsServer::bind(
+    let us_backup = AnyTlsServer::bind_with_upstream_override(
         ([127, 0, 0, 1], 0).into(),
         "us-pw-2",
         cert_der.clone(),
         key_der.clone(),
         vec![],
+        Some(echo),
     )
     .await
     .unwrap();
-    let hk_alive = AnyTlsServer::bind(
+    let hk_alive = AnyTlsServer::bind_with_upstream_override(
         ([127, 0, 0, 1], 0).into(),
         "hk-pw-1",
         cert_der,
         key_der,
         vec![],
+        Some(echo),
     )
     .await
     .unwrap();
@@ -312,7 +314,7 @@ async fn e2e_2_auto_region_failover_and_anti_drift_fail_closed_negative_control(
 
     // 1. Kill US-Primary-01 -> auto:US must seamlessly fail over to US-Backup-02 (in-region)!
     us_primary.shutdown().await;
-    let (hdr1, mut s1) = http_connect_status(mixed, echo).await;
+    let (hdr1, mut s1) = http_connect_domain(mixed, "gemini.google.com", 443).await;
     assert!(
         hdr1.contains("200"),
         "auto:US must fail over to US-Backup-02: {hdr1}"
@@ -337,7 +339,7 @@ async fn e2e_2_auto_region_failover_and_anti_drift_fail_closed_negative_control(
 
     // 2. Kill US-Backup-02 while HK-Fast-01 stays ALIVE -> auto:US MUST fail closed (502) and NEVER drift to HK!
     us_backup.shutdown().await;
-    let (hdr2, _s2) = http_connect_status(mixed, echo).await;
+    let (hdr2, _s2) = http_connect_domain(mixed, "gemini.google.com", 443).await;
     assert!(
         hdr2.contains("502"),
         "all-US-down MUST fail closed with 502 and never drift to HK: {hdr2}"

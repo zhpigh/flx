@@ -5,6 +5,7 @@ pub mod advanced;
 pub mod aead;
 mod aead_stream;
 pub mod anytls;
+mod anytls_mux;
 pub mod anytls_server;
 pub mod anytls_session;
 pub mod anytls_wire;

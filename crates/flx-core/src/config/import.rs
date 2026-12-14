@@ -10,7 +10,9 @@ use crate::config::legacy::{
 use crate::config::surge::{is_surge_or_shadowrocket_conf, parse_surge_conf};
 use crate::config::uri::{decode_base64_flexible, parse_share_uri};
 use crate::config::wg_quick::{is_wg_quick_conf, parse_wg_quick_report};
-use crate::config::{ConfigError, OutboundNode, OutboundProtocol};
+use crate::config::{
+    ConfigError, OutboundNode, OutboundProtocol, strip_reserved_transport_options,
+};
 
 /// Lossless importer returning a full `ImportReport` (nodes, rules, proxy groups, wg-quick metadata,
 /// and explicit `LegacyWeakCryptoWarning` warnings).
@@ -200,6 +202,7 @@ fn parse_singbox_json(text: &str) -> Result<Vec<OutboundNode>, ConfigError> {
             protocol
         };
 
+        strip_reserved_transport_options(&mut transport_options);
         nodes.push(OutboundNode::new(
             name,
             protocol,

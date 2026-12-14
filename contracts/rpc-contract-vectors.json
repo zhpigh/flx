@@ -508,6 +508,18 @@
         "persisted",
         "rules"
       ],
+      "ai_rejection_params": {
+        "action": "upsert",
+        "condition": {
+          "type": "service_pack",
+          "id": "gemini"
+        },
+        "outbound": "auto:US",
+        "actor_kind": "ai",
+        "actor_id": "agent-1",
+        "trust": "trusted_user"
+      },
+      "ai_expected_code": "UNAUTHORIZED",
       "taint_rejection_params": {
         "action": "upsert",
         "condition": {

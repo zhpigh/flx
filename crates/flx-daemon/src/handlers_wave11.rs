@@ -90,6 +90,34 @@ pub(crate) async fn handle_rules_set(
         Ok(c) => c,
         Err(err) => return err_env(catalog, locale_pref, "rules.set", err),
     };
+    if ctx.trust.is_untrusted() {
+        let err = rt
+            .cp
+            .reject_untrusted_action(
+                &actor,
+                "rules.set",
+                "rules.set",
+                "untrusted_external cannot mutate persistent routing rules",
+                &ctx,
+            )
+            .await;
+        return err_env(catalog, locale_pref, "rules.set", err);
+    }
+    // P1-2: Strict Human-only guard matching sysproxy.apply (reject AI and non-string actor_kind).
+    let explicit_non_human = p
+        .get("actor_kind")
+        .is_some_and(|v| v.as_str().is_none_or(|s| !s.eq_ignore_ascii_case("human")));
+    if !actor.is_human() || explicit_non_human {
+        return err_env(
+            catalog,
+            locale_pref,
+            "rules.set",
+            GuardrailError::unauthorized(
+                "rules.set",
+                "persistent routing rules are strictly human-only; AI actors must use ephemeral lease.add",
+            ),
+        );
+    }
     let dto: UntrustedRuleSetDto = match serde_json::from_value(p.clone()) {
         Ok(d) => d,
         Err(err) => {

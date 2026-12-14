@@ -10,7 +10,9 @@
 use std::collections::BTreeMap;
 
 use crate::config::import::map_protocol_name;
-use crate::config::{ConfigError, OutboundNode, OutboundProtocol};
+use crate::config::{
+    ConfigError, OutboundNode, OutboundProtocol, strip_reserved_transport_options,
+};
 
 pub(crate) fn parse_clash_yaml(text: &str) -> Result<Vec<OutboundNode>, ConfigError> {
     let mut in_proxies = false;
@@ -109,13 +111,26 @@ pub(crate) fn parse_clash_yaml(text: &str) -> Result<Vec<OutboundNode>, ConfigEr
                 ConfigError::ParseError(format!("missing valid port in Clash proxy '{name}'"))
             })?;
 
+        // P1-1: Strip internal dialer-override keys from untrusted Clash YAML.
+        strip_reserved_transport_options(&mut map);
+
         // Extract secrets out of transport_options into credential_ref (never left in transport_options).
+        // P2-4: For TUIC, preserve `uuid` when `password` is also present so `TuicDialer` can authenticate
+        // (read-only `nodes.list` / MCP views redact `uuid` via `OutboundNode::to_redacted_view`).
         let password = map.remove("password");
         let uuid = map.remove("uuid");
-        let credential = password
-            .or(uuid)
-            .filter(|s| !s.is_empty())
-            .or_else(|| Some("clash_credential".to_string()));
+        let credential = match (&password, &uuid) {
+            (Some(pw), Some(u))
+                if protocol == OutboundProtocol::Tuic && !pw.is_empty() && !u.is_empty() =>
+            {
+                map.insert("uuid".to_string(), u.clone());
+                Some(pw.clone())
+            }
+            _ => password
+                .or(uuid)
+                .filter(|s| !s.is_empty())
+                .or_else(|| Some("clash_credential".to_string())),
+        };
 
         // Normalize common Clash YAML aliases (e.g. `servername` -> `sni`) while keeping options clean.
         if let Some(sn) = map.get("servername").cloned()

@@ -1,19 +1,69 @@
-//! Independent user fine-grained rule management on `ControlPlane` with Anti-Self-Lockout,
-//! UntrustedExternal taint rejection, atomic `rules.json` persistence, and audit logging.
+//! Independent user fine-grained rule management on `ControlPlane` with strict Human-only
+//! enforcement (P1-2), Anti-Self-Lockout loopback/LLM guards, atomic rollback-safe `rules.json`
+//! persistence (P2-3), and redacted audit logging.
 
 use std::collections::BTreeMap;
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 use std::path::PathBuf;
 
 use flx_i18n::{MessageKey, ResponseCode, params};
 
 use crate::plane::PlaneContext;
 use crate::routing::{
-    UserRouteRule, UserRuleCondition, load_user_rules, save_user_rules_atomic,
-    validate_rule_outbound_target,
+    CompiledExpr, RouteQuery, RuleExpr, UserRouteRule, UserRuleCondition, load_user_rules,
+    save_user_rules_atomic, validate_rule_outbound_target,
 };
 use crate::safety::engine::ControlPlane;
 use crate::safety::state::{bump_version, preempt_ai_state, record_audit_with_context};
-use crate::safety::{Actor, GuardrailError};
+use crate::safety::{Actor, AntiSelfLockoutPins, GuardrailError};
+
+impl AntiSelfLockoutPins {
+    /// Returns `true` if `query` targets `localhost`, `127.0.0.0/8`, or `::1/128` (P1-2).
+    pub fn is_loopback_query(&self, query: &RouteQuery) -> bool {
+        if let Some(ref domain) = query.domain {
+            let norm = domain.trim().trim_matches('.').to_ascii_lowercase();
+            if norm == "localhost" || norm.ends_with(".localhost") {
+                return true;
+            }
+            if let Ok(ip) = norm.parse::<IpAddr>()
+                && self.cidrs.iter().any(|c| c.contains(ip))
+            {
+                return true;
+            }
+        }
+        if let Some(ip) = query.ip
+            && self.cidrs.iter().any(|c| c.contains(ip))
+        {
+            return true;
+        }
+        false
+    }
+
+    /// Return the loopback target if `expr` matches `localhost`, `127.0.0.0/8`, or `::1/128`.
+    pub fn conflicts_with_loopback(&self, expr: &RuleExpr) -> Option<String> {
+        let compiled = CompiledExpr::compile(expr);
+        let loopback_v4 = IpAddr::V4(Ipv4Addr::LOCALHOST);
+        let loopback_v6 = IpAddr::V6(Ipv6Addr::LOCALHOST);
+        let mut ips = vec![loopback_v4, loopback_v6];
+        self.collect_overlapping_cidr_ips(expr, &mut ips);
+        if compiled.matches(&RouteQuery::new(Some("localhost".to_string()), None)) {
+            return Some("localhost".to_string());
+        }
+        for ip in ips {
+            let queries = [
+                RouteQuery::new(None, Some(ip)),
+                RouteQuery::new(Some("localhost".to_string()), Some(ip)),
+            ];
+            if queries.iter().any(|q| compiled.matches(q)) {
+                return Some(match ip {
+                    IpAddr::V4(_) => "127.0.0.0/8".to_string(),
+                    IpAddr::V6(_) => "::1/128".to_string(),
+                });
+            }
+        }
+        None
+    }
+}
 
 impl ControlPlane {
     /// Configure an independent persistence path (e.g. `rules.json`) and load any saved rules.
@@ -37,9 +87,9 @@ impl ControlPlane {
 
     /// Atomically upsert a user fine-grained rule (never touches subscription nodes).
     /// Enforces:
-    /// - `UntrustedExternal` fail-closed rejection (`UNAUTHORIZED`)
-    /// - Anti-Self-Lockout pin guard (loopback forbidden for all; pinned endpoints forbidden for AI or `reject`)
-    /// - Independent persistence to `rules.json` when `rules_path` is configured.
+    /// - Strict Human-only authorization (P1-2: AI and `UntrustedExternal` rejected fail-closed)
+    /// - Anti-Self-Lockout pin guard (loopback forbidden; `reject` on pinned LLM APIs forbidden)
+    /// - Atomic disk-first persistence to `rules.json` before mutating in-memory state (P2-3).
     #[allow(clippy::too_many_arguments)]
     pub async fn upsert_user_rule_with_context(
         &self,
@@ -62,6 +112,27 @@ impl ControlPlane {
                     ctx,
                 )
                 .await);
+        }
+        if !actor.is_human() {
+            let mut st = self.inner.write().await;
+            record_audit_with_context(
+                &mut st,
+                "rules_ai_permanent_reject",
+                ResponseCode::Unauthorized,
+                0,
+                actor,
+                reason,
+                None,
+                None,
+                Some("rejected=ai_must_use_ephemeral_lease".to_string()),
+                MessageKey::ErrUnauthorized,
+                BTreeMap::new(),
+                ctx,
+            );
+            return Err(GuardrailError::unauthorized(
+                "rules.set",
+                "persistent routing rules are strictly human-only; AI actors must use ephemeral lease.add",
+            ));
         }
 
         let canonical_outbound = validate_rule_outbound_target(outbound)?;
@@ -86,8 +157,7 @@ impl ControlPlane {
             return Err(GuardrailError::pinned(&loopback));
         }
 
-        let is_reject_target = canonical_outbound.eq_ignore_ascii_case("reject");
-        if (actor.is_ai() || is_reject_target)
+        if canonical_outbound.eq_ignore_ascii_case("reject")
             && let Some(pinned) = st.pins.conflicts_with_expr(&expr)
         {
             record_audit_with_context(
@@ -107,21 +177,15 @@ impl ControlPlane {
             return Err(GuardrailError::pinned(&pinned));
         }
 
-        if actor.is_human() {
-            let _ = preempt_ai_state(&mut st, actor, reason);
-        }
-
         let rule_id = match id
             .map(|s| s.trim().to_string())
             .filter(|s| !s.is_empty() && s.len() <= 128 && !s.chars().any(char::is_control))
         {
             Some(explicit) => explicit,
-            None => {
-                let seq = st.next_seq;
-                st.next_seq += 1;
-                format!("rule_{seq}")
-            }
+            None => format!("rule_{}", st.next_seq),
         };
+        let used_auto_seq = !st.user_rules.iter().any(|r| r.id == rule_id)
+            && rule_id == format!("rule_{}", st.next_seq);
 
         let rule = UserRouteRule {
             id: rule_id.clone(),
@@ -131,19 +195,27 @@ impl ControlPlane {
             note: note.map(|s| s.trim().to_string()).filter(|s| !s.is_empty()),
         };
 
-        if let Some(existing) = st.user_rules.iter_mut().find(|r| r.id == rule_id) {
+        // P2-3: Prepare candidate state and persist atomically BEFORE committing in-memory state.
+        let mut next_rules = st.user_rules.clone();
+        if let Some(existing) = next_rules.iter_mut().find(|r| r.id == rule_id) {
             *existing = rule.clone();
         } else {
-            st.user_rules.push(rule.clone());
+            next_rules.push(rule.clone());
         }
 
         let persisted = if let Some(ref path) = st.rules_path {
-            save_user_rules_atomic(path, &st.user_rules)
+            save_user_rules_atomic(path, &next_rules)
                 .map_err(|e| GuardrailError::invalid_argument("rules_path", &e.to_string()))?;
             true
         } else {
             false
         };
+
+        let _ = preempt_ai_state(&mut st, actor, reason);
+        if used_auto_seq {
+            st.next_seq += 1;
+        }
+        st.user_rules = next_rules;
 
         let ver = bump_version(&mut st);
         record_audit_with_context(
@@ -169,7 +241,7 @@ impl ControlPlane {
         Ok((ver, rule, persisted))
     }
 
-    /// Atomically delete a persistent user rule by ID.
+    /// Atomically delete a persistent user rule by ID (strictly Human-only, disk-first atomic).
     pub async fn delete_user_rule_with_context(
         &self,
         actor: &Actor,
@@ -188,6 +260,27 @@ impl ControlPlane {
                 )
                 .await);
         }
+        if !actor.is_human() {
+            let mut st = self.inner.write().await;
+            record_audit_with_context(
+                &mut st,
+                "rules_ai_permanent_reject",
+                ResponseCode::Unauthorized,
+                0,
+                actor,
+                reason,
+                None,
+                None,
+                Some("rejected=ai_cannot_delete_permanent_rules".to_string()),
+                MessageKey::ErrUnauthorized,
+                BTreeMap::new(),
+                ctx,
+            );
+            return Err(GuardrailError::unauthorized(
+                "rules.set",
+                "deleting persistent routing rules is strictly human-only",
+            ));
+        }
         let trimmed = rule_id.trim();
         if trimmed.is_empty() {
             return Err(GuardrailError::invalid_argument(
@@ -197,18 +290,21 @@ impl ControlPlane {
         }
 
         let mut st = self.inner.write().await;
-        let before = st.user_rules.len();
-        st.user_rules.retain(|r| r.id != trimmed);
-        if st.user_rules.len() == before {
+        let mut next_rules = st.user_rules.clone();
+        let before = next_rules.len();
+        next_rules.retain(|r| r.id != trimmed);
+        if next_rules.len() == before {
             return Err(GuardrailError::not_found(trimmed));
         }
         let persisted = if let Some(ref path) = st.rules_path {
-            save_user_rules_atomic(path, &st.user_rules)
+            save_user_rules_atomic(path, &next_rules)
                 .map_err(|e| GuardrailError::invalid_argument("rules_path", &e.to_string()))?;
             true
         } else {
             false
         };
+        let _ = preempt_ai_state(&mut st, actor, reason);
+        st.user_rules = next_rules;
         let ver = bump_version(&mut st);
         record_audit_with_context(
             &mut st,

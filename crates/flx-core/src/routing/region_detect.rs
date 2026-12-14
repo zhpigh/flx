@@ -1,4 +1,4 @@
-//! Region tag normalization and node region detection (flags, Chinese, English, ISO tokens).
+//! Region tag normalization and node region detection (flags, Chinese, word-bounded English, ISO tokens).
 
 use crate::config::{OutboundNode, OutboundProtocol};
 
@@ -33,7 +33,8 @@ pub fn detect_node_region(node: &OutboundNode) -> Option<String> {
 }
 
 /// Detect canonical region tag from a node display name (supports regional indicator flag pairs,
-/// Chinese, English, and token-bounded ISO codes without false-matching inside English words).
+/// Chinese keywords, word-bounded English phrases, and token-bounded ISO codes without substring
+/// false positives such as `"Busan"`/`"Musashi"` -> `US` or `"Indiana"` -> `IN` [P2-2]).
 pub fn detect_region_from_name(name: &str) -> Option<String> {
     if let Some(code) = detect_regional_indicator_flag(name) {
         return Some(code);
@@ -60,7 +61,6 @@ pub fn detect_region_from_name(name: &str) -> Option<String> {
                 "san jose",
                 "new york",
                 "seattle",
-                "usa",
             ],
         ),
         (
@@ -99,10 +99,13 @@ pub fn detect_region_from_name(name: &str) -> Option<String> {
     ];
 
     for (region, keywords) in PHRASE_RULES {
-        if keywords
-            .iter()
-            .any(|kw| name.contains(kw) || lower.contains(kw))
-        {
+        if keywords.iter().any(|kw| {
+            if kw.is_ascii() {
+                contains_ascii_word_phrase(&lower, kw)
+            } else {
+                name.contains(kw)
+            }
+        }) {
             return Some((*region).to_string());
         }
     }
@@ -121,6 +124,7 @@ pub fn detect_region_from_name(name: &str) -> Option<String> {
             "au" | "aus" => Some("AU"),
             "fr" | "fra" => Some("FR"),
             "nl" | "nld" => Some("NL"),
+            "in" | "ind" => Some("IN"),
             "tr" | "tur" => Some("TR"),
             "br" | "bra" => Some("BR"),
             "eu" => Some("EU"),
@@ -131,6 +135,26 @@ pub fn detect_region_from_name(name: &str) -> Option<String> {
         }
     }
     None
+}
+
+/// Match an ASCII phrase only on ASCII alphabetic word boundaries (P2-2).
+fn contains_ascii_word_phrase(haystack: &str, needle: &str) -> bool {
+    if needle.is_empty() {
+        return false;
+    }
+    let bytes = haystack.as_bytes();
+    let mut offset = 0usize;
+    while let Some(rel) = haystack[offset..].find(needle) {
+        let start = offset + rel;
+        let end = start + needle.len();
+        let left_ok = start == 0 || !bytes[start - 1].is_ascii_alphabetic();
+        let right_ok = end == bytes.len() || !bytes[end].is_ascii_alphabetic();
+        if left_ok && right_ok {
+            return true;
+        }
+        offset = start + 1;
+    }
+    false
 }
 
 fn detect_regional_indicator_flag(name: &str) -> Option<String> {

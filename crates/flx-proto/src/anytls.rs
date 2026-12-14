@@ -10,6 +10,7 @@ use flx_core::outbound::{BoxFuture, BoxedStream, TcpTransport};
 use flx_core::{Outbound, OutboundError, OutboundNode, OutboundProtocol, TargetAddr, Transport};
 use tokio::sync::Mutex as AsyncMutex;
 
+use crate::anytls_session::AnyTlsOpenError;
 pub use crate::anytls_session::AnyTlsSession;
 use crate::anytls_wire::AnyTlsPaddingScheme;
 use crate::transport::{TlsConfig, TlsTransport};
@@ -168,21 +169,43 @@ impl AnyTlsOutbound {
             pool.first().cloned()
         };
         if let Some(session) = existing {
-            if let Ok(stream) = session.open_stream(target).await {
-                return Ok(stream);
+            match session.open_stream_checked(target).await {
+                Ok(stream) => return Ok(stream),
+                Err(AnyTlsOpenError::TargetRejected(msg)) => {
+                    // P2-5: Target-side dial failure does NOT mean the pooled TLS session is broken.
+                    return Err(OutboundError::HandshakeFailed(msg));
+                }
+                Err(AnyTlsOpenError::SessionBroken(_)) => {
+                    let mut pool = self.pool.lock().await;
+                    pool.retain(|s| !Arc::ptr_eq(s, &session) && s.is_alive());
+                }
             }
-            let mut pool = self.pool.lock().await;
-            pool.retain(|s| !Arc::ptr_eq(s, &session) && s.is_alive());
         }
 
         let fresh = AnyTlsSession::connect(self.transport.as_ref(), &self.config).await?;
-        let stream = fresh.open_stream(target).await?;
-        let mut pool = self.pool.lock().await;
-        prune_pool(&mut pool, &self.config);
-        if pool.len() < 4 {
-            pool.push(fresh);
+        let res = fresh.open_stream_checked(target).await;
+        match res {
+            Ok(stream) => {
+                let mut pool = self.pool.lock().await;
+                prune_pool(&mut pool, &self.config);
+                if pool.len() < 4 {
+                    pool.push(fresh);
+                }
+                Ok(stream)
+            }
+            Err(AnyTlsOpenError::TargetRejected(msg)) => {
+                // Keep the healthy freshly authenticated session in the pool even on target error.
+                if fresh.is_alive() {
+                    let mut pool = self.pool.lock().await;
+                    prune_pool(&mut pool, &self.config);
+                    if pool.len() < 4 {
+                        pool.push(fresh);
+                    }
+                }
+                Err(OutboundError::HandshakeFailed(msg))
+            }
+            Err(AnyTlsOpenError::SessionBroken(err)) => Err(err),
         }
-        Ok(stream)
     }
 }
 

@@ -241,12 +241,25 @@ impl RoutingEngine {
     }
 
     /// Resolve target outbound given mode, primary proxy outbound, and query.
+    ///
+    /// Security invariants (P1-2):
+    /// 1. Loopback targets (`127.0.0.0/8`, `::1/128`, `localhost`) ALWAYS resolve directly to
+    ///    `"direct"` (`pinned:loopback`) ahead of all `AppProcess`, user, and AI overlay rules.
+    /// 2. AI overlay rules can never match any Anti-Self-Lockout pinned target.
+    /// 3. No rule (including `AppProcess`) targeting `"reject"` can block Anti-Self-Lockout pinned
+    ///    LLM API endpoints.
     pub fn resolve(
         &self,
         mode: RoutingMode,
         primary_outbound: &str,
         query: &RouteQuery,
     ) -> RouteDecision {
+        if self.pins.is_loopback_query(query) {
+            return RouteDecision {
+                outbound: "direct".to_string(),
+                matched_rule: "pinned:loopback".to_string(),
+            };
+        }
         match mode {
             RoutingMode::Direct => RouteDecision {
                 outbound: "direct".to_string(),
@@ -259,7 +272,9 @@ impl RoutingEngine {
             RoutingMode::Rule => {
                 let query_pinned = self.pins.is_pinned_query(query);
                 for rule in &self.rules {
-                    if rule.is_ai_overlay && query_pinned {
+                    if query_pinned
+                        && (rule.is_ai_overlay || rule.outbound.eq_ignore_ascii_case("reject"))
+                    {
                         continue;
                     }
                     if rule.expr.matches(query) {

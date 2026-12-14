@@ -3,7 +3,9 @@ use std::collections::BTreeMap;
 use base64::Engine;
 use base64::engine::general_purpose::{STANDARD, STANDARD_NO_PAD, URL_SAFE, URL_SAFE_NO_PAD};
 
-use crate::config::{ConfigError, OutboundNode, OutboundProtocol};
+use crate::config::{
+    ConfigError, OutboundNode, OutboundProtocol, strip_reserved_transport_options,
+};
 
 /// Parse a single standard share URI into a strongly typed `OutboundNode`.
 /// Supports: `vless://`, `hysteria2://` (`hy2://`), `ss://`, `trojan://`, `socks5://`, `http://` (`https://`).
@@ -58,6 +60,7 @@ fn parse_standard_uri(
 
     let (server, port) = split_host_port(hostport, default_port)?;
     let mut transport_options = parse_query(query_str.unwrap_or(""));
+    strip_reserved_transport_options(&mut transport_options);
 
     if protocol == OutboundProtocol::Vless
         && transport_options
@@ -164,6 +167,7 @@ fn parse_shadowsocks_uri(rest: &str) -> Result<OutboundNode, ConfigError> {
     };
 
     let mut transport_options = parse_query(query_str.unwrap_or(""));
+    strip_reserved_transport_options(&mut transport_options);
     let (method, server, port) =
         if let Some((userinfo_raw, hostport)) = before_query.rsplit_once('@') {
             // SIP002: ss://BASE64(method:password)@host:port

@@ -25,6 +25,17 @@ pub(crate) async fn resolve_route_plan(
     target: &TargetAddr,
     sniffed_domain: Option<String>,
 ) -> Option<ResolvedRoutePlan> {
+    // P2-1: Resolve local TCP peer process via spawn_blocking WITHOUT holding `state.read()`.
+    let proc_resolver = state.read().await.process_resolver.clone();
+    let proc_id = if let Some(resolver) = proc_resolver {
+        tokio::task::spawn_blocking(move || resolver.resolve_local_tcp_peer(peer_addr))
+            .await
+            .ok()
+            .flatten()
+    } else {
+        None
+    };
+
     let guard = state.read().await;
     let mut domain = sniffed_domain;
     let mut ip = None;
@@ -56,9 +67,7 @@ pub(crate) async fn resolve_route_plan(
     }
 
     let mut query = RouteQuery::new(domain, ip);
-    if let Some(ref resolver) = guard.process_resolver
-        && let Some(proc_id) = resolver.resolve_local_tcp_peer(peer_addr)
-    {
+    if let Some(proc_id) = proc_id {
         let mut ancestors = proc_id.ancestor_tokens();
         if let Some(ref bid) = proc_id.bundle_id {
             ancestors.push(bid.clone());
