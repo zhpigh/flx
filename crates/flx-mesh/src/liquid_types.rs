@@ -12,10 +12,6 @@ pub const DEFAULT_HYSTERESIS_MARGIN_BPS: u32 = 1_500;
 /// Default minimum hold window (3 seconds) before switching away from a still-healthy path.
 pub const DEFAULT_MIN_HOLD_MS: u64 = 3_000;
 
-const fn default_true() -> bool {
-    true
-}
-
 /// Physical/overlay bearer medium observed on a Liquid Mesh hop.
 #[derive(
     Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Default,
@@ -62,7 +58,8 @@ impl LiquidMedium {
 }
 
 /// Real measured metrics on a directed overlay edge between two paired nodes.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+/// RSI #06 / L-017: Serialize-only (never blindly deserialized from untrusted JSON).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct LinkMetrics {
     pub connect_rtt_ms: u32,
     /// RFC 3550 EWMA interarrival jitter estimate in milliseconds.
@@ -72,7 +69,6 @@ pub struct LinkMetrics {
     pub throughput_kbps: u32,
     pub medium: LiquidMedium,
     pub verified_at_ms: u64,
-    #[serde(default = "default_true")]
     pub healthy: bool,
 }
 
@@ -200,7 +196,8 @@ impl LiquidRouteKind {
 }
 
 /// Per-target / per-domain real probe entry advertised by an egress node or upstream.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+/// RSI #06 / L-017: Serialize-only to prevent untrusted JSON from forging verified probe truth.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct TargetProbeMetric {
     /// Exact canonical host (`api-us.example`), suffix (`*.cn`), or `*`.
     pub target_pattern: String,
@@ -213,7 +210,8 @@ pub struct TargetProbeMetric {
 }
 
 /// Measured internet/destination egress capability advertised by a paired trust-circle device.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+/// RSI #06 / L-017: Serialize-only to prevent untrusted JSON from forging verified egress state.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct EgressAdvertisement {
     pub can_reach_internet: bool,
     pub egress_truth: EgressTruth,
@@ -266,7 +264,9 @@ impl EgressAdvertisement {
 }
 
 /// Node in the sovereign Ed25519 trust-circle graph.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+/// RSI #06 / L-017: Serialize-only; untrusted wire announcements must pass through `UntrustedPeerDto`
+/// which forces `pubkey_verified = false`, `egress_truth = Unreachable`, and `share_egress = Off`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct LiquidPeerNode {
     pub node_id: String,
     /// MUST be `true` (Ed25519 self-certifying paired peer) to participate in routing.
@@ -274,16 +274,41 @@ pub struct LiquidPeerNode {
     pub egress: EgressAdvertisement,
 }
 
-/// Directed overlay edge between two paired nodes.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+/// Zero-trust ingress DTO for untrusted peer metadata (RSI #06 / L-017).
+/// Ignores any caller-supplied trust/verification claims and constructs a strictly unverified node.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct UntrustedPeerDto {
+    pub node_id: String,
+    #[serde(default)]
+    pub region_tags: Vec<String>,
+    #[serde(default)]
+    pub capability_tags: Vec<String>,
+}
+
+impl UntrustedPeerDto {
+    pub fn into_unverified_node(self) -> LiquidPeerNode {
+        let mut egress = EgressAdvertisement::offline();
+        egress.share_egress = ShareEgressPolicy::Off;
+        egress.region_tags = self.region_tags;
+        egress.capability_tags = self.capability_tags;
+        LiquidPeerNode {
+            node_id: self.node_id,
+            pubkey_verified: false,
+            egress,
+        }
+    }
+}
+
+/// Directed overlay edge between two paired nodes (Serialize-only, RSI #06).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct LiquidEdge {
     pub from: String,
     pub to: String,
     pub metrics: LinkMetrics,
 }
 
-/// Solved cycle-free path across paired trust-circle nodes.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+/// Solved cycle-free path across paired trust-circle nodes (Serialize-only, RSI #06).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct OverlayPath {
     pub hops: Vec<String>,
     pub rtt_ms: u32,
@@ -291,11 +316,12 @@ pub struct OverlayPath {
     pub loss_bps: u16,
     pub throughput_kbps: u32,
     pub worst_medium: LiquidMedium,
+    pub has_metered_or_low_battery: bool,
     pub score: u64,
 }
 
-/// Imported traditional VPN/proxy upstream candidate (Clash / Shadowrocket / Surge / URI).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+/// Imported traditional VPN/proxy upstream candidate (Serialize-only, RSI #06).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct UpstreamProxyCandidate {
     pub name: String,
     pub region_tags: Vec<String>,
@@ -304,8 +330,8 @@ pub struct UpstreamProxyCandidate {
     pub target_metrics: Vec<TargetProbeMetric>,
 }
 
-/// Optional human or TTL-bounded AI destination pin.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+/// Optional human or TTL-bounded AI destination pin (Serialize-only, RSI #06).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct DestinationPin {
     pub target_host: String,
     pub pinned_peer_id: Option<String>,
@@ -313,8 +339,8 @@ pub struct DestinationPin {
     pub expires_at_ms: Option<u64>,
 }
 
-/// Evaluated candidate recorded for full explainability in `LiquidRouteDecision`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+/// Evaluated candidate recorded for full explainability in `LiquidRouteDecision` (Serialize-only).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct LiquidAlternative {
     pub kind: LiquidRouteKind,
     pub hops: Vec<String>,
@@ -326,8 +352,8 @@ pub struct LiquidAlternative {
     pub rejected_reason: Option<String>,
 }
 
-/// Explainable route decision returned by `liquid.route` RPC, CLI, and MCP.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+/// Explainable route decision returned by `liquid.route` RPC, CLI, and MCP (Serialize-only).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct LiquidRouteDecision {
     pub target: String,
     pub qos_class: QosClass,
@@ -341,8 +367,8 @@ pub struct LiquidRouteDecision {
     pub alternatives_considered: Vec<LiquidAlternative>,
 }
 
-/// Read-only status snapshot returned by `liquid.status` RPC, CLI, and MCP.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+/// Read-only status snapshot returned by `liquid.status` RPC, CLI, and MCP (Serialize-only).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct LiquidStatusSnapshot {
     pub local_node_id: String,
     pub share_egress: ShareEgressPolicy,

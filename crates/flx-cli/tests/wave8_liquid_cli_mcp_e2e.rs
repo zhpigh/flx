@@ -145,12 +145,27 @@ async fn wave8_cli_and_mcp_liquid_status_and_route_e2e() {
     let m_rt = call_mcp(
         2,
         "flx_liquid_route",
-        json!({ "target": "github.com", "qos_class": "ObjectStream" }),
+        json!({
+            "target": "github.com",
+            "qos_class": "ObjectStream",
+            "actor_kind": "human",
+            "share_egress": "off"
+        }),
     );
     assert_eq!(m_rt["result"]["structuredContent"]["code"], "OK");
     assert_eq!(
         m_rt["result"]["structuredContent"]["facts"]["decision"]["qos_class"],
         "object_stream"
+    );
+
+    let m_pinned = call_mcp(
+        4,
+        "flx_liquid_route",
+        json!({ "target": "api.openai.com", "qos_class": "ControlTunnel" }),
+    );
+    assert_eq!(
+        m_pinned["result"]["structuredContent"]["facts"]["decision"]["selected_kind"],
+        "pinned_bypass"
     );
 
     let m_bad = call_mcp(

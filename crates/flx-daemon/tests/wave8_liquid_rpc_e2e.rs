@@ -6,8 +6,8 @@ use std::time::Duration;
 
 use flx_daemon::{DaemonClient, DaemonConfig, start_daemon};
 use flx_i18n::ResponseCode;
-use flx_mesh::encode_hex;
 use flx_mesh::pairing::derive_wire_auth;
+use flx_mesh::{EgressTruth, LinkMetrics, LiquidMedium, UpstreamProxyCandidate, encode_hex};
 use serde_json::json;
 
 fn temp_daemon_config(name: &str) -> DaemonConfig {
@@ -99,7 +99,6 @@ async fn wave8_liquid_rpc_status_route_policy_and_preemption_e2e() {
         .call(
             "liquid.policy",
             json!({
-                "share_egress": "off",
                 "pin_target": "api.openai.com",
                 "pin_peer_id": "local",
                 "actor_kind": "ai",
@@ -154,7 +153,7 @@ async fn wave8_liquid_rpc_status_route_policy_and_preemption_e2e() {
         .call(
             "liquid.policy",
             json!({
-                "pin_target": "api.example.org",
+                "pin_target": "API.EXAMPLE.ORG",
                 "pin_peer_id": "local",
                 "actor_kind": "ai",
                 "actor_id": "agent-1"
@@ -162,6 +161,81 @@ async fn wave8_liquid_rpc_status_route_policy_and_preemption_e2e() {
         )
         .await;
     assert_eq!(ai_override.code, ResponseCode::Unauthorized);
+
+    // P1-3(c): AI actor MUST NEVER mutate permanent share_egress sovereignty policy
+    let ai_share = client
+        .call(
+            "liquid.policy",
+            json!({
+                "share_egress": "off",
+                "actor_kind": "ai",
+                "actor_id": "agent-1",
+                "trust": "trusted_user"
+            }),
+        )
+        .await;
+    assert_eq!(ai_share.code, ResponseCode::Unauthorized);
+    assert_eq!(
+        client.call("liquid.status", json!({})).await.facts["liquid"]["share_egress"],
+        "always"
+    );
+
+    // P1-3(b): Strict atomicity — failing clear_pin on Human pin MUST NOT leak pin_target mutation!
+    let atomic_fail = client
+        .call(
+            "liquid.policy",
+            json!({
+                "pin_target": "brand-new.example",
+                "pin_peer_id": "local",
+                "clear_pin_target": "API.EXAMPLE.ORG",
+                "actor_kind": "ai",
+                "actor_id": "agent-1"
+            }),
+        )
+        .await;
+    assert_eq!(atomic_fail.code, ResponseCode::Unauthorized);
+    assert_eq!(
+        client.call("liquid.status", json!({})).await.facts["liquid"]["active_pins_count"],
+        1,
+        "partial pin_target mutation leaked after UNAUTHORIZED clear_pin_target"
+    );
+
+    // P1-3(d): AntiSelfLockoutPins force PinnedBypass in daemon liquid.route
+    for pinned in ["127.0.0.1", "::1", "localhost", "api.openai.com"] {
+        let p_route = client
+            .call("liquid.route", json!({ "target": pinned }))
+            .await;
+        assert_eq!(p_route.code, ResponseCode::Ok);
+        assert_eq!(p_route.facts["decision"]["selected_kind"], "pinned_bypass");
+        assert_eq!(
+            p_route.facts["decision"]["reason_code"],
+            "anti_self_lockout_pinned_bypass"
+        );
+    }
+
+    // P2-4: Stale upstreams no longer in ControlPlane are purged on liquid.route
+    handle
+        .runtime
+        .mesh
+        .write()
+        .await
+        .liquid
+        .upsert_upstream(UpstreamProxyCandidate {
+            name: "Stale-Deleted-Node".into(),
+            region_tags: vec![],
+            metrics: LinkMetrics::new(5, 1, 0, 100_000, LiquidMedium::LanDirect, 100),
+            truth: EgressTruth::Verified,
+            target_metrics: vec![],
+        });
+    let after_sync = client
+        .call("liquid.route", json!({ "target": "github.com" }))
+        .await;
+    let alts_str =
+        serde_json::to_string(&after_sync.facts["decision"]["alternatives_considered"]).unwrap();
+    assert!(
+        !alts_str.contains("Stale-Deleted-Node"),
+        "stale upstream was not purged: {alts_str}"
+    );
 
     let audit = client.call("audit.list", json!({})).await;
     let entries = audit.facts["entries"].as_array().unwrap();

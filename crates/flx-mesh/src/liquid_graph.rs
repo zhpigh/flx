@@ -7,7 +7,7 @@ use flx_core::QosClass;
 
 use crate::liquid_types::{
     EgressAdvertisement, EgressTruth, LiquidEdge, LiquidMedium, LiquidPeerNode, MAX_LIQUID_HOPS,
-    OverlayPath, TargetProbeMetric,
+    OverlayPath, ShareEgressPolicy, TargetProbeMetric,
 };
 
 const METERED_OR_LOW_BATTERY_PENALTY: u64 = 50_000;
@@ -95,29 +95,35 @@ pub fn score_path(
     let hops = hop_count as u64;
 
     let base = match qos {
-        QosClass::Signaling | QosClass::ControlTunnel => {
-            rtt * 10
-                + jit * 45
-                + loss * 3
-                + hops * 80
-                + medium.rank_penalty()
-                + (2_000u64.saturating_sub(bw) / 4)
-        }
-        QosClass::RealtimeAv | QosClass::SpatialSensor => {
-            rtt * 12
-                + jit * 60
-                + loss * 5
-                + hops * 90
-                + medium.rank_penalty()
-                + (4_000u64.saturating_sub(bw) / 4)
-        }
-        QosClass::DatabaseLongLived => {
-            rtt * 8 + jit * 25 + loss * 6 + hops * 100 + medium.rank_penalty()
-        }
+        QosClass::Signaling | QosClass::ControlTunnel => rtt
+            .saturating_mul(10)
+            .saturating_add(jit.saturating_mul(45))
+            .saturating_add(loss.saturating_mul(3))
+            .saturating_add(hops.saturating_mul(80))
+            .saturating_add(medium.rank_penalty())
+            .saturating_add(2_000u64.saturating_sub(bw) / 4),
+        QosClass::RealtimeAv | QosClass::SpatialSensor => rtt
+            .saturating_mul(12)
+            .saturating_add(jit.saturating_mul(60))
+            .saturating_add(loss.saturating_mul(5))
+            .saturating_add(hops.saturating_mul(90))
+            .saturating_add(medium.rank_penalty())
+            .saturating_add(4_000u64.saturating_sub(bw) / 4),
+        QosClass::DatabaseLongLived => rtt
+            .saturating_mul(8)
+            .saturating_add(jit.saturating_mul(25))
+            .saturating_add(loss.saturating_mul(6))
+            .saturating_add(hops.saturating_mul(100))
+            .saturating_add(medium.rank_penalty()),
         QosClass::ObjectStream | QosClass::Bulk => {
             // Throughput dominates: 100 Mbps -> 10_000, 10 Mbps -> 100_000, 1 Mbps -> 1_000_000
             let bw_cost = 1_000_000_000u64 / bw;
-            bw_cost + rtt * 2 + jit * 2 + loss * 20 + hops * 500 + medium.rank_penalty() * 2
+            bw_cost
+                .saturating_add(rtt.saturating_mul(2))
+                .saturating_add(jit.saturating_mul(2))
+                .saturating_add(loss.saturating_mul(20))
+                .saturating_add(hops.saturating_mul(500))
+                .saturating_add(medium.rank_penalty().saturating_mul(2))
         }
     };
 
@@ -157,19 +163,28 @@ pub fn find_best_overlay_path(
             loss_bps: 0,
             throughput_kbps: u32::MAX,
             worst_medium: LiquidMedium::LanDirect,
+            has_metered_or_low_battery: false,
             score: 0,
         });
     }
 
     let hop_limit = max_hops.min(MAX_LIQUID_HOPS);
+    // P1-1: Never admit intermediate transit nodes (`n != src && n != dst`) whose
+    // `share_egress == ShareEgressPolicy::Off` into the overlay forwarding graph.
+    let can_participate = |node_id: &str| {
+        peers.get(node_id).is_some_and(|p| {
+            p.pubkey_verified
+                && (node_id == src
+                    || node_id == dst
+                    || p.egress.share_egress != ShareEgressPolicy::Off)
+        })
+    };
     let mut adj: BTreeMap<&str, Vec<&LiquidEdge>> = BTreeMap::new();
     for edge in edges {
         if !edge.metrics.healthy {
             continue;
         }
-        if peers.get(&edge.from).is_some_and(|p| p.pubkey_verified)
-            && peers.get(&edge.to).is_some_and(|p| p.pubkey_verified)
-        {
+        if can_participate(&edge.from) && can_participate(&edge.to) {
             adj.entry(edge.from.as_str()).or_default().push(edge);
         }
     }
@@ -177,6 +192,7 @@ pub fn find_best_overlay_path(
     let mut visited = vec![src.to_string()];
     let mut best: Option<OverlayPath> = None;
     dfs_overlay(
+        peers,
         &adj,
         dst,
         qos,
@@ -187,6 +203,7 @@ pub fn find_best_overlay_path(
         0,
         u32::MAX,
         LiquidMedium::LanDirect,
+        false,
         &mut best,
     );
     best
@@ -194,6 +211,7 @@ pub fn find_best_overlay_path(
 
 #[allow(clippy::too_many_arguments)]
 fn dfs_overlay(
+    peers: &BTreeMap<String, LiquidPeerNode>,
     adj: &BTreeMap<&str, Vec<&LiquidEdge>>,
     dst: &str,
     qos: QosClass,
@@ -204,6 +222,7 @@ fn dfs_overlay(
     loss_bps: u16,
     min_bw_kbps: u32,
     worst_medium: LiquidMedium,
+    metered_so_far: bool,
     best: &mut Option<OverlayPath>,
 ) {
     let hops_so_far = path.len() - 1;
@@ -223,6 +242,10 @@ fn dfs_overlay(
         let next_loss = combine_loss_bps(loss_bps, edge.metrics.loss_bps);
         let next_bw = min_bw_kbps.min(edge.metrics.throughput_kbps);
         let next_medium = worst_medium.max(edge.metrics.medium);
+        let next_metered = metered_so_far
+            || peers
+                .get(&edge.to)
+                .is_some_and(|p| p.egress.metered_or_low_battery);
         let next_hops = hops_so_far + 1;
 
         path.push(edge.to.clone());
@@ -235,7 +258,7 @@ fn dfs_overlay(
                 next_bw,
                 next_hops,
                 next_medium,
-                false,
+                next_metered,
                 EgressTruth::Verified,
             );
             let candidate = OverlayPath {
@@ -245,6 +268,7 @@ fn dfs_overlay(
                 loss_bps: next_loss,
                 throughput_kbps: next_bw,
                 worst_medium: next_medium,
+                has_metered_or_low_battery: next_metered,
                 score,
             };
             let is_better = best.as_ref().is_none_or(|prev| {
@@ -256,6 +280,7 @@ fn dfs_overlay(
             }
         } else if next_hops < hop_limit {
             dfs_overlay(
+                peers,
                 adj,
                 dst,
                 qos,
@@ -266,6 +291,7 @@ fn dfs_overlay(
                 next_loss,
                 next_bw,
                 next_medium,
+                next_metered,
                 best,
             );
         }

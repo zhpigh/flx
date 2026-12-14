@@ -1,13 +1,12 @@
 //! Wave 8A Daemon UDS JSON-RPC 2.0 handlers for Liquid Mesh:
 //! - `liquid.status`: read-only trust-circle & egress status snapshot
-//! - `liquid.route`: fail-closed per-destination QoS-aware path solver
-//! - `liquid.policy`: taint-guarded, human-preemptible, audited egress & pin policy
+//! - `liquid.route`: fail-closed per-destination QoS-aware path solver (honors AntiSelfLockoutPins)
+//! - `liquid.policy`: atomic, taint-guarded, human-sovereign, audited egress & pin policy
 
+use std::collections::HashSet;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use flx_core::{
-    AntiSelfLockoutPins, GuardrailError, OutboundProtocol, QosClass, extract_canonical_host,
-};
+use flx_core::{GuardrailError, OutboundProtocol, QosClass, extract_canonical_host};
 use flx_i18n::{LocaleCatalog, MessageKey, ResponseEnvelope, params};
 use flx_mesh::{EgressTruth, LinkMetrics, LiquidMedium, ShareEgressPolicy, UpstreamProxyCandidate};
 use serde_json::{Value, json};
@@ -59,11 +58,9 @@ pub(crate) async fn handle_liquid_route(
             GuardrailError::invalid_argument("target", "missing target string"),
         );
     };
-    // Fail-closed L-011 / L-014 canonical host validation BEFORE any trimming or userinfo stripping.
     if let Err(err) = extract_canonical_host(target) {
         return err_env(catalog, locale_pref, "liquid.route", err);
     }
-    // Fail-closed L-010 QosClass parsing (unknown or non-string -> InvalidArgument).
     let qos_class = match p.get("qos_class") {
         None | Some(Value::Null) => QosClass::ControlTunnel,
         Some(Value::String(raw)) => match QosClass::parse(raw) {
@@ -89,8 +86,11 @@ pub(crate) async fn handle_liquid_route(
 
     let now_ms = now_unix_ms();
     let nodes = rt.cp.list_nodes().await;
+    let pins = rt.cp.pins().await;
     let decision = {
         let mut mesh = rt.mesh.write().await;
+        // P2-4: Synchronize upstreams and purge any stale nodes removed from ControlPlane.
+        let mut active_names = HashSet::new();
         for node in nodes {
             if matches!(
                 node.protocol,
@@ -98,6 +98,7 @@ pub(crate) async fn handle_liquid_route(
             ) {
                 continue;
             }
+            active_names.insert(node.name.clone());
             mesh.liquid.upsert_upstream(UpstreamProxyCandidate {
                 name: node.name,
                 region_tags: Vec::new(),
@@ -106,7 +107,11 @@ pub(crate) async fn handle_liquid_route(
                 target_metrics: Vec::new(),
             });
         }
-        match mesh.liquid.route_target(target, qos_class, now_ms) {
+        mesh.liquid.retain_upstreams(&active_names);
+        match mesh
+            .liquid
+            .route_target_with_pins(target, qos_class, now_ms, &pins)
+        {
             Ok(d) => d,
             Err(err) => return err_env(catalog, locale_pref, "liquid.route", err),
         }
@@ -142,7 +147,6 @@ pub(crate) async fn handle_liquid_policy(
         .and_then(Value::as_str)
         .unwrap_or("liquid policy update");
 
-    // Hard L-010 taint guard: UntrustedExternal is NEVER allowed to mutate Liquid Mesh policy.
     if ctx.trust.is_untrusted() {
         let err = rt
             .cp
@@ -199,44 +203,88 @@ pub(crate) async fn handle_liquid_policy(
         );
     }
 
-    let actor_is_human = !actor.is_ai();
-    // Pre-validate canonical hosts & Anti-Self-Lockout BEFORE mutating any state (atomic).
-    if let Some(t) = pin_target {
-        let host = match extract_canonical_host(t) {
-            Ok(h) => h,
-            Err(err) => return err_env(catalog, locale_pref, "liquid.policy", err),
-        };
-        if !actor_is_human && AntiSelfLockoutPins::default().is_pinned_host(&host) {
-            return err_env(
-                catalog,
-                locale_pref,
+    // P1-3(c) / Guardrail #3: Permanent egress-sharing sovereignty is strictly Human-only.
+    if share_egress.is_some() && actor.is_ai() {
+        let err = rt
+            .cp
+            .reject_untrusted_action(
+                &actor,
                 "liquid.policy",
-                GuardrailError::pinned(&host),
-            );
-        }
-    }
-    if let Some(t) = clear_pin_target
-        && let Err(err) = extract_canonical_host(t)
-    {
+                reason,
+                "AI actor cannot mutate permanent share_egress sovereignty policy",
+                &ctx,
+            )
+            .await;
         return err_env(catalog, locale_pref, "liquid.policy", err);
     }
 
+    let actor_is_human = !actor.is_ai();
     let now_ms = now_unix_ms();
+    let pins = rt.cp.pins().await;
     let mut detail_parts: Vec<String> = Vec::new();
     let snap = {
         let mut mesh = rt.mesh.write().await;
+        // P1-3(b): Validate EVERY sub-operation before mutating ANY state (strict atomicity).
+        if let Some(t) = pin_target {
+            let host = match extract_canonical_host(t) {
+                Ok(h) => h.to_ascii_lowercase(),
+                Err(err) => return err_env(catalog, locale_pref, "liquid.policy", err),
+            };
+            if !actor_is_human && pins.is_pinned_host(&host) {
+                return err_env(
+                    catalog,
+                    locale_pref,
+                    "liquid.policy",
+                    GuardrailError::pinned(&host),
+                );
+            }
+            if !actor_is_human && mesh.liquid.has_human_pin(t, now_ms).unwrap_or(false) {
+                return err_env(
+                    catalog,
+                    locale_pref,
+                    "liquid.policy",
+                    GuardrailError::tainted(
+                        "liquid.policy",
+                        "AI actor cannot override an active Human destination pin",
+                    ),
+                );
+            }
+        }
+        if let Some(t) = clear_pin_target {
+            if let Err(err) = extract_canonical_host(t) {
+                return err_env(catalog, locale_pref, "liquid.policy", err);
+            }
+            if !actor_is_human && mesh.liquid.has_human_pin(t, now_ms).unwrap_or(false) {
+                return err_env(
+                    catalog,
+                    locale_pref,
+                    "liquid.policy",
+                    GuardrailError::tainted(
+                        "liquid.policy",
+                        "AI actor cannot clear an active Human destination pin",
+                    ),
+                );
+            }
+        }
+
+        // All checks passed: apply mutations atomically.
+        if let Some(pol) = share_egress {
+            mesh.liquid.set_share_egress(pol);
+            detail_parts.push(format!("share_egress={}", pol.as_str()));
+        }
         if let Some(target_raw) = pin_target {
             let eff_ttl_ms = if actor_is_human {
                 ttl_secs.map(|s| s.saturating_mul(1_000))
             } else {
                 Some(ttl_secs.unwrap_or(300).saturating_mul(1_000))
             };
-            match mesh.liquid.set_pin(
+            match mesh.liquid.set_pin_with_pins(
                 target_raw,
                 pin_peer_id.clone(),
                 actor_is_human,
                 eff_ttl_ms,
                 now_ms,
+                &pins,
             ) {
                 Ok(pin) => detail_parts.push(format!("pin={}", pin.target_host)),
                 Err(err) => return err_env(catalog, locale_pref, "liquid.policy", err),
@@ -247,10 +295,6 @@ pub(crate) async fn handle_liquid_policy(
                 Ok(removed) => detail_parts.push(format!("clear_pin={removed}")),
                 Err(err) => return err_env(catalog, locale_pref, "liquid.policy", err),
             }
-        }
-        if let Some(pol) = share_egress {
-            mesh.liquid.set_share_egress(pol);
-            detail_parts.push(format!("share_egress={}", pol.as_str()));
         }
         mesh.liquid.status_snapshot(now_ms)
     };

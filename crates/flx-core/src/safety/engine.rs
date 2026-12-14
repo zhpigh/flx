@@ -131,6 +131,10 @@ impl ControlPlane {
         self.inner.read().await.profile.nodes.clone()
     }
 
+    pub async fn pins(&self) -> AntiSelfLockoutPins {
+        self.inner.read().await.pins.clone()
+    }
+
     pub async fn import_nodes(
         &self,
         actor: &Actor,

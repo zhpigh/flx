@@ -16,8 +16,8 @@ run_check() {
 
     python3 - "$metadata_json" "$crates_dir" "$max_lines" "$root_cargo_toml" <<'PY'
 import json
-import re
 import sys
+import tomllib
 from pathlib import Path
 
 metadata_raw = sys.argv[1]
@@ -79,21 +79,19 @@ if crates_dir.exists():
             )
 
 # 3. RSI #05 / L-016: Guard root Cargo.toml `[profile.release]` against `panic = "abort"`
-#    so `flx-ffi` `extern "C"` `catch_unwind` boundaries always remain effective in Release.
+#    using Python stdlib `tomllib` (catches section tables, dotted-key `profile.release.panic`,
+#    and inline tables) so `flx-ffi` `extern "C"` `catch_unwind` stays effective in Release.
 if root_cargo_toml.exists():
-    in_release_section = False
-    for lineno, raw_line in enumerate(root_cargo_toml.read_text(encoding="utf-8").splitlines(), 1):
-        line = raw_line.split("#", 1)[0].strip()
-        if not line:
-            continue
-        if line.startswith("[") and line.endswith("]"):
-            section = line[1:-1].strip()
-            in_release_section = section == "profile.release"
-            continue
-        if in_release_section and re.match(r'^panic\s*=\s*["\']abort["\']$', line):
+    try:
+        cargo_data = tomllib.loads(root_cargo_toml.read_text(encoding="utf-8"))
+    except tomllib.TOMLDecodeError as exc:
+        errors.append(f"Failed to parse {root_cargo_toml} with tomllib: {exc}")
+    else:
+        release_panic = cargo_data.get("profile", {}).get("release", {}).get("panic")
+        if release_panic == "abort":
             errors.append(
-                f"RSI #05 / L-016 violation: {root_cargo_toml}:{lineno} sets `panic = \"abort\"` "
-                f"inside `[profile.release]` (breaks `flx-ffi` `catch_unwind`; use `[profile.release-cli]` for lean CLI binaries)"
+                f"RSI #05 / L-016 violation: {root_cargo_toml} sets `profile.release.panic = \"abort\"` "
+                f"(breaks `flx-ffi` `catch_unwind`; use `[profile.release-cli]` for lean CLI binaries)"
             )
 else:
     errors.append(f"Missing root Cargo.toml at {root_cargo_toml}")
@@ -211,7 +209,7 @@ TOML
         exit 1
     fi
 
-    # Invalid RSI #05 fixture: [profile.release] with panic = "abort"
+    # Invalid RSI #05 fixture A: [profile.release] table with panic = "abort"
     cat > "$tmpdir/bad_release_Cargo.toml" <<'TOML'
 [profile.release]
 opt-level = "z"
@@ -222,7 +220,16 @@ TOML
         exit 1
     fi
 
-    echo "PASS check-architecture.sh --selftest (9-crate DAG, flx-mesh/flx-heal/flx-ffi reverse-dep, 401-line & RSI #05 profile.release panic=unwind guard verified)"
+    # Invalid RSI #05 fixture B (P2-1): dotted-key `profile.release.panic = "abort"`
+    cat > "$tmpdir/bad_dotted_Cargo.toml" <<'TOML'
+profile.release.panic = "abort"
+TOML
+    if run_check "$valid_meta" "$tmpdir/good" "$MAX_LINES" "$tmpdir/bad_dotted_Cargo.toml" >/dev/null 2>&1; then
+        echo "FAIL selftest: dotted-key profile.release.panic = \"abort\" violation was NOT caught" >&2
+        exit 1
+    fi
+
+    echo "PASS check-architecture.sh --selftest (9-crate DAG, flx-mesh/flx-heal/flx-ffi reverse-dep, 401-line & RSI #05 tomllib profile.release guard verified)"
 }
 
 if [[ "${1:-}" == "--selftest" ]]; then

@@ -1,6 +1,6 @@
 //! Liquid Mesh — Per-Destination Cascading Egress & Bidirectional Shortest/Fastest Path Engine.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 
 use flx_core::{AntiSelfLockoutPins, GuardrailError, QosClass, extract_canonical_host};
 
@@ -8,11 +8,12 @@ use crate::liquid_eval::{
     Candidate, build_decision, collect_all_candidates, match_pinned_candidate,
 };
 use crate::liquid_graph::find_best_overlay_path;
+use crate::liquid_status::{build_pinned_bypass, build_status_snapshot, build_unreachable};
 pub use crate::liquid_types::{
     DEFAULT_HYSTERESIS_MARGIN_BPS, DEFAULT_MIN_HOLD_MS, DestinationPin, EgressAdvertisement,
     EgressTruth, LinkMetrics, LiquidAlternative, LiquidEdge, LiquidMedium, LiquidPeerNode,
     LiquidRouteDecision, LiquidRouteKind, LiquidStatusSnapshot, MAX_LIQUID_HOPS, OverlayPath,
-    ShareEgressPolicy, TargetProbeMetric, UpstreamProxyCandidate,
+    ShareEgressPolicy, TargetProbeMetric, UntrustedPeerDto, UpstreamProxyCandidate,
 };
 
 #[derive(Debug, Clone)]
@@ -20,6 +21,10 @@ struct CachedRoute {
     kind: LiquidRouteKind,
     hops: Vec<String>,
     selected_at_ms: u64,
+}
+
+fn canonical_host_lower(raw: &str) -> Result<String, GuardrailError> {
+    Ok(extract_canonical_host(raw)?.to_ascii_lowercase())
 }
 
 /// Stateful Liquid Mesh engine managing trust-circle topology, egress ads, pins, and hysteresis.
@@ -122,8 +127,7 @@ impl LiquidMeshEngine {
         b: impl Into<String>,
         metrics: LinkMetrics,
     ) {
-        let a_s = a.into();
-        let b_s = b.into();
+        let (a_s, b_s) = (a.into(), b.into());
         self.upsert_edge(LiquidEdge {
             from: a_s.clone(),
             to: b_s.clone(),
@@ -148,8 +152,19 @@ impl LiquidMeshEngine {
         self.upstreams.insert(upstream.name.clone(), upstream);
     }
 
-    /// Pin a destination host to `"local"`, `"upstream:<name>"`, or a paired peer `node_id`.
-    /// Enforces Anti-Self-Lockout pins and 0ms Human preemption over AI pins.
+    /// Purge stale upstream proxy candidates no longer present in `ControlPlane` (P2-4).
+    pub fn retain_upstreams(&mut self, valid_names: &HashSet<String>) {
+        self.upstreams.retain(|name, _| valid_names.contains(name));
+    }
+
+    /// Check whether `target_raw` currently holds an unexpired Human-owned destination pin.
+    pub fn has_human_pin(&mut self, target_raw: &str, now_ms: u64) -> Result<bool, GuardrailError> {
+        let host = canonical_host_lower(target_raw)?;
+        self.prune_expired_pins(now_ms);
+        Ok(self.pins.get(&host).is_some_and(|p| p.actor_is_human))
+    }
+
+    /// Pin a destination host using default `AntiSelfLockoutPins`.
     pub fn set_pin(
         &mut self,
         target_raw: &str,
@@ -158,17 +173,34 @@ impl LiquidMeshEngine {
         ttl_ms: Option<u64>,
         now_ms: u64,
     ) -> Result<DestinationPin, GuardrailError> {
-        let host = extract_canonical_host(target_raw)?;
+        let pins = AntiSelfLockoutPins::default();
+        self.set_pin_with_pins(
+            target_raw,
+            pinned_peer_id,
+            actor_is_human,
+            ttl_ms,
+            now_ms,
+            &pins,
+        )
+    }
+
+    /// Pin a destination host (`"local"`, `"upstream:<name>"`, or peer `node_id`).
+    /// Normalizes host to ASCII lowercase and enforces Anti-Self-Lockout + 0ms Human preemption.
+    pub fn set_pin_with_pins(
+        &mut self,
+        target_raw: &str,
+        pinned_peer_id: Option<String>,
+        actor_is_human: bool,
+        ttl_ms: Option<u64>,
+        now_ms: u64,
+        anti_lockout_pins: &AntiSelfLockoutPins,
+    ) -> Result<DestinationPin, GuardrailError> {
+        let host = canonical_host_lower(target_raw)?;
         self.prune_expired_pins(now_ms);
-        if !actor_is_human && AntiSelfLockoutPins::default().is_pinned_host(&host) {
+        if !actor_is_human && anti_lockout_pins.is_pinned_host(&host) {
             return Err(GuardrailError::pinned(&host));
         }
-        if !actor_is_human
-            && self
-                .pins
-                .get(&host)
-                .is_some_and(|existing| existing.actor_is_human)
-        {
+        if !actor_is_human && self.pins.get(&host).is_some_and(|e| e.actor_is_human) {
             return Err(GuardrailError::tainted(
                 "liquid.policy",
                 "AI actor cannot override an active Human destination pin",
@@ -190,14 +222,9 @@ impl LiquidMeshEngine {
         actor_is_human: bool,
         now_ms: u64,
     ) -> Result<bool, GuardrailError> {
-        let host = extract_canonical_host(target_raw)?;
+        let host = canonical_host_lower(target_raw)?;
         self.prune_expired_pins(now_ms);
-        if !actor_is_human
-            && self
-                .pins
-                .get(&host)
-                .is_some_and(|existing| existing.actor_is_human)
-        {
+        if !actor_is_human && self.pins.get(&host).is_some_and(|e| e.actor_is_human) {
             return Err(GuardrailError::tainted(
                 "liquid.policy",
                 "AI actor cannot clear an active Human destination pin",
@@ -218,16 +245,32 @@ impl LiquidMeshEngine {
         find_best_overlay_path(&self.peers, &self.edges, from, to, qos, MAX_LIQUID_HOPS)
     }
 
-    /// Route an arbitrary destination (`target_raw`) for `qos` across local direct,
-    /// paired trust-circle single/multi-hop cascades, and imported upstream proxies.
+    /// Route an arbitrary destination using default `AntiSelfLockoutPins`.
     pub fn route_target(
         &mut self,
         target_raw: &str,
         qos: QosClass,
         now_ms: u64,
     ) -> Result<LiquidRouteDecision, GuardrailError> {
-        let host = extract_canonical_host(target_raw)?;
+        let pins = AntiSelfLockoutPins::default();
+        self.route_target_with_pins(target_raw, qos, now_ms, &pins)
+    }
+
+    /// Route `target_raw` for `qos`. Pinned Anti-Self-Lockout hosts (loopback / LLM endpoints)
+    /// ALWAYS force `LiquidRouteKind::PinnedBypass` (local direct) and never detour remotely.
+    pub fn route_target_with_pins(
+        &mut self,
+        target_raw: &str,
+        qos: QosClass,
+        now_ms: u64,
+        anti_lockout_pins: &AntiSelfLockoutPins,
+    ) -> Result<LiquidRouteDecision, GuardrailError> {
+        let host = canonical_host_lower(target_raw)?;
         self.prune_expired_pins(now_ms);
+
+        if anti_lockout_pins.is_pinned_host(&host) {
+            return Ok(build_pinned_bypass(&self.local_node_id, host, qos));
+        }
 
         let (eligible, alternatives) = collect_all_candidates(
             &self.local_node_id,
@@ -253,18 +296,7 @@ impl LiquidMeshEngine {
 
         let Some(best) = eligible.first().cloned() else {
             self.route_cache.remove(&(host.clone(), qos));
-            return Ok(LiquidRouteDecision {
-                target: host,
-                qos_class: qos,
-                selected_kind: LiquidRouteKind::Unreachable,
-                hops: Vec::new(),
-                estimated_rtt_ms: 0,
-                estimated_jitter_ms: 0,
-                estimated_throughput_kbps: 0,
-                end_state_truth: EgressTruth::Unreachable,
-                reason_code: "no_verified_path".to_string(),
-                alternatives_considered: alternatives,
-            });
+            return Ok(build_unreachable(host, qos, alternatives));
         };
 
         let cache_key = (host.clone(), qos);
@@ -319,42 +351,16 @@ impl LiquidMeshEngine {
 
     pub fn status_snapshot(&mut self, now_ms: u64) -> LiquidStatusSnapshot {
         self.prune_expired_pins(now_ms);
-        let paired_nodes_count = self.peers.values().filter(|p| p.pubkey_verified).count();
-        let is_usable_egress = |p: &LiquidPeerNode, wanted: EgressTruth| {
-            p.pubkey_verified
-                && p.egress.can_reach_internet
-                && p.egress.egress_truth == wanted
-                && (p.node_id == self.local_node_id
-                    || p.egress.share_egress != ShareEgressPolicy::Off)
-        };
-        let verified_egress_count = self
-            .peers
-            .values()
-            .filter(|p| is_usable_egress(p, EgressTruth::Verified))
-            .count();
-        let end_state_truth = if verified_egress_count > 0 {
-            EgressTruth::Verified
-        } else if self
-            .peers
-            .values()
-            .any(|p| is_usable_egress(p, EgressTruth::Degraded))
-        {
-            EgressTruth::Degraded
-        } else {
-            EgressTruth::Unreachable
-        };
-        LiquidStatusSnapshot {
-            local_node_id: self.local_node_id.clone(),
-            share_egress: self.share_egress(),
-            paired_nodes_count,
-            verified_egress_count,
-            active_edges_count: self.edges.iter().filter(|e| e.metrics.healthy).count(),
-            active_route_cache_count: self.route_cache.len(),
-            active_pins_count: self.pins.len(),
-            hysteresis_holds: self.hysteresis_holds,
-            route_switches: self.route_switches,
-            end_state_truth,
-        }
+        build_status_snapshot(
+            &self.local_node_id,
+            self.share_egress(),
+            &self.peers,
+            &self.edges,
+            self.route_cache.len(),
+            self.pins.len(),
+            self.hysteresis_holds,
+            self.route_switches,
+        )
     }
 
     fn prune_expired_pins(&mut self, now_ms: u64) {

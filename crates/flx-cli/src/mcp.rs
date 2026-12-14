@@ -222,7 +222,19 @@ async fn call_tool(
                 .await
         }
         "flx_liquid_status" => backend.rpc("liquid.status", json!({}), loc).await,
-        "flx_liquid_route" => backend.rpc("liquid.route", args.clone(), loc).await,
+        "flx_liquid_route" => {
+            // P2-3: Strictly project only whitelisted fields (`target`, `qos_class`); never forward raw args.
+            let mut payload = serde_json::Map::new();
+            if let Some(target) = args.get("target") {
+                payload.insert("target".to_string(), target.clone());
+            }
+            if let Some(qos) = args.get("qos_class") {
+                payload.insert("qos_class".to_string(), qos.clone());
+            }
+            backend
+                .rpc("liquid.route", Value::Object(payload), loc)
+                .await
+        }
         other => invalid_tool_arg("tool", other, loc.as_deref().unwrap_or("system")),
     }
 }

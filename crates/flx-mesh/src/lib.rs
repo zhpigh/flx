@@ -13,6 +13,7 @@ pub mod identity;
 pub mod liquid;
 mod liquid_eval;
 pub mod liquid_graph;
+mod liquid_status;
 pub mod liquid_types;
 pub mod nat;
 pub mod pairing;
@@ -40,7 +41,7 @@ pub use liquid::{
     DEFAULT_HYSTERESIS_MARGIN_BPS, DEFAULT_MIN_HOLD_MS, DestinationPin, EgressAdvertisement,
     EgressTruth, LinkMetrics, LiquidAlternative, LiquidEdge, LiquidMedium, LiquidMeshEngine,
     LiquidPeerNode, LiquidRouteDecision, LiquidRouteKind, LiquidStatusSnapshot, MAX_LIQUID_HOPS,
-    OverlayPath, ShareEgressPolicy, TargetProbeMetric, UpstreamProxyCandidate,
+    OverlayPath, ShareEgressPolicy, TargetProbeMetric, UntrustedPeerDto, UpstreamProxyCandidate,
 };
 pub use liquid_graph::{
     combine_loss_bps, find_best_overlay_path, find_best_target_metric, resolve_egress_for_target,

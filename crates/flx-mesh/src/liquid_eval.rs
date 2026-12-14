@@ -177,6 +177,7 @@ fn collect_peers(
         let jit = ov.jitter_ms.saturating_add(eg_jit);
         let loss = combine_loss_bps(ov.loss_bps, eg_loss);
         let bw = ov.throughput_kbps.min(eg_bw);
+        let path_metered = ov.has_metered_or_low_battery || peer.egress.metered_or_low_battery;
         let score = score_path(
             qos,
             rtt,
@@ -185,7 +186,7 @@ fn collect_peers(
             bw,
             hop_count,
             ov.worst_medium,
-            peer.egress.metered_or_low_battery,
+            path_metered,
             eg_truth,
         );
         alts.push(ok_alt(kind, ov.hops.clone(), score, rtt, jit, bw));
