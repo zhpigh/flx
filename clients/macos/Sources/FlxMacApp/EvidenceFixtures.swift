@@ -117,6 +117,12 @@ enum EvidenceFixtures {
         )
         vm.meshStatus = makeMeshStatus()
         vm.meshPeers = makeMeshPeers()
+        vm.meshSubTab = .liquid
+        vm.liquidStatus = makeLiquidStatus()
+        vm.liquidTargetInput = "github.com"
+        vm.liquidQosClass = .controlTunnel
+        vm.lastLiquidDecision = makeLiquidDecision()
+        vm.activePairSession = makePairSession()
     }
 
     static func configureMidnightImportWarning(_ vm: AppViewModel) {
@@ -216,6 +222,57 @@ enum EvidenceFixtures {
         )
         vm.meshStatus = makeMeshStatus()
         vm.meshPeers = makeMeshPeers()
+        vm.meshSubTab = .liquid
+        vm.liquidStatus = makeLiquidStatus()
+        vm.liquidTargetInput = "github.com"
+        vm.liquidQosClass = .controlTunnel
+        vm.lastLiquidDecision = makeLiquidDecision()
+        vm.activePairSession = makePairSession()
+    }
+
+    private static func makeLiquidStatus() -> LiquidStatusSnapshot {
+        LiquidStatusSnapshot(
+            localNodeId: "mac-studio-01",
+            shareEgress: .auto,
+            pairedNodesCount: 3,
+            verifiedEgressCount: 2,
+            activeEdgesCount: 4,
+            activeRouteCacheCount: 6,
+            activePinsCount: 1,
+            hysteresisHolds: 3,
+            routeSwitches: 1,
+            endStateTruth: .verified
+        )
+    }
+
+    private static func makeLiquidDecision() -> LiquidRouteDecision {
+        LiquidRouteDecision(
+            target: "github.com",
+            qosClass: .controlTunnel,
+            selectedKind: .peerSingleHopEgress,
+            hops: ["mac-studio-01", "sg-edge-peer"],
+            estimatedRttMs: 28,
+            estimatedJitterMs: 3,
+            estimatedThroughputKbps: 85_000,
+            endStateTruth: .verified,
+            reasonCode: "best_verified_peer_egress"
+        )
+    }
+
+    private static func makePairSession() -> PairCreateResult {
+        PairCreateResult(
+            stateVersion: 18,
+            uri: "flx://pair?relay=https%3A%2F%2Frelay.flx.example&token=ZGVtb19vbmVfdGltZV9wYWlyX3Rva2VuXzMyYnl0ZXM&pub=0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef&exp=1760000300",
+            relayUrl: "https://relay.flx.example",
+            pubkeyHex: "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+            pubkeyFingerprint: "fp:0123456789abcdef",
+            tokenFingerprintSha256: "9b4f21c8e7a03d55612a9c4e7f8810bc2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f70",
+            routingTag: "a1b2c3d4e5f60718",
+            expiresAt: 1_760_000_240,
+            ttlSecs: 300,
+            zeroAuditPlaintext: true,
+            authDomainSeparated: true
+        )
     }
 
     private static func makeDiagnose(latencyMs: UInt64) -> DiagnoseReport {

@@ -1,0 +1,388 @@
+// SPDX-License-Identifier: Apache-2.0
+
+import Foundation
+
+/// Active sub-view inside the Mesh inspector tab.
+public enum MeshSubTab: String, CaseIterable, Identifiable, Sendable {
+    case liquid
+    case peersHeal
+
+    public var id: String { rawValue }
+}
+
+/// Sovereignty policy governing whether this device shares verified internet egress (`ShareEgressPolicy`).
+public enum ShareEgressPolicy: String, Codable, CaseIterable, Identifiable, Equatable, Sendable {
+    case auto
+    case always
+    case off
+
+    public var id: String { rawValue }
+
+    public var copyKey: String {
+        "liquid.share.\(rawValue)"
+    }
+}
+
+/// Strict End-State Truth for Liquid Mesh egress paths (`EgressTruth`).
+/// Green indicator is permitted ONLY when `self == .verified`.
+public enum EgressTruth: String, Codable, Equatable, Sendable {
+    case verified
+    case degraded
+    case unreachable
+
+    public var isVerified: Bool {
+        self == .verified
+    }
+
+    public var copyKey: String {
+        "liquid.truth.\(rawValue)"
+    }
+}
+
+/// Selected route family emitted by `LiquidMeshEngine` (`LiquidRouteKind`).
+public enum LiquidRouteKind: String, Codable, Equatable, Sendable {
+    case localDirect = "local_direct"
+    case peerSingleHopEgress = "peer_single_hop_egress"
+    case peerMultiHopCascade = "peer_multi_hop_cascade"
+    case upstreamProxy = "upstream_proxy"
+    case pinnedBypass = "pinned_bypass"
+    case unreachable = "unreachable"
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.singleValueContainer()
+        let raw = try container.decode(String.self)
+        switch raw {
+        case "local_direct", "direct_local":
+            self = .localDirect
+        case "peer_single_hop_egress", "peer_single_hop":
+            self = .peerSingleHopEgress
+        case "peer_multi_hop_cascade":
+            self = .peerMultiHopCascade
+        case "upstream_proxy":
+            self = .upstreamProxy
+        case "pinned_bypass":
+            self = .pinnedBypass
+        default:
+            self = .unreachable
+        }
+    }
+
+    public var copyKey: String {
+        "liquid.kind.\(rawValue)"
+    }
+}
+
+/// Physical/overlay bearer medium on a Liquid Mesh hop (`LiquidMedium`).
+public enum LiquidMedium: String, Codable, Equatable, Sendable {
+    case lanDirect = "lan_direct"
+    case ipv6Direct = "ipv6_direct"
+    case p2pUdp = "p2p_udp"
+    case peerRelay = "peer_relay"
+    case relay443 = "relay443"
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.singleValueContainer()
+        let raw = try container.decode(String.self)
+        if raw == "relay_443" {
+            self = .relay443
+        } else if let value = LiquidMedium(rawValue: raw) {
+            self = value
+        } else {
+            self = .p2pUdp
+        }
+    }
+}
+
+/// Canonical QoS traffic classes matching `contracts/rpc-contract-vectors.json`.
+public enum QosClass: String, Codable, CaseIterable, Identifiable, Equatable, Sendable {
+    case controlTunnel = "control_tunnel"
+    case objectStream = "object_stream"
+    case realtimeAv = "realtime_av"
+    case signaling = "signaling"
+    case spatialSensor = "spatial_sensor"
+    case databaseLongLived = "database_long_lived"
+    case bulk = "bulk"
+
+    public var id: String { rawValue }
+
+    /// Primary UI quick-pick QoS classes kept compact for desktop & mobile panels.
+    public static let quickPicks: [QosClass] = [
+        .controlTunnel,
+        .objectStream,
+        .realtimeAv,
+        .bulk
+    ]
+
+    public var wireRequestParam: String {
+        switch self {
+        case .signaling: return "Signaling"
+        case .realtimeAv: return "RealtimeAv"
+        case .spatialSensor: return "SpatialSensor"
+        case .controlTunnel: return "ControlTunnel"
+        case .databaseLongLived: return "DatabaseLongLived"
+        case .objectStream: return "ObjectStream"
+        case .bulk: return "Bulk"
+        }
+    }
+
+    public var shortLabel: String {
+        switch self {
+        case .controlTunnel: return "Control"
+        case .objectStream: return "Stream"
+        case .realtimeAv: return "Realtime"
+        case .signaling: return "Signal"
+        case .spatialSensor: return "Sensor"
+        case .databaseLongLived: return "DB"
+        case .bulk: return "Bulk"
+        }
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.singleValueContainer()
+        let raw = try container.decode(String.self)
+        switch raw {
+        case "signaling", "Signaling": self = .signaling
+        case "realtime_av", "RealtimeAv": self = .realtimeAv
+        case "spatial_sensor", "SpatialSensor": self = .spatialSensor
+        case "control_tunnel", "ControlTunnel": self = .controlTunnel
+        case "database_long_lived", "DatabaseLongLived": self = .databaseLongLived
+        case "object_stream", "ObjectStream": self = .objectStream
+        case "bulk", "Bulk": self = .bulk
+        default: self = .controlTunnel
+        }
+    }
+}
+
+/// Snapshot returned in `facts.liquid` by `liquid.status` and `liquid.policy`.
+public struct LiquidStatusSnapshot: Codable, Equatable, Sendable {
+    public let localNodeId: String
+    public let shareEgress: ShareEgressPolicy
+    public let pairedNodesCount: Int
+    public let verifiedEgressCount: Int
+    public let activeEdgesCount: Int
+    public let activeRouteCacheCount: Int
+    public let activePinsCount: Int
+    public let hysteresisHolds: UInt64
+    public let routeSwitches: UInt64
+    public let endStateTruth: EgressTruth
+
+    enum CodingKeys: String, CodingKey {
+        case localNodeId = "local_node_id"
+        case shareEgress = "share_egress"
+        case pairedNodesCount = "paired_nodes_count"
+        case verifiedEgressCount = "verified_egress_count"
+        case activeEdgesCount = "active_edges_count"
+        case activeRouteCacheCount = "active_route_cache_count"
+        case activePinsCount = "active_pins_count"
+        case hysteresisHolds = "hysteresis_holds"
+        case routeSwitches = "route_switches"
+        case endStateTruth = "end_state_truth"
+    }
+
+    public init(
+        localNodeId: String,
+        shareEgress: ShareEgressPolicy,
+        pairedNodesCount: Int,
+        verifiedEgressCount: Int,
+        activeEdgesCount: Int,
+        activeRouteCacheCount: Int,
+        activePinsCount: Int,
+        hysteresisHolds: UInt64,
+        routeSwitches: UInt64,
+        endStateTruth: EgressTruth
+    ) {
+        self.localNodeId = localNodeId
+        self.shareEgress = shareEgress
+        self.pairedNodesCount = pairedNodesCount
+        self.verifiedEgressCount = verifiedEgressCount
+        self.activeEdgesCount = activeEdgesCount
+        self.activeRouteCacheCount = activeRouteCacheCount
+        self.activePinsCount = activePinsCount
+        self.hysteresisHolds = hysteresisHolds
+        self.routeSwitches = routeSwitches
+        self.endStateTruth = endStateTruth
+    }
+}
+
+/// Evaluated candidate path included for explainability in `LiquidRouteDecision`.
+public struct LiquidAlternative: Codable, Equatable, Sendable {
+    public let kind: LiquidRouteKind
+    public let hops: [String]
+    public let score: UInt64
+    public let estimatedRttMs: UInt32
+    public let estimatedJitterMs: UInt32
+    public let estimatedThroughputKbps: UInt32
+    public let rejectedReason: String?
+
+    enum CodingKeys: String, CodingKey {
+        case kind
+        case hops
+        case score
+        case estimatedRttMs = "estimated_rtt_ms"
+        case estimatedJitterMs = "estimated_jitter_ms"
+        case estimatedThroughputKbps = "estimated_throughput_kbps"
+        case rejectedReason = "rejected_reason"
+    }
+
+    public init(
+        kind: LiquidRouteKind,
+        hops: [String],
+        score: UInt64,
+        estimatedRttMs: UInt32,
+        estimatedJitterMs: UInt32,
+        estimatedThroughputKbps: UInt32,
+        rejectedReason: String? = nil
+    ) {
+        self.kind = kind
+        self.hops = hops
+        self.score = score
+        self.estimatedRttMs = estimatedRttMs
+        self.estimatedJitterMs = estimatedJitterMs
+        self.estimatedThroughputKbps = estimatedThroughputKbps
+        self.rejectedReason = rejectedReason
+    }
+}
+
+/// Explainable per-destination decision returned in `facts.decision` by `liquid.route`.
+public struct LiquidRouteDecision: Codable, Equatable, Sendable {
+    public let target: String
+    public let qosClass: QosClass
+    public let selectedKind: LiquidRouteKind
+    public let hops: [String]
+    public let estimatedRttMs: UInt32
+    public let estimatedJitterMs: UInt32
+    public let estimatedThroughputKbps: UInt32
+    public let endStateTruth: EgressTruth
+    public let reasonCode: String
+    public let alternativesConsidered: [LiquidAlternative]
+
+    enum CodingKeys: String, CodingKey {
+        case target
+        case qosClass = "qos_class"
+        case selectedKind = "selected_kind"
+        case hops
+        case estimatedRttMs = "estimated_rtt_ms"
+        case estimatedJitterMs = "estimated_jitter_ms"
+        case estimatedThroughputKbps = "estimated_throughput_kbps"
+        case endStateTruth = "end_state_truth"
+        case reasonCode = "reason_code"
+        case alternativesConsidered = "alternatives_considered"
+    }
+
+    public init(
+        target: String,
+        qosClass: QosClass,
+        selectedKind: LiquidRouteKind,
+        hops: [String],
+        estimatedRttMs: UInt32,
+        estimatedJitterMs: UInt32,
+        estimatedThroughputKbps: UInt32,
+        endStateTruth: EgressTruth,
+        reasonCode: String,
+        alternativesConsidered: [LiquidAlternative] = []
+    ) {
+        self.target = target
+        self.qosClass = qosClass
+        self.selectedKind = selectedKind
+        self.hops = hops
+        self.estimatedRttMs = estimatedRttMs
+        self.estimatedJitterMs = estimatedJitterMs
+        self.estimatedThroughputKbps = estimatedThroughputKbps
+        self.endStateTruth = endStateTruth
+        self.reasonCode = reasonCode
+        self.alternativesConsidered = alternativesConsidered
+    }
+}
+
+/// Ephemeral one-time pairing session returned by `pair.create`.
+/// L-014 Security Invariant: `uri` is held transiently in memory for QR rendering and
+/// one-click copy ONLY; CustomDebugStringConvertible redacts `uri` so logs never leak it.
+public struct PairCreateResult: Codable, Equatable, Sendable, CustomDebugStringConvertible {
+    public let stateVersion: UInt64
+    public let uri: String
+    public let relayUrl: String
+    public let pubkeyHex: String
+    public let pubkeyFingerprint: String
+    public let tokenFingerprintSha256: String
+    public let routingTag: String
+    public let expiresAt: UInt64
+    public let ttlSecs: UInt64
+    public let zeroAuditPlaintext: Bool
+    public let authDomainSeparated: Bool
+
+    enum CodingKeys: String, CodingKey {
+        case stateVersion = "state_version"
+        case uri
+        case relayUrl = "relay_url"
+        case pubkeyHex = "pubkey_hex"
+        case pubkeyFingerprint = "pubkey_fingerprint"
+        case tokenFingerprintSha256 = "token_fingerprint_sha256"
+        case routingTag = "routing_tag"
+        case expiresAt = "expires_at"
+        case ttlSecs = "ttl_secs"
+        case zeroAuditPlaintext = "zero_audit_plaintext"
+        case authDomainSeparated = "auth_domain_separated"
+    }
+
+    public var shortTokenFingerprint: String {
+        let prefix = String(tokenFingerprintSha256.prefix(16))
+        return "fp:\(prefix)"
+    }
+
+    public var debugDescription: String {
+        "PairCreateResult(relayUrl: \(relayUrl), tokenFingerprint: \(shortTokenFingerprint), expiresAt: \(expiresAt), uri: <redacted>)"
+    }
+
+    public init(
+        stateVersion: UInt64,
+        uri: String,
+        relayUrl: String,
+        pubkeyHex: String,
+        pubkeyFingerprint: String,
+        tokenFingerprintSha256: String,
+        routingTag: String,
+        expiresAt: UInt64,
+        ttlSecs: UInt64,
+        zeroAuditPlaintext: Bool = true,
+        authDomainSeparated: Bool = true
+    ) {
+        self.stateVersion = stateVersion
+        self.uri = uri
+        self.relayUrl = relayUrl
+        self.pubkeyHex = pubkeyHex
+        self.pubkeyFingerprint = pubkeyFingerprint
+        self.tokenFingerprintSha256 = tokenFingerprintSha256
+        self.routingTag = routingTag
+        self.expiresAt = expiresAt
+        self.ttlSecs = ttlSecs
+        self.zeroAuditPlaintext = zeroAuditPlaintext
+        self.authDomainSeparated = authDomainSeparated
+    }
+}
+
+/// Domain-separated pairing metadata returned by `pair.inspect`.
+public struct PairInspectResult: Codable, Equatable, Sendable {
+    public let stateVersion: UInt64
+    public let valid: Bool
+    public let relayUrl: String
+    public let pubkeyHex: String
+    public let pubkeyFingerprint: String
+    public let tokenFingerprintSha256: String
+    public let routingTag: String
+    public let expiresAt: UInt64
+    public let expiresInSecs: UInt64
+    public let authDomainSeparated: Bool
+
+    enum CodingKeys: String, CodingKey {
+        case stateVersion = "state_version"
+        case valid
+        case relayUrl = "relay_url"
+        case pubkeyHex = "pubkey_hex"
+        case pubkeyFingerprint = "pubkey_fingerprint"
+        case tokenFingerprintSha256 = "token_fingerprint_sha256"
+        case routingTag = "routing_tag"
+        case expiresAt = "expires_at"
+        case expiresInSecs = "expires_in_secs"
+        case authDomainSeparated = "auth_domain_separated"
+    }
+}

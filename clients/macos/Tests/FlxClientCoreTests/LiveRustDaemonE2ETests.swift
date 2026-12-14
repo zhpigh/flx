@@ -226,7 +226,65 @@ final class LiveRustDaemonE2ETests: XCTestCase {
         let sysProxySnap = try XCTUnwrap(sysProxyEnv.facts.decode(SysProxyStatusReport.self))
         XCTAssertFalse(sysProxySnap.managedActive, "Default embedded daemon must never mutate host OS sysproxy")
 
-        // 8. EmbeddedDaemonManager.stop(): clean exit, 0 leftover socket/token, 0 zombie process
+        // 8. Wave 8A/8B Liquid Mesh: liquid.status -> liquid.route -> pinned_bypass -> liquid.policy
+        let liquidStatusEnv = await client.liquidStatus()
+        XCTAssertTrue(liquidStatusEnv.ok, "liquid.status failed: \(liquidStatusEnv.diagnostic ?? liquidStatusEnv.message)")
+        XCTAssertEqual(liquidStatusEnv.code, .ok)
+        let liquidSnap = try XCTUnwrap(liquidStatusEnv.facts["liquid"]?.decode(LiquidStatusSnapshot.self))
+        XCTAssertFalse(liquidSnap.localNodeId.isEmpty)
+        XCTAssertEqual(liquidSnap.shareEgress, .auto)
+
+        let ghRouteEnv = await client.liquidRoute(target: "github.com", qosClass: "ControlTunnel")
+        XCTAssertTrue(ghRouteEnv.ok, "liquid.route(github.com) failed: \(ghRouteEnv.diagnostic ?? ghRouteEnv.message)")
+        XCTAssertEqual(ghRouteEnv.code, .ok)
+        let ghDecision = try XCTUnwrap(ghRouteEnv.facts["decision"]?.decode(LiquidRouteDecision.self))
+        XCTAssertEqual(ghDecision.target, "github.com")
+        XCTAssertEqual(ghDecision.qosClass, .controlTunnel)
+        XCTAssertEqual(ghDecision.selectedKind, .localDirect)
+        XCTAssertEqual(ghDecision.endStateTruth, .verified)
+
+        let loopbackRouteEnv = await client.liquidRoute(target: "127.0.0.1", qosClass: "ControlTunnel")
+        XCTAssertTrue(loopbackRouteEnv.ok, "liquid.route(127.0.0.1) failed: \(loopbackRouteEnv.diagnostic ?? loopbackRouteEnv.message)")
+        let loopbackDecision = try XCTUnwrap(loopbackRouteEnv.facts["decision"]?.decode(LiquidRouteDecision.self))
+        XCTAssertEqual(loopbackDecision.selectedKind, .pinnedBypass)
+        XCTAssertEqual(loopbackDecision.endStateTruth, .verified)
+
+        let policyEnv = await client.liquidPolicy(shareEgress: .always)
+        XCTAssertTrue(policyEnv.ok, "liquid.policy(always) failed: \(policyEnv.diagnostic ?? policyEnv.message)")
+        XCTAssertEqual(policyEnv.code, .ok)
+        let updatedLiquid = try XCTUnwrap(policyEnv.facts["liquid"]?.decode(LiquidStatusSnapshot.self))
+        XCTAssertEqual(updatedLiquid.shareEgress, .always)
+
+        let untrustedPolicyEnv = await client.liquidPolicy(
+            shareEgress: .off,
+            actorKind: "ai",
+            actorId: "untrusted-bot",
+            trust: "untrusted_external"
+        )
+        XCTAssertFalse(untrustedPolicyEnv.ok)
+        XCTAssertEqual(untrustedPolicyEnv.code, .unauthorized)
+
+        // 9. Wave 8A/8B One-Click Pairing: pair.create -> pair.inspect (domain-separated, zero plaintext audit)
+        let pairCreateEnv = await client.pairCreate(relayUrl: "https://relay.example.com", ttlSecs: 180)
+        XCTAssertTrue(pairCreateEnv.ok, "pair.create failed: \(pairCreateEnv.diagnostic ?? pairCreateEnv.message)")
+        XCTAssertEqual(pairCreateEnv.code, .ok)
+        let createdPair = try XCTUnwrap(pairCreateEnv.facts.decode(PairCreateResult.self))
+        XCTAssertTrue(createdPair.uri.hasPrefix("flx://pair?"))
+        XCTAssertEqual(createdPair.tokenFingerprintSha256.count, 64)
+        XCTAssertTrue(createdPair.zeroAuditPlaintext)
+        XCTAssertTrue(createdPair.authDomainSeparated)
+        XCTAssertFalse(createdPair.debugDescription.contains("token="), "L-014: debugDescription must redact plaintext URI")
+
+        let pairInspectEnv = await client.pairInspect(uri: createdPair.uri)
+        XCTAssertTrue(pairInspectEnv.ok, "pair.inspect failed: \(pairInspectEnv.diagnostic ?? pairInspectEnv.message)")
+        XCTAssertEqual(pairInspectEnv.code, .ok)
+        let inspectedPair = try XCTUnwrap(pairInspectEnv.facts.decode(PairInspectResult.self))
+        XCTAssertTrue(inspectedPair.valid)
+        XCTAssertEqual(inspectedPair.tokenFingerprintSha256, createdPair.tokenFingerprintSha256)
+        XCTAssertEqual(inspectedPair.routingTag, createdPair.routingTag)
+        XCTAssertTrue(inspectedPair.authDomainSeparated)
+
+        // 10. EmbeddedDaemonManager.stop(): clean exit, 0 leftover socket/token, 0 zombie process
         daemon.stop()
         XCTAssertFalse(daemon.isRunning)
         XCTAssertNil(daemon.processIdentifier)

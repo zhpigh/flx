@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
 #
-# Wave 6B All-in-One (< 6 MB) Native macOS Flx.app — Build, Bundle, Codesign,
+# Wave 8B All-in-One (<= 6 MB) Native macOS Flx.app — Build, Bundle, Codesign,
 # Real Swift <-> Rust Cross-Process UDS E2E, 2x Retina Evidence & Static Gate Script
 #
 # Usage:
@@ -41,14 +41,14 @@ cleanup() {
 }
 trap cleanup EXIT
 
-echo "=== [1/6] Build Real Rust flxctl Release Binary (CARGO_BUILD_JOBS=2) ==="
+echo "=== [1/6] Build Real Rust flxctl release-cli Binary (CARGO_BUILD_JOBS=2) ==="
 (
     cd "$REPO_ROOT"
-    CARGO_BUILD_JOBS=2 cargo build --release -p flx-cli
+    CARGO_BUILD_JOBS=2 cargo build --profile release-cli -p flx-cli --bin flxctl
 )
-FLXCTL_BIN="$REPO_ROOT/target/release/flxctl"
+FLXCTL_BIN="$REPO_ROOT/target/release-cli/flxctl"
 if [[ ! -x "$FLXCTL_BIN" ]]; then
-    echo "FAIL: Release flxctl binary not found at $FLXCTL_BIN" >&2
+    echo "FAIL: release-cli flxctl binary not found at $FLXCTL_BIN" >&2
     exit 1
 fi
 
@@ -164,7 +164,7 @@ print(f"PASS size redline: Flx.app is {app_b / mb:.3f} MB (< 6.000 MB, {201.0 / 
 PY
 
 echo ""
-echo "=== [4/6] Swift XCTest + Real Swift <-> Rust 8-Step Cross-Process UDS E2E ==="
+echo "=== [4/6] Swift XCTest + Real Swift <-> Rust Wave 8B Cross-Process UDS E2E ==="
 (
     cd "$MACOS_DIR"
     FLX_LIVE_DAEMON_BIN="$APP_BUNDLE/Contents/Helpers/flxctl" swift test -j 2
@@ -313,4 +313,4 @@ print(
 PY
 
 echo ""
-echo "ALL WAVE 6B MACOS ALL-IN-ONE VERIFICATION GATES PASSED."
+echo "ALL WAVE 8B MACOS ALL-IN-ONE VERIFICATION GATES PASSED."

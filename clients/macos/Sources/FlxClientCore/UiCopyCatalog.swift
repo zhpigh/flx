@@ -18,6 +18,9 @@ public enum UiCopyCatalog {
         if let wave56 = UiCopyCatalogWave56.translate(key: key, chain: chain, params: params) {
             return wave56
         }
+        if let wave8 = UiCopyCatalogWave8.translate(key: key, chain: chain, params: params) {
+            return wave8
+        }
         let fallback = tables["en"]?[key] ?? key
         return GlobalLocaleStore.interpolate(fallback, params: params)
     }

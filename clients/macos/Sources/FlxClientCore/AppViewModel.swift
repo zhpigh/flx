@@ -43,6 +43,19 @@ public final class AppViewModel: ObservableObject {
     @Published public var meshStatus: MeshStatusSnapshot?
     @Published public var meshPeers: [MeshPeerRecord] = []
     @Published public var meshExposeWarning: String?
+    @Published public var meshSubTab: MeshSubTab = .liquid
+    @Published public var liquidStatus: LiquidStatusSnapshot?
+    @Published public var liquidTargetInput: String = "github.com"
+    @Published public var liquidQosClass: QosClass = .controlTunnel
+    @Published public var lastLiquidDecision: LiquidRouteDecision?
+    @Published public var isProbingLiquid: Bool = false
+    @Published public var isUpdatingLiquidPolicy: Bool = false
+    @Published public var liquidError: String?
+    @Published public var activePairSession: PairCreateResult?
+    @Published public var isCreatingPair: Bool = false
+    @Published public var pairRelayInput: String = "https://relay.flx.example"
+    @Published public var pairError: String?
+    @Published public var pairCopied: Bool = false
     @Published public var sysProxyStatus: SysProxyStatusReport?
     @Published public var isImportSheetPresented: Bool = false
     @Published public var importPayloadInput: String = ""
@@ -147,6 +160,7 @@ public final class AppViewModel: ObservableObject {
 
         await fetchSupportingCollections()
         await fetchWave56Collections()
+        await fetchWave8Collections()
         return true
     }
 

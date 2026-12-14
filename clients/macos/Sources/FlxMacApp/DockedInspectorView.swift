@@ -207,23 +207,62 @@ struct DockedInspectorView: View {
         .buttonStyle(.plain)
     }
 
-    // MARK: - Mesh & One-Click Self-Heal Tab
+    // MARK: - Mesh, Liquid Mesh & One-Click Self-Heal Tab
 
     private var meshAndHealContent: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HealInspectorSection(
-                viewModel: viewModel,
-                localeStore: localeStore,
-                palette: palette
+        VStack(alignment: .leading, spacing: 11) {
+            HStack(spacing: 3) {
+                ForEach(MeshSubTab.allCases) { sub in
+                    let active = viewModel.meshSubTab == sub
+                    let key = sub == .liquid ? "mesh.subtab.liquid" : "mesh.subtab.peers_heal"
+                    Button {
+                        viewModel.meshSubTab = sub
+                    } label: {
+                        Text(localeStore.ui(key))
+                            .font(.system(size: 11, weight: active ? .semibold : .regular))
+                            .foregroundStyle(
+                                active
+                                    ? palette.textPrimary.swiftUIColor
+                                    : palette.textSecondary.swiftUIColor
+                            )
+                            .lineLimit(1)
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 26)
+                            .background(
+                                RoundedRectangle(cornerRadius: 6)
+                                    .fill(active ? palette.bgRaised.swiftUIColor : .clear)
+                            )
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(3)
+            .background(
+                RoundedRectangle(cornerRadius: 8)
+                    .fill(palette.bgSubtle.swiftUIColor)
             )
-            Rectangle()
-                .fill(palette.borderHairline.swiftUIColor)
-                .frame(height: 1)
-            MeshInspectorSection(
-                viewModel: viewModel,
-                localeStore: localeStore,
-                palette: palette
-            )
+
+            if viewModel.meshSubTab == .liquid {
+                LiquidMeshSectionView(
+                    viewModel: viewModel,
+                    localeStore: localeStore,
+                    palette: palette
+                )
+            } else {
+                HealInspectorSection(
+                    viewModel: viewModel,
+                    localeStore: localeStore,
+                    palette: palette
+                )
+                Rectangle()
+                    .fill(palette.borderHairline.swiftUIColor)
+                    .frame(height: 1)
+                MeshInspectorSection(
+                    viewModel: viewModel,
+                    localeStore: localeStore,
+                    palette: palette
+                )
+            }
         }
     }
 
