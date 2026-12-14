@@ -2,7 +2,7 @@
 //! decoupled full-duplex stream bridges, and cancellation-safe `open_stream` (P1-4 / P2-5).
 
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU32, AtomicU64, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex as StdMutex};
 use std::time::Duration;
 
@@ -21,6 +21,9 @@ use crate::anytls_wire::{AnyTlsFrame, AnyTlsPaddingScheme, encode_anytls_handsha
 const ANYTLS_STREAM_CHAN_CAP: usize = 64;
 const ANYTLS_SESSION_TX_CAP: usize = 256;
 const ANYTLS_SYNACK_TIMEOUT: Duration = Duration::from_secs(10);
+/// Grace window on a brand-new session to hear `cmdServerSettings` / `cmdSYNACK` from a v2 server
+/// before falling back cleanly to v1 streaming mode (so v1 servers never stall for 10s).
+const ANYTLS_V1_DETECT_GRACE: Duration = Duration::from_millis(350);
 
 /// Distinguishes target-side `cmdSYNACK` rejection (session remains healthy, P2-5)
 /// from session/transport failure (evict from pool and redial).
@@ -65,7 +68,7 @@ pub struct AnyTlsSession {
     last_activity_ms: Arc<AtomicU64>,
     active_streams: Arc<AtomicUsize>,
     bg_tasks: Arc<AtomicUsize>,
-    server_version: Arc<AtomicU8>,
+    server_version_tx: watch::Sender<u8>,
     padding: Arc<StdMutex<AnyTlsPaddingScheme>>,
     packet_counter: AtomicUsize,
 }
@@ -110,7 +113,8 @@ impl AnyTlsSession {
         let last_activity_ms = Arc::new(AtomicU64::new(unix_now_ms()));
         let active_streams = Arc::new(AtomicUsize::new(0));
         let bg_tasks = Arc::new(AtomicUsize::new(0));
-        let server_version = Arc::new(AtomicU8::new(2));
+        // 0 = negotiating (auto-detects v1 vs v2 from `cmdServerSettings` / `cmdSYNACK`).
+        let (server_version_tx, _server_version_rx) = watch::channel(0u8);
         let padding = Arc::new(StdMutex::new(cfg.padding.clone()));
 
         spawn_writer_loop(
@@ -130,7 +134,7 @@ impl AnyTlsSession {
             Arc::clone(&streams),
             Arc::clone(&alive),
             Arc::clone(&last_activity_ms),
-            Arc::clone(&server_version),
+            server_version_tx.clone(),
             Arc::clone(&padding),
             Arc::clone(&bg_tasks),
         );
@@ -144,7 +148,7 @@ impl AnyTlsSession {
             last_activity_ms,
             active_streams,
             bg_tasks,
-            server_version,
+            server_version_tx,
             padding,
             packet_counter: AtomicUsize::new(2),
         }))
@@ -248,28 +252,7 @@ impl AnyTlsSession {
             let _ = self.cmd_tx.try_send(waste);
         }
 
-        if self.server_version.load(Ordering::Acquire) >= 2 {
-            match tokio::time::timeout(ANYTLS_SYNACK_TIMEOUT, ack_rx).await {
-                Ok(Ok(Ok(()))) => {}
-                Ok(Ok(Err(msg))) => {
-                    cleanup.armed = false;
-                    self.remove_stream(sid);
-                    return Err(AnyTlsOpenError::TargetRejected(msg));
-                }
-                Ok(Err(_)) => {
-                    return Err(AnyTlsOpenError::SessionBroken(
-                        OutboundError::HandshakeFailed(
-                            "anytls session closed before SYNACK".into(),
-                        ),
-                    ));
-                }
-                Err(_) => {
-                    return Err(AnyTlsOpenError::SessionBroken(
-                        OutboundError::HandshakeFailed("anytls SYNACK timeout".into()),
-                    ));
-                }
-            }
-        }
+        self.wait_for_syn_ack(sid, ack_rx, &mut cleanup).await?;
 
         cleanup.armed = false;
         let (client_end, bridge_end) = tokio::io::duplex(65_536);
@@ -284,6 +267,101 @@ impl AnyTlsSession {
             self.shutdown_tx.subscribe(),
         );
         Ok(Box::new(client_end) as BoxedStream)
+    }
+
+    async fn wait_for_syn_ack(
+        &self,
+        sid: u32,
+        mut ack_rx: oneshot::Receiver<Result<(), String>>,
+        cleanup: &mut PendingStreamGuard<'_>,
+    ) -> Result<(), AnyTlsOpenError> {
+        let mut ver = *self.server_version_tx.borrow();
+        if ver == 1 {
+            self.clear_syn_ack_slot(sid);
+            return Ok(());
+        }
+        if ver == 0 {
+            let mut ver_rx = self.server_version_tx.subscribe();
+            let mut shutdown_rx = self.shutdown_tx.subscribe();
+            let grace = tokio::time::sleep(ANYTLS_V1_DETECT_GRACE);
+            tokio::pin!(grace);
+            loop {
+                tokio::select! {
+                    biased;
+                    ack = &mut ack_rx => return self.resolve_syn_ack(sid, ack, cleanup),
+                    changed = ver_rx.changed() => {
+                        if changed.is_err() {
+                            break;
+                        }
+                        ver = *ver_rx.borrow();
+                        if ver == 1 {
+                            self.clear_syn_ack_slot(sid);
+                            return Ok(());
+                        }
+                        if ver >= 2 {
+                            break;
+                        }
+                    }
+                    _ = shutdown_rx.changed() => {
+                        return Err(AnyTlsOpenError::SessionBroken(
+                            OutboundError::HandshakeFailed("anytls session closed before SYNACK".into()),
+                        ));
+                    }
+                    _ = &mut grace => {
+                        if !self.is_alive() {
+                            return Err(AnyTlsOpenError::SessionBroken(
+                                OutboundError::HandshakeFailed("anytls session closed during negotiation".into()),
+                            ));
+                        }
+                        if *self.server_version_tx.borrow() == 0 {
+                            let _ = self.server_version_tx.send(1);
+                        }
+                        self.clear_syn_ack_slot(sid);
+                        return Ok(());
+                    }
+                }
+            }
+        }
+        match tokio::time::timeout(ANYTLS_SYNACK_TIMEOUT, ack_rx).await {
+            Ok(ack) => self.resolve_syn_ack(sid, ack, cleanup),
+            Err(_) => Err(AnyTlsOpenError::SessionBroken(
+                OutboundError::HandshakeFailed("anytls SYNACK timeout".into()),
+            )),
+        }
+    }
+
+    fn resolve_syn_ack(
+        &self,
+        sid: u32,
+        ack: Result<Result<(), String>, oneshot::error::RecvError>,
+        cleanup: &mut PendingStreamGuard<'_>,
+    ) -> Result<(), AnyTlsOpenError> {
+        match ack {
+            Ok(Ok(())) => Ok(()),
+            Ok(Err(msg)) => {
+                cleanup.armed = false;
+                self.remove_stream(sid);
+                // If peer closed the pooled session (e.g. idle timeout or Alert), classify as
+                // SessionBroken so `connect_pooled` evicts and redials immediately on first use.
+                if !self.is_alive() {
+                    return Err(AnyTlsOpenError::SessionBroken(
+                        OutboundError::HandshakeFailed(msg),
+                    ));
+                }
+                Err(AnyTlsOpenError::TargetRejected(msg))
+            }
+            Err(_) => Err(AnyTlsOpenError::SessionBroken(
+                OutboundError::HandshakeFailed("anytls session closed before SYNACK".into()),
+            )),
+        }
+    }
+
+    fn clear_syn_ack_slot(&self, sid: u32) {
+        if let Ok(mut guard) = self.streams.lock()
+            && let Some(slot) = guard.get_mut(&sid)
+        {
+            slot.syn_ack_tx = None;
+        }
     }
 
     pub(crate) fn finish_stream(&self, sid: u32) {

@@ -132,6 +132,15 @@ pub(crate) fn build_tls_config(node: &OutboundNode, default_alpn: &[&str]) -> Tl
         tls = tls.with_root_cert_der(der);
     }
 
+    let has_reality = opts.contains_key("reality_public_key") || opts.contains_key("pbk");
+    if let Some(pin) = opts
+        .get("cert_sha256_pin")
+        .or_else(|| opts.get("tls_fingerprint"))
+        .or_else(|| (!has_reality).then(|| opts.get("fingerprint")).flatten())
+    {
+        tls = tls.with_cert_sha256_pin(pin.clone());
+    }
+
     if let Some(pbk) = opts.get("reality_public_key").or_else(|| opts.get("pbk")) {
         let sid = opts
             .get("reality_short_id")

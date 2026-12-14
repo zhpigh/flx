@@ -1,3 +1,4 @@
+pub mod cert_pin;
 pub mod ech;
 pub mod http_upgrade;
 pub mod tls_fragment;
@@ -15,6 +16,7 @@ use rustls::{ClientConfig, DigitallySignedStruct, RootCertStore, ServerConfig, S
 use serde::{Deserialize, Serialize};
 use tokio_rustls::TlsConnector;
 
+pub use cert_pin::{PinnedCertVerifier, parse_sha256_fingerprint, sha256_cert_fingerprint_hex};
 pub use http_upgrade::{HttpUpgradeTransport, XhttpFrame, XhttpTransport, accept_http_upgrade};
 pub use tls_fragment::{
     ECH_VERSION_DRAFT13_RFC, EchCipherSuite, EchConfig, MAX_ECH_CONFIG_LIST_BYTES, MAX_ECH_CONFIGS,
@@ -32,7 +34,8 @@ pub struct RealityParams {
     pub fingerprint: String,
 }
 
-/// TLS client configuration supporting SNI, ALPN, Reality, ECHConfigList, and custom CA roots.
+/// TLS client configuration supporting SNI, ALPN, Reality, ECHConfigList, custom CA roots,
+/// and strict leaf-certificate SHA-256 pinning (`cert_sha256_pin`).
 #[derive(Debug, Clone)]
 pub struct TlsConfig {
     pub sni: String,
@@ -40,6 +43,7 @@ pub struct TlsConfig {
     pub reality: Option<RealityParams>,
     pub ech_config_list: Option<Vec<EchConfig>>,
     pub root_certs_der: Vec<Vec<u8>>,
+    pub cert_sha256_pin: Option<String>,
     pub insecure_skip_verify: bool,
 }
 
@@ -51,6 +55,7 @@ impl TlsConfig {
             reality: None,
             ech_config_list: None,
             root_certs_der: Vec::new(),
+            cert_sha256_pin: None,
             insecure_skip_verify: false,
         }
     }
@@ -62,6 +67,11 @@ impl TlsConfig {
 
     pub fn with_root_cert_der(mut self, cert_der: Vec<u8>) -> Self {
         self.root_certs_der.push(cert_der);
+        self
+    }
+
+    pub fn with_cert_sha256_pin(mut self, pin: impl Into<String>) -> Self {
+        self.cert_sha256_pin = Some(pin.into());
         self
     }
 
@@ -128,9 +138,24 @@ fn ring_crypto_provider() -> Arc<rustls::crypto::CryptoProvider> {
 }
 
 /// Build a `rustls::ClientConfig` backed by the `ring` crypto provider.
+///
+/// Verification priority (fail-closed):
+/// 1. If `cert_sha256_pin` is configured, strictly validate 64-hex format and enforce
+///    `PinnedCertVerifier` (constant-time SHA-256 leaf match + TLS 1.2/1.3 signature check).
+/// 2. Else if `insecure_skip_verify` is explicitly true, use `NoCertVerifier`.
+/// 3. Else use strict WebPKI verification against explicit `root_certs_der` or OS root CAs.
 pub fn build_tls_client_config(cfg: &TlsConfig) -> Result<ClientConfig, OutboundError> {
     let provider = ring_crypto_provider();
-    let mut client_cfg = if cfg.insecure_skip_verify {
+    let mut client_cfg = if let Some(ref raw_pin) = cfg.cert_sha256_pin {
+        let expected = parse_sha256_fingerprint(raw_pin)?;
+        let algs = provider.signature_verification_algorithms;
+        ClientConfig::builder_with_provider(provider)
+            .with_safe_default_protocol_versions()
+            .map_err(|e| OutboundError::HandshakeFailed(e.to_string()))?
+            .dangerous()
+            .with_custom_certificate_verifier(Arc::new(PinnedCertVerifier::new(expected, algs)))
+            .with_no_client_auth()
+    } else if cfg.insecure_skip_verify {
         ClientConfig::builder_with_provider(provider)
             .with_safe_default_protocol_versions()
             .map_err(|e| OutboundError::HandshakeFailed(e.to_string()))?
@@ -207,8 +232,8 @@ impl Transport for TlsTransport {
         addr: &'a TargetAddr,
     ) -> BoxFuture<'a, Result<BoxedStream, OutboundError>> {
         Box::pin(async move {
-            let stream = self.inner.dial(addr).await?;
             let client_cfg = build_tls_client_config(&self.config)?;
+            let stream = self.inner.dial(addr).await?;
             let connector = TlsConnector::from(Arc::new(client_cfg));
             let sni_str = self
                 .config

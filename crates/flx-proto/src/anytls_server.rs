@@ -48,7 +48,18 @@ impl AnyTlsServer {
         key_der: Vec<u8>,
         alpn: Vec<Vec<u8>>,
     ) -> Result<Self, flx_core::OutboundError> {
-        Self::bind_with_upstream_override(bind_addr, password, cert_der, key_der, alpn, None).await
+        Self::bind_internal(bind_addr, password, cert_der, key_der, alpn, None, 2).await
+    }
+
+    /// Bind a local TLS AnyTLS v1-only server (no `cmdServerSettings`, no `cmdSYNACK`) for v1/v2 interop tests.
+    pub async fn bind_v1(
+        bind_addr: SocketAddr,
+        password: &str,
+        cert_der: Vec<u8>,
+        key_der: Vec<u8>,
+        alpn: Vec<Vec<u8>>,
+    ) -> Result<Self, flx_core::OutboundError> {
+        Self::bind_internal(bind_addr, password, cert_der, key_der, alpn, None, 1).await
     }
 
     /// Bind a local TLS AnyTLS v2 server optionally redirecting dialed targets to a local test upstream.
@@ -59,6 +70,27 @@ impl AnyTlsServer {
         key_der: Vec<u8>,
         alpn: Vec<Vec<u8>>,
         upstream_override: Option<SocketAddr>,
+    ) -> Result<Self, flx_core::OutboundError> {
+        Self::bind_internal(
+            bind_addr,
+            password,
+            cert_der,
+            key_der,
+            alpn,
+            upstream_override,
+            2,
+        )
+        .await
+    }
+
+    async fn bind_internal(
+        bind_addr: SocketAddr,
+        password: &str,
+        cert_der: Vec<u8>,
+        key_der: Vec<u8>,
+        alpn: Vec<Vec<u8>>,
+        upstream_override: Option<SocketAddr>,
+        max_protocol_version: u8,
     ) -> Result<Self, flx_core::OutboundError> {
         let server_cfg = build_tls_server_config(vec![cert_der], key_der, alpn)?;
         let acceptor = TlsAcceptor::from(Arc::new(server_cfg));
@@ -80,7 +112,16 @@ impl AnyTlsServer {
                                 let st = Arc::clone(&stats_loop);
                                 let conn_stop = shutdown_rx.clone();
                                 tokio::spawn(async move {
-                                    let _ = handle_anytls_conn(tcp, acc, expected_hash, st, conn_stop, upstream_override).await;
+                                    let _ = handle_anytls_conn(
+                                        tcp,
+                                        acc,
+                                        expected_hash,
+                                        st,
+                                        conn_stop,
+                                        upstream_override,
+                                        max_protocol_version,
+                                    )
+                                    .await;
                                 });
                             }
                             Err(_) => break,
@@ -113,6 +154,7 @@ async fn handle_anytls_conn(
     stats: Arc<AnyTlsServerStats>,
     mut stop_rx: watch::Receiver<bool>,
     upstream_override: Option<SocketAddr>,
+    max_protocol_version: u8,
 ) -> std::io::Result<()> {
     let mut tls = acceptor.accept(tcp).await?;
     stats.tls_accepts.fetch_add(1, Ordering::Relaxed);
@@ -170,7 +212,7 @@ async fn handle_anytls_conn(
             AnyTlsCommand::Settings => {
                 let map = parse_settings_map(&frame.data);
                 if let Some(v) = map.get("v").and_then(|s| s.parse::<u8>().ok()) {
-                    peer_version = v;
+                    peer_version = v.min(max_protocol_version);
                 }
                 if peer_version >= 2 {
                     let _ = out_tx

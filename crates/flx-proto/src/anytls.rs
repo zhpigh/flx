@@ -70,6 +70,11 @@ impl AnyTlsConfig {
         {
             tls = tls.with_root_cert_der(der);
         }
+        // Production Mihomo/Clash AnyTLS nodes specify server leaf cert SHA-256 pinning via `fingerprint`.
+        // Note: empty or malformed `fingerprint` is passed through to fail closed in `build_tls_client_config`.
+        if let Some(pin) = opt_any(opts, &["fingerprint", "cert_sha256_pin", "tls_fingerprint"]) {
+            tls = tls.with_cert_sha256_pin(pin);
+        }
 
         let check_secs = opt_u64_any(
             opts,

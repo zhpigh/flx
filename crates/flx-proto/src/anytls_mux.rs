@@ -1,7 +1,7 @@
 //! Background reader/writer loops and decoupled full-duplex stream bridges for `AnyTlsSession` (P1-4).
 
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU64, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex as StdMutex};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -91,7 +91,7 @@ pub(crate) fn spawn_reader_loop(
     streams: Arc<StdMutex<HashMap<u32, StreamSlot>>>,
     alive: Arc<AtomicBool>,
     last_activity_ms: Arc<AtomicU64>,
-    server_version: Arc<AtomicU8>,
+    server_version_tx: watch::Sender<u8>,
     padding: Arc<StdMutex<AnyTlsPaddingScheme>>,
     bg_tasks: Arc<AtomicUsize>,
 ) {
@@ -119,7 +119,7 @@ pub(crate) fn spawn_reader_loop(
                 AnyTlsCommand::ServerSettings => {
                     let map = parse_settings_map(&frame.data);
                     if let Some(v) = map.get("v").and_then(|s| s.parse::<u8>().ok()) {
-                        server_version.store(v, Ordering::Release);
+                        let _ = server_version_tx.send(v);
                     }
                 }
                 AnyTlsCommand::UpdatePaddingScheme => {
@@ -135,6 +135,9 @@ pub(crate) fn spawn_reader_loop(
                     break;
                 }
                 AnyTlsCommand::SynAck => {
+                    if *server_version_tx.borrow() == 0 {
+                        let _ = server_version_tx.send(2);
+                    }
                     let res = if frame.data.is_empty() {
                         Ok(())
                     } else {
@@ -197,7 +200,6 @@ pub(crate) fn spawn_reader_loop(
             }
         }
         alive.store(false, Ordering::Release);
-        let _ = shutdown_tx.send(true);
         if let Ok(mut guard) = streams.lock() {
             for (_, mut slot) in guard.drain() {
                 if let Some(ack) = slot.syn_ack_tx.take() {
@@ -205,6 +207,7 @@ pub(crate) fn spawn_reader_loop(
                 }
             }
         }
+        let _ = shutdown_tx.send(true);
     });
 }
 
