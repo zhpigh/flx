@@ -2,12 +2,11 @@
 
 import AppKit
 import FlxClientCore
-import ImageIO
 import SwiftUI
-import UniformTypeIdentifiers
 
-/// Renders 6 authentic 2x Retina native macOS SwiftUI screenshots via `ImageRenderer`
-/// (scale = 2.0, real macOS CoreText / SF Symbols / SwiftUI layout pipeline).
+/// Renders 6 authentic 2x Retina native macOS screenshots using real AppKit `NSWindow` +
+/// `NSHostingController` + `NSAppearance` (`.aqua` / `.darkAqua`) — zero fake traffic lights
+/// and zero `ImageRenderer` mock substitutes.
 @MainActor
 enum EvidenceScreenshotExporter {
     static func renderAll(to outputDir: URL) throws {
@@ -70,66 +69,320 @@ enum EvidenceScreenshotExporter {
         )
         configure(vm)
 
-        let palette = tc.palette
-        let isRtl = ls.direction == .rtl
-        let windowView = MainControlWindow(
+        let targetAppearance = tc.resolvedTheme.nsAppearance
+        NSApp.appearance = targetAppearance
+
+        let rootView = MainControlWindow(
             viewModel: vm,
             themeController: tc,
             localeStore: ls,
             autoStartPolling: false,
             attachWindowZeroFouc: false
         )
-        .environment(\.flxIsStaticSnapshot, true)
+        .environment(\.controlActiveState, .key)
         .frame(width: 840, height: 580)
-        .overlay(alignment: isRtl ? .topTrailing : .topLeading) {
-            HStack(spacing: 8) {
-                Circle().fill(Color(red: 1.0, green: 0.37, blue: 0.34)).frame(width: 12, height: 12)
-                Circle().fill(Color(red: 0.99, green: 0.74, blue: 0.18)).frame(width: 12, height: 12)
-                Circle().fill(Color(red: 0.15, green: 0.79, blue: 0.25)).frame(width: 12, height: 12)
-            }
-            .padding(.top, 16)
-            .padding(isRtl ? .trailing : .leading, 16)
-            .environment(\.layoutDirection, .leftToRight)
-        }
-        .clipShape(RoundedRectangle(cornerRadius: 12))
-        .overlay(
-            RoundedRectangle(cornerRadius: 12)
-                .strokeBorder(palette.borderStrong.swiftUIColor, lineWidth: 1)
-        )
 
-        try savePNG(view: windowView, to: outputDir.appendingPathComponent(filename), scale: 2.0)
+        let controller = NSHostingController(rootView: rootView)
+        let window = ActiveOffscreenWindow(contentViewController: controller)
+        window.styleMask = [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView]
+        window.toolbarStyle = .unified
+        window.title = ls.ui(pageTitleKey(for: vm.activePage))
+        window.appearance = targetAppearance
+        window.isReleasedWhenClosed = false
+        window.setContentSize(NSSize(width: 840, height: 580))
+        window.setFrameOrigin(NSPoint(x: -16_000, y: -16_000))
+        window.orderBack(nil)
+
+        pumpRunLoop(seconds: vm.isPairSheetPresented ? 0.45 : 0.30)
+        window.layoutIfNeeded()
+        window.displayIfNeeded()
+
+        guard let captureTarget = window.contentView?.superview ?? window.contentView else {
+            window.close()
+            throw NSError(
+                domain: "EvidenceScreenshotExporter",
+                code: 1,
+                userInfo: [NSLocalizedDescriptionKey: "Missing NSWindow view hierarchy for \(filename)"]
+            )
+        }
+
+        let baseImage = try captureViewAt2x(captureTarget, appearance: targetAppearance)
+        let finalImage: CGImage
+        if let sheet = window.attachedSheet,
+           let sheetTarget = sheet.contentView?.superview ?? sheet.contentView {
+            sheet.appearance = targetAppearance
+            sheet.layoutIfNeeded()
+            sheet.displayIfNeeded()
+            let sheetImage = try captureViewAt2x(sheetTarget, appearance: targetAppearance)
+            finalImage = try compositeSheet(
+                sheetImage,
+                over: baseImage,
+                isDark: tc.resolvedTheme == .dark
+            )
+        } else {
+            finalImage = try flattenWindowCorners(
+                baseImage,
+                isDark: tc.resolvedTheme == .dark
+            )
+        }
+
+        window.orderOut(nil)
+        window.close()
+        try EvidencePngEncoder.writeIndexedPNG(
+            cgImage: finalImage,
+            to: outputDir.appendingPathComponent(filename)
+        )
     }
 
     private static func renderMenuBarPopover(filename: String, to outputDir: URL) throws {
         let (vm, tc, ls) = EvidenceFixtures.makeBaseViewModel(theme: .dark, locale: "zh-Hans")
-        let palette = tc.palette
+        let targetAppearance = tc.resolvedTheme.nsAppearance
+        NSApp.appearance = targetAppearance
+
         let popoverView = MenuBarPopoverView(
             viewModel: vm,
             themeController: tc,
             localeStore: ls,
             openMainWindow: {}
         )
-        .clipShape(RoundedRectangle(cornerRadius: 12))
-        .overlay(
-            RoundedRectangle(cornerRadius: 12)
-                .strokeBorder(palette.borderStrong.swiftUIColor, lineWidth: 1)
-        )
-        .padding(16)
-        .background(palette.bgCanvas.swiftUIColor)
+        .environment(\.controlActiveState, .key)
+        let hostingView = NSHostingView(rootView: popoverView)
+        hostingView.translatesAutoresizingMaskIntoConstraints = false
+        let fitting = hostingView.fittingSize
+        let size = NSSize(width: max(280, fitting.width), height: max(260, fitting.height))
 
-        try savePNG(view: popoverView, to: outputDir.appendingPathComponent(filename), scale: 2.0)
+        let effectView = NSVisualEffectView(frame: NSRect(origin: .zero, size: size))
+        effectView.material = .popover
+        effectView.blendingMode = .withinWindow
+        effectView.state = .active
+        effectView.appearance = targetAppearance
+        effectView.wantsLayer = true
+        effectView.layer?.cornerRadius = 12
+        effectView.layer?.masksToBounds = true
+
+        effectView.addSubview(hostingView)
+        NSLayoutConstraint.activate([
+            hostingView.leadingAnchor.constraint(equalTo: effectView.leadingAnchor),
+            hostingView.trailingAnchor.constraint(equalTo: effectView.trailingAnchor),
+            hostingView.topAnchor.constraint(equalTo: effectView.topAnchor),
+            hostingView.bottomAnchor.constraint(equalTo: effectView.bottomAnchor)
+        ])
+
+        let window = ActiveOffscreenWindow(
+            contentRect: NSRect(origin: NSPoint(x: -16_000, y: -16_000), size: size),
+            styleMask: [.borderless],
+            backing: .buffered,
+            defer: false
+        )
+        window.isOpaque = false
+        window.backgroundColor = .clear
+        window.appearance = targetAppearance
+        window.isReleasedWhenClosed = false
+        window.contentView = effectView
+        window.orderBack(nil)
+
+        pumpRunLoop(seconds: 0.25)
+        effectView.layoutSubtreeIfNeeded()
+        window.displayIfNeeded()
+
+        let popoverImage = try captureViewAt2x(effectView, appearance: targetAppearance)
+        let framedImage = try framePopover(popoverImage, isDark: true)
+
+        window.orderOut(nil)
+        window.close()
+        try EvidencePngEncoder.writeIndexedPNG(
+            cgImage: framedImage,
+            to: outputDir.appendingPathComponent(filename)
+        )
     }
 
-    private static func savePNG<V: View>(view: V, to url: URL, scale: CGFloat) throws {
-        let renderer = ImageRenderer(content: view)
-        renderer.scale = scale
-        guard let cgImage = renderer.cgImage else {
+    private static func pumpRunLoop(seconds: TimeInterval) {
+        let deadline = Date().addingTimeInterval(seconds)
+        while Date() < deadline {
+            RunLoop.main.run(mode: .default, before: Date().addingTimeInterval(0.02))
+        }
+    }
+
+    private static func captureViewAt2x(_ view: NSView, appearance: NSAppearance?) throws -> CGImage {
+        view.layoutSubtreeIfNeeded()
+        let bounds = view.bounds
+        let scale: CGFloat = 2.0
+        let pixelW = max(1, Int((bounds.width * scale).rounded()))
+        let pixelH = max(1, Int((bounds.height * scale).rounded()))
+        guard let rep = NSBitmapImageRep(
+            bitmapDataPlanes: nil,
+            pixelsWide: pixelW,
+            pixelsHigh: pixelH,
+            bitsPerSample: 8,
+            samplesPerPixel: 4,
+            hasAlpha: true,
+            isPlanar: false,
+            colorSpaceName: .deviceRGB,
+            bytesPerRow: 0,
+            bitsPerPixel: 0
+        ) else {
             throw NSError(
                 domain: "EvidenceScreenshotExporter",
-                code: 1,
-                userInfo: [NSLocalizedDescriptionKey: "Failed to render \(url.lastPathComponent)"]
+                code: 2,
+                userInfo: [NSLocalizedDescriptionKey: "Failed to allocate 2x bitmap"]
             )
         }
-        try EvidencePngEncoder.writeIndexedPNG(cgImage: cgImage, to: url)
+        rep.size = bounds.size
+        if let appearance {
+            appearance.performAsCurrentDrawingAppearance {
+                view.cacheDisplay(in: bounds, to: rep)
+            }
+        } else {
+            view.cacheDisplay(in: bounds, to: rep)
+        }
+        guard let cgImage = rep.cgImage else {
+            throw NSError(
+                domain: "EvidenceScreenshotExporter",
+                code: 3,
+                userInfo: [NSLocalizedDescriptionKey: "Failed to extract CGImage from bitmap"]
+            )
+        }
+        return cgImage
     }
+
+    private static func flattenWindowCorners(_ image: CGImage, isDark: Bool) throws -> CGImage {
+        let ctx = try makeRGBAContext(width: image.width, height: image.height)
+        let bg = isDark
+            ? CGColor(srgbRed: 0.12, green: 0.12, blue: 0.13, alpha: 1.0)
+            : CGColor(srgbRed: 0.93, green: 0.93, blue: 0.95, alpha: 1.0)
+        ctx.setFillColor(bg)
+        ctx.fill(CGRect(x: 0, y: 0, width: image.width, height: image.height))
+        ctx.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+        return try finalizeContext(ctx)
+    }
+
+    private static func compositeSheet(
+        _ sheetImage: CGImage,
+        over baseImage: CGImage,
+        isDark: Bool
+    ) throws -> CGImage {
+        let flatBase = try flattenWindowCorners(baseImage, isDark: isDark)
+        let ctx = try makeRGBAContext(width: flatBase.width, height: flatBase.height)
+        let fullRect = CGRect(x: 0, y: 0, width: flatBase.width, height: flatBase.height)
+        ctx.draw(flatBase, in: fullRect)
+
+        // Subtle macOS sheet scrim over parent window
+        ctx.setFillColor(CGColor(srgbRed: 0, green: 0, blue: 0, alpha: isDark ? 0.34 : 0.14))
+        ctx.fill(fullRect)
+
+        let sheetW = CGFloat(sheetImage.width)
+        let sheetH = CGFloat(sheetImage.height)
+        let sheetRect = CGRect(
+            x: (CGFloat(flatBase.width) - sheetW) / 2.0,
+            y: (CGFloat(flatBase.height) - sheetH) / 2.0,
+            width: sheetW,
+            height: sheetH
+        )
+        ctx.saveGState()
+        ctx.setShadow(
+            offset: CGSize(width: 0, height: -12),
+            blur: 32,
+            color: CGColor(srgbRed: 0, green: 0, blue: 0, alpha: 0.32)
+        )
+        let path = CGPath(roundedRect: sheetRect, cornerWidth: 22, cornerHeight: 22, transform: nil)
+        ctx.addPath(path)
+        ctx.setFillColor(
+            isDark
+                ? CGColor(srgbRed: 0.16, green: 0.16, blue: 0.17, alpha: 1.0)
+                : CGColor(srgbRed: 0.96, green: 0.96, blue: 0.97, alpha: 1.0)
+        )
+        ctx.fillPath()
+        ctx.restoreGState()
+
+        ctx.saveGState()
+        ctx.addPath(path)
+        ctx.clip()
+        ctx.draw(sheetImage, in: sheetRect)
+        ctx.restoreGState()
+
+        return try finalizeContext(ctx)
+    }
+
+    private static func framePopover(_ popoverImage: CGImage, isDark: Bool) throws -> CGImage {
+        let pad = 32
+        let width = popoverImage.width + pad * 2
+        let height = popoverImage.height + pad * 2
+        let ctx = try makeRGBAContext(width: width, height: height)
+        ctx.setFillColor(
+            isDark
+                ? CGColor(srgbRed: 0.09, green: 0.10, blue: 0.12, alpha: 1.0)
+                : CGColor(srgbRed: 0.92, green: 0.93, blue: 0.95, alpha: 1.0)
+        )
+        ctx.fill(CGRect(x: 0, y: 0, width: width, height: height))
+
+        let rect = CGRect(x: pad, y: pad, width: popoverImage.width, height: popoverImage.height)
+        let path = CGPath(roundedRect: rect, cornerWidth: 24, cornerHeight: 24, transform: nil)
+        ctx.saveGState()
+        ctx.setShadow(
+            offset: CGSize(width: 0, height: -8),
+            blur: 24,
+            color: CGColor(srgbRed: 0, green: 0, blue: 0, alpha: 0.45)
+        )
+        ctx.addPath(path)
+        ctx.setFillColor(CGColor(srgbRed: 0.15, green: 0.15, blue: 0.16, alpha: 1.0))
+        ctx.fillPath()
+        ctx.restoreGState()
+
+        ctx.saveGState()
+        ctx.addPath(path)
+        ctx.clip()
+        ctx.draw(popoverImage, in: rect)
+        ctx.restoreGState()
+
+        return try finalizeContext(ctx)
+    }
+
+    private static func makeRGBAContext(width: Int, height: Int) throws -> CGContext {
+        let space = CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB()
+        guard let ctx = CGContext(
+            data: nil,
+            width: width,
+            height: height,
+            bitsPerComponent: 8,
+            bytesPerRow: width * 4,
+            space: space,
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        ) else {
+            throw NSError(
+                domain: "EvidenceScreenshotExporter",
+                code: 4,
+                userInfo: [NSLocalizedDescriptionKey: "Failed to create CGContext"]
+            )
+        }
+        return ctx
+    }
+
+    private static func pageTitleKey(for page: AppPage) -> String {
+        switch page {
+        case .connect: return "nav.connect"
+        case .devices: return "nav.devices"
+        case .settings: return "nav.settings"
+        }
+    }
+
+    private static func finalizeContext(_ ctx: CGContext) throws -> CGImage {
+        guard let image = ctx.makeImage() else {
+            throw NSError(
+                domain: "EvidenceScreenshotExporter",
+                code: 5,
+                userInfo: [NSLocalizedDescriptionKey: "Failed to finalize CGImage"]
+            )
+        }
+        return image
+    }
+}
+
+/// Offscreen `NSWindow` reporting active key/main state so AppKit renders authentic active
+/// macOS window chrome, accent switches, and prominent buttons without ever activating the app
+/// or stealing focus on the host desktop.
+private final class ActiveOffscreenWindow: NSWindow {
+    override var canBecomeKey: Bool { true }
+    override var canBecomeMain: Bool { true }
+    override var isKeyWindow: Bool { true }
+    override var isMainWindow: Bool { true }
 }

@@ -60,7 +60,7 @@ enum StartupBenchmark {
         statusItem.button?.image = symbol
         let menuBarReady = statusItem.button != nil
 
-        _ = ConnectView(viewModel: vm, localeStore: locales, palette: theme.palette)
+        _ = ConnectView(viewModel: vm, localeStore: locales)
         _ = MenuBarPopoverView(
             viewModel: vm,
             themeController: theme,

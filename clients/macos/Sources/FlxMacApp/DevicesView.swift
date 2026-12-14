@@ -3,200 +3,134 @@
 import FlxClientCore
 import SwiftUI
 
-/// Page 2: My Devices (自由畅联)
-/// - Header with primary `Pair New Device` button opening clean QR modal
-/// - Single plain toggle: allow other devices to browse through this Mac (`liquid.policy`)
-/// - Clean paired device list (name, online dot, latency) or 1-sentence human onboarding guide
+/// Page 2: My Devices
+/// Pure Apple-native macOS `Form.formStyle(.grouped)`:
+/// - Section 1: Native switch (`Toggle.toggleStyle(.switch)`) + native section `footer`
+/// - Section 2: Paired devices list or macOS 14 `ContentUnavailableView`
+/// - Native unified toolbar button opening real `.sheet` (`PairDeviceSheetView`)
 struct DevicesView: View {
-    @Environment(\.flxIsStaticSnapshot) private var isStaticSnapshot
     @ObservedObject var viewModel: AppViewModel
     @ObservedObject var localeStore: GlobalLocaleStore
-    let palette: FlxThemePalette
 
-    var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            headerBar
-            shareToggleCard
-
-            if viewModel.meshPeers.isEmpty {
-                emptyDevicesCard
-            } else if isStaticSnapshot {
-                devicesListCard
-                Spacer(minLength: 0)
-            } else {
-                ScrollView {
-                    devicesListCard
-                }
-            }
-        }
-        .padding(.horizontal, 20)
-        .padding(.top, 18)
-        .padding(.bottom, 16)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-    }
-
-    private var headerBar: some View {
-        HStack(spacing: 12) {
-            Text(localeStore.ui("devices.title"))
-                .font(.system(size: 20, weight: .semibold))
-                .foregroundStyle(palette.textPrimary.swiftUIColor)
-
-            Spacer()
-
-            Button {
-                viewModel.isPairSheetPresented = true
-                Task { await viewModel.createPairingCode() }
-            } label: {
-                HStack(spacing: 6) {
-                    Image(systemName: "qrcode")
-                        .font(.system(size: 12.5, weight: .semibold))
-                    Text(localeStore.ui("devices.pair_btn"))
-                        .font(.system(size: 13, weight: .semibold))
-                }
-                .foregroundStyle(palette.accentContrast.swiftUIColor)
-                .padding(.horizontal, 14)
-                .frame(height: 34)
-                .background(
-                    RoundedRectangle(cornerRadius: 8)
-                        .fill(palette.accent.swiftUIColor)
-                )
-            }
-            .buttonStyle(.plain)
-        }
-    }
-
-    private var shareToggleCard: some View {
-        let isSharing = (viewModel.liquidStatus?.shareEgress ?? .auto) != .off
-        return HStack(spacing: 14) {
-            VStack(alignment: .leading, spacing: 3) {
-                Text(localeStore.ui("devices.share_toggle"))
-                    .font(.system(size: 13.5, weight: .medium))
-                    .foregroundStyle(palette.textPrimary.swiftUIColor)
-                Text(localeStore.ui("devices.share_hint"))
-                    .font(.system(size: 12))
-                    .foregroundStyle(palette.textMuted.swiftUIColor)
-            }
-
-            Spacer(minLength: 8)
-
-            MacSwitchToggle(
-                isOn: isSharing,
-                palette: palette,
-                isDisabled: viewModel.isUpdatingLiquidPolicy
-            ) { next in
+    private var shareBinding: Binding<Bool> {
+        Binding(
+            get: { (viewModel.liquidStatus?.shareEgress ?? .auto) != .off },
+            set: { next in
                 Task { await viewModel.setShareEgressPolicy(next ? .auto : .off) }
             }
-        }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 13)
-        .background(
-            RoundedRectangle(cornerRadius: 12)
-                .fill(palette.bgElevated.swiftUIColor)
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 12)
-                .strokeBorder(palette.borderHairline.swiftUIColor, lineWidth: 1)
         )
     }
 
-    private var devicesListCard: some View {
-        VStack(spacing: 0) {
-            ForEach(Array(viewModel.meshPeers.enumerated()), id: \.element.id) { idx, peer in
-                deviceRow(peer)
-                if idx < viewModel.meshPeers.count - 1 {
-                    Rectangle()
-                        .fill(palette.borderHairline.swiftUIColor)
-                        .frame(height: 1)
-                        .padding(.leading, 16)
+    var body: some View {
+        Form {
+            Section {
+                Toggle(localeStore.ui("devices.share_toggle"), isOn: shareBinding)
+                    .toggleStyle(.switch)
+                    .disabled(viewModel.isUpdatingLiquidPolicy)
+            } footer: {
+                Text(localeStore.ui("devices.share_hint"))
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+
+            Section(localeStore.ui("devices.paired_section")) {
+                if viewModel.meshPeers.isEmpty {
+                    ContentUnavailableView {
+                        Label(localeStore.ui("devices.empty_title"), systemImage: "laptopcomputer.and.iphone")
+                    } description: {
+                        Text(localeStore.ui("devices.empty_hint"))
+                    } actions: {
+                        Button(localeStore.ui("devices.pair_btn"), action: openPairSheet)
+                            .buttonStyle(.borderedProminent)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 24)
+                } else {
+                    ForEach(viewModel.meshPeers) { peer in
+                        deviceRow(peer)
+                    }
                 }
             }
         }
-        .background(
-            RoundedRectangle(cornerRadius: 12)
-                .fill(palette.bgElevated.swiftUIColor)
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 12)
-                .strokeBorder(palette.borderHairline.swiftUIColor, lineWidth: 1)
-        )
+        .formStyle(.grouped)
+        .navigationTitle(localeStore.ui("devices.title"))
+        .toolbar {
+            ToolbarItem(placement: .primaryAction) {
+                Button(action: openPairSheet) {
+                    Label(localeStore.ui("devices.pair_btn"), systemImage: "qrcode")
+                }
+            }
+        }
+    }
+
+    private func openPairSheet() {
+        viewModel.isPairSheetPresented = true
+        Task { await viewModel.createPairingCode() }
     }
 
     private func deviceRow(_ peer: MeshPeerRecord) -> some View {
         HStack(spacing: 12) {
-            Circle()
-                .fill(peerStatusColor(peer.linkTruth))
-                .frame(width: 8, height: 8)
+            Image(systemName: deviceSymbol(for: peer.identity.hostname))
+                .font(.title3)
+                .foregroundStyle(.secondary)
+                .frame(width: 24)
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(peer.identity.hostname)
-                    .font(.system(size: 13.5, weight: .medium))
-                    .foregroundStyle(palette.textPrimary.swiftUIColor)
+                    .font(.body.weight(.medium))
                     .lineLimit(1)
-                Text(peerStatusLabel(peer.linkTruth))
-                    .font(.system(size: 11.5))
-                    .foregroundStyle(palette.textMuted.swiftUIColor)
+
+                HStack(spacing: 5) {
+                    Circle()
+                        .fill(peerStatusColor(peer.linkTruth))
+                        .frame(width: 7, height: 7)
+                    Text(peerStatusLabel(peer.linkTruth))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
             }
 
-            Spacer()
+            Spacer(minLength: 8)
 
             if let rtt = peer.lastRttMs {
                 let display = NodeLatencyDisplay.measured(UInt64(rtt))
                 Text("\(rtt) ms")
-                    .font(.system(size: 12.5, weight: .medium, design: .monospaced))
-                    .monospacedDigit()
-                    .foregroundStyle(latencyColor(for: display, palette: palette))
+                    .font(.callout.monospacedDigit())
+                    .foregroundStyle(nativeLatencyColor(for: display))
                     .ltrTechnicalField()
             } else {
                 Text("—")
-                    .font(.system(size: 12.5, design: .monospaced))
-                    .foregroundStyle(palette.textMuted.swiftUIColor)
+                    .font(.callout.monospacedDigit())
+                    .foregroundStyle(.secondary)
             }
         }
-        .padding(.horizontal, 16)
-        .frame(height: 52)
+        .padding(.vertical, 2)
     }
 
-    private var emptyDevicesCard: some View {
-        VStack(spacing: 14) {
-            Spacer(minLength: 16)
-
-            ZStack {
-                Circle()
-                    .fill(palette.bgSubtle.swiftUIColor)
-                    .frame(width: 56, height: 56)
-                Image(systemName: "laptopcomputer.and.iphone")
-                    .font(.system(size: 22, weight: .regular))
-                    .foregroundStyle(palette.accent.swiftUIColor)
-            }
-
-            Text(localeStore.ui("devices.empty_hint"))
-                .font(.system(size: 13.5))
-                .foregroundStyle(palette.textSecondary.swiftUIColor)
-                .multilineTextAlignment(.center)
-                .lineSpacing(3)
-                .frame(maxWidth: 360)
-
-            Spacer(minLength: 16)
+    private func deviceSymbol(for hostname: String) -> String {
+        let lower = hostname.lowercased()
+        if lower.contains("iphone") || lower.contains("phone") {
+            return "iphone"
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(
-            RoundedRectangle(cornerRadius: 12)
-                .fill(palette.bgElevated.swiftUIColor)
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 12)
-                .strokeBorder(palette.borderHairline.swiftUIColor, lineWidth: 1)
-        )
+        if lower.contains("ipad") || lower.contains("tablet") {
+            return "ipad"
+        }
+        if lower.contains("studio") || lower.contains("imac") || lower.contains("desktop") {
+            return "desktopcomputer"
+        }
+        if lower.contains("router") {
+            return "wifi.router"
+        }
+        return "laptopcomputer"
     }
 
     private func peerStatusColor(_ truth: MeshLinkTruth) -> Color {
         if truth.isVerified {
-            return palette.statusSuccess.swiftUIColor
+            return .green
         }
         if truth == .connecting || truth == .pendingVerify || truth == .degraded {
-            return palette.statusAmber.swiftUIColor
+            return .orange
         }
-        return palette.textMuted.swiftUIColor.opacity(0.55)
+        return Color(nsColor: .tertiaryLabelColor)
     }
 
     private func peerStatusLabel(_ truth: MeshLinkTruth) -> String {

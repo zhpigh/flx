@@ -4,21 +4,7 @@ import AppKit
 import FlxClientCore
 import SwiftUI
 
-extension FlxRGBA {
-    var swiftUIColor: Color {
-        Color(.sRGB, red: r, green: g, blue: b, opacity: a)
-    }
-
-    var nsColor: NSColor {
-        NSColor(srgbRed: CGFloat(r), green: CGFloat(g), blue: CGFloat(b), alpha: CGFloat(a))
-    }
-}
-
 extension SolidTheme {
-    var swiftUIColorScheme: ColorScheme {
-        colorScheme == .light ? .light : .dark
-    }
-
     var nsAppearanceName: NSAppearance.Name {
         colorScheme == .light ? .aqua : .darkAqua
     }
@@ -38,7 +24,7 @@ extension ThemePreference {
         }
     }
 
-    /// AppKit `NSWindow.appearance` target for zero-FOUC window chrome synchronization.
+    /// AppKit `NSWindow.appearance` / `NSApp.appearance` target (`nil` follows macOS System Appearance).
     var windowAppearance: NSAppearance? {
         switch self {
         case .system: return nil
@@ -55,64 +41,34 @@ extension View {
     }
 }
 
-/// Crisp Apple-native pill switch that renders identically in live macOS windows and 2x Retina snapshots.
-struct MacSwitchToggle: View {
-    let isOn: Bool
-    let palette: FlxThemePalette
-    var compact: Bool = false
-    var isDisabled: Bool = false
-    let onToggle: (Bool) -> Void
-
-    var body: some View {
-        let width: CGFloat = compact ? 38 : 48
-        let height: CGFloat = compact ? 22 : 28
-        let thumb: CGFloat = compact ? 18 : 24
-        let trackFill = isOn
-            ? (palette.colorScheme == .dark
-                ? Color(.sRGB, red: 0.19, green: 0.82, blue: 0.35, opacity: 1.0)
-                : Color(.sRGB, red: 0.20, green: 0.78, blue: 0.35, opacity: 1.0))
-            : (palette.colorScheme == .dark
-                ? Color.white.opacity(0.18)
-                : Color.black.opacity(0.14))
-
-        Button {
-            onToggle(!isOn)
-        } label: {
-            ZStack(alignment: isOn ? .trailing : .leading) {
-                Capsule()
-                    .fill(trackFill)
-                    .frame(width: width, height: height)
-                Circle()
-                    .fill(Color.white)
-                    .frame(width: thumb, height: thumb)
-                    .shadow(color: Color.black.opacity(0.18), radius: 1.5, x: 0, y: 1)
-                    .padding(2)
-            }
-            .contentShape(Rectangle())
-            .animation(.easeOut(duration: 0.16), value: isOn)
-        }
-        .buttonStyle(.plain)
-        .disabled(isDisabled)
-        .opacity(isDisabled ? 0.6 : 1.0)
+/// Native macOS semantic color for connection status indicator dots.
+func nativeConnectionDotColor(phase: DaemonConnectionPhase, isSysProxyEnabled: Bool) -> Color {
+    switch phase {
+    case .connected:
+        return isSysProxyEnabled ? .green : Color(nsColor: .tertiaryLabelColor)
+    case .connecting, .reconnecting:
+        return .orange
+    case .offline:
+        return .red
     }
 }
 
-/// Color mapping for node latency readouts:
-/// `< 100 ms` emerald green, `100...300 ms` amber, `> 300 ms` / timeout soft red, untested muted.
-func latencyColor(for display: NodeLatencyDisplay, palette: FlxThemePalette) -> Color {
+/// Native macOS semantic color mapping for node latency readouts:
+/// `< 100 ms` green, `100...300 ms` orange, `> 300 ms` / timeout red, untested secondary.
+func nativeLatencyColor(for display: NodeLatencyDisplay) -> Color {
     switch display {
     case .measured(let ms):
         if ms < 100 {
-            return palette.statusSuccess.swiftUIColor
+            return .green
         } else if ms <= 300 {
-            return palette.statusAmber.swiftUIColor
+            return .orange
         } else {
-            return palette.statusDanger.swiftUIColor
+            return .red
         }
     case .timeout:
-        return palette.statusDanger.swiftUIColor
+        return .red
     case .untested:
-        return palette.textMuted.swiftUIColor
+        return .secondary
     }
 }
 

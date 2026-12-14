@@ -3,7 +3,7 @@
 import FlxClientCore
 import Foundation
 
-/// Deterministic realistic fixtures for offline 2x Retina SwiftUI screenshot rendering (Wave 10B).
+/// Deterministic realistic fixtures for offline 2x Retina native macOS screenshot rendering (Wave 10C).
 @MainActor
 enum EvidenceFixtures {
     static func makeBaseViewModel(

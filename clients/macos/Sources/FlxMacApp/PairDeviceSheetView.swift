@@ -5,38 +5,23 @@ import CoreImage
 import FlxClientCore
 import SwiftUI
 
-/// Minimal QR pairing modal:
-/// - Clean CoreImage QR code + one plain human sentence + Copy Pairing Code button
+/// Native macOS `.sheet` for QR device pairing:
+/// - Centered CoreImage QR code + plain human hint + expiry countdown
+/// - Native `.borderedProminent` Copy Pairing Code + `.cancelAction` Done buttons
 /// - Strictly upholds L-014: plaintext URI stays in memory only, never enters `lastEnvelope`,
 ///   and clipboard writes attach `TransientType` + `ConcealedType` markers.
-/// - Zero cryptographic fingerprints or technical jargon shown in UI.
 struct PairDeviceSheetView: View {
+    @Environment(\.dismiss) private var dismiss
     @ObservedObject var viewModel: AppViewModel
     @ObservedObject var localeStore: GlobalLocaleStore
-    let palette: FlxThemePalette
-    let onDismiss: () -> Void
 
     private static let transientPasteboardType = NSPasteboard.PasteboardType("org.nspasteboard.TransientType")
     private static let concealedPasteboardType = NSPasteboard.PasteboardType("org.nspasteboard.ConcealedType")
 
     var body: some View {
         VStack(spacing: 16) {
-            HStack {
-                Text(localeStore.ui("pair.modal_title"))
-                    .font(.system(size: 15.5, weight: .semibold))
-                    .foregroundStyle(palette.textPrimary.swiftUIColor)
-                Spacer()
-                Button {
-                    onDismiss()
-                } label: {
-                    Image(systemName: "xmark")
-                        .font(.system(size: 11.5, weight: .semibold))
-                        .foregroundStyle(palette.textSecondary.swiftUIColor)
-                        .frame(width: 26, height: 26)
-                        .background(Circle().fill(palette.bgSubtle.swiftUIColor))
-                }
-                .buttonStyle(.plain)
-            }
+            Text(localeStore.ui("pair.modal_title"))
+                .font(.headline)
 
             if let session = viewModel.activePairSession {
                 if let qrImage = CoreImageQrGenerator.render(payload: session.uri) {
@@ -46,81 +31,61 @@ struct PairDeviceSheetView: View {
                         .scaledToFit()
                         .frame(width: 176, height: 176)
                         .padding(12)
-                        .background(
-                            RoundedRectangle(cornerRadius: 12)
-                                .fill(Color.white)
-                        )
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 12)
-                                .strokeBorder(palette.borderHairline.swiftUIColor, lineWidth: 1)
-                        )
+                        .background(Color.white, in: RoundedRectangle(cornerRadius: 10))
                 }
 
                 VStack(spacing: 4) {
                     Text(localeStore.ui("pair.scan_hint"))
-                        .font(.system(size: 13.5, weight: .medium))
-                        .foregroundStyle(palette.textPrimary.swiftUIColor)
+                        .font(.subheadline)
                         .multilineTextAlignment(.center)
 
                     let remSecs = viewModel.remainingPairSeconds(for: session)
                     Text(localeStore.ui("pair.expires_in", params: ["secs": "\(remSecs)"]))
-                        .font(.system(size: 12))
-                        .monospacedDigit()
-                        .foregroundStyle(palette.textMuted.swiftUIColor)
+                        .font(.caption.monospacedDigit())
+                        .foregroundStyle(.secondary)
                 }
 
-                VStack(spacing: 8) {
+                HStack(spacing: 10) {
+                    Button(localeStore.ui("pair.done"), role: .cancel) {
+                        dismiss()
+                    }
+                    .keyboardShortcut(.cancelAction)
+
                     Button {
                         copyEphemeralPairUri(session.uri)
                     } label: {
-                        HStack(spacing: 6) {
-                            Image(systemName: viewModel.pairCopied ? "checkmark" : "doc.on.doc")
-                                .font(.system(size: 12.5, weight: .semibold))
-                            Text(localeStore.ui(viewModel.pairCopied ? "pair.copied" : "pair.copy"))
-                                .font(.system(size: 13, weight: .semibold))
-                        }
-                        .foregroundStyle(palette.accentContrast.swiftUIColor)
-                        .frame(maxWidth: .infinity)
-                        .frame(height: 36)
-                        .background(
-                            RoundedRectangle(cornerRadius: 9)
-                                .fill(palette.accent.swiftUIColor)
+                        Label(
+                            localeStore.ui(viewModel.pairCopied ? "pair.copied" : "pair.copy"),
+                            systemImage: viewModel.pairCopied ? "checkmark" : "doc.on.doc"
                         )
                     }
-                    .buttonStyle(.plain)
-
-                    Button(localeStore.ui("pair.done")) {
-                        onDismiss()
-                    }
-                    .buttonStyle(.plain)
-                    .font(.system(size: 12.5, weight: .medium))
-                    .foregroundStyle(palette.textSecondary.swiftUIColor)
-                    .frame(maxWidth: .infinity)
-                    .frame(height: 32)
+                    .buttonStyle(.borderedProminent)
+                    .keyboardShortcut(.defaultAction)
                 }
             } else if let err = viewModel.pairError {
                 Text(err)
-                    .font(.system(size: 12.5))
-                    .foregroundStyle(palette.statusDanger.swiftUIColor)
+                    .font(.callout)
+                    .foregroundStyle(.red)
                     .multilineTextAlignment(.center)
                     .padding(.vertical, 24)
+
+                Button(localeStore.ui("pair.done"), role: .cancel) {
+                    dismiss()
+                }
+                .keyboardShortcut(.cancelAction)
             } else {
                 ProgressView()
                     .controlSize(.regular)
-                    .padding(.vertical, 48)
+                    .padding(.vertical, 44)
+
+                Button(localeStore.ui("pair.done"), role: .cancel) {
+                    dismiss()
+                }
+                .keyboardShortcut(.cancelAction)
             }
         }
-        .padding(20)
-        .frame(width: 328)
-        .background(
-            RoundedRectangle(cornerRadius: 14)
-                .fill(palette.bgElevated.swiftUIColor)
-                .shadow(color: Color.black.opacity(0.18), radius: 10, x: 0, y: 5)
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 14)
-                .strokeBorder(palette.borderStrong.swiftUIColor, lineWidth: 1)
-        )
+        .padding(24)
+        .frame(width: 320)
     }
 
     private func copyEphemeralPairUri(_ uri: String) {

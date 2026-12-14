@@ -4,9 +4,9 @@ import AppKit
 import FlxClientCore
 import SwiftUI
 
-/// Synchronously aligns `NSWindow.backgroundColor` and `NSWindow.appearance` with the 3 native
-/// appearance modes (`system | light | dark`) before first paint (0ms FOUC) and observes
-/// `NSApp.effectiveAppearance` changes in real time without overwriting a persisted `.system` preference.
+/// Synchronously aligns `NSApp.appearance` and `NSWindow.appearance` with the 3 native
+/// macOS appearance modes (`system | light | dark`) before first paint (0ms FOUC) and observes
+/// live OS appearance changes without overwriting a persisted `.system` preference.
 struct WindowZeroFoucHelper: NSViewRepresentable {
     @ObservedObject var themeController: ThemeController
 
@@ -45,9 +45,6 @@ struct WindowZeroFoucHelper: NSViewRepresentable {
         func attach(to window: NSWindow?) {
             guard let window else { return }
             self.window = window
-            window.titleVisibility = .hidden
-            window.titlebarAppearsTransparent = true
-            window.isOpaque = true
             applyToWindow()
         }
 
@@ -56,18 +53,18 @@ struct WindowZeroFoucHelper: NSViewRepresentable {
                 guard let self else { return }
                 let resolved = Self.resolveSystemAppearance(app.effectiveAppearance)
                 DispatchQueue.main.async {
-                    self.themeController.updateSystemAppearance(resolved)
+                    if self.themeController.preference == .system {
+                        self.themeController.updateSystemAppearance(resolved)
+                    }
                     self.applyToWindow()
                 }
             }
         }
 
         func applyToWindow() {
-            guard let window else { return }
-            let resolved = themeController.resolvedTheme
-            let palette = FlxThemePalette.palette(for: resolved)
-            window.backgroundColor = palette.bgCanvas.nsColor
-            window.appearance = themeController.preference.windowAppearance
+            let targetAppearance = themeController.preference.windowAppearance
+            NSApp?.appearance = targetAppearance
+            window?.appearance = targetAppearance
         }
 
         static func resolveSystemAppearance(_ appearance: NSAppearance) -> EffectiveAppearance {
