@@ -2,7 +2,7 @@ use std::collections::HashMap;
 use std::net::SocketAddr;
 use std::sync::Arc;
 
-use flx_core::{FakeIpPool, Outbound, RoutingEngine, RoutingMode};
+use flx_core::{FakeIpPool, Outbound, ProcessResolver, RoutingEngine, RoutingMode};
 use serde::{Deserialize, Serialize};
 use tokio::net::TcpListener;
 use tokio::sync::{RwLock, oneshot};
@@ -20,6 +20,8 @@ pub struct MixedRoutingState {
     pub mode: RoutingMode,
     pub primary_outbound: String,
     pub outbounds: HashMap<String, Arc<dyn Outbound>>,
+    pub outbound_groups: HashMap<String, Vec<String>>,
+    pub process_resolver: Option<Arc<dyn ProcessResolver>>,
     pub fake_ip_pool: FakeIpPool,
     pub sniffing_enabled: bool,
 }
@@ -36,9 +38,21 @@ impl MixedRoutingState {
             mode,
             primary_outbound: primary_outbound.into(),
             outbounds,
+            outbound_groups: HashMap::new(),
+            process_resolver: None,
             fake_ip_pool: FakeIpPool::default(),
             sniffing_enabled: true,
         }
+    }
+
+    pub fn with_outbound_groups(mut self, groups: HashMap<String, Vec<String>>) -> Self {
+        self.outbound_groups = groups;
+        self
+    }
+
+    pub fn with_process_resolver(mut self, resolver: Arc<dyn ProcessResolver>) -> Self {
+        self.process_resolver = Some(resolver);
+        self
     }
 }
 
@@ -94,13 +108,13 @@ impl MixedInboundHandle {
                     _ = &mut shutdown_rx => break,
                     accepted = listener.accept() => {
                         match accepted {
-                            Ok((stream, _peer)) => {
+                            Ok((stream, peer)) => {
                                 let st = Arc::clone(&state_loop);
                                 let tr = tracker_loop.clone();
                                 let tf = traffic_loop.clone();
                                 let ks = ks_loop.clone();
                                 tokio::spawn(async move {
-                                    let _ = handle_mixed_client(stream, st, tr, tf, ks).await;
+                                    let _ = handle_mixed_client(stream, peer, st, tr, tf, ks).await;
                                 });
                             }
                             Err(_) => break,
@@ -144,6 +158,25 @@ impl MixedInboundHandle {
         new_primary_outbound: String,
         new_outbounds: Option<HashMap<String, Arc<dyn Outbound>>>,
     ) -> InvalidationReport {
+        self.update_routing_with_groups(
+            new_engine,
+            new_mode,
+            new_primary_outbound,
+            new_outbounds,
+            None,
+        )
+        .await
+    }
+
+    /// Atomically update routing engine, outbounds, and auto-region failover candidate groups.
+    pub async fn update_routing_with_groups(
+        &self,
+        new_engine: RoutingEngine,
+        new_mode: RoutingMode,
+        new_primary_outbound: String,
+        new_outbounds: Option<HashMap<String, Arc<dyn Outbound>>>,
+        new_groups: Option<HashMap<String, Vec<String>>>,
+    ) -> InvalidationReport {
         {
             let mut guard = self.state.write().await;
             guard.engine = new_engine.clone();
@@ -152,9 +185,17 @@ impl MixedInboundHandle {
             if let Some(obs) = new_outbounds {
                 guard.outbounds = obs;
             }
+            if let Some(groups) = new_groups {
+                guard.outbound_groups = groups;
+            }
         }
         self.tracker
             .reconcile_routing(&new_engine, new_mode, &new_primary_outbound)
+    }
+
+    /// Install or replace the local TCP peer -> process resolver for AppProcess routing rules.
+    pub async fn set_process_resolver(&self, resolver: Option<Arc<dyn ProcessResolver>>) {
+        self.state.write().await.process_resolver = resolver;
     }
 
     pub fn status(&self) -> MixedInboundStatus {

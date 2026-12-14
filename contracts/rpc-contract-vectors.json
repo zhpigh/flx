@@ -474,6 +474,70 @@
         "active_connections",
         "connections"
       ]
+    },
+    "rules.list": {
+      "request_params": {},
+      "expected_code": "OK",
+      "required_fact_keys": [
+        "state_version",
+        "rules",
+        "service_packs",
+        "region_groups"
+      ]
+    },
+    "rules.set": {
+      "request_params": {
+        "action": "upsert",
+        "id": "rule-contract-gemini",
+        "condition": {
+          "type": "service_pack",
+          "id": "gemini"
+        },
+        "outbound": "auto:US",
+        "actor_kind": "human",
+        "actor_id": "contract-test",
+        "trust": "trusted_user"
+      },
+      "expected_code": "OK",
+      "required_fact_keys": [
+        "state_version",
+        "action",
+        "rule_id",
+        "rule",
+        "rules_count",
+        "persisted",
+        "rules"
+      ],
+      "taint_rejection_params": {
+        "action": "upsert",
+        "condition": {
+          "type": "service_pack",
+          "id": "gemini"
+        },
+        "outbound": "auto:US",
+        "actor_kind": "ai",
+        "actor_id": "ext",
+        "trust": "untrusted_external"
+      },
+      "taint_expected_code": "UNAUTHORIZED"
+    },
+    "rules.test": {
+      "request_params": {
+        "target": "https://gemini.google.com/app",
+        "app": "Cursor"
+      },
+      "expected_code": "OK",
+      "required_fact_keys": [
+        "state_version",
+        "input_target",
+        "canonical_host",
+        "mode",
+        "matched_rule",
+        "target_policy",
+        "resolved_outbound",
+        "fail_closed",
+        "fallback_candidates"
+      ]
     }
   }
 }

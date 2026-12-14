@@ -78,7 +78,9 @@ impl ControlPlane {
             next_seq: 1,
             profile,
             profile_path: None,
+            rules_path: None,
             system_appearance: EffectiveTheme::Light,
+            user_rules: Vec::new(),
             base_rules: Vec::new(),
             overlay_leases: Vec::new(),
             snapshots: vec![initial_snap],
@@ -316,6 +318,11 @@ impl ControlPlane {
                 ai_overlay.push(lease.rule.clone());
             } else {
                 base_rules.push(lease.rule.clone());
+            }
+        }
+        for ur in &st.user_rules {
+            if ur.enabled {
+                base_rules.push(ur.to_route_rule());
             }
         }
         base_rules.extend(st.base_rules.clone());

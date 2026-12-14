@@ -2,6 +2,7 @@ use std::collections::BTreeMap;
 
 use serde_json::Value;
 
+use crate::config::clash::parse_clash_yaml;
 use crate::config::legacy::{
     ImportReport, MAX_IMPORT_PAYLOAD_BYTES, detect_legacy_warnings, is_legacy_vpn_descriptor,
     parse_legacy_vpn_descriptor,
@@ -165,16 +166,30 @@ fn parse_singbox_json(text: &str) -> Result<Vec<OutboundNode>, ConfigError> {
             })?;
 
         let mut transport_options = BTreeMap::new();
-        if let Some(sni) = obj
-            .get("tls")
-            .and_then(|t| t.get("server_name"))
-            .and_then(Value::as_str)
-        {
-            transport_options.insert("sni".to_string(), sni.to_string());
+        if let Some(tls) = obj.get("tls") {
+            if let Some(sni) = tls.get("server_name").and_then(Value::as_str) {
+                transport_options.insert("sni".to_string(), sni.to_string());
+            }
+            if tls.get("insecure").and_then(Value::as_bool) == Some(true) {
+                transport_options.insert("skip_cert_verify".to_string(), "true".to_string());
+            }
+            if let Some(alpn_arr) = tls.get("alpn").and_then(Value::as_array) {
+                let joined: Vec<&str> = alpn_arr.iter().filter_map(Value::as_str).collect();
+                if !joined.is_empty() {
+                    transport_options.insert("alpn".to_string(), joined.join(","));
+                }
+            }
         }
         if let Some(method) = obj.get("method").and_then(Value::as_str) {
             transport_options.insert("cipher".to_string(), method.to_string());
         }
+        let credential = obj
+            .get("password")
+            .or_else(|| obj.get("uuid"))
+            .and_then(Value::as_str)
+            .filter(|s| !s.is_empty())
+            .map(String::from)
+            .or_else(|| Some("singbox_credential".to_string()));
         let protocol = if protocol == OutboundProtocol::Shadowsocks
             && transport_options
                 .get("cipher")
@@ -190,7 +205,7 @@ fn parse_singbox_json(text: &str) -> Result<Vec<OutboundNode>, ConfigError> {
             protocol,
             server,
             port,
-            Some("singbox_credential".to_string()),
+            credential,
             transport_options,
         ));
     }
@@ -203,117 +218,7 @@ fn parse_singbox_json(text: &str) -> Result<Vec<OutboundNode>, ConfigError> {
     Ok(nodes)
 }
 
-fn parse_clash_yaml(text: &str) -> Result<Vec<OutboundNode>, ConfigError> {
-    let mut in_proxies = false;
-    let mut current: Option<BTreeMap<String, String>> = None;
-    let mut raw_maps: Vec<BTreeMap<String, String>> = Vec::new();
-
-    for line in text.lines() {
-        let stripped = line.split('#').next().unwrap_or("").trim_end();
-        let trimmed = stripped.trim();
-        if trimmed.is_empty() {
-            continue;
-        }
-        if !stripped.starts_with(' ') && !stripped.starts_with('\t') && !stripped.starts_with('-') {
-            if trimmed == "proxies:" {
-                in_proxies = true;
-                continue;
-            } else if in_proxies {
-                break;
-            }
-        }
-        if !in_proxies {
-            continue;
-        }
-
-        if let Some(after_dash) = trimmed.strip_prefix('-') {
-            if let Some(map) = current.take() {
-                raw_maps.push(map);
-            }
-            let body = after_dash.trim();
-            if body.starts_with('{') && body.ends_with('}') {
-                raw_maps.push(parse_inline_yaml_map(&body[1..body.len() - 1]));
-            } else {
-                let mut map = BTreeMap::new();
-                if let Some((k, v)) = parse_yaml_kv(body) {
-                    map.insert(k, v);
-                }
-                current = Some(map);
-            }
-        } else if let Some(ref mut map) = current
-            && let Some((k, v)) = parse_yaml_kv(trimmed)
-        {
-            map.insert(k, v);
-        }
-    }
-    if let Some(map) = current.take() {
-        raw_maps.push(map);
-    }
-
-    let mut nodes = Vec::new();
-    for mut map in raw_maps {
-        let kind = map.remove("type").unwrap_or_default();
-        let Some(mut protocol) = map_protocol_name(&kind) else {
-            continue;
-        };
-        let name = map
-            .remove("name")
-            .unwrap_or_else(|| "clash-node".to_string());
-        let server = map.remove("server").unwrap_or_default();
-        let port = map
-            .remove("port")
-            .and_then(|p| p.parse::<u16>().ok())
-            .ok_or_else(|| {
-                ConfigError::ParseError(format!("missing valid port in Clash proxy '{name}'"))
-            })?;
-        // Strip plaintext secrets from options map
-        map.remove("password");
-        map.remove("uuid");
-        if protocol == OutboundProtocol::Shadowsocks
-            && map.get("cipher").is_some_and(|c| c.starts_with("2022-"))
-        {
-            protocol = OutboundProtocol::Shadowsocks2022;
-        }
-        nodes.push(OutboundNode::new(
-            name,
-            protocol,
-            server,
-            port,
-            Some("clash_credential".to_string()),
-            map,
-        ));
-    }
-
-    if nodes.is_empty() {
-        return Err(ConfigError::ParseError(
-            "no importable proxies found in Clash YAML".to_string(),
-        ));
-    }
-    Ok(nodes)
-}
-
-fn parse_inline_yaml_map(inner: &str) -> BTreeMap<String, String> {
-    let mut map = BTreeMap::new();
-    for pair in inner.split(',') {
-        if let Some((k, v)) = parse_yaml_kv(pair.trim()) {
-            map.insert(k, v);
-        }
-    }
-    map
-}
-
-fn parse_yaml_kv(input: &str) -> Option<(String, String)> {
-    let (k, v) = input.split_once(':')?;
-    let key = k.trim().trim_matches(['"', '\'']).to_string();
-    let val = v.trim().trim_matches(['"', '\'']).to_string();
-    if key.is_empty() {
-        None
-    } else {
-        Some((key, val))
-    }
-}
-
-fn map_protocol_name(kind: &str) -> Option<OutboundProtocol> {
+pub(crate) fn map_protocol_name(kind: &str) -> Option<OutboundProtocol> {
     match kind.trim().to_ascii_lowercase().as_str() {
         "direct" => Some(OutboundProtocol::Direct),
         "reject" | "block" => Some(OutboundProtocol::Reject),

@@ -260,6 +260,11 @@ impl ControlPlane {
                     base_rules.push(lease.rule.clone());
                 }
             }
+            for ur in &st.user_rules {
+                if ur.enabled {
+                    base_rules.push(ur.to_route_rule());
+                }
+            }
             base_rules.extend(st.base_rules.clone());
             (
                 st.profile.mode,

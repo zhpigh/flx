@@ -29,11 +29,21 @@ pub use future::{
     TransportMedium, contains_forbidden_host_char, extract_canonical_host, plan_intent_route,
 };
 pub use isolated_proxy::{IsolatedProxyInfo, IsolatedProxyManager};
-pub use outbound::{Outbound, OutboundError, TargetAddr, Transport, build_outbound};
+pub use outbound::{
+    CarrierKind, CryptoSuiteId, DialContext, DialerRegistry, Outbound, OutboundDialer,
+    OutboundError, TargetAddr, Transport, TransportPolymorph, build_outbound,
+};
 pub use plane::{ClientPlane, MAX_UNTRUSTED_TTL_SECS, PlaneContext, QosClass, TrustLevel};
 pub use routing::{
-    ActiveConnection, RouteDecision, RouteQuery, RouteRule, RoutingEngine, RuleExpr,
-    compute_invalidated_connections,
+    ActiveConnection, InMemoryProcessResolver, MacOsProcessResolver, NoopProcessResolver,
+    PolicyTarget, ProcessAncestor, ProcessIdentity, ProcessResolver, RegionGroupSummary,
+    RegionSelectOutcome, RouteDecision, RouteQuery, RouteRule, RoutingEngine, RuleExpr,
+    ServicePackDef, ServicePackSummary, UntrustedConditionDto, UserRouteRule, UserRuleCondition,
+    UserRuleView, all_service_packs, build_outbound_group_candidates,
+    compute_invalidated_connections, detect_node_region, detect_region_from_name,
+    is_auto_policy_target, list_region_groups, list_service_pack_summaries, load_user_rules,
+    lookup_service_pack, normalize_region_code, resolve_policy_target, save_user_rules_atomic,
+    validate_rule_outbound_target,
 };
 pub use safety::engine::{ChangeOutcome, ControlPlane, RoutingSnapshot};
 pub use safety::{

@@ -1,3 +1,4 @@
+pub mod clash;
 pub mod import;
 pub mod legacy;
 pub mod surge;

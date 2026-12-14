@@ -1,5 +1,6 @@
 pub mod engine;
 pub mod ops;
+pub mod rules;
 pub(crate) mod state;
 pub mod taint;
 pub mod taint_guards;
@@ -223,6 +224,31 @@ impl AntiSelfLockoutPins {
         None
     }
 
+    /// Return the loopback target if `expr` matches `localhost`, `127.0.0.0/8`, or `::1/128`.
+    pub fn conflicts_with_loopback(&self, expr: &RuleExpr) -> Option<String> {
+        let compiled = CompiledExpr::compile(expr);
+        let loopback_v4 = IpAddr::V4(Ipv4Addr::LOCALHOST);
+        let loopback_v6 = IpAddr::V6(Ipv6Addr::LOCALHOST);
+        let mut ips = vec![loopback_v4, loopback_v6];
+        self.collect_overlapping_cidr_ips(expr, &mut ips);
+        if compiled.matches(&RouteQuery::new(Some("localhost".to_string()), None)) {
+            return Some("localhost".to_string());
+        }
+        for ip in ips {
+            let queries = [
+                RouteQuery::new(None, Some(ip)),
+                RouteQuery::new(Some("localhost".to_string()), Some(ip)),
+            ];
+            if queries.iter().any(|q| compiled.matches(q)) {
+                return Some(match ip {
+                    IpAddr::V4(_) => "127.0.0.0/8".to_string(),
+                    IpAddr::V6(_) => "::1/128".to_string(),
+                });
+            }
+        }
+        None
+    }
+
     fn collect_overlapping_cidr_ips(&self, expr: &RuleExpr, out: &mut Vec<IpAddr>) {
         match expr {
             RuleExpr::IpCidr(raw) => {
@@ -247,7 +273,11 @@ impl AntiSelfLockoutPins {
                 }
             }
             RuleExpr::Not(inner) => self.collect_overlapping_cidr_ips(inner, out),
-            RuleExpr::DomainExact(_) | RuleExpr::DomainSuffix(_) | RuleExpr::DomainKeyword(_) => {}
+            RuleExpr::DomainExact(_)
+            | RuleExpr::DomainSuffix(_)
+            | RuleExpr::DomainKeyword(_)
+            | RuleExpr::ServicePack(_)
+            | RuleExpr::AppProcess { .. } => {}
         }
     }
 

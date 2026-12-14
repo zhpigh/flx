@@ -25,6 +25,7 @@ use crate::handlers_wave10::{
     handle_connections_list, handle_nodes_remove, handle_nodes_test_latency, handle_sub_fetch,
     handle_sysproxy_apply, handle_traffic_stats,
 };
+use crate::handlers_wave11::{handle_rules_list, handle_rules_set, handle_rules_test};
 use crate::protocol::RpcRequest;
 use crate::runtime::DaemonRuntime;
 
@@ -141,6 +142,9 @@ pub async fn dispatch_rpc_with_runtime(rt: &DaemonRuntime, req: &RpcRequest) -> 
         "liquid.policy" => handle_liquid_policy(rt, &catalog, &locale_pref, &req.params).await,
         "pair.create" => handle_pair_create(rt, &catalog, &locale_pref, &req.params).await,
         "pair.inspect" => handle_pair_inspect(rt, &catalog, &locale_pref, &req.params).await,
+        "rules.list" => handle_rules_list(rt, &catalog, &locale_pref).await,
+        "rules.set" => handle_rules_set(rt, &catalog, &locale_pref, &req.params).await,
+        "rules.test" => handle_rules_test(rt, &catalog, &locale_pref, &req.params).await,
         other => err_env(
             &catalog,
             &locale_pref,
@@ -162,6 +166,7 @@ pub async fn dispatch_rpc_with_runtime(rt: &DaemonRuntime, req: &RpcRequest) -> 
             | "nodes.remove"
             | "sub.fetch"
             | "intent.connect"
+            | "rules.set"
     ) {
         let _ = rt.reconcile_mixed_routing().await;
     }

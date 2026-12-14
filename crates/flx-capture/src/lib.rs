@@ -4,6 +4,7 @@
 pub mod killswitch;
 pub mod mixed;
 mod mixed_handlers;
+mod mixed_route;
 pub mod scene;
 pub mod sysproxy;
 pub mod sysproxy_cmds;

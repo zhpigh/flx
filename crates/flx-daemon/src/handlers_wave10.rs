@@ -142,6 +142,7 @@ pub(crate) async fn handle_nodes_remove(
     {
         Ok((state_version, fell_back_to_direct, selected_outbound)) => {
             rt.latency_cache.write().await.remove(name.trim());
+            rt.failed_nodes.write().await.remove(name.trim());
             ok_env(
                 catalog,
                 locale_pref,
@@ -216,14 +217,18 @@ pub(crate) async fn handle_nodes_test_latency(
 
     {
         let mut cache = rt.latency_cache.write().await;
+        let mut failed = rt.failed_nodes.write().await;
         for r in &results {
             if let Some(rtt) = r.rtt_ms {
                 cache.insert(r.name.clone(), rtt);
+                failed.remove(&r.name);
             } else {
                 cache.remove(&r.name);
+                failed.insert(r.name.clone());
             }
         }
     }
+    let _ = rt.reconcile_mixed_routing().await;
 
     let tested_count = results.len();
     let reachable_count = results.iter().filter(|r| r.reachable).count();

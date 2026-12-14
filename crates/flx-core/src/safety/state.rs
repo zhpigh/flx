@@ -8,7 +8,7 @@ use tokio::sync::{oneshot, watch};
 use crate::config::{EffectiveTheme, Profile};
 use crate::dns::FakeIpPool;
 use crate::plane::PlaneContext;
-use crate::routing::RouteRule;
+use crate::routing::{RouteRule, UserRouteRule};
 use crate::safety::{
     Actor, AntiSelfLockoutPins, AuditEntry, PendingTransaction, Snapshot, TempRuleLease,
 };
@@ -18,7 +18,9 @@ pub(crate) struct ControlPlaneState {
     pub next_seq: u64,
     pub profile: Profile,
     pub profile_path: Option<PathBuf>,
+    pub rules_path: Option<PathBuf>,
     pub system_appearance: EffectiveTheme,
+    pub user_rules: Vec<UserRouteRule>,
     pub base_rules: Vec<RouteRule>,
     pub overlay_leases: Vec<TempRuleLease>,
     pub snapshots: Vec<Snapshot>,

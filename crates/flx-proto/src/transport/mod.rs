@@ -5,6 +5,8 @@ pub mod ws;
 
 use std::sync::Arc;
 
+use base64::Engine;
+use base64::engine::general_purpose::STANDARD;
 use flx_core::outbound::{BoxFuture, BoxedStream, TcpTransport};
 use flx_core::{Outbound, OutboundError, TargetAddr, Transport};
 use rustls::client::danger::{HandshakeSignatureValid, ServerCertVerified, ServerCertVerifier};
@@ -137,10 +139,14 @@ pub fn build_tls_client_config(cfg: &TlsConfig) -> Result<ClientConfig, Outbound
             .with_no_client_auth()
     } else {
         let mut roots = RootCertStore::empty();
-        for der in &cfg.root_certs_der {
-            roots
-                .add(CertificateDer::from(der.clone()))
-                .map_err(|e| OutboundError::HandshakeFailed(format!("invalid root cert: {e}")))?;
+        if cfg.root_certs_der.is_empty() {
+            load_os_pem_root_certs(&mut roots);
+        } else {
+            for der in &cfg.root_certs_der {
+                roots.add(CertificateDer::from(der.clone())).map_err(|e| {
+                    OutboundError::HandshakeFailed(format!("invalid root cert: {e}"))
+                })?;
+            }
         }
         ClientConfig::builder_with_provider(provider)
             .with_safe_default_protocol_versions()
@@ -239,5 +245,38 @@ impl Transport for OutboundTransport {
         addr: &'a TargetAddr,
     ) -> BoxFuture<'a, Result<BoxedStream, OutboundError>> {
         self.outbound.connect(addr)
+    }
+}
+
+fn load_os_pem_root_certs(store: &mut RootCertStore) {
+    const CANDIDATE_PATHS: &[&str] = &[
+        "/etc/ssl/cert.pem",
+        "/etc/ssl/certs/ca-certificates.crt",
+        "/etc/pki/tls/certs/ca-bundle.crt",
+    ];
+    for path in CANDIDATE_PATHS {
+        let Ok(raw) = std::fs::read_to_string(path) else {
+            continue;
+        };
+        let mut in_cert = false;
+        let mut b64 = String::new();
+        for line in raw.lines() {
+            let trimmed = line.trim();
+            if trimmed == "-----BEGIN CERTIFICATE-----" {
+                in_cert = true;
+                b64.clear();
+            } else if trimmed == "-----END CERTIFICATE-----" && in_cert {
+                in_cert = false;
+                if let Ok(der) = STANDARD.decode(&b64) {
+                    let _ = store.add(CertificateDer::from(der));
+                }
+                b64.clear();
+            } else if in_cert {
+                b64.push_str(trimmed);
+            }
+        }
+        if !store.is_empty() {
+            break;
+        }
     }
 }

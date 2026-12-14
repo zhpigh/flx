@@ -94,7 +94,13 @@ pub async fn start_daemon(config: DaemonConfig) -> Result<DaemonHandle, DaemonEr
     };
     let cp = ControlPlane::new(profile, config.confirm_window);
     if let Some(path) = config.profile_path.clone() {
+        let rules_path = path
+            .parent()
+            .filter(|p| !p.as_os_str().is_empty())
+            .map(|p| p.join("rules.json"))
+            .unwrap_or_else(|| PathBuf::from("rules.json"));
         cp.set_profile_path(path).await;
+        let _ = cp.set_rules_path(rules_path).await;
     }
     let runtime = DaemonRuntime::new(cp.clone());
     if let Some(parent) = config.socket_path.parent()

@@ -4,6 +4,10 @@ pub mod addr;
 pub mod advanced;
 pub mod aead;
 mod aead_stream;
+pub mod anytls;
+pub mod anytls_server;
+pub mod anytls_session;
+pub mod anytls_wire;
 pub mod builder;
 pub mod dns_client;
 pub mod dns_server;
@@ -17,6 +21,7 @@ pub mod hysteria2;
 pub mod hysteria2_server;
 pub mod mesh;
 pub mod quic_util;
+pub mod registry;
 pub mod ss;
 pub mod ss2022;
 pub mod ss2022_server;
@@ -37,6 +42,12 @@ pub use advanced::{
     MasqueMode,
 };
 pub use aead::AeadCipher;
+pub use anytls::{AnyTlsConfig, AnyTlsOutbound, AnyTlsSession};
+pub use anytls_server::{AnyTlsServer, AnyTlsServerStats};
+pub use anytls_wire::{
+    ANYTLS_FRAME_HEADER_LEN, anytls_password_hash, encode_anytls_handshake, encode_settings_map,
+    parse_settings_map, read_anytls_handshake,
+};
 pub use builder::{build_proto_outbound, build_stream_transport};
 pub use dns_client::{DnsClient, DnsUpstream, LocalDnsServer};
 pub use dns_wire::{DnsAnswer, DnsRecordType};
@@ -56,6 +67,10 @@ pub use hysteria2::{
 pub use mesh::{
     DerpFrame, DerpRelayPolicy, MeshOverlay, MeshPeer, MeshPeerState, MeshProvider,
     MeshRouteDecision, cgnat_ipv4,
+};
+pub use registry::{
+    AnyTlsDialer, Hysteria2Dialer, Shadowsocks2022Dialer, ShadowsocksDialer, TrojanDialer,
+    TuicDialer, VlessDialer, WireGuardDialer, default_dialer_registry, global_dialer_registry,
 };
 pub use ss::{ShadowsocksOutbound, ShadowsocksServer};
 pub use ss2022::{SaltReplayCache, Ss2022Cipher, Ss2022Outbound, Ss2022Server};
@@ -153,6 +168,8 @@ pub fn protocol_capabilities() -> ProtocolCapabilities {
             "post_quantum_kex_hybrid".into(),
             "intent_routing".into(),
             "bounded_script_sandbox".into(),
+            "extensible_dialer_registry".into(),
+            "anytls_v2_mux_pool".into(),
         ],
     }
 }

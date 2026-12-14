@@ -78,14 +78,20 @@ fn parse_standard_uri(
         .filter(|s| !s.is_empty())
         .unwrap_or_else(|| format!("{}-{server}:{port}", protocol.as_str()));
 
+    let credential = if protocol.is_legacy_weak_crypto() {
+        userinfo
+            .filter(|u| !u.is_empty())
+            .map(|_| "uri_credential".to_string())
+    } else {
+        userinfo.filter(|u| !u.is_empty()).map(percent_decode)
+    };
+
     Ok(OutboundNode::new(
         name,
         protocol,
         server,
         port,
-        userinfo
-            .filter(|u| !u.is_empty())
-            .map(|_| "uri_credential".to_string()),
+        credential,
         transport_options,
     ))
 }

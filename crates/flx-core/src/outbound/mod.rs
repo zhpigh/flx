@@ -1,10 +1,11 @@
+pub mod dialer;
 pub mod proxies;
 
 use std::fmt;
 use std::future::Future;
 use std::net::SocketAddr;
 use std::pin::Pin;
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
@@ -12,6 +13,10 @@ use tokio::io::{AsyncRead, AsyncWrite};
 use tokio::net::TcpStream;
 
 use crate::config::{OutboundNode, OutboundProtocol};
+pub use crate::outbound::dialer::{
+    CarrierKind, CryptoSuiteId, DialContext, DialerRegistry, DirectDialer, HttpConnectDialer,
+    OutboundDialer, RejectDialer, Socks5Dialer, TransportPolymorph, descriptor_only_outbound,
+};
 pub use crate::outbound::proxies::{HttpConnectOutbound, Socks5Outbound};
 
 /// Bidirectional async byte stream returned by transports and outbounds.
@@ -197,24 +202,9 @@ impl Outbound for DescriptorOutbound {
     }
 }
 
-/// Build an executable `Outbound` instance from a declarative `OutboundNode`.
+/// Build an executable `Outbound` instance from a declarative `OutboundNode` via the core `DialerRegistry`.
 pub fn build_outbound(node: &OutboundNode) -> Arc<dyn Outbound> {
-    match node.protocol {
-        OutboundProtocol::Direct => Arc::new(DirectOutbound::new(node.name.clone())),
-        OutboundProtocol::Reject => Arc::new(RejectOutbound::new(node.name.clone())),
-        OutboundProtocol::Socks5 => Arc::new(Socks5Outbound::new(
-            node.name.clone(),
-            node.server.clone(),
-            node.port,
-        )),
-        OutboundProtocol::HttpConnect => Arc::new(HttpConnectOutbound::new(
-            node.name.clone(),
-            node.server.clone(),
-            node.port,
-        )),
-        other => Arc::new(DescriptorOutbound {
-            name: node.name.clone(),
-            protocol: other,
-        }),
-    }
+    static CORE_REGISTRY: OnceLock<DialerRegistry> = OnceLock::new();
+    let reg = CORE_REGISTRY.get_or_init(DialerRegistry::with_core_defaults);
+    reg.build_outbound(node)
 }

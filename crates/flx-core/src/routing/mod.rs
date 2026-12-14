@@ -1,3 +1,8 @@
+pub mod process;
+pub mod region;
+pub mod region_detect;
+pub mod rules_store;
+pub mod service_packs;
 pub mod trie;
 
 use std::net::IpAddr;
@@ -6,10 +11,34 @@ use serde::{Deserialize, Serialize};
 
 use crate::config::RoutingMode;
 use crate::plane::{ClientPlane, QosClass, TrustLevel};
+use crate::routing::process::process_matches;
+use crate::routing::service_packs::compile_service_pack_trie;
 use crate::routing::trie::{DomainSuffixTrie, IpCidr};
 use crate::safety::AntiSelfLockoutPins;
 
-/// Declarative routing matcher supporting domains, IPv4/IPv6 CIDRs, and boolean combinators.
+pub use process::{
+    InMemoryProcessResolver, MacOsProcessResolver, NoopProcessResolver, ProcessAncestor,
+    ProcessIdentity, ProcessResolver,
+};
+pub use region::{
+    PolicyTarget, RegionGroupSummary, RegionSelectOutcome, build_outbound_group_candidates,
+    detect_node_region, detect_region_from_name, is_auto_policy_target, list_region_groups,
+    normalize_region_code, resolve_policy_target,
+};
+pub use rules_store::{
+    UntrustedConditionDto, UserRouteRule, UserRuleCondition, UserRuleView, load_user_rules,
+    save_user_rules_atomic, validate_rule_outbound_target,
+};
+pub use service_packs::{
+    ServicePackDef, ServicePackSummary, all_service_packs, list_service_pack_summaries,
+    lookup_service_pack,
+};
+
+const fn default_include_children() -> bool {
+    true
+}
+
+/// Declarative routing matcher supporting domains, service packs, app/process trees, CIDRs, and combinators.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "type", content = "value", rename_all = "snake_case")]
 pub enum RuleExpr {
@@ -17,6 +46,12 @@ pub enum RuleExpr {
     DomainSuffix(String),
     DomainKeyword(String),
     IpCidr(String),
+    ServicePack(String),
+    AppProcess {
+        name_or_bundle: String,
+        #[serde(default = "default_include_children")]
+        include_children: bool,
+    },
     And(Vec<RuleExpr>),
     Or(Vec<RuleExpr>),
     Not(Box<RuleExpr>),
@@ -36,6 +71,10 @@ pub struct RouteQuery {
     pub domain: Option<String>,
     pub ip: Option<IpAddr>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub app_name: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub app_ancestors: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub client_plane: Option<ClientPlane>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub qos_class: Option<QosClass>,
@@ -50,6 +89,12 @@ impl RouteQuery {
             ip,
             ..Self::default()
         }
+    }
+
+    pub fn with_app(mut self, app_name: Option<String>, app_ancestors: Vec<String>) -> Self {
+        self.app_name = app_name;
+        self.app_ancestors = app_ancestors;
+        self
     }
 }
 
@@ -74,6 +119,10 @@ pub(crate) enum CompiledExpr {
     DomainSuffix(DomainSuffixTrie),
     DomainKeyword(String),
     IpCidr(IpCidr),
+    AppProcess {
+        name_or_bundle: String,
+        include_children: bool,
+    },
     And(Vec<CompiledExpr>),
     Or(Vec<CompiledExpr>),
     Not(Box<CompiledExpr>),
@@ -93,6 +142,16 @@ impl CompiledExpr {
             }
             RuleExpr::DomainKeyword(k) => Self::DomainKeyword(k.trim().to_ascii_lowercase()),
             RuleExpr::IpCidr(c) => IpCidr::parse(c).map(Self::IpCidr).unwrap_or(Self::Never),
+            RuleExpr::ServicePack(id) => compile_service_pack_trie(id)
+                .map(Self::DomainSuffix)
+                .unwrap_or(Self::Never),
+            RuleExpr::AppProcess {
+                name_or_bundle,
+                include_children,
+            } => Self::AppProcess {
+                name_or_bundle: name_or_bundle.trim().to_string(),
+                include_children: *include_children,
+            },
             RuleExpr::And(items) => Self::And(items.iter().map(Self::compile).collect()),
             RuleExpr::Or(items) => Self::Or(items.iter().map(Self::compile).collect()),
             RuleExpr::Not(inner) => Self::Not(Box::new(Self::compile(inner))),
@@ -111,6 +170,15 @@ impl CompiledExpr {
                 .as_deref()
                 .is_some_and(|d| !kw.is_empty() && d.to_ascii_lowercase().contains(kw)),
             Self::IpCidr(cidr) => query.ip.is_some_and(|ip| cidr.contains(ip)),
+            Self::AppProcess {
+                name_or_bundle,
+                include_children,
+            } => process_matches(
+                name_or_bundle,
+                *include_children,
+                query.app_name.as_deref(),
+                &query.app_ancestors,
+            ),
             Self::And(items) => !items.is_empty() && items.iter().all(|e| e.matches(query)),
             Self::Or(items) => items.iter().any(|e| e.matches(query)),
             Self::Not(inner) => !inner.matches(query),

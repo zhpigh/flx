@@ -5,6 +5,7 @@ use flx_i18n::{MessageKey, ResponseCode, params, redact_sensitive};
 use tokio::sync::{RwLock, oneshot};
 
 use crate::config::RoutingMode;
+use crate::routing::is_auto_policy_target;
 use crate::safety::engine::{ChangeOutcome, ControlPlane};
 use crate::safety::state::{
     ControlPlaneState, bump_version, persist_if_configured, preempt_ai_state, prune_expired_leases,
@@ -52,6 +53,7 @@ impl ControlPlane {
         prune_expired_leases(&mut st);
 
         if let Some(ref node_name) = outbound_change
+            && !is_auto_policy_target(node_name)
             && !st.profile.nodes.iter().any(|n| n.name == *node_name)
         {
             return Err(GuardrailError::not_found(node_name));
