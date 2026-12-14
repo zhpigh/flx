@@ -116,19 +116,25 @@ See [docs/architecture/overview.md](docs/architecture/overview.md) and ADRs unde
 
 ---
 
-## Measured Wave 8A Metrics
+## Measured Wave 9 Final Metrics
 
-Measured locally by `CARGO_BUILD_JOBS=2 RUST_TEST_THREADS=2 bash scripts/bench-stage1.sh` (`[profile.release-cli]` inheriting `release` with `panic = "abort"`, while `[profile.release]` enforces `panic = "unwind"` for `flx-ffi` `catch_unwind` safety):
+Measured locally on macOS arm64 (`CARGO_BUILD_JOBS=2 RUST_TEST_THREADS=2`, Swift `-j 2`) across `scripts/bench-stage1.sh`, `clients/macos/scripts/build-and-verify-macos.sh`, `scripts/e2e-live-stack.sh`, `clients/router-webui/scripts/verify-router-webui.mjs`, `clients/browser-extension/scripts/verify-extension.mjs`, and `just check` (`[profile.release-cli]` inherits `release` with `panic = "abort"`, while `[profile.release]` enforces `panic = "unwind"` for `flx-ffi` `catch_unwind` safety):
 
 | Metric | Target Redline | Measured (macOS arm64) |
 |--------|---------------|------------------------|
-| Single binary `flxctl` disk size (`release-cli`) | `<= 4.00 MB` (`<= 2.50 MB` goal) | **`2.22 MB`** (`2,323,216 bytes`) |
-| All-in-one macOS `Flx.app` (native SwiftUI + embedded `flxctl`) | `<= 10.0 MB` (`< 6.0 MB` goal) | **`3.729 MB`** |
-| `flxctl --version` cold start (median / P95) | `< 100 ms` | **`10.39 ms`** / **`16.46 ms`** |
-| `flxctl status --offline --json` cold start (median / P95) | `< 100 ms` (`< 10 ms` median) | **`9.71 ms`** / **`12.87 ms`** |
-| `flxctl daemon` idle RSS | `< 25.0 MB` (`< 5.0 MB` goal) | **`1.88 MB`** (`1,920 KB`) |
-| `flx-ffi` Release C11 static link & execution harness (`panic = "unwind"`) | Exit `0` | **PASS** (`ABI 0x00010000`) |
+| Single binary `flxctl` disk size (`release-cli`) | `<= 4.00 MB` (`<= 2.50 MB` goal) | **`2.23 MB`** (`2,339,824 bytes`) |
+| `flxctl --version` cold start (10 runs median / P95) | `< 100 ms` | **`4.48 ms`** / **`5.84 ms`** |
+| `flxctl status --offline --json` cold start (10 runs median / P95) | `< 100 ms` (`< 10 ms` median) | **`9.73 ms`** / **`18.96 ms`** |
+| `flxctl daemon` idle RSS | `< 25.0 MB` (`< 5.0 MB` goal) | **`3.39 MB`** (`3,472 KB`) |
+| All-in-one macOS `Flx.app` (`FlxMacApp` + signed `flxctl` + 26 locales) | `<= 5.00 MB` (`<= 4.00 MB` goal) | **`3.815 MB`** (`3,999,795 bytes`; 52.7x smaller than 201 MB) |
+| `Flx.app` signed GUI cold start (`--bench-startup-json`, 5 runs median) | `< 500 ms` (inspector deferred) | **`82.59 ms`** init / **`93.43 ms`** process wall |
+| `Flx.app` signed GUI idle memory (`--bench-startup-json`, 5 runs median) | `< 100 MB` RSS | **`27.03 MB`** RSS (`27,680 KB`) / **`9.16 MB`** `phys_footprint` |
+| Router WebUI bundle (`clients/router-webui/public/`, zero-dep) | `< 300 KB` raw / `< 80 KB` gzip | **`152.04 KB`** raw / **`39.44 KB`** gzip (`7/7` + contract vectors) |
+| Browser Extension (`clients/browser-extension/`) | `7/7` Chrome + contract vectors | **PASS** (`7/7`, 56 assertions, 0% idle diff) |
+| macOS XCTest + Live Swift<->Rust UDS E2E & `<= 400`-line full Swift gate | `>= 32` tests, 0 over-limit | **PASS** (`33/33` XCTest, 50/50 `.swift` files `<= 400` lines) |
 | `scripts/e2e-live-stack.sh` 11-chain live E2E (0 mocks) | Exit `0` | **PASS** (`11/11`) |
+| `flx-ffi` Release C11 static link & execution harness (`panic = "unwind"`) | Exit `0` | **PASS** (`ABI 0x00010000`) |
+| License & Supply-Chain Gate (`cargo deny` + `check-licenses.py`) | Apache-2.0 allowlist, 0 GPL | **PASS** (`170` permissive packages, `0` GPL/AGPL/LGPL/SSPL) |
 | Zero-cost self-hosted Relay templates (`packaging/relay/`) | `FROM scratch` + 0-npm Worker | **PASS** (`< 5 MB` OCI + 190-line Worker) |
 
 ---
