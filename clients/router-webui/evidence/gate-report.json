@@ -4,22 +4,22 @@
   "gates": {
     "g1": {
       "passed": true,
-      "totalRawBytes": 155693,
-      "totalRawKb": 152.04,
-      "totalGzipBytes": 40389,
-      "totalGzipKb": 39.44,
-      "limitRawKb": 300,
-      "limitGzipKb": 80,
+      "totalRawBytes": 164130,
+      "totalRawKb": 160.28,
+      "totalGzipBytes": 42114,
+      "totalGzipKb": 41.13,
+      "limitRawKb": 200,
+      "limitGzipKb": 55,
       "breakdown": [
         {
           "file": "app.js",
-          "rawBytes": 83706,
-          "gzipBytes": 18272
+          "rawBytes": 90355,
+          "gzipBytes": 19369
         },
         {
           "file": "i18n.js",
-          "rawBytes": 29988,
-          "gzipBytes": 12072
+          "rawBytes": 31671,
+          "gzipBytes": 12684
         },
         {
           "file": "index.html",
@@ -33,8 +33,8 @@
         },
         {
           "file": "rpc.js",
-          "rawBytes": 4435,
-          "gzipBytes": 1509
+          "rawBytes": 4540,
+          "gzipBytes": 1525
         },
         {
           "file": "styles.css",
@@ -60,9 +60,10 @@
     "g4": {
       "passed": true,
       "contractVectorSchema": "flx-rpc-contract-v1",
-      "contractVectorsVerified": 11,
+      "contractVectorsVerified": 15,
       "quietRedundantFullFetches": 0,
       "diagStagesVerified": 4,
+      "rulesAndRecoverVerified": true,
       "healTruthVerified": true,
       "meshTruthAndAclVerified": true,
       "liquidAndPairVerified": true,
@@ -90,20 +91,20 @@
     },
     "g7": {
       "passed": true,
-      "totalBytes": 418676,
-      "totalKb": 408.9,
+      "totalBytes": 417048,
+      "totalKb": 407.3,
       "screenshots": [
         {
           "file": "01-router-800-dark-de.png",
-          "bytes": 60684
+          "bytes": 62474
         },
         {
           "file": "02-router-800-light-zh-empty-lease.png",
-          "bytes": 60417
+          "bytes": 61925
         },
         {
           "file": "03-router-1280-dark-en-diagnostics.png",
-          "bytes": 93274
+          "bytes": 88341
         },
         {
           "file": "04-router-800-dark-ar-rtl-lang-popover.png",
@@ -115,7 +116,7 @@
         },
         {
           "file": "06-router-800-dark-mesh.png",
-          "bytes": 72450
+          "bytes": 72457
         }
       ]
     }

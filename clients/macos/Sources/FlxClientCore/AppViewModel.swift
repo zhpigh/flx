@@ -53,6 +53,11 @@ public final class AppViewModel: ObservableObject {
     @Published public var isHealing: Bool = false
     @Published public var healTargetInput: String = "1.1.1.1:443"
 
+    @Published public var isRecoveringNetwork: Bool = false
+    @Published public var lastNetworkRecoverResult: NetworkRecoverResult?
+    @Published public var networkRecoverStatusMessage: String?
+    @Published public var isNetworkRecoverError: Bool = false
+
     @Published public var meshStatus: MeshStatusSnapshot?
     @Published public var meshPeers: [MeshPeerRecord] = []
     @Published public var liquidStatus: LiquidStatusSnapshot?
@@ -108,6 +113,7 @@ public final class AppViewModel: ObservableObject {
     internal let nowProvider: () -> Date
     private var offlineSince: Date?
     private var pollTask: Task<Void, Never>?
+    internal var networkWakeObserver: SystemNetworkWakeObserver?
     private var hydratedDevicesVersion: UInt64 = 0
     private var hydratedAdvancedVersion: UInt64 = 0
 
@@ -127,6 +133,7 @@ public final class AppViewModel: ObservableObject {
 
     deinit {
         pollTask?.cancel()
+        networkWakeObserver?.stop()
     }
 
     /// Start periodic background polling (1.5s interval) without redundant UI mutations.

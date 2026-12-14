@@ -365,6 +365,42 @@
       return call('pair.inspect', { uri: uri || '' }, locale);
     }
 
+    function listRules(locale) {
+      return call('rules.list', {}, locale);
+    }
+
+    function setDomainRule(domain, outbound, opts, locale) {
+      var o = opts || {};
+      var p = {
+        action: 'upsert',
+        condition: { type: 'domain_suffix', domain: String(domain || '').trim() },
+        outbound: String(outbound || 'direct').trim(),
+        enabled: o.enabled !== undefined ? Boolean(o.enabled) : true,
+        actor_kind: 'human',
+        actor_id: 'browser-ext',
+        trust: 'trusted_user',
+        reason: o.reason || 'browser extension quick site rule'
+      };
+      if (o.id) p.id = String(o.id);
+      if (o.note) p.note = String(o.note);
+      return call('rules.set', p, locale);
+    }
+
+    function testRule(target, app, locale) {
+      var p = { target: String(target || '').trim() };
+      if (app) p.app = String(app);
+      return call('rules.test', p, locale);
+    }
+
+    function recoverNetwork(reason, locale) {
+      return call('network.recover', {
+        reason: String(reason || 'manual').trim() || 'manual',
+        actor_kind: 'human',
+        actor_id: 'browser-ext',
+        trust: 'trusted_user'
+      }, locale);
+    }
+
     return {
       configure: configure,
       call: call,
@@ -388,6 +424,10 @@
       setLiquidPolicy: setLiquidPolicy,
       createPairUri: createPairUri,
       inspectPairUri: inspectPairUri,
+      listRules: listRules,
+      setDomainRule: setDomainRule,
+      testRule: testRule,
+      recoverNetwork: recoverNetwork,
       getMode: function () { return mode; },
       getLastStateVersion: function () { return lastStateVersion; },
       getConfig: function () {

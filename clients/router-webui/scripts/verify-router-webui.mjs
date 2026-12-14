@@ -186,7 +186,29 @@ function startTestServer() {
       hysteresis_holds: 2,
       route_switches: 1,
       end_state_truth: 'verified'
-    }
+    },
+    user_rules: [
+      {
+        id: 'rule-router-gemini',
+        enabled: true,
+        condition_type: 'service_pack',
+        condition_value: 'gemini',
+        include_children: null,
+        outbound: 'auto:US',
+        note: 'Gemini via US'
+      }
+    ],
+    service_packs: [
+      { id: 'gemini', display_name: 'Google Gemini', category: 'ai', recommended_target: 'auto:US', domain_count: 5, sample_domains: ['gemini.google.com', 'generativelanguage.googleapis.com'] },
+      { id: 'github', display_name: 'GitHub', category: 'dev', recommended_target: 'auto:JP', domain_count: 4, sample_domains: ['github.com', 'api.github.com'] },
+      { id: 'china_direct', display_name: 'China Direct', category: 'direct', recommended_target: 'direct', domain_count: 8, sample_domains: ['baidu.com', 'qq.com'] }
+    ],
+    region_groups: [
+      { target: 'auto:US', region: 'US', node_count: 1, reachable_count: 1, fastest_node: 'us-sanjose-01', fastest_rtt_ms: 112, candidates: ['us-sanjose-01'] },
+      { target: 'auto:JP', region: 'JP', node_count: 1, reachable_count: 1, fastest_node: 'jp-tokyo-01', fastest_rtt_ms: 38, candidates: ['jp-tokyo-01'] },
+      { target: 'auto:SG', region: 'SG', node_count: 1, reachable_count: 1, fastest_node: 'sg-edge-01', fastest_rtt_ms: 49, candidates: ['sg-edge-01'] },
+      { target: 'auto:fastest', region: 'FASTEST', node_count: 4, reachable_count: 4, fastest_node: 'jp-tokyo-01', fastest_rtt_ms: 38, candidates: ['jp-tokyo-01', 'sg-edge-01', 'us-sanjose-01', 'de-fra-01'] }
+    ]
   };
 
   const MIME = {
@@ -659,6 +681,145 @@ function startTestServer() {
       daemonState.selected_outbound = 'jp-tokyo-01';
       daemonState.state_version += 1;
       result = makeEnv(loc, true, 'ROLLBACK_TRIGGERED', 'rollback', { state_version: daemonState.state_version, snapshot_id: 'snap-11', mode: 'rule', selected_outbound: 'jp-tokyo-01' }, 'audit.manual_rollback', { snapshot_id: 'snap-11' }, 'Rolled back to snap-11.');
+    } else if (m === 'rules.list') {
+      result = makeEnv(
+        loc, true, 'OK', 'rules.list',
+        {
+          state_version: daemonState.state_version,
+          rules: daemonState.user_rules.slice(),
+          service_packs: daemonState.service_packs.slice(),
+          region_groups: daemonState.region_groups.slice()
+        },
+        'status.connected',
+        { version: String(daemonState.state_version) },
+        loc === 'zh-Hans' ? '已加载零正则分流规则列表。' : 'Loaded routing rules.'
+      );
+    } else if (m === 'rules.set') {
+      if (p.trust === 'untrusted_external' || p.actor_kind !== 'human') {
+        result = makeEnv(
+          loc, false, 'UNAUTHORIZED', 'rules.set',
+          {},
+          'err.unauthorized', {},
+          loc === 'zh-Hans' ? '持久化分流规则仅允许人工修改。' : 'Persistent routing rules are strictly human-only.'
+        );
+      } else {
+        const action = String(p.action || 'upsert').trim().toLowerCase();
+        if (action === 'delete' || action === 'remove') {
+          const rid = String(p.id || '').trim();
+          daemonState.user_rules = daemonState.user_rules.filter((r) => r.id !== rid);
+          daemonState.state_version += 1;
+          result = makeEnv(
+            loc, true, 'OK', 'rules.set',
+            {
+              state_version: daemonState.state_version,
+              action: 'delete',
+              rule_id: rid,
+              rule: null,
+              rules_count: daemonState.user_rules.length,
+              persisted: true,
+              rules: daemonState.user_rules.slice()
+            },
+            'status.connected',
+            { version: String(daemonState.state_version) },
+            loc === 'zh-Hans' ? '已删除分流规则。' : 'Deleted routing rule.'
+          );
+        } else {
+          const cond = p.condition || {};
+          const condType = String(cond.type || 'domain_suffix');
+          const condVal = condType === 'service_pack'
+            ? String(cond.id || '')
+            : (condType === 'app_process' ? String(cond.name_or_bundle || '') : (condType === 'ip_cidr' ? String(cond.cidr || '') : String(cond.domain || '')));
+          const rid = String(p.id || `rule-${daemonState.state_version + 1}`);
+          const newRule = {
+            id: rid,
+            enabled: p.enabled !== undefined ? Boolean(p.enabled) : true,
+            condition_type: condType,
+            condition_value: condVal,
+            include_children: condType === 'app_process' ? Boolean(cond.include_children !== false) : null,
+            outbound: String(p.outbound || 'direct'),
+            note: p.note || null
+          };
+          daemonState.user_rules = daemonState.user_rules.filter((r) => r.id !== rid);
+          daemonState.user_rules.push(newRule);
+          daemonState.state_version += 1;
+          result = makeEnv(
+            loc, true, 'OK', 'rules.set',
+            {
+              state_version: daemonState.state_version,
+              action: 'upsert',
+              rule_id: rid,
+              rule: newRule,
+              rules_count: daemonState.user_rules.length,
+              persisted: true,
+              rules: daemonState.user_rules.slice()
+            },
+            'status.connected',
+            { version: String(daemonState.state_version) },
+            loc === 'zh-Hans' ? `已保存分流规则 ${rid}。` : `Saved routing rule ${rid}.`
+          );
+        }
+      }
+    } else if (m === 'rules.test') {
+      const rawTarget = String(p.target || '').trim();
+      let host = rawTarget;
+      try {
+        host = rawTarget.includes('://') ? new URL(rawTarget).hostname : rawTarget.split('/')[0].split(':')[0];
+      } catch {}
+      host = host.toLowerCase();
+      let matched = daemonState.user_rules.find((r) => r.enabled && (
+        (r.condition_type === 'service_pack' && r.condition_value === 'gemini' && host.includes('gemini.google.com')) ||
+        (r.condition_type === 'domain_suffix' && (host === r.condition_value || host.endsWith('.' + r.condition_value)))
+      ));
+      const targetPolicy = matched ? matched.outbound : daemonState.selected_outbound;
+      const rg = daemonState.region_groups.find((g) => g.target.toLowerCase() === targetPolicy.toLowerCase());
+      const resolvedOutbound = rg ? rg.fastest_node : targetPolicy;
+      result = makeEnv(
+        loc, true, 'OK', 'rules.test',
+        {
+          state_version: daemonState.state_version,
+          input_target: rawTarget,
+          canonical_host: host,
+          app: p.app || null,
+          mode: daemonState.mode,
+          matched_rule: matched ? matched.id : 'default',
+          target_policy: targetPolicy,
+          resolved_outbound: resolvedOutbound,
+          fail_closed: false,
+          fail_closed_reason: null,
+          fallback_candidates: rg ? rg.candidates : [resolvedOutbound]
+        },
+        'status.connected',
+        { version: String(daemonState.state_version) },
+        loc === 'zh-Hans' ? `测试完成：${host} -> ${resolvedOutbound}。` : `Rule test resolved ${host} -> ${resolvedOutbound}.`
+      );
+    } else if (m === 'network.recover') {
+      if (p.trust === 'untrusted_external') {
+        result = makeEnv(
+          loc, false, 'UNAUTHORIZED', 'network.recover',
+          {},
+          'err.unauthorized', {},
+          loc === 'zh-Hans' ? '未受信任主体无权触发网络热恢复。' : 'untrusted_external cannot trigger network recovery.'
+        );
+      } else {
+        const reason = String(p.reason || 'network_changed').trim() || 'network_changed';
+        daemonState.state_version += 1;
+        result = makeEnv(
+          loc, true, 'OK', 'network.recover',
+          {
+            state_version: daemonState.state_version,
+            reason,
+            cleared_sessions: 2,
+            cleared_dns_entries: 4,
+            reset_circuits: 1,
+            cleared_failed_nodes: 0,
+            tracked_nodes: daemonState.nodes.length - 2,
+            node_health: []
+          },
+          'status.connected',
+          { version: String(daemonState.state_version) },
+          loc === 'zh-Hans' ? '已刷新连接池与 DNS 缓存。' : 'Refreshed connection pool and DNS cache.'
+        );
+      }
     } else if (m === 'preferences.set') {
       if (p.theme) daemonState.theme = p.theme;
       if (p.locale) daemonState.locale = p.locale;
@@ -727,15 +888,15 @@ function runGate1BundleSize() {
       gzipBytes: gz.length
     });
   }
-  const passed = totalRaw < 300 * 1024 && totalGzip < 80 * 1024;
+  const passed = totalRaw < 200 * 1024 && totalGzip < 55 * 1024;
   return {
     passed,
     totalRawBytes: totalRaw,
     totalRawKb: Number((totalRaw / 1024).toFixed(2)),
     totalGzipBytes: totalGzip,
     totalGzipKb: Number((totalGzip / 1024).toFixed(2)),
-    limitRawKb: 300,
-    limitGzipKb: 80,
+    limitRawKb: 200,
+    limitGzipKb: 55,
     breakdown
   };
 }
@@ -850,6 +1011,7 @@ async function verifyRouterContractVectors(srv) {
   const savedVersion = srv.daemonState.state_version;
   const savedShare = srv.daemonState.liquid.share_egress;
   const savedPorts = srv.daemonState.mesh.exposed_ports.slice();
+  const savedRules = srv.daemonState.user_rules.slice();
 
   let verifiedCount = 0;
   const check = async (method, params) => {
@@ -890,10 +1052,39 @@ async function verifyRouterContractVectors(srv) {
   assert.ok(String(pairCreated.facts.uri).startsWith('flx://pair?'));
   await check('pair.inspect', { uri: pairCreated.facts.uri });
 
+  /* Wave 11A & Wave 12A contract vectors */
+  await check('rules.list', CONTRACT_VECTORS.rpc_methods['rules.list'].request_params);
+  await check('rules.set', CONTRACT_VECTORS.rpc_methods['rules.set'].request_params);
+  const aiRuleReject = await callRpcDirect(
+    srv.rpcUrl,
+    'rules.set',
+    CONTRACT_VECTORS.rpc_methods['rules.set'].ai_rejection_params
+  );
+  assert.equal(aiRuleReject.ok, false);
+  assert.equal(aiRuleReject.code, CONTRACT_VECTORS.rpc_methods['rules.set'].ai_expected_code);
+  const taintedRuleReject = await callRpcDirect(
+    srv.rpcUrl,
+    'rules.set',
+    CONTRACT_VECTORS.rpc_methods['rules.set'].taint_rejection_params
+  );
+  assert.equal(taintedRuleReject.ok, false);
+  assert.equal(taintedRuleReject.code, CONTRACT_VECTORS.rpc_methods['rules.set'].taint_expected_code);
+
+  await check('rules.test', CONTRACT_VECTORS.rpc_methods['rules.test'].request_params);
+  await check('network.recover', CONTRACT_VECTORS.rpc_methods['network.recover'].request_params);
+  const taintedRecoverReject = await callRpcDirect(
+    srv.rpcUrl,
+    'network.recover',
+    CONTRACT_VECTORS.rpc_methods['network.recover'].taint_rejection_params
+  );
+  assert.equal(taintedRecoverReject.ok, false);
+  assert.equal(taintedRecoverReject.code, CONTRACT_VECTORS.rpc_methods['network.recover'].taint_expected_code);
+
   // Restore clean fixture state before headless Chrome UI matrix runs
   srv.daemonState.state_version = savedVersion;
   srv.daemonState.liquid.share_egress = savedShare;
   srv.daemonState.mesh.exposed_ports = savedPorts;
+  srv.daemonState.user_rules = savedRules;
 
   return {
     schema: CONTRACT_VECTORS.$schema_version,
@@ -1097,6 +1288,14 @@ async function main() {
       window.__FLX_ROUTER_TEST_API__.setTab('route');
       const diagEnv = await window.__FLX_ROUTER_TEST_API__.runDiagnose('https://api.anthropic.com/v1/messages');
 
+      /* Wave 11A/12A: rules.test + network.recover live UI verification */
+      const ruleTestEnv = await window.__FLX_ROUTER_TEST_API__.runRuleTest('https://gemini.google.com/app', 'Cursor');
+      const ruleVerdictEl = document.querySelector('[data-role="rule-test-verdict"]');
+      const ruleTestUiOk = Boolean(ruleTestEnv && ruleTestEnv.ok && ruleVerdictEl && ruleVerdictEl.textContent.includes('us-sanjose-01'));
+      const recoverEnv = await window.__FLX_ROUTER_TEST_API__.runNetworkRecover('manual');
+      const recoverBarEl = document.querySelector('[data-role="recover-status-bar"]');
+      const recoverUiOk = Boolean(recoverEnv && recoverEnv.ok && recoverBarEl && recoverEnv.facts.cleared_sessions === 2 && recoverEnv.facts.cleared_dns_entries === 4);
+
       /* End-State Truth Check 1: PendingVerify MUST NOT turn green */
       const healPendingEnv = await window.__FLX_ROUTER_TEST_API__.runHeal('pending.example.com:443');
       const pendingBadge = document.querySelector('[data-role="heal-truth-badge"]');
@@ -1175,6 +1374,8 @@ async function main() {
         before,
         afterQuiet,
         diagOk: diagEnv && diagEnv.ok && diagEnv.facts && diagEnv.facts.steps && diagEnv.facts.steps.length === 4,
+        ruleTestUiOk,
+        recoverUiOk,
         healPendingOk: healPendingEnv && healPendingEnv.ok && healPendingEnv.facts.report.state === 'pending_verify' && !pendingIsGreen,
         healPortalOk: healPortalEnv && healPortalEnv.ok && healPortalEnv.facts.report.state === 'captive_portal_auth' && !portalIsGreen && hasPortalNotice,
         healOk: healOkEnv && healOkEnv.ok && healOkEnv.facts.report.state === 'healthy_verified' && okIsGreen && healAttemptCount === 2,
@@ -1196,11 +1397,14 @@ async function main() {
     const redundantMeshStatus = (rpcCheck.afterQuiet['mesh.status'] || 0) - (rpcCheck.before['mesh.status'] || 0);
     const redundantMeshPeers = (rpcCheck.afterQuiet['mesh.peers'] || 0) - (rpcCheck.before['mesh.peers'] || 0);
     const redundantLiquidStatus = (rpcCheck.afterQuiet['liquid.status'] || 0) - (rpcCheck.before['liquid.status'] || 0);
+    const redundantRulesList = (rpcCheck.afterQuiet['rules.list'] || 0) - (rpcCheck.before['rules.list'] || 0);
     const rpcFailures = [];
-    if (redundantNodes !== 0 || redundantLeases !== 0 || redundantProxies !== 0 || redundantAudit !== 0 || redundantMeshStatus !== 0 || redundantMeshPeers !== 0 || redundantLiquidStatus !== 0) {
-      rpcFailures.push(`Redundant full fetches during quiet state_version polling: nodes=${redundantNodes}, leases=${redundantLeases}, proxies=${redundantProxies}, audit=${redundantAudit}, meshStatus=${redundantMeshStatus}, meshPeers=${redundantMeshPeers}, liquidStatus=${redundantLiquidStatus}`);
+    if (redundantNodes !== 0 || redundantLeases !== 0 || redundantProxies !== 0 || redundantAudit !== 0 || redundantMeshStatus !== 0 || redundantMeshPeers !== 0 || redundantLiquidStatus !== 0 || redundantRulesList !== 0) {
+      rpcFailures.push(`Redundant full fetches during quiet state_version polling: nodes=${redundantNodes}, leases=${redundantLeases}, proxies=${redundantProxies}, audit=${redundantAudit}, meshStatus=${redundantMeshStatus}, meshPeers=${redundantMeshPeers}, liquidStatus=${redundantLiquidStatus}, rulesList=${redundantRulesList}`);
     }
     if (!rpcCheck.diagOk) rpcFailures.push('Single-URL diagnose RPC failed or did not return 4 stages');
+    if (!rpcCheck.ruleTestUiOk) rpcFailures.push('Wave 11A rules.test UI verdict verification failed');
+    if (!rpcCheck.recoverUiOk) rpcFailures.push('Wave 12A network.recover UI status verification failed');
     if (!rpcCheck.healPendingOk) rpcFailures.push('End-State Truth failed: PendingVerify heal state turned green or failed');
     if (!rpcCheck.healPortalOk) rpcFailures.push('End-State Truth failed: CaptivePortalAuth turned green or portal notice missing');
     if (!rpcCheck.healOk) rpcFailures.push('heal.run HealthyVerified escalation ladder verification failed');
@@ -1216,8 +1420,9 @@ async function main() {
       passed: rpcFailures.length === 0,
       contractVectorSchema: contractCheck.schema,
       contractVectorsVerified: contractCheck.methodsVerified,
-      quietRedundantFullFetches: redundantNodes + redundantLeases + redundantProxies + redundantAudit + redundantMeshStatus + redundantMeshPeers + redundantLiquidStatus,
+      quietRedundantFullFetches: redundantNodes + redundantLeases + redundantProxies + redundantAudit + redundantMeshStatus + redundantMeshPeers + redundantLiquidStatus + redundantRulesList,
       diagStagesVerified: rpcCheck.diagOk ? 4 : 0,
+      rulesAndRecoverVerified: Boolean(rpcCheck.ruleTestUiOk && rpcCheck.recoverUiOk),
       healTruthVerified: Boolean(rpcCheck.healPendingOk && rpcCheck.healPortalOk && rpcCheck.healOk),
       meshTruthAndAclVerified: Boolean(rpcCheck.meshTruthOk && rpcCheck.aclHighRiskDenied && rpcCheck.aclSafePortOk),
       liquidAndPairVerified: Boolean(rpcCheck.liquidTruthOk && rpcCheck.liquidPolicyOk && rpcCheck.pairZeroLeakOk),

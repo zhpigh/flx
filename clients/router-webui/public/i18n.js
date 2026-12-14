@@ -218,7 +218,17 @@
     ["pair.fingerprint","令牌指纹","Token Fingerprint","トークン指紋","Token-Fingerabdruck","بصمة الرمز"],
     ["pair.expiresIn","{secs} 秒有效","Expires in {secs}s","残り {secs}秒","Gültig {secs}s","صالح {secs} ثانية"],
     ["pair.domainSep","域分离校验","Domain-Separated","ドメイン分離","Domain-getrennt","فصل النطاق"],
-    ["pair.memoryHint","明文配对码仅驻留内存，绝不落盘或写入日志。","Plaintext URI stays in memory only; never persisted or logged.","平文 URI はメモリ内のみに保持。","Klartext-URI bleibt nur im RAM.","يبقى الرابط في الذاكرة فقط."]
+    ["pair.memoryHint","明文配对码仅驻留内存，绝不落盘或写入日志。","Plaintext URI stays in memory only; never persisted or logged.","平文 URI はメモリ内のみに保持。","Klartext-URI bleibt nur im RAM.","يبقى الرابط في الذاكرة فقط."],
+    ["recover.btn","热恢复","Hot Recover","即時回復","Sofort-Reset","استعادة فورية"],
+    ["recover.done","已刷新连接池与 DNS 缓存","Refreshed connection pool and DNS cache","接続プールと DNS を更新","Pool und DNS aktualisiert","تم تحديث الاتصالات و DNS"],
+    ["recover.doneCount","已刷新连接池与 DNS 缓存（重置 {count} 项）","Refreshed pool and DNS cache ({count} reset)","接続プールと DNS を更新（{count} 件リセット）","Pool und DNS aktualisiert ({count} reset)","تم تحديث الاتصالات و DNS (إعادة ضبط {count})"],
+    ["rules.panelTitle","零正则分流规则","Routing Rules","振り分けルール","Routing-Regeln","قواعد التوجيه"],
+    ["rules.testLabel","贴任意网址测试命中","Paste any URL or domain to test","URL またはドメインをテスト","URL oder Domain testen","الصق رابطاً أو نطاقاً للاختبار"],
+    ["rules.testBtn","测命中","Test","テスト","Testen","اختبار"],
+    ["rules.empty","暂无自定义规则","No custom rules yet","カスタムルールなし","Keine eigenen Regeln","لا توجد قواعد مخصصة"],
+    ["rules.count","{count} 条规则","{count} rules","{count} ルール","{count} Regeln","{count} قواعد"],
+    ["rules.verdict","命中：{rule} → {policy}","Matched: {rule} → {policy}","一致: {rule} → {policy}","Treffer: {rule} → {policy}","مطابقة: {rule} → {policy}"],
+    ["rules.failClosed","该地区暂无可用节点","No node in region","対象地域にノードなし","Kein Knoten in Region","لا توجد عقدة في المنطقة"]
   ];
   var DICTS = {};
   (function () {

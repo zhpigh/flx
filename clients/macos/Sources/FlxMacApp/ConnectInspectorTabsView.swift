@@ -261,39 +261,77 @@ struct ConnectInspectorTabsView: View {
         }
     }
 
-    // MARK: - Tab 3: One-Click Network Repair (`heal.run`)
+    // MARK: - Tab 3: Hot Network Recovery (`network.recover`) + Self-Heal (`heal.run`)
 
     private var healTabBody: some View {
-        HStack(spacing: 12) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text(localeStore.ui("settings.heal_btn"))
-                    .font(.system(size: 13, weight: .medium))
-                    .foregroundStyle(palette.textPrimary)
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(localeStore.ui("recover.title"))
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundStyle(palette.textPrimary)
 
-                if let report = viewModel.lastHealReport {
-                    Text(
-                        report.state.isVerifiedHealthy
-                            ? localeStore.ui("settings.heal_ok", params: ["ms": "\(report.verifiedRttMs ?? 0)"])
-                            : localeStore.ui("settings.heal_fail")
-                    )
-                    .font(.system(size: 12))
-                    .foregroundStyle(report.state.isVerifiedHealthy ? palette.statusGreen : palette.statusAmber)
-                } else {
-                    Text(localeStore.ui("connect.rules_pin"))
-                        .font(.system(size: 12))
-                        .foregroundStyle(palette.textSecondary)
+                    if let statusMsg = viewModel.networkRecoverStatusMessage, !statusMsg.isEmpty {
+                        Text(statusMsg)
+                            .font(.system(size: 12))
+                            .foregroundStyle(viewModel.isNetworkRecoverError ? palette.statusRed : palette.statusGreen)
+                            .lineLimit(1)
+                    } else {
+                        Text(localeStore.ui("recover.hint"))
+                            .font(.system(size: 12))
+                            .foregroundStyle(palette.textSecondary)
+                            .lineLimit(1)
+                    }
+                }
+
+                Spacer(minLength: 8)
+
+                CraftBorderedButton(
+                    title: localeStore.ui(viewModel.isRecoveringNetwork ? "recover.running" : "recover.btn"),
+                    systemImage: "arrow.triangle.2.circlepath",
+                    palette: palette,
+                    disabled: viewModel.isRecoveringNetwork
+                ) {
+                    Task { await viewModel.recoverNetwork(reason: .manual) }
                 }
             }
 
-            Spacer(minLength: 8)
+            Rectangle()
+                .fill(palette.hairline)
+                .frame(height: 0.5)
 
-            CraftBorderedButton(
-                title: localeStore.ui(viewModel.isHealing ? "settings.healing" : "settings.heal_btn"),
-                systemImage: "wrench.and.screwdriver",
-                palette: palette,
-                disabled: viewModel.isHealing
-            ) {
-                Task { await viewModel.runSelfHeal() }
+            HStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(localeStore.ui("settings.heal_btn"))
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundStyle(palette.textPrimary)
+
+                    if let report = viewModel.lastHealReport {
+                        Text(
+                            report.state.isVerifiedHealthy
+                                ? localeStore.ui("settings.heal_ok", params: ["ms": "\(report.verifiedRttMs ?? 0)"])
+                                : localeStore.ui("settings.heal_fail")
+                        )
+                        .font(.system(size: 12))
+                        .foregroundStyle(report.state.isVerifiedHealthy ? palette.statusGreen : palette.statusAmber)
+                    } else {
+                        Text(localeStore.ui("connect.rules_pin"))
+                            .font(.system(size: 12))
+                            .foregroundStyle(palette.textSecondary)
+                            .lineLimit(1)
+                    }
+                }
+
+                Spacer(minLength: 8)
+
+                CraftBorderedButton(
+                    title: localeStore.ui(viewModel.isHealing ? "settings.healing" : "settings.heal_btn"),
+                    systemImage: "wrench.and.screwdriver",
+                    palette: palette,
+                    disabled: viewModel.isHealing
+                ) {
+                    Task { await viewModel.runSelfHeal() }
+                }
             }
         }
         .padding(.vertical, 4)

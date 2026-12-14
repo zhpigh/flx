@@ -97,7 +97,13 @@ internal enum UiCopyCatalogWave11Intl {
             "connect.runtime_auto_ready": "全通信自動制御 · 準備完了",
             "connect.runtime_paused": "制御一時停止 · 直接接続",
             "connect.active_conns_count": "アクティブ接続 {count} 件",
-            "settings.advanced_hint": "プロキシ制御状態と診断情報"
+            "settings.advanced_hint": "プロキシ制御状態と診断情報",
+            "recover.title": "ネットワーク即時回復",
+            "recover.btn": "即時回復",
+            "recover.running": "回復中...",
+            "recover.hint": "スリープ復帰や Wi-Fi 切替時に自動実行、手動でも即時回復できます",
+            "recover.done_simple": "接続プールと DNS キャッシュを更新しました",
+            "recover.done_with_count": "接続プールと DNS キャッシュを更新しました（{count} 件リセット）"
         ],
         "de": [
             "rules.add_btn": "Regel hinzufuegen",
@@ -175,7 +181,13 @@ internal enum UiCopyCatalogWave11Intl {
             "connect.runtime_auto_ready": "Automatische Verkehrssteuerung · Bereit",
             "connect.runtime_paused": "Steuerung pausiert · Direkt",
             "connect.active_conns_count": "{count} aktive Verbindungen",
-            "settings.advanced_hint": "Systemstatus & lokale Diagnose"
+            "settings.advanced_hint": "Systemstatus & lokale Diagnose",
+            "recover.title": "Sofort-Netzwerkwiederherstellung",
+            "recover.btn": "Jetzt wiederherstellen",
+            "recover.running": "Stelle wieder her...",
+            "recover.hint": "Startet nach Ruhezustand oder WLAN-Wechsel automatisch oder auf Klick.",
+            "recover.done_simple": "Verbindungspool und DNS-Cache aktualisiert",
+            "recover.done_with_count": "Verbindungspool und DNS-Cache aktualisiert ({count} zurueckgesetzt)"
         ],
         "ar": [
             "rules.add_btn": "إضافة قاعدة",
@@ -253,7 +265,13 @@ internal enum UiCopyCatalogWave11Intl {
             "connect.runtime_auto_ready": "التحكم الذكي الكامل · جاهز",
             "connect.runtime_paused": "التحكم متوقف · اتصال مباشر",
             "connect.active_conns_count": "{count} اتصال نشط",
-            "settings.advanced_hint": "حالة الوكيل والتشخيص المحلي"
+            "settings.advanced_hint": "حالة الوكيل والتشخيص المحلي",
+            "recover.title": "استعادة الشبكة الفورية",
+            "recover.btn": "استعادة فورية",
+            "recover.running": "جارٍ الاستعادة...",
+            "recover.hint": "تعمل تلقائياً بعد الاستيقاظ أو تبديل الشبكة، أو عند الحاجة.",
+            "recover.done_simple": "تم تحديث تجمع الاتصالات وذاكرة DNS",
+            "recover.done_with_count": "تم تحديث تجمع الاتصالات وذاكرة DNS (إعادة ضبط {count})"
         ]
     ]
 }

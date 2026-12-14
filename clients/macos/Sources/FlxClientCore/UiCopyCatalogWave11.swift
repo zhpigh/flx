@@ -101,7 +101,13 @@ internal enum UiCopyCatalogWave11 {
             "connect.runtime_auto_ready": "Full-traffic smart takeover · Ready",
             "connect.runtime_paused": "Takeover paused · Direct browsing",
             "connect.active_conns_count": "{count} active connections",
-            "settings.advanced_hint": "Takeover state & local diagnostics"
+            "settings.advanced_hint": "Takeover state & local diagnostics",
+            "recover.title": "Hot Network Recovery",
+            "recover.btn": "Hot Recover",
+            "recover.running": "Recovering...",
+            "recover.hint": "Runs automatically after wake or Wi-Fi switch, or refresh anytime.",
+            "recover.done_simple": "Refreshed connection pool and DNS cache",
+            "recover.done_with_count": "Refreshed connection pool and DNS cache ({count} reset)"
         ],
         "zh-Hans": [
             "rules.add_btn": "添加规则",
@@ -179,7 +185,13 @@ internal enum UiCopyCatalogWave11 {
             "connect.runtime_auto_ready": "全流量自动接管 · 已就绪",
             "connect.runtime_paused": "已暂停接管 · 直连上网",
             "connect.active_conns_count": "{count} 条活跃连接",
-            "settings.advanced_hint": "接管状态与底层连接信息"
+            "settings.advanced_hint": "接管状态与底层连接信息",
+            "recover.title": "网络热恢复",
+            "recover.btn": "一键热恢复网络",
+            "recover.running": "正在恢复...",
+            "recover.hint": "休眠唤醒或切换 Wi-Fi 后自动触发，也可随时一键刷新",
+            "recover.done_simple": "已刷新连接池与 DNS 缓存",
+            "recover.done_with_count": "已刷新连接池与 DNS 缓存（重置 {count} 项）"
         ],
         "zh-Hant": [
             "rules.add_btn": "新增規則",
@@ -257,7 +269,13 @@ internal enum UiCopyCatalogWave11 {
             "connect.runtime_auto_ready": "全流量自動接管 · 已就緒",
             "connect.runtime_paused": "已暫停接管 · 直連上網",
             "connect.active_conns_count": "{count} 條活躍連線",
-            "settings.advanced_hint": "接管狀態與底層連線資訊"
+            "settings.advanced_hint": "接管狀態與底層連線資訊",
+            "recover.title": "網路熱恢復",
+            "recover.btn": "一鍵熱恢復網路",
+            "recover.running": "正在恢復...",
+            "recover.hint": "休眠喚醒或切換 Wi-Fi 後自動觸發，也可隨時一鍵重新整理",
+            "recover.done_simple": "已重新整理連線池與 DNS 快取",
+            "recover.done_with_count": "已重新整理連線池與 DNS 快取（重設 {count} 項）"
         ]
     ]
 }

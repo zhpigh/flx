@@ -145,7 +145,28 @@ function startTestServer() {
       route_switches: 0,
       end_state_truth: 'verified'
     },
-    pair_counter: 0
+    pair_counter: 0,
+    user_rules: [
+      {
+        id: 'rule-ext-gemini',
+        enabled: true,
+        condition_type: 'service_pack',
+        condition_value: 'gemini',
+        include_children: null,
+        outbound: 'auto:US',
+        note: 'Gemini via US'
+      }
+    ],
+    service_packs: [
+      { id: 'gemini', display_name: 'Google Gemini', category: 'ai', recommended_target: 'auto:US', domain_count: 5, sample_domains: ['gemini.google.com'] },
+      { id: 'github', display_name: 'GitHub', category: 'dev', recommended_target: 'auto:JP', domain_count: 4, sample_domains: ['github.com'] }
+    ],
+    region_groups: [
+      { target: 'auto:US', region: 'US', node_count: 1, reachable_count: 1, fastest_node: 'us-sanjose-01', fastest_rtt_ms: 112, candidates: ['us-sanjose-01'] },
+      { target: 'auto:JP', region: 'JP', node_count: 1, reachable_count: 1, fastest_node: 'jp-tokyo-01', fastest_rtt_ms: 38, candidates: ['jp-tokyo-01'] },
+      { target: 'auto:SG', region: 'SG', node_count: 1, reachable_count: 1, fastest_node: 'sg-edge-01', fastest_rtt_ms: 49, candidates: ['sg-edge-01'] },
+      { target: 'auto:fastest', region: 'FASTEST', node_count: 4, reachable_count: 4, fastest_node: 'jp-tokyo-01', fastest_rtt_ms: 38, candidates: ['jp-tokyo-01', 'sg-edge-01', 'us-sanjose-01', 'de-fra-01'] }
+    ]
   };
 
   const MIME = {
@@ -565,6 +586,154 @@ function startTestServer() {
         {},
         parsedOk ? 'Pairing URI valid.' : 'Invalid pairing URI.'
       );
+    } else if (m === 'rules.list') {
+      result = makeEnv(
+        loc, true, 'OK', 'rules.list',
+        {
+          state_version: daemonState.state_version,
+          rules: daemonState.user_rules.slice(),
+          service_packs: daemonState.service_packs.slice(),
+          region_groups: daemonState.region_groups.slice()
+        },
+        'status.connected',
+        { version: String(daemonState.state_version) },
+        loc === 'zh-Hans' ? '已加载分流规则列表。' : 'Loaded routing rules.'
+      );
+    } else if (m === 'rules.set') {
+      if (p.trust === 'untrusted_external' || p.actor_kind !== 'human') {
+        result = makeEnv(
+          loc, false, 'UNAUTHORIZED', 'rules.set',
+          {},
+          'err.unauthorized', {},
+          loc === 'zh-Hans' ? '持久化分流规则仅允许人工修改。' : 'Persistent routing rules are strictly human-only.'
+        );
+      } else {
+        const action = String(p.action || 'upsert').trim().toLowerCase();
+        if (action === 'delete' || action === 'remove') {
+          const rid = String(p.id || '').trim();
+          daemonState.user_rules = daemonState.user_rules.filter((r) => r.id !== rid);
+          daemonState.state_version += 1;
+          result = makeEnv(
+            loc, true, 'OK', 'rules.set',
+            {
+              state_version: daemonState.state_version,
+              action: 'delete',
+              rule_id: rid,
+              rule: null,
+              rules_count: daemonState.user_rules.length,
+              persisted: true,
+              rules: daemonState.user_rules.slice()
+            },
+            'status.connected',
+            { version: String(daemonState.state_version) },
+            loc === 'zh-Hans' ? '已删除分流规则。' : 'Deleted routing rule.'
+          );
+        } else {
+          const cond = p.condition || {};
+          const condType = String(cond.type || 'domain_suffix');
+          const condVal = condType === 'service_pack'
+            ? String(cond.id || '')
+            : (condType === 'app_process' ? String(cond.name_or_bundle || '') : (condType === 'ip_cidr' ? String(cond.cidr || '') : String(cond.domain || '')));
+          const rid = String(p.id || `rule-ext-${condVal || daemonState.state_version + 1}`);
+          const newRule = {
+            id: rid,
+            enabled: p.enabled !== undefined ? Boolean(p.enabled) : true,
+            condition_type: condType,
+            condition_value: condVal,
+            include_children: condType === 'app_process' ? Boolean(cond.include_children !== false) : null,
+            outbound: String(p.outbound || 'direct'),
+            note: p.note || null
+          };
+          daemonState.user_rules = daemonState.user_rules.filter((r) => r.id !== rid);
+          daemonState.user_rules.push(newRule);
+          daemonState.state_version += 1;
+          result = makeEnv(
+            loc, true, 'OK', 'rules.set',
+            {
+              state_version: daemonState.state_version,
+              action: 'upsert',
+              rule_id: rid,
+              rule: newRule,
+              rules_count: daemonState.user_rules.length,
+              persisted: true,
+              rules: daemonState.user_rules.slice()
+            },
+            'status.connected',
+            { version: String(daemonState.state_version) },
+            loc === 'zh-Hans' ? `已为当前站点保存分流规则（${newRule.outbound}）。` : `Saved site rule (${newRule.outbound}).`
+          );
+        }
+      }
+    } else if (m === 'rules.test') {
+      const rawTarget = String(p.target || '').trim();
+      let host = rawTarget;
+      try {
+        host = rawTarget.includes('://') ? new URL(rawTarget).hostname : rawTarget.split('/')[0].split(':')[0];
+      } catch {}
+      host = host.toLowerCase();
+      let matched = null;
+      for (let i = daemonState.user_rules.length - 1; i >= 0; i -= 1) {
+        const r = daemonState.user_rules[i];
+        if (!r.enabled) continue;
+        if (r.condition_type === 'service_pack' && r.condition_value === 'gemini' && host.includes('gemini.google.com')) {
+          matched = r;
+          break;
+        }
+        if (r.condition_type === 'domain_suffix' && (host === r.condition_value || host.endsWith('.' + r.condition_value))) {
+          matched = r;
+          break;
+        }
+      }
+      const targetPolicy = matched ? matched.outbound : daemonState.selected_outbound;
+      const rg = daemonState.region_groups.find((g) => g.target.toLowerCase() === targetPolicy.toLowerCase());
+      const resolvedOutbound = rg ? rg.fastest_node : targetPolicy;
+      result = makeEnv(
+        loc, true, 'OK', 'rules.test',
+        {
+          state_version: daemonState.state_version,
+          input_target: rawTarget,
+          canonical_host: host,
+          app: p.app || null,
+          mode: daemonState.mode,
+          matched_rule: matched ? matched.id : 'default',
+          target_policy: targetPolicy,
+          resolved_outbound: resolvedOutbound,
+          fail_closed: false,
+          fail_closed_reason: null,
+          fallback_candidates: rg ? rg.candidates : [resolvedOutbound]
+        },
+        'status.connected',
+        { version: String(daemonState.state_version) },
+        loc === 'zh-Hans' ? `当前站点命中：${targetPolicy}（${resolvedOutbound}）。` : `Matched ${targetPolicy} (${resolvedOutbound}).`
+      );
+    } else if (m === 'network.recover') {
+      if (p.trust === 'untrusted_external') {
+        result = makeEnv(
+          loc, false, 'UNAUTHORIZED', 'network.recover',
+          {},
+          'err.unauthorized', {},
+          loc === 'zh-Hans' ? '未受信任主体无权触发网络热恢复。' : 'untrusted_external cannot trigger network recovery.'
+        );
+      } else {
+        const reason = String(p.reason || 'network_changed').trim() || 'network_changed';
+        daemonState.state_version += 1;
+        result = makeEnv(
+          loc, true, 'OK', 'network.recover',
+          {
+            state_version: daemonState.state_version,
+            reason,
+            cleared_sessions: 1,
+            cleared_dns_entries: 3,
+            reset_circuits: 1,
+            cleared_failed_nodes: 0,
+            tracked_nodes: daemonState.nodes.length - 2,
+            node_health: []
+          },
+          'status.connected',
+          { version: String(daemonState.state_version) },
+          loc === 'zh-Hans' ? '已刷新连接池与 DNS 缓存。' : 'Refreshed connection pool and DNS cache.'
+        );
+      }
     } else if (m === 'preferences.set') {
       if (p.theme) daemonState.theme = p.theme;
       if (p.locale) daemonState.locale = p.locale;
@@ -897,7 +1066,40 @@ async function runGate3UnitTests(rpcUrl) {
   assert.equal(pairInspected.facts.valid, true);
   assert.equal(pairInspected.facts.auth_domain_separated, true);
 
-  return { passed: true, assertionsPassed: 56, contractVectorSchema: CONTRACT_VECTORS.$schema_version };
+  /* Wave 11A & Wave 12A RPC Contracts bound 1:1 against contracts/rpc-contract-vectors.json */
+  const rulesListEnv = await goodClient.listRules('en');
+  assert.equal(rulesListEnv.ok, true);
+  assertMatchesContractVector('rules.list', rulesListEnv);
+
+  const ruleSetEnv = await goodClient.setDomainRule('github.com', 'auto:US', { id: 'rule-ext-test-gh' }, 'en');
+  assert.equal(ruleSetEnv.ok, true);
+  assertMatchesContractVector('rules.set', ruleSetEnv);
+  assert.equal(ruleSetEnv.facts.rule.outbound, 'auto:US');
+
+  const ruleAiReject = await goodClient.call('rules.set', CONTRACT_VECTORS.rpc_methods['rules.set'].ai_rejection_params, 'en');
+  assert.equal(ruleAiReject.ok, false);
+  assert.equal(ruleAiReject.code, CONTRACT_VECTORS.rpc_methods['rules.set'].ai_expected_code);
+
+  const ruleTaintReject = await goodClient.call('rules.set', CONTRACT_VECTORS.rpc_methods['rules.set'].taint_rejection_params, 'en');
+  assert.equal(ruleTaintReject.ok, false);
+  assert.equal(ruleTaintReject.code, CONTRACT_VECTORS.rpc_methods['rules.set'].taint_expected_code);
+
+  const ruleTestEnv = await goodClient.testRule('https://github.com/flx', null, 'en');
+  assert.equal(ruleTestEnv.ok, true);
+  assertMatchesContractVector('rules.test', ruleTestEnv);
+  assert.equal(ruleTestEnv.facts.target_policy, 'auto:US');
+  assert.equal(ruleTestEnv.facts.resolved_outbound, 'us-sanjose-01');
+
+  const recoverEnv = await goodClient.recoverNetwork('manual', 'en');
+  assert.equal(recoverEnv.ok, true);
+  assertMatchesContractVector('network.recover', recoverEnv);
+  assert.equal(recoverEnv.facts.reason, 'manual');
+
+  const recoverTaintReject = await goodClient.call('network.recover', CONTRACT_VECTORS.rpc_methods['network.recover'].taint_rejection_params, 'en');
+  assert.equal(recoverTaintReject.ok, false);
+  assert.equal(recoverTaintReject.code, CONTRACT_VECTORS.rpc_methods['network.recover'].taint_expected_code);
+
+  return { passed: true, assertionsPassed: 74, contractVectorSchema: CONTRACT_VECTORS.$schema_version };
 }
 
 /* ==========================================================================
@@ -1159,6 +1361,17 @@ async function main() {
       window.__FLX_EXT_TEST_API__.closePopover();
       const clearedAfterDismiss = window.__FLX_EXT_TEST_API__.getState().pairMeta === null && window.__FLX_EXT_TEST_API__.copyEphemeralPairUri() === false;
 
+      window.__FLX_EXT_TEST_API__.openSiteRulePopover();
+      const setRuleEnv = await window.__FLX_EXT_TEST_API__.setQuickSiteRule('auto:US');
+      const rulePolicyText = (document.querySelector('[data-role="ext-rule-policy"]') || {}).textContent || '';
+      const ruleResolvedText = (document.querySelector('[data-role="ext-rule-resolved"]') || {}).textContent || '';
+      const siteRuleOverflow = document.documentElement.scrollWidth !== document.documentElement.clientWidth || document.documentElement.scrollHeight > document.documentElement.clientHeight;
+      window.__FLX_EXT_TEST_API__.closePopover();
+
+      const recoverUiEnv = await window.__FLX_EXT_TEST_API__.runNetworkRecover('manual');
+      const recoverUiOk = Boolean(recoverUiEnv && recoverUiEnv.ok && recoverUiEnv.facts && recoverUiEnv.facts.cleared_sessions === 1 && recoverUiEnv.facts.cleared_dns_entries === 3);
+      const siteRuleUiOk = Boolean(setRuleEnv && setRuleEnv.ok && rulePolicyText.includes('auto:US') && ruleResolvedText.includes('us-sanjose-01') && !siteRuleOverflow);
+
       window.__FLX_EXT_TEST_API__.setLiteMode(true);
       const liteEl = document.querySelector('[data-role="ext-liquid-truth"]');
       const liteReadOnlyNotGreen = liteEl ? liteEl.getAttribute('data-truth-green') === 'false' && liteEl.getAttribute('data-liquid-truth') === 'lite' : false;
@@ -1182,11 +1395,13 @@ async function main() {
         copiedOk,
         clearedAfterDismiss,
         pairOverflow,
+        siteRuleUiOk,
+        recoverUiOk,
         liteReadOnlyNotGreen,
         liteOverflow
       };
     })()`);
-    if (!wave8bExtCheck.liquidStatusUnpacked || !wave8bExtCheck.initGreen || wave8bExtCheck.initKind !== 'peer_single_hop_egress' || !wave8bExtCheck.initRttOk || !wave8bExtCheck.failClosedOk || !wave8bExtCheck.degNotGreen || wave8bExtCheck.pinKind !== 'pinned_bypass' || !wave8bExtCheck.fpHasPrefix || !wave8bExtCheck.routingTagPresent || !wave8bExtCheck.relayPresent || !wave8bExtCheck.domSepTrue || !wave8bExtCheck.pairMetaCanonical || !wave8bExtCheck.lastEnvNoLeak || !wave8bExtCheck.noTokenLeak || !wave8bExtCheck.copiedOk || !wave8bExtCheck.clearedAfterDismiss || wave8bExtCheck.pairOverflow || !wave8bExtCheck.liteReadOnlyNotGreen || wave8bExtCheck.liteOverflow) {
+    if (!wave8bExtCheck.liquidStatusUnpacked || !wave8bExtCheck.initGreen || wave8bExtCheck.initKind !== 'peer_single_hop_egress' || !wave8bExtCheck.initRttOk || !wave8bExtCheck.failClosedOk || !wave8bExtCheck.degNotGreen || wave8bExtCheck.pinKind !== 'pinned_bypass' || !wave8bExtCheck.fpHasPrefix || !wave8bExtCheck.routingTagPresent || !wave8bExtCheck.relayPresent || !wave8bExtCheck.domSepTrue || !wave8bExtCheck.pairMetaCanonical || !wave8bExtCheck.lastEnvNoLeak || !wave8bExtCheck.noTokenLeak || !wave8bExtCheck.copiedOk || !wave8bExtCheck.clearedAfterDismiss || wave8bExtCheck.pairOverflow || !wave8bExtCheck.siteRuleUiOk || !wave8bExtCheck.recoverUiOk || !wave8bExtCheck.liteReadOnlyNotGreen || wave8bExtCheck.liteOverflow) {
       layoutFailures.push(`Wave 8B extension liquid/pair check failed: ${JSON.stringify(wave8bExtCheck)}`);
     }
 

@@ -60,6 +60,29 @@ export function assertMatchesContractVector(methodName, env) {
   if (methodName === 'heal.run' && env.facts.report && env.facts.report.winning_tier) {
     assert.ok(CONTRACT_VECTORS.enums.EscalationTier.canonical_wire.includes(env.facts.report.winning_tier));
   }
+  if (methodName === 'rules.list') {
+    assert.ok(Array.isArray(env.facts.rules), 'rules.list facts.rules must be an array');
+    assert.ok(Array.isArray(env.facts.service_packs), 'rules.list facts.service_packs must be an array');
+    assert.ok(Array.isArray(env.facts.region_groups), 'rules.list facts.region_groups must be an array');
+  }
+  if (methodName === 'rules.set') {
+    assert.ok(Array.isArray(env.facts.rules), 'rules.set facts.rules must be an array');
+    assert.equal(typeof env.facts.persisted, 'boolean', 'rules.set facts.persisted must be boolean');
+  }
+  if (methodName === 'rules.test') {
+    assert.equal(typeof env.facts.canonical_host, 'string', 'rules.test facts.canonical_host must be string');
+    assert.equal(typeof env.facts.fail_closed, 'boolean', 'rules.test facts.fail_closed must be boolean');
+    assert.ok(Array.isArray(env.facts.fallback_candidates), 'rules.test facts.fallback_candidates must be array');
+  }
+  if (methodName === 'network.recover') {
+    assert.equal(typeof env.facts.reason, 'string', 'network.recover facts.reason must be string');
+    assert.equal(typeof env.facts.cleared_sessions, 'number', 'network.recover facts.cleared_sessions must be number');
+    assert.equal(typeof env.facts.cleared_dns_entries, 'number', 'network.recover facts.cleared_dns_entries must be number');
+    assert.equal(typeof env.facts.reset_circuits, 'number', 'network.recover facts.reset_circuits must be number');
+    assert.equal(typeof env.facts.cleared_failed_nodes, 'number', 'network.recover facts.cleared_failed_nodes must be number');
+    assert.equal(typeof env.facts.tracked_nodes, 'number', 'network.recover facts.tracked_nodes must be number');
+    assert.ok(Array.isArray(env.facts.node_health), 'network.recover facts.node_health must be array');
+  }
 }
 
 const CHROME_CANDIDATES = [

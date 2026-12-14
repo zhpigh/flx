@@ -228,6 +228,9 @@
       activeTabMeshPeer: null,
       liquidStatus: null,
       liquidRoute: null,
+      siteRuleTest: null,
+      siteRuleTarget: '',
+      recoverReport: null,
       pairMeta: null,
       lastEnvelope: null,
       activePopover: null,
@@ -354,6 +357,8 @@
         amp: state.activeTabMeshPeer,
         ls: state.liquidStatus ? (state.liquidStatus.share_egress + ':' + state.liquidStatus.end_state_truth) : null,
         lr: state.liquidRoute,
+        srt: state.siteRuleTarget,
+        rr: state.recoverReport ? state.recoverReport.state_version : null,
         pm: state.pairMeta ? state.pairMeta.token_fingerprint_sha256 : null,
         ft: computeFooterText(),
         ns: state.nodes.map(function (n) { return n.name + ':' + n.rttMs; })
@@ -464,6 +469,13 @@
           '</div>';
       }
 
+      var siteRuleBtnHtml = !isLite
+        ? '<button type="button" class="ext-heal-btn" data-action="open-site-rule" title="' + escapeHtml(tr('siteRule.popoverTitle')) + '">' +
+            Icons.svgMarkup('sliders', 12) +
+            '<span>' + escapeHtml(tr('siteRule.btn')) + '</span>' +
+          '</button>'
+        : '';
+
       var healBtnHtml = !isLite
         ? '<button type="button" class="ext-heal-btn" data-action="run-site-heal" title="' + escapeHtml(tr('heal.btnTitle')) + '">' +
             Icons.svgMarkup('heal', 13) +
@@ -475,10 +487,10 @@
         ? '<button type="button" class="ext-trigger-chip" data-action="open-tab-exit">' +
             '<span class="ext-trigger-chip-text">' + escapeHtml(tabExitLabel) + '</span>' +
             Icons.svgMarkup('chevronDown', 14) +
-          '</button>' + healBtnHtml
+          '</button>' + siteRuleBtnHtml + healBtnHtml
         : '<span class="ext-row-text mono tech-ltr" data-tech-field="1" dir="ltr">' +
             escapeHtml(state.activeTabHost) +
-          '</span>' + healBtnHtml;
+          '</span>' + siteRuleBtnHtml + healBtnHtml;
 
       var tabRowLabel = state.firefoxTabRouting && !isLite
         ? tr('row.tabExit')
@@ -624,6 +636,11 @@
           '</div>' +
           '<div class="ext-utility-group">' +
             preemptHtml +
+            (!isLite
+              ? '<button type="button" class="ext-icon-btn" data-action="hot-recover" aria-label="' + escapeHtml(tr('recover.btnTitle')) + '" title="' + escapeHtml(tr('recover.btnTitle')) + '">' +
+                  Icons.svgMarkup('refresh', 15) +
+                '</button>'
+              : '') +
             '<button type="button" class="ext-icon-btn" data-action="open-lang" aria-label="' + escapeHtml(tr('lang.label')) + '">' +
               Icons.svgMarkup('languages', 16) +
             '</button>' +
@@ -680,6 +697,8 @@
         mp: state.meshPeers.length,
         sp: state.standaloneProxy,
         pm: state.pairMeta,
+        st: state.siteRuleTest,
+        srt: state.siteRuleTarget,
         cm: state.connectionMode
       });
       if (sig === lastPopoverSignature) {
@@ -916,6 +935,54 @@
               '</button>' +
             '</div>';
         }
+      } else if (state.activePopover === 'site-rule') {
+        title = tr('siteRule.popoverTitle');
+        var quickTargets = [
+          { outbound: 'auto:US', label: tr('siteRule.us') },
+          { outbound: 'auto:JP', label: tr('siteRule.jp') },
+          { outbound: 'auto:HK', label: tr('siteRule.hk') },
+          { outbound: 'direct', label: tr('siteRule.direct') }
+        ];
+        var qBtns = '';
+        var qi;
+        for (qi = 0; qi < quickTargets.length; qi += 1) {
+          var qt = quickTargets[qi];
+          var isCur = state.siteRuleTarget === qt.outbound ? ' is-active' : '';
+          qBtns +=
+            '<button type="button" class="ext-quick-rule-btn' + isCur + '" data-action="quick-site-rule" data-outbound="' + escapeHtml(qt.outbound) + '">' +
+              escapeHtml(qt.label) +
+            '</button>';
+        }
+        var testCardHtml = '';
+        if (state.siteRuleTest) {
+          var rt = state.siteRuleTest;
+          var rtTone = rt.fail_closed ? ' is-amber' : ' is-success';
+          testCardHtml =
+            '<div class="ext-pair-card" data-role="ext-rule-test-card">' +
+              '<div class="ext-pair-meta-row">' +
+                '<span class="ext-row-label">' + escapeHtml(tr('siteRule.matched')) + '</span>' +
+                '<span class="ext-truth-pill' + rtTone + '" data-role="ext-rule-policy">' + escapeHtml(rt.fail_closed ? tr('siteRule.failClosed') : (rt.target_policy || 'direct')) + '</span>' +
+              '</div>' +
+              '<div class="ext-pair-meta-row">' +
+                '<span class="ext-row-label">' + escapeHtml(tr('siteRule.resolved')) + '</span>' +
+                '<span class="mono tech-ltr" data-role="ext-rule-resolved" data-tech-field="1" dir="ltr">' + escapeHtml(rt.resolved_outbound || rt.target_policy || 'direct') + '</span>' +
+              '</div>' +
+            '</div>';
+        }
+        bodyHtml =
+          '<div class="ext-pair-panel" data-role="ext-site-rule-panel">' +
+            '<div class="ext-popover-hint">' + escapeHtml(tr('siteRule.hint')) + '</div>' +
+            '<div class="ext-pair-meta-row">' +
+              '<span class="ext-row-label">' + escapeHtml(tr('row.currentTab')) + '</span>' +
+              '<span class="mono tech-ltr" data-tech-field="1" dir="ltr">' + escapeHtml(state.activeTabHost) + '</span>' +
+            '</div>' +
+            '<div class="ext-quick-rule-grid">' + qBtns + '</div>' +
+            testCardHtml +
+            '<div class="ext-pair-actions">' +
+              '<button type="button" class="ext-pair-secondary" data-action="test-site-rule">' + escapeHtml(tr('siteRule.testBtn')) + '</button>' +
+              '<button type="button" class="ext-pair-secondary" data-action="hot-recover">' + Icons.svgMarkup('refresh', 13) + '<span>' + escapeHtml(tr('recover.btn')) + '</span></button>' +
+            '</div>' +
+          '</div>';
       }
 
       popoverEl.innerHTML =
@@ -1021,11 +1088,63 @@
     function runSiteHeal(customTarget) {
       var targetHost = customTarget || (state.activeTabHost ? (state.activeTabHost.indexOf(':') !== -1 ? state.activeTabHost : state.activeTabHost + ':443') : 'github.com:443');
       return rpc.runHeal(targetHost, { reason: 'popup site self-heal' }, activeLocale()).then(function (env) {
-        state.lastEnvelope = env;
+        state.lastEnvelope = redactEnvelopeForState(env);
         if (env.ok && env.facts && env.facts.report) {
           state.healReport = env.facts.report;
         }
         renderMain();
+        return env;
+      });
+    }
+
+    function testActiveSiteRule(customTarget) {
+      if (state.connectionMode === 'lite') {
+        state.siteRuleTest = null;
+        renderPopover();
+        return Promise.resolve(null);
+      }
+      var target = customTarget || ('https://' + (state.activeTabHost || 'github.com'));
+      return rpc.testRule(target, null, activeLocale()).then(function (env) {
+        state.lastEnvelope = redactEnvelopeForState(env);
+        if (env.ok && env.facts) {
+          state.siteRuleTest = env.facts;
+          state.siteRuleTarget = env.facts.target_policy || '';
+        }
+        renderAll();
+        return env;
+      });
+    }
+
+    function setQuickSiteRule(outbound, customHost) {
+      if (state.connectionMode === 'lite') {
+        return Promise.resolve(null);
+      }
+      var host = String(customHost || state.activeTabHost || 'github.com').trim();
+      var targetOutbound = String(outbound || 'direct').trim();
+      return rpc.setDomainRule(host, targetOutbound, {
+        reason: 'browser extension 1s quick rule'
+      }, activeLocale()).then(function (env) {
+        state.lastEnvelope = redactEnvelopeForState(env);
+        if (env.ok) {
+          state.siteRuleTarget = targetOutbound;
+          return testActiveSiteRule('https://' + host).then(function () { return env; });
+        }
+        renderAll();
+        return env;
+      });
+    }
+
+    function runNetworkRecover(reason) {
+      if (state.connectionMode === 'lite') {
+        return Promise.resolve(null);
+      }
+      var r = String(reason || 'manual').trim() || 'manual';
+      return rpc.recoverNetwork(r, activeLocale()).then(function (env) {
+        state.lastEnvelope = redactEnvelopeForState(env);
+        if (env.ok && env.facts) {
+          state.recoverReport = env.facts;
+        }
+        renderAll();
         return env;
       });
     }
@@ -1230,6 +1349,16 @@
           renderPopover();
           return;
         }
+        if (act === 'open-site-rule') {
+          state.activePopover = 'site-rule';
+          renderPopover();
+          testActiveSiteRule();
+          return;
+        }
+        if (act === 'hot-recover') {
+          runNetworkRecover('manual');
+          return;
+        }
         if (act === 'run-site-heal') {
           runSiteHeal();
           return;
@@ -1313,6 +1442,18 @@
         }
         if (act === 'copy-pair') {
           copyEphemeralPairUri();
+          return;
+        }
+        if (act === 'quick-site-rule') {
+          setQuickSiteRule(btn.getAttribute('data-outbound'));
+          return;
+        }
+        if (act === 'test-site-rule') {
+          testActiveSiteRule();
+          return;
+        }
+        if (act === 'hot-recover') {
+          runNetworkRecover('manual');
           return;
         }
         if (act === 'reconnect') {
@@ -1401,6 +1542,10 @@
         state.activePopover = 'pair';
         renderPopover();
       },
+      openSiteRulePopover: function () {
+        state.activePopover = 'site-rule';
+        renderPopover();
+      },
       closePopover: function () {
         var wasPair = state.activePopover === 'pair';
         state.activePopover = null;
@@ -1411,6 +1556,9 @@
         }
       },
       runSiteHeal: runSiteHeal,
+      testActiveSiteRule: testActiveSiteRule,
+      setQuickSiteRule: setQuickSiteRule,
+      runNetworkRecover: runNetworkRecover,
       probeLiquidRoute: probeLiquidRoute,
       createPairCode: createPairCode,
       clearPairCode: clearPairCode,

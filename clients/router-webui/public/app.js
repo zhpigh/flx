@@ -35,6 +35,7 @@
     search: '<circle cx="10.8" cy="10.8" r="6.3" /><path d="M15.6 15.6L20 20" />',
     close: '<path d="M6.5 6.5l11 11M17.5 6.5l-11 11" />',
     undo: '<path d="M9 7H4.5v4.5" /><path d="M4.8 11.2a7.2 7.2 0 1 1 1.5 6.3" />',
+    refresh: '<path d="M19 7v4.5h-4.5" /><path d="M18.6 11.5a7.2 7.2 0 1 0-1.6 6" />',
     qr: '<rect x="4" y="4" width="6" height="6" rx="1" /><rect x="14" y="4" width="6" height="6" rx="1" /><rect x="4" y="14" width="6" height="6" rx="1" /><path d="M14 14h2v2h-2zM18 14h2v2h-2zM14 18h2v2h-2zM18 18h2v2h-2z" />'
   };
 
@@ -251,6 +252,12 @@
       healTarget: 'api.anthropic.com:443',
       healReport: null,
       healEnvelope: null,
+      recoverReport: null,
+      userRules: [],
+      servicePacks: [],
+      regionGroups: [],
+      ruleTestInput: 'https://gemini.google.com/app',
+      ruleTestResult: null,
       meshStatus: { overall_truth: 'pending_verify', peer_count: 0, exposed_ports: [], subnet_routes: [], exit_node: null },
       meshPeers: [],
       liquidStatus: { local_node_id: 'local', share_egress: 'auto', paired_nodes_count: 0, verified_egress_count: 0, active_edges_count: 0, active_route_cache_count: 0, active_pins_count: 0, hysteresis_holds: 0, route_switches: 0, end_state_truth: 'unreachable' },
@@ -372,6 +379,10 @@
         dr: state.diagReport,
         ht: state.healTarget,
         hr: state.healReport,
+        rc: state.recoverReport,
+        ur: state.userRules.map(function (r) { return r.id + ':' + r.outbound + ':' + (r.enabled ? '1' : '0'); }),
+        rti: state.ruleTestInput,
+        rtr: state.ruleTestResult,
         ms: state.meshStatus,
         mp: state.meshPeers,
         lqs: state.liquidStatus,
@@ -484,6 +495,10 @@
             '<button type="button" class="btn-subtle" data-action="quick-heal">' +
               iconSvg('heal', 15) +
               '<span>' + esc(tr('heal.btn')) + '</span>' +
+            '</button>' +
+            '<button type="button" class="btn-subtle" data-action="hot-recover">' +
+              iconSvg('refresh', 15) +
+              '<span>' + esc(tr('recover.btn')) + '</span>' +
             '</button>' +
           '</div>' +
         '</section>' +
@@ -715,10 +730,29 @@
           (ladderHtml ? '<div class="hairline-list">' + ladderHtml + '</div>' : '');
       }
 
+      var recBarHtml = '';
+      if (state.recoverReport) {
+        var rr = state.recoverReport;
+        var totalReset = (rr.cleared_sessions || 0) + (rr.cleared_dns_entries || 0) + (rr.reset_circuits || 0) + (rr.cleared_failed_nodes || 0);
+        var recMsg = totalReset > 0 ? tr('recover.doneCount', { count: totalReset }) : tr('recover.done');
+        recBarHtml =
+          '<div class="diag-verdict-bar" data-role="recover-status-bar">' +
+            '<div class="pill-wrap">' +
+              '<span class="pill-success">' + esc(recMsg) + '</span>' +
+              tech('pill-neutral mono', rr.reason || 'manual') +
+            '</div>' +
+          '</div>';
+      }
+
       return (
         '<div class="section-head">' +
           '<h1 class="section-title">' + esc(tr('heal.panelTitle')) + '</h1>' +
+          '<button type="button" class="btn-subtle" data-action="hot-recover">' +
+            iconSvg('refresh', 14) +
+            '<span>' + esc(tr('recover.btn')) + '</span>' +
+          '</button>' +
         '</div>' +
+        recBarHtml +
         '<div class="inline-form">' +
           '<label class="field-group">' +
             '<span class="field-label">' + esc(tr('heal.targetLabel')) + '</span>' +
@@ -730,6 +764,60 @@
           '</button>' +
         '</div>' +
         healBodyHtml
+      );
+    }
+
+    function renderRulesPanel() {
+      var rt = state.ruleTestResult;
+      var verdictHtml = '';
+      if (rt) {
+        var verdictPill = rt.fail_closed
+          ? '<span class="pill-amber">' + esc(tr('rules.failClosed')) + '</span>'
+          : '<span class="pill-success">' + esc(tr('rules.verdict', { rule: rt.matched_rule || 'default', policy: rt.target_policy || 'direct' })) + '</span>';
+        verdictHtml =
+          '<div class="diag-verdict-bar" data-role="rule-test-verdict">' +
+            '<div class="pill-wrap">' +
+              verdictPill +
+              tech('pill-neutral mono', rt.canonical_host || '') +
+              (rt.resolved_outbound ? tech('pill-accent mono', rt.resolved_outbound) : '') +
+            '</div>' +
+          '</div>';
+      }
+
+      var rulesRows = '';
+      var ri;
+      if (state.userRules.length === 0) {
+        rulesRows = '<div class="hairline-row"><span class="row-sub">' + esc(tr('rules.empty')) + '</span></div>';
+      } else {
+        for (ri = 0; ri < state.userRules.length; ri += 1) {
+          var ur = state.userRules[ri];
+          rulesRows += hRow(
+            '<span class="status-dot' + (ur.enabled ? ' is-connected' : '') + '" aria-hidden="true"></span>',
+            '',
+            tech('mono', ur.condition_value || ur.id) + tech('pill-neutral mono', ur.condition_type || 'domain_suffix'),
+            '',
+            tech('pill-accent mono', ur.outbound || 'direct'),
+            'router-rule-row'
+          );
+        }
+      }
+
+      return (
+        '<div class="sub-divider">' +
+          '<div class="section-head">' +
+            '<h2 class="section-title">' + esc(tr('rules.panelTitle')) + '</h2>' +
+            '<span class="section-hint">' + esc(tr('rules.count', { count: state.userRules.length })) + '</span>' +
+          '</div>' +
+          '<div class="inline-form">' +
+            '<label class="field-group">' +
+              '<span class="field-label">' + esc(tr('rules.testLabel')) + '</span>' +
+              '<input type="text" class="text-input mono tech-ltr" data-tech-field="1" dir="ltr" id="router-rule-test-input" value="' + esc(state.ruleTestInput) + '" placeholder="https://gemini.google.com/app">' +
+            '</label>' +
+            '<button type="button" class="btn-subtle" data-action="run-rule-test">' + esc(tr('rules.testBtn')) + '</button>' +
+          '</div>' +
+          verdictHtml +
+          '<div class="hairline-list">' + rulesRows + '</div>' +
+        '</div>'
       );
     }
 
@@ -781,6 +869,7 @@
 
       return (
         renderHealPanel() +
+        renderRulesPanel() +
         '<div class="sub-divider">' +
           '<div class="section-head">' +
             '<h2 class="section-title">' + esc(tr('route.title')) + '</h2>' +
@@ -1252,6 +1341,11 @@
         if (res.liquidStatusEnv && res.liquidStatusEnv.ok && res.liquidStatusEnv.facts && res.liquidStatusEnv.facts.liquid) {
           state.liquidStatus = res.liquidStatusEnv.facts.liquid;
         }
+        if (res.rulesEnv && res.rulesEnv.ok && res.rulesEnv.facts) {
+          if (Array.isArray(res.rulesEnv.facts.rules)) state.userRules = res.rulesEnv.facts.rules;
+          if (Array.isArray(res.rulesEnv.facts.service_packs)) state.servicePacks = res.rulesEnv.facts.service_packs;
+          if (Array.isArray(res.rulesEnv.facts.region_groups)) state.regionGroups = res.rulesEnv.facts.region_groups;
+        }
       }
       renderApp();
       return res;
@@ -1311,6 +1405,52 @@
         state.lastEnvelope = env;
         if (env.ok && env.facts && env.facts.report) {
           state.healReport = env.facts.report;
+        }
+        renderApp();
+        return env;
+      });
+    }
+
+    function runNetworkRecover(reason) {
+      var r = String(reason || 'manual').trim() || 'manual';
+      return rpc.call('network.recover', {
+        reason: r,
+        actor_kind: 'human',
+        actor_id: 'router-ui',
+        trust: 'trusted_user'
+      }, activeLocale()).then(function (env) {
+        state.lastEnvelope = redactEnvelopeForState(env);
+        if (env.ok && env.facts) {
+          state.recoverReport = env.facts;
+        }
+        renderApp();
+        return env;
+      });
+    }
+
+    function refreshRules() {
+      return rpc.call('rules.list', {}, activeLocale()).then(function (env) {
+        state.lastEnvelope = redactEnvelopeForState(env);
+        if (env.ok && env.facts) {
+          if (Array.isArray(env.facts.rules)) state.userRules = env.facts.rules;
+          if (Array.isArray(env.facts.service_packs)) state.servicePacks = env.facts.service_packs;
+          if (Array.isArray(env.facts.region_groups)) state.regionGroups = env.facts.region_groups;
+        }
+        renderApp();
+        return env;
+      });
+    }
+
+    function runRuleTest(target, appName) {
+      var tgt = String(target || state.ruleTestInput || '').trim();
+      if (!tgt) return Promise.resolve(null);
+      state.ruleTestInput = tgt;
+      var req = { target: tgt };
+      if (appName) req.app = appName;
+      return rpc.call('rules.test', req, activeLocale()).then(function (env) {
+        state.lastEnvelope = redactEnvelopeForState(env);
+        if (env.ok && env.facts) {
+          state.ruleTestResult = env.facts;
         }
         renderApp();
         return env;
@@ -1547,6 +1687,15 @@
           runHeal(hInp ? hInp.value : state.healTarget);
           return;
         }
+        if (act === 'hot-recover') {
+          runNetworkRecover('manual');
+          return;
+        }
+        if (act === 'run-rule-test') {
+          var rInp = document.getElementById('router-rule-test-input');
+          runRuleTest(rInp ? rInp.value : state.ruleTestInput);
+          return;
+        }
         if (act === 'toggle-subnet') {
           state.subnetRouterEnabled = !state.subnetRouterEnabled;
           renderApp();
@@ -1685,6 +1834,8 @@
           state.diagInput = t.value;
         } else if (t.id === 'router-heal-target') {
           state.healTarget = t.value;
+        } else if (t.id === 'router-rule-test-input') {
+          state.ruleTestInput = t.value;
         } else if (t.id === 'router-import-input') {
           state.importText = t.value;
         } else if (t.id === 'router-mesh-port') {
@@ -1781,6 +1932,9 @@
       },
       runDiagnose: runDiagnose,
       runHeal: runHeal,
+      runNetworkRecover: runNetworkRecover,
+      refreshRules: refreshRules,
+      runRuleTest: runRuleTest,
       refreshMesh: refreshMesh,
       runLiquidRoute: runLiquidRoute,
       setShareEgress: setShareEgress,
