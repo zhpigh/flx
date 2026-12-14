@@ -3,14 +3,16 @@ use std::sync::Arc;
 
 use flx_capture::{
     CaptureMode, InMemorySysProxyDriver, IpProtocol, KillSwitch, L3FastPathRouter, L3TunnelKind,
-    OsPlatform, OsSysProxyDriver, ProxyEndpoint, ProxySnapshot, ProxySnapshotFile, SysProxyDriver,
-    SysProxyManager, TunBackend, TunConfig, TunOpenOutcome, TunPacketError, TunPacketProcessor,
-    TunProcessAction, enable_commands_for_platform, open_tun_or_fallback, parse_l3_packet,
+    OsPlatform, ProxyEndpoint, ProxySnapshot, ProxySnapshotFile, SysProxyManager, TunBackend,
+    TunConfig, TunOpenOutcome, TunPacketError, TunPacketProcessor, TunProcessAction,
+    enable_commands_for_platform, open_tun_or_fallback, parse_l3_packet,
     parse_linux_gsettings_proxy, parse_linux_proc_status_net_admin, parse_macos_bypass_output,
     parse_macos_network_services, parse_macos_proxy_output, parse_windows_reg_proxy,
     probe_tun_capability, probe_tun_capability_with_inputs, restore_commands_for_platform,
     rfc1071_checksum, transport_checksum, verify_ipv4_header_checksum,
 };
+#[cfg(target_os = "macos")]
+use flx_capture::{OsSysProxyDriver, SysProxyDriver};
 use flx_core::{FakeIpPool, RouteRule, RoutingEngine, RoutingMode, RuleExpr};
 
 fn build_ipv4_tcp_packet(
