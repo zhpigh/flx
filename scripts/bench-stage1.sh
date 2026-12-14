@@ -10,12 +10,12 @@ export RUST_TEST_THREADS="${RUST_TEST_THREADS:-2}"
 #   2. Cold-start latency (10 runs each of --version and status --offline --json) < 100 ms
 #   3. Real daemon idle RSS < 25.0 MB + clean socket cleanup on SIGTERM
 
-echo "=== Building flxctl (--release) ==="
-cargo build --release -p flx-cli
+echo "=== Building flxctl (--profile release-cli) ==="
+cargo build --profile release-cli -p flx-cli --bin flxctl
 
-BIN="target/release/flxctl"
+BIN="target/release-cli/flxctl"
 if [[ ! -x "$BIN" ]]; then
-    echo "ERROR: release binary not found at $BIN" >&2
+    echo "ERROR: release-cli binary not found at $BIN" >&2
     exit 1
 fi
 

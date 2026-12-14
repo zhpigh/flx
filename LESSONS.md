@@ -115,3 +115,10 @@ A living ledger of hard-won operational and engineering lessons.
 - **Evidence**: Independent Wave 7 audit (`task_476538936273`); fixed in `crates/flx-mesh/src/{relay,replay}.rs` with regression tests in `wave7_security_hardening_e2e.rs` and `wave7_pairing_replay_e2e.rs`.
 - **Seen**: 1× (2026-12-14)
 - **Status**: Guarded by reflection/redirect & LRU replay regression tests
+
+### L-016: Keep `panic = "unwind"` in root `[profile.release]` to protect `flx-ffi` `catch_unwind`; isolate lean CLI `panic = "abort"` to `[profile.release-cli]`
+- **Rule**: Never set `panic = "abort"` inside `[profile.release]` in root `Cargo.toml`. Keep `panic = "unwind"` in `[profile.release]` so all `crates/flx-ffi` `extern "C"` `std::panic::catch_unwind` boundaries genuinely catch panics in Release mobile/desktop FFI builds; use the dedicated `[profile.release-cli]` (`inherits = "release"`, `panic = "abort"`) exclusively for standalone lean `flxctl` single-binary artifacts (`scripts/bench-stage1.sh`, `scripts/e2e-live-stack.sh`, `packaging/relay/Dockerfile`).
+- **Reason**: Setting `panic = "abort"` on `[profile.release]` silently turns every `std::panic::catch_unwind` in `flx-ffi` into an immediate host-app `SIGABRT` crash on iOS/Android/macOS/Windows/Linux FFI consumers, defeating the FFI safety boundary.
+- **Evidence**: Five-Suite RSI #05 remediation (Wave 8A); root `Cargo.toml`, `scripts/check-architecture.sh` static guard + `--selftest`, `scripts/test-ffi-c-harness.sh` Release staticlib harness, `scripts/bench-stage1.sh`, `scripts/e2e-live-stack.sh`, `packaging/relay/Dockerfile`.
+- **Seen**: 1× (2026-12-14)
+- **Status**: Promoted -> `scripts/check-architecture.sh` (automated `[profile.release]` guard + `--selftest`)

@@ -43,10 +43,12 @@ flxctl --socket /tmp/flx.sock --token-file /tmp/flx.token import ./profile.conf 
 flxctl --socket /tmp/flx.sock --token-file /tmp/flx.token diagnose https://example.com --json
 flxctl --socket /tmp/flx.sock --token-file /tmp/flx.token heal 127.0.0.1:443 --timeout-ms 1500 --json
 
-# Inspect zero-config universal Mesh or expose an authenticated local port
+# Inspect zero-config universal Mesh, Liquid Mesh cascading egress, or expose an authenticated local port
 flxctl --socket /tmp/flx.sock --token-file /tmp/flx.token mesh status --json
 flxctl --socket /tmp/flx.sock --token-file /tmp/flx.token mesh peers --json
 flxctl --socket /tmp/flx.sock --token-file /tmp/flx.token mesh expose 17322 --peer flx://peer/<hex> --label mgo-rpc --json
+flxctl --socket /tmp/flx.sock --token-file /tmp/flx.token liquid status --json
+flxctl --socket /tmp/flx.sock --token-file /tmp/flx.token liquid route github.com --qos ControlTunnel --json
 
 # Run zero-storage pure-ciphertext self-hosted Relay & one-time pairing URIs (`flx://pair?...`)
 flxctl relay --listen 127.0.0.1:0 --resume-grace-secs 30 --json
@@ -81,7 +83,7 @@ Configure your MCP client to spawn `flxctl mcp` over stdio (optionally with `--s
 }
 ```
 
-### Exposed MCP Tools (14)
+### Exposed MCP Tools (16)
 
 | Tool | Purpose |
 |------|---------|
@@ -99,3 +101,5 @@ Configure your MCP client to spawn `flxctl mcp` over stdio (optionally with `--s
 | `flx_mesh_peers` | List discovered/configured Mesh peers with virtual IP, provider, verified link truth, and RTT |
 | `flx_mesh_expose` | Expose a whitelisted local port on `flx-mesh` (enforces default-deny `PortExposureAcl` and blocks `UntrustedExternal`) |
 | `flx_intent_connect` | Map an AI intent request (region, capability, QoS, medium, PQ-hybrid KEX, TTL) onto a safe isolated proxy or ephemeral lease |
+| `flx_liquid_status` | Inspect Liquid Mesh trust-circle status, `share_egress` sovereignty policy, verified egress count, active pins, and hysteresis counters |
+| `flx_liquid_route` | Solve optimal per-destination QoS-aware route across local direct, paired single/multi-hop peer cascades (`<= 3` hops), and legacy upstream proxies |

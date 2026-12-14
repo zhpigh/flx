@@ -59,4 +59,4 @@ e2e-live:
     bash scripts/e2e-live-stack.sh
 
 build-release:
-    cargo build --release -p flx-cli
+    cargo build --profile release-cli -p flx-cli --bin flxctl

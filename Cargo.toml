@@ -62,4 +62,11 @@ opt-level = "z"
 lto = true
 codegen-units = 1
 strip = true
+# RSI #05 / L-016: Keep `panic = "unwind"` in `[profile.release]` so `flx-ffi`
+# `extern "C"` `std::panic::catch_unwind` guards actually catch panics in Release builds.
+panic = "unwind"
+
+# Dedicated lean single-binary CLI profile (strictly <= 2.50 MB target / <= 4.00 MB redline).
+[profile.release-cli]
+inherits = "release"
 panic = "abort"

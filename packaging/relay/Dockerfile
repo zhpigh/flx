@@ -17,8 +17,8 @@ COPY . .
 
 RUN rustup target add "${TARGET_TRIPLE}" && \
     RUSTFLAGS="-C target-feature=+crt-static -C link-arg=-s" \
-    cargo build --release --locked --target "${TARGET_TRIPLE}" -p flx-cli && \
-    install -Dm0755 "target/${TARGET_TRIPLE}/release/flxctl" /out/flxctl && \
+    cargo build --profile release-cli --locked --target "${TARGET_TRIPLE}" -p flx-cli --bin flxctl && \
+    install -Dm0755 "target/${TARGET_TRIPLE}/release-cli/flxctl" /out/flxctl && \
     mkdir -p /out/etc/ssl/certs && \
     cp /etc/ssl/certs/ca-certificates.crt /out/etc/ssl/certs/ca-certificates.crt
 

@@ -12,15 +12,18 @@ run_check() {
     local metadata_json="$1"
     local crates_dir="$2"
     local max_lines="$3"
+    local root_cargo_toml="${4:-Cargo.toml}"
 
-    python3 - "$metadata_json" "$crates_dir" "$max_lines" <<'PY'
+    python3 - "$metadata_json" "$crates_dir" "$max_lines" "$root_cargo_toml" <<'PY'
 import json
+import re
 import sys
 from pathlib import Path
 
 metadata_raw = sys.argv[1]
 crates_dir = Path(sys.argv[2])
 max_lines = int(sys.argv[3])
+root_cargo_toml = Path(sys.argv[4])
 
 ALLOWED_DAG = {
     "flx-i18n": set(),
@@ -75,6 +78,26 @@ if crates_dir.exists():
                 f"Line-cap violation: {rs_file} has {line_count} lines (max {max_lines})"
             )
 
+# 3. RSI #05 / L-016: Guard root Cargo.toml `[profile.release]` against `panic = "abort"`
+#    so `flx-ffi` `extern "C"` `catch_unwind` boundaries always remain effective in Release.
+if root_cargo_toml.exists():
+    in_release_section = False
+    for lineno, raw_line in enumerate(root_cargo_toml.read_text(encoding="utf-8").splitlines(), 1):
+        line = raw_line.split("#", 1)[0].strip()
+        if not line:
+            continue
+        if line.startswith("[") and line.endswith("]"):
+            section = line[1:-1].strip()
+            in_release_section = section == "profile.release"
+            continue
+        if in_release_section and re.match(r'^panic\s*=\s*["\']abort["\']$', line):
+            errors.append(
+                f"RSI #05 / L-016 violation: {root_cargo_toml}:{lineno} sets `panic = \"abort\"` "
+                f"inside `[profile.release]` (breaks `flx-ffi` `catch_unwind`; use `[profile.release-cli]` for lean CLI binaries)"
+            )
+else:
+    errors.append(f"Missing root Cargo.toml at {root_cargo_toml}")
+
 if errors:
     for err in errors:
         print(f"FAIL: {err}", file=sys.stderr)
@@ -110,7 +133,16 @@ run_selftest() {
     }'
     mkdir -p "$tmpdir/good/src"
     printf 'fn ok() {}\n' > "$tmpdir/good/src/lib.rs"
-    run_check "$valid_meta" "$tmpdir/good" "$MAX_LINES" >/dev/null
+    cat > "$tmpdir/good_Cargo.toml" <<'TOML'
+[profile.release]
+opt-level = "z"
+panic = "unwind"
+
+[profile.release-cli]
+inherits = "release"
+panic = "abort"
+TOML
+    run_check "$valid_meta" "$tmpdir/good" "$MAX_LINES" "$tmpdir/good_Cargo.toml" >/dev/null
 
     # Invalid DAG fixture 1: flx-core -> flx-daemon (reverse dependency)
     local bad_dag_meta='{
@@ -121,7 +153,7 @@ run_selftest() {
         {"id": "id-daemon", "name": "flx-daemon", "dependencies": [{"name": "flx-core"}]}
       ]
     }'
-    if run_check "$bad_dag_meta" "$tmpdir/good" "$MAX_LINES" >/dev/null 2>&1; then
+    if run_check "$bad_dag_meta" "$tmpdir/good" "$MAX_LINES" "$tmpdir/good_Cargo.toml" >/dev/null 2>&1; then
         echo "FAIL selftest: reverse DAG violation (flx-core -> flx-daemon) was NOT caught" >&2
         exit 1
     fi
@@ -136,7 +168,7 @@ run_selftest() {
         {"id": "id-capture", "name": "flx-capture", "dependencies": [{"name": "flx-proto"}]}
       ]
     }'
-    if run_check "$bad_proto_dag" "$tmpdir/good" "$MAX_LINES" >/dev/null 2>&1; then
+    if run_check "$bad_proto_dag" "$tmpdir/good" "$MAX_LINES" "$tmpdir/good_Cargo.toml" >/dev/null 2>&1; then
         echo "FAIL selftest: reverse DAG violation (flx-proto -> flx-capture) was NOT caught" >&2
         exit 1
     fi
@@ -151,7 +183,7 @@ run_selftest() {
         {"id": "id-heal", "name": "flx-heal", "dependencies": [{"name": "flx-core"}]}
       ]
     }'
-    if run_check "$bad_mesh_dag" "$tmpdir/good" "$MAX_LINES" >/dev/null 2>&1; then
+    if run_check "$bad_mesh_dag" "$tmpdir/good" "$MAX_LINES" "$tmpdir/good_Cargo.toml" >/dev/null 2>&1; then
         echo "FAIL selftest: reverse DAG violation (flx-mesh -> flx-heal) was NOT caught" >&2
         exit 1
     fi
@@ -166,7 +198,7 @@ run_selftest() {
         {"id": "id-ffi", "name": "flx-ffi", "dependencies": [{"name": "flx-core"}]}
       ]
     }'
-    if run_check "$bad_ffi_dag" "$tmpdir/good" "$MAX_LINES" >/dev/null 2>&1; then
+    if run_check "$bad_ffi_dag" "$tmpdir/good" "$MAX_LINES" "$tmpdir/good_Cargo.toml" >/dev/null 2>&1; then
         echo "FAIL selftest: reverse DAG violation (flx-cli -> flx-ffi) was NOT caught" >&2
         exit 1
     fi
@@ -174,12 +206,23 @@ run_selftest() {
     # Invalid line-cap fixture: 401 lines
     mkdir -p "$tmpdir/long/src"
     python3 -c 'print("\n".join(f"// line {i}" for i in range(401)))' > "$tmpdir/long/src/lib.rs"
-    if run_check "$valid_meta" "$tmpdir/long" "$MAX_LINES" >/dev/null 2>&1; then
+    if run_check "$valid_meta" "$tmpdir/long" "$MAX_LINES" "$tmpdir/good_Cargo.toml" >/dev/null 2>&1; then
         echo "FAIL selftest: 401-line file violation was NOT caught" >&2
         exit 1
     fi
 
-    echo "PASS check-architecture.sh --selftest (9-crate DAG, flx-mesh/flx-heal/flx-ffi reverse-dep & 401-line guard verified)"
+    # Invalid RSI #05 fixture: [profile.release] with panic = "abort"
+    cat > "$tmpdir/bad_release_Cargo.toml" <<'TOML'
+[profile.release]
+opt-level = "z"
+panic = "abort"
+TOML
+    if run_check "$valid_meta" "$tmpdir/good" "$MAX_LINES" "$tmpdir/bad_release_Cargo.toml" >/dev/null 2>&1; then
+        echo "FAIL selftest: [profile.release] panic = \"abort\" violation was NOT caught" >&2
+        exit 1
+    fi
+
+    echo "PASS check-architecture.sh --selftest (9-crate DAG, flx-mesh/flx-heal/flx-ffi reverse-dep, 401-line & RSI #05 profile.release panic=unwind guard verified)"
 }
 
 if [[ "${1:-}" == "--selftest" ]]; then
@@ -188,4 +231,4 @@ if [[ "${1:-}" == "--selftest" ]]; then
 fi
 
 METADATA_JSON="$(cargo metadata --format-version 1 --no-deps)"
-run_check "$METADATA_JSON" "crates" "$MAX_LINES"
+run_check "$METADATA_JSON" "crates" "$MAX_LINES" "Cargo.toml"

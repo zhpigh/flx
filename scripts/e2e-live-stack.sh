@@ -4,25 +4,26 @@ set -euo pipefail
 export CARGO_BUILD_JOBS="${CARGO_BUILD_JOBS:-2}"
 export RUST_TEST_THREADS="${RUST_TEST_THREADS:-2}"
 
-# Full-stack live E2E verification against a real Release flxctl binary & running daemon (0 mocks).
-# Covers 10 end-to-end chains:
+# Full-stack live E2E verification against a real release-cli flxctl binary & running daemon (0 mocks).
+# Covers 11 end-to-end chains:
 #   1. status --json (two-layer envelope, monotonic state_version, 6 themes, >=200 locales, mixed_listen) + read-only sysproxy status
 #   2. import (Clash YAML, Shadowrocket .conf, Surge .conf, wg-quick .conf, legacy weak-crypto warning, standard URI)
 #   3. Live Mixed inbound HTTP CONNECT + SOCKS5 bidirectional data roundtrip against local echo server
 #   4. AI isolated_proxy create -> live traffic roundtrip -> revoke -> verify port closed
-#   5. AI 2PC Dead-Man's Switch auto-rollback + UntrustedExternal taint rejection (mode.set, killswitch.set, heal.run)
+#   5. AI 2PC Dead-Man's Switch auto-rollback + UntrustedExternal taint rejection (mode.set, killswitch.set, heal.run, liquid.policy)
 #   6. flxctl heal & flxctl mesh status/peers real end-state truth
-#   7. flxctl mcp real stdio subprocess (initialize + 14 tools/list + tools/call)
-#   8. scripts/test-ffi-c-harness.sh real C11 static link & execution
-#   9. SIGTERM graceful daemon shutdown -> socket & token cleanup, 0 leftover processes
-#  10. Live Release flxctl relay --listen 127.0.0.1:0 -> flxctl pair create/inspect -> SIGTERM graceful shutdown (0 leftover processes)
+#   7. flxctl mcp real stdio subprocess (initialize + 16 tools/list + tools/call)
+#   8. scripts/test-ffi-c-harness.sh real C11 Release static link & execution (panic=unwind)
+#   9. Live Liquid Mesh: flxctl liquid status --json + flxctl liquid route github.com --qos ControlTunnel --json
+#  10. SIGTERM graceful daemon shutdown -> socket & token cleanup, 0 leftover processes
+#  11. Live release-cli flxctl relay --listen 127.0.0.1:0 -> flxctl pair create/inspect -> SIGTERM graceful shutdown (0 leftover processes)
 
-echo "=== [Wave 7 Live E2E] Building Release flxctl ==="
-cargo build --release -p flx-cli
+echo "=== [Wave 8A Live E2E] Building release-cli flxctl ==="
+cargo build --profile release-cli -p flx-cli --bin flxctl
 
-BIN="target/release/flxctl"
+BIN="target/release-cli/flxctl"
 if [[ ! -x "$BIN" ]]; then
-    echo "ERROR: release binary missing at $BIN" >&2
+    echo "ERROR: release-cli binary missing at $BIN" >&2
     exit 1
 fi
 
@@ -254,7 +255,7 @@ try:
         sp = run_cli(sock_path, tok_path, ["sysproxy", "status"])
         assert sp["ok"] is True and sp["facts"]["managed_active"] is False
         print(
-            f"[Check 1/10] status --json + read-only sysproxy PASS "
+            f"[Check 1/11] status --json + read-only sysproxy PASS "
             f"(v={v0}, themes=6, locales={st['facts']['supported_locales_count']}, mixed={mixed_listen})"
         )
 
@@ -332,12 +333,12 @@ try:
             "URI-VLESS-Edge",
         ]:
             assert expected in node_names, f"missing imported node {expected} in {node_names}"
-        print(f"[Check 2/10] import 6 formats (Clash/SR/Surge/wg-quick/legacy-warn/URI) PASS (nodes={len(node_names)})")
+        print(f"[Check 2/11] import 6 formats (Clash/SR/Surge/wg-quick/legacy-warn/URI) PASS (nodes={len(node_names)})")
 
         # --- Check 3: Live Mixed inbound HTTP CONNECT + SOCKS5 roundtrip ---
         http_connect_echo(mixed_host, mixed_port, echo.port, b"wave6a-live-http-connect-echo!")
         socks5_echo(mixed_host, mixed_port, echo.port, b"wave6a-live-socks5-echo-payload!")
-        print(f"[Check 3/10] Live Mixed inbound HTTP CONNECT + SOCKS5 roundtrip PASS (mixed={mixed_listen} -> echo={echo.port})")
+        print(f"[Check 3/11] Live Mixed inbound HTTP CONNECT + SOCKS5 roundtrip PASS (mixed={mixed_listen} -> echo={echo.port})")
 
         # --- Check 4: AI isolated_proxy create -> live traffic -> revoke -> verify closed ---
         iso = run_cli(
@@ -360,7 +361,7 @@ try:
         except OSError:
             closed_ok = True
         assert closed_ok, f"isolated proxy {iso_addr} remained open after revoke"
-        print(f"[Check 4/10] AI isolated_proxy live traffic + revoke close verify PASS ({proxy_id} @ {iso_addr})")
+        print(f"[Check 4/11] AI isolated_proxy live traffic + revoke close verify PASS ({proxy_id} @ {iso_addr})")
 
         # --- Check 5: AI 2PC Dead-Man's Switch auto-rollback + UntrustedExternal taint rejection ---
         propose = run_cli(sock_path, tok_path, ["mode", "global", "--actor", "ai"])
@@ -376,10 +377,11 @@ try:
             ("mode.set", {"mode": "global", "actor_kind": "ai", "actor_id": "ext", "trust": "untrusted_external"}),
             ("killswitch.set", {"armed": False, "actor_kind": "ai", "actor_id": "ext", "trust": "untrusted_external"}),
             ("heal.run", {"target": f"127.0.0.1:{echo.port}", "actor_kind": "ai", "actor_id": "ext", "trust": "untrusted_external"}),
+            ("liquid.policy", {"share_egress": "off", "actor_kind": "ai", "actor_id": "ext", "trust": "untrusted_external"}),
         ]:
             res = uds_rpc(sock_path, token, method, params)
             assert res["code"] == "UNAUTHORIZED", f"expected UNAUTHORIZED for untrusted {method}, got {res}"
-        print(f"[Check 5/10] AI 2PC Dead-Man's Switch rollback ({tx_id}) + UntrustedExternal taint guard PASS")
+        print(f"[Check 5/11] AI 2PC Dead-Man's Switch rollback ({tx_id}) + UntrustedExternal taint guard PASS")
 
         # --- Check 6: flxctl heal & flxctl mesh status/peers ---
         heal_env = run_cli(sock_path, tok_path, ["heal", f"127.0.0.1:{echo.port}"])
@@ -393,11 +395,11 @@ try:
         mesh_peers = run_cli(sock_path, tok_path, ["mesh", "peers"])
         assert mesh_peers["ok"] is True
         print(
-            f"[Check 6/10] flxctl heal + mesh status/peers PASS "
+            f"[Check 6/11] flxctl heal + mesh status/peers PASS "
             f"(mesh_vip={mesh_obj['local_virtual_ip']}, node_id={mesh_obj['local_node_id'][:12]}..., truth={mesh_obj['overall_truth']})"
         )
 
-        # --- Check 7: flxctl mcp real stdio subprocess (14 tools) ---
+        # --- Check 7: flxctl mcp real stdio subprocess (16 tools) ---
         mcp_proc = subprocess.Popen(
             [
                 str(bin_path),
@@ -425,7 +427,7 @@ try:
             assert "serverInfo" in init_resp["result"]
             list_resp = mcp_call({"jsonrpc": "2.0", "id": 2, "method": "tools/list", "params": {}})
             tools = list_resp["result"]["tools"]
-            assert len(tools) == 14, f"expected 14 MCP tools, got {len(tools)}"
+            assert len(tools) == 16, f"expected 16 MCP tools, got {len(tools)}"
             call_resp = mcp_call({
                 "jsonrpc": "2.0",
                 "id": 3,
@@ -433,7 +435,15 @@ try:
                 "params": {"name": "flx_status", "arguments": {}},
             })
             assert call_resp["result"].get("isError") is not True
-            print(f"[Check 7/10] flxctl mcp real stdio subprocess PASS (tools={len(tools)})")
+            liq_mcp = mcp_call({
+                "jsonrpc": "2.0",
+                "id": 4,
+                "method": "tools/call",
+                "params": {"name": "flx_liquid_route", "arguments": {"target": "github.com", "qos_class": "ControlTunnel"}},
+            })
+            assert liq_mcp["result"].get("isError") is not True
+            assert liq_mcp["result"]["structuredContent"]["facts"]["decision"]["qos_class"] == "control_tunnel"
+            print(f"[Check 7/11] flxctl mcp real stdio subprocess PASS (tools={len(tools)})")
         finally:
             if mcp_proc.stdin:
                 mcp_proc.stdin.close()
@@ -452,7 +462,27 @@ try:
             text=True,
         )
         assert ffi.returncode == 0, f"FFI C11 harness failed:\n{ffi.stdout}\n{ffi.stderr}"
-        print("[Check 8/10] scripts/test-ffi-c-harness.sh real C11 static link & run PASS")
+        print("[Check 8/11] scripts/test-ffi-c-harness.sh real C11 Release static link & run PASS")
+
+        # --- Check 9: Live Liquid Mesh CLI status + route (two-layer envelope verification) ---
+        liq_st = run_cli(sock_path, tok_path, ["liquid", "status"])
+        assert liq_st["ok"] is True and liq_st["code"] == "OK"
+        assert "active_locale" in liq_st and "message_key" in liq_st and "message" in liq_st
+        assert liq_st["facts"]["liquid"]["end_state_truth"] == "verified"
+        assert liq_st["facts"]["liquid"]["share_egress"] == "auto"
+
+        liq_rt = run_cli(sock_path, tok_path, ["liquid", "route", "github.com", "--qos", "ControlTunnel"])
+        assert liq_rt["ok"] is True and liq_rt["code"] == "OK"
+        assert "active_locale" in liq_rt and "message_key" in liq_rt and "message" in liq_rt
+        dec = liq_rt["facts"]["decision"]
+        assert dec["target"] == "github.com"
+        assert dec["qos_class"] == "control_tunnel"
+        assert dec["selected_kind"] == "local_direct"
+        assert dec["end_state_truth"] == "verified"
+        assert isinstance(dec["alternatives_considered"], list)
+        print(
+            f"[Check 9/11] Live Liquid Mesh status + route (github.com ControlTunnel -> {dec['selected_kind']}) PASS"
+        )
 
     finally:
         # --- Check 9: SIGTERM graceful shutdown -> socket/token cleanup + 0 leftover processes ---
@@ -473,7 +503,7 @@ try:
         raise AssertionError(f"daemon process {pid} still alive after SIGTERM")
     except ProcessLookupError:
         pass
-    print("[Check 9/10] SIGTERM graceful shutdown + socket/token cleanup + 0 leftover processes PASS")
+    print("[Check 10/11] SIGTERM graceful shutdown + socket/token cleanup + 0 leftover processes PASS")
 
     # --- Check 10: Live Release flxctl relay + flxctl pair create/inspect + SIGTERM graceful exit ---
     relay_proc = subprocess.Popen(
@@ -539,10 +569,10 @@ try:
         raise AssertionError(f"flxctl relay process {relay_pid} still alive after SIGTERM")
     except ProcessLookupError:
         pass
-    print(f"[Check 10/10] Live Release flxctl relay ({relay_addr}) + pair create/inspect + SIGTERM 0-leftover PASS")
+    print(f"[Check 11/11] Live release-cli flxctl relay ({relay_addr}) + pair create/inspect + SIGTERM 0-leftover PASS")
 finally:
     echo.close()
-print("✅ All 10 Wave 7 live full-stack E2E checks PASSED (0 mocks).")
+print("✅ All 11 Wave 8A live full-stack E2E checks PASSED (0 mocks).")
 PY
 PY_PID=$!
 wait "$PY_PID"

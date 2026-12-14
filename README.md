@@ -13,7 +13,7 @@
 Traditional VPN clients wrap copyleft cores in heavy desktop shells and assume only humans click buttons. `flx` is a clean-room **Apache-2.0** Rust single core (`unsafe_code = "forbid"` across all 8 core/data/mesh/heal/control/CLI crates, with a thin panic-safe `flx-ffi` C11 ABI library) featuring:
 
 - **100% Backward-Compatible Config Importers & Weak-Crypto Guard (`flx-core::config`)**: Lossless import of Share URIs, Base64 subscriptions, Clash YAML, Sing-box JSON, **Shadowrocket & Surge `.conf`** (`[General]`, `[Proxy]`, `[Proxy Group]`, `[Rule]`), **WireGuard `wg-quick .conf`** (`[Interface]` + multiple `[Peer]`), and legacy enterprise VPN descriptors (`L2TP/IPsec`, `PPTP`, `SoftEther`) with explicit `LegacyWeakCryptoWarning` diagnostics recommending `WireGuard`/`VLESS`/`Hysteria2`.
-- **Zero-Config Universal P2P Mesh (`crates/flx-mesh`)**: Sovereign Ed25519 identity (`flx://peer/<pubkey_hex>`), zero-account deterministic CGNAT (`100.64.0.0/10`), RFC 5389 STUN + UPnP/NAT-PMP/PCP + IPv6-first RFC 8445 ICE + Disco + ChaCha20-Poly1305 443 encrypted relay with millisecond direct↔relay downgrade/upgrade, ISP UDP QoS throttle auto-switch, debounced link-switch events (`emo`), Subnet Router, Exit Node, Serve/Funnel, default-deny `PortExposureAcl` + verified peer fingerprint passthrough (`mgo`), `PeerDrop` encrypted chunked file transfer, anti-HoL multi-QoS scheduler (`mgo · sen · ori · emo`), and zero-extra-permission mobile companion mode.
+- **Zero-Config Universal P2P & Liquid Mesh (`crates/flx-mesh`)**: Sovereign Ed25519 identity (`flx://peer/<pubkey_hex>`), zero-account deterministic CGNAT (`100.64.0.0/10`), **Liquid Mesh** bidirectional shortest/fastest cycle-free path engine (`MAX_LIQUID_HOPS = 3`) with per-destination optimal egress & QoS lane separation (`ControlTunnel`/`RealtimeAv` low-jitter vs `ObjectStream`/`Bulk` high-throughput), hysteresis damping, battery/metered down-weighting, `ShareEgressPolicy` sovereignty & 0ms Human preemption, RFC 5389 STUN + UPnP/NAT-PMP/PCP + IPv6-first RFC 8445 ICE + Disco + ChaCha20-Poly1305 443 encrypted relay, default-deny `PortExposureAcl`, `PeerDrop`, and anti-HoL multi-QoS scheduler.
 - **One-Click Self-Healing Connectivity (`crates/flx-heal`)**: Automatic protocol escalation ladder (`Direct -> UDP/QUIC -> TCP+TLS/ClientHello Fragment -> 443 WSS/H3/Proxy-over-Proxy/Decentralized Relay`), Captive Portal HTTP 302 isolated auth (never disarms Kill Switch), Happy Eyeballs v2 (RFC 8305), automatic PMTU blackhole clamping (`1420 -> 1280`), corporate HTTP CONNECT chaining, and DNS poison failover — verified by real bidirectional end-state truth probes.
 - **100-Year Forward Abstractions (`flx-core::future`, ADR 0005)**: Pluggable post-quantum `KeyExchangeSuite` (`X25519` + `HybridX25519MlKem768`), goal-driven AI `IntentRoute` (`flx_intent_connect`), and medium-agnostic `TransportMedium` (`IpInternet`, `QuicDatagram`, `HttpsRelay`, `LocalNearFieldMesh`, `DelayTolerantDtn`).
 
@@ -45,7 +45,7 @@ just check
 # Release binary size, cold-start latency, and idle daemon RSS benchmark
 just bench
 
-# Full-stack live E2E verification against real Release flxctl & running daemon (10 chains, 0 mocks)
+# Full-stack live E2E verification against real release-cli flxctl & running daemon (11 chains, 0 mocks)
 just e2e-live
 
 # Check offline status, protocol capabilities, and read-only OS system proxy state
@@ -66,6 +66,8 @@ flxctl --socket /tmp/flx.sock --token-file /tmp/flx.token import ./profile.conf 
 flxctl --socket /tmp/flx.sock --token-file /tmp/flx.token diagnose https://example.com --json
 flxctl --socket /tmp/flx.sock --token-file /tmp/flx.token heal 127.0.0.1:443 --json
 flxctl --socket /tmp/flx.sock --token-file /tmp/flx.token mesh status --json
+flxctl --socket /tmp/flx.sock --token-file /tmp/flx.token liquid status --json
+flxctl --socket /tmp/flx.sock --token-file /tmp/flx.token liquid route github.com --qos ControlTunnel --json
 flxctl --socket /tmp/flx.sock --token-file /tmp/flx.token intent connect api.example.com:443 --qos realtime_av --ttl 120 --json
 flxctl --socket /tmp/flx.sock --token-file /tmp/flx.token isolated-proxy create --outbound direct --ttl 60 --reason "probe" --json
 
@@ -89,7 +91,7 @@ Add `flxctl` directly to any MCP-compatible AI agent harness:
 }
 ```
 
-Exposes 14 typed tools (`flx_status`, `flx_list_nodes`, `flx_probe_target`, `flx_diagnose`, `flx_switch_mode`, `flx_select_node`, `flx_add_temp_rule`, `flx_create_isolated_proxy`, `flx_rollback`, `flx_heal`, `flx_mesh_status`, `flx_mesh_peers`, `flx_mesh_expose`, `flx_intent_connect`) with fail-closed five-plane `client_plane` / `qos_class` / `trust` parameters.
+Exposes 16 typed tools (`flx_status`, `flx_list_nodes`, `flx_probe_target`, `flx_diagnose`, `flx_switch_mode`, `flx_select_node`, `flx_add_temp_rule`, `flx_create_isolated_proxy`, `flx_rollback`, `flx_heal`, `flx_mesh_status`, `flx_mesh_peers`, `flx_mesh_expose`, `flx_intent_connect`, `flx_liquid_status`, `flx_liquid_route`) with fail-closed five-plane `client_plane` / `qos_class` / `trust` parameters and cross-repo authoritative wire vectors in [`contracts/rpc-contract-vectors.json`](contracts/rpc-contract-vectors.json).
 
 ---
 
@@ -97,7 +99,7 @@ Exposes 14 typed tools (`flx_status`, `flx_list_nodes`, `flx_probe_target`, `flx
 
 ```mermaid
 flowchart TD
-    CLI["flx-cli (flxctl + 14-tool flxctl mcp)"] --> DAEMON["flx-daemon (0600 UDS JSON-RPC 2.0 + Capability Token)"]
+    CLI["flx-cli (flxctl + 16-tool flxctl mcp)"] --> DAEMON["flx-daemon (0600 UDS JSON-RPC 2.0 + Capability Token)"]
     FFI["flx-ffi (C11/C++ staticlib/cdylib -> packaging/ffi/flx_core.h)"] --> DAEMON
     DAEMON --> HEAL["flx-heal (Escalation Ladder, Captive Portal, Happy Eyeballs v2, PMTU, Proxy Chain, DNS Heal)"]
     DAEMON --> CAPTURE["flx-capture (Mixed Inbound, Selective Invalidation, TUN/L3, SysProxy, KillSwitch, Scene)"]
@@ -114,19 +116,19 @@ See [docs/architecture/overview.md](docs/architecture/overview.md) and ADRs unde
 
 ---
 
-## Measured Wave 7 Metrics
+## Measured Wave 8A Metrics
 
-Measured locally by `CARGO_BUILD_JOBS=2 RUST_TEST_THREADS=2 bash scripts/bench-stage1.sh` (release profile: `opt-level = "z"`, `lto = true`, `codegen-units = 1`, `strip = true`, `panic = "abort"`):
+Measured locally by `CARGO_BUILD_JOBS=2 RUST_TEST_THREADS=2 bash scripts/bench-stage1.sh` (`[profile.release-cli]` inheriting `release` with `panic = "abort"`, while `[profile.release]` enforces `panic = "unwind"` for `flx-ffi` `catch_unwind` safety):
 
 | Metric | Target Redline | Measured (macOS arm64) |
 |--------|---------------|------------------------|
-| Single binary `flxctl` disk size | `<= 4.00 MB` (`<= 2.50 MB` goal) | **`2.17 MB`** (`2,273,136 bytes`) |
+| Single binary `flxctl` disk size (`release-cli`) | `<= 4.00 MB` (`<= 2.50 MB` goal) | **`2.22 MB`** (`2,323,216 bytes`) |
 | All-in-one macOS `Flx.app` (native SwiftUI + embedded `flxctl`) | `<= 10.0 MB` (`< 6.0 MB` goal) | **`3.729 MB`** |
-| `flxctl --version` cold start (median / P95) | `< 100 ms` (`< 10 ms` median) | **`5.80 ms`** / **`9.91 ms`** |
-| `flxctl status --offline --json` cold start (median / P95) | `< 100 ms` (`< 10 ms` median) | **`6.51 ms`** / **`10.64 ms`** |
-| `flxctl daemon` idle RSS | `< 25.0 MB` (`< 5.0 MB` goal) | **`3.17 MB`** (`3,248 KB`) |
-| `flx-ffi` real C11 static link & execution harness | Exit `0` | **PASS** (`ABI 0x00010000`) |
-| `scripts/e2e-live-stack.sh` 10-chain live E2E (0 mocks) | Exit `0` | **PASS** (`10/10`) |
+| `flxctl --version` cold start (median / P95) | `< 100 ms` | **`10.39 ms`** / **`16.46 ms`** |
+| `flxctl status --offline --json` cold start (median / P95) | `< 100 ms` (`< 10 ms` median) | **`9.71 ms`** / **`12.87 ms`** |
+| `flxctl daemon` idle RSS | `< 25.0 MB` (`< 5.0 MB` goal) | **`1.88 MB`** (`1,920 KB`) |
+| `flx-ffi` Release C11 static link & execution harness (`panic = "unwind"`) | Exit `0` | **PASS** (`ABI 0x00010000`) |
+| `scripts/e2e-live-stack.sh` 11-chain live E2E (0 mocks) | Exit `0` | **PASS** (`11/11`) |
 | Zero-cost self-hosted Relay templates (`packaging/relay/`) | `FROM scratch` + 0-npm Worker | **PASS** (`< 5 MB` OCI + 190-line Worker) |
 
 ---
@@ -136,7 +138,7 @@ Measured locally by `CARGO_BUILD_JOBS=2 RUST_TEST_THREADS=2 bash scripts/bench-s
 `flx` 是一个从零构建、严格遵守 **Apache-2.0** 协议的纯 Rust 单内核代理与网络控制平面（零 GPL/AGPL/LGPL/SSPL 依赖、零第三方代理内核代码）。
 
 - **全协议 + 零配置万能 Mesh + 一键自愈 + 100% 向后兼容**：覆盖 P0 现代协议、P1/P2 企业协议、无损导入 Shadowrocket/Surge/wg-quick 及遗留 VPN（显式 `LegacyWeakCryptoWarning` 告警）、去中心化 Ed25519 主权异地组网 `flx-mesh`（STUN/ICE/443 加密中继无缝升降级、防队头阻塞多 QoS、`PortExposureAcl` + 指纹透传、`PeerDrop` 加密直传）、一键断网自愈 `flx-heal`（自动协议升级阶梯、Captive Portal 隔离认证、Happy Eyeballs v2、PMTU 钳制、DNS 污染自愈），以及面向未来百年的 `KeyExchangeSuite` / `IntentRoute` / `TransportMedium` 抽象。
-- **人机共治与五件套同构**：四大内核级 AI 安全护栏 + 五件套（`ori · emo · flx · mgo · sen`）`client_plane` / `qos_class` / `trust` 同构字段与 `UntrustedExternal` 污点护栏 + AI 隔离代理端口 + 原生 14 工具 MCP 服务器。
+- **人机共治与五件套同构**：四大内核级 AI 安全护栏 + 五件套（`ori · emo · flx · mgo · sen`）`client_plane` / `qos_class` / `trust` 同构字段与 `UntrustedExternal` 污点护栏 + AI 隔离代理端口 + 原生 16 工具 MCP 服务器 + `contracts/rpc-contract-vectors.json` 跨仓权威契约向量。
 - **全终端原生 + 6 档主题 + 200 语种全球化**：通过 `crates/flx-ffi` 真实 C11 ABI 静态/动态库统一驱动 4 桌面 / 3 手机 / 路由器 / 电视 / 4 浏览器扩展；内核同步 6 档权威主题（`system | light | dark | midnight | warm-paper | high-contrast`）与 200 语种注册表（26 份完整语言包含 4 个 RTL）。
 
 ## License

@@ -10,10 +10,10 @@ export RUST_TEST_THREADS="${RUST_TEST_THREADS:-2}"
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$REPO_ROOT"
 
-echo "=== Building libflx_ffi.a (flx-ffi staticlib) ==="
-cargo build -p flx-ffi
+echo "=== Building libflx_ffi.a (flx-ffi --release staticlib with panic=unwind) ==="
+cargo build --release -p flx-ffi
 
-STATIC_LIB="$REPO_ROOT/target/debug/libflx_ffi.a"
+STATIC_LIB="$REPO_ROOT/target/release/libflx_ffi.a"
 if [[ ! -f "$STATIC_LIB" ]]; then
     echo "FAIL: static library not found at $STATIC_LIB" >&2
     exit 1
