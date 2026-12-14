@@ -54,20 +54,34 @@ jobs:
 
           echo "→ Running baseline origin/$BASE_REF check-architecture.sh against PR workspace..."
           bash "$BASELINE_DIR/scripts/check-architecture.sh" --selftest
-          if grep -q '"flx-ffi"' "$BASELINE_DIR/scripts/check-architecture.sh"; then
+          if grep -q '"flx-ffi"' "$BASELINE_DIR/scripts/check-architecture.sh" \
+            && grep -q '"flx-mesh"' "$BASELINE_DIR/scripts/check-architecture.sh" \
+            && grep -q '"flx-heal"' "$BASELINE_DIR/scripts/check-architecture.sh"; then
             bash "$BASELINE_DIR/scripts/check-architecture.sh"
           else
-            echo "→ Bootstrap PR introducing flx-ffi: enforcing baseline 6-crate DAG + full crates/ 400-line cap..."
+            echo "→ Bootstrap PR introducing flx-ffi/flx-mesh/flx-heal: enforcing baseline 6-crate DAG + full crates/ 400-line cap..."
             FILTERED_META="$(cargo metadata --format-version 1 --no-deps | python3 -c '
           import json, sys
+          NEW_CRATES = {"flx-ffi", "flx-mesh", "flx-heal"}
           m = json.load(sys.stdin)
-          ffi_ids = {p["id"] for p in m["packages"] if p["name"] == "flx-ffi"}
-          m["workspace_members"] = [i for i in m["workspace_members"] if i not in ffi_ids]
-          m["packages"] = [p for p in m["packages"] if p["id"] not in ffi_ids]
+          new_ids = {p["id"] for p in m["packages"] if p["name"] in NEW_CRATES}
+          m["workspace_members"] = [i for i in m["workspace_members"] if i not in new_ids]
+          filtered_pkgs = []
+          for p in m["packages"]:
+              if p["id"] in new_ids:
+                  continue
+              p["dependencies"] = [
+                  d for d in p.get("dependencies", []) if d.get("name") not in NEW_CRATES
+              ]
+              filtered_pkgs.append(p)
+          m["packages"] = filtered_pkgs
           print(json.dumps(m))
           ')"
-            bash -c 'source <(sed "/^METADATA_JSON=/,\$d" "$1"); run_check "$2" "crates" "$MAX_LINES"' _ \
-              "$BASELINE_DIR/scripts/check-architecture.sh" "$FILTERED_META"
+            sed '/^METADATA_JSON=/,$d' "$BASELINE_DIR/scripts/check-architecture.sh" > "$BASELINE_DIR/arch_lib.sh"
+            (
+              source "$BASELINE_DIR/arch_lib.sh"
+              run_check "$FILTERED_META" "crates" "$MAX_LINES"
+            )
           fi
 
       - name: Verify 200-locale manifest & 26 locale packs
