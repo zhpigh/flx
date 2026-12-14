@@ -40,7 +40,7 @@ pub fn build_stream_transport(node: &OutboundNode, default_tls: bool) -> Arc<dyn
 
     if wants_tls {
         let tls_cfg = build_tls_config(node, &[]);
-        transport = Arc::new(TlsTransport::new(transport, tls_cfg));
+        transport = Arc::new(TlsTransport::new(transport, tls_cfg).with_global_bootstrap_dns());
     }
 
     let network = opts

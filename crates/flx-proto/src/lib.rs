@@ -76,11 +76,12 @@ pub use registry::{
 pub use ss::{ShadowsocksOutbound, ShadowsocksServer};
 pub use ss2022::{SaltReplayCache, Ss2022Cipher, Ss2022Outbound, Ss2022Server};
 pub use transport::{
-    ECH_VERSION_DRAFT13_RFC, EchCipherSuite, EchConfig, HttpUpgradeTransport, OutboundTransport,
-    PinnedCertVerifier, RealityParams, TlsConfig, TlsFragmentConfig, TlsFragmentStream,
-    TlsFragmentTransport, TlsTransport, WebSocketTransport, WsStream, XhttpFrame, XhttpTransport,
-    encode_ech_config_list, parse_ech_config_list, parse_ech_config_list_base64,
-    parse_sha256_fingerprint, sha256_cert_fingerprint_hex,
+    BootstrapResolver, ECH_VERSION_DRAFT13_RFC, EchCipherSuite, EchConfig, HttpUpgradeTransport,
+    OutboundTransport, PinnedCertVerifier, RealityParams, TlsConfig, TlsFragmentConfig,
+    TlsFragmentStream, TlsFragmentTransport, TlsTransport, WebSocketTransport, WsStream,
+    XhttpFrame, XhttpTransport, encode_ech_config_list, is_public_domain, is_safe_bootstrap_ip,
+    parse_ech_config_list, parse_ech_config_list_base64, parse_sha256_fingerprint,
+    sha256_cert_fingerprint_hex,
 };
 pub use trojan::{TrojanOutbound, TrojanServer, trojan_password_hash};
 pub use tuic::{TuicOutbound, TuicServer, TuicUdpPacket, derive_tuic_token};

@@ -1,3 +1,5 @@
+pub mod bootstrap_dns;
+mod bootstrap_dns_wire;
 pub mod cert_pin;
 pub mod ech;
 pub mod http_upgrade;
@@ -16,6 +18,10 @@ use rustls::{ClientConfig, DigitallySignedStruct, RootCertStore, ServerConfig, S
 use serde::{Deserialize, Serialize};
 use tokio_rustls::TlsConnector;
 
+pub use bootstrap_dns::{
+    BootstrapResolver, DNS_TYPE_A, DNS_TYPE_AAAA, DNS_TYPE_CNAME, encode_dns_query,
+    is_public_domain, is_safe_bootstrap_ip, parse_dns_response, query_udp_dns,
+};
 pub use cert_pin::{PinnedCertVerifier, parse_sha256_fingerprint, sha256_cert_fingerprint_hex};
 pub use http_upgrade::{HttpUpgradeTransport, XhttpFrame, XhttpTransport, accept_http_upgrade};
 pub use tls_fragment::{
@@ -211,18 +217,36 @@ pub fn build_tls_server_config(
 pub struct TlsTransport {
     inner: Arc<dyn Transport>,
     config: TlsConfig,
+    bootstrap: Option<Arc<BootstrapResolver>>,
 }
 
 impl TlsTransport {
+    /// Direct TCP + TLS transport with clean Bootstrap DNS failover enabled for public domains.
     pub fn over_tcp(config: TlsConfig) -> Self {
         Self {
             inner: Arc::new(TcpTransport),
             config,
+            bootstrap: Some(BootstrapResolver::global()),
         }
     }
 
+    /// Compose TLS over a custom inner transport (Bootstrap DNS disabled by default to preserve chains).
     pub fn new(inner: Arc<dyn Transport>, config: TlsConfig) -> Self {
-        Self { inner, config }
+        Self {
+            inner,
+            config,
+            bootstrap: None,
+        }
+    }
+
+    pub fn with_global_bootstrap_dns(mut self) -> Self {
+        self.bootstrap = Some(BootstrapResolver::global());
+        self
+    }
+
+    pub fn with_bootstrap_resolver(mut self, resolver: Arc<BootstrapResolver>) -> Self {
+        self.bootstrap = Some(resolver);
+        self
     }
 }
 
@@ -233,7 +257,6 @@ impl Transport for TlsTransport {
     ) -> BoxFuture<'a, Result<BoxedStream, OutboundError>> {
         Box::pin(async move {
             let client_cfg = build_tls_client_config(&self.config)?;
-            let stream = self.inner.dial(addr).await?;
             let connector = TlsConnector::from(Arc::new(client_cfg));
             let sni_str = self
                 .config
@@ -244,6 +267,14 @@ impl Transport for TlsTransport {
             let server_name = ServerName::try_from(sni_str.to_string()).map_err(|e| {
                 OutboundError::HandshakeFailed(format!("invalid SNI '{sni_str}': {e}"))
             })?;
+            if let (Some(resolver), TargetAddr::Domain(host, port)) = (&self.bootstrap, addr)
+                && is_public_domain(host)
+            {
+                return resolver
+                    .dial_tls(self.inner.as_ref(), host, *port, &connector, server_name)
+                    .await;
+            }
+            let stream = self.inner.dial(addr).await?;
             let tls_stream = connector.connect(server_name, stream).await.map_err(|e| {
                 OutboundError::HandshakeFailed(format!("TLS handshake failed: {e}"))
             })?;

@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
-use flx_core::outbound::{BoxFuture, BoxedStream, TcpTransport};
+use flx_core::outbound::{BoxFuture, BoxedStream};
 use flx_core::{Outbound, OutboundError, OutboundNode, OutboundProtocol, TargetAddr, Transport};
 use tokio::sync::Mutex as AsyncMutex;
 
@@ -116,16 +116,12 @@ pub struct AnyTlsOutbound {
 impl AnyTlsOutbound {
     pub fn from_node(node: &OutboundNode) -> Self {
         let cfg = AnyTlsConfig::from_node(node);
-        let transport: Arc<dyn Transport> =
-            Arc::new(TlsTransport::new(Arc::new(TcpTransport), cfg.tls.clone()));
+        let transport: Arc<dyn Transport> = Arc::new(TlsTransport::over_tcp(cfg.tls.clone()));
         Self::with_transport(node.name.clone(), cfg, transport)
     }
 
     pub fn over_tls(name: impl Into<String>, config: AnyTlsConfig) -> Self {
-        let transport: Arc<dyn Transport> = Arc::new(TlsTransport::new(
-            Arc::new(TcpTransport),
-            config.tls.clone(),
-        ));
+        let transport: Arc<dyn Transport> = Arc::new(TlsTransport::over_tcp(config.tls.clone()));
         Self::with_transport(name, config, transport)
     }
 
