@@ -14,8 +14,9 @@ use std::time::Duration;
 use flx_core::outbound::{BoxFuture, BoxedStream};
 use flx_core::{Outbound, OutboundError, TargetAddr, Transport};
 use flx_proto::transport::{
-    BootstrapResolver, DNS_TYPE_A, DNS_TYPE_AAAA, DNS_TYPE_CNAME, TlsConfig, TlsTransport,
-    encode_dns_query, is_public_domain, is_safe_bootstrap_ip, parse_dns_response, query_udp_dns,
+    BootstrapResolver, DNS_TYPE_A, DNS_TYPE_AAAA, DNS_TYPE_CNAME, MAX_BOOTSTRAP_CANDIDATES,
+    TlsConfig, TlsTransport, encode_dns_query, is_public_domain, is_safe_bootstrap_ip,
+    parse_dns_response, query_udp_dns,
 };
 use flx_proto::{
     AnyTlsConfig, AnyTlsOutbound, AnyTlsPaddingScheme, AnyTlsServer, sha256_cert_fingerprint_hex,
@@ -181,60 +182,36 @@ fn public_domain_and_ssrf_ip_filters_enforce_redlines() {
         "209.240.29.145",
         "::1",
     ] {
-        assert!(
-            !is_public_domain(skip),
-            "must skip non-public host `{skip}`"
-        );
+        assert!(!is_public_domain(skip), "must skip `{skip}`");
     }
 
-    assert!(is_safe_bootstrap_ip(IpAddr::V4(Ipv4Addr::new(
-        209, 240, 29, 145
-    ))));
+    assert!(is_safe_bootstrap_ip("209.240.29.145".parse().unwrap()));
     assert!(is_safe_bootstrap_ip(GOOD_TEST_IP));
-    assert!(is_safe_bootstrap_ip(
-        "2001:db8::42".parse::<IpAddr>().unwrap()
-    ));
-    for unsafe_ip in [
-        "127.0.0.1",
-        "127.42.0.1",
-        "0.0.0.0",
-        "169.254.169.254",
-        "255.255.255.255",
-        "224.0.0.1",
-        "::1",
-        "::",
-        "fe80::1",
-        "::ffff:127.0.0.1",
-        "::ffff:0.0.0.0",
-        "::ffff:169.254.169.254",
-        "ff02::1",
-    ] {
-        let ip: IpAddr = unsafe_ip.parse().unwrap();
-        assert!(
-            !is_safe_bootstrap_ip(ip),
-            "must reject unsafe DNS IP `{unsafe_ip}`"
-        );
+    assert!(is_safe_bootstrap_ip("2001:db8::42".parse().unwrap()));
+    const BLOCKED_IPS: &str = "0.0.0.0 0.12.34.56 10.0.0.1 100.64.0.1 100.127.255.254 \
+        127.0.0.1 127.42.0.1 169.254.169.254 172.16.0.1 172.31.255.254 192.168.1.1 \
+        198.18.0.1 198.19.255.254 224.0.0.1 240.0.0.1 255.255.255.255 ::1 :: \
+        fc00::1 fd12:3456::1 fe80::1 fec0::1 feff::1 ff02::1 \
+        ::ffff:0.0.0.0 ::ffff:10.0.0.1 ::ffff:100.64.0.1 ::ffff:127.0.0.1 \
+        ::ffff:169.254.169.254 ::ffff:192.168.1.1 ::ffff:198.18.0.1 ::ffff:240.0.0.1";
+    for raw in BLOCKED_IPS.split_whitespace() {
+        let ip: IpAddr = raw.parse().unwrap();
+        assert!(!is_safe_bootstrap_ip(ip), "must reject unsafe IP `{raw}`");
     }
 }
 
 #[tokio::test]
 async fn rfc1035_udp_dns_parses_cname_a_aaaa_rejects_ssrf_and_guards_loops() {
     let v6_good = IpAddr::V6("2001:db8::7".parse::<Ipv6Addr>().unwrap());
-    let dns_addr = spawn_mock_udp_dns(
-        vec![
-            IpAddr::V4(Ipv4Addr::LOCALHOST),
-            IpAddr::V4(Ipv4Addr::UNSPECIFIED),
-            IpAddr::V4(Ipv4Addr::new(169, 254, 169, 254)),
-            BAD_TEST_IP,
-            GOOD_TEST_IP,
-        ],
-        vec![
-            IpAddr::V6(Ipv6Addr::LOCALHOST),
-            "::ffff:127.0.0.1".parse().unwrap(),
-            v6_good,
-        ],
-    )
-    .await;
+    let parse_list =
+        |s: &str| -> Vec<IpAddr> { s.split_whitespace().map(|x| x.parse().unwrap()).collect() };
+    let mut a_ips = parse_list(
+        "127.0.0.1 0.5.0.1 10.0.0.5 100.64.1.2 169.254.169.254 172.16.8.1 192.168.1.1 198.18.0.9 240.0.0.1",
+    );
+    a_ips.extend([BAD_TEST_IP, GOOD_TEST_IP]);
+    let mut aaaa_ips = parse_list("::1 fc00::1 fec0::1 ::ffff:10.0.0.1 ::ffff:198.18.0.1");
+    aaaa_ips.push(v6_good);
+    let dns_addr = spawn_mock_udp_dns(a_ips, aaaa_ips).await;
 
     let a_res = query_udp_dns(
         dns_addr,
@@ -364,4 +341,43 @@ async fn primary_ip_tls_eof_fails_over_to_second_bootstrap_ip_and_caches_winner(
     assert_eq!(srv.stats.auth_ok.load(Ordering::Relaxed), 2);
 
     srv.shutdown().await;
+}
+
+#[tokio::test]
+async fn hostile_dns_with_many_fake_ips_is_capped_at_max_bootstrap_candidates() {
+    let eof_addr = spawn_tls_eof_server().await;
+    let fake_ips: Vec<IpAddr> = (1u8..=20)
+        .map(|last| IpAddr::V4(Ipv4Addr::new(198, 51, 100, last)))
+        .collect();
+    let dns_addr = spawn_mock_udp_dns(fake_ips, vec![]).await;
+    let resolver = Arc::new(
+        BootstrapResolver::with_servers(vec![dns_addr])
+            .with_timeouts(Duration::from_millis(800), Duration::from_secs(2)),
+    );
+
+    #[derive(Debug)]
+    struct CountingEofTransport(SocketAddr, Arc<AtomicUsize>);
+    impl Transport for CountingEofTransport {
+        fn dial<'a>(
+            &'a self,
+            _addr: &'a TargetAddr,
+        ) -> BoxFuture<'a, Result<BoxedStream, OutboundError>> {
+            Box::pin(async move {
+                self.1.fetch_add(1, Ordering::SeqCst);
+                Ok(Box::new(TcpStream::connect(self.0).await?) as BoxedStream)
+            })
+        }
+    }
+
+    let attempts = Arc::new(AtomicUsize::new(0));
+    let transport = TlsTransport::new(
+        Arc::new(CountingEofTransport(eof_addr, Arc::clone(&attempts))),
+        TlsConfig::new("ixigua.com"),
+    )
+    .with_bootstrap_resolver(resolver);
+    let res = transport
+        .dial(&TargetAddr::Domain("flood.test-relay.example".into(), 443))
+        .await;
+    assert!(res.is_err());
+    assert_eq!(attempts.load(Ordering::SeqCst), MAX_BOOTSTRAP_CANDIDATES);
 }

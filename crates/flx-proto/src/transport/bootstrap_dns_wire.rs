@@ -29,30 +29,52 @@ pub fn is_public_domain(host: &str) -> bool {
         || norm.ends_with(".invalid"))
 }
 
-/// SSRF / DNS-rebinding guard for external Bootstrap DNS responses.
-/// Rejects loopback, unspecified, link-local, broadcast, multicast, and IPv4-mapped unsafe IPs.
+/// SSRF / DNS-rebinding guard for external Bootstrap DNS responses (aligned with `sub_parse.rs`).
+/// Unconditionally rejects loopback, `0.0.0.0/8`, RFC 1918 (`10/8`, `172.16/12`, `192.168/16`),
+/// CGNAT `100.64/10`, link-local (`169.254/16`, `fe80::/10`), Fake-IP `198.18/15`, reserved `240/4`,
+/// broadcast, multicast, IPv6 ULA `fc00::/7`, site-local `fec0::/10`, and IPv4-mapped equivalents.
 pub fn is_safe_bootstrap_ip(ip: IpAddr) -> bool {
-    match ip {
-        IpAddr::V4(v4) => is_safe_ipv4(v4),
+    let effective = match ip {
         IpAddr::V6(v6) => {
-            if let Some(mapped) = v6.to_ipv4_mapped() {
-                return is_safe_ipv4(mapped);
-            }
-            if v6.is_loopback() || v6.is_unspecified() || v6.is_multicast() {
+            if v6.is_loopback() || v6.is_unspecified() {
                 return false;
             }
-            // Reject link-local fe80::/10.
-            (v6.segments()[0] & 0xffc0) != 0xfe80
+            if let Some(v4) = v6.to_ipv4_mapped() {
+                IpAddr::V4(v4)
+            } else {
+                IpAddr::V6(v6)
+            }
+        }
+        IpAddr::V4(v4) => IpAddr::V4(v4),
+    };
+
+    match effective {
+        IpAddr::V4(v4) => is_safe_ipv4(v4),
+        IpAddr::V6(v6) => {
+            let seg0 = v6.segments()[0];
+            let is_ula = (seg0 & 0xfe00) == 0xfc00;
+            let is_link_local = (seg0 & 0xffc0) == 0xfe80;
+            let is_site_local = (seg0 & 0xffc0) == 0xfec0;
+            !(v6.is_multicast() || is_ula || is_link_local || is_site_local)
         }
     }
 }
 
 fn is_safe_ipv4(v4: Ipv4Addr) -> bool {
-    !(v4.is_loopback()
-        || v4.is_unspecified()
+    let oct = v4.octets();
+    let is_this_net = oct[0] == 0;
+    let is_cgnat = oct[0] == 100 && (oct[1] & 0xc0) == 64;
+    let is_benchmark_fakeip = oct[0] == 198 && (oct[1] == 18 || oct[1] == 19);
+    let is_reserved = oct[0] >= 240;
+    !(is_this_net
+        || v4.is_loopback()
+        || v4.is_private()
+        || is_cgnat
         || v4.is_link_local()
+        || is_benchmark_fakeip
         || v4.is_broadcast()
-        || v4.is_multicast())
+        || v4.is_multicast()
+        || is_reserved)
 }
 
 /// Build an RFC-1035 standard recursive UDP DNS query packet (`RD=1`, `QDCOUNT=1`).

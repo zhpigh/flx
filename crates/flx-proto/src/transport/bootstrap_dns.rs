@@ -24,6 +24,9 @@ pub use super::bootstrap_dns_wire::{
 pub const DEFAULT_BOOTSTRAP_TIMEOUT: Duration = Duration::from_millis(800);
 pub const DEFAULT_BOOTSTRAP_CACHE_TTL: Duration = Duration::from_secs(120);
 pub const DEFAULT_CANDIDATE_DIAL_TIMEOUT: Duration = Duration::from_secs(4);
+/// Maximum total candidate IPs attempted per `dial_tls` call (bounds DoS from hostile DNS responses).
+pub const MAX_BOOTSTRAP_CANDIDATES: usize = 8;
+const MAX_INITIAL_CANDIDATES: usize = 4;
 const SYSTEM_LOOKUP_TIMEOUT: Duration = Duration::from_secs(2);
 const MAX_CACHE_ENTRIES: usize = 256;
 
@@ -143,6 +146,9 @@ impl BootstrapResolver {
         for handle in handles {
             if let Ok(ips) = handle.await {
                 for ip in ips {
+                    if merged.len() >= MAX_BOOTSTRAP_CANDIDATES {
+                        break;
+                    }
                     push_unique_ip(&mut merged, ip);
                 }
             }
@@ -171,13 +177,21 @@ impl BootstrapResolver {
             tokio::time::timeout(SYSTEM_LOOKUP_TIMEOUT, lookup_host((host, port))).await
         {
             for sa in addrs {
-                push_unique_ip(&mut initial, sa.ip());
+                if initial.len() >= MAX_INITIAL_CANDIDATES {
+                    break;
+                }
+                if is_safe_bootstrap_ip(sa.ip()) {
+                    push_unique_ip(&mut initial, sa.ip());
+                }
             }
         }
 
         let mut tried = Vec::new();
         let mut last_err: Option<OutboundError> = None;
         for ip in initial {
+            if tried.len() >= MAX_BOOTSTRAP_CANDIDATES {
+                break;
+            }
             tried.push(ip);
             match try_candidate_tls(
                 inner,
@@ -200,6 +214,9 @@ impl BootstrapResolver {
         }
 
         for ip in self.query_bootstrap(host).await {
+            if tried.len() >= MAX_BOOTSTRAP_CANDIDATES {
+                break;
+            }
             if tried.contains(&ip) {
                 continue;
             }

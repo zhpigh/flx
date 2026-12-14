@@ -19,8 +19,8 @@ use serde::{Deserialize, Serialize};
 use tokio_rustls::TlsConnector;
 
 pub use bootstrap_dns::{
-    BootstrapResolver, DNS_TYPE_A, DNS_TYPE_AAAA, DNS_TYPE_CNAME, encode_dns_query,
-    is_public_domain, is_safe_bootstrap_ip, parse_dns_response, query_udp_dns,
+    BootstrapResolver, DNS_TYPE_A, DNS_TYPE_AAAA, DNS_TYPE_CNAME, MAX_BOOTSTRAP_CANDIDATES,
+    encode_dns_query, is_public_domain, is_safe_bootstrap_ip, parse_dns_response, query_udp_dns,
 };
 pub use cert_pin::{PinnedCertVerifier, parse_sha256_fingerprint, sha256_cert_fingerprint_hex};
 pub use http_upgrade::{HttpUpgradeTransport, XhttpFrame, XhttpTransport, accept_http_upgrade};
