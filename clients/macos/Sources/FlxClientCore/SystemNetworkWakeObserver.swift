@@ -7,15 +7,21 @@ import Network
 /// Lightweight observer for macOS sleep/wake (`NSWorkspace.didWakeNotification`) and
 /// network interface / path changes (`NWPathMonitor`).
 ///
-/// Coalesces rapid event storms (e.g. wake + Wi-Fi DHCP + IPv6 interface up) with a
-/// configurable debounce window (default 1.5s), ignores the initial `NWPathMonitor`
-/// baseline snapshot, and supports clean `stop()` teardown with zero retain cycles.
+/// Concurrency & deadlock invariants:
+/// - Mutable state is guarded strictly by a short-lived `NSLock` (`stateLock`), never `queue.sync`.
+/// - `onTrigger` is ALWAYS dispatched asynchronously to `callbackQueue` after releasing `stateLock`,
+///   so calling `stop()` or releasing the last reference (`deinit`) inside `onTrigger` or on
+///   `monitorQueue` can never deadlock (`EXC_BAD_INSTRUCTION` impossible).
+/// - Coalesces rapid wake/DHCP/IPv6 storms with a configurable debounce window (default 1.5s),
+///   preserves `.wake` over `.networkChange`, and ignores the initial `NWPathMonitor` baseline.
 ///
 /// RSI #09: Does NOT touch `NSWorkspace.shared` during `init()` — AppKit notification
 /// registration happens strictly inside `start()` when `enableSystemMonitors == true`,
 /// keeping headless unit tests and `.prohibited` benchmarks completely AppKit-free.
 public final class SystemNetworkWakeObserver: @unchecked Sendable {
-    private let queue = DispatchQueue(label: "dev.flx.macos.network-wake-observer", qos: .utility)
+    private let stateLock = NSLock()
+    private let monitorQueue = DispatchQueue(label: "dev.flx.macos.network-wake-monitor", qos: .utility)
+    private let callbackQueue = DispatchQueue(label: "dev.flx.macos.network-wake-callback", qos: .utility)
     private let debounceSeconds: TimeInterval
     private let enableSystemMonitors: Bool
     private let onTrigger: @Sendable (NetworkRecoverReason) -> Void
@@ -26,6 +32,7 @@ public final class SystemNetworkWakeObserver: @unchecked Sendable {
     private var lastPathSignature: String?
     private var pendingWorkItem: DispatchWorkItem?
     private var pendingReason: NetworkRecoverReason?
+    private var pendingGeneration: UInt64 = 0
 
     public init(
         debounceSeconds: TimeInterval = 1.5,
@@ -43,56 +50,67 @@ public final class SystemNetworkWakeObserver: @unchecked Sendable {
 
     /// Start observing system sleep/wake and active network path changes.
     public func start() {
-        queue.sync {
-            guard !isStarted else { return }
+        var monitorToStart: NWPathMonitor?
+
+        stateLock.lock()
+        if !isStarted {
             isStarted = true
-            guard enableSystemMonitors else { return }
+            if enableSystemMonitors {
+                let monitor = NWPathMonitor()
+                monitor.pathUpdateHandler = { [weak self] path in
+                    self?.handlePathUpdate(path)
+                }
+                pathMonitor = monitor
+                monitorToStart = monitor
 
-            let monitor = NWPathMonitor()
-            monitor.pathUpdateHandler = { [weak self] path in
-                self?.handlePathUpdateOnQueue(path)
-            }
-            monitor.start(queue: queue)
-            pathMonitor = monitor
-
-            let center = NSWorkspace.shared.notificationCenter
-            wakeObserverToken = center.addObserver(
-                forName: NSWorkspace.didWakeNotification,
-                object: nil,
-                queue: nil
-            ) { [weak self] _ in
-                self?.notifyEvent(.wake)
+                let center = NSWorkspace.shared.notificationCenter
+                wakeObserverToken = center.addObserver(
+                    forName: NSWorkspace.didWakeNotification,
+                    object: nil,
+                    queue: nil
+                ) { [weak self] _ in
+                    self?.notifyEvent(.wake)
+                }
             }
         }
+        stateLock.unlock()
+
+        monitorToStart?.start(queue: monitorQueue)
     }
 
     /// Gracefully stop all monitors, cancel any pending debounced trigger, and release tokens.
+    /// Safe to invoke reentrantly from `onTrigger`, from `deinit`, or from any thread/queue.
     public func stop() {
-        queue.sync {
-            pendingWorkItem?.cancel()
-            pendingWorkItem = nil
-            pendingReason = nil
-            lastPathSignature = nil
+        stateLock.lock()
+        let workToCancel = pendingWorkItem
+        pendingWorkItem = nil
+        pendingReason = nil
+        pendingGeneration &+= 1
+        lastPathSignature = nil
 
-            if let monitor = pathMonitor {
-                monitor.pathUpdateHandler = nil
-                monitor.cancel()
-                pathMonitor = nil
-            }
-            if let token = wakeObserverToken {
-                NSWorkspace.shared.notificationCenter.removeObserver(token)
-                wakeObserverToken = nil
-            }
-            isStarted = false
+        let monitorToCancel = pathMonitor
+        pathMonitor = nil
+
+        let tokenToRemove = wakeObserverToken
+        wakeObserverToken = nil
+
+        isStarted = false
+        stateLock.unlock()
+
+        workToCancel?.cancel()
+        if let monitorToCancel {
+            monitorToCancel.pathUpdateHandler = nil
+            monitorToCancel.cancel()
+        }
+        if let tokenToRemove {
+            NSWorkspace.shared.notificationCenter.removeObserver(tokenToRemove)
         }
     }
 
     /// Inject a wake or network-change event through the debounce coalescer.
     /// Useful both internally and for deterministic unit testing without AppKit/NWPathMonitor.
     public func notifyEvent(_ reason: NetworkRecoverReason) {
-        queue.async { [weak self] in
-            self?.scheduleDebouncedOnQueue(reason)
-        }
+        scheduleDebounced(reason)
     }
 
     /// Pure signature helper extracting the relevant network interface topology from `NWPath`.
@@ -104,37 +122,75 @@ public final class SystemNetworkWakeObserver: @unchecked Sendable {
         return "\(statusKind(path.status))|\(ifaceList)|v4:\(path.supportsIPv4)|v6:\(path.supportsIPv6)"
     }
 
-    private func handlePathUpdateOnQueue(_ path: NWPath) {
-        guard isStarted else { return }
+    private func handlePathUpdate(_ path: NWPath) {
         let signature = Self.pathSignature(for: path)
-        guard let previous = lastPathSignature else {
-            // Baseline snapshot on startup must not fire a spurious recovery.
-            lastPathSignature = signature
-            return
+        var shouldTrigger = false
+
+        stateLock.lock()
+        if isStarted {
+            if let previous = lastPathSignature {
+                if signature != previous {
+                    lastPathSignature = signature
+                    shouldTrigger = (path.status == .satisfied)
+                }
+            } else {
+                // Baseline snapshot on startup must not fire a spurious recovery.
+                lastPathSignature = signature
+            }
         }
-        guard signature != previous else { return }
-        lastPathSignature = signature
-        guard path.status == .satisfied else { return }
-        scheduleDebouncedOnQueue(.networkChange)
+        stateLock.unlock()
+
+        if shouldTrigger {
+            scheduleDebounced(.networkChange)
+        }
     }
 
-    private func scheduleDebouncedOnQueue(_ reason: NetworkRecoverReason) {
-        guard isStarted else { return }
-        // Preserve `.wake` over `.networkChange` when a wake storm fires both events together.
-        if pendingReason != .wake {
-            pendingReason = reason
-        }
-        pendingWorkItem?.cancel()
+    private func scheduleDebounced(_ reason: NetworkRecoverReason) {
+        var oldWork: DispatchWorkItem?
+        var newWork: DispatchWorkItem?
 
-        let work = DispatchWorkItem { [weak self] in
-            guard let self, self.isStarted else { return }
-            let firedReason = self.pendingReason ?? reason
-            self.pendingReason = nil
-            self.pendingWorkItem = nil
-            self.onTrigger(firedReason)
+        stateLock.lock()
+        if isStarted {
+            // Preserve `.wake` over `.networkChange` when a wake storm fires both events together.
+            if pendingReason != .wake {
+                pendingReason = reason
+            }
+            oldWork = pendingWorkItem
+            pendingGeneration &+= 1
+            let generation = pendingGeneration
+
+            let work = DispatchWorkItem { [weak self] in
+                guard let self else { return }
+                let firedReason: NetworkRecoverReason?
+                let callback: (@Sendable (NetworkRecoverReason) -> Void)?
+
+                self.stateLock.lock()
+                if self.isStarted && self.pendingGeneration == generation {
+                    firedReason = self.pendingReason ?? reason
+                    self.pendingReason = nil
+                    self.pendingWorkItem = nil
+                    callback = self.onTrigger
+                } else {
+                    firedReason = nil
+                    callback = nil
+                }
+                self.stateLock.unlock()
+
+                if let firedReason, let callback {
+                    self.callbackQueue.async {
+                        callback(firedReason)
+                    }
+                }
+            }
+            pendingWorkItem = work
+            newWork = work
         }
-        pendingWorkItem = work
-        queue.asyncAfter(deadline: .now() + debounceSeconds, execute: work)
+        stateLock.unlock()
+
+        oldWork?.cancel()
+        if let newWork {
+            monitorQueue.asyncAfter(deadline: .now() + debounceSeconds, execute: newWork)
+        }
     }
 
     private static func statusKind(_ status: NWPath.Status) -> String {

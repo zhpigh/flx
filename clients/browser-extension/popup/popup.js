@@ -1103,7 +1103,8 @@
         renderPopover();
         return Promise.resolve(null);
       }
-      var target = customTarget || ('https://' + (state.activeTabHost || 'github.com'));
+      var rawTarget = customTarget || state.activeTabHost || 'github.com';
+      var target = RpcMod.formatRuleTestTarget(rawTarget);
       return rpc.testRule(target, null, activeLocale()).then(function (env) {
         state.lastEnvelope = redactEnvelopeForState(env);
         if (env.ok && env.facts) {
@@ -1127,7 +1128,7 @@
         state.lastEnvelope = redactEnvelopeForState(env);
         if (env.ok) {
           state.siteRuleTarget = targetOutbound;
-          return testActiveSiteRule('https://' + host).then(function () { return env; });
+          return testActiveSiteRule(host).then(function () { return env; });
         }
         renderAll();
         return env;

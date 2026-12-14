@@ -23,9 +23,12 @@ import {
   CONTRACT_VECTORS,
   assertMatchesContractVector,
   diffPngBuffers,
+  extractCanonicalHostStrict,
+  ipMatchesCidr,
   launchChrome,
   sleep,
   stripJsCommentsAndStrings,
+  validateUntrustedRuleCondition,
   walkFiles
 } from '../../scripts/verify-shared.mjs';
 
@@ -724,74 +727,94 @@ function startTestServer() {
             loc === 'zh-Hans' ? '已删除分流规则。' : 'Deleted routing rule.'
           );
         } else {
-          const cond = p.condition || {};
-          const condType = String(cond.type || 'domain_suffix');
-          const condVal = condType === 'service_pack'
-            ? String(cond.id || '')
-            : (condType === 'app_process' ? String(cond.name_or_bundle || '') : (condType === 'ip_cidr' ? String(cond.cidr || '') : String(cond.domain || '')));
-          const rid = String(p.id || `rule-${daemonState.state_version + 1}`);
-          const newRule = {
-            id: rid,
-            enabled: p.enabled !== undefined ? Boolean(p.enabled) : true,
-            condition_type: condType,
-            condition_value: condVal,
-            include_children: condType === 'app_process' ? Boolean(cond.include_children !== false) : null,
-            outbound: String(p.outbound || 'direct'),
-            note: p.note || null
-          };
-          daemonState.user_rules = daemonState.user_rules.filter((r) => r.id !== rid);
-          daemonState.user_rules.push(newRule);
-          daemonState.state_version += 1;
-          result = makeEnv(
-            loc, true, 'OK', 'rules.set',
-            {
-              state_version: daemonState.state_version,
-              action: 'upsert',
-              rule_id: rid,
-              rule: newRule,
-              rules_count: daemonState.user_rules.length,
-              persisted: true,
-              rules: daemonState.user_rules.slice()
-            },
-            'status.connected',
-            { version: String(daemonState.state_version) },
-            loc === 'zh-Hans' ? `已保存分流规则 ${rid}。` : `Saved routing rule ${rid}.`
-          );
+          const validated = validateUntrustedRuleCondition(p.condition);
+          if (!validated.ok) {
+            result = makeEnv(
+              loc, false, 'INVALID_ARGUMENT', 'rules.set',
+              { field: validated.field },
+              'err.invalid_argument',
+              { field: validated.field },
+              validated.error
+            );
+          } else {
+            const rid = String(p.id || `rule-${daemonState.state_version + 1}`);
+            const newRule = {
+              id: rid,
+              enabled: p.enabled !== undefined ? Boolean(p.enabled) : true,
+              condition_type: validated.condition_type,
+              condition_value: validated.condition_value,
+              include_children: validated.include_children,
+              outbound: String(p.outbound || 'direct'),
+              note: p.note || null
+            };
+            daemonState.user_rules = daemonState.user_rules.filter((r) => r.id !== rid);
+            daemonState.user_rules.push(newRule);
+            daemonState.state_version += 1;
+            result = makeEnv(
+              loc, true, 'OK', 'rules.set',
+              {
+                state_version: daemonState.state_version,
+                action: 'upsert',
+                rule_id: rid,
+                rule: newRule,
+                rules_count: daemonState.user_rules.length,
+                persisted: true,
+                rules: daemonState.user_rules.slice()
+              },
+              'status.connected',
+              { version: String(daemonState.state_version) },
+              loc === 'zh-Hans' ? `已保存分流规则 ${rid}。` : `Saved routing rule ${rid}.`
+            );
+          }
         }
       }
     } else if (m === 'rules.test') {
       const rawTarget = String(p.target || '').trim();
-      let host = rawTarget;
-      try {
-        host = rawTarget.includes('://') ? new URL(rawTarget).hostname : rawTarget.split('/')[0].split(':')[0];
-      } catch {}
-      host = host.toLowerCase();
-      let matched = daemonState.user_rules.find((r) => r.enabled && (
-        (r.condition_type === 'service_pack' && r.condition_value === 'gemini' && host.includes('gemini.google.com')) ||
-        (r.condition_type === 'domain_suffix' && (host === r.condition_value || host.endsWith('.' + r.condition_value)))
-      ));
-      const targetPolicy = matched ? matched.outbound : daemonState.selected_outbound;
-      const rg = daemonState.region_groups.find((g) => g.target.toLowerCase() === targetPolicy.toLowerCase());
-      const resolvedOutbound = rg ? rg.fastest_node : targetPolicy;
-      result = makeEnv(
-        loc, true, 'OK', 'rules.test',
-        {
-          state_version: daemonState.state_version,
-          input_target: rawTarget,
-          canonical_host: host,
-          app: p.app || null,
-          mode: daemonState.mode,
-          matched_rule: matched ? matched.id : 'default',
-          target_policy: targetPolicy,
-          resolved_outbound: resolvedOutbound,
-          fail_closed: false,
-          fail_closed_reason: null,
-          fallback_candidates: rg ? rg.candidates : [resolvedOutbound]
-        },
-        'status.connected',
-        { version: String(daemonState.state_version) },
-        loc === 'zh-Hans' ? `测试完成：${host} -> ${resolvedOutbound}。` : `Rule test resolved ${host} -> ${resolvedOutbound}.`
-      );
+      const parsed = extractCanonicalHostStrict(rawTarget);
+      if (!parsed.ok) {
+        result = makeEnv(loc, false, 'INVALID_ARGUMENT', 'rules.test', { field: 'target' }, 'err.invalid_argument', { field: 'target' }, parsed.error);
+      } else {
+        const host = parsed.host;
+        let matched = null;
+        for (let i = daemonState.user_rules.length - 1; i >= 0; i -= 1) {
+          const r = daemonState.user_rules[i];
+          if (!r.enabled) continue;
+          if (r.condition_type === 'service_pack' && r.condition_value === 'gemini' && host.includes('gemini.google.com')) {
+            matched = r;
+            break;
+          }
+          if (r.condition_type === 'domain_suffix' && (host === r.condition_value || host.endsWith('.' + r.condition_value))) {
+            matched = r;
+            break;
+          }
+          if (r.condition_type === 'ip_cidr' && ipMatchesCidr(host, r.condition_value)) {
+            matched = r;
+            break;
+          }
+        }
+        const targetPolicy = matched ? matched.outbound : daemonState.selected_outbound;
+        const rg = daemonState.region_groups.find((g) => g.target.toLowerCase() === targetPolicy.toLowerCase());
+        const resolvedOutbound = rg ? rg.fastest_node : targetPolicy;
+        result = makeEnv(
+          loc, true, 'OK', 'rules.test',
+          {
+            state_version: daemonState.state_version,
+            input_target: rawTarget,
+            canonical_host: host,
+            app: p.app || null,
+            mode: daemonState.mode,
+            matched_rule: matched ? matched.id : 'default',
+            target_policy: targetPolicy,
+            resolved_outbound: resolvedOutbound,
+            fail_closed: false,
+            fail_closed_reason: null,
+            fallback_candidates: rg ? rg.candidates : [resolvedOutbound]
+          },
+          'status.connected',
+          { version: String(daemonState.state_version) },
+          loc === 'zh-Hans' ? `测试完成：${host} -> ${resolvedOutbound}。` : `Rule test resolved ${host} -> ${resolvedOutbound}.`
+        );
+      }
     } else if (m === 'network.recover') {
       if (p.trust === 'untrusted_external') {
         result = makeEnv(
@@ -1071,6 +1094,46 @@ async function verifyRouterContractVectors(srv) {
   assert.equal(taintedRuleReject.code, CONTRACT_VECTORS.rpc_methods['rules.set'].taint_expected_code);
 
   await check('rules.test', CONTRACT_VECTORS.rpc_methods['rules.test'].request_params);
+
+  /* P1-1 Strict Rust rules_store.rs parity: reject IP in domain_suffix, accept ip_cidr IPv4/IPv6/CIDR */
+  const routerIpInDomainReject = await callRpcDirect(srv.rpcUrl, 'rules.set', {
+    action: 'upsert',
+    condition: { type: 'domain_suffix', domain: '1.1.1.1' },
+    outbound: 'auto:US',
+    actor_kind: 'human',
+    actor_id: 'contract-test',
+    trust: 'trusted_user'
+  });
+  assert.equal(routerIpInDomainReject.ok, false);
+  assert.equal(routerIpInDomainReject.code, 'INVALID_ARGUMENT');
+
+  const routerIpv6InDomainReject = await callRpcDirect(srv.rpcUrl, 'rules.set', {
+    action: 'upsert',
+    condition: { type: 'domain_suffix', domain: '2001:db8::1' },
+    outbound: 'auto:JP',
+    actor_kind: 'human',
+    actor_id: 'contract-test',
+    trust: 'trusted_user'
+  });
+  assert.equal(routerIpv6InDomainReject.ok, false);
+  assert.equal(routerIpv6InDomainReject.code, 'INVALID_ARGUMENT');
+
+  const routerCidrSet = await check('rules.set', {
+    action: 'upsert',
+    id: 'rule-contract-cidr',
+    condition: { type: 'ip_cidr', cidr: '2001:db8::/32' },
+    outbound: 'auto:JP',
+    actor_kind: 'human',
+    actor_id: 'contract-test',
+    trust: 'trusted_user'
+  });
+  assert.equal(routerCidrSet.facts.rule.condition_type, 'ip_cidr');
+  assert.equal(routerCidrSet.facts.rule.condition_value, '2001:db8::/32');
+  const routerIpv6Test = await check('rules.test', { target: 'https://[2001:db8::42]:443/v1' });
+  assert.equal(routerIpv6Test.facts.canonical_host, '2001:db8::42');
+  assert.equal(routerIpv6Test.facts.target_policy, 'auto:JP');
+  assert.equal(routerIpv6Test.facts.resolved_outbound, 'jp-tokyo-01');
+
   await check('network.recover', CONTRACT_VECTORS.rpc_methods['network.recover'].request_params);
   const taintedRecoverReject = await callRpcDirect(
     srv.rpcUrl,
@@ -1294,7 +1357,13 @@ async function main() {
       const ruleTestUiOk = Boolean(ruleTestEnv && ruleTestEnv.ok && ruleVerdictEl && ruleVerdictEl.textContent.includes('us-sanjose-01'));
       const recoverEnv = await window.__FLX_ROUTER_TEST_API__.runNetworkRecover('manual');
       const recoverBarEl = document.querySelector('[data-role="recover-status-bar"]');
-      const recoverUiOk = Boolean(recoverEnv && recoverEnv.ok && recoverBarEl && recoverEnv.facts.cleared_sessions === 2 && recoverEnv.facts.cleared_dns_entries === 4);
+      const stateAfterRecover = window.__FLX_ROUTER_TEST_API__.getState();
+      const recoverUiOk = Boolean(
+        recoverEnv && recoverEnv.ok && recoverBarEl
+        && recoverEnv.facts.cleared_sessions === 2
+        && recoverEnv.facts.cleared_dns_entries === 4
+        && stateAfterRecover.stateVersion === recoverEnv.facts.state_version
+      );
 
       /* End-State Truth Check 1: PendingVerify MUST NOT turn green */
       const healPendingEnv = await window.__FLX_ROUTER_TEST_API__.runHeal('pending.example.com:443');

@@ -42,6 +42,13 @@ final class EmbeddedDaemonHolder: @unchecked Sendable {
     private let lock = NSLock()
     private var manager: EmbeddedDaemonManager?
     private var rpcClient: UdsRpcClient?
+    private var terminationCleanup: (@Sendable () -> Void)?
+
+    func registerTerminationCleanup(_ cleanup: @escaping @Sendable () -> Void) {
+        lock.lock()
+        terminationCleanup = cleanup
+        lock.unlock()
+    }
 
     func bootstrapIfBundled() -> UdsRpcClient {
         let env = ProcessInfo.processInfo.environment
@@ -88,14 +95,18 @@ final class EmbeddedDaemonHolder: @unchecked Sendable {
         return client
     }
 
-    /// Synchronously disable/restore macOS system proxy if active, then stop embedded daemon.
+    /// Synchronously disable/restore macOS system proxy if active, stop wake observer, then stop embedded daemon.
     func shutdownAndRestoreSysProxy() {
         lock.lock()
         let client = rpcClient
         let current = manager
+        let cleanup = terminationCleanup
         manager = nil
         rpcClient = nil
+        terminationCleanup = nil
         lock.unlock()
+
+        cleanup?()
 
         if let client {
             let sem = DispatchSemaphore(value: 0)
@@ -155,6 +166,20 @@ struct FlxMacApp: App {
             themeController: theme,
             localeStore: locales
         )
+        // Bind wake/network hot-recovery observer to app lifetime (not main window lifetime)
+        // so closing the main window to stay resident in the menu bar keeps hot recovery active.
+        vm.startNetworkWakeObserver()
+        EmbeddedDaemonHolder.shared.registerTerminationCleanup { [weak vm] in
+            if Thread.isMainThread {
+                MainActor.assumeIsolated {
+                    vm?.stopNetworkWakeObserver()
+                }
+            } else {
+                Task { @MainActor in
+                    vm?.stopNetworkWakeObserver()
+                }
+            }
+        }
 
         _themeController = StateObject(wrappedValue: theme)
         _localeStore = StateObject(wrappedValue: locales)

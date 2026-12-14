@@ -17,7 +17,7 @@
     },
     "g3": {
       "passed": true,
-      "assertionsPassed": 74,
+      "assertionsPassed": 98,
       "contractVectorSchema": "flx-rpc-contract-v1"
     },
     "g4": {

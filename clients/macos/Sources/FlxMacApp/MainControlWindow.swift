@@ -83,12 +83,6 @@ struct MainControlWindow: View {
         .onAppear {
             if autoStartPolling {
                 viewModel.startPolling()
-                viewModel.startNetworkWakeObserver()
-            }
-        }
-        .onDisappear {
-            if autoStartPolling {
-                viewModel.stopNetworkWakeObserver()
             }
         }
     }

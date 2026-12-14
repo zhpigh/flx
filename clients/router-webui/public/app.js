@@ -1421,6 +1421,9 @@
       }, activeLocale()).then(function (env) {
         state.lastEnvelope = redactEnvelopeForState(env);
         if (env.ok && env.facts) {
+          if (typeof env.facts.state_version === 'number') {
+            state.stateVersion = env.facts.state_version;
+          }
           state.recoverReport = env.facts;
         }
         renderApp();

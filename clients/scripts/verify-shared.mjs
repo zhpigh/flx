@@ -12,6 +12,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
 import os from 'node:os';
+import net from 'node:net';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
@@ -83,6 +84,176 @@ export function assertMatchesContractVector(methodName, env) {
     assert.equal(typeof env.facts.tracked_nodes, 'number', 'network.recover facts.tracked_nodes must be number');
     assert.ok(Array.isArray(env.facts.node_health), 'network.recover facts.node_health must be array');
   }
+}
+
+/* ==========================================================================
+   1:1 Rust rules_store.rs / host.rs Parity Helpers for Mock Daemon Fidelity
+   ========================================================================== */
+
+export function extractCanonicalHostStrict(raw) {
+  const text = String(raw ?? '').trim();
+  if (!text || /[\u0000-\u001F\u007F\s]/.test(text)) {
+    return { ok: false, error: 'empty or malformed target host' };
+  }
+  const schemeIdx = text.indexOf('://');
+  const afterScheme = schemeIdx !== -1 ? text.slice(schemeIdx + 3) : text;
+  const authority = afterScheme.split(/[/?#]/)[0] || '';
+  const atIdx = authority.lastIndexOf('@');
+  const hostport = atIdx !== -1 ? authority.slice(atIdx + 1) : authority;
+  if (!hostport) return { ok: false, error: 'missing host in target' };
+
+  let host = hostport;
+  if (hostport.startsWith('[')) {
+    const closeIdx = hostport.indexOf(']');
+    if (closeIdx === -1) return { ok: false, error: 'unclosed IPv6 bracket' };
+    const after = hostport.slice(closeIdx + 1);
+    if (after.startsWith(':')) {
+      const portNum = Number(after.slice(1));
+      if (!Number.isInteger(portNum) || portNum < 0 || portNum > 65535) {
+        return { ok: false, error: 'invalid port after IPv6 bracket' };
+      }
+    } else if (after.length > 0) {
+      return { ok: false, error: 'invalid suffix after IPv6 bracket' };
+    }
+    host = hostport.slice(1, closeIdx);
+  } else if (net.isIP(hostport) !== 0) {
+    host = hostport;
+  } else {
+    const colonIdx = hostport.lastIndexOf(':');
+    if (colonIdx !== -1) {
+      const h = hostport.slice(0, colonIdx);
+      const portStr = hostport.slice(colonIdx + 1);
+      const portNum = Number(portStr);
+      if (h.includes(':') || !/^\d+$/.test(portStr) || portNum > 65535) {
+        return { ok: false, error: 'invalid host:port or unbracketed IPv6 with port' };
+      }
+      host = h;
+    }
+  }
+  while (host.endsWith('.')) host = host.slice(0, -1);
+  if (!host) return { ok: false, error: 'empty canonical host' };
+  return { ok: true, host: host.toLowerCase() };
+}
+
+function ipToBigInt(ipStr) {
+  const family = net.isIP(ipStr);
+  if (family === 4) {
+    const parts = ipStr.split('.').map(Number);
+    let val = 0n;
+    for (const p of parts) val = (val << 8n) | BigInt(p);
+    return { family: 4, value: val };
+  }
+  if (family === 6) {
+    const [left, right] = ipStr.toLowerCase().split('::');
+    const parseGroups = (seg) => {
+      if (!seg) return [];
+      const out = [];
+      const items = seg.split(':');
+      for (const item of items) {
+        if (item.includes('.')) {
+          const oct = item.split('.').map(Number);
+          out.push((oct[0] << 8) | oct[1], (oct[2] << 8) | oct[3]);
+        } else {
+          out.push(parseInt(item, 16));
+        }
+      }
+      return out;
+    };
+    const l = parseGroups(left);
+    const r = right !== undefined ? parseGroups(right) : [];
+    const fill = right !== undefined ? new Array(8 - l.length - r.length).fill(0) : [];
+    const groups = [...l, ...fill, ...r];
+    let val = 0n;
+    for (const g of groups) val = (val << 16n) | BigInt(g);
+    return { family: 6, value: val };
+  }
+  return null;
+}
+
+export function ipMatchesCidr(ipStr, cidrStr) {
+  const slashIdx = String(cidrStr || '').indexOf('/');
+  if (slashIdx === -1) return false;
+  const netIp = cidrStr.slice(0, slashIdx);
+  const prefix = Number(cidrStr.slice(slashIdx + 1));
+  const a = ipToBigInt(ipStr);
+  const b = ipToBigInt(netIp);
+  if (!a || !b || a.family !== b.family) return false;
+  const bits = a.family === 4 ? 32 : 128;
+  if (!Number.isInteger(prefix) || prefix < 0 || prefix > bits) return false;
+  if (prefix === 0) return true;
+  const shift = BigInt(bits - prefix);
+  return (a.value >> shift) === (b.value >> shift);
+}
+
+export function validateUntrustedRuleCondition(cond) {
+  if (!cond || typeof cond !== 'object') {
+    return { ok: false, field: 'condition', error: 'missing rule condition object' };
+  }
+  const kind = String(cond.type || '').trim().toLowerCase().replaceAll('-', '_');
+  if (kind === 'service_pack' || kind === 'service') {
+    const id = String(cond.id ?? cond.value ?? '').trim().toLowerCase();
+    if (!id) return { ok: false, field: 'condition.id', error: 'unknown service pack' };
+    return { ok: true, condition_type: 'service_pack', condition_value: id, include_children: null };
+  }
+  if (kind === 'app_process' || kind === 'app' || kind === 'process') {
+    const name = String(cond.name_or_bundle ?? cond.value ?? '').trim();
+    if (!name || name.length > 256 || /[\u0000-\u001F\u007F]/.test(name)) {
+      return { ok: false, field: 'condition.name_or_bundle', error: 'app/process name must be a non-empty printable string' };
+    }
+    return {
+      ok: true,
+      condition_type: 'app_process',
+      condition_value: name,
+      include_children: cond.include_children !== false
+    };
+  }
+  if (kind === 'domain_suffix' || kind === 'domain') {
+    const raw = String(cond.domain ?? cond.value ?? '').trim();
+    if (!raw) return { ok: false, field: 'condition.domain', error: 'domain cannot be empty' };
+    let cleaned = raw;
+    if (cleaned.startsWith('*.')) cleaned = cleaned.slice(2);
+    while (cleaned.startsWith('.')) cleaned = cleaned.slice(1);
+    const parsed = extractCanonicalHostStrict(cleaned);
+    if (!parsed.ok) return { ok: false, field: 'condition.domain', error: parsed.error };
+    if (net.isIP(parsed.host) !== 0) {
+      return {
+        ok: false,
+        field: 'condition.domain',
+        error: 'IP address given to domain_suffix; use ip_cidr condition instead'
+      };
+    }
+    return { ok: true, condition_type: 'domain_suffix', condition_value: parsed.host, include_children: null };
+  }
+  if (kind === 'ip_cidr' || kind === 'cidr' || kind === 'ip') {
+    const raw = String(cond.cidr ?? cond.value ?? '').trim();
+    let ipPart = raw;
+    let prefix;
+    if (raw.includes('/')) {
+      const idx = raw.indexOf('/');
+      if (idx !== raw.lastIndexOf('/')) return { ok: false, field: 'condition.cidr', error: `invalid IP/CIDR '${raw}'` };
+      ipPart = raw.slice(0, idx).trim();
+      const prefixStr = raw.slice(idx + 1).trim();
+      if (!/^\d+$/.test(prefixStr)) return { ok: false, field: 'condition.cidr', error: `invalid IP/CIDR '${raw}'` };
+      prefix = Number(prefixStr);
+    } else {
+      const fam = net.isIP(raw);
+      if (fam === 4) prefix = 32;
+      else if (fam === 6) prefix = 128;
+      else return { ok: false, field: 'condition.cidr', error: `invalid IP/CIDR '${raw}'` };
+    }
+    const family = net.isIP(ipPart);
+    const maxPrefix = family === 4 ? 32 : (family === 6 ? 128 : -1);
+    if (family === 0 || !Number.isInteger(prefix) || prefix < 0 || prefix > maxPrefix) {
+      return { ok: false, field: 'condition.cidr', error: `invalid IP/CIDR '${raw}'` };
+    }
+    return {
+      ok: true,
+      condition_type: 'ip_cidr',
+      condition_value: `${ipPart.toLowerCase()}/${prefix}`,
+      include_children: null
+    };
+  }
+  return { ok: false, field: 'condition.type', error: `unsupported condition type '${kind}'` };
 }
 
 const CHROME_CANDIDATES = [

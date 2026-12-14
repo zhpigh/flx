@@ -18,6 +18,137 @@
   var DEFAULT_RPC_URL = 'http://127.0.0.1:9099/rpc';
   var DEFAULT_RELAY_URL = 'https://relay.flx.example';
 
+  function isValidIpv4(raw) {
+    if (typeof raw !== 'string' || !raw) return false;
+    var parts = raw.split('.');
+    if (parts.length !== 4) return false;
+    var i;
+    for (i = 0; i < 4; i += 1) {
+      var seg = parts[i];
+      if (!/^(0|[1-9][0-9]{0,2})$/.test(seg)) return false;
+      var num = parseInt(seg, 10);
+      if (isNaN(num) || num < 0 || num > 255) return false;
+    }
+    return true;
+  }
+
+  function isValidIpv6(raw) {
+    if (typeof raw !== 'string' || raw.indexOf(':') === -1) return false;
+    var s = raw.trim();
+    if (!s || s.indexOf(':::') !== -1) return false;
+    var halves = s.split('::');
+    if (halves.length > 2) return false;
+
+    function countGroups(part) {
+      if (!part) return 0;
+      var segs = part.split(':');
+      var count = 0;
+      var i;
+      for (i = 0; i < segs.length; i += 1) {
+        var g = segs[i];
+        if (i === segs.length - 1 && g.indexOf('.') !== -1) {
+          if (!isValidIpv4(g)) return -1;
+          count += 2;
+        } else {
+          if (!/^[0-9a-fA-F]{1,4}$/.test(g)) return -1;
+          count += 1;
+        }
+      }
+      return count;
+    }
+
+    if (halves.length === 1) {
+      return countGroups(halves[0]) === 8;
+    }
+    if (halves[0] && halves[0].indexOf('.') !== -1) return false;
+    var leftCount = countGroups(halves[0]);
+    var rightCount = countGroups(halves[1]);
+    if (leftCount < 0 || rightCount < 0) return false;
+    return (leftCount + rightCount) < 8;
+  }
+
+  function extractCanonicalHost(raw) {
+    var s = String(raw === undefined || raw === null ? '' : raw).trim();
+    if (!s) return '';
+    if (s.indexOf('*.') === 0) s = s.slice(2);
+    while (s.charAt(0) === '.') s = s.slice(1);
+    var schemeIdx = s.indexOf('://');
+    if (schemeIdx !== -1) s = s.slice(schemeIdx + 3);
+    var cutIdx = s.search(/[/?#]/);
+    if (cutIdx !== -1) s = s.slice(0, cutIdx);
+    var atIdx = s.lastIndexOf('@');
+    if (atIdx !== -1) s = s.slice(atIdx + 1);
+    if (s.charAt(0) === '[') {
+      var closeIdx = s.indexOf(']');
+      if (closeIdx !== -1) {
+        return s.slice(1, closeIdx).toLowerCase();
+      }
+    }
+    var firstColon = s.indexOf(':');
+    if (firstColon !== -1 && firstColon === s.lastIndexOf(':')) {
+      s = s.slice(0, firstColon);
+    }
+    while (s.length > 0 && s.charAt(s.length - 1) === '.') {
+      s = s.slice(0, -1);
+    }
+    return s.trim().toLowerCase();
+  }
+
+  function parseDirectCidr(raw) {
+    var trimmed = String(raw === undefined || raw === null ? '' : raw).trim();
+    if (!trimmed || trimmed.indexOf('://') !== -1) return null;
+    var slashIdx = trimmed.indexOf('/');
+    if (slashIdx === -1 || slashIdx !== trimmed.lastIndexOf('/')) return null;
+    var ipPart = trimmed.slice(0, slashIdx).trim();
+    if (ipPart.charAt(0) === '[' && ipPart.charAt(ipPart.length - 1) === ']') {
+      ipPart = ipPart.slice(1, -1);
+    }
+    var prefixStr = trimmed.slice(slashIdx + 1).trim();
+    if (!/^[0-9]{1,3}$/.test(prefixStr)) return null;
+    var prefix = parseInt(prefixStr, 10);
+    if (isValidIpv4(ipPart) && prefix >= 0 && prefix <= 32) {
+      return { ip: ipPart, prefix: prefix, isV6: false, cidr: ipPart + '/' + prefix };
+    }
+    if (isValidIpv6(ipPart) && prefix >= 0 && prefix <= 128) {
+      var lowIp = ipPart.toLowerCase();
+      return { ip: lowIp, prefix: prefix, isV6: true, cidr: lowIp + '/' + prefix };
+    }
+    return null;
+  }
+
+  function buildRuleCondition(raw) {
+    var trimmed = String(raw === undefined || raw === null ? '' : raw).trim();
+    var directCidr = parseDirectCidr(trimmed);
+    if (directCidr) {
+      return { type: 'ip_cidr', cidr: directCidr.cidr };
+    }
+    var host = extractCanonicalHost(trimmed);
+    if (isValidIpv4(host)) {
+      return { type: 'ip_cidr', cidr: host + '/32' };
+    }
+    if (isValidIpv6(host)) {
+      return { type: 'ip_cidr', cidr: host + '/128' };
+    }
+    return { type: 'domain_suffix', domain: host };
+  }
+
+  function formatRuleTestTarget(raw) {
+    var trimmed = String(raw === undefined || raw === null ? '' : raw).trim();
+    if (!trimmed) return 'https://github.com';
+    if (trimmed.indexOf('://') !== -1) return trimmed;
+    var directCidr = parseDirectCidr(trimmed);
+    if (directCidr) {
+      return directCidr.isV6 ? ('https://[' + directCidr.ip + ']') : ('https://' + directCidr.ip);
+    }
+    if (trimmed.charAt(0) === '[') {
+      return 'https://' + trimmed;
+    }
+    if (isValidIpv6(trimmed)) {
+      return 'https://[' + trimmed + ']';
+    }
+    return 'https://' + trimmed;
+  }
+
   function parseEnvelope(rawResponse) {
     if (!rawResponse || typeof rawResponse !== 'object') {
       return {
@@ -373,7 +504,7 @@
       var o = opts || {};
       var p = {
         action: 'upsert',
-        condition: { type: 'domain_suffix', domain: String(domain || '').trim() },
+        condition: buildRuleCondition(domain),
         outbound: String(outbound || 'direct').trim(),
         enabled: o.enabled !== undefined ? Boolean(o.enabled) : true,
         actor_kind: 'human',
@@ -445,6 +576,11 @@
     NATIVE_HOST_NAME: NATIVE_HOST_NAME,
     DEFAULT_RPC_URL: DEFAULT_RPC_URL,
     DEFAULT_RELAY_URL: DEFAULT_RELAY_URL,
+    isValidIpv4: isValidIpv4,
+    isValidIpv6: isValidIpv6,
+    extractCanonicalHost: extractCanonicalHost,
+    buildRuleCondition: buildRuleCondition,
+    formatRuleTestTarget: formatRuleTestTarget,
     parseEnvelope: parseEnvelope,
     createRpcClient: createRpcClient
   };

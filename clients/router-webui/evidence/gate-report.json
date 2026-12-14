@@ -4,17 +4,17 @@
   "gates": {
     "g1": {
       "passed": true,
-      "totalRawBytes": 164130,
-      "totalRawKb": 160.28,
-      "totalGzipBytes": 42114,
-      "totalGzipKb": 41.13,
+      "totalRawBytes": 164261,
+      "totalRawKb": 160.41,
+      "totalGzipBytes": 42136,
+      "totalGzipKb": 41.15,
       "limitRawKb": 200,
       "limitGzipKb": 55,
       "breakdown": [
         {
           "file": "app.js",
-          "rawBytes": 90355,
-          "gzipBytes": 19369
+          "rawBytes": 90486,
+          "gzipBytes": 19391
         },
         {
           "file": "i18n.js",
@@ -60,7 +60,7 @@
     "g4": {
       "passed": true,
       "contractVectorSchema": "flx-rpc-contract-v1",
-      "contractVectorsVerified": 15,
+      "contractVectorsVerified": 17,
       "quietRedundantFullFetches": 0,
       "diagStagesVerified": 4,
       "rulesAndRecoverVerified": true,
@@ -91,7 +91,7 @@
     },
     "g7": {
       "passed": true,
-      "totalBytes": 417048,
+      "totalBytes": 417061,
       "totalKb": 407.3,
       "screenshots": [
         {
@@ -116,7 +116,7 @@
         },
         {
           "file": "06-router-800-dark-mesh.png",
-          "bytes": 72457
+          "bytes": 72470
         }
       ]
     }

@@ -24,6 +24,26 @@ private final class TriggerRecorder: @unchecked Sendable {
     }
 }
 
+private final class ObserverBox: @unchecked Sendable {
+    private let lock = NSLock()
+    private var storage: SystemNetworkWakeObserver?
+
+    var observer: SystemNetworkWakeObserver? {
+        get {
+            lock.lock()
+            defer { lock.unlock() }
+            return storage
+        }
+        set {
+            lock.lock()
+            let previous = storage
+            storage = newValue
+            lock.unlock()
+            _ = previous
+        }
+    }
+}
+
 /// Wave 12B sleep-wake / network-change hot recovery unit tests + real Swift <-> Rust
 /// `network.recover` UDS E2E test (zero mocks, RSI #09 AppKit-free test isolation).
 final class Wave12RecoverE2ETests: XCTestCase {
@@ -73,6 +93,48 @@ final class Wave12RecoverE2ETests: XCTestCase {
         Thread.sleep(forTimeInterval: 0.25)
 
         XCTAssertEqual(recorder.snapshot.count, 0, "stop() must cancel pending debounced trigger with zero leaks")
+    }
+
+    func testNetworkWakeObserverReentrantStopInsideCallbackDoesNotDeadlock() {
+        let holder = ObserverBox()
+        let completed = expectation(description: "Reentrant stop() inside onTrigger completes without deadlock")
+
+        let observer = SystemNetworkWakeObserver(
+            debounceSeconds: 0.05,
+            enableSystemMonitors: false
+        ) { reason in
+            XCTAssertEqual(reason, .wake)
+            holder.observer?.stop()
+            holder.observer?.notifyEvent(.networkChange)
+            completed.fulfill()
+        }
+        holder.observer = observer
+
+        observer.start()
+        observer.notifyEvent(.wake)
+
+        wait(for: [completed], timeout: 1.5)
+        Thread.sleep(forTimeInterval: 0.12)
+        holder.observer = nil
+    }
+
+    func testNetworkWakeObserverDeallocatingInsideCallbackDoesNotDeadlock() {
+        let holder = ObserverBox()
+        let completed = expectation(description: "Deallocating observer inside onTrigger completes without deadlock")
+
+        holder.observer = SystemNetworkWakeObserver(
+            debounceSeconds: 0.05,
+            enableSystemMonitors: false
+        ) { reason in
+            XCTAssertEqual(reason, .networkChange)
+            holder.observer = nil
+            completed.fulfill()
+        }
+
+        holder.observer?.start()
+        holder.observer?.notifyEvent(.networkChange)
+
+        wait(for: [completed], timeout: 1.5)
     }
 
     func testWave12CopyKeysHaveSixLocaleParity() {
