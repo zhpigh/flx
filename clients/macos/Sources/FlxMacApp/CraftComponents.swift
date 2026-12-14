@@ -138,19 +138,15 @@ struct SpeedSparklineView: View {
     var showReferenceBaseline: Bool = true
 
     private var normalizedPoints: [Double] {
-        let source: [Double]
-        if !isActive {
-            source = [0.06, 0.06, 0.06, 0.06, 0.06, 0.06, 0.06, 0.06]
-        } else if samples.count >= 4 {
-            source = samples
-        } else {
-            source = [0.18, 0.26, 0.22, 0.42, 0.56, 0.48, 0.72, 0.64]
-        }
-        let maxVal = max(source.max() ?? 1.0, 1.0)
-        return source.map { v in
-            if !isActive { return 0.06 }
-            return min(0.92, max(0.08, v / maxVal))
-        }
+        TrafficFormatter.normalizedSparklinePoints(
+            samples: samples,
+            isActive: isActive,
+            minPoints: 8
+        )
+    }
+
+    private var hasNonZeroSignal: Bool {
+        isActive && (samples.max() ?? 0) > 0
     }
 
     var body: some View {
@@ -158,7 +154,7 @@ struct SpeedSparklineView: View {
             let w = max(1, geo.size.width)
             let h = max(1, geo.size.height)
             let pts = chartPoints(width: w, height: h)
-            let strokeColor = isActive ? palette.chartGreen : palette.textTertiary.opacity(0.32)
+            let strokeColor = hasNonZeroSignal ? palette.chartGreen : palette.textTertiary.opacity(0.32)
 
             ZStack(alignment: .bottom) {
                 if showReferenceBaseline {
@@ -170,7 +166,7 @@ struct SpeedSparklineView: View {
                     }
                 }
 
-                if isActive {
+                if hasNonZeroSignal {
                     polylineAreaPath(points: pts, height: h)
                         .fill(
                             LinearGradient(

@@ -122,6 +122,9 @@ public final class AppViewModel: ObservableObject {
                 await self?.refreshIfChanged()
                 if let self, self.connectionPhase == .connected, self.isSysProxyEnabled {
                     await self.fetchTrafficStats()
+                    if self.activePage == .connect {
+                        await self.fetchConnections()
+                    }
                 }
                 try? await Task.sleep(nanoseconds: intervalNanoseconds)
             }

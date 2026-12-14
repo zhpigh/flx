@@ -27,7 +27,7 @@ struct ConnectInspectorTabsView: View {
     var body: some View {
         VStack(spacing: 0) {
             // Single-line underline tab bar matching mgo's bottom card
-            HStack(spacing: 18) {
+            HStack(spacing: 14) {
                 ForEach(ConnectInspectorTab.allCases) { tab in
                     let isSelected = activeTab == tab
                     Button {
@@ -37,11 +37,13 @@ struct ConnectInspectorTabsView: View {
                         }
                     } label: {
                         VStack(spacing: 0) {
-                            HStack(spacing: 5) {
+                            HStack(spacing: 4) {
                                 Image(systemName: tabSymbol(for: tab))
-                                    .font(.system(size: 12, weight: isSelected ? .medium : .regular))
+                                    .font(.system(size: 11.5, weight: isSelected ? .medium : .regular))
                                 Text(localeStore.ui(tabTitleKey(for: tab)))
-                                    .font(.system(size: 12.5, weight: isSelected ? .medium : .regular))
+                                    .font(.system(size: 12, weight: isSelected ? .medium : .regular))
+                                    .lineLimit(1)
+                                    .fixedSize(horizontal: true, vertical: false)
                             }
                             .foregroundStyle(isSelected ? palette.textPrimary : palette.textSecondary)
                             .frame(height: 38)
@@ -55,7 +57,7 @@ struct ConnectInspectorTabsView: View {
                     .buttonStyle(.plain)
                 }
 
-                Spacer()
+                Spacer(minLength: 4)
 
                 if activeTab == .connections {
                     Button {
@@ -68,7 +70,7 @@ struct ConnectInspectorTabsView: View {
                     .buttonStyle(.plain)
                 }
             }
-            .padding(.horizontal, 16)
+            .padding(.horizontal, 14)
 
             Rectangle()
                 .fill(palette.hairline)
@@ -87,7 +89,26 @@ struct ConnectInspectorTabsView: View {
             }
             .padding(16)
         }
+        .clipped()
         .craftElevatedCard(palette: palette, cornerRadius: 12)
+        .onAppear {
+            triggerConnectionsRefreshIfNeeded()
+        }
+        .onChange(of: viewModel.connectionPhase) { _, _ in
+            triggerConnectionsRefreshIfNeeded()
+        }
+        .onChange(of: viewModel.isSysProxyEnabled) { _, _ in
+            triggerConnectionsRefreshIfNeeded()
+        }
+    }
+
+    private func triggerConnectionsRefreshIfNeeded() {
+        guard activeTab == .connections,
+              viewModel.connectionPhase == .connected,
+              viewModel.isSysProxyEnabled else {
+            return
+        }
+        Task { await viewModel.fetchConnections() }
     }
 
     // MARK: - Tab 1: Live Connections

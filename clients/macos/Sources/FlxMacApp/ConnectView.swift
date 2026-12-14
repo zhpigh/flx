@@ -4,16 +4,19 @@ import FlxClientCore
 import SwiftUI
 
 /// Page 1 (`Nodes`): 3-column master-detail workbench modeled after mgo + Magpie + emo:
-/// - Resizable middle `220...340 pt` node list column (`NodeListSectionView`)
-/// - Right stage: Top control card + `ConnectStatusCards` (1-line collapsible detail & curve panel) + `ConnectInspectorTabsView`
+/// - Resizable middle `220...340 pt` node list column (`NodeListSectionView`) dynamically clamped
+///   via `ConnectLayoutMetrics` so narrow windows (`780 pt`) and open right inspector drawers never overflow
+/// - Right stage: Top control card (responsive 1-row / 2-row action bar) + `ConnectStatusCards` + `ConnectInspectorTabsView`
 struct ConnectView: View {
     @ObservedObject var viewModel: AppViewModel
     @ObservedObject var themeController: ThemeController
     @ObservedObject var localeStore: GlobalLocaleStore
     @Binding var middleColumnWidth: CGFloat
+    @Binding var isRailCollapsed: Bool
 
     @State private var isDetailStripExpanded: Bool
     @State private var isInspectorPresented: Bool = false
+    @State private var didAutoCollapseRail: Bool = false
     @State private var isInspectorBtnHovered: Bool = false
     @State private var modeFeedbackText: String?
 
@@ -22,12 +25,14 @@ struct ConnectView: View {
         themeController: ThemeController,
         localeStore: GlobalLocaleStore,
         middleColumnWidth: Binding<CGFloat>,
+        isRailCollapsed: Binding<Bool> = .constant(false),
         initialDetailStripExpanded: Bool = false
     ) {
         self.viewModel = viewModel
         self.themeController = themeController
         self.localeStore = localeStore
         self._middleColumnWidth = middleColumnWidth
+        self._isRailCollapsed = isRailCollapsed
         self._isDetailStripExpanded = State(initialValue: initialDetailStripExpanded)
     }
 
@@ -40,96 +45,160 @@ struct ConnectView: View {
     }
 
     var body: some View {
-        HStack(spacing: 0) {
-            NodeListSectionView(
-                viewModel: viewModel,
-                themeController: themeController,
-                localeStore: localeStore
-            )
-            .frame(width: middleColumnWidth)
-            .frame(maxHeight: .infinity)
-
-            CraftResizableSplitDivider(
-                width: $middleColumnWidth,
-                minWidth: 220,
-                maxWidth: 340,
-                palette: palette
+        GeometryReader { geo in
+            let metrics = ConnectLayoutMetrics.solve(
+                detailWidth: Double(geo.size.width),
+                requestedMiddleWidth: Double(middleColumnWidth),
+                inspectorRequested: isInspectorPresented && !viewModel.userNodes.isEmpty
             )
 
-            if viewModel.userNodes.isEmpty {
-                emptyStageView
-            } else {
-                ZStack(alignment: .topTrailing) {
-                    ScrollView(.vertical, showsIndicators: false) {
-                        VStack(alignment: .leading, spacing: 12) {
-                            topNodeControlCard
+            ZStack(alignment: .trailing) {
+                HStack(spacing: 0) {
+                    NodeListSectionView(
+                        viewModel: viewModel,
+                        themeController: themeController,
+                        localeStore: localeStore
+                    )
+                    .frame(width: CGFloat(metrics.effectiveMiddleWidth))
+                    .frame(maxHeight: .infinity)
+                    .clipped()
 
-                            ConnectStatusCards(
+                    CraftResizableSplitDivider(
+                        width: $middleColumnWidth,
+                        minWidth: 220,
+                        maxWidth: CGFloat(metrics.maxMiddleWidth),
+                        palette: palette
+                    )
+
+                    if viewModel.userNodes.isEmpty {
+                        emptyStageView
+                    } else {
+                        centerStageView(
+                            useCompactTwoRowActions: metrics.useCompactTwoRowActions,
+                            availableDetailWidth: geo.size.width
+                        )
+
+                        if metrics.inspectorPlacement == .inline {
+                            Rectangle()
+                                .fill(palette.hairline)
+                                .frame(width: 0.5)
+                                .frame(maxHeight: .infinity)
+
+                            ConnectNodeInspectorDrawer(
                                 viewModel: viewModel,
-                                themeController: themeController,
+                                palette: palette,
                                 localeStore: localeStore,
-                                isDetailStripExpanded: $isDetailStripExpanded,
-                                modeFeedbackText: modeFeedbackText
-                            )
-
-                            ConnectInspectorTabsView(
-                                viewModel: viewModel,
-                                themeController: themeController,
-                                localeStore: localeStore
+                                drawerWidth: CGFloat(metrics.inspectorWidth),
+                                onClose: closeInspector
                             )
                         }
-                        .padding(.top, 38)
-                        .padding(.horizontal, 20)
-                        .padding(.bottom, 20)
-                    }
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .background(palette.stage)
-
-                    if !isInspectorPresented {
-                        Button {
-                            withAnimation(.easeInOut(duration: 0.16)) {
-                                isInspectorPresented = true
-                            }
-                        } label: {
-                            Image(systemName: "sidebar.right")
-                                .font(.system(size: 13, weight: .regular))
-                                .foregroundStyle(isInspectorBtnHovered ? palette.textPrimary : palette.textSecondary)
-                                .frame(width: 26, height: 26)
-                                .background(
-                                    isInspectorBtnHovered ? palette.rowHoverFill : .clear,
-                                    in: RoundedRectangle(cornerRadius: 6, style: .continuous)
-                                )
-                        }
-                        .buttonStyle(.plain)
-                        .help(localeStore.ui("inspector.toggle_help"))
-                        .onHover { isInspectorBtnHovered = $0 }
-                        .padding(.top, 10)
-                        .padding(.trailing, 14)
                     }
                 }
 
-                if isInspectorPresented {
-                    Rectangle()
-                        .fill(palette.hairline)
-                        .frame(width: 0.5)
-                        .frame(maxHeight: .infinity)
+                if metrics.inspectorPlacement == .overlay {
+                    Color.black.opacity(palette.isDark ? 0.28 : 0.10)
+                        .ignoresSafeArea()
+                        .onTapGesture(perform: closeInspector)
 
-                    ConnectNodeInspectorDrawer(
-                        viewModel: viewModel,
-                        palette: palette,
-                        localeStore: localeStore,
-                        onClose: {
-                            withAnimation(.easeInOut(duration: 0.16)) {
-                                isInspectorPresented = false
-                            }
-                        }
+                    HStack(spacing: 0) {
+                        Rectangle()
+                            .fill(palette.hairline)
+                            .frame(width: 0.5)
+                            .frame(maxHeight: .infinity)
+
+                        ConnectNodeInspectorDrawer(
+                            viewModel: viewModel,
+                            palette: palette,
+                            localeStore: localeStore,
+                            drawerWidth: CGFloat(metrics.inspectorWidth),
+                            onClose: closeInspector
+                        )
+                    }
+                    .shadow(
+                        color: Color.black.opacity(palette.isDark ? 0.42 : 0.12),
+                        radius: 14,
+                        x: -4,
+                        y: 0
                     )
                 }
             }
         }
     }
 
-    private var topNodeControlCard: some View {
+    private func centerStageView(
+        useCompactTwoRowActions: Bool,
+        availableDetailWidth: CGFloat
+    ) -> some View {
+        ZStack(alignment: .topTrailing) {
+            ScrollView(.vertical, showsIndicators: false) {
+                VStack(alignment: .leading, spacing: 12) {
+                    topNodeControlCard(useCompactTwoRowActions: useCompactTwoRowActions)
+
+                    ConnectStatusCards(
+                        viewModel: viewModel,
+                        themeController: themeController,
+                        localeStore: localeStore,
+                        isDetailStripExpanded: $isDetailStripExpanded,
+                        modeFeedbackText: modeFeedbackText
+                    )
+
+                    ConnectInspectorTabsView(
+                        viewModel: viewModel,
+                        themeController: themeController,
+                        localeStore: localeStore
+                    )
+                }
+                .padding(.top, 38)
+                .padding(.horizontal, 20)
+                .padding(.bottom, 20)
+            }
+            .clipped()
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(palette.stage)
+
+            if !isInspectorPresented {
+                Button {
+                    openInspector(availableDetailWidth: availableDetailWidth)
+                } label: {
+                    Image(systemName: "sidebar.right")
+                        .font(.system(size: 13, weight: .regular))
+                        .foregroundStyle(isInspectorBtnHovered ? palette.textPrimary : palette.textSecondary)
+                        .frame(width: 26, height: 26)
+                        .background(
+                            isInspectorBtnHovered ? palette.rowHoverFill : .clear,
+                            in: RoundedRectangle(cornerRadius: 6, style: .continuous)
+                        )
+                }
+                .buttonStyle(.plain)
+                .help(localeStore.ui("inspector.toggle_help"))
+                .onHover { isInspectorBtnHovered = $0 }
+                .padding(.top, 10)
+                .padding(.trailing, 14)
+            }
+        }
+    }
+
+    private func openInspector(availableDetailWidth: CGFloat) {
+        withAnimation(.easeInOut(duration: 0.16)) {
+            if !isRailCollapsed && availableDetailWidth < 940 {
+                isRailCollapsed = true
+                didAutoCollapseRail = true
+            }
+            isInspectorPresented = true
+        }
+    }
+
+    private func closeInspector() {
+        withAnimation(.easeInOut(duration: 0.16)) {
+            isInspectorPresented = false
+            if didAutoCollapseRail {
+                isRailCollapsed = false
+                didAutoCollapseRail = false
+            }
+        }
+    }
+
+    private func topNodeControlCard(useCompactTwoRowActions: Bool) -> some View {
         let isConnected = viewModel.isProtectedActive
         let activeNode = viewModel.activeOutboundNode
         let dotColor = craftConnectionDotColor(
@@ -183,7 +252,7 @@ struct ConnectView: View {
                 Text(localeStore.ui("mode.summary.\(currentMode.rawValue)"))
                     .foregroundStyle(palette.textSecondary)
 
-                Spacer()
+                Spacer(minLength: 4)
 
                 Text(
                     "↑ \(TrafficFormatter.formatSpeed(viewModel.trafficStats.upBps))  ↓ \(TrafficFormatter.formatSpeed(viewModel.trafficStats.downBps))"
@@ -191,6 +260,7 @@ struct ConnectView: View {
                 .font(.system(size: 11.5, design: .monospaced))
                 .foregroundStyle(isConnected ? palette.textSecondary : palette.textTertiary)
                 .ltrTechnicalField()
+                .layoutPriority(1)
             }
             .font(.system(size: 12))
             .foregroundStyle(palette.textSecondary)
@@ -200,44 +270,62 @@ struct ConnectView: View {
                 .fill(palette.hairline)
                 .frame(height: 0.5)
 
-            HStack(spacing: 8) {
-                CraftBorderedButton(
-                    title: localeStore.ui(viewModel.isTestingLatency ? "action.testing" : "action.speed_test"),
-                    systemImage: viewModel.isTestingLatency ? "hourglass" : "speedometer",
-                    palette: palette,
-                    disabled: viewModel.userNodes.isEmpty || viewModel.isTestingLatency
-                ) {
-                    Task { await viewModel.testLatency() }
-                }
-                .help(localeStore.ui("help.speed_test"))
-
-                if let activeNode, !activeNode.isBuiltin {
-                    CraftBorderedButton(
-                        title: localeStore.ui("nodes.ctx_delete"),
-                        systemImage: "trash",
-                        destructive: true,
-                        palette: palette
-                    ) {
-                        Task { await viewModel.removeNode(name: activeNode.name) }
+            if useCompactTwoRowActions {
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack(spacing: 8) {
+                        actionButtons(activeNode: activeNode)
+                        Spacer(minLength: 0)
                     }
+                    modeSegmentedControl
                 }
-
-                Spacer(minLength: 8)
-
-                CraftSegmentedControl(
-                    options: RoutingMode.allCases,
-                    selection: currentMode,
-                    label: { localeStore.ui("mode.\($0.rawValue)") },
-                    helpText: { localeStore.ui("help.mode.\($0.rawValue)") },
-                    palette: palette
-                ) { mode in
-                    flashModeFeedback(mode)
-                    Task { await viewModel.setMode(mode) }
+            } else {
+                HStack(spacing: 8) {
+                    actionButtons(activeNode: activeNode)
+                    Spacer(minLength: 8)
+                    modeSegmentedControl
                 }
             }
         }
         .padding(16)
+        .clipped()
         .craftElevatedCard(palette: palette, cornerRadius: 12)
+    }
+
+    @ViewBuilder
+    private func actionButtons(activeNode: OutboundNode?) -> some View {
+        CraftBorderedButton(
+            title: localeStore.ui(viewModel.isTestingLatency ? "action.testing" : "action.speed_test"),
+            systemImage: viewModel.isTestingLatency ? "hourglass" : "speedometer",
+            palette: palette,
+            disabled: viewModel.userNodes.isEmpty || viewModel.isTestingLatency
+        ) {
+            Task { await viewModel.testLatency() }
+        }
+        .help(localeStore.ui("help.speed_test"))
+
+        if let activeNode, !activeNode.isBuiltin {
+            CraftBorderedButton(
+                title: localeStore.ui("nodes.ctx_delete"),
+                systemImage: "trash",
+                destructive: true,
+                palette: palette
+            ) {
+                Task { await viewModel.removeNode(name: activeNode.name) }
+            }
+        }
+    }
+
+    private var modeSegmentedControl: some View {
+        CraftSegmentedControl(
+            options: RoutingMode.allCases,
+            selection: currentMode,
+            label: { localeStore.ui("mode.\($0.rawValue)") },
+            helpText: { localeStore.ui("help.mode.\($0.rawValue)") },
+            palette: palette
+        ) { mode in
+            flashModeFeedback(mode)
+            Task { await viewModel.setMode(mode) }
+        }
     }
 
     private var emptyStageView: some View {

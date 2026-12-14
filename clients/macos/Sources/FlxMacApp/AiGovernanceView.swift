@@ -4,7 +4,7 @@ import FlxClientCore
 import SwiftUI
 
 /// Page 3 (`AI`): Dedicated Human & AI Co-Governance workbench matching `mgo`'s AI console:
-/// - Main stage: MCP / isolated exit metrics, active temporary AI leases, and audit activity trail
+/// - Main stage: truthful MCP status, active leases AND isolated exit proxies, and audit trail
 /// - Toggleable right inspector drawer (`协作与安全`): 3 kernel guardrails + bottom red-bordered
 ///   emergency takeover button (`紧急接管全部代理`) for instant 0ms Human preemption
 struct AiGovernanceView: View {
@@ -14,7 +14,6 @@ struct AiGovernanceView: View {
 
     @State private var isSafetyDrawerPresented: Bool = true
     @State private var isInspectorBtnHovered: Bool = false
-    @State private var isEmergencyHovered: Bool = false
 
     private var palette: FlxCraftPalette {
         FlxCraftPalette.resolve(themeController.resolvedTheme)
@@ -28,22 +27,48 @@ struct AiGovernanceView: View {
         max(viewModel.status?.activeIsolatedProxies ?? 0, viewModel.isolatedProxies.count)
     }
 
+    private var mcpStatusPresentation: (label: String, dot: Color) {
+        switch viewModel.connectionPhase {
+        case .connected:
+            return (localeStore.ui("ai.mcp_ready"), palette.statusGreen)
+        case .connecting, .reconnecting:
+            return (localeStore.ui("status.reconnecting"), palette.statusAmber)
+        case .offline:
+            return (localeStore.ui("status.disconnected"), palette.statusRed)
+        }
+    }
+
     var body: some View {
-        HStack(spacing: 0) {
-            mainConsoleStage
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .background(palette.stage)
+        GeometryReader { geo in
+            let drawerWidth: CGFloat = geo.size.width < 680 ? 236 : 268
 
-            if isSafetyDrawerPresented {
-                Rectangle()
-                    .fill(palette.hairline)
-                    .frame(width: 0.5)
-                    .frame(maxHeight: .infinity)
+            HStack(spacing: 0) {
+                mainConsoleStage
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(palette.stage)
 
-                safetyInspectorDrawer
-                    .frame(width: 268)
+                if isSafetyDrawerPresented {
+                    Rectangle()
+                        .fill(palette.hairline)
+                        .frame(width: 0.5)
+                        .frame(maxHeight: .infinity)
+
+                    AiSafetyInspectorDrawer(
+                        palette: palette,
+                        localeStore: localeStore,
+                        onToggleClose: {
+                            withAnimation(.easeInOut(duration: 0.16)) {
+                                isSafetyDrawerPresented = false
+                            }
+                        },
+                        onEmergencyTakeover: {
+                            Task { await viewModel.preemptAiLeases() }
+                        }
+                    )
+                    .frame(width: drawerWidth)
                     .frame(maxHeight: .infinity)
                     .background(palette.listColumn)
+                }
             }
         }
     }
@@ -51,7 +76,8 @@ struct AiGovernanceView: View {
     // MARK: - Main AI Console Canvas
 
     private var mainConsoleStage: some View {
-        ScrollView(.vertical, showsIndicators: false) {
+        let mcp = mcpStatusPresentation
+        return ScrollView(.vertical, showsIndicators: false) {
             VStack(alignment: .leading, spacing: 14) {
                 HStack(alignment: .center) {
                     Text(localeStore.ui("ai.title"))
@@ -66,13 +92,40 @@ struct AiGovernanceView: View {
                     }
                 }
 
-                // Card 1: Status metrics + active lease list / idle ready message
+                if let message = viewModel.bannerMessage, !message.isEmpty {
+                    HStack(spacing: 8) {
+                        CraftStatusDot(
+                            color: viewModel.isBannerError ? palette.statusRed : palette.statusAmber,
+                            size: 6
+                        )
+                        Text(message)
+                            .font(.system(size: 12, weight: .medium))
+                            .foregroundStyle(palette.textPrimary)
+                            .lineLimit(1)
+                        Spacer(minLength: 6)
+                        Button {
+                            viewModel.bannerMessage = nil
+                            viewModel.isBannerError = false
+                        } label: {
+                            Image(systemName: "xmark")
+                                .font(.system(size: 10, weight: .semibold))
+                                .foregroundStyle(palette.textTertiary)
+                                .frame(width: 20, height: 20)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    .padding(.horizontal, 14)
+                    .frame(height: 36)
+                    .craftElevatedCard(palette: palette, cornerRadius: 10)
+                }
+
+                // Card 1: Status metrics + active leases & isolated exit proxies
                 VStack(alignment: .leading, spacing: 14) {
                     HStack(spacing: 0) {
                         metricColumn(
                             label: localeStore.ui("ai.mcp_status"),
-                            value: localeStore.ui("ai.mcp_ready"),
-                            dotColor: viewModel.connectionPhase == .connected ? palette.statusGreen : palette.textTertiary
+                            value: mcp.label,
+                            dotColor: mcp.dot
                         )
 
                         Rectangle()
@@ -102,33 +155,18 @@ struct AiGovernanceView: View {
 
                     if viewModel.leases.isEmpty && viewModel.isolatedProxies.isEmpty {
                         HStack(spacing: 8) {
-                            CraftStatusDot(color: palette.statusGreen, size: 6)
-                            Text(localeStore.ui("ai.idle_summary"))
-                                .font(.system(size: 12.5))
-                                .foregroundStyle(palette.textSecondary)
+                            CraftStatusDot(color: mcp.dot, size: 6)
+                            Text(
+                                viewModel.connectionPhase == .connected
+                                    ? localeStore.ui("ai.idle_summary")
+                                    : localeStore.ui("status.offline")
+                            )
+                            .font(.system(size: 12.5))
+                            .foregroundStyle(palette.textSecondary)
                             Spacer()
                         }
                     } else {
-                        VStack(spacing: 8) {
-                            ForEach(viewModel.leases) { lease in
-                                HStack(spacing: 10) {
-                                    CraftStatusDot(color: palette.statusAmber, size: 6)
-                                    VStack(alignment: .leading, spacing: 2) {
-                                        Text(lease.reason.isEmpty ? lease.rule.id : lease.reason)
-                                            .font(.system(size: 12.5, weight: .medium))
-                                            .foregroundStyle(palette.textPrimary)
-                                        Text("\(lease.actorId) · \(lease.rule.outbound)")
-                                            .font(.system(size: 11))
-                                            .foregroundStyle(palette.textSecondary)
-                                    }
-                                    Spacer()
-                                    Text("\(viewModel.remainingSeconds(until: lease.expiresAtMs))s")
-                                        .font(.system(size: 11.5, design: .monospaced))
-                                        .foregroundStyle(palette.statusAmber)
-                                        .ltrTechnicalField()
-                                }
-                            }
-                        }
+                        activeAiResourcesList
                     }
                 }
                 .padding(16)
@@ -177,114 +215,60 @@ struct AiGovernanceView: View {
             }
             .padding(24)
         }
+        .clipped()
     }
 
-    // MARK: - Right Safety & Co-Governance Inspector (`协作与安全`, mgo signature)
-
-    private var safetyInspectorDrawer: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            HStack(alignment: .top) {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(localeStore.ui("ai.safety_title"))
-                        .font(.system(size: 13.5, weight: .semibold))
-                        .foregroundStyle(palette.textPrimary)
-                    Text(localeStore.ui("ai.safety_subtitle"))
-                        .font(.system(size: 11.5))
-                        .foregroundStyle(palette.textSecondary)
-                        .fixedSize(horizontal: false, vertical: true)
+    private var activeAiResourcesList: some View {
+        VStack(spacing: 10) {
+            ForEach(viewModel.leases) { lease in
+                HStack(spacing: 10) {
+                    CraftStatusDot(color: palette.statusAmber, size: 6)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(lease.reason.isEmpty ? lease.rule.id : lease.reason)
+                            .font(.system(size: 12.5, weight: .medium))
+                            .foregroundStyle(palette.textPrimary)
+                            .lineLimit(1)
+                        Text("\(lease.actorId) · \(lease.rule.outbound)")
+                            .font(.system(size: 11))
+                            .foregroundStyle(palette.textSecondary)
+                            .lineLimit(1)
+                    }
+                    Spacer(minLength: 8)
+                    Text("\(viewModel.remainingSeconds(until: lease.expiresAtMs))s")
+                        .font(.system(size: 11.5, design: .monospaced))
+                        .foregroundStyle(palette.statusAmber)
+                        .ltrTechnicalField()
                 }
-
-                Spacer(minLength: 8)
-
-                inspectorToggleButton
-            }
-            .padding(.top, 16)
-            .padding(.horizontal, 16)
-            .padding(.bottom, 14)
-
-            Rectangle()
-                .fill(palette.hairline)
-                .frame(height: 0.5)
-
-            ScrollView(.vertical, showsIndicators: false) {
-                VStack(alignment: .leading, spacing: 10) {
-                    guardrailCard(
-                        symbol: "checkmark.shield",
-                        title: localeStore.ui("ai.guard_pin"),
-                        desc: localeStore.ui("ai.guard_pin_desc")
-                    )
-                    guardrailCard(
-                        symbol: "clock.badge.checkmark",
-                        title: localeStore.ui("ai.guard_ttl"),
-                        desc: localeStore.ui("ai.guard_ttl_desc")
-                    )
-                    guardrailCard(
-                        symbol: "bolt.shield",
-                        title: localeStore.ui("ai.guard_preempt"),
-                        desc: localeStore.ui("ai.guard_preempt_desc")
-                    )
-                }
-                .padding(16)
-            }
-            .clipped()
-
-            Spacer(minLength: 8)
-
-            // Bottom mgo-signature red-bordered Emergency Takeover button
-            Button {
-                Task { await viewModel.preemptAiLeases() }
-            } label: {
-                HStack(spacing: 6) {
-                    Image(systemName: "hand.raised.fill")
-                        .font(.system(size: 11.5))
-                    Text(localeStore.ui("ai.emergency_takeover"))
-                        .font(.system(size: 12, weight: .medium))
-                        .lineLimit(1)
-                }
-                .foregroundStyle(palette.statusRed)
-                .frame(maxWidth: .infinity)
-                .frame(height: 34)
-                .background(
-                    palette.statusRed.opacity(isEmergencyHovered ? 0.14 : 0.08),
-                    in: RoundedRectangle(cornerRadius: 8, style: .continuous)
-                )
-                .overlay {
-                    RoundedRectangle(cornerRadius: 8, style: .continuous)
-                        .strokeBorder(palette.statusRed.opacity(0.42), lineWidth: 0.5)
-                }
-                .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-            }
-            .buttonStyle(.plain)
-            .onHover { isEmergencyHovered = $0 }
-            .padding(.horizontal, 16)
-            .padding(.bottom, 16)
-        }
-    }
-
-    private func guardrailCard(symbol: String, title: String, desc: String) -> some View {
-        HStack(alignment: .top, spacing: 10) {
-            ZStack {
-                RoundedRectangle(cornerRadius: 7, style: .continuous)
-                    .fill(palette.badgeFill)
-                    .frame(width: 26, height: 26)
-                Image(systemName: symbol)
-                    .font(.system(size: 12, weight: .medium))
-                    .foregroundStyle(palette.accent)
             }
 
-            VStack(alignment: .leading, spacing: 3) {
-                Text(title)
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(palette.textPrimary)
-                Text(desc)
-                    .font(.system(size: 11))
-                    .foregroundStyle(palette.textSecondary)
-                    .fixedSize(horizontal: false, vertical: true)
+            if !viewModel.leases.isEmpty && !viewModel.isolatedProxies.isEmpty {
+                Rectangle()
+                    .fill(palette.hairline)
+                    .frame(height: 0.5)
+            }
+
+            ForEach(viewModel.isolatedProxies) { proxy in
+                HStack(spacing: 10) {
+                    CraftStatusDot(color: palette.accent, size: 6)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(proxy.reason.isEmpty ? proxy.listenAddr : proxy.reason)
+                            .font(.system(size: 12.5, weight: .medium))
+                            .foregroundStyle(palette.textPrimary)
+                            .lineLimit(1)
+                        Text("\(proxy.actorId) · \(proxy.listenAddr) · \(proxy.outbound)")
+                            .font(.system(size: 11, design: .monospaced))
+                            .foregroundStyle(palette.textSecondary)
+                            .lineLimit(1)
+                            .ltrTechnicalField()
+                    }
+                    Spacer(minLength: 8)
+                    Text("\(viewModel.remainingSeconds(until: proxy.expiresAtMs))s")
+                        .font(.system(size: 11.5, design: .monospaced))
+                        .foregroundStyle(palette.accent)
+                        .ltrTechnicalField()
+                }
             }
         }
-        .padding(12)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .craftElevatedCard(palette: palette, cornerRadius: 10)
     }
 
     private var inspectorToggleButton: some View {
@@ -318,11 +302,12 @@ struct AiGovernanceView: View {
                     CraftStatusDot(color: dotColor, size: 6)
                 }
                 Text(value)
-                    .font(.system(size: 16, weight: .semibold, design: .monospaced))
+                    .font(.system(size: 15, weight: .semibold, design: .monospaced))
                     .foregroundStyle(palette.textPrimary)
+                    .lineLimit(1)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, 12)
+        .padding(.horizontal, 10)
     }
 }

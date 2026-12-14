@@ -213,6 +213,7 @@ struct CraftResizableSplitDivider: View {
 
     @State private var dragStartWidth: CGFloat?
     @State private var isHovering: Bool = false
+    @State private var cursorPushed: Bool = false
 
     var body: some View {
         ZStack {
@@ -226,9 +227,20 @@ struct CraftResizableSplitDivider: View {
         .onHover { hovering in
             isHovering = hovering
             if hovering {
-                NSCursor.resizeLeftRight.push()
-            } else {
+                if !cursorPushed {
+                    NSCursor.resizeLeftRight.push()
+                    cursorPushed = true
+                }
+            } else if cursorPushed {
                 NSCursor.pop()
+                cursorPushed = false
+            }
+        }
+        .onDisappear {
+            isHovering = false
+            if cursorPushed {
+                NSCursor.pop()
+                cursorPushed = false
             }
         }
         .gesture(

@@ -286,6 +286,7 @@ struct MainControlWindow: View {
                 themeController: themeController,
                 localeStore: localeStore,
                 middleColumnWidth: $middleColumnWidth,
+                isRailCollapsed: $isRailCollapsed,
                 initialDetailStripExpanded: initialDetailStripExpanded
             )
         case .devices:

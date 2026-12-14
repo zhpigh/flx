@@ -31,28 +31,77 @@ struct DevicesView: View {
     }
 
     var body: some View {
-        HStack(spacing: 0) {
-            middleDeviceColumn
-                .frame(width: middleColumnWidth)
-                .frame(maxHeight: .infinity)
-
-            CraftResizableSplitDivider(
-                width: $middleColumnWidth,
-                minWidth: 220,
-                maxWidth: 340,
-                palette: palette
+        GeometryReader { geo in
+            let metrics = ConnectLayoutMetrics.solve(
+                detailWidth: Double(geo.size.width),
+                requestedMiddleWidth: Double(middleColumnWidth),
+                inspectorRequested: false
             )
 
-            ScrollView(.vertical, showsIndicators: false) {
-                VStack(alignment: .leading, spacing: 14) {
-                    topDeviceAndShareCard
-                    optimalPathProbeCard
+            HStack(spacing: 0) {
+                middleDeviceColumn
+                    .frame(width: CGFloat(metrics.effectiveMiddleWidth))
+                    .frame(maxHeight: .infinity)
+                    .clipped()
+
+                CraftResizableSplitDivider(
+                    width: $middleColumnWidth,
+                    minWidth: 220,
+                    maxWidth: CGFloat(metrics.maxMiddleWidth),
+                    palette: palette
+                )
+
+                ScrollView(.vertical, showsIndicators: false) {
+                    VStack(alignment: .leading, spacing: 14) {
+                        if let feedback = activeFeedbackMessage {
+                            inlineFeedbackStrip(message: feedback)
+                        }
+                        topDeviceAndShareCard
+                        DevicesPathProbeCard(
+                            viewModel: viewModel,
+                            selectedPeer: selectedPeer,
+                            palette: palette,
+                            localeStore: localeStore
+                        )
+                    }
+                    .padding(20)
                 }
-                .padding(20)
+                .clipped()
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(palette.stage)
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(palette.stage)
         }
+    }
+
+    private var activeFeedbackMessage: String? {
+        if let err = viewModel.liquidError, !err.isEmpty { return err }
+        if let msg = viewModel.bannerMessage, !msg.isEmpty { return msg }
+        return nil
+    }
+
+    private func inlineFeedbackStrip(message: String) -> some View {
+        HStack(spacing: 8) {
+            CraftStatusDot(color: palette.statusRed, size: 6)
+            Text(message)
+                .font(.system(size: 12, weight: .medium))
+                .foregroundStyle(palette.textPrimary)
+                .lineLimit(1)
+            Spacer(minLength: 6)
+            Button {
+                viewModel.liquidError = nil
+                viewModel.bannerMessage = nil
+                viewModel.isBannerError = false
+            } label: {
+                Image(systemName: "xmark")
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(palette.textTertiary)
+                    .frame(width: 20, height: 20)
+            }
+            .buttonStyle(.plain)
+        }
+        .padding(.horizontal, 14)
+        .frame(height: 36)
+        .craftElevatedCard(palette: palette, cornerRadius: 10)
     }
 
     // MARK: - Middle Paired Devices Column (240pt, mgo style)
@@ -249,114 +298,6 @@ struct DevicesView: View {
         }
         .padding(16)
         .craftElevatedCard(palette: palette, cornerRadius: 12)
-    }
-
-    // MARK: - Right Stage Card 2: Free-Flow Optimal Path & Probe
-
-    private var optimalPathProbeCard: some View {
-        let verified = viewModel.liquidStatus?.endStateTruth.isVerified ?? false
-        let routeSummary = humanRouteSummary
-
-        return VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 8) {
-                Text(localeStore.ui("mesh.route_title"))
-                    .font(.system(size: 13.5, weight: .semibold))
-                    .foregroundStyle(palette.textPrimary)
-
-                Spacer()
-
-                HStack(spacing: 6) {
-                    CraftStatusDot(
-                        color: verified ? palette.statusGreen : palette.textTertiary,
-                        size: 6
-                    )
-                    Text(routeSummary)
-                        .font(.system(size: 12, weight: .medium))
-                        .foregroundStyle(palette.textSecondary)
-                }
-            }
-
-            HStack(spacing: 8) {
-                TextField(
-                    localeStore.ui("mesh.route_placeholder"),
-                    text: $viewModel.liquidProbeTarget
-                )
-                .textFieldStyle(.plain)
-                .font(.system(size: 12, design: .monospaced))
-                .foregroundStyle(palette.textPrimary)
-                .padding(.horizontal, 10)
-                .frame(height: 30)
-                .background(palette.inputFill, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
-                .overlay {
-                    RoundedRectangle(cornerRadius: 7, style: .continuous)
-                        .strokeBorder(palette.cardBorder, lineWidth: 0.5)
-                }
-                .ltrTechnicalField()
-
-                CraftBorderedButton(
-                    title: localeStore.ui(
-                        viewModel.isResolvingLiquidRoute ? "mesh.route_probing" : "mesh.route_probe_btn"
-                    ),
-                    systemImage: "point.topleft.down.to.point.bottomright.curvepath",
-                    palette: palette,
-                    disabled: viewModel.isResolvingLiquidRoute
-                        || viewModel.liquidProbeTarget.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                ) {
-                    Task { await viewModel.resolveLiquidRoute() }
-                }
-            }
-
-            if let decision = viewModel.lastLiquidDecision {
-                Rectangle()
-                    .fill(palette.hairline)
-                    .frame(height: 0.5)
-
-                HStack(spacing: 10) {
-                    CraftStatusDot(
-                        color: decision.endStateTruth.isVerified ? palette.statusGreen : palette.statusAmber,
-                        size: 6
-                    )
-                    Text(decision.target)
-                        .font(.system(size: 12, weight: .medium, design: .monospaced))
-                        .foregroundStyle(palette.textPrimary)
-                        .ltrTechnicalField()
-                    Text("·").foregroundStyle(palette.textTertiary)
-                    Text(humanKindLabel(decision.selectedKind))
-                        .font(.system(size: 12))
-                        .foregroundStyle(palette.textSecondary)
-                    Spacer()
-                    Text("\(decision.estimatedRttMs) ms")
-                        .font(.system(size: 12, weight: .medium, design: .monospaced))
-                        .foregroundStyle(
-                            craftLatencyColor(for: .measured(UInt64(decision.estimatedRttMs)), palette: palette)
-                        )
-                        .ltrTechnicalField()
-                }
-            }
-        }
-        .padding(16)
-        .craftElevatedCard(palette: palette, cornerRadius: 12)
-    }
-
-    private var humanRouteSummary: String {
-        if let decision = viewModel.lastLiquidDecision {
-            return "\(humanKindLabel(decision.selectedKind)) · \(decision.estimatedRttMs) ms"
-        }
-        if let peer = selectedPeer, let rtt = peer.lastRttMs, peer.linkTruth.isVerified {
-            let kind = peer.linkTruth == .directVerified ? "mesh.kind_direct" : "mesh.kind_peer"
-            return "\(localeStore.ui(kind)) · \(rtt) ms"
-        }
-        return localeStore.ui("mesh.kind_direct")
-    }
-
-    private func humanKindLabel(_ kind: LiquidRouteKind) -> String {
-        switch kind {
-        case .localDirect, .pinnedBypass: return localeStore.ui("mesh.kind_direct")
-        case .peerSingleHopEgress: return localeStore.ui("mesh.kind_peer")
-        case .peerMultiHopCascade: return localeStore.ui("mesh.kind_cascade")
-        case .upstreamProxy: return localeStore.ui("mesh.kind_upstream")
-        case .unreachable: return localeStore.ui("mesh.kind_unreachable")
-        }
     }
 
     private func openPairSheet() {

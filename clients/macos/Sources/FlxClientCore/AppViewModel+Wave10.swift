@@ -111,11 +111,13 @@ public extension AppViewModel {
             if !result.sysproxyEnabled {
                 trafficStats = .zero
                 trafficHistory = []
+                recentConnections = []
             }
         }
         await refreshIfChanged(force: true)
         if isSysProxyEnabled {
             await fetchTrafficStats()
+            await fetchConnections()
         }
     }
 

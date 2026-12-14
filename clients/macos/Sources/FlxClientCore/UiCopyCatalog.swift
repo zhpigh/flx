@@ -2,9 +2,21 @@
 
 import Foundation
 
-/// Human-friendly UI copy catalog (`en`, `zh-Hans`, `zh-Hant` + `UiCopyCatalogIntl`).
+/// Human-friendly UI copy catalog (`en`, `zh-Hans`, `zh-Hant`, `ja`, `de`, `ar`).
 /// Strictly zero emoji, zero engineering jargon on consumer surfaces, named `{var}` placeholders only.
 public enum UiCopyCatalog {
+    public static var allEnglishKeys: Set<String> {
+        Set(tables["en"]?.keys ?? Dictionary<String, String>().keys)
+    }
+
+    public static func hasDirectTranslation(key: String, locale: String) -> Bool {
+        if tables[locale]?[key] != nil {
+            return true
+        }
+        return UiCopyCatalogIntl.hasKey(key, tag: locale)
+            || UiCopyCatalogIntlWest.hasKey(key, tag: locale)
+    }
+
     public static func translate(
         key: String,
         chain: [String],
@@ -16,6 +28,9 @@ public enum UiCopyCatalog {
             }
             if let intl = UiCopyCatalogIntl.translate(key: key, tag: tag, params: params) {
                 return intl
+            }
+            if let west = UiCopyCatalogIntlWest.translate(key: key, tag: tag, params: params) {
+                return west
             }
         }
         let fallback = tables["en"]?[key] ?? key

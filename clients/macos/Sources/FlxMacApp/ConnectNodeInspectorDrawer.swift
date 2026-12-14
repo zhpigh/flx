@@ -8,6 +8,7 @@ struct ConnectNodeInspectorDrawer: View {
     @ObservedObject var viewModel: AppViewModel
     let palette: FlxCraftPalette
     @ObservedObject var localeStore: GlobalLocaleStore
+    var drawerWidth: CGFloat = 224
     let onClose: () -> Void
 
     @State private var isToggleHovered: Bool = false
@@ -130,7 +131,7 @@ struct ConnectNodeInspectorDrawer: View {
             }
             .clipped()
         }
-        .frame(width: 232)
+        .frame(width: drawerWidth)
         .frame(maxHeight: .infinity)
         .background(palette.listColumn)
     }
