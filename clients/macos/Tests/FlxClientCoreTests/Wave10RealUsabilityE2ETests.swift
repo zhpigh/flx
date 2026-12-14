@@ -61,6 +61,13 @@ final class Wave10RealUsabilityE2ETests: XCTestCase {
         XCTAssertEqual(vm.latencyDisplay(for: vm.userNodes[0]), .measured(32))
         vm.latencyFailedNodes.insert("US-01")
         XCTAssertEqual(vm.latencyDisplay(for: vm.userNodes[2]), .timeout)
+
+        for i in 0..<30 {
+            vm.recordTrafficSample(Double(i * 1024), maxPoints: 24)
+        }
+        XCTAssertEqual(vm.trafficHistory.count, 24)
+        XCTAssertEqual(vm.trafficHistory.first, Double(6 * 1024))
+        XCTAssertEqual(vm.trafficHistory.last, Double(29 * 1024))
     }
 
     func testLiveRustDaemonWave10RealUsabilityE2E() async throws {

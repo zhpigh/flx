@@ -24,14 +24,15 @@ enum EvidenceScreenshotExporter {
             to: outputDir,
             theme: .dark,
             locale: "zh-Hans",
+            initialDetailStripExpanded: true,
             configure: EvidenceFixtures.configureDarkConnect
         )
         try renderMainWindow(
-            filename: "03-macos-empty-onboarding.png",
+            filename: "03-macos-ai-governance.png",
             to: outputDir,
-            theme: .light,
+            theme: .dark,
             locale: "zh-Hans",
-            configure: EvidenceFixtures.configureEmptyOnboarding
+            configure: EvidenceFixtures.configureAiGovernance
         )
         try renderMainWindow(
             filename: "04-macos-devices-pair.png",
@@ -60,6 +61,7 @@ enum EvidenceScreenshotExporter {
         theme: ThemePreference,
         locale: String,
         systemAppearance: EffectiveAppearance? = nil,
+        initialDetailStripExpanded: Bool = false,
         configure: (AppViewModel) -> Void
     ) throws {
         let (vm, tc, ls) = EvidenceFixtures.makeBaseViewModel(
@@ -70,6 +72,7 @@ enum EvidenceScreenshotExporter {
         configure(vm)
 
         let targetAppearance = tc.resolvedTheme.nsAppearance
+        let palette = FlxCraftPalette.resolve(tc.resolvedTheme)
         NSApp.appearance = targetAppearance
 
         let rootView = MainControlWindow(
@@ -77,19 +80,22 @@ enum EvidenceScreenshotExporter {
             themeController: tc,
             localeStore: ls,
             autoStartPolling: false,
-            attachWindowZeroFouc: false
+            attachWindowZeroFouc: false,
+            initialDetailStripExpanded: initialDetailStripExpanded
         )
         .environment(\.controlActiveState, .key)
-        .frame(width: 840, height: 580)
+        .frame(width: 920, height: 620)
 
         let controller = NSHostingController(rootView: rootView)
         let window = ActiveOffscreenWindow(contentViewController: controller)
         window.styleMask = [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView]
-        window.toolbarStyle = .unified
+        window.titlebarAppearsTransparent = true
+        window.titleVisibility = .hidden
         window.title = ls.ui(pageTitleKey(for: vm.activePage))
         window.appearance = targetAppearance
+        window.backgroundColor = palette.stageNSColor
         window.isReleasedWhenClosed = false
-        window.setContentSize(NSSize(width: 840, height: 580))
+        window.setContentSize(NSSize(width: 920, height: 620))
         window.setFrameOrigin(NSPoint(x: -16_000, y: -16_000))
         window.orderBack(nil)
 
@@ -99,11 +105,7 @@ enum EvidenceScreenshotExporter {
 
         guard let captureTarget = window.contentView?.superview ?? window.contentView else {
             window.close()
-            throw NSError(
-                domain: "EvidenceScreenshotExporter",
-                code: 1,
-                userInfo: [NSLocalizedDescriptionKey: "Missing NSWindow view hierarchy for \(filename)"]
-            )
+            throw makeError(1, "Missing NSWindow view hierarchy for \(filename)")
         }
 
         let baseImage = try captureViewAt2x(captureTarget, appearance: targetAppearance)
@@ -149,7 +151,7 @@ enum EvidenceScreenshotExporter {
         let hostingView = NSHostingView(rootView: popoverView)
         hostingView.translatesAutoresizingMaskIntoConstraints = false
         let fitting = hostingView.fittingSize
-        let size = NSSize(width: max(280, fitting.width), height: max(260, fitting.height))
+        let size = NSSize(width: max(288, fitting.width), height: max(300, fitting.height))
 
         let effectView = NSVisualEffectView(frame: NSRect(origin: .zero, size: size))
         effectView.material = .popover
@@ -221,11 +223,7 @@ enum EvidenceScreenshotExporter {
             bytesPerRow: 0,
             bitsPerPixel: 0
         ) else {
-            throw NSError(
-                domain: "EvidenceScreenshotExporter",
-                code: 2,
-                userInfo: [NSLocalizedDescriptionKey: "Failed to allocate 2x bitmap"]
-            )
+            throw makeError(2, "Failed to allocate 2x bitmap")
         }
         rep.size = bounds.size
         if let appearance {
@@ -236,11 +234,7 @@ enum EvidenceScreenshotExporter {
             view.cacheDisplay(in: bounds, to: rep)
         }
         guard let cgImage = rep.cgImage else {
-            throw NSError(
-                domain: "EvidenceScreenshotExporter",
-                code: 3,
-                userInfo: [NSLocalizedDescriptionKey: "Failed to extract CGImage from bitmap"]
-            )
+            throw makeError(3, "Failed to extract CGImage from bitmap")
         }
         return cgImage
     }
@@ -248,8 +242,8 @@ enum EvidenceScreenshotExporter {
     private static func flattenWindowCorners(_ image: CGImage, isDark: Bool) throws -> CGImage {
         let ctx = try makeRGBAContext(width: image.width, height: image.height)
         let bg = isDark
-            ? CGColor(srgbRed: 0.12, green: 0.12, blue: 0.13, alpha: 1.0)
-            : CGColor(srgbRed: 0.93, green: 0.93, blue: 0.95, alpha: 1.0)
+            ? CGColor(srgbRed: 18 / 255, green: 19 / 255, blue: 22 / 255, alpha: 1.0)
+            : CGColor(srgbRed: 248 / 255, green: 249 / 255, blue: 250 / 255, alpha: 1.0)
         ctx.setFillColor(bg)
         ctx.fill(CGRect(x: 0, y: 0, width: image.width, height: image.height))
         ctx.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
@@ -284,12 +278,12 @@ enum EvidenceScreenshotExporter {
             blur: 32,
             color: CGColor(srgbRed: 0, green: 0, blue: 0, alpha: 0.32)
         )
-        let path = CGPath(roundedRect: sheetRect, cornerWidth: 22, cornerHeight: 22, transform: nil)
+        let path = CGPath(roundedRect: sheetRect, cornerWidth: 24, cornerHeight: 24, transform: nil)
         ctx.addPath(path)
         ctx.setFillColor(
             isDark
-                ? CGColor(srgbRed: 0.16, green: 0.16, blue: 0.17, alpha: 1.0)
-                : CGColor(srgbRed: 0.96, green: 0.96, blue: 0.97, alpha: 1.0)
+                ? CGColor(srgbRed: 22 / 255, green: 25 / 255, blue: 32 / 255, alpha: 1.0)
+                : CGColor(srgbRed: 1.0, green: 1.0, blue: 1.0, alpha: 1.0)
         )
         ctx.fillPath()
         ctx.restoreGState()
@@ -298,6 +292,17 @@ enum EvidenceScreenshotExporter {
         ctx.addPath(path)
         ctx.clip()
         ctx.draw(sheetImage, in: sheetRect)
+        ctx.restoreGState()
+
+        ctx.saveGState()
+        ctx.addPath(path)
+        ctx.setStrokeColor(
+            isDark
+                ? CGColor(srgbRed: 1, green: 1, blue: 1, alpha: 0.09)
+                : CGColor(srgbRed: 0, green: 0, blue: 0, alpha: 0.06)
+        )
+        ctx.setLineWidth(1.0)
+        ctx.strokePath()
         ctx.restoreGState()
 
         return try finalizeContext(ctx)
@@ -310,21 +315,21 @@ enum EvidenceScreenshotExporter {
         let ctx = try makeRGBAContext(width: width, height: height)
         ctx.setFillColor(
             isDark
-                ? CGColor(srgbRed: 0.09, green: 0.10, blue: 0.12, alpha: 1.0)
-                : CGColor(srgbRed: 0.92, green: 0.93, blue: 0.95, alpha: 1.0)
+                ? CGColor(srgbRed: 8 / 255, green: 10 / 255, blue: 14 / 255, alpha: 1.0)
+                : CGColor(srgbRed: 236 / 255, green: 238 / 255, blue: 243 / 255, alpha: 1.0)
         )
         ctx.fill(CGRect(x: 0, y: 0, width: width, height: height))
 
         let rect = CGRect(x: pad, y: pad, width: popoverImage.width, height: popoverImage.height)
-        let path = CGPath(roundedRect: rect, cornerWidth: 24, cornerHeight: 24, transform: nil)
+        let path = CGPath(roundedRect: rect, cornerWidth: 26, cornerHeight: 26, transform: nil)
         ctx.saveGState()
         ctx.setShadow(
-            offset: CGSize(width: 0, height: -8),
-            blur: 24,
-            color: CGColor(srgbRed: 0, green: 0, blue: 0, alpha: 0.45)
+            offset: CGSize(width: 0, height: -10),
+            blur: 28,
+            color: CGColor(srgbRed: 0, green: 0, blue: 0, alpha: 0.55)
         )
         ctx.addPath(path)
-        ctx.setFillColor(CGColor(srgbRed: 0.15, green: 0.15, blue: 0.16, alpha: 1.0))
+        ctx.setFillColor(CGColor(srgbRed: 18 / 255, green: 21 / 255, blue: 28 / 255, alpha: 1.0))
         ctx.fillPath()
         ctx.restoreGState()
 
@@ -332,6 +337,14 @@ enum EvidenceScreenshotExporter {
         ctx.addPath(path)
         ctx.clip()
         ctx.draw(popoverImage, in: rect)
+        ctx.restoreGState()
+
+        // Crisp 1px (@2x = 0.5pt) glass rim around popover
+        ctx.saveGState()
+        ctx.addPath(path)
+        ctx.setStrokeColor(CGColor(srgbRed: 1, green: 1, blue: 1, alpha: isDark ? 0.14 : 0.12))
+        ctx.setLineWidth(1.5)
+        ctx.strokePath()
         ctx.restoreGState()
 
         return try finalizeContext(ctx)
@@ -348,32 +361,29 @@ enum EvidenceScreenshotExporter {
             space: space,
             bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
         ) else {
-            throw NSError(
-                domain: "EvidenceScreenshotExporter",
-                code: 4,
-                userInfo: [NSLocalizedDescriptionKey: "Failed to create CGContext"]
-            )
+            throw makeError(4, "Failed to create CGContext")
         }
         return ctx
     }
 
     private static func pageTitleKey(for page: AppPage) -> String {
         switch page {
-        case .connect: return "nav.connect"
-        case .devices: return "nav.devices"
+        case .connect: return "nav.nodes"
+        case .devices: return "nav.mesh"
+        case .ai: return "nav.ai"
         case .settings: return "nav.settings"
         }
     }
 
     private static func finalizeContext(_ ctx: CGContext) throws -> CGImage {
         guard let image = ctx.makeImage() else {
-            throw NSError(
-                domain: "EvidenceScreenshotExporter",
-                code: 5,
-                userInfo: [NSLocalizedDescriptionKey: "Failed to finalize CGImage"]
-            )
+            throw makeError(5, "Failed to finalize CGImage")
         }
         return image
+    }
+
+    private static func makeError(_ code: Int, _ message: String) -> NSError {
+        NSError(domain: "EvidenceScreenshotExporter", code: code, userInfo: [NSLocalizedDescriptionKey: message])
     }
 }
 

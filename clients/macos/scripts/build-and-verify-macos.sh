@@ -84,6 +84,113 @@ strip "$APP_BUNDLE/Contents/MacOS/FlxMacApp"
 cp "$REPO_ROOT/locales/manifest.json" "$APP_BUNDLE/Contents/Resources/locales/"
 cp "$REPO_ROOT/locales/"*.json "$APP_BUNDLE/Contents/Resources/locales/"
 
+# Generate bespoke macOS squircle AppIcon.icns (< 60 KB) via native Swift/CoreGraphics (0 external deps)
+APP_ICON_OUT="$APP_BUNDLE/Contents/Resources/AppIcon.icns"
+swift - "$APP_ICON_OUT" <<'SWIFT_ICON'
+import CoreGraphics
+import Foundation
+import ImageIO
+import UniformTypeIdentifiers
+
+let outURL = URL(fileURLWithPath: CommandLine.arguments[1])
+let space = CGColorSpace(name: CGColorSpace.sRGB)!
+
+func makeIconPNG(size: Int) -> Data {
+    let s = CGFloat(size)
+    let ctx = CGContext(
+        data: nil, width: size, height: size,
+        bitsPerComponent: 8, bytesPerRow: size * 4, space: space,
+        bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+    )!
+    ctx.setAllowsAntialiasing(true)
+    ctx.setShouldAntialias(true)
+    ctx.interpolationQuality = .high
+
+    // macOS HIG squircle inset & corner radius
+    let inset = s * 0.085
+    let box = CGRect(x: inset, y: inset, width: s - inset * 2, height: s - inset * 2)
+    let corner = box.width * 0.225
+    let squircle = CGPath(roundedRect: box, cornerWidth: corner, cornerHeight: corner, transform: nil)
+
+    // Matte deep obsidian squircle backdrop (ultra-restrained, zero flashy gradient)
+    ctx.saveGState()
+    ctx.addPath(squircle)
+    ctx.setFillColor(CGColor(colorSpace: space, components: [20.0/255.0, 23.0/255.0, 31.0/255.0, 1.0])!)
+    ctx.fillPath()
+    ctx.addPath(squircle)
+    ctx.clip()
+
+    // Centered pure crisp white minimalist dual-arc geometric flow line mark
+    let pad = box.width * 0.22
+    let g = box.insetBy(dx: pad, dy: pad)
+    let flow = CGMutablePath()
+    flow.move(to: CGPoint(x: g.minX + g.width * 0.06, y: g.minY + g.height * 0.42))
+    flow.addCurve(
+        to: CGPoint(x: g.minX + g.width * 0.94, y: g.minY + g.height * 0.66),
+        control1: CGPoint(x: g.minX + g.width * 0.34, y: g.minY + g.height * 0.92),
+        control2: CGPoint(x: g.minX + g.width * 0.64, y: g.minY + g.height * 0.30)
+    )
+    flow.move(to: CGPoint(x: g.minX + g.width * 0.14, y: g.minY + g.height * 0.22))
+    flow.addCurve(
+        to: CGPoint(x: g.minX + g.width * 0.90, y: g.minY + g.height * 0.40),
+        control1: CGPoint(x: g.minX + g.width * 0.42, y: g.minY + g.height * 0.62),
+        control2: CGPoint(x: g.minX + g.width * 0.66, y: g.minY + g.height * 0.08)
+    )
+
+    let strokeW = max(2.0, box.width * 0.095)
+    let stroked = flow.copy(strokingWithWidth: strokeW, lineCap: .round, lineJoin: .round, miterLimit: 2)
+    ctx.addPath(stroked)
+    ctx.setFillColor(CGColor(colorSpace: space, components: [248.0/255.0, 250.0/255.0, 252.0/255.0, 1.0])!)
+    ctx.fillPath()
+
+    // Subtle crisp hairline rim around squircle
+    let rimPath = CGPath(roundedRect: box.insetBy(dx: max(0.75, s * 0.004), dy: max(0.75, s * 0.004)),
+                         cornerWidth: corner, cornerHeight: corner, transform: nil)
+    ctx.addPath(rimPath)
+    ctx.setStrokeColor(CGColor(colorSpace: space, components: [1.0, 1.0, 1.0, 0.14])!)
+    ctx.setLineWidth(max(1.0, s * 0.006))
+    ctx.strokePath()
+    ctx.restoreGState()
+
+    let img = ctx.makeImage()!
+    let data = NSMutableData()
+    let dest = CGImageDestinationCreateWithData(data, UTType.png.identifier as CFString, 1, nil)!
+    CGImageDestinationAddImage(dest, img, nil)
+    CGImageDestinationFinalize(dest)
+    return data as Data
+}
+
+// Pack crisp PNG representations into a standard Apple ICNS container (< 60 KB total)
+let entries: [(String, Int)] = [
+    ("icp5", 32),
+    ("ic11", 64),
+    ("ic07", 128),
+    ("ic08", 256),
+    ("ic09", 512)
+]
+var body = Data()
+for (fourCC, dim) in entries {
+    let png = makeIconPNG(size: dim)
+    body.append(contentsOf: fourCC.utf8)
+    var chunkLen = UInt32(8 + png.count).bigEndian
+    withUnsafeBytes(of: &chunkLen) { body.append(contentsOf: $0) }
+    body.append(png)
+}
+var icns = Data("icns".utf8)
+var totalLen = UInt32(8 + body.count).bigEndian
+withUnsafeBytes(of: &totalLen) { icns.append(contentsOf: $0) }
+icns.append(body)
+try icns.write(to: outURL)
+SWIFT_ICON
+
+ICON_BYTES="$(stat -f%z "$APP_ICON_OUT")"
+ICON_INFO="$(file "$APP_ICON_OUT")"
+echo "AppIcon check: $ICON_INFO ($ICON_BYTES bytes)"
+if [[ "$ICON_BYTES" -gt 61440 ]]; then
+    echo "FAIL: AppIcon.icns ($ICON_BYTES bytes) exceeds 60 KB budget!" >&2
+    exit 1
+fi
+
 cat > "$APP_BUNDLE/Contents/Info.plist" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -95,6 +202,8 @@ cat > "$APP_BUNDLE/Contents/Info.plist" <<'PLIST'
     <string>flx</string>
     <key>CFBundleExecutable</key>
     <string>FlxMacApp</string>
+    <key>CFBundleIconFile</key>
+    <string>AppIcon</string>
     <key>CFBundleIdentifier</key>
     <string>dev.flx.macos</string>
     <key>CFBundleInfoDictionaryVersion</key>
@@ -275,7 +384,7 @@ max_total = int(sys.argv[2])
 expected = [
     "01-macos-light-connect.png",
     "02-macos-dark-connect.png",
-    "03-macos-empty-onboarding.png",
+    "03-macos-ai-governance.png",
     "04-macos-devices-pair.png",
     "05-macos-settings.png",
     "06-macos-menubar-popover.png",
@@ -403,4 +512,4 @@ print(
 PY
 
 echo ""
-echo "ALL WAVE 10C MACOS ALL-IN-ONE VERIFICATION GATES PASSED."
+echo "ALL WAVE 10D FLAGSHIP CRAFT MACOS VERIFICATION GATES PASSED."

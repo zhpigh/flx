@@ -220,6 +220,28 @@ public struct TrafficConnectionRecord: Codable, Equatable, Sendable, Identifiabl
         case active
         case startedAtMs = "started_at_ms"
     }
+
+    public init(
+        id: String,
+        target: String,
+        protocolName: String,
+        outbound: String,
+        ruleMatch: String,
+        upBytes: UInt64,
+        downBytes: UInt64,
+        active: Bool,
+        startedAtMs: UInt64
+    ) {
+        self.id = id
+        self.target = target
+        self.protocolName = protocolName
+        self.outbound = outbound
+        self.ruleMatch = ruleMatch
+        self.upBytes = upBytes
+        self.downBytes = downBytes
+        self.active = active
+        self.startedAtMs = startedAtMs
+    }
 }
 
 /// Decoded facts from `connections.list`.
@@ -253,6 +275,22 @@ public enum TrafficFormatter {
         return String(format: "%.2f GB/s", gb)
     }
 
+    public static func formatBytes(_ bytes: UInt64) -> String {
+        if bytes < 1024 {
+            return "\(bytes) B"
+        }
+        let kb = Double(bytes) / 1024.0
+        if kb < 1024.0 {
+            return kb < 10.0 ? String(format: "%.1f KB", kb) : "\(Int(kb.rounded())) KB"
+        }
+        let mb = kb / 1024.0
+        if mb < 1024.0 {
+            return mb < 10.0 ? String(format: "%.1f MB", mb) : "\(Int(mb.rounded())) MB"
+        }
+        let gb = mb / 1024.0
+        return String(format: "%.2f GB", gb)
+    }
+
     public static func isSubscriptionUrl(_ raw: String) -> Bool {
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty,
@@ -276,16 +314,17 @@ public extension OutboundNode {
     var protocolShortBadge: String {
         switch protocolName.lowercased() {
         case "vless": return "VLESS"
-        case "vmess": return "VMess"
+        case "vmess": return "VMESS"
+        case "anytls": return "ANYTLS"
         case "hysteria2", "hy2": return "HY2"
         case "shadowsocks", "ss": return "SS"
-        case "trojan": return "Trojan"
+        case "trojan": return "TROJAN"
         case "wireguard", "wg": return "WG"
         case "tuic": return "TUIC"
         case "socks5", "socks": return "SOCKS"
         case "http", "https": return "HTTP"
-        case "direct": return "Direct"
-        case "reject": return "Reject"
+        case "direct": return "DIRECT"
+        case "reject": return "REJECT"
         default: return protocolName.uppercased()
         }
     }

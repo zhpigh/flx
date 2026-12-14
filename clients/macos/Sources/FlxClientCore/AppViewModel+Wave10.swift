@@ -15,6 +15,11 @@ public struct NodeGroupSection: Equatable, Sendable, Identifiable {
     public let nodes: [OutboundNode]
 
     public var id: String { title }
+
+    public init(title: String, nodes: [OutboundNode]) {
+        self.title = title
+        self.nodes = nodes
+    }
 }
 
 /// Wave 10A/10B real usability actions on `AppViewModel`:
@@ -105,6 +110,7 @@ public extension AppViewModel {
             isSysProxyEnabled = result.sysproxyEnabled
             if !result.sysproxyEnabled {
                 trafficStats = .zero
+                trafficHistory = []
             }
         }
         await refreshIfChanged(force: true)
@@ -191,13 +197,33 @@ public extension AppViewModel {
         }
     }
 
-    /// Poll real-time upload/download throughput (`traffic.stats`).
+    /// Poll real-time upload/download throughput (`traffic.stats`) and append to sparkline history.
     func fetchTrafficStats() async {
         let env = await transport.trafficStats(locale: localeStore.requestedLocale)
         if env.ok, let decoded = env.facts.decode(TrafficStats.self) {
             if trafficStats != decoded {
                 trafficStats = decoded
             }
+            recordTrafficSample(Double(decoded.upBps + decoded.downBps))
+        }
+    }
+
+    /// Append a throughput sample (bytes/sec) into a bounded 24-point ring buffer for smooth waveforms.
+    func recordTrafficSample(_ totalBps: Double, maxPoints: Int = 24) {
+        let clamped = max(0, totalBps)
+        var next = trafficHistory
+        next.append(clamped)
+        if next.count > maxPoints {
+            next.removeFirst(next.count - maxPoints)
+        }
+        trafficHistory = next
+    }
+
+    /// Fetch active/recent connections via `connections.list`.
+    func fetchConnections() async {
+        let env = await transport.listConnections(locale: localeStore.requestedLocale)
+        if env.ok, let decoded = env.facts.decode(ConnectionsListResult.self) {
+            recentConnections = decoded.connections
         }
     }
 

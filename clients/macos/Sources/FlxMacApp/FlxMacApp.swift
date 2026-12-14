@@ -169,9 +169,8 @@ struct FlxMacApp: App {
                 localeStore: localeStore
             )
         }
-        .windowStyle(.automatic)
-        .windowToolbarStyle(.unified)
-        .defaultSize(width: 840, height: 580)
+        .windowStyle(.hiddenTitleBar)
+        .defaultSize(width: 920, height: 620)
         .commands {
             CommandMenu("flx") {
                 Button(localeStore.ui("add.title")) {

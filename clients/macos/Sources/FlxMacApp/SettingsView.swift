@@ -3,145 +3,199 @@
 import FlxClientCore
 import SwiftUI
 
-/// Page 3: Settings
-/// Pure Apple-native macOS `Form.formStyle(.grouped)`:
-/// - Section "General": Native segmented Appearance picker (System | Light | Dark) + native menu Language picker
-/// - Section "Advanced": Native `DisclosureGroup` (collapsed by default) holding Repair Network,
-///   Local Proxy Port, System Proxy State, and AI Activity & History.
+/// Page 4 (`Settings`): Clean calm settings cards (`12 pt` radius, `0.5 pt` hairline border):
+/// - General card: strictly 3 Appearance options (`System | Light | Dark`) + Language menu
+/// - Network card: System Proxy state + Local Proxy listen address
 struct SettingsView: View {
     @ObservedObject var viewModel: AppViewModel
     @ObservedObject var themeController: ThemeController
     @ObservedObject var localeStore: GlobalLocaleStore
 
-    private var themeBinding: Binding<ThemePreference> {
-        Binding(
-            get: { themeController.preference },
-            set: { next in
-                Task { await viewModel.setThemePreference(next) }
-            }
-        )
+    @State private var showSavedIndicator: Bool = false
+
+    private var palette: FlxCraftPalette {
+        FlxCraftPalette.resolve(themeController.resolvedTheme)
     }
 
     private var localeBinding: Binding<String> {
         Binding(
             get: { localeStore.preference },
             set: { next in
-                Task { await viewModel.setLocalePreference(next) }
+                Task {
+                    await viewModel.setLocalePreference(next)
+                    flashSavedBadge()
+                }
             }
-        )
-    }
-
-    private var advancedBinding: Binding<Bool> {
-        Binding(
-            get: { viewModel.advancedExpanded },
-            set: { viewModel.setAdvancedExpanded($0) }
         )
     }
 
     var body: some View {
-        Form {
-            Section(localeStore.ui("settings.general")) {
-                Picker(localeStore.ui("prefs.theme"), selection: themeBinding) {
-                    ForEach(ThemePreference.allCases) { option in
-                        Text(localeStore.ui("prefs.theme.\(option.rawValue)"))
-                            .tag(option)
-                    }
-                }
-                .pickerStyle(.segmented)
+        ScrollView(.vertical, showsIndicators: false) {
+            VStack(alignment: .leading, spacing: 20) {
+                HStack(alignment: .center) {
+                    Text(localeStore.ui("settings.title"))
+                        .font(.system(size: 22, weight: .semibold))
+                        .tracking(-0.35)
+                        .foregroundStyle(palette.textPrimary)
 
-                Picker(localeStore.ui("prefs.language"), selection: localeBinding) {
-                    Text(
-                        localeStore.ui(
-                            "prefs.language.follow_system",
-                            params: ["lang": localeStore.detectedSystemEndonym]
-                        )
-                    )
-                    .tag("system")
+                    Spacer()
 
-                    Divider()
-
-                    ForEach(languageChoices) { entry in
-                        Text(entry.endonym)
-                            .tag(entry.code)
-                    }
-                }
-                .pickerStyle(.menu)
-            }
-
-            Section {
-                DisclosureGroup(localeStore.ui("settings.advanced"), isExpanded: advancedBinding) {
-                    LabeledContent {
-                        Button(localeStore.ui(viewModel.isHealing ? "settings.healing" : "settings.heal_btn")) {
-                            Task { await viewModel.runSelfHeal() }
+                    if showSavedIndicator {
+                        HStack(spacing: 5) {
+                            Image(systemName: "checkmark")
+                                .font(.system(size: 10.5, weight: .semibold))
+                                .foregroundStyle(palette.statusGreen)
+                            Text(localeStore.ui("pair.done"))
+                                .font(.system(size: 11.5, weight: .medium))
+                                .foregroundStyle(palette.textSecondary)
                         }
-                        .buttonStyle(.bordered)
-                        .disabled(viewModel.isHealing)
-                    } label: {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(localeStore.ui("settings.heal_btn"))
-                            if let report = viewModel.lastHealReport {
-                                Text(healSummary(report))
-                                    .font(.caption)
-                                    .foregroundStyle(report.state.isVerifiedHealthy ? .green : .orange)
+                        .padding(.horizontal, 10)
+                        .frame(height: 24)
+                        .background(palette.cardSurface, in: Capsule())
+                        .overlay {
+                            Capsule()
+                                .strokeBorder(palette.cardBorder, lineWidth: 0.5)
+                        }
+                    }
+                }
+
+                // General card: Appearance (3 modes) + Language
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(localeStore.ui("settings.general"))
+                        .font(.system(size: 11.5, weight: .medium))
+                        .foregroundStyle(palette.textSecondary)
+                        .padding(.leading, 4)
+
+                    VStack(spacing: 0) {
+                        HStack(alignment: .center, spacing: 12) {
+                            HStack(spacing: 8) {
+                                Image(systemName: "circle.lefthalf.filled")
+                                    .font(.system(size: 13.5))
+                                    .foregroundStyle(palette.textSecondary)
+                                    .frame(width: 18)
+                                Text(localeStore.ui("prefs.theme"))
+                                    .font(.system(size: 13, weight: .medium))
+                                    .foregroundStyle(palette.textPrimary)
+                            }
+
+                            Spacer(minLength: 12)
+
+                            CraftSegmentedControl(
+                                options: ThemePreference.allCases,
+                                selection: themeController.preference,
+                                label: { localeStore.ui("prefs.theme.\($0.rawValue)") },
+                                palette: palette
+                            ) { pref in
+                                Task {
+                                    await viewModel.setThemePreference(pref)
+                                    flashSavedBadge()
+                                }
                             }
                         }
-                    }
+                        .padding(.horizontal, 16)
+                        .frame(height: 52)
 
-                    LabeledContent(localeStore.ui("settings.local_proxy")) {
-                        Text(viewModel.status?.mixedListen ?? "—")
-                            .font(.body.monospaced())
-                            .foregroundStyle(.secondary)
-                            .ltrTechnicalField()
-                    }
+                        Rectangle()
+                            .fill(palette.hairline)
+                            .frame(height: 0.5)
+                            .padding(.horizontal, 16)
 
-                    LabeledContent(localeStore.ui("settings.sysproxy_state")) {
-                        Text(
-                            localeStore.ui(
-                                viewModel.isSysProxyEnabled ? "settings.sysproxy_on" : "settings.sysproxy_off"
-                            )
-                        )
-                        .foregroundStyle(viewModel.isSysProxyEnabled ? .green : .secondary)
-                    }
+                        HStack(alignment: .center, spacing: 12) {
+                            HStack(spacing: 8) {
+                                Image(systemName: "globe")
+                                    .font(.system(size: 13.5))
+                                    .foregroundStyle(palette.textSecondary)
+                                    .frame(width: 18)
+                                Text(localeStore.ui("prefs.language"))
+                                    .font(.system(size: 13, weight: .medium))
+                                    .foregroundStyle(palette.textPrimary)
+                            }
 
-                    VStack(alignment: .leading, spacing: 6) {
+                            Spacer(minLength: 12)
+
+                            Picker("", selection: localeBinding) {
+                                Text(
+                                    localeStore.ui(
+                                        "prefs.language.follow_system",
+                                        params: ["lang": localeStore.detectedSystemEndonym]
+                                    )
+                                )
+                                .tag("system")
+
+                                Divider()
+
+                                ForEach(languageChoices) { entry in
+                                    Text(entry.endonym)
+                                        .tag(entry.code)
+                                }
+                            }
+                            .labelsHidden()
+                            .pickerStyle(.menu)
+                            .frame(maxWidth: 200, alignment: .trailing)
+                        }
+                        .padding(.horizontal, 16)
+                        .frame(height: 48)
+                    }
+                    .craftElevatedCard(palette: palette, cornerRadius: 12)
+                }
+
+                // Network & System Proxy card
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(localeStore.ui("settings.network"))
+                        .font(.system(size: 11.5, weight: .medium))
+                        .foregroundStyle(palette.textSecondary)
+                        .padding(.leading, 4)
+
+                    VStack(spacing: 0) {
                         HStack {
-                            Text(localeStore.ui("settings.ai_section"))
+                            Text(localeStore.ui("settings.sysproxy_state"))
+                                .font(.system(size: 13, weight: .medium))
+                                .foregroundStyle(palette.textPrimary)
                             Spacer()
-                            if viewModel.totalActiveAiGovernanceCount > 0 {
-                                Button(localeStore.ui("ai.takeover")) {
-                                    Task { await viewModel.preemptAiLeases() }
-                                }
-                                .buttonStyle(.bordered)
-                                .controlSize(.small)
+                            HStack(spacing: 6) {
+                                CraftStatusDot(
+                                    color: viewModel.isSysProxyEnabled ? palette.statusGreen : palette.textTertiary,
+                                    size: 6
+                                )
+                                Text(
+                                    localeStore.ui(
+                                        viewModel.isSysProxyEnabled ? "settings.sysproxy_on" : "settings.sysproxy_off"
+                                    )
+                                )
+                                .font(.system(size: 12.5))
+                                .foregroundStyle(palette.textSecondary)
                             }
                         }
+                        .padding(.horizontal, 16)
+                        .frame(height: 46)
 
-                        if viewModel.auditEntries.isEmpty {
-                            Text(localeStore.ui("settings.audit_empty"))
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                        } else {
-                            ForEach(viewModel.auditEntries.suffix(5).reversed()) { entry in
-                                HStack {
-                                    Text(entry.stage)
-                                        .font(.caption.monospaced())
-                                        .foregroundStyle(.secondary)
-                                        .ltrTechnicalField()
-                                    Spacer()
-                                    Text(entry.reason)
-                                        .font(.caption)
-                                        .foregroundStyle(.secondary)
-                                        .lineLimit(1)
-                                }
-                            }
+                        Rectangle()
+                            .fill(palette.hairline)
+                            .frame(height: 0.5)
+                            .padding(.horizontal, 16)
+
+                        HStack {
+                            Text(localeStore.ui("settings.local_proxy"))
+                                .font(.system(size: 13, weight: .medium))
+                                .foregroundStyle(palette.textPrimary)
+                            Spacer()
+                            Text(viewModel.status?.mixedListen ?? "—")
+                                .font(.system(size: 12.5, design: .monospaced))
+                                .foregroundStyle(palette.textSecondary)
+                                .ltrTechnicalField()
                         }
+                        .padding(.horizontal, 16)
+                        .frame(height: 46)
                     }
-                    .padding(.vertical, 2)
+                    .craftElevatedCard(palette: palette, cornerRadius: 12)
                 }
             }
+            .frame(maxWidth: 660, alignment: .leading)
+            .padding(.horizontal, 32)
+            .padding(.vertical, 28)
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .formStyle(.grouped)
-        .navigationTitle(localeStore.ui("settings.title"))
+        .background(palette.stage)
     }
 
     private var languageChoices: [GlobalLocaleEntry] {
@@ -155,10 +209,13 @@ struct SettingsView: View {
         return bundled
     }
 
-    private func healSummary(_ report: HealReport) -> String {
-        if report.state.isVerifiedHealthy {
-            return localeStore.ui("settings.heal_ok", params: ["ms": "\(report.verifiedRttMs ?? 0)"])
+    private func flashSavedBadge() {
+        showSavedIndicator = true
+        Task {
+            try? await Task.sleep(nanoseconds: 1_800_000_000)
+            await MainActor.run {
+                showSavedIndicator = false
+            }
         }
-        return localeStore.ui("settings.heal_fail")
     }
 }

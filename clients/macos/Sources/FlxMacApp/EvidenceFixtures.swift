@@ -3,7 +3,7 @@
 import FlxClientCore
 import Foundation
 
-/// Deterministic realistic fixtures for offline 2x Retina native macOS screenshot rendering (Wave 10C).
+/// Deterministic realistic fixtures for offline 2x Retina native macOS screenshot rendering (Wave 10D).
 @MainActor
 enum EvidenceFixtures {
     static func makeBaseViewModel(
@@ -38,6 +38,11 @@ enum EvidenceFixtures {
             totalDownBytes: 420 * 1024 * 1024,
             activeConnections: 12
         )
+        vm.trafficHistory = [
+            420_000, 510_000, 480_000, 760_000, 1_120_000, 980_000,
+            1_480_000, 1_360_000, 1_940_000, 1_720_000, 2_080_000, 1_890_000
+        ]
+        vm.recentConnections = sampleConnections(outbound: "香港 01 · 专线")
         vm.nodes = sampleNodes()
         vm.latencyByNode = [
             "香港 01 · 专线": 28,
@@ -101,34 +106,28 @@ enum EvidenceFixtures {
             totalDownBytes: 640 * 1024 * 1024,
             activeConnections: 16
         )
+        vm.trafficHistory = [
+            540_000, 720_000, 680_000, 1_180_000, 1_640_000, 1_490_000,
+            2_120_000, 1_960_000, 2_760_000, 2_420_000, 2_840_000, 2_620_000
+        ]
+        vm.recentConnections = sampleConnections(outbound: "新加坡 02 · 极速")
     }
 
-    static func configureEmptyOnboarding(_ vm: AppViewModel) {
-        vm.activePage = .connect
-        vm.isSysProxyEnabled = false
-        vm.trafficStats = .zero
-        vm.nodes = [
-            OutboundNode(name: "direct", protocolName: "direct", server: "", port: 0)
+    static func configureAiGovernance(_ vm: AppViewModel) {
+        vm.activePage = .ai
+        vm.leases = []
+        vm.isolatedProxies = []
+        let auditJson = """
+        [
+          {"seq":12,"state_version":12,"timestamp_ms":1759999400000,"stage":"committed","code":"OK","elapsed_ms":4,"actor_id":"macos","reason":"切换默认加速节点至 香港 01 · 专线","message_key":"ok","params":{}},
+          {"seq":13,"state_version":13,"timestamp_ms":1759999700000,"stage":"expired","code":"OK","elapsed_ms":3,"actor_id":"mcp-agent","reason":"临时加速拉取文档依赖（已自动到期释放）","message_key":"ok","params":{}},
+          {"seq":14,"state_version":14,"timestamp_ms":1759999900000,"stage":"committed","code":"OK","elapsed_ms":6,"actor_id":"macos","reason":"开启本机系统代理（规则模式自动分流）","message_key":"ok","params":{}}
         ]
-        vm.latencyByNode = [:]
-        vm.latencyFailedNodes = []
-        vm.status = StatusSnapshot(
-            stateVersion: 1,
-            mode: .rule,
-            selectedOutbound: "direct",
-            theme: .light,
-            effectiveTheme: .light,
-            locale: "zh-Hans",
-            activeLocale: "zh-Hans",
-            fakeIp: true,
-            sniffing: true,
-            killSwitch: true,
-            nodeCount: 1,
-            activeLeases: 0,
-            activeIsolatedProxies: 0,
-            mixedListen: "127.0.0.1:7890",
-            sysproxyEnabled: false
-        )
+        """
+        if let data = auditJson.data(using: .utf8),
+           let decoded = try? JSONDecoder().decode([AuditEntry].self, from: data) {
+            vm.auditEntries = decoded
+        }
     }
 
     static func configureDevicesAndPairModal(_ vm: AppViewModel) {
@@ -190,14 +189,75 @@ enum EvidenceFixtures {
     static func configureSettings(_ vm: AppViewModel) {
         vm.activePage = .settings
         vm.advancedExpanded = false
+        vm.localeStore.setPreference("system")
+    }
+
+    private static func sampleConnections(outbound: String) -> [TrafficConnectionRecord] {
+        [
+            TrafficConnectionRecord(
+                id: "conn-1",
+                target: "api.github.com:443",
+                protocolName: "tcp",
+                outbound: outbound,
+                ruleMatch: "RULE",
+                upBytes: 184 * 1024,
+                downBytes: 4_820 * 1024,
+                active: true,
+                startedAtMs: 1_759_999_900_000
+            ),
+            TrafficConnectionRecord(
+                id: "conn-2",
+                target: "generativelanguage.googleapis.com:443",
+                protocolName: "tcp",
+                outbound: outbound,
+                ruleMatch: "RULE",
+                upBytes: 62 * 1024,
+                downBytes: 1_940 * 1024,
+                active: true,
+                startedAtMs: 1_759_999_940_000
+            ),
+            TrafficConnectionRecord(
+                id: "conn-3",
+                target: "cdn.jsdelivr.net:443",
+                protocolName: "tcp",
+                outbound: "direct",
+                ruleMatch: "DIRECT",
+                upBytes: 12 * 1024,
+                downBytes: 860 * 1024,
+                active: true,
+                startedAtMs: 1_759_999_960_000
+            ),
+            TrafficConnectionRecord(
+                id: "conn-4",
+                target: "crates.io:443",
+                protocolName: "tcp",
+                outbound: outbound,
+                ruleMatch: "RULE",
+                upBytes: 34 * 1024,
+                downBytes: 1_210 * 1024,
+                active: true,
+                startedAtMs: 1_759_999_972_000
+            ),
+            TrafficConnectionRecord(
+                id: "conn-5",
+                target: "dns.alidns.com:443",
+                protocolName: "tcp",
+                outbound: "direct",
+                ruleMatch: "DIRECT",
+                upBytes: 8 * 1024,
+                downBytes: 124 * 1024,
+                active: true,
+                startedAtMs: 1_759_999_985_000
+            )
+        ]
     }
 
     private static func sampleNodes() -> [OutboundNode] {
         [
             OutboundNode(name: "香港 01 · 专线", protocolName: "vless", server: "hk1.flx.example", port: 443, group: "亚洲专线", lastRttMs: 28),
             OutboundNode(name: "新加坡 02 · 极速", protocolName: "hysteria2", server: "sg2.flx.example", port: 443, group: "亚洲专线", lastRttMs: 52),
-            OutboundNode(name: "日本 东京 01", protocolName: "trojan", server: "jp1.flx.example", port: 443, group: "亚洲专线", lastRttMs: 74),
-            OutboundNode(name: "台湾 台北 01", protocolName: "shadowsocks", server: "tw1.flx.example", port: 8388, group: "亚洲专线", lastRttMs: 146),
+            OutboundNode(name: "日本 东京 01", protocolName: "anytls", server: "jp1.flx.example", port: 443, group: "亚洲专线", lastRttMs: 74),
+            OutboundNode(name: "台湾 台北 01", protocolName: "trojan", server: "tw1.flx.example", port: 8388, group: "亚洲专线", lastRttMs: 146),
             OutboundNode(name: "美国 硅谷 01", protocolName: "vless", server: "us1.flx.example", port: 443, group: "欧美节点", lastRttMs: 188),
             OutboundNode(name: "德国 法兰克福", protocolName: "wireguard", server: "de1.flx.example", port: 51820, group: "欧美节点", lastRttMs: 342),
             OutboundNode(name: "英国 伦敦 02", protocolName: "hysteria2", server: "uk2.flx.example", port: 443, group: "欧美节点"),

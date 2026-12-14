@@ -10,10 +10,11 @@ public enum DaemonConnectionPhase: Equatable, Sendable {
     case offline
 }
 
-/// Three intuitive top-level pages in the native macOS app.
+/// Four core mission pages matching mgo/emo slim-rail architecture.
 public enum AppPage: String, CaseIterable, Identifiable, Sendable {
     case connect
     case devices
+    case ai
     case settings
 
     public var id: String { rawValue }
@@ -35,6 +36,8 @@ public final class AppViewModel: ObservableObject {
     @Published public var isSysProxyEnabled: Bool = false
     @Published public var isTogglingSysProxy: Bool = false
     @Published public var trafficStats: TrafficStats = .zero
+    @Published public var trafficHistory: [Double] = []
+    @Published public var recentConnections: [TrafficConnectionRecord] = []
 
     @Published public var nodes: [OutboundNode] = []
     @Published public var nodeSearchQuery: String = ""
@@ -53,6 +56,9 @@ public final class AppViewModel: ObservableObject {
     @Published public var meshStatus: MeshStatusSnapshot?
     @Published public var meshPeers: [MeshPeerRecord] = []
     @Published public var liquidStatus: LiquidStatusSnapshot?
+    @Published public var liquidProbeTarget: String = "example.com:443"
+    @Published public var lastLiquidDecision: LiquidRouteDecision?
+    @Published public var isResolvingLiquidRoute: Bool = false
     @Published public var isUpdatingLiquidPolicy: Bool = false
     @Published public var liquidError: String?
 
@@ -233,7 +239,7 @@ public final class AppViewModel: ObservableObject {
                 await fetchDevicesCollections()
                 if version > 0 { hydratedDevicesVersion = version }
             }
-        } else if activePage == .settings && advancedExpanded {
+        } else if activePage == .ai || (activePage == .settings && advancedExpanded) {
             if force || version == 0 || hydratedAdvancedVersion != version {
                 await fetchAdvancedCollections()
                 if version > 0 { hydratedAdvancedVersion = version }
@@ -243,7 +249,7 @@ public final class AppViewModel: ObservableObject {
 
     public func selectPage(_ page: AppPage) {
         activePage = page
-        if page == .devices || (page == .settings && advancedExpanded) {
+        if page == .devices || page == .ai || (page == .settings && advancedExpanded) {
             Task { await hydrateSecondaryIfVisible() }
         }
     }

@@ -14,6 +14,24 @@ public extension AppViewModel {
         }
     }
 
+    func resolveLiquidRoute(target: String? = nil) async {
+        let resolved = (target ?? liquidProbeTarget).trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !resolved.isEmpty else { return }
+        isResolvingLiquidRoute = true
+        defer { isResolvingLiquidRoute = false }
+
+        let env = await transport.liquidRoute(
+            target: resolved,
+            locale: localeStore.requestedLocale
+        )
+        if env.ok, let decision = env.facts["decision"]?.decode(LiquidRouteDecision.self) {
+            lastLiquidDecision = decision
+            liquidError = nil
+        } else {
+            liquidError = localeStore.renderEnvelopeMessage(env)
+        }
+    }
+
     func setShareEgressPolicy(_ policy: ShareEgressPolicy) async {
         isUpdatingLiquidPolicy = true
         defer { isUpdatingLiquidPolicy = false }
