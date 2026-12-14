@@ -1,0 +1,212 @@
+// SPDX-License-Identifier: Apache-2.0
+
+import Foundation
+
+/// Visual state for a single node's latency readout.
+public enum NodeLatencyDisplay: Equatable, Sendable {
+    case measured(UInt64)
+    case timeout
+    case untested
+}
+
+/// Ordered subscription/node group for clean grouped rendering.
+public struct NodeGroupSection: Equatable, Sendable, Identifiable {
+    public let title: String
+    public let nodes: [OutboundNode]
+
+    public var id: String { title }
+}
+
+/// Wave 10A/10B real usability actions on `AppViewModel`:
+/// - Master system proxy toggle (`sysproxy.apply`) + clean quit restore
+/// - Concurrent TCP latency probing (`nodes.test_latency`)
+/// - Safe node deletion (`nodes.remove`)
+/// - Smart subscription URL fetch (`sub.fetch`) vs config/URI paste import (`nodes.import`)
+/// - Live throughput telemetry (`traffic.stats`)
+@MainActor
+public extension AppViewModel {
+    /// Non-builtin user nodes (excludes internal `direct` and `reject`).
+    var userNodes: [OutboundNode] {
+        nodes.filter { !$0.isBuiltin }
+    }
+
+    /// Grouped user nodes filtered by `nodeSearchQuery`, preserving insertion order.
+    func groupedUserNodes(defaultGroupTitle: String) -> [NodeGroupSection] {
+        let query = nodeSearchQuery.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let filtered: [OutboundNode]
+        if query.isEmpty {
+            filtered = userNodes
+        } else {
+            filtered = userNodes.filter { node in
+                node.name.lowercased().contains(query)
+                    || node.protocolShortBadge.lowercased().contains(query)
+                    || (node.group?.lowercased().contains(query) ?? false)
+            }
+        }
+
+        var order: [String] = []
+        var buckets: [String: [OutboundNode]] = [:]
+        for node in filtered {
+            let trimmed = node.group?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            let groupTitle = trimmed.isEmpty ? defaultGroupTitle : trimmed
+            if buckets[groupTitle] == nil {
+                order.append(groupTitle)
+                buckets[groupTitle] = []
+            }
+            buckets[groupTitle]?.append(node)
+        }
+        return order.compactMap { key in
+            guard let items = buckets[key], !items.isEmpty else { return nil }
+            return NodeGroupSection(title: key, nodes: items)
+        }
+    }
+
+    /// Top 5 user nodes for ultra-compact menu bar quick switching.
+    var quickSwitchNodes: [OutboundNode] {
+        Array(userNodes.prefix(5))
+    }
+
+    /// Resolved latency display for a node.
+    func latencyDisplay(for node: OutboundNode) -> NodeLatencyDisplay {
+        if let rtt = latencyByNode[node.name] ?? node.lastRttMs {
+            return .measured(rtt)
+        }
+        if latencyFailedNodes.contains(node.name) {
+            return .timeout
+        }
+        return .untested
+    }
+
+    /// Master switch: ON applies macOS system proxy (`sysproxy.apply(enable: true)`);
+    /// OFF restores original macOS system proxy (`sysproxy.apply(enable: false)`).
+    func setMasterSwitch(_ enable: Bool) async {
+        guard !isTogglingSysProxy else { return }
+        isTogglingSysProxy = true
+        defer { isTogglingSysProxy = false }
+
+        let locale = localeStore.requestedLocale
+        if enable {
+            if let current = status?.selectedOutbound, current.lowercased() == "direct",
+               let firstUserNode = userNodes.first {
+                _ = await transport.selectNode(outbound: firstUserNode.name, locale: locale)
+            }
+            if status?.mode == .direct {
+                _ = await transport.setMode(.rule, locale: locale)
+            }
+        }
+
+        let env = await transport.applySysProxy(
+            enable: enable,
+            reason: enable ? "macos connect switch on" : "macos connect switch off",
+            locale: locale
+        )
+        applyActionEnvelope(env)
+        if env.ok, let result = env.facts.decode(SysProxyApplyResult.self) {
+            isSysProxyEnabled = result.sysproxyEnabled
+            if !result.sysproxyEnabled {
+                trafficStats = .zero
+            }
+        }
+        await refreshIfChanged(force: true)
+        if isSysProxyEnabled {
+            await fetchTrafficStats()
+        }
+    }
+
+    /// Concurrent TCP latency probe (`nodes.test_latency`) across all user nodes or a single node.
+    func testLatency(names: [String]? = nil) async {
+        let targetNames: [String]
+        if let names {
+            targetNames = names
+        } else {
+            targetNames = userNodes.map(\.name)
+        }
+        guard !targetNames.isEmpty else { return }
+
+        isTestingLatency = true
+        defer { isTestingLatency = false }
+
+        let env = await transport.testNodesLatency(
+            names: targetNames,
+            timeoutMs: 2500,
+            locale: localeStore.requestedLocale
+        )
+        lastEnvelope = env
+        if env.ok, let response = env.facts.decode(NodesLatencyResponse.self) {
+            for item in response.results {
+                if item.reachable, let rtt = item.rttMs {
+                    latencyByNode[item.name] = rtt
+                    latencyFailedNodes.remove(item.name)
+                } else {
+                    latencyByNode.removeValue(forKey: item.name)
+                    latencyFailedNodes.insert(item.name)
+                }
+            }
+        }
+    }
+
+    /// Delete a user node safely via `nodes.remove`.
+    func removeNode(name: String) async {
+        let env = await transport.removeNode(name: name, locale: localeStore.requestedLocale)
+        applyActionEnvelope(env)
+        if env.ok {
+            latencyByNode.removeValue(forKey: name)
+            latencyFailedNodes.remove(name)
+            await refreshIfChanged(force: true)
+        }
+    }
+
+    /// Smart unified add: single HTTP(S) URL uses `sub.fetch`, otherwise uses `nodes.import`.
+    func submitAddInput(_ rawOverride: String? = nil) async {
+        let raw = (rawOverride ?? addInputText).trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !raw.isEmpty else { return }
+
+        isAddingNodes = true
+        lastAddError = nil
+        lastSubFetchResult = nil
+        lastImportResult = nil
+        defer { isAddingNodes = false }
+
+        let locale = localeStore.requestedLocale
+        if TrafficFormatter.isSubscriptionUrl(raw) {
+            let env = await transport.subFetch(url: raw, locale: locale)
+            lastEnvelope = env
+            if env.ok, let result = env.facts.decode(SubFetchResult.self) {
+                lastSubFetchResult = result
+                await refreshIfChanged(force: true)
+                await selectFirstUserNodeIfDirect()
+            } else {
+                lastAddError = localeStore.renderEnvelopeMessage(env)
+            }
+        } else {
+            let env = await transport.importNodes(payload: raw, locale: locale)
+            lastEnvelope = env
+            if env.ok, let result = env.facts.decode(NodesImportResult.self) {
+                lastImportResult = result
+                await refreshIfChanged(force: true)
+                await selectFirstUserNodeIfDirect()
+            } else {
+                lastAddError = localeStore.renderEnvelopeMessage(env)
+            }
+        }
+    }
+
+    /// Poll real-time upload/download throughput (`traffic.stats`).
+    func fetchTrafficStats() async {
+        let env = await transport.trafficStats(locale: localeStore.requestedLocale)
+        if env.ok, let decoded = env.facts.decode(TrafficStats.self) {
+            if trafficStats != decoded {
+                trafficStats = decoded
+            }
+        }
+    }
+
+    private func selectFirstUserNodeIfDirect() async {
+        guard let current = status?.selectedOutbound, current.lowercased() == "direct",
+              let first = userNodes.first else {
+            return
+        }
+        _ = await transport.selectNode(outbound: first.name, locale: localeStore.requestedLocale)
+        await refreshIfChanged(force: true)
+    }
+}

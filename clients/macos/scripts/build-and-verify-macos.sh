@@ -273,11 +273,11 @@ from pathlib import Path
 evidence_dir = Path(sys.argv[1])
 max_total = int(sys.argv[2])
 expected = [
-    "01-macos-light-main.png",
-    "02-macos-dark-mesh-heal.png",
-    "03-macos-midnight-import-warning.png",
-    "04-macos-warm-paper-ai-lease.png",
-    "05-macos-high-contrast-ar-rtl.png",
+    "01-macos-light-connect.png",
+    "02-macos-dark-connect.png",
+    "03-macos-empty-onboarding.png",
+    "04-macos-devices-pair.png",
+    "05-macos-settings.png",
     "06-macos-menubar-popover.png",
 ]
 
@@ -403,4 +403,4 @@ print(
 PY
 
 echo ""
-echo "ALL WAVE 9 MACOS ALL-IN-ONE VERIFICATION GATES PASSED."
+echo "ALL WAVE 10B MACOS ALL-IN-ONE VERIFICATION GATES PASSED."

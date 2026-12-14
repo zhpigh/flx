@@ -10,13 +10,11 @@ public enum DaemonConnectionPhase: Equatable, Sendable {
     case offline
 }
 
-/// Active tab inside the docked right inspector.
-public enum InspectorTab: String, CaseIterable, Identifiable, Sendable {
-    case nodes
-    case mesh
-    case diagnose
-    case audit
-    case preferences
+/// Three intuitive top-level pages in the native macOS app.
+public enum AppPage: String, CaseIterable, Identifiable, Sendable {
+    case connect
+    case devices
+    case settings
 
     public var id: String { rawValue }
 }
@@ -26,49 +24,56 @@ public enum InspectorTab: String, CaseIterable, Identifiable, Sendable {
 /// 1. Monotonic `state_version` incremental refresh (zero redundant UI refreshes).
 /// 2. 4-second offline grace debounce before surfacing `.offline`.
 /// 3. Instant auto-save for consumer settings (zero Save buttons).
-/// 4. Single-click human preemption over AI leases and isolated proxies.
+/// 4. Deferred hydration for Devices and collapsed Advanced settings on cold start.
 @MainActor
 public final class AppViewModel: ObservableObject {
     @Published public var connectionPhase: DaemonConnectionPhase = .connecting
+    @Published public var activePage: AppPage = .connect
+    @Published public var advancedExpanded: Bool = false
+
     @Published public var status: StatusSnapshot?
+    @Published public var isSysProxyEnabled: Bool = false
+    @Published public var isTogglingSysProxy: Bool = false
+    @Published public var trafficStats: TrafficStats = .zero
+
     @Published public var nodes: [OutboundNode] = []
+    @Published public var nodeSearchQuery: String = ""
+    @Published public var isTestingLatency: Bool = false
+    @Published public var latencyByNode: [String: UInt64] = [:]
+    @Published public var latencyFailedNodes: Set<String> = []
+
     @Published public var leases: [TempRuleLease] = []
     @Published public var isolatedProxies: [IsolatedProxyInfo] = []
     @Published public var auditEntries: [AuditEntry] = []
-    @Published public var lastDiagnoseReport: DiagnoseReport?
-    @Published public var isDiagnosing: Bool = false
+
     @Published public var lastHealReport: HealReport?
     @Published public var isHealing: Bool = false
     @Published public var healTargetInput: String = "1.1.1.1:443"
+
     @Published public var meshStatus: MeshStatusSnapshot?
     @Published public var meshPeers: [MeshPeerRecord] = []
-    @Published public var meshExposeWarning: String?
-    @Published public var meshSubTab: MeshSubTab = .liquid
     @Published public var liquidStatus: LiquidStatusSnapshot?
-    @Published public var liquidTargetInput: String = "github.com"
-    @Published public var liquidQosClass: QosClass = .controlTunnel
-    @Published public var lastLiquidDecision: LiquidRouteDecision?
-    @Published public var isProbingLiquid: Bool = false
     @Published public var isUpdatingLiquidPolicy: Bool = false
     @Published public var liquidError: String?
+
+    @Published public var isPairSheetPresented: Bool = false
     @Published public var activePairSession: PairCreateResult?
     @Published public var isCreatingPair: Bool = false
     @Published public var pairRelayInput: String = "https://relay.flx.example"
     @Published public var pairError: String?
     @Published public var pairCopied: Bool = false
+
     @Published public var sysProxyStatus: SysProxyStatusReport?
-    @Published public var isImportSheetPresented: Bool = false
-    @Published public var importPayloadInput: String = ""
-    @Published public var isImporting: Bool = false
+    @Published public var isAddSheetPresented: Bool = false
+    @Published public var addInputText: String = ""
+    @Published public var isAddingNodes: Bool = false
+    @Published public var lastSubFetchResult: SubFetchResult?
     @Published public var lastImportResult: NodesImportResult?
-    @Published public var lastImportError: String?
+    @Published public var lastAddError: String?
+
     @Published public var lastEnvelope: ResponseEnvelope?
     @Published public var bannerMessage: String?
     @Published public var isBannerError: Bool = false
-
-    @Published public var inspectorVisible: Bool = false
-    @Published public var activeInspectorTab: InspectorTab = .nodes
-    @Published public var diagnoseUrlInput: String = "https://api.anthropic.com"
 
     public let themeController: ThemeController
     public let localeStore: GlobalLocaleStore
@@ -82,7 +87,8 @@ public final class AppViewModel: ObservableObject {
     internal let nowProvider: () -> Date
     private var offlineSince: Date?
     private var pollTask: Task<Void, Never>?
-    private var hydratedInspectorVersions: [InspectorTab: UInt64] = [:]
+    private var hydratedDevicesVersion: UInt64 = 0
+    private var hydratedAdvancedVersion: UInt64 = 0
 
     public init(
         transport: FlxRpcTransport = UdsRpcClient(),
@@ -108,6 +114,9 @@ public final class AppViewModel: ObservableObject {
         pollTask = Task { [weak self] in
             while !Task.isCancelled {
                 await self?.refreshIfChanged()
+                if let self, self.connectionPhase == .connected, self.isSysProxyEnabled {
+                    await self.fetchTrafficStats()
+                }
                 try? await Task.sleep(nanoseconds: intervalNanoseconds)
             }
         }
@@ -147,6 +156,10 @@ public final class AppViewModel: ObservableObject {
             return false
         }
 
+        if let enabled = snapshot.sysproxyEnabled, isSysProxyEnabled != enabled {
+            isSysProxyEnabled = enabled
+        }
+
         if !force && snapshot.stateVersion == lastRenderedStateVersion && status != nil {
             return false
         }
@@ -156,9 +169,7 @@ public final class AppViewModel: ObservableObject {
         uiRefreshCount += 1
 
         await fetchPrimaryCollections(snapshot: snapshot)
-        if inspectorVisible {
-            await hydrateActiveInspectorIfNeeded(force: true)
-        }
+        await hydrateSecondaryIfVisible(force: true)
         return true
     }
 
@@ -187,6 +198,12 @@ public final class AppViewModel: ObservableObject {
         let nEnv = await transport.listNodes(locale: locale)
         if nEnv.ok, let decoded = nEnv.facts["nodes"]?.decode([OutboundNode].self) {
             nodes = decoded
+            for node in decoded {
+                if let rtt = node.lastRttMs {
+                    latencyByNode[node.name] = rtt
+                    latencyFailedNodes.remove(node.name)
+                }
+            }
         }
 
         if snapshot.activeLeases > 0 {
@@ -208,40 +225,37 @@ public final class AppViewModel: ObservableObject {
         }
     }
 
-    /// Lazily hydrate only the collections required by the currently visible inspector tab.
-    public func hydrateActiveInspectorIfNeeded(force: Bool = false) async {
-        guard inspectorVisible else { return }
+    /// Lazily hydrate Devices or collapsed Advanced settings ONLY when opened.
+    public func hydrateSecondaryIfVisible(force: Bool = false) async {
         let version = lastRenderedStateVersion
-        if !force, version > 0, hydratedInspectorVersions[activeInspectorTab] == version {
-            return
-        }
-        let locale = localeStore.requestedLocale
-        switch activeInspectorTab {
-        case .nodes, .preferences:
-            await fetchSysProxyStatus()
-        case .mesh:
-            await fetchWave56Collections()
-            await fetchWave8Collections()
-        case .audit:
-            let aEnv = await transport.listAudit(locale: locale)
-            if aEnv.ok, let decoded = aEnv.facts["entries"]?.decode([AuditEntry].self) {
-                auditEntries = decoded
+        if activePage == .devices {
+            if force || version == 0 || hydratedDevicesVersion != version {
+                await fetchDevicesCollections()
+                if version > 0 { hydratedDevicesVersion = version }
             }
-        case .diagnose:
-            break
+        } else if activePage == .settings && advancedExpanded {
+            if force || version == 0 || hydratedAdvancedVersion != version {
+                await fetchAdvancedCollections()
+                if version > 0 { hydratedAdvancedVersion = version }
+            }
         }
-        if version > 0 {
-            hydratedInspectorVersions[activeInspectorTab] = version
+    }
+
+    public func selectPage(_ page: AppPage) {
+        activePage = page
+        if page == .devices || (page == .settings && advancedExpanded) {
+            Task { await hydrateSecondaryIfVisible() }
+        }
+    }
+
+    public func setAdvancedExpanded(_ expanded: Bool) {
+        advancedExpanded = expanded
+        if expanded {
+            Task { await hydrateSecondaryIfVisible() }
         }
     }
 
     // MARK: - Control Actions
-
-    public func togglePrimaryPower() async {
-        let currentMode = status?.mode ?? .direct
-        let targetMode: RoutingMode = (currentMode == .direct) ? .rule : .direct
-        await setMode(targetMode)
-    }
 
     public func setMode(_ mode: RoutingMode) async {
         let env = await transport.setMode(mode, locale: localeStore.requestedLocale)
@@ -278,24 +292,6 @@ public final class AppViewModel: ObservableObject {
         await refreshIfChanged(force: true)
     }
 
-    public func runDiagnose(url: String? = nil) async {
-        let target = (url ?? diagnoseUrlInput).trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !target.isEmpty else { return }
-        isDiagnosing = true
-        defer { isDiagnosing = false }
-
-        let env = await transport.diagnose(url: target, timeoutMs: 2500, locale: localeStore.requestedLocale)
-        lastEnvelope = env
-        if env.ok, let report = env.facts.decode(DiagnoseReport.self) {
-            lastDiagnoseReport = report
-            bannerMessage = nil
-            isBannerError = false
-        } else {
-            bannerMessage = localeStore.renderEnvelopeMessage(env)
-            isBannerError = true
-        }
-    }
-
     // MARK: - Consumer Settings Instant Auto-Save (Zero Save Buttons)
 
     public func setThemePreference(_ pref: ThemePreference) async {
@@ -322,31 +318,10 @@ public final class AppViewModel: ObservableObject {
         }
     }
 
-    public func toggleInspector() {
-        inspectorVisible.toggle()
-        if inspectorVisible {
-            Task { await hydrateActiveInspectorIfNeeded() }
-        }
-    }
-
-    public func openInspector(tab: InspectorTab) {
-        activeInspectorTab = tab
-        inspectorVisible = true
-        Task { await hydrateActiveInspectorIfNeeded() }
-    }
-
-    public func selectInspectorTab(_ tab: InspectorTab) {
-        activeInspectorTab = tab
-        if inspectorVisible {
-            Task { await hydrateActiveInspectorIfNeeded() }
-        }
-    }
-
     // MARK: - Presentation Helpers (Zero Emoji)
 
     public var isProtectedActive: Bool {
-        guard let mode = status?.mode else { return false }
-        return mode != .direct && connectionPhase == .connected
+        connectionPhase == .connected && isSysProxyEnabled
     }
 
     public var activeOutboundNode: OutboundNode? {
@@ -355,12 +330,17 @@ public final class AppViewModel: ObservableObject {
     }
 
     public var totalActiveAiGovernanceCount: Int {
-        leases.count + isolatedProxies.count
+        max(status?.activeLeases ?? 0, leases.count) + max(status?.activeIsolatedProxies ?? 0, isolatedProxies.count)
     }
 
     internal func applyActionEnvelope(_ env: ResponseEnvelope) {
         lastEnvelope = env
-        bannerMessage = localeStore.renderEnvelopeMessage(env)
-        isBannerError = !env.ok
+        if !env.ok {
+            bannerMessage = localeStore.renderEnvelopeMessage(env)
+            isBannerError = true
+        } else {
+            bannerMessage = nil
+            isBannerError = false
+        }
     }
 }

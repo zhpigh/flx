@@ -60,22 +60,19 @@ final class AppViewModelTests: XCTestCase {
             nowProvider: { currentNow }
         )
 
-        // First failure enters .reconnecting (not .offline)
         await vm.refreshIfChanged()
         XCTAssertEqual(vm.connectionPhase, .reconnecting)
 
-        // At 3.5 seconds, still within 4-second grace window
         currentNow = currentNow.addingTimeInterval(3.5)
         await vm.refreshIfChanged()
         XCTAssertEqual(vm.connectionPhase, .reconnecting)
 
-        // At 4.1 seconds, transitions cleanly to .offline
         currentNow = currentNow.addingTimeInterval(0.6)
         await vm.refreshIfChanged()
         XCTAssertEqual(vm.connectionPhase, .offline)
     }
 
-    func testInstantAutoSavePreferencesAndHumanPreemptionAndDiagnose() async throws {
+    func testInstantAutoSavePreferencesAndHumanPreemption() async throws {
         let server = try TestUdsServer()
         defer { server.stop() }
         server.seedActiveAiGovernance()
@@ -94,42 +91,27 @@ final class AppViewModelTests: XCTestCase {
         await vm.preemptAiLeases()
         XCTAssertEqual(vm.totalActiveAiGovernanceCount, 0)
 
-        await vm.setThemePreference(.midnight)
-        XCTAssertEqual(vm.themeController.preference, .midnight)
-        XCTAssertEqual(vm.themeController.resolvedTheme, .midnight)
-        XCTAssertEqual(vm.status?.theme, .midnight)
-        XCTAssertEqual(vm.status?.effectiveTheme, .midnight)
+        await vm.setThemePreference(.dark)
+        XCTAssertEqual(vm.themeController.preference, .dark)
+        XCTAssertEqual(vm.themeController.resolvedTheme, .dark)
+        XCTAssertEqual(vm.status?.theme, .dark)
+        XCTAssertEqual(vm.status?.effectiveTheme, .dark)
 
-        await vm.setThemePreference(.warmPaper)
-        XCTAssertEqual(vm.themeController.preference, .warmPaper)
+        await vm.setThemePreference(.light)
+        XCTAssertEqual(vm.themeController.preference, .light)
         XCTAssertEqual(vm.themeController.effectiveAppearance, .light)
-        XCTAssertEqual(vm.status?.theme, .warmPaper)
-        XCTAssertEqual(vm.status?.effectiveTheme, .warmPaper)
+        XCTAssertEqual(vm.status?.theme, .light)
 
-        await vm.setThemePreference(.highContrast)
-        XCTAssertEqual(vm.themeController.preference, .highContrast)
-        XCTAssertEqual(vm.themeController.effectiveAppearance, .dark)
-        XCTAssertEqual(vm.status?.theme, .highContrast)
-        XCTAssertEqual(vm.status?.effectiveTheme, .highContrast)
+        await vm.setThemePreference(.system)
+        XCTAssertEqual(vm.themeController.preference, .system)
+        XCTAssertEqual(vm.status?.theme, .system)
 
         await vm.setLocalePreference("ar-SA")
         XCTAssertEqual(vm.localeStore.direction, .rtl)
         XCTAssertEqual(vm.status?.locale, "ar-SA")
-
-        await vm.runDiagnose(url: "https://api.anthropic.com")
-        XCTAssertEqual(vm.lastDiagnoseReport?.probeOk, true)
-        XCTAssertEqual(vm.lastDiagnoseReport?.latencyMs, 36)
     }
 
-    func testIsoCodeExtractionUsesMonospaceAsciiCodesOnly() {
-        XCTAssertEqual(AppViewModel.isoCode(for: "jp-tokyo-01"), "JP")
-        XCTAssertEqual(AppViewModel.isoCode(for: "us-silicon-valley"), "US")
-        XCTAssertEqual(AppViewModel.isoCode(for: "sg-edge-02"), "SG")
-        XCTAssertEqual(AppViewModel.isoCode(for: "de-frankfurt"), "DE")
-        XCTAssertEqual(AppViewModel.isoCode(for: "direct"), "DR")
-    }
-
-    func testColdStartDefersHeavyInspectorCollectionsUntilPanelOpens() async throws {
+    func testColdStartDefersSecondaryDevicesAndAdvancedCollections() async throws {
         let server = try TestUdsServer()
         defer { server.stop() }
 
@@ -141,25 +123,26 @@ final class AppViewModelTests: XCTestCase {
             localeStore: GlobalLocaleStore(defaults: defaults, preferredLanguages: ["en-US"])
         )
 
-        XCTAssertFalse(vm.inspectorVisible, "Inspector must start deferred on cold launch")
+        XCTAssertEqual(vm.activePage, .connect)
+        XCTAssertFalse(vm.advancedExpanded, "Advanced section must start collapsed on cold launch")
 
         await vm.refreshIfChanged()
         XCTAssertEqual(server.callCount(for: "status"), 1)
         XCTAssertEqual(server.callCount(for: "nodes.list"), 1)
-        XCTAssertEqual(server.callCount(for: "lease.list"), 0, "Empty leases should not trigger RPC on cold start")
-        XCTAssertEqual(server.callCount(for: "isolated_proxy.list"), 0, "Empty proxies should not trigger RPC on cold start")
-        XCTAssertEqual(server.callCount(for: "audit.list"), 0, "Audit collection must defer until inspector opens")
-        XCTAssertEqual(server.callCount(for: "mesh.status"), 0, "Mesh status must defer until inspector opens")
-        XCTAssertEqual(server.callCount(for: "liquid.status"), 0, "Liquid status must defer until inspector opens")
+        XCTAssertEqual(server.callCount(for: "lease.list"), 0)
+        XCTAssertEqual(server.callCount(for: "isolated_proxy.list"), 0)
+        XCTAssertEqual(server.callCount(for: "audit.list"), 0)
+        XCTAssertEqual(server.callCount(for: "mesh.peers"), 0)
+        XCTAssertEqual(server.callCount(for: "liquid.status"), 0)
 
-        // Opening the Audit tab lazily hydrates auditEntries exactly once for this state_version
-        vm.inspectorVisible = true
-        vm.activeInspectorTab = .audit
-        await vm.hydrateActiveInspectorIfNeeded()
+        // Expanding Advanced inside Settings lazily hydrates audit.list once for this state_version
+        vm.activePage = .settings
+        vm.advancedExpanded = true
+        await vm.hydrateSecondaryIfVisible()
         XCTAssertEqual(server.callCount(for: "audit.list"), 1)
 
         // Second call at identical state_version must skip redundant fetch
-        await vm.hydrateActiveInspectorIfNeeded()
+        await vm.hydrateSecondaryIfVisible()
         XCTAssertEqual(server.callCount(for: "audit.list"), 1)
     }
 }

@@ -63,6 +63,8 @@ public struct StatusSnapshot: Codable, Equatable, Sendable {
     public let supportedLocalesCount: Int?
     public let mixedListen: String?
     public let tunCapability: TunCapabilityReport?
+    public let sysproxyEnabled: Bool?
+    public let lastRttMs: UInt64?
 
     enum CodingKeys: String, CodingKey {
         case stateVersion = "state_version"
@@ -83,6 +85,8 @@ public struct StatusSnapshot: Codable, Equatable, Sendable {
         case supportedLocalesCount = "supported_locales_count"
         case mixedListen = "mixed_listen"
         case tunCapability = "tun_capability"
+        case sysproxyEnabled = "sysproxy_enabled"
+        case lastRttMs = "last_rtt_ms"
     }
 
     public init(
@@ -103,7 +107,9 @@ public struct StatusSnapshot: Codable, Equatable, Sendable {
         availableThemes: [String]? = nil,
         supportedLocalesCount: Int? = nil,
         mixedListen: String? = nil,
-        tunCapability: TunCapabilityReport? = nil
+        tunCapability: TunCapabilityReport? = nil,
+        sysproxyEnabled: Bool? = nil,
+        lastRttMs: UInt64? = nil
     ) {
         self.stateVersion = stateVersion
         self.mode = mode
@@ -123,6 +129,8 @@ public struct StatusSnapshot: Codable, Equatable, Sendable {
         self.supportedLocalesCount = supportedLocalesCount
         self.mixedListen = mixedListen
         self.tunCapability = tunCapability
+        self.sysproxyEnabled = sysproxyEnabled
+        self.lastRttMs = lastRttMs
     }
 }
 
@@ -134,8 +142,15 @@ public struct OutboundNode: Codable, Equatable, Sendable, Identifiable {
     public let port: UInt16
     public let credentialRef: String?
     public let transportOptions: [String: String]?
+    public let group: String?
+    public let lastRttMs: UInt64?
 
     public var id: String { name }
+
+    public var isBuiltin: Bool {
+        let lower = name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        return lower == "direct" || lower == "reject"
+    }
 
     enum CodingKeys: String, CodingKey {
         case name
@@ -144,6 +159,8 @@ public struct OutboundNode: Codable, Equatable, Sendable, Identifiable {
         case port
         case credentialRef = "credential_ref"
         case transportOptions = "transport_options"
+        case group
+        case lastRttMs = "last_rtt_ms"
     }
 
     public init(
@@ -152,7 +169,9 @@ public struct OutboundNode: Codable, Equatable, Sendable, Identifiable {
         server: String,
         port: UInt16,
         credentialRef: String? = nil,
-        transportOptions: [String: String]? = nil
+        transportOptions: [String: String]? = nil,
+        group: String? = nil,
+        lastRttMs: UInt64? = nil
     ) {
         self.name = name
         self.protocolName = protocolName
@@ -160,6 +179,8 @@ public struct OutboundNode: Codable, Equatable, Sendable, Identifiable {
         self.port = port
         self.credentialRef = credentialRef
         self.transportOptions = transportOptions
+        self.group = group
+        self.lastRttMs = lastRttMs
     }
 }
 

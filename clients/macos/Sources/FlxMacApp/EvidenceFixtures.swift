@@ -3,18 +3,20 @@
 import FlxClientCore
 import Foundation
 
-/// Deterministic realistic fixtures for offline 2x Retina SwiftUI screenshot rendering.
+/// Deterministic realistic fixtures for offline 2x Retina SwiftUI screenshot rendering (Wave 10B).
 @MainActor
 enum EvidenceFixtures {
     static func makeBaseViewModel(
         theme: ThemePreference,
-        locale: String
+        locale: String = "zh-Hans",
+        systemAppearance: EffectiveAppearance? = nil
     ) -> (AppViewModel, ThemeController, GlobalLocaleStore) {
         let suite = "dev.flx.evidence.\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: suite)!
         defaults.removePersistentDomain(forName: suite)
 
-        let tc = ThemeController(defaults: defaults, systemAppearance: theme == .light ? .light : .dark)
+        let resolvedSys = systemAppearance ?? (theme == .dark ? .dark : .light)
+        let tc = ThemeController(defaults: defaults, systemAppearance: resolvedSys)
         tc.setPreference(theme)
         let ls = GlobalLocaleStore(defaults: defaults, preferredLanguages: [locale])
         ls.setPreference(locale)
@@ -26,18 +28,30 @@ enum EvidenceFixtures {
             localeStore: ls,
             nowProvider: { fixedNow }
         )
-        vm.inspectorVisible = true
         vm.connectionPhase = .connected
-        vm.nodes = [
-            OutboundNode(name: "jp-tokyo-01", protocolName: "vless", server: "tokyo.flx.example", port: 443),
-            OutboundNode(name: "sg-edge-02", protocolName: "hysteria2", server: "sg.flx.example", port: 443),
-            OutboundNode(name: "de-frankfurt-01", protocolName: "wireguard", server: "fra.flx.example", port: 51820),
-            OutboundNode(name: "direct", protocolName: "direct", server: "", port: 0)
+        vm.isSysProxyEnabled = true
+        vm.trafficStats = TrafficStats(
+            stateVersion: 14,
+            upBps: 24 * 1024,
+            downBps: 1_887_437,
+            totalUpBytes: 18 * 1024 * 1024,
+            totalDownBytes: 420 * 1024 * 1024,
+            activeConnections: 12
+        )
+        vm.nodes = sampleNodes()
+        vm.latencyByNode = [
+            "香港 01 · 专线": 28,
+            "新加坡 02 · 极速": 52,
+            "日本 东京 01": 74,
+            "台湾 台北 01": 146,
+            "美国 硅谷 01": 188,
+            "德国 法兰克福": 342
         ]
+        vm.latencyFailedNodes = ["英国 伦敦 02"]
         vm.status = StatusSnapshot(
             stateVersion: 14,
             mode: .rule,
-            selectedOutbound: "jp-tokyo-01",
+            selectedOutbound: "香港 01 · 专线",
             theme: theme,
             effectiveTheme: tc.resolvedTheme,
             locale: locale,
@@ -45,223 +59,120 @@ enum EvidenceFixtures {
             fakeIp: true,
             sniffing: true,
             killSwitch: true,
-            nodeCount: 4,
+            nodeCount: vm.nodes.count,
             activeLeases: 0,
             activeIsolatedProxies: 0,
-            pendingTx: nil,
-            availableThemes: ThemePreference.allCases.map(\.rawValue),
-            supportedLocalesCount: 200,
-            mixedListen: "127.0.0.1:54120",
-            tunCapability: TunCapabilityReport(
-                platform: "macos",
-                backend: "macos_utun",
-                privileged: false,
-                deviceAvailable: true,
-                effectiveMode: .mixedFallback,
-                reason: "non-root user uses loopback mixed proxy fallback"
-            )
-        )
-        vm.sysProxyStatus = SysProxyStatusReport(
-            stateVersion: 14,
-            managedActive: false,
-            probeOk: true,
-            probe: OsSysProxyProbe(
-                platform: "macos",
-                serviceName: "Wi-Fi",
-                detectedServices: ["Wi-Fi"],
-                snapshot: ProxySnapshot(capturedAtMs: 1_760_000_000_000)
-            )
+            mixedListen: "127.0.0.1:7890",
+            sysproxyEnabled: true,
+            lastRttMs: 28
         )
         return (vm, tc, ls)
     }
 
-    static func configureLightMain(_ vm: AppViewModel) {
-        vm.activeInspectorTab = .nodes
-        vm.lastDiagnoseReport = makeDiagnose(latencyMs: 28)
+    static func configureLightConnect(_ vm: AppViewModel) {
+        vm.activePage = .connect
     }
 
-    static func configureDarkMeshHeal(_ vm: AppViewModel) {
-        vm.activeInspectorTab = .mesh
+    static func configureDarkConnect(_ vm: AppViewModel) {
+        vm.activePage = .connect
         vm.status = StatusSnapshot(
-            stateVersion: 18,
+            stateVersion: 15,
             mode: .rule,
-            selectedOutbound: "sg-edge-02",
+            selectedOutbound: "新加坡 02 · 极速",
             theme: .dark,
             effectiveTheme: .dark,
-            locale: "en",
-            activeLocale: "en",
+            locale: "zh-Hans",
+            activeLocale: "zh-Hans",
             fakeIp: true,
             sniffing: true,
             killSwitch: true,
-            nodeCount: 4,
+            nodeCount: vm.nodes.count,
             activeLeases: 0,
             activeIsolatedProxies: 0,
-            mixedListen: "127.0.0.1:54120"
+            mixedListen: "127.0.0.1:7890",
+            sysproxyEnabled: true,
+            lastRttMs: 52
         )
-        vm.lastDiagnoseReport = makeDiagnose(latencyMs: 34)
-        vm.lastHealReport = HealReport(
-            target: "1.1.1.1:443",
-            state: .healthyVerified,
-            detectedCauses: ["udp_blocked"],
-            winningCandidate: "sg-tls-fallback",
-            winningTier: .tcpTls,
-            winningProtocol: "vless_reality",
-            verifiedRttMs: 34,
-            verifiedThroughputKbps: 18400,
-            verifiedBidirectionalBytes: 4096,
-            killSwitchKeptArmed: true,
-            attempts: [
-                ProbeAttemptRecord(candidate: "direct-target", tier: .direct, protocolLabel: "direct", ok: false, rootCause: "dpi_first_packet_rst", detail: "RST"),
-                ProbeAttemptRecord(candidate: "sg-quic", tier: .udpQuic, protocolLabel: "hysteria2", ok: false, rootCause: "udp_blocked", detail: "timeout"),
-                ProbeAttemptRecord(candidate: "sg-tls-fallback", tier: .tcpTls, protocolLabel: "vless", ok: true, rootCause: "none", rttMs: 34, verifiedBytes: 4096, detail: "echo verified")
-            ]
-        )
-        vm.meshStatus = makeMeshStatus()
-        vm.meshPeers = makeMeshPeers()
-        vm.meshSubTab = .liquid
-        vm.liquidStatus = makeLiquidStatus()
-        vm.liquidTargetInput = "github.com"
-        vm.liquidQosClass = .controlTunnel
-        vm.lastLiquidDecision = makeLiquidDecision()
-        vm.activePairSession = makePairSession()
-    }
-
-    static func configureMidnightImportWarning(_ vm: AppViewModel) {
-        vm.activeInspectorTab = .nodes
-        vm.isImportSheetPresented = true
-        vm.importPayloadInput = """
-        [Proxy]
-        sg-edge = trojan, sg.flx.example, 443, password=demo
-        corp-legacy-pptp = pptp, vpn.corp.example, 1723
-        [Rule]
-        DOMAIN-SUFFIX,anthropic.com,sg-edge
-        FINAL,DIRECT
-        """
-        vm.lastImportResult = NodesImportResult(
-            stateVersion: 21,
-            format: "surge_shadowrocket",
-            imported: 2,
-            names: ["sg-edge", "corp-legacy-pptp"],
-            rulesImported: 2,
-            proxyGroupsImported: 0,
-            legacyWarnings: [
-                LegacyWeakCryptoWarning(
-                    code: "LEGACY_WEAK_CRYPTO",
-                    nodeName: "corp-legacy-pptp",
-                    protocolName: "pptp",
-                    severity: "warning",
-                    recommendedUpgrades: ["WireGuard", "VLESS", "Hysteria2"],
-                    detail: "PPTP uses MS-CHAPv2/MPPE which is cryptographically broken; migrate to modern authenticated transport."
-                )
-            ]
+        vm.trafficStats = TrafficStats(
+            stateVersion: 15,
+            upBps: 18 * 1024,
+            downBps: 2_621_440,
+            totalUpBytes: 22 * 1024 * 1024,
+            totalDownBytes: 640 * 1024 * 1024,
+            activeConnections: 16
         )
     }
 
-    static func configureWarmPaperAiLease(_ vm: AppViewModel) {
-        vm.activeInspectorTab = .preferences
-        let nowMs: UInt64 = 1_760_000_000_000
+    static func configureEmptyOnboarding(_ vm: AppViewModel) {
+        vm.activePage = .connect
+        vm.isSysProxyEnabled = false
+        vm.trafficStats = .zero
+        vm.nodes = [
+            OutboundNode(name: "direct", protocolName: "direct", server: "", port: 0)
+        ]
+        vm.latencyByNode = [:]
+        vm.latencyFailedNodes = []
         vm.status = StatusSnapshot(
-            stateVersion: 27,
+            stateVersion: 1,
             mode: .rule,
-            selectedOutbound: "de-frankfurt-01",
-            theme: .warmPaper,
-            effectiveTheme: .warmPaper,
-            locale: "en",
-            activeLocale: "en",
+            selectedOutbound: "direct",
+            theme: .light,
+            effectiveTheme: .light,
+            locale: "zh-Hans",
+            activeLocale: "zh-Hans",
             fakeIp: true,
             sniffing: true,
             killSwitch: true,
-            nodeCount: 4,
-            activeLeases: 1,
-            activeIsolatedProxies: 1,
-            pendingTx: PendingTransaction(
-                txId: "tx-0004",
-                snapshotId: "snap-0003",
-                actorId: "codex-agent",
-                reason: "switch to global for registry fetch",
-                deadlineMs: nowMs + 8_000,
-                proposedMode: .global,
-                proposedOutbound: "jp-tokyo-01"
-            ),
-            mixedListen: "127.0.0.1:54120"
+            nodeCount: 1,
+            activeLeases: 0,
+            activeIsolatedProxies: 0,
+            mixedListen: "127.0.0.1:7890",
+            sysproxyEnabled: false
         )
-        vm.isolatedProxies = [
-            IsolatedProxyInfo(
-                proxyId: "px-01",
-                listenAddr: "127.0.0.1:58412",
-                outbound: "jp-tokyo-01",
-                actorId: "claude-code",
-                reason: "package registry fetch",
-                expiresAtMs: nowMs + 112_000
-            )
-        ]
-        vm.leases = [
-            TempRuleLease(
-                leaseId: "ls-01",
-                rule: TempRuleLease.RuleInfo(id: "r-1", expr: .string("domain_suffix:npmjs.org"), outbound: "sg-edge-02"),
-                actorId: "claude-code",
-                reason: "scoped registry route",
-                createdAtMs: nowMs - 12_000,
-                expiresAtMs: nowMs + 48_000
-            )
-        ]
-        vm.lastDiagnoseReport = makeDiagnose(latencyMs: 42)
     }
 
-    static func configureHighContrastArabicRtl(_ vm: AppViewModel) {
-        vm.activeInspectorTab = .mesh
-        vm.lastDiagnoseReport = makeDiagnose(latencyMs: 29)
-        vm.lastHealReport = HealReport(
-            target: "1.1.1.1:443",
-            state: .healthyVerified,
-            winningCandidate: "jp-tokyo-01",
-            winningTier: .tcpTls,
-            winningProtocol: "vless",
-            verifiedRttMs: 29,
-            verifiedBidirectionalBytes: 4096,
-            killSwitchKeptArmed: true
-        )
-        vm.meshStatus = makeMeshStatus()
-        vm.meshPeers = makeMeshPeers()
-        vm.meshSubTab = .liquid
-        vm.liquidStatus = makeLiquidStatus()
-        vm.liquidTargetInput = "github.com"
-        vm.liquidQosClass = .controlTunnel
-        vm.lastLiquidDecision = makeLiquidDecision()
-        vm.activePairSession = makePairSession()
-    }
-
-    private static func makeLiquidStatus() -> LiquidStatusSnapshot {
-        LiquidStatusSnapshot(
-            localNodeId: "mac-studio-01",
+    static func configureDevicesAndPairModal(_ vm: AppViewModel) {
+        vm.activePage = .devices
+        vm.liquidStatus = LiquidStatusSnapshot(
+            localNodeId: "macbook-pro",
             shareEgress: .auto,
-            pairedNodesCount: 3,
+            pairedNodesCount: 2,
             verifiedEgressCount: 2,
-            activeEdgesCount: 4,
-            activeRouteCacheCount: 6,
-            activePinsCount: 1,
-            hysteresisHolds: 3,
-            routeSwitches: 1,
+            activeEdgesCount: 2,
+            activeRouteCacheCount: 4,
+            activePinsCount: 0,
+            hysteresisHolds: 0,
+            routeSwitches: 0,
             endStateTruth: .verified
         )
-    }
-
-    private static func makeLiquidDecision() -> LiquidRouteDecision {
-        LiquidRouteDecision(
-            target: "github.com",
-            qosClass: .controlTunnel,
-            selectedKind: .peerSingleHopEgress,
-            hops: ["mac-studio-01", "sg-edge-peer"],
-            estimatedRttMs: 28,
-            estimatedJitterMs: 3,
-            estimatedThroughputKbps: 85_000,
-            endStateTruth: .verified,
-            reasonCode: "best_verified_peer_egress"
-        )
-    }
-
-    private static func makePairSession() -> PairCreateResult {
-        PairCreateResult(
+        vm.meshPeers = [
+            MeshPeerRecord(
+                identity: PublicPeerIdentity(
+                    nodeId: "peer-1",
+                    pubkeyHex: "a1b2c3d4",
+                    pubkeyFingerprint: "fp:a1b2c3d4",
+                    hostname: "Mac Studio 客厅",
+                    virtualIp: "100.64.18.11"
+                ),
+                endpoints: [],
+                linkTruth: .directVerified,
+                lastRttMs: 12
+            ),
+            MeshPeerRecord(
+                identity: PublicPeerIdentity(
+                    nodeId: "peer-2",
+                    pubkeyHex: "9f8e7d6c",
+                    pubkeyFingerprint: "fp:9f8e7d6c",
+                    hostname: "iPhone 16 Pro",
+                    virtualIp: "100.64.18.27"
+                ),
+                endpoints: [],
+                linkTruth: .relayedVerified,
+                lastRttMs: 28
+            )
+        ]
+        vm.isPairSheetPresented = true
+        vm.activePairSession = PairCreateResult(
             stateVersion: 18,
             uri: "flx://pair?relay=https%3A%2F%2Frelay.flx.example&token=ZGVtb19vbmVfdGltZV9wYWlyX3Rva2VuXzMyYnl0ZXM&pub=0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef&exp=1760000300",
             relayUrl: "https://relay.flx.example",
@@ -276,73 +187,21 @@ enum EvidenceFixtures {
         )
     }
 
-    private static func makeDiagnose(latencyMs: UInt64) -> DiagnoseReport {
-        DiagnoseReport(
-            url: "https://api.anthropic.com",
-            host: "api.anthropic.com",
-            port: 443,
-            fakeIp: "198.18.0.42",
-            matchedRule: "domain_suffix:anthropic.com",
-            selectedOutbound: "jp-tokyo-01",
-            outboundProtocol: "vless",
-            outcome: "ok",
-            probeOk: true,
-            latencyMs: latencyMs,
-            steps: [],
-            advice: LocalizedTriplet(key: "status.connected", params: [:], localized: "Connected"),
-            diagnostic: nil
-        )
+    static func configureSettings(_ vm: AppViewModel) {
+        vm.activePage = .settings
+        vm.advancedExpanded = false
     }
 
-    private static func makeMeshStatus() -> MeshStatusSnapshot {
-        MeshStatusSnapshot(
-            networkName: "studio",
-            magicDnsSuffix: "studio.flx.mesh",
-            localNodeId: "flx://peer/7e3a9c1b4d82f0e6",
-            localPubkeyFingerprint: "fp:7e3a9c1b4d82f0e6",
-            localVirtualIp: "100.64.18.42",
-            overallTruth: .directVerified,
-            activeInterface: "en0",
-            suppressedLinkFlickers: 2,
-            peerCount: 2,
-            exposedPorts: [
-                PortExposureRule(port: 17322, allowedPeers: ["mac-studio-home"], requirePeerSignature: true, label: "mgo-sync")
-            ],
-            subnetRoutes: [
-                SubnetRoute(cidr: "192.168.10.0/24", gatewayPeerId: "mac-studio-home", metric: 10, verified: true)
-            ],
-            exitNode: nil
-        )
-    }
-
-    private static func makeMeshPeers() -> [MeshPeerRecord] {
+    private static func sampleNodes() -> [OutboundNode] {
         [
-            MeshPeerRecord(
-                identity: PublicPeerIdentity(
-                    nodeId: "flx://peer/a1b2c3d4e5f60718",
-                    pubkeyHex: "a1b2c3d4e5f60718",
-                    pubkeyFingerprint: "fp:a1b2c3d4e5f60718",
-                    hostname: "mac-studio-home",
-                    virtualIp: "100.64.18.11"
-                ),
-                endpoints: ["203.0.113.10:51820"],
-                linkTruth: .directVerified,
-                lastRttMs: 12,
-                advertisedSubnets: ["192.168.10.0/24"]
-            ),
-            MeshPeerRecord(
-                identity: PublicPeerIdentity(
-                    nodeId: "flx://peer/9f8e7d6c5b4a3210",
-                    pubkeyHex: "9f8e7d6c5b4a3210",
-                    pubkeyFingerprint: "fp:9f8e7d6c5b4a3210",
-                    hostname: "linux-build-box",
-                    virtualIp: "100.64.18.27"
-                ),
-                endpoints: ["198.51.100.22:443"],
-                linkTruth: .relayedVerified,
-                lastRttMs: 41,
-                advertisedSubnets: []
-            )
+            OutboundNode(name: "香港 01 · 专线", protocolName: "vless", server: "hk1.flx.example", port: 443, group: "亚洲专线", lastRttMs: 28),
+            OutboundNode(name: "新加坡 02 · 极速", protocolName: "hysteria2", server: "sg2.flx.example", port: 443, group: "亚洲专线", lastRttMs: 52),
+            OutboundNode(name: "日本 东京 01", protocolName: "trojan", server: "jp1.flx.example", port: 443, group: "亚洲专线", lastRttMs: 74),
+            OutboundNode(name: "台湾 台北 01", protocolName: "shadowsocks", server: "tw1.flx.example", port: 8388, group: "亚洲专线", lastRttMs: 146),
+            OutboundNode(name: "美国 硅谷 01", protocolName: "vless", server: "us1.flx.example", port: 443, group: "欧美节点", lastRttMs: 188),
+            OutboundNode(name: "德国 法兰克福", protocolName: "wireguard", server: "de1.flx.example", port: 51820, group: "欧美节点", lastRttMs: 342),
+            OutboundNode(name: "英国 伦敦 02", protocolName: "hysteria2", server: "uk2.flx.example", port: 443, group: "欧美节点"),
+            OutboundNode(name: "direct", protocolName: "direct", server: "", port: 0)
         ]
     }
 }
@@ -355,7 +214,7 @@ struct StaticNoopTransport: FlxRpcTransport {
             stepId: method,
             retryable: false,
             facts: .object([:]),
-            activeLocale: locale ?? "en",
+            activeLocale: locale ?? "zh-Hans",
             direction: .ltr,
             messageKey: "status.connected",
             params: [:],

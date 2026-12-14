@@ -35,19 +35,25 @@ enum FlxAppEntry {
     }
 }
 
-/// Shared holder keeping the embedded `flxctl daemon` lifecycle anchored to app lifetime.
+/// Shared holder keeping the embedded `flxctl daemon` lifecycle anchored to app lifetime
+/// and cleanly restoring macOS system proxy before process termination.
 final class EmbeddedDaemonHolder: @unchecked Sendable {
     static let shared = EmbeddedDaemonHolder()
     private let lock = NSLock()
     private var manager: EmbeddedDaemonManager?
+    private var rpcClient: UdsRpcClient?
 
     func bootstrapIfBundled() -> UdsRpcClient {
         let env = ProcessInfo.processInfo.environment
         if let explicitSocket = env["FLX_SOCKET"], !explicitSocket.isEmpty {
-            return UdsRpcClient(
+            let client = UdsRpcClient(
                 socketPath: explicitSocket,
                 tokenFilePath: env["FLX_TOKEN_FILE"] ?? "/tmp/flx.token"
             )
+            lock.lock()
+            rpcClient = client
+            lock.unlock()
+            return client
         }
 
         if let binaryURL = EmbeddedDaemonManager.locateDaemonBinary() {
@@ -59,37 +65,64 @@ final class EmbeddedDaemonHolder: @unchecked Sendable {
             let mgr = EmbeddedDaemonManager(config: config)
             do {
                 try mgr.start()
+                let client = mgr.makeRpcClient()
                 lock.lock()
                 manager = mgr
+                rpcClient = client
                 lock.unlock()
-                return mgr.makeRpcClient()
+                return client
             } catch {
                 fputs("flx embedded daemon startup warning: \(error.localizedDescription)\n", stderr)
-                return mgr.makeRpcClient()
+                let client = mgr.makeRpcClient()
+                lock.lock()
+                rpcClient = client
+                lock.unlock()
+                return client
             }
         }
 
-        return UdsRpcClient()
+        let client = UdsRpcClient()
+        lock.lock()
+        rpcClient = client
+        lock.unlock()
+        return client
     }
 
-    func shutdown() {
+    /// Synchronously disable/restore macOS system proxy if active, then stop embedded daemon.
+    func shutdownAndRestoreSysProxy() {
         lock.lock()
+        let client = rpcClient
         let current = manager
         manager = nil
+        rpcClient = nil
         lock.unlock()
+
+        if let client {
+            let sem = DispatchSemaphore(value: 0)
+            Task.detached(priority: .userInitiated) {
+                let st = await client.status()
+                if st.ok, st.facts["sysproxy_enabled"]?.boolValue == true {
+                    _ = await client.applySysProxy(
+                        enable: false,
+                        reason: "macos app quit restore"
+                    )
+                }
+                sem.signal()
+            }
+            _ = sem.wait(timeout: .now() + 2.0)
+        }
         current?.stop()
     }
 }
 
-/// AppKit delegate ensuring immediate zero-FOUC system appearance detection on launch
-/// and clean SIGTERM shutdown of the embedded `flxctl` daemon on quit.
+/// AppKit delegate ensuring zero-FOUC launch and clean system proxy restore on quit.
 final class FlxAppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.regular)
     }
 
     func applicationWillTerminate(_ notification: Notification) {
-        EmbeddedDaemonHolder.shared.shutdown()
+        EmbeddedDaemonHolder.shared.shutdownAndRestoreSysProxy()
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
@@ -137,20 +170,18 @@ struct FlxMacApp: App {
             )
         }
         .windowStyle(.hiddenTitleBar)
-        .defaultSize(width: 1080, height: 680)
+        .defaultSize(width: 840, height: 580)
         .commands {
-            CommandMenu("View") {
-                Button(localeStore.ui("inspector.toggle")) {
-                    withAnimation(.easeOut(duration: 0.15)) {
-                        viewModel.toggleInspector()
-                    }
-                }
-                .keyboardShortcut("\\", modifiers: [.command])
-
-                Button(localeStore.ui("import.title")) {
-                    viewModel.isImportSheetPresented = true
+            CommandMenu("flx") {
+                Button(localeStore.ui("add.title")) {
+                    viewModel.isAddSheetPresented = true
                 }
                 .keyboardShortcut("i", modifiers: [.command])
+
+                Button(localeStore.ui("action.speed_test")) {
+                    Task { await viewModel.testLatency() }
+                }
+                .keyboardShortcut("t", modifiers: [.command])
             }
         }
 
@@ -172,9 +203,6 @@ struct FlxMacApp: App {
     }
 
     private var menuBarSymbolName: String {
-        if viewModel.totalActiveAiGovernanceCount > 0 {
-            return "dot.radiowaves.left.and.right"
-        }
-        return viewModel.isProtectedActive ? "shield.lefthalf.filled" : "shield"
+        viewModel.isProtectedActive ? "shield.lefthalf.filled" : "shield"
     }
 }

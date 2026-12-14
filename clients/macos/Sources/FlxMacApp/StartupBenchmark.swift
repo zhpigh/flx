@@ -52,15 +52,15 @@ enum StartupBenchmark {
             localeStore: locales
         )
 
-        // Initialize the real menu bar status item + lightweight first-screen views without
-        // constructing DockedInspectorView or CoreImage QR contexts.
+        // Initialize the real menu bar status item + lightweight Connect first-screen views
+        // without constructing Advanced disclosure content or CoreImage QR contexts.
         let statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         let symbol = NSImage(systemSymbolName: "shield", accessibilityDescription: "flx")
         symbol?.isTemplate = true
         statusItem.button?.image = symbol
         let menuBarReady = statusItem.button != nil
 
-        _ = PrimaryStageView(viewModel: vm, palette: theme.palette)
+        _ = ConnectView(viewModel: vm, localeStore: locales, palette: theme.palette)
         _ = MenuBarPopoverView(
             viewModel: vm,
             themeController: theme,
@@ -76,14 +76,15 @@ enum StartupBenchmark {
 
         let rssKb = rssBytes / 1024
         let footprintKb = footprintBytes / 1024
+        let deferred = !vm.advancedExpanded && !vm.isPairSheetPresented
         let metrics = Metrics(
-            ok: menuBarReady && !vm.inspectorVisible && rssKb > 0,
+            ok: menuBarReady && deferred && rssKb > 0,
             startupMs: startupMs,
             rssKb: rssKb,
             rssMb: (Double(rssKb) / 1024.0 * 100.0).rounded() / 100.0,
             physFootprintKb: footprintKb,
             physFootprintMb: (Double(footprintKb) / 1024.0 * 100.0).rounded() / 100.0,
-            inspectorDeferred: !vm.inspectorVisible,
+            inspectorDeferred: deferred,
             menuBarReady: menuBarReady,
             localesLoaded: locales.entries.count,
             activeLocale: locales.activeLocale,

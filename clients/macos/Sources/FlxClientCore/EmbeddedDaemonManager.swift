@@ -37,6 +37,7 @@ public struct EmbeddedDaemonConfig: Equatable, Sendable {
     public let startupTimeoutSeconds: TimeInterval
     public let shutdownTimeoutSeconds: TimeInterval
     public let removeRuntimeDirectoryOnStop: Bool
+    public let extraEnvironment: [String: String]
 
     public var socketPath: String {
         runtimeDirectory.appendingPathComponent("flx.sock").path
@@ -57,7 +58,8 @@ public struct EmbeddedDaemonConfig: Equatable, Sendable {
         confirmMs: UInt64 = 10_000,
         startupTimeoutSeconds: TimeInterval = 6.0,
         shutdownTimeoutSeconds: TimeInterval = 2.5,
-        removeRuntimeDirectoryOnStop: Bool = false
+        removeRuntimeDirectoryOnStop: Bool = false,
+        extraEnvironment: [String: String] = [:]
     ) {
         self.binaryURL = binaryURL
         self.runtimeDirectory = runtimeDirectory
@@ -66,6 +68,7 @@ public struct EmbeddedDaemonConfig: Equatable, Sendable {
         self.startupTimeoutSeconds = max(0.5, startupTimeoutSeconds)
         self.shutdownTimeoutSeconds = max(0.5, shutdownTimeoutSeconds)
         self.removeRuntimeDirectoryOnStop = removeRuntimeDirectoryOnStop
+        self.extraEnvironment = extraEnvironment
     }
 
     /// Build exact CLI arguments for `flxctl daemon` (never includes `--sysproxy`).
@@ -238,6 +241,13 @@ public final class EmbeddedDaemonManager: @unchecked Sendable {
         let proc = Process()
         proc.executableURL = config.binaryURL
         proc.arguments = config.launchArguments()
+        if !config.extraEnvironment.isEmpty {
+            var mergedEnv = ProcessInfo.processInfo.environment
+            for (k, v) in config.extraEnvironment {
+                mergedEnv[k] = v
+            }
+            proc.environment = mergedEnv
+        }
         proc.standardInput = FileHandle.nullDevice
         proc.standardOutput = FileHandle.nullDevice
 

@@ -36,7 +36,7 @@ public struct FlxRGBA: Equatable, Sendable {
     }
 }
 
-/// Semantic color palette mirroring `design/tokens/tokens.json` across all 5 solid themes.
+/// Polished Apple-native semantic color palette for Light and Dark appearance.
 public struct FlxThemePalette: Equatable, Sendable {
     public let theme: SolidTheme
     public let colorScheme: EffectiveAppearance
@@ -62,7 +62,7 @@ public struct FlxThemePalette: Equatable, Sendable {
     public let statusAmber: FlxRGBA
     public let statusAmberSubtle: FlxRGBA
 
-    /// Studio Light (`#FFFFFF` canvas, `#F7F8FA` sidebar, WCAG-compliant secondary & muted ink).
+    /// Studio Light (`#FFFFFF` canvas, `#F7F8FA` sidebar, WCAG-compliant ink).
     public static let light = FlxThemePalette(
         theme: .light,
         colorScheme: .light,
@@ -89,7 +89,7 @@ public struct FlxThemePalette: Equatable, Sendable {
         statusAmberSubtle: FlxRGBA(hex: 0xB45309, alpha: 0.11)
     )
 
-    /// Linear Obsidian (`#111316` canvas, `#16181D` sidebar, `#1C1F26` elevated card).
+    /// Linear Obsidian Dark (`#111316` canvas, `#16181D` sidebar, `#1C1F26` elevated card).
     public static let dark = FlxThemePalette(
         theme: .dark,
         colorScheme: .dark,
@@ -116,95 +116,8 @@ public struct FlxThemePalette: Equatable, Sendable {
         statusAmberSubtle: FlxRGBA(hex: 0xF59E0B, alpha: 0.15)
     )
 
-    /// Midnight Slate (`#0B101B` canvas, `#101726` sidebar, `#162033` elevated, `#60A5FA` accent).
-    public static let midnight = FlxThemePalette(
-        theme: .midnight,
-        colorScheme: .dark,
-        bgCanvas: FlxRGBA(hex: 0x0B101B),
-        bgSidebar: FlxRGBA(hex: 0x101726),
-        bgSubtle: FlxRGBA(hex: 0x162033),
-        bgElevated: FlxRGBA(hex: 0x162033),
-        bgRaised: FlxRGBA(hex: 0x1F2D45),
-        bgPopover: FlxRGBA(hex: 0x101726, alpha: 0.94),
-        borderHairline: FlxRGBA(hex: 0xFFFFFF, alpha: 0.09),
-        borderStrong: FlxRGBA(hex: 0xFFFFFF, alpha: 0.18),
-        textPrimary: FlxRGBA(hex: 0xECF2FF),
-        textSecondary: FlxRGBA(hex: 0xA8B7D1),
-        textMuted: FlxRGBA(hex: 0x8698B8),
-        accent: FlxRGBA(hex: 0x60A5FA),
-        accentHover: FlxRGBA(hex: 0x83BCFC),
-        accentSubtle: FlxRGBA(hex: 0x60A5FA, alpha: 0.15),
-        accentContrast: FlxRGBA(hex: 0x08101D),
-        statusSuccess: FlxRGBA(hex: 0x4ADE80),
-        statusSuccessSubtle: FlxRGBA(hex: 0x4ADE80, alpha: 0.14),
-        statusDanger: FlxRGBA(hex: 0xF87171),
-        statusDangerSubtle: FlxRGBA(hex: 0xF87171, alpha: 0.16),
-        statusAmber: FlxRGBA(hex: 0xFBBF24),
-        statusAmberSubtle: FlxRGBA(hex: 0xFBBF24, alpha: 0.15)
-    )
-
-    /// Warm Alabaster (`#F7F4EE` canvas, `#EFEAE0` sidebar, `#E7E1D5` elevated, `#2459C8` accent).
-    public static let warmPaper = FlxThemePalette(
-        theme: .warmPaper,
-        colorScheme: .light,
-        bgCanvas: FlxRGBA(hex: 0xF7F4EE),
-        bgSidebar: FlxRGBA(hex: 0xEFEAE0),
-        bgSubtle: FlxRGBA(hex: 0xECE6DA),
-        bgElevated: FlxRGBA(hex: 0xE7E1D5),
-        bgRaised: FlxRGBA(hex: 0xDDD5C6),
-        bgPopover: FlxRGBA(hex: 0xF7F4EE, alpha: 0.94),
-        borderHairline: FlxRGBA(hex: 0x18140E, alpha: 0.09),
-        borderStrong: FlxRGBA(hex: 0x18140E, alpha: 0.18),
-        textPrimary: FlxRGBA(hex: 0x1B1814),
-        textSecondary: FlxRGBA(hex: 0x4F483E),
-        textMuted: FlxRGBA(hex: 0x615A4F),
-        accent: FlxRGBA(hex: 0x2459C8),
-        accentHover: FlxRGBA(hex: 0x1D49A6),
-        accentSubtle: FlxRGBA(hex: 0x2459C8, alpha: 0.11),
-        accentContrast: FlxRGBA(hex: 0xFFFFFF),
-        statusSuccess: FlxRGBA(hex: 0x166534),
-        statusSuccessSubtle: FlxRGBA(hex: 0x166534, alpha: 0.11),
-        statusDanger: FlxRGBA(hex: 0xB91C1C),
-        statusDangerSubtle: FlxRGBA(hex: 0xB91C1C, alpha: 0.11),
-        statusAmber: FlxRGBA(hex: 0x9A4E04),
-        statusAmberSubtle: FlxRGBA(hex: 0x9A4E04, alpha: 0.12)
-    )
-
-    /// High-Contrast (`#000000` canvas, `#0A0D12` sidebar, `#141922` elevated, `#7CC4FF` accent).
-    public static let highContrast = FlxThemePalette(
-        theme: .highContrast,
-        colorScheme: .dark,
-        bgCanvas: FlxRGBA(hex: 0x000000),
-        bgSidebar: FlxRGBA(hex: 0x0A0D12),
-        bgSubtle: FlxRGBA(hex: 0x141922),
-        bgElevated: FlxRGBA(hex: 0x141922),
-        bgRaised: FlxRGBA(hex: 0x222A38),
-        bgPopover: FlxRGBA(hex: 0x0A0D12, alpha: 0.97),
-        borderHairline: FlxRGBA(hex: 0xFFFFFF, alpha: 0.34),
-        borderStrong: FlxRGBA(hex: 0xFFFFFF, alpha: 0.68),
-        textPrimary: FlxRGBA(hex: 0xFFFFFF),
-        textSecondary: FlxRGBA(hex: 0xD8E1EE),
-        textMuted: FlxRGBA(hex: 0xB4C2D6),
-        accent: FlxRGBA(hex: 0x7CC4FF),
-        accentHover: FlxRGBA(hex: 0xA5D7FF),
-        accentSubtle: FlxRGBA(hex: 0x7CC4FF, alpha: 0.22),
-        accentContrast: FlxRGBA(hex: 0x000000),
-        statusSuccess: FlxRGBA(hex: 0x5CE67A),
-        statusSuccessSubtle: FlxRGBA(hex: 0x5CE67A, alpha: 0.22),
-        statusDanger: FlxRGBA(hex: 0xFF7B82),
-        statusDangerSubtle: FlxRGBA(hex: 0xFF7B82, alpha: 0.22),
-        statusAmber: FlxRGBA(hex: 0xFFD15C),
-        statusAmberSubtle: FlxRGBA(hex: 0xFFD15C, alpha: 0.22)
-    )
-
     public static func palette(for theme: SolidTheme) -> FlxThemePalette {
-        switch theme {
-        case .light: return .light
-        case .dark: return .dark
-        case .midnight: return .midnight
-        case .warmPaper: return .warmPaper
-        case .highContrast: return .highContrast
-        }
+        theme == .dark ? .dark : .light
     }
 
     public static func palette(for appearance: EffectiveAppearance) -> FlxThemePalette {
@@ -212,9 +125,9 @@ public struct FlxThemePalette: Equatable, Sendable {
     }
 }
 
-/// Six-mode theme controller (`system | light | dark | midnight | warm-paper | high-contrast`).
-/// Persists strictly the user's preference; runtime OS appearance changes
-/// NEVER overwrite a persisted `.system` preference.
+/// Clean three-mode appearance controller (`system | light | dark`).
+/// Legacy persisted theme strings (`midnight`, `warm-paper`, `high-contrast`) map cleanly
+/// into `.dark` / `.light`. Runtime OS appearance changes NEVER overwrite `.system`.
 public final class ThemeController: ObservableObject {
     public static let storageKey = "flx.themeMode"
 
@@ -230,19 +143,18 @@ public final class ThemeController: ObservableObject {
         self.defaults = defaults
         self.systemAppearance = systemAppearance
         if let raw = defaults.string(forKey: Self.storageKey),
-           let parsed = ThemePreference(rawValue: raw) {
+           let parsed = ThemePreference.fromLegacyRawValue(raw) {
             self.preference = parsed
         } else {
             self.preference = .system
         }
     }
 
-    /// Resolved concrete solid theme without mutating a persisted `.system` preference.
+    /// Resolved concrete solid theme (`.light` or `.dark`) without mutating `.system`.
     public var resolvedTheme: SolidTheme {
         preference.resolve(systemAppearance: systemAppearance)
     }
 
-    /// Underlying light/dark color scheme (`.light` for `light`/`warm-paper`, `.dark` for `dark`/`midnight`/`high-contrast`).
     public var effectiveAppearance: EffectiveAppearance {
         resolvedTheme.colorScheme
     }
@@ -251,7 +163,7 @@ public final class ThemeController: ObservableObject {
         FlxThemePalette.palette(for: resolvedTheme)
     }
 
-    /// Update and immediately persist six-mode preference.
+    /// Update and immediately persist three-mode appearance preference.
     public func setPreference(_ newPreference: ThemePreference) {
         guard preference != newPreference else { return }
         preference = newPreference

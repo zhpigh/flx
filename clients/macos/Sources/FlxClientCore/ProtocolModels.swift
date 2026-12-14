@@ -114,20 +114,37 @@ public enum RoutingMode: String, Codable, CaseIterable, Equatable, Sendable, Ide
     public var id: String { rawValue }
 }
 
-/// Six-mode theme preference matching `design/tokens/tokens.json` (`meta.themeModes`).
-/// Persisted strictly as `system | light | dark | midnight | warm-paper | high-contrast`,
-/// never overwritten by runtime-derived OS appearance.
+/// Three-mode native macOS appearance preference (`system | light | dark`).
+/// Legacy values (`midnight`, `warm-paper`, `high-contrast`) decode cleanly into `.dark` / `.light`.
+/// Persisted strictly as `system | light | dark`, never overwritten by runtime-derived OS appearance.
 public enum ThemePreference: String, Codable, CaseIterable, Equatable, Sendable, Identifiable {
     case system = "system"
     case light = "light"
     case dark = "dark"
-    case midnight = "midnight"
-    case warmPaper = "warm-paper"
-    case highContrast = "high-contrast"
 
     public var id: String { rawValue }
 
-    /// Resolve to one of the five solid themes without mutating a persisted `.system` preference.
+    /// Map current and legacy raw theme strings into the 3 standard appearance options.
+    public static func fromLegacyRawValue(_ raw: String) -> ThemePreference? {
+        switch raw.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() {
+        case "system":
+            return .system
+        case "light", "warm-paper":
+            return .light
+        case "dark", "midnight", "high-contrast":
+            return .dark
+        default:
+            return nil
+        }
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.singleValueContainer()
+        let raw = try container.decode(String.self)
+        self = Self.fromLegacyRawValue(raw) ?? .system
+    }
+
+    /// Resolve to `.light` or `.dark` without mutating a persisted `.system` preference.
     public func resolve(systemAppearance: EffectiveAppearance) -> SolidTheme {
         switch self {
         case .system:
@@ -136,34 +153,38 @@ public enum ThemePreference: String, Codable, CaseIterable, Equatable, Sendable,
             return .light
         case .dark:
             return .dark
-        case .midnight:
-            return .midnight
-        case .warmPaper:
-            return .warmPaper
-        case .highContrast:
-            return .highContrast
         }
     }
 }
 
-/// Five concrete solid themes matching `design/tokens/tokens.json` (`meta.solidThemes`).
+/// Two concrete Apple-native solid themes (`light | dark`).
+/// Legacy solid theme wire values decode cleanly into `.light` or `.dark`.
 public enum SolidTheme: String, Codable, CaseIterable, Equatable, Sendable, Identifiable {
     case light = "light"
     case dark = "dark"
-    case midnight = "midnight"
-    case warmPaper = "warm-paper"
-    case highContrast = "high-contrast"
 
     public var id: String { rawValue }
 
-    /// Underlying light/dark color scheme matching `shared.color.<theme>.colorScheme`.
-    public var colorScheme: EffectiveAppearance {
-        switch self {
-        case .light, .warmPaper:
+    public static func fromLegacyRawValue(_ raw: String) -> SolidTheme? {
+        switch raw.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() {
+        case "light", "warm-paper":
             return .light
-        case .dark, .midnight, .highContrast:
+        case "dark", "midnight", "high-contrast":
             return .dark
+        default:
+            return nil
         }
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.singleValueContainer()
+        let raw = try container.decode(String.self)
+        self = Self.fromLegacyRawValue(raw) ?? .light
+    }
+
+    /// Underlying light/dark color scheme.
+    public var colorScheme: EffectiveAppearance {
+        self == .dark ? .dark : .light
     }
 }
 

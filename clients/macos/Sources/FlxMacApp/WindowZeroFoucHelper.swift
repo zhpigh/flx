@@ -4,9 +4,9 @@ import AppKit
 import FlxClientCore
 import SwiftUI
 
-/// Synchronously aligns `NSWindow.backgroundColor` and `NSWindow.appearance` with all 6 themes
-/// in `ThemeController` before first paint (0ms FOUC) and observes `NSApp.effectiveAppearance`
-/// changes in real time without overwriting a persisted `.system` preference.
+/// Synchronously aligns `NSWindow.backgroundColor` and `NSWindow.appearance` with the 3 native
+/// appearance modes (`system | light | dark`) before first paint (0ms FOUC) and observes
+/// `NSApp.effectiveAppearance` changes in real time without overwriting a persisted `.system` preference.
 struct WindowZeroFoucHelper: NSViewRepresentable {
     @ObservedObject var themeController: ThemeController
 

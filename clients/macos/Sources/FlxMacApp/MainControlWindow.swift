@@ -5,11 +5,9 @@ import SwiftUI
 
 /// Root desktop shell combining:
 /// - Synchronous zero-FOUC `NSWindow` background/appearance hook
-/// - Exact 68pt left navigation rail aligned with macOS traffic lights (`8+52+8`)
-/// - 3:1 Calm Computing primary control stage + quiet hairline secondary rows
-/// - Collapsible 360pt docked right inspector (`Cmd+\`, never a floating overlay)
-/// - Universal paste-to-import sheet overlay (`ImportSheetView`)
-/// - Live RTL layout direction switching for Arabic / Hebrew / Persian / Urdu
+/// - Clean single 168pt left sidebar (`Connect`, `My Devices`, `Settings`)
+/// - Compact Shadowrocket-grade main canvas with zero duplicate navigation or dead whitespace
+/// - Modal sheets for adding subscriptions/nodes and QR device pairing
 struct MainControlWindow: View {
     @ObservedObject var viewModel: AppViewModel
     @ObservedObject var themeController: ThemeController
@@ -23,36 +21,68 @@ struct MainControlWindow: View {
 
         ZStack {
             HStack(spacing: 0) {
-                LeftNavigationRail(viewModel: viewModel, palette: palette)
-                PrimaryStageView(viewModel: viewModel, palette: palette)
-                if viewModel.inspectorVisible {
-                    DockedInspectorView(
-                        viewModel: viewModel,
-                        themeController: themeController,
-                        localeStore: localeStore,
-                        palette: palette
-                    )
+                SidebarView(
+                    viewModel: viewModel,
+                    localeStore: localeStore,
+                    palette: palette
+                )
+
+                Group {
+                    switch viewModel.activePage {
+                    case .connect:
+                        ConnectView(
+                            viewModel: viewModel,
+                            localeStore: localeStore,
+                            palette: palette
+                        )
+                    case .devices:
+                        DevicesView(
+                            viewModel: viewModel,
+                            localeStore: localeStore,
+                            palette: palette
+                        )
+                    case .settings:
+                        SettingsView(
+                            viewModel: viewModel,
+                            themeController: themeController,
+                            localeStore: localeStore,
+                            palette: palette
+                        )
+                    }
                 }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(palette.bgCanvas.swiftUIColor)
             }
 
-            if viewModel.isImportSheetPresented {
-                Color.black.opacity(0.36)
-                    .ignoresSafeArea()
-                    .onTapGesture {
-                        viewModel.isImportSheetPresented = false
-                    }
-
-                ImportSheetView(
+            if viewModel.isAddSheetPresented {
+                modalBackdrop {
+                    viewModel.isAddSheetPresented = false
+                }
+                AddNodeSheetView(
                     viewModel: viewModel,
                     localeStore: localeStore,
                     palette: palette,
                     onDismiss: {
-                        viewModel.isImportSheetPresented = false
+                        viewModel.isAddSheetPresented = false
+                    }
+                )
+            }
+
+            if viewModel.isPairSheetPresented {
+                modalBackdrop {
+                    viewModel.clearPairingCode()
+                }
+                PairDeviceSheetView(
+                    viewModel: viewModel,
+                    localeStore: localeStore,
+                    palette: palette,
+                    onDismiss: {
+                        viewModel.clearPairingCode()
                     }
                 )
             }
         }
-        .frame(minWidth: 760, minHeight: 520)
+        .frame(minWidth: 680, minHeight: 480)
         .background(palette.bgCanvas.swiftUIColor)
         .background {
             if attachWindowZeroFouc {
@@ -66,5 +96,11 @@ struct MainControlWindow: View {
                 viewModel.startPolling()
             }
         }
+    }
+
+    private func modalBackdrop(onTap: @escaping () -> Void) -> some View {
+        Color.black.opacity(themeController.resolvedTheme == .dark ? 0.52 : 0.28)
+            .ignoresSafeArea()
+            .onTapGesture(perform: onTap)
     }
 }

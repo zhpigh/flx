@@ -2,37 +2,15 @@
 
 import Foundation
 
-/// Wave 8 Liquid Mesh & `flx://pair` One-Click Pairing orchestration on `AppViewModel`.
+/// Wave 8/10B Liquid Mesh & `flx://pair` One-Click Pairing orchestration on `AppViewModel`.
 /// L-014 Security Invariant: `activePairSession.uri` is held transiently in memory only,
-/// never persisted to `UserDefaults`/disk and never printed to console/audit logs.
+/// never persisted to `UserDefaults`/disk and never retained in `lastEnvelope` or logs.
 @MainActor
 public extension AppViewModel {
     func fetchWave8Collections() async {
         let env = await transport.liquidStatus(locale: localeStore.requestedLocale)
         if env.ok, let decoded = env.facts["liquid"]?.decode(LiquidStatusSnapshot.self) {
             liquidStatus = decoded
-        }
-    }
-
-    func probeLiquidRoute(target: String? = nil, qosClass: QosClass? = nil) async {
-        let resolvedTarget = (target ?? liquidTargetInput).trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !resolvedTarget.isEmpty else { return }
-        let resolvedQos = qosClass ?? liquidQosClass
-
-        isProbingLiquid = true
-        defer { isProbingLiquid = false }
-
-        let env = await transport.liquidRoute(
-            target: resolvedTarget,
-            qosClass: resolvedQos.wireRequestParam,
-            locale: localeStore.requestedLocale
-        )
-        lastEnvelope = env
-        if env.ok, let decision = env.facts["decision"]?.decode(LiquidRouteDecision.self) {
-            lastLiquidDecision = decision
-            liquidError = nil
-        } else {
-            liquidError = env.diagnostic ?? localeStore.renderEnvelopeMessage(env)
         }
     }
 
@@ -84,6 +62,7 @@ public extension AppViewModel {
         activePairSession = nil
         pairError = nil
         pairCopied = false
+        isPairSheetPresented = false
         if let env = lastEnvelope {
             lastEnvelope = env.redactingPairingUri()
         }

@@ -14,39 +14,40 @@ enum EvidenceScreenshotExporter {
         try FileManager.default.createDirectory(at: outputDir, withIntermediateDirectories: true)
 
         try renderMainWindow(
-            filename: "01-macos-light-main.png",
+            filename: "01-macos-light-connect.png",
             to: outputDir,
             theme: .light,
-            locale: "en",
-            configure: EvidenceFixtures.configureLightMain
+            locale: "zh-Hans",
+            configure: EvidenceFixtures.configureLightConnect
         )
         try renderMainWindow(
-            filename: "02-macos-dark-mesh-heal.png",
+            filename: "02-macos-dark-connect.png",
             to: outputDir,
             theme: .dark,
-            locale: "en",
-            configure: EvidenceFixtures.configureDarkMeshHeal
+            locale: "zh-Hans",
+            configure: EvidenceFixtures.configureDarkConnect
         )
         try renderMainWindow(
-            filename: "03-macos-midnight-import-warning.png",
+            filename: "03-macos-empty-onboarding.png",
             to: outputDir,
-            theme: .midnight,
-            locale: "en",
-            configure: EvidenceFixtures.configureMidnightImportWarning
+            theme: .light,
+            locale: "zh-Hans",
+            configure: EvidenceFixtures.configureEmptyOnboarding
         )
         try renderMainWindow(
-            filename: "04-macos-warm-paper-ai-lease.png",
+            filename: "04-macos-devices-pair.png",
             to: outputDir,
-            theme: .warmPaper,
-            locale: "en",
-            configure: EvidenceFixtures.configureWarmPaperAiLease
+            theme: .light,
+            locale: "zh-Hans",
+            configure: EvidenceFixtures.configureDevicesAndPairModal
         )
         try renderMainWindow(
-            filename: "05-macos-high-contrast-ar-rtl.png",
+            filename: "05-macos-settings.png",
             to: outputDir,
-            theme: .highContrast,
-            locale: "ar",
-            configure: EvidenceFixtures.configureHighContrastArabicRtl
+            theme: .system,
+            locale: "zh-Hans",
+            systemAppearance: .light,
+            configure: EvidenceFixtures.configureSettings
         )
         try renderMenuBarPopover(
             filename: "06-macos-menubar-popover.png",
@@ -59,9 +60,14 @@ enum EvidenceScreenshotExporter {
         to outputDir: URL,
         theme: ThemePreference,
         locale: String,
+        systemAppearance: EffectiveAppearance? = nil,
         configure: (AppViewModel) -> Void
     ) throws {
-        let (vm, tc, ls) = EvidenceFixtures.makeBaseViewModel(theme: theme, locale: locale)
+        let (vm, tc, ls) = EvidenceFixtures.makeBaseViewModel(
+            theme: theme,
+            locale: locale,
+            systemAppearance: systemAppearance
+        )
         configure(vm)
 
         let palette = tc.palette
@@ -74,16 +80,15 @@ enum EvidenceScreenshotExporter {
             attachWindowZeroFouc: false
         )
         .environment(\.flxIsStaticSnapshot, true)
-        .frame(width: 1080, height: 680)
+        .frame(width: 840, height: 580)
         .overlay(alignment: isRtl ? .topTrailing : .topLeading) {
-            // Subtle macOS traffic-light alignment markers (8 + 52 + 8 = 68pt rail)
             HStack(spacing: 8) {
                 Circle().fill(Color(red: 1.0, green: 0.37, blue: 0.34)).frame(width: 12, height: 12)
                 Circle().fill(Color(red: 0.99, green: 0.74, blue: 0.18)).frame(width: 12, height: 12)
                 Circle().fill(Color(red: 0.15, green: 0.79, blue: 0.25)).frame(width: 12, height: 12)
             }
-            .padding(.top, 18)
-            .padding(isRtl ? .trailing : .leading, 8)
+            .padding(.top, 16)
+            .padding(isRtl ? .trailing : .leading, 16)
             .environment(\.layoutDirection, .leftToRight)
         }
         .clipShape(RoundedRectangle(cornerRadius: 12))
@@ -96,19 +101,7 @@ enum EvidenceScreenshotExporter {
     }
 
     private static func renderMenuBarPopover(filename: String, to outputDir: URL) throws {
-        let (vm, tc, ls) = EvidenceFixtures.makeBaseViewModel(theme: .dark, locale: "en")
-        let nowMs: UInt64 = 1_760_000_000_000
-        vm.isolatedProxies = [
-            IsolatedProxyInfo(
-                proxyId: "px-02",
-                listenAddr: "127.0.0.1:59104",
-                outbound: "jp-tokyo-01",
-                actorId: "codex",
-                reason: "isolated fetch",
-                expiresAtMs: nowMs + 95_000
-            )
-        ]
-
+        let (vm, tc, ls) = EvidenceFixtures.makeBaseViewModel(theme: .dark, locale: "zh-Hans")
         let palette = tc.palette
         let popoverView = MenuBarPopoverView(
             viewModel: vm,
