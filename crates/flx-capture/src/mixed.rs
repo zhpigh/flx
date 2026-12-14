@@ -2,7 +2,9 @@ use std::collections::HashMap;
 use std::net::SocketAddr;
 use std::sync::Arc;
 
-use flx_core::{FakeIpPool, Outbound, ProcessResolver, RoutingEngine, RoutingMode};
+use flx_core::{
+    AdaptiveNodeScorer, FakeIpPool, Outbound, ProcessResolver, RoutingEngine, RoutingMode,
+};
 use serde::{Deserialize, Serialize};
 use tokio::net::TcpListener;
 use tokio::sync::{RwLock, oneshot};
@@ -21,6 +23,8 @@ pub struct MixedRoutingState {
     pub primary_outbound: String,
     pub outbounds: HashMap<String, Arc<dyn Outbound>>,
     pub outbound_groups: HashMap<String, Vec<String>>,
+    pub latency_cache: HashMap<String, u64>,
+    pub adaptive_scorer: Option<Arc<AdaptiveNodeScorer>>,
     pub process_resolver: Option<Arc<dyn ProcessResolver>>,
     pub fake_ip_pool: FakeIpPool,
     pub sniffing_enabled: bool,
@@ -39,6 +43,8 @@ impl MixedRoutingState {
             primary_outbound: primary_outbound.into(),
             outbounds,
             outbound_groups: HashMap::new(),
+            latency_cache: HashMap::new(),
+            adaptive_scorer: None,
             process_resolver: None,
             fake_ip_pool: FakeIpPool::default(),
             sniffing_enabled: true,
@@ -47,6 +53,11 @@ impl MixedRoutingState {
 
     pub fn with_outbound_groups(mut self, groups: HashMap<String, Vec<String>>) -> Self {
         self.outbound_groups = groups;
+        self
+    }
+
+    pub fn with_adaptive_scorer(mut self, scorer: Arc<AdaptiveNodeScorer>) -> Self {
+        self.adaptive_scorer = Some(scorer);
         self
     }
 
@@ -196,6 +207,21 @@ impl MixedInboundHandle {
     /// Install or replace the local TCP peer -> process resolver for AppProcess routing rules.
     pub async fn set_process_resolver(&self, resolver: Option<Arc<dyn ProcessResolver>>) {
         self.state.write().await.process_resolver = resolver;
+    }
+
+    /// Update measured latency cache consulted by adaptive candidate ranking.
+    pub async fn update_latency_cache(&self, cache: HashMap<String, u64>) {
+        self.state.write().await.latency_cache = cache;
+    }
+
+    /// Evict all pooled outbound transport sessions (e.g. AnyTLS) on sleep-wake / network switch.
+    pub async fn clear_outbound_session_pools(&self) -> usize {
+        let guard = self.state.read().await;
+        guard
+            .outbounds
+            .values()
+            .map(|ob| ob.clear_session_pool())
+            .sum()
     }
 
     pub fn status(&self) -> MixedInboundStatus {

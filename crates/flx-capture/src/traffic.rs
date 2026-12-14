@@ -30,6 +30,8 @@ pub struct TrafficConnectionRecord {
     pub target: String,
     pub protocol: String,
     pub outbound: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub outbound_protocol: String,
     pub rule_match: String,
     pub up_bytes: u64,
     pub down_bytes: u64,
@@ -43,6 +45,7 @@ struct LiveTrafficEntry {
     target: String,
     protocol: String,
     outbound: String,
+    outbound_protocol: String,
     rule_match: String,
     up_bytes: Arc<AtomicU64>,
     down_bytes: Arc<AtomicU64>,
@@ -115,6 +118,18 @@ impl TrafficTracker {
         outbound: impl Into<String>,
         rule_match: impl Into<String>,
     ) -> TrafficConnHandle {
+        self.begin_connection_with_protocol(target, protocol, outbound, "", rule_match)
+    }
+
+    /// Begin tracking a new proxied connection, recording both inbound & outbound protocols.
+    pub fn begin_connection_with_protocol(
+        &self,
+        target: impl Into<String>,
+        protocol: impl Into<String>,
+        outbound: impl Into<String>,
+        outbound_protocol: impl Into<String>,
+        rule_match: impl Into<String>,
+    ) -> TrafficConnHandle {
         let seq = self.inner.next_id.fetch_add(1, Ordering::Relaxed) + 1;
         let id = format!("tconn_{seq}");
         let up_bytes = Arc::new(AtomicU64::new(0));
@@ -135,6 +150,7 @@ impl TrafficTracker {
                 target: target.into(),
                 protocol: protocol.into(),
                 outbound: outbound.into(),
+                outbound_protocol: outbound_protocol.into(),
                 rule_match: rule_match.into(),
                 up_bytes: Arc::clone(&up_bytes),
                 down_bytes: Arc::clone(&down_bytes),
@@ -205,6 +221,7 @@ impl TrafficTracker {
                         target: e.target.clone(),
                         protocol: e.protocol.clone(),
                         outbound: e.outbound.clone(),
+                        outbound_protocol: e.outbound_protocol.clone(),
                         rule_match: e.rule_match.clone(),
                         up_bytes: e.up_bytes.load(Ordering::Relaxed),
                         down_bytes: e.down_bytes.load(Ordering::Relaxed),

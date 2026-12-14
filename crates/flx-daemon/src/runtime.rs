@@ -11,7 +11,9 @@ use flx_capture::{
     SysProxyDriver, SysProxyManager, TrafficConnectionRecord, TrafficStats,
     is_sysproxy_dry_run_env,
 };
-use flx_core::{ControlPlane, Outbound, OutboundNode, build_outbound_group_candidates};
+use flx_core::{
+    AdaptiveNodeScorer, ControlPlane, Outbound, OutboundNode, build_region_member_groups,
+};
 use flx_heal::SelfHealEngine;
 use flx_mesh::MeshEngine;
 use flx_proto::{EwmaConfig, EwmaFailoverGroup, build_proto_outbound};
@@ -42,6 +44,7 @@ pub struct DaemonRuntime {
     pub sysproxy_snapshot_path: Arc<Mutex<PathBuf>>,
     pub latency_cache: Arc<RwLock<HashMap<String, u64>>>,
     pub failed_nodes: Arc<RwLock<HashSet<String>>>,
+    pub adaptive_scorer: Arc<AdaptiveNodeScorer>,
     allow_loopback_sub_fetch: Arc<AtomicBool>,
     sysproxy_dry_run: Arc<AtomicBool>,
 }
@@ -65,6 +68,7 @@ impl DaemonRuntime {
             )),
             latency_cache: Arc::new(RwLock::new(HashMap::new())),
             failed_nodes: Arc::new(RwLock::new(HashSet::new())),
+            adaptive_scorer: Arc::new(AdaptiveNodeScorer::new()),
             allow_loopback_sub_fetch: Arc::new(AtomicBool::new(false)),
             sysproxy_dry_run: Arc::new(AtomicBool::new(false)),
         }
@@ -285,11 +289,13 @@ impl DaemonRuntime {
         }
         let snap = self.cp.routing_snapshot().await;
         let outbounds = build_outbound_map(&snap.nodes);
-        let groups = self.compute_outbound_groups(&snap.nodes).await;
+        let groups = build_region_member_groups(&snap.nodes);
         self.kill_switch.set_armed(snap.kill_switch);
-        let initial =
+        let mut initial =
             MixedRoutingState::new(snap.engine, snap.mode, snap.selected_outbound, outbounds)
-                .with_outbound_groups(groups);
+                .with_outbound_groups(groups)
+                .with_adaptive_scorer(Arc::clone(&self.adaptive_scorer));
+        initial.latency_cache = self.latency_cache.read().await.clone();
         let handle =
             MixedInboundHandle::start(bind_addr, initial, self.kill_switch.clone()).await?;
         let listen = handle.listen_addr;
@@ -303,9 +309,11 @@ impl DaemonRuntime {
         let snap = self.cp.routing_snapshot().await;
         self.kill_switch.set_armed(snap.kill_switch);
         let outbounds = build_outbound_map(&snap.nodes);
-        let groups = self.compute_outbound_groups(&snap.nodes).await;
+        let groups = build_region_member_groups(&snap.nodes);
+        let latency_snap = self.latency_cache.read().await.clone();
         let guard = self.mixed.read().await;
         if let Some(ref handle) = *guard {
+            handle.update_latency_cache(latency_snap).await;
             let report = handle
                 .update_routing_with_groups(
                     snap.engine,
@@ -318,15 +326,6 @@ impl DaemonRuntime {
             return Some(report);
         }
         None
-    }
-
-    async fn compute_outbound_groups(
-        &self,
-        nodes: &[OutboundNode],
-    ) -> HashMap<String, Vec<String>> {
-        let latency = self.latency_cache.read().await;
-        let failed = self.failed_nodes.read().await;
-        build_outbound_group_candidates(nodes, &latency, &failed)
     }
 
     /// Return Mixed inbound runtime status if running.

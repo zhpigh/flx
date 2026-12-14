@@ -1,14 +1,13 @@
 //! Pure-Rust AnyTLS client configuration and idle-aware multiplexed session pool (`AnyTlsOutbound`).
 
 use std::collections::BTreeMap;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex as StdMutex};
 use std::time::Duration;
 
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use flx_core::outbound::{BoxFuture, BoxedStream};
 use flx_core::{Outbound, OutboundError, OutboundNode, OutboundProtocol, TargetAddr, Transport};
-use tokio::sync::Mutex as AsyncMutex;
 
 use crate::anytls_session::AnyTlsOpenError;
 pub use crate::anytls_session::AnyTlsSession;
@@ -110,7 +109,7 @@ pub struct AnyTlsOutbound {
     name: String,
     config: AnyTlsConfig,
     transport: Arc<dyn Transport>,
-    pool: Arc<AsyncMutex<Vec<Arc<AnyTlsSession>>>>,
+    pool: Arc<StdMutex<Vec<Arc<AnyTlsSession>>>>,
 }
 
 impl AnyTlsOutbound {
@@ -134,7 +133,7 @@ impl AnyTlsOutbound {
             name: name.into(),
             config,
             transport,
-            pool: Arc::new(AsyncMutex::new(Vec::new())),
+            pool: Arc::new(StdMutex::new(Vec::new())),
         }
     }
 
@@ -143,14 +142,28 @@ impl AnyTlsOutbound {
     }
 
     pub async fn pooled_session_count(&self) -> usize {
-        let mut pool = self.pool.lock().await;
+        let Ok(mut pool) = self.pool.lock() else {
+            return 0;
+        };
         prune_pool(&mut pool, &self.config);
         pool.len()
     }
 
+    /// Deterministically evict and drop all pooled AnyTLS sessions (triggers graceful shutdown).
+    pub fn clear_pool(&self) -> usize {
+        let Ok(mut pool) = self.pool.lock() else {
+            return 0;
+        };
+        let count = pool.len();
+        pool.clear();
+        count
+    }
+
     pub async fn send_heartbeat(&self) -> Result<usize, OutboundError> {
         let sessions = {
-            let mut pool = self.pool.lock().await;
+            let Ok(mut pool) = self.pool.lock() else {
+                return Ok(0);
+            };
             prune_pool(&mut pool, &self.config);
             pool.clone()
         };
@@ -165,9 +178,10 @@ impl AnyTlsOutbound {
 
     async fn connect_pooled(&self, target: &TargetAddr) -> Result<BoxedStream, OutboundError> {
         let existing = {
-            let mut pool = self.pool.lock().await;
-            prune_pool(&mut pool, &self.config);
-            pool.first().cloned()
+            self.pool.lock().ok().and_then(|mut pool| {
+                prune_pool(&mut pool, &self.config);
+                pool.first().cloned()
+            })
         };
         if let Some(session) = existing {
             match session.open_stream_checked(target).await {
@@ -177,8 +191,9 @@ impl AnyTlsOutbound {
                     return Err(OutboundError::HandshakeFailed(msg));
                 }
                 Err(AnyTlsOpenError::SessionBroken(_)) => {
-                    let mut pool = self.pool.lock().await;
-                    pool.retain(|s| !Arc::ptr_eq(s, &session) && s.is_alive());
+                    if let Ok(mut pool) = self.pool.lock() {
+                        pool.retain(|s| !Arc::ptr_eq(s, &session) && s.is_alive());
+                    }
                 }
             }
         }
@@ -187,17 +202,19 @@ impl AnyTlsOutbound {
         let res = fresh.open_stream_checked(target).await;
         match res {
             Ok(stream) => {
-                let mut pool = self.pool.lock().await;
-                prune_pool(&mut pool, &self.config);
-                if pool.len() < 4 {
-                    pool.push(fresh);
+                if let Ok(mut pool) = self.pool.lock() {
+                    prune_pool(&mut pool, &self.config);
+                    if pool.len() < 4 {
+                        pool.push(fresh);
+                    }
                 }
                 Ok(stream)
             }
             Err(AnyTlsOpenError::TargetRejected(msg)) => {
                 // Keep the healthy freshly authenticated session in the pool even on target error.
-                if fresh.is_alive() {
-                    let mut pool = self.pool.lock().await;
+                if fresh.is_alive()
+                    && let Ok(mut pool) = self.pool.lock()
+                {
                     prune_pool(&mut pool, &self.config);
                     if pool.len() < 4 {
                         pool.push(fresh);
@@ -224,6 +241,10 @@ impl Outbound for AnyTlsOutbound {
         target: &'a TargetAddr,
     ) -> BoxFuture<'a, Result<BoxedStream, OutboundError>> {
         Box::pin(async move { self.connect_pooled(target).await })
+    }
+
+    fn clear_session_pool(&self) -> usize {
+        self.clear_pool()
     }
 }
 

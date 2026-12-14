@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
-use flx_core::{ControlPlane, Profile};
+use flx_core::{Actor, ControlPlane, LoadRecoveryMeta, PlaneContext, Profile, backup_path_for};
 use flx_i18n::{EnvelopeInput, MessageKey, ResponseCode, ResponseEnvelope};
 use serde_json::{Value, json};
 use thiserror::Error;
@@ -88,11 +88,30 @@ pub async fn start_daemon(config: DaemonConfig) -> Result<DaemonHandle, DaemonEr
         let _ = fs::remove_file(&config.socket_path);
     }
 
-    let profile = match &config.profile_path {
-        Some(path) if path.exists() => Profile::load_from_file(path)?,
-        _ => Profile::default(),
+    let (profile, profile_meta) = match &config.profile_path {
+        Some(path) if path.exists() || backup_path_for(path).exists() => {
+            Profile::load_from_file_with_recovery(path)?
+        }
+        _ => (Profile::default(), LoadRecoveryMeta::default()),
     };
     let cp = ControlPlane::new(profile, config.confirm_window);
+    if profile_meta.recovered_from_backup {
+        let detail = format!(
+            "file=profile.json,sanitized_fields={},primary_error={}",
+            profile_meta.sanitized_fields,
+            profile_meta.primary_error.as_deref().unwrap_or("unknown")
+        );
+        eprintln!("[flx-daemon] RSI #09 recovered profile.json from .bak ({detail})");
+        let _ = cp
+            .record_audited_mutation(
+                &Actor::Human("system".to_string()),
+                "profile_backup_recovered",
+                "profile.json recovered from .bak",
+                detail,
+                &PlaneContext::default(),
+            )
+            .await;
+    }
     if let Some(path) = config.profile_path.clone() {
         let rules_path = path
             .parent()
@@ -100,13 +119,33 @@ pub async fn start_daemon(config: DaemonConfig) -> Result<DaemonHandle, DaemonEr
             .map(|p| p.join("rules.json"))
             .unwrap_or_else(|| PathBuf::from("rules.json"));
         cp.set_profile_path(path).await;
-        // P2-3: Surface corrupt/unreadable rules.json rather than silently discarding rules_path.
-        cp.set_rules_path(rules_path).await.map_err(|e| {
-            let detail = e.diagnostic.clone().unwrap_or_else(|| e.to_string());
-            DaemonError::Profile(flx_core::ConfigError::ParseError(format!(
-                "failed to load rules.json: {detail}"
-            )))
-        })?;
+        // P2-3 + RSI #09: Surface corrupt/unreadable rules.json, or explicitly audit .bak recovery.
+        let (_count, rules_meta) =
+            cp.set_rules_path_with_recovery(rules_path)
+                .await
+                .map_err(|e| {
+                    let detail = e.diagnostic.clone().unwrap_or_else(|| e.to_string());
+                    DaemonError::Profile(flx_core::ConfigError::ParseError(format!(
+                        "failed to load rules.json: {detail}"
+                    )))
+                })?;
+        if rules_meta.recovered_from_backup {
+            let detail = format!(
+                "file=rules.json,sanitized_fields={},primary_error={}",
+                rules_meta.sanitized_fields,
+                rules_meta.primary_error.as_deref().unwrap_or("unknown")
+            );
+            eprintln!("[flx-daemon] RSI #09 recovered rules.json from .bak ({detail})");
+            let _ = cp
+                .record_audited_mutation(
+                    &Actor::Human("system".to_string()),
+                    "rules_backup_recovered",
+                    "rules.json recovered from .bak",
+                    detail,
+                    &PlaneContext::default(),
+                )
+                .await;
+        }
     }
     let runtime = DaemonRuntime::new(cp.clone());
     if let Some(parent) = config.socket_path.parent()

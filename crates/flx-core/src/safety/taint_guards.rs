@@ -6,7 +6,7 @@ use crate::config::{OutboundNode, RoutingMode, is_reserved_outbound_name};
 use crate::plane::PlaneContext;
 use crate::safety::engine::{ChangeOutcome, ControlPlane};
 use crate::safety::state::{
-    bump_version, persist_if_configured, preempt_ai_state, record_audit_with_context,
+    bump_version, persist_profile_candidate, preempt_ai_state, record_audit_with_context,
 };
 use crate::safety::{Actor, GuardrailError, Snapshot, StatusView};
 
@@ -283,23 +283,25 @@ impl ControlPlane {
                 .await);
         }
         let mut st = self.inner.write().await;
-        if actor.is_human() {
-            let _ = preempt_ai_state(&mut st, actor, reason);
-        }
+        let mut next_profile = st.profile.clone();
         let mut imported = 0usize;
         for mut node in nodes {
             if is_reserved_outbound_name(&node.name) {
                 continue;
             }
             node.last_rtt_ms = None;
-            if let Some(existing) = st.profile.nodes.iter_mut().find(|n| n.name == node.name) {
+            if let Some(existing) = next_profile.nodes.iter_mut().find(|n| n.name == node.name) {
                 *existing = node;
             } else {
-                st.profile.nodes.push(node);
+                next_profile.nodes.push(node);
             }
             imported += 1;
         }
-        persist_if_configured(&st);
+        persist_profile_candidate(&st, &next_profile)?;
+        if actor.is_human() {
+            let _ = preempt_ai_state(&mut st, actor, reason);
+        }
+        st.profile = next_profile;
         Ok((imported, st.profile.nodes.len()))
     }
 
@@ -335,20 +337,21 @@ impl ControlPlane {
             ));
         }
         let mut st = self.inner.write().await;
-        if actor.is_human() {
-            let _ = preempt_ai_state(&mut st, actor, reason);
-        }
-        let was_selected = st.profile.selected_outbound == trimmed;
-        let removed = st
-            .profile
+        let mut next_profile = st.profile.clone();
+        let was_selected = next_profile.selected_outbound == trimmed;
+        let removed = next_profile
             .remove_node(trimmed)
             .map_err(|e| GuardrailError::invalid_argument("name", &e.to_string()))?;
         if !removed {
             return Err(GuardrailError::not_found(trimmed));
         }
+        persist_profile_candidate(&st, &next_profile)?;
+        if actor.is_human() {
+            let _ = preempt_ai_state(&mut st, actor, reason);
+        }
+        st.profile = next_profile;
         let selected_outbound = st.profile.selected_outbound.clone();
         let ver = bump_version(&mut st);
-        persist_if_configured(&st);
         record_audit_with_context(
             &mut st,
             "node_remove",

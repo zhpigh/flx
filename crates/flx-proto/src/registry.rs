@@ -94,11 +94,13 @@ impl OutboundDialer for VlessDialer {
 
     fn build(&self, node: &OutboundNode) -> Result<Arc<dyn Outbound>, OutboundError> {
         let target = TargetAddr::Domain(node.server.clone(), node.port);
-        let uuid = node
-            .credential_ref
-            .as_deref()
-            .and_then(|u| parse_uuid(u).ok())
-            .unwrap_or([0u8; 16]);
+        let raw_uuid = node.credential_ref.as_deref().unwrap_or("").trim();
+        if raw_uuid.is_empty() {
+            return Err(OutboundError::HandshakeFailed(
+                "missing VLESS UUID credential".to_string(),
+            ));
+        }
+        let uuid = parse_uuid(raw_uuid)?;
         let flow = node
             .transport_options
             .get("flow")
@@ -159,11 +161,20 @@ impl OutboundDialer for ShadowsocksDialer {
 
     fn build(&self, node: &OutboundNode) -> Result<Arc<dyn Outbound>, OutboundError> {
         let target = TargetAddr::Domain(node.server.clone(), node.port);
-        let cipher = node
+        let cipher = match node
             .transport_options
             .get("cipher")
-            .and_then(|c| AeadCipher::parse_ss(c))
-            .unwrap_or(AeadCipher::Aes256Gcm);
+            .or_else(|| node.transport_options.get("method"))
+            .map(|s| s.trim())
+            .filter(|s| !s.is_empty())
+        {
+            Some(raw) => AeadCipher::parse_ss(raw).ok_or_else(|| {
+                OutboundError::HandshakeFailed(format!(
+                    "unsupported or non-AEAD Shadowsocks cipher '{raw}'"
+                ))
+            })?,
+            None => AeadCipher::Aes256Gcm,
+        };
         let pw = node.credential_ref.as_deref().unwrap_or("");
         let transport = build_stream_transport(node, false);
         Ok(Arc::new(ShadowsocksOutbound::with_transport(

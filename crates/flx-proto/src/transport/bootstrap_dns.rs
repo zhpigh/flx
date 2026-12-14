@@ -121,6 +121,21 @@ impl BootstrapResolver {
         }
     }
 
+    /// Clear all cached preferred IPs (invoked on sleep-wake / network interface change).
+    pub fn clear_cache(&self) -> usize {
+        if let Ok(mut guard) = self.cache.lock() {
+            let count = guard.len();
+            guard.clear();
+            count
+        } else {
+            0
+        }
+    }
+
+    pub fn cache_len(&self) -> usize {
+        self.cache.lock().map(|g| g.len()).unwrap_or(0)
+    }
+
     /// Concurrently query all configured Bootstrap DNS servers (A first, AAAA fallback if empty).
     pub async fn query_bootstrap(&self, domain: &str) -> Vec<IpAddr> {
         let mut merged = self.query_bootstrap_qtype(domain, DNS_TYPE_A).await;

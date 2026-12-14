@@ -18,10 +18,11 @@ pub use config::legacy::{
 pub use config::surge::{SurgeProxyGroup, SurgeRule, parse_surge_conf};
 pub use config::wg_quick::{WgQuickConfig, WgQuickInterface, WgQuickPeer, parse_wg_quick_conf};
 pub use config::{
-    CaptureMode, ConfigError, EffectiveTheme, OutboundNode, OutboundNodeView, OutboundProtocol,
-    Profile, RoutingMode, ThemeMode, ThemePreference, is_reserved_outbound_name,
-    is_sensitive_transport_option_key, strip_reserved_transport_options,
-    write_atomic_restricted_file,
+    CaptureMode, ConfigError, EffectiveTheme, LoadRecoveryMeta, OutboundNode, OutboundNodeView,
+    OutboundProtocol, Profile, RoutingMode, ThemeMode, ThemePreference, backup_path_for,
+    is_reserved_outbound_name, is_sensitive_transport_option_key, load_profile_with_recovery,
+    sanitize_control_text, sanitize_outbound_node, sanitize_profile,
+    strip_reserved_transport_options, write_atomic_restricted_file,
 };
 pub use diagnose::{DiagnoseOutcome, DiagnoseReport, DiagnoseStep, diagnose_url};
 pub use dns::{FakeIpPool, sniffer};
@@ -37,15 +38,18 @@ pub use outbound::{
 };
 pub use plane::{ClientPlane, MAX_UNTRUSTED_TTL_SECS, PlaneContext, QosClass, TrustLevel};
 pub use routing::{
-    ActiveConnection, InMemoryProcessResolver, MacOsProcessResolver, NoopProcessResolver,
-    PolicyTarget, ProcessAncestor, ProcessIdentity, ProcessResolver, RegionGroupSummary,
-    RegionSelectOutcome, RouteDecision, RouteQuery, RouteRule, RoutingEngine, RuleExpr,
-    ServicePackDef, ServicePackSummary, UntrustedConditionDto, UserRouteRule, UserRuleCondition,
-    UserRuleView, all_service_packs, build_outbound_group_candidates,
-    compute_invalidated_connections, detect_node_region, detect_region_from_name,
-    is_auto_policy_target, list_region_groups, list_service_pack_summaries, load_user_rules,
-    lookup_service_pack, normalize_region_code, resolve_policy_target, save_user_rules_atomic,
-    validate_rule_outbound_target,
+    ActiveConnection, AdaptiveNodeScorer, AdaptiveScorerConfig, CircuitState, CircuitStateKind,
+    InMemoryProcessResolver, MAX_ADAPTIVE_TRACKED_NODES, MAX_AUTO_FAILOVER_HOPS,
+    MacOsProcessResolver, NodeHealthSnapshot, NoopProcessResolver, PolicyTarget, ProcessAncestor,
+    ProcessIdentity, ProcessResolver, RegionGroupSummary, RegionSelectOutcome, RouteDecision,
+    RouteQuery, RouteRule, RoutingEngine, RuleExpr, ServicePackDef, ServicePackSummary,
+    UntrustedConditionDto, UserRouteRule, UserRuleCondition, UserRuleView, all_service_packs,
+    build_outbound_group_candidates, build_region_member_groups, compute_invalidated_connections,
+    detect_node_region, detect_region_from_name, is_auto_policy_target, list_region_groups,
+    list_region_groups_adaptive, list_service_pack_summaries, load_user_rules,
+    load_user_rules_with_recovery, lookup_service_pack, normalize_region_code,
+    resolve_policy_target, resolve_policy_target_adaptive, sanitize_user_rules,
+    save_user_rules_atomic, validate_rule_outbound_target,
 };
 pub use safety::engine::{ChangeOutcome, ControlPlane, RoutingSnapshot};
 pub use safety::{

@@ -10,7 +10,8 @@ use crate::dns::FakeIpPool;
 use crate::plane::PlaneContext;
 use crate::routing::{RouteRule, UserRouteRule};
 use crate::safety::{
-    Actor, AntiSelfLockoutPins, AuditEntry, PendingTransaction, Snapshot, TempRuleLease,
+    Actor, AntiSelfLockoutPins, AuditEntry, GuardrailError, PendingTransaction, Snapshot,
+    TempRuleLease,
 };
 
 pub(crate) struct ControlPlaneState {
@@ -110,13 +111,17 @@ pub(crate) fn preempt_ai_state(st: &mut ControlPlaneState, actor: &Actor, reason
     preempted
 }
 
-/// Persist profile to disk, NEVER leaking unconfirmed 2PC `mode`/`selected_outbound`.
-pub(crate) fn persist_if_configured(st: &ControlPlaneState) {
+/// Persist a candidate `Profile` to disk BEFORE committing in-memory state (RSI #09),
+/// NEVER leaking unconfirmed 2PC `mode`/`selected_outbound` (L-006).
+pub(crate) fn persist_profile_candidate(
+    st: &ControlPlaneState,
+    candidate: &Profile,
+) -> Result<(), GuardrailError> {
     let Some(ref path) = st.profile_path else {
-        return;
+        return Ok(());
     };
-    if let Some(ref tx) = st.pending_tx {
-        let mut clean = st.profile.clone();
+    let res = if let Some(ref tx) = st.pending_tx {
+        let mut clean = candidate.clone();
         if let Some(snap) = st
             .snapshots
             .iter()
@@ -125,10 +130,11 @@ pub(crate) fn persist_if_configured(st: &ControlPlaneState) {
             clean.mode = snap.mode;
             clean.selected_outbound = snap.selected_outbound.clone();
         }
-        let _ = clean.save_to_file(path);
+        clean.save_to_file(path)
     } else {
-        let _ = st.profile.save_to_file(path);
-    }
+        candidate.save_to_file(path)
+    };
+    res.map_err(|e| GuardrailError::invalid_argument("profile_path", &e.to_string()))
 }
 
 #[allow(clippy::too_many_arguments)]

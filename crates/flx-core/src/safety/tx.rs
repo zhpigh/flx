@@ -8,8 +8,8 @@ use crate::config::RoutingMode;
 use crate::routing::is_auto_policy_target;
 use crate::safety::engine::{ChangeOutcome, ControlPlane};
 use crate::safety::state::{
-    ControlPlaneState, bump_version, persist_if_configured, preempt_ai_state, prune_expired_leases,
-    record_audit, unix_now_ms,
+    ControlPlaneState, bump_version, persist_profile_candidate, preempt_ai_state,
+    prune_expired_leases, record_audit, unix_now_ms,
 };
 use crate::safety::{Actor, GuardrailError, PendingTransaction, Snapshot};
 
@@ -72,6 +72,11 @@ impl ControlPlane {
             );
             let after = format!("mode={},outbound={target_outbound}", target_mode.as_str());
 
+            let mut next_profile = st.profile.clone();
+            next_profile.mode = target_mode;
+            next_profile.selected_outbound = target_outbound.clone();
+            persist_profile_candidate(&st, &next_profile)?;
+
             let snap_id = format!("snap_{}", st.next_seq);
             st.next_seq += 1;
             let snapshot = Snapshot {
@@ -84,10 +89,8 @@ impl ControlPlane {
             };
             st.snapshots.push(snapshot);
 
-            st.profile.mode = target_mode;
-            st.profile.selected_outbound = target_outbound.clone();
+            st.profile = next_profile;
             bump_version(&mut st);
-            persist_if_configured(&st);
             let (msg_key, msg_params) = if stage == "select_node" {
                 (
                     MessageKey::AuditNodeSelected,
@@ -201,11 +204,14 @@ impl ControlPlane {
             return Err(GuardrailError::not_found(tx_id));
         }
         let tx = st.pending_tx.take().unwrap();
+        if let Err(err) = persist_profile_candidate(&st, &st.profile) {
+            st.pending_tx = Some(tx);
+            return Err(err);
+        }
         if let Some(cancel) = st.pending_cancel.take() {
             let _ = cancel.send(());
         }
         bump_version(&mut st);
-        persist_if_configured(&st);
         let mode = st.profile.mode;
         let outbound = st.profile.selected_outbound.clone();
         record_audit(
@@ -251,14 +257,19 @@ impl ControlPlane {
             st.profile.mode.as_str(),
             st.profile.selected_outbound
         );
+        let mut next_profile = st.profile.clone();
+        next_profile.mode = snap.mode;
+        next_profile.selected_outbound = snap.selected_outbound.clone();
+        let prev_tx = st.pending_tx.take();
+        if let Err(err) = persist_profile_candidate(&st, &next_profile) {
+            st.pending_tx = prev_tx;
+            return Err(err);
+        }
         if let Some(cancel) = st.pending_cancel.take() {
             let _ = cancel.send(());
         }
-        st.pending_tx = None;
-        st.profile.mode = snap.mode;
-        st.profile.selected_outbound = snap.selected_outbound.clone();
+        st.profile = next_profile;
         bump_version(&mut st);
-        persist_if_configured(&st);
         let after = format!(
             "mode={},outbound={}",
             st.profile.mode.as_str(),

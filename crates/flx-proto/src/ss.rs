@@ -1,6 +1,7 @@
 use std::io::{Error, ErrorKind};
 use std::net::SocketAddr;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use flx_core::OutboundProtocol;
 use flx_core::outbound::{BoxFuture, BoxedStream, TcpTransport};
@@ -109,10 +110,18 @@ impl Outbound for ShadowsocksOutbound {
     }
 }
 
+/// Live counters emitted by `ShadowsocksServer` for zero-mock loopback verification.
+#[derive(Debug, Default)]
+pub struct ShadowsocksServerStats {
+    pub auth_failed: AtomicU64,
+    pub streams_opened: AtomicU64,
+}
+
 /// Live local Shadowsocks AEAD server supporting both eager and standard lazy `resp_salt` modes.
 #[derive(Debug)]
 pub struct ShadowsocksServer {
     pub listen_addr: SocketAddr,
+    pub stats: Arc<ShadowsocksServerStats>,
     shutdown_tx: Option<oneshot::Sender<()>>,
     join: JoinHandle<()>,
 }
@@ -143,10 +152,22 @@ impl ShadowsocksServer {
         password: &str,
         lazy_resp_salt: bool,
     ) -> std::io::Result<Self> {
+        Self::bind_with_upstream_override(bind_addr, cipher, password, lazy_resp_salt, None).await
+    }
+
+    pub async fn bind_with_upstream_override(
+        bind_addr: SocketAddr,
+        cipher: AeadCipher,
+        password: &str,
+        lazy_resp_salt: bool,
+        upstream_override: Option<SocketAddr>,
+    ) -> std::io::Result<Self> {
         let listener = TcpListener::bind(bind_addr).await?;
         let listen_addr = listener.local_addr()?;
         let master_key = Arc::new(evp_bytes_to_key(password.as_bytes(), cipher.key_len()));
+        let stats = Arc::new(ShadowsocksServerStats::default());
         let (shutdown_tx, mut shutdown_rx) = oneshot::channel();
+        let stats_loop = Arc::clone(&stats);
         let join = tokio::spawn(async move {
             loop {
                 tokio::select! {
@@ -154,12 +175,18 @@ impl ShadowsocksServer {
                     res = listener.accept() => {
                         if let Ok((stream, _)) = res {
                             let mk = Arc::clone(&master_key);
+                            let st = Arc::clone(&stats_loop);
                             tokio::spawn(async move {
-                                let _ = if lazy_resp_salt {
-                                    handle_ss_client_lazy(stream, cipher, &mk).await
+                                let res = if lazy_resp_salt {
+                                    handle_ss_client_lazy(stream, cipher, &mk, upstream_override, &st).await
                                 } else {
-                                    handle_ss_client_eager(stream, cipher, &mk).await
+                                    handle_ss_client_eager(stream, cipher, &mk, upstream_override, &st).await
                                 };
+                                if let Err(e) = res
+                                    && e.kind() == ErrorKind::InvalidData
+                                {
+                                    st.auth_failed.fetch_add(1, Ordering::Relaxed);
+                                }
                             });
                         } else {
                             break;
@@ -170,6 +197,7 @@ impl ShadowsocksServer {
         });
         Ok(Self {
             listen_addr,
+            stats,
             shutdown_tx: Some(shutdown_tx),
             join,
         })
@@ -187,6 +215,8 @@ async fn handle_ss_client_eager(
     mut stream: TcpStream,
     cipher: AeadCipher,
     master_key: &[u8],
+    upstream_override: Option<SocketAddr>,
+    stats: &ShadowsocksServerStats,
 ) -> std::io::Result<()> {
     let salt_len = cipher.salt_len();
     let mut req_salt = vec![0u8; salt_len];
@@ -216,7 +246,8 @@ async fn handle_ss_client_eager(
     }
     first.truncate(n);
     let (target, consumed) = decode_socks5_addr_slice(&first)?;
-    let mut upstream = connect_upstream(&target).await?;
+    let mut upstream = connect_upstream(&target, upstream_override).await?;
+    stats.streams_opened.fetch_add(1, Ordering::Relaxed);
     if consumed < first.len() {
         upstream.write_all(&first[consumed..]).await?;
     }
@@ -228,6 +259,8 @@ async fn handle_ss_client_lazy(
     stream: TcpStream,
     cipher: AeadCipher,
     master_key: &[u8],
+    upstream_override: Option<SocketAddr>,
+    stats: &ShadowsocksServerStats,
 ) -> std::io::Result<()> {
     let salt_len = cipher.salt_len();
     let (mut cli_rd, mut cli_wr) = stream.into_split();
@@ -241,7 +274,8 @@ async fn handle_ss_client_lazy(
         return Ok(());
     }
     let (target, consumed) = decode_socks5_addr_slice(&first)?;
-    let upstream = connect_upstream(&target).await?;
+    let upstream = connect_upstream(&target, upstream_override).await?;
+    stats.streams_opened.fetch_add(1, Ordering::Relaxed);
     let (mut up_rd, mut up_wr) = upstream.into_split();
     if consumed < first.len() {
         up_wr.write_all(&first[consumed..]).await?;
@@ -286,11 +320,17 @@ async fn handle_ss_client_lazy(
         Ok::<(), Error>(())
     };
 
-    let _ = tokio::join!(c2u, u2c);
-    Ok(())
+    let (c2u_res, _) = tokio::join!(c2u, u2c);
+    c2u_res
 }
 
-async fn connect_upstream(target: &TargetAddr) -> std::io::Result<TcpStream> {
+async fn connect_upstream(
+    target: &TargetAddr,
+    upstream_override: Option<SocketAddr>,
+) -> std::io::Result<TcpStream> {
+    if let Some(sa) = upstream_override {
+        return TcpStream::connect(sa).await;
+    }
     match target {
         TargetAddr::Socket(sa) => TcpStream::connect(sa).await,
         TargetAddr::Domain(h, p) => TcpStream::connect((h.as_str(), *p)).await,

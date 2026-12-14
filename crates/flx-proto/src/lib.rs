@@ -26,6 +26,7 @@ pub mod registry;
 pub mod ss;
 pub mod ss2022;
 pub mod ss2022_server;
+pub mod ss_aead;
 pub mod transport;
 pub mod trojan;
 pub mod tuic;
@@ -73,7 +74,8 @@ pub use registry::{
     AnyTlsDialer, Hysteria2Dialer, Shadowsocks2022Dialer, ShadowsocksDialer, TrojanDialer,
     TuicDialer, VlessDialer, WireGuardDialer, default_dialer_registry, global_dialer_registry,
 };
-pub use ss::{ShadowsocksOutbound, ShadowsocksServer};
+pub use ss::{ShadowsocksOutbound, ShadowsocksServer, ShadowsocksServerStats};
+pub use ss_aead::{ShadowsocksAeadOutbound, ShadowsocksAeadServer, parse_ss_aead_cipher};
 pub use ss2022::{SaltReplayCache, Ss2022Cipher, Ss2022Outbound, Ss2022Server};
 pub use transport::{
     BootstrapResolver, ECH_VERSION_DRAFT13_RFC, EchCipherSuite, EchConfig, HttpUpgradeTransport,
@@ -83,9 +85,12 @@ pub use transport::{
     parse_ech_config_list, parse_ech_config_list_base64, parse_sha256_fingerprint,
     sha256_cert_fingerprint_hex,
 };
-pub use trojan::{TrojanOutbound, TrojanServer, trojan_password_hash};
+pub use trojan::{TrojanOutbound, TrojanServer, TrojanServerStats, trojan_password_hash};
 pub use tuic::{TuicOutbound, TuicServer, TuicUdpPacket, derive_tuic_token};
-pub use vless::{VisionCommand, VisionFrame, VlessCommand, VlessOutbound, VlessServer, parse_uuid};
+pub use vless::{
+    VisionCommand, VisionFrame, VlessCommand, VlessOutbound, VlessServer, VlessServerStats,
+    parse_uuid,
+};
 pub use vmess::{VmessRequestHeader, open_vmess_aead_request, seal_vmess_aead_request};
 pub use wg_outbound::WireGuardOutbound;
 pub use wireguard::{AmneziaWgConfig, WireGuardPeer, build_test_ipv4_packet, generate_wg_keypair};

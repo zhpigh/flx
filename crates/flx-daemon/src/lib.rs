@@ -8,6 +8,7 @@ mod handlers_pair;
 mod handlers_util;
 mod handlers_wave10;
 mod handlers_wave11;
+mod handlers_wave12;
 mod handlers_wave2;
 mod handlers_wave5;
 mod handlers_wave6;
@@ -21,6 +22,7 @@ mod sub_parse;
 
 pub use client::DaemonClient;
 pub use handlers::{dispatch_rpc, dispatch_rpc_with_runtime};
+pub use handlers_wave12::NetworkRecoverReport;
 pub use protocol::{CapabilityToken, RpcRequest, RpcResponse};
 pub use runtime::DaemonRuntime;
 pub use server::{DaemonConfig, DaemonError, DaemonHandle, start_daemon};

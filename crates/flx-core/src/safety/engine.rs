@@ -13,7 +13,7 @@ use crate::dns::FakeIpPool;
 use crate::isolated_proxy::IsolatedProxyManager;
 use crate::routing::{RouteRule, RoutingEngine};
 use crate::safety::state::{
-    ControlPlaneState, bump_version, persist_if_configured, prune_expired_leases, record_audit,
+    ControlPlaneState, bump_version, persist_profile_candidate, prune_expired_leases, record_audit,
     unix_now_ms,
 };
 use crate::safety::{
@@ -147,20 +147,24 @@ impl ControlPlane {
     ) -> (u64, usize) {
         let started = Instant::now();
         let mut st = self.inner.write().await;
+        let mut next_profile = st.profile.clone();
         let mut added = 0usize;
         for node in nodes {
             if is_reserved_outbound_name(&node.name) {
                 continue;
             }
-            if let Some(existing) = st.profile.nodes.iter_mut().find(|n| n.name == node.name) {
+            if let Some(existing) = next_profile.nodes.iter_mut().find(|n| n.name == node.name) {
                 *existing = node;
             } else {
-                st.profile.nodes.push(node);
+                next_profile.nodes.push(node);
             }
             added += 1;
         }
+        if persist_profile_candidate(&st, &next_profile).is_err() {
+            return (st.state_version, 0);
+        }
+        st.profile = next_profile;
         bump_version(&mut st);
-        persist_if_configured(&st);
         let count_s = added.to_string();
         record_audit(
             &mut st,
@@ -193,19 +197,20 @@ impl ControlPlane {
             st.profile.locale
         );
 
+        let mut next_profile = st.profile.clone();
         if let Some(t_raw) = theme {
             let parsed =
                 ThemeMode::parse(t_raw).map_err(|_| GuardrailError::invalid_theme(t_raw))?;
-            st.profile.set_theme(parsed);
+            next_profile.set_theme(parsed);
         }
         if let Some(l_raw) = locale {
-            st.profile
+            next_profile
                 .set_locale(l_raw)
                 .map_err(|_| GuardrailError::invalid_locale(l_raw))?;
         }
-
+        persist_profile_candidate(&st, &next_profile)?;
+        st.profile = next_profile;
         bump_version(&mut st);
-        persist_if_configured(&st);
         let after = format!(
             "theme={},locale={}",
             st.profile.theme.as_str(),
@@ -259,11 +264,13 @@ impl ControlPlane {
             return Err(GuardrailError::pinned("kill_switch"));
         }
 
+        let mut next_profile = st.profile.clone();
         if let Some(a) = armed {
-            st.profile.kill_switch = a;
+            next_profile.kill_switch = a;
         }
+        persist_profile_candidate(&st, &next_profile)?;
+        st.profile = next_profile;
         let ver = bump_version(&mut st);
-        persist_if_configured(&st);
         let after = match tunnel_healthy {
             Some(h) => format!("armed={},tunnel_healthy={h}", st.profile.kill_switch),
             None => format!("armed={}", st.profile.kill_switch),

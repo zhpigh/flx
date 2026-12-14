@@ -8,10 +8,11 @@ use std::path::PathBuf;
 
 use flx_i18n::{MessageKey, ResponseCode, params};
 
+use crate::config::LoadRecoveryMeta;
 use crate::plane::PlaneContext;
 use crate::routing::{
-    CompiledExpr, RouteQuery, RuleExpr, UserRouteRule, UserRuleCondition, load_user_rules,
-    save_user_rules_atomic, validate_rule_outbound_target,
+    CompiledExpr, RouteQuery, RuleExpr, UserRouteRule, UserRuleCondition,
+    load_user_rules_with_recovery, save_user_rules_atomic, validate_rule_outbound_target,
 };
 use crate::safety::engine::ControlPlane;
 use crate::safety::state::{bump_version, preempt_ai_state, record_audit_with_context};
@@ -68,7 +69,17 @@ impl AntiSelfLockoutPins {
 impl ControlPlane {
     /// Configure an independent persistence path (e.g. `rules.json`) and load any saved rules.
     pub async fn set_rules_path(&self, path: PathBuf) -> Result<usize, GuardrailError> {
-        let loaded = load_user_rules(&path)
+        self.set_rules_path_with_recovery(path)
+            .await
+            .map(|(count, _)| count)
+    }
+
+    /// Configure `rules.json` path, load with RSI #09 `.bak` recovery & sanitization, and report metadata.
+    pub async fn set_rules_path_with_recovery(
+        &self,
+        path: PathBuf,
+    ) -> Result<(usize, LoadRecoveryMeta), GuardrailError> {
+        let (loaded, meta) = load_user_rules_with_recovery(&path)
             .map_err(|e| GuardrailError::invalid_argument("rules_path", &e.to_string()))?;
         let count = loaded.len();
         let mut st = self.inner.write().await;
@@ -77,7 +88,7 @@ impl ControlPlane {
             st.user_rules = loaded;
             bump_version(&mut st);
         }
-        Ok(count)
+        Ok((count, meta))
     }
 
     /// Return all persistent user fine-grained routing rules in evaluation order.

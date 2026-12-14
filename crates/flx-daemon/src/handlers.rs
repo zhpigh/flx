@@ -26,6 +26,7 @@ use crate::handlers_wave10::{
     handle_sysproxy_apply, handle_traffic_stats,
 };
 use crate::handlers_wave11::{handle_rules_list, handle_rules_set, handle_rules_test};
+use crate::handlers_wave12::handle_network_recover;
 use crate::protocol::RpcRequest;
 use crate::runtime::DaemonRuntime;
 
@@ -147,6 +148,9 @@ pub async fn dispatch_rpc_with_runtime(rt: &DaemonRuntime, req: &RpcRequest) -> 
         "rules.list" => handle_rules_list(rt, &catalog, &locale_pref).await,
         "rules.set" => handle_rules_set(rt, &catalog, &locale_pref, &req.params).await,
         "rules.test" => handle_rules_test(rt, &catalog, &locale_pref, &req.params).await,
+        "network.recover" | "heal.network_changed" => {
+            handle_network_recover(rt, &catalog, &locale_pref, &req.params).await
+        }
         other => err_env(
             &catalog,
             &locale_pref,

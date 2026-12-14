@@ -143,6 +143,7 @@ pub(crate) async fn handle_nodes_remove(
         Ok((state_version, fell_back_to_direct, selected_outbound)) => {
             rt.latency_cache.write().await.remove(name.trim());
             rt.failed_nodes.write().await.remove(name.trim());
+            rt.adaptive_scorer.remove_node(name.trim());
             ok_env(
                 catalog,
                 locale_pref,
@@ -222,9 +223,11 @@ pub(crate) async fn handle_nodes_test_latency(
             if let Some(rtt) = r.rtt_ms {
                 cache.insert(r.name.clone(), rtt);
                 failed.remove(&r.name);
+                rt.adaptive_scorer.record_success(&r.name, rtt);
             } else {
                 cache.remove(&r.name);
                 failed.insert(r.name.clone());
+                rt.adaptive_scorer.record_failure(&r.name);
             }
         }
     }

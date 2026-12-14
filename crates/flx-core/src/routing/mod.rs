@@ -1,3 +1,5 @@
+pub mod adaptive;
+pub mod adaptive_region;
 pub mod process;
 pub mod region;
 pub mod region_detect;
@@ -16,6 +18,13 @@ use crate::routing::service_packs::compile_service_pack_trie;
 use crate::routing::trie::{DomainSuffixTrie, IpCidr};
 use crate::safety::AntiSelfLockoutPins;
 
+pub use adaptive::{
+    AdaptiveNodeScorer, AdaptiveScorerConfig, CircuitState, CircuitStateKind,
+    MAX_ADAPTIVE_TRACKED_NODES, MAX_AUTO_FAILOVER_HOPS, NodeHealthSnapshot,
+};
+pub use adaptive_region::{
+    build_region_member_groups, list_region_groups_adaptive, resolve_policy_target_adaptive,
+};
 pub use process::{
     InMemoryProcessResolver, MacOsProcessResolver, NoopProcessResolver, ProcessAncestor,
     ProcessIdentity, ProcessResolver,
@@ -27,7 +36,8 @@ pub use region::{
 };
 pub use rules_store::{
     UntrustedConditionDto, UserRouteRule, UserRuleCondition, UserRuleView, load_user_rules,
-    save_user_rules_atomic, validate_rule_outbound_target,
+    load_user_rules_with_recovery, sanitize_user_rules, save_user_rules_atomic,
+    validate_rule_outbound_target,
 };
 pub use service_packs::{
     ServicePackDef, ServicePackSummary, all_service_packs, list_service_pack_summaries,

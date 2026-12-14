@@ -10,7 +10,8 @@ use flx_core::outbound::{BoxFuture, BoxedStream, TcpTransport};
 use flx_core::{Outbound, OutboundError, TargetAddr, Transport};
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, ReadBuf};
 
-pub use crate::vless_vision::{VisionCommand, VisionFrame, VlessServer};
+use crate::transport::{TlsConfig, TlsTransport};
+pub use crate::vless_vision::{VisionCommand, VisionFrame, VlessServer, VlessServerStats};
 
 pub const VLESS_VERSION: u8 = 0x00;
 
@@ -262,6 +263,21 @@ pub struct VlessOutbound {
 impl VlessOutbound {
     pub fn over_tcp(name: impl Into<String>, server: TargetAddr, uuid: [u8; 16]) -> Self {
         Self::with_transport(name, server, uuid, None, Arc::new(TcpTransport))
+    }
+
+    pub fn over_tls(
+        name: impl Into<String>,
+        server: TargetAddr,
+        uuid: [u8; 16],
+        tls: TlsConfig,
+    ) -> Self {
+        Self::with_transport(
+            name,
+            server,
+            uuid,
+            None,
+            Arc::new(TlsTransport::over_tcp(tls)),
+        )
     }
 
     pub fn with_transport(

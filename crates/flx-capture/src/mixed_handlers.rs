@@ -110,16 +110,15 @@ async fn handle_socks5(
         return Ok(());
     };
 
-    let (actual_outbound, mut upstream) =
-        match dial_candidates(&plan.candidates, &plan.resolved_target).await {
-            Ok(pair) => pair,
-            Err(_) => {
-                let _ = client
-                    .write_all(&[0x05, 0x05, 0x00, 0x01, 0, 0, 0, 0, 0, 0])
-                    .await;
-                return Ok(());
-            }
-        };
+    let (actual_outbound, outbound_protocol, mut upstream) = match dial_candidates(&plan).await {
+        Ok(triple) => triple,
+        Err(_) => {
+            let _ = client
+                .write_all(&[0x05, 0x05, 0x00, 0x01, 0, 0, 0, 0, 0, 0])
+                .await;
+            return Ok(());
+        }
+    };
 
     client
         .write_all(&[0x05, 0x00, 0x00, 0x01, 0, 0, 0, 0, 0, 0])
@@ -129,6 +128,7 @@ async fn handle_socks5(
         protocol: "socks5",
         policy_outbound: plan.policy_outbound,
         actual_outbound,
+        outbound_protocol,
         rule_match: plan.rule_match,
         initial_up_bytes: 0,
     };
@@ -198,14 +198,14 @@ async fn handle_http(
             let _ = client.write_all(b"HTTP/1.1 403 Forbidden\r\n\r\n").await;
             return Ok(());
         };
-        let (actual_outbound, mut upstream) =
-            match dial_candidates(&plan.candidates, &plan.resolved_target).await {
-                Ok(pair) => pair,
-                Err(_) => {
-                    let _ = client.write_all(b"HTTP/1.1 502 Bad Gateway\r\n\r\n").await;
-                    return Ok(());
-                }
-            };
+        let (actual_outbound, outbound_protocol, mut upstream) = match dial_candidates(&plan).await
+        {
+            Ok(triple) => triple,
+            Err(_) => {
+                let _ = client.write_all(b"HTTP/1.1 502 Bad Gateway\r\n\r\n").await;
+                return Ok(());
+            }
+        };
         client
             .write_all(b"HTTP/1.1 200 Connection Established\r\n\r\n")
             .await?;
@@ -214,6 +214,7 @@ async fn handle_http(
             protocol: "http_connect",
             policy_outbound: plan.policy_outbound,
             actual_outbound,
+            outbound_protocol,
             rule_match: plan.rule_match,
             initial_up_bytes: 0,
         };
@@ -243,14 +244,14 @@ async fn handle_http(
             let _ = client.write_all(b"HTTP/1.1 403 Forbidden\r\n\r\n").await;
             return Ok(());
         };
-        let (actual_outbound, mut upstream) =
-            match dial_candidates(&plan.candidates, &plan.resolved_target).await {
-                Ok(pair) => pair,
-                Err(_) => {
-                    let _ = client.write_all(b"HTTP/1.1 502 Bad Gateway\r\n\r\n").await;
-                    return Ok(());
-                }
-            };
+        let (actual_outbound, outbound_protocol, mut upstream) = match dial_candidates(&plan).await
+        {
+            Ok(triple) => triple,
+            Err(_) => {
+                let _ = client.write_all(b"HTTP/1.1 502 Bad Gateway\r\n\r\n").await;
+                return Ok(());
+            }
+        };
 
         let mut rebuilt = format!("{method} {path} {version}\r\n");
         for line in lines {
@@ -266,6 +267,7 @@ async fn handle_http(
             protocol: "http",
             policy_outbound: plan.policy_outbound,
             actual_outbound,
+            outbound_protocol,
             rule_match: plan.rule_match,
             initial_up_bytes: rebuilt.len() as u64,
         };
@@ -287,6 +289,7 @@ struct RelayMeta {
     protocol: &'static str,
     policy_outbound: String,
     actual_outbound: String,
+    outbound_protocol: String,
     rule_match: String,
     initial_up_bytes: u64,
 }
@@ -300,10 +303,11 @@ async fn relay_tracked(
     meta: RelayMeta,
 ) {
     let (conn_id, cancel_rx) = tracker.register(query, meta.policy_outbound);
-    let tconn = traffic.begin_connection(
+    let tconn = traffic.begin_connection_with_protocol(
         meta.target,
         meta.protocol,
         meta.actual_outbound,
+        meta.outbound_protocol,
         meta.rule_match,
     );
     tconn.add_up(meta.initial_up_bytes);

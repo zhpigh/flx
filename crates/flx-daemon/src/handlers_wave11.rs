@@ -7,8 +7,8 @@
 use std::net::IpAddr;
 
 use flx_core::{
-    GuardrailError, RouteQuery, UntrustedConditionDto, extract_canonical_host, list_region_groups,
-    list_service_pack_summaries, resolve_policy_target,
+    GuardrailError, RouteQuery, UntrustedConditionDto, extract_canonical_host,
+    list_region_groups_adaptive, list_service_pack_summaries, resolve_policy_target_adaptive,
 };
 use flx_i18n::{LocaleCatalog, MessageKey, ResponseEnvelope, params};
 use serde::Deserialize;
@@ -62,7 +62,8 @@ pub(crate) async fn handle_rules_list(
     let latency_cache = rt.latency_cache.read().await.clone();
     let failed_nodes = rt.failed_nodes.read().await.clone();
     let service_packs = list_service_pack_summaries();
-    let region_groups = list_region_groups(&nodes, &latency_cache, &failed_nodes);
+    let region_groups =
+        list_region_groups_adaptive(&nodes, &latency_cache, &failed_nodes, &rt.adaptive_scorer);
 
     ok_env(
         catalog,
@@ -289,11 +290,12 @@ pub(crate) async fn handle_rules_test(
         .resolve(snap.mode, &snap.selected_outbound, &query);
     let latency_cache = rt.latency_cache.read().await.clone();
     let failed_nodes = rt.failed_nodes.read().await.clone();
-    let selection = resolve_policy_target(
+    let selection = resolve_policy_target_adaptive(
         &decision.outbound,
         &snap.nodes,
         &latency_cache,
         &failed_nodes,
+        &rt.adaptive_scorer,
     );
 
     ok_env(

@@ -7,7 +7,6 @@ pub mod uri;
 pub mod wg_quick;
 
 use std::collections::BTreeMap;
-use std::fs;
 use std::path::Path;
 
 use flx_i18n::canonicalize_bcp47;
@@ -15,8 +14,9 @@ use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
 pub use security::{
-    OutboundNodeView, is_sensitive_transport_option_key, strip_reserved_transport_options,
-    write_atomic_restricted_file,
+    LoadRecoveryMeta, OutboundNodeView, backup_path_for, is_sensitive_transport_option_key,
+    load_profile_with_recovery, sanitize_control_text, sanitize_outbound_node, sanitize_profile,
+    strip_reserved_transport_options, write_atomic_restricted_file,
 };
 
 /// Routing mode for the single core.
@@ -360,12 +360,16 @@ impl Profile {
         write_atomic_restricted_file(path, body.as_bytes())
     }
 
-    /// Load and validate profile from a JSON file.
+    /// Load and validate profile from a JSON file with RSI #09 `.bak` recovery & sanitization.
     pub fn load_from_file(path: &Path) -> Result<Self, ConfigError> {
-        let body = fs::read_to_string(path)?;
-        let mut profile: Self = serde_json::from_str(&body)?;
-        profile.locale = Self::validate_locale_pref(&profile.locale)?;
-        Ok(profile)
+        load_profile_with_recovery(path).map(|(profile, _)| profile)
+    }
+
+    /// Load and validate profile, returning explicit `.bak` recovery & sanitization metadata.
+    pub fn load_from_file_with_recovery(
+        path: &Path,
+    ) -> Result<(Self, LoadRecoveryMeta), ConfigError> {
+        load_profile_with_recovery(path)
     }
 }
 

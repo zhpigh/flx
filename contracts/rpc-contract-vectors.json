@@ -550,6 +550,32 @@
         "fail_closed",
         "fallback_candidates"
       ]
+    },
+    "network.recover": {
+      "request_params": {
+        "reason": "sleep_wake_contract_test",
+        "actor_kind": "human",
+        "actor_id": "contract-test",
+        "trust": "trusted_user"
+      },
+      "expected_code": "OK",
+      "required_fact_keys": [
+        "state_version",
+        "reason",
+        "cleared_sessions",
+        "cleared_dns_entries",
+        "reset_circuits",
+        "cleared_failed_nodes",
+        "tracked_nodes",
+        "node_health"
+      ],
+      "taint_rejection_params": {
+        "reason": "untrusted_probe",
+        "actor_kind": "ai",
+        "actor_id": "ext",
+        "trust": "untrusted_external"
+      },
+      "taint_expected_code": "UNAUTHORIZED"
     }
   }
 }

@@ -112,6 +112,12 @@ pub trait Outbound: Send + Sync + fmt::Debug {
         &'a self,
         target: &'a TargetAddr,
     ) -> BoxFuture<'a, Result<BoxedStream, OutboundError>>;
+
+    /// Evict any cached/pooled transport sessions (e.g. AnyTLS multiplexed pools on network change).
+    /// Returns the number of cleared sessions.
+    fn clear_session_pool(&self) -> usize {
+        0
+    }
 }
 
 /// Direct outbound adapter forwarding straight over `TcpTransport`.

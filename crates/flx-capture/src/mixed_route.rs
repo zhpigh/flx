@@ -2,9 +2,13 @@
 
 use std::net::{IpAddr, SocketAddr};
 use std::sync::Arc;
+use std::time::Instant;
 
 use flx_core::outbound::{BoxedStream, DirectOutbound, RejectOutbound};
-use flx_core::{Outbound, OutboundError, PolicyTarget, RouteQuery, TargetAddr};
+use flx_core::{
+    AdaptiveNodeScorer, MAX_AUTO_FAILOVER_HOPS, Outbound, OutboundError, OutboundProtocol,
+    PolicyTarget, RouteQuery, TargetAddr,
+};
 use tokio::sync::RwLock;
 
 use crate::killswitch::{KillSwitch, KillSwitchDecision};
@@ -15,6 +19,8 @@ pub(crate) struct ResolvedRoutePlan {
     pub resolved_target: TargetAddr,
     pub policy_outbound: String,
     pub rule_match: String,
+    pub is_auto_group: bool,
+    pub adaptive_scorer: Option<Arc<AdaptiveNodeScorer>>,
     pub candidates: Vec<(String, Arc<dyn Outbound>)>,
 }
 
@@ -83,7 +89,14 @@ pub(crate) async fn resolve_route_plan(
         .engine
         .resolve(guard.mode, &guard.primary_outbound, &query);
 
-    let candidates = match PolicyTarget::parse(&decision.outbound) {
+    let parsed_policy = PolicyTarget::parse(&decision.outbound);
+    let is_auto_group = matches!(
+        parsed_policy,
+        Ok(PolicyTarget::AutoFastest | PolicyTarget::AutoRegion(_))
+    );
+    let adaptive_scorer = guard.adaptive_scorer.clone();
+
+    let candidates = match parsed_policy {
         Ok(PolicyTarget::Direct) => {
             let ob = guard
                 .outbounds
@@ -108,9 +121,16 @@ pub(crate) async fn resolve_route_plan(
                 .outbound_groups
                 .get(&canonical)
                 .map(|names| {
-                    names
-                        .iter()
-                        .filter_map(|n| guard.outbounds.get(n).cloned().map(|ob| (n.clone(), ob)))
+                    let ordered = match &adaptive_scorer {
+                        Some(scorer) => {
+                            scorer.rank_runnable_candidates(names, &guard.latency_cache)
+                        }
+                        None => names.clone(),
+                    };
+                    ordered
+                        .into_iter()
+                        .filter_map(|n| guard.outbounds.get(&n).cloned().map(|ob| (n, ob)))
+                        .take(MAX_AUTO_FAILOVER_HOPS)
                         .collect()
                 })
                 .unwrap_or_default()
@@ -132,22 +152,50 @@ pub(crate) async fn resolve_route_plan(
         resolved_target,
         policy_outbound: decision.outbound,
         rule_match: decision.matched_rule,
+        is_auto_group,
+        adaptive_scorer,
         candidates,
     })
 }
 
-/// Dial candidates in order (in-region failover for `auto:*`, single attempt for explicit node).
-/// Strictly fail-closed: NEVER falls back to `direct` or cross-region nodes on failure.
+/// Dial candidates in order (up to 3-hop in-region adaptive failover for `auto:*`, single attempt
+/// for explicit node). Strictly fail-closed: NEVER falls back to `direct` or cross-region nodes.
 pub(crate) async fn dial_candidates(
-    candidates: &[(String, Arc<dyn Outbound>)],
-    target: &TargetAddr,
-) -> Result<(String, BoxedStream), OutboundError> {
+    plan: &ResolvedRoutePlan,
+) -> Result<(String, String, BoxedStream), OutboundError> {
     let mut last_err = None;
-    for (name, outbound) in candidates {
-        match outbound.connect(target).await {
-            Ok(stream) => return Ok((name.clone(), stream)),
+    for (name, outbound) in &plan.candidates {
+        let is_proxy = !matches!(
+            outbound.protocol(),
+            OutboundProtocol::Direct | OutboundProtocol::Reject
+        );
+        if plan.is_auto_group
+            && is_proxy
+            && let Some(ref scorer) = plan.adaptive_scorer
+            && !scorer.try_begin_attempt(name)
+        {
+            continue;
+        }
+        let started = Instant::now();
+        match outbound.connect(&plan.resolved_target).await {
+            Ok(stream) => {
+                if is_proxy && let Some(ref scorer) = plan.adaptive_scorer {
+                    scorer.record_success(name, started.elapsed().as_millis() as u64);
+                }
+                return Ok((
+                    name.clone(),
+                    outbound.protocol().as_str().to_string(),
+                    stream,
+                ));
+            }
             Err(err) => {
+                if is_proxy && let Some(ref scorer) = plan.adaptive_scorer {
+                    scorer.record_failure(name);
+                }
                 last_err = Some(err);
+                if !plan.is_auto_group {
+                    break;
+                }
             }
         }
     }
