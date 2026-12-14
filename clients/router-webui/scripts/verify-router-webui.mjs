@@ -17,128 +17,23 @@ import fs from 'node:fs';
 import path from 'node:path';
 import http from 'node:http';
 import zlib from 'node:zlib';
-import os from 'node:os';
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import {
+  CONTRACT_VECTORS,
+  assertMatchesContractVector,
+  diffPngBuffers,
+  launchChrome,
+  sleep,
+  stripJsCommentsAndStrings,
+  walkFiles
+} from '../../scripts/verify-shared.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const WEBUI_DIR = path.resolve(__dirname, '..');
 const PUBLIC_DIR = path.join(WEBUI_DIR, 'public');
 const EVIDENCE_DIR = path.join(WEBUI_DIR, 'evidence');
-
-const CHROME_CANDIDATES = [
-  process.env.CHROME_PATH,
-  '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
-  '/Applications/Chromium.app/Contents/MacOS/Chromium',
-  '/usr/bin/google-chrome',
-  '/usr/bin/chromium',
-  '/usr/bin/chromium-browser'
-].filter(Boolean);
-
-function findChrome() {
-  for (const p of CHROME_CANDIDATES) {
-    if (fs.existsSync(p)) return p;
-  }
-  throw new Error('Headless Chrome/Chromium binary not found. Set CHROME_PATH.');
-}
-
-function sleep(ms) {
-  return new Promise((resolve) => setTimeout(resolve, ms));
-}
-
-function walkFiles(dir, exts) {
-  const out = [];
-  if (!fs.existsSync(dir)) return out;
-  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
-    if (entry.name.startsWith('.') || entry.name === 'evidence') continue;
-    const full = path.join(dir, entry.name);
-    if (entry.isDirectory()) out.push(...walkFiles(full, exts));
-    else if (!exts || exts.includes(path.extname(entry.name).toLowerCase())) out.push(full);
-  }
-  return out;
-}
-
-/* ==========================================================================
-   Pure Node PNG Decoder & Pixel Diff
-   ========================================================================== */
-
-function paethPredictor(a, b, c) {
-  const p = a + b - c;
-  const pa = Math.abs(p - a);
-  const pb = Math.abs(p - b);
-  const pc = Math.abs(p - c);
-  if (pa <= pb && pa <= pc) return a;
-  if (pb <= pc) return b;
-  return c;
-}
-
-function decodePngToRgba(buf) {
-  const sig = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
-  if (!buf.subarray(0, 8).equals(sig)) throw new Error('Invalid PNG signature');
-  let offset = 8;
-  let width = 0;
-  let height = 0;
-  let colorType = 0;
-  const idatChunks = [];
-  while (offset < buf.length) {
-    const length = buf.readUInt32BE(offset);
-    const type = buf.subarray(offset + 4, offset + 8).toString('ascii');
-    const data = buf.subarray(offset + 8, offset + 8 + length);
-    offset += 12 + length;
-    if (type === 'IHDR') {
-      width = data.readUInt32BE(0);
-      height = data.readUInt32BE(4);
-      colorType = data[9];
-    } else if (type === 'IDAT') {
-      idatChunks.push(data);
-    } else if (type === 'IEND') {
-      break;
-    }
-  }
-  const bpp = colorType === 6 ? 4 : 3;
-  const stride = width * bpp;
-  const raw = zlib.inflateSync(Buffer.concat(idatChunks));
-  const recon = Buffer.alloc(height * stride);
-  let inPos = 0;
-  for (let y = 0; y < height; y += 1) {
-    const filter = raw[inPos++];
-    const rowStart = y * stride;
-    for (let x = 0; x < stride; x += 1) {
-      const byte = raw[inPos++];
-      const a = x >= bpp ? recon[rowStart + x - bpp] : 0;
-      const b = y > 0 ? recon[rowStart - stride + x] : 0;
-      const c = (x >= bpp && y > 0) ? recon[rowStart - stride + x - bpp] : 0;
-      let val = byte;
-      if (filter === 1) val = (byte + a) & 0xff;
-      else if (filter === 2) val = (byte + b) & 0xff;
-      else if (filter === 3) val = (byte + ((a + b) >> 1)) & 0xff;
-      else if (filter === 4) val = (byte + paethPredictor(a, b, c)) & 0xff;
-      recon[rowStart + x] = val;
-    }
-  }
-  return { width, height, bpp, data: recon };
-}
-
-function diffPngBuffers(bufA, bufB) {
-  const a = decodePngToRgba(bufA);
-  const b = decodePngToRgba(bufB);
-  if (a.width !== b.width || a.height !== b.height || a.bpp !== b.bpp) {
-    return { totalPixels: a.width * a.height, diffPixels: a.width * a.height, diffRatio: 1 };
-  }
-  const totalPixels = a.width * a.height;
-  let diffPixels = 0;
-  for (let i = 0; i < a.data.length; i += a.bpp) {
-    for (let k = 0; k < a.bpp; k += 1) {
-      if (a.data[i + k] !== b.data[i + k]) {
-        diffPixels += 1;
-        break;
-      }
-    }
-  }
-  return { totalPixels, diffPixels, diffRatio: totalPixels > 0 ? diffPixels / totalPixels : 0 };
-}
 
 /* ==========================================================================
    Real Local HTTP Static + Mock flx-daemon JSON-RPC 2.0 Server
@@ -581,8 +476,9 @@ function startTestServer() {
       );
     } else if (m === 'liquid.route') {
       const target = String(p.target || '').trim();
-      const qosRaw = String(p.qos_class || 'control_tunnel');
-      const qosNorm = qosRaw.replace(/([a-z0-9])([A-Z])/g, '$1_$2').toLowerCase();
+      const qosRaw = String(p.qos_class || 'ControlTunnel');
+      const qosAliases = CONTRACT_VECTORS.enums.QosClass.accepted_parse_aliases;
+      const qosNorm = qosAliases[qosRaw] || (CONTRACT_VECTORS.enums.QosClass.canonical_wire.includes(qosRaw) ? qosRaw : 'control_tunnel');
       let decision;
       if (!target) {
         result = makeEnv(loc, false, 'INVALID_ARGUMENT', 'liquid.route', {}, 'err.invalid_argument', { field: 'target' }, 'Missing target');
@@ -652,58 +548,77 @@ function startTestServer() {
       if (p.trust === 'untrusted_external' || p.actor_kind !== 'human') {
         result = makeEnv(loc, false, 'UNAUTHORIZED', 'liquid.policy', {}, 'err.unauthorized', {}, 'Human approval required for share_egress');
       } else {
-        if (p.share_egress === 'auto' || p.share_egress === 'always' || p.share_egress === 'off') {
+        if (p.share_egress && CONTRACT_VECTORS.enums.ShareEgressPolicy.canonical_wire.includes(p.share_egress)) {
           daemonState.liquid.share_egress = p.share_egress;
         }
         daemonState.state_version += 1;
         result = makeEnv(
           loc, true, 'OK', 'liquid.policy',
-          { state_version: daemonState.state_version, liquid: daemonState.liquid },
+          { state_version: daemonState.state_version, liquid: Object.assign({}, daemonState.liquid) },
           'status.connected',
           { version: String(daemonState.state_version) },
           loc === 'zh-Hans' ? `已更新共享出口策略为 ${daemonState.liquid.share_egress}。` : `Updated share_egress policy to ${daemonState.liquid.share_egress}.`
         );
       }
     } else if (m === 'pair.create') {
-      const relayUrl = String(p.relay_url || 'https://relay.flx.example');
-      const ttlSecs = Number(p.ttl_secs || 300);
-      const exp = Math.floor(Date.now() / 1000) + ttlSecs;
-      const uri = `flx://pair?relay=${encodeURIComponent(relayUrl)}&token=ZGVtb19vbmVfdGltZV9wYWlyX3Rva2VuXzMyYnl0ZXM&pub=0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef&exp=${exp}`;
-      result = makeEnv(
-        loc, true, 'OK', 'pair.create',
-        {
-          state_version: daemonState.state_version,
-          uri,
-          relay_url: relayUrl,
-          pubkey_hex: '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef',
-          pubkey_fingerprint: 'fp:0123456789abcdef',
-          token_fingerprint_sha256: '9b4f21c8e7a03d55612a9c4e7f8810bc2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f70',
-          routing_tag: 'a1b2c3d4e5f60718',
-          expires_at: exp,
-          ttl_secs: ttlSecs,
-          zero_audit_plaintext: true,
-          auth_domain_separated: true
-        },
-        'status.connected',
-        { version: String(daemonState.state_version) },
-        loc === 'zh-Hans' ? '已生成一次性域分离配对码。' : 'Created domain-separated one-time pairing code.'
-      );
+      if (p.trust === 'untrusted_external') {
+        result = makeEnv(loc, false, 'UNAUTHORIZED', 'pair.create', {}, 'err.unauthorized', {}, 'untrusted_external cannot mint pairing URIs');
+      } else {
+        const rawRelay = typeof p.relay_url === 'string' ? p.relay_url.trim() : '';
+        if (!rawRelay || /\s/.test(rawRelay)) {
+          result = makeEnv(loc, false, 'INVALID_ARGUMENT', 'pair.create', { field: 'relay_url' }, 'err.invalid_argument', { field: 'relay_url' }, 'missing relay_url string');
+        } else {
+          const ttlSecs = Number(p.ttl_secs || 300);
+          const exp = Math.floor(Date.now() / 1000) + ttlSecs;
+          const uri = `flx://pair?relay=${encodeURIComponent(rawRelay)}&token=ZGVtb19vbmVfdGltZV9wYWlyX3Rva2VuXzMyYnl0ZXM&pub=0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef&exp=${exp}`;
+          result = makeEnv(
+            loc, true, 'OK', 'pair.create',
+            {
+              state_version: daemonState.state_version,
+              uri,
+              relay_url: rawRelay,
+              pubkey_hex: '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef',
+              pubkey_fingerprint: 'fp:0123456789abcdef',
+              token_fingerprint_sha256: '9b4f21c8e7a03d55612a9c4e7f8810bc2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f70',
+              routing_tag: 'a1b2c3d4e5f60718',
+              expires_at: exp,
+              ttl_secs: ttlSecs,
+              zero_audit_plaintext: true,
+              auth_domain_separated: true
+            },
+            'status.connected',
+            { version: String(daemonState.state_version) },
+            loc === 'zh-Hans' ? '已生成一次性域分离配对码。' : 'Created domain-separated one-time pairing code.'
+          );
+        }
+      }
     } else if (m === 'pair.inspect') {
       const rawUri = String(p.uri || '');
-      const okUri = rawUri.startsWith('flx://pair?');
-      result = okUri
+      let parsedOk = false;
+      let parsedRelay = 'https://relay.flx.example';
+      let parsedExp = Math.floor(Date.now() / 1000) + 300;
+      if (rawUri.startsWith('flx://pair?')) {
+        const qs = new URLSearchParams(rawUri.slice('flx://pair?'.length));
+        if (qs.get('relay') && qs.get('token') && qs.get('pub') && qs.get('exp')) {
+          parsedOk = true;
+          parsedRelay = qs.get('relay');
+          parsedExp = Number(qs.get('exp')) || parsedExp;
+        }
+      }
+      const nowSecs = Math.floor(Date.now() / 1000);
+      result = parsedOk
         ? makeEnv(
           loc, true, 'OK', 'pair.inspect',
           {
             state_version: daemonState.state_version,
             valid: true,
-            relay_url: 'https://relay.flx.example',
+            relay_url: parsedRelay,
             pubkey_hex: '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef',
             pubkey_fingerprint: 'fp:0123456789abcdef',
             token_fingerprint_sha256: '9b4f21c8e7a03d55612a9c4e7f8810bc2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f70',
             routing_tag: 'a1b2c3d4e5f60718',
-            expires_at: Math.floor(Date.now() / 1000) + 300,
-            expires_in_secs: 300,
+            expires_at: parsedExp,
+            expires_in_secs: Math.max(0, parsedExp - nowSecs),
             auth_domain_separated: true
           },
           'status.connected', {}, 'Valid pairing URI.'
@@ -793,131 +708,6 @@ function startTestServer() {
 }
 
 /* ==========================================================================
-   Headless Chrome CDP Client
-   ========================================================================== */
-
-class CdpClient {
-  constructor(wsUrl) {
-    this.wsUrl = wsUrl;
-    this.nextId = 1;
-    this.pending = new Map();
-    this.eventWaiters = [];
-  }
-  connect() {
-    return new Promise((resolve, reject) => {
-      this.ws = new WebSocket(this.wsUrl);
-      this.ws.addEventListener('open', () => resolve());
-      this.ws.addEventListener('error', (err) => reject(err));
-      this.ws.addEventListener('message', (ev) => {
-        const msg = JSON.parse(String(ev.data));
-        if (msg.id && this.pending.has(msg.id)) {
-          const { resolve: res, reject: rej } = this.pending.get(msg.id);
-          this.pending.delete(msg.id);
-          if (msg.error) rej(new Error(`CDP error ${msg.error.code}: ${msg.error.message}`));
-          else res(msg.result);
-        } else if (msg.method) {
-          for (let i = this.eventWaiters.length - 1; i >= 0; i -= 1) {
-            const w = this.eventWaiters[i];
-            if (w.method === msg.method && (!w.sessionId || w.sessionId === msg.sessionId)) {
-              this.eventWaiters.splice(i, 1);
-              w.resolve(msg.params);
-            }
-          }
-        }
-      });
-    });
-  }
-  send(method, params = {}, sessionId = undefined) {
-    const id = this.nextId++;
-    const payload = { id, method, params };
-    if (sessionId) payload.sessionId = sessionId;
-    return new Promise((resolve, reject) => {
-      this.pending.set(id, { resolve, reject });
-      this.ws.send(JSON.stringify(payload));
-    });
-  }
-  waitEvent(method, sessionId, timeoutMs = 10000) {
-    return new Promise((resolve, reject) => {
-      const timer = setTimeout(() => reject(new Error(`CDP timeout: ${method}`)), timeoutMs);
-      this.eventWaiters.push({ method, sessionId, resolve: (params) => { clearTimeout(timer); resolve(params); } });
-    });
-  }
-  close() { if (this.ws) { try { this.ws.close(); } catch {} } }
-}
-
-async function launchChrome() {
-  const chromeBin = findChrome();
-  const userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'flx-router-verify-'));
-  const proc = spawn(chromeBin, [
-    '--headless=new',
-    '--disable-gpu',
-    '--no-first-run',
-    '--no-default-browser-check',
-    '--disable-extensions',
-    '--disable-background-networking',
-    '--disable-sync',
-    '--hide-scrollbars',
-    '--mute-audio',
-    `--user-data-dir=${userDataDir}`,
-    '--remote-debugging-port=0',
-    'about:blank'
-  ], { stdio: ['ignore', 'pipe', 'pipe'], detached: true });
-
-  const wsUrl = await new Promise((resolve, reject) => {
-    let stderr = '';
-    const timer = setTimeout(() => { proc.kill('SIGKILL'); reject(new Error(`Chrome timeout: ${stderr}`)); }, 12000);
-    proc.stderr.on('data', (chunk) => {
-      stderr += chunk.toString();
-      const m = stderr.match(/ws:\/\/127\.0\.0\.1:\d+\/devtools\/browser\/[^\s]+/);
-      if (m) { clearTimeout(timer); resolve(m[0]); }
-    });
-    proc.on('exit', (code) => { clearTimeout(timer); reject(new Error(`Chrome exited (${code}): ${stderr}`)); });
-  });
-
-  const cdp = new CdpClient(wsUrl);
-  await cdp.connect();
-  const { targetId } = await cdp.send('Target.createTarget', { url: 'about:blank' });
-  const { sessionId } = await cdp.send('Target.attachToTarget', { targetId, flatten: true });
-  await cdp.send('Page.enable', {}, sessionId);
-  await cdp.send('Runtime.enable', {}, sessionId);
-
-  return {
-    async setViewport(width, height) {
-      await cdp.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false }, sessionId);
-    },
-    async emulateColorScheme(scheme) {
-      await cdp.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: scheme }] }, sessionId);
-    },
-    async navigate(url) {
-      const done = cdp.waitEvent('Page.loadEventFired', sessionId, 12000);
-      await cdp.send('Page.navigate', { url }, sessionId);
-      await done;
-      await sleep(240);
-    },
-    async evalJs(expression) {
-      const res = await cdp.send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true }, sessionId);
-      if (res.exceptionDetails) {
-        const msg = res.exceptionDetails.exception ? res.exceptionDetails.exception.description : res.exceptionDetails.text;
-        throw new Error(`Page eval error: ${msg}`);
-      }
-      return res.result ? res.result.value : undefined;
-    },
-    async screenshotPng() {
-      const res = await cdp.send('Page.captureScreenshot', { format: 'png', fromSurface: true }, sessionId);
-      return Buffer.from(res.data, 'base64');
-    },
-    async close() {
-      try { await Promise.race([cdp.send('Browser.close', {}), sleep(500)]); } catch {}
-      cdp.close();
-      try { process.kill(-proc.pid, 'SIGTERM'); } catch { try { proc.kill('SIGTERM'); } catch {} }
-      await sleep(220);
-      try { process.kill(-proc.pid, 'SIGKILL'); } catch { try { proc.kill('SIGKILL'); } catch {} }
-      try { fs.rmSync(userDataDir, { recursive: true, force: true }); } catch {}
-    }
-  };
-}
-
-/* ==========================================================================
    Gate 1 — Bundle Size Gate (< 300 KB Raw & Gzip)
    ========================================================================== */
 
@@ -953,39 +743,6 @@ function runGate1BundleSize() {
 /* ==========================================================================
    Gate 2 — Static Gate (Zero Emoji, ES2017, 100% Logical CSS, Zero CDN)
    ========================================================================== */
-
-function stripJsCommentsAndStrings(src) {
-  let out = '';
-  let i = 0;
-  const n = src.length;
-  while (i < n) {
-    const ch = src[i];
-    const next = src[i + 1];
-    if (ch === '/' && next === '/') {
-      while (i < n && src[i] !== '\n') i += 1;
-    } else if (ch === '/' && next === '*') {
-      i += 2;
-      while (i < n && !(src[i] === '*' && src[i + 1] === '/')) {
-        if (src[i] === '\n') out += '\n';
-        i += 1;
-      }
-      i += 2;
-    } else if (ch === '\'' || ch === '"' || ch === '`') {
-      const q = ch;
-      out += ' ';
-      i += 1;
-      while (i < n && src[i] !== q) {
-        if (src[i] === '\\') i += 2;
-        else { if (src[i] === '\n') out += '\n'; i += 1; }
-      }
-      i += 1;
-    } else {
-      out += ch;
-      i += 1;
-    }
-  }
-  return out;
-}
 
 function runGate2Static() {
   const allFiles = walkFiles(PUBLIC_DIR, ['.html', '.css', '.js', '.json', '.svg']);
@@ -1069,6 +826,82 @@ function runGate2Static() {
 }
 
 /* ==========================================================================
+   Contract Vector Anti-Drift Verification (contracts/rpc-contract-vectors.json)
+   ========================================================================== */
+
+async function callRpcDirect(rpcUrl, method, params) {
+  const resp = await fetch(rpcUrl, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      jsonrpc: '2.0',
+      id: 1,
+      method,
+      params: params || {},
+      token: CAPABILITY_TOKEN,
+      locale: 'en'
+    })
+  });
+  const json = await resp.json();
+  return json.result;
+}
+
+async function verifyRouterContractVectors(srv) {
+  const savedVersion = srv.daemonState.state_version;
+  const savedShare = srv.daemonState.liquid.share_egress;
+  const savedPorts = srv.daemonState.mesh.exposed_ports.slice();
+
+  let verifiedCount = 0;
+  const check = async (method, params) => {
+    const env = await callRpcDirect(srv.rpcUrl, method, params);
+    assertMatchesContractVector(method, env);
+    verifiedCount += 1;
+    return env;
+  };
+
+  await check('isolated_proxy.list', CONTRACT_VECTORS.rpc_methods['isolated_proxy.list'].request_params);
+  await check('heal.run', Object.assign({}, CONTRACT_VECTORS.rpc_methods['heal.run'].request_params_template, { target: 'api.anthropic.com:443' }));
+  await check('mesh.status', CONTRACT_VECTORS.rpc_methods['mesh.status'].request_params);
+  await check('mesh.peers', CONTRACT_VECTORS.rpc_methods['mesh.peers'].request_params);
+  await check('mesh.expose', CONTRACT_VECTORS.rpc_methods['mesh.expose'].request_params);
+  await check('liquid.status', CONTRACT_VECTORS.rpc_methods['liquid.status'].request_params);
+  await check('liquid.route', CONTRACT_VECTORS.rpc_methods['liquid.route'].request_params);
+  await check('liquid.route', { target: '127.0.0.1', qos_class: 'ControlTunnel' });
+  await check('liquid.policy', CONTRACT_VECTORS.rpc_methods['liquid.policy'].request_params);
+
+  const taintedPolicy = await callRpcDirect(
+    srv.rpcUrl,
+    'liquid.policy',
+    CONTRACT_VECTORS.rpc_methods['liquid.policy'].taint_rejection_params
+  );
+  assert.equal(taintedPolicy.ok, false);
+  assert.equal(taintedPolicy.code, CONTRACT_VECTORS.rpc_methods['liquid.policy'].taint_expected_code);
+
+  const missingRelayPair = await callRpcDirect(srv.rpcUrl, 'pair.create', {
+    ttl_secs: 180,
+    actor_kind: 'human',
+    actor_id: 'contract-test',
+    trust: 'trusted_user'
+  });
+  assert.equal(missingRelayPair.ok, false);
+  assert.equal(missingRelayPair.code, 'INVALID_ARGUMENT');
+
+  const pairCreated = await check('pair.create', CONTRACT_VECTORS.rpc_methods['pair.create'].request_params);
+  assert.ok(String(pairCreated.facts.uri).startsWith('flx://pair?'));
+  await check('pair.inspect', { uri: pairCreated.facts.uri });
+
+  // Restore clean fixture state before headless Chrome UI matrix runs
+  srv.daemonState.state_version = savedVersion;
+  srv.daemonState.liquid.share_egress = savedShare;
+  srv.daemonState.mesh.exposed_ports = savedPorts;
+
+  return {
+    schema: CONTRACT_VECTORS.$schema_version,
+    methodsVerified: verifiedCount
+  };
+}
+
+/* ==========================================================================
    Main Runner
    ========================================================================== */
 
@@ -1079,8 +912,9 @@ async function main() {
   try {
     const g1 = runGate1BundleSize();
     const g2 = runGate2Static();
+    const contractCheck = await verifyRouterContractVectors(srv);
 
-    browser = await launchChrome();
+    browser = await launchChrome('flx-router-verify-');
     const encTok = encodeURIComponent(CAPABILITY_TOKEN);
 
     /* Gate 3 — Multi-Viewport (800x640 & 1280x800) & Multi-Language Matrix, Core Net Width >= 520px, Tri-State Atomic Theme & Language Popover */
@@ -1380,6 +1214,8 @@ async function main() {
     if (!rpcCheck.hasQrSvg) rpcFailures.push('LAN Push pure-SVG QR failed to render');
     const g4 = {
       passed: rpcFailures.length === 0,
+      contractVectorSchema: contractCheck.schema,
+      contractVectorsVerified: contractCheck.methodsVerified,
       quietRedundantFullFetches: redundantNodes + redundantLeases + redundantProxies + redundantAudit + redundantMeshStatus + redundantMeshPeers + redundantLiquidStatus,
       diagStagesVerified: rpcCheck.diagOk ? 4 : 0,
       healTruthVerified: Boolean(rpcCheck.healPendingOk && rpcCheck.healPortalOk && rpcCheck.healOk),

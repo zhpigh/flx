@@ -59,6 +59,8 @@
     },
     "g4": {
       "passed": true,
+      "contractVectorSchema": "flx-rpc-contract-v1",
+      "contractVectorsVerified": 11,
       "quietRedundantFullFetches": 0,
       "diagStagesVerified": 4,
       "healTruthVerified": true,
@@ -88,7 +90,7 @@
     },
     "g7": {
       "passed": true,
-      "totalBytes": 418668,
+      "totalBytes": 418676,
       "totalKb": 408.9,
       "screenshots": [
         {
@@ -113,7 +115,7 @@
         },
         {
           "file": "06-router-800-dark-mesh.png",
-          "bytes": 72442
+          "bytes": 72450
         }
       ]
     }
