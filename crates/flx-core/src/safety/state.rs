@@ -7,6 +7,7 @@ use tokio::sync::{oneshot, watch};
 
 use crate::config::{EffectiveTheme, Profile};
 use crate::dns::FakeIpPool;
+use crate::plane::PlaneContext;
 use crate::routing::RouteRule;
 use crate::safety::{
     Actor, AntiSelfLockoutPins, AuditEntry, PendingTransaction, Snapshot, TempRuleLease,
@@ -142,6 +143,37 @@ pub(crate) fn record_audit(
     message_key: MessageKey,
     msg_params: BTreeMap<String, String>,
 ) {
+    record_audit_with_context(
+        st,
+        stage,
+        code,
+        elapsed_ms,
+        actor,
+        reason,
+        snapshot_id,
+        before,
+        after,
+        message_key,
+        msg_params,
+        &PlaneContext::default(),
+    );
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn record_audit_with_context(
+    st: &mut ControlPlaneState,
+    stage: &str,
+    code: ResponseCode,
+    elapsed_ms: u64,
+    actor: &Actor,
+    reason: &str,
+    snapshot_id: Option<String>,
+    before: Option<String>,
+    after: Option<String>,
+    message_key: MessageKey,
+    msg_params: BTreeMap<String, String>,
+    ctx: &PlaneContext,
+) {
     let seq = st.next_seq;
     st.next_seq += 1;
     st.audit_log.push(AuditEntry {
@@ -158,6 +190,9 @@ pub(crate) fn record_audit(
         after: after.map(|s| redact_sensitive(&s)),
         message_key,
         params: msg_params,
+        client_plane: ctx.client_plane,
+        qos_class: ctx.qos_class,
+        trust: ctx.trust,
     });
 }
 

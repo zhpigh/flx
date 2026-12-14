@@ -8,6 +8,7 @@ use tokio::time::timeout;
 use crate::config::uri::split_host_port;
 use crate::config::{OutboundNode, OutboundProtocol, RoutingMode};
 use crate::dns::FakeIpPool;
+use crate::host::contains_forbidden_host_char;
 use crate::outbound::{OutboundError, TargetAddr, build_outbound};
 use crate::routing::{RouteQuery, RoutingEngine};
 
@@ -50,18 +51,23 @@ pub struct DiagnoseReport {
 
 /// Parse a diagnostic target (`https://example.com/path`, `http://127.0.0.1:8080`, or `example.com:443`).
 pub fn parse_diagnose_url(input: &str) -> Result<(String, u16), String> {
-    let trimmed = input.trim();
-    if trimmed.is_empty() {
+    if input.is_empty() {
         return Err("empty URL".to_string());
     }
-    let (default_port, rest) = if let Some(r) = trimmed.strip_prefix("https://") {
+    if contains_forbidden_host_char(input) {
+        return Err(
+            "URL contains forbidden control, whitespace, or invisible Unicode characters"
+                .to_string(),
+        );
+    }
+    let (default_port, rest) = if let Some(r) = input.strip_prefix("https://") {
         (443u16, r)
-    } else if let Some(r) = trimmed.strip_prefix("http://") {
+    } else if let Some(r) = input.strip_prefix("http://") {
         (80u16, r)
-    } else if let Some((_, r)) = trimmed.split_once("://") {
+    } else if let Some((_, r)) = input.split_once("://") {
         (443u16, r)
     } else {
-        (443u16, trimmed)
+        (443u16, input)
     };
 
     let authority = rest
@@ -130,14 +136,14 @@ pub async fn diagnose_url(
     };
 
     // Step 2: Rule resolution
-    let query = RouteQuery {
-        domain: if parsed_ip.is_none() {
+    let query = RouteQuery::new(
+        if parsed_ip.is_none() {
             Some(host.clone())
         } else {
             None
         },
-        ip: parsed_ip,
-    };
+        parsed_ip,
+    );
     let decision = ctx.engine.resolve(ctx.mode, ctx.primary_outbound, &query);
     let (_, rule_msg) = ctx.catalog.render(
         ctx.locale_pref,

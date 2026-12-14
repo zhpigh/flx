@@ -17,11 +17,42 @@
     },
     "g3": {
       "passed": true,
-      "assertionsPassed": 18
+      "assertionsPassed": 56,
+      "contractVectorSchema": "flx-rpc-contract-v1"
     },
     "g4": {
       "passed": true,
       "localesChecked": 4,
+      "wave5ExtCheck": {
+        "pendIsGreen": false,
+        "okIsGreen": true,
+        "healOverflow": false,
+        "meshOpts": 3,
+        "routedToNas": true,
+        "emptyCollapsed": true,
+        "emptyNotGreen": true
+      },
+      "wave8bExtCheck": {
+        "liquidStatusUnpacked": true,
+        "initGreen": true,
+        "initKind": "peer_single_hop_egress",
+        "initRttOk": true,
+        "failClosedOk": true,
+        "degNotGreen": true,
+        "pinKind": "pinned_bypass",
+        "fpHasPrefix": true,
+        "routingTagPresent": true,
+        "relayPresent": true,
+        "domSepTrue": true,
+        "pairMetaCanonical": true,
+        "lastEnvNoLeak": true,
+        "noTokenLeak": true,
+        "copiedOk": true,
+        "clearedAfterDismiss": true,
+        "pairOverflow": false,
+        "liteReadOnlyNotGreen": true,
+        "liteOverflow": false
+      },
       "failures": []
     },
     "g5": {
@@ -44,28 +75,32 @@
     },
     "g7": {
       "passed": true,
-      "totalBytes": 155541,
-      "totalKb": 151.9,
+      "totalBytes": 227261,
+      "totalKb": 221.9,
       "screenshots": [
         {
           "file": "01-ext-dark-zh-active-lease.png",
-          "bytes": 28893
+          "bytes": 36579
         },
         {
           "file": "02-ext-light-en-empty-lease.png",
-          "bytes": 23851
+          "bytes": 30116
         },
         {
           "file": "03-ext-dark-de-tab-router.png",
-          "bytes": 28773
+          "bytes": 41670
         },
         {
           "file": "04-ext-dark-ar-rtl-lang-popover.png",
-          "bytes": 33769
+          "bytes": 34065
         },
         {
           "file": "05-ext-dark-lite-fallback.png",
-          "bytes": 40255
+          "bytes": 45276
+        },
+        {
+          "file": "06-ext-dark-zh-mesh-popover.png",
+          "bytes": 39555
         }
       ]
     }

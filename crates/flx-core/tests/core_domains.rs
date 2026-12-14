@@ -153,10 +153,7 @@ fn routing_trie_cidrs_combinators_and_selective_invalidation() {
     let d1 = engine.resolve(
         RoutingMode::Rule,
         "us-01",
-        &RouteQuery {
-            domain: Some("us02web.zoom.us".to_string()),
-            ip: None,
-        },
+        &RouteQuery::new(Some("us02web.zoom.us".to_string()), None),
     );
     assert_eq!(d1.outbound, "direct");
     assert_eq!(d1.matched_rule, "r_video_direct");
@@ -164,20 +161,14 @@ fn routing_trie_cidrs_combinators_and_selective_invalidation() {
     let d2 = engine.resolve(
         RoutingMode::Rule,
         "us-01",
-        &RouteQuery {
-            domain: None,
-            ip: Some("fd12::1".parse::<IpAddr>().unwrap()),
-        },
+        &RouteQuery::new(None, Some("fd12::1".parse::<IpAddr>().unwrap())),
     );
     assert_eq!(d2.outbound, "direct");
 
     let d3 = engine.resolve(
         RoutingMode::Rule,
         "us-01",
-        &RouteQuery {
-            domain: Some("api.github.com".to_string()),
-            ip: None,
-        },
+        &RouteQuery::new(Some("api.github.com".to_string()), None),
     );
     assert_eq!(d3.outbound, "hk-01");
 
@@ -188,26 +179,17 @@ fn routing_trie_cidrs_combinators_and_selective_invalidation() {
     let active = vec![
         ActiveConnection {
             conn_id: "conn_zoom_call".to_string(),
-            query: RouteQuery {
-                domain: Some("us02web.zoom.us".to_string()),
-                ip: None,
-            },
+            query: RouteQuery::new(Some("us02web.zoom.us".to_string()), None),
             current_outbound: "direct".to_string(),
         },
         ActiveConnection {
             conn_id: "conn_github".to_string(),
-            query: RouteQuery {
-                domain: Some("api.github.com".to_string()),
-                ip: None,
-            },
+            query: RouteQuery::new(Some("api.github.com".to_string()), None),
             current_outbound: "hk-01".to_string(),
         },
         ActiveConnection {
             conn_id: "conn_default_web".to_string(),
-            query: RouteQuery {
-                domain: Some("example.org".to_string()),
-                ip: None,
-            },
+            query: RouteQuery::new(Some("example.org".to_string()), None),
             current_outbound: "us-01".to_string(),
         },
     ];

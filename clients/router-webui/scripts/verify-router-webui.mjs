@@ -17,128 +17,23 @@ import fs from 'node:fs';
 import path from 'node:path';
 import http from 'node:http';
 import zlib from 'node:zlib';
-import os from 'node:os';
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import {
+  CONTRACT_VECTORS,
+  assertMatchesContractVector,
+  diffPngBuffers,
+  launchChrome,
+  sleep,
+  stripJsCommentsAndStrings,
+  walkFiles
+} from '../../scripts/verify-shared.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const WEBUI_DIR = path.resolve(__dirname, '..');
 const PUBLIC_DIR = path.join(WEBUI_DIR, 'public');
 const EVIDENCE_DIR = path.join(WEBUI_DIR, 'evidence');
-
-const CHROME_CANDIDATES = [
-  process.env.CHROME_PATH,
-  '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
-  '/Applications/Chromium.app/Contents/MacOS/Chromium',
-  '/usr/bin/google-chrome',
-  '/usr/bin/chromium',
-  '/usr/bin/chromium-browser'
-].filter(Boolean);
-
-function findChrome() {
-  for (const p of CHROME_CANDIDATES) {
-    if (fs.existsSync(p)) return p;
-  }
-  throw new Error('Headless Chrome/Chromium binary not found. Set CHROME_PATH.');
-}
-
-function sleep(ms) {
-  return new Promise((resolve) => setTimeout(resolve, ms));
-}
-
-function walkFiles(dir, exts) {
-  const out = [];
-  if (!fs.existsSync(dir)) return out;
-  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
-    if (entry.name.startsWith('.') || entry.name === 'evidence') continue;
-    const full = path.join(dir, entry.name);
-    if (entry.isDirectory()) out.push(...walkFiles(full, exts));
-    else if (!exts || exts.includes(path.extname(entry.name).toLowerCase())) out.push(full);
-  }
-  return out;
-}
-
-/* ==========================================================================
-   Pure Node PNG Decoder & Pixel Diff
-   ========================================================================== */
-
-function paethPredictor(a, b, c) {
-  const p = a + b - c;
-  const pa = Math.abs(p - a);
-  const pb = Math.abs(p - b);
-  const pc = Math.abs(p - c);
-  if (pa <= pb && pa <= pc) return a;
-  if (pb <= pc) return b;
-  return c;
-}
-
-function decodePngToRgba(buf) {
-  const sig = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
-  if (!buf.subarray(0, 8).equals(sig)) throw new Error('Invalid PNG signature');
-  let offset = 8;
-  let width = 0;
-  let height = 0;
-  let colorType = 0;
-  const idatChunks = [];
-  while (offset < buf.length) {
-    const length = buf.readUInt32BE(offset);
-    const type = buf.subarray(offset + 4, offset + 8).toString('ascii');
-    const data = buf.subarray(offset + 8, offset + 8 + length);
-    offset += 12 + length;
-    if (type === 'IHDR') {
-      width = data.readUInt32BE(0);
-      height = data.readUInt32BE(4);
-      colorType = data[9];
-    } else if (type === 'IDAT') {
-      idatChunks.push(data);
-    } else if (type === 'IEND') {
-      break;
-    }
-  }
-  const bpp = colorType === 6 ? 4 : 3;
-  const stride = width * bpp;
-  const raw = zlib.inflateSync(Buffer.concat(idatChunks));
-  const recon = Buffer.alloc(height * stride);
-  let inPos = 0;
-  for (let y = 0; y < height; y += 1) {
-    const filter = raw[inPos++];
-    const rowStart = y * stride;
-    for (let x = 0; x < stride; x += 1) {
-      const byte = raw[inPos++];
-      const a = x >= bpp ? recon[rowStart + x - bpp] : 0;
-      const b = y > 0 ? recon[rowStart - stride + x] : 0;
-      const c = (x >= bpp && y > 0) ? recon[rowStart - stride + x - bpp] : 0;
-      let val = byte;
-      if (filter === 1) val = (byte + a) & 0xff;
-      else if (filter === 2) val = (byte + b) & 0xff;
-      else if (filter === 3) val = (byte + ((a + b) >> 1)) & 0xff;
-      else if (filter === 4) val = (byte + paethPredictor(a, b, c)) & 0xff;
-      recon[rowStart + x] = val;
-    }
-  }
-  return { width, height, bpp, data: recon };
-}
-
-function diffPngBuffers(bufA, bufB) {
-  const a = decodePngToRgba(bufA);
-  const b = decodePngToRgba(bufB);
-  if (a.width !== b.width || a.height !== b.height || a.bpp !== b.bpp) {
-    return { totalPixels: a.width * a.height, diffPixels: a.width * a.height, diffRatio: 1 };
-  }
-  const totalPixels = a.width * a.height;
-  let diffPixels = 0;
-  for (let i = 0; i < a.data.length; i += a.bpp) {
-    for (let k = 0; k < a.bpp; k += 1) {
-      if (a.data[i + k] !== b.data[i + k]) {
-        diffPixels += 1;
-        break;
-      }
-    }
-  }
-  return { totalPixels, diffPixels, diffRatio: totalPixels > 0 ? diffPixels / totalPixels : 0 };
-}
 
 /* ==========================================================================
    Real Local HTTP Static + Mock flx-daemon JSON-RPC 2.0 Server
@@ -200,7 +95,98 @@ function startTestServer() {
         message_key: 'audit.isolated_proxy_created',
         params: { proxy_id: 'px-10809' }
       }
-    ]
+    ],
+    mesh: {
+      network_name: 'flx-home',
+      magic_dns_suffix: 'flx-home.flx.mesh',
+      local_node_id: 'flx://peer/9f4c8a21e7b03d5512a9c4e8f067b1d3',
+      local_pubkey_fingerprint: 'sha256:9f4c8a21e7b03d55',
+      local_virtual_ip: '100.64.12.5',
+      overall_truth: 'direct_verified',
+      active_interface: 'en0',
+      suppressed_link_flickers: 2,
+      peer_count: 3,
+      exposed_ports: [
+        {
+          port: 17322,
+          allowed_peers: ['flx://peer/a1b2c3d4e5f60718'],
+          require_peer_signature: true,
+          label: 'mgo-sync'
+        }
+      ],
+      subnet_routes: [
+        {
+          cidr: '192.168.1.0/24',
+          gateway_peer_id: 'flx://peer/a1b2c3d4e5f60718',
+          metric: 10,
+          verified: true
+        }
+      ],
+      exit_node: {
+        peer_id: 'flx://peer/a1b2c3d4e5f60718',
+        allow_lan_access: true,
+        state: 'direct_verified'
+      },
+      companion_mode: {
+        enabled: true,
+        bind_loopback: '127.0.0.1:0',
+        requires_vpn_permission: false,
+        required_mobile_permissions: ['android.permission.INTERNET']
+      }
+    },
+    mesh_peers: [
+      {
+        identity: {
+          node_id: 'flx://peer/a1b2c3d4e5f60718',
+          pubkey_hex: 'a1b2c3d4e5f60718a1b2c3d4e5f60718a1b2c3d4e5f60718a1b2c3d4e5f60718',
+          pubkey_fingerprint: 'sha256:a1b2c3d4e5f60718',
+          hostname: 'studio-nas',
+          virtual_ip: '100.64.12.18'
+        },
+        endpoints: ['198.51.100.18:41641'],
+        link_truth: 'direct_verified',
+        last_rtt_ms: 14,
+        advertised_subnets: ['192.168.1.0/24']
+      },
+      {
+        identity: {
+          node_id: 'flx://peer/b4e91f02c8d73a61',
+          pubkey_hex: 'b4e91f02c8d73a61b4e91f02c8d73a61b4e91f02c8d73a61b4e91f02c8d73a61',
+          pubkey_fingerprint: 'sha256:b4e91f02c8d73a61',
+          hostname: 'tokyo-exit',
+          virtual_ip: '100.64.12.24'
+        },
+        endpoints: ['203.0.113.24:443'],
+        link_truth: 'relayed_verified',
+        last_rtt_ms: 52,
+        advertised_subnets: []
+      },
+      {
+        identity: {
+          node_id: 'flx://peer/c7d10e44a398f205',
+          pubkey_hex: 'c7d10e44a398f205c7d10e44a398f205c7d10e44a398f205c7d10e44a398f205',
+          pubkey_fingerprint: 'sha256:c7d10e44a398f205',
+          hostname: 'mobile-edge',
+          virtual_ip: '100.64.12.39'
+        },
+        endpoints: [],
+        link_truth: 'pending_verify',
+        last_rtt_ms: null,
+        advertised_subnets: []
+      }
+    ],
+    liquid: {
+      local_node_id: 'router-edge-01',
+      share_egress: 'auto',
+      paired_nodes_count: 3,
+      verified_egress_count: 2,
+      active_edges_count: 4,
+      active_route_cache_count: 5,
+      active_pins_count: 1,
+      hysteresis_holds: 2,
+      route_switches: 1,
+      end_state_truth: 'verified'
+    }
   };
 
   const MIME = {
@@ -289,9 +275,355 @@ function startTestServer() {
       daemonState.state_version += 1;
       result = makeEnv(loc, true, 'OK', 'node.select', { state_version: daemonState.state_version, committed: true }, 'audit.node_selected', { outbound: daemonState.selected_outbound }, `Selected ${daemonState.selected_outbound}.`);
     } else if (m === 'nodes.import') {
-      daemonState.nodes.push({ name: 'hk-imported-01', protocol: 'vless', server: 'hk.flx.example', port: 443, transport_options: { rtt_ms: '26' } });
+      const payload = String(p.payload || '');
+      const lower = payload.toLowerCase();
+      let format = 'share_uri';
+      if (lower.includes('[interface]')) format = 'wg_quick';
+      else if (lower.includes('[proxy]')) format = lower.includes('surge') ? 'surge_conf' : 'shadowrocket_conf';
+      else if (lower.includes('proxies:')) format = 'clash_yaml';
+
+      const legacyWarnings = [];
+      if (lower.includes('pptp')) {
+        legacyWarnings.push({
+          code: 'LEGACY_WEAK_CRYPTO',
+          node_name: 'corp-legacy-pptp',
+          protocol: 'pptp',
+          severity: 'high',
+          recommended_upgrades: ['wireguard', 'vless', 'hysteria2'],
+          detail: 'PPTP uses MS-CHAPv2/MPPE which is cryptographically broken; migrate to WireGuard, VLESS, or Hysteria2'
+        });
+        daemonState.nodes.push({ name: 'corp-legacy-pptp', protocol: 'pptp', server: 'vpn.corp.example', port: 1723, transport_options: { rtt_ms: '88' } });
+      } else {
+        daemonState.nodes.push({ name: 'hk-imported-01', protocol: 'vless', server: 'hk.flx.example', port: 443, transport_options: { rtt_ms: '26' } });
+      }
       daemonState.state_version += 1;
-      result = makeEnv(loc, true, 'OK', 'nodes.import', { state_version: daemonState.state_version, imported: 1, names: ['hk-imported-01'] }, 'audit.node_imported', { count: '1' }, loc === 'zh-Hans' ? '已导入 1 个出站节点。' : 'Imported 1 outbound node.');
+      const importedName = legacyWarnings.length > 0 ? 'corp-legacy-pptp' : 'hk-imported-01';
+      result = makeEnv(
+        loc, true, 'OK', 'nodes.import',
+        {
+          state_version: daemonState.state_version,
+          format,
+          imported: 1,
+          names: [importedName],
+          rules_imported: format === 'clash_yaml' || format === 'surge_conf' ? 3 : 0,
+          proxy_groups_imported: format === 'clash_yaml' || format === 'surge_conf' ? 1 : 0,
+          legacy_warnings: legacyWarnings
+        },
+        'audit.node_imported',
+        { count: '1' },
+        loc === 'zh-Hans' ? '已导入 1 个出站节点。' : 'Imported 1 outbound node.'
+      );
+      if (legacyWarnings.length > 0) {
+        result.diagnostic = 'LEGACY_WEAK_CRYPTO: corp-legacy-pptp (pptp) -> upgrade to wireguard/vless/hysteria2';
+      }
+    } else if (m === 'heal.run') {
+      const target = String(p.target || '').trim();
+      if (!target) {
+        result = makeEnv(loc, false, 'INVALID_ARGUMENT', 'heal.run', {}, 'err.invalid_argument', { field: 'target' }, 'Missing target');
+      } else if (target.includes('portal') || p.captive_portal_probe_addr) {
+        const report = {
+          target,
+          state: 'captive_portal_auth',
+          detected_causes: ['captive_portal_detected'],
+          winning_candidate: null,
+          winning_tier: null,
+          winning_protocol: null,
+          verified_rtt_ms: null,
+          verified_throughput_kbps: null,
+          verified_bidirectional_bytes: 0,
+          effective_mtu: null,
+          effective_mss: null,
+          captive_portal_url: 'http://portal.airport.local/login',
+          captive_portal_allowed_domain: 'portal.airport.local',
+          kill_switch_kept_armed: true,
+          attempts: []
+        };
+        result = makeEnv(
+          loc, true, 'OK', 'heal.run',
+          { state_version: daemonState.state_version, report },
+          'status.connected',
+          { version: String(daemonState.state_version) },
+          loc === 'zh-Hans' ? '检测到认证门户，请先完成登录认证（断网保护保持开启）。' : 'Captive portal detected; complete sign-in while Kill Switch remains armed.'
+        );
+      } else if (target.includes('pending')) {
+        const report = {
+          target,
+          state: 'pending_verify',
+          detected_causes: ['all_candidates_exhausted'],
+          winning_candidate: null,
+          winning_tier: null,
+          winning_protocol: null,
+          verified_rtt_ms: null,
+          verified_throughput_kbps: null,
+          verified_bidirectional_bytes: 0,
+          effective_mtu: null,
+          effective_mss: null,
+          captive_portal_url: null,
+          captive_portal_allowed_domain: null,
+          kill_switch_kept_armed: true,
+          attempts: []
+        };
+        result = makeEnv(
+          loc, true, 'OK', 'heal.run',
+          { state_version: daemonState.state_version, report },
+          'status.connected',
+          { version: String(daemonState.state_version) },
+          loc === 'zh-Hans' ? '尚未收到双向实测回执，状态保持待验证。' : 'Awaiting real bidirectional echo; status remains PendingVerify.'
+        );
+      } else {
+        const report = {
+          target,
+          state: 'healthy_verified',
+          detected_causes: ['udp_blocked', 'pmtu_blackhole'],
+          winning_candidate: 'jp-tokyo-01',
+          winning_tier: 'tcp_tls',
+          winning_protocol: 'vless',
+          verified_rtt_ms: 42,
+          verified_throughput_kbps: 18400,
+          verified_bidirectional_bytes: 256,
+          effective_mtu: 1280,
+          effective_mss: 1240,
+          captive_portal_url: null,
+          captive_portal_allowed_domain: null,
+          kill_switch_kept_armed: true,
+          attempts: [
+            {
+              candidate: 'us-sanjose-01',
+              tier: 'udp_quic',
+              protocol_label: 'hysteria2',
+              ok: false,
+              root_cause: 'udp_blocked',
+              rtt_ms: null,
+              throughput_kbps: null,
+              verified_bytes: 0,
+              detail: 'UDP/QUIC probe timed out'
+            },
+            {
+              candidate: 'jp-tokyo-01',
+              tier: 'tcp_tls',
+              protocol_label: 'vless',
+              ok: true,
+              root_cause: 'none',
+              rtt_ms: 42,
+              throughput_kbps: 18400,
+              verified_bytes: 256,
+              detail: 'TCP+TLS bidirectional echo verified (256 B)'
+            }
+          ]
+        };
+        result = makeEnv(
+          loc, true, 'OK', 'heal.run',
+          { state_version: daemonState.state_version, report },
+          'status.connected',
+          { version: String(daemonState.state_version) },
+          loc === 'zh-Hans' ? '已避开 UDP 阻断与 PMTU 黑洞，经由 jp-tokyo-01（TCP+TLS）双向实测通过（42 ms）。' : 'Bypassed UDP block and PMTU blackhole; verified bidirectional path via jp-tokyo-01 (42 ms).'
+        );
+      }
+    } else if (m === 'mesh.status') {
+      result = makeEnv(
+        loc, true, 'OK', 'mesh.status',
+        { state_version: daemonState.state_version, mesh: daemonState.mesh },
+        'status.connected',
+        { version: String(daemonState.state_version) },
+        loc === 'zh-Hans' ? '异地组网运行中，主权身份已就绪。' : 'flx-mesh status snapshot ready.'
+      );
+    } else if (m === 'mesh.peers') {
+      result = makeEnv(
+        loc, true, 'OK', 'mesh.peers',
+        { state_version: daemonState.state_version, peers: daemonState.mesh_peers },
+        'status.connected',
+        { version: String(daemonState.state_version) },
+        loc === 'zh-Hans' ? '已获取组网对等体列表。' : 'Loaded mesh peer records.'
+      );
+    } else if (m === 'mesh.expose') {
+      const HIGH_RISK = [22, 2375, 6443, 17320];
+      const port = Number(p.port);
+      const allowHighRisk = Boolean(p.allow_high_risk);
+      if (!Number.isInteger(port) || port < 1 || port > 65535) {
+        result = makeEnv(loc, false, 'INVALID_ARGUMENT', 'mesh.expose', {}, 'err.invalid_argument', { field: 'port' }, 'port must be 1..=65535');
+      } else if (HIGH_RISK.includes(port) && !allowHighRisk) {
+        result = makeEnv(
+          loc, false, 'ERR_TAINTED_ACTION', 'mesh.expose',
+          { port },
+          'err.tainted_action', { action: 'mesh.expose' },
+          loc === 'zh-Hans' ? `端口 :${port} 为默认拒绝的高危管理端口，需人工显式确认。` : `Port :${port} is a high-risk local control port denied by default by PortExposureAcl.`
+        );
+      } else {
+        const rule = {
+          port,
+          allowed_peers: Array.isArray(p.allowed_peers) ? p.allowed_peers : [],
+          require_peer_signature: true,
+          label: String(p.label || 'mesh-service')
+        };
+        daemonState.mesh.exposed_ports = daemonState.mesh.exposed_ports.filter((r) => r.port !== port);
+        daemonState.mesh.exposed_ports.push(rule);
+        daemonState.state_version += 1;
+        result = makeEnv(
+          loc, true, 'OK', 'mesh.expose',
+          { state_version: daemonState.state_version, exposed: rule },
+          'status.connected',
+          { version: String(daemonState.state_version) },
+          loc === 'zh-Hans' ? `已通过 PortExposureAcl 放行签名端口 :${port}。` : `Exposed Ed25519-authenticated port :${port} via PortExposureAcl.`
+        );
+      }
+    } else if (m === 'liquid.status') {
+      result = makeEnv(
+        loc, true, 'OK', 'liquid.status',
+        { state_version: daemonState.state_version, liquid: daemonState.liquid },
+        'status.connected',
+        { version: String(daemonState.state_version) },
+        loc === 'zh-Hans' ? '自由畅联拓扑状态已就绪。' : 'Liquid Mesh status snapshot ready.'
+      );
+    } else if (m === 'liquid.route') {
+      const target = String(p.target || '').trim();
+      const qosRaw = String(p.qos_class || 'ControlTunnel');
+      const qosAliases = CONTRACT_VECTORS.enums.QosClass.accepted_parse_aliases;
+      const qosNorm = qosAliases[qosRaw] || (CONTRACT_VECTORS.enums.QosClass.canonical_wire.includes(qosRaw) ? qosRaw : 'control_tunnel');
+      let decision;
+      if (!target) {
+        result = makeEnv(loc, false, 'INVALID_ARGUMENT', 'liquid.route', {}, 'err.invalid_argument', { field: 'target' }, 'Missing target');
+      } else if (target === '127.0.0.1' || target === 'localhost') {
+        decision = {
+          target,
+          qos_class: qosNorm,
+          selected_kind: 'pinned_bypass',
+          hops: [daemonState.liquid.local_node_id],
+          estimated_rtt_ms: 0,
+          estimated_jitter_ms: 0,
+          estimated_throughput_kbps: 0,
+          end_state_truth: 'verified',
+          reason_code: 'anti_self_lockout_pinned_bypass',
+          alternatives_considered: []
+        };
+      } else if (target.includes('degraded')) {
+        decision = {
+          target,
+          qos_class: qosNorm,
+          selected_kind: 'peer_multi_hop_cascade',
+          hops: [daemonState.liquid.local_node_id, 'tokyo-exit', 'sg-relay'],
+          estimated_rtt_ms: 190,
+          estimated_jitter_ms: 42,
+          estimated_throughput_kbps: 6400,
+          end_state_truth: 'degraded',
+          reason_code: 'degraded_fallback_cascade',
+          alternatives_considered: []
+        };
+      } else if (target.includes('unreachable')) {
+        decision = {
+          target,
+          qos_class: qosNorm,
+          selected_kind: 'unreachable',
+          hops: [],
+          estimated_rtt_ms: 0,
+          estimated_jitter_ms: 0,
+          estimated_throughput_kbps: 0,
+          end_state_truth: 'unreachable',
+          reason_code: 'no_verified_path',
+          alternatives_considered: []
+        };
+      } else {
+        decision = {
+          target,
+          qos_class: qosNorm,
+          selected_kind: 'peer_single_hop_egress',
+          hops: [daemonState.liquid.local_node_id, 'tokyo-exit'],
+          estimated_rtt_ms: 28,
+          estimated_jitter_ms: 3,
+          estimated_throughput_kbps: 88000,
+          end_state_truth: 'verified',
+          reason_code: 'best_verified_peer_egress',
+          alternatives_considered: []
+        };
+      }
+      if (decision) {
+        result = makeEnv(
+          loc, true, 'OK', 'liquid.route',
+          { state_version: daemonState.state_version, decision },
+          'status.connected',
+          { version: String(daemonState.state_version) },
+          loc === 'zh-Hans' ? `已为 ${target} 计算最优畅联路径。` : `Computed Liquid Mesh route for ${target}.`
+        );
+      }
+    } else if (m === 'liquid.policy') {
+      if (p.trust === 'untrusted_external' || p.actor_kind !== 'human') {
+        result = makeEnv(loc, false, 'UNAUTHORIZED', 'liquid.policy', {}, 'err.unauthorized', {}, 'Human approval required for share_egress');
+      } else {
+        if (p.share_egress && CONTRACT_VECTORS.enums.ShareEgressPolicy.canonical_wire.includes(p.share_egress)) {
+          daemonState.liquid.share_egress = p.share_egress;
+        }
+        daemonState.state_version += 1;
+        result = makeEnv(
+          loc, true, 'OK', 'liquid.policy',
+          { state_version: daemonState.state_version, liquid: Object.assign({}, daemonState.liquid) },
+          'status.connected',
+          { version: String(daemonState.state_version) },
+          loc === 'zh-Hans' ? `已更新共享出口策略为 ${daemonState.liquid.share_egress}。` : `Updated share_egress policy to ${daemonState.liquid.share_egress}.`
+        );
+      }
+    } else if (m === 'pair.create') {
+      if (p.trust === 'untrusted_external') {
+        result = makeEnv(loc, false, 'UNAUTHORIZED', 'pair.create', {}, 'err.unauthorized', {}, 'untrusted_external cannot mint pairing URIs');
+      } else {
+        const rawRelay = typeof p.relay_url === 'string' ? p.relay_url.trim() : '';
+        if (!rawRelay || /\s/.test(rawRelay)) {
+          result = makeEnv(loc, false, 'INVALID_ARGUMENT', 'pair.create', { field: 'relay_url' }, 'err.invalid_argument', { field: 'relay_url' }, 'missing relay_url string');
+        } else {
+          const ttlSecs = Number(p.ttl_secs || 300);
+          const exp = Math.floor(Date.now() / 1000) + ttlSecs;
+          const uri = `flx://pair?relay=${encodeURIComponent(rawRelay)}&token=ZGVtb19vbmVfdGltZV9wYWlyX3Rva2VuXzMyYnl0ZXM&pub=0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef&exp=${exp}`;
+          result = makeEnv(
+            loc, true, 'OK', 'pair.create',
+            {
+              state_version: daemonState.state_version,
+              uri,
+              relay_url: rawRelay,
+              pubkey_hex: '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef',
+              pubkey_fingerprint: 'fp:0123456789abcdef',
+              token_fingerprint_sha256: '9b4f21c8e7a03d55612a9c4e7f8810bc2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f70',
+              routing_tag: 'a1b2c3d4e5f60718',
+              expires_at: exp,
+              ttl_secs: ttlSecs,
+              zero_audit_plaintext: true,
+              auth_domain_separated: true
+            },
+            'status.connected',
+            { version: String(daemonState.state_version) },
+            loc === 'zh-Hans' ? '已生成一次性域分离配对码。' : 'Created domain-separated one-time pairing code.'
+          );
+        }
+      }
+    } else if (m === 'pair.inspect') {
+      const rawUri = String(p.uri || '');
+      let parsedOk = false;
+      let parsedRelay = 'https://relay.flx.example';
+      let parsedExp = Math.floor(Date.now() / 1000) + 300;
+      if (rawUri.startsWith('flx://pair?')) {
+        const qs = new URLSearchParams(rawUri.slice('flx://pair?'.length));
+        if (qs.get('relay') && qs.get('token') && qs.get('pub') && qs.get('exp')) {
+          parsedOk = true;
+          parsedRelay = qs.get('relay');
+          parsedExp = Number(qs.get('exp')) || parsedExp;
+        }
+      }
+      const nowSecs = Math.floor(Date.now() / 1000);
+      result = parsedOk
+        ? makeEnv(
+          loc, true, 'OK', 'pair.inspect',
+          {
+            state_version: daemonState.state_version,
+            valid: true,
+            relay_url: parsedRelay,
+            pubkey_hex: '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef',
+            pubkey_fingerprint: 'fp:0123456789abcdef',
+            token_fingerprint_sha256: '9b4f21c8e7a03d55612a9c4e7f8810bc2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f70',
+            routing_tag: 'a1b2c3d4e5f60718',
+            expires_at: parsedExp,
+            expires_in_secs: Math.max(0, parsedExp - nowSecs),
+            auth_domain_separated: true
+          },
+          'status.connected', {}, 'Valid pairing URI.'
+        )
+        : makeEnv(loc, false, 'INVALID_ARGUMENT', 'pair.inspect', {}, 'err.invalid_argument', { field: 'uri' }, 'Invalid pairing URI');
     } else if (m === 'diagnose') {
       const target = p.url || 'https://api.anthropic.com';
       let host = 'api.anthropic.com';
@@ -376,130 +708,6 @@ function startTestServer() {
 }
 
 /* ==========================================================================
-   Headless Chrome CDP Client
-   ========================================================================== */
-
-class CdpClient {
-  constructor(wsUrl) {
-    this.wsUrl = wsUrl;
-    this.nextId = 1;
-    this.pending = new Map();
-    this.eventWaiters = [];
-  }
-  connect() {
-    return new Promise((resolve, reject) => {
-      this.ws = new WebSocket(this.wsUrl);
-      this.ws.addEventListener('open', () => resolve());
-      this.ws.addEventListener('error', (err) => reject(err));
-      this.ws.addEventListener('message', (ev) => {
-        const msg = JSON.parse(String(ev.data));
-        if (msg.id && this.pending.has(msg.id)) {
-          const { resolve: res, reject: rej } = this.pending.get(msg.id);
-          this.pending.delete(msg.id);
-          if (msg.error) rej(new Error(`CDP error ${msg.error.code}: ${msg.error.message}`));
-          else res(msg.result);
-        } else if (msg.method) {
-          for (let i = this.eventWaiters.length - 1; i >= 0; i -= 1) {
-            const w = this.eventWaiters[i];
-            if (w.method === msg.method && (!w.sessionId || w.sessionId === msg.sessionId)) {
-              this.eventWaiters.splice(i, 1);
-              w.resolve(msg.params);
-            }
-          }
-        }
-      });
-    });
-  }
-  send(method, params = {}, sessionId = undefined) {
-    const id = this.nextId++;
-    const payload = { id, method, params };
-    if (sessionId) payload.sessionId = sessionId;
-    return new Promise((resolve, reject) => {
-      this.pending.set(id, { resolve, reject });
-      this.ws.send(JSON.stringify(payload));
-    });
-  }
-  waitEvent(method, sessionId, timeoutMs = 10000) {
-    return new Promise((resolve, reject) => {
-      const timer = setTimeout(() => reject(new Error(`CDP timeout: ${method}`)), timeoutMs);
-      this.eventWaiters.push({ method, sessionId, resolve: (params) => { clearTimeout(timer); resolve(params); } });
-    });
-  }
-  close() { if (this.ws) { try { this.ws.close(); } catch {} } }
-}
-
-async function launchChrome() {
-  const chromeBin = findChrome();
-  const userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'flx-router-verify-'));
-  const proc = spawn(chromeBin, [
-    '--headless=new',
-    '--disable-gpu',
-    '--no-first-run',
-    '--no-default-browser-check',
-    '--disable-extensions',
-    '--disable-background-networking',
-    '--disable-sync',
-    '--hide-scrollbars',
-    '--mute-audio',
-    `--user-data-dir=${userDataDir}`,
-    '--remote-debugging-port=0',
-    'about:blank'
-  ], { stdio: ['ignore', 'pipe', 'pipe'] });
-
-  const wsUrl = await new Promise((resolve, reject) => {
-    let stderr = '';
-    const timer = setTimeout(() => { proc.kill('SIGKILL'); reject(new Error(`Chrome timeout: ${stderr}`)); }, 12000);
-    proc.stderr.on('data', (chunk) => {
-      stderr += chunk.toString();
-      const m = stderr.match(/ws:\/\/127\.0\.0\.1:\d+\/devtools\/browser\/[^\s]+/);
-      if (m) { clearTimeout(timer); resolve(m[0]); }
-    });
-    proc.on('exit', (code) => { clearTimeout(timer); reject(new Error(`Chrome exited (${code}): ${stderr}`)); });
-  });
-
-  const cdp = new CdpClient(wsUrl);
-  await cdp.connect();
-  const { targetId } = await cdp.send('Target.createTarget', { url: 'about:blank' });
-  const { sessionId } = await cdp.send('Target.attachToTarget', { targetId, flatten: true });
-  await cdp.send('Page.enable', {}, sessionId);
-  await cdp.send('Runtime.enable', {}, sessionId);
-
-  return {
-    async setViewport(width, height) {
-      await cdp.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false }, sessionId);
-    },
-    async emulateColorScheme(scheme) {
-      await cdp.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: scheme }] }, sessionId);
-    },
-    async navigate(url) {
-      const done = cdp.waitEvent('Page.loadEventFired', sessionId, 12000);
-      await cdp.send('Page.navigate', { url }, sessionId);
-      await done;
-      await sleep(240);
-    },
-    async evalJs(expression) {
-      const res = await cdp.send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true }, sessionId);
-      if (res.exceptionDetails) {
-        const msg = res.exceptionDetails.exception ? res.exceptionDetails.exception.description : res.exceptionDetails.text;
-        throw new Error(`Page eval error: ${msg}`);
-      }
-      return res.result ? res.result.value : undefined;
-    },
-    async screenshotPng() {
-      const res = await cdp.send('Page.captureScreenshot', { format: 'png', fromSurface: true }, sessionId);
-      return Buffer.from(res.data, 'base64');
-    },
-    async close() {
-      cdp.close();
-      proc.kill('SIGTERM');
-      await sleep(180);
-      if (!proc.killed) proc.kill('SIGKILL');
-      try { fs.rmSync(userDataDir, { recursive: true, force: true }); } catch {}
-    }
-  };
-}
-
-/* ==========================================================================
    Gate 1 — Bundle Size Gate (< 300 KB Raw & Gzip)
    ========================================================================== */
 
@@ -519,14 +727,15 @@ function runGate1BundleSize() {
       gzipBytes: gz.length
     });
   }
-  const passed = totalRaw < 300 * 1024 && totalGzip < 300 * 1024;
+  const passed = totalRaw < 300 * 1024 && totalGzip < 80 * 1024;
   return {
     passed,
     totalRawBytes: totalRaw,
     totalRawKb: Number((totalRaw / 1024).toFixed(2)),
     totalGzipBytes: totalGzip,
     totalGzipKb: Number((totalGzip / 1024).toFixed(2)),
-    limitKb: 300,
+    limitRawKb: 300,
+    limitGzipKb: 80,
     breakdown
   };
 }
@@ -534,39 +743,6 @@ function runGate1BundleSize() {
 /* ==========================================================================
    Gate 2 — Static Gate (Zero Emoji, ES2017, 100% Logical CSS, Zero CDN)
    ========================================================================== */
-
-function stripJsCommentsAndStrings(src) {
-  let out = '';
-  let i = 0;
-  const n = src.length;
-  while (i < n) {
-    const ch = src[i];
-    const next = src[i + 1];
-    if (ch === '/' && next === '/') {
-      while (i < n && src[i] !== '\n') i += 1;
-    } else if (ch === '/' && next === '*') {
-      i += 2;
-      while (i < n && !(src[i] === '*' && src[i + 1] === '/')) {
-        if (src[i] === '\n') out += '\n';
-        i += 1;
-      }
-      i += 2;
-    } else if (ch === '\'' || ch === '"' || ch === '`') {
-      const q = ch;
-      out += ' ';
-      i += 1;
-      while (i < n && src[i] !== q) {
-        if (src[i] === '\\') i += 2;
-        else { if (src[i] === '\n') out += '\n'; i += 1; }
-      }
-      i += 1;
-    } else {
-      out += ch;
-      i += 1;
-    }
-  }
-  return out;
-}
 
 function runGate2Static() {
   const allFiles = walkFiles(PUBLIC_DIR, ['.html', '.css', '.js', '.json', '.svg']);
@@ -596,6 +772,9 @@ function runGate2Static() {
       if (lines[i].includes('??') || lines[i].includes('?.')) {
         jsViolations.push({ file: path.relative(WEBUI_DIR, file), line: i + 1, snippet: lines[i].trim() });
       }
+    }
+    if (/\.replace\([^)]*\)\s*\.replace\(/m.test(stripped)) {
+      jsViolations.push({ file: path.relative(WEBUI_DIR, file), line: 1, snippet: 'L-013 chained .replace() forbidden' });
     }
   }
   const inlineScriptRe = /<script\b(?![^>]*\bsrc\s*=)[^>]*>([\s\S]*?)<\/script>/gi;
@@ -647,6 +826,82 @@ function runGate2Static() {
 }
 
 /* ==========================================================================
+   Contract Vector Anti-Drift Verification (contracts/rpc-contract-vectors.json)
+   ========================================================================== */
+
+async function callRpcDirect(rpcUrl, method, params) {
+  const resp = await fetch(rpcUrl, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      jsonrpc: '2.0',
+      id: 1,
+      method,
+      params: params || {},
+      token: CAPABILITY_TOKEN,
+      locale: 'en'
+    })
+  });
+  const json = await resp.json();
+  return json.result;
+}
+
+async function verifyRouterContractVectors(srv) {
+  const savedVersion = srv.daemonState.state_version;
+  const savedShare = srv.daemonState.liquid.share_egress;
+  const savedPorts = srv.daemonState.mesh.exposed_ports.slice();
+
+  let verifiedCount = 0;
+  const check = async (method, params) => {
+    const env = await callRpcDirect(srv.rpcUrl, method, params);
+    assertMatchesContractVector(method, env);
+    verifiedCount += 1;
+    return env;
+  };
+
+  await check('isolated_proxy.list', CONTRACT_VECTORS.rpc_methods['isolated_proxy.list'].request_params);
+  await check('heal.run', Object.assign({}, CONTRACT_VECTORS.rpc_methods['heal.run'].request_params_template, { target: 'api.anthropic.com:443' }));
+  await check('mesh.status', CONTRACT_VECTORS.rpc_methods['mesh.status'].request_params);
+  await check('mesh.peers', CONTRACT_VECTORS.rpc_methods['mesh.peers'].request_params);
+  await check('mesh.expose', CONTRACT_VECTORS.rpc_methods['mesh.expose'].request_params);
+  await check('liquid.status', CONTRACT_VECTORS.rpc_methods['liquid.status'].request_params);
+  await check('liquid.route', CONTRACT_VECTORS.rpc_methods['liquid.route'].request_params);
+  await check('liquid.route', { target: '127.0.0.1', qos_class: 'ControlTunnel' });
+  await check('liquid.policy', CONTRACT_VECTORS.rpc_methods['liquid.policy'].request_params);
+
+  const taintedPolicy = await callRpcDirect(
+    srv.rpcUrl,
+    'liquid.policy',
+    CONTRACT_VECTORS.rpc_methods['liquid.policy'].taint_rejection_params
+  );
+  assert.equal(taintedPolicy.ok, false);
+  assert.equal(taintedPolicy.code, CONTRACT_VECTORS.rpc_methods['liquid.policy'].taint_expected_code);
+
+  const missingRelayPair = await callRpcDirect(srv.rpcUrl, 'pair.create', {
+    ttl_secs: 180,
+    actor_kind: 'human',
+    actor_id: 'contract-test',
+    trust: 'trusted_user'
+  });
+  assert.equal(missingRelayPair.ok, false);
+  assert.equal(missingRelayPair.code, 'INVALID_ARGUMENT');
+
+  const pairCreated = await check('pair.create', CONTRACT_VECTORS.rpc_methods['pair.create'].request_params);
+  assert.ok(String(pairCreated.facts.uri).startsWith('flx://pair?'));
+  await check('pair.inspect', { uri: pairCreated.facts.uri });
+
+  // Restore clean fixture state before headless Chrome UI matrix runs
+  srv.daemonState.state_version = savedVersion;
+  srv.daemonState.liquid.share_egress = savedShare;
+  srv.daemonState.mesh.exposed_ports = savedPorts;
+
+  return {
+    schema: CONTRACT_VECTORS.$schema_version,
+    methodsVerified: verifiedCount
+  };
+}
+
+/* ==========================================================================
    Main Runner
    ========================================================================== */
 
@@ -657,8 +912,9 @@ async function main() {
   try {
     const g1 = runGate1BundleSize();
     const g2 = runGate2Static();
+    const contractCheck = await verifyRouterContractVectors(srv);
 
-    browser = await launchChrome();
+    browser = await launchChrome('flx-router-verify-');
     const encTok = encodeURIComponent(CAPABILITY_TOKEN);
 
     /* Gate 3 — Multi-Viewport (800x640 & 1280x800) & Multi-Language Matrix, Core Net Width >= 520px, Tri-State Atomic Theme & Language Popover */
@@ -675,46 +931,50 @@ async function main() {
       for (const loc of locales) {
         await browser.emulateColorScheme('dark');
         await browser.navigate(`${srv.baseUrl}/?lang=${loc}&theme=dark&token=${encTok}`);
-        const metrics = await browser.evalJs(`(() => {
-          const doc = document.documentElement;
-          const body = document.body;
-          const core = document.getElementById('flx-router-core');
-          const nav = document.querySelector('.router-nav');
-          const selects = document.querySelectorAll('select').length;
-          const techEls = Array.from(document.querySelectorAll('[data-tech-field="1"]'));
-          const badTech = [];
-          for (const el of techEls) {
-            const st = getComputedStyle(el);
-            if (st.display === 'none' || el.offsetParent === null) continue;
-            if (el.getAttribute('dir') !== 'ltr' || st.unicodeBidi !== 'isolate') {
-              badTech.push({ text: el.textContent, dir: el.getAttribute('dir'), bidi: st.unicodeBidi });
+        for (const tabId of ['overview', 'mesh', 'route']) {
+          await browser.evalJs(`window.__FLX_ROUTER_TEST_API__.setTab('${tabId}')`);
+          await sleep(40);
+          const metrics = await browser.evalJs(`(() => {
+            const doc = document.documentElement;
+            const body = document.body;
+            const core = document.getElementById('flx-router-core');
+            const nav = document.querySelector('.router-nav');
+            const selects = document.querySelectorAll('select').length;
+            const techEls = Array.from(document.querySelectorAll('[data-tech-field="1"]'));
+            const badTech = [];
+            for (const el of techEls) {
+              const st = getComputedStyle(el);
+              if (st.display === 'none' || el.offsetParent === null) continue;
+              if (el.getAttribute('dir') !== 'ltr' || st.unicodeBidi !== 'isolate') {
+                badTech.push({ text: el.textContent, dir: el.getAttribute('dir'), bidi: st.unicodeBidi });
+              }
             }
-          }
-          return {
-            scrollWidth: doc.scrollWidth,
-            clientWidth: doc.clientWidth,
-            bodyScrollWidth: body.scrollWidth,
-            dir: doc.dir,
-            coreWidth: core ? core.getBoundingClientRect().width : 0,
-            navHeight: nav ? nav.getBoundingClientRect().height : 0,
-            selects,
-            badTech
-          };
-        })()`);
+            return {
+              scrollWidth: doc.scrollWidth,
+              clientWidth: doc.clientWidth,
+              bodyScrollWidth: body.scrollWidth,
+              dir: doc.dir,
+              coreWidth: core ? core.getBoundingClientRect().width : 0,
+              navHeight: nav ? nav.getBoundingClientRect().height : 0,
+              selects,
+              badTech
+            };
+          })()`);
 
-        if (metrics.scrollWidth !== metrics.clientWidth || metrics.bodyScrollWidth > metrics.clientWidth) {
-          layoutFailures.push(`Overflow in ${vp.label}/${loc}: ${JSON.stringify(metrics)}`);
-        }
-        const expectedDir = loc === 'ar' ? 'rtl' : 'ltr';
-        if (metrics.dir !== expectedDir) layoutFailures.push(`Dir mismatch in ${vp.label}/${loc}: ${metrics.dir}`);
-        if (metrics.selects !== 0) layoutFailures.push(`Native select found in ${vp.label}/${loc}`);
-        if (loc === 'ar' && metrics.badTech.length > 0) {
-          layoutFailures.push(`RTL tech isolation failed in ${vp.label}/ar: ${JSON.stringify(metrics.badTech)}`);
-        }
-        if (vp.width === 800) {
-          minCoreWidthAt800 = Math.min(minCoreWidthAt800, metrics.coreWidth);
-          if (metrics.coreWidth < 520) layoutFailures.push(`800px core net width < 520px in ${loc}: ${metrics.coreWidth}`);
-          if (metrics.navHeight > 52) layoutFailures.push(`800px top nav height > 52px in ${loc}: ${metrics.navHeight}`);
+          if (metrics.scrollWidth !== metrics.clientWidth || metrics.bodyScrollWidth > metrics.clientWidth) {
+            layoutFailures.push(`Overflow in ${vp.label}/${loc}/${tabId}: ${JSON.stringify(metrics)}`);
+          }
+          const expectedDir = loc === 'ar' ? 'rtl' : 'ltr';
+          if (metrics.dir !== expectedDir) layoutFailures.push(`Dir mismatch in ${vp.label}/${loc}/${tabId}: ${metrics.dir}`);
+          if (metrics.selects !== 0) layoutFailures.push(`Native select found in ${vp.label}/${loc}/${tabId}`);
+          if (loc === 'ar' && metrics.badTech.length > 0) {
+            layoutFailures.push(`RTL tech isolation failed in ${vp.label}/ar/${tabId}: ${JSON.stringify(metrics.badTech)}`);
+          }
+          if (vp.width === 800) {
+            minCoreWidthAt800 = Math.min(minCoreWidthAt800, metrics.coreWidth);
+            if (metrics.coreWidth < 520) layoutFailures.push(`800px core net width < 520px in ${loc}/${tabId}: ${metrics.coreWidth}`);
+            if (metrics.navHeight > 52) layoutFailures.push(`800px top nav height > 52px in ${loc}/${tabId}: ${metrics.navHeight}`);
+          }
         }
       }
     }
@@ -824,7 +1084,7 @@ async function main() {
       failures: layoutFailures
     };
 
-    /* Gate 4 — Live JSON-RPC Operations & Monotonic state_version Quiet-Period Zero-Redundant-Fetch Gate */
+    /* Gate 4 — Live JSON-RPC Operations (Wave 5 heal/mesh/import), Monotonic state_version & End-State Truth Gate */
     await browser.emulateColorScheme('dark');
     await browser.navigate(`${srv.baseUrl}/?lang=en&theme=dark&token=${encTok}`);
     const rpcCheck = await browser.evalJs(`(async () => {
@@ -834,13 +1094,97 @@ async function main() {
       await window.__FLX_ROUTER_TEST_API__.syncIncremental(false);
       const afterQuiet = window.__FLX_ROUTER_TEST_API__.getRpcCallCounts();
 
+      window.__FLX_ROUTER_TEST_API__.setTab('route');
       const diagEnv = await window.__FLX_ROUTER_TEST_API__.runDiagnose('https://api.anthropic.com/v1/messages');
+
+      /* End-State Truth Check 1: PendingVerify MUST NOT turn green */
+      const healPendingEnv = await window.__FLX_ROUTER_TEST_API__.runHeal('pending.example.com:443');
+      const pendingBadge = document.querySelector('[data-role="heal-truth-badge"]');
+      const pendingIsGreen = pendingBadge ? (pendingBadge.classList.contains('pill-success') || pendingBadge.getAttribute('data-truth-green') === 'true') : true;
+
+      /* End-State Truth Check 2: CaptivePortalAuth MUST NOT turn green and shows portal notice */
+      const healPortalEnv = await window.__FLX_ROUTER_TEST_API__.runHeal('portal.airport.local:80');
+      const portalBadge = document.querySelector('[data-role="heal-truth-badge"]');
+      const portalIsGreen = portalBadge ? (portalBadge.classList.contains('pill-success') || portalBadge.getAttribute('data-truth-green') === 'true') : true;
+      const hasPortalNotice = Boolean(document.querySelector('[data-role="captive-portal-notice"]'));
+
+      /* End-State Truth Check 3: HealthyVerified turns green after bidirectional echo */
+      const healOkEnv = await window.__FLX_ROUTER_TEST_API__.runHeal('api.anthropic.com:443');
+      const okBadge = document.querySelector('[data-role="heal-truth-badge"]');
+      const okIsGreen = okBadge ? (okBadge.classList.contains('pill-success') && okBadge.getAttribute('data-truth-green') === 'true') : false;
+      const healAttemptCount = document.querySelectorAll('[data-role="heal-attempt"]').length;
+
+      /* Mesh View + End-State Truth + Default-Deny PortExposureAcl */
+      window.__FLX_ROUTER_TEST_API__.setTab('mesh');
+      const meshRes = await window.__FLX_ROUTER_TEST_API__.refreshMesh();
+      const pendingPeerBadge = document.querySelector('[data-peer-truth="pending_verify"]');
+      const pendingPeerIsGreen = pendingPeerBadge ? (pendingPeerBadge.classList.contains('pill-success') || pendingPeerBadge.getAttribute('data-truth-green') === 'true') : true;
+      const directPeerBadge = document.querySelector('[data-peer-truth="direct_verified"]');
+      const directPeerIsGreen = directPeerBadge ? (directPeerBadge.classList.contains('pill-success') && directPeerBadge.getAttribute('data-truth-green') === 'true') : false;
+
+      const highRiskDeniedEnv = await window.__FLX_ROUTER_TEST_API__.exposeMeshPort(17320, [], 'admin-ui', false);
+      const safePortOkEnv = await window.__FLX_ROUTER_TEST_API__.exposeMeshPort(17323, ['flx://peer/a1b2c3d4e5f60718'], 'mgo-relay', false);
+
+      /* Wave 8B Liquid Mesh Route Probe (End-State Truth + pinned_bypass), Policy & One-Click flx://pair */
+      const lqDegradedEnv = await window.__FLX_ROUTER_TEST_API__.runLiquidRoute('degraded.example', 'ControlTunnel');
+      const lqDegBadge = document.querySelector('[data-role="liquid-truth-badge"]');
+      const lqDegIsGreen = lqDegBadge ? (lqDegBadge.classList.contains('pill-success') || lqDegBadge.getAttribute('data-truth-green') === 'true') : true;
+
+      const lqUnreachEnv = await window.__FLX_ROUTER_TEST_API__.runLiquidRoute('unreachable.example', 'ControlTunnel');
+      const lqUnrBadge = document.querySelector('[data-role="liquid-truth-badge"]');
+      const lqUnrIsGreen = lqUnrBadge ? (lqUnrBadge.classList.contains('pill-success') || lqUnrBadge.getAttribute('data-truth-green') === 'true') : true;
+
+      const lqBypassEnv = await window.__FLX_ROUTER_TEST_API__.runLiquidRoute('127.0.0.1', 'ControlTunnel');
+      const lqBypassKind = (document.querySelector('[data-role="liquid-selected-kind"]') || {}).getAttribute ? document.querySelector('[data-role="liquid-selected-kind"]').getAttribute('data-kind') : '';
+
+      const lqGhEnv = await window.__FLX_ROUTER_TEST_API__.runLiquidRoute('github.com', 'ControlTunnel');
+      const lqGhBadge = document.querySelector('[data-role="liquid-truth-badge"]');
+      const lqGhIsGreen = lqGhBadge ? (lqGhBadge.classList.contains('pill-success') && lqGhBadge.getAttribute('data-truth-green') === 'true') : false;
+
+      const lqPolEnv = await window.__FLX_ROUTER_TEST_API__.setShareEgress('always');
+      const pairEnv = await window.__FLX_ROUTER_TEST_API__.createPairCode('https://relay.flx.example', 180);
+      const pairCard = document.querySelector('[data-role="pair-active-card"]');
+      const pairHasQr = Boolean(pairCard && pairCard.querySelector('.flx-qr-svg path'));
+      const pairHasFp = Boolean(pairCard && pairCard.textContent.includes('fp:9b4f21c8e7a03d55'));
+      const pairPlaintextInDom = Boolean(pairCard && (pairCard.innerHTML.includes('token=') || pairCard.innerHTML.includes('flx://pair?')));
+      const pairPlaintextInStorage = JSON.stringify(localStorage).includes('flx://pair?') || JSON.stringify(localStorage).includes('token=');
+      const routerStateAfterPair = window.__FLX_ROUTER_TEST_API__.getState();
+      const routerLastEnvDump = JSON.stringify(routerStateAfterPair.lastEnvelope || {});
+      const routerStateDump = JSON.stringify(routerStateAfterPair);
+      const pairLastEnvNoLeak = !routerLastEnvDump.includes('flx://pair?')
+        && !routerLastEnvDump.includes('token=')
+        && !routerStateDump.includes('flx://pair?')
+        && !routerStateDump.includes('token=');
+      window.__FLX_ROUTER_TEST_API__.dismissPairCode();
+      const routerStateAfterDismiss = window.__FLX_ROUTER_TEST_API__.getState();
+      const routerDismissDump = JSON.stringify(routerStateAfterDismiss.lastEnvelope || {});
+      const pairDismissClean = routerStateAfterDismiss.pairMeta === null
+        && !document.querySelector('[data-role="pair-active-card"]')
+        && !routerDismissDump.includes('flx://pair?')
+        && !routerDismissDump.includes('token=');
+
+      /* Universal Format Import + Legacy Weak Crypto Amber Warning */
+      window.__FLX_ROUTER_TEST_API__.setTab('nodes');
+      document.querySelector('[data-action="toggle-import"]').click();
+      const legacyImportEnv = await window.__FLX_ROUTER_TEST_API__.importNodes('[Proxy]\\ncorp-legacy-pptp = pptp, vpn.corp.example, 1723');
+      const hasLegacyWarn = Boolean(document.querySelector('[data-role="legacy-crypto-warning"]'));
+
       window.__FLX_ROUTER_TEST_API__.setTab('lan');
       const hasQrSvg = Boolean(document.querySelector('.flx-qr-svg path'));
       return {
         before,
         afterQuiet,
         diagOk: diagEnv && diagEnv.ok && diagEnv.facts && diagEnv.facts.steps && diagEnv.facts.steps.length === 4,
+        healPendingOk: healPendingEnv && healPendingEnv.ok && healPendingEnv.facts.report.state === 'pending_verify' && !pendingIsGreen,
+        healPortalOk: healPortalEnv && healPortalEnv.ok && healPortalEnv.facts.report.state === 'captive_portal_auth' && !portalIsGreen && hasPortalNotice,
+        healOk: healOkEnv && healOkEnv.ok && healOkEnv.facts.report.state === 'healthy_verified' && okIsGreen && healAttemptCount === 2,
+        meshTruthOk: meshRes && meshRes.statusEnv.ok && meshRes.peersEnv.ok && !pendingPeerIsGreen && directPeerIsGreen,
+        aclHighRiskDenied: highRiskDeniedEnv && !highRiskDeniedEnv.ok && highRiskDeniedEnv.code === 'ERR_TAINTED_ACTION',
+        aclSafePortOk: safePortOkEnv && safePortOkEnv.ok && safePortOkEnv.facts.exposed && safePortOkEnv.facts.exposed.port === 17323,
+        liquidTruthOk: lqDegradedEnv.ok && !lqDegIsGreen && lqUnreachEnv.ok && !lqUnrIsGreen && lqBypassEnv.ok && lqBypassKind === 'pinned_bypass' && lqGhEnv.ok && lqGhIsGreen,
+        liquidPolicyOk: lqPolEnv && lqPolEnv.ok && lqPolEnv.facts && lqPolEnv.facts.liquid && lqPolEnv.facts.liquid.share_egress === 'always',
+        pairZeroLeakOk: pairEnv && pairEnv.ok && pairHasQr && pairHasFp && !pairPlaintextInDom && !pairPlaintextInStorage && pairLastEnvNoLeak && pairDismissClean,
+        legacyImportWarnOk: legacyImportEnv && legacyImportEnv.ok && Array.isArray(legacyImportEnv.facts.legacy_warnings) && legacyImportEnv.facts.legacy_warnings.length > 0 && hasLegacyWarn,
         hasQrSvg
       };
     })()`);
@@ -849,16 +1193,35 @@ async function main() {
     const redundantLeases = (rpcCheck.afterQuiet['lease.list'] || 0) - (rpcCheck.before['lease.list'] || 0);
     const redundantProxies = (rpcCheck.afterQuiet['isolated_proxy.list'] || 0) - (rpcCheck.before['isolated_proxy.list'] || 0);
     const redundantAudit = (rpcCheck.afterQuiet['audit.list'] || 0) - (rpcCheck.before['audit.list'] || 0);
+    const redundantMeshStatus = (rpcCheck.afterQuiet['mesh.status'] || 0) - (rpcCheck.before['mesh.status'] || 0);
+    const redundantMeshPeers = (rpcCheck.afterQuiet['mesh.peers'] || 0) - (rpcCheck.before['mesh.peers'] || 0);
+    const redundantLiquidStatus = (rpcCheck.afterQuiet['liquid.status'] || 0) - (rpcCheck.before['liquid.status'] || 0);
     const rpcFailures = [];
-    if (redundantNodes !== 0 || redundantLeases !== 0 || redundantProxies !== 0 || redundantAudit !== 0) {
-      rpcFailures.push(`Redundant full fetches during quiet state_version polling: nodes=${redundantNodes}, leases=${redundantLeases}, proxies=${redundantProxies}, audit=${redundantAudit}`);
+    if (redundantNodes !== 0 || redundantLeases !== 0 || redundantProxies !== 0 || redundantAudit !== 0 || redundantMeshStatus !== 0 || redundantMeshPeers !== 0 || redundantLiquidStatus !== 0) {
+      rpcFailures.push(`Redundant full fetches during quiet state_version polling: nodes=${redundantNodes}, leases=${redundantLeases}, proxies=${redundantProxies}, audit=${redundantAudit}, meshStatus=${redundantMeshStatus}, meshPeers=${redundantMeshPeers}, liquidStatus=${redundantLiquidStatus}`);
     }
     if (!rpcCheck.diagOk) rpcFailures.push('Single-URL diagnose RPC failed or did not return 4 stages');
+    if (!rpcCheck.healPendingOk) rpcFailures.push('End-State Truth failed: PendingVerify heal state turned green or failed');
+    if (!rpcCheck.healPortalOk) rpcFailures.push('End-State Truth failed: CaptivePortalAuth turned green or portal notice missing');
+    if (!rpcCheck.healOk) rpcFailures.push('heal.run HealthyVerified escalation ladder verification failed');
+    if (!rpcCheck.meshTruthOk) rpcFailures.push('mesh.status/mesh.peers End-State Truth failed (PendingVerify must never be green)');
+    if (!rpcCheck.aclHighRiskDenied) rpcFailures.push('PortExposureAcl failed to deny high-risk port :17320 by default');
+    if (!rpcCheck.aclSafePortOk) rpcFailures.push('PortExposureAcl failed to expose authenticated port :17323');
+    if (!rpcCheck.liquidTruthOk) rpcFailures.push('Wave 8B liquid.route End-State Truth or pinned_bypass verification failed');
+    if (!rpcCheck.liquidPolicyOk) rpcFailures.push('Wave 8B liquid.policy share_egress update failed');
+    if (!rpcCheck.pairZeroLeakOk) rpcFailures.push('Wave 8B pair.create QR/fingerprint or L-014 zero-leak check failed');
+    if (!rpcCheck.legacyImportWarnOk) rpcFailures.push('nodes.import legacy weak-crypto amber warning missing');
     if (!rpcCheck.hasQrSvg) rpcFailures.push('LAN Push pure-SVG QR failed to render');
     const g4 = {
       passed: rpcFailures.length === 0,
-      quietRedundantFullFetches: redundantNodes + redundantLeases + redundantProxies + redundantAudit,
+      contractVectorSchema: contractCheck.schema,
+      contractVectorsVerified: contractCheck.methodsVerified,
+      quietRedundantFullFetches: redundantNodes + redundantLeases + redundantProxies + redundantAudit + redundantMeshStatus + redundantMeshPeers + redundantLiquidStatus,
       diagStagesVerified: rpcCheck.diagOk ? 4 : 0,
+      healTruthVerified: Boolean(rpcCheck.healPendingOk && rpcCheck.healPortalOk && rpcCheck.healOk),
+      meshTruthAndAclVerified: Boolean(rpcCheck.meshTruthOk && rpcCheck.aclHighRiskDenied && rpcCheck.aclSafePortOk),
+      liquidAndPairVerified: Boolean(rpcCheck.liquidTruthOk && rpcCheck.liquidPolicyOk && rpcCheck.pairZeroLeakOk),
+      legacyImportWarnVerified: Boolean(rpcCheck.legacyImportWarnOk),
       lanQrRendered: rpcCheck.hasQrSvg,
       failures: rpcFailures
     };
@@ -960,9 +1323,10 @@ async function main() {
     await browser.emulateColorScheme('dark');
     await snap('01-router-800-dark-de.png', 800, 640, `${srv.baseUrl}/?lang=de&theme=dark&token=${encTok}`);
     await snap('02-router-800-light-zh-empty-lease.png', 800, 640, `${srv.baseUrl}/?lang=zh-Hans&theme=light&token=${encTok}`, `window.__FLX_ROUTER_TEST_API__.setLeases([], [])`);
-    await snap('03-router-1280-dark-en-diagnostics.png', 1280, 800, `${srv.baseUrl}/?lang=en&theme=dark&tab=route&token=${encTok}`, `window.__FLX_ROUTER_TEST_API__.runDiagnose('https://api.anthropic.com/v1/messages')`);
-    await snap('04-router-800-dark-ar-rtl-lang-popover.png', 800, 640, `${srv.baseUrl}/?lang=ar&theme=dark&token=${encTok}`, `window.__FLX_ROUTER_TEST_API__.openLanguagePopover()`);
+    await snap('03-router-1280-dark-en-diagnostics.png', 1280, 800, `${srv.baseUrl}/?lang=en&theme=dark&tab=route&token=${encTok}`, `(async () => { await window.__FLX_ROUTER_TEST_API__.runHeal('api.anthropic.com:443'); await window.__FLX_ROUTER_TEST_API__.runDiagnose('https://api.anthropic.com/v1/messages'); })()`);
+    await snap('04-router-800-dark-ar-rtl-lang-popover.png', 800, 640, `${srv.baseUrl}/?lang=ar&theme=dark&tab=mesh&token=${encTok}`, `window.__FLX_ROUTER_TEST_API__.openLanguagePopover()`);
     await snap('05-router-800-dark-lan-push.png', 800, 640, `${srv.baseUrl}/?lang=zh-Hans&theme=dark&tab=lan&token=${encTok}`);
+    await snap('06-router-800-dark-mesh.png', 800, 640, `${srv.baseUrl}/?lang=zh-Hans&theme=dark&tab=mesh&token=${encTok}`, `(async () => { await window.__FLX_ROUTER_TEST_API__.runLiquidRoute('github.com', 'ControlTunnel'); await window.__FLX_ROUTER_TEST_API__.createPairCode('https://relay.flx.example', 180); })()`);
 
     const totalEvidenceBytes = shots.reduce((s, x) => s + x.bytes, 0);
     const g7 = {
@@ -983,6 +1347,9 @@ async function main() {
   } finally {
     if (browser) await browser.close();
     srv.server.close();
+    if (typeof srv.server.closeAllConnections === 'function') {
+      srv.server.closeAllConnections();
+    }
   }
 }
 

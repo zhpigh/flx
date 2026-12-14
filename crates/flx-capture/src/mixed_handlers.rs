@@ -67,7 +67,7 @@ async fn resolve_outbound(
         }
     }
 
-    let query = RouteQuery { domain, ip };
+    let query = RouteQuery::new(domain, ip);
     if let KillSwitchDecision::Block { .. } = kill_switch.check_query(&query) {
         return None;
     }

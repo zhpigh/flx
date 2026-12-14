@@ -4,21 +4,22 @@
   "gates": {
     "g1": {
       "passed": true,
-      "totalRawBytes": 118807,
-      "totalRawKb": 116.02,
-      "totalGzipBytes": 28093,
-      "totalGzipKb": 27.43,
-      "limitKb": 300,
+      "totalRawBytes": 155693,
+      "totalRawKb": 152.04,
+      "totalGzipBytes": 40389,
+      "totalGzipKb": 39.44,
+      "limitRawKb": 300,
+      "limitGzipKb": 80,
       "breakdown": [
         {
           "file": "app.js",
-          "rawBytes": 50817,
-          "gzipBytes": 10551
+          "rawBytes": 83706,
+          "gzipBytes": 18272
         },
         {
           "file": "i18n.js",
-          "rawBytes": 28716,
-          "gzipBytes": 8012
+          "rawBytes": 29988,
+          "gzipBytes": 12072
         },
         {
           "file": "index.html",
@@ -27,18 +28,18 @@
         },
         {
           "file": "qr.js",
-          "rawBytes": 6257,
-          "gzipBytes": 2135
+          "rawBytes": 8077,
+          "gzipBytes": 2659
         },
         {
           "file": "rpc.js",
-          "rawBytes": 4100,
-          "gzipBytes": 1442
+          "rawBytes": 4435,
+          "gzipBytes": 1509
         },
         {
           "file": "styles.css",
-          "rawBytes": 26447,
-          "gzipBytes": 4922
+          "rawBytes": 27017,
+          "gzipBytes": 4846
         }
       ]
     },
@@ -58,8 +59,14 @@
     },
     "g4": {
       "passed": true,
+      "contractVectorSchema": "flx-rpc-contract-v1",
+      "contractVectorsVerified": 11,
       "quietRedundantFullFetches": 0,
       "diagStagesVerified": 4,
+      "healTruthVerified": true,
+      "meshTruthAndAclVerified": true,
+      "liquidAndPairVerified": true,
+      "legacyImportWarnVerified": true,
       "lanQrRendered": true,
       "failures": []
     },
@@ -83,28 +90,32 @@
     },
     "g7": {
       "passed": true,
-      "totalBytes": 288849,
-      "totalKb": 282.1,
+      "totalBytes": 418676,
+      "totalKb": 408.9,
       "screenshots": [
         {
           "file": "01-router-800-dark-de.png",
-          "bytes": 52924
+          "bytes": 60684
         },
         {
           "file": "02-router-800-light-zh-empty-lease.png",
-          "bytes": 50579
+          "bytes": 60417
         },
         {
           "file": "03-router-1280-dark-en-diagnostics.png",
-          "bytes": 56220
+          "bytes": 93274
         },
         {
           "file": "04-router-800-dark-ar-rtl-lang-popover.png",
-          "bytes": 69409
+          "bytes": 71562
         },
         {
           "file": "05-router-800-dark-lan-push.png",
-          "bytes": 59717
+          "bytes": 60289
+        },
+        {
+          "file": "06-router-800-dark-mesh.png",
+          "bytes": 72450
         }
       ]
     }

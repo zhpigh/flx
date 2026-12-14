@@ -14,24 +14,25 @@ final class TestUdsServer: @unchecked Sendable {
 
     private var serverFd: Int32 = -1
     private var running: Bool = false
-    private let lock = NSLock()
+    internal let lock = NSLock()
     private let queue = DispatchQueue(label: "dev.flx.tests.uds-server", attributes: .concurrent)
 
-    private var stateVersion: UInt64 = 1
-    private var mode: RoutingMode = .rule
-    private var selectedOutbound: String = "jp-tokyo-01"
-    private var theme: ThemePreference = .system
-    private var locale: String = "system"
-    private var nodes: [OutboundNode] = [
+    internal var stateVersion: UInt64 = 1
+    internal var mode: RoutingMode = .rule
+    internal var selectedOutbound: String = "jp-tokyo-01"
+    internal var theme: ThemePreference = .system
+    internal var locale: String = "system"
+    internal var nodes: [OutboundNode] = [
         OutboundNode(name: "direct", protocolName: "direct", server: "", port: 0),
         OutboundNode(name: "jp-tokyo-01", protocolName: "vless", server: "198.51.100.10", port: 443),
         OutboundNode(name: "sg-edge-02", protocolName: "hysteria2", server: "198.51.100.20", port: 8443)
     ]
-    private var leases: [TempRuleLease] = []
-    private var proxies: [IsolatedProxyInfo] = []
-    private var pendingTx: PendingTransaction?
-    private var auditEntries: [AuditEntry] = []
-    private var nextSeq: UInt64 = 1
+    internal var leases: [TempRuleLease] = []
+    internal var proxies: [IsolatedProxyInfo] = []
+    internal var pendingTx: PendingTransaction?
+    internal var auditEntries: [AuditEntry] = []
+    internal var nextSeq: UInt64 = 1
+    internal var methodCounts: [String: Int] = [:]
 
     init() throws {
         let shortId = String(UUID().uuidString.prefix(8)).lowercased()
@@ -45,6 +46,12 @@ final class TestUdsServer: @unchecked Sendable {
 
     deinit {
         stop()
+    }
+
+    func callCount(for method: String) -> Int {
+        lock.lock()
+        defer { lock.unlock() }
+        return methodCounts[method] ?? 0
     }
 
     func seedActiveAiGovernance() {
@@ -190,256 +197,7 @@ final class TestUdsServer: @unchecked Sendable {
         return data.isEmpty ? nil : data
     }
 
-    private func dispatch(_ req: RpcRequest) -> ResponseEnvelope {
-        let reqLocale = req.locale ?? "en"
-        guard req.token == validToken else {
-            return ResponseEnvelope(
-                ok: false,
-                code: .unauthorized,
-                stepId: "auth",
-                retryable: false,
-                facts: .object([:]),
-                activeLocale: reqLocale,
-                direction: .ltr,
-                messageKey: "err.unauthorized",
-                params: [:],
-                message: "Access denied because the capability token is missing or invalid.",
-                nextAction: "Check your capability token file permissions and retry.",
-                diagnostic: "invalid or expired capability token"
-            )
-        }
-
-        lock.lock()
-        defer { lock.unlock() }
-
-        switch req.method {
-        case "status":
-            return okEnvelope(
-                stepId: "status",
-                facts: encodeToJSON(makeStatusSnapshot()),
-                locale: reqLocale,
-                messageKey: "status.running",
-                params: ["mode": mode.rawValue, "outbound": selectedOutbound],
-                message: "Control plane is running in \(mode.rawValue) mode via \(selectedOutbound)."
-            )
-
-        case "nodes.list":
-            return okEnvelope(
-                stepId: "nodes.list",
-                facts: .object(["state_version": .int(Int64(stateVersion)), "nodes": encodeToJSON(nodes)]),
-                locale: reqLocale,
-                messageKey: "status.connected",
-                params: ["version": "\(stateVersion)"],
-                message: "Connected to control plane at version \(stateVersion)."
-            )
-
-        case "node.select":
-            let outbound = req.params["outbound"]?.stringValue ?? ""
-            guard nodes.contains(where: { $0.name == outbound }) else {
-                return errEnvelope(code: .notFound, stepId: "node.select", locale: reqLocale, messageKey: "err.not_found")
-            }
-            selectedOutbound = outbound
-            stateVersion += 1
-            appendAudit(stage: "node.select", code: .ok, actorId: "human:macos", reason: "node select", key: "audit.node_selected", params: ["outbound": outbound])
-            return okEnvelope(
-                stepId: "node.select",
-                facts: .object(["state_version": .int(Int64(stateVersion)), "committed": .bool(true)]),
-                locale: reqLocale,
-                messageKey: "audit.node_selected",
-                params: ["outbound": outbound],
-                message: "Selected primary outbound \(outbound)."
-            )
-
-        case "mode.set":
-            let rawMode = req.params["mode"]?.stringValue ?? ""
-            guard let nextMode = RoutingMode(rawValue: rawMode) else {
-                return errEnvelope(code: .invalidArgument, stepId: "mode.set", locale: reqLocale, messageKey: "err.invalid_argument")
-            }
-            let actorKind = req.params["actor_kind"]?.stringValue ?? "human"
-            if actorKind == "ai" {
-                let tx = PendingTransaction(
-                    txId: "tx_\(stateVersion + 1)",
-                    snapshotId: "snap_\(stateVersion)",
-                    actorId: "ai:\(req.params["actor_id"]?.stringValue ?? "agent")",
-                    reason: req.params["reason"]?.stringValue ?? "ai mode switch",
-                    deadlineMs: 10_000,
-                    proposedMode: nextMode,
-                    proposedOutbound: selectedOutbound
-                )
-                pendingTx = tx
-                stateVersion += 1
-                return ResponseEnvelope(
-                    ok: true,
-                    code: .approvalRequired,
-                    stepId: "mode.set",
-                    retryable: false,
-                    facts: .object([
-                        "state_version": .int(Int64(stateVersion)),
-                        "committed": .bool(false),
-                        "pending_tx": encodeToJSON(tx)
-                    ]),
-                    activeLocale: reqLocale,
-                    direction: .ltr,
-                    messageKey: "err.approval_required",
-                    params: ["tx_id": tx.txId, "deadline_ms": "\(tx.deadlineMs)"],
-                    message: "Change \(tx.txId) requires confirmation within \(tx.deadlineMs) ms.",
-                    nextAction: "Verify connectivity and confirm transaction \(tx.txId).",
-                    diagnostic: nil
-                )
-            }
-            mode = nextMode
-            stateVersion += 1
-            appendAudit(stage: "mode.set", code: .ok, actorId: "human:macos", reason: "mode switch", key: "audit.mode_switch_confirmed", params: ["tx_id": "human_direct", "mode": nextMode.rawValue])
-            return okEnvelope(
-                stepId: "mode.set",
-                facts: .object(["state_version": .int(Int64(stateVersion)), "committed": .bool(true)]),
-                locale: reqLocale,
-                messageKey: "audit.mode_switch_confirmed",
-                params: ["tx_id": "human_direct", "mode": nextMode.rawValue],
-                message: "Confirmed mode \(nextMode.rawValue)."
-            )
-
-        case "tx.confirm":
-            let txId = req.params["tx_id"]?.stringValue ?? ""
-            guard let tx = pendingTx, tx.txId == txId else {
-                return errEnvelope(code: .notFound, stepId: "tx.confirm", locale: reqLocale, messageKey: "err.not_found")
-            }
-            mode = tx.proposedMode
-            selectedOutbound = tx.proposedOutbound
-            pendingTx = nil
-            stateVersion += 1
-            appendAudit(stage: "tx.confirm", code: .ok, actorId: "human:macos", reason: "confirm", key: "audit.mode_switch_confirmed", params: ["tx_id": txId, "mode": mode.rawValue])
-            return okEnvelope(
-                stepId: "tx.confirm",
-                facts: .object(["state_version": .int(Int64(stateVersion)), "tx_id": .string(txId), "mode": .string(mode.rawValue), "selected_outbound": .string(selectedOutbound)]),
-                locale: reqLocale,
-                messageKey: "audit.mode_switch_confirmed",
-                params: ["tx_id": txId, "mode": mode.rawValue],
-                message: "Confirmed transaction \(txId); routing mode is now \(mode.rawValue)."
-            )
-
-        case "rollback":
-            let snapId = req.params["snapshot_id"]?.stringValue ?? pendingTx?.snapshotId ?? "snap_0"
-            pendingTx = nil
-            mode = .rule
-            stateVersion += 1
-            appendAudit(stage: "rollback", code: .rollbackTriggered, actorId: "human:macos", reason: "rollback", key: "audit.manual_rollback", params: ["snapshot_id": snapId])
-            return ResponseEnvelope(
-                ok: true,
-                code: .rollbackTriggered,
-                stepId: "rollback",
-                retryable: false,
-                facts: .object(["state_version": .int(Int64(stateVersion)), "snapshot_id": .string(snapId), "mode": .string(mode.rawValue), "selected_outbound": .string(selectedOutbound)]),
-                activeLocale: reqLocale,
-                direction: .ltr,
-                messageKey: "audit.manual_rollback",
-                params: ["snapshot_id": snapId],
-                message: "Rolled back configuration to snapshot \(snapId).",
-                nextAction: nil,
-                diagnostic: nil
-            )
-
-        case "diagnose":
-            let url = req.params["url"]?.stringValue ?? "https://api.anthropic.com"
-            let report = DiagnoseReport(
-                url: url,
-                host: "api.anthropic.com",
-                port: 443,
-                fakeIp: "198.18.0.12",
-                matchedRule: "rule.ai_api",
-                selectedOutbound: selectedOutbound,
-                outboundProtocol: "vless",
-                outcome: "HEALTHY",
-                probeOk: true,
-                latencyMs: 36,
-                steps: [
-                    DiagnoseStep(stepId: "fake_ip_map", ok: true, detail: LocalizedTriplet(key: "diag.fake_ip_map", params: ["host": "api.anthropic.com", "fake_ip": "198.18.0.12"], localized: "Mapped domain api.anthropic.com to Fake-IP 198.18.0.12.")),
-                    DiagnoseStep(stepId: "rule_match", ok: true, detail: LocalizedTriplet(key: "diag.rule_match", params: ["rule": "rule.ai_api", "outbound": selectedOutbound], localized: "Matched rule rule.ai_api directing traffic to \(selectedOutbound).")),
-                    DiagnoseStep(stepId: "outbound_select", ok: true, detail: LocalizedTriplet(key: "diag.outbound_select", params: ["outbound": selectedOutbound, "protocol": "vless"], localized: "Selected outbound \(selectedOutbound) (vless).")),
-                    DiagnoseStep(stepId: "tcp_probe", ok: true, detail: LocalizedTriplet(key: "diag.tcp_probe_ok", params: ["target": "api.anthropic.com:443", "latency_ms": "36"], localized: "Reached api.anthropic.com:443 in 36 ms."))
-                ],
-                advice: LocalizedTriplet(key: "diag.advice.direct_ok", params: ["outbound": selectedOutbound], localized: "Connection is healthy through \(selectedOutbound)."),
-                diagnostic: nil
-            )
-            return okEnvelope(
-                stepId: "diagnose",
-                facts: encodeToJSON(report),
-                locale: reqLocale,
-                messageKey: report.advice.key,
-                params: report.advice.params,
-                message: report.advice.localized
-            )
-
-        case "lease.list":
-            return okEnvelope(
-                stepId: "lease.list",
-                facts: .object(["state_version": .int(Int64(stateVersion)), "leases": encodeToJSON(leases)]),
-                locale: reqLocale,
-                messageKey: "status.connected",
-                params: ["version": "\(stateVersion)"],
-                message: "Connected to control plane at version \(stateVersion)."
-            )
-
-        case "isolated_proxy.list":
-            return okEnvelope(
-                stepId: "isolated_proxy.list",
-                facts: .object(["state_version": .int(Int64(stateVersion)), "proxies": encodeToJSON(proxies)]),
-                locale: reqLocale,
-                messageKey: "status.connected",
-                params: ["version": "\(stateVersion)"],
-                message: "Connected to control plane at version \(stateVersion)."
-            )
-
-        case "human.preempt":
-            let count = leases.count + proxies.count
-            leases.removeAll()
-            proxies.removeAll()
-            pendingTx = nil
-            stateVersion += 1
-            appendAudit(stage: "human_preemption", code: .ok, actorId: "human:owner", reason: "preempt", key: "audit.human_preemption", params: ["count": "\(count)"])
-            return okEnvelope(
-                stepId: "human.preempt",
-                facts: .object(["state_version": .int(Int64(stateVersion)), "preempted": .int(Int64(count))]),
-                locale: reqLocale,
-                messageKey: "audit.human_preemption",
-                params: ["count": "\(count)"],
-                message: "Human operator preempted \(count) active agent leases."
-            )
-
-        case "preferences.set":
-            if let t = req.params["theme"]?.stringValue, let parsed = ThemePreference(rawValue: t) {
-                theme = parsed
-            }
-            if let l = req.params["locale"]?.stringValue {
-                locale = l
-            }
-            stateVersion += 1
-            appendAudit(stage: "preferences.set", code: .ok, actorId: "human:macos", reason: "prefs", key: "audit.preferences_updated", params: ["theme": theme.rawValue, "locale": locale])
-            return okEnvelope(
-                stepId: "preferences.set",
-                facts: encodeToJSON(makeStatusSnapshot()),
-                locale: reqLocale,
-                messageKey: "audit.preferences_updated",
-                params: ["theme": theme.rawValue, "locale": locale],
-                message: "Updated preferences: theme=\(theme.rawValue), locale=\(locale)."
-            )
-
-        case "audit.list":
-            return okEnvelope(
-                stepId: "audit.list",
-                facts: .object(["state_version": .int(Int64(stateVersion)), "entries": encodeToJSON(auditEntries)]),
-                locale: reqLocale,
-                messageKey: "status.connected",
-                params: ["version": "\(stateVersion)"],
-                message: "Connected to control plane at version \(stateVersion)."
-            )
-
-        default:
-            return errEnvelope(code: .notFound, stepId: "rpc.dispatch", locale: reqLocale, messageKey: "err.not_found")
-        }
-    }
-
-    private func makeStatusSnapshot() -> StatusSnapshot {
+    internal func makeStatusSnapshot() -> StatusSnapshot {
         StatusSnapshot(
             stateVersion: stateVersion,
             mode: mode,
@@ -458,7 +216,14 @@ final class TestUdsServer: @unchecked Sendable {
         )
     }
 
-    private func appendAudit(stage: String, code: ResponseCode, actorId: String, reason: String, key: String, params: [String: String]) {
+    internal func appendAudit(
+        stage: String,
+        code: ResponseCode,
+        actorId: String,
+        reason: String,
+        key: String,
+        params: [String: String]
+    ) {
         auditEntries.append(
             AuditEntry(
                 seq: nextSeq,
@@ -479,10 +244,21 @@ final class TestUdsServer: @unchecked Sendable {
         nextSeq += 1
     }
 
-    private func okEnvelope(stepId: String, facts: JSONValue, locale: String, messageKey: String, params: [String: String], message: String) -> ResponseEnvelope {
+    internal func envelope(
+        ok: Bool = true,
+        code: ResponseCode = .ok,
+        stepId: String,
+        facts: JSONValue = .object([:]),
+        locale: String,
+        messageKey: String,
+        params: [String: String] = [:],
+        message: String? = nil,
+        nextAction: String? = nil,
+        diagnostic: String? = nil
+    ) -> ResponseEnvelope {
         ResponseEnvelope(
-            ok: true,
-            code: .ok,
+            ok: ok,
+            code: code,
             stepId: stepId,
             retryable: false,
             facts: facts,
@@ -490,30 +266,13 @@ final class TestUdsServer: @unchecked Sendable {
             direction: .ltr,
             messageKey: messageKey,
             params: params,
-            message: message,
-            nextAction: nil,
-            diagnostic: nil
+            message: message ?? messageKey,
+            nextAction: nextAction,
+            diagnostic: diagnostic
         )
     }
 
-    private func errEnvelope(code: ResponseCode, stepId: String, locale: String, messageKey: String) -> ResponseEnvelope {
-        ResponseEnvelope(
-            ok: false,
-            code: code,
-            stepId: stepId,
-            retryable: false,
-            facts: .object([:]),
-            activeLocale: locale,
-            direction: .ltr,
-            messageKey: messageKey,
-            params: [:],
-            message: messageKey,
-            nextAction: nil,
-            diagnostic: nil
-        )
-    }
-
-    private func encodeToJSON<T: Encodable>(_ value: T) -> JSONValue {
+    internal func encodeToJSON<T: Encodable>(_ value: T) -> JSONValue {
         guard let data = try? JSONEncoder().encode(value),
               let decoded = try? JSONDecoder().decode(JSONValue.self, from: data) else {
             return .null

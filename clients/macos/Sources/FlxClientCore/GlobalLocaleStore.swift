@@ -212,10 +212,6 @@ public final class GlobalLocaleStore: ObservableObject {
         BCP47Resolver.interpolate(template, params: params)
     }
 
-    public static func canonicalizeBCP47(_ input: String) -> String? {
-        BCP47Resolver.canonicalize(input)
-    }
-
     private func ensureActivePacksLoaded() -> Bool {
         var foundAny = false
         for tag in fallbackChain(for: requestedLocale) {

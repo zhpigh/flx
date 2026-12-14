@@ -75,6 +75,9 @@ impl ControlPlane {
             reason: redact_sensitive(reason),
             created_at_ms: now_ms,
             expires_at_ms: now_ms.saturating_add(ttl_ms),
+            client_plane: Default::default(),
+            qos_class: None,
+            trust: Default::default(),
         };
         st.overlay_leases.push(lease.clone());
         bump_version(&mut st);

@@ -16,6 +16,7 @@
 
   var NATIVE_HOST_NAME = 'com.flx.daemon';
   var DEFAULT_RPC_URL = 'http://127.0.0.1:9099/rpc';
+  var DEFAULT_RELAY_URL = 'https://relay.flx.example';
 
   function parseEnvelope(rawResponse) {
     if (!rawResponse || typeof rawResponse !== 'object') {
@@ -271,6 +272,99 @@
       }, locale);
     }
 
+    function runHeal(target, opts, locale) {
+      var o = opts || {};
+      var p = {
+        target: target,
+        timeout_ms: typeof o.timeout_ms === 'number' ? o.timeout_ms : 1500,
+        min_throughput_kbps: typeof o.min_throughput_kbps === 'number' ? o.min_throughput_kbps : 100,
+        actor_kind: 'human',
+        actor_id: 'browser-ext',
+        reason: o.reason || 'browser extension one-click site heal'
+      };
+      if (o.captive_portal_probe_addr) p.captive_portal_probe_addr = o.captive_portal_probe_addr;
+      if (o.captive_portal_probe_host) p.captive_portal_probe_host = o.captive_portal_probe_host;
+      if (o.pmtu_probe_addr) p.pmtu_probe_addr = o.pmtu_probe_addr;
+      return call('heal.run', p, locale);
+    }
+
+    function getMeshStatus(locale) {
+      return call('mesh.status', {}, locale);
+    }
+
+    function listMeshPeers(locale) {
+      return call('mesh.peers', {}, locale);
+    }
+
+    function exposeMeshPort(port, allowedPeers, label, allowHighRisk, locale) {
+      return call('mesh.expose', {
+        port: Number(port),
+        allowed_peers: Array.isArray(allowedPeers) ? allowedPeers : [],
+        label: label || 'mesh-service',
+        allow_high_risk: Boolean(allowHighRisk),
+        actor_kind: 'human',
+        actor_id: 'browser-ext',
+        reason: 'browser extension mesh expose'
+      }, locale);
+    }
+
+    function intentConnect(target, opts, locale) {
+      var o = opts || {};
+      return call('intent.connect', Object.assign({
+        target: target,
+        ttl_secs: typeof o.ttl_secs === 'number' ? o.ttl_secs : 300,
+        actor_kind: 'human',
+        actor_id: 'browser-ext',
+        reason: o.reason || 'browser extension intent route'
+      }, o), locale);
+    }
+
+    function getLiquidStatus(locale) {
+      return call('liquid.status', {}, locale);
+    }
+
+    function probeLiquidRoute(target, qosClass, locale) {
+      var p = { target: target || 'github.com' };
+      if (qosClass) p.qos_class = qosClass;
+      return call('liquid.route', p, locale);
+    }
+
+    function setLiquidPolicy(opts, locale) {
+      var o = opts || {};
+      var p = {
+        actor_kind: 'human',
+        actor_id: 'browser-ext',
+        client_plane: 'user',
+        trust: 'trusted_user',
+        reason: o.reason || 'browser extension liquid policy'
+      };
+      if (o.share_egress) p.share_egress = o.share_egress;
+      if (o.pin_target) p.pin_target = o.pin_target;
+      if (o.pin_peer_id) p.pin_peer_id = o.pin_peer_id;
+      if (o.clear_pin_target) p.clear_pin_target = o.clear_pin_target;
+      if (typeof o.ttl_secs === 'number') p.ttl_secs = o.ttl_secs;
+      return call('liquid.policy', p, locale);
+    }
+
+    function createPairUri(relayUrl, ttlSecs, locale) {
+      var resolvedRelay = (typeof relayUrl === 'string' && relayUrl.trim())
+        ? relayUrl.trim()
+        : DEFAULT_RELAY_URL;
+      var p = {
+        relay_url: resolvedRelay,
+        ttl_secs: typeof ttlSecs === 'number' ? ttlSecs : 300,
+        actor_kind: 'human',
+        actor_id: 'browser-ext',
+        trust: 'trusted_user',
+        reason: 'browser extension one-click pair'
+      };
+      return call('pair.create', p, locale);
+    }
+
+    function inspectPairUri(uri, locale) {
+      return call('pair.inspect', { uri: uri || '' }, locale);
+    }
+
     return {
       configure: configure,
       call: call,
@@ -284,6 +378,16 @@
       humanPreempt: humanPreempt,
       setPreferences: setPreferences,
       diagnose: diagnose,
+      runHeal: runHeal,
+      getMeshStatus: getMeshStatus,
+      listMeshPeers: listMeshPeers,
+      exposeMeshPort: exposeMeshPort,
+      intentConnect: intentConnect,
+      getLiquidStatus: getLiquidStatus,
+      probeLiquidRoute: probeLiquidRoute,
+      setLiquidPolicy: setLiquidPolicy,
+      createPairUri: createPairUri,
+      inspectPairUri: inspectPairUri,
       getMode: function () { return mode; },
       getLastStateVersion: function () { return lastStateVersion; },
       getConfig: function () {
@@ -300,6 +404,7 @@
   var api = {
     NATIVE_HOST_NAME: NATIVE_HOST_NAME,
     DEFAULT_RPC_URL: DEFAULT_RPC_URL,
+    DEFAULT_RELAY_URL: DEFAULT_RELAY_URL,
     parseEnvelope: parseEnvelope,
     createRpcClient: createRpcClient
   };

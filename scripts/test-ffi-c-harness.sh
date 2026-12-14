@@ -1,0 +1,228 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Real end-to-end C11 compilation, static linking, and execution test for `flx-ffi`
+# against the authoritative C header `packaging/ffi/flx_core.h`.
+
+export CARGO_BUILD_JOBS="${CARGO_BUILD_JOBS:-2}"
+export RUST_TEST_THREADS="${RUST_TEST_THREADS:-2}"
+
+REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+cd "$REPO_ROOT"
+
+echo "=== Building libflx_ffi.a (flx-ffi --release staticlib with panic=unwind) ==="
+cargo build --release -p flx-ffi
+
+STATIC_LIB="$REPO_ROOT/target/release/libflx_ffi.a"
+if [[ ! -f "$STATIC_LIB" ]]; then
+    echo "FAIL: static library not found at $STATIC_LIB" >&2
+    exit 1
+fi
+
+CC_BIN="${CC:-}"
+if [[ -z "$CC_BIN" ]]; then
+    if command -v clang >/dev/null 2>&1; then
+        CC_BIN="clang"
+    elif command -v cc >/dev/null 2>&1; then
+        CC_BIN="cc"
+    else
+        echo "FAIL: no C11 compiler (clang/cc) found in PATH" >&2
+        exit 1
+    fi
+fi
+
+TMPDIR_HARNESS="$(mktemp -d)"
+trap 'rm -rf "${TMPDIR_HARNESS:-}"' EXIT
+
+cat > "$TMPDIR_HARNESS/ffi_harness.c" <<'C_EOF'
+#include <assert.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <unistd.h>
+
+#include "flx_core.h"
+
+typedef struct protect_probe {
+    int calls;
+    int32_t last_fd;
+    int32_t return_code;
+} protect_probe_t;
+
+static int32_t test_protect_cb(int32_t socket_fd, void *user_data) {
+    protect_probe_t *probe = (protect_probe_t *)user_data;
+    if (probe == NULL) {
+        return FLX_ERR_INVALID_ARG;
+    }
+    probe->calls += 1;
+    probe->last_fd = socket_fd;
+    return probe->return_code;
+}
+
+static void assert_contains(const char *haystack, const char *needle, const char *label) {
+    if (haystack == NULL || strstr(haystack, needle) == NULL) {
+        fprintf(stderr, "FAIL [%s]: expected substring '%s' in:\n%s\n",
+                label, needle, haystack ? haystack : "(null)");
+        exit(1);
+    }
+}
+
+int main(void) {
+    /* 1. Semantic ABI version verification */
+    uint32_t ver = flx_abi_version();
+    assert(ver == FLX_FFI_ABI_PACKED);
+    assert((ver >> 16) == FLX_FFI_ABI_MAJOR);
+
+    /* 2. Negative controls: NULL handles and malformed inputs MUST NOT crash */
+    flx_engine_destroy(NULL);
+    flx_string_free(NULL);
+    flx_json_buffer_t empty_buf = { NULL, 0, FLX_OK };
+    flx_json_buffer_free(empty_buf);
+
+    assert(flx_engine_create("not valid json") == NULL);
+    assert(flx_tunnel_set_protect_callback(NULL, test_protect_cb, NULL) == FLX_ERR_INVALID_ARG);
+    assert(flx_tunnel_start_with_fd(NULL, (flx_tun_handle_t)3, "{}") == FLX_ERR_INVALID_ARG);
+    assert(flx_tunnel_stop(NULL) == FLX_ERR_INVALID_ARG);
+
+    flx_json_buffer_t null_rpc = flx_engine_handle_rpc(NULL, "{\"method\":\"status\"}");
+    assert(null_rpc.status_code == FLX_ERR_INVALID_ARG);
+    assert(null_rpc.data != NULL);
+    assert_contains(null_rpc.data, "\"ok\":false", "null_engine_rpc");
+    flx_json_buffer_free(null_rpc);
+
+    /* 3. Create live embedded flx engine */
+    flx_engine_t *engine = flx_engine_create("{\"confirm_ms\": 5000, \"locale\": \"en\"}");
+    assert(engine != NULL);
+
+    /* Negative control: NULL request on live engine */
+    flx_json_buffer_t bad_req = flx_engine_handle_rpc(engine, NULL);
+    assert(bad_req.status_code == FLX_ERR_INVALID_ARG);
+    assert_contains(bad_req.data, "\"INVALID_ARGUMENT\"", "null_rpc_req");
+    flx_json_buffer_free(bad_req);
+
+    /* Negative control: oversized (> 1 MiB) C string rejected without unbounded scan */
+    size_t huge_len = (1024u * 1024u) + 64u;
+    char *huge = (char *)malloc(huge_len + 1u);
+    assert(huge != NULL);
+    memset(huge, 'a', huge_len);
+    huge[huge_len] = '\0';
+    assert(flx_engine_create(huge) == NULL);
+    flx_json_buffer_t huge_rpc = flx_engine_handle_rpc(engine, huge);
+    assert(huge_rpc.status_code == FLX_ERR_INVALID_ARG);
+    assert_contains(huge_rpc.data, "\"INVALID_ARGUMENT\"", "oversized_rpc_req");
+    flx_json_buffer_free(huge_rpc);
+    free(huge);
+
+    /* 4. Query `status` via JSON-RPC and verify Dual-Layer ResponseEnvelope */
+    flx_json_buffer_t st1 = flx_engine_handle_rpc(
+        engine,
+        "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"status\",\"params\":{}}"
+    );
+    assert(st1.status_code == FLX_OK);
+    assert(st1.data != NULL && st1.len == strlen(st1.data));
+    assert_contains(st1.data, "\"ok\":true", "status.ok");
+    assert_contains(st1.data, "\"code\":\"OK\"", "status.code");
+    assert_contains(st1.data, "\"active_locale\":\"en\"", "status.locale");
+    assert_contains(st1.data, "\"direction\":\"ltr\"", "status.direction");
+    assert_contains(st1.data, "\"message_key\":\"status.running\"", "status.message_key");
+    assert_contains(st1.data, "\"mode\":\"rule\"", "status.mode_rule");
+    flx_json_buffer_free(st1);
+
+    /* 5. Mutate mode via `mode.set` and verify updated `status` */
+    flx_json_buffer_t mode_res = flx_engine_handle_rpc(
+        engine,
+        "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"mode.set\","
+        "\"params\":{\"mode\":\"global\",\"actor_kind\":\"human\",\"actor_id\":\"c11-harness\"}}"
+    );
+    assert(mode_res.status_code == FLX_OK);
+    assert_contains(mode_res.data, "\"committed\":true", "mode.set.committed");
+    flx_json_buffer_free(mode_res);
+
+    flx_json_buffer_t st2 = flx_engine_handle_rpc(
+        engine,
+        "{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"status\",\"params\":{}}"
+    );
+    assert(st2.status_code == FLX_OK);
+    assert_contains(st2.data, "\"mode\":\"global\"", "status.mode_global");
+    flx_json_buffer_free(st2);
+
+    /* 6. Verify 6-tier theme persistence & UntrustedExternal taint guard over FFI RPC */
+    flx_json_buffer_t theme_res = flx_engine_handle_rpc(
+        engine,
+        "{\"jsonrpc\":\"2.0\",\"id\":4,\"method\":\"preferences.set\","
+        "\"params\":{\"theme\":\"warm-paper\",\"actor_kind\":\"human\",\"actor_id\":\"c11-harness\"}}"
+    );
+    assert(theme_res.status_code == FLX_OK);
+    assert_contains(theme_res.data, "\"theme\":\"warm-paper\"", "theme.warm-paper");
+    flx_json_buffer_free(theme_res);
+
+    flx_json_buffer_t taint_res = flx_engine_handle_rpc(
+        engine,
+        "{\"jsonrpc\":\"2.0\",\"id\":5,\"method\":\"killswitch.set\","
+        "\"params\":{\"armed\":false,\"actor_kind\":\"human\",\"trust\":\"untrusted_external\"}}"
+    );
+    assert(taint_res.status_code == FLX_ERR_UNAUTHORIZED);
+    assert_contains(taint_res.data, "\"UNAUTHORIZED\"", "taint.unauthorized");
+    flx_json_buffer_free(taint_res);
+
+    /* 7. Register protect callback + start/stop tunnel handle using real POSIX pipe fd */
+    int pipe_fds[2] = { -1, -1 };
+    assert(pipe(pipe_fds) == 0);
+
+    protect_probe_t probe = { 0, -1, FLX_OK };
+    assert(flx_tunnel_set_protect_callback(engine, test_protect_cb, &probe) == FLX_OK);
+
+    /* Negative control: negative fd rejected */
+    assert(flx_tunnel_start_with_fd(engine, (flx_tun_handle_t)-1, "{}") == FLX_ERR_INVALID_ARG);
+
+    /* Start tunnel with real fd -> invokes protect callback */
+    int32_t start_rc = flx_tunnel_start_with_fd(
+        engine,
+        (flx_tun_handle_t)pipe_fds[0],
+        "{\"fake_ip\":\"198.18.0.0/15\",\"mtu\":1400}"
+    );
+    assert(start_rc == FLX_OK);
+    assert(probe.calls == 1);
+    assert(probe.last_fd == (int32_t)pipe_fds[0]);
+
+    /* Double-start returns FLX_ERR_ALREADY_RUNNING */
+    assert(flx_tunnel_start_with_fd(engine, (flx_tun_handle_t)pipe_fds[0], "{}") == FLX_ERR_ALREADY_RUNNING);
+
+    /* Stop tunnel cleanly, second stop returns FLX_ERR_NOT_READY */
+    assert(flx_tunnel_stop(engine) == FLX_OK);
+    assert(flx_tunnel_stop(engine) == FLX_ERR_NOT_READY);
+
+    /* Clear protect callback and destroy engine */
+    assert(flx_tunnel_set_protect_callback(engine, NULL, NULL) == FLX_OK);
+    close(pipe_fds[0]);
+    close(pipe_fds[1]);
+
+    flx_engine_destroy(engine);
+    printf("PASS flx-ffi C11 real link & execution harness (ABI 0x%08x, status/mode.set/6-theme/taint/protect/tunnel/free clean)\n", ver);
+    return 0;
+}
+C_EOF
+
+LINK_FLAGS=()
+case "$(uname -s)" in
+    Darwin)
+        LINK_FLAGS=(-framework Security -framework CoreFoundation -liconv -lpthread -lm)
+        ;;
+    Linux)
+        LINK_FLAGS=(-lpthread -ldl -lm)
+        ;;
+    *)
+        LINK_FLAGS=(-lpthread -lm)
+        ;;
+esac
+
+echo "=== Compiling & linking C11 harness with $CC_BIN ==="
+"$CC_BIN" -std=c11 -Wall -Wextra -Werror \
+    -I"$REPO_ROOT/packaging/ffi" \
+    "$TMPDIR_HARNESS/ffi_harness.c" \
+    "$STATIC_LIB" \
+    "${LINK_FLAGS[@]}" \
+    -o "$TMPDIR_HARNESS/ffi_harness"
+
+echo "=== Running C11 FFI harness ==="
+"$TMPDIR_HARNESS/ffi_harness"

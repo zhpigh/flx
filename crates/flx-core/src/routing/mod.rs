@@ -5,6 +5,7 @@ use std::net::IpAddr;
 use serde::{Deserialize, Serialize};
 
 use crate::config::RoutingMode;
+use crate::plane::{ClientPlane, QosClass, TrustLevel};
 use crate::routing::trie::{DomainSuffixTrie, IpCidr};
 use crate::safety::AntiSelfLockoutPins;
 
@@ -30,10 +31,26 @@ pub struct RouteRule {
 }
 
 /// Request metadata evaluated by the compiled routing engine.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct RouteQuery {
     pub domain: Option<String>,
     pub ip: Option<IpAddr>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub client_plane: Option<ClientPlane>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub qos_class: Option<QosClass>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub trust: Option<TrustLevel>,
+}
+
+impl RouteQuery {
+    pub fn new(domain: Option<String>, ip: Option<IpAddr>) -> Self {
+        Self {
+            domain,
+            ip,
+            ..Self::default()
+        }
+    }
 }
 
 /// Decision produced by the routing engine.

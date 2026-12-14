@@ -1,34 +1,48 @@
-# flx Architecture Overview (Wave 2: Full P0 Data Plane & Capture Engine)
+# flx Architecture Overview (Wave 7: Relay+P2P Fusion, Zero-Storage Relay Hub, Anti-Replay & Lean Gates)
 
-`flx` is an Apache-2.0, clean-room Rust single-core VPN & programmable network control plane designed for both **humans** and **AI agents**.
+`flx` is an Apache-2.0, clean-room Rust single-core VPN, universal P2P mesh, self-healing transport engine, and programmable network control plane designed for both **humans** and **AI agents**.
 
-## 1. Layered Workspace Architecture (Strict 6-Crate One-Way DAG)
+## 1. Layered Workspace Architecture (Strict 9-Crate One-Way DAG)
 
 ```
-┌────────────────────────────────────────────────────────────────────┐
-│  flx-cli (single binary `flxctl` + built-in `flxctl mcp`)         │
-└───────────────────────────────┬────────────────────────────────────┘
-                                ▼
+┌──────────────────────────────────┐ ┌──────────────────────────────────┐
+│  flx-cli (`flxctl` + 14-tool MCP)│ │  flx-ffi (C11/C++ ABI staticlib  │
+│                                  │ │   & cdylib -> `flx_core.h`)      │
+└────────────────┬─────────────────┘ └─────────────────┬────────────────┘
+                 └──────────────────┬──────────────────┘
+                                    ▼
 ┌────────────────────────────────────────────────────────────────────┐
 │  flx-daemon (0600 UDS JSON-RPC 2.0 + Capability Token + Runtime)  │
-└──────────────────┬─────────────────────────┬───────────────────────┘
-                   ▼                         ▼
-┌─────────────────────────────────┐ ┌────────────────────────────────┐
-│  flx-capture (Mixed Inbound,    │ │  flx-proto (P0 Protocols,      │
-│   Selective Invalidation,       │ │   Orthogonal Transports,       │
-│   SysProxy Guard, TUN + L3      ├─►   Encrypted DNS, Compact       │
-│   Fast-Path, KillSwitch, Scene) │ │   .flxgeo, EWMA Failover)      │
-└──────────────────┬──────────────┘ └───────────────┬────────────────┘
-                   └───────────────┬────────────────┘
-                                   ▼
+└──────────────────┬─────────────────────────────────┬───────────────┘
+                   ▼                                 │
+┌───────────────────────────────────────────────┐    │
+│  flx-heal (Protocol Escalation Ladder,        │    │
+│   Captive Portal Auth, Happy Eyeballs v2,     │    │
+│   PMTU Clamp, Proxy-over-Proxy, DNS Heal)     │    │
+└──────────┬────────────────────────┬───────────┘    │
+           ▼                        ▼                ▼
+┌──────────────────────┐ ┌───────────────────────────┐
+│  flx-capture (Mixed, │ │  flx-mesh (Ed25519 ID,    │
+│   Invalidation, TUN, │ │   CGNAT, STUN/ICE/443     │
+│   SysProxy, KillSw,  │ │   Relay, QoS Anti-HoL,    │
+│   Scene Auto-Switch) │ │   PortACL, PeerDrop)      │
+└──────────┬───────────┘ └──────────────┬────────────┘
+           └─────────────┬──────────────┘
+                         ▼
 ┌────────────────────────────────────────────────────────────────────┐
-│  flx-core (Config/Import, Trie Routing, Fake-IP/Sniffing,         │
-│            Outbound/Diagnose, 4 AI Guardrails, Isolated Proxy)    │
-└───────────────────────────────┬────────────────────────────────────┘
-                                ▼
+│  flx-proto (P0 + P1/P2 Enterprise, Orthogonal Mesh Wire,          │
+│             Encrypted DNS, Compact .flxgeo, EWMA Failover)        │
+└────────────────────────────────┬───────────────────────────────────┘
+                                 ▼
 ┌────────────────────────────────────────────────────────────────────┐
-│  flx-i18n (Compiled en / zh-Hans JSON dictionaries +              │
-│            MessageKey + LocalizedMessage triple)                  │
+│  flx-core (Lossless Importers: URI/Clash/Sing-box/Surge/wg-quick/ │
+│            Legacy Warn, 6 Themes, Trie Routing, Script Sandbox,   │
+│            Five-Plane Taint Guard, 4 AI Guardrails, Future Traits)│
+└────────────────────────────────┬───────────────────────────────────┘
+                                 ▼
+┌────────────────────────────────────────────────────────────────────┐
+│  flx-i18n (200-Locale BCP-47 Registry + Embedded en/zh-Hans +     │
+│            26-Pack Hot-Loader + Dual-Layer ResponseEnvelope)       │
 └────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -36,32 +50,45 @@ Every dependency edge is statically enforced in CI by `scripts/check-architectur
 - `flx-i18n`: `[]`
 - `flx-core`: `["flx-i18n"]`
 - `flx-proto`: `["flx-core", "flx-i18n"]`
+- `flx-mesh`: `["flx-core", "flx-proto", "flx-i18n"]`
 - `flx-capture`: `["flx-core", "flx-proto", "flx-i18n"]`
-- `flx-daemon`: `["flx-core", "flx-proto", "flx-capture", "flx-i18n"]`
-- `flx-cli`: `["flx-daemon", "flx-core", "flx-proto", "flx-capture", "flx-i18n"]`
+- `flx-heal`: `["flx-core", "flx-proto", "flx-mesh", "flx-capture", "flx-i18n"]`
+- `flx-daemon`: `["flx-core", "flx-proto", "flx-mesh", "flx-capture", "flx-heal", "flx-i18n"]`
+- `flx-cli`: `["flx-daemon", "flx-core", "flx-proto", "flx-mesh", "flx-capture", "flx-heal", "flx-i18n"]`
+- `flx-ffi`: `["flx-daemon", "flx-core", "flx-proto", "flx-mesh", "flx-capture", "flx-heal", "flx-i18n"]` (no reverse dependencies allowed)
 
-## 2. `flx-proto`: Clean-Room P0 Protocol & Transport Pipeline
+## 2. Backward-Compatible Multi-Ecosystem Config Importers & Future Traits (`flx-core`)
 
-- **Orthogonal Transports (`transport/`)**: Composable `Transport` stack supporting TCP, TLS (`tokio-rustls` + `ring`, SNI/ALPN/Reality parameter model), RFC 6455 WebSocket, HTTPUpgrade, XHTTP split-stream framing, and `OutboundTransport` for arbitrary multi-hop chaining.
-- **Stream & Proxy Protocols**:
-  - **Shadowsocks AEAD** (`aes-128-gcm`, `aes-256-gcm`, `chacha20-poly1305`) & **SS2022** (`2022-blake3-aes-128-gcm`, `2022-blake3-aes-256-gcm` with `blake3` session subkey derivation, `±30s` timestamp drift guard, and salt replay cache).
-  - **Trojan over TLS** (`SHA-224(password)` hex + CRLF + SOCKS5 address framing over `tokio-rustls`).
-  - **VLESS v0 + XTLS-Vision** (UUID + Addons + TCP/UDP/Mux + response header stripping + Vision padding frames, composable over TCP/TLS/WebSocket/HTTPUpgrade/XHTTP).
-  - **QUIC Family via `quinn`**: **Hysteria2** (Brutal CC bandwidth negotiation, HTTP/3 `/auth`, `0x401` TCP streams, fragmented QUIC Datagram UDP reassembly) and **TUIC v5** (`Authenticate`, `Connect`, native QUIC Datagram `Packet`).
-  - **WireGuard + AmneziaWG** (`boringtun::noise::Tunn` Noise_IKpsk2 L3 encryption + AmneziaWG `Jc`/`Jmin`/`Jmax` junk init packets, `S1`/`S2` handshake padding, and `H1`–`H4` magic header rewriting).
-  - **VMess AEAD**, **AnyTLS** (dynamic length padding), **MASQUE** (RFC 9298 `CONNECT-UDP` / RFC 9484 `CONNECT-IP` Capsules & Datagrams), and **Multi-Hop `ChainOutbound`**.
-- **EWMA Quality Prober & Auto-Failover (`ewma.rs`)**: Real TTFB + jitter + loss sliding score with hysteresis ratio and dwell cooldown to prevent flapping while failing over immediately on consecutive failures.
-- **Encrypted DNS (`dns_client.rs`, `dns_wire.rs`) & Compact `.flxgeo` (`geo.rs`)**: Do53 (UDP/TCP), DoH, DoT, and DoQ (`quinn`), plus a `< 200 KB` compiled binary GeoIP/domain rule bundle with `O(log N)` CIDR lookup and `O(labels)` suffix trie lookup.
+- **Lossless Importers (`config/`)**: Supports Share URIs, Base64 subscriptions, Clash YAML, Sing-box JSON, **Shadowrocket & Surge `.conf`** (`[General]`, `[Proxy]`, `[Proxy Group]`, `[Rule]`), **WireGuard `wg-quick .conf`** (`[Interface]` + multiple `[Peer]`), and legacy VPN descriptors (`L2TP/IPsec`, `PPTP`, `SoftEther`) with explicit `LegacyWeakCryptoWarning` diagnostics recommending `WireGuard`/`VLESS`/`Hysteria2`.
+- **100-Year Connectivity Abstractions (`future.rs`, ADR 0005)**: `KeyExchangeSuite` (`X25519` + post-quantum `HybridX25519MlKem768`), `IntentRoute` (goal-driven AI connectivity mapped safely onto Anti-Self-Lockout + TTL + human-preemptible isolated proxies/leases), and `TransportMedium` (`IpInternet`, `QuicDatagram`, `HttpsRelay`, `LocalNearFieldMesh`, `DelayTolerantDtn`).
 
-## 3. `flx-capture`: Traffic Capture & Cross-Platform System Integration
+## 3. `flx-mesh`: Zero-Config Universal P2P Mesh Engine
 
-- **Single-Port Mixed Inbound (`mixed.rs`)**: Sniffs the first byte on `127.0.0.1:<port>` to serve HTTP `CONNECT`, plain HTTP proxy, and SOCKS5 simultaneously, integrated with `FakeIpPool`, `Sniffer`, `RoutingEngine`, and `KillSwitch`.
-- **Active Connection Tracker & Selective Connection Invalidation (`tracker.rs`)**: Tracks every active stream with its `RouteQuery`, `selected_outbound`, and cancel trigger. Mode/node/rule changes and 2PC rollbacks disconnect **only** streams whose resolved outbound changed, preserving unaffected long-lived streams.
-- **System Proxy Atomic Snapshot & Proxy Guard (`sysproxy.rs`)**: Captures pre-existing OS settings before applying proxy changes idempotently, detects and self-heals external tampering, and restores the exact original snapshot on exit.
-- **TUN, Linux `nftables` TProxy & L3 Zero-Unpack Fast-Path (`tun.rs`)**: Cross-platform `TunDevice` abstraction (`utun`, `/dev/net/tun`, `Wintun`), Linux `nftables` TProxy ruleset generator, and an `L3FastPathRouter` forwarding WireGuard/MASQUE traffic without userspace TCP/IP unpacking.
-- **Fail-Closed Kill Switch (`killswitch.rs`) & Scene Auto-Switcher (`scene.rs`)**: Blocks non-pinned traffic when tunnel health drops while always exempting Anti-Self-Lockout pinned loopback/control-plane/LLM API endpoints; automatically switches `Rule`/`Global`/`Direct` policies by Wi-Fi SSID and network interface.
+- **Sovereign Cryptographic Identity & Zero-Account CGNAT**: Ed25519 `PeerIdentity` (`flx://peer/<pubkey_hex>`), BLAKE3 deterministic `100.64.0.0/10` virtual LAN assignment, plus interoperability with Tailscale, Headscale, ZeroTier, EasyTier, NetBird, and Nebula.
+- **NAT Traversal, 443 Encrypted Relay & Debounced Roaming**: RFC 5389 STUN Binding codec/probe, UPnP/NAT-PMP/PCP descriptors, RFC 8445 IPv6-first ICE ranking, Disco probes, ChaCha20-Poly1305 encrypted 443 relay with seamless direct↔relay downgrade/upgrade, `UdpQosMonitor` anti-throttling switch, and `LinkSwitchDebouncer` preventing false SSE/WS drops during transient Wi-Fi RSSI flickers.
+- **Remote Interconnect Primitives & Anti-HoL QoS**: `SubnetRouterTable`, `ExitNodeConfig`, `ServeFunnelRule`, default-deny `PortExposureAcl` (blocking high-risk `:17320` by default) with Ed25519-verified `(peer_node_id, peer_pubkey_fingerprint)` passthrough (`:17322`), `PeerDrop` encrypted chunked file transfer with SHA-256 & backpressure, `QosPacketScheduler` (preemptive `ControlTunnel` + bounded drop-oldest `RealtimeAv`), and loopback-only `MobileCompanionConfig`.
 
-## 4. Local Security Control Plane (`flx-daemon`) & Human/AI Interface (`flx-cli`)
+## 4. `flx-heal`: One-Click Self-Healing Connectivity Engine
 
-- `flx-daemon` exposes JSON-RPC 2.0 over a `0600` Unix Domain Socket protected by capability token auth, optionally hosts the live Mixed inbound with automatic selective invalidation on `state_version` changes (including Dead-Man's Switch auto-rollback), and provides `protocols.list`, `ewma.status`/`ewma.probe`, `inbound.status`, `killswitch.status`/`killswitch.set`, and `scene.status`/`scene.evaluate` RPCs.
-- `flxctl` preserves fast synchronous offline cold-start (`--version`, `status --offline`, `protocols --offline`) with two-layer `ResponseEnvelope` output and built-in 9-tool stdio MCP server (`flxctl mcp`).
+- **Protocol Escalation Ladder**: `Direct (IPv6/IPv4)` → `UDP/QUIC` → `TCP+TLS` (including ClientHello fragmentation) → `443 WSS / H3 / Proxy-over-Proxy / Decentralized Relay`, requiring real bidirectional data proof before reporting `HealthyVerified`.
+- **Root-Cause Self-Healing**: Captive Portal HTTP 302 detection entering isolated `CaptivePortalAuth` while keeping `KillSwitch` armed, Happy Eyeballs v2 (RFC 8305) concurrent IPv6/IPv4 racing, automatic PMTU blackhole clamping (`1420 -> 1280`), corporate HTTP CONNECT proxy chaining, and DNS poison detection with clean resolver failover.
+
+## 5. Control Plane (`flx-daemon`), CLI (`flxctl`), 14-Tool MCP & `flx-ffi`
+
+- Exposes `heal.run`, `mesh.status`, `mesh.peers`, `mesh.expose`, `intent.connect`, `sysproxy.status`, and `sysproxy.restore` alongside Wave 1–4 RPCs over the `0600` UDS JSON-RPC 2.0 server, CLI subcommands (`flxctl heal`, `flxctl mesh`, `flxctl intent`, `flxctl sysproxy status|restore`), and 14 native stdio MCP tools (`flxctl mcp`), all enforcing fail-closed `parse_plane_context`, `UntrustedExternal` taint isolation, and authoritative `ControlPlane` audit versioning.
+
+## 6. Wave 6A Real-World Interoperability, Anti-DPI, SysProxy Snapshot & TUN L3 Engine
+
+- **Shadowsocks AEAD Lazy `resp_salt` Interop (`flx-proto/src/ss.rs`, `aead_stream.rs`)**: Defers reading the server's `resp_salt` into `AsyncRead::poll_read`, preventing deadlocks with standard Shadowsocks AEAD servers (shadowsocks-rust / shadowsocks-libev) that emit `resp_salt` only after receiving client request data.
+- **Anti-SNI DPI TLS ClientHello Fragmentation & RFC 9460 ECH (`flx-proto/src/transport/{tls_fragment,ech}.rs`)**: `TlsFragmentStream` / `TlsFragmentTransport` detects outbound TLS Handshake (`0x16 0x03`) first packets and splits them across configurable TCP write chunks with optional inter-fragment delay, passing subsequent traffic and non-TLS streams through zero-copy. `parse_ech_config_list` parses RFC 9460 `ECHConfigList` payloads with strict L-007 bounds checks.
+- **Full `build_proto_outbound` DNS & Transport Pipeline (`flx-proto/src/builder.rs`, `wg_outbound.rs`)**: Asynchronously resolves domain endpoints via `tokio::net::lookup_host` for Hysteria2, TUIC v5, and WireGuard; composes full VLESS pipelines (`tls_fragment` → `tls`/`reality`/`ech` → `ws`/`http_upgrade`/`xhttp` + `flow`).
+- **Real OS System Proxy & Crash-Safe `0600` Snapshot (`flx-capture/src/sysproxy*.rs`)**: Read-only macOS `/usr/sbin/networksetup` probing (`probe_live()`), cross-platform macOS / Linux (`gsettings`) / Windows (`WinINet`) command generators and output parsers, atomic `0600` `ProxySnapshotFile` persistence before live mutation, and automatic graceful/crash restore (`flxctl sysproxy status|restore`, `flxctl daemon --sysproxy`).
+- **Pure-Safe TUN L3 Packet Unpacker & OS Capability Probe (`flx-capture/src/tun_{packet,dispatch,os}.rs`)**: Zero-`unsafe` RFC 791 IPv4 (with IHL options) & RFC 8200 IPv6 (with extension headers) packet parser, RFC 1071 & pseudo-header checksums, Fake-IP reverse domain resolution, WireGuard/MASQUE/Mesh CGNAT L3 zero-unpack fast-path, synthetic TCP RST & ICMP/ICMPv6 Unreachable generation for `Reject`/`KillSwitch`, and truthful `CaptureMode::MixedFallback` downgrade when unprivileged.
+- **Full-Stack Live E2E (`scripts/e2e-live-stack.sh` / `just e2e-live`)**: Zero-mock end-to-end verification of the Release `flxctl` binary & live daemon across 10 core chains (including live `flxctl relay` + `flxctl pair create/inspect` + SIGTERM graceful exit).
+
+## 7. Wave 7 Relay+P2P Fusion, Zero-Storage Relay Hub & Tightened Lean Gates
+
+- **One-Time Pairing URI (`flx-mesh/src/pairing.rs`)**: Generates and validates `flx://pair?relay=<url>&token=<base64url>&pub=<ed25519_hex>&exp=<unix_sec>` with strict URL/CRLF, entropy (>= 128-bit), Ed25519 pubkey, and expiry checks. Uses strict domain separation: display/audit emits `token_fingerprint = SHA-256("flx-pair-fingerprint:" || raw_token)`, clients authenticate via header/handshake-only `wire_auth = SHA-256("flx-relay-wire-auth:" || raw_token)`, and relay RAM stores only `server_verifier = SHA-256("flx-relay-verifier:" || wire_auth)` — eliminating Pass-the-Hash hijacking with zero disk writes.
+- **Backpressure-Isolated Relay Hub + Priority Heartbeat + 30s Socket Resume Grace (`flx-mesh/src/{relay_state,relay_hub,relay}.rs`)**: Enforces `max_active_peers`, `max_sessions`, per-peer frame+byte data queue caps (64 frames / 1 MiB, drop-oldest on slow mobile consumers without stalling desktop readers), dedicated high-priority `PING`/`PONG`/`CONTROL` control channel, handshake/body Slowloris read timeouts (5s/10s) with `global_stop`/`peer_stop_rx` read cancellation, group-verifier + per-sender `FLXC` cache quotas, per-session (256 KiB) & global (4 MiB) resume cache byte caps, and deterministic expiry cleanup.
+- **64-Frame Sliding Anti-Replay + Recipient/Reflection Binding (`flx-mesh/src/{replay,relay}.rs`)**: Per-`(src_tag, session_salt)` 64-bit sliding bitmap inside an LRU-evicted `ReplayWindowTable` checked prior to AEAD decryption and committed strictly after Poly1305 verification, plus mandatory `dst_tag == self.my_tag && src_tag != self.my_tag` validation against reflection/redirection.
+- **Standalone CLI & Zero-Cost Self-Hosted Templates**: `flxctl relay --listen <addr> [--resume-grace-secs 30]` and offline `flxctl pair create|inspect`, paired with zero-npm `packaging/relay/cloudflare-worker/` (header-only verifier auth, BigInt 64-bit seqs, byte/session caps) and `< 5 MB` `FROM scratch` `packaging/relay/Dockerfile` (enforced by `verify-platform-shells.py`), plus tightened `<= 4.00 MB` Release binary redline in `scripts/bench-stage1.sh`.

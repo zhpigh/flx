@@ -53,7 +53,23 @@
       '<circle cx="15" cy="17" r="2" />',
     refresh:
       '<path d="M19 7v4.5h-4.5" />' +
-      '<path d="M18.6 11.5a7.2 7.2 0 1 0-1.6 6" />'
+      '<path d="M18.6 11.5a7.2 7.2 0 1 0-1.6 6" />',
+    heal:
+      '<path d="M12 3.5l7 3v5.2c0 4.2-2.9 7.8-7 8.8-4.1-1-7-4.6-7-8.8V6.5l7-3z" />' +
+      '<path d="M9.2 12.2l2 2 3.8-4" />',
+    mesh:
+      '<circle cx="6" cy="6" r="2.2" />' +
+      '<circle cx="18" cy="6" r="2.2" />' +
+      '<circle cx="12" cy="18" r="2.2" />' +
+      '<path d="M8.2 6h7.6M7.1 7.9l3.8 8.2M16.9 7.9l-3.8 8.2" />',
+    qr:
+      '<rect x="4" y="4" width="6" height="6" rx="1" />' +
+      '<rect x="14" y="4" width="6" height="6" rx="1" />' +
+      '<rect x="4" y="14" width="6" height="6" rx="1" />' +
+      '<path d="M14 14h2.5v2.5H14zM18 14h2M14 19h6M18 17v3" />',
+    copy:
+      '<rect x="9" y="9" width="11" height="11" rx="2" />' +
+      '<path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1" />'
   };
 
   function svgMarkup(name, size) {

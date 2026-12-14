@@ -65,12 +65,12 @@ object FlxTokens {
         bgRaised = Color(0xFFECEEF2),
         borderHairline = Color(0x12000000),
         textPrimary = Color(0xFF111316),
-        textSecondary = Color(0xFF5E6470),
+        textSecondary = Color(0xFF4B515E),
         accent = Color(0xFF2F6FEB),
         accentContrast = Color(0xFFFFFFFF),
         statusSuccess = Color(0xFF15803D),
-        statusDanger = Color(0xFFE5484D),
-        statusAmber = Color(0xFFD97706)
+        statusDanger = Color(0xFFC93137),
+        statusAmber = Color(0xFFB45309)
     )
 
     val Dark = FlxColorPalette(
@@ -83,11 +83,11 @@ object FlxTokens {
         bgRaised = Color(0xFF272B35),
         borderHairline = Color(0x14FFFFFF),
         textPrimary = Color(0xFFF2F4F8),
-        textSecondary = Color(0xFF8C93A1),
+        textSecondary = Color(0xFF9FA7B5),
         accent = Color(0xFF58A6FF),
         accentContrast = Color(0xFF0C1118),
         statusSuccess = Color(0xFF3FB950),
-        statusDanger = Color(0xFFE5484D),
+        statusDanger = Color(0xFFF87171),
         statusAmber = Color(0xFFF59E0B)
     )
 

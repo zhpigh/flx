@@ -6,9 +6,13 @@ export RUST_TEST_THREADS := env_var_or_default("RUST_TEST_THREADS", "2")
 # Default recipe: run the single completion gate
 default: check
 
+# Seconds-level fast static & cross-platform hygiene gate
+check-fast: fmt-check check-licenses check-arch check-locales check-platform-shells
+    @echo "✅ All flx fast RSI gates passed."
+
 # Single completion gate: must pass 100% before any commit or PR
-check: fmt-check clippy test check-licenses check-arch check-i18n
-    @echo "✅ All flx Stage 1 gates passed."
+check: fmt-check clippy test check-licenses check-arch check-i18n check-locales check-platform-shells check-ffi
+    @echo "✅ All flx full-stack RSI gates passed."
 
 fmt:
     cargo fmt --all
@@ -39,8 +43,20 @@ check-arch:
 check-i18n:
     cargo test -p flx-i18n -- --nocapture
 
+check-locales:
+    python3 scripts/sync-locales.py --check
+
+check-platform-shells:
+    python3 packaging/scripts/verify-platform-shells.py --check --selftest
+
+check-ffi:
+    bash scripts/test-ffi-c-harness.sh
+
 bench:
     bash scripts/bench-stage1.sh
 
+e2e-live:
+    bash scripts/e2e-live-stack.sh
+
 build-release:
-    cargo build --release -p flx-cli
+    cargo build --profile release-cli -p flx-cli --bin flxctl

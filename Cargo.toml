@@ -4,9 +4,12 @@ members = [
     "crates/flx-i18n",
     "crates/flx-core",
     "crates/flx-proto",
+    "crates/flx-mesh",
     "crates/flx-capture",
+    "crates/flx-heal",
     "crates/flx-daemon",
     "crates/flx-cli",
+    "crates/flx-ffi",
 ]
 
 [workspace.package]
@@ -22,8 +25,11 @@ authors = ["flx contributors"]
 flx-i18n = { path = "crates/flx-i18n" }
 flx-core = { path = "crates/flx-core" }
 flx-proto = { path = "crates/flx-proto" }
+flx-mesh = { path = "crates/flx-mesh" }
 flx-capture = { path = "crates/flx-capture" }
+flx-heal = { path = "crates/flx-heal" }
 flx-daemon = { path = "crates/flx-daemon" }
+flx-ffi = { path = "crates/flx-ffi" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 thiserror = "2"
@@ -56,4 +62,11 @@ opt-level = "z"
 lto = true
 codegen-units = 1
 strip = true
+# RSI #05 / L-016: Keep `panic = "unwind"` in `[profile.release]` so `flx-ffi`
+# `extern "C"` `std::panic::catch_unwind` guards actually catch panics in Release builds.
+panic = "unwind"
+
+# Dedicated lean single-binary CLI profile (strictly <= 2.50 MB target / <= 4.00 MB redline).
+[profile.release-cli]
+inherits = "release"
 panic = "abort"

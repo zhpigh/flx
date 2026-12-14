@@ -45,12 +45,12 @@ export const FLX_PALETTES: Record<Exclude<FlxThemeId, 'system'>, FlxHarmonyPalet
     bgRaised: '#ECEEF2',
     borderHairline: 'rgba(0, 0, 0, 0.07)',
     textPrimary: '#111316',
-    textSecondary: '#5E6470',
+    textSecondary: '#4B515E',
     accent: '#2F6FEB',
     accentContrast: '#FFFFFF',
     statusSuccess: '#15803D',
-    statusDanger: '#E5484D',
-    statusAmber: '#D97706'
+    statusDanger: '#C93137',
+    statusAmber: '#B45309'
   },
   dark: {
     themeId: 'dark',
@@ -61,11 +61,11 @@ export const FLX_PALETTES: Record<Exclude<FlxThemeId, 'system'>, FlxHarmonyPalet
     bgRaised: '#272B35',
     borderHairline: 'rgba(255, 255, 255, 0.08)',
     textPrimary: '#F2F4F8',
-    textSecondary: '#8C93A1',
+    textSecondary: '#9FA7B5',
     accent: '#58A6FF',
     accentContrast: '#0C1118',
     statusSuccess: '#3FB950',
-    statusDanger: '#E5484D',
+    statusDanger: '#F87171',
     statusAmber: '#F59E0B'
   },
   midnight: {

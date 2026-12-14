@@ -3,7 +3,7 @@ use std::path::Path;
 use std::time::{Duration, Instant};
 
 use flx_core::{ControlPlane, Profile, RuleExpr};
-use flx_daemon::{DaemonClient, RpcRequest, dispatch_rpc};
+use flx_daemon::{DaemonClient, DaemonRuntime, RpcRequest, dispatch_rpc_with_runtime};
 use flx_i18n::{EnvelopeInput, LocaleCatalog, MessageKey, ResponseCode, ResponseEnvelope, params};
 use serde_json::{Value, json};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
@@ -12,10 +12,10 @@ use tokio::time::timeout;
 
 use crate::mcp_schema::mcp_tool_definitions;
 
-/// Backend target for `flxctl mcp`: either a live UDS daemon or an embedded `ControlPlane`.
+/// Backend target for `flxctl mcp`: either a live UDS daemon or an embedded `DaemonRuntime`.
 enum McpBackend {
     Daemon(DaemonClient),
-    Embedded(ControlPlane),
+    Embedded(DaemonRuntime),
 }
 
 impl McpBackend {
@@ -27,7 +27,7 @@ impl McpBackend {
     ) -> ResponseEnvelope {
         match self {
             Self::Daemon(client) => client.call_with_locale(method, req_params, locale).await,
-            Self::Embedded(cp) => {
+            Self::Embedded(rt) => {
                 let req = RpcRequest {
                     jsonrpc: "2.0".to_string(),
                     id: json!(1),
@@ -36,7 +36,7 @@ impl McpBackend {
                     token: None,
                     locale,
                 };
-                dispatch_rpc(cp, &req).await
+                dispatch_rpc_with_runtime(rt, &req).await
             }
         }
     }
@@ -54,10 +54,8 @@ pub async fn run_mcp_stdio(
     {
         McpBackend::Daemon(DaemonClient::new(socket_path, tok, locale_override.clone()))
     } else {
-        McpBackend::Embedded(ControlPlane::new(
-            Profile::default(),
-            Duration::from_millis(confirm_ms),
-        ))
+        let cp = ControlPlane::new(Profile::default(), Duration::from_millis(confirm_ms));
+        McpBackend::Embedded(DaemonRuntime::new(cp))
     };
 
     let stdin = tokio::io::stdin();
@@ -133,8 +131,8 @@ pub async fn run_mcp_stdio(
         write_line(&mut stdout, &reply).await?;
     }
 
-    if let McpBackend::Embedded(cp) = backend {
-        let _ = cp.shutdown_isolated_proxies().await;
+    if let McpBackend::Embedded(rt) = backend {
+        let _ = rt.cp.shutdown_isolated_proxies().await;
     }
     Ok(())
 }
@@ -158,13 +156,17 @@ async fn call_tool(
         "flx_diagnose" => backend.rpc("diagnose", args.clone(), loc).await,
         "flx_switch_mode" => {
             if let Some(tx_id) = args.get("confirm_tx_id").and_then(Value::as_str) {
-                backend
-                    .rpc(
-                        "tx.confirm",
-                        json!({ "tx_id": tx_id, "actor_kind": "ai", "actor_id": "mcp" }),
-                        loc,
-                    )
-                    .await
+                let mut payload = json!({
+                    "tx_id": tx_id,
+                    "actor_kind": "ai",
+                    "actor_id": "mcp"
+                });
+                for field in ["client_plane", "qos_class", "trust"] {
+                    if let Some(v) = args.get(field) {
+                        payload[field] = v.clone();
+                    }
+                }
+                backend.rpc("tx.confirm", payload, loc).await
             } else {
                 backend.rpc("mode.set", with_ai_actor(args), loc).await
             }
@@ -189,20 +191,20 @@ async fn call_tool(
                     );
                 }
             };
-            backend
-                .rpc(
-                    "lease.add",
-                    json!({
-                        "actor_kind": "ai",
-                        "actor_id": "mcp",
-                        "expr": expr,
-                        "outbound": args.get("outbound").and_then(Value::as_str).unwrap_or("direct"),
-                        "ttl_secs": args.get("ttl_secs").and_then(Value::as_u64).unwrap_or(60),
-                        "reason": args.get("reason").and_then(Value::as_str).unwrap_or("mcp temp rule")
-                    }),
-                    loc,
-                )
-                .await
+            let mut payload = json!({
+                "actor_kind": "ai",
+                "actor_id": "mcp",
+                "expr": expr,
+                "outbound": args.get("outbound").and_then(Value::as_str).unwrap_or("direct"),
+                "ttl_secs": args.get("ttl_secs").and_then(Value::as_u64).unwrap_or(60),
+                "reason": args.get("reason").and_then(Value::as_str).unwrap_or("mcp temp rule")
+            });
+            for field in ["client_plane", "qos_class", "trust"] {
+                if let Some(v) = args.get(field) {
+                    payload[field] = v.clone();
+                }
+            }
+            backend.rpc("lease.add", payload, loc).await
         }
         "flx_create_isolated_proxy" => {
             backend
@@ -210,6 +212,29 @@ async fn call_tool(
                 .await
         }
         "flx_rollback" => backend.rpc("rollback", with_ai_actor(args), loc).await,
+        "flx_heal" => backend.rpc("heal.run", with_ai_actor(args), loc).await,
+        "flx_mesh_status" => backend.rpc("mesh.status", json!({}), loc).await,
+        "flx_mesh_peers" => backend.rpc("mesh.peers", json!({}), loc).await,
+        "flx_mesh_expose" => backend.rpc("mesh.expose", with_ai_actor(args), loc).await,
+        "flx_intent_connect" => {
+            backend
+                .rpc("intent.connect", with_ai_actor(args), loc)
+                .await
+        }
+        "flx_liquid_status" => backend.rpc("liquid.status", json!({}), loc).await,
+        "flx_liquid_route" => {
+            // P2-3: Strictly project only whitelisted fields (`target`, `qos_class`); never forward raw args.
+            let mut payload = serde_json::Map::new();
+            if let Some(target) = args.get("target") {
+                payload.insert("target".to_string(), target.clone());
+            }
+            if let Some(qos) = args.get("qos_class") {
+                payload.insert("qos_class".to_string(), qos.clone());
+            }
+            backend
+                .rpc("liquid.route", Value::Object(payload), loc)
+                .await
+        }
         other => invalid_tool_arg("tool", other, loc.as_deref().unwrap_or("system")),
     }
 }

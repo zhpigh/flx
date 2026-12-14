@@ -26,6 +26,10 @@ pub fn parse_share_uri(raw: &str) -> Result<OutboundNode, ConfigError> {
         "socks5" | "socks" => parse_standard_uri(rest, OutboundProtocol::Socks5, 1080),
         "http" => parse_standard_uri(rest, OutboundProtocol::HttpConnect, 8080),
         "https" => parse_standard_uri(rest, OutboundProtocol::HttpConnect, 443),
+        "snell" => parse_standard_uri(rest, OutboundProtocol::Snell, 443),
+        "l2tp" | "l2tp-ipsec" => parse_standard_uri(rest, OutboundProtocol::L2tpIpsec, 1701),
+        "pptp" => parse_standard_uri(rest, OutboundProtocol::Pptp, 1723),
+        "softether" => parse_standard_uri(rest, OutboundProtocol::SoftEther, 443),
         "ss" => parse_shadowsocks_uri(rest),
         other => Err(ConfigError::ParseError(format!(
             "unsupported URI scheme: {other}"
@@ -61,6 +65,13 @@ fn parse_standard_uri(
             .is_some_and(|v| v.eq_ignore_ascii_case("reality"))
     {
         transport_options.insert("reality".to_string(), "true".to_string());
+    }
+    if protocol.is_legacy_weak_crypto() {
+        transport_options.insert("legacy_weak_crypto".to_string(), "true".to_string());
+        transport_options.insert(
+            "recommended_upgrade".to_string(),
+            "wireguard,vless,hysteria2".to_string(),
+        );
     }
 
     let name = fragment

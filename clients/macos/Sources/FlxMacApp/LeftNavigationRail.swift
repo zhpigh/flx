@@ -29,6 +29,11 @@ struct LeftNavigationRail: View {
                     helpText: viewModel.localeStore.ui("inspector.nodes")
                 )
                 railButton(
+                    symbol: "point.3.connected.trianglepath.dotted",
+                    tab: .mesh,
+                    helpText: viewModel.localeStore.ui("inspector.mesh")
+                )
+                railButton(
                     symbol: "stethoscope",
                     tab: .diagnose,
                     helpText: viewModel.localeStore.ui("inspector.diagnose")

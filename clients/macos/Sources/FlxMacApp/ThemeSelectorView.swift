@@ -42,8 +42,11 @@ struct ThemeSwatchDot: View {
 }
 
 /// Restrained 6-theme grid selector for `DockedInspectorView` (instant apply, zero Save button).
+/// Directly observes `themeController` and `localeStore` (matching `MenuBarThemeStripView`).
 struct InspectorThemeSelectorView: View {
     @ObservedObject var viewModel: AppViewModel
+    @ObservedObject var themeController: ThemeController
+    @ObservedObject var localeStore: GlobalLocaleStore
     let palette: FlxThemePalette
 
     private let columns = [
@@ -53,27 +56,27 @@ struct InspectorThemeSelectorView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(viewModel.localeStore.ui("prefs.theme"))
+            Text(localeStore.ui("prefs.theme"))
                 .font(.system(size: 12, weight: .medium))
                 .foregroundStyle(palette.textSecondary.swiftUIColor)
 
             LazyVGrid(columns: columns, spacing: 8) {
                 ForEach(ThemePreference.allCases) { pref in
-                    let isSelected = viewModel.themeController.preference == pref
+                    let isSelected = themeController.preference == pref
                     Button {
                         Task { await viewModel.setThemePreference(pref) }
                     } label: {
                         HStack(spacing: 8) {
                             ThemeSwatchDot(
                                 preference: pref,
-                                systemAppearance: viewModel.themeController.systemAppearance,
+                                systemAppearance: themeController.systemAppearance,
                                 activeBorderColor: palette.accent.swiftUIColor,
                                 defaultBorderColor: palette.borderStrong.swiftUIColor,
                                 isSelected: isSelected,
                                 size: 15
                             )
 
-                            Text(viewModel.localeStore.ui("prefs.theme.\(pref.rawValue)"))
+                            Text(localeStore.ui("prefs.theme.\(pref.rawValue)"))
                                 .font(.system(size: 12, weight: isSelected ? .medium : .regular))
                                 .foregroundStyle(
                                     isSelected

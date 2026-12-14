@@ -284,3 +284,62 @@ fn layer3_external_json_pack_hot_loader_de_and_rtl_ar() {
 
     let _ = fs::remove_dir_all(&tmp);
 }
+
+#[test]
+fn layer3_repo_root_26_locale_packs_load_and_rtl_verified() {
+    let locales_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../locales");
+    assert!(
+        locales_dir.join("manifest.json").is_file(),
+        "repo root locales/manifest.json must exist"
+    );
+
+    let mut catalog = LocaleCatalog::new();
+    let loaded = catalog
+        .load_external_dir(&locales_dir)
+        .expect("loading repo root locales/ must skip manifest.json and succeed with 0 errors");
+    assert_eq!(
+        loaded.len(),
+        26,
+        "expected all 26 locale packs to load, got {}: {loaded:?}",
+        loaded.len()
+    );
+    assert!(
+        !loaded.iter().any(|t| t.eq_ignore_ascii_case("manifest")),
+        "manifest.json must be skipped by load_external_dir"
+    );
+
+    // Verify all 4 RTL packs are loaded and resolve to TextDirection::Rtl
+    let rtl_packs = ["ar", "fa", "he", "ur"];
+    for tag in rtl_packs {
+        assert!(
+            loaded.iter().any(|t| t == tag),
+            "expected RTL pack '{tag}' to be loaded"
+        );
+        assert_eq!(
+            direction_for(tag),
+            TextDirection::Rtl,
+            "pack '{tag}' must be RTL"
+        );
+    }
+    let rtl_count = loaded
+        .iter()
+        .filter(|tag| direction_for(tag) == TextDirection::Rtl)
+        .count();
+    assert_eq!(rtl_count, 4, "expected exactly 4 RTL packs among 26 packs");
+
+    // Verify every loaded pack renders StatusRunning cleanly without unresolved placeholders
+    let p = params(&[("mode", "rule"), ("outbound", "direct")]);
+    for tag in &loaded {
+        let (active, msg) = catalog.render(tag, MessageKey::StatusRunning, &p);
+        assert_eq!(&active, tag);
+        assert!(
+            !msg.localized.trim().is_empty(),
+            "empty rendering for {tag}"
+        );
+        assert!(
+            !msg.localized.contains('{'),
+            "unresolved placeholder in {tag}: {}",
+            msg.localized
+        );
+    }
+}

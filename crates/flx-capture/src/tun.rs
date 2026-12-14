@@ -180,6 +180,7 @@ pub fn generate_nftables_tproxy_rules(cfg: &NftablesTproxyConfig) -> String {
 pub enum L3TunnelKind {
     WireGuard,
     MasqueIp,
+    Mesh,
 }
 
 /// Decision produced by `L3FastPathRouter::classify_packet`.
@@ -234,10 +235,7 @@ impl L3FastPathRouter {
             return L3RouteDecision::InvalidPacket;
         };
 
-        let query = RouteQuery {
-            domain: None,
-            ip: Some(dst_ip),
-        };
+        let query = RouteQuery::new(None, Some(dst_ip));
         if let KillSwitchDecision::Block { .. } = self.kill_switch.check_query(&query) {
             return L3RouteDecision::DropKillSwitch { dst_ip };
         }

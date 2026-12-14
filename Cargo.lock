@@ -427,9 +427,11 @@ name = "flx-cli"
 version = "0.1.0"
 dependencies = [
  "clap",
+ "flx-capture",
  "flx-core",
  "flx-daemon",
  "flx-i18n",
+ "flx-mesh",
  "flx-proto",
  "serde",
  "serde_json",
@@ -455,9 +457,37 @@ version = "0.1.0"
 dependencies = [
  "flx-capture",
  "flx-core",
+ "flx-heal",
  "flx-i18n",
+ "flx-mesh",
  "flx-proto",
  "getrandom 0.3.4",
+ "serde",
+ "serde_json",
+ "thiserror",
+ "tokio",
+]
+
+[[package]]
+name = "flx-ffi"
+version = "0.1.0"
+dependencies = [
+ "flx-core",
+ "flx-daemon",
+ "flx-i18n",
+ "serde_json",
+ "tokio",
+]
+
+[[package]]
+name = "flx-heal"
+version = "0.1.0"
+dependencies = [
+ "flx-capture",
+ "flx-core",
+ "flx-i18n",
+ "flx-mesh",
+ "flx-proto",
  "serde",
  "serde_json",
  "thiserror",
@@ -471,6 +501,24 @@ dependencies = [
  "serde",
  "serde_json",
  "thiserror",
+]
+
+[[package]]
+name = "flx-mesh"
+version = "0.1.0"
+dependencies = [
+ "base64",
+ "blake3",
+ "flx-core",
+ "flx-i18n",
+ "flx-proto",
+ "getrandom 0.3.4",
+ "ring",
+ "serde",
+ "serde_json",
+ "sha2",
+ "thiserror",
+ "tokio",
 ]
 
 [[package]]

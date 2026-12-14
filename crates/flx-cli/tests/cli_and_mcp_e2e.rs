@@ -120,15 +120,11 @@ async fn mcp_stdio_subprocess_full_9_tool_e2e() {
     }));
     assert_eq!(init["result"]["serverInfo"]["name"], "flxctl-mcp");
 
-    // 2. tools/list must expose all 9 required tools
-    let list = send_recv(json!({
-        "jsonrpc": "2.0",
-        "id": 2,
-        "method": "tools/list",
-        "params": {}
-    }));
+    // 2. tools/list must expose all 16 required tools (Wave 1-4 + Wave 5 + Wave 8A)
+    let list =
+        send_recv(json!({ "jsonrpc": "2.0", "id": 2, "method": "tools/list", "params": {} }));
     let tools = list["result"]["tools"].as_array().unwrap();
-    assert_eq!(tools.len(), 9);
+    assert_eq!(tools.len(), 16);
     let names: Vec<&str> = tools.iter().map(|t| t["name"].as_str().unwrap()).collect();
     for expected in [
         "flx_status",
@@ -140,6 +136,13 @@ async fn mcp_stdio_subprocess_full_9_tool_e2e() {
         "flx_add_temp_rule",
         "flx_create_isolated_proxy",
         "flx_rollback",
+        "flx_heal",
+        "flx_mesh_status",
+        "flx_mesh_peers",
+        "flx_mesh_expose",
+        "flx_intent_connect",
+        "flx_liquid_status",
+        "flx_liquid_route",
     ] {
         assert!(names.contains(&expected), "missing MCP tool {expected}");
     }
@@ -253,6 +256,57 @@ async fn mcp_stdio_subprocess_full_9_tool_e2e() {
             .as_str()
             .unwrap()
             .starts_with("127.0.0.1:")
+    );
+
+    // 8b. Five-plane QoS/Trust fields on MCP tool & UntrustedExternal TTL taint guard (> 300s rejected)
+    let tainted_px = send_recv(json!({
+        "jsonrpc": "2.0",
+        "id": 11,
+        "method": "tools/call",
+        "params": {
+            "name": "flx_create_isolated_proxy",
+            "arguments": {
+                "outbound": "direct",
+                "ttl_secs": 600,
+                "client_plane": "ori",
+                "qos_class": "realtime_av",
+                "trust": "untrusted_external"
+            }
+        }
+    }));
+    assert_eq!(
+        tainted_px["result"]["structuredContent"]["code"],
+        "UNAUTHORIZED"
+    );
+    let ok_plane_rule = send_recv(json!({
+        "jsonrpc": "2.0",
+        "id": 12,
+        "method": "tools/call",
+        "params": {
+            "name": "flx_add_temp_rule",
+            "arguments": {
+                "match_type": "domain_suffix",
+                "value": "media.ori.internal",
+                "outbound": "direct",
+                "ttl_secs": 120,
+                "client_plane": "ori",
+                "qos_class": "realtime_av",
+                "trust": "untrusted_external"
+            }
+        }
+    }));
+    assert_eq!(ok_plane_rule["result"]["structuredContent"]["code"], "OK");
+    assert_eq!(
+        ok_plane_rule["result"]["structuredContent"]["facts"]["lease"]["client_plane"],
+        "ori"
+    );
+    assert_eq!(
+        ok_plane_rule["result"]["structuredContent"]["facts"]["lease"]["qos_class"],
+        "realtime_av"
+    );
+    assert_eq!(
+        ok_plane_rule["result"]["structuredContent"]["facts"]["lease"]["trust"],
+        "untrusted_external"
     );
 
     // 9. flx_rollback with omitted arguments MUST still execute cleanly as ai:mcp

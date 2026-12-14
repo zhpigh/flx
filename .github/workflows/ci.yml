@@ -2,16 +2,18 @@ name: CI
 
 on:
   push:
-    branches: ["main", "feat/**"]
+    branches: ["master", "feat/**"]
   pull_request:
-    branches: ["main"]
+    branches: ["master"]
 
 env:
   CARGO_TERM_COLOR: always
+  CARGO_BUILD_JOBS: "2"
+  RUST_TEST_THREADS: "2"
 
 jobs:
-  stage1-gates:
-    name: Stage 1 Gates & Redlines (${{ matrix.os }})
+  full-rsi-gates:
+    name: Full-Stack RSI Gates, C-FFI & Redlines (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -33,8 +35,63 @@ jobs:
       - name: Install just
         uses: extractions/setup-just@v2
 
-      - name: Run single completion gate (just check)
+      - name: Anti-collusion origin/master baseline guard
+        if: github.event_name == 'pull_request'
+        shell: bash
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          set -euo pipefail
+          BASE_REF="${BASE_REF:-master}"
+          git fetch --no-tags --depth=1 origin -- "$BASE_REF"
+          BASELINE_DIR="$(mktemp -d)"
+          trap 'rm -rf "$BASELINE_DIR"' EXIT
+          git archive "origin/$BASE_REF" -- scripts/check-licenses.py scripts/check-architecture.sh | tar -x -C "$BASELINE_DIR"
+
+          echo "→ Running baseline origin/$BASE_REF check-licenses.py against PR workspace..."
+          python3 "$BASELINE_DIR/scripts/check-licenses.py" --selftest
+          python3 "$BASELINE_DIR/scripts/check-licenses.py"
+
+          echo "→ Running baseline origin/$BASE_REF check-architecture.sh against PR workspace..."
+          bash "$BASELINE_DIR/scripts/check-architecture.sh" --selftest
+          if grep -q '"flx-ffi"' "$BASELINE_DIR/scripts/check-architecture.sh" \
+            && grep -q '"flx-mesh"' "$BASELINE_DIR/scripts/check-architecture.sh" \
+            && grep -q '"flx-heal"' "$BASELINE_DIR/scripts/check-architecture.sh"; then
+            bash "$BASELINE_DIR/scripts/check-architecture.sh"
+          else
+            echo "→ Bootstrap PR introducing flx-ffi/flx-mesh/flx-heal: enforcing baseline 6-crate DAG + full crates/ 400-line cap..."
+            FILTERED_META="$(cargo metadata --format-version 1 --no-deps | python3 -c '
+          import json, sys
+          NEW_CRATES = {"flx-ffi", "flx-mesh", "flx-heal"}
+          m = json.load(sys.stdin)
+          new_ids = {p["id"] for p in m["packages"] if p["name"] in NEW_CRATES}
+          m["workspace_members"] = [i for i in m["workspace_members"] if i not in new_ids]
+          filtered_pkgs = []
+          for p in m["packages"]:
+              if p["id"] in new_ids:
+                  continue
+              p["dependencies"] = [
+                  d for d in p.get("dependencies", []) if d.get("name") not in NEW_CRATES
+              ]
+              filtered_pkgs.append(p)
+          m["packages"] = filtered_pkgs
+          print(json.dumps(m))
+          ')"
+            sed '/^METADATA_JSON=/,$d' "$BASELINE_DIR/scripts/check-architecture.sh" > "$BASELINE_DIR/arch_lib.sh"
+            (
+              source "$BASELINE_DIR/arch_lib.sh"
+              run_check "$FILTERED_META" "crates" "$MAX_LINES"
+            )
+          fi
+
+      - name: Verify 200-locale manifest & 26 locale packs
+        run: python3 scripts/sync-locales.py --check
+
+      - name: Verify cross-platform native shells & packaging gates
+        run: python3 packaging/scripts/verify-platform-shells.py --check --selftest
+
+      - name: Run full single completion gate (just check, incl. C11 FFI harness)
         run: just check
 
-      - name: Run Stage 1 release binary & RSS redline benchmark
+      - name: Run release binary size, cold-start & daemon RSS redline benchmark
         run: bash scripts/bench-stage1.sh

@@ -1,6 +1,8 @@
 /*
- * flx Router Web Console — Minimal Pure-SVG QR Code Generator (Byte Mode, Version 4, ECC L)
- * Zero external dependencies, ~2.8 KB uncompressed. Strict ES2017.
+ * flx Router Web Console — Minimal Pure-SVG QR Code Generator (Byte Mode, ECC L)
+ * Auto-selects Version 4-L (<= 76 bytes, 33x33) or Version 11-L (<= 319 bytes, 61x61)
+ * so full-length `flx://pair?...` URIs encode losslessly with zero external dependencies.
+ * Strict ES2017.
  */
 (function (root) {
   'use strict';
@@ -60,15 +62,33 @@
     return res;
   }
 
-  function encodeVersion4L(text) {
-    /* Version 4-L: 33x33 modules, 80 data codewords, 20 EC codewords */
-    var bytes = [];
-    var s = String(text || '');
+  function versionInfoBits(ver) {
+    var d = ver << 12;
+    var rem = d;
     var i;
-    for (i = 0; i < s.length && bytes.length < 76; i += 1) {
-      var code = s.charCodeAt(i);
-      bytes.push(code & 0xff);
+    for (i = 17; i >= 12; i -= 1) {
+      if ((rem >> i) & 1) rem ^= 0x1f25 << (i - 12);
     }
+    return d | rem;
+  }
+
+  function encodeQr(text) {
+    var s = String(text || '');
+    var rawBytes = [];
+    var i;
+    for (i = 0; i < s.length && rawBytes.length < 319; i += 1) {
+      rawBytes.push(s.charCodeAt(i) & 0xff);
+    }
+
+    /* Version 4-L: 33x33, 1 block of 80 data + 20 EC; Version 11-L: 61x61, 4 blocks of 81 data + 20 EC */
+    var useV11 = rawBytes.length > 76;
+    var version = useV11 ? 11 : 4;
+    var size = useV11 ? 61 : 33;
+    var totalDataCw = useV11 ? 324 : 80;
+    var numBlocks = useV11 ? 4 : 1;
+    var blockDataCw = useV11 ? 81 : 80;
+    var ecPerBlock = 20;
+    var lenBits = useV11 ? 16 : 8;
 
     var bits = [];
     function pushBits(val, count) {
@@ -79,8 +99,8 @@
     }
 
     pushBits(4, 4); /* Byte mode */
-    pushBits(bytes.length, 8);
-    for (i = 0; i < bytes.length; i += 1) pushBits(bytes[i], 8);
+    pushBits(rawBytes.length, lenBits);
+    for (i = 0; i < rawBytes.length; i += 1) pushBits(rawBytes[i], 8);
     pushBits(0, 4); /* Terminator */
     while (bits.length % 8 !== 0) bits.push(0);
 
@@ -92,15 +112,27 @@
       data.push(val);
     }
     var padToggle = 0;
-    while (data.length < 80) {
+    while (data.length < totalDataCw) {
       data.push(padToggle === 0 ? 0xec : 0x11);
       padToggle = 1 - padToggle;
     }
 
-    var ec = rsRemainder(data, 20);
-    var codewords = data.concat(ec);
+    var dataBlocks = [];
+    var ecBlocks = [];
+    var blk;
+    for (blk = 0; blk < numBlocks; blk += 1) {
+      var slice = data.slice(blk * blockDataCw, (blk + 1) * blockDataCw);
+      dataBlocks.push(slice);
+      ecBlocks.push(rsRemainder(slice, ecPerBlock));
+    }
+    var codewords = [];
+    for (i = 0; i < blockDataCw; i += 1) {
+      for (blk = 0; blk < numBlocks; blk += 1) codewords.push(dataBlocks[blk][i]);
+    }
+    for (i = 0; i < ecPerBlock; i += 1) {
+      for (blk = 0; blk < numBlocks; blk += 1) codewords.push(ecBlocks[blk][i]);
+    }
 
-    var size = 33;
     var grid = [];
     var reserved = [];
     var r;
@@ -149,22 +181,43 @@
     drawFinder(0, 0);
     drawFinder(0, size - 7);
     drawFinder(size - 7, 0);
-    drawAlignment(26, 26);
+
+    var alignCenters = useV11 ? [6, 30, 54] : [6, 26];
+    var ai;
+    var aj;
+    for (ai = 0; ai < alignCenters.length; ai += 1) {
+      for (aj = 0; aj < alignCenters.length; aj += 1) {
+        var ar = alignCenters[ai];
+        var ac = alignCenters[aj];
+        if ((ar < 9 && ac < 9) || (ar < 9 && ac > size - 10) || (ar > size - 10 && ac < 9)) continue;
+        drawAlignment(ar, ac);
+      }
+    }
 
     for (i = 8; i < size - 8; i += 1) {
-      setMod(6, i, i % 2 === 0);
-      setMod(i, 6, i % 2 === 0);
+      if (!reserved[6][i]) setMod(6, i, i % 2 === 0);
+      if (!reserved[i][6]) setMod(i, 6, i % 2 === 0);
     }
     setMod(size - 8, 8, true);
 
-    /* Reserve format info cells (L + mask 0 => 0x77c4) */
+    if (version >= 7) {
+      var vBits = versionInfoBits(version);
+      for (i = 0; i < 18; i += 1) {
+        var vDark = ((vBits >> i) & 1) === 1;
+        var vr = Math.floor(i / 3);
+        var vc = size - 11 + (i % 3);
+        setMod(vr, vc, vDark);
+        setMod(vc, vr, vDark);
+      }
+    }
+
+    /* Format info cells (ECC L + mask 0 => 0x77c4) */
     var fmtBits = 0x77c4;
     for (i = 0; i < 6; i += 1) setMod(8, i, ((fmtBits >> (14 - i)) & 1) === 1);
     setMod(8, 7, ((fmtBits >> 8) & 1) === 1);
     setMod(8, 8, ((fmtBits >> 7) & 1) === 1);
     setMod(7, 8, ((fmtBits >> 6) & 1) === 1);
     for (i = 0; i < 6; i += 1) setMod(5 - i, 8, ((fmtBits >> (5 - i)) & 1) === 1);
-
     for (i = 0; i < 8; i += 1) setMod(8, size - 1 - i, ((fmtBits >> i) & 1) === 1);
     for (i = 0; i < 7; i += 1) setMod(size - 7 + i, 8, ((fmtBits >> (14 - i)) & 1) === 1);
 
@@ -196,7 +249,7 @@
   }
 
   function renderQrSvg(text, pxSize) {
-    var qr = encodeVersion4L(text);
+    var qr = encodeQr(text);
     var size = qr.size;
     var quiet = 2;
     var view = size + quiet * 2;

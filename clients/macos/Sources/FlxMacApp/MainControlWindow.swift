@@ -8,30 +8,63 @@ import SwiftUI
 /// - Exact 68pt left navigation rail aligned with macOS traffic lights (`8+52+8`)
 /// - 3:1 Calm Computing primary control stage + quiet hairline secondary rows
 /// - Collapsible 360pt docked right inspector (`Cmd+\`, never a floating overlay)
+/// - Universal paste-to-import sheet overlay (`ImportSheetView`)
 /// - Live RTL layout direction switching for Arabic / Hebrew / Persian / Urdu
 struct MainControlWindow: View {
     @ObservedObject var viewModel: AppViewModel
     @ObservedObject var themeController: ThemeController
     @ObservedObject var localeStore: GlobalLocaleStore
+    var autoStartPolling: Bool = true
+    var attachWindowZeroFouc: Bool = true
 
     var body: some View {
         let palette = themeController.palette
         let layoutDir: LayoutDirection = localeStore.direction == .rtl ? .rightToLeft : .leftToRight
 
-        HStack(spacing: 0) {
-            LeftNavigationRail(viewModel: viewModel, palette: palette)
-            PrimaryStageView(viewModel: viewModel, palette: palette)
-            if viewModel.inspectorVisible {
-                DockedInspectorView(viewModel: viewModel, palette: palette)
+        ZStack {
+            HStack(spacing: 0) {
+                LeftNavigationRail(viewModel: viewModel, palette: palette)
+                PrimaryStageView(viewModel: viewModel, palette: palette)
+                if viewModel.inspectorVisible {
+                    DockedInspectorView(
+                        viewModel: viewModel,
+                        themeController: themeController,
+                        localeStore: localeStore,
+                        palette: palette
+                    )
+                }
+            }
+
+            if viewModel.isImportSheetPresented {
+                Color.black.opacity(0.36)
+                    .ignoresSafeArea()
+                    .onTapGesture {
+                        viewModel.isImportSheetPresented = false
+                    }
+
+                ImportSheetView(
+                    viewModel: viewModel,
+                    localeStore: localeStore,
+                    palette: palette,
+                    onDismiss: {
+                        viewModel.isImportSheetPresented = false
+                    }
+                )
             }
         }
         .frame(minWidth: 760, minHeight: 520)
         .background(palette.bgCanvas.swiftUIColor)
-        .background(WindowZeroFoucHelper(themeController: themeController))
+        .background {
+            if attachWindowZeroFouc {
+                WindowZeroFoucHelper(themeController: themeController)
+            }
+        }
         .environment(\.layoutDirection, layoutDir)
         .preferredColorScheme(themeController.preference.preferredColorScheme)
         .onAppear {
-            viewModel.startPolling()
+            if autoStartPolling {
+                viewModel.startPolling()
+            }
         }
     }
 }

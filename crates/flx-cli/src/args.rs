@@ -44,6 +44,12 @@ pub enum Commands {
         /// Optional Mixed proxy inbound bind address (e.g. `127.0.0.1:7890` or `127.0.0.1:0`)
         #[arg(long)]
         mixed_listen: Option<String>,
+        /// Explicitly configure host OS system proxy with crash-safe 0600 snapshot & auto-restore on exit
+        #[arg(long, default_value_t = false)]
+        sysproxy: bool,
+        /// Optional path for the crash-safe OS system proxy snapshot JSON file
+        #[arg(long)]
+        sysproxy_snapshot: Option<String>,
     },
     /// Show control-plane status
     Status {
@@ -96,7 +102,7 @@ pub enum Commands {
     },
     /// Inspect structured redacted audit log
     Audit,
-    /// Set persisted tri-state theme preference (system | light | dark)
+    /// Set persisted 6-tier theme preference (system | light | dark | midnight | warm-paper | high-contrast)
     Theme { value: String },
     /// Set persisted locale preference (`system` or BCP-47 tag)
     Locale { value: String },
@@ -127,7 +133,50 @@ pub enum Commands {
         #[arg(long)]
         interface: Option<String>,
     },
-    /// Run native stdio JSON-RPC 2.0 MCP server (9 tools)
+    /// Run one-click self-healing connectivity escalation ladder for a target
+    Heal {
+        /// Target `host:port` or URL to probe and heal
+        target: String,
+        #[arg(long, default_value_t = 1500)]
+        timeout_ms: u64,
+        #[arg(long, default_value_t = 100)]
+        min_kbps: u32,
+    },
+    /// Manage zero-config universal P2P Mesh (`flx-mesh`)
+    Mesh {
+        #[command(subcommand)]
+        action: MeshCommands,
+    },
+    /// AI intent-level connectivity (TTL-scoped isolated proxy or overlay lease)
+    Intent {
+        #[command(subcommand)]
+        action: IntentCommands,
+    },
+    /// Inspect live OS system proxy state or restore from crash-safe snapshot
+    Sysproxy {
+        #[command(subcommand)]
+        action: SysproxyCommands,
+    },
+    /// Run zero-storage pure-ciphertext self-hosted relay server
+    Relay {
+        /// TCP listen address (e.g. `127.0.0.1:0` or `0.0.0.0:443`)
+        #[arg(long, default_value = "127.0.0.1:0")]
+        listen: String,
+        /// Mobile disconnect Socket Resume Grace window in seconds
+        #[arg(long, default_value_t = 30)]
+        resume_grace_secs: u64,
+    },
+    /// Create or inspect one-time `flx://pair?...` pairing URIs (offline, zero audit plaintext)
+    Pair {
+        #[command(subcommand)]
+        action: PairCommands,
+    },
+    /// Liquid Mesh per-destination cascading egress & shortest/fastest path control
+    Liquid {
+        #[command(subcommand)]
+        action: LiquidCommands,
+    },
+    /// Run native stdio JSON-RPC 2.0 MCP server (16 tools)
     Mcp {
         /// 2PC confirmation window in ms when running standalone embedded mode
         #[arg(long, default_value_t = 10_000)]
@@ -156,5 +205,102 @@ pub enum IsolatedProxyCommands {
     List,
     Revoke {
         proxy_id: String,
+    },
+}
+
+#[derive(Debug, Subcommand)]
+pub enum MeshCommands {
+    /// Show sovereign node identity, CGNAT virtual IP, end-state truth, and exposed ports
+    Status,
+    /// List discovered/configured Mesh peers
+    Peers,
+    /// Expose a local service port to authorized Mesh peers (enforces PortExposureAcl)
+    Expose {
+        port: u16,
+        /// Optional peer node IDs allowed to access this port (repeatable)
+        #[arg(long = "peer")]
+        allowed_peers: Vec<String>,
+        #[arg(long, default_value = "mesh-service")]
+        label: String,
+        #[arg(long, default_value = "human")]
+        actor: String,
+        #[arg(long, default_value_t = false)]
+        allow_high_risk: bool,
+    },
+}
+
+#[derive(Debug, Subcommand)]
+pub enum IntentCommands {
+    /// Request an intent-level connection (anti-self-lockout + TTL + human-preemptible)
+    Connect {
+        target: String,
+        #[arg(long)]
+        region: Option<String>,
+        #[arg(long)]
+        capability: Option<String>,
+        #[arg(long)]
+        qos: Option<String>,
+        #[arg(long)]
+        max_latency_ms: Option<u32>,
+        #[arg(long, default_value_t = 120)]
+        ttl: u64,
+        #[arg(long, default_value = "ai")]
+        actor: String,
+        #[arg(long, default_value = "cli intent connect")]
+        reason: String,
+    },
+}
+
+#[derive(Debug, Subcommand)]
+pub enum SysproxyCommands {
+    /// Inspect real OS system proxy state (read-only) and snapshot file presence
+    Status {
+        /// Probe host OS directly without connecting to daemon
+        #[arg(long)]
+        offline: bool,
+        /// Optional snapshot file path to inspect when running offline
+        #[arg(long)]
+        snapshot: Option<String>,
+    },
+    /// Restore original OS system proxy settings from active manager or crash-recovery snapshot
+    Restore {
+        /// Restore directly from a snapshot file without requiring a running daemon
+        #[arg(long)]
+        offline: bool,
+        /// Snapshot file path for offline crash-recovery restore
+        #[arg(long)]
+        snapshot: Option<String>,
+    },
+}
+
+#[derive(Debug, Subcommand)]
+pub enum LiquidCommands {
+    /// Inspect Liquid Mesh trust-circle status, verified egress count, and hysteresis stats
+    Status,
+    /// Solve optimal per-destination QoS-aware path across local direct, peer cascades, and upstreams
+    Route {
+        /// Destination host or URL (fail-closed canonical validation)
+        target: String,
+        /// Optional QoS lane (ControlTunnel | Signaling | RealtimeAv | ObjectStream | Bulk | ...)
+        #[arg(long)]
+        qos: Option<String>,
+    },
+}
+
+#[derive(Debug, Subcommand)]
+pub enum PairCommands {
+    /// Generate a one-time `flx://pair?...` URI with CSPRNG 256-bit routing token
+    Create {
+        /// Relay endpoint URL (e.g. `https://relay.example.com` or `tcp://127.0.0.1:8443`)
+        #[arg(long)]
+        relay: String,
+        /// Expiration TTL in seconds (1..=86400)
+        #[arg(long, default_value_t = 300)]
+        ttl_secs: u64,
+    },
+    /// Validate and inspect a `flx://pair?...` URI without retaining plaintext token
+    Inspect {
+        /// One-time `flx://pair?...` URI to validate
+        uri: String,
     },
 }

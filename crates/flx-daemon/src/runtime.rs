@@ -1,16 +1,20 @@
 use std::collections::HashMap;
 use std::net::SocketAddr;
-use std::sync::Arc;
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex};
 
 use flx_capture::{
     InvalidationReport, KillSwitch, MixedInboundHandle, MixedInboundStatus, MixedRoutingState,
-    SceneManager,
+    OsSysProxyDriver, ProxyEndpoint, ProxySnapshotFile, SceneManager, SysProxyManager,
 };
 use flx_core::{ControlPlane, Outbound, OutboundNode};
+use flx_heal::SelfHealEngine;
+use flx_mesh::MeshEngine;
 use flx_proto::{EwmaConfig, EwmaFailoverGroup, build_proto_outbound};
 use tokio::sync::RwLock;
 
-/// Shared daemon runtime bundling `ControlPlane` with Wave 2 capture, EWMA, Kill Switch, and Scene state.
+/// Shared daemon runtime bundling `ControlPlane` with capture, EWMA, Kill Switch, Scene,
+/// SysProxy lifecycle, Mesh, and Heal state.
 #[derive(Debug, Clone)]
 pub struct DaemonRuntime {
     pub cp: ControlPlane,
@@ -18,6 +22,10 @@ pub struct DaemonRuntime {
     pub ewma: Arc<RwLock<EwmaFailoverGroup>>,
     pub kill_switch: KillSwitch,
     pub scene: Arc<RwLock<SceneManager>>,
+    pub mesh: Arc<RwLock<MeshEngine>>,
+    pub heal: Arc<RwLock<SelfHealEngine>>,
+    pub sysproxy: Arc<Mutex<Option<SysProxyManager>>>,
+    pub sysproxy_snapshot_path: Arc<Mutex<PathBuf>>,
 }
 
 impl DaemonRuntime {
@@ -31,7 +39,80 @@ impl DaemonRuntime {
             ))),
             kill_switch: KillSwitch::new(true, true),
             scene: Arc::new(RwLock::new(SceneManager::default())),
+            mesh: Arc::new(RwLock::new(MeshEngine::default())),
+            heal: Arc::new(RwLock::new(SelfHealEngine::default())),
+            sysproxy: Arc::new(Mutex::new(None)),
+            sysproxy_snapshot_path: Arc::new(Mutex::new(
+                std::env::temp_dir().join("flx-sysproxy-snapshot.json"),
+            )),
         }
+    }
+
+    pub fn set_sysproxy_snapshot_path(&self, path: PathBuf) {
+        if let Ok(mut guard) = self.sysproxy_snapshot_path.lock() {
+            *guard = path;
+        }
+    }
+
+    pub fn sysproxy_snapshot_path(&self) -> PathBuf {
+        self.sysproxy_snapshot_path
+            .lock()
+            .map(|g| g.clone())
+            .unwrap_or_else(|_| std::env::temp_dir().join("flx-sysproxy-snapshot.json"))
+    }
+
+    /// Explicitly enable live OS system proxy pointing at `mixed_addr` with crash-safe `0600` snapshot.
+    /// Only invoked when the daemon is explicitly started with `--sysproxy`.
+    pub fn enable_os_sysproxy(
+        &self,
+        mixed_addr: SocketAddr,
+        service_name: Option<String>,
+    ) -> std::io::Result<bool> {
+        let explicit_svc = service_name
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty());
+        let driver = Arc::new(OsSysProxyDriver::live(
+            explicit_svc.clone().unwrap_or_else(|| "auto".to_string()),
+        ));
+        let resolved_svc =
+            explicit_svc.or_else(|| driver.probe_live().ok().map(|p| p.service_name));
+        let snap_file = ProxySnapshotFile::new(self.sysproxy_snapshot_path());
+        let mut mgr = SysProxyManager::with_snapshot_file(driver, true, snap_file, resolved_svc);
+        let endpoint = ProxyEndpoint {
+            host: mixed_addr.ip().to_string(),
+            port: mixed_addr.port(),
+            bypass: vec![
+                "127.0.0.1".into(),
+                "localhost".into(),
+                "::1".into(),
+                "*.local".into(),
+            ],
+        };
+        let mutated = mgr.enable_and_snapshot(endpoint)?;
+        if let Ok(mut guard) = self.sysproxy.lock() {
+            *guard = Some(mgr);
+        }
+        Ok(mutated)
+    }
+
+    /// Restore OS system proxy settings if active in-memory or present in crash-recovery snapshot file.
+    pub fn restore_sysproxy(&self) -> std::io::Result<bool> {
+        let active_mgr = self.sysproxy.lock().ok().and_then(|mut g| g.take());
+        if let Some(mut mgr) = active_mgr {
+            return mgr.restore();
+        }
+        let snap_file = ProxySnapshotFile::new(self.sysproxy_snapshot_path());
+        if let Some(record) = snap_file.load()? {
+            let svc = record
+                .service_name
+                .as_deref()
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .unwrap_or("auto");
+            let driver = OsSysProxyDriver::live(svc);
+            return SysProxyManager::restore_from_snapshot_file(&driver, &snap_file);
+        }
+        Ok(false)
     }
 
     /// Start the optional single-port Mixed inbound bound strictly to a loopback `bind_addr`.

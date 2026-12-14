@@ -45,6 +45,71 @@
     reject: 'Reject'
   };
 
+  function normalizeTruth(raw) {
+    if (!raw) return 'pending_verify';
+    return String(raw).replace(/([a-z0-9])([A-Z])/g, '$1_$2').toLowerCase();
+  }
+
+  function healTruthTone(raw) {
+    var st = normalizeTruth(raw);
+    if (st === 'healthy_verified') return 'success';
+    if (st === 'captive_portal_auth' || st === 'degraded') return 'amber';
+    if (st === 'failed') return 'danger';
+    return 'neutral';
+  }
+
+  function meshTruthTone(raw) {
+    var tr = normalizeTruth(raw);
+    if (tr === 'direct_verified') return 'success';
+    if (tr === 'relayed_verified') return 'accent';
+    if (tr === 'degraded') return 'amber';
+    if (tr === 'offline') return 'danger';
+    return 'neutral';
+  }
+
+  function liquidTruthTone(raw) {
+    var tr = normalizeTruth(raw);
+    if (tr === 'verified') return 'success';
+    if (tr === 'degraded') return 'amber';
+    if (tr === 'unreachable') return 'danger';
+    return 'neutral';
+  }
+
+  function normalizeLiquidKind(raw) {
+    if (!raw) return 'unreachable';
+    var k = normalizeTruth(raw);
+    if (k === 'local_direct' || k === 'peer_single_hop_egress' || k === 'peer_multi_hop_cascade' || k === 'upstream_proxy' || k === 'pinned_bypass' || k === 'unreachable') {
+      return k;
+    }
+    return 'unreachable';
+  }
+
+  function redactEnvelopeForState(env) {
+    if (!env || typeof env !== 'object') return env;
+    if (!env.facts || typeof env.facts !== 'object' || !Object.prototype.hasOwnProperty.call(env.facts, 'uri')) {
+      return env;
+    }
+    var cleanFacts = Object.assign({}, env.facts);
+    delete cleanFacts.uri;
+    return Object.assign({}, env, { facts: cleanFacts });
+  }
+
+  function toneDotClass(tone) {
+    if (tone === 'success') return ' is-connected';
+    if (tone === 'accent') return ' is-accent';
+    if (tone === 'amber') return ' is-lite';
+    if (tone === 'danger') return ' is-danger';
+    return '';
+  }
+
+  function tonePillClass(tone) {
+    if (tone === 'success') return ' is-success';
+    if (tone === 'accent') return ' is-accent';
+    if (tone === 'amber') return ' is-amber';
+    if (tone === 'danger') return ' is-danger';
+    return '';
+  }
+
   function parseQueryParams() {
     var out = {};
     try {
@@ -59,12 +124,18 @@
     return out;
   }
 
+  var HTML_ESC_MAP = {
+    '&': '&amp;',
+    '<': '&lt;',
+    '>': '&gt;',
+    '"': '&quot;',
+    '\'': '&#39;'
+  };
+
   function escapeHtml(str) {
-    return String(str === undefined || str === null ? '' : str)
-      .replace(/&/g, '&amp;')
-      .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;');
+    return String(str === undefined || str === null ? '' : str).replace(/[&<>"']/g, function (ch) {
+      return HTML_ESC_MAP[ch] || ch;
+    });
   }
 
   function extractIsoFromNodeName(name) {
@@ -142,10 +213,29 @@
         host: '127.0.0.1',
         port: 7891
       },
+      healReport: null,
+      meshStatus: {
+        network_name: 'flx-default',
+        magic_dns_suffix: 'flx-default.flx.mesh',
+        local_node_id: '',
+        local_pubkey_fingerprint: '',
+        local_virtual_ip: '',
+        overall_truth: 'pending_verify',
+        peer_count: 0,
+        exit_node: null
+      },
+      meshPeers: [],
+      activeTabMeshPeer: null,
+      liquidStatus: null,
+      liquidRoute: null,
+      pairMeta: null,
       lastEnvelope: null,
       activePopover: null,
       langSearch: ''
     };
+
+    /* L-014: ephemeral flx://pair URI lives strictly in closure memory (never persisted, never logged, never in DOM) */
+    var ephemeralPairUri = '';
 
     var rpc = RpcMod.createRpcClient({
       rpcUrl: qs.rpc || RpcMod.DEFAULT_RPC_URL,
@@ -258,6 +348,13 @@
         sp: state.standaloneProxy,
         lc: state.leases.length,
         px: state.isolatedProxies.map(function (p) { return p.proxy_id + '@' + p.listen_addr; }),
+        hr: state.healReport,
+        ms: state.meshStatus,
+        mp: state.meshPeers.length,
+        amp: state.activeTabMeshPeer,
+        ls: state.liquidStatus ? (state.liquidStatus.share_egress + ':' + state.liquidStatus.end_state_truth) : null,
+        lr: state.liquidRoute,
+        pm: state.pairMeta ? state.pairMeta.token_fingerprint_sha256 : null,
         ft: computeFooterText(),
         ns: state.nodes.map(function (n) { return n.name + ':' + n.rttMs; })
       });
@@ -367,18 +464,123 @@
           '</div>';
       }
 
+      var healBtnHtml = !isLite
+        ? '<button type="button" class="ext-heal-btn" data-action="run-site-heal" title="' + escapeHtml(tr('heal.btnTitle')) + '">' +
+            Icons.svgMarkup('heal', 13) +
+            '<span>' + escapeHtml(tr('heal.btn')) + '</span>' +
+          '</button>'
+        : '';
+
       var tabRowRightHtml = state.firefoxTabRouting && !isLite
         ? '<button type="button" class="ext-trigger-chip" data-action="open-tab-exit">' +
             '<span class="ext-trigger-chip-text">' + escapeHtml(tabExitLabel) + '</span>' +
             Icons.svgMarkup('chevronDown', 14) +
-          '</button>'
+          '</button>' + healBtnHtml
         : '<span class="ext-row-text mono tech-ltr" data-tech-field="1" dir="ltr">' +
             escapeHtml(state.activeTabHost) +
-          '</span>';
+          '</span>' + healBtnHtml;
 
       var tabRowLabel = state.firefoxTabRouting && !isLite
         ? tr('row.tabExit')
         : tr('row.currentTab');
+
+      var meshPeers = Array.isArray(state.meshPeers) ? state.meshPeers : [];
+      var activeMeshCount = 0;
+      var mPeerIdx;
+      for (mPeerIdx = 0; mPeerIdx < meshPeers.length; mPeerIdx += 1) {
+        var mpTruth = normalizeTruth(meshPeers[mPeerIdx].link_truth);
+        if (mpTruth === 'direct_verified' || mpTruth === 'relayed_verified') {
+          activeMeshCount += 1;
+        }
+      }
+      var meshTruth = normalizeTruth(state.meshStatus && state.meshStatus.overall_truth);
+      var meshTone = meshTruthTone(meshTruth);
+      var meshRowHtml;
+      if (isLite || meshPeers.length === 0) {
+        meshRowHtml =
+          '<div class="ext-row" data-role="ext-mesh-row" data-mesh-empty="1">' +
+            '<span class="ext-row-label">' + escapeHtml(tr('mesh.rowLabel')) + '</span>' +
+            '<div class="ext-row-value">' +
+              '<span class="ext-row-text ext-row-muted" data-mesh-truth="pending_verify" data-truth-green="false">' + escapeHtml(tr('mesh.empty')) + '</span>' +
+            '</div>' +
+          '</div>';
+      } else {
+        var meshChipLabel = state.activeTabMeshPeer
+          ? state.activeTabMeshPeer.hostname
+          : (tr('mesh.truth.' + meshTruth) + ' · ' + (activeMeshCount > 0 ? activeMeshCount : meshPeers.length));
+        meshRowHtml =
+          '<div class="ext-row" data-role="ext-mesh-row">' +
+            '<span class="ext-row-label">' + escapeHtml(tr('mesh.rowLabel')) + '</span>' +
+            '<div class="ext-row-value">' +
+              '<button type="button" class="ext-trigger-chip" data-action="open-mesh" data-mesh-truth="' + escapeHtml(meshTruth) + '" data-truth-green="' + (meshTone === 'success' ? 'true' : 'false') + '">' +
+                '<span class="ext-status-dot' + toneDotClass(meshTone) + '" aria-hidden="true"></span>' +
+                '<span class="ext-trigger-chip-text tabular-nums">' + escapeHtml(meshChipLabel) + '</span>' +
+                Icons.svgMarkup('chevronDown', 14) +
+              '</button>' +
+            '</div>' +
+          '</div>';
+      }
+
+      var healStripHtml = '';
+      if (!isLite && state.healReport) {
+        var hs = normalizeTruth(state.healReport.state);
+        var hTone = healTruthTone(hs);
+        var hDetail = '';
+        if (state.healReport.winning_candidate) {
+          hDetail = state.healReport.winning_candidate + (typeof state.healReport.verified_rtt_ms === 'number' ? ' · ' + state.healReport.verified_rtt_ms + ' ms' : '');
+        } else if (state.healReport.captive_portal_allowed_domain) {
+          hDetail = state.healReport.captive_portal_allowed_domain;
+        } else {
+          hDetail = state.healReport.target || state.activeTabHost;
+        }
+        healStripHtml =
+          '<div class="ext-heal-strip" data-role="ext-heal-strip" data-heal-truth="' + escapeHtml(hs) + '" data-truth-green="' + (hTone === 'success' ? 'true' : 'false') + '">' +
+            '<div class="ext-heal-strip-main">' +
+              '<span class="ext-truth-pill' + tonePillClass(hTone) + '" data-role="ext-heal-truth" data-heal-truth="' + escapeHtml(hs) + '" data-truth-green="' + (hTone === 'success' ? 'true' : 'false') + '">' + escapeHtml(tr('heal.state.' + hs)) + '</span>' +
+              '<span class="ext-row-text mono tech-ltr" data-tech-field="1" dir="ltr">' + escapeHtml(hDetail) + '</span>' +
+            '</div>' +
+            '<button type="button" class="ext-icon-btn" data-action="dismiss-heal" aria-label="Dismiss">' + Icons.svgMarkup('close', 13) + '</button>' +
+          '</div>';
+      }
+
+      var liquidRowHtml;
+      if (isLite) {
+        liquidRowHtml =
+          '<div class="ext-row" data-role="ext-liquid-row" data-liquid-lite="1">' +
+            '<span class="ext-row-label">' + escapeHtml(tr('liquid.rowLabel')) + '</span>' +
+            '<div class="ext-row-value">' +
+              '<span class="ext-row-text ext-row-muted" data-role="ext-liquid-truth" data-liquid-truth="lite" data-truth-green="false">' +
+                escapeHtml(tr('liquid.liteFallback')) +
+              '</span>' +
+            '</div>' +
+          '</div>';
+      } else {
+        var lr = state.liquidRoute;
+        var lKind = lr ? normalizeLiquidKind(lr.selected_kind) : 'unreachable';
+        var lTruth = lr ? normalizeTruth(lr.end_state_truth) : 'unreachable';
+        var lTone = (lr && lKind !== 'unreachable') ? liquidTruthTone(lTruth) : (lr ? 'danger' : 'neutral');
+        var lRtt = (lr && typeof lr.estimated_rtt_ms === 'number') ? (lr.estimated_rtt_ms + ' ms') : '';
+        var lJitterAttr = (lr && typeof lr.estimated_jitter_ms === 'number') ? String(lr.estimated_jitter_ms) : '';
+        var lHopsAttr = (lr && Array.isArray(lr.hops)) ? String(lr.hops.length) : '0';
+        var lBadgeText = lr ? tr('liquid.truth.' + lTruth) : tr('mesh.truth.pending_verify');
+        var lKindText = lr ? tr('liquid.kind.' + lKind) : tr('mesh.truth.pending_verify');
+        liquidRowHtml =
+          '<div class="ext-row" data-role="ext-liquid-row">' +
+            '<span class="ext-row-label">' + escapeHtml(tr('liquid.rowLabel')) + '</span>' +
+            '<div class="ext-row-value">' +
+              '<span class="ext-truth-pill' + tonePillClass(lTone) + '" data-role="ext-liquid-truth" data-liquid-kind="' + escapeHtml(lKind) + '" data-liquid-truth="' + escapeHtml(lTruth) + '" data-liquid-hops="' + escapeHtml(lHopsAttr) + '" data-liquid-jitter-ms="' + escapeHtml(lJitterAttr) + '" data-truth-green="' + (lTone === 'success' ? 'true' : 'false') + '">' +
+                escapeHtml(lKindText) +
+              '</span>' +
+              (lRtt
+                ? '<span class="ext-row-text mono tabular-nums tech-ltr" data-role="ext-liquid-rtt" data-tech-field="1" dir="ltr">' + escapeHtml(lRtt) + '</span>'
+                : '<span class="ext-row-text ext-row-muted">' + escapeHtml(lBadgeText) + '</span>') +
+              '<button type="button" class="ext-pair-btn" data-action="open-pair" title="' + escapeHtml(tr('pair.popoverTitle')) + '">' +
+                Icons.svgMarkup('qr', 12) +
+                '<span>' + escapeHtml(tr('liquid.pairBtn')) + '</span>' +
+              '</button>' +
+            '</div>' +
+          '</div>';
+      }
 
       var thirdRowHtml = isLite
         ? '<div class="ext-row">' +
@@ -447,6 +649,7 @@
             segBtns +
           '</div>' +
           liteBannerHtml +
+          healStripHtml +
         '</section>' +
         '<section class="ext-rows">' +
           '<div class="ext-row">' +
@@ -454,6 +657,8 @@
             '<div class="ext-row-value">' + tabRowRightHtml + '</div>' +
           '</div>' +
           middleRowHtml +
+          liquidRowHtml +
+          meshRowHtml +
           thirdRowHtml +
         '</section>' +
         '<footer class="ext-footer" data-role="envelope-verdict">' +
@@ -471,7 +676,11 @@
         tm: state.themeMode,
         so: state.selectedOutbound,
         te: state.activeTabExit,
-        sp: state.standaloneProxy
+        amp: state.activeTabMeshPeer,
+        mp: state.meshPeers.length,
+        sp: state.standaloneProxy,
+        pm: state.pairMeta,
+        cm: state.connectionMode
       });
       if (sig === lastPopoverSignature) {
         return false;
@@ -587,6 +796,40 @@
               '<span class="ext-popover-opt-sub mono tabular-nums tech-ltr" data-tech-field="1" dir="ltr">' + escapeHtml(cn.rttMs + ' ms') + '</span>' +
             '</button>';
         }
+      } else if (state.activePopover === 'mesh') {
+        title = tr('mesh.popoverTitle');
+        bodyHtml += '<div class="ext-popover-hint">' + escapeHtml(tr('mesh.popoverHint')) + '</div>';
+        var glSel = !state.activeTabMeshPeer ? ' is-selected' : '';
+        bodyHtml +=
+          '<button type="button" class="ext-popover-opt' + glSel + '" data-action="pick-mesh-peer" data-peer-id="">' +
+            '<span class="ext-popover-opt-main">' +
+              '<span class="ext-iso-pill tech-ltr" data-tech-field="1" dir="ltr">GL</span>' +
+              '<span class="ext-popover-opt-title">' + escapeHtml(tr('tab.followGlobal')) + '</span>' +
+            '</span>' +
+            (!state.activeTabMeshPeer ? Icons.svgMarkup('check', 15) : '') +
+          '</button>';
+        var exitPeerId = (state.meshStatus && state.meshStatus.exit_node && state.meshStatus.exit_node.peer_id) || '';
+        var pIdx;
+        for (pIdx = 0; pIdx < state.meshPeers.length; pIdx += 1) {
+          var peer = state.meshPeers[pIdx];
+          var pident = peer.identity || {};
+          var pid = pident.node_id || '';
+          var phost = pident.hostname || pid;
+          var pTruth = normalizeTruth(peer.link_truth);
+          var pTone = meshTruthTone(pTruth);
+          var isExit = Boolean(exitPeerId && exitPeerId === pid);
+          var pSel = (state.activeTabMeshPeer && state.activeTabMeshPeer.node_id === pid) ? ' is-selected' : '';
+          bodyHtml +=
+            '<button type="button" class="ext-popover-opt' + pSel + '" data-action="pick-mesh-peer" data-peer-id="' + escapeHtml(pid) + '" data-peer-host="' + escapeHtml(phost) + '">' +
+              '<span class="ext-popover-opt-main">' +
+                '<span class="ext-status-dot' + toneDotClass(pTone) + '" aria-hidden="true"></span>' +
+                '<span class="ext-popover-opt-title">' + escapeHtml(phost) + (isExit ? ' · ' + escapeHtml(tr('mesh.exitTag')) : '') + '</span>' +
+              '</span>' +
+              '<span class="ext-popover-opt-sub mono tabular-nums tech-ltr" data-tech-field="1" dir="ltr">' +
+                escapeHtml(tr('mesh.truth.' + pTruth) + (typeof peer.last_rtt_ms === 'number' ? ' · ' + peer.last_rtt_ms + ' ms' : '')) +
+              '</span>' +
+            '</button>';
+        }
       } else if (state.activePopover === 'lite') {
         title = tr('row.standaloneProxy');
         bodyHtml =
@@ -610,6 +853,69 @@
             '</div>' +
             '<div class="ext-popover-hint">' + escapeHtml(tr('lite.autoSave')) + '</div>' +
           '</div>';
+      } else if (state.activePopover === 'pair') {
+        title = tr('pair.popoverTitle');
+        if (state.connectionMode === 'lite') {
+          bodyHtml =
+            '<div class="ext-pair-panel">' +
+              '<div class="ext-popover-hint">' + escapeHtml(tr('pair.liteUnavailable')) + '</div>' +
+              '<button type="button" class="ext-pair-secondary" data-action="reconnect">' +
+                escapeHtml(tr('lite.connect')) +
+              '</button>' +
+            '</div>';
+        } else if (state.pairMeta) {
+          var fpFull = String(state.pairMeta.token_fingerprint_sha256 || '');
+          var fpShort = fpFull ? ('fp:' + fpFull.slice(0, 16)) : 'fp:—';
+          var routingTag = String(state.pairMeta.routing_tag || '');
+          var routingTagShort = routingTag ? routingTag.slice(0, 16) : '—';
+          var relayText = String(state.pairMeta.relay_url || '');
+          var nowSecs = Math.floor(Date.now() / 1000);
+          var expSecs = typeof state.pairMeta.expires_at === 'number' ? state.pairMeta.expires_at : 0;
+          var ttlFallback = typeof state.pairMeta.ttl_secs === 'number' ? state.pairMeta.ttl_secs : 300;
+          var remSecs = expSecs > nowSecs ? (expSecs - nowSecs) : ttlFallback;
+          var ttlLabel = remSecs + 's';
+          var domainSepPillCls = state.pairMeta.auth_domain_separated ? ' is-success' : ' is-amber';
+          bodyHtml =
+            '<div class="ext-pair-panel" data-role="ext-pair-panel">' +
+              '<div class="ext-popover-hint">' + escapeHtml(tr('pair.hint')) + '</div>' +
+              '<div class="ext-pair-card">' +
+                '<div class="ext-pair-meta-row">' +
+                  '<span class="ext-truth-pill' + domainSepPillCls + '" data-role="ext-pair-domain-sep" data-auth-domain-separated="' + (state.pairMeta.auth_domain_separated ? 'true' : 'false') + '">' + escapeHtml(tr('pair.ready')) + '</span>' +
+                  '<span class="mono tabular-nums tech-ltr" data-role="ext-pair-ttl" data-expires-at="' + escapeHtml(String(expSecs)) + '" data-tech-field="1" dir="ltr">' + escapeHtml(ttlLabel) + '</span>' +
+                '</div>' +
+                '<div class="ext-pair-meta-row">' +
+                  '<span class="ext-row-label">' + escapeHtml(tr('pair.fingerprint')) + '</span>' +
+                  '<span class="mono tech-ltr" data-role="ext-pair-fp" data-tech-field="1" dir="ltr">' + escapeHtml(fpShort) + '</span>' +
+                '</div>' +
+                '<div class="ext-pair-meta-row">' +
+                  '<span class="ext-row-label">' + escapeHtml(tr('pair.routingTag')) + '</span>' +
+                  '<span class="mono tech-ltr" data-role="ext-pair-routing-tag" data-tech-field="1" dir="ltr">' + escapeHtml(routingTagShort) + '</span>' +
+                '</div>' +
+                '<div class="ext-pair-meta-row">' +
+                  '<span class="ext-row-label">' + escapeHtml(tr('pair.relay')) + '</span>' +
+                  '<span class="mono tech-ltr" data-role="ext-pair-relay" data-tech-field="1" dir="ltr">' + escapeHtml(relayText) + '</span>' +
+                '</div>' +
+              '</div>' +
+              '<div class="ext-pair-actions">' +
+                '<button type="button" class="ext-pair-cta" data-action="copy-pair">' +
+                  Icons.svgMarkup('copy', 13) +
+                  '<span>' + escapeHtml(state.pairMeta.copied ? tr('pair.copied') : tr('pair.copy')) + '</span>' +
+                '</button>' +
+                '<button type="button" class="ext-pair-secondary" data-action="create-pair">' +
+                  escapeHtml(tr('pair.regenerate')) +
+                '</button>' +
+              '</div>' +
+            '</div>';
+        } else {
+          bodyHtml =
+            '<div class="ext-pair-panel" data-role="ext-pair-panel">' +
+              '<div class="ext-popover-hint">' + escapeHtml(tr('pair.hint')) + '</div>' +
+              '<button type="button" class="ext-pair-cta" data-action="create-pair">' +
+                Icons.svgMarkup('qr', 14) +
+                '<span>' + escapeHtml(tr('pair.generate')) + '</span>' +
+              '</button>' +
+            '</div>';
+        }
       }
 
       popoverEl.innerHTML =
@@ -638,6 +944,9 @@
       return rpc.getStatus(loc).then(function (statusEnv) {
         if (!statusEnv.ok && statusEnv.code === 'DAEMON_UNREACHABLE') {
           state.connectionMode = 'lite';
+          state.liquidRoute = null;
+          state.pairMeta = null;
+          ephemeralPairUri = '';
           state.lastEnvelope = statusEnv;
           renderAll();
           return statusEnv;
@@ -662,11 +971,19 @@
         return Promise.all([
           rpc.listNodes(loc),
           rpc.listLeases(loc),
-          rpc.listIsolatedProxies(loc)
+          rpc.listIsolatedProxies(loc),
+          rpc.getMeshStatus(loc),
+          rpc.listMeshPeers(loc),
+          rpc.getLiquidStatus(loc),
+          rpc.probeLiquidRoute(state.activeTabHost || 'github.com', 'ControlTunnel', loc)
         ]).then(function (results) {
           var nodesEnv = results[0];
           var leasesEnv = results[1];
           var proxiesEnv = results[2];
+          var meshStatusEnv = results[3];
+          var meshPeersEnv = results[4];
+          var liquidStatusEnv = results[5];
+          var liquidRouteEnv = results[6];
 
           if (nodesEnv.ok && nodesEnv.facts && Array.isArray(nodesEnv.facts.nodes)) {
             var enriched = [];
@@ -683,10 +1000,130 @@
           if (proxiesEnv.ok && proxiesEnv.facts && Array.isArray(proxiesEnv.facts.proxies)) {
             state.isolatedProxies = proxiesEnv.facts.proxies;
           }
+          if (meshStatusEnv && meshStatusEnv.ok && meshStatusEnv.facts && meshStatusEnv.facts.mesh) {
+            state.meshStatus = meshStatusEnv.facts.mesh;
+          }
+          if (meshPeersEnv && meshPeersEnv.ok && meshPeersEnv.facts && Array.isArray(meshPeersEnv.facts.peers)) {
+            state.meshPeers = meshPeersEnv.facts.peers;
+          }
+          if (liquidStatusEnv && liquidStatusEnv.ok && liquidStatusEnv.facts && liquidStatusEnv.facts.liquid) {
+            state.liquidStatus = liquidStatusEnv.facts.liquid;
+          }
+          if (liquidRouteEnv && liquidRouteEnv.ok && liquidRouteEnv.facts && liquidRouteEnv.facts.decision) {
+            state.liquidRoute = liquidRouteEnv.facts.decision;
+          }
           renderAll();
           return statusEnv;
         });
       });
+    }
+
+    function runSiteHeal(customTarget) {
+      var targetHost = customTarget || (state.activeTabHost ? (state.activeTabHost.indexOf(':') !== -1 ? state.activeTabHost : state.activeTabHost + ':443') : 'github.com:443');
+      return rpc.runHeal(targetHost, { reason: 'popup site self-heal' }, activeLocale()).then(function (env) {
+        state.lastEnvelope = env;
+        if (env.ok && env.facts && env.facts.report) {
+          state.healReport = env.facts.report;
+        }
+        renderMain();
+        return env;
+      });
+    }
+
+    function probeLiquidRoute(customTarget, qosClass) {
+      if (state.connectionMode === 'lite') {
+        state.liquidRoute = null;
+        renderMain();
+        return Promise.resolve(null);
+      }
+      var targetHost = customTarget || state.activeTabHost || 'github.com';
+      return rpc.probeLiquidRoute(targetHost, qosClass || 'ControlTunnel', activeLocale()).then(function (env) {
+        state.lastEnvelope = env;
+        if (env.ok && env.facts && env.facts.decision) {
+          state.liquidRoute = env.facts.decision;
+        }
+        renderMain();
+        return env;
+      });
+    }
+
+    function clearPairCode() {
+      ephemeralPairUri = '';
+      state.pairMeta = null;
+      state.lastEnvelope = redactEnvelopeForState(state.lastEnvelope);
+      renderAll();
+    }
+
+    function createPairCode(relayUrl, ttlSecs) {
+      if (state.connectionMode === 'lite') {
+        ephemeralPairUri = '';
+        state.pairMeta = null;
+        renderPopover();
+        return Promise.resolve(null);
+      }
+      var targetRelay = (typeof relayUrl === 'string' && relayUrl.trim())
+        ? relayUrl.trim()
+        : (RpcMod.DEFAULT_RELAY_URL || 'https://relay.flx.example');
+      var targetTtl = typeof ttlSecs === 'number' ? ttlSecs : 300;
+      return rpc.createPairUri(targetRelay, targetTtl, activeLocale()).then(function (env) {
+        var safeEnv = redactEnvelopeForState(env);
+        state.lastEnvelope = safeEnv;
+        if (env.ok && env.facts && env.facts.uri) {
+          /* L-014: store plaintext URI strictly in closure memory only */
+          ephemeralPairUri = String(env.facts.uri);
+          state.pairMeta = {
+            relay_url: env.facts.relay_url || targetRelay,
+            token_fingerprint_sha256: env.facts.token_fingerprint_sha256 || '',
+            routing_tag: env.facts.routing_tag || '',
+            expires_at: typeof env.facts.expires_at === 'number' ? env.facts.expires_at : 0,
+            ttl_secs: typeof env.facts.ttl_secs === 'number' ? env.facts.ttl_secs : targetTtl,
+            auth_domain_separated: Boolean(env.facts.auth_domain_separated),
+            copied: false
+          };
+        } else {
+          ephemeralPairUri = '';
+          state.pairMeta = null;
+        }
+        renderAll();
+        return safeEnv;
+      });
+    }
+
+    function copyEphemeralPairUri() {
+      if (!ephemeralPairUri || !state.pairMeta) return false;
+      if (root.navigator && root.navigator.clipboard && typeof root.navigator.clipboard.writeText === 'function') {
+        try { root.navigator.clipboard.writeText(ephemeralPairUri); } catch (e) {}
+      }
+      state.pairMeta = Object.assign({}, state.pairMeta, { copied: true });
+      renderPopover();
+      return true;
+    }
+
+    function selectMeshPeer(peerId, peerHost) {
+      if (!peerId) {
+        state.activeTabMeshPeer = null;
+        state.activePopover = null;
+        renderAll();
+        return Promise.resolve(null);
+      }
+      var label = peerHost || peerId;
+      state.activeTabMeshPeer = { node_id: peerId, hostname: label };
+      state.activePopover = null;
+      renderAll();
+      if (state.connectionMode === 'linked') {
+        return rpc.addTempDomainRule(
+          state.activeTabHost || 'github.com',
+          'mesh:' + peerId,
+          900,
+          'route active tab via mesh peer',
+          activeLocale()
+        ).then(function (env) {
+          state.lastEnvelope = env;
+          renderMain();
+          return env;
+        });
+      }
+      return Promise.resolve(null);
     }
 
     function setThemeMode(mode) {
@@ -783,6 +1220,25 @@
           renderPopover();
           return;
         }
+        if (act === 'open-mesh') {
+          state.activePopover = 'mesh';
+          renderPopover();
+          return;
+        }
+        if (act === 'open-pair') {
+          state.activePopover = 'pair';
+          renderPopover();
+          return;
+        }
+        if (act === 'run-site-heal') {
+          runSiteHeal();
+          return;
+        }
+        if (act === 'dismiss-heal') {
+          state.healReport = null;
+          renderMain();
+          return;
+        }
         if (act === 'open-lite') {
           state.activePopover = 'lite';
           renderPopover();
@@ -791,16 +1247,26 @@
 
       popoverEl.addEventListener('click', function (ev) {
         if (ev.target === popoverEl) {
+          var wasPair = state.activePopover === 'pair';
           state.activePopover = null;
-          renderPopover();
+          if (wasPair) {
+            clearPairCode();
+          } else {
+            renderPopover();
+          }
           return;
         }
         var btn = ev.target && ev.target.closest ? ev.target.closest('[data-action]') : null;
         if (!btn) return;
         var act = btn.getAttribute('data-action');
         if (act === 'close-popover') {
+          var closingPair = state.activePopover === 'pair';
           state.activePopover = null;
-          renderPopover();
+          if (closingPair) {
+            clearPairCode();
+          } else {
+            renderPopover();
+          }
           return;
         }
         if (act === 'pick-lang') {
@@ -832,9 +1298,26 @@
           renderAll();
           return;
         }
+        if (act === 'pick-mesh-peer') {
+          selectMeshPeer(btn.getAttribute('data-peer-id'), btn.getAttribute('data-peer-host'));
+          return;
+        }
         if (act === 'set-lite-scheme') {
           state.standaloneProxy.scheme = btn.getAttribute('data-scheme');
           renderAll();
+          return;
+        }
+        if (act === 'create-pair') {
+          createPairCode();
+          return;
+        }
+        if (act === 'copy-pair') {
+          copyEphemeralPairUri();
+          return;
+        }
+        if (act === 'reconnect') {
+          state.activePopover = null;
+          syncFromDaemon(true);
         }
       });
 
@@ -910,13 +1393,42 @@
         state.activePopover = 'lite';
         renderPopover();
       },
-      closePopover: function () {
-        state.activePopover = null;
+      openMeshPopover: function () {
+        state.activePopover = 'mesh';
         renderPopover();
+      },
+      openPairPopover: function () {
+        state.activePopover = 'pair';
+        renderPopover();
+      },
+      closePopover: function () {
+        var wasPair = state.activePopover === 'pair';
+        state.activePopover = null;
+        if (wasPair) {
+          clearPairCode();
+        } else {
+          renderPopover();
+        }
+      },
+      runSiteHeal: runSiteHeal,
+      probeLiquidRoute: probeLiquidRoute,
+      createPairCode: createPairCode,
+      clearPairCode: clearPairCode,
+      copyEphemeralPairUri: copyEphemeralPairUri,
+      normalizeLiquidKind: normalizeLiquidKind,
+      setLiquidRoute: function (decision) {
+        state.liquidRoute = decision || null;
+        renderMain();
+      },
+      selectMeshPeer: selectMeshPeer,
+      setMeshState: function (meshStatus, peers) {
+        if (meshStatus) state.meshStatus = meshStatus;
+        if (Array.isArray(peers)) state.meshPeers = peers;
+        renderAll();
       },
       ingestEnvelope: function (envelope) {
         state.connectionMode = 'linked';
-        state.lastEnvelope = RpcMod.parseEnvelope(envelope);
+        state.lastEnvelope = redactEnvelopeForState(RpcMod.parseEnvelope(envelope));
         renderMain();
       },
       setLeases: function (leases, proxies) {
