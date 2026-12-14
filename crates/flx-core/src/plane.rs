@@ -42,7 +42,7 @@ impl ClientPlane {
 }
 
 /// Isomorphic QoS class shared across the five-plane ecosystem.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum QosClass {
     Signaling,
@@ -68,6 +68,16 @@ impl QosClass {
     }
 
     pub fn parse(raw: &str) -> Option<Self> {
+        match raw.trim() {
+            "Signaling" => return Some(Self::Signaling),
+            "RealtimeAv" => return Some(Self::RealtimeAv),
+            "SpatialSensor" => return Some(Self::SpatialSensor),
+            "ControlTunnel" => return Some(Self::ControlTunnel),
+            "DatabaseLongLived" => return Some(Self::DatabaseLongLived),
+            "ObjectStream" => return Some(Self::ObjectStream),
+            "Bulk" => return Some(Self::Bulk),
+            _ => {}
+        }
         match raw.trim().to_ascii_lowercase().as_str() {
             "signaling" => Some(Self::Signaling),
             "realtime_av" | "realtime-av" => Some(Self::RealtimeAv),

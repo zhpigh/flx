@@ -10,6 +10,10 @@
 //! - Mobile zero-extra-permission loopback/UDS companion mode
 
 pub mod identity;
+pub mod liquid;
+mod liquid_eval;
+pub mod liquid_graph;
+pub mod liquid_types;
 pub mod nat;
 pub mod pairing;
 pub mod peer_drop;
@@ -31,6 +35,16 @@ use serde::{Deserialize, Serialize};
 pub use identity::{
     MeshNetworkConfig, PeerIdentity, PublicPeerIdentity, UniversalMeshProvider,
     compute_pubkey_fingerprint, decode_hex, encode_hex, verify_peer_signature,
+};
+pub use liquid::{
+    DEFAULT_HYSTERESIS_MARGIN_BPS, DEFAULT_MIN_HOLD_MS, DestinationPin, EgressAdvertisement,
+    EgressTruth, LinkMetrics, LiquidAlternative, LiquidEdge, LiquidMedium, LiquidMeshEngine,
+    LiquidPeerNode, LiquidRouteDecision, LiquidRouteKind, LiquidStatusSnapshot, MAX_LIQUID_HOPS,
+    OverlayPath, ShareEgressPolicy, TargetProbeMetric, UpstreamProxyCandidate,
+};
+pub use liquid_graph::{
+    combine_loss_bps, find_best_overlay_path, find_best_target_metric, resolve_egress_for_target,
+    score_path,
 };
 pub use nat::{
     DiscoFrame, IceCandidate, IceCandidateKind, NatPortMapping, NatPortMappingProto, StunPacket,
@@ -112,6 +126,7 @@ pub struct MeshEngine {
     pub debouncer: LinkSwitchDebouncer,
     pub qos_scheduler: QosPacketScheduler,
     pub companion: MobileCompanionConfig,
+    pub liquid: LiquidMeshEngine,
 }
 
 impl Default for MeshEngine {
@@ -129,6 +144,7 @@ impl Default for MeshEngine {
 impl MeshEngine {
     pub fn new(identity: PeerIdentity, network: MeshNetworkConfig) -> Self {
         let local_virtual_ip = network.derive_virtual_ip(identity.pubkey_bytes());
+        let liquid = LiquidMeshEngine::new(identity.node_id().to_string());
         Self {
             identity,
             network,
@@ -141,6 +157,7 @@ impl MeshEngine {
             debouncer: LinkSwitchDebouncer::new("en0", Duration::from_millis(1500)),
             qos_scheduler: QosPacketScheduler::default(),
             companion: MobileCompanionConfig::default(),
+            liquid,
         }
     }
 

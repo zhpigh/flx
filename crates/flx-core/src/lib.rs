@@ -4,6 +4,7 @@ pub mod config;
 pub mod diagnose;
 pub mod dns;
 pub mod future;
+pub mod host;
 pub mod isolated_proxy;
 pub mod outbound;
 pub mod plane;
@@ -25,7 +26,7 @@ pub use dns::{FakeIpPool, sniffer};
 pub use future::{
     DefaultKeyExchangeNegotiator, IntentChannelStrategy, IntentRoute, IntentRoutePlan,
     KeyExchangeNegotiator, KeyExchangeOffer, KeyExchangeSuite, MediumCapabilities, MediumTransport,
-    TransportMedium, extract_canonical_host, plan_intent_route,
+    TransportMedium, contains_forbidden_host_char, extract_canonical_host, plan_intent_route,
 };
 pub use isolated_proxy::{IsolatedProxyInfo, IsolatedProxyManager};
 pub use outbound::{Outbound, OutboundError, TargetAddr, Transport, build_outbound};
