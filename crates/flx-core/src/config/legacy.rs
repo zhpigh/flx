@@ -205,14 +205,14 @@ fn build_legacy_node(
         "wireguard,vless,hysteria2".to_string(),
     );
 
-    Ok(OutboundNode {
+    Ok(OutboundNode::new(
         name,
         protocol,
         server,
         port,
-        credential_ref: has_secret.then(|| "legacy_vpn_credential".to_string()),
-        transport_options: std::mem::take(map),
-    })
+        has_secret.then(|| "legacy_vpn_credential".to_string()),
+        std::mem::take(map),
+    ))
 }
 
 fn strip_comment(line: &str) -> &str {

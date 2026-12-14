@@ -11,6 +11,7 @@ use tokio::task::JoinHandle;
 use crate::killswitch::KillSwitch;
 use crate::mixed_handlers::handle_mixed_client;
 use crate::tracker::{ConnectionTracker, InvalidationReport, TrackedConnInfo};
+use crate::traffic::TrafficTracker;
 
 /// Shared mutable routing state consulted by `MixedInbound` for every new connection.
 #[derive(Debug)]
@@ -57,6 +58,7 @@ pub struct MixedInboundHandle {
     pub listen_addr: SocketAddr,
     state: Arc<RwLock<MixedRoutingState>>,
     tracker: ConnectionTracker,
+    traffic: TrafficTracker,
     kill_switch: KillSwitch,
     shutdown_tx: Option<oneshot::Sender<()>>,
     join: JoinHandle<()>,
@@ -79,10 +81,12 @@ impl MixedInboundHandle {
         let listen_addr = listener.local_addr()?;
         let state = Arc::new(RwLock::new(initial_state));
         let tracker = ConnectionTracker::new();
+        let traffic = TrafficTracker::new();
         let (shutdown_tx, mut shutdown_rx) = oneshot::channel();
 
         let state_loop = Arc::clone(&state);
         let tracker_loop = tracker.clone();
+        let traffic_loop = traffic.clone();
         let ks_loop = kill_switch.clone();
         let join = tokio::spawn(async move {
             loop {
@@ -93,9 +97,10 @@ impl MixedInboundHandle {
                             Ok((stream, _peer)) => {
                                 let st = Arc::clone(&state_loop);
                                 let tr = tracker_loop.clone();
+                                let tf = traffic_loop.clone();
                                 let ks = ks_loop.clone();
                                 tokio::spawn(async move {
-                                    let _ = handle_mixed_client(stream, st, tr, ks).await;
+                                    let _ = handle_mixed_client(stream, st, tr, tf, ks).await;
                                 });
                             }
                             Err(_) => break,
@@ -111,6 +116,7 @@ impl MixedInboundHandle {
             listen_addr,
             state,
             tracker,
+            traffic,
             kill_switch,
             shutdown_tx: Some(shutdown_tx),
             join,
@@ -119,6 +125,10 @@ impl MixedInboundHandle {
 
     pub fn tracker(&self) -> &ConnectionTracker {
         &self.tracker
+    }
+
+    pub fn traffic(&self) -> &TrafficTracker {
+        &self.traffic
     }
 
     pub fn kill_switch(&self) -> &KillSwitch {

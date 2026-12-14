@@ -58,14 +58,14 @@ async fn build_proto_outbound_dns_resolution_and_vless_full_transport_pipeline()
     let mut hy2_opts = BTreeMap::new();
     hy2_opts.insert("sni".into(), "localhost".into());
     hy2_opts.insert("root_cert_der_b64".into(), cert_b64.clone());
-    let hy2_node = OutboundNode {
-        name: "hy2-dns".into(),
-        protocol: OutboundProtocol::Hysteria2,
-        server: "localhost".into(),
-        port: hy2_srv.listen_addr.port(),
-        credential_ref: Some("hy2-domain-pass".into()),
-        transport_options: hy2_opts,
-    };
+    let hy2_node = OutboundNode::new(
+        "hy2-dns",
+        OutboundProtocol::Hysteria2,
+        "localhost",
+        hy2_srv.listen_addr.port(),
+        Some("hy2-domain-pass".into()),
+        hy2_opts,
+    );
     let hy2_out = build_proto_outbound(&hy2_node);
     assert_eq!(hy2_out.protocol(), OutboundProtocol::Hysteria2);
     let mut hy2_stream = hy2_out.connect(&target).await.unwrap();
@@ -93,14 +93,14 @@ async fn build_proto_outbound_dns_resolution_and_vless_full_transport_pipeline()
     tuic_opts.insert("sni".into(), "localhost".into());
     tuic_opts.insert("uuid".into(), uuid_str.into());
     tuic_opts.insert("root_cert_der_b64".into(), cert_b64.clone());
-    let tuic_node = OutboundNode {
-        name: "tuic-dns".into(),
-        protocol: OutboundProtocol::Tuic,
-        server: "localhost".into(),
-        port: tuic_srv.listen_addr.port(),
-        credential_ref: Some("tuic-domain-pass".into()),
-        transport_options: tuic_opts,
-    };
+    let tuic_node = OutboundNode::new(
+        "tuic-dns",
+        OutboundProtocol::Tuic,
+        "localhost",
+        tuic_srv.listen_addr.port(),
+        Some("tuic-domain-pass".into()),
+        tuic_opts,
+    );
     let tuic_out = build_proto_outbound(&tuic_node);
     assert_eq!(tuic_out.protocol(), OutboundProtocol::Tuic);
     let mut tuic_stream = tuic_out.connect(&target).await.unwrap();
@@ -117,14 +117,14 @@ async fn build_proto_outbound_dns_resolution_and_vless_full_transport_pipeline()
     let mut wg_opts = BTreeMap::new();
     wg_opts.insert("private_key".into(), STANDARD.encode(priv_k));
     wg_opts.insert("peer_public_key".into(), STANDARD.encode(pub_k));
-    let wg_node = OutboundNode {
-        name: "wg-dns".into(),
-        protocol: OutboundProtocol::WireGuard,
-        server: "localhost".into(),
-        port: 51820,
-        credential_ref: None,
-        transport_options: wg_opts,
-    };
+    let wg_node = OutboundNode::new(
+        "wg-dns",
+        OutboundProtocol::WireGuard,
+        "localhost",
+        51820,
+        None,
+        wg_opts,
+    );
     let wg_out = build_proto_outbound(&wg_node);
     assert_eq!(wg_out.protocol(), OutboundProtocol::WireGuard);
     let wg_direct = WireGuardOutbound::new(
@@ -147,14 +147,14 @@ async fn build_proto_outbound_dns_resolution_and_vless_full_transport_pipeline()
     vless_ws_opts.insert("ws".into(), "true".into());
     vless_ws_opts.insert("ws_path".into(), "/vless-wave6".into());
     vless_ws_opts.insert("flow".into(), "xtls-rprx-vision".into());
-    let vless_ws_node = OutboundNode {
-        name: "vless-ws".into(),
-        protocol: OutboundProtocol::Vless,
-        server: "127.0.0.1".into(),
-        port: ws_srv.listen_addr.port(),
-        credential_ref: Some(uuid_str.into()),
-        transport_options: vless_ws_opts,
-    };
+    let vless_ws_node = OutboundNode::new(
+        "vless-ws",
+        OutboundProtocol::Vless,
+        "127.0.0.1",
+        ws_srv.listen_addr.port(),
+        Some(uuid_str.into()),
+        vless_ws_opts,
+    );
     let mut vless_ws_stream = build_proto_outbound(&vless_ws_node)
         .connect(&target)
         .await
@@ -197,14 +197,14 @@ async fn build_proto_outbound_dns_resolution_and_vless_full_transport_pipeline()
     vless_tls_opts.insert("tls_fragment".into(), "16-40,2".into());
     vless_tls_opts.insert("flow".into(), "xtls-rprx-vision".into());
     vless_tls_opts.insert("root_cert_der_b64".into(), cert_b64);
-    let vless_tls_node = OutboundNode {
-        name: "vless-tls-frag".into(),
-        protocol: OutboundProtocol::Vless,
-        server: "127.0.0.1".into(),
-        port: vless_tls_addr.port(),
-        credential_ref: Some(uuid_str.into()),
-        transport_options: vless_tls_opts,
-    };
+    let vless_tls_node = OutboundNode::new(
+        "vless-tls-frag",
+        OutboundProtocol::Vless,
+        "127.0.0.1",
+        vless_tls_addr.port(),
+        Some(uuid_str.into()),
+        vless_tls_opts,
+    );
     let mut vless_tls_stream = build_proto_outbound(&vless_tls_node)
         .connect(&target)
         .await
@@ -239,14 +239,14 @@ async fn build_proto_outbound_dns_resolution_and_vless_full_transport_pipeline()
     let mut hu_opts = BTreeMap::new();
     hu_opts.insert("http_upgrade".into(), "true".into());
     hu_opts.insert("http_upgrade_path".into(), "/hu-vless".into());
-    let hu_node = OutboundNode {
-        name: "vless-hu".into(),
-        protocol: OutboundProtocol::Vless,
-        server: "127.0.0.1".into(),
-        port: hu_addr.port(),
-        credential_ref: Some(uuid_str.into()),
-        transport_options: hu_opts,
-    };
+    let hu_node = OutboundNode::new(
+        "vless-hu",
+        OutboundProtocol::Vless,
+        "127.0.0.1",
+        hu_addr.port(),
+        Some(uuid_str.into()),
+        hu_opts,
+    );
     let mut hu_stream = build_proto_outbound(&hu_node)
         .connect(&target)
         .await

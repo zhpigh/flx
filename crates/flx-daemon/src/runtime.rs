@@ -1,11 +1,15 @@
 use std::collections::HashMap;
+use std::io::{Error, ErrorKind};
 use std::net::SocketAddr;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
 use flx_capture::{
     InvalidationReport, KillSwitch, MixedInboundHandle, MixedInboundStatus, MixedRoutingState,
-    OsSysProxyDriver, ProxyEndpoint, ProxySnapshotFile, SceneManager, SysProxyManager,
+    OsSysProxyDriver, ProxyEndpoint, ProxySnapshot, ProxySnapshotFile, SceneManager,
+    SysProxyDriver, SysProxyManager, TrafficConnectionRecord, TrafficStats,
+    is_sysproxy_dry_run_env,
 };
 use flx_core::{ControlPlane, Outbound, OutboundNode};
 use flx_heal::SelfHealEngine;
@@ -13,8 +17,18 @@ use flx_mesh::MeshEngine;
 use flx_proto::{EwmaConfig, EwmaFailoverGroup, build_proto_outbound};
 use tokio::sync::RwLock;
 
+/// Result of toggling system proxy via `sysproxy.apply`.
+#[derive(Debug, Clone)]
+pub struct SysProxyApplyOutcome {
+    pub enabled: bool,
+    pub mixed_listen: Option<String>,
+    pub active_services: Vec<String>,
+    pub snapshot_exists: bool,
+    pub dry_run: bool,
+}
+
 /// Shared daemon runtime bundling `ControlPlane` with capture, EWMA, Kill Switch, Scene,
-/// SysProxy lifecycle, Mesh, and Heal state.
+/// SysProxy lifecycle, latency cache, Mesh, and Heal state.
 #[derive(Debug, Clone)]
 pub struct DaemonRuntime {
     pub cp: ControlPlane,
@@ -26,6 +40,9 @@ pub struct DaemonRuntime {
     pub heal: Arc<RwLock<SelfHealEngine>>,
     pub sysproxy: Arc<Mutex<Option<SysProxyManager>>>,
     pub sysproxy_snapshot_path: Arc<Mutex<PathBuf>>,
+    pub latency_cache: Arc<RwLock<HashMap<String, u64>>>,
+    allow_loopback_sub_fetch: Arc<AtomicBool>,
+    sysproxy_dry_run: Arc<AtomicBool>,
 }
 
 impl DaemonRuntime {
@@ -45,7 +62,29 @@ impl DaemonRuntime {
             sysproxy_snapshot_path: Arc::new(Mutex::new(
                 std::env::temp_dir().join("flx-sysproxy-snapshot.json"),
             )),
+            latency_cache: Arc::new(RwLock::new(HashMap::new())),
+            allow_loopback_sub_fetch: Arc::new(AtomicBool::new(false)),
+            sysproxy_dry_run: Arc::new(AtomicBool::new(false)),
         }
+    }
+
+    /// Test-only helper enabling loopback subscription URLs (production RPC NEVER exposes this).
+    pub fn set_allow_loopback_sub_fetch_for_test(&self, allow: bool) {
+        self.allow_loopback_sub_fetch
+            .store(allow, Ordering::Relaxed);
+    }
+
+    pub fn allow_loopback_sub_fetch(&self) -> bool {
+        self.allow_loopback_sub_fetch.load(Ordering::Relaxed)
+    }
+
+    /// Enable dry-run sysproxy execution (runs full 0600 snapshot & state machine without mutating host OS).
+    pub fn set_sysproxy_dry_run(&self, dry_run: bool) {
+        self.sysproxy_dry_run.store(dry_run, Ordering::Relaxed);
+    }
+
+    pub fn is_sysproxy_dry_run(&self) -> bool {
+        self.sysproxy_dry_run.load(Ordering::Relaxed) || is_sysproxy_dry_run_env()
     }
 
     pub fn set_sysproxy_snapshot_path(&self, path: PathBuf) {
@@ -95,8 +134,105 @@ impl DaemonRuntime {
         Ok(mutated)
     }
 
+    /// Toggle OS system proxy on (`enable == true`) or off (`enable == false`).
+    /// Honors `set_sysproxy_dry_run(true)` and `FLX_SYSPROXY_DRY_RUN=1` so tests never mutate host OS.
+    pub fn apply_sysproxy(
+        &self,
+        enable: bool,
+        mixed_addr: Option<SocketAddr>,
+        service_name: Option<String>,
+    ) -> std::io::Result<SysProxyApplyOutcome> {
+        let dry_run = self.is_sysproxy_dry_run();
+        let explicit_svc = service_name
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty());
+        let svc_arg = explicit_svc.clone().unwrap_or_else(|| "auto".to_string());
+        let probe = OsSysProxyDriver::read_only(&svc_arg).probe_live().ok();
+        let active_services = probe
+            .as_ref()
+            .map(|p| p.detected_services.clone())
+            .unwrap_or_default();
+        let resolved_svc = explicit_svc.or_else(|| probe.map(|p| p.service_name));
+        let snap_path = self.sysproxy_snapshot_path();
+        let snap_file = ProxySnapshotFile::new(&snap_path);
+
+        if enable {
+            let addr = mixed_addr.ok_or_else(|| {
+                Error::new(
+                    ErrorKind::InvalidInput,
+                    "mixed inbound is not running; cannot enable system proxy",
+                )
+            })?;
+            let endpoint = ProxyEndpoint {
+                host: addr.ip().to_string(),
+                port: addr.port(),
+                bypass: vec![
+                    "127.0.0.1".into(),
+                    "localhost".into(),
+                    "::1".into(),
+                    "*.local".into(),
+                ],
+            };
+            let mut guard = self
+                .sysproxy
+                .lock()
+                .map_err(|_| Error::other("sysproxy mutex poisoned"))?;
+            if let Some(ref mut existing) = *guard {
+                existing.enable_and_snapshot(endpoint)?;
+            } else {
+                let driver: Arc<dyn SysProxyDriver> = if dry_run {
+                    Arc::new(OsSysProxyDriver::read_only(&svc_arg))
+                } else {
+                    Arc::new(OsSysProxyDriver::live(&svc_arg))
+                };
+                let mut mgr = SysProxyManager::with_snapshot_file(
+                    driver,
+                    true,
+                    snap_file.clone(),
+                    resolved_svc,
+                );
+                mgr.enable_and_snapshot(endpoint)?;
+                *guard = Some(mgr);
+            }
+            drop(guard);
+            let snapshot_exists = snap_file.load().ok().flatten().is_some();
+            return Ok(SysProxyApplyOutcome {
+                enabled: true,
+                mixed_listen: Some(addr.to_string()),
+                active_services,
+                snapshot_exists,
+                dry_run,
+            });
+        }
+
+        let active_mgr = self.sysproxy.lock().ok().and_then(|mut g| g.take());
+        if let Some(mut mgr) = active_mgr {
+            let _ = mgr.disable_or_restore()?;
+        } else {
+            let driver = if dry_run {
+                OsSysProxyDriver::read_only(&svc_arg)
+            } else {
+                OsSysProxyDriver::live(&svc_arg)
+            };
+            if snap_file.load()?.is_some() {
+                let _ = SysProxyManager::restore_from_snapshot_file(&driver, &snap_file)?;
+            } else {
+                driver.restore_snapshot(&ProxySnapshot::default())?;
+            }
+        }
+        let snapshot_exists = snap_file.load().ok().flatten().is_some();
+        Ok(SysProxyApplyOutcome {
+            enabled: false,
+            mixed_listen: mixed_addr.map(|a| a.to_string()),
+            active_services,
+            snapshot_exists,
+            dry_run,
+        })
+    }
+
     /// Restore OS system proxy settings if active in-memory or present in crash-recovery snapshot file.
     pub fn restore_sysproxy(&self) -> std::io::Result<bool> {
+        let dry_run = self.is_sysproxy_dry_run();
         let active_mgr = self.sysproxy.lock().ok().and_then(|mut g| g.take());
         if let Some(mut mgr) = active_mgr {
             return mgr.restore();
@@ -109,7 +245,11 @@ impl DaemonRuntime {
                 .map(str::trim)
                 .filter(|s| !s.is_empty())
                 .unwrap_or("auto");
-            let driver = OsSysProxyDriver::live(svc);
+            let driver = if dry_run {
+                OsSysProxyDriver::read_only(svc)
+            } else {
+                OsSysProxyDriver::live(svc)
+            };
             return SysProxyManager::restore_from_snapshot_file(&driver, &snap_file);
         }
         Ok(false)
@@ -159,6 +299,26 @@ impl DaemonRuntime {
     /// Return Mixed inbound runtime status if running.
     pub async fn mixed_status(&self) -> Option<MixedInboundStatus> {
         self.mixed.read().await.as_ref().map(|h| h.status())
+    }
+
+    /// Return real-time upload/download throughput and active connection count from Mixed inbound.
+    pub async fn traffic_stats(&self) -> TrafficStats {
+        self.mixed
+            .read()
+            .await
+            .as_ref()
+            .map(|h| h.traffic().stats())
+            .unwrap_or_default()
+    }
+
+    /// Return bounded active/recent connection list from Mixed inbound.
+    pub async fn list_connections(&self) -> Vec<TrafficConnectionRecord> {
+        self.mixed
+            .read()
+            .await
+            .as_ref()
+            .map(|h| h.traffic().list_connections())
+            .unwrap_or_default()
     }
 
     /// Gracefully stop the Mixed inbound if active.

@@ -10,6 +10,7 @@ pub mod sysproxy_cmds;
 pub mod sysproxy_os;
 pub mod sysproxy_snapshot;
 pub mod tracker;
+pub mod traffic;
 pub mod tun;
 pub mod tun_dispatch;
 pub mod tun_os;
@@ -23,11 +24,15 @@ pub use scene::{
 pub use sysproxy::{
     GuardCheckResult, InMemorySysProxyDriver, OsPlatform, OsSysProxyDriver, OsSysProxyProbe,
     ProxyEndpoint, ProxySnapshot, ProxySnapshotFile, SysProxyDriver, SysProxyManager,
-    SysProxySnapshotRecord, enable_commands_for_platform, parse_linux_gsettings_proxy,
-    parse_macos_bypass_output, parse_macos_network_services, parse_macos_proxy_output,
-    parse_windows_reg_proxy, restore_commands_for_platform,
+    SysProxySnapshotRecord, enable_commands_for_platform, is_sysproxy_dry_run_env,
+    parse_linux_gsettings_proxy, parse_macos_bypass_output, parse_macos_network_services,
+    parse_macos_proxy_output, parse_windows_reg_proxy, restore_commands_for_platform,
 };
 pub use tracker::{ConnectionTracker, InvalidationReport, TrackedConnInfo};
+pub use traffic::{
+    MAX_TRACKED_CONNECTIONS, TrafficConnHandle, TrafficConnectionRecord, TrafficStats,
+    TrafficTracker,
+};
 pub use tun::{
     L3FastPathRouter, L3RouteDecision, L3TunnelKind, NftablesTproxyConfig, TunBackend, TunConfig,
     TunDevice, VirtualTunDevice, generate_nftables_tproxy_rules,

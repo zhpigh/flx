@@ -19,7 +19,7 @@ pub fn parse_share_uri(raw: &str) -> Result<OutboundNode, ConfigError> {
         "hysteria2" | "hy2" => parse_standard_uri(rest, OutboundProtocol::Hysteria2, 443),
         "tuic" => parse_standard_uri(rest, OutboundProtocol::Tuic, 443),
         "trojan" => parse_standard_uri(rest, OutboundProtocol::Trojan, 443),
-        "vmess" => parse_standard_uri(rest, OutboundProtocol::Vmess, 443),
+        "vmess" => parse_vmess_uri(rest),
         "anytls" => parse_standard_uri(rest, OutboundProtocol::AnyTls, 443),
         "masque" => parse_standard_uri(rest, OutboundProtocol::Masque, 443),
         "wg" | "wireguard" => parse_standard_uri(rest, OutboundProtocol::WireGuard, 51820),
@@ -78,16 +78,73 @@ fn parse_standard_uri(
         .filter(|s| !s.is_empty())
         .unwrap_or_else(|| format!("{}-{server}:{port}", protocol.as_str()));
 
-    Ok(OutboundNode {
+    Ok(OutboundNode::new(
         name,
         protocol,
         server,
         port,
-        credential_ref: userinfo
+        userinfo
             .filter(|u| !u.is_empty())
             .map(|_| "uri_credential".to_string()),
         transport_options,
-    })
+    ))
+}
+
+fn parse_vmess_uri(rest: &str) -> Result<OutboundNode, ConfigError> {
+    if !rest.contains('@')
+        && let Some(decoded) = decode_base64_flexible(rest)
+        && let Ok(val) = serde_json::from_str::<serde_json::Value>(&decoded)
+        && let Some(obj) = val.as_object()
+    {
+        let server = obj
+            .get("add")
+            .and_then(serde_json::Value::as_str)
+            .unwrap_or("")
+            .trim()
+            .to_string();
+        let port = obj
+            .get("port")
+            .and_then(|v| {
+                v.as_u64()
+                    .and_then(|n| u16::try_from(n).ok())
+                    .or_else(|| v.as_str().and_then(|s| s.trim().parse::<u16>().ok()))
+            })
+            .ok_or_else(|| ConfigError::ParseError("missing valid port in vmess JSON".into()))?;
+        if server.is_empty() {
+            return Err(ConfigError::ParseError("empty host in vmess JSON".into()));
+        }
+        let name = obj
+            .get("ps")
+            .and_then(serde_json::Value::as_str)
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(String::from)
+            .unwrap_or_else(|| format!("vmess-{server}:{port}"));
+        let mut opts = BTreeMap::new();
+        for (k, dst) in [
+            ("net", "type"),
+            ("sni", "sni"),
+            ("tls", "security"),
+            ("path", "path"),
+        ] {
+            if let Some(s) = obj
+                .get(k)
+                .and_then(serde_json::Value::as_str)
+                .filter(|s| !s.is_empty())
+            {
+                opts.insert(dst.to_string(), s.to_string());
+            }
+        }
+        return Ok(OutboundNode::new(
+            name,
+            OutboundProtocol::Vmess,
+            server,
+            port,
+            Some("uri_credential".to_string()),
+            opts,
+        ));
+    }
+    parse_standard_uri(rest, OutboundProtocol::Vmess, 443)
 }
 
 fn parse_shadowsocks_uri(rest: &str) -> Result<OutboundNode, ConfigError> {
@@ -136,14 +193,14 @@ fn parse_shadowsocks_uri(rest: &str) -> Result<OutboundNode, ConfigError> {
         .filter(|s| !s.is_empty())
         .unwrap_or_else(|| format!("ss-{server}:{port}"));
 
-    Ok(OutboundNode {
+    Ok(OutboundNode::new(
         name,
         protocol,
         server,
         port,
-        credential_ref: Some("uri_credential".to_string()),
+        Some("uri_credential".to_string()),
         transport_options,
-    })
+    ))
 }
 
 pub fn split_host_port(input: &str, default_port: u16) -> Result<(String, u16), ConfigError> {
@@ -198,7 +255,7 @@ fn parse_query(q: &str) -> BTreeMap<String, String> {
     map
 }
 
-pub(crate) fn decode_base64_flexible(input: &str) -> Option<String> {
+pub fn decode_base64_flexible(input: &str) -> Option<String> {
     let cleaned: String = input.chars().filter(|c| !c.is_whitespace()).collect();
     for engine in [&STANDARD, &STANDARD_NO_PAD, &URL_SAFE, &URL_SAFE_NO_PAD] {
         if let Ok(bytes) = engine.decode(&cleaned)

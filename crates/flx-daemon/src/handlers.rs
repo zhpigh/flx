@@ -21,6 +21,10 @@ use crate::handlers_wave5::{
 };
 use crate::handlers_wave6::{handle_status, handle_sysproxy_restore, handle_sysproxy_status};
 use crate::handlers_wave8::{handle_liquid_policy, handle_liquid_route, handle_liquid_status};
+use crate::handlers_wave10::{
+    handle_connections_list, handle_nodes_remove, handle_nodes_test_latency, handle_sub_fetch,
+    handle_sysproxy_apply, handle_traffic_stats,
+};
 use crate::protocol::RpcRequest;
 use crate::runtime::DaemonRuntime;
 
@@ -44,7 +48,11 @@ pub async fn dispatch_rpc_with_runtime(rt: &DaemonRuntime, req: &RpcRequest) -> 
     let response = match req.method.as_str() {
         "status" => handle_status(rt, &catalog, &locale_pref).await,
         "nodes.list" => {
-            let nodes = cp.list_nodes().await;
+            let mut nodes = cp.list_nodes().await;
+            let cache = rt.latency_cache.read().await;
+            for node in &mut nodes {
+                node.last_rtt_ms = cache.get(&node.name).copied();
+            }
             ok_env(
                 &catalog,
                 &locale_pref,
@@ -55,6 +63,11 @@ pub async fn dispatch_rpc_with_runtime(rt: &DaemonRuntime, req: &RpcRequest) -> 
             )
         }
         "nodes.import" => handle_nodes_import(cp, &catalog, &locale_pref, &req.params).await,
+        "nodes.remove" => handle_nodes_remove(rt, &catalog, &locale_pref, &req.params).await,
+        "nodes.test_latency" => {
+            handle_nodes_test_latency(rt, &catalog, &locale_pref, &req.params).await
+        }
+        "sub.fetch" => handle_sub_fetch(rt, &catalog, &locale_pref, &req.params).await,
         "diagnose" => handle_diagnose(cp, &catalog, &locale_pref, &req.params).await,
         "mode.set" => handle_mode_set(cp, &catalog, &locale_pref, &req.params).await,
         "node.select" => handle_node_select(cp, &catalog, &locale_pref, &req.params).await,
@@ -117,9 +130,12 @@ pub async fn dispatch_rpc_with_runtime(rt: &DaemonRuntime, req: &RpcRequest) -> 
         "mesh.expose" => handle_mesh_expose(rt, &catalog, &locale_pref, &req.params).await,
         "intent.connect" => handle_intent_connect(rt, &catalog, &locale_pref, &req.params).await,
         "sysproxy.status" => handle_sysproxy_status(rt, &catalog, &locale_pref).await,
+        "sysproxy.apply" => handle_sysproxy_apply(rt, &catalog, &locale_pref, &req.params).await,
         "sysproxy.restore" => {
             handle_sysproxy_restore(rt, &catalog, &locale_pref, &req.params).await
         }
+        "traffic.stats" => handle_traffic_stats(rt, &catalog, &locale_pref).await,
+        "connections.list" => handle_connections_list(rt, &catalog, &locale_pref).await,
         "liquid.status" => handle_liquid_status(rt, &catalog, &locale_pref).await,
         "liquid.route" => handle_liquid_route(rt, &catalog, &locale_pref, &req.params).await,
         "liquid.policy" => handle_liquid_policy(rt, &catalog, &locale_pref, &req.params).await,
@@ -143,6 +159,8 @@ pub async fn dispatch_rpc_with_runtime(rt: &DaemonRuntime, req: &RpcRequest) -> 
             | "lease.revoke"
             | "human.preempt"
             | "nodes.import"
+            | "nodes.remove"
+            | "sub.fetch"
             | "intent.connect"
     ) {
         let _ = rt.reconcile_mixed_routing().await;

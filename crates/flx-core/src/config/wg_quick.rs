@@ -83,14 +83,14 @@ impl WgQuickConfig {
                 },
             );
 
-            nodes.push(OutboundNode {
-                name: format!("wg-peer-{}", idx + 1),
-                protocol: OutboundProtocol::WireGuard,
+            nodes.push(OutboundNode::new(
+                format!("wg-peer-{}", idx + 1),
+                OutboundProtocol::WireGuard,
                 server,
                 port,
-                credential_ref: Some(self.interface.private_key_ref.clone()),
-                transport_options: opts,
-            });
+                Some(self.interface.private_key_ref.clone()),
+                opts,
+            ));
         }
         nodes
     }

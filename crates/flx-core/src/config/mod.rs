@@ -220,6 +220,32 @@ pub struct OutboundNode {
     pub credential_ref: Option<String>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub transport_options: BTreeMap<String, String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub group: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_rtt_ms: Option<u64>,
+}
+
+impl OutboundNode {
+    pub fn new(
+        name: impl Into<String>,
+        protocol: OutboundProtocol,
+        server: impl Into<String>,
+        port: u16,
+        credential_ref: Option<String>,
+        transport_options: BTreeMap<String, String>,
+    ) -> Self {
+        Self {
+            name: name.into(),
+            protocol,
+            server: server.into(),
+            port,
+            credential_ref,
+            transport_options,
+            group: None,
+            last_rtt_ms: None,
+        }
+    }
 }
 
 /// Declarative flx user profile with opinionated optimal defaults.
@@ -249,22 +275,22 @@ impl Default for Profile {
             locale: "system".to_string(),
             selected_outbound: "direct".to_string(),
             nodes: vec![
-                OutboundNode {
-                    name: "direct".to_string(),
-                    protocol: OutboundProtocol::Direct,
-                    server: String::new(),
-                    port: 0,
-                    credential_ref: None,
-                    transport_options: BTreeMap::new(),
-                },
-                OutboundNode {
-                    name: "reject".to_string(),
-                    protocol: OutboundProtocol::Reject,
-                    server: String::new(),
-                    port: 0,
-                    credential_ref: None,
-                    transport_options: BTreeMap::new(),
-                },
+                OutboundNode::new(
+                    "direct",
+                    OutboundProtocol::Direct,
+                    "",
+                    0,
+                    None,
+                    BTreeMap::new(),
+                ),
+                OutboundNode::new(
+                    "reject",
+                    OutboundProtocol::Reject,
+                    "",
+                    0,
+                    None,
+                    BTreeMap::new(),
+                ),
             ],
         }
     }
@@ -290,6 +316,28 @@ impl Profile {
         let validated = Self::validate_locale_pref(raw)?;
         self.locale = validated.clone();
         Ok(validated)
+    }
+
+    /// Remove an outbound node by name (refuses `"direct"`; resets `selected_outbound` to `"direct"` if removed).
+    pub fn remove_node(&mut self, name: &str) -> Result<bool, ConfigError> {
+        let trimmed = name.trim();
+        if trimmed.is_empty() || trimmed.eq_ignore_ascii_case("direct") {
+            return Err(ConfigError::InvalidValue {
+                field: "name",
+                value: if trimmed.is_empty() {
+                    "node name cannot be empty".to_string()
+                } else {
+                    "cannot remove built-in 'direct' outbound".to_string()
+                },
+            });
+        }
+        let before = self.nodes.len();
+        self.nodes.retain(|n| n.name != trimmed);
+        let removed = self.nodes.len() < before;
+        if removed && self.selected_outbound == trimmed {
+            self.selected_outbound = "direct".to_string();
+        }
+        Ok(removed)
     }
 
     /// Save profile atomically to a JSON file.

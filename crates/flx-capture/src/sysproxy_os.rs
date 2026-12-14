@@ -12,6 +12,12 @@ pub use crate::sysproxy_cmds::{
     parse_windows_reg_proxy, restore_commands_for_platform,
 };
 
+/// Returns `true` when `FLX_SYSPROXY_DRY_RUN` is enabled (`1` or `true`), ensuring
+/// tests/CI execute snapshot + state-machine paths without mutating host OS proxy settings.
+pub fn is_sysproxy_dry_run_env() -> bool {
+    std::env::var("FLX_SYSPROXY_DRY_RUN").is_ok_and(|v| v == "1" || v.eq_ignore_ascii_case("true"))
+}
+
 /// Read-only live probe report returned by `OsSysProxyDriver::probe_live()`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct OsSysProxyProbe {
@@ -127,7 +133,7 @@ impl SysProxyDriver for OsSysProxyDriver {
     }
 
     fn apply_endpoint(&self, endpoint: &ProxyEndpoint) -> Result<(), Error> {
-        if !self.apply_live {
+        if !self.apply_live || is_sysproxy_dry_run_env() {
             return Ok(());
         }
         let service = self
@@ -139,7 +145,7 @@ impl SysProxyDriver for OsSysProxyDriver {
     }
 
     fn restore_snapshot(&self, snapshot: &ProxySnapshot) -> Result<(), Error> {
-        if !self.apply_live {
+        if !self.apply_live || is_sysproxy_dry_run_env() {
             return Ok(());
         }
         let service = self

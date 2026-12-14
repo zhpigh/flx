@@ -165,17 +165,19 @@ pub async fn diagnose_url(
         .iter()
         .find(|n| n.name == decision.outbound)
         .cloned()
-        .unwrap_or_else(|| OutboundNode {
-            name: decision.outbound.clone(),
-            protocol: if decision.outbound == "reject" {
-                OutboundProtocol::Reject
-            } else {
-                OutboundProtocol::Direct
-            },
-            server: String::new(),
-            port: 0,
-            credential_ref: None,
-            transport_options: Default::default(),
+        .unwrap_or_else(|| {
+            OutboundNode::new(
+                decision.outbound.clone(),
+                if decision.outbound == "reject" {
+                    OutboundProtocol::Reject
+                } else {
+                    OutboundProtocol::Direct
+                },
+                String::new(),
+                0,
+                None,
+                Default::default(),
+            )
         });
     let outbound = build_outbound(&node);
     let (_, out_msg) = ctx.catalog.render(

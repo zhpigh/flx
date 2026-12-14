@@ -133,6 +133,19 @@ impl GuardrailError {
             ))),
         }
     }
+
+    pub fn unauthorized(action: &str, detail: &str) -> Self {
+        Self {
+            code: ResponseCode::Unauthorized,
+            message_key: MessageKey::ErrUnauthorized,
+            params: BTreeMap::new(),
+            next_action_key: Some(MessageKey::NextCheckToken),
+            retryable: false,
+            diagnostic: Some(redact_sensitive(&format!(
+                "unauthorized action {action}: {detail}"
+            ))),
+        }
+    }
 }
 
 /// Default Anti-Self-Lockout pin registry protecting loopback, local control plane, and LLM APIs.

@@ -358,6 +358,122 @@
           "ttl_secs"
         ]
       }
+    },
+    "sub.fetch": {
+      "request_params_template": {
+        "url": "{{SUB_URL}}",
+        "group": "contract-sub",
+        "timeout_secs": 5,
+        "actor_kind": "human",
+        "actor_id": "contract-test",
+        "trust": "trusted_user"
+      },
+      "expected_code": "OK",
+      "required_fact_keys": [
+        "group",
+        "imported_count",
+        "skipped_count",
+        "total_nodes",
+        "warnings",
+        "state_version"
+      ],
+      "taint_rejection_params": {
+        "url": "https://sub.example.org/feed",
+        "actor_kind": "ai",
+        "actor_id": "ext",
+        "trust": "untrusted_external"
+      },
+      "taint_expected_code": "UNAUTHORIZED"
+    },
+    "nodes.test_latency": {
+      "request_params": {
+        "names": [
+          "direct"
+        ],
+        "timeout_ms": 500
+      },
+      "expected_code": "OK",
+      "required_fact_keys": [
+        "state_version",
+        "results",
+        "tested_count",
+        "reachable_count"
+      ]
+    },
+    "nodes.remove": {
+      "request_params_template": {
+        "name": "{{NODE_NAME}}",
+        "actor_kind": "human",
+        "actor_id": "contract-test",
+        "trust": "trusted_user"
+      },
+      "expected_code": "OK",
+      "required_fact_keys": [
+        "state_version",
+        "removed",
+        "name",
+        "selected_outbound",
+        "fell_back_to_direct"
+      ],
+      "taint_rejection_params": {
+        "name": "any-node",
+        "actor_kind": "ai",
+        "actor_id": "ext",
+        "trust": "untrusted_external"
+      },
+      "taint_expected_code": "UNAUTHORIZED"
+    },
+    "sysproxy.apply": {
+      "request_params": {
+        "enable": true,
+        "actor_kind": "human",
+        "actor_id": "contract-test",
+        "trust": "trusted_user"
+      },
+      "expected_code": "OK",
+      "required_fact_keys": [
+        "state_version",
+        "sysproxy_enabled",
+        "mixed_listen",
+        "active_services",
+        "snapshot_exists",
+        "dry_run"
+      ],
+      "ai_rejection_params": {
+        "enable": true,
+        "actor_kind": "ai",
+        "actor_id": "agent-1",
+        "trust": "trusted_user"
+      },
+      "ai_expected_code": "UNAUTHORIZED",
+      "taint_rejection_params": {
+        "enable": true,
+        "actor_kind": "human",
+        "actor_id": "ext",
+        "trust": "untrusted_external"
+      },
+      "taint_expected_code": "UNAUTHORIZED"
+    },
+    "traffic.stats": {
+      "request_params": {},
+      "expected_code": "OK",
+      "required_fact_keys": [
+        "state_version",
+        "up_bps",
+        "down_bps",
+        "total_up_bytes",
+        "total_down_bytes",
+        "active_connections"
+      ]
+    },
+    "connections.list": {
+      "request_params": {},
+      "expected_code": "OK",
+      "required_fact_keys": [
+        "state_version",
+        "active_connections",
+        "connections"
+      ]
     }
   }
 }

@@ -18,6 +18,18 @@ pub(crate) async fn handle_status(
     let status_snapshot = rt.cp.status().await;
     let mixed_listen = rt.mixed_status().await.map(|m| m.listen_addr);
     let tun_cap = probe_tun_capability();
+    let last_rtt_ms = rt
+        .latency_cache
+        .read()
+        .await
+        .get(&status_snapshot.selected_outbound)
+        .copied();
+    let sysproxy_enabled = rt
+        .sysproxy
+        .lock()
+        .ok()
+        .and_then(|g| g.as_ref().map(|m| m.is_active()))
+        .unwrap_or(false);
     let mut facts = serde_json::to_value(&status_snapshot).unwrap_or_else(|_| json!({}));
     if let Some(obj) = facts.as_object_mut() {
         obj.insert(
@@ -37,6 +49,8 @@ pub(crate) async fn handle_status(
         );
         obj.insert("mixed_listen".into(), json!(mixed_listen));
         obj.insert("tun_capability".into(), json!(tun_cap));
+        obj.insert("sysproxy_enabled".into(), json!(sysproxy_enabled));
+        obj.insert("last_rtt_ms".into(), json!(last_rtt_ms));
     }
     ok_env(
         catalog,

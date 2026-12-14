@@ -185,14 +185,14 @@ fn parse_singbox_json(text: &str) -> Result<Vec<OutboundNode>, ConfigError> {
             protocol
         };
 
-        nodes.push(OutboundNode {
+        nodes.push(OutboundNode::new(
             name,
             protocol,
             server,
             port,
-            credential_ref: Some("singbox_credential".to_string()),
+            Some("singbox_credential".to_string()),
             transport_options,
-        });
+        ));
     }
 
     if nodes.is_empty() {
@@ -274,14 +274,14 @@ fn parse_clash_yaml(text: &str) -> Result<Vec<OutboundNode>, ConfigError> {
         {
             protocol = OutboundProtocol::Shadowsocks2022;
         }
-        nodes.push(OutboundNode {
+        nodes.push(OutboundNode::new(
             name,
             protocol,
             server,
             port,
-            credential_ref: Some("clash_credential".to_string()),
-            transport_options: map,
-        });
+            Some("clash_credential".to_string()),
+            map,
+        ));
     }
 
     if nodes.is_empty() {

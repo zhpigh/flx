@@ -7,8 +7,9 @@ use serde::{Deserialize, Serialize};
 
 pub use crate::sysproxy_os::{
     OsPlatform, OsSysProxyDriver, OsSysProxyProbe, enable_commands_for_platform,
-    parse_linux_gsettings_proxy, parse_macos_bypass_output, parse_macos_network_services,
-    parse_macos_proxy_output, parse_windows_reg_proxy, restore_commands_for_platform,
+    is_sysproxy_dry_run_env, parse_linux_gsettings_proxy, parse_macos_bypass_output,
+    parse_macos_network_services, parse_macos_proxy_output, parse_windows_reg_proxy,
+    restore_commands_for_platform,
 };
 pub use crate::sysproxy_snapshot::{ProxySnapshotFile, SysProxySnapshotRecord};
 
@@ -169,27 +170,38 @@ impl SysProxyManager {
         }
     }
 
-    /// Capture an atomic snapshot (once), persist it to `snapshot_file` (`0600`) before mutating OS,
+    /// Capture an atomic snapshot (once), persist it to `snapshot_file` (`0600`) before mutating OS
+    /// (NEVER overwriting an already-existing snapshot file on double-enable/restart),
     /// and apply `endpoint` idempotently. Returns `Ok(true)` if OS settings were mutated.
     pub fn enable_and_snapshot(&mut self, endpoint: ProxyEndpoint) -> Result<bool, Error> {
         let current = self.driver.read_current()?;
-        if self.original_snapshot.is_none() {
-            self.original_snapshot = Some(current.clone());
+        let existing_disk = match self.snapshot_file {
+            Some(ref file) => file.load()?,
+            None => None,
+        };
+        if let Some(existing) = existing_disk {
+            if self.original_snapshot.is_none() {
+                self.original_snapshot = Some(existing.original_snapshot);
+            }
+        } else {
+            if self.original_snapshot.is_none() {
+                self.original_snapshot = Some(current.clone());
+            }
+            if let Some(ref file) = self.snapshot_file
+                && let Some(ref orig) = self.original_snapshot
+            {
+                let record = SysProxySnapshotRecord {
+                    platform: self.driver.platform_name().to_string(),
+                    service_name: self.service_name.clone(),
+                    original_snapshot: orig.clone(),
+                    applied_endpoint: Some(endpoint.clone()),
+                    active: true,
+                    updated_at_ms: unix_now_ms(),
+                };
+                file.save_atomic(&record)?;
+            }
         }
         self.desired_endpoint = Some(endpoint.clone());
-        if let Some(ref file) = self.snapshot_file
-            && let Some(ref orig) = self.original_snapshot
-        {
-            let record = SysProxySnapshotRecord {
-                platform: self.driver.platform_name().to_string(),
-                service_name: self.service_name.clone(),
-                original_snapshot: orig.clone(),
-                applied_endpoint: Some(endpoint.clone()),
-                active: true,
-                updated_at_ms: unix_now_ms(),
-            };
-            file.save_atomic(&record)?;
-        }
         if current.matches_endpoint(&endpoint) {
             return Ok(false);
         }
@@ -217,7 +229,15 @@ impl SysProxyManager {
 
     /// Restore the exact original `ProxySnapshot` captured prior to `enable_and_snapshot` and clear snapshot file.
     pub fn restore(&mut self) -> Result<bool, Error> {
-        let Some(orig) = self.original_snapshot.take() else {
+        let orig = if let Some(ref file) = self.snapshot_file
+            && let Some(record) = file.load()?
+        {
+            self.original_snapshot = None;
+            Some(record.original_snapshot)
+        } else {
+            self.original_snapshot.take()
+        };
+        let Some(orig) = orig else {
             self.desired_endpoint = None;
             return Ok(false);
         };
@@ -227,6 +247,15 @@ impl SysProxyManager {
             let _ = file.remove();
         }
         Ok(true)
+    }
+
+    /// Restore from snapshot if present, otherwise explicitly disable web/secureweb/socks proxy.
+    pub fn disable_or_restore(&mut self) -> Result<bool, Error> {
+        if self.restore()? {
+            return Ok(true);
+        }
+        self.driver.restore_snapshot(&ProxySnapshot::default())?;
+        Ok(false)
     }
 
     /// Crash-recovery helper: restore original OS settings from a persisted `ProxySnapshotFile`.

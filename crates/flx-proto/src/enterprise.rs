@@ -146,14 +146,14 @@ impl OvpnConfig {
         } else if self.ca_inline_pem.is_some() {
             opts.insert("ca_inline".into(), "true".into());
         }
-        OutboundNode {
-            name: name.into(),
-            protocol: OutboundProtocol::OpenVpn,
-            server: self.remote_host.clone(),
-            port: self.remote_port,
-            credential_ref: None,
-            transport_options: opts,
-        }
+        OutboundNode::new(
+            name,
+            OutboundProtocol::OpenVpn,
+            self.remote_host.clone(),
+            self.remote_port,
+            None,
+            opts,
+        )
     }
 }
 

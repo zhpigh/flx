@@ -238,14 +238,14 @@ fn parse_proxy_line(line: &str) -> Result<Option<OutboundNode>, ConfigError> {
         );
     }
 
-    Ok(Some(OutboundNode {
+    Ok(Some(OutboundNode::new(
         name,
         protocol,
         server,
         port,
-        credential_ref: has_credential.then(|| "surge_credential".to_string()),
-        transport_options: opts,
-    }))
+        has_credential.then(|| "surge_credential".to_string()),
+        opts,
+    )))
 }
 
 fn parse_proxy_group_line(line: &str) -> Option<SurgeProxyGroup> {

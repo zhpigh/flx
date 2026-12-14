@@ -455,6 +455,7 @@ dependencies = [
 name = "flx-daemon"
 version = "0.1.0"
 dependencies = [
+ "base64",
  "flx-capture",
  "flx-core",
  "flx-heal",

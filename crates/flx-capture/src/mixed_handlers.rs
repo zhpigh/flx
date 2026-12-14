@@ -12,11 +12,13 @@ use tokio::sync::RwLock;
 use crate::killswitch::{KillSwitch, KillSwitchDecision};
 use crate::mixed::MixedRoutingState;
 use crate::tracker::ConnectionTracker;
+use crate::traffic::TrafficTracker;
 
 pub(crate) async fn handle_mixed_client(
     client: TcpStream,
     state: Arc<RwLock<MixedRoutingState>>,
     tracker: ConnectionTracker,
+    traffic: TrafficTracker,
     kill_switch: KillSwitch,
 ) -> std::io::Result<()> {
     let mut peek = [0u8; 1];
@@ -25,9 +27,9 @@ pub(crate) async fn handle_mixed_client(
         return Ok(());
     }
     if peek[0] == 0x05 {
-        handle_socks5(client, state, tracker, kill_switch).await
+        handle_socks5(client, state, tracker, traffic, kill_switch).await
     } else {
-        handle_http(client, state, tracker, kill_switch).await
+        handle_http(client, state, tracker, traffic, kill_switch).await
     }
 }
 
@@ -36,7 +38,7 @@ async fn resolve_outbound(
     kill_switch: &KillSwitch,
     target: &TargetAddr,
     sniffed_domain: Option<String>,
-) -> Option<(RouteQuery, TargetAddr, String, Arc<dyn Outbound>)> {
+) -> Option<(RouteQuery, TargetAddr, String, String, Arc<dyn Outbound>)> {
     let guard = state.read().await;
     let mut domain = sniffed_domain;
     let mut ip = None;
@@ -80,13 +82,20 @@ async fn resolve_outbound(
         .get(&decision.outbound)
         .cloned()
         .unwrap_or_else(|| Arc::new(DirectOutbound::new("direct")));
-    Some((query, resolved_target, decision.outbound, outbound))
+    Some((
+        query,
+        resolved_target,
+        decision.outbound,
+        decision.matched_rule,
+        outbound,
+    ))
 }
 
 async fn handle_socks5(
     mut client: TcpStream,
     state: Arc<RwLock<MixedRoutingState>>,
     tracker: ConnectionTracker,
+    traffic: TrafficTracker,
     kill_switch: KillSwitch,
 ) -> std::io::Result<()> {
     let mut hdr = [0u8; 2];
@@ -148,7 +157,7 @@ async fn handle_socks5(
         }
     };
 
-    let Some((query, resolved_target, outbound_name, outbound)) =
+    let Some((query, resolved_target, outbound_name, rule_match, outbound)) =
         resolve_outbound(&state, &kill_switch, &target, None).await
     else {
         let _ = client
@@ -170,7 +179,14 @@ async fn handle_socks5(
     client
         .write_all(&[0x05, 0x00, 0x00, 0x01, 0, 0, 0, 0, 0, 0])
         .await?;
-    relay_tracked(&mut client, &mut upstream, &tracker, query, outbound_name).await;
+    let meta = RelayMeta {
+        target: resolved_target.to_string(),
+        protocol: "socks5",
+        outbound: outbound_name,
+        rule_match,
+        initial_up_bytes: 0,
+    };
+    relay_tracked(&mut client, &mut upstream, &tracker, &traffic, query, meta).await;
     Ok(())
 }
 
@@ -178,6 +194,7 @@ async fn handle_http(
     mut client: TcpStream,
     state: Arc<RwLock<MixedRoutingState>>,
     tracker: ConnectionTracker,
+    traffic: TrafficTracker,
     kill_switch: KillSwitch,
 ) -> std::io::Result<()> {
     let mut buf = Vec::with_capacity(1024);
@@ -221,7 +238,7 @@ async fn handle_http(
             return Ok(());
         };
         let target = TargetAddr::Domain(host, port);
-        let Some((query, resolved_target, outbound_name, outbound)) =
+        let Some((query, resolved_target, outbound_name, rule_match, outbound)) =
             resolve_outbound(&state, &kill_switch, &target, None).await
         else {
             let _ = client.write_all(b"HTTP/1.1 403 Forbidden\r\n\r\n").await;
@@ -237,7 +254,14 @@ async fn handle_http(
         client
             .write_all(b"HTTP/1.1 200 Connection Established\r\n\r\n")
             .await?;
-        relay_tracked(&mut client, &mut upstream, &tracker, query, outbound_name).await;
+        let meta = RelayMeta {
+            target: resolved_target.to_string(),
+            protocol: "http_connect",
+            outbound: outbound_name,
+            rule_match,
+            initial_up_bytes: 0,
+        };
+        relay_tracked(&mut client, &mut upstream, &tracker, &traffic, query, meta).await;
     } else {
         let stripped = uri.strip_prefix("http://").unwrap_or(uri);
         let (authority, path) = match stripped.find('/') {
@@ -249,7 +273,7 @@ async fn handle_http(
             return Ok(());
         };
         let target = TargetAddr::Domain(host, port);
-        let Some((query, resolved_target, outbound_name, outbound)) =
+        let Some((query, resolved_target, outbound_name, rule_match, outbound)) =
             resolve_outbound(&state, &kill_switch, &target, sniffed).await
         else {
             let _ = client.write_all(b"HTTP/1.1 403 Forbidden\r\n\r\n").await;
@@ -272,25 +296,46 @@ async fn handle_http(
         }
         rebuilt.push_str("\r\n");
         upstream.write_all(rebuilt.as_bytes()).await?;
-        relay_tracked(&mut client, &mut upstream, &tracker, query, outbound_name).await;
+        let meta = RelayMeta {
+            target: resolved_target.to_string(),
+            protocol: "http",
+            outbound: outbound_name,
+            rule_match,
+            initial_up_bytes: rebuilt.len() as u64,
+        };
+        relay_tracked(&mut client, &mut upstream, &tracker, &traffic, query, meta).await;
     }
     Ok(())
+}
+
+struct RelayMeta {
+    target: String,
+    protocol: &'static str,
+    outbound: String,
+    rule_match: String,
+    initial_up_bytes: u64,
 }
 
 async fn relay_tracked(
     client: &mut TcpStream,
     upstream: &mut BoxedStream,
     tracker: &ConnectionTracker,
+    traffic: &TrafficTracker,
     query: RouteQuery,
-    outbound_name: String,
+    meta: RelayMeta,
 ) {
-    let (conn_id, cancel_rx) = tracker.register(query, outbound_name);
+    let (conn_id, cancel_rx) = tracker.register(query, meta.outbound.clone());
+    let tconn =
+        traffic.begin_connection(meta.target, meta.protocol, meta.outbound, meta.rule_match);
+    tconn.add_up(meta.initial_up_bytes);
+    let mut counted_client = tconn.wrap_client(client);
     tokio::select! {
         _ = cancel_rx => {
-            let _ = client.shutdown().await;
+            let _ = counted_client.shutdown().await;
             let _ = upstream.shutdown().await;
         }
-        _ = copy_bidirectional(client, upstream) => {}
+        _ = copy_bidirectional(&mut counted_client, upstream) => {}
     }
+    drop(tconn);
     tracker.unregister(&conn_id);
 }
