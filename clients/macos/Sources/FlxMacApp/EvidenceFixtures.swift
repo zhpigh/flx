@@ -44,6 +44,9 @@ enum EvidenceFixtures {
         ]
         vm.recentConnections = sampleConnections(outbound: "香港 01 · 专线")
         vm.nodes = sampleNodes()
+        vm.servicePacks = sampleServicePacks()
+        vm.regionGroups = sampleRegionGroups()
+        vm.userRules = sampleUserRules()
         vm.latencyByNode = [
             "香港 01 · 专线": 28,
             "新加坡 02 · 极速": 52,
@@ -111,6 +114,20 @@ enum EvidenceFixtures {
             2_120_000, 1_960_000, 2_760_000, 2_420_000, 2_840_000, 2_620_000
         ]
         vm.recentConnections = sampleConnections(outbound: "新加坡 02 · 极速")
+        vm.preferredConnectInspectorTab = "rules"
+        vm.lastRuleTestResult = RulesTestResult(
+            stateVersion: 15,
+            inputTarget: "https://gemini.google.com/app",
+            canonicalHost: "gemini.google.com",
+            app: nil,
+            mode: "rule",
+            matchedRule: "rule-gemini",
+            targetPolicy: "auto:US",
+            resolvedOutbound: "美国 硅谷 01",
+            failClosed: false,
+            failClosedReason: nil,
+            fallbackCandidates: ["美国 硅谷 01"]
+        )
     }
 
     static func configureAiGovernance(_ vm: AppViewModel) {
@@ -262,6 +279,38 @@ enum EvidenceFixtures {
             OutboundNode(name: "德国 法兰克福", protocolName: "wireguard", server: "de1.flx.example", port: 51820, group: "欧美节点", lastRttMs: 342),
             OutboundNode(name: "英国 伦敦 02", protocolName: "hysteria2", server: "uk2.flx.example", port: 443, group: "欧美节点"),
             OutboundNode(name: "direct", protocolName: "direct", server: "", port: 0)
+        ]
+    }
+
+    private static func sampleUserRules() -> [UserRuleView] {
+        [
+            UserRuleView(id: "rule-gemini", enabled: true, conditionType: "service_pack", conditionValue: "gemini", outbound: "auto:US"),
+            UserRuleView(id: "rule-tiktok", enabled: true, conditionType: "service_pack", conditionValue: "tiktok", outbound: "auto:JP"),
+            UserRuleView(id: "rule-cursor", enabled: true, conditionType: "app_process", conditionValue: "Cursor", includeChildren: true, outbound: "auto:US", note: "Cursor"),
+            UserRuleView(id: "rule-china", enabled: true, conditionType: "service_pack", conditionValue: "china_direct", outbound: "direct")
+        ]
+    }
+
+    private static func sampleServicePacks() -> [ServicePackSummary] {
+        [
+            ServicePackSummary(id: "gemini", displayName: "Google Gemini", category: "ai", recommendedTarget: "auto:US", domainCount: 11),
+            ServicePackSummary(id: "openai", displayName: "OpenAI / ChatGPT", category: "ai", recommendedTarget: "auto:US", domainCount: 7),
+            ServicePackSummary(id: "claude", displayName: "Anthropic Claude", category: "ai", recommendedTarget: "auto:US", domainCount: 3),
+            ServicePackSummary(id: "tiktok", displayName: "TikTok", category: "media", recommendedTarget: "auto:JP", domainCount: 16),
+            ServicePackSummary(id: "netflix", displayName: "Netflix", category: "media", recommendedTarget: "auto:US", domainCount: 8),
+            ServicePackSummary(id: "youtube", displayName: "YouTube", category: "media", recommendedTarget: "auto:SG", domainCount: 7),
+            ServicePackSummary(id: "github", displayName: "GitHub", category: "developer", recommendedTarget: "auto:fastest", domainCount: 7),
+            ServicePackSummary(id: "china_direct", displayName: "China Direct", category: "direct", recommendedTarget: "direct", domainCount: 31)
+        ]
+    }
+
+    private static func sampleRegionGroups() -> [RegionGroupSummary] {
+        [
+            RegionGroupSummary(target: "auto:fastest", region: "fastest", nodeCount: 7, reachableCount: 6, fastestNode: "香港 01 · 专线", fastestRttMs: 28, candidates: ["香港 01 · 专线"]),
+            RegionGroupSummary(target: "auto:HK", region: "HK", nodeCount: 1, reachableCount: 1, fastestNode: "香港 01 · 专线", fastestRttMs: 28, candidates: ["香港 01 · 专线"]),
+            RegionGroupSummary(target: "auto:SG", region: "SG", nodeCount: 1, reachableCount: 1, fastestNode: "新加坡 02 · 极速", fastestRttMs: 52, candidates: ["新加坡 02 · 极速"]),
+            RegionGroupSummary(target: "auto:JP", region: "JP", nodeCount: 1, reachableCount: 1, fastestNode: "日本 东京 01", fastestRttMs: 74, candidates: ["日本 东京 01"]),
+            RegionGroupSummary(target: "auto:US", region: "US", nodeCount: 1, reachableCount: 1, fastestNode: "美国 硅谷 01", fastestRttMs: 188, candidates: ["美国 硅谷 01"])
         ]
     }
 }

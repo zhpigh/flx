@@ -1,0 +1,236 @@
+// SPDX-License-Identifier: Apache-2.0
+
+import Foundation
+
+/// Wave 11B zero-regex routing rules actions on `AppViewModel`:
+/// - `refreshRules()` -> `rules.list`
+/// - `upsertRule(...)` / `deleteRule(id:)` / `toggleRule(id:enabled:)` / `updateRuleOutbound(id:outbound:)` -> `rules.set`
+/// - `createQuickDomainRule(fromTarget:outbound:)` -> 1-click rule creation from Live Connections
+/// - `testRule(target:app:)` -> `rules.test`
+@MainActor
+public extension AppViewModel {
+    /// Merged ordered list of selectable auto-region and built-in policy targets.
+    var availableAutoPolicyTargets: [String] {
+        var ordered: [String] = ["auto:US", "auto:JP", "auto:HK", "auto:SG"]
+        for group in regionGroups where group.target.lowercased() != "auto:fastest" {
+            if !ordered.contains(where: { $0.caseInsensitiveCompare(group.target) == .orderedSame }) {
+                ordered.append(group.target)
+            }
+        }
+        ordered.append("auto:fastest")
+        ordered.append("direct")
+        ordered.append("reject")
+        return ordered
+    }
+
+    /// Look up summary metadata (node count / fastest node / RTT) for an `auto:*` target.
+    func regionGroup(for target: String) -> RegionGroupSummary? {
+        regionGroups.first { $0.target.caseInsensitiveCompare(target) == .orderedSame }
+    }
+
+    /// Load persistent user rules, built-in service packs, and auto-region groups via `rules.list`.
+    func refreshRules() async {
+        isLoadingRules = true
+        defer { isLoadingRules = false }
+
+        let env = await transport.listRules(locale: localeStore.requestedLocale)
+        lastEnvelope = env
+        if env.ok, let decoded = env.facts.decode(RulesListResult.self) {
+            userRules = decoded.rules
+            servicePacks = decoded.servicePacks
+            regionGroups = decoded.regionGroups
+        }
+    }
+
+    /// Create or update a zero-regex user rule via `rules.set` with lightweight inline feedback.
+    @discardableResult
+    func upsertRule(
+        id: String? = nil,
+        condition: UserRuleConditionInput,
+        outbound: String,
+        enabled: Bool = true,
+        note: String? = nil
+    ) async -> Bool {
+        isMutatingRule = true
+        defer { isMutatingRule = false }
+
+        let env = await transport.upsertRule(
+            id: id,
+            condition: condition,
+            outbound: outbound,
+            enabled: enabled,
+            note: note,
+            locale: localeStore.requestedLocale
+        )
+        lastEnvelope = env
+        if env.ok, let result = env.facts.decode(RulesSetResult.self) {
+            userRules = result.rules
+            let targetLabel = RuleTargetFormatter.humanOutboundLabel(for: outbound, localeStore: localeStore)
+            flashRuleFeedback(
+                localeStore.ui("rules.feedback_saved", params: ["target": targetLabel]),
+                isError: false
+            )
+            await refreshIfChanged(force: true)
+            await refreshRules()
+            return true
+        } else {
+            flashRuleFeedback(localeStore.renderEnvelopeMessage(env), isError: true)
+            return false
+        }
+    }
+
+    /// Delete a user rule via `rules.set` (`action: "delete"`).
+    @discardableResult
+    func deleteRule(id: String) async -> Bool {
+        isMutatingRule = true
+        defer { isMutatingRule = false }
+
+        let env = await transport.deleteRule(id: id, locale: localeStore.requestedLocale)
+        lastEnvelope = env
+        if env.ok, let result = env.facts.decode(RulesSetResult.self) {
+            userRules = result.rules
+            flashRuleFeedback(localeStore.ui("rules.feedback_deleted"), isError: false)
+            await refreshIfChanged(force: true)
+            await refreshRules()
+            return true
+        } else {
+            flashRuleFeedback(localeStore.renderEnvelopeMessage(env), isError: true)
+            return false
+        }
+    }
+
+    /// Toggle an existing rule's `enabled` state without changing its condition or outbound.
+    @discardableResult
+    func toggleRule(id: String, enabled: Bool) async -> Bool {
+        guard let existing = userRules.first(where: { $0.id == id }) else { return false }
+        return await upsertRule(
+            id: existing.id,
+            condition: existing.toConditionInput(),
+            outbound: existing.outbound,
+            enabled: enabled,
+            note: existing.note
+        )
+    }
+
+    /// Update an existing rule's outbound policy target inline from the rule row menu.
+    @discardableResult
+    func updateRuleOutbound(id: String, outbound: String) async -> Bool {
+        guard let existing = userRules.first(where: { $0.id == id }) else { return false }
+        return await upsertRule(
+            id: existing.id,
+            condition: existing.toConditionInput(),
+            outbound: outbound,
+            enabled: existing.enabled,
+            note: existing.note
+        )
+    }
+
+    /// 1-click domain rule creation from a Live Connections entry (`api.github.com:443` -> `api.github.com`).
+    @discardableResult
+    func createQuickDomainRule(fromTarget target: String, outbound: String) async -> Bool {
+        let host = RuleTargetFormatter.extractDisplayHost(from: target)
+        guard !host.isEmpty else { return false }
+        return await upsertRule(
+            id: nil,
+            condition: .domainSuffix(domain: host),
+            outbound: outbound,
+            enabled: true,
+            note: nil
+        )
+    }
+
+    /// Evaluate any URL, domain, IP, or optional app process via `rules.test`.
+    func testRule(target: String, app: String? = nil) async {
+        let trimmed = target.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+
+        isTestingRule = true
+        lastRuleTestError = nil
+        defer { isTestingRule = false }
+
+        let env = await transport.testRule(
+            target: trimmed,
+            app: app,
+            locale: localeStore.requestedLocale
+        )
+        lastEnvelope = env
+        if env.ok, let decoded = env.facts.decode(RulesTestResult.self) {
+            lastRuleTestResult = decoded
+        } else {
+            lastRuleTestResult = nil
+            lastRuleTestError = localeStore.renderEnvelopeMessage(env)
+        }
+    }
+
+    /// Present the 2-step Add Rule sheet pre-filled with a dropped `.app` bundle.
+    func openAddRuleSheet(withDroppedApp draft: DroppedAppDraft? = nil) {
+        pendingDroppedApp = draft
+        isAddRuleSheetPresented = true
+        if servicePacks.isEmpty || regionGroups.isEmpty {
+            Task { await refreshRules() }
+        }
+    }
+
+    /// Format a `RulesTestResult` into a single calm human-readable line.
+    func formatRuleTestVerdict(_ result: RulesTestResult) -> String {
+        let matchedName = humanMatchedRuleLabel(result.matchedRule)
+        let policyLabel = RuleTargetFormatter.humanOutboundLabel(
+            for: result.targetPolicy,
+            localeStore: localeStore
+        )
+        if result.failClosed {
+            return localeStore.ui(
+                "rules.test_verdict_fail_closed",
+                params: ["rule": matchedName, "policy": policyLabel]
+            )
+        }
+        if let resolved = result.resolvedOutbound,
+           resolved.caseInsensitiveCompare(result.targetPolicy) != .orderedSame {
+            let resolvedLabel = RuleTargetFormatter.humanOutboundLabel(
+                for: resolved,
+                localeStore: localeStore
+            )
+            return localeStore.ui(
+                "rules.test_verdict_resolved",
+                params: ["rule": matchedName, "policy": policyLabel, "node": resolvedLabel]
+            )
+        }
+        return localeStore.ui(
+            "rules.test_verdict_simple",
+            params: ["rule": matchedName, "policy": policyLabel]
+        )
+    }
+
+    private func humanMatchedRuleLabel(_ matchedRule: String) -> String {
+        if let matched = userRules.first(where: { $0.id == matchedRule }) {
+            return RuleTargetFormatter.humanRuleTitle(
+                for: matched,
+                servicePacks: servicePacks,
+                localeStore: localeStore
+            )
+        }
+        switch matchedRule {
+        case "pinned:loopback":
+            return localeStore.ui("rules.matched_loopback")
+        case "mode:direct":
+            return localeStore.ui("mode.direct")
+        case "mode:global":
+            return localeStore.ui("mode.global")
+        case "default":
+            return localeStore.ui("rules.matched_default")
+        default:
+            return matchedRule
+        }
+    }
+
+    internal func flashRuleFeedback(_ message: String, isError: Bool) {
+        ruleFeedbackMessage = message
+        isRuleFeedbackError = isError
+        Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 2_600_000_000)
+            guard let self, self.ruleFeedbackMessage == message else { return }
+            self.ruleFeedbackMessage = nil
+            self.isRuleFeedbackError = false
+        }
+    }
+}

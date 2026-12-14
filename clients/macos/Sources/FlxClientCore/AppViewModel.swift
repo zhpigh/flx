@@ -77,6 +77,20 @@ public final class AppViewModel: ObservableObject {
     @Published public var lastImportResult: NodesImportResult?
     @Published public var lastAddError: String?
 
+    @Published public var userRules: [UserRuleView] = []
+    @Published public var servicePacks: [ServicePackSummary] = []
+    @Published public var regionGroups: [RegionGroupSummary] = []
+    @Published public var isLoadingRules: Bool = false
+    @Published public var isMutatingRule: Bool = false
+    @Published public var ruleFeedbackMessage: String?
+    @Published public var isRuleFeedbackError: Bool = false
+    @Published public var isTestingRule: Bool = false
+    @Published public var lastRuleTestResult: RulesTestResult?
+    @Published public var lastRuleTestError: String?
+    @Published public var isAddRuleSheetPresented: Bool = false
+    @Published public var pendingDroppedApp: DroppedAppDraft?
+    @Published public var preferredConnectInspectorTab: String = "connections"
+
     @Published public var lastEnvelope: ResponseEnvelope?
     @Published public var bannerMessage: String?
     @Published public var isBannerError: Bool = false

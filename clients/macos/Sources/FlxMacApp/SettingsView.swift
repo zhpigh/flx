@@ -5,7 +5,7 @@ import SwiftUI
 
 /// Page 4 (`Settings`): Clean calm settings cards (`12 pt` radius, `0.5 pt` hairline border):
 /// - General card: strictly 3 Appearance options (`System | Light | Dark`) + Language menu
-/// - Network card: System Proxy state + Local Proxy listen address
+/// - Collapsed-by-default `DisclosureGroup` (`Advanced`) tucking away local proxy port & takeover internals
 struct SettingsView: View {
     @ObservedObject var viewModel: AppViewModel
     @ObservedObject var themeController: ThemeController
@@ -139,17 +139,22 @@ struct SettingsView: View {
                     .craftElevatedCard(palette: palette, cornerRadius: 12)
                 }
 
-                // Network & System Proxy card
-                VStack(alignment: .leading, spacing: 8) {
-                    Text(localeStore.ui("settings.network"))
-                        .font(.system(size: 11.5, weight: .medium))
-                        .foregroundStyle(palette.textSecondary)
-                        .padding(.leading, 4)
-
+                // Collapsed-by-default Advanced section (hides port & system proxy internals from everyday users)
+                DisclosureGroup(
+                    isExpanded: Binding(
+                        get: { viewModel.advancedExpanded },
+                        set: { viewModel.setAdvancedExpanded($0) }
+                    )
+                ) {
                     VStack(spacing: 0) {
+                        Rectangle()
+                            .fill(palette.hairline)
+                            .frame(height: 0.5)
+                            .padding(.top, 10)
+
                         HStack {
                             Text(localeStore.ui("settings.sysproxy_state"))
-                                .font(.system(size: 13, weight: .medium))
+                                .font(.system(size: 12.5, weight: .medium))
                                 .foregroundStyle(palette.textPrimary)
                             Spacer()
                             HStack(spacing: 6) {
@@ -162,33 +167,44 @@ struct SettingsView: View {
                                         viewModel.isSysProxyEnabled ? "settings.sysproxy_on" : "settings.sysproxy_off"
                                     )
                                 )
-                                .font(.system(size: 12.5))
+                                .font(.system(size: 12))
                                 .foregroundStyle(palette.textSecondary)
                             }
                         }
-                        .padding(.horizontal, 16)
-                        .frame(height: 46)
+                        .frame(height: 42)
 
                         Rectangle()
                             .fill(palette.hairline)
                             .frame(height: 0.5)
-                            .padding(.horizontal, 16)
 
                         HStack {
                             Text(localeStore.ui("settings.local_proxy"))
-                                .font(.system(size: 13, weight: .medium))
+                                .font(.system(size: 12.5, weight: .medium))
                                 .foregroundStyle(palette.textPrimary)
                             Spacer()
                             Text(viewModel.status?.mixedListen ?? "—")
-                                .font(.system(size: 12.5, design: .monospaced))
+                                .font(.system(size: 12, design: .monospaced))
                                 .foregroundStyle(palette.textSecondary)
                                 .ltrTechnicalField()
                         }
-                        .padding(.horizontal, 16)
-                        .frame(height: 46)
+                        .frame(height: 42)
                     }
-                    .craftElevatedCard(palette: palette, cornerRadius: 12)
+                    .padding(.top, 2)
+                } label: {
+                    HStack(spacing: 8) {
+                        Text(localeStore.ui("settings.advanced"))
+                            .font(.system(size: 13, weight: .medium))
+                            .foregroundStyle(palette.textPrimary)
+                        Spacer()
+                        Text(localeStore.ui("settings.advanced_hint"))
+                            .font(.system(size: 11.5))
+                            .foregroundStyle(palette.textTertiary)
+                    }
+                    .contentShape(Rectangle())
                 }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 12)
+                .craftElevatedCard(palette: palette, cornerRadius: 12)
             }
             .frame(maxWidth: 660, alignment: .leading)
             .padding(.horizontal, 32)

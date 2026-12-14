@@ -6,7 +6,8 @@ import Foundation
 /// Strictly zero emoji, zero engineering jargon on consumer surfaces, named `{var}` placeholders only.
 public enum UiCopyCatalog {
     public static var allEnglishKeys: Set<String> {
-        Set(tables["en"]?.keys ?? Dictionary<String, String>().keys)
+        let base = Set(tables["en"]?.keys ?? Dictionary<String, String>().keys)
+        return base.union(UiCopyCatalogWave11.allEnglishKeys)
     }
 
     public static func hasDirectTranslation(key: String, locale: String) -> Bool {
@@ -15,6 +16,8 @@ public enum UiCopyCatalog {
         }
         return UiCopyCatalogIntl.hasKey(key, tag: locale)
             || UiCopyCatalogIntlWest.hasKey(key, tag: locale)
+            || UiCopyCatalogWave11.hasKey(key, tag: locale)
+            || UiCopyCatalogWave11Intl.hasKey(key, tag: locale)
     }
 
     public static func translate(
@@ -32,6 +35,15 @@ public enum UiCopyCatalog {
             if let west = UiCopyCatalogIntlWest.translate(key: key, tag: tag, params: params) {
                 return west
             }
+            if let w11 = UiCopyCatalogWave11.translate(key: key, tag: tag, params: params) {
+                return w11
+            }
+            if let w11Intl = UiCopyCatalogWave11Intl.translate(key: key, tag: tag, params: params) {
+                return w11Intl
+            }
+        }
+        if let w11Fallback = UiCopyCatalogWave11.translate(key: key, tag: "en", params: params) {
+            return w11Fallback
         }
         let fallback = tables["en"]?[key] ?? key
         return GlobalLocaleStore.interpolate(fallback, params: params)

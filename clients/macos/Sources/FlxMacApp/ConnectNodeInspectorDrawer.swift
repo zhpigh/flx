@@ -84,12 +84,6 @@ struct ConnectNodeInspectorDrawer: View {
                             )
                             hairlineDivider
                             detailRow(
-                                label: localeStore.ui("settings.local_proxy"),
-                                value: viewModel.status?.mixedListen ?? "—",
-                                monospaced: true
-                            )
-                            hairlineDivider
-                            detailRow(
                                 label: localeStore.ui("inspector.active_conns"),
                                 value: "\(viewModel.trafficStats.activeConnections)",
                                 monospaced: true

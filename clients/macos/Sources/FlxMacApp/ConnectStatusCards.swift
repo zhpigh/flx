@@ -125,31 +125,33 @@ struct ConnectStatusCards: View {
                         .fill(palette.hairline)
                         .frame(height: 0.5)
 
-                    HStack(spacing: 16) {
+                    HStack(spacing: 12) {
                         HStack(spacing: 6) {
-                            Text(localeStore.ui("settings.local_proxy"))
-                                .font(.system(size: 11.5))
-                                .foregroundStyle(palette.textSecondary)
-                            Text(viewModel.status?.mixedListen ?? "—")
-                                .font(.system(size: 11.5, design: .monospaced))
-                                .foregroundStyle(palette.textPrimary)
-                                .ltrTechnicalField()
-                        }
-
-                        Spacer()
-
-                        HStack(spacing: 6) {
-                            Text(localeStore.ui("settings.sysproxy_state"))
-                                .font(.system(size: 11.5))
-                                .foregroundStyle(palette.textSecondary)
+                            CraftStatusDot(
+                                color: isConnected ? palette.statusGreen : palette.textTertiary,
+                                size: 5.5
+                            )
                             Text(
                                 localeStore.ui(
-                                    viewModel.isSysProxyEnabled ? "settings.sysproxy_on" : "settings.sysproxy_off"
+                                    isConnected ? "connect.runtime_auto_ready" : "connect.runtime_paused"
                                 )
                             )
                             .font(.system(size: 11.5, weight: .medium))
-                            .foregroundStyle(viewModel.isSysProxyEnabled ? palette.statusGreen : palette.textSecondary)
+                            .foregroundStyle(palette.textSecondary)
+                            .lineLimit(1)
                         }
+
+                        Spacer(minLength: 8)
+
+                        Text(
+                            localeStore.ui(
+                                "connect.active_conns_count",
+                                params: ["count": "\(viewModel.trafficStats.activeConnections)"]
+                            )
+                        )
+                        .font(.system(size: 11.5, design: .monospaced))
+                        .foregroundStyle(palette.textSecondary)
+                        .ltrTechnicalField()
                     }
                 }
                 .padding(.horizontal, 16)

@@ -55,6 +55,15 @@ struct MainControlWindow: View {
                 localeStore: localeStore
             )
         }
+        .sheet(isPresented: $viewModel.isAddRuleSheetPresented, onDismiss: {
+            viewModel.pendingDroppedApp = nil
+        }) {
+            AddRuleSheetView(
+                viewModel: viewModel,
+                themeController: themeController,
+                localeStore: localeStore
+            )
+        }
         .sheet(isPresented: $viewModel.isPairSheetPresented, onDismiss: {
             viewModel.clearPairingCode()
         }) {
