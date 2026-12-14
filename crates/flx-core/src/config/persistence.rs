@@ -1,0 +1,273 @@
+//! RSI #09 anti-TOCTOU `0600` atomic file persistence with `O_NOFOLLOW`, validated `.bak`
+//! dual-generation rotation (never overwrites healthy `.bak` with corrupt primary), and recovery.
+
+use std::fs::{self, OpenOptions};
+use std::io::{Error, ErrorKind, Read, Write};
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
+
+use serde::Serialize;
+
+use crate::config::{ConfigError, Profile, sanitize_profile};
+
+static ATOMIC_TMP_SEQ: AtomicU64 = AtomicU64::new(1);
+
+#[cfg(any(target_os = "macos", target_os = "ios", target_os = "freebsd"))]
+const UNIX_O_NOFOLLOW: i32 = 0x0100;
+#[cfg(all(target_os = "linux", any(target_arch = "aarch64", target_arch = "arm")))]
+const UNIX_O_NOFOLLOW: i32 = 0x10000;
+#[cfg(all(
+    target_os = "linux",
+    not(any(target_arch = "aarch64", target_arch = "arm"))
+))]
+const UNIX_O_NOFOLLOW: i32 = 0x20000;
+#[cfg(all(
+    unix,
+    not(any(
+        target_os = "macos",
+        target_os = "ios",
+        target_os = "freebsd",
+        target_os = "linux"
+    ))
+))]
+const UNIX_O_NOFOLLOW: i32 = 0;
+
+/// Serialize-only recovery & sanitization telemetry reported on persisted state load (RSI #06 / #09).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+pub struct LoadRecoveryMeta {
+    pub recovered_from_backup: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub primary_error: Option<String>,
+    pub sanitized_fields: usize,
+}
+
+/// Derive the previous-generation sibling `.bak` path for a state file (e.g. `profile.json.bak`).
+pub fn backup_path_for(path: &Path) -> PathBuf {
+    let mut os = path.as_os_str().to_os_string();
+    os.push(".bak");
+    PathBuf::from(os)
+}
+
+/// Read an existing regular file without following symlinks (`O_NOFOLLOW` + `fstat` regular check).
+pub fn read_regular_file_nofollow(path: &Path) -> Result<Vec<u8>, ConfigError> {
+    let mut opts = OpenOptions::new();
+    opts.read(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        if UNIX_O_NOFOLLOW != 0 {
+            opts.custom_flags(UNIX_O_NOFOLLOW);
+        }
+    }
+    let mut file = match opts.open(path) {
+        Ok(f) => f,
+        Err(err) if err.raw_os_error() == Some(62) || err.raw_os_error() == Some(40) => {
+            // ELOOP (macOS=62, Linux=40) from O_NOFOLLOW when target is a symlink.
+            return Err(ConfigError::Io(Error::new(
+                ErrorKind::PermissionDenied,
+                format!("refusing to follow symlink state file: {}", path.display()),
+            )));
+        }
+        Err(err) => return Err(ConfigError::Io(err)),
+    };
+    let meta = file.metadata()?;
+    if !meta.file_type().is_file() {
+        return Err(ConfigError::Io(Error::new(
+            ErrorKind::PermissionDenied,
+            format!("refusing non-regular state file: {}", path.display()),
+        )));
+    }
+    let mut buf = Vec::new();
+    file.read_to_end(&mut buf)?;
+    Ok(buf)
+}
+
+/// Default JSON validity check for generic state files before rotating into `.bak`.
+pub fn is_valid_json_bytes(raw: &[u8]) -> bool {
+    !raw.is_empty() && serde_json::from_slice::<serde_json::Value>(raw).is_ok()
+}
+
+/// Strict `Profile` validity check before rotating previous `profile.json` into `profile.json.bak`.
+pub fn is_valid_profile_bytes(raw: &[u8]) -> bool {
+    let Ok(profile) = serde_json::from_slice::<Profile>(raw) else {
+        return false;
+    };
+    Profile::validate_locale_pref(&profile.locale).is_ok()
+}
+
+/// Atomically persist `bytes` to `path` with RSI #09 anti-TOCTOU hardening and JSON backup guard.
+pub fn write_atomic_restricted_file(path: &Path, bytes: &[u8]) -> Result<(), ConfigError> {
+    write_atomic_restricted_file_checked(path, bytes, is_valid_json_bytes)
+}
+
+/// Atomically persist `bytes` to `path` using a non-generic validator (`fn(&[u8]) -> bool`)
+/// so a corrupted primary file on disk NEVER overwrites a healthy previous-generation `.bak`.
+pub fn write_atomic_restricted_file_checked(
+    path: &Path,
+    bytes: &[u8],
+    is_valid_prev: fn(&[u8]) -> bool,
+) -> Result<(), ConfigError> {
+    if let Some(parent) = path.parent()
+        && !parent.as_os_str().is_empty()
+    {
+        fs::create_dir_all(parent)?;
+    }
+
+    match fs::symlink_metadata(path) {
+        Ok(meta) => {
+            if meta.file_type().is_symlink() {
+                return Err(ConfigError::Io(Error::new(
+                    ErrorKind::PermissionDenied,
+                    format!(
+                        "refusing to overwrite symlink state file: {}",
+                        path.display()
+                    ),
+                )));
+            }
+            if meta.file_type().is_file() {
+                let prev = read_regular_file_nofollow(path)?;
+                if is_valid_prev(&prev) {
+                    let bak = backup_path_for(path);
+                    if let Ok(bak_meta) = fs::symlink_metadata(&bak)
+                        && bak_meta.file_type().is_symlink()
+                    {
+                        return Err(ConfigError::Io(Error::new(
+                            ErrorKind::PermissionDenied,
+                            format!(
+                                "refusing to overwrite symlink backup file: {}",
+                                bak.display()
+                            ),
+                        )));
+                    }
+                    write_atomic_single(&bak, &prev)?;
+                }
+            }
+        }
+        Err(err) if err.kind() == ErrorKind::NotFound => {}
+        Err(err) => return Err(ConfigError::Io(err)),
+    }
+
+    write_atomic_single(path, bytes)
+}
+
+fn write_atomic_single(path: &Path, bytes: &[u8]) -> Result<(), ConfigError> {
+    let pid = std::process::id();
+    let file_name = path
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or("flx-state");
+
+    let mut last_err = None;
+    for _ in 0..4 {
+        let seq = ATOMIC_TMP_SEQ.fetch_add(1, Ordering::Relaxed);
+        let rand_hex = random_hex_suffix();
+        let tmp_name = format!(".{file_name}.{pid}.{seq}.{rand_hex}.tmp");
+        let tmp_path = match path.parent() {
+            Some(parent) if !parent.as_os_str().is_empty() => parent.join(tmp_name),
+            _ => Path::new(&tmp_name).to_path_buf(),
+        };
+
+        let mut opts = OpenOptions::new();
+        opts.write(true).create_new(true);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::OpenOptionsExt;
+            opts.mode(0o600);
+        }
+
+        let mut file = match opts.open(&tmp_path) {
+            Ok(f) => f,
+            Err(e) if e.kind() == ErrorKind::AlreadyExists => {
+                last_err = Some(e);
+                continue;
+            }
+            Err(e) => return Err(ConfigError::Io(e)),
+        };
+
+        let write_res: Result<(), ConfigError> = (|| {
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::PermissionsExt;
+                file.set_permissions(fs::Permissions::from_mode(0o600))?;
+            }
+            file.write_all(bytes)?;
+            file.sync_all()?;
+            drop(file);
+            fs::rename(&tmp_path, path)?;
+            #[cfg(unix)]
+            if let Some(parent) = path.parent()
+                && !parent.as_os_str().is_empty()
+                && let Ok(dir) = fs::File::open(parent)
+            {
+                let _ = dir.sync_all();
+            }
+            Ok(())
+        })();
+        if write_res.is_err() {
+            let _ = fs::remove_file(&tmp_path);
+        }
+        return write_res;
+    }
+
+    Err(ConfigError::Io(last_err.unwrap_or_else(|| {
+        Error::new(
+            ErrorKind::AlreadyExists,
+            "failed to allocate unique temp file",
+        )
+    })))
+}
+
+fn random_hex_suffix() -> String {
+    let mut raw = [0u8; 8];
+    if getrandom::fill(&mut raw).is_err() {
+        let fallback = ATOMIC_TMP_SEQ.fetch_add(1, Ordering::Relaxed);
+        raw = fallback.to_le_bytes();
+    }
+    let mut out = String::with_capacity(16);
+    for b in raw {
+        use std::fmt::Write as _;
+        let _ = write!(&mut out, "{b:02x}");
+    }
+    out
+}
+
+/// Load a persisted `Profile` from `path` with RSI #09 secondary host/control sanitization
+/// and automatic `.bak` dual-generation disaster recovery if the primary file is corrupted.
+pub fn load_profile_with_recovery(path: &Path) -> Result<(Profile, LoadRecoveryMeta), ConfigError> {
+    match parse_and_sanitize_profile_file(path) {
+        Ok((profile, sanitized_fields)) => Ok((
+            profile,
+            LoadRecoveryMeta {
+                recovered_from_backup: false,
+                primary_error: None,
+                sanitized_fields,
+            },
+        )),
+        Err(primary_err) => {
+            let bak = backup_path_for(path);
+            if bak.exists()
+                && let Ok((profile, sanitized_fields)) = parse_and_sanitize_profile_file(&bak)
+            {
+                return Ok((
+                    profile,
+                    LoadRecoveryMeta {
+                        recovered_from_backup: true,
+                        primary_error: Some(primary_err.to_string()),
+                        sanitized_fields,
+                    },
+                ));
+            }
+            Err(primary_err)
+        }
+    }
+}
+
+fn parse_and_sanitize_profile_file(path: &Path) -> Result<(Profile, usize), ConfigError> {
+    let raw = read_regular_file_nofollow(path)?;
+    let body = String::from_utf8(raw)
+        .map_err(|e| ConfigError::ParseError(format!("invalid UTF-8 in profile: {e}")))?;
+    let mut profile: Profile = serde_json::from_str(&body)?;
+    profile.locale = Profile::validate_locale_pref(&profile.locale)?;
+    let sanitized = sanitize_profile(&mut profile);
+    Ok((profile, sanitized))
+}

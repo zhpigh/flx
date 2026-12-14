@@ -1,27 +1,19 @@
 //! Config security helpers: untrusted option sanitization (P1-1), redacted node views (P1-3),
-//! and RSI #09 anti-TOCTOU `0600` atomic file persistence with `.bak` dual-generation recovery
-//! and read-time control-character sanitization for `profile.json` and `rules.json`.
+//! and RSI #09 secondary read-time host/port/control-character sanitization.
 
 use std::collections::BTreeMap;
-use std::fs::{self, OpenOptions};
-use std::io::{Error, ErrorKind, Write};
-use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
 
 use serde::Serialize;
 
-use crate::config::{ConfigError, OutboundNode, OutboundProtocol, Profile};
+use crate::config::{OutboundNode, OutboundProtocol, Profile};
+use crate::host::extract_canonical_host;
+use crate::routing::is_auto_policy_target;
 
-static ATOMIC_TMP_SEQ: AtomicU64 = AtomicU64::new(1);
-
-/// Serialize-only recovery & sanitization telemetry reported on persisted state load (RSI #06 / #09).
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
-pub struct LoadRecoveryMeta {
-    pub recovered_from_backup: bool,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub primary_error: Option<String>,
-    pub sanitized_fields: usize,
-}
+pub use crate::config::persistence::{
+    LoadRecoveryMeta, backup_path_for, is_valid_json_bytes, is_valid_profile_bytes,
+    load_profile_with_recovery, read_regular_file_nofollow, write_atomic_restricted_file,
+    write_atomic_restricted_file_checked,
+};
 
 /// Strip internal dialer-override keys (`protocol_plugin`, `dialer_override`, `outbound_override`)
 /// from untrusted subscription/URI/YAML/JSON `transport_options` to prevent cleartext downgrade (P1-1).
@@ -44,7 +36,7 @@ pub fn sanitize_control_text(raw: &str) -> (String, bool) {
 }
 
 /// Secondary read-time sanitization of an `OutboundNode` (`name`, `server`, `group`, `transport_options`).
-/// Returns the number of modified or stripped fields (RSI #09).
+/// Canonicalizes URL/host strings in `server` and returns the number of modified or stripped fields (RSI #09).
 pub fn sanitize_outbound_node(node: &mut OutboundNode) -> usize {
     let mut changes = 0usize;
     let (clean_name, name_changed) = sanitize_control_text(&node.name);
@@ -55,6 +47,16 @@ pub fn sanitize_outbound_node(node: &mut OutboundNode) -> usize {
     let (clean_server, server_changed) = sanitize_control_text(&node.server);
     if server_changed {
         node.server = clean_server;
+        changes += 1;
+    }
+    if !matches!(
+        node.protocol,
+        OutboundProtocol::Direct | OutboundProtocol::Reject
+    ) && !node.server.is_empty()
+        && let Ok(canon) = extract_canonical_host(&node.server)
+        && canon != node.server
+    {
+        node.server = canon;
         changes += 1;
     }
     if let Some(ref grp) = node.group {
@@ -93,7 +95,21 @@ pub fn sanitize_outbound_node(node: &mut OutboundNode) -> usize {
     changes
 }
 
-/// Secondary read-time sanitization of a persisted `Profile` (RSI #09).
+fn is_valid_loaded_node(node: &OutboundNode) -> bool {
+    if node.name.is_empty() {
+        return false;
+    }
+    if matches!(
+        node.protocol,
+        OutboundProtocol::Direct | OutboundProtocol::Reject
+    ) {
+        return true;
+    }
+    node.port > 0 && extract_canonical_host(&node.server).is_ok()
+}
+
+/// Secondary read-time sanitization & host/port validation of a persisted `Profile` (RSI #09).
+/// Strips control chars, drops malformed non-builtin proxy nodes, and keeps `selected_outbound` valid.
 pub fn sanitize_profile(profile: &mut Profile) -> usize {
     let mut changes = 0usize;
     let (clean_sel, sel_changed) = sanitize_control_text(&profile.selected_outbound);
@@ -108,14 +124,22 @@ pub fn sanitize_profile(profile: &mut Profile) -> usize {
     for node in &mut profile.nodes {
         changes += sanitize_outbound_node(node);
     }
+    let before_len = profile.nodes.len();
+    profile.nodes.retain(is_valid_loaded_node);
+    let dropped = before_len - profile.nodes.len();
+    if dropped > 0 {
+        changes += dropped;
+        let sel = &profile.selected_outbound;
+        if !sel.eq_ignore_ascii_case("direct")
+            && !sel.eq_ignore_ascii_case("reject")
+            && !is_auto_policy_target(sel)
+            && !profile.nodes.iter().any(|n| &n.name == sel)
+        {
+            profile.selected_outbound = "direct".to_string();
+            changes += 1;
+        }
+    }
     changes
-}
-
-/// Derive the previous-generation sibling `.bak` path for a state file (e.g. `profile.json.bak`).
-pub fn backup_path_for(path: &Path) -> PathBuf {
-    let mut os = path.as_os_str().to_os_string();
-    os.push(".bak");
-    PathBuf::from(os)
 }
 
 /// Returns `true` if a `transport_options` key holds sensitive credential material that MUST be
@@ -185,171 +209,4 @@ impl OutboundNode {
             last_rtt_ms: self.last_rtt_ms,
         }
     }
-}
-
-/// Atomically persist `bytes` to `path` with RSI #09 anti-TOCTOU hardening:
-/// 1. Refuses symlink destinations (`symlink_metadata` check);
-/// 2. Preserves the previous generation in `<path>.bak` via atomic `0600` temp+sync+rename;
-/// 3. Writes the new content to a CSPRNG-randomized sibling temp file created with
-///    `OpenOptions::new().write(true).create_new(true).mode(0o600)`, `sync_all()`, and atomic `rename`.
-pub fn write_atomic_restricted_file(path: &Path, bytes: &[u8]) -> Result<(), ConfigError> {
-    if let Some(parent) = path.parent()
-        && !parent.as_os_str().is_empty()
-    {
-        fs::create_dir_all(parent)?;
-    }
-
-    match fs::symlink_metadata(path) {
-        Ok(meta) => {
-            if meta.file_type().is_symlink() {
-                return Err(ConfigError::Io(Error::new(
-                    ErrorKind::PermissionDenied,
-                    format!(
-                        "refusing to overwrite symlink state file: {}",
-                        path.display()
-                    ),
-                )));
-            }
-            if meta.file_type().is_file() {
-                let prev = fs::read(path)?;
-                let bak = backup_path_for(path);
-                if let Ok(bak_meta) = fs::symlink_metadata(&bak)
-                    && bak_meta.file_type().is_symlink()
-                {
-                    return Err(ConfigError::Io(Error::new(
-                        ErrorKind::PermissionDenied,
-                        format!(
-                            "refusing to overwrite symlink backup file: {}",
-                            bak.display()
-                        ),
-                    )));
-                }
-                write_atomic_single(&bak, &prev)?;
-            }
-        }
-        Err(err) if err.kind() == ErrorKind::NotFound => {}
-        Err(err) => return Err(ConfigError::Io(err)),
-    }
-
-    write_atomic_single(path, bytes)
-}
-
-fn write_atomic_single(path: &Path, bytes: &[u8]) -> Result<(), ConfigError> {
-    let pid = std::process::id();
-    let file_name = path
-        .file_name()
-        .and_then(|n| n.to_str())
-        .unwrap_or("flx-state");
-
-    let mut last_err = None;
-    for _ in 0..4 {
-        let seq = ATOMIC_TMP_SEQ.fetch_add(1, Ordering::Relaxed);
-        let rand_hex = random_hex_suffix();
-        let tmp_name = format!(".{file_name}.{pid}.{seq}.{rand_hex}.tmp");
-        let tmp_path = match path.parent() {
-            Some(parent) if !parent.as_os_str().is_empty() => parent.join(tmp_name),
-            _ => Path::new(&tmp_name).to_path_buf(),
-        };
-
-        let mut opts = OpenOptions::new();
-        opts.write(true).create_new(true);
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::OpenOptionsExt;
-            opts.mode(0o600);
-        }
-
-        let mut file = match opts.open(&tmp_path) {
-            Ok(f) => f,
-            Err(e) if e.kind() == ErrorKind::AlreadyExists => {
-                last_err = Some(e);
-                continue;
-            }
-            Err(e) => return Err(ConfigError::Io(e)),
-        };
-
-        let write_res: Result<(), ConfigError> = (|| {
-            #[cfg(unix)]
-            {
-                use std::os::unix::fs::PermissionsExt;
-                file.set_permissions(fs::Permissions::from_mode(0o600))?;
-            }
-            file.write_all(bytes)?;
-            file.sync_all()?;
-            drop(file);
-            fs::rename(&tmp_path, path)?;
-            #[cfg(unix)]
-            if let Some(parent) = path.parent()
-                && !parent.as_os_str().is_empty()
-                && let Ok(dir) = fs::File::open(parent)
-            {
-                let _ = dir.sync_all();
-            }
-            Ok(())
-        })();
-        if write_res.is_err() {
-            let _ = fs::remove_file(&tmp_path);
-        }
-        return write_res;
-    }
-
-    Err(ConfigError::Io(last_err.unwrap_or_else(|| {
-        Error::new(
-            ErrorKind::AlreadyExists,
-            "failed to allocate unique temp file",
-        )
-    })))
-}
-
-fn random_hex_suffix() -> String {
-    let mut raw = [0u8; 8];
-    if getrandom::fill(&mut raw).is_err() {
-        let fallback = ATOMIC_TMP_SEQ.fetch_add(1, Ordering::Relaxed);
-        raw = fallback.to_le_bytes();
-    }
-    let mut out = String::with_capacity(16);
-    for b in raw {
-        use std::fmt::Write as _;
-        let _ = write!(&mut out, "{b:02x}");
-    }
-    out
-}
-
-/// Load a persisted `Profile` from `path` with RSI #09 read-time sanitization and automatic
-/// `.bak` dual-generation disaster recovery if the primary file is corrupted or truncated.
-pub fn load_profile_with_recovery(path: &Path) -> Result<(Profile, LoadRecoveryMeta), ConfigError> {
-    match parse_and_sanitize_profile_file(path) {
-        Ok((profile, sanitized_fields)) => Ok((
-            profile,
-            LoadRecoveryMeta {
-                recovered_from_backup: false,
-                primary_error: None,
-                sanitized_fields,
-            },
-        )),
-        Err(primary_err) => {
-            let bak = backup_path_for(path);
-            if bak.exists()
-                && let Ok((profile, sanitized_fields)) = parse_and_sanitize_profile_file(&bak)
-            {
-                return Ok((
-                    profile,
-                    LoadRecoveryMeta {
-                        recovered_from_backup: true,
-                        primary_error: Some(primary_err.to_string()),
-                        sanitized_fields,
-                    },
-                ));
-            }
-            Err(primary_err)
-        }
-    }
-}
-
-fn parse_and_sanitize_profile_file(path: &Path) -> Result<(Profile, usize), ConfigError> {
-    let body = fs::read_to_string(path)?;
-    let mut profile: Profile = serde_json::from_str(&body)?;
-    profile.locale = Profile::validate_locale_pref(&profile.locale)?;
-    let sanitized = sanitize_profile(&mut profile);
-    Ok((profile, sanitized))
 }

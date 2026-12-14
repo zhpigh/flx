@@ -99,7 +99,7 @@ async fn handle_ss2022_client(
     stream.read_exact(&mut fixed_hdr).await?;
     let mut dec_nonce = [0u8; 12];
     let plain_fixed = aead.open_in_place(&req_subkey, dec_nonce, &mut fixed_hdr)?;
-    increment_nonce_le(&mut dec_nonce);
+    increment_nonce_le(&mut dec_nonce)?;
 
     if plain_fixed[0] != SS2022_TYPE_CLIENT {
         return Err(Error::new(ErrorKind::InvalidData, "invalid SS2022 type"));
@@ -117,7 +117,7 @@ async fn handle_ss2022_client(
     let mut var_buf = vec![0u8; var_len + AEAD_TAG_LEN];
     stream.read_exact(&mut var_buf).await?;
     let plain_var = aead.open_in_place(&req_subkey, dec_nonce, &mut var_buf)?;
-    increment_nonce_le(&mut dec_nonce);
+    increment_nonce_le(&mut dec_nonce)?;
 
     let (target, consumed) = decode_socks5_addr_slice(plain_var)?;
     if consumed + 2 > plain_var.len() {
@@ -144,7 +144,7 @@ async fn handle_ss2022_client(
 
     let mut enc_nonce = [0u8; 12];
     aead.seal_in_place(&resp_subkey, enc_nonce, &mut resp_hdr)?;
-    increment_nonce_le(&mut enc_nonce);
+    increment_nonce_le(&mut enc_nonce)?;
 
     stream.write_all(&resp_salt).await?;
     stream.write_all(&resp_hdr).await?;

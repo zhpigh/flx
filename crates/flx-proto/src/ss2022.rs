@@ -197,9 +197,9 @@ impl Outbound for Ss2022Outbound {
 
             let mut enc_nonce = [0u8; 12];
             aead.seal_in_place(&req_subkey, enc_nonce, &mut fixed_hdr)?;
-            increment_nonce_le(&mut enc_nonce);
+            increment_nonce_le(&mut enc_nonce)?;
             aead.seal_in_place(&req_subkey, enc_nonce, &mut var_hdr)?;
-            increment_nonce_le(&mut enc_nonce);
+            increment_nonce_le(&mut enc_nonce)?;
 
             let mut wire = Vec::with_capacity(req_salt.len() + fixed_hdr.len() + var_hdr.len());
             wire.extend_from_slice(&req_salt);
@@ -219,7 +219,7 @@ impl Outbound for Ss2022Outbound {
             stream.read_exact(&mut resp_hdr).await?;
             let mut dec_nonce = [0u8; 12];
             let plain = aead.open_in_place(&resp_subkey, dec_nonce, &mut resp_hdr)?;
-            increment_nonce_le(&mut dec_nonce);
+            increment_nonce_le(&mut dec_nonce)?;
 
             if plain[0] != SS2022_TYPE_SERVER {
                 return Err(OutboundError::HandshakeFailed(
@@ -242,7 +242,7 @@ impl Outbound for Ss2022Outbound {
                 let mut enc_init = vec![0u8; init_len + AEAD_TAG_LEN];
                 stream.read_exact(&mut enc_init).await?;
                 let dec_init = aead.open_in_place(&resp_subkey, dec_nonce, &mut enc_init)?;
-                increment_nonce_le(&mut dec_nonce);
+                increment_nonce_le(&mut dec_nonce)?;
                 dec_init.to_vec()
             } else {
                 Vec::new()

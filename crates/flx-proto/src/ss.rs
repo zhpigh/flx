@@ -88,10 +88,10 @@ impl Outbound for ShadowsocksOutbound {
             let mut len_block = (addr_buf.len() as u16).to_be_bytes().to_vec();
             self.cipher
                 .seal_in_place(&enc_key, enc_nonce, &mut len_block)?;
-            increment_nonce_le(&mut enc_nonce);
+            increment_nonce_le(&mut enc_nonce)?;
             self.cipher
                 .seal_in_place(&enc_key, enc_nonce, &mut addr_buf)?;
-            increment_nonce_le(&mut enc_nonce);
+            increment_nonce_le(&mut enc_nonce)?;
 
             stream.write_all(&len_block).await?;
             stream.write_all(&addr_buf).await?;
@@ -320,8 +320,10 @@ async fn handle_ss_client_lazy(
         Ok::<(), Error>(())
     };
 
-    let (c2u_res, _) = tokio::join!(c2u, u2c);
-    c2u_res
+    // P1-2: `try_join!` immediately cancels & drops the sibling half on any AEAD/IO error
+    // so mid-stream authentication failures tear down both TCP endpoints deterministically.
+    tokio::try_join!(c2u, u2c)?;
+    Ok(())
 }
 
 async fn connect_upstream(
@@ -351,7 +353,7 @@ async fn read_aead_chunk<R: AsyncReadExt + Unpin>(
         return Err(e);
     }
     let plain_len = cipher.open_in_place(dec_key, *dec_nonce, &mut len_buf)?;
-    increment_nonce_le(dec_nonce);
+    increment_nonce_le(dec_nonce)?;
     let payload_len = u16::from_be_bytes([plain_len[0], plain_len[1]]) as usize;
     if payload_len > MAX_CHUNK_PAYLOAD {
         return Err(Error::new(
@@ -363,7 +365,7 @@ async fn read_aead_chunk<R: AsyncReadExt + Unpin>(
     rd.read_exact(&mut body).await?;
     let plain = cipher.open_in_place(dec_key, *dec_nonce, &mut body)?;
     let n = plain.len();
-    increment_nonce_le(dec_nonce);
+    increment_nonce_le(dec_nonce)?;
     body.truncate(n);
     Ok(body)
 }
@@ -377,10 +379,10 @@ async fn write_aead_chunk<W: AsyncWriteExt + Unpin>(
 ) -> std::io::Result<()> {
     let mut len_block = (plaintext.len() as u16).to_be_bytes().to_vec();
     cipher.seal_in_place(enc_key, *enc_nonce, &mut len_block)?;
-    increment_nonce_le(enc_nonce);
+    increment_nonce_le(enc_nonce)?;
     let mut body = plaintext.to_vec();
     cipher.seal_in_place(enc_key, *enc_nonce, &mut body)?;
-    increment_nonce_le(enc_nonce);
+    increment_nonce_le(enc_nonce)?;
     wr.write_all(&len_block).await?;
     wr.write_all(&body).await?;
     Ok(())

@@ -3,6 +3,7 @@ pub mod adaptive_region;
 pub mod process;
 pub mod region;
 pub mod region_detect;
+pub mod rules_persist;
 pub mod rules_store;
 pub mod service_packs;
 pub mod trie;

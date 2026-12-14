@@ -223,7 +223,8 @@ impl AdaptiveNodeScorer {
         entry.recent_failures += 1.0;
         entry.decay_recent();
         entry.consecutive_failures = entry.consecutive_failures.saturating_add(1);
-        if entry.consecutive_failures >= threshold {
+        let was_half_open = matches!(entry.circuit, CircuitState::HalfOpen { .. });
+        if was_half_open || entry.consecutive_failures >= threshold {
             let exp = entry.consecutive_failures.saturating_sub(threshold).min(6);
             let cooldown = base_cd.saturating_mul(1u32 << exp).min(max_cd);
             entry.circuit = CircuitState::Open {

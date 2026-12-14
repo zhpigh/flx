@@ -190,7 +190,7 @@ async fn e2e_3_network_recover_rpc_pools_dns_circuits_contract_and_rsi06() {
             &["pub enum CircuitStateKind", "pub struct NodeHealthSnapshot"][..],
         ),
         (
-            "../../crates/flx-core/src/config/security.rs",
+            "../../crates/flx-core/src/config/persistence.rs",
             &["pub struct LoadRecoveryMeta"][..],
         ),
         (

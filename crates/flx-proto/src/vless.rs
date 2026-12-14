@@ -25,11 +25,12 @@ pub enum VlessCommand {
 }
 
 /// Parse a canonical 36-char (or 32-hex-char) UUID string into 16 raw bytes.
+/// Strictly requires ASCII hex digits before byte slicing to prevent UTF-8 char-boundary panics (L-009).
 pub fn parse_uuid(raw: &str) -> Result<[u8; 16], OutboundError> {
     let hex: String = raw.chars().filter(|c| *c != '-').collect();
-    if hex.len() != 32 {
+    if !hex.is_ascii() || hex.len() != 32 || !hex.bytes().all(|b| b.is_ascii_hexdigit()) {
         return Err(OutboundError::HandshakeFailed(format!(
-            "invalid VLESS UUID length: {}",
+            "invalid VLESS UUID format (expected 32 ASCII hex digits, got {} bytes)",
             raw.len()
         )));
     }

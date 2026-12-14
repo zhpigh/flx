@@ -1,6 +1,7 @@
 pub mod clash;
 pub mod import;
 pub mod legacy;
+pub mod persistence;
 pub mod security;
 pub mod surge;
 pub mod uri;
@@ -15,8 +16,10 @@ use thiserror::Error;
 
 pub use security::{
     LoadRecoveryMeta, OutboundNodeView, backup_path_for, is_sensitive_transport_option_key,
-    load_profile_with_recovery, sanitize_control_text, sanitize_outbound_node, sanitize_profile,
+    is_valid_profile_bytes, load_profile_with_recovery, read_regular_file_nofollow,
+    sanitize_control_text, sanitize_outbound_node, sanitize_profile,
     strip_reserved_transport_options, write_atomic_restricted_file,
+    write_atomic_restricted_file_checked,
 };
 
 /// Routing mode for the single core.
@@ -354,10 +357,10 @@ impl Profile {
         Ok(removed)
     }
 
-    /// Save profile atomically to a JSON file with strict `0600` permissions (P1-3).
+    /// Save profile atomically to a JSON file with strict `0600` permissions & validated `.bak` (RSI #09).
     pub fn save_to_file(&self, path: &Path) -> Result<(), ConfigError> {
         let body = serde_json::to_string_pretty(self)?;
-        write_atomic_restricted_file(path, body.as_bytes())
+        write_atomic_restricted_file_checked(path, body.as_bytes(), is_valid_profile_bytes)
     }
 
     /// Load and validate profile from a JSON file with RSI #09 `.bak` recovery & sanitization.
