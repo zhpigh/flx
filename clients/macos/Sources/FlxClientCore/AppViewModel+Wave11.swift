@@ -52,6 +52,7 @@ public extension AppViewModel {
         note: String? = nil
     ) async -> Bool {
         isMutatingRule = true
+        lastRuleMutationError = nil
         defer { isMutatingRule = false }
 
         let env = await transport.upsertRule(
@@ -65,6 +66,7 @@ public extension AppViewModel {
         lastEnvelope = env
         if env.ok, let result = env.facts.decode(RulesSetResult.self) {
             userRules = result.rules
+            lastRuleMutationError = nil
             let targetLabel = RuleTargetFormatter.humanOutboundLabel(for: outbound, localeStore: localeStore)
             flashRuleFeedback(
                 localeStore.ui("rules.feedback_saved", params: ["target": targetLabel]),
@@ -74,7 +76,9 @@ public extension AppViewModel {
             await refreshRules()
             return true
         } else {
-            flashRuleFeedback(localeStore.renderEnvelopeMessage(env), isError: true)
+            let errText = localeStore.renderEnvelopeMessage(env)
+            lastRuleMutationError = errText
+            flashRuleFeedback(errText, isError: true)
             return false
         }
     }
@@ -125,14 +129,16 @@ public extension AppViewModel {
         )
     }
 
-    /// 1-click domain rule creation from a Live Connections entry (`api.github.com:443` -> `api.github.com`).
+    /// 1-click rule creation from a Live Connections entry (`api.github.com:443` -> `domain_suffix`,
+    /// `1.1.1.1:443` or `[2001:4860:4860::8888]:443` -> `ip_cidr`).
     @discardableResult
     func createQuickDomainRule(fromTarget target: String, outbound: String) async -> Bool {
-        let host = RuleTargetFormatter.extractDisplayHost(from: target)
-        guard !host.isEmpty else { return false }
+        guard let condition = RuleTargetFormatter.parseHostOrCidrCondition(from: target) else {
+            return false
+        }
         return await upsertRule(
             id: nil,
-            condition: .domainSuffix(domain: host),
+            condition: condition,
             outbound: outbound,
             enabled: true,
             note: nil
@@ -162,13 +168,13 @@ public extension AppViewModel {
         }
     }
 
-    /// Present the 2-step Add Rule sheet pre-filled with a dropped `.app` bundle.
+    /// Present the 2-step Add Rule sheet pre-filled with a dropped `.app` bundle,
+    /// always refreshing `rules.list` so `regionGroups` reflects the latest node topology.
     func openAddRuleSheet(withDroppedApp draft: DroppedAppDraft? = nil) {
         pendingDroppedApp = draft
+        lastRuleMutationError = nil
         isAddRuleSheetPresented = true
-        if servicePacks.isEmpty || regionGroups.isEmpty {
-            Task { await refreshRules() }
-        }
+        Task { await refreshRules() }
     }
 
     /// Format a `RulesTestResult` into a single calm human-readable line.

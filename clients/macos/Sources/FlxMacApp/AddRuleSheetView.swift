@@ -39,8 +39,12 @@ struct AddRuleSheetView: View {
         viewModel.servicePacks.isEmpty ? Self.fallbackServicePacks : viewModel.servicePacks
     }
 
-    private var parsedWebsiteHost: String {
-        RuleTargetFormatter.extractDisplayHost(from: websiteInput)
+    private var parsedWebsitePreview: String {
+        RuleTargetFormatter.displayTargetPreview(from: websiteInput)
+    }
+
+    private var parsedWebsiteCondition: UserRuleConditionInput? {
+        RuleTargetFormatter.parseHostOrCidrCondition(from: websiteInput)
     }
 
     private var canSubmit: Bool {
@@ -48,7 +52,7 @@ struct AddRuleSheetView: View {
         switch selectedKind {
         case .app: return selectedApp != nil
         case .service: return !selectedServiceId.isEmpty
-        case .website: return !parsedWebsiteHost.isEmpty
+        case .website: return parsedWebsiteCondition != nil
         }
     }
 
@@ -78,6 +82,7 @@ struct AddRuleSheetView: View {
                         compact: true
                     ) { next in
                         selectedKind = next
+                        viewModel.lastRuleMutationError = nil
                         if next == .app && installedApps.isEmpty {
                             loadInstalledApps()
                         }
@@ -103,6 +108,7 @@ struct AddRuleSheetView: View {
                         localeStore: localeStore
                     ) { pack in
                         selectedServiceId = pack.id
+                        viewModel.lastRuleMutationError = nil
                         if !didManuallyPickOutbound {
                             selectedOutbound = pack.recommendedTarget
                         }
@@ -110,7 +116,7 @@ struct AddRuleSheetView: View {
                 case .website:
                     AddRuleWebsitePanel(
                         websiteInput: $websiteInput,
-                        parsedHost: parsedWebsiteHost,
+                        parsedHost: parsedWebsitePreview,
                         palette: palette,
                         localeStore: localeStore
                     )
@@ -125,6 +131,19 @@ struct AddRuleSheetView: View {
                 outboundPickerButton
             }
 
+            if let err = viewModel.lastRuleMutationError, !err.isEmpty {
+                HStack(spacing: 6) {
+                    Image(systemName: "xmark.circle.fill")
+                        .font(.system(size: 11.5))
+                        .foregroundStyle(palette.statusRed)
+                    Text(err)
+                        .font(.system(size: 11.5))
+                        .foregroundStyle(palette.statusRed)
+                        .lineLimit(2)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+
             HStack(spacing: 8) {
                 Spacer()
 
@@ -135,6 +154,7 @@ struct AddRuleSheetView: View {
                     palette: palette
                 ) {
                     viewModel.pendingDroppedApp = nil
+                    viewModel.lastRuleMutationError = nil
                     dismiss()
                 }
                 .keyboardShortcut(.cancelAction)
@@ -192,9 +212,11 @@ struct AddRuleSheetView: View {
     }
 
     private func configureInitialState() {
+        viewModel.lastRuleMutationError = nil
         if let dropped = viewModel.pendingDroppedApp {
             let info = InstalledAppInfo(
                 name: dropped.displayName,
+                executableName: dropped.matchIdentifier,
                 bundleId: dropped.bundleId,
                 appPath: dropped.appPath
             )
@@ -245,9 +267,8 @@ struct AddRuleSheetView: View {
         case .service:
             condition = .servicePack(id: selectedServiceId)
         case .website:
-            let host = parsedWebsiteHost
-            guard !host.isEmpty else { return }
-            condition = .domainSuffix(domain: host)
+            guard let parsed = parsedWebsiteCondition else { return }
+            condition = parsed
         }
 
         let ok = await viewModel.upsertRule(

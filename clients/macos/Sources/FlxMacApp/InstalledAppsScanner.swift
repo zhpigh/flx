@@ -7,17 +7,33 @@ import Foundation
 /// Lightweight descriptor for an installed macOS `.app` bundle.
 struct InstalledAppInfo: Identifiable, Hashable, Sendable {
     let name: String
+    let executableName: String
     let bundleId: String?
     let appPath: String
 
     var id: String { appPath }
 
-    /// Canonical identifier sent to `rules.set` (`app_process.name_or_bundle`).
-    var matchIdentifier: String {
-        if let bundleId, !bundleId.isEmpty {
-            return bundleId
-        }
-        return name
+    /// Canonical process executable name sent to `rules.set` (`app_process.name_or_bundle`),
+    /// matching `MacOsProcessResolver`'s `CFBundleExecutable` / process name resolution.
+    var matchIdentifier: String { executableName }
+
+    init(
+        name: String,
+        executableName: String,
+        bundleId: String? = nil,
+        appPath: String
+    ) {
+        self.name = name
+        self.executableName = executableName
+        self.bundleId = bundleId
+        self.appPath = appPath
+    }
+
+    init(metadata: AppBundleMetadata) {
+        self.name = metadata.displayName
+        self.executableName = metadata.executableName
+        self.bundleId = metadata.bundleId
+        self.appPath = metadata.appPath
     }
 
     func toDroppedDraft(includeChildren: Bool = true) -> DroppedAppDraft {
@@ -31,31 +47,21 @@ struct InstalledAppInfo: Identifiable, Hashable, Sendable {
     }
 }
 
-/// Fast local macOS `.app` bundle inspector & `/Applications` scanner (zero shell subprocesses).
+/// Fast local macOS `.app` bundle inspector & `/Applications` scanner with in-memory icon caching.
 enum InstalledAppsScanner {
+    private final class IconCacheBox: @unchecked Sendable {
+        let lock = NSLock()
+        var byPath: [String: NSImage] = [:]
+        var byIdentifier: [String: NSImage] = [:]
+        var missingIdentifiers: Set<String> = []
+    }
+
+    private static let iconCache = IconCacheBox()
+
     /// Inspect any `.app` bundle URL (e.g. from drag-and-drop or `/Applications`).
     static func inspectAppBundle(at url: URL) -> InstalledAppInfo? {
-        let standardized = url.standardizedFileURL
-        guard standardized.pathExtension.lowercased() == "app" else { return nil }
-        var isDir: ObjCBool = false
-        guard FileManager.default.fileExists(atPath: standardized.path, isDirectory: &isDir),
-              isDir.boolValue else {
-            return nil
-        }
-        let bundle = Bundle(url: standardized)
-        let rawName = (bundle?.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String)
-            ?? (bundle?.object(forInfoDictionaryKey: "CFBundleName") as? String)
-            ?? standardized.deletingPathExtension().lastPathComponent
-        let cleanName = rawName.trimmingCharacters(in: .whitespacesAndNewlines)
-        let finalName = cleanName.isEmpty
-            ? standardized.deletingPathExtension().lastPathComponent
-            : cleanName
-        let bundleId = bundle?.bundleIdentifier?.trimmingCharacters(in: .whitespacesAndNewlines)
-        return InstalledAppInfo(
-            name: finalName,
-            bundleId: (bundleId?.isEmpty == false) ? bundleId : nil,
-            appPath: standardized.path
-        )
+        guard let meta = AppBundleInspector.inspectAppBundle(at: url) else { return nil }
+        return InstalledAppInfo(metadata: meta)
     }
 
     /// Lightweight 1-level scan of standard macOS Applications folders.
@@ -81,7 +87,7 @@ enum InstalledAppsScanner {
             }
             for item in items where item.pathExtension.lowercased() == "app" {
                 guard let info = inspectAppBundle(at: item) else { continue }
-                let dedupKey = (info.bundleId ?? info.name).lowercased()
+                let dedupKey = (info.bundleId ?? info.executableName).lowercased()
                 if seenKeys.insert(dedupKey).inserted {
                     results.append(info)
                 }
@@ -93,23 +99,65 @@ enum InstalledAppsScanner {
         }
     }
 
-    /// Resolve a crisp native macOS icon for a known `.app` path.
+    /// Resolve a cached crisp native macOS icon for a known `.app` path.
     static func icon(forAppPath path: String) -> NSImage {
+        iconCache.lock.lock()
+        if let cached = iconCache.byPath[path] {
+            iconCache.lock.unlock()
+            return cached
+        }
+        iconCache.lock.unlock()
+
         let image = NSWorkspace.shared.icon(forFile: path)
         image.size = NSSize(width: 18, height: 18)
+
+        iconCache.lock.lock()
+        iconCache.byPath[path] = image
+        iconCache.lock.unlock()
         return image
     }
 
-    /// Best-effort lookup of a real macOS app icon from a bundle ID or app name.
+    /// Cached best-effort lookup of a real macOS app icon from an executable name, app name, or bundle ID.
     static func icon(forAppIdentifier identifier: String) -> NSImage? {
         let trimmed = identifier.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return nil }
-        if let appURL = NSWorkspace.shared.urlForApplication(withBundleIdentifier: trimmed) {
+        let key = trimmed.lowercased()
+
+        iconCache.lock.lock()
+        if let cached = iconCache.byIdentifier[key] {
+            iconCache.lock.unlock()
+            return cached
+        }
+        if iconCache.missingIdentifiers.contains(key) {
+            iconCache.lock.unlock()
+            return nil
+        }
+        iconCache.lock.unlock()
+
+        let resolved: NSImage? = resolveIconUncached(for: trimmed)
+
+        iconCache.lock.lock()
+        if let resolved {
+            iconCache.byIdentifier[key] = resolved
+        } else {
+            iconCache.missingIdentifiers.insert(key)
+        }
+        iconCache.lock.unlock()
+        return resolved
+    }
+
+    private static func resolveIconUncached(for identifier: String) -> NSImage? {
+        if let appURL = NSWorkspace.shared.urlForApplication(withBundleIdentifier: identifier) {
             return icon(forAppPath: appURL.path)
         }
-        let directPath = "/Applications/\(trimmed).app"
-        if FileManager.default.fileExists(atPath: directPath) {
-            return icon(forAppPath: directPath)
+        let fm = FileManager.default
+        let candidates = [
+            "/Applications/\(identifier).app",
+            "/System/Applications/\(identifier).app",
+            fm.homeDirectoryForCurrentUser.appendingPathComponent("Applications/\(identifier).app").path
+        ]
+        for path in candidates where fm.fileExists(atPath: path) {
+            return icon(forAppPath: path)
         }
         return nil
     }

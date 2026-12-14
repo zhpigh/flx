@@ -84,6 +84,7 @@ public final class AppViewModel: ObservableObject {
     @Published public var isMutatingRule: Bool = false
     @Published public var ruleFeedbackMessage: String?
     @Published public var isRuleFeedbackError: Bool = false
+    @Published public var lastRuleMutationError: String?
     @Published public var isTestingRule: Bool = false
     @Published public var lastRuleTestResult: RulesTestResult?
     @Published public var lastRuleTestError: String?

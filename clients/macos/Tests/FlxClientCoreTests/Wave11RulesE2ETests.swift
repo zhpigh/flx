@@ -69,6 +69,64 @@ final class Wave11RulesE2ETests: XCTestCase {
                 "Wave 11 locale \(locale) missing keys: \(missing.sorted())"
             )
         }
+        let zhHelp = UiCopyCatalog.translate(key: "help.master_switch", chain: ["zh-Hans"])
+        XCTAssertFalse(zhHelp.contains("系统代理"))
+    }
+
+    func testParseHostOrCidrConditionClassifiesIpV4IpV6CidrAndDomains() {
+        XCTAssertEqual(
+            RuleTargetFormatter.parseHostOrCidrCondition(from: "1.1.1.1:443"),
+            .ipCidr(cidr: "1.1.1.1/32")
+        )
+        XCTAssertEqual(
+            RuleTargetFormatter.parseHostOrCidrCondition(from: "https://8.8.8.8/dns-query"),
+            .ipCidr(cidr: "8.8.8.8/32")
+        )
+        XCTAssertEqual(
+            RuleTargetFormatter.parseHostOrCidrCondition(from: "10.0.0.0/8"),
+            .ipCidr(cidr: "10.0.0.0/8")
+        )
+        XCTAssertEqual(
+            RuleTargetFormatter.parseHostOrCidrCondition(from: "[2001:4860:4860::8888]:443"),
+            .ipCidr(cidr: "2001:4860:4860::8888/128")
+        )
+        XCTAssertEqual(
+            RuleTargetFormatter.parseHostOrCidrCondition(from: "2001:db8::/32"),
+            .ipCidr(cidr: "2001:db8::/32")
+        )
+        XCTAssertEqual(
+            RuleTargetFormatter.parseHostOrCidrCondition(from: "https://gemini.google.com/app"),
+            .domainSuffix(domain: "gemini.google.com")
+        )
+    }
+
+    func testAppBundleInspectorPrefersCFBundleExecutableOverBundleId() throws {
+        let tmpRoot = try EmbeddedDaemonManager.makeIsolatedTempDirectory(prefix: "flx-app-meta")
+        defer { try? FileManager.default.removeItem(at: tmpRoot) }
+
+        let appURL = try makeSyntheticAppBundle(
+            in: tmpRoot,
+            folderName: "Cursor Preview.app",
+            displayName: "Cursor IDE",
+            executableName: "Cursor",
+            bundleId: "com.todesktop.230313mzl4w4u92"
+        )
+        let inspected = try XCTUnwrap(AppBundleInspector.inspectAppBundle(at: appURL))
+        XCTAssertEqual(inspected.displayName, "Cursor IDE")
+        XCTAssertEqual(inspected.executableName, "Cursor")
+        XCTAssertEqual(inspected.matchIdentifier, "Cursor")
+        XCTAssertEqual(inspected.bundleId, "com.todesktop.230313mzl4w4u92")
+
+        let fallbackURL = try makeSyntheticAppBundle(
+            in: tmpRoot,
+            folderName: "WeChat.app",
+            displayName: nil,
+            executableName: nil,
+            bundleId: "com.tencent.xinWeChat"
+        )
+        let fallback = try XCTUnwrap(AppBundleInspector.inspectAppBundle(at: fallbackURL))
+        XCTAssertEqual(fallback.displayName, "WeChat")
+        XCTAssertEqual(fallback.matchIdentifier, "WeChat")
     }
 
     @MainActor
@@ -139,7 +197,7 @@ final class Wave11RulesE2ETests: XCTestCase {
         XCTAssertFalse(aiReject.ok)
         XCTAssertEqual(aiReject.code, .unauthorized)
 
-        // 4. Upsert Gemini -> auto:US and Cursor AppProcess -> auto:JP via AppViewModel
+        // 4. Upsert Gemini -> auto:US and inspected .app bundle executable (`Cursor`) -> auto:JP
         let savedGemini = await vm.upsertRule(
             id: "rule-e2e-gemini",
             condition: .servicePack(id: "gemini"),
@@ -147,21 +205,50 @@ final class Wave11RulesE2ETests: XCTestCase {
         )
         XCTAssertTrue(savedGemini)
 
+        let syntheticAppDir = try EmbeddedDaemonManager.makeIsolatedTempDirectory(prefix: "flx-drop")
+        defer { try? FileManager.default.removeItem(at: syntheticAppDir) }
+        let droppedAppURL = try makeSyntheticAppBundle(
+            in: syntheticAppDir,
+            folderName: "Cursor Preview.app",
+            displayName: "Cursor IDE",
+            executableName: "Cursor",
+            bundleId: "com.todesktop.230313mzl4w4u92"
+        )
+        let droppedMeta = try XCTUnwrap(AppBundleInspector.inspectAppBundle(at: droppedAppURL))
+        XCTAssertEqual(droppedMeta.matchIdentifier, "Cursor")
+
         let savedCursor = await vm.upsertRule(
             id: "rule-e2e-cursor",
-            condition: .appProcess(nameOrBundle: "Cursor", includeChildren: true),
+            condition: .appProcess(nameOrBundle: droppedMeta.matchIdentifier, includeChildren: true),
             outbound: "auto:JP",
-            note: "Cursor"
+            note: droppedMeta.displayName
         )
         XCTAssertTrue(savedCursor)
 
-        // 5. 1-click quick domain rule from a Live Connections target (`api.github.com:443`)
+        // 5. 1-click quick rules: domain (`api.github.com:443`) & IP (`1.1.1.1:443` -> ip_cidr `1.1.1.1/32`)
         let savedQuick = await vm.createQuickDomainRule(
             fromTarget: "api.github.com:443",
             outbound: "auto:HK"
         )
         XCTAssertTrue(savedQuick)
-        XCTAssertEqual(vm.userRules.count, 3)
+
+        let savedIpRule = await vm.createQuickDomainRule(
+            fromTarget: "1.1.1.1:443",
+            outbound: "auto:US"
+        )
+        XCTAssertTrue(savedIpRule, "IP target must auto-route as ip_cidr without INVALID_ARGUMENT")
+        XCTAssertTrue(vm.userRules.contains(where: { $0.conditionType == "ip_cidr" && $0.conditionValue == "1.1.1.1/32" }))
+        XCTAssertEqual(vm.userRules.count, 4)
+
+        // 5b. Anti-self-lockout rejection (`127.0.0.1:8080`) exposes inline sheet error (never silent)
+        let rejectedLoopback = await vm.createQuickDomainRule(
+            fromTarget: "127.0.0.1:8080",
+            outbound: "auto:US"
+        )
+        XCTAssertFalse(rejectedLoopback)
+        XCTAssertNotNil(vm.lastRuleMutationError)
+        XCTAssertFalse(vm.lastRuleMutationError?.isEmpty ?? true)
+        XCTAssertTrue(vm.isRuleFeedbackError)
 
         // 6. rules.test verifies Gemini URL resolves to auto:US -> United States 01
         await vm.testRule(target: "https://gemini.google.com/app")
@@ -173,7 +260,7 @@ final class Wave11RulesE2ETests: XCTestCase {
         XCTAssertFalse(geminiResult.failClosed)
         XCTAssertTrue(vm.formatRuleTestVerdict(geminiResult).contains("United States 01"))
 
-        // 7. rules.test verifies AppProcess (`Cursor`) resolves to auto:JP -> Japan Tokyo 01
+        // 7. rules.test verifies inspected `.app` CFBundleExecutable (`Cursor`) hits auto:JP -> Japan Tokyo 01
         await vm.testRule(target: "https://example.org/workspace", app: "Cursor")
         let cursorResult = try XCTUnwrap(vm.lastRuleTestResult)
         XCTAssertEqual(cursorResult.matchedRule, "rule-e2e-cursor")
@@ -181,12 +268,18 @@ final class Wave11RulesE2ETests: XCTestCase {
         XCTAssertEqual(cursorResult.resolvedOutbound, "Japan Tokyo 01")
         XCTAssertFalse(cursorResult.failClosed)
 
-        // 8. rules.test verifies quick domain rule resolves api.github.com -> auto:HK -> Hong Kong 01
+        // 8. rules.test verifies quick domain (`api.github.com`) and IP CIDR (`1.1.1.1`) rules
         await vm.testRule(target: "https://api.github.com/repos/flx")
         let ghResult = try XCTUnwrap(vm.lastRuleTestResult)
         XCTAssertEqual(ghResult.targetPolicy, "auto:HK")
         XCTAssertEqual(ghResult.resolvedOutbound, "Hong Kong 01")
         XCTAssertFalse(ghResult.failClosed)
+
+        await vm.testRule(target: "1.1.1.1")
+        let ipResult = try XCTUnwrap(vm.lastRuleTestResult)
+        XCTAssertEqual(ipResult.targetPolicy, "auto:US")
+        XCTAssertEqual(ipResult.resolvedOutbound, "United States 01")
+        XCTAssertFalse(ipResult.failClosed)
 
         // 9. Toggle Gemini rule OFF -> no longer matches Gemini rule
         let toggled = await vm.toggleRule(id: "rule-e2e-gemini", enabled: false)
@@ -198,12 +291,31 @@ final class Wave11RulesE2ETests: XCTestCase {
         // 10. Delete Cursor rule -> persists cleanly
         let deleted = await vm.deleteRule(id: "rule-e2e-cursor")
         XCTAssertTrue(deleted)
-        XCTAssertEqual(vm.userRules.count, 2)
+        XCTAssertEqual(vm.userRules.count, 3)
         XCTAssertFalse(vm.userRules.contains(where: { $0.id == "rule-e2e-cursor" }))
 
         // 11. Clean daemon termination
         daemon.stop()
         XCTAssertEqual(Darwin.kill(daemonPid, 0), -1)
         XCTAssertEqual(errno, ESRCH)
+    }
+
+    private func makeSyntheticAppBundle(
+        in dir: URL,
+        folderName: String,
+        displayName: String?,
+        executableName: String?,
+        bundleId: String?
+    ) throws -> URL {
+        let appURL = dir.appendingPathComponent(folderName, isDirectory: true)
+        let contentsURL = appURL.appendingPathComponent("Contents", isDirectory: true)
+        try FileManager.default.createDirectory(at: contentsURL, withIntermediateDirectories: true)
+        var plist: [String: Any] = [:]
+        if let displayName { plist["CFBundleDisplayName"] = displayName }
+        if let executableName { plist["CFBundleExecutable"] = executableName }
+        if let bundleId { plist["CFBundleIdentifier"] = bundleId }
+        let data = try PropertyListSerialization.data(fromPropertyList: plist, format: .xml, options: 0)
+        try data.write(to: contentsURL.appendingPathComponent("Info.plist"))
+        return appURL
     }
 }
