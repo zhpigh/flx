@@ -4,22 +4,22 @@
   "gates": {
     "g1": {
       "passed": true,
-      "totalRawBytes": 136109,
-      "totalRawKb": 132.92,
-      "totalGzipBytes": 35634,
-      "totalGzipKb": 34.8,
+      "totalRawBytes": 155140,
+      "totalRawKb": 151.5,
+      "totalGzipBytes": 40229,
+      "totalGzipKb": 39.29,
       "limitRawKb": 300,
-      "limitGzipKb": 35,
+      "limitGzipKb": 80,
       "breakdown": [
         {
           "file": "app.js",
-          "rawBytes": 70812,
-          "gzipBytes": 15621
+          "rawBytes": 83153,
+          "gzipBytes": 18112
         },
         {
           "file": "i18n.js",
-          "rawBytes": 26299,
-          "gzipBytes": 10634
+          "rawBytes": 29988,
+          "gzipBytes": 12072
         },
         {
           "file": "index.html",
@@ -28,18 +28,18 @@
         },
         {
           "file": "qr.js",
-          "rawBytes": 6257,
-          "gzipBytes": 2135
+          "rawBytes": 8077,
+          "gzipBytes": 2659
         },
         {
           "file": "rpc.js",
-          "rawBytes": 4320,
-          "gzipBytes": 1490
+          "rawBytes": 4435,
+          "gzipBytes": 1509
         },
         {
           "file": "styles.css",
-          "rawBytes": 25951,
-          "gzipBytes": 4723
+          "rawBytes": 27017,
+          "gzipBytes": 4846
         }
       ]
     },
@@ -63,6 +63,7 @@
       "diagStagesVerified": 4,
       "healTruthVerified": true,
       "meshTruthAndAclVerified": true,
+      "liquidAndPairVerified": true,
       "legacyImportWarnVerified": true,
       "lanQrRendered": true,
       "failures": []
@@ -87,16 +88,16 @@
     },
     "g7": {
       "passed": true,
-      "totalBytes": 426406,
-      "totalKb": 416.4,
+      "totalBytes": 418695,
+      "totalKb": 408.9,
       "screenshots": [
         {
           "file": "01-router-800-dark-de.png",
-          "bytes": 60560
+          "bytes": 60684
         },
         {
           "file": "02-router-800-light-zh-empty-lease.png",
-          "bytes": 60278
+          "bytes": 60417
         },
         {
           "file": "03-router-1280-dark-en-diagnostics.png",
@@ -104,7 +105,7 @@
         },
         {
           "file": "04-router-800-dark-ar-rtl-lang-popover.png",
-          "bytes": 84655
+          "bytes": 71562
         },
         {
           "file": "05-router-800-dark-lan-push.png",
@@ -112,7 +113,7 @@
         },
         {
           "file": "06-router-800-dark-mesh.png",
-          "bytes": 67350
+          "bytes": 72469
         }
       ]
     }

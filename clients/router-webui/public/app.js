@@ -34,7 +34,8 @@
     check: '<path d="M5.5 12.5l4.2 4.2L18.5 7.5" />',
     search: '<circle cx="10.8" cy="10.8" r="6.3" /><path d="M15.6 15.6L20 20" />',
     close: '<path d="M6.5 6.5l11 11M17.5 6.5l-11 11" />',
-    undo: '<path d="M9 7H4.5v4.5" /><path d="M4.8 11.2a7.2 7.2 0 1 1 1.5 6.3" />'
+    undo: '<path d="M9 7H4.5v4.5" /><path d="M4.8 11.2a7.2 7.2 0 1 1 1.5 6.3" />',
+    qr: '<rect x="4" y="4" width="6" height="6" rx="1" /><rect x="14" y="4" width="6" height="6" rx="1" /><rect x="4" y="14" width="6" height="6" rx="1" /><path d="M14 14h2v2h-2zM18 14h2v2h-2zM14 18h2v2h-2zM18 18h2v2h-2z" />'
   };
 
   function iconSvg(name, px) {
@@ -131,12 +132,18 @@
     return out;
   }
 
+  function liquidTruthTone(rawTruth) {
+    var tr = normalizeTruth(rawTruth);
+    if (tr === 'verified') return 'success';
+    if (tr === 'degraded') return 'amber';
+    return 'danger';
+  }
+
+  var ESC_MAP = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
   function esc(str) {
-    return String(str === undefined || str === null ? '' : str)
-      .replace(/&/g, '&amp;')
-      .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;');
+    return String(str === undefined || str === null ? '' : str).replace(/[&<>"']/g, function (ch) {
+      return ESC_MAP[ch];
+    });
   }
 
   function tech(cls, val) {
@@ -246,6 +253,12 @@
       healEnvelope: null,
       meshStatus: { overall_truth: 'pending_verify', peer_count: 0, exposed_ports: [], subnet_routes: [], exit_node: null },
       meshPeers: [],
+      liquidStatus: { local_node_id: 'local', share_egress: 'auto', paired_nodes_count: 0, verified_egress_count: 0, active_edges_count: 0, active_route_cache_count: 0, active_pins_count: 0, hysteresis_holds: 0, route_switches: 0, end_state_truth: 'unreachable' },
+      liquidTarget: 'github.com',
+      liquidQos: 'ControlTunnel',
+      liquidDecision: null,
+      pairMeta: null,
+      pairError: '',
       subnetRouterEnabled: true,
       exitNodeEnabled: false,
       exitNodeAllowLan: true,
@@ -272,6 +285,9 @@
     var mqDark = root.matchMedia ? root.matchMedia('(prefers-color-scheme: dark)') : null;
     var lastAppSig = '';
     var lastPopSig = '';
+    /* L-014: Transient in-memory holder for one-time flx://pair?... URI (never persisted or put in DOM attributes). */
+    var ephemeralPairUri = '';
+    var ephemeralPairQrSvg = '';
 
     function activeLocale() {
       return I18n.resolveCatalogLocale(state.localePref);
@@ -358,6 +374,12 @@
         hr: state.healReport,
         ms: state.meshStatus,
         mp: state.meshPeers,
+        lqs: state.liquidStatus,
+        lqt: state.liquidTarget,
+        lqq: state.liquidQos,
+        lqd: state.liquidDecision,
+        pm: state.pairMeta,
+        pe: state.pairError,
         sre: state.subnetRouterEnabled,
         ene: state.exitNodeEnabled,
         enl: state.exitNodeAllowLan,
@@ -850,8 +872,115 @@
         ? (state.exposeError ? '<div class="amber-strip" data-role="mesh-expose-notice"><span>' + esc(state.exposeNotice) + '</span></div>' : '<div class="row-sub" data-role="mesh-expose-notice">' + esc(state.exposeNotice) + '</div>')
         : '';
 
+      var lq = state.liquidStatus || {};
+      var lqTruth = normalizeTruth(lq.end_state_truth || 'unreachable');
+      var lqTone = liquidTruthTone(lqTruth);
+      var shareModes = ['auto', 'always', 'off'];
+      var curShare = String(lq.share_egress || 'auto');
+      var shareSegHtml = '';
+      for (i = 0; i < shareModes.length; i += 1) {
+        var sm = shareModes[i];
+        shareSegHtml +=
+          '<button type="button" class="mode-btn mode-btn-sm' + (curShare === sm ? ' is-active' : '') + '" data-action="set-share-egress" data-share="' + sm + '" aria-pressed="' + (curShare === sm ? 'true' : 'false') + '">' +
+            esc(tr('liquid.share.' + sm)) +
+          '</button>';
+      }
+
+      var qosOpts = [
+        ['ControlTunnel', 'Control'],
+        ['ObjectStream', 'Stream'],
+        ['RealtimeAv', 'Realtime'],
+        ['Bulk', 'Bulk']
+      ];
+      var qosHtml = '';
+      for (i = 0; i < qosOpts.length; i += 1) {
+        var qo = qosOpts[i];
+        qosHtml +=
+          '<button type="button" class="qos-chip' + (state.liquidQos === qo[0] ? ' is-active' : '') + '" data-action="set-liquid-qos" data-qos="' + qo[0] + '">' +
+            esc(qo[1]) +
+          '</button>';
+      }
+
+      var decisionHtml = '<div class="section-hint">' + esc(tr('liquid.probeEmpty')) + '</div>';
+      if (state.liquidDecision) {
+        var d = state.liquidDecision;
+        var dTruth = normalizeTruth(d.end_state_truth || 'unreachable');
+        var dTone = liquidTruthTone(dTruth);
+        var dKind = normalizeTruth(d.selected_kind || 'unreachable');
+        var dHops = Array.isArray(d.hops) ? d.hops : [];
+        var speedText = d.estimated_throughput_kbps >= 1000
+          ? (d.estimated_throughput_kbps / 1000).toFixed(1) + ' Mbps'
+          : (d.estimated_throughput_kbps ? d.estimated_throughput_kbps + ' kbps' : '--');
+        decisionHtml =
+          '<div class="diag-verdict-bar" data-role="liquid-decision-bar" data-liquid-truth="' + esc(dTruth) + '" data-truth-green="' + (dTone === 'success' ? 'true' : 'false') + '">' +
+            '<div class="pill-wrap">' +
+              truthPill(dTone, 'data-liquid-truth', dTruth, tr('liquid.truth.' + dTruth), 'liquid-truth-badge') +
+              '<span class="pill-accent" data-role="liquid-selected-kind" data-kind="' + esc(dKind) + '">' + esc(tr('liquid.kind.' + dKind)) + '</span>' +
+              tech('pill-neutral mono', tr('liquid.hops', { count: dHops.length })) +
+              tech('pill-neutral mono tabular-nums', (d.estimated_rtt_ms || 0) + ' ms') +
+              tech('pill-neutral mono tabular-nums', 'J ' + (d.estimated_jitter_ms || 0) + ' ms') +
+              tech('pill-neutral mono tabular-nums', speedText) +
+            '</div>' +
+            (dHops.length > 0 ? '<div class="row-sub">' + tech('mono', dHops.join(' -> ')) + '</div>' : '') +
+            '<div class="row-sub">' + tech('mono', d.target || state.liquidTarget) + ' · ' + tech('mono', d.reason_code || '') + '</div>' +
+          '</div>';
+      }
+
+      var pairBodyHtml = '<div class="section-hint">' + esc(tr('pair.memoryHint')) + '</div>';
+      if (state.pairError) {
+        pairBodyHtml = '<div class="amber-strip" data-role="pair-error"><span>' + esc(state.pairError) + '</span></div>';
+      } else if (state.pairMeta && ephemeralPairQrSvg) {
+        var pm = state.pairMeta;
+        var shortFp = 'fp:' + String(pm.token_fingerprint_sha256 || '').slice(0, 16);
+        pairBodyHtml =
+          '<div class="pair-card" data-role="pair-active-card">' +
+            '<div class="lan-qr-surface">' + ephemeralPairQrSvg + '</div>' +
+            '<div class="pair-meta">' +
+              '<div class="row-kicker">' + esc(tr('pair.fingerprint')) + '</div>' +
+              '<div class="pill-wrap">' +
+                tech('mono', shortFp) +
+                (pm.auth_domain_separated ? '<span class="pill-success">' + esc(tr('pair.domainSep')) + '</span>' : '') +
+              '</div>' +
+              '<div class="row-sub">' + esc(tr('pair.expiresIn', { secs: pm.ttl_secs || 300 })) + ' · ' + tech('mono', pm.relay_url || '') + '</div>' +
+              '<div class="row-actions">' +
+                '<button type="button" class="btn-subtle" data-action="copy-ephemeral-pair">' + esc(state.copiedKey === 'ephemeral-pair' ? tr('pair.copied') : tr('pair.copy')) + '</button>' +
+                '<button type="button" class="btn-subtle" data-action="dismiss-pair">' + esc(tr('pair.dismiss')) + '</button>' +
+              '</div>' +
+              '<div class="row-sub">' + esc(tr('pair.memoryHint')) + '</div>' +
+            '</div>' +
+          '</div>';
+      }
+
       return (
-        '<div class="section-head"><h1 class="section-title">' + esc(tr('mesh.title')) + '</h1>' + truthPill(overallTone, 'data-mesh-truth', overallTruth, tr('mesh.truth.' + overallTruth), 'mesh-overall-truth') + '</div>' +
+        '<div class="section-head"><h1 class="section-title">' + esc(tr('liquid.title')) + '</h1>' + truthPill(lqTone, 'data-liquid-status-truth', lqTruth, tr('liquid.truth.' + lqTruth), 'liquid-status-truth') + '</div>' +
+        '<div class="hairline-list">' +
+          hRow(
+            '<span class="status-dot' + toneToDotClass(lqTone) + '" aria-hidden="true"></span>',
+            tr('liquid.shareLabel'),
+            '<span>' + esc(tr('liquid.egressSummary', { verified: lq.verified_egress_count || 0, paired: lq.paired_nodes_count || 0 })) + '</span>' + tech('pill-neutral mono', lq.local_node_id || 'local'),
+            '',
+            '<div class="mode-seg mode-seg-sm" role="group">' + shareSegHtml + '</div>',
+            'liquid-policy-row'
+          ) +
+        '</div>' +
+        '<div class="inline-form">' +
+          '<label class="field-group">' +
+            '<span class="field-label">' + esc(tr('liquid.probeTarget')) + '</span>' +
+            '<input type="text" class="text-input mono tech-ltr" data-tech-field="1" dir="ltr" id="router-liquid-target" value="' + esc(state.liquidTarget) + '" placeholder="github.com">' +
+          '</label>' +
+          '<div class="qos-group" role="group">' + qosHtml + '</div>' +
+          '<button type="button" class="btn-subtle" data-action="run-liquid-route">' + esc(tr('liquid.probeBtn')) + '</button>' +
+        '</div>' +
+        decisionHtml +
+        '<div class="sub-divider">' +
+          '<div class="section-head">' +
+            '<h2 class="section-title">' + esc(tr('pair.title')) + '</h2>' +
+            '<button type="button" class="btn-subtle" data-action="create-pair">' + iconSvg('qr', 14) + '<span>' + esc(tr('pair.generate')) + '</span></button>' +
+          '</div>' +
+          pairBodyHtml +
+        '</div>' +
+        '<div class="sub-divider">' +
+        '<div class="section-head"><h2 class="section-title">' + esc(tr('mesh.title')) + '</h2>' + truthPill(overallTone, 'data-mesh-truth', overallTruth, tr('mesh.truth.' + overallTruth), 'mesh-overall-truth') + '</div>' +
         '<div class="section-hint">' + esc(tr('mesh.subtitle')) + '</div>' +
         '<div class="hairline-list">' +
           hRow('', tr('mesh.identity'), tech('mono', ms.local_pubkey_fingerprint || 'ed25519:pending'), tech('mono', ms.local_node_id || '')) +
@@ -874,7 +1003,8 @@
           '<button type="button" class="btn-subtle" data-action="expose-port">' + esc(tr('mesh.aclExposeBtn')) + '</button>' +
         '</div>' +
         highRiskHtml +
-        exposeNoticeHtml
+        exposeNoticeHtml +
+        '</div>'
       );
     }
 
@@ -1119,6 +1249,9 @@
         if (res.meshPeersEnv && res.meshPeersEnv.ok && res.meshPeersEnv.facts && Array.isArray(res.meshPeersEnv.facts.peers)) {
           state.meshPeers = res.meshPeersEnv.facts.peers;
         }
+        if (res.liquidStatusEnv && res.liquidStatusEnv.ok && res.liquidStatusEnv.facts && res.liquidStatusEnv.facts.liquid) {
+          state.liquidStatus = res.liquidStatusEnv.facts.liquid;
+        }
       }
       renderApp();
       return res;
@@ -1188,7 +1321,8 @@
       var loc = activeLocale();
       return Promise.all([
         rpc.call('mesh.status', {}, loc),
-        rpc.call('mesh.peers', {}, loc)
+        rpc.call('mesh.peers', {}, loc),
+        rpc.call('liquid.status', {}, loc).catch(function () { return null; })
       ]).then(function (res) {
         if (res[0] && res[0].ok && res[0].facts && res[0].facts.mesh) {
           state.meshStatus = res[0].facts.mesh;
@@ -1197,9 +1331,92 @@
         if (res[1] && res[1].ok && res[1].facts && Array.isArray(res[1].facts.peers)) {
           state.meshPeers = res[1].facts.peers;
         }
+        if (res[2] && res[2].ok && res[2].facts && res[2].facts.liquid) {
+          state.liquidStatus = res[2].facts.liquid;
+        }
         renderApp();
-        return { statusEnv: res[0], peersEnv: res[1] };
+        return { statusEnv: res[0], peersEnv: res[1], liquidEnv: res[2] };
       });
+    }
+
+    function runLiquidRoute(target, qosClass) {
+      var tgt = String(target || state.liquidTarget || 'github.com').trim();
+      if (!tgt) tgt = 'github.com';
+      var qos = qosClass || state.liquidQos || 'ControlTunnel';
+      state.liquidTarget = tgt;
+      state.liquidQos = qos;
+      return rpc.call('liquid.route', { target: tgt, qos_class: qos }, activeLocale()).then(function (env) {
+        state.lastEnvelope = env;
+        if (env.ok && env.facts && env.facts.decision) {
+          state.liquidDecision = env.facts.decision;
+        }
+        renderApp();
+        return env;
+      });
+    }
+
+    function setShareEgress(policy) {
+      return rpc.call('liquid.policy', {
+        share_egress: policy,
+        actor_kind: 'human',
+        actor_id: 'router-ui',
+        client_plane: 'user',
+        trust: 'trusted_user',
+        reason: 'router ui share_egress switch'
+      }, activeLocale()).then(function (env) {
+        state.lastEnvelope = env;
+        if (env.ok && env.facts && env.facts.liquid) {
+          state.liquidStatus = env.facts.liquid;
+        }
+        renderApp();
+        return env;
+      });
+    }
+
+    function createPairCode(relayUrl, ttlSecs) {
+      var relay = relayUrl || 'https://relay.flx.example';
+      var ttl = ttlSecs || 300;
+      return rpc.call('pair.create', {
+        relay_url: relay,
+        ttl_secs: ttl,
+        actor_kind: 'human',
+        actor_id: 'router-ui',
+        trust: 'trusted_user',
+        reason: 'router ui one-click pair'
+      }, activeLocale()).then(function (env) {
+        state.lastEnvelope = env;
+        if (env.ok && env.facts && env.facts.uri) {
+          /* L-014: Keep plaintext URI exclusively in private closure memory; render SVG + safe fingerprint only. */
+          ephemeralPairUri = String(env.facts.uri);
+          ephemeralPairQrSvg = QrMod.renderQrSvg(ephemeralPairUri, 128);
+          state.pairMeta = {
+            relay_url: env.facts.relay_url || relay,
+            token_fingerprint_sha256: env.facts.token_fingerprint_sha256 || '',
+            routing_tag: env.facts.routing_tag || '',
+            expires_at: env.facts.expires_at || 0,
+            ttl_secs: env.facts.ttl_secs || ttl,
+            auth_domain_separated: Boolean(env.facts.auth_domain_separated)
+          };
+          state.pairError = '';
+          state.copiedKey = '';
+        } else {
+          ephemeralPairUri = '';
+          ephemeralPairQrSvg = '';
+          state.pairMeta = null;
+          state.pairError = I18n.renderEnvelopeMessage(env, state.localePref) || env.code;
+        }
+        renderApp();
+        return env;
+      });
+    }
+
+    function dismissPairCode() {
+      ephemeralPairUri = '';
+      ephemeralPairQrSvg = '';
+      state.pairMeta = null;
+      state.pairError = '';
+      if (state.copiedKey === 'ephemeral-pair') state.copiedKey = '';
+      renderApp();
     }
 
     function exposeMeshPort(portVal, peersList, labelVal, allowHighRisk) {
@@ -1354,6 +1571,36 @@
           );
           return;
         }
+        if (act === 'set-share-egress') {
+          setShareEgress(btn.getAttribute('data-share') || 'auto');
+          return;
+        }
+        if (act === 'set-liquid-qos') {
+          state.liquidQos = btn.getAttribute('data-qos') || 'ControlTunnel';
+          renderApp();
+          return;
+        }
+        if (act === 'run-liquid-route') {
+          var lqInp = document.getElementById('router-liquid-target');
+          runLiquidRoute(lqInp ? lqInp.value : state.liquidTarget, state.liquidQos);
+          return;
+        }
+        if (act === 'create-pair') {
+          createPairCode();
+          return;
+        }
+        if (act === 'copy-ephemeral-pair') {
+          if (ephemeralPairUri && root.navigator && root.navigator.clipboard && root.navigator.clipboard.writeText) {
+            root.navigator.clipboard.writeText(ephemeralPairUri).catch(function () {});
+          }
+          state.copiedKey = 'ephemeral-pair';
+          renderApp();
+          return;
+        }
+        if (act === 'dismiss-pair') {
+          dismissPairCode();
+          return;
+        }
         if (act === 'run-diag') {
           var inp = document.getElementById('router-diag-url');
           runDiagnose(inp ? inp.value : state.diagInput);
@@ -1442,6 +1689,8 @@
           state.exposeLabel = t.value;
         } else if (t.id === 'router-mesh-peers') {
           state.exposePeers = t.value;
+        } else if (t.id === 'router-liquid-target') {
+          state.liquidTarget = t.value;
         }
       });
 
@@ -1521,6 +1770,10 @@
       runDiagnose: runDiagnose,
       runHeal: runHeal,
       refreshMesh: refreshMesh,
+      runLiquidRoute: runLiquidRoute,
+      setShareEgress: setShareEgress,
+      createPairCode: createPairCode,
+      dismissPairCode: dismissPairCode,
       exposeMeshPort: exposeMeshPort,
       importNodes: importNodes,
       setHealReport: function (report, env) {
