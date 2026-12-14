@@ -147,10 +147,17 @@ struct OneClickPairSectionView: View {
         )
     }
 
+    private static let transientPasteboardType = NSPasteboard.PasteboardType("org.nspasteboard.TransientType")
+    private static let concealedPasteboardType = NSPasteboard.PasteboardType("org.nspasteboard.ConcealedType")
+
     private func copyEphemeralPairUri(_ uri: String) {
         let pb = NSPasteboard.general
         pb.clearContents()
-        pb.setString(uri, forType: .string)
+        let item = NSPasteboardItem()
+        item.setString(uri, forType: .string)
+        item.setData(Data(), forType: Self.transientPasteboardType)
+        item.setData(Data(), forType: Self.concealedPasteboardType)
+        pb.writeObjects([item])
         viewModel.pairCopied = true
     }
 }

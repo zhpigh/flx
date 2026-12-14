@@ -90,12 +90,15 @@ public extension AppViewModel {
             ]),
             locale: localeStore.requestedLocale
         )
-        lastEnvelope = env
+        // L-014: Strip plaintext `facts["uri"]` before retaining envelope in general UI state.
+        let safeEnv = env.redactingPairingUri()
+        lastEnvelope = safeEnv
         if env.ok, let created = env.facts.decode(PairCreateResult.self) {
             activePairSession = created
             pairError = nil
         } else {
-            pairError = env.diagnostic ?? localeStore.renderEnvelopeMessage(env)
+            activePairSession = nil
+            pairError = safeEnv.diagnostic ?? localeStore.renderEnvelopeMessage(safeEnv)
         }
     }
 
@@ -103,6 +106,9 @@ public extension AppViewModel {
         activePairSession = nil
         pairError = nil
         pairCopied = false
+        if let env = lastEnvelope {
+            lastEnvelope = env.redactingPairingUri()
+        }
     }
 
     /// Remaining seconds for the active in-memory `flx://pair` session.
@@ -110,5 +116,28 @@ public extension AppViewModel {
         let nowSecs = UInt64(max(0, nowProvider().timeIntervalSince1970))
         if session.expiresAt <= nowSecs { return 0 }
         return Int(session.expiresAt - nowSecs)
+    }
+}
+
+public extension ResponseEnvelope {
+    /// L-014: Return a copy with plaintext `facts["uri"]` stripped before storing in `lastEnvelope`.
+    func redactingPairingUri() -> ResponseEnvelope {
+        guard case .object(var dict) = facts, dict.removeValue(forKey: "uri") != nil else {
+            return self
+        }
+        return ResponseEnvelope(
+            ok: ok,
+            code: code,
+            stepId: stepId,
+            retryable: retryable,
+            facts: .object(dict),
+            activeLocale: activeLocale,
+            direction: direction,
+            messageKey: messageKey,
+            params: params,
+            message: message,
+            nextAction: nextAction,
+            diagnostic: diagnostic
+        )
     }
 }

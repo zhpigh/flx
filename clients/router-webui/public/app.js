@@ -1373,6 +1373,16 @@
       });
     }
 
+    function redactEnvelopeForState(env) {
+      if (!env || typeof env !== 'object') return env;
+      if (!env.facts || typeof env.facts !== 'object' || !Object.prototype.hasOwnProperty.call(env.facts, 'uri')) {
+        return env;
+      }
+      var cleanFacts = Object.assign({}, env.facts);
+      delete cleanFacts.uri;
+      return Object.assign({}, env, { facts: cleanFacts });
+    }
+
     function createPairCode(relayUrl, ttlSecs) {
       var relay = relayUrl || 'https://relay.flx.example';
       var ttl = ttlSecs || 300;
@@ -1384,7 +1394,8 @@
         trust: 'trusted_user',
         reason: 'router ui one-click pair'
       }, activeLocale()).then(function (env) {
-        state.lastEnvelope = env;
+        var safeEnv = redactEnvelopeForState(env);
+        state.lastEnvelope = safeEnv;
         if (env.ok && env.facts && env.facts.uri) {
           /* L-014: Keep plaintext URI exclusively in private closure memory; render SVG + safe fingerprint only. */
           ephemeralPairUri = String(env.facts.uri);
@@ -1403,10 +1414,10 @@
           ephemeralPairUri = '';
           ephemeralPairQrSvg = '';
           state.pairMeta = null;
-          state.pairError = I18n.renderEnvelopeMessage(env, state.localePref) || env.code;
+          state.pairError = I18n.renderEnvelopeMessage(safeEnv, state.localePref) || safeEnv.code;
         }
         renderApp();
-        return env;
+        return safeEnv;
       });
     }
 
@@ -1415,6 +1426,7 @@
       ephemeralPairQrSvg = '';
       state.pairMeta = null;
       state.pairError = '';
+      state.lastEnvelope = redactEnvelopeForState(state.lastEnvelope);
       if (state.copiedKey === 'ephemeral-pair') state.copiedKey = '';
       renderApp();
     }
@@ -1764,7 +1776,7 @@
         renderApp();
       },
       ingestEnvelope: function (env) {
-        state.lastEnvelope = RpcMod.parseEnvelope(env);
+        state.lastEnvelope = redactEnvelopeForState(RpcMod.parseEnvelope(env));
         renderApp();
       },
       runDiagnose: runDiagnose,

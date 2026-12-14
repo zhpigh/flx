@@ -76,12 +76,22 @@
   }
 
   function normalizeLiquidKind(raw) {
+    if (!raw) return 'unreachable';
     var k = normalizeTruth(raw);
-    if (k === 'direct_local') return 'local_direct';
     if (k === 'local_direct' || k === 'peer_single_hop_egress' || k === 'peer_multi_hop_cascade' || k === 'upstream_proxy' || k === 'pinned_bypass' || k === 'unreachable') {
       return k;
     }
-    return 'local_direct';
+    return 'unreachable';
+  }
+
+  function redactEnvelopeForState(env) {
+    if (!env || typeof env !== 'object') return env;
+    if (!env.facts || typeof env.facts !== 'object' || !Object.prototype.hasOwnProperty.call(env.facts, 'uri')) {
+      return env;
+    }
+    var cleanFacts = Object.assign({}, env.facts);
+    delete cleanFacts.uri;
+    return Object.assign({}, env, { facts: cleanFacts });
   }
 
   function toneDotClass(tone) {
@@ -342,6 +352,7 @@
         ms: state.meshStatus,
         mp: state.meshPeers.length,
         amp: state.activeTabMeshPeer,
+        ls: state.liquidStatus ? (state.liquidStatus.share_egress + ':' + state.liquidStatus.end_state_truth) : null,
         lr: state.liquidRoute,
         pm: state.pairMeta ? state.pairMeta.token_fingerprint_sha256 : null,
         ft: computeFooterText(),
@@ -545,21 +556,23 @@
           '</div>';
       } else {
         var lr = state.liquidRoute;
+        var lKind = lr ? normalizeLiquidKind(lr.selected_kind) : 'unreachable';
         var lTruth = lr ? normalizeTruth(lr.end_state_truth) : 'unreachable';
-        var lTone = lr ? liquidTruthTone(lTruth) : 'neutral';
-        var lKind = lr ? normalizeLiquidKind(lr.kind) : 'local_direct';
-        var lRtt = (lr && typeof lr.est_rtt_ms === 'number') ? (' · ' + lr.est_rtt_ms + ' ms') : '';
+        var lTone = (lr && lKind !== 'unreachable') ? liquidTruthTone(lTruth) : (lr ? 'danger' : 'neutral');
+        var lRtt = (lr && typeof lr.estimated_rtt_ms === 'number') ? (lr.estimated_rtt_ms + ' ms') : '';
+        var lJitterAttr = (lr && typeof lr.estimated_jitter_ms === 'number') ? String(lr.estimated_jitter_ms) : '';
+        var lHopsAttr = (lr && Array.isArray(lr.hops)) ? String(lr.hops.length) : '0';
         var lBadgeText = lr ? tr('liquid.truth.' + lTruth) : tr('mesh.truth.pending_verify');
-        var lKindText = lr ? tr('liquid.kind.' + lKind) : tr('liquid.kind.local_direct');
+        var lKindText = lr ? tr('liquid.kind.' + lKind) : tr('mesh.truth.pending_verify');
         liquidRowHtml =
           '<div class="ext-row" data-role="ext-liquid-row">' +
             '<span class="ext-row-label">' + escapeHtml(tr('liquid.rowLabel')) + '</span>' +
             '<div class="ext-row-value">' +
-              '<span class="ext-truth-pill' + tonePillClass(lTone) + '" data-role="ext-liquid-truth" data-liquid-kind="' + escapeHtml(lKind) + '" data-liquid-truth="' + escapeHtml(lTruth) + '" data-truth-green="' + (lTone === 'success' ? 'true' : 'false') + '">' +
+              '<span class="ext-truth-pill' + tonePillClass(lTone) + '" data-role="ext-liquid-truth" data-liquid-kind="' + escapeHtml(lKind) + '" data-liquid-truth="' + escapeHtml(lTruth) + '" data-liquid-hops="' + escapeHtml(lHopsAttr) + '" data-liquid-jitter-ms="' + escapeHtml(lJitterAttr) + '" data-truth-green="' + (lTone === 'success' ? 'true' : 'false') + '">' +
                 escapeHtml(lKindText) +
               '</span>' +
               (lRtt
-                ? '<span class="ext-row-text mono tabular-nums tech-ltr" data-tech-field="1" dir="ltr">' + escapeHtml(lRtt.replace(/^ · /, '')) + '</span>'
+                ? '<span class="ext-row-text mono tabular-nums tech-ltr" data-role="ext-liquid-rtt" data-tech-field="1" dir="ltr">' + escapeHtml(lRtt) + '</span>'
                 : '<span class="ext-row-text ext-row-muted">' + escapeHtml(lBadgeText) + '</span>') +
               '<button type="button" class="ext-pair-btn" data-action="open-pair" title="' + escapeHtml(tr('pair.popoverTitle')) + '">' +
                 Icons.svgMarkup('qr', 12) +
@@ -853,23 +866,34 @@
         } else if (state.pairMeta) {
           var fpFull = String(state.pairMeta.token_fingerprint_sha256 || '');
           var fpShort = fpFull ? ('fp:' + fpFull.slice(0, 16)) : 'fp:—';
-          var domainTag = state.pairMeta.domain_tag || 'flx-pair-v1';
-          var ttlLabel = (typeof state.pairMeta.ttl_secs === 'number' ? state.pairMeta.ttl_secs : 300) + 's';
+          var routingTag = String(state.pairMeta.routing_tag || '');
+          var routingTagShort = routingTag ? routingTag.slice(0, 16) : '—';
+          var relayText = String(state.pairMeta.relay_url || '');
+          var nowSecs = Math.floor(Date.now() / 1000);
+          var expSecs = typeof state.pairMeta.expires_at === 'number' ? state.pairMeta.expires_at : 0;
+          var ttlFallback = typeof state.pairMeta.ttl_secs === 'number' ? state.pairMeta.ttl_secs : 300;
+          var remSecs = expSecs > nowSecs ? (expSecs - nowSecs) : ttlFallback;
+          var ttlLabel = remSecs + 's';
+          var domainSepPillCls = state.pairMeta.auth_domain_separated ? ' is-success' : ' is-amber';
           bodyHtml =
             '<div class="ext-pair-panel" data-role="ext-pair-panel">' +
               '<div class="ext-popover-hint">' + escapeHtml(tr('pair.hint')) + '</div>' +
               '<div class="ext-pair-card">' +
                 '<div class="ext-pair-meta-row">' +
-                  '<span class="ext-truth-pill is-success">' + escapeHtml(tr('pair.ready')) + '</span>' +
-                  '<span class="mono tabular-nums tech-ltr" data-tech-field="1" dir="ltr">' + escapeHtml(ttlLabel) + '</span>' +
+                  '<span class="ext-truth-pill' + domainSepPillCls + '" data-role="ext-pair-domain-sep" data-auth-domain-separated="' + (state.pairMeta.auth_domain_separated ? 'true' : 'false') + '">' + escapeHtml(tr('pair.ready')) + '</span>' +
+                  '<span class="mono tabular-nums tech-ltr" data-role="ext-pair-ttl" data-expires-at="' + escapeHtml(String(expSecs)) + '" data-tech-field="1" dir="ltr">' + escapeHtml(ttlLabel) + '</span>' +
                 '</div>' +
                 '<div class="ext-pair-meta-row">' +
                   '<span class="ext-row-label">' + escapeHtml(tr('pair.fingerprint')) + '</span>' +
                   '<span class="mono tech-ltr" data-role="ext-pair-fp" data-tech-field="1" dir="ltr">' + escapeHtml(fpShort) + '</span>' +
                 '</div>' +
                 '<div class="ext-pair-meta-row">' +
-                  '<span class="ext-row-label">' + escapeHtml(tr('pair.domain')) + '</span>' +
-                  '<span class="mono tech-ltr" data-tech-field="1" dir="ltr">' + escapeHtml(domainTag) + '</span>' +
+                  '<span class="ext-row-label">' + escapeHtml(tr('pair.routingTag')) + '</span>' +
+                  '<span class="mono tech-ltr" data-role="ext-pair-routing-tag" data-tech-field="1" dir="ltr">' + escapeHtml(routingTagShort) + '</span>' +
+                '</div>' +
+                '<div class="ext-pair-meta-row">' +
+                  '<span class="ext-row-label">' + escapeHtml(tr('pair.relay')) + '</span>' +
+                  '<span class="mono tech-ltr" data-role="ext-pair-relay" data-tech-field="1" dir="ltr">' + escapeHtml(relayText) + '</span>' +
                 '</div>' +
               '</div>' +
               '<div class="ext-pair-actions">' +
@@ -982,8 +1006,8 @@
           if (meshPeersEnv && meshPeersEnv.ok && meshPeersEnv.facts && Array.isArray(meshPeersEnv.facts.peers)) {
             state.meshPeers = meshPeersEnv.facts.peers;
           }
-          if (liquidStatusEnv && liquidStatusEnv.ok && liquidStatusEnv.facts) {
-            state.liquidStatus = liquidStatusEnv.facts;
+          if (liquidStatusEnv && liquidStatusEnv.ok && liquidStatusEnv.facts && liquidStatusEnv.facts.liquid) {
+            state.liquidStatus = liquidStatusEnv.facts.liquid;
           }
           if (liquidRouteEnv && liquidRouteEnv.ok && liquidRouteEnv.facts && liquidRouteEnv.facts.decision) {
             state.liquidRoute = liquidRouteEnv.facts.decision;
@@ -1023,28 +1047,45 @@
       });
     }
 
-    function createPairCode() {
+    function clearPairCode() {
+      ephemeralPairUri = '';
+      state.pairMeta = null;
+      state.lastEnvelope = redactEnvelopeForState(state.lastEnvelope);
+      renderAll();
+    }
+
+    function createPairCode(relayUrl, ttlSecs) {
       if (state.connectionMode === 'lite') {
         ephemeralPairUri = '';
         state.pairMeta = null;
         renderPopover();
         return Promise.resolve(null);
       }
-      return rpc.createPairUri('', 300, activeLocale()).then(function (env) {
-        state.lastEnvelope = env;
+      var targetRelay = (typeof relayUrl === 'string' && relayUrl.trim())
+        ? relayUrl.trim()
+        : (RpcMod.DEFAULT_RELAY_URL || 'https://relay.flx.example');
+      var targetTtl = typeof ttlSecs === 'number' ? ttlSecs : 300;
+      return rpc.createPairUri(targetRelay, targetTtl, activeLocale()).then(function (env) {
+        var safeEnv = redactEnvelopeForState(env);
+        state.lastEnvelope = safeEnv;
         if (env.ok && env.facts && env.facts.uri) {
           /* L-014: store plaintext URI strictly in closure memory only */
           ephemeralPairUri = String(env.facts.uri);
           state.pairMeta = {
+            relay_url: env.facts.relay_url || targetRelay,
             token_fingerprint_sha256: env.facts.token_fingerprint_sha256 || '',
-            domain_tag: env.facts.domain_tag || 'flx-pair-v1',
-            ttl_secs: typeof env.facts.ttl_secs === 'number' ? env.facts.ttl_secs : 300,
-            expires_at_unix_ms: env.facts.expires_at_unix_ms || 0,
+            routing_tag: env.facts.routing_tag || '',
+            expires_at: typeof env.facts.expires_at === 'number' ? env.facts.expires_at : 0,
+            ttl_secs: typeof env.facts.ttl_secs === 'number' ? env.facts.ttl_secs : targetTtl,
+            auth_domain_separated: Boolean(env.facts.auth_domain_separated),
             copied: false
           };
+        } else {
+          ephemeralPairUri = '';
+          state.pairMeta = null;
         }
         renderAll();
-        return env;
+        return safeEnv;
       });
     }
 
@@ -1206,16 +1247,26 @@
 
       popoverEl.addEventListener('click', function (ev) {
         if (ev.target === popoverEl) {
+          var wasPair = state.activePopover === 'pair';
           state.activePopover = null;
-          renderPopover();
+          if (wasPair) {
+            clearPairCode();
+          } else {
+            renderPopover();
+          }
           return;
         }
         var btn = ev.target && ev.target.closest ? ev.target.closest('[data-action]') : null;
         if (!btn) return;
         var act = btn.getAttribute('data-action');
         if (act === 'close-popover') {
+          var closingPair = state.activePopover === 'pair';
           state.activePopover = null;
-          renderPopover();
+          if (closingPair) {
+            clearPairCode();
+          } else {
+            renderPopover();
+          }
           return;
         }
         if (act === 'pick-lang') {
@@ -1351,13 +1402,24 @@
         renderPopover();
       },
       closePopover: function () {
+        var wasPair = state.activePopover === 'pair';
         state.activePopover = null;
-        renderPopover();
+        if (wasPair) {
+          clearPairCode();
+        } else {
+          renderPopover();
+        }
       },
       runSiteHeal: runSiteHeal,
       probeLiquidRoute: probeLiquidRoute,
       createPairCode: createPairCode,
+      clearPairCode: clearPairCode,
       copyEphemeralPairUri: copyEphemeralPairUri,
+      normalizeLiquidKind: normalizeLiquidKind,
+      setLiquidRoute: function (decision) {
+        state.liquidRoute = decision || null;
+        renderMain();
+      },
       selectMeshPeer: selectMeshPeer,
       setMeshState: function (meshStatus, peers) {
         if (meshStatus) state.meshStatus = meshStatus;
@@ -1366,7 +1428,7 @@
       },
       ingestEnvelope: function (envelope) {
         state.connectionMode = 'linked';
-        state.lastEnvelope = RpcMod.parseEnvelope(envelope);
+        state.lastEnvelope = redactEnvelopeForState(RpcMod.parseEnvelope(envelope));
         renderMain();
       },
       setLeases: function (leases, proxies) {

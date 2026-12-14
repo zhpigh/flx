@@ -27,7 +27,47 @@ const require = createRequire(import.meta.url);
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const EXT_DIR = path.resolve(__dirname, '..');
+const REPO_ROOT = path.resolve(EXT_DIR, '../..');
 const EVIDENCE_DIR = path.join(EXT_DIR, 'evidence');
+const CONTRACT_VECTORS_PATH = path.join(REPO_ROOT, 'contracts/rpc-contract-vectors.json');
+const CONTRACT_VECTORS = JSON.parse(fs.readFileSync(CONTRACT_VECTORS_PATH, 'utf8'));
+
+function assertMatchesContractVector(methodName, env) {
+  const spec = CONTRACT_VECTORS.rpc_methods && CONTRACT_VECTORS.rpc_methods[methodName];
+  assert.ok(spec, `Missing contract vector for RPC method: ${methodName}`);
+  for (const field of CONTRACT_VECTORS.envelope_required_fields) {
+    assert.ok(Object.prototype.hasOwnProperty.call(env, field), `${methodName} envelope missing required field: ${field}`);
+  }
+  assert.equal(env.code, spec.expected_code, `${methodName} expected code ${spec.expected_code}, got ${env.code}`);
+  for (const key of (spec.required_fact_keys || [])) {
+    assert.ok(
+      Object.prototype.hasOwnProperty.call(env.facts, key),
+      `${methodName} facts missing contract key: ${key}`
+    );
+  }
+  const nestedSpec = spec.required_nested_keys || {};
+  for (const [nestedKey, childKeys] of Object.entries(nestedSpec)) {
+    const obj = env.facts[nestedKey];
+    assert.ok(obj && typeof obj === 'object', `${methodName} facts.${nestedKey} must be an object`);
+    for (const ck of childKeys) {
+      assert.ok(
+        Object.prototype.hasOwnProperty.call(obj, ck),
+        `${methodName} facts.${nestedKey} missing contract key: ${ck}`
+      );
+    }
+  }
+  if (methodName === 'liquid.status' || methodName === 'liquid.policy') {
+    const liq = env.facts.liquid;
+    assert.ok(CONTRACT_VECTORS.enums.ShareEgressPolicy.canonical_wire.includes(liq.share_egress));
+    assert.ok(CONTRACT_VECTORS.enums.EgressTruth.canonical_wire.includes(liq.end_state_truth));
+  }
+  if (methodName === 'liquid.route') {
+    const dec = env.facts.decision;
+    assert.ok(CONTRACT_VECTORS.enums.LiquidRouteKind.canonical_wire.includes(dec.selected_kind));
+    assert.ok(CONTRACT_VECTORS.enums.EgressTruth.canonical_wire.includes(dec.end_state_truth));
+    assert.ok(CONTRACT_VECTORS.enums.QosClass.canonical_wire.includes(dec.qos_class));
+  }
+}
 
 const CHROME_CANDIDATES = [
   process.env.CHROME_PATH,
@@ -244,7 +284,18 @@ function startTestServer() {
         advertised_subnets: []
       }
     ],
-    liquid_share_egress: 'auto',
+    liquid: {
+      local_node_id: 'flx://peer/9f4c8a21e7b03d55',
+      share_egress: 'auto',
+      paired_nodes_count: 2,
+      verified_egress_count: 2,
+      active_edges_count: 3,
+      active_route_cache_count: 1,
+      active_pins_count: 0,
+      hysteresis_holds: 0,
+      route_switches: 0,
+      end_state_truth: 'verified'
+    },
     pair_counter: 0
   };
 
@@ -481,11 +532,7 @@ function startTestServer() {
         loc, true, 'OK', 'liquid.status',
         {
           state_version: daemonState.state_version,
-          share_egress: daemonState.liquid_share_egress,
-          trust_circle_peers: 2,
-          online_egress_peers: 2,
-          available_media: ['wan', 'lan'],
-          end_state_truth: 'verified'
+          liquid: Object.assign({}, daemonState.liquid)
         },
         'status.connected',
         { version: String(daemonState.state_version) },
@@ -493,62 +540,61 @@ function startTestServer() {
       );
     } else if (m === 'liquid.route') {
       const target = String(p.target || 'github.com').trim();
+      const rawQos = String(p.qos_class || 'ControlTunnel');
+      const qosMap = CONTRACT_VECTORS.enums.QosClass.accepted_parse_aliases;
+      const qosNorm = qosMap[rawQos] || (CONTRACT_VECTORS.enums.QosClass.canonical_wire.includes(rawQos) ? rawQos : 'control_tunnel');
       let decision;
       if (target === '127.0.0.1' || target === 'localhost') {
         decision = {
           target,
-          qos_class: 'control_tunnel',
-          kind: 'pinned_bypass',
-          hops: [],
-          media: ['lan'],
-          est_rtt_ms: 1,
-          est_jitter_ms: 0,
-          est_throughput_kbps: 1000000,
+          qos_class: qosNorm,
+          selected_kind: 'pinned_bypass',
+          hops: ['local-node'],
+          estimated_rtt_ms: 0,
+          estimated_jitter_ms: 0,
+          estimated_throughput_kbps: 1000000,
           end_state_truth: 'verified',
           reason_code: 'anti_self_lockout_pin',
-          alternatives: []
+          alternatives_considered: []
         };
       } else if (target.includes('degraded')) {
         decision = {
           target,
-          qos_class: 'control_tunnel',
-          kind: 'peer_multi_hop_cascade',
+          qos_class: qosNorm,
+          selected_kind: 'peer_multi_hop_cascade',
           hops: ['flx://peer/a1b2c3d4e5f60718', 'flx://peer/b4e91f02c8d73a61'],
-          media: ['wan'],
-          est_rtt_ms: 188,
-          est_jitter_ms: 24,
-          est_throughput_kbps: 1400,
+          estimated_rtt_ms: 188,
+          estimated_jitter_ms: 24,
+          estimated_throughput_kbps: 1400,
           end_state_truth: 'degraded',
           reason_code: 'cascade_high_jitter',
-          alternatives: []
+          alternatives_considered: []
         };
       } else if (target.includes('unreachable')) {
         decision = {
           target,
-          qos_class: 'control_tunnel',
-          kind: 'unreachable',
+          qos_class: qosNorm,
+          selected_kind: 'unreachable',
           hops: [],
-          media: [],
-          est_rtt_ms: null,
-          est_jitter_ms: null,
-          est_throughput_kbps: null,
+          estimated_rtt_ms: 0,
+          estimated_jitter_ms: 0,
+          estimated_throughput_kbps: 0,
           end_state_truth: 'unreachable',
           reason_code: 'no_verified_egress',
-          alternatives: []
+          alternatives_considered: []
         };
       } else {
         decision = {
           target,
-          qos_class: 'control_tunnel',
-          kind: 'peer_single_hop_egress',
+          qos_class: qosNorm,
+          selected_kind: 'peer_single_hop_egress',
           hops: ['flx://peer/a1b2c3d4e5f60718'],
-          media: ['wan'],
-          est_rtt_ms: 29,
-          est_jitter_ms: 3,
-          est_throughput_kbps: 84000,
+          estimated_rtt_ms: 29,
+          estimated_jitter_ms: 3,
+          estimated_throughput_kbps: 84000,
           end_state_truth: 'verified',
           reason_code: 'lowest_rtt_verified_peer',
-          alternatives: []
+          alternatives_considered: []
         };
       }
       result = makeEnv(
@@ -557,49 +603,118 @@ function startTestServer() {
         'status.connected',
         { version: String(daemonState.state_version) },
         loc === 'zh-Hans'
-          ? `自由畅联已为 ${target} 选择最优路径（${decision.kind}）。`
-          : `Liquid route resolved for ${target} (${decision.kind}).`
+          ? `自由畅联已为 ${target} 选择最优路径（${decision.selected_kind}）。`
+          : `Liquid route resolved for ${target} (${decision.selected_kind}).`
       );
     } else if (m === 'liquid.policy') {
-      if (p.share_egress) daemonState.liquid_share_egress = p.share_egress;
-      daemonState.state_version += 1;
-      result = makeEnv(
-        loc, true, 'OK', 'liquid.policy',
-        { state_version: daemonState.state_version, share_egress: daemonState.liquid_share_egress },
-        'status.connected',
-        { version: String(daemonState.state_version) },
-        loc === 'zh-Hans' ? '自由畅联策略已更新。' : 'Liquid policy updated.'
-      );
+      if (p.trust === 'untrusted_external' || (p.share_egress && p.actor_kind === 'ai')) {
+        result = makeEnv(
+          loc, false, 'UNAUTHORIZED', 'liquid.policy',
+          {},
+          'err.unauthorized',
+          {},
+          loc === 'zh-Hans' ? '未受信任主体无权修改自由畅联策略。' : 'Untrusted actor cannot mutate liquid policy.'
+        );
+      } else {
+        if (p.share_egress && CONTRACT_VECTORS.enums.ShareEgressPolicy.canonical_wire.includes(p.share_egress)) {
+          daemonState.liquid.share_egress = p.share_egress;
+        }
+        daemonState.state_version += 1;
+        result = makeEnv(
+          loc, true, 'OK', 'liquid.policy',
+          { state_version: daemonState.state_version, liquid: Object.assign({}, daemonState.liquid) },
+          'status.connected',
+          { version: String(daemonState.state_version) },
+          loc === 'zh-Hans' ? '自由畅联策略已更新。' : 'Liquid policy updated.'
+        );
+      }
     } else if (m === 'pair.create') {
-      daemonState.pair_counter += 1;
-      const ttl = typeof p.ttl_secs === 'number' ? p.ttl_secs : 300;
-      const tokenHex = `deadbeef0000111122223333444455556666777788889999aaaabbbb${String(daemonState.pair_counter).padStart(8, '0')}`;
-      const fpHex = `9a8b7c6d5e4f3a2b1c0d9e8f7a6b5c4d3e2f1a0b9c8d7e6f5a4b3c2d${String(daemonState.pair_counter).padStart(8, '0')}`;
-      const uri = `flx://pair?v=1&node=flx%3A%2F%2Fpeer%2F9f4c8a21e7b03d55&pk=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa&token=${tokenHex}&exp=${Math.floor(Date.now() / 1000) + ttl}&domain=flx-pair-v1`;
-      result = makeEnv(
-        loc, true, 'OK', 'pair.create',
-        {
-          uri,
-          token_fingerprint_sha256: fpHex,
-          domain_tag: 'flx-pair-v1',
-          ttl_secs: ttl,
-          expires_at_unix_ms: Date.now() + ttl * 1000
-        },
-        'status.connected',
-        { version: String(daemonState.state_version) },
-        loc === 'zh-Hans' ? '已生成一次性配对码。' : 'Created one-time pairing URI.'
-      );
+      if (p.trust === 'untrusted_external') {
+        result = makeEnv(
+          loc, false, 'UNAUTHORIZED', 'pair.create',
+          {},
+          'err.unauthorized',
+          {},
+          loc === 'zh-Hans' ? '未受信任主体无法生成配对码。' : 'untrusted_external cannot mint pairing URIs.'
+        );
+      } else {
+        const rawRelay = typeof p.relay_url === 'string'
+          ? p.relay_url
+          : (typeof p.relay === 'string' ? p.relay : '');
+        if (!rawRelay || /\s/.test(rawRelay)) {
+          result = makeEnv(
+            loc, false, 'INVALID_ARGUMENT', 'pair.create',
+            { field: 'relay_url' },
+            'err.invalid_argument',
+            { field: 'relay_url' },
+            loc === 'zh-Hans' ? '缺少必填参数 relay_url。' : 'missing relay_url string'
+          );
+        } else {
+          daemonState.pair_counter += 1;
+          daemonState.state_version += 1;
+          const ttl = typeof p.ttl_secs === 'number' ? p.ttl_secs : 300;
+          const expiresAt = Math.floor(Date.now() / 1000) + ttl;
+          const pubkeyHex = '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef';
+          const tokenHex = `deadbeef0000111122223333444455556666777788889999aaaabbbb${String(daemonState.pair_counter).padStart(8, '0')}`;
+          const fpHex = `9a8b7c6d5e4f3a2b1c0d9e8f7a6b5c4d3e2f1a0b9c8d7e6f5a4b3c2d${String(daemonState.pair_counter).padStart(8, '0')}`;
+          const routingTag = `a1b2c3d4e5f6${String(daemonState.pair_counter).padStart(4, '0')}`;
+          const uri = `flx://pair?relay=${encodeURIComponent(rawRelay)}&token=${tokenHex}&pub=${pubkeyHex}&exp=${expiresAt}`;
+          result = makeEnv(
+            loc, true, 'OK', 'pair.create',
+            {
+              state_version: daemonState.state_version,
+              uri,
+              relay_url: rawRelay,
+              pubkey_hex: pubkeyHex,
+              pubkey_fingerprint: 'fp:0123456789abcdef',
+              token_fingerprint_sha256: fpHex,
+              routing_tag: routingTag,
+              expires_at: expiresAt,
+              ttl_secs: ttl,
+              zero_audit_plaintext: true,
+              auth_domain_separated: true
+            },
+            'status.connected',
+            { version: String(daemonState.state_version) },
+            loc === 'zh-Hans' ? '已生成一次性配对码。' : 'Created one-time pairing URI.'
+          );
+        }
+      }
     } else if (m === 'pair.inspect') {
       const uri = String(p.uri || '');
-      const valid = uri.startsWith('flx://pair?') && uri.includes('domain=flx-pair-v1');
+      let parsedOk = false;
+      let parsedRelay = 'https://relay.flx.example';
+      let parsedExp = Math.floor(Date.now() / 1000) + 300;
+      if (uri.startsWith('flx://pair?')) {
+        const qs = new URLSearchParams(uri.slice('flx://pair?'.length));
+        if (qs.get('relay') && qs.get('token') && qs.get('pub') && qs.get('exp')) {
+          parsedOk = true;
+          parsedRelay = qs.get('relay');
+          parsedExp = Number(qs.get('exp')) || parsedExp;
+        }
+      }
+      const nowSecs = Math.floor(Date.now() / 1000);
+      const fpHex = `9a8b7c6d5e4f3a2b1c0d9e8f7a6b5c4d3e2f1a0b9c8d7e6f5a4b3c2d${String(Math.max(1, daemonState.pair_counter)).padStart(8, '0')}`;
+      const routingTag = `a1b2c3d4e5f6${String(Math.max(1, daemonState.pair_counter)).padStart(4, '0')}`;
       result = makeEnv(
-        loc, valid, valid ? 'OK' : 'INVALID_ARGUMENT', 'pair.inspect',
-        valid
-          ? { version: 1, domain_tag: 'flx-pair-v1', domain_separated: true, node_id: 'flx://peer/9f4c8a21e7b03d55' }
+        loc, parsedOk, parsedOk ? 'OK' : 'INVALID_ARGUMENT', 'pair.inspect',
+        parsedOk
+          ? {
+              state_version: daemonState.state_version,
+              valid: true,
+              relay_url: parsedRelay,
+              pubkey_hex: '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef',
+              pubkey_fingerprint: 'fp:0123456789abcdef',
+              token_fingerprint_sha256: fpHex,
+              routing_tag: routingTag,
+              expires_at: parsedExp,
+              expires_in_secs: Math.max(0, parsedExp - nowSecs),
+              auth_domain_separated: true
+            }
           : {},
-        valid ? 'status.connected' : 'err.invalid_argument',
+        parsedOk ? 'status.connected' : 'err.invalid_argument',
         {},
-        valid ? 'Pairing URI valid.' : 'Invalid pairing URI.'
+        parsedOk ? 'Pairing URI valid.' : 'Invalid pairing URI.'
       );
     } else if (m === 'preferences.set') {
       if (p.theme) daemonState.theme = p.theme;
@@ -1055,34 +1170,58 @@ async function runGate3UnitTests(rpcUrl) {
   assert.equal(meshPeersEnv.ok, true);
   assert.equal(meshPeersEnv.facts.peers.length, 2);
 
-  /* Wave 8B RPC Contracts: liquid.status, liquid.route, liquid.policy, pair.create, pair.inspect */
+  /* Wave 8B RPC Contracts bound 1:1 against repo-root contracts/rpc-contract-vectors.json */
   const liqStatus = await goodClient.getLiquidStatus('en');
   assert.equal(liqStatus.ok, true);
-  assert.equal(liqStatus.facts.end_state_truth, 'verified');
+  assertMatchesContractVector('liquid.status', liqStatus);
+  assert.equal(liqStatus.facts.liquid.end_state_truth, 'verified');
 
   const liqRoute = await goodClient.probeLiquidRoute('github.com', 'ControlTunnel', 'en');
   assert.equal(liqRoute.ok, true);
-  assert.equal(liqRoute.facts.decision.kind, 'peer_single_hop_egress');
+  assertMatchesContractVector('liquid.route', liqRoute);
+  assert.equal(liqRoute.facts.decision.selected_kind, 'peer_single_hop_egress');
+  assert.equal(liqRoute.facts.decision.estimated_rtt_ms, 29);
   assert.equal(liqRoute.facts.decision.end_state_truth, 'verified');
 
   const liqPinned = await goodClient.probeLiquidRoute('127.0.0.1', 'ControlTunnel', 'en');
   assert.equal(liqPinned.ok, true);
-  assert.equal(liqPinned.facts.decision.kind, 'pinned_bypass');
+  assertMatchesContractVector('liquid.route', liqPinned);
+  assert.equal(liqPinned.facts.decision.selected_kind, 'pinned_bypass');
 
   const liqPolicy = await goodClient.setLiquidPolicy({ share_egress: 'always' }, 'en');
   assert.equal(liqPolicy.ok, true);
-  assert.equal(liqPolicy.facts.share_egress, 'always');
+  assertMatchesContractVector('liquid.policy', liqPolicy);
+  assert.equal(liqPolicy.facts.liquid.share_egress, 'always');
+
+  const liqTainted = await goodClient.call('liquid.policy', CONTRACT_VECTORS.rpc_methods['liquid.policy'].taint_rejection_params, 'en');
+  assert.equal(liqTainted.ok, false);
+  assert.equal(liqTainted.code, CONTRACT_VECTORS.rpc_methods['liquid.policy'].taint_expected_code);
+
+  /* Negative contract guard: raw pair.create missing relay_url MUST fail with INVALID_ARGUMENT (matching handlers_pair.rs) */
+  const pairMissingRelay = await goodClient.call('pair.create', { ttl_secs: 300, actor_kind: 'human', actor_id: 'browser-ext', trust: 'trusted_user' }, 'en');
+  assert.equal(pairMissingRelay.ok, false);
+  assert.equal(pairMissingRelay.code, 'INVALID_ARGUMENT');
 
   const pairCreated = await goodClient.createPairUri('', 300, 'en');
   assert.equal(pairCreated.ok, true);
+  assertMatchesContractVector('pair.create', pairCreated);
   assert.ok(String(pairCreated.facts.uri).startsWith('flx://pair?'));
+  assert.equal(pairCreated.facts.relay_url, 'https://relay.flx.example');
   assert.ok(String(pairCreated.facts.token_fingerprint_sha256).length >= 16);
+  assert.ok(String(pairCreated.facts.routing_tag).length >= 8);
+  assert.equal(pairCreated.facts.auth_domain_separated, true);
+  assert.equal(pairCreated.facts.zero_audit_plaintext, true);
+  assert.ok(typeof pairCreated.facts.expires_at === 'number' && pairCreated.facts.expires_at > 1700000000 && pairCreated.facts.expires_at < 100000000000, 'expires_at must be Unix seconds');
+  assert.equal(Object.prototype.hasOwnProperty.call(pairCreated.facts, 'domain_tag'), false);
+  assert.equal(Object.prototype.hasOwnProperty.call(pairCreated.facts, 'expires_at_unix_ms'), false);
 
   const pairInspected = await goodClient.inspectPairUri(pairCreated.facts.uri, 'en');
   assert.equal(pairInspected.ok, true);
-  assert.equal(pairInspected.facts.domain_separated, true);
+  assertMatchesContractVector('pair.inspect', pairInspected);
+  assert.equal(pairInspected.facts.valid, true);
+  assert.equal(pairInspected.facts.auth_domain_separated, true);
 
-  return { passed: true, assertionsPassed: 42 };
+  return { passed: true, assertionsPassed: 56, contractVectorSchema: CONTRACT_VECTORS.$schema_version };
 }
 
 /* ==========================================================================
@@ -1274,13 +1413,28 @@ async function main() {
       layoutFailures.push(`Wave 5 extension heal/mesh check failed: ${JSON.stringify(wave5ExtCheck)}`);
     }
 
-    /* Wave 8B Liquid Route End-State Truth + Lite Graceful Fallback + One-Click Pair L-014 Zero Leak */
+    /* Wave 8B Liquid Route End-State Truth + Fail-Closed + Lite Graceful Fallback + One-Click Pair L-014 Zero Leak */
     await browser.emulateColorScheme('dark');
     await browser.navigate(`${srv.baseUrl}/popup/popup.html?lang=en&theme=dark&rpc=${encRpc}&token=${encTok}`);
     const wave8bExtCheck = await browser.evalJs(`(async () => {
+      const st0 = window.__FLX_EXT_TEST_API__.getState();
+      const liquidStatusUnpacked = Boolean(st0.liquidStatus && st0.liquidStatus.local_node_id && st0.liquidStatus.end_state_truth === 'verified');
       const initEl = document.querySelector('[data-role="ext-liquid-truth"]');
+      const initRttText = (document.querySelector('[data-role="ext-liquid-rtt"]') || {}).textContent || '';
       const initGreen = initEl ? initEl.getAttribute('data-truth-green') === 'true' : false;
       const initKind = initEl ? initEl.getAttribute('data-liquid-kind') : '';
+      const initRttOk = initRttText.includes('29 ms');
+
+      /* Fail-closed invariant: missing/unknown selected_kind MUST resolve to 'unreachable' and never turn green */
+      const normMissing = window.__FLX_EXT_TEST_API__.normalizeLiquidKind(undefined);
+      const normEmpty = window.__FLX_EXT_TEST_API__.normalizeLiquidKind('');
+      const normUnknown = window.__FLX_EXT_TEST_API__.normalizeLiquidKind('future_unknown_route');
+      window.__FLX_EXT_TEST_API__.setLiquidRoute({ selected_kind: 'future_unknown_route', end_state_truth: 'verified', estimated_rtt_ms: 12 });
+      const failClosedEl = document.querySelector('[data-role="ext-liquid-truth"]');
+      const failClosedOk = normMissing === 'unreachable'
+        && normEmpty === 'unreachable'
+        && normUnknown === 'unreachable'
+        && Boolean(failClosedEl && failClosedEl.getAttribute('data-liquid-kind') === 'unreachable' && failClosedEl.getAttribute('data-truth-green') === 'false');
 
       await window.__FLX_EXT_TEST_API__.probeLiquidRoute('degraded.example.com', 'ControlTunnel');
       const degEl = document.querySelector('[data-role="ext-liquid-truth"]');
@@ -1293,25 +1447,70 @@ async function main() {
       window.__FLX_EXT_TEST_API__.openPairPopover();
       await window.__FLX_EXT_TEST_API__.createPairCode();
       const fpText = (document.querySelector('[data-role="ext-pair-fp"]') || {}).textContent || '';
+      const routingTagText = (document.querySelector('[data-role="ext-pair-routing-tag"]') || {}).textContent || '';
+      const relayText = (document.querySelector('[data-role="ext-pair-relay"]') || {}).textContent || '';
+      const domSepAttr = (document.querySelector('[data-role="ext-pair-domain-sep"]') || {}).getAttribute ? document.querySelector('[data-role="ext-pair-domain-sep"]').getAttribute('data-auth-domain-separated') : '';
+      const stAfterPair = window.__FLX_EXT_TEST_API__.getState();
+      const pairMetaCanonical = Boolean(
+        stAfterPair.pairMeta
+        && stAfterPair.pairMeta.routing_tag
+        && stAfterPair.pairMeta.relay_url === 'https://relay.flx.example'
+        && stAfterPair.pairMeta.auth_domain_separated === true
+        && typeof stAfterPair.pairMeta.expires_at === 'number'
+        && stAfterPair.pairMeta.expires_at > 1700000000
+        && stAfterPair.pairMeta.expires_at < 100000000000
+        && !Object.prototype.hasOwnProperty.call(stAfterPair.pairMeta, 'domain_tag')
+        && !Object.prototype.hasOwnProperty.call(stAfterPair.pairMeta, 'expires_at_unix_ms')
+      );
+      const lastEnvDump = JSON.stringify(stAfterPair.lastEnvelope || {});
+      const stateDump = JSON.stringify(stAfterPair);
       const domHtml = document.documentElement.innerHTML;
       let lsDump = '';
       for (let i = 0; i < localStorage.length; i += 1) {
         const k = localStorage.key(i);
         lsDump += k + '=' + localStorage.getItem(k) + ';';
       }
-      const noTokenLeak = !domHtml.includes('deadbeef0000') && !lsDump.includes('deadbeef0000') && !lsDump.includes('flx://pair');
+      const lastEnvNoLeak = !lastEnvDump.includes('flx://pair?') && !lastEnvDump.includes('token=') && !lastEnvDump.includes('deadbeef0000');
+      const noTokenLeak = lastEnvNoLeak
+        && !stateDump.includes('flx://pair?')
+        && !stateDump.includes('token=')
+        && !domHtml.includes('deadbeef0000')
+        && !domHtml.includes('flx://pair?')
+        && !lsDump.includes('deadbeef0000')
+        && !lsDump.includes('flx://pair');
       const copiedOk = window.__FLX_EXT_TEST_API__.copyEphemeralPairUri();
       const pairOverflow = document.documentElement.scrollWidth !== document.documentElement.clientWidth || document.documentElement.scrollHeight > document.documentElement.clientHeight;
       window.__FLX_EXT_TEST_API__.closePopover();
+      const clearedAfterDismiss = window.__FLX_EXT_TEST_API__.getState().pairMeta === null && window.__FLX_EXT_TEST_API__.copyEphemeralPairUri() === false;
 
       window.__FLX_EXT_TEST_API__.setLiteMode(true);
       const liteEl = document.querySelector('[data-role="ext-liquid-truth"]');
       const liteReadOnlyNotGreen = liteEl ? liteEl.getAttribute('data-truth-green') === 'false' && liteEl.getAttribute('data-liquid-truth') === 'lite' : false;
       const liteOverflow = document.documentElement.scrollWidth !== document.documentElement.clientWidth || document.documentElement.scrollHeight > document.documentElement.clientHeight;
 
-      return { initGreen, initKind, degNotGreen, pinKind, fpHasPrefix: fpText.startsWith('fp:'), noTokenLeak, copiedOk, pairOverflow, liteReadOnlyNotGreen, liteOverflow };
+      return {
+        liquidStatusUnpacked,
+        initGreen,
+        initKind,
+        initRttOk,
+        failClosedOk,
+        degNotGreen,
+        pinKind,
+        fpHasPrefix: fpText.startsWith('fp:'),
+        routingTagPresent: routingTagText.length >= 8,
+        relayPresent: relayText === 'https://relay.flx.example',
+        domSepTrue: domSepAttr === 'true',
+        pairMetaCanonical,
+        lastEnvNoLeak,
+        noTokenLeak,
+        copiedOk,
+        clearedAfterDismiss,
+        pairOverflow,
+        liteReadOnlyNotGreen,
+        liteOverflow
+      };
     })()`);
-    if (!wave8bExtCheck.initGreen || wave8bExtCheck.initKind !== 'peer_single_hop_egress' || !wave8bExtCheck.degNotGreen || wave8bExtCheck.pinKind !== 'pinned_bypass' || !wave8bExtCheck.fpHasPrefix || !wave8bExtCheck.noTokenLeak || !wave8bExtCheck.copiedOk || wave8bExtCheck.pairOverflow || !wave8bExtCheck.liteReadOnlyNotGreen || wave8bExtCheck.liteOverflow) {
+    if (!wave8bExtCheck.liquidStatusUnpacked || !wave8bExtCheck.initGreen || wave8bExtCheck.initKind !== 'peer_single_hop_egress' || !wave8bExtCheck.initRttOk || !wave8bExtCheck.failClosedOk || !wave8bExtCheck.degNotGreen || wave8bExtCheck.pinKind !== 'pinned_bypass' || !wave8bExtCheck.fpHasPrefix || !wave8bExtCheck.routingTagPresent || !wave8bExtCheck.relayPresent || !wave8bExtCheck.domSepTrue || !wave8bExtCheck.pairMetaCanonical || !wave8bExtCheck.lastEnvNoLeak || !wave8bExtCheck.noTokenLeak || !wave8bExtCheck.copiedOk || !wave8bExtCheck.clearedAfterDismiss || wave8bExtCheck.pairOverflow || !wave8bExtCheck.liteReadOnlyNotGreen || wave8bExtCheck.liteOverflow) {
       layoutFailures.push(`Wave 8B extension liquid/pair check failed: ${JSON.stringify(wave8bExtCheck)}`);
     }
 

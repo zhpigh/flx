@@ -16,6 +16,7 @@
 
   var NATIVE_HOST_NAME = 'com.flx.daemon';
   var DEFAULT_RPC_URL = 'http://127.0.0.1:9099/rpc';
+  var DEFAULT_RELAY_URL = 'https://relay.flx.example';
 
   function parseEnvelope(rawResponse) {
     if (!rawResponse || typeof rawResponse !== 'object') {
@@ -333,6 +334,8 @@
       var p = {
         actor_kind: 'human',
         actor_id: 'browser-ext',
+        client_plane: 'user',
+        trust: 'trusted_user',
         reason: o.reason || 'browser extension liquid policy'
       };
       if (o.share_egress) p.share_egress = o.share_egress;
@@ -344,13 +347,17 @@
     }
 
     function createPairUri(relayUrl, ttlSecs, locale) {
+      var resolvedRelay = (typeof relayUrl === 'string' && relayUrl.trim())
+        ? relayUrl.trim()
+        : DEFAULT_RELAY_URL;
       var p = {
+        relay_url: resolvedRelay,
         ttl_secs: typeof ttlSecs === 'number' ? ttlSecs : 300,
         actor_kind: 'human',
         actor_id: 'browser-ext',
+        trust: 'trusted_user',
         reason: 'browser extension one-click pair'
       };
-      if (relayUrl) p.relay_url = relayUrl;
       return call('pair.create', p, locale);
     }
 
@@ -397,6 +404,7 @@
   var api = {
     NATIVE_HOST_NAME: NATIVE_HOST_NAME,
     DEFAULT_RPC_URL: DEFAULT_RPC_URL,
+    DEFAULT_RELAY_URL: DEFAULT_RELAY_URL,
     parseEnvelope: parseEnvelope,
     createRpcClient: createRpcClient
   };

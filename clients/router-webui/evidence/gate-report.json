@@ -4,17 +4,17 @@
   "gates": {
     "g1": {
       "passed": true,
-      "totalRawBytes": 155140,
-      "totalRawKb": 151.5,
-      "totalGzipBytes": 40229,
-      "totalGzipKb": 39.29,
+      "totalRawBytes": 155693,
+      "totalRawKb": 152.04,
+      "totalGzipBytes": 40389,
+      "totalGzipKb": 39.44,
       "limitRawKb": 300,
       "limitGzipKb": 80,
       "breakdown": [
         {
           "file": "app.js",
-          "rawBytes": 83153,
-          "gzipBytes": 18112
+          "rawBytes": 83706,
+          "gzipBytes": 18272
         },
         {
           "file": "i18n.js",
@@ -88,7 +88,7 @@
     },
     "g7": {
       "passed": true,
-      "totalBytes": 418695,
+      "totalBytes": 418668,
       "totalKb": 408.9,
       "screenshots": [
         {
@@ -113,7 +113,7 @@
         },
         {
           "file": "06-router-800-dark-mesh.png",
-          "bytes": 72469
+          "bytes": 72442
         }
       ]
     }

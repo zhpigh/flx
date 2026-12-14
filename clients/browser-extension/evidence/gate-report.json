@@ -17,7 +17,8 @@
     },
     "g3": {
       "passed": true,
-      "assertionsPassed": 42
+      "assertionsPassed": 56,
+      "contractVectorSchema": "flx-rpc-contract-v1"
     },
     "g4": {
       "passed": true,
@@ -32,13 +33,22 @@
         "emptyNotGreen": true
       },
       "wave8bExtCheck": {
+        "liquidStatusUnpacked": true,
         "initGreen": true,
         "initKind": "peer_single_hop_egress",
+        "initRttOk": true,
+        "failClosedOk": true,
         "degNotGreen": true,
         "pinKind": "pinned_bypass",
         "fpHasPrefix": true,
+        "routingTagPresent": true,
+        "relayPresent": true,
+        "domSepTrue": true,
+        "pairMetaCanonical": true,
+        "lastEnvNoLeak": true,
         "noTokenLeak": true,
         "copiedOk": true,
+        "clearedAfterDismiss": true,
         "pairOverflow": false,
         "liteReadOnlyNotGreen": true,
         "liteOverflow": false
@@ -65,8 +75,8 @@
     },
     "g7": {
       "passed": true,
-      "totalBytes": 224592,
-      "totalKb": 219.3,
+      "totalBytes": 227261,
+      "totalKb": 221.9,
       "screenshots": [
         {
           "file": "01-ext-dark-zh-active-lease.png",
@@ -90,7 +100,7 @@
         },
         {
           "file": "06-ext-dark-zh-mesh-popover.png",
-          "bytes": 36886
+          "bytes": 39555
         }
       ]
     }

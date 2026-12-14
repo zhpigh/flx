@@ -274,6 +274,11 @@ final class LiveRustDaemonE2ETests: XCTestCase {
         XCTAssertTrue(createdPair.zeroAuditPlaintext)
         XCTAssertTrue(createdPair.authDomainSeparated)
         XCTAssertFalse(createdPair.debugDescription.contains("token="), "L-014: debugDescription must redact plaintext URI")
+        let redactedPairEnv = pairCreateEnv.redactingPairingUri()
+        XCTAssertNil(redactedPairEnv.facts["uri"], "L-014: redacted envelope must strip facts.uri")
+        let redactedJson = String(data: try JSONEncoder().encode(redactedPairEnv), encoding: .utf8) ?? ""
+        XCTAssertFalse(redactedJson.contains("flx://pair?"))
+        XCTAssertFalse(redactedJson.contains("token="))
 
         let pairInspectEnv = await client.pairInspect(uri: createdPair.uri)
         XCTAssertTrue(pairInspectEnv.ok, "pair.inspect failed: \(pairInspectEnv.diagnostic ?? pairInspectEnv.message)")

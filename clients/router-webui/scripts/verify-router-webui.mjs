@@ -1312,8 +1312,22 @@ async function main() {
       const pairCard = document.querySelector('[data-role="pair-active-card"]');
       const pairHasQr = Boolean(pairCard && pairCard.querySelector('.flx-qr-svg path'));
       const pairHasFp = Boolean(pairCard && pairCard.textContent.includes('fp:9b4f21c8e7a03d55'));
-      const pairPlaintextInDom = Boolean(pairCard && pairCard.innerHTML.includes('token='));
-      const pairPlaintextInStorage = JSON.stringify(localStorage).includes('flx://pair?');
+      const pairPlaintextInDom = Boolean(pairCard && (pairCard.innerHTML.includes('token=') || pairCard.innerHTML.includes('flx://pair?')));
+      const pairPlaintextInStorage = JSON.stringify(localStorage).includes('flx://pair?') || JSON.stringify(localStorage).includes('token=');
+      const routerStateAfterPair = window.__FLX_ROUTER_TEST_API__.getState();
+      const routerLastEnvDump = JSON.stringify(routerStateAfterPair.lastEnvelope || {});
+      const routerStateDump = JSON.stringify(routerStateAfterPair);
+      const pairLastEnvNoLeak = !routerLastEnvDump.includes('flx://pair?')
+        && !routerLastEnvDump.includes('token=')
+        && !routerStateDump.includes('flx://pair?')
+        && !routerStateDump.includes('token=');
+      window.__FLX_ROUTER_TEST_API__.dismissPairCode();
+      const routerStateAfterDismiss = window.__FLX_ROUTER_TEST_API__.getState();
+      const routerDismissDump = JSON.stringify(routerStateAfterDismiss.lastEnvelope || {});
+      const pairDismissClean = routerStateAfterDismiss.pairMeta === null
+        && !document.querySelector('[data-role="pair-active-card"]')
+        && !routerDismissDump.includes('flx://pair?')
+        && !routerDismissDump.includes('token=');
 
       /* Universal Format Import + Legacy Weak Crypto Amber Warning */
       window.__FLX_ROUTER_TEST_API__.setTab('nodes');
@@ -1335,7 +1349,7 @@ async function main() {
         aclSafePortOk: safePortOkEnv && safePortOkEnv.ok && safePortOkEnv.facts.exposed && safePortOkEnv.facts.exposed.port === 17323,
         liquidTruthOk: lqDegradedEnv.ok && !lqDegIsGreen && lqUnreachEnv.ok && !lqUnrIsGreen && lqBypassEnv.ok && lqBypassKind === 'pinned_bypass' && lqGhEnv.ok && lqGhIsGreen,
         liquidPolicyOk: lqPolEnv && lqPolEnv.ok && lqPolEnv.facts && lqPolEnv.facts.liquid && lqPolEnv.facts.liquid.share_egress === 'always',
-        pairZeroLeakOk: pairEnv && pairEnv.ok && pairHasQr && pairHasFp && !pairPlaintextInDom && !pairPlaintextInStorage,
+        pairZeroLeakOk: pairEnv && pairEnv.ok && pairHasQr && pairHasFp && !pairPlaintextInDom && !pairPlaintextInStorage && pairLastEnvNoLeak && pairDismissClean,
         legacyImportWarnOk: legacyImportEnv && legacyImportEnv.ok && Array.isArray(legacyImportEnv.facts.legacy_warnings) && legacyImportEnv.facts.legacy_warnings.length > 0 && hasLegacyWarn,
         hasQrSvg
       };

@@ -81,7 +81,7 @@ final class Wave8LiquidTests: XCTestCase {
     }
 
     @MainActor
-    func testAppViewModelWave8RoutePolicyAndPairLifecycle() async {
+    func testAppViewModelWave8RoutePolicyAndPairLifecycle() async throws {
         let suite = "dev.flx.tests.wave8.\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: suite)!
         defaults.removePersistentDomain(forName: suite)
@@ -107,13 +107,28 @@ final class Wave8LiquidTests: XCTestCase {
         XCTAssertEqual(vm.liquidStatus?.shareEgress, .always)
 
         await vm.createPairingCode(relayUrl: "https://relay.flx.example", ttlSecs: 300)
-        let session = vm.activePairSession
-        XCTAssertNotNil(session)
-        XCTAssertTrue(session?.uri.hasPrefix("flx://pair?") == true)
-        XCTAssertEqual(vm.remainingPairSeconds(for: session!), 300)
+        let session = try XCTUnwrap(vm.activePairSession)
+        XCTAssertTrue(session.uri.hasPrefix("flx://pair?"))
+        XCTAssertEqual(vm.remainingPairSeconds(for: session), 300)
+
+        // L-014 negative invariant: lastEnvelope MUST strip facts.uri and NEVER contain flx://pair? or token=
+        let lastEnv = try XCTUnwrap(vm.lastEnvelope)
+        XCTAssertNil(lastEnv.facts["uri"], "L-014: lastEnvelope.facts must not retain plaintext uri")
+        XCTAssertEqual(lastEnv.facts["routing_tag"]?.stringValue, "a1b2c3d4e5f60718")
+        let lastEnvJson = String(data: try JSONEncoder().encode(lastEnv), encoding: .utf8) ?? ""
+        XCTAssertFalse(lastEnvJson.contains("flx://pair?"), "L-014: lastEnvelope JSON leaked flx://pair?")
+        XCTAssertFalse(lastEnvJson.contains("token="), "L-014: lastEnvelope JSON leaked token=")
+        let lastEnvDebug = String(reflecting: lastEnv)
+        XCTAssertFalse(lastEnvDebug.contains("flx://pair?"))
+        XCTAssertFalse(lastEnvDebug.contains("token="))
 
         vm.clearPairingCode()
         XCTAssertNil(vm.activePairSession)
+        let afterClearEnv = try XCTUnwrap(vm.lastEnvelope)
+        XCTAssertNil(afterClearEnv.facts["uri"])
+        let afterClearJson = String(data: try JSONEncoder().encode(afterClearEnv), encoding: .utf8) ?? ""
+        XCTAssertFalse(afterClearJson.contains("flx://pair?"))
+        XCTAssertFalse(afterClearJson.contains("token="))
     }
 }
 

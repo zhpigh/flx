@@ -148,6 +148,9 @@
       'pair.copied': '已复制',
       'pair.fingerprint': '域分离指纹',
       'pair.domain': '域分离标签',
+      'pair.routingTag': '路由标签',
+      'pair.relay': '中继地址',
+      'pair.domainSep': '域分离已开启',
       'pair.ttl': '有效期',
       'pair.liteUnavailable': '请先连接本机守护进程以生成一次性配对码',
       'pair.ready': '已就绪（仅内存）'
@@ -250,6 +253,9 @@
       'pair.copied': 'Copied',
       'pair.fingerprint': 'Fingerprint',
       'pair.domain': 'Domain Tag',
+      'pair.routingTag': 'Routing Tag',
+      'pair.relay': 'Relay URL',
+      'pair.domainSep': 'Domain-separated',
       'pair.ttl': 'TTL',
       'pair.liteUnavailable': 'Link the local daemon first to generate a pairing code.',
       'pair.ready': 'Ready in memory'
@@ -352,6 +358,9 @@
       'pair.copied': 'コピー済',
       'pair.fingerprint': '指紋',
       'pair.domain': 'ドメイン分離',
+      'pair.routingTag': 'ルーティングタグ',
+      'pair.relay': 'リレーURL',
+      'pair.domainSep': 'ドメイン分離済',
       'pair.ttl': '有効期限',
       'pair.liteUnavailable': 'ペアコード生成にはローカルデーモン接続が必要です',
       'pair.ready': 'メモリ保持中'
@@ -454,6 +463,9 @@
       'pair.copied': 'Kopiert',
       'pair.fingerprint': 'Fingerabdruck',
       'pair.domain': 'Dom\u00e4ne',
+      'pair.routingTag': 'Routing-Tag',
+      'pair.relay': 'Relay-URL',
+      'pair.domainSep': 'Dom\u00e4nengetrennt',
       'pair.ttl': 'G\u00fcltig',
       'pair.liteUnavailable': 'Zuerst lokalen Daemon verbinden, um zu koppeln.',
       'pair.ready': 'Im Speicher bereit'
@@ -556,6 +568,9 @@
       'pair.copied': '\u062a\u0645 \u0627\u0644\u0646\u0633\u062e',
       'pair.fingerprint': '\u0627\u0644\u0628\u0635\u0645\u0629',
       'pair.domain': '\u0648\u0633\u0645 \u0627\u0644\u0646\u0637\u0627\u0642',
+      'pair.routingTag': '\u0648\u0633\u0645 \u0627\u0644\u062a\u0648\u062c\u064a\u0647',
+      'pair.relay': '\u0631\u0627\u0628\u0637 \u0627\u0644\u062a\u0631\u062d\u064a\u0644',
+      'pair.domainSep': '\u0645\u0641\u0635\u0648\u0644 \u0627\u0644\u0646\u0637\u0627\u0642',
       'pair.ttl': '\u0627\u0644\u0635\u0644\u0627\u062d\u064a\u0629',
       'pair.liteUnavailable': '\u0627\u0631\u0628\u0637 \u0627\u0644\u062e\u062f\u0645\u0629 \u0627\u0644\u0645\u062d\u0644\u064a\u0629 \u0623\u0648\u0644\u0627\u064b \u0644\u0625\u0646\u0634\u0627\u0621 \u0631\u0645\u0632 \u0627\u0644\u0625\u0642\u0631\u0627\u0646.',
       'pair.ready': '\u062c\u0627\u0647\u0632 \u0641\u064a \u0627\u0644\u0630\u0627\u0643\u0631\u0629'
