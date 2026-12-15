@@ -30,6 +30,7 @@ pub(crate) async fn resolve_route_plan(
     peer_addr: SocketAddr,
     target: &TargetAddr,
     sniffed_domain: Option<String>,
+    http_path: Option<String>,
 ) -> Option<ResolvedRoutePlan> {
     // P2-1: Resolve local TCP peer process via spawn_blocking WITHOUT holding `state.read()`.
     let proc_resolver = state.read().await.process_resolver.clone();
@@ -86,7 +87,11 @@ pub(crate) async fn resolve_route_plan(
         }
     }
 
-    let mut query = RouteQuery::new(domain, ip);
+    let target_port = match target {
+        TargetAddr::Socket(sa) => Some(sa.port()),
+        TargetAddr::Domain(_, port) => Some(*port),
+    };
+    let mut query = RouteQuery::new(domain, ip).with_endpoint(target_port, http_path);
     if let Some(proc_id) = proc_id {
         let mut ancestors = proc_id.ancestor_tokens();
         if let Some(ref bid) = proc_id.bundle_id {

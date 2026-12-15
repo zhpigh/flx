@@ -8,7 +8,7 @@ use tokio::sync::{oneshot, watch};
 use crate::config::{EffectiveTheme, Profile};
 use crate::dns::FakeIpPool;
 use crate::plane::PlaneContext;
-use crate::routing::{RouteRule, UserRouteRule};
+use crate::routing::{NodePolicy, RouteRule, RoutingEngine, RuleExpr, UserRouteRule};
 use crate::safety::{
     Actor, AntiSelfLockoutPins, AuditEntry, GuardrailError, PendingTransaction, Snapshot,
     TempRuleLease,
@@ -22,6 +22,7 @@ pub(crate) struct ControlPlaneState {
     pub rules_path: Option<PathBuf>,
     pub system_appearance: EffectiveTheme,
     pub user_rules: Vec<UserRouteRule>,
+    pub node_policies: BTreeMap<String, NodePolicy>,
     pub base_rules: Vec<RouteRule>,
     pub overlay_leases: Vec<TempRuleLease>,
     pub snapshots: Vec<Snapshot>,
@@ -33,6 +34,41 @@ pub(crate) struct ControlPlaneState {
     pub catalog: LocaleCatalog,
     pub confirm_window: Duration,
     pub version_tx: watch::Sender<u64>,
+}
+
+/// Compile the 4-layer `RoutingEngine` from current authoritative `ControlPlaneState`.
+pub(crate) fn build_routing_engine(st: &ControlPlaneState) -> RoutingEngine {
+    let mut ai_overlay = Vec::new();
+    let mut base_rules = Vec::new();
+    for lease in &st.overlay_leases {
+        if lease.actor_id.starts_with("ai:") {
+            ai_overlay.push(lease.rule.clone());
+        } else {
+            base_rules.push(lease.rule.clone());
+        }
+    }
+    for ur in &st.user_rules {
+        if ur.enabled {
+            base_rules.push(ur.to_route_rule());
+        }
+    }
+    base_rules.extend(st.base_rules.clone());
+    base_rules.push(RouteRule {
+        id: "builtin:sensitive_direct".to_string(),
+        expr: RuleExpr::ServicePack("sensitive_direct".to_string()),
+        outbound: "direct".to_string(),
+    });
+    base_rules.push(RouteRule {
+        id: "builtin:china_direct".to_string(),
+        expr: RuleExpr::ServicePack("china_direct".to_string()),
+        outbound: "direct".to_string(),
+    });
+    RoutingEngine::compile_with_policies(
+        &ai_overlay,
+        &base_rules,
+        &st.node_policies,
+        &st.profile.selected_outbound,
+    )
 }
 
 pub(crate) fn bump_version(st: &mut ControlPlaneState) -> u64 {

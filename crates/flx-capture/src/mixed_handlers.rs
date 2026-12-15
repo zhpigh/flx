@@ -102,7 +102,7 @@ async fn handle_socks5(
         }
     };
 
-    let Some(plan) = resolve_route_plan(&state, &kill_switch, peer_addr, &target, None).await
+    let Some(plan) = resolve_route_plan(&state, &kill_switch, peer_addr, &target, None, None).await
     else {
         let _ = client
             .write_all(&[0x05, 0x02, 0x00, 0x01, 0, 0, 0, 0, 0, 0])
@@ -193,7 +193,8 @@ async fn handle_http(
             return Ok(());
         };
         let target = TargetAddr::Domain(host, port);
-        let Some(plan) = resolve_route_plan(&state, &kill_switch, peer_addr, &target, None).await
+        let Some(plan) =
+            resolve_route_plan(&state, &kill_switch, peer_addr, &target, None, None).await
         else {
             let _ = client.write_all(b"HTTP/1.1 403 Forbidden\r\n\r\n").await;
             return Ok(());
@@ -238,8 +239,15 @@ async fn handle_http(
             return Ok(());
         };
         let target = TargetAddr::Domain(host, port);
-        let Some(plan) =
-            resolve_route_plan(&state, &kill_switch, peer_addr, &target, sniffed).await
+        let Some(plan) = resolve_route_plan(
+            &state,
+            &kill_switch,
+            peer_addr,
+            &target,
+            sniffed,
+            Some(path.to_string()),
+        )
+        .await
         else {
             let _ = client.write_all(b"HTTP/1.1 403 Forbidden\r\n\r\n").await;
             return Ok(());

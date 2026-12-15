@@ -5,10 +5,11 @@ use flx_i18n::{LocaleCatalog, MessageKey, ResponseCode, params, redact_sensitive
 use crate::diagnose::{DiagnoseContext, DiagnoseReport, diagnose_url};
 use crate::isolated_proxy::IsolatedProxyInfo;
 use crate::outbound::build_outbound;
-use crate::routing::{RouteRule, RoutingEngine, RuleExpr};
+use crate::routing::{RouteRule, RuleExpr};
 use crate::safety::engine::ControlPlane;
 use crate::safety::state::{
-    bump_version, preempt_ai_state, prune_expired_leases, record_audit, unix_now_ms,
+    build_routing_engine, bump_version, preempt_ai_state, prune_expired_leases, record_audit,
+    unix_now_ms,
 };
 use crate::safety::{Actor, AuditEntry, GuardrailError, TempRuleLease};
 
@@ -248,44 +249,22 @@ impl ControlPlane {
         locale_override: Option<&str>,
         probe_timeout: Duration,
     ) -> Result<DiagnoseReport, GuardrailError> {
-        let (mode, primary, fake_ip, nodes, ai_overlay, base_rules, locale_pref, catalog) = {
+        let (mode, primary, fake_ip, nodes, engine, locale_pref, catalog) = {
             let mut st = self.inner.write().await;
             prune_expired_leases(&mut st);
-            let mut ai_overlay = Vec::new();
-            let mut base_rules = Vec::new();
-            for lease in &st.overlay_leases {
-                if lease.actor_id.starts_with("ai:") {
-                    ai_overlay.push(lease.rule.clone());
-                } else {
-                    base_rules.push(lease.rule.clone());
-                }
-            }
-            for ur in &st.user_rules {
-                if ur.enabled {
-                    base_rules.push(ur.to_route_rule());
-                }
-            }
-            base_rules.extend(st.base_rules.clone());
-            base_rules.push(RouteRule {
-                id: "builtin:sensitive_direct".to_string(),
-                expr: RuleExpr::ServicePack("sensitive_direct".to_string()),
-                outbound: "direct".to_string(),
-            });
+            let engine = build_routing_engine(&st);
             (
                 st.profile.mode,
                 st.profile.selected_outbound.clone(),
                 st.profile.fake_ip,
                 st.profile.nodes.clone(),
-                ai_overlay,
-                base_rules,
+                engine,
                 locale_override
                     .map(String::from)
                     .unwrap_or_else(|| st.profile.locale.clone()),
                 st.catalog.clone(),
             )
         };
-
-        let engine = RoutingEngine::compile_with_overlay(&ai_overlay, &base_rules, &primary);
         let mut pool_copy = self.inner.read().await.fake_ip_pool.clone();
         let ctx = DiagnoseContext {
             mode,

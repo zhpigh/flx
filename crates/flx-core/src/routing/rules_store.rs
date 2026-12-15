@@ -1,22 +1,23 @@
 //! Independent user fine-grained rules model, untrusted DTO validation (L-017), and atomic persistence.
 //!
-//! User rules are stored independently from subscription nodes (`rules.json`) so refetching or
-//! replacing a subscription NEVER wipes out user routing rules.
+//! User rules and per-node policies are stored independently from subscription nodes (`rules.json`)
+//! so refetching or replacing a subscription NEVER wipes out user routing rules.
 
 use serde::{Deserialize, Serialize};
 
-use crate::host::extract_canonical_host;
+use crate::routing::endpoint::format_api_endpoint_summary;
 use crate::routing::region::PolicyTarget;
+pub use crate::routing::rules_dto::UntrustedConditionDto;
 pub use crate::routing::rules_persist::{
-    load_user_rules, load_user_rules_with_recovery, sanitize_and_filter_user_rules,
-    sanitize_user_rules, save_user_rules_atomic,
+    RulesDocument, load_rules_document_with_recovery, load_user_rules,
+    load_user_rules_with_recovery, sanitize_and_filter_node_policies,
+    sanitize_and_filter_user_rules, sanitize_user_rules, save_rules_document_atomic,
+    save_user_rules_atomic,
 };
-use crate::routing::service_packs::lookup_service_pack;
-use crate::routing::trie::IpCidr;
 use crate::routing::{RouteRule, RuleExpr};
 use crate::safety::GuardrailError;
 
-/// Fine-grained rule matching condition (4 zero-regex matcher classes).
+/// Fine-grained rule matching condition (6 zero-regex O(n) matcher classes).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum UserRuleCondition {
@@ -34,7 +35,21 @@ pub enum UserRuleCondition {
     IpCidr {
         cidr: String,
     },
+    ApiEndpoint {
+        host: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        port: Option<u16>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        path_prefix: Option<String>,
+    },
+    ProcessAndTarget {
+        process: String,
+        target_host: String,
+    },
 }
+
+/// Alias matching the Wave 16A four-layer rule specification (`RuleCondition`).
+pub type RuleCondition = UserRuleCondition;
 
 const fn default_true() -> bool {
     true
@@ -53,6 +68,22 @@ impl UserRuleCondition {
             },
             Self::DomainSuffix { domain } => RuleExpr::DomainSuffix(domain.clone()),
             Self::IpCidr { cidr } => RuleExpr::IpCidr(cidr.clone()),
+            Self::ApiEndpoint {
+                host,
+                port,
+                path_prefix,
+            } => RuleExpr::ApiEndpoint {
+                host: host.clone(),
+                port: *port,
+                path_prefix: path_prefix.clone(),
+            },
+            Self::ProcessAndTarget {
+                process,
+                target_host,
+            } => RuleExpr::ProcessAndTarget {
+                process: process.clone(),
+                target_host: target_host.clone(),
+            },
         }
     }
 
@@ -62,6 +93,8 @@ impl UserRuleCondition {
             Self::AppProcess { .. } => "app_process",
             Self::DomainSuffix { .. } => "domain_suffix",
             Self::IpCidr { .. } => "ip_cidr",
+            Self::ApiEndpoint { .. } => "api_endpoint",
+            Self::ProcessAndTarget { .. } => "process_and_target",
         }
     }
 
@@ -71,6 +104,15 @@ impl UserRuleCondition {
             Self::AppProcess { name_or_bundle, .. } => name_or_bundle.clone(),
             Self::DomainSuffix { domain } => domain.clone(),
             Self::IpCidr { cidr } => cidr.clone(),
+            Self::ApiEndpoint {
+                host,
+                port,
+                path_prefix,
+            } => format_api_endpoint_summary(host, *port, path_prefix.as_deref()),
+            Self::ProcessAndTarget {
+                process,
+                target_host,
+            } => format!("{process} -> {target_host}"),
         }
     }
 
@@ -82,6 +124,69 @@ impl UserRuleCondition {
             _ => None,
         }
     }
+
+    /// Build an RSI #06 Serialize-only wire view of this condition.
+    pub fn to_view(&self) -> UserRuleConditionView {
+        match self {
+            Self::ApiEndpoint {
+                host,
+                port,
+                path_prefix,
+            } => UserRuleConditionView {
+                condition_type: self.kind_str().to_string(),
+                value: self.value_summary(),
+                host: Some(host.clone()),
+                port: *port,
+                path_prefix: path_prefix.clone(),
+                process: None,
+                target_host: None,
+                include_children: None,
+            },
+            Self::ProcessAndTarget {
+                process,
+                target_host,
+            } => UserRuleConditionView {
+                condition_type: self.kind_str().to_string(),
+                value: self.value_summary(),
+                host: None,
+                port: None,
+                path_prefix: None,
+                process: Some(process.clone()),
+                target_host: Some(target_host.clone()),
+                include_children: None,
+            },
+            _ => UserRuleConditionView {
+                condition_type: self.kind_str().to_string(),
+                value: self.value_summary(),
+                host: None,
+                port: None,
+                path_prefix: None,
+                process: None,
+                target_host: None,
+                include_children: self.include_children(),
+            },
+        }
+    }
+}
+
+/// Read-only wire view of a rule condition (RSI #06 Serialize-only).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct UserRuleConditionView {
+    #[serde(rename = "type")]
+    pub condition_type: String,
+    pub value: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub host: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub port: Option<u16>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub path_prefix: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub process: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub target_host: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub include_children: Option<bool>,
 }
 
 /// Persistent user routing rule stored independently from subscription feeds.
@@ -106,12 +211,18 @@ impl UserRouteRule {
     }
 
     pub fn to_view(&self) -> UserRuleView {
+        let cv = self.condition.to_view();
         UserRuleView {
             id: self.id.clone(),
             enabled: self.enabled,
-            condition_type: self.condition.kind_str().to_string(),
-            condition_value: self.condition.value_summary(),
-            include_children: self.condition.include_children(),
+            condition_type: cv.condition_type,
+            condition_value: cv.value,
+            include_children: cv.include_children,
+            host: cv.host,
+            port: cv.port,
+            path_prefix: cv.path_prefix,
+            process: cv.process,
+            target_host: cv.target_host,
             outbound: self.outbound.clone(),
             note: self.note.clone(),
         }
@@ -127,129 +238,19 @@ pub struct UserRuleView {
     pub condition_value: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub include_children: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub host: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub port: Option<u16>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub path_prefix: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub process: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub target_host: Option<String>,
     pub outbound: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub note: Option<String>,
-}
-
-/// Untrusted JSON ingress DTO for `rules.set` condition validation (L-017 zero-trust boundary).
-#[derive(Debug, Clone, Deserialize)]
-pub struct UntrustedConditionDto {
-    #[serde(rename = "type")]
-    pub kind: String,
-    #[serde(default)]
-    pub id: Option<String>,
-    #[serde(default)]
-    pub value: Option<String>,
-    #[serde(default)]
-    pub domain: Option<String>,
-    #[serde(default)]
-    pub cidr: Option<String>,
-    #[serde(default)]
-    pub name_or_bundle: Option<String>,
-    #[serde(default)]
-    pub include_children: Option<bool>,
-}
-
-impl UntrustedConditionDto {
-    /// Validate and canonicalize untrusted input into a safe `UserRuleCondition`.
-    /// Automatically strips full URL schemes/paths/queries for `domain_suffix` inputs!
-    pub fn into_validated(self) -> Result<UserRuleCondition, GuardrailError> {
-        let kind = self.kind.trim().to_ascii_lowercase().replace('-', "_");
-        match kind.as_str() {
-            "service_pack" | "service" => {
-                let raw = self
-                    .id
-                    .or(self.value)
-                    .unwrap_or_default()
-                    .trim()
-                    .to_ascii_lowercase();
-                let pack = lookup_service_pack(&raw).ok_or_else(|| {
-                    GuardrailError::invalid_argument(
-                        "condition.id",
-                        &format!("unknown service pack '{raw}'"),
-                    )
-                })?;
-                Ok(UserRuleCondition::ServicePack {
-                    id: pack.id.to_string(),
-                })
-            }
-            "app_process" | "app" | "process" => {
-                let raw = self
-                    .name_or_bundle
-                    .or(self.value)
-                    .unwrap_or_default()
-                    .trim()
-                    .to_string();
-                if raw.is_empty() || raw.len() > 256 || raw.chars().any(char::is_control) {
-                    return Err(GuardrailError::invalid_argument(
-                        "condition.name_or_bundle",
-                        "app/process name must be a non-empty printable string",
-                    ));
-                }
-                Ok(UserRuleCondition::AppProcess {
-                    name_or_bundle: raw,
-                    include_children: self.include_children.unwrap_or(true),
-                })
-            }
-            "domain_suffix" | "domain" => {
-                let raw = self
-                    .domain
-                    .or(self.value)
-                    .unwrap_or_default()
-                    .trim()
-                    .to_string();
-                if raw.is_empty() {
-                    return Err(GuardrailError::invalid_argument(
-                        "condition.domain",
-                        "domain cannot be empty",
-                    ));
-                }
-                // Strip leading wildcard/dot (`*.example.com` or `.example.com`) before canonical host extraction.
-                let cleaned_input = raw
-                    .trim_start_matches("*.")
-                    .trim_start_matches('.')
-                    .to_string();
-                let host = extract_canonical_host(&cleaned_input)?;
-                if host.parse::<std::net::IpAddr>().is_ok() {
-                    return Err(GuardrailError::invalid_argument(
-                        "condition.domain",
-                        "IP address given to domain_suffix; use ip_cidr condition instead",
-                    ));
-                }
-                Ok(UserRuleCondition::DomainSuffix { domain: host })
-            }
-            "ip_cidr" | "cidr" | "ip" => {
-                let raw = self
-                    .cidr
-                    .or(self.value)
-                    .unwrap_or_default()
-                    .trim()
-                    .to_string();
-                let normalized = if raw.contains('/') {
-                    raw
-                } else if let Ok(ip) = raw.parse::<std::net::IpAddr>() {
-                    match ip {
-                        std::net::IpAddr::V4(_) => format!("{ip}/32"),
-                        std::net::IpAddr::V6(_) => format!("{ip}/128"),
-                    }
-                } else {
-                    raw
-                };
-                if IpCidr::parse(&normalized).is_none() {
-                    return Err(GuardrailError::invalid_argument(
-                        "condition.cidr",
-                        &format!("invalid IP/CIDR '{normalized}'"),
-                    ));
-                }
-                Ok(UserRuleCondition::IpCidr { cidr: normalized })
-            }
-            other => Err(GuardrailError::invalid_argument(
-                "condition.type",
-                &format!("unsupported condition type '{other}'"),
-            )),
-        }
-    }
 }
 
 /// Validate a rule target (`auto:US`, `auto:JP`, `auto:fastest`, `direct`, `reject`, or node name).

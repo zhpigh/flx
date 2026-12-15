@@ -1,14 +1,15 @@
-//! Wave 11A fine-grained routing rules UDS JSON-RPC handlers (`rules.list`, `rules.set`, `rules.test`).
+//! Wave 11A + Wave 16A 4-layer fine-grained routing rules UDS JSON-RPC handlers
+//! (`rules.list`, `rules.set`, `rules.test`).
 //!
 //! Enforces RSI #06 (L-017) zero-trust deserialization via dedicated untrusted ingress DTOs,
-//! fail-closed `UntrustedExternal` taint guards, Anti-Self-Lockout protection, URL host stripping,
-//! and strict anti-drift `auto:<REGION>` target resolution.
+//! fail-closed `UntrustedExternal` taint guards, strict Human-only mutation guards,
+//! Anti-Self-Lockout protection, endpoint/path canonicalization, and 4-layer attribution.
 
-use std::net::IpAddr;
+use std::collections::BTreeMap;
 
 use flx_core::{
-    GuardrailError, RouteQuery, UntrustedConditionDto, extract_canonical_host,
-    list_region_groups_adaptive, list_service_pack_summaries, resolve_policy_target_adaptive,
+    GuardrailError, UntrustedConditionDto, UntrustedNodePolicyDto, list_region_groups_adaptive,
+    list_service_pack_summaries,
 };
 use flx_i18n::{LocaleCatalog, ResponseEnvelope};
 use serde::Deserialize;
@@ -16,7 +17,12 @@ use serde_json::{Value, json};
 
 use crate::handlers::{err_env, parse_actor};
 use crate::handlers_ops::parse_plane_context;
+pub(crate) use crate::handlers_rules_test::handle_rules_test;
 use crate::handlers_util::ok_connected;
+use crate::handlers_wave16::{
+    handle_node_policies_replace, handle_node_policy_delete, handle_node_policy_set,
+    handle_rules_reorder, handle_rules_toggle, node_policy_views,
+};
 use crate::runtime::DaemonRuntime;
 
 #[derive(Debug, Deserialize)]
@@ -35,15 +41,20 @@ struct UntrustedRuleSetDto {
     note: Option<String>,
     #[serde(default)]
     reason: Option<String>,
-}
-
-#[derive(Debug, Deserialize)]
-struct UntrustedRuleTestDto {
-    target: String,
     #[serde(default)]
-    app: Option<String>,
+    order: Option<Vec<String>>,
     #[serde(default)]
-    app_ancestors: Vec<String>,
+    node_name: Option<String>,
+    #[serde(default)]
+    node_policy: Option<UntrustedNodePolicyDto>,
+    #[serde(default)]
+    mode_override: Option<String>,
+    #[serde(default)]
+    allow_only: Option<Vec<UntrustedConditionDto>>,
+    #[serde(default)]
+    direct_bypass: Option<Vec<UntrustedConditionDto>>,
+    #[serde(default)]
+    node_policies: Option<BTreeMap<String, UntrustedNodePolicyDto>>,
 }
 
 pub(crate) async fn handle_rules_list(
@@ -59,6 +70,7 @@ pub(crate) async fn handle_rules_list(
         .into_iter()
         .map(|r| r.to_view())
         .collect();
+    let node_policies = node_policy_views(rt).await;
     let nodes = rt.cp.list_nodes().await;
     let latency_cache = rt.latency_cache.read().await.clone();
     let failed_nodes = rt.failed_nodes.read().await.clone();
@@ -74,6 +86,7 @@ pub(crate) async fn handle_rules_list(
         json!({
             "state_version": status.state_version,
             "rules": rules,
+            "node_policies": node_policies,
             "service_packs": service_packs,
             "region_groups": region_groups,
         }),
@@ -131,15 +144,26 @@ pub(crate) async fn handle_rules_set(
         }
     };
 
-    let action = dto
-        .action
-        .as_deref()
-        .unwrap_or("upsert")
-        .trim()
-        .to_ascii_lowercase();
+    let inferred_action = if let Some(ref a) = dto.action {
+        a.trim().to_ascii_lowercase().replace('-', "_")
+    } else if dto.condition.is_none() && dto.node_policies.is_some() {
+        "set_node_policies".to_string()
+    } else if dto.condition.is_none()
+        && dto.node_name.is_some()
+        && (dto.node_policy.is_some()
+            || dto.mode_override.is_some()
+            || dto.allow_only.is_some()
+            || dto.direct_bypass.is_some())
+    {
+        "set_node_policy".to_string()
+    } else if dto.condition.is_none() && dto.order.is_some() {
+        "reorder".to_string()
+    } else {
+        "upsert".to_string()
+    };
     let reason = dto.reason.as_deref().unwrap_or("rules.set");
 
-    match action.as_str() {
+    match inferred_action.as_str() {
         "upsert" | "add" | "update" => {
             let Some(cond_dto) = dto.condition else {
                 return err_env(
@@ -177,6 +201,7 @@ pub(crate) async fn handle_rules_set(
                         .into_iter()
                         .map(|r| r.to_view())
                         .collect();
+                    let node_policies = node_policy_views(rt).await;
                     ok_connected(
                         catalog,
                         locale_pref,
@@ -190,6 +215,7 @@ pub(crate) async fn handle_rules_set(
                             "rules_count": rules.len(),
                             "persisted": persisted,
                             "rules": rules,
+                            "node_policies": node_policies,
                         }),
                     )
                 }
@@ -218,6 +244,7 @@ pub(crate) async fn handle_rules_set(
                         .into_iter()
                         .map(|r| r.to_view())
                         .collect();
+                    let node_policies = node_policy_views(rt).await;
                     ok_connected(
                         catalog,
                         locale_pref,
@@ -230,11 +257,77 @@ pub(crate) async fn handle_rules_set(
                             "rules_count": rules.len(),
                             "persisted": persisted,
                             "rules": rules,
+                            "node_policies": node_policies,
                         }),
                     )
                 }
                 Err(err) => err_env(catalog, locale_pref, "rules.set", err),
             }
+        }
+        "toggle" | "set_enabled" => {
+            handle_rules_toggle(
+                rt,
+                catalog,
+                locale_pref,
+                &actor,
+                &ctx,
+                dto.id.as_deref(),
+                dto.enabled,
+                reason,
+            )
+            .await
+        }
+        "reorder" | "set_order" => {
+            handle_rules_reorder(
+                rt,
+                catalog,
+                locale_pref,
+                &actor,
+                &ctx,
+                dto.order.as_deref(),
+                reason,
+            )
+            .await
+        }
+        "set_node_policy" | "node_policy" | "upsert_node_policy" => {
+            handle_node_policy_set(
+                rt,
+                catalog,
+                locale_pref,
+                &actor,
+                &ctx,
+                dto.node_name.as_deref(),
+                dto.node_policy,
+                dto.mode_override,
+                dto.allow_only,
+                dto.direct_bypass,
+                reason,
+            )
+            .await
+        }
+        "delete_node_policy" | "clear_node_policy" | "remove_node_policy" => {
+            handle_node_policy_delete(
+                rt,
+                catalog,
+                locale_pref,
+                &actor,
+                &ctx,
+                dto.node_name.as_deref(),
+                reason,
+            )
+            .await
+        }
+        "set_node_policies" | "replace_node_policies" => {
+            handle_node_policies_replace(
+                rt,
+                catalog,
+                locale_pref,
+                &actor,
+                &ctx,
+                dto.node_policies,
+                reason,
+            )
+            .await
         }
         other => err_env(
             catalog,
@@ -242,102 +335,10 @@ pub(crate) async fn handle_rules_set(
             "rules.set",
             GuardrailError::invalid_argument(
                 "action",
-                &format!("unsupported rules.set action '{other}' (expected upsert or delete)"),
+                &format!(
+                    "unsupported rules.set action '{other}' (expected upsert, delete, toggle, reorder, set_node_policy, delete_node_policy, or set_node_policies)"
+                ),
             ),
         ),
     }
-}
-
-pub(crate) async fn handle_rules_test(
-    rt: &DaemonRuntime,
-    catalog: &LocaleCatalog,
-    locale_pref: &str,
-    p: &Value,
-) -> ResponseEnvelope {
-    let dto: UntrustedRuleTestDto = match serde_json::from_value(p.clone()) {
-        Ok(d) => d,
-        Err(err) => {
-            return err_env(
-                catalog,
-                locale_pref,
-                "rules.test",
-                GuardrailError::invalid_argument("target", &err.to_string()),
-            );
-        }
-    };
-
-    let canonical_host = match extract_canonical_host(dto.target.trim()) {
-        Ok(h) => h,
-        Err(err) => return err_env(catalog, locale_pref, "rules.test", err),
-    };
-    let (domain, ip) = match canonical_host.parse::<IpAddr>() {
-        Ok(parsed_ip) => (None, Some(parsed_ip)),
-        Err(_) => (Some(canonical_host.clone()), None),
-    };
-    let app = dto
-        .app
-        .as_deref()
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-        .map(String::from);
-    let query = RouteQuery::new(domain, ip).with_app(app.clone(), dto.app_ancestors);
-
-    let snap = rt.cp.routing_snapshot().await;
-    let user_rules = rt.cp.list_user_rules().await;
-    let decision = snap
-        .engine
-        .resolve(snap.mode, &snap.selected_outbound, &query);
-    let matched_source = classify_matched_source(&decision.matched_rule, &user_rules);
-    let latency_cache = rt.latency_cache.read().await.clone();
-    let failed_nodes = rt.failed_nodes.read().await.clone();
-    let selection = resolve_policy_target_adaptive(
-        &decision.outbound,
-        &snap.nodes,
-        &latency_cache,
-        &failed_nodes,
-        &rt.adaptive_scorer,
-    );
-
-    ok_connected(
-        catalog,
-        locale_pref,
-        "rules.test",
-        snap.state_version,
-        json!({
-            "state_version": snap.state_version,
-            "input_target": dto.target,
-            "canonical_host": canonical_host,
-            "app": app,
-            "mode": snap.mode.as_str(),
-            "matched_rule": decision.matched_rule,
-            "matched_source": matched_source,
-            "target_policy": selection.target_policy,
-            "resolved_outbound": selection.resolved_outbound,
-            "fail_closed": selection.fail_closed,
-            "fail_closed_reason": selection.fail_closed_reason,
-            "fallback_candidates": selection.fallback_candidates,
-        }),
-    )
-}
-
-fn classify_matched_source(matched_rule: &str, user_rules: &[flx_core::UserRouteRule]) -> String {
-    if let Some(pack_id) = matched_rule.strip_prefix("builtin:") {
-        return format!("builtin_service_pack:{pack_id}");
-    }
-    if matched_rule.starts_with("pinned:") {
-        return "anti_self_lockout_pin".to_string();
-    }
-    if matched_rule.starts_with("mode:") {
-        return "routing_mode".to_string();
-    }
-    if matched_rule == "default" {
-        return "default_outbound".to_string();
-    }
-    if let Some(rule) = user_rules.iter().find(|r| r.id == matched_rule) {
-        return match &rule.condition {
-            flx_core::UserRuleCondition::ServicePack { id } => format!("service_pack:{id}"),
-            other => format!("user_rule:{}", other.kind_str()),
-        };
-    }
-    "base_or_lease_rule".to_string()
 }

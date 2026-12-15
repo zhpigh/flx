@@ -1,5 +1,7 @@
 pub mod engine;
+pub mod node_policy_ops;
 pub mod ops;
+pub(crate) mod pins_witness;
 pub mod rules;
 pub(crate) mod state;
 pub mod sub_ops;
@@ -119,22 +121,23 @@ impl Default for AntiSelfLockoutPins {
 
 impl AntiSelfLockoutPins {
     /// Return the pinned endpoint name if `expr` could match any protected domain or loopback IP
-    /// under any boolean combinator (`Not`, `And`, `Or`, CIDR overlap).
+    /// under any boolean combinator (`Not`, `And`, `Or`, CIDR overlap, `ApiEndpoint`, `ProcessAndTarget`).
     pub fn conflicts_with_expr(&self, expr: &RuleExpr) -> Option<String> {
         let compiled = CompiledExpr::compile(expr);
         let sample_v4 = IpAddr::V4(Ipv4Addr::new(1, 1, 1, 1));
         let sample_v6 = IpAddr::V6(Ipv6Addr::new(0x2606, 0x4700, 0x4700, 0, 0, 0, 0, 0x1111));
         let loopback_v4 = IpAddr::V4(Ipv4Addr::LOCALHOST);
         let loopback_v6 = IpAddr::V6(Ipv6Addr::LOCALHOST);
+        let witnesses = self.collect_expr_witnesses(expr);
 
-        // 1. Evaluate compiled expression against every pinned domain
+        // 1. Evaluate compiled expression against every pinned domain (+ witness endpoint/app combos)
         for domain in &self.domains {
-            let queries = [
+            let bases = [
                 RouteQuery::new(Some(domain.clone()), None),
                 RouteQuery::new(Some(domain.clone()), Some(sample_v4)),
                 RouteQuery::new(Some(domain.clone()), Some(sample_v6)),
             ];
-            if queries.iter().any(|q| compiled.matches(q)) {
+            if Self::any_witness_matches(&compiled, &bases, &witnesses) {
                 return Some(domain.clone());
             }
         }
@@ -144,11 +147,11 @@ impl AntiSelfLockoutPins {
         self.collect_overlapping_cidr_ips(expr, &mut pinned_ips);
 
         for ip in pinned_ips {
-            let queries = [
+            let bases = [
                 RouteQuery::new(None, Some(ip)),
                 RouteQuery::new(Some("localhost".to_string()), Some(ip)),
             ];
-            if queries.iter().any(|q| compiled.matches(q)) {
+            if Self::any_witness_matches(&compiled, &bases, &witnesses) {
                 return Some(match ip {
                     IpAddr::V4(_) => "127.0.0.0/8".to_string(),
                     IpAddr::V6(_) => "::1/128".to_string(),
@@ -175,6 +178,17 @@ impl AntiSelfLockoutPins {
                             out.push(ip);
                         }
                     }
+                }
+            }
+            RuleExpr::ApiEndpoint { host, .. }
+            | RuleExpr::ProcessAndTarget {
+                target_host: host, ..
+            } => {
+                if let Ok(ip) = host.trim().parse::<IpAddr>()
+                    && self.cidrs.iter().any(|p| p.contains(ip))
+                    && !out.contains(&ip)
+                {
+                    out.push(ip);
                 }
             }
             RuleExpr::And(items) | RuleExpr::Or(items) => {

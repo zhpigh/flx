@@ -1,3 +1,4 @@
+use std::collections::BTreeMap;
 use std::net::Ipv4Addr;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -13,8 +14,8 @@ use crate::dns::FakeIpPool;
 use crate::isolated_proxy::IsolatedProxyManager;
 use crate::routing::{RouteRule, RoutingEngine};
 use crate::safety::state::{
-    ControlPlaneState, bump_version, persist_profile_candidate, prune_expired_leases, record_audit,
-    unix_now_ms,
+    ControlPlaneState, build_routing_engine, bump_version, persist_profile_candidate,
+    prune_expired_leases, record_audit, unix_now_ms,
 };
 use crate::safety::{
     Actor, AntiSelfLockoutPins, GuardrailError, PendingTransaction, Snapshot, StatusView,
@@ -81,6 +82,7 @@ impl ControlPlane {
             rules_path: None,
             system_appearance: EffectiveTheme::Light,
             user_rules: Vec::new(),
+            node_policies: BTreeMap::new(),
             base_rules: Vec::new(),
             overlay_leases: Vec::new(),
             snapshots: vec![initial_snap],
@@ -314,35 +316,11 @@ impl ControlPlane {
             .map(String::from)
     }
 
-    /// Build a live `RoutingSnapshot` combining AI overlay leases, permanent rules, and profile.
+    /// Build a live `RoutingSnapshot` combining AI overlay leases, per-node policies, permanent rules, and profile.
     pub async fn routing_snapshot(&self) -> RoutingSnapshot {
         let mut st = self.inner.write().await;
         prune_expired_leases(&mut st);
-        let mut ai_overlay = Vec::new();
-        let mut base_rules = Vec::new();
-        for lease in &st.overlay_leases {
-            if lease.actor_id.starts_with("ai:") {
-                ai_overlay.push(lease.rule.clone());
-            } else {
-                base_rules.push(lease.rule.clone());
-            }
-        }
-        for ur in &st.user_rules {
-            if ur.enabled {
-                base_rules.push(ur.to_route_rule());
-            }
-        }
-        base_rules.extend(st.base_rules.clone());
-        base_rules.push(RouteRule {
-            id: "builtin:sensitive_direct".to_string(),
-            expr: crate::routing::RuleExpr::ServicePack("sensitive_direct".to_string()),
-            outbound: "direct".to_string(),
-        });
-        let engine = RoutingEngine::compile_with_overlay(
-            &ai_overlay,
-            &base_rules,
-            &st.profile.selected_outbound,
-        );
+        let engine = build_routing_engine(&st);
         RoutingSnapshot {
             state_version: st.state_version,
             mode: st.profile.mode,

@@ -177,3 +177,16 @@ Every dependency edge is statically enforced in CI by `scripts/check-architectur
   - Default `heal.run` caps profile candidates at `MAX_DEFAULT_HEAL_CANDIDATES = 8` real (non-placeholder) nodes (prioritizing `selected_outbound` and lowest recent RTT) under a bounded `HealRequest::total_budget` (`<= 8s`), preventing UDS client read timeouts on 395+ node subscriptions.
 - **Single-Dispatcher `flxctl` Binary Slimming (`flx-daemon/src/handlers.rs`, `flx-core`)**:
   - Boxing the public `dispatch_rpc_with_runtime` boundary eliminates cross-crate async state-machine duplication between `flx-daemon` and `flx-cli`, while unifying persistence loaders on `serde_json::from_slice` removes duplicate `StrRead` deserializer instantiations.
+
+## 15. Wave 16A Four-Layer Flexible Rules Kernel (`flx-core`, `flx-capture`, `flx-daemon`)
+
+- **Fine-Grained Endpoint & Process+Target Matchers (`flx-core/src/routing/{endpoint,compiled_expr,rules_store,rules_dto}.rs`)**:
+  - Backward-compatibly extends `UserRuleCondition` / `RuleExpr` with `ApiEndpoint { host, port, path_prefix }` (strict canonical host extraction, port `1..=65535`, traversal/backslash/control-char rejection, zero-regex O(n) segment-boundary path prefix matching) and `ProcessAndTarget { process, target_host }` (routing different processes calling the exact same API to different outbounds).
+  - Wires `RouteQuery.port` and `RouteQuery.path` directly through both `rules.test` and live `MixedInbound` (`flx-capture/src/mixed_{route,handlers}.rs`).
+- **Per-Node Exclusive Policies (`NodePolicy`, `flx-core/src/routing/{node_policy,rules_persist}.rs`)**:
+  - Adds `NodePolicy` keyed by `node_name` (`mode_override`: `follow_global | force_global | rule_only`, `allow_only` whitelist preventing background apps from stealing a dedicated node's traffic, and `direct_bypass` exceptions) stored backward-compatibly inside `rules.json` under RSI #09/#12 (`0600`, `O_NOFOLLOW`, validated `.bak`, pre-read OOM guard) so legacy v1 `rules.json` files load losslessly.
+- **Deterministic 4-Layer Decision Chain & Transparent Attribution (`flx-core/src/routing/engine.rs`, `flx-core/src/safety/{node_policy_ops,pins_witness}.rs`)**:
+  - Evaluates traffic strictly in order: **Layer 0** `anti_self_lockout` (unconditional loopback direct + pinned LLM immunity across `NodePolicy`, AI overlay, and `reject` rules with endpoint/process witness checking) → **Layer 1** `node_policy` (`direct_bypass` / `allow_only` / `mode_override` on active node) → **Layer 2** `user_rule` (user drag-ordered `UserRouteRule` + ephemeral leases) → **Layer 3** `global_default` (`builtin:sensitive_direct` → `builtin:china_direct` → global `Rule|Global|Direct` + default outbound).
+  - Returns RSI #06 Serialize-only `matched_layer` (`anti_self_lockout | node_policy | user_rule | global_default`) and `matched_rule_id` in `RouteDecision` and `rules.test`.
+- **Human-Only RPC Extensions (`flx-daemon/src/handlers_wave{11,16}.rs`, `contracts/rpc-contract-vectors.json`)**:
+  - Backward-compatibly extends `rules.list` (`node_policies`), `rules.set` (`toggle`, `reorder`, `set_node_policy`, `delete_node_policy`, `set_node_policies`, `api_endpoint`, `process_and_target`), and `rules.test` (`port`, `path`, `node_name`, `matched_layer`, `matched_rule_id`) while preserving strict Human-only and L-010 `UntrustedExternal` fail-closed guards.

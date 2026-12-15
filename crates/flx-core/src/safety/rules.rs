@@ -3,7 +3,6 @@
 //! persistence (P2-3), and redacted audit logging.
 
 use std::collections::BTreeMap;
-use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 use std::path::PathBuf;
 
 use flx_i18n::{MessageKey, ResponseCode, params};
@@ -11,63 +10,15 @@ use flx_i18n::{MessageKey, ResponseCode, params};
 use crate::config::{LoadRecoveryMeta, OutboundNode, is_reserved_outbound_name};
 use crate::plane::PlaneContext;
 use crate::routing::{
-    CompiledExpr, RouteQuery, RuleExpr, UserRouteRule, UserRuleCondition,
-    load_user_rules_with_recovery, save_user_rules_atomic, validate_rule_outbound_target,
+    MAX_USER_RULES, UserRouteRule, UserRuleCondition, load_rules_document_with_recovery,
+    save_rules_document_atomic, validate_rule_outbound_target,
 };
 use crate::safety::engine::ControlPlane;
 use crate::safety::state::{
     bump_version, persist_human_profile_candidate, preempt_ai_state,
     profile_baseline_for_human_mutation, record_audit_with_context,
 };
-use crate::safety::{Actor, AntiSelfLockoutPins, GuardrailError};
-
-impl AntiSelfLockoutPins {
-    /// Returns `true` if `query` targets `localhost`, `127.0.0.0/8`, or `::1/128` (P1-2).
-    pub fn is_loopback_query(&self, query: &RouteQuery) -> bool {
-        if let Some(ref domain) = query.domain {
-            let norm = domain.trim().trim_matches('.').to_ascii_lowercase();
-            if norm == "localhost" || norm.ends_with(".localhost") {
-                return true;
-            }
-            if let Ok(ip) = norm.parse::<IpAddr>()
-                && self.cidrs.iter().any(|c| c.contains(ip))
-            {
-                return true;
-            }
-        }
-        if let Some(ip) = query.ip
-            && self.cidrs.iter().any(|c| c.contains(ip))
-        {
-            return true;
-        }
-        false
-    }
-
-    /// Return the loopback target if `expr` matches `localhost`, `127.0.0.0/8`, or `::1/128`.
-    pub fn conflicts_with_loopback(&self, expr: &RuleExpr) -> Option<String> {
-        let compiled = CompiledExpr::compile(expr);
-        let loopback_v4 = IpAddr::V4(Ipv4Addr::LOCALHOST);
-        let loopback_v6 = IpAddr::V6(Ipv6Addr::LOCALHOST);
-        let mut ips = vec![loopback_v4, loopback_v6];
-        self.collect_overlapping_cidr_ips(expr, &mut ips);
-        if compiled.matches(&RouteQuery::new(Some("localhost".to_string()), None)) {
-            return Some("localhost".to_string());
-        }
-        for ip in ips {
-            let queries = [
-                RouteQuery::new(None, Some(ip)),
-                RouteQuery::new(Some("localhost".to_string()), Some(ip)),
-            ];
-            if queries.iter().any(|q| compiled.matches(q)) {
-                return Some(match ip {
-                    IpAddr::V4(_) => "127.0.0.0/8".to_string(),
-                    IpAddr::V6(_) => "::1/128".to_string(),
-                });
-            }
-        }
-        None
-    }
-}
+use crate::safety::{Actor, GuardrailError};
 
 impl ControlPlane {
     /// Configure an independent persistence path (e.g. `rules.json`) and load any saved rules.
@@ -77,18 +28,20 @@ impl ControlPlane {
             .map(|(count, _)| count)
     }
 
-    /// Configure `rules.json` path, load with RSI #09 `.bak` recovery & sanitization, and report metadata.
+    /// Configure `rules.json` path, load rules & per-node policies with RSI #09 `.bak` recovery.
     pub async fn set_rules_path_with_recovery(
         &self,
         path: PathBuf,
     ) -> Result<(usize, LoadRecoveryMeta), GuardrailError> {
-        let (loaded, meta) = load_user_rules_with_recovery(&path)
+        let (doc, meta) = load_rules_document_with_recovery(&path)
             .map_err(|e| GuardrailError::invalid_argument("rules_path", &e.to_string()))?;
-        let count = loaded.len();
+        let count = doc.rules.len();
+        let has_data = !doc.rules.is_empty() || !doc.node_policies.is_empty();
         let mut st = self.inner.write().await;
         st.rules_path = Some(path);
-        if !loaded.is_empty() {
-            st.user_rules = loaded;
+        if has_data {
+            st.user_rules = doc.rules;
+            st.node_policies = doc.node_policies;
             bump_version(&mut st);
         }
         Ok((count, meta))
@@ -214,11 +167,17 @@ impl ControlPlane {
         if let Some(existing) = next_rules.iter_mut().find(|r| r.id == rule_id) {
             *existing = rule.clone();
         } else {
+            if next_rules.len() >= MAX_USER_RULES {
+                return Err(GuardrailError::invalid_argument(
+                    "rules",
+                    &format!("rule limit ({MAX_USER_RULES}) reached"),
+                ));
+            }
             next_rules.push(rule.clone());
         }
 
         let persisted = if let Some(ref path) = st.rules_path {
-            save_user_rules_atomic(path, &next_rules)
+            save_rules_document_atomic(path, &next_rules, &st.node_policies)
                 .map_err(|e| GuardrailError::invalid_argument("rules_path", &e.to_string()))?;
             true
         } else {
@@ -311,7 +270,7 @@ impl ControlPlane {
             return Err(GuardrailError::not_found(trimmed));
         }
         let persisted = if let Some(ref path) = st.rules_path {
-            save_user_rules_atomic(path, &next_rules)
+            save_rules_document_atomic(path, &next_rules, &st.node_policies)
                 .map_err(|e| GuardrailError::invalid_argument("rules_path", &e.to_string()))?;
             true
         } else {

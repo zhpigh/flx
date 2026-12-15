@@ -157,6 +157,31 @@
         "failed",
         "cancelled"
       ]
+    },
+    "MatchedLayer": {
+      "canonical_wire": [
+        "anti_self_lockout",
+        "node_policy",
+        "user_rule",
+        "global_default"
+      ]
+    },
+    "NodePolicyMode": {
+      "canonical_wire": [
+        "follow_global",
+        "force_global",
+        "rule_only"
+      ]
+    },
+    "UserRuleConditionType": {
+      "canonical_wire": [
+        "service_pack",
+        "app_process",
+        "domain_suffix",
+        "ip_cidr",
+        "api_endpoint",
+        "process_and_target"
+      ]
     }
   },
   "rpc_methods": {
@@ -634,6 +659,7 @@
       "required_fact_keys": [
         "state_version",
         "rules",
+        "node_policies",
         "service_packs",
         "region_groups"
       ]
@@ -659,7 +685,69 @@
         "rule",
         "rules_count",
         "persisted",
-        "rules"
+        "rules",
+        "node_policies"
+      ],
+      "api_endpoint_request_params": {
+        "action": "upsert",
+        "id": "rule-contract-api-endpoint",
+        "condition": {
+          "type": "api_endpoint",
+          "host": "api.example.com",
+          "port": 8443,
+          "path_prefix": "/v1/chat"
+        },
+        "outbound": "auto:US",
+        "actor_kind": "human",
+        "actor_id": "contract-test",
+        "trust": "trusted_user"
+      },
+      "process_and_target_request_params": {
+        "action": "upsert",
+        "id": "rule-contract-proc-target",
+        "condition": {
+          "type": "process_and_target",
+          "process": "Cursor",
+          "target_host": "api.example.com"
+        },
+        "outbound": "auto:JP",
+        "actor_kind": "human",
+        "actor_id": "contract-test",
+        "trust": "trusted_user"
+      },
+      "node_policy_request_params": {
+        "action": "set_node_policy",
+        "node_name": "JP-Tokyo-01",
+        "node_policy": {
+          "mode_override": "follow_global",
+          "allow_only": [
+            {
+              "type": "api_endpoint",
+              "host": "api.example.com",
+              "port": 443,
+              "path_prefix": "/v1"
+            }
+          ],
+          "direct_bypass": [
+            {
+              "type": "domain_suffix",
+              "domain": "direct.example.org"
+            }
+          ]
+        },
+        "actor_kind": "human",
+        "actor_id": "contract-test",
+        "trust": "trusted_user"
+      },
+      "node_policy_required_fact_keys": [
+        "state_version",
+        "action",
+        "node_name",
+        "node_policy",
+        "rules_count",
+        "persisted",
+        "rules",
+        "node_policies"
       ],
       "ai_rejection_params": {
         "action": "upsert",
@@ -696,7 +784,11 @@
         "state_version",
         "input_target",
         "canonical_host",
+        "port",
+        "path",
         "mode",
+        "matched_layer",
+        "matched_rule_id",
         "matched_rule",
         "target_policy",
         "resolved_outbound",
