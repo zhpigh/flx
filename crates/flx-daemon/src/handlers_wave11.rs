@@ -10,12 +10,13 @@ use flx_core::{
     GuardrailError, RouteQuery, UntrustedConditionDto, extract_canonical_host,
     list_region_groups_adaptive, list_service_pack_summaries, resolve_policy_target_adaptive,
 };
-use flx_i18n::{LocaleCatalog, MessageKey, ResponseEnvelope, params};
+use flx_i18n::{LocaleCatalog, ResponseEnvelope};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use crate::handlers::{err_env, ok_env, parse_actor};
+use crate::handlers::{err_env, parse_actor};
 use crate::handlers_ops::parse_plane_context;
+use crate::handlers_util::ok_connected;
 use crate::runtime::DaemonRuntime;
 
 #[derive(Debug, Deserialize)]
@@ -65,18 +66,17 @@ pub(crate) async fn handle_rules_list(
     let region_groups =
         list_region_groups_adaptive(&nodes, &latency_cache, &failed_nodes, &rt.adaptive_scorer);
 
-    ok_env(
+    ok_connected(
         catalog,
         locale_pref,
         "rules.list",
+        status.state_version,
         json!({
             "state_version": status.state_version,
             "rules": rules,
             "service_packs": service_packs,
             "region_groups": region_groups,
         }),
-        MessageKey::StatusConnected,
-        params(&[("version", &status.state_version.to_string())]),
     )
 }
 
@@ -177,10 +177,11 @@ pub(crate) async fn handle_rules_set(
                         .into_iter()
                         .map(|r| r.to_view())
                         .collect();
-                    ok_env(
+                    ok_connected(
                         catalog,
                         locale_pref,
                         "rules.set",
+                        state_version,
                         json!({
                             "state_version": state_version,
                             "action": "upsert",
@@ -190,8 +191,6 @@ pub(crate) async fn handle_rules_set(
                             "persisted": persisted,
                             "rules": rules,
                         }),
-                        MessageKey::StatusConnected,
-                        params(&[("version", &state_version.to_string())]),
                     )
                 }
                 Err(err) => err_env(catalog, locale_pref, "rules.set", err),
@@ -219,10 +218,11 @@ pub(crate) async fn handle_rules_set(
                         .into_iter()
                         .map(|r| r.to_view())
                         .collect();
-                    ok_env(
+                    ok_connected(
                         catalog,
                         locale_pref,
                         "rules.set",
+                        state_version,
                         json!({
                             "state_version": state_version,
                             "action": "delete",
@@ -231,8 +231,6 @@ pub(crate) async fn handle_rules_set(
                             "persisted": persisted,
                             "rules": rules,
                         }),
-                        MessageKey::StatusConnected,
-                        params(&[("version", &state_version.to_string())]),
                     )
                 }
                 Err(err) => err_env(catalog, locale_pref, "rules.set", err),
@@ -300,10 +298,11 @@ pub(crate) async fn handle_rules_test(
         &rt.adaptive_scorer,
     );
 
-    ok_env(
+    ok_connected(
         catalog,
         locale_pref,
         "rules.test",
+        snap.state_version,
         json!({
             "state_version": snap.state_version,
             "input_target": dto.target,
@@ -318,8 +317,6 @@ pub(crate) async fn handle_rules_test(
             "fail_closed_reason": selection.fail_closed_reason,
             "fallback_candidates": selection.fallback_candidates,
         }),
-        MessageKey::StatusConnected,
-        params(&[("version", &snap.state_version.to_string())]),
     )
 }
 

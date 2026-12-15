@@ -6,13 +6,17 @@
 
 use std::collections::HashSet;
 
-use flx_core::GuardrailError;
-use flx_i18n::{LocaleCatalog, MessageKey, ResponseEnvelope, params};
+use flx_core::{
+    GuardrailError, OutboundProtocol, is_hard_info_placeholder_node, is_info_placeholder_node,
+    is_reserved_outbound_name,
+};
+use flx_i18n::{LocaleCatalog, ResponseEnvelope};
 use flx_proto::BootstrapResolver;
 use serde_json::{Value, json};
 
-use crate::handlers::{err_env, ok_env, parse_actor};
+use crate::handlers::{err_env, parse_actor};
 use crate::handlers_ops::parse_plane_context;
+use crate::handlers_util::ok_connected;
 use crate::latency::probe_nodes_latency_with_resolver;
 use crate::runtime::DaemonRuntime;
 
@@ -49,10 +53,11 @@ pub(crate) async fn handle_nodes_remove(
             rt.latency_cache.write().await.remove(name.trim());
             rt.failed_nodes.write().await.remove(name.trim());
             rt.adaptive_scorer.remove_node(name.trim());
-            ok_env(
+            ok_connected(
                 catalog,
                 locale_pref,
                 "nodes.remove",
+                state_version,
                 json!({
                     "state_version": state_version,
                     "removed": true,
@@ -60,8 +65,6 @@ pub(crate) async fn handle_nodes_remove(
                     "selected_outbound": selected_outbound,
                     "fell_back_to_direct": fell_back_to_direct,
                 }),
-                MessageKey::StatusConnected,
-                params(&[("version", &state_version.to_string())]),
             )
         }
         Err(err) => err_env(catalog, locale_pref, "nodes.remove", err),
@@ -111,12 +114,42 @@ pub(crate) async fn handle_nodes_test_latency(
     };
 
     let all_nodes = rt.cp.list_nodes().await;
+    let info_node_names: HashSet<String> = all_nodes
+        .iter()
+        .filter(|n| is_info_placeholder_node(n))
+        .map(|n| n.name.clone())
+        .collect();
+    let hard_info_names: HashSet<String> = all_nodes
+        .iter()
+        .filter(|n| is_hard_info_placeholder_node(n))
+        .map(|n| n.name.clone())
+        .collect();
+    let has_real_proxy = all_nodes.iter().any(|n| {
+        !matches!(
+            n.protocol,
+            OutboundProtocol::Direct | OutboundProtocol::Reject
+        ) && !is_reserved_outbound_name(&n.name)
+            && !is_info_placeholder_node(n)
+    });
+    let mut skipped_info_count = 0usize;
     let targets: Vec<_> = match filter {
         Some(ref set) => all_nodes
             .into_iter()
             .filter(|n| set.contains(&n.name))
             .collect(),
-        None => all_nodes,
+        None => all_nodes
+            .into_iter()
+            .filter(|n| {
+                let skip = hard_info_names.contains(&n.name)
+                    || (has_real_proxy && info_node_names.contains(&n.name));
+                if skip {
+                    skipped_info_count += 1;
+                    false
+                } else {
+                    true
+                }
+            })
+            .collect(),
     };
 
     let results =
@@ -126,6 +159,12 @@ pub(crate) async fn handle_nodes_test_latency(
         let mut cache = rt.latency_cache.write().await;
         let mut failed = rt.failed_nodes.write().await;
         for r in &results {
+            if hard_info_names.contains(&r.name)
+                || (has_real_proxy && info_node_names.contains(&r.name))
+            {
+                cache.remove(&r.name);
+                continue;
+            }
             if let Some(rtt) = r.rtt_ms {
                 cache.insert(r.name.clone(), rtt);
                 failed.remove(&r.name);
@@ -139,21 +178,33 @@ pub(crate) async fn handle_nodes_test_latency(
     }
     let _ = rt.reconcile_mixed_routing().await;
 
+    let recommended_outbound = results
+        .iter()
+        .filter(|r| {
+            r.reachable
+                && r.rtt_ms.is_some()
+                && !is_reserved_outbound_name(&r.name)
+                && !info_node_names.contains(&r.name)
+        })
+        .min_by_key(|r| r.rtt_ms.unwrap_or(u64::MAX))
+        .map(|r| r.name.clone());
+
     let tested_count = results.len();
     let reachable_count = results.iter().filter(|r| r.reachable).count();
     let ver = rt.cp.status().await.state_version;
-    ok_env(
+    ok_connected(
         catalog,
         locale_pref,
         "nodes.test_latency",
+        ver,
         json!({
             "state_version": ver,
             "results": results,
             "tested_count": tested_count,
             "reachable_count": reachable_count,
+            "skipped_info_count": skipped_info_count,
+            "recommended_outbound": recommended_outbound,
         }),
-        MessageKey::StatusConnected,
-        params(&[("version", &ver.to_string())]),
     )
 }
 
@@ -238,10 +289,11 @@ pub(crate) async fn handle_sysproxy_apply(
         .record_audited_mutation(&actor, "sysproxy_apply", reason, detail, &ctx)
         .await
     {
-        Ok(state_version) => ok_env(
+        Ok(state_version) => ok_connected(
             catalog,
             locale_pref,
             "sysproxy.apply",
+            state_version,
             json!({
                 "state_version": state_version,
                 "sysproxy_enabled": outcome.enabled,
@@ -250,8 +302,6 @@ pub(crate) async fn handle_sysproxy_apply(
                 "snapshot_exists": outcome.snapshot_exists,
                 "dry_run": outcome.dry_run,
             }),
-            MessageKey::StatusConnected,
-            params(&[("version", &state_version.to_string())]),
         ),
         Err(err) => err_env(catalog, locale_pref, "sysproxy.apply", err),
     }
@@ -264,10 +314,11 @@ pub(crate) async fn handle_traffic_stats(
 ) -> ResponseEnvelope {
     let ver = rt.cp.status().await.state_version;
     let stats = rt.traffic_stats().await;
-    ok_env(
+    ok_connected(
         catalog,
         locale_pref,
         "traffic.stats",
+        ver,
         json!({
             "state_version": ver,
             "up_bps": stats.up_bps,
@@ -276,8 +327,6 @@ pub(crate) async fn handle_traffic_stats(
             "total_down_bytes": stats.total_down_bytes,
             "active_connections": stats.active_connections,
         }),
-        MessageKey::StatusConnected,
-        params(&[("version", &ver.to_string())]),
     )
 }
 
@@ -289,12 +338,11 @@ pub(crate) async fn handle_connections_list(
     let ver = rt.cp.status().await.state_version;
     let connections = rt.list_connections().await;
     let active_connections = connections.iter().filter(|c| c.active).count();
-    ok_env(
+    ok_connected(
         catalog,
         locale_pref,
         "connections.list",
+        ver,
         json!({ "state_version": ver, "active_connections": active_connections, "connections": connections }),
-        MessageKey::StatusConnected,
-        params(&[("version", &ver.to_string())]),
     )
 }

@@ -1,11 +1,15 @@
 use std::collections::BTreeMap;
 
 use flx_core::{
-    Actor, ChangeOutcome, ClientPlane, GuardrailError, PlaneContext, QosClass, TrustLevel,
+    Actor, ChangeOutcome, ClientPlane, ControlPlane, GuardrailError, PlaneContext, QosClass,
+    TrustLevel,
 };
 use flx_i18n::{EnvelopeInput, LocaleCatalog, MessageKey, ResponseCode, ResponseEnvelope, params};
 use serde_json::{Value, json};
 
+use crate::runtime::DaemonRuntime;
+
+#[inline(never)]
 pub(crate) fn outcome_to_envelope(
     catalog: &LocaleCatalog,
     locale_pref: &str,
@@ -65,6 +69,7 @@ pub(crate) fn outcome_to_envelope(
     }
 }
 
+#[inline(never)]
 pub(crate) fn parse_actor(p: &Value) -> Actor {
     let kind = p
         .get("actor_kind")
@@ -84,6 +89,7 @@ pub(crate) fn parse_actor(p: &Value) -> Actor {
 /// Fail-closed parser for optional five-plane metadata (`client_plane`, `qos_class`, `trust`).
 /// Any non-string type (number/bool/object/array) or unknown variant is strictly rejected with
 /// `InvalidArgument` — NEVER silently downgraded to `TrustedUser`.
+#[inline(never)]
 pub(crate) fn parse_plane_context(p: &Value) -> Result<PlaneContext, GuardrailError> {
     let client_plane = match p.get("client_plane") {
         None | Some(Value::Null) => ClientPlane::User,
@@ -124,6 +130,7 @@ pub(crate) fn parse_plane_context(p: &Value) -> Result<PlaneContext, GuardrailEr
     Ok(PlaneContext::new(client_plane, qos_class, trust))
 }
 
+#[inline(never)]
 pub(crate) fn ok_env(
     catalog: &LocaleCatalog,
     locale_pref: &str,
@@ -150,6 +157,26 @@ pub(crate) fn ok_env(
     )
 }
 
+#[inline(never)]
+pub(crate) fn ok_connected(
+    catalog: &LocaleCatalog,
+    locale_pref: &str,
+    step_id: &str,
+    state_version: u64,
+    facts: Value,
+) -> ResponseEnvelope {
+    ok_env(
+        catalog,
+        locale_pref,
+        step_id,
+        facts,
+        MessageKey::StatusConnected,
+        params(&[("version", &state_version.to_string())]),
+    )
+}
+
+#[cold]
+#[inline(never)]
 pub(crate) fn err_env(
     catalog: &LocaleCatalog,
     locale_pref: &str,
@@ -171,5 +198,75 @@ pub(crate) fn err_env(
             next_action_params: BTreeMap::new(),
             diagnostic: err.diagnostic,
         },
+    )
+}
+
+pub(crate) async fn handle_nodes_list(
+    rt: &DaemonRuntime,
+    catalog: &LocaleCatalog,
+    locale_pref: &str,
+    state_version: u64,
+) -> ResponseEnvelope {
+    let mut nodes = rt.cp.list_nodes().await;
+    let cache = rt.latency_cache.read().await;
+    for node in &mut nodes {
+        node.last_rtt_ms = cache.get(&node.name).copied();
+    }
+    // P1-3: Never emit plaintext proxy credentials (password/uuid/token/key) over RPC or MCP.
+    let redacted: Vec<_> = nodes.iter().map(|n| n.to_redacted_view()).collect();
+    ok_connected(
+        catalog,
+        locale_pref,
+        "nodes.list",
+        state_version,
+        json!({ "state_version": state_version, "nodes": redacted }),
+    )
+}
+
+pub(crate) async fn handle_lease_list(
+    cp: &ControlPlane,
+    catalog: &LocaleCatalog,
+    locale_pref: &str,
+    state_version: u64,
+) -> ResponseEnvelope {
+    let leases = cp.list_leases().await;
+    ok_connected(
+        catalog,
+        locale_pref,
+        "lease.list",
+        state_version,
+        json!({ "state_version": state_version, "leases": leases }),
+    )
+}
+
+pub(crate) async fn handle_isolated_proxy_list(
+    cp: &ControlPlane,
+    catalog: &LocaleCatalog,
+    locale_pref: &str,
+    state_version: u64,
+) -> ResponseEnvelope {
+    let proxies = cp.list_isolated_proxies().await;
+    ok_connected(
+        catalog,
+        locale_pref,
+        "isolated_proxy.list",
+        state_version,
+        json!({ "state_version": state_version, "proxies": proxies }),
+    )
+}
+
+pub(crate) async fn handle_audit_list(
+    cp: &ControlPlane,
+    catalog: &LocaleCatalog,
+    locale_pref: &str,
+    state_version: u64,
+) -> ResponseEnvelope {
+    let audit = cp.audit_log().await;
+    ok_connected(
+        catalog,
+        locale_pref,
+        "audit.list",
+        state_version,
+        json!({ "state_version": state_version, "entries": audit }),
     )
 }

@@ -18,6 +18,7 @@ use serde_json::{Value, json};
 
 use crate::handlers::{err_env, ok_env, parse_actor};
 use crate::handlers_ops::parse_plane_context;
+use crate::handlers_util::ok_connected;
 use crate::runtime::DaemonRuntime;
 use crate::sub_fetch::{fetch_subscription_body, validate_sub_url};
 use crate::sub_parse::parse_subscription_body;
@@ -243,17 +244,16 @@ pub(crate) async fn handle_sub_list(
         .map(SubscriptionMeta::to_view)
         .collect();
     let count = views.len();
-    ok_env(
+    ok_connected(
         catalog,
         locale_pref,
         "sub.list",
+        state_version,
         json!({
             "state_version": state_version,
             "count": count,
             "subscriptions": views,
         }),
-        MessageKey::StatusConnected,
-        params(&[("version", &state_version.to_string())]),
     )
 }
 

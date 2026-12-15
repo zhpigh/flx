@@ -2,6 +2,7 @@ pub mod engine;
 pub mod ops;
 pub mod rules;
 pub(crate) mod state;
+pub mod sub_ops;
 pub mod taint;
 pub mod taint_guards;
 pub mod tx;
@@ -56,6 +57,8 @@ pub struct GuardrailError {
 }
 
 impl GuardrailError {
+    #[cold]
+    #[inline(never)]
     pub fn pinned(target: &str) -> Self {
         Self {
             code: ResponseCode::PinnedByAntiSelfLockout,
@@ -67,28 +70,8 @@ impl GuardrailError {
         }
     }
 
-    pub fn not_found(resource: &str) -> Self {
-        Self {
-            code: ResponseCode::NotFound,
-            message_key: MessageKey::ErrNotFound,
-            params: params(&[("resource", resource)]),
-            next_action_key: Some(MessageKey::NextVerifyInputs),
-            retryable: false,
-            diagnostic: None,
-        }
-    }
-
-    pub fn conflict(detail: &str) -> Self {
-        Self {
-            code: ResponseCode::Conflict,
-            message_key: MessageKey::ErrConflict,
-            params: params(&[("detail", detail)]),
-            next_action_key: Some(MessageKey::NextInspectAudit),
-            retryable: true,
-            diagnostic: Some(redact_sensitive(detail)),
-        }
-    }
-
+    #[cold]
+    #[inline(never)]
     pub fn invalid_argument(field: &str, detail: &str) -> Self {
         Self {
             code: ResponseCode::InvalidArgument,
@@ -97,54 +80,6 @@ impl GuardrailError {
             next_action_key: Some(MessageKey::NextVerifyInputs),
             retryable: false,
             diagnostic: Some(redact_sensitive(detail)),
-        }
-    }
-
-    pub fn invalid_theme(value: &str) -> Self {
-        Self {
-            code: ResponseCode::InvalidArgument,
-            message_key: MessageKey::ErrInvalidTheme,
-            params: params(&[("value", value)]),
-            next_action_key: Some(MessageKey::NextVerifyInputs),
-            retryable: false,
-            diagnostic: None,
-        }
-    }
-
-    pub fn invalid_locale(value: &str) -> Self {
-        Self {
-            code: ResponseCode::InvalidArgument,
-            message_key: MessageKey::ErrInvalidLocale,
-            params: params(&[("value", value)]),
-            next_action_key: Some(MessageKey::NextVerifyInputs),
-            retryable: false,
-            diagnostic: None,
-        }
-    }
-
-    pub fn tainted(action: &str, detail: &str) -> Self {
-        Self {
-            code: ResponseCode::Unauthorized,
-            message_key: MessageKey::ErrUnauthorized,
-            params: BTreeMap::new(),
-            next_action_key: Some(MessageKey::NextUseIsolatedProxy),
-            retryable: false,
-            diagnostic: Some(redact_sensitive(&format!(
-                "untrusted_external taint guard blocked {action}: {detail}"
-            ))),
-        }
-    }
-
-    pub fn unauthorized(action: &str, detail: &str) -> Self {
-        Self {
-            code: ResponseCode::Unauthorized,
-            message_key: MessageKey::ErrUnauthorized,
-            params: BTreeMap::new(),
-            next_action_key: Some(MessageKey::NextCheckToken),
-            retryable: false,
-            diagnostic: Some(redact_sensitive(&format!(
-                "unauthorized action {action}: {detail}"
-            ))),
         }
     }
 }

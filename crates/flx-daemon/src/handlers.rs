@@ -1,4 +1,6 @@
 use std::collections::BTreeMap;
+use std::future::Future;
+use std::pin::Pin;
 
 use flx_core::{ControlPlane, GuardrailError};
 use flx_i18n::{EnvelopeInput, LocaleCatalog, MessageKey, ResponseCode, ResponseEnvelope, params};
@@ -12,10 +14,14 @@ use crate::handlers_ops::{
 };
 use crate::handlers_pair::{handle_pair_create, handle_pair_inspect};
 use crate::handlers_sub::{handle_sub_fetch, handle_sub_list, handle_sub_refresh};
+use crate::handlers_sub_remove::handle_sub_remove;
 use crate::handlers_transfer::{
     handle_transfer_offer, handle_transfer_resume, handle_transfer_status,
 };
-pub(crate) use crate::handlers_util::{err_env, ok_env, outcome_to_envelope, parse_actor};
+pub(crate) use crate::handlers_util::{
+    err_env, handle_audit_list, handle_isolated_proxy_list, handle_lease_list, handle_nodes_list,
+    ok_env, outcome_to_envelope, parse_actor,
+};
 use crate::handlers_wave2::{
     handle_ewma_probe, handle_ewma_status, handle_inbound_status, handle_killswitch_set,
     handle_killswitch_status, handle_protocols_list, handle_scene_evaluate, handle_scene_status,
@@ -38,147 +44,46 @@ use crate::protocol::RpcRequest;
 use crate::runtime::DaemonRuntime;
 
 /// Dispatch a verified JSON-RPC 2.0 request to a standalone `ControlPlane`.
-pub async fn dispatch_rpc(cp: &ControlPlane, req: &RpcRequest) -> ResponseEnvelope {
-    let rt = DaemonRuntime::new(cp.clone());
-    dispatch_rpc_with_runtime(&rt, req).await
+pub fn dispatch_rpc<'a>(
+    cp: &'a ControlPlane,
+    req: &'a RpcRequest,
+) -> Pin<Box<dyn Future<Output = ResponseEnvelope> + Send + 'a>> {
+    Box::pin(async move {
+        let rt = DaemonRuntime::new(cp.clone());
+        dispatch_rpc_with_runtime_inner(&rt, req).await
+    })
 }
 
 /// Dispatch a verified JSON-RPC 2.0 request against a live `DaemonRuntime`.
-pub async fn dispatch_rpc_with_runtime(rt: &DaemonRuntime, req: &RpcRequest) -> ResponseEnvelope {
-    let cp = &rt.cp;
-    let status_snapshot = cp.status().await;
+/// Returns a boxed future so downstream crates (`flx-cli`, `flx-ffi`) share a single
+/// monomorphized dispatcher instead of duplicating the entire RPC state machine.
+pub fn dispatch_rpc_with_runtime<'a>(
+    rt: &'a DaemonRuntime,
+    req: &'a RpcRequest,
+) -> Pin<Box<dyn Future<Output = ResponseEnvelope> + Send + 'a>> {
+    Box::pin(dispatch_rpc_with_runtime_inner(rt, req))
+}
+
+type BoxRpcFuture<'a> = Pin<Box<dyn Future<Output = ResponseEnvelope> + Send + 'a>>;
+
+#[inline(never)]
+async fn dispatch_rpc_with_runtime_inner(rt: &DaemonRuntime, req: &RpcRequest) -> ResponseEnvelope {
+    let status_snapshot = rt.cp.status().await;
     let locale_pref = req
         .locale
         .as_deref()
         .unwrap_or(&status_snapshot.locale)
         .to_string();
-    let catalog = cp.catalog().await;
+    let catalog = rt.cp.catalog().await;
 
-    let response = match req.method.as_str() {
-        "status" => handle_status(rt, &catalog, &locale_pref).await,
-        "nodes.list" => {
-            let mut nodes = cp.list_nodes().await;
-            let cache = rt.latency_cache.read().await;
-            for node in &mut nodes {
-                node.last_rtt_ms = cache.get(&node.name).copied();
-            }
-            // P1-3: Never emit plaintext proxy credentials (password/uuid/token/key) over RPC or MCP.
-            let redacted: Vec<_> = nodes.iter().map(|n| n.to_redacted_view()).collect();
-            ok_env(
-                &catalog,
-                &locale_pref,
-                "nodes.list",
-                json!({ "state_version": status_snapshot.state_version, "nodes": redacted }),
-                MessageKey::StatusConnected,
-                params(&[("version", &status_snapshot.state_version.to_string())]),
-            )
-        }
-        "nodes.import" => handle_nodes_import(cp, &catalog, &locale_pref, &req.params).await,
-        "nodes.remove" => handle_nodes_remove(rt, &catalog, &locale_pref, &req.params).await,
-        "nodes.test_latency" => {
-            handle_nodes_test_latency(rt, &catalog, &locale_pref, &req.params).await
-        }
-        "sub.fetch" => handle_sub_fetch(rt, &catalog, &locale_pref, &req.params).await,
-        "sub.list" => handle_sub_list(rt, &catalog, &locale_pref, &req.params).await,
-        "sub.refresh" => handle_sub_refresh(rt, &catalog, &locale_pref, &req.params).await,
-        "diagnose" => handle_diagnose(cp, &catalog, &locale_pref, &req.params).await,
-        "mode.set" => handle_mode_set(cp, &catalog, &locale_pref, &req.params).await,
-        "node.select" => handle_node_select(cp, &catalog, &locale_pref, &req.params).await,
-        "tx.confirm" => handle_tx_confirm(cp, &catalog, &locale_pref, &req.params).await,
-        "rollback" => handle_rollback(cp, &catalog, &locale_pref, &req.params).await,
-        "lease.add" => handle_lease_add(cp, &catalog, &locale_pref, &req.params).await,
-        "lease.list" => {
-            let leases = cp.list_leases().await;
-            ok_env(
-                &catalog,
-                &locale_pref,
-                "lease.list",
-                json!({ "state_version": status_snapshot.state_version, "leases": leases }),
-                MessageKey::StatusConnected,
-                params(&[("version", &status_snapshot.state_version.to_string())]),
-            )
-        }
-        "lease.revoke" => handle_lease_revoke(cp, &catalog, &locale_pref, &req.params).await,
-        "human.preempt" => handle_human_preempt(rt, &catalog, &locale_pref, &req.params).await,
-        "isolated_proxy.create" => {
-            handle_isolated_proxy_create(cp, &catalog, &locale_pref, &req.params).await
-        }
-        "isolated_proxy.list" => {
-            let proxies = cp.list_isolated_proxies().await;
-            ok_env(
-                &catalog,
-                &locale_pref,
-                "isolated_proxy.list",
-                json!({ "state_version": status_snapshot.state_version, "proxies": proxies }),
-                MessageKey::StatusConnected,
-                params(&[("version", &status_snapshot.state_version.to_string())]),
-            )
-        }
-        "isolated_proxy.revoke" => {
-            handle_isolated_proxy_revoke(cp, &catalog, &locale_pref, &req.params).await
-        }
-        "preferences.set" => handle_preferences_set(cp, &catalog, &locale_pref, &req.params).await,
-        "audit.list" => {
-            let audit = cp.audit_log().await;
-            ok_env(
-                &catalog,
-                &locale_pref,
-                "audit.list",
-                json!({ "state_version": status_snapshot.state_version, "entries": audit }),
-                MessageKey::StatusConnected,
-                params(&[("version", &status_snapshot.state_version.to_string())]),
-            )
-        }
-        "protocols.list" => handle_protocols_list(rt, &catalog, &locale_pref).await,
-        "ewma.status" => handle_ewma_status(rt, &catalog, &locale_pref).await,
-        "ewma.probe" => handle_ewma_probe(rt, &catalog, &locale_pref, &req.params).await,
-        "inbound.status" => handle_inbound_status(rt, &catalog, &locale_pref).await,
-        "killswitch.status" => handle_killswitch_status(rt, &catalog, &locale_pref).await,
-        "killswitch.set" => handle_killswitch_set(rt, &catalog, &locale_pref, &req.params).await,
-        "scene.status" => handle_scene_status(rt, &catalog, &locale_pref).await,
-        "scene.evaluate" => handle_scene_evaluate(rt, &catalog, &locale_pref, &req.params).await,
-        "heal.run" => handle_heal_run(rt, &catalog, &locale_pref, &req.params).await,
-        "mesh.status" => handle_mesh_status(rt, &catalog, &locale_pref).await,
-        "mesh.peers" => handle_mesh_peers(rt, &catalog, &locale_pref).await,
-        "mesh.expose" => handle_mesh_expose(rt, &catalog, &locale_pref, &req.params).await,
-        "intent.connect" => handle_intent_connect(rt, &catalog, &locale_pref, &req.params).await,
-        "sysproxy.status" => handle_sysproxy_status(rt, &catalog, &locale_pref).await,
-        "sysproxy.apply" => handle_sysproxy_apply(rt, &catalog, &locale_pref, &req.params).await,
-        "sysproxy.restore" => {
-            handle_sysproxy_restore(rt, &catalog, &locale_pref, &req.params).await
-        }
-        "traffic.stats" => handle_traffic_stats(rt, &catalog, &locale_pref).await,
-        "connections.list" => handle_connections_list(rt, &catalog, &locale_pref).await,
-        "liquid.status" => handle_liquid_status(rt, &catalog, &locale_pref).await,
-        "liquid.route" => handle_liquid_route(rt, &catalog, &locale_pref, &req.params).await,
-        "liquid.policy" => handle_liquid_policy(rt, &catalog, &locale_pref, &req.params).await,
-        "pair.create" => handle_pair_create(rt, &catalog, &locale_pref, &req.params).await,
-        "pair.inspect" => handle_pair_inspect(rt, &catalog, &locale_pref, &req.params).await,
-        "rules.list" => handle_rules_list(rt, &catalog, &locale_pref).await,
-        "rules.set" => handle_rules_set(rt, &catalog, &locale_pref, &req.params).await,
-        "rules.test" => handle_rules_test(rt, &catalog, &locale_pref, &req.params).await,
-        "network.recover" | "heal.network_changed" => {
-            handle_network_recover(rt, &catalog, &locale_pref, &req.params).await
-        }
-        "dns.resolve" => handle_dns_resolve(rt, &catalog, &locale_pref, &req.params).await,
-        "dns.stats" => handle_dns_stats(rt, &catalog, &locale_pref, &req.params).await,
-        "privacy.posture" => handle_privacy_posture(rt, &catalog, &locale_pref, &req.params).await,
-        "wifi.guard" | "network.wifi_status" => {
-            handle_wifi_guard(rt, &catalog, &locale_pref, &req.params).await
-        }
-        "transfer.offer" => handle_transfer_offer(rt, &catalog, &locale_pref, &req.params).await,
-        "transfer.resume" => handle_transfer_resume(rt, &catalog, &locale_pref, &req.params).await,
-        "transfer.web_share" => {
-            handle_transfer_web_share(rt, &catalog, &locale_pref, &req.params).await
-        }
-        "transfer.status" => handle_transfer_status(rt, &catalog, &locale_pref, &req.params).await,
-        other => err_env(
-            &catalog,
-            &locale_pref,
-            "rpc.dispatch",
-            GuardrailError::not_found(other),
-        ),
-    };
+    let response = route_rpc(
+        rt,
+        &catalog,
+        &locale_pref,
+        status_snapshot.state_version,
+        req,
+    )
+    .await;
 
     if matches!(
         req.method.as_str(),
@@ -193,6 +98,7 @@ pub async fn dispatch_rpc_with_runtime(rt: &DaemonRuntime, req: &RpcRequest) -> 
             | "nodes.remove"
             | "sub.fetch"
             | "sub.refresh"
+            | "sub.remove"
             | "intent.connect"
             | "rules.set"
             | "wifi.guard"
@@ -202,6 +108,99 @@ pub async fn dispatch_rpc_with_runtime(rt: &DaemonRuntime, req: &RpcRequest) -> 
     }
 
     response
+}
+
+fn route_rpc<'a>(
+    rt: &'a DaemonRuntime,
+    catalog: &'a LocaleCatalog,
+    locale_pref: &'a str,
+    state_version: u64,
+    req: &'a RpcRequest,
+) -> BoxRpcFuture<'a> {
+    let cp = &rt.cp;
+    let p = &req.params;
+    match req.method.as_str() {
+        "status" => Box::pin(handle_status(rt, catalog, locale_pref)),
+        "nodes.list" => Box::pin(handle_nodes_list(rt, catalog, locale_pref, state_version)),
+        "nodes.import" => Box::pin(handle_nodes_import(cp, catalog, locale_pref, p)),
+        "nodes.remove" => Box::pin(handle_nodes_remove(rt, catalog, locale_pref, p)),
+        "nodes.test_latency" => Box::pin(handle_nodes_test_latency(rt, catalog, locale_pref, p)),
+        "sub.fetch" => Box::pin(handle_sub_fetch(rt, catalog, locale_pref, p)),
+        "sub.list" => Box::pin(handle_sub_list(rt, catalog, locale_pref, p)),
+        "sub.refresh" => Box::pin(handle_sub_refresh(rt, catalog, locale_pref, p)),
+        "sub.remove" => Box::pin(handle_sub_remove(rt, catalog, locale_pref, p)),
+        "diagnose" => Box::pin(handle_diagnose(cp, catalog, locale_pref, p)),
+        "mode.set" => Box::pin(handle_mode_set(cp, catalog, locale_pref, p)),
+        "node.select" => Box::pin(handle_node_select(cp, catalog, locale_pref, p)),
+        "tx.confirm" => Box::pin(handle_tx_confirm(cp, catalog, locale_pref, p)),
+        "rollback" => Box::pin(handle_rollback(cp, catalog, locale_pref, p)),
+        "lease.add" => Box::pin(handle_lease_add(cp, catalog, locale_pref, p)),
+        "lease.list" => Box::pin(handle_lease_list(cp, catalog, locale_pref, state_version)),
+        "lease.revoke" => Box::pin(handle_lease_revoke(cp, catalog, locale_pref, p)),
+        "human.preempt" => Box::pin(handle_human_preempt(rt, catalog, locale_pref, p)),
+        "isolated_proxy.create" => {
+            Box::pin(handle_isolated_proxy_create(cp, catalog, locale_pref, p))
+        }
+        "isolated_proxy.list" => Box::pin(handle_isolated_proxy_list(
+            cp,
+            catalog,
+            locale_pref,
+            state_version,
+        )),
+        "isolated_proxy.revoke" => {
+            Box::pin(handle_isolated_proxy_revoke(cp, catalog, locale_pref, p))
+        }
+        "preferences.set" => Box::pin(handle_preferences_set(cp, catalog, locale_pref, p)),
+        "audit.list" => Box::pin(handle_audit_list(cp, catalog, locale_pref, state_version)),
+        "protocols.list" => Box::pin(handle_protocols_list(rt, catalog, locale_pref)),
+        "ewma.status" => Box::pin(handle_ewma_status(rt, catalog, locale_pref)),
+        "ewma.probe" => Box::pin(handle_ewma_probe(rt, catalog, locale_pref, p)),
+        "inbound.status" => Box::pin(handle_inbound_status(rt, catalog, locale_pref)),
+        "killswitch.status" => Box::pin(handle_killswitch_status(rt, catalog, locale_pref)),
+        "killswitch.set" => Box::pin(handle_killswitch_set(rt, catalog, locale_pref, p)),
+        "scene.status" => Box::pin(handle_scene_status(rt, catalog, locale_pref)),
+        "scene.evaluate" => Box::pin(handle_scene_evaluate(rt, catalog, locale_pref, p)),
+        "heal.run" => Box::pin(handle_heal_run(rt, catalog, locale_pref, p)),
+        "mesh.status" => Box::pin(handle_mesh_status(rt, catalog, locale_pref)),
+        "mesh.peers" => Box::pin(handle_mesh_peers(rt, catalog, locale_pref)),
+        "mesh.expose" => Box::pin(handle_mesh_expose(rt, catalog, locale_pref, p)),
+        "intent.connect" => Box::pin(handle_intent_connect(rt, catalog, locale_pref, p)),
+        "sysproxy.status" => Box::pin(handle_sysproxy_status(rt, catalog, locale_pref)),
+        "sysproxy.apply" => Box::pin(handle_sysproxy_apply(rt, catalog, locale_pref, p)),
+        "sysproxy.restore" => Box::pin(handle_sysproxy_restore(rt, catalog, locale_pref, p)),
+        "traffic.stats" => Box::pin(handle_traffic_stats(rt, catalog, locale_pref)),
+        "connections.list" => Box::pin(handle_connections_list(rt, catalog, locale_pref)),
+        "liquid.status" => Box::pin(handle_liquid_status(rt, catalog, locale_pref)),
+        "liquid.route" => Box::pin(handle_liquid_route(rt, catalog, locale_pref, p)),
+        "liquid.policy" => Box::pin(handle_liquid_policy(rt, catalog, locale_pref, p)),
+        "pair.create" => Box::pin(handle_pair_create(rt, catalog, locale_pref, p)),
+        "pair.inspect" => Box::pin(handle_pair_inspect(rt, catalog, locale_pref, p)),
+        "rules.list" => Box::pin(handle_rules_list(rt, catalog, locale_pref)),
+        "rules.set" => Box::pin(handle_rules_set(rt, catalog, locale_pref, p)),
+        "rules.test" => Box::pin(handle_rules_test(rt, catalog, locale_pref, p)),
+        "network.recover" | "heal.network_changed" => {
+            Box::pin(handle_network_recover(rt, catalog, locale_pref, p))
+        }
+        "dns.resolve" => Box::pin(handle_dns_resolve(rt, catalog, locale_pref, p)),
+        "dns.stats" => Box::pin(handle_dns_stats(rt, catalog, locale_pref, p)),
+        "privacy.posture" => Box::pin(handle_privacy_posture(rt, catalog, locale_pref, p)),
+        "wifi.guard" | "network.wifi_status" => {
+            Box::pin(handle_wifi_guard(rt, catalog, locale_pref, p))
+        }
+        "transfer.offer" => Box::pin(handle_transfer_offer(rt, catalog, locale_pref, p)),
+        "transfer.resume" => Box::pin(handle_transfer_resume(rt, catalog, locale_pref, p)),
+        "transfer.web_share" => Box::pin(handle_transfer_web_share(rt, catalog, locale_pref, p)),
+        "transfer.status" => Box::pin(handle_transfer_status(rt, catalog, locale_pref, p)),
+        other => {
+            let env = err_env(
+                catalog,
+                locale_pref,
+                "rpc.dispatch",
+                GuardrailError::not_found(other),
+            );
+            Box::pin(async move { env })
+        }
+    }
 }
 
 async fn handle_tx_confirm(

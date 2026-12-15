@@ -6,6 +6,7 @@ mod handlers_intent;
 mod handlers_ops;
 mod handlers_pair;
 mod handlers_sub;
+mod handlers_sub_remove;
 mod handlers_transfer;
 mod handlers_util;
 mod handlers_wave10;
@@ -40,6 +41,7 @@ pub use latency::{
 pub use protocol::{CapabilityToken, RpcRequest, RpcResponse};
 pub use runtime::DaemonRuntime;
 pub use server::{DaemonConfig, DaemonError, DaemonHandle, start_daemon};
+pub use sub_fetch::resolve_subscription_ips_with_resolver;
 pub use transfer_runtime::{MAX_TRACKED_TRANSFERS, TrackedTransfer, TransferRuntime};
 pub use web_share::{
     DEFAULT_WEB_SHARE_IDLE_SECS, MAX_WEB_SHARE_CONNS, MAX_WEB_SHARE_CONNS_PER_IP,

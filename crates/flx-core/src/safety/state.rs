@@ -138,6 +138,7 @@ pub(crate) fn persist_profile_candidate(
 }
 
 #[allow(clippy::too_many_arguments)]
+#[inline(never)]
 pub(crate) fn record_audit(
     st: &mut ControlPlaneState,
     stage: &str,
@@ -168,6 +169,7 @@ pub(crate) fn record_audit(
 }
 
 #[allow(clippy::too_many_arguments)]
+#[inline(never)]
 pub(crate) fn record_audit_with_context(
     st: &mut ControlPlaneState,
     stage: &str,

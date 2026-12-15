@@ -91,9 +91,7 @@ pub fn load_user_rules_with_recovery(
 
 fn parse_and_sanitize_rules_file(path: &Path) -> Result<(Vec<UserRouteRule>, usize), ConfigError> {
     let raw = read_regular_file_nofollow(path)?;
-    let text = String::from_utf8(raw)
-        .map_err(|e| ConfigError::ParseError(format!("invalid UTF-8 in rules.json: {e}")))?;
-    let mut parsed: PersistedRulesFile = serde_json::from_str(&text)?;
+    let mut parsed: PersistedRulesFile = serde_json::from_slice(&raw)?;
     let sanitized = sanitize_and_filter_user_rules(&mut parsed.rules);
     Ok((parsed.rules, sanitized))
 }

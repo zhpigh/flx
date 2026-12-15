@@ -26,8 +26,10 @@ pub use config::wg_quick::{WgQuickConfig, WgQuickInterface, WgQuickPeer, parse_w
 pub use config::{
     CaptureMode, ConfigError, EffectiveTheme, LoadRecoveryMeta, OutboundNode, OutboundNodeView,
     OutboundProtocol, Profile, RoutingMode, ThemeMode, ThemePreference, backup_path_for,
-    is_reserved_outbound_name, is_sensitive_transport_option_key, load_profile_with_recovery,
-    sanitize_control_text, sanitize_outbound_node, sanitize_profile,
+    filter_routable_proxy_nodes, is_hard_info_placeholder_node, is_info_placeholder_name,
+    is_info_placeholder_node, is_placeholder_server, is_reserved_outbound_name,
+    is_sensitive_transport_option_key, load_profile_with_recovery, sanitize_control_text,
+    sanitize_outbound_node, sanitize_profile, select_safe_fallback_outbound,
     strip_reserved_transport_options, write_atomic_restricted_file,
 };
 pub use diagnose::{DiagnoseOutcome, DiagnoseReport, DiagnoseStep, diagnose_url};
@@ -66,6 +68,7 @@ pub use routing::{
     validate_rule_outbound_target, validate_ssid, validate_trusted_ssids,
 };
 pub use safety::engine::{ChangeOutcome, ControlPlane, RoutingSnapshot};
+pub use safety::sub_ops::GroupNodesRemovalOutcome;
 pub use safety::{
     Actor, AntiSelfLockoutPins, AuditEntry, GuardrailError, PendingTransaction, Snapshot,
     StatusView, TempRuleLease,

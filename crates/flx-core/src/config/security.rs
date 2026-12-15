@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 
 use serde::Serialize;
 
-use crate::config::{OutboundNode, OutboundProtocol, Profile};
+use crate::config::{OutboundNode, OutboundProtocol, Profile, is_info_placeholder_node};
 use crate::host::extract_canonical_host;
 use crate::routing::is_auto_policy_target;
 
@@ -179,6 +179,7 @@ pub struct OutboundNodeView {
     pub group: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub last_rtt_ms: Option<u64>,
+    pub is_info_node: bool,
 }
 
 impl OutboundNode {
@@ -208,6 +209,7 @@ impl OutboundNode {
             transport_options,
             group: self.group.clone(),
             last_rtt_ms: self.last_rtt_ms,
+            is_info_node: is_info_placeholder_node(self),
         }
     }
 }

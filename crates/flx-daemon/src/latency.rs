@@ -37,7 +37,18 @@ pub async fn probe_nodes_latency_with_resolver(
     timeout_ms: u64,
     resolver: Arc<BootstrapResolver>,
 ) -> Vec<NodeLatencyResult> {
-    probe_nodes_inner(targets, timeout_ms, resolver, None).await
+    let sem = Arc::new(Semaphore::new(MAX_LATENCY_CONCURRENCY));
+    prewarm_shared_domains(&targets, &resolver, &sem).await;
+    let timeout = Duration::from_millis(timeout_ms);
+    let mut handles = Vec::with_capacity(targets.len());
+    for node in targets {
+        let permit_sem = Arc::clone(&sem);
+        let node_resolver = Arc::clone(&resolver);
+        handles.push(tokio::spawn(async move {
+            probe_single_node_tcp(node, permit_sem, timeout, node_resolver).await
+        }));
+    }
+    collect_probe_handles(handles).await
 }
 
 /// Probe TCP connect RTT concurrently across `targets` over an explicit `Transport` (used by
@@ -48,30 +59,25 @@ pub async fn probe_nodes_latency_with_transport(
     resolver: Arc<BootstrapResolver>,
     transport: Arc<dyn Transport>,
 ) -> Vec<NodeLatencyResult> {
-    probe_nodes_inner(targets, timeout_ms, resolver, Some(transport)).await
-}
-
-async fn probe_nodes_inner(
-    targets: Vec<OutboundNode>,
-    timeout_ms: u64,
-    resolver: Arc<BootstrapResolver>,
-    transport: Option<Arc<dyn Transport>>,
-) -> Vec<NodeLatencyResult> {
     let sem = Arc::new(Semaphore::new(MAX_LATENCY_CONCURRENCY));
     prewarm_shared_domains(&targets, &resolver, &sem).await;
-
     let timeout = Duration::from_millis(timeout_ms);
     let mut handles = Vec::with_capacity(targets.len());
-
     for node in targets {
         let permit_sem = Arc::clone(&sem);
         let node_resolver = Arc::clone(&resolver);
-        let node_transport = transport.as_ref().map(Arc::clone);
+        let node_transport = Arc::clone(&transport);
         handles.push(tokio::spawn(async move {
-            probe_single_node(node, permit_sem, timeout, node_resolver, node_transport).await
+            probe_single_node_transport(node, permit_sem, timeout, node_resolver, node_transport)
+                .await
         }));
     }
+    collect_probe_handles(handles).await
+}
 
+async fn collect_probe_handles(
+    handles: Vec<tokio::task::JoinHandle<NodeLatencyResult>>,
+) -> Vec<NodeLatencyResult> {
     let mut results = Vec::with_capacity(handles.len());
     for h in handles {
         if let Ok(res) = h.await {
@@ -126,73 +132,31 @@ async fn prewarm_shared_domains(
     }
 }
 
-async fn probe_single_node(
-    node: OutboundNode,
-    permit_sem: Arc<Semaphore>,
-    timeout: Duration,
-    resolver: Arc<BootstrapResolver>,
-    transport: Option<Arc<dyn Transport>>,
-) -> NodeLatencyResult {
+fn short_circuit_builtin(node: &OutboundNode) -> Option<NodeLatencyResult> {
     if node.name == "direct" || node.protocol == OutboundProtocol::Direct {
-        return NodeLatencyResult {
-            name: node.name,
+        return Some(NodeLatencyResult {
+            name: node.name.clone(),
             host: "direct".to_string(),
             port: 0,
             reachable: true,
             rtt_ms: Some(0),
             error: None,
-        };
+        });
     }
     if node.protocol == OutboundProtocol::Reject || node.server.is_empty() || node.port == 0 {
-        return NodeLatencyResult {
-            name: node.name,
-            host: node.server,
+        return Some(NodeLatencyResult {
+            name: node.name.clone(),
+            host: node.server.clone(),
             port: node.port,
             reachable: false,
             rtt_ms: None,
             error: Some("non-dialable outbound".to_string()),
-        };
+        });
     }
+    None
+}
 
-    let _permit = match permit_sem.acquire_owned().await {
-        Ok(p) => p,
-        Err(_) => {
-            return NodeLatencyResult {
-                name: node.name,
-                host: node.server,
-                port: node.port,
-                reachable: false,
-                rtt_ms: None,
-                error: Some("semaphore closed".to_string()),
-            };
-        }
-    };
-
-    let outcome: Result<Duration, String> = match transport {
-        Some(inner) => match resolver
-            .dial_tcp_with_transport(inner, &node.server, node.port, timeout)
-            .await
-        {
-            Ok((stream, _sa, rtt)) => {
-                drop(stream);
-                Ok(rtt)
-            }
-            Err(OutboundError::Io(e)) if e.kind() == ErrorKind::TimedOut => {
-                Err("timeout".to_string())
-            }
-            Err(OutboundError::Io(e)) => Err(e.kind().to_string()),
-            Err(e) => Err(e.to_string()),
-        },
-        None => match resolver.dial_tcp(&node.server, node.port, timeout).await {
-            Ok((stream, _sa, rtt)) => {
-                drop(stream);
-                Ok(rtt)
-            }
-            Err(e) if e.kind() == ErrorKind::TimedOut => Err("timeout".to_string()),
-            Err(e) => Err(e.kind().to_string()),
-        },
-    };
-
+fn outcome_to_result(node: OutboundNode, outcome: Result<Duration, String>) -> NodeLatencyResult {
     match outcome {
         Ok(rtt) => NodeLatencyResult {
             name: node.name,
@@ -211,4 +175,55 @@ async fn probe_single_node(
             error: Some(err_msg),
         },
     }
+}
+
+async fn probe_single_node_tcp(
+    node: OutboundNode,
+    permit_sem: Arc<Semaphore>,
+    timeout: Duration,
+    resolver: Arc<BootstrapResolver>,
+) -> NodeLatencyResult {
+    if let Some(res) = short_circuit_builtin(&node) {
+        return res;
+    }
+    let Ok(_permit) = permit_sem.acquire_owned().await else {
+        return outcome_to_result(node, Err("semaphore closed".to_string()));
+    };
+    let outcome = match resolver.dial_tcp(&node.server, node.port, timeout).await {
+        Ok((stream, _sa, rtt)) => {
+            drop(stream);
+            Ok(rtt)
+        }
+        Err(e) if e.kind() == ErrorKind::TimedOut => Err("timeout".to_string()),
+        Err(e) => Err(e.kind().to_string()),
+    };
+    outcome_to_result(node, outcome)
+}
+
+async fn probe_single_node_transport(
+    node: OutboundNode,
+    permit_sem: Arc<Semaphore>,
+    timeout: Duration,
+    resolver: Arc<BootstrapResolver>,
+    transport: Arc<dyn Transport>,
+) -> NodeLatencyResult {
+    if let Some(res) = short_circuit_builtin(&node) {
+        return res;
+    }
+    let Ok(_permit) = permit_sem.acquire_owned().await else {
+        return outcome_to_result(node, Err("semaphore closed".to_string()));
+    };
+    let outcome = match resolver
+        .dial_tcp_with_transport(transport, &node.server, node.port, timeout)
+        .await
+    {
+        Ok((stream, _sa, rtt)) => {
+            drop(stream);
+            Ok(rtt)
+        }
+        Err(OutboundError::Io(e)) if e.kind() == ErrorKind::TimedOut => Err("timeout".to_string()),
+        Err(OutboundError::Io(e)) => Err(e.kind().to_string()),
+        Err(e) => Err(e.to_string()),
+    };
+    outcome_to_result(node, outcome)
 }

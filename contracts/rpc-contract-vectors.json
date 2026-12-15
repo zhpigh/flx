@@ -504,6 +504,40 @@
       },
       "taint_expected_code": "UNAUTHORIZED"
     },
+    "sub.remove": {
+      "request_params": {
+        "group": "contract-sub",
+        "remove_nodes": true,
+        "actor_kind": "human",
+        "actor_id": "contract-test",
+        "trust": "trusted_user"
+      },
+      "expected_code": "OK",
+      "required_fact_keys": [
+        "group",
+        "remove_nodes",
+        "removed_subscription",
+        "removed_nodes_count",
+        "remaining_nodes_count",
+        "selected_outbound",
+        "switched_outbound",
+        "state_version"
+      ],
+      "ai_rejection_params": {
+        "group": "contract-sub",
+        "actor_kind": "ai",
+        "actor_id": "agent-1",
+        "trust": "trusted_user"
+      },
+      "ai_expected_code": "UNAUTHORIZED",
+      "taint_rejection_params": {
+        "group": "contract-sub",
+        "actor_kind": "human",
+        "actor_id": "ext",
+        "trust": "untrusted_external"
+      },
+      "taint_expected_code": "UNAUTHORIZED"
+    },
     "nodes.test_latency": {
       "request_params": {
         "names": [

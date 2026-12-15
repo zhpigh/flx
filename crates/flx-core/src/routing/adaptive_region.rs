@@ -5,7 +5,7 @@ use std::time::{Duration, Instant};
 
 use serde::Serialize;
 
-use crate::config::{OutboundNode, OutboundProtocol};
+use crate::config::{OutboundNode, filter_routable_proxy_nodes};
 use crate::routing::adaptive::{AdaptiveNodeScorer, MAX_ADAPTIVE_TRACKED_NODES};
 use crate::routing::region::{
     PolicyTarget, RegionGroupSummary, RegionSelectOutcome, detect_node_region, list_region_groups,
@@ -76,15 +76,10 @@ pub struct NodeHealthSnapshot {
 /// Build full in-region proxy member lists (`auto:fastest`, `auto:US`, ...) without permanently
 /// dropping temporarily circuit-broken nodes so `MixedInbound` can dynamically rank and `HalfOpen`-probe them.
 pub fn build_region_member_groups(nodes: &[OutboundNode]) -> HashMap<String, Vec<String>> {
-    let mut all_proxies: Vec<String> = Vec::new();
+    let routable = filter_routable_proxy_nodes(nodes);
+    let mut all_proxies: Vec<String> = Vec::with_capacity(routable.len());
     let mut by_region: BTreeMap<String, Vec<String>> = BTreeMap::new();
-    for node in nodes {
-        if matches!(
-            node.protocol,
-            OutboundProtocol::Direct | OutboundProtocol::Reject
-        ) {
-            continue;
-        }
+    for node in routable {
         all_proxies.push(node.name.clone());
         if let Some(region) = detect_node_region(node) {
             by_region.entry(region).or_default().push(node.name.clone());

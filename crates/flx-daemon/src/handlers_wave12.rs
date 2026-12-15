@@ -4,13 +4,14 @@
 //! sleep/wake or interface switch) by evicting stale AnyTLS sessions, flushing `BootstrapResolver`
 //! DNS caches, resetting tripped circuits to `HalfOpen`, and auditing the recovery event.
 
-use flx_i18n::{LocaleCatalog, MessageKey, ResponseEnvelope, params};
+use flx_i18n::{LocaleCatalog, ResponseEnvelope};
 use flx_proto::BootstrapResolver;
 use serde::Serialize;
 use serde_json::{Value, json};
 
-use crate::handlers::{err_env, ok_env, parse_actor};
+use crate::handlers::{err_env, parse_actor};
 use crate::handlers_ops::parse_plane_context;
+use crate::handlers_util::ok_connected;
 use crate::runtime::DaemonRuntime;
 
 /// Read-only recovery statistics returned by `network.recover` (RSI #06 Serialize-only).
@@ -96,10 +97,11 @@ pub(crate) async fn handle_network_recover(
         .record_audited_mutation(&actor, "network_recover", reason, detail, &ctx)
         .await
     {
-        Ok(state_version) => ok_env(
+        Ok(state_version) => ok_connected(
             catalog,
             locale_pref,
             "network.recover",
+            state_version,
             json!({
                 "state_version": state_version,
                 "reason": report.reason,
@@ -111,8 +113,6 @@ pub(crate) async fn handle_network_recover(
                 "tracked_nodes": report.tracked_nodes,
                 "node_health": rt.adaptive_scorer.snapshot_all(),
             }),
-            MessageKey::StatusConnected,
-            params(&[("version", &state_version.to_string())]),
         ),
         Err(err) => err_env(catalog, locale_pref, "network.recover", err),
     }

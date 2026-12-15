@@ -6,14 +6,15 @@
 //! RSI #06 (L-017) Serialize-only wire structs.
 
 use flx_core::{CryptoSuiteId, GuardrailError};
-use flx_i18n::{LocaleCatalog, MessageKey, ResponseEnvelope, params};
+use flx_i18n::{LocaleCatalog, ResponseEnvelope};
 use flx_mesh::{DEFAULT_FEC_DATA_SHARDS, DEFAULT_FEC_PARITY_SHARDS, MAX_ONION_HOPS};
 use flx_proto::{DEFAULT_SHAPING_BUCKETS, global_dialer_registry};
 use serde::Serialize;
 use serde_json::{Value, json};
 
-use crate::handlers::{err_env, ok_env, parse_actor};
+use crate::handlers::{err_env, parse_actor};
 use crate::handlers_ops::parse_plane_context;
+use crate::handlers_util::ok_connected;
 use crate::runtime::DaemonRuntime;
 
 /// Synchronize live Mesh local/peer identities into `UnifiedDnsEngine` and prune removed peers.
@@ -76,16 +77,15 @@ pub(crate) async fn handle_dns_resolve(
     sync_mesh_dns_records(rt).await;
     let state_version = rt.cp.status().await.state_version;
     match rt.dns.resolve(raw_domain) {
-        Ok(outcome) => ok_env(
+        Ok(outcome) => ok_connected(
             catalog,
             locale_pref,
             "dns.resolve",
+            state_version,
             json!({
                 "state_version": state_version,
                 "resolution": outcome,
             }),
-            MessageKey::StatusConnected,
-            params(&[("version", &state_version.to_string())]),
         ),
         Err(err) => err_env(catalog, locale_pref, "dns.resolve", err),
     }
@@ -103,16 +103,15 @@ pub(crate) async fn handle_dns_stats(
     sync_mesh_dns_records(rt).await;
     let state_version = rt.cp.status().await.state_version;
     let stats = rt.dns.stats();
-    ok_env(
+    ok_connected(
         catalog,
         locale_pref,
         "dns.stats",
+        state_version,
         json!({
             "state_version": state_version,
             "dns": stats,
         }),
-        MessageKey::StatusConnected,
-        params(&[("version", &state_version.to_string())]),
     )
 }
 
@@ -162,15 +161,14 @@ pub(crate) async fn handle_privacy_posture(
         ),
         wireguard_registered,
     };
-    ok_env(
+    ok_connected(
         catalog,
         locale_pref,
         "privacy.posture",
+        state_version,
         json!({
             "state_version": state_version,
             "posture": posture,
         }),
-        MessageKey::StatusConnected,
-        params(&[("version", &state_version.to_string())]),
     )
 }

@@ -2,6 +2,7 @@ pub mod clash;
 pub mod import;
 pub mod legacy;
 pub mod persistence;
+pub mod placeholder;
 pub mod security;
 pub mod subscription;
 pub mod surge;
@@ -15,6 +16,10 @@ use flx_i18n::canonicalize_bcp47;
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
+pub use placeholder::{
+    filter_routable_proxy_nodes, is_hard_info_placeholder_node, is_info_placeholder_name,
+    is_info_placeholder_node, is_placeholder_server, select_safe_fallback_outbound,
+};
 pub use security::{
     LoadRecoveryMeta, MAX_STATE_FILE_BYTES, OutboundNodeView, backup_path_for,
     is_permission_refusal, is_sensitive_transport_option_key, is_valid_profile_bytes,

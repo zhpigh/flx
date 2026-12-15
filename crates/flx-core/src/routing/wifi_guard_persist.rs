@@ -187,9 +187,7 @@ pub fn load_wifi_guard_with_recovery(
 
 fn parse_and_sanitize_wifi_guard(path: &Path) -> Result<(WifiGuardPolicy, usize), ConfigError> {
     let raw = read_regular_file_nofollow(path)?;
-    let text = String::from_utf8(raw)
-        .map_err(|e| ConfigError::ParseError(format!("invalid UTF-8 in wifi-guard.json: {e}")))?;
-    let parsed: UntrustedWifiGuardDiskFile = serde_json::from_str(&text)?;
+    let parsed: UntrustedWifiGuardDiskFile = serde_json::from_slice(&raw)?;
     let mut sanitized = 0usize;
     let mut ssids = Vec::new();
     for raw_ssid in parsed.trusted_ssids {

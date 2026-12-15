@@ -4,7 +4,10 @@ use std::net::IpAddr;
 
 use flx_core::config::import::import_with_report;
 use flx_core::config::uri::{decode_base64_flexible, parse_share_uri};
-use flx_core::{GuardrailError, OutboundNode, extract_canonical_host, is_reserved_outbound_name};
+use flx_core::{
+    GuardrailError, OutboundNode, SubscriptionUserinfo, extract_canonical_host,
+    is_reserved_outbound_name,
+};
 
 #[derive(Debug, Clone)]
 pub(crate) struct ValidatedSubUrl {
@@ -46,8 +49,8 @@ pub(crate) fn validate_sub_url(
 
     if host_lower == "localhost" || host_lower.ends_with(".localhost") {
         if !allow_loopback {
-            return Err(GuardrailError::invalid_argument(
-                "url",
+            return Err(GuardrailError::sub_ssrf_blocked(
+                &host,
                 "SSRF guard blocked loopback/localhost subscription host",
             ));
         }
@@ -56,8 +59,8 @@ pub(crate) fn validate_sub_url(
 
     if let Ok(parsed_ip) = host_lower.parse::<IpAddr>() {
         if !is_allowed_subscription_ip(parsed_ip, allow_loopback) {
-            return Err(GuardrailError::invalid_argument(
-                "url",
+            return Err(GuardrailError::sub_ssrf_blocked(
+                &host,
                 "SSRF guard blocked non-global subscription IP",
             ));
         }
@@ -67,8 +70,8 @@ pub(crate) fn validate_sub_url(
             !p.is_empty() && (p.starts_with("0x") || p.bytes().all(|b| b.is_ascii_digit()))
         })
     {
-        return Err(GuardrailError::invalid_argument(
-            "url",
+        return Err(GuardrailError::sub_ssrf_blocked(
+            &host,
             "SSRF guard blocked non-canonical numeric IP subscription host",
         ));
     }
@@ -284,4 +287,66 @@ fn parse_via_universal_importer(text: &str) -> Result<ParsedSubscription, Guardr
         skipped_count: 0,
         warnings,
     })
+}
+
+pub(crate) fn is_fake_ip(ip: IpAddr) -> bool {
+    match ip {
+        IpAddr::V4(v4) => {
+            let oct = v4.octets();
+            oct[0] == 198 && (oct[1] == 18 || oct[1] == 19)
+        }
+        IpAddr::V6(v6) => v6.to_ipv4_mapped().is_some_and(|v4| {
+            let oct = v4.octets();
+            oct[0] == 198 && (oct[1] == 18 || oct[1] == 19)
+        }),
+    }
+}
+
+pub(crate) type ParsedHttpResponse<'a> =
+    (u16, Option<String>, Option<SubscriptionUserinfo>, &'a [u8]);
+
+pub(crate) fn parse_http_response<'a>(
+    raw: &'a [u8],
+    host: &str,
+) -> Result<ParsedHttpResponse<'a>, GuardrailError> {
+    let mut slice = raw;
+    loop {
+        let Some(pos) = slice.windows(4).position(|w| w == b"\r\n\r\n") else {
+            return Err(GuardrailError::sub_fetch_failed(
+                host,
+                "malformed HTTP response from subscription server",
+            ));
+        };
+        let header_text = std::str::from_utf8(&slice[..pos]).map_err(|_| {
+            GuardrailError::sub_fetch_failed(host, "non-UTF8 HTTP headers from subscription")
+        })?;
+        let rest = &slice[pos + 4..];
+        let mut lines = header_text.split("\r\n");
+        let status_line = lines.next().unwrap_or("");
+        let status = status_line
+            .split_whitespace()
+            .nth(1)
+            .and_then(|s| s.parse::<u16>().ok())
+            .ok_or_else(|| {
+                GuardrailError::sub_fetch_failed(host, "invalid HTTP status line in subscription")
+            })?;
+        if (100..200).contains(&status) {
+            slice = rest;
+            continue;
+        }
+        let mut location = None;
+        let mut userinfo = None;
+        for line in lines {
+            if let Some((k, v)) = line.split_once(':') {
+                let key = k.trim();
+                let val = v.trim();
+                if key.eq_ignore_ascii_case("location") && !val.is_empty() {
+                    location = Some(val.to_string());
+                } else if key.eq_ignore_ascii_case("subscription-userinfo") {
+                    userinfo = SubscriptionUserinfo::parse_header(val);
+                }
+            }
+        }
+        return Ok((status, location, userinfo, rest));
+    }
 }

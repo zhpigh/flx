@@ -1,13 +1,16 @@
 use std::net::SocketAddr;
+use std::time::Duration;
 
 use flx_capture::{OsSysProxyDriver, ProxySnapshotFile, probe_tun_capability};
-use flx_core::GuardrailError;
+use flx_core::{GuardrailError, OutboundProtocol, filter_routable_proxy_nodes};
 use flx_heal::{EscalationCandidate, EscalationTier};
 use flx_i18n::{GLOBAL_LOCALE_REGISTRY, LocaleCatalog, MessageKey, ResponseEnvelope, params};
+use flx_proto::BootstrapResolver;
 use serde_json::{Value, json};
 
 use crate::handlers::{err_env, ok_env, parse_actor};
 use crate::handlers_ops::parse_plane_context;
+use crate::handlers_util::ok_connected;
 use crate::runtime::DaemonRuntime;
 
 pub(crate) async fn handle_status(
@@ -87,10 +90,11 @@ pub(crate) async fn handle_sysproxy_status(
         Err(e) => (false, Value::Null, Some(e.to_string())),
     };
 
-    ok_env(
+    ok_connected(
         catalog,
         locale_pref,
         "sysproxy.status",
+        st.state_version,
         json!({
             "state_version": st.state_version,
             "managed_active": managed_active,
@@ -101,8 +105,6 @@ pub(crate) async fn handle_sysproxy_status(
             "snapshot_present": persisted.is_some(),
             "snapshot_record": persisted,
         }),
-        MessageKey::StatusConnected,
-        params(&[("version", &st.state_version.to_string())]),
     )
 }
 
@@ -155,18 +157,17 @@ pub(crate) async fn handle_sysproxy_restore(
                 )
                 .await
             {
-                Ok(state_version) => ok_env(
+                Ok(state_version) => ok_connected(
                     catalog,
                     locale_pref,
                     "sysproxy.restore",
+                    state_version,
                     json!({
                         "state_version": state_version,
                         "restored": restored,
                         "snapshot_path": snap_path.display().to_string(),
                         "snapshot_present": snapshot_present,
                     }),
-                    MessageKey::StatusConnected,
-                    params(&[("version", &state_version.to_string())]),
                 ),
                 Err(err) => err_env(catalog, locale_pref, "sysproxy.restore", err),
             }
@@ -251,4 +252,72 @@ pub(crate) fn parse_candidates_param(
         out.push(cand);
     }
     Ok(out)
+}
+
+/// Maximum number of profile proxy candidates probed by default `heal.run`.
+pub(crate) const MAX_DEFAULT_HEAL_CANDIDATES: usize = 8;
+
+/// Build bounded default `heal.run` candidates:
+/// - Resolves `target` directly with an 800 ms cap (never stalls on dead DNS).
+/// - Filters out `direct`/`reject` and airport info placeholder nodes.
+/// - Ranks the currently selected outbound first, then lowest recent RTT, taking at most 8 nodes.
+pub(crate) async fn build_default_heal_candidates(
+    rt: &DaemonRuntime,
+    target: &str,
+) -> Vec<EscalationCandidate> {
+    let mut out = Vec::new();
+    if let Ok(sa) = target.parse::<SocketAddr>() {
+        out.push(EscalationCandidate::direct("direct-target", sa));
+    } else if let Ok(Ok(mut addrs)) =
+        tokio::time::timeout(Duration::from_millis(800), tokio::net::lookup_host(target)).await
+        && let Some(sa) = addrs.next()
+    {
+        out.push(EscalationCandidate::direct("direct-resolved", sa));
+    }
+
+    let nodes = rt.cp.list_nodes().await;
+    let selected = rt.cp.status().await.selected_outbound;
+    let latency_cache = rt.latency_cache.read().await.clone();
+    let failed_nodes = rt.failed_nodes.read().await.clone();
+    let resolver = BootstrapResolver::global();
+
+    let mut ranked: Vec<(u8, u64, String, SocketAddr, OutboundProtocol)> = Vec::new();
+    for node in filter_routable_proxy_nodes(&nodes) {
+        let sa = if let Ok(sa) = format!("{}:{}", node.server, node.port).parse::<SocketAddr>() {
+            sa
+        } else if let Some(ip) = resolver.preferred_ip(&node.server) {
+            SocketAddr::new(ip, node.port)
+        } else {
+            continue;
+        };
+        let rtt = latency_cache.get(&node.name).copied().or(node.last_rtt_ms);
+        let priority = if node.name == selected {
+            0
+        } else if !failed_nodes.contains(&node.name) && rtt.is_some() {
+            1
+        } else if !failed_nodes.contains(&node.name) {
+            2
+        } else {
+            3
+        };
+        ranked.push((
+            priority,
+            rtt.unwrap_or(u64::MAX),
+            node.name.clone(),
+            sa,
+            node.protocol,
+        ));
+    }
+
+    ranked.sort_by(|a, b| a.0.cmp(&b.0).then(a.1.cmp(&b.1)).then(a.2.cmp(&b.2)));
+    for (_, _, name, sa, protocol) in ranked.into_iter().take(MAX_DEFAULT_HEAL_CANDIDATES) {
+        let cand = match protocol {
+            OutboundProtocol::Hysteria2 | OutboundProtocol::Tuic | OutboundProtocol::WireGuard => {
+                EscalationCandidate::udp_quic(name, protocol.as_str(), sa)
+            }
+            _ => EscalationCandidate::tcp_tls(name, protocol.as_str(), sa, Some(64)),
+        };
+        out.push(cand);
+    }
+    out
 }

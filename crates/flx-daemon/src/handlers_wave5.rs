@@ -6,16 +6,18 @@ use std::net::SocketAddr;
 use std::time::Duration;
 
 use flx_core::{GuardrailError, OutboundProtocol, contains_forbidden_host_char};
-use flx_heal::{EscalationCandidate, HealRequest, HealState};
-use flx_i18n::{LocaleCatalog, MessageKey, ResponseEnvelope, params};
+use flx_heal::{HealRequest, HealState};
+use flx_i18n::{LocaleCatalog, ResponseEnvelope};
 use serde_json::{Value, json};
 
-use crate::handlers::{err_env, ok_env, parse_actor};
+use crate::handlers::{err_env, parse_actor};
 use crate::handlers_ops::parse_plane_context;
-use crate::handlers_wave6::parse_candidates_param;
+use crate::handlers_util::ok_connected;
+use crate::handlers_wave6::{build_default_heal_candidates, parse_candidates_param};
 use crate::runtime::DaemonRuntime;
 
 const MAX_HEAL_TIMEOUT_MS: u64 = 15_000;
+const MAX_HEAL_TOTAL_BUDGET_MS: u64 = 8_000;
 
 pub(crate) async fn handle_heal_run(
     rt: &DaemonRuntime,
@@ -104,12 +106,18 @@ pub(crate) async fn handle_heal_run(
     let candidates = if used_custom_candidates {
         custom_candidates
     } else {
-        build_default_candidates(rt, target).await
+        build_default_heal_candidates(rt, target).await
     };
 
     let mut req = HealRequest::simple(target, candidates);
     req.probe_timeout = Duration::from_millis(timeout_ms);
     req.min_throughput_kbps = min_kbps;
+    if !used_custom_candidates {
+        let total_budget_ms = timeout_ms
+            .saturating_mul(4)
+            .clamp(1_500, MAX_HEAL_TOTAL_BUDGET_MS);
+        req.total_budget = Some(Duration::from_millis(total_budget_ms));
+    }
 
     if let Some(addr_str) = p.get("captive_portal_probe_addr").and_then(Value::as_str)
         && let Ok(sa) = addr_str.parse::<SocketAddr>()
@@ -163,16 +171,15 @@ pub(crate) async fn handle_heal_run(
 
     let st = rt.cp.status().await;
 
-    ok_env(
+    ok_connected(
         catalog,
         locale_pref,
         "heal.run",
+        st.state_version,
         json!({
             "state_version": st.state_version,
             "report": report,
         }),
-        MessageKey::StatusConnected,
-        params(&[("version", &st.state_version.to_string())]),
     )
 }
 
@@ -183,16 +190,15 @@ pub(crate) async fn handle_mesh_status(
 ) -> ResponseEnvelope {
     let st = rt.cp.status().await;
     let mesh = rt.mesh.read().await.status_snapshot();
-    ok_env(
+    ok_connected(
         catalog,
         locale_pref,
         "mesh.status",
+        st.state_version,
         json!({
             "state_version": st.state_version,
             "mesh": mesh,
         }),
-        MessageKey::StatusConnected,
-        params(&[("version", &st.state_version.to_string())]),
     )
 }
 
@@ -203,16 +209,15 @@ pub(crate) async fn handle_mesh_peers(
 ) -> ResponseEnvelope {
     let st = rt.cp.status().await;
     let peers = rt.mesh.read().await.list_peers();
-    ok_env(
+    ok_connected(
         catalog,
         locale_pref,
         "mesh.peers",
+        st.state_version,
         json!({
             "state_version": st.state_version,
             "peers": peers,
         }),
-        MessageKey::StatusConnected,
-        params(&[("version", &st.state_version.to_string())]),
     )
 }
 
@@ -320,48 +325,16 @@ pub(crate) async fn handle_mesh_expose(
         )
         .await
     {
-        Ok(state_version) => ok_env(
+        Ok(state_version) => ok_connected(
             catalog,
             locale_pref,
             "mesh.expose",
+            state_version,
             json!({
                 "state_version": state_version,
                 "exposed": rule,
             }),
-            MessageKey::StatusConnected,
-            params(&[("version", &state_version.to_string())]),
         ),
         Err(err) => err_env(catalog, locale_pref, "mesh.expose", err),
     }
-}
-
-async fn build_default_candidates(rt: &DaemonRuntime, target: &str) -> Vec<EscalationCandidate> {
-    let mut out = Vec::new();
-    if let Ok(sa) = target.parse::<SocketAddr>() {
-        out.push(EscalationCandidate::direct("direct-target", sa));
-    } else if let Ok(mut addrs) = tokio::net::lookup_host(target).await
-        && let Some(sa) = addrs.next()
-    {
-        out.push(EscalationCandidate::direct("direct-resolved", sa));
-    }
-    for node in rt.cp.list_nodes().await {
-        if matches!(
-            node.protocol,
-            OutboundProtocol::Direct | OutboundProtocol::Reject
-        ) {
-            continue;
-        }
-        if let Ok(sa) = format!("{}:{}", node.server, node.port).parse::<SocketAddr>() {
-            let cand = match node.protocol {
-                OutboundProtocol::Hysteria2
-                | OutboundProtocol::Tuic
-                | OutboundProtocol::WireGuard => {
-                    EscalationCandidate::udp_quic(node.name, node.protocol.as_str(), sa)
-                }
-                _ => EscalationCandidate::tcp_tls(node.name, node.protocol.as_str(), sa, Some(64)),
-            };
-            out.push(cand);
-        }
-    }
-    out
 }

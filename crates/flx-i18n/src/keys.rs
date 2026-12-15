@@ -79,6 +79,16 @@ pub enum MessageKey {
     ErrInvalidTheme,
     #[serde(rename = "err.invalid_locale")]
     ErrInvalidLocale,
+    #[serde(rename = "err.sub_dns_failed")]
+    ErrSubDnsFailed,
+    #[serde(rename = "err.sub_fetch_timeout")]
+    ErrSubFetchTimeout,
+    #[serde(rename = "err.sub_http_error")]
+    ErrSubHttpError,
+    #[serde(rename = "err.sub_ssrf_blocked")]
+    ErrSubSsrfBlocked,
+    #[serde(rename = "err.sub_fetch_failed")]
+    ErrSubFetchFailed,
 
     #[serde(rename = "audit.mode_switch_proposed")]
     AuditModeSwitchProposed,
@@ -90,6 +100,8 @@ pub enum MessageKey {
     AuditManualRollback,
     #[serde(rename = "audit.node_imported")]
     AuditNodeImported,
+    #[serde(rename = "audit.sub_removed")]
+    AuditSubRemoved,
     #[serde(rename = "audit.node_selected")]
     AuditNodeSelected,
     #[serde(rename = "audit.temp_rule_added")]
@@ -150,11 +162,17 @@ impl MessageKey {
         Self::ErrInternal,
         Self::ErrInvalidTheme,
         Self::ErrInvalidLocale,
+        Self::ErrSubDnsFailed,
+        Self::ErrSubFetchTimeout,
+        Self::ErrSubHttpError,
+        Self::ErrSubSsrfBlocked,
+        Self::ErrSubFetchFailed,
         Self::AuditModeSwitchProposed,
         Self::AuditModeSwitchConfirmed,
         Self::AuditAutoRollback,
         Self::AuditManualRollback,
         Self::AuditNodeImported,
+        Self::AuditSubRemoved,
         Self::AuditNodeSelected,
         Self::AuditTempRuleAdded,
         Self::AuditLeaseRevoked,
@@ -200,11 +218,17 @@ impl MessageKey {
             Self::ErrInternal => "err.internal",
             Self::ErrInvalidTheme => "err.invalid_theme",
             Self::ErrInvalidLocale => "err.invalid_locale",
+            Self::ErrSubDnsFailed => "err.sub_dns_failed",
+            Self::ErrSubFetchTimeout => "err.sub_fetch_timeout",
+            Self::ErrSubHttpError => "err.sub_http_error",
+            Self::ErrSubSsrfBlocked => "err.sub_ssrf_blocked",
+            Self::ErrSubFetchFailed => "err.sub_fetch_failed",
             Self::AuditModeSwitchProposed => "audit.mode_switch_proposed",
             Self::AuditModeSwitchConfirmed => "audit.mode_switch_confirmed",
             Self::AuditAutoRollback => "audit.auto_rollback",
             Self::AuditManualRollback => "audit.manual_rollback",
             Self::AuditNodeImported => "audit.node_imported",
+            Self::AuditSubRemoved => "audit.sub_removed",
             Self::AuditNodeSelected => "audit.node_selected",
             Self::AuditTempRuleAdded => "audit.temp_rule_added",
             Self::AuditLeaseRevoked => "audit.lease_revoked",

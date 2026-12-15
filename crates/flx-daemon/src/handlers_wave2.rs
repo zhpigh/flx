@@ -6,8 +6,9 @@ use flx_i18n::{EnvelopeInput, LocaleCatalog, MessageKey, ResponseCode, ResponseE
 use flx_proto::{probe_tcp_and_record, protocol_capabilities};
 use serde_json::{Value, json};
 
-use crate::handlers::{err_env, ok_env, parse_actor};
+use crate::handlers::{err_env, parse_actor};
 use crate::handlers_ops::parse_plane_context;
+use crate::handlers_util::ok_connected;
 use crate::runtime::DaemonRuntime;
 
 pub(crate) async fn handle_protocols_list(
@@ -17,10 +18,11 @@ pub(crate) async fn handle_protocols_list(
 ) -> ResponseEnvelope {
     let st = rt.cp.status().await;
     let caps = protocol_capabilities();
-    ok_env(
+    ok_connected(
         catalog,
         locale_pref,
         "protocols.list",
+        st.state_version,
         json!({
             "state_version": st.state_version,
             "protocols": caps.protocols,
@@ -28,8 +30,6 @@ pub(crate) async fn handle_protocols_list(
             "dns_protocols": caps.dns_protocols,
             "features": caps.features,
         }),
-        MessageKey::StatusConnected,
-        params(&[("version", &st.state_version.to_string())]),
     )
 }
 
@@ -40,18 +40,17 @@ pub(crate) async fn handle_ewma_status(
 ) -> ResponseEnvelope {
     let st = rt.cp.status().await;
     let snap = rt.ewma.read().await.snapshot();
-    ok_env(
+    ok_connected(
         catalog,
         locale_pref,
         "ewma.status",
+        st.state_version,
         json!({
             "state_version": st.state_version,
             "active_node": snap.active_node,
             "switch_count": snap.switch_count,
             "nodes": snap.nodes,
         }),
-        MessageKey::StatusConnected,
-        params(&[("version", &st.state_version.to_string())]),
     )
 }
 
@@ -98,18 +97,17 @@ pub(crate) async fn handle_ewma_probe(
     drop(guard);
 
     let st = rt.cp.status().await;
-    ok_env(
+    ok_connected(
         catalog,
         locale_pref,
         "ewma.probe",
+        st.state_version,
         json!({
             "state_version": st.state_version,
             "active_node": snap.active_node,
             "switch_count": snap.switch_count,
             "nodes": snap.nodes,
         }),
-        MessageKey::StatusConnected,
-        params(&[("version", &st.state_version.to_string())]),
     )
 }
 
@@ -139,13 +137,12 @@ pub(crate) async fn handle_inbound_status(
             "tun_capability": tun_cap,
         }),
     };
-    ok_env(
+    ok_connected(
         catalog,
         locale_pref,
         "inbound.status",
+        st.state_version,
         facts,
-        MessageKey::StatusConnected,
-        params(&[("version", &st.state_version.to_string())]),
     )
 }
 
@@ -156,16 +153,15 @@ pub(crate) async fn handle_killswitch_status(
 ) -> ResponseEnvelope {
     let st = rt.cp.status().await;
     let ks = rt.kill_switch.status();
-    ok_env(
+    ok_connected(
         catalog,
         locale_pref,
         "killswitch.status",
+        st.state_version,
         json!({
             "state_version": st.state_version,
             "kill_switch": ks,
         }),
-        MessageKey::StatusConnected,
-        params(&[("version", &st.state_version.to_string())]),
     )
 }
 
@@ -210,16 +206,15 @@ pub(crate) async fn handle_scene_status(
 ) -> ResponseEnvelope {
     let st = rt.cp.status().await;
     let scene = rt.scene.read().await.status();
-    ok_env(
+    ok_connected(
         catalog,
         locale_pref,
         "scene.status",
+        st.state_version,
         json!({
             "state_version": st.state_version,
             "scene": scene,
         }),
-        MessageKey::StatusConnected,
-        params(&[("version", &st.state_version.to_string())]),
     )
 }
 
@@ -314,17 +309,16 @@ pub(crate) async fn handle_scene_evaluate(
 
     let st = rt.cp.status().await;
     let scene = rt.scene.read().await.status();
-    ok_env(
+    ok_connected(
         catalog,
         locale_pref,
         "scene.evaluate",
+        st.state_version,
         json!({
             "state_version": st.state_version,
             "committed": true,
             "transition": transition,
             "scene": scene,
         }),
-        MessageKey::StatusConnected,
-        params(&[("version", &st.state_version.to_string())]),
     )
 }

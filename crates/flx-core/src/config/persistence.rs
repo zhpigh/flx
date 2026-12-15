@@ -323,9 +323,7 @@ pub fn load_profile_with_recovery(path: &Path) -> Result<(Profile, LoadRecoveryM
 
 fn parse_and_sanitize_profile_file(path: &Path) -> Result<(Profile, usize), ConfigError> {
     let raw = read_regular_file_nofollow(path)?;
-    let body = String::from_utf8(raw)
-        .map_err(|e| ConfigError::ParseError(format!("invalid UTF-8 in profile: {e}")))?;
-    let mut profile: Profile = serde_json::from_str(&body)?;
+    let mut profile: Profile = serde_json::from_slice(&raw)?;
     profile.locale = Profile::validate_locale_pref(&profile.locale)?;
     let sanitized = sanitize_profile(&mut profile);
     Ok((profile, sanitized))

@@ -385,7 +385,7 @@ impl ControlPlane {
             && !crate::routing::is_auto_policy_target(sel)
             && !next.nodes.iter().any(|n| &n.name == sel)
         {
-            next.selected_outbound = "direct".to_string();
+            next.selected_outbound = crate::config::select_safe_fallback_outbound(&next.nodes);
         }
         persist_profile_candidate(&st, &next)?;
         let _ = preempt_ai_state(&mut st, actor, reason);

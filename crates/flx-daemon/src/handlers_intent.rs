@@ -7,13 +7,14 @@ use std::time::Duration;
 
 use flx_core::{
     AntiSelfLockoutPins, GuardrailError, IntentChannelStrategy, IntentRoute, KeyExchangeSuite,
-    RuleExpr, TransportMedium, extract_canonical_host, plan_intent_route,
+    RuleExpr, TransportMedium, extract_canonical_host, is_info_placeholder_node, plan_intent_route,
 };
 use flx_i18n::{LocaleCatalog, MessageKey, ResponseEnvelope, params};
 use serde_json::{Value, json};
 
 use crate::handlers::{err_env, ok_env, parse_actor};
 use crate::handlers_ops::parse_plane_context;
+use crate::handlers_util::ok_connected;
 use crate::runtime::DaemonRuntime;
 
 pub(crate) async fn handle_intent_connect(
@@ -80,6 +81,7 @@ pub(crate) async fn handle_intent_connect(
         .list_nodes()
         .await
         .into_iter()
+        .filter(|n| !is_info_placeholder_node(n))
         .map(|n| n.name)
         .collect();
     let plan = match plan_intent_route(&intent, &available, &AntiSelfLockoutPins::default()) {
@@ -104,16 +106,15 @@ pub(crate) async fn handle_intent_connect(
     match plan.strategy {
         IntentChannelStrategy::DirectPinnedBypass => {
             let st = rt.cp.status().await;
-            ok_env(
+            ok_connected(
                 catalog,
                 locale_pref,
                 "intent.connect",
+                st.state_version,
                 json!({
                     "state_version": st.state_version,
                     "plan": plan,
                 }),
-                MessageKey::StatusConnected,
-                params(&[("version", &st.state_version.to_string())]),
             )
         }
         IntentChannelStrategy::IsolatedLocalProxy => {

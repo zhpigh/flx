@@ -347,10 +347,7 @@ fn parse_and_sanitize_subs_file(
     path: &Path,
 ) -> Result<(Vec<SubscriptionMeta>, usize), ConfigError> {
     let raw = read_regular_file_nofollow(path)?;
-    let text = String::from_utf8(raw).map_err(|e| {
-        ConfigError::ParseError(format!("invalid UTF-8 in subscriptions.json: {e}"))
-    })?;
-    let parsed: UntrustedSubscriptionsFile = serde_json::from_str(&text)?;
+    let parsed: UntrustedSubscriptionsFile = serde_json::from_slice(&raw)?;
     let mut sanitized = 0usize;
     let mut out = Vec::new();
     for rec in parsed.subscriptions {

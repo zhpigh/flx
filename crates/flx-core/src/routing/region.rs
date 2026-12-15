@@ -7,7 +7,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 
 use serde::Serialize;
 
-use crate::config::{OutboundNode, OutboundProtocol};
+use crate::config::{OutboundNode, filter_routable_proxy_nodes};
 pub use crate::routing::region_detect::{
     detect_node_region, detect_region_from_name, normalize_region_code,
 };
@@ -120,19 +120,12 @@ pub fn list_region_groups(
     latency_cache: &HashMap<String, u64>,
     failed_nodes: &HashSet<String>,
 ) -> Vec<RegionGroupSummary> {
-    let mut all_proxies: Vec<&OutboundNode> = Vec::new();
+    let all_proxies = filter_routable_proxy_nodes(nodes);
     let mut by_region: BTreeMap<String, Vec<&OutboundNode>> = BTreeMap::new();
 
-    for node in nodes {
-        if matches!(
-            node.protocol,
-            OutboundProtocol::Direct | OutboundProtocol::Reject
-        ) {
-            continue;
-        }
-        all_proxies.push(node);
+    for node in &all_proxies {
         if let Some(region) = detect_node_region(node) {
-            by_region.entry(region).or_default().push(node);
+            by_region.entry(region).or_default().push(*node);
         }
     }
 

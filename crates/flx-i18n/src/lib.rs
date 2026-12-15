@@ -23,6 +23,7 @@ pub use registry::{
 pub use registry_data::{GLOBAL_LOCALE_REGISTRY, LocaleMeta, TextDirection};
 
 /// Helper macro/function to build a parameter map cleanly.
+#[inline(never)]
 pub fn params(pairs: &[(&str, &str)]) -> std::collections::BTreeMap<String, String> {
     pairs
         .iter()
