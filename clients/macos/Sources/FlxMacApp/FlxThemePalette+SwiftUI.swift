@@ -34,9 +34,9 @@ extension ThemePreference {
     }
 }
 
-/// Exact owner-tuned `emo` / `mgo` / `Magpie` minimalist token palette with strict single brand accent:
+/// Exact `lux-ui-design` RSI #18 pure neutral charcoal dark palette + clean studio light palette:
 /// - Light: `#F4F5F7` rail, `#FAFAFB` list, `#F8F9FA` stage, `#FFFFFF` cards, `#0F9D6E` sole accent
-/// - Dark: `#0C0D0F` rail, `#111316` list, `#121316` stage, `#191B1F` cards, `#10B981` sole accent
+/// - Dark: `#171717` rail/list, `#121212` stage, `#1E1E1E` cards, `#242424` elevated/popover (R=G=B, |B-R|<=1, non-black)
 struct FlxCraftPalette {
     let isDark: Bool
     let rail: Color
@@ -70,34 +70,34 @@ struct FlxCraftPalette {
 
     static let dark = FlxCraftPalette(
         isDark: true,
-        rail: Color(hex: 0x0C0D0F),
-        listColumn: Color(hex: 0x111316),
-        stage: Color(hex: 0x121316),
-        stageNSColor: NSColor(srgbRed: 18 / 255, green: 19 / 255, blue: 22 / 255, alpha: 1),
-        cardSurface: Color(hex: 0x191B1F),
-        cardSecondary: Color(hex: 0x202329),
+        rail: Color(hex: 0x171717),
+        listColumn: Color(hex: 0x171717),
+        stage: Color(hex: 0x121212),
+        stageNSColor: NSColor(srgbRed: 18 / 255, green: 18 / 255, blue: 18 / 255, alpha: 1),
+        cardSurface: Color(hex: 0x1E1E1E),
+        cardSecondary: Color(hex: 0x242424),
         cardBorder: Color.white.opacity(0.08),
-        hairline: Color.white.opacity(0.07),
-        rowSelectedFill: Color.white.opacity(0.08),
-        rowHoverFill: Color.white.opacity(0.045),
-        inputFill: Color(hex: 0x1C1F26),
+        hairline: Color.white.opacity(0.075),
+        rowSelectedFill: Color.white.opacity(0.09),
+        rowHoverFill: Color.white.opacity(0.055),
+        inputFill: Color(hex: 0x1C1C1C),
         chipInactiveFill: Color.white.opacity(0.06),
-        chipActiveFill: Color(hex: 0xF1F5F9),
-        chipActiveText: Color(hex: 0x0F172A),
+        chipActiveFill: Color(hex: 0xF2F2F2),
+        chipActiveText: Color(hex: 0x181818),
         badgeFill: Color.white.opacity(0.06),
         badgeBorder: Color.white.opacity(0.08),
-        trackFill: Color(hex: 0x111316),
-        thumbFill: Color(hex: 0x23262E),
-        textPrimary: Color(hex: 0xF3F4F6),
-        textSecondary: Color(hex: 0x9CA3AF),
-        textTertiary: Color(hex: 0x6B7280),
+        trackFill: Color(hex: 0x1A1A1A),
+        thumbFill: Color(hex: 0x2A2A2A),
+        textPrimary: Color(hex: 0xF2F2F2),
+        textSecondary: Color(hex: 0xA1A1A1),
+        textTertiary: Color(hex: 0x737373),
         accent: Color(hex: 0x10B981),
         accentHover: Color(hex: 0x059669),
         statusGreen: Color(hex: 0x10B981),
         statusAmber: Color(hex: 0xF59E0B),
         statusRed: Color(hex: 0xF87171),
         chartGreen: Color(hex: 0x10B981),
-        popoverSurface: Color(hex: 0x111316)
+        popoverSurface: Color(hex: 0x242424)
     )
 
     static let light = FlxCraftPalette(

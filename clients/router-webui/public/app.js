@@ -302,6 +302,9 @@
       ruleTestResult: null,
       meshStatus: { overall_truth: 'pending_verify', peer_count: 0, exposed_ports: [], subnet_routes: [], exit_node: null },
       meshPeers: [],
+      trustedPeers: [],
+      pendingPairs: [],
+      firewallDiag: null,
       liquidStatus: { local_node_id: 'local', share_egress: 'auto', paired_nodes_count: 0, verified_egress_count: 0, active_edges_count: 0, active_route_cache_count: 0, active_pins_count: 0, hysteresis_holds: 0, route_switches: 0, end_state_truth: 'unreachable' },
       liquidTarget: 'github.com',
       liquidQos: 'ControlTunnel',
@@ -431,6 +434,9 @@
         rtr: state.ruleTestResult,
         ms: state.meshStatus,
         mp: state.meshPeers,
+        tp: state.trustedPeers,
+        pp: state.pendingPairs,
+        fw: state.firewallDiag,
         lqs: state.liquidStatus,
         lqt: state.liquidTarget,
         lqq: state.liquidQos,
@@ -993,28 +999,104 @@
       var subnets = Array.isArray(ms.subnet_routes) ? ms.subnet_routes : [];
       var exitNode = ms.exit_node || null;
 
-      var peersHtml = '';
+      var trustedList = Array.isArray(state.trustedPeers) ? state.trustedPeers : [];
+      var trustedById = {};
       var i;
-      if (peers.length === 0) {
+      for (i = 0; i < trustedList.length; i += 1) {
+        if (trustedList[i] && trustedList[i].peer_id) trustedById[trustedList[i].peer_id] = trustedList[i];
+      }
+      var peersHtml = '';
+      if (peers.length === 0 && trustedList.length === 0) {
         peersHtml = hRow('<span class="status-dot"></span>', '', '<span class="row-sub">' + esc(tr('mesh.peersEmpty')) + '</span>');
       } else {
+        var renderedIds = {};
         for (i = 0; i < peers.length; i += 1) {
           var peer = peers[i];
           var ident = peer.identity || {};
-          var pTruth = normalizeTruth(peer.link_truth);
+          var pid = ident.node_id || '';
+          if (pid) renderedIds[pid] = 1;
+          var tpMatch = pid ? trustedById[pid] : null;
+          var isDisc = Boolean(tpMatch && tpMatch.lifecycle_state === 'disconnected');
+          var pTruth = isDisc ? 'offline' : normalizeTruth(peer.link_truth);
           var pTone = meshTruthTone(pTruth);
           var ep0 = Array.isArray(peer.endpoints) && peer.endpoints.length > 0 ? peer.endpoints[0] : '';
           var advList = Array.isArray(peer.advertised_subnets) ? peer.advertised_subnets.join(', ') : '';
           var pSub = '<span class="pill-wrap">' + tech('mono', ident.pubkey_fingerprint || '') + (ep0 ? tech('mono', ep0) : '') + (advList ? tech('mono', advList) : '') + '</span>';
+          var peerActHtml = truthPill(pTone, 'data-peer-truth', pTruth, tr('mesh.truth.' + pTruth));
+          if (tpMatch) {
+            peerActHtml += isDisc
+              ? '<button type="button" class="btn-subtle" data-action="mesh-reconnect" data-peer-id="' + esc(pid) + '">' + esc(tr('mesh.reconnect')) + '</button>'
+              : '<button type="button" class="btn-subtle" data-action="mesh-disconnect" data-peer-id="' + esc(pid) + '">' + esc(tr('mesh.disconnect')) + '</button>';
+            peerActHtml += '<button type="button" class="btn-subtle" data-action="mesh-forget" data-peer-id="' + esc(pid) + '">' + esc(tr('mesh.forget')) + '</button>';
+          }
           peersHtml += hRow(
             '<span class="status-dot' + toneToDotClass(pTone) + '" aria-hidden="true"></span>',
             '',
-            '<span>' + esc(ident.hostname || ident.node_id || 'peer') + '</span>' + tech('pill-neutral mono', ident.virtual_ip || '') + (typeof peer.last_rtt_ms === 'number' ? tech('pill-neutral mono tabular-nums', peer.last_rtt_ms + ' ms') : ''),
+            '<span>' + esc(ident.hostname || pid || 'peer') + '</span>' + tech('pill-neutral mono', ident.virtual_ip || '') + (!isDisc && typeof peer.last_rtt_ms === 'number' ? tech('pill-neutral mono tabular-nums', peer.last_rtt_ms + ' ms') : ''),
             pSub,
-            truthPill(pTone, 'data-peer-truth', pTruth, tr('mesh.truth.' + pTruth)),
+            peerActHtml,
             'mesh-peer-row'
           );
         }
+        for (i = 0; i < trustedList.length; i += 1) {
+          var tp = trustedList[i];
+          if (!tp || !tp.peer_id || renderedIds[tp.peer_id]) continue;
+          var tpDisc = tp.lifecycle_state === 'disconnected';
+          var tpTone = tpDisc ? 'neutral' : 'success';
+          var tpStateKey = tpDisc ? 'mesh.state.disconnected' : 'mesh.state.connected';
+          var tpActs =
+            '<span class="' + toneToPillClass(tpTone) + '" data-role="trusted-peer-state" data-lifecycle="' + esc(tp.lifecycle_state) + '">' + esc(tr(tpStateKey)) + '</span>' +
+            (tpDisc
+              ? '<button type="button" class="btn-subtle" data-action="mesh-reconnect" data-peer-id="' + esc(tp.peer_id) + '">' + esc(tr('mesh.reconnect')) + '</button>'
+              : '<button type="button" class="btn-subtle" data-action="mesh-disconnect" data-peer-id="' + esc(tp.peer_id) + '">' + esc(tr('mesh.disconnect')) + '</button>') +
+            '<button type="button" class="btn-subtle" data-action="mesh-forget" data-peer-id="' + esc(tp.peer_id) + '">' + esc(tr('mesh.forget')) + '</button>';
+          peersHtml += hRow(
+            '<span class="status-dot' + toneToDotClass(tpTone) + '" aria-hidden="true"></span>',
+            '',
+            '<span>' + esc(tp.device_name || tp.peer_id) + '</span>' + tech('pill-neutral mono', tp.virtual_ip || ''),
+            tech('mono', tp.pubkey_fingerprint || ''),
+            tpActs,
+            'trusted-peer-row'
+          );
+        }
+      }
+
+      var pendingHtml = '';
+      if (Array.isArray(state.pendingPairs) && state.pendingPairs.length > 0) {
+        var pRows = '';
+        for (i = 0; i < state.pendingPairs.length; i += 1) {
+          var req = state.pendingPairs[i];
+          pRows += hRow(
+            '<span class="status-dot is-amber" aria-hidden="true"></span>',
+            '',
+            '<span>' + esc(req.device_name || req.peer_id) + '</span>' + tech('pill-neutral mono', req.presented_code_kind || 'short_code'),
+            tech('mono', req.pubkey_fingerprint || ''),
+            '<button type="button" class="btn-subtle" data-action="pair-approve" data-req-id="' + esc(req.request_id) + '">' + esc(tr('pair.approve')) + '</button>' +
+            '<button type="button" class="btn-subtle" data-action="pair-reject" data-req-id="' + esc(req.request_id) + '">' + esc(tr('pair.reject')) + '</button>',
+            'pending-pair-row'
+          );
+        }
+        pendingHtml =
+          '<div class="sub-divider" data-role="pending-pairs-section">' +
+            '<div class="section-head"><h2 class="section-title">' + esc(tr('pair.pendingTitle')) + '</h2></div>' +
+            '<div class="hairline-list">' + pRows + '</div>' +
+          '</div>';
+      }
+
+      var fwBannerHtml = '';
+      if (state.firewallDiag && state.firewallDiag.status === 'blocked') {
+        var fwSteps = Array.isArray(state.firewallDiag.guidance_steps) ? state.firewallDiag.guidance_steps : [];
+        var fwStepsHtml = '';
+        for (i = 0; i < fwSteps.length; i += 1) {
+          fwStepsHtml += '<div class="amber-strip-item">' + tech('mono', String(fwSteps[i].step || (i + 1)) + '.') + '<span>' + esc(fwSteps[i].text || '') + '</span></div>';
+        }
+        fwBannerHtml =
+          '<div class="amber-strip" data-role="firewall-blocked-banner">' +
+            '<div class="amber-strip-title">' + iconSvg('warn', 14) + '<span>' + esc(tr('fw.blockedTitle')) + '</span></div>' +
+            (state.firewallDiag.summary ? '<div class="amber-strip-item"><span>' + esc(state.firewallDiag.summary) + '</span></div>' : '') +
+            fwStepsHtml +
+            '<div class="row-actions"><button type="button" class="btn-subtle" data-action="firewall-recheck">' + esc(tr('fw.recheck')) + '</button></div>' +
+          '</div>';
       }
 
       var subnetPills = '';
@@ -1119,6 +1201,10 @@
       } else if (state.pairMeta && ephemeralPairQrSvg) {
         var pm = state.pairMeta;
         var shortFp = 'fp:' + String(pm.token_fingerprint_sha256 || '').slice(0, 16);
+        var isPerm = Boolean(pm.never_expires || !pm.ttl_secs);
+        var expiryMeta = isPerm
+          ? esc(tr('pair.permanentHint'))
+          : esc(tr('pair.expiresIn', { secs: pm.ttl_secs || 300 }));
         pairBodyHtml =
           '<div class="pair-card" data-role="pair-active-card">' +
             '<div class="lan-qr-surface">' + ephemeralPairQrSvg + '</div>' +
@@ -1126,11 +1212,13 @@
               '<div class="row-kicker">' + esc(tr('pair.fingerprint')) + '</div>' +
               '<div class="pill-wrap">' +
                 tech('mono', shortFp) +
+                (pm.short_code ? tech('pill-neutral mono', pm.short_code) : '') +
                 (pm.auth_domain_separated ? '<span class="pill-success">' + esc(tr('pair.domainSep')) + '</span>' : '') +
               '</div>' +
-              '<div class="row-sub">' + esc(tr('pair.expiresIn', { secs: pm.ttl_secs || 300 })) + ' · ' + tech('mono', pm.relay_url || '') + '</div>' +
+              '<div class="row-sub">' + expiryMeta + (pm.relay_url ? ' · ' + tech('mono', pm.relay_url) : '') + '</div>' +
               '<div class="row-actions">' +
                 '<button type="button" class="btn-subtle" data-action="copy-ephemeral-pair">' + esc(state.copiedKey === 'ephemeral-pair' ? tr('pair.copied') : tr('pair.copy')) + '</button>' +
+                '<button type="button" class="btn-subtle" data-action="regenerate-pair">' + esc(tr('pair.regenerate')) + '</button>' +
                 '<button type="button" class="btn-subtle" data-action="dismiss-pair">' + esc(tr('pair.dismiss')) + '</button>' +
               '</div>' +
               '<div class="row-sub">' + esc(tr('pair.memoryHint')) + '</div>' +
@@ -1139,6 +1227,8 @@
       }
 
       return (
+        fwBannerHtml +
+        pendingHtml +
         '<div class="section-head"><h1 class="section-title">' + esc(tr('liquid.title')) + '</h1>' + truthPill(lqTone, 'data-liquid-status-truth', lqTruth, tr('liquid.truth.' + lqTruth), 'liquid-status-truth') + '</div>' +
         '<div class="hairline-list">' +
           hRow(
@@ -1435,8 +1525,9 @@
             state.exitNodeAllowLan = state.meshStatus.exit_node.allow_lan_access;
           }
         }
-        if (res.meshPeersEnv && res.meshPeersEnv.ok && res.meshPeersEnv.facts && Array.isArray(res.meshPeersEnv.facts.peers)) {
-          state.meshPeers = res.meshPeersEnv.facts.peers;
+        if (res.meshPeersEnv && res.meshPeersEnv.ok && res.meshPeersEnv.facts) {
+          if (Array.isArray(res.meshPeersEnv.facts.peers)) state.meshPeers = res.meshPeersEnv.facts.peers;
+          if (Array.isArray(res.meshPeersEnv.facts.trusted_peers)) state.trustedPeers = res.meshPeersEnv.facts.trusted_peers;
         }
         if (res.liquidStatusEnv && res.liquidStatusEnv.ok && res.liquidStatusEnv.facts && res.liquidStatusEnv.facts.liquid) {
           state.liquidStatus = res.liquidStatusEnv.facts.liquid;
@@ -1628,20 +1719,29 @@
       return Promise.all([
         rpc.call('mesh.status', {}, loc),
         rpc.call('mesh.peers', {}, loc),
-        rpc.call('liquid.status', {}, loc).catch(function () { return null; })
+        rpc.call('liquid.status', {}, loc).catch(function () { return null; }),
+        rpc.call('pair.pending', { actor_kind: 'human', actor_id: 'router-ui', trust: 'trusted_user' }, loc).catch(function () { return null; }),
+        rpc.call('firewall.diagnose', { os: 'linux' }, loc).catch(function () { return null; })
       ]).then(function (res) {
         if (res[0] && res[0].ok && res[0].facts && res[0].facts.mesh) {
           state.meshStatus = res[0].facts.mesh;
           state.exitNodeEnabled = Boolean(state.meshStatus.exit_node);
         }
-        if (res[1] && res[1].ok && res[1].facts && Array.isArray(res[1].facts.peers)) {
-          state.meshPeers = res[1].facts.peers;
+        if (res[1] && res[1].ok && res[1].facts) {
+          if (Array.isArray(res[1].facts.peers)) state.meshPeers = res[1].facts.peers;
+          if (Array.isArray(res[1].facts.trusted_peers)) state.trustedPeers = res[1].facts.trusted_peers;
         }
         if (res[2] && res[2].ok && res[2].facts && res[2].facts.liquid) {
           state.liquidStatus = res[2].facts.liquid;
         }
+        if (res[3] && res[3].ok && res[3].facts && Array.isArray(res[3].facts.pending)) {
+          state.pendingPairs = res[3].facts.pending;
+        }
+        if (res[4] && res[4].ok && res[4].facts && res[4].facts.firewall) {
+          state.firewallDiag = res[4].facts.firewall;
+        }
         renderApp();
-        return { statusEnv: res[0], peersEnv: res[1], liquidEnv: res[2] };
+        return { statusEnv: res[0], peersEnv: res[1], liquidEnv: res[2], pendingEnv: res[3], firewallEnv: res[4] };
       });
     }
 
@@ -1681,49 +1781,153 @@
 
     function redactEnvelopeForState(env) {
       if (!env || typeof env !== 'object') return env;
-      if (!env.facts || typeof env.facts !== 'object' || !Object.prototype.hasOwnProperty.call(env.facts, 'uri')) {
-        return env;
+      if (!env.facts || typeof env.facts !== 'object') return env;
+      var secretKeys = ['uri', 'pair_link', 'qr_payload', 'credential'];
+      var hasSecret = false;
+      var k;
+      for (k = 0; k < secretKeys.length; k += 1) {
+        if (Object.prototype.hasOwnProperty.call(env.facts, secretKeys[k])) hasSecret = true;
       }
+      if (!hasSecret) return env;
       var cleanFacts = Object.assign({}, env.facts);
-      delete cleanFacts.uri;
+      for (k = 0; k < secretKeys.length; k += 1) {
+        delete cleanFacts[secretKeys[k]];
+      }
       return Object.assign({}, env, { facts: cleanFacts });
     }
 
+    function applyPairCredentialEnv(env, fallbackRelay, fallbackTtl) {
+      var safeEnv = redactEnvelopeForState(env);
+      state.lastEnvelope = safeEnv;
+      var cred = (env.facts && env.facts.credential && typeof env.facts.credential === 'object') ? env.facts.credential : env.facts;
+      if (env.ok && cred && (cred.pair_link || cred.uri)) {
+        ephemeralPairUri = String(cred.pair_link || cred.uri);
+        ephemeralPairQrSvg = QrMod.renderQrSvg(String(cred.qr_payload || ephemeralPairUri), 128);
+        state.pairMeta = {
+          relay_url: cred.relay_url || fallbackRelay || '',
+          token_fingerprint_sha256: cred.token_fingerprint_sha256 || '',
+          routing_tag: cred.routing_tag || '',
+          short_code: cred.short_code || '',
+          pair_epoch: cred.pair_epoch || 1,
+          never_expires: Boolean(cred.never_expires || !cred.ttl_secs),
+          expires_at: cred.expires_at || 0,
+          ttl_secs: cred.ttl_secs !== undefined ? cred.ttl_secs : (fallbackTtl || 0),
+          auth_domain_separated: Boolean(cred.auth_domain_separated !== false)
+        };
+        state.pairError = '';
+        state.copiedKey = '';
+      } else {
+        ephemeralPairUri = '';
+        ephemeralPairQrSvg = '';
+        state.pairMeta = null;
+        state.pairError = I18n.renderEnvelopeMessage(safeEnv, state.localePref) || safeEnv.code;
+      }
+      renderApp();
+      return safeEnv;
+    }
+
     function createPairCode(relayUrl, ttlSecs) {
-      var relay = relayUrl || 'https://relay.flx.example';
-      var ttl = ttlSecs || 300;
-      return rpc.call('pair.create', {
-        relay_url: relay,
-        ttl_secs: ttl,
+      var req = {
         actor_kind: 'human',
         actor_id: 'router-ui',
         trust: 'trusted_user',
-        reason: 'router ui one-click pair'
+        reason: 'router ui permanent pair'
+      };
+      if (relayUrl) req.relay_url = relayUrl;
+      if (typeof ttlSecs === 'number' && ttlSecs > 0) req.ttl_secs = ttlSecs;
+      return rpc.call('pair.create', req, activeLocale()).then(function (env) {
+        return applyPairCredentialEnv(env, relayUrl || '', ttlSecs || 0);
+      });
+    }
+
+    function regeneratePairCode(relayUrl) {
+      var req = { actor_kind: 'human', actor_id: 'router-ui', trust: 'trusted_user' };
+      if (relayUrl) req.relay_url = relayUrl;
+      return rpc.call('pair.regenerate', req, activeLocale()).then(function (env) {
+        return applyPairCredentialEnv(env, relayUrl || '', 0);
+      });
+    }
+
+    function approvePairRequest(requestId, isOwnDevice) {
+      return rpc.call('pair.approve', {
+        request_id: String(requestId || ''),
+        is_own_device: Boolean(isOwnDevice),
+        actor_kind: 'human',
+        actor_id: 'router-ui',
+        trust: 'trusted_user'
       }, activeLocale()).then(function (env) {
-        var safeEnv = redactEnvelopeForState(env);
-        state.lastEnvelope = safeEnv;
-        if (env.ok && env.facts && env.facts.uri) {
-          /* L-014: Keep plaintext URI exclusively in private closure memory; render SVG + safe fingerprint only. */
-          ephemeralPairUri = String(env.facts.uri);
-          ephemeralPairQrSvg = QrMod.renderQrSvg(ephemeralPairUri, 128);
-          state.pairMeta = {
-            relay_url: env.facts.relay_url || relay,
-            token_fingerprint_sha256: env.facts.token_fingerprint_sha256 || '',
-            routing_tag: env.facts.routing_tag || '',
-            expires_at: env.facts.expires_at || 0,
-            ttl_secs: env.facts.ttl_secs || ttl,
-            auth_domain_separated: Boolean(env.facts.auth_domain_separated)
-          };
-          state.pairError = '';
-          state.copiedKey = '';
-        } else {
-          ephemeralPairUri = '';
-          ephemeralPairQrSvg = '';
-          state.pairMeta = null;
-          state.pairError = I18n.renderEnvelopeMessage(safeEnv, state.localePref) || safeEnv.code;
+        state.lastEnvelope = env;
+        return refreshMesh().then(function () { return env; });
+      });
+    }
+
+    function rejectPairRequest(requestId) {
+      return rpc.call('pair.reject', {
+        request_id: String(requestId || ''),
+        actor_kind: 'human',
+        actor_id: 'router-ui',
+        trust: 'trusted_user'
+      }, activeLocale()).then(function (env) {
+        state.lastEnvelope = env;
+        return refreshMesh().then(function () { return env; });
+      });
+    }
+
+    function disconnectPeer(peerId) {
+      return rpc.call('mesh.disconnect', {
+        peer_id: String(peerId || ''),
+        actor_kind: 'human',
+        actor_id: 'router-ui',
+        trust: 'trusted_user'
+      }, activeLocale()).then(function (env) {
+        state.lastEnvelope = env;
+        return refreshMesh().then(function () { return env; });
+      });
+    }
+
+    function reconnectPeer(peerId) {
+      return rpc.call('mesh.reconnect', {
+        peer_id: String(peerId || ''),
+        actor_kind: 'human',
+        actor_id: 'router-ui',
+        trust: 'trusted_user'
+      }, activeLocale()).then(function (env) {
+        state.lastEnvelope = env;
+        return refreshMesh().then(function () { return env; });
+      });
+    }
+
+    function forgetPeer(peerId) {
+      return rpc.call('mesh.forget', {
+        peer_id: String(peerId || ''),
+        actor_kind: 'human',
+        actor_id: 'router-ui',
+        trust: 'trusted_user'
+      }, activeLocale()).then(function (env) {
+        state.lastEnvelope = env;
+        return refreshMesh().then(function () { return env; });
+      });
+    }
+
+    function diagnoseFirewall(osName) {
+      return rpc.call('firewall.diagnose', { os: osName || 'linux' }, activeLocale()).then(function (env) {
+        state.lastEnvelope = env;
+        if (env.ok && env.facts && env.facts.firewall) {
+          state.firewallDiag = env.facts.firewall;
         }
         renderApp();
-        return safeEnv;
+        return env;
+      });
+    }
+
+    function recheckFirewall(osName) {
+      return rpc.call('firewall.recheck', { os: osName || 'linux' }, activeLocale()).then(function (env) {
+        state.lastEnvelope = env;
+        if (env.ok && env.facts && env.facts.firewall) {
+          state.firewallDiag = env.facts.firewall;
+        }
+        renderApp();
+        return env;
       });
     }
 
@@ -2042,6 +2246,34 @@
           createPairCode();
           return;
         }
+        if (act === 'regenerate-pair') {
+          regeneratePairCode();
+          return;
+        }
+        if (act === 'pair-approve') {
+          approvePairRequest(btn.getAttribute('data-req-id') || '', false);
+          return;
+        }
+        if (act === 'pair-reject') {
+          rejectPairRequest(btn.getAttribute('data-req-id') || '');
+          return;
+        }
+        if (act === 'mesh-disconnect') {
+          disconnectPeer(btn.getAttribute('data-peer-id') || '');
+          return;
+        }
+        if (act === 'mesh-reconnect') {
+          reconnectPeer(btn.getAttribute('data-peer-id') || '');
+          return;
+        }
+        if (act === 'mesh-forget') {
+          forgetPeer(btn.getAttribute('data-peer-id') || '');
+          return;
+        }
+        if (act === 'firewall-recheck') {
+          recheckFirewall('linux');
+          return;
+        }
         if (act === 'copy-ephemeral-pair') {
           if (ephemeralPairUri && root.navigator && root.navigator.clipboard && root.navigator.clipboard.writeText) {
             root.navigator.clipboard.writeText(ephemeralPairUri).catch(function () {});
@@ -2235,6 +2467,14 @@
       runLiquidRoute: runLiquidRoute,
       setShareEgress: setShareEgress,
       createPairCode: createPairCode,
+      regeneratePairCode: regeneratePairCode,
+      approvePairRequest: approvePairRequest,
+      rejectPairRequest: rejectPairRequest,
+      disconnectPeer: disconnectPeer,
+      reconnectPeer: reconnectPeer,
+      forgetPeer: forgetPeer,
+      diagnoseFirewall: diagnoseFirewall,
+      recheckFirewall: recheckFirewall,
       dismissPairCode: dismissPairCode,
       exposeMeshPort: exposeMeshPort,
       importNodes: importNodes,

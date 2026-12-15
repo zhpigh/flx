@@ -4,22 +4,22 @@
   "gates": {
     "g1": {
       "passed": true,
-      "totalRawBytes": 182314,
-      "totalRawKb": 178.04,
-      "totalGzipBytes": 46972,
-      "totalGzipKb": 45.87,
+      "totalRawBytes": 195296,
+      "totalRawKb": 190.72,
+      "totalGzipBytes": 49305,
+      "totalGzipKb": 48.15,
       "limitRawKb": 200,
       "limitGzipKb": 55,
       "breakdown": [
         {
           "file": "app.js",
-          "rawBytes": 103238,
-          "gzipBytes": 22168
+          "rawBytes": 114491,
+          "gzipBytes": 23838
         },
         {
           "file": "i18n.js",
-          "rawBytes": 36870,
-          "gzipBytes": 14731
+          "rawBytes": 38599,
+          "gzipBytes": 15391
         },
         {
           "file": "index.html",
@@ -39,7 +39,7 @@
         {
           "file": "styles.css",
           "rawBytes": 27017,
-          "gzipBytes": 4846
+          "gzipBytes": 4849
         }
       ]
     },
@@ -61,7 +61,7 @@
     "g4": {
       "passed": true,
       "contractVectorSchema": "flx-rpc-contract-v1",
-      "contractVectorsVerified": 23,
+      "contractVectorsVerified": 29,
       "quietRedundantFullFetches": 0,
       "diagStagesVerified": 4,
       "rulesAndRecoverVerified": true,
@@ -92,32 +92,32 @@
     },
     "g7": {
       "passed": true,
-      "totalBytes": 418184,
-      "totalKb": 408.4,
+      "totalBytes": 366587,
+      "totalKb": 358,
       "screenshots": [
         {
           "file": "01-router-800-dark-de.png",
-          "bytes": 63992
+          "bytes": 55073
         },
         {
           "file": "02-router-800-light-zh-empty-lease.png",
-          "bytes": 61977
+          "bytes": 61957
         },
         {
           "file": "03-router-1280-dark-en-diagnostics.png",
-          "bytes": 87906
+          "bytes": 77388
         },
         {
           "file": "04-router-800-dark-ar-rtl-lang-popover.png",
-          "bytes": 71562
+          "bytes": 59864
         },
         {
           "file": "05-router-800-dark-lan-push.png",
-          "bytes": 60289
+          "bytes": 49241
         },
         {
           "file": "06-router-800-dark-mesh.png",
-          "bytes": 72458
+          "bytes": 63064
         }
       ]
     }

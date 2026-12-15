@@ -45,9 +45,9 @@ struct LogsView: View {
 
     // MARK: - Header
 
-    private var headerRow: some View {
+    private var headerRow: AnyView {
         let entries = filteredEntries
-        return HStack(alignment: .center, spacing: 10) {
+        return AnyView(HStack(alignment: .center, spacing: 10) {
             HStack(spacing: 8) {
                 Text(localeStore.ui("logs.title"))
                     .font(.system(size: 20, weight: .semibold))
@@ -107,13 +107,13 @@ struct LogsView: View {
             ) {
                 viewModel.clearLogs()
             }
-        }
+        })
     }
 
     // MARK: - Filter Capsules + Search
 
-    private var filterAndSearchRow: some View {
-        HStack(spacing: 10) {
+    private var filterAndSearchRow: AnyView {
+        AnyView(HStack(spacing: 10) {
             HStack(spacing: 6) {
                 ForEach(RuntimeLogCategory.allCases) { category in
                     let active = selectedFilter == category
@@ -164,7 +164,7 @@ struct LogsView: View {
                 RoundedRectangle(cornerRadius: 7, style: .continuous)
                     .strokeBorder(palette.hairline, lineWidth: 0.5)
             }
-        }
+        })
     }
 
     // MARK: - Log Stream Card
@@ -256,8 +256,8 @@ struct LogsView: View {
         .padding(.vertical, 9))
     }
 
-    private var emptyStateCard: some View {
-        VStack(spacing: 12) {
+    private var emptyStateCard: AnyView {
+        AnyView(VStack(spacing: 12) {
             ZStack {
                 RoundedRectangle(cornerRadius: 11, style: .continuous)
                     .fill(palette.inputFill)
@@ -279,7 +279,7 @@ struct LogsView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .craftElevatedCard(palette: palette, cornerRadius: 12)
+        .craftElevatedCard(palette: palette, cornerRadius: 12))
     }
 
     // MARK: - Helpers

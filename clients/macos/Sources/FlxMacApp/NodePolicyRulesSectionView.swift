@@ -201,7 +201,8 @@ struct NodePolicyRulesSectionView: View {
                 .font(.system(size: 11, design: item.conditionType == "app_process" ? .default : .monospaced))
                 .foregroundStyle(palette.textPrimary)
                 .lineLimit(1)
-                .truncationMode(.middle)
+                .truncationMode(.tail)
+                .help(item.value)
                 .ltrTechnicalField()
 
             Spacer(minLength: 4)

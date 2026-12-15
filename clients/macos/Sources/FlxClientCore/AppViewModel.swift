@@ -128,6 +128,18 @@ public final class AppViewModel: ObservableObject {
     @Published public var autoRefreshSubscriptionsEnabled: Bool = true
     @Published public var isClientAutoSelectActive: Bool = false
 
+    // Wave 18A: Permanent pairing approvals, 3-state sovereign mesh, subscription sharing & firewall diagnose
+    @Published public var trustedPeers: [TrustedPeerView] = []
+    @Published public var pendingPairRequests: [PendingPairRequest] = []
+    @Published public var isMutatingPeerLifecycle: Bool = false
+    @Published public var peerSubSummaries: [PeerSubSummaryItem] = []
+    @Published public var incomingSubShareRequests: [SubShareRequestView] = []
+    @Published public var activeSubShareGrants: [SubShareGrantView] = []
+    @Published public var isMutatingSubShare: Bool = false
+    @Published public var firewallDiagnosis: FirewallDiagnosis?
+    @Published public var isRecheckingFirewall: Bool = false
+    @Published public var showFirewallClearedBanner: Bool = false
+
     public let themeController: ThemeController
     public let localeStore: GlobalLocaleStore
     internal let nodeOverrideStore: NodeOverrideStore
@@ -144,6 +156,7 @@ public final class AppViewModel: ObservableObject {
     internal var offlineSince: Date?
     private var pollTask: Task<Void, Never>?
     internal var toastDismissTask: Task<Void, Never>?
+    internal var firewallClearedTask: Task<Void, Never>?
     internal var networkWakeObserver: SystemNetworkWakeObserver?
     private var hydratedDevicesVersion: UInt64 = 0
     private var hydratedAdvancedVersion: UInt64 = 0
@@ -189,6 +202,7 @@ public final class AppViewModel: ObservableObject {
     deinit {
         pollTask?.cancel()
         toastDismissTask?.cancel()
+        firewallClearedTask?.cancel()
         networkWakeObserver?.stop()
     }
 

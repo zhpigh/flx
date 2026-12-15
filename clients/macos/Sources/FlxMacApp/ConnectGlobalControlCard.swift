@@ -94,9 +94,8 @@ struct ConnectGlobalControlCard: View {
         .craftElevatedCard(palette: palette, cornerRadius: 12)
     }
 
-    @ViewBuilder
-    private func defaultExitSubtitle(activeNode: OutboundNode?) -> some View {
-        HStack(spacing: 6) {
+    private func defaultExitSubtitle(activeNode: OutboundNode?) -> AnyView {
+        AnyView(HStack(spacing: 6) {
             Text(localeStore.ui("connect.default_egress", params: ["node": defaultExitDisplayName]))
                 .font(.system(size: 12, weight: .medium))
                 .foregroundStyle(palette.textSecondary)
@@ -120,11 +119,11 @@ struct ConnectGlobalControlCard: View {
                     .fixedSize(horizontal: true, vertical: false)
                     .ltrTechnicalField()
             }
-        }
+        })
     }
 
-    private func liveSpeedReadout(isConnected: Bool) -> some View {
-        Text(
+    private func liveSpeedReadout(isConnected: Bool) -> AnyView {
+        AnyView(Text(
             "↑ \(TrafficFormatter.formatSpeed(viewModel.trafficStats.upBps))  ↓ \(TrafficFormatter.formatSpeed(viewModel.trafficStats.downBps))"
         )
         .font(.system(size: 11.5, design: .monospaced))
@@ -132,34 +131,35 @@ struct ConnectGlobalControlCard: View {
         .lineLimit(1)
         .fixedSize(horizontal: true, vertical: false)
         .ltrTechnicalField()
-        .layoutPriority(1)
+        .layoutPriority(1))
     }
 
-    @ViewBuilder
-    private var globalActionButtons: some View {
-        CraftBorderedButton(
-            title: localeStore.ui(viewModel.isTestingLatency ? "action.testing" : "action.test_all_speed"),
-            systemImage: viewModel.isTestingLatency ? "hourglass" : "speedometer",
-            palette: palette,
-            disabled: viewModel.userNodes.isEmpty || viewModel.isTestingLatency
-        ) {
-            Task { await viewModel.testLatency() }
-        }
-        .help(localeStore.ui("help.speed_test"))
+    private var globalActionButtons: AnyView {
+        AnyView(HStack(spacing: 8) {
+            CraftBorderedButton(
+                title: localeStore.ui(viewModel.isTestingLatency ? "action.testing" : "action.test_all_speed"),
+                systemImage: viewModel.isTestingLatency ? "hourglass" : "speedometer",
+                palette: palette,
+                disabled: viewModel.userNodes.isEmpty || viewModel.isTestingLatency
+            ) {
+                Task { await viewModel.testLatency() }
+            }
+            .help(localeStore.ui("help.speed_test"))
 
-        CraftBorderedButton(
-            title: localeStore.ui(viewModel.isRefreshingSubscriptions ? "action.refreshing_subs" : "action.refresh_subs"),
-            systemImage: "arrow.triangle.2.circlepath",
-            palette: palette,
-            disabled: viewModel.isRefreshingSubscriptions || viewModel.connectionPhase == .offline
-        ) {
-            Task { await viewModel.refreshAllSubscriptions() }
-        }
-        .help(localeStore.ui("help.refresh_subs"))
+            CraftBorderedButton(
+                title: localeStore.ui(viewModel.isRefreshingSubscriptions ? "action.refreshing_subs" : "action.refresh_subs"),
+                systemImage: "arrow.triangle.2.circlepath",
+                palette: palette,
+                disabled: viewModel.isRefreshingSubscriptions || viewModel.connectionPhase == .offline
+            ) {
+                Task { await viewModel.refreshAllSubscriptions() }
+            }
+            .help(localeStore.ui("help.refresh_subs"))
+        })
     }
 
-    private var modeSegmentedControl: some View {
-        CraftSegmentedControl(
+    private var modeSegmentedControl: AnyView {
+        AnyView(CraftSegmentedControl(
             options: RoutingMode.uiModes,
             selection: currentMode,
             label: { localeStore.ui("mode.\($0.rawValue)") },
@@ -167,7 +167,7 @@ struct ConnectGlobalControlCard: View {
             palette: palette
         ) { mode in
             onModeSelected(mode)
-        }
+        })
     }
 
     private var globalConnectionHeadline: String {

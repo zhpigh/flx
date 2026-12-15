@@ -249,16 +249,21 @@ enum EvidenceFixtures {
         vm.isPairSheetPresented = true
         vm.activePairSession = PairCreateResult(
             stateVersion: 18,
-            uri: "flx://pair?relay=https%3A%2F%2Frelay.flx.example&token=ZGVtb19vbmVfdGltZV9wYWlyX3Rva2VuXzMyYnl0ZXM&pub=0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef&exp=1760000300",
+            uri: "flx://pair?v=2&relay=https%3A%2F%2Frelay.flx.example&token=ZGVtb19wZXJtYW5lbnRfcGFpcl90b2tlbl8zMmJ5dGVz&pub=0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
             relayUrl: "https://relay.flx.example",
             pubkeyHex: "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
             pubkeyFingerprint: "fp:0123456789abcdef",
             tokenFingerprintSha256: "9b4f21c8e7a03d55612a9c4e7f8810bc2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f70",
             routingTag: "a1b2c3d4e5f60718",
-            expiresAt: 1_760_000_240,
-            ttlSecs: 300,
+            expiresAt: 0,
+            ttlSecs: 0,
             zeroAuditPlaintext: true,
-            authDomainSeparated: true
+            authDomainSeparated: true,
+            pairLink: "flx://pair?v=2&relay=https%3A%2F%2Frelay.flx.example&token=ZGVtb19wZXJtYW5lbnRfcGFpcl90b2tlbl8zMmJ5dGVz&pub=0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+            qrPayload: "flx://pair?v=2&relay=https%3A%2F%2Frelay.flx.example&token=ZGVtb19wZXJtYW5lbnRfcGFpcl90b2tlbl8zMmJ5dGVz&pub=0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+            shortCode: "FLX-A1B2-C3D4",
+            pairEpoch: 1,
+            neverExpires: true
         )
     }
 

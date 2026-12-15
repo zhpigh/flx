@@ -70,16 +70,22 @@ struct PairDeviceJoinPanel: View {
                 VStack(alignment: .leading, spacing: 4) {
                     HStack(spacing: 6) {
                         CraftStatusDot(color: palette.statusGreen, size: 6)
-                        Text(localeStore.ui("pair.join_verified", params: ["secs": "\(verified.expiresInSecs)"]))
-                            .font(.system(size: 12, weight: .medium))
-                            .foregroundStyle(palette.statusGreen)
+                        Text(
+                            verified.neverExpires == true
+                                ? localeStore.ui("pair.join_verified_permanent")
+                                : localeStore.ui("pair.join_verified", params: ["secs": "\(verified.expiresInSecs)"])
+                        )
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(palette.statusGreen)
                     }
-                    Text(localeStore.ui("pair.join_relay_info", params: ["relay": verified.relayUrl]))
-                        .font(.system(size: 11, design: .monospaced))
-                        .foregroundStyle(palette.textSecondary)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                        .ltrTechnicalField()
+                    if !verified.relayUrl.isEmpty {
+                        Text(localeStore.ui("pair.join_relay_info", params: ["relay": verified.relayUrl]))
+                            .font(.system(size: 11, design: .monospaced))
+                            .foregroundStyle(palette.textSecondary)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                            .ltrTechnicalField()
+                    }
                 }
                 .padding(10)
                 .frame(maxWidth: .infinity, alignment: .leading)

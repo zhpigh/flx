@@ -44,9 +44,14 @@ struct SubscriptionManagerSheetView: View {
                 VStack(alignment: .leading, spacing: 14) {
                     subscriptionsSection
                     maintenanceSection
+                    SubscriptionShareSectionView(
+                        viewModel: viewModel,
+                        palette: palette,
+                        localeStore: localeStore
+                    )
                 }
             }
-            .frame(maxHeight: 340)
+            .frame(maxHeight: 420)
 
             HStack {
                 Spacer()
@@ -66,7 +71,10 @@ struct SubscriptionManagerSheetView: View {
         .frame(width: 484)
         .background(palette.stage)
         .onAppear {
-            Task { await viewModel.refreshSubscriptionsList() }
+            Task {
+                await viewModel.refreshSubscriptionsList()
+                await viewModel.fetchPeerSubscriptionSummaries()
+            }
         }
     }
 

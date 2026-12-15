@@ -182,6 +182,24 @@ function startTestServer() {
         advertised_subnets: []
       }
     ],
+    pair_epoch: 1,
+    trusted_peers: [
+      {
+        peer_id: 'flx://peer/a1b2c3d4e5f60718',
+        pubkey_hex: 'a1b2c3d4e5f60718a1b2c3d4e5f60718a1b2c3d4e5f60718a1b2c3d4e5f60718',
+        pubkey_fingerprint: 'sha256:a1b2c3d4e5f60718',
+        device_name: 'studio-nas',
+        virtual_ip: '100.64.12.18',
+        is_own_device: true,
+        lifecycle_state: 'connected',
+        egress_allowed: true,
+        trusted_at_unix: 1760000000,
+        last_connected_unix: 1760000000
+      }
+    ],
+    pending_pairs: [],
+    firewall_status: 'open',
+    firewall_recheck_count: 0,
     liquid: {
       local_node_id: 'router-edge-01',
       share_egress: 'auto',
@@ -460,7 +478,12 @@ function startTestServer() {
     } else if (m === 'mesh.peers') {
       result = makeEnv(
         loc, true, 'OK', 'mesh.peers',
-        { state_version: daemonState.state_version, peers: daemonState.mesh_peers },
+        {
+          state_version: daemonState.state_version,
+          peers: daemonState.mesh_peers,
+          trusted_peers: daemonState.trusted_peers.slice(),
+          pending_pair_count: daemonState.pending_pairs.length
+        },
         'status.connected',
         { version: String(daemonState.state_version) },
         loc === 'zh-Hans' ? '已获取组网对等体列表。' : 'Loaded mesh peer records.'
@@ -594,11 +617,41 @@ function startTestServer() {
       if (p.trust === 'untrusted_external') {
         result = makeEnv(loc, false, 'UNAUTHORIZED', 'pair.create', {}, 'err.unauthorized', {}, 'untrusted_external cannot mint pairing URIs');
       } else {
+        const explicitTtl = (p.ttl_secs !== undefined && p.ttl_secs !== null && Number(p.ttl_secs) > 0) ? Number(p.ttl_secs) : 0;
         const rawRelay = typeof p.relay_url === 'string' ? p.relay_url.trim() : '';
-        if (!rawRelay || /\s/.test(rawRelay)) {
+        if (explicitTtl > 0 && (!rawRelay || /\s/.test(rawRelay))) {
           result = makeEnv(loc, false, 'INVALID_ARGUMENT', 'pair.create', { field: 'relay_url' }, 'err.invalid_argument', { field: 'relay_url' }, 'missing relay_url string');
+        } else if (explicitTtl === 0) {
+          const relay = rawRelay || 'https://relay.flx.example';
+          const shortCode = `FLX-A1B${daemonState.pair_epoch}-C3D4`;
+          const uri = `flx://pair?v=2&relay=${encodeURIComponent(relay)}&token=ZGVtb19wZXJtYW5lbnRfcGFpcl90b2tlbl8zMmJ5dGVz&pub=0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef`;
+          result = makeEnv(
+            loc, true, 'OK', 'pair.create',
+            {
+              state_version: daemonState.state_version,
+              device_node_id: daemonState.mesh.local_node_id,
+              uri,
+              pair_link: uri,
+              qr_payload: uri,
+              short_code: shortCode,
+              relay_url: relay,
+              pubkey_hex: '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef',
+              pubkey_fingerprint: 'fp:0123456789abcdef',
+              token_fingerprint_sha256: '9b4f21c8e7a03d55612a9c4e7f8810bc2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f70',
+              routing_tag: 'a1b2c3d4e5f60718',
+              pair_epoch: daemonState.pair_epoch,
+              never_expires: true,
+              expires_at: 0,
+              ttl_secs: 0,
+              zero_audit_plaintext: true,
+              auth_domain_separated: true
+            },
+            'status.connected',
+            { version: String(daemonState.state_version) },
+            loc === 'zh-Hans' ? '已获取本机永久配对凭证。' : 'Loaded permanent device pairing credential.'
+          );
         } else {
-          const ttlSecs = Number(p.ttl_secs || 300);
+          const ttlSecs = explicitTtl;
           const exp = Math.floor(Date.now() / 1000) + ttlSecs;
           const uri = `flx://pair?relay=${encodeURIComponent(rawRelay)}&token=ZGVtb19vbmVfdGltZV9wYWlyX3Rva2VuXzMyYnl0ZXM&pub=0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef&exp=${exp}`;
           result = makeEnv(
@@ -606,11 +659,15 @@ function startTestServer() {
             {
               state_version: daemonState.state_version,
               uri,
+              pair_link: uri,
+              qr_payload: uri,
+              short_code: `FLX-A1B${daemonState.pair_epoch}-C3D4`,
               relay_url: rawRelay,
               pubkey_hex: '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef',
               pubkey_fingerprint: 'fp:0123456789abcdef',
               token_fingerprint_sha256: '9b4f21c8e7a03d55612a9c4e7f8810bc2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f70',
               routing_tag: 'a1b2c3d4e5f60718',
+              never_expires: false,
               expires_at: exp,
               ttl_secs: ttlSecs,
               zero_audit_plaintext: true,
@@ -622,6 +679,172 @@ function startTestServer() {
           );
         }
       }
+    } else if (m === 'pair.regenerate') {
+      if (p.trust === 'untrusted_external' || p.actor_kind !== 'human') {
+        result = makeEnv(loc, false, 'UNAUTHORIZED', 'pair.regenerate', {}, 'err.unauthorized', {}, 'Human only');
+      } else {
+        daemonState.pair_epoch += 1;
+        daemonState.state_version += 1;
+        const relay = (typeof p.relay_url === 'string' && p.relay_url.trim()) ? p.relay_url.trim() : 'https://relay.flx.example';
+        const shortCode = `FLX-R${daemonState.pair_epoch}B2-C3D4`;
+        const uri = `flx://pair?v=2&relay=${encodeURIComponent(relay)}&token=ZGVtb19yZWdlbl9wYWlyX3Rva2VuXzMyYnl0ZXM&pub=0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef`;
+        const cred = {
+          device_node_id: daemonState.mesh.local_node_id,
+          pubkey_hex: '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef',
+          pubkey_fingerprint: 'fp:0123456789abcdef',
+          relay_url: relay,
+          uri,
+          pair_link: uri,
+          qr_payload: uri,
+          short_code: shortCode,
+          token_fingerprint_sha256: '9b4f21c8e7a03d55612a9c4e7f8810bc2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f70',
+          routing_tag: 'a1b2c3d4e5f60718',
+          pair_epoch: daemonState.pair_epoch,
+          never_expires: true,
+          expires_at: 0,
+          ttl_secs: 0,
+          zero_audit_plaintext: true,
+          auth_domain_separated: true
+        };
+        result = makeEnv(
+          loc, true, 'OK', 'pair.regenerate',
+          {
+            state_version: daemonState.state_version,
+            credential: cred,
+            uri,
+            pair_link: uri,
+            qr_payload: uri,
+            short_code: shortCode,
+            pair_epoch: daemonState.pair_epoch,
+            never_expires: true,
+            trusted_peers_preserved: daemonState.trusted_peers.length,
+            zero_audit_plaintext: true
+          },
+          'status.connected',
+          { version: String(daemonState.state_version) },
+          loc === 'zh-Hans' ? '已重新生成永久配对凭证。' : 'Regenerated permanent pairing credential.'
+        );
+      }
+    } else if (m === 'pair.pending') {
+      if (p.trust === 'untrusted_external' || p.actor_kind !== 'human') {
+        result = makeEnv(loc, false, 'UNAUTHORIZED', 'pair.pending', {}, 'err.unauthorized', {}, 'Human only');
+      } else {
+        result = makeEnv(
+          loc, true, 'OK', 'pair.pending',
+          { state_version: daemonState.state_version, count: daemonState.pending_pairs.length, pending: daemonState.pending_pairs.slice() },
+          'status.connected', { version: String(daemonState.state_version) }, 'Loaded pending pairing requests.'
+        );
+      }
+    } else if (m === 'pair.approve') {
+      if (p.trust === 'untrusted_external' || p.actor_kind !== 'human') {
+        result = makeEnv(loc, false, 'UNAUTHORIZED', 'pair.approve', {}, 'err.unauthorized', {}, 'Human only');
+      } else {
+        const rid = String(p.request_id || '');
+        const idx = daemonState.pending_pairs.findIndex((x) => x.request_id === rid);
+        const req = idx >= 0 ? daemonState.pending_pairs.splice(idx, 1)[0] : {
+          request_id: rid || 'req-1',
+          peer_id: 'flx://peer/new-peer-1',
+          pubkey_hex: '1111111111111111111111111111111111111111111111111111111111111111',
+          pubkey_fingerprint: 'sha256:1111111111111111',
+          device_name: 'iPhone 16 Pro'
+        };
+        const peer = {
+          peer_id: req.peer_id,
+          pubkey_hex: req.pubkey_hex,
+          pubkey_fingerprint: req.pubkey_fingerprint,
+          device_name: req.device_name,
+          virtual_ip: '100.64.12.99',
+          is_own_device: Boolean(p.is_own_device),
+          lifecycle_state: 'connected',
+          egress_allowed: true,
+          trusted_at_unix: Math.floor(Date.now() / 1000)
+        };
+        daemonState.trusted_peers = daemonState.trusted_peers.filter((x) => x.peer_id !== peer.peer_id);
+        daemonState.trusted_peers.push(peer);
+        daemonState.state_version += 1;
+        result = makeEnv(loc, true, 'OK', 'pair.approve', { state_version: daemonState.state_version, peer }, 'status.connected', {}, 'Approved peer.');
+      }
+    } else if (m === 'pair.reject') {
+      if (p.trust === 'untrusted_external' || p.actor_kind !== 'human') {
+        result = makeEnv(loc, false, 'UNAUTHORIZED', 'pair.reject', {}, 'err.unauthorized', {}, 'Human only');
+      } else {
+        const rid = String(p.request_id || '');
+        const idx = daemonState.pending_pairs.findIndex((x) => x.request_id === rid);
+        const rejected = idx >= 0 ? daemonState.pending_pairs.splice(idx, 1)[0] : { request_id: rid, peer_id: 'flx://peer/rej', pubkey_fingerprint: 'sha256:rej' };
+        daemonState.state_version += 1;
+        result = makeEnv(loc, true, 'OK', 'pair.reject', { state_version: daemonState.state_version, rejected }, 'status.connected', {}, 'Rejected peer.');
+      }
+    } else if (m === 'mesh.disconnect') {
+      if (p.trust === 'untrusted_external' || p.actor_kind !== 'human') {
+        result = makeEnv(loc, false, 'UNAUTHORIZED', 'mesh.disconnect', {}, 'err.unauthorized', {}, 'Human only');
+      } else {
+        const pid = String(p.peer_id || '');
+        const tp = daemonState.trusted_peers.find((x) => x.peer_id === pid);
+        if (!tp) {
+          result = makeEnv(loc, false, 'NOT_FOUND', 'mesh.disconnect', {}, 'err.not_found', {}, 'Peer not found');
+        } else {
+          tp.lifecycle_state = 'disconnected';
+          tp.last_disconnected_unix = Math.floor(Date.now() / 1000);
+          daemonState.state_version += 1;
+          result = makeEnv(loc, true, 'OK', 'mesh.disconnect', { state_version: daemonState.state_version, peer: Object.assign({}, tp), trust_retained: true }, 'status.connected', {}, 'Disconnected peer.');
+        }
+      }
+    } else if (m === 'mesh.reconnect') {
+      if (p.trust === 'untrusted_external' || p.actor_kind !== 'human') {
+        result = makeEnv(loc, false, 'UNAUTHORIZED', 'mesh.reconnect', {}, 'err.unauthorized', {}, 'Human only');
+      } else {
+        const pid = String(p.peer_id || '');
+        const tp = daemonState.trusted_peers.find((x) => x.peer_id === pid);
+        if (!tp) {
+          result = makeEnv(loc, false, 'NOT_FOUND', 'mesh.reconnect', {}, 'err.not_found', {}, 'Peer not found');
+        } else {
+          tp.lifecycle_state = 'connected';
+          tp.last_connected_unix = Math.floor(Date.now() / 1000);
+          daemonState.state_version += 1;
+          result = makeEnv(loc, true, 'OK', 'mesh.reconnect', { state_version: daemonState.state_version, peer: Object.assign({}, tp), rescan_required: false }, 'status.connected', {}, 'Reconnected peer.');
+        }
+      }
+    } else if (m === 'mesh.forget') {
+      if (p.trust === 'untrusted_external' || p.actor_kind !== 'human') {
+        result = makeEnv(loc, false, 'UNAUTHORIZED', 'mesh.forget', {}, 'err.unauthorized', {}, 'Human only');
+      } else {
+        const pid = String(p.peer_id || '');
+        const idx = daemonState.trusted_peers.findIndex((x) => x.peer_id === pid);
+        if (idx < 0) {
+          result = makeEnv(loc, false, 'NOT_FOUND', 'mesh.forget', {}, 'err.not_found', {}, 'Peer not found');
+        } else {
+          const forgotten = daemonState.trusted_peers.splice(idx, 1)[0];
+          daemonState.state_version += 1;
+          result = makeEnv(loc, true, 'OK', 'mesh.forget', { state_version: daemonState.state_version, forgotten_peer: forgotten, revoked_sub_grants: 0 }, 'status.connected', {}, 'Forgot peer.');
+        }
+      }
+    } else if (m === 'firewall.diagnose' || m === 'firewall.recheck') {
+      const osName = String(p.os || 'linux');
+      const prevStatus = daemonState.firewall_status;
+      if (m === 'firewall.recheck') {
+        daemonState.firewall_recheck_count += 1;
+        daemonState.firewall_status = 'open';
+      }
+      const diag = {
+        os: osName,
+        status: daemonState.firewall_status,
+        supports_one_click_fix: osName === 'linux' || osName === 'windows',
+        settings_deep_link: osName === 'macos' ? 'x-apple.systempreferences:com.apple.Network-Settings.extension' : 'settings://network',
+        read_only_probe: true,
+        recheck_count: daemonState.firewall_recheck_count,
+        probe_source: 'router_readonly_probe',
+        summary_key: `fw.status.${daemonState.firewall_status}`,
+        summary: daemonState.firewall_status === 'blocked' ? 'Firewall is blocking incoming mesh connections.' : 'Firewall is open.',
+        guidance_steps: [
+          { step: 1, message_key: 'fw.step.open_settings', text: 'Open firewall settings' },
+          { step: 2, message_key: 'fw.step.allow_app', text: 'Allow flx incoming connections' },
+          { step: 3, message_key: 'fw.step.recheck', text: 'Run Check Again' }
+        ]
+      };
+      const facts = m === 'firewall.recheck'
+        ? { state_version: daemonState.state_version, previous_status: prevStatus, status_changed: prevStatus !== diag.status, firewall: diag }
+        : { state_version: daemonState.state_version, firewall: diag };
+      result = makeEnv(loc, true, 'OK', m, facts, 'status.connected', { version: String(daemonState.state_version) }, diag.summary);
     } else if (m === 'pair.inspect') {
       const rawUri = String(p.uri || '');
       let parsedOk = false;
@@ -1373,7 +1596,21 @@ async function verifyRouterContractVectors(srv) {
   assert.equal(taintedRecoverReject.ok, false);
   assert.equal(taintedRecoverReject.code, CONTRACT_VECTORS.rpc_methods['network.recover'].taint_expected_code);
 
+  /* Wave 18A contract vectors: pair.regenerate / pair.pending / mesh.disconnect / mesh.reconnect / firewall.diagnose / firewall.recheck */
+  await check('pair.regenerate', CONTRACT_VECTORS.rpc_methods['pair.regenerate'].request_params);
+  const aiRegenReject = await callRpcDirect(srv.rpcUrl, 'pair.regenerate', CONTRACT_VECTORS.rpc_methods['pair.regenerate'].ai_rejection_params);
+  assert.equal(aiRegenReject.ok, false);
+  assert.equal(aiRegenReject.code, CONTRACT_VECTORS.rpc_methods['pair.regenerate'].ai_expected_code);
+  await check('pair.pending', CONTRACT_VECTORS.rpc_methods['pair.pending'].request_params);
+  await check('mesh.disconnect', { peer_id: 'flx://peer/a1b2c3d4e5f60718', actor_kind: 'human', actor_id: 'contract-test', trust: 'trusted_user' });
+  await check('mesh.reconnect', { peer_id: 'flx://peer/a1b2c3d4e5f60718', actor_kind: 'human', actor_id: 'contract-test', trust: 'trusted_user' });
+  await check('firewall.diagnose', CONTRACT_VECTORS.rpc_methods['firewall.diagnose'].request_params);
+  await check('firewall.recheck', CONTRACT_VECTORS.rpc_methods['firewall.recheck'].request_params);
+
   // Restore clean fixture state before headless Chrome UI matrix runs
+  srv.daemonState.pair_epoch = 1;
+  srv.daemonState.firewall_status = 'open';
+  srv.daemonState.firewall_recheck_count = 0;
   srv.daemonState.state_version = savedVersion;
   srv.daemonState.liquid.share_egress = savedShare;
   srv.daemonState.mesh.exposed_ports = savedPorts;
@@ -1473,13 +1710,13 @@ async function main() {
       scheme: document.documentElement.style.colorScheme,
       bg: getComputedStyle(document.body).backgroundColor
     })`);
-    if (sysDark.mode !== 'system' || sysDark.theme !== 'dark' || sysDark.scheme !== 'dark' || sysDark.bg !== 'rgb(17, 19, 22)') {
-      layoutFailures.push(`System-dark mismatch: ${JSON.stringify(sysDark)}`);
+    if (sysDark.mode !== 'system' || sysDark.theme !== 'dark' || sysDark.scheme !== 'dark' || sysDark.bg !== 'rgb(18, 18, 18)') {
+      layoutFailures.push(`System-dark mismatch (expected pure neutral charcoal rgb(18, 18, 18)): ${JSON.stringify(sysDark)}`);
     }
 
     const expectedThemes = [
       { id: 'light', bg: 'rgb(255, 255, 255)', scheme: 'light' },
-      { id: 'dark', bg: 'rgb(17, 19, 22)', scheme: 'dark' },
+      { id: 'dark', bg: 'rgb(18, 18, 18)', scheme: 'dark' },
       { id: 'midnight', bg: 'rgb(11, 16, 27)', scheme: 'dark' },
       { id: 'warm-paper', bg: 'rgb(247, 244, 238)', scheme: 'light' },
       { id: 'high-contrast', bg: 'rgb(0, 0, 0)', scheme: 'dark' }
@@ -1666,6 +1903,37 @@ async function main() {
         && !routerDismissDump.includes('flx://pair?')
         && !routerDismissDump.includes('token=');
 
+      /* Wave 18A: permanent pair + regenerate (zero-leak), 3-state mesh disconnect/reconnect, firewall.diagnose/recheck */
+      const permPairEnv = await window.__FLX_ROUTER_TEST_API__.createPairCode();
+      const regenPairEnv = await window.__FLX_ROUTER_TEST_API__.regeneratePairCode();
+      const regenState = window.__FLX_ROUTER_TEST_API__.getState();
+      const regenDump = JSON.stringify(regenState.lastEnvelope || {});
+      const wave18PairOk = Boolean(
+        permPairEnv && permPairEnv.ok && regenPairEnv && regenPairEnv.ok
+        && regenState.pairMeta && regenState.pairMeta.never_expires === true
+        && String(regenState.pairMeta.short_code || '').startsWith('FLX-')
+        && !regenDump.includes('token=') && !regenDump.includes('flx://pair?')
+      );
+      window.__FLX_ROUTER_TEST_API__.dismissPairCode();
+
+      const discEnv = await window.__FLX_ROUTER_TEST_API__.disconnectPeer('flx://peer/a1b2c3d4e5f60718');
+      const stateAfterDisc = window.__FLX_ROUTER_TEST_API__.getState();
+      const discPeer = (stateAfterDisc.trustedPeers || []).find((x) => x.peer_id === 'flx://peer/a1b2c3d4e5f60718');
+      const reconEnv = await window.__FLX_ROUTER_TEST_API__.reconnectPeer('flx://peer/a1b2c3d4e5f60718');
+      const stateAfterRecon = window.__FLX_ROUTER_TEST_API__.getState();
+      const reconPeer = (stateAfterRecon.trustedPeers || []).find((x) => x.peer_id === 'flx://peer/a1b2c3d4e5f60718');
+      const wave18Mesh3StateOk = Boolean(
+        discEnv && discEnv.ok && discPeer && discPeer.lifecycle_state === 'disconnected'
+        && reconEnv && reconEnv.ok && reconPeer && reconPeer.lifecycle_state === 'connected'
+      );
+
+      const fwDiagEnv = await window.__FLX_ROUTER_TEST_API__.diagnoseFirewall('linux');
+      const fwRecheckEnv = await window.__FLX_ROUTER_TEST_API__.recheckFirewall('linux');
+      const wave18FirewallOk = Boolean(
+        fwDiagEnv && fwDiagEnv.ok && fwDiagEnv.facts.firewall && fwDiagEnv.facts.firewall.read_only_probe === true
+        && fwRecheckEnv && fwRecheckEnv.ok && fwRecheckEnv.facts.firewall && fwRecheckEnv.facts.firewall.status === 'open'
+      );
+
       /* Universal Format Import + Legacy Weak Crypto Amber Warning + Wave 15B http:// sub.fetch & sub.remove */
       window.__FLX_ROUTER_TEST_API__.setTab('nodes');
       document.querySelector('[data-action="toggle-import"]').click();
@@ -1712,6 +1980,9 @@ async function main() {
         liquidTruthOk: lqDegradedEnv.ok && !lqDegIsGreen && lqUnreachEnv.ok && !lqUnrIsGreen && lqBypassEnv.ok && lqBypassKind === 'pinned_bypass' && lqGhEnv.ok && lqGhIsGreen,
         liquidPolicyOk: lqPolEnv && lqPolEnv.ok && lqPolEnv.facts && lqPolEnv.facts.liquid && lqPolEnv.facts.liquid.share_egress === 'always',
         pairZeroLeakOk: pairEnv && pairEnv.ok && pairHasQr && pairHasFp && !pairPlaintextInDom && !pairPlaintextInStorage && pairLastEnvNoLeak && pairDismissClean,
+        wave18PairOk,
+        wave18Mesh3StateOk,
+        wave18FirewallOk,
         legacyImportWarnOk: legacyImportEnv && legacyImportEnv.ok && Array.isArray(legacyImportEnv.facts.legacy_warnings) && legacyImportEnv.facts.legacy_warnings.length > 0 && hasLegacyWarn,
         subHttpAndRemoveOk: Boolean(httpSubEnv && httpSubEnv.ok && hasSubRow && subRemoveEnv && subRemoveEnv.ok && subRemoveEnv.facts.removed_subscription && subRemovedClean),
         infoNodeClickBlocked,
@@ -1745,6 +2016,9 @@ async function main() {
     if (!rpcCheck.liquidTruthOk) rpcFailures.push('Wave 8B liquid.route End-State Truth or pinned_bypass verification failed');
     if (!rpcCheck.liquidPolicyOk) rpcFailures.push('Wave 8B liquid.policy share_egress update failed');
     if (!rpcCheck.pairZeroLeakOk) rpcFailures.push('Wave 8B pair.create QR/fingerprint or L-014 zero-leak check failed');
+    if (!rpcCheck.wave18PairOk) rpcFailures.push('Wave 18A permanent pair.create/pair.regenerate or zero-leak check failed');
+    if (!rpcCheck.wave18Mesh3StateOk) rpcFailures.push('Wave 18A 3-state mesh.disconnect/mesh.reconnect lifecycle failed');
+    if (!rpcCheck.wave18FirewallOk) rpcFailures.push('Wave 18A firewall.diagnose/firewall.recheck verification failed');
     if (!rpcCheck.legacyImportWarnOk) rpcFailures.push('nodes.import legacy weak-crypto amber warning missing');
     if (!rpcCheck.subHttpAndRemoveOk) rpcFailures.push('Wave 15B http:// sub.fetch or sub.remove verification failed');
     if (!rpcCheck.infoNodeClickBlocked) rpcFailures.push('Wave 15B P2-3 clicking is_info_node row triggered node.select or missing info marker');

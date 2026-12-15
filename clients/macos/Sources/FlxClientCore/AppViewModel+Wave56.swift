@@ -99,13 +99,26 @@ public extension AppViewModel {
         let locale = localeStore.requestedLocale
         async let meshPeersEnv = transport.meshPeers(locale: locale)
         async let liquidEnv = transport.liquidStatus(locale: locale)
+        async let pendingEnv = transport.pairPending(locale: locale)
+        async let firewallEnv = transport.firewallDiagnose(os: "macos", locale: locale)
 
-        let (mPeers, lStatus) = await (meshPeersEnv, liquidEnv)
-        if mPeers.ok, let decoded = mPeers.facts["peers"]?.decode([MeshPeerRecord].self) {
-            meshPeers = decoded
+        let (mPeers, lStatus, pPending, fwDiag) = await (meshPeersEnv, liquidEnv, pendingEnv, firewallEnv)
+        if mPeers.ok {
+            if let decoded = mPeers.facts["peers"]?.decode([MeshPeerRecord].self) {
+                meshPeers = decoded
+            }
+            if let trusted = mPeers.facts["trusted_peers"]?.decode([TrustedPeerView].self) {
+                trustedPeers = trusted
+            }
         }
         if lStatus.ok, let decoded = lStatus.facts["liquid"]?.decode(LiquidStatusSnapshot.self) {
             liquidStatus = decoded
+        }
+        if pPending.ok, let decoded = pPending.facts["pending"]?.decode([PendingPairRequest].self) {
+            pendingPairRequests = decoded
+        }
+        if fwDiag.ok, let decoded = fwDiag.facts["firewall"]?.decode(FirewallDiagnosis.self) {
+            firewallDiagnosis = decoded
         }
     }
 

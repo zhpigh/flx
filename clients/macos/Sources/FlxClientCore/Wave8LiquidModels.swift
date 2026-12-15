@@ -294,95 +294,99 @@ public struct LiquidRouteDecision: Decodable, Equatable, Sendable {
     }
 }
 
-/// Ephemeral one-time pairing session returned by `pair.create`.
-/// L-014 Security Invariant: `uri` is held transiently in memory for QR rendering and
-/// one-click copy ONLY; CustomDebugStringConvertible redacts `uri` so logs never leak it.
+/// Permanent or timed pairing credential returned by `pair.create` / `pair.regenerate`.
+/// L-014 Security Invariant: plaintext URI stays in memory ONLY; `debugDescription` redacts it.
 public struct PairCreateResult: Decodable, Equatable, Sendable, CustomDebugStringConvertible {
-    public let stateVersion: UInt64
-    public let uri: String
-    public let relayUrl: String
-    public let pubkeyHex: String
-    public let pubkeyFingerprint: String
-    public let tokenFingerprintSha256: String
-    public let routingTag: String
-    public let expiresAt: UInt64
-    public let ttlSecs: UInt64
-    public let zeroAuditPlaintext: Bool
-    public let authDomainSeparated: Bool
+    public let stateVersion: UInt64; public let uri: String
+    public let pairLink, qrPayload, shortCode: String?
+    public let relayUrl, pubkeyHex, pubkeyFingerprint, tokenFingerprintSha256, routingTag: String
+    public let pairEpoch: UInt64?; public let neverExpires: Bool?
+    public let expiresAt, ttlSecs: UInt64
+    public let zeroAuditPlaintext, authDomainSeparated: Bool
 
     enum CodingKeys: String, CodingKey {
-        case stateVersion = "state_version"
-        case uri
-        case relayUrl = "relay_url"
-        case pubkeyHex = "pubkey_hex"
-        case pubkeyFingerprint = "pubkey_fingerprint"
-        case tokenFingerprintSha256 = "token_fingerprint_sha256"
-        case routingTag = "routing_tag"
-        case expiresAt = "expires_at"
-        case ttlSecs = "ttl_secs"
-        case zeroAuditPlaintext = "zero_audit_plaintext"
-        case authDomainSeparated = "auth_domain_separated"
+        case stateVersion = "state_version", uri, pairLink = "pair_link", qrPayload = "qr_payload"
+        case shortCode = "short_code", relayUrl = "relay_url", pubkeyHex = "pubkey_hex"
+        case pubkeyFingerprint = "pubkey_fingerprint", tokenFingerprintSha256 = "token_fingerprint_sha256"
+        case routingTag = "routing_tag", pairEpoch = "pair_epoch", neverExpires = "never_expires"
+        case expiresAt = "expires_at", ttlSecs = "ttl_secs"
+        case zeroAuditPlaintext = "zero_audit_plaintext", authDomainSeparated = "auth_domain_separated"
     }
 
-    public var shortTokenFingerprint: String {
-        let prefix = String(tokenFingerprintSha256.prefix(16))
-        return "fp:\(prefix)"
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        stateVersion = (try? c.decode(UInt64.self, forKey: .stateVersion)) ?? 0
+        uri = try c.decode(String.self, forKey: .uri)
+        pairLink = try? c.decode(String.self, forKey: .pairLink)
+        qrPayload = try? c.decode(String.self, forKey: .qrPayload)
+        shortCode = try? c.decode(String.self, forKey: .shortCode)
+        relayUrl = (try? c.decode(String.self, forKey: .relayUrl)) ?? ""
+        pubkeyHex = (try? c.decode(String.self, forKey: .pubkeyHex)) ?? ""
+        pubkeyFingerprint = (try? c.decode(String.self, forKey: .pubkeyFingerprint)) ?? ""
+        tokenFingerprintSha256 = (try? c.decode(String.self, forKey: .tokenFingerprintSha256)) ?? ""
+        routingTag = (try? c.decode(String.self, forKey: .routingTag)) ?? ""
+        pairEpoch = try? c.decode(UInt64.self, forKey: .pairEpoch)
+        neverExpires = try? c.decode(Bool.self, forKey: .neverExpires)
+        expiresAt = (try? c.decode(UInt64.self, forKey: .expiresAt)) ?? 0
+        ttlSecs = (try? c.decode(UInt64.self, forKey: .ttlSecs)) ?? 0
+        zeroAuditPlaintext = (try? c.decode(Bool.self, forKey: .zeroAuditPlaintext)) ?? true
+        authDomainSeparated = (try? c.decode(Bool.self, forKey: .authDomainSeparated)) ?? true
     }
 
+    public var effectivePairLink: String { (pairLink?.isEmpty == false) ? pairLink! : uri }
+    public var effectiveQrPayload: String { (qrPayload?.isEmpty == false) ? qrPayload! : uri }
+    public var isPermanent: Bool { neverExpires == true || (expiresAt == 0 && ttlSecs == 0) }
+    public var shortTokenFingerprint: String { "fp:\(tokenFingerprintSha256.prefix(16))" }
     public var debugDescription: String {
         "PairCreateResult(relayUrl: \(relayUrl), tokenFingerprint: \(shortTokenFingerprint), expiresAt: \(expiresAt), uri: <redacted>)"
     }
 
     public init(
-        stateVersion: UInt64,
-        uri: String,
-        relayUrl: String,
-        pubkeyHex: String,
-        pubkeyFingerprint: String,
-        tokenFingerprintSha256: String,
-        routingTag: String,
-        expiresAt: UInt64,
-        ttlSecs: UInt64,
-        zeroAuditPlaintext: Bool = true,
-        authDomainSeparated: Bool = true
+        stateVersion: UInt64, uri: String, relayUrl: String, pubkeyHex: String, pubkeyFingerprint: String,
+        tokenFingerprintSha256: String, routingTag: String, expiresAt: UInt64, ttlSecs: UInt64,
+        zeroAuditPlaintext: Bool = true, authDomainSeparated: Bool = true,
+        pairLink: String? = nil, qrPayload: String? = nil, shortCode: String? = nil,
+        pairEpoch: UInt64? = nil, neverExpires: Bool? = nil
     ) {
-        self.stateVersion = stateVersion
-        self.uri = uri
-        self.relayUrl = relayUrl
-        self.pubkeyHex = pubkeyHex
-        self.pubkeyFingerprint = pubkeyFingerprint
-        self.tokenFingerprintSha256 = tokenFingerprintSha256
-        self.routingTag = routingTag
-        self.expiresAt = expiresAt
-        self.ttlSecs = ttlSecs
-        self.zeroAuditPlaintext = zeroAuditPlaintext
-        self.authDomainSeparated = authDomainSeparated
+        self.stateVersion = stateVersion; self.uri = uri; self.pairLink = pairLink; self.qrPayload = qrPayload
+        self.shortCode = shortCode; self.relayUrl = relayUrl; self.pubkeyHex = pubkeyHex
+        self.pubkeyFingerprint = pubkeyFingerprint; self.tokenFingerprintSha256 = tokenFingerprintSha256
+        self.routingTag = routingTag; self.pairEpoch = pairEpoch; self.neverExpires = neverExpires
+        self.expiresAt = expiresAt; self.ttlSecs = ttlSecs
+        self.zeroAuditPlaintext = zeroAuditPlaintext; self.authDomainSeparated = authDomainSeparated
     }
 }
 
-/// Domain-separated pairing metadata returned by `pair.inspect`.
+/// Domain-separated pairing metadata returned by `pair.inspect` (permanent URI + `FLX-XXXX-XXXX` short code).
 public struct PairInspectResult: Decodable, Equatable, Sendable {
-    public let stateVersion: UInt64
-    public let valid: Bool
-    public let relayUrl: String
-    public let pubkeyHex: String
-    public let pubkeyFingerprint: String
-    public let tokenFingerprintSha256: String
-    public let routingTag: String
-    public let expiresAt: UInt64
-    public let expiresInSecs: UInt64
-    public let authDomainSeparated: Bool
+    public let stateVersion: UInt64; public let valid: Bool
+    public let codeKind: String?; public let shortCode: String?; public let neverExpires: Bool?
+    public let relayUrl: String; public let pubkeyHex: String; public let pubkeyFingerprint: String
+    public let tokenFingerprintSha256: String; public let routingTag: String
+    public let expiresAt: UInt64; public let expiresInSecs: UInt64; public let authDomainSeparated: Bool
 
     enum CodingKeys: String, CodingKey {
-        case stateVersion = "state_version"
-        case valid
-        case relayUrl = "relay_url"
-        case pubkeyHex = "pubkey_hex"
-        case pubkeyFingerprint = "pubkey_fingerprint"
-        case tokenFingerprintSha256 = "token_fingerprint_sha256"
-        case routingTag = "routing_tag"
-        case expiresAt = "expires_at"
-        case expiresInSecs = "expires_in_secs"
+        case stateVersion = "state_version", valid, codeKind = "code_kind", shortCode = "short_code"
+        case neverExpires = "never_expires", relayUrl = "relay_url", pubkeyHex = "pubkey_hex"
+        case pubkeyFingerprint = "pubkey_fingerprint", tokenFingerprintSha256 = "token_fingerprint_sha256"
+        case routingTag = "routing_tag", expiresAt = "expires_at", expiresInSecs = "expires_in_secs"
         case authDomainSeparated = "auth_domain_separated"
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        stateVersion = (try? c.decode(UInt64.self, forKey: .stateVersion)) ?? 0
+        valid = (try? c.decode(Bool.self, forKey: .valid)) ?? false
+        codeKind = try? c.decode(String.self, forKey: .codeKind)
+        shortCode = try? c.decode(String.self, forKey: .shortCode)
+        neverExpires = try? c.decode(Bool.self, forKey: .neverExpires)
+        relayUrl = (try? c.decode(String.self, forKey: .relayUrl)) ?? ""
+        pubkeyHex = (try? c.decode(String.self, forKey: .pubkeyHex)) ?? ""
+        pubkeyFingerprint = (try? c.decode(String.self, forKey: .pubkeyFingerprint)) ?? ""
+        tokenFingerprintSha256 = (try? c.decode(String.self, forKey: .tokenFingerprintSha256)) ?? ""
+        routingTag = (try? c.decode(String.self, forKey: .routingTag)) ?? ""
+        expiresAt = (try? c.decode(UInt64.self, forKey: .expiresAt)) ?? 0
+        expiresInSecs = (try? c.decode(UInt64.self, forKey: .expiresInSecs)) ?? 0
+        authDomainSeparated = (try? c.decode(Bool.self, forKey: .authDomainSeparated)) ?? true
     }
 }

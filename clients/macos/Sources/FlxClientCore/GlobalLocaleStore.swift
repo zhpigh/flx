@@ -53,6 +53,8 @@ public final class GlobalLocaleStore: ObservableObject {
     private let localesDir: URL?
     private let defaults: UserDefaults
     private var entryIndex: [String: GlobalLocaleEntry] = [:]
+    private var packedManifest: LocaleManifest?
+    private var packedTables: [String: [String: String]]?
 
     public init(
         localesDirectory: URL? = nil,
@@ -204,6 +206,10 @@ public final class GlobalLocaleStore: ObservableObject {
     @discardableResult
     public func loadPackIfAvailable(code: String) -> Bool {
         if loadedPacks[code] != nil { return true }
+        if let packed = packedTables?[code] {
+            loadedPacks[code] = packed
+            return true
+        }
         guard let dir = localesDir else { return false }
         let fileURL = dir.appendingPathComponent("\(code).json")
         guard let data = try? Data(contentsOf: fileURL),
@@ -233,30 +239,61 @@ public final class GlobalLocaleStore: ObservableObject {
             return
         }
         let manifestURL = dir.appendingPathComponent("manifest.json")
-        guard let data = try? Data(contentsOf: manifestURL),
-              let manifest = try? JSONDecoder().decode(LocaleManifest.self, from: data) else {
-            entries = Self.minimalFallbackEntries()
+        if let data = try? Data(contentsOf: manifestURL),
+           let manifest = try? JSONDecoder().decode(LocaleManifest.self, from: data) {
+            entries = manifest.locales
             rebuildIndex()
             return
         }
-        entries = manifest.locales
+        let archiveURL = dir.appendingPathComponent("locales.lzma")
+        if let compressed = try? Data(contentsOf: archiveURL),
+           let raw = try? (compressed as NSData).decompressed(using: .lzma) as Data,
+           let root = try? JSONDecoder().decode(PackedLocalesArchive.self, from: raw) {
+            packedManifest = root.manifest
+            var tables: [String: [String: String]] = [:]
+            tables.reserveCapacity(root.packs.count)
+            for (loc, vals) in root.packs {
+                var dict: [String: String] = [:]
+                dict.reserveCapacity(root.keys.count)
+                for idx in 0..<min(root.keys.count, vals.count) {
+                    dict[root.keys[idx]] = vals[idx]
+                }
+                tables[loc] = dict
+            }
+            packedTables = tables
+            entries = root.manifest.locales
+            rebuildIndex()
+            return
+        }
+        entries = Self.minimalFallbackEntries()
         rebuildIndex()
+    }
+
+    private struct PackedLocalesArchive: Decodable {
+        let manifest: LocaleManifest
+        let keys: [String]
+        let packs: [String: [String]]
     }
 
     private func rebuildIndex() {
         entryIndex = Dictionary(uniqueKeysWithValues: entries.map { ($0.code.lowercased(), $0) })
     }
 
+    private static func hasLocaleData(in dir: URL, fm: FileManager) -> Bool {
+        fm.fileExists(atPath: dir.appendingPathComponent("manifest.json").path)
+            || fm.fileExists(atPath: dir.appendingPathComponent("locales.lzma").path)
+    }
+
     public static func discoverLocalesDirectory() -> URL? {
         let fm = FileManager.default
         if let envDir = ProcessInfo.processInfo.environment["FLX_LOCALES_DIR"] {
             let url = URL(fileURLWithPath: envDir, isDirectory: true)
-            if fm.fileExists(atPath: url.appendingPathComponent("manifest.json").path) {
+            if hasLocaleData(in: url, fm: fm) {
                 return url
             }
         }
         if let resURL = Bundle.main.resourceURL?.appendingPathComponent("locales", isDirectory: true),
-           fm.fileExists(atPath: resURL.appendingPathComponent("manifest.json").path) {
+           hasLocaleData(in: resURL, fm: fm) {
             return resURL
         }
         let anchors: [URL] = [
@@ -267,7 +304,7 @@ public final class GlobalLocaleStore: ObservableObject {
             var cursor = anchor
             for _ in 0..<8 {
                 let candidate = cursor.appendingPathComponent("locales", isDirectory: true)
-                if fm.fileExists(atPath: candidate.appendingPathComponent("manifest.json").path) {
+                if hasLocaleData(in: candidate, fm: fm) {
                     return candidate
                 }
                 let parent = cursor.deletingLastPathComponent()

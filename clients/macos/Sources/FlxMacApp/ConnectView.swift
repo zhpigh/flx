@@ -231,8 +231,8 @@ struct ConnectView: View {
         }
     }
 
-    private var emptyStageView: some View {
-        VStack(spacing: 14) {
+    private var emptyStageView: AnyView {
+        AnyView(VStack(spacing: 14) {
             Image(systemName: "globe")
                 .font(.system(size: 20, weight: .light))
                 .foregroundStyle(palette.textSecondary)
@@ -266,7 +266,7 @@ struct ConnectView: View {
             .padding(.top, 2)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(palette.stage)
+        .background(palette.stage))
     }
 
     private func flashModeFeedback(_ mode: RoutingMode) {

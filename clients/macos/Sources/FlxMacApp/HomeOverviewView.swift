@@ -164,8 +164,8 @@ struct HomeOverviewView: View {
 
     // MARK: - Tier 3: Clean Live Connections Main Card
 
-    private var liveConnectionsCard: some View {
-        VStack(spacing: 0) {
+    private var liveConnectionsCard: AnyView {
+        AnyView(VStack(spacing: 0) {
             HStack(spacing: 8) {
                 Image(systemName: "arrow.left.arrow.right")
                     .font(.system(size: 11.5, weight: .medium))
@@ -280,7 +280,7 @@ struct HomeOverviewView: View {
             .padding(.vertical, 10)
         }
         .clipped()
-        .craftElevatedCard(palette: palette, cornerRadius: 12)
+        .craftElevatedCard(palette: palette, cornerRadius: 12))
     }
 
     private var activeInlineFeedback: (text: String, isError: Bool)? {

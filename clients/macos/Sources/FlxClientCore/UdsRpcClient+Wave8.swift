@@ -63,24 +63,29 @@ public extension FlxRpcTransport {
     }
 
     func pairCreate(
-        relayUrl: String = "https://relay.flx.example",
-        ttlSecs: UInt64 = 300,
+        relayUrl: String? = nil,
+        ttlSecs: UInt64? = nil,
         actorKind: String = "human",
         actorId: String = "macos",
         trust: String = "trusted_user",
         reason: String = "macos one-click pair",
         locale: String? = nil
     ) async -> ResponseEnvelope {
-        await call(
+        var payload: [String: JSONValue] = [
+            "actor_kind": .string(actorKind),
+            "actor_id": .string(actorId),
+            "trust": .string(trust),
+            "reason": .string(reason)
+        ]
+        if let relayUrl, !relayUrl.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            payload["relay_url"] = .string(relayUrl)
+        }
+        if let ttlSecs, ttlSecs > 0 {
+            payload["ttl_secs"] = .int(Int64(ttlSecs))
+        }
+        return await call(
             method: "pair.create",
-            params: .object([
-                "relay_url": .string(relayUrl),
-                "ttl_secs": .int(Int64(ttlSecs)),
-                "actor_kind": .string(actorKind),
-                "actor_id": .string(actorId),
-                "trust": .string(trust),
-                "reason": .string(reason)
-            ]),
+            params: .object(payload),
             locale: locale
         )
     }

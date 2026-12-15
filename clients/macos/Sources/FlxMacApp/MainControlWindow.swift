@@ -125,8 +125,8 @@ struct MainControlWindow: View {
     }
 
     // MARK: - Collapsible Left Rail
-    private var leftSlimRail: some View {
-        VStack(alignment: isRailCollapsed ? .center : .leading, spacing: 0) {
+    private var leftSlimRail: AnyView {
+        AnyView(VStack(alignment: isRailCollapsed ? .center : .leading, spacing: 0) {
             HStack(spacing: 6) {
                 if !isRailCollapsed {
                     FlxBrandMark(size: 18)
@@ -191,7 +191,7 @@ struct MainControlWindow: View {
             }
             .padding(.horizontal, isRailCollapsed ? 8 : 10)
             .padding(.bottom, 14)
-        }
+        })
     }
 
     private func railNavButton(
@@ -201,9 +201,9 @@ struct MainControlWindow: View {
         isSelected: Bool,
         badgeDot: Color?,
         action: @escaping () -> Void
-    ) -> some View {
+    ) -> AnyView {
         let isHovered = hoveredItem == id
-        return Button(action: action) {
+        return AnyView(Button(action: action) {
             HStack(spacing: 9) {
                 Image(systemName: symbol)
                     .font(.system(size: 13.5, weight: isSelected ? .medium : .regular))
@@ -241,7 +241,7 @@ struct MainControlWindow: View {
         .help(title)
         .onHover { hovering in
             hoveredItem = hovering ? id : (hoveredItem == id ? nil : hoveredItem)
-        }
+        })
     }
 
     private var detailContent: AnyView {

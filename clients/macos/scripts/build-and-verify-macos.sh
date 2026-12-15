@@ -53,29 +53,76 @@ if [[ ! -x "$FLXCTL_BIN" ]]; then
 fi
 
 echo ""
-echo "=== [2/7] Build Native SwiftUI FlxMacApp Lean Release Binary (swift build -j 2 -c release -Osize -dead_strip) ==="
+echo "=== [2/7] Build Native SwiftUI FlxMacApp Lean Release Binary (swiftc -Osize -lto=llvm-full -experimental-hermetic-seal-at-link) ==="
 swift --version
-SWIFT_RELEASE_FLAGS=(
-    -Xswiftc -Osize
-    -Xswiftc -cross-module-optimization
-    -Xswiftc -Xfrontend -Xswiftc -internalize-at-link
-    -Xswiftc -Xfrontend -Xswiftc -mergeable-traps
-    -Xswiftc -Xfrontend -Xswiftc -enable-single-module-llvm-emission
-    -Xswiftc -Xfrontend -Xswiftc -sil-inline-threshold -Xswiftc -Xfrontend -Xswiftc 10
-    -Xswiftc -Xfrontend -Xswiftc -sil-inline-caller-benefit-reduction-factor -Xswiftc -Xfrontend -Xswiftc 8
-    -Xswiftc -Xllvm -Xswiftc -enable-machine-outliner=always
-    -Xswiftc -Xllvm -Xswiftc -inline-threshold=5
-    -Xlinker -dead_strip
-    -Xlinker -exported_symbol -Xlinker _main
-    -Xlinker -no_function_starts
-    -Xlinker -no_data_in_code_info
+LTO_STAGE="$MACOS_DIR/.build/release-lto"
+rm -rf "$LTO_STAGE"
+mkdir -p "$LTO_STAGE"
+cat > "$LTO_STAGE/module.modulemap" <<EOF
+module FlxCopyBlob {
+    header "$MACOS_DIR/Sources/FlxCopyBlob/include/FlxCopyBlob.h"
+    export *
+}
+EOF
+SDK_PATH="$(xcrun --show-sdk-path)"
+cc -Oz -flto=full -target arm64-apple-macosx14.0 -isysroot "$SDK_PATH" \
+    -I "$MACOS_DIR/Sources/FlxCopyBlob/include" \
+    -c "$MACOS_DIR/Sources/FlxCopyBlob/FlxCopyBlob.c" \
+    -o "$LTO_STAGE/FlxCopyBlob.o"
+
+SWIFT_LTO_FLAGS=(
+    -target arm64-apple-macosx14.0
+    -sdk "$SDK_PATH"
+    -parse-as-library
+    -whole-module-optimization
+    -Osize
+    -gnone
+    -lto=llvm-full
+    -cross-module-optimization
+    -experimental-hermetic-seal-at-link
+    -Xfrontend -internalize-at-link
+    -Xfrontend -conditional-runtime-records
+    -Xfrontend -enable-layout-string-value-witnesses
+    -Xfrontend -enable-layout-string-value-witnesses-instantiation
+    -Xfrontend -enable-llvm-vfe
+    -Xfrontend -enable-llvm-wme
+    -Xfrontend -disable-generic-metadata-prespecialization
+    -Xfrontend -disable-async-frame-pointer-all
+    -Xfrontend -disable-async-frame-push-pop-metadata
+    -Xfrontend -mergeable-traps
+    -Xfrontend -sil-inline-threshold -Xfrontend 10
+    -Xfrontend -sil-inline-caller-benefit-reduction-factor -Xfrontend 8
+    -Xcc -fmodule-map-file="$LTO_STAGE/module.modulemap"
+    -Xcc -I -Xcc "$MACOS_DIR/Sources/FlxCopyBlob/include"
 )
-(
-    cd "$MACOS_DIR"
-    swift build -j 2 -c release "${SWIFT_RELEASE_FLAGS[@]}"
-)
-BIN_DIR="$(cd "$MACOS_DIR" && swift build -j 2 -c release "${SWIFT_RELEASE_FLAGS[@]}" --show-bin-path)"
-MACAPP_BIN="$BIN_DIR/FlxMacApp"
+
+swiftc "${SWIFT_LTO_FLAGS[@]}" \
+    -module-name FlxClientCore \
+    -emit-module -emit-module-path "$LTO_STAGE/FlxClientCore.swiftmodule" \
+    -c "$MACOS_DIR"/Sources/FlxClientCore/*.swift \
+    -o "$LTO_STAGE/FlxClientCore.o"
+
+swiftc "${SWIFT_LTO_FLAGS[@]}" \
+    -module-name FlxMacApp \
+    -I "$LTO_STAGE" \
+    -c "$MACOS_DIR"/Sources/FlxMacApp/*.swift \
+    -o "$LTO_STAGE/FlxMacApp.o"
+
+MACAPP_BIN="$LTO_STAGE/FlxMacApp"
+swiftc -target arm64-apple-macosx14.0 -sdk "$SDK_PATH" -Osize -lto=llvm-full \
+    "$LTO_STAGE/FlxCopyBlob.o" "$LTO_STAGE/FlxClientCore.o" "$LTO_STAGE/FlxMacApp.o" \
+    -Xlinker -dead_strip \
+    -Xlinker -dead_strip_dylibs \
+    -Xlinker -exported_symbol -Xlinker _main \
+    -Xlinker -no_function_starts \
+    -Xlinker -no_data_in_code_info \
+    -Xlinker -mllvm -Xlinker -enable-machine-outliner=always \
+    -Xlinker -mllvm -Xlinker -machine-outliner-reruns=5 \
+    -Xlinker -mllvm -Xlinker -inline-threshold=5 \
+    -Xlinker -mllvm -Xlinker -enable-merge-functions \
+    -Xlinker -mllvm -Xlinker -mergefunc-use-aliases \
+    -o "$MACAPP_BIN"
+
 if [[ ! -x "$MACAPP_BIN" ]]; then
     echo "FAIL: Release FlxMacApp binary not found at $MACAPP_BIN" >&2
     exit 1
@@ -94,19 +141,28 @@ cp "$FLXCTL_BIN" "$APP_BUNDLE/Contents/Helpers/flxctl"
 chmod 755 "$APP_BUNDLE/Contents/MacOS/FlxMacApp" "$APP_BUNDLE/Contents/Helpers/flxctl"
 strip "$APP_BUNDLE/Contents/MacOS/FlxMacApp"
 
-# Bundle 200-locale manifest and all 26 Tier-1/2 JSON language packs (compact JSON inside app bundle)
-python3 - "$REPO_ROOT/locales" "$APP_BUNDLE/Contents/Resources/locales" <<'PY'
+# Bundle 200-locale manifest and all 26 Tier-1/2 JSON language packs as lossless LZMA archive
+PACK_COUNT="$(python3 - "$REPO_ROOT/locales" "$APP_BUNDLE/Contents/Resources/locales/locales.lzma" <<'PY'
 import json
+import lzma
 import sys
 from pathlib import Path
 
 src_dir = Path(sys.argv[1])
-dst_dir = Path(sys.argv[2])
+dst_file = Path(sys.argv[2])
+manifest = json.loads((src_dir / "manifest.json").read_text(encoding="utf-8"))
+packs = {}
 for src in sorted(src_dir.glob("*.json")):
-    obj = json.loads(src.read_text(encoding="utf-8"))
-    compact = json.dumps(obj, ensure_ascii=False, separators=(",", ":"))
-    (dst_dir / src.name).write_text(compact, encoding="utf-8")
+    if src.name == "manifest.json":
+        continue
+    packs[src.stem] = json.loads(src.read_text(encoding="utf-8"))
+all_keys = sorted({k for d in packs.values() for k in d.keys()})
+table_packs = {loc: [d.get(k, "") for k in all_keys] for loc, d in packs.items()}
+raw = json.dumps({"manifest": manifest, "keys": all_keys, "packs": table_packs}, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+dst_file.write_bytes(lzma.compress(raw, preset=9 | lzma.PRESET_EXTREME))
+print(len(packs))
 PY
+)"
 
 # Generate bespoke macOS squircle AppIcon.icns (< 60 KB) via native Swift/CoreGraphics (0 external deps)
 APP_ICON_OUT="$APP_BUNDLE/Contents/Resources/AppIcon.icns"
@@ -136,10 +192,10 @@ func makeIconPNG(size: Int) -> Data {
     let corner = box.width * 0.225
     let squircle = CGPath(roundedRect: box, cornerWidth: corner, cornerHeight: corner, transform: nil)
 
-    // Matte deep obsidian squircle backdrop (ultra-restrained, zero flashy gradient)
+    // Pure neutral charcoal squircle backdrop (lux-ui-design RSI #18: R=G=B, non-black)
     ctx.saveGState()
     ctx.addPath(squircle)
-    ctx.setFillColor(CGColor(colorSpace: space, components: [20.0/255.0, 23.0/255.0, 31.0/255.0, 1.0])!)
+    ctx.setFillColor(CGColor(colorSpace: space, components: [24.0/255.0, 24.0/255.0, 24.0/255.0, 1.0])!)
     ctx.fillPath()
     ctx.addPath(squircle)
     ctx.clip()
@@ -223,7 +279,7 @@ def recompress_png(raw: bytes) -> bytes:
         elif ctype == b"IEND":
             chunks.append((b"IDAT", zlib.compress(zlib.decompress(b"".join(idat)), level=9)))
             chunks.append((b"IEND", b""))
-        else:
+        elif ctype == b"IHDR":
             chunks.append((ctype, cdata))
     out = bytearray(b"\x89PNG\r\n\x1a\n")
     for ctype, cdata in chunks:
@@ -296,7 +352,7 @@ for bin in "$APP_BUNDLE/Contents/MacOS/FlxMacApp" "$APP_BUNDLE/Contents/Helpers/
     fi
 done
 
-if ! otool -l "$APP_BUNDLE/Contents/MacOS/FlxMacApp" | grep -q "sectname __swift5_fieldmd"; then
+if ! otool -l "$APP_BUNDLE/Contents/MacOS/FlxMacApp" | grep -F "sectname __swift5_fieldmd" >/dev/null; then
     echo "FAIL: FlxMacApp is missing __swift5_fieldmd reflection metadata (breaks SwiftUI/Combine ObservableObject)!" >&2
     exit 1
 fi
@@ -318,7 +374,7 @@ total = sum(p.stat().st_size for p in root.rglob("*") if p.is_file() and not p.i
 print(total)
 PY
 )"
-PACK_COUNT="$(find "$APP_BUNDLE/Contents/Resources/locales" -maxdepth 1 -name '*.json' ! -name 'manifest.json' | wc -l | tr -d ' ')"
+# PACK_COUNT already computed when assembling locales.lzma (26 Tier-1/2 packs + 200-locale manifest)
 
 python3 - "$MACAPP_BYTES" "$FLXCTL_BYTES" "$BUNDLE_BYTES" "$MAX_SINGLE_BINARY_BYTES" "$MAX_APP_BUNDLE_BYTES" "$PACK_COUNT" <<'PY'
 import sys

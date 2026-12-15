@@ -82,8 +82,8 @@ struct ConnectNodeInspectorDrawer: View {
         .background(palette.listColumn)
     }
 
-    private func nodeIdentityHeader(node: OutboundNode, latDisplay: NodeLatencyDisplay) -> some View {
-        VStack(alignment: .leading, spacing: 5) {
+    private func nodeIdentityHeader(node: OutboundNode, latDisplay: NodeLatencyDisplay) -> AnyView {
+        AnyView(VStack(alignment: .leading, spacing: 5) {
             Text(node.name)
                 .font(.system(size: 14, weight: .semibold))
                 .foregroundStyle(palette.textPrimary)
@@ -96,7 +96,7 @@ struct ConnectNodeInspectorDrawer: View {
                     .foregroundStyle(craftLatencyColor(for: latDisplay, palette: palette))
                     .ltrTechnicalField()
             }
-        }
+        })
     }
 
     private func nodeTelemetryCard(node: OutboundNode, latDisplay: NodeLatencyDisplay) -> AnyView {
@@ -134,8 +134,8 @@ struct ConnectNodeInspectorDrawer: View {
         .craftElevatedCard(palette: palette, cornerRadius: 10))
     }
 
-    private func nodeActionButtons(node: OutboundNode) -> some View {
-        VStack(spacing: 6) {
+    private func nodeActionButtons(node: OutboundNode) -> AnyView {
+        AnyView(VStack(spacing: 6) {
             HStack(spacing: 6) {
                 CraftBorderedButton(
                     title: localeStore.ui(viewModel.isTestingLatency ? "action.testing" : "inspector.test_node"),
@@ -161,7 +161,7 @@ struct ConnectNodeInspectorDrawer: View {
                     }
                 }
             }
-        }
+        })
     }
 
     private func nodeOverrideSection(for node: OutboundNode) -> AnyView {

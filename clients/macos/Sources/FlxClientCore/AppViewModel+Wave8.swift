@@ -51,9 +51,11 @@ public extension AppViewModel {
         }
     }
 
-    func createPairingCode(relayUrl: String? = nil, ttlSecs: UInt64 = 300) async {
+    func createPairingCode(relayUrl: String? = nil, ttlSecs: UInt64? = nil) async {
         let trimmedRelay = (relayUrl ?? pairRelayInput).trimmingCharacters(in: .whitespacesAndNewlines)
-        let effectiveRelay = trimmedRelay.isEmpty ? "https://relay.flx.example" : trimmedRelay
+        let effectiveRelay: String? = (trimmedRelay.isEmpty || (ttlSecs == nil && trimmedRelay == "https://relay.flx.example"))
+            ? nil
+            : trimmedRelay
 
         isCreatingPair = true
         pairCopied = false
@@ -64,7 +66,7 @@ public extension AppViewModel {
             ttlSecs: ttlSecs,
             locale: localeStore.requestedLocale
         )
-        // L-014: Strip plaintext `facts["uri"]` before retaining envelope in general UI state.
+        // L-014: Strip plaintext pairing secrets before retaining envelope in general UI state.
         let safeEnv = env.redactingPairingUri()
         lastEnvelope = safeEnv
         if env.ok, let created = env.facts.decode(PairCreateResult.self) {
@@ -123,11 +125,13 @@ public extension AppViewModel {
             appendRuntimeLog(
                 category: .connection,
                 source: .system,
-                summary: localeStore.ui(
-                    "pair.join_verified",
-                    params: ["secs": "\(inspected.expiresInSecs)"]
-                ),
-                detail: inspected.relayUrl
+                summary: inspected.neverExpires == true
+                    ? localeStore.ui("pair.join_verified_permanent")
+                    : localeStore.ui(
+                        "pair.join_verified",
+                        params: ["secs": "\(inspected.expiresInSecs)"]
+                    ),
+                detail: inspected.relayUrl.isEmpty ? (inspected.shortCode ?? "") : inspected.relayUrl
             )
             await fetchDevicesCollections()
             return inspected
@@ -178,11 +182,16 @@ public extension AppViewModel {
 }
 
 public extension ResponseEnvelope {
-    /// L-014: Return a copy with plaintext `facts["uri"]` stripped before storing in `lastEnvelope`.
+    /// L-014: Return a copy with plaintext pairing secrets stripped before storing in `lastEnvelope`.
     func redactingPairingUri() -> ResponseEnvelope {
-        guard case .object(var dict) = facts, dict.removeValue(forKey: "uri") != nil else {
-            return self
+        guard case .object(var dict) = facts else { return self }
+        var changed = false
+        for key in ["uri", "pair_link", "qr_payload", "short_code", "credential"] {
+            if dict.removeValue(forKey: key) != nil {
+                changed = true
+            }
         }
+        guard changed else { return self }
         return ResponseEnvelope(
             ok: ok,
             code: code,

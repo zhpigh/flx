@@ -461,6 +461,47 @@
       "settings.launch_at_login_approval",
       "settings.launch_at_login_failed",
       "settings.launch_at_login_hint"
+    ],
+    "wave18c": [
+      "devices.approve_trust",
+      "devices.approved_toast",
+      "devices.ctx_forget",
+      "devices.disconnect",
+      "devices.disconnected",
+      "devices.disconnected_toast",
+      "devices.forget_confirm_body",
+      "devices.forget_confirm_btn",
+      "devices.forget_confirm_title",
+      "devices.forgotten_toast",
+      "devices.pending_title",
+      "devices.reconnect",
+      "devices.reconnected_toast",
+      "devices.reject",
+      "devices.trust_retained",
+      "fw.blocked_title",
+      "fw.cleared_title",
+      "fw.open_settings",
+      "fw.recheck",
+      "fw.rechecking",
+      "pair.copy_link",
+      "pair.join_verified_permanent",
+      "pair.permanent_hint",
+      "pair.regenerated_toast",
+      "subs.share_approved_toast",
+      "subs.share_badge_full",
+      "subs.share_badge_nodes_only",
+      "subs.share_grants_section",
+      "subs.share_mode_full",
+      "subs.share_mode_nodes_only",
+      "subs.share_peer_hint",
+      "subs.share_peer_section",
+      "subs.share_pending_section",
+      "subs.share_rejected_toast",
+      "subs.share_request_btn",
+      "subs.share_requested_toast",
+      "subs.share_revoke_btn",
+      "subs.share_revoked_toast",
+      "subs.share_synced_toast"
     ]
   },
   "entries": {
@@ -4015,6 +4056,318 @@
       "ja": "詳細: カスタム中継",
       "de": "Erweitert: Eigenes Relay",
       "ar": "متقدم: وسيط مخصص"
+    },
+    "pair.copy_link": {
+      "en": "Copy Link",
+      "zh-Hans": "复制链接",
+      "zh-Hant": "複製連結",
+      "ja": "リンクをコピー",
+      "de": "Link kopieren",
+      "ar": "نسخ الرابط"
+    },
+    "pair.permanent_hint": {
+      "en": "Permanent code · First-time pairing requires your approval",
+      "zh-Hans": "永久有效 · 首次连接需你手动同意",
+      "zh-Hant": "永久有效 · 首次連線需你手動同意",
+      "ja": "無期限 · 初回接続は承認が必要です",
+      "de": "Dauerhaft gültig · Erstverbindung erfordert Zustimmung",
+      "ar": "صالح دائمًا · يتطلب الاقتران الأول موافقتك"
+    },
+    "pair.regenerated_toast": {
+      "en": "Regenerated pairing code (trusted devices kept)",
+      "zh-Hans": "已重新生成本机配对凭证（已信任设备不受影响）",
+      "zh-Hant": "已重新產生本機配對憑證（已信任裝置不受影響）",
+      "ja": "ペアリングコードを再生成しました（信頼済み端末は維持）",
+      "de": "Kopplungscode neu erstellt (vertraute Geräte bleiben)",
+      "ar": "تم تجديد رمز الاقتران مع الإبقاء على الأجهزة الموثوقة"
+    },
+    "pair.join_verified_permanent": {
+      "en": "Permanent pairing code verified · Awaiting approval",
+      "zh-Hans": "永久配对凭证校验通过 · 等待对方同意",
+      "zh-Hant": "永久配對憑證驗證通過 · 等待對方同意",
+      "ja": "無期限ペアリングコードを確認しました · 承認待ち",
+      "de": "Dauerhafter Kopplungscode geprüft · Wartet auf Freigabe",
+      "ar": "تم التحقق من رمز الاقتران الدائم · بانتظار الموافقة"
+    },
+    "devices.pending_title": {
+      "en": "Pending Pairing Requests",
+      "zh-Hans": "待审批的配对请求",
+      "zh-Hant": "待審核的配對請求",
+      "ja": "承認待ちのペアリング",
+      "de": "Ausstehende Kopplungsanfragen",
+      "ar": "طلبات الاقتران المعلقة"
+    },
+    "devices.approve_trust": {
+      "en": "Approve & Trust",
+      "zh-Hans": "同意并永久信任",
+      "zh-Hant": "同意並永久信任",
+      "ja": "承認して信頼",
+      "de": "Zustimmen & vertrauen",
+      "ar": "موافقة وثقة دائمة"
+    },
+    "devices.reject": {
+      "en": "Decline",
+      "zh-Hans": "拒绝",
+      "zh-Hant": "拒絕",
+      "ja": "拒否",
+      "de": "Ablehnen",
+      "ar": "رفض"
+    },
+    "devices.disconnect": {
+      "en": "Disconnect",
+      "zh-Hans": "断开",
+      "zh-Hant": "中斷連線",
+      "ja": "切断",
+      "de": "Trennen",
+      "ar": "قطع الاتصال"
+    },
+    "devices.reconnect": {
+      "en": "Reconnect",
+      "zh-Hans": "重新连接",
+      "zh-Hant": "重新連線",
+      "ja": "再接続",
+      "de": "Neu verbinden",
+      "ar": "إعادة الاتصال"
+    },
+    "devices.disconnected": {
+      "en": "Disconnected",
+      "zh-Hans": "已断开",
+      "zh-Hant": "已中斷",
+      "ja": "切断済み",
+      "de": "Getrennt",
+      "ar": "غير متصل"
+    },
+    "devices.trust_retained": {
+      "en": "Trusted · One click to reconnect",
+      "zh-Hans": "信任保留 · 点击即可重连",
+      "zh-Hant": "信任保留 · 點擊即可重連",
+      "ja": "信頼維持 · ワンクリックで再接続",
+      "de": "Vertraut · Ein Klick zum Verbinden",
+      "ar": "موثوق · نقرة واحدة لإعادة الاتصال"
+    },
+    "devices.ctx_forget": {
+      "en": "Forget Device...",
+      "zh-Hans": "忘记设备…",
+      "zh-Hant": "忘記裝置…",
+      "ja": "デバイスを削除…",
+      "de": "Gerät entfernen...",
+      "ar": "نسيان الجهاز..."
+    },
+    "devices.forget_confirm_title": {
+      "en": "Forget This Device?",
+      "zh-Hans": "确认忘记此设备？",
+      "zh-Hant": "確認忘記此裝置？",
+      "ja": "このデバイスを削除しますか？",
+      "de": "Dieses Gerät entfernen?",
+      "ar": "هل تريد نسيان هذا الجهاز؟"
+    },
+    "devices.forget_confirm_body": {
+      "en": "This removes permanent trust for \"{device}\" and revokes its shared subscriptions. Re-pairing will require approval.",
+      "zh-Hans": "将移除「{device}」的永久信任并撤回对其的订阅共享，下次连接需重新配对审批。",
+      "zh-Hant": "將移除「{device}」的永久信任並撤回對其的訂閱共享，下次連線需重新配對審核。",
+      "ja": "「{device}」の信頼と共有済み購読を解除します。次回は再承認が必要です。",
+      "de": "Entfernt dauerhaftes Vertrauen für \"{device}\" und widerruft geteilte Abos.",
+      "ar": "سيزيل الثقة الدائمة عن \"{device}\" ويلغي الاشتراكات المشتركة."
+    },
+    "devices.forget_confirm_btn": {
+      "en": "Forget Device",
+      "zh-Hans": "忘记设备",
+      "zh-Hant": "忘記裝置",
+      "ja": "削除",
+      "de": "Entfernen",
+      "ar": "نسيان"
+    },
+    "devices.approved_toast": {
+      "en": "Trusted \"{device}\"",
+      "zh-Hans": "已永久信任「{device}」",
+      "zh-Hant": "已永久信任「{device}」",
+      "ja": "「{device}」を信頼しました",
+      "de": "\"{device}\" dauerhaft vertraut",
+      "ar": "تم الوثوق بـ \"{device}\""
+    },
+    "devices.disconnected_toast": {
+      "en": "Disconnected \"{device}\" (trust kept)",
+      "zh-Hans": "已断开「{device}」（信任保留）",
+      "zh-Hant": "已中斷「{device}」（信任保留）",
+      "ja": "「{device}」を切断しました（信頼維持）",
+      "de": "\"{device}\" getrennt (Vertrauen bleibt)",
+      "ar": "تم قطع الاتصال بـ \"{device}\" مع حفظ الثقة"
+    },
+    "devices.reconnected_toast": {
+      "en": "Reconnected \"{device}\"",
+      "zh-Hans": "已重新连接「{device}」",
+      "zh-Hant": "已重新連線「{device}」",
+      "ja": "「{device}」に再接続しました",
+      "de": "Mit \"{device}\" neu verbunden",
+      "ar": "تمت إعادة الاتصال بـ \"{device}\""
+    },
+    "devices.forgotten_toast": {
+      "en": "Forgot \"{device}\"",
+      "zh-Hans": "已忘记设备「{device}」",
+      "zh-Hant": "已忘記裝置「{device}」",
+      "ja": "「{device}」を削除しました",
+      "de": "\"{device}\" entfernt",
+      "ar": "تم نسيان \"{device}\""
+    },
+    "fw.blocked_title": {
+      "en": "macOS Firewall May Be Blocking Connections",
+      "zh-Hans": "系统防火墙可能拦截了设备直连",
+      "zh-Hant": "系統防火牆可能攔截了裝置直連",
+      "ja": "ファイアウォールが接続を制限しています",
+      "de": "Firewall blockiert möglicherweise Verbindungen",
+      "ar": "قد يحظر جدار الحماية الاتصالات"
+    },
+    "fw.open_settings": {
+      "en": "Open System Settings",
+      "zh-Hans": "打开系统设置",
+      "zh-Hant": "開啟系統設定",
+      "ja": "システム設定を開く",
+      "de": "Systemeinstellungen öffnen",
+      "ar": "فتح إعدادات النظام"
+    },
+    "fw.recheck": {
+      "en": "Check Again",
+      "zh-Hans": "重新检测",
+      "zh-Hant": "重新偵測",
+      "ja": "再チェック",
+      "de": "Erneut prüfen",
+      "ar": "إعادة الفحص"
+    },
+    "fw.rechecking": {
+      "en": "Checking...",
+      "zh-Hans": "检测中…",
+      "zh-Hant": "偵測中…",
+      "ja": "確認中…",
+      "de": "Prüfe...",
+      "ar": "جارٍ الفحص..."
+    },
+    "fw.cleared_title": {
+      "en": "Firewall Clear · Devices Can Connect",
+      "zh-Hans": "防火墙已放行，设备可正常互通",
+      "zh-Hant": "防火牆已放行，裝置可正常互通",
+      "ja": "ファイアウォール許可済み・接続可能",
+      "de": "Firewall frei · Geräte können verbinden",
+      "ar": "جدار الحماية مفتوح · الأجهزة جاهزة للاتصال"
+    },
+    "subs.share_peer_section": {
+      "en": "Subscriptions on Paired Devices",
+      "zh-Hans": "畅联设备上的订阅",
+      "zh-Hant": "暢聯裝置上的訂閱",
+      "ja": "ペア端末の購読",
+      "de": "Abos auf gekoppelten Geräten",
+      "ar": "الاشتراكات على الأجهزة المقترنة"
+    },
+    "subs.share_peer_hint": {
+      "en": "Only group summaries are shown; original links stay private.",
+      "zh-Hans": "仅展示分组摘要，绝不暴露原始订阅链接。",
+      "zh-Hant": "僅展示分組摘要，絕不暴露原始訂閱連結。",
+      "ja": "グループ概要のみ表示し、元のリンクは秘匿されます。",
+      "de": "Nur Gruppenzusammenfassungen sichtbar; Original-Links bleiben privat.",
+      "ar": "تظهر ملخصات المجموعات فقط دون كشف الروابط الأصلية."
+    },
+    "subs.share_request_btn": {
+      "en": "Request Sync",
+      "zh-Hans": "申请同步",
+      "zh-Hant": "申請同步",
+      "ja": "同期を申請",
+      "de": "Sync anfragen",
+      "ar": "طلب المزامنة"
+    },
+    "subs.share_pending_section": {
+      "en": "Incoming Share Requests",
+      "zh-Hans": "收到的共享申请",
+      "zh-Hant": "收到的共享申請",
+      "ja": "受信した共有リクエスト",
+      "de": "Eingehende Freigabeanfragen",
+      "ar": "طلبات المشاركة الواردة"
+    },
+    "subs.share_mode_nodes_only": {
+      "en": "Nodes Only (Hide Link)",
+      "zh-Hans": "仅共享节点（隐藏原链接）",
+      "zh-Hant": "僅共享節點（隱藏原連結）",
+      "ja": "ノードのみ共有（リンク非公開）",
+      "de": "Nur Knoten (Link verbergen)",
+      "ar": "العقد فقط (إخفاء الرابط)"
+    },
+    "subs.share_mode_full": {
+      "en": "Full Sync",
+      "zh-Hans": "完整同步",
+      "zh-Hant": "完整同步",
+      "ja": "完全同期",
+      "de": "Vollständig",
+      "ar": "مزامنة كاملة"
+    },
+    "subs.share_grants_section": {
+      "en": "Active Shared Subscriptions",
+      "zh-Hans": "已共享的订阅",
+      "zh-Hant": "已共享的訂閱",
+      "ja": "共有中の購読",
+      "de": "Aktiv geteilte Abos",
+      "ar": "الاشتراكات المشتركة النشطة"
+    },
+    "subs.share_revoke_btn": {
+      "en": "Revoke",
+      "zh-Hans": "撤回共享",
+      "zh-Hant": "撤回共享",
+      "ja": "取り消し",
+      "de": "Widerrufen",
+      "ar": "إلغاء المشاركة"
+    },
+    "subs.share_badge_nodes_only": {
+      "en": "Nodes Only",
+      "zh-Hans": "仅共享节点",
+      "zh-Hant": "僅共享節點",
+      "ja": "ノードのみ",
+      "de": "Nur Knoten",
+      "ar": "العقد فقط"
+    },
+    "subs.share_badge_full": {
+      "en": "Full Sync",
+      "zh-Hans": "完整同步",
+      "zh-Hant": "完整同步",
+      "ja": "完全同期",
+      "de": "Vollständig",
+      "ar": "مزامنة كاملة"
+    },
+    "subs.share_requested_toast": {
+      "en": "Requested sync for \"{group}\"",
+      "zh-Hans": "已发送「{group}」同步申请",
+      "zh-Hant": "已送出「{group}」同步申請",
+      "ja": "「{group}」の同期を申請しました",
+      "de": "Sync für \"{group}\" angefragt",
+      "ar": "تم إرسال طلب مزامنة \"{group}\""
+    },
+    "subs.share_synced_toast": {
+      "en": "Synced \"{group}\"",
+      "zh-Hans": "已自动同步「{group}」",
+      "zh-Hant": "已自動同步「{group}」",
+      "ja": "「{group}」を同期しました",
+      "de": "\"{group}\" synchronisiert",
+      "ar": "تمت مزامنة \"{group}\""
+    },
+    "subs.share_approved_toast": {
+      "en": "Approved sharing \"{group}\"",
+      "zh-Hans": "已批准「{group}」共享",
+      "zh-Hant": "已核准「{group}」共享",
+      "ja": "「{group}」の共有を承認しました",
+      "de": "Freigabe für \"{group}\" genehmigt",
+      "ar": "تمت الموافقة على مشاركة \"{group}\""
+    },
+    "subs.share_rejected_toast": {
+      "en": "Declined sharing \"{group}\"",
+      "zh-Hans": "已拒绝「{group}」共享申请",
+      "zh-Hant": "已拒絕「{group}」共享申請",
+      "ja": "「{group}」の共有を拒否しました",
+      "de": "Freigabe für \"{group}\" abgelehnt",
+      "ar": "تم رفض مشاركة \"{group}\""
+    },
+    "subs.share_revoked_toast": {
+      "en": "Revoked share and cleared delivered nodes",
+      "zh-Hans": "已撤回订阅共享并清理下发节点",
+      "zh-Hant": "已撤回訂閱共享並清理下發節點",
+      "ja": "共有を取り消し配信ノードを削除しました",
+      "de": "Freigabe widerrufen und Knoten entfernt",
+      "ar": "تم إلغاء المشاركة ومسح العقد المرسلة"
     }
   }
 }

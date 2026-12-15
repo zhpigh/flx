@@ -105,7 +105,7 @@ struct PairDeviceSheetView: View {
         if let session = viewModel.activePairSession {
             return AnyView(VStack(alignment: .leading, spacing: 14) {
                 HStack(alignment: .top, spacing: 14) {
-                if let qrImage = CoreImageQrGenerator.render(payload: session.uri) {
+                if let qrImage = CoreImageQrGenerator.render(payload: session.effectiveQrPayload) {
                     Image(nsImage: qrImage)
                         .interpolation(.none)
                         .resizable()
@@ -131,16 +131,18 @@ struct PairDeviceSheetView: View {
                 VStack(alignment: .leading, spacing: 10) {
                     copyableCredentialBlock(
                         label: localeStore.ui("pair.link_label"),
-                        value: session.uri,
-                        buttonTitle: localeStore.ui(viewModel.pairCopied ? "pair.copied" : "pair.copy"),
+                        value: session.effectivePairLink,
+                        buttonTitle: localeStore.ui(viewModel.pairCopied ? "pair.copied" : "pair.copy_link"),
                         isCopied: viewModel.pairCopied
                     ) {
-                        copySecretString(session.uri)
+                        copySecretString(session.effectivePairLink)
                         viewModel.pairCopied = true
                         copiedShortCode = false
                     }
 
-                    let shortCode = AppViewModel.formatShortPairingCode(from: session.routingTag)
+                    let shortCode = (session.shortCode?.isEmpty == false)
+                        ? session.shortCode!
+                        : AppViewModel.formatShortPairingCode(from: session.routingTag)
                     copyableCredentialBlock(
                         label: localeStore.ui("pair.short_code_label"),
                         value: shortCode,
@@ -151,11 +153,10 @@ struct PairDeviceSheetView: View {
                         copiedShortCode = true
                     }
 
-                    let remSecs = viewModel.remainingPairSeconds(for: session)
-                    Text(localeStore.ui("pair.expires_in", params: ["secs": "\(remSecs)"]))
-                        .font(.system(size: 11, design: .monospaced))
+                    Text(localeStore.ui("pair.permanent_hint"))
+                        .font(.system(size: 11))
                         .foregroundStyle(palette.textTertiary)
-                        .ltrTechnicalField()
+                        .fixedSize(horizontal: false, vertical: true)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
@@ -176,7 +177,7 @@ struct PairDeviceSheetView: View {
                     disabled: viewModel.isCreatingPair
                 ) {
                     copiedShortCode = false
-                    Task { await viewModel.createPairingCode() }
+                    Task { await viewModel.regeneratePairingCredential() }
                 }
 
                 Spacer()
@@ -192,14 +193,14 @@ struct PairDeviceSheetView: View {
                 .keyboardShortcut(.cancelAction)
 
                 CraftPrimaryButton(
-                    title: localeStore.ui(viewModel.pairCopied ? "pair.copied" : "pair.copy"),
+                    title: localeStore.ui(viewModel.pairCopied ? "pair.copied" : "pair.copy_link"),
                     systemImage: viewModel.pairCopied ? "checkmark" : "doc.on.doc",
                     height: 30,
                     horizontalPadding: 14,
                     fontSize: 12,
                     palette: palette
                 ) {
-                    copySecretString(session.uri)
+                    copySecretString(session.effectivePairLink)
                     viewModel.pairCopied = true
                     copiedShortCode = false
                 }

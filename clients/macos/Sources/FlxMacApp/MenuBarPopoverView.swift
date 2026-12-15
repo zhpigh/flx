@@ -131,14 +131,14 @@ struct MenuBarPopoverView: View {
         }
     }
 
-    private func compactHeroCard(isConnected: Bool) -> some View {
+    private func compactHeroCard(isConnected: Bool) -> AnyView {
         let dotColor = craftConnectionDotColor(
             phase: viewModel.connectionPhase,
             isSysProxyEnabled: viewModel.isSysProxyEnabled,
             palette: palette
         )
 
-        return VStack(alignment: .leading, spacing: 8) {
+        return AnyView(VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .center, spacing: 8) {
                 CraftStatusDot(color: dotColor, size: 6)
 
@@ -186,7 +186,7 @@ struct MenuBarPopoverView: View {
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 10)
-        .craftElevatedCard(palette: palette, cornerRadius: 12)
+        .craftElevatedCard(palette: palette, cornerRadius: 12))
     }
 
     private var currentNodeTitle: String {
