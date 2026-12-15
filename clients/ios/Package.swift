@@ -7,9 +7,11 @@ let package = Package(
     name: "FlxIos",
     defaultLocalization: "en",
     platforms: [
-        .iOS(.v17)
+        .iOS(.v17),
+        .macOS(.v14)
     ],
     products: [
+        .library(name: "FlxIosModels", targets: ["FlxIosModels"]),
         .library(name: "FlxIosCore", targets: ["FlxIosCore"]),
         .library(name: "FlxIosPacketTunnel", targets: ["FlxIosPacketTunnel"]),
         .library(name: "FlxIosApp", targets: ["FlxIosApp"])
@@ -20,8 +22,12 @@ let package = Package(
             path: "Sources/CFlxCore"
         ),
         .target(
+            name: "FlxIosModels",
+            path: "Sources/FlxIosModels"
+        ),
+        .target(
             name: "FlxIosCore",
-            dependencies: ["CFlxCore"],
+            dependencies: ["CFlxCore", "FlxIosModels"],
             path: "Sources/FlxIosCore"
         ),
         .target(
@@ -31,8 +37,13 @@ let package = Package(
         ),
         .target(
             name: "FlxIosApp",
-            dependencies: ["FlxIosCore"],
+            dependencies: ["FlxIosCore", "FlxIosModels"],
             path: "Sources/FlxIosApp"
+        ),
+        .testTarget(
+            name: "FlxIosTests",
+            dependencies: ["FlxIosModels"],
+            path: "Tests/FlxIosTests"
         )
     ]
 )

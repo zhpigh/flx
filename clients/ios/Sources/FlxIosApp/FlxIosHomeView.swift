@@ -2,14 +2,15 @@
 
 import Foundation
 import FlxIosCore
+import FlxIosModels
 #if canImport(SwiftUI)
 import SwiftUI
 #endif
-#if canImport(ActivityKit)
+#if canImport(ActivityKit) && os(iOS)
 import ActivityKit
 #endif
 
-#if canImport(ActivityKit)
+#if canImport(ActivityKit) && os(iOS)
 /// Live Activities & Dynamic Island payload for active tunnel & AI lease visibility.
 public struct FlxTunnelLiveActivityAttributes: ActivityAttributes {
     public struct ContentState: Codable, Hashable {
@@ -26,24 +27,34 @@ public struct FlxTunnelLiveActivityAttributes: ActivityAttributes {
 #endif
 
 #if canImport(SwiftUI)
-/// Minimalist single-hand iOS control stage obeying the 3:1 primary-to-secondary ratio,
-/// >= 44pt touch targets, >= 16pt search input, zero 2x2 grids, and zero emoji.
+public enum FlxIosTab: String, CaseIterable, Identifiable {
+    case connect
+    case nodes
+    case rules
+    case mesh
+    public var id: String { rawValue }
+}
+
+/// Minimalist iOS root shell aligned 1:1 with macOS Wave 18B aesthetics:
+/// - Pure 2-mode foreground switch (`Rule | Global`)
+/// - Pinned `Auto Select (Fastest)` exit indicator
+/// - >= 44pt touch targets, >= 16pt inputs, zero 2x2 grids, zero emoji, zero bare trash icons.
 public struct FlxIosHomeView: View {
     @ObservedObject private var themeStore: FlxIosThemeStore
+    @ObservedObject private var viewModel: FlxIosViewModel
     @Environment(\.colorScheme) private var systemScheme
 
-    @State private var connected = false
-    @State private var mode: FlxRoutingMode = .rule
-    @State private var exitIso = "JP"
-    @State private var exitCity = "Tokyo"
-    @State private var rttMs = 38
-    @State private var activeLeaseCount = 0
+    @State private var selectedTab: FlxIosTab = .connect
     @State private var selectedLocale = "system"
     @State private var showLocaleSheet = false
     @State private var localeQuery = ""
 
-    public init(themeStore: FlxIosThemeStore = FlxIosThemeStore()) {
+    public init(
+        themeStore: FlxIosThemeStore = FlxIosThemeStore(),
+        viewModel: FlxIosViewModel = FlxIosViewModel()
+    ) {
         self.themeStore = themeStore
+        self.viewModel = viewModel
     }
 
     private var palette: FlxIosPalette {
@@ -51,8 +62,31 @@ public struct FlxIosHomeView: View {
     }
 
     public var body: some View {
+        TabView(selection: $selectedTab) {
+            connectTab
+                .tabItem { Label("Connect", systemImage: "dot.radiowaves.left.and.right") }
+                .tag(FlxIosTab.connect)
+
+            FlxIosNodesView(viewModel: viewModel, palette: palette)
+                .tabItem { Label("Nodes", systemImage: "server.rack") }
+                .tag(FlxIosTab.nodes)
+
+            FlxIosRulesView(viewModel: viewModel, palette: palette)
+                .tabItem { Label("Rules", systemImage: "line.3.horizontal.decrease.circle") }
+                .tag(FlxIosTab.rules)
+
+            FlxIosMeshView(viewModel: viewModel, palette: palette)
+                .tabItem { Label("Mesh", systemImage: "point.3.connected.trianglepath.dotted") }
+                .tag(FlxIosTab.mesh)
+        }
+        .sheet(isPresented: $showLocaleSheet) {
+            localeSelectorSheet
+        }
+    }
+
+    private var connectTab: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 24) {
+            VStack(alignment: .leading, spacing: 22) {
                 headerBar
                 primaryControlStage
                 secondaryHairlineRows
@@ -61,9 +95,6 @@ public struct FlxIosHomeView: View {
             .padding(.vertical, 20)
         }
         .background(palette.bgCanvas.color.ignoresSafeArea())
-        .sheet(isPresented: $showLocaleSheet) {
-            localeSelectorSheet
-        }
     }
 
     private var headerBar: some View {
@@ -100,29 +131,39 @@ public struct FlxIosHomeView: View {
     }
 
     private var primaryControlStage: some View {
-        VStack(alignment: .leading, spacing: 18) {
+        let activeNode = viewModel.isAutoSelectActive
+            ? viewModel.fastestEligibleNode
+            : viewModel.nodes.first(where: { $0.name == viewModel.selectedOutbound })
+        let iso = activeNode?.regionIso ?? "AUTO"
+        let title = viewModel.isAutoSelectActive
+            ? "Auto Select · \(activeNode?.name ?? "Fastest")"
+            : (activeNode?.name ?? viewModel.selectedOutbound)
+        let rttText = activeNode?.lastRttMs.map { "\($0) ms" } ?? "-- ms"
+
+        return VStack(alignment: .leading, spacing: 18) {
             HStack(spacing: 10) {
-                Text(exitIso)
+                Text(iso)
                     .font(.system(size: 13, weight: .semibold, design: .monospaced))
                     .foregroundColor(palette.textPrimary.color)
                     .padding(.horizontal, 8)
                     .padding(.vertical, 4)
                     .background(palette.bgSubtle.color)
                     .clipShape(RoundedRectangle(cornerRadius: 6))
-                Text(exitCity)
-                    .font(.system(size: FlxMobileMetrics.headingFontPt, weight: .semibold))
+                Text(title)
+                    .font(.system(size: 22, weight: .semibold))
                     .foregroundColor(palette.textPrimary.color)
+                    .lineLimit(1)
             }
 
-            Text(connected ? "\(rttMs) ms  VLESS  198.18.0.1" : "Disconnected")
+            Text(viewModel.connected ? "\(rttText)  \(activeNode?.proto ?? "VLESS")  198.18.0.1" : "Disconnected")
                 .font(.system(size: 14, design: .monospaced))
                 .monospacedDigit()
                 .foregroundColor(palette.textSecondary.color)
 
             Button {
-                connected.toggle()
+                viewModel.connected.toggle()
             } label: {
-                Text(connected ? "Disconnect" : "Connect")
+                Text(viewModel.connected ? "Disconnect" : "Connect")
                     .font(.system(size: 16, weight: .semibold))
                     .foregroundColor(palette.accentContrast.color)
                     .frame(maxWidth: .infinity, minHeight: 50)
@@ -130,16 +171,17 @@ public struct FlxIosHomeView: View {
                     .clipShape(RoundedRectangle(cornerRadius: 12))
             }
 
+            // Pure 2-mode foreground switch: Rule | Global
             HStack(spacing: 6) {
-                ForEach(FlxRoutingMode.allCases) { item in
+                ForEach(FlxRoutingMode.uiModes) { item in
                     Button {
-                        mode = item
+                        viewModel.switchMode(item)
                     } label: {
-                        Text(item.rawValue.capitalized)
+                        Text(item == .rule ? "Rule" : "Global")
                             .font(.system(size: 14, weight: .medium))
-                            .foregroundColor(mode == item ? palette.textPrimary.color : palette.textSecondary.color)
+                            .foregroundColor(viewModel.mode == item ? palette.textPrimary.color : palette.textSecondary.color)
                             .frame(maxWidth: .infinity, minHeight: FlxMobileMetrics.minTouchTargetPt)
-                            .background(mode == item ? palette.bgRaised.color : Color.clear)
+                            .background(viewModel.mode == item ? palette.bgRaised.color : Color.clear)
                             .clipShape(RoundedRectangle(cornerRadius: 8))
                     }
                 }
@@ -148,7 +190,7 @@ public struct FlxIosHomeView: View {
             .background(palette.bgSubtle.color)
             .clipShape(RoundedRectangle(cornerRadius: 10))
         }
-        .padding(.vertical, 16)
+        .padding(.vertical, 12)
     }
 
     private var secondaryHairlineRows: some View {
@@ -159,12 +201,12 @@ public struct FlxIosHomeView: View {
                     .font(.system(size: FlxMobileMetrics.bodyFontPt))
                     .foregroundColor(palette.textPrimary.color)
                 Spacer()
-                if activeLeaseCount == 0 {
+                if viewModel.activeAiLeases == 0 {
                     Text("None active")
                         .font(.system(size: 13))
                         .foregroundColor(palette.textSecondary.color)
                 } else {
-                    Button("Preempt & Rollback") { activeLeaseCount = 0 }
+                    Button("Preempt & Rollback") { viewModel.activeAiLeases = 0 }
                         .font(.system(size: 13, weight: .semibold))
                         .foregroundColor(palette.statusAmber.color)
                         .frame(minHeight: FlxMobileMetrics.minTouchTargetPt)

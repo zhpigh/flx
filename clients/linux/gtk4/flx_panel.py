@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
-"""Lightweight native Linux GTK4 panel & headless UDS RPC client for flx.
+"""Lightweight native Linux GTK4 panel & headless UDS RPC client for flx (Wave 18B).
 
 - Connects to the 0600/0700 Unix Domain Socket (`/run/flx/flx.sock`).
 - Implements all 6 canonical themes (`system`, `light`, `dark`, `midnight`,
   `warm-paper`, `high-contrast`) aligned byte-for-byte with `design/tokens/tokens.json`.
-- Obeys 3:1 primary-to-secondary ratio, zero 2x2 grids, zero emoji, ISO alpha-2
-  exit capsules, anti-lost BCP-47 locale switching, and single-click Human Preempt.
+- Pure 2-mode foreground switch (`rule` | `global`), pinned `Auto Select (Fastest)`,
+  decoupled sort & filter, hover `...` + right-click context menu (zero bare trash icons),
+  4-layer rules + `rules.test`, permanent pairing + hidden relay + 3-state device lifecycle,
+  subscription sovereignty (`nodes_only` / `full` / `reject`), and `ufw`/`firewalld`/`pf` guide.
 """
 
 from __future__ import annotations
@@ -14,9 +16,16 @@ from __future__ import annotations
 import argparse
 import json
 import os
-import socket
 import sys
-from typing import Any, Dict
+from typing import Any, Dict, List
+
+from flx_rpc_client import FlxLinuxRpcClient
+from flx_wave18_models import (
+    AUTO_FASTEST_OUTBOUND,
+    LinuxFirewallGuide,
+    UI_ROUTING_MODES,
+    normalize_foreground_mode,
+)
 
 THEME_IDS = ("system", "light", "dark", "midnight", "warm-paper", "high-contrast")
 
@@ -108,6 +117,7 @@ def build_gtk_css(theme_id: str, system_dark: bool = True) -> str:
         f"border-radius: 10px; font-weight: 600; padding: 12px 18px; }}\n"
         f".flx-pill {{ background-color: {p['bgSubtle']}; color: {p['textSecondary']}; "
         f"border-radius: 8px; padding: 6px 10px; }}\n"
+        f".flx-active {{ background-color: {p['bgRaised']}; color: {p['textPrimary']}; }}\n"
         f".flx-amber {{ color: {p['statusAmber']}; font-weight: 600; }}\n"
     )
 
@@ -119,33 +129,16 @@ def call_uds_rpc(
     token: str | None = None,
     locale: str | None = None,
 ) -> Dict[str, Any]:
-    """Send a JSON-RPC 2.0 request to `flx-daemon` and parse its Dual-Layer ResponseEnvelope."""
-    payload: Dict[str, Any] = {
-        "jsonrpc": "2.0",
-        "id": 1,
-        "method": method,
-        "params": params or {},
-    }
-    if token:
-        payload["token"] = token
-    if locale:
-        payload["locale"] = locale
+    return FlxLinuxRpcClient(socket_path=socket_path, token=token).call(method, params, locale=locale)
 
-    raw = (json.dumps(payload, separators=(",", ":")) + "\n").encode("utf-8")
-    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as sock:
-        sock.settimeout(2.5)
-        sock.connect(socket_path)
-        sock.sendall(raw)
-        chunks = []
-        while True:
-            data = sock.recv(8192)
-            if not data:
-                break
-            chunks.append(data)
-            if b"\n" in data:
-                break
-    text = b"".join(chunks).decode("utf-8").strip()
-    return json.loads(text) if text else {}
+
+def build_node_context_actions() -> List[Dict[str, Any]]:
+    """Desktop node row overflow (`...`) and right-click menu (zero bare trash icons)."""
+    return [
+        {"id": "node_policy", "label": "Node Exclusive Rules", "destructive": False},
+        {"id": "probe_latency", "label": "Test Latency", "destructive": False},
+        {"id": "remove_node", "label": "Remove Node", "destructive": True},
+    ]
 
 
 def launch_gtk4_window(socket_path: str, theme_id: str, locale: str) -> int:
@@ -158,6 +151,7 @@ def launch_gtk4_window(socket_path: str, theme_id: str, locale: str) -> int:
         print(f"GTK4 runtime unavailable ({exc}); use --headless for CLI mode.", file=sys.stderr)
         return 1
 
+    rpc = FlxLinuxRpcClient(socket_path=socket_path)
     app = Gtk.Application(application_id="dev.flx.linux.panel")
 
     def on_activate(application: Any) -> None:
@@ -168,31 +162,50 @@ def launch_gtk4_window(socket_path: str, theme_id: str, locale: str) -> int:
         )
 
         win = Gtk.ApplicationWindow(application=application, title="flx")
-        win.set_default_size(420, 480)
-        root = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=18)
-        root.set_margin_top(24)
-        root.set_margin_bottom(24)
-        root.set_margin_start(24)
-        root.set_margin_end(24)
+        win.set_default_size(460, 560)
+        root = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=16)
+        root.set_margin_top(20)
+        root.set_margin_bottom(20)
+        root.set_margin_start(20)
+        root.set_margin_end(20)
 
-        headline = Gtk.Label(label="JP  Tokyo")
+        headline = Gtk.Label(label=f"Auto Select (Fastest) · {AUTO_FASTEST_OUTBOUND}")
         headline.set_xalign(0.0)
         root.append(headline)
 
-        cta = Gtk.Button(label="Connect")
-        cta.add_css_class("flx-cta")
-        root.append(cta)
+        # Pure 2-mode segmented toggle: Rule | Global
+        mode_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        for m in UI_ROUTING_MODES:
+            btn = Gtk.Button(label="Rule" if m == "rule" else "Global")
+            btn.add_css_class("flx-pill")
+            btn.connect("clicked", lambda _b, mode_val=m: rpc.set_routing_mode(mode_val, locale=locale))
+            mode_row.append(btn)
+        root.append(mode_row)
+
+        auto_btn = Gtk.Button(label="Use Auto Select (Fastest)")
+        auto_btn.add_css_class("flx-cta")
+        auto_btn.connect("clicked", lambda _b: rpc.select_auto_fastest(locale=locale))
+        root.append(auto_btn)
+
+        # Permanent pairing & firewall retest controls (relay URL hidden behind Advanced)
+        pair_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        pair_btn = Gtk.Button(label="Show Permanent Pair Code")
+        pair_btn.connect("clicked", lambda _b: rpc.create_permanent_pair(locale=locale))
+        regen_btn = Gtk.Button(label="Regenerate Code")
+        regen_btn.connect("clicked", lambda _b: rpc.regenerate_pair(locale=locale))
+        pair_row.append(pair_btn)
+        pair_row.append(regen_btn)
+        root.append(pair_row)
+
+        fw_btn = Gtk.Button(label="Firewall Guide & Retest")
+        fw_btn.connect("clicked", lambda _b: rpc.run_firewall_retest(locale=locale))
+        root.append(fw_btn)
 
         preempt = Gtk.Button(label="Preempt & Rollback AI Leases")
         preempt.add_css_class("flx-amber")
         preempt.connect(
             "clicked",
-            lambda _btn: call_uds_rpc(
-                socket_path,
-                "human.preempt",
-                {"actor_id": "linux-gtk4", "reason": "gtk4 panel preempt"},
-                locale=locale,
-            ),
+            lambda _b: rpc.call("human.preempt", {"actor_id": "linux-gtk4", "reason": "gtk4 panel preempt"}, locale=locale),
         )
         root.append(preempt)
 
@@ -204,16 +217,26 @@ def launch_gtk4_window(socket_path: str, theme_id: str, locale: str) -> int:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="flx Linux GTK4 / Headless control panel")
+    parser = argparse.ArgumentParser(description="flx Linux/FreeBSD GTK4 & Headless control panel")
     parser.add_argument("--socket", default=os.environ.get("FLX_SOCKET", "/run/flx/flx.sock"))
     parser.add_argument("--theme", default="system", choices=THEME_IDS)
     parser.add_argument("--locale", default="system")
     parser.add_argument("--headless", action="store_true", help="Print status envelope to stdout")
     parser.add_argument("--dump-css", action="store_true", help="Emit resolved GTK4 CSS tokens")
+    parser.add_argument("--firewall-guide", choices=("ufw", "firewalld", "nftables", "pf"), help="Print OS firewall guide")
+    parser.add_argument("--set-mode", choices=UI_ROUTING_MODES, help="Switch foreground routing mode (rule|global)")
     args = parser.parse_args()
 
     if args.dump_css:
         print(build_gtk_css(args.theme))
+        return 0
+    if args.firewall_guide:
+        guide = LinuxFirewallGuide.for_backend(args.firewall_guide)
+        print(json.dumps({"backend": guide.backend, "steps": list(guide.steps)}, ensure_ascii=False, indent=2))
+        return 0
+    if args.set_mode:
+        resp = FlxLinuxRpcClient(args.socket).set_routing_mode(normalize_foreground_mode(args.set_mode), locale=args.locale)
+        print(json.dumps(resp, ensure_ascii=False, indent=2))
         return 0
     if args.headless:
         resp = call_uds_rpc(args.socket, "status", locale=args.locale)

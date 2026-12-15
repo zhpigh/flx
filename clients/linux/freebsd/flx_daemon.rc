@@ -1,0 +1,37 @@
+#!/bin/sh
+# SPDX-License-Identifier: Apache-2.0
+# PROVIDE: flx_daemon
+# REQUIRE: NETWORKING
+# KEYWORD: shutdown
+#
+# FreeBSD rc.d service script for flx-daemon using native /dev/tun interface.
+# Enable in /etc/rc.conf:
+#   flx_daemon_enable="YES"
+#   flx_daemon_profile="/usr/local/etc/flx/profile.json"
+
+. /etc/rc.subr
+
+name="flx_daemon"
+rcvar="flx_daemon_enable"
+
+load_rc_config "$name"
+: "${flx_daemon_enable:=NO}"
+: "${flx_daemon_user:=flx}"
+: "${flx_daemon_socket:=/var/run/flx/flx.sock}"
+: "${flx_daemon_token:=/var/run/flx/flx.token}"
+: "${flx_daemon_profile:=/usr/local/etc/flx/profile.json}"
+
+pidfile="/var/run/flx/${name}.pid"
+command="/usr/sbin/daemon"
+command_args="-P ${pidfile} -u ${flx_daemon_user} /usr/local/bin/flxctl --socket ${flx_daemon_socket} --token-file ${flx_daemon_token} daemon --profile ${flx_daemon_profile} --confirm-ms 10000"
+
+start_precmd="flx_daemon_prestart"
+
+flx_daemon_prestart() {
+    install -d -m 0700 -o "${flx_daemon_user}" /var/run/flx
+    if ! kldstat -q -m if_tun 2>/dev/null; then
+        kldload if_tun 2>/dev/null || true
+    fi
+}
+
+run_rc_command "$1"

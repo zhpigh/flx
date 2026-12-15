@@ -1,39 +1,81 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { FLX_THEME_IDS, FlxHarmonyPalette, FlxThemeId, resolveHarmonyPalette } from '../theme/FlxThemeTokens';
+import {
+  AUTO_FASTEST_OUTBOUND,
+  FLX_UI_ROUTING_MODES,
+  FlxForegroundMode,
+  FlxMeshPeer,
+  FlxNodePolicy,
+  FlxOutboundNode,
+  FlxPermanentPairCode,
+  FlxSubShareRequest,
+  FlxSubscriptionSummary,
+  FlxUserRule,
+  normalizeForegroundMode,
+  resolveAutoFastest
+} from '../model/FlxWave18Models';
+import { resolveHarmonyCopy } from '../i18n/FlxHarmonyI18n';
+import { FlxNodesPanel } from './FlxNodesPanel';
+import { FlxRulesPanel } from './FlxRulesPanel';
+import { FlxMeshPanel } from './FlxMeshPanel';
 
 type DeviceBreakpoint = 'phone' | 'pc' | 'tv';
+type MainTab = 'connect' | 'nodes' | 'rules' | 'mesh';
 
 interface DistributedProfilePayload {
   schemaVersion: number;
-  routingMode: string;
-  exitIso: string;
-  exitCity: string;
+  routingMode: FlxForegroundMode;
+  selectedOutbound: string;
   themeId: FlxThemeId;
   locale: string;
 }
 
 /**
- * Responsive HarmonyOS NEXT ArkUI page serving Phone, PC (2in1), and Smart TV:
- * - Phone: 48vp touch targets, 16vp inputs, 3:1 control stage.
- * - PC: 68vp rail cadence, docked layout.
- * - TV: 5% overscan safe margin (54vp block / 96vp inline), 0vp hairlines, 3vp focus ring, >= 24fp body.
- * - Supports distributed profile continuation across HarmonyOS devices.
+ * Responsive HarmonyOS NEXT ArkUI root page (Phone / Tablet / 2in1 PC / Smart TV):
+ * - Pure 2-mode foreground switch (`rule` | `global`)
+ * - Pinned `Auto Select (Fastest)` (`auto:fastest`) skipping info banner nodes
+ * - 4-tab navigation (Connect / Nodes / Rules / Mesh) with zero bare trash icons
+ * - 6 canonical themes + BCP-47 multi-language + distributed continuation (`onContinue`).
  */
 @Entry
 @Component
 struct FlxMainPage {
   @State breakpoint: DeviceBreakpoint = 'phone';
+  @State activeTab: MainTab = 'connect';
   @State themePreference: FlxThemeId = 'system';
   @State systemDark: boolean = true;
   @State connected: boolean = false;
-  @State routingMode: string = 'rule';
-  @State exitIso: string = 'JP';
-  @State exitCity: string = 'Tokyo';
-  @State rttMs: number = 38;
+  @State routingMode: FlxForegroundMode = 'rule';
+  @State selectedOutbound: string = AUTO_FASTEST_OUTBOUND;
   @State activeAiLeases: number = 0;
-  @State locale: string = 'system';
+  @State locale: string = 'zh-Hans';
   @State focusedControl: string = 'power';
+
+  @State nodes: FlxOutboundNode[] = [
+    { name: 'JP-Tokyo-01', server: '203.0.113.10', port: 443, protocol: 'VLESS', regionIso: 'JP', group: 'Primary', lastRttMs: 36, isBuiltin: false, isInfoNode: false },
+    { name: 'SG-Marina-01', server: '203.0.113.11', port: 443, protocol: 'Hysteria2', regionIso: 'SG', group: 'Primary', lastRttMs: 28, isBuiltin: false, isInfoNode: false }
+  ];
+  @State policies: Record<string, FlxNodePolicy> = {};
+  @State rules: FlxUserRule[] = [
+    { id: 'rule-gemini', enabled: true, condition: { type: 'service_pack', value: 'gemini' }, outbound: 'auto:US' }
+  ];
+  @State pairCode: FlxPermanentPairCode = {
+    uri: 'flx://pair?tag=A4F9C2E1&permanent=1',
+    routingTag: 'A4F9C2E1',
+    pubkeyFingerprint: 'sha256:8f31c9e0',
+    ttlSecs: 0,
+    permanent: true,
+    relayAutoSelected: true,
+    showAdvancedRelay: false
+  };
+  @State peers: FlxMeshPeer[] = [
+    { peerId: 'peer-matebook', displayName: 'MateBook Pro', virtualIp: '100.64.0.3', medium: 'lan_direct', rttMs: 3, lifecycleState: 'connected', ownership: 'mine', sharesEgress: true }
+  ];
+  @State subSummaries: FlxSubscriptionSummary[] = [
+    { group: 'Primary', nodeCount: 2, regionTags: ['JP', 'SG'], urlHidden: true, autoSyncOwnDevices: true }
+  ];
+  @State shareRequests: FlxSubShareRequest[] = [];
 
   private currentPalette(): FlxHarmonyPalette {
     return resolveHarmonyPalette(this.themePreference, this.systemDark);
@@ -43,13 +85,11 @@ struct FlxMainPage {
     return this.breakpoint === 'tv';
   }
 
-  /** Serializes portable profile state for HarmonyOS distributed continuation (`onContinue`). */
   exportDistributedPayload(): string {
     const payload: DistributedProfilePayload = {
-      schemaVersion: 1,
-      routingMode: this.routingMode,
-      exitIso: this.exitIso,
-      exitCity: this.exitCity,
+      schemaVersion: 2,
+      routingMode: normalizeForegroundMode(this.routingMode),
+      selectedOutbound: this.selectedOutbound,
       themeId: this.themePreference,
       locale: this.locale
     };
@@ -58,14 +98,16 @@ struct FlxMainPage {
 
   build() {
     const palette = this.currentPalette();
+    const copy = resolveHarmonyCopy(this.locale);
+    const fastest = resolveAutoFastest(this.nodes, this.policies);
     const padInline = this.isTv() ? 96 : 20;
     const padBlock = this.isTv() ? 54 : 20;
     const bodySize = this.isTv() ? 24 : 15;
-    const headingSize = this.isTv() ? 38 : 28;
+    const headingSize = this.isTv() ? 38 : 24;
     const controlHeight = this.isTv() ? 68 : 48;
 
-    Column({ space: this.isTv() ? 28 : 20 }) {
-      // Top bar: brand + 6-theme cycler + anti-lost BCP-47 locale indicator
+    Column({ space: this.isTv() ? 24 : 16 }) {
+      // Top bar: brand + 6-theme cycler
       Row() {
         Text('flx')
           .fontSize(this.isTv() ? 28 : 18)
@@ -84,84 +126,103 @@ struct FlxMainPage {
       }
       .width('100%')
 
-      // Primary Control Stage (~75% visual weight)
-      Column({ space: this.isTv() ? 24 : 16 }) {
-        Row({ space: 12 }) {
-          Text(this.exitIso)
-            .fontSize(this.isTv() ? 24 : 13)
-            .fontWeight(FontWeight.Medium)
-            .fontColor(palette.textPrimary)
-            .backgroundColor(palette.bgSubtle)
-            .padding({ left: 10, right: 10, top: 4, bottom: 4 })
-            .borderRadius(6)
-          Text(this.exitCity)
-            .fontSize(headingSize)
-            .fontWeight(FontWeight.Medium)
-            .fontColor(palette.textPrimary)
-        }
+      // Navigation tabs
+      Row({ space: 6 }) {
+        ForEach(['connect', 'nodes', 'rules', 'mesh'] as MainTab[], (tab: MainTab) => {
+          Button(tab === 'connect' ? copy.tabConnect : tab === 'nodes' ? copy.tabNodes : tab === 'rules' ? copy.tabRules : copy.tabMesh)
+            .layoutWeight(1)
+            .height(44)
+            .fontColor(this.activeTab === tab ? palette.textPrimary : palette.textSecondary)
+            .backgroundColor(this.activeTab === tab ? palette.bgRaised : palette.bgSubtle)
+            .borderRadius(8)
+            .onClick(() => { this.activeTab = tab; })
+        })
+      }
+      .width('100%')
 
-        Text(this.connected ? `${this.rttMs} ms  VLESS  198.18.0.1` : 'Disconnected')
-          .fontSize(bodySize)
-          .fontColor(palette.textSecondary)
+      if (this.activeTab === 'connect') {
+        Column({ space: this.isTv() ? 24 : 16 }) {
+          Row({ space: 12 }) {
+            Text(fastest ? fastest.regionIso : 'AUTO')
+              .fontSize(this.isTv() ? 24 : 13)
+              .fontWeight(FontWeight.Medium)
+              .fontColor(palette.textPrimary)
+              .backgroundColor(palette.bgSubtle)
+              .padding({ left: 10, right: 10, top: 4, bottom: 4 })
+              .borderRadius(6)
+            Text(this.selectedOutbound === AUTO_FASTEST_OUTBOUND ? copy.autoSelectTitle : this.selectedOutbound)
+              .fontSize(headingSize)
+              .fontWeight(FontWeight.Medium)
+              .fontColor(palette.textPrimary)
+          }
 
-        Button(this.connected ? 'Disconnect' : 'Connect')
+          Text(this.connected ? `${fastest?.lastRttMs ?? 28} ms  ${fastest?.protocol ?? 'VLESS'}  198.18.0.1` : 'Disconnected')
+            .fontSize(bodySize)
+            .fontColor(palette.textSecondary)
+
+          Button(this.connected ? copy.disconnect : copy.connect)
+            .width('100%')
+            .height(this.isTv() ? 72 : 50)
+            .fontSize(this.isTv() ? 24 : 16)
+            .fontWeight(FontWeight.Medium)
+            .fontColor(palette.accentContrast)
+            .backgroundColor(palette.accent)
+            .borderRadius(12)
+            .onClick(() => { this.connected = !this.connected; })
+
+          // Pure 2-mode foreground switch: Rule | Global
+          Row({ space: this.isTv() ? 24 : 8 }) {
+            ForEach(FLX_UI_ROUTING_MODES as FlxForegroundMode[], (mode: FlxForegroundMode) => {
+              Button(mode === 'rule' ? copy.modeRule : copy.modeGlobal)
+                .layoutWeight(1)
+                .height(controlHeight)
+                .fontSize(this.isTv() ? 22 : 14)
+                .fontColor(this.routingMode === mode ? palette.textPrimary : palette.textSecondary)
+                .backgroundColor(this.routingMode === mode ? palette.bgRaised : palette.bgElevated)
+                .borderRadius(10)
+                .onClick(() => { this.routingMode = mode; })
+            })
+          }
           .width('100%')
-          .height(this.isTv() ? 72 : 50)
-          .fontSize(this.isTv() ? 24 : 16)
-          .fontWeight(FontWeight.Medium)
-          .fontColor(palette.accentContrast)
-          .backgroundColor(palette.accent)
-          .borderRadius(12)
-          .borderWidth(this.isTv() && this.focusedControl === 'power' ? 3 : 0)
-          .borderColor(palette.accent)
-          .onFocus(() => { this.focusedControl = 'power'; })
-          .onClick(() => { this.connected = !this.connected; })
 
-        Row({ space: this.isTv() ? 24 : 6 }) {
-          ForEach(['rule', 'global', 'direct'], (mode: string) => {
-            Button(mode)
-              .layoutWeight(1)
-              .height(controlHeight)
-              .fontSize(this.isTv() ? 22 : 14)
-              .fontColor(this.routingMode === mode ? palette.textPrimary : palette.textSecondary)
-              .backgroundColor(this.routingMode === mode ? palette.bgRaised : palette.bgElevated)
-              .borderRadius(10)
-              .borderWidth(this.isTv() && this.focusedControl === mode ? 3 : 0)
-              .borderColor(palette.accent)
-              .onFocus(() => { this.focusedControl = mode; })
-              .onClick(() => { this.routingMode = mode; })
-          })
+          Row() {
+            Text('AI Temporary Leases').fontSize(bodySize).fontColor(palette.textPrimary)
+            Blank()
+            if (this.activeAiLeases === 0) {
+              Text('None active').fontSize(13).fontColor(palette.textSecondary)
+            } else {
+              Button('Preempt & Rollback')
+                .height(controlHeight)
+                .fontColor(palette.statusAmber)
+                .backgroundColor(Color.Transparent)
+                .onClick(() => { this.activeAiLeases = 0; })
+            }
+          }
+          .width('100%')
+          .padding({ top: 12, bottom: 12 })
+          .borderWidth(this.isTv() ? 0 : { top: 1, bottom: 1 })
+          .borderColor(palette.borderHairline)
         }
         .width('100%')
+        .layoutWeight(1)
+        .alignItems(HorizontalAlign.Start)
+      } else if (this.activeTab === 'nodes') {
+        FlxNodesPanel({ palette: palette, copy: copy, selectedOutbound: $selectedOutbound, nodes: $nodes, policies: $policies })
+          .layoutWeight(1)
+      } else if (this.activeTab === 'rules') {
+        FlxRulesPanel({ palette: palette, rules: $rules, policies: $policies })
+          .layoutWeight(1)
+      } else {
+        FlxMeshPanel({
+          palette: palette,
+          copy: copy,
+          pairCode: $pairCode,
+          peers: $peers,
+          subSummaries: $subSummaries,
+          shareRequests: $shareRequests
+        })
+          .layoutWeight(1)
       }
-      .width('100%')
-      .alignItems(HorizontalAlign.Start)
-
-      // Secondary row: Hairline on Phone/PC, pure tonal elevation (0vp border) on TV
-      Row() {
-        Text('AI Temporary Leases')
-          .fontSize(bodySize)
-          .fontColor(palette.textPrimary)
-        Blank()
-        if (this.activeAiLeases === 0) {
-          Text('None active')
-            .fontSize(this.isTv() ? 22 : 13)
-            .fontColor(palette.textSecondary)
-        } else {
-          Button('Preempt & Rollback')
-            .height(controlHeight)
-            .fontSize(this.isTv() ? 22 : 13)
-            .fontColor(palette.statusAmber)
-            .backgroundColor(Color.Transparent)
-            .onClick(() => { this.activeAiLeases = 0; })
-        }
-      }
-      .width('100%')
-      .padding({ top: 12, bottom: 12, left: this.isTv() ? 20 : 0, right: this.isTv() ? 20 : 0 })
-      .backgroundColor(this.isTv() ? palette.bgElevated : Color.Transparent)
-      .borderRadius(this.isTv() ? 12 : 0)
-      .borderWidth(this.isTv() ? 0 : { top: 1, bottom: 1 })
-      .borderColor(palette.borderHairline)
     }
     .width('100%')
     .height('100%')

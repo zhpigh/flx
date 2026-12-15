@@ -1,0 +1,167 @@
+// SPDX-License-Identifier: Apache-2.0
+
+import * as flxNative from 'libflx_ohos_napi.so';
+import {
+  AUTO_FASTEST_OUTBOUND,
+  FlxNodePolicy,
+  FlxRuleCondition,
+  FlxSubscriptionShareDecision,
+  normalizeForegroundMode
+} from '../model/FlxWave18Models';
+
+/**
+ * HarmonyOS NEXT N-API JSON-RPC 2.0 adapter aligned with `contracts/rpc-contract-vectors.json`.
+ */
+export class FlxHarmonyRpcClient {
+  private engineHandle: bigint;
+  private nextId: number = 0;
+
+  constructor(engineHandle: bigint) {
+    this.engineHandle = engineHandle;
+  }
+
+  private humanParams(extra: Record<string, Object>): Record<string, Object> {
+    const out: Record<string, Object> = {
+      actor_kind: 'human',
+      actor_id: 'harmonyos-arkui',
+      trust: 'trusted_user'
+    };
+    const keys = Object.keys(extra);
+    for (let i = 0; i < keys.length; i++) {
+      out[keys[i]] = extra[keys[i]];
+    }
+    return out;
+  }
+
+  buildRequest(method: string, params: Record<string, Object>, locale?: string): string {
+    this.nextId += 1;
+    const req: Record<string, Object> = {
+      jsonrpc: '2.0',
+      id: this.nextId,
+      method: method,
+      params: params
+    };
+    if (locale) {
+      req['locale'] = locale;
+    }
+    return JSON.stringify(req);
+  }
+
+  call(method: string, params: Record<string, Object> = {}, locale?: string): string {
+    const reqJson = this.buildRequest(method, params, locale);
+    if (this.engineHandle === 0n) {
+      return '{"ok":false,"code":"NOT_READY","facts":{}}';
+    }
+    return flxNative.flx_engine_handle_rpc(this.engineHandle, reqJson);
+  }
+
+  setMode(mode: string, locale?: string): string {
+    return this.call('mode.set', this.humanParams({ mode: normalizeForegroundMode(mode) }), locale);
+  }
+
+  selectAutoFastest(locale?: string): string {
+    return this.call('node.select', this.humanParams({ outbound: AUTO_FASTEST_OUTBOUND }), locale);
+  }
+
+  listRules(locale?: string): string {
+    return this.call('rules.list', {}, locale);
+  }
+
+  upsertRule(id: string, condition: FlxRuleCondition, outbound: string, locale?: string): string {
+    return this.call('rules.set', this.humanParams({
+      action: 'upsert',
+      id: id,
+      condition: this.serializeCondition(condition),
+      outbound: outbound
+    }), locale);
+  }
+
+  setNodePolicy(policy: FlxNodePolicy, locale?: string): string {
+    return this.call('rules.set', this.humanParams({
+      action: 'set_node_policy',
+      node_name: policy.nodeName,
+      node_policy: {
+        mode_override: policy.modeOverride,
+        allow_only: policy.allowOnly.map((c) => this.serializeCondition(c)),
+        direct_bypass: policy.directBypass.map((c) => this.serializeCondition(c))
+      }
+    }), locale);
+  }
+
+  testRule(target: string, app?: string, locale?: string): string {
+    const params: Record<string, Object> = { target: target };
+    if (app) {
+      params['app'] = app;
+    }
+    return this.call('rules.test', params, locale);
+  }
+
+  createPermanentPair(customRelayUrl?: string, locale?: string): string {
+    const extra: Record<string, Object> = {
+      ttl_secs: 0,
+      permanent: true,
+      require_first_approval: true
+    };
+    if (customRelayUrl && customRelayUrl.trim().length > 0) {
+      extra['relay_url'] = customRelayUrl.trim();
+    }
+    return this.call('pair.create', this.humanParams(extra), locale);
+  }
+
+  regeneratePair(locale?: string): string {
+    return this.call('pair.regenerate', this.humanParams({ ttl_secs: 0, permanent: true }), locale);
+  }
+
+  approvePeer(peerId: string, approve: boolean, locale?: string): string {
+    return this.call('pair.approve', this.humanParams({ peer_id: peerId, approve: approve }), locale);
+  }
+
+  disconnectPeerKeepRecord(peerId: string, locale?: string): string {
+    return this.call('mesh.disconnect', this.humanParams({ peer_id: peerId, keep_record: true }), locale);
+  }
+
+  reconnectPeer(peerId: string, locale?: string): string {
+    return this.call('mesh.reconnect', this.humanParams({ peer_id: peerId }), locale);
+  }
+
+  forgetPeer(peerId: string, locale?: string): string {
+    return this.call('mesh.forget', this.humanParams({ peer_id: peerId }), locale);
+  }
+
+  decideSubscriptionShare(requestId: string, decision: FlxSubscriptionShareDecision, locale?: string): string {
+    return this.call('sub.share.decide', this.humanParams({
+      request_id: requestId,
+      decision: decision,
+      summary_only_default: true
+    }), locale);
+  }
+
+  runNetworkRetest(locale?: string): string {
+    return this.call('heal.run', this.humanParams({
+      target: '127.0.0.1:443',
+      timeout_ms: 1200,
+      min_throughput_kbps: 1,
+      client_plane: 'user'
+    }), locale);
+  }
+
+  private serializeCondition(c: FlxRuleCondition): Record<string, Object> {
+    const d: Record<string, Object> = { type: c.type };
+    if (c.type === 'service_pack') d['id'] = c.value;
+    else if (c.type === 'app_process') {
+      d['name_or_bundle'] = c.value;
+      d['include_children'] = c.includeChildren !== false;
+    } else if (c.type === 'ip_cidr') d['cidr'] = c.value;
+    else if (c.type === 'api_endpoint') {
+      d['host'] = c.host ?? c.value;
+      if (c.port !== undefined) d['port'] = c.port;
+      if (c.pathPrefix) d['path_prefix'] = c.pathPrefix;
+    } else if (c.type === 'process_and_target') {
+      d['process'] = c.process ?? c.value;
+      d['target_host'] = c.targetHost ?? '';
+    } else {
+      d['domain'] = c.value;
+    }
+    return d;
+  }
+}

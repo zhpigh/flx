@@ -1,38 +1,57 @@
 // SPDX-License-Identifier: Apache-2.0
 
 using System;
+using System.Collections.Generic;
+using System.Diagnostics;
 using System.Drawing;
 using System.IO;
-using System.IO.Pipes;
-using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 
 namespace Flx.Windows.Shell
 {
     /// <summary>
-    /// WinUI 3 / WebView2 zero-FOUC desktop host controller.
-    /// - Sets `DefaultBackgroundColor` synchronously to the resolved canvas token prior to first paint.
-    /// - Communicates with the zero-UAC `FlxDaemon` Windows Service strictly over `\\.\pipe\flx-daemon`.
-    /// - Preserves persisted `"system"` theme preference without overwriting it on OS dark/light change.
+    /// WinUI 3 / WebView2 zero-FOUC desktop host controller aligned with flx Wave 18B:
+    /// - Sets `DefaultBackgroundColor` synchronously before first paint (0ms FOUC).
+    /// - Communicates with `FlxDaemon` over `\\.\pipe\flx-daemon` (with AF_UNIX UDS fallback).
+    /// - Exposes pure 2-mode foreground switch (`rule` | `global`), pinned `auto:fastest` exit,
+    ///   decoupled sort/filter, 4-layer rules + per-node policy, permanent device pairing with
+    ///   hidden relay input, 3-state device lifecycle, subscription sovereignty, and 1-click
+    ///   Windows Defender allow + automatic retest.
     /// </summary>
     public sealed class MainWindowController
     {
         public const string PipeName = "flx-daemon";
+
+        private readonly FlxWindowsRpcClient _rpc;
         private string _persistedThemePreference = "system";
         private string _activeLocale = "system";
+        private string _routingMode = FlxRoutingModes.Rule;
+        private string _selectedOutbound = FlxRoutingModes.AutoFastestOutbound;
+        private NodeSortMode _nodeSort = NodeSortMode.Default;
+        private NodeFilterScope _nodeFilterScope = NodeFilterScope.All;
+        private string? _nodeFilterValue;
+        private string? _nodeSearchQuery;
+        private bool _showAdvancedRelayInput;
+        private DefenderFirewallStatus _defenderStatus = DefenderFirewallStatus.CreateDefaultGuide();
+
+        public MainWindowController(FlxWindowsRpcClient? rpcClient = null)
+        {
+            _rpc = rpcClient ?? new FlxWindowsRpcClient(PipeName);
+        }
 
         public string ThemePreference => _persistedThemePreference;
         public string ActiveLocale => _activeLocale;
+        public string RoutingMode => _routingMode;
+        public string SelectedOutbound => _selectedOutbound;
+        public NodeSortMode NodeSort => _nodeSort;
+        public NodeFilterScope NodeFilterScope => _nodeFilterScope;
+        public bool ShowAdvancedRelayInput => _showAdvancedRelayInput;
+        public DefenderFirewallStatus DefenderStatus => _defenderStatus;
+        public IReadOnlyList<string> ForegroundModeOptions => FlxRoutingModes.UiModes;
 
-        /// <summary>
-        /// Computes initial `ICoreWebView2Controller2.DefaultBackgroundColor` synchronously
-        /// during WebView2 initialization to prevent any white flash in Dark/Midnight/High-Contrast modes.
-        /// </summary>
-        public Color PrepareZeroFoucBackground(bool systemIsDark)
-        {
-            return FlxThemeTokens.ResolveWebViewDefaultBackground(_persistedThemePreference, systemIsDark);
-        }
+        public Color PrepareZeroFoucBackground(bool systemIsDark) =>
+            FlxThemeTokens.ResolveWebViewDefaultBackground(_persistedThemePreference, systemIsDark);
 
         public void SelectTheme(string themeId)
         {
@@ -54,26 +73,102 @@ namespace Flx.Windows.Shell
             }
         }
 
-        /// <summary>
-        /// Sends a single JSON-RPC 2.0 request to `\\.\pipe\flx-daemon` and returns the
-        /// Dual-Layer `ResponseEnvelope` verbatim so backend localized strings are never overwritten.
-        /// </summary>
-        public async Task<string> CallDaemonRpcAsync(string rpcRequestJson, CancellationToken ct = default)
+        public void UpdateNodeSort(NodeSortMode sort) => _nodeSort = sort;
+
+        public void UpdateNodeFilter(NodeFilterScope scope, string? value = null, string? searchQuery = null)
         {
-            using var client = new NamedPipeClientStream(
-                serverName: ".",
-                pipeName: PipeName,
-                direction: PipeDirection.InOut,
-                options: PipeOptions.Asynchronous
-            );
-            await client.ConnectAsync(timeout: 2000, cancellationToken: ct).ConfigureAwait(false);
+            _nodeFilterScope = scope;
+            _nodeFilterValue = value;
+            _nodeSearchQuery = searchQuery;
+        }
 
-            using var writer = new StreamWriter(client, new UTF8Encoding(false), bufferSize: 8192, leaveOpen: true) { AutoFlush = true };
-            using var reader = new StreamReader(client, Encoding.UTF8, detectEncodingFromByteOrderMarks: false, bufferSize: 8192, leaveOpen: true);
+        public void SetAdvancedRelayInputVisible(bool visible) => _showAdvancedRelayInput = visible;
 
-            await writer.WriteLineAsync(rpcRequestJson).ConfigureAwait(false);
-            string? response = await reader.ReadLineAsync(ct).ConfigureAwait(false);
-            return response ?? "{}";
+        public IReadOnlyList<DesktopNodeRowModel> BuildVisibleNodes(
+            IReadOnlyList<OutboundNodeRecord> allNodes,
+            IReadOnlyDictionary<string, NodePolicyRecord> policies
+        ) => FlxWindowsViewModelBuilder.BuildNodeList(
+            allNodes, policies, _selectedOutbound, _nodeFilterScope, _nodeFilterValue, _nodeSearchQuery, _nodeSort
+        );
+
+        public async Task<string> SwitchForegroundModeAsync(string mode, CancellationToken ct = default)
+        {
+            _routingMode = FlxRoutingModes.NormalizeForegroundMode(mode);
+            return await _rpc.SetRoutingModeAsync(_routingMode, _activeLocale, ct).ConfigureAwait(false);
+        }
+
+        public async Task<string> SelectAutoFastestAsync(CancellationToken ct = default)
+        {
+            _selectedOutbound = FlxRoutingModes.AutoFastestOutbound;
+            return await _rpc.SelectAutoFastestAsync(_activeLocale, ct).ConfigureAwait(false);
+        }
+
+        public Task<string> CallDaemonRpcAsync(string rpcRequestJson, CancellationToken ct = default) =>
+            _rpc.CallAsync("raw.forward", new Dictionary<string, object?> { ["payload"] = rpcRequestJson }, _activeLocale, ct);
+
+        public Task<string> ListRulesAsync(CancellationToken ct = default) => _rpc.ListRulesAsync(_activeLocale, ct);
+
+        public Task<string> SetNodePolicyAsync(NodePolicyRecord policy, CancellationToken ct = default) =>
+            _rpc.SetNodePolicyAsync(policy, _activeLocale, ct);
+
+        public Task<string> TestRuleAsync(string target, string? appProcess = null, CancellationToken ct = default) =>
+            _rpc.TestRuleAsync(target, appProcess, _activeLocale, ct);
+
+        public Task<string> CreatePermanentPairAsync(string? customRelayUrl = null, CancellationToken ct = default) =>
+            _rpc.CreatePermanentPairCodeAsync(_showAdvancedRelayInput ? customRelayUrl : null, _activeLocale, ct);
+
+        public Task<string> RegeneratePairAsync(CancellationToken ct = default) =>
+            _rpc.RegeneratePairCodeAsync(_activeLocale, ct);
+
+        public Task<string> ApprovePeerAsync(string peerId, bool approve, CancellationToken ct = default) =>
+            _rpc.ApproveFirstTimePeerAsync(peerId, approve, _activeLocale, ct);
+
+        public Task<string> DisconnectPeerKeepRecordAsync(string peerId, CancellationToken ct = default) =>
+            _rpc.DisconnectPeerKeepRecordAsync(peerId, _activeLocale, ct);
+
+        public Task<string> ReconnectPeerAsync(string peerId, CancellationToken ct = default) =>
+            _rpc.ReconnectPeerAsync(peerId, _activeLocale, ct);
+
+        public Task<string> ForgetPeerAsync(string peerId, CancellationToken ct = default) =>
+            _rpc.ForgetPeerAsync(peerId, _activeLocale, ct);
+
+        public Task<string> DecideSubscriptionShareAsync(string requestId, SubscriptionShareDecision decision, CancellationToken ct = default) =>
+            _rpc.DecideSubscriptionShareAsync(requestId, decision, _activeLocale, ct);
+
+        /// <summary>
+        /// Triggers one-click Windows Defender firewall allowance script (`Scripts\allow-windows-defender.ps1`)
+        /// and automatically runs a post-configuration connectivity retest via `heal.run`.
+        /// </summary>
+        public async Task<DefenderFirewallStatus> AllowWindowsDefenderAndRetestAsync(string scriptPath, CancellationToken ct = default)
+        {
+            bool scriptOk = false;
+            if (OperatingSystem.IsWindows() && File.Exists(scriptPath))
+            {
+                var psi = new ProcessStartInfo
+                {
+                    FileName = "powershell.exe",
+                    Arguments = $"-NoProfile -ExecutionPolicy Bypass -File \"{scriptPath}\" -Apply",
+                    UseShellExecute = true,
+                    Verb = "runas"
+                };
+                using var proc = Process.Start(psi);
+                if (proc != null)
+                {
+                    await proc.WaitForExitAsync(ct).ConfigureAwait(false);
+                    scriptOk = proc.ExitCode == 0;
+                }
+            }
+
+            string retestEnvelope = await _rpc.RunFirewallRetestAsync("127.0.0.1:443", _activeLocale, ct).ConfigureAwait(false);
+            bool healthy = retestEnvelope.Contains("\"OK\"", StringComparison.Ordinal);
+            _defenderStatus = _defenderStatus with
+            {
+                RuleInstalled = scriptOk || healthy,
+                LocalLoopbackOk = true,
+                UdpMeshReachable = healthy,
+                LastCheckedIso = DateTimeOffset.UtcNow.ToString("O")
+            };
+            return _defenderStatus;
         }
     }
 }

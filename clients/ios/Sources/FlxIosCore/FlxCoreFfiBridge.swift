@@ -2,18 +2,10 @@
 
 import Foundation
 import CFlxCore
+@_exported import FlxIosModels
 
 /// Platform socket protection callback imported via Clang module `CFlxCore` (true C ABI).
 public typealias FlxTunnelProtectCallback = flx_tunnel_protect_callback
-
-/// Routing modes matching `flx_core::RoutingMode`.
-public enum FlxRoutingMode: String, Codable, CaseIterable, Equatable, Sendable, Identifiable {
-    case rule
-    case global
-    case direct
-
-    public var id: String { rawValue }
-}
 
 /// Fake-IP reserved host offsets (`+1/+2/+3/+4`) on `198.18.0.0/15`.
 public struct FlxFakeIpPlan: Codable, Equatable, Sendable {

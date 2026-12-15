@@ -21,6 +21,10 @@ namespace Flx.Windows.Service
     {
         public const string PipeName = "flx-daemon";
         public const string FullPipePath = @"\\.\pipe\flx-daemon";
+        public const string DefaultUdsRelativePath = @"flx\flx.sock";
+        public const string FakeIpGateway = "198.18.0.1";
+        public const string FakeIpDns = "198.18.0.2";
+        public const int DefaultMtu = 1400;
         private static readonly Guid WintunAdapterGuid = new("7C3B1F22-5A44-4E19-9D5B-8B7C2D9F1088");
         private const uint WintunRingCapacity = 0x400000; // 4 MiB ring buffer
 
