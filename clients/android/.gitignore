@@ -1,0 +1,7 @@
+# Android zero-Gradle build intermediates and binary APK outputs (never commit APKs)
+build/
+dist/
+*.apk
+*.idsig
+*.keystore
+*.jks
