@@ -1,0 +1,2 @@
+# Generated browser extension packages (reproducible via package-extensions.mjs & build-safari-extension.sh)
+dist/
