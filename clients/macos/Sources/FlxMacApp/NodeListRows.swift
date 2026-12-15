@@ -3,113 +3,6 @@
 import FlxClientCore
 import SwiftUI
 
-/// Collapsible subscription/node group header:
-/// - Real subscriptions show traffic quota + expiry subline, per-subscription refresh (`sub.refresh`),
-///   and delete (`sub.remove`) controls.
-/// - Manual/ungrouped nodes omit the refresh button (preventing invalid-group errors) and provide
-///   a clean clear-manual-nodes action instead.
-struct SubscriptionGroupHeader: View {
-    let title: String
-    let count: Int
-    let subscription: SubscriptionMetaView?
-    let isManualGroup: Bool
-    let isCollapsed: Bool
-    let isBusy: Bool
-    let palette: FlxCraftPalette
-    let refreshHelp: String
-    let deleteHelp: String
-    let onToggle: () -> Void
-    let onRefreshSubscription: (() -> Void)?
-    let onDeleteGroup: (() -> Void)?
-
-    @State private var isHeaderHovered: Bool = false
-    @State private var isRefreshHovered: Bool = false
-    @State private var isDeleteHovered: Bool = false
-
-    private var quotaSummary: String? {
-        guard let sub = subscription else { return nil }
-        let parts = [sub.formattedQuota, sub.formattedExpiryDate].compactMap { $0 }
-        return parts.isEmpty ? nil : parts.joined(separator: " · ")
-    }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            HStack(spacing: 4) {
-                Button(action: onToggle) {
-                    HStack(spacing: 5) {
-                        Image(systemName: isCollapsed ? "chevron.right" : "chevron.down")
-                            .font(.system(size: 9, weight: .semibold))
-                            .foregroundStyle(palette.textTertiary)
-                            .frame(width: 10)
-
-                        Text(title)
-                            .font(.system(size: 11.5, weight: .medium))
-                            .foregroundStyle(isHeaderHovered ? palette.textPrimary : palette.textSecondary)
-                            .lineLimit(1)
-
-                        Text("\(count)")
-                            .font(.system(size: 10.5, design: .monospaced))
-                            .foregroundStyle(palette.textTertiary)
-                            .ltrTechnicalField()
-
-                        Spacer(minLength: 4)
-                    }
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-
-                if let onRefreshSubscription, !isManualGroup {
-                    Button(action: onRefreshSubscription) {
-                        Image(systemName: "arrow.clockwise")
-                            .font(.system(size: 10.5, weight: .medium))
-                            .foregroundStyle(isRefreshHovered ? palette.textPrimary : palette.textTertiary)
-                            .frame(width: 22, height: 22)
-                            .background(
-                                isRefreshHovered ? palette.rowHoverFill : .clear,
-                                in: RoundedRectangle(cornerRadius: 5, style: .continuous)
-                            )
-                    }
-                    .buttonStyle(.plain)
-                    .disabled(isBusy)
-                    .help(refreshHelp)
-                    .onHover { isRefreshHovered = $0 }
-                }
-
-                if let onDeleteGroup {
-                    Button(action: onDeleteGroup) {
-                        Image(systemName: "trash")
-                            .font(.system(size: 10, weight: .medium))
-                            .foregroundStyle(isDeleteHovered ? palette.statusRed : palette.textTertiary)
-                            .frame(width: 22, height: 22)
-                            .background(
-                                isDeleteHovered ? palette.rowHoverFill : .clear,
-                                in: RoundedRectangle(cornerRadius: 5, style: .continuous)
-                            )
-                    }
-                    .buttonStyle(.plain)
-                    .disabled(isBusy)
-                    .help(deleteHelp)
-                    .onHover { isDeleteHovered = $0 }
-                }
-            }
-
-            if let quota = quotaSummary {
-                Text(quota)
-                    .font(.system(size: 10, design: .monospaced))
-                    .foregroundStyle(palette.textTertiary)
-                    .lineLimit(1)
-                    .truncationMode(.tail)
-                    .padding(.leading, 15)
-                    .ltrTechnicalField()
-            }
-        }
-        .padding(.horizontal, 6)
-        .padding(.top, 6)
-        .padding(.bottom, 2)
-        .onHover { isHeaderHovered = $0 }
-    }
-}
-
 /// Clean dual-line node row:
 /// Line 1: concise node name; Line 2: faint uppercase protocol (`VLESS` / `HY2` / `ANYTLS`);
 /// Right: crisp monospaced colored latency (`28 ms`).
@@ -117,13 +10,16 @@ struct SubscriptionGroupHeader: View {
 struct MasterNodeRow: View {
     let node: OutboundNode
     let isSelected: Bool
+    let isDefaultExit: Bool
     let isActiveConnected: Bool
     let overridePolicy: NodeOverridePolicy
     let latencyDisplay: NodeLatencyDisplay
     let palette: FlxCraftPalette
     let localeStore: GlobalLocaleStore
     let onSelect: () -> Void
+    let onSetDefault: () -> Void
     let onTestLatency: () -> Void
+    let onInspect: () -> Void
     let onDelete: () -> Void
 
     @State private var isHovered: Bool = false
@@ -225,9 +121,25 @@ struct MasterNodeRow: View {
         .onHover { isHovered = $0 }
         .contextMenu {
             if !isInfoPlaceholder {
-                Button(localeStore.ui("nodes.ctx_test"), action: onTestLatency)
+                Button(action: onSetDefault) {
+                    Label(localeStore.ui("nodes.ctx_set_default"), systemImage: "checkmark.circle")
+                }
+                .disabled(isDefaultExit)
+
+                Button(action: onTestLatency) {
+                    Label(localeStore.ui("nodes.ctx_test"), systemImage: "gauge.with.needle")
+                }
             }
-            Button(localeStore.ui("nodes.ctx_delete"), role: .destructive, action: onDelete)
+
+            Button(action: onInspect) {
+                Label(localeStore.ui("nodes.ctx_inspect"), systemImage: "sidebar.right")
+            }
+
+            Divider()
+
+            Button(role: .destructive, action: onDelete) {
+                Label(localeStore.ui("nodes.ctx_delete"), systemImage: "trash")
+            }
         }
     }
 }

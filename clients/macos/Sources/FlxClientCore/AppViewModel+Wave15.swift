@@ -117,7 +117,66 @@ public extension AppViewModel {
         let env = await transport.listSubscriptions(locale: localeStore.requestedLocale)
         if env.ok, let decoded = env.facts.decode(SubListResult.self) {
             subscriptions = decoded.subscriptions
+            reconcileSubscriptionGroupOrder()
         }
+    }
+
+    /// Ensure all known subscription/named groups exist in `subscriptionGroupOrder` without altering
+    /// any previously persisted ordering (prevents `sub.refresh` from causing group jumps).
+    func reconcileSubscriptionGroupOrder(saveIfChanged: Bool = true) {
+        var order = subscriptionGroupOrder
+        var seen = Set(order)
+        var changed = false
+
+        for sub in subscriptions {
+            let group = sub.group.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !group.isEmpty && !seen.contains(group) {
+                order.append(group)
+                seen.insert(group)
+                changed = true
+            }
+        }
+        for node in userNodes {
+            let group = node.group?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            if !group.isEmpty && !seen.contains(group) {
+                order.append(group)
+                seen.insert(group)
+                changed = true
+            }
+        }
+
+        if changed {
+            subscriptionGroupOrder = order
+            if saveIfChanged {
+                nodeOverrideStore.saveSubscriptionGroupOrder(order)
+            }
+        }
+    }
+
+    /// Reorder a real subscription group via drag-and-drop and persist immediately to UserDefaults.
+    @discardableResult
+    func moveSubscriptionGroup(_ sourceGroup: String, to targetGroup: String) -> Bool {
+        let source = sourceGroup.trimmingCharacters(in: .whitespacesAndNewlines)
+        let target = targetGroup.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !source.isEmpty, !target.isEmpty, source != target else { return false }
+        guard subscription(forGroup: source) != nil, subscription(forGroup: target) != nil else {
+            return false
+        }
+
+        reconcileSubscriptionGroupOrder(saveIfChanged: false)
+        var order = subscriptionGroupOrder
+        if !order.contains(source) { order.append(source) }
+        if !order.contains(target) { order.append(target) }
+        guard let fromIndex = order.firstIndex(of: source),
+              let toIndex = order.firstIndex(of: target),
+              fromIndex != toIndex else {
+            return false
+        }
+        order.remove(at: fromIndex)
+        order.insert(source, at: toIndex)
+        subscriptionGroupOrder = order
+        nodeOverrideStore.saveSubscriptionGroupOrder(order)
+        return true
     }
 
     /// Refresh a single real subscription group via `sub.refresh` while preserving custom rules.
@@ -190,6 +249,10 @@ public extension AppViewModel {
 
         if !trimmed.isEmpty {
             subscriptions.removeAll { $0.group == trimmed }
+            if subscriptionGroupOrder.contains(trimmed) {
+                subscriptionGroupOrder.removeAll { $0 == trimmed }
+                nodeOverrideStore.saveSubscriptionGroupOrder(subscriptionGroupOrder)
+            }
         }
         for name in affectedNames {
             latencyByNode.removeValue(forKey: name)

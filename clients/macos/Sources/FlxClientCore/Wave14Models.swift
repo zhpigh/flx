@@ -13,6 +13,8 @@ public enum NodeOverridePolicy: String, CaseIterable, Identifiable, Codable, Sen
 
 /// Safe local persistence for per-node override policies and global preferred routing mode.
 public final class NodeOverrideStore {
+    public static let subscriptionGroupOrderKey = "flx.subscription_group_order"
+
     private let defaults: UserDefaults
     private let policiesKey = "flx.macos.node_override_policies.v1"
     private let globalModeKey = "flx.macos.global_preferred_mode.v1"
@@ -54,6 +56,30 @@ public final class NodeOverrideStore {
 
     public func saveGlobalPreferredMode(_ mode: RoutingMode) {
         defaults.set(mode.rawValue, forKey: globalModeKey)
+    }
+
+    public func loadSubscriptionGroupOrder() -> [String] {
+        guard let raw = defaults.stringArray(forKey: Self.subscriptionGroupOrderKey) else { return [] }
+        var seen = Set<String>()
+        return raw.compactMap { item in
+            let trimmed = item.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !trimmed.isEmpty, seen.insert(trimmed).inserted else { return nil }
+            return trimmed
+        }
+    }
+
+    public func saveSubscriptionGroupOrder(_ order: [String]) {
+        var seen = Set<String>()
+        let sanitized = order.compactMap { item -> String? in
+            let trimmed = item.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !trimmed.isEmpty, seen.insert(trimmed).inserted else { return nil }
+            return trimmed
+        }
+        if sanitized.isEmpty {
+            defaults.removeObject(forKey: Self.subscriptionGroupOrderKey)
+        } else {
+            defaults.set(sanitized, forKey: Self.subscriptionGroupOrderKey)
+        }
     }
 }
 

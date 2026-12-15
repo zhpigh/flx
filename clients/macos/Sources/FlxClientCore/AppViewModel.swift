@@ -108,6 +108,7 @@ public final class AppViewModel: ObservableObject {
     @Published public var isMutatingSubscription: Bool = false
     @Published public var isSubManagerSheetPresented: Bool = false
     @Published public var subscriptions: [SubscriptionMetaView] = []
+    @Published public var subscriptionGroupOrder: [String] = []
     @Published public var inspectedNodeName: String?
     @Published public var globalPreferredMode: RoutingMode = .rule
     @Published public var isModeOverriddenByNode: Bool = false
@@ -158,6 +159,7 @@ public final class AppViewModel: ObservableObject {
         let store = NodeOverrideStore(defaults: nodeOverrideDefaults)
         self.nodeOverrideStore = store
         self.nodeOverridePolicies = store.loadPolicies()
+        self.subscriptionGroupOrder = store.loadSubscriptionGroupOrder()
         if let savedGlobalMode = store.loadGlobalPreferredMode() {
             self.globalPreferredMode = savedGlobalMode
         }
@@ -274,6 +276,7 @@ public final class AppViewModel: ObservableObject {
             }.value
             if let decoded {
                 nodes = decoded
+                reconcileSubscriptionGroupOrder()
                 for node in decoded {
                     if let rtt = node.lastRttMs {
                         latencyByNode[node.name] = rtt

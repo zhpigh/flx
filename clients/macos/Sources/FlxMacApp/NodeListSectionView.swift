@@ -23,6 +23,8 @@ struct NodeListSectionView: View {
 
     @State private var filterMode: NodeListFilterMode = .all
     @State private var collapsedGroups: Set<String> = []
+    @State private var draggingSubscriptionGroup: String?
+    @State private var dropTargetGroup: String?
     @State private var isRefreshHovered: Bool = false
     @State private var isSubsHovered: Bool = false
     @State private var isAddHovered: Bool = false
@@ -65,57 +67,30 @@ struct NodeListSectionView: View {
 
             Spacer()
 
-            Button {
+            headerIconButton(
+                symbol: "arrow.clockwise",
+                help: localeStore.ui("help.speed_test"),
+                disabled: viewModel.routableUserNodes.isEmpty || viewModel.isTestingLatency,
+                isHovered: $isRefreshHovered
+            ) {
                 Task { await viewModel.testLatency() }
-            } label: {
-                Image(systemName: "arrow.clockwise")
-                    .font(.system(size: 12, weight: .medium))
-                    .foregroundStyle(isRefreshHovered ? palette.textPrimary : palette.textSecondary)
-                    .frame(width: 24, height: 24)
-                    .background(
-                        isRefreshHovered ? palette.rowHoverFill : .clear,
-                        in: RoundedRectangle(cornerRadius: 6, style: .continuous)
-                    )
             }
-            .buttonStyle(.plain)
-            .disabled(viewModel.routableUserNodes.isEmpty || viewModel.isTestingLatency)
-            .help(localeStore.ui("help.speed_test"))
-            .onHover { isRefreshHovered = $0 }
 
-            Button {
+            headerIconButton(
+                symbol: "rectangle.stack",
+                help: localeStore.ui("subs.manage"),
+                isHovered: $isSubsHovered
+            ) {
                 viewModel.isSubManagerSheetPresented = true
-            } label: {
-                Image(systemName: "rectangle.stack")
-                    .font(.system(size: 12, weight: .medium))
-                    .foregroundStyle(isSubsHovered ? palette.textPrimary : palette.textSecondary)
-                    .frame(width: 24, height: 24)
-                    .background(
-                        isSubsHovered ? palette.rowHoverFill : .clear,
-                        in: RoundedRectangle(cornerRadius: 6, style: .continuous)
-                    )
             }
-            .buttonStyle(.plain)
-            .help(localeStore.ui("subs.manage"))
-            .onHover { isSubsHovered = $0 }
 
-            Button {
-                viewModel.lastAddError = nil
-                viewModel.lastSubFetchResult = nil
-                viewModel.lastImportResult = nil
-                viewModel.isAddSheetPresented = true
-            } label: {
-                Image(systemName: "plus")
-                    .font(.system(size: 13.5, weight: .medium))
-                    .foregroundStyle(isAddHovered ? palette.textPrimary : palette.textSecondary)
-                    .frame(width: 24, height: 24)
-                    .background(
-                        isAddHovered ? palette.rowHoverFill : .clear,
-                        in: RoundedRectangle(cornerRadius: 6, style: .continuous)
-                    )
-            }
-            .buttonStyle(.plain)
-            .help(localeStore.ui("add.title"))
-            .onHover { isAddHovered = $0 }
+            headerIconButton(
+                symbol: "plus",
+                symbolSize: 13.5,
+                help: localeStore.ui("add.title"),
+                isHovered: $isAddHovered,
+                action: openAddNodeSheet
+            )
         }
         .padding(.top, 16)
         .padding(.horizontal, 14)
@@ -200,26 +175,43 @@ struct NodeListSectionView: View {
                 .padding(.horizontal, 16)
                 .padding(.vertical, 36)
             } else {
-                LazyVStack(spacing: 4) {
-                    ForEach(groups) { section in
+                LazyVStack(spacing: 2) {
+                    ForEach(Array(groups.enumerated()), id: \.element.id) { index, section in
+                        if index > 0 {
+                            Rectangle()
+                                .fill(palette.hairline)
+                                .frame(height: 0.5)
+                                .padding(.horizontal, 8)
+                                .padding(.top, 9)
+                                .padding(.bottom, 5)
+                        }
+
                         let isCollapsed = collapsedGroups.contains(section.id)
+                        let selectedOutbound = viewModel.status?.selectedOutbound
+                        let containsActive = selectedOutbound.map { activeName in
+                            section.nodes.contains { !$0.isInfoPlaceholder && $0.name == activeName }
+                        } ?? false
+                        let routableNames = section.nodes.filter { !$0.isInfoPlaceholder }.map(\.name)
                         let refreshAction: (() -> Void)? = section.isRealSubscription
                             ? { Task { await viewModel.refreshSingleSubscription(group: section.rawGroup) } }
                             : nil
+
                         SubscriptionGroupHeader(
                             title: section.title,
                             count: section.nodes.count,
                             subscription: section.subscription,
                             isManualGroup: section.isManualGroup,
+                            isRealSubscription: section.isRealSubscription,
                             isCollapsed: isCollapsed,
+                            containsActiveOutbound: containsActive,
+                            isDropTargeted: dropTargetGroup == section.rawGroup && section.isRealSubscription,
                             isBusy: viewModel.isTestingLatency
                                 || viewModel.isRefreshingSubscriptions
                                 || viewModel.isMutatingSubscription,
+                            hasRoutableNodes: !routableNames.isEmpty,
+                            hasTimedOutNodes: !viewModel.timedOutUserNodes.isEmpty,
                             palette: palette,
-                            refreshHelp: localeStore.ui("subs.refresh_one"),
-                            deleteHelp: localeStore.ui(
-                                section.isManualGroup ? "subs.clear_manual" : "subs.delete"
-                            ),
+                            localeStore: localeStore,
                             onToggle: {
                                 withAnimation(.easeInOut(duration: 0.14)) {
                                     if isCollapsed {
@@ -230,18 +222,35 @@ struct NodeListSectionView: View {
                                 }
                             },
                             onRefreshSubscription: refreshAction,
+                            onTestGroup: {
+                                guard !routableNames.isEmpty else { return }
+                                Task { await viewModel.testLatency(names: routableNames) }
+                            },
+                            onManageSubscriptions: { viewModel.isSubManagerSheetPresented = true },
+                            onAddNode: openAddNodeSheet,
+                            onCleanTimedOut: { Task { _ = await viewModel.cleanTimedOutNodes() } },
                             onDeleteGroup: { confirmAndDeleteSection(section) }
                         )
+                        .subscriptionGroupReorderable(
+                            enabled: section.isRealSubscription,
+                            group: section.rawGroup,
+                            draggingGroup: $draggingSubscriptionGroup,
+                            dropTargetGroup: $dropTargetGroup
+                        ) { source, target in
+                            withAnimation(.easeInOut(duration: 0.16)) {
+                                _ = viewModel.moveSubscriptionGroup(source, to: target)
+                            }
+                        }
 
                         if !isCollapsed {
                             ForEach(section.nodes) { node in
                                 let nodePolicy = viewModel.overridePolicy(for: node.name)
+                                let isDefaultExit = selectedOutbound == node.name
                                 MasterNodeRow(
                                     node: node,
-                                    isSelected: viewModel.status?.selectedOutbound == node.name
-                                        || viewModel.inspectedNodeName == node.name,
-                                    isActiveConnected: viewModel.isProtectedActive
-                                        && viewModel.status?.selectedOutbound == node.name,
+                                    isSelected: isDefaultExit || viewModel.inspectedNodeName == node.name,
+                                    isDefaultExit: isDefaultExit,
+                                    isActiveConnected: viewModel.isProtectedActive && isDefaultExit,
                                     overridePolicy: nodePolicy,
                                     latencyDisplay: viewModel.latencyDisplay(for: node),
                                     palette: palette,
@@ -257,13 +266,24 @@ struct NodeListSectionView: View {
                                         }
                                         Task { await viewModel.selectNode(node.name) }
                                     },
+                                    onSetDefault: {
+                                        if nodePolicy == .ruleOnly {
+                                            onOpenInspectorForNode?()
+                                        }
+                                        Task { await viewModel.selectNode(node.name) }
+                                    },
                                     onTestLatency: { Task { await viewModel.testLatency(names: [node.name]) } },
+                                    onInspect: {
+                                        viewModel.inspectedNodeName = node.name
+                                        onOpenInspectorForNode?()
+                                    },
                                     onDelete: { Task { await viewModel.removeNode(name: node.name) } }
                                 )
                             }
                         }
                     }
                 }
+                .padding(.top, 2)
                 .padding(.horizontal, 8)
                 .padding(.bottom, 12)
             }
@@ -334,6 +354,37 @@ struct NodeListSectionView: View {
             let rawGroup = section.rawGroup
             Task { _ = await viewModel.removeSubscription(group: rawGroup, removeNodes: true) }
         }
+    }
+
+    private func openAddNodeSheet() {
+        viewModel.lastAddError = nil
+        viewModel.lastSubFetchResult = nil
+        viewModel.lastImportResult = nil
+        viewModel.isAddSheetPresented = true
+    }
+
+    private func headerIconButton(
+        symbol: String,
+        symbolSize: CGFloat = 12,
+        help: String,
+        disabled: Bool = false,
+        isHovered: Binding<Bool>,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.system(size: symbolSize, weight: .medium))
+                .foregroundStyle(isHovered.wrappedValue ? palette.textPrimary : palette.textSecondary)
+                .frame(width: 24, height: 24)
+                .background(
+                    isHovered.wrappedValue ? palette.rowHoverFill : .clear,
+                    in: RoundedRectangle(cornerRadius: 6, style: .continuous)
+                )
+        }
+        .buttonStyle(.plain)
+        .disabled(disabled)
+        .help(help)
+        .onHover { isHovered.wrappedValue = $0 }
     }
 
     private func sortRank(_ node: OutboundNode) -> UInt64 {

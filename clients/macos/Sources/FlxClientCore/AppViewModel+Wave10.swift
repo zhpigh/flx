@@ -51,8 +51,11 @@ public extension AppViewModel {
         userNodes.filter { !$0.isInfoPlaceholder }
     }
 
-    /// Grouped user nodes filtered by `nodeSearchQuery`, preserving insertion order
-    /// while demoting airport informational placeholders to the bottom of each group.
+    /// Grouped user nodes filtered by `nodeSearchQuery`:
+    /// - Real subscription groups always appear first in persisted `subscriptionGroupOrder`
+    ///   (falling back to `subscriptions` order then first-seen order so `sub.refresh` never jumps groups).
+    /// - Manual/ungrouped nodes (`rawGroup == ""`) are always pinned last.
+    /// - Airport informational placeholder nodes are demoted to the bottom of each group.
     func groupedUserNodes(defaultGroupTitle: String) -> [NodeGroupSection] {
         let query = nodeSearchQuery.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         let filtered: [OutboundNode]
@@ -66,17 +69,51 @@ public extension AppViewModel {
             }
         }
 
-        var order: [String] = []
+        var discoveryOrder: [String] = []
         var buckets: [String: [OutboundNode]] = [:]
         for node in filtered {
             let rawGroup = node.group?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
             if buckets[rawGroup] == nil {
-                order.append(rawGroup)
+                discoveryOrder.append(rawGroup)
                 buckets[rawGroup] = []
             }
             buckets[rawGroup]?.append(node)
         }
-        return order.compactMap { rawKey in
+
+        var persistedRank: [String: Int] = [:]
+        for (idx, group) in subscriptionGroupOrder.enumerated() where persistedRank[group] == nil {
+            persistedRank[group] = idx
+        }
+        var subMetaRank: [String: Int] = [:]
+        for (idx, sub) in subscriptions.enumerated() where subMetaRank[sub.group] == nil {
+            subMetaRank[sub.group] = idx
+        }
+        var discoveryRank: [String: Int] = [:]
+        for (idx, key) in discoveryOrder.enumerated() where discoveryRank[key] == nil {
+            discoveryRank[key] = idx
+        }
+
+        let sortedKeys = discoveryOrder.sorted { lhs, rhs in
+            let lhsManual = lhs.isEmpty
+            let rhsManual = rhs.isEmpty
+            if lhsManual != rhsManual { return !lhsManual }
+
+            let lhsIsSub = subMetaRank[lhs] != nil
+            let rhsIsSub = subMetaRank[rhs] != nil
+            if lhsIsSub != rhsIsSub { return lhsIsSub }
+
+            let lhsPersisted = persistedRank[lhs] ?? Int.max
+            let rhsPersisted = persistedRank[rhs] ?? Int.max
+            if lhsPersisted != rhsPersisted { return lhsPersisted < rhsPersisted }
+
+            let lhsSub = subMetaRank[lhs] ?? Int.max
+            let rhsSub = subMetaRank[rhs] ?? Int.max
+            if lhsSub != rhsSub { return lhsSub < rhsSub }
+
+            return (discoveryRank[lhs] ?? Int.max) < (discoveryRank[rhs] ?? Int.max)
+        }
+
+        return sortedKeys.compactMap { rawKey in
             guard let items = buckets[rawKey], !items.isEmpty else { return nil }
             let realNodes = items.filter { !$0.isInfoPlaceholder }
             let infoNodes = items.filter { $0.isInfoPlaceholder }

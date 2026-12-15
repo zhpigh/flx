@@ -52,6 +52,7 @@ struct PageToastBannerView: View {
                 .font(.system(size: 12, weight: .medium))
                 .foregroundStyle(palette.textPrimary)
                 .lineLimit(2)
+                .multilineTextAlignment(.leading)
                 .fixedSize(horizontal: false, vertical: true)
 
             Button(action: onDismiss) {
@@ -69,7 +70,6 @@ struct PageToastBannerView: View {
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
-        .frame(maxWidth: 420, alignment: .leading)
         .background(palette.cardSurface, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
         .overlay {
             RoundedRectangle(cornerRadius: 10, style: .continuous)
@@ -81,5 +81,6 @@ struct PageToastBannerView: View {
             x: 0,
             y: 4
         )
+        .frame(maxWidth: 420)
     }
 }
