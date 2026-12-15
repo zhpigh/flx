@@ -16,7 +16,7 @@ mod handlers_wave5;
 mod handlers_wave6;
 mod handlers_wave8;
 mod handlers_wifi_guard;
-mod latency;
+pub mod latency;
 pub mod protocol;
 pub mod runtime;
 pub mod server;
@@ -27,6 +27,10 @@ pub use client::DaemonClient;
 pub use handlers::{dispatch_rpc, dispatch_rpc_with_runtime};
 pub use handlers_wave12::NetworkRecoverReport;
 pub use handlers_wave13::PrivacyPostureSnapshot;
+pub use latency::{
+    MAX_LATENCY_CONCURRENCY, NodeLatencyResult, probe_nodes_latency,
+    probe_nodes_latency_with_resolver, probe_nodes_latency_with_transport,
+};
 pub use protocol::{CapabilityToken, RpcRequest, RpcResponse};
 pub use runtime::DaemonRuntime;
 pub use server::{DaemonConfig, DaemonError, DaemonHandle, start_daemon};

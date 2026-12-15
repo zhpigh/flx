@@ -1,17 +1,19 @@
-//! Concurrent TCP latency prober bounded by a Semaphore (<= 8 in-flight dials).
+//! Concurrent TCP latency prober backed by `BootstrapResolver` and bounded by a Semaphore (<= 16).
 
+use std::collections::HashMap;
+use std::io::ErrorKind;
 use std::sync::Arc;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
-use flx_core::{OutboundNode, OutboundProtocol};
+use flx_core::{OutboundError, OutboundNode, OutboundProtocol, Transport};
+use flx_proto::{BootstrapResolver, is_public_domain};
 use serde::Serialize;
-use tokio::net::TcpStream;
 use tokio::sync::Semaphore;
 
-const MAX_LATENCY_CONCURRENCY: usize = 8;
+pub const MAX_LATENCY_CONCURRENCY: usize = 16;
 
 #[derive(Debug, Clone, Serialize)]
-pub(crate) struct NodeLatencyResult {
+pub struct NodeLatencyResult {
     pub name: String,
     pub host: String,
     pub port: u16,
@@ -21,19 +23,52 @@ pub(crate) struct NodeLatencyResult {
     pub error: Option<String>,
 }
 
-/// Probe TCP connect RTT concurrently across `targets` with bounded concurrency (<= 8).
-pub(crate) async fn probe_nodes_latency(
+/// Probe TCP connect RTT concurrently across `targets` using the shared global `BootstrapResolver`.
+pub async fn probe_nodes_latency(
     targets: Vec<OutboundNode>,
     timeout_ms: u64,
 ) -> Vec<NodeLatencyResult> {
+    probe_nodes_latency_with_resolver(targets, timeout_ms, BootstrapResolver::global()).await
+}
+
+/// Probe TCP connect RTT concurrently across `targets` with a caller-supplied `BootstrapResolver`.
+pub async fn probe_nodes_latency_with_resolver(
+    targets: Vec<OutboundNode>,
+    timeout_ms: u64,
+    resolver: Arc<BootstrapResolver>,
+) -> Vec<NodeLatencyResult> {
+    probe_nodes_inner(targets, timeout_ms, resolver, None).await
+}
+
+/// Probe TCP connect RTT concurrently across `targets` over an explicit `Transport` (used by
+/// deterministic loopback-mapped failover tests while exercising real Bootstrap UDP DNS & caching).
+pub async fn probe_nodes_latency_with_transport(
+    targets: Vec<OutboundNode>,
+    timeout_ms: u64,
+    resolver: Arc<BootstrapResolver>,
+    transport: Arc<dyn Transport>,
+) -> Vec<NodeLatencyResult> {
+    probe_nodes_inner(targets, timeout_ms, resolver, Some(transport)).await
+}
+
+async fn probe_nodes_inner(
+    targets: Vec<OutboundNode>,
+    timeout_ms: u64,
+    resolver: Arc<BootstrapResolver>,
+    transport: Option<Arc<dyn Transport>>,
+) -> Vec<NodeLatencyResult> {
     let sem = Arc::new(Semaphore::new(MAX_LATENCY_CONCURRENCY));
+    prewarm_shared_domains(&targets, &resolver, &sem).await;
+
     let timeout = Duration::from_millis(timeout_ms);
     let mut handles = Vec::with_capacity(targets.len());
 
     for node in targets {
         let permit_sem = Arc::clone(&sem);
+        let node_resolver = Arc::clone(&resolver);
+        let node_transport = transport.as_ref().map(Arc::clone);
         handles.push(tokio::spawn(async move {
-            probe_single_node(node, permit_sem, timeout).await
+            probe_single_node(node, permit_sem, timeout, node_resolver, node_transport).await
         }));
     }
 
@@ -46,10 +81,57 @@ pub(crate) async fn probe_nodes_latency(
     results
 }
 
+/// Pre-resolve public domains shared by multiple nodes (e.g. `Hong Kong 01..10` on one IEPL host)
+/// once concurrently so multi-port sibling nodes hit the 120s cache without redundant DNS queries.
+async fn prewarm_shared_domains(
+    targets: &[OutboundNode],
+    resolver: &Arc<BootstrapResolver>,
+    sem: &Arc<Semaphore>,
+) {
+    let mut counts: HashMap<String, (usize, u16)> = HashMap::new();
+    for node in targets {
+        if node.name == "direct"
+            || node.protocol == OutboundProtocol::Direct
+            || node.protocol == OutboundProtocol::Reject
+            || node.server.is_empty()
+            || node.port == 0
+            || !is_public_domain(&node.server)
+        {
+            continue;
+        }
+        let key = node
+            .server
+            .trim()
+            .trim_end_matches('.')
+            .to_ascii_lowercase();
+        let entry = counts.entry(key).or_insert((0, node.port));
+        entry.0 += 1;
+    }
+
+    let mut handles = Vec::new();
+    for (host, (count, port)) in counts {
+        if count < 2 || resolver.preferred_ip(&host).is_some() {
+            continue;
+        }
+        let res = Arc::clone(resolver);
+        let permit_sem = Arc::clone(sem);
+        handles.push(tokio::spawn(async move {
+            if let Ok(_permit) = permit_sem.acquire_owned().await {
+                let _ = res.resolve_candidates(&host, port).await;
+            }
+        }));
+    }
+    for h in handles {
+        let _ = h.await;
+    }
+}
+
 async fn probe_single_node(
     node: OutboundNode,
     permit_sem: Arc<Semaphore>,
     timeout: Duration,
+    resolver: Arc<BootstrapResolver>,
+    transport: Option<Arc<dyn Transport>>,
 ) -> NodeLatencyResult {
     if node.name == "direct" || node.protocol == OutboundProtocol::Direct {
         return NodeLatencyResult {
@@ -86,40 +168,47 @@ async fn probe_single_node(
         }
     };
 
-    let started = Instant::now();
-    match tokio::time::timeout(
-        timeout,
-        TcpStream::connect((node.server.as_str(), node.port)),
-    )
-    .await
-    {
-        Ok(Ok(stream)) => {
-            drop(stream);
-            let rtt = started.elapsed().as_millis() as u64;
-            NodeLatencyResult {
-                name: node.name,
-                host: node.server,
-                port: node.port,
-                reachable: true,
-                rtt_ms: Some(rtt),
-                error: None,
+    let outcome: Result<Duration, String> = match transport {
+        Some(inner) => match resolver
+            .dial_tcp_with_transport(inner, &node.server, node.port, timeout)
+            .await
+        {
+            Ok((stream, _sa, rtt)) => {
+                drop(stream);
+                Ok(rtt)
             }
-        }
-        Ok(Err(e)) => NodeLatencyResult {
-            name: node.name,
-            host: node.server,
-            port: node.port,
-            reachable: false,
-            rtt_ms: None,
-            error: Some(e.kind().to_string()),
+            Err(OutboundError::Io(e)) if e.kind() == ErrorKind::TimedOut => {
+                Err("timeout".to_string())
+            }
+            Err(OutboundError::Io(e)) => Err(e.kind().to_string()),
+            Err(e) => Err(e.to_string()),
         },
-        Err(_) => NodeLatencyResult {
+        None => match resolver.dial_tcp(&node.server, node.port, timeout).await {
+            Ok((stream, _sa, rtt)) => {
+                drop(stream);
+                Ok(rtt)
+            }
+            Err(e) if e.kind() == ErrorKind::TimedOut => Err("timeout".to_string()),
+            Err(e) => Err(e.kind().to_string()),
+        },
+    };
+
+    match outcome {
+        Ok(rtt) => NodeLatencyResult {
+            name: node.name,
+            host: node.server,
+            port: node.port,
+            reachable: true,
+            rtt_ms: Some(rtt.as_millis() as u64),
+            error: None,
+        },
+        Err(err_msg) => NodeLatencyResult {
             name: node.name,
             host: node.server,
             port: node.port,
             reachable: false,
             rtt_ms: None,
-            error: Some("timeout".to_string()),
+            error: Some(err_msg),
         },
     }
 }

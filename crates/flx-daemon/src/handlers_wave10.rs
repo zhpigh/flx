@@ -1,6 +1,6 @@
 //! Wave 10A real-usability RPC handlers:
 //! - `nodes.remove` (safe node deletion with `"direct"` protection & fallback)
-//! - `nodes.test_latency` (concurrent real TCP connect RTT probe bounded by Semaphore <= 8)
+//! - `nodes.test_latency` (concurrent real TCP connect RTT probe via BootstrapResolver, Semaphore <= 16)
 //! - `sysproxy.apply` (strict Human-only macOS/OS system proxy toggle with 0600 snapshot & dry-run)
 //! - `traffic.stats` & `connections.list` (real-time throughput & bounded connection ring buffer)
 
@@ -8,11 +8,12 @@ use std::collections::HashSet;
 
 use flx_core::GuardrailError;
 use flx_i18n::{LocaleCatalog, MessageKey, ResponseEnvelope, params};
+use flx_proto::BootstrapResolver;
 use serde_json::{Value, json};
 
 use crate::handlers::{err_env, ok_env, parse_actor};
 use crate::handlers_ops::parse_plane_context;
-use crate::latency::probe_nodes_latency;
+use crate::latency::probe_nodes_latency_with_resolver;
 use crate::runtime::DaemonRuntime;
 
 pub(crate) async fn handle_nodes_remove(
@@ -118,7 +119,8 @@ pub(crate) async fn handle_nodes_test_latency(
         None => all_nodes,
     };
 
-    let results = probe_nodes_latency(targets, timeout_ms).await;
+    let results =
+        probe_nodes_latency_with_resolver(targets, timeout_ms, BootstrapResolver::global()).await;
 
     {
         let mut cache = rt.latency_cache.write().await;

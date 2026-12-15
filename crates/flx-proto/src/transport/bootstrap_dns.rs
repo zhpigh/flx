@@ -39,19 +39,26 @@ pub fn default_bootstrap_servers() -> Vec<SocketAddr> {
 }
 
 #[derive(Debug, Clone, Copy)]
-struct CachedIp {
+pub(super) struct CachedIp {
     ip: IpAddr,
     expires_at: Instant,
 }
 
-/// Bootstrap UDP DNS resolver with 120s preferred-IP cache and multi-candidate TLS failover.
+#[derive(Debug, Clone)]
+pub(super) struct CachedCandidates {
+    ips: Vec<IpAddr>,
+    expires_at: Instant,
+}
+
+/// Bootstrap UDP DNS resolver with 120s preferred-IP cache and multi-candidate TLS/TCP failover.
 #[derive(Debug)]
 pub struct BootstrapResolver {
     servers: Vec<SocketAddr>,
-    query_timeout: Duration,
+    pub(super) query_timeout: Duration,
     cache_ttl: Duration,
     dial_timeout: Duration,
     cache: StdMutex<HashMap<String, CachedIp>>,
+    resolved_cache: StdMutex<HashMap<String, CachedCandidates>>,
 }
 
 impl BootstrapResolver {
@@ -68,6 +75,7 @@ impl BootstrapResolver {
             cache_ttl: DEFAULT_BOOTSTRAP_CACHE_TTL,
             dial_timeout: DEFAULT_CANDIDATE_DIAL_TIMEOUT,
             cache: StdMutex::new(HashMap::new()),
+            resolved_cache: StdMutex::new(HashMap::new()),
         }
     }
 
@@ -121,19 +129,74 @@ impl BootstrapResolver {
         }
     }
 
-    /// Clear all cached preferred IPs (invoked on sleep-wake / network interface change).
+    /// Clear all cached preferred IPs and resolved candidate lists (invoked on sleep-wake / network change).
     pub fn clear_cache(&self) -> usize {
-        if let Ok(mut guard) = self.cache.lock() {
+        let preferred_cleared = if let Ok(mut guard) = self.cache.lock() {
             let count = guard.len();
             guard.clear();
             count
         } else {
             0
-        }
+        };
+        let resolved_cleared = if let Ok(mut guard) = self.resolved_cache.lock() {
+            let count = guard.len();
+            guard.clear();
+            count
+        } else {
+            0
+        };
+        preferred_cleared + resolved_cleared
     }
 
     pub fn cache_len(&self) -> usize {
-        self.cache.lock().map(|g| g.len()).unwrap_or(0)
+        let preferred = self.cache.lock().map(|g| g.len()).unwrap_or(0);
+        let resolved = self.resolved_cache.lock().map(|g| g.len()).unwrap_or(0);
+        preferred + resolved
+    }
+
+    pub(super) fn cached_candidates(&self, host: &str) -> Option<Vec<IpAddr>> {
+        let key = normalize_host_key(host);
+        let now = Instant::now();
+        let mut guard = self.resolved_cache.lock().ok()?;
+        if let Some(entry) = guard.get(&key) {
+            if now < entry.expires_at {
+                return Some(entry.ips.clone());
+            }
+            guard.remove(&key);
+        }
+        None
+    }
+
+    pub(super) fn record_candidates(&self, host: &str, ips: Vec<IpAddr>) {
+        if ips.is_empty() {
+            return;
+        }
+        let key = normalize_host_key(host);
+        if let Ok(mut guard) = self.resolved_cache.lock() {
+            let now = Instant::now();
+            if guard.len() >= MAX_CACHE_ENTRIES {
+                guard.retain(|_, v| now < v.expires_at);
+                if guard.len() >= MAX_CACHE_ENTRIES
+                    && let Some(oldest) = guard.keys().next().cloned()
+                {
+                    guard.remove(&oldest);
+                }
+            }
+            guard.insert(
+                key,
+                CachedCandidates {
+                    ips,
+                    expires_at: now + self.cache_ttl,
+                },
+            );
+        }
+    }
+
+    pub(super) fn invalidate_candidates(&self, host: &str) {
+        let key = normalize_host_key(host);
+        if let Ok(mut guard) = self.resolved_cache.lock() {
+            guard.remove(&key);
+        }
     }
 
     /// Concurrently query all configured Bootstrap DNS servers (A first, AAAA fallback if empty).
@@ -295,6 +358,6 @@ async fn try_candidate_tls(
         .map_err(|_| OutboundError::HandshakeFailed(format!("TLS dial timeout for {sa}")))?
 }
 
-fn normalize_host_key(host: &str) -> String {
+pub(super) fn normalize_host_key(host: &str) -> String {
     host.trim().trim_end_matches('.').to_ascii_lowercase()
 }

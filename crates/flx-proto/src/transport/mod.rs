@@ -1,4 +1,5 @@
 pub mod bootstrap_dns;
+mod bootstrap_dns_tcp;
 mod bootstrap_dns_wire;
 pub mod cert_pin;
 pub mod ech;
