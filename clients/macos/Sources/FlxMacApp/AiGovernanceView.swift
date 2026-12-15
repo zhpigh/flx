@@ -176,7 +176,10 @@ struct AiGovernanceView: View {
                                         .foregroundStyle(palette.textPrimary)
                                         .lineLimit(1)
                                     Spacer(minLength: 8)
-                                    CraftProtocolBadge(label: entry.actorId, palette: palette)
+                                    CraftProtocolBadge(
+                                        label: viewModel.displayActorLabel(entry.actorId),
+                                        palette: palette
+                                    )
                                 }
                                 .padding(.vertical, 9)
                             }
@@ -201,7 +204,7 @@ struct AiGovernanceView: View {
                             .font(.system(size: 12.5, weight: .medium))
                             .foregroundStyle(palette.textPrimary)
                             .lineLimit(1)
-                        Text("\(lease.actorId) · \(lease.rule.outbound)")
+                        Text("\(viewModel.displayActorLabel(lease.actorId)) · \(viewModel.displayOutboundName(lease.rule.outbound))")
                             .font(.system(size: 11))
                             .foregroundStyle(palette.textSecondary)
                             .lineLimit(1)
@@ -228,7 +231,7 @@ struct AiGovernanceView: View {
                             .font(.system(size: 12.5, weight: .medium))
                             .foregroundStyle(palette.textPrimary)
                             .lineLimit(1)
-                        Text("\(proxy.actorId) · \(proxy.listenAddr) · \(proxy.outbound)")
+                        Text("\(viewModel.displayActorLabel(proxy.actorId)) · \(proxy.listenAddr) · \(viewModel.displayOutboundName(proxy.outbound))")
                             .font(.system(size: 11, design: .monospaced))
                             .foregroundStyle(palette.textSecondary)
                             .lineLimit(1)

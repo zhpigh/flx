@@ -152,13 +152,14 @@ enum EvidenceFixtures {
     static func configureLogsPage(_ vm: AppViewModel) {
         vm.activePage = .logs
         let baseMs: UInt64 = 1_760_000_000_000
+        let ls = vm.localeStore
         vm.runtimeLogEvents = [
             RuntimeLogEntry(
                 id: "rt-1",
                 timestampMs: baseMs - 4_000,
                 category: .connection,
                 source: .connection,
-                summary: "latency test: 6/7 reachable",
+                summary: ls.ui("logs.ev_latency_tested", params: ["ok": "6", "total": "7"]),
                 detail: "min 28 ms"
             ),
             RuntimeLogEntry(
@@ -166,7 +167,7 @@ enum EvidenceFixtures {
                 timestampMs: baseMs - 18_000,
                 category: .rule,
                 source: .rule,
-                summary: "rule test gemini.google.com -> 美国 硅谷 01",
+                summary: ls.ui("logs.ev_rule_tested", params: ["host": "gemini.google.com", "target": "美国 硅谷 01"]),
                 detail: "rule-gemini"
             ),
             RuntimeLogEntry(
@@ -174,15 +175,15 @@ enum EvidenceFixtures {
                 timestampMs: baseMs - 42_000,
                 category: .connection,
                 source: .system,
-                summary: "sub.refresh 亚洲专线 (sub.flx.example) -> 7 nodes",
-                detail: "rules preserved"
+                summary: ls.ui("logs.ev_sub_refreshed", params: ["group": "亚洲专线", "count": "7"]),
+                detail: "sub.asia.flx.example"
             ),
             RuntimeLogEntry(
                 id: "rt-4",
                 timestampMs: baseMs - 75_000,
                 category: .warning,
                 source: .system,
-                summary: "英国 伦敦 02 latency probe timeout",
+                summary: ls.ui("logs.ev_node_timeout", params: ["node": "英国 伦敦 02"]),
                 detail: "2500 ms"
             ),
             RuntimeLogEntry(
@@ -190,8 +191,8 @@ enum EvidenceFixtures {
                 timestampMs: baseMs - 110_000,
                 category: .connection,
                 source: .system,
-                summary: "已刷新连接池与 DNS 缓存（重置 4 项）",
-                detail: "reason=wake"
+                summary: ls.ui("recover.done_with_count", params: ["count": "4"]),
+                detail: ls.ui("logs.ev_recover_wake")
             )
         ]
         configureAiGovernanceAudit(vm)

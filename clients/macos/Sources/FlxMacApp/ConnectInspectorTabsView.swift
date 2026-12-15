@@ -16,6 +16,7 @@ struct ConnectInspectorTabsView: View {
     @ObservedObject var viewModel: AppViewModel
     @ObservedObject var themeController: ThemeController
     @ObservedObject var localeStore: GlobalLocaleStore
+    var isCompactConnections: Bool = false
 
     @State private var activeTab: ConnectInspectorTab = .connections
     @State private var hoveredConnId: String?
@@ -155,6 +156,7 @@ struct ConnectInspectorTabsView: View {
                             isHovered: hoveredConnId == conn.id,
                             palette: palette,
                             localeStore: localeStore,
+                            isCompactLayout: isCompactConnections,
                             onHoverChanged: { hovering in
                                 hoveredConnId = hovering ? conn.id : (hoveredConnId == conn.id ? nil : hoveredConnId)
                             },
@@ -265,11 +267,23 @@ struct LiveConnectionRow: View {
     let isHovered: Bool
     let palette: FlxCraftPalette
     @ObservedObject var localeStore: GlobalLocaleStore
+    var isCompactLayout: Bool = false
     let onHoverChanged: (Bool) -> Void
     let onQuickRule: (String, String) -> Void
 
+    private var localizedOutbound: String {
+        switch conn.outbound.lowercased() {
+        case "direct":
+            return localeStore.ui("mode.direct")
+        case "reject":
+            return localeStore.ui("rules.target.reject")
+        default:
+            return conn.outbound
+        }
+    }
+
     var body: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: isCompactLayout ? 7 : 10) {
             CraftStatusDot(
                 color: conn.active ? palette.statusGreen : palette.textTertiary,
                 size: 5.5
@@ -280,18 +294,24 @@ struct LiveConnectionRow: View {
                     .font(.system(size: 12.5, weight: .medium))
                     .foregroundStyle(palette.textPrimary)
                     .lineLimit(1)
+                    .truncationMode(.tail)
+                    .help(conn.target)
                     .ltrTechnicalField()
 
-                Text("\(conn.outbound) · \(conn.protocolName.uppercased())")
+                Text("\(localizedOutbound) · \(conn.protocolName.uppercased())")
                     .font(.system(size: 11))
                     .foregroundStyle(palette.textSecondary)
                     .lineLimit(1)
+                    .truncationMode(.tail)
             }
+            .layoutPriority(1)
 
-            Spacer(minLength: 8)
+            Spacer(minLength: 4)
 
             Text(
-                "↑ \(TrafficFormatter.formatBytes(conn.upBytes)) ↓ \(TrafficFormatter.formatBytes(conn.downBytes))"
+                isCompactLayout
+                    ? "↓ \(TrafficFormatter.formatBytes(conn.downBytes))"
+                    : "↑ \(TrafficFormatter.formatBytes(conn.upBytes)) ↓ \(TrafficFormatter.formatBytes(conn.downBytes))"
             )
             .font(.system(size: 11, design: .monospaced))
             .foregroundStyle(palette.textSecondary)
@@ -308,13 +328,19 @@ struct LiveConnectionRow: View {
                 quickRuleOption("rules.target.direct", outbound: "direct")
                 quickRuleOption("rules.target.reject", outbound: "reject")
             } label: {
-                Text(localeStore.ui("connections.set_rule"))
-                    .font(.system(size: 11, weight: .medium))
-                    .foregroundStyle(isHovered ? palette.textPrimary : palette.textSecondary)
+                if isCompactLayout && !isHovered {
+                    Image(systemName: "line.3.horizontal.decrease.circle")
+                        .font(.system(size: 11.5, weight: .medium))
+                        .foregroundStyle(palette.textSecondary)
+                } else {
+                    Text(localeStore.ui("connections.set_rule"))
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundStyle(isHovered ? palette.textPrimary : palette.textSecondary)
+                }
             }
             .menuStyle(.borderlessButton)
             .fixedSize()
-            .padding(.horizontal, 8)
+            .padding(.horizontal, isCompactLayout && !isHovered ? 6 : 8)
             .frame(height: 22)
             .background(
                 isHovered ? palette.rowSelectedFill : palette.badgeFill,
@@ -324,6 +350,7 @@ struct LiveConnectionRow: View {
                 RoundedRectangle(cornerRadius: 6, style: .continuous)
                     .strokeBorder(palette.badgeBorder, lineWidth: 0.5)
             }
+            .help(localeStore.ui("connections.set_rule"))
         }
         .padding(.vertical, 8)
         .padding(.horizontal, 4)

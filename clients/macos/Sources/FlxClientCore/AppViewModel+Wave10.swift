@@ -141,7 +141,9 @@ public extension AppViewModel {
             appendRuntimeLog(
                 category: .connection,
                 source: .system,
-                summary: result.sysproxyEnabled ? "proxy enabled" : "proxy disabled"
+                summary: localeStore.ui(
+                    result.sysproxyEnabled ? "logs.ev_proxy_enabled" : "logs.ev_proxy_disabled"
+                )
             )
             if !result.sysproxyEnabled {
                 trafficStats = .zero
@@ -193,11 +195,14 @@ public extension AppViewModel {
                 }
             }
             let minRtt = response.results.compactMap(\.rttMs).min()
-            let detail = minRtt.map { "min \($0) ms" }
+            let detail = minRtt.map { "\($0) ms" }
             appendRuntimeLog(
                 category: response.reachableCount > 0 ? .connection : .warning,
                 source: .connection,
-                summary: "latency test: \(response.reachableCount)/\(response.testedCount) reachable",
+                summary: localeStore.ui(
+                    "logs.ev_latency_tested",
+                    params: ["ok": "\(response.reachableCount)", "total": "\(response.testedCount)"]
+                ),
                 detail: detail
             )
         } else if !env.ok {
@@ -221,7 +226,11 @@ public extension AppViewModel {
             isReconcilingModeOverride = true
             defer { isReconcilingModeOverride = prev }
             await cleanupNodeOverride(for: name, wasActiveSelected: wasActive)
-            appendRuntimeLog(category: .connection, source: .system, summary: "node removed: \(name)")
+            appendRuntimeLog(
+                category: .connection,
+                source: .system,
+                summary: localeStore.ui("logs.ev_node_removed", params: ["node": name])
+            )
             await refreshIfChanged(force: true)
         }
     }
@@ -248,7 +257,10 @@ public extension AppViewModel {
                 appendRuntimeLog(
                     category: .connection,
                     source: .system,
-                    summary: "sub.fetch \(result.group) -> \(result.importedCount) nodes"
+                    summary: localeStore.ui(
+                        "logs.ev_sub_fetched",
+                        params: ["group": result.group, "count": "\(result.importedCount)"]
+                    )
                 )
                 await refreshIfChanged(force: true)
                 await refreshSubscriptionsList()
@@ -273,7 +285,10 @@ public extension AppViewModel {
                 appendRuntimeLog(
                     category: .connection,
                     source: .system,
-                    summary: "nodes.import -> \(result.imported) nodes"
+                    summary: localeStore.ui(
+                        "logs.ev_nodes_imported",
+                        params: ["count": "\(result.imported)"]
+                    )
                 )
                 await refreshIfChanged(force: true)
                 await selectFirstUserNodeIfDirect()

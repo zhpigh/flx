@@ -18,7 +18,9 @@ public extension AppViewModel {
         appendRuntimeLog(
             category: env.ok ? .rule : .warning,
             source: .rule,
-            summary: env.ok ? "mode.set -> \(mode.rawValue)" : localeStore.renderEnvelopeMessage(env)
+            summary: env.ok
+                ? localeStore.ui("logs.ev_mode_set", params: ["mode": localeStore.ui("mode.\(mode.rawValue)")])
+                : localeStore.renderEnvelopeMessage(env)
         )
         let prev = isReconcilingModeOverride
         if !env.ok { isReconcilingModeOverride = true }
@@ -36,7 +38,7 @@ public extension AppViewModel {
         appendRuntimeLog(
             category: env.ok ? .rule : .warning,
             source: .system,
-            summary: env.ok ? "human.preempt executed" : localeStore.renderEnvelopeMessage(env)
+            summary: env.ok ? localeStore.ui("logs.ev_human_preempt") : localeStore.renderEnvelopeMessage(env)
         )
         await refreshIfChanged(force: true)
     }
@@ -136,8 +138,8 @@ public extension AppViewModel {
                 category: report.state.isVerifiedHealthy ? .connection : .warning,
                 source: .system,
                 summary: report.state.isVerifiedHealthy
-                    ? "self-heal verified (\(report.verifiedRttMs ?? 0) ms)"
-                    : "self-heal verification incomplete"
+                    ? localeStore.ui("logs.ev_heal_ok", params: ["ms": "\(report.verifiedRttMs ?? 0)"])
+                    : localeStore.ui("logs.ev_heal_fail")
             )
         } else {
             let errText = localeStore.renderEnvelopeMessage(env)

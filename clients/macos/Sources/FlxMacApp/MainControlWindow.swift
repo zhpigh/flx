@@ -5,7 +5,7 @@ import SwiftUI
 
 /// Family-aligned 3-column macOS workbench (`920 × 620`, min `780 × 520`):
 /// - Collapsible left navigation rail (`152 pt` expanded / `68 pt` icon-only collapsed)
-///   with 6 core pillars (`Home` / `Nodes` / `Rules` / `Mesh` / `AI` / `Logs`) and bottom Theme + `Settings`
+///   with 6 core pillars (`Home` / `Nodes` / `Rules` / `Mesh` / `AI` / `Logs`) and bottom `Settings`
 /// - Resizable middle list column (`220...340 pt`) with `0.5 pt` hairline + `6 pt` drag hot-zone
 /// - Clean right detail stage following exact `emo` / `mgo` / `Magpie` tokens and single emerald accent
 struct MainControlWindow: View {
@@ -20,8 +20,6 @@ struct MainControlWindow: View {
     @State private var isRailCollapsed: Bool
     @State private var middleColumnWidth: CGFloat = 256
     @State private var hoveredItem: String?
-    @State private var isThemePopoverPresented: Bool = false
-    @State private var hoveredThemeOption: ThemePreference?
 
     init(
         viewModel: AppViewModel,
@@ -178,21 +176,8 @@ struct MainControlWindow: View {
 
             Spacer(minLength: 16)
 
-            // Bottom fixed: Theme popover trigger directly above Settings (mgo / emo signature)
+            // Bottom fixed: Settings only (3-state Appearance unified inside Settings -> General -> Appearance)
             VStack(spacing: 4) {
-                railNavButton(
-                    id: "quick_theme",
-                    title: localeStore.ui("prefs.theme.\(themeController.preference.rawValue)"),
-                    symbol: themeSymbol(for: themeController.preference),
-                    isSelected: isThemePopoverPresented,
-                    badgeDot: nil
-                ) {
-                    isThemePopoverPresented.toggle()
-                }
-                .popover(isPresented: $isThemePopoverPresented, arrowEdge: .trailing) {
-                    themePopoverMenu
-                }
-
                 railNavButton(
                     id: AppPage.settings.rawValue,
                     title: localeStore.ui("nav.settings"),
@@ -205,65 +190,6 @@ struct MainControlWindow: View {
             }
             .padding(.horizontal, isRailCollapsed ? 8 : 10)
             .padding(.bottom, 14)
-        }
-    }
-
-    private var themePopoverMenu: some View {
-        VStack(spacing: 2) {
-            ForEach(ThemePreference.allCases) { pref in
-                let isSelected = themeController.preference == pref
-                let isHovered = hoveredThemeOption == pref
-                Button {
-                    isThemePopoverPresented = false
-                    Task { await viewModel.setThemePreference(pref) }
-                } label: {
-                    HStack(spacing: 9) {
-                        Image(systemName: themeSymbol(for: pref))
-                            .font(.system(size: 13, weight: .regular))
-                            .foregroundStyle(isSelected ? palette.textPrimary : palette.textSecondary)
-                            .frame(width: 16, alignment: .center)
-
-                        Text(localeStore.ui("prefs.theme.\(pref.rawValue)"))
-                            .font(.system(size: 12.5, weight: isSelected ? .medium : .regular))
-                            .foregroundStyle(palette.textPrimary)
-
-                        Spacer(minLength: 16)
-
-                        if isSelected {
-                            Image(systemName: "checkmark")
-                                .font(.system(size: 11, weight: .semibold))
-                                .foregroundStyle(palette.textPrimary)
-                        }
-                    }
-                    .padding(.horizontal, 10)
-                    .frame(height: 30)
-                    .background {
-                        if isSelected {
-                            RoundedRectangle(cornerRadius: 6, style: .continuous)
-                                .fill(palette.rowSelectedFill)
-                        } else if isHovered {
-                            RoundedRectangle(cornerRadius: 6, style: .continuous)
-                                .fill(palette.rowHoverFill)
-                        }
-                    }
-                    .contentShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
-                }
-                .buttonStyle(.plain)
-                .onHover { hovering in
-                    hoveredThemeOption = hovering ? pref : (hoveredThemeOption == pref ? nil : hoveredThemeOption)
-                }
-            }
-        }
-        .padding(6)
-        .frame(width: 146)
-        .background(palette.cardSurface)
-    }
-
-    private func themeSymbol(for pref: ThemePreference) -> String {
-        switch pref {
-        case .system: return "circle.lefthalf.filled"
-        case .light: return "sun.max"
-        case .dark: return "moon"
         }
     }
 

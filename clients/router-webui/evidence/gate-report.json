@@ -4,22 +4,22 @@
   "gates": {
     "g1": {
       "passed": true,
-      "totalRawBytes": 175844,
-      "totalRawKb": 171.72,
-      "totalGzipBytes": 45310,
-      "totalGzipKb": 44.25,
+      "totalRawBytes": 177609,
+      "totalRawKb": 173.45,
+      "totalGzipBytes": 45799,
+      "totalGzipKb": 44.73,
       "limitRawKb": 200,
       "limitGzipKb": 55,
       "breakdown": [
         {
           "file": "app.js",
-          "rawBytes": 98465,
-          "gzipBytes": 21158
+          "rawBytes": 99866,
+          "gzipBytes": 21495
         },
         {
           "file": "i18n.js",
-          "rawBytes": 35173,
-          "gzipBytes": 14079
+          "rawBytes": 35537,
+          "gzipBytes": 14231
         },
         {
           "file": "index.html",
@@ -92,16 +92,16 @@
     },
     "g7": {
       "passed": true,
-      "totalBytes": 416760,
-      "totalKb": 407,
+      "totalBytes": 419804,
+      "totalKb": 410,
       "screenshots": [
         {
           "file": "01-router-800-dark-de.png",
-          "bytes": 62338
+          "bytes": 64568
         },
         {
           "file": "02-router-800-light-zh-empty-lease.png",
-          "bytes": 61774
+          "bytes": 62592
         },
         {
           "file": "03-router-1280-dark-en-diagnostics.png",
@@ -117,7 +117,7 @@
         },
         {
           "file": "06-router-800-dark-mesh.png",
-          "bytes": 72456
+          "bytes": 72452
         }
       ]
     }

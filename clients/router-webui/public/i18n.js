@@ -86,6 +86,7 @@
     ["nodes.importPlaceholder","粘贴订阅链接、节点链接或配置内容…","Paste subscription URL, node link, or config...","サブスクリプションURL、ノードリンク、または設定を貼り付け…","Abo-Link, Knoten-Link oder Konfiguration einfügen...","الصق رابط اشتراك أو رابط عقدة أو محتوى إعداد…"],
     ["nodes.importFileBtn","选择文件 / 二维码","Choose File / QR","ファイル / QRを選択","Datei / QR wählen","اختر ملفًا / رمز QR"],
     ["nodes.qrNotFound","未在图片中识别到有效二维码","No valid QR code found in image","画像からQRコードを認識できませんでした","Kein gültiger QR-Code im Bild gefunden","لم يتم العثور على رمز QR صالح"],
+    ["nodes.fileTooLarge","文件或图片过大（上限 16 MB / 4096×4096）","File or image too large (max 16 MB / 4096×4096)","ファイルまたは画像が大きすぎます（上限 16 MB / 4096×4096）","Datei oder Bild zu groß (max. 16 MB / 4096×4096)","الملف أو الصورة كبيرة جدًا (الحد الأقصى 16 ميجابايت)"],
     ["nodes.qrUnsupported","当前浏览器不支持图片扫码，请粘贴文本或使用桌面端","Browser QR scan unavailable; paste link or use desktop app","ブラウザでのQR読取未対応のためリンクを貼り付けてください","QR-Scan im Browser nicht verfügbar; bitte Link einfügen","مسح QR غير مدعوم في هذا المتصفح؛ الصق الرابط مباشرة"],
     ["nodes.infoBadge","信息","Info","情報","Info","معلومة"],
     ["subs.title","已保存的订阅","Saved Subscriptions","保存済みの購読","Gespeicherte Abonnements","الاشتراكات المحفوظة"],

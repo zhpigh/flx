@@ -77,24 +77,12 @@ struct HomeOverviewView: View {
         }
     }
 
-    // MARK: - Tier 2: 3 Ultra-Light Clickable Summary Pills
+    // MARK: - Tier 2: Ultra-Light Clickable Summary Pills (AI pill appears dynamically only when active)
 
     private var summaryPillsRow: some View {
         let enabledRulesCount = viewModel.userRules.filter(\.enabled).count
         let onlinePeersCount = viewModel.meshPeers.filter { $0.linkTruth.isVerified }.count
         let aiCount = viewModel.totalActiveAiGovernanceCount
-        let aiTitle: String
-        let aiDot: Color
-        if viewModel.connectionPhase == .offline {
-            aiTitle = localeStore.ui("home.pill_ai_offline")
-            aiDot = palette.statusRed
-        } else if aiCount > 0 {
-            aiTitle = localeStore.ui("home.pill_ai_active", params: ["count": "\(aiCount)"])
-            aiDot = palette.statusAmber
-        } else {
-            aiTitle = localeStore.ui("home.pill_ai_ready")
-            aiDot = palette.statusGreen
-        }
 
         return HStack(spacing: 8) {
             summaryPill(
@@ -115,13 +103,15 @@ struct HomeOverviewView: View {
                 viewModel.selectPage(.devices)
             }
 
-            summaryPill(
-                id: "ai",
-                symbol: "sparkles",
-                title: aiTitle,
-                dotColor: aiDot
-            ) {
-                viewModel.selectPage(.ai)
+            if aiCount > 0 {
+                summaryPill(
+                    id: "ai",
+                    symbol: "sparkles",
+                    title: localeStore.ui("home.pill_ai_active", params: ["count": "\(aiCount)"]),
+                    dotColor: palette.statusAmber
+                ) {
+                    viewModel.selectPage(.ai)
+                }
             }
 
             Spacer(minLength: 0)

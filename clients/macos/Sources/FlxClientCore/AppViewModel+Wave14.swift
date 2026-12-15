@@ -118,10 +118,19 @@ public extension AppViewModel {
         nodeOverrideStore.savePolicies(nodeOverridePolicies)
         inspectedNodeName = nodeName
 
+        let policyKey: String
+        switch policy {
+        case .followGlobal: policyKey = "inspector.override_follow"
+        case .forceGlobal: policyKey = "inspector.override_force_global"
+        case .ruleOnly: policyKey = "inspector.override_rule_only"
+        }
         appendRuntimeLog(
             category: .rule,
             source: .rule,
-            summary: "\(nodeName) -> \(policy.rawValue)"
+            summary: localeStore.ui(
+                "logs.ev_node_override",
+                params: ["node": nodeName, "policy": localeStore.ui(policyKey)]
+            )
         )
 
         guard status?.selectedOutbound == nodeName else { return }
@@ -166,6 +175,11 @@ public extension AppViewModel {
             inspectedNodeName = outboundName
         }
 
+        // Never route or call `node.select` on informational placeholder rows (e.g. traffic/expiry banners).
+        if let targetNode = nodes.first(where: { $0.name == outboundName }), targetNode.isInfoPlaceholder {
+            return
+        }
+
         let policy = overridePolicy(for: outboundName)
         if policy == .ruleOnly {
             let notice = localeStore.ui("inspector.override_rule_only_notice", params: ["node": outboundName])
@@ -199,7 +213,7 @@ public extension AppViewModel {
         appendRuntimeLog(
             category: .connection,
             source: .connection,
-            summary: "outbound -> \(outboundName)"
+            summary: localeStore.ui("logs.ev_node_selected", params: ["node": displayOutboundName(outboundName)])
         )
         await refreshIfChanged(force: true)
     }
@@ -257,14 +271,21 @@ public extension AppViewModel {
                 appendRuntimeLog(
                     category: .connection,
                     source: .system,
-                    summary: "sub.refresh \(sub.group) (\(sub.urlHost)) -> \(res.importedCount) nodes"
+                    summary: localeStore.ui(
+                        "logs.ev_sub_refreshed",
+                        params: ["group": sub.group, "count": "\(res.importedCount)"]
+                    ),
+                    detail: sub.urlHost
                 )
             } else {
                 failedSubs += 1
                 appendRuntimeLog(
                     category: .warning,
                     source: .system,
-                    summary: "sub.refresh failed (\(sub.group)): \(localeStore.renderEnvelopeMessage(refEnv))"
+                    summary: localeStore.ui(
+                        "logs.ev_sub_refresh_failed",
+                        params: ["group": sub.group, "error": localeStore.renderEnvelopeMessage(refEnv)]
+                    )
                 )
             }
         }

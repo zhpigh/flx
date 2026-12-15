@@ -218,7 +218,7 @@ struct SubscriptionManagerSheetView: View {
                     }
                     Spacer()
                     CraftBorderedButton(
-                        title: localeStore.ui("subs.clear_manual"),
+                        title: localeStore.ui("subs.clear_short"),
                         systemImage: "trash",
                         destructive: true,
                         height: 26,
@@ -256,7 +256,7 @@ struct SubscriptionManagerSheetView: View {
                     }
                     Spacer()
                     CraftBorderedButton(
-                        title: localeStore.ui("subs.clean_timeout"),
+                        title: localeStore.ui("subs.clean_short"),
                         systemImage: "bolt.slash",
                         destructive: timeoutCount > 0,
                         height: 26,

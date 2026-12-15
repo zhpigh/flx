@@ -247,6 +247,11 @@ struct NodeListSectionView: View {
                                     palette: palette,
                                     localeStore: localeStore,
                                     onSelect: {
+                                        if node.isInfoPlaceholder {
+                                            viewModel.inspectedNodeName = node.name
+                                            onOpenInspectorForNode?()
+                                            return
+                                        }
                                         if nodePolicy == .ruleOnly {
                                             onOpenInspectorForNode?()
                                         }

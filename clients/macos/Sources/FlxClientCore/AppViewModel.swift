@@ -242,8 +242,8 @@ public final class AppViewModel: ObservableObject {
             if now.timeIntervalSince(firstDrop) >= offlineGraceSeconds {
                 if connectionPhase != .offline {
                     connectionPhase = .offline
+                    showToast(localeStore.renderEnvelopeMessage(env), tone: .error, logToRuntime: true)
                 }
-                showToast(localeStore.renderEnvelopeMessage(env), tone: .error, logToRuntime: true)
             } else if connectionPhase != .reconnecting {
                 connectionPhase = .reconnecting
             }

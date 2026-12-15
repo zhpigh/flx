@@ -82,6 +82,7 @@ struct ConnectView: View {
                     } else {
                         centerStageView(
                             useCompactTwoRowActions: metrics.useCompactTwoRowActions,
+                            isCompactConnections: metrics.inspectorPlacement == .inline,
                             availableDetailWidth: geo.size.width
                         )
 
@@ -134,6 +135,7 @@ struct ConnectView: View {
 
     private func centerStageView(
         useCompactTwoRowActions: Bool,
+        isCompactConnections: Bool,
         availableDetailWidth: CGFloat
     ) -> some View {
         ZStack(alignment: .topTrailing) {
@@ -160,7 +162,8 @@ struct ConnectView: View {
                     ConnectInspectorTabsView(
                         viewModel: viewModel,
                         themeController: themeController,
-                        localeStore: localeStore
+                        localeStore: localeStore,
+                        isCompactConnections: isCompactConnections
                     )
                 }
                 .padding(.top, 38)

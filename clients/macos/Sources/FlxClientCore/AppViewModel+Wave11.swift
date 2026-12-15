@@ -75,7 +75,8 @@ public extension AppViewModel {
             appendRuntimeLog(
                 category: .rule,
                 source: .rule,
-                summary: "rule saved (\(result.ruleId)) -> \(outbound)"
+                summary: localeStore.ui("logs.ev_rule_saved", params: ["target": targetLabel]),
+                detail: result.ruleId
             )
             await refreshIfChanged(force: true)
             await refreshRules()
@@ -100,7 +101,12 @@ public extension AppViewModel {
         if env.ok, let result = env.facts.decode(RulesSetResult.self) {
             userRules = result.rules
             flashRuleFeedback(localeStore.ui("rules.feedback_deleted"), isError: false)
-            appendRuntimeLog(category: .rule, source: .rule, summary: "rule deleted (\(id))")
+            appendRuntimeLog(
+                category: .rule,
+                source: .rule,
+                summary: localeStore.ui("logs.ev_rule_deleted"),
+                detail: id
+            )
             await refreshIfChanged(force: true)
             await refreshRules()
             return true
@@ -171,10 +177,14 @@ public extension AppViewModel {
         lastEnvelope = env
         if env.ok, let decoded = env.facts.decode(RulesTestResult.self) {
             lastRuleTestResult = decoded
+            let targetDisplay = displayOutboundName(decoded.resolvedOutbound ?? decoded.targetPolicy)
             appendRuntimeLog(
                 category: decoded.failClosed ? .warning : .rule,
                 source: .rule,
-                summary: "rule test \(decoded.canonicalHost) -> \(decoded.resolvedOutbound ?? decoded.targetPolicy)",
+                summary: localeStore.ui(
+                    "logs.ev_rule_tested",
+                    params: ["host": decoded.canonicalHost, "target": targetDisplay]
+                ),
                 detail: decoded.matchedRule
             )
         } else {

@@ -250,7 +250,8 @@ struct ConnectNodeInspectorDrawer: View {
                 .font(monospaced ? .system(size: 11.5, design: .monospaced) : .system(size: 11.5, weight: .medium))
                 .foregroundStyle(palette.textPrimary)
                 .lineLimit(1)
-                .truncationMode(.middle)
+                .truncationMode(.tail)
+                .help(value)
                 .ltrTechnicalField()
         }
         .padding(.vertical, 8)

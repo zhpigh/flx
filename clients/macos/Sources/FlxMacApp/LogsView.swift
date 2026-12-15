@@ -17,6 +17,7 @@ struct LogsView: View {
     @State private var searchQuery: String = ""
     @State private var didCopy: Bool = false
     @State private var isRefreshHovered: Bool = false
+    @State private var expandedLogIds: Set<String> = []
 
     private var palette: FlxCraftPalette {
         FlxCraftPalette.resolve(themeController.resolvedTheme)
@@ -199,41 +200,66 @@ struct LogsView: View {
     }
 
     private func logRow(_ entry: RuntimeLogEntry) -> some View {
-        HStack(alignment: .center, spacing: 10) {
-            Text(LogSanitizer.formatTimestamp(entry.timestampMs))
-                .font(.system(size: 11, design: .monospaced))
-                .foregroundStyle(palette.textTertiary)
-                .frame(width: 58, alignment: .leading)
-                .ltrTechnicalField()
+        let hasDetail = (entry.detail?.isEmpty == false)
+        let isExpanded = expandedLogIds.contains(entry.id)
 
-            CraftStatusDot(color: categoryDotColor(for: entry.category), size: 5.5)
+        return VStack(alignment: .leading, spacing: 6) {
+            HStack(alignment: .center, spacing: 10) {
+                Text(LogSanitizer.formatTimestamp(entry.timestampMs))
+                    .font(.system(size: 11, design: .monospaced))
+                    .foregroundStyle(palette.textTertiary)
+                    .frame(width: 58, alignment: .leading)
+                    .ltrTechnicalField()
 
-            Text(localeStore.ui(sourceBadgeKey(for: entry.source)))
-                .font(.system(size: 10, weight: .medium, design: .monospaced))
-                .foregroundStyle(palette.textSecondary)
-                .padding(.horizontal, 6)
-                .frame(height: 18)
-                .background(palette.badgeFill, in: RoundedRectangle(cornerRadius: 5, style: .continuous))
-                .overlay {
-                    RoundedRectangle(cornerRadius: 5, style: .continuous)
-                        .strokeBorder(palette.badgeBorder, lineWidth: 0.5)
+                CraftStatusDot(color: categoryDotColor(for: entry.category), size: 5.5)
+
+                Text(localeStore.ui(sourceBadgeKey(for: entry.source)))
+                    .font(.system(size: 10, weight: .medium))
+                    .foregroundStyle(palette.textSecondary)
+                    .padding(.horizontal, 6)
+                    .frame(height: 18)
+                    .background(palette.badgeFill, in: RoundedRectangle(cornerRadius: 5, style: .continuous))
+                    .overlay {
+                        RoundedRectangle(cornerRadius: 5, style: .continuous)
+                            .strokeBorder(palette.badgeBorder, lineWidth: 0.5)
+                    }
+
+                Text(entry.summary)
+                    .font(.system(size: 12.5))
+                    .foregroundStyle(palette.textPrimary)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                    .textSelection(.enabled)
+
+                Spacer(minLength: 8)
+
+                if hasDetail {
+                    Button {
+                        withAnimation(.easeInOut(duration: 0.14)) {
+                            if isExpanded {
+                                expandedLogIds.remove(entry.id)
+                            } else {
+                                expandedLogIds.insert(entry.id)
+                            }
+                        }
+                    } label: {
+                        Image(systemName: isExpanded ? "chevron.down" : "chevron.right")
+                            .font(.system(size: 9.5, weight: .semibold))
+                            .foregroundStyle(palette.textTertiary)
+                            .frame(width: 22, height: 22)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .help(localeStore.ui("logs.detail_toggle"))
                 }
+            }
 
-            Text(entry.summary)
-                .font(.system(size: 12, design: .monospaced))
-                .foregroundStyle(palette.textPrimary)
-                .lineLimit(1)
-                .truncationMode(.tail)
-                .textSelection(.enabled)
-
-            Spacer(minLength: 8)
-
-            if let detail = entry.detail, !detail.isEmpty {
+            if isExpanded, let detail = entry.detail, !detail.isEmpty {
                 Text(detail)
                     .font(.system(size: 11, design: .monospaced))
                     .foregroundStyle(palette.textTertiary)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
+                    .padding(.leading, 74)
+                    .textSelection(.enabled)
                     .ltrTechnicalField()
             }
         }

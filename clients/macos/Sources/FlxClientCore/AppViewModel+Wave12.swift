@@ -25,11 +25,17 @@ public extension AppViewModel {
             isNetworkRecoverError = false
             let summary = formatNetworkRecoverSummary(decoded)
             networkRecoverStatusMessage = summary
+            let reasonKey: String
+            switch reason {
+            case .wake: reasonKey = "logs.ev_recover_wake"
+            case .networkChange: reasonKey = "logs.ev_recover_network"
+            case .manual: reasonKey = "logs.ev_recover_manual"
+            }
             appendRuntimeLog(
                 category: .connection,
                 source: .system,
                 summary: summary,
-                detail: "reason=\(reason.rawValue)"
+                detail: localeStore.ui(reasonKey)
             )
             await refreshIfChanged(force: true)
             if isSysProxyEnabled {

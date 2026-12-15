@@ -146,7 +146,10 @@ public extension AppViewModel {
             appendRuntimeLog(
                 category: .connection,
                 source: .system,
-                summary: "sub.refresh \(trimmed) -> \(res.importedCount) nodes"
+                summary: localeStore.ui(
+                    "logs.ev_sub_refreshed",
+                    params: ["group": trimmed, "count": "\(res.importedCount)"]
+                )
             )
             await refreshIfChanged(force: true)
             await refreshSubscriptionsList()
@@ -218,7 +221,12 @@ public extension AppViewModel {
         appendRuntimeLog(
             category: .connection,
             source: .system,
-            summary: "sub.remove \(trimmed.isEmpty ? "<manual>" : trimmed) -> -\(res.removedNodesCount) nodes"
+            summary: trimmed.isEmpty
+                ? localeStore.ui("logs.ev_manual_cleared", params: ["count": "\(res.removedNodesCount)"])
+                : localeStore.ui(
+                    "logs.ev_sub_removed",
+                    params: ["group": trimmed, "count": "\(res.removedNodesCount)"]
+                )
         )
         await refreshIfChanged(force: true)
         await refreshSubscriptionsList()

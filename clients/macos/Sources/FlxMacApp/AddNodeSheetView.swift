@@ -221,6 +221,10 @@ struct AddNodeSheetView: View {
                     }
                     guard let fileURL = resolvedURL else { return }
                     DispatchQueue.main.async {
+                        guard fileURL.isFileURL && isSupportedImageURL(fileURL) else {
+                            showQrError(.unsupportedFormat)
+                            return
+                        }
                         decodeQrFromFile(fileURL)
                     }
                 }
@@ -240,20 +244,33 @@ struct AddNodeSheetView: View {
     }
 
     private func decodeQrFromFile(_ url: URL) {
-        do {
-            let payload = try QrCodeDecoder.decode(fileURL: url)
-            applyDecodedQr(payload)
-        } catch {
-            showQrError()
+        guard url.isFileURL && isSupportedImageURL(url) else {
+            showQrError(.unsupportedFormat)
+            return
+        }
+        Task.detached(priority: .userInitiated) {
+            let result = Result<String, Error> { try QrCodeDecoder.decode(fileURL: url) }
+            await MainActor.run {
+                handleQrDecodeResult(result)
+            }
         }
     }
 
     private func decodeQrFromData(_ data: Data) {
-        do {
-            let payload = try QrCodeDecoder.decode(imageData: data)
+        Task.detached(priority: .userInitiated) {
+            let result = Result<String, Error> { try QrCodeDecoder.decode(imageData: data) }
+            await MainActor.run {
+                handleQrDecodeResult(result)
+            }
+        }
+    }
+
+    private func handleQrDecodeResult(_ result: Result<String, Error>) {
+        switch result {
+        case .success(let payload):
             applyDecodedQr(payload)
-        } catch {
-            showQrError()
+        case .failure(let error):
+            showQrError(error as? QrCodeDecoder.DecodeError)
         }
     }
 
@@ -264,8 +281,15 @@ struct AddNodeSheetView: View {
         isQrFeedbackError = false
     }
 
-    private func showQrError() {
-        qrFeedbackText = localeStore.ui("add.qr_not_found")
+    private func showQrError(_ error: QrCodeDecoder.DecodeError? = nil) {
+        switch error {
+        case .imageTooLarge:
+            qrFeedbackText = localeStore.ui("add.qr_too_large")
+        case .unsupportedFormat:
+            qrFeedbackText = localeStore.ui("add.qr_unsupported_file")
+        default:
+            qrFeedbackText = localeStore.ui("add.qr_not_found")
+        }
         isQrFeedbackError = true
     }
 

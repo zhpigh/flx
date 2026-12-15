@@ -573,13 +573,17 @@
         var rttHtml = n.isInfoNode
           ? '<span class="mono">—</span>'
           : tech('mono tabular-nums', n.rttMs + ' ms');
+        var rowOpen = n.isInfoNode
+          ? '<div class="node-row-btn is-info-node" data-info-node="1" data-node="' + esc(n.name) + '">'
+          : '<button type="button" class="node-row-btn' + (sel ? ' is-selected' : '') + '" data-action="select-node" data-node="' + esc(n.name) + '">';
+        var rowClose = n.isInfoNode ? '</div>' : '</button>';
         rows +=
-          '<button type="button" class="node-row-btn' + (sel ? ' is-selected' : '') + '" data-action="select-node" data-node="' + esc(n.name) + '">' +
+          rowOpen +
             '<span class="row-lead">' + tech('iso-pill', n.iso) +
               '<span class="row-main"><span>' + esc(city) + '</span>' + badgeHtml + '</span>' +
             '</span>' +
-            '<span class="row-actions">' + rttHtml + (sel ? iconSvg('check', 16) : '') + '</span>' +
-          '</button>';
+            '<span class="row-actions">' + rttHtml + (!n.isInfoNode && sel ? iconSvg('check', 16) : '') + '</span>' +
+          rowClose;
       }
       return rows;
     }
@@ -1397,8 +1401,10 @@
       }
       if (res.changed) {
         if (res.nodesEnv && res.nodesEnv.ok && Array.isArray(res.nodesEnv.facts.nodes)) {
-          var norm = normalizeNodes(res.nodesEnv.facts.nodes);
-          if (norm.length > 0) state.nodes = norm;
+          state.nodes = normalizeNodes(res.nodesEnv.facts.nodes);
+          if (state.nodes.length === 0) {
+            state.selectedOutbound = 'direct';
+          }
         }
         if (res.leasesEnv && res.leasesEnv.ok && Array.isArray(res.leasesEnv.facts.leases)) {
           state.leases = res.leasesEnv.facts.leases;
@@ -1759,12 +1765,35 @@
 
     function handleImportFile(file) {
       if (!file) return;
+      var MAX_IMPORT_BYTES = 16 * 1024 * 1024;
+      var MAX_IMAGE_DIM = 4096;
+      if (typeof file.size === 'number' && file.size > MAX_IMPORT_BYTES) {
+        state.importNotice = tr('nodes.fileTooLarge');
+        renderApp();
+        return;
+      }
       if (file.type && file.type.indexOf('image/') === 0) {
         if (typeof root.BarcodeDetector === 'function' && typeof root.createImageBitmap === 'function') {
           var detector = new root.BarcodeDetector({ formats: ['qr_code'] });
+          var bmpRef = null;
+          var closeBmp = function () {
+            if (bmpRef && typeof bmpRef.close === 'function') {
+              try { bmpRef.close(); } catch (e) {}
+            }
+            bmpRef = null;
+          };
           root.createImageBitmap(file).then(function (bmp) {
+            bmpRef = bmp;
+            if ((bmp.width && bmp.width > MAX_IMAGE_DIM) || (bmp.height && bmp.height > MAX_IMAGE_DIM)) {
+              closeBmp();
+              state.importNotice = tr('nodes.fileTooLarge');
+              renderApp();
+              return null;
+            }
             return detector.detect(bmp);
           }).then(function (codes) {
+            closeBmp();
+            if (codes === null) return;
             if (codes && codes.length > 0 && codes[0].rawValue) {
               state.importText = String(codes[0].rawValue).trim();
               state.importNotice = '';
@@ -1773,6 +1802,7 @@
             }
             renderApp();
           }).catch(function () {
+            closeBmp();
             state.importNotice = tr('nodes.qrNotFound');
             renderApp();
           });
@@ -1821,6 +1851,12 @@
         }
         if (act === 'select-node') {
           var out = btn.getAttribute('data-node');
+          var ni;
+          for (ni = 0; ni < state.nodes.length; ni += 1) {
+            if (state.nodes[ni].name === out && state.nodes[ni].isInfoNode) {
+              return;
+            }
+          }
           state.selectedOutbound = out;
           renderApp();
           rpc.call('node.select', { outbound: out, actor_kind: 'human', actor_id: 'router-ui', reason: 'router ui node select' }, activeLocale())
@@ -2127,6 +2163,7 @@
       dismissPairCode: dismissPairCode,
       exposeMeshPort: exposeMeshPort,
       importNodes: importNodes,
+      handleImportFile: handleImportFile,
       refreshSubscription: refreshSubscription,
       removeSubscription: removeSubscription,
       setHealReport: function (report, env) {

@@ -858,6 +858,7 @@ function startTestServer() {
         daemonState.subscriptions = daemonState.subscriptions.filter((s) => s.group !== group);
         daemonState.subscriptions.push(subMeta);
         daemonState.nodes.push({ name: 'sg-sub-01', protocol: 'vless', server: 'sg-sub.flx.example', port: 443, group, is_info_node: false, transport_options: { rtt_ms: '34' } });
+        daemonState.nodes.push({ name: 'Traffic Reset: 29 Days Left', protocol: 'vless', server: '127.0.0.53', port: 443, group, is_info_node: true, transport_options: {} });
         daemonState.state_version += 1;
         result = makeEnv(loc, true, 'OK', 'sub.fetch', { group, imported_count: 1, skipped_count: 0, total_nodes: daemonState.nodes.length, warnings: [], subscription: subMeta, state_version: daemonState.state_version }, 'audit.node_imported', { count: '1' }, loc === 'zh-Hans' ? '已导入 1 个节点。' : 'Imported 1 node.');
       }
@@ -1490,8 +1491,27 @@ async function main() {
       const hasLegacyWarn = Boolean(document.querySelector('[data-role="legacy-crypto-warning"]'));
       const httpSubEnv = await window.__FLX_ROUTER_TEST_API__.importNodes('http://sub.flx.example/feed');
       const hasSubRow = Boolean(document.querySelector('[data-role="router-sub-row"]'));
+      // P2-3 regression: clicking an is_info_node row must NOT emit node.select
+      const selectBeforeInfo = (window.__FLX_ROUTER_TEST_API__.getRpcCallCounts()['node.select'] || 0);
+      const infoEl = document.querySelector('[data-info-node="1"]');
+      if (infoEl) infoEl.click();
+      const selectAfterInfo = (window.__FLX_ROUTER_TEST_API__.getRpcCallCounts()['node.select'] || 0);
+      const infoNodeClickBlocked = Boolean(infoEl) && selectAfterInfo === selectBeforeInfo;
       const subRemoveEnv = await window.__FLX_ROUTER_TEST_API__.removeSubscription('sub.flx.example', true);
       const subRemovedClean = !document.querySelector('[data-role="router-sub-row"]');
+
+      // P1-1 negative control: oversized (>16 MiB) file must be rejected cleanly
+      window.__FLX_ROUTER_TEST_API__.handleImportFile({ size: 17 * 1024 * 1024, type: 'image/png', name: 'bomb.png' });
+      const oversizedNotice = window.__FLX_ROUTER_TEST_API__.getState().importNotice || '';
+      const oversizedRejected = oversizedNotice.length > 0;
+
+      // P1-2 regression: clearing all remaining manual nodes must empty state.nodes (zero stale residual)
+      const clearAllManualEnv = await window.__FLX_ROUTER_TEST_API__.removeSubscription('', true);
+      const nodesAfterEmpty = window.__FLX_ROUTER_TEST_API__.getState().nodes.length;
+      const emptyNodesClean = Boolean(clearAllManualEnv && clearAllManualEnv.ok && nodesAfterEmpty === 0);
+
+      // Re-seed one normal node for remaining gates
+      await window.__FLX_ROUTER_TEST_API__.importNodes('vless://00000000-0000-0000-0000-000000000001@jp.flx.example:443#jp-tokyo-01');
 
       window.__FLX_ROUTER_TEST_API__.setTab('lan');
       const hasQrSvg = Boolean(document.querySelector('.flx-qr-svg path'));
@@ -1512,6 +1532,9 @@ async function main() {
         pairZeroLeakOk: pairEnv && pairEnv.ok && pairHasQr && pairHasFp && !pairPlaintextInDom && !pairPlaintextInStorage && pairLastEnvNoLeak && pairDismissClean,
         legacyImportWarnOk: legacyImportEnv && legacyImportEnv.ok && Array.isArray(legacyImportEnv.facts.legacy_warnings) && legacyImportEnv.facts.legacy_warnings.length > 0 && hasLegacyWarn,
         subHttpAndRemoveOk: Boolean(httpSubEnv && httpSubEnv.ok && hasSubRow && subRemoveEnv && subRemoveEnv.ok && subRemoveEnv.facts.removed_subscription && subRemovedClean),
+        infoNodeClickBlocked,
+        oversizedRejected,
+        emptyNodesClean,
         hasQrSvg
       };
     })()`);
@@ -1542,6 +1565,9 @@ async function main() {
     if (!rpcCheck.pairZeroLeakOk) rpcFailures.push('Wave 8B pair.create QR/fingerprint or L-014 zero-leak check failed');
     if (!rpcCheck.legacyImportWarnOk) rpcFailures.push('nodes.import legacy weak-crypto amber warning missing');
     if (!rpcCheck.subHttpAndRemoveOk) rpcFailures.push('Wave 15B http:// sub.fetch or sub.remove verification failed');
+    if (!rpcCheck.infoNodeClickBlocked) rpcFailures.push('Wave 15B P2-3 clicking is_info_node row triggered node.select or missing info marker');
+    if (!rpcCheck.oversizedRejected) rpcFailures.push('Wave 15B P1-1 oversized file (>16 MiB) was not rejected');
+    if (!rpcCheck.emptyNodesClean) rpcFailures.push('Wave 15B P1-2 clearing all user nodes did not empty state.nodes');
     if (!rpcCheck.hasQrSvg) rpcFailures.push('LAN Push pure-SVG QR failed to render');
     const g4 = {
       passed: rpcFailures.length === 0,

@@ -194,8 +194,21 @@ public final class UdsRpcClient: FlxRpcTransport, @unchecked Sendable {
             )
         }
 
-        guard let lineData = readLine(fd: fd) else {
-            let errCode = errno
+        let lineData: Data
+        switch readLine(fd: fd) {
+        case .data(let data):
+            lineData = data
+        case .eof:
+            return makeClientError(
+                code: .daemonUnreachable,
+                stepId: "uds.read",
+                retryable: true,
+                messageKey: "err.daemon_unreachable",
+                params: ["socket": socketPath],
+                diagnostic: "daemon closed connection (EOF)",
+                locale: locale
+            )
+        case .error(let errCode):
             let isTimeout = (errCode == EAGAIN || errCode == EWOULDBLOCK || errCode == ETIMEDOUT)
             return makeClientError(
                 code: .internalError,
@@ -205,7 +218,7 @@ public final class UdsRpcClient: FlxRpcTransport, @unchecked Sendable {
                 params: ["method": method],
                 diagnostic: isTimeout
                     ? "RPC \(method) timed out after \(Int(readTimeout))s (errno=\(errCode))"
-                    : "daemon closed connection (errno=\(errCode))",
+                    : "read() failed (errno=\(errCode))",
                 locale: locale
             )
         }
@@ -262,25 +275,33 @@ public final class UdsRpcClient: FlxRpcTransport, @unchecked Sendable {
         }
     }
 
-    private func readLine(fd: Int32, maxBytes: Int = 4 * 1024 * 1024) -> Data? {
+    private enum ReadLineResult {
+        case data(Data)
+        case eof
+        case error(Int32)
+    }
+
+    private func readLine(fd: Int32, maxBytes: Int = 4 * 1024 * 1024) -> ReadLineResult {
         var buffer = Data()
         var chunk = [UInt8](repeating: 0, count: 4096)
         while buffer.count < maxBytes {
+            errno = 0
             let n = Darwin.read(fd, &chunk, chunk.count)
             if n < 0 {
-                if errno == EINTR { continue }
-                return nil
+                let err = errno
+                if err == EINTR { continue }
+                return .error(err)
             }
             if n == 0 {
-                return buffer.isEmpty ? nil : buffer
+                return buffer.isEmpty ? .eof : .data(buffer)
             }
             if let newlineIndex = chunk[0..<n].firstIndex(of: 0x0A) {
                 buffer.append(contentsOf: chunk[0..<newlineIndex])
-                return buffer
+                return .data(buffer)
             }
             buffer.append(contentsOf: chunk[0..<n])
         }
-        return buffer
+        return .data(buffer)
     }
 
     private func makeClientError(

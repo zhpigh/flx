@@ -126,16 +126,27 @@ struct CraftBorderedButton: View {
     @State private var isHovered: Bool = false
 
     var body: some View {
-        let fg: Color = destructive
-            ? (isHovered ? palette.statusRed : palette.textSecondary)
-            : palette.textPrimary
+        let fg: Color = disabled
+            ? (palette.isDark ? palette.textSecondary.opacity(0.62) : Color(hex: 0x64748B))
+            : (destructive
+                ? (isHovered ? palette.statusRed : palette.textSecondary)
+                : palette.textPrimary)
+        let iconFg: Color = disabled
+            ? fg
+            : (destructive ? fg : palette.textSecondary)
+        let bg: Color = disabled
+            ? (palette.isDark ? palette.cardSurface.opacity(0.75) : Color(hex: 0xF8FAFC))
+            : (isHovered ? palette.rowHoverFill : palette.cardSurface)
+        let borderColor: Color = disabled
+            ? (palette.isDark ? palette.cardBorder.opacity(0.85) : Color(hex: 0xCBD5E1))
+            : palette.cardBorder
 
         Button(action: action) {
             HStack(spacing: 6) {
                 if let systemImage {
                     Image(systemName: systemImage)
                         .font(.system(size: 12, weight: .regular))
-                        .foregroundStyle(destructive ? fg : palette.textSecondary)
+                        .foregroundStyle(iconFg)
                 }
                 Text(title)
                     .font(.system(size: 12, weight: .medium))
@@ -145,15 +156,11 @@ struct CraftBorderedButton: View {
             }
             .padding(.horizontal, horizontalPadding)
             .frame(height: height)
-            .background(
-                isHovered && !disabled ? palette.rowHoverFill : palette.cardSurface,
-                in: RoundedRectangle(cornerRadius: 7, style: .continuous)
-            )
+            .background(bg, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
             .overlay {
                 RoundedRectangle(cornerRadius: 7, style: .continuous)
-                    .strokeBorder(palette.cardBorder, lineWidth: 0.5)
+                    .strokeBorder(borderColor, lineWidth: disabled && !palette.isDark ? 0.75 : 0.5)
             }
-            .opacity(disabled ? 0.45 : 1.0)
             .contentShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
         }
         .buttonStyle(.plain)
