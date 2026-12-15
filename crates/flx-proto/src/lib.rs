@@ -24,6 +24,7 @@ mod hysteria2_udp;
 pub mod mesh;
 pub mod quic_util;
 pub mod registry;
+mod registry_udp;
 pub mod shaping;
 pub mod ss;
 pub mod ss2022;
@@ -36,6 +37,8 @@ pub mod tuic_server;
 pub mod vless;
 pub mod vless_vision;
 pub mod vmess;
+pub mod vmess_outbound;
+mod vmess_server;
 pub mod wg_outbound;
 pub mod wireguard;
 pub mod zero_oracle;
@@ -76,7 +79,8 @@ pub use mesh::{
 };
 pub use registry::{
     AnyTlsDialer, Hysteria2Dialer, Shadowsocks2022Dialer, ShadowsocksDialer, TrojanDialer,
-    TuicDialer, VlessDialer, WireGuardDialer, default_dialer_registry, global_dialer_registry,
+    TuicDialer, VlessDialer, VmessDialer, WireGuardDialer, default_dialer_registry,
+    global_dialer_registry,
 };
 pub use shaping::{
     DEFAULT_SHAPING_BUCKETS, MAX_SHAPING_BUCKET_BYTES, PacingMode, PacketShaper,
@@ -89,20 +93,30 @@ pub use ss2022::{
     decode_ss2022_psk, derive_ss2022_subkey,
 };
 pub use transport::{
-    BootstrapResolver, ECH_VERSION_DRAFT13_RFC, EchCipherSuite, EchConfig, HttpUpgradeTransport,
-    OutboundTransport, PinnedCertVerifier, RealityParams, TlsConfig, TlsFragmentConfig,
-    TlsFragmentStream, TlsFragmentTransport, TlsTransport, WebSocketTransport, WsStream,
-    XhttpFrame, XhttpTransport, encode_ech_config_list, is_public_domain, is_safe_bootstrap_ip,
+    BootstrapResolver, ClientHelloProfile, DEFAULT_WS_EARLY_DATA_HEADER, ECH_VERSION_DRAFT13_RFC,
+    EchCipherSuite, EchConfig, GrpcStream, GrpcTransport, HttpUpgradeTransport,
+    MAX_GRPC_MESSAGE_BYTES, MAX_WS_EARLY_DATA_BYTES, MAX_WS_FRAME_PAYLOAD, MAX_XHTTP_FRAME_PAYLOAD,
+    OutboundTransport, PinnedCertVerifier, RealityAcceptedMeta, RealityParams, RealityServerConfig,
+    RealityServerStats, RealityTransport, TlsConfig, TlsFingerprint, TlsFragmentConfig,
+    TlsFragmentStream, TlsFragmentTransport, TlsTransport, ValidatedRealityConfig,
+    WebSocketTransport, WsStream, XhttpFrame, XhttpStream, XhttpTransport, accept_grpc_server,
+    accept_http_upgrade, accept_http_upgrade_with_headers, accept_reality_server, accept_ws_server,
+    accept_ws_server_with_headers, accept_xhttp_server, build_reality_session_id, decode_grpc_hunk,
+    decode_reality_pubkey, decode_reality_short_id, encode_ech_config_list, encode_grpc_hunk,
+    generate_reality_keypair, is_public_domain, is_safe_bootstrap_ip, open_reality_session_id,
     parse_ech_config_list, parse_ech_config_list_base64, parse_sha256_fingerprint,
-    sha256_cert_fingerprint_hex,
+    parse_ws_path_and_ed, sha256_cert_fingerprint_hex,
 };
 pub use trojan::{TrojanOutbound, TrojanServer, TrojanServerStats, trojan_password_hash};
-pub use tuic::{TuicOutbound, TuicServer, TuicUdpPacket, derive_tuic_token};
+pub use tuic::{TuicOutbound, TuicServer, TuicServerStats, TuicUdpPacket, derive_tuic_token};
 pub use vless::{
     VisionCommand, VisionFrame, VlessCommand, VlessOutbound, VlessServer, VlessServerStats,
     parse_uuid,
 };
 pub use vmess::{VmessRequestHeader, open_vmess_aead_request, seal_vmess_aead_request};
+pub use vmess_outbound::{
+    VmessOutbound, VmessSecurity, VmessServer, VmessServerStats, handle_vmess_stream,
+};
 pub use wg_outbound::WireGuardOutbound;
 pub use wireguard::{
     AmneziaWgConfig, MAX_AMNEZIA_JC, MAX_AMNEZIA_JMAX, MAX_AMNEZIA_S_PAD, WireGuardPeer,
@@ -167,6 +181,7 @@ pub fn protocol_capabilities() -> ProtocolCapabilities {
             "reality".into(),
             "websocket".into(),
             "httpupgrade".into(),
+            "grpc".into(),
             "xhttp".into(),
             "quic".into(),
             "xtls_vision".into(),

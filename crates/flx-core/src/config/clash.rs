@@ -1,11 +1,9 @@
 //! Clash / Clash Meta (Mihomo-compatible YAML format) `proxies:` clean-room parser.
 //!
-//! Supports both block YAML and inline flow maps (`- { ... }`), nested YAML lists (such as
-//! `alpn: [h2, http/1.1]` or multiline `- h2`), quote-aware `#` comment stripping, and full
-//! `anytls` field extraction (`server`, `port`, `password`, `sni`/`servername`, `skip-cert-verify`,
-//! `alpn`, `idle-session-check-interval`, `idle-session-timeout`, `min-idle-session`,
-//! `client-fingerprint`). Plaintext secrets are moved into `credential_ref` and never kept in
-//! `transport_options`.
+//! Supports block YAML, inline flow maps (`- { ... }`), nested YAML maps (`reality-opts`,
+//! `ws-opts`, `grpc-opts`, `xhttp-opts`, `httpupgrade-opts`, `headers`), nested YAML lists
+//! (`alpn: [h2, http/1.1]` or multiline `- h2`), and quote-aware `#` comment stripping.
+//! Plaintext secrets are moved into `credential_ref` and never kept in `transport_options`.
 
 use std::collections::BTreeMap;
 
@@ -18,6 +16,7 @@ pub(crate) fn parse_clash_yaml(text: &str) -> Result<Vec<OutboundNode>, ConfigEr
     let mut in_proxies = false;
     let mut proxy_dash_indent: Option<usize> = None;
     let mut current: Option<BTreeMap<String, String>> = None;
+    let mut scope_stack: Vec<(usize, String)> = Vec::new();
     let mut last_key: Option<String> = None;
     let mut raw_maps: Vec<BTreeMap<String, String>> = Vec::new();
 
@@ -67,26 +66,43 @@ pub(crate) fn parse_clash_yaml(text: &str) -> Result<Vec<OutboundNode>, ConfigEr
             if let Some(map) = current.take() {
                 raw_maps.push(map);
             }
+            scope_stack.clear();
             last_key = None;
             let body = after_dash.trim();
             if body.starts_with('{') && body.ends_with('}') {
                 raw_maps.push(parse_inline_yaml_map(&body[1..body.len() - 1]));
             } else {
                 let mut map = BTreeMap::new();
-                if let Some((k, v)) = parse_yaml_kv(body) {
-                    last_key = Some(k.clone());
-                    if !v.is_empty() {
-                        map.insert(k, v);
-                    }
+                if let Some((k, raw_v)) = split_yaml_kv_raw(body) {
+                    insert_kv_or_nested(&mut map, None, &k, raw_v, &mut last_key);
                 }
                 current = Some(map);
             }
         } else if let Some(ref mut map) = current
-            && let Some((k, v)) = parse_yaml_kv(trimmed)
+            && let Some((k, raw_v)) = split_yaml_kv_raw(trimmed)
         {
-            last_key = Some(k.clone());
-            if !v.is_empty() {
-                map.insert(k, v);
+            while scope_stack.last().is_some_and(|(ind, _)| indent <= *ind) {
+                scope_stack.pop();
+            }
+            let prefix = if scope_stack.is_empty() {
+                None
+            } else {
+                Some(
+                    scope_stack
+                        .iter()
+                        .map(|(_, s)| s.as_str())
+                        .collect::<Vec<_>>()
+                        .join("."),
+                )
+            };
+            if raw_v.is_empty() {
+                scope_stack.push((indent, k.clone()));
+                last_key = Some(match prefix {
+                    Some(p) => format!("{p}.{k}"),
+                    None => k,
+                });
+            } else {
+                insert_kv_or_nested(map, prefix.as_deref(), &k, raw_v, &mut last_key);
             }
         }
     }
@@ -111,12 +127,9 @@ pub(crate) fn parse_clash_yaml(text: &str) -> Result<Vec<OutboundNode>, ConfigEr
                 ConfigError::ParseError(format!("missing valid port in Clash proxy '{name}'"))
             })?;
 
-        // P1-1: Strip internal dialer-override keys from untrusted Clash YAML.
+        normalize_clash_nested_opts(&mut map);
         strip_reserved_transport_options(&mut map);
 
-        // Extract secrets out of transport_options into credential_ref (never left in transport_options).
-        // P2-4: For TUIC, preserve `uuid` when `password` is also present so `TuicDialer` can authenticate
-        // (read-only `nodes.list` / MCP views redact `uuid` via `OutboundNode::to_redacted_view`).
         let password = map.remove("password");
         let uuid = map.remove("uuid");
         let credential = match (&password, &uuid) {
@@ -132,7 +145,6 @@ pub(crate) fn parse_clash_yaml(text: &str) -> Result<Vec<OutboundNode>, ConfigEr
                 .or_else(|| Some("clash_credential".to_string())),
         };
 
-        // Normalize common Clash YAML aliases (e.g. `servername` -> `sni`) while keeping options clean.
         if let Some(sn) = map.get("servername").cloned()
             && !map.contains_key("sni")
         {
@@ -143,7 +155,6 @@ pub(crate) fn parse_clash_yaml(text: &str) -> Result<Vec<OutboundNode>, ConfigEr
         {
             map.insert("skip_cert_verify".to_string(), skip);
         }
-
         if protocol == OutboundProtocol::Shadowsocks
             && map.get("cipher").is_some_and(|c| c.starts_with("2022-"))
         {
@@ -160,6 +171,96 @@ pub(crate) fn parse_clash_yaml(text: &str) -> Result<Vec<OutboundNode>, ConfigEr
         ));
     }
     Ok(nodes)
+}
+
+fn normalize_clash_nested_opts(map: &mut BTreeMap<String, String>) {
+    let entries: Vec<(String, String)> = map
+        .iter()
+        .filter(|(k, _)| k.contains('.'))
+        .map(|(k, v)| (k.clone(), v.clone()))
+        .collect();
+    for (k, v) in entries {
+        map.remove(&k);
+        match k.as_str() {
+            "reality-opts.public-key" | "reality_opts.public_key" => {
+                map.insert("pbk".to_string(), v.clone());
+                map.insert("reality_public_key".to_string(), v);
+                map.insert("security".to_string(), "reality".to_string());
+                map.insert("reality".to_string(), "true".to_string());
+            }
+            "reality-opts.short-id" | "reality_opts.short_id" => {
+                map.insert("sid".to_string(), v.clone());
+                map.insert("reality_short_id".to_string(), v);
+            }
+            "ws-opts.path" | "ws_opts.path" => {
+                map.insert("ws_path".to_string(), v);
+            }
+            "ws-opts.max-early-data" | "ws_opts.max_early_data" => {
+                map.insert("ws_max_early_data".to_string(), v);
+            }
+            "ws-opts.early-data-header-name" | "ws_opts.early_data_header_name" => {
+                map.insert("ws_early_data_header_name".to_string(), v);
+            }
+            "grpc-opts.grpc-service-name" | "grpc_opts.grpc_service_name" => {
+                map.insert("serviceName".to_string(), v);
+            }
+            "xhttp-opts.path" | "xhttp_opts.path" => {
+                map.insert("xhttp_path".to_string(), v);
+            }
+            "xhttp-opts.mode" | "xhttp_opts.mode" => {
+                map.insert("xhttp_mode".to_string(), v);
+            }
+            "httpupgrade-opts.path" | "httpupgrade_opts.path" => {
+                map.insert("http_upgrade_path".to_string(), v);
+            }
+            "httpupgrade-opts.host" | "httpupgrade_opts.host" => {
+                map.insert("host".to_string(), v);
+            }
+            other => {
+                if let Some(hdr) = other
+                    .strip_prefix("ws-opts.headers.")
+                    .or_else(|| other.strip_prefix("ws_opts.headers."))
+                    .or_else(|| other.strip_prefix("httpupgrade-opts.headers."))
+                    .or_else(|| other.strip_prefix("xhttp-opts.headers."))
+                    .or_else(|| other.strip_prefix("grpc-opts.headers."))
+                {
+                    if hdr.eq_ignore_ascii_case("host") {
+                        map.insert("ws_host".to_string(), v.clone());
+                        map.entry("host".to_string()).or_insert(v);
+                    } else {
+                        map.insert(format!("ws_header_{hdr}"), v);
+                    }
+                } else {
+                    map.insert(other.to_string(), v);
+                }
+            }
+        }
+    }
+}
+
+fn insert_kv_or_nested(
+    map: &mut BTreeMap<String, String>,
+    prefix: Option<&str>,
+    key: &str,
+    raw_val: &str,
+    last_key: &mut Option<String>,
+) {
+    let full_key = match prefix {
+        Some(p) => format!("{p}.{key}"),
+        None => key.to_string(),
+    };
+    *last_key = Some(full_key.clone());
+    if raw_val.starts_with('{') && raw_val.ends_with('}') {
+        let nested = parse_inline_yaml_map(&raw_val[1..raw_val.len() - 1]);
+        for (nk, nv) in nested {
+            map.insert(format!("{full_key}.{nk}"), nv);
+        }
+        return;
+    }
+    let val = parse_yaml_scalar_or_list(raw_val);
+    if !val.is_empty() {
+        map.insert(full_key, val);
+    }
 }
 
 fn strip_yaml_comment(line: &str) -> &str {
@@ -180,11 +281,12 @@ fn strip_yaml_comment(line: &str) -> &str {
 
 fn parse_inline_yaml_map(inner: &str) -> BTreeMap<String, String> {
     let mut map = BTreeMap::new();
+    let mut dummy = None;
     for pair in split_top_level_commas(inner) {
-        if let Some((k, v)) = parse_yaml_kv(pair.trim())
-            && !v.is_empty()
+        if let Some((k, raw_v)) = split_yaml_kv_raw(pair.trim())
+            && !raw_v.is_empty()
         {
-            map.insert(k, v);
+            insert_kv_or_nested(&mut map, None, &k, raw_v, &mut dummy);
         }
     }
     map
@@ -213,14 +315,17 @@ fn split_top_level_commas(input: &str) -> Vec<&str> {
     parts
 }
 
-fn parse_yaml_kv(input: &str) -> Option<(String, String)> {
+fn split_yaml_kv_raw(input: &str) -> Option<(String, &str)> {
     let (k, v) = input.split_once(':')?;
     let key = clean_yaml_scalar(k);
     if key.is_empty() {
         return None;
     }
-    let val_raw = v.trim();
-    let val = if val_raw.starts_with('[') && val_raw.ends_with(']') {
+    Some((key, v.trim()))
+}
+
+fn parse_yaml_scalar_or_list(val_raw: &str) -> String {
+    if val_raw.starts_with('[') && val_raw.ends_with(']') {
         let items: Vec<String> = split_top_level_commas(&val_raw[1..val_raw.len() - 1])
             .into_iter()
             .map(clean_yaml_scalar)
@@ -229,8 +334,7 @@ fn parse_yaml_kv(input: &str) -> Option<(String, String)> {
         items.join(",")
     } else {
         clean_yaml_scalar(val_raw)
-    };
-    Some((key, val))
+    }
 }
 
 fn clean_yaml_scalar(s: &str) -> String {

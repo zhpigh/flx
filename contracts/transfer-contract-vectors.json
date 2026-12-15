@@ -44,6 +44,7 @@
         "offered",
         "in_progress",
         "paused",
+        "finalizing",
         "completed",
         "skipped_zero_bytes",
         "failed",

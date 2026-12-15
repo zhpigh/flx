@@ -291,9 +291,9 @@ pub enum LiquidCommands {
 pub enum PairCommands {
     /// Generate a one-time `flx://pair?...` URI with CSPRNG 256-bit routing token
     Create {
-        /// Relay endpoint URL (e.g. `https://relay.example.com` or `tcp://127.0.0.1:8443`)
+        /// Optional relay endpoint URL; omits to auto-select from built-in RelayPool
         #[arg(long)]
-        relay: String,
+        relay: Option<String>,
         /// Expiration TTL in seconds (1..=86400)
         #[arg(long, default_value_t = 300)]
         ttl_secs: u64,

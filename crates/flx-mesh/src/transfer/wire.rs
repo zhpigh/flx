@@ -1,12 +1,4 @@
-//! Bounded dynamic-port-0 receiver server for `sovereign.transfer.v1` (P1-4 / P2-3 / P2-5).
-//!
-//! Security & resource bounds:
-//! - Loopback-only by default (`start` refuses non-loopback; LAN/WAN TLS+PinnedCertVerifier in Wave 15B).
-//! - Hard caps: `MAX_SERVER_SESSIONS = 16`, 1 active session per control connection, 60s idle eviction,
-//!   and `in_progress_hashers.len() <= MAX_PARALLEL_LANES` (4) to prevent FD/RAM exhaustion.
-//! - Rejects duplicate active `FRAME_OFFER` for an in-flight `transfer_id`; releases session on control
-//!   disconnect so resumed transfers recover cleanly from durable `.flxpart` + `.meta.json`.
-//! - Offloads blocking disk I/O (`prepare`, chunk writes, `finalize`) to `tokio::task::spawn_blocking`.
+//! Bounded dynamic-port-0 receiver server for `sovereign.transfer.v1` (RSI #16 hardened).
 
 use std::collections::HashMap;
 use std::net::SocketAddr;
@@ -18,49 +10,43 @@ use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::{Mutex as AsyncMutex, oneshot};
 use tokio::task::JoinHandle;
 
-use crate::transfer::contract::{TransferResumePlan, UntrustedTransferManifestDto};
+use crate::transfer::contract::{TransferResumePlan, TransferState, UntrustedTransferManifestDto};
 use crate::transfer::engine::MAX_PARALLEL_LANES;
 use crate::transfer::error::TransferError;
 use crate::transfer::storage::TransferPartReceiver;
 use crate::transfer::wire_codec::{
-    CHUNK_SLICE_BYTES, ConnLimiter, FRAME_CHUNK_ACK, FRAME_CHUNK_SLICE, FRAME_COMPLETE,
-    FRAME_ERROR, FRAME_FINALIZE, FRAME_HASH_BATCH, FRAME_OFFER, FRAME_RESUME_PLAN,
+    CHUNK_SLICE_BYTES, ConnLimiter, FRAME_CANCEL, FRAME_CHUNK_ACK, FRAME_CHUNK_SLICE,
+    FRAME_COMPLETE, FRAME_ERROR, FRAME_FINALIZE, FRAME_HASH_BATCH, FRAME_OFFER, FRAME_RESUME_PLAN,
     MAX_CONTROL_FRAME_BYTES, MAX_WIRE_OFFER_CHUNKS, WireCompletePayload, WireOfferPayload,
     WireResumeResponse, decode_hash_batch, read_frame, write_frame, write_json_frame,
 };
-
-pub const MAX_SERVER_SESSIONS: usize = 16;
-pub const SERVER_SESSION_IDLE_TIMEOUT: Duration = Duration::from_secs(60);
-
-struct ActiveReceiverSession {
-    receiver: TransferPartReceiver,
-    in_progress_hashers: HashMap<u32, (blake3::Hasher, usize)>,
-    last_activity: Instant,
-}
-
-type SessionArc = Arc<AsyncMutex<ActiveReceiverSession>>;
-type SessionTable = Arc<Mutex<HashMap<String, SessionArc>>>;
+use crate::transfer::wire_sessions::{
+    ActiveReceiverSession, SessionSlot, SessionTable, SlotCleanupGuard, begin_finalize_in_table,
+    cancel_session_in_table, evict_idle_sessions, inspect_session_state,
+};
+pub use crate::transfer::wire_sessions::{MAX_SERVER_SESSIONS, SERVER_SESSION_IDLE_TIMEOUT};
 
 /// Live dynamic-port-0 receiver server for `sovereign.transfer.v1`.
 #[derive(Debug)]
 pub struct SovereignTransferServer {
     pub listen_addr: SocketAddr,
+    sessions: SessionTable,
     shutdown_tx: Option<oneshot::Sender<()>>,
     join: JoinHandle<()>,
 }
 
 impl SovereignTransferServer {
     /// Start listening strictly on a loopback `bind_addr` (port `0` = OS-assigned dynamic port).
-    /// Non-loopback binds are refused fail-closed until Wave 15B adds QUIC/TLS mTLS (P2-5).
     pub async fn start(bind_addr: SocketAddr, dest_root: PathBuf) -> Result<Self, TransferError> {
         if !bind_addr.ip().is_loopback() {
             return Err(TransferError::UntrustedCaller(format!(
-                "refusing non-loopback cleartext bind {bind_addr} (Wave 15B adds TLS/QUIC mTLS)"
+                "refusing non-loopback cleartext bind {bind_addr}"
             )));
         }
         let listener = TcpListener::bind(bind_addr).await?;
         let listen_addr = listener.local_addr()?;
         let sessions: SessionTable = Arc::new(Mutex::new(HashMap::new()));
+        let sessions_bg = Arc::clone(&sessions);
         let limiter = Arc::new(Mutex::new(ConnLimiter::default()));
         let (shutdown_tx, mut shutdown_rx) = oneshot::channel();
 
@@ -70,20 +56,15 @@ impl SovereignTransferServer {
             loop {
                 tokio::select! {
                     _ = &mut shutdown_rx => break,
-                    _ = reaper.tick() => {
-                        evict_idle_sessions(&sessions).await;
-                    }
+                    _ = reaper.tick() => evict_idle_sessions(&sessions_bg).await,
                     accepted = listener.accept() => {
                         let Ok((stream, peer)) = accepted else { break };
-                        let allowed = limiter
-                            .lock()
-                            .map(|mut g| g.acquire(peer.ip()))
-                            .unwrap_or(false);
+                        let allowed = limiter.lock().map(|mut g| g.acquire(peer.ip())).unwrap_or(false);
                         if !allowed {
                             drop(stream);
                             continue;
                         }
-                        let s_arc = Arc::clone(&sessions);
+                        let s_arc = Arc::clone(&sessions_bg);
                         let l_arc = Arc::clone(&limiter);
                         let root = dest_root.clone();
                         tokio::spawn(async move {
@@ -99,9 +80,18 @@ impl SovereignTransferServer {
 
         Ok(Self {
             listen_addr,
+            sessions,
             shutdown_tx: Some(shutdown_tx),
             join,
         })
+    }
+
+    pub fn session_state(&self, tid: &str) -> Option<TransferState> {
+        inspect_session_state(&self.sessions, tid)
+    }
+
+    pub fn cancel_session(&self, tid: &str, actor: Option<&str>) -> Result<(), TransferError> {
+        cancel_session_in_table(&self.sessions, tid, actor)
     }
 
     pub async fn shutdown(mut self) {
@@ -109,28 +99,6 @@ impl SovereignTransferServer {
             let _ = tx.send(());
         }
         let _ = self.join.await;
-    }
-}
-
-async fn evict_idle_sessions(sessions: &SessionTable) {
-    let entries: Vec<(String, SessionArc)> = sessions
-        .lock()
-        .map(|g| g.iter().map(|(k, v)| (k.clone(), Arc::clone(v))).collect())
-        .unwrap_or_default();
-    let mut expired = Vec::new();
-    for (tid, arc) in entries {
-        if let Ok(g) = arc.try_lock()
-            && g.last_activity.elapsed() > SERVER_SESSION_IDLE_TIMEOUT
-        {
-            expired.push(tid);
-        }
-    }
-    if !expired.is_empty()
-        && let Ok(mut g) = sessions.lock()
-    {
-        for tid in expired {
-            g.remove(&tid);
-        }
     }
 }
 
@@ -143,6 +111,7 @@ async fn handle_server_conn(
     let res = run_conn_loop(&mut stream, dest_root, sessions, &mut owned_tid).await;
     if let Some(tid) = owned_tid
         && let Ok(mut g) = sessions.lock()
+        && !matches!(g.get(&tid), Some(SessionSlot::Finalizing))
     {
         g.remove(&tid);
     }
@@ -191,6 +160,21 @@ async fn run_conn_loop(
                     write_frame(stream, FRAME_CHUNK_ACK, &out).await?;
                 }
             }
+            FRAME_CANCEL => {
+                let tid = String::from_utf8_lossy(&payload).to_string();
+                match cancel_session_in_table(sessions, &tid, None) {
+                    Ok(()) => {
+                        if owned_tid.as_deref() == Some(tid.as_str()) {
+                            *owned_tid = None;
+                        }
+                        write_frame(stream, FRAME_COMPLETE, b"CANCELLED").await?;
+                    }
+                    Err(err) => {
+                        write_frame(stream, FRAME_ERROR, err.error_code().as_bytes()).await?;
+                    }
+                }
+                return Ok(());
+            }
             FRAME_FINALIZE => {
                 let tid = String::from_utf8_lossy(&payload).to_string();
                 if owned_tid.as_deref() == Some(tid.as_str()) {
@@ -217,6 +201,10 @@ async fn handle_offer_handshake(
 ) -> Result<(String, TransferResumePlan), TransferError> {
     let wire: WireOfferPayload = serde_json::from_slice(payload)
         .map_err(|e| TransferError::Protocol(format!("decode offer: {e}")))?;
+    let owner_actor = wire
+        .owner_actor
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty());
     let dto: UntrustedTransferManifestDto = serde_json::from_value(wire.manifest)
         .map_err(|e| TransferError::Protocol(format!("decode manifest dto: {e}")))?;
     let manifest = dto.into_validated_manifest(None)?;
@@ -227,21 +215,29 @@ async fn handle_offer_handshake(
         )));
     }
     evict_idle_sessions(sessions).await;
+
+    // RSI #16: Atomically reserve `transfer_id` under lock BEFORE reading hash batches or touching disk!
+    let tid = manifest.transfer_id.clone();
     {
-        let guard = sessions
+        let mut guard = sessions
             .lock()
             .map_err(|_| TransferError::Protocol("session lock poisoned".into()))?;
-        if guard.contains_key(&manifest.transfer_id) {
-            return Err(TransferError::DuplicateTransferId(
-                manifest.transfer_id.clone(),
-            ));
+        if guard.contains_key(&tid) {
+            return Err(TransferError::DuplicateTransferId(tid));
         }
         if guard.len() >= MAX_SERVER_SESSIONS {
             return Err(TransferError::BudgetExceeded(
                 "server active transfer session cap reached".into(),
             ));
         }
+        guard.insert(
+            tid.clone(),
+            SessionSlot::Reserving {
+                started_at: Instant::now(),
+            },
+        );
     }
+    let mut reserve_guard = SlotCleanupGuard::new(Arc::clone(sessions), tid.clone());
 
     let total_chunks = manifest.chunk_count as usize;
     let mut hashes = Vec::with_capacity(total_chunks);
@@ -259,31 +255,28 @@ async fn handle_offer_handshake(
         hashes.extend_from_slice(&batch);
     }
 
-    let tid = manifest.transfer_id.clone();
     let root_owned = dest_root.to_path_buf();
-    let (receiver, plan) = tokio::task::spawn_blocking(move || {
-        TransferPartReceiver::prepare(&root_owned, manifest, hashes)
+    let actor_owned = owner_actor.clone();
+    let (receiver, plan) = tokio::task::spawn_blocking(move || match actor_owned.as_deref() {
+        Some(actor) => {
+            TransferPartReceiver::prepare_for_actor(&root_owned, actor, manifest, hashes)
+        }
+        None => TransferPartReceiver::prepare(&root_owned, manifest, hashes),
     })
     .await
     .map_err(|e| TransferError::Protocol(format!("prepare join error: {e}")))??;
 
     let sess_arc = Arc::new(AsyncMutex::new(ActiveReceiverSession {
         receiver,
+        owner_actor,
         in_progress_hashers: HashMap::new(),
         last_activity: Instant::now(),
     }));
     let mut guard = sessions
         .lock()
         .map_err(|_| TransferError::Protocol("session lock poisoned".into()))?;
-    if guard.contains_key(&tid) {
-        return Err(TransferError::DuplicateTransferId(tid));
-    }
-    if guard.len() >= MAX_SERVER_SESSIONS {
-        return Err(TransferError::BudgetExceeded(
-            "server active transfer session cap reached".into(),
-        ));
-    }
-    guard.insert(tid.clone(), sess_arc);
+    guard.insert(tid.clone(), SessionSlot::Active(sess_arc));
+    reserve_guard.disarm();
     Ok((tid, plan))
 }
 
@@ -302,7 +295,10 @@ async fn handle_slice(sessions: &SessionTable, payload: Vec<u8>) -> Option<(u32,
     let is_last = hdr[8] == 1;
     let data_start = 2 + tid_len + 9;
 
-    let sess_arc = sessions.lock().ok()?.get(tid).cloned()?;
+    let sess_arc = match sessions.lock().ok()?.get(tid)? {
+        SessionSlot::Active(arc) => Arc::clone(arc),
+        SessionSlot::Reserving { .. } | SessionSlot::Finalizing => return None,
+    };
     let mut sess_guard = sess_arc.lock_owned().await;
     tokio::task::spawn_blocking(move || {
         let sess = &mut *sess_guard;
@@ -317,14 +313,11 @@ async fn handle_slice(sessions: &SessionTable, payload: Vec<u8>) -> Option<(u32,
             .in_progress_hashers
             .entry(chunk_idx)
             .or_insert_with(|| (blake3::Hasher::new(), 0));
-        if slice_off != entry.1 {
-            sess.in_progress_hashers.remove(&chunk_idx);
-            return Some((chunk_idx, false));
-        }
-        if sess
-            .receiver
-            .write_chunk_slice(chunk_idx, slice_off, data)
-            .is_err()
+        if slice_off != entry.1
+            || sess
+                .receiver
+                .write_chunk_slice(chunk_idx, slice_off, data)
+                .is_err()
         {
             sess.in_progress_hashers.remove(&chunk_idx);
             return Some((chunk_idx, false));
@@ -350,14 +343,9 @@ async fn handle_finalize(
     sessions: &SessionTable,
     tid: &str,
 ) -> Result<WireCompletePayload, TransferError> {
-    let sess_arc = sessions
-        .lock()
-        .map_err(|_| TransferError::Protocol("session lock poisoned".into()))?
-        .remove(tid)
-        .ok_or_else(|| TransferError::NotFound(tid.to_string()))?;
-    let sess = Arc::try_unwrap(sess_arc)
-        .map_err(|_| TransferError::Protocol("session still busy during finalize".into()))?
-        .into_inner();
+    // RSI #16: Atomically transition Active -> Finalizing and HOLD slot across `.await`!
+    let sess = begin_finalize_in_table(sessions, tid)?;
+    let _finalizing_guard = SlotCleanupGuard::new(Arc::clone(sessions), tid.to_string());
     let tid_owned = tid.to_string();
     tokio::task::spawn_blocking(move || {
         let skipped = sess.receiver.skipped_zero_bytes();

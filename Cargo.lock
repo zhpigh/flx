@@ -554,6 +554,7 @@ dependencies = [
  "thiserror",
  "tokio",
  "tokio-rustls",
+ "x25519-dalek",
  "zeroize",
 ]
 

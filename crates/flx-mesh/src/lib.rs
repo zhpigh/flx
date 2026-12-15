@@ -30,10 +30,13 @@ pub mod ratchet_kdf;
 pub mod ratchet_wire;
 pub mod relay;
 pub mod relay_hub;
+pub mod relay_pool;
 pub mod relay_state;
 pub mod replay;
 pub mod roaming;
+pub mod stun_client;
 pub mod transfer;
+pub mod zero_config;
 
 use std::collections::BTreeMap;
 use std::io::Error;
@@ -98,8 +101,17 @@ pub use relay::{
     LocalMeshRelay, LocalStunServer, MeshRelayClient, RelayConfig, RelayStats,
     probe_stun_reflexive_addr,
 };
+pub use relay_pool::{
+    DEFAULT_PUBLIC_RELAY_URLS, RelayEndpointKind, RelayPool, RelayPoolEntry,
+    extract_relay_host_port, probe_relay_tcp_rtt,
+};
 pub use replay::{REPLAY_WINDOW_BITS, ReplayError, ReplayWindow, ReplayWindowTable};
 pub use roaming::{LinkSwitchDebouncer, LinkSwitchEvent, UdpQosMonitor, probe_direct_disco};
+pub use stun_client::{
+    DEFAULT_PUBLIC_STUN_SERVERS, NatType, StunProbeReport, StunServerSpec, build_upnp_ssdp_msearch,
+    classify_nat_type, coordinate_udp_hole_punch, decode_nat_pmp_udp_response,
+    encode_nat_pmp_udp_request, is_globally_routable_ip, probe_nat_pmp_mapping, probe_stun_cluster,
+};
 pub use transfer::{
     ALLOWED_CHUNK_SIZES_BYTES, CHUNK_SLICE_BYTES, ChunkBitmap, DEFAULT_CHUNK_SIZE_BYTES,
     DEFAULT_PARALLEL_LANES, HASH_BATCH_MAX_COUNT, HighPriorityGuard, MAX_CHUNK_SIZE_BYTES,
@@ -113,8 +125,12 @@ pub use transfer::{
     UntrustedTransferManifestDto, build_manifest_from_sandbox_file, build_resume_plan,
     compute_blake3_root, decode_hash_batch, encode_hash_batch, ensure_confined_parent_dirs,
     expected_chunk_len, is_forbidden_bidi_or_format, is_valid_chunk_size,
-    open_regular_file_nofollow, resolve_confined_path, send_sandbox_file, validate_blake3_hex,
-    validate_safe_rel_path, validate_transfer_id,
+    open_regular_file_nofollow, resolve_confined_path, resolve_owner_isolated_root,
+    send_sandbox_file, validate_blake3_hex, validate_safe_rel_path, validate_transfer_id,
+    verify_all_ancestors_no_symlink,
+};
+pub use zero_config::{
+    TierAttempt, TraversalTier, ZeroConfigConfig, ZeroConfigConnectResult, ZeroConfigConnector,
 };
 
 /// End-state truth for every Mesh link (never claims Verified before real probe receipt).
@@ -173,6 +189,7 @@ pub struct MeshEngine {
     pub qos_scheduler: QosPacketScheduler,
     pub companion: MobileCompanionConfig,
     pub liquid: LiquidMeshEngine,
+    pub relay_pool: RelayPool,
 }
 
 impl Default for MeshEngine {
@@ -204,6 +221,7 @@ impl MeshEngine {
             qos_scheduler: QosPacketScheduler::default(),
             companion: MobileCompanionConfig::default(),
             liquid,
+            relay_pool: RelayPool::with_defaults(),
         }
     }
 

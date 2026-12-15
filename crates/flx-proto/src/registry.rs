@@ -5,7 +5,6 @@
 //! `wireguard`, plus core `direct`, `reject`, `socks5`, `http_connect`) with future-ready
 //! `CryptoSuiteId` / `CarrierKind` / `TransportPolymorph` metadata.
 
-use std::collections::BTreeMap;
 use std::sync::{Arc, OnceLock};
 
 use flx_core::{
@@ -15,26 +14,29 @@ use flx_core::{
 
 use crate::aead::AeadCipher;
 use crate::anytls::AnyTlsOutbound;
-use crate::builder::{build_stream_transport, build_tls_config};
-use crate::hysteria2::{BrutalConfig, Hysteria2Outbound};
+use crate::builder::{build_stream_transport, extract_reality_params, is_reality_node};
+pub use crate::registry_udp::{Hysteria2Dialer, TuicDialer, WireGuardDialer};
 use crate::ss::ShadowsocksOutbound;
 use crate::ss2022::{Ss2022Cipher, Ss2022Outbound, decode_ss2022_psk};
+use crate::transport::ValidatedRealityConfig;
 use crate::trojan::TrojanOutbound;
-use crate::tuic::TuicOutbound;
 use crate::vless::{VlessOutbound, parse_uuid};
-use crate::wg_outbound::WireGuardOutbound;
+use crate::vmess_outbound::{VmessOutbound, VmessSecurity};
 
 /// Build a fresh `DialerRegistry` containing all core + P0 `flx-proto` protocol dialers.
 pub fn default_dialer_registry() -> DialerRegistry {
     let mut reg = DialerRegistry::with_core_defaults();
     reg.register(Arc::new(AnyTlsDialer));
     reg.register(Arc::new(VlessDialer));
+    reg.register(Arc::new(VmessDialer));
     reg.register(Arc::new(TrojanDialer));
     reg.register(Arc::new(ShadowsocksDialer));
     reg.register(Arc::new(Shadowsocks2022Dialer));
     reg.register(Arc::new(Hysteria2Dialer));
     reg.register(Arc::new(TuicDialer));
     reg.register(Arc::new(WireGuardDialer));
+
+    reg.register_alias("vmess_aead", "vmess");
 
     reg.register_alias("ss", "shadowsocks");
     reg.register_alias("ss2022", "shadowsocks_2022");
@@ -98,10 +100,13 @@ impl OutboundDialer for VlessDialer {
         let raw_uuid = node.credential_ref.as_deref().unwrap_or("").trim();
         if raw_uuid.is_empty() {
             return Err(OutboundError::HandshakeFailed(
-                "missing VLESS UUID credential".to_string(),
+                "missing VLESS UUID credential".into(),
             ));
         }
         let uuid = parse_uuid(raw_uuid)?;
+        if is_reality_node(&node.transport_options) {
+            ValidatedRealityConfig::from_params(&extract_reality_params(node))?;
+        }
         let flow = node
             .transport_options
             .get("flow")
@@ -113,6 +118,51 @@ impl OutboundDialer for VlessDialer {
             target,
             uuid,
             flow,
+            transport,
+        )))
+    }
+}
+
+#[derive(Debug, Default)]
+pub struct VmessDialer;
+
+impl OutboundDialer for VmessDialer {
+    fn protocol_id(&self) -> &str {
+        "vmess"
+    }
+
+    fn descriptor(&self) -> TransportPolymorph {
+        let mut d = TransportPolymorph::realtime("vmess", CryptoSuiteId::StreamAead);
+        d.tags = vec!["vmess_aead".into(), "pluggable_transport".into()];
+        d
+    }
+
+    fn build(&self, node: &OutboundNode) -> Result<Arc<dyn Outbound>, OutboundError> {
+        let target = TargetAddr::Domain(node.server.clone(), node.port);
+        let raw_uuid = node
+            .credential_ref
+            .as_deref()
+            .or_else(|| node.transport_options.get("uuid").map(String::as_str))
+            .unwrap_or("")
+            .trim();
+        if raw_uuid.is_empty() {
+            return Err(OutboundError::HandshakeFailed(
+                "missing VMess UUID credential".into(),
+            ));
+        }
+        let uuid = parse_uuid(raw_uuid)?;
+        let sec = node
+            .transport_options
+            .get("cipher")
+            .or_else(|| node.transport_options.get("scy"))
+            .map(|s| VmessSecurity::parse(s))
+            .unwrap_or(VmessSecurity::Aes128Gcm);
+        let transport = build_stream_transport(node, false);
+        Ok(Arc::new(VmessOutbound::with_transport(
+            node.name.clone(),
+            target,
+            uuid,
+            sec,
             transport,
         )))
     }
@@ -230,124 +280,4 @@ impl OutboundDialer for Shadowsocks2022Dialer {
             Ss2022Outbound::with_transport(node.name.clone(), target, cipher, psk, transport)?;
         Ok(Arc::new(out))
     }
-}
-
-#[derive(Debug, Default)]
-pub struct Hysteria2Dialer;
-
-impl OutboundDialer for Hysteria2Dialer {
-    fn protocol_id(&self) -> &str {
-        "hysteria2"
-    }
-
-    fn descriptor(&self) -> TransportPolymorph {
-        let mut d = TransportPolymorph::realtime("hysteria2", CryptoSuiteId::Tls13Standard);
-        d.supports_multiplex = true;
-        d.supports_udp = true;
-        d.tags = vec!["quic".into(), "brutal_cc".into()];
-        d
-    }
-
-    fn build(&self, node: &OutboundNode) -> Result<Arc<dyn Outbound>, OutboundError> {
-        if node.server.trim().is_empty() || node.port == 0 {
-            return Err(OutboundError::HandshakeFailed(
-                "Hysteria2 node missing valid server/port".to_string(),
-            ));
-        }
-        let pw = node.credential_ref.as_deref().unwrap_or("");
-        if pw.contains('\r') || pw.contains('\n') {
-            return Err(OutboundError::HandshakeFailed(
-                "Hysteria2 password contains forbidden CR/LF characters".to_string(),
-            ));
-        }
-        let target = TargetAddr::Domain(node.server.clone(), node.port);
-        let tls = build_tls_config(node, &["h3"]);
-        let mut brutal = BrutalConfig::default();
-        if let Some(up) = parse_mbps_opt(&node.transport_options, &["up_mbps", "up"]) {
-            brutal.tx_bps = up.saturating_mul(1_000_000);
-        }
-        if let Some(down) = parse_mbps_opt(&node.transport_options, &["down_mbps", "down"]) {
-            brutal.rx_bps = down.saturating_mul(1_000_000);
-        }
-        Ok(Arc::new(
-            Hysteria2Outbound::with_target(node.name.clone(), target, pw, brutal, tls)
-                .with_global_bootstrap_dns(),
-        ))
-    }
-}
-
-#[derive(Debug, Default)]
-pub struct TuicDialer;
-
-impl OutboundDialer for TuicDialer {
-    fn protocol_id(&self) -> &str {
-        "tuic"
-    }
-
-    fn descriptor(&self) -> TransportPolymorph {
-        let mut d = TransportPolymorph::realtime("tuic", CryptoSuiteId::Tls13Standard);
-        d.supports_multiplex = true;
-        d.supports_udp = true;
-        d.tags = vec!["quic".into(), "tuic_v5".into()];
-        d
-    }
-
-    fn build(&self, node: &OutboundNode) -> Result<Arc<dyn Outbound>, OutboundError> {
-        let target = TargetAddr::Domain(node.server.clone(), node.port);
-        let tls = build_tls_config(node, &["tuic"]);
-        let uuid = node
-            .transport_options
-            .get("uuid")
-            .and_then(|u| parse_uuid(u).ok())
-            .unwrap_or([0u8; 16]);
-        let pw = node.credential_ref.as_deref().unwrap_or("");
-        Ok(Arc::new(TuicOutbound::with_target(
-            node.name.clone(),
-            target,
-            uuid,
-            pw,
-            tls,
-        )))
-    }
-}
-
-#[derive(Debug, Default)]
-pub struct WireGuardDialer;
-
-impl OutboundDialer for WireGuardDialer {
-    fn protocol_id(&self) -> &str {
-        "wireguard"
-    }
-
-    fn descriptor(&self) -> TransportPolymorph {
-        let mut d = TransportPolymorph::realtime("wireguard", CryptoSuiteId::NoiseIkPsk2);
-        d.supports_udp = true;
-        d.tags = vec![
-            "l3_tunnel".into(),
-            "amnezia_wg_ready".into(),
-            "boringtun".into(),
-        ];
-        d
-    }
-
-    fn build(&self, node: &OutboundNode) -> Result<Arc<dyn Outbound>, OutboundError> {
-        Ok(Arc::new(WireGuardOutbound::from_node(node)?))
-    }
-}
-
-fn parse_mbps_opt(opts: &BTreeMap<String, String>, keys: &[&str]) -> Option<u64> {
-    for key in keys {
-        if let Some(raw) = opts.get(*key) {
-            let trimmed = raw.trim();
-            let digits = trimmed
-                .split_whitespace()
-                .next()
-                .unwrap_or(trimmed)
-                .trim_end_matches(|c: char| !c.is_ascii_digit());
-            if let Ok(val) = digits.parse::<u64>() {
-                return Some(val);
-            }
-        }
-    }
-    None
 }

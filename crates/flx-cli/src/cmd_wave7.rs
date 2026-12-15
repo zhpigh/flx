@@ -5,7 +5,9 @@ use std::process::ExitCode;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use flx_i18n::{EnvelopeInput, LocaleCatalog, MessageKey, ResponseCode, ResponseEnvelope, params};
-use flx_mesh::{LocalMeshRelay, PeerIdentity, RelayConfig, create_pairing_uri, parse_pairing_uri};
+use flx_mesh::{
+    LocalMeshRelay, PeerIdentity, RelayConfig, RelayPool, create_pairing_uri, parse_pairing_uri,
+};
 use serde_json::{Value, json};
 
 use crate::args::PairCommands;
@@ -37,7 +39,16 @@ pub(crate) fn handle_pair_cmd(
                     return pair_err(&catalog, loc_pref, "pair.create", &err.to_string());
                 }
             };
-            match create_pairing_uri(relay, &identity, *ttl_secs, now) {
+            let (relay_url, auto_selected) = match relay.as_deref() {
+                Some(r) if !r.is_empty() => (r.to_string(), false),
+                _ => match RelayPool::with_defaults().select_pairing_relay_url() {
+                    Some(r) => (r, true),
+                    None => {
+                        return pair_err(&catalog, loc_pref, "pair.create", "RelayPool is empty");
+                    }
+                },
+            };
+            match create_pairing_uri(&relay_url, &identity, *ttl_secs, now) {
                 Ok(created) => ResponseEnvelope::build(
                     &catalog,
                     loc_pref,
@@ -49,6 +60,7 @@ pub(crate) fn handle_pair_cmd(
                         facts: json!({
                             "uri": created.uri,
                             "relay_url": created.relay_url,
+                            "relay_auto_selected": auto_selected,
                             "pubkey_hex": created.pubkey_hex,
                             "pubkey_fingerprint": created.pubkey_fingerprint,
                             "token_fingerprint_sha256": created.token_fingerprint_hex,

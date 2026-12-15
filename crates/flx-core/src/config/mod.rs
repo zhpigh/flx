@@ -7,6 +7,7 @@ pub mod security;
 pub mod subscription;
 pub mod surge;
 pub mod uri;
+mod wg_amnezia;
 pub mod wg_quick;
 
 use std::collections::BTreeMap;
@@ -71,8 +72,7 @@ pub enum CaptureMode {
     Mixed,
 }
 
-/// Persisted 6-tier authoritative theme preference.
-/// NEVER overwritten by runtime OS appearance resolution.
+/// Persisted 6-tier authoritative theme preference (never overwritten by OS resolution).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Default)]
 #[serde(rename_all = "kebab-case")]
 pub enum ThemeMode {
@@ -233,8 +233,8 @@ pub fn is_reserved_outbound_name(name: &str) -> bool {
     trimmed.eq_ignore_ascii_case("direct") || trimmed.eq_ignore_ascii_case("reject")
 }
 
-/// Declarative outbound node definition imported from share URIs, Clash YAML, or Sing-box JSON.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+/// Declarative outbound node definition (custom redacted `Debug` in `security.rs`).
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct OutboundNode {
     pub name: String,
     pub protocol: OutboundProtocol,

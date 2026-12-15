@@ -115,7 +115,7 @@ pub struct AnyTlsOutbound {
 impl AnyTlsOutbound {
     pub fn from_node(node: &OutboundNode) -> Self {
         let cfg = AnyTlsConfig::from_node(node);
-        let transport: Arc<dyn Transport> = Arc::new(TlsTransport::over_tcp(cfg.tls.clone()));
+        let transport = crate::builder::build_stream_transport(node, true);
         Self::with_transport(node.name.clone(), cfg, transport)
     }
 

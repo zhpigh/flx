@@ -8,20 +8,22 @@ use flx_core::{Outbound, OutboundNode, Transport};
 
 use crate::registry::global_dialer_registry;
 use crate::transport::{
-    HttpUpgradeTransport, RealityParams, TlsConfig, TlsFragmentConfig, TlsFragmentTransport,
-    TlsTransport, WebSocketTransport, XhttpTransport, parse_ech_config_list_base64,
+    GrpcTransport, HttpUpgradeTransport, RealityParams, RealityTransport, TlsConfig,
+    TlsFragmentConfig, TlsFragmentTransport, TlsTransport, WebSocketTransport, XhttpTransport,
+    parse_ech_config_list_base64,
 };
 
 /// Build an executable `Outbound` for any `OutboundNode` via the extensible `DialerRegistry`.
 ///
 /// Honors domain resolution for QUIC/WireGuard protocols (`Hysteria2`, `Tuic`, `WireGuard`),
-/// real multiplexed `AnyTlsOutbound` pooling, and full `transport_options` pipelines (`tls`,
-/// `sni`, `alpn`, `ws`, `ws_path`, `http_upgrade`, `xhttp`, `flow`, `tls_fragment`, `ech`, `reality`).
+/// real multiplexed `AnyTlsOutbound` pooling, VMess AEAD, and full composable `transport_options`
+/// pipelines (`tls`, `reality`, `tls_fragment`, `ech`, `ws`+`ed`+headers, `httpupgrade`, `grpc`, `xhttp`).
 pub fn build_proto_outbound(node: &OutboundNode) -> Arc<dyn Outbound> {
     global_dialer_registry().build_outbound(node)
 }
 
-/// Compose orthogonal transport stack: TCP -> [TlsFragment] -> [TLS/Reality] -> [WS | HTTPUpgrade | XHTTP].
+/// Compose orthogonal transport stack:
+/// `TCP -> [TlsFragment] -> [REALITY | TLS] -> [WS | HTTPUpgrade | gRPC | XHTTP]`.
 pub fn build_stream_transport(node: &OutboundNode, default_tls: bool) -> Arc<dyn Transport> {
     let opts = &node.transport_options;
     let mut transport: Arc<dyn Transport> = Arc::new(TcpTransport);
@@ -30,15 +32,17 @@ pub fn build_stream_transport(node: &OutboundNode, default_tls: bool) -> Arc<dyn
         transport = Arc::new(TlsFragmentTransport::new(transport, frag_cfg));
     }
 
+    let wants_reality = is_reality_node(opts);
     let wants_tls = default_tls
         || is_truthy(opts.get("tls"))
         || opts
             .get("security")
-            .is_some_and(|v| v.eq_ignore_ascii_case("tls") || v.eq_ignore_ascii_case("reality"))
-        || opts.contains_key("reality_public_key")
-        || opts.contains_key("pbk");
+            .is_some_and(|v| v.eq_ignore_ascii_case("tls"));
 
-    if wants_tls {
+    if wants_reality {
+        let params = extract_reality_params(node);
+        transport = Arc::new(RealityTransport::new(transport, params));
+    } else if wants_tls {
         let tls_cfg = build_tls_config(node, &[]);
         transport = Arc::new(TlsTransport::new(transport, tls_cfg).with_global_bootstrap_dns());
     }
@@ -51,8 +55,10 @@ pub fn build_stream_transport(node: &OutboundNode, default_tls: bool) -> Arc<dyn
         .get("ws_host")
         .or_else(|| opts.get("host"))
         .or_else(|| opts.get("sni"))
+        .or_else(|| opts.get("servername"))
         .cloned()
         .unwrap_or_else(|| node.server.clone());
+    let custom_headers = extract_custom_headers(opts);
 
     if is_truthy(opts.get("ws")) || matches!(network.as_deref(), Some("ws" | "websocket")) {
         let path = opts
@@ -60,18 +66,51 @@ pub fn build_stream_transport(node: &OutboundNode, default_tls: bool) -> Arc<dyn
             .or_else(|| opts.get("path"))
             .cloned()
             .unwrap_or_else(|| "/".to_string());
-        transport = Arc::new(WebSocketTransport::new(transport, host, path));
+        let mut ws = WebSocketTransport::new(transport, host, path).with_headers(custom_headers);
+        if let Some(ed) = parse_usize_any(
+            opts,
+            &[
+                "ws_max_early_data",
+                "max_early_data",
+                "max-early-data",
+                "ed",
+            ],
+        ) {
+            let hdr_name = opts
+                .get("ws_early_data_header_name")
+                .or_else(|| opts.get("early_data_header_name"))
+                .or_else(|| opts.get("early-data-header-name"))
+                .cloned();
+            ws = ws.with_early_data(ed, hdr_name);
+        }
+        transport = Arc::new(ws);
     } else if is_truthy(opts.get("http_upgrade"))
         || is_truthy(opts.get("httpupgrade"))
         || matches!(network.as_deref(), Some("httpupgrade" | "http_upgrade"))
     {
         let path = opts
             .get("http_upgrade_path")
+            .or_else(|| opts.get("httpupgrade_path"))
             .or_else(|| opts.get("path"))
             .cloned()
             .unwrap_or_else(|| "/".to_string());
-        transport = Arc::new(HttpUpgradeTransport::new(transport, host, path));
-    } else if is_truthy(opts.get("xhttp")) || matches!(network.as_deref(), Some("xhttp")) {
+        transport =
+            Arc::new(HttpUpgradeTransport::new(transport, host, path).with_headers(custom_headers));
+    } else if is_truthy(opts.get("grpc")) || matches!(network.as_deref(), Some("grpc")) {
+        let service_name = opts
+            .get("serviceName")
+            .or_else(|| opts.get("grpc_service_name"))
+            .or_else(|| opts.get("grpc-service-name"))
+            .or_else(|| opts.get("service_name"))
+            .or_else(|| opts.get("path"))
+            .cloned()
+            .unwrap_or_else(|| "GunService".to_string());
+        transport = Arc::new(
+            GrpcTransport::new(transport, host, service_name).with_headers(custom_headers),
+        );
+    } else if is_truthy(opts.get("xhttp"))
+        || matches!(network.as_deref(), Some("xhttp" | "splithttp"))
+    {
         let path = opts
             .get("xhttp_path")
             .or_else(|| opts.get("path"))
@@ -79,18 +118,56 @@ pub fn build_stream_transport(node: &OutboundNode, default_tls: bool) -> Arc<dyn
             .unwrap_or_else(|| "/".to_string());
         let mode = opts
             .get("xhttp_mode")
+            .or_else(|| opts.get("mode"))
             .cloned()
             .unwrap_or_else(|| "stream-one".to_string());
-        transport = Arc::new(XhttpTransport::new(transport, host, path, mode));
+        transport =
+            Arc::new(XhttpTransport::new(transport, host, path, mode).with_headers(custom_headers));
     }
 
     transport
 }
 
-pub(crate) fn build_tls_config(node: &OutboundNode, default_alpn: &[&str]) -> TlsConfig {
+pub(crate) fn is_reality_node(opts: &BTreeMap<String, String>) -> bool {
+    is_truthy(opts.get("reality"))
+        || opts
+            .get("security")
+            .is_some_and(|v| v.eq_ignore_ascii_case("reality"))
+        || opts.contains_key("reality_public_key")
+        || opts.contains_key("pbk")
+}
+
+pub(crate) fn extract_reality_params(node: &OutboundNode) -> RealityParams {
     let opts = &node.transport_options;
-    let sni = opts
-        .get("sni")
+    let sni = resolve_sni(node);
+    let pbk = opts
+        .get("reality_public_key")
+        .or_else(|| opts.get("pbk"))
+        .cloned()
+        .unwrap_or_default();
+    let sid = opts
+        .get("reality_short_id")
+        .or_else(|| opts.get("sid"))
+        .cloned()
+        .unwrap_or_default();
+    let fp = opts
+        .get("fp")
+        .or_else(|| opts.get("client-fingerprint"))
+        .or_else(|| opts.get("client_fingerprint"))
+        .or_else(|| opts.get("fingerprint"))
+        .cloned()
+        .unwrap_or_else(|| "chrome".to_string());
+    RealityParams {
+        public_key: pbk,
+        short_id: sid,
+        server_name: sni,
+        fingerprint: fp,
+    }
+}
+
+fn resolve_sni(node: &OutboundNode) -> String {
+    let opts = &node.transport_options;
+    opts.get("sni")
         .or_else(|| opts.get("servername"))
         .or_else(|| opts.get("server_name"))
         .cloned()
@@ -101,8 +178,13 @@ pub(crate) fn build_tls_config(node: &OutboundNode, default_alpn: &[&str]) -> Tl
             } else {
                 node.server.clone()
             }
-        });
-    let mut tls = TlsConfig::new(sni.clone());
+        })
+}
+
+pub(crate) fn build_tls_config(node: &OutboundNode, default_alpn: &[&str]) -> TlsConfig {
+    let opts = &node.transport_options;
+    let sni = resolve_sni(node);
+    let mut tls = TlsConfig::new(sni);
 
     if let Some(raw_alpn) = opts.get("alpn") {
         let parsed: Vec<Vec<u8>> = raw_alpn
@@ -132,7 +214,7 @@ pub(crate) fn build_tls_config(node: &OutboundNode, default_alpn: &[&str]) -> Tl
         tls = tls.with_root_cert_der(der);
     }
 
-    let has_reality = opts.contains_key("reality_public_key") || opts.contains_key("pbk");
+    let has_reality = is_reality_node(opts);
     if let Some(pin) = opts
         .get("cert_sha256_pin")
         .or_else(|| opts.get("pin_sha256"))
@@ -144,25 +226,8 @@ pub(crate) fn build_tls_config(node: &OutboundNode, default_alpn: &[&str]) -> Tl
         tls = tls.with_cert_sha256_pin(pin.clone());
     }
 
-    if let Some(pbk) = opts.get("reality_public_key").or_else(|| opts.get("pbk")) {
-        let sid = opts
-            .get("reality_short_id")
-            .or_else(|| opts.get("sid"))
-            .cloned()
-            .unwrap_or_default();
-        let fp = opts
-            .get("fingerprint")
-            .or_else(|| opts.get("client-fingerprint"))
-            .or_else(|| opts.get("client_fingerprint"))
-            .or_else(|| opts.get("fp"))
-            .cloned()
-            .unwrap_or_else(|| "chrome".to_string());
-        tls = tls.with_reality(RealityParams {
-            public_key: pbk.clone(),
-            short_id: sid,
-            server_name: sni,
-            fingerprint: fp,
-        });
+    if has_reality {
+        tls = tls.with_reality(extract_reality_params(node));
     }
 
     if let Some(ech_b64) = opts.get("ech")
@@ -172,6 +237,21 @@ pub(crate) fn build_tls_config(node: &OutboundNode, default_alpn: &[&str]) -> Tl
     }
 
     tls
+}
+
+fn extract_custom_headers(opts: &BTreeMap<String, String>) -> Vec<(String, String)> {
+    let mut headers = Vec::new();
+    for (k, v) in opts {
+        if let Some(name) = k
+            .strip_prefix("ws_header_")
+            .or_else(|| k.strip_prefix("header_"))
+            .or_else(|| k.strip_prefix("http_header_"))
+            && !name.is_empty()
+        {
+            headers.push((name.to_string(), v.clone()));
+        }
+    }
+    headers
 }
 
 fn parse_tls_fragment_config(opts: &BTreeMap<String, String>) -> Option<TlsFragmentConfig> {
@@ -208,4 +288,8 @@ fn parse_u64_opt(opts: &BTreeMap<String, String>, key: &str) -> Option<u64> {
 
 fn parse_usize_opt(opts: &BTreeMap<String, String>, key: &str) -> Option<usize> {
     opts.get(key).and_then(|v| v.trim().parse::<usize>().ok())
+}
+
+fn parse_usize_any(opts: &BTreeMap<String, String>, keys: &[&str]) -> Option<usize> {
+    keys.iter().find_map(|k| parse_usize_opt(opts, k))
 }

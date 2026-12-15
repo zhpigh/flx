@@ -51,6 +51,7 @@ pub struct TransferClientConfig {
     pub parallel_lanes: usize,
     pub max_chunks_before_drop: Option<usize>,
     pub qos_arbiter: Option<Arc<TransferQosArbiter>>,
+    pub owner_actor: Option<String>,
 }
 
 impl Default for TransferClientConfig {
@@ -59,6 +60,7 @@ impl Default for TransferClientConfig {
             parallel_lanes: DEFAULT_PARALLEL_LANES,
             max_chunks_before_drop: None,
             qos_arbiter: None,
+            owner_actor: None,
         }
     }
 }
@@ -86,6 +88,7 @@ pub async fn send_sandbox_file(
     let offer = WireOfferPayload {
         manifest: serde_json::to_value(manifest)
             .map_err(|e| TransferError::Protocol(e.to_string()))?,
+        owner_actor: cfg.owner_actor.clone(),
     };
     write_json_frame(&mut ctrl, FRAME_OFFER, &offer).await?;
     for (batch_idx, chunk_slice) in chunk_hashes.chunks(HASH_BATCH_MAX_COUNT).enumerate() {

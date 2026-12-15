@@ -22,6 +22,7 @@ pub struct TrackedTransfer {
     pub manifest: TransferManifest,
     pub state: TransferState,
     pub skip_zero_bytes: bool,
+    pub owner_actor: String,
 }
 
 impl TrackedTransfer {

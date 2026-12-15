@@ -3,9 +3,16 @@ mod bootstrap_dns_tcp;
 mod bootstrap_dns_wire;
 pub mod cert_pin;
 pub mod ech;
+pub mod grpc;
 pub mod http_upgrade;
+pub mod reality;
+mod reality_config;
+mod reality_server;
 pub mod tls_fragment;
 pub mod ws;
+mod ws_early;
+pub mod ws_stream;
+pub mod xhttp;
 
 use std::sync::Arc;
 
@@ -24,13 +31,30 @@ pub use bootstrap_dns::{
     encode_dns_query, is_public_domain, is_safe_bootstrap_ip, parse_dns_response, query_udp_dns,
 };
 pub use cert_pin::{PinnedCertVerifier, parse_sha256_fingerprint, sha256_cert_fingerprint_hex};
-pub use http_upgrade::{HttpUpgradeTransport, XhttpFrame, XhttpTransport, accept_http_upgrade};
+pub use grpc::{
+    GrpcStream, GrpcTransport, MAX_GRPC_MESSAGE_BYTES, accept_grpc_server, decode_grpc_hunk,
+    encode_grpc_hunk,
+};
+pub use http_upgrade::{
+    HttpUpgradeTransport, MAX_XHTTP_FRAME_PAYLOAD, XhttpFrame, XhttpStream, XhttpTransport,
+    accept_http_upgrade, accept_http_upgrade_with_headers, accept_xhttp_server,
+};
+pub use reality::{
+    ClientHelloProfile, RealityAcceptedMeta, RealityServerConfig, RealityServerStats,
+    RealityTransport, TlsFingerprint, ValidatedRealityConfig, accept_reality_server,
+    build_reality_session_id, decode_reality_pubkey, decode_reality_short_id,
+    generate_reality_keypair, open_reality_session_id,
+};
 pub use tls_fragment::{
     ECH_VERSION_DRAFT13_RFC, EchCipherSuite, EchConfig, MAX_ECH_CONFIG_LIST_BYTES, MAX_ECH_CONFIGS,
     TlsFragmentConfig, TlsFragmentStream, TlsFragmentTransport, encode_ech_config_list,
     parse_ech_config_list, parse_ech_config_list_base64,
 };
-pub use ws::{MAX_WS_FRAME_PAYLOAD, WebSocketTransport, WsStream, accept_ws_server};
+pub use ws::{
+    DEFAULT_WS_EARLY_DATA_HEADER, MAX_WS_EARLY_DATA_BYTES, MAX_WS_FRAME_PAYLOAD,
+    WebSocketTransport, WsStream, accept_ws_server, accept_ws_server_with_headers,
+    parse_ws_path_and_ed,
+};
 
 /// Reality TLS camouflage parameters carried orthogonally in `TlsConfig`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

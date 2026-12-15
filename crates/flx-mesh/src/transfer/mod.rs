@@ -18,6 +18,7 @@ pub mod storage;
 mod storage_io;
 pub mod wire;
 pub mod wire_codec;
+mod wire_sessions;
 
 pub use bitmap::{ChunkBitmap, MAX_TRANSFER_CHUNKS};
 pub use contract::{
@@ -38,7 +39,7 @@ pub use manifest_io::{
 pub use path_guard::{
     MAX_REL_PATH_BYTES, MAX_REL_PATH_DEPTH, ensure_confined_parent_dirs,
     is_forbidden_bidi_or_format, open_regular_file_nofollow, resolve_confined_path,
-    validate_safe_rel_path,
+    resolve_owner_isolated_root, validate_safe_rel_path, verify_all_ancestors_no_symlink,
 };
 pub use qos_arbiter::{HighPriorityGuard, TransferQosArbiter};
 pub use storage::TransferPartReceiver;

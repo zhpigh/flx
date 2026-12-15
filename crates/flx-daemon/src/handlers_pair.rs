@@ -46,29 +46,41 @@ pub(crate) async fn handle_pair_create(
         return err_env(catalog, locale_pref, "pair.create", err);
     }
 
-    let Some(relay_url) = p
+    let explicit_relay = p
         .get("relay_url")
         .or_else(|| p.get("relay"))
-        .and_then(Value::as_str)
-    else {
-        return err_env(
-            catalog,
-            locale_pref,
-            "pair.create",
-            GuardrailError::invalid_argument("relay_url", "missing relay_url string"),
-        );
+        .and_then(Value::as_str);
+    let (relay_url, relay_auto_selected) = match explicit_relay {
+        Some(raw) if !raw.is_empty() => {
+            if contains_forbidden_host_char(raw) {
+                return err_env(
+                    catalog,
+                    locale_pref,
+                    "pair.create",
+                    GuardrailError::invalid_argument(
+                        "relay_url",
+                        "relay_url contains forbidden control or whitespace characters",
+                    ),
+                );
+            }
+            (raw.to_string(), false)
+        }
+        _ => {
+            let mesh = rt.mesh.read().await;
+            let Some(auto_url) = mesh.relay_pool.select_pairing_relay_url() else {
+                return err_env(
+                    catalog,
+                    locale_pref,
+                    "pair.create",
+                    GuardrailError::invalid_argument(
+                        "relay_url",
+                        "no relay available in RelayPool",
+                    ),
+                );
+            };
+            (auto_url, true)
+        }
     };
-    if contains_forbidden_host_char(relay_url) {
-        return err_env(
-            catalog,
-            locale_pref,
-            "pair.create",
-            GuardrailError::invalid_argument(
-                "relay_url",
-                "relay_url contains forbidden control or whitespace characters",
-            ),
-        );
-    }
     let ttl_secs = match p.get("ttl_secs") {
         None | Some(Value::Null) => 300,
         Some(v) => match v.as_u64() {
@@ -86,7 +98,7 @@ pub(crate) async fn handle_pair_create(
 
     let created = {
         let mesh = rt.mesh.read().await;
-        match create_pairing_uri(relay_url, mesh.identity(), ttl_secs, now_unix_secs()) {
+        match create_pairing_uri(&relay_url, mesh.identity(), ttl_secs, now_unix_secs()) {
             Ok(c) => c,
             Err(err) => {
                 return err_env(
@@ -117,6 +129,7 @@ pub(crate) async fn handle_pair_create(
                 "state_version": state_version,
                 "uri": created.uri,
                 "relay_url": created.relay_url,
+                "relay_auto_selected": relay_auto_selected,
                 "pubkey_hex": created.pubkey_hex,
                 "pubkey_fingerprint": created.pubkey_fingerprint,
                 "token_fingerprint_sha256": created.token_fingerprint_hex,

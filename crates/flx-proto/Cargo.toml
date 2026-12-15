@@ -26,6 +26,7 @@ tokio-rustls.workspace = true
 quinn.workspace = true
 boringtun.workspace = true
 blake3.workspace = true
+x25519-dalek.workspace = true
 constant_time_eq.workspace = true
 zeroize.workspace = true
 sha2.workspace = true

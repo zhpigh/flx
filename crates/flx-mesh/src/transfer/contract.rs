@@ -73,6 +73,7 @@ pub enum TransferState {
     Offered,
     InProgress,
     Paused,
+    Finalizing,
     Completed,
     SkippedZeroBytes,
     Failed,
@@ -80,10 +81,11 @@ pub enum TransferState {
 }
 
 impl TransferState {
-    pub const ALL: [Self; 7] = [
+    pub const ALL: [Self; 8] = [
         Self::Offered,
         Self::InProgress,
         Self::Paused,
+        Self::Finalizing,
         Self::Completed,
         Self::SkippedZeroBytes,
         Self::Failed,
@@ -95,6 +97,7 @@ impl TransferState {
             Self::Offered => "offered",
             Self::InProgress => "in_progress",
             Self::Paused => "paused",
+            Self::Finalizing => "finalizing",
             Self::Completed => "completed",
             Self::SkippedZeroBytes => "skipped_zero_bytes",
             Self::Failed => "failed",

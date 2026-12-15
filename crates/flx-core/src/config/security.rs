@@ -2,6 +2,7 @@
 //! and RSI #09 secondary read-time host/port/control-character sanitization.
 
 use std::collections::BTreeMap;
+use std::fmt;
 
 use serde::Serialize;
 
@@ -180,6 +181,35 @@ pub struct OutboundNodeView {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub last_rtt_ms: Option<u64>,
     pub is_info_node: bool,
+}
+
+impl fmt::Debug for OutboundNode {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let redacted_opts: BTreeMap<&str, &str> = self
+            .transport_options
+            .iter()
+            .map(|(k, v)| {
+                if is_sensitive_transport_option_key(k) {
+                    (k.as_str(), "[REDACTED]")
+                } else {
+                    (k.as_str(), v.as_str())
+                }
+            })
+            .collect();
+        f.debug_struct("OutboundNode")
+            .field("name", &self.name)
+            .field("protocol", &self.protocol)
+            .field("server", &self.server)
+            .field("port", &self.port)
+            .field(
+                "credential_ref",
+                &self.credential_ref.as_ref().map(|_| "[REDACTED]"),
+            )
+            .field("transport_options", &redacted_opts)
+            .field("group", &self.group)
+            .field("last_rtt_ms", &self.last_rtt_ms)
+            .finish()
+    }
 }
 
 impl OutboundNode {

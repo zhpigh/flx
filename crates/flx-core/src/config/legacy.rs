@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Serialize, Serializer};
 
 use crate::config::surge::{SurgeProxyGroup, SurgeRule};
 use crate::config::wg_quick::WgQuickConfig;
@@ -22,9 +22,11 @@ pub struct LegacyWeakCryptoWarning {
 }
 
 /// Rich lossless import report returned alongside imported `OutboundNode`s.
+/// Serializes `nodes` through `OutboundNode::to_redacted_view()` so plaintext secrets never leak.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct ImportReport {
     pub format: String,
+    #[serde(serialize_with = "serialize_redacted_nodes")]
     pub nodes: Vec<OutboundNode>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub general: BTreeMap<String, String>,
@@ -36,6 +38,14 @@ pub struct ImportReport {
     pub wg_quick: Option<WgQuickConfig>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub legacy_warnings: Vec<LegacyWeakCryptoWarning>,
+}
+
+fn serialize_redacted_nodes<S: Serializer>(
+    nodes: &[OutboundNode],
+    serializer: S,
+) -> Result<S::Ok, S::Error> {
+    let views: Vec<_> = nodes.iter().map(OutboundNode::to_redacted_view).collect();
+    views.serialize(serializer)
 }
 
 /// Inspect a list of imported nodes and produce explicit `LegacyWeakCryptoWarning` entries

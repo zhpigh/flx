@@ -22,7 +22,9 @@ pub use config::subscription::{
     save_subscriptions_atomic, upsert_subscription_meta,
 };
 pub use config::surge::{SurgeProxyGroup, SurgeRule, parse_surge_conf};
-pub use config::wg_quick::{WgQuickConfig, WgQuickInterface, WgQuickPeer, parse_wg_quick_conf};
+pub use config::wg_quick::{
+    WgAmneziaOpts, WgQuickConfig, WgQuickInterface, WgQuickPeer, parse_wg_quick_conf,
+};
 pub use config::{
     CaptureMode, ConfigError, EffectiveTheme, LoadRecoveryMeta, OutboundNode, OutboundNodeView,
     OutboundProtocol, Profile, RoutingMode, ThemeMode, ThemePreference, backup_path_for,

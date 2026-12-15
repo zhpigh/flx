@@ -134,22 +134,33 @@ fn parse_vmess_uri(rest: &str) -> Result<OutboundNode, ConfigError> {
             ("net", "type"),
             ("sni", "sni"),
             ("tls", "security"),
+            ("host", "host"),
             ("path", "path"),
+            ("scy", "cipher"),
+            ("fp", "fp"),
         ] {
             if let Some(s) = obj
                 .get(k)
                 .and_then(serde_json::Value::as_str)
+                .map(str::trim)
                 .filter(|s| !s.is_empty())
             {
                 opts.insert(dst.to_string(), s.to_string());
             }
         }
+        let cred = obj
+            .get("id")
+            .and_then(serde_json::Value::as_str)
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(String::from)
+            .or_else(|| Some("uri_credential".to_string()));
         return Ok(OutboundNode::new(
             name,
             OutboundProtocol::Vmess,
             server,
             port,
-            Some("uri_credential".to_string()),
+            cred,
             opts,
         ));
     }

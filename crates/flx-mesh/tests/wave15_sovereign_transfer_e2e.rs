@@ -84,6 +84,7 @@ async fn wave15_6mib_chunked_resume_cross_carrier_and_zero_byte_skip_e2e() {
             parallel_lanes: 3,
             max_chunks_before_drop: Some(3),
             qos_arbiter: None,
+            owner_actor: None,
         },
     )
     .await;
@@ -135,6 +136,7 @@ async fn wave15_6mib_chunked_resume_cross_carrier_and_zero_byte_skip_e2e() {
             parallel_lanes: 4,
             max_chunks_before_drop: None,
             qos_arbiter: Some(Arc::clone(&arbiter)),
+            owner_actor: None,
         },
     )
     .await

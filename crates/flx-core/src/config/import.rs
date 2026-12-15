@@ -169,6 +169,9 @@ fn parse_singbox_json(text: &str) -> Result<Vec<OutboundNode>, ConfigError> {
 
         let mut transport_options = BTreeMap::new();
         if let Some(tls) = obj.get("tls") {
+            if tls.get("enabled").and_then(Value::as_bool) == Some(true) {
+                transport_options.insert("tls".to_string(), "true".to_string());
+            }
             if let Some(sni) = tls.get("server_name").and_then(Value::as_str) {
                 transport_options.insert("sni".to_string(), sni.to_string());
             }
@@ -179,6 +182,50 @@ fn parse_singbox_json(text: &str) -> Result<Vec<OutboundNode>, ConfigError> {
                 let joined: Vec<&str> = alpn_arr.iter().filter_map(Value::as_str).collect();
                 if !joined.is_empty() {
                     transport_options.insert("alpn".to_string(), joined.join(","));
+                }
+            }
+            if let Some(fp) = tls
+                .get("utls")
+                .and_then(|u| u.get("fingerprint"))
+                .and_then(Value::as_str)
+            {
+                transport_options.insert("fp".to_string(), fp.to_string());
+            }
+            if let Some(reality) = tls.get("reality")
+                && reality.get("enabled").and_then(Value::as_bool) != Some(false)
+            {
+                transport_options.insert("security".to_string(), "reality".to_string());
+                transport_options.insert("reality".to_string(), "true".to_string());
+                if let Some(pbk) = reality.get("public_key").and_then(Value::as_str) {
+                    transport_options.insert("pbk".to_string(), pbk.to_string());
+                }
+                if let Some(sid) = reality.get("short_id").and_then(Value::as_str) {
+                    transport_options.insert("sid".to_string(), sid.to_string());
+                }
+            }
+        }
+        if let Some(tr) = obj.get("transport") {
+            if let Some(t) = tr.get("type").and_then(Value::as_str) {
+                transport_options.insert("network".to_string(), t.to_string());
+            }
+            if let Some(p) = tr.get("path").and_then(Value::as_str) {
+                transport_options.insert("path".to_string(), p.to_string());
+            }
+            if let Some(svc) = tr.get("service_name").and_then(Value::as_str) {
+                transport_options.insert("serviceName".to_string(), svc.to_string());
+            }
+            if let Some(ed) = tr.get("max_early_data").and_then(Value::as_u64) {
+                transport_options.insert("ws_max_early_data".to_string(), ed.to_string());
+            }
+            if let Some(hdrs) = tr.get("headers").and_then(Value::as_object) {
+                for (hk, hv) in hdrs {
+                    if let Some(vs) = hv.as_str() {
+                        if hk.eq_ignore_ascii_case("host") {
+                            transport_options.insert("ws_host".to_string(), vs.to_string());
+                        } else {
+                            transport_options.insert(format!("ws_header_{hk}"), vs.to_string());
+                        }
+                    }
                 }
             }
         }

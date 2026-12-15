@@ -164,6 +164,7 @@ pub(crate) async fn handle_transfer_offer(
                     TransferState::Offered
                 },
                 skip_zero_bytes: skip,
+                owner_actor: actor.actor_id(),
             },
         );
     }
@@ -265,6 +266,14 @@ pub(crate) async fn handle_transfer_resume(
             GuardrailError::not_found(tid),
         );
     };
+    if tracked.state == TransferState::Finalizing {
+        return err_env(
+            catalog,
+            locale_pref,
+            "transfer.resume",
+            GuardrailError::invalid_argument("state", "cannot resume transfer while finalizing"),
+        );
+    }
 
     let mut merged_bm = tracked.manifest.chunk_bitmap.clone();
     if let Some(bm_raw) = p.get("chunk_bitmap").and_then(Value::as_str) {

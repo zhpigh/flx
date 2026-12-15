@@ -22,6 +22,7 @@ pub(crate) const FRAME_FINALIZE: u8 = 0x05;
 pub(crate) const FRAME_COMPLETE: u8 = 0x06;
 pub(crate) const FRAME_ERROR: u8 = 0x07;
 pub(crate) const FRAME_HASH_BATCH: u8 = 0x08;
+pub(crate) const FRAME_CANCEL: u8 = 0x09;
 
 pub const CHUNK_SLICE_BYTES: usize = 256 * 1024;
 pub const MAX_CONNS_PER_IP: usize = 8;
@@ -65,6 +66,8 @@ impl ConnLimiter {
 #[derive(Debug, Serialize, Deserialize)]
 pub(crate) struct WireOfferPayload {
     pub manifest: serde_json::Value,
+    #[serde(default)]
+    pub owner_actor: Option<String>,
 }
 
 #[derive(Debug, Serialize, Deserialize)]

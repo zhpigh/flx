@@ -20,6 +20,7 @@ use crate::transfer::error::TransferError;
 use crate::transfer::manifest_io::{build_resume_plan, compute_blake3_root, expected_chunk_len};
 use crate::transfer::path_guard::{
     ensure_confined_parent_dirs, open_regular_file_nofollow, resolve_confined_path,
+    resolve_owner_isolated_root, verify_all_ancestors_no_symlink,
 };
 use crate::transfer::storage_io::{
     PartMetaState, create_new_part_file, is_valid_part_meta_bytes, load_verified_resume_bitmap,
@@ -31,6 +32,8 @@ use crate::transfer::storage_io::{
 pub struct TransferPartReceiver {
     manifest: TransferManifest,
     expected_chunk_hashes: Vec<[u8; 32]>,
+    confined_root: PathBuf,
+    owner_actor: Option<String>,
     final_path: PathBuf,
     part_path: PathBuf,
     meta_path: PathBuf,
@@ -44,6 +47,32 @@ impl TransferPartReceiver {
     pub fn prepare(
         dest_root: &Path,
         manifest: TransferManifest,
+        expected_chunk_hashes: Vec<[u8; 32]>,
+    ) -> Result<(Self, TransferResumePlan), TransferError> {
+        Self::prepare_in_root(dest_root, None, manifest, expected_chunk_hashes)
+    }
+
+    /// Prepare destination storage strictly isolated under `<dest_root>/actor_<hash>/...`
+    /// to prevent cross-tenant overwrites and 0-byte instant-skip probing (RSI #16).
+    pub fn prepare_for_actor(
+        dest_root: &Path,
+        owner_actor: &str,
+        manifest: TransferManifest,
+        expected_chunk_hashes: Vec<[u8; 32]>,
+    ) -> Result<(Self, TransferResumePlan), TransferError> {
+        let isolated_root = resolve_owner_isolated_root(dest_root, owner_actor)?;
+        Self::prepare_in_root(
+            &isolated_root,
+            Some(owner_actor.trim().to_string()),
+            manifest,
+            expected_chunk_hashes,
+        )
+    }
+
+    fn prepare_in_root(
+        dest_root: &Path,
+        owner_actor: Option<String>,
+        mut manifest: TransferManifest,
         expected_chunk_hashes: Vec<[u8; 32]>,
     ) -> Result<(Self, TransferResumePlan), TransferError> {
         if manifest.files.len() != 1 {
@@ -77,10 +106,13 @@ impl TransferPartReceiver {
                 && stream_file_blake3_hex(&mut existing)? == file_entry.blake3
             {
                 let full_bm = ChunkBitmap::full(manifest.chunk_count)?;
+                manifest.chunk_bitmap = full_bm.clone();
                 let plan = build_resume_plan(&manifest, full_bm.clone(), manifest.carrier, true);
                 let recv = Self {
                     manifest,
                     expected_chunk_hashes,
+                    confined_root: dest_root.to_path_buf(),
+                    owner_actor,
                     final_path,
                     part_path,
                     meta_path,
@@ -101,13 +133,19 @@ impl TransferPartReceiver {
             }
             (f, bm)
         } else {
+            // RSI #16: Fresh empty `.flxpart` MUST force an all-zero bitmap and clear any stale meta/.bak.
+            let _ = fs::remove_file(&meta_path);
+            let _ = fs::remove_file(backup_path_for(&meta_path));
             let f = create_new_part_file(&part_path)?;
             (f, ChunkBitmap::empty(manifest.chunk_count)?)
         };
+        manifest.chunk_bitmap = bitmap.clone();
 
         let recv = Self {
             manifest,
             expected_chunk_hashes,
+            confined_root: dest_root.to_path_buf(),
+            owner_actor,
             final_path,
             part_path,
             meta_path,
@@ -147,6 +185,10 @@ impl TransferPartReceiver {
 
     pub fn final_path(&self) -> &Path {
         &self.final_path
+    }
+
+    pub fn owner_actor(&self) -> Option<&str> {
+        self.owner_actor.as_deref()
     }
 
     /// Write one sub-slice of `chunk_index` at `slice_offset` into `.flxpart`.
@@ -266,13 +308,12 @@ impl TransferPartReceiver {
         file.sync_all()?;
         drop(file);
 
-        if let Ok(meta) = fs::symlink_metadata(&self.final_path)
-            && meta.file_type().is_symlink()
+        // RSI #16: Re-verify ALL ancestor directories + leaf have zero symlinks right before rename.
+        if let Err(err) = verify_all_ancestors_no_symlink(&self.confined_root, &self.final_path)
+            .and_then(|_| verify_all_ancestors_no_symlink(&self.confined_root, &self.part_path))
         {
             self.cleanup_artifacts();
-            return Err(TransferError::SymlinkRefused(
-                "refusing atomic rename over symlink target".to_string(),
-            ));
+            return Err(err);
         }
 
         fs::rename(&self.part_path, &self.final_path)?;

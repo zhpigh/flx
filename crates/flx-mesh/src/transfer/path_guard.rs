@@ -4,6 +4,7 @@
 use std::fs::{self, File, OpenOptions};
 use std::path::{Path, PathBuf};
 
+use crate::identity::encode_hex;
 use crate::transfer::error::TransferError;
 
 /// Maximum UTF-8 byte length of a relative path inside a transfer manifest.
@@ -190,6 +191,122 @@ pub fn ensure_confined_parent_dirs(root: &Path, target: &Path) -> Result<(), Tra
             Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
                 fs::create_dir(&cur)?;
             }
+            Err(err) => return Err(TransferError::Io(err)),
+        }
+    }
+    Ok(())
+}
+
+/// Derive a deterministic, path-safe per-actor isolated directory under `dest_root`
+/// (`<dest_root>/actor_<32-hex>`) to prevent cross-tenant overwrites and 0-byte skip probing (RSI #16).
+pub fn resolve_owner_isolated_root(
+    dest_root: &Path,
+    owner_actor: &str,
+) -> Result<PathBuf, TransferError> {
+    let trimmed = owner_actor.trim();
+    if trimmed.is_empty()
+        || trimmed.len() > 128
+        || trimmed.contains('/')
+        || trimmed.contains('\\')
+        || trimmed
+            .chars()
+            .any(|c| c.is_control() || is_forbidden_bidi_or_format(c))
+    {
+        return Err(TransferError::UntrustedCaller(
+            "invalid owner_actor identifier".to_string(),
+        ));
+    }
+    let root_meta = fs::symlink_metadata(dest_root)
+        .map_err(|e| TransferError::UnsafePath(format!("transfer root unavailable: {e}")))?;
+    if root_meta.file_type().is_symlink() {
+        return Err(TransferError::SymlinkRefused(
+            "transfer root must not be a symlink".to_string(),
+        ));
+    }
+    if !root_meta.file_type().is_dir() {
+        return Err(TransferError::UnsafePath(
+            "transfer root must be a directory".to_string(),
+        ));
+    }
+    let mut hasher = blake3::Hasher::new();
+    hasher.update(b"sovereign.transfer.v1:owner:");
+    hasher.update(trimmed.as_bytes());
+    let digest = hasher.finalize();
+    let ns_dir = format!("actor_{}", encode_hex(&digest.as_bytes()[..16]));
+    let isolated = dest_root.join(&ns_dir);
+    match fs::symlink_metadata(&isolated) {
+        Ok(meta) => {
+            if meta.file_type().is_symlink() {
+                return Err(TransferError::SymlinkRefused(
+                    "refusing symlink owner_actor directory".to_string(),
+                ));
+            }
+            if !meta.file_type().is_dir() {
+                return Err(TransferError::UnsafePath(
+                    "owner_actor path is not a directory".to_string(),
+                ));
+            }
+        }
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
+            fs::create_dir(&isolated)?;
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::PermissionsExt;
+                let _ = fs::set_permissions(&isolated, fs::Permissions::from_mode(0o700));
+            }
+        }
+        Err(err) => return Err(TransferError::Io(err)),
+    }
+    let canon_root = fs::canonicalize(dest_root)?;
+    let canon_iso = fs::canonicalize(&isolated)?;
+    if !canon_iso.starts_with(&canon_root) {
+        return Err(TransferError::UnsafePath(
+            "owner_actor directory escapes transfer root".to_string(),
+        ));
+    }
+    Ok(isolated)
+}
+
+/// Re-verify `root` and EVERY ancestor directory + leaf along `target` contain zero symlinks
+/// and stay strictly confined under `root` (TOCTOU defense immediately before `rename`, RSI #16).
+pub fn verify_all_ancestors_no_symlink(root: &Path, target: &Path) -> Result<(), TransferError> {
+    let root_meta = fs::symlink_metadata(root)
+        .map_err(|e| TransferError::UnsafePath(format!("transfer root unavailable: {e}")))?;
+    if root_meta.file_type().is_symlink() {
+        return Err(TransferError::SymlinkRefused(
+            "transfer root replaced with symlink before finalize".to_string(),
+        ));
+    }
+    if !root_meta.file_type().is_dir() {
+        return Err(TransferError::UnsafePath(
+            "transfer root is no longer a directory".to_string(),
+        ));
+    }
+    let canon_root = fs::canonicalize(root)?;
+    let rel = target
+        .strip_prefix(root)
+        .map_err(|_| TransferError::UnsafePath("target outside confined root".to_string()))?;
+    let mut cur = root.to_path_buf();
+    for comp in rel.components() {
+        cur.push(comp.as_os_str());
+        match fs::symlink_metadata(&cur) {
+            Ok(meta) => {
+                if meta.file_type().is_symlink() {
+                    return Err(TransferError::SymlinkRefused(
+                        "refusing symlink along ancestor or target path before finalize"
+                            .to_string(),
+                    ));
+                }
+                if meta.file_type().is_dir() {
+                    let canon_dir = fs::canonicalize(&cur)?;
+                    if !canon_dir.starts_with(&canon_root) {
+                        return Err(TransferError::UnsafePath(
+                            "ancestor directory escapes confined root".to_string(),
+                        ));
+                    }
+                }
+            }
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => {}
             Err(err) => return Err(TransferError::Io(err)),
         }
     }

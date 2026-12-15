@@ -4,6 +4,7 @@ use std::net::IpAddr;
 
 use flx_core::config::import::import_with_report;
 use flx_core::config::uri::{decode_base64_flexible, parse_share_uri};
+use flx_core::config::wg_quick::is_wg_quick_conf;
 use flx_core::host::parse_strict_port;
 use flx_core::{
     GuardrailError, OutboundNode, SubscriptionUserinfo, contains_forbidden_host_char,
@@ -233,7 +234,7 @@ pub(crate) fn parse_subscription_body(
         || trimmed.starts_with('{')
         || trimmed.starts_with('[')
         || trimmed.contains("[Proxy]")
-        || trimmed.contains("[Interface]");
+        || is_wg_quick_conf(trimmed);
 
     let mut parsed = if !is_structured && trimmed.contains("://") {
         parse_uri_lines_tolerant(trimmed)
