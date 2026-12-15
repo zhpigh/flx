@@ -13,6 +13,7 @@ enum RuleVisuals {
         case "tiktok", "netflix", "youtube": return "play.rectangle"
         case "github": return "chevron.left.forwardslash.chevron.right"
         case "china_direct": return "arrow.uturn.right"
+        case "sensitive_direct": return "building.columns"
         default: return "square.stack.3d.up"
         }
     }

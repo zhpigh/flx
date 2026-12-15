@@ -5,7 +5,7 @@ import SwiftUI
 
 /// Family-aligned 3-column macOS workbench (`920 × 620`, min `780 × 520`):
 /// - Collapsible left navigation rail (`152 pt` expanded / `68 pt` icon-only collapsed)
-///   with top 3 core mission items (`Nodes` / `Mesh` / `AI`) and bottom fixed Light/Dark + `Settings`
+///   with 6 core pillars (`Home` / `Nodes` / `Rules` / `Mesh` / `AI` / `Logs`) and bottom Theme + `Settings`
 /// - Resizable middle list column (`220...340 pt`) with `0.5 pt` hairline + `6 pt` drag hot-zone
 /// - Clean right detail stage following exact `emo` / `mgo` / `Magpie` tokens and single emerald accent
 struct MainControlWindow: View {
@@ -15,18 +15,38 @@ struct MainControlWindow: View {
     var autoStartPolling: Bool = true
     var attachWindowZeroFouc: Bool = true
     var initialDetailStripExpanded: Bool = false
+    var initialInspectorPresented: Bool = false
 
-    @State private var isRailCollapsed: Bool = false
+    @State private var isRailCollapsed: Bool
     @State private var middleColumnWidth: CGFloat = 256
     @State private var hoveredItem: String?
     @State private var isThemePopoverPresented: Bool = false
     @State private var hoveredThemeOption: ThemePreference?
 
+    init(
+        viewModel: AppViewModel,
+        themeController: ThemeController,
+        localeStore: GlobalLocaleStore,
+        autoStartPolling: Bool = true,
+        attachWindowZeroFouc: Bool = true,
+        initialDetailStripExpanded: Bool = false,
+        initialInspectorPresented: Bool = false
+    ) {
+        self.viewModel = viewModel
+        self.themeController = themeController
+        self.localeStore = localeStore
+        self.autoStartPolling = autoStartPolling
+        self.attachWindowZeroFouc = attachWindowZeroFouc
+        self.initialDetailStripExpanded = initialDetailStripExpanded
+        self.initialInspectorPresented = initialInspectorPresented
+        self._isRailCollapsed = State(initialValue: initialInspectorPresented)
+    }
+
     private var palette: FlxCraftPalette {
         FlxCraftPalette.resolve(themeController.resolvedTheme)
     }
 
-    private let primaryPages: [AppPage] = [.connect, .devices, .ai]
+    private let primaryPages: [AppPage] = [.home, .connect, .rules, .devices, .ai, .logs]
 
     var body: some View {
         let layoutDir: LayoutDirection = localeStore.direction == .rtl ? .rightToLeft : .leftToRight
@@ -127,7 +147,7 @@ struct MainControlWindow: View {
             .padding(.horizontal, isRailCollapsed ? 0 : 12)
             .padding(.bottom, 14)
 
-            // Top 3 core mission items: Nodes / Mesh / AI
+            // Top 6 core pillars: Home / Nodes / Rules / Mesh / AI / Logs
             VStack(spacing: 4) {
                 ForEach(primaryPages) { page in
                     railNavButton(
@@ -137,7 +157,7 @@ struct MainControlWindow: View {
                         isSelected: viewModel.activePage == page,
                         badgeDot: page == .ai && viewModel.totalActiveAiGovernanceCount > 0
                             ? palette.statusAmber
-                            : (page == .connect && viewModel.isProtectedActive ? palette.statusGreen : nil)
+                            : (page == .home && viewModel.isProtectedActive ? palette.statusGreen : nil)
                     ) {
                         viewModel.selectPage(page)
                     }
@@ -289,6 +309,12 @@ struct MainControlWindow: View {
     @ViewBuilder
     private var detailContent: some View {
         switch viewModel.activePage {
+        case .home:
+            HomeOverviewView(
+                viewModel: viewModel,
+                themeController: themeController,
+                localeStore: localeStore
+            )
         case .connect:
             ConnectView(
                 viewModel: viewModel,
@@ -296,7 +322,14 @@ struct MainControlWindow: View {
                 localeStore: localeStore,
                 middleColumnWidth: $middleColumnWidth,
                 isRailCollapsed: $isRailCollapsed,
-                initialDetailStripExpanded: initialDetailStripExpanded
+                initialDetailStripExpanded: initialDetailStripExpanded,
+                initialInspectorPresented: initialInspectorPresented
+            )
+        case .rules:
+            RulesPageView(
+                viewModel: viewModel,
+                themeController: themeController,
+                localeStore: localeStore
             )
         case .devices:
             DevicesView(
@@ -307,6 +340,12 @@ struct MainControlWindow: View {
             )
         case .ai:
             AiGovernanceView(
+                viewModel: viewModel,
+                themeController: themeController,
+                localeStore: localeStore
+            )
+        case .logs:
+            LogsView(
                 viewModel: viewModel,
                 themeController: themeController,
                 localeStore: localeStore
@@ -322,18 +361,24 @@ struct MainControlWindow: View {
 
     private func iconName(for page: AppPage) -> String {
         switch page {
-        case .connect: return "network"
+        case .home: return "house"
+        case .connect: return "globe"
+        case .rules: return "line.3.horizontal.decrease.circle"
         case .devices: return "laptopcomputer.and.iphone"
         case .ai: return "sparkles"
+        case .logs: return "waveform.path.ecg"
         case .settings: return "gearshape"
         }
     }
 
     private func titleKey(for page: AppPage) -> String {
         switch page {
+        case .home: return "nav.home"
         case .connect: return "nav.nodes"
+        case .rules: return "nav.rules"
         case .devices: return "nav.mesh"
         case .ai: return "nav.ai"
+        case .logs: return "nav.logs"
         case .settings: return "nav.settings"
         }
     }

@@ -3,7 +3,10 @@
 import FlxClientCore
 import SwiftUI
 
-/// Optional right detail inspector drawer for `ConnectView`, matching `mgo`'s clean right panel.
+/// Right Node Details drawer for `ConnectView` — dedicated strictly to the selected/inspected node:
+/// - Node identity, protocol, group, server, latency, active connections
+/// - Per-node actions: Test Node & Delete Node
+/// - Persisted per-node override selector (`Follow Global` / `Force Global When Selected` / `Rules Exit Only`)
 struct ConnectNodeInspectorDrawer: View {
     @ObservedObject var viewModel: AppViewModel
     let palette: FlxCraftPalette
@@ -12,10 +15,11 @@ struct ConnectNodeInspectorDrawer: View {
     let onClose: () -> Void
 
     @State private var isToggleHovered: Bool = false
+    @State private var hoveredPolicy: NodeOverridePolicy?
 
     var body: some View {
-        let activeNode = viewModel.activeOutboundNode
-        let latDisplay = activeNode.map { viewModel.latencyDisplay(for: $0) } ?? .untested
+        let inspectedNode = viewModel.inspectedOutboundNode
+        let latDisplay = inspectedNode.map { viewModel.latencyDisplay(for: $0) } ?? .untested
 
         VStack(alignment: .leading, spacing: 0) {
             HStack {
@@ -49,71 +53,13 @@ struct ConnectNodeInspectorDrawer: View {
 
             ScrollView(.vertical, showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 14) {
-                    if let node = activeNode {
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(node.name)
-                                .font(.system(size: 14, weight: .semibold))
-                                .foregroundStyle(palette.textPrimary)
-                                .lineLimit(2)
+                    if let node = inspectedNode {
+                        nodeIdentityHeader(node: node, latDisplay: latDisplay)
+                        nodeTelemetryCard(node: node, latDisplay: latDisplay)
+                        nodeActionButtons(node: node)
 
-                            HStack(spacing: 6) {
-                                CraftProtocolBadge(label: node.protocolShortBadge, palette: palette)
-                                Text(latencyText(for: latDisplay, localeStore: localeStore))
-                                    .font(.system(size: 11.5, design: .monospaced))
-                                    .foregroundStyle(craftLatencyColor(for: latDisplay, palette: palette))
-                                    .ltrTechnicalField()
-                            }
-                        }
-
-                        VStack(spacing: 0) {
-                            detailRow(
-                                label: localeStore.ui("inspector.protocol"),
-                                value: node.protocolShortBadge,
-                                monospaced: true
-                            )
-                            hairlineDivider
-                            detailRow(
-                                label: localeStore.ui("inspector.group"),
-                                value: node.group ?? localeStore.ui("nodes.default_group")
-                            )
-                            hairlineDivider
-                            detailRow(
-                                label: localeStore.ui("inspector.server"),
-                                value: node.server.isEmpty ? "—" : "\(node.server):\(node.port)",
-                                monospaced: true
-                            )
-                            hairlineDivider
-                            detailRow(
-                                label: localeStore.ui("inspector.active_conns"),
-                                value: "\(viewModel.trafficStats.activeConnections)",
-                                monospaced: true
-                            )
-                        }
-                        .padding(.horizontal, 12)
-                        .craftElevatedCard(palette: palette, cornerRadius: 10)
-
-                        HStack(spacing: 8) {
-                            CraftBorderedButton(
-                                title: localeStore.ui(viewModel.isTestingLatency ? "action.testing" : "action.speed_test"),
-                                systemImage: "speedometer",
-                                height: 28,
-                                horizontalPadding: 10,
-                                palette: palette,
-                                disabled: viewModel.isTestingLatency
-                            ) {
-                                Task { await viewModel.testLatency(names: [node.name]) }
-                            }
-
-                            CraftBorderedButton(
-                                title: localeStore.ui("connect.tab_heal"),
-                                systemImage: "stethoscope",
-                                height: 28,
-                                horizontalPadding: 10,
-                                palette: palette,
-                                disabled: viewModel.isHealing
-                            ) {
-                                Task { await viewModel.runSelfHeal() }
-                            }
+                        if !node.isBuiltin {
+                            nodeOverrideSection(for: node)
                         }
                     } else {
                         Text(localeStore.ui("nodes.empty_hint"))
@@ -128,6 +74,161 @@ struct ConnectNodeInspectorDrawer: View {
         .frame(width: drawerWidth)
         .frame(maxHeight: .infinity)
         .background(palette.listColumn)
+    }
+
+    private func nodeIdentityHeader(node: OutboundNode, latDisplay: NodeLatencyDisplay) -> some View {
+        VStack(alignment: .leading, spacing: 5) {
+            Text(node.name)
+                .font(.system(size: 14, weight: .semibold))
+                .foregroundStyle(palette.textPrimary)
+                .lineLimit(2)
+
+            HStack(spacing: 6) {
+                CraftProtocolBadge(label: node.protocolShortBadge, palette: palette)
+                Text(latencyText(for: latDisplay, localeStore: localeStore))
+                    .font(.system(size: 11.5, design: .monospaced))
+                    .foregroundStyle(craftLatencyColor(for: latDisplay, palette: palette))
+                    .ltrTechnicalField()
+            }
+        }
+    }
+
+    private func nodeTelemetryCard(node: OutboundNode, latDisplay: NodeLatencyDisplay) -> some View {
+        VStack(spacing: 0) {
+            detailRow(
+                label: localeStore.ui("inspector.protocol"),
+                value: node.protocolShortBadge,
+                monospaced: true
+            )
+            hairlineDivider
+            detailRow(
+                label: localeStore.ui("inspector.group"),
+                value: node.group ?? localeStore.ui("nodes.default_group")
+            )
+            hairlineDivider
+            detailRow(
+                label: localeStore.ui("inspector.server"),
+                value: node.server.isEmpty ? "—" : "\(node.server):\(node.port)",
+                monospaced: true
+            )
+            hairlineDivider
+            detailRow(
+                label: localeStore.ui("inspector.latency"),
+                value: latencyText(for: latDisplay, localeStore: localeStore),
+                monospaced: true
+            )
+            hairlineDivider
+            detailRow(
+                label: localeStore.ui("inspector.active_conns"),
+                value: "\(viewModel.trafficStats.activeConnections)",
+                monospaced: true
+            )
+        }
+        .padding(.horizontal, 12)
+        .craftElevatedCard(palette: palette, cornerRadius: 10)
+    }
+
+    private func nodeActionButtons(node: OutboundNode) -> some View {
+        VStack(spacing: 6) {
+            HStack(spacing: 6) {
+                CraftBorderedButton(
+                    title: localeStore.ui(viewModel.isTestingLatency ? "action.testing" : "inspector.test_node"),
+                    systemImage: "speedometer",
+                    height: 28,
+                    horizontalPadding: 9,
+                    palette: palette,
+                    disabled: viewModel.isTestingLatency
+                ) {
+                    Task { await viewModel.testLatency(names: [node.name]) }
+                }
+
+                if !node.isBuiltin {
+                    CraftBorderedButton(
+                        title: localeStore.ui("nodes.ctx_delete"),
+                        systemImage: "trash",
+                        destructive: true,
+                        height: 28,
+                        horizontalPadding: 9,
+                        palette: palette
+                    ) {
+                        Task { await viewModel.removeNode(name: node.name) }
+                    }
+                }
+            }
+        }
+    }
+
+    private func nodeOverrideSection(for node: OutboundNode) -> some View {
+        let currentPolicy = viewModel.overridePolicy(for: node.name)
+        return VStack(alignment: .leading, spacing: 8) {
+            Text(localeStore.ui("inspector.override_title"))
+                .font(.system(size: 11.5, weight: .semibold))
+                .foregroundStyle(palette.textSecondary)
+
+            VStack(spacing: 2) {
+                ForEach(NodeOverridePolicy.allCases) { policy in
+                    let isSelected = currentPolicy == policy
+                    let isHovered = hoveredPolicy == policy
+                    Button {
+                        Task { await viewModel.setNodeOverridePolicy(policy, for: node.name) }
+                    } label: {
+                        HStack(spacing: 7) {
+                            Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
+                                .font(.system(size: 11.5, weight: .medium))
+                                .foregroundStyle(isSelected ? palette.accent : palette.textTertiary)
+
+                            Text(localeStore.ui(policyTitleKey(for: policy)))
+                                .font(.system(size: 11.5, weight: isSelected ? .semibold : .regular))
+                                .foregroundStyle(isSelected ? palette.textPrimary : palette.textSecondary)
+                                .lineLimit(2)
+                                .multilineTextAlignment(.leading)
+
+                            Spacer(minLength: 2)
+                        }
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 6)
+                        .background {
+                            if isSelected {
+                                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                    .fill(palette.rowSelectedFill)
+                            } else if isHovered {
+                                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                    .fill(palette.rowHoverFill)
+                            }
+                        }
+                        .contentShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                    }
+                    .buttonStyle(.plain)
+                    .help(localeStore.ui(policyHelpKey(for: policy)))
+                    .onHover { hovering in
+                        hoveredPolicy = hovering ? policy : (hoveredPolicy == policy ? nil : hoveredPolicy)
+                    }
+                }
+            }
+            .padding(5)
+            .craftElevatedCard(palette: palette, cornerRadius: 10)
+
+            Text(localeStore.ui(policyHelpKey(for: currentPolicy)))
+                .font(.system(size: 11))
+                .foregroundStyle(palette.textTertiary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    private func policyTitleKey(for policy: NodeOverridePolicy) -> String {
+        switch policy {
+        case .followGlobal: return "inspector.override_follow"
+        case .forceGlobal: return "inspector.override_force_global"
+        case .ruleOnly: return "inspector.override_rule_only"
+        }
+    }
+
+    private func policyHelpKey(for policy: NodeOverridePolicy) -> String {
+        switch policy {
+        case .followGlobal: return "inspector.override_help_follow"
+        case .forceGlobal: return "inspector.override_help_force_global"
+        case .ruleOnly: return "inspector.override_help_rule_only"
+        }
     }
 
     private var hairlineDivider: some View {

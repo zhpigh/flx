@@ -26,7 +26,8 @@ enum EvidenceFixtures {
             transport: StaticNoopTransport(),
             themeController: tc,
             localeStore: ls,
-            nowProvider: { fixedNow }
+            nowProvider: { fixedNow },
+            nodeOverrideDefaults: defaults
         )
         vm.connectionPhase = .connected
         vm.isSysProxyEnabled = true
@@ -77,6 +78,11 @@ enum EvidenceFixtures {
         return (vm, tc, ls)
     }
 
+    static func configureHome(_ vm: AppViewModel) {
+        vm.activePage = .home
+        vm.meshPeers = samplePeers()
+    }
+
     static func configureLightConnect(_ vm: AppViewModel) {
         vm.activePage = .connect
     }
@@ -85,7 +91,7 @@ enum EvidenceFixtures {
         vm.activePage = .connect
         vm.status = StatusSnapshot(
             stateVersion: 15,
-            mode: .rule,
+            mode: .global,
             selectedOutbound: "新加坡 02 · 极速",
             theme: .dark,
             effectiveTheme: .dark,
@@ -114,7 +120,17 @@ enum EvidenceFixtures {
             2_120_000, 1_960_000, 2_760_000, 2_420_000, 2_840_000, 2_620_000
         ]
         vm.recentConnections = sampleConnections(outbound: "新加坡 02 · 极速")
-        vm.preferredConnectInspectorTab = "rules"
+        vm.preferredConnectInspectorTab = "connections"
+        vm.inspectedNodeName = "新加坡 02 · 极速"
+        vm.nodeOverridePolicies = [
+            "新加坡 02 · 极速": .forceGlobal,
+            "美国 硅谷 01": .ruleOnly
+        ]
+        vm.isModeOverriddenByNode = true
+    }
+
+    static func configureRulesPage(_ vm: AppViewModel) {
+        vm.activePage = .rules
         vm.lastRuleTestResult = RulesTestResult(
             stateVersion: 15,
             inputTarget: "https://gemini.google.com/app",
@@ -130,13 +146,58 @@ enum EvidenceFixtures {
         )
     }
 
-    static func configureAiGovernance(_ vm: AppViewModel) {
-        vm.activePage = .ai
-        vm.leases = []
-        vm.isolatedProxies = []
+    static func configureLogsPage(_ vm: AppViewModel) {
+        vm.activePage = .logs
+        let baseMs: UInt64 = 1_760_000_000_000
+        vm.runtimeLogEvents = [
+            RuntimeLogEntry(
+                id: "rt-1",
+                timestampMs: baseMs - 4_000,
+                category: .connection,
+                source: .connection,
+                summary: "latency test: 6/7 reachable",
+                detail: "min 28 ms"
+            ),
+            RuntimeLogEntry(
+                id: "rt-2",
+                timestampMs: baseMs - 18_000,
+                category: .rule,
+                source: .rule,
+                summary: "rule test gemini.google.com -> 美国 硅谷 01",
+                detail: "rule-gemini"
+            ),
+            RuntimeLogEntry(
+                id: "rt-3",
+                timestampMs: baseMs - 42_000,
+                category: .connection,
+                source: .system,
+                summary: "sub.refresh 亚洲专线 (sub.flx.example) -> 7 nodes",
+                detail: "rules preserved"
+            ),
+            RuntimeLogEntry(
+                id: "rt-4",
+                timestampMs: baseMs - 75_000,
+                category: .warning,
+                source: .system,
+                summary: "英国 伦敦 02 latency probe timeout",
+                detail: "2500 ms"
+            ),
+            RuntimeLogEntry(
+                id: "rt-5",
+                timestampMs: baseMs - 110_000,
+                category: .connection,
+                source: .system,
+                summary: "已刷新连接池与 DNS 缓存（重置 4 项）",
+                detail: "reason=wake"
+            )
+        ]
+        configureAiGovernanceAudit(vm)
+    }
+
+    private static func configureAiGovernanceAudit(_ vm: AppViewModel) {
         let auditJson = """
         [
-          {"seq":12,"state_version":12,"timestamp_ms":1759999400000,"stage":"committed","code":"OK","elapsed_ms":4,"actor_id":"macos","reason":"切换默认加速节点至 香港 01 · 专线","message_key":"ok","params":{}},
+          {"seq":12,"state_version":12,"timestamp_ms":1759999400000,"stage":"committed","code":"OK","elapsed_ms":4,"actor_id":"macos","reason":"切换默认出口节点至 香港 01 · 专线","message_key":"ok","params":{}},
           {"seq":13,"state_version":13,"timestamp_ms":1759999700000,"stage":"expired","code":"OK","elapsed_ms":3,"actor_id":"mcp-agent","reason":"临时加速拉取文档依赖（已自动到期释放）","message_key":"ok","params":{}},
           {"seq":14,"state_version":14,"timestamp_ms":1759999900000,"stage":"committed","code":"OK","elapsed_ms":6,"actor_id":"macos","reason":"开启本机系统代理（规则模式自动分流）","message_key":"ok","params":{}}
         ]
@@ -145,6 +206,13 @@ enum EvidenceFixtures {
            let decoded = try? JSONDecoder().decode([AuditEntry].self, from: data) {
             vm.auditEntries = decoded
         }
+    }
+
+    static func configureAiGovernance(_ vm: AppViewModel) {
+        vm.activePage = .ai
+        vm.leases = []
+        vm.isolatedProxies = []
+        configureAiGovernanceAudit(vm)
     }
 
     static func configureDevicesAndPairModal(_ vm: AppViewModel) {
@@ -161,32 +229,7 @@ enum EvidenceFixtures {
             routeSwitches: 0,
             endStateTruth: .verified
         )
-        vm.meshPeers = [
-            MeshPeerRecord(
-                identity: PublicPeerIdentity(
-                    nodeId: "peer-1",
-                    pubkeyHex: "a1b2c3d4",
-                    pubkeyFingerprint: "fp:a1b2c3d4",
-                    hostname: "Mac Studio 客厅",
-                    virtualIp: "100.64.18.11"
-                ),
-                endpoints: [],
-                linkTruth: .directVerified,
-                lastRttMs: 12
-            ),
-            MeshPeerRecord(
-                identity: PublicPeerIdentity(
-                    nodeId: "peer-2",
-                    pubkeyHex: "9f8e7d6c",
-                    pubkeyFingerprint: "fp:9f8e7d6c",
-                    hostname: "iPhone 16 Pro",
-                    virtualIp: "100.64.18.27"
-                ),
-                endpoints: [],
-                linkTruth: .relayedVerified,
-                lastRttMs: 28
-            )
-        ]
+        vm.meshPeers = samplePeers()
         vm.isPairSheetPresented = true
         vm.activePairSession = PairCreateResult(
             stateVersion: 18,
@@ -209,63 +252,20 @@ enum EvidenceFixtures {
         vm.localeStore.setPreference("system")
     }
 
+    private static func samplePeers() -> [MeshPeerRecord] {
+        [
+            MeshPeerRecord(identity: PublicPeerIdentity(nodeId: "peer-1", pubkeyHex: "a1b2c3d4", pubkeyFingerprint: "fp:a1b2c3d4", hostname: "Mac Studio 客厅", virtualIp: "100.64.18.11"), endpoints: [], linkTruth: .directVerified, lastRttMs: 12),
+            MeshPeerRecord(identity: PublicPeerIdentity(nodeId: "peer-2", pubkeyHex: "9f8e7d6c", pubkeyFingerprint: "fp:9f8e7d6c", hostname: "iPhone 16 Pro", virtualIp: "100.64.18.27"), endpoints: [], linkTruth: .relayedVerified, lastRttMs: 28)
+        ]
+    }
+
     private static func sampleConnections(outbound: String) -> [TrafficConnectionRecord] {
         [
-            TrafficConnectionRecord(
-                id: "conn-1",
-                target: "api.github.com:443",
-                protocolName: "tcp",
-                outbound: outbound,
-                ruleMatch: "RULE",
-                upBytes: 184 * 1024,
-                downBytes: 4_820 * 1024,
-                active: true,
-                startedAtMs: 1_759_999_900_000
-            ),
-            TrafficConnectionRecord(
-                id: "conn-2",
-                target: "generativelanguage.googleapis.com:443",
-                protocolName: "tcp",
-                outbound: outbound,
-                ruleMatch: "RULE",
-                upBytes: 62 * 1024,
-                downBytes: 1_940 * 1024,
-                active: true,
-                startedAtMs: 1_759_999_940_000
-            ),
-            TrafficConnectionRecord(
-                id: "conn-3",
-                target: "cdn.jsdelivr.net:443",
-                protocolName: "tcp",
-                outbound: "direct",
-                ruleMatch: "DIRECT",
-                upBytes: 12 * 1024,
-                downBytes: 860 * 1024,
-                active: true,
-                startedAtMs: 1_759_999_960_000
-            ),
-            TrafficConnectionRecord(
-                id: "conn-4",
-                target: "crates.io:443",
-                protocolName: "tcp",
-                outbound: outbound,
-                ruleMatch: "RULE",
-                upBytes: 34 * 1024,
-                downBytes: 1_210 * 1024,
-                active: true,
-                startedAtMs: 1_759_999_972_000
-            ),
-            TrafficConnectionRecord(
-                id: "conn-5",
-                target: "dns.alidns.com:443",
-                protocolName: "tcp",
-                outbound: "direct",
-                ruleMatch: "DIRECT",
-                upBytes: 8 * 1024,
-                downBytes: 124 * 1024,
-                active: true,
-                startedAtMs: 1_759_999_985_000
-            )
+            TrafficConnectionRecord(id: "conn-1", target: "api.github.com:443", protocolName: "tcp", outbound: outbound, ruleMatch: "RULE", upBytes: 184 * 1024, downBytes: 4_820 * 1024, active: true, startedAtMs: 1_759_999_900_000),
+            TrafficConnectionRecord(id: "conn-2", target: "generativelanguage.googleapis.com:443", protocolName: "tcp", outbound: outbound, ruleMatch: "RULE", upBytes: 62 * 1024, downBytes: 1_940 * 1024, active: true, startedAtMs: 1_759_999_940_000),
+            TrafficConnectionRecord(id: "conn-3", target: "cdn.jsdelivr.net:443", protocolName: "tcp", outbound: "direct", ruleMatch: "DIRECT", upBytes: 12 * 1024, downBytes: 860 * 1024, active: true, startedAtMs: 1_759_999_960_000),
+            TrafficConnectionRecord(id: "conn-4", target: "crates.io:443", protocolName: "tcp", outbound: outbound, ruleMatch: "RULE", upBytes: 34 * 1024, downBytes: 1_210 * 1024, active: true, startedAtMs: 1_759_999_972_000),
+            TrafficConnectionRecord(id: "conn-5", target: "dns.alidns.com:443", protocolName: "tcp", outbound: "direct", ruleMatch: "DIRECT", upBytes: 8 * 1024, downBytes: 124 * 1024, active: true, startedAtMs: 1_759_999_985_000)
         ]
     }
 
@@ -287,6 +287,7 @@ enum EvidenceFixtures {
             UserRuleView(id: "rule-gemini", enabled: true, conditionType: "service_pack", conditionValue: "gemini", outbound: "auto:US"),
             UserRuleView(id: "rule-tiktok", enabled: true, conditionType: "service_pack", conditionValue: "tiktok", outbound: "auto:JP"),
             UserRuleView(id: "rule-cursor", enabled: true, conditionType: "app_process", conditionValue: "Cursor", includeChildren: true, outbound: "auto:US", note: "Cursor"),
+            UserRuleView(id: "rule-sensitive", enabled: true, conditionType: "service_pack", conditionValue: "sensitive_direct", outbound: "direct"),
             UserRuleView(id: "rule-china", enabled: true, conditionType: "service_pack", conditionValue: "china_direct", outbound: "direct")
         ]
     }
@@ -300,7 +301,8 @@ enum EvidenceFixtures {
             ServicePackSummary(id: "netflix", displayName: "Netflix", category: "media", recommendedTarget: "auto:US", domainCount: 8),
             ServicePackSummary(id: "youtube", displayName: "YouTube", category: "media", recommendedTarget: "auto:SG", domainCount: 7),
             ServicePackSummary(id: "github", displayName: "GitHub", category: "developer", recommendedTarget: "auto:fastest", domainCount: 7),
-            ServicePackSummary(id: "china_direct", displayName: "China Direct", category: "direct", recommendedTarget: "direct", domainCount: 31)
+            ServicePackSummary(id: "china_direct", displayName: "China Direct", category: "direct", recommendedTarget: "direct", domainCount: 31),
+            ServicePackSummary(id: "sensitive_direct", displayName: "Sensitive Direct (Banking / Gov / LAN)", category: "direct", recommendedTarget: "direct", domainCount: 28)
         ]
     }
 

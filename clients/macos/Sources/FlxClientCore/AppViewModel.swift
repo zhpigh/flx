@@ -10,11 +10,14 @@ public enum DaemonConnectionPhase: Equatable, Sendable {
     case offline
 }
 
-/// Four core mission pages matching mgo/emo slim-rail architecture.
+/// Seven top-level pages: 6 core rail pillars (`Home / Nodes / Rules / Mesh / AI / Logs`) + bottom `Settings`.
 public enum AppPage: String, CaseIterable, Identifiable, Sendable {
+    case home
     case connect
+    case rules
     case devices
     case ai
+    case logs
     case settings
 
     public var id: String { rawValue }
@@ -29,7 +32,7 @@ public enum AppPage: String, CaseIterable, Identifiable, Sendable {
 @MainActor
 public final class AppViewModel: ObservableObject {
     @Published public var connectionPhase: DaemonConnectionPhase = .connecting
-    @Published public var activePage: AppPage = .connect
+    @Published public var activePage: AppPage = .home
     @Published public var advancedExpanded: Bool = false
 
     @Published public var status: StatusSnapshot?
@@ -101,8 +104,21 @@ public final class AppViewModel: ObservableObject {
     @Published public var bannerMessage: String?
     @Published public var isBannerError: Bool = false
 
+    // Wave 14C: Subscription refresh, per-node overrides, and sanitized runtime logs
+    @Published public var isRefreshingSubscriptions: Bool = false
+    @Published public var subscriptions: [SubscriptionMetaView] = []
+    @Published public var inspectedNodeName: String?
+    @Published public var globalPreferredMode: RoutingMode = .rule
+    @Published public var isModeOverriddenByNode: Bool = false
+    @Published public var nodeOverridePolicies: [String: NodeOverridePolicy] = [:]
+    @Published public var runtimeLogEvents: [RuntimeLogEntry] = []
+    @Published public var logsClearedAtMs: UInt64 = 0
+    @Published public var hiddenAuditSeqWatermark: UInt64 = 0
+    @Published public var hiddenConnectionIdsOnClear: Set<String> = []
+
     public let themeController: ThemeController
     public let localeStore: GlobalLocaleStore
+    internal let nodeOverrideStore: NodeOverrideStore
 
     /// Exposed metrics for deterministic state_version deduplication verification.
     public private(set) var lastRenderedStateVersion: UInt64 = 0
@@ -116,19 +132,28 @@ public final class AppViewModel: ObservableObject {
     internal var networkWakeObserver: SystemNetworkWakeObserver?
     private var hydratedDevicesVersion: UInt64 = 0
     private var hydratedAdvancedVersion: UInt64 = 0
+    private var hydratedRulesVersion: UInt64 = 0
+    private var hydratedLogsVersion: UInt64 = 0
 
     public init(
         transport: FlxRpcTransport = UdsRpcClient(),
         themeController: ThemeController = ThemeController(),
         localeStore: GlobalLocaleStore = GlobalLocaleStore(),
         offlineGraceSeconds: TimeInterval = 4.0,
-        nowProvider: @escaping () -> Date = Date.init
+        nowProvider: @escaping () -> Date = Date.init,
+        nodeOverrideDefaults: UserDefaults = .standard
     ) {
         self.transport = transport
         self.themeController = themeController
         self.localeStore = localeStore
         self.offlineGraceSeconds = offlineGraceSeconds
         self.nowProvider = nowProvider
+        let store = NodeOverrideStore(defaults: nodeOverrideDefaults)
+        self.nodeOverrideStore = store
+        self.nodeOverridePolicies = store.loadPolicies()
+        if let savedGlobalMode = store.loadGlobalPreferredMode() {
+            self.globalPreferredMode = savedGlobalMode
+        }
     }
 
     deinit {
@@ -144,7 +169,7 @@ public final class AppViewModel: ObservableObject {
                 await self?.refreshIfChanged()
                 if let self, self.connectionPhase == .connected, self.isSysProxyEnabled {
                     await self.fetchTrafficStats()
-                    if self.activePage == .connect {
+                    if self.activePage == .home || self.activePage == .connect || self.activePage == .logs {
                         await self.fetchConnections()
                     }
                 }
@@ -196,6 +221,7 @@ public final class AppViewModel: ObservableObject {
         }
 
         status = snapshot
+        syncGlobalModeFromSnapshot(snapshot)
         lastRenderedStateVersion = snapshot.stateVersion
         uiRefreshCount += 1
 
@@ -256,25 +282,44 @@ public final class AppViewModel: ObservableObject {
         }
     }
 
-    /// Lazily hydrate Devices or collapsed Advanced settings ONLY when opened.
+    /// Lazily hydrate Rules, Devices, Logs, AI, or collapsed Advanced settings ONLY when opened.
     public func hydrateSecondaryIfVisible(force: Bool = false) async {
         let version = lastRenderedStateVersion
-        if activePage == .devices {
+        switch activePage {
+        case .rules:
+            if force || version == 0 || hydratedRulesVersion != version {
+                await refreshRules()
+                if version > 0 { hydratedRulesVersion = version }
+            }
+        case .devices:
             if force || version == 0 || hydratedDevicesVersion != version {
                 await fetchDevicesCollections()
                 if version > 0 { hydratedDevicesVersion = version }
             }
-        } else if activePage == .ai || (activePage == .settings && advancedExpanded) {
+        case .logs:
+            if force || version == 0 || hydratedLogsVersion != version {
+                await refreshLogs()
+                if version > 0 { hydratedLogsVersion = version }
+            }
+        case .ai:
             if force || version == 0 || hydratedAdvancedVersion != version {
                 await fetchAdvancedCollections()
                 if version > 0 { hydratedAdvancedVersion = version }
             }
+        case .settings where advancedExpanded:
+            if force || version == 0 || hydratedAdvancedVersion != version {
+                await fetchAdvancedCollections()
+                if version > 0 { hydratedAdvancedVersion = version }
+            }
+        default:
+            break
         }
     }
 
     public func selectPage(_ page: AppPage) {
         activePage = page
-        if page == .devices || page == .ai || (page == .settings && advancedExpanded) {
+        if page == .rules || page == .devices || page == .ai || page == .logs
+            || (page == .settings && advancedExpanded) {
             Task { await hydrateSecondaryIfVisible() }
         }
     }
@@ -283,69 +328,6 @@ public final class AppViewModel: ObservableObject {
         advancedExpanded = expanded
         if expanded {
             Task { await hydrateSecondaryIfVisible() }
-        }
-    }
-
-    // MARK: - Control Actions
-
-    public func setMode(_ mode: RoutingMode) async {
-        let env = await transport.setMode(mode, locale: localeStore.requestedLocale)
-        applyActionEnvelope(env)
-        await refreshIfChanged(force: true)
-    }
-
-    public func selectNode(_ outboundName: String) async {
-        let env = await transport.selectNode(outbound: outboundName, locale: localeStore.requestedLocale)
-        applyActionEnvelope(env)
-        await refreshIfChanged(force: true)
-    }
-
-    public func preemptAiLeases() async {
-        let env = await transport.humanPreempt(locale: localeStore.requestedLocale)
-        applyActionEnvelope(env)
-        await refreshIfChanged(force: true)
-    }
-
-    public func confirmPendingTransaction() async {
-        guard let txId = status?.pendingTx?.txId else { return }
-        let env = await transport.confirmTransaction(txId: txId, locale: localeStore.requestedLocale)
-        applyActionEnvelope(env)
-        await refreshIfChanged(force: true)
-    }
-
-    public func rollbackPendingTransaction() async {
-        let env = await transport.rollback(
-            snapshotId: status?.pendingTx?.snapshotId,
-            reason: "macos manual rollback",
-            locale: localeStore.requestedLocale
-        )
-        applyActionEnvelope(env)
-        await refreshIfChanged(force: true)
-    }
-
-    // MARK: - Consumer Settings Instant Auto-Save (Zero Save Buttons)
-
-    public func setThemePreference(_ pref: ThemePreference) async {
-        themeController.setPreference(pref)
-        let env = await transport.setPreferences(
-            theme: pref,
-            reason: "instant theme auto-save",
-            locale: localeStore.requestedLocale
-        )
-        if env.ok {
-            await refreshIfChanged(force: true)
-        }
-    }
-
-    public func setLocalePreference(_ pref: String) async {
-        localeStore.setPreference(pref)
-        let env = await transport.setPreferences(
-            localePref: localeStore.preference,
-            reason: "instant locale auto-save",
-            locale: localeStore.requestedLocale
-        )
-        if env.ok {
-            await refreshIfChanged(force: true)
         }
     }
 

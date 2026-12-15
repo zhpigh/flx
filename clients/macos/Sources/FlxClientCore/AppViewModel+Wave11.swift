@@ -72,6 +72,11 @@ public extension AppViewModel {
                 localeStore.ui("rules.feedback_saved", params: ["target": targetLabel]),
                 isError: false
             )
+            appendRuntimeLog(
+                category: .rule,
+                source: .rule,
+                summary: "rule saved (\(result.ruleId)) -> \(outbound)"
+            )
             await refreshIfChanged(force: true)
             await refreshRules()
             return true
@@ -79,6 +84,7 @@ public extension AppViewModel {
             let errText = localeStore.renderEnvelopeMessage(env)
             lastRuleMutationError = errText
             flashRuleFeedback(errText, isError: true)
+            appendRuntimeLog(category: .warning, source: .rule, summary: errText)
             return false
         }
     }
@@ -94,11 +100,14 @@ public extension AppViewModel {
         if env.ok, let result = env.facts.decode(RulesSetResult.self) {
             userRules = result.rules
             flashRuleFeedback(localeStore.ui("rules.feedback_deleted"), isError: false)
+            appendRuntimeLog(category: .rule, source: .rule, summary: "rule deleted (\(id))")
             await refreshIfChanged(force: true)
             await refreshRules()
             return true
         } else {
-            flashRuleFeedback(localeStore.renderEnvelopeMessage(env), isError: true)
+            let errText = localeStore.renderEnvelopeMessage(env)
+            flashRuleFeedback(errText, isError: true)
+            appendRuntimeLog(category: .warning, source: .rule, summary: errText)
             return false
         }
     }
@@ -162,9 +171,17 @@ public extension AppViewModel {
         lastEnvelope = env
         if env.ok, let decoded = env.facts.decode(RulesTestResult.self) {
             lastRuleTestResult = decoded
+            appendRuntimeLog(
+                category: decoded.failClosed ? .warning : .rule,
+                source: .rule,
+                summary: "rule test \(decoded.canonicalHost) -> \(decoded.resolvedOutbound ?? decoded.targetPolicy)",
+                detail: decoded.matchedRule
+            )
         } else {
+            let errText = localeStore.renderEnvelopeMessage(env)
             lastRuleTestResult = nil
-            lastRuleTestError = localeStore.renderEnvelopeMessage(env)
+            lastRuleTestError = errText
+            appendRuntimeLog(category: .warning, source: .rule, summary: errText)
         }
     }
 

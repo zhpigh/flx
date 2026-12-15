@@ -5,14 +5,13 @@ import SwiftUI
 
 enum ConnectInspectorTab: String, CaseIterable, Identifiable {
     case connections
-    case rules
     case heal
 
     var id: String { rawValue }
 }
 
-/// mgo-style bottom 3-tab inspector card inside `ConnectView`:
-/// `Connections` (`connections.list` + 1-click rule) | `Rules` (zero-regex Wave 11B) | `Repair` (`heal.run`).
+/// Focused 2-tab bottom card inside `ConnectView` (Rules promoted to its own left-rail pillar):
+/// `Connections` (`connections.list` + 1-click Set Rule) | `Repair` (`network.recover` + `heal.run`).
 struct ConnectInspectorTabsView: View {
     @ObservedObject var viewModel: AppViewModel
     @ObservedObject var themeController: ThemeController
@@ -27,16 +26,13 @@ struct ConnectInspectorTabsView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            // Single-line underline tab bar matching mgo's bottom card
-            HStack(spacing: 14) {
+            HStack(spacing: 16) {
                 ForEach(ConnectInspectorTab.allCases) { tab in
                     let isSelected = activeTab == tab
                     Button {
                         activeTab = tab
                         if tab == .connections {
                             Task { await viewModel.fetchConnections() }
-                        } else if tab == .rules {
-                            Task { await viewModel.refreshRules() }
                         }
                     } label: {
                         VStack(spacing: 0) {
@@ -71,16 +67,6 @@ struct ConnectInspectorTabsView: View {
                             .foregroundStyle(palette.textSecondary)
                     }
                     .buttonStyle(.plain)
-                } else if activeTab == .rules {
-                    CraftBorderedButton(
-                        title: localeStore.ui("rules.add_btn"),
-                        systemImage: "plus",
-                        height: 24,
-                        horizontalPadding: 9,
-                        palette: palette
-                    ) {
-                        viewModel.openAddRuleSheet()
-                    }
                 }
             }
             .padding(.horizontal, 14)
@@ -89,17 +75,10 @@ struct ConnectInspectorTabsView: View {
                 .fill(palette.hairline)
                 .frame(height: 0.5)
 
-            // Active tab body
             Group {
                 switch activeTab {
                 case .connections:
                     connectionsTabBody
-                case .rules:
-                    RulesTabView(
-                        viewModel: viewModel,
-                        palette: palette,
-                        localeStore: localeStore
-                    )
                 case .heal:
                     healTabBody
                 }
@@ -112,11 +91,7 @@ struct ConnectInspectorTabsView: View {
             if let preferred = ConnectInspectorTab(rawValue: viewModel.preferredConnectInspectorTab) {
                 activeTab = preferred
             }
-            if activeTab == .rules {
-                Task { await viewModel.refreshRules() }
-            } else {
-                triggerConnectionsRefreshIfNeeded()
-            }
+            triggerConnectionsRefreshIfNeeded()
         }
         .onChange(of: viewModel.connectionPhase) { _, _ in
             triggerConnectionsRefreshIfNeeded()
@@ -175,93 +150,25 @@ struct ConnectInspectorTabsView: View {
                                 .fill(palette.hairline)
                                 .frame(height: 0.5)
                         }
-                        connectionRow(conn)
+                        LiveConnectionRow(
+                            conn: conn,
+                            isHovered: hoveredConnId == conn.id,
+                            palette: palette,
+                            localeStore: localeStore,
+                            onHoverChanged: { hovering in
+                                hoveredConnId = hovering ? conn.id : (hoveredConnId == conn.id ? nil : hoveredConnId)
+                            },
+                            onQuickRule: { target, outbound in
+                                Task { await viewModel.createQuickDomainRule(fromTarget: target, outbound: outbound) }
+                            }
+                        )
                     }
                 }
             }
         }
     }
 
-    private func connectionRow(_ conn: TrafficConnectionRecord) -> some View {
-        let isHovered = hoveredConnId == conn.id
-        return HStack(spacing: 10) {
-            CraftStatusDot(
-                color: conn.active ? palette.statusGreen : palette.textTertiary,
-                size: 5.5
-            )
-
-            VStack(alignment: .leading, spacing: 2) {
-                Text(conn.target)
-                    .font(.system(size: 12.5, weight: .medium))
-                    .foregroundStyle(palette.textPrimary)
-                    .lineLimit(1)
-                    .ltrTechnicalField()
-
-                Text("\(conn.outbound) · \(conn.protocolName.uppercased())")
-                    .font(.system(size: 11))
-                    .foregroundStyle(palette.textSecondary)
-                    .lineLimit(1)
-            }
-
-            Spacer(minLength: 8)
-
-            Text(
-                "↑ \(TrafficFormatter.formatBytes(conn.upBytes))  ↓ \(TrafficFormatter.formatBytes(conn.downBytes))"
-            )
-            .font(.system(size: 11.5, design: .monospaced))
-            .foregroundStyle(palette.textSecondary)
-            .ltrTechnicalField()
-
-            Menu {
-                quickRuleOption("connections.quick_us", target: conn.target, outbound: "auto:US")
-                quickRuleOption("connections.quick_jp", target: conn.target, outbound: "auto:JP")
-                quickRuleOption("connections.quick_hk", target: conn.target, outbound: "auto:HK")
-                quickRuleOption("connections.quick_sg", target: conn.target, outbound: "auto:SG")
-                Divider()
-                quickRuleOption("rules.target.direct", target: conn.target, outbound: "direct")
-                quickRuleOption("rules.target.reject", target: conn.target, outbound: "reject")
-            } label: {
-                Text(localeStore.ui("connections.set_rule"))
-                    .font(.system(size: 11, weight: .medium))
-                    .foregroundStyle(isHovered ? palette.textPrimary : palette.textSecondary)
-            }
-            .menuStyle(.borderlessButton)
-            .fixedSize()
-            .padding(.horizontal, 8)
-            .frame(height: 22)
-            .background(
-                isHovered ? palette.rowSelectedFill : palette.badgeFill,
-                in: RoundedRectangle(cornerRadius: 6, style: .continuous)
-            )
-            .overlay {
-                RoundedRectangle(cornerRadius: 6, style: .continuous)
-                    .strokeBorder(palette.badgeBorder, lineWidth: 0.5)
-            }
-        }
-        .padding(.vertical, 8)
-        .padding(.horizontal, 4)
-        .background(
-            isHovered ? palette.rowHoverFill : .clear,
-            in: RoundedRectangle(cornerRadius: 6, style: .continuous)
-        )
-        .onHover { hovering in
-            hoveredConnId = hovering ? conn.id : (hoveredConnId == conn.id ? nil : hoveredConnId)
-        }
-    }
-
-    private func quickRuleOption(
-        _ titleKey: String,
-        target: String,
-        outbound: String
-    ) -> some View {
-        Button(localeStore.ui(titleKey)) {
-            Task {
-                await viewModel.createQuickDomainRule(fromTarget: target, outbound: outbound)
-            }
-        }
-    }
-
-    // MARK: - Tab 3: Hot Network Recovery (`network.recover`) + Self-Heal (`heal.run`)
+    // MARK: - Tab 2: Hot Network Recovery (`network.recover`) + Self-Heal (`heal.run`)
 
     private var healTabBody: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -340,7 +247,6 @@ struct ConnectInspectorTabsView: View {
     private func tabSymbol(for tab: ConnectInspectorTab) -> String {
         switch tab {
         case .connections: return "arrow.left.arrow.right"
-        case .rules: return "line.3.horizontal.decrease.circle"
         case .heal: return "stethoscope"
         }
     }
@@ -348,8 +254,89 @@ struct ConnectInspectorTabsView: View {
     private func tabTitleKey(for tab: ConnectInspectorTab) -> String {
         switch tab {
         case .connections: return "connect.tab_connections"
-        case .rules: return "connect.tab_rules"
         case .heal: return "connect.tab_heal"
+        }
+    }
+}
+
+/// Shared live connection row with 1-click `Set Rule` menu used across Home and Nodes views.
+struct LiveConnectionRow: View {
+    let conn: TrafficConnectionRecord
+    let isHovered: Bool
+    let palette: FlxCraftPalette
+    @ObservedObject var localeStore: GlobalLocaleStore
+    let onHoverChanged: (Bool) -> Void
+    let onQuickRule: (String, String) -> Void
+
+    var body: some View {
+        HStack(spacing: 10) {
+            CraftStatusDot(
+                color: conn.active ? palette.statusGreen : palette.textTertiary,
+                size: 5.5
+            )
+
+            VStack(alignment: .leading, spacing: 2) {
+                Text(conn.target)
+                    .font(.system(size: 12.5, weight: .medium))
+                    .foregroundStyle(palette.textPrimary)
+                    .lineLimit(1)
+                    .ltrTechnicalField()
+
+                Text("\(conn.outbound) · \(conn.protocolName.uppercased())")
+                    .font(.system(size: 11))
+                    .foregroundStyle(palette.textSecondary)
+                    .lineLimit(1)
+            }
+
+            Spacer(minLength: 8)
+
+            Text(
+                "↑ \(TrafficFormatter.formatBytes(conn.upBytes)) ↓ \(TrafficFormatter.formatBytes(conn.downBytes))"
+            )
+            .font(.system(size: 11, design: .monospaced))
+            .foregroundStyle(palette.textSecondary)
+            .lineLimit(1)
+            .fixedSize(horizontal: true, vertical: false)
+            .ltrTechnicalField()
+
+            Menu {
+                quickRuleOption("connections.quick_us", outbound: "auto:US")
+                quickRuleOption("connections.quick_jp", outbound: "auto:JP")
+                quickRuleOption("connections.quick_hk", outbound: "auto:HK")
+                quickRuleOption("connections.quick_sg", outbound: "auto:SG")
+                Divider()
+                quickRuleOption("rules.target.direct", outbound: "direct")
+                quickRuleOption("rules.target.reject", outbound: "reject")
+            } label: {
+                Text(localeStore.ui("connections.set_rule"))
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(isHovered ? palette.textPrimary : palette.textSecondary)
+            }
+            .menuStyle(.borderlessButton)
+            .fixedSize()
+            .padding(.horizontal, 8)
+            .frame(height: 22)
+            .background(
+                isHovered ? palette.rowSelectedFill : palette.badgeFill,
+                in: RoundedRectangle(cornerRadius: 6, style: .continuous)
+            )
+            .overlay {
+                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                    .strokeBorder(palette.badgeBorder, lineWidth: 0.5)
+            }
+        }
+        .padding(.vertical, 8)
+        .padding(.horizontal, 4)
+        .background(
+            isHovered ? palette.rowHoverFill : .clear,
+            in: RoundedRectangle(cornerRadius: 6, style: .continuous)
+        )
+        .onHover(perform: onHoverChanged)
+    }
+
+    private func quickRuleOption(_ titleKey: String, outbound: String) -> some View {
+        Button(localeStore.ui(titleKey)) {
+            onQuickRule(conn.target, outbound)
         }
     }
 }

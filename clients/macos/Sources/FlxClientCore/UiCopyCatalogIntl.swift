@@ -30,7 +30,7 @@ internal enum UiCopyCatalogIntl {
             "nav.devices": "我的裝置",
             "nav.settings": "設定",
             "connect.filter_all": "全部",
-            "connect.filter_fastest": "延遲優先",
+            "connect.filter_fastest": "速度優先",
             "connect.live_speed": "即時速率",
             "connect.status_ready": "已就緒",
             "connect.view_details": "查看詳情",

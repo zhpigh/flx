@@ -12,47 +12,15 @@ enum EvidenceScreenshotExporter {
     static func renderAll(to outputDir: URL) throws {
         try FileManager.default.createDirectory(at: outputDir, withIntermediateDirectories: true)
 
-        try renderMainWindow(
-            filename: "01-macos-light-connect.png",
-            to: outputDir,
-            theme: .light,
-            locale: "zh-Hans",
-            configure: EvidenceFixtures.configureLightConnect
-        )
-        try renderMainWindow(
-            filename: "02-macos-dark-connect.png",
-            to: outputDir,
-            theme: .dark,
-            locale: "zh-Hans",
-            initialDetailStripExpanded: true,
-            configure: EvidenceFixtures.configureDarkConnect
-        )
-        try renderMainWindow(
-            filename: "03-macos-ai-governance.png",
-            to: outputDir,
-            theme: .dark,
-            locale: "zh-Hans",
-            configure: EvidenceFixtures.configureAiGovernance
-        )
-        try renderMainWindow(
-            filename: "04-macos-devices-pair.png",
-            to: outputDir,
-            theme: .light,
-            locale: "zh-Hans",
-            configure: EvidenceFixtures.configureDevicesAndPairModal
-        )
-        try renderMainWindow(
-            filename: "05-macos-settings.png",
-            to: outputDir,
-            theme: .system,
-            locale: "zh-Hans",
-            systemAppearance: .light,
-            configure: EvidenceFixtures.configureSettings
-        )
-        try renderMenuBarPopover(
-            filename: "06-macos-menubar-popover.png",
-            to: outputDir
-        )
+        try renderMainWindow(filename: "00-macos-light-home.png", to: outputDir, theme: .light, locale: "zh-Hans", configure: EvidenceFixtures.configureHome)
+        try renderMainWindow(filename: "01-macos-light-connect.png", to: outputDir, theme: .light, locale: "zh-Hans", configure: EvidenceFixtures.configureLightConnect)
+        try renderMainWindow(filename: "02-macos-dark-connect.png", to: outputDir, theme: .dark, locale: "zh-Hans", initialDetailStripExpanded: true, initialInspectorPresented: true, configure: EvidenceFixtures.configureDarkConnect)
+        try renderMainWindow(filename: "03-macos-ai-governance.png", to: outputDir, theme: .dark, locale: "zh-Hans", configure: EvidenceFixtures.configureAiGovernance)
+        try renderMainWindow(filename: "04-macos-devices-pair.png", to: outputDir, theme: .light, locale: "zh-Hans", configure: EvidenceFixtures.configureDevicesAndPairModal)
+        try renderMainWindow(filename: "05-macos-settings.png", to: outputDir, theme: .system, locale: "zh-Hans", systemAppearance: .light, configure: EvidenceFixtures.configureSettings)
+        try renderMenuBarPopover(filename: "06-macos-menubar-popover.png", to: outputDir)
+        try renderMainWindow(filename: "07-macos-rules.png", to: outputDir, theme: .light, locale: "zh-Hans", configure: EvidenceFixtures.configureRulesPage)
+        try renderMainWindow(filename: "08-macos-logs.png", to: outputDir, theme: .dark, locale: "zh-Hans", configure: EvidenceFixtures.configureLogsPage)
     }
 
     private static func renderMainWindow(
@@ -62,6 +30,7 @@ enum EvidenceScreenshotExporter {
         locale: String,
         systemAppearance: EffectiveAppearance? = nil,
         initialDetailStripExpanded: Bool = false,
+        initialInspectorPresented: Bool = false,
         configure: (AppViewModel) -> Void
     ) throws {
         let (vm, tc, ls) = EvidenceFixtures.makeBaseViewModel(
@@ -81,7 +50,8 @@ enum EvidenceScreenshotExporter {
             localeStore: ls,
             autoStartPolling: false,
             attachWindowZeroFouc: false,
-            initialDetailStripExpanded: initialDetailStripExpanded
+            initialDetailStripExpanded: initialDetailStripExpanded,
+            initialInspectorPresented: initialInspectorPresented
         )
         .environment(\.controlActiveState, .key)
         .frame(width: 920, height: 620)
@@ -368,17 +338,18 @@ enum EvidenceScreenshotExporter {
 
     private static func pageTitleKey(for page: AppPage) -> String {
         switch page {
+        case .home: return "nav.home"
         case .connect: return "nav.nodes"
+        case .rules: return "nav.rules"
         case .devices: return "nav.mesh"
         case .ai: return "nav.ai"
+        case .logs: return "nav.logs"
         case .settings: return "nav.settings"
         }
     }
 
     private static func finalizeContext(_ ctx: CGContext) throws -> CGImage {
-        guard let image = ctx.makeImage() else {
-            throw makeError(5, "Failed to finalize CGImage")
-        }
+        guard let image = ctx.makeImage() else { throw makeError(5, "Failed to finalize CGImage") }
         return image
     }
 
@@ -387,9 +358,6 @@ enum EvidenceScreenshotExporter {
     }
 }
 
-/// Offscreen `NSWindow` reporting active key/main state so AppKit renders authentic active
-/// macOS window chrome, accent switches, and prominent buttons without ever activating the app
-/// or stealing focus on the host desktop.
 private final class ActiveOffscreenWindow: NSWindow {
     override var canBecomeKey: Bool { true }
     override var canBecomeMain: Bool { true }

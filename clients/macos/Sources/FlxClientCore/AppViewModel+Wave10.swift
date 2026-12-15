@@ -108,11 +108,22 @@ public extension AppViewModel {
         applyActionEnvelope(env)
         if env.ok, let result = env.facts.decode(SysProxyApplyResult.self) {
             isSysProxyEnabled = result.sysproxyEnabled
+            appendRuntimeLog(
+                category: .connection,
+                source: .system,
+                summary: result.sysproxyEnabled ? "proxy enabled" : "proxy disabled"
+            )
             if !result.sysproxyEnabled {
                 trafficStats = .zero
                 trafficHistory = []
                 recentConnections = []
             }
+        } else if !env.ok {
+            appendRuntimeLog(
+                category: .warning,
+                source: .system,
+                summary: localeStore.renderEnvelopeMessage(env)
+            )
         }
         await refreshIfChanged(force: true)
         if isSysProxyEnabled {
@@ -150,6 +161,20 @@ public extension AppViewModel {
                     latencyFailedNodes.insert(item.name)
                 }
             }
+            let minRtt = response.results.compactMap(\.rttMs).min()
+            let detail = minRtt.map { "min \($0) ms" }
+            appendRuntimeLog(
+                category: response.reachableCount > 0 ? .connection : .warning,
+                source: .connection,
+                summary: "latency test: \(response.reachableCount)/\(response.testedCount) reachable",
+                detail: detail
+            )
+        } else if !env.ok {
+            appendRuntimeLog(
+                category: .warning,
+                source: .connection,
+                summary: localeStore.renderEnvelopeMessage(env)
+            )
         }
     }
 
@@ -160,6 +185,8 @@ public extension AppViewModel {
         if env.ok {
             latencyByNode.removeValue(forKey: name)
             latencyFailedNodes.remove(name)
+            cleanupNodeOverride(for: name)
+            appendRuntimeLog(category: .connection, source: .system, summary: "node removed: \(name)")
             await refreshIfChanged(force: true)
         }
     }
@@ -181,20 +208,34 @@ public extension AppViewModel {
             lastEnvelope = env
             if env.ok, let result = env.facts.decode(SubFetchResult.self) {
                 lastSubFetchResult = result
+                appendRuntimeLog(
+                    category: .connection,
+                    source: .system,
+                    summary: "sub.fetch \(result.group) -> \(result.importedCount) nodes"
+                )
                 await refreshIfChanged(force: true)
                 await selectFirstUserNodeIfDirect()
             } else {
-                lastAddError = localeStore.renderEnvelopeMessage(env)
+                let errText = localeStore.renderEnvelopeMessage(env)
+                lastAddError = errText
+                appendRuntimeLog(category: .warning, source: .system, summary: errText)
             }
         } else {
             let env = await transport.importNodes(payload: raw, locale: locale)
             lastEnvelope = env
             if env.ok, let result = env.facts.decode(NodesImportResult.self) {
                 lastImportResult = result
+                appendRuntimeLog(
+                    category: .connection,
+                    source: .system,
+                    summary: "nodes.import -> \(result.imported) nodes"
+                )
                 await refreshIfChanged(force: true)
                 await selectFirstUserNodeIfDirect()
             } else {
-                lastAddError = localeStore.renderEnvelopeMessage(env)
+                let errText = localeStore.renderEnvelopeMessage(env)
+                lastAddError = errText
+                appendRuntimeLog(category: .warning, source: .system, summary: errText)
             }
         }
     }

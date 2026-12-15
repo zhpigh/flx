@@ -7,7 +7,9 @@ import Foundation
 public enum UiCopyCatalog {
     public static var allEnglishKeys: Set<String> {
         let base = Set(tables["en"]?.keys ?? Dictionary<String, String>().keys)
-        return base.union(UiCopyCatalogWave11.allEnglishKeys)
+        return base
+            .union(UiCopyCatalogWave11.allEnglishKeys)
+            .union(UiCopyCatalogWave14.allEnglishKeys)
     }
 
     public static func hasDirectTranslation(key: String, locale: String) -> Bool {
@@ -18,6 +20,8 @@ public enum UiCopyCatalog {
             || UiCopyCatalogIntlWest.hasKey(key, tag: locale)
             || UiCopyCatalogWave11.hasKey(key, tag: locale)
             || UiCopyCatalogWave11Intl.hasKey(key, tag: locale)
+            || UiCopyCatalogWave14.hasKey(key, tag: locale)
+            || UiCopyCatalogWave14Intl.hasKey(key, tag: locale)
     }
 
     public static func translate(
@@ -41,9 +45,18 @@ public enum UiCopyCatalog {
             if let w11Intl = UiCopyCatalogWave11Intl.translate(key: key, tag: tag, params: params) {
                 return w11Intl
             }
+            if let w14 = UiCopyCatalogWave14.translate(key: key, tag: tag, params: params) {
+                return w14
+            }
+            if let w14Intl = UiCopyCatalogWave14Intl.translate(key: key, tag: tag, params: params) {
+                return w14Intl
+            }
         }
         if let w11Fallback = UiCopyCatalogWave11.translate(key: key, tag: "en", params: params) {
             return w11Fallback
+        }
+        if let w14Fallback = UiCopyCatalogWave14.translate(key: key, tag: "en", params: params) {
+            return w14Fallback
         }
         let fallback = tables["en"]?[key] ?? key
         return GlobalLocaleStore.interpolate(fallback, params: params)
@@ -198,7 +211,7 @@ public enum UiCopyCatalog {
             "nav.devices": "我的设备",
             "nav.settings": "设置",
             "connect.filter_all": "全部",
-            "connect.filter_fastest": "延迟优先",
+            "connect.filter_fastest": "速度优先",
             "connect.live_speed": "实时速率",
             "connect.status_ready": "已就绪",
             "connect.view_details": "查看详情",

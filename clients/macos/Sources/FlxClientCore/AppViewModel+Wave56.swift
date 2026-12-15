@@ -2,9 +2,85 @@
 
 import Foundation
 
-/// Devices & Advanced settings hydration helpers on `AppViewModel`.
+/// Core control actions, consumer auto-save preferences, and secondary hydration helpers on `AppViewModel`.
 @MainActor
 public extension AppViewModel {
+    // MARK: - Control Actions
+
+    func setMode(_ mode: RoutingMode) async {
+        globalPreferredMode = mode
+        nodeOverrideStore.saveGlobalPreferredMode(mode)
+        isModeOverriddenByNode = false
+        let env = await transport.setMode(mode, locale: localeStore.requestedLocale)
+        applyActionEnvelope(env)
+        appendRuntimeLog(
+            category: env.ok ? .rule : .warning,
+            source: .rule,
+            summary: env.ok ? "mode.set -> \(mode.rawValue)" : localeStore.renderEnvelopeMessage(env)
+        )
+        await refreshIfChanged(force: true)
+    }
+
+    func selectNode(_ outboundName: String) async {
+        await selectNodeRespectingOverride(outboundName)
+    }
+
+    func preemptAiLeases() async {
+        let env = await transport.humanPreempt(locale: localeStore.requestedLocale)
+        applyActionEnvelope(env)
+        appendRuntimeLog(
+            category: env.ok ? .rule : .warning,
+            source: .system,
+            summary: env.ok ? "human.preempt executed" : localeStore.renderEnvelopeMessage(env)
+        )
+        await refreshIfChanged(force: true)
+    }
+
+    func confirmPendingTransaction() async {
+        guard let txId = status?.pendingTx?.txId else { return }
+        let env = await transport.confirmTransaction(txId: txId, locale: localeStore.requestedLocale)
+        applyActionEnvelope(env)
+        await refreshIfChanged(force: true)
+    }
+
+    func rollbackPendingTransaction() async {
+        let env = await transport.rollback(
+            snapshotId: status?.pendingTx?.snapshotId,
+            reason: "macos manual rollback",
+            locale: localeStore.requestedLocale
+        )
+        applyActionEnvelope(env)
+        await refreshIfChanged(force: true)
+    }
+
+    // MARK: - Consumer Settings Instant Auto-Save (Zero Save Buttons)
+
+    func setThemePreference(_ pref: ThemePreference) async {
+        themeController.setPreference(pref)
+        let env = await transport.setPreferences(
+            theme: pref,
+            reason: "instant theme auto-save",
+            locale: localeStore.requestedLocale
+        )
+        if env.ok {
+            await refreshIfChanged(force: true)
+        }
+    }
+
+    func setLocalePreference(_ pref: String) async {
+        localeStore.setPreference(pref)
+        let env = await transport.setPreferences(
+            localePref: localeStore.preference,
+            reason: "instant locale auto-save",
+            locale: localeStore.requestedLocale
+        )
+        if env.ok {
+            await refreshIfChanged(force: true)
+        }
+    }
+
+    // MARK: - Secondary Hydration & Self-Heal
+
     func fetchSysProxyStatus() async {
         let spEnv = await transport.sysproxyStatus(locale: localeStore.requestedLocale)
         if spEnv.ok, let decoded = spEnv.facts.decode(SysProxyStatusReport.self) {
@@ -52,9 +128,18 @@ public extension AppViewModel {
             lastHealReport = report
             bannerMessage = nil
             isBannerError = false
+            appendRuntimeLog(
+                category: report.state.isVerifiedHealthy ? .connection : .warning,
+                source: .system,
+                summary: report.state.isVerifiedHealthy
+                    ? "self-heal verified (\(report.verifiedRttMs ?? 0) ms)"
+                    : "self-heal verification incomplete"
+            )
         } else {
-            bannerMessage = localeStore.renderEnvelopeMessage(env)
+            let errText = localeStore.renderEnvelopeMessage(env)
+            bannerMessage = errText
             isBannerError = true
+            appendRuntimeLog(category: .warning, source: .system, summary: errText)
         }
     }
 

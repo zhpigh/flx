@@ -20,6 +20,7 @@ struct NodeListSectionView: View {
     @ObservedObject var viewModel: AppViewModel
     @ObservedObject var themeController: ThemeController
     @ObservedObject var localeStore: GlobalLocaleStore
+    var onOpenInspectorForNode: (() -> Void)? = nil
 
     @State private var filterMode: NodeListFilterMode = .all
     @State private var collapsedGroups: Set<String> = []
@@ -125,7 +126,7 @@ struct NodeListSectionView: View {
             .padding(.horizontal, 12)
             .padding(.bottom, 8)
 
-            // Compact emo-style filter pills: `全部` / `延迟优先`
+            // Compact emo-style filter pills: `全部` / `速度优先`
             HStack(spacing: 6) {
                 ForEach(NodeListFilterMode.allCases) { mode in
                     let active = filterMode == mode
@@ -193,15 +194,23 @@ struct NodeListSectionView: View {
 
                             if !isCollapsed {
                                 ForEach(section.nodes) { node in
+                                    let nodePolicy = viewModel.overridePolicy(for: node.name)
                                     MasterNodeRow(
                                         node: node,
-                                        isSelected: viewModel.status?.selectedOutbound == node.name,
+                                        isSelected: viewModel.status?.selectedOutbound == node.name
+                                            || viewModel.inspectedNodeName == node.name,
                                         isActiveConnected: viewModel.isProtectedActive
                                             && viewModel.status?.selectedOutbound == node.name,
+                                        overridePolicy: nodePolicy,
                                         latencyDisplay: viewModel.latencyDisplay(for: node),
                                         palette: palette,
                                         localeStore: localeStore,
-                                        onSelect: { Task { await viewModel.selectNode(node.name) } },
+                                        onSelect: {
+                                            if nodePolicy == .ruleOnly {
+                                                onOpenInspectorForNode?()
+                                            }
+                                            Task { await viewModel.selectNode(node.name) }
+                                        },
                                         onTestLatency: { Task { await viewModel.testLatency(names: [node.name]) } },
                                         onDelete: { Task { await viewModel.removeNode(name: node.name) } }
                                     )

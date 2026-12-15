@@ -23,18 +23,27 @@ public extension AppViewModel {
         if env.ok, let decoded = env.facts.decode(NetworkRecoverResult.self) {
             lastNetworkRecoverResult = decoded
             isNetworkRecoverError = false
-            networkRecoverStatusMessage = formatNetworkRecoverSummary(decoded)
+            let summary = formatNetworkRecoverSummary(decoded)
+            networkRecoverStatusMessage = summary
+            appendRuntimeLog(
+                category: .connection,
+                source: .system,
+                summary: summary,
+                detail: "reason=\(reason.rawValue)"
+            )
             await refreshIfChanged(force: true)
             if isSysProxyEnabled {
                 await fetchTrafficStats()
-                if activePage == .connect {
+                if activePage == .home || activePage == .connect || activePage == .logs {
                     await fetchConnections()
                 }
             }
             return true
         } else {
+            let errText = localeStore.renderEnvelopeMessage(env)
             isNetworkRecoverError = true
-            networkRecoverStatusMessage = localeStore.renderEnvelopeMessage(env)
+            networkRecoverStatusMessage = errText
+            appendRuntimeLog(category: .warning, source: .system, summary: errText)
             return false
         }
     }

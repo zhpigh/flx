@@ -123,7 +123,7 @@ final class AppViewModelTests: XCTestCase {
             localeStore: GlobalLocaleStore(defaults: defaults, preferredLanguages: ["en-US"])
         )
 
-        XCTAssertEqual(vm.activePage, .connect)
+        XCTAssertEqual(vm.activePage, .home)
         XCTAssertFalse(vm.advancedExpanded, "Advanced section must start collapsed on cold launch")
 
         await vm.refreshIfChanged()

@@ -3,10 +3,12 @@
 import FlxClientCore
 import SwiftUI
 
-/// Page 1 (`Nodes`): 3-column master-detail workbench modeled after mgo + Magpie + emo:
-/// - Resizable middle `220...340 pt` node list column (`NodeListSectionView`) dynamically clamped
-///   via `ConnectLayoutMetrics` so narrow windows (`780 pt`) and open right inspector drawers never overflow
-/// - Right stage: Top control card (responsive 1-row / 2-row action bar) + `ConnectStatusCards` + `ConnectInspectorTabsView`
+/// Page 1 (`Nodes`): 3-column master-detail workbench with clear Global vs Per-Node separation:
+/// - Resizable middle `220...340 pt` node list column (`NodeListSectionView`)
+/// - Right stage: Global Control Card (global connection status, default exit subtitle, Test All / Refresh Subs,
+///   global Rule|Global|Direct switch) + `ConnectStatusCards` + 2-tab `ConnectInspectorTabsView` (Connections | Repair)
+/// - Right Node Details drawer (`ConnectNodeInspectorDrawer`): per-node telemetry, Test Node / Delete Node,
+///   and persisted Node Override policy (`Follow Global` / `Force Global` / `Rules Exit Only`).
 struct ConnectView: View {
     @ObservedObject var viewModel: AppViewModel
     @ObservedObject var themeController: ThemeController
@@ -15,7 +17,7 @@ struct ConnectView: View {
     @Binding var isRailCollapsed: Bool
 
     @State private var isDetailStripExpanded: Bool
-    @State private var isInspectorPresented: Bool = false
+    @State private var isInspectorPresented: Bool
     @State private var didAutoCollapseRail: Bool = false
     @State private var isInspectorBtnHovered: Bool = false
     @State private var modeFeedbackText: String?
@@ -26,7 +28,8 @@ struct ConnectView: View {
         localeStore: GlobalLocaleStore,
         middleColumnWidth: Binding<CGFloat>,
         isRailCollapsed: Binding<Bool> = .constant(false),
-        initialDetailStripExpanded: Bool = false
+        initialDetailStripExpanded: Bool = false,
+        initialInspectorPresented: Bool = false
     ) {
         self.viewModel = viewModel
         self.themeController = themeController
@@ -34,6 +37,7 @@ struct ConnectView: View {
         self._middleColumnWidth = middleColumnWidth
         self._isRailCollapsed = isRailCollapsed
         self._isDetailStripExpanded = State(initialValue: initialDetailStripExpanded)
+        self._isInspectorPresented = State(initialValue: initialInspectorPresented)
     }
 
     private var palette: FlxCraftPalette {
@@ -57,7 +61,10 @@ struct ConnectView: View {
                     NodeListSectionView(
                         viewModel: viewModel,
                         themeController: themeController,
-                        localeStore: localeStore
+                        localeStore: localeStore,
+                        onOpenInspectorForNode: {
+                            openInspector(availableDetailWidth: geo.size.width)
+                        }
                     )
                     .frame(width: CGFloat(metrics.effectiveMiddleWidth))
                     .frame(maxHeight: .infinity)
@@ -132,7 +139,15 @@ struct ConnectView: View {
         ZStack(alignment: .topTrailing) {
             ScrollView(.vertical, showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 12) {
-                    topNodeControlCard(useCompactTwoRowActions: useCompactTwoRowActions)
+                    ConnectGlobalControlCard(
+                        viewModel: viewModel,
+                        palette: palette,
+                        localeStore: localeStore,
+                        useCompactTwoRowActions: useCompactTwoRowActions
+                    ) { mode in
+                        flashModeFeedback(mode)
+                        Task { await viewModel.setMode(mode) }
+                    }
 
                     ConnectStatusCards(
                         viewModel: viewModel,
@@ -198,136 +213,6 @@ struct ConnectView: View {
         }
     }
 
-    private func topNodeControlCard(useCompactTwoRowActions: Bool) -> some View {
-        let isConnected = viewModel.isProtectedActive
-        let activeNode = viewModel.activeOutboundNode
-        let dotColor = craftConnectionDotColor(
-            phase: viewModel.connectionPhase,
-            isSysProxyEnabled: viewModel.isSysProxyEnabled,
-            palette: palette
-        )
-
-        return VStack(alignment: .leading, spacing: 12) {
-            HStack(alignment: .center, spacing: 8) {
-                Text(currentNodeHeadline)
-                    .font(.system(size: 20, weight: .semibold))
-                    .tracking(-0.35)
-                    .foregroundStyle(palette.textPrimary)
-                    .lineLimit(1)
-
-                CraftStatusDot(color: dotColor, size: 6)
-
-                if let activeNode, !activeNode.isBuiltin {
-                    CraftProtocolBadge(label: activeNode.protocolShortBadge, palette: palette)
-                }
-
-                Spacer(minLength: 8)
-
-                CraftToggleSwitch(
-                    isOn: viewModel.isSysProxyEnabled,
-                    activeColor: palette.accent,
-                    palette: palette,
-                    disabled: viewModel.isTogglingSysProxy || viewModel.connectionPhase == .offline
-                ) { next in
-                    Task { await viewModel.setMasterSwitch(next) }
-                }
-                .help(localeStore.ui("help.master_switch"))
-            }
-
-            HStack(spacing: 8) {
-                if let group = activeNode?.group, !group.isEmpty {
-                    Text(group)
-                    Text("·").foregroundStyle(palette.textTertiary)
-                }
-
-                if let activeNode {
-                    let lat = viewModel.latencyDisplay(for: activeNode)
-                    Text(latencyText(for: lat, localeStore: localeStore))
-                        .font(.system(size: 12, design: .monospaced))
-                        .foregroundStyle(craftLatencyColor(for: lat, palette: palette))
-                        .ltrTechnicalField()
-                    Text("·").foregroundStyle(palette.textTertiary)
-                }
-
-                Text(localeStore.ui("mode.summary.\(currentMode.rawValue)"))
-                    .foregroundStyle(palette.textSecondary)
-
-                Spacer(minLength: 4)
-
-                Text(
-                    "↑ \(TrafficFormatter.formatSpeed(viewModel.trafficStats.upBps))  ↓ \(TrafficFormatter.formatSpeed(viewModel.trafficStats.downBps))"
-                )
-                .font(.system(size: 11.5, design: .monospaced))
-                .foregroundStyle(isConnected ? palette.textSecondary : palette.textTertiary)
-                .ltrTechnicalField()
-                .layoutPriority(1)
-            }
-            .font(.system(size: 12))
-            .foregroundStyle(palette.textSecondary)
-            .lineLimit(1)
-
-            Rectangle()
-                .fill(palette.hairline)
-                .frame(height: 0.5)
-
-            if useCompactTwoRowActions {
-                VStack(alignment: .leading, spacing: 8) {
-                    HStack(spacing: 8) {
-                        actionButtons(activeNode: activeNode)
-                        Spacer(minLength: 0)
-                    }
-                    modeSegmentedControl
-                }
-            } else {
-                HStack(spacing: 8) {
-                    actionButtons(activeNode: activeNode)
-                    Spacer(minLength: 8)
-                    modeSegmentedControl
-                }
-            }
-        }
-        .padding(16)
-        .clipped()
-        .craftElevatedCard(palette: palette, cornerRadius: 12)
-    }
-
-    @ViewBuilder
-    private func actionButtons(activeNode: OutboundNode?) -> some View {
-        CraftBorderedButton(
-            title: localeStore.ui(viewModel.isTestingLatency ? "action.testing" : "action.speed_test"),
-            systemImage: viewModel.isTestingLatency ? "hourglass" : "speedometer",
-            palette: palette,
-            disabled: viewModel.userNodes.isEmpty || viewModel.isTestingLatency
-        ) {
-            Task { await viewModel.testLatency() }
-        }
-        .help(localeStore.ui("help.speed_test"))
-
-        if let activeNode, !activeNode.isBuiltin {
-            CraftBorderedButton(
-                title: localeStore.ui("nodes.ctx_delete"),
-                systemImage: "trash",
-                destructive: true,
-                palette: palette
-            ) {
-                Task { await viewModel.removeNode(name: activeNode.name) }
-            }
-        }
-    }
-
-    private var modeSegmentedControl: some View {
-        CraftSegmentedControl(
-            options: RoutingMode.allCases,
-            selection: currentMode,
-            label: { localeStore.ui("mode.\($0.rawValue)") },
-            helpText: { localeStore.ui("help.mode.\($0.rawValue)") },
-            palette: palette
-        ) { mode in
-            flashModeFeedback(mode)
-            Task { await viewModel.setMode(mode) }
-        }
-    }
-
     private var emptyStageView: some View {
         VStack(spacing: 14) {
             ZStack {
@@ -381,15 +266,5 @@ struct ConnectView: View {
                 modeFeedbackText = nil
             }
         }
-    }
-
-    private var currentNodeHeadline: String {
-        if let selected = viewModel.status?.selectedOutbound, !selected.isEmpty {
-            if selected.lowercased() == "direct" {
-                return localeStore.ui("mode.direct")
-            }
-            return selected
-        }
-        return localeStore.ui("status.disconnected")
     }
 }

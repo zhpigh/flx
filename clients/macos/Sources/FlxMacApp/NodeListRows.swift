@@ -70,6 +70,7 @@ struct MasterNodeRow: View {
     let node: OutboundNode
     let isSelected: Bool
     let isActiveConnected: Bool
+    let overridePolicy: NodeOverridePolicy
     let latencyDisplay: NodeLatencyDisplay
     let palette: FlxCraftPalette
     let localeStore: GlobalLocaleStore
@@ -108,6 +109,22 @@ struct MasterNodeRow: View {
                             .foregroundStyle(palette.textTertiary)
                             .lineLimit(1)
                             .ltrTechnicalField()
+
+                        if overridePolicy != .followGlobal {
+                            Text(
+                                localeStore.ui(
+                                    overridePolicy == .forceGlobal
+                                        ? "inspector.override_badge_global"
+                                        : "inspector.override_badge_rule_only"
+                                )
+                            )
+                            .font(.system(size: 9.5, weight: .medium))
+                            .foregroundStyle(palette.textSecondary)
+                            .padding(.horizontal, 5)
+                            .frame(height: 15)
+                            .background(palette.badgeFill, in: Capsule())
+                            .lineLimit(1)
+                        }
                     }
                 }
 

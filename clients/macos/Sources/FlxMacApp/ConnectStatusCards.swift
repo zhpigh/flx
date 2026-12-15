@@ -92,25 +92,31 @@ struct ConnectStatusCards: View {
 
                 VStack(alignment: .leading, spacing: 10) {
                     // Magpie-inspired live throughput readout + crisp 1.5pt emerald sparkline
-                    HStack(alignment: .firstTextBaseline, spacing: 10) {
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
                         Text(TrafficFormatter.formatSpeed(viewModel.trafficStats.downBps))
-                            .font(.system(size: 20, weight: .semibold, design: .monospaced))
+                            .font(.system(size: 19, weight: .semibold, design: .monospaced))
                             .tracking(-0.4)
                             .foregroundStyle(palette.textPrimary)
+                            .lineLimit(1)
+                            .fixedSize(horizontal: true, vertical: false)
                             .ltrTechnicalField()
 
                         Text("↑ \(TrafficFormatter.formatSpeed(viewModel.trafficStats.upBps))")
                             .font(.system(size: 11.5, weight: .medium, design: .monospaced))
                             .foregroundStyle(isConnected ? palette.statusGreen : palette.textTertiary)
+                            .lineLimit(1)
+                            .fixedSize(horizontal: true, vertical: false)
                             .ltrTechnicalField()
 
-                        Spacer()
+                        Spacer(minLength: 4)
 
                         Text(
                             "↑ \(TrafficFormatter.formatBytes(viewModel.trafficStats.totalUpBytes)) · ↓ \(TrafficFormatter.formatBytes(viewModel.trafficStats.totalDownBytes))"
                         )
-                        .font(.system(size: 11, design: .monospaced))
+                        .font(.system(size: 10.5, design: .monospaced))
                         .foregroundStyle(palette.textTertiary)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.85)
                         .ltrTechnicalField()
                     }
 

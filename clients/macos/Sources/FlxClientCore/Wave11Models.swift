@@ -361,8 +361,9 @@ public enum RuleTargetFormatter {
     ) -> String {
         switch rule.conditionType.lowercased() {
         case "service_pack":
-            if rule.conditionValue.lowercased() == "china_direct" {
-                return localeStore.ui("rules.pack.china_direct")
+            let packKey = "rules.pack.\(rule.conditionValue.lowercased())"
+            if UiCopyCatalog.hasDirectTranslation(key: packKey, locale: "en") {
+                return localeStore.ui(packKey)
             }
             if let pack = servicePacks.first(where: { $0.id.caseInsensitiveCompare(rule.conditionValue) == .orderedSame }) {
                 return pack.displayName

@@ -199,7 +199,10 @@ struct AddRuleServicePackPanel: View {
     }
 
     private func packDisplayTitle(for pack: ServicePackSummary) -> String {
-        pack.id == "china_direct" ? localeStore.ui("rules.pack.china_direct") : pack.displayName
+        let key = "rules.pack.\(pack.id.lowercased())"
+        return UiCopyCatalog.hasDirectTranslation(key: key, locale: "en")
+            ? localeStore.ui(key)
+            : pack.displayName
     }
 
     private func packDescription(for pack: ServicePackSummary) -> String {

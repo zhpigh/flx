@@ -55,7 +55,14 @@ fi
 echo ""
 echo "=== [2/7] Build Native SwiftUI FlxMacApp Lean Release Binary (swift build -j 2 -c release -Osize -dead_strip) ==="
 swift --version
-SWIFT_RELEASE_FLAGS=(-Xswiftc -Osize -Xlinker -dead_strip)
+SWIFT_RELEASE_FLAGS=(
+    -Xswiftc -Osize
+    -Xswiftc -cross-module-optimization
+    -Xswiftc -Xfrontend -Xswiftc -internalize-at-link
+    -Xswiftc -Xfrontend -Xswiftc -disable-reflection-names
+    -Xlinker -dead_strip
+    -Xlinker -exported_symbol -Xlinker _main
+)
 (
     cd "$MACOS_DIR"
     swift build -j 2 -c release "${SWIFT_RELEASE_FLAGS[@]}"
@@ -80,9 +87,19 @@ cp "$FLXCTL_BIN" "$APP_BUNDLE/Contents/Helpers/flxctl"
 chmod 755 "$APP_BUNDLE/Contents/MacOS/FlxMacApp" "$APP_BUNDLE/Contents/Helpers/flxctl"
 strip "$APP_BUNDLE/Contents/MacOS/FlxMacApp"
 
-# Bundle 200-locale manifest and all 26 Tier-1/2 JSON language packs
-cp "$REPO_ROOT/locales/manifest.json" "$APP_BUNDLE/Contents/Resources/locales/"
-cp "$REPO_ROOT/locales/"*.json "$APP_BUNDLE/Contents/Resources/locales/"
+# Bundle 200-locale manifest and all 26 Tier-1/2 JSON language packs (compact JSON inside app bundle)
+python3 - "$REPO_ROOT/locales" "$APP_BUNDLE/Contents/Resources/locales" <<'PY'
+import json
+import sys
+from pathlib import Path
+
+src_dir = Path(sys.argv[1])
+dst_dir = Path(sys.argv[2])
+for src in sorted(src_dir.glob("*.json")):
+    obj = json.loads(src.read_text(encoding="utf-8"))
+    compact = json.dumps(obj, ensure_ascii=False, separators=(",", ":"))
+    (dst_dir / src.name).write_text(compact, encoding="utf-8")
+PY
 
 # Generate bespoke macOS squircle AppIcon.icns (< 60 KB) via native Swift/CoreGraphics (0 external deps)
 APP_ICON_OUT="$APP_BUNDLE/Contents/Resources/AppIcon.icns"
@@ -368,7 +385,7 @@ echo "=== [5/7] Swift XCTest + Real Swift <-> Rust Wave 8B/9 Cross-Process UDS E
 
 echo ""
 if [[ "$RENDER_EVIDENCE" -eq 1 ]]; then
-    echo "=== [6/7] Render & Compress 6 Native 2x Retina Screenshots ==="
+    echo "=== [6/7] Render & Compress 9 Native 2x Retina Screenshots ==="
     mkdir -p "$EVIDENCE_DIR"
     FLX_LOCALES_DIR="$APP_BUNDLE/Contents/Resources/locales" \
         "$APP_BUNDLE/Contents/MacOS/FlxMacApp" --render-evidence "$EVIDENCE_DIR"
@@ -382,12 +399,15 @@ from pathlib import Path
 evidence_dir = Path(sys.argv[1])
 max_total = int(sys.argv[2])
 expected = [
+    "00-macos-light-home.png",
     "01-macos-light-connect.png",
     "02-macos-dark-connect.png",
     "03-macos-ai-governance.png",
     "04-macos-devices-pair.png",
     "05-macos-settings.png",
     "06-macos-menubar-popover.png",
+    "07-macos-rules.png",
+    "08-macos-logs.png",
 ]
 
 def optimize_png_zlib(path: Path) -> None:
@@ -433,7 +453,7 @@ for name in expected:
     total += size
     print(f"  {name}: {w}x{h} px, {size:,} bytes ({size / 1024:.1f} KB)")
 
-print(f"Total 6x 2x-Retina screenshots: {total:,} bytes ({total / 1024:.1f} KB) — limit: {max_total // 1024} KB")
+print(f"Total {len(expected)}x 2x-Retina screenshots: {total:,} bytes ({total / 1024:.1f} KB) — limit: {max_total // 1024} KB")
 if total >= max_total:
     print(f"FAIL: Total evidence size {total} bytes exceeds {max_total} byte limit!", file=sys.stderr)
     sys.exit(1)
