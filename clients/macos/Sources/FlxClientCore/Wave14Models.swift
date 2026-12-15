@@ -105,6 +105,90 @@ public struct SubscriptionMetaView: Codable, Equatable, Sendable, Identifiable {
         self.lastUpdatedUnixSecs = lastUpdatedUnixSecs
         self.autoRefreshSecs = autoRefreshSecs
     }
+
+    /// Total consumed bytes (`upload + download`) if reported by `Subscription-Userinfo`.
+    public var usedBytes: UInt64? {
+        if uploadBytes == nil && downloadBytes == nil { return nil }
+        let (sum, overflow) = (uploadBytes ?? 0).addingReportingOverflow(downloadBytes ?? 0)
+        return overflow ? UInt64.max : sum
+    }
+
+    /// Normalized 0.0...1.0 traffic usage ratio when both used and total bytes are available.
+    public var usageRatio: Double? {
+        guard let used = usedBytes, let total = totalBytes, total > 0 else { return nil }
+        return min(1.0, max(0.0, Double(used) / Double(total)))
+    }
+
+    /// Concise monospaced traffic quota string, e.g. `"26.59 GB / 200.00 GB"`.
+    public var formattedQuota: String? {
+        guard let total = totalBytes, total > 0 else { return nil }
+        let used = usedBytes ?? 0
+        return "\(TrafficFormatter.formatBytes(used)) / \(TrafficFormatter.formatBytes(total))"
+    }
+
+    /// Concise `YYYY-MM-DD` expiry date string when `expireUnixSecs` is valid (> 0).
+    public var formattedExpiryDate: String? {
+        guard let exp = expireUnixSecs, exp > 0 else { return nil }
+        let date = Date(timeIntervalSince1970: TimeInterval(exp))
+        let comps = Calendar.current.dateComponents([.year, .month, .day], from: date)
+        guard let y = comps.year, let m = comps.month, let d = comps.day else { return nil }
+        return String(format: "%04d-%02d-%02d", y, m, d)
+    }
+}
+
+/// Decoded facts from `sub.remove` matching `crates/flx-daemon/src/handlers_sub_remove.rs`.
+public struct SubRemoveResult: Codable, Equatable, Sendable {
+    public let group: String
+    public let removeNodes: Bool
+    public let removedSubscription: Bool
+    public let removedNodesCount: Int
+    public let remainingNodesCount: Int
+    public let selectedOutbound: String
+    public let switchedOutbound: Bool
+    public let stateVersion: UInt64
+
+    enum CodingKeys: String, CodingKey {
+        case group
+        case removeNodes = "remove_nodes"
+        case removedSubscription = "removed_subscription"
+        case removedNodesCount = "removed_nodes_count"
+        case remainingNodesCount = "remaining_nodes_count"
+        case selectedOutbound = "selected_outbound"
+        case switchedOutbound = "switched_outbound"
+        case stateVersion = "state_version"
+    }
+}
+
+/// Visual tone for a page-scoped transient Toast notification.
+public enum ToastTone: String, Equatable, Sendable {
+    case info
+    case success
+    case warning
+    case error
+}
+
+/// Page-scoped transient Toast notification that clears on primary navigation switch
+/// and auto-dismisses after 5 seconds while recording history into runtime logs.
+public struct PageToast: Equatable, Sendable, Identifiable {
+    public let id: UUID
+    public let page: AppPage
+    public let message: String
+    public let tone: ToastTone
+    public let createdAt: Date
+
+    public init(
+        id: UUID = UUID(),
+        page: AppPage,
+        message: String,
+        tone: ToastTone,
+        createdAt: Date = Date()
+    ) {
+        self.id = id
+        self.page = page
+        self.message = message
+        self.tone = tone
+        self.createdAt = createdAt
+    }
 }
 
 /// Decoded facts from `sub.list`.

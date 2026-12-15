@@ -11,7 +11,7 @@ public extension FlxRpcTransport {
 
     func refreshSubscription(
         group: String,
-        timeoutSecs: UInt64 = 15,
+        timeoutSecs: UInt64 = 20,
         actorKind: String = "human",
         actorId: String = "macos",
         trust: String = "trusted_user",
@@ -22,6 +22,29 @@ public extension FlxRpcTransport {
             params: .object([
                 "group": .string(group),
                 "timeout_secs": .int(Int64(timeoutSecs)),
+                "actor_kind": .string(actorKind),
+                "actor_id": .string(actorId),
+                "trust": .string(trust)
+            ]),
+            locale: locale
+        )
+    }
+
+    func removeSubscription(
+        group: String,
+        removeNodes: Bool = true,
+        reason: String = "sub.remove",
+        actorKind: String = "human",
+        actorId: String = "macos",
+        trust: String = "trusted_user",
+        locale: String? = nil
+    ) async -> ResponseEnvelope {
+        await call(
+            method: "sub.remove",
+            params: .object([
+                "group": .string(group),
+                "remove_nodes": .bool(removeNodes),
+                "reason": .string(reason),
                 "actor_kind": .string(actorKind),
                 "actor_id": .string(actorId),
                 "trust": .string(trust)

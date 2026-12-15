@@ -64,6 +64,7 @@ function startTestServer() {
       { name: 'sg-edge-01', protocol: 'vless', server: 'sg.flx.example', port: 443, transport_options: { rtt_ms: '49' } },
       { name: 'de-fra-01', protocol: 'wireguard', server: 'de.flx.example', port: 51820, transport_options: { rtt_ms: '146' } }
     ],
+    subscriptions: [],
     leases: [
       {
         lease_id: 'lease-101',
@@ -748,6 +749,29 @@ function startTestServer() {
           loc === 'zh-Hans' ? '已刷新连接池与 DNS 缓存。' : 'Refreshed connection pool and DNS cache.'
         );
       }
+    } else if (m === 'sub.list') {
+      result = makeEnv(loc, true, 'OK', 'sub.list', { state_version: daemonState.state_version, count: daemonState.subscriptions.length, subscriptions: daemonState.subscriptions.slice() }, 'status.connected', {}, 'ok');
+    } else if (m === 'sub.fetch') {
+      const url = String(p.url || '').trim();
+      if (!/^https?:\/\/[^/\s]+/i.test(url)) {
+        result = makeEnv(loc, false, 'INVALID_ARGUMENT', 'sub.fetch', {}, 'err.invalid_argument', { field: 'url' }, 'Invalid URL');
+      } else {
+        let host = 'sub.example.com';
+        try { host = new URL(url).hostname; } catch {}
+        const group = String(p.group || host);
+        const subMeta = { group, url_host: host, node_count: 1, last_updated_unix_secs: Math.floor(Date.now() / 1000), auto_refresh_secs: 86400 };
+        daemonState.subscriptions = daemonState.subscriptions.filter((s) => s.group !== group);
+        daemonState.subscriptions.push(subMeta);
+        daemonState.state_version += 1;
+        result = makeEnv(loc, true, 'OK', 'sub.fetch', { group, imported_count: 1, skipped_count: 0, total_nodes: daemonState.nodes.length, warnings: [], subscription: subMeta, state_version: daemonState.state_version }, 'audit.node_imported', { count: '1' }, 'Imported 1 node.');
+      }
+    } else if (m === 'sub.remove') {
+      const group = String(p.group === undefined || p.group === null ? '' : p.group).trim();
+      const removeNodes = p.remove_nodes !== false;
+      const hadSub = Boolean(group) && daemonState.subscriptions.some((s) => s.group === group);
+      if (hadSub) daemonState.subscriptions = daemonState.subscriptions.filter((s) => s.group !== group);
+      daemonState.state_version += 1;
+      result = makeEnv(loc, true, 'OK', 'sub.remove', { group, remove_nodes: removeNodes, removed_subscription: hadSub, removed_nodes_count: hadSub ? 1 : 0, remaining_nodes_count: daemonState.nodes.length, selected_outbound: daemonState.selected_outbound, switched_outbound: false, state_version: daemonState.state_version }, 'audit.sub_removed', { group: group || 'ungrouped', count: hadSub ? '1' : '0' }, `Removed ${group || 'ungrouped'}`);
     } else if (m === 'preferences.set') {
       if (p.theme) daemonState.theme = p.theme;
       if (p.locale) daemonState.locale = p.locale;
@@ -915,14 +939,26 @@ function runGate2Static() {
     }
   }
 
+  const brandRe = /\b(clash|shadowrocket|surge|sing-box|singbox|v2ray)\b/i;
+  const brandViolations = [];
+  for (const file of [path.join(EXT_DIR, 'src/i18n.js'), path.join(EXT_DIR, 'popup/popup.html')]) {
+    const lines = fs.readFileSync(file, 'utf8').split('\n');
+    for (let i = 0; i < lines.length; i += 1) {
+      if (brandRe.test(lines[i])) {
+        brandViolations.push({ file: path.relative(EXT_DIR, file), line: i + 1, snippet: lines[i].trim() });
+      }
+    }
+  }
+
   return {
-    passed: emojiViolations.length === 0 && jsViolations.length === 0 && cssViolations.length === 0,
+    passed: emojiViolations.length === 0 && jsViolations.length === 0 && cssViolations.length === 0 && brandViolations.length === 0,
     filesScanned: allFiles.length,
     jsFilesScanned: jsFiles.length,
     cssFilesScanned: cssFiles.length,
     emojiViolations,
     jsViolations,
-    cssViolations
+    cssViolations,
+    brandViolations
   };
 }
 
@@ -1028,6 +1064,17 @@ async function runGate3UnitTests(rpcUrl) {
   const meshPeersEnv = await goodClient.listMeshPeers('en');
   assert.equal(meshPeersEnv.ok, true);
   assert.equal(meshPeersEnv.facts.peers.length, 2);
+
+  /* Wave 15B RPC Contracts: http:// sub.fetch, sub.list & sub.remove */
+  const subFetchEnv = await goodClient.fetchSubscription('http://sub.flx.example/feed', 'sub.flx.example', 'en');
+  assert.equal(subFetchEnv.ok, true);
+  assert.equal(subFetchEnv.facts.group, 'sub.flx.example');
+  const subListEnv = await goodClient.listSubscriptions('en');
+  assert.equal(subListEnv.ok, true);
+  assert.equal(subListEnv.facts.count, 1);
+  const subRemoveEnv = await goodClient.removeSubscription('sub.flx.example', true, 'en');
+  assert.equal(subRemoveEnv.ok, true);
+  assert.equal(subRemoveEnv.facts.removed_subscription, true);
 
   /* Wave 8B RPC Contracts bound 1:1 against repo-root contracts/rpc-contract-vectors.json */
   const liqStatus = await goodClient.getLiquidStatus('en');

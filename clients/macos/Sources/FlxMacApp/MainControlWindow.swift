@@ -65,11 +65,29 @@ struct MainControlWindow: View {
             detailContent
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background(palette.stage)
+                .overlay(alignment: .top) {
+                    if let toast = viewModel.visibleToastForCurrentPage {
+                        PageToastBannerView(toast: toast, palette: palette) {
+                            viewModel.dismissToast()
+                        }
+                        .padding(.top, 12)
+                        .padding(.horizontal, 20)
+                        .transition(.move(edge: .top).combined(with: .opacity))
+                    }
+                }
+                .animation(.easeInOut(duration: 0.18), value: viewModel.visibleToastForCurrentPage?.id)
         }
         .ignoresSafeArea(.container, edges: .top)
         .frame(minWidth: 780, minHeight: 520)
         .sheet(isPresented: $viewModel.isAddSheetPresented) {
             AddNodeSheetView(
+                viewModel: viewModel,
+                themeController: themeController,
+                localeStore: localeStore
+            )
+        }
+        .sheet(isPresented: $viewModel.isSubManagerSheetPresented) {
+            SubscriptionManagerSheetView(
                 viewModel: viewModel,
                 themeController: themeController,
                 localeStore: localeStore
@@ -107,11 +125,9 @@ struct MainControlWindow: View {
         }
     }
 
-    // MARK: - Collapsible Left Rail (56pt collapsed / 144pt expanded)
-
+    // MARK: - Collapsible Left Rail
     private var leftSlimRail: some View {
         VStack(alignment: isRailCollapsed ? .center : .leading, spacing: 0) {
-            // Top bar aligned with native macOS traffic lights: collapse/expand toggle (mgo style)
             HStack(spacing: 6) {
                 if !isRailCollapsed {
                     FlxBrandMark(size: 18)
@@ -121,17 +137,12 @@ struct MainControlWindow: View {
                         .foregroundStyle(palette.textPrimary)
                     Spacer(minLength: 0)
                 }
-
                 Button {
-                    withAnimation(.easeInOut(duration: 0.16)) {
-                        isRailCollapsed.toggle()
-                    }
+                    withAnimation(.easeInOut(duration: 0.16)) { isRailCollapsed.toggle() }
                 } label: {
                     Image(systemName: "sidebar.left")
                         .font(.system(size: 13, weight: .regular))
-                        .foregroundStyle(
-                            hoveredItem == "rail_toggle" ? palette.textPrimary : palette.textSecondary
-                        )
+                        .foregroundStyle(hoveredItem == "rail_toggle" ? palette.textPrimary : palette.textSecondary)
                         .frame(width: 26, height: 26)
                         .background(
                             hoveredItem == "rail_toggle" ? palette.rowHoverFill : .clear,
@@ -310,11 +321,7 @@ struct MainControlWindow: View {
     private var detailContent: some View {
         switch viewModel.activePage {
         case .home:
-            HomeOverviewView(
-                viewModel: viewModel,
-                themeController: themeController,
-                localeStore: localeStore
-            )
+            HomeOverviewView(viewModel: viewModel, themeController: themeController, localeStore: localeStore)
         case .connect:
             ConnectView(
                 viewModel: viewModel,
@@ -326,36 +333,15 @@ struct MainControlWindow: View {
                 initialInspectorPresented: initialInspectorPresented
             )
         case .rules:
-            RulesPageView(
-                viewModel: viewModel,
-                themeController: themeController,
-                localeStore: localeStore
-            )
+            RulesPageView(viewModel: viewModel, themeController: themeController, localeStore: localeStore)
         case .devices:
-            DevicesView(
-                viewModel: viewModel,
-                themeController: themeController,
-                localeStore: localeStore,
-                middleColumnWidth: $middleColumnWidth
-            )
+            DevicesView(viewModel: viewModel, themeController: themeController, localeStore: localeStore, middleColumnWidth: $middleColumnWidth)
         case .ai:
-            AiGovernanceView(
-                viewModel: viewModel,
-                themeController: themeController,
-                localeStore: localeStore
-            )
+            AiGovernanceView(viewModel: viewModel, themeController: themeController, localeStore: localeStore)
         case .logs:
-            LogsView(
-                viewModel: viewModel,
-                themeController: themeController,
-                localeStore: localeStore
-            )
+            LogsView(viewModel: viewModel, themeController: themeController, localeStore: localeStore)
         case .settings:
-            SettingsView(
-                viewModel: viewModel,
-                themeController: themeController,
-                localeStore: localeStore
-            )
+            SettingsView(viewModel: viewModel, themeController: themeController, localeStore: localeStore)
         }
     }
 

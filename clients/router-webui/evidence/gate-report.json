@@ -4,22 +4,22 @@
   "gates": {
     "g1": {
       "passed": true,
-      "totalRawBytes": 164261,
-      "totalRawKb": 160.41,
-      "totalGzipBytes": 42136,
-      "totalGzipKb": 41.15,
+      "totalRawBytes": 175844,
+      "totalRawKb": 171.72,
+      "totalGzipBytes": 45310,
+      "totalGzipKb": 44.25,
       "limitRawKb": 200,
       "limitGzipKb": 55,
       "breakdown": [
         {
           "file": "app.js",
-          "rawBytes": 90486,
-          "gzipBytes": 19391
+          "rawBytes": 98465,
+          "gzipBytes": 21158
         },
         {
           "file": "i18n.js",
-          "rawBytes": 31671,
-          "gzipBytes": 12684
+          "rawBytes": 35173,
+          "gzipBytes": 14079
         },
         {
           "file": "index.html",
@@ -33,8 +33,8 @@
         },
         {
           "file": "rpc.js",
-          "rawBytes": 4540,
-          "gzipBytes": 1525
+          "rawBytes": 4642,
+          "gzipBytes": 1537
         },
         {
           "file": "styles.css",
@@ -49,7 +49,8 @@
       "emojiViolations": [],
       "jsViolations": [],
       "cssViolations": [],
-      "cdnViolations": []
+      "cdnViolations": [],
+      "brandViolations": []
     },
     "g3": {
       "passed": true,
@@ -91,16 +92,16 @@
     },
     "g7": {
       "passed": true,
-      "totalBytes": 417061,
-      "totalKb": 407.3,
+      "totalBytes": 416760,
+      "totalKb": 407,
       "screenshots": [
         {
           "file": "01-router-800-dark-de.png",
-          "bytes": 62474
+          "bytes": 62338
         },
         {
           "file": "02-router-800-light-zh-empty-lease.png",
-          "bytes": 61925
+          "bytes": 61774
         },
         {
           "file": "03-router-1280-dark-en-diagnostics.png",
@@ -116,7 +117,7 @@
         },
         {
           "file": "06-router-800-dark-mesh.png",
-          "bytes": 72470
+          "bytes": 72456
         }
       ]
     }

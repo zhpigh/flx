@@ -68,7 +68,7 @@ struct WindowZeroFoucHelper: NSViewRepresentable {
             window?.appearance = targetAppearance
             window?.titlebarAppearsTransparent = true
             window?.titleVisibility = .hidden
-            window?.isMovableByWindowBackground = true
+            window?.isMovableByWindowBackground = false
             window?.backgroundColor = palette.stageNSColor
         }
 

@@ -13,7 +13,8 @@
       "cssFilesScanned": 1,
       "emojiViolations": [],
       "jsViolations": [],
-      "cssViolations": []
+      "cssViolations": [],
+      "brandViolations": []
     },
     "g3": {
       "passed": true,

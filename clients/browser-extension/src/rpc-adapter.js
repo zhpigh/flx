@@ -256,16 +256,17 @@
       });
     }
 
-    function sendLoopbackHttp(payload) {
+    function sendLoopbackHttp(payload, methodTimeoutMs) {
       if (!config.fetchImpl) {
         return Promise.reject(new Error('fetch unavailable'));
       }
+      var effectiveTimeout = typeof methodTimeoutMs === 'number' ? methodTimeoutMs : config.timeoutMs;
       var controller = typeof AbortController === 'function' ? new AbortController() : null;
       var timer = null;
       if (controller) {
         timer = setTimeout(function () {
           try { controller.abort(); } catch (e) {}
-        }, config.timeoutMs);
+        }, effectiveTimeout);
       }
       var headers = { 'Content-Type': 'application/json' };
       if (config.token) {
@@ -309,13 +310,15 @@
         payload.token = config.token;
       }
 
+      var longRunning = method === 'sub.fetch' || method === 'sub.refresh' || method === 'heal.run' || method === 'nodes.test_latency';
+      var reqTimeoutMs = longRunning ? Math.max(config.timeoutMs, 30000) : config.timeoutMs;
       var attempt;
       if (config.transport === 'native') {
         attempt = sendNative(payload);
       } else if (config.transport === 'http') {
-        attempt = sendLoopbackHttp(payload);
+        attempt = sendLoopbackHttp(payload, reqTimeoutMs);
       } else {
-        attempt = sendLoopbackHttp(payload).catch(function () {
+        attempt = sendLoopbackHttp(payload, reqTimeoutMs).catch(function () {
           return sendNative(payload);
         });
       }
@@ -532,6 +535,40 @@
       }, locale);
     }
 
+    function listSubscriptions(locale) {
+      return call('sub.list', {}, locale);
+    }
+
+    function fetchSubscription(url, group, locale) {
+      var p = {
+        url: String(url || '').trim(),
+        actor_kind: 'human',
+        actor_id: 'browser-ext',
+        trust: 'trusted_user'
+      };
+      if (group) p.group = String(group).trim();
+      return call('sub.fetch', p, locale);
+    }
+
+    function refreshSubscription(group, locale) {
+      return call('sub.refresh', {
+        group: String(group || '').trim(),
+        actor_kind: 'human',
+        actor_id: 'browser-ext',
+        trust: 'trusted_user'
+      }, locale);
+    }
+
+    function removeSubscription(group, removeNodes, locale) {
+      return call('sub.remove', {
+        group: String(group === undefined || group === null ? '' : group).trim(),
+        remove_nodes: removeNodes !== false,
+        actor_kind: 'human',
+        actor_id: 'browser-ext',
+        trust: 'trusted_user'
+      }, locale);
+    }
+
     return {
       configure: configure,
       call: call,
@@ -559,6 +596,10 @@
       setDomainRule: setDomainRule,
       testRule: testRule,
       recoverNetwork: recoverNetwork,
+      listSubscriptions: listSubscriptions,
+      fetchSubscription: fetchSubscription,
+      refreshSubscription: refreshSubscription,
+      removeSubscription: removeSubscription,
       getMode: function () { return mode; },
       getLastStateVersion: function () { return lastStateVersion; },
       getConfig: function () {

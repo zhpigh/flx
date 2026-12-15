@@ -167,7 +167,14 @@
       'siteRule.testBtn': '测命中',
       'siteRule.matched': '当前命中',
       'siteRule.resolved': '实际出口',
-      'siteRule.failClosed': '该地区暂无可用节点'
+      'siteRule.failClosed': '该地区暂无可用节点',
+      'nodes.infoBadge': '信息',
+      'audit.sub_removed': '已删除订阅 {group}，同步清理 {count} 个节点',
+      'err.sub_dns_failed': '无法解析订阅域名 {host}',
+      'err.sub_fetch_timeout': '拉取订阅 {host} 超时',
+      'err.sub_http_error': '订阅服务器 {host} 返回 HTTP {status}',
+      'err.sub_ssrf_blocked': '出于安全防护已拦截订阅地址 {host}',
+      'err.sub_fetch_failed': '从 {host} 拉取订阅失败'
     },
     'en': {
       'status.connected': 'Protected',
@@ -286,7 +293,14 @@
       'siteRule.testBtn': 'Test Match',
       'siteRule.matched': 'Matched',
       'siteRule.resolved': 'Resolved Exit',
-      'siteRule.failClosed': 'No node in region'
+      'siteRule.failClosed': 'No node in region',
+      'nodes.infoBadge': 'Info',
+      'audit.sub_removed': 'Removed subscription {group} ({count} nodes removed)',
+      'err.sub_dns_failed': 'Unable to resolve subscription host {host}',
+      'err.sub_fetch_timeout': 'Timed out fetching subscription from {host}',
+      'err.sub_http_error': 'Subscription server {host} returned HTTP {status}',
+      'err.sub_ssrf_blocked': 'Blocked subscription host {host} (private or reserved address)',
+      'err.sub_fetch_failed': 'Failed to fetch subscription from {host}'
     },
     'ja': {
       'status.connected': '保護中',
@@ -405,7 +419,14 @@
       'siteRule.testBtn': '一致テスト',
       'siteRule.matched': '一致ルール',
       'siteRule.resolved': '出口ノード',
-      'siteRule.failClosed': '対象地域にノードなし'
+      'siteRule.failClosed': '対象地域にノードなし',
+      'nodes.infoBadge': '情報',
+      'audit.sub_removed': '購読 {group} を削除しました（{count} 件削除）',
+      'err.sub_dns_failed': '購読ホスト {host} の名前解決に失敗しました',
+      'err.sub_fetch_timeout': '{host} からの購読取得がタイムアウトしました',
+      'err.sub_http_error': '購読サーバー {host} が HTTP {status} を返しました',
+      'err.sub_ssrf_blocked': '安全保護により {host} をブロックしました',
+      'err.sub_fetch_failed': '{host} からの購読取得に失敗しました'
     },
     'de': {
       'status.connected': 'Gesch\u00fctzt',
@@ -524,7 +545,14 @@
       'siteRule.testBtn': 'Pr\u00fcfen',
       'siteRule.matched': 'Treffer',
       'siteRule.resolved': 'Ausgang',
-      'siteRule.failClosed': 'Kein Knoten in Region'
+      'siteRule.failClosed': 'Kein Knoten in Region',
+      'nodes.infoBadge': 'Info',
+      'audit.sub_removed': 'Abonnement {group} entfernt ({count} Knoten geloescht)',
+      'err.sub_dns_failed': 'Host {host} konnte nicht aufgeloest werden',
+      'err.sub_fetch_timeout': 'Zeitueberschreitung beim Laden von {host}',
+      'err.sub_http_error': 'Server {host} antwortete mit HTTP {status}',
+      'err.sub_ssrf_blocked': 'Host {host} wurde blockiert',
+      'err.sub_fetch_failed': 'Laden von {host} fehlgeschlagen'
     },
     'ar': {
       'status.connected': '\u0645\u062d\u0645\u064a',
@@ -643,7 +671,14 @@
       'siteRule.testBtn': '\u0627\u062e\u062a\u0628\u0627\u0631',
       'siteRule.matched': '\u0627\u0644\u0645\u0637\u0627\u0628\u0642\u0629',
       'siteRule.resolved': '\u0627\u0644\u0645\u062e\u0631\u062c',
-      'siteRule.failClosed': '\u0644\u0627 \u062a\u0648\u062c\u062f \u0639\u0642\u062f\u0629 \u0645\u062a\u0627\u062d\u0629'
+      'siteRule.failClosed': '\u0644\u0627 \u062a\u0648\u062c\u062f \u0639\u0642\u062f\u0629 \u0645\u062a\u0627\u062d\u0629',
+      'nodes.infoBadge': '\u0645\u0639\u0644\u0648\u0645\u0629',
+      'audit.sub_removed': '\u062a\u0645 \u062d\u0630\u0641 \u0627\u0644\u0627\u0634\u062a\u0631\u0627\u0643 {group} ({count} \u0639\u0642\u062f\u0629)',
+      'err.sub_dns_failed': '\u062a\u0639\u0630\u0631 \u062a\u062d\u0644\u064a\u0644 \u0646\u0637\u0627\u0642 \u0627\u0644\u0627\u0634\u062a\u0631\u0627\u0643 {host}',
+      'err.sub_fetch_timeout': '\u0627\u0646\u062a\u0647\u062a \u0645\u0647\u0644\u0629 \u062c\u0644\u0628 \u0627\u0644\u0627\u0634\u062a\u0631\u0627\u0643 \u0645\u0646 {host}',
+      'err.sub_http_error': '\u0623\u0639\u0627\u062f \u062e\u0627\u062f\u0645 \u0627\u0644\u0627\u0634\u062a\u0631\u0627\u0643 {host} \u062e\u0637\u0623 HTTP {status}',
+      'err.sub_ssrf_blocked': '\u062a\u0645 \u062d\u0638\u0631 \u0627\u0644\u0645\u0636\u064a\u0641 {host} \u0644\u0623\u0633\u0628\u0627\u0628 \u0623\u0645\u0646\u064a\u0629',
+      'err.sub_fetch_failed': '\u0641\u0634\u0644 \u062c\u0644\u0628 \u0627\u0644\u0627\u0634\u062a\u0631\u0627\u0643 \u0645\u0646 {host}'
     }
   };
 

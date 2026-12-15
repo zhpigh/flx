@@ -64,6 +64,7 @@ function startTestServer() {
       { name: 'us-sanjose-01', protocol: 'hysteria2', server: 'us.flx.example', port: 443, transport_options: { rtt_ms: '112' } },
       { name: 'de-fra-01', protocol: 'wireguard', server: 'de.flx.example', port: 51820, transport_options: { rtt_ms: '146' } }
     ],
+    subscriptions: [],
     leases: [
       {
         lease_id: 'lease-201',
@@ -843,6 +844,45 @@ function startTestServer() {
           loc === 'zh-Hans' ? '已刷新连接池与 DNS 缓存。' : 'Refreshed connection pool and DNS cache.'
         );
       }
+    } else if (m === 'sub.list') {
+      result = makeEnv(loc, true, 'OK', 'sub.list', { state_version: daemonState.state_version, count: daemonState.subscriptions.length, subscriptions: daemonState.subscriptions.slice() }, 'status.connected', {}, 'ok');
+    } else if (m === 'sub.fetch') {
+      const url = String(p.url || '').trim();
+      if (!/^https?:\/\/[^/\s]+/i.test(url)) {
+        result = makeEnv(loc, false, 'INVALID_ARGUMENT', 'sub.fetch', {}, 'err.invalid_argument', { field: 'url' }, 'Invalid URL');
+      } else {
+        let host = 'sub.example.com';
+        try { host = new URL(url).hostname; } catch {}
+        const group = String(p.group || host);
+        const subMeta = { group, url_host: host, node_count: 1, upload_bytes: 1024 * 1024 * 1024, download_bytes: 4 * 1024 * 1024 * 1024, total_bytes: 100 * 1024 * 1024 * 1024, expire_unix_secs: 1799884800, last_updated_unix_secs: Math.floor(Date.now() / 1000), auto_refresh_secs: 86400 };
+        daemonState.subscriptions = daemonState.subscriptions.filter((s) => s.group !== group);
+        daemonState.subscriptions.push(subMeta);
+        daemonState.nodes.push({ name: 'sg-sub-01', protocol: 'vless', server: 'sg-sub.flx.example', port: 443, group, is_info_node: false, transport_options: { rtt_ms: '34' } });
+        daemonState.state_version += 1;
+        result = makeEnv(loc, true, 'OK', 'sub.fetch', { group, imported_count: 1, skipped_count: 0, total_nodes: daemonState.nodes.length, warnings: [], subscription: subMeta, state_version: daemonState.state_version }, 'audit.node_imported', { count: '1' }, loc === 'zh-Hans' ? '已导入 1 个节点。' : 'Imported 1 node.');
+      }
+    } else if (m === 'sub.refresh') {
+      const group = String(p.group || '').trim();
+      const sub = daemonState.subscriptions.find((s) => s.group === group);
+      if (!sub) {
+        result = makeEnv(loc, false, 'NOT_FOUND', 'sub.refresh', {}, 'err.not_found', { resource: group }, 'Not found');
+      } else {
+        daemonState.state_version += 1;
+        result = makeEnv(loc, true, 'OK', 'sub.refresh', { group, imported_count: sub.node_count, removed_count: 0, skipped_count: 0, total_nodes: daemonState.nodes.length, warnings: [], subscription: sub, state_version: daemonState.state_version }, 'audit.node_imported', { count: String(sub.node_count) }, 'Refreshed');
+      }
+    } else if (m === 'sub.remove') {
+      const group = String(p.group === undefined || p.group === null ? '' : p.group).trim();
+      const removeNodes = p.remove_nodes !== false;
+      const hadSub = Boolean(group) && daemonState.subscriptions.some((s) => s.group === group);
+      if (hadSub) daemonState.subscriptions = daemonState.subscriptions.filter((s) => s.group !== group);
+      let removedCount = 0;
+      if (removeNodes) {
+        const before = daemonState.nodes.length;
+        daemonState.nodes = daemonState.nodes.filter((n) => n.name === 'direct' || n.name === 'reject' || String(n.group || '') !== group);
+        removedCount = before - daemonState.nodes.length;
+      }
+      daemonState.state_version += 1;
+      result = makeEnv(loc, true, 'OK', 'sub.remove', { group, remove_nodes: removeNodes, removed_subscription: hadSub, removed_nodes_count: removedCount, remaining_nodes_count: daemonState.nodes.length, selected_outbound: daemonState.selected_outbound, switched_outbound: false, state_version: daemonState.state_version }, 'audit.sub_removed', { group: group || 'ungrouped', count: String(removedCount) }, `Removed ${group || 'ungrouped'}`);
     } else if (m === 'preferences.set') {
       if (p.theme) daemonState.theme = p.theme;
       if (p.locale) daemonState.locale = p.locale;
@@ -999,13 +1039,25 @@ function runGate2Static() {
     }
   }
 
+  const brandRe = /\b(clash|shadowrocket|surge|sing-box|singbox|v2ray)\b/i;
+  const brandViolations = [];
+  for (const file of [path.join(PUBLIC_DIR, 'i18n.js'), path.join(PUBLIC_DIR, 'index.html')]) {
+    const lines = fs.readFileSync(file, 'utf8').split('\n');
+    for (let i = 0; i < lines.length; i += 1) {
+      if (brandRe.test(lines[i])) {
+        brandViolations.push({ file: path.relative(WEBUI_DIR, file), line: i + 1, snippet: lines[i].trim() });
+      }
+    }
+  }
+
   return {
-    passed: emojiViolations.length === 0 && jsViolations.length === 0 && cssViolations.length === 0 && cdnViolations.length === 0,
+    passed: emojiViolations.length === 0 && jsViolations.length === 0 && cssViolations.length === 0 && cdnViolations.length === 0 && brandViolations.length === 0,
     filesScanned: allFiles.length,
     emojiViolations,
     jsViolations,
     cssViolations,
-    cdnViolations
+    cdnViolations,
+    brandViolations
   };
 }
 
@@ -1431,11 +1483,15 @@ async function main() {
         && !routerDismissDump.includes('flx://pair?')
         && !routerDismissDump.includes('token=');
 
-      /* Universal Format Import + Legacy Weak Crypto Amber Warning */
+      /* Universal Format Import + Legacy Weak Crypto Amber Warning + Wave 15B http:// sub.fetch & sub.remove */
       window.__FLX_ROUTER_TEST_API__.setTab('nodes');
       document.querySelector('[data-action="toggle-import"]').click();
       const legacyImportEnv = await window.__FLX_ROUTER_TEST_API__.importNodes('[Proxy]\\ncorp-legacy-pptp = pptp, vpn.corp.example, 1723');
       const hasLegacyWarn = Boolean(document.querySelector('[data-role="legacy-crypto-warning"]'));
+      const httpSubEnv = await window.__FLX_ROUTER_TEST_API__.importNodes('http://sub.flx.example/feed');
+      const hasSubRow = Boolean(document.querySelector('[data-role="router-sub-row"]'));
+      const subRemoveEnv = await window.__FLX_ROUTER_TEST_API__.removeSubscription('sub.flx.example', true);
+      const subRemovedClean = !document.querySelector('[data-role="router-sub-row"]');
 
       window.__FLX_ROUTER_TEST_API__.setTab('lan');
       const hasQrSvg = Boolean(document.querySelector('.flx-qr-svg path'));
@@ -1455,6 +1511,7 @@ async function main() {
         liquidPolicyOk: lqPolEnv && lqPolEnv.ok && lqPolEnv.facts && lqPolEnv.facts.liquid && lqPolEnv.facts.liquid.share_egress === 'always',
         pairZeroLeakOk: pairEnv && pairEnv.ok && pairHasQr && pairHasFp && !pairPlaintextInDom && !pairPlaintextInStorage && pairLastEnvNoLeak && pairDismissClean,
         legacyImportWarnOk: legacyImportEnv && legacyImportEnv.ok && Array.isArray(legacyImportEnv.facts.legacy_warnings) && legacyImportEnv.facts.legacy_warnings.length > 0 && hasLegacyWarn,
+        subHttpAndRemoveOk: Boolean(httpSubEnv && httpSubEnv.ok && hasSubRow && subRemoveEnv && subRemoveEnv.ok && subRemoveEnv.facts.removed_subscription && subRemovedClean),
         hasQrSvg
       };
     })()`);
@@ -1484,6 +1541,7 @@ async function main() {
     if (!rpcCheck.liquidPolicyOk) rpcFailures.push('Wave 8B liquid.policy share_egress update failed');
     if (!rpcCheck.pairZeroLeakOk) rpcFailures.push('Wave 8B pair.create QR/fingerprint or L-014 zero-leak check failed');
     if (!rpcCheck.legacyImportWarnOk) rpcFailures.push('nodes.import legacy weak-crypto amber warning missing');
+    if (!rpcCheck.subHttpAndRemoveOk) rpcFailures.push('Wave 15B http:// sub.fetch or sub.remove verification failed');
     if (!rpcCheck.hasQrSvg) rpcFailures.push('LAN Push pure-SVG QR failed to render');
     const g4 = {
       passed: rpcFailures.length === 0,

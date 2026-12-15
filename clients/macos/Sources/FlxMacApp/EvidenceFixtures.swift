@@ -3,6 +3,8 @@
 import FlxClientCore
 import Foundation
 
+#if FLX_INCLUDE_EVIDENCE
+
 /// Deterministic realistic fixtures for offline 2x Retina native macOS screenshot rendering (Wave 10D).
 @MainActor
 enum EvidenceFixtures {
@@ -45,6 +47,7 @@ enum EvidenceFixtures {
         ]
         vm.recentConnections = sampleConnections(outbound: "香港 01 · 专线")
         vm.nodes = sampleNodes()
+        vm.subscriptions = sampleSubscriptions()
         vm.servicePacks = ServicePackSummary.builtinFallbacks
         vm.regionGroups = sampleRegionGroups()
         vm.userRules = sampleUserRules()
@@ -252,6 +255,39 @@ enum EvidenceFixtures {
         vm.localeStore.setPreference("system")
     }
 
+    static func configureAddNodeModal(_ vm: AppViewModel) {
+        vm.activePage = .connect
+        vm.isAddSheetPresented = true
+    }
+
+    static func configureSubManagerModal(_ vm: AppViewModel) {
+        vm.activePage = .connect
+        vm.isSubManagerSheetPresented = true
+    }
+
+    private static func sampleSubscriptions() -> [SubscriptionMetaView] {
+        [
+            SubscriptionMetaView(
+                group: "亚洲专线",
+                urlHost: "sub.asia.flx.example",
+                nodeCount: 4,
+                uploadBytes: 6 * 1024 * 1024 * 1024,
+                downloadBytes: 36 * 1024 * 1024 * 1024,
+                totalBytes: 200 * 1024 * 1024 * 1024,
+                expireUnixSecs: 1_799_884_800
+            ),
+            SubscriptionMetaView(
+                group: "欧美节点",
+                urlHost: "sub.eu.flx.example",
+                nodeCount: 3,
+                uploadBytes: 2 * 1024 * 1024 * 1024,
+                downloadBytes: 18 * 1024 * 1024 * 1024,
+                totalBytes: 100 * 1024 * 1024 * 1024,
+                expireUnixSecs: 1_804_032_000
+            )
+        ]
+    }
+
     private static func samplePeers() -> [MeshPeerRecord] {
         [
             MeshPeerRecord(identity: PublicPeerIdentity(nodeId: "peer-1", pubkeyHex: "a1b2c3d4", pubkeyFingerprint: "fp:a1b2c3d4", hostname: "Mac Studio 客厅", virtualIp: "100.64.18.11"), endpoints: [], linkTruth: .directVerified, lastRttMs: 12),
@@ -275,9 +311,11 @@ enum EvidenceFixtures {
             OutboundNode(name: "新加坡 02 · 极速", protocolName: "hysteria2", server: "sg2.flx.example", port: 443, group: "亚洲专线", lastRttMs: 52),
             OutboundNode(name: "日本 东京 01", protocolName: "anytls", server: "jp1.flx.example", port: 443, group: "亚洲专线", lastRttMs: 74),
             OutboundNode(name: "台湾 台北 01", protocolName: "trojan", server: "tw1.flx.example", port: 8388, group: "亚洲专线", lastRttMs: 146),
+            OutboundNode(name: "Traffic Reset: 29 Days Left", protocolName: "vless", server: "127.0.0.53", port: 443, group: "亚洲专线", isInfoNode: true),
             OutboundNode(name: "美国 硅谷 01", protocolName: "vless", server: "us1.flx.example", port: 443, group: "欧美节点", lastRttMs: 188),
             OutboundNode(name: "德国 法兰克福", protocolName: "wireguard", server: "de1.flx.example", port: 51820, group: "欧美节点", lastRttMs: 342),
             OutboundNode(name: "英国 伦敦 02", protocolName: "hysteria2", server: "uk2.flx.example", port: 443, group: "欧美节点"),
+            OutboundNode(name: "日本 自建 01", protocolName: "vless", server: "diy.jp.flx.example", port: 443, lastRttMs: 66),
             OutboundNode(name: "direct", protocolName: "direct", server: "", port: 0)
         ]
     }
@@ -302,6 +340,7 @@ enum EvidenceFixtures {
         ]
     }
 }
+#endif
 
 struct StaticNoopTransport: FlxRpcTransport {
     func call(method: String, params: JSONValue, locale: String?) async -> ResponseEnvelope {

@@ -86,7 +86,25 @@ public final class UdsRpcClient: FlxRpcTransport, @unchecked Sendable {
         }
     }
 
-    // MARK: - POSIX AF_UNIX Transport
+    /// Long-running RPC methods that perform remote DNS/HTTP/TCP probing require a 30s read window.
+    public static let longRunningMethods: Set<String> = [
+        "sub.fetch",
+        "sub.refresh",
+        "heal.run",
+        "nodes.test_latency",
+        "nodes.import"
+    ]
+
+    /// Effective socket read timeout for `method` (at least 30s for long-running RPCs).
+    public static func effectiveReadTimeout(
+        for method: String,
+        baseTimeout: TimeInterval
+    ) -> TimeInterval {
+        if longRunningMethods.contains(method) {
+            return max(baseTimeout, 30.0)
+        }
+        return baseTimeout
+    }
 
     private func performBlockingCall(
         id: Int64,
@@ -118,12 +136,17 @@ public final class UdsRpcClient: FlxRpcTransport, @unchecked Sendable {
             socklen_t(MemoryLayout<Int32>.size)
         )
 
-        var tv = timeval(
+        let readTimeout = Self.effectiveReadTimeout(for: method, baseTimeout: timeoutSeconds)
+        var rcvTv = timeval(
+            tv_sec: Int(readTimeout),
+            tv_usec: Int32((readTimeout - floor(readTimeout)) * 1_000_000)
+        )
+        var sndTv = timeval(
             tv_sec: Int(timeoutSeconds),
             tv_usec: Int32((timeoutSeconds - floor(timeoutSeconds)) * 1_000_000)
         )
-        _ = Darwin.setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, socklen_t(MemoryLayout<timeval>.size))
-        _ = Darwin.setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &tv, socklen_t(MemoryLayout<timeval>.size))
+        _ = Darwin.setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &rcvTv, socklen_t(MemoryLayout<timeval>.size))
+        _ = Darwin.setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &sndTv, socklen_t(MemoryLayout<timeval>.size))
 
         guard connectUnixSocket(fd: fd, path: socketPath) else {
             let errCode = errno
@@ -173,13 +196,16 @@ public final class UdsRpcClient: FlxRpcTransport, @unchecked Sendable {
 
         guard let lineData = readLine(fd: fd) else {
             let errCode = errno
+            let isTimeout = (errCode == EAGAIN || errCode == EWOULDBLOCK || errCode == ETIMEDOUT)
             return makeClientError(
                 code: .internalError,
                 stepId: "uds.read",
                 retryable: true,
-                messageKey: "err.internal",
-                params: [:],
-                diagnostic: "daemon closed connection or timed out (errno=\(errCode))",
+                messageKey: isTimeout ? "err.rpc_timeout" : "err.internal",
+                params: ["method": method],
+                diagnostic: isTimeout
+                    ? "RPC \(method) timed out after \(Int(readTimeout))s (errno=\(errCode))"
+                    : "daemon closed connection (errno=\(errCode))",
                 locale: locale
             )
         }
@@ -266,20 +292,25 @@ public final class UdsRpcClient: FlxRpcTransport, @unchecked Sendable {
         diagnostic: String,
         locale: String?
     ) -> ResponseEnvelope {
-        ResponseEnvelope(
+        let resolvedLocale = BCP47Resolver.canonicalize(locale ?? "en") ?? "en"
+        let chain = BCP47Resolver.fallbackChain(for: resolvedLocale, manifestEntry: nil)
+        let localizedMessage = UiCopyCatalog.translate(key: messageKey, chain: chain, params: params)
+        let nextKey = messageKey == "err.daemon_unreachable" ? "err.next_start_daemon" : "err.next_retry"
+        let localizedNext = UiCopyCatalog.translate(key: nextKey, chain: chain)
+        let direction = BCP47Resolver.direction(for: resolvedLocale, manifestEntry: nil)
+
+        return ResponseEnvelope(
             ok: false,
             code: code,
             stepId: stepId,
             retryable: retryable,
             facts: .object(["socket": .string(socketPath)]),
-            activeLocale: locale ?? "en",
-            direction: .ltr,
+            activeLocale: resolvedLocale,
+            direction: direction,
             messageKey: messageKey,
             params: params,
-            message: messageKey == "err.daemon_unreachable"
-                ? "Local flx daemon is not reachable at \(socketPath)."
-                : "An unexpected internal error occurred while handling the request.",
-            nextAction: "Start the local daemon with flxctl daemon and retry.",
+            message: localizedMessage,
+            nextAction: localizedNext,
             diagnostic: diagnostic
         )
     }

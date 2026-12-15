@@ -101,11 +101,12 @@ public final class AppViewModel: ObservableObject {
     @Published public var preferredConnectInspectorTab: String = "connections"
 
     @Published public var lastEnvelope: ResponseEnvelope?
-    @Published public var bannerMessage: String?
-    @Published public var isBannerError: Bool = false
+    @Published public var activeToast: PageToast?
 
-    // Wave 14C: Subscription refresh, per-node overrides, and sanitized runtime logs
+    // Wave 14C / 15B: Subscription management, per-node overrides, and sanitized runtime logs
     @Published public var isRefreshingSubscriptions: Bool = false
+    @Published public var isMutatingSubscription: Bool = false
+    @Published public var isSubManagerSheetPresented: Bool = false
     @Published public var subscriptions: [SubscriptionMetaView] = []
     @Published public var inspectedNodeName: String?
     @Published public var globalPreferredMode: RoutingMode = .rule
@@ -126,14 +127,17 @@ public final class AppViewModel: ObservableObject {
 
     internal let transport: FlxRpcTransport
     private let offlineGraceSeconds: TimeInterval
+    internal let toastAutoDismissSeconds: TimeInterval
     internal let nowProvider: () -> Date
     private var offlineSince: Date?
     private var pollTask: Task<Void, Never>?
+    internal var toastDismissTask: Task<Void, Never>?
     internal var networkWakeObserver: SystemNetworkWakeObserver?
     private var hydratedDevicesVersion: UInt64 = 0
     private var hydratedAdvancedVersion: UInt64 = 0
     private var hydratedRulesVersion: UInt64 = 0
     private var hydratedLogsVersion: UInt64 = 0
+    private var hydratedSubsVersion: UInt64 = 0
     internal var isReconcilingModeOverride: Bool = false
 
     public init(
@@ -141,6 +145,7 @@ public final class AppViewModel: ObservableObject {
         themeController: ThemeController = ThemeController(),
         localeStore: GlobalLocaleStore = GlobalLocaleStore(),
         offlineGraceSeconds: TimeInterval = 4.0,
+        toastAutoDismissSeconds: TimeInterval = 5.0,
         nowProvider: @escaping () -> Date = Date.init,
         nodeOverrideDefaults: UserDefaults = .standard
     ) {
@@ -148,6 +153,7 @@ public final class AppViewModel: ObservableObject {
         self.themeController = themeController
         self.localeStore = localeStore
         self.offlineGraceSeconds = offlineGraceSeconds
+        self.toastAutoDismissSeconds = toastAutoDismissSeconds
         self.nowProvider = nowProvider
         let store = NodeOverrideStore(defaults: nodeOverrideDefaults)
         self.nodeOverrideStore = store
@@ -159,6 +165,7 @@ public final class AppViewModel: ObservableObject {
 
     deinit {
         pollTask?.cancel()
+        toastDismissTask?.cancel()
         networkWakeObserver?.stop()
     }
 
@@ -198,8 +205,7 @@ public final class AppViewModel: ObservableObject {
 
         if !env.ok {
             offlineSince = nil
-            bannerMessage = localeStore.renderEnvelopeMessage(env)
-            isBannerError = true
+            showToast(localeStore.renderEnvelopeMessage(env), tone: .error, logToRuntime: true)
             return false
         }
 
@@ -207,7 +213,6 @@ public final class AppViewModel: ObservableObject {
         if connectionPhase != .connected {
             connectionPhase = .connected
         }
-        isBannerError = false
 
         guard let snapshot = env.facts.decode(StatusSnapshot.self) else {
             return false
@@ -238,8 +243,7 @@ public final class AppViewModel: ObservableObject {
                 if connectionPhase != .offline {
                     connectionPhase = .offline
                 }
-                bannerMessage = localeStore.renderEnvelopeMessage(env)
-                isBannerError = true
+                showToast(localeStore.renderEnvelopeMessage(env), tone: .error, logToRuntime: true)
             } else if connectionPhase != .reconnecting {
                 connectionPhase = .reconnecting
             }
@@ -287,6 +291,11 @@ public final class AppViewModel: ObservableObject {
     public func hydrateSecondaryIfVisible(force: Bool = false) async {
         let version = lastRenderedStateVersion
         switch activePage {
+        case .connect:
+            if force || version == 0 || hydratedSubsVersion != version {
+                await refreshSubscriptionsList()
+                if version > 0 { hydratedSubsVersion = version }
+            }
         case .rules:
             if force || version == 0 || hydratedRulesVersion != version {
                 await refreshRules()
@@ -318,8 +327,11 @@ public final class AppViewModel: ObservableObject {
     }
 
     public func selectPage(_ page: AppPage) {
+        if activeToast?.page != page {
+            dismissToast()
+        }
         activePage = page
-        if page == .rules || page == .devices || page == .ai || page == .logs
+        if page == .connect || page == .rules || page == .devices || page == .ai || page == .logs
             || (page == .settings && advancedExpanded) {
             Task { await hydrateSecondaryIfVisible() }
         }
@@ -350,11 +362,9 @@ public final class AppViewModel: ObservableObject {
     internal func applyActionEnvelope(_ env: ResponseEnvelope) {
         lastEnvelope = env
         if !env.ok {
-            bannerMessage = localeStore.renderEnvelopeMessage(env)
-            isBannerError = true
-        } else {
-            bannerMessage = nil
-            isBannerError = false
+            showToast(localeStore.renderEnvelopeMessage(env), tone: .error, logToRuntime: true)
+        } else if activeToast?.tone == .error {
+            dismissToast()
         }
     }
 }

@@ -87,7 +87,8 @@
           call('mesh.status', {}, loc).catch(function () { return null; }),
           call('mesh.peers', {}, loc).catch(function () { return null; }),
           call('liquid.status', {}, loc).catch(function () { return null; }),
-          call('rules.list', {}, loc).catch(function () { return null; })
+          call('rules.list', {}, loc).catch(function () { return null; }),
+          call('sub.list', {}, loc).catch(function () { return null; })
         ]).then(function (res) {
           lastSyncedVersion = sv;
           return {
@@ -101,7 +102,8 @@
             meshStatusEnv: res[4],
             meshPeersEnv: res[5],
             liquidStatusEnv: res[6],
-            rulesEnv: res[7]
+            rulesEnv: res[7],
+            subsEnv: res[8]
           };
         });
       });

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
+#if FLX_INCLUDE_EVIDENCE
 import AppKit
 import FlxClientCore
 import SwiftUI
@@ -21,6 +22,14 @@ enum EvidenceScreenshotExporter {
         try renderMenuBarPopover(filename: "06-macos-menubar-popover.png", to: outputDir)
         try renderMainWindow(filename: "07-macos-rules.png", to: outputDir, theme: .light, locale: "zh-Hans", configure: EvidenceFixtures.configureRulesPage)
         try renderMainWindow(filename: "08-macos-logs.png", to: outputDir, theme: .dark, locale: "zh-Hans", configure: EvidenceFixtures.configureLogsPage)
+    }
+
+    static func renderWave15BModals(to outputDir: URL) throws {
+        try FileManager.default.createDirectory(at: outputDir, withIntermediateDirectories: true)
+        try renderMainWindow(filename: "09-macos-light-add-sheet.png", to: outputDir, theme: .light, locale: "zh-Hans", configure: EvidenceFixtures.configureAddNodeModal)
+        try renderMainWindow(filename: "10-macos-dark-add-sheet.png", to: outputDir, theme: .dark, locale: "zh-Hans", configure: EvidenceFixtures.configureAddNodeModal)
+        try renderMainWindow(filename: "11-macos-light-subs-sheet.png", to: outputDir, theme: .light, locale: "zh-Hans", configure: EvidenceFixtures.configureSubManagerModal)
+        try renderMainWindow(filename: "12-macos-dark-subs-sheet.png", to: outputDir, theme: .dark, locale: "zh-Hans", configure: EvidenceFixtures.configureSubManagerModal)
     }
 
     private static func renderMainWindow(
@@ -69,7 +78,8 @@ enum EvidenceScreenshotExporter {
         window.setFrameOrigin(NSPoint(x: -16_000, y: -16_000))
         window.orderBack(nil)
 
-        pumpRunLoop(seconds: vm.isPairSheetPresented ? 0.45 : 0.30)
+        let hasModal = vm.isPairSheetPresented || vm.isAddSheetPresented || vm.isSubManagerSheetPresented
+        pumpRunLoop(seconds: hasModal ? 0.45 : 0.30)
         window.layoutIfNeeded()
         window.displayIfNeeded()
 
@@ -364,3 +374,4 @@ private final class ActiveOffscreenWindow: NSWindow {
     override var isKeyWindow: Bool { true }
     override var isMainWindow: Bool { true }
 }
+#endif

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
+#if FLX_INCLUDE_EVIDENCE
 import CoreGraphics
 import Foundation
 import ImageIO
@@ -202,3 +203,4 @@ enum EvidencePngEncoder {
         }
     }
 }
+#endif

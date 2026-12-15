@@ -59,7 +59,9 @@ SWIFT_RELEASE_FLAGS=(
     -Xswiftc -Osize
     -Xswiftc -cross-module-optimization
     -Xswiftc -Xfrontend -Xswiftc -internalize-at-link
-    -Xswiftc -Xfrontend -Xswiftc -disable-reflection-names
+    -Xswiftc -Xfrontend -Xswiftc -disable-reflection-metadata
+    -Xswiftc -Xfrontend -Xswiftc -mergeable-traps
+    -Xswiftc -Xfrontend -Xswiftc -enable-single-module-llvm-emission
     -Xswiftc -Xllvm -Xswiftc -enable-machine-outliner=always
     -Xlinker -dead_strip
     -Xlinker -exported_symbol -Xlinker _main
@@ -237,6 +239,8 @@ cat > "$APP_BUNDLE/Contents/Info.plist" <<'PLIST'
     <string>14.0</string>
     <key>NSHighResolutionCapable</key>
     <true/>
+    <key>NSCameraUsageDescription</key>
+    <string>flx uses your camera only when you choose Scan QR to import a subscription or node code.</string>
     <key>NSPrincipalClass</key>
     <string>NSApplication</string>
 </dict>
@@ -387,8 +391,13 @@ echo ""
 if [[ "$RENDER_EVIDENCE" -eq 1 ]]; then
     echo "=== [6/7] Render & Compress 9 Native 2x Retina Screenshots ==="
     mkdir -p "$EVIDENCE_DIR"
+    (
+        cd "$MACOS_DIR"
+        swift build -j 2 -c debug -Xswiftc -DFLX_INCLUDE_EVIDENCE --product FlxMacApp
+    )
+    EVIDENCE_BIN="$(cd "$MACOS_DIR" && swift build -j 2 -c debug -Xswiftc -DFLX_INCLUDE_EVIDENCE --show-bin-path)/FlxMacApp"
     FLX_LOCALES_DIR="$APP_BUNDLE/Contents/Resources/locales" \
-        "$APP_BUNDLE/Contents/MacOS/FlxMacApp" --render-evidence "$EVIDENCE_DIR"
+        "$EVIDENCE_BIN" --render-evidence "$EVIDENCE_DIR"
 
     python3 - "$EVIDENCE_DIR" "$MAX_EVIDENCE_TOTAL_BYTES" <<'PY'
 import struct

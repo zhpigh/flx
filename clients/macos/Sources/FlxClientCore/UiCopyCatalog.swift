@@ -10,6 +10,7 @@ public enum UiCopyCatalog {
         return base
             .union(UiCopyCatalogWave11.allEnglishKeys)
             .union(UiCopyCatalogWave14.allEnglishKeys)
+            .union(UiCopyCatalogWave15.allEnglishKeys)
     }
 
     public static func hasDirectTranslation(key: String, locale: String) -> Bool {
@@ -22,6 +23,8 @@ public enum UiCopyCatalog {
             || UiCopyCatalogWave11Intl.hasKey(key, tag: locale)
             || UiCopyCatalogWave14.hasKey(key, tag: locale)
             || UiCopyCatalogWave14Intl.hasKey(key, tag: locale)
+            || UiCopyCatalogWave15.hasKey(key, tag: locale)
+            || UiCopyCatalogWave15Intl.hasKey(key, tag: locale)
     }
 
     public static func translate(
@@ -51,12 +54,21 @@ public enum UiCopyCatalog {
             if let w14Intl = UiCopyCatalogWave14Intl.translate(key: key, tag: tag, params: params) {
                 return w14Intl
             }
+            if let w15 = UiCopyCatalogWave15.translate(key: key, tag: tag, params: params) {
+                return w15
+            }
+            if let w15Intl = UiCopyCatalogWave15Intl.translate(key: key, tag: tag, params: params) {
+                return w15Intl
+            }
         }
         if let w11Fallback = UiCopyCatalogWave11.translate(key: key, tag: "en", params: params) {
             return w11Fallback
         }
         if let w14Fallback = UiCopyCatalogWave14.translate(key: key, tag: "en", params: params) {
             return w14Fallback
+        }
+        if let w15Fallback = UiCopyCatalogWave15.translate(key: key, tag: "en", params: params) {
+            return w15Fallback
         }
         let fallback = tables["en"]?[key] ?? key
         return GlobalLocaleStore.interpolate(fallback, params: params)
@@ -153,7 +165,7 @@ public enum UiCopyCatalog {
             "tx.confirm": "Confirm",
             "tx.cancel": "Cancel",
             "add.title": "Add Subscription or Node",
-            "add.subtitle": "Paste a subscription URL (https://...) or any share link / Clash / Shadowrocket / Surge config.",
+            "add.subtitle": "Paste a subscription URL, node link, or config.",
             "add.paste_clipboard": "Paste from Clipboard",
             "add.submit": "Add",
             "add.adding": "Adding...",
@@ -292,7 +304,7 @@ public enum UiCopyCatalog {
             "tx.confirm": "确认",
             "tx.cancel": "取消",
             "add.title": "添加订阅或节点",
-            "add.subtitle": "粘贴订阅链接（https://...），或任意节点链接、Clash / Shadowrocket / Surge 配置",
+            "add.subtitle": "粘贴订阅链接、节点链接或配置内容",
             "add.paste_clipboard": "从剪贴板粘贴",
             "add.submit": "添加",
             "add.adding": "正在添加...",

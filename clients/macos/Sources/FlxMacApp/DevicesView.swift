@@ -75,7 +75,6 @@ struct DevicesView: View {
 
     private var activeFeedbackMessage: String? {
         if let err = viewModel.liquidError, !err.isEmpty { return err }
-        if let msg = viewModel.bannerMessage, !msg.isEmpty { return msg }
         return nil
     }
 
@@ -89,8 +88,6 @@ struct DevicesView: View {
             Spacer(minLength: 6)
             Button {
                 viewModel.liquidError = nil
-                viewModel.bannerMessage = nil
-                viewModel.isBannerError = false
             } label: {
                 Image(systemName: "xmark")
                     .font(.system(size: 10, weight: .semibold))

@@ -12,13 +12,24 @@ public enum NodeLatencyDisplay: Equatable, Sendable {
 /// Ordered subscription/node group for clean grouped rendering.
 public struct NodeGroupSection: Equatable, Sendable, Identifiable {
     public let title: String
+    public let rawGroup: String
     public let nodes: [OutboundNode]
+    public let subscription: SubscriptionMetaView?
 
-    public var id: String { title }
+    public var id: String { rawGroup.isEmpty ? "__manual__" : rawGroup }
+    public var isManualGroup: Bool { rawGroup.isEmpty }
+    public var isRealSubscription: Bool { subscription != nil }
 
-    public init(title: String, nodes: [OutboundNode]) {
+    public init(
+        title: String,
+        rawGroup: String? = nil,
+        nodes: [OutboundNode],
+        subscription: SubscriptionMetaView? = nil
+    ) {
         self.title = title
+        self.rawGroup = rawGroup ?? title
         self.nodes = nodes
+        self.subscription = subscription
     }
 }
 
@@ -35,7 +46,13 @@ public extension AppViewModel {
         nodes.filter { !$0.isBuiltin }
     }
 
-    /// Grouped user nodes filtered by `nodeSearchQuery`, preserving insertion order.
+    /// Routable user proxy nodes (excludes built-ins AND airport informational placeholder nodes).
+    var routableUserNodes: [OutboundNode] {
+        userNodes.filter { !$0.isInfoPlaceholder }
+    }
+
+    /// Grouped user nodes filtered by `nodeSearchQuery`, preserving insertion order
+    /// while demoting airport informational placeholders to the bottom of each group.
     func groupedUserNodes(defaultGroupTitle: String) -> [NodeGroupSection] {
         let query = nodeSearchQuery.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         let filtered: [OutboundNode]
@@ -52,23 +69,31 @@ public extension AppViewModel {
         var order: [String] = []
         var buckets: [String: [OutboundNode]] = [:]
         for node in filtered {
-            let trimmed = node.group?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-            let groupTitle = trimmed.isEmpty ? defaultGroupTitle : trimmed
-            if buckets[groupTitle] == nil {
-                order.append(groupTitle)
-                buckets[groupTitle] = []
+            let rawGroup = node.group?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            if buckets[rawGroup] == nil {
+                order.append(rawGroup)
+                buckets[rawGroup] = []
             }
-            buckets[groupTitle]?.append(node)
+            buckets[rawGroup]?.append(node)
         }
-        return order.compactMap { key in
-            guard let items = buckets[key], !items.isEmpty else { return nil }
-            return NodeGroupSection(title: key, nodes: items)
+        return order.compactMap { rawKey in
+            guard let items = buckets[rawKey], !items.isEmpty else { return nil }
+            let realNodes = items.filter { !$0.isInfoPlaceholder }
+            let infoNodes = items.filter { $0.isInfoPlaceholder }
+            let title = rawKey.isEmpty ? defaultGroupTitle : rawKey
+            return NodeGroupSection(
+                title: title,
+                rawGroup: rawKey,
+                nodes: realNodes + infoNodes,
+                subscription: subscription(forGroup: rawKey)
+            )
         }
     }
 
-    /// Top 5 user nodes for ultra-compact menu bar quick switching.
+    /// Top 5 routable user nodes for ultra-compact menu bar quick switching (skips info placeholders).
     var quickSwitchNodes: [OutboundNode] {
-        Array(userNodes.prefix(5))
+        let pool = routableUserNodes.isEmpty ? userNodes : routableUserNodes
+        return Array(pool.prefix(5))
     }
 
     /// Resolved latency display for a node.
@@ -137,13 +162,14 @@ public extension AppViewModel {
         }
     }
 
-    /// Concurrent TCP latency probe (`nodes.test_latency`) across all user nodes or a single node.
+    /// Concurrent TCP latency probe (`nodes.test_latency`) across routable user nodes or explicit targets.
     func testLatency(names: [String]? = nil) async {
         let targetNames: [String]
         if let names {
             targetNames = names
         } else {
-            targetNames = userNodes.map(\.name)
+            let pool = routableUserNodes.isEmpty ? userNodes : routableUserNodes
+            targetNames = pool.map(\.name)
         }
         guard !targetNames.isEmpty else { return }
 
@@ -217,13 +243,21 @@ public extension AppViewModel {
             lastEnvelope = env
             if env.ok, let result = env.facts.decode(SubFetchResult.self) {
                 lastSubFetchResult = result
+                addInputText = ""
+                isAddSheetPresented = false
                 appendRuntimeLog(
                     category: .connection,
                     source: .system,
                     summary: "sub.fetch \(result.group) -> \(result.importedCount) nodes"
                 )
                 await refreshIfChanged(force: true)
+                await refreshSubscriptionsList()
                 await selectFirstUserNodeIfDirect()
+                showToast(
+                    localeStore.ui("add.success", params: ["count": "\(result.importedCount)"]),
+                    tone: .success,
+                    logToRuntime: false
+                )
             } else {
                 let errText = localeStore.renderEnvelopeMessage(env)
                 lastAddError = errText
@@ -234,6 +268,8 @@ public extension AppViewModel {
             lastEnvelope = env
             if env.ok, let result = env.facts.decode(NodesImportResult.self) {
                 lastImportResult = result
+                addInputText = ""
+                isAddSheetPresented = false
                 appendRuntimeLog(
                     category: .connection,
                     source: .system,
@@ -241,6 +277,11 @@ public extension AppViewModel {
                 )
                 await refreshIfChanged(force: true)
                 await selectFirstUserNodeIfDirect()
+                showToast(
+                    localeStore.ui("add.success", params: ["count": "\(result.imported)"]),
+                    tone: .success,
+                    logToRuntime: false
+                )
             } else {
                 let errText = localeStore.renderEnvelopeMessage(env)
                 lastAddError = errText

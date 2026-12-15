@@ -131,8 +131,7 @@ public extension AppViewModel {
         lastEnvelope = env
         if env.ok, let report = env.facts["report"]?.decode(HealReport.self) {
             lastHealReport = report
-            bannerMessage = nil
-            isBannerError = false
+            dismissToast()
             appendRuntimeLog(
                 category: report.state.isVerifiedHealthy ? .connection : .warning,
                 source: .system,
@@ -142,9 +141,7 @@ public extension AppViewModel {
             )
         } else {
             let errText = localeStore.renderEnvelopeMessage(env)
-            bannerMessage = errText
-            isBannerError = true
-            appendRuntimeLog(category: .warning, source: .system, summary: errText)
+            showToast(errText, tone: .error, logToRuntime: true)
         }
     }
 

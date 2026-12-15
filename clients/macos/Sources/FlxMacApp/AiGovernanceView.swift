@@ -92,33 +92,6 @@ struct AiGovernanceView: View {
                     }
                 }
 
-                if let message = viewModel.bannerMessage, !message.isEmpty {
-                    HStack(spacing: 8) {
-                        CraftStatusDot(
-                            color: viewModel.isBannerError ? palette.statusRed : palette.statusAmber,
-                            size: 6
-                        )
-                        Text(message)
-                            .font(.system(size: 12, weight: .medium))
-                            .foregroundStyle(palette.textPrimary)
-                            .lineLimit(1)
-                        Spacer(minLength: 6)
-                        Button {
-                            viewModel.bannerMessage = nil
-                            viewModel.isBannerError = false
-                        } label: {
-                            Image(systemName: "xmark")
-                                .font(.system(size: 10, weight: .semibold))
-                                .foregroundStyle(palette.textTertiary)
-                                .frame(width: 20, height: 20)
-                        }
-                        .buttonStyle(.plain)
-                    }
-                    .padding(.horizontal, 14)
-                    .frame(height: 36)
-                    .craftElevatedCard(palette: palette, cornerRadius: 10)
-                }
-
                 // Card 1: Status metrics + active leases & isolated exit proxies
                 VStack(alignment: .leading, spacing: 14) {
                     HStack(spacing: 0) {

@@ -16,7 +16,7 @@ public extension AppViewModel {
         if let name = inspectedNodeName, let match = nodes.first(where: { $0.name == name }) {
             return match
         }
-        return activeOutboundNode ?? userNodes.first
+        return activeOutboundNode ?? routableUserNodes.first ?? userNodes.first
     }
 
     /// Resolved override policy for a given node (defaults to `.followGlobal`).
@@ -24,9 +24,10 @@ public extension AppViewModel {
         nodeOverridePolicies[nodeName] ?? .followGlobal
     }
 
-    /// First non-builtin user node eligible as a default exit (strictly skips `.ruleOnly` nodes).
+    /// First non-builtin user node eligible as a default exit
+    /// (strictly skips airport informational placeholder nodes and `.ruleOnly` nodes).
     var firstEligibleDefaultNode: OutboundNode? {
-        userNodes.first { overridePolicy(for: $0.name) != .ruleOnly }
+        userNodes.first { !$0.isInfoPlaceholder && overridePolicy(for: $0.name) != .ruleOnly }
     }
 
     /// Reconcile `globalPreferredMode` and `isModeOverriddenByNode` whenever daemon status updates
@@ -142,7 +143,9 @@ public extension AppViewModel {
                 await refreshIfChanged(force: true)
             }
         case .ruleOnly:
-            if let fallback = userNodes.first(where: { $0.name != nodeName && overridePolicy(for: $0.name) != .ruleOnly }) {
+            if let fallback = userNodes.first(where: {
+                $0.name != nodeName && !$0.isInfoPlaceholder && overridePolicy(for: $0.name) != .ruleOnly
+            }) {
                 await selectNodeRespectingOverride(fallback.name, preserveInspectedNode: true)
             } else if isModeOverriddenByNode {
                 let prev = isReconcilingModeOverride
@@ -166,8 +169,7 @@ public extension AppViewModel {
         let policy = overridePolicy(for: outboundName)
         if policy == .ruleOnly {
             let notice = localeStore.ui("inspector.override_rule_only_notice", params: ["node": outboundName])
-            bannerMessage = notice
-            isBannerError = false
+            showToast(notice, tone: .info, logToRuntime: false)
             appendRuntimeLog(category: .rule, source: .rule, summary: notice)
             return
         }
@@ -231,18 +233,14 @@ public extension AppViewModel {
 
         guard listEnv.ok, let decoded = listEnv.facts.decode(SubListResult.self) else {
             let errText = localeStore.renderEnvelopeMessage(listEnv)
-            bannerMessage = errText
-            isBannerError = true
-            appendRuntimeLog(category: .warning, source: .system, summary: errText)
+            showToast(errText, tone: .error, logToRuntime: true)
             return
         }
 
         subscriptions = decoded.subscriptions
         if decoded.subscriptions.isEmpty {
             let notice = localeStore.ui("subs.none_configured")
-            bannerMessage = notice
-            isBannerError = false
-            appendRuntimeLog(category: .connection, source: .system, summary: notice)
+            showToast(notice, tone: .info, logToRuntime: true)
             return
         }
 
@@ -272,14 +270,17 @@ public extension AppViewModel {
         }
 
         if failedSubs > 0 {
-            bannerMessage = localeStore.ui("subs.refresh_failed", params: ["count": "\(failedSubs)"])
-            isBannerError = true
-        } else {
-            bannerMessage = localeStore.ui(
-                "subs.refreshed",
-                params: ["subs": "\(refreshedSubs)", "nodes": "\(totalImported)"]
+            showToast(
+                localeStore.ui("subs.refresh_failed", params: ["count": "\(failedSubs)"]),
+                tone: .error,
+                logToRuntime: false
             )
-            isBannerError = false
+        } else {
+            showToast(
+                localeStore.ui("subs.refreshed", params: ["subs": "\(refreshedSubs)", "nodes": "\(totalImported)"]),
+                tone: .success,
+                logToRuntime: false
+            )
         }
 
         await refreshIfChanged(force: true)

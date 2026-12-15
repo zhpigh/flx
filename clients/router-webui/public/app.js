@@ -185,25 +185,65 @@
     return '';
   }
 
+  function isSubscriptionUrl(raw) {
+    var trimmed = String(raw || '').trim();
+    if (!trimmed || /[\s\r\n]/.test(trimmed)) return false;
+    var low = trimmed.toLowerCase();
+    return low.indexOf('https://') === 0 || low.indexOf('http://') === 0;
+  }
+
+  function isInfoPlaceholderNode(n) {
+    if (!n || !n.name || n.name === 'direct' || n.name === 'reject') return false;
+    if (n.is_info_node === true) return true;
+    var srv = String(n.server || '').trim().toLowerCase();
+    if (srv === '127.0.0.53' || srv === '127.0.0.1' || srv === '0.0.0.0' || srv.indexOf('198.18.') === 0) return true;
+    var nm = String(n.name || '').toLowerCase();
+    return nm.indexOf('traffic reset') !== -1 || nm.indexOf('expire date') !== -1 || nm.indexOf('剩余流量') !== -1 || nm.indexOf('套餐到期') !== -1;
+  }
+
+  function formatBytesCompact(bytes) {
+    if (typeof bytes !== 'number' || isNaN(bytes) || bytes < 0) return '0 B';
+    if (bytes < 1024) return bytes + ' B';
+    var kb = bytes / 1024;
+    if (kb < 1024) return kb.toFixed(1) + ' KB';
+    var mb = kb / 1024;
+    if (mb < 1024) return mb.toFixed(1) + ' MB';
+    return (mb / 1024).toFixed(2) + ' GB';
+  }
+
+  function formatSubExpiry(unixSecs) {
+    if (typeof unixSecs !== 'number' || unixSecs <= 0) return '';
+    var d = new Date(unixSecs * 1000);
+    var m = String(d.getUTCMonth() + 1);
+    var day = String(d.getUTCDate());
+    return d.getUTCFullYear() + '-' + (m.length < 2 ? '0' + m : m) + '-' + (day.length < 2 ? '0' + day : day);
+  }
+
   function normalizeNodes(rawList) {
-    var out = [];
+    var real = [];
+    var info = [];
     var i;
     for (i = 0; i < rawList.length; i += 1) {
       var n = rawList[i];
       if (!n || !n.name || n.name === 'direct' || n.name === 'reject') continue;
       var iso = extractIso(n.name);
       var rtt = (n.transport_options && n.transport_options.rtt_ms) ? Number(n.transport_options.rtt_ms) : (38 + i * 18);
-      out.push({
+      var isInfo = isInfoPlaceholderNode(n);
+      var item = {
         name: n.name,
         iso: iso,
         cityKey: cityKeyForIso(iso),
         protocol: n.protocol || 'vless',
         server: n.server || '',
         port: n.port || 443,
+        group: n.group || '',
+        isInfoNode: isInfo,
         rttMs: isNaN(rtt) ? 40 : rtt
-      });
+      };
+      if (isInfo) info.push(item);
+      else real.push(item);
     }
-    return out;
+    return real.concat(info);
   }
 
   function createRouterConsole() {
@@ -241,6 +281,7 @@
       leases: [],
       proxies: [],
       audit: [],
+      subscriptions: [],
       nodeFilter: '',
       showImport: false,
       showAdvanced: false,
@@ -333,7 +374,10 @@
     function getActiveNode() {
       var i;
       for (i = 0; i < state.nodes.length; i += 1) {
-        if (state.nodes[i].name === state.selectedOutbound) return state.nodes[i];
+        if (state.nodes[i].name === state.selectedOutbound && !state.nodes[i].isInfoNode) return state.nodes[i];
+      }
+      for (i = 0; i < state.nodes.length; i += 1) {
+        if (!state.nodes[i].isInfoNode) return state.nodes[i];
       }
       return state.nodes[0] || { name: state.selectedOutbound, iso: 'JP', cityKey: 'city.tokyo', protocol: 'vless', rttMs: 38 };
     }
@@ -403,7 +447,8 @@
         lv: latestVerdictText(),
         la: latestActionText(),
         ck: state.copiedKey,
-        ns: state.nodes.map(function (n) { return n.name + ':' + n.rttMs; }),
+        ns: state.nodes.map(function (n) { return n.name + ':' + n.rttMs + ':' + (n.isInfoNode ? '1' : '0'); }),
+        sb: state.subscriptions.map(function (s) { return s.group + ':' + s.node_count; }),
         ls: state.leases.map(function (l) { return l.lease_id; }),
         px: state.proxies.map(function (p) { return p.proxy_id + '@' + p.listen_addr; }),
         au: state.audit.length
@@ -522,12 +567,18 @@
         if (q && n.name.toLowerCase().indexOf(q) === -1 && n.iso.toLowerCase().indexOf(q) === -1 && city.toLowerCase().indexOf(q) === -1) continue;
         var sel = n.name === state.selectedOutbound;
         var proto = PROTO_LABELS[n.protocol] || String(n.protocol || '').toUpperCase();
+        var badgeHtml = n.isInfoNode
+          ? '<span class="pill-neutral">' + esc(tr('nodes.infoBadge')) + '</span>'
+          : tech('pill-neutral mono', proto);
+        var rttHtml = n.isInfoNode
+          ? '<span class="mono">—</span>'
+          : tech('mono tabular-nums', n.rttMs + ' ms');
         rows +=
           '<button type="button" class="node-row-btn' + (sel ? ' is-selected' : '') + '" data-action="select-node" data-node="' + esc(n.name) + '">' +
             '<span class="row-lead">' + tech('iso-pill', n.iso) +
-              '<span class="row-main"><span>' + esc(city) + '</span>' + tech('pill-neutral mono', proto) + '</span>' +
+              '<span class="row-main"><span>' + esc(city) + '</span>' + badgeHtml + '</span>' +
             '</span>' +
-            '<span class="row-actions">' + tech('mono tabular-nums', n.rttMs + ' ms') + (sel ? iconSvg('check', 16) : '') + '</span>' +
+            '<span class="row-actions">' + rttHtml + (sel ? iconSvg('check', 16) : '') + '</span>' +
           '</button>';
       }
       return rows;
@@ -594,16 +645,45 @@
 
       var importBlock = state.showImport
         ? '<div class="disclosure-content">' +
-            '<label class="field-group">' +
-              '<span class="field-label">' + esc(tr('nodes.importLabel')) + '</span>' +
-              '<textarea class="text-area mono tech-ltr" data-tech-field="1" dir="ltr" id="router-import-input" placeholder="vless://... | proxies: ... | [Proxy] ... | [Interface] ...">' + esc(state.importText) + '</textarea>' +
-            '</label>' +
+            '<textarea class="text-area mono tech-ltr" data-tech-field="1" dir="ltr" id="router-import-input" placeholder="' + esc(tr('nodes.importPlaceholder')) + '">' + esc(state.importText) + '</textarea>' +
+            '<input type="file" id="router-import-file" accept=".txt,.yaml,.yml,.conf,.json,image/*" hidden>' +
             '<div class="row-actions">' +
               '<button type="button" class="btn-subtle" data-action="run-import">' + esc(tr('nodes.importBtn')) + '</button>' +
+              '<button type="button" class="btn-subtle" data-action="pick-import-file">' + esc(tr('nodes.importFileBtn')) + '</button>' +
               importSummaryHtml +
             '</div>' +
             legacyWarnHtml +
           '</div>'
+        : '';
+
+      var subsRowsHtml = '';
+      var si;
+      for (si = 0; si < state.subscriptions.length; si += 1) {
+        var sub = state.subscriptions[si];
+        var usedB = (sub.upload_bytes || 0) + (sub.download_bytes || 0);
+        var quotaStr = (typeof sub.total_bytes === 'number' && sub.total_bytes > 0)
+          ? (formatBytesCompact(usedB) + ' / ' + formatBytesCompact(sub.total_bytes))
+          : '';
+        var expDate = formatSubExpiry(sub.expire_unix_secs);
+        var subMeta = tech('mono', sub.url_host || '') +
+          (quotaStr ? ' · ' + tech('mono tabular-nums', quotaStr) : '') +
+          (expDate ? ' · ' + esc(tr('subs.expires', { date: expDate })) : '');
+        subsRowsHtml += hRow(
+          iconSvg('nodes', 15),
+          '',
+          '<span>' + esc(sub.group) + '</span>' + tech('pill-neutral mono tabular-nums', String(sub.node_count || 0)),
+          subMeta,
+          '<button type="button" class="btn-subtle" data-action="refresh-sub" data-group="' + esc(sub.group) + '">' + esc(tr('subs.refresh')) + '</button>' +
+          '<button type="button" class="btn-subtle" data-action="remove-sub" data-group="' + esc(sub.group) + '">' + esc(tr('subs.delete')) + '</button>',
+          'router-sub-row'
+        );
+      }
+      var hasManualNodes = state.nodes.some(function (n) { return !n.group; });
+      var subsSectionHtml = (subsRowsHtml || hasManualNodes)
+        ? '<div class="section-head"><h2 class="section-title">' + esc(tr('subs.title')) + '</h2>' +
+            (hasManualNodes ? '<button type="button" class="btn-subtle" data-action="clear-manual-nodes">' + esc(tr('subs.clearManual')) + '</button>' : '') +
+          '</div>' +
+          (subsRowsHtml ? '<div class="hairline-list">' + subsRowsHtml + '</div>' : '')
         : '';
 
       var advBlock = state.showAdvanced
@@ -623,6 +703,7 @@
         '</div>' +
         '<input type="text" class="text-input" id="router-node-filter" value="' + esc(state.nodeFilter) + '" placeholder="' + esc(tr('nodes.filterPlaceholder')) + '" autocomplete="off">' +
         '<div class="hairline-list">' + rows + '</div>' +
+        subsSectionHtml +
         '<div class="disclosure-block">' +
           '<button type="button" class="disclosure-toggle" data-action="toggle-import">' +
             iconSvg(state.showImport ? 'chevronDown' : 'chevronRight', 15) +
@@ -1346,6 +1427,9 @@
           if (Array.isArray(res.rulesEnv.facts.service_packs)) state.servicePacks = res.rulesEnv.facts.service_packs;
           if (Array.isArray(res.rulesEnv.facts.region_groups)) state.regionGroups = res.rulesEnv.facts.region_groups;
         }
+        if (res.subsEnv && res.subsEnv.ok && res.subsEnv.facts && Array.isArray(res.subsEnv.facts.subscriptions)) {
+          state.subscriptions = res.subsEnv.facts.subscriptions;
+        }
       }
       renderApp();
       return res;
@@ -1604,9 +1688,27 @@
     }
 
     function importNodes(payload) {
-      state.importText = payload || '';
+      var raw = String(payload || '').trim();
+      state.importText = raw;
+      if (!raw) return Promise.resolve(null);
+      if (isSubscriptionUrl(raw)) {
+        return rpc.call('sub.fetch', {
+          url: raw,
+          actor_kind: 'human',
+          actor_id: 'router-ui',
+          trust: 'trusted_user'
+        }, activeLocale()).then(function (env) {
+          state.lastEnvelope = env;
+          state.importReport = null;
+          state.importNotice = I18n.renderEnvelopeMessage(env, state.localePref);
+          if (env.ok) {
+            state.importText = '';
+          }
+          return sync(true).then(function () { return env; });
+        });
+      }
       return rpc.call('nodes.import', {
-        payload: state.importText,
+        payload: raw,
         actor_kind: 'human',
         actor_id: 'router-ui',
         reason: 'router ui import'
@@ -1614,6 +1716,7 @@
         state.lastEnvelope = env;
         state.importNotice = I18n.renderEnvelopeMessage(env, state.localePref);
         if (env.ok && env.facts) {
+          state.importText = '';
           state.importReport = {
             format: env.facts.format || 'auto',
             imported: env.facts.imported || 0,
@@ -1625,6 +1728,66 @@
         }
         return sync(true).then(function () { return env; });
       });
+    }
+
+    function refreshSubscription(group) {
+      return rpc.call('sub.refresh', {
+        group: String(group || ''),
+        actor_kind: 'human',
+        actor_id: 'router-ui',
+        trust: 'trusted_user'
+      }, activeLocale()).then(function (env) {
+        state.lastEnvelope = env;
+        state.importNotice = I18n.renderEnvelopeMessage(env, state.localePref);
+        return sync(true).then(function () { return env; });
+      });
+    }
+
+    function removeSubscription(group, removeNodes) {
+      return rpc.call('sub.remove', {
+        group: String(group === undefined || group === null ? '' : group),
+        remove_nodes: removeNodes !== false,
+        actor_kind: 'human',
+        actor_id: 'router-ui',
+        trust: 'trusted_user'
+      }, activeLocale()).then(function (env) {
+        state.lastEnvelope = env;
+        state.importNotice = I18n.renderEnvelopeMessage(env, state.localePref);
+        return sync(true).then(function () { return env; });
+      });
+    }
+
+    function handleImportFile(file) {
+      if (!file) return;
+      if (file.type && file.type.indexOf('image/') === 0) {
+        if (typeof root.BarcodeDetector === 'function' && typeof root.createImageBitmap === 'function') {
+          var detector = new root.BarcodeDetector({ formats: ['qr_code'] });
+          root.createImageBitmap(file).then(function (bmp) {
+            return detector.detect(bmp);
+          }).then(function (codes) {
+            if (codes && codes.length > 0 && codes[0].rawValue) {
+              state.importText = String(codes[0].rawValue).trim();
+              state.importNotice = '';
+            } else {
+              state.importNotice = tr('nodes.qrNotFound');
+            }
+            renderApp();
+          }).catch(function () {
+            state.importNotice = tr('nodes.qrNotFound');
+            renderApp();
+          });
+        } else {
+          state.importNotice = tr('nodes.qrUnsupported');
+          renderApp();
+        }
+        return;
+      }
+      var reader = new FileReader();
+      reader.onload = function () {
+        state.importText = String(reader.result || '').trim();
+        renderApp();
+      };
+      reader.readAsText(file);
     }
 
     function bindEvents() {
@@ -1677,6 +1840,23 @@
         if (act === 'run-import') {
           var ta = document.getElementById('router-import-input');
           importNodes(ta ? ta.value : state.importText);
+          return;
+        }
+        if (act === 'pick-import-file') {
+          var fInp = document.getElementById('router-import-file');
+          if (fInp) fInp.click();
+          return;
+        }
+        if (act === 'refresh-sub') {
+          refreshSubscription(btn.getAttribute('data-group') || '');
+          return;
+        }
+        if (act === 'remove-sub') {
+          removeSubscription(btn.getAttribute('data-group') || '', true);
+          return;
+        }
+        if (act === 'clear-manual-nodes') {
+          removeSubscription('', true);
           return;
         }
         if (act === 'quick-heal') {
@@ -1863,6 +2043,8 @@
       appEl.addEventListener('change', function (ev) {
         if (ev.target && ev.target.id === 'router-mesh-high-risk') {
           state.exposeAllowHighRisk = Boolean(ev.target.checked);
+        } else if (ev.target && ev.target.id === 'router-import-file' && ev.target.files && ev.target.files[0]) {
+          handleImportFile(ev.target.files[0]);
         }
       });
 
@@ -1945,6 +2127,8 @@
       dismissPairCode: dismissPairCode,
       exposeMeshPort: exposeMeshPort,
       importNodes: importNodes,
+      refreshSubscription: refreshSubscription,
+      removeSubscription: removeSubscription,
       setHealReport: function (report, env) {
         state.healReport = report || null;
         if (env) state.healEnvelope = RpcMod.parseEnvelope(env);

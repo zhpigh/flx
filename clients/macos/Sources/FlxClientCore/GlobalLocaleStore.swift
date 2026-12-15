@@ -172,7 +172,13 @@ public final class GlobalLocaleStore: ObservableObject {
             return envelope.message
         }
         let resolved = translate(key: envelope.messageKey, params: envelope.params)
-        return resolved == envelope.messageKey ? envelope.message : resolved
+        if resolved != envelope.messageKey {
+            return resolved
+        }
+        if !envelope.message.isEmpty {
+            return envelope.message
+        }
+        return ui("err.internal")
     }
 
     public func ui(_ key: String, params: [String: String] = [:]) -> String {

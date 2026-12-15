@@ -156,9 +156,19 @@
     return '';
   }
 
+  function isInfoPlaceholderNode(rawNode) {
+    if (!rawNode || !rawNode.name) return false;
+    if (rawNode.is_info_node === true || rawNode.isInfoNode === true) return true;
+    var srv = String(rawNode.server || '').trim().toLowerCase();
+    if (srv === '127.0.0.53' || srv === '127.0.0.1' || srv === '0.0.0.0' || srv.indexOf('198.18.') === 0) return true;
+    var nm = String(rawNode.name || '').toLowerCase();
+    return nm.indexOf('traffic reset') !== -1 || nm.indexOf('expire date') !== -1 || nm.indexOf('剩余流量') !== -1 || nm.indexOf('套餐到期') !== -1;
+  }
+
   function enrichNode(rawNode, idx) {
     if (!rawNode || !rawNode.name) return null;
     if (rawNode.name === 'direct' || rawNode.name === 'reject') return null;
+    if (isInfoPlaceholderNode(rawNode)) return null;
     var iso = rawNode.iso || extractIsoFromNodeName(rawNode.name);
     var existing = null;
     var i;

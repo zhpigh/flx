@@ -144,6 +144,7 @@ public struct OutboundNode: Codable, Equatable, Sendable, Identifiable {
     public let transportOptions: [String: String]?
     public let group: String?
     public let lastRttMs: UInt64?
+    public let isInfoNode: Bool
 
     public var id: String { name }
 
@@ -153,14 +154,25 @@ public struct OutboundNode: Codable, Equatable, Sendable, Identifiable {
     }
 
     enum CodingKeys: String, CodingKey {
-        case name
+        case name, server, port, group
         case protocolName = "protocol"
-        case server
-        case port
         case credentialRef = "credential_ref"
         case transportOptions = "transport_options"
-        case group
         case lastRttMs = "last_rtt_ms"
+        case isInfoNode = "is_info_node"
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        name = try c.decode(String.self, forKey: .name)
+        protocolName = try c.decode(String.self, forKey: .protocolName)
+        server = try c.decodeIfPresent(String.self, forKey: .server) ?? ""
+        port = try c.decodeIfPresent(UInt16.self, forKey: .port) ?? 0
+        credentialRef = try c.decodeIfPresent(String.self, forKey: .credentialRef)
+        transportOptions = try c.decodeIfPresent([String: String].self, forKey: .transportOptions)
+        group = try c.decodeIfPresent(String.self, forKey: .group)
+        lastRttMs = try c.decodeIfPresent(UInt64.self, forKey: .lastRttMs)
+        isInfoNode = try c.decodeIfPresent(Bool.self, forKey: .isInfoNode) ?? false
     }
 
     public init(
@@ -171,7 +183,8 @@ public struct OutboundNode: Codable, Equatable, Sendable, Identifiable {
         credentialRef: String? = nil,
         transportOptions: [String: String]? = nil,
         group: String? = nil,
-        lastRttMs: UInt64? = nil
+        lastRttMs: UInt64? = nil,
+        isInfoNode: Bool = false
     ) {
         self.name = name
         self.protocolName = protocolName
@@ -181,6 +194,7 @@ public struct OutboundNode: Codable, Equatable, Sendable, Identifiable {
         self.transportOptions = transportOptions
         self.group = group
         self.lastRttMs = lastRttMs
+        self.isInfoNode = isInfoNode
     }
 }
 
