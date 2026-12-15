@@ -77,6 +77,12 @@ impl RatchetKeyPair {
         self.public
     }
 
+    /// Immediately zeroize the underlying X25519 private scalar and cached public bytes.
+    pub fn scrub(&mut self) {
+        self.secret.zeroize();
+        self.public.zeroize();
+    }
+
     pub fn diffie_hellman(&self, peer_pub: &[u8; 32]) -> Result<SecretKey32, RatchetError> {
         let shared = self.secret.diffie_hellman(&PublicKey::from(*peer_pub));
         let bytes = shared.to_bytes();
@@ -222,7 +228,7 @@ pub struct OpenedCandidateChain {
 /// Derive candidate chain progression and authenticate `ciphertext` without mutating permanent
 /// session state on error (all temporary keys are immediately scrubbed on failure).
 pub fn open_with_candidate_chain(
-    start_chain: SecretKey32,
+    mut start_chain: SecretKey32,
     cand_root: Option<SecretKey32>,
     header: &RatchetHeader,
     ciphertext: &[u8],
@@ -230,11 +236,18 @@ pub fn open_with_candidate_chain(
     suite: &CryptoSuiteId,
     max_skip: usize,
 ) -> Result<OpenedCandidateChain, RatchetError> {
-    let gap = header.chain_index - start_idx;
+    let Some(gap) = header.chain_index.checked_sub(start_idx) else {
+        if let Some(mut r) = cand_root {
+            let _ = r.scrub();
+        }
+        let _ = start_chain.scrub();
+        return Err(RatchetError::ReplayDetected { seq: header.seq });
+    };
     if gap as usize > max_skip {
         if let Some(mut r) = cand_root {
             let _ = r.scrub();
         }
+        let _ = start_chain.scrub();
         return Err(RatchetError::SkipLimitExceeded(gap));
     }
     let mut work = start_chain;
@@ -299,4 +312,22 @@ pub fn derive_session_roots(
     } else {
         (r2i_root, r2i_chain, i2r_root, i2r_chain)
     })
+}
+
+/// Derive candidate `(new_root, new_chain)` for an incoming DH epoch step without mutating state.
+pub fn derive_recv_dh_step(
+    local_dh_history: &std::collections::VecDeque<(u32, RatchetKeyPair)>,
+    recv_root: &SecretKey32,
+    pending_pq_secret: Option<&SecretKey32>,
+    suite: &CryptoSuiteId,
+    h: &RatchetHeader,
+) -> Result<(Option<SecretKey32>, SecretKey32, u32), RatchetError> {
+    let (_, local_kp) = local_dh_history
+        .iter()
+        .find(|(id, _)| *id == h.target_dh_id)
+        .ok_or(RatchetError::UnknownDhKeyId(h.target_dh_id))?;
+    let mut dh_shared = local_kp.diffie_hellman(&h.sender_dh_pub)?;
+    let (nr, nc) = kdf_dh_step(recv_root, &dh_shared, pending_pq_secret, suite, h.epoch);
+    let _ = dh_shared.scrub();
+    Ok((Some(nr), nc, 0))
 }

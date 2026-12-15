@@ -259,17 +259,18 @@ impl FecBlockDecoder {
                 reason: "empty shard payload",
             });
         }
-        let capacity_bytes =
-            (shard.data_shards as usize)
-                .checked_mul(shard_len)
-                .ok_or(FecError::BlockTooLarge {
-                    size: usize::MAX,
-                    max: self.max_block_bytes,
-                })?;
-        if (shard.original_len as usize) > capacity_bytes || capacity_bytes > self.max_block_bytes {
+        let orig_len = shard.original_len as usize;
+        if orig_len > self.max_block_bytes {
             return Err(FecError::BlockTooLarge {
-                size: capacity_bytes,
+                size: orig_len,
                 max: self.max_block_bytes,
+            });
+        }
+        let expected_shard_len = orig_len.div_ceil(shard.data_shards as usize).max(1);
+        if shard_len != expected_shard_len {
+            return Err(FecError::ShardMismatch {
+                block_id: shard.block_id,
+                reason: "shard payload length does not match original_len/k",
             });
         }
 

@@ -110,7 +110,7 @@ fn l3_double_ratchet_1000_frames_rekey_zeroize_replay_and_nonce_fail_closed() {
     let pq_cfg = RatchetConfig {
         suite: CryptoSuiteId::X25519MlKem1024Hybrid,
         rekey_interval_frames: 64,
-        initial_send_nonce: [0u8; 12],
+        ..RatchetConfig::default()
     };
     let mut pq_alice = StreamRatchet::init_initiator(
         shared,

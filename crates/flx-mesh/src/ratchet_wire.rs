@@ -1,9 +1,12 @@
 //! Wire frame format, error taxonomy, and fail-closed 96-bit nonce counter for `StreamRatchet`.
 
+use std::collections::{BTreeMap, VecDeque};
+
 use flx_core::CryptoSuiteId;
 use serde::Serialize;
 use thiserror::Error;
 
+use crate::ratchet_kdf::SecretKey32;
 use crate::replay::ReplayError;
 
 pub const RATCHET_VERSION: u8 = 1;
@@ -33,7 +36,7 @@ pub enum RatchetError {
     OutOfWindow { seq: u64, floor: u64 },
     #[error("invalid sequence number 0")]
     ZeroSequence,
-    #[error("epoch jump too large: got {got}, expected {expected} or {}", expected + 1)]
+    #[error("epoch jump too large: got {got}, expected {expected} (next: {:?})", expected.checked_add(1))]
     EpochGap { got: u32, expected: u32 },
     #[error("unknown local DH key id {0}")]
     UnknownDhKeyId(u32),
@@ -206,6 +209,7 @@ pub struct RatchetConfig {
     pub suite: CryptoSuiteId,
     pub rekey_interval_frames: u32,
     pub initial_send_nonce: [u8; 12],
+    pub initial_epoch: u32,
 }
 
 impl Default for RatchetConfig {
@@ -214,6 +218,7 @@ impl Default for RatchetConfig {
             suite: CryptoSuiteId::X25519ChaCha20Blake3,
             rekey_interval_frames: DEFAULT_REKEY_INTERVAL_FRAMES,
             initial_send_nonce: [0u8; 12],
+            initial_epoch: 0,
         }
     }
 }
@@ -238,5 +243,88 @@ pub(crate) fn map_replay_err(err: ReplayError) -> RatchetError {
         ReplayError::ZeroSequence => RatchetError::ZeroSequence,
         ReplayError::ReplayDetected { seq } => RatchetError::ReplayDetected { seq },
         ReplayError::OutOfWindow { seq, floor } => RatchetError::OutOfWindow { seq, floor },
+    }
+}
+
+/// Bounded FIFO cache of skipped out-of-order frame keys maintaining the strict invariant
+/// `keys.len() == order.len() <= max_entries`, scrubbing every consumed/evicted key via `Zeroize`.
+#[derive(Debug)]
+pub struct SkippedKeyCache {
+    max_entries: usize,
+    keys: BTreeMap<(u32, u32), SecretKey32>,
+    order: VecDeque<(u32, u32)>,
+}
+
+impl SkippedKeyCache {
+    pub fn new(max_entries: usize) -> Self {
+        Self {
+            max_entries: max_entries.max(1),
+            keys: BTreeMap::new(),
+            order: VecDeque::new(),
+        }
+    }
+
+    pub fn len(&self) -> usize {
+        self.keys.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.keys.is_empty()
+    }
+
+    pub fn order_len(&self) -> usize {
+        self.order.len()
+    }
+
+    pub fn get(&self, key: &(u32, u32)) -> Option<&SecretKey32> {
+        self.keys.get(key)
+    }
+
+    /// Consume and zeroize a skipped key while synchronizing `order`. Returns scrub count.
+    pub fn take_and_scrub(&mut self, key: &(u32, u32)) -> u64 {
+        let mut scrubbed = 0u64;
+        if let Some(mut used) = self.keys.remove(key)
+            && used.scrub()
+        {
+            scrubbed += 1;
+        }
+        self.order.retain(|k| k != key);
+        scrubbed
+    }
+
+    /// Insert a skipped key while strictly bounding both `keys` and `order` <= `max_entries`.
+    pub fn insert_bounded(&mut self, key: (u32, u32), val: SecretKey32) -> u64 {
+        let mut scrubbed = 0u64;
+        if let Some(mut prev) = self.keys.remove(&key)
+            && prev.scrub()
+        {
+            scrubbed += 1;
+        }
+        self.order.retain(|k| k != &key);
+        while self.keys.len() >= self.max_entries || self.order.len() >= self.max_entries {
+            let Some(oldest) = self.order.pop_front() else {
+                break;
+            };
+            if let Some(mut evicted) = self.keys.remove(&oldest)
+                && evicted.scrub()
+            {
+                scrubbed += 1;
+            }
+        }
+        self.keys.insert(key, val);
+        self.order.push_back(key);
+        scrubbed
+    }
+
+    /// Immediately zeroize and clear every cached skipped key. Returns scrub count.
+    pub fn scrub_all(&mut self) -> u64 {
+        let mut scrubbed = 0u64;
+        for (_, mut sk) in std::mem::take(&mut self.keys) {
+            if sk.scrub() {
+                scrubbed += 1;
+            }
+        }
+        self.order.clear();
+        scrubbed
     }
 }

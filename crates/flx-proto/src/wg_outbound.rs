@@ -1,4 +1,5 @@
 use std::collections::BTreeMap;
+use std::fmt;
 use std::net::SocketAddr;
 
 use base64::Engine;
@@ -12,7 +13,7 @@ use crate::wireguard::{AmneziaWgConfig, WireGuardPeer};
 
 /// WireGuard / AmneziaWG outbound carrying a domain-or-socket endpoint resolved asynchronously
 /// via `tokio::net::lookup_host` before establishing a real `WireGuardPeer` L3 tunnel.
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub struct WireGuardOutbound {
     name: String,
     server: TargetAddr,
@@ -20,6 +21,26 @@ pub struct WireGuardOutbound {
     peer_public: [u8; 32],
     preshared_key: Option<[u8; 32]>,
     amnezia: Option<AmneziaWgConfig>,
+}
+
+impl fmt::Debug for WireGuardOutbound {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("WireGuardOutbound")
+            .field("name", &self.name)
+            .field("server", &self.server)
+            .field("local_private", &"[REDACTED]")
+            .field("peer_public_prefix", &&self.peer_public[..4])
+            .field(
+                "preshared_key",
+                &if self.preshared_key.is_some() {
+                    "[REDACTED]"
+                } else {
+                    "None"
+                },
+            )
+            .field("amnezia", &self.amnezia)
+            .finish()
+    }
 }
 
 impl Drop for WireGuardOutbound {
@@ -172,18 +193,21 @@ impl Outbound for WireGuardOutbound {
 }
 
 fn decode_nonzero_key32(raw: &str, field: &str) -> Result<[u8; 32], OutboundError> {
-    let bytes = STANDARD.decode(raw.trim()).map_err(|_| {
+    let mut bytes = STANDARD.decode(raw.trim()).map_err(|_| {
         OutboundError::HandshakeFailed(format!("WireGuard {field} is not valid base64"))
     })?;
     if bytes.len() != 32 {
+        let got_len = bytes.len();
+        bytes.zeroize();
         return Err(OutboundError::HandshakeFailed(format!(
-            "WireGuard {field} must decode to 32 bytes, got {}",
-            bytes.len()
+            "WireGuard {field} must decode to 32 bytes, got {got_len}"
         )));
     }
     let mut out = [0u8; 32];
     out.copy_from_slice(&bytes);
+    bytes.zeroize();
     if out.iter().all(|&b| b == 0) {
+        out.zeroize();
         return Err(OutboundError::HandshakeFailed(format!(
             "WireGuard {field} cannot be all-zero"
         )));
@@ -199,7 +223,7 @@ fn parse_amnezia_wg_opts(
         return Ok(None);
     }
     let def = AmneziaWgConfig::sample_obfuscation();
-    Ok(Some(AmneziaWgConfig {
+    let cfg = AmneziaWgConfig {
         jc: parse_u16_opt(opts, "jc", def.jc)?,
         jmin: parse_u16_opt(opts, "jmin", def.jmin)?,
         jmax: parse_u16_opt(opts, "jmax", def.jmax)?,
@@ -209,7 +233,10 @@ fn parse_amnezia_wg_opts(
         h2: parse_u32_opt(opts, "h2", def.h2)?,
         h3: parse_u32_opt(opts, "h3", def.h3)?,
         h4: parse_u32_opt(opts, "h4", def.h4)?,
-    }))
+    };
+    cfg.validate()
+        .map_err(|e| OutboundError::HandshakeFailed(e.to_string()))?;
+    Ok(Some(cfg))
 }
 
 fn parse_u16_opt(

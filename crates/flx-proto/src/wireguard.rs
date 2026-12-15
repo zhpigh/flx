@@ -10,6 +10,11 @@ use tokio::net::UdpSocket;
 
 use crate::addr::fill_random;
 
+/// Hard upper bounds on AmneziaWG junk packets and handshake padding to prevent OOM DoS.
+pub const MAX_AMNEZIA_JC: u16 = 128;
+pub const MAX_AMNEZIA_JMAX: u16 = 1280;
+pub const MAX_AMNEZIA_S_PAD: u16 = 1280;
+
 /// AmneziaWG obfuscation parameters (junk init packets + custom H1-H4 magic headers + S1/S2 padding).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AmneziaWgConfig {
@@ -39,17 +44,58 @@ impl AmneziaWgConfig {
         }
     }
 
+    /// Validate obfuscation bounds (`jc <= 128`, `jmin <= jmax <= 1280`, `s1/s2 <= 1280`).
+    pub fn validate(&self) -> Result<(), Error> {
+        if self.jc > MAX_AMNEZIA_JC {
+            return Err(Error::new(
+                ErrorKind::InvalidInput,
+                format!("AmneziaWG jc {} exceeds cap {}", self.jc, MAX_AMNEZIA_JC),
+            ));
+        }
+        if self.jmax > MAX_AMNEZIA_JMAX || self.jmin > MAX_AMNEZIA_JMAX {
+            return Err(Error::new(
+                ErrorKind::InvalidInput,
+                format!(
+                    "AmneziaWG jmin/jmax ({}/{}) exceeds cap {}",
+                    self.jmin, self.jmax, MAX_AMNEZIA_JMAX
+                ),
+            ));
+        }
+        if self.jmin > self.jmax {
+            return Err(Error::new(
+                ErrorKind::InvalidInput,
+                format!("AmneziaWG jmin {} exceeds jmax {}", self.jmin, self.jmax),
+            ));
+        }
+        if self.s1 > MAX_AMNEZIA_S_PAD || self.s2 > MAX_AMNEZIA_S_PAD {
+            return Err(Error::new(
+                ErrorKind::InvalidInput,
+                format!(
+                    "AmneziaWG s1/s2 ({}/{}) exceeds cap {}",
+                    self.s1, self.s2, MAX_AMNEZIA_S_PAD
+                ),
+            ));
+        }
+        Ok(())
+    }
+
     /// Generate `jc` random junk packets with lengths uniformly inside `[jmin, jmax]`.
     pub fn generate_junk_packets(&self) -> Result<Vec<Vec<u8>>, Error> {
+        self.validate()?;
         let mut packets = Vec::with_capacity(self.jc as usize);
-        let lo = self.jmin.min(self.jmax) as usize;
-        let hi = self.jmax.max(self.jmin) as usize;
-        let span = (hi - lo).max(1);
+        let lo = self.jmin as usize;
+        let hi = self.jmax as usize;
+        let span = hi - lo;
         for i in 0..self.jc {
             let mut r = [0u8; 2];
             fill_random(&mut r)?;
-            let len = lo + (u16::from_le_bytes(r) as usize % (span + 1)).min(hi - lo);
-            let mut pkt = vec![0u8; len.max(4)];
+            let offset = if span == 0 {
+                0
+            } else {
+                u16::from_le_bytes(r) as usize % (span + 1)
+            };
+            let len = (lo + offset).max(4);
+            let mut pkt = vec![0u8; len];
             fill_random(&mut pkt)?;
             // Ensure junk packet never accidentally matches H1..H4 magic headers
             let m = u32::from_le_bytes([pkt[0], pkt[1], pkt[2], pkt[3]]);
@@ -63,6 +109,7 @@ impl AmneziaWgConfig {
 
     /// Rewrite WireGuard message type (1..=4) to custom `h1..=h4` and prepend `s1`/`s2` junk on handshakes.
     pub fn obfuscate_outbound(&self, wg_packet: &[u8]) -> Result<Vec<u8>, Error> {
+        self.validate()?;
         if wg_packet.len() < 4 {
             return Ok(wg_packet.to_vec());
         }
@@ -156,6 +203,9 @@ impl WireGuardPeer {
         preshared_key: Option<[u8; 32]>,
         amnezia: Option<AmneziaWgConfig>,
     ) -> Result<Self, Error> {
+        if let Some(ref awg) = amnezia {
+            awg.validate()?;
+        }
         let socket = Arc::new(UdpSocket::bind(bind_addr).await?);
         let tunn = Tunn::new(
             StaticSecret::from(local_private),

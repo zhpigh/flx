@@ -2,21 +2,22 @@
 //! ChaCha20-Poly1305 per-frame AEAD, `zeroize::Zeroize` key erasure, 64-frame anti-replay,
 //! fail-closed 96-bit nonce overflow protection, and `X25519MlKem1024Hybrid` evolution slot.
 
-use std::collections::{BTreeMap, VecDeque};
+use std::collections::VecDeque;
 
 use flx_core::CryptoSuiteId;
+use zeroize::Zeroize;
 
 pub use crate::ratchet_kdf::{RatchetKeyPair, SecretKey32};
 use crate::ratchet_kdf::{
-    derive_session_roots, kdf_dh_step, kdf_symmetric_step, open_aead_frame,
+    derive_recv_dh_step, derive_session_roots, kdf_dh_step, kdf_symmetric_step, open_aead_frame,
     open_with_candidate_chain, seal_aead_frame,
 };
-use crate::ratchet_wire::map_replay_err;
 pub use crate::ratchet_wire::{
     AEAD_TAG_LEN, DEFAULT_REKEY_INTERVAL_FRAMES, MAX_RATCHET_PAYLOAD_BYTES, NonceCounter96,
     RATCHET_HEADER_LEN, RATCHET_VERSION, RatchetConfig, RatchetError, RatchetFrame, RatchetHeader,
     RatchetStats,
 };
+use crate::ratchet_wire::{SkippedKeyCache, map_replay_err};
 use crate::replay::ReplayWindow;
 
 pub const MAX_SKIPPED_FRAME_KEYS: usize = 64;
@@ -44,8 +45,7 @@ pub struct StreamRatchet {
     force_dh_step: bool,
     pending_pq_secret: Option<SecretKey32>,
     recv_replay: ReplayWindow,
-    skipped_keys: BTreeMap<(u32, u32), SecretKey32>,
-    skipped_order: VecDeque<(u32, u32)>,
+    skipped: SkippedKeyCache,
     frames_sent: u64,
     frames_received: u64,
     dh_rekeys_sent: u64,
@@ -113,8 +113,8 @@ impl StreamRatchet {
             current_local_dh_id: 0,
             remote_dh_pub,
             remote_dh_id: 0,
-            send_epoch: 0,
-            recv_epoch: 0,
+            send_epoch: config.initial_epoch,
+            recv_epoch: config.initial_epoch,
             send_chain_index: 0,
             recv_chain_index: 0,
             send_seq: 0,
@@ -122,8 +122,7 @@ impl StreamRatchet {
             force_dh_step: false,
             pending_pq_secret: None,
             recv_replay: ReplayWindow::new(),
-            skipped_keys: BTreeMap::new(),
-            skipped_order: VecDeque::new(),
+            skipped: SkippedKeyCache::new(MAX_SKIPPED_FRAME_KEYS),
             frames_sent: 0,
             frames_received: 0,
             dh_rekeys_sent: 0,
@@ -155,9 +154,17 @@ impl StreamRatchet {
             dh_rekeys_sent: self.dh_rekeys_sent,
             dh_rekeys_received: self.dh_rekeys_received,
             zeroized_keys: self.zeroized_keys,
-            skipped_keys_cached: self.skipped_keys.len(),
+            skipped_keys_cached: self.skipped.len(),
             poisoned: self.poisoned,
         }
+    }
+
+    pub fn skipped_order_len(&self) -> usize {
+        self.skipped.order_len()
+    }
+
+    pub fn local_dh_history_len(&self) -> usize {
+        self.local_dh_history.len()
     }
 
     fn scrub_and_count(&mut self, key: &mut SecretKey32) {
@@ -181,10 +188,12 @@ impl StreamRatchet {
         if let Some(mut pq) = self.pending_pq_secret.take() {
             self.scrub_and_count(&mut pq);
         }
-        for (_, mut sk) in std::mem::take(&mut self.skipped_keys) {
-            self.scrub_and_count(&mut sk);
+        self.zeroized_keys += self.skipped.scrub_all();
+        for (_, mut kp) in std::mem::take(&mut self.local_dh_history) {
+            kp.scrub();
+            self.zeroized_keys += 1;
         }
-        self.skipped_order.clear();
+        self.remote_dh_pub.zeroize();
     }
 
     fn perform_send_dh_step(&mut self) -> Result<(), RatchetError> {
@@ -214,9 +223,11 @@ impl StreamRatchet {
         let mut old_chain = std::mem::replace(&mut self.send_chain, new_chain);
         self.scrub_and_count(&mut old_root);
         self.scrub_and_count(&mut old_chain);
-        if self.local_dh_history.len() >= MAX_LOCAL_DH_HISTORY {
-            self.local_dh_history.pop_front();
-            self.zeroized_keys += 1;
+        while self.local_dh_history.len() >= MAX_LOCAL_DH_HISTORY {
+            if let Some((_, mut evicted_kp)) = self.local_dh_history.pop_front() {
+                evicted_kp.scrub();
+                self.zeroized_keys += 1;
+            }
         }
         self.local_dh_history.push_back((next_dh_id, fresh_kp));
         self.current_local_dh_id = next_dh_id;
@@ -303,11 +314,10 @@ impl StreamRatchet {
         }
         self.recv_replay.check(h.seq).map_err(map_replay_err)?;
 
-        if let Some(skipped_key) = self.skipped_keys.get(&(h.epoch, h.chain_index)) {
+        let key_id = (h.epoch, h.chain_index);
+        if let Some(skipped_key) = self.skipped.get(&key_id) {
             let plain = open_aead_frame(skipped_key, h, &frame.ciphertext)?;
-            if let Some(mut used) = self.skipped_keys.remove(&(h.epoch, h.chain_index)) {
-                self.scrub_and_count(&mut used);
-            }
+            self.zeroized_keys += self.skipped.take_and_scrub(&key_id);
             self.recv_replay.commit(h.seq);
             self.frames_received += 1;
             return Ok(plain);
@@ -318,29 +328,29 @@ impl StreamRatchet {
                 floor: self.recv_replay.max_seq().saturating_sub(63),
             });
         }
-        if h.epoch > self.recv_epoch.saturating_add(1) {
-            return Err(RatchetError::EpochGap {
-                got: h.epoch,
-                expected: self.recv_epoch,
-            });
-        }
+        let is_dh_step = if h.epoch == self.recv_epoch {
+            false
+        } else {
+            match self.recv_epoch.checked_add(1) {
+                Some(next) if h.epoch == next => true,
+                Some(_) => {
+                    return Err(RatchetError::EpochGap {
+                        got: h.epoch,
+                        expected: self.recv_epoch,
+                    });
+                }
+                None => return Err(RatchetError::NonceExhausted),
+            }
+        };
 
-        let (cand_root, start_chain, start_idx) = if h.epoch == self.recv_epoch + 1 {
-            let (_, local_kp) = self
-                .local_dh_history
-                .iter()
-                .find(|(id, _)| *id == h.target_dh_id)
-                .ok_or(RatchetError::UnknownDhKeyId(h.target_dh_id))?;
-            let mut dh_shared = local_kp.diffie_hellman(&h.sender_dh_pub)?;
-            let (nr, nc) = kdf_dh_step(
+        let (cand_root, start_chain, start_idx) = if is_dh_step {
+            derive_recv_dh_step(
+                &self.local_dh_history,
                 &self.recv_root,
-                &dh_shared,
                 self.pending_pq_secret.as_ref(),
                 &self.suite,
-                h.epoch,
-            );
-            let _ = dh_shared.scrub();
-            (Some(nr), nc, 0u32)
+                h,
+            )?
         } else {
             if h.chain_index < self.recv_chain_index {
                 return Err(RatchetError::ReplayDetected { seq: h.seq });
@@ -373,21 +383,10 @@ impl StreamRatchet {
         self.scrub_and_count(&mut old_chain);
         self.recv_chain_index = h.chain_index.saturating_add(1);
         for (k, sk) in opened.staged_skipped {
-            self.cache_skipped_key(k, sk);
+            self.zeroized_keys += self.skipped.insert_bounded(k, sk);
         }
         self.recv_replay.commit(h.seq);
         self.frames_received += 1;
         Ok(opened.plaintext)
-    }
-
-    fn cache_skipped_key(&mut self, key: (u32, u32), val: SecretKey32) {
-        if self.skipped_keys.len() >= MAX_SKIPPED_FRAME_KEYS
-            && let Some(oldest) = self.skipped_order.pop_front()
-            && let Some(mut evicted) = self.skipped_keys.remove(&oldest)
-        {
-            self.scrub_and_count(&mut evicted);
-        }
-        self.skipped_keys.insert(key, val);
-        self.skipped_order.push_back(key);
     }
 }

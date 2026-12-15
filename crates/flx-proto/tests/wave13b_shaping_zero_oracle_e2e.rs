@@ -3,13 +3,17 @@
 //! - `TimingPacer` deterministic & bounded Poisson pacing.
 //! - `ZeroOracleProbeGuard` real loopback TCP `LegitFallback` & `SilentDrop` negative controls.
 
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashSet};
 use std::sync::Arc;
 use std::time::Duration;
 
+use base64::Engine;
+use base64::engine::general_purpose::STANDARD;
+use flx_core::{OutboundNode, OutboundProtocol, TargetAddr};
 use flx_proto::{
-    DEFAULT_SHAPING_BUCKETS, PacketShaper, ProbeDefensePolicy, ProbeVerdict, ShapingError,
-    TimingPacer, ZeroOracleProbeGuard,
+    AmneziaWgConfig, DEFAULT_SHAPING_BUCKETS, MAX_AMNEZIA_JC, MAX_AMNEZIA_JMAX, MAX_AMNEZIA_S_PAD,
+    PacketShaper, ProbeDefensePolicy, ProbeVerdict, ShapingError, TimingPacer, WireGuardOutbound,
+    ZeroOracleProbeGuard,
 };
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
@@ -136,4 +140,82 @@ async fn send_and_read_all(addr: std::net::SocketAddr, data: &[u8]) -> Vec<u8> {
     let mut out = Vec::new();
     s.read_to_end(&mut out).await.unwrap();
     out
+}
+
+#[test]
+fn regression_p1_2_wireguard_debug_redacts_secrets_and_amneziawg_blocks_oom_dos() {
+    let local_priv = [
+        211, 212, 213, 214, 215, 216, 217, 218, 219, 220, 221, 222, 223, 224, 225, 226, 227, 228,
+        229, 230, 231, 232, 233, 234, 235, 236, 237, 238, 239, 240, 241, 242,
+    ];
+    let peer_pub = [0x11u8; 32];
+    let psk = [
+        171, 172, 173, 174, 175, 176, 177, 178, 179, 180, 181, 182, 183, 184, 185, 186, 187, 188,
+        189, 190, 191, 192, 193, 194, 195, 196, 197, 198, 199, 200, 201, 202,
+    ];
+
+    // 1. Custom Debug MUST redact both local_private and preshared_key (zero secret leakage).
+    let wg = WireGuardOutbound::new(
+        "wg-redacted-test",
+        TargetAddr::Domain("127.0.0.1".into(), 51820),
+        local_priv,
+        peer_pub,
+        Some(psk),
+        Some(AmneziaWgConfig::sample_obfuscation()),
+    );
+    let dbg_out = format!("{wg:?}");
+    assert!(dbg_out.contains("local_private: \"[REDACTED]\""));
+    assert!(dbg_out.contains("preshared_key: \"[REDACTED]\""));
+    assert!(
+        !dbg_out.contains("211, 212, 213"),
+        "Debug output leaked local_private bytes: {dbg_out}"
+    );
+    assert!(
+        !dbg_out.contains("171, 172, 173"),
+        "Debug output leaked preshared_key bytes: {dbg_out}"
+    );
+
+    // 2. Oversized AmneziaWG jc / jmax / jmin / s1 / s2 rejected fail-closed (blocks ~4.29 GiB OOM DoS).
+    let mut bad_jc = AmneziaWgConfig::sample_obfuscation();
+    bad_jc.jc = MAX_AMNEZIA_JC + 1;
+    assert!(bad_jc.validate().is_err());
+    assert!(bad_jc.generate_junk_packets().is_err());
+
+    let mut huge_oom = AmneziaWgConfig::sample_obfuscation();
+    huge_oom.jc = u16::MAX;
+    huge_oom.jmin = u16::MAX;
+    huge_oom.jmax = u16::MAX;
+    assert!(huge_oom.generate_junk_packets().is_err());
+
+    let mut bad_jmax = AmneziaWgConfig::sample_obfuscation();
+    bad_jmax.jmax = MAX_AMNEZIA_JMAX + 1;
+    assert!(bad_jmax.validate().is_err());
+
+    let mut inverted_j = AmneziaWgConfig::sample_obfuscation();
+    inverted_j.jmin = 200;
+    inverted_j.jmax = 100;
+    assert!(inverted_j.validate().is_err());
+
+    let mut bad_s1 = AmneziaWgConfig::sample_obfuscation();
+    bad_s1.s1 = MAX_AMNEZIA_S_PAD + 1;
+    assert!(bad_s1.obfuscate_outbound(&[1, 0, 0, 0, 9, 9]).is_err());
+
+    // Also verified via WireGuardOutbound::from_node ingress boundary
+    let mut opts = BTreeMap::new();
+    opts.insert("private_key".into(), STANDARD.encode(local_priv));
+    opts.insert("peer_public_key".into(), STANDARD.encode(peer_pub));
+    opts.insert("jc".into(), "65535".into());
+    opts.insert("jmax".into(), "65535".into());
+    let oom_node = OutboundNode::new(
+        "wg-oom-dos",
+        OutboundProtocol::WireGuard,
+        "127.0.0.1",
+        51820,
+        None,
+        opts,
+    );
+    assert!(
+        WireGuardOutbound::from_node(&oom_node).is_err(),
+        "WireGuardOutbound::from_node must reject oversized AmneziaWG jc/jmax"
+    );
 }

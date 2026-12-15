@@ -104,7 +104,10 @@ pub use vless::{
 };
 pub use vmess::{VmessRequestHeader, open_vmess_aead_request, seal_vmess_aead_request};
 pub use wg_outbound::WireGuardOutbound;
-pub use wireguard::{AmneziaWgConfig, WireGuardPeer, build_test_ipv4_packet, generate_wg_keypair};
+pub use wireguard::{
+    AmneziaWgConfig, MAX_AMNEZIA_JC, MAX_AMNEZIA_JMAX, MAX_AMNEZIA_S_PAD, WireGuardPeer,
+    build_test_ipv4_packet, generate_wg_keypair,
+};
 pub use zero_oracle::{
     DEFAULT_PROBE_REPLAY_CACHE, DEFAULT_PROBE_REPLAY_WINDOW_SECS, MAX_ZERO_ORACLE_HANDSHAKE_LEN,
     ProbeDefensePolicy, ProbeGuardStats, ProbeVerdict, ZERO_ORACLE_HEADER_LEN,
