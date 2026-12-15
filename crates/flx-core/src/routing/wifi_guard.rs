@@ -261,11 +261,20 @@ impl WifiGuardPolicy {
                 "wifi_guard_disabled",
             )
         } else if captive_portal {
-            // Anti-Self-Lockout: never force tunnel/global during Captive Portal login.
+            // P1-1 Anti-Self-Lockout: NEVER leave user locked in Global/Rule tunnel during
+            // Captive Portal login. Switch to Direct and remember prior mode/outbound to restore.
+            if current_mode != RoutingMode::Direct {
+                if !self.ephemeral.guard_active {
+                    tr.next_saved_outbound = Some(current_outbound.to_string());
+                    tr.next_saved_mode = Some(current_mode);
+                }
+                tr.next_guard_active = true;
+                tr.target_mode = Some(RoutingMode::Direct);
+            }
             mk(
                 WifiGuardDecisionKind::CaptivePortalBypass,
-                None,
-                Some(RoutingMode::Rule),
+                Some("direct".to_string()),
+                Some(RoutingMode::Direct),
                 "captive_portal_login_bypass",
             )
         } else {
@@ -305,12 +314,37 @@ impl WifiGuardPolicy {
                     "trusted_wifi_normal",
                 ),
                 WifiTrustState::UntrustedPublic => match &self.untrusted_action {
-                    UntrustedWifiAction::KeepCurrent => mk(
-                        WifiGuardDecisionKind::KeepCurrent,
-                        None,
-                        None,
-                        "untrusted_wifi_keep_current",
-                    ),
+                    UntrustedWifiAction::KeepCurrent => {
+                        if self.ephemeral.captive_portal && self.ephemeral.guard_active {
+                            let ob = self
+                                .ephemeral
+                                .saved_restore_outbound
+                                .clone()
+                                .unwrap_or_else(|| current_outbound.to_string());
+                            let mode = self
+                                .ephemeral
+                                .saved_restore_mode
+                                .unwrap_or(RoutingMode::Rule);
+                            tr.next_guard_active = false;
+                            tr.next_saved_outbound = None;
+                            tr.next_saved_mode = None;
+                            tr.target_outbound = Some(ob.clone());
+                            tr.target_mode = Some(mode);
+                            mk(
+                                WifiGuardDecisionKind::KeepCurrent,
+                                Some(ob),
+                                Some(mode),
+                                "captive_portal_cleared_restore",
+                            )
+                        } else {
+                            mk(
+                                WifiGuardDecisionKind::KeepCurrent,
+                                None,
+                                None,
+                                "untrusted_wifi_keep_current",
+                            )
+                        }
+                    }
                     UntrustedWifiAction::SwitchOutbound(target) => {
                         if !self.ephemeral.guard_active {
                             tr.next_saved_outbound = Some(current_outbound.to_string());

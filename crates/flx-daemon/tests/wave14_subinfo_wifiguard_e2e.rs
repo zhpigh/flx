@@ -342,7 +342,7 @@ async fn wave14a_wifi_guard_dry_run_captive_portal_restore_and_taint() {
         json!("direct")
     );
 
-    // Captive Portal login NEVER locks out or forces tunnel
+    // Captive Portal login NEVER locks out — actively switches to direct mode during portal auth
     let captive = client
         .call(
             "network.wifi_status",
@@ -350,19 +350,12 @@ async fn wave14a_wifi_guard_dry_run_captive_portal_restore_and_taint() {
         )
         .await;
     assert_eq!(captive.code, ResponseCode::Ok);
-    assert_eq!(
-        captive.facts["evaluation"]["trust_state"],
-        json!("captive_portal_pending")
-    );
-    assert_eq!(
-        captive.facts["evaluation"]["decision"],
-        json!("captive_portal_bypass")
-    );
-    assert_eq!(
-        captive.facts["evaluation"]["captive_portal_safe"],
-        json!(true)
-    );
-    assert_eq!(captive.facts["evaluation"]["applied"], json!(false));
+    let cev = &captive.facts["evaluation"];
+    assert_eq!(cev["trust_state"], json!("captive_portal_pending"));
+    assert_eq!(cev["decision"], json!("captive_portal_bypass"));
+    assert_eq!(cev["captive_portal_safe"], json!(true));
+    assert_eq!(cev["applied"], json!(true));
+    assert_eq!(cev["effective_mode"], json!("direct"));
 
     // Returning to trusted Home-5G restores previous outbound ("direct")
     let restore = client
@@ -372,16 +365,11 @@ async fn wave14a_wifi_guard_dry_run_captive_portal_restore_and_taint() {
         )
         .await;
     assert_eq!(restore.code, ResponseCode::Ok);
-    assert_eq!(restore.facts["evaluation"]["trust_state"], json!("trusted"));
-    assert_eq!(
-        restore.facts["evaluation"]["decision"],
-        json!("restore_trusted")
-    );
-    assert_eq!(restore.facts["evaluation"]["applied"], json!(true));
-    assert_eq!(
-        restore.facts["evaluation"]["effective_outbound"],
-        json!("direct")
-    );
+    let rev = &restore.facts["evaluation"];
+    assert_eq!(rev["trust_state"], json!("trusted"));
+    assert_eq!(rev["decision"], json!("restore_trusted"));
+    assert_eq!(rev["applied"], json!(true));
+    assert_eq!(rev["effective_outbound"], json!("direct"));
     assert_eq!(restore.facts["policy"]["guard_active"], json!(false));
 
     // RSI #09 + #10 disk check: wifi-guard.json is 0600 and NEVER stores ephemeral runtime fields

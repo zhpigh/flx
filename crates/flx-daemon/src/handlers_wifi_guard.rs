@@ -65,6 +65,18 @@ pub(crate) async fn handle_wifi_guard(
             .await;
         return err_env(catalog, locale_pref, "wifi.guard", err);
     }
+    // P1-3: Enforce strict Human-only BEFORE status or DTO parsing to prevent SSID PII leaks to AI.
+    if !is_strict_human(&actor, p) {
+        return err_env(
+            catalog,
+            locale_pref,
+            "wifi.guard",
+            GuardrailError::unauthorized(
+                "wifi.guard",
+                "Wi-Fi guard inspection, configuration, and SSID transitions are strictly human-only",
+            ),
+        );
+    }
     let dto: UntrustedWifiGuardDto = match serde_json::from_value(p.clone()) {
         Ok(d) => d,
         Err(err) => {
@@ -93,6 +105,18 @@ pub(crate) async fn handle_wifi_guard(
                 "status".to_string()
             }
         });
+    // P2-2: Reject unknown action verbs fail-closed.
+    if !matches!(action.as_str(), "status" | "configure" | "evaluate") {
+        return err_env(
+            catalog,
+            locale_pref,
+            "wifi.guard",
+            GuardrailError::invalid_argument(
+                "action",
+                &format!("unsupported wifi.guard action '{action}'"),
+            ),
+        );
+    }
 
     if action == "status" && !has_config && !has_eval {
         let state_version = rt.cp.status().await.state_version;
@@ -110,18 +134,6 @@ pub(crate) async fn handle_wifi_guard(
             }),
             MessageKey::StatusConnected,
             params(&[("version", &state_version.to_string())]),
-        );
-    }
-
-    if !is_strict_human(&actor, p) {
-        return err_env(
-            catalog,
-            locale_pref,
-            "wifi.guard",
-            GuardrailError::unauthorized(
-                "wifi.guard",
-                "Wi-Fi guard configuration and SSID transitions are strictly human-only",
-            ),
         );
     }
 

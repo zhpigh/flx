@@ -187,16 +187,17 @@ impl UnifiedDnsEngine {
         st.fake_ip_pool.lookup_domain_touch(ip)
     }
 
-    /// Explicitly allocate a bounded-LRU Fake-IP for a public domain (refuses private/Mesh domains).
+    /// Explicitly allocate a bounded-LRU Fake-IP for a public domain (refuses private/Mesh/sensitive domains).
     pub fn allocate_fake_ip(&self, domain: &str) -> Result<Ipv4Addr, GuardrailError> {
         let canonical = normalize_dns_host(domain)?;
         if canonical.parse::<IpAddr>().is_ok()
             || is_mesh_domain(&canonical)
             || is_loopback_or_private_domain(&canonical)
+            || self.sensitive_trie.matches(&canonical)
         {
             return Err(GuardrailError::invalid_argument(
                 "domain",
-                "private/mesh/loopback/IP cannot be hijacked into Fake-IP pool",
+                "private/mesh/loopback/sensitive/IP cannot be hijacked into Fake-IP pool",
             ));
         }
         let mut st = self
@@ -223,11 +224,11 @@ impl UnifiedDnsEngine {
         if is_loopback_or_private_domain(canonical_host) {
             return (DnsUpstreamRoute::BypassLoopback, None);
         }
-        if self.china_trie.matches(canonical_host) {
-            return (DnsUpstreamRoute::ChinaDirect, Some("china_direct"));
-        }
         if self.sensitive_trie.matches(canonical_host) {
             return (DnsUpstreamRoute::ChinaDirect, Some("sensitive_direct"));
+        }
+        if self.china_trie.matches(canonical_host) {
+            return (DnsUpstreamRoute::ChinaDirect, Some("china_direct"));
         }
         for (pack_id, trie) in &self.overseas_packs {
             if trie.matches(canonical_host) {

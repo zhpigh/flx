@@ -8,8 +8,8 @@ use std::path::Path;
 use serde::{Deserialize, Serialize};
 
 use crate::config::{
-    ConfigError, LoadRecoveryMeta, backup_path_for, read_regular_file_nofollow,
-    sanitize_control_text, write_atomic_restricted_file_checked,
+    ConfigError, LoadRecoveryMeta, backup_path_for, is_permission_refusal, path_exists_nofollow,
+    read_regular_file_nofollow, sanitize_control_text, write_atomic_restricted_file_checked,
 };
 use crate::routing::validate_rule_outbound_target;
 use crate::routing::wifi_guard::{WifiGuardEphemeral, WifiGuardPolicy};
@@ -143,8 +143,8 @@ pub fn load_wifi_guard_with_recovery(
     path: &Path,
 ) -> Result<(WifiGuardPolicy, LoadRecoveryMeta), ConfigError> {
     let bak = backup_path_for(path);
-    if !path.exists() {
-        if bak.exists() {
+    if !path_exists_nofollow(path) {
+        if path_exists_nofollow(&bak) {
             let (policy, sanitized_fields) = parse_and_sanitize_wifi_guard(&bak)?;
             return Ok((
                 policy,
@@ -167,7 +167,8 @@ pub fn load_wifi_guard_with_recovery(
             },
         )),
         Err(primary_err) => {
-            if bak.exists()
+            if !is_permission_refusal(&primary_err)
+                && path_exists_nofollow(&bak)
                 && let Ok((policy, sanitized_fields)) = parse_and_sanitize_wifi_guard(&bak)
             {
                 return Ok((

@@ -1,14 +1,17 @@
 //! Subscription RPC handlers (`sub.fetch`, `sub.list`, `sub.refresh`):
 //! - Parses `Subscription-Userinfo` quota/expiry headers safely (case-insensitive, overflow-checked).
-//! - Persists per-group metadata atomically (`0600` + `.bak`, RSI #09) in `subscriptions.json`.
+//! - P1-4: Pre-validates group, URL length, and 64-group cap BEFORE fetching or mutating `profile.json`,
+//!   and commits `subscriptions.json` + `profile.json` under lock with rollback on failure.
 //! - Emits only `SubscriptionMetaView` (`Serialize`-only, RSI #06) — ZERO URL/token leakage.
 //! - `sub.refresh` is strictly Human-only and preserves all independent `rules.json` user rules.
 
+use std::path::PathBuf;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use flx_core::{
-    DEFAULT_AUTO_REFRESH_SECS, GuardrailError, SubscriptionMeta, SubscriptionMetaView,
-    SubscriptionUserinfo, save_subscriptions_atomic, upsert_subscription_meta,
+    DEFAULT_AUTO_REFRESH_SECS, GuardrailError, MAX_SUBSCRIPTION_GROUP_LEN, MAX_SUBSCRIPTION_GROUPS,
+    SubscriptionMeta, SubscriptionMetaView, SubscriptionUserinfo, save_subscriptions_atomic,
+    upsert_subscription_meta,
 };
 use flx_i18n::{LocaleCatalog, MessageKey, ResponseEnvelope, params};
 use serde_json::{Value, json};
@@ -33,16 +36,75 @@ pub(crate) fn is_strict_human(actor: &flx_core::Actor, p: &Value) -> bool {
     actor.is_human() && !explicit_non_human
 }
 
-async fn record_subscription_meta(
+fn parse_and_validate_group(p: &Value, default_host: &str) -> Result<String, GuardrailError> {
+    let raw = match p.get("group") {
+        None | Some(Value::Null) => default_host,
+        Some(Value::String(s)) => {
+            if s.chars().any(char::is_control) {
+                return Err(GuardrailError::invalid_argument(
+                    "group",
+                    "subscription group must not contain control characters",
+                ));
+            }
+            let trimmed = s.trim();
+            if trimmed.is_empty() {
+                default_host
+            } else {
+                trimmed
+            }
+        }
+        Some(_) => {
+            return Err(GuardrailError::invalid_argument(
+                "group",
+                "subscription group must be a string",
+            ));
+        }
+    };
+    if raw.is_empty() || raw.len() > MAX_SUBSCRIPTION_GROUP_LEN || raw.chars().any(char::is_control)
+    {
+        return Err(GuardrailError::invalid_argument(
+            "group",
+            "subscription group must be 1..=128 printable bytes",
+        ));
+    }
+    Ok(raw.to_string())
+}
+
+async fn prevalidate_sub_fetch(
     rt: &DaemonRuntime,
+    group: &str,
+    url: &str,
+    auto_refresh_secs: Option<u64>,
+) -> Result<(), GuardrailError> {
+    let _ = SubscriptionMeta::new(
+        group,
+        url,
+        0,
+        None,
+        0,
+        auto_refresh_secs.unwrap_or(DEFAULT_AUTO_REFRESH_SECS),
+    )?;
+    let guard = rt.subscriptions.read().await;
+    if !guard.iter().any(|s| s.group == group) && guard.len() >= MAX_SUBSCRIPTION_GROUPS {
+        return Err(GuardrailError::invalid_argument(
+            "group",
+            "maximum subscription group capacity (64) reached",
+        ));
+    }
+    Ok(())
+}
+
+/// Build validated next subscriptions list under caller's write lock and persist `subscriptions.json`.
+fn prepare_and_save_subs(
+    rt: &DaemonRuntime,
+    current: &[SubscriptionMeta],
     group: &str,
     fetch_url: &str,
     node_count: usize,
     userinfo: Option<SubscriptionUserinfo>,
     auto_refresh_secs: Option<u64>,
-) -> Result<SubscriptionMetaView, GuardrailError> {
-    let mut guard = rt.subscriptions.write().await;
-    let existing_auto = guard
+) -> Result<(Vec<SubscriptionMeta>, SubscriptionMetaView, Option<PathBuf>), GuardrailError> {
+    let existing_auto = current
         .iter()
         .find(|s| s.group == group)
         .map(|s| s.auto_refresh_secs)
@@ -56,15 +118,14 @@ async fn record_subscription_meta(
         auto_refresh_secs.unwrap_or(existing_auto),
     )?;
     let view = entry.to_view();
-    let mut next = guard.clone();
+    let mut next = current.to_vec();
     upsert_subscription_meta(&mut next, entry)?;
     let path_opt = rt.subscriptions_path.lock().ok().and_then(|g| g.clone());
-    if let Some(path) = path_opt {
-        save_subscriptions_atomic(&path, &next)
+    if let Some(ref path) = path_opt {
+        save_subscriptions_atomic(path, &next)
             .map_err(|e| GuardrailError::invalid_argument("subscriptions_path", &e.to_string()))?;
     }
-    *guard = next;
-    Ok(view)
+    Ok((next, view, path_opt))
 }
 
 pub(crate) async fn handle_sub_fetch(
@@ -73,105 +134,95 @@ pub(crate) async fn handle_sub_fetch(
     locale_pref: &str,
     p: &Value,
 ) -> ResponseEnvelope {
-    let Some(url) = p.get("url").and_then(Value::as_str) else {
-        return err_env(
-            catalog,
-            locale_pref,
-            "sub.fetch",
-            GuardrailError::invalid_argument("url", "missing subscription url"),
-        );
-    };
+    match run_sub_fetch(rt, catalog, locale_pref, p).await {
+        Ok(env) => env,
+        Err(err) => err_env(catalog, locale_pref, "sub.fetch", err),
+    }
+}
+
+async fn run_sub_fetch(
+    rt: &DaemonRuntime,
+    catalog: &LocaleCatalog,
+    locale_pref: &str,
+    p: &Value,
+) -> Result<ResponseEnvelope, GuardrailError> {
+    let url = p
+        .get("url")
+        .and_then(Value::as_str)
+        .ok_or_else(|| GuardrailError::invalid_argument("url", "missing subscription url"))?;
     let actor = parse_actor(p);
-    let ctx = match parse_plane_context(p) {
-        Ok(c) => c,
-        Err(err) => return err_env(catalog, locale_pref, "sub.fetch", err),
-    };
+    let ctx = parse_plane_context(p)?;
     if ctx.trust.is_untrusted() {
-        let err = rt
+        return Err(rt
             .cp
             .reject_untrusted_action(&actor, "sub.fetch", "sub.fetch", "untrusted_external", &ctx)
-            .await;
-        return err_env(catalog, locale_pref, "sub.fetch", err);
+            .await);
     }
-    let validated = match validate_sub_url(url, rt.allow_loopback_sub_fetch()) {
-        Ok(v) => v,
-        Err(err) => return err_env(catalog, locale_pref, "sub.fetch", err),
-    };
-    let group = p
-        .get("group")
-        .and_then(Value::as_str)
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-        .map(String::from)
-        .unwrap_or_else(|| validated.host.clone());
+    let validated = validate_sub_url(url, rt.allow_loopback_sub_fetch())?;
+    let group = parse_and_validate_group(p, &validated.host)?;
     let timeout_secs = p
         .get("timeout_secs")
         .and_then(Value::as_u64)
         .unwrap_or(15)
         .clamp(1, 60);
     let auto_refresh_secs = p.get("auto_refresh_secs").and_then(Value::as_u64);
+    prevalidate_sub_fetch(rt, &group, url, auto_refresh_secs).await?;
 
-    let fetched =
-        match fetch_subscription_body(url, timeout_secs, rt.allow_loopback_sub_fetch()).await {
-            Ok(b) => b,
-            Err(err) => return err_env(catalog, locale_pref, "sub.fetch", err),
-        };
-    let parsed = match parse_subscription_body(&fetched.body, &group) {
-        Ok(res) => res,
-        Err(err) => return err_env(catalog, locale_pref, "sub.fetch", err),
-    };
+    let fetched = fetch_subscription_body(url, timeout_secs, rt.allow_loopback_sub_fetch()).await?;
+    let parsed = parse_subscription_body(&fetched.body, &group)?;
 
     // Sanitized audit reason: NEVER persist full subscription URL, path, or query tokens.
     let audit_reason = format!("sub.fetch host={}", validated.host);
+    let mut sub_guard = rt.subscriptions.write().await;
+    let (next_subs, sub_view, path_opt) = prepare_and_save_subs(
+        rt,
+        &sub_guard,
+        &group,
+        url,
+        parsed.nodes.len(),
+        fetched.userinfo,
+        auto_refresh_secs,
+    )?;
     let (imported_count, total_nodes) = match rt
         .cp
         .upsert_group_nodes_with_context(&actor, parsed.nodes, &audit_reason, &ctx)
         .await
     {
         Ok(counts) => counts,
-        Err(err) => return err_env(catalog, locale_pref, "sub.fetch", err),
+        Err(err) => {
+            if let Some(ref path) = path_opt {
+                let _ = save_subscriptions_atomic(path, &sub_guard);
+            }
+            return Err(err);
+        }
     };
-    let sub_view = match record_subscription_meta(
-        rt,
-        &group,
-        url,
-        imported_count,
-        fetched.userinfo,
-        auto_refresh_secs,
-    )
-    .await
-    {
-        Ok(v) => v,
-        Err(err) => return err_env(catalog, locale_pref, "sub.fetch", err),
-    };
+    *sub_guard = next_subs;
+    drop(sub_guard);
 
     let audit_detail = format!(
         "host={},group={},imported={},skipped={},total={}",
         validated.host, group, imported_count, parsed.skipped_count, total_nodes
     );
-    match rt
+    let state_version = rt
         .cp
         .record_audited_mutation(&actor, "sub_fetch", &audit_reason, audit_detail, &ctx)
-        .await
-    {
-        Ok(state_version) => ok_env(
-            catalog,
-            locale_pref,
-            "sub.fetch",
-            json!({
-                "group": group,
-                "imported_count": imported_count,
-                "skipped_count": parsed.skipped_count,
-                "total_nodes": total_nodes,
-                "warnings": parsed.warnings,
-                "subscription": sub_view,
-                "state_version": state_version,
-            }),
-            MessageKey::AuditNodeImported,
-            params(&[("count", &imported_count.to_string())]),
-        ),
-        Err(err) => err_env(catalog, locale_pref, "sub.fetch", err),
-    }
+        .await?;
+    Ok(ok_env(
+        catalog,
+        locale_pref,
+        "sub.fetch",
+        json!({
+            "group": group,
+            "imported_count": imported_count,
+            "skipped_count": parsed.skipped_count,
+            "total_nodes": total_nodes,
+            "warnings": parsed.warnings,
+            "subscription": sub_view,
+            "state_version": state_version,
+        }),
+        MessageKey::AuditNodeImported,
+        params(&[("count", &imported_count.to_string())]),
+    ))
 }
 
 pub(crate) async fn handle_sub_list(
@@ -212,13 +263,22 @@ pub(crate) async fn handle_sub_refresh(
     locale_pref: &str,
     p: &Value,
 ) -> ResponseEnvelope {
+    match run_sub_refresh(rt, catalog, locale_pref, p).await {
+        Ok(env) => env,
+        Err(err) => err_env(catalog, locale_pref, "sub.refresh", err),
+    }
+}
+
+async fn run_sub_refresh(
+    rt: &DaemonRuntime,
+    catalog: &LocaleCatalog,
+    locale_pref: &str,
+    p: &Value,
+) -> Result<ResponseEnvelope, GuardrailError> {
     let actor = parse_actor(p);
-    let ctx = match parse_plane_context(p) {
-        Ok(c) => c,
-        Err(err) => return err_env(catalog, locale_pref, "sub.refresh", err),
-    };
+    let ctx = parse_plane_context(p)?;
     if ctx.trust.is_untrusted() {
-        let err = rt
+        return Err(rt
             .cp
             .reject_untrusted_action(
                 &actor,
@@ -227,117 +287,93 @@ pub(crate) async fn handle_sub_refresh(
                 "untrusted_external cannot refresh subscriptions",
                 &ctx,
             )
-            .await;
-        return err_env(catalog, locale_pref, "sub.refresh", err);
+            .await);
     }
     if !is_strict_human(&actor, p) {
-        return err_env(
-            catalog,
-            locale_pref,
+        return Err(GuardrailError::unauthorized(
             "sub.refresh",
-            GuardrailError::unauthorized(
-                "sub.refresh",
-                "subscription refresh is strictly human-only; AI actors are forbidden",
-            ),
-        );
+            "subscription refresh is strictly human-only; AI actors are forbidden",
+        ));
     }
-    let Some(group) = p
+    let group = p
         .get("group")
         .and_then(Value::as_str)
         .map(str::trim)
         .filter(|s| !s.is_empty())
-    else {
-        return err_env(
-            catalog,
-            locale_pref,
-            "sub.refresh",
-            GuardrailError::invalid_argument("group", "missing subscription group"),
-        );
-    };
+        .ok_or_else(|| GuardrailError::invalid_argument("group", "missing subscription group"))?;
     let timeout_secs = p
         .get("timeout_secs")
         .and_then(Value::as_u64)
         .unwrap_or(15)
         .clamp(1, 60);
 
-    let stored = {
-        let guard = rt.subscriptions.read().await;
-        guard.iter().find(|s| s.group == group).cloned()
-    };
-    let Some(meta) = stored else {
-        return err_env(
-            catalog,
-            locale_pref,
-            "sub.refresh",
-            GuardrailError::not_found(group),
-        );
-    };
+    let meta = rt
+        .subscriptions
+        .read()
+        .await
+        .iter()
+        .find(|s| s.group == group)
+        .cloned()
+        .ok_or_else(|| GuardrailError::not_found(group))?;
 
-    let fetched = match fetch_subscription_body(
+    let fetched = fetch_subscription_body(
         meta.fetch_url(),
         timeout_secs,
         rt.allow_loopback_sub_fetch(),
     )
-    .await
-    {
-        Ok(f) => f,
-        Err(err) => return err_env(catalog, locale_pref, "sub.refresh", err),
-    };
-    let parsed = match parse_subscription_body(&fetched.body, group) {
-        Ok(res) => res,
-        Err(err) => return err_env(catalog, locale_pref, "sub.refresh", err),
-    };
+    .await?;
+    let parsed = parse_subscription_body(&fetched.body, group)?;
 
-    // Sanitized audit reason: NEVER persist full subscription URL, path, or query tokens.
     let audit_reason = format!("sub.refresh group={group} host={}", meta.url_host);
+    let mut sub_guard = rt.subscriptions.write().await;
+    let (next_subs, view, path_opt) = prepare_and_save_subs(
+        rt,
+        &sub_guard,
+        group,
+        meta.fetch_url(),
+        parsed.nodes.len(),
+        fetched.userinfo,
+        Some(meta.auto_refresh_secs),
+    )?;
     let (imported_count, removed_count, total_nodes) = match rt
         .cp
         .replace_group_nodes_with_context(&actor, group, parsed.nodes, &audit_reason, &ctx)
         .await
     {
         Ok(counts) => counts,
-        Err(err) => return err_env(catalog, locale_pref, "sub.refresh", err),
+        Err(err) => {
+            if let Some(ref path) = path_opt {
+                let _ = save_subscriptions_atomic(path, &sub_guard);
+            }
+            return Err(err);
+        }
     };
-    let view = match record_subscription_meta(
-        rt,
-        group,
-        meta.fetch_url(),
-        imported_count,
-        fetched.userinfo,
-        Some(meta.auto_refresh_secs),
-    )
-    .await
-    {
-        Ok(v) => v,
-        Err(err) => return err_env(catalog, locale_pref, "sub.refresh", err),
-    };
+    *sub_guard = next_subs;
+    drop(sub_guard);
 
     let audit_detail = format!(
         "host={},group={},imported={},removed={},skipped={},total={}",
         view.url_host, group, imported_count, removed_count, parsed.skipped_count, total_nodes
     );
-    match rt
+    let state_version = rt
         .cp
         .record_audited_mutation(&actor, "sub_refresh", &audit_reason, audit_detail, &ctx)
-        .await
-    {
-        Ok(state_version) => ok_env(
-            catalog,
-            locale_pref,
-            "sub.refresh",
-            json!({
-                "group": group,
-                "imported_count": imported_count,
-                "removed_count": removed_count,
-                "skipped_count": parsed.skipped_count,
-                "total_nodes": total_nodes,
-                "warnings": parsed.warnings,
-                "subscription": view,
-                "state_version": state_version,
-            }),
-            MessageKey::AuditNodeImported,
-            params(&[("count", &imported_count.to_string())]),
-        ),
-        Err(err) => err_env(catalog, locale_pref, "sub.refresh", err),
-    }
+        .await?;
+    Ok(ok_env(
+        catalog,
+        locale_pref,
+        "sub.refresh",
+        json!({
+            "group": group,
+            "imported_count": imported_count,
+            "removed_count": removed_count,
+            "skipped_count": parsed.skipped_count,
+            "total_nodes": total_nodes,
+            "warnings": parsed.warnings,
+            "subscription": view,
+            "state_version": state_version,
+        }),
+        MessageKey::AuditNodeImported,
+        params(&[("count", &imported_count.to_string())]),
+    ))
 }

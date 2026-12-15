@@ -6,8 +6,8 @@ use std::path::Path;
 use serde::{Deserialize, Serialize};
 
 use crate::config::{
-    ConfigError, LoadRecoveryMeta, backup_path_for, read_regular_file_nofollow,
-    sanitize_control_text, write_atomic_restricted_file_checked,
+    ConfigError, LoadRecoveryMeta, backup_path_for, is_permission_refusal, path_exists_nofollow,
+    read_regular_file_nofollow, sanitize_control_text, write_atomic_restricted_file_checked,
 };
 use crate::host::extract_canonical_host;
 use crate::routing::rules_store::{
@@ -47,8 +47,8 @@ pub fn load_user_rules_with_recovery(
     path: &Path,
 ) -> Result<(Vec<UserRouteRule>, LoadRecoveryMeta), ConfigError> {
     let bak = backup_path_for(path);
-    if !path.exists() {
-        if bak.exists() {
+    if !path_exists_nofollow(path) {
+        if path_exists_nofollow(&bak) {
             let (rules, sanitized_fields) = parse_and_sanitize_rules_file(&bak)?;
             return Ok((
                 rules,
@@ -71,7 +71,8 @@ pub fn load_user_rules_with_recovery(
             },
         )),
         Err(primary_err) => {
-            if bak.exists()
+            if !is_permission_refusal(&primary_err)
+                && path_exists_nofollow(&bak)
                 && let Ok((rules, sanitized_fields)) = parse_and_sanitize_rules_file(&bak)
             {
                 return Ok((

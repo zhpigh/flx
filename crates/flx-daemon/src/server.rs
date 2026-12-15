@@ -92,7 +92,10 @@ pub async fn start_daemon(config: DaemonConfig) -> Result<DaemonHandle, DaemonEr
     }
 
     let (profile, profile_meta) = match &config.profile_path {
-        Some(path) if path.exists() || backup_path_for(path).exists() => {
+        Some(path)
+            if flx_core::config::path_exists_nofollow(path)
+                || flx_core::config::path_exists_nofollow(&backup_path_for(path)) =>
+        {
             Profile::load_from_file_with_recovery(path)?
         }
         _ => (Profile::default(), LoadRecoveryMeta::default()),

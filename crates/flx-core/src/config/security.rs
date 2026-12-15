@@ -10,9 +10,9 @@ use crate::host::extract_canonical_host;
 use crate::routing::is_auto_policy_target;
 
 pub use crate::config::persistence::{
-    LoadRecoveryMeta, backup_path_for, is_valid_json_bytes, is_valid_profile_bytes,
-    load_profile_with_recovery, read_regular_file_nofollow, write_atomic_restricted_file,
-    write_atomic_restricted_file_checked,
+    LoadRecoveryMeta, backup_path_for, is_permission_refusal, is_valid_json_bytes,
+    is_valid_profile_bytes, load_profile_with_recovery, path_exists_nofollow,
+    read_regular_file_nofollow, write_atomic_restricted_file, write_atomic_restricted_file_checked,
 };
 
 /// Strip internal dialer-override keys (`protocol_plugin`, `dialer_override`, `outbound_override`)

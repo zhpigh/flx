@@ -48,8 +48,26 @@ pub fn backup_path_for(path: &Path) -> PathBuf {
     PathBuf::from(os)
 }
 
-/// Read an existing regular file without following symlinks (`O_NOFOLLOW` + `fstat` regular check).
+/// Returns `true` if `path` exists as any directory entry, including a dangling symlink (P2-3).
+pub fn path_exists_nofollow(path: &Path) -> bool {
+    fs::symlink_metadata(path).is_ok()
+}
+
+/// Returns `true` when `err` is a fail-closed symlink/non-regular permission refusal.
+pub fn is_permission_refusal(err: &ConfigError) -> bool {
+    matches!(err, ConfigError::Io(io_err) if io_err.kind() == ErrorKind::PermissionDenied)
+}
+
+/// Read an existing regular file without following symlinks (`symlink_metadata` + `O_NOFOLLOW` + `fstat`).
 pub fn read_regular_file_nofollow(path: &Path) -> Result<Vec<u8>, ConfigError> {
+    if let Ok(meta) = fs::symlink_metadata(path)
+        && meta.file_type().is_symlink()
+    {
+        return Err(ConfigError::Io(Error::new(
+            ErrorKind::PermissionDenied,
+            format!("refusing to follow symlink state file: {}", path.display()),
+        )));
+    }
     let mut opts = OpenOptions::new();
     opts.read(true);
     #[cfg(unix)]
@@ -245,7 +263,8 @@ pub fn load_profile_with_recovery(path: &Path) -> Result<(Profile, LoadRecoveryM
         )),
         Err(primary_err) => {
             let bak = backup_path_for(path);
-            if bak.exists()
+            if !is_permission_refusal(&primary_err)
+                && path_exists_nofollow(&bak)
                 && let Ok((profile, sanitized_fields)) = parse_and_sanitize_profile_file(&bak)
             {
                 return Ok((
