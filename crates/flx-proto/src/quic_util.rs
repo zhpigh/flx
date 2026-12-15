@@ -4,13 +4,21 @@ use std::net::{IpAddr, SocketAddr};
 use std::pin::Pin;
 use std::sync::Arc;
 use std::task::{Context, Poll};
+use std::time::Duration;
 
 use flx_core::{OutboundError, TargetAddr};
 use quinn::crypto::rustls::{QuicClientConfig, QuicServerConfig};
-use quinn::{ClientConfig, Endpoint, RecvStream, SendStream, ServerConfig, TransportConfig};
+use quinn::{
+    ClientConfig, Connection, Endpoint, RecvStream, SendStream, ServerConfig, TransportConfig,
+};
 use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
 
-use crate::transport::{TlsConfig, build_tls_client_config, build_tls_server_config};
+use crate::transport::{
+    BootstrapResolver, MAX_BOOTSTRAP_CANDIDATES, TlsConfig, build_tls_client_config,
+    build_tls_server_config, is_public_domain,
+};
+
+const QUIC_CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
 
 /// Combined `quinn::SendStream` + `quinn::RecvStream` implementing `AsyncRead + AsyncWrite + Unpin`.
 pub struct QuicBidiStream {
@@ -128,4 +136,79 @@ pub async fn resolve_target_socket_addr(target: &TargetAddr) -> Result<SocketAdd
             })
         }
     }
+}
+
+/// Dial a QUIC endpoint with optional `BootstrapResolver` anti-DNS-pollution failover.
+///
+/// Enforces full TLS certificate verification (`PinnedCertVerifier` / WebPKI + SNI) on every candidate.
+pub async fn connect_quic_with_bootstrap(
+    server: &TargetAddr,
+    tls: &TlsConfig,
+    bootstrap: Option<&BootstrapResolver>,
+) -> Result<(Endpoint, Connection), OutboundError> {
+    let client_cfg = build_quic_client_config(tls)?;
+    if let (Some(resolver), TargetAddr::Domain(host, port)) = (bootstrap, server)
+        && is_public_domain(host)
+    {
+        let mut tried = Vec::new();
+        let mut last_err: Option<OutboundError> = None;
+        for sa in resolver.initial_candidates(host, *port).await {
+            if tried.len() >= MAX_BOOTSTRAP_CANDIDATES {
+                break;
+            }
+            tried.push(sa.ip());
+            match try_quic_candidate(sa, &tls.sni, client_cfg.clone()).await {
+                Ok(pair) => {
+                    resolver.record_success(host, sa.ip());
+                    return Ok(pair);
+                }
+                Err(err) => {
+                    resolver.invalidate_if_matches(host, sa.ip());
+                    last_err = Some(err);
+                }
+            }
+        }
+        for sa in resolver
+            .bootstrap_candidates(host, *port, &tried, MAX_BOOTSTRAP_CANDIDATES)
+            .await
+        {
+            tried.push(sa.ip());
+            match try_quic_candidate(sa, &tls.sni, client_cfg.clone()).await {
+                Ok(pair) => {
+                    resolver.record_success(host, sa.ip());
+                    return Ok(pair);
+                }
+                Err(err) => {
+                    last_err = Some(err);
+                }
+            }
+        }
+        return Err(last_err.unwrap_or_else(|| {
+            OutboundError::HandshakeFailed(format!(
+                "no reachable QUIC IP candidates for {host}:{port}"
+            ))
+        }));
+    }
+
+    let server_addr = resolve_target_socket_addr(server).await?;
+    try_quic_candidate(server_addr, &tls.sni, client_cfg).await
+}
+
+async fn try_quic_candidate(
+    server_addr: SocketAddr,
+    sni: &str,
+    client_cfg: ClientConfig,
+) -> Result<(Endpoint, Connection), OutboundError> {
+    let mut endpoint = create_client_endpoint(server_addr)?;
+    endpoint.set_default_client_config(client_cfg);
+    let connecting = endpoint
+        .connect(server_addr, sni)
+        .map_err(|e| OutboundError::HandshakeFailed(e.to_string()))?;
+    let conn = tokio::time::timeout(QUIC_CONNECT_TIMEOUT, connecting)
+        .await
+        .map_err(|_| {
+            OutboundError::HandshakeFailed(format!("QUIC connect timeout: {server_addr}"))
+        })?
+        .map_err(|e| OutboundError::HandshakeFailed(format!("QUIC connect: {e}")))?;
+    Ok((endpoint, conn))
 }

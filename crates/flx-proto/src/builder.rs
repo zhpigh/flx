@@ -135,6 +135,9 @@ pub(crate) fn build_tls_config(node: &OutboundNode, default_alpn: &[&str]) -> Tl
     let has_reality = opts.contains_key("reality_public_key") || opts.contains_key("pbk");
     if let Some(pin) = opts
         .get("cert_sha256_pin")
+        .or_else(|| opts.get("pin_sha256"))
+        .or_else(|| opts.get("pin-sha256"))
+        .or_else(|| opts.get("pinSHA256"))
         .or_else(|| opts.get("tls_fingerprint"))
         .or_else(|| (!has_reality).then(|| opts.get("fingerprint")).flatten())
     {

@@ -1,6 +1,7 @@
 use std::collections::{HashMap, VecDeque};
 use std::io::{Error, ErrorKind};
 use std::net::SocketAddr;
+use std::sync::{Arc, Mutex as StdMutex};
 
 use flx_core::OutboundProtocol;
 use flx_core::outbound::{BoxFuture, BoxedStream};
@@ -8,12 +9,10 @@ use flx_core::{Outbound, OutboundError, TargetAddr};
 use quinn::{Connection, Endpoint};
 
 use crate::addr::{decode_quic_varint_slice, encode_quic_varint, fill_random, read_quic_varint};
-use crate::quic_util::{
-    QuicBidiStream, build_quic_client_config, create_client_endpoint, resolve_target_socket_addr,
-};
-use crate::transport::TlsConfig;
+use crate::quic_util::{QuicBidiStream, connect_quic_with_bootstrap};
+use crate::transport::{BootstrapResolver, TlsConfig};
 
-pub use crate::hysteria2_server::Hysteria2Server;
+pub use crate::hysteria2_server::{Hysteria2Server, Hysteria2ServerStats};
 
 pub const HY2_TCP_STREAM_TYPE: u64 = 0x401;
 pub(crate) const HY2_AUTH_STATUS: u16 = 233;
@@ -172,6 +171,8 @@ pub struct Hysteria2Outbound {
     password: String,
     brutal: BrutalConfig,
     tls: TlsConfig,
+    bootstrap: Option<Arc<BootstrapResolver>>,
+    pool: StdMutex<Option<(Endpoint, Connection)>>,
 }
 
 impl Hysteria2Outbound {
@@ -201,22 +202,33 @@ impl Hysteria2Outbound {
             password: password.into(),
             brutal,
             tls,
+            bootstrap: None,
+            pool: StdMutex::new(None),
         }
     }
 
-    /// Establish a QUIC connection (resolving domain endpoints asynchronously) and perform `/auth`.
+    pub fn with_global_bootstrap_dns(mut self) -> Self {
+        self.bootstrap = Some(BootstrapResolver::global());
+        self
+    }
+
+    pub fn with_bootstrap_resolver(mut self, resolver: Arc<BootstrapResolver>) -> Self {
+        self.bootstrap = Some(resolver);
+        self
+    }
+
+    /// Establish a QUIC connection (with optional BootstrapResolver anti-DNS-pollution failover)
+    /// and perform Hysteria2 HTTP/3 `POST /auth` handshake expecting strict status `233`.
     pub async fn connect_authenticated(
         &self,
     ) -> Result<(Endpoint, Connection, u64), OutboundError> {
-        let server_addr = resolve_target_socket_addr(&self.server).await?;
-        let client_cfg = build_quic_client_config(&self.tls)?;
-        let mut endpoint = create_client_endpoint(server_addr)?;
-        endpoint.set_default_client_config(client_cfg);
-        let conn = endpoint
-            .connect(server_addr, &self.tls.sni)
-            .map_err(|e| OutboundError::HandshakeFailed(e.to_string()))?
-            .await
-            .map_err(|e| OutboundError::HandshakeFailed(format!("Hy2 QUIC connect: {e}")))?;
+        if self.password.contains('\r') || self.password.contains('\n') {
+            return Err(OutboundError::HandshakeFailed(
+                "Hy2 auth password contains forbidden CR/LF characters".to_string(),
+            ));
+        }
+        let (endpoint, conn) =
+            connect_quic_with_bootstrap(&self.server, &self.tls, self.bootstrap.as_deref()).await?;
 
         let (mut send, mut recv) = conn
             .open_bi()
@@ -238,10 +250,14 @@ impl Hysteria2Outbound {
             .await
             .map_err(|e| OutboundError::HandshakeFailed(format!("Hy2 auth read: {e}")))?;
         let resp_str = String::from_utf8_lossy(&resp_bytes);
-        if !resp_str.starts_with(&format!("HTTP/3 {HY2_AUTH_STATUS}")) {
+        let status_line = resp_str.lines().next().unwrap_or("");
+        let mut parts = status_line.split_whitespace();
+        let proto_ok = parts.next() == Some("HTTP/3");
+        let code_ok = parts.next().and_then(|s| s.parse::<u16>().ok()) == Some(HY2_AUTH_STATUS);
+        if !proto_ok || !code_ok {
+            conn.close(0u32.into(), b"auth_rejected");
             return Err(OutboundError::HandshakeFailed(format!(
-                "Hy2 auth rejected: {}",
-                resp_str.lines().next().unwrap_or("")
+                "Hy2 auth rejected (expected HTTP/3 {HY2_AUTH_STATUS}): {status_line}"
             )));
         }
         let server_rx = resp_str
@@ -256,6 +272,25 @@ impl Hysteria2Outbound {
             })
             .unwrap_or(self.brutal.tx_bps);
         Ok((endpoint, conn, server_rx))
+    }
+
+    fn take_live_pooled_conn(&self) -> Option<Connection> {
+        let mut guard = self.pool.lock().ok()?;
+        if let Some((_, ref conn)) = *guard {
+            if conn.close_reason().is_none() {
+                return Some(conn.clone());
+            }
+            *guard = None;
+        }
+        None
+    }
+
+    fn store_pooled_conn(&self, endpoint: Endpoint, conn: Connection) {
+        if let Ok(mut guard) = self.pool.lock() {
+            if let Some((_, old)) = guard.replace((endpoint, conn)) {
+                old.close(0u32.into(), b"replaced");
+            }
+        }
     }
 
     /// Open a Hysteria2 TCP proxy stream (`0x401 + addr + padding`) on an authenticated QUIC conn.
@@ -333,8 +368,26 @@ impl Outbound for Hysteria2Outbound {
         target: &'a TargetAddr,
     ) -> BoxFuture<'a, Result<BoxedStream, OutboundError>> {
         Box::pin(async move {
-            let (_endpoint, conn, _cc_rx) = self.connect_authenticated().await?;
-            Self::open_tcp_stream(&conn, target).await
+            if let Some(conn) = self.take_live_pooled_conn() {
+                if let Ok(stream) = Self::open_tcp_stream(&conn, target).await {
+                    return Ok(stream);
+                }
+                self.clear_session_pool();
+            }
+            let (endpoint, conn, _cc_rx) = self.connect_authenticated().await?;
+            let stream = Self::open_tcp_stream(&conn, target).await?;
+            self.store_pooled_conn(endpoint, conn);
+            Ok(stream)
         })
+    }
+
+    fn clear_session_pool(&self) -> usize {
+        if let Ok(mut guard) = self.pool.lock()
+            && let Some((_, conn)) = guard.take()
+        {
+            conn.close(0u32.into(), b"pool_reset");
+            return 1;
+        }
+        0
     }
 }

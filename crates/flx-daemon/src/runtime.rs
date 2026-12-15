@@ -12,7 +12,8 @@ use flx_capture::{
     is_sysproxy_dry_run_env,
 };
 use flx_core::{
-    AdaptiveNodeScorer, ControlPlane, Outbound, OutboundNode, build_region_member_groups,
+    AdaptiveNodeScorer, ControlPlane, Outbound, OutboundNode, UnifiedDnsEngine,
+    build_region_member_groups,
 };
 use flx_heal::SelfHealEngine;
 use flx_mesh::MeshEngine;
@@ -45,12 +46,18 @@ pub struct DaemonRuntime {
     pub latency_cache: Arc<RwLock<HashMap<String, u64>>>,
     pub failed_nodes: Arc<RwLock<HashSet<String>>>,
     pub adaptive_scorer: Arc<AdaptiveNodeScorer>,
+    pub dns: Arc<UnifiedDnsEngine>,
     allow_loopback_sub_fetch: Arc<AtomicBool>,
     sysproxy_dry_run: Arc<AtomicBool>,
 }
 
 impl DaemonRuntime {
     pub fn new(cp: ControlPlane) -> Self {
+        let mesh = MeshEngine::default();
+        let mesh_snap = mesh.status_snapshot();
+        let dns = Arc::new(UnifiedDnsEngine::default());
+        let _ = dns.register_mesh_peer("local", mesh_snap.local_virtual_ip);
+        let _ = dns.register_mesh_peer(&mesh_snap.local_node_id, mesh_snap.local_virtual_ip);
         Self {
             cp,
             mixed: Arc::new(RwLock::new(None)),
@@ -60,7 +67,7 @@ impl DaemonRuntime {
             ))),
             kill_switch: KillSwitch::new(true, true),
             scene: Arc::new(RwLock::new(SceneManager::default())),
-            mesh: Arc::new(RwLock::new(MeshEngine::default())),
+            mesh: Arc::new(RwLock::new(mesh)),
             heal: Arc::new(RwLock::new(SelfHealEngine::default())),
             sysproxy: Arc::new(Mutex::new(None)),
             sysproxy_snapshot_path: Arc::new(Mutex::new(
@@ -69,6 +76,7 @@ impl DaemonRuntime {
             latency_cache: Arc::new(RwLock::new(HashMap::new())),
             failed_nodes: Arc::new(RwLock::new(HashSet::new())),
             adaptive_scorer: Arc::new(AdaptiveNodeScorer::new()),
+            dns,
             allow_loopback_sub_fetch: Arc::new(AtomicBool::new(false)),
             sysproxy_dry_run: Arc::new(AtomicBool::new(false)),
         }
@@ -294,7 +302,8 @@ impl DaemonRuntime {
         let mut initial =
             MixedRoutingState::new(snap.engine, snap.mode, snap.selected_outbound, outbounds)
                 .with_outbound_groups(groups)
-                .with_adaptive_scorer(Arc::clone(&self.adaptive_scorer));
+                .with_adaptive_scorer(Arc::clone(&self.adaptive_scorer))
+                .with_dns_engine(Arc::clone(&self.dns));
         initial.latency_cache = self.latency_cache.read().await.clone();
         let handle =
             MixedInboundHandle::start(bind_addr, initial, self.kill_switch.clone()).await?;

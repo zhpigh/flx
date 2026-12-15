@@ -3,33 +3,41 @@ use std::io::{Error, ErrorKind};
 use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use base64::Engine;
+use base64::engine::general_purpose::{STANDARD, STANDARD_NO_PAD};
 use flx_core::OutboundProtocol;
 use flx_core::outbound::{BoxFuture, BoxedStream, TcpTransport};
 use flx_core::{Outbound, OutboundError, TargetAddr, Transport};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
 use crate::addr::{encode_socks5_addr, fill_random};
-use crate::aead::{AEAD_TAG_LEN, AeadChunkStream, AeadCipher, increment_nonce_le};
+use crate::aead::{
+    AEAD_TAG_LEN, AeadChunkStream, AeadCipher, MAX_CHUNK_PAYLOAD, increment_nonce_le,
+};
 
-pub use crate::ss2022_server::Ss2022Server;
+pub use crate::ss2022_server::{Ss2022Server, Ss2022ServerStats};
 
 pub(crate) const SS2022_TYPE_CLIENT: u8 = 0x00;
 pub(crate) const SS2022_TYPE_SERVER: u8 = 0x01;
+pub const SS2022_MAX_VAR_HDR_LEN: usize = MAX_CHUNK_PAYLOAD;
+pub const SS2022_REPLAY_WINDOW_SECS: u64 = 30;
 const SS2022_CONTEXT: &str = "shadowsocks 2022 session subkey";
-const REPLAY_WINDOW_SECS: u64 = 30;
+const REPLAY_WINDOW_SECS: u64 = SS2022_REPLAY_WINDOW_SECS;
 
-/// Supported SS2022 ciphers (`2022-blake3-aes-128-gcm` and `2022-blake3-aes-256-gcm`).
+/// Supported SS2022 ciphers (`2022-blake3-aes-128-gcm`, `2022-blake3-aes-256-gcm`,
+/// `2022-blake3-chacha20-poly1305`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Ss2022Cipher {
     Blake3Aes128Gcm,
     Blake3Aes256Gcm,
+    Blake3ChaCha20Poly1305,
 }
 
 impl Ss2022Cipher {
     pub const fn key_len(self) -> usize {
         match self {
             Self::Blake3Aes128Gcm => 16,
-            Self::Blake3Aes256Gcm => 32,
+            Self::Blake3Aes256Gcm | Self::Blake3ChaCha20Poly1305 => 32,
         }
     }
 
@@ -37,6 +45,7 @@ impl Ss2022Cipher {
         match self {
             Self::Blake3Aes128Gcm => AeadCipher::Aes128Gcm,
             Self::Blake3Aes256Gcm => AeadCipher::Aes256Gcm,
+            Self::Blake3ChaCha20Poly1305 => AeadCipher::ChaCha20Poly1305,
         }
     }
 
@@ -44,9 +53,33 @@ impl Ss2022Cipher {
         match name.trim().to_ascii_lowercase().as_str() {
             "2022-blake3-aes-128-gcm" => Some(Self::Blake3Aes128Gcm),
             "2022-blake3-aes-256-gcm" => Some(Self::Blake3Aes256Gcm),
+            "2022-blake3-chacha20-poly1305" | "2022-blake3-chacha20-ietf-poly1305" => {
+                Some(Self::Blake3ChaCha20Poly1305)
+            }
             _ => None,
         }
     }
+}
+
+/// Decode and strictly validate a base64-encoded Shadowsocks-2022 PSK (fail-closed).
+pub fn decode_ss2022_psk(raw: &str, expected_len: usize) -> Result<Vec<u8>, OutboundError> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return Err(OutboundError::HandshakeFailed(
+            "missing SS2022 base64 PSK".to_string(),
+        ));
+    }
+    let decoded = STANDARD
+        .decode(trimmed)
+        .or_else(|_| STANDARD_NO_PAD.decode(trimmed))
+        .map_err(|_| OutboundError::HandshakeFailed("invalid SS2022 base64 PSK".to_string()))?;
+    if decoded.len() != expected_len {
+        return Err(OutboundError::HandshakeFailed(format!(
+            "SS2022 PSK length mismatch: expected {expected_len}, got {}",
+            decoded.len()
+        )));
+    }
+    Ok(decoded)
 }
 
 /// Derive an SS2022 session subkey using `blake3::derive_key`.
@@ -238,6 +271,11 @@ impl Outbound for Ss2022Outbound {
                 ));
             }
             let init_len = u16::from_be_bytes([plain[9 + key_len], plain[10 + key_len]]) as usize;
+            if init_len > MAX_CHUNK_PAYLOAD {
+                return Err(OutboundError::HandshakeFailed(format!(
+                    "SS2022 response init_len {init_len} exceeds cap {MAX_CHUNK_PAYLOAD}"
+                )));
+            }
             let initial_plain = if init_len > 0 {
                 let mut enc_init = vec![0u8; init_len + AEAD_TAG_LEN];
                 stream.read_exact(&mut enc_init).await?;

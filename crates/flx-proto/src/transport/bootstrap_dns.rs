@@ -171,6 +171,49 @@ impl BootstrapResolver {
         merged
     }
 
+    /// Gather initial candidate `SocketAddr`s: cached preferred IP + safe system `lookup_host` IPs.
+    pub async fn initial_candidates(&self, host: &str, port: u16) -> Vec<SocketAddr> {
+        let mut ips = Vec::new();
+        if let Some(cached) = self.preferred_ip(host) {
+            push_unique_ip(&mut ips, cached);
+        }
+        if let Ok(Ok(addrs)) =
+            tokio::time::timeout(SYSTEM_LOOKUP_TIMEOUT, lookup_host((host, port))).await
+        {
+            for sa in addrs {
+                if ips.len() >= MAX_INITIAL_CANDIDATES {
+                    break;
+                }
+                if is_safe_bootstrap_ip(sa.ip()) {
+                    push_unique_ip(&mut ips, sa.ip());
+                }
+            }
+        }
+        ips.into_iter()
+            .map(|ip| SocketAddr::new(ip, port))
+            .collect()
+    }
+
+    /// Query clean UDP Bootstrap DNS and return deduplicated `SocketAddr`s not in `exclude`.
+    pub async fn bootstrap_candidates(
+        &self,
+        host: &str,
+        port: u16,
+        exclude: &[IpAddr],
+        max_total: usize,
+    ) -> Vec<SocketAddr> {
+        let mut out = Vec::new();
+        for ip in self.query_bootstrap(host).await {
+            if exclude.len() + out.len() >= max_total {
+                break;
+            }
+            if !exclude.contains(&ip) {
+                out.push(SocketAddr::new(ip, port));
+            }
+        }
+        out
+    }
+
     /// Dial a public relay domain over `inner` + TLS with candidate failover:
     /// 1. Cached preferred IP (120s TTL) -> system `lookup_host` candidates;
     /// 2. On TCP/TLS failure, concurrently query clean UDP Bootstrap DNS and try remaining candidates.
@@ -184,69 +227,39 @@ impl BootstrapResolver {
         connector: &TlsConnector,
         server_name: ServerName<'static>,
     ) -> Result<BoxedStream, OutboundError> {
-        let mut initial = Vec::new();
-        if let Some(cached) = self.preferred_ip(host) {
-            push_unique_ip(&mut initial, cached);
-        }
-        if let Ok(Ok(addrs)) =
-            tokio::time::timeout(SYSTEM_LOOKUP_TIMEOUT, lookup_host((host, port))).await
-        {
-            for sa in addrs {
-                if initial.len() >= MAX_INITIAL_CANDIDATES {
-                    break;
-                }
-                if is_safe_bootstrap_ip(sa.ip()) {
-                    push_unique_ip(&mut initial, sa.ip());
-                }
-            }
-        }
+        let initial = self.initial_candidates(host, port).await;
 
         let mut tried = Vec::new();
         let mut last_err: Option<OutboundError> = None;
-        for ip in initial {
+        for sa in initial {
             if tried.len() >= MAX_BOOTSTRAP_CANDIDATES {
                 break;
             }
-            tried.push(ip);
-            match try_candidate_tls(
-                inner,
-                SocketAddr::new(ip, port),
-                connector,
-                server_name.clone(),
-                self.dial_timeout,
-            )
-            .await
+            tried.push(sa.ip());
+            match try_candidate_tls(inner, sa, connector, server_name.clone(), self.dial_timeout)
+                .await
             {
                 Ok(tls) => {
-                    self.record_success(host, ip);
+                    self.record_success(host, sa.ip());
                     return Ok(tls);
                 }
                 Err(err) => {
-                    self.invalidate_if_matches(host, ip);
+                    self.invalidate_if_matches(host, sa.ip());
                     last_err = Some(err);
                 }
             }
         }
 
-        for ip in self.query_bootstrap(host).await {
-            if tried.len() >= MAX_BOOTSTRAP_CANDIDATES {
-                break;
-            }
-            if tried.contains(&ip) {
-                continue;
-            }
-            tried.push(ip);
-            match try_candidate_tls(
-                inner,
-                SocketAddr::new(ip, port),
-                connector,
-                server_name.clone(),
-                self.dial_timeout,
-            )
+        for sa in self
+            .bootstrap_candidates(host, port, &tried, MAX_BOOTSTRAP_CANDIDATES)
             .await
+        {
+            tried.push(sa.ip());
+            match try_candidate_tls(inner, sa, connector, server_name.clone(), self.dial_timeout)
+                .await
             {
                 Ok(tls) => {
-                    self.record_success(host, ip);
+                    self.record_success(host, sa.ip());
                     return Ok(tls);
                 }
                 Err(err) => {

@@ -9,6 +9,7 @@ mod handlers_util;
 mod handlers_wave10;
 mod handlers_wave11;
 mod handlers_wave12;
+mod handlers_wave13;
 mod handlers_wave2;
 mod handlers_wave5;
 mod handlers_wave6;

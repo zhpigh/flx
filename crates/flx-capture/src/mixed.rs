@@ -4,6 +4,7 @@ use std::sync::Arc;
 
 use flx_core::{
     AdaptiveNodeScorer, FakeIpPool, Outbound, ProcessResolver, RoutingEngine, RoutingMode,
+    UnifiedDnsEngine,
 };
 use serde::{Deserialize, Serialize};
 use tokio::net::TcpListener;
@@ -27,6 +28,7 @@ pub struct MixedRoutingState {
     pub adaptive_scorer: Option<Arc<AdaptiveNodeScorer>>,
     pub process_resolver: Option<Arc<dyn ProcessResolver>>,
     pub fake_ip_pool: FakeIpPool,
+    pub dns_engine: Arc<UnifiedDnsEngine>,
     pub sniffing_enabled: bool,
 }
 
@@ -47,8 +49,14 @@ impl MixedRoutingState {
             adaptive_scorer: None,
             process_resolver: None,
             fake_ip_pool: FakeIpPool::default(),
+            dns_engine: Arc::new(UnifiedDnsEngine::default()),
             sniffing_enabled: true,
         }
+    }
+
+    pub fn with_dns_engine(mut self, dns_engine: Arc<UnifiedDnsEngine>) -> Self {
+        self.dns_engine = dns_engine;
+        self
     }
 
     pub fn with_outbound_groups(mut self, groups: HashMap<String, Vec<String>>) -> Self {

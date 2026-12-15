@@ -188,7 +188,7 @@ fn parse_proxy_line(line: &str) -> Result<Option<OutboundNode>, ConfigError> {
         .map_err(|_| ConfigError::ParseError(format!("invalid port for proxy '{name}'")))?;
 
     let mut opts = BTreeMap::new();
-    let mut has_credential = false;
+    let mut credential: Option<String> = None;
 
     if kind == "https" || kind == "socks5-tls" {
         opts.insert("tls".to_string(), "true".to_string());
@@ -203,7 +203,9 @@ fn parse_proxy_line(line: &str) -> Result<Option<OutboundNode>, ConfigError> {
             let key = k.trim().to_ascii_lowercase();
             let val = v.trim().trim_matches(['"', '\'']).to_string();
             if is_secret_key(&key) {
-                has_credential = true;
+                if !val.is_empty() && (credential.is_none() || key == "password") {
+                    credential = Some(val);
+                }
                 continue;
             }
             if key == "encrypt-method" || key == "method" {
@@ -220,7 +222,7 @@ fn parse_proxy_line(line: &str) -> Result<Option<OutboundNode>, ConfigError> {
                 OutboundProtocol::HttpConnect | OutboundProtocol::Socks5
             ) && idx >= 3)
         {
-            has_credential = true;
+            credential = Some(token.trim_matches(['"', '\'']).to_string());
         }
     }
 
@@ -239,12 +241,7 @@ fn parse_proxy_line(line: &str) -> Result<Option<OutboundNode>, ConfigError> {
     }
 
     Ok(Some(OutboundNode::new(
-        name,
-        protocol,
-        server,
-        port,
-        has_credential.then(|| "surge_credential".to_string()),
-        opts,
+        name, protocol, server, port, credential, opts,
     )))
 }
 

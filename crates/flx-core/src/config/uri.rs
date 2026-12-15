@@ -168,16 +168,16 @@ fn parse_shadowsocks_uri(rest: &str) -> Result<OutboundNode, ConfigError> {
 
     let mut transport_options = parse_query(query_str.unwrap_or(""));
     strip_reserved_transport_options(&mut transport_options);
-    let (method, server, port) =
+    let (method, pass, server, port) =
         if let Some((userinfo_raw, hostport)) = before_query.rsplit_once('@') {
             // SIP002: ss://BASE64(method:password)@host:port
             let decoded = decode_base64_flexible(userinfo_raw)
                 .unwrap_or_else(|| percent_decode(userinfo_raw));
-            let (method, _pass) = decoded
+            let (method, pass) = decoded
                 .split_once(':')
                 .ok_or_else(|| ConfigError::ParseError("invalid ss SIP002 userinfo".to_string()))?;
             let (server, port) = split_host_port(hostport, 8388)?;
-            (method.to_string(), server, port)
+            (method.to_string(), pass.to_string(), server, port)
         } else {
             // Legacy full-base64: ss://BASE64(method:password@host:port)
             let decoded = decode_base64_flexible(before_query)
@@ -185,11 +185,11 @@ fn parse_shadowsocks_uri(rest: &str) -> Result<OutboundNode, ConfigError> {
             let (cred, hostport) = decoded.rsplit_once('@').ok_or_else(|| {
                 ConfigError::ParseError("missing @ in decoded ss URI".to_string())
             })?;
-            let (method, _pass) = cred.split_once(':').ok_or_else(|| {
+            let (method, pass) = cred.split_once(':').ok_or_else(|| {
                 ConfigError::ParseError("missing method:pass in ss URI".to_string())
             })?;
             let (server, port) = split_host_port(hostport, 8388)?;
-            (method.to_string(), server, port)
+            (method.to_string(), pass.to_string(), server, port)
         };
 
     let protocol = if method.starts_with("2022-") {
@@ -208,7 +208,7 @@ fn parse_shadowsocks_uri(rest: &str) -> Result<OutboundNode, ConfigError> {
         protocol,
         server,
         port,
-        Some("uri_credential".to_string()),
+        (!pass.is_empty()).then_some(pass),
         transport_options,
     ))
 }

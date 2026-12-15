@@ -27,6 +27,7 @@ use crate::handlers_wave10::{
 };
 use crate::handlers_wave11::{handle_rules_list, handle_rules_set, handle_rules_test};
 use crate::handlers_wave12::handle_network_recover;
+use crate::handlers_wave13::{handle_dns_resolve, handle_dns_stats};
 use crate::protocol::RpcRequest;
 use crate::runtime::DaemonRuntime;
 
@@ -151,6 +152,8 @@ pub async fn dispatch_rpc_with_runtime(rt: &DaemonRuntime, req: &RpcRequest) -> 
         "network.recover" | "heal.network_changed" => {
             handle_network_recover(rt, &catalog, &locale_pref, &req.params).await
         }
+        "dns.resolve" => handle_dns_resolve(rt, &catalog, &locale_pref, &req.params).await,
+        "dns.stats" => handle_dns_stats(rt, &catalog, &locale_pref).await,
         other => err_env(
             &catalog,
             &locale_pref,

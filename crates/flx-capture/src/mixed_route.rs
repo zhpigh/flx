@@ -49,25 +49,39 @@ pub(crate) async fn resolve_route_plan(
 
     match target {
         TargetAddr::Socket(sa) => {
-            ip = Some(sa.ip());
             if let IpAddr::V4(v4) = sa.ip()
-                && let Some(fake_dom) = guard.fake_ip_pool.lookup_domain(v4)
+                && let Some(fake_dom) = guard
+                    .dns_engine
+                    .reverse_lookup_fake_ip(v4)
+                    .or_else(|| guard.fake_ip_pool.lookup_domain(v4).map(str::to_string))
             {
-                domain = Some(fake_dom.to_string());
-                resolved_target = TargetAddr::Domain(fake_dom.to_string(), sa.port());
+                domain = Some(fake_dom.clone());
+                resolved_target = TargetAddr::Domain(fake_dom, sa.port());
+            } else {
+                ip = Some(sa.ip());
             }
         }
         TargetAddr::Domain(host, port) => {
             if let Ok(parsed_ip) = host.parse::<IpAddr>() {
-                ip = Some(parsed_ip);
                 if let IpAddr::V4(v4) = parsed_ip
-                    && let Some(fake_dom) = guard.fake_ip_pool.lookup_domain(v4)
+                    && let Some(fake_dom) = guard
+                        .dns_engine
+                        .reverse_lookup_fake_ip(v4)
+                        .or_else(|| guard.fake_ip_pool.lookup_domain(v4).map(str::to_string))
                 {
-                    domain = Some(fake_dom.to_string());
-                    resolved_target = TargetAddr::Domain(fake_dom.to_string(), *port);
+                    domain = Some(fake_dom.clone());
+                    resolved_target = TargetAddr::Domain(fake_dom, *port);
+                } else {
+                    ip = Some(parsed_ip);
                 }
-            } else if domain.is_none() {
-                domain = Some(host.clone());
+            } else {
+                if domain.is_none() {
+                    domain = Some(host.clone());
+                }
+                if let Some((private_ip, _)) = guard.dns_engine.lookup_private_record(host) {
+                    ip = Some(private_ip);
+                    resolved_target = TargetAddr::Socket(SocketAddr::new(private_ip, *port));
+                }
             }
         }
     }

@@ -5,6 +5,7 @@
 //! `wireguard`, plus core `direct`, `reject`, `socks5`, `http_connect`) with future-ready
 //! `CryptoSuiteId` / `CarrierKind` / `TransportPolymorph` metadata.
 
+use std::collections::BTreeMap;
 use std::sync::{Arc, OnceLock};
 
 use base64::Engine;
@@ -19,7 +20,7 @@ use crate::anytls::AnyTlsOutbound;
 use crate::builder::{build_stream_transport, build_tls_config};
 use crate::hysteria2::{BrutalConfig, Hysteria2Outbound};
 use crate::ss::ShadowsocksOutbound;
-use crate::ss2022::{Ss2022Cipher, Ss2022Outbound};
+use crate::ss2022::{Ss2022Cipher, Ss2022Outbound, decode_ss2022_psk};
 use crate::trojan::TrojanOutbound;
 use crate::tuic::TuicOutbound;
 use crate::vless::{VlessOutbound, parse_uuid};
@@ -160,14 +161,20 @@ impl OutboundDialer for ShadowsocksDialer {
     }
 
     fn build(&self, node: &OutboundNode) -> Result<Arc<dyn Outbound>, OutboundError> {
-        let target = TargetAddr::Domain(node.server.clone(), node.port);
-        let cipher = match node
+        let cipher_raw = node
             .transport_options
             .get("cipher")
             .or_else(|| node.transport_options.get("method"))
             .map(|s| s.trim())
-            .filter(|s| !s.is_empty())
+            .filter(|s| !s.is_empty());
+        // Auto-route SS-2022 ciphers declared on Clash/Shadowrocket `type: ss` nodes to Ss2022Outbound.
+        if let Some(raw) = cipher_raw
+            && Ss2022Cipher::parse(raw).is_some()
         {
+            return Shadowsocks2022Dialer.build(node);
+        }
+        let target = TargetAddr::Domain(node.server.clone(), node.port);
+        let cipher = match cipher_raw {
             Some(raw) => AeadCipher::parse_ss(raw).ok_or_else(|| {
                 OutboundError::HandshakeFailed(format!(
                     "unsupported or non-AEAD Shadowsocks cipher '{raw}'"
@@ -204,18 +211,23 @@ impl OutboundDialer for Shadowsocks2022Dialer {
 
     fn build(&self, node: &OutboundNode) -> Result<Arc<dyn Outbound>, OutboundError> {
         let target = TargetAddr::Domain(node.server.clone(), node.port);
-        let cipher = node
+        let cipher = match node
             .transport_options
             .get("cipher")
-            .and_then(|c| Ss2022Cipher::parse(c))
-            .unwrap_or(Ss2022Cipher::Blake3Aes128Gcm);
-        let psk = node
-            .credential_ref
-            .as_deref()
-            .and_then(|s| STANDARD.decode(s).ok())
-            .filter(|b| b.len() == cipher.key_len())
-            .unwrap_or_else(|| vec![0u8; cipher.key_len()]);
-        let out = Ss2022Outbound::new(node.name.clone(), target, cipher, psk)?;
+            .or_else(|| node.transport_options.get("method"))
+            .map(|s| s.trim())
+            .filter(|s| !s.is_empty())
+        {
+            Some(raw) => Ss2022Cipher::parse(raw).ok_or_else(|| {
+                OutboundError::HandshakeFailed(format!("unsupported SS2022 cipher '{raw}'"))
+            })?,
+            None => Ss2022Cipher::Blake3Aes256Gcm,
+        };
+        let psk_raw = node.credential_ref.as_deref().unwrap_or("");
+        let psk = decode_ss2022_psk(psk_raw, cipher.key_len())?;
+        let transport = build_stream_transport(node, false);
+        let out =
+            Ss2022Outbound::with_transport(node.name.clone(), target, cipher, psk, transport)?;
         Ok(Arc::new(out))
     }
 }
@@ -237,31 +249,30 @@ impl OutboundDialer for Hysteria2Dialer {
     }
 
     fn build(&self, node: &OutboundNode) -> Result<Arc<dyn Outbound>, OutboundError> {
+        if node.server.trim().is_empty() || node.port == 0 {
+            return Err(OutboundError::HandshakeFailed(
+                "Hysteria2 node missing valid server/port".to_string(),
+            ));
+        }
+        let pw = node.credential_ref.as_deref().unwrap_or("");
+        if pw.contains('\r') || pw.contains('\n') {
+            return Err(OutboundError::HandshakeFailed(
+                "Hysteria2 password contains forbidden CR/LF characters".to_string(),
+            ));
+        }
         let target = TargetAddr::Domain(node.server.clone(), node.port);
         let tls = build_tls_config(node, &["h3"]);
-        let pw = node.credential_ref.as_deref().unwrap_or("");
         let mut brutal = BrutalConfig::default();
-        if let Some(up) = node
-            .transport_options
-            .get("up_mbps")
-            .and_then(|v| v.trim().parse::<u64>().ok())
-        {
+        if let Some(up) = parse_mbps_opt(&node.transport_options, &["up_mbps", "up"]) {
             brutal.tx_bps = up.saturating_mul(1_000_000);
         }
-        if let Some(down) = node
-            .transport_options
-            .get("down_mbps")
-            .and_then(|v| v.trim().parse::<u64>().ok())
-        {
+        if let Some(down) = parse_mbps_opt(&node.transport_options, &["down_mbps", "down"]) {
             brutal.rx_bps = down.saturating_mul(1_000_000);
         }
-        Ok(Arc::new(Hysteria2Outbound::with_target(
-            node.name.clone(),
-            target,
-            pw,
-            brutal,
-            tls,
-        )))
+        Ok(Arc::new(
+            Hysteria2Outbound::with_target(node.name.clone(), target, pw, brutal, tls)
+                .with_global_bootstrap_dns(),
+        ))
     }
 }
 
@@ -356,4 +367,21 @@ fn decode_key32_opt(raw: &str) -> Option<[u8; 32]> {
 
 fn decode_key32(raw: Option<&str>) -> [u8; 32] {
     raw.and_then(decode_key32_opt).unwrap_or([0u8; 32])
+}
+
+fn parse_mbps_opt(opts: &BTreeMap<String, String>, keys: &[&str]) -> Option<u64> {
+    for key in keys {
+        if let Some(raw) = opts.get(*key) {
+            let trimmed = raw.trim();
+            let digits = trimmed
+                .split_whitespace()
+                .next()
+                .unwrap_or(trimmed)
+                .trim_end_matches(|c: char| !c.is_ascii_digit());
+            if let Ok(val) = digits.parse::<u64>() {
+                return Some(val);
+            }
+        }
+    }
+    None
 }

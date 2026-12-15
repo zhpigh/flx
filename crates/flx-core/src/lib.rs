@@ -25,7 +25,12 @@ pub use config::{
     strip_reserved_transport_options, write_atomic_restricted_file,
 };
 pub use diagnose::{DiagnoseOutcome, DiagnoseReport, DiagnoseStep, diagnose_url};
-pub use dns::{FakeIpPool, sniffer};
+pub use dns::{
+    DEFAULT_DNS_CACHE_CAPACITY, DEFAULT_DNS_TTL_SECS, DEFAULT_FAKE_IP_BASE,
+    DEFAULT_FAKE_IP_CAPACITY, DEFAULT_FAKE_IP_PREFIX, DnsEngineStats, DnsResolutionSource,
+    DnsResolveOutcome, DnsUpstreamRoute, FakeIpPool, MESH_DNS_SUFFIX, UnifiedDnsConfig,
+    UnifiedDnsEngine, sniffer,
+};
 pub use future::{
     DefaultKeyExchangeNegotiator, IntentChannelStrategy, IntentRoute, IntentRoutePlan,
     KeyExchangeNegotiator, KeyExchangeOffer, KeyExchangeSuite, MediumCapabilities, MediumTransport,

@@ -95,6 +95,26 @@
         "degraded",
         "unreachable"
       ]
+    },
+    "DnsResolutionSource": {
+      "canonical_wire": [
+        "ip_literal",
+        "loopback",
+        "mesh_private",
+        "custom_record",
+        "fake_ip",
+        "cache_hit",
+        "direct_upstream",
+        "secure_upstream"
+      ]
+    },
+    "DnsUpstreamRoute": {
+      "canonical_wire": [
+        "local_private",
+        "china_direct",
+        "overseas_secure",
+        "bypass_loopback"
+      ]
     }
   },
   "rpc_methods": {
@@ -576,6 +596,64 @@
         "trust": "untrusted_external"
       },
       "taint_expected_code": "UNAUTHORIZED"
+    },
+    "dns.resolve": {
+      "request_params": {
+        "domain": "gemini.google.com"
+      },
+      "expected_code": "OK",
+      "required_fact_keys": [
+        "state_version",
+        "resolution"
+      ],
+      "required_nested_keys": {
+        "resolution": [
+          "query",
+          "canonical_host",
+          "ip",
+          "source",
+          "upstream_route",
+          "upstream_servers",
+          "fake_ip",
+          "cache_hit",
+          "ttl_secs",
+          "matched_service_pack"
+        ]
+      },
+      "expected_resolution_values": {
+        "canonical_host": "gemini.google.com",
+        "source": "fake_ip",
+        "upstream_route": "overseas_secure",
+        "fake_ip": true,
+        "matched_service_pack": "gemini"
+      }
+    },
+    "dns.stats": {
+      "request_params": {},
+      "expected_code": "OK",
+      "required_fact_keys": [
+        "state_version",
+        "dns"
+      ],
+      "required_nested_keys": {
+        "dns": [
+          "fake_ip_cidr",
+          "fake_ip_entries",
+          "fake_ip_capacity",
+          "fake_ip_evictions",
+          "mesh_records_count",
+          "custom_records_count",
+          "cache_entries",
+          "cache_capacity",
+          "cache_hits",
+          "cache_misses",
+          "cache_flushes",
+          "private_hits",
+          "china_direct_queries",
+          "overseas_queries",
+          "total_queries"
+        ]
+      }
     }
   }
 }

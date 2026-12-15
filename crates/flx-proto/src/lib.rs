@@ -64,7 +64,8 @@ pub use ewma::{
 };
 pub use geo::{CompactGeoBuilder, CompactGeoDb};
 pub use hysteria2::{
-    BrutalConfig, Hysteria2Outbound, Hysteria2Server, Hysteria2UdpPacket, UdpFragmentReassembler,
+    BrutalConfig, Hysteria2Outbound, Hysteria2Server, Hysteria2ServerStats, Hysteria2UdpPacket,
+    UdpFragmentReassembler,
 };
 pub use mesh::{
     DerpFrame, DerpRelayPolicy, MeshOverlay, MeshPeer, MeshPeerState, MeshProvider,
@@ -76,7 +77,10 @@ pub use registry::{
 };
 pub use ss::{ShadowsocksOutbound, ShadowsocksServer, ShadowsocksServerStats};
 pub use ss_aead::{ShadowsocksAeadOutbound, ShadowsocksAeadServer, parse_ss_aead_cipher};
-pub use ss2022::{SaltReplayCache, Ss2022Cipher, Ss2022Outbound, Ss2022Server};
+pub use ss2022::{
+    SaltReplayCache, Ss2022Cipher, Ss2022Outbound, Ss2022Server, Ss2022ServerStats,
+    decode_ss2022_psk, derive_ss2022_subkey,
+};
 pub use transport::{
     BootstrapResolver, ECH_VERSION_DRAFT13_RFC, EchCipherSuite, EchConfig, HttpUpgradeTransport,
     OutboundTransport, PinnedCertVerifier, RealityParams, TlsConfig, TlsFragmentConfig,

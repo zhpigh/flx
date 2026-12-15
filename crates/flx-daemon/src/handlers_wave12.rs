@@ -63,7 +63,9 @@ pub(crate) async fn handle_network_recover(
             None => 0,
         }
     };
-    let cleared_dns_entries = BootstrapResolver::global().clear_cache();
+    let cleared_bootstrap_dns = BootstrapResolver::global().clear_cache();
+    let cleared_unified_dns = rt.dns.flush_cache();
+    let cleared_dns_entries = cleared_bootstrap_dns + cleared_unified_dns;
     let reset_circuits = rt.adaptive_scorer.reset_for_network_recovery();
     let cleared_failed_nodes = {
         let mut failed = rt.failed_nodes.write().await;
@@ -103,6 +105,7 @@ pub(crate) async fn handle_network_recover(
                 "reason": report.reason,
                 "cleared_sessions": report.cleared_sessions,
                 "cleared_dns_entries": report.cleared_dns_entries,
+                "cleared_unified_dns_cache": cleared_unified_dns,
                 "reset_circuits": report.reset_circuits,
                 "cleared_failed_nodes": report.cleared_failed_nodes,
                 "tracked_nodes": report.tracked_nodes,
