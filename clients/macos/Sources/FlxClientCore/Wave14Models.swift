@@ -193,69 +193,41 @@ public struct RuntimeLogEntry: Equatable, Identifiable, Sendable {
 /// Strict log redactor ensuring subscription URL tokens, proxy share credentials,
 /// and plaintext passwords can NEVER appear in runtime logs or clipboard exports.
 public enum LogSanitizer {
-    private static let proxyUriPattern = #"(?i)\b(vless|vmess|trojan|ss|ssr|hy2|hysteria2|tuic|anytls|socks5|socks|wg|wireguard)://[^\s'"<>]+"#
-    private static let httpUrlPattern = #"(?i)\b(https?)://([^\s'"<>]+)"#
-    private static let authBearerPattern = #"(?i)(authorization\s*:\s*bearer\s+)[^\s,;'"<>]+"#
-    private static let bareBearerPattern = #"(?i)\b(bearer\s+)[A-Za-z0-9._\-]{8,}"#
-    private static let secretKvPattern = #"(?i)\b(password|passwd|pwd|token|secret|auth|api[_-]?key|private[_-]?key|psk|uuid|key)(\s*[:=]\s*)[^\s,;'"&)>]+"#
+    private static let pairUriRegex = try? NSRegularExpression(pattern: #"(?i)\bflx://pair\?[^\s'"<>]+"#)
+    private static let proxyUriRegex = try? NSRegularExpression(pattern: #"(?i)\b(vless|vmess|trojan|ss|ssr|hy2|hysteria2|tuic|anytls|socks5|socks|wg|wireguard)://[^\s'"<>]+"#)
+    private static let httpUrlRegex = try? NSRegularExpression(pattern: #"(?i)\b(https?)://([^\s'"<>]+)"#)
+    private static let authBearerRegex = try? NSRegularExpression(pattern: #"(?i)(authorization\s*:\s*bearer\s+)[^\s,;'"<>]+"#)
+    private static let bareBearerRegex = try? NSRegularExpression(pattern: #"(?i)\b(bearer\s+)[A-Za-z0-9._\-]{8,}"#)
+    private static let quotedSecretKvRegex = try? NSRegularExpression(pattern: #"(?i)(["'](?:password|passwd|pwd|token|secret|auth|wire_auth|api[_-]?key|private[_-]?key|psk|uuid|key)["']\s*[:=]\s*)(["'])(?:\\.|[^"'\\])*\2"#)
+    private static let secretKvRegex = try? NSRegularExpression(pattern: #"(?i)\b(password|passwd|pwd|token|secret|auth|wire_auth|api[_-]?key|private[_-]?key|psk|uuid|key)(\s*[:=]\s*)(?:(["'])(?:\\.|[^"'\\])*\3|[^\s,;'"&)>}]+)"#)
 
-    private static let proxyUriRegex = try? NSRegularExpression(pattern: proxyUriPattern)
-    private static let httpUrlRegex = try? NSRegularExpression(pattern: httpUrlPattern)
-    private static let authBearerRegex = try? NSRegularExpression(pattern: authBearerPattern)
-    private static let bareBearerRegex = try? NSRegularExpression(pattern: bareBearerPattern)
-    private static let secretKvRegex = try? NSRegularExpression(pattern: secretKvPattern)
-
-    /// Redact URLs (preserving only scheme + host), proxy URIs, tokens, and plaintext passwords.
+    /// Redact pairing URIs, proxy URIs, HTTP(S) query/path tokens, bearer headers, and quoted/unquoted secrets.
     public static func sanitize(_ raw: String) -> String {
-        var text = raw.replacingOccurrences(of: "\r\n", with: " ")
-            .replacingOccurrences(of: "\n", with: " ")
-            .replacingOccurrences(of: "\r", with: " ")
-            .replacingOccurrences(of: "\t", with: " ")
-
-        // Strip ASCII control characters to prevent log line injection
-        text = String(text.unicodeScalars.map { scalar in
+        var text = String(raw.unicodeScalars.map { scalar in
             scalar.value < 0x20 || scalar.value == 0x7F ? Character(" ") : Character(scalar)
         })
 
-        // 1. Proxy share URIs -> <scheme>://[REDACTED]
-        if let regex = proxyUriRegex {
-            let range = NSRange(text.startIndex..., in: text)
-            text = regex.stringByReplacingMatches(in: text, range: range, withTemplate: "$1://[REDACTED]")
-        }
+        text = replace(pairUriRegex, in: text, with: "flx://pair?[REDACTED]")
+        text = replace(proxyUriRegex, in: text, with: "$1://[REDACTED]")
 
-        // 2. HTTP(S) URLs -> keep scheme + host(:port) only; strip userinfo, path, query, fragment
         if let regex = httpUrlRegex {
-            let nsText = text as NSString
-            let matches = regex.matches(in: text, range: NSRange(location: 0, length: nsText.length))
-            var rebuilt = text
+            let matches = regex.matches(in: text, range: NSRange(text.startIndex..., in: text))
             for match in matches.reversed() {
-                guard let fullRange = Range(match.range, in: rebuilt) else { continue }
-                let rawUrl = String(rebuilt[fullRange])
-                let redacted = redactHttpUrl(rawUrl)
-                rebuilt.replaceSubrange(fullRange, with: redacted)
+                guard let range = Range(match.range, in: text) else { continue }
+                text.replaceSubrange(range, with: redactHttpUrl(String(text[range])))
             }
-            text = rebuilt
         }
 
-        // 3. Authorization: Bearer <secret>
-        if let regex = authBearerRegex {
-            let range = NSRange(text.startIndex..., in: text)
-            text = regex.stringByReplacingMatches(in: text, range: range, withTemplate: "$1[REDACTED]")
-        }
-
-        // 4. Bare Bearer <token>
-        if let regex = bareBearerRegex {
-            let range = NSRange(text.startIndex..., in: text)
-            text = regex.stringByReplacingMatches(in: text, range: range, withTemplate: "$1[REDACTED]")
-        }
-
-        // 5. Key-value secrets (`password=...`, `token=...`, etc.)
-        if let regex = secretKvRegex {
-            let range = NSRange(text.startIndex..., in: text)
-            text = regex.stringByReplacingMatches(in: text, range: range, withTemplate: "$1$2[REDACTED]")
-        }
-
+        text = replace(authBearerRegex, in: text, with: "$1[REDACTED]")
+        text = replace(bareBearerRegex, in: text, with: "$1[REDACTED]")
+        text = replace(quotedSecretKvRegex, in: text, with: "$1$2[REDACTED]$2")
+        text = replace(secretKvRegex, in: text, with: "$1$2[REDACTED]")
         return text.trimmingCharacters(in: .whitespaces)
+    }
+
+    private static func replace(_ regex: NSRegularExpression?, in text: String, with template: String) -> String {
+        guard let regex else { return text }
+        return regex.stringByReplacingMatches(in: text, range: NSRange(text.startIndex..., in: text), withTemplate: template)
     }
 
     private static func redactHttpUrl(_ rawUrl: String) -> String {
@@ -299,4 +271,19 @@ public enum LogSanitizer {
         }
         return "[\(ts)] [\(tag)] \(entry.summary)"
     }
+}
+
+public extension ServicePackSummary {
+    /// Shared built-in service pack fallback list (single source of truth across Add Rule sheet & fixtures).
+    static let builtinFallbacks: [ServicePackSummary] = [
+        ServicePackSummary(id: "gemini", displayName: "Google Gemini", category: "ai", recommendedTarget: "auto:US", domainCount: 11),
+        ServicePackSummary(id: "openai", displayName: "OpenAI / ChatGPT", category: "ai", recommendedTarget: "auto:US", domainCount: 7),
+        ServicePackSummary(id: "claude", displayName: "Anthropic Claude", category: "ai", recommendedTarget: "auto:US", domainCount: 3),
+        ServicePackSummary(id: "tiktok", displayName: "TikTok", category: "media", recommendedTarget: "auto:JP", domainCount: 16),
+        ServicePackSummary(id: "netflix", displayName: "Netflix", category: "media", recommendedTarget: "auto:US", domainCount: 8),
+        ServicePackSummary(id: "youtube", displayName: "YouTube", category: "media", recommendedTarget: "auto:SG", domainCount: 7),
+        ServicePackSummary(id: "github", displayName: "GitHub", category: "developer", recommendedTarget: "auto:fastest", domainCount: 7),
+        ServicePackSummary(id: "china_direct", displayName: "China Direct", category: "direct", recommendedTarget: "direct", domainCount: 31),
+        ServicePackSummary(id: "sensitive_direct", displayName: "Sensitive Direct (Banking / Gov / LAN)", category: "direct", recommendedTarget: "direct", domainCount: 28)
+    ]
 }

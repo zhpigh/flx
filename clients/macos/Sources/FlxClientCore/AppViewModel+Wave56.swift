@@ -8,16 +8,21 @@ public extension AppViewModel {
     // MARK: - Control Actions
 
     func setMode(_ mode: RoutingMode) async {
-        globalPreferredMode = mode
-        nodeOverrideStore.saveGlobalPreferredMode(mode)
-        isModeOverriddenByNode = false
         let env = await transport.setMode(mode, locale: localeStore.requestedLocale)
         applyActionEnvelope(env)
+        if env.ok {
+            globalPreferredMode = mode
+            nodeOverrideStore.saveGlobalPreferredMode(mode)
+            isModeOverriddenByNode = false
+        }
         appendRuntimeLog(
             category: env.ok ? .rule : .warning,
             source: .rule,
             summary: env.ok ? "mode.set -> \(mode.rawValue)" : localeStore.renderEnvelopeMessage(env)
         )
+        let prev = isReconcilingModeOverride
+        if !env.ok { isReconcilingModeOverride = true }
+        defer { isReconcilingModeOverride = prev }
         await refreshIfChanged(force: true)
     }
 

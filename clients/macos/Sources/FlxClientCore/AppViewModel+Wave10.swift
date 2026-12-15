@@ -91,12 +91,17 @@ public extension AppViewModel {
 
         let locale = localeStore.requestedLocale
         if enable {
-            if let current = status?.selectedOutbound, current.lowercased() == "direct",
-               let firstUserNode = userNodes.first {
-                _ = await transport.selectNode(outbound: firstUserNode.name, locale: locale)
-            }
             if status?.mode == .direct {
-                _ = await transport.setMode(.rule, locale: locale)
+                let modeEnv = await transport.setMode(.rule, locale: locale)
+                if modeEnv.ok {
+                    globalPreferredMode = .rule
+                    nodeOverrideStore.saveGlobalPreferredMode(.rule)
+                    isModeOverriddenByNode = false
+                }
+            }
+            if let current = status?.selectedOutbound, current.lowercased() == "direct",
+               let firstEligible = firstEligibleDefaultNode {
+                await selectNodeRespectingOverride(firstEligible.name)
             }
         }
 
@@ -180,12 +185,16 @@ public extension AppViewModel {
 
     /// Delete a user node safely via `nodes.remove`.
     func removeNode(name: String) async {
+        let wasActive = (status?.selectedOutbound == name)
         let env = await transport.removeNode(name: name, locale: localeStore.requestedLocale)
         applyActionEnvelope(env)
         if env.ok {
             latencyByNode.removeValue(forKey: name)
             latencyFailedNodes.remove(name)
-            cleanupNodeOverride(for: name)
+            let prev = isReconcilingModeOverride
+            isReconcilingModeOverride = true
+            defer { isReconcilingModeOverride = prev }
+            await cleanupNodeOverride(for: name, wasActiveSelected: wasActive)
             appendRuntimeLog(category: .connection, source: .system, summary: "node removed: \(name)")
             await refreshIfChanged(force: true)
         }
@@ -272,10 +281,9 @@ public extension AppViewModel {
 
     private func selectFirstUserNodeIfDirect() async {
         guard let current = status?.selectedOutbound, current.lowercased() == "direct",
-              let first = userNodes.first else {
+              let first = firstEligibleDefaultNode else {
             return
         }
-        _ = await transport.selectNode(outbound: first.name, locale: localeStore.requestedLocale)
-        await refreshIfChanged(force: true)
+        await selectNodeRespectingOverride(first.name)
     }
 }

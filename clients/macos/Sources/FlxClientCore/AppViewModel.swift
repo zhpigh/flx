@@ -134,6 +134,7 @@ public final class AppViewModel: ObservableObject {
     private var hydratedAdvancedVersion: UInt64 = 0
     private var hydratedRulesVersion: UInt64 = 0
     private var hydratedLogsVersion: UInt64 = 0
+    internal var isReconcilingModeOverride: Bool = false
 
     public init(
         transport: FlxRpcTransport = UdsRpcClient(),
@@ -221,11 +222,11 @@ public final class AppViewModel: ObservableObject {
         }
 
         status = snapshot
-        syncGlobalModeFromSnapshot(snapshot)
         lastRenderedStateVersion = snapshot.stateVersion
         uiRefreshCount += 1
 
         await fetchPrimaryCollections(snapshot: snapshot)
+        await reconcileOverrideFromSnapshot(snapshot)
         await hydrateSecondaryIfVisible(force: true)
         return true
     }

@@ -45,7 +45,7 @@ enum EvidenceFixtures {
         ]
         vm.recentConnections = sampleConnections(outbound: "香港 01 · 专线")
         vm.nodes = sampleNodes()
-        vm.servicePacks = sampleServicePacks()
+        vm.servicePacks = ServicePackSummary.builtinFallbacks
         vm.regionGroups = sampleRegionGroups()
         vm.userRules = sampleUserRules()
         vm.latencyByNode = [
@@ -289,20 +289,6 @@ enum EvidenceFixtures {
             UserRuleView(id: "rule-cursor", enabled: true, conditionType: "app_process", conditionValue: "Cursor", includeChildren: true, outbound: "auto:US", note: "Cursor"),
             UserRuleView(id: "rule-sensitive", enabled: true, conditionType: "service_pack", conditionValue: "sensitive_direct", outbound: "direct"),
             UserRuleView(id: "rule-china", enabled: true, conditionType: "service_pack", conditionValue: "china_direct", outbound: "direct")
-        ]
-    }
-
-    private static func sampleServicePacks() -> [ServicePackSummary] {
-        [
-            ServicePackSummary(id: "gemini", displayName: "Google Gemini", category: "ai", recommendedTarget: "auto:US", domainCount: 11),
-            ServicePackSummary(id: "openai", displayName: "OpenAI / ChatGPT", category: "ai", recommendedTarget: "auto:US", domainCount: 7),
-            ServicePackSummary(id: "claude", displayName: "Anthropic Claude", category: "ai", recommendedTarget: "auto:US", domainCount: 3),
-            ServicePackSummary(id: "tiktok", displayName: "TikTok", category: "media", recommendedTarget: "auto:JP", domainCount: 16),
-            ServicePackSummary(id: "netflix", displayName: "Netflix", category: "media", recommendedTarget: "auto:US", domainCount: 8),
-            ServicePackSummary(id: "youtube", displayName: "YouTube", category: "media", recommendedTarget: "auto:SG", domainCount: 7),
-            ServicePackSummary(id: "github", displayName: "GitHub", category: "developer", recommendedTarget: "auto:fastest", domainCount: 7),
-            ServicePackSummary(id: "china_direct", displayName: "China Direct", category: "direct", recommendedTarget: "direct", domainCount: 31),
-            ServicePackSummary(id: "sensitive_direct", displayName: "Sensitive Direct (Banking / Gov / LAN)", category: "direct", recommendedTarget: "direct", domainCount: 28)
         ]
     }
 

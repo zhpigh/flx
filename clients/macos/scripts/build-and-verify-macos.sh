@@ -60,6 +60,7 @@ SWIFT_RELEASE_FLAGS=(
     -Xswiftc -cross-module-optimization
     -Xswiftc -Xfrontend -Xswiftc -internalize-at-link
     -Xswiftc -Xfrontend -Xswiftc -disable-reflection-names
+    -Xswiftc -Xllvm -Xswiftc -enable-machine-outliner=always
     -Xlinker -dead_strip
     -Xlinker -exported_symbol -Xlinker _main
 )
@@ -182,8 +183,7 @@ let entries: [(String, Int)] = [
     ("icp5", 32),
     ("ic11", 64),
     ("ic07", 128),
-    ("ic08", 256),
-    ("ic09", 512)
+    ("ic08", 256)
 ]
 var body = Data()
 for (fourCC, dim) in entries {

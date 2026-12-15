@@ -24,19 +24,87 @@ public extension AppViewModel {
         nodeOverridePolicies[nodeName] ?? .followGlobal
     }
 
-    /// Synchronize `globalPreferredMode` from daemon snapshots whenever no per-node mode override is active.
-    internal func syncGlobalModeFromSnapshot(_ snapshot: StatusSnapshot) {
+    /// First non-builtin user node eligible as a default exit (strictly skips `.ruleOnly` nodes).
+    var firstEligibleDefaultNode: OutboundNode? {
+        userNodes.first { overridePolicy(for: $0.name) != .ruleOnly }
+    }
+
+    /// Reconcile `globalPreferredMode` and `isModeOverriddenByNode` whenever daemon status updates
+    /// (including external node switches, `sub.refresh` replacements, or node deletion fallbacks).
+    internal func reconcileOverrideFromSnapshot(_ snapshot: StatusSnapshot) async {
         let activePolicy = overridePolicy(for: snapshot.selectedOutbound)
+        if isModeOverriddenByNode {
+            if activePolicy == .forceGlobal {
+                if snapshot.mode != .global {
+                    isModeOverriddenByNode = false
+                    globalPreferredMode = snapshot.mode
+                    nodeOverrideStore.saveGlobalPreferredMode(snapshot.mode)
+                }
+                return
+            }
+            if snapshot.mode == globalPreferredMode {
+                isModeOverriddenByNode = false
+                return
+            }
+            guard !isReconcilingModeOverride else { return }
+            isReconcilingModeOverride = true
+            defer { isReconcilingModeOverride = false }
+            if await restoreGlobalPreferredMode(locale: localeStore.requestedLocale) {
+                let stEnv = await transport.status(locale: localeStore.requestedLocale)
+                if stEnv.ok, let refreshed = stEnv.facts.decode(StatusSnapshot.self) {
+                    status = refreshed
+                }
+            }
+            return
+        }
+
         if activePolicy == .forceGlobal && snapshot.mode == .global && globalPreferredMode != .global {
             isModeOverriddenByNode = true
             return
         }
-        if !isModeOverriddenByNode {
-            if globalPreferredMode != snapshot.mode {
-                globalPreferredMode = snapshot.mode
-                nodeOverrideStore.saveGlobalPreferredMode(snapshot.mode)
-            }
+        if globalPreferredMode != snapshot.mode {
+            globalPreferredMode = snapshot.mode
+            nodeOverrideStore.saveGlobalPreferredMode(snapshot.mode)
         }
+    }
+
+    /// Attempt to apply temporary `.global` mode for a `.forceGlobal` node without corrupting `globalPreferredMode`.
+    @discardableResult
+    internal func applyForceGlobalOverride(locale: String) async -> Bool {
+        if globalPreferredMode != .global {
+            nodeOverrideStore.saveGlobalPreferredMode(globalPreferredMode)
+        }
+        if status?.mode == .global {
+            isModeOverriddenByNode = (globalPreferredMode != .global)
+            return true
+        }
+        let env = await transport.setMode(.global, locale: locale)
+        if env.ok {
+            isModeOverriddenByNode = (globalPreferredMode != .global)
+            return true
+        }
+        isModeOverriddenByNode = false
+        applyActionEnvelope(env)
+        appendRuntimeLog(category: .warning, source: .rule, summary: localeStore.renderEnvelopeMessage(env))
+        return false
+    }
+
+    /// Attempt to restore `globalPreferredMode` after leaving a `.forceGlobal` node.
+    /// On failure, preserves `isModeOverriddenByNode = true` so `globalPreferredMode` is NEVER polluted with `.global`.
+    @discardableResult
+    internal func restoreGlobalPreferredMode(locale: String) async -> Bool {
+        if status?.mode == globalPreferredMode {
+            isModeOverriddenByNode = false
+            return true
+        }
+        let env = await transport.setMode(globalPreferredMode, locale: locale)
+        if env.ok {
+            isModeOverriddenByNode = false
+            return true
+        }
+        applyActionEnvelope(env)
+        appendRuntimeLog(category: .warning, source: .rule, summary: localeStore.renderEnvelopeMessage(env))
+        return false
     }
 
     /// Update and persist a node's override policy, immediately reconciling active mode or default exit.
@@ -56,35 +124,32 @@ public extension AppViewModel {
         )
 
         guard status?.selectedOutbound == nodeName else { return }
+        let locale = localeStore.requestedLocale
 
         switch policy {
         case .forceGlobal:
-            if status?.mode != .global {
-                isModeOverriddenByNode = true
-                let env = await transport.setMode(.global, locale: localeStore.requestedLocale)
-                applyActionEnvelope(env)
-                await refreshIfChanged(force: true)
-            } else if globalPreferredMode != .global {
-                isModeOverriddenByNode = true
-            }
+            let prev = isReconcilingModeOverride
+            isReconcilingModeOverride = true
+            defer { isReconcilingModeOverride = prev }
+            _ = await applyForceGlobalOverride(locale: locale)
+            await refreshIfChanged(force: true)
         case .followGlobal:
             if isModeOverriddenByNode {
-                isModeOverriddenByNode = false
-                if status?.mode != globalPreferredMode {
-                    let env = await transport.setMode(globalPreferredMode, locale: localeStore.requestedLocale)
-                    applyActionEnvelope(env)
-                    await refreshIfChanged(force: true)
-                }
+                let prev = isReconcilingModeOverride
+                isReconcilingModeOverride = true
+                defer { isReconcilingModeOverride = prev }
+                _ = await restoreGlobalPreferredMode(locale: locale)
+                await refreshIfChanged(force: true)
             }
         case .ruleOnly:
             if let fallback = userNodes.first(where: { $0.name != nodeName && overridePolicy(for: $0.name) != .ruleOnly }) {
                 await selectNodeRespectingOverride(fallback.name, preserveInspectedNode: true)
             } else if isModeOverriddenByNode {
-                isModeOverriddenByNode = false
-                if status?.mode != globalPreferredMode {
-                    _ = await transport.setMode(globalPreferredMode, locale: localeStore.requestedLocale)
-                    await refreshIfChanged(force: true)
-                }
+                let prev = isReconcilingModeOverride
+                isReconcilingModeOverride = true
+                defer { isReconcilingModeOverride = prev }
+                _ = await restoreGlobalPreferredMode(locale: locale)
+                await refreshIfChanged(force: true)
             }
         }
     }
@@ -119,22 +184,14 @@ public extension AppViewModel {
             return
         }
 
+        let prev = isReconcilingModeOverride
+        isReconcilingModeOverride = true
+        defer { isReconcilingModeOverride = prev }
+
         if policy == .forceGlobal {
-            isModeOverriddenByNode = true
-            if status?.mode != .global {
-                let modeEnv = await transport.setMode(.global, locale: locale)
-                if !modeEnv.ok {
-                    applyActionEnvelope(modeEnv)
-                }
-            }
+            _ = await applyForceGlobalOverride(locale: locale)
         } else if isModeOverriddenByNode {
-            isModeOverriddenByNode = false
-            if status?.mode != globalPreferredMode {
-                let restoreEnv = await transport.setMode(globalPreferredMode, locale: locale)
-                if !restoreEnv.ok {
-                    applyActionEnvelope(restoreEnv)
-                }
-            }
+            _ = await restoreGlobalPreferredMode(locale: locale)
         }
 
         appendRuntimeLog(
@@ -145,13 +202,18 @@ public extension AppViewModel {
         await refreshIfChanged(force: true)
     }
 
-    /// Remove persisted override metadata when a node is deleted.
-    internal func cleanupNodeOverride(for nodeName: String) {
-        if nodeOverridePolicies.removeValue(forKey: nodeName) != nil {
+    /// Remove persisted override metadata when a node is deleted, restoring global mode if it was actively overriding.
+    internal func cleanupNodeOverride(for nodeName: String, wasActiveSelected: Bool) async {
+        let removedPolicy = nodeOverridePolicies.removeValue(forKey: nodeName)
+        if removedPolicy != nil {
             nodeOverrideStore.savePolicies(nodeOverridePolicies)
         }
         if inspectedNodeName == nodeName {
             inspectedNodeName = nil
+        }
+        if wasActiveSelected && (isModeOverriddenByNode || removedPolicy == .forceGlobal) {
+            isModeOverriddenByNode = true
+            _ = await restoreGlobalPreferredMode(locale: localeStore.requestedLocale)
         }
     }
 
@@ -222,144 +284,5 @@ public extension AppViewModel {
 
         await refreshIfChanged(force: true)
         await refreshRules()
-    }
-
-    // MARK: - Sanitized Runtime Logs
-
-    /// Append a sanitized client-side runtime event to the bounded 200-entry ring buffer.
-    func appendRuntimeLog(
-        category: RuntimeLogCategory,
-        source: RuntimeLogSource,
-        summary: String,
-        detail: String? = nil,
-        actorId: String? = "macos"
-    ) {
-        let nowMs = UInt64(max(0, nowProvider().timeIntervalSince1970 * 1000.0))
-        let entry = RuntimeLogEntry(
-            id: "rt-\(nowMs)-\(UUID().uuidString.prefix(6))",
-            timestampMs: nowMs,
-            category: category,
-            source: source,
-            summary: summary,
-            detail: detail,
-            actorId: actorId
-        )
-        runtimeLogEvents.insert(entry, at: 0)
-        if runtimeLogEvents.count > 200 {
-            runtimeLogEvents.removeLast(runtimeLogEvents.count - 200)
-        }
-    }
-
-    /// Refresh audit ledger and active connections for the standalone Logs page.
-    func refreshLogs() async {
-        let locale = localeStore.requestedLocale
-        let auditEnv = await transport.listAudit(locale: locale)
-        if auditEnv.ok, let decoded = auditEnv.facts["entries"]?.decode([AuditEntry].self) {
-            auditEntries = decoded
-        }
-        if connectionPhase == .connected && isSysProxyEnabled {
-            await fetchConnections()
-        }
-    }
-
-    /// Clear currently visible logs cleanly; only new events arriving after clear will appear.
-    func clearLogs() {
-        runtimeLogEvents.removeAll()
-        logsClearedAtMs = UInt64(max(0, nowProvider().timeIntervalSince1970 * 1000.0))
-        hiddenAuditSeqWatermark = auditEntries.map(\.seq).max() ?? hiddenAuditSeqWatermark
-        hiddenConnectionIdsOnClear = Set(recentConnections.map(\.id))
-    }
-
-    /// Aggregated, strictly sanitized logs filtered by category and search query (newest first).
-    func aggregatedLogs(
-        filter: RuntimeLogCategory = .all,
-        searchQuery: String = ""
-    ) -> [RuntimeLogEntry] {
-        var combined: [RuntimeLogEntry] = runtimeLogEvents
-
-        for entry in auditEntries where entry.seq > hiddenAuditSeqWatermark {
-            if logsClearedAtMs > 0 && entry.timestampMs <= logsClearedAtMs {
-                continue
-            }
-            let cat = classifyAuditEntry(entry)
-            let summaryText = entry.reason.isEmpty ? entry.stage : entry.reason
-            let detailText = "\(entry.stage) · \(entry.code.rawValue)"
-            combined.append(
-                RuntimeLogEntry(
-                    id: "audit-\(entry.seq)",
-                    timestampMs: entry.timestampMs,
-                    category: cat,
-                    source: .audit,
-                    summary: summaryText,
-                    detail: detailText,
-                    actorId: entry.actorId
-                )
-            )
-        }
-
-        for conn in recentConnections where !hiddenConnectionIdsOnClear.contains(conn.id) {
-            if logsClearedAtMs > 0 && conn.startedAtMs <= logsClearedAtMs {
-                continue
-            }
-            let summary = "\(conn.target) -> \(conn.outbound) (\(conn.ruleMatch))"
-            let detail = "\(conn.protocolName.uppercased()) · ↑ \(TrafficFormatter.formatBytes(conn.upBytes)) ↓ \(TrafficFormatter.formatBytes(conn.downBytes))"
-            combined.append(
-                RuntimeLogEntry(
-                    id: "conn-\(conn.id)",
-                    timestampMs: conn.startedAtMs,
-                    category: .connection,
-                    source: .connection,
-                    summary: summary,
-                    detail: detail,
-                    actorId: nil
-                )
-            )
-        }
-
-        combined.sort { lhs, rhs in
-            if lhs.timestampMs != rhs.timestampMs {
-                return lhs.timestampMs > rhs.timestampMs
-            }
-            return lhs.id > rhs.id
-        }
-
-        let trimmed = searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        return combined.filter { entry in
-            if filter != .all && entry.category != filter {
-                return false
-            }
-            if !trimmed.isEmpty {
-                let inSummary = entry.summary.lowercased().contains(trimmed)
-                let inDetail = entry.detail?.lowercased().contains(trimmed) ?? false
-                let inActor = entry.actorId?.lowercased().contains(trimmed) ?? false
-                return inSummary || inDetail || inActor
-            }
-            return true
-        }
-    }
-
-    /// Format filtered, sanitized log entries into multi-line clipboard text.
-    func formattedLogsForCopy(
-        filter: RuntimeLogCategory = .all,
-        searchQuery: String = ""
-    ) -> String {
-        aggregatedLogs(filter: filter, searchQuery: searchQuery)
-            .map { LogSanitizer.formatCopyLine($0) }
-            .joined(separator: "\n")
-    }
-
-    private func classifyAuditEntry(_ entry: AuditEntry) -> RuntimeLogCategory {
-        if entry.code != .ok {
-            return .warning
-        }
-        let stage = entry.stage.lowercased()
-        let key = entry.messageKey.lowercased()
-        if stage.contains("reject") || stage.contains("rollback") || stage.contains("expired") || stage.contains("fail") {
-            return .warning
-        }
-        if stage.contains("rule") || stage.contains("mode") || key.contains("rule") || key.contains("mode") {
-            return .rule
-        }
-        return .connection
     }
 }
