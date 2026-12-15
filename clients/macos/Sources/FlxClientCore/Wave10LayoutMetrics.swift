@@ -3,6 +3,16 @@
 import Foundation
 
 public extension TrafficFormatter {
+    /// Returns `true` only when the proxy is active and at least one real sample has non-zero throughput.
+    /// Used to suppress obtrusive horizontal baseline/flatline strokes beneath idle `0 B/s` readouts.
+    static func hasLiveSparklineSignal(
+        samples: [Double],
+        isActive: Bool
+    ) -> Bool {
+        guard isActive else { return false }
+        return (samples.max() ?? 0) > 0
+    }
+
     /// Computes honest normalized Y points in `[0.06, 0.92]` strictly from real throughput samples.
     /// Never fabricates synthetic curves when real samples are missing or all zero.
     static func normalizedSparklinePoints(

@@ -116,12 +116,17 @@ struct ConnectStatusCards: View {
                         .ltrTechnicalField()
                     }
 
-                    SpeedSparklineView(
+                    if TrafficFormatter.hasLiveSparklineSignal(
                         samples: viewModel.trafficHistory,
-                        isActive: isConnected,
-                        palette: palette
-                    )
-                    .frame(height: 46)
+                        isActive: isConnected
+                    ) {
+                        SpeedSparklineView(
+                            samples: viewModel.trafficHistory,
+                            isActive: isConnected,
+                            palette: palette
+                        )
+                        .frame(height: 46)
+                    }
 
                     Rectangle()
                         .fill(palette.hairline)

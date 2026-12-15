@@ -64,12 +64,25 @@ struct WindowZeroFoucHelper: NSViewRepresentable {
         func applyToWindow() {
             let targetAppearance = themeController.preference.windowAppearance
             let palette = FlxCraftPalette.resolve(themeController.resolvedTheme)
-            NSApp?.appearance = targetAppearance
-            window?.appearance = targetAppearance
-            window?.titlebarAppearsTransparent = true
-            window?.titleVisibility = .hidden
-            window?.isMovableByWindowBackground = false
-            window?.backgroundColor = palette.stageNSColor
+            if NSApp?.appearance != targetAppearance {
+                NSApp?.appearance = targetAppearance
+            }
+            guard let window else { return }
+            if window.appearance != targetAppearance {
+                window.appearance = targetAppearance
+            }
+            if !window.titlebarAppearsTransparent {
+                window.titlebarAppearsTransparent = true
+            }
+            if window.titleVisibility != .hidden {
+                window.titleVisibility = .hidden
+            }
+            if window.isMovableByWindowBackground {
+                window.isMovableByWindowBackground = false
+            }
+            if window.backgroundColor != palette.stageNSColor {
+                window.backgroundColor = palette.stageNSColor
+            }
         }
 
         static func resolveSystemAppearance(_ appearance: NSAppearance) -> EffectiveAppearance {

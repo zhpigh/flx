@@ -214,6 +214,16 @@ public final class AppViewModel: ObservableObject {
             connectionPhase = .connected
         }
 
+        if !force,
+           status != nil,
+           let wireVersion = env.facts["state_version"]?.uint64Value,
+           wireVersion == lastRenderedStateVersion {
+            if let enabled = env.facts["sysproxy_enabled"]?.boolValue, isSysProxyEnabled != enabled {
+                isSysProxyEnabled = enabled
+            }
+            return false
+        }
+
         guard let snapshot = env.facts.decode(StatusSnapshot.self) else {
             return false
         }
@@ -258,12 +268,17 @@ public final class AppViewModel: ObservableObject {
     private func fetchPrimaryCollections(snapshot: StatusSnapshot) async {
         let locale = localeStore.requestedLocale
         let nEnv = await transport.listNodes(locale: locale)
-        if nEnv.ok, let decoded = nEnv.facts["nodes"]?.decode([OutboundNode].self) {
-            nodes = decoded
-            for node in decoded {
-                if let rtt = node.lastRttMs {
-                    latencyByNode[node.name] = rtt
-                    latencyFailedNodes.remove(node.name)
+        if nEnv.ok, let rawNodes = nEnv.facts["nodes"] {
+            let decoded: [OutboundNode]? = await Task.detached(priority: .userInitiated) {
+                rawNodes.decode([OutboundNode].self)
+            }.value
+            if let decoded {
+                nodes = decoded
+                for node in decoded {
+                    if let rtt = node.lastRttMs {
+                        latencyByNode[node.name] = rtt
+                        latencyFailedNodes.remove(node.name)
+                    }
                 }
             }
         }

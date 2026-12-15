@@ -146,27 +146,26 @@ struct SpeedSparklineView: View {
     }
 
     private var hasNonZeroSignal: Bool {
-        isActive && (samples.max() ?? 0) > 0
+        TrafficFormatter.hasLiveSparklineSignal(samples: samples, isActive: isActive)
     }
 
     var body: some View {
-        GeometryReader { geo in
-            let w = max(1, geo.size.width)
-            let h = max(1, geo.size.height)
-            let pts = chartPoints(width: w, height: h)
-            let strokeColor = hasNonZeroSignal ? palette.chartGreen : palette.textTertiary.opacity(0.32)
+        if hasNonZeroSignal {
+            GeometryReader { geo in
+                let w = max(1, geo.size.width)
+                let h = max(1, geo.size.height)
+                let pts = chartPoints(width: w, height: h)
 
-            ZStack(alignment: .bottom) {
-                if showReferenceBaseline {
-                    VStack {
-                        Spacer()
-                        Rectangle()
-                            .fill(palette.hairline)
-                            .frame(height: 0.5)
+                ZStack(alignment: .bottom) {
+                    if showReferenceBaseline {
+                        VStack {
+                            Spacer()
+                            Rectangle()
+                                .fill(palette.hairline)
+                                .frame(height: 0.5)
+                        }
                     }
-                }
 
-                if hasNonZeroSignal {
                     polylineAreaPath(points: pts, height: h)
                         .fill(
                             LinearGradient(
@@ -179,16 +178,18 @@ struct SpeedSparklineView: View {
                                 endPoint: .bottom
                             )
                         )
-                }
 
-                polylinePath(points: pts)
-                    .stroke(
-                        strokeColor,
-                        style: StrokeStyle(lineWidth: 1.5, lineCap: .round, lineJoin: .round)
-                    )
+                    polylinePath(points: pts)
+                        .stroke(
+                            palette.chartGreen,
+                            style: StrokeStyle(lineWidth: 1.5, lineCap: .round, lineJoin: .round)
+                        )
+                }
             }
+            .ltrTechnicalField()
+        } else {
+            Color.clear
         }
-        .ltrTechnicalField()
     }
 
     private func chartPoints(width: CGFloat, height: CGFloat) -> [CGPoint] {

@@ -59,7 +59,6 @@ SWIFT_RELEASE_FLAGS=(
     -Xswiftc -Osize
     -Xswiftc -cross-module-optimization
     -Xswiftc -Xfrontend -Xswiftc -internalize-at-link
-    -Xswiftc -Xfrontend -Xswiftc -disable-reflection-metadata
     -Xswiftc -Xfrontend -Xswiftc -mergeable-traps
     -Xswiftc -Xfrontend -Xswiftc -enable-single-module-llvm-emission
     -Xswiftc -Xllvm -Xswiftc -enable-machine-outliner=always
@@ -256,6 +255,12 @@ for bin in "$APP_BUNDLE/Contents/MacOS/FlxMacApp" "$APP_BUNDLE/Contents/Helpers/
     fi
 done
 
+if ! otool -l "$APP_BUNDLE/Contents/MacOS/FlxMacApp" | grep -q "sectname __swift5_fieldmd"; then
+    echo "FAIL: FlxMacApp is missing __swift5_fieldmd reflection metadata (breaks SwiftUI/Combine ObservableObject)!" >&2
+    exit 1
+fi
+echo "Reflection metadata check: __swift5_fieldmd present in FlxMacApp Mach-O"
+
 codesign --force --deep --sign - "$APP_BUNDLE"
 echo "--- codesign -dvv ---"
 codesign -dvv "$APP_BUNDLE" 2>&1
@@ -335,6 +340,8 @@ def run_once():
         raise RuntimeError(f"Expected inspector_deferred=true on cold start: {payload}")
     if not payload.get("menu_bar_ready"):
         raise RuntimeError(f"Expected menu_bar_ready=true: {payload}")
+    if not payload.get("observable_reactive"):
+        raise RuntimeError(f"Expected observable_reactive=true (Combine/SwiftUI reflection intact): {payload}")
     if payload.get("rss_kb", 0) <= 0 or payload.get("startup_ms", 0) <= 0:
         raise RuntimeError(f"Invalid non-positive startup/RSS metrics: {payload}")
     return wall_ms, payload

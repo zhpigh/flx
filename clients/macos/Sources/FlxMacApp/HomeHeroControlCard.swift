@@ -105,13 +105,21 @@ struct HomeHeroControlCard: View {
                     .ltrTechnicalField()
                 }
 
-                SpeedSparklineView(
+                let hasLiveTraffic = TrafficFormatter.hasLiveSparklineSignal(
                     samples: viewModel.trafficHistory,
-                    isActive: isConnected,
-                    palette: palette
+                    isActive: isConnected
                 )
-                .frame(height: 36)
+                if hasLiveTraffic {
+                    SpeedSparklineView(
+                        samples: viewModel.trafficHistory,
+                        isActive: isConnected,
+                        palette: palette
+                    )
+                    .frame(height: 36)
+                    .transition(.opacity)
+                }
             }
+            .animation(.easeInOut(duration: 0.18), value: TrafficFormatter.hasLiveSparklineSignal(samples: viewModel.trafficHistory, isActive: isConnected))
         }
         .padding(16)
         .clipped()

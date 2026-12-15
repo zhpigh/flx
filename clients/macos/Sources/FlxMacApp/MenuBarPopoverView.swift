@@ -172,12 +172,17 @@ struct MenuBarPopoverView: View {
                 .help(localeStore.ui("help.master_switch"))
             }
 
-            SpeedSparklineView(
+            if TrafficFormatter.hasLiveSparklineSignal(
                 samples: viewModel.trafficHistory,
-                isActive: isConnected,
-                palette: palette
-            )
-            .frame(height: 24)
+                isActive: isConnected
+            ) {
+                SpeedSparklineView(
+                    samples: viewModel.trafficHistory,
+                    isActive: isConnected,
+                    palette: palette
+                )
+                .frame(height: 24)
+            }
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 10)

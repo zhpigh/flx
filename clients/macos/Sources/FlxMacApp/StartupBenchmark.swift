@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import AppKit
+import Combine
 import Darwin
 import FlxClientCore
 import Foundation
@@ -20,6 +21,7 @@ enum StartupBenchmark {
         let physFootprintMb: Double
         let inspectorDeferred: Bool
         let menuBarReady: Bool
+        let observableReactive: Bool
         let localesLoaded: Int
         let activeLocale: String
         let theme: String
@@ -33,6 +35,7 @@ enum StartupBenchmark {
             case physFootprintMb = "phys_footprint_mb"
             case inspectorDeferred = "inspector_deferred"
             case menuBarReady = "menu_bar_ready"
+            case observableReactive = "observable_reactive"
             case localesLoaded = "locales_loaded"
             case activeLocale = "active_locale"
             case theme
@@ -82,8 +85,24 @@ enum StartupBenchmark {
         let rssKb = rssBytes / 1024
         let footprintKb = footprintBytes / 1024
         let deferred = !vm.advancedExpanded && !vm.isPairSheetPresented
+
+        // Verify Combine ObservableObject @Published reflection metadata is intact in the release Mach-O.
+        let probeVm = AppViewModel(
+            transport: StaticNoopTransport(),
+            themeController: theme,
+            localeStore: locales
+        )
+        var publishedChangeCount = 0
+        let cancellable = probeVm.objectWillChange.sink {
+            publishedChangeCount += 1
+        }
+        probeVm.connectionPhase = .connected
+        probeVm.activePage = .connect
+        cancellable.cancel()
+        let observableReactive = publishedChangeCount >= 2
+
         let metrics = Metrics(
-            ok: menuBarReady && deferred && rssKb > 0,
+            ok: menuBarReady && deferred && observableReactive && rssKb > 0,
             startupMs: startupMs,
             rssKb: rssKb,
             rssMb: (Double(rssKb) / 1024.0 * 100.0).rounded() / 100.0,
@@ -91,6 +110,7 @@ enum StartupBenchmark {
             physFootprintMb: (Double(footprintKb) / 1024.0 * 100.0).rounded() / 100.0,
             inspectorDeferred: deferred,
             menuBarReady: menuBarReady,
+            observableReactive: observableReactive,
             localesLoaded: locales.entries.count,
             activeLocale: locales.activeLocale,
             theme: theme.resolvedTheme.rawValue
