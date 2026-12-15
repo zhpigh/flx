@@ -3,6 +3,8 @@ pub mod adaptive_region;
 pub(crate) mod compiled_expr;
 pub mod endpoint;
 pub mod engine;
+pub mod geosite;
+mod geosite_io;
 pub mod node_policy;
 pub mod process;
 pub mod region;
@@ -35,6 +37,10 @@ pub use endpoint::{
     validate_path_prefix, validate_process_name, validate_target_host,
 };
 pub use engine::{RoutingEngine, compute_invalidated_connections};
+pub use geosite::{
+    GeoPackSnapshot, GeoPackSource, GeoPackStatusView, GeoPackStore, MAX_GEO_PACK_BYTES,
+    MAX_GEO_PACK_ENTRIES, MAX_GEO_TAGS, load_geo_pack_with_recovery, save_geo_pack_atomic,
+};
 pub use node_policy::{
     MAX_NODE_POLICIES, MAX_NODE_POLICY_CONDITIONS, MAX_USER_RULES, MatchedLayer, NodePolicy,
     NodePolicyMode, NodePolicyView, UntrustedNodePolicyDto, validate_node_policy_name,

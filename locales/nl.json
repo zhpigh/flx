@@ -50,5 +50,13 @@
   "next.start_daemon": "Start de lokale daemon met flxctl daemon en probeer het opnieuw.",
   "next.check_token": "Controleer de bestandsrechten van je machtigingstoken en probeer het opnieuw.",
   "next.verify_inputs": "Controleer de opdrachtargumenten en probeer het opnieuw.",
-  "next.inspect_audit": "Bekijk recente wijzigingen met flxctl audit."
+  "next.inspect_audit": "Bekijk recente wijzigingen met flxctl audit.",
+  "fw.status.open": "De systeemfirewall staat flx-verkeer toe.",
+  "fw.status.blocked": "De systeemfirewall blokkeert flx-verbindingen.",
+  "fw.status.unknown": "De status van de systeemfirewall kan niet automatisch worden bepaald.",
+  "fw.step.open_settings": "Open de netwerk- of firewallinstellingen van het systeem.",
+  "fw.step.allow_app": "Sta flx toe in de lijst met firewall- of netwerkextensies.",
+  "fw.step.recheck": "Keer terug naar flx en voer een nieuwe firewallcontrole uit.",
+  "fw.step.one_click_confirm": "Bevestig de systeemmelding om de flx-firewallregel toe te voegen.",
+  "fw.step.mobile_vpn_profile": "Schakel het flx-VPN-profiel in via de systeemnetwerkinstellingen."
 }

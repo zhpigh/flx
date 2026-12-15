@@ -50,5 +50,13 @@
   "next.start_daemon": "flxctl daemon 명령으로 로컬 데몬을 시작한 뒤 다시 시도하세요.",
   "next.check_token": "기능 토큰 파일의 권한을 확인한 뒤 다시 시도하세요.",
   "next.verify_inputs": "명령어 인수를 다시 확인한 후 재시도하세요.",
-  "next.inspect_audit": "flxctl audit 명령으로 최근 변경 내역을 확인하세요."
+  "next.inspect_audit": "flxctl audit 명령으로 최근 변경 내역을 확인하세요.",
+  "fw.status.open": "시스템 방화벽이 flx 트래픽을 허용하고 있습니다.",
+  "fw.status.blocked": "시스템 방화벽이 flx 연결을 차단하고 있습니다.",
+  "fw.status.unknown": "시스템 방화벽 상태를 자동으로 확인할 수 없습니다.",
+  "fw.step.open_settings": "시스템 네트워크 또는 방화벽 설정을 여세요.",
+  "fw.step.allow_app": "방화벽 또는 네트워크 확장 목록에서 flx를 허용하세요.",
+  "fw.step.recheck": "flx로 돌아가 방화벽 재검사를 실행해 확인하세요.",
+  "fw.step.one_click_confirm": "시스템 권한 창에서 flx 방화벽 규칙 추가를 승인하세요.",
+  "fw.step.mobile_vpn_profile": "시스템 네트워크 설정에서 flx VPN 프로필을 활성화하세요."
 }

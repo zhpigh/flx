@@ -11,6 +11,7 @@ pub mod plane;
 pub mod routing;
 pub mod safety;
 pub mod script;
+pub mod sub_share;
 
 pub use config::legacy::{
     ImportReport, LegacyWeakCryptoWarning, detect_legacy_warnings, format_legacy_warning_diagnostic,
@@ -54,26 +55,28 @@ pub use outbound::{
 pub use plane::{ClientPlane, MAX_UNTRUSTED_TTL_SECS, PlaneContext, QosClass, TrustLevel};
 pub use routing::{
     ActiveConnection, AdaptiveNodeScorer, AdaptiveScorerConfig, CircuitState, CircuitStateKind,
-    InMemoryProcessResolver, MAX_ADAPTIVE_TRACKED_NODES, MAX_AUTO_FAILOVER_HOPS, MAX_NODE_POLICIES,
-    MAX_NODE_POLICY_CONDITIONS, MAX_PATH_PREFIX_LEN, MAX_PROCESS_NAME_LEN, MAX_USER_RULES,
-    MacOsProcessResolver, MatchedLayer, NodeHealthSnapshot, NodePolicy, NodePolicyMode,
-    NodePolicyView, NoopProcessResolver, ParsedTargetEndpoint, PolicyTarget, ProcessAncestor,
-    ProcessIdentity, ProcessResolver, RegionGroupSummary, RegionSelectOutcome, RouteDecision,
-    RouteQuery, RouteRule, RoutingEngine, RuleCondition, RuleExpr, RulesDocument, ServicePackDef,
-    ServicePackSummary, UntrustedConditionDto, UntrustedNodePolicyDto, UntrustedWifiAction,
-    UserRouteRule, UserRuleCondition, UserRuleConditionView, UserRuleView, WifiGuardDecisionKind,
-    WifiGuardEphemeral, WifiGuardEvaluation, WifiGuardPolicy, WifiGuardPolicyView,
-    WifiGuardTransition, WifiTrustState, all_service_packs, build_outbound_group_candidates,
-    build_region_member_groups, compute_invalidated_connections, detect_node_region,
-    detect_region_from_name, format_api_endpoint_summary, host_matches_exact,
-    is_auto_policy_target, list_region_groups, list_region_groups_adaptive,
-    list_service_pack_summaries, load_rules_document_with_recovery, load_user_rules,
-    load_user_rules_with_recovery, load_wifi_guard_with_recovery, lookup_service_pack,
-    normalize_region_code, parse_target_endpoint, path_prefix_matches, resolve_policy_target,
+    GeoPackSnapshot, GeoPackSource, GeoPackStatusView, GeoPackStore, InMemoryProcessResolver,
+    MAX_ADAPTIVE_TRACKED_NODES, MAX_AUTO_FAILOVER_HOPS, MAX_GEO_PACK_BYTES, MAX_GEO_PACK_ENTRIES,
+    MAX_GEO_TAGS, MAX_NODE_POLICIES, MAX_NODE_POLICY_CONDITIONS, MAX_PATH_PREFIX_LEN,
+    MAX_PROCESS_NAME_LEN, MAX_USER_RULES, MacOsProcessResolver, MatchedLayer, NodeHealthSnapshot,
+    NodePolicy, NodePolicyMode, NodePolicyView, NoopProcessResolver, ParsedTargetEndpoint,
+    PolicyTarget, ProcessAncestor, ProcessIdentity, ProcessResolver, RegionGroupSummary,
+    RegionSelectOutcome, RouteDecision, RouteQuery, RouteRule, RoutingEngine, RuleCondition,
+    RuleExpr, RulesDocument, ServicePackDef, ServicePackSummary, UntrustedConditionDto,
+    UntrustedNodePolicyDto, UntrustedWifiAction, UserRouteRule, UserRuleCondition,
+    UserRuleConditionView, UserRuleView, WifiGuardDecisionKind, WifiGuardEphemeral,
+    WifiGuardEvaluation, WifiGuardPolicy, WifiGuardPolicyView, WifiGuardTransition, WifiTrustState,
+    all_service_packs, build_outbound_group_candidates, build_region_member_groups,
+    compute_invalidated_connections, detect_node_region, detect_region_from_name,
+    format_api_endpoint_summary, host_matches_exact, is_auto_policy_target, list_region_groups,
+    list_region_groups_adaptive, list_service_pack_summaries, load_geo_pack_with_recovery,
+    load_rules_document_with_recovery, load_user_rules, load_user_rules_with_recovery,
+    load_wifi_guard_with_recovery, lookup_service_pack, normalize_region_code,
+    parse_target_endpoint, path_prefix_matches, resolve_policy_target,
     resolve_policy_target_adaptive, sanitize_and_filter_node_policies,
-    sanitize_and_filter_user_rules, sanitize_user_rules, save_rules_document_atomic,
-    save_user_rules_atomic, save_wifi_guard_atomic, validate_api_endpoint,
-    validate_node_policy_name, validate_path_prefix, validate_process_name,
+    sanitize_and_filter_user_rules, sanitize_user_rules, save_geo_pack_atomic,
+    save_rules_document_atomic, save_user_rules_atomic, save_wifi_guard_atomic,
+    validate_api_endpoint, validate_node_policy_name, validate_path_prefix, validate_process_name,
     validate_rule_outbound_target, validate_ssid, validate_target_host, validate_trusted_ssids,
 };
 pub use safety::engine::{ChangeOutcome, ControlPlane, RoutingSnapshot};
@@ -84,4 +87,10 @@ pub use safety::{
 };
 pub use script::{
     CompiledScript, SandboxEngine, ScriptBudget, ScriptContext, ScriptDecision, ScriptError,
+};
+pub use sub_share::{
+    MAX_SUB_SHARE_GRANTS, MAX_SUB_SHARE_REQUESTS, SharedNodeDeliverable, SubShareDeliveryView,
+    SubShareGrantView, SubShareMode, SubShareRequestState, SubShareRequestView,
+    SubShareRevokeOutcome, SubShareStore, SubSummaryView, load_sub_share_store_with_recovery,
+    save_sub_share_store_atomic, seal_full_sync_bundle, unseal_full_sync_bundle,
 };

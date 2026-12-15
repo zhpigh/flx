@@ -50,5 +50,13 @@
   "next.start_daemon": "Starta den lokala daemonen med flxctl daemon och försök igen.",
   "next.check_token": "Kontrollera filbehörigheterna för din behörighetstoken och försök igen.",
   "next.verify_inputs": "Granska kommandoargumenten och försök igen.",
-  "next.inspect_audit": "Granska de senaste ändringarna med flxctl audit."
+  "next.inspect_audit": "Granska de senaste ändringarna med flxctl audit.",
+  "fw.status.open": "Systemets brandvägg tillåter trafik från flx.",
+  "fw.status.blocked": "Systemets brandvägg blockerar anslutningar från flx.",
+  "fw.status.unknown": "Det gick inte att avgöra systembrandväggens status automatiskt.",
+  "fw.step.open_settings": "Öppna systemets nätverks- eller brandväggsinställningar.",
+  "fw.step.allow_app": "Tillåt flx i listan över brandväggsregler eller nätverkstillägg.",
+  "fw.step.recheck": "Återgå till flx och kör en ny brandväggskontroll.",
+  "fw.step.one_click_confirm": "Bekräfta systemets behörighetsfråga för att lägga till flx-regeln.",
+  "fw.step.mobile_vpn_profile": "Aktivera VPN-profilen för flx i systemets nätverksinställningar."
 }

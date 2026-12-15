@@ -50,5 +50,13 @@
   "next.start_daemon": "Démarrez le démon local avec flxctl daemon puis réessayez.",
   "next.check_token": "Vérifiez les permissions de votre fichier de jeton de capacité puis réessayez.",
   "next.verify_inputs": "Vérifiez les arguments de la commande et réessayez.",
-  "next.inspect_audit": "Consultez les modifications récentes avec flxctl audit."
+  "next.inspect_audit": "Consultez les modifications récentes avec flxctl audit.",
+  "fw.status.open": "Le pare-feu système autorise le trafic flx.",
+  "fw.status.blocked": "Le pare-feu système bloque les connexions flx.",
+  "fw.status.unknown": "Impossible de déterminer automatiquement l'état du pare-feu système.",
+  "fw.step.open_settings": "Ouvrez les paramètres réseau ou pare-feu du système.",
+  "fw.step.allow_app": "Autorisez flx dans la liste du pare-feu ou des extensions réseau.",
+  "fw.step.recheck": "Revenez dans flx et lancez une nouvelle vérification du pare-feu.",
+  "fw.step.one_click_confirm": "Confirmez l'invite système pour ajouter la règle de pare-feu flx.",
+  "fw.step.mobile_vpn_profile": "Activez le profil VPN flx dans les paramètres réseau du système."
 }

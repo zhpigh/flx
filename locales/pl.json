@@ -50,5 +50,13 @@
   "next.start_daemon": "Uruchom lokalnego demona poleceniem flxctl daemon i spróbuj ponownie.",
   "next.check_token": "Sprawdź uprawnienia pliku tokenu uprawnień i spróbuj ponownie.",
   "next.verify_inputs": "Sprawdź argumenty polecenia i spróbuj ponownie.",
-  "next.inspect_audit": "Przejrzyj ostatnie zmiany poleceniem flxctl audit."
+  "next.inspect_audit": "Przejrzyj ostatnie zmiany poleceniem flxctl audit.",
+  "fw.status.open": "Zapora systemowa zezwala na ruch flx.",
+  "fw.status.blocked": "Zapora systemowa blokuje połączenia flx.",
+  "fw.status.unknown": "Nie można automatycznie ustalić stanu zapory systemowej.",
+  "fw.step.open_settings": "Otwórz ustawienia sieci lub zapory systemowej.",
+  "fw.step.allow_app": "Zezwól aplikacji flx na liście zapory lub rozszerzeń sieciowych.",
+  "fw.step.recheck": "Wróć do flx i uruchom ponowne sprawdzenie zapory.",
+  "fw.step.one_click_confirm": "Potwierdź monit systemowy, aby dodać regułę zapory dla flx.",
+  "fw.step.mobile_vpn_profile": "Włącz profil VPN flx w ustawieniach sieci systemu."
 }

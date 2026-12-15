@@ -21,6 +21,7 @@ use flx_proto::{EwmaConfig, EwmaFailoverGroup, build_proto_outbound};
 use tokio::sync::RwLock;
 
 use crate::transfer_runtime::TransferRuntime;
+use crate::wave18_state::Wave18State;
 
 /// Result of toggling system proxy via `sysproxy.apply`.
 #[derive(Debug, Clone)]
@@ -54,6 +55,7 @@ pub struct DaemonRuntime {
     pub wifi_guard: Arc<RwLock<WifiGuardPolicy>>,
     pub wifi_guard_path: Arc<Mutex<Option<PathBuf>>>,
     pub transfer: Arc<TransferRuntime>,
+    pub wave18: Arc<Wave18State>,
     allow_loopback_sub_fetch: Arc<AtomicBool>,
     sysproxy_dry_run: Arc<AtomicBool>,
 }
@@ -91,6 +93,7 @@ impl DaemonRuntime {
             wifi_guard: Arc::new(RwLock::new(WifiGuardPolicy::default())),
             wifi_guard_path: Arc::new(Mutex::new(None)),
             transfer: Arc::new(TransferRuntime::default()),
+            wave18: Arc::new(Wave18State::default()),
             allow_loopback_sub_fetch: Arc::new(AtomicBool::new(false)),
             sysproxy_dry_run: Arc::new(AtomicBool::new(false)),
         }

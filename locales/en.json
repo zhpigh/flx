@@ -50,5 +50,13 @@
   "next.start_daemon": "Start the local daemon with flxctl daemon and retry.",
   "next.check_token": "Check your capability token file permissions and retry.",
   "next.verify_inputs": "Review the command arguments and try again.",
-  "next.inspect_audit": "Inspect recent changes with flxctl audit."
+  "next.inspect_audit": "Inspect recent changes with flxctl audit.",
+  "fw.status.open": "System firewall allows flx traffic.",
+  "fw.status.blocked": "System firewall is blocking flx connections.",
+  "fw.status.unknown": "Unable to determine system firewall state automatically.",
+  "fw.step.open_settings": "Open system network or firewall settings.",
+  "fw.step.allow_app": "Allow flx in the firewall or network extension list.",
+  "fw.step.recheck": "Return to flx and run a firewall recheck to confirm.",
+  "fw.step.one_click_confirm": "Confirm the system permission prompt to add the flx firewall rule.",
+  "fw.step.mobile_vpn_profile": "Enable the flx VPN profile in system network settings."
 }

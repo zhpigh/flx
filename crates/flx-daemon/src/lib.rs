@@ -15,6 +15,10 @@ mod handlers_wave11;
 mod handlers_wave12;
 mod handlers_wave13;
 mod handlers_wave16;
+mod handlers_wave18_fw_geo;
+mod handlers_wave18_mesh;
+mod handlers_wave18_pair;
+mod handlers_wave18_sub_share;
 mod handlers_wave2;
 mod handlers_wave5;
 mod handlers_wave6;
@@ -28,6 +32,7 @@ pub mod server;
 mod sub_fetch;
 mod sub_parse;
 pub mod transfer_runtime;
+pub mod wave18_state;
 pub mod web_share;
 mod web_share_http;
 pub mod web_share_ui;
@@ -45,6 +50,7 @@ pub use runtime::DaemonRuntime;
 pub use server::{DaemonConfig, DaemonError, DaemonHandle, start_daemon};
 pub use sub_fetch::resolve_subscription_ips_with_resolver;
 pub use transfer_runtime::{MAX_TRACKED_TRANSFERS, TrackedTransfer, TransferRuntime};
+pub use wave18_state::Wave18State;
 pub use web_share::{
     DEFAULT_WEB_SHARE_IDLE_SECS, MAX_WEB_SHARE_CONNS, MAX_WEB_SHARE_CONNS_PER_IP,
     MAX_WEB_SHARE_IDLE_SECS, MAX_WEB_SHARE_PIN_ATTEMPTS, WebShareCreated, WebShareHandle,

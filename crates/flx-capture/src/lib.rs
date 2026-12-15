@@ -16,6 +16,8 @@ pub mod tun;
 pub mod tun_dispatch;
 pub mod tun_os;
 pub mod tun_packet;
+pub mod tun_transparent;
+pub mod tun_udp;
 
 pub use killswitch::{KillSwitch, KillSwitchDecision, KillSwitchStatus};
 pub use mixed::{MixedInboundHandle, MixedInboundStatus, MixedRoutingState};
@@ -46,4 +48,12 @@ pub use tun_packet::{
     IpProtocol, ParsedIpPacket, TunPacketError, TunPacketProcessor, TunProcessAction,
     build_icmp_unreachable_response, build_tcp_rst_response, parse_l3_packet, rfc1071_checksum,
     transport_checksum, verify_ipv4_header_checksum,
+};
+pub use tun_transparent::{
+    MAX_TUN_UDP_SESSIONS, TunTransparentEngine, TunUdpSession, TunUdpSessionTable,
+};
+pub use tun_udp::{
+    DEFAULT_TUN_BYPASS_FWMARK, QuicPacketInfo, TunLoopGuard, UdpTransportKind,
+    build_ipv4_udp_packet, build_ipv6_udp_packet, build_udp_reply_packet, classify_udp_payload,
+    inspect_quic_long_header,
 };

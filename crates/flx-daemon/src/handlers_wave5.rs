@@ -213,7 +213,14 @@ pub(crate) async fn handle_mesh_peers(
     locale_pref: &str,
 ) -> ResponseEnvelope {
     let st = rt.cp.status().await;
-    let peers = rt.mesh.read().await.list_peers();
+    let (peers, trusted_peers, pending_pair_count) = {
+        let mesh = rt.mesh.read().await;
+        (
+            mesh.list_peers(),
+            mesh.sovereign.list_trusted(),
+            mesh.sovereign.list_pending().len(),
+        )
+    };
     ok_connected(
         catalog,
         locale_pref,
@@ -222,6 +229,8 @@ pub(crate) async fn handle_mesh_peers(
         json!({
             "state_version": st.state_version,
             "peers": peers,
+            "trusted_peers": trusted_peers,
+            "pending_pair_count": pending_pair_count,
         }),
     )
 }

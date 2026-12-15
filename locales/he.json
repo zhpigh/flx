@@ -50,5 +50,13 @@
   "next.start_daemon": "הפעל את השירות המקומי באמצעות flxctl daemon ונסה שוב.",
   "next.check_token": "בדוק את הרשאות קובץ אסימון ההרשאה ונסה שוב.",
   "next.verify_inputs": "בדוק את ארגומנטי הפקודה ונסה שוב.",
-  "next.inspect_audit": "עיין בשינויים האחרונים באמצעות flxctl audit."
+  "next.inspect_audit": "עיין בשינויים האחרונים באמצעות flxctl audit.",
+  "fw.status.open": "חומת האש של המערכת מאפשרת את התעבורה של flx.",
+  "fw.status.blocked": "חומת האש של המערכת חוסמת את החיבורים של flx.",
+  "fw.status.unknown": "לא ניתן לזהות אוטומטית את מצב חומת האש של המערכת.",
+  "fw.step.open_settings": "פתח את הגדרות הרשת או חומת האש של המערכת.",
+  "fw.step.allow_app": "אפשר את flx ברשימת חומת האש או הרחבות הרשת.",
+  "fw.step.recheck": "חזור אל flx והרץ בדיקה חוזרת של חומת האש לאימות.",
+  "fw.step.one_click_confirm": "אשר את בקשת ההרשאה של המערכת כדי להוסיף את כלל חומת האש של flx.",
+  "fw.step.mobile_vpn_profile": "הפעל את פרופיל ה-VPN של flx בהגדרות הרשת של המערכת."
 }

@@ -22,6 +22,7 @@ use tokio::task::JoinHandle;
 use crate::handlers::dispatch_rpc_with_runtime;
 use crate::protocol::{CapabilityToken, RpcRequest, RpcResponse};
 use crate::runtime::DaemonRuntime;
+use crate::wave18_state::init_wave18_persistence;
 
 #[derive(Debug, Error)]
 pub enum DaemonError {
@@ -202,6 +203,7 @@ pub async fn start_daemon(config: DaemonConfig) -> Result<DaemonHandle, DaemonEr
         if let Ok(mut g) = runtime.wifi_guard_path.lock() {
             *g = Some(wifi_path);
         }
+        init_wave18_persistence(&runtime, base_dir).await?;
     }
     if let Some(parent) = config.socket_path.parent()
         && !parent.as_os_str().is_empty()

@@ -50,5 +50,13 @@
   "next.start_daemon": "Yerel arka plan hizmetini flxctl daemon ile başlatıp yeniden deneyin.",
   "next.check_token": "Yetki belirteci dosyasının izinlerini kontrol edip yeniden deneyin.",
   "next.verify_inputs": "Komut argümanlarını gözden geçirip yeniden deneyin.",
-  "next.inspect_audit": "Son değişiklikleri flxctl audit ile inceleyin."
+  "next.inspect_audit": "Son değişiklikleri flxctl audit ile inceleyin.",
+  "fw.status.open": "Sistem güvenlik duvarı flx trafiğine izin veriyor.",
+  "fw.status.blocked": "Sistem güvenlik duvarı flx bağlantılarını engelliyor.",
+  "fw.status.unknown": "Sistem güvenlik duvarı durumu otomatik olarak belirlenemedi.",
+  "fw.step.open_settings": "Sistem ağ veya güvenlik duvarı ayarlarını açın.",
+  "fw.step.allow_app": "Güvenlik duvarı veya ağ uzantısı listesinde flx uygulamasına izin verin.",
+  "fw.step.recheck": "flx uygulamasına dönün ve doğrulamak için güvenlik duvarını yeniden kontrol edin.",
+  "fw.step.one_click_confirm": "flx güvenlik duvarı kuralını eklemek için sistem izin istemini onaylayın.",
+  "fw.step.mobile_vpn_profile": "Sistem ağ ayarlarında flx VPN profilini etkinleştirin."
 }

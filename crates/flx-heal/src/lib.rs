@@ -11,6 +11,7 @@
 
 pub mod causes;
 pub mod engine;
+pub mod firewall;
 pub mod ladder;
 mod probe;
 
@@ -20,6 +21,11 @@ pub use causes::{
     udp_bind_addr_for,
 };
 pub use engine::{HealReport, HealRequest, SelfHealEngine};
+pub use firewall::{
+    FirewallDiagnosis, FirewallGuidanceStep, FirewallOs, FirewallStatus, build_firewall_diagnosis,
+    diagnose_firewall, parse_linux_firewall_output, parse_macos_socketfilterfw_output,
+    parse_windows_netsh_output, probe_host_firewall_readonly,
+};
 pub use ladder::{
     CandidateTransport, EscalationCandidate, EscalationTier, FailureRootCause, HealState,
     ProbeAttemptRecord,
