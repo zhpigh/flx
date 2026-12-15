@@ -38,6 +38,7 @@ use crate::handlers_wave10::{
 use crate::handlers_wave11::{handle_rules_list, handle_rules_set, handle_rules_test};
 use crate::handlers_wave12::handle_network_recover;
 use crate::handlers_wave13::{handle_dns_resolve, handle_dns_stats, handle_privacy_posture};
+use crate::handlers_wave18_fw_geo::try_route_wave18_rpc;
 use crate::handlers_web_share::handle_transfer_web_share;
 use crate::handlers_wifi_guard::handle_wifi_guard;
 use crate::protocol::RpcRequest;
@@ -192,6 +193,9 @@ fn route_rpc<'a>(
         "transfer.web_share" => Box::pin(handle_transfer_web_share(rt, catalog, locale_pref, p)),
         "transfer.status" => Box::pin(handle_transfer_status(rt, catalog, locale_pref, p)),
         other => {
+            if let Some(fut) = try_route_wave18_rpc(rt, catalog, locale_pref, other, p) {
+                return fut;
+            }
             let env = err_env(
                 catalog,
                 locale_pref,

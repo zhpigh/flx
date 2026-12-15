@@ -136,6 +136,13 @@ impl PortExposureAcl {
         self.allowed.remove(&port).is_some()
     }
 
+    /// Remove a revoked/forgotten peer from all port exposure allowlists.
+    pub fn revoke_peer(&mut self, peer_node_id: &str) {
+        for rule in self.allowed.values_mut() {
+            rule.allowed_peers.remove(peer_node_id);
+        }
+    }
+
     /// Evaluate whether `peer_node_id` is authorized to reach `port`.
     pub fn authorize(&self, port: u16, peer_node_id: &str) -> Result<&PortExposureRule, Error> {
         let Some(rule) = self.allowed.get(&port) else {

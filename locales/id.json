@@ -50,5 +50,13 @@
   "next.start_daemon": "Jalankan daemon lokal dengan flxctl daemon lalu coba lagi.",
   "next.check_token": "Periksa izin berkas token kapabilitas Anda lalu coba lagi.",
   "next.verify_inputs": "Periksa argumen perintah dan coba lagi.",
-  "next.inspect_audit": "Periksa perubahan terbaru dengan flxctl audit."
+  "next.inspect_audit": "Periksa perubahan terbaru dengan flxctl audit.",
+  "fw.status.open": "Firewall sistem mengizinkan lalu lintas flx.",
+  "fw.status.blocked": "Firewall sistem sedang memblokir koneksi flx.",
+  "fw.status.unknown": "Status firewall sistem tidak dapat ditentukan secara otomatis.",
+  "fw.step.open_settings": "Buka pengaturan jaringan atau firewall sistem.",
+  "fw.step.allow_app": "Izinkan flx pada daftar firewall atau ekstensi jaringan.",
+  "fw.step.recheck": "Kembali ke flx dan jalankan pemeriksaan ulang firewall.",
+  "fw.step.one_click_confirm": "Konfirmasi permintaan izin sistem untuk menambahkan aturan firewall flx.",
+  "fw.step.mobile_vpn_profile": "Aktifkan profil VPN flx di pengaturan jaringan sistem."
 }

@@ -129,6 +129,23 @@ pub enum MessageKey {
     NextVerifyInputs,
     #[serde(rename = "next.inspect_audit")]
     NextInspectAudit,
+
+    #[serde(rename = "fw.status.open")]
+    FwStatusOpen,
+    #[serde(rename = "fw.status.blocked")]
+    FwStatusBlocked,
+    #[serde(rename = "fw.status.unknown")]
+    FwStatusUnknown,
+    #[serde(rename = "fw.step.open_settings")]
+    FwStepOpenSettings,
+    #[serde(rename = "fw.step.allow_app")]
+    FwStepAllowApp,
+    #[serde(rename = "fw.step.recheck")]
+    FwStepRecheck,
+    #[serde(rename = "fw.step.one_click_confirm")]
+    FwStepOneClickConfirm,
+    #[serde(rename = "fw.step.mobile_vpn_profile")]
+    FwStepMobileVpnProfile,
 }
 
 impl MessageKey {
@@ -186,6 +203,14 @@ impl MessageKey {
         Self::NextCheckToken,
         Self::NextVerifyInputs,
         Self::NextInspectAudit,
+        Self::FwStatusOpen,
+        Self::FwStatusBlocked,
+        Self::FwStatusUnknown,
+        Self::FwStepOpenSettings,
+        Self::FwStepAllowApp,
+        Self::FwStepRecheck,
+        Self::FwStepOneClickConfirm,
+        Self::FwStepMobileVpnProfile,
     ];
 
     pub const fn as_str(self) -> &'static str {
@@ -242,6 +267,14 @@ impl MessageKey {
             Self::NextCheckToken => "next.check_token",
             Self::NextVerifyInputs => "next.verify_inputs",
             Self::NextInspectAudit => "next.inspect_audit",
+            Self::FwStatusOpen => "fw.status.open",
+            Self::FwStatusBlocked => "fw.status.blocked",
+            Self::FwStatusUnknown => "fw.status.unknown",
+            Self::FwStepOpenSettings => "fw.step.open_settings",
+            Self::FwStepAllowApp => "fw.step.allow_app",
+            Self::FwStepRecheck => "fw.step.recheck",
+            Self::FwStepOneClickConfirm => "fw.step.one_click_confirm",
+            Self::FwStepMobileVpnProfile => "fw.step.mobile_vpn_profile",
         }
     }
 }

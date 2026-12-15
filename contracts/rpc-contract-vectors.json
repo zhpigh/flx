@@ -183,6 +183,46 @@
         "api_endpoint",
         "process_and_target"
       ]
+    },
+    "PeerLifecycleState": {
+      "canonical_wire": [
+        "pending_approval",
+        "connected",
+        "disconnected"
+      ]
+    },
+    "SubShareMode": {
+      "canonical_wire": [
+        "nodes_only",
+        "full",
+        "reject"
+      ]
+    },
+    "SubShareRequestState": {
+      "canonical_wire": [
+        "pending",
+        "approved_nodes_only",
+        "approved_full",
+        "rejected",
+        "revoked"
+      ]
+    },
+    "FirewallOs": {
+      "canonical_wire": [
+        "macos",
+        "windows",
+        "linux",
+        "ios",
+        "android",
+        "harmonyos"
+      ]
+    },
+    "FirewallStatus": {
+      "canonical_wire": [
+        "open",
+        "blocked",
+        "unknown"
+      ]
     }
   },
   "rpc_methods": {
@@ -1117,6 +1157,325 @@
           "max_pin_attempts",
           "idle_timeout_secs",
           "html_bytes"
+        ]
+      }
+    },
+    "pair.regenerate": {
+      "request_params": {
+        "actor_kind": "human",
+        "actor_id": "contract-test",
+        "trust": "trusted_user"
+      },
+      "expected_code": "OK",
+      "required_fact_keys": [
+        "state_version",
+        "credential",
+        "uri",
+        "pair_link",
+        "qr_payload",
+        "short_code",
+        "pair_epoch",
+        "never_expires",
+        "trusted_peers_preserved",
+        "zero_audit_plaintext"
+      ],
+      "ai_rejection_params": {
+        "actor_kind": "ai",
+        "actor_id": "agent-1",
+        "trust": "trusted_user"
+      },
+      "ai_expected_code": "UNAUTHORIZED",
+      "taint_rejection_params": {
+        "actor_kind": "human",
+        "actor_id": "ext",
+        "trust": "untrusted_external"
+      },
+      "taint_expected_code": "UNAUTHORIZED"
+    },
+    "pair.request": {
+      "expected_code": "OK",
+      "required_fact_keys": [
+        "state_version",
+        "request",
+        "requires_human_approval"
+      ],
+      "taint_rejection_params": {
+        "code": "FLX-2222-2222",
+        "peer_pubkey_hex": "1111111111111111111111111111111111111111111111111111111111111111",
+        "actor_kind": "ai",
+        "actor_id": "ext",
+        "trust": "untrusted_external"
+      },
+      "taint_expected_code": "UNAUTHORIZED"
+    },
+    "pair.pending": {
+      "request_params": {
+        "actor_kind": "human",
+        "actor_id": "contract-test",
+        "trust": "trusted_user"
+      },
+      "expected_code": "OK",
+      "required_fact_keys": [
+        "state_version",
+        "count",
+        "pending"
+      ],
+      "ai_rejection_params": {
+        "actor_kind": "ai",
+        "actor_id": "agent-1",
+        "trust": "trusted_user"
+      },
+      "ai_expected_code": "UNAUTHORIZED",
+      "taint_rejection_params": {
+        "actor_kind": "human",
+        "actor_id": "ext",
+        "trust": "untrusted_external"
+      },
+      "taint_expected_code": "UNAUTHORIZED"
+    },
+    "pair.approve": {
+      "expected_code": "OK",
+      "required_fact_keys": [
+        "state_version",
+        "peer"
+      ],
+      "ai_rejection_params": {
+        "request_id": "req-1",
+        "actor_kind": "ai",
+        "actor_id": "agent-1",
+        "trust": "trusted_user"
+      },
+      "ai_expected_code": "UNAUTHORIZED",
+      "taint_rejection_params": {
+        "request_id": "req-1",
+        "actor_kind": "human",
+        "actor_id": "ext",
+        "trust": "untrusted_external"
+      },
+      "taint_expected_code": "UNAUTHORIZED"
+    },
+    "pair.reject": {
+      "expected_code": "OK",
+      "required_fact_keys": [
+        "state_version",
+        "rejected"
+      ],
+      "ai_rejection_params": {
+        "request_id": "req-1",
+        "actor_kind": "ai",
+        "actor_id": "agent-1",
+        "trust": "trusted_user"
+      },
+      "ai_expected_code": "UNAUTHORIZED",
+      "taint_rejection_params": {
+        "request_id": "req-1",
+        "actor_kind": "human",
+        "actor_id": "ext",
+        "trust": "untrusted_external"
+      },
+      "taint_expected_code": "UNAUTHORIZED"
+    },
+    "mesh.disconnect": {
+      "expected_code": "OK",
+      "required_fact_keys": [
+        "state_version",
+        "peer",
+        "trust_retained"
+      ],
+      "ai_rejection_params": {
+        "peer_id": "flx://peer/00",
+        "actor_kind": "ai",
+        "actor_id": "agent-1",
+        "trust": "trusted_user"
+      },
+      "ai_expected_code": "UNAUTHORIZED",
+      "taint_rejection_params": {
+        "peer_id": "flx://peer/00",
+        "actor_kind": "human",
+        "actor_id": "ext",
+        "trust": "untrusted_external"
+      },
+      "taint_expected_code": "UNAUTHORIZED"
+    },
+    "mesh.reconnect": {
+      "expected_code": "OK",
+      "required_fact_keys": [
+        "state_version",
+        "peer",
+        "rescan_required"
+      ],
+      "ai_rejection_params": {
+        "peer_id": "flx://peer/00",
+        "actor_kind": "ai",
+        "actor_id": "agent-1",
+        "trust": "trusted_user"
+      },
+      "ai_expected_code": "UNAUTHORIZED",
+      "taint_rejection_params": {
+        "peer_id": "flx://peer/00",
+        "actor_kind": "human",
+        "actor_id": "ext",
+        "trust": "untrusted_external"
+      },
+      "taint_expected_code": "UNAUTHORIZED"
+    },
+    "mesh.forget": {
+      "expected_code": "OK",
+      "required_fact_keys": [
+        "state_version",
+        "forgotten_peer",
+        "revoked_sub_grants"
+      ],
+      "ai_rejection_params": {
+        "peer_id": "flx://peer/00",
+        "actor_kind": "ai",
+        "actor_id": "agent-1",
+        "trust": "trusted_user"
+      },
+      "ai_expected_code": "UNAUTHORIZED",
+      "taint_rejection_params": {
+        "peer_id": "flx://peer/00",
+        "actor_kind": "human",
+        "actor_id": "ext",
+        "trust": "untrusted_external"
+      },
+      "taint_expected_code": "UNAUTHORIZED"
+    },
+    "mesh.sub_summaries": {
+      "expected_code": "OK",
+      "required_fact_keys": [
+        "state_version",
+        "peer_id",
+        "is_own_device",
+        "auto_sync_enabled",
+        "count",
+        "summaries",
+        "redacted"
+      ]
+    },
+    "mesh.sub_sync_request": {
+      "expected_code": "OK",
+      "required_fact_keys": [
+        "state_version",
+        "request",
+        "auto_synced",
+        "delivery"
+      ],
+      "taint_rejection_params": {
+        "peer_id": "flx://peer/00",
+        "group": "demo",
+        "actor_kind": "ai",
+        "actor_id": "ext",
+        "trust": "untrusted_external"
+      },
+      "taint_expected_code": "UNAUTHORIZED"
+    },
+    "mesh.sub_sync_respond": {
+      "expected_code": "OK",
+      "required_fact_keys": [
+        "state_version",
+        "delivery"
+      ],
+      "ai_rejection_params": {
+        "request_id": "subreq-1",
+        "mode": "nodes_only",
+        "actor_kind": "ai",
+        "actor_id": "agent-1",
+        "trust": "trusted_user"
+      },
+      "ai_expected_code": "UNAUTHORIZED",
+      "taint_rejection_params": {
+        "request_id": "subreq-1",
+        "mode": "nodes_only",
+        "actor_kind": "human",
+        "actor_id": "ext",
+        "trust": "untrusted_external"
+      },
+      "taint_expected_code": "UNAUTHORIZED"
+    },
+    "mesh.sub_sync_revoke": {
+      "expected_code": "OK",
+      "required_fact_keys": [
+        "state_version",
+        "revocation"
+      ],
+      "ai_rejection_params": {
+        "grant_id": "subgrant-1",
+        "actor_kind": "ai",
+        "actor_id": "agent-1",
+        "trust": "trusted_user"
+      },
+      "ai_expected_code": "UNAUTHORIZED",
+      "taint_rejection_params": {
+        "grant_id": "subgrant-1",
+        "actor_kind": "human",
+        "actor_id": "ext",
+        "trust": "untrusted_external"
+      },
+      "taint_expected_code": "UNAUTHORIZED"
+    },
+    "firewall.diagnose": {
+      "request_params": {
+        "os": "macos"
+      },
+      "expected_code": "OK",
+      "required_fact_keys": [
+        "state_version",
+        "firewall"
+      ],
+      "required_nested_keys": {
+        "firewall": [
+          "os",
+          "status",
+          "supports_one_click_fix",
+          "settings_deep_link",
+          "read_only_probe",
+          "recheck_count",
+          "probe_source",
+          "summary_key",
+          "summary",
+          "guidance_steps"
+        ]
+      }
+    },
+    "firewall.recheck": {
+      "request_params": {
+        "os": "macos"
+      },
+      "expected_code": "OK",
+      "required_fact_keys": [
+        "state_version",
+        "previous_status",
+        "status_changed",
+        "firewall"
+      ]
+    },
+    "rules.geosite_status": {
+      "request_params": {
+        "query_domain": "www.baidu.com",
+        "query_ip": "114.114.114.114"
+      },
+      "expected_code": "OK",
+      "required_fact_keys": [
+        "state_version",
+        "geosite",
+        "matched_domain_tag",
+        "matched_ip_tag"
+      ],
+      "required_nested_keys": {
+        "geosite": [
+          "loaded",
+          "source",
+          "pack_version",
+          "sha256",
+          "size_bytes",
+          "max_bytes_limit",
+          "geoip_cidr_count",
+          "geosite_domain_count",
+          "tags",
+          "updated_at_unix_secs",
+          "recovered_from_backup",
+          "integrity_verified"
         ]
       }
     }

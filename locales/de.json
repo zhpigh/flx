@@ -50,5 +50,13 @@
   "next.start_daemon": "Starte den lokalen Daemon mit flxctl daemon und versuche es erneut.",
   "next.check_token": "Prüfe die Dateiberechtigungen deines Berechtigungstokens und versuche es erneut.",
   "next.verify_inputs": "Überprüfe die Befehlsargumente und versuche es erneut.",
-  "next.inspect_audit": "Prüfe die letzten Änderungen mit flxctl audit."
+  "next.inspect_audit": "Prüfe die letzten Änderungen mit flxctl audit.",
+  "fw.status.open": "Die System-Firewall lässt den flx-Datenverkehr zu.",
+  "fw.status.blocked": "Die System-Firewall blockiert flx-Verbindungen.",
+  "fw.status.unknown": "Der Status der System-Firewall konnte nicht automatisch ermittelt werden.",
+  "fw.step.open_settings": "Öffnen Sie die Netzwerk- oder Firewall-Einstellungen des Systems.",
+  "fw.step.allow_app": "Erlauben Sie flx in der Firewall- oder Netzwerkerweiterungsliste.",
+  "fw.step.recheck": "Kehren Sie zu flx zurück und starten Sie die Firewall-Nachprüfung.",
+  "fw.step.one_click_confirm": "Bestätigen Sie die Systemabfrage, um die flx-Firewallregel hinzuzufügen.",
+  "fw.step.mobile_vpn_profile": "Aktivieren Sie das flx-VPN-Profil in den Netzwerkeinstellungen des Systems."
 }

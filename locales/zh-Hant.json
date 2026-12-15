@@ -50,5 +50,13 @@
   "next.start_daemon": "請執行 flxctl daemon 啟動本地守護行程後再重試。",
   "next.check_token": "請檢查能力權杖檔案權限後再重試。",
   "next.verify_inputs": "請確認指令參數無誤後再試一次。",
-  "next.inspect_audit": "請執行 flxctl audit 檢視近期的變更紀錄。"
+  "next.inspect_audit": "請執行 flxctl audit 檢視近期的變更紀錄。",
+  "fw.status.open": "系統防火牆已放行 flx 網路流量。",
+  "fw.status.blocked": "系統防火牆正在封鎖 flx 連線。",
+  "fw.status.unknown": "無法自動判斷目前系統防火牆狀態。",
+  "fw.step.open_settings": "開啟系統網路或防火牆設定頁面。",
+  "fw.step.allow_app": "在防火牆或網路延伸功能清單中允許 flx 連線。",
+  "fw.step.recheck": "返回 flx 並執行防火牆複測以確認已放行。",
+  "fw.step.one_click_confirm": "在系統權限提示中確認新增 flx 防火牆放行規則。",
+  "fw.step.mobile_vpn_profile": "在系統網路設定中啟用 flx VPN 設定檔。"
 }

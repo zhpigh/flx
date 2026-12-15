@@ -8,6 +8,7 @@ use crate::tun_packet::{
     IpProtocol, ParsedIpPacket, TunPacketError, parse_l3_packet, rfc1071_checksum,
     transport_checksum,
 };
+use crate::tun_udp::{UdpTransportKind, classify_udp_payload};
 
 /// Synthesize a checksum-valid IPv4/IPv6 TCP RST+ACK packet for `Reject` or `KillSwitch` blocking.
 pub fn build_tcp_rst_response(req: &ParsedIpPacket<'_>) -> Option<Vec<u8>> {
@@ -112,7 +113,14 @@ pub enum TunProcessAction {
         dst_ip: IpAddr,
         dst_port: u16,
         proto: IpProtocol,
+        udp_kind: Option<UdpTransportKind>,
         payload_len: usize,
+    },
+    /// Bypassed by TUN anti-loop guard (protected outbound/loopback/fwmark/low-TTL).
+    LoopBypass {
+        reason: String,
+        dst_ip: IpAddr,
+        dst_port: u16,
     },
     /// Blocked by `reject` rule or armed unhealthy `KillSwitch`, with synthesized RST/ICMP packet.
     RejectWithPacket {
@@ -157,7 +165,8 @@ impl TunPacketProcessor {
             IpAddr::V4(v4) => fake_ip_pool.lookup_domain(v4).map(String::from),
             IpAddr::V6(_) => None,
         };
-        let query = RouteQuery::new(resolved_domain.clone(), Some(parsed.dst_ip));
+        let query = RouteQuery::new(resolved_domain.clone(), Some(parsed.dst_ip))
+            .with_endpoint(parsed.dst_port, None);
 
         if let KillSwitchDecision::Block { reason } = self.kill_switch.check_query(&query) {
             return TunProcessAction::RejectWithPacket {
@@ -204,14 +213,22 @@ impl TunPacketProcessor {
             };
         }
 
+        let dst_port = parsed.dst_port.unwrap_or(0);
+        let udp_kind = if parsed.proto == IpProtocol::Udp {
+            Some(classify_udp_payload(dst_port, parsed.payload).0)
+        } else {
+            None
+        };
+
         TunProcessAction::L4UserspaceProxy {
             outbound: decision.outbound,
             matched_rule: decision.matched_rule,
             resolved_domain,
             src: SocketAddr::new(parsed.src_ip, parsed.src_port.unwrap_or(0)),
             dst_ip: parsed.dst_ip,
-            dst_port: parsed.dst_port.unwrap_or(0),
+            dst_port,
             proto: parsed.proto,
+            udp_kind,
             payload_len: parsed.payload.len(),
         }
     }

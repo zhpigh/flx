@@ -50,5 +50,13 @@
   "next.start_daemon": "Khởi động tiến trình nền cục bộ bằng lệnh flxctl daemon rồi thử lại.",
   "next.check_token": "Kiểm tra quyền tệp mã thông báo quyền của bạn rồi thử lại.",
   "next.verify_inputs": "Kiểm tra lại các tham số lệnh và thử lại.",
-  "next.inspect_audit": "Xem các thay đổi gần đây bằng lệnh flxctl audit."
+  "next.inspect_audit": "Xem các thay đổi gần đây bằng lệnh flxctl audit.",
+  "fw.status.open": "Tường lửa hệ thống đang cho phép lưu lượng flx.",
+  "fw.status.blocked": "Tường lửa hệ thống đang chặn các kết nối của flx.",
+  "fw.status.unknown": "Không thể tự động xác định trạng thái tường lửa hệ thống.",
+  "fw.step.open_settings": "Mở cài đặt mạng hoặc tường lửa của hệ thống.",
+  "fw.step.allow_app": "Cho phép flx trong danh sách tường lửa hoặc tiện ích mạng.",
+  "fw.step.recheck": "Quay lại flx và chạy kiểm tra lại tường lửa để xác nhận.",
+  "fw.step.one_click_confirm": "Xác nhận hộp thoại cấp quyền hệ thống để thêm quy tắc tường lửa cho flx.",
+  "fw.step.mobile_vpn_profile": "Bật hồ sơ VPN của flx trong cài đặt mạng hệ thống."
 }

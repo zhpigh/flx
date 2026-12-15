@@ -50,5 +50,13 @@
   "next.start_daemon": "Inicia el demonio local con flxctl daemon y vuelve a intentarlo.",
   "next.check_token": "Revisa los permisos de tu archivo de token de capacidad y vuelve a intentarlo.",
   "next.verify_inputs": "Revisa los argumentos del comando e inténtalo de nuevo.",
-  "next.inspect_audit": "Consulta los cambios recientes con flxctl audit."
+  "next.inspect_audit": "Consulta los cambios recientes con flxctl audit.",
+  "fw.status.open": "El cortafuegos del sistema permite el tráfico de flx.",
+  "fw.status.blocked": "El cortafuegos del sistema está bloqueando las conexiones de flx.",
+  "fw.status.unknown": "No se pudo determinar automáticamente el estado del cortafuegos del sistema.",
+  "fw.step.open_settings": "Abra la configuración de red o del cortafuegos del sistema.",
+  "fw.step.allow_app": "Permita flx en la lista del cortafuegos o de extensiones de red.",
+  "fw.step.recheck": "Vuelva a flx y ejecute una nueva comprobación del cortafuegos.",
+  "fw.step.one_click_confirm": "Confirme el aviso de permisos del sistema para agregar la regla de flx.",
+  "fw.step.mobile_vpn_profile": "Active el perfil VPN de flx en la configuración de red del sistema."
 }

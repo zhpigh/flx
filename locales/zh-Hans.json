@@ -50,5 +50,13 @@
   "next.start_daemon": "请先启动本地守护进程后重试。",
   "next.check_token": "请检查能力令牌文件与权限后重试。",
   "next.verify_inputs": "请核对命令参数后重试。",
-  "next.inspect_audit": "请查看近期审计日志以了解变更详情。"
+  "next.inspect_audit": "请查看近期审计日志以了解变更详情。",
+  "fw.status.open": "系统防火墙已放行 flx 网络流量。",
+  "fw.status.blocked": "系统防火墙正在拦截 flx 连接。",
+  "fw.status.unknown": "无法自动判断当前系统防火墙状态。",
+  "fw.step.open_settings": "打开系统网络或防火墙设置页面。",
+  "fw.step.allow_app": "在防火墙或网络扩展列表中允许 flx 联网。",
+  "fw.step.recheck": "返回 flx 并点击复测防火墙以确认已放行。",
+  "fw.step.one_click_confirm": "在系统权限弹窗中确认添加 flx 防火墙放行规则。",
+  "fw.step.mobile_vpn_profile": "在系统网络设置中启用 flx VPN 配置文件。"
 }

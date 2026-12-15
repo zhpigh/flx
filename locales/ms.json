@@ -50,5 +50,13 @@
   "next.start_daemon": "Mulakan daemon tempatan dengan flxctl daemon dan cuba semula.",
   "next.check_token": "Semak kebenaran fail token keupayaan anda dan cuba semula.",
   "next.verify_inputs": "Semak argumen arahan dan cuba lagi.",
-  "next.inspect_audit": "Periksa perubahan terkini dengan flxctl audit."
+  "next.inspect_audit": "Periksa perubahan terkini dengan flxctl audit.",
+  "fw.status.open": "Tembok api sistem membenarkan trafik flx.",
+  "fw.status.blocked": "Tembok api sistem sedang menyekat sambungan flx.",
+  "fw.status.unknown": "Status tembok api sistem tidak dapat ditentukan secara automatik.",
+  "fw.step.open_settings": "Buka tetapan rangkaian atau tembok api sistem.",
+  "fw.step.allow_app": "Benarkan flx dalam senarai tembok api atau sambungan rangkaian.",
+  "fw.step.recheck": "Kembali ke flx dan jalankan semakan semula tembok api.",
+  "fw.step.one_click_confirm": "Sahkan gesaan kebenaran sistem untuk menambah peraturan tembok api flx.",
+  "fw.step.mobile_vpn_profile": "Dayakan profil VPN flx dalam tetapan rangkaian sistem."
 }

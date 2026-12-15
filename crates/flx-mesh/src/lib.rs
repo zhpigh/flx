@@ -34,6 +34,7 @@ pub mod relay_pool;
 pub mod relay_state;
 pub mod replay;
 pub mod roaming;
+pub mod sovereign;
 pub mod stun_client;
 pub mod transfer;
 pub mod zero_config;
@@ -107,6 +108,11 @@ pub use relay_pool::{
 };
 pub use replay::{REPLAY_WINDOW_BITS, ReplayError, ReplayWindow, ReplayWindowTable};
 pub use roaming::{LinkSwitchDebouncer, LinkSwitchEvent, UdpQosMonitor, probe_direct_disco};
+pub use sovereign::{
+    MAX_PENDING_PAIR_REQUESTS, MAX_TRUSTED_PEERS, ParsedPermanentCode, PeerLifecycleState,
+    PendingPairRequestView, PermanentPairingView, SovereignPairManager, TrustedPeerView,
+    derive_short_code, format_permanent_uri, normalize_short_code, parse_permanent_code,
+};
 pub use stun_client::{
     DEFAULT_PUBLIC_STUN_SERVERS, NatType, StunProbeReport, StunServerSpec, build_upnp_ssdp_msearch,
     classify_nat_type, coordinate_udp_hole_punch, decode_nat_pmp_udp_response,
@@ -190,17 +196,26 @@ pub struct MeshEngine {
     pub companion: MobileCompanionConfig,
     pub liquid: LiquidMeshEngine,
     pub relay_pool: RelayPool,
+    pub sovereign: SovereignPairManager,
 }
 
 impl Default for MeshEngine {
     fn default() -> Self {
-        let identity = PeerIdentity::generate().unwrap_or_else(|_| {
-            PeerIdentity::from_seed(&[7u8; 32]).expect("deterministic fallback seed")
-        });
-        Self::new(
+        let relay_pool = RelayPool::with_defaults();
+        let default_relay = relay_pool
+            .select_pairing_relay_url()
+            .unwrap_or_else(|| "https://relay-us.flx.network:443".to_string());
+        let (sovereign, identity) = SovereignPairManager::generate(default_relay.clone(), 0)
+            .unwrap_or_else(|_| {
+                SovereignPairManager::from_seed([7u8; 32], default_relay, 0)
+                    .expect("deterministic fallback seed")
+            });
+        let mut engine = Self::new(
             identity,
             MeshNetworkConfig::zero_account("flx-default", "flx-zero-account-default"),
-        )
+        );
+        engine.sovereign = sovereign;
+        engine
     }
 }
 
@@ -208,6 +223,12 @@ impl MeshEngine {
     pub fn new(identity: PeerIdentity, network: MeshNetworkConfig) -> Self {
         let local_virtual_ip = network.derive_virtual_ip(identity.pubkey_bytes());
         let liquid = LiquidMeshEngine::new(identity.node_id().to_string());
+        let relay_pool = RelayPool::with_defaults();
+        let default_relay = relay_pool
+            .select_pairing_relay_url()
+            .unwrap_or_else(|| "https://relay-us.flx.network:443".to_string());
+        let (sovereign, _) = SovereignPairManager::from_seed([9u8; 32], default_relay, 0)
+            .expect("sovereign pair manager fallback");
         Self {
             identity,
             network,
@@ -221,8 +242,24 @@ impl MeshEngine {
             qos_scheduler: QosPacketScheduler::default(),
             companion: MobileCompanionConfig::default(),
             liquid,
-            relay_pool: RelayPool::with_defaults(),
+            relay_pool,
+            sovereign,
         }
+    }
+
+    /// Construct a `MeshEngine` backed by a persisted `SovereignPairManager` and its `PeerIdentity`.
+    pub fn from_sovereign(
+        identity: PeerIdentity,
+        sovereign: SovereignPairManager,
+        network: MeshNetworkConfig,
+    ) -> Self {
+        let mut engine = Self::new(identity, network);
+        engine.sovereign = sovereign;
+        let trusted = engine.sovereign.list_trusted();
+        for peer in &trusted {
+            engine.sync_trusted_peer_runtime(peer);
+        }
+        engine
     }
 
     pub fn identity(&self) -> &PeerIdentity {
