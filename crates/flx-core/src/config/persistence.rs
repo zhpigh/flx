@@ -58,8 +58,21 @@ pub fn is_permission_refusal(err: &ConfigError) -> bool {
     matches!(err, ConfigError::Io(io_err) if io_err.kind() == ErrorKind::PermissionDenied)
 }
 
-/// Read an existing regular file without following symlinks (`symlink_metadata` + `O_NOFOLLOW` + `fstat`).
+/// Maximum allowed byte size for persisted state files read via `read_regular_file_nofollow` (RSI #12).
+pub const MAX_STATE_FILE_BYTES: u64 = 16 * 1024 * 1024;
+
+/// Read an existing regular file without following symlinks (`symlink_metadata` + `O_NOFOLLOW` +
+/// `fstat` + pre-read `meta.len() > MAX_STATE_FILE_BYTES` OOM guard).
 pub fn read_regular_file_nofollow(path: &Path) -> Result<Vec<u8>, ConfigError> {
+    read_regular_file_nofollow_bounded(path, MAX_STATE_FILE_BYTES)
+}
+
+/// Read an existing regular file without following symlinks, enforcing a strict pre-read
+/// `meta.len() > max_bytes` OOM guard and `Read::take(max_bytes + 1)` TOCTOU bound (RSI #12).
+pub fn read_regular_file_nofollow_bounded(
+    path: &Path,
+    max_bytes: u64,
+) -> Result<Vec<u8>, ConfigError> {
     if let Ok(meta) = fs::symlink_metadata(path)
         && meta.file_type().is_symlink()
     {
@@ -77,7 +90,7 @@ pub fn read_regular_file_nofollow(path: &Path) -> Result<Vec<u8>, ConfigError> {
             opts.custom_flags(UNIX_O_NOFOLLOW);
         }
     }
-    let mut file = match opts.open(path) {
+    let file = match opts.open(path) {
         Ok(f) => f,
         Err(err) if err.raw_os_error() == Some(62) || err.raw_os_error() == Some(40) => {
             // ELOOP (macOS=62, Linux=40) from O_NOFOLLOW when target is a symlink.
@@ -95,8 +108,30 @@ pub fn read_regular_file_nofollow(path: &Path) -> Result<Vec<u8>, ConfigError> {
             format!("refusing non-regular state file: {}", path.display()),
         )));
     }
-    let mut buf = Vec::new();
-    file.read_to_end(&mut buf)?;
+    if meta.len() > max_bytes {
+        return Err(ConfigError::Io(Error::new(
+            ErrorKind::InvalidData,
+            format!(
+                "state file {} size {} exceeds cap {} bytes",
+                path.display(),
+                meta.len(),
+                max_bytes
+            ),
+        )));
+    }
+    let mut buf = Vec::with_capacity((meta.len() as usize).min(64 * 1024));
+    file.take(max_bytes.saturating_add(1))
+        .read_to_end(&mut buf)?;
+    if buf.len() as u64 > max_bytes {
+        return Err(ConfigError::Io(Error::new(
+            ErrorKind::InvalidData,
+            format!(
+                "state file {} grew beyond cap {} bytes during read",
+                path.display(),
+                max_bytes
+            ),
+        )));
+    }
     Ok(buf)
 }
 
@@ -143,21 +178,26 @@ pub fn write_atomic_restricted_file_checked(
                 )));
             }
             if meta.file_type().is_file() {
-                let prev = read_regular_file_nofollow(path)?;
-                if is_valid_prev(&prev) {
-                    let bak = backup_path_for(path);
-                    if let Ok(bak_meta) = fs::symlink_metadata(&bak)
-                        && bak_meta.file_type().is_symlink()
-                    {
-                        return Err(ConfigError::Io(Error::new(
-                            ErrorKind::PermissionDenied,
-                            format!(
-                                "refusing to overwrite symlink backup file: {}",
-                                bak.display()
-                            ),
-                        )));
+                match read_regular_file_nofollow(path) {
+                    Ok(prev) if is_valid_prev(&prev) => {
+                        let bak = backup_path_for(path);
+                        if let Ok(bak_meta) = fs::symlink_metadata(&bak)
+                            && bak_meta.file_type().is_symlink()
+                        {
+                            return Err(ConfigError::Io(Error::new(
+                                ErrorKind::PermissionDenied,
+                                format!(
+                                    "refusing to overwrite symlink backup file: {}",
+                                    bak.display()
+                                ),
+                            )));
+                        }
+                        write_atomic_single(&bak, &prev)?;
                     }
-                    write_atomic_single(&bak, &prev)?;
+                    Ok(_) => {}
+                    Err(err) if is_permission_refusal(&err) => return Err(err),
+                    // Oversized/unreadable corrupt primary MUST NOT overwrite healthy .bak.
+                    Err(_) => {}
                 }
             }
         }

@@ -1,7 +1,8 @@
 //! Dynamic Port-0 LAN Discovery (`sovereign.transfer.v1`):
 //! - Binds transfer listeners strictly to OS-assigned port `0` (eliminates LocalSend `53317` collisions).
 //! - Announces online peers and dynamic ports via bounded UDP multicast datagrams (`<= 512` bytes).
-//! - Enforces RSI #06 zero-trust `UntrustedLanAnnounceDto` deserialization and L-014 per-IP/global caps.
+//! - Enforces P1-5 pre-eviction fast magic/length rejection, bounded per-IP & global PPS rate limits,
+//!   and anti-cross-IP `node_id` hijack protection alongside RSI #06 zero-trust DTO validation.
 
 use std::collections::HashMap;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
@@ -24,6 +25,9 @@ pub const DEFAULT_DISCOVERY_UDP_PORT: u16 = 53319;
 pub const MAX_ANNOUNCE_DATAGRAM_BYTES: usize = 512;
 pub const MAX_DISCOVERED_PEERS: usize = 128;
 pub const MAX_PEERS_PER_IP: usize = 4;
+pub const MAX_DISCOVERY_PPS_PER_IP: u32 = 16;
+pub const MAX_DISCOVERY_PPS_GLOBAL: u32 = 256;
+pub const MAX_RATE_TRACKED_IPS: usize = 256;
 pub const DEFAULT_PEER_TTL_MS: u64 = 30_000;
 const ANNOUNCE_MAGIC: &[u8] = b"FLXD1\n";
 
@@ -66,36 +70,77 @@ struct UntrustedLanAnnounceDto {
     pubkey_verified: Option<bool>,
 }
 
-/// Bounded per-IP and global LAN peer registry (L-014).
+/// Bounded per-IP and global LAN peer registry with PPS rate limiting and anti-hijack guard (P1-5).
 #[derive(Debug, Default)]
 pub struct LanPeerRegistry {
     peers: HashMap<String, DiscoveredLanPeer>,
     per_ip_counts: HashMap<IpAddr, usize>,
     ttl_ms: u64,
+    rate_window_sec: u64,
+    global_pkts_in_sec: u32,
+    per_ip_pkts_in_sec: HashMap<IpAddr, u32>,
+    last_evict_ms: u64,
 }
 
 impl LanPeerRegistry {
     pub fn new(ttl_ms: u64) -> Self {
         Self {
-            peers: HashMap::new(),
-            per_ip_counts: HashMap::new(),
             ttl_ms: ttl_ms.max(1_000),
+            ..Self::default()
         }
     }
 
-    /// Parse and validate an untrusted UDP discovery datagram and insert it under per-IP/global caps.
+    fn check_rate_limit(
+        &mut self,
+        source_ip: IpAddr,
+        now_unix_ms: u64,
+    ) -> Result<(), TransferError> {
+        let sec = now_unix_ms / 1_000;
+        if sec != self.rate_window_sec {
+            self.rate_window_sec = sec;
+            self.global_pkts_in_sec = 0;
+            self.per_ip_pkts_in_sec.clear();
+        }
+        if self.global_pkts_in_sec >= MAX_DISCOVERY_PPS_GLOBAL {
+            return Err(TransferError::BudgetExceeded(
+                "discovery global PPS limit".into(),
+            ));
+        }
+        if let Some(cnt) = self.per_ip_pkts_in_sec.get_mut(&source_ip) {
+            if *cnt >= MAX_DISCOVERY_PPS_PER_IP {
+                return Err(TransferError::BudgetExceeded(
+                    "discovery per-IP PPS limit".into(),
+                ));
+            }
+            *cnt += 1;
+        } else {
+            if self.per_ip_pkts_in_sec.len() >= MAX_RATE_TRACKED_IPS {
+                return Err(TransferError::BudgetExceeded(
+                    "discovery rate IP cap".into(),
+                ));
+            }
+            self.per_ip_pkts_in_sec.insert(source_ip, 1);
+        }
+        self.global_pkts_in_sec += 1;
+        Ok(())
+    }
+
+    /// Parse and validate an untrusted UDP discovery datagram with pre-eviction fast guards,
+    /// per-IP/global PPS rate limiting, and anti-cross-IP `node_id` hijacking protection.
     pub fn ingest_datagram(
         &mut self,
         datagram: &[u8],
         source_ip: IpAddr,
         now_unix_ms: u64,
     ) -> Result<DiscoveredLanPeer, TransferError> {
-        self.evict_expired(now_unix_ms);
+        // P1-5: Rate limit & reject invalid magic/length BEFORE eviction scan or JSON parse.
+        self.check_rate_limit(source_ip, now_unix_ms)?;
         if datagram.len() > MAX_ANNOUNCE_DATAGRAM_BYTES || !datagram.starts_with(ANNOUNCE_MAGIC) {
             return Err(TransferError::Protocol(
                 "invalid or oversized LAN discovery datagram".to_string(),
             ));
         }
+
         let dto: UntrustedLanAnnounceDto =
             serde_json::from_slice(&datagram[ANNOUNCE_MAGIC.len()..])
                 .map_err(|e| TransferError::Protocol(format!("malformed announce json: {e}")))?;
@@ -105,12 +150,12 @@ impl LanPeerRegistry {
         }
         if dto.pubkey_verified == Some(true) {
             return Err(TransferError::UntrustedCaller(
-                "LAN announce cannot self-assert pubkey_verified=true".to_string(),
+                "forged pubkey_verified".into(),
             ));
         }
         if dto.transfer_port == 0 {
             return Err(TransferError::Protocol(
-                "announced transfer_port must be non-zero".to_string(),
+                "transfer_port must be non-zero".into(),
             ));
         }
         validate_announce_label(&dto.node_id, 96)?;
@@ -125,39 +170,35 @@ impl LanPeerRegistry {
             carriers.push(TransferCarrier::LanWifi);
         }
 
-        let is_new = !self.peers.contains_key(&dto.node_id);
-        if is_new {
-            if self.peers.len() >= MAX_DISCOVERED_PEERS {
-                return Err(TransferError::BudgetExceeded(
-                    "LAN discovered peers global cap reached".to_string(),
-                ));
-            }
-            let ip_count = self.per_ip_counts.get(&source_ip).copied().unwrap_or(0);
-            if ip_count >= MAX_PEERS_PER_IP {
-                return Err(TransferError::BudgetExceeded(
-                    "LAN discovered peers per-IP cap reached".to_string(),
-                ));
-            }
-        } else if let Some(prev) = self.peers.get(&dto.node_id)
-            && prev.source_ip != source_ip
-        {
-            let prev_ip = prev.source_ip;
-            let new_ip_count = self.per_ip_counts.get(&source_ip).copied().unwrap_or(0);
-            if new_ip_count >= MAX_PEERS_PER_IP {
-                return Err(TransferError::BudgetExceeded(
-                    "LAN discovered peers per-IP cap reached".to_string(),
-                ));
-            }
-            if let Some(c) = self.per_ip_counts.get_mut(&prev_ip) {
-                *c = c.saturating_sub(1);
-                if *c == 0 {
-                    self.per_ip_counts.remove(&prev_ip);
-                }
-            }
-            *self.per_ip_counts.entry(source_ip).or_insert(0) += 1;
+        if now_unix_ms.saturating_sub(self.last_evict_ms) >= 1_000 {
+            self.evict_expired(now_unix_ms);
+            self.last_evict_ms = now_unix_ms;
         }
 
-        if is_new {
+        if let Some(prev) = self.peers.get(&dto.node_id) {
+            let expired = now_unix_ms.saturating_sub(prev.last_seen_unix_ms) > self.ttl_ms;
+            if !expired
+                && (prev.source_ip != source_ip
+                    || prev.pubkey_fingerprint != dto.pubkey_fingerprint)
+            {
+                return Err(TransferError::UntrustedCaller(
+                    "cross-IP node_id hijack refused".into(),
+                ));
+            }
+            if expired {
+                let old_ip = prev.source_ip;
+                self.peers.remove(&dto.node_id);
+                decrement_ip_count(&mut self.per_ip_counts, old_ip);
+            }
+        }
+
+        if !self.peers.contains_key(&dto.node_id) {
+            if self.peers.len() >= MAX_DISCOVERED_PEERS {
+                return Err(TransferError::BudgetExceeded("LAN peers global cap".into()));
+            }
+            if self.per_ip_counts.get(&source_ip).copied().unwrap_or(0) >= MAX_PEERS_PER_IP {
+                return Err(TransferError::BudgetExceeded("LAN peers per-IP cap".into()));
+            }
             *self.per_ip_counts.entry(source_ip).or_insert(0) += 1;
         }
 
@@ -185,12 +226,7 @@ impl LanPeerRegistry {
             .collect();
         for (id, ip) in expired {
             self.peers.remove(&id);
-            if let Some(c) = self.per_ip_counts.get_mut(&ip) {
-                *c = c.saturating_sub(1);
-                if *c == 0 {
-                    self.per_ip_counts.remove(&ip);
-                }
-            }
+            decrement_ip_count(&mut self.per_ip_counts, ip);
         }
     }
 
@@ -336,18 +372,22 @@ impl LanDiscoveryService {
     }
 }
 
-fn validate_announce_label(s: &str, max_len: usize) -> Result<(), TransferError> {
-    if s.is_empty() || s.len() > max_len {
-        return Err(TransferError::UnsafePath(
-            "announce label length out of bounds".to_string(),
-        ));
+fn decrement_ip_count(map: &mut HashMap<IpAddr, usize>, ip: IpAddr) {
+    if let Some(c) = map.get_mut(&ip) {
+        *c = c.saturating_sub(1);
+        if *c == 0 {
+            map.remove(&ip);
+        }
     }
-    if s.chars()
-        .any(|c| c.is_control() || is_forbidden_bidi_or_format(c))
+}
+
+fn validate_announce_label(s: &str, max_len: usize) -> Result<(), TransferError> {
+    if s.is_empty()
+        || s.len() > max_len
+        || s.chars()
+            .any(|c| c.is_control() || is_forbidden_bidi_or_format(c))
     {
-        return Err(TransferError::UnsafePath(
-            "announce label contains forbidden control or BiDi characters".to_string(),
-        ));
+        return Err(TransferError::UnsafePath("invalid announce label".into()));
     }
     Ok(())
 }

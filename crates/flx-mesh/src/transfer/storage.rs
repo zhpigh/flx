@@ -8,8 +8,8 @@ use std::io::{Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, UNIX_EPOCH};
 
-use flx_core::config::path_exists_nofollow;
-use flx_core::{backup_path_for, write_atomic_restricted_file};
+use flx_core::backup_path_for;
+use flx_core::config::{path_exists_nofollow, write_atomic_restricted_file_checked};
 
 use crate::identity::encode_hex;
 use crate::transfer::bitmap::ChunkBitmap;
@@ -22,8 +22,8 @@ use crate::transfer::path_guard::{
     ensure_confined_parent_dirs, open_regular_file_nofollow, resolve_confined_path,
 };
 use crate::transfer::storage_io::{
-    PartMetaState, create_new_part_file, load_verified_resume_bitmap, open_part_rw_nofollow,
-    stream_file_blake3_hex, verify_part_file_full,
+    PartMetaState, create_new_part_file, is_valid_part_meta_bytes, load_verified_resume_bitmap,
+    open_part_rw_nofollow, stream_file_blake3_hex, verify_part_file_full,
 };
 
 /// Crash-safe two-phase file receiver for a single-file `sovereign.transfer.v1` session.
@@ -309,7 +309,7 @@ impl TransferPartReceiver {
         };
         let bytes = serde_json::to_vec(&state)
             .map_err(|e| TransferError::Protocol(format!("serialize part meta: {e}")))?;
-        write_atomic_restricted_file(&self.meta_path, &bytes)
+        write_atomic_restricted_file_checked(&self.meta_path, &bytes, is_valid_part_meta_bytes)
             .map_err(|e| TransferError::Protocol(format!("persist part meta: {e}")))
     }
 

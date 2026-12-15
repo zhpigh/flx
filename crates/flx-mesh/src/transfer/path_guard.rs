@@ -97,9 +97,9 @@ pub fn validate_safe_rel_path(raw: &str) -> Result<String, TransferError> {
                 "empty, '.', or '..' segment is forbidden".to_string(),
             ));
         }
-        if seg.contains(':') {
+        if seg.contains(':') || seg.contains('"') {
             return Err(TransferError::UnsafePath(
-                "colon character in path segment is forbidden".to_string(),
+                "colon or double-quote character in path segment is forbidden".to_string(),
             ));
         }
         if seg.trim().is_empty() {

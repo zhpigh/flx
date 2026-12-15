@@ -1,5 +1,6 @@
 //! Multi-lane parallel chunked sender engine (`sovereign.transfer.v1`):
 //! - 2–4 parallel chunk lanes streaming 256 KiB slices (`< 2 MiB` RAM, strictly `< 8 MB`).
+//! - Compact binary `FRAME_HASH_BATCH` offer supporting 10 GiB+ files within 256 KiB control frames.
 //! - Bitmap-driven resume (sends ONLY missing chunks) and 0-byte instant skip.
 //! - Lock-free 4-lane QoS preemption yielding `Bulk` to `Control/Signaling/RealtimeAv`.
 
@@ -14,17 +15,16 @@ use std::time::Instant;
 use serde::Serialize;
 use tokio::net::TcpStream;
 
-use crate::identity::encode_hex;
 use crate::transfer::contract::{TransferCarrier, TransferManifest};
 use crate::transfer::error::TransferError;
 use crate::transfer::manifest_io::expected_chunk_len;
 use crate::transfer::path_guard::{open_regular_file_nofollow, resolve_confined_path};
 use crate::transfer::qos_arbiter::TransferQosArbiter;
-use crate::transfer::wire::{
+use crate::transfer::wire_codec::{
     CHUNK_SLICE_BYTES, FRAME_CHUNK_ACK, FRAME_CHUNK_SLICE, FRAME_COMPLETE, FRAME_ERROR,
-    FRAME_FINALIZE, FRAME_OFFER, FRAME_RESUME_PLAN, IO_TIMEOUT, MAX_CONTROL_FRAME_BYTES,
-    WireCompletePayload, WireOfferPayload, WireResumeResponse, encode_slice_frame, read_frame,
-    write_frame, write_json_frame,
+    FRAME_FINALIZE, FRAME_HASH_BATCH, FRAME_OFFER, FRAME_RESUME_PLAN, HASH_BATCH_MAX_COUNT,
+    IO_TIMEOUT, MAX_CONTROL_FRAME_BYTES, WireCompletePayload, WireOfferPayload, WireResumeResponse,
+    encode_hash_batch, encode_slice_frame, read_frame, write_frame, write_json_frame,
 };
 
 pub const DEFAULT_PARALLEL_LANES: usize = 4;
@@ -86,9 +86,14 @@ pub async fn send_sandbox_file(
     let offer = WireOfferPayload {
         manifest: serde_json::to_value(manifest)
             .map_err(|e| TransferError::Protocol(e.to_string()))?,
-        chunk_hashes_hex: chunk_hashes.iter().map(|h| encode_hex(h)).collect(),
     };
     write_json_frame(&mut ctrl, FRAME_OFFER, &offer).await?;
+    for (batch_idx, chunk_slice) in chunk_hashes.chunks(HASH_BATCH_MAX_COUNT).enumerate() {
+        let start_idx = (batch_idx * HASH_BATCH_MAX_COUNT) as u32;
+        let encoded = encode_hash_batch(start_idx, chunk_slice)?;
+        write_frame(&mut ctrl, FRAME_HASH_BATCH, &encoded).await?;
+    }
+
     let (ftype, resp_bytes) = read_frame(&mut ctrl, MAX_CONTROL_FRAME_BYTES).await?;
     if ftype == FRAME_ERROR {
         return Err(TransferError::Protocol(

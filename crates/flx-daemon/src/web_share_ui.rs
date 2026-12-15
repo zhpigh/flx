@@ -1,11 +1,120 @@
 //! Embedded zero-dependency `< 15 KB` HTML/JS page and PIN crypto helpers for Web Share.
 
+use std::fmt;
+use std::net::SocketAddr;
+
 use flx_mesh::{TransferError, encode_hex};
+use serde::Serialize;
 use sha2::{Digest, Sha256};
 use zeroize::Zeroizing;
 
 /// Maximum allowed embedded HTML+JS payload size (`< 15 KB` hard redline).
 pub const MAX_WEB_SHARE_HTML_BYTES: usize = 15 * 1024;
+pub const DEFAULT_WEB_SHARE_IDLE_SECS: u64 = 60;
+pub const MAX_WEB_SHARE_IDLE_SECS: u64 = 300;
+pub const MAX_WEB_SHARE_PIN_ATTEMPTS: u32 = 5;
+
+/// Operating mode of a one-time Web Share session (`Serialize`-only, RSI #06).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum WebShareMode {
+    Download,
+    Upload,
+}
+
+impl WebShareMode {
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Download => "download",
+            Self::Upload => "upload",
+        }
+    }
+
+    pub fn parse(raw: &str) -> Option<Self> {
+        match raw.trim().to_ascii_lowercase().as_str() {
+            "download" => Some(Self::Download),
+            "upload" => Some(Self::Upload),
+            _ => None,
+        }
+    }
+}
+
+/// Sanitized read-only Web Share status projection (`Serialize`-only, NEVER carries plaintext PIN).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct WebShareStatusView {
+    pub active: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub session_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub mode: Option<WebShareMode>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub listen_addr: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub port: Option<u16>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub rel_path: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pin_fingerprint_sha256: Option<String>,
+    pub failed_pin_attempts: u32,
+    pub max_pin_attempts: u32,
+    pub idle_timeout_secs: u64,
+    pub html_bytes: usize,
+    pub transport_security: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub destroy_reason: Option<String>,
+}
+
+impl Default for WebShareStatusView {
+    fn default() -> Self {
+        Self {
+            active: false,
+            session_id: None,
+            mode: None,
+            listen_addr: None,
+            port: None,
+            rel_path: None,
+            pin_fingerprint_sha256: None,
+            failed_pin_attempts: 0,
+            max_pin_attempts: MAX_WEB_SHARE_PIN_ATTEMPTS,
+            idle_timeout_secs: DEFAULT_WEB_SHARE_IDLE_SECS,
+            html_bytes: WEB_SHARE_HTML.len(),
+            transport_security: "disabled".to_string(),
+            destroy_reason: None,
+        }
+    }
+}
+
+/// Ephemeral one-time creation receipt returned ONLY once to the Human RPC caller (RSI #10).
+/// P1-1 / L-014: Manual redacted `Debug` impl NEVER prints plaintext `pin`.
+pub struct WebShareCreated {
+    pub session_id: String,
+    pub mode: WebShareMode,
+    pub listen_addr: SocketAddr,
+    pub url: String,
+    pub rel_path: Option<String>,
+    pub pin: Zeroizing<String>,
+    pub pin_fingerprint_sha256: String,
+    pub idle_timeout_secs: u64,
+    pub html_bytes: usize,
+    pub transport_security: &'static str,
+}
+
+impl fmt::Debug for WebShareCreated {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("WebShareCreated")
+            .field("session_id", &self.session_id)
+            .field("mode", &self.mode)
+            .field("listen_addr", &self.listen_addr)
+            .field("url", &self.url)
+            .field("rel_path", &self.rel_path)
+            .field("pin", &"[REDACTED]")
+            .field("pin_fingerprint_sha256", &self.pin_fingerprint_sha256)
+            .field("idle_timeout_secs", &self.idle_timeout_secs)
+            .field("html_bytes", &self.html_bytes)
+            .field("transport_security", &self.transport_security)
+            .finish()
+    }
+}
 
 /// Zero-dependency inline HTML/JS Web Share UI (strictly `< 15 KB`, no CDN or external assets).
 pub const WEB_SHARE_HTML: &str = r##"<!doctype html>
@@ -101,4 +210,18 @@ pub(crate) fn derive_pin_fingerprint(session_id: &str, pin: &str) -> String {
     h.update(b":");
     h.update(pin.as_bytes());
     encode_hex(&h.finalize())
+}
+
+/// Strictly strip header-injection characters from a `Content-Disposition` filename (P1-3).
+pub fn sanitize_content_disposition_filename(raw: &str) -> String {
+    let cleaned: String = raw
+        .chars()
+        .filter(|&c| !c.is_control() && !matches!(c, '"' | '\\' | ';' | '/'))
+        .take(128)
+        .collect();
+    if cleaned.is_empty() {
+        "file.bin".to_string()
+    } else {
+        cleaned
+    }
 }

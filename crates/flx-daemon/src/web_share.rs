@@ -1,14 +1,16 @@
 //! On-demand self-destructing `< 15 KB` zero-dependency one-time PIN Web Share server.
 //!
 //! Security invariants:
-//! - Disabled by default; started ONLY via Human-only `transfer.web_share` RPC on dynamic port `0`.
-//! - Plaintext 6-digit PIN is returned ONCE to the caller and immediately zeroized; server RAM
-//!   keeps ONLY a domain-separated SHA-256 verifier checked with `constant_time_eq` (L-013/L-014).
-//! - Circuit-breaker locks out and self-destructs after 5 wrong PIN attempts.
-//! - Automatically destroys listening socket & zeroizes verifier after 1 transfer or idle timeout (60s).
-//! - RSI #10: strictly confined to `sandbox_root` via `resolve_confined_path` + `O_NOFOLLOW` (no bare `local_path`).
+//! - Disabled by default; started ONLY via Human-only `transfer.web_share` RPC on dynamic port `0`
+//!   (loopback-only unless Human explicitly sets `bind_lan: true`; TLS/QUIC mTLS scheduled for Wave 15B).
+//! - L-014 / P1-1: Manual redacted `fmt::Debug` on `WebShareCreated` & `WebShareState` (never prints
+//!   plaintext PIN or verifier). Plaintext 6-digit PIN is returned ONCE and zeroized.
+//! - P1-3: Single-mutex atomic PIN check + lockout (strictly <= 5 attempts even under concurrency),
+//!   auth-only idle extension + hard absolute session lifetime.
+//! - RSI #10: strictly confined to `sandbox_root` via `resolve_confined_path` + `O_NOFOLLOW`.
 
 use std::collections::HashMap;
+use std::fmt;
 use std::fs;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::path::PathBuf;
@@ -27,100 +29,31 @@ use tokio::task::JoinHandle;
 use zeroize::Zeroizing;
 
 use crate::web_share_http::handle_http_conn;
+pub use crate::web_share_ui::{
+    DEFAULT_WEB_SHARE_IDLE_SECS, MAX_WEB_SHARE_IDLE_SECS, MAX_WEB_SHARE_PIN_ATTEMPTS,
+    WebShareCreated, WebShareMode, WebShareStatusView,
+};
 use crate::web_share_ui::{
     MAX_WEB_SHARE_HTML_BYTES, WEB_SHARE_HTML, derive_pin_fingerprint, derive_pin_verifier,
     generate_session_id, generate_six_digit_pin,
 };
 
-pub const DEFAULT_WEB_SHARE_IDLE_SECS: u64 = 60;
-pub const MAX_WEB_SHARE_IDLE_SECS: u64 = 300;
-pub const MAX_WEB_SHARE_PIN_ATTEMPTS: u32 = 5;
 pub const MAX_WEB_SHARE_CONNS: usize = 8;
 pub const MAX_WEB_SHARE_CONNS_PER_IP: usize = 4;
 
-/// Operating mode of a one-time Web Share session (`Serialize`-only, RSI #06).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "snake_case")]
-pub enum WebShareMode {
-    Download,
-    Upload,
+pub(crate) enum PinCheckOutcome {
+    Authorized,
+    AlreadyConsumed,
+    Invalid { attempts_remaining: u32 },
 }
 
-impl WebShareMode {
-    pub const fn as_str(self) -> &'static str {
-        match self {
-            Self::Download => "download",
-            Self::Upload => "upload",
-        }
-    }
-
-    pub fn parse(raw: &str) -> Option<Self> {
-        match raw.trim().to_ascii_lowercase().as_str() {
-            "download" => Some(Self::Download),
-            "upload" => Some(Self::Upload),
-            _ => None,
-        }
-    }
+struct PinAuthState {
+    verifier: Zeroizing<[u8; 32]>,
+    failed_attempts: u32,
+    locked: bool,
+    consumed: bool,
 }
 
-/// Sanitized read-only Web Share status projection (`Serialize`-only, NEVER carries plaintext PIN).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-pub struct WebShareStatusView {
-    pub active: bool,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub session_id: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub mode: Option<WebShareMode>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub listen_addr: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub port: Option<u16>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub rel_path: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub pin_fingerprint_sha256: Option<String>,
-    pub failed_pin_attempts: u32,
-    pub max_pin_attempts: u32,
-    pub idle_timeout_secs: u64,
-    pub html_bytes: usize,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub destroy_reason: Option<String>,
-}
-
-impl Default for WebShareStatusView {
-    fn default() -> Self {
-        Self {
-            active: false,
-            session_id: None,
-            mode: None,
-            listen_addr: None,
-            port: None,
-            rel_path: None,
-            pin_fingerprint_sha256: None,
-            failed_pin_attempts: 0,
-            max_pin_attempts: MAX_WEB_SHARE_PIN_ATTEMPTS,
-            idle_timeout_secs: DEFAULT_WEB_SHARE_IDLE_SECS,
-            html_bytes: WEB_SHARE_HTML.len(),
-            destroy_reason: None,
-        }
-    }
-}
-
-/// Ephemeral one-time creation receipt returned ONLY once to the Human RPC caller (RSI #10).
-#[derive(Debug)]
-pub struct WebShareCreated {
-    pub session_id: String,
-    pub mode: WebShareMode,
-    pub listen_addr: SocketAddr,
-    pub url: String,
-    pub rel_path: Option<String>,
-    pub pin: Zeroizing<String>,
-    pub pin_fingerprint_sha256: String,
-    pub idle_timeout_secs: u64,
-    pub html_bytes: usize,
-}
-
-#[derive(Debug)]
 pub(crate) struct WebShareState {
     pub session_id: String,
     pub mode: WebShareMode,
@@ -128,43 +61,88 @@ pub(crate) struct WebShareState {
     pub download_rel_path: Option<String>,
     pub listen_addr: SocketAddr,
     pub pin_fingerprint_sha256: String,
-    pin_verifier: Mutex<Zeroizing<[u8; 32]>>,
+    pub transport_security: &'static str,
+    pin_guard: Mutex<PinAuthState>,
     pub active: AtomicBool,
-    pub completed: AtomicBool,
     pub failed_attempts: AtomicU32,
     pub idle_timeout_secs: u64,
+    pub created_at: Instant,
+    pub max_lifetime: Duration,
     pub last_activity: Mutex<Instant>,
     pub destroy_reason: Mutex<Option<String>>,
     destroy_tx: watch::Sender<bool>,
 }
 
+impl fmt::Debug for WebShareState {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("WebShareState")
+            .field("session_id", &self.session_id)
+            .field("mode", &self.mode)
+            .field("listen_addr", &self.listen_addr)
+            .field("pin_fingerprint_sha256", &self.pin_fingerprint_sha256)
+            .field("pin_verifier", &"[REDACTED]")
+            .field("active", &self.active.load(Ordering::Acquire))
+            .field(
+                "failed_attempts",
+                &self.failed_attempts.load(Ordering::Acquire),
+            )
+            .field("idle_timeout_secs", &self.idle_timeout_secs)
+            .field("transport_security", &self.transport_security)
+            .finish()
+    }
+}
+
 impl WebShareState {
-    pub(crate) fn verify_pin_ct(&self, candidate: &str) -> Result<(), u32> {
-        if !self.active.load(Ordering::Acquire) {
-            return Err(0);
-        }
+    /// Atomically verify PIN, enforce <= 5 attempt lockout, and claim single-use token (P1-3).
+    pub(crate) fn verify_and_consume_pin(&self, candidate: &str) -> PinCheckOutcome {
         let cand_hash = derive_pin_verifier(&self.session_id, candidate);
-        let matched = self
-            .pin_verifier
-            .lock()
-            .map(|g| constant_time_eq(&cand_hash, &g[..]))
-            .unwrap_or(false);
-        if matched {
-            Ok(())
-        } else {
-            let fails = self.failed_attempts.fetch_add(1, Ordering::AcqRel) + 1;
-            let remaining = MAX_WEB_SHARE_PIN_ATTEMPTS.saturating_sub(fails);
-            if fails >= MAX_WEB_SHARE_PIN_ATTEMPTS {
-                self.trigger_destroy("pin_lockout");
+        let mut lockout_now = false;
+        let outcome = {
+            let Ok(mut g) = self.pin_guard.lock() else {
+                return PinCheckOutcome::Invalid {
+                    attempts_remaining: 0,
+                };
+            };
+            if !self.active.load(Ordering::Acquire) || g.locked {
+                return PinCheckOutcome::Invalid {
+                    attempts_remaining: 0,
+                };
             }
-            Err(remaining)
+            if g.consumed {
+                return PinCheckOutcome::AlreadyConsumed;
+            }
+            if constant_time_eq(&cand_hash, &g.verifier[..]) {
+                g.consumed = true;
+                PinCheckOutcome::Authorized
+            } else {
+                g.failed_attempts = g.failed_attempts.saturating_add(1);
+                self.failed_attempts
+                    .store(g.failed_attempts, Ordering::Release);
+                let rem = MAX_WEB_SHARE_PIN_ATTEMPTS.saturating_sub(g.failed_attempts);
+                if g.failed_attempts >= MAX_WEB_SHARE_PIN_ATTEMPTS {
+                    g.locked = true;
+                    g.verifier.fill(0);
+                    lockout_now = true;
+                }
+                PinCheckOutcome::Invalid {
+                    attempts_remaining: rem,
+                }
+            }
+        };
+        if matches!(outcome, PinCheckOutcome::Authorized) {
+            self.touch_authenticated();
         }
+        if lockout_now {
+            self.trigger_destroy("pin_lockout");
+        }
+        outcome
     }
 
     pub(crate) fn trigger_destroy(&self, reason: &str) {
         self.active.store(false, Ordering::Release);
-        if let Ok(mut v) = self.pin_verifier.lock() {
-            v.fill(0);
+        if let Ok(mut g) = self.pin_guard.lock() {
+            g.locked = true;
+            g.verifier.fill(0);
         }
         if let Ok(mut r) = self.destroy_reason.lock()
             && r.is_none()
@@ -174,7 +152,8 @@ impl WebShareState {
         let _ = self.destroy_tx.send(true);
     }
 
-    pub(crate) fn touch(&self) {
+    /// Extend idle timer strictly on authenticated transfer progress (NEVER on unauthenticated TCP).
+    pub(crate) fn touch_authenticated(&self) {
         if let Ok(mut g) = self.last_activity.lock() {
             *g = Instant::now();
         }
@@ -193,6 +172,7 @@ impl WebShareState {
             max_pin_attempts: MAX_WEB_SHARE_PIN_ATTEMPTS,
             idle_timeout_secs: self.idle_timeout_secs,
             html_bytes: WEB_SHARE_HTML.len(),
+            transport_security: self.transport_security.to_string(),
             destroy_reason: self.destroy_reason.lock().ok().and_then(|g| g.clone()),
         }
     }
@@ -248,14 +228,15 @@ impl WebShareHandle {
         let verifier = derive_pin_verifier(&session_id, &pin);
         let pin_fp = derive_pin_fingerprint(&session_id, &pin);
 
-        let bind_ip = if bind_lan {
-            IpAddr::V4(Ipv4Addr::UNSPECIFIED)
+        let (bind_ip, transport_security) = if bind_lan {
+            (IpAddr::V4(Ipv4Addr::UNSPECIFIED), "lan_ephemeral_pin_http")
         } else {
-            IpAddr::V4(Ipv4Addr::LOCALHOST)
+            (IpAddr::V4(Ipv4Addr::LOCALHOST), "loopback_cleartext")
         };
         let listener = TcpListener::bind(SocketAddr::new(bind_ip, 0)).await?;
         let listen_addr = listener.local_addr()?;
         let (destroy_tx, mut destroy_rx) = watch::channel(false);
+        let now = Instant::now();
 
         let state = Arc::new(WebShareState {
             session_id: session_id.clone(),
@@ -264,12 +245,19 @@ impl WebShareHandle {
             download_rel_path: validated_rel.clone(),
             listen_addr,
             pin_fingerprint_sha256: pin_fp.clone(),
-            pin_verifier: Mutex::new(Zeroizing::new(verifier)),
+            transport_security,
+            pin_guard: Mutex::new(PinAuthState {
+                verifier: Zeroizing::new(verifier),
+                failed_attempts: 0,
+                locked: false,
+                consumed: false,
+            }),
             active: AtomicBool::new(true),
-            completed: AtomicBool::new(false),
             failed_attempts: AtomicU32::new(0),
             idle_timeout_secs: idle_secs,
-            last_activity: Mutex::new(Instant::now()),
+            created_at: now,
+            max_lifetime: Duration::from_secs(idle_secs.saturating_mul(4).max(300)),
+            last_activity: Mutex::new(now),
             destroy_reason: Mutex::new(None),
             destroy_tx,
         });
@@ -286,7 +274,9 @@ impl WebShareHandle {
                     }
                     _ = ticker.tick() => {
                         let idle = st_loop.last_activity.lock().map(|t| t.elapsed()).unwrap_or_default();
-                        if idle >= Duration::from_secs(st_loop.idle_timeout_secs) {
+                        if idle >= Duration::from_secs(st_loop.idle_timeout_secs)
+                            || st_loop.created_at.elapsed() >= st_loop.max_lifetime
+                        {
                             st_loop.trigger_destroy("idle_timeout");
                             break;
                         }
@@ -333,6 +323,7 @@ impl WebShareHandle {
             pin_fingerprint_sha256: pin_fp,
             idle_timeout_secs: idle_secs,
             html_bytes: WEB_SHARE_HTML.len(),
+            transport_security,
         };
         let handle = Self {
             session_id,

@@ -16,11 +16,12 @@ use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
 pub use security::{
-    LoadRecoveryMeta, OutboundNodeView, backup_path_for, is_permission_refusal,
-    is_sensitive_transport_option_key, is_valid_profile_bytes, load_profile_with_recovery,
-    path_exists_nofollow, read_regular_file_nofollow, sanitize_control_text,
-    sanitize_outbound_node, sanitize_profile, strip_reserved_transport_options,
-    write_atomic_restricted_file, write_atomic_restricted_file_checked,
+    LoadRecoveryMeta, MAX_STATE_FILE_BYTES, OutboundNodeView, backup_path_for,
+    is_permission_refusal, is_sensitive_transport_option_key, is_valid_profile_bytes,
+    load_profile_with_recovery, path_exists_nofollow, read_regular_file_nofollow,
+    read_regular_file_nofollow_bounded, sanitize_control_text, sanitize_outbound_node,
+    sanitize_profile, strip_reserved_transport_options, write_atomic_restricted_file,
+    write_atomic_restricted_file_checked,
 };
 
 /// Routing mode for the single core.

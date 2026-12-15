@@ -1,19 +1,33 @@
-//! RSI #09 low-level `.flxpart` and `.meta.json` (`.bak`) streaming I/O helpers.
+//! RSI #09 + RSI #12 low-level `.flxpart` and `.meta.json` (`.bak`) streaming I/O helpers.
+//!
+//! Enforces:
+//! - Pre-read `meta.len() > MAX_PART_META_BYTES` OOM guard before allocating heap buffers.
+//! - Fail-closed symlink refusal on BOTH primary `.meta.json` and `.meta.json.bak`.
+//! - Strong `PartMetaState` schema validation before rotating `.meta.json` into `.meta.json.bak`.
+//! - O(1) streaming `blake3_root` verification in `verify_part_file_full` (zero `Vec<[u8; 32]>`).
 
 use std::fs::{self, File, OpenOptions};
-use std::io::{Read, Seek, SeekFrom};
+use std::io::{ErrorKind, Read, Seek, SeekFrom};
 use std::path::Path;
 
-use flx_core::backup_path_for;
-use flx_core::config::{is_permission_refusal, path_exists_nofollow, read_regular_file_nofollow};
+use flx_core::config::{
+    is_permission_refusal, path_exists_nofollow, read_regular_file_nofollow_bounded,
+};
+use flx_core::{ConfigError, backup_path_for};
 use serde::{Deserialize, Serialize};
 
 use crate::identity::encode_hex;
 use crate::transfer::bitmap::ChunkBitmap;
-use crate::transfer::contract::TransferManifest;
+use crate::transfer::contract::{
+    ROOT_HASH_DOMAIN_PREFIX, SOVEREIGN_TRANSFER_SCHEMA_V1, TransferCarrier, TransferManifest,
+    is_valid_chunk_size, validate_blake3_hex, validate_transfer_id,
+};
 use crate::transfer::error::TransferError;
-use crate::transfer::manifest_io::{compute_blake3_root, expected_chunk_len};
+use crate::transfer::manifest_io::expected_chunk_len;
 use crate::transfer::path_guard::UNIX_O_NOFOLLOW;
+
+/// Hard pre-read size cap for `.meta.json` and `.meta.json.bak` (RSI #12: 512 KiB << 8 MB).
+pub const MAX_PART_META_BYTES: u64 = 512 * 1024;
 
 /// On-disk metadata state persisted beside `.flxpart` via RSI #09 atomic + `.bak` writes.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -26,6 +40,24 @@ pub(crate) struct PartMetaState {
     pub chunk_count: u32,
     pub chunk_bitmap: String,
     pub carrier: String,
+}
+
+/// Strict schema validator used by `write_atomic_restricted_file_checked` so corrupt or
+/// empty JSON (`{}` / `null`) NEVER overwrites a healthy `.meta.json.bak` (P1-2).
+pub(crate) fn is_valid_part_meta_bytes(raw: &[u8]) -> bool {
+    if raw.is_empty() || raw.len() as u64 > MAX_PART_META_BYTES {
+        return false;
+    }
+    let Ok(st) = serde_json::from_slice::<PartMetaState>(raw) else {
+        return false;
+    };
+    st.schema_version == SOVEREIGN_TRANSFER_SCHEMA_V1
+        && validate_transfer_id(&st.transfer_id).is_ok()
+        && validate_blake3_hex(&st.blake3_root).is_ok()
+        && is_valid_chunk_size(st.chunk_size_bytes)
+        && st.total_bytes.div_ceil(st.chunk_size_bytes as u64) == st.chunk_count as u64
+        && ChunkBitmap::from_base64url(&st.chunk_bitmap, st.chunk_count).is_ok()
+        && TransferCarrier::parse(&st.carrier).is_ok()
 }
 
 pub(crate) fn create_new_part_file(path: &Path) -> Result<File, TransferError> {
@@ -87,27 +119,50 @@ pub(crate) fn open_part_rw_nofollow(path: &Path) -> Result<File, TransferError> 
     Ok(file)
 }
 
+fn is_size_cap_err(err: &ConfigError) -> bool {
+    matches!(err, ConfigError::Io(io_err) if io_err.kind() == ErrorKind::InvalidData)
+}
+
 fn load_part_meta_with_bak(meta_path: &Path) -> Result<Option<PartMetaState>, TransferError> {
-    if !path_exists_nofollow(meta_path) && !path_exists_nofollow(&backup_path_for(meta_path)) {
+    let bak = backup_path_for(meta_path);
+    if !path_exists_nofollow(meta_path) && !path_exists_nofollow(&bak) {
         return Ok(None);
     }
-    match read_regular_file_nofollow(meta_path)
-        .and_then(|raw| serde_json::from_slice::<PartMetaState>(&raw).map_err(Into::into))
-    {
-        Ok(st) => Ok(Some(st)),
+    match read_regular_file_nofollow_bounded(meta_path, MAX_PART_META_BYTES) {
+        Ok(raw) => {
+            if let Ok(st) = serde_json::from_slice::<PartMetaState>(&raw) {
+                return Ok(Some(st));
+            }
+            load_backup_meta_fail_closed(&bak)
+        }
         Err(primary_err) => {
             if is_permission_refusal(&primary_err) {
                 return Err(TransferError::SymlinkRefused(primary_err.to_string()));
             }
-            let bak = backup_path_for(meta_path);
-            if path_exists_nofollow(&bak)
-                && let Ok(raw) = read_regular_file_nofollow(&bak)
-                && let Ok(st) = serde_json::from_slice::<PartMetaState>(&raw)
-            {
-                return Ok(Some(st));
+            if is_size_cap_err(&primary_err) {
+                if let Some(st) = load_backup_meta_fail_closed(&bak)? {
+                    return Ok(Some(st));
+                }
+                return Err(TransferError::BudgetExceeded(primary_err.to_string()));
             }
-            Ok(None)
+            load_backup_meta_fail_closed(&bak)
         }
+    }
+}
+
+fn load_backup_meta_fail_closed(bak: &Path) -> Result<Option<PartMetaState>, TransferError> {
+    if !path_exists_nofollow(bak) {
+        return Ok(None);
+    }
+    match read_regular_file_nofollow_bounded(bak, MAX_PART_META_BYTES) {
+        Ok(raw) => Ok(serde_json::from_slice::<PartMetaState>(&raw).ok()),
+        Err(bak_err) if is_permission_refusal(&bak_err) => {
+            Err(TransferError::SymlinkRefused(bak_err.to_string()))
+        }
+        Err(bak_err) if is_size_cap_err(&bak_err) => {
+            Err(TransferError::BudgetExceeded(bak_err.to_string()))
+        }
+        Err(_) => Ok(None),
     }
 }
 
@@ -178,6 +233,8 @@ pub(crate) fn stream_file_blake3_hex(file: &mut File) -> Result<String, Transfer
     Ok(encode_hex(hasher.finalize().as_bytes()))
 }
 
+/// Stream full `.flxpart` in 64 KiB chunks to verify both `blake3_root` and per-file `blake3`
+/// using constant O(1) RAM (no `Vec<[u8; 32]>` allocation — P1-4).
 pub(crate) fn verify_part_file_full(
     file: &mut File,
     manifest: &TransferManifest,
@@ -191,7 +248,10 @@ pub(crate) fn verify_part_file_full(
     }
     file.seek(SeekFrom::Start(0))?;
     let mut whole_hasher = blake3::Hasher::new();
-    let mut chunk_hashes = Vec::with_capacity(manifest.chunk_count as usize);
+    let mut root_hasher = blake3::Hasher::new();
+    root_hasher.update(ROOT_HASH_DOMAIN_PREFIX);
+    root_hasher.update(&(manifest.chunk_count as u64).to_le_bytes());
+
     let mut buf = [0u8; 64 * 1024];
     for idx in 0..manifest.chunk_count {
         let expected_len = expected_chunk_len(manifest.total_bytes, manifest.chunk_size_bytes, idx);
@@ -209,9 +269,9 @@ pub(crate) fn verify_part_file_full(
             chunk_hasher.update(&buf[..n]);
             left -= n;
         }
-        chunk_hashes.push(*chunk_hasher.finalize().as_bytes());
+        root_hasher.update(chunk_hasher.finalize().as_bytes());
     }
-    let actual_root = encode_hex(&compute_blake3_root(&chunk_hashes));
+    let actual_root = encode_hex(root_hasher.finalize().as_bytes());
     if actual_root != manifest.blake3_root {
         return Err(TransferError::IntegrityMismatch(
             "final blake3_root verification failed".to_string(),

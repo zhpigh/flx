@@ -45,7 +45,8 @@ use serde::{Deserialize, Serialize};
 pub use discovery::{
     DEFAULT_DISCOVERY_UDP_PORT, DEFAULT_MULTICAST_GROUP_V4, DEFAULT_PEER_TTL_MS, DiscoveredLanPeer,
     LanAnnounceFrame, LanDiscoveryService, LanPeerRegistry, MAX_ANNOUNCE_DATAGRAM_BYTES,
-    MAX_DISCOVERED_PEERS, MAX_PEERS_PER_IP, bind_dynamic_transfer_port, encode_announce_datagram,
+    MAX_DISCOVERED_PEERS, MAX_DISCOVERY_PPS_GLOBAL, MAX_DISCOVERY_PPS_PER_IP, MAX_PEERS_PER_IP,
+    bind_dynamic_transfer_port, encode_announce_datagram,
 };
 pub use fec::{
     DEFAULT_FEC_DATA_SHARDS, DEFAULT_FEC_MAX_BLOCK_BYTES, DEFAULT_FEC_MAX_INFLIGHT_BLOCKS,
@@ -101,18 +102,19 @@ pub use replay::{REPLAY_WINDOW_BITS, ReplayError, ReplayWindow, ReplayWindowTabl
 pub use roaming::{LinkSwitchDebouncer, LinkSwitchEvent, UdpQosMonitor, probe_direct_disco};
 pub use transfer::{
     ALLOWED_CHUNK_SIZES_BYTES, CHUNK_SLICE_BYTES, ChunkBitmap, DEFAULT_CHUNK_SIZE_BYTES,
-    DEFAULT_PARALLEL_LANES, HighPriorityGuard, MAX_CHUNK_SIZE_BYTES, MAX_CONNS_PER_IP,
-    MAX_GLOBAL_CONNS, MAX_PARALLEL_LANES, MAX_REL_PATH_BYTES, MAX_REL_PATH_DEPTH,
-    MAX_STREAM_BUFFER_BYTES, MAX_TRANSFER_CHUNKS, MAX_TRANSFER_FILES, MIN_CHUNK_SIZE_BYTES,
-    ROOT_HASH_DOMAIN_PREFIX, SOVEREIGN_TRANSFER_SCHEMA_V1, SovereignTransferReceipt,
-    SovereignTransferServer, TransferCarrier, TransferClientConfig, TransferError,
-    TransferFileEntry, TransferManifest, TransferPartReceiver, TransferQosArbiter,
+    DEFAULT_PARALLEL_LANES, HASH_BATCH_MAX_COUNT, HighPriorityGuard, MAX_CHUNK_SIZE_BYTES,
+    MAX_CONNS_PER_IP, MAX_GLOBAL_CONNS, MAX_PARALLEL_LANES, MAX_PART_META_BYTES,
+    MAX_REL_PATH_BYTES, MAX_REL_PATH_DEPTH, MAX_SERVER_SESSIONS, MAX_STREAM_BUFFER_BYTES,
+    MAX_TRANSFER_CHUNKS, MAX_TRANSFER_FILES, MAX_WIRE_OFFER_CHUNKS, MIN_CHUNK_SIZE_BYTES,
+    ROOT_HASH_DOMAIN_PREFIX, SERVER_SESSION_IDLE_TIMEOUT, SOVEREIGN_TRANSFER_SCHEMA_V1,
+    SovereignTransferReceipt, SovereignTransferServer, TransferCarrier, TransferClientConfig,
+    TransferError, TransferFileEntry, TransferManifest, TransferPartReceiver, TransferQosArbiter,
     TransferResumePlan, TransferState, TransferStatusView, UntrustedTransferFileDto,
     UntrustedTransferManifestDto, build_manifest_from_sandbox_file, build_resume_plan,
-    compute_blake3_root, ensure_confined_parent_dirs, expected_chunk_len,
-    is_forbidden_bidi_or_format, is_valid_chunk_size, open_regular_file_nofollow,
-    resolve_confined_path, send_sandbox_file, validate_blake3_hex, validate_safe_rel_path,
-    validate_transfer_id,
+    compute_blake3_root, decode_hash_batch, encode_hash_batch, ensure_confined_parent_dirs,
+    expected_chunk_len, is_forbidden_bidi_or_format, is_valid_chunk_size,
+    open_regular_file_nofollow, resolve_confined_path, send_sandbox_file, validate_blake3_hex,
+    validate_safe_rel_path, validate_transfer_id,
 };
 
 /// End-state truth for every Mesh link (never claims Verified before real probe receipt).

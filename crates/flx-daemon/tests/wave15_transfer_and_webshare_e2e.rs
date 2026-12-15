@@ -182,11 +182,14 @@ async fn wave15_transfer_rpcs_contract_vectors_and_rsi06_rsi10_guards() {
         }
     }
 
-    // 5. RSI #06 & RSI #10 static source guard on web_share.rs
+    // 5. RSI #06 & RSI #10 static source guard on web_share.rs + web_share_ui.rs
     let ws_src =
         fs::read_to_string(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("src/web_share.rs"))
             .unwrap();
-    let lines: Vec<&str> = ws_src.lines().collect();
+    let ui_src =
+        fs::read_to_string(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("src/web_share_ui.rs"))
+            .unwrap();
+    let lines: Vec<&str> = ui_src.lines().collect();
     for ty in ["pub enum WebShareMode", "pub struct WebShareStatusView"] {
         let idx = lines.iter().position(|l| l.contains(ty)).unwrap();
         assert!(

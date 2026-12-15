@@ -16,9 +16,11 @@ use serde_json::{Value, json};
 use crate::handlers::{err_env, ok_env, parse_actor};
 use crate::handlers_ops::parse_plane_context;
 use crate::handlers_sub::is_strict_human;
-use crate::handlers_transfer::reject_bare_host_path;
 use crate::runtime::DaemonRuntime;
-use crate::web_share::{DEFAULT_WEB_SHARE_IDLE_SECS, WebShareHandle, WebShareMode};
+use crate::transfer_runtime::reject_bare_host_path;
+use crate::web_share::{
+    DEFAULT_WEB_SHARE_IDLE_SECS, MAX_WEB_SHARE_IDLE_SECS, WebShareHandle, WebShareMode,
+};
 use crate::web_share_ui::WEB_SHARE_HTML;
 
 pub(crate) async fn handle_transfer_web_share(
@@ -155,11 +157,18 @@ pub(crate) async fn handle_transfer_web_share(
                 Ok(r) => r,
                 Err(err) => return err_env(catalog, locale_pref, "transfer.web_share", err),
             };
+            // P2-4: Clamp idle_timeout_secs identically for both dry_run and live start.
             let idle_secs = p
                 .get("idle_timeout_secs")
                 .and_then(Value::as_u64)
-                .unwrap_or(DEFAULT_WEB_SHARE_IDLE_SECS);
+                .unwrap_or(DEFAULT_WEB_SHARE_IDLE_SECS)
+                .clamp(1, MAX_WEB_SHARE_IDLE_SECS);
             let bind_lan = p.get("bind_lan").and_then(Value::as_bool).unwrap_or(false);
+            let transport_security = if bind_lan {
+                "lan_ephemeral_pin_http"
+            } else {
+                "loopback_cleartext"
+            };
 
             // RSI #10: dry_run NEVER binds a port, NEVER rotates/burns an active one-time PIN!
             if dry_run {
@@ -177,6 +186,7 @@ pub(crate) async fn handle_transfer_web_share(
                         "rel_path": rel_path,
                         "idle_timeout_secs": idle_secs,
                         "html_bytes": WEB_SHARE_HTML.len(),
+                        "transport_security": transport_security,
                         "web_share": current,
                         "zero_audit_plaintext": true,
                     }),
@@ -239,13 +249,20 @@ pub(crate) async fn handle_transfer_web_share(
                         "pin_fingerprint_sha256": created.pin_fingerprint_sha256,
                         "idle_timeout_secs": created.idle_timeout_secs,
                         "html_bytes": created.html_bytes,
+                        "transport_security": created.transport_security,
                         "web_share": view,
                         "zero_audit_plaintext": true,
                     }),
                     MessageKey::StatusConnected,
                     params(&[("version", &ver.to_string())]),
                 ),
-                Err(err) => err_env(catalog, locale_pref, "transfer.web_share", err),
+                Err(err) => {
+                    // P2-2 rollback: stop and destroy listener if audit recording fails.
+                    if let Some(mut h) = rt.transfer.web_share.write().await.take() {
+                        h.stop("audit_rollback").await;
+                    }
+                    err_env(catalog, locale_pref, "transfer.web_share", err)
+                }
             }
         }
         other => err_env(

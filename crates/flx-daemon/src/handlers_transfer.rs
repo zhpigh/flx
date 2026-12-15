@@ -1,38 +1,31 @@
 //! Wave 15A `sovereign.transfer.v1` JSON-RPC 2.0 handlers:
 //! `transfer.offer`, `transfer.resume`, and `transfer.status`.
 //!
-//! Enforces L-010 fail-closed taint isolation, RSI #06 zero-trust DTO validation,
-//! and RSI #10 (forbids bare host `local_path` reads; `dry_run: true` zero side effects).
+//! Enforces:
+//! - L-010 fail-closed taint isolation, RSI #06 zero-trust DTO validation, RSI #10 path/dry_run guards.
+//! - P2-1: `u32::try_from` fail-closed `chunk_size_bytes` parsing (zero `u64 as u32` truncation).
+//! - P2-2: Duplicate `transfer_id` & capacity re-check under write lock + rollback on audit failure.
+//! - P2-3: `tokio::task::spawn_blocking` offload for streaming disk manifest hashing.
 
 use std::collections::HashSet;
 
 use flx_core::{GuardrailError, PlaneContext, QosClass};
 use flx_i18n::{LocaleCatalog, MessageKey, ResponseEnvelope, params};
 use flx_mesh::{
-    ChunkBitmap, DEFAULT_CHUNK_SIZE_BYTES, SOVEREIGN_TRANSFER_SCHEMA_V1, TransferCarrier,
-    TransferManifest, TransferState, UntrustedTransferManifestDto,
-    build_manifest_from_sandbox_file, build_resume_plan, encode_hex,
+    ChunkBitmap, SOVEREIGN_TRANSFER_SCHEMA_V1, TransferCarrier, TransferManifest, TransferState,
+    UntrustedTransferManifestDto, build_manifest_from_sandbox_file, build_resume_plan,
 };
 use serde_json::{Value, json};
 
 use crate::handlers::{err_env, ok_env, parse_actor};
 use crate::handlers_ops::parse_plane_context;
 use crate::runtime::DaemonRuntime;
-use crate::transfer_runtime::{MAX_TRACKED_TRANSFERS, TrackedTransfer};
+use crate::transfer_runtime::{
+    MAX_TRACKED_TRANSFERS, TrackedTransfer, generate_transfer_id, parse_chunk_size_bytes,
+    reject_bare_host_path,
+};
 
-pub(crate) fn reject_bare_host_path(p: &Value) -> Result<(), GuardrailError> {
-    for forbidden in ["local_path", "source_path", "abs_path", "host_path"] {
-        if p.get(forbidden).is_some_and(|v| !v.is_null()) {
-            return Err(GuardrailError::invalid_argument(
-                forbidden,
-                "RSI #10 forbids bare host path reads; pass sandboxed rel_path only",
-            ));
-        }
-    }
-    Ok(())
-}
-
-fn build_offer_manifest(
+async fn build_offer_manifest(
     rt: &DaemonRuntime,
     p: &Value,
     ctx: &PlaneContext,
@@ -60,11 +53,7 @@ fn build_offer_manifest(
                 "duplicate transfer_id",
             ));
         }
-        let csize = p
-            .get("chunk_size_bytes")
-            .and_then(Value::as_u64)
-            .map(|n| n as u32)
-            .unwrap_or(DEFAULT_CHUNK_SIZE_BYTES);
+        let csize = parse_chunk_size_bytes(p)?;
         let carrier_raw = p
             .get("carrier")
             .and_then(Value::as_str)
@@ -72,8 +61,13 @@ fn build_offer_manifest(
         let carrier = TransferCarrier::parse(carrier_raw)
             .map_err(|e| GuardrailError::invalid_argument(e.error_code(), &e.to_string()))?;
         let qos = ctx.qos_class.unwrap_or(QosClass::Bulk);
-        let (m, _) = build_manifest_from_sandbox_file(&root, rel, &tid, csize, carrier, qos)
-            .map_err(|e| GuardrailError::invalid_argument(e.error_code(), &e.to_string()))?;
+        let rel_owned = rel.to_string();
+        let (m, _) = tokio::task::spawn_blocking(move || {
+            build_manifest_from_sandbox_file(&root, &rel_owned, &tid, csize, carrier, qos)
+        })
+        .await
+        .map_err(|e| GuardrailError::invalid_argument("manifest", &e.to_string()))?
+        .map_err(|e| GuardrailError::invalid_argument(e.error_code(), &e.to_string()))?;
         return Ok(m);
     }
     Err(GuardrailError::invalid_argument(
@@ -111,7 +105,7 @@ pub(crate) async fn handle_transfer_offer(
     }
     let dry_run = p.get("dry_run").and_then(Value::as_bool).unwrap_or(false);
     let existing_ids = rt.transfer.known_transfer_ids().await;
-    let manifest = match build_offer_manifest(rt, p, &ctx, &existing_ids) {
+    let manifest = match build_offer_manifest(rt, p, &ctx, &existing_ids).await {
         Ok(m) => m,
         Err(err) => return err_env(catalog, locale_pref, "transfer.offer", err),
     };
@@ -141,8 +135,17 @@ pub(crate) async fn handle_transfer_offer(
         );
     }
 
+    // P2-2: Re-check duplicate transfer_id and capacity atomically under the write lock.
     {
         let mut sessions = rt.transfer.sessions.write().await;
+        if sessions.contains_key(&manifest.transfer_id) {
+            return err_env(
+                catalog,
+                locale_pref,
+                "transfer.offer",
+                GuardrailError::invalid_argument("DUPLICATE_TRANSFER_ID", "duplicate transfer_id"),
+            );
+        }
         if sessions.len() >= MAX_TRACKED_TRANSFERS {
             return err_env(
                 catalog,
@@ -190,7 +193,15 @@ pub(crate) async fn handle_transfer_offer(
             MessageKey::StatusConnected,
             params(&[("version", &ver.to_string())]),
         ),
-        Err(err) => err_env(catalog, locale_pref, "transfer.offer", err),
+        Err(err) => {
+            // P2-2 rollback: remove uncommitted session if audit recording fails.
+            rt.transfer
+                .sessions
+                .write()
+                .await
+                .remove(&manifest.transfer_id);
+            err_env(catalog, locale_pref, "transfer.offer", err)
+        }
     }
 }
 
@@ -299,6 +310,7 @@ pub(crate) async fn handle_transfer_resume(
         );
     }
 
+    let prev_snapshot = tracked.clone();
     tracked.manifest.carrier = eff_carrier;
     tracked.manifest.chunk_bitmap = merged_bm;
     tracked.skip_zero_bytes = skip_zero;
@@ -333,7 +345,14 @@ pub(crate) async fn handle_transfer_resume(
             MessageKey::StatusConnected,
             params(&[("version", &ver.to_string())]),
         ),
-        Err(err) => err_env(catalog, locale_pref, "transfer.resume", err),
+        Err(err) => {
+            rt.transfer
+                .sessions
+                .write()
+                .await
+                .insert(tid.to_string(), prev_snapshot);
+            err_env(catalog, locale_pref, "transfer.resume", err)
+        }
     }
 }
 
@@ -365,10 +384,4 @@ pub(crate) async fn handle_transfer_status(
         MessageKey::StatusConnected,
         params(&[("version", &st.state_version.to_string())]),
     )
-}
-
-fn generate_transfer_id() -> String {
-    let mut raw = [0u8; 12];
-    let _ = getrandom::fill(&mut raw);
-    format!("tr-{}", encode_hex(&raw))
 }

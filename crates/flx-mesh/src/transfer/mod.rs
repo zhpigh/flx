@@ -3,7 +3,7 @@
 //! Shared cross-repo contract SSOT across `flx`, `mgo`, and `sen`:
 //! - Streaming `BLAKE3` per-chunk & Merkle root verification (`< 8 MB` constant RAM).
 //! - Base64url-no-pad `ChunkBitmap` resume & 0-byte instant skip.
-//! - Two-phase `.flxpart` + `.meta.json` (`.bak`) RSI #09 crash-safe atomic storage.
+//! - Two-phase `.flxpart` + `.meta.json` (`.bak`) RSI #09 / RSI #12 crash-safe atomic storage.
 //! - 2–4 parallel chunk lanes + lock-free 4-lane QoS preemption yielding `Bulk` to `Control/RealtimeAv`.
 //! - Fail-closed path confinement rejecting `../`, absolute/drive paths, Unicode BiDi, and symlinks.
 
@@ -17,6 +17,7 @@ pub mod qos_arbiter;
 pub mod storage;
 mod storage_io;
 pub mod wire;
+pub mod wire_codec;
 
 pub use bitmap::{ChunkBitmap, MAX_TRANSFER_CHUNKS};
 pub use contract::{
@@ -41,4 +42,9 @@ pub use path_guard::{
 };
 pub use qos_arbiter::{HighPriorityGuard, TransferQosArbiter};
 pub use storage::TransferPartReceiver;
-pub use wire::{CHUNK_SLICE_BYTES, MAX_CONNS_PER_IP, MAX_GLOBAL_CONNS, SovereignTransferServer};
+pub use storage_io::MAX_PART_META_BYTES;
+pub use wire::{MAX_SERVER_SESSIONS, SERVER_SESSION_IDLE_TIMEOUT, SovereignTransferServer};
+pub use wire_codec::{
+    CHUNK_SLICE_BYTES, HASH_BATCH_MAX_COUNT, MAX_CONNS_PER_IP, MAX_GLOBAL_CONNS,
+    MAX_WIRE_OFFER_CHUNKS, decode_hash_batch, encode_hash_batch,
+};

@@ -1,36 +1,90 @@
-//! Minimal pure-Rust HTTP/1.1 connection handler for on-demand one-time PIN Web Share.
+//! Minimal pure-Rust HTTP/1.1 connection handler for on-demand one-time PIN Web Share (P1-3).
+//!
+//! Enforces:
+//! - Zero unauthenticated `touch()` (unauthenticated traffic NEVER extends the idle deadline).
+//! - Atomic single-use PIN consumption via `verify_and_consume_pin`.
+//! - Safe `serde_json::to_vec` responses & sanitized `Content-Disposition` filenames (zero injection).
+//! - Write timeouts on download, RAII `.flxpart` cleanup on all upload errors, hard transfer deadline,
+//!   and unconditional `trigger_destroy` once the single-use token is consumed.
 
 use std::collections::HashMap;
 use std::fs::{self, File, OpenOptions};
 use std::io::{Read, Write};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::sync::atomic::Ordering;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use flx_mesh::{
     TransferError, encode_hex, ensure_confined_parent_dirs, open_regular_file_nofollow,
     resolve_confined_path, validate_safe_rel_path,
 };
+use serde_json::json;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
 
-use crate::web_share::{WebShareMode, WebShareState};
-use crate::web_share_ui::WEB_SHARE_HTML;
+use crate::web_share::{PinCheckOutcome, WebShareMode, WebShareState};
+use crate::web_share_ui::{WEB_SHARE_HTML, sanitize_content_disposition_filename};
 
 pub const MAX_WEB_SHARE_HEADER_BYTES: usize = 8 * 1024;
 pub const MAX_WEB_SHARE_UPLOAD_BYTES: u64 = 256 * 1024 * 1024;
 const STREAM_BUF_BYTES: usize = 64 * 1024;
-const REQ_READ_TIMEOUT: Duration = Duration::from_secs(10);
+const PROGRESS_TOUCH_BYTES: usize = 16 * 1024;
+const REQ_IO_TIMEOUT: Duration = Duration::from_secs(10);
+
+struct PartFileGuard {
+    path: Option<PathBuf>,
+}
+
+impl PartFileGuard {
+    fn new(path: PathBuf) -> Self {
+        Self { path: Some(path) }
+    }
+
+    fn disarm(&mut self) {
+        self.path = None;
+    }
+}
+
+impl Drop for PartFileGuard {
+    fn drop(&mut self) {
+        if let Some(ref p) = self.path {
+            let _ = fs::remove_file(p);
+        }
+    }
+}
+
+struct ConsumeDestroyGuard<'a> {
+    state: &'a WebShareState,
+    reason: &'static str,
+}
+
+impl<'a> ConsumeDestroyGuard<'a> {
+    fn new(state: &'a WebShareState) -> Self {
+        Self {
+            state,
+            reason: "transfer_aborted",
+        }
+    }
+
+    fn mark_completed(&mut self) {
+        self.reason = "transfer_completed";
+    }
+}
+
+impl Drop for ConsumeDestroyGuard<'_> {
+    fn drop(&mut self) {
+        self.state.trigger_destroy(self.reason);
+    }
+}
 
 pub(crate) async fn handle_http_conn(
     mut stream: TcpStream,
     state: Arc<WebShareState>,
 ) -> Result<(), TransferError> {
-    state.touch();
+    // P1-3: NEVER call state.touch() here — unauthenticated connections must not extend idle TTL.
     let mut raw = Vec::with_capacity(1024);
     let mut byte = [0u8; 1];
-    let header_end = tokio::time::timeout(REQ_READ_TIMEOUT, async {
+    let header_end = tokio::time::timeout(REQ_IO_TIMEOUT, async {
         while raw.len() < MAX_WEB_SHARE_HEADER_BYTES {
             let n = stream.read(&mut byte).await?;
             if n == 0 {
@@ -84,6 +138,36 @@ pub(crate) async fn handle_http_conn(
     Ok(())
 }
 
+async fn authorize_pin_or_respond(
+    stream: &mut TcpStream,
+    state: &WebShareState,
+    headers: &HashMap<String, String>,
+) -> Result<bool, TransferError> {
+    let pin = headers.get("x-flx-pin").map(String::as_str).unwrap_or("");
+    match state.verify_and_consume_pin(pin) {
+        PinCheckOutcome::Authorized => Ok(true),
+        PinCheckOutcome::AlreadyConsumed => {
+            write_http_resp(stream, "410 Gone", "text/plain", b"already consumed").await?;
+            Ok(false)
+        }
+        PinCheckOutcome::Invalid { attempts_remaining } => {
+            let status = if attempts_remaining == 0 {
+                "423 Locked"
+            } else {
+                "403 Forbidden"
+            };
+            let body = serde_json::to_vec(&json!({
+                "ok": false,
+                "code": "INVALID_PIN",
+                "attempts_remaining": attempts_remaining,
+            }))
+            .unwrap_or_default();
+            write_http_resp(stream, status, "application/json", &body).await?;
+            Ok(false)
+        }
+    }
+}
+
 async fn handle_download(
     stream: &mut TcpStream,
     state: &Arc<WebShareState>,
@@ -99,22 +183,11 @@ async fn handle_download(
         .await?;
         return Ok(());
     }
-    let pin = headers.get("x-flx-pin").map(String::as_str).unwrap_or("");
-    if let Err(rem) = state.verify_pin_ct(pin) {
-        let status = if rem == 0 {
-            "423 Locked"
-        } else {
-            "403 Forbidden"
-        };
-        let body =
-            format!("{{\"ok\":false,\"code\":\"INVALID_PIN\",\"attempts_remaining\":{rem}}}");
-        write_http_resp(stream, status, "application/json", body.as_bytes()).await?;
+    if !authorize_pin_or_respond(stream, state, headers).await? {
         return Ok(());
     }
-    if state.completed.swap(true, Ordering::AcqRel) {
-        write_http_resp(stream, "410 Gone", "text/plain", b"already consumed").await?;
-        return Ok(());
-    }
+
+    let mut destroy_guard = ConsumeDestroyGuard::new(state);
     let Some(ref rel) = state.download_rel_path else {
         write_http_resp(stream, "404 Not Found", "text/plain", b"missing file").await?;
         return Ok(());
@@ -122,26 +195,45 @@ async fn handle_download(
     let abs = resolve_confined_path(&state.sandbox_root, rel)?;
     let mut file = open_regular_file_nofollow(&abs)?;
     let size = file.metadata()?.len();
-    let safe_name = abs
-        .file_name()
-        .and_then(|n| n.to_str())
-        .unwrap_or("file.bin");
+    let safe_name = sanitize_content_disposition_filename(
+        abs.file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or("file.bin"),
+    );
     let hdr = format!(
         "HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\nContent-Length: {size}\r\nContent-Disposition: attachment; filename=\"{safe_name}\"\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nX-Frame-Options: DENY\r\nReferrer-Policy: no-referrer\r\nConnection: close\r\n\r\n"
     );
-    stream.write_all(hdr.as_bytes()).await?;
+    tokio::time::timeout(REQ_IO_TIMEOUT, stream.write_all(hdr.as_bytes()))
+        .await
+        .map_err(|_| TransferError::Protocol("download header write timeout".into()))??;
+
+    let deadline = Instant::now() + state.max_lifetime;
     let mut buf = [0u8; STREAM_BUF_BYTES];
+    let mut since_touch = 0usize;
     loop {
+        if Instant::now() >= deadline {
+            return Err(TransferError::Protocol(
+                "download transfer deadline exceeded".into(),
+            ));
+        }
         let n = file.read(&mut buf)?;
         if n == 0 {
             break;
         }
-        state.touch();
-        stream.write_all(&buf[..n]).await?;
+        tokio::time::timeout(REQ_IO_TIMEOUT, stream.write_all(&buf[..n]))
+            .await
+            .map_err(|_| TransferError::Protocol("download body write timeout".into()))??;
+        since_touch += n;
+        if since_touch >= PROGRESS_TOUCH_BYTES {
+            state.touch_authenticated();
+            since_touch = 0;
+        }
     }
-    stream.flush().await?;
+    tokio::time::timeout(REQ_IO_TIMEOUT, stream.flush())
+        .await
+        .map_err(|_| TransferError::Protocol("download flush timeout".into()))??;
     let _ = stream.shutdown().await;
-    state.trigger_destroy("transfer_completed");
+    destroy_guard.mark_completed();
     Ok(())
 }
 
@@ -158,18 +250,6 @@ async fn handle_upload(
             b"download mode",
         )
         .await?;
-        return Ok(());
-    }
-    let pin = headers.get("x-flx-pin").map(String::as_str).unwrap_or("");
-    if let Err(rem) = state.verify_pin_ct(pin) {
-        let status = if rem == 0 {
-            "423 Locked"
-        } else {
-            "403 Forbidden"
-        };
-        let body =
-            format!("{{\"ok\":false,\"code\":\"INVALID_PIN\",\"attempts_remaining\":{rem}}}");
-        write_http_resp(stream, status, "application/json", body.as_bytes()).await?;
         return Ok(());
     }
     let raw_name = headers
@@ -193,50 +273,67 @@ async fn handle_upload(
             return Ok(());
         }
     };
-    if state.completed.swap(true, Ordering::AcqRel) {
-        write_http_resp(stream, "410 Gone", "text/plain", b"already consumed").await?;
+
+    if !authorize_pin_or_respond(stream, state, headers).await? {
         return Ok(());
     }
+
+    let mut destroy_guard = ConsumeDestroyGuard::new(state);
     let final_path = resolve_confined_path(&state.sandbox_root, &rel)?;
     ensure_confined_parent_dirs(&state.sandbox_root, &final_path)?;
     let parent = final_path.parent().unwrap_or(&state.sandbox_root);
     let part_path = parent.join(format!(".mgo_flx_ws_{}.flxpart", state.session_id));
     let mut out = create_upload_part(&part_path)?;
+    let mut part_guard = PartFileGuard::new(part_path.clone());
+
+    let deadline = Instant::now() + state.max_lifetime;
     let mut hasher = blake3::Hasher::new();
     let mut left = content_len;
+    let mut since_touch = 0usize;
     let mut buf = [0u8; STREAM_BUF_BYTES];
     while left > 0 {
+        if Instant::now() >= deadline {
+            return Err(TransferError::Protocol(
+                "upload transfer deadline exceeded".into(),
+            ));
+        }
         let want = (left as usize).min(buf.len());
-        let n = tokio::time::timeout(REQ_READ_TIMEOUT, stream.read(&mut buf[..want]))
+        let n = tokio::time::timeout(REQ_IO_TIMEOUT, stream.read(&mut buf[..want]))
             .await
             .map_err(|_| TransferError::Protocol("upload body timeout".into()))??;
         if n == 0 {
-            drop(out);
-            let _ = fs::remove_file(&part_path);
             return Err(TransferError::IntegrityMismatch("truncated upload".into()));
         }
-        state.touch();
         hasher.update(&buf[..n]);
         out.write_all(&buf[..n])?;
         left -= n as u64;
+        since_touch += n;
+        if since_touch >= PROGRESS_TOUCH_BYTES {
+            state.touch_authenticated();
+            since_touch = 0;
+        }
     }
     out.sync_all()?;
     drop(out);
     if let Ok(meta) = fs::symlink_metadata(&final_path)
         && meta.file_type().is_symlink()
     {
-        let _ = fs::remove_file(&part_path);
         write_http_resp(stream, "403 Forbidden", "text/plain", b"symlink refused").await?;
         return Ok(());
     }
     fs::rename(&part_path, &final_path)?;
+    part_guard.disarm();
+
     let digest = encode_hex(hasher.finalize().as_bytes());
-    let body = format!(
-        "{{\"ok\":true,\"rel_path\":\"{rel}\",\"size_bytes\":{content_len},\"blake3\":\"{digest}\"}}"
-    );
-    write_http_resp(stream, "200 OK", "application/json", body.as_bytes()).await?;
-    let _ = stream.shutdown().await;
-    state.trigger_destroy("transfer_completed");
+    let body = serde_json::to_vec(&json!({
+        "ok": true,
+        "rel_path": rel,
+        "size_bytes": content_len,
+        "blake3": digest,
+    }))
+    .unwrap_or_default();
+    write_http_resp(stream, "200 OK", "application/json", &body).await?;
+    destroy_guard.mark_completed();
     Ok(())
 }
 
@@ -250,9 +347,12 @@ async fn write_http_resp(
         "HTTP/1.1 {status}\r\nContent-Type: {content_type}\r\nContent-Length: {}\r\nCache-Control: no-store\r\nContent-Security-Policy: default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'\r\nX-Content-Type-Options: nosniff\r\nX-Frame-Options: DENY\r\nReferrer-Policy: no-referrer\r\nConnection: close\r\n\r\n",
         body.len()
     );
-    stream.write_all(hdr.as_bytes()).await?;
-    stream.write_all(body).await?;
-    stream.flush().await?;
+    let _ = tokio::time::timeout(REQ_IO_TIMEOUT, async {
+        stream.write_all(hdr.as_bytes()).await?;
+        stream.write_all(body).await?;
+        stream.flush().await
+    })
+    .await;
     let _ = stream.shutdown().await;
     let mut sink = [0u8; 1024];
     let _ = tokio::time::timeout(Duration::from_millis(20), async {

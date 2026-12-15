@@ -1,95 +1,45 @@
-//! Bounded wire framing and dynamic-port-0 receiver server for `sovereign.transfer.v1`.
+//! Bounded dynamic-port-0 receiver server for `sovereign.transfer.v1` (P1-4 / P2-3 / P2-5).
+//!
+//! Security & resource bounds:
+//! - Loopback-only by default (`start` refuses non-loopback; LAN/WAN TLS+PinnedCertVerifier in Wave 15B).
+//! - Hard caps: `MAX_SERVER_SESSIONS = 16`, 1 active session per control connection, 60s idle eviction,
+//!   and `in_progress_hashers.len() <= MAX_PARALLEL_LANES` (4) to prevent FD/RAM exhaustion.
+//! - Rejects duplicate active `FRAME_OFFER` for an in-flight `transfer_id`; releases session on control
+//!   disconnect so resumed transfers recover cleanly from durable `.flxpart` + `.meta.json`.
+//! - Offloads blocking disk I/O (`prepare`, chunk writes, `finalize`) to `tokio::task::spawn_blocking`.
 
 use std::collections::HashMap;
-use std::net::{IpAddr, SocketAddr};
+use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
-use serde::{Deserialize, Serialize};
-use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
-use tokio::sync::oneshot;
+use tokio::sync::{Mutex as AsyncMutex, oneshot};
 use tokio::task::JoinHandle;
 
-use crate::identity::decode_hex;
 use crate::transfer::contract::{TransferResumePlan, UntrustedTransferManifestDto};
+use crate::transfer::engine::MAX_PARALLEL_LANES;
 use crate::transfer::error::TransferError;
 use crate::transfer::storage::TransferPartReceiver;
+use crate::transfer::wire_codec::{
+    CHUNK_SLICE_BYTES, ConnLimiter, FRAME_CHUNK_ACK, FRAME_CHUNK_SLICE, FRAME_COMPLETE,
+    FRAME_ERROR, FRAME_FINALIZE, FRAME_HASH_BATCH, FRAME_OFFER, FRAME_RESUME_PLAN,
+    MAX_CONTROL_FRAME_BYTES, MAX_WIRE_OFFER_CHUNKS, WireCompletePayload, WireOfferPayload,
+    WireResumeResponse, decode_hash_batch, read_frame, write_frame, write_json_frame,
+};
 
-pub(crate) const WIRE_MAGIC: &[u8; 4] = b"FXT1";
-pub(crate) const FRAME_OFFER: u8 = 0x01;
-pub(crate) const FRAME_RESUME_PLAN: u8 = 0x02;
-pub(crate) const FRAME_CHUNK_SLICE: u8 = 0x03;
-pub(crate) const FRAME_CHUNK_ACK: u8 = 0x04;
-pub(crate) const FRAME_FINALIZE: u8 = 0x05;
-pub(crate) const FRAME_COMPLETE: u8 = 0x06;
-pub(crate) const FRAME_ERROR: u8 = 0x07;
-
-pub const CHUNK_SLICE_BYTES: usize = 256 * 1024;
-pub const MAX_CONNS_PER_IP: usize = 8;
-pub const MAX_GLOBAL_CONNS: usize = 32;
-pub(crate) const MAX_CONTROL_FRAME_BYTES: usize = 256 * 1024;
-pub(crate) const IO_TIMEOUT: Duration = Duration::from_secs(15);
-
-#[derive(Debug, Serialize, Deserialize)]
-pub(crate) struct WireOfferPayload {
-    pub manifest: serde_json::Value,
-    pub chunk_hashes_hex: Vec<String>,
-}
-
-#[derive(Debug, Serialize, Deserialize)]
-pub(crate) struct WireResumeResponse {
-    pub transfer_id: String,
-    pub chunk_bitmap: String,
-    pub missing_chunks: Vec<u32>,
-    pub skip_zero_bytes: bool,
-    pub bytes_remaining: u64,
-}
-
-#[derive(Debug, Serialize, Deserialize)]
-pub(crate) struct WireCompletePayload {
-    pub transfer_id: String,
-    pub blake3_root: String,
-    pub final_rel_path: String,
-    pub skipped_zero_bytes: bool,
-}
+pub const MAX_SERVER_SESSIONS: usize = 16;
+pub const SERVER_SESSION_IDLE_TIMEOUT: Duration = Duration::from_secs(60);
 
 struct ActiveReceiverSession {
     receiver: TransferPartReceiver,
     in_progress_hashers: HashMap<u32, (blake3::Hasher, usize)>,
+    last_activity: Instant,
 }
 
-#[derive(Default)]
-struct ConnLimiter {
-    global: usize,
-    per_ip: HashMap<IpAddr, usize>,
-}
-
-impl ConnLimiter {
-    fn acquire(&mut self, ip: IpAddr) -> bool {
-        if self.global >= MAX_GLOBAL_CONNS {
-            return false;
-        }
-        let cur = self.per_ip.get(&ip).copied().unwrap_or(0);
-        if cur >= MAX_CONNS_PER_IP {
-            return false;
-        }
-        self.global += 1;
-        self.per_ip.insert(ip, cur + 1);
-        true
-    }
-
-    fn release(&mut self, ip: IpAddr) {
-        self.global = self.global.saturating_sub(1);
-        if let Some(c) = self.per_ip.get_mut(&ip) {
-            *c = c.saturating_sub(1);
-            if *c == 0 {
-                self.per_ip.remove(&ip);
-            }
-        }
-    }
-}
+type SessionArc = Arc<AsyncMutex<ActiveReceiverSession>>;
+type SessionTable = Arc<Mutex<HashMap<String, SessionArc>>>;
 
 /// Live dynamic-port-0 receiver server for `sovereign.transfer.v1`.
 #[derive(Debug)]
@@ -100,19 +50,29 @@ pub struct SovereignTransferServer {
 }
 
 impl SovereignTransferServer {
-    /// Start listening on `bind_addr` (pass port `0` for OS-assigned dynamic port).
+    /// Start listening strictly on a loopback `bind_addr` (port `0` = OS-assigned dynamic port).
+    /// Non-loopback binds are refused fail-closed until Wave 15B adds QUIC/TLS mTLS (P2-5).
     pub async fn start(bind_addr: SocketAddr, dest_root: PathBuf) -> Result<Self, TransferError> {
+        if !bind_addr.ip().is_loopback() {
+            return Err(TransferError::UntrustedCaller(format!(
+                "refusing non-loopback cleartext bind {bind_addr} (Wave 15B adds TLS/QUIC mTLS)"
+            )));
+        }
         let listener = TcpListener::bind(bind_addr).await?;
         let listen_addr = listener.local_addr()?;
-        let sessions: Arc<Mutex<HashMap<String, ActiveReceiverSession>>> =
-            Arc::new(Mutex::new(HashMap::new()));
+        let sessions: SessionTable = Arc::new(Mutex::new(HashMap::new()));
         let limiter = Arc::new(Mutex::new(ConnLimiter::default()));
         let (shutdown_tx, mut shutdown_rx) = oneshot::channel();
 
         let join = tokio::spawn(async move {
+            let mut reaper = tokio::time::interval(Duration::from_secs(10));
+            reaper.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
             loop {
                 tokio::select! {
                     _ = &mut shutdown_rx => break,
+                    _ = reaper.tick() => {
+                        evict_idle_sessions(&sessions).await;
+                    }
                     accepted = listener.accept() => {
                         let Ok((stream, peer)) = accepted else { break };
                         let allowed = limiter
@@ -152,46 +112,94 @@ impl SovereignTransferServer {
     }
 }
 
+async fn evict_idle_sessions(sessions: &SessionTable) {
+    let entries: Vec<(String, SessionArc)> = sessions
+        .lock()
+        .map(|g| g.iter().map(|(k, v)| (k.clone(), Arc::clone(v))).collect())
+        .unwrap_or_default();
+    let mut expired = Vec::new();
+    for (tid, arc) in entries {
+        if let Ok(g) = arc.try_lock()
+            && g.last_activity.elapsed() > SERVER_SESSION_IDLE_TIMEOUT
+        {
+            expired.push(tid);
+        }
+    }
+    if !expired.is_empty()
+        && let Ok(mut g) = sessions.lock()
+    {
+        for tid in expired {
+            g.remove(&tid);
+        }
+    }
+}
+
 async fn handle_server_conn(
     mut stream: TcpStream,
     dest_root: &Path,
-    sessions: &Arc<Mutex<HashMap<String, ActiveReceiverSession>>>,
+    sessions: &SessionTable,
+) -> Result<(), TransferError> {
+    let mut owned_tid: Option<String> = None;
+    let res = run_conn_loop(&mut stream, dest_root, sessions, &mut owned_tid).await;
+    if let Some(tid) = owned_tid
+        && let Ok(mut g) = sessions.lock()
+    {
+        g.remove(&tid);
+    }
+    res
+}
+
+async fn run_conn_loop(
+    stream: &mut TcpStream,
+    dest_root: &Path,
+    sessions: &SessionTable,
+    owned_tid: &mut Option<String>,
 ) -> Result<(), TransferError> {
     loop {
-        let Ok((ftype, payload)) = read_frame(&mut stream, CHUNK_SLICE_BYTES + 256).await else {
+        let Ok((ftype, payload)) = read_frame(stream, CHUNK_SLICE_BYTES + 256).await else {
             return Ok(());
         };
         match ftype {
-            FRAME_OFFER => match handle_offer(dest_root, sessions, &payload) {
-                Ok(plan) => {
-                    let resp = WireResumeResponse {
-                        transfer_id: plan.transfer_id,
-                        chunk_bitmap: plan.chunk_bitmap.to_base64url(),
-                        missing_chunks: plan.missing_chunks,
-                        skip_zero_bytes: plan.skip_zero_bytes,
-                        bytes_remaining: plan.bytes_remaining,
-                    };
-                    write_json_frame(&mut stream, FRAME_RESUME_PLAN, &resp).await?;
-                }
-                Err(err) => {
-                    write_frame(&mut stream, FRAME_ERROR, err.error_code().as_bytes()).await?;
+            FRAME_OFFER => {
+                if owned_tid.is_some() {
+                    write_frame(stream, FRAME_ERROR, b"BUDGET_EXCEEDED").await?;
                     return Ok(());
                 }
-            },
+                match handle_offer_handshake(stream, dest_root, sessions, &payload).await {
+                    Ok((tid, plan)) => {
+                        *owned_tid = Some(tid);
+                        let resp = WireResumeResponse {
+                            transfer_id: plan.transfer_id,
+                            chunk_bitmap: plan.chunk_bitmap.to_base64url(),
+                            missing_chunks: plan.missing_chunks,
+                            skip_zero_bytes: plan.skip_zero_bytes,
+                            bytes_remaining: plan.bytes_remaining,
+                        };
+                        write_json_frame(stream, FRAME_RESUME_PLAN, &resp).await?;
+                    }
+                    Err(err) => {
+                        write_frame(stream, FRAME_ERROR, err.error_code().as_bytes()).await?;
+                        return Ok(());
+                    }
+                }
+            }
             FRAME_CHUNK_SLICE => {
-                if let Some((chunk_idx, ok)) = handle_slice(sessions, &payload) {
+                if let Some((chunk_idx, ok)) = handle_slice(sessions, payload).await {
                     let mut out = [0u8; 5];
                     out[..4].copy_from_slice(&chunk_idx.to_be_bytes());
                     out[4] = u8::from(ok);
-                    write_frame(&mut stream, FRAME_CHUNK_ACK, &out).await?;
+                    write_frame(stream, FRAME_CHUNK_ACK, &out).await?;
                 }
             }
             FRAME_FINALIZE => {
                 let tid = String::from_utf8_lossy(&payload).to_string();
-                match handle_finalize(sessions, &tid) {
-                    Ok(done) => write_json_frame(&mut stream, FRAME_COMPLETE, &done).await?,
+                if owned_tid.as_deref() == Some(tid.as_str()) {
+                    *owned_tid = None;
+                }
+                match handle_finalize(sessions, &tid).await {
+                    Ok(done) => write_json_frame(stream, FRAME_COMPLETE, &done).await?,
                     Err(err) => {
-                        write_frame(&mut stream, FRAME_ERROR, err.error_code().as_bytes()).await?;
+                        write_frame(stream, FRAME_ERROR, err.error_code().as_bytes()).await?;
                     }
                 }
                 return Ok(());
@@ -201,44 +209,85 @@ async fn handle_server_conn(
     }
 }
 
-fn handle_offer(
+async fn handle_offer_handshake(
+    stream: &mut TcpStream,
     dest_root: &Path,
-    sessions: &Arc<Mutex<HashMap<String, ActiveReceiverSession>>>,
+    sessions: &SessionTable,
     payload: &[u8],
-) -> Result<TransferResumePlan, TransferError> {
+) -> Result<(String, TransferResumePlan), TransferError> {
     let wire: WireOfferPayload = serde_json::from_slice(payload)
         .map_err(|e| TransferError::Protocol(format!("decode offer: {e}")))?;
     let dto: UntrustedTransferManifestDto = serde_json::from_value(wire.manifest)
         .map_err(|e| TransferError::Protocol(format!("decode manifest dto: {e}")))?;
     let manifest = dto.into_validated_manifest(None)?;
-    let mut hashes = Vec::with_capacity(wire.chunk_hashes_hex.len());
-    for hex_str in &wire.chunk_hashes_hex {
-        let raw = decode_hex(hex_str)
-            .ok_or_else(|| TransferError::InvalidHash("invalid chunk hash hex".to_string()))?;
-        let arr: [u8; 32] = raw
-            .try_into()
-            .map_err(|_| TransferError::InvalidHash("chunk hash must be 32 bytes".to_string()))?;
-        hashes.push(arr);
+    if manifest.chunk_count > MAX_WIRE_OFFER_CHUNKS {
+        return Err(TransferError::BudgetExceeded(format!(
+            "chunk_count {} exceeds wire offer cap {MAX_WIRE_OFFER_CHUNKS}",
+            manifest.chunk_count
+        )));
     }
+    evict_idle_sessions(sessions).await;
+    {
+        let guard = sessions
+            .lock()
+            .map_err(|_| TransferError::Protocol("session lock poisoned".into()))?;
+        if guard.contains_key(&manifest.transfer_id) {
+            return Err(TransferError::DuplicateTransferId(
+                manifest.transfer_id.clone(),
+            ));
+        }
+        if guard.len() >= MAX_SERVER_SESSIONS {
+            return Err(TransferError::BudgetExceeded(
+                "server active transfer session cap reached".into(),
+            ));
+        }
+    }
+
+    let total_chunks = manifest.chunk_count as usize;
+    let mut hashes = Vec::with_capacity(total_chunks);
+    while hashes.len() < total_chunks {
+        let (ftype, batch_bytes) = read_frame(stream, MAX_CONTROL_FRAME_BYTES).await?;
+        if ftype != FRAME_HASH_BATCH {
+            return Err(TransferError::Protocol("expected FRAME_HASH_BATCH".into()));
+        }
+        let (start_idx, batch) = decode_hash_batch(&batch_bytes)?;
+        if start_idx as usize != hashes.len() || hashes.len() + batch.len() > total_chunks {
+            return Err(TransferError::Protocol(
+                "out-of-order or overflowing hash batch".into(),
+            ));
+        }
+        hashes.extend_from_slice(&batch);
+    }
+
     let tid = manifest.transfer_id.clone();
-    let (receiver, plan) = TransferPartReceiver::prepare(dest_root, manifest, hashes)?;
+    let root_owned = dest_root.to_path_buf();
+    let (receiver, plan) = tokio::task::spawn_blocking(move || {
+        TransferPartReceiver::prepare(&root_owned, manifest, hashes)
+    })
+    .await
+    .map_err(|e| TransferError::Protocol(format!("prepare join error: {e}")))??;
+
+    let sess_arc = Arc::new(AsyncMutex::new(ActiveReceiverSession {
+        receiver,
+        in_progress_hashers: HashMap::new(),
+        last_activity: Instant::now(),
+    }));
     let mut guard = sessions
         .lock()
-        .map_err(|_| TransferError::Protocol("session lock poisoned".to_string()))?;
-    guard.insert(
-        tid,
-        ActiveReceiverSession {
-            receiver,
-            in_progress_hashers: HashMap::new(),
-        },
-    );
-    Ok(plan)
+        .map_err(|_| TransferError::Protocol("session lock poisoned".into()))?;
+    if guard.contains_key(&tid) {
+        return Err(TransferError::DuplicateTransferId(tid));
+    }
+    if guard.len() >= MAX_SERVER_SESSIONS {
+        return Err(TransferError::BudgetExceeded(
+            "server active transfer session cap reached".into(),
+        ));
+    }
+    guard.insert(tid.clone(), sess_arc);
+    Ok((tid, plan))
 }
 
-fn handle_slice(
-    sessions: &Arc<Mutex<HashMap<String, ActiveReceiverSession>>>,
-    payload: &[u8],
-) -> Option<(u32, bool)> {
+async fn handle_slice(sessions: &SessionTable, payload: Vec<u8>) -> Option<(u32, bool)> {
     if payload.len() < 11 {
         return None;
     }
@@ -251,129 +300,77 @@ fn handle_slice(
     let chunk_idx = u32::from_be_bytes([hdr[0], hdr[1], hdr[2], hdr[3]]);
     let slice_off = u32::from_be_bytes([hdr[4], hdr[5], hdr[6], hdr[7]]) as usize;
     let is_last = hdr[8] == 1;
-    let data = &hdr[9..];
+    let data_start = 2 + tid_len + 9;
 
-    let mut guard = sessions.lock().ok()?;
-    let sess = guard.get_mut(tid)?;
-    let entry = sess
-        .in_progress_hashers
-        .entry(chunk_idx)
-        .or_insert_with(|| (blake3::Hasher::new(), 0));
-    if slice_off != entry.1 {
-        sess.in_progress_hashers.remove(&chunk_idx);
-        return Some((chunk_idx, false));
-    }
-    if sess
-        .receiver
-        .write_chunk_slice(chunk_idx, slice_off, data)
-        .is_err()
-    {
-        sess.in_progress_hashers.remove(&chunk_idx);
-        return Some((chunk_idx, false));
-    }
-    entry.0.update(data);
-    entry.1 += data.len();
-    if is_last {
-        let (hasher, _) = sess.in_progress_hashers.remove(&chunk_idx)?;
-        let digest = *hasher.finalize().as_bytes();
-        let ok = sess
+    let sess_arc = sessions.lock().ok()?.get(tid).cloned()?;
+    let mut sess_guard = sess_arc.lock_owned().await;
+    tokio::task::spawn_blocking(move || {
+        let sess = &mut *sess_guard;
+        sess.last_activity = Instant::now();
+        if !sess.in_progress_hashers.contains_key(&chunk_idx)
+            && sess.in_progress_hashers.len() >= MAX_PARALLEL_LANES
+        {
+            return Some((chunk_idx, false));
+        }
+        let data = &payload[data_start..];
+        let entry = sess
+            .in_progress_hashers
+            .entry(chunk_idx)
+            .or_insert_with(|| (blake3::Hasher::new(), 0));
+        if slice_off != entry.1 {
+            sess.in_progress_hashers.remove(&chunk_idx);
+            return Some((chunk_idx, false));
+        }
+        if sess
             .receiver
-            .commit_verified_chunk(chunk_idx, digest)
-            .is_ok();
-        return Some((chunk_idx, ok));
-    }
-    None
-}
-
-fn handle_finalize(
-    sessions: &Arc<Mutex<HashMap<String, ActiveReceiverSession>>>,
-    tid: &str,
-) -> Result<WireCompletePayload, TransferError> {
-    let sess = sessions
-        .lock()
-        .map_err(|_| TransferError::Protocol("session lock poisoned".to_string()))?
-        .remove(tid)
-        .ok_or_else(|| TransferError::NotFound(tid.to_string()))?;
-    let skipped = sess.receiver.skipped_zero_bytes();
-    let root = sess.receiver.manifest().blake3_root.clone();
-    let rel = sess.receiver.manifest().files[0].rel_path.clone();
-    let _final_path = sess.receiver.finalize()?;
-    Ok(WireCompletePayload {
-        transfer_id: tid.to_string(),
-        blake3_root: root,
-        final_rel_path: rel,
-        skipped_zero_bytes: skipped,
-    })
-}
-
-pub(crate) fn encode_slice_frame(
-    tid: &str,
-    chunk_idx: u32,
-    slice_off: u32,
-    is_last: bool,
-    data: &[u8],
-) -> Vec<u8> {
-    let tb = tid.as_bytes();
-    let mut out = Vec::with_capacity(2 + tb.len() + 9 + data.len());
-    out.extend_from_slice(&(tb.len() as u16).to_be_bytes());
-    out.extend_from_slice(tb);
-    out.extend_from_slice(&chunk_idx.to_be_bytes());
-    out.extend_from_slice(&slice_off.to_be_bytes());
-    out.push(u8::from(is_last));
-    out.extend_from_slice(data);
-    out
-}
-
-pub(crate) async fn write_json_frame<T: Serialize>(
-    stream: &mut TcpStream,
-    ftype: u8,
-    val: &T,
-) -> Result<(), TransferError> {
-    let bytes = serde_json::to_vec(val).map_err(|e| TransferError::Protocol(e.to_string()))?;
-    write_frame(stream, ftype, &bytes).await
-}
-
-pub(crate) async fn write_frame(
-    stream: &mut TcpStream,
-    ftype: u8,
-    payload: &[u8],
-) -> Result<(), TransferError> {
-    let mut hdr = [0u8; 9];
-    hdr[..4].copy_from_slice(WIRE_MAGIC);
-    hdr[4] = ftype;
-    hdr[5..9].copy_from_slice(&(payload.len() as u32).to_be_bytes());
-    tokio::time::timeout(IO_TIMEOUT, async {
-        stream.write_all(&hdr).await?;
-        stream.write_all(payload).await?;
-        stream.flush().await
+            .write_chunk_slice(chunk_idx, slice_off, data)
+            .is_err()
+        {
+            sess.in_progress_hashers.remove(&chunk_idx);
+            return Some((chunk_idx, false));
+        }
+        entry.0.update(data);
+        entry.1 += data.len();
+        if is_last {
+            let (hasher, _) = sess.in_progress_hashers.remove(&chunk_idx)?;
+            let digest = *hasher.finalize().as_bytes();
+            let ok = sess
+                .receiver
+                .commit_verified_chunk(chunk_idx, digest)
+                .is_ok();
+            return Some((chunk_idx, ok));
+        }
+        None
     })
     .await
-    .map_err(|_| TransferError::Protocol("frame write timeout".to_string()))??;
-    Ok(())
+    .ok()?
 }
 
-pub(crate) async fn read_frame(
-    stream: &mut TcpStream,
-    max_len: usize,
-) -> Result<(u8, Vec<u8>), TransferError> {
-    let mut hdr = [0u8; 9];
-    tokio::time::timeout(IO_TIMEOUT, stream.read_exact(&mut hdr))
-        .await
-        .map_err(|_| TransferError::Protocol("frame header timeout".to_string()))??;
-    if &hdr[..4] != WIRE_MAGIC {
-        return Err(TransferError::Protocol(
-            "invalid transfer wire magic".to_string(),
-        ));
-    }
-    let len = u32::from_be_bytes([hdr[5], hdr[6], hdr[7], hdr[8]]) as usize;
-    if len > max_len {
-        return Err(TransferError::BudgetExceeded(format!(
-            "frame payload {len} exceeds cap {max_len}"
-        )));
-    }
-    let mut body = vec![0u8; len];
-    tokio::time::timeout(IO_TIMEOUT, stream.read_exact(&mut body))
-        .await
-        .map_err(|_| TransferError::Protocol("frame body timeout".to_string()))??;
-    Ok((hdr[4], body))
+async fn handle_finalize(
+    sessions: &SessionTable,
+    tid: &str,
+) -> Result<WireCompletePayload, TransferError> {
+    let sess_arc = sessions
+        .lock()
+        .map_err(|_| TransferError::Protocol("session lock poisoned".into()))?
+        .remove(tid)
+        .ok_or_else(|| TransferError::NotFound(tid.to_string()))?;
+    let sess = Arc::try_unwrap(sess_arc)
+        .map_err(|_| TransferError::Protocol("session still busy during finalize".into()))?
+        .into_inner();
+    let tid_owned = tid.to_string();
+    tokio::task::spawn_blocking(move || {
+        let skipped = sess.receiver.skipped_zero_bytes();
+        let root = sess.receiver.manifest().blake3_root.clone();
+        let rel = sess.receiver.manifest().files[0].rel_path.clone();
+        let _final_path = sess.receiver.finalize()?;
+        Ok(WireCompletePayload {
+            transfer_id: tid_owned,
+            blake3_root: root,
+            final_rel_path: rel,
+            skipped_zero_bytes: skipped,
+        })
+    })
+    .await
+    .map_err(|e| TransferError::Protocol(format!("finalize join error: {e}")))?
 }

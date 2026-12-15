@@ -4,7 +4,12 @@ use std::collections::{BTreeMap, HashSet};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
-use flx_mesh::{TransferManifest, TransferQosArbiter, TransferState, TransferStatusView};
+use flx_core::GuardrailError;
+use flx_mesh::{
+    DEFAULT_CHUNK_SIZE_BYTES, TransferManifest, TransferQosArbiter, TransferState,
+    TransferStatusView, encode_hex,
+};
+use serde_json::Value;
 use tokio::sync::RwLock;
 
 use crate::web_share::{WebShareHandle, WebShareStatusView};
@@ -97,4 +102,42 @@ impl TransferRuntime {
             handle.stop("daemon_shutdown").await;
         }
     }
+}
+
+pub(crate) fn reject_bare_host_path(p: &Value) -> Result<(), GuardrailError> {
+    for forbidden in ["local_path", "source_path", "abs_path", "host_path"] {
+        if p.get(forbidden).is_some_and(|v| !v.is_null()) {
+            return Err(GuardrailError::invalid_argument(
+                forbidden,
+                "RSI #10 forbids bare host path reads; pass sandboxed rel_path only",
+            ));
+        }
+    }
+    Ok(())
+}
+
+pub(crate) fn parse_chunk_size_bytes(p: &Value) -> Result<u32, GuardrailError> {
+    match p.get("chunk_size_bytes") {
+        None | Some(Value::Null) => Ok(DEFAULT_CHUNK_SIZE_BYTES),
+        Some(v) => {
+            let raw = v.as_u64().ok_or_else(|| {
+                GuardrailError::invalid_argument(
+                    "INVALID_CHUNK_SIZE",
+                    "chunk_size_bytes must be a positive integer",
+                )
+            })?;
+            u32::try_from(raw).map_err(|_| {
+                GuardrailError::invalid_argument(
+                    "INVALID_CHUNK_SIZE",
+                    "chunk_size_bytes exceeds u32 range",
+                )
+            })
+        }
+    }
+}
+
+pub(crate) fn generate_transfer_id() -> String {
+    let mut raw = [0u8; 12];
+    let _ = getrandom::fill(&mut raw);
+    format!("tr-{}", encode_hex(&raw))
 }
