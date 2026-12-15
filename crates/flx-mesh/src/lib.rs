@@ -9,6 +9,8 @@
 //! - Anti-Head-of-Line-Blocking Multi-QoS isolated scheduler (`mgo` + `sen` + `ori` + `emo`)
 //! - Mobile zero-extra-permission loopback/UDS companion mode
 
+pub mod fec;
+mod fec_gf256;
 pub mod identity;
 pub mod liquid;
 mod liquid_eval;
@@ -16,10 +18,15 @@ pub mod liquid_graph;
 mod liquid_status;
 pub mod liquid_types;
 pub mod nat;
+pub mod onion;
+mod onion_wire;
 pub mod pairing;
 pub mod peer_drop;
 pub mod primitives;
 pub mod qos;
+pub mod ratchet;
+pub mod ratchet_kdf;
+pub mod ratchet_wire;
 pub mod relay;
 pub mod relay_hub;
 pub mod relay_state;
@@ -33,6 +40,11 @@ use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
 
+pub use fec::{
+    DEFAULT_FEC_DATA_SHARDS, DEFAULT_FEC_MAX_BLOCK_BYTES, DEFAULT_FEC_MAX_INFLIGHT_BLOCKS,
+    DEFAULT_FEC_PARITY_SHARDS, FecBlockDecoder, FecBlockEncoder, FecDecoderStats, FecError,
+    FecShard, gf_inv, gf_mul,
+};
 pub use identity::{
     MeshNetworkConfig, PeerIdentity, PublicPeerIdentity, UniversalMeshProvider,
     compute_pubkey_fingerprint, decode_hex, encode_hex, verify_peer_signature,
@@ -51,6 +63,10 @@ pub use nat::{
     DiscoFrame, IceCandidate, IceCandidateKind, NatPortMapping, NatPortMappingProto, StunPacket,
     rank_ice_candidates,
 };
+pub use onion::{
+    MAX_ONION_HOPS, MIN_ONION_HOPS, ONION_HEADER_LEN, ONION_VERSION, OnionError, OnionHopSpec,
+    OnionNodeKeypair, OnionPacket, OnionRouter, PeelOutcome,
+};
 pub use pairing::{
     CreatedPairing, DEFAULT_PAIRING_TOKEN_BYTES, MAX_PAIRING_TTL_SECS, MIN_PAIRING_TOKEN_BYTES,
     PairingError, PairingTokenRecord, ParsedPairing, RelayTokenRegistry, create_pairing_uri,
@@ -65,6 +81,11 @@ pub use primitives::{
     accept_authenticated_mesh_port, connect_authenticated_mesh_port,
 };
 pub use qos::{QosPacket, QosPacketScheduler, QosSchedulerStats};
+pub use ratchet::{
+    DEFAULT_REKEY_INTERVAL_FRAMES, MAX_LOCAL_DH_HISTORY, MAX_SKIPPED_FRAME_KEYS, NonceCounter96,
+    RATCHET_HEADER_LEN, RATCHET_VERSION, RatchetConfig, RatchetError, RatchetFrame, RatchetHeader,
+    RatchetKeyPair, RatchetStats, SecretKey32, StreamRatchet,
+};
 pub use relay::{
     LocalMeshRelay, LocalStunServer, MeshRelayClient, RelayConfig, RelayStats,
     probe_stun_reflexive_addr,

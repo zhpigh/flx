@@ -1,7 +1,11 @@
+use std::collections::BTreeMap;
 use std::net::SocketAddr;
 
+use base64::Engine;
+use base64::engine::general_purpose::STANDARD;
 use flx_core::outbound::{BoxFuture, BoxedStream};
-use flx_core::{Outbound, OutboundError, OutboundProtocol, TargetAddr};
+use flx_core::{Outbound, OutboundError, OutboundNode, OutboundProtocol, TargetAddr};
+use zeroize::Zeroize;
 
 use crate::quic_util::resolve_target_socket_addr;
 use crate::wireguard::{AmneziaWgConfig, WireGuardPeer};
@@ -16,6 +20,15 @@ pub struct WireGuardOutbound {
     peer_public: [u8; 32],
     preshared_key: Option<[u8; 32]>,
     amnezia: Option<AmneziaWgConfig>,
+}
+
+impl Drop for WireGuardOutbound {
+    fn drop(&mut self) {
+        self.local_private.zeroize();
+        if let Some(ref mut psk) = self.preshared_key {
+            psk.zeroize();
+        }
+    }
 }
 
 impl WireGuardOutbound {
@@ -37,8 +50,66 @@ impl WireGuardOutbound {
         }
     }
 
+    /// Construct a validated `WireGuardOutbound` from an `OutboundNode` (fail-closed: never
+    /// accepts missing/all-zero keys or silently downgrades to `direct`).
+    pub fn from_node(node: &OutboundNode) -> Result<Self, OutboundError> {
+        if node.server.trim().is_empty() || node.port == 0 {
+            return Err(OutboundError::HandshakeFailed(
+                "WireGuard node missing valid server/port".to_string(),
+            ));
+        }
+        let target = TargetAddr::Domain(node.server.clone(), node.port);
+        let raw_priv = node
+            .transport_options
+            .get("private_key")
+            .or_else(|| node.transport_options.get("private-key"))
+            .map(String::as_str)
+            .or(node.credential_ref.as_deref())
+            .ok_or_else(|| {
+                OutboundError::HandshakeFailed("WireGuard missing private_key".to_string())
+            })?;
+        let local_private = decode_nonzero_key32(raw_priv, "private_key")?;
+
+        let raw_pub = node
+            .transport_options
+            .get("peer_public_key")
+            .or_else(|| node.transport_options.get("peer-public-key"))
+            .or_else(|| node.transport_options.get("public_key"))
+            .or_else(|| node.transport_options.get("public-key"))
+            .map(String::as_str)
+            .ok_or_else(|| {
+                OutboundError::HandshakeFailed("WireGuard missing peer_public_key".to_string())
+            })?;
+        let peer_public = decode_nonzero_key32(raw_pub, "peer_public_key")?;
+
+        let preshared_key = match node
+            .transport_options
+            .get("preshared_key")
+            .or_else(|| node.transport_options.get("pre-shared-key"))
+            .map(|s| s.trim())
+            .filter(|s| !s.is_empty())
+        {
+            Some(raw_psk) => Some(decode_nonzero_key32(raw_psk, "preshared_key")?),
+            None => None,
+        };
+
+        let amnezia = parse_amnezia_wg_opts(&node.transport_options)?;
+        Ok(Self::new(
+            node.name.clone(),
+            target,
+            local_private,
+            peer_public,
+            preshared_key,
+            amnezia,
+        ))
+    }
+
     pub fn server(&self) -> &TargetAddr {
         &self.server
+    }
+
+    pub fn amnezia(&self) -> Option<&AmneziaWgConfig> {
+        self.amnezia.as_ref()
     }
 
     /// Resolve `self.server` asynchronously to a concrete `SocketAddr` via `tokio::net::lookup_host`.
@@ -97,5 +168,72 @@ impl Outbound for WireGuardOutbound {
                 "WireGuard L3 tunnel resolved peer {peer_addr}; use L3 TUN fast-path or bind_peer() for raw IP packets"
             )))
         })
+    }
+}
+
+fn decode_nonzero_key32(raw: &str, field: &str) -> Result<[u8; 32], OutboundError> {
+    let bytes = STANDARD.decode(raw.trim()).map_err(|_| {
+        OutboundError::HandshakeFailed(format!("WireGuard {field} is not valid base64"))
+    })?;
+    if bytes.len() != 32 {
+        return Err(OutboundError::HandshakeFailed(format!(
+            "WireGuard {field} must decode to 32 bytes, got {}",
+            bytes.len()
+        )));
+    }
+    let mut out = [0u8; 32];
+    out.copy_from_slice(&bytes);
+    if out.iter().all(|&b| b == 0) {
+        return Err(OutboundError::HandshakeFailed(format!(
+            "WireGuard {field} cannot be all-zero"
+        )));
+    }
+    Ok(out)
+}
+
+fn parse_amnezia_wg_opts(
+    opts: &BTreeMap<String, String>,
+) -> Result<Option<AmneziaWgConfig>, OutboundError> {
+    let keys = ["jc", "jmin", "jmax", "s1", "s2", "h1", "h2", "h3", "h4"];
+    if !keys.iter().any(|k| opts.contains_key(*k)) {
+        return Ok(None);
+    }
+    let def = AmneziaWgConfig::sample_obfuscation();
+    Ok(Some(AmneziaWgConfig {
+        jc: parse_u16_opt(opts, "jc", def.jc)?,
+        jmin: parse_u16_opt(opts, "jmin", def.jmin)?,
+        jmax: parse_u16_opt(opts, "jmax", def.jmax)?,
+        s1: parse_u16_opt(opts, "s1", def.s1)?,
+        s2: parse_u16_opt(opts, "s2", def.s2)?,
+        h1: parse_u32_opt(opts, "h1", def.h1)?,
+        h2: parse_u32_opt(opts, "h2", def.h2)?,
+        h3: parse_u32_opt(opts, "h3", def.h3)?,
+        h4: parse_u32_opt(opts, "h4", def.h4)?,
+    }))
+}
+
+fn parse_u16_opt(
+    opts: &BTreeMap<String, String>,
+    key: &str,
+    default: u16,
+) -> Result<u16, OutboundError> {
+    match opts.get(key) {
+        Some(raw) => raw.trim().parse::<u16>().map_err(|_| {
+            OutboundError::HandshakeFailed(format!("invalid AmneziaWG {key} value '{raw}'"))
+        }),
+        None => Ok(default),
+    }
+}
+
+fn parse_u32_opt(
+    opts: &BTreeMap<String, String>,
+    key: &str,
+    default: u32,
+) -> Result<u32, OutboundError> {
+    match opts.get(key) {
+        Some(raw) => raw.trim().parse::<u32>().map_err(|_| {
+            OutboundError::HandshakeFailed(format!("invalid AmneziaWG {key} value '{raw}'"))
+        }),
+        None => Ok(default),
     }
 }

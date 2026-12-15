@@ -1,3 +1,4 @@
+pub mod builtin_dialers;
 pub mod dialer;
 pub mod proxies;
 

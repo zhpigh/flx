@@ -24,6 +24,7 @@ mod sub_parse;
 pub use client::DaemonClient;
 pub use handlers::{dispatch_rpc, dispatch_rpc_with_runtime};
 pub use handlers_wave12::NetworkRecoverReport;
+pub use handlers_wave13::PrivacyPostureSnapshot;
 pub use protocol::{CapabilityToken, RpcRequest, RpcResponse};
 pub use runtime::DaemonRuntime;
 pub use server::{DaemonConfig, DaemonError, DaemonHandle, start_daemon};

@@ -24,6 +24,7 @@ mod hysteria2_udp;
 pub mod mesh;
 pub mod quic_util;
 pub mod registry;
+pub mod shaping;
 pub mod ss;
 pub mod ss2022;
 pub mod ss2022_server;
@@ -37,6 +38,7 @@ pub mod vless_vision;
 pub mod vmess;
 pub mod wg_outbound;
 pub mod wireguard;
+pub mod zero_oracle;
 
 use serde::{Deserialize, Serialize};
 
@@ -76,6 +78,10 @@ pub use registry::{
     AnyTlsDialer, Hysteria2Dialer, Shadowsocks2022Dialer, ShadowsocksDialer, TrojanDialer,
     TuicDialer, VlessDialer, WireGuardDialer, default_dialer_registry, global_dialer_registry,
 };
+pub use shaping::{
+    DEFAULT_SHAPING_BUCKETS, MAX_SHAPING_BUCKET_BYTES, PacingMode, PacketShaper,
+    SHAPING_HEADER_LEN, ShapingError, TimingPacer,
+};
 pub use ss::{ShadowsocksOutbound, ShadowsocksServer, ShadowsocksServerStats};
 pub use ss_aead::{ShadowsocksAeadOutbound, ShadowsocksAeadServer, parse_ss_aead_cipher};
 pub use ss2022::{
@@ -99,6 +105,11 @@ pub use vless::{
 pub use vmess::{VmessRequestHeader, open_vmess_aead_request, seal_vmess_aead_request};
 pub use wg_outbound::WireGuardOutbound;
 pub use wireguard::{AmneziaWgConfig, WireGuardPeer, build_test_ipv4_packet, generate_wg_keypair};
+pub use zero_oracle::{
+    DEFAULT_PROBE_REPLAY_CACHE, DEFAULT_PROBE_REPLAY_WINDOW_SECS, MAX_ZERO_ORACLE_HANDSHAKE_LEN,
+    ProbeDefensePolicy, ProbeGuardStats, ProbeVerdict, ZERO_ORACLE_HEADER_LEN,
+    ZeroOracleProbeGuard,
+};
 
 /// Machine-readable inventory of all implemented P0 protocols, transports, and DNS modes.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -183,6 +194,11 @@ pub fn protocol_capabilities() -> ProtocolCapabilities {
             "bounded_script_sandbox".into(),
             "extensible_dialer_registry".into(),
             "anytls_v2_mux_pool".into(),
+            "double_ratchet_pfs_pcs".into(),
+            "zero_oracle_probe_guard".into(),
+            "bucket_packet_shaping".into(),
+            "onion_blind_routing_3hop".into(),
+            "gf256_fec_multipath".into(),
         ],
     }
 }

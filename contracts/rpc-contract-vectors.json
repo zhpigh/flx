@@ -661,6 +661,35 @@
           "total_queries"
         ]
       }
+    },
+    "privacy.posture": {
+      "request_params": {},
+      "expected_code": "OK",
+      "required_fact_keys": [
+        "state_version",
+        "posture"
+      ],
+      "required_nested_keys": {
+        "posture": [
+          "ratchet_ready",
+          "zero_oracle_enabled",
+          "onion_max_hops",
+          "fec_capable",
+          "crypto_suites",
+          "fake_ip_active",
+          "shaping_buckets",
+          "fec_default_profile",
+          "wireguard_registered"
+        ]
+      },
+      "expected_posture_values": {
+        "ratchet_ready": true,
+        "zero_oracle_enabled": true,
+        "onion_max_hops": 3,
+        "fec_capable": true,
+        "fake_ip_active": true,
+        "wireguard_registered": true
+      }
     }
   }
 }

@@ -11,10 +11,12 @@ use std::sync::Arc;
 
 use serde::Serialize;
 
-use crate::config::{OutboundNode, OutboundProtocol};
+use crate::config::OutboundNode;
+pub use crate::outbound::builtin_dialers::{
+    DirectDialer, HttpConnectDialer, RejectDialer, Socks5Dialer, descriptor_only_outbound,
+};
 use crate::outbound::{
-    BoxFuture, BoxedStream, DescriptorOutbound, DirectOutbound, HttpConnectOutbound, Outbound,
-    OutboundError, RejectOutbound, Socks5Outbound, TargetAddr,
+    BoxFuture, BoxedStream, DescriptorOutbound, Outbound, OutboundError, TargetAddr,
 };
 
 /// Cryptographic suite identifier with explicit post-quantum hybrid evolution slots.
@@ -23,6 +25,9 @@ use crate::outbound::{
 pub enum CryptoSuiteId {
     /// Classical X25519 key exchange.
     X25519,
+    /// FLX-100 continuous Double Ratchet default suite: X25519 + ChaCha20-Poly1305 + BLAKE3 KDF.
+    #[serde(rename = "x25519_chacha20_blake3")]
+    X25519ChaCha20Blake3,
     /// Post-quantum hybrid X25519 + ML-KEM-768 (FIPS 203).
     #[serde(rename = "x25519_mlkem768_hybrid")]
     X25519MlKem768Hybrid,
@@ -45,6 +50,7 @@ impl CryptoSuiteId {
     pub fn as_str(&self) -> &str {
         match self {
             Self::X25519 => "x25519",
+            Self::X25519ChaCha20Blake3 => "x25519_chacha20_blake3",
             Self::X25519MlKem768Hybrid => "x25519_mlkem768_hybrid",
             Self::X25519MlKem1024Hybrid => "x25519_mlkem1024_hybrid",
             Self::Tls13Standard => "tls13_standard",
@@ -62,9 +68,38 @@ impl CryptoSuiteId {
         )
     }
 
+    pub const fn wire_id(&self) -> u16 {
+        match self {
+            Self::X25519ChaCha20Blake3 => 0x0001,
+            Self::X25519MlKem1024Hybrid => 0x0002,
+            Self::X25519MlKem768Hybrid => 0x0003,
+            Self::X25519 => 0x0004,
+            Self::NoiseIkPsk2 => 0x0005,
+            Self::Tls13Standard => 0x0006,
+            Self::StreamAead => 0x0007,
+            Self::None => 0x0000,
+            Self::Custom(_) => 0xFFFF,
+        }
+    }
+
+    pub fn from_wire_id(id: u16) -> Option<Self> {
+        match id {
+            0x0001 => Some(Self::X25519ChaCha20Blake3),
+            0x0002 => Some(Self::X25519MlKem1024Hybrid),
+            0x0003 => Some(Self::X25519MlKem768Hybrid),
+            0x0004 => Some(Self::X25519),
+            0x0005 => Some(Self::NoiseIkPsk2),
+            0x0006 => Some(Self::Tls13Standard),
+            0x0007 => Some(Self::StreamAead),
+            0x0000 => Some(Self::None),
+            _ => None,
+        }
+    }
+
     pub fn parse(raw: &str) -> Self {
         match raw.trim().to_ascii_lowercase().as_str() {
             "x25519" => Self::X25519,
+            "x25519_chacha20_blake3" => Self::X25519ChaCha20Blake3,
             "x25519_mlkem768_hybrid" | "hybrid_x25519_ml_kem_768" => Self::X25519MlKem768Hybrid,
             "x25519_mlkem1024_hybrid" | "hybrid_x25519_ml_kem_1024" => Self::X25519MlKem1024Hybrid,
             "tls13" | "tls13_standard" => Self::Tls13Standard,
@@ -294,100 +329,4 @@ impl DialerRegistry {
 
 fn normalize_protocol_key(raw: &str) -> String {
     raw.trim().to_ascii_lowercase().replace('-', "_")
-}
-
-#[derive(Debug, Default)]
-pub struct DirectDialer;
-
-impl OutboundDialer for DirectDialer {
-    fn protocol_id(&self) -> &str {
-        "direct"
-    }
-
-    fn descriptor(&self) -> TransportPolymorph {
-        let mut d = TransportPolymorph::realtime("direct", CryptoSuiteId::None);
-        d.supports_udp = true;
-        d.tags = vec!["builtin".into(), "direct_egress".into()];
-        d
-    }
-
-    fn build(&self, node: &OutboundNode) -> Result<Arc<dyn Outbound>, OutboundError> {
-        Ok(Arc::new(DirectOutbound::new(node.name.clone())))
-    }
-}
-
-#[derive(Debug, Default)]
-pub struct RejectDialer;
-
-impl OutboundDialer for RejectDialer {
-    fn protocol_id(&self) -> &str {
-        "reject"
-    }
-
-    fn descriptor(&self) -> TransportPolymorph {
-        let mut d = TransportPolymorph::realtime("reject", CryptoSuiteId::None);
-        d.tags = vec!["builtin".into(), "fail_closed".into()];
-        d
-    }
-
-    fn build(&self, node: &OutboundNode) -> Result<Arc<dyn Outbound>, OutboundError> {
-        Ok(Arc::new(RejectOutbound::new(node.name.clone())))
-    }
-}
-
-#[derive(Debug, Default)]
-pub struct Socks5Dialer;
-
-impl OutboundDialer for Socks5Dialer {
-    fn protocol_id(&self) -> &str {
-        "socks5"
-    }
-
-    fn descriptor(&self) -> TransportPolymorph {
-        let mut d = TransportPolymorph::realtime("socks5", CryptoSuiteId::None);
-        d.tags = vec!["rfc1928".into()];
-        d
-    }
-
-    fn build(&self, node: &OutboundNode) -> Result<Arc<dyn Outbound>, OutboundError> {
-        Ok(Arc::new(Socks5Outbound::new(
-            node.name.clone(),
-            node.server.clone(),
-            node.port,
-        )))
-    }
-}
-
-#[derive(Debug, Default)]
-pub struct HttpConnectDialer;
-
-impl OutboundDialer for HttpConnectDialer {
-    fn protocol_id(&self) -> &str {
-        "http_connect"
-    }
-
-    fn descriptor(&self) -> TransportPolymorph {
-        let mut d = TransportPolymorph::realtime("http_connect", CryptoSuiteId::None);
-        d.tags = vec!["rfc9110".into()];
-        d
-    }
-
-    fn build(&self, node: &OutboundNode) -> Result<Arc<dyn Outbound>, OutboundError> {
-        Ok(Arc::new(HttpConnectOutbound::new(
-            node.name.clone(),
-            node.server.clone(),
-            node.port,
-        )))
-    }
-}
-
-/// Helper to construct a fail-closed `DescriptorOutbound` for unregistered protocols.
-pub fn descriptor_only_outbound(
-    name: impl Into<String>,
-    protocol: OutboundProtocol,
-) -> Arc<dyn Outbound> {
-    Arc::new(DescriptorOutbound {
-        name: name.into(),
-        protocol,
-    })
 }

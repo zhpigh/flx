@@ -8,8 +8,6 @@
 use std::collections::BTreeMap;
 use std::sync::{Arc, OnceLock};
 
-use base64::Engine;
-use base64::engine::general_purpose::STANDARD;
 use flx_core::{
     CryptoSuiteId, DialerRegistry, Outbound, OutboundDialer, OutboundError, OutboundNode,
     TargetAddr, TransportPolymorph,
@@ -43,6 +41,8 @@ pub fn default_dialer_registry() -> DialerRegistry {
     reg.register_alias("shadowsocks2022", "shadowsocks_2022");
     reg.register_alias("hy2", "hysteria2");
     reg.register_alias("wg", "wireguard");
+    reg.register_alias("amnezia_wg", "wireguard");
+    reg.register_alias("awg", "wireguard");
     reg
 }
 
@@ -322,51 +322,17 @@ impl OutboundDialer for WireGuardDialer {
     fn descriptor(&self) -> TransportPolymorph {
         let mut d = TransportPolymorph::realtime("wireguard", CryptoSuiteId::NoiseIkPsk2);
         d.supports_udp = true;
-        d.tags = vec!["l3_tunnel".into(), "amnezia_wg_ready".into()];
+        d.tags = vec![
+            "l3_tunnel".into(),
+            "amnezia_wg_ready".into(),
+            "boringtun".into(),
+        ];
         d
     }
 
     fn build(&self, node: &OutboundNode) -> Result<Arc<dyn Outbound>, OutboundError> {
-        let target = TargetAddr::Domain(node.server.clone(), node.port);
-        let local_private = decode_key32(
-            node.transport_options
-                .get("private_key")
-                .map(String::as_str)
-                .or(node.credential_ref.as_deref()),
-        );
-        let peer_public = decode_key32(
-            node.transport_options
-                .get("peer_public_key")
-                .or_else(|| node.transport_options.get("public_key"))
-                .map(String::as_str),
-        );
-        let psk = node
-            .transport_options
-            .get("preshared_key")
-            .and_then(|s| decode_key32_opt(s));
-        Ok(Arc::new(WireGuardOutbound::new(
-            node.name.clone(),
-            target,
-            local_private,
-            peer_public,
-            psk,
-            None,
-        )))
+        Ok(Arc::new(WireGuardOutbound::from_node(node)?))
     }
-}
-
-fn decode_key32_opt(raw: &str) -> Option<[u8; 32]> {
-    let bytes = STANDARD.decode(raw.trim()).ok()?;
-    if bytes.len() != 32 {
-        return None;
-    }
-    let mut out = [0u8; 32];
-    out.copy_from_slice(&bytes);
-    Some(out)
-}
-
-fn decode_key32(raw: Option<&str>) -> [u8; 32] {
-    raw.and_then(decode_key32_opt).unwrap_or([0u8; 32])
 }
 
 fn parse_mbps_opt(opts: &BTreeMap<String, String>, keys: &[&str]) -> Option<u64> {
