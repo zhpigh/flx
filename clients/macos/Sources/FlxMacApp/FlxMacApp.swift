@@ -32,16 +32,16 @@ enum FlxAppEntry {
                 }
             }
         }
-        if let idx = args.firstIndex(of: "--render-evidence-wave15b"), idx + 1 < args.count {
+        if let idx = args.firstIndex(of: "--render-evidence-wave16b"), idx + 1 < args.count {
             let outputDir = URL(fileURLWithPath: args[idx + 1], isDirectory: true)
             MainActor.assumeIsolated {
                 let app = NSApplication.shared
                 app.setActivationPolicy(.prohibited)
                 do {
-                    try EvidenceScreenshotExporter.renderWave15BModals(to: outputDir)
+                    try EvidenceScreenshotExporter.renderWave16B(to: outputDir)
                     Darwin.exit(0)
                 } catch {
-                    fputs("ERROR rendering Wave 15B modal screenshots: \(error)\n", stderr)
+                    fputs("ERROR rendering Wave 16B screenshots: \(error)\n", stderr)
                     Darwin.exit(1)
                 }
             }

@@ -3,31 +3,31 @@
 import FlxClientCore
 import SwiftUI
 
-enum NodeListFilterMode: String, CaseIterable, Identifiable {
-    case all
-    case fastest
+enum NodeListSortMode: String, CaseIterable, Identifiable {
+    case defaultOrder
+    case fastestFirst
 
     var id: String { rawValue }
 }
 
 /// Middle master node list column (`220...340 pt`):
 /// - Top header: `Nodes · N` + speed-test, subscriptions/cleanup manager, and `+` add buttons
-/// - Compact search bar + `All` / `Fastest` filter pills (info placeholder nodes always demoted)
-/// - Collapsible subscription group headers with quota/expiry, per-sub refresh & delete
-///   (manual/ungrouped nodes omit the refresh button and offer clear-manual instead)
+/// - Compact search bar with inline single-dimension sort menu (`Default Order` / `Fastest First`)
+/// - Pinned top "Auto Select (Fastest)" row + collapsible subscription group headers
 struct NodeListSectionView: View {
     @ObservedObject var viewModel: AppViewModel
     @ObservedObject var themeController: ThemeController
     @ObservedObject var localeStore: GlobalLocaleStore
     var onOpenInspectorForNode: (() -> Void)? = nil
 
-    @State private var filterMode: NodeListFilterMode = .all
+    @State private var sortMode: NodeListSortMode = .defaultOrder
     @State private var collapsedGroups: Set<String> = []
     @State private var draggingSubscriptionGroup: String?
     @State private var dropTargetGroup: String?
     @State private var isRefreshHovered: Bool = false
     @State private var isSubsHovered: Bool = false
     @State private var isAddHovered: Bool = false
+    @State private var isSortHovered: Bool = false
 
     private var palette: FlxCraftPalette {
         FlxCraftPalette.resolve(themeController.resolvedTheme)
@@ -36,8 +36,7 @@ struct NodeListSectionView: View {
     var body: some View {
         VStack(spacing: 0) {
             headerBar
-            searchBar
-            filterPillsBar
+            searchAndSortBar
             nodeGroupsScrollView
 
             Rectangle()
@@ -49,119 +48,92 @@ struct NodeListSectionView: View {
         .background(palette.listColumn)
     }
 
-    private var headerBar: some View {
-        HStack(spacing: 5) {
+    private var headerBar: AnyView {
+        AnyView(HStack(spacing: 5) {
             Text(localeStore.ui("nav.nodes"))
                 .font(.system(size: 12.5, weight: .medium))
                 .foregroundStyle(palette.textSecondary)
-
             Text("·")
                 .font(.system(size: 12.5, weight: .medium))
                 .foregroundStyle(palette.textTertiary)
-
             Text("\(viewModel.routableUserNodes.count)")
                 .font(.system(size: 12.5, weight: .semibold, design: .monospaced))
-                .foregroundStyle(
-                    viewModel.routableUserNodes.isEmpty ? palette.textTertiary : palette.statusGreen
-                )
-
+                .foregroundStyle(viewModel.routableUserNodes.isEmpty ? palette.textTertiary : palette.statusGreen)
             Spacer()
-
-            headerIconButton(
-                symbol: "arrow.clockwise",
-                help: localeStore.ui("help.speed_test"),
-                disabled: viewModel.routableUserNodes.isEmpty || viewModel.isTestingLatency,
-                isHovered: $isRefreshHovered
-            ) {
+            headerIconButton(symbol: "arrow.clockwise", help: localeStore.ui("help.speed_test"), disabled: viewModel.routableUserNodes.isEmpty || viewModel.isTestingLatency, isHovered: $isRefreshHovered) {
                 Task { await viewModel.testLatency() }
             }
-
-            headerIconButton(
-                symbol: "rectangle.stack",
-                help: localeStore.ui("subs.manage"),
-                isHovered: $isSubsHovered
-            ) {
+            headerIconButton(symbol: "rectangle.stack", help: localeStore.ui("subs.manage"), isHovered: $isSubsHovered) {
                 viewModel.isSubManagerSheetPresented = true
             }
-
-            headerIconButton(
-                symbol: "plus",
-                symbolSize: 13.5,
-                help: localeStore.ui("add.title"),
-                isHovered: $isAddHovered,
-                action: openAddNodeSheet
-            )
+            headerIconButton(symbol: "plus", symbolSize: 13.5, help: localeStore.ui("add.title"), isHovered: $isAddHovered, action: openAddNodeSheet)
         }
-        .padding(.top, 16)
-        .padding(.horizontal, 14)
-        .padding(.bottom, 10)
+        .padding(.top, 16).padding(.horizontal, 14).padding(.bottom, 10))
     }
 
-    private var searchBar: some View {
-        HStack(spacing: 6) {
-            Image(systemName: "magnifyingglass")
-                .font(.system(size: 11.5))
-                .foregroundStyle(palette.textTertiary)
-
-            TextField(
-                localeStore.ui("nodes.search_placeholder"),
-                text: $viewModel.nodeSearchQuery
-            )
-            .textFieldStyle(.plain)
-            .font(.system(size: 12))
-            .foregroundStyle(palette.textPrimary)
-
-            if !viewModel.nodeSearchQuery.isEmpty {
-                Button {
-                    viewModel.nodeSearchQuery = ""
-                } label: {
-                    Image(systemName: "xmark.circle.fill")
-                        .font(.system(size: 11))
-                        .foregroundStyle(palette.textTertiary)
+    private var searchAndSortBar: AnyView {
+        AnyView(HStack(spacing: 6) {
+            HStack(spacing: 6) {
+                Image(systemName: "magnifyingglass").font(.system(size: 11.5)).foregroundStyle(palette.textTertiary)
+                TextField(localeStore.ui("nodes.search_placeholder"), text: $viewModel.nodeSearchQuery)
+                    .textFieldStyle(.plain).font(.system(size: 12)).foregroundStyle(palette.textPrimary)
+                if !viewModel.nodeSearchQuery.isEmpty {
+                    Button { viewModel.nodeSearchQuery = "" } label: {
+                        Image(systemName: "xmark.circle.fill").font(.system(size: 11)).foregroundStyle(palette.textTertiary)
+                    }
+                    .buttonStyle(.plain)
                 }
-                .buttonStyle(.plain)
             }
-        }
-        .padding(.horizontal, 9)
-        .frame(height: 30)
-        .background(palette.inputFill, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: 8, style: .continuous)
-                .strokeBorder(palette.hairline, lineWidth: 0.5)
-        }
-        .padding(.horizontal, 12)
-        .padding(.bottom, 8)
-    }
+            .padding(.horizontal, 9).frame(height: 30)
+            .craftBoxSurface(fill: palette.inputFill, border: palette.hairline, radius: 8)
 
-    private var filterPillsBar: some View {
-        HStack(spacing: 6) {
-            ForEach(NodeListFilterMode.allCases) { mode in
-                let active = filterMode == mode
-                Button {
-                    filterMode = mode
-                } label: {
-                    Text(localeStore.ui(mode == .all ? "connect.filter_all" : "connect.filter_fastest"))
-                        .font(.system(size: 11.5, weight: active ? .medium : .regular))
-                        .foregroundStyle(active ? palette.chipActiveText : palette.textSecondary)
-                        .padding(.horizontal, 10)
-                        .frame(height: 24)
-                        .background(
-                            active ? palette.chipActiveFill : palette.chipInactiveFill,
-                            in: Capsule()
-                        )
+            Menu {
+                ForEach(NodeListSortMode.allCases) { mode in
+                    Button {
+                        sortMode = mode
+                    } label: {
+                        let title = localeStore.ui(mode == .defaultOrder ? "nodes.sort_default" : "nodes.sort_latency")
+                        if sortMode == mode {
+                            Label(title, systemImage: "checkmark")
+                        } else {
+                            Text(title)
+                        }
+                    }
                 }
-                .buttonStyle(.plain)
+            } label: {
+                let isLatencySort = sortMode == .fastestFirst
+                Image(systemName: "arrow.up.arrow.down")
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(isLatencySort ? palette.accent : (isSortHovered ? palette.textPrimary : palette.textSecondary))
+                    .frame(width: 28, height: 30)
+                    .craftBoxSurface(
+                        fill: isLatencySort
+                            ? palette.accent.opacity(palette.isDark ? 0.14 : 0.09)
+                            : (isSortHovered ? palette.rowHoverFill : palette.inputFill),
+                        border: isLatencySort ? palette.accent.opacity(0.35) : palette.hairline,
+                        radius: 8
+                    )
             }
-            Spacer()
+            .menuStyle(.borderlessButton)
+            .menuIndicator(.hidden)
+            .fixedSize()
+            .help(localeStore.ui("nodes.sort_help"))
+            .onHover { isSortHovered = $0 }
         }
-        .padding(.horizontal, 12)
-        .padding(.bottom, 8)
+        .padding(.horizontal, 12).padding(.bottom, 8))
     }
 
-    private var nodeGroupsScrollView: some View {
-        ScrollView(.vertical, showsIndicators: false) {
+    private var shouldShowAutoSelectRow: Bool {
+        guard !viewModel.routableUserNodes.isEmpty else { return false }
+        let query = viewModel.nodeSearchQuery.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        if query.isEmpty { return true }
+        return localeStore.ui("nodes.auto_select_title").lowercased().contains(query) || query.contains("auto")
+    }
+
+    private var nodeGroupsScrollView: AnyView {
+        AnyView(ScrollView(.vertical, showsIndicators: false) {
             let groups = displayedGroups
-            if groups.isEmpty {
+            if groups.isEmpty && !shouldShowAutoSelectRow {
                 VStack(spacing: 6) {
                     Text(localeStore.ui("nodes.empty_title"))
                         .font(.system(size: 12.5, weight: .medium))
@@ -176,6 +148,27 @@ struct NodeListSectionView: View {
                 .padding(.vertical, 36)
             } else {
                 LazyVStack(spacing: 2) {
+                    if shouldShowAutoSelectRow {
+                        let fastestNode = viewModel.autoSelectFastestNode
+                        AutoSelectNodeRow(
+                            isSelected: viewModel.isAutoSelectOutbound,
+                            isActiveConnected: viewModel.isProtectedActive && viewModel.isAutoSelectOutbound,
+                            subtitle: viewModel.autoSelectRowSubtitle(),
+                            latencyDisplay: fastestNode.map { viewModel.latencyDisplay(for: $0) } ?? .untested,
+                            palette: palette,
+                            localeStore: localeStore,
+                            onSelect: { Task { _ = await viewModel.selectAutoFastest() } },
+                            onSpeedTest: { Task { await viewModel.testLatency() } }
+                        )
+                        if !groups.isEmpty {
+                            Rectangle()
+                                .fill(palette.hairline)
+                                .frame(height: 0.5)
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 6)
+                        }
+                    }
+
                     ForEach(Array(groups.enumerated()), id: \.element.id) { index, section in
                         if index > 0 {
                             Rectangle()
@@ -187,8 +180,8 @@ struct NodeListSectionView: View {
                         }
 
                         let isCollapsed = collapsedGroups.contains(section.id)
-                        let selectedOutbound = viewModel.status?.selectedOutbound
-                        let containsActive = selectedOutbound.map { activeName in
+                        let activeNodeName = viewModel.effectiveDefaultExitNode?.name ?? viewModel.status?.selectedOutbound
+                        let containsActive = activeNodeName.map { activeName in
                             section.nodes.contains { !$0.isInfoPlaceholder && $0.name == activeName }
                         } ?? false
                         let routableNames = section.nodes.filter { !$0.isInfoPlaceholder }.map(\.name)
@@ -205,20 +198,14 @@ struct NodeListSectionView: View {
                             isCollapsed: isCollapsed,
                             containsActiveOutbound: containsActive,
                             isDropTargeted: dropTargetGroup == section.rawGroup && section.isRealSubscription,
-                            isBusy: viewModel.isTestingLatency
-                                || viewModel.isRefreshingSubscriptions
-                                || viewModel.isMutatingSubscription,
+                            isBusy: viewModel.isTestingLatency || viewModel.isRefreshingSubscriptions || viewModel.isMutatingSubscription,
                             hasRoutableNodes: !routableNames.isEmpty,
                             hasTimedOutNodes: !viewModel.timedOutUserNodes.isEmpty,
                             palette: palette,
                             localeStore: localeStore,
                             onToggle: {
                                 withAnimation(.easeInOut(duration: 0.14)) {
-                                    if isCollapsed {
-                                        collapsedGroups.remove(section.id)
-                                    } else {
-                                        collapsedGroups.insert(section.id)
-                                    }
+                                    if isCollapsed { collapsedGroups.remove(section.id) } else { collapsedGroups.insert(section.id) }
                                 }
                             },
                             onRefreshSubscription: refreshAction,
@@ -245,31 +232,26 @@ struct NodeListSectionView: View {
                         if !isCollapsed {
                             ForEach(section.nodes) { node in
                                 let nodePolicy = viewModel.overridePolicy(for: node.name)
-                                let isDefaultExit = selectedOutbound == node.name
+                                let isDefaultExit = !viewModel.isAutoSelectOutbound && viewModel.status?.selectedOutbound == node.name
                                 MasterNodeRow(
                                     node: node,
                                     isSelected: isDefaultExit || viewModel.inspectedNodeName == node.name,
                                     isDefaultExit: isDefaultExit,
-                                    isActiveConnected: viewModel.isProtectedActive && isDefaultExit,
+                                    isActiveConnected: viewModel.isProtectedActive && (activeNodeName == node.name),
                                     overridePolicy: nodePolicy,
+                                    exclusiveRuleCount: viewModel.nodePolicy(for: node.name)?.customConditionCount ?? 0,
                                     latencyDisplay: viewModel.latencyDisplay(for: node),
                                     palette: palette,
                                     localeStore: localeStore,
                                     onSelect: {
-                                        if node.isInfoPlaceholder {
-                                            viewModel.inspectedNodeName = node.name
-                                            onOpenInspectorForNode?()
-                                            return
+                                        viewModel.inspectedNodeName = node.name
+                                        onOpenInspectorForNode?()
+                                        if !node.isInfoPlaceholder {
+                                            Task { await viewModel.selectNode(node.name) }
                                         }
-                                        if nodePolicy == .ruleOnly {
-                                            onOpenInspectorForNode?()
-                                        }
-                                        Task { await viewModel.selectNode(node.name) }
                                     },
                                     onSetDefault: {
-                                        if nodePolicy == .ruleOnly {
-                                            onOpenInspectorForNode?()
-                                        }
+                                        if nodePolicy == .ruleOnly { onOpenInspectorForNode?() }
                                         Task { await viewModel.selectNode(node.name) }
                                     },
                                     onTestLatency: { Task { await viewModel.testLatency(names: [node.name]) } },
@@ -288,11 +270,11 @@ struct NodeListSectionView: View {
                 .padding(.bottom, 12)
             }
         }
-        .clipped()
+        .clipped())
     }
 
-    private var footerStatusBar: some View {
-        HStack(spacing: 6) {
+    private var footerStatusBar: AnyView {
+        AnyView(HStack(spacing: 6) {
             CraftStatusDot(
                 color: craftConnectionDotColor(
                     phase: viewModel.connectionPhase,
@@ -316,14 +298,14 @@ struct NodeListSectionView: View {
                 .foregroundStyle(palette.textTertiary)
         }
         .padding(.horizontal, 14)
-        .frame(height: 36)
+        .frame(height: 36))
     }
 
     private var displayedGroups: [NodeGroupSection] {
         let sections = viewModel.groupedUserNodes(
             defaultGroupTitle: localeStore.ui("nodes.default_group")
         )
-        guard filterMode == .fastest else { return sections }
+        guard sortMode == .fastestFirst else { return sections }
         return sections.map { section in
             let sorted = section.nodes.sorted { lhs, rhs in
                 sortRank(lhs) < sortRank(rhs)

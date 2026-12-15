@@ -3,7 +3,7 @@
 import Foundation
 
 /// Decoded facts from `sub.fetch` matching `crates/flx-daemon/src/handlers_wave10.rs`.
-public struct SubFetchResult: Codable, Equatable, Sendable {
+public struct SubFetchResult: Decodable, Equatable, Sendable {
     public let group: String
     public let importedCount: Int
     public let skippedCount: Int
@@ -38,7 +38,7 @@ public struct SubFetchResult: Codable, Equatable, Sendable {
 }
 
 /// Single node TCP latency probe result returned by `nodes.test_latency`.
-public struct NodeLatencyResult: Codable, Equatable, Sendable, Identifiable {
+public struct NodeLatencyResult: Decodable, Equatable, Sendable, Identifiable {
     public let name: String
     public let host: String
     public let port: UInt16
@@ -75,7 +75,7 @@ public struct NodeLatencyResult: Codable, Equatable, Sendable, Identifiable {
 }
 
 /// Complete response facts from `nodes.test_latency`.
-public struct NodesLatencyResponse: Codable, Equatable, Sendable {
+public struct NodesLatencyResponse: Decodable, Equatable, Sendable {
     public let stateVersion: UInt64
     public let results: [NodeLatencyResult]
     public let testedCount: Int
@@ -102,7 +102,7 @@ public struct NodesLatencyResponse: Codable, Equatable, Sendable {
 }
 
 /// Decoded facts from `nodes.remove`.
-public struct NodeRemoveResult: Codable, Equatable, Sendable {
+public struct NodeRemoveResult: Decodable, Equatable, Sendable {
     public let stateVersion: UInt64
     public let removed: Bool
     public let name: String
@@ -119,7 +119,7 @@ public struct NodeRemoveResult: Codable, Equatable, Sendable {
 }
 
 /// Decoded facts from `sysproxy.apply`.
-public struct SysProxyApplyResult: Codable, Equatable, Sendable {
+public struct SysProxyApplyResult: Decodable, Equatable, Sendable {
     public let stateVersion: UInt64
     public let sysproxyEnabled: Bool
     public let mixedListen: String?
@@ -154,7 +154,7 @@ public struct SysProxyApplyResult: Codable, Equatable, Sendable {
 }
 
 /// Real-time aggregate throughput & connection stats returned by `traffic.stats`.
-public struct TrafficStats: Codable, Equatable, Sendable {
+public struct TrafficStats: Decodable, Equatable, Sendable {
     public let stateVersion: UInt64?
     public let upBps: UInt64
     public let downBps: UInt64
@@ -198,7 +198,7 @@ public struct TrafficStats: Codable, Equatable, Sendable {
 }
 
 /// Active or recent connection entry returned by `connections.list`.
-public struct TrafficConnectionRecord: Codable, Equatable, Sendable, Identifiable {
+public struct TrafficConnectionRecord: Decodable, Equatable, Sendable, Identifiable {
     public let id: String
     public let target: String
     public let protocolName: String
@@ -245,7 +245,7 @@ public struct TrafficConnectionRecord: Codable, Equatable, Sendable, Identifiabl
 }
 
 /// Decoded facts from `connections.list`.
-public struct ConnectionsListResult: Codable, Equatable, Sendable {
+public struct ConnectionsListResult: Decodable, Equatable, Sendable {
     public let stateVersion: UInt64
     public let activeConnections: Int
     public let connections: [TrafficConnectionRecord]

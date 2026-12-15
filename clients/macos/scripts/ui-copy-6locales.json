@@ -1,0 +1,4020 @@
+{
+  "locales": [
+    "en",
+    "zh-Hans",
+    "zh-Hant",
+    "ja",
+    "de",
+    "ar"
+  ],
+  "waves": {
+    "base": [
+      "action.add",
+      "action.speed_test",
+      "action.testing",
+      "add.adding",
+      "add.cancel",
+      "add.legacy_hint",
+      "add.paste_clipboard",
+      "add.submit",
+      "add.subtitle",
+      "add.success",
+      "add.title",
+      "ai.active_leases",
+      "ai.audit_title",
+      "ai.banner",
+      "ai.emergency_takeover",
+      "ai.guard_pin",
+      "ai.guard_pin_desc",
+      "ai.guard_preempt",
+      "ai.guard_preempt_desc",
+      "ai.guard_ttl",
+      "ai.guard_ttl_desc",
+      "ai.idle_summary",
+      "ai.isolated_proxies",
+      "ai.mcp_ready",
+      "ai.mcp_status",
+      "ai.safety_subtitle",
+      "ai.safety_title",
+      "ai.takeover",
+      "ai.title",
+      "app.title",
+      "connect.connections_empty",
+      "connect.filter_all",
+      "connect.filter_fastest",
+      "connect.hide_details",
+      "connect.live_speed",
+      "connect.routing_mode",
+      "connect.rules_direct",
+      "connect.rules_global",
+      "connect.rules_pin",
+      "connect.rules_smart",
+      "connect.status_ready",
+      "connect.tab_connections",
+      "connect.tab_heal",
+      "connect.tab_rules",
+      "connect.view_details",
+      "devices.connecting",
+      "devices.empty_hint",
+      "devices.empty_title",
+      "devices.offline",
+      "devices.online",
+      "devices.pair_btn",
+      "devices.paired_section",
+      "devices.share_hint",
+      "devices.share_toggle",
+      "devices.title",
+      "help.group_test",
+      "help.master_switch",
+      "help.mode.direct",
+      "help.mode.global",
+      "help.mode.rule",
+      "help.share_egress",
+      "help.speed_test",
+      "inspector.active_conns",
+      "inspector.group",
+      "inspector.latency",
+      "inspector.node_details",
+      "inspector.protocol",
+      "inspector.server",
+      "inspector.toggle_help",
+      "menubar.open_window",
+      "menubar.quit",
+      "mesh.kind_cascade",
+      "mesh.kind_direct",
+      "mesh.kind_peer",
+      "mesh.kind_unreachable",
+      "mesh.kind_upstream",
+      "mesh.route_placeholder",
+      "mesh.route_probe_btn",
+      "mesh.route_probing",
+      "mesh.route_title",
+      "mode.direct",
+      "mode.global",
+      "mode.rule",
+      "mode.summary.direct",
+      "mode.summary.global",
+      "mode.summary.rule",
+      "nav.ai",
+      "nav.connect",
+      "nav.devices",
+      "nav.mesh",
+      "nav.nodes",
+      "nav.settings",
+      "nodes.ctx_delete",
+      "nodes.ctx_test",
+      "nodes.default_group",
+      "nodes.empty_cta",
+      "nodes.empty_hint",
+      "nodes.empty_title",
+      "nodes.menubar_empty",
+      "nodes.search_placeholder",
+      "nodes.timeout",
+      "pair.copied",
+      "pair.copy",
+      "pair.done",
+      "pair.expires_in",
+      "pair.modal_title",
+      "pair.scan_hint",
+      "prefs.language",
+      "prefs.language.follow_system",
+      "prefs.language.no_match",
+      "prefs.language.search",
+      "prefs.theme",
+      "prefs.theme.dark",
+      "prefs.theme.light",
+      "prefs.theme.system",
+      "settings.advanced",
+      "settings.ai_none",
+      "settings.ai_section",
+      "settings.audit_empty",
+      "settings.general",
+      "settings.heal_btn",
+      "settings.heal_fail",
+      "settings.heal_ok",
+      "settings.healing",
+      "settings.local_proxy",
+      "settings.network",
+      "settings.sysproxy_off",
+      "settings.sysproxy_on",
+      "settings.sysproxy_state",
+      "settings.title",
+      "status.connected",
+      "status.disconnected",
+      "status.offline",
+      "status.reconnecting",
+      "tx.banner",
+      "tx.cancel",
+      "tx.confirm"
+    ],
+    "w11": [
+      "connect.active_conns_count",
+      "connect.runtime_auto_ready",
+      "connect.runtime_paused",
+      "connections.quick_hk",
+      "connections.quick_jp",
+      "connections.quick_sg",
+      "connections.quick_us",
+      "connections.set_rule",
+      "recover.btn",
+      "recover.done_simple",
+      "recover.done_with_count",
+      "recover.hint",
+      "recover.running",
+      "recover.title",
+      "rules.add_btn",
+      "rules.app_empty",
+      "rules.app_include_children",
+      "rules.app_loading",
+      "rules.app_search",
+      "rules.delete_help",
+      "rules.drop_active",
+      "rules.drop_hint",
+      "rules.empty_hint",
+      "rules.empty_title",
+      "rules.feedback_deleted",
+      "rules.feedback_saved",
+      "rules.kind_app",
+      "rules.kind_service",
+      "rules.kind_website",
+      "rules.matched_default",
+      "rules.matched_loopback",
+      "rules.pack.china_direct",
+      "rules.pack_desc.china_direct",
+      "rules.pack_desc.claude",
+      "rules.pack_desc.gemini",
+      "rules.pack_desc.github",
+      "rules.pack_desc.netflix",
+      "rules.pack_desc.openai",
+      "rules.pack_desc.tiktok",
+      "rules.pack_desc.youtube",
+      "rules.pack_domains_count",
+      "rules.region.AU",
+      "rules.region.CA",
+      "rules.region.DE",
+      "rules.region.FR",
+      "rules.region.GB",
+      "rules.region.HK",
+      "rules.region.JP",
+      "rules.region.KR",
+      "rules.region.NL",
+      "rules.region.SG",
+      "rules.region.TW",
+      "rules.region.UK",
+      "rules.region.US",
+      "rules.save_btn",
+      "rules.saving",
+      "rules.sheet_subtitle",
+      "rules.sheet_title",
+      "rules.step1_label",
+      "rules.step2_label",
+      "rules.subtitle_app",
+      "rules.subtitle_app_children",
+      "rules.subtitle_cidr",
+      "rules.subtitle_domain",
+      "rules.subtitle_service",
+      "rules.target.auto_fastest",
+      "rules.target.auto_region",
+      "rules.target.direct",
+      "rules.target.reject",
+      "rules.target.section_auto",
+      "rules.target.section_builtin",
+      "rules.target.section_nodes",
+      "rules.test_btn",
+      "rules.test_placeholder",
+      "rules.test_verdict_fail_closed",
+      "rules.test_verdict_resolved",
+      "rules.test_verdict_simple",
+      "rules.testing",
+      "rules.website_hint",
+      "rules.website_placeholder",
+      "rules.website_preview",
+      "settings.advanced_hint"
+    ],
+    "w14": [
+      "action.refresh_subs",
+      "action.refreshing_subs",
+      "action.test_all_speed",
+      "connect.default_egress",
+      "help.mode_global.direct",
+      "help.mode_global.global",
+      "help.mode_global.rule",
+      "help.refresh_subs",
+      "home.pill_ai_active",
+      "home.pill_ai_offline",
+      "home.pill_ai_ready",
+      "home.pill_mesh",
+      "home.pill_rules",
+      "home.switch_node_help",
+      "inspector.override_active_pill",
+      "inspector.override_badge_global",
+      "inspector.override_badge_rule_only",
+      "inspector.override_follow",
+      "inspector.override_force_global",
+      "inspector.override_help_follow",
+      "inspector.override_help_force_global",
+      "inspector.override_help_rule_only",
+      "inspector.override_rule_only",
+      "inspector.override_rule_only_notice",
+      "inspector.override_title",
+      "inspector.test_node",
+      "logs.clear",
+      "logs.copied",
+      "logs.copy",
+      "logs.empty_hint",
+      "logs.empty_title",
+      "logs.filter_all",
+      "logs.filter_connection",
+      "logs.filter_rule",
+      "logs.filter_warning",
+      "logs.search_placeholder",
+      "logs.source_audit",
+      "logs.source_connection",
+      "logs.source_rule",
+      "logs.source_system",
+      "logs.title",
+      "nav.home",
+      "nav.logs",
+      "nav.rules",
+      "rules.pack.sensitive_direct",
+      "rules.pack_desc.sensitive_direct",
+      "rules.page_subtitle",
+      "rules.page_title",
+      "rules.test_app_all",
+      "rules.test_app_picker_help",
+      "subs.none_configured",
+      "subs.refresh_failed",
+      "subs.refreshed"
+    ],
+    "w15": [
+      "add.choose_qr_image",
+      "add.drop_qr_hint",
+      "add.placeholder",
+      "add.qr_camera_denied",
+      "add.qr_camera_hint",
+      "add.qr_camera_title",
+      "add.qr_camera_unavailable",
+      "add.qr_close",
+      "add.qr_detected",
+      "add.qr_not_found",
+      "add.qr_too_large",
+      "add.qr_unsupported_file",
+      "add.scan_camera",
+      "ai.actor_assistant",
+      "ai.actor_local",
+      "err.daemon_unreachable",
+      "err.internal",
+      "err.next_retry",
+      "err.next_start_daemon",
+      "err.rpc_timeout",
+      "err.sub_dns_failed",
+      "err.sub_fetch_failed",
+      "err.sub_fetch_timeout",
+      "err.sub_http_error",
+      "err.sub_ssrf_blocked",
+      "logs.detail_toggle",
+      "logs.ev_conn_route",
+      "logs.ev_heal_fail",
+      "logs.ev_heal_ok",
+      "logs.ev_human_preempt",
+      "logs.ev_latency_tested",
+      "logs.ev_manual_cleared",
+      "logs.ev_mode_set",
+      "logs.ev_node_override",
+      "logs.ev_node_removed",
+      "logs.ev_node_selected",
+      "logs.ev_node_timeout",
+      "logs.ev_nodes_imported",
+      "logs.ev_proxy_disabled",
+      "logs.ev_proxy_enabled",
+      "logs.ev_recover_manual",
+      "logs.ev_recover_network",
+      "logs.ev_recover_wake",
+      "logs.ev_rule_deleted",
+      "logs.ev_rule_saved",
+      "logs.ev_rule_tested",
+      "logs.ev_sub_fetched",
+      "logs.ev_sub_refresh_failed",
+      "logs.ev_sub_refreshed",
+      "logs.ev_sub_removed",
+      "nodes.ctx_add_node",
+      "nodes.ctx_inspect",
+      "nodes.ctx_set_default",
+      "nodes.ctx_test_group",
+      "nodes.group_actions_help",
+      "nodes.info_badge",
+      "subs.clean_short",
+      "subs.clean_timeout",
+      "subs.clear_manual",
+      "subs.clear_manual_confirm_body",
+      "subs.clear_manual_confirm_title",
+      "subs.clear_manual_menu",
+      "subs.clear_short",
+      "subs.close",
+      "subs.delete",
+      "subs.delete_confirm_body",
+      "subs.delete_confirm_title",
+      "subs.delete_menu",
+      "subs.empty",
+      "subs.expires",
+      "subs.list_section",
+      "subs.maintenance_section",
+      "subs.manage",
+      "subs.manager_title",
+      "subs.manual_cleared",
+      "subs.no_timeout_nodes",
+      "subs.node_count",
+      "subs.refresh_one",
+      "subs.removed",
+      "subs.timeout_cleaned"
+    ],
+    "w16": [
+      "devices.actions_help",
+      "devices.borrowed_toast",
+      "devices.ctx_borrow_egress",
+      "devices.ctx_probe_path",
+      "devices.ctx_refresh",
+      "devices.enter_code_btn",
+      "devices.path_degraded",
+      "devices.path_direct",
+      "devices.path_pending",
+      "devices.path_relayed",
+      "inspector.allow_only_empty",
+      "inspector.allow_only_hint",
+      "inspector.allow_only_title",
+      "inspector.direct_bypass_empty",
+      "inspector.direct_bypass_hint",
+      "inspector.direct_bypass_title",
+      "inspector.node_rules_count",
+      "inspector.node_rules_entry",
+      "inspector.node_rules_title",
+      "inspector.policy_actions_help",
+      "inspector.policy_add_btn",
+      "inspector.policy_input_app",
+      "inspector.policy_input_domain",
+      "inspector.policy_kind_app",
+      "inspector.policy_kind_target",
+      "inspector.policy_remove",
+      "inspector.policy_saved",
+      "logs.ev_node_policy_saved",
+      "logs.ev_rules_reordered",
+      "logs.ev_sub_auto_refresh_failed",
+      "logs.ev_sub_auto_refreshed",
+      "nodes.auto_select_badge",
+      "nodes.auto_select_display",
+      "nodes.auto_select_sub_current",
+      "nodes.auto_select_sub_empty",
+      "nodes.auto_select_title",
+      "nodes.ctx_node_rules",
+      "nodes.ctx_test_auto",
+      "nodes.exclusive_badge",
+      "nodes.sort_default",
+      "nodes.sort_help",
+      "nodes.sort_latency",
+      "pair.advanced_relay",
+      "pair.clipboard_empty",
+      "pair.copy_short",
+      "pair.join_btn",
+      "pair.join_hint",
+      "pair.join_placeholder",
+      "pair.join_relay_info",
+      "pair.join_verified",
+      "pair.joining",
+      "pair.link_label",
+      "pair.mode_join",
+      "pair.mode_share",
+      "pair.paste_clipboard",
+      "pair.regenerate",
+      "pair.short_code_label",
+      "rules.api_hint",
+      "rules.api_host_label",
+      "rules.api_path_label",
+      "rules.api_placeholder",
+      "rules.api_port_label",
+      "rules.combo_app_label",
+      "rules.combo_app_placeholder",
+      "rules.combo_preview",
+      "rules.combo_target_label",
+      "rules.combo_target_placeholder",
+      "rules.ctx_delete",
+      "rules.ctx_edit",
+      "rules.ctx_move_down",
+      "rules.ctx_move_up",
+      "rules.drag_hint",
+      "rules.feedback_reordered",
+      "rules.kind_api_endpoint",
+      "rules.kind_process_target",
+      "rules.layer.anti_self_lockout",
+      "rules.layer.global_default",
+      "rules.layer.node_policy",
+      "rules.layer.user_rule",
+      "rules.matched_node_allow",
+      "rules.matched_node_bypass",
+      "rules.matched_node_force",
+      "rules.row_actions_help",
+      "rules.sheet_edit_title",
+      "rules.subtitle_api_endpoint",
+      "rules.subtitle_process_target",
+      "settings.auto_refresh_subs",
+      "settings.auto_refresh_subs_hint",
+      "settings.launch_at_login",
+      "settings.launch_at_login_approval",
+      "settings.launch_at_login_failed",
+      "settings.launch_at_login_hint"
+    ]
+  },
+  "entries": {
+    "action.add": {
+      "en": "Add",
+      "zh-Hans": "添加",
+      "zh-Hant": "新增",
+      "ja": "追加",
+      "de": "Hinzufuegen",
+      "ar": "إضافة"
+    },
+    "action.refresh_subs": {
+      "en": "Refresh Subs",
+      "zh-Hans": "刷新订阅",
+      "zh-Hant": "重新整理訂閱",
+      "ja": "購読を更新",
+      "de": "Abos aktualisieren",
+      "ar": "تحديث الاشتراكات"
+    },
+    "action.refreshing_subs": {
+      "en": "Refreshing...",
+      "zh-Hans": "刷新中...",
+      "zh-Hant": "重新整理中...",
+      "ja": "更新中...",
+      "de": "Aktualisiere...",
+      "ar": "جارٍ التحديث..."
+    },
+    "action.speed_test": {
+      "en": "Test Speed",
+      "zh-Hans": "测速",
+      "zh-Hant": "測速",
+      "ja": "速度計測",
+      "de": "Tempo testen",
+      "ar": "فحص السرعة"
+    },
+    "action.test_all_speed": {
+      "en": "Test All",
+      "zh-Hans": "全部测速",
+      "zh-Hant": "全部測速",
+      "ja": "全ノード計測",
+      "de": "Alle testen",
+      "ar": "اختبار الكل"
+    },
+    "action.testing": {
+      "en": "Testing...",
+      "zh-Hans": "测速中...",
+      "zh-Hant": "測速中...",
+      "ja": "計測中...",
+      "de": "Teste...",
+      "ar": "جارٍ الفحص..."
+    },
+    "add.adding": {
+      "en": "Adding...",
+      "zh-Hans": "正在添加...",
+      "zh-Hant": "新增中...",
+      "ja": "追加中...",
+      "de": "Fuege hinzu...",
+      "ar": "جارٍ الإضافة..."
+    },
+    "add.cancel": {
+      "en": "Cancel",
+      "zh-Hans": "取消",
+      "zh-Hant": "取消",
+      "ja": "キャンセル",
+      "de": "Abbrechen",
+      "ar": "إلغاء"
+    },
+    "add.choose_qr_image": {
+      "en": "QR Image",
+      "zh-Hans": "选择二维码图片",
+      "zh-Hant": "選擇 QR 圖片",
+      "ja": "QR画像を選択",
+      "de": "QR-Bild",
+      "ar": "صورة QR"
+    },
+    "add.drop_qr_hint": {
+      "en": "Drop a QR image here to recognize",
+      "zh-Hans": "松开以识别二维码图片",
+      "zh-Hant": "放開以辨識 QR 圖片",
+      "ja": "QR画像をドロップして読み取り",
+      "de": "QR-Bild zum Erkennen hier ablegen",
+      "ar": "أفلت صورة QR هنا للتعرف عليها"
+    },
+    "add.legacy_hint": {
+      "en": "Legacy protocol detected; consider upgrading to VLESS, Hysteria2, or WireGuard.",
+      "zh-Hans": "包含旧版协议节点，建议优先使用 VLESS、Hysteria2 或 WireGuard。",
+      "zh-Hant": "包含舊版協定節點，建議升級為 VLESS、Hysteria2 或 WireGuard。",
+      "ja": "旧式プロトコルが含まれています。VLESS / Hysteria2 / WireGuard への移行を推奨します。",
+      "de": "Aelteres Protokoll erkannt; VLESS, Hysteria2 oder WireGuard empfohlen.",
+      "ar": "تم اكتشاف بروتوكول قديم؛ يوصى باستخدام VLESS أو Hysteria2 أو WireGuard."
+    },
+    "add.paste_clipboard": {
+      "en": "Paste from Clipboard",
+      "zh-Hans": "从剪贴板粘贴",
+      "zh-Hant": "從剪貼簿貼上",
+      "ja": "クリップボードから貼り付け",
+      "de": "Aus Zwischenablage einfuegen",
+      "ar": "لصق من الحافظة"
+    },
+    "add.placeholder": {
+      "en": "Paste a subscription URL, node link, or config...",
+      "zh-Hans": "粘贴订阅链接、节点链接或配置内容…",
+      "zh-Hant": "貼上訂閱連結、節點連結或設定內容…",
+      "ja": "サブスクリプションURL、ノードリンク、または設定を貼り付け…",
+      "de": "Abo-Link, Knoten-Link oder Konfiguration einfuegen...",
+      "ar": "الصق رابط اشتراك أو رابط عقدة أو محتوى إعداد…"
+    },
+    "add.qr_camera_denied": {
+      "en": "Camera permission is off. Enable camera access in System Settings or choose a QR image.",
+      "zh-Hans": "未获得摄像头权限，请在系统设置中开启或改用选择二维码图片。",
+      "zh-Hant": "未取得鏡頭權限，請在系統設定中開啟或改選 QR 圖片。",
+      "ja": "カメラ権限がありません。システム設定で許可するかQR画像を選択してください。",
+      "de": "Kamerazugriff verweigert. In den Systemeinstellungen erlauben oder ein QR-Bild waehlen.",
+      "ar": "إذن الكاميرا غير مفعّل. فعّله من إعدادات النظام أو اختر صورة QR."
+    },
+    "add.qr_camera_hint": {
+      "en": "Point your camera at a subscription or node QR code",
+      "zh-Hans": "将订阅或节点二维码对准摄像头",
+      "zh-Hant": "將訂閱或節點 QR 碼對準鏡頭",
+      "ja": "サブスクリプションやノードのQRコードをカメラに向けてください",
+      "de": "Kamera auf einen Abo- oder Knoten-QR-Code richten",
+      "ar": "وجّه الكاميرا نحو رمز QR للاشتراك أو العقدة"
+    },
+    "add.qr_camera_title": {
+      "en": "Scan QR Code",
+      "zh-Hans": "扫描二维码",
+      "zh-Hant": "掃描 QR 碼",
+      "ja": "QRコードをスキャン",
+      "de": "QR-Code scannen",
+      "ar": "مسح رمز QR"
+    },
+    "add.qr_camera_unavailable": {
+      "en": "No camera detected. Choose or drop a QR image instead.",
+      "zh-Hans": "未检测到可用摄像头，请改用选择或拖入二维码图片。",
+      "zh-Hant": "未偵測到可用鏡頭，請改用選擇或拖入 QR 圖片。",
+      "ja": "カメラが見つかりません。QR画像を選択またはドロップしてください。",
+      "de": "Keine Kamera gefunden. Bitte ein QR-Bild auswaehlen oder hineinziehen.",
+      "ar": "لم يتم العثور على كاميرا. اختر صورة QR أو اسحبها هنا."
+    },
+    "add.qr_close": {
+      "en": "Close",
+      "zh-Hans": "关闭",
+      "zh-Hant": "關閉",
+      "ja": "閉じる",
+      "de": "Schliessen",
+      "ar": "إغلاق"
+    },
+    "add.qr_detected": {
+      "en": "QR code recognized",
+      "zh-Hans": "已识别二维码内容",
+      "zh-Hant": "已辨識 QR 內容",
+      "ja": "QRコードを読み取りました",
+      "de": "QR-Code erkannt",
+      "ar": "تم التعرف على رمز QR"
+    },
+    "add.qr_not_found": {
+      "en": "No valid QR code found in the image",
+      "zh-Hans": "未在图片中识别到有效二维码",
+      "zh-Hant": "未在圖片中辨識到有效 QR 碼",
+      "ja": "画像内に有効なQRコードが見つかりませんでした",
+      "de": "Kein gueltiger QR-Code im Bild gefunden",
+      "ar": "لم يتم العثور على رمز QR صالح في الصورة"
+    },
+    "add.qr_too_large": {
+      "en": "Image is too large (max 16 MB or 4096×4096 px)",
+      "zh-Hans": "图片过大（上限 16 MB 或 4096×4096 像素）",
+      "zh-Hant": "圖片過大（上限 16 MB 或 4096×4096 像素）",
+      "ja": "画像サイズが大きすぎます（上限 16 MB / 4096×4096 px）",
+      "de": "Bild zu gross (max. 16 MB oder 4096×4096 px)",
+      "ar": "حجم الصورة كبير جدًا (الحد الأقصى 16 ميجابايت أو 4096×4096 بكسل)"
+    },
+    "add.qr_unsupported_file": {
+      "en": "Please select or drop a supported image file (PNG, JPG, HEIC, WebP)",
+      "zh-Hans": "请拖入或选择常见图片格式（PNG、JPG、HEIC、WebP）",
+      "zh-Hant": "請拖入或選擇常見圖片格式（PNG、JPG、HEIC、WebP）",
+      "ja": "対応する画像形式（PNG / JPG / HEIC / WebP）を選択してください",
+      "de": "Bitte eine unterstuetzte Bilddatei waehlen (PNG, JPG, HEIC, WebP)",
+      "ar": "يرجى اختيار أو إفلات ملف صورة مدعوم (PNG أو JPG أو HEIC أو WebP)"
+    },
+    "add.scan_camera": {
+      "en": "Scan QR",
+      "zh-Hans": "摄像头扫码",
+      "zh-Hant": "鏡頭掃碼",
+      "ja": "カメラでスキャン",
+      "de": "QR scannen",
+      "ar": "مسح بالكاميرا"
+    },
+    "add.submit": {
+      "en": "Add",
+      "zh-Hans": "添加",
+      "zh-Hant": "新增",
+      "ja": "追加",
+      "de": "Hinzufuegen",
+      "ar": "إضافة"
+    },
+    "add.subtitle": {
+      "en": "Paste a subscription URL, node link, or config.",
+      "zh-Hans": "粘贴订阅链接、节点链接或配置内容",
+      "zh-Hant": "貼上訂閱連結、節點連結或設定內容",
+      "ja": "サブスクリプションURL、ノードリンク、または設定を貼り付け",
+      "de": "Abo-Link, Knoten-Link oder Konfiguration einfuegen.",
+      "ar": "الصق رابط اشتراك أو رابط عقدة أو محتوى إعداد."
+    },
+    "add.success": {
+      "en": "Added {count} node(s)",
+      "zh-Hans": "已添加 {count} 个节点",
+      "zh-Hant": "已新增 {count} 個節點",
+      "ja": "{count} 件のノードを追加しました",
+      "de": "{count} Knoten hinzugefuegt",
+      "ar": "تمت إضافة {count} عقدة"
+    },
+    "add.title": {
+      "en": "Add Subscription or Node",
+      "zh-Hans": "添加订阅或节点",
+      "zh-Hant": "新增訂閱或節點",
+      "ja": "サブスクリプション・ノードを追加",
+      "de": "Abo oder Knoten hinzufuegen",
+      "ar": "إضافة اشتراك أو عقدة"
+    },
+    "ai.active_leases": {
+      "en": "Active Leases",
+      "zh-Hans": "临时租约",
+      "zh-Hant": "臨時租約",
+      "ja": "一時リース",
+      "de": "Aktive Leases",
+      "ar": "الإيجارات النشطة"
+    },
+    "ai.actor_assistant": {
+      "en": "AI Assistant",
+      "zh-Hans": "AI 助手",
+      "zh-Hant": "AI 助手",
+      "ja": "AI アシスタント",
+      "de": "KI-Assistent",
+      "ar": "مساعد الذكاء الاصطناعي"
+    },
+    "ai.actor_local": {
+      "en": "This Mac",
+      "zh-Hans": "本机操作",
+      "zh-Hant": "本機操作",
+      "ja": "この Mac",
+      "de": "Dieser Mac",
+      "ar": "هذا الجهاز"
+    },
+    "ai.audit_title": {
+      "en": "Recent Activity",
+      "zh-Hans": "最近操作记录",
+      "zh-Hant": "最近操作紀錄",
+      "ja": "最近の操作履歴",
+      "de": "Letzte Aktivitaeten",
+      "ar": "النشاط الأخير"
+    },
+    "ai.banner": {
+      "en": "AI is using a temporary proxy",
+      "zh-Hans": "AI 正在使用临时代理",
+      "zh-Hant": "AI 正在使用臨時代理",
+      "ja": "AI が一時プロキシを使用中です",
+      "de": "KI nutzt einen temporaeren Proxy",
+      "ar": "الذكاء الاصطناعي يستخدم وكيلاً مؤقتاً"
+    },
+    "ai.emergency_takeover": {
+      "en": "Emergency Takeover All Proxies",
+      "zh-Hans": "紧急接管全部代理",
+      "zh-Hant": "緊急接管全部代理",
+      "ja": "全プロキシを緊急引き継ぎ",
+      "de": "Alle Proxys sofort uebernehmen",
+      "ar": "استلام فوري لجميع الوكلاء"
+    },
+    "ai.guard_pin": {
+      "en": "Anti-Self-Lockout Pin",
+      "zh-Hans": "防断网自锁保护",
+      "zh-Hant": "防斷網自鎖保護",
+      "ja": "自己ロックアウト防止",
+      "de": "Selbstsperr-Schutz",
+      "ar": "حماية ضد العزل الذاتي"
+    },
+    "ai.guard_pin_desc": {
+      "en": "Loopback and local control channels stay permanently direct.",
+      "zh-Hans": "本地环回与控制通道永久直连，绝不被 AI 规则阻断。",
+      "zh-Hant": "本地環回與控制通道永久直連，絕不被 AI 規則阻斷。",
+      "ja": "ローカル制御経路は常に直接接続され、AI により遮断されません。",
+      "de": "Loopback und lokale Steuerkanaele bleiben dauerhaft direkt.",
+      "ar": "قنوات التحكم المحلية تبقى مباشرة دائماً ولا يمكن للذكاء حجبها."
+    },
+    "ai.guard_preempt": {
+      "en": "Human First, Instant Takeover",
+      "zh-Hans": "人类优先，随时接管",
+      "zh-Hant": "人類優先，隨時接管",
+      "ja": "手動優先、いつでも引き継ぎ",
+      "de": "Mensch zuerst, sofortige Uebernahme",
+      "ar": "أولوية فورية للمستخدم"
+    },
+    "ai.guard_preempt_desc": {
+      "en": "Your manual actions immediately override any AI lease.",
+      "zh-Hans": "你随时可以一键接管，立即中止所有 AI 临时代理。",
+      "zh-Hant": "你隨時可以一鍵接管，立即中止所有 AI 臨時代理。",
+      "ja": "いつでもワンクリックで AI の一時プロキシを即時解除できます。",
+      "de": "Manuelle Eingriffe uebernehmen sofort alle KI-Leases.",
+      "ar": "يمكنك استعادة التحكم فوراً وإيقاف أي وكيل مؤقت."
+    },
+    "ai.guard_ttl": {
+      "en": "Ephemeral TTL Overlay",
+      "zh-Hans": "临时租约自动过期",
+      "zh-Hant": "臨時租約自動過期",
+      "ja": "一時オーバーレイ自動失効",
+      "de": "Temporaeres TTL-Overlay",
+      "ar": "طبقة مؤقتة تلقائية الانتهاء"
+    },
+    "ai.guard_ttl_desc": {
+      "en": "AI proxy leases expire automatically without altering your profile.",
+      "zh-Hans": "AI 代理策略仅存于临时覆盖层，绝不改写你的永久配置。",
+      "zh-Hant": "AI 代理策略僅存於臨時覆蓋層，絕不改寫你的永久設定。",
+      "ja": "AI の一時ルールは期限後に自動失効し、恒久設定を書き換えません。",
+      "de": "KI-Regeln laufen automatisch ab und aendern kein Dauerprofil.",
+      "ar": "تنتهي قواعد الذكاء الاصطناعي تلقائياً دون تعديل ملفك الدائم."
+    },
+    "ai.idle_summary": {
+      "en": "No AI is using your network; ready for safe collaboration.",
+      "zh-Hans": "当前无 AI 占用网络，随时可安全协作",
+      "zh-Hant": "目前無 AI 佔用網路，隨時可安全協作",
+      "ja": "現在ネットワークを使用中の AI はありません。安全に連携できます。",
+      "de": "Derzeit nutzt keine KI Ihr Netzwerk; bereit fuer sichere Zusammenarbeit.",
+      "ar": "لا يستخدم أي ذكاء اصطناعي شبكتك حاليًا؛ جاهز للتعاون الآمن."
+    },
+    "ai.isolated_proxies": {
+      "en": "Isolated Exits",
+      "zh-Hans": "隔离出口",
+      "zh-Hant": "隔離出口",
+      "ja": "分離プロキシ",
+      "de": "Isolierte Exits",
+      "ar": "المخارج المعزولة"
+    },
+    "ai.mcp_ready": {
+      "en": "Ready",
+      "zh-Hans": "就绪",
+      "zh-Hant": "就緒",
+      "ja": "準備完了",
+      "de": "Bereit",
+      "ar": "جاهز"
+    },
+    "ai.mcp_status": {
+      "en": "AI Channel",
+      "zh-Hans": "AI 协作通道",
+      "zh-Hant": "AI 協作通道",
+      "ja": "AI 連携チャネル",
+      "de": "KI-Kanal",
+      "ar": "قناة تعاون الذكاء الاصطناعي"
+    },
+    "ai.safety_subtitle": {
+      "en": "Control how AI agents cooperate with your local network.",
+      "zh-Hans": "控制 AI 与本机网络的协作方式及安全红线。",
+      "zh-Hant": "控制 AI 與本機網路的協作方式及安全紅線。",
+      "ja": "AI とこの Mac のネットワーク安全境界を管理します。",
+      "de": "Steuere, wie KI-Agenten mit deinem lokalen Netzwerk interagieren.",
+      "ar": "تحكّم في كيفية تعاون الذكاء الاصطناعي مع شبكتك المحلية."
+    },
+    "ai.safety_title": {
+      "en": "Collaboration & Safety",
+      "zh-Hans": "协作与安全",
+      "zh-Hant": "協作與安全",
+      "ja": "協調と安全",
+      "de": "Zusammenarbeit & Sicherheit",
+      "ar": "التعاون والأمان"
+    },
+    "ai.takeover": {
+      "en": "Take Over",
+      "zh-Hans": "一键接管",
+      "zh-Hant": "一鍵接管",
+      "ja": "引き継ぐ",
+      "de": "Uebernehmen",
+      "ar": "استلام التحكم"
+    },
+    "ai.title": {
+      "en": "AI Co-Governance",
+      "zh-Hans": "AI 协作",
+      "zh-Hant": "AI 協作",
+      "ja": "AI 協調制御",
+      "de": "KI-Steuerung",
+      "ar": "تعاون الذكاء الاصطناعي"
+    },
+    "app.title": {
+      "en": "flx",
+      "zh-Hans": "flx",
+      "zh-Hant": "flx",
+      "ja": "flx",
+      "de": "flx",
+      "ar": "flx"
+    },
+    "connect.active_conns_count": {
+      "en": "{count} active connections",
+      "zh-Hans": "{count} 条活跃连接",
+      "zh-Hant": "{count} 條活躍連線",
+      "ja": "アクティブ接続 {count} 件",
+      "de": "{count} aktive Verbindungen",
+      "ar": "{count} اتصال نشط"
+    },
+    "connect.connections_empty": {
+      "en": "No active connections",
+      "zh-Hans": "当前暂无活跃连接",
+      "zh-Hant": "目前尚無活躍連線",
+      "ja": "アクティブな接続はありません",
+      "de": "Keine aktiven Verbindungen",
+      "ar": "لا توجد اتصالات نشطة حالياً"
+    },
+    "connect.default_egress": {
+      "en": "Default Exit: {node}",
+      "zh-Hans": "默认出口：{node}",
+      "zh-Hant": "預設出口：{node}",
+      "ja": "既定出口: {node}",
+      "de": "Standardausgang: {node}",
+      "ar": "المخرج الافتراضي: {node}"
+    },
+    "connect.filter_all": {
+      "en": "All",
+      "zh-Hans": "全部",
+      "zh-Hant": "全部",
+      "ja": "すべて",
+      "de": "Alle",
+      "ar": "الكل"
+    },
+    "connect.filter_fastest": {
+      "en": "Fastest",
+      "zh-Hans": "速度优先",
+      "zh-Hant": "速度優先",
+      "ja": "低遅延順",
+      "de": "Schnellste",
+      "ar": "الأسرع"
+    },
+    "connect.hide_details": {
+      "en": "Hide",
+      "zh-Hans": "收起",
+      "zh-Hant": "收起",
+      "ja": "閉じる",
+      "de": "Ausblenden",
+      "ar": "إخفاء"
+    },
+    "connect.live_speed": {
+      "en": "Live Speed",
+      "zh-Hans": "实时速率",
+      "zh-Hant": "即時速率",
+      "ja": "リアルタイム速度",
+      "de": "Live-Tempo",
+      "ar": "السرعة المباشرة"
+    },
+    "connect.routing_mode": {
+      "en": "Routing Mode",
+      "zh-Hans": "路由模式",
+      "zh-Hant": "路由模式",
+      "ja": "ルーティング",
+      "de": "Routing-Modus",
+      "ar": "وضع التوجيه"
+    },
+    "connect.rules_direct": {
+      "en": "All traffic connects directly without proxy forwarding.",
+      "zh-Hans": "全部流量直接连接，不经代理节点转发",
+      "zh-Hant": "全部流量直接連線，不經代理轉發",
+      "ja": "プロキシを使わず、すべての通信を直接接続します",
+      "de": "Gesamter Verkehr verbindet sich direkt ohne Proxy.",
+      "ar": "توجيه جميع الاتصالات مباشرة دون استخدام وكيل."
+    },
+    "connect.rules_global": {
+      "en": "All traffic routes through the currently selected node.",
+      "zh-Hans": "全部网络请求均经当前选中节点转发",
+      "zh-Hant": "全部網路請求均經目前節點轉發",
+      "ja": "すべての通信を選択中ノード経由で転送します",
+      "de": "Gesamter Verkehr wird ueber den ausgewaehlten Knoten geleitet.",
+      "ar": "توجيه جميع الاتصالات عبر العقدة المحددة حالياً."
+    },
+    "connect.rules_pin": {
+      "en": "Loopback and local control channels always stay direct to prevent self-lockout.",
+      "zh-Hans": "本机环回与控制通道始终保持直连保护，防止断网锁死",
+      "zh-Hant": "本機環回與控制通道始終保持直連保護",
+      "ja": "ループバックとローカル制御経路はロックアウト防止のため常に直接接続されます",
+      "de": "Loopback und lokale Steuerkanaele bleiben zum Selbstschutz immer direkt.",
+      "ar": "تبقى قنوات التحكم المحلية والحلقة الراجعة مباشرة دائماً لمنع الانقطاع."
+    },
+    "connect.rules_smart": {
+      "en": "Domestic traffic connects directly; international traffic routes through the active node.",
+      "zh-Hans": "国内网站自动直连，海外访问经当前选中节点加速",
+      "zh-Hant": "本地直連，跨境流量自動經目前節點加速",
+      "ja": "国内通信は直接接続し、海外通信は選択中ノード経由で高速化します",
+      "de": "Lokaler Verkehr direkt; globale Ziele automatisch ueber den aktiven Knoten.",
+      "ar": "توجيه تلقائي: الاتصال المحلي مباشر والوجهات الدولية عبر العقدة النشطة."
+    },
+    "connect.runtime_auto_ready": {
+      "en": "Full-traffic smart takeover · Ready",
+      "zh-Hans": "全流量自动接管 · 已就绪",
+      "zh-Hant": "全流量自動接管 · 已就緒",
+      "ja": "全通信自動制御 · 準備完了",
+      "de": "Automatische Verkehrssteuerung · Bereit",
+      "ar": "التحكم الذكي الكامل · جاهز"
+    },
+    "connect.runtime_paused": {
+      "en": "Takeover paused · Direct browsing",
+      "zh-Hans": "已暂停接管 · 直连上网",
+      "zh-Hant": "已暫停接管 · 直連上網",
+      "ja": "制御一時停止 · 直接接続",
+      "de": "Steuerung pausiert · Direkt",
+      "ar": "التحكم متوقف · اتصال مباشر"
+    },
+    "connect.status_ready": {
+      "en": "Ready",
+      "zh-Hans": "已就绪",
+      "zh-Hant": "已就緒",
+      "ja": "準備完了",
+      "de": "Bereit",
+      "ar": "جاهز"
+    },
+    "connect.tab_connections": {
+      "en": "Connections",
+      "zh-Hans": "实时连接",
+      "zh-Hant": "即時連線",
+      "ja": "接続一覧",
+      "de": "Verbindungen",
+      "ar": "الاتصالات"
+    },
+    "connect.tab_heal": {
+      "en": "Repair",
+      "zh-Hans": "网络修复",
+      "zh-Hant": "網路修復",
+      "ja": "ネットワーク修復",
+      "de": "Reparatur",
+      "ar": "إصلاح الشبكة"
+    },
+    "connect.tab_rules": {
+      "en": "Rules",
+      "zh-Hans": "分流规则",
+      "zh-Hant": "分流規則",
+      "ja": "ルール",
+      "de": "Regeln",
+      "ar": "القواعد"
+    },
+    "connect.view_details": {
+      "en": "View Details",
+      "zh-Hans": "查看详情",
+      "zh-Hant": "查看詳情",
+      "ja": "詳細を表示",
+      "de": "Details",
+      "ar": "عرض التفاصيل"
+    },
+    "connections.quick_hk": {
+      "en": "Fastest Hong Kong",
+      "zh-Hans": "走香港最快",
+      "zh-Hant": "走香港最快",
+      "ja": "香港最速",
+      "de": "Schnellstes Hongkong",
+      "ar": "الأسرع هونغ كونغ"
+    },
+    "connections.quick_jp": {
+      "en": "Fastest Japan",
+      "zh-Hans": "走日本最快",
+      "zh-Hant": "走日本最快",
+      "ja": "日本最速",
+      "de": "Schnellstes Japan",
+      "ar": "الأسرع اليابان"
+    },
+    "connections.quick_sg": {
+      "en": "Fastest Singapore",
+      "zh-Hans": "走新加坡最快",
+      "zh-Hant": "走新加坡最快",
+      "ja": "シンガポール最速",
+      "de": "Schnellstes Singapur",
+      "ar": "الأسرع سنغافورة"
+    },
+    "connections.quick_us": {
+      "en": "Fastest US",
+      "zh-Hans": "走美国最快",
+      "zh-Hant": "走美國最快",
+      "ja": "アメリカ最速",
+      "de": "Schnellste USA",
+      "ar": "الأسرع أمريكا"
+    },
+    "connections.set_rule": {
+      "en": "Set Rule",
+      "zh-Hans": "设规则",
+      "zh-Hant": "設規則",
+      "ja": "ルール設定",
+      "de": "Regel",
+      "ar": "تعيين قاعدة"
+    },
+    "devices.actions_help": {
+      "en": "Device actions",
+      "zh-Hans": "设备操作",
+      "zh-Hant": "裝置操作",
+      "ja": "端末の操作",
+      "de": "Geräteaktionen",
+      "ar": "إجراءات الجهاز"
+    },
+    "devices.borrowed_toast": {
+      "en": "Prioritized path via {device}",
+      "zh-Hans": "已优先经「{device}」借道转发",
+      "zh-Hant": "已優先經「{device}」借道轉發",
+      "ja": "「{device}」経由の経路を優先設定しました",
+      "de": "Pfad über {device} priorisiert",
+      "ar": "تمت أولوية التوجيه عبر {device}"
+    },
+    "devices.connecting": {
+      "en": "Connecting",
+      "zh-Hans": "连接中",
+      "zh-Hant": "連線中",
+      "ja": "接続中",
+      "de": "Verbinde",
+      "ar": "جارٍ الاتصال"
+    },
+    "devices.ctx_borrow_egress": {
+      "en": "Route via This Device",
+      "zh-Hans": "经此设备借道",
+      "zh-Hant": "經此裝置借道",
+      "ja": "この端末経由で接続",
+      "de": "Über dieses Gerät leiten",
+      "ar": "التوجيه عبر هذا الجهاز"
+    },
+    "devices.ctx_probe_path": {
+      "en": "Test Speed & Path",
+      "zh-Hans": "测速与路径检测",
+      "zh-Hant": "測速與路徑偵測",
+      "ja": "速度と経路をテスト",
+      "de": "Geschwindigkeit testen",
+      "ar": "اختبار السرعة والمسار"
+    },
+    "devices.ctx_refresh": {
+      "en": "Refresh Status",
+      "zh-Hans": "刷新设备状态",
+      "zh-Hant": "重新整理裝置狀態",
+      "ja": "状態を更新",
+      "de": "Status aktualisieren",
+      "ar": "تحديث الحالة"
+    },
+    "devices.empty_hint": {
+      "en": "Pair your phone, computer, or router. As long as one device is online, all of them stay connected.",
+      "zh-Hans": "配对你的手机、电脑或路由器后，只要有一台能连外网，所有设备自动畅通",
+      "zh-Hant": "配對你的手機、電腦或路由器後，只要有一台能連外網，所有裝置自動暢通",
+      "ja": "スマホや PC をペアリングすると、1 台が外網に繋がれば全デバイスが繋がります。",
+      "de": "Kopple Handy, Computer oder Router: solange ein Geraet online ist, bleiben alle verbunden.",
+      "ar": "بعد اقتران هاتفك أو حاسوبك أو الراوتر، يكفي اتصال جهاز واحد ليبقى الجميع متصلاً."
+    },
+    "devices.empty_title": {
+      "en": "No Paired Devices",
+      "zh-Hans": "暂无已配对设备",
+      "zh-Hant": "尚無已配對裝置",
+      "ja": "ペアリング済みデバイスなし",
+      "de": "Keine gekoppelten Geraete",
+      "ar": "لا توجد أجهزة مقترنة"
+    },
+    "devices.enter_code_btn": {
+      "en": "Enter Code",
+      "zh-Hans": "输入配对码",
+      "zh-Hant": "輸入配對碼",
+      "ja": "コード入力",
+      "de": "Code eingeben",
+      "ar": "إدخال رمز"
+    },
+    "devices.offline": {
+      "en": "Offline",
+      "zh-Hans": "离线",
+      "zh-Hant": "離線",
+      "ja": "オフライン",
+      "de": "Offline",
+      "ar": "غير متصل"
+    },
+    "devices.online": {
+      "en": "Online",
+      "zh-Hans": "在线",
+      "zh-Hant": "線上",
+      "ja": "オンライン",
+      "de": "Online",
+      "ar": "متصل"
+    },
+    "devices.pair_btn": {
+      "en": "Pair New Device",
+      "zh-Hans": "配对新设备",
+      "zh-Hant": "配對新裝置",
+      "ja": "新しいデバイスをペアリング",
+      "de": "Neues Geraet koppeln",
+      "ar": "اقتران جهاز جديد"
+    },
+    "devices.paired_section": {
+      "en": "Paired Devices",
+      "zh-Hans": "已配对设备",
+      "zh-Hant": "已配對裝置",
+      "ja": "ペアリング済みデバイス",
+      "de": "Gekoppelte Geraete",
+      "ar": "الأجهزة المقترنة"
+    },
+    "devices.path_degraded": {
+      "en": "Degraded",
+      "zh-Hans": "链路波动",
+      "zh-Hant": "連線波動",
+      "ja": "不安定",
+      "de": "Eingeschränkt",
+      "ar": "متذبذب"
+    },
+    "devices.path_direct": {
+      "en": "Direct Path",
+      "zh-Hans": "直连通道",
+      "zh-Hant": "直連通道",
+      "ja": "直接接続",
+      "de": "Direktpfad",
+      "ar": "مسار مباشر"
+    },
+    "devices.path_pending": {
+      "en": "Verifying",
+      "zh-Hans": "待验证",
+      "zh-Hant": "待驗證",
+      "ja": "確認中",
+      "de": "Wird geprüft",
+      "ar": "قيد التحقق"
+    },
+    "devices.path_relayed": {
+      "en": "Encrypted Relay",
+      "zh-Hans": "加密中继",
+      "zh-Hant": "加密中繼",
+      "ja": "暗号化リレー",
+      "de": "Verschlüsseltes Relay",
+      "ar": "مرحل مشفر"
+    },
+    "devices.share_hint": {
+      "en": "When another paired device loses internet, it can seamlessly use this connection.",
+      "zh-Hans": "其他已配对设备无法直接联网时，将自动借用本机网络。",
+      "zh-Hant": "其他已配對裝置無法直接上網時，會自動使用本機連線。",
+      "ja": "他のペア済みデバイスがオフラインの時、この接続を自動で共有します。",
+      "de": "Bei Verbindungsverlust nutzen gekoppelte Geraete automatisch diesen Mac.",
+      "ar": "عند انقطاع الإنترنت عن جهاز مقترن، يستخدم اتصال هذا الجهاز تلقائياً."
+    },
+    "devices.share_toggle": {
+      "en": "Allow other devices to browse through this Mac",
+      "zh-Hans": "允许其他设备通过本机上网",
+      "zh-Hant": "允許其他裝置透過本機上網",
+      "ja": "他のデバイスがこの Mac 経由で接続することを許可",
+      "de": "Andere Geraete ueber diesen Mac verbinden lassen",
+      "ar": "السماح للأجهزة الأخرى بالاتصال عبر هذا الجهاز"
+    },
+    "devices.title": {
+      "en": "My Devices",
+      "zh-Hans": "我的设备",
+      "zh-Hant": "我的裝置",
+      "ja": "マイデバイス",
+      "de": "Meine Geraete",
+      "ar": "أجهزتي"
+    },
+    "err.daemon_unreachable": {
+      "en": "Local flx service is currently unreachable.",
+      "zh-Hans": "本机 flx 服务暂不可达，请稍候重试。",
+      "zh-Hant": "本機 flx 服務暫時無法連線，請稍後重試。",
+      "ja": "ローカルの flx サービスに接続できません。",
+      "de": "Der lokale flx-Dienst ist derzeit nicht erreichbar.",
+      "ar": "خدمة flx المحلية غير متاحة حاليًا."
+    },
+    "err.internal": {
+      "en": "Request failed due to an unexpected local error. Please retry.",
+      "zh-Hans": "请求处理失败，请检查日志或稍后重试。",
+      "zh-Hant": "請求處理失敗，請檢查日誌或稍後重試。",
+      "ja": "処理中にエラーが発生しました。再試行してください。",
+      "de": "Die Anfrage ist fehlgeschlagen. Bitte erneut versuchen.",
+      "ar": "فشل تنفيذ الطلب. يرجى المحاولة مرة أخرى."
+    },
+    "err.next_retry": {
+      "en": "Check your network connection and retry.",
+      "zh-Hans": "请检查网络连接后重试。",
+      "zh-Hant": "請檢查網路連線後重試。",
+      "ja": "ネットワーク接続を確認して再試行してください。",
+      "de": "Netzwerkverbindung pruefen und erneut versuchen.",
+      "ar": "تحقق من اتصال الشبكة ثم أعد المحاولة."
+    },
+    "err.next_start_daemon": {
+      "en": "Wait for the local service to reconnect and try again.",
+      "zh-Hans": "请等待本机服务自动恢复后重试。",
+      "zh-Hant": "請等待本機服務自動恢復後重試。",
+      "ja": "ローカルサービスの復帰を待って再試行してください。",
+      "de": "Warten Sie auf die Wiederverbindung des lokalen Dienstes.",
+      "ar": "يرجى انتظار عودة الخدمة المحلية ثم المحاولة مجددًا."
+    },
+    "err.rpc_timeout": {
+      "en": "Request timed out while waiting for a response. Please check your network and retry.",
+      "zh-Hans": "请求响应超时，请检查网络连接后重试。",
+      "zh-Hant": "請求回應逾時，請檢查網路連線後重試。",
+      "ja": "応答がタイムアウトしました。ネットワークを確認して再試行してください。",
+      "de": "Zeitueberschreitung beim Warten auf Antwort. Bitte Netzwerk pruefen.",
+      "ar": "انتهت مهلة الاستجابة. يرجى التحقق من الشبكة والمحاولة مجددًا."
+    },
+    "err.sub_dns_failed": {
+      "en": "Unable to resolve subscription host {host}; check your network or try again later.",
+      "zh-Hans": "无法解析订阅域名 {host}，请检查网络连接或稍后重试。",
+      "zh-Hant": "無法解析訂閱網域 {host}，請檢查網路連線或稍後重試。",
+      "ja": "購読ホスト {host} の名前解決に失敗しました。ネットワークを確認してください。",
+      "de": "Host {host} konnte nicht aufgeloest werden. Bitte Netzwerk pruefen.",
+      "ar": "تعذر تحليل نطاق الاشتراك {host}؛ تحقق من الشبكة وحاول لاحقًا."
+    },
+    "err.sub_fetch_failed": {
+      "en": "Failed to fetch subscription from {host}; check network connectivity and URL.",
+      "zh-Hans": "从 {host} 拉取订阅失败，请检查网络连接或订阅链接。",
+      "zh-Hant": "從 {host} 拉取訂閱失敗，請檢查網路連線或訂閱連結。",
+      "ja": "{host} からの購読取得に失敗しました。URLと接続を確認してください。",
+      "de": "Abo von {host} konnte nicht geladen werden. URL und Netzwerk pruefen.",
+      "ar": "تعذر جلب الاشتراك من {host}؛ تحقق من الشبكة والرابط."
+    },
+    "err.sub_fetch_timeout": {
+      "en": "Timed out while fetching subscription from {host}; retry shortly.",
+      "zh-Hans": "拉取订阅 {host} 超时，请稍后重试。",
+      "zh-Hant": "拉取訂閱 {host} 逾時，請稍後重試。",
+      "ja": "{host} からの購読取得がタイムアウトしました。",
+      "de": "Zeitueberschreitung beim Laden des Abos von {host}.",
+      "ar": "انتهت مهلة جلب الاشتراك من {host}؛ حاول مجددًا بعد قليل."
+    },
+    "err.sub_http_error": {
+      "en": "Subscription server {host} returned HTTP {status}.",
+      "zh-Hans": "订阅服务器 {host} 返回了 HTTP {status} 错误。",
+      "zh-Hant": "訂閱伺服器 {host} 回傳 HTTP {status} 錯誤。",
+      "ja": "購読サーバー {host} が HTTP {status} を返しました。",
+      "de": "Abo-Server {host} antwortete mit HTTP {status}.",
+      "ar": "أعاد خادم الاشتراك {host} خطأ HTTP {status}."
+    },
+    "err.sub_ssrf_blocked": {
+      "en": "Blocked subscription host {host} because it resolves to a private or reserved address.",
+      "zh-Hans": "出于安全防护已拦截订阅地址 {host}（解析为非公网或受限地址）。",
+      "zh-Hant": "基於安全防護已攔截訂閱位址 {host}（解析為非公網或受限位址）。",
+      "ja": "安全保護により購読ホスト {host} をブロックしました（非公開または予約アドレス）。",
+      "de": "Abo-Host {host} blockiert (private oder reservierte Adresse).",
+      "ar": "تم حظر مضيف الاشتراك {host} لأنه يشير إلى عنوان خاص أو محجوز."
+    },
+    "help.group_test": {
+      "en": "Test latency for all nodes in this group.",
+      "zh-Hans": "测试该分组所有节点的延迟",
+      "zh-Hant": "測試該分組所有節點的延遲",
+      "ja": "このグループ内すべてのノードの遅延を計測します",
+      "de": "Misst die Latenz aller Knoten in dieser Gruppe.",
+      "ar": "يقيس زمن الاستجابة لجميع العقد في هذه المجموعة."
+    },
+    "help.master_switch": {
+      "en": "Turn full-app acceleration on or off; restores your network automatically when off.",
+      "zh-Hans": "一键开启或关闭全应用加速，关闭后自动还原网络",
+      "zh-Hant": "一鍵開啟或關閉全應用加速，關閉後自動還原網路",
+      "ja": "全アプリ高速化をワンクリックで切り替え、オフ時にネットワークを自動復元します",
+      "de": "Schaltet die Beschleunigung fuer alle Apps ein oder aus und stellt beim Ausschalten alles automatisch wieder her.",
+      "ar": "تشغيل أو إيقاف تسريع جميع التطبيقات بنقرة واحدة مع استعادة الشبكة تلقائياً عند الإيقاف."
+    },
+    "help.mode.direct": {
+      "en": "Pauses proxy forwarding so all traffic connects directly.",
+      "zh-Hans": "暂停代理，全部流量直接通过本机网络访问",
+      "zh-Hant": "暫停代理，全部流量直接透過本機網路連線",
+      "ja": "プロキシを一時停止し、すべての通信を直接接続します",
+      "de": "Pausiert den Proxy fuer direkte Verbindungen.",
+      "ar": "يوقف الوكيل مؤقتاً لتتصل جميع الطلبات مباشرة."
+    },
+    "help.mode.global": {
+      "en": "Routes all network traffic through the currently selected node.",
+      "zh-Hans": "所有网络流量全部经过当前选中的节点",
+      "zh-Hant": "所有網路流量全部經由目前選中的節點轉發",
+      "ja": "すべての通信を選択中のノード経由で転送します",
+      "de": "Leitet den gesamten Netzwerkverkehr ueber den gewaehlten Knoten.",
+      "ar": "يوجه جميع حركة الشبكة عبر العقدة المحددة."
+    },
+    "help.mode.rule": {
+      "en": "Automatically routes domestic traffic direct and restricted destinations via proxy.",
+      "zh-Hans": "按分流规则自动判断：常见直连流量直接访问，海外或受限目标自动走代理",
+      "zh-Hant": "依分流規則自動判斷：本地直連，跨境或受限目標走代理",
+      "ja": "ルールに従い国内通信は直接、制限対象や海外通信はプロキシ経由にします",
+      "de": "Leitet lokalen Verkehr direkt und globale Ziele ueber den Proxy.",
+      "ar": "يوجه حركة المرور تلقائياً حسب القواعد بين الاتصال المباشر والوكيل."
+    },
+    "help.mode_global.direct": {
+      "en": "Applies globally and persists when switching nodes. Pauses proxy forwarding so all traffic connects directly.",
+      "zh-Hans": "全局生效，切换节点不丢失。暂停代理转发，全部流量直接通过本机网络访问",
+      "zh-Hant": "全域生效，切換節點不遺失。暫停代理轉發，全部流量直接透過本機網路連線",
+      "ja": "グローバルに適用され、ノード切替でも保持されます。プロキシ転送を一時停止し、すべての通信を直接接続します。",
+      "de": "Gilt global und bleibt beim Knotenwechsel erhalten. Pausiert den Proxy fuer direkte Verbindungen.",
+      "ar": "يسري على مستوى النظام ولا يضيع عند تبديل العقد. يوقف الوكيل مؤقتاً لتتصل جميع الطلبات مباشرة."
+    },
+    "help.mode_global.global": {
+      "en": "Applies globally and persists when switching nodes. Routes all network traffic through the active default exit.",
+      "zh-Hans": "全局生效，切换节点不丢失。所有网络流量全部经过当前默认出口节点",
+      "zh-Hant": "全域生效，切換節點不遺失。所有網路流量全部經過目前預設出口節點",
+      "ja": "グローバルに適用され、ノード切替でも保持されます。すべての通信を現在の既定出口ノード経由で転送します。",
+      "de": "Gilt global und bleibt beim Knotenwechsel erhalten. Leitet den gesamten Verkehr ueber den Standardausgang.",
+      "ar": "يسري على مستوى النظام ولا يضيع عند تبديل العقد. يمرّر كامل حركة الشبكة عبر المخرج الافتراضي."
+    },
+    "help.mode_global.rule": {
+      "en": "Applies globally and persists when switching nodes. Routes domestic traffic direct and restricted destinations via proxy.",
+      "zh-Hans": "全局生效，切换节点不丢失。按分流规则自动判断：常见直连流量直接访问，受限目标自动走代理",
+      "zh-Hant": "全域生效，切換節點不遺失。依分流規則自動判斷：常見直連流量直接連線，受限目標自動走代理",
+      "ja": "グローバルに適用され、ノード切替でも保持されます。国内通信は直接接続し、制限対象はプロキシ経由で接続します。",
+      "de": "Gilt global und bleibt beim Knotenwechsel erhalten. Lokaler Verkehr geht direkt, eingeschraenkte Ziele ueber Proxy.",
+      "ar": "يسري على مستوى النظام ولا يضيع عند تبديل العقد. يوجّه الاتصال المحلي مباشرة والمواقع المقيدة عبر الوكيل."
+    },
+    "help.refresh_subs": {
+      "en": "Refresh all saved subscriptions while keeping your routing rules intact.",
+      "zh-Hans": "重新拉取已保存的订阅列表，且完整保留你的自定义分流规则",
+      "zh-Hant": "重新拉取已儲存的訂閱列表，並完整保留你的自訂分流規則",
+      "ja": "保存済みの購読を再取得します。カスタム振り分けルールは保持されます。",
+      "de": "Aktualisiert gespeicherte Abonnements und behaelt alle eigenen Routing-Regeln bei.",
+      "ar": "إعادة جلب الاشتراكات المحفوظة مع الحفاظ الكامل على قواعد التوجيه الخاصة بك."
+    },
+    "help.share_egress": {
+      "en": "Allows paired devices to borrow this Mac's connection when they cannot reach the internet.",
+      "zh-Hans": "开启后，已配对的手机/电脑无法直连外网时将自动借用本机网络",
+      "zh-Hant": "開啟後，已配對的手機/電腦無法直連外網時將自動借用本機網路",
+      "ja": "他のペア済みデバイスが外網に届かない時、この Mac の回線を共有します",
+      "de": "Erlaubt gekoppelten Geraeten, diese Internetverbindung mitzunutzen.",
+      "ar": "يسمح للأجهزة المقترنة باستخدام اتصال هذا الجهاز عند تعذر وصولها للإنترنت."
+    },
+    "help.speed_test": {
+      "en": "Concurrently measures connection latency for all nodes.",
+      "zh-Hans": "并发测试所有节点的连接延迟",
+      "zh-Hant": "併發測試所有節點的連線延遲",
+      "ja": "すべてのノードの接続遅延を並列計測します",
+      "de": "Misst die Latenz aller Knoten gleichzeitig.",
+      "ar": "يقيس زمن الاستجابة لجميع العقد بالتوازي."
+    },
+    "home.pill_ai_active": {
+      "en": "AI · {count} active",
+      "zh-Hans": "AI · {count} 活跃",
+      "zh-Hant": "AI · {count} 活躍",
+      "ja": "AI · {count} 件稼働",
+      "de": "AI · {count} aktiv",
+      "ar": "AI · {count} نشط"
+    },
+    "home.pill_ai_offline": {
+      "en": "AI · Offline",
+      "zh-Hans": "AI · 未启动",
+      "zh-Hant": "AI · 未啟動",
+      "ja": "AI · オフライン",
+      "de": "AI · Offline",
+      "ar": "AI · غير متصل"
+    },
+    "home.pill_ai_ready": {
+      "en": "AI · Ready",
+      "zh-Hans": "AI · 就绪",
+      "zh-Hant": "AI · 就緒",
+      "ja": "AI · 待機中",
+      "de": "AI · Bereit",
+      "ar": "AI · جاهز"
+    },
+    "home.pill_mesh": {
+      "en": "Mesh · {count} online",
+      "zh-Hans": "畅联 · {count} 台在线",
+      "zh-Hant": "暢聯 · {count} 台在線",
+      "ja": "メッシュ · {count} 台接続",
+      "de": "Mesh · {count} online",
+      "ar": "الشبكة · {count} متصل"
+    },
+    "home.pill_rules": {
+      "en": "Rules · {count} active",
+      "zh-Hans": "规则 · {count} 条生效",
+      "zh-Hant": "規則 · {count} 條生效",
+      "ja": "ルール · {count} 件有効",
+      "de": "Regeln · {count} aktiv",
+      "ar": "القواعد · {count} مفعّلة"
+    },
+    "home.switch_node_help": {
+      "en": "Open Nodes to switch default exit",
+      "zh-Hans": "点击前往「节点」页切换默认出口",
+      "zh-Hant": "點擊前往「節點」頁切換預設出口",
+      "ja": "ノード画面を開いて既定出口を切り替え",
+      "de": "Knoten oeffnen, um den Standardausgang zu wechseln",
+      "ar": "افتح العقد لتبديل المخرج الافتراضي"
+    },
+    "inspector.active_conns": {
+      "en": "Connections",
+      "zh-Hans": "活跃连接",
+      "zh-Hant": "活躍連線",
+      "ja": "接続数",
+      "de": "Verbindungen",
+      "ar": "الاتصالات"
+    },
+    "inspector.allow_only_empty": {
+      "en": "No allowlist entries yet",
+      "zh-Hans": "暂未添加白名单限制",
+      "zh-Hant": "尚未新增白名單限制",
+      "ja": "許可リストは未設定です",
+      "de": "Noch keine Einschränkungen",
+      "ar": "لا توجد قيود سماح بعد"
+    },
+    "inspector.allow_only_hint": {
+      "en": "Limit this node to these domains, endpoints, or apps to prevent unintended traffic.",
+      "zh-Hans": "防偷跑白名单：仅允许以下域名、接口或应用使用该节点。",
+      "zh-Hant": "防偷跑白名單：僅允許以下網域、端點或應用使用此節點。",
+      "ja": "意図しない通信を防ぐため、以下のドメイン・API・アプリのみこのノードを使用します。",
+      "de": "Beschränkt diesen Knoten auf diese Domains, Endpunkte oder Apps.",
+      "ar": "تقييد هذه العقدة بهذه النطاقات أو نقاط النهاية أو التطبيقات لمنع التسرب."
+    },
+    "inspector.allow_only_title": {
+      "en": "Allow Only on This Node",
+      "zh-Hans": "仅允许走此节点",
+      "zh-Hant": "僅允許走此節點",
+      "ja": "このノードのみ許可",
+      "de": "Nur über diesen Knoten",
+      "ar": "السماح فقط عبر هذه العقدة"
+    },
+    "inspector.direct_bypass_empty": {
+      "en": "No direct exceptions yet",
+      "zh-Hans": "暂未添加例外直连项",
+      "zh-Hant": "尚未新增例外直連項目",
+      "ja": "例外直接接続は未設定です",
+      "de": "Noch keine Direktausnahmen",
+      "ar": "لا توجد استثناءات محلية بعد"
+    },
+    "inspector.direct_bypass_hint": {
+      "en": "Connect directly for these items whenever this node is active.",
+      "zh-Hans": "切到此节点时，以下对象依然保持本机直连。",
+      "zh-Hant": "切換至此節點時，以下對象仍保持本機直連。",
+      "ja": "このノードが選択されている間も、以下の対象は直接接続します。",
+      "de": "Bei aktivem Knoten immer ohne Umweg verbinden.",
+      "ar": "الاتصال مباشرة لهذه العناصر عند تفعيل هذه العقدة."
+    },
+    "inspector.direct_bypass_title": {
+      "en": "Direct Exception on This Node",
+      "zh-Hans": "使用此节点时例外直连",
+      "zh-Hant": "使用此節點時例外直連",
+      "ja": "このノード使用時の例外直接接続",
+      "de": "Direktausnahme für diesen Knoten",
+      "ar": "استثناء محلي مع هذه العقدة"
+    },
+    "inspector.group": {
+      "en": "Group",
+      "zh-Hans": "分组",
+      "zh-Hant": "分組",
+      "ja": "グループ",
+      "de": "Gruppe",
+      "ar": "المجموعة"
+    },
+    "inspector.latency": {
+      "en": "Latency",
+      "zh-Hans": "延迟",
+      "zh-Hant": "延遲",
+      "ja": "遅延",
+      "de": "Latenz",
+      "ar": "الاستجابة"
+    },
+    "inspector.node_details": {
+      "en": "Node Details",
+      "zh-Hans": "节点明细",
+      "zh-Hant": "節點明細",
+      "ja": "ノード詳細",
+      "de": "Knotendetails",
+      "ar": "تفاصيل العقدة"
+    },
+    "inspector.node_rules_count": {
+      "en": "{count} rules",
+      "zh-Hans": "{count} 条",
+      "zh-Hant": "{count} 條",
+      "ja": "{count} 件",
+      "de": "{count} Regeln",
+      "ar": "{count} قواعد"
+    },
+    "inspector.node_rules_entry": {
+      "en": "Node Rules",
+      "zh-Hans": "节点规则",
+      "zh-Hant": "節點規則",
+      "ja": "ノードルール",
+      "de": "Knotenregeln",
+      "ar": "قواعد العقدة"
+    },
+    "inspector.node_rules_title": {
+      "en": "Node Exclusive Rules",
+      "zh-Hans": "节点专属规则",
+      "zh-Hant": "節點專屬規則",
+      "ja": "ノード専用ルール",
+      "de": "Knoten-Exklusivregeln",
+      "ar": "قواعد العقدة الحصرية"
+    },
+    "inspector.override_active_pill": {
+      "en": "Node Override: Global",
+      "zh-Hans": "节点覆盖：全局",
+      "zh-Hant": "節點覆寫：全域",
+      "ja": "ノード上書き: グローバル",
+      "de": "Knoten-Modus: Global",
+      "ar": "تخصيص العقدة: شامل"
+    },
+    "inspector.override_badge_global": {
+      "en": "Global",
+      "zh-Hans": "强制全局",
+      "zh-Hant": "強制全域",
+      "ja": "強制グローバル",
+      "de": "Global",
+      "ar": "شامل"
+    },
+    "inspector.override_badge_rule_only": {
+      "en": "Rules Only",
+      "zh-Hans": "规则专用",
+      "zh-Hant": "規則專用",
+      "ja": "ルール専用",
+      "de": "Nur Regeln",
+      "ar": "للقواعد فقط"
+    },
+    "inspector.override_follow": {
+      "en": "Follow Global",
+      "zh-Hans": "跟随全局",
+      "zh-Hant": "跟隨全域",
+      "ja": "グローバルに従う",
+      "de": "Global folgen",
+      "ar": "اتباع الإعداد العام"
+    },
+    "inspector.override_force_global": {
+      "en": "Force Global When Selected",
+      "zh-Hans": "选中时强制全局模式",
+      "zh-Hant": "選取時強制全域模式",
+      "ja": "選択時にグローバル強制",
+      "de": "Bei Auswahl Global erzwingen",
+      "ar": "فرض الوضع الشامل عند الاختيار"
+    },
+    "inspector.override_help_follow": {
+      "en": "Uses the global routing mode (Rule / Global / Direct) whenever this node is selected.",
+      "zh-Hans": "默认行为：选中此节点时沿用顶部的全局路由模式（规则 / 全局 / 直连）。",
+      "zh-Hant": "預設行為：選取此節點時沿用頂部的全域路由模式（規則 / 全域 / 直連）。",
+      "ja": "このノード選択時は上部のグローバルモード（ルール / グローバル / 直接接続）をそのまま使用します。",
+      "de": "Verwendet den globalen Routing-Modus (Regel / Global / Direkt), wenn dieser Knoten gewaehlt ist.",
+      "ar": "يستخدم وضع التوجيه العام (القواعد / الشامل / المباشر) عند اختيار هذه العقدة."
+    },
+    "inspector.override_help_force_global": {
+      "en": "Temporarily switches to Global mode when this node is selected, and restores your global mode when switching away.",
+      "zh-Hans": "选中此节点时自动临时切换为全局模式；切回其他节点时自动恢复全局模式设置。",
+      "zh-Hant": "選取此節點時自動暫時切換為全域模式；切回其他節點時自動恢復全域設定。",
+      "ja": "このノードを選択した間のみ一時的にグローバルモードへ切替え、別ノードに戻すと元のモードへ復元します。",
+      "de": "Wechselt bei Auswahl dieses Knotens voruebergehend in den Global-Modus und stellt beim Wechsel zurueck.",
+      "ar": "يتحول مؤقتاً للوضع الشامل عند اختيار هذه العقدة، ويعود تلقائياً للوضع العام عند التبديل لغيرها."
+    },
+    "inspector.override_help_rule_only": {
+      "en": "Prevents selecting this node as the default exit; reserved exclusively for targets assigned in Rules.",
+      "zh-Hans": "保护此节点不被误选为默认出口，仅供「规则」页指定的网站或应用分流使用。",
+      "zh-Hant": "保護此節點不被誤選為預設出口，僅供「規則」頁指定的網站或應用程式分流使用。",
+      "ja": "日常の既定出口として誤選択されないよう保護し、「ルール」画面で指定した通信専用にします。",
+      "de": "Schuetzt davor, als Standardausgang gewaehlt zu werden; nur fuer Ziele in den Regeln nutzbar.",
+      "ar": "يمنع اختيار هذه العقدة كمخرج افتراضي وتبقى مخصّصة فقط للقواعد المحددة."
+    },
+    "inspector.override_rule_only": {
+      "en": "Rules Exit Only",
+      "zh-Hans": "仅作规则指定出口",
+      "zh-Hant": "僅作規則指定出口",
+      "ja": "ルール指定専用",
+      "de": "Nur fuer Regeln",
+      "ar": "مخصّص للقواعد فقط"
+    },
+    "inspector.override_rule_only_notice": {
+      "en": "{node} is reserved for Rules only; default exit unchanged.",
+      "zh-Hans": "{node} 已设为仅作规则指定出口，未更改当前默认出口",
+      "zh-Hant": "{node} 已設為僅作規則指定出口，未變更目前預設出口",
+      "ja": "{node} はルール指定専用のため、既定出口は変更されませんでした。",
+      "de": "{node} ist nur fuer Regeln reserviert; Standardausgang unveraendert.",
+      "ar": "{node} مخصّص للقواعد فقط؛ لم يتغير المخرج الافتراضي."
+    },
+    "inspector.override_title": {
+      "en": "Node Override",
+      "zh-Hans": "节点专属覆盖",
+      "zh-Hant": "節點專屬覆寫",
+      "ja": "ノード固有の上書き",
+      "de": "Knoten-Ueberschreibung",
+      "ar": "تخصيص العقدة"
+    },
+    "inspector.policy_actions_help": {
+      "en": "Item actions",
+      "zh-Hans": "更多操作",
+      "zh-Hant": "更多操作",
+      "ja": "操作",
+      "de": "Aktionen",
+      "ar": "إجراءات"
+    },
+    "inspector.policy_add_btn": {
+      "en": "Add",
+      "zh-Hans": "添加",
+      "zh-Hant": "新增",
+      "ja": "追加",
+      "de": "Hinzufügen",
+      "ar": "إضافة"
+    },
+    "inspector.policy_input_app": {
+      "en": "App name...",
+      "zh-Hans": "输入应用名称...",
+      "zh-Hant": "輸入應用名稱...",
+      "ja": "アプリ名...",
+      "de": "App-Name...",
+      "ar": "اسم التطبيق..."
+    },
+    "inspector.policy_input_domain": {
+      "en": "Domain or API endpoint...",
+      "zh-Hans": "输入域名或 API 端点...",
+      "zh-Hant": "輸入網域或 API 端點...",
+      "ja": "ドメインまたは API エンドポイント...",
+      "de": "Domain oder API-Endpunkt...",
+      "ar": "أدخل نطاقاً أو نقطة API..."
+    },
+    "inspector.policy_kind_app": {
+      "en": "App",
+      "zh-Hans": "应用",
+      "zh-Hant": "應用",
+      "ja": "アプリ",
+      "de": "App",
+      "ar": "تطبيق"
+    },
+    "inspector.policy_kind_target": {
+      "en": "Site / API",
+      "zh-Hans": "域名 / API",
+      "zh-Hant": "網域 / API",
+      "ja": "サイト / API",
+      "de": "Website / API",
+      "ar": "نطاق / API"
+    },
+    "inspector.policy_remove": {
+      "en": "Remove",
+      "zh-Hans": "移除",
+      "zh-Hant": "移除",
+      "ja": "削除",
+      "de": "Entfernen",
+      "ar": "إزالة"
+    },
+    "inspector.policy_saved": {
+      "en": "Updated exclusive rules for {node}",
+      "zh-Hans": "已保存「{node}」的节点专属规则",
+      "zh-Hant": "已儲存「{node}」的節點專屬規則",
+      "ja": "「{node}」の専用ルールを保存しました",
+      "de": "Exklusivregeln für {node} gespeichert",
+      "ar": "تم حفظ قواعد العقدة الحصرية لـ {node}"
+    },
+    "inspector.protocol": {
+      "en": "Protocol",
+      "zh-Hans": "协议",
+      "zh-Hant": "協定",
+      "ja": "プロトコル",
+      "de": "Protokoll",
+      "ar": "البروتوكول"
+    },
+    "inspector.server": {
+      "en": "Server",
+      "zh-Hans": "服务器",
+      "zh-Hant": "伺服器",
+      "ja": "サーバー",
+      "de": "Server",
+      "ar": "الخادم"
+    },
+    "inspector.test_node": {
+      "en": "Test Node",
+      "zh-Hans": "单独测速",
+      "zh-Hant": "單獨測速",
+      "ja": "単体計測",
+      "de": "Knoten testen",
+      "ar": "اختبار العقدة"
+    },
+    "inspector.toggle_help": {
+      "en": "Toggle right detail inspector",
+      "zh-Hans": "展开或收起右侧明细抽屉",
+      "zh-Hant": "展開或收起右側明細抽屜",
+      "ja": "右側の詳細パネルを表示または非表示",
+      "de": "Rechte Detailleiste umschalten",
+      "ar": "إظهار أو إخفاء لوحة التفاصيل الجانبية"
+    },
+    "logs.clear": {
+      "en": "Clear",
+      "zh-Hans": "清空",
+      "zh-Hant": "清空",
+      "ja": "クリア",
+      "de": "Leeren",
+      "ar": "مسح"
+    },
+    "logs.copied": {
+      "en": "Copied",
+      "zh-Hans": "已复制",
+      "zh-Hant": "已複製",
+      "ja": "コピー済み",
+      "de": "Kopiert",
+      "ar": "تم النسخ"
+    },
+    "logs.copy": {
+      "en": "Copy",
+      "zh-Hans": "复制",
+      "zh-Hant": "複製",
+      "ja": "コピー",
+      "de": "Kopieren",
+      "ar": "نسخ"
+    },
+    "logs.detail_toggle": {
+      "en": "Details",
+      "zh-Hans": "详情",
+      "zh-Hant": "詳情",
+      "ja": "詳細",
+      "de": "Details",
+      "ar": "التفاصيل"
+    },
+    "logs.empty_hint": {
+      "en": "Connections, latency tests, rule updates, recovery events, and audit records appear here.",
+      "zh-Hans": "连接记录、节点测速、规则变更、网络热恢复与审计事件将脱敏汇总于此。",
+      "zh-Hant": "連線紀錄、節點測速、規則變更、網路熱恢復與稽核事件將去敏彙整於此。",
+      "ja": "接続履歴・速度計測・ルール変更・即時回復・監査イベントが秘匿処理されて表示されます。",
+      "de": "Verbindungen, Latenztests, Regelaenderungen, Wiederherstellungen und Audit-Ereignisse erscheinen hier.",
+      "ar": "تظهر هنا الاتصالات واختبارات السرعة وتغييرات القواعد والاستعادة وسجلات التدقيق بعد إخفاء الأسرار."
+    },
+    "logs.empty_title": {
+      "en": "No Runtime Logs",
+      "zh-Hans": "暂无运行日志",
+      "zh-Hant": "尚無執行日誌",
+      "ja": "実行ログはありません",
+      "de": "Keine Laufzeitprotokolle",
+      "ar": "لا توجد سجلات تشغيل"
+    },
+    "logs.ev_conn_route": {
+      "en": "{target} via {outbound}",
+      "zh-Hans": "{target} 经由 {outbound}",
+      "zh-Hant": "{target} 經由 {outbound}",
+      "ja": "{target}（経由：{outbound}）",
+      "de": "{target} ueber {outbound}",
+      "ar": "{target} عبر {outbound}"
+    },
+    "logs.ev_heal_fail": {
+      "en": "Connection self-check did not reach target",
+      "zh-Hans": "链路自愈检测未通过，请切换节点后重试",
+      "zh-Hant": "連線自癒檢測未通過，請切換節點後重試",
+      "ja": "接続修復の確認が完了しませんでした",
+      "de": "Verbindungspruefung nicht abgeschlossen",
+      "ar": "تعذر إكمال التحقق من استعادة الاتصال"
+    },
+    "logs.ev_heal_ok": {
+      "en": "Connection self-check passed ({ms} ms)",
+      "zh-Hans": "链路自愈检测通过（{ms} ms）",
+      "zh-Hant": "連線自癒檢測通過（{ms} ms）",
+      "ja": "接続修復を確認しました（{ms} ms）",
+      "de": "Verbindungspruefung erfolgreich ({ms} ms)",
+      "ar": "نجح فحص واستعادة الاتصال ({ms} مللي ثانية)"
+    },
+    "logs.ev_human_preempt": {
+      "en": "Reclaimed control from all temporary AI sessions",
+      "zh-Hans": "已立即接管并释放全部 AI 临时代理",
+      "zh-Hant": "已立即接管並釋放全部 AI 臨時代理",
+      "ja": "すべての AI 一時セッションを即時解除しました",
+      "de": "Alle temporaeren KI-Sitzungen sofort uebernommen",
+      "ar": "تم استعادة التحكم وإيقاف جميع جلسات الذكاء الاصطناعي المؤقتة"
+    },
+    "logs.ev_latency_tested": {
+      "en": "Speed test finished: {ok}/{total} nodes reachable",
+      "zh-Hans": "测速完成：{ok}/{total} 个节点可用",
+      "zh-Hant": "測速完成：{ok}/{total} 個節點可用",
+      "ja": "速度測定完了：{ok}/{total} ノード接続可能",
+      "de": "Speedtest fertig: {ok}/{total} Knoten erreichbar",
+      "ar": "اكتمل اختبار السرعة: {ok}/{total} عقدة متاحة"
+    },
+    "logs.ev_manual_cleared": {
+      "en": "Cleared {count} manual node(s)",
+      "zh-Hans": "已清空 {count} 个手动导入节点",
+      "zh-Hant": "已清空 {count} 個手動匯入節點",
+      "ja": "{count} 件の手動インポートノードを削除しました",
+      "de": "{count} manuelle Knoten geloescht",
+      "ar": "تم مسح {count} عقدة مستوردة يدويًا"
+    },
+    "logs.ev_mode_set": {
+      "en": "Switched routing mode to {mode}",
+      "zh-Hans": "分流模式已切换为 {mode}",
+      "zh-Hant": "分流模式已切換為 {mode}",
+      "ja": "ルーティングモードを {mode} に変更しました",
+      "de": "Routing-Modus auf {mode} umgestellt",
+      "ar": "تم تغيير وضع التوجيه إلى {mode}"
+    },
+    "logs.ev_node_override": {
+      "en": "Updated routing policy for {node}: {policy}",
+      "zh-Hans": "已更新节点 {node} 的分流策略：{policy}",
+      "zh-Hant": "已更新節點 {node} 的分流策略：{policy}",
+      "ja": "ノード {node} のポリシーを更新：{policy}",
+      "de": "Richtlinie fuer {node} aktualisiert: {policy}",
+      "ar": "تم تحديث سياسة العقدة {node}: {policy}"
+    },
+    "logs.ev_node_policy_saved": {
+      "en": "Updated exclusive rules for {node}",
+      "zh-Hans": "已更新节点「{node}」的专属规则",
+      "zh-Hant": "已更新節點「{node}」的專屬規則",
+      "ja": "ノード「{node}」の専用ルールを更新しました",
+      "de": "Exklusivregeln für {node} aktualisiert",
+      "ar": "تم تحديث القواعد الحصرية للعقدة {node}"
+    },
+    "logs.ev_node_removed": {
+      "en": "Removed node {node}",
+      "zh-Hans": "已删除节点 {node}",
+      "zh-Hant": "已刪除節點 {node}",
+      "ja": "ノード {node} を削除しました",
+      "de": "Knoten {node} entfernt",
+      "ar": "تمت إزالة العقدة {node}"
+    },
+    "logs.ev_node_selected": {
+      "en": "Switched default exit to {node}",
+      "zh-Hans": "默认出口已切换至 {node}",
+      "zh-Hant": "預設出口已切換至 {node}",
+      "ja": "デフォルト出口を {node} に切り替えました",
+      "de": "Standard-Ausgang auf {node} umgestellt",
+      "ar": "تم تبديل المخرج الافتراضي إلى {node}"
+    },
+    "logs.ev_node_timeout": {
+      "en": "Speed test timed out for {node}",
+      "zh-Hans": "节点 {node} 测速超时",
+      "zh-Hant": "節點 {node} 測速逾時",
+      "ja": "ノード {node} の速度測定がタイムアウト",
+      "de": "Zeitueberschreitung bei Knoten {node}",
+      "ar": "انتهت مهلة اختبار سرعة العقدة {node}"
+    },
+    "logs.ev_nodes_imported": {
+      "en": "Imported {count} node(s)",
+      "zh-Hans": "已导入 {count} 个节点",
+      "zh-Hant": "已匯入 {count} 個節點",
+      "ja": "{count} 件のノードをインポートしました",
+      "de": "{count} Knoten importiert",
+      "ar": "تم استيراد {count} عقدة"
+    },
+    "logs.ev_proxy_disabled": {
+      "en": "Network protection paused",
+      "zh-Hans": "已暂停网络保护",
+      "zh-Hant": "已暫停網路保護",
+      "ja": "ネットワーク保護を一時停止しました",
+      "de": "Netzwerkschutz pausiert",
+      "ar": "تم إيقاف حماية الشبكة مؤقتًا"
+    },
+    "logs.ev_proxy_enabled": {
+      "en": "Network protection turned on",
+      "zh-Hans": "已开启网络保护",
+      "zh-Hant": "已開啟網路保護",
+      "ja": "ネットワーク保護をオンにしました",
+      "de": "Netzwerkschutz aktiviert",
+      "ar": "تم تفعيل حماية الشبكة"
+    },
+    "logs.ev_recover_manual": {
+      "en": "Manual refresh",
+      "zh-Hans": "手动刷新",
+      "zh-Hant": "手動重新整理",
+      "ja": "手動更新",
+      "de": "Manuelle Aktualisierung",
+      "ar": "تحديث يدوي"
+    },
+    "logs.ev_recover_network": {
+      "en": "Auto-recovered after network switch",
+      "zh-Hans": "网络切换自动恢复",
+      "zh-Hant": "網路切換自動恢復",
+      "ja": "ネットワーク切替による自動復旧",
+      "de": "Automatisch nach Netzwerkwechsel",
+      "ar": "استعادة تلقائية عند تغيّر الشبكة"
+    },
+    "logs.ev_recover_wake": {
+      "en": "Auto-recovered after wake",
+      "zh-Hans": "休眠唤醒自动恢复",
+      "zh-Hant": "休眠喚醒自動恢復",
+      "ja": "スリープ復帰による自動復旧",
+      "de": "Automatisch nach Ruhezustand",
+      "ar": "استعادة تلقائية بعد الاستيقاظ"
+    },
+    "logs.ev_rule_deleted": {
+      "en": "Deleted a routing rule",
+      "zh-Hans": "已删除一条分流规则",
+      "zh-Hant": "已刪除一條分流規則",
+      "ja": "ルールを 1 件削除しました",
+      "de": "Routing-Regel geloescht",
+      "ar": "تم حذف قاعدة توجيه"
+    },
+    "logs.ev_rule_saved": {
+      "en": "Saved routing rule -> {target}",
+      "zh-Hans": "已保存分流规则 → {target}",
+      "zh-Hant": "已儲存分流規則 → {target}",
+      "ja": "ルールを保存しました → {target}",
+      "de": "Regel gespeichert -> {target}",
+      "ar": "تم حفظ قاعدة التوجيه ← {target}"
+    },
+    "logs.ev_rule_tested": {
+      "en": "Rule check: {host} -> {target}",
+      "zh-Hans": "规则测试：{host} → {target}",
+      "zh-Hant": "規則測試：{host} → {target}",
+      "ja": "ルール検証：{host} → {target}",
+      "de": "Regeltest: {host} -> {target}",
+      "ar": "اختبار القاعدة: {host} ← {target}"
+    },
+    "logs.ev_rules_reordered": {
+      "en": "Updated routing rule priority",
+      "zh-Hans": "已调整分流规则优先级顺序",
+      "zh-Hant": "已調整分流規則優先順序",
+      "ja": "ルールの優先順を更新しました",
+      "de": "Priorität der Routing-Regeln aktualisiert",
+      "ar": "تم تحديث ترتيب أولوية قواعد التوجيه"
+    },
+    "logs.ev_sub_auto_refresh_failed": {
+      "en": "Background update failed for {group}: {error}",
+      "zh-Hans": "后台自动更新订阅「{group}」失败：{error}",
+      "zh-Hant": "背景自動更新訂閱「{group}」失敗：{error}",
+      "ja": "購読「{group}」の自動更新に失敗：{error}",
+      "de": "Hintergrund-Update für {group} fehlgeschlagen: {error}",
+      "ar": "فشل التحديث التلقائي للاشتراك {group}: {error}"
+    },
+    "logs.ev_sub_auto_refreshed": {
+      "en": "Auto-updated subscription {group} ({count} nodes)",
+      "zh-Hans": "已在后台自动更新订阅「{group}」（{count} 个节点）",
+      "zh-Hant": "已於背景自動更新訂閱「{group}」（{count} 個節點）",
+      "ja": "購読「{group}」を自動更新しました（{count} ノード）",
+      "de": "Abo {group} automatisch aktualisiert ({count} Knoten)",
+      "ar": "تم تحديث الاشتراك {group} تلقائياً ({count} عقد)"
+    },
+    "logs.ev_sub_fetched": {
+      "en": "Added subscription {group} ({count} nodes)",
+      "zh-Hans": "已导入订阅 {group}（共 {count} 个节点）",
+      "zh-Hant": "已匯入訂閱 {group}（共 {count} 個節點）",
+      "ja": "購読 {group} を追加しました（{count} ノード）",
+      "de": "Abonnement {group} importiert ({count} Knoten)",
+      "ar": "تم استيراد الاشتراك {group} ({count} عقدة)"
+    },
+    "logs.ev_sub_refresh_failed": {
+      "en": "Failed to update subscription {group}: {error}",
+      "zh-Hans": "订阅 {group} 刷新失败：{error}",
+      "zh-Hant": "訂閱 {group} 更新失敗：{error}",
+      "ja": "購読 {group} の更新に失敗：{error}",
+      "de": "Abo {group} fehlgeschlagen: {error}",
+      "ar": "فشل تحديث الاشتراك {group}: {error}"
+    },
+    "logs.ev_sub_refreshed": {
+      "en": "Updated subscription {group} ({count} nodes)",
+      "zh-Hans": "已刷新订阅 {group}（同步 {count} 个节点）",
+      "zh-Hant": "已更新訂閱 {group}（同步 {count} 個節點）",
+      "ja": "購読 {group} を更新しました（{count} ノード）",
+      "de": "Abonnement {group} aktualisiert ({count} Knoten)",
+      "ar": "تم تحديث الاشتراك {group} ({count} عقدة)"
+    },
+    "logs.ev_sub_removed": {
+      "en": "Deleted subscription {group} ({count} nodes removed)",
+      "zh-Hans": "已删除订阅 {group}（清理 {count} 个节点）",
+      "zh-Hant": "已刪除訂閱 {group}（清理 {count} 個節點）",
+      "ja": "購読 {group} を削除しました（{count} 件削除）",
+      "de": "Abonnement {group} geloescht ({count} Knoten)",
+      "ar": "تم حذف الاشتراك {group} (إزالة {count} عقدة)"
+    },
+    "logs.filter_all": {
+      "en": "All",
+      "zh-Hans": "全部",
+      "zh-Hant": "全部",
+      "ja": "すべて",
+      "de": "Alle",
+      "ar": "الكل"
+    },
+    "logs.filter_connection": {
+      "en": "Connections",
+      "zh-Hans": "连接",
+      "zh-Hant": "連線",
+      "ja": "接続",
+      "de": "Verbindungen",
+      "ar": "الاتصالات"
+    },
+    "logs.filter_rule": {
+      "en": "Rules",
+      "zh-Hans": "规则",
+      "zh-Hant": "規則",
+      "ja": "ルール",
+      "de": "Regeln",
+      "ar": "القواعد"
+    },
+    "logs.filter_warning": {
+      "en": "Warnings",
+      "zh-Hans": "警告",
+      "zh-Hant": "警告",
+      "ja": "警告",
+      "de": "Warnungen",
+      "ar": "التحذيرات"
+    },
+    "logs.search_placeholder": {
+      "en": "Filter logs...",
+      "zh-Hans": "搜索日志...",
+      "zh-Hant": "搜尋日誌...",
+      "ja": "ログを検索...",
+      "de": "Protokolle filtern...",
+      "ar": "تصفية السجلات..."
+    },
+    "logs.source_audit": {
+      "en": "AUDIT",
+      "zh-Hans": "审计",
+      "zh-Hant": "稽核",
+      "ja": "監査",
+      "de": "AUDIT",
+      "ar": "تدقيق"
+    },
+    "logs.source_connection": {
+      "en": "CONN",
+      "zh-Hans": "连接",
+      "zh-Hant": "連線",
+      "ja": "接続",
+      "de": "VERB",
+      "ar": "اتصال"
+    },
+    "logs.source_rule": {
+      "en": "RULE",
+      "zh-Hans": "规则",
+      "zh-Hant": "規則",
+      "ja": "ルール",
+      "de": "REGEL",
+      "ar": "قاعدة"
+    },
+    "logs.source_system": {
+      "en": "SYS",
+      "zh-Hans": "系统",
+      "zh-Hant": "系統",
+      "ja": "システム",
+      "de": "SYS",
+      "ar": "نظام"
+    },
+    "logs.title": {
+      "en": "Logs",
+      "zh-Hans": "日志",
+      "zh-Hant": "日誌",
+      "ja": "ログ",
+      "de": "Protokolle",
+      "ar": "السجلات"
+    },
+    "menubar.open_window": {
+      "en": "Open Window",
+      "zh-Hans": "打开主窗口",
+      "zh-Hant": "開啟主視窗",
+      "ja": "ウィンドウを開く",
+      "de": "Fenster oeffnen",
+      "ar": "فتح النافذة"
+    },
+    "menubar.quit": {
+      "en": "Quit",
+      "zh-Hans": "退出",
+      "zh-Hant": "結束",
+      "ja": "終了",
+      "de": "Beenden",
+      "ar": "إنهاء"
+    },
+    "mesh.kind_cascade": {
+      "en": "Multi-Hop Relay",
+      "zh-Hans": "多跳级联畅联",
+      "zh-Hant": "多跳級聯暢聯",
+      "ja": "マルチホップ中継",
+      "de": "Mehrstufiges Relay",
+      "ar": "ترحيل متعدد القفزات"
+    },
+    "mesh.kind_direct": {
+      "en": "Direct Connection",
+      "zh-Hans": "本机直连",
+      "zh-Hant": "本機直連",
+      "ja": "直接接続",
+      "de": "Direktverbindung",
+      "ar": "اتصال مباشر"
+    },
+    "mesh.kind_peer": {
+      "en": "Via Paired Device",
+      "zh-Hans": "经配对设备借道",
+      "zh-Hant": "經配對裝置借道",
+      "ja": "ペア済みデバイス経由",
+      "de": "Ueber gekoppeltes Geraet",
+      "ar": "عبر جهاز مقترن"
+    },
+    "mesh.kind_unreachable": {
+      "en": "Unreachable",
+      "zh-Hans": "当前不可达",
+      "zh-Hant": "目前不可達",
+      "ja": "到達不可",
+      "de": "Nicht erreichbar",
+      "ar": "غير قابل للوصول"
+    },
+    "mesh.kind_upstream": {
+      "en": "Via Proxy Node",
+      "zh-Hans": "经加速节点",
+      "zh-Hant": "經加速節點",
+      "ja": "プロキシノード経由",
+      "de": "Ueber Proxy-Knoten",
+      "ar": "عبر عقدة وكيل"
+    },
+    "mesh.route_placeholder": {
+      "en": "Target host, e.g. example.com:443",
+      "zh-Hans": "输入目标地址，如 example.com:443",
+      "zh-Hant": "輸入目標位址，例如 example.com:443",
+      "ja": "接続先を入力（例: example.com:443）",
+      "de": "Zieladresse, z.B. example.com:443",
+      "ar": "أدخل الوجهة مثل example.com:443"
+    },
+    "mesh.route_probe_btn": {
+      "en": "Test Path",
+      "zh-Hans": "测探路径",
+      "zh-Hant": "測探路徑",
+      "ja": "経路テスト",
+      "de": "Pfad pruefen",
+      "ar": "فحص المسار"
+    },
+    "mesh.route_probing": {
+      "en": "Testing...",
+      "zh-Hans": "测探中...",
+      "zh-Hant": "測探中...",
+      "ja": "テスト中...",
+      "de": "Pruefe...",
+      "ar": "جارٍ الفحص..."
+    },
+    "mesh.route_title": {
+      "en": "Free-Flow Optimal Path",
+      "zh-Hans": "自由畅联 · 最优路径",
+      "zh-Hant": "自由暢聯 · 最佳路徑",
+      "ja": "最適経路プローブ",
+      "de": "Optimaler Pfad",
+      "ar": "أفضل مسار تلقائي"
+    },
+    "mode.direct": {
+      "en": "Direct",
+      "zh-Hans": "直连",
+      "zh-Hant": "直連",
+      "ja": "ダイレクト",
+      "de": "Direkt",
+      "ar": "مباشر"
+    },
+    "mode.global": {
+      "en": "Global",
+      "zh-Hans": "全局",
+      "zh-Hant": "全域",
+      "ja": "グローバル",
+      "de": "Global",
+      "ar": "شامل"
+    },
+    "mode.rule": {
+      "en": "Rule",
+      "zh-Hans": "规则",
+      "zh-Hant": "規則",
+      "ja": "ルール",
+      "de": "Regel",
+      "ar": "قواعد"
+    },
+    "mode.summary.direct": {
+      "en": "Direct · No proxy",
+      "zh-Hans": "直连模式不经代理",
+      "zh-Hant": "直連模式不經代理",
+      "ja": "ダイレクト · 直接接続",
+      "de": "Direkt · Kein Proxy",
+      "ar": "مباشر · دون وكيل"
+    },
+    "mode.summary.global": {
+      "en": "Global · All via proxy",
+      "zh-Hans": "全局模式全部走代理",
+      "zh-Hant": "全域模式全部走代理",
+      "ja": "グローバル · 全通信プロキシ",
+      "de": "Global · Alles ueber Proxy",
+      "ar": "شامل · الكل عبر الوكيل"
+    },
+    "mode.summary.rule": {
+      "en": "Rule · Auto split",
+      "zh-Hans": "规则模式自动分流",
+      "zh-Hant": "規則模式自動分流",
+      "ja": "ルール · 自動振り分け",
+      "de": "Regel · Auto-Split",
+      "ar": "قواعد · توجيه تلقائي"
+    },
+    "nav.ai": {
+      "en": "AI",
+      "zh-Hans": "AI",
+      "zh-Hant": "AI",
+      "ja": "AI",
+      "de": "KI",
+      "ar": "الذكاء"
+    },
+    "nav.connect": {
+      "en": "Connect",
+      "zh-Hans": "连接",
+      "zh-Hant": "連線",
+      "ja": "接続",
+      "de": "Verbindung",
+      "ar": "الاتصال"
+    },
+    "nav.devices": {
+      "en": "My Devices",
+      "zh-Hans": "我的设备",
+      "zh-Hant": "我的裝置",
+      "ja": "マイデバイス",
+      "de": "Meine Geraete",
+      "ar": "أجهزتي"
+    },
+    "nav.home": {
+      "en": "Home",
+      "zh-Hans": "首页",
+      "zh-Hant": "首頁",
+      "ja": "ホーム",
+      "de": "Start",
+      "ar": "الرئيسية"
+    },
+    "nav.logs": {
+      "en": "Logs",
+      "zh-Hans": "日志",
+      "zh-Hant": "日誌",
+      "ja": "ログ",
+      "de": "Protokolle",
+      "ar": "السجلات"
+    },
+    "nav.mesh": {
+      "en": "Mesh",
+      "zh-Hans": "畅联",
+      "zh-Hant": "暢聯",
+      "ja": "メッシュ",
+      "de": "Mesh",
+      "ar": "الشبكة"
+    },
+    "nav.nodes": {
+      "en": "Nodes",
+      "zh-Hans": "节点",
+      "zh-Hant": "節點",
+      "ja": "ノード",
+      "de": "Knoten",
+      "ar": "العقد"
+    },
+    "nav.rules": {
+      "en": "Rules",
+      "zh-Hans": "规则",
+      "zh-Hant": "規則",
+      "ja": "ルール",
+      "de": "Regeln",
+      "ar": "القواعد"
+    },
+    "nav.settings": {
+      "en": "Settings",
+      "zh-Hans": "设置",
+      "zh-Hant": "設定",
+      "ja": "設定",
+      "de": "Einstellungen",
+      "ar": "الإعدادات"
+    },
+    "nodes.auto_select_badge": {
+      "en": "Fastest",
+      "zh-Hans": "速度优先",
+      "zh-Hant": "速度優先",
+      "ja": "速度優先",
+      "de": "Schnellster",
+      "ar": "الأسرع"
+    },
+    "nodes.auto_select_display": {
+      "en": "Auto Select ({node})",
+      "zh-Hans": "自动选择（{node}）",
+      "zh-Hant": "自動選擇（{node}）",
+      "ja": "自動選択（{node}）",
+      "de": "Automatisch ({node})",
+      "ar": "تلقائي ({node})"
+    },
+    "nodes.auto_select_sub_current": {
+      "en": "Current: {node}",
+      "zh-Hans": "当前: {node}",
+      "zh-Hant": "目前：{node}",
+      "ja": "現在: {node}",
+      "de": "Aktuell: {node}",
+      "ar": "الحالي: {node}"
+    },
+    "nodes.auto_select_sub_empty": {
+      "en": "Automatically picks the fastest healthy node",
+      "zh-Hans": "自动优选延迟最低的可用节点",
+      "zh-Hant": "自動優選延遲最低的可用節點",
+      "ja": "最も速い有効ノードを自動選択します",
+      "de": "Wählt automatisch den schnellsten Knoten",
+      "ar": "يختار أسرع عقدة متاحة تلقائياً"
+    },
+    "nodes.auto_select_title": {
+      "en": "Auto Select",
+      "zh-Hans": "自动选择",
+      "zh-Hant": "自動選擇",
+      "ja": "自動選択",
+      "de": "Automatisch",
+      "ar": "اختيار تلقائي"
+    },
+    "nodes.ctx_add_node": {
+      "en": "Add Node",
+      "zh-Hans": "添加节点",
+      "zh-Hant": "新增節點",
+      "ja": "ノードを追加",
+      "de": "Knoten hinzufuegen",
+      "ar": "إضافة عقدة"
+    },
+    "nodes.ctx_delete": {
+      "en": "Delete Node",
+      "zh-Hans": "删除节点",
+      "zh-Hant": "刪除節點",
+      "ja": "ノードを削除",
+      "de": "Knoten loeschen",
+      "ar": "حذف العقدة"
+    },
+    "nodes.ctx_inspect": {
+      "en": "View Details",
+      "zh-Hans": "查看明细",
+      "zh-Hant": "查看明細",
+      "ja": "詳細を表示",
+      "de": "Details anzeigen",
+      "ar": "عرض التفاصيل"
+    },
+    "nodes.ctx_node_rules": {
+      "en": "Node Exclusive Rules...",
+      "zh-Hans": "设置此节点规则…",
+      "zh-Hant": "設定此節點規則…",
+      "ja": "このノードの専用ルール…",
+      "de": "Knoten-Exklusivregeln…",
+      "ar": "قواعد هذه العقدة…"
+    },
+    "nodes.ctx_set_default": {
+      "en": "Set as Default Exit",
+      "zh-Hans": "设为默认出口",
+      "zh-Hant": "設為預設出口",
+      "ja": "デフォルト出口に設定",
+      "de": "Als Standard-Ausgang festlegen",
+      "ar": "تعيين كمخرج افتراضي"
+    },
+    "nodes.ctx_test": {
+      "en": "Test Latency",
+      "zh-Hans": "测试延迟",
+      "zh-Hant": "測試延遲",
+      "ja": "遅延を計測",
+      "de": "Latenz pruefen",
+      "ar": "قياس الزمن"
+    },
+    "nodes.ctx_test_auto": {
+      "en": "Speed Test & Optimize",
+      "zh-Hans": "立即测速优选",
+      "zh-Hant": "立即測速優選",
+      "ja": "速度測定して最適化",
+      "de": "Geschwindigkeit testen",
+      "ar": "اختبار السرعة والتحسين"
+    },
+    "nodes.ctx_test_group": {
+      "en": "Test Group Speed",
+      "zh-Hans": "测速此分组",
+      "zh-Hant": "測速此分組",
+      "ja": "このグループを速度計測",
+      "de": "Gruppe testen",
+      "ar": "قياس سرعة هذه المجموعة"
+    },
+    "nodes.default_group": {
+      "en": "Manual Import",
+      "zh-Hans": "手动导入",
+      "zh-Hant": "手動匯入",
+      "ja": "手動インポート",
+      "de": "Manueller Import",
+      "ar": "استيراد يدوي"
+    },
+    "nodes.empty_cta": {
+      "en": "Add Subscription or Node",
+      "zh-Hans": "添加订阅或节点",
+      "zh-Hant": "新增訂閱或節點",
+      "ja": "サブスクリプション・ノードを追加",
+      "de": "Abo oder Knoten hinzufuegen",
+      "ar": "إضافة اشتراك أو عقدة"
+    },
+    "nodes.empty_hint": {
+      "en": "Paste a subscription link or node to get connected effortlessly",
+      "zh-Hans": "粘贴订阅链接或节点，即可开启自由畅联",
+      "zh-Hant": "貼上訂閱連結或節點，即可開啟自由暢聯",
+      "ja": "サブスクリプション URL またはノードを貼り付けて開始します",
+      "de": "Abo-Link oder Knoten einfuegen, um zu starten",
+      "ar": "الصق رابط اشتراك أو عقدة للبدء فوراً"
+    },
+    "nodes.empty_title": {
+      "en": "Ready to Connect",
+      "zh-Hans": "准备就绪",
+      "zh-Hant": "準備就緒",
+      "ja": "接続準備完了",
+      "de": "Bereit zum Verbinden",
+      "ar": "جاهز للاتصال"
+    },
+    "nodes.exclusive_badge": {
+      "en": "Rules {count}",
+      "zh-Hans": "专属 {count}",
+      "zh-Hant": "專屬 {count}",
+      "ja": "専用 {count}",
+      "de": "Regeln {count}",
+      "ar": "حصري {count}"
+    },
+    "nodes.group_actions_help": {
+      "en": "Group Actions",
+      "zh-Hans": "分组操作",
+      "zh-Hant": "分組操作",
+      "ja": "グループ操作",
+      "de": "Gruppenaktionen",
+      "ar": "إجراءات المجموعة"
+    },
+    "nodes.info_badge": {
+      "en": "Info",
+      "zh-Hans": "信息",
+      "zh-Hant": "資訊",
+      "ja": "情報",
+      "de": "Info",
+      "ar": "معلومة"
+    },
+    "nodes.menubar_empty": {
+      "en": "Add a node in the main window to quick-switch here.",
+      "zh-Hans": "在主窗口添加节点后，可在此一键切换",
+      "zh-Hant": "在主視窗新增節點後即可快速切換",
+      "ja": "メインウィンドウでノードを追加するとここで切り替えられます",
+      "de": "Fuege im Hauptfenster Knoten hinzu fuer schnelles Wechseln.",
+      "ar": "أضف عقدة في النافذة الرئيسية للتبديل السريع هنا."
+    },
+    "nodes.search_placeholder": {
+      "en": "Search nodes...",
+      "zh-Hans": "搜索节点...",
+      "zh-Hant": "搜尋節點...",
+      "ja": "ノードを検索...",
+      "de": "Knoten suchen...",
+      "ar": "ابحث في العقد..."
+    },
+    "nodes.sort_default": {
+      "en": "Default Order",
+      "zh-Hans": "默认顺序",
+      "zh-Hant": "預設順序",
+      "ja": "既定の順序",
+      "de": "Standardreihenfolge",
+      "ar": "الترتيب الافتراضي"
+    },
+    "nodes.sort_help": {
+      "en": "Sort nodes",
+      "zh-Hans": "节点排序",
+      "zh-Hant": "節點排序",
+      "ja": "ノードを並び替え",
+      "de": "Knoten sortieren",
+      "ar": "ترتيب العقد"
+    },
+    "nodes.sort_latency": {
+      "en": "Fastest First",
+      "zh-Hans": "按延迟从快到慢",
+      "zh-Hant": "依延遲由快到慢",
+      "ja": "遅延が速い順",
+      "de": "Schnellste zuerst",
+      "ar": "الأسرع أولاً"
+    },
+    "nodes.timeout": {
+      "en": "Timeout",
+      "zh-Hans": "超时",
+      "zh-Hant": "逾時",
+      "ja": "タイムアウト",
+      "de": "Zeitlimit",
+      "ar": "انتهت المهلة"
+    },
+    "pair.clipboard_empty": {
+      "en": "Clipboard does not contain text",
+      "zh-Hans": "剪贴板暂无可用文本",
+      "zh-Hant": "剪貼簿目前沒有可用文字",
+      "ja": "クリップボードにテキストがありません",
+      "de": "Zwischenablage enthält keinen Text",
+      "ar": "الحافظة لا تحتوي على نص"
+    },
+    "pair.copied": {
+      "en": "Copied",
+      "zh-Hans": "已复制",
+      "zh-Hant": "已複製",
+      "ja": "コピー済み",
+      "de": "Kopiert",
+      "ar": "تم النسخ"
+    },
+    "pair.copy": {
+      "en": "Copy Pairing Code",
+      "zh-Hans": "复制配对码",
+      "zh-Hant": "複製配對碼",
+      "ja": "ペアリングコードをコピー",
+      "de": "Kopplungscode kopieren",
+      "ar": "نسخ رمز الاقتران"
+    },
+    "pair.copy_short": {
+      "en": "Copy Code",
+      "zh-Hans": "复制短码",
+      "zh-Hant": "複製短碼",
+      "ja": "コードをコピー",
+      "de": "Code kopieren",
+      "ar": "نسخ الرمز"
+    },
+    "pair.done": {
+      "en": "Done",
+      "zh-Hans": "完成",
+      "zh-Hant": "完成",
+      "ja": "完了",
+      "de": "Fertig",
+      "ar": "تم"
+    },
+    "pair.expires_in": {
+      "en": "Valid for {secs}s",
+      "zh-Hans": "有效期剩余 {secs} 秒",
+      "zh-Hant": "有效期限剩餘 {secs} 秒",
+      "ja": "残り {secs} 秒有効",
+      "de": "Gueltig fuer {secs}s",
+      "ar": "صالح لمدة {secs} ثانية"
+    },
+    "pair.join_btn": {
+      "en": "Pair Now",
+      "zh-Hans": "立即配对",
+      "zh-Hant": "立即配對",
+      "ja": "今すぐペアリング",
+      "de": "Jetzt koppeln",
+      "ar": "إقران الآن"
+    },
+    "pair.join_hint": {
+      "en": "Paste a pairing link from another device, or import a QR image — works even without a camera.",
+      "zh-Hans": "粘贴另一台设备的配对链接，或选二维码图片导入（无摄像头电脑同样适用）。",
+      "zh-Hant": "貼上另一台裝置的配對連結，或選二維碼圖片匯入（無攝影機電腦同樣適用）。",
+      "ja": "別の端末のペアリングリンクを貼り付けるか、QR画像を読み込みます（カメラ不要）。",
+      "de": "Kopplungslink eines anderen Geräts einfügen oder QR-Bild laden — auch ohne Kamera.",
+      "ar": "الصق رابط الإقران من جهاز آخر أو استورد صورة QR — يعمل حتى بدون كاميرا."
+    },
+    "pair.join_placeholder": {
+      "en": "Paste pairing link or code...",
+      "zh-Hans": "粘贴配对链接或配对码…",
+      "zh-Hant": "貼上配對連結或配對碼…",
+      "ja": "ペアリングリンクまたはコードを貼り付け…",
+      "de": "Kopplungslink oder Code einfügen…",
+      "ar": "الصق رابط الإقران أو الرمز…"
+    },
+    "pair.join_relay_info": {
+      "en": "Relay: {relay}",
+      "zh-Hans": "中继通道：{relay}",
+      "zh-Hant": "中繼通道：{relay}",
+      "ja": "中継先: {relay}",
+      "de": "Relay: {relay}",
+      "ar": "الوسيط: {relay}"
+    },
+    "pair.join_verified": {
+      "en": "Pairing link verified · Valid for {secs}s",
+      "zh-Hans": "配对凭证校验通过 · 剩余有效期 {secs} 秒",
+      "zh-Hant": "配對憑證驗證通過 · 剩餘有效 {secs} 秒",
+      "ja": "ペアリング確認済み · 残り {secs} 秒",
+      "de": "Kopplungslink bestätigt · Noch {secs} s gültig",
+      "ar": "تم التحقق من الرابط · صالح لـ {secs} ث"
+    },
+    "pair.joining": {
+      "en": "Verifying...",
+      "zh-Hans": "校验配对中…",
+      "zh-Hant": "驗證配對中…",
+      "ja": "確認中…",
+      "de": "Wird geprüft…",
+      "ar": "جارٍ التحقق…"
+    },
+    "pair.link_label": {
+      "en": "Pairing Link",
+      "zh-Hans": "配对链接",
+      "zh-Hant": "配對連結",
+      "ja": "ペアリングリンク",
+      "de": "Kopplungslink",
+      "ar": "رابط الإقران"
+    },
+    "pair.modal_title": {
+      "en": "Pair New Device",
+      "zh-Hans": "配对新设备",
+      "zh-Hant": "配對新裝置",
+      "ja": "新しいデバイスをペアリング",
+      "de": "Neues Geraet koppeln",
+      "ar": "اقتران جهاز جديد"
+    },
+    "pair.mode_join": {
+      "en": "Enter Code",
+      "zh-Hans": "输入配对",
+      "zh-Hant": "輸入配對",
+      "ja": "コードを入力",
+      "de": "Code eingeben",
+      "ar": "إدخال رمز"
+    },
+    "pair.mode_share": {
+      "en": "Share Code",
+      "zh-Hans": "生成配对",
+      "zh-Hant": "產生配對",
+      "ja": "コードを作成",
+      "de": "Code erstellen",
+      "ar": "إنشاء رمز"
+    },
+    "pair.paste_clipboard": {
+      "en": "Paste",
+      "zh-Hans": "从剪贴板粘贴",
+      "zh-Hant": "從剪貼簿貼上",
+      "ja": "クリップボードから貼り付け",
+      "de": "Einfügen",
+      "ar": "لصق"
+    },
+    "pair.regenerate": {
+      "en": "Regenerate",
+      "zh-Hans": "重新生成",
+      "zh-Hant": "重新產生",
+      "ja": "再生成",
+      "de": "Neu erzeugen",
+      "ar": "إعادة إنشاء"
+    },
+    "pair.scan_hint": {
+      "en": "Scan this QR code on another device running flx",
+      "zh-Hans": "在另一台装有 flx 的设备上扫码配对",
+      "zh-Hant": "在另一台裝有 flx 的裝置上掃碼配對",
+      "ja": "別の flx デバイスでこの QR コードを読み取ってください",
+      "de": "QR-Code auf einem anderen flx-Geraet scannen",
+      "ar": "امسح رمز QR هذا على جهاز آخر يعمل بتطبيق flx"
+    },
+    "pair.short_code_label": {
+      "en": "Short Code",
+      "zh-Hans": "短配对码",
+      "zh-Hant": "短配對碼",
+      "ja": "ショートコード",
+      "de": "Kurzcode",
+      "ar": "الرمز المختصر"
+    },
+    "prefs.language": {
+      "en": "Language",
+      "zh-Hans": "语言",
+      "zh-Hant": "語言",
+      "ja": "言語",
+      "de": "Sprache",
+      "ar": "اللغة"
+    },
+    "prefs.language.follow_system": {
+      "en": "Follow System ({lang})",
+      "zh-Hans": "跟随系统（{lang}）",
+      "zh-Hant": "跟隨系統（{lang}）",
+      "ja": "システムに従う ({lang})",
+      "de": "System folgen ({lang})",
+      "ar": "اتّباع النظام ({lang})"
+    },
+    "prefs.language.no_match": {
+      "en": "No matching language",
+      "zh-Hans": "未找到匹配语言",
+      "zh-Hant": "找不到符合的語言",
+      "ja": "一致する言語がありません",
+      "de": "Keine passende Sprache",
+      "ar": "لا توجد لغة مطابقة"
+    },
+    "prefs.language.search": {
+      "en": "Search 200 languages...",
+      "zh-Hans": "搜索全球 200 种语言...",
+      "zh-Hant": "搜尋全球 200 種語言...",
+      "ja": "200言語を検索...",
+      "de": "200 Sprachen durchsuchen...",
+      "ar": "ابحث في 200 لغة..."
+    },
+    "prefs.theme": {
+      "en": "Appearance",
+      "zh-Hans": "外观",
+      "zh-Hant": "外觀",
+      "ja": "外観",
+      "de": "Erscheinungsbild",
+      "ar": "المظهر"
+    },
+    "prefs.theme.dark": {
+      "en": "Dark",
+      "zh-Hans": "深色",
+      "zh-Hant": "深色",
+      "ja": "ダーク",
+      "de": "Dunkel",
+      "ar": "داكن"
+    },
+    "prefs.theme.light": {
+      "en": "Light",
+      "zh-Hans": "浅色",
+      "zh-Hant": "淺色",
+      "ja": "ライト",
+      "de": "Hell",
+      "ar": "فاتح"
+    },
+    "prefs.theme.system": {
+      "en": "System",
+      "zh-Hans": "系统",
+      "zh-Hant": "系統",
+      "ja": "システム",
+      "de": "System",
+      "ar": "النظام"
+    },
+    "recover.btn": {
+      "en": "Hot Recover",
+      "zh-Hans": "一键热恢复网络",
+      "zh-Hant": "一鍵熱恢復網路",
+      "ja": "即時回復",
+      "de": "Jetzt wiederherstellen",
+      "ar": "استعادة فورية"
+    },
+    "recover.done_simple": {
+      "en": "Refreshed connection pool and DNS cache",
+      "zh-Hans": "已刷新连接池与 DNS 缓存",
+      "zh-Hant": "已重新整理連線池與 DNS 快取",
+      "ja": "接続プールと DNS キャッシュを更新しました",
+      "de": "Verbindungspool und DNS-Cache aktualisiert",
+      "ar": "تم تحديث تجمع الاتصالات وذاكرة DNS"
+    },
+    "recover.done_with_count": {
+      "en": "Refreshed connection pool and DNS cache ({count} reset)",
+      "zh-Hans": "已刷新连接池与 DNS 缓存（重置 {count} 项）",
+      "zh-Hant": "已重新整理連線池與 DNS 快取（重設 {count} 項）",
+      "ja": "接続プールと DNS キャッシュを更新しました（{count} 件リセット）",
+      "de": "Verbindungspool und DNS-Cache aktualisiert ({count} zurueckgesetzt)",
+      "ar": "تم تحديث تجمع الاتصالات وذاكرة DNS (إعادة ضبط {count})"
+    },
+    "recover.hint": {
+      "en": "Runs automatically after wake or Wi-Fi switch, or refresh anytime.",
+      "zh-Hans": "休眠唤醒或切换 Wi-Fi 后自动触发，也可随时一键刷新",
+      "zh-Hant": "休眠喚醒或切換 Wi-Fi 後自動觸發，也可隨時一鍵重新整理",
+      "ja": "スリープ復帰や Wi-Fi 切替時に自動実行、手動でも即時回復できます",
+      "de": "Startet nach Ruhezustand oder WLAN-Wechsel automatisch oder auf Klick.",
+      "ar": "تعمل تلقائياً بعد الاستيقاظ أو تبديل الشبكة، أو عند الحاجة."
+    },
+    "recover.running": {
+      "en": "Recovering...",
+      "zh-Hans": "正在恢复...",
+      "zh-Hant": "正在恢復...",
+      "ja": "回復中...",
+      "de": "Stelle wieder her...",
+      "ar": "جارٍ الاستعادة..."
+    },
+    "recover.title": {
+      "en": "Hot Network Recovery",
+      "zh-Hans": "网络热恢复",
+      "zh-Hant": "網路熱恢復",
+      "ja": "ネットワーク即時回復",
+      "de": "Sofort-Netzwerkwiederherstellung",
+      "ar": "استعادة الشبكة الفورية"
+    },
+    "rules.add_btn": {
+      "en": "Add Rule",
+      "zh-Hans": "添加规则",
+      "zh-Hant": "新增規則",
+      "ja": "ルール追加",
+      "de": "Regel hinzufuegen",
+      "ar": "إضافة قاعدة"
+    },
+    "rules.api_hint": {
+      "en": "Enter an address or path — host, port, and path are split automatically.",
+      "zh-Hans": "直接粘贴接口地址，自动拆分主机、端口与路径前缀。",
+      "zh-Hant": "直接貼上端點網址，自動拆解主機、連接埠與路徑前綴。",
+      "ja": "アドレスを貼り付けるとホスト・ポート・パスを自動で分割します。",
+      "de": "Adresse eingeben — Host, Port und Pfad werden automatisch getrennt.",
+      "ar": "أدخل العنوان وسيتم فصل المضيف والمنفذ والمسار تلقائياً."
+    },
+    "rules.api_host_label": {
+      "en": "Host",
+      "zh-Hans": "主机",
+      "zh-Hant": "主機",
+      "ja": "ホスト",
+      "de": "Host",
+      "ar": "المضيف"
+    },
+    "rules.api_path_label": {
+      "en": "Path",
+      "zh-Hans": "路径",
+      "zh-Hant": "路徑",
+      "ja": "パス",
+      "de": "Pfad",
+      "ar": "المسار"
+    },
+    "rules.api_placeholder": {
+      "en": "api.openai.com:443/v1 or generativelanguage.googleapis.com/v1beta",
+      "zh-Hans": "api.openai.com:443/v1 或 generativelanguage.googleapis.com/v1beta",
+      "zh-Hant": "api.openai.com:443/v1 或 generativelanguage.googleapis.com/v1beta",
+      "ja": "api.openai.com:443/v1 または generativelanguage.googleapis.com/v1beta",
+      "de": "api.openai.com:443/v1 oder generativelanguage.googleapis.com/v1beta",
+      "ar": "api.openai.com:443/v1 أو generativelanguage.googleapis.com/v1beta"
+    },
+    "rules.api_port_label": {
+      "en": "Port",
+      "zh-Hans": "端口",
+      "zh-Hant": "連接埠",
+      "ja": "ポート",
+      "de": "Port",
+      "ar": "المنفذ"
+    },
+    "rules.app_empty": {
+      "en": "No matching apps found",
+      "zh-Hans": "未找到匹配的应用",
+      "zh-Hant": "找不到符合的應用程式",
+      "ja": "一致するアプリがありません",
+      "de": "Keine passenden Apps gefunden",
+      "ar": "لم يتم العثور على تطبيقات مطابقة"
+    },
+    "rules.app_include_children": {
+      "en": "Include helper & child processes",
+      "zh-Hans": "含子进程与后台组件",
+      "zh-Hant": "含子程序與背景元件",
+      "ja": "子プロセスとヘルパーを含める",
+      "de": "Hilfs- und Unterprozesse einschliessen",
+      "ar": "تضمين العمليات الفرعية والمساعدة"
+    },
+    "rules.app_loading": {
+      "en": "Scanning Applications...",
+      "zh-Hans": "正在扫描应用程序...",
+      "zh-Hant": "正在掃描應用程式...",
+      "ja": "アプリケーションをスキャン中...",
+      "de": "Durchsuche Programme...",
+      "ar": "جارٍ فحص التطبيقات..."
+    },
+    "rules.app_search": {
+      "en": "Search installed apps...",
+      "zh-Hans": "搜索已安装的应用...",
+      "zh-Hant": "搜尋已安裝的應用程式...",
+      "ja": "インストール済みアプリを検索...",
+      "de": "Installierte Apps suchen...",
+      "ar": "ابحث في التطبيقات المثبّتة..."
+    },
+    "rules.combo_app_label": {
+      "en": "App",
+      "zh-Hans": "应用",
+      "zh-Hant": "應用程式",
+      "ja": "アプリ",
+      "de": "App",
+      "ar": "التطبيق"
+    },
+    "rules.combo_app_placeholder": {
+      "en": "Choose an app or type its name",
+      "zh-Hans": "选择已安装应用或输入应用名",
+      "zh-Hant": "選擇已安裝應用或輸入名稱",
+      "ja": "アプリを選択または名前を入力",
+      "de": "App wählen oder Namen eingeben",
+      "ar": "اختر تطبيقاً أو اكتب اسمه"
+    },
+    "rules.combo_preview": {
+      "en": "Matches {process} → {target}",
+      "zh-Hans": "匹配 {process} → {target}",
+      "zh-Hant": "符合 {process} → {target}",
+      "ja": "一致: {process} → {target}",
+      "de": "Trifft {process} → {target}",
+      "ar": "يطابق {process} ← {target}"
+    },
+    "rules.combo_target_label": {
+      "en": "Target Domain or Address",
+      "zh-Hans": "目标域名或地址",
+      "zh-Hant": "目標網域或位址",
+      "ja": "接続先ドメインまたはアドレス",
+      "de": "Ziel-Domain oder Adresse",
+      "ar": "النطاق أو العنوان المستهدف"
+    },
+    "rules.combo_target_placeholder": {
+      "en": "api.openai.com or github.com",
+      "zh-Hans": "如 api.openai.com 或 github.com",
+      "zh-Hant": "如 api.openai.com 或 github.com",
+      "ja": "例: api.openai.com または github.com",
+      "de": "z. B. api.openai.com oder github.com",
+      "ar": "مثال: api.openai.com أو github.com"
+    },
+    "rules.ctx_delete": {
+      "en": "Delete Rule",
+      "zh-Hans": "删除规则",
+      "zh-Hant": "刪除規則",
+      "ja": "ルールを削除",
+      "de": "Regel entfernen",
+      "ar": "حذف القاعدة"
+    },
+    "rules.ctx_edit": {
+      "en": "Edit Rule",
+      "zh-Hans": "编辑规则",
+      "zh-Hant": "編輯規則",
+      "ja": "ルールを編集",
+      "de": "Regel bearbeiten",
+      "ar": "تعديل القاعدة"
+    },
+    "rules.ctx_move_down": {
+      "en": "Move Down",
+      "zh-Hans": "下移优先级",
+      "zh-Hant": "下移優先權",
+      "ja": "優先度を下げる",
+      "de": "Nach unten",
+      "ar": "خفض الأولوية"
+    },
+    "rules.ctx_move_up": {
+      "en": "Move Up",
+      "zh-Hans": "上移优先级",
+      "zh-Hant": "上移優先權",
+      "ja": "優先度を上げる",
+      "de": "Nach oben",
+      "ar": "رفع الأولوية"
+    },
+    "rules.delete_help": {
+      "en": "Delete rule",
+      "zh-Hans": "删除规则",
+      "zh-Hant": "刪除規則",
+      "ja": "ルールを削除",
+      "de": "Regel loeschen",
+      "ar": "حذف القاعدة"
+    },
+    "rules.drag_hint": {
+      "en": "Drag rows to change priority · Drop any .app here to add a rule",
+      "zh-Hans": "上下拖拽可调整匹配优先级 · 拖入任意 .app 可快速建规",
+      "zh-Hant": "上下拖曳可調整優先順序 · 拖入任意 .app 即可快速新增",
+      "ja": "ドラッグで優先順を変更 · .app をドロップしてルール追加",
+      "de": "Zum Sortieren ziehen · .app hier ablegen für eine App-Regel",
+      "ar": "اسحب الصفوف لتغيير الأولوية · أسقط أي .app لإضافة قاعدة"
+    },
+    "rules.drop_active": {
+      "en": "Release to create rule for this app",
+      "zh-Hans": "松开鼠标，立即为该应用创建分流规则",
+      "zh-Hant": "放開滑鼠，立即為該應用程式建立分流規則",
+      "ja": "ドロップしてこのアプリのルールを作成",
+      "de": "Loslassen, um Regel fuer diese App zu erstellen",
+      "ar": "أفلت لإنشاء قاعدة لهذا التطبيق"
+    },
+    "rules.drop_hint": {
+      "en": "Drop any .app here to add an app rule",
+      "zh-Hans": "拖入任意 .app 到此处，快速绑定应用分流",
+      "zh-Hant": "拖入任意 .app 到此處，快速綁定應用程式分流",
+      "ja": ".app をここにドロップしてアプリルールを追加",
+      "de": "Beliebige .app hier ablegen fuer eine App-Regel",
+      "ar": "اسحب أي ملف .app إلى هنا لإضافة قاعدة للتطبيق"
+    },
+    "rules.empty_hint": {
+      "en": "Route any app, service, or website in two clicks — or drag an .app right here.",
+      "zh-Hans": "选应用、选服务或贴网址即可分流，也可以直接把 .app 拖到这里。",
+      "zh-Hant": "選應用、選服務或貼網址即可分流，也可直接將 .app 拖到這裡。",
+      "ja": "アプリ・サービス・URL を選ぶだけで振り分けできます。.app のドロップにも対応。",
+      "de": "App, Dienst oder Website in zwei Schritten zuordnen — oder eine .app hierher ziehen.",
+      "ar": "اختر تطبيقاً أو خدمة أو رابط موقع في خطوتين — أو اسحب ملف .app هنا."
+    },
+    "rules.empty_title": {
+      "en": "No Custom Rules Yet",
+      "zh-Hans": "暂无自定义规则",
+      "zh-Hant": "尚無自訂規則",
+      "ja": "カスタムルールはまだありません",
+      "de": "Noch keine eigenen Regeln",
+      "ar": "لا توجد قواعد مخصصة بعد"
+    },
+    "rules.feedback_deleted": {
+      "en": "Rule removed",
+      "zh-Hans": "已删除规则",
+      "zh-Hant": "已刪除規則",
+      "ja": "ルールを削除しました",
+      "de": "Regel entfernt",
+      "ar": "تم حذف القاعدة"
+    },
+    "rules.feedback_reordered": {
+      "en": "Rule priority updated",
+      "zh-Hans": "已更新规则优先级",
+      "zh-Hant": "已更新規則優先順序",
+      "ja": "ルールの優先順を更新しました",
+      "de": "Regelreihenfolge aktualisiert",
+      "ar": "تم تحديث أولوية القواعد"
+    },
+    "rules.feedback_saved": {
+      "en": "Rule saved → {target}",
+      "zh-Hans": "已保存规则 → {target}",
+      "zh-Hant": "已儲存規則 → {target}",
+      "ja": "ルールを保存 → {target}",
+      "de": "Regel gespeichert → {target}",
+      "ar": "تم حفظ القاعدة → {target}"
+    },
+    "rules.kind_api_endpoint": {
+      "en": "API / Endpoint",
+      "zh-Hans": "API / 端点",
+      "zh-Hant": "API / 端點",
+      "ja": "API / エンドポイント",
+      "de": "API / Endpunkt",
+      "ar": "API / نقطة نهاية"
+    },
+    "rules.kind_app": {
+      "en": "App",
+      "zh-Hans": "选应用",
+      "zh-Hant": "選應用",
+      "ja": "アプリ",
+      "de": "App",
+      "ar": "تطبيق"
+    },
+    "rules.kind_process_target": {
+      "en": "App + Target",
+      "zh-Hans": "应用 + 目标",
+      "zh-Hant": "應用 + 目標",
+      "ja": "アプリ + 接続先",
+      "de": "App + Ziel",
+      "ar": "تطبيق + هدف"
+    },
+    "rules.kind_service": {
+      "en": "Service",
+      "zh-Hans": "选服务",
+      "zh-Hant": "選服務",
+      "ja": "サービス",
+      "de": "Dienst",
+      "ar": "خدمة"
+    },
+    "rules.kind_website": {
+      "en": "Website",
+      "zh-Hans": "贴网址",
+      "zh-Hant": "貼網址",
+      "ja": "URL",
+      "de": "Website",
+      "ar": "موقع"
+    },
+    "rules.layer.anti_self_lockout": {
+      "en": "Self-Lockout Shield",
+      "zh-Hans": "防自锁保护",
+      "zh-Hant": "防自鎖保護",
+      "ja": "自己ロック防止",
+      "de": "Selbstsperrschutz",
+      "ar": "حماية منع الإغلاق"
+    },
+    "rules.layer.global_default": {
+      "en": "Global Default",
+      "zh-Hans": "全局默认",
+      "zh-Hant": "全域預設",
+      "ja": "グローバル既定",
+      "de": "Globaler Standard",
+      "ar": "الافتراضي العام"
+    },
+    "rules.layer.node_policy": {
+      "en": "Node Exclusive",
+      "zh-Hans": "单节点专属",
+      "zh-Hant": "單節點專屬",
+      "ja": "ノード専用",
+      "de": "Knoten-Exklusiv",
+      "ar": "حصري للعقدة"
+    },
+    "rules.layer.user_rule": {
+      "en": "Fine-Grained Rule",
+      "zh-Hans": "精细规则",
+      "zh-Hant": "精細規則",
+      "ja": "詳細ルール",
+      "de": "Feinregel",
+      "ar": "قاعدة دقيقة"
+    },
+    "rules.matched_default": {
+      "en": "Default route",
+      "zh-Hans": "默认分流",
+      "zh-Hant": "預設分流",
+      "ja": "既定ルート",
+      "de": "Standardroute",
+      "ar": "التوجيه الافتراضي"
+    },
+    "rules.matched_loopback": {
+      "en": "Local protection",
+      "zh-Hans": "本机直连保护",
+      "zh-Hant": "本機直連保護",
+      "ja": "ローカル保護",
+      "de": "Lokaler Schutz",
+      "ar": "حماية محلية"
+    },
+    "rules.matched_node_allow": {
+      "en": "Node Allowlist",
+      "zh-Hans": "节点专属白名单",
+      "zh-Hant": "節點專屬白名單",
+      "ja": "ノード許可リスト",
+      "de": "Knoten-Positivliste",
+      "ar": "قائمة سماح العقدة"
+    },
+    "rules.matched_node_bypass": {
+      "en": "Node Direct Exception",
+      "zh-Hans": "节点例外直连",
+      "zh-Hant": "節點例外直連",
+      "ja": "ノード例外直接接続",
+      "de": "Knoten-Direktausnahme",
+      "ar": "استثناء اتصال محلي للعقدة"
+    },
+    "rules.matched_node_force": {
+      "en": "Node Force Global",
+      "zh-Hans": "节点强制全局",
+      "zh-Hant": "節點強制全域",
+      "ja": "ノード強制グローバル",
+      "de": "Knoten Global erzwingen",
+      "ar": "فرض الوضع العام للعقدة"
+    },
+    "rules.pack.china_direct": {
+      "en": "China Direct",
+      "zh-Hans": "国内直连",
+      "zh-Hant": "本地直連",
+      "ja": "国内ダイレクト",
+      "de": "China Direkt",
+      "ar": "الصين مباشر"
+    },
+    "rules.pack.sensitive_direct": {
+      "en": "Banking, Gov & LAN Direct",
+      "zh-Hans": "网银政务直连",
+      "zh-Hant": "網銀政務直連",
+      "ja": "銀行・行政・LAN 直結",
+      "de": "Banking, Behoerden & LAN Direkt",
+      "ar": "البنوك والجهات الحكومية والشبكة المحلية"
+    },
+    "rules.pack_desc.china_direct": {
+      "en": "Mainland China sites & daily services",
+      "zh-Hans": "常见国内网站与日常服务",
+      "zh-Hant": "常見本地網站與日常服務",
+      "ja": "主要な国内サイトと日常サービス",
+      "de": "Lokale Dienste und Webseiten",
+      "ar": "المواقع المحلية والخدمات اليومية"
+    },
+    "rules.pack_desc.claude": {
+      "en": "Claude & Anthropic API",
+      "zh-Hans": "Claude 与 Anthropic 接口",
+      "zh-Hant": "Claude 與 Anthropic 介面",
+      "ja": "Claude・Anthropic API",
+      "de": "Claude & Anthropic API",
+      "ar": "Claude وواجهات Anthropic"
+    },
+    "rules.pack_desc.gemini": {
+      "en": "Gemini, AI Studio & Google AI APIs",
+      "zh-Hans": "Gemini、AI Studio 与 Google AI 接口",
+      "zh-Hant": "Gemini、AI Studio 與 Google AI 介面",
+      "ja": "Gemini・AI Studio・Google AI API",
+      "de": "Gemini, AI Studio & Google AI APIs",
+      "ar": "Gemini و AI Studio وواجهات Google AI"
+    },
+    "rules.pack_desc.github": {
+      "en": "GitHub, releases & container registry",
+      "zh-Hans": "GitHub 代码、资源与镜像仓库",
+      "zh-Hant": "GitHub 程式碼、資源與容器映像",
+      "ja": "GitHub・リリース・コンテナレジストリ",
+      "de": "GitHub, Releases & Container Registry",
+      "ar": "GitHub والإصدارات وسجل الحاويات"
+    },
+    "rules.pack_desc.netflix": {
+      "en": "Netflix streaming & Fast.com",
+      "zh-Hans": "Netflix 流媒体与测速",
+      "zh-Hant": "Netflix 串流與測速",
+      "ja": "Netflix 動画配信と Fast.com",
+      "de": "Netflix Streaming & Fast.com",
+      "ar": "بث Netflix و Fast.com"
+    },
+    "rules.pack_desc.openai": {
+      "en": "ChatGPT, OpenAI API & Sora",
+      "zh-Hans": "ChatGPT、OpenAI 接口与 Sora",
+      "zh-Hant": "ChatGPT、OpenAI 介面與 Sora",
+      "ja": "ChatGPT・OpenAI API・Sora",
+      "de": "ChatGPT, OpenAI API & Sora",
+      "ar": "ChatGPT و OpenAI و Sora"
+    },
+    "rules.pack_desc.sensitive_direct": {
+      "en": "Banks, government portals, captive Wi-Fi & local LAN",
+      "zh-Hans": "银行网银、政务平台、校园/酒店认证页与局域网直连",
+      "zh-Hant": "銀行網銀、政務平台、公開 Wi-Fi 認證頁與區域網路直連",
+      "ja": "銀行・行政ポータル・公衆 Wi-Fi 認証・ローカル LAN",
+      "de": "Banken, Behoerdenportale, WLAN-Captive-Seiten & lokales LAN",
+      "ar": "البنوك والبوابات الحكومية وصفحات دخول Wi-Fi والشبكة المحلية"
+    },
+    "rules.pack_desc.tiktok": {
+      "en": "TikTok & overseas media delivery",
+      "zh-Hans": "TikTok 及海外媒体内容分发",
+      "zh-Hant": "TikTok 及海外媒體內容分發",
+      "ja": "TikTok および海外メディア配信",
+      "de": "TikTok & internationale Medien-CDNs",
+      "ar": "TikTok وشبكات الوسائط الدولية"
+    },
+    "rules.pack_desc.youtube": {
+      "en": "YouTube & Google Video",
+      "zh-Hans": "YouTube 与视频流服务",
+      "zh-Hant": "YouTube 與影音串流服務",
+      "ja": "YouTube と Google Video",
+      "de": "YouTube & Google Video",
+      "ar": "YouTube و Google Video"
+    },
+    "rules.pack_domains_count": {
+      "en": "{count} domains",
+      "zh-Hans": "含 {count} 个域名",
+      "zh-Hant": "含 {count} 個網域",
+      "ja": "{count} ドメイン",
+      "de": "{count} Domains",
+      "ar": "{count} نطاقاً"
+    },
+    "rules.page_subtitle": {
+      "en": "Applies globally · Never lost when switching default nodes",
+      "zh-Hans": "全局生效 · 切换默认节点永不丢失",
+      "zh-Hant": "全域生效 · 切換預設節點永不遺失",
+      "ja": "グローバル適用 · 既定ノードを切り替えても失われません",
+      "de": "Global wirksam · Bleiben beim Knotenwechsel erhalten",
+      "ar": "تسري على مستوى النظام · لا تضيع أبداً عند تبديل العقدة الافتراضية"
+    },
+    "rules.page_title": {
+      "en": "Routing Rules",
+      "zh-Hans": "分流规则",
+      "zh-Hant": "分流規則",
+      "ja": "振り分けルール",
+      "de": "Routing-Regeln",
+      "ar": "قواعد التوجيه"
+    },
+    "rules.region.AU": {
+      "en": "Australia",
+      "zh-Hans": "澳大利亚",
+      "zh-Hant": "澳洲",
+      "ja": "オーストラリア",
+      "de": "Australien",
+      "ar": "أستراليا"
+    },
+    "rules.region.CA": {
+      "en": "Canada",
+      "zh-Hans": "加拿大",
+      "zh-Hant": "加拿大",
+      "ja": "カナダ",
+      "de": "Kanada",
+      "ar": "كندا"
+    },
+    "rules.region.DE": {
+      "en": "Germany",
+      "zh-Hans": "德国",
+      "zh-Hant": "德國",
+      "ja": "ドイツ",
+      "de": "Deutschland",
+      "ar": "ألمانيا"
+    },
+    "rules.region.FR": {
+      "en": "France",
+      "zh-Hans": "法国",
+      "zh-Hant": "法國",
+      "ja": "フランス",
+      "de": "Frankreich",
+      "ar": "فرنسا"
+    },
+    "rules.region.GB": {
+      "en": "UK",
+      "zh-Hans": "英国",
+      "zh-Hant": "英國",
+      "ja": "イギリス",
+      "de": "UK",
+      "ar": "بريطانيا"
+    },
+    "rules.region.HK": {
+      "en": "Hong Kong",
+      "zh-Hans": "香港",
+      "zh-Hant": "香港",
+      "ja": "香港",
+      "de": "Hongkong",
+      "ar": "هونغ كونغ"
+    },
+    "rules.region.JP": {
+      "en": "Japan",
+      "zh-Hans": "日本",
+      "zh-Hant": "日本",
+      "ja": "日本",
+      "de": "Japan",
+      "ar": "اليابان"
+    },
+    "rules.region.KR": {
+      "en": "Korea",
+      "zh-Hans": "韩国",
+      "zh-Hant": "韓國",
+      "ja": "韓国",
+      "de": "Korea",
+      "ar": "كوريا"
+    },
+    "rules.region.NL": {
+      "en": "Netherlands",
+      "zh-Hans": "荷兰",
+      "zh-Hant": "荷蘭",
+      "ja": "オランダ",
+      "de": "Niederlande",
+      "ar": "هولندا"
+    },
+    "rules.region.SG": {
+      "en": "Singapore",
+      "zh-Hans": "新加坡",
+      "zh-Hant": "新加坡",
+      "ja": "シンガポール",
+      "de": "Singapur",
+      "ar": "سنغافورة"
+    },
+    "rules.region.TW": {
+      "en": "Taiwan",
+      "zh-Hans": "台湾",
+      "zh-Hant": "台灣",
+      "ja": "台湾",
+      "de": "Taiwan",
+      "ar": "تايوان"
+    },
+    "rules.region.UK": {
+      "en": "UK",
+      "zh-Hans": "英国",
+      "zh-Hant": "英國",
+      "ja": "イギリス",
+      "de": "UK",
+      "ar": "بريطانيا"
+    },
+    "rules.region.US": {
+      "en": "US",
+      "zh-Hans": "美国",
+      "zh-Hant": "美國",
+      "ja": "アメリカ",
+      "de": "USA",
+      "ar": "أمريكا"
+    },
+    "rules.row_actions_help": {
+      "en": "Rule actions",
+      "zh-Hans": "规则操作",
+      "zh-Hant": "規則操作",
+      "ja": "ルール操作",
+      "de": "Regelaktionen",
+      "ar": "إجراءات القاعدة"
+    },
+    "rules.save_btn": {
+      "en": "Save Rule",
+      "zh-Hans": "保存规则",
+      "zh-Hant": "儲存規則",
+      "ja": "ルールを保存",
+      "de": "Regel speichern",
+      "ar": "حفظ القاعدة"
+    },
+    "rules.saving": {
+      "en": "Saving...",
+      "zh-Hans": "保存中...",
+      "zh-Hant": "儲存中...",
+      "ja": "保存中...",
+      "de": "Speichere...",
+      "ar": "جارٍ الحفظ..."
+    },
+    "rules.sheet_edit_title": {
+      "en": "Edit Routing Rule",
+      "zh-Hans": "编辑分流规则",
+      "zh-Hant": "編輯分流規則",
+      "ja": "ルールを編集",
+      "de": "Regel bearbeiten",
+      "ar": "تعديل قاعدة التوجيه"
+    },
+    "rules.sheet_subtitle": {
+      "en": "Two simple steps: choose what to match, then pick where it goes.",
+      "zh-Hans": "两步完成：选什么 → 走哪儿，无需编写任何正则。",
+      "zh-Hant": "兩步完成：選什麼 → 走哪裡，無需撰寫任何正規表示式。",
+      "ja": "対象と経由先を選ぶだけの 2 ステップ。正規表現は不要です。",
+      "de": "Zwei einfache Schritte: Ziel waehlen, Ausgang waehlen — ohne Regex.",
+      "ar": "خطوتان فقط: اختر الهدف ثم اختر المسار، دون أي تعبيرات معقدة."
+    },
+    "rules.sheet_title": {
+      "en": "Add Routing Rule",
+      "zh-Hans": "添加分流规则",
+      "zh-Hant": "新增分流規則",
+      "ja": "振り分けルールを追加",
+      "de": "Routing-Regel hinzufuegen",
+      "ar": "إضافة قاعدة توجيه"
+    },
+    "rules.step1_label": {
+      "en": "1. What to match",
+      "zh-Hans": "第 1 步 · 选什么",
+      "zh-Hant": "第 1 步 · 選什麼",
+      "ja": "ステップ 1 · 対象を選ぶ",
+      "de": "1. Was soll passen",
+      "ar": "1. ماذا تريد مطابقته"
+    },
+    "rules.step2_label": {
+      "en": "2. Route through",
+      "zh-Hans": "第 2 步 · 走哪儿",
+      "zh-Hant": "第 2 步 · 走哪裡",
+      "ja": "ステップ 2 · 経由先を選ぶ",
+      "de": "2. Wohin leiten",
+      "ar": "2. أين يتجه الاتصال"
+    },
+    "rules.subtitle_api_endpoint": {
+      "en": "API Endpoint",
+      "zh-Hans": "API 端点",
+      "zh-Hant": "API 端點",
+      "ja": "API エンドポイント",
+      "de": "API-Endpunkt",
+      "ar": "نقطة نهاية API"
+    },
+    "rules.subtitle_app": {
+      "en": "App",
+      "zh-Hans": "应用",
+      "zh-Hant": "應用程式",
+      "ja": "アプリ",
+      "de": "App",
+      "ar": "تطبيق"
+    },
+    "rules.subtitle_app_children": {
+      "en": "App · incl. helpers",
+      "zh-Hans": "应用 · 含子进程",
+      "zh-Hant": "應用程式 · 含子程序",
+      "ja": "アプリ · 子プロセス含む",
+      "de": "App · inkl. Unterprozesse",
+      "ar": "تطبيق · شامل العمليات الفرعية"
+    },
+    "rules.subtitle_cidr": {
+      "en": "Network",
+      "zh-Hans": "网段",
+      "zh-Hant": "網段",
+      "ja": "ネットワーク",
+      "de": "Netzwerk",
+      "ar": "شبكة"
+    },
+    "rules.subtitle_domain": {
+      "en": "Website",
+      "zh-Hans": "网址",
+      "zh-Hant": "網址",
+      "ja": "ウェブサイト",
+      "de": "Website",
+      "ar": "موقع"
+    },
+    "rules.subtitle_process_target": {
+      "en": "App + Target",
+      "zh-Hans": "应用 + 目标",
+      "zh-Hant": "應用 + 目標",
+      "ja": "アプリ + 接続先",
+      "de": "App + Ziel",
+      "ar": "تطبيق + هدف"
+    },
+    "rules.subtitle_service": {
+      "en": "Service",
+      "zh-Hans": "内置服务",
+      "zh-Hant": "內建服務",
+      "ja": "サービス",
+      "de": "Dienst",
+      "ar": "خدمة"
+    },
+    "rules.target.auto_fastest": {
+      "en": "Global Fastest",
+      "zh-Hans": "全球最快",
+      "zh-Hant": "全球最快",
+      "ja": "グローバル最速",
+      "de": "Weltweit Schnellster",
+      "ar": "الأسرع عالمياً"
+    },
+    "rules.target.auto_region": {
+      "en": "{region} · Auto Fastest",
+      "zh-Hans": "{region} · 自动最快",
+      "zh-Hant": "{region} · 自動最快",
+      "ja": "{region} · 自動最速",
+      "de": "{region} · Schnellster",
+      "ar": "{region} · الأسرع تلقائياً"
+    },
+    "rules.target.direct": {
+      "en": "Direct",
+      "zh-Hans": "直连",
+      "zh-Hant": "直連",
+      "ja": "直接接続",
+      "de": "Direkt",
+      "ar": "مباشر"
+    },
+    "rules.target.reject": {
+      "en": "Block",
+      "zh-Hans": "拦截",
+      "zh-Hant": "攔截",
+      "ja": "ブロック",
+      "de": "Blockieren",
+      "ar": "حظر"
+    },
+    "rules.target.section_auto": {
+      "en": "Smart Regions",
+      "zh-Hans": "地区自动优选",
+      "zh-Hant": "地區自動優選",
+      "ja": "地域自動選択",
+      "de": "Regionen (Auto)",
+      "ar": "المناطق الذكية"
+    },
+    "rules.target.section_builtin": {
+      "en": "Actions",
+      "zh-Hans": "基础出口",
+      "zh-Hant": "基礎出口",
+      "ja": "基本ポリシー",
+      "de": "Aktionen",
+      "ar": "الإجراءات"
+    },
+    "rules.target.section_nodes": {
+      "en": "Specific Node",
+      "zh-Hans": "指定节点",
+      "zh-Hant": "指定節點",
+      "ja": "個別ノード",
+      "de": "Bestimmter Knoten",
+      "ar": "عقدة محددة"
+    },
+    "rules.test_app_all": {
+      "en": "Any App",
+      "zh-Hans": "全部应用",
+      "zh-Hant": "所有應用",
+      "ja": "すべてのアプリ",
+      "de": "Alle Apps",
+      "ar": "كل التطبيقات"
+    },
+    "rules.test_app_picker_help": {
+      "en": "Optionally test how traffic from a specific app is routed.",
+      "zh-Hans": "可选指定应用，测试该应用访问目标地址时的规则命中结果",
+      "zh-Hant": "可選指定應用程式，測試該應用存取目標位址時的規則命中結果",
+      "ja": "任意のアプリを指定してルールの一致結果をテストできます。",
+      "de": "Optional eine App auswaehlen, um deren Regel-Treffer zu pruefen.",
+      "ar": "اختر تطبيقاً اختيارياً لاختبار كيفية توجيه اتصالاته."
+    },
+    "rules.test_btn": {
+      "en": "Test",
+      "zh-Hans": "测试",
+      "zh-Hant": "測試",
+      "ja": "テスト",
+      "de": "Testen",
+      "ar": "اختبار"
+    },
+    "rules.test_placeholder": {
+      "en": "Paste any URL or domain to test...",
+      "zh-Hans": "贴任意网址测试命中，如 https://gemini.google.com/app",
+      "zh-Hant": "貼上任意網址測試命中，如 https://gemini.google.com/app",
+      "ja": "URL またはドメインを貼り付けてテスト...",
+      "de": "URL oder Domain zum Testen einfuegen...",
+      "ar": "الصق أي رابط أو نطاق لاختبار المطابقة..."
+    },
+    "rules.test_verdict_fail_closed": {
+      "en": "Matched: {rule} → {policy} (no node in region)",
+      "zh-Hans": "命中：{rule} → {policy}（该地区暂无可用节点）",
+      "zh-Hant": "命中：{rule} → {policy}（該地區尚無可用節點）",
+      "ja": "一致: {rule} → {policy}（この地域に利用可能なノードがありません）",
+      "de": "Treffer: {rule} → {policy} (kein Knoten in Region)",
+      "ar": "المطابقة: {rule} → {policy} (لا توجد عقدة متاحة في المنطقة)"
+    },
+    "rules.test_verdict_resolved": {
+      "en": "Matched: {rule} → {policy} (current: {node})",
+      "zh-Hans": "命中：{rule} → {policy}（当前：{node}）",
+      "zh-Hant": "命中：{rule} → {policy}（目前：{node}）",
+      "ja": "一致: {rule} → {policy}（現在: {node}）",
+      "de": "Treffer: {rule} → {policy} (aktuell: {node})",
+      "ar": "المطابقة: {rule} → {policy} (الحالي: {node})"
+    },
+    "rules.test_verdict_simple": {
+      "en": "Matched: {rule} → {policy}",
+      "zh-Hans": "命中：{rule} → {policy}",
+      "zh-Hant": "命中：{rule} → {policy}",
+      "ja": "一致: {rule} → {policy}",
+      "de": "Treffer: {rule} → {policy}",
+      "ar": "المطابقة: {rule} → {policy}"
+    },
+    "rules.testing": {
+      "en": "Testing...",
+      "zh-Hans": "测试中...",
+      "zh-Hant": "測試中...",
+      "ja": "テスト中...",
+      "de": "Teste...",
+      "ar": "جارٍ الاختبار..."
+    },
+    "rules.website_hint": {
+      "en": "Paste any full URL — flx extracts the domain automatically.",
+      "zh-Hans": "直接粘贴完整链接即可，系统自动剥离路径与参数。",
+      "zh-Hant": "直接貼上完整連結即可，系統自動擷取網域。",
+      "ja": "URL をそのまま貼り付けるだけでドメインを自動抽出します。",
+      "de": "Beliebige URL einfuegen — die Domain wird automatisch extrahiert.",
+      "ar": "الصق أي رابط كامل وسيستخرج التطبيق النطاق تلقائياً."
+    },
+    "rules.website_placeholder": {
+      "en": "https://gemini.google.com/app or github.com",
+      "zh-Hans": "https://gemini.google.com/app 或 github.com",
+      "zh-Hant": "https://gemini.google.com/app 或 github.com",
+      "ja": "https://gemini.google.com/app または github.com",
+      "de": "https://gemini.google.com/app oder github.com",
+      "ar": "https://gemini.google.com/app أو github.com"
+    },
+    "rules.website_preview": {
+      "en": "Will match: {host}",
+      "zh-Hans": "自动识别域名：{host}",
+      "zh-Hant": "自動識別網域：{host}",
+      "ja": "一致ドメイン: {host}",
+      "de": "Erkannte Domain: {host}",
+      "ar": "سيتم مطابقة النطاق: {host}"
+    },
+    "settings.advanced": {
+      "en": "Advanced",
+      "zh-Hans": "高级",
+      "zh-Hant": "進階",
+      "ja": "詳細",
+      "de": "Erweitert",
+      "ar": "متقدم"
+    },
+    "settings.advanced_hint": {
+      "en": "Takeover state & local diagnostics",
+      "zh-Hans": "接管状态与底层连接信息",
+      "zh-Hant": "接管狀態與底層連線資訊",
+      "ja": "プロキシ制御状態と診断情報",
+      "de": "Systemstatus & lokale Diagnose",
+      "ar": "حالة الوكيل والتشخيص المحلي"
+    },
+    "settings.ai_none": {
+      "en": "No active AI sessions",
+      "zh-Hans": "当前无 AI 临时会话",
+      "zh-Hant": "目前無 AI 臨時工作階段",
+      "ja": "稼働中の AI セッションはありません",
+      "de": "Keine aktiven KI-Sitzungen",
+      "ar": "لا توجد جلسات ذكاء نشطة"
+    },
+    "settings.ai_section": {
+      "en": "AI Activity & History",
+      "zh-Hans": "AI 协作与操作记录",
+      "zh-Hant": "AI 協作與操作紀錄",
+      "ja": "AI 協調と操作履歴",
+      "de": "KI-Aktivitaet & Verlauf",
+      "ar": "نشاط الذكاء الاصطناعي والسجل"
+    },
+    "settings.audit_empty": {
+      "en": "No recent activity",
+      "zh-Hans": "暂无最近操作记录",
+      "zh-Hant": "尚無最近操作紀錄",
+      "ja": "最近の操作履歴はありません",
+      "de": "Keine aktuellen Eintraege",
+      "ar": "لا يوجد نشاط حديث"
+    },
+    "settings.auto_refresh_subs": {
+      "en": "Auto-Update Subscriptions",
+      "zh-Hans": "自动更新订阅",
+      "zh-Hant": "自動更新訂閱",
+      "ja": "購読を自動更新",
+      "de": "Abos automatisch aktualisieren",
+      "ar": "تحديث الاشتراكات تلقائياً"
+    },
+    "settings.auto_refresh_subs_hint": {
+      "en": "Silently refresh saved subscriptions on schedule when idle.",
+      "zh-Hans": "按订阅周期在连接空闲时静默刷新，不打扰日常使用。",
+      "zh-Hant": "依訂閱週期於連線空閒時靜默重新整理，不打擾使用。",
+      "ja": "アイドル時に各購読の周期に合わせて静かに更新します。",
+      "de": "Aktualisiert gespeicherte Abos im Leerlauf leise nach Zeitplan.",
+      "ar": "تحديث الاشتراكات بصمت وفق الجدول عند الخمول دون إزعاج."
+    },
+    "settings.general": {
+      "en": "General",
+      "zh-Hans": "通用",
+      "zh-Hant": "一般",
+      "ja": "一般",
+      "de": "Allgemein",
+      "ar": "عام"
+    },
+    "settings.heal_btn": {
+      "en": "Repair Network",
+      "zh-Hans": "一键修复网络",
+      "zh-Hant": "一鍵修復網路",
+      "ja": "ネットワークを修復",
+      "de": "Netzwerk reparieren",
+      "ar": "إصلاح الشبكة"
+    },
+    "settings.heal_fail": {
+      "en": "Check failed, please retry",
+      "zh-Hans": "网络检测未通过，请重试",
+      "zh-Hant": "網路檢測未通過，請重試",
+      "ja": "診断に失敗しました。再試行してください",
+      "de": "Pruefung fehlgeschlagen, bitte wiederholen",
+      "ar": "فشل الفحص، يرجى إعادة المحاولة"
+    },
+    "settings.heal_ok": {
+      "en": "Network verified ({ms} ms)",
+      "zh-Hans": "网络已验证畅通（{ms} ms）",
+      "zh-Hant": "網路已驗證暢通（{ms} ms）",
+      "ja": "ネットワーク正常確認済み ({ms} ms)",
+      "de": "Netzwerk verifiziert ({ms} ms)",
+      "ar": "تم التحقق من الشبكة ({ms} ms)"
+    },
+    "settings.healing": {
+      "en": "Checking...",
+      "zh-Hans": "正在检测...",
+      "zh-Hant": "檢測中...",
+      "ja": "診断中...",
+      "de": "Pruefe...",
+      "ar": "جارٍ الفحص..."
+    },
+    "settings.launch_at_login": {
+      "en": "Launch at Login",
+      "zh-Hans": "开机自动启动",
+      "zh-Hant": "開機自動啟動",
+      "ja": "ログイン時に自動起動",
+      "de": "Bei Anmeldung starten",
+      "ar": "التشغيل عند تسجيل الدخول"
+    },
+    "settings.launch_at_login_approval": {
+      "en": "Approve flx in System Settings → Login Items to finish setup.",
+      "zh-Hans": "请在「系统设置 → 登录项」中允许 flx 完成开启。",
+      "zh-Hant": "請在「系統設定 → 登入項目」允許 flx 以完成啟用。",
+      "ja": "「システム設定 → ログイン項目」で flx を許可してください。",
+      "de": "Bitte flx unter Systemeinstellungen → Anmeldeobjekte erlauben.",
+      "ar": "يرجى السماح لـ flx في إعدادات النظام ← عناصر تسجيل الدخول."
+    },
+    "settings.launch_at_login_failed": {
+      "en": "Could not enable Launch at Login here. Place flx in Applications and try again.",
+      "zh-Hans": "当前环境暂无法开启开机自启，请将 flx 移至「应用程序」后重试。",
+      "zh-Hant": "目前環境無法啟用開機自啟，請將 flx 移至「應用程式」後再試。",
+      "ja": "現在の環境では自動起動を登録できません。flx を「アプリケーション」に配置して再試行してください。",
+      "de": "Autostart hier nicht verfügbar. Bitte flx in „Programme“ ablegen und erneut versuchen.",
+      "ar": "تعذر تفعيل التشغيل التلقائي هنا. انقل flx إلى مجلد التطبيقات ثم أعد المحاولة."
+    },
+    "settings.launch_at_login_hint": {
+      "en": "Start flx quietly in the menu bar when you sign in.",
+      "zh-Hans": "登录电脑时自动在菜单栏静默启动 flx。",
+      "zh-Hant": "登入電腦時於選單列靜默啟動 flx。",
+      "ja": "サインイン時にメニューバーで静かに flx を起動します。",
+      "de": "Startet flx beim Anmelden unauffällig in der Menüleiste.",
+      "ar": "تشغيل flx بهدوء في شريط القوائم عند بدء الجلسة."
+    },
+    "settings.local_proxy": {
+      "en": "Local Proxy",
+      "zh-Hans": "本地代理端口",
+      "zh-Hant": "本機代理連接埠",
+      "ja": "ローカルプロキシ",
+      "de": "Lokaler Proxy",
+      "ar": "الوكيل المحلي"
+    },
+    "settings.network": {
+      "en": "Network",
+      "zh-Hans": "网络",
+      "zh-Hant": "網路",
+      "ja": "ネットワーク",
+      "de": "Netzwerk",
+      "ar": "الشبكة"
+    },
+    "settings.sysproxy_off": {
+      "en": "Off",
+      "zh-Hans": "未开启",
+      "zh-Hant": "未開啟",
+      "ja": "オフ",
+      "de": "Aus",
+      "ar": "متوقف"
+    },
+    "settings.sysproxy_on": {
+      "en": "Enabled",
+      "zh-Hans": "已开启",
+      "zh-Hant": "已開啟",
+      "ja": "有効",
+      "de": "Aktiviert",
+      "ar": "مفعّل"
+    },
+    "settings.sysproxy_state": {
+      "en": "System Proxy",
+      "zh-Hans": "系统代理",
+      "zh-Hant": "系統代理",
+      "ja": "システムプロキシ",
+      "de": "Systemproxy",
+      "ar": "وكيل النظام"
+    },
+    "settings.title": {
+      "en": "Settings",
+      "zh-Hans": "设置",
+      "zh-Hant": "設定",
+      "ja": "設定",
+      "de": "Einstellungen",
+      "ar": "الإعدادات"
+    },
+    "status.connected": {
+      "en": "Connected",
+      "zh-Hans": "已连接",
+      "zh-Hant": "已連線",
+      "ja": "接続済み",
+      "de": "Verbunden",
+      "ar": "متصل"
+    },
+    "status.disconnected": {
+      "en": "Not Connected",
+      "zh-Hans": "未连接",
+      "zh-Hant": "未連線",
+      "ja": "未接続",
+      "de": "Getrennt",
+      "ar": "غير متصل"
+    },
+    "status.offline": {
+      "en": "Service Offline",
+      "zh-Hans": "服务未启动",
+      "zh-Hant": "服務未啟動",
+      "ja": "サービス停止中",
+      "de": "Dienst offline",
+      "ar": "الخدمة متوقفة"
+    },
+    "status.reconnecting": {
+      "en": "Connecting...",
+      "zh-Hans": "连接中...",
+      "zh-Hant": "連線中...",
+      "ja": "接続中...",
+      "de": "Verbinde...",
+      "ar": "جارٍ الاتصال..."
+    },
+    "subs.clean_short": {
+      "en": "Clean",
+      "zh-Hans": "清理",
+      "zh-Hant": "清理",
+      "ja": "整理",
+      "de": "Bereinigen",
+      "ar": "تنظيف"
+    },
+    "subs.clean_timeout": {
+      "en": "Clean Timed-Out Nodes",
+      "zh-Hans": "清理超时节点",
+      "zh-Hant": "清理逾時節點",
+      "ja": "タイムアウトノードを整理",
+      "de": "Timeout-Knoten entfernen",
+      "ar": "تنظيف العقد المنتهية المهلة"
+    },
+    "subs.clear_manual": {
+      "en": "Clear Manual Nodes",
+      "zh-Hans": "清空手动导入节点",
+      "zh-Hant": "清空手動匯入節點",
+      "ja": "手動インポートノードを全削除",
+      "de": "Manuelle Knoten leeren",
+      "ar": "مسح العقد المستوردة يدويًا"
+    },
+    "subs.clear_manual_confirm_body": {
+      "en": "Remove all {count} manually imported node(s)?",
+      "zh-Hans": "将移除全部 {count} 个手动导入的未分组节点。",
+      "zh-Hant": "將移除全部 {count} 個手動匯入的未分組節點。",
+      "ja": "未分類の手動インポートノード {count} 件をすべて削除します。",
+      "de": "Alle {count} manuell importierten Knoten entfernen?",
+      "ar": "سيتم حذف جميع العقد المستوردة يدويًا ({count}) غير المصنّفة."
+    },
+    "subs.clear_manual_confirm_title": {
+      "en": "Clear Manual Nodes?",
+      "zh-Hans": "确认清空手动导入节点？",
+      "zh-Hant": "確認清空手動匯入節點？",
+      "ja": "手動インポートノードをすべて削除しますか？",
+      "de": "Manuelle Knoten leeren?",
+      "ar": "تأكيد مسح العقد المستوردة يدويًا؟"
+    },
+    "subs.clear_manual_menu": {
+      "en": "Clear Manual Nodes...",
+      "zh-Hans": "清空手动导入节点…",
+      "zh-Hant": "清空手動匯入節點…",
+      "ja": "手動インポートを削除…",
+      "de": "Manuelle Knoten leeren...",
+      "ar": "مسح العقد المستوردة يدويًا…"
+    },
+    "subs.clear_short": {
+      "en": "Clear",
+      "zh-Hans": "清空",
+      "zh-Hant": "清空",
+      "ja": "全削除",
+      "de": "Leeren",
+      "ar": "مسح"
+    },
+    "subs.close": {
+      "en": "Done",
+      "zh-Hans": "完成",
+      "zh-Hant": "完成",
+      "ja": "完了",
+      "de": "Fertig",
+      "ar": "تم"
+    },
+    "subs.delete": {
+      "en": "Delete Subscription",
+      "zh-Hans": "删除订阅",
+      "zh-Hant": "刪除訂閱",
+      "ja": "購読を削除",
+      "de": "Abonnement loeschen",
+      "ar": "حذف الاشتراك"
+    },
+    "subs.delete_confirm_body": {
+      "en": "Remove \"{group}\" and all {count} node(s) in this subscription?",
+      "zh-Hans": "将同步删除「{group}」及其包含的全部 {count} 个节点。",
+      "zh-Hant": "將同步刪除「{group}」及其包含的全部 {count} 個節點。",
+      "ja": "「{group}」と含まれる {count} 件のノードを削除します。",
+      "de": "\"{group}\" und alle {count} zugehoerigen Knoten entfernen?",
+      "ar": "سيتم حذف \"{group}\" وجميع العقد ({count}) التابعة له."
+    },
+    "subs.delete_confirm_title": {
+      "en": "Delete Subscription?",
+      "zh-Hans": "确认删除此订阅？",
+      "zh-Hant": "確認刪除此訂閱？",
+      "ja": "この購読を削除しますか？",
+      "de": "Abonnement loeschen?",
+      "ar": "تأكيد حذف الاشتراك؟"
+    },
+    "subs.delete_menu": {
+      "en": "Delete Subscription...",
+      "zh-Hans": "删除订阅…",
+      "zh-Hant": "刪除訂閱…",
+      "ja": "購読を削除…",
+      "de": "Abonnement loeschen...",
+      "ar": "حذف الاشتراك…"
+    },
+    "subs.empty": {
+      "en": "No saved subscriptions yet. Click + to add a subscription link.",
+      "zh-Hans": "暂无已保存的订阅，点击「+」粘贴订阅链接即可添加。",
+      "zh-Hant": "尚無已儲存的訂閱，點擊「+」貼上訂閱連結即可新增。",
+      "ja": "保存済みの購読はありません。「+」から購読リンクを追加してください。",
+      "de": "Noch keine gespeicherten Abonnements. Mit + einen Abo-Link hinzufuegen.",
+      "ar": "لا توجد اشتراكات محفوظة بعد. اضغط + لإضافة رابط اشتراك."
+    },
+    "subs.expires": {
+      "en": "Expires {date}",
+      "zh-Hans": "到期 {date}",
+      "zh-Hant": "到期 {date}",
+      "ja": "期限 {date}",
+      "de": "Ablauf {date}",
+      "ar": "ينتهي {date}"
+    },
+    "subs.list_section": {
+      "en": "Saved Subscriptions",
+      "zh-Hans": "已保存的订阅",
+      "zh-Hant": "已儲存的訂閱",
+      "ja": "保存済みの購読",
+      "de": "Gespeicherte Abonnements",
+      "ar": "الاشتراكات المحفوظة"
+    },
+    "subs.maintenance_section": {
+      "en": "Node Cleanup",
+      "zh-Hans": "无效节点清理",
+      "zh-Hant": "無效節點清理",
+      "ja": "ノード整理",
+      "de": "Knotenbereinigung",
+      "ar": "تنظيف العقد"
+    },
+    "subs.manage": {
+      "en": "Subscriptions",
+      "zh-Hans": "管理订阅",
+      "zh-Hant": "管理訂閱",
+      "ja": "購読管理",
+      "de": "Abonnements",
+      "ar": "الاشتراكات"
+    },
+    "subs.manager_title": {
+      "en": "Subscriptions & Cleanup",
+      "zh-Hans": "订阅管理与清理",
+      "zh-Hant": "訂閱管理與清理",
+      "ja": "購読管理とクリーンアップ",
+      "de": "Abonnements & Bereinigung",
+      "ar": "إدارة الاشتراكات والتنظيف"
+    },
+    "subs.manual_cleared": {
+      "en": "Cleared {count} manual node(s)",
+      "zh-Hans": "已清空 {count} 个手动导入节点",
+      "zh-Hant": "已清空 {count} 個手動匯入節點",
+      "ja": "{count} 件の手動インポートノードを削除しました",
+      "de": "{count} manuelle Knoten geloescht",
+      "ar": "تم مسح {count} عقدة مستوردة يدويًا"
+    },
+    "subs.no_timeout_nodes": {
+      "en": "No timed-out nodes to clean",
+      "zh-Hans": "当前没有需要清理的超时节点",
+      "zh-Hant": "目前沒有需要清理的逾時節點",
+      "ja": "整理対象のタイムアウトノードはありません",
+      "de": "Keine Timeout-Knoten vorhanden",
+      "ar": "لا توجد عقد منتهية المهلة للتنظيف"
+    },
+    "subs.node_count": {
+      "en": "{count} nodes",
+      "zh-Hans": "{count} 个节点",
+      "zh-Hant": "{count} 個節點",
+      "ja": "{count} ノード",
+      "de": "{count} Knoten",
+      "ar": "{count} عقدة"
+    },
+    "subs.none_configured": {
+      "en": "No saved subscriptions yet; paste a subscription URL to add one.",
+      "zh-Hans": "暂无已保存的订阅，可点击「+」粘贴订阅链接添加",
+      "zh-Hant": "尚無已儲存的訂閱，可點擊「+」貼上訂閱連結新增",
+      "ja": "保存済みの購読がありません。「+」から購読 URL を追加してください。",
+      "de": "Noch keine Abonnements gespeichert. Ueber '+' eine Abo-URL hinzufuegen.",
+      "ar": "لا توجد اشتراكات محفوظة بعد؛ أضف رابط اشتراك عبر زر +."
+    },
+    "subs.refresh_failed": {
+      "en": "Failed to refresh {count} subscription(s)",
+      "zh-Hans": "有 {count} 个订阅刷新失败，请检查网络后重试",
+      "zh-Hant": "有 {count} 個訂閱重新整理失敗，請檢查網路後重試",
+      "ja": "{count} 件の購読更新に失敗しました",
+      "de": "{count} Abonnement(s) konnten nicht aktualisiert werden",
+      "ar": "فشل تحديث {count} اشتراك"
+    },
+    "subs.refresh_one": {
+      "en": "Refresh Subscription",
+      "zh-Hans": "刷新此订阅",
+      "zh-Hant": "重新整理此訂閱",
+      "ja": "この購読を更新",
+      "de": "Abonnement aktualisieren",
+      "ar": "تحديث هذا الاشتراك"
+    },
+    "subs.refreshed": {
+      "en": "Refreshed {subs} subscription(s) ({nodes} nodes)",
+      "zh-Hans": "已刷新 {subs} 个订阅（共 {nodes} 个节点）",
+      "zh-Hant": "已重新整理 {subs} 個訂閱（共 {nodes} 個節點）",
+      "ja": "{subs} 件の購読を更新しました（{nodes} ノード）",
+      "de": "{subs} Abonnement(s) aktualisiert ({nodes} Knoten)",
+      "ar": "تم تحديث {subs} اشتراك ({nodes} عقدة)"
+    },
+    "subs.removed": {
+      "en": "Removed subscription {group} ({count} nodes removed)",
+      "zh-Hans": "已删除订阅 {group}，同步清理 {count} 个节点",
+      "zh-Hant": "已刪除訂閱 {group}，同步清理 {count} 個節點",
+      "ja": "購読 {group} を削除しました（{count} 件のノードを削除）",
+      "de": "Abonnement {group} entfernt ({count} Knoten geloescht)",
+      "ar": "تم حذف الاشتراك {group} وإزالة {count} عقدة"
+    },
+    "subs.timeout_cleaned": {
+      "en": "Removed {count} timed-out node(s)",
+      "zh-Hans": "已清理 {count} 个超时节点",
+      "zh-Hant": "已清理 {count} 個逾時節點",
+      "ja": "{count} 件のタイムアウトノードを削除しました",
+      "de": "{count} Timeout-Knoten entfernt",
+      "ar": "تم حذف {count} عقدة منتهية المهلة"
+    },
+    "tx.banner": {
+      "en": "Confirm network change?",
+      "zh-Hans": "确认此次网络切换？",
+      "zh-Hant": "確認此次網路切換？",
+      "ja": "このネットワーク変更を確定しますか？",
+      "de": "Netzwerkaenderung bestaetigen?",
+      "ar": "تأكيد تغيير الشبكة؟"
+    },
+    "tx.cancel": {
+      "en": "Cancel",
+      "zh-Hans": "取消",
+      "zh-Hant": "取消",
+      "ja": "キャンセル",
+      "de": "Abbrechen",
+      "ar": "إلغاء"
+    },
+    "tx.confirm": {
+      "en": "Confirm",
+      "zh-Hans": "确认",
+      "zh-Hant": "確認",
+      "ja": "確定",
+      "de": "Bestaetigen",
+      "ar": "تأكيد"
+    },
+    "pair.advanced_relay": {
+      "en": "Advanced: Custom Relay",
+      "zh-Hans": "高级：自定义中继",
+      "zh-Hant": "進階：自訂中繼",
+      "ja": "詳細: カスタム中継",
+      "de": "Erweitert: Eigenes Relay",
+      "ar": "متقدم: وسيط مخصص"
+    }
+  }
+}

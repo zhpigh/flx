@@ -51,14 +51,12 @@ struct AddNodeSheetView: View {
                         .allowsHitTesting(false)
                 }
             }
-            .background(palette.cardSurface, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-            .overlay {
-                RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .strokeBorder(
-                        isDropTargeted ? palette.accent : palette.cardBorder,
-                        lineWidth: isDropTargeted ? 1.5 : 0.5
-                    )
-            }
+            .craftBoxSurface(
+                fill: palette.cardSurface,
+                border: isDropTargeted ? palette.accent : palette.cardBorder,
+                radius: 8,
+                lineWidth: isDropTargeted ? 1.5 : 0.5
+            )
             .onDrop(of: [.fileURL, .image, .png, .jpeg], isTargeted: $isDropTargeted) { providers in
                 handleImageDrop(providers)
             }

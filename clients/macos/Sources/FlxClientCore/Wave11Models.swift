@@ -9,14 +9,13 @@ public enum UserRuleConditionInput: Equatable, Sendable {
     case appProcess(nameOrBundle: String, includeChildren: Bool = true)
     case domainSuffix(domain: String)
     case ipCidr(cidr: String)
+    case apiEndpoint(host: String, port: UInt16? = nil, pathPrefix: String? = nil)
+    case processAndTarget(process: String, targetHost: String)
 
     public func toJSONValue() -> JSONValue {
         switch self {
         case .servicePack(let id):
-            return .object([
-                "type": .string("service_pack"),
-                "id": .string(id)
-            ])
+            return .object(["type": .string("service_pack"), "id": .string(id)])
         case .appProcess(let nameOrBundle, let includeChildren):
             return .object([
                 "type": .string("app_process"),
@@ -24,37 +23,46 @@ public enum UserRuleConditionInput: Equatable, Sendable {
                 "include_children": .bool(includeChildren)
             ])
         case .domainSuffix(let domain):
-            return .object([
-                "type": .string("domain_suffix"),
-                "domain": .string(domain)
-            ])
+            return .object(["type": .string("domain_suffix"), "domain": .string(domain)])
         case .ipCidr(let cidr):
+            return .object(["type": .string("ip_cidr"), "cidr": .string(cidr)])
+        case .apiEndpoint(let host, let port, let pathPrefix):
+            var obj: [String: JSONValue] = ["type": .string("api_endpoint"), "host": .string(host)]
+            if let port { obj["port"] = .int(Int64(port)) }
+            if let pathPrefix, !pathPrefix.isEmpty { obj["path_prefix"] = .string(pathPrefix) }
+            return .object(obj)
+        case .processAndTarget(let process, let targetHost):
             return .object([
-                "type": .string("ip_cidr"),
-                "cidr": .string(cidr)
+                "type": .string("process_and_target"),
+                "process": .string(process),
+                "target_host": .string(targetHost)
             ])
         }
     }
 }
 
 /// Wire view of a persistent user routing rule returned by `rules.list` / `rules.set`.
-public struct UserRuleView: Codable, Equatable, Sendable, Identifiable {
+public struct UserRuleView: Decodable, Equatable, Sendable, Identifiable {
     public let id: String
     public let enabled: Bool
     public let conditionType: String
     public let conditionValue: String
     public let includeChildren: Bool?
+    public let host: String?
+    public let port: UInt16?
+    public let pathPrefix: String?
+    public let process: String?
+    public let targetHost: String?
     public let outbound: String
     public let note: String?
 
     enum CodingKeys: String, CodingKey {
-        case id
-        case enabled
+        case id, enabled, host, port, process, outbound, note
         case conditionType = "condition_type"
         case conditionValue = "condition_value"
         case includeChildren = "include_children"
-        case outbound
-        case note
+        case pathPrefix = "path_prefix"
+        case targetHost = "target_host"
     }
 
     public init(
@@ -63,6 +71,11 @@ public struct UserRuleView: Codable, Equatable, Sendable, Identifiable {
         conditionType: String,
         conditionValue: String,
         includeChildren: Bool? = nil,
+        host: String? = nil,
+        port: UInt16? = nil,
+        pathPrefix: String? = nil,
+        process: String? = nil,
+        targetHost: String? = nil,
         outbound: String,
         note: String? = nil
     ) {
@@ -71,6 +84,11 @@ public struct UserRuleView: Codable, Equatable, Sendable, Identifiable {
         self.conditionType = conditionType
         self.conditionValue = conditionValue
         self.includeChildren = includeChildren
+        self.host = host
+        self.port = port
+        self.pathPrefix = pathPrefix
+        self.process = process
+        self.targetHost = targetHost
         self.outbound = outbound
         self.note = note
     }
@@ -80,12 +98,17 @@ public struct UserRuleView: Codable, Equatable, Sendable, Identifiable {
         case "service_pack":
             return .servicePack(id: conditionValue)
         case "app_process":
-            return .appProcess(
-                nameOrBundle: conditionValue,
-                includeChildren: includeChildren ?? true
-            )
+            return .appProcess(nameOrBundle: conditionValue, includeChildren: includeChildren ?? true)
         case "ip_cidr":
             return .ipCidr(cidr: conditionValue)
+        case "api_endpoint":
+            return .apiEndpoint(
+                host: host ?? RuleTargetFormatter.extractDisplayHost(from: conditionValue),
+                port: port,
+                pathPrefix: pathPrefix
+            )
+        case "process_and_target":
+            return .processAndTarget(process: process ?? conditionValue, targetHost: targetHost ?? "")
         default:
             return .domainSuffix(domain: conditionValue)
         }
@@ -93,7 +116,7 @@ public struct UserRuleView: Codable, Equatable, Sendable, Identifiable {
 }
 
 /// Wire summary of a built-in zero-regex service pack returned by `rules.list`.
-public struct ServicePackSummary: Codable, Equatable, Sendable, Identifiable {
+public struct ServicePackSummary: Decodable, Equatable, Sendable, Identifiable {
     public let id: String
     public let displayName: String
     public let category: String
@@ -128,7 +151,7 @@ public struct ServicePackSummary: Codable, Equatable, Sendable, Identifiable {
 }
 
 /// Wire summary of an auto-region or `auto:fastest` policy group returned by `rules.list`.
-public struct RegionGroupSummary: Codable, Equatable, Sendable, Identifiable {
+public struct RegionGroupSummary: Decodable, Equatable, Sendable, Identifiable {
     public let target: String
     public let region: String
     public let nodeCount: Int
@@ -169,49 +192,85 @@ public struct RegionGroupSummary: Codable, Equatable, Sendable, Identifiable {
 }
 
 /// Decoded facts from `rules.list`.
-public struct RulesListResult: Codable, Equatable, Sendable {
+public struct RulesListResult: Decodable, Equatable, Sendable {
     public let stateVersion: UInt64
     public let rules: [UserRuleView]
+    public let nodePolicies: [String: NodePolicyView]
     public let servicePacks: [ServicePackSummary]
     public let regionGroups: [RegionGroupSummary]
 
     enum CodingKeys: String, CodingKey {
         case stateVersion = "state_version"
         case rules
+        case nodePolicies = "node_policies"
         case servicePacks = "service_packs"
         case regionGroups = "region_groups"
     }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.stateVersion = try c.decode(UInt64.self, forKey: .stateVersion)
+        self.rules = try c.decodeIfPresent([UserRuleView].self, forKey: .rules) ?? []
+        self.nodePolicies = try c.decodeIfPresent([String: NodePolicyView].self, forKey: .nodePolicies) ?? [:]
+        self.servicePacks = try c.decodeIfPresent([ServicePackSummary].self, forKey: .servicePacks) ?? []
+        self.regionGroups = try c.decodeIfPresent([RegionGroupSummary].self, forKey: .regionGroups) ?? []
+    }
 }
 
-/// Decoded facts from `rules.set` (`upsert` or `delete`).
-public struct RulesSetResult: Codable, Equatable, Sendable {
+/// Decoded facts from `rules.set` (`upsert`, `delete`, `toggle`, `reorder`, `set_node_policy`, `delete_node_policy`).
+public struct RulesSetResult: Decodable, Equatable, Sendable {
     public let stateVersion: UInt64
     public let action: String
-    public let ruleId: String
+    public let ruleId: String?
     public let rule: UserRuleView?
+    public let order: [String]?
+    public let nodeName: String?
+    public let nodePolicy: NodePolicyView?
     public let rulesCount: Int
     public let persisted: Bool
     public let rules: [UserRuleView]
+    public let nodePolicies: [String: NodePolicyView]
 
     enum CodingKeys: String, CodingKey {
         case stateVersion = "state_version"
         case action
         case ruleId = "rule_id"
-        case rule
+        case rule, order, persisted, rules
+        case nodeName = "node_name"
+        case nodePolicy = "node_policy"
         case rulesCount = "rules_count"
-        case persisted
-        case rules
+        case nodePolicies = "node_policies"
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.stateVersion = try c.decode(UInt64.self, forKey: .stateVersion)
+        self.action = try c.decode(String.self, forKey: .action)
+        self.ruleId = try c.decodeIfPresent(String.self, forKey: .ruleId)
+        self.rule = try c.decodeIfPresent(UserRuleView.self, forKey: .rule)
+        self.order = try c.decodeIfPresent([String].self, forKey: .order)
+        self.nodeName = try c.decodeIfPresent(String.self, forKey: .nodeName)
+        self.nodePolicy = try c.decodeIfPresent(NodePolicyView.self, forKey: .nodePolicy)
+        self.rulesCount = try c.decodeIfPresent(Int.self, forKey: .rulesCount) ?? 0
+        self.persisted = try c.decodeIfPresent(Bool.self, forKey: .persisted) ?? false
+        self.rules = try c.decodeIfPresent([UserRuleView].self, forKey: .rules) ?? []
+        self.nodePolicies = try c.decodeIfPresent([String: NodePolicyView].self, forKey: .nodePolicies) ?? [:]
     }
 }
 
 /// Decoded facts from `rules.test`.
-public struct RulesTestResult: Codable, Equatable, Sendable {
+public struct RulesTestResult: Decodable, Equatable, Sendable {
     public let stateVersion: UInt64
     public let inputTarget: String
     public let canonicalHost: String
+    public let port: UInt16?
+    public let path: String?
     public let app: String?
     public let mode: String
+    public let matchedLayer: MatchedLayer?
+    public let matchedRuleId: String?
     public let matchedRule: String
+    public let matchedSource: String?
     public let targetPolicy: String
     public let resolvedOutbound: String?
     public let failClosed: Bool
@@ -222,9 +281,11 @@ public struct RulesTestResult: Codable, Equatable, Sendable {
         case stateVersion = "state_version"
         case inputTarget = "input_target"
         case canonicalHost = "canonical_host"
-        case app
-        case mode
+        case port, path, app, mode
+        case matchedLayer = "matched_layer"
+        case matchedRuleId = "matched_rule_id"
         case matchedRule = "matched_rule"
+        case matchedSource = "matched_source"
         case targetPolicy = "target_policy"
         case resolvedOutbound = "resolved_outbound"
         case failClosed = "fail_closed"
@@ -236,9 +297,14 @@ public struct RulesTestResult: Codable, Equatable, Sendable {
         stateVersion: UInt64,
         inputTarget: String,
         canonicalHost: String,
+        port: UInt16? = nil,
+        path: String? = nil,
         app: String? = nil,
         mode: String = "rule",
+        matchedLayer: MatchedLayer? = nil,
+        matchedRuleId: String? = nil,
         matchedRule: String,
+        matchedSource: String? = nil,
         targetPolicy: String,
         resolvedOutbound: String? = nil,
         failClosed: Bool = false,
@@ -248,9 +314,14 @@ public struct RulesTestResult: Codable, Equatable, Sendable {
         self.stateVersion = stateVersion
         self.inputTarget = inputTarget
         self.canonicalHost = canonicalHost
+        self.port = port
+        self.path = path
         self.app = app
         self.mode = mode
+        self.matchedLayer = matchedLayer
+        self.matchedRuleId = matchedRuleId
         self.matchedRule = matchedRule
+        self.matchedSource = matchedSource
         self.targetPolicy = targetPolicy
         self.resolvedOutbound = resolvedOutbound
         self.failClosed = failClosed
@@ -321,61 +392,5 @@ public enum RuleTargetFormatter {
             text = String(text[..<colonIdx])
         }
         return text.trimmingCharacters(in: CharacterSet(charactersIn: ". ")).lowercased()
-    }
-
-    /// Translate wire target (`auto:US`, `auto:JP`, `auto:fastest`, `direct`, `reject`, or node name)
-    /// into calm human-friendly copy using the active locale.
-    @MainActor
-    public static func humanOutboundLabel(
-        for target: String,
-        localeStore: GlobalLocaleStore
-    ) -> String {
-        let trimmed = target.trimmingCharacters(in: .whitespacesAndNewlines)
-        let lower = trimmed.lowercased()
-        switch lower {
-        case "direct":
-            return localeStore.ui("rules.target.direct")
-        case "reject":
-            return localeStore.ui("rules.target.reject")
-        case "auto:fastest", "auto:any":
-            return localeStore.ui("rules.target.auto_fastest")
-        default:
-            if lower.hasPrefix("auto:") {
-                let code = String(trimmed.dropFirst(5)).uppercased()
-                let regionKey = "rules.region.\(code)"
-                let regionName = UiCopyCatalog.hasDirectTranslation(key: regionKey, locale: "en")
-                    ? localeStore.ui(regionKey)
-                    : code
-                return localeStore.ui("rules.target.auto_region", params: ["region": regionName])
-            }
-            return trimmed
-        }
-    }
-
-    /// Resolve a rule's display name (human-friendly service name, app name, or clean domain).
-    @MainActor
-    public static func humanRuleTitle(
-        for rule: UserRuleView,
-        servicePacks: [ServicePackSummary],
-        localeStore: GlobalLocaleStore
-    ) -> String {
-        switch rule.conditionType.lowercased() {
-        case "service_pack":
-            let packKey = "rules.pack.\(rule.conditionValue.lowercased())"
-            if UiCopyCatalog.hasDirectTranslation(key: packKey, locale: "en") {
-                return localeStore.ui(packKey)
-            }
-            if let pack = servicePacks.first(where: { $0.id.caseInsensitiveCompare(rule.conditionValue) == .orderedSame }) {
-                return pack.displayName
-            }
-            return rule.conditionValue.capitalized
-        case "app_process":
-            if let note = rule.note?.trimmingCharacters(in: .whitespacesAndNewlines), !note.isEmpty {
-                return note
-            }
-            return rule.conditionValue
-        default:
-            return rule.conditionValue
-        }
     }
 }

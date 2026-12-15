@@ -55,36 +55,34 @@ struct HomeOverviewView: View {
         }
     }
 
-    @ViewBuilder
-    private var alertStripsIfNeeded: some View {
-        if viewModel.status?.pendingTx != nil {
-            HStack(spacing: 8) {
-                CraftStatusDot(color: palette.accent, size: 6)
-                Text(localeStore.ui("tx.banner"))
-                    .font(.system(size: 12.5, weight: .medium))
-                    .foregroundStyle(palette.textPrimary)
-                Spacer()
-                CraftBorderedButton(title: localeStore.ui("tx.cancel"), height: 26, horizontalPadding: 10, palette: palette) {
-                    Task { await viewModel.rollbackPendingTransaction() }
-                }
-                CraftPrimaryButton(title: localeStore.ui("tx.confirm"), height: 26, horizontalPadding: 10, fontSize: 12, palette: palette) {
-                    Task { await viewModel.confirmPendingTransaction() }
-                }
+    private var alertStripsIfNeeded: AnyView {
+        guard viewModel.status?.pendingTx != nil else { return AnyView(EmptyView()) }
+        return AnyView(HStack(spacing: 8) {
+            CraftStatusDot(color: palette.accent, size: 6)
+            Text(localeStore.ui("tx.banner"))
+                .font(.system(size: 12.5, weight: .medium))
+                .foregroundStyle(palette.textPrimary)
+            Spacer()
+            CraftBorderedButton(title: localeStore.ui("tx.cancel"), height: 26, horizontalPadding: 10, palette: palette) {
+                Task { await viewModel.rollbackPendingTransaction() }
             }
-            .padding(.horizontal, 14)
-            .frame(height: 38)
-            .craftElevatedCard(palette: palette, cornerRadius: 10)
+            CraftPrimaryButton(title: localeStore.ui("tx.confirm"), height: 26, horizontalPadding: 10, fontSize: 12, palette: palette) {
+                Task { await viewModel.confirmPendingTransaction() }
+            }
         }
+        .padding(.horizontal, 14)
+        .frame(height: 38)
+        .craftElevatedCard(palette: palette, cornerRadius: 10))
     }
 
     // MARK: - Tier 2: Ultra-Light Clickable Summary Pills (AI pill appears dynamically only when active)
 
-    private var summaryPillsRow: some View {
+    private var summaryPillsRow: AnyView {
         let enabledRulesCount = viewModel.userRules.filter(\.enabled).count
         let onlinePeersCount = viewModel.meshPeers.filter { $0.linkTruth.isVerified }.count
         let aiCount = viewModel.totalActiveAiGovernanceCount
 
-        return HStack(spacing: 8) {
+        return AnyView(HStack(spacing: 8) {
             summaryPill(
                 id: "rules",
                 symbol: "line.3.horizontal.decrease.circle",
@@ -115,7 +113,7 @@ struct HomeOverviewView: View {
             }
 
             Spacer(minLength: 0)
-        }
+        })
     }
 
     private func summaryPill(
@@ -124,9 +122,9 @@ struct HomeOverviewView: View {
         title: String,
         dotColor: Color?,
         action: @escaping () -> Void
-    ) -> some View {
+    ) -> AnyView {
         let isHovered = hoveredPill == id
-        return Button(action: action) {
+        return AnyView(Button(action: action) {
             HStack(spacing: 6) {
                 Image(systemName: symbol)
                     .font(.system(size: 11.5, weight: .regular))
@@ -161,7 +159,7 @@ struct HomeOverviewView: View {
         .buttonStyle(.plain)
         .onHover { hovering in
             hoveredPill = hovering ? id : (hoveredPill == id ? nil : hoveredPill)
-        }
+        })
     }
 
     // MARK: - Tier 3: Clean Live Connections Main Card

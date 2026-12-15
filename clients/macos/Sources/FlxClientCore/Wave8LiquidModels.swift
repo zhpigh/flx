@@ -11,7 +11,7 @@ public enum MeshSubTab: String, CaseIterable, Identifiable, Sendable {
 }
 
 /// Sovereignty policy governing whether this device shares verified internet egress (`ShareEgressPolicy`).
-public enum ShareEgressPolicy: String, Codable, CaseIterable, Identifiable, Equatable, Sendable {
+public enum ShareEgressPolicy: String, Decodable, CaseIterable, Identifiable, Equatable, Sendable {
     case auto
     case always
     case off
@@ -25,7 +25,7 @@ public enum ShareEgressPolicy: String, Codable, CaseIterable, Identifiable, Equa
 
 /// Strict End-State Truth for Liquid Mesh egress paths (`EgressTruth`).
 /// Green indicator is permitted ONLY when `self == .verified`.
-public enum EgressTruth: String, Codable, Equatable, Sendable {
+public enum EgressTruth: String, Decodable, Equatable, Sendable {
     case verified
     case degraded
     case unreachable
@@ -40,7 +40,7 @@ public enum EgressTruth: String, Codable, Equatable, Sendable {
 }
 
 /// Selected route family emitted by `LiquidMeshEngine` (`LiquidRouteKind`).
-public enum LiquidRouteKind: String, Codable, Equatable, Sendable {
+public enum LiquidRouteKind: String, Decodable, Equatable, Sendable {
     case localDirect = "local_direct"
     case peerSingleHopEgress = "peer_single_hop_egress"
     case peerMultiHopCascade = "peer_multi_hop_cascade"
@@ -73,7 +73,7 @@ public enum LiquidRouteKind: String, Codable, Equatable, Sendable {
 }
 
 /// Physical/overlay bearer medium on a Liquid Mesh hop (`LiquidMedium`).
-public enum LiquidMedium: String, Codable, Equatable, Sendable {
+public enum LiquidMedium: String, Decodable, Equatable, Sendable {
     case lanDirect = "lan_direct"
     case ipv6Direct = "ipv6_direct"
     case p2pUdp = "p2p_udp"
@@ -94,7 +94,7 @@ public enum LiquidMedium: String, Codable, Equatable, Sendable {
 }
 
 /// Canonical QoS traffic classes matching `contracts/rpc-contract-vectors.json`.
-public enum QosClass: String, Codable, CaseIterable, Identifiable, Equatable, Sendable {
+public enum QosClass: String, Decodable, CaseIterable, Identifiable, Equatable, Sendable {
     case controlTunnel = "control_tunnel"
     case objectStream = "object_stream"
     case realtimeAv = "realtime_av"
@@ -154,7 +154,7 @@ public enum QosClass: String, Codable, CaseIterable, Identifiable, Equatable, Se
 }
 
 /// Snapshot returned in `facts.liquid` by `liquid.status` and `liquid.policy`.
-public struct LiquidStatusSnapshot: Codable, Equatable, Sendable {
+public struct LiquidStatusSnapshot: Decodable, Equatable, Sendable {
     public let localNodeId: String
     public let shareEgress: ShareEgressPolicy
     public let pairedNodesCount: Int
@@ -205,7 +205,7 @@ public struct LiquidStatusSnapshot: Codable, Equatable, Sendable {
 }
 
 /// Evaluated candidate path included for explainability in `LiquidRouteDecision`.
-public struct LiquidAlternative: Codable, Equatable, Sendable {
+public struct LiquidAlternative: Decodable, Equatable, Sendable {
     public let kind: LiquidRouteKind
     public let hops: [String]
     public let score: UInt64
@@ -244,7 +244,7 @@ public struct LiquidAlternative: Codable, Equatable, Sendable {
 }
 
 /// Explainable per-destination decision returned in `facts.decision` by `liquid.route`.
-public struct LiquidRouteDecision: Codable, Equatable, Sendable {
+public struct LiquidRouteDecision: Decodable, Equatable, Sendable {
     public let target: String
     public let qosClass: QosClass
     public let selectedKind: LiquidRouteKind
@@ -297,7 +297,7 @@ public struct LiquidRouteDecision: Codable, Equatable, Sendable {
 /// Ephemeral one-time pairing session returned by `pair.create`.
 /// L-014 Security Invariant: `uri` is held transiently in memory for QR rendering and
 /// one-click copy ONLY; CustomDebugStringConvertible redacts `uri` so logs never leak it.
-public struct PairCreateResult: Codable, Equatable, Sendable, CustomDebugStringConvertible {
+public struct PairCreateResult: Decodable, Equatable, Sendable, CustomDebugStringConvertible {
     public let stateVersion: UInt64
     public let uri: String
     public let relayUrl: String
@@ -361,7 +361,7 @@ public struct PairCreateResult: Codable, Equatable, Sendable, CustomDebugStringC
 }
 
 /// Domain-separated pairing metadata returned by `pair.inspect`.
-public struct PairInspectResult: Codable, Equatable, Sendable {
+public struct PairInspectResult: Decodable, Equatable, Sendable {
     public let stateVersion: UInt64
     public let valid: Bool
     public let relayUrl: String

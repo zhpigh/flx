@@ -163,7 +163,7 @@ public struct SubscriptionMetaView: Codable, Equatable, Sendable, Identifiable {
 }
 
 /// Decoded facts from `sub.remove` matching `crates/flx-daemon/src/handlers_sub_remove.rs`.
-public struct SubRemoveResult: Codable, Equatable, Sendable {
+public struct SubRemoveResult: Decodable, Equatable, Sendable {
     public let group: String
     public let removeNodes: Bool
     public let removedSubscription: Bool
@@ -218,7 +218,7 @@ public struct PageToast: Equatable, Sendable, Identifiable {
 }
 
 /// Decoded facts from `sub.list`.
-public struct SubListResult: Codable, Equatable, Sendable {
+public struct SubListResult: Decodable, Equatable, Sendable {
     public let stateVersion: UInt64
     public let count: Int
     public let subscriptions: [SubscriptionMetaView]
@@ -231,7 +231,7 @@ public struct SubListResult: Codable, Equatable, Sendable {
 }
 
 /// Decoded facts from `sub.refresh`.
-public struct SubRefreshResult: Codable, Equatable, Sendable {
+public struct SubRefreshResult: Decodable, Equatable, Sendable {
     public let group: String
     public let importedCount: Int
     public let removedCount: Int

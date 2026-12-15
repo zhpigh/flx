@@ -5,7 +5,7 @@ import Foundation
 // MARK: - Wave 5 Self-Heal Models (`flx-heal`)
 
 /// End-state truth for `heal.run` (never claims `.healthyVerified` before real bidirectional probe receipt).
-public enum HealState: String, Codable, Equatable, Sendable {
+public enum HealState: String, Decodable, Equatable, Sendable {
     case pendingVerify = "pending_verify"
     case connecting = "connecting"
     case healthyVerified = "healthy_verified"
@@ -19,7 +19,7 @@ public enum HealState: String, Codable, Equatable, Sendable {
 }
 
 /// Ordered automatic protocol escalation tier matching `flx_heal::EscalationTier`.
-public enum EscalationTier: String, Codable, Equatable, Sendable {
+public enum EscalationTier: String, Decodable, Equatable, Sendable {
     case direct = "direct"
     case udpQuic = "udp_quic"
     case tcpTls = "tcp_tls"
@@ -52,7 +52,7 @@ public enum EscalationTier: String, Codable, Equatable, Sendable {
 }
 
 /// Audit record of each real probe attempt along the escalation ladder.
-public struct ProbeAttemptRecord: Codable, Equatable, Sendable, Identifiable {
+public struct ProbeAttemptRecord: Decodable, Equatable, Sendable, Identifiable {
     public let candidate: String
     public let tier: EscalationTier
     public let protocolLabel: String
@@ -101,7 +101,7 @@ public struct ProbeAttemptRecord: Codable, Equatable, Sendable, Identifiable {
 }
 
 /// Complete machine-readable healing report returned in `heal.run` facts (`facts.report`).
-public struct HealReport: Codable, Equatable, Sendable {
+public struct HealReport: Decodable, Equatable, Sendable {
     public let target: String
     public let state: HealState
     public let detectedCauses: [String]
@@ -174,7 +174,7 @@ public struct HealReport: Codable, Equatable, Sendable {
 // MARK: - Wave 5 Universal Mesh Models (`flx-mesh`)
 
 /// End-state truth for every Mesh link (never claims Verified before real probe receipt).
-public enum MeshLinkTruth: String, Codable, Equatable, Sendable {
+public enum MeshLinkTruth: String, Decodable, Equatable, Sendable {
     case pendingVerify = "pending_verify"
     case connecting = "connecting"
     case directVerified = "direct_verified"
@@ -188,7 +188,7 @@ public enum MeshLinkTruth: String, Codable, Equatable, Sendable {
 }
 
 /// Public summary of a sovereign Ed25519 peer identity.
-public struct PublicPeerIdentity: Codable, Equatable, Sendable {
+public struct PublicPeerIdentity: Decodable, Equatable, Sendable {
     public let nodeId: String
     public let pubkeyHex: String
     public let pubkeyFingerprint: String
@@ -219,7 +219,7 @@ public struct PublicPeerIdentity: Codable, Equatable, Sendable {
 }
 
 /// Live record of a discovered or configured Mesh peer (`mesh.peers`).
-public struct MeshPeerRecord: Codable, Equatable, Sendable, Identifiable {
+public struct MeshPeerRecord: Decodable, Equatable, Sendable, Identifiable {
     public let identity: PublicPeerIdentity
     public let endpoints: [String]
     public let linkTruth: MeshLinkTruth
@@ -252,7 +252,7 @@ public struct MeshPeerRecord: Codable, Equatable, Sendable, Identifiable {
 }
 
 /// Allowed port rule inside `PortExposureAcl`.
-public struct PortExposureRule: Codable, Equatable, Sendable, Identifiable {
+public struct PortExposureRule: Decodable, Equatable, Sendable, Identifiable {
     public let port: UInt16
     public let allowedPeers: [String]
     public let requirePeerSignature: Bool
@@ -288,7 +288,7 @@ public struct PortExposureRule: Codable, Equatable, Sendable, Identifiable {
 }
 
 /// Advertised LAN subnet routed through a Mesh gateway peer (`Subnet Router`).
-public struct SubnetRoute: Codable, Equatable, Sendable, Identifiable {
+public struct SubnetRoute: Decodable, Equatable, Sendable, Identifiable {
     public let cidr: String
     public let gatewayPeerId: String
     public let metric: UInt16
@@ -312,7 +312,7 @@ public struct SubnetRoute: Codable, Equatable, Sendable, Identifiable {
 }
 
 /// Encrypted Exit Node configuration (`flx_mesh::ExitNodeConfig`).
-public struct ExitNodeConfig: Codable, Equatable, Sendable {
+public struct ExitNodeConfig: Decodable, Equatable, Sendable {
     public let peerId: String
     public let allowLanAccess: Bool
     public let state: MeshLinkTruth
@@ -331,7 +331,7 @@ public struct ExitNodeConfig: Codable, Equatable, Sendable {
 }
 
 /// Read-only status snapshot emitted by `mesh.status` (`facts.mesh`).
-public struct MeshStatusSnapshot: Codable, Equatable, Sendable {
+public struct MeshStatusSnapshot: Decodable, Equatable, Sendable {
     public let networkName: String
     public let magicDnsSuffix: String
     public let localNodeId: String

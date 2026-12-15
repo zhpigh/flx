@@ -70,8 +70,8 @@ struct SubscriptionManagerSheetView: View {
         }
     }
 
-    private var subscriptionsSection: some View {
-        VStack(alignment: .leading, spacing: 8) {
+    private var subscriptionsSection: AnyView {
+        AnyView(VStack(alignment: .leading, spacing: 8) {
             Text(localeStore.ui("subs.list_section"))
                 .font(.system(size: 11.5, weight: .semibold))
                 .foregroundStyle(palette.textSecondary)
@@ -96,11 +96,11 @@ struct SubscriptionManagerSheetView: View {
                 }
                 .craftElevatedCard(palette: palette, cornerRadius: 10)
             }
-        }
+        })
     }
 
-    private func subscriptionRow(_ sub: SubscriptionMetaView) -> some View {
-        VStack(alignment: .leading, spacing: 7) {
+    private func subscriptionRow(_ sub: SubscriptionMetaView) -> AnyView {
+        AnyView(VStack(alignment: .leading, spacing: 7) {
             HStack(alignment: .center, spacing: 8) {
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(spacing: 6) {
@@ -193,14 +193,14 @@ struct SubscriptionManagerSheetView: View {
             }
         }
         .padding(.horizontal, 14)
-        .padding(.vertical, 11)
+        .padding(.vertical, 11))
     }
 
-    private var maintenanceSection: some View {
+    private var maintenanceSection: AnyView {
         let manualCount = viewModel.manualUserNodes.count
         let timeoutCount = viewModel.timedOutUserNodes.count
 
-        return VStack(alignment: .leading, spacing: 8) {
+        return AnyView(VStack(alignment: .leading, spacing: 8) {
             Text(localeStore.ui("subs.maintenance_section"))
                 .font(.system(size: 11.5, weight: .semibold))
                 .foregroundStyle(palette.textSecondary)
@@ -271,6 +271,6 @@ struct SubscriptionManagerSheetView: View {
                 .padding(.vertical, 10)
             }
             .craftElevatedCard(palette: palette, cornerRadius: 10)
-        }
+        })
     }
 }

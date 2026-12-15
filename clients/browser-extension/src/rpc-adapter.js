@@ -132,6 +132,52 @@
     return { type: 'domain_suffix', domain: host };
   }
 
+  function buildApiEndpointCondition(raw, explicitPort, explicitPath) {
+    var trimmed = String(raw === undefined || raw === null ? '' : raw).trim();
+    var afterScheme = trimmed;
+    var schemeIdx = trimmed.indexOf('://');
+    if (schemeIdx !== -1) afterScheme = trimmed.slice(schemeIdx + 3);
+    var cutIdx = afterScheme.search(/[/?#]/);
+    var authority = cutIdx !== -1 ? afterScheme.slice(0, cutIdx) : afterScheme;
+    var remainder = cutIdx !== -1 ? afterScheme.slice(cutIdx) : '';
+    var atIdx = authority.lastIndexOf('@');
+    var hostport = atIdx !== -1 ? authority.slice(atIdx + 1) : authority;
+    var host = extractCanonicalHost(trimmed);
+    var parsedPort = typeof explicitPort === 'number' && explicitPort >= 1 && explicitPort <= 65535 ? explicitPort : null;
+    if (parsedPort === null) {
+      if (hostport.charAt(0) === '[') {
+        var closeIdx = hostport.indexOf(']');
+        if (closeIdx !== -1 && hostport.charAt(closeIdx + 1) === ':') {
+          var p6 = parseInt(hostport.slice(closeIdx + 2), 10);
+          if (!isNaN(p6) && p6 >= 1 && p6 <= 65535) parsedPort = p6;
+        }
+      } else {
+        var cIdx = hostport.indexOf(':');
+        if (cIdx !== -1 && cIdx === hostport.lastIndexOf(':')) {
+          var p4 = parseInt(hostport.slice(cIdx + 1), 10);
+          if (!isNaN(p4) && p4 >= 1 && p4 <= 65535) parsedPort = p4;
+        }
+      }
+    }
+    var pathVal = typeof explicitPath === 'string' && explicitPath.trim() ? explicitPath.trim() : null;
+    if (pathVal === null && remainder.charAt(0) === '/') {
+      var qIdx = remainder.search(/[?#]/);
+      pathVal = qIdx !== -1 ? remainder.slice(0, qIdx) : remainder;
+    }
+    var cond = { type: 'api_endpoint', host: host };
+    if (parsedPort !== null) cond.port = parsedPort;
+    if (pathVal) cond.path_prefix = pathVal;
+    return cond;
+  }
+
+  function buildProcessAndTargetCondition(processName, targetHost) {
+    return {
+      type: 'process_and_target',
+      process: String(processName === undefined || processName === null ? '' : processName).trim(),
+      target_host: extractCanonicalHost(targetHost)
+    };
+  }
+
   function formatRuleTestTarget(raw) {
     var trimmed = String(raw === undefined || raw === null ? '' : raw).trim();
     if (!trimmed) return 'https://github.com';
@@ -503,27 +549,91 @@
       return call('rules.list', {}, locale);
     }
 
-    function setDomainRule(domain, outbound, opts, locale) {
+    function setRule(condition, outbound, opts, locale) {
       var o = opts || {};
       var p = {
         action: 'upsert',
-        condition: buildRuleCondition(domain),
+        condition: condition,
         outbound: String(outbound || 'direct').trim(),
         enabled: o.enabled !== undefined ? Boolean(o.enabled) : true,
         actor_kind: 'human',
         actor_id: 'browser-ext',
         trust: 'trusted_user',
-        reason: o.reason || 'browser extension quick site rule'
+        reason: o.reason || 'browser extension rule upsert'
       };
       if (o.id) p.id = String(o.id);
       if (o.note) p.note = String(o.note);
       return call('rules.set', p, locale);
     }
 
-    function testRule(target, app, locale) {
+    function setDomainRule(domain, outbound, opts, locale) {
+      var o = opts || {};
+      return setRule(
+        buildRuleCondition(domain),
+        outbound,
+        Object.assign({ reason: 'browser extension quick site rule' }, o),
+        locale
+      );
+    }
+
+    function toggleRule(id, enabled, locale) {
+      return call('rules.set', {
+        action: 'toggle',
+        id: String(id || ''),
+        enabled: Boolean(enabled),
+        actor_kind: 'human',
+        actor_id: 'browser-ext',
+        trust: 'trusted_user',
+        reason: 'browser extension rule toggle'
+      }, locale);
+    }
+
+    function reorderRules(order, locale) {
+      return call('rules.set', {
+        action: 'reorder',
+        order: Array.isArray(order) ? order.map(String) : [],
+        actor_kind: 'human',
+        actor_id: 'browser-ext',
+        trust: 'trusted_user',
+        reason: 'browser extension rule reorder'
+      }, locale);
+    }
+
+    function setNodePolicy(nodeName, policy, locale) {
+      return call('rules.set', {
+        action: 'set_node_policy',
+        node_name: String(nodeName || ''),
+        node_policy: policy || {},
+        actor_kind: 'human',
+        actor_id: 'browser-ext',
+        trust: 'trusted_user',
+        reason: 'browser extension node policy update'
+      }, locale);
+    }
+
+    function deleteNodePolicy(nodeName, locale) {
+      return call('rules.set', {
+        action: 'delete_node_policy',
+        node_name: String(nodeName || ''),
+        actor_kind: 'human',
+        actor_id: 'browser-ext',
+        trust: 'trusted_user',
+        reason: 'browser extension node policy delete'
+      }, locale);
+    }
+
+    function testRule(target, app, optsOrLocale, maybeLocale) {
       var p = { target: String(target || '').trim() };
       if (app) p.app = String(app);
-      return call('rules.test', p, locale);
+      var reqLocale = maybeLocale;
+      if (typeof optsOrLocale === 'string') {
+        reqLocale = optsOrLocale;
+      } else if (optsOrLocale && typeof optsOrLocale === 'object') {
+        if (typeof optsOrLocale.port === 'number') p.port = optsOrLocale.port;
+        if (optsOrLocale.path) p.path = String(optsOrLocale.path);
+        if (optsOrLocale.node_name) p.node_name = String(optsOrLocale.node_name);
+      }
+      return call('rules.test', p, reqLocale);
     }
 
     function recoverNetwork(reason, locale) {
@@ -593,7 +703,12 @@
       createPairUri: createPairUri,
       inspectPairUri: inspectPairUri,
       listRules: listRules,
+      setRule: setRule,
       setDomainRule: setDomainRule,
+      toggleRule: toggleRule,
+      reorderRules: reorderRules,
+      setNodePolicy: setNodePolicy,
+      deleteNodePolicy: deleteNodePolicy,
       testRule: testRule,
       recoverNetwork: recoverNetwork,
       listSubscriptions: listSubscriptions,
@@ -621,6 +736,8 @@
     isValidIpv6: isValidIpv6,
     extractCanonicalHost: extractCanonicalHost,
     buildRuleCondition: buildRuleCondition,
+    buildApiEndpointCondition: buildApiEndpointCondition,
+    buildProcessAndTargetCondition: buildProcessAndTargetCondition,
     formatRuleTestTarget: formatRuleTestTarget,
     parseEnvelope: parseEnvelope,
     createRpcClient: createRpcClient

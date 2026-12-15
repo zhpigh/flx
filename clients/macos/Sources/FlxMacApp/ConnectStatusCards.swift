@@ -34,7 +34,7 @@ struct ConnectStatusCards: View {
         }
     }
 
-    private var expandableStatusStrip: some View {
+    private var expandableStatusStrip: AnyView {
         let isConnected = viewModel.isProtectedActive
         let dotColor = craftConnectionDotColor(
             phase: viewModel.connectionPhase,
@@ -45,7 +45,7 @@ struct ConnectStatusCards: View {
             ? localeStore.ui("connect.status_ready")
             : localeStore.ui("status.disconnected")
 
-        return VStack(spacing: 0) {
+        return AnyView(VStack(spacing: 0) {
             Button {
                 withAnimation(.easeInOut(duration: 0.16)) {
                     isDetailStripExpanded.toggle()
@@ -166,11 +166,11 @@ struct ConnectStatusCards: View {
             }
         }
         .clipped()
-        .craftElevatedCard(palette: palette, cornerRadius: 10)
+        .craftElevatedCard(palette: palette, cornerRadius: 10))
     }
 
-    private var aiCoGovernanceStrip: some View {
-        HStack(spacing: 8) {
+    private var aiCoGovernanceStrip: AnyView {
+        AnyView(HStack(spacing: 8) {
             CraftStatusDot(color: palette.statusAmber, size: 6)
             Text(localeStore.ui("ai.banner"))
                 .font(.system(size: 12.5, weight: .medium))
@@ -187,11 +187,11 @@ struct ConnectStatusCards: View {
         }
         .padding(.horizontal, 14)
         .frame(height: 38)
-        .craftElevatedCard(palette: palette, cornerRadius: 10)
+        .craftElevatedCard(palette: palette, cornerRadius: 10))
     }
 
-    private var pendingTxStrip: some View {
-        HStack(spacing: 8) {
+    private var pendingTxStrip: AnyView {
+        AnyView(HStack(spacing: 8) {
             CraftStatusDot(color: palette.accent, size: 6)
             Text(localeStore.ui("tx.banner"))
                 .font(.system(size: 12.5, weight: .medium))
@@ -217,6 +217,6 @@ struct ConnectStatusCards: View {
         }
         .padding(.horizontal, 14)
         .frame(height: 38)
-        .craftElevatedCard(palette: palette, cornerRadius: 10)
+        .craftElevatedCard(palette: palette, cornerRadius: 10))
     }
 }

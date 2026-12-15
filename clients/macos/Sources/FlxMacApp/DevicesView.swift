@@ -3,9 +3,11 @@
 import FlxClientCore
 import SwiftUI
 
-/// Page 2 (`Mesh` / 畅联): 3-column master-detail workbench matching mgo's Device view:
-/// - Middle `240 pt` column: paired devices list + `+` pair action
-/// - Right stage: selected device & Share Egress switch card + Free-Flow Optimal Path probe card
+/// Page 3 (`Mesh` / 畅联): 3-column master-detail workbench:
+/// - Middle `240 pt` column: paired devices list with name, status, connection path, live RTT,
+///   and hover `···` + right-click `.contextMenu` (borrow egress / speed probe / refresh)
+/// - Right stage: selected device details + Share Egress toggle + dual-mode Pairing entry
+///   (`Pair Device` / `Enter Code` for camera-less Macs) + Free-Flow Optimal Path probe card
 struct DevicesView: View {
     @ObservedObject var viewModel: AppViewModel
     @ObservedObject var themeController: ThemeController
@@ -14,6 +16,8 @@ struct DevicesView: View {
 
     @State private var selectedPeerId: String?
     @State private var isAddHovered: Bool = false
+    @State private var hoveredPeerId: String?
+    @State private var hoveredMenuPeerId: String?
 
     private var palette: FlxCraftPalette {
         FlxCraftPalette.resolve(themeController.resolvedTheme)
@@ -101,10 +105,10 @@ struct DevicesView: View {
         .craftElevatedCard(palette: palette, cornerRadius: 10)
     }
 
-    // MARK: - Middle Paired Devices Column (240pt, mgo style)
+    // MARK: - Middle Paired Devices Column
 
-    private var middleDeviceColumn: some View {
-        VStack(spacing: 0) {
+    private var middleDeviceColumn: AnyView {
+        AnyView(VStack(spacing: 0) {
             HStack(spacing: 6) {
                 Text(localeStore.ui("devices.paired_section"))
                     .font(.system(size: 12.5, weight: .medium))
@@ -120,7 +124,9 @@ struct DevicesView: View {
 
                 Spacer()
 
-                Button(action: openPairSheet) {
+                Button {
+                    openPairSheet(joinMode: false)
+                } label: {
                     Image(systemName: "plus")
                         .font(.system(size: 13.5, weight: .medium))
                         .foregroundStyle(isAddHovered ? palette.textPrimary : palette.textSecondary)
@@ -163,64 +169,95 @@ struct DevicesView: View {
             }
             .clipped()
         }
-        .background(palette.listColumn)
+        .background(palette.listColumn))
     }
 
     private func deviceListRow(_ peer: MeshPeerRecord, isSelected: Bool) -> some View {
         let latDisplay: NodeLatencyDisplay = peer.lastRttMs.map { .measured(UInt64($0)) } ?? .untested
-        return Button {
-            selectedPeerId = peer.id
-        } label: {
-            HStack(alignment: .center, spacing: 10) {
-                ZStack {
-                    RoundedRectangle(cornerRadius: 7, style: .continuous)
-                        .fill(palette.cardSurface)
-                        .frame(width: 28, height: 28)
-                        .overlay {
-                            RoundedRectangle(cornerRadius: 7, style: .continuous)
-                                .strokeBorder(palette.cardBorder, lineWidth: 0.5)
-                        }
-                    Image(systemName: deviceSymbol(for: peer.identity.hostname))
-                        .font(.system(size: 13))
-                        .foregroundStyle(palette.textSecondary)
-                }
-
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(peer.identity.hostname)
-                        .font(.system(size: 13, weight: isSelected ? .semibold : .medium))
-                        .foregroundStyle(palette.textPrimary)
-                        .lineLimit(1)
-
-                    HStack(spacing: 4) {
-                        CraftStatusDot(color: peerStatusColor(peer.linkTruth), size: 5.5)
-                        Text(peerStatusLabel(peer.linkTruth))
-                            .font(.system(size: 11))
-                            .foregroundStyle(palette.textSecondary)
+        let isHovered = hoveredPeerId == peer.id
+        let isMenuHovered = hoveredMenuPeerId == peer.id
+        return HStack(alignment: .center, spacing: 6) {
+            Button { selectedPeerId = peer.id } label: {
+                HStack(alignment: .center, spacing: 10) {
+                    ZStack {
+                        RoundedRectangle(cornerRadius: 7, style: .continuous)
+                            .fill(palette.cardSurface).frame(width: 28, height: 28)
+                            .overlay { RoundedRectangle(cornerRadius: 7, style: .continuous).strokeBorder(palette.cardBorder, lineWidth: 0.5) }
+                        Image(systemName: deviceSymbol(for: peer.identity.hostname))
+                            .font(.system(size: 13)).foregroundStyle(palette.textSecondary)
                     }
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(peer.identity.hostname)
+                            .font(.system(size: 13, weight: isSelected ? .semibold : .medium))
+                            .foregroundStyle(palette.textPrimary).lineLimit(1)
+                        HStack(spacing: 4) {
+                            CraftStatusDot(color: peerStatusColor(peer.linkTruth), size: 5.5)
+                            Text(peerPathLabel(peer.linkTruth))
+                                .font(.system(size: 11)).foregroundStyle(palette.textSecondary).lineLimit(1)
+                        }
+                    }
+                    Spacer(minLength: 4)
+                    Text(latencyText(for: latDisplay, localeStore: localeStore))
+                        .font(.system(size: 11.5, design: .monospaced))
+                        .foregroundStyle(craftLatencyColor(for: latDisplay, palette: palette))
+                        .ltrTechnicalField()
                 }
-
-                Spacer(minLength: 4)
-
-                Text(latencyText(for: latDisplay, localeStore: localeStore))
-                    .font(.system(size: 11.5, design: .monospaced))
-                    .foregroundStyle(craftLatencyColor(for: latDisplay, palette: palette))
-                    .ltrTechnicalField()
+                .contentShape(Rectangle())
             }
-            .padding(.horizontal, 10)
-            .padding(.vertical, 8)
-            .background(
-                isSelected ? palette.rowSelectedFill : .clear,
-                in: RoundedRectangle(cornerRadius: 8, style: .continuous)
-            )
-            .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+            .buttonStyle(.plain)
+
+            if isHovered || isMenuHovered {
+                Menu { peerMenuItems(for: peer) } label: {
+                    Image(systemName: "ellipsis")
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundStyle(isMenuHovered ? palette.textPrimary : palette.textSecondary)
+                        .frame(width: 20, height: 20)
+                        .background(isMenuHovered ? palette.rowSelectedFill : .clear, in: RoundedRectangle(cornerRadius: 5, style: .continuous))
+                }
+                .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+                .help(localeStore.ui("devices.actions_help"))
+                .onHover { hovering in hoveredMenuPeerId = hovering ? peer.id : (hoveredMenuPeerId == peer.id ? nil : hoveredMenuPeerId) }
+            }
         }
-        .buttonStyle(.plain)
+        .padding(.horizontal, 10).padding(.vertical, 8)
+        .background(isSelected ? palette.rowSelectedFill : (isHovered ? palette.rowHoverFill : .clear), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+        .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+        .onHover { hovering in hoveredPeerId = hovering ? peer.id : (hoveredPeerId == peer.id ? nil : hoveredPeerId) }
+        .contextMenu { peerMenuItems(for: peer) }
+    }
+
+    @ViewBuilder
+    private func peerMenuItems(for peer: MeshPeerRecord) -> some View {
+        Button {
+            selectedPeerId = peer.id
+            Task { await viewModel.pinTrafficViaPeer(peer) }
+        } label: {
+            Label(localeStore.ui("devices.ctx_borrow_egress"), systemImage: "arrow.triangle.branch")
+        }
+        .disabled(viewModel.isUpdatingLiquidPolicy)
+
+        Button {
+            selectedPeerId = peer.id
+            let target = peer.identity.virtualIp.isEmpty ? peer.identity.hostname : peer.identity.virtualIp
+            Task { await viewModel.resolveLiquidRoute(target: target) }
+        } label: {
+            Label(localeStore.ui("devices.ctx_probe_path"), systemImage: "speedometer")
+        }
+        .disabled(viewModel.isResolvingLiquidRoute)
+
+        Divider()
+
+        Button {
+            Task { await viewModel.fetchDevicesCollections() }
+        } label: {
+            Label(localeStore.ui("devices.ctx_refresh"), systemImage: "arrow.clockwise")
+        }
     }
 
     // MARK: - Right Stage Card 1: Selected Device & Share Egress
 
-    private var topDeviceAndShareCard: some View {
-        VStack(alignment: .leading, spacing: 14) {
+    private var topDeviceAndShareCard: AnyView {
+        AnyView(VStack(alignment: .leading, spacing: 14) {
             HStack(alignment: .center, spacing: 10) {
                 if let peer = selectedPeer {
                     let latDisplay: NodeLatencyDisplay = peer.lastRttMs.map { .measured(UInt64($0)) } ?? .untested
@@ -233,8 +270,10 @@ struct DevicesView: View {
                             CraftStatusDot(color: peerStatusColor(peer.linkTruth), size: 6)
                         }
 
-                        HStack(spacing: 8) {
+                        HStack(spacing: 7) {
                             Text(peerStatusLabel(peer.linkTruth))
+                            Text("·").foregroundStyle(palette.textTertiary)
+                            Text(peerPathLabel(peer.linkTruth))
                             Text("·").foregroundStyle(palette.textTertiary)
                             Text(latencyText(for: latDisplay, localeStore: localeStore))
                                 .font(.system(size: 12, design: .monospaced))
@@ -258,12 +297,23 @@ struct DevicesView: View {
 
                 Spacer(minLength: 8)
 
-                CraftBorderedButton(
-                    title: localeStore.ui("devices.pair_btn"),
-                    systemImage: "qrcode",
-                    palette: palette,
-                    action: openPairSheet
-                )
+                HStack(spacing: 6) {
+                    CraftBorderedButton(
+                        title: localeStore.ui("devices.enter_code_btn"),
+                        systemImage: "keyboard",
+                        palette: palette
+                    ) {
+                        openPairSheet(joinMode: true)
+                    }
+
+                    CraftBorderedButton(
+                        title: localeStore.ui("devices.pair_btn"),
+                        systemImage: "qrcode",
+                        palette: palette
+                    ) {
+                        openPairSheet(joinMode: false)
+                    }
+                }
             }
 
             Rectangle()
@@ -294,12 +344,17 @@ struct DevicesView: View {
             }
         }
         .padding(16)
-        .craftElevatedCard(palette: palette, cornerRadius: 12)
+        .craftElevatedCard(palette: palette, cornerRadius: 12))
     }
 
-    private func openPairSheet() {
+    private func openPairSheet(joinMode: Bool) {
+        viewModel.pairSheetInitialJoinMode = joinMode
+        viewModel.lastPairInspectResult = nil
+        viewModel.pairJoinError = nil
         viewModel.isPairSheetPresented = true
-        Task { await viewModel.createPairingCode() }
+        if !joinMode {
+            Task { await viewModel.createPairingCode() }
+        }
     }
 
     private func deviceSymbol(for hostname: String) -> String {
@@ -321,5 +376,15 @@ struct DevicesView: View {
         if truth.isVerified { return localeStore.ui("devices.online") }
         if truth == .offline { return localeStore.ui("devices.offline") }
         return localeStore.ui("devices.connecting")
+    }
+
+    private func peerPathLabel(_ truth: MeshLinkTruth) -> String {
+        switch truth {
+        case .directVerified: return localeStore.ui("devices.path_direct")
+        case .relayedVerified: return localeStore.ui("devices.path_relayed")
+        case .degraded: return localeStore.ui("devices.path_degraded")
+        case .offline: return localeStore.ui("devices.offline")
+        case .connecting, .pendingVerify: return localeStore.ui("devices.path_pending")
+        }
     }
 }

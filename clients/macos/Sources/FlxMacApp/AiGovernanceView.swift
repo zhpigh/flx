@@ -75,9 +75,9 @@ struct AiGovernanceView: View {
 
     // MARK: - Main AI Console Canvas
 
-    private var mainConsoleStage: some View {
+    private var mainConsoleStage: AnyView {
         let mcp = mcpStatusPresentation
-        return ScrollView(.vertical, showsIndicators: false) {
+        return AnyView(ScrollView(.vertical, showsIndicators: false) {
             VStack(alignment: .leading, spacing: 14) {
                 HStack(alignment: .center) {
                     Text(localeStore.ui("ai.title"))
@@ -191,11 +191,11 @@ struct AiGovernanceView: View {
             }
             .padding(24)
         }
-        .clipped()
+        .clipped())
     }
 
-    private var activeAiResourcesList: some View {
-        VStack(spacing: 10) {
+    private var activeAiResourcesList: AnyView {
+        AnyView(VStack(spacing: 10) {
             ForEach(viewModel.leases) { lease in
                 HStack(spacing: 10) {
                     CraftStatusDot(color: palette.statusAmber, size: 6)
@@ -244,7 +244,7 @@ struct AiGovernanceView: View {
                         .ltrTechnicalField()
                 }
             }
-        }
+        })
     }
 
     private var inspectorToggleButton: some View {

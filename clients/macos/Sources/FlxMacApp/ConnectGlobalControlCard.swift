@@ -18,7 +18,7 @@ struct ConnectGlobalControlCard: View {
 
     var body: some View {
         let isConnected = viewModel.isProtectedActive
-        let activeNode = viewModel.activeOutboundNode
+        let activeNode = viewModel.effectiveDefaultExitNode
         let dotColor = craftConnectionDotColor(
             phase: viewModel.connectionPhase,
             isSysProxyEnabled: viewModel.isSysProxyEnabled,
@@ -160,7 +160,7 @@ struct ConnectGlobalControlCard: View {
 
     private var modeSegmentedControl: some View {
         CraftSegmentedControl(
-            options: RoutingMode.allCases,
+            options: RoutingMode.uiModes,
             selection: currentMode,
             label: { localeStore.ui("mode.\($0.rawValue)") },
             helpText: { localeStore.ui("help.mode_global.\($0.rawValue)") },
@@ -182,9 +182,6 @@ struct ConnectGlobalControlCard: View {
     }
 
     private var defaultExitDisplayName: String {
-        if let selected = viewModel.status?.selectedOutbound, !selected.isEmpty {
-            return selected.lowercased() == "direct" ? localeStore.ui("mode.direct") : selected
-        }
-        return localeStore.ui("mode.direct")
+        viewModel.defaultExitDisplayName()
     }
 }

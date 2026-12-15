@@ -162,8 +162,11 @@ public extension AppViewModel {
                 }
             }
             if let current = status?.selectedOutbound, current.lowercased() == "direct",
-               let firstEligible = firstEligibleDefaultNode {
-                await selectNodeRespectingOverride(firstEligible.name)
+               !routableUserNodes.isEmpty {
+                let selectedAuto = await selectAutoFastest()
+                if !selectedAuto, let firstEligible = firstEligibleDefaultNode {
+                    await selectNodeRespectingOverride(firstEligible.name)
+                }
             }
         }
 
@@ -242,6 +245,7 @@ public extension AppViewModel {
                 ),
                 detail: detail
             )
+            await reconcileAutoSelectAfterLatencyTest()
         } else if !env.ok {
             appendRuntimeLog(
                 category: .warning,

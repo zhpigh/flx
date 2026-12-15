@@ -58,8 +58,14 @@ struct ConnectNodeInspectorDrawer: View {
                         nodeTelemetryCard(node: node, latDisplay: latDisplay)
                         nodeActionButtons(node: node)
 
-                        if !node.isBuiltin {
+                        if !node.isBuiltin && !node.isInfoPlaceholder {
                             nodeOverrideSection(for: node)
+                            NodePolicyRulesSectionView(
+                                nodeName: node.name,
+                                viewModel: viewModel,
+                                palette: palette,
+                                localeStore: localeStore
+                            )
                         }
                     } else {
                         Text(localeStore.ui("nodes.empty_hint"))
@@ -93,8 +99,8 @@ struct ConnectNodeInspectorDrawer: View {
         }
     }
 
-    private func nodeTelemetryCard(node: OutboundNode, latDisplay: NodeLatencyDisplay) -> some View {
-        VStack(spacing: 0) {
+    private func nodeTelemetryCard(node: OutboundNode, latDisplay: NodeLatencyDisplay) -> AnyView {
+        AnyView(VStack(spacing: 0) {
             detailRow(
                 label: localeStore.ui("inspector.protocol"),
                 value: node.protocolShortBadge,
@@ -125,7 +131,7 @@ struct ConnectNodeInspectorDrawer: View {
             )
         }
         .padding(.horizontal, 12)
-        .craftElevatedCard(palette: palette, cornerRadius: 10)
+        .craftElevatedCard(palette: palette, cornerRadius: 10))
     }
 
     private func nodeActionButtons(node: OutboundNode) -> some View {
@@ -158,9 +164,9 @@ struct ConnectNodeInspectorDrawer: View {
         }
     }
 
-    private func nodeOverrideSection(for node: OutboundNode) -> some View {
+    private func nodeOverrideSection(for node: OutboundNode) -> AnyView {
         let currentPolicy = viewModel.overridePolicy(for: node.name)
-        return VStack(alignment: .leading, spacing: 8) {
+        return AnyView(VStack(alignment: .leading, spacing: 8) {
             Text(localeStore.ui("inspector.override_title"))
                 .font(.system(size: 11.5, weight: .semibold))
                 .foregroundStyle(palette.textSecondary)
@@ -212,7 +218,7 @@ struct ConnectNodeInspectorDrawer: View {
                 .font(.system(size: 11))
                 .foregroundStyle(palette.textTertiary)
                 .fixedSize(horizontal: false, vertical: true)
-        }
+        })
     }
 
     private func policyTitleKey(for policy: NodeOverridePolicy) -> String {

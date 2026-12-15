@@ -4,22 +4,22 @@
   "gates": {
     "g1": {
       "passed": true,
-      "totalRawBytes": 177609,
-      "totalRawKb": 173.45,
-      "totalGzipBytes": 45799,
-      "totalGzipKb": 44.73,
+      "totalRawBytes": 182314,
+      "totalRawKb": 178.04,
+      "totalGzipBytes": 46972,
+      "totalGzipKb": 45.87,
       "limitRawKb": 200,
       "limitGzipKb": 55,
       "breakdown": [
         {
           "file": "app.js",
-          "rawBytes": 99866,
-          "gzipBytes": 21495
+          "rawBytes": 103238,
+          "gzipBytes": 22168
         },
         {
           "file": "i18n.js",
-          "rawBytes": 35537,
-          "gzipBytes": 14231
+          "rawBytes": 36870,
+          "gzipBytes": 14731
         },
         {
           "file": "index.html",
@@ -61,7 +61,7 @@
     "g4": {
       "passed": true,
       "contractVectorSchema": "flx-rpc-contract-v1",
-      "contractVectorsVerified": 17,
+      "contractVectorsVerified": 23,
       "quietRedundantFullFetches": 0,
       "diagStagesVerified": 4,
       "rulesAndRecoverVerified": true,
@@ -92,20 +92,20 @@
     },
     "g7": {
       "passed": true,
-      "totalBytes": 419804,
-      "totalKb": 410,
+      "totalBytes": 418184,
+      "totalKb": 408.4,
       "screenshots": [
         {
           "file": "01-router-800-dark-de.png",
-          "bytes": 64568
+          "bytes": 63992
         },
         {
           "file": "02-router-800-light-zh-empty-lease.png",
-          "bytes": 62592
+          "bytes": 61977
         },
         {
           "file": "03-router-1280-dark-en-diagnostics.png",
-          "bytes": 88341
+          "bytes": 87906
         },
         {
           "file": "04-router-800-dark-ar-rtl-lang-popover.png",
@@ -117,7 +117,7 @@
         },
         {
           "file": "06-router-800-dark-mesh.png",
-          "bytes": 72452
+          "bytes": 72458
         }
       ]
     }

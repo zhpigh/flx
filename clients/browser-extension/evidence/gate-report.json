@@ -78,32 +78,32 @@
     },
     "g7": {
       "passed": true,
-      "totalBytes": 230701,
-      "totalKb": 225.3,
+      "totalBytes": 228142,
+      "totalKb": 222.8,
       "screenshots": [
         {
           "file": "01-ext-dark-zh-active-lease.png",
-          "bytes": 37751
+          "bytes": 37168
         },
         {
           "file": "02-ext-light-en-empty-lease.png",
-          "bytes": 30960
+          "bytes": 30292
         },
         {
           "file": "03-ext-dark-de-tab-router.png",
-          "bytes": 42628
+          "bytes": 41980
         },
         {
           "file": "04-ext-dark-ar-rtl-lang-popover.png",
-          "bytes": 34338
+          "bytes": 34374
         },
         {
           "file": "05-ext-dark-lite-fallback.png",
-          "bytes": 45276
+          "bytes": 44684
         },
         {
           "file": "06-ext-dark-zh-mesh-popover.png",
-          "bytes": 39748
+          "bytes": 39644
         }
       ]
     }

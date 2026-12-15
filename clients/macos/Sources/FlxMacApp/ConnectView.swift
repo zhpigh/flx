@@ -175,17 +175,32 @@ struct ConnectView: View {
             .background(palette.stage)
 
             if !isInspectorPresented {
+                let inspectedCount = viewModel.inspectedOutboundNode
+                    .flatMap { viewModel.nodePolicy(for: $0.name)?.customConditionCount } ?? 0
                 Button {
                     openInspector(availableDetailWidth: availableDetailWidth)
                 } label: {
-                    Image(systemName: "sidebar.right")
-                        .font(.system(size: 13, weight: .regular))
-                        .foregroundStyle(isInspectorBtnHovered ? palette.textPrimary : palette.textSecondary)
-                        .frame(width: 26, height: 26)
-                        .background(
-                            isInspectorBtnHovered ? palette.rowHoverFill : .clear,
-                            in: RoundedRectangle(cornerRadius: 6, style: .continuous)
-                        )
+                    HStack(spacing: 5) {
+                        Image(systemName: "slider.horizontal.3")
+                            .font(.system(size: 11, weight: .medium))
+                        Text(localeStore.ui("inspector.node_rules_entry"))
+                            .font(.system(size: 11.5, weight: .medium))
+                            .lineLimit(1)
+                        if inspectedCount > 0 {
+                            Text("\(inspectedCount)")
+                                .font(.system(size: 10, weight: .semibold, design: .monospaced))
+                                .foregroundStyle(palette.accent)
+                                .ltrTechnicalField()
+                        }
+                    }
+                    .foregroundStyle(isInspectorBtnHovered ? palette.textPrimary : palette.textSecondary)
+                    .padding(.horizontal, 9)
+                    .frame(height: 24)
+                    .craftBoxSurface(
+                        fill: isInspectorBtnHovered ? palette.rowHoverFill : palette.cardSurface,
+                        border: palette.cardBorder,
+                        radius: 12
+                    )
                 }
                 .buttonStyle(.plain)
                 .help(localeStore.ui("inspector.toggle_help"))
@@ -218,18 +233,11 @@ struct ConnectView: View {
 
     private var emptyStageView: some View {
         VStack(spacing: 14) {
-            ZStack {
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .fill(palette.cardSurface)
-                    .frame(width: 48, height: 48)
-                    .overlay {
-                        RoundedRectangle(cornerRadius: 12, style: .continuous)
-                            .strokeBorder(palette.cardBorder, lineWidth: 0.5)
-                    }
-                Image(systemName: "globe")
-                    .font(.system(size: 20, weight: .light))
-                    .foregroundStyle(palette.textSecondary)
-            }
+            Image(systemName: "globe")
+                .font(.system(size: 20, weight: .light))
+                .foregroundStyle(palette.textSecondary)
+                .frame(width: 48, height: 48)
+                .craftBoxSurface(fill: palette.cardSurface, border: palette.cardBorder, radius: 12)
 
             VStack(spacing: 4) {
                 Text(localeStore.ui("nodes.empty_title"))

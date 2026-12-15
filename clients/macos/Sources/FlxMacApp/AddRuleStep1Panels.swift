@@ -39,11 +39,7 @@ struct AddRuleAppPickerPanel: View {
             }
             .padding(.horizontal, 10)
             .frame(height: 28)
-            .background(palette.cardSurface, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
-            .overlay {
-                RoundedRectangle(cornerRadius: 7, style: .continuous)
-                    .strokeBorder(palette.cardBorder, lineWidth: 0.5)
-            }
+            .craftBoxSurface(fill: palette.cardSurface, border: palette.cardBorder, radius: 7)
 
             Group {
                 if isScanningApps && installedApps.isEmpty {
@@ -68,11 +64,7 @@ struct AddRuleAppPickerPanel: View {
                     .frame(height: 156)
                 }
             }
-            .background(palette.cardSurface, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
-            .overlay {
-                RoundedRectangle(cornerRadius: 9, style: .continuous)
-                    .strokeBorder(palette.cardBorder, lineWidth: 0.5)
-            }
+            .craftBoxSurface(fill: palette.cardSurface, border: palette.cardBorder, radius: 9)
 
             Toggle(isOn: $includeChildProcesses) {
                 Text(localeStore.ui("rules.app_include_children"))
@@ -191,11 +183,7 @@ struct AddRuleServicePackPanel: View {
             .padding(6)
         }
         .frame(height: 196)
-        .background(palette.cardSurface, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: 9, style: .continuous)
-                .strokeBorder(palette.cardBorder, lineWidth: 0.5)
-        }
+        .craftBoxSurface(fill: palette.cardSurface, border: palette.cardBorder, radius: 9)
     }
 
     private func packDisplayTitle(for pack: ServicePackSummary) -> String {
@@ -228,11 +216,7 @@ struct AddRuleWebsitePanel: View {
                 .ltrTechnicalField()
                 .padding(.horizontal, 12)
                 .frame(height: 36)
-                .background(palette.cardSurface, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-                .overlay {
-                    RoundedRectangle(cornerRadius: 8, style: .continuous)
-                        .strokeBorder(palette.cardBorder, lineWidth: 0.5)
-                }
+                .craftBoxSurface(fill: palette.cardSurface, border: palette.cardBorder, radius: 8)
 
             if !parsedHost.isEmpty {
                 HStack(spacing: 6) {

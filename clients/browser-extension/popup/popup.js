@@ -240,6 +240,7 @@
       liquidRoute: null,
       siteRuleTest: null,
       siteRuleTarget: '',
+      nodePolicies: {},
       recoverReport: null,
       pairMeta: null,
       lastEnvelope: null,
@@ -625,7 +626,7 @@
           '<span>·</span>' +
           '<span class="tech-ltr" data-tech-field="1" dir="ltr">' + escapeHtml(protoLabel) + '</span>';
 
-      var modes = ['rule', 'global', 'direct'];
+      var modes = ['rule', 'global'];
       var segBtns = '';
       var mIdx;
       for (mIdx = 0; mIdx < modes.length; mIdx += 1) {
@@ -967,8 +968,16 @@
         if (state.siteRuleTest) {
           var rt = state.siteRuleTest;
           var rtTone = rt.fail_closed ? ' is-amber' : ' is-success';
+          var layerCode = rt.matched_layer || 'global_default';
+          var layerTone = layerCode === 'anti_self_lockout' ? ' is-amber'
+            : (layerCode === 'node_policy' ? ' is-accent'
+              : (layerCode === 'user_rule' ? ' is-success' : ''));
           testCardHtml =
             '<div class="ext-pair-card" data-role="ext-rule-test-card">' +
+              '<div class="ext-pair-meta-row">' +
+                '<span class="ext-row-label">' + escapeHtml(tr('siteRule.layerLabel')) + '</span>' +
+                '<span class="ext-truth-pill' + layerTone + '" data-role="ext-rule-layer" data-matched-layer="' + escapeHtml(layerCode) + '">' + escapeHtml(tr('siteRule.layer.' + layerCode)) + '</span>' +
+              '</div>' +
               '<div class="ext-pair-meta-row">' +
                 '<span class="ext-row-label">' + escapeHtml(tr('siteRule.matched')) + '</span>' +
                 '<span class="ext-truth-pill' + rtTone + '" data-role="ext-rule-policy">' + escapeHtml(rt.fail_closed ? tr('siteRule.failClosed') : (rt.target_policy || 'direct')) + '</span>' +
@@ -1137,6 +1146,9 @@
       }, activeLocale()).then(function (env) {
         state.lastEnvelope = redactEnvelopeForState(env);
         if (env.ok) {
+          if (env.facts && env.facts.node_policies && typeof env.facts.node_policies === 'object') {
+            state.nodePolicies = env.facts.node_policies;
+          }
           state.siteRuleTarget = targetOutbound;
           return testActiveSiteRule(host).then(function () { return env; });
         }

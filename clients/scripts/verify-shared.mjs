@@ -63,15 +63,21 @@ export function assertMatchesContractVector(methodName, env) {
   }
   if (methodName === 'rules.list') {
     assert.ok(Array.isArray(env.facts.rules), 'rules.list facts.rules must be an array');
+    assert.ok(env.facts.node_policies && typeof env.facts.node_policies === 'object', 'rules.list facts.node_policies must be an object');
     assert.ok(Array.isArray(env.facts.service_packs), 'rules.list facts.service_packs must be an array');
     assert.ok(Array.isArray(env.facts.region_groups), 'rules.list facts.region_groups must be an array');
   }
   if (methodName === 'rules.set') {
     assert.ok(Array.isArray(env.facts.rules), 'rules.set facts.rules must be an array');
+    assert.ok(env.facts.node_policies && typeof env.facts.node_policies === 'object', 'rules.set facts.node_policies must be an object');
     assert.equal(typeof env.facts.persisted, 'boolean', 'rules.set facts.persisted must be boolean');
   }
   if (methodName === 'rules.test') {
     assert.equal(typeof env.facts.canonical_host, 'string', 'rules.test facts.canonical_host must be string');
+    assert.ok(
+      CONTRACT_VECTORS.enums.MatchedLayer.canonical_wire.includes(env.facts.matched_layer),
+      `rules.test facts.matched_layer invalid: ${env.facts.matched_layer}`
+    );
     assert.equal(typeof env.facts.fail_closed, 'boolean', 'rules.test facts.fail_closed must be boolean');
     assert.ok(Array.isArray(env.facts.fallback_candidates), 'rules.test facts.fallback_candidates must be array');
   }
@@ -253,7 +259,182 @@ export function validateUntrustedRuleCondition(cond) {
       include_children: null
     };
   }
+  if (kind === 'api_endpoint' || kind === 'api' || kind === 'endpoint') {
+    const rawHost = String(cond.host ?? cond.domain ?? cond.value ?? '').trim();
+    if (!rawHost) return { ok: false, field: 'condition.host', error: 'api_endpoint host cannot be empty' };
+    const ep = parseTargetEndpointStrict(rawHost);
+    if (!ep.ok) return { ok: false, field: 'condition.host', error: ep.error };
+    const port = cond.port !== undefined && cond.port !== null ? Number(cond.port) : ep.explicit_port;
+    if (port !== null && (!Number.isInteger(port) || port < 1 || port > 65535)) {
+      return { ok: false, field: 'condition.port', error: 'port must be in 1..=65535' };
+    }
+    const rawPath = cond.path_prefix ?? cond.path ?? ep.path ?? null;
+    let pathPrefix = null;
+    if (rawPath !== null && rawPath !== '') {
+      const pNorm = normalizePathPrefixStrict(String(rawPath));
+      if (!pNorm.ok) return { ok: false, field: 'condition.path_prefix', error: pNorm.error };
+      pathPrefix = pNorm.path;
+    }
+    const hostDisplay = ep.host.includes(':') ? `[${ep.host}]` : ep.host;
+    const summary = `${hostDisplay}${port ? `:${port}` : ''}${pathPrefix || ''}`;
+    return {
+      ok: true,
+      condition_type: 'api_endpoint',
+      condition_value: summary,
+      host: ep.host,
+      port: port || null,
+      path_prefix: pathPrefix,
+      include_children: null
+    };
+  }
+  if (kind === 'process_and_target' || kind === 'process_target' || kind === 'app_target') {
+    const proc = String(cond.process ?? cond.name_or_bundle ?? '').trim();
+    const rawTarget = String(cond.target_host ?? cond.host ?? cond.domain ?? '').trim();
+    if (!proc || proc.length > 256 || /[\u0000-\u001F\u007F]/.test(proc)) {
+      return { ok: false, field: 'condition.process', error: 'process name must be a non-empty printable string' };
+    }
+    const parsedTarget = extractCanonicalHostStrict(rawTarget);
+    if (!parsedTarget.ok) return { ok: false, field: 'condition.target_host', error: parsedTarget.error };
+    return {
+      ok: true,
+      condition_type: 'process_and_target',
+      condition_value: `${proc} -> ${parsedTarget.host}`,
+      process: proc,
+      target_host: parsedTarget.host,
+      include_children: null
+    };
+  }
   return { ok: false, field: 'condition.type', error: `unsupported condition type '${kind}'` };
+}
+
+export function normalizePathPrefixStrict(raw) {
+  const s = String(raw ?? '');
+  if (!s) return { ok: true, path: null };
+  if (/[\u0000-\u0020\u007F\\?#]/.test(s) || !s.startsWith('/') || s.includes('//') || s.length > 512) {
+    return { ok: false, error: 'invalid path_prefix' };
+  }
+  const segs = s.split('/').filter(Boolean);
+  if (segs.some((seg) => seg === '.' || seg === '..')) {
+    return { ok: false, error: 'path traversal forbidden' };
+  }
+  return { ok: true, path: segs.length === 0 ? '/' : `/${segs.join('/')}` };
+}
+
+export function parseTargetEndpointStrict(raw) {
+  const text = String(raw ?? '').trim();
+  const base = extractCanonicalHostStrict(text);
+  if (!base.ok) return base;
+  let defaultSchemePort = null;
+  let afterScheme = text;
+  const schemeIdx = text.indexOf('://');
+  if (schemeIdx !== -1) {
+    const sch = text.slice(0, schemeIdx).toLowerCase();
+    if (sch === 'https' || sch === 'wss') defaultSchemePort = 443;
+    else if (sch === 'http' || sch === 'ws') defaultSchemePort = 80;
+    afterScheme = text.slice(schemeIdx + 3);
+  }
+  const cutIdx = afterScheme.search(/[/?#]/);
+  const authority = cutIdx !== -1 ? afterScheme.slice(0, cutIdx) : afterScheme;
+  const remainder = cutIdx !== -1 ? afterScheme.slice(cutIdx) : '';
+  const atIdx = authority.lastIndexOf('@');
+  const hostport = atIdx !== -1 ? authority.slice(atIdx + 1) : authority;
+  let explicitPort = null;
+  if (hostport.startsWith('[')) {
+    const closeIdx = hostport.indexOf(']');
+    const after = closeIdx !== -1 ? hostport.slice(closeIdx + 1) : '';
+    if (after.startsWith(':')) explicitPort = Number(after.slice(1)) || null;
+  } else if (net.isIP(hostport) === 0) {
+    const cIdx = hostport.lastIndexOf(':');
+    if (cIdx !== -1) explicitPort = Number(hostport.slice(cIdx + 1)) || null;
+  }
+  let pathVal = null;
+  if (remainder.startsWith('/')) {
+    const pOnly = remainder.split(/[?#]/)[0];
+    const pNorm = normalizePathPrefixStrict(pOnly);
+    if (!pNorm.ok) return pNorm;
+    pathVal = pNorm.path;
+  }
+  return {
+    ok: true,
+    host: base.host,
+    explicit_port: explicitPort,
+    effective_port: explicitPort || defaultSchemePort,
+    path: pathVal
+  };
+}
+
+export function validateUntrustedNodePolicy(raw) {
+  const obj = raw && typeof raw === 'object' ? raw : {};
+  const modeRaw = String(obj.mode_override || 'follow_global').trim().toLowerCase().replaceAll('-', '_');
+  const validModes = ['follow_global', 'force_global', 'rule_only'];
+  if (!validModes.includes(modeRaw)) {
+    return { ok: false, field: 'node_policy.mode_override', error: `unsupported mode_override '${modeRaw}'` };
+  }
+  const allowOnly = [];
+  for (const c of (Array.isArray(obj.allow_only) ? obj.allow_only : [])) {
+    const v = validateUntrustedRuleCondition(c);
+    if (!v.ok) return v;
+    allowOnly.push({
+      type: v.condition_type,
+      value: v.condition_value,
+      host: v.host,
+      port: v.port,
+      path_prefix: v.path_prefix,
+      process: v.process,
+      target_host: v.target_host,
+      include_children: v.include_children
+    });
+  }
+  const directBypass = [];
+  for (const c of (Array.isArray(obj.direct_bypass) ? obj.direct_bypass : [])) {
+    const v = validateUntrustedRuleCondition(c);
+    if (!v.ok) return v;
+    directBypass.push({
+      type: v.condition_type,
+      value: v.condition_value,
+      host: v.host,
+      port: v.port,
+      path_prefix: v.path_prefix,
+      process: v.process,
+      target_host: v.target_host,
+      include_children: v.include_children
+    });
+  }
+  return { ok: true, mode_override: modeRaw, allow_only: allowOnly, direct_bypass: directBypass };
+}
+
+export function conditionMatchesTarget(cond, host, port, pathVal, appName) {
+  const ctype = cond.condition_type || cond.type;
+  const cval = cond.condition_value || cond.value || '';
+  if (ctype === 'service_pack' && cval === 'gemini') {
+    return host === 'gemini.google.com' || host.endsWith('.gemini.google.com') || host === 'generativelanguage.googleapis.com';
+  }
+  if (ctype === 'domain_suffix') {
+    return host === cval || host.endsWith('.' + cval);
+  }
+  if (ctype === 'ip_cidr') {
+    return ipMatchesCidr(host, cval);
+  }
+  if (ctype === 'app_process') {
+    return Boolean(appName) && String(appName).toLowerCase() === cval.toLowerCase();
+  }
+  if (ctype === 'api_endpoint') {
+    const chost = cond.host || cval;
+    if (!(host === chost || host.endsWith('.' + chost))) return false;
+    if (cond.port && Number(cond.port) !== Number(port)) return false;
+    if (cond.path_prefix) {
+      if (!pathVal) return false;
+      if (pathVal !== cond.path_prefix && !pathVal.startsWith(cond.path_prefix + '/')) return false;
+    }
+    return true;
+  }
+  if (ctype === 'process_and_target') {
+    const procOk = Boolean(appName) && String(appName).toLowerCase() === String(cond.process || '').toLowerCase();
+    const thost = String(cond.target_host || '');
+    const hostOk = host === thost || host.endsWith('.' + thost);
+    return procOk && hostOk;
+  }
+  return false;
 }
 
 const CHROME_CANDIDATES = [

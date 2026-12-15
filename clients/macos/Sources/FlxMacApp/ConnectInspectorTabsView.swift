@@ -113,8 +113,8 @@ struct ConnectInspectorTabsView: View {
 
     // MARK: - Tab 1: Live Connections + 1-Click Quick Rule
 
-    private var connectionsTabBody: some View {
-        VStack(alignment: .leading, spacing: 8) {
+    private var connectionsTabBody: AnyView {
+        AnyView(VStack(alignment: .leading, spacing: 8) {
             if let feedback = viewModel.ruleFeedbackMessage, !feedback.isEmpty {
                 HStack(spacing: 6) {
                     CraftStatusDot(
@@ -167,13 +167,13 @@ struct ConnectInspectorTabsView: View {
                     }
                 }
             }
-        }
+        })
     }
 
     // MARK: - Tab 2: Hot Network Recovery (`network.recover`) + Self-Heal (`heal.run`)
 
-    private var healTabBody: some View {
-        VStack(alignment: .leading, spacing: 10) {
+    private var healTabBody: AnyView {
+        AnyView(VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 12) {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(localeStore.ui("recover.title"))
@@ -243,7 +243,7 @@ struct ConnectInspectorTabsView: View {
                 }
             }
         }
-        .padding(.vertical, 4)
+        .padding(.vertical, 4))
     }
 
     private func tabSymbol(for tab: ConnectInspectorTab) -> String {

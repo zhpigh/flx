@@ -76,14 +76,11 @@ struct LogsView: View {
                     .font(.system(size: 12, weight: .medium))
                     .foregroundStyle(isRefreshHovered ? palette.textPrimary : palette.textSecondary)
                     .frame(width: 28, height: 28)
-                    .background(
-                        isRefreshHovered ? palette.rowHoverFill : palette.cardSurface,
-                        in: RoundedRectangle(cornerRadius: 7, style: .continuous)
+                    .craftBoxSurface(
+                        fill: isRefreshHovered ? palette.rowHoverFill : palette.cardSurface,
+                        border: palette.cardBorder,
+                        radius: 7
                     )
-                    .overlay {
-                        RoundedRectangle(cornerRadius: 7, style: .continuous)
-                            .strokeBorder(palette.cardBorder, lineWidth: 0.5)
-                    }
             }
             .buttonStyle(.plain)
             .onHover { isRefreshHovered = $0 }
@@ -172,38 +169,35 @@ struct LogsView: View {
 
     // MARK: - Log Stream Card
 
-    private var logListContainer: some View {
+    private var logListContainer: AnyView {
         let entries = filteredEntries
-        return Group {
-            if entries.isEmpty {
-                emptyStateCard
-            } else {
-                ScrollView(.vertical, showsIndicators: true) {
-                    LazyVStack(spacing: 0) {
-                        ForEach(Array(entries.enumerated()), id: \.element.id) { idx, entry in
-                            if idx > 0 {
-                                Rectangle()
-                                    .fill(palette.hairline)
-                                    .frame(height: 0.5)
-                            }
-                            logRow(entry)
-                        }
-                    }
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 4)
-                }
-                .clipped()
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .craftElevatedCard(palette: palette, cornerRadius: 12)
-            }
+        if entries.isEmpty {
+            return AnyView(emptyStateCard)
         }
+        return AnyView(ScrollView(.vertical, showsIndicators: true) {
+            LazyVStack(spacing: 0) {
+                ForEach(Array(entries.enumerated()), id: \.element.id) { idx, entry in
+                    if idx > 0 {
+                        Rectangle()
+                            .fill(palette.hairline)
+                            .frame(height: 0.5)
+                    }
+                    logRow(entry)
+                }
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 4)
+        }
+        .clipped()
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .craftElevatedCard(palette: palette, cornerRadius: 12))
     }
 
-    private func logRow(_ entry: RuntimeLogEntry) -> some View {
+    private func logRow(_ entry: RuntimeLogEntry) -> AnyView {
         let hasDetail = (entry.detail?.isEmpty == false)
         let isExpanded = expandedLogIds.contains(entry.id)
 
-        return VStack(alignment: .leading, spacing: 6) {
+        return AnyView(VStack(alignment: .leading, spacing: 6) {
             HStack(alignment: .center, spacing: 10) {
                 Text(LogSanitizer.formatTimestamp(entry.timestampMs))
                     .font(.system(size: 11, design: .monospaced))
@@ -218,11 +212,7 @@ struct LogsView: View {
                     .foregroundStyle(palette.textSecondary)
                     .padding(.horizontal, 6)
                     .frame(height: 18)
-                    .background(palette.badgeFill, in: RoundedRectangle(cornerRadius: 5, style: .continuous))
-                    .overlay {
-                        RoundedRectangle(cornerRadius: 5, style: .continuous)
-                            .strokeBorder(palette.badgeBorder, lineWidth: 0.5)
-                    }
+                    .craftBoxSurface(fill: palette.badgeFill, border: palette.badgeBorder, radius: 5)
 
                 Text(entry.summary)
                     .font(.system(size: 12.5))
@@ -263,7 +253,7 @@ struct LogsView: View {
                     .ltrTechnicalField()
             }
         }
-        .padding(.vertical, 9)
+        .padding(.vertical, 9))
     }
 
     private var emptyStateCard: some View {

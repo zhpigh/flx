@@ -245,7 +245,18 @@
     ["rules.empty","暂无自定义规则","No custom rules yet","カスタムルールなし","Keine eigenen Regeln","لا توجد قواعد مخصصة"],
     ["rules.count","{count} 条规则","{count} rules","{count} ルール","{count} Regeln","{count} قواعد"],
     ["rules.verdict","命中：{rule} → {policy}","Matched: {rule} → {policy}","一致: {rule} → {policy}","Treffer: {rule} → {policy}","مطابقة: {rule} → {policy}"],
-    ["rules.failClosed","该地区暂无可用节点","No node in region","対象地域にノードなし","Kein Knoten in Region","لا توجد عقدة في المنطقة"]
+    ["rules.failClosed","该地区暂无可用节点","No node in region","対象地域にノードなし","Kein Knoten in Region","لا توجد عقدة في المنطقة"],
+    ["rules.layer.anti_self_lockout","防自锁保护","Self-Lockout Shield","自己ロック防止","Selbstsperrschutz","حماية منع الإغلاق"],
+    ["rules.layer.node_policy","单节点专属","Node Exclusive","ノード専用","Knoten-Exklusiv","حصري للعقدة"],
+    ["rules.layer.user_rule","精细规则","Fine-Grained Rule","詳細ルール","Feinregel","قاعدة دقيقة"],
+    ["rules.layer.global_default","全局默认","Global Default","グローバル既定","Globaler Standard","الافتراضي العام"],
+    ["rules.type.service_pack","内置服务","Service","サービス","Dienst","خدمة"],
+    ["rules.type.app_process","应用","App","アプリ","App","تطبيق"],
+    ["rules.type.domain_suffix","域名","Domain","ドメイン","Domain","نطاق"],
+    ["rules.type.ip_cidr","网段","Network","ネットワーク","Netzwerk","شبكة"],
+    ["rules.type.api_endpoint","API 端点","API Endpoint","API エンドポイント","API-Endpunkt","نقطة API"],
+    ["rules.type.process_and_target","应用 + 目标","App + Target","アプリ + 接続先","App + Ziel","تطبيق + هدف"],
+    ["rules.nodePoliciesCount","{count} 个节点专属策略","{count} node policies","{count} ノード専用ポリシー","{count} Knotenrichtlinien","{count} سياسات عقد"]
   ];
   var DICTS = {};
   (function () {

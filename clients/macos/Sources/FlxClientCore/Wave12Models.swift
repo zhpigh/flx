@@ -3,7 +3,7 @@
 import Foundation
 
 /// Reason passed to Wave 12A `network.recover` JSON-RPC for audit attribution.
-public enum NetworkRecoverReason: String, Codable, Equatable, Sendable {
+public enum NetworkRecoverReason: String, Decodable, Equatable, Sendable {
     case wake = "wake"
     case networkChange = "network_change"
     case manual = "manual"
@@ -11,7 +11,7 @@ public enum NetworkRecoverReason: String, Codable, Equatable, Sendable {
 
 /// Decoded `facts` payload from Wave 12A `network.recover` matching
 /// `crates/flx-daemon/src/handlers_wave12.rs` and `contracts/rpc-contract-vectors.json`.
-public struct NetworkRecoverResult: Codable, Equatable, Sendable {
+public struct NetworkRecoverResult: Decodable, Equatable, Sendable {
     public let stateVersion: UInt64
     public let reason: String
     public let clearedSessions: Int

@@ -126,6 +126,71 @@ public extension RuleTargetFormatter {
         case .domainSuffix(let domain): return domain
         case .servicePack(let id): return id
         case .appProcess(let name, _): return name
+        case .apiEndpoint(let host, let port, let pathPrefix):
+            return ParsedApiEndpoint(host: host, port: port, pathPrefix: pathPrefix).summary
+        case .processAndTarget(let process, let targetHost):
+            return "\(process) -> \(targetHost)"
+        }
+    }
+
+    /// Translate wire target (`auto:US`, `auto:JP`, `auto:fastest`, `direct`, `reject`, or node name)
+    /// into calm human-friendly copy using the active locale.
+    @MainActor
+    static func humanOutboundLabel(
+        for target: String,
+        localeStore: GlobalLocaleStore
+    ) -> String {
+        let trimmed = target.trimmingCharacters(in: .whitespacesAndNewlines)
+        let lower = trimmed.lowercased()
+        switch lower {
+        case "direct":
+            return localeStore.ui("rules.target.direct")
+        case "reject":
+            return localeStore.ui("rules.target.reject")
+        case "auto:fastest", "auto:any":
+            return localeStore.ui("rules.target.auto_fastest")
+        default:
+            if lower.hasPrefix("auto:") {
+                let code = String(trimmed.dropFirst(5)).uppercased()
+                let regionKey = "rules.region.\(code)"
+                let regionName = UiCopyCatalog.hasDirectTranslation(key: regionKey, locale: "en")
+                    ? localeStore.ui(regionKey)
+                    : code
+                return localeStore.ui("rules.target.auto_region", params: ["region": regionName])
+            }
+            return trimmed
+        }
+    }
+
+    /// Resolve a rule's display name (human-friendly service name, app name, API endpoint, or combo).
+    @MainActor
+    static func humanRuleTitle(
+        for rule: UserRuleView,
+        servicePacks: [ServicePackSummary],
+        localeStore: GlobalLocaleStore
+    ) -> String {
+        switch rule.conditionType.lowercased() {
+        case "service_pack":
+            let packKey = "rules.pack.\(rule.conditionValue.lowercased())"
+            if UiCopyCatalog.hasDirectTranslation(key: packKey, locale: "en") {
+                return localeStore.ui(packKey)
+            }
+            if let pack = servicePacks.first(where: { $0.id.caseInsensitiveCompare(rule.conditionValue) == .orderedSame }) {
+                return pack.displayName
+            }
+            return rule.conditionValue.capitalized
+        case "app_process":
+            if let note = rule.note?.trimmingCharacters(in: .whitespacesAndNewlines), !note.isEmpty {
+                return note
+            }
+            return rule.conditionValue
+        case "process_and_target":
+            if let proc = rule.process, let target = rule.targetHost, !proc.isEmpty, !target.isEmpty {
+                return "\(proc) → \(target)"
+            }
+            return rule.conditionValue.replacingOccurrences(of: " -> ", with: " → ")
+        default:
+            return rule.conditionValue
         }
     }
 

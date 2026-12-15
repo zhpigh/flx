@@ -80,9 +80,92 @@ public extension AppViewModel {
         activePairSession = nil
         pairError = nil
         pairCopied = false
+        pairSheetInitialJoinMode = false
+        lastPairInspectResult = nil
+        pairJoinError = nil
         isPairSheetPresented = false
         if let env = lastEnvelope {
             lastEnvelope = env.redactingPairingUri()
+        }
+    }
+
+    /// Format a compact, human-readable short pairing code from `routingTag` (e.g. `A1B2-C3D4-E5F6-0718`).
+    static func formatShortPairingCode(from routingTag: String) -> String {
+        let cleaned = routingTag.uppercased().filter { $0.isLetter || $0.isNumber }
+        guard !cleaned.isEmpty else { return "—" }
+        var groups: [String] = []
+        var idx = cleaned.startIndex
+        while idx < cleaned.endIndex {
+            let end = cleaned.index(idx, offsetBy: 4, limitedBy: cleaned.endIndex) ?? cleaned.endIndex
+            groups.append(String(cleaned[idx..<end]))
+            idx = end
+        }
+        return groups.joined(separator: "-")
+    }
+
+    /// Verify a pasted/scanned `flx://pair?...` URI against the real backend `pair.inspect` RPC
+    /// (zero mock/fake peers; refreshes mesh state on verified result).
+    @discardableResult
+    func inspectAndJoinPairingUri(_ rawUri: String) async -> PairInspectResult? {
+        let trimmed = rawUri.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+        isJoiningPair = true
+        pairJoinError = nil
+        lastPairInspectResult = nil
+        defer { isJoiningPair = false }
+
+        let env = await transport.pairInspect(uri: trimmed, locale: localeStore.requestedLocale)
+        let safeEnv = env.redactingPairingUri()
+        lastEnvelope = safeEnv
+        if env.ok, let inspected = env.facts.decode(PairInspectResult.self), inspected.valid {
+            lastPairInspectResult = inspected
+            pairJoinError = nil
+            appendRuntimeLog(
+                category: .connection,
+                source: .system,
+                summary: localeStore.ui(
+                    "pair.join_verified",
+                    params: ["secs": "\(inspected.expiresInSecs)"]
+                ),
+                detail: inspected.relayUrl
+            )
+            await fetchDevicesCollections()
+            return inspected
+        } else {
+            let errText = safeEnv.diagnostic ?? localeStore.renderEnvelopeMessage(safeEnv)
+            pairJoinError = errText
+            return nil
+        }
+    }
+
+    /// Pin traffic through a specific paired device via real `liquid.policy` (`pin_peer_id`).
+    func pinTrafficViaPeer(_ peer: MeshPeerRecord, target: String? = nil) async {
+        let probeTarget = (target ?? liquidProbeTarget).trimmingCharacters(in: .whitespacesAndNewlines)
+        let effectiveTarget = probeTarget.isEmpty ? "example.com:443" : probeTarget
+        isUpdatingLiquidPolicy = true
+        defer { isUpdatingLiquidPolicy = false }
+
+        let env = await transport.liquidPolicy(
+            pinTarget: effectiveTarget,
+            pinPeerId: peer.identity.nodeId,
+            ttlSecs: 300,
+            reason: "macos borrow egress via paired device",
+            locale: localeStore.requestedLocale
+        )
+        lastEnvelope = env
+        if env.ok, let updated = env.facts["liquid"]?.decode(LiquidStatusSnapshot.self) {
+            liquidStatus = updated
+            liquidError = nil
+            showToast(
+                localeStore.ui("devices.borrowed_toast", params: ["device": peer.identity.hostname]),
+                tone: .success,
+                logToRuntime: true
+            )
+            await resolveLiquidRoute(target: effectiveTarget)
+        } else {
+            let errText = env.diagnostic ?? localeStore.renderEnvelopeMessage(env)
+            liquidError = errText
+            showToast(errText, tone: .error, logToRuntime: true)
         }
     }
 

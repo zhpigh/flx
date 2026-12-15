@@ -63,7 +63,7 @@ enum EvidenceFixtures {
         vm.status = StatusSnapshot(
             stateVersion: 14,
             mode: .rule,
-            selectedOutbound: "香港 01 · 专线",
+            selectedOutbound: "auto:fastest",
             theme: theme,
             effectiveTheme: tc.resolvedTheme,
             locale: locale,
@@ -78,6 +78,7 @@ enum EvidenceFixtures {
             sysproxyEnabled: true,
             lastRttMs: 28
         )
+        vm.nodePolicies = sampleNodePolicies()
         return (vm, tc, ls)
     }
 
@@ -129,6 +130,7 @@ enum EvidenceFixtures {
             "新加坡 02 · 极速": .forceGlobal,
             "美国 硅谷 01": .ruleOnly
         ]
+        vm.nodePolicies = sampleNodePolicies()
         vm.isModeOverriddenByNode = true
     }
 
@@ -136,17 +138,27 @@ enum EvidenceFixtures {
         vm.activePage = .rules
         vm.lastRuleTestResult = RulesTestResult(
             stateVersion: 15,
-            inputTarget: "https://gemini.google.com/app",
-            canonicalHost: "gemini.google.com",
-            app: nil,
+            inputTarget: "https://api.openai.com:443/v1/responses",
+            canonicalHost: "api.openai.com",
+            port: 443,
+            path: "/v1/responses",
+            app: "Cursor",
             mode: "rule",
-            matchedRule: "rule-gemini",
+            matchedLayer: .userRule,
+            matchedRuleId: "rule-openai-api",
+            matchedRule: "rule-openai-api",
+            matchedSource: "user_rule:api_endpoint",
             targetPolicy: "auto:US",
             resolvedOutbound: "美国 硅谷 01",
             failClosed: false,
             failClosedReason: nil,
             fallbackCandidates: ["美国 硅谷 01"]
         )
+    }
+
+    static func configureAddRuleModal(_ vm: AppViewModel) {
+        configureRulesPage(vm)
+        vm.isAddRuleSheetPresented = true
     }
 
     static func configureLogsPage(_ vm: AppViewModel) {
@@ -323,11 +335,28 @@ enum EvidenceFixtures {
 
     private static func sampleUserRules() -> [UserRuleView] {
         [
+            UserRuleView(id: "rule-openai-api", enabled: true, conditionType: "api_endpoint", conditionValue: "api.openai.com:443/v1", host: "api.openai.com", port: 443, pathPrefix: "/v1", outbound: "auto:US"),
+            UserRuleView(id: "rule-cursor-gh", enabled: true, conditionType: "process_and_target", conditionValue: "Cursor -> github.com", process: "Cursor", targetHost: "github.com", outbound: "auto:JP"),
             UserRuleView(id: "rule-gemini", enabled: true, conditionType: "service_pack", conditionValue: "gemini", outbound: "auto:US"),
-            UserRuleView(id: "rule-tiktok", enabled: true, conditionType: "service_pack", conditionValue: "tiktok", outbound: "auto:JP"),
             UserRuleView(id: "rule-cursor", enabled: true, conditionType: "app_process", conditionValue: "Cursor", includeChildren: true, outbound: "auto:US", note: "Cursor"),
-            UserRuleView(id: "rule-sensitive", enabled: true, conditionType: "service_pack", conditionValue: "sensitive_direct", outbound: "direct"),
             UserRuleView(id: "rule-china", enabled: true, conditionType: "service_pack", conditionValue: "china_direct", outbound: "direct")
+        ]
+    }
+
+    private static func sampleNodePolicies() -> [String: NodePolicyView] {
+        [
+            "新加坡 02 · 极速": NodePolicyView(
+                nodeName: "新加坡 02 · 极速",
+                modeOverride: .forceGlobal,
+                allowOnly: [
+                    UserRuleConditionView(conditionType: "api_endpoint", value: "api.openai.com/v1", host: "api.openai.com", pathPrefix: "/v1"),
+                    UserRuleConditionView(conditionType: "app_process", value: "Cursor", includeChildren: true)
+                ],
+                directBypass: [
+                    UserRuleConditionView(conditionType: "domain_suffix", value: "internal.company.cn")
+                ]
+            ),
+            "美国 硅谷 01": NodePolicyView(nodeName: "美国 硅谷 01", modeOverride: .ruleOnly)
         ]
     }
 

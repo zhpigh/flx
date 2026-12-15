@@ -61,9 +61,14 @@ SWIFT_RELEASE_FLAGS=(
     -Xswiftc -Xfrontend -Xswiftc -internalize-at-link
     -Xswiftc -Xfrontend -Xswiftc -mergeable-traps
     -Xswiftc -Xfrontend -Xswiftc -enable-single-module-llvm-emission
+    -Xswiftc -Xfrontend -Xswiftc -sil-inline-threshold -Xswiftc -Xfrontend -Xswiftc 10
+    -Xswiftc -Xfrontend -Xswiftc -sil-inline-caller-benefit-reduction-factor -Xswiftc -Xfrontend -Xswiftc 8
     -Xswiftc -Xllvm -Xswiftc -enable-machine-outliner=always
+    -Xswiftc -Xllvm -Xswiftc -inline-threshold=5
     -Xlinker -dead_strip
     -Xlinker -exported_symbol -Xlinker _main
+    -Xlinker -no_function_starts
+    -Xlinker -no_data_in_code_info
 )
 (
     cd "$MACOS_DIR"
@@ -200,6 +205,42 @@ withUnsafeBytes(of: &totalLen) { icns.append(contentsOf: $0) }
 icns.append(body)
 try icns.write(to: outURL)
 SWIFT_ICON
+
+python3 - "$APP_ICON_OUT" <<'PY'
+import struct, sys, zlib
+from pathlib import Path
+
+def recompress_png(raw: bytes) -> bytes:
+    if raw[:8] != b"\x89PNG\r\n\x1a\n":
+        return raw
+    pos, chunks, idat = 8, [], []
+    while pos < len(raw):
+        length = struct.unpack(">I", raw[pos:pos + 4])[0]
+        ctype, cdata = raw[pos + 4:pos + 8], raw[pos + 8:pos + 8 + length]
+        pos += 12 + length
+        if ctype == b"IDAT":
+            idat.append(cdata)
+        elif ctype == b"IEND":
+            chunks.append((b"IDAT", zlib.compress(zlib.decompress(b"".join(idat)), level=9)))
+            chunks.append((b"IEND", b""))
+        else:
+            chunks.append((ctype, cdata))
+    out = bytearray(b"\x89PNG\r\n\x1a\n")
+    for ctype, cdata in chunks:
+        out += struct.pack(">I", len(cdata)) + ctype + cdata + struct.pack(">I", zlib.crc32(ctype + cdata) & 0xFFFFFFFF)
+    return bytes(out) if len(out) < len(raw) else raw
+
+p = Path(sys.argv[1])
+data = p.read_bytes()
+pos, body = 8, bytearray()
+while pos < len(data):
+    fourcc = data[pos:pos + 4]
+    clen = struct.unpack(">I", data[pos + 4:pos + 8])[0]
+    payload = recompress_png(data[pos + 8:pos + clen])
+    body += fourcc + struct.pack(">I", 8 + len(payload)) + payload
+    pos += clen
+p.write_bytes(b"icns" + struct.pack(">I", 8 + len(body)) + bytes(body))
+PY
 
 ICON_BYTES="$(stat -f%z "$APP_ICON_OUT")"
 ICON_INFO="$(file "$APP_ICON_OUT")"

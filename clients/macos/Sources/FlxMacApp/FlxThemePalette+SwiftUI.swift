@@ -172,12 +172,28 @@ struct CraftElevatedCardModifier: ViewModifier {
 
 extension View {
     /// Forces strict Left-to-Right isolation for network/numeric strings in RTL locales.
-    func ltrTechnicalField() -> some View {
-        self.environment(\.layoutDirection, .leftToRight)
+    func ltrTechnicalField() -> AnyView {
+        AnyView(AnyView(self).environment(\.layoutDirection, .leftToRight))
     }
 
-    func craftElevatedCard(palette: FlxCraftPalette, cornerRadius: CGFloat = 12) -> some View {
-        self.modifier(CraftElevatedCardModifier(palette: palette, cornerRadius: cornerRadius))
+    func craftElevatedCard(palette: FlxCraftPalette, cornerRadius: CGFloat = 12) -> AnyView {
+        AnyView(AnyView(self).modifier(CraftElevatedCardModifier(palette: palette, cornerRadius: cornerRadius)))
+    }
+
+    func craftBoxSurface(
+        fill: Color,
+        border: Color,
+        radius: CGFloat = 8,
+        lineWidth: CGFloat = 0.5
+    ) -> AnyView {
+        AnyView(
+            AnyView(self)
+                .background(fill, in: RoundedRectangle(cornerRadius: radius, style: .continuous))
+                .overlay {
+                    RoundedRectangle(cornerRadius: radius, style: .continuous)
+                        .strokeBorder(border, lineWidth: lineWidth)
+                }
+        )
     }
 }
 

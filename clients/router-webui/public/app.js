@@ -295,6 +295,7 @@
       healEnvelope: null,
       recoverReport: null,
       userRules: [],
+      nodePolicies: {},
       servicePacks: [],
       regionGroups: [],
       ruleTestInput: 'https://gemini.google.com/app',
@@ -425,6 +426,7 @@
         hr: state.healReport,
         rc: state.recoverReport,
         ur: state.userRules.map(function (r) { return r.id + ':' + r.outbound + ':' + (r.enabled ? '1' : '0'); }),
+        np: Object.keys(state.nodePolicies || {}).sort().join(','),
         rti: state.ruleTestInput,
         rtr: state.ruleTestResult,
         ms: state.meshStatus,
@@ -462,7 +464,7 @@
       var firstProxy = state.proxies[0] || null;
       var firstLease = state.leases[0] || null;
 
-      var modes = ['rule', 'global', 'direct'];
+      var modes = ['rule', 'global'];
       var segHtml = '';
       var i;
       for (i = 0; i < modes.length; i += 1) {
@@ -856,12 +858,17 @@
       var rt = state.ruleTestResult;
       var verdictHtml = '';
       if (rt) {
+        var layerKey = rt.matched_layer ? ('rules.layer.' + rt.matched_layer) : 'rules.layer.global_default';
+        var layerCls = rt.matched_layer === 'anti_self_lockout' ? 'pill-amber'
+          : (rt.matched_layer === 'node_policy' ? 'pill-accent'
+            : (rt.matched_layer === 'user_rule' ? 'pill-success' : 'pill-neutral'));
         var verdictPill = rt.fail_closed
           ? '<span class="pill-amber">' + esc(tr('rules.failClosed')) + '</span>'
           : '<span class="pill-success">' + esc(tr('rules.verdict', { rule: rt.matched_rule || 'default', policy: rt.target_policy || 'direct' })) + '</span>';
         verdictHtml =
           '<div class="diag-verdict-bar" data-role="rule-test-verdict">' +
             '<div class="pill-wrap">' +
+              '<span class="' + layerCls + '" data-role="rule-matched-layer" data-matched-layer="' + esc(rt.matched_layer || 'global_default') + '">' + esc(tr(layerKey)) + '</span>' +
               verdictPill +
               tech('pill-neutral mono', rt.canonical_host || '') +
               (rt.resolved_outbound ? tech('pill-accent mono', rt.resolved_outbound) : '') +
@@ -876,10 +883,12 @@
       } else {
         for (ri = 0; ri < state.userRules.length; ri += 1) {
           var ur = state.userRules[ri];
+          var cType = ur.condition_type || 'domain_suffix';
+          var cTypeLabel = tr('rules.type.' + cType);
           rulesRows += hRow(
             '<span class="status-dot' + (ur.enabled ? ' is-connected' : '') + '" aria-hidden="true"></span>',
             '',
-            tech('mono', ur.condition_value || ur.id) + tech('pill-neutral mono', ur.condition_type || 'domain_suffix'),
+            tech('mono', ur.condition_value || ur.id) + '<span class="pill-neutral" data-condition-type="' + esc(cType) + '">' + esc(cTypeLabel) + '</span>',
             '',
             tech('pill-accent mono', ur.outbound || 'direct'),
             'router-rule-row'
@@ -887,11 +896,15 @@
         }
       }
 
+      var policyCount = Object.keys(state.nodePolicies || {}).length;
+      var countHint = tr('rules.count', { count: state.userRules.length }) +
+        (policyCount > 0 ? (' · ' + tr('rules.nodePoliciesCount', { count: policyCount })) : '');
+
       return (
         '<div class="sub-divider">' +
           '<div class="section-head">' +
             '<h2 class="section-title">' + esc(tr('rules.panelTitle')) + '</h2>' +
-            '<span class="section-hint">' + esc(tr('rules.count', { count: state.userRules.length })) + '</span>' +
+            '<span class="section-hint">' + esc(countHint) + '</span>' +
           '</div>' +
           '<div class="inline-form">' +
             '<label class="field-group">' +
@@ -1430,6 +1443,9 @@
         }
         if (res.rulesEnv && res.rulesEnv.ok && res.rulesEnv.facts) {
           if (Array.isArray(res.rulesEnv.facts.rules)) state.userRules = res.rulesEnv.facts.rules;
+          if (res.rulesEnv.facts.node_policies && typeof res.rulesEnv.facts.node_policies === 'object') {
+            state.nodePolicies = res.rulesEnv.facts.node_policies;
+          }
           if (Array.isArray(res.rulesEnv.facts.service_packs)) state.servicePacks = res.rulesEnv.facts.service_packs;
           if (Array.isArray(res.rulesEnv.facts.region_groups)) state.regionGroups = res.rulesEnv.facts.region_groups;
         }
@@ -1526,6 +1542,9 @@
         state.lastEnvelope = redactEnvelopeForState(env);
         if (env.ok && env.facts) {
           if (Array.isArray(env.facts.rules)) state.userRules = env.facts.rules;
+          if (env.facts.node_policies && typeof env.facts.node_policies === 'object') {
+            state.nodePolicies = env.facts.node_policies;
+          }
           if (Array.isArray(env.facts.service_packs)) state.servicePacks = env.facts.service_packs;
           if (Array.isArray(env.facts.region_groups)) state.regionGroups = env.facts.region_groups;
         }
@@ -1534,12 +1553,66 @@
       });
     }
 
-    function runRuleTest(target, appName) {
+    function setRule(condition, outbound, opts) {
+      var o = opts || {};
+      var req = {
+        action: 'upsert',
+        condition: condition,
+        outbound: String(outbound || 'direct'),
+        enabled: o.enabled !== undefined ? Boolean(o.enabled) : true,
+        actor_kind: 'human',
+        actor_id: 'router-ui',
+        trust: 'trusted_user',
+        reason: o.reason || 'router ui rule upsert'
+      };
+      if (o.id) req.id = String(o.id);
+      if (o.note) req.note = String(o.note);
+      return rpc.call('rules.set', req, activeLocale()).then(function (env) {
+        state.lastEnvelope = redactEnvelopeForState(env);
+        if (env.ok && env.facts) {
+          if (Array.isArray(env.facts.rules)) state.userRules = env.facts.rules;
+          if (env.facts.node_policies && typeof env.facts.node_policies === 'object') {
+            state.nodePolicies = env.facts.node_policies;
+          }
+        }
+        renderApp();
+        return env;
+      });
+    }
+
+    function setNodePolicy(nodeName, policy) {
+      return rpc.call('rules.set', {
+        action: 'set_node_policy',
+        node_name: String(nodeName || ''),
+        node_policy: policy || {},
+        actor_kind: 'human',
+        actor_id: 'router-ui',
+        trust: 'trusted_user',
+        reason: 'router ui node policy update'
+      }, activeLocale()).then(function (env) {
+        state.lastEnvelope = redactEnvelopeForState(env);
+        if (env.ok && env.facts) {
+          if (Array.isArray(env.facts.rules)) state.userRules = env.facts.rules;
+          if (env.facts.node_policies && typeof env.facts.node_policies === 'object') {
+            state.nodePolicies = env.facts.node_policies;
+          }
+        }
+        renderApp();
+        return env;
+      });
+    }
+
+    function runRuleTest(target, appName, opts) {
       var tgt = String(target || state.ruleTestInput || '').trim();
       if (!tgt) return Promise.resolve(null);
       state.ruleTestInput = tgt;
       var req = { target: tgt };
       if (appName) req.app = appName;
+      if (opts && typeof opts === 'object') {
+        if (typeof opts.port === 'number') req.port = opts.port;
+        if (opts.path) req.path = String(opts.path);
+        if (opts.node_name) req.node_name = String(opts.node_name);
+      }
       return rpc.call('rules.test', req, activeLocale()).then(function (env) {
         state.lastEnvelope = redactEnvelopeForState(env);
         if (env.ok && env.facts) {
@@ -2155,6 +2228,8 @@
       runHeal: runHeal,
       runNetworkRecover: runNetworkRecover,
       refreshRules: refreshRules,
+      setRule: setRule,
+      setNodePolicy: setNodePolicy,
       runRuleTest: runRuleTest,
       refreshMesh: refreshMesh,
       runLiquidRoute: runLiquidRoute,

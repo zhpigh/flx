@@ -93,6 +93,7 @@ struct MainControlWindow: View {
         }
         .sheet(isPresented: $viewModel.isAddRuleSheetPresented, onDismiss: {
             viewModel.pendingDroppedApp = nil
+            viewModel.editingRule = nil
         }) {
             AddRuleSheetView(
                 viewModel: viewModel,
@@ -243,13 +244,12 @@ struct MainControlWindow: View {
         }
     }
 
-    @ViewBuilder
-    private var detailContent: some View {
+    private var detailContent: AnyView {
         switch viewModel.activePage {
         case .home:
-            HomeOverviewView(viewModel: viewModel, themeController: themeController, localeStore: localeStore)
+            return AnyView(HomeOverviewView(viewModel: viewModel, themeController: themeController, localeStore: localeStore))
         case .connect:
-            ConnectView(
+            return AnyView(ConnectView(
                 viewModel: viewModel,
                 themeController: themeController,
                 localeStore: localeStore,
@@ -257,17 +257,17 @@ struct MainControlWindow: View {
                 isRailCollapsed: $isRailCollapsed,
                 initialDetailStripExpanded: initialDetailStripExpanded,
                 initialInspectorPresented: initialInspectorPresented
-            )
+            ))
         case .rules:
-            RulesPageView(viewModel: viewModel, themeController: themeController, localeStore: localeStore)
+            return AnyView(RulesPageView(viewModel: viewModel, themeController: themeController, localeStore: localeStore))
         case .devices:
-            DevicesView(viewModel: viewModel, themeController: themeController, localeStore: localeStore, middleColumnWidth: $middleColumnWidth)
+            return AnyView(DevicesView(viewModel: viewModel, themeController: themeController, localeStore: localeStore, middleColumnWidth: $middleColumnWidth))
         case .ai:
-            AiGovernanceView(viewModel: viewModel, themeController: themeController, localeStore: localeStore)
+            return AnyView(AiGovernanceView(viewModel: viewModel, themeController: themeController, localeStore: localeStore))
         case .logs:
-            LogsView(viewModel: viewModel, themeController: themeController, localeStore: localeStore)
+            return AnyView(LogsView(viewModel: viewModel, themeController: themeController, localeStore: localeStore))
         case .settings:
-            SettingsView(viewModel: viewModel, themeController: themeController, localeStore: localeStore)
+            return AnyView(SettingsView(viewModel: viewModel, themeController: themeController, localeStore: localeStore))
         }
     }
 

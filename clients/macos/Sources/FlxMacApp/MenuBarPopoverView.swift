@@ -31,7 +31,7 @@ struct MenuBarPopoverView: View {
             compactHeroCard(isConnected: isConnected)
 
             CraftSegmentedControl(
-                options: RoutingMode.allCases,
+                options: RoutingMode.uiModes,
                 selection: currentMode,
                 label: { localeStore.ui("mode.\($0.rawValue)") },
                 helpText: { localeStore.ui("help.mode.\($0.rawValue)") },
@@ -190,12 +190,10 @@ struct MenuBarPopoverView: View {
     }
 
     private var currentNodeTitle: String {
-        guard viewModel.isSysProxyEnabled,
-              let selected = viewModel.status?.selectedOutbound,
-              !selected.isEmpty else {
+        guard viewModel.isSysProxyEnabled else {
             return localeStore.ui("status.disconnected")
         }
-        return selected.lowercased() == "direct" ? localeStore.ui("mode.direct") : selected
+        return viewModel.defaultExitDisplayName()
     }
 }
 

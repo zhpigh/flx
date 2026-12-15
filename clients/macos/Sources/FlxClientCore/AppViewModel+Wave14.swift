@@ -108,7 +108,8 @@ public extension AppViewModel {
         return false
     }
 
-    /// Update and persist a node's override policy, immediately reconciling active mode or default exit.
+    /// Update and persist a node's override policy to both backend `node_policies` (`rules.set`)
+    /// and local cache, preserving existing `allow_only` / `direct_bypass` lists.
     func setNodeOverridePolicy(_ policy: NodeOverridePolicy, for nodeName: String) async {
         if policy == .followGlobal {
             nodeOverridePolicies.removeValue(forKey: nodeName)
@@ -117,6 +118,26 @@ public extension AppViewModel {
         }
         nodeOverrideStore.savePolicies(nodeOverridePolicies)
         inspectedNodeName = nodeName
+
+        let existing = nodePolicy(for: nodeName)
+        let allowOnly = existing?.allowOnly.map { $0.toConditionInput() } ?? []
+        let directBypass = existing?.directBypass.map { $0.toConditionInput() } ?? []
+        let policyInput = NodePolicyInput(
+            modeOverride: policy,
+            allowOnly: allowOnly,
+            directBypass: directBypass
+        )
+        let locale = localeStore.requestedLocale
+        let syncEnv: ResponseEnvelope
+        if policyInput.isEmpty {
+            syncEnv = await transport.deleteNodePolicy(nodeName: nodeName, locale: locale)
+        } else {
+            syncEnv = await transport.setNodePolicy(nodeName: nodeName, policy: policyInput, locale: locale)
+        }
+        if syncEnv.ok, let res = syncEnv.facts.decode(RulesSetResult.self) {
+            userRules = res.rules
+            applyBackendNodePolicies(res.nodePolicies)
+        }
 
         let policyKey: String
         switch policy {
@@ -134,7 +155,6 @@ public extension AppViewModel {
         )
 
         guard status?.selectedOutbound == nodeName else { return }
-        let locale = localeStore.requestedLocale
 
         switch policy {
         case .forceGlobal:
@@ -199,6 +219,7 @@ public extension AppViewModel {
             )
             return
         }
+        isClientAutoSelectActive = false
 
         let prev = isReconcilingModeOverride
         isReconcilingModeOverride = true
@@ -223,6 +244,9 @@ public extension AppViewModel {
         let removedPolicy = nodeOverridePolicies.removeValue(forKey: nodeName)
         if removedPolicy != nil {
             nodeOverrideStore.savePolicies(nodeOverridePolicies)
+        }
+        if nodePolicies.removeValue(forKey: nodeName) != nil {
+            _ = await transport.deleteNodePolicy(nodeName: nodeName, locale: localeStore.requestedLocale)
         }
         if inspectedNodeName == nodeName {
             inspectedNodeName = nil

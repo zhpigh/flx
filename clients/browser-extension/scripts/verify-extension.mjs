@@ -22,12 +22,15 @@ import { fileURLToPath } from 'node:url';
 import {
   CONTRACT_VECTORS,
   assertMatchesContractVector,
+  conditionMatchesTarget,
   diffPngBuffers,
   extractCanonicalHostStrict,
   ipMatchesCidr,
   launchChrome,
+  parseTargetEndpointStrict,
   sleep,
   stripJsCommentsAndStrings,
+  validateUntrustedNodePolicy,
   validateUntrustedRuleCondition,
   walkFiles
 } from '../../scripts/verify-shared.mjs';
@@ -161,6 +164,7 @@ function startTestServer() {
         note: 'Gemini via US'
       }
     ],
+    node_policies: {},
     service_packs: [
       { id: 'gemini', display_name: 'Google Gemini', category: 'ai', recommended_target: 'auto:US', domain_count: 5, sample_domains: ['gemini.google.com'] },
       { id: 'github', display_name: 'GitHub', category: 'dev', recommended_target: 'auto:JP', domain_count: 4, sample_domains: ['github.com'] }
@@ -596,6 +600,7 @@ function startTestServer() {
         {
           state_version: daemonState.state_version,
           rules: daemonState.user_rules.slice(),
+          node_policies: Object.assign({}, daemonState.node_policies),
           service_packs: daemonState.service_packs.slice(),
           region_groups: daemonState.region_groups.slice()
         },
@@ -612,7 +617,7 @@ function startTestServer() {
           loc === 'zh-Hans' ? '持久化分流规则仅允许人工修改。' : 'Persistent routing rules are strictly human-only.'
         );
       } else {
-        const action = String(p.action || 'upsert').trim().toLowerCase();
+        const action = String(p.action || 'upsert').trim().toLowerCase().replaceAll('-', '_');
         if (action === 'delete' || action === 'remove') {
           const rid = String(p.id || '').trim();
           daemonState.user_rules = daemonState.user_rules.filter((r) => r.id !== rid);
@@ -626,11 +631,127 @@ function startTestServer() {
               rule: null,
               rules_count: daemonState.user_rules.length,
               persisted: true,
-              rules: daemonState.user_rules.slice()
+              rules: daemonState.user_rules.slice(),
+              node_policies: Object.assign({}, daemonState.node_policies)
             },
             'status.connected',
             { version: String(daemonState.state_version) },
             loc === 'zh-Hans' ? '已删除分流规则。' : 'Deleted routing rule.'
+          );
+        } else if (action === 'toggle' || action === 'set_enabled') {
+          const rid = String(p.id || '').trim();
+          const targetRule = daemonState.user_rules.find((r) => r.id === rid);
+          if (!targetRule) {
+            result = makeEnv(loc, false, 'NOT_FOUND', 'rules.set', {}, 'err.not_found', { resource: rid }, 'Rule not found');
+          } else {
+            targetRule.enabled = Boolean(p.enabled);
+            daemonState.state_version += 1;
+            result = makeEnv(
+              loc, true, 'OK', 'rules.set',
+              {
+                state_version: daemonState.state_version,
+                action: 'toggle',
+                rule_id: rid,
+                rule: targetRule,
+                rules_count: daemonState.user_rules.length,
+                persisted: true,
+                rules: daemonState.user_rules.slice(),
+                node_policies: Object.assign({}, daemonState.node_policies)
+              },
+              'status.connected',
+              { version: String(daemonState.state_version) },
+              'Toggled rule.'
+            );
+          }
+        } else if (action === 'reorder' || action === 'set_order') {
+          const ord = Array.isArray(p.order) ? p.order.map(String) : [];
+          const byId = new Map(daemonState.user_rules.map((r) => [r.id, r]));
+          const reordered = [];
+          for (const id of ord) {
+            if (byId.has(id)) {
+              reordered.push(byId.get(id));
+              byId.delete(id);
+            }
+          }
+          for (const rest of byId.values()) reordered.push(rest);
+          daemonState.user_rules = reordered;
+          daemonState.state_version += 1;
+          result = makeEnv(
+            loc, true, 'OK', 'rules.set',
+            {
+              state_version: daemonState.state_version,
+              action: 'reorder',
+              order: daemonState.user_rules.map((r) => r.id),
+              rules_count: daemonState.user_rules.length,
+              persisted: true,
+              rules: daemonState.user_rules.slice(),
+              node_policies: Object.assign({}, daemonState.node_policies)
+            },
+            'status.connected',
+            { version: String(daemonState.state_version) },
+            'Reordered rules.'
+          );
+        } else if (action === 'set_node_policy' || action === 'node_policy' || action === 'upsert_node_policy') {
+          const nodeName = String(p.node_name || '').trim();
+          const validatedNp = validateUntrustedNodePolicy(p.node_policy || {
+            mode_override: p.mode_override,
+            allow_only: p.allow_only,
+            direct_bypass: p.direct_bypass
+          });
+          if (!nodeName) {
+            result = makeEnv(loc, false, 'INVALID_ARGUMENT', 'rules.set', { field: 'node_name' }, 'err.invalid_argument', { field: 'node_name' }, 'missing node_name');
+          } else if (!validatedNp.ok) {
+            result = makeEnv(loc, false, 'INVALID_ARGUMENT', 'rules.set', { field: validatedNp.field }, 'err.invalid_argument', { field: validatedNp.field }, validatedNp.error);
+          } else {
+            const npView = {
+              node_name: nodeName,
+              mode_override: validatedNp.mode_override,
+              allow_only: validatedNp.allow_only,
+              direct_bypass: validatedNp.direct_bypass
+            };
+            if (npView.mode_override === 'follow_global' && npView.allow_only.length === 0 && npView.direct_bypass.length === 0) {
+              delete daemonState.node_policies[nodeName];
+            } else {
+              daemonState.node_policies[nodeName] = npView;
+            }
+            daemonState.state_version += 1;
+            result = makeEnv(
+              loc, true, 'OK', 'rules.set',
+              {
+                state_version: daemonState.state_version,
+                action: 'set_node_policy',
+                node_name: nodeName,
+                node_policy: npView,
+                rules_count: daemonState.user_rules.length,
+                persisted: true,
+                rules: daemonState.user_rules.slice(),
+                node_policies: Object.assign({}, daemonState.node_policies)
+              },
+              'status.connected',
+              { version: String(daemonState.state_version) },
+              'Saved node policy.'
+            );
+          }
+        } else if (action === 'delete_node_policy' || action === 'clear_node_policy' || action === 'remove_node_policy') {
+          const nodeName = String(p.node_name || '').trim();
+          const existed = Boolean(daemonState.node_policies[nodeName]);
+          delete daemonState.node_policies[nodeName];
+          daemonState.state_version += 1;
+          result = makeEnv(
+            loc, true, 'OK', 'rules.set',
+            {
+              state_version: daemonState.state_version,
+              action: 'delete_node_policy',
+              node_name: nodeName,
+              removed: existed,
+              rules_count: daemonState.user_rules.length,
+              persisted: true,
+              rules: daemonState.user_rules.slice(),
+              node_policies: Object.assign({}, daemonState.node_policies)
+            },
+            'status.connected',
+            { version: String(daemonState.state_version) },
+            'Deleted node policy.'
           );
         } else {
           const validated = validateUntrustedRuleCondition(p.condition);
@@ -650,6 +771,11 @@ function startTestServer() {
               condition_type: validated.condition_type,
               condition_value: validated.condition_value,
               include_children: validated.include_children,
+              host: validated.host || null,
+              port: validated.port || null,
+              path_prefix: validated.path_prefix || null,
+              process: validated.process || null,
+              target_host: validated.target_host || null,
               outbound: String(p.outbound || 'direct'),
               note: p.note || null
             };
@@ -665,7 +791,8 @@ function startTestServer() {
                 rule: newRule,
                 rules_count: daemonState.user_rules.length,
                 persisted: true,
-                rules: daemonState.user_rules.slice()
+                rules: daemonState.user_rules.slice(),
+                node_policies: Object.assign({}, daemonState.node_policies)
               },
               'status.connected',
               { version: String(daemonState.state_version) },
@@ -676,29 +803,49 @@ function startTestServer() {
       }
     } else if (m === 'rules.test') {
       const rawTarget = String(p.target || '').trim();
-      const parsed = extractCanonicalHostStrict(rawTarget);
+      const parsed = parseTargetEndpointStrict(rawTarget);
       if (!parsed.ok) {
         result = makeEnv(loc, false, 'INVALID_ARGUMENT', 'rules.test', { field: 'target' }, 'err.invalid_argument', { field: 'target' }, parsed.error);
       } else {
         const host = parsed.host;
-        let matched = null;
-        for (let i = daemonState.user_rules.length - 1; i >= 0; i -= 1) {
-          const r = daemonState.user_rules[i];
-          if (!r.enabled) continue;
-          if (r.condition_type === 'service_pack' && r.condition_value === 'gemini' && host.includes('gemini.google.com')) {
-            matched = r;
-            break;
+        const effectivePort = p.port !== undefined && p.port !== null ? Number(p.port) : parsed.effective_port;
+        const effectivePath = p.path !== undefined && p.path !== null ? String(p.path) : parsed.path;
+        const appName = p.app || null;
+        const activeNode = String(p.node_name || daemonState.selected_outbound);
+        const np = daemonState.node_policies[activeNode] || null;
+        let matchedLayer = 'global_default';
+        let matchedRule = 'default';
+        let matchedRuleId = null;
+        let targetPolicy = activeNode;
+        if (host === '127.0.0.1' || host === 'localhost' || host === '::1') {
+          matchedLayer = 'anti_self_lockout';
+          matchedRule = 'pinned:loopback';
+          targetPolicy = 'direct';
+        } else if (np && np.direct_bypass && np.direct_bypass.some((c) => conditionMatchesTarget(c, host, effectivePort, effectivePath, appName))) {
+          matchedLayer = 'node_policy';
+          matchedRule = `node_policy:${activeNode}:direct_bypass:0`;
+          targetPolicy = 'direct';
+        } else if (np && np.allow_only && np.allow_only.length > 0 && np.allow_only.some((c) => conditionMatchesTarget(c, host, effectivePort, effectivePath, appName))) {
+          matchedLayer = 'node_policy';
+          matchedRule = `node_policy:${activeNode}:allow_only:0`;
+          targetPolicy = activeNode;
+        } else {
+          let matched = null;
+          for (let i = 0; i < daemonState.user_rules.length; i += 1) {
+            const r = daemonState.user_rules[i];
+            if (!r.enabled) continue;
+            if (conditionMatchesTarget(r, host, effectivePort, effectivePath, appName)) {
+              matched = r;
+              break;
+            }
           }
-          if (r.condition_type === 'domain_suffix' && (host === r.condition_value || host.endsWith('.' + r.condition_value))) {
-            matched = r;
-            break;
-          }
-          if (r.condition_type === 'ip_cidr' && ipMatchesCidr(host, r.condition_value)) {
-            matched = r;
-            break;
+          if (matched) {
+            matchedLayer = 'user_rule';
+            matchedRule = matched.id;
+            matchedRuleId = matched.id;
+            targetPolicy = matched.outbound;
           }
         }
-        const targetPolicy = matched ? matched.outbound : daemonState.selected_outbound;
         const rg = daemonState.region_groups.find((g) => g.target.toLowerCase() === targetPolicy.toLowerCase());
         const resolvedOutbound = rg ? rg.fastest_node : targetPolicy;
         result = makeEnv(
@@ -707,9 +854,13 @@ function startTestServer() {
             state_version: daemonState.state_version,
             input_target: rawTarget,
             canonical_host: host,
-            app: p.app || null,
+            port: effectivePort,
+            path: effectivePath,
+            app: appName,
             mode: daemonState.mode,
-            matched_rule: matched ? matched.id : 'default',
+            matched_layer: matchedLayer,
+            matched_rule_id: matchedRuleId,
+            matched_rule: matchedRule,
             target_policy: targetPolicy,
             resolved_outbound: resolvedOutbound,
             fail_closed: false,
@@ -1208,6 +1359,49 @@ async function runGate3UnitTests(rpcUrl) {
   const cidrTestEnv = await goodClient.testRule('10.20.1.5', null, 'en');
   assert.equal(cidrTestEnv.ok, true);
   assert.equal(cidrTestEnv.facts.target_policy, 'direct');
+  assert.equal(cidrTestEnv.facts.matched_layer, 'user_rule');
+
+  /* Wave 16B: api_endpoint, process_and_target, node_policies passthrough & 4-layer matched_layer */
+  const { buildApiEndpointCondition, buildProcessAndTargetCondition } = require(path.join(EXT_DIR, 'src/rpc-adapter.js'));
+  const apiCond = buildApiEndpointCondition('https://api.openai.com:443/v1/responses');
+  assert.equal(apiCond.type, 'api_endpoint');
+  assert.equal(apiCond.host, 'api.openai.com');
+  assert.equal(apiCond.port, 443);
+  assert.equal(apiCond.path_prefix, '/v1/responses');
+  const apiRuleEnv = await goodClient.setRule(apiCond, 'auto:US', { id: 'rule-ext-api' }, 'en');
+  assert.equal(apiRuleEnv.ok, true);
+  assertMatchesContractVector('rules.set', apiRuleEnv);
+  const apiTestEnv = await goodClient.testRule('https://api.openai.com:443/v1/responses/1', null, 'en');
+  assert.equal(apiTestEnv.ok, true);
+  assertMatchesContractVector('rules.test', apiTestEnv);
+  assert.equal(apiTestEnv.facts.matched_layer, 'user_rule');
+  assert.equal(apiTestEnv.facts.target_policy, 'auto:US');
+
+  const ptCond = buildProcessAndTargetCondition('Cursor', 'https://api.anthropic.com/v1');
+  assert.equal(ptCond.type, 'process_and_target');
+  const ptRuleEnv = await goodClient.setRule(ptCond, 'auto:JP', { id: 'rule-ext-pt' }, 'en');
+  assert.equal(ptRuleEnv.ok, true);
+  assertMatchesContractVector('rules.set', ptRuleEnv);
+  const ptTestEnv = await goodClient.testRule('https://api.anthropic.com/v1', 'Cursor', 'en');
+  assert.equal(ptTestEnv.ok, true);
+  assert.equal(ptTestEnv.facts.matched_layer, 'user_rule');
+  assert.equal(ptTestEnv.facts.target_policy, 'auto:JP');
+
+  const npSetEnv = await goodClient.setNodePolicy('jp-tokyo-01', {
+    mode_override: 'follow_global',
+    direct_bypass: [{ type: 'domain_suffix', domain: 'direct.corp.example' }]
+  }, 'en');
+  assert.equal(npSetEnv.ok, true);
+  assert.ok(npSetEnv.facts.node_policies && npSetEnv.facts.node_policies['jp-tokyo-01']);
+  const npTestEnv = await goodClient.testRule('https://direct.corp.example', null, { node_name: 'jp-tokyo-01' }, 'en');
+  assert.equal(npTestEnv.ok, true);
+  assert.equal(npTestEnv.facts.matched_layer, 'node_policy');
+  assert.equal(npTestEnv.facts.target_policy, 'direct');
+  await goodClient.deleteNodePolicy('jp-tokyo-01', 'en');
+
+  const loopbackTestEnv = await goodClient.testRule('http://127.0.0.1:9099/rpc', null, 'en');
+  assert.equal(loopbackTestEnv.ok, true);
+  assert.equal(loopbackTestEnv.facts.matched_layer, 'anti_self_lockout');
 
   const recoverEnv = await goodClient.recoverNetwork('manual', 'en');
   assert.equal(recoverEnv.ok, true);

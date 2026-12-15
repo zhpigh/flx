@@ -5,11 +5,11 @@ import FlxClientCore
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// Page 2 (`Rules`): Standalone global routing rules workbench completely decoupled from any single node:
-/// - Global header (`Routing Rules` + `Applies globally · Never lost when switching default nodes` + `+ Add Rule`)
-/// - Compact 1-line Rule Tester (paste any URL/domain + optional App picker -> 1-second match verdict)
+/// Page 2 (`Rules`): Standalone four-layer routing rules workbench decoupled from any single node:
+/// - Global header (`Routing Rules` + `+ Add Rule`)
+/// - Compact 1-line Rule Tester with transparent 4-layer `MatchedLayer` natural-language capsule
 /// - Full `.onDrop(of: [.fileURL])` for dragging any `.app` onto the page
-/// - Clean global rule rows (object -> auto-region / direct / block + toggle + delete)
+/// - Drag-reorderable global rule rows with hover `···` + `.contextMenu` (zero exposed trash buttons)
 struct RulesPageView: View {
     @ObservedObject var viewModel: AppViewModel
     @ObservedObject var themeController: ThemeController
@@ -19,24 +19,26 @@ struct RulesPageView: View {
     @State private var selectedTestApp: String?
     @State private var installedApps: [InstalledAppInfo] = []
     @State private var isDropTargeted: Bool = false
+    @State private var draggingRuleId: String?
+    @State private var dropTargetRuleId: String?
 
     private var palette: FlxCraftPalette {
         FlxCraftPalette.resolve(themeController.resolvedTheme)
     }
 
-    private var canRunTest: Bool {
-        guard !viewModel.isTestingRule else { return false }
-        let hasText = !testInput.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        return hasText || selectedTestApp != nil
-    }
-
     private var quickTestAppNames: [String] {
         var seen = Set<String>()
         var names: [String] = []
-        for rule in viewModel.userRules where rule.conditionType.lowercased() == "app_process" {
-            let candidate = rule.conditionValue.trimmingCharacters(in: .whitespacesAndNewlines)
-            if !candidate.isEmpty && seen.insert(candidate).inserted {
-                names.append(candidate)
+        for rule in viewModel.userRules {
+            let candidate: String?
+            switch rule.conditionType.lowercased() {
+            case "app_process": candidate = rule.conditionValue
+            case "process_and_target": candidate = rule.process
+            default: candidate = nil
+            }
+            if let raw = candidate?.trimmingCharacters(in: .whitespacesAndNewlines),
+               !raw.isEmpty, seen.insert(raw).inserted {
+                names.append(raw)
             }
         }
         for app in installedApps.prefix(16) {
@@ -51,7 +53,16 @@ struct RulesPageView: View {
         ScrollView(.vertical, showsIndicators: false) {
             VStack(alignment: .leading, spacing: 14) {
                 pageHeader
-                compactRuleTestCard
+
+                RuleTesterCardView(
+                    viewModel: viewModel,
+                    palette: palette,
+                    localeStore: localeStore,
+                    testInput: $testInput,
+                    selectedTestApp: $selectedTestApp,
+                    quickTestAppNames: quickTestAppNames,
+                    onRunTest: runInlineTest
+                )
 
                 if let feedback = viewModel.ruleFeedbackMessage, !feedback.isEmpty {
                     inlineFeedbackPill(message: feedback, isError: viewModel.isRuleFeedbackError)
@@ -99,10 +110,8 @@ struct RulesPageView: View {
         }
     }
 
-    // MARK: - Header
-
-    private var pageHeader: some View {
-        HStack(alignment: .center, spacing: 12) {
+    private var pageHeader: AnyView {
+        AnyView(HStack(alignment: .center, spacing: 12) {
             VStack(alignment: .leading, spacing: 3) {
                 Text(localeStore.ui("rules.page_title"))
                     .font(.system(size: 20, weight: .semibold))
@@ -127,122 +136,12 @@ struct RulesPageView: View {
             ) {
                 viewModel.openAddRuleSheet()
             }
-        }
+        })
     }
 
-    // MARK: - 1-Line Compact Rule Tester
-
-    private var compactRuleTestCard: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 8) {
-                HStack(spacing: 6) {
-                    Image(systemName: "magnifyingglass")
-                        .font(.system(size: 11.5))
-                        .foregroundStyle(palette.textTertiary)
-
-                    TextField(localeStore.ui("rules.test_placeholder"), text: $testInput)
-                        .textFieldStyle(.plain)
-                        .font(.system(size: 12))
-                        .foregroundStyle(palette.textPrimary)
-                        .ltrTechnicalField()
-                        .onSubmit {
-                            runInlineTest()
-                        }
-
-                    if !testInput.isEmpty {
-                        Button {
-                            testInput = ""
-                            viewModel.lastRuleTestResult = nil
-                            viewModel.lastRuleTestError = nil
-                        } label: {
-                            Image(systemName: "xmark.circle.fill")
-                                .font(.system(size: 11))
-                                .foregroundStyle(palette.textTertiary)
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
-                .padding(.horizontal, 10)
-                .frame(height: 30)
-                .background(palette.inputFill, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
-                .overlay {
-                    RoundedRectangle(cornerRadius: 7, style: .continuous)
-                        .strokeBorder(palette.hairline, lineWidth: 0.5)
-                }
-
-                Menu {
-                    appPickerButton(title: localeStore.ui("rules.test_app_all"), value: nil)
-                    if !quickTestAppNames.isEmpty {
-                        Divider()
-                        ForEach(quickTestAppNames, id: \.self) { appName in
-                            appPickerButton(title: appName, value: appName)
-                        }
-                    }
-                } label: {
-                    HStack(spacing: 4) {
-                        Image(systemName: "app")
-                            .font(.system(size: 11))
-                            .foregroundStyle(selectedTestApp == nil ? palette.textTertiary : palette.accent)
-                        Text(selectedTestApp ?? localeStore.ui("rules.test_app_all"))
-                            .font(.system(size: 11.5, weight: .medium))
-                            .foregroundStyle(selectedTestApp == nil ? palette.textSecondary : palette.textPrimary)
-                            .lineLimit(1)
-                    }
-                }
-                .menuStyle(.borderlessButton)
-                .fixedSize()
-                .padding(.horizontal, 9)
-                .frame(height: 30)
-                .background(palette.cardSurface, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
-                .overlay {
-                    RoundedRectangle(cornerRadius: 7, style: .continuous)
-                        .strokeBorder(palette.cardBorder, lineWidth: 0.5)
-                }
-                .help(localeStore.ui("rules.test_app_picker_help"))
-
-                CraftBorderedButton(
-                    title: localeStore.ui(viewModel.isTestingRule ? "rules.testing" : "rules.test_btn"),
-                    height: 30,
-                    horizontalPadding: 11,
-                    palette: palette,
-                    disabled: !canRunTest
-                ) {
-                    runInlineTest()
-                }
-            }
-
-            if let result = viewModel.lastRuleTestResult {
-                HStack(spacing: 6) {
-                    CraftStatusDot(
-                        color: result.failClosed ? palette.statusAmber : palette.statusGreen,
-                        size: 5.5
-                    )
-                    Text(viewModel.formatRuleTestVerdict(result))
-                        .font(.system(size: 11.5))
-                        .foregroundStyle(result.failClosed ? palette.statusAmber : palette.textSecondary)
-                        .lineLimit(2)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                .padding(.leading, 2)
-            } else if let errorText = viewModel.lastRuleTestError, !errorText.isEmpty {
-                HStack(spacing: 6) {
-                    CraftStatusDot(color: palette.statusRed, size: 5.5)
-                    Text(errorText)
-                        .font(.system(size: 11.5))
-                        .foregroundStyle(palette.statusRed)
-                        .lineLimit(2)
-                }
-                .padding(.leading, 2)
-            }
-        }
-        .padding(12)
-        .craftElevatedCard(palette: palette, cornerRadius: 11)
-    }
-
-    // MARK: - Rules List & Empty State
-
-    private var rulesListCard: some View {
-        VStack(spacing: 0) {
+    private var rulesListCard: AnyView {
+        let total = viewModel.userRules.count
+        return AnyView(VStack(spacing: 0) {
             ForEach(Array(viewModel.userRules.enumerated()), id: \.element.id) { idx, rule in
                 if idx > 0 {
                     Rectangle()
@@ -251,19 +150,36 @@ struct RulesPageView: View {
                 }
                 RuleRowView(
                     rule: rule,
+                    isFirst: idx == 0,
+                    isLast: idx == total - 1,
+                    isDropTargeted: dropTargetRuleId == rule.id,
                     viewModel: viewModel,
                     palette: palette,
                     localeStore: localeStore
                 )
+                .onDrag {
+                    draggingRuleId = rule.id
+                    return NSItemProvider(object: "\(RuleRowDropDelegate.dragPrefix)\(rule.id)" as NSString)
+                }
+                .onDrop(
+                    of: [.plainText],
+                    delegate: RuleRowDropDelegate(
+                        targetRuleId: rule.id,
+                        draggingRuleId: $draggingRuleId,
+                        dropTargetRuleId: $dropTargetRuleId
+                    ) { sourceId, targetId in
+                        Task { _ = await viewModel.moveRule(fromId: sourceId, toId: targetId) }
+                    }
+                )
             }
         }
-        .padding(.horizontal, 14)
+        .padding(.horizontal, 12)
         .padding(.vertical, 6)
-        .craftElevatedCard(palette: palette, cornerRadius: 12)
+        .craftElevatedCard(palette: palette, cornerRadius: 12))
     }
 
-    private var emptyRulesCard: some View {
-        VStack(spacing: 12) {
+    private var emptyRulesCard: AnyView {
+        AnyView(VStack(spacing: 12) {
             ZStack {
                 RoundedRectangle(cornerRadius: 11, style: .continuous)
                     .fill(palette.inputFill)
@@ -297,7 +213,7 @@ struct RulesPageView: View {
         .frame(maxWidth: .infinity)
         .padding(.vertical, 44)
         .padding(.horizontal, 20)
-        .craftElevatedCard(palette: palette, cornerRadius: 12)
+        .craftElevatedCard(palette: palette, cornerRadius: 12))
     }
 
     private var dropActiveBanner: some View {
@@ -320,10 +236,10 @@ struct RulesPageView: View {
 
     private var dropHintFooter: some View {
         HStack(spacing: 6) {
-            Image(systemName: "square.and.arrow.down")
-                .font(.system(size: 10.5))
+            Image(systemName: "arrow.up.arrow.down")
+                .font(.system(size: 10))
                 .foregroundStyle(palette.textTertiary)
-            Text(localeStore.ui("rules.drop_hint"))
+            Text(localeStore.ui("rules.drag_hint"))
                 .font(.system(size: 11))
                 .foregroundStyle(palette.textTertiary)
             Spacer()
@@ -345,8 +261,6 @@ struct RulesPageView: View {
         .craftElevatedCard(palette: palette, cornerRadius: 8)
     }
 
-    // MARK: - Actions
-
     private func runInlineTest() {
         let trimmed = testInput.trimmingCharacters(in: .whitespacesAndNewlines)
         let target = trimmed.isEmpty ? "https://example.com" : trimmed
@@ -360,12 +274,6 @@ struct RulesPageView: View {
             await MainActor.run {
                 installedApps = scanned
             }
-        }
-    }
-
-    private func appPickerButton(title: String, value: String?) -> some View {
-        Button { selectedTestApp = value } label: {
-            selectedTestApp == value ? AnyView(Label(title, systemImage: "checkmark")) : AnyView(Text(title))
         }
     }
 

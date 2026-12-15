@@ -24,12 +24,18 @@ enum EvidenceScreenshotExporter {
         try renderMainWindow(filename: "08-macos-logs.png", to: outputDir, theme: .dark, locale: "zh-Hans", configure: EvidenceFixtures.configureLogsPage)
     }
 
-    static func renderWave15BModals(to outputDir: URL) throws {
+    static func renderWave16B(to outputDir: URL) throws {
         try FileManager.default.createDirectory(at: outputDir, withIntermediateDirectories: true)
-        try renderMainWindow(filename: "09-macos-light-add-sheet.png", to: outputDir, theme: .light, locale: "zh-Hans", configure: EvidenceFixtures.configureAddNodeModal)
-        try renderMainWindow(filename: "10-macos-dark-add-sheet.png", to: outputDir, theme: .dark, locale: "zh-Hans", configure: EvidenceFixtures.configureAddNodeModal)
-        try renderMainWindow(filename: "11-macos-light-subs-sheet.png", to: outputDir, theme: .light, locale: "zh-Hans", configure: EvidenceFixtures.configureSubManagerModal)
-        try renderMainWindow(filename: "12-macos-dark-subs-sheet.png", to: outputDir, theme: .dark, locale: "zh-Hans", configure: EvidenceFixtures.configureSubManagerModal)
+        try renderMainWindow(filename: "w16b-01-light-rules.png", to: outputDir, theme: .light, locale: "zh-Hans", configure: EvidenceFixtures.configureRulesPage)
+        try renderMainWindow(filename: "w16b-02-dark-rules.png", to: outputDir, theme: .dark, locale: "zh-Hans", configure: EvidenceFixtures.configureRulesPage)
+        try renderMainWindow(filename: "w16b-03-light-add-rule-sheet.png", to: outputDir, theme: .light, locale: "zh-Hans", configure: EvidenceFixtures.configureAddRuleModal)
+        try renderMainWindow(filename: "w16b-04-dark-add-rule-sheet.png", to: outputDir, theme: .dark, locale: "zh-Hans", configure: EvidenceFixtures.configureAddRuleModal)
+        try renderMainWindow(filename: "w16b-05-light-connect-auto.png", to: outputDir, theme: .light, locale: "zh-Hans", configure: EvidenceFixtures.configureLightConnect)
+        try renderMainWindow(filename: "w16b-06-dark-connect-node-policy.png", to: outputDir, theme: .dark, locale: "zh-Hans", initialDetailStripExpanded: true, initialInspectorPresented: true, configure: EvidenceFixtures.configureDarkConnect)
+        try renderMainWindow(filename: "w16b-07-light-connect-node-policy.png", to: outputDir, theme: .light, locale: "zh-Hans", initialDetailStripExpanded: true, initialInspectorPresented: true, configure: EvidenceFixtures.configureDarkConnect)
+        try renderMainWindow(filename: "w16b-08-light-settings.png", to: outputDir, theme: .light, locale: "zh-Hans", configure: EvidenceFixtures.configureSettings)
+        try renderMainWindow(filename: "w16b-09-dark-settings.png", to: outputDir, theme: .dark, locale: "zh-Hans", configure: EvidenceFixtures.configureSettings)
+        try renderMainWindow(filename: "w16b-10-light-home-auto.png", to: outputDir, theme: .light, locale: "zh-Hans", configure: EvidenceFixtures.configureHome)
     }
 
     private static func renderMainWindow(
@@ -78,7 +84,7 @@ enum EvidenceScreenshotExporter {
         window.setFrameOrigin(NSPoint(x: -16_000, y: -16_000))
         window.orderBack(nil)
 
-        let hasModal = vm.isPairSheetPresented || vm.isAddSheetPresented || vm.isSubManagerSheetPresented
+        let hasModal = vm.isPairSheetPresented || vm.isAddSheetPresented || vm.isSubManagerSheetPresented || vm.isAddRuleSheetPresented
         pumpRunLoop(seconds: hasModal ? 0.45 : 0.30)
         window.layoutIfNeeded()
         window.displayIfNeeded()

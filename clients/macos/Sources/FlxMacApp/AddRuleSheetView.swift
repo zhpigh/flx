@@ -7,12 +7,14 @@ private enum AddRuleStep1Kind: String, CaseIterable, Identifiable {
     case app
     case service
     case website
+    case apiEndpoint = "api_endpoint"
+    case processTarget = "process_target"
 
     var id: String { rawValue }
 }
 
-/// Wave 11B 2-step zero-regex Add Rule sheet:
-/// Step 1: Choose what to match (`App` / `Service` / `Website`)
+/// Wave 16B 2-step zero-regex Add / Edit Rule sheet:
+/// Step 1: Choose 1 of 5 natural objects (`App` / `Service` / `Website` / `API / Endpoint` / `App + Target`)
 /// Step 2: Choose where it goes (`auto:US` / `auto:JP` / `auto:HK` / `auto:SG` / `auto:fastest` / `direct` / `reject` / node)
 struct AddRuleSheetView: View {
     @Environment(\.dismiss) private var dismiss
@@ -28,11 +30,18 @@ struct AddRuleSheetView: View {
     @State private var includeChildProcesses: Bool = true
     @State private var selectedServiceId: String = "gemini"
     @State private var websiteInput: String = ""
+    @State private var apiEndpointInput: String = ""
+    @State private var comboProcessInput: String = ""
+    @State private var comboTargetInput: String = ""
     @State private var selectedOutbound: String = "auto:US"
     @State private var didManuallyPickOutbound: Bool = false
 
     private var palette: FlxCraftPalette {
         FlxCraftPalette.resolve(themeController.resolvedTheme)
+    }
+
+    private var isEditing: Bool {
+        viewModel.editingRule != nil
     }
 
     private var effectiveServicePacks: [ServicePackSummary] {
@@ -47,19 +56,36 @@ struct AddRuleSheetView: View {
         RuleTargetFormatter.parseHostOrCidrCondition(from: websiteInput)
     }
 
+    private var parsedApiEndpoint: ParsedApiEndpoint? {
+        RuleTargetFormatter.parseApiEndpoint(from: apiEndpointInput)
+    }
+
+    private var parsedComboCondition: UserRuleConditionInput? {
+        RuleTargetFormatter.parseProcessAndTargetCondition(
+            process: comboProcessInput,
+            target: comboTargetInput
+        )
+    }
+
+    private var comboPreviewHost: String {
+        RuleTargetFormatter.extractDisplayHost(from: comboTargetInput)
+    }
+
     private var canSubmit: Bool {
         guard !viewModel.isMutatingRule else { return false }
         switch selectedKind {
         case .app: return selectedApp != nil
         case .service: return !selectedServiceId.isEmpty
         case .website: return parsedWebsiteCondition != nil
+        case .apiEndpoint: return parsedApiEndpoint != nil
+        case .processTarget: return parsedComboCondition != nil
         }
     }
 
-    var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
+    var body: AnyView {
+        AnyView(VStack(alignment: .leading, spacing: 14) {
             VStack(alignment: .leading, spacing: 4) {
-                Text(localeStore.ui("rules.sheet_title"))
+                Text(localeStore.ui(isEditing ? "rules.sheet_edit_title" : "rules.sheet_title"))
                     .font(.system(size: 15, weight: .semibold))
                     .tracking(-0.2)
                     .foregroundStyle(palette.textPrimary)
@@ -69,58 +95,12 @@ struct AddRuleSheetView: View {
             }
 
             VStack(alignment: .leading, spacing: 8) {
-                HStack {
-                    Text(localeStore.ui("rules.step1_label"))
-                        .font(.system(size: 11.5, weight: .semibold))
-                        .foregroundStyle(palette.textSecondary)
-                    Spacer()
-                    CraftSegmentedControl(
-                        options: AddRuleStep1Kind.allCases,
-                        selection: selectedKind,
-                        label: { localeStore.ui("rules.kind_\($0.rawValue)") },
-                        palette: palette,
-                        compact: true
-                    ) { next in
-                        selectedKind = next
-                        viewModel.lastRuleMutationError = nil
-                        if next == .app && installedApps.isEmpty {
-                            loadInstalledApps()
-                        }
-                    }
-                }
+                Text(localeStore.ui("rules.step1_label"))
+                    .font(.system(size: 11.5, weight: .semibold))
+                    .foregroundStyle(palette.textSecondary)
 
-                switch selectedKind {
-                case .app:
-                    AddRuleAppPickerPanel(
-                        installedApps: installedApps,
-                        isScanningApps: isScanningApps,
-                        appSearchQuery: $appSearchQuery,
-                        selectedApp: $selectedApp,
-                        includeChildProcesses: $includeChildProcesses,
-                        palette: palette,
-                        localeStore: localeStore
-                    )
-                case .service:
-                    AddRuleServicePackPanel(
-                        servicePacks: effectiveServicePacks,
-                        selectedServiceId: $selectedServiceId,
-                        palette: palette,
-                        localeStore: localeStore
-                    ) { pack in
-                        selectedServiceId = pack.id
-                        viewModel.lastRuleMutationError = nil
-                        if !didManuallyPickOutbound {
-                            selectedOutbound = pack.recommendedTarget
-                        }
-                    }
-                case .website:
-                    AddRuleWebsitePanel(
-                        websiteInput: $websiteInput,
-                        parsedHost: parsedWebsitePreview,
-                        palette: palette,
-                        localeStore: localeStore
-                    )
-                }
+                kindSelectorStrip
+                step1KindPanel
             }
 
             VStack(alignment: .leading, spacing: 8) {
@@ -154,6 +134,7 @@ struct AddRuleSheetView: View {
                     palette: palette
                 ) {
                     viewModel.pendingDroppedApp = nil
+                    viewModel.editingRule = nil
                     viewModel.lastRuleMutationError = nil
                     dismiss()
                 }
@@ -174,9 +155,82 @@ struct AddRuleSheetView: View {
             .padding(.top, 2)
         }
         .padding(20)
-        .frame(width: 468)
+        .frame(width: 508)
         .background(palette.stage)
-        .onAppear(perform: configureInitialState)
+        .onAppear(perform: configureInitialState))
+    }
+
+    private var step1KindPanel: AnyView {
+        switch selectedKind {
+        case .app:
+            return AnyView(AddRuleAppPickerPanel(
+                installedApps: installedApps, isScanningApps: isScanningApps,
+                appSearchQuery: $appSearchQuery, selectedApp: $selectedApp,
+                includeChildProcesses: $includeChildProcesses, palette: palette, localeStore: localeStore
+            ))
+        case .service:
+            return AnyView(AddRuleServicePackPanel(
+                servicePacks: effectiveServicePacks, selectedServiceId: $selectedServiceId,
+                palette: palette, localeStore: localeStore
+            ) { pack in
+                selectedServiceId = pack.id
+                viewModel.lastRuleMutationError = nil
+                if !didManuallyPickOutbound { selectedOutbound = pack.recommendedTarget }
+            })
+        case .website:
+            return AnyView(AddRuleWebsitePanel(
+                websiteInput: $websiteInput, parsedHost: parsedWebsitePreview,
+                palette: palette, localeStore: localeStore
+            ))
+        case .apiEndpoint:
+            return AnyView(AddRuleApiEndpointPanel(
+                endpointInput: $apiEndpointInput, parsed: parsedApiEndpoint,
+                palette: palette, localeStore: localeStore
+            ))
+        case .processTarget:
+            return AnyView(AddRuleProcessTargetPanel(
+                installedApps: installedApps, processInput: $comboProcessInput,
+                targetInput: $comboTargetInput, previewHost: comboPreviewHost,
+                palette: palette, localeStore: localeStore
+            ))
+        }
+    }
+
+    private var kindSelectorStrip: AnyView {
+        AnyView(HStack(spacing: 3) {
+            ForEach(AddRuleStep1Kind.allCases) { kind in
+                kindSelectorButton(kind)
+            }
+        }
+        .padding(3)
+        .craftBoxSurface(fill: palette.inputFill, border: palette.hairline, radius: 8))
+    }
+
+    private func kindSelectorButton(_ kind: AddRuleStep1Kind) -> some View {
+        let isSelected = selectedKind == kind
+        let shadowColor: Color = (isSelected && !palette.isDark) ? Color.black.opacity(0.06) : .clear
+        return Button {
+            selectedKind = kind
+            viewModel.lastRuleMutationError = nil
+            if (kind == .app || kind == .processTarget) && installedApps.isEmpty {
+                loadInstalledApps()
+            }
+        } label: {
+            Text(localeStore.ui("rules.kind_\(kind.rawValue)"))
+                .font(.system(size: 11, weight: isSelected ? .semibold : .medium))
+                .foregroundStyle(isSelected ? palette.textPrimary : palette.textSecondary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.85)
+                .frame(maxWidth: .infinity)
+                .frame(height: 26)
+                .padding(.horizontal, 6)
+                .background(
+                    isSelected ? palette.cardSurface : .clear,
+                    in: RoundedRectangle(cornerRadius: 6, style: .continuous)
+                )
+                .shadow(color: shadowColor, radius: 1.5, x: 0, y: 0.5)
+        }
+        .buttonStyle(.plain)
     }
 
     private var outboundPickerButton: some View {
@@ -213,6 +267,40 @@ struct AddRuleSheetView: View {
 
     private func configureInitialState() {
         viewModel.lastRuleMutationError = nil
+        if let editing = viewModel.editingRule {
+            selectedOutbound = editing.outbound
+            didManuallyPickOutbound = true
+            switch editing.conditionType.lowercased() {
+            case "app_process":
+                selectedKind = .app
+                let info = InstalledAppInfo(
+                    name: editing.note ?? editing.conditionValue,
+                    executableName: editing.conditionValue,
+                    bundleId: nil,
+                    appPath: "/Applications/\(editing.conditionValue).app"
+                )
+                selectedApp = info
+                includeChildProcesses = editing.includeChildren ?? true
+                installedApps = [info]
+                loadInstalledApps(preserving: info)
+            case "service_pack":
+                selectedKind = .service
+                selectedServiceId = editing.conditionValue
+            case "api_endpoint":
+                selectedKind = .apiEndpoint
+                apiEndpointInput = editing.conditionValue
+            case "process_and_target":
+                selectedKind = .processTarget
+                comboProcessInput = editing.process ?? ""
+                comboTargetInput = editing.targetHost ?? ""
+                loadInstalledApps()
+            default:
+                selectedKind = .website
+                websiteInput = editing.conditionValue
+            }
+            return
+        }
+
         if let dropped = viewModel.pendingDroppedApp {
             let info = InstalledAppInfo(
                 name: dropped.displayName,
@@ -239,7 +327,7 @@ struct AddRuleSheetView: View {
         isScanningApps = true
         Task.detached(priority: .userInitiated) {
             var scanned = InstalledAppsScanner.scanInstalledApps()
-            if let pinned, !scanned.contains(where: { $0.appPath == pinned.appPath }) {
+            if let pinned, !scanned.contains(where: { $0.matchIdentifier == pinned.matchIdentifier }) {
                 scanned.insert(pinned, at: 0)
             }
             let finalApps = scanned
@@ -255,7 +343,7 @@ struct AddRuleSheetView: View {
 
     private func saveRuleAndDismiss() async {
         let condition: UserRuleConditionInput
-        var note: String?
+        var note: String? = viewModel.editingRule?.note
         switch selectedKind {
         case .app:
             guard let app = selectedApp else { return }
@@ -269,17 +357,24 @@ struct AddRuleSheetView: View {
         case .website:
             guard let parsed = parsedWebsiteCondition else { return }
             condition = parsed
+        case .apiEndpoint:
+            guard let ep = parsedApiEndpoint else { return }
+            condition = .apiEndpoint(host: ep.host, port: ep.port, pathPrefix: ep.pathPrefix)
+        case .processTarget:
+            guard let combo = parsedComboCondition else { return }
+            condition = combo
         }
 
         let ok = await viewModel.upsertRule(
-            id: nil,
+            id: viewModel.editingRule?.id,
             condition: condition,
             outbound: selectedOutbound,
-            enabled: true,
+            enabled: viewModel.editingRule?.enabled ?? true,
             note: note
         )
         if ok {
             viewModel.pendingDroppedApp = nil
+            viewModel.editingRule = nil
             dismiss()
         }
     }

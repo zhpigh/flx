@@ -10,10 +10,10 @@ struct DevicesPathProbeCard: View {
     let palette: FlxCraftPalette
     @ObservedObject var localeStore: GlobalLocaleStore
 
-    var body: some View {
+    var body: AnyView {
         let verified = viewModel.liquidStatus?.endStateTruth.isVerified ?? false
 
-        VStack(alignment: .leading, spacing: 12) {
+        return AnyView(VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 8) {
                 Text(localeStore.ui("mesh.route_title"))
                     .font(.system(size: 13.5, weight: .semibold))
@@ -42,11 +42,7 @@ struct DevicesPathProbeCard: View {
                 .foregroundStyle(palette.textPrimary)
                 .padding(.horizontal, 10)
                 .frame(height: 30)
-                .background(palette.inputFill, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
-                .overlay {
-                    RoundedRectangle(cornerRadius: 7, style: .continuous)
-                        .strokeBorder(palette.cardBorder, lineWidth: 0.5)
-                }
+                .craftBoxSurface(fill: palette.inputFill, border: palette.cardBorder, radius: 7)
                 .ltrTechnicalField()
 
                 CraftBorderedButton(
@@ -91,7 +87,7 @@ struct DevicesPathProbeCard: View {
             }
         }
         .padding(16)
-        .craftElevatedCard(palette: palette, cornerRadius: 12)
+        .craftElevatedCard(palette: palette, cornerRadius: 12))
     }
 
     private var humanRouteSummary: String {

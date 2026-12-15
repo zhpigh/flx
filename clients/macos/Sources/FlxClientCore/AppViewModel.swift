@@ -71,8 +71,12 @@ public final class AppViewModel: ObservableObject {
     @Published public var liquidError: String?
 
     @Published public var isPairSheetPresented: Bool = false
+    @Published public var pairSheetInitialJoinMode: Bool = false
     @Published public var activePairSession: PairCreateResult?
     @Published public var isCreatingPair: Bool = false
+    @Published public var isJoiningPair: Bool = false
+    @Published public var lastPairInspectResult: PairInspectResult?
+    @Published public var pairJoinError: String?
     @Published public var pairRelayInput: String = "https://relay.flx.example"
     @Published public var pairError: String?
     @Published public var pairCopied: Bool = false
@@ -86,6 +90,7 @@ public final class AppViewModel: ObservableObject {
     @Published public var lastAddError: String?
 
     @Published public var userRules: [UserRuleView] = []
+    @Published public var nodePolicies: [String: NodePolicyView] = [:]
     @Published public var servicePacks: [ServicePackSummary] = []
     @Published public var regionGroups: [RegionGroupSummary] = []
     @Published public var isLoadingRules: Bool = false
@@ -98,12 +103,13 @@ public final class AppViewModel: ObservableObject {
     @Published public var lastRuleTestError: String?
     @Published public var isAddRuleSheetPresented: Bool = false
     @Published public var pendingDroppedApp: DroppedAppDraft?
+    @Published public var editingRule: UserRuleView?
     @Published public var preferredConnectInspectorTab: String = "connections"
 
     @Published public var lastEnvelope: ResponseEnvelope?
     @Published public var activeToast: PageToast?
 
-    // Wave 14C / 15B: Subscription management, per-node overrides, and sanitized runtime logs
+    // Wave 14C / 15B / 16B: Subscriptions, per-node policies, logs, launch-at-login & auto-refresh
     @Published public var isRefreshingSubscriptions: Bool = false
     @Published public var isMutatingSubscription: Bool = false
     @Published public var isSubManagerSheetPresented: Bool = false
@@ -117,20 +123,25 @@ public final class AppViewModel: ObservableObject {
     @Published public var logsClearedAtMs: UInt64 = 0
     @Published public var hiddenAuditSeqWatermark: UInt64 = 0
     @Published public var hiddenConnectionIdsOnClear: Set<String> = []
+    @Published public var launchAtLoginEnabled: Bool = false
+    @Published public var launchAtLoginStatusMessage: String?
+    @Published public var autoRefreshSubscriptionsEnabled: Bool = true
+    @Published public var isClientAutoSelectActive: Bool = false
 
     public let themeController: ThemeController
     public let localeStore: GlobalLocaleStore
     internal let nodeOverrideStore: NodeOverrideStore
+    internal let autoRefreshStore: AutoRefreshPreferenceStore
+    internal let launchAtLoginManager: LaunchAtLoginManaging
 
-    /// Exposed metrics for deterministic state_version deduplication verification.
     public private(set) var lastRenderedStateVersion: UInt64 = 0
     public private(set) var uiRefreshCount: Int = 0
 
     internal let transport: FlxRpcTransport
-    private let offlineGraceSeconds: TimeInterval
+    internal let offlineGraceSeconds: TimeInterval
     internal let toastAutoDismissSeconds: TimeInterval
     internal let nowProvider: () -> Date
-    private var offlineSince: Date?
+    internal var offlineSince: Date?
     private var pollTask: Task<Void, Never>?
     internal var toastDismissTask: Task<Void, Never>?
     internal var networkWakeObserver: SystemNetworkWakeObserver?
@@ -140,6 +151,10 @@ public final class AppViewModel: ObservableObject {
     private var hydratedLogsVersion: UInt64 = 0
     private var hydratedSubsVersion: UInt64 = 0
     internal var isReconcilingModeOverride: Bool = false
+    internal var didMigrateLegacyNodeOverrides: Bool = false
+    internal var subAutoRefreshFailedAt: [String: Date] = [:]
+    internal var isAutoRefreshingSub: Bool = false
+    internal var didInitialSubFetchForAutoRefresh: Bool = false
 
     public init(
         transport: FlxRpcTransport = UdsRpcClient(),
@@ -148,7 +163,8 @@ public final class AppViewModel: ObservableObject {
         offlineGraceSeconds: TimeInterval = 4.0,
         toastAutoDismissSeconds: TimeInterval = 5.0,
         nowProvider: @escaping () -> Date = Date.init,
-        nodeOverrideDefaults: UserDefaults = .standard
+        nodeOverrideDefaults: UserDefaults = .standard,
+        launchAtLoginManager: LaunchAtLoginManaging = NativeLaunchAtLoginManager()
     ) {
         self.transport = transport
         self.themeController = themeController
@@ -158,8 +174,13 @@ public final class AppViewModel: ObservableObject {
         self.nowProvider = nowProvider
         let store = NodeOverrideStore(defaults: nodeOverrideDefaults)
         self.nodeOverrideStore = store
+        let refreshStore = AutoRefreshPreferenceStore(defaults: nodeOverrideDefaults)
+        self.autoRefreshStore = refreshStore
+        self.launchAtLoginManager = launchAtLoginManager
         self.nodeOverridePolicies = store.loadPolicies()
         self.subscriptionGroupOrder = store.loadSubscriptionGroupOrder()
+        self.autoRefreshSubscriptionsEnabled = refreshStore.loadAutoRefreshEnabled()
+        self.launchAtLoginEnabled = (launchAtLoginManager.currentState() == .enabled)
         if let savedGlobalMode = store.loadGlobalPreferredMode() {
             self.globalPreferredMode = savedGlobalMode
         }
@@ -177,11 +198,14 @@ public final class AppViewModel: ObservableObject {
         pollTask = Task { [weak self] in
             while !Task.isCancelled {
                 await self?.refreshIfChanged()
-                if let self, self.connectionPhase == .connected, self.isSysProxyEnabled {
-                    await self.fetchTrafficStats()
-                    if self.activePage == .home || self.activePage == .connect || self.activePage == .logs {
-                        await self.fetchConnections()
+                if let self, self.connectionPhase == .connected {
+                    if self.isSysProxyEnabled {
+                        await self.fetchTrafficStats()
+                        if self.activePage == .home || self.activePage == .connect || self.activePage == .logs {
+                            await self.fetchConnections()
+                        }
                     }
+                    await self.tickAutoRefreshSubscriptionsIfDue()
                 }
                 try? await Task.sleep(nanoseconds: intervalNanoseconds)
             }
@@ -248,68 +272,15 @@ public final class AppViewModel: ObservableObject {
         return true
     }
 
-    private func handleDaemonUnreachable(_ env: ResponseEnvelope) {
-        let now = nowProvider()
-        if let firstDrop = offlineSince {
-            if now.timeIntervalSince(firstDrop) >= offlineGraceSeconds {
-                if connectionPhase != .offline {
-                    connectionPhase = .offline
-                    showToast(localeStore.renderEnvelopeMessage(env), tone: .error, logToRuntime: true)
-                }
-            } else if connectionPhase != .reconnecting {
-                connectionPhase = .reconnecting
-            }
-        } else {
-            offlineSince = now
-            if connectionPhase != .reconnecting {
-                connectionPhase = .reconnecting
-            }
-        }
-    }
-
-    private func fetchPrimaryCollections(snapshot: StatusSnapshot) async {
-        let locale = localeStore.requestedLocale
-        let nEnv = await transport.listNodes(locale: locale)
-        if nEnv.ok, let rawNodes = nEnv.facts["nodes"] {
-            let decoded: [OutboundNode]? = await Task.detached(priority: .userInitiated) {
-                rawNodes.decode([OutboundNode].self)
-            }.value
-            if let decoded {
-                nodes = decoded
-                reconcileSubscriptionGroupOrder()
-                for node in decoded {
-                    if let rtt = node.lastRttMs {
-                        latencyByNode[node.name] = rtt
-                        latencyFailedNodes.remove(node.name)
-                    }
-                }
-            }
-        }
-
-        if snapshot.activeLeases > 0 {
-            let lEnv = await transport.listLeases(locale: locale)
-            if lEnv.ok, let decoded = lEnv.facts["leases"]?.decode([TempRuleLease].self) {
-                leases = decoded
-            }
-        } else if !leases.isEmpty {
-            leases = []
-        }
-
-        if snapshot.activeIsolatedProxies > 0 {
-            let pEnv = await transport.listIsolatedProxies(locale: locale)
-            if pEnv.ok, let decoded = pEnv.facts["proxies"]?.decode([IsolatedProxyInfo].self) {
-                isolatedProxies = decoded
-            }
-        } else if !isolatedProxies.isEmpty {
-            isolatedProxies = []
-        }
-    }
-
     /// Lazily hydrate Rules, Devices, Logs, AI, or collapsed Advanced settings ONLY when opened.
     public func hydrateSecondaryIfVisible(force: Bool = false) async {
         let version = lastRenderedStateVersion
         switch activePage {
         case .connect:
+            if force || version == 0 || hydratedRulesVersion != version {
+                await refreshRules()
+                if version > 0 { hydratedRulesVersion = version }
+            }
             if force || version == 0 || hydratedSubsVersion != version {
                 await refreshSubscriptionsList()
                 if version > 0 { hydratedSubsVersion = version }

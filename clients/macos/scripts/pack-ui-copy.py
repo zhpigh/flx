@@ -1,0 +1,68 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
+"""Pack clients/macos/scripts/ui-copy-6locales.json into UiCopyCatalogBlob.swift.
+
+Eliminates 6x duplicated key literals and Swift dictionary-literal builder codegen
+while preserving 100% identical 6-locale strings and wave key sets.
+"""
+import base64
+import json
+import lzma
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+SRC = ROOT / "scripts" / "ui-copy-6locales.json"
+OUT = ROOT / "Sources" / "FlxCopyBlob" / "FlxCopyBlob.c"
+LOCALES = ["en", "zh-Hans", "zh-Hant", "ja", "de", "ar"]
+
+
+def main() -> int:
+    data = json.loads(SRC.read_text(encoding="utf-8"))
+    entries = data["entries"]
+    waves = data["waves"]
+    keys = sorted(entries.keys())
+
+    for k in keys:
+        row = entries[k]
+        for loc in LOCALES:
+            if loc not in row or not isinstance(row[loc], str):
+                print(f"FAIL: missing {loc} for key {k}", file=sys.stderr)
+                return 1
+
+    key_idx = {k: i for i, k in enumerate(keys)}
+    packed = {
+        "k": keys,
+        "w": {
+            w: [key_idx[k] for k in sorted(ks) if k in key_idx]
+            for w, ks in waves.items()
+            if w != "base"
+        },
+        "t": {loc: [entries[k][loc] for k in keys] for loc in LOCALES},
+    }
+    raw = json.dumps(packed, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+    compressed = lzma.compress(raw, preset=9)
+
+    rows = []
+    for i in range(0, len(compressed), 24):
+        rows.append("    " + ",".join(str(b) for b in compressed[i:i + 24]) + ",")
+    lines = [
+        "// SPDX-License-Identifier: Apache-2.0",
+        "// Auto-generated from clients/macos/scripts/ui-copy-6locales.json via scripts/pack-ui-copy.py",
+        '#include "FlxCopyBlob.h"',
+        "",
+        "static const uint8_t kFlxUiCopyLzma[] = {",
+        *rows,
+        "};",
+        "const uint8_t *flx_ui_copy_lzma_ptr(void) { return kFlxUiCopyLzma; }",
+        f"size_t flx_ui_copy_lzma_len(void) {{ return {len(compressed)}; }}",
+        "",
+    ]
+    OUT.parent.mkdir(parents=True, exist_ok=True)
+    OUT.write_text("\n".join(lines), encoding="utf-8")
+    print(f"Packed {len(keys)} keys x {len(LOCALES)} locales: {len(raw):,} B -> {len(compressed):,} B raw lzma C array")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

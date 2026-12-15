@@ -66,6 +66,9 @@ public extension FlxRpcTransport {
         target: String,
         app: String? = nil,
         appAncestors: [String] = [],
+        port: UInt16? = nil,
+        path: String? = nil,
+        nodeName: String? = nil,
         locale: String? = nil
     ) async -> ResponseEnvelope {
         var payload: [String: JSONValue] = [
@@ -76,6 +79,15 @@ public extension FlxRpcTransport {
         }
         if !appAncestors.isEmpty {
             payload["app_ancestors"] = .array(appAncestors.map { .string($0) })
+        }
+        if let port, port > 0 {
+            payload["port"] = .int(Int64(port))
+        }
+        if let path, !path.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            payload["path"] = .string(path)
+        }
+        if let nodeName, !nodeName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            payload["node_name"] = .string(nodeName)
         }
         return await call(method: "rules.test", params: .object(payload), locale: locale)
     }

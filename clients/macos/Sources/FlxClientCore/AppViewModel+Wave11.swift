@@ -39,6 +39,8 @@ public extension AppViewModel {
             userRules = decoded.rules
             servicePacks = decoded.servicePacks
             regionGroups = decoded.regionGroups
+            applyBackendNodePolicies(decoded.nodePolicies)
+            await migrateLegacyNodeOverridesIfNeeded(backend: decoded.nodePolicies)
         }
     }
 
@@ -66,6 +68,7 @@ public extension AppViewModel {
         lastEnvelope = env
         if env.ok, let result = env.facts.decode(RulesSetResult.self) {
             userRules = result.rules
+            applyBackendNodePolicies(result.nodePolicies)
             lastRuleMutationError = nil
             let targetLabel = RuleTargetFormatter.humanOutboundLabel(for: outbound, localeStore: localeStore)
             flashRuleFeedback(
@@ -100,6 +103,7 @@ public extension AppViewModel {
         lastEnvelope = env
         if env.ok, let result = env.facts.decode(RulesSetResult.self) {
             userRules = result.rules
+            applyBackendNodePolicies(result.nodePolicies)
             flashRuleFeedback(localeStore.ui("rules.feedback_deleted"), isError: false)
             appendRuntimeLog(
                 category: .rule,
@@ -118,17 +122,28 @@ public extension AppViewModel {
         }
     }
 
-    /// Toggle an existing rule's `enabled` state without changing its condition or outbound.
+    /// Toggle an existing rule's `enabled` state in-place via Wave 16A `rules.set` (`action: "toggle"`).
     @discardableResult
     func toggleRule(id: String, enabled: Bool) async -> Bool {
-        guard let existing = userRules.first(where: { $0.id == id }) else { return false }
-        return await upsertRule(
-            id: existing.id,
-            condition: existing.toConditionInput(),
-            outbound: existing.outbound,
-            enabled: enabled,
-            note: existing.note
-        )
+        guard userRules.contains(where: { $0.id == id }) else { return false }
+        isMutatingRule = true
+        lastRuleMutationError = nil
+        defer { isMutatingRule = false }
+
+        let env = await transport.toggleRule(id: id, enabled: enabled, locale: localeStore.requestedLocale)
+        lastEnvelope = env
+        if env.ok, let result = env.facts.decode(RulesSetResult.self) {
+            userRules = result.rules
+            applyBackendNodePolicies(result.nodePolicies)
+            await refreshIfChanged(force: true)
+            return true
+        } else {
+            let errText = localeStore.renderEnvelopeMessage(env)
+            lastRuleMutationError = errText
+            flashRuleFeedback(errText, isError: true)
+            appendRuntimeLog(category: .warning, source: .rule, summary: errText)
+            return false
+        }
     }
 
     /// Update an existing rule's outbound policy target inline from the rule row menu.
@@ -198,6 +213,7 @@ public extension AppViewModel {
     /// Present the 2-step Add Rule sheet pre-filled with a dropped `.app` bundle,
     /// always refreshing `rules.list` so `regionGroups` reflects the latest node topology.
     func openAddRuleSheet(withDroppedApp draft: DroppedAppDraft? = nil) {
+        editingRule = nil
         pendingDroppedApp = draft
         lastRuleMutationError = nil
         isAddRuleSheetPresented = true
@@ -242,9 +258,30 @@ public extension AppViewModel {
                 localeStore: localeStore
             )
         }
-        switch matchedRule {
-        case "pinned:loopback":
+        if matchedRule.hasPrefix("pinned:") {
             return localeStore.ui("rules.matched_loopback")
+        }
+        if matchedRule.hasPrefix("node_policy:") {
+            if matchedRule.contains(":direct_bypass:") {
+                return localeStore.ui("rules.matched_node_bypass")
+            }
+            if matchedRule.contains(":allow_only") {
+                return localeStore.ui("rules.matched_node_allow")
+            }
+            if matchedRule.hasSuffix(":force_global") {
+                return localeStore.ui("rules.matched_node_force")
+            }
+            return localeStore.ui("rules.layer.node_policy")
+        }
+        if matchedRule.hasPrefix("builtin:") {
+            let packId = String(matchedRule.dropFirst("builtin:".count))
+            let key = "rules.pack.\(packId.lowercased())"
+            if UiCopyCatalog.hasDirectTranslation(key: key, locale: "en") {
+                return localeStore.ui(key)
+            }
+            return packId.capitalized
+        }
+        switch matchedRule {
         case "mode:direct":
             return localeStore.ui("mode.direct")
         case "mode:global":
