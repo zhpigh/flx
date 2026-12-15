@@ -144,11 +144,11 @@ async fn wave11a_rules_rpc_service_packs_url_strip_app_tree_and_sub_reload_persi
         );
     }
 
-    // 3. rules.list returns 4 user rules, 8 built-in service packs, and US/JP/HK/fastest groups
+    // 3. rules.list returns 4 user rules, 9 built-in service packs (incl. sensitive_direct), and region groups
     let listed = client.call("rules.list", json!({})).await;
     assert_eq!(listed.code, ResponseCode::Ok);
     assert_eq!(listed.facts["rules"].as_array().unwrap().len(), 4);
-    assert_eq!(listed.facts["service_packs"].as_array().unwrap().len(), 8);
+    assert_eq!(listed.facts["service_packs"].as_array().unwrap().len(), 9);
     let groups = listed.facts["region_groups"].as_array().unwrap();
     let us_grp = groups.iter().find(|g| g["target"] == "auto:US").unwrap();
     assert_eq!(us_grp["node_count"], json!(1));

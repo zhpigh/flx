@@ -266,6 +266,11 @@ impl ControlPlane {
                 }
             }
             base_rules.extend(st.base_rules.clone());
+            base_rules.push(RouteRule {
+                id: "builtin:sensitive_direct".to_string(),
+                expr: RuleExpr::ServicePack("sensitive_direct".to_string()),
+                outbound: "direct".to_string(),
+            });
             (
                 st.profile.mode,
                 st.profile.selected_outbound.clone(),

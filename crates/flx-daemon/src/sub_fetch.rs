@@ -8,7 +8,7 @@ use std::net::IpAddr;
 use std::process::Stdio;
 use std::time::Duration;
 
-use flx_core::GuardrailError;
+use flx_core::{GuardrailError, SubscriptionUserinfo};
 use tokio::io::AsyncReadExt;
 use tokio::net::lookup_host;
 use tokio::process::Command;
@@ -20,13 +20,21 @@ const MAX_SUB_BODY_BYTES: usize = 4 * 1024 * 1024;
 const MAX_HEADER_BYTES: usize = 64 * 1024;
 const MAX_REDIRECT_HOPS: usize = 3;
 
-/// Fetch subscription body across up to 3 manually-validated HTTP redirects,
-/// pinning every hop's resolved IP via `curl --resolve` and enforcing a streaming 4 MiB stdout cap.
+#[derive(Debug, Clone)]
+pub(crate) struct FetchedSubscription {
+    #[allow(dead_code)]
+    pub initial_host: String,
+    pub body: String,
+    pub userinfo: Option<SubscriptionUserinfo>,
+}
+
+/// Fetch subscription body and `Subscription-Userinfo` header across up to 3 manually-validated
+/// HTTP redirects, pinning every hop's resolved IP via `curl --resolve` and enforcing a 4 MiB cap.
 pub(crate) async fn fetch_subscription_body(
     initial_url: &str,
     timeout_secs: u64,
     allow_loopback_initial: bool,
-) -> Result<(String, String), GuardrailError> {
+) -> Result<FetchedSubscription, GuardrailError> {
     let clamped = timeout_secs.clamp(1, 60);
     let mut current_url = initial_url.to_string();
     let mut initial_host = String::new();
@@ -42,7 +50,7 @@ pub(crate) async fn fetch_subscription_body(
         let raw_response =
             fetch_single_hop_pinned(&current_url, &validated, pinned_ip, clamped).await?;
 
-        let (status, location, body_bytes) = parse_http_response(&raw_response)?;
+        let (status, location, userinfo, body_bytes) = parse_http_response(&raw_response)?;
         if matches!(status, 301 | 302 | 303 | 307 | 308) {
             if hop >= MAX_REDIRECT_HOPS {
                 return Err(GuardrailError::invalid_argument(
@@ -74,7 +82,11 @@ pub(crate) async fn fetch_subscription_body(
         let body = String::from_utf8(body_bytes.to_vec()).map_err(|_| {
             GuardrailError::invalid_argument("url", "subscription response is not valid UTF-8")
         })?;
-        return Ok((initial_host, body));
+        return Ok(FetchedSubscription {
+            initial_host,
+            body,
+            userinfo,
+        });
     }
 
     Err(GuardrailError::invalid_argument(
@@ -219,7 +231,9 @@ async fn fetch_single_hop_pinned(
     Ok(buf)
 }
 
-fn parse_http_response(raw: &[u8]) -> Result<(u16, Option<String>, &[u8]), GuardrailError> {
+type ParsedHttpResponse<'a> = (u16, Option<String>, Option<SubscriptionUserinfo>, &'a [u8]);
+
+fn parse_http_response(raw: &[u8]) -> Result<ParsedHttpResponse<'_>, GuardrailError> {
     let mut slice = raw;
     loop {
         let Some(pos) = slice.windows(4).position(|w| w == b"\r\n\r\n") else {
@@ -246,16 +260,18 @@ fn parse_http_response(raw: &[u8]) -> Result<(u16, Option<String>, &[u8]), Guard
             continue;
         }
         let mut location = None;
+        let mut userinfo = None;
         for line in lines {
-            if let Some((k, v)) = line.split_once(':')
-                && k.trim().eq_ignore_ascii_case("location")
-            {
-                let trimmed = v.trim();
-                if !trimmed.is_empty() {
-                    location = Some(trimmed.to_string());
+            if let Some((k, v)) = line.split_once(':') {
+                let key = k.trim();
+                let val = v.trim();
+                if key.eq_ignore_ascii_case("location") && !val.is_empty() {
+                    location = Some(val.to_string());
+                } else if key.eq_ignore_ascii_case("subscription-userinfo") {
+                    userinfo = SubscriptionUserinfo::parse_header(val);
                 }
             }
         }
-        return Ok((status, location, rest));
+        return Ok((status, location, userinfo, rest));
     }
 }

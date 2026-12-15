@@ -40,6 +40,7 @@ struct DnsEngineState {
 pub struct UnifiedDnsEngine {
     config: UnifiedDnsConfig,
     china_trie: DomainSuffixTrie,
+    sensitive_trie: DomainSuffixTrie,
     overseas_packs: Vec<(&'static str, DomainSuffixTrie)>,
     state: RwLock<DnsEngineState>,
 }
@@ -53,9 +54,10 @@ impl Default for UnifiedDnsEngine {
 impl UnifiedDnsEngine {
     pub fn new(config: UnifiedDnsConfig) -> Self {
         let china_trie = compile_service_pack_trie("china_direct").unwrap_or_default();
+        let sensitive_trie = compile_service_pack_trie("sensitive_direct").unwrap_or_default();
         let mut overseas_packs = Vec::new();
         for pack in all_service_packs() {
-            if pack.id != "china_direct"
+            if pack.category != "direct"
                 && let Some(trie) = compile_service_pack_trie(pack.id)
             {
                 overseas_packs.push((pack.id, trie));
@@ -70,6 +72,7 @@ impl UnifiedDnsEngine {
         Self {
             config,
             china_trie,
+            sensitive_trie,
             overseas_packs,
             state: RwLock::new(DnsEngineState {
                 fake_ip_pool,
@@ -222,6 +225,9 @@ impl UnifiedDnsEngine {
         }
         if self.china_trie.matches(canonical_host) {
             return (DnsUpstreamRoute::ChinaDirect, Some("china_direct"));
+        }
+        if self.sensitive_trie.matches(canonical_host) {
+            return (DnsUpstreamRoute::ChinaDirect, Some("sensitive_direct"));
         }
         for (pack_id, trie) in &self.overseas_packs {
             if trie.matches(canonical_host) {

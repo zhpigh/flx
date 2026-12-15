@@ -1,5 +1,4 @@
 //! Wave 10A real-usability RPC handlers:
-//! - `sub.fetch` (real subscription URL fetch + multi-format import + SSRF/taint guard + redacted audit)
 //! - `nodes.remove` (safe node deletion with `"direct"` protection & fallback)
 //! - `nodes.test_latency` (concurrent real TCP connect RTT probe bounded by Semaphore <= 8)
 //! - `sysproxy.apply` (strict Human-only macOS/OS system proxy toggle with 0600 snapshot & dry-run)
@@ -15,101 +14,6 @@ use crate::handlers::{err_env, ok_env, parse_actor};
 use crate::handlers_ops::parse_plane_context;
 use crate::latency::probe_nodes_latency;
 use crate::runtime::DaemonRuntime;
-use crate::sub_fetch::{fetch_subscription_body, validate_sub_url};
-use crate::sub_parse::parse_subscription_body;
-
-pub(crate) async fn handle_sub_fetch(
-    rt: &DaemonRuntime,
-    catalog: &LocaleCatalog,
-    locale_pref: &str,
-    p: &Value,
-) -> ResponseEnvelope {
-    let Some(url) = p.get("url").and_then(Value::as_str) else {
-        return err_env(
-            catalog,
-            locale_pref,
-            "sub.fetch",
-            GuardrailError::invalid_argument("url", "missing subscription url"),
-        );
-    };
-    let actor = parse_actor(p);
-    let ctx = match parse_plane_context(p) {
-        Ok(c) => c,
-        Err(err) => return err_env(catalog, locale_pref, "sub.fetch", err),
-    };
-    if ctx.trust.is_untrusted() {
-        let err = rt
-            .cp
-            .reject_untrusted_action(&actor, "sub.fetch", "sub.fetch", "untrusted_external", &ctx)
-            .await;
-        return err_env(catalog, locale_pref, "sub.fetch", err);
-    }
-
-    let validated = match validate_sub_url(url, rt.allow_loopback_sub_fetch()) {
-        Ok(v) => v,
-        Err(err) => return err_env(catalog, locale_pref, "sub.fetch", err),
-    };
-    let group = p
-        .get("group")
-        .and_then(Value::as_str)
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-        .map(String::from)
-        .unwrap_or_else(|| validated.host.clone());
-    let timeout_secs = p
-        .get("timeout_secs")
-        .and_then(Value::as_u64)
-        .unwrap_or(15)
-        .clamp(1, 60);
-
-    let (_host, body) =
-        match fetch_subscription_body(url, timeout_secs, rt.allow_loopback_sub_fetch()).await {
-            Ok(b) => b,
-            Err(err) => return err_env(catalog, locale_pref, "sub.fetch", err),
-        };
-    let parsed = match parse_subscription_body(&body, &group) {
-        Ok(res) => res,
-        Err(err) => return err_env(catalog, locale_pref, "sub.fetch", err),
-    };
-
-    // Sanitized audit reason: NEVER persist full subscription URL, path, or query tokens.
-    let audit_reason = format!("sub.fetch host={}", validated.host);
-    let (imported_count, total_nodes) = match rt
-        .cp
-        .upsert_group_nodes_with_context(&actor, parsed.nodes, &audit_reason, &ctx)
-        .await
-    {
-        Ok(counts) => counts,
-        Err(err) => return err_env(catalog, locale_pref, "sub.fetch", err),
-    };
-
-    let audit_detail = format!(
-        "host={},group={},imported={},skipped={},total={}",
-        validated.host, group, imported_count, parsed.skipped_count, total_nodes
-    );
-    match rt
-        .cp
-        .record_audited_mutation(&actor, "sub_fetch", &audit_reason, audit_detail, &ctx)
-        .await
-    {
-        Ok(state_version) => ok_env(
-            catalog,
-            locale_pref,
-            "sub.fetch",
-            json!({
-                "group": group,
-                "imported_count": imported_count,
-                "skipped_count": parsed.skipped_count,
-                "total_nodes": total_nodes,
-                "warnings": parsed.warnings,
-                "state_version": state_version,
-            }),
-            MessageKey::AuditNodeImported,
-            params(&[("count", &imported_count.to_string())]),
-        ),
-        Err(err) => err_env(catalog, locale_pref, "sub.fetch", err),
-    }
-}
 
 pub(crate) async fn handle_nodes_remove(
     rt: &DaemonRuntime,

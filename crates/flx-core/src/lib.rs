@@ -15,6 +15,12 @@ pub mod script;
 pub use config::legacy::{
     ImportReport, LegacyWeakCryptoWarning, detect_legacy_warnings, format_legacy_warning_diagnostic,
 };
+pub use config::subscription::{
+    DEFAULT_AUTO_REFRESH_SECS, MAX_AUTO_REFRESH_SECS, MAX_SUBSCRIPTION_GROUP_LEN,
+    MAX_SUBSCRIPTION_GROUPS, MAX_SUBSCRIPTION_URL_LEN, MAX_USERINFO_HEADER_LEN, SubscriptionMeta,
+    SubscriptionMetaView, SubscriptionUserinfo, load_subscriptions_with_recovery,
+    save_subscriptions_atomic, upsert_subscription_meta,
+};
 pub use config::surge::{SurgeProxyGroup, SurgeRule, parse_surge_conf};
 pub use config::wg_quick::{WgQuickConfig, WgQuickInterface, WgQuickPeer, parse_wg_quick_conf};
 pub use config::{
@@ -48,13 +54,16 @@ pub use routing::{
     MacOsProcessResolver, NodeHealthSnapshot, NoopProcessResolver, PolicyTarget, ProcessAncestor,
     ProcessIdentity, ProcessResolver, RegionGroupSummary, RegionSelectOutcome, RouteDecision,
     RouteQuery, RouteRule, RoutingEngine, RuleExpr, ServicePackDef, ServicePackSummary,
-    UntrustedConditionDto, UserRouteRule, UserRuleCondition, UserRuleView, all_service_packs,
+    UntrustedConditionDto, UntrustedWifiAction, UserRouteRule, UserRuleCondition, UserRuleView,
+    WifiGuardDecisionKind, WifiGuardEphemeral, WifiGuardEvaluation, WifiGuardPolicy,
+    WifiGuardPolicyView, WifiGuardTransition, WifiTrustState, all_service_packs,
     build_outbound_group_candidates, build_region_member_groups, compute_invalidated_connections,
     detect_node_region, detect_region_from_name, is_auto_policy_target, list_region_groups,
     list_region_groups_adaptive, list_service_pack_summaries, load_user_rules,
-    load_user_rules_with_recovery, lookup_service_pack, normalize_region_code,
-    resolve_policy_target, resolve_policy_target_adaptive, sanitize_user_rules,
-    save_user_rules_atomic, validate_rule_outbound_target,
+    load_user_rules_with_recovery, load_wifi_guard_with_recovery, lookup_service_pack,
+    normalize_region_code, resolve_policy_target, resolve_policy_target_adaptive,
+    sanitize_user_rules, save_user_rules_atomic, save_wifi_guard_atomic,
+    validate_rule_outbound_target, validate_ssid, validate_trusted_ssids,
 };
 pub use safety::engine::{ChangeOutcome, ControlPlane, RoutingSnapshot};
 pub use safety::{

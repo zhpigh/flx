@@ -333,6 +333,11 @@ impl ControlPlane {
             }
         }
         base_rules.extend(st.base_rules.clone());
+        base_rules.push(RouteRule {
+            id: "builtin:sensitive_direct".to_string(),
+            expr: crate::routing::RuleExpr::ServicePack("sensitive_direct".to_string()),
+            outbound: "direct".to_string(),
+        });
         let engine = RoutingEngine::compile_with_overlay(
             &ai_overlay,
             &base_rules,

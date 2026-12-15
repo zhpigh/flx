@@ -8,14 +8,16 @@ use std::path::PathBuf;
 
 use flx_i18n::{MessageKey, ResponseCode, params};
 
-use crate::config::LoadRecoveryMeta;
+use crate::config::{LoadRecoveryMeta, OutboundNode, is_reserved_outbound_name};
 use crate::plane::PlaneContext;
 use crate::routing::{
     CompiledExpr, RouteQuery, RuleExpr, UserRouteRule, UserRuleCondition,
     load_user_rules_with_recovery, save_user_rules_atomic, validate_rule_outbound_target,
 };
 use crate::safety::engine::ControlPlane;
-use crate::safety::state::{bump_version, preempt_ai_state, record_audit_with_context};
+use crate::safety::state::{
+    bump_version, persist_profile_candidate, preempt_ai_state, record_audit_with_context,
+};
 use crate::safety::{Actor, AntiSelfLockoutPins, GuardrailError};
 
 impl AntiSelfLockoutPins {
@@ -332,5 +334,62 @@ impl ControlPlane {
             ctx,
         );
         Ok((ver, persisted))
+    }
+
+    /// Replace all non-builtin nodes belonging to `group` with fresh nodes from `sub.refresh`,
+    /// preserving all other groups and all independent `user_rules` (strictly Human-only).
+    pub async fn replace_group_nodes_with_context(
+        &self,
+        actor: &Actor,
+        group: &str,
+        nodes: Vec<OutboundNode>,
+        reason: &str,
+        ctx: &PlaneContext,
+    ) -> Result<(usize, usize, usize), GuardrailError> {
+        if ctx.trust.is_untrusted() {
+            return Err(self
+                .reject_untrusted_action(actor, "sub.refresh", reason, "untrusted_external", ctx)
+                .await);
+        }
+        if !actor.is_human() {
+            return Err(GuardrailError::unauthorized(
+                "sub.refresh",
+                "subscription refresh is strictly human-only",
+            ));
+        }
+        let mut st = self.inner.write().await;
+        let mut next = st.profile.clone();
+        let removed = next
+            .nodes
+            .iter()
+            .filter(|n| !is_reserved_outbound_name(&n.name) && n.group.as_deref() == Some(group))
+            .count();
+        next.nodes
+            .retain(|n| is_reserved_outbound_name(&n.name) || n.group.as_deref() != Some(group));
+        let mut imported = 0usize;
+        for mut node in nodes {
+            if is_reserved_outbound_name(&node.name) {
+                continue;
+            }
+            node.group = Some(group.to_string());
+            node.last_rtt_ms = None;
+            if let Some(existing) = next.nodes.iter_mut().find(|n| n.name == node.name) {
+                *existing = node;
+            } else {
+                next.nodes.push(node);
+            }
+            imported += 1;
+        }
+        let sel = &next.selected_outbound;
+        if !is_reserved_outbound_name(sel)
+            && !crate::routing::is_auto_policy_target(sel)
+            && !next.nodes.iter().any(|n| &n.name == sel)
+        {
+            next.selected_outbound = "direct".to_string();
+        }
+        persist_profile_candidate(&st, &next)?;
+        let _ = preempt_ai_state(&mut st, actor, reason);
+        st.profile = next;
+        Ok((imported, removed, st.profile.nodes.len()))
     }
 }

@@ -7,7 +7,10 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
-use flx_core::{Actor, ControlPlane, LoadRecoveryMeta, PlaneContext, Profile, backup_path_for};
+use flx_core::{
+    Actor, ControlPlane, LoadRecoveryMeta, PlaneContext, Profile, backup_path_for,
+    load_subscriptions_with_recovery, load_wifi_guard_with_recovery,
+};
 use flx_i18n::{EnvelopeInput, MessageKey, ResponseCode, ResponseEnvelope};
 use serde_json::{Value, json};
 use thiserror::Error;
@@ -148,6 +151,55 @@ pub async fn start_daemon(config: DaemonConfig) -> Result<DaemonHandle, DaemonEr
         }
     }
     let runtime = DaemonRuntime::new(cp.clone());
+    if let Some(ref profile_path) = config.profile_path {
+        let base_dir = profile_path.parent().filter(|p| !p.as_os_str().is_empty());
+        let subs_path = base_dir
+            .map(|p| p.join("subscriptions.json"))
+            .unwrap_or_else(|| PathBuf::from("subscriptions.json"));
+        let wifi_path = base_dir
+            .map(|p| p.join("wifi-guard.json"))
+            .unwrap_or_else(|| PathBuf::from("wifi-guard.json"));
+        let (subs, subs_meta) = load_subscriptions_with_recovery(&subs_path)?;
+        if subs_meta.recovered_from_backup {
+            let detail = format!(
+                "file=subscriptions.json,sanitized_fields={}",
+                subs_meta.sanitized_fields
+            );
+            let _ = cp
+                .record_audited_mutation(
+                    &Actor::Human("system".to_string()),
+                    "subscriptions_backup_recovered",
+                    "subscriptions.json recovered from .bak",
+                    detail,
+                    &PlaneContext::default(),
+                )
+                .await;
+        }
+        *runtime.subscriptions.write().await = subs;
+        if let Ok(mut g) = runtime.subscriptions_path.lock() {
+            *g = Some(subs_path);
+        }
+        let (wg, wg_meta) = load_wifi_guard_with_recovery(&wifi_path)?;
+        if wg_meta.recovered_from_backup {
+            let detail = format!(
+                "file=wifi-guard.json,sanitized_fields={}",
+                wg_meta.sanitized_fields
+            );
+            let _ = cp
+                .record_audited_mutation(
+                    &Actor::Human("system".to_string()),
+                    "wifi_guard_backup_recovered",
+                    "wifi-guard.json recovered from .bak",
+                    detail,
+                    &PlaneContext::default(),
+                )
+                .await;
+        }
+        *runtime.wifi_guard.write().await = wg;
+        if let Ok(mut g) = runtime.wifi_guard_path.lock() {
+            *g = Some(wifi_path);
+        }
+    }
     if let Some(parent) = config.socket_path.parent()
         && !parent.as_os_str().is_empty()
     {

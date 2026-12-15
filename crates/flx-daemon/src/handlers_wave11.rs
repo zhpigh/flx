@@ -285,9 +285,11 @@ pub(crate) async fn handle_rules_test(
     let query = RouteQuery::new(domain, ip).with_app(app.clone(), dto.app_ancestors);
 
     let snap = rt.cp.routing_snapshot().await;
+    let user_rules = rt.cp.list_user_rules().await;
     let decision = snap
         .engine
         .resolve(snap.mode, &snap.selected_outbound, &query);
+    let matched_source = classify_matched_source(&decision.matched_rule, &user_rules);
     let latency_cache = rt.latency_cache.read().await.clone();
     let failed_nodes = rt.failed_nodes.read().await.clone();
     let selection = resolve_policy_target_adaptive(
@@ -309,6 +311,7 @@ pub(crate) async fn handle_rules_test(
             "app": app,
             "mode": snap.mode.as_str(),
             "matched_rule": decision.matched_rule,
+            "matched_source": matched_source,
             "target_policy": selection.target_policy,
             "resolved_outbound": selection.resolved_outbound,
             "fail_closed": selection.fail_closed,
@@ -318,4 +321,26 @@ pub(crate) async fn handle_rules_test(
         MessageKey::StatusConnected,
         params(&[("version", &snap.state_version.to_string())]),
     )
+}
+
+fn classify_matched_source(matched_rule: &str, user_rules: &[flx_core::UserRouteRule]) -> String {
+    if let Some(pack_id) = matched_rule.strip_prefix("builtin:") {
+        return format!("builtin_service_pack:{pack_id}");
+    }
+    if matched_rule.starts_with("pinned:") {
+        return "anti_self_lockout_pin".to_string();
+    }
+    if matched_rule.starts_with("mode:") {
+        return "routing_mode".to_string();
+    }
+    if matched_rule == "default" {
+        return "default_outbound".to_string();
+    }
+    if let Some(rule) = user_rules.iter().find(|r| r.id == matched_rule) {
+        return match &rule.condition {
+            flx_core::UserRuleCondition::ServicePack { id } => format!("service_pack:{id}"),
+            other => format!("user_rule:{}", other.kind_str()),
+        };
+    }
+    "base_or_lease_rule".to_string()
 }

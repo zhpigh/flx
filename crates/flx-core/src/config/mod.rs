@@ -3,6 +3,7 @@ pub mod import;
 pub mod legacy;
 pub mod persistence;
 pub mod security;
+pub mod subscription;
 pub mod surge;
 pub mod uri;
 pub mod wg_quick;

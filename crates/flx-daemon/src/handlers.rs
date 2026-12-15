@@ -11,6 +11,7 @@ use crate::handlers_ops::{
     parse_plane_context,
 };
 use crate::handlers_pair::{handle_pair_create, handle_pair_inspect};
+use crate::handlers_sub::{handle_sub_fetch, handle_sub_list, handle_sub_refresh};
 pub(crate) use crate::handlers_util::{err_env, ok_env, outcome_to_envelope, parse_actor};
 use crate::handlers_wave2::{
     handle_ewma_probe, handle_ewma_status, handle_inbound_status, handle_killswitch_set,
@@ -22,12 +23,13 @@ use crate::handlers_wave5::{
 use crate::handlers_wave6::{handle_status, handle_sysproxy_restore, handle_sysproxy_status};
 use crate::handlers_wave8::{handle_liquid_policy, handle_liquid_route, handle_liquid_status};
 use crate::handlers_wave10::{
-    handle_connections_list, handle_nodes_remove, handle_nodes_test_latency, handle_sub_fetch,
-    handle_sysproxy_apply, handle_traffic_stats,
+    handle_connections_list, handle_nodes_remove, handle_nodes_test_latency, handle_sysproxy_apply,
+    handle_traffic_stats,
 };
 use crate::handlers_wave11::{handle_rules_list, handle_rules_set, handle_rules_test};
 use crate::handlers_wave12::handle_network_recover;
 use crate::handlers_wave13::{handle_dns_resolve, handle_dns_stats, handle_privacy_posture};
+use crate::handlers_wifi_guard::handle_wifi_guard;
 use crate::protocol::RpcRequest;
 use crate::runtime::DaemonRuntime;
 
@@ -73,6 +75,8 @@ pub async fn dispatch_rpc_with_runtime(rt: &DaemonRuntime, req: &RpcRequest) -> 
             handle_nodes_test_latency(rt, &catalog, &locale_pref, &req.params).await
         }
         "sub.fetch" => handle_sub_fetch(rt, &catalog, &locale_pref, &req.params).await,
+        "sub.list" => handle_sub_list(rt, &catalog, &locale_pref, &req.params).await,
+        "sub.refresh" => handle_sub_refresh(rt, &catalog, &locale_pref, &req.params).await,
         "diagnose" => handle_diagnose(cp, &catalog, &locale_pref, &req.params).await,
         "mode.set" => handle_mode_set(cp, &catalog, &locale_pref, &req.params).await,
         "node.select" => handle_node_select(cp, &catalog, &locale_pref, &req.params).await,
@@ -155,6 +159,9 @@ pub async fn dispatch_rpc_with_runtime(rt: &DaemonRuntime, req: &RpcRequest) -> 
         "dns.resolve" => handle_dns_resolve(rt, &catalog, &locale_pref, &req.params).await,
         "dns.stats" => handle_dns_stats(rt, &catalog, &locale_pref, &req.params).await,
         "privacy.posture" => handle_privacy_posture(rt, &catalog, &locale_pref, &req.params).await,
+        "wifi.guard" | "network.wifi_status" => {
+            handle_wifi_guard(rt, &catalog, &locale_pref, &req.params).await
+        }
         other => err_env(
             &catalog,
             &locale_pref,
@@ -175,8 +182,11 @@ pub async fn dispatch_rpc_with_runtime(rt: &DaemonRuntime, req: &RpcRequest) -> 
             | "nodes.import"
             | "nodes.remove"
             | "sub.fetch"
+            | "sub.refresh"
             | "intent.connect"
             | "rules.set"
+            | "wifi.guard"
+            | "network.wifi_status"
     ) {
         let _ = rt.reconcile_mixed_routing().await;
     }

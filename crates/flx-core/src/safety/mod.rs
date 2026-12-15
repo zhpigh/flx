@@ -248,10 +248,25 @@ impl AntiSelfLockoutPins {
                 }
             }
             RuleExpr::Not(inner) => self.collect_overlapping_cidr_ips(inner, out),
+            RuleExpr::ServicePack(id) => {
+                for parsed in crate::routing::service_packs::compile_service_pack_cidrs(id) {
+                    if let Some(net4) = parsed.network_v4() {
+                        let ip = IpAddr::V4(net4);
+                        if self.cidrs.iter().any(|p| p.contains(ip)) && !out.contains(&ip) {
+                            out.push(ip);
+                        }
+                    }
+                    if let Some(net6) = parsed.network_v6() {
+                        let ip = IpAddr::V6(net6);
+                        if self.cidrs.iter().any(|p| p.contains(ip)) && !out.contains(&ip) {
+                            out.push(ip);
+                        }
+                    }
+                }
+            }
             RuleExpr::DomainExact(_)
             | RuleExpr::DomainSuffix(_)
             | RuleExpr::DomainKeyword(_)
-            | RuleExpr::ServicePack(_)
             | RuleExpr::AppProcess { .. } => {}
         }
     }

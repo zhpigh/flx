@@ -7,6 +7,8 @@ pub mod rules_persist;
 pub mod rules_store;
 pub mod service_packs;
 pub mod trie;
+pub mod wifi_guard;
+pub mod wifi_guard_persist;
 
 use std::net::IpAddr;
 
@@ -15,7 +17,7 @@ use serde::{Deserialize, Serialize};
 use crate::config::RoutingMode;
 use crate::plane::{ClientPlane, QosClass, TrustLevel};
 use crate::routing::process::process_matches;
-use crate::routing::service_packs::compile_service_pack_trie;
+use crate::routing::service_packs::{compile_service_pack_cidrs, compile_service_pack_trie};
 use crate::routing::trie::{DomainSuffixTrie, IpCidr};
 use crate::safety::AntiSelfLockoutPins;
 
@@ -43,6 +45,12 @@ pub use rules_store::{
 pub use service_packs::{
     ServicePackDef, ServicePackSummary, all_service_packs, list_service_pack_summaries,
     lookup_service_pack,
+};
+pub use wifi_guard::{
+    MAX_SSID_LEN, MAX_TRUSTED_SSIDS, UntrustedWifiAction, WifiGuardDecisionKind,
+    WifiGuardEphemeral, WifiGuardEvaluation, WifiGuardPolicy, WifiGuardPolicyView,
+    WifiGuardTransition, WifiTrustState, load_wifi_guard_with_recovery, save_wifi_guard_atomic,
+    validate_ssid, validate_trusted_ssids,
 };
 
 const fn default_include_children() -> bool {
@@ -130,6 +138,10 @@ pub(crate) enum CompiledExpr {
     DomainSuffix(DomainSuffixTrie),
     DomainKeyword(String),
     IpCidr(IpCidr),
+    ServicePack {
+        trie: DomainSuffixTrie,
+        cidrs: Vec<IpCidr>,
+    },
     AppProcess {
         name_or_bundle: String,
         include_children: bool,
@@ -154,7 +166,10 @@ impl CompiledExpr {
             RuleExpr::DomainKeyword(k) => Self::DomainKeyword(k.trim().to_ascii_lowercase()),
             RuleExpr::IpCidr(c) => IpCidr::parse(c).map(Self::IpCidr).unwrap_or(Self::Never),
             RuleExpr::ServicePack(id) => compile_service_pack_trie(id)
-                .map(Self::DomainSuffix)
+                .map(|trie| Self::ServicePack {
+                    trie,
+                    cidrs: compile_service_pack_cidrs(id),
+                })
                 .unwrap_or(Self::Never),
             RuleExpr::AppProcess {
                 name_or_bundle,
@@ -181,6 +196,12 @@ impl CompiledExpr {
                 .as_deref()
                 .is_some_and(|d| !kw.is_empty() && d.to_ascii_lowercase().contains(kw)),
             Self::IpCidr(cidr) => query.ip.is_some_and(|ip| cidr.contains(ip)),
+            Self::ServicePack { trie, cidrs } => {
+                query.domain.as_deref().is_some_and(|d| trie.matches(d))
+                    || query
+                        .ip
+                        .is_some_and(|ip| cidrs.iter().any(|c| c.contains(ip)))
+            }
             Self::AppProcess {
                 name_or_bundle,
                 include_children,

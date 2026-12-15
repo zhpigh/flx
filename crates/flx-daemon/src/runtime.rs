@@ -12,8 +12,8 @@ use flx_capture::{
     is_sysproxy_dry_run_env,
 };
 use flx_core::{
-    AdaptiveNodeScorer, ControlPlane, Outbound, OutboundNode, UnifiedDnsEngine,
-    build_region_member_groups,
+    AdaptiveNodeScorer, ControlPlane, Outbound, OutboundNode, SubscriptionMeta, UnifiedDnsEngine,
+    WifiGuardPolicy, build_region_member_groups,
 };
 use flx_heal::SelfHealEngine;
 use flx_mesh::MeshEngine;
@@ -47,6 +47,10 @@ pub struct DaemonRuntime {
     pub failed_nodes: Arc<RwLock<HashSet<String>>>,
     pub adaptive_scorer: Arc<AdaptiveNodeScorer>,
     pub dns: Arc<UnifiedDnsEngine>,
+    pub subscriptions: Arc<RwLock<Vec<SubscriptionMeta>>>,
+    pub subscriptions_path: Arc<Mutex<Option<PathBuf>>>,
+    pub wifi_guard: Arc<RwLock<WifiGuardPolicy>>,
+    pub wifi_guard_path: Arc<Mutex<Option<PathBuf>>>,
     allow_loopback_sub_fetch: Arc<AtomicBool>,
     sysproxy_dry_run: Arc<AtomicBool>,
 }
@@ -79,6 +83,10 @@ impl DaemonRuntime {
             failed_nodes: Arc::new(RwLock::new(HashSet::new())),
             adaptive_scorer: Arc::new(AdaptiveNodeScorer::new()),
             dns,
+            subscriptions: Arc::new(RwLock::new(Vec::new())),
+            subscriptions_path: Arc::new(Mutex::new(None)),
+            wifi_guard: Arc::new(RwLock::new(WifiGuardPolicy::default())),
+            wifi_guard_path: Arc::new(Mutex::new(None)),
             allow_loopback_sub_fetch: Arc::new(AtomicBool::new(false)),
             sysproxy_dry_run: Arc::new(AtomicBool::new(false)),
         }

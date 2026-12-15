@@ -134,3 +134,17 @@ Every dependency edge is statically enforced in CI by `scripts/check-architectur
 - **WireGuard `DialerRegistry` Hardening & `privacy.posture` RPC (`flx-proto/src/{wg_outbound,registry}.rs`, `flx-daemon/src/handlers_wave13.rs`, `contracts/rpc-contract-vectors.json`)**:
   - `WireGuardOutbound::from_node` enforces non-zero 32-byte key validation, AmneziaWG parameter parsing, key zeroization on drop, and fail-closed registration (`wireguard`, `wg`, `amnezia_wg`, `awg`) with zero silent downgrade to `direct`.
   - Read-only `privacy.posture` UDS RPC exposes an RSI #06 Serialize-only `PrivacyPostureSnapshot` locked 1:1 in `contracts/rpc-contract-vectors.json`.
+
+## 12. Wave 14A Subscription-Userinfo, Sensitive Direct Protection & Public Wi-Fi Auto-Guard
+
+- **Subscription Quota/Expiry (`Subscription-Userinfo`) & Single-Group Refresh (`flx-core/src/config/subscription.rs`, `flx-daemon/src/{sub_fetch,handlers_sub}.rs`)**:
+  - `sub.fetch` parses case-insensitive, order-independent `Subscription-Userinfo: upload=X; download=Y; total=Z; expire=T` response headers with strict `u64` overflow/malformed checks (silently returning `None` on mismatch).
+  - Bounded `SubscriptionMeta` (`<= 64` groups) persists atomically (`0600` + validated `.bak` recovery, RSI #09) in sibling `subscriptions.json`; read-only `sub.list` and `sub.fetch`/`sub.refresh` responses emit exclusively `SubscriptionMetaView` (`Serialize`-only, RSI #06) exposing `url_host` only with zero URL path or query-token leakage.
+  - Strict Human-only `sub.refresh` refreshes a single group's nodes and quota while preserving all other groups and all independent `rules.json` user rules.
+- **Built-In Sensitive Direct Protection Pack (`flx-core/src/routing/{service_packs,mod}.rs`, `flx-core/src/dns/engine.rs`)**:
+  - Adds built-in `sensitive_direct` service pack covering major banking, payment, government, local gateway/mDNS domains and RFC1918/link-local/ULA/mDNS CIDRs (excluding loopback, which remains unconditionally pinned).
+  - Enabled as a built-in fallback rule (`builtin:sensitive_direct` -> `"direct"`) in `rule` mode and extensible via `rules.set`, with explicit `matched_source` attribution in `rules.test` and zero Fake-IP hijacking in `UnifiedDnsEngine`.
+- **Deterministic Public Wi-Fi Auto-Guard (`flx-core/src/routing/{wifi_guard,wifi_guard_persist}.rs`, `flx-daemon/src/handlers_wifi_guard.rs`)**:
+  - `WifiGuardPolicy` tracks bounded `trusted_ssids` (`<= 64`), `enabled`, and `untrusted_action` (`auto:*`, node, or `keep_current`; refuses `"reject"`), persisting config via RSI #09 `0600` + `.bak` while strictly isolating runtime state via `#[serde(skip)]` (RSI #10).
+  - Exposed via Human-only `wifi.guard` / `network.wifi_status` (fail-closed `parse_plane_context` & `UntrustedExternal` rejection, L-010): switches to the protected outbound on unknown public Wi-Fi, automatically restores prior outbound/mode on trusted Wi-Fi, honors Captive Portal anti-self-lockout bypass (`captive_portal_safe: true`), and guarantees zero side effects on `dry_run: true`.
+  - All new RPCs (`sub.list`, `sub.refresh`, `wifi.guard`) and enums (`WifiTrustState`, `WifiGuardDecisionKind`) are locked in `contracts/rpc-contract-vectors.json`.

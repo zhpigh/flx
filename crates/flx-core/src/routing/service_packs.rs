@@ -1,12 +1,12 @@
 //! Built-in zero-regex Service Pack registry (single source of truth).
 //!
-//! Each service pack compiles into an O(labels) `DomainSuffixTrie` so users can route
-//! whole services (`gemini`, `openai`, `claude`, `tiktok`, `netflix`, `youtube`, `github`,
-//! `china_direct`) without writing brittle regular expressions.
+//! Each service pack compiles into an O(labels) `DomainSuffixTrie` (plus optional IP CIDR list)
+//! so users can route whole services (`gemini`, `openai`, `claude`, `tiktok`, `netflix`, `youtube`,
+//! `github`, `china_direct`, `sensitive_direct`) without writing brittle regular expressions.
 
 use serde::Serialize;
 
-use crate::routing::trie::DomainSuffixTrie;
+use crate::routing::trie::{DomainSuffixTrie, IpCidr};
 
 /// Static definition of a built-in zero-regex service pack.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -16,6 +16,7 @@ pub struct ServicePackDef {
     pub category: &'static str,
     pub recommended_target: &'static str,
     pub domains: &'static [&'static str],
+    pub cidrs: &'static [&'static str],
 }
 
 /// Read-only wire summary of a service pack returned by `rules.list` (RSI #06 Serialize-only).
@@ -26,6 +27,7 @@ pub struct ServicePackSummary {
     pub category: String,
     pub recommended_target: String,
     pub domain_count: usize,
+    pub cidr_count: usize,
     pub sample_domains: Vec<String>,
 }
 
@@ -139,6 +141,73 @@ const CHINA_DIRECT_DOMAINS: &[&str] = &[
     "ctrip.com",
 ];
 
+const SENSITIVE_DIRECT_DOMAINS: &[&str] = &[
+    // Banking & payment networks (prevent anti-fraud risk-control blocks)
+    "icbc.com.cn",
+    "ccb.com",
+    "ccb.com.cn",
+    "abchina.com",
+    "abchina.com.cn",
+    "boc.cn",
+    "bankofchina.com",
+    "bankcomm.com",
+    "cmbchina.com",
+    "psbc.com",
+    "citicbank.com",
+    "spdb.com.cn",
+    "cib.com.cn",
+    "pingan.com",
+    "cmbc.com.cn",
+    "cebbank.com",
+    "hxb.com.cn",
+    "cgbchina.com.cn",
+    "unionpay.com",
+    "95516.com",
+    "alipay.com",
+    "alipayobjects.com",
+    "tenpay.com",
+    "wechatpay.cn",
+    "pay.weixin.qq.com",
+    // Government, tax, healthcare & public transit portals
+    "gov.cn",
+    "edu.cn",
+    "12306.cn",
+    "chinatax.gov.cn",
+    "nhsa.gov.cn",
+    "gjzwfw.gov.cn",
+    "mohrss.gov.cn",
+    "court.gov.cn",
+    "mps.gov.cn",
+    "customs.gov.cn",
+    "12315.cn",
+    "chsi.com.cn",
+    // Local gateways, mDNS & captive portal checks (excluding loopback, which is pinned)
+    "local",
+    "lan",
+    "home.arpa",
+    "internal",
+    "router.asus.com",
+    "tplinkwifi.net",
+    "miwifi.com",
+    "melogin.cn",
+    "falogin.cn",
+    "fritz.box",
+    "captive.apple.com",
+    "msftconnecttest.com",
+];
+
+/// RFC1918, link-local, IPv6 ULA/link-local, and mDNS ranges (never includes 127.0.0.0/8 or ::1).
+const SENSITIVE_DIRECT_CIDRS: &[&str] = &[
+    "10.0.0.0/8",
+    "172.16.0.0/12",
+    "192.168.0.0/16",
+    "169.254.0.0/16",
+    "224.0.0.251/32",
+    "fc00::/7",
+    "fe80::/10",
+    "ff02::fb/128",
+];
+
 const BUILTIN_SERVICE_PACKS: &[ServicePackDef] = &[
     ServicePackDef {
         id: "gemini",
@@ -146,6 +215,7 @@ const BUILTIN_SERVICE_PACKS: &[ServicePackDef] = &[
         category: "ai",
         recommended_target: "auto:US",
         domains: GEMINI_DOMAINS,
+        cidrs: &[],
     },
     ServicePackDef {
         id: "openai",
@@ -153,6 +223,7 @@ const BUILTIN_SERVICE_PACKS: &[ServicePackDef] = &[
         category: "ai",
         recommended_target: "auto:US",
         domains: OPENAI_DOMAINS,
+        cidrs: &[],
     },
     ServicePackDef {
         id: "claude",
@@ -160,6 +231,7 @@ const BUILTIN_SERVICE_PACKS: &[ServicePackDef] = &[
         category: "ai",
         recommended_target: "auto:US",
         domains: CLAUDE_DOMAINS,
+        cidrs: &[],
     },
     ServicePackDef {
         id: "tiktok",
@@ -167,6 +239,7 @@ const BUILTIN_SERVICE_PACKS: &[ServicePackDef] = &[
         category: "media",
         recommended_target: "auto:JP",
         domains: TIKTOK_DOMAINS,
+        cidrs: &[],
     },
     ServicePackDef {
         id: "netflix",
@@ -174,6 +247,7 @@ const BUILTIN_SERVICE_PACKS: &[ServicePackDef] = &[
         category: "media",
         recommended_target: "auto:US",
         domains: NETFLIX_DOMAINS,
+        cidrs: &[],
     },
     ServicePackDef {
         id: "youtube",
@@ -181,6 +255,7 @@ const BUILTIN_SERVICE_PACKS: &[ServicePackDef] = &[
         category: "media",
         recommended_target: "auto:SG",
         domains: YOUTUBE_DOMAINS,
+        cidrs: &[],
     },
     ServicePackDef {
         id: "github",
@@ -188,6 +263,7 @@ const BUILTIN_SERVICE_PACKS: &[ServicePackDef] = &[
         category: "developer",
         recommended_target: "auto:fastest",
         domains: GITHUB_DOMAINS,
+        cidrs: &[],
     },
     ServicePackDef {
         id: "china_direct",
@@ -195,6 +271,15 @@ const BUILTIN_SERVICE_PACKS: &[ServicePackDef] = &[
         category: "direct",
         recommended_target: "direct",
         domains: CHINA_DIRECT_DOMAINS,
+        cidrs: &[],
+    },
+    ServicePackDef {
+        id: "sensitive_direct",
+        display_name: "Sensitive Direct (Banking / Gov / LAN)",
+        category: "direct",
+        recommended_target: "direct",
+        domains: SENSITIVE_DIRECT_DOMAINS,
+        cidrs: SENSITIVE_DIRECT_CIDRS,
     },
 ];
 
@@ -211,7 +296,7 @@ pub fn lookup_service_pack(id: &str) -> Option<&'static ServicePackDef> {
         .find(|pack| pack.id.eq_ignore_ascii_case(&norm))
 }
 
-/// Compile a built-in service pack into a zero-regex O(labels) `DomainSuffixTrie`.
+/// Compile a built-in service pack's domains into a zero-regex O(labels) `DomainSuffixTrie`.
 pub fn compile_service_pack_trie(id: &str) -> Option<DomainSuffixTrie> {
     let pack = lookup_service_pack(id)?;
     let mut trie = DomainSuffixTrie::default();
@@ -219,6 +304,14 @@ pub fn compile_service_pack_trie(id: &str) -> Option<DomainSuffixTrie> {
         trie.insert(domain);
     }
     Some(trie)
+}
+
+/// Compile a built-in service pack's IP/CIDR ranges (e.g. RFC1918/mDNS for `sensitive_direct`).
+pub fn compile_service_pack_cidrs(id: &str) -> Vec<IpCidr> {
+    let Some(pack) = lookup_service_pack(id) else {
+        return Vec::new();
+    };
+    pack.cidrs.iter().filter_map(|c| IpCidr::parse(c)).collect()
 }
 
 /// Build wire-ready `ServicePackSummary` records for `rules.list`.
@@ -231,6 +324,7 @@ pub fn list_service_pack_summaries() -> Vec<ServicePackSummary> {
             category: p.category.to_string(),
             recommended_target: p.recommended_target.to_string(),
             domain_count: p.domains.len(),
+            cidr_count: p.cidrs.len(),
             sample_domains: p.domains.iter().take(4).map(|d| (*d).to_string()).collect(),
         })
         .collect()

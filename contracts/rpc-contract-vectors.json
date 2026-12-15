@@ -115,6 +115,24 @@
         "overseas_secure",
         "bypass_loopback"
       ]
+    },
+    "WifiTrustState": {
+      "canonical_wire": [
+        "trusted",
+        "untrusted_public",
+        "captive_portal_pending",
+        "disconnected"
+      ]
+    },
+    "WifiGuardDecisionKind": {
+      "canonical_wire": [
+        "disabled",
+        "captive_portal_bypass",
+        "protect_untrusted",
+        "restore_trusted",
+        "maintain_trusted",
+        "keep_current"
+      ]
     }
   },
   "rpc_methods": {
@@ -395,11 +413,68 @@
         "skipped_count",
         "total_nodes",
         "warnings",
+        "subscription",
         "state_version"
       ],
       "taint_rejection_params": {
         "url": "https://sub.example.org/feed",
         "actor_kind": "ai",
+        "actor_id": "ext",
+        "trust": "untrusted_external"
+      },
+      "taint_expected_code": "UNAUTHORIZED"
+    },
+    "sub.list": {
+      "request_params": {},
+      "expected_code": "OK",
+      "required_fact_keys": [
+        "state_version",
+        "count",
+        "subscriptions"
+      ]
+    },
+    "sub.refresh": {
+      "request_params": {
+        "group": "contract-sub",
+        "timeout_secs": 5,
+        "actor_kind": "human",
+        "actor_id": "contract-test",
+        "trust": "trusted_user"
+      },
+      "expected_code": "OK",
+      "required_fact_keys": [
+        "group",
+        "imported_count",
+        "removed_count",
+        "skipped_count",
+        "total_nodes",
+        "warnings",
+        "subscription",
+        "state_version"
+      ],
+      "required_nested_keys": {
+        "subscription": [
+          "group",
+          "url_host",
+          "node_count",
+          "upload_bytes",
+          "download_bytes",
+          "total_bytes",
+          "expire_unix_secs",
+          "last_updated_unix_secs",
+          "auto_refresh_secs"
+        ]
+      },
+      "ai_rejection_params": {
+        "group": "contract-sub",
+        "actor_kind": "ai",
+        "actor_id": "agent-1",
+        "trust": "trusted_user"
+      },
+      "ai_expected_code": "UNAUTHORIZED",
+      "taint_rejection_params": {
+        "group": "contract-sub",
+        "actor_kind": "human",
         "actor_id": "ext",
         "trust": "untrusted_external"
       },
@@ -690,6 +765,64 @@
         "fake_ip_active": true,
         "wireguard_registered": true
       }
+    },
+    "wifi.guard": {
+      "request_params": {
+        "enabled": true,
+        "trusted_ssids": [
+          "Home-5G",
+          "Office-Corp"
+        ],
+        "untrusted_action": "auto:fastest",
+        "ssid": "Airport-Free-WiFi",
+        "dry_run": true,
+        "actor_kind": "human",
+        "actor_id": "contract-test",
+        "trust": "trusted_user"
+      },
+      "expected_code": "OK",
+      "required_fact_keys": [
+        "state_version",
+        "action",
+        "dry_run",
+        "policy",
+        "evaluation"
+      ],
+      "required_nested_keys": {
+        "policy": [
+          "enabled",
+          "trusted_ssids",
+          "untrusted_action",
+          "guard_active",
+          "captive_portal"
+        ],
+        "evaluation": [
+          "trust_state",
+          "decision",
+          "dry_run",
+          "applied",
+          "captive_portal_safe",
+          "effective_outbound",
+          "effective_mode",
+          "reason_code"
+        ]
+      },
+      "ai_rejection_params": {
+        "ssid": "Airport-Free-WiFi",
+        "dry_run": true,
+        "actor_kind": "ai",
+        "actor_id": "agent-1",
+        "trust": "trusted_user"
+      },
+      "ai_expected_code": "UNAUTHORIZED",
+      "taint_rejection_params": {
+        "ssid": "Airport-Free-WiFi",
+        "dry_run": true,
+        "actor_kind": "human",
+        "actor_id": "ext",
+        "trust": "untrusted_external"
+      },
+      "taint_expected_code": "UNAUTHORIZED"
     }
   }
 }
