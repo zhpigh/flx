@@ -456,6 +456,8 @@ name = "flx-daemon"
 version = "0.1.0"
 dependencies = [
  "base64",
+ "blake3",
+ "constant_time_eq",
  "flx-capture",
  "flx-core",
  "flx-heal",
@@ -466,8 +468,10 @@ dependencies = [
  "rcgen",
  "serde",
  "serde_json",
+ "sha2",
  "thiserror",
  "tokio",
+ "zeroize",
 ]
 
 [[package]]

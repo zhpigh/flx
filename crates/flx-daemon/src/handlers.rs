@@ -12,6 +12,9 @@ use crate::handlers_ops::{
 };
 use crate::handlers_pair::{handle_pair_create, handle_pair_inspect};
 use crate::handlers_sub::{handle_sub_fetch, handle_sub_list, handle_sub_refresh};
+use crate::handlers_transfer::{
+    handle_transfer_offer, handle_transfer_resume, handle_transfer_status,
+};
 pub(crate) use crate::handlers_util::{err_env, ok_env, outcome_to_envelope, parse_actor};
 use crate::handlers_wave2::{
     handle_ewma_probe, handle_ewma_status, handle_inbound_status, handle_killswitch_set,
@@ -29,6 +32,7 @@ use crate::handlers_wave10::{
 use crate::handlers_wave11::{handle_rules_list, handle_rules_set, handle_rules_test};
 use crate::handlers_wave12::handle_network_recover;
 use crate::handlers_wave13::{handle_dns_resolve, handle_dns_stats, handle_privacy_posture};
+use crate::handlers_web_share::handle_transfer_web_share;
 use crate::handlers_wifi_guard::handle_wifi_guard;
 use crate::protocol::RpcRequest;
 use crate::runtime::DaemonRuntime;
@@ -162,6 +166,12 @@ pub async fn dispatch_rpc_with_runtime(rt: &DaemonRuntime, req: &RpcRequest) -> 
         "wifi.guard" | "network.wifi_status" => {
             handle_wifi_guard(rt, &catalog, &locale_pref, &req.params).await
         }
+        "transfer.offer" => handle_transfer_offer(rt, &catalog, &locale_pref, &req.params).await,
+        "transfer.resume" => handle_transfer_resume(rt, &catalog, &locale_pref, &req.params).await,
+        "transfer.web_share" => {
+            handle_transfer_web_share(rt, &catalog, &locale_pref, &req.params).await
+        }
+        "transfer.status" => handle_transfer_status(rt, &catalog, &locale_pref, &req.params).await,
         other => err_env(
             &catalog,
             &locale_pref,

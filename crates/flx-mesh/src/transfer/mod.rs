@@ -1,0 +1,44 @@
+//! `sovereign.transfer.v1` high-speed resumable chunked file transfer engine.
+//!
+//! Shared cross-repo contract SSOT across `flx`, `mgo`, and `sen`:
+//! - Streaming `BLAKE3` per-chunk & Merkle root verification (`< 8 MB` constant RAM).
+//! - Base64url-no-pad `ChunkBitmap` resume & 0-byte instant skip.
+//! - Two-phase `.flxpart` + `.meta.json` (`.bak`) RSI #09 crash-safe atomic storage.
+//! - 2–4 parallel chunk lanes + lock-free 4-lane QoS preemption yielding `Bulk` to `Control/RealtimeAv`.
+//! - Fail-closed path confinement rejecting `../`, absolute/drive paths, Unicode BiDi, and symlinks.
+
+pub mod bitmap;
+pub mod contract;
+pub mod engine;
+pub mod error;
+pub mod manifest_io;
+pub mod path_guard;
+pub mod qos_arbiter;
+pub mod storage;
+mod storage_io;
+pub mod wire;
+
+pub use bitmap::{ChunkBitmap, MAX_TRANSFER_CHUNKS};
+pub use contract::{
+    ALLOWED_CHUNK_SIZES_BYTES, DEFAULT_CHUNK_SIZE_BYTES, MAX_CHUNK_SIZE_BYTES,
+    MAX_STREAM_BUFFER_BYTES, MAX_TRANSFER_FILES, MIN_CHUNK_SIZE_BYTES, ROOT_HASH_DOMAIN_PREFIX,
+    SOVEREIGN_TRANSFER_SCHEMA_V1, TransferCarrier, TransferFileEntry, TransferManifest,
+    TransferResumePlan, TransferState, TransferStatusView, UntrustedTransferFileDto,
+    UntrustedTransferManifestDto, is_valid_chunk_size, validate_blake3_hex, validate_transfer_id,
+};
+pub use engine::{
+    DEFAULT_PARALLEL_LANES, MAX_PARALLEL_LANES, SovereignTransferReceipt, TransferClientConfig,
+    send_sandbox_file,
+};
+pub use error::TransferError;
+pub use manifest_io::{
+    build_manifest_from_sandbox_file, build_resume_plan, compute_blake3_root, expected_chunk_len,
+};
+pub use path_guard::{
+    MAX_REL_PATH_BYTES, MAX_REL_PATH_DEPTH, ensure_confined_parent_dirs,
+    is_forbidden_bidi_or_format, open_regular_file_nofollow, resolve_confined_path,
+    validate_safe_rel_path,
+};
+pub use qos_arbiter::{HighPriorityGuard, TransferQosArbiter};
+pub use storage::TransferPartReceiver;
+pub use wire::{CHUNK_SLICE_BYTES, MAX_CONNS_PER_IP, MAX_GLOBAL_CONNS, SovereignTransferServer};

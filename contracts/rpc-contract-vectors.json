@@ -133,6 +133,30 @@
         "maintain_trusted",
         "keep_current"
       ]
+    },
+    "TransferCarrier": {
+      "canonical_wire": [
+        "lan_wifi",
+        "mesh_p2p",
+        "mesh_relay",
+        "usb_mgo",
+        "web_share"
+      ],
+      "accepted_aliases": {
+        "wired_usb": "usb_mgo",
+        "wan_mesh": "mesh_p2p"
+      }
+    },
+    "TransferState": {
+      "canonical_wire": [
+        "offered",
+        "in_progress",
+        "paused",
+        "completed",
+        "skipped_zero_bytes",
+        "failed",
+        "cancelled"
+      ]
     }
   },
   "rpc_methods": {
@@ -823,6 +847,151 @@
         "trust": "untrusted_external"
       },
       "taint_expected_code": "UNAUTHORIZED"
+    },
+    "transfer.offer": {
+      "request_params": {
+        "manifest": {
+          "schema_version": "sovereign.transfer.v1",
+          "transfer_id": "01946a1c-8f2a-7b3d-9c01-2f4e8a1b3c5d",
+          "blake3_root": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "total_bytes": 6291456,
+          "chunk_size_bytes": 2097152,
+          "chunk_count": 3,
+          "chunk_bitmap": "AA",
+          "files": [
+            {
+              "file_id": "f0",
+              "rel_path": "videos/demo.mov",
+              "size_bytes": 6291456,
+              "mtime_unix_ms": 1797312000000,
+              "blake3": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+            }
+          ],
+          "carrier": "usb_mgo",
+          "qos_class": "bulk"
+        },
+        "actor_kind": "human",
+        "actor_id": "contract-test",
+        "trust": "trusted_user"
+      },
+      "expected_code": "OK",
+      "required_fact_keys": [
+        "state_version",
+        "dry_run",
+        "transfer_id",
+        "manifest",
+        "resume_plan"
+      ],
+      "required_nested_keys": {
+        "resume_plan": [
+          "schema_version",
+          "transfer_id",
+          "blake3_root",
+          "carrier",
+          "qos_class",
+          "chunk_size_bytes",
+          "chunk_count",
+          "completed_chunks",
+          "missing_chunks",
+          "chunk_bitmap",
+          "skip_zero_bytes",
+          "bytes_remaining"
+        ]
+      },
+      "taint_rejection_params": {
+        "rel_path": "demo.bin",
+        "actor_kind": "ai",
+        "actor_id": "ext",
+        "trust": "untrusted_external"
+      },
+      "taint_expected_code": "UNAUTHORIZED"
+    },
+    "transfer.resume": {
+      "request_params": {
+        "transfer_id": "01946a1c-8f2a-7b3d-9c01-2f4e8a1b3c5d",
+        "carrier": "lan_wifi",
+        "chunk_bitmap": "AQ",
+        "actor_kind": "human",
+        "actor_id": "contract-test",
+        "trust": "trusted_user"
+      },
+      "expected_code": "OK",
+      "required_fact_keys": [
+        "state_version",
+        "dry_run",
+        "transfer_id",
+        "resume_plan"
+      ],
+      "taint_rejection_params": {
+        "transfer_id": "01946a1c-8f2a-7b3d-9c01-2f4e8a1b3c5d",
+        "actor_kind": "ai",
+        "actor_id": "ext",
+        "trust": "untrusted_external"
+      },
+      "taint_expected_code": "UNAUTHORIZED"
+    },
+    "transfer.web_share": {
+      "request_params": {
+        "action": "start",
+        "mode": "download",
+        "rel_path": "contract_share.bin",
+        "dry_run": true,
+        "actor_kind": "human",
+        "actor_id": "contract-test",
+        "trust": "trusted_user"
+      },
+      "expected_code": "OK",
+      "required_fact_keys": [
+        "state_version",
+        "action",
+        "dry_run",
+        "mode",
+        "rel_path",
+        "idle_timeout_secs",
+        "html_bytes",
+        "web_share",
+        "zero_audit_plaintext"
+      ],
+      "ai_rejection_params": {
+        "action": "start",
+        "mode": "download",
+        "rel_path": "contract_share.bin",
+        "actor_kind": "ai",
+        "actor_id": "agent-1",
+        "trust": "trusted_user"
+      },
+      "ai_expected_code": "UNAUTHORIZED",
+      "taint_rejection_params": {
+        "action": "start",
+        "mode": "download",
+        "rel_path": "contract_share.bin",
+        "actor_kind": "human",
+        "actor_id": "ext",
+        "trust": "untrusted_external"
+      },
+      "taint_expected_code": "UNAUTHORIZED"
+    },
+    "transfer.status": {
+      "request_params": {},
+      "expected_code": "OK",
+      "required_fact_keys": [
+        "state_version",
+        "schema_version",
+        "sandbox_configured",
+        "transfers_count",
+        "transfers",
+        "web_share",
+        "qos_bulk_yields"
+      ],
+      "required_nested_keys": {
+        "web_share": [
+          "active",
+          "failed_pin_attempts",
+          "max_pin_attempts",
+          "idle_timeout_secs",
+          "html_bytes"
+        ]
+      }
     }
   }
 }

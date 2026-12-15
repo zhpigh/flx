@@ -20,6 +20,10 @@ serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
 getrandom.workspace = true
+blake3.workspace = true
+constant_time_eq.workspace = true
+sha2.workspace = true
+zeroize.workspace = true
 tokio.workspace = true
 
 [dev-dependencies]

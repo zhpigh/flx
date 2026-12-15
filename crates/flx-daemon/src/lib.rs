@@ -6,6 +6,7 @@ mod handlers_intent;
 mod handlers_ops;
 mod handlers_pair;
 mod handlers_sub;
+mod handlers_transfer;
 mod handlers_util;
 mod handlers_wave10;
 mod handlers_wave11;
@@ -15,6 +16,7 @@ mod handlers_wave2;
 mod handlers_wave5;
 mod handlers_wave6;
 mod handlers_wave8;
+mod handlers_web_share;
 mod handlers_wifi_guard;
 pub mod latency;
 pub mod protocol;
@@ -22,6 +24,10 @@ pub mod runtime;
 pub mod server;
 mod sub_fetch;
 mod sub_parse;
+pub mod transfer_runtime;
+pub mod web_share;
+mod web_share_http;
+pub mod web_share_ui;
 
 pub use client::DaemonClient;
 pub use handlers::{dispatch_rpc, dispatch_rpc_with_runtime};
@@ -34,3 +40,10 @@ pub use latency::{
 pub use protocol::{CapabilityToken, RpcRequest, RpcResponse};
 pub use runtime::DaemonRuntime;
 pub use server::{DaemonConfig, DaemonError, DaemonHandle, start_daemon};
+pub use transfer_runtime::{MAX_TRACKED_TRANSFERS, TrackedTransfer, TransferRuntime};
+pub use web_share::{
+    DEFAULT_WEB_SHARE_IDLE_SECS, MAX_WEB_SHARE_CONNS, MAX_WEB_SHARE_CONNS_PER_IP,
+    MAX_WEB_SHARE_IDLE_SECS, MAX_WEB_SHARE_PIN_ATTEMPTS, WebShareCreated, WebShareHandle,
+    WebShareMode, WebShareStatusView,
+};
+pub use web_share_ui::{MAX_WEB_SHARE_HTML_BYTES, WEB_SHARE_HTML};
