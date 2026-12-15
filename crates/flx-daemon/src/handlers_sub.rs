@@ -147,9 +147,7 @@ async fn run_sub_fetch(
     locale_pref: &str,
     p: &Value,
 ) -> Result<ResponseEnvelope, GuardrailError> {
-    let url = p
-        .get("url")
-        .and_then(Value::as_str)
+    let url = crate::handlers_util::param_str(p, "url")
         .ok_or_else(|| GuardrailError::invalid_argument("url", "missing subscription url"))?;
     let actor = parse_actor(p);
     let ctx = parse_plane_context(p)?;
@@ -295,9 +293,7 @@ async fn run_sub_refresh(
             "subscription refresh is strictly human-only; AI actors are forbidden",
         ));
     }
-    let group = p
-        .get("group")
-        .and_then(Value::as_str)
+    let group = crate::handlers_util::param_str(p, "group")
         .map(str::trim)
         .filter(|s| !s.is_empty())
         .ok_or_else(|| GuardrailError::invalid_argument("group", "missing subscription group"))?;

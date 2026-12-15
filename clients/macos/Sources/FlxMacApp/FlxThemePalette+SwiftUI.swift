@@ -34,9 +34,8 @@ extension ThemePreference {
     }
 }
 
-/// Exact `lux-ui-design` RSI #18 pure neutral charcoal dark palette + clean studio light palette:
-/// - Light: `#F4F5F7` rail, `#FAFAFB` list, `#F8F9FA` stage, `#FFFFFF` cards, `#0F9D6E` sole accent
-/// - Dark: `#171717` rail/list, `#121212` stage, `#1E1E1E` cards, `#242424` elevated/popover (R=G=B, |B-R|<=1, non-black)
+/// Exact `lux-ui-design` obsidian charcoal dark palette (`#0A0A0A` -> `#212121`, R=G=B, |B-R|==0)
+/// + clean studio light palette (`#F4F5F7` rail, `#FAFAFB` list, `#F8F9FA` stage, `#FFFFFF` cards).
 struct FlxCraftPalette {
     let isDark: Bool
     let rail: Color
@@ -70,34 +69,34 @@ struct FlxCraftPalette {
 
     static let dark = FlxCraftPalette(
         isDark: true,
-        rail: Color(hex: 0x171717),
-        listColumn: Color(hex: 0x171717),
-        stage: Color(hex: 0x121212),
-        stageNSColor: NSColor(srgbRed: 18 / 255, green: 18 / 255, blue: 18 / 255, alpha: 1),
-        cardSurface: Color(hex: 0x1E1E1E),
-        cardSecondary: Color(hex: 0x242424),
-        cardBorder: Color.white.opacity(0.08),
+        rail: Color(hex: 0x0F0F0F),
+        listColumn: Color(hex: 0x141414),
+        stage: Color(hex: 0x0A0A0A),
+        stageNSColor: NSColor(srgbRed: 10 / 255, green: 10 / 255, blue: 10 / 255, alpha: 1),
+        cardSurface: Color(hex: 0x161616),
+        cardSecondary: Color(hex: 0x212121),
+        cardBorder: Color.white.opacity(0.075),
         hairline: Color.white.opacity(0.075),
         rowSelectedFill: Color.white.opacity(0.09),
         rowHoverFill: Color.white.opacity(0.055),
-        inputFill: Color(hex: 0x1C1C1C),
-        chipInactiveFill: Color.white.opacity(0.06),
-        chipActiveFill: Color(hex: 0xF2F2F2),
-        chipActiveText: Color(hex: 0x181818),
-        badgeFill: Color.white.opacity(0.06),
+        inputFill: Color(hex: 0x1B1B1B),
+        chipInactiveFill: Color.white.opacity(0.055),
+        chipActiveFill: Color(hex: 0xEFEFEF),
+        chipActiveText: Color(hex: 0x141414),
+        badgeFill: Color.white.opacity(0.055),
         badgeBorder: Color.white.opacity(0.08),
-        trackFill: Color(hex: 0x1A1A1A),
-        thumbFill: Color(hex: 0x2A2A2A),
-        textPrimary: Color(hex: 0xF2F2F2),
-        textSecondary: Color(hex: 0xA1A1A1),
-        textTertiary: Color(hex: 0x737373),
+        trackFill: Color(hex: 0x141414),
+        thumbFill: Color(hex: 0x242424),
+        textPrimary: Color(hex: 0xEFEFEF),
+        textSecondary: Color(hex: 0x9E9E9E),
+        textTertiary: Color(hex: 0x707070),
         accent: Color(hex: 0x10B981),
         accentHover: Color(hex: 0x059669),
         statusGreen: Color(hex: 0x10B981),
         statusAmber: Color(hex: 0xF59E0B),
         statusRed: Color(hex: 0xF87171),
         chartGreen: Color(hex: 0x10B981),
-        popoverSurface: Color(hex: 0x242424)
+        popoverSurface: Color(hex: 0x212121)
     )
 
     static let light = FlxCraftPalette(
@@ -154,7 +153,7 @@ struct CraftElevatedCardModifier: ViewModifier {
     func body(content: Content) -> some View {
         content
             .background {
-                RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                flxRR(cornerRadius)
                     .fill(palette.cardSurface)
                     .shadow(
                         color: palette.isDark ? .clear : Color(hex: 0x0F172A, alpha: 0.025),
@@ -164,20 +163,79 @@ struct CraftElevatedCardModifier: ViewModifier {
                     )
             }
             .overlay {
-                RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                flxRR(cornerRadius)
                     .strokeBorder(palette.cardBorder, lineWidth: 0.5)
             }
     }
 }
 
+@inline(never)
+private func _flxLtrTechnical(_ content: AnyView) -> AnyView {
+    AnyView(content.environment(\.layoutDirection, .leftToRight))
+}
+
+@inline(never)
+private func _flxElevatedCard(
+    _ content: AnyView,
+    palette: FlxCraftPalette,
+    cornerRadius: CGFloat
+) -> AnyView {
+    AnyView(content.modifier(CraftElevatedCardModifier(palette: palette, cornerRadius: cornerRadius)))
+}
+
+@inline(never)
+private func _flxBoxSurface(
+    _ content: AnyView,
+    fill: Color,
+    border: Color,
+    radius: CGFloat,
+    lineWidth: CGFloat
+) -> AnyView {
+    AnyView(
+        content
+            .background(fill, in: flxRR(radius))
+            .overlay {
+                flxRR(radius)
+                    .strokeBorder(border, lineWidth: lineWidth)
+            }
+    )
+}
+
+@inline(never)
+private func _flxCapsuleSurface(
+    _ content: AnyView,
+    fill: Color,
+    border: Color,
+    lineWidth: CGFloat
+) -> AnyView {
+    AnyView(
+        content
+            .background(fill, in: Capsule())
+            .overlay {
+                Capsule()
+                    .strokeBorder(border, lineWidth: lineWidth)
+            }
+    )
+}
+
+@inline(never)
+private func _flxBg(_ content: AnyView, fill: Color, radius: CGFloat) -> AnyView {
+    AnyView(content.background(fill, in: flxRR(radius)))
+}
+
+@inline(never)
+private func _flxCapsuleBg(_ content: AnyView, fill: Color) -> AnyView {
+    AnyView(content.background(fill, in: Capsule()))
+}
+
 extension View {
     /// Forces strict Left-to-Right isolation for network/numeric strings in RTL locales.
     func ltrTechnicalField() -> AnyView {
-        AnyView(AnyView(self).environment(\.layoutDirection, .leftToRight))
+        _flxLtrTechnical(AnyView(self))
     }
 
     func craftElevatedCard(palette: FlxCraftPalette, cornerRadius: CGFloat = 12) -> AnyView {
-        AnyView(AnyView(self).modifier(CraftElevatedCardModifier(palette: palette, cornerRadius: cornerRadius)))
+        _flxElevatedCard(AnyView(self), palette: palette, cornerRadius: cornerRadius)
     }
 
     func craftBoxSurface(
@@ -186,14 +244,23 @@ extension View {
         radius: CGFloat = 8,
         lineWidth: CGFloat = 0.5
     ) -> AnyView {
-        AnyView(
-            AnyView(self)
-                .background(fill, in: RoundedRectangle(cornerRadius: radius, style: .continuous))
-                .overlay {
-                    RoundedRectangle(cornerRadius: radius, style: .continuous)
-                        .strokeBorder(border, lineWidth: lineWidth)
-                }
-        )
+        _flxBoxSurface(AnyView(self), fill: fill, border: border, radius: radius, lineWidth: lineWidth)
+    }
+
+    func craftCapsuleSurface(
+        fill: Color,
+        border: Color,
+        lineWidth: CGFloat = 0.5
+    ) -> AnyView {
+        _flxCapsuleSurface(AnyView(self), fill: fill, border: border, lineWidth: lineWidth)
+    }
+
+    func craftBg(_ fill: Color, radius: CGFloat) -> AnyView {
+        _flxBg(AnyView(self), fill: fill, radius: radius)
+    }
+
+    func craftCapsuleBg(_ fill: Color) -> AnyView {
+        _flxCapsuleBg(AnyView(self), fill: fill)
     }
 }
 

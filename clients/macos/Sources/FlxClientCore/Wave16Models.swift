@@ -30,15 +30,12 @@ public struct UserRuleConditionView: Decodable, Equatable, Sendable, Identifiabl
 
     public var id: String { "\(conditionType):\(value)" }
 
-    enum CodingKeys: String, CodingKey {
-        case conditionType = "type"
-        case value
-        case host
-        case port
-        case pathPrefix = "path_prefix"
-        case process
-        case targetHost = "target_host"
-        case includeChildren = "include_children"
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: FlxKey.self)
+        conditionType = try c.req("type"); value = try c.req("value")
+        host = try c.opt("host"); port = try c.opt("port")
+        pathPrefix = try c.opt("path_prefix"); process = try c.opt("process")
+        targetHost = try c.opt("target_host"); includeChildren = try c.opt("include_children")
     }
 
     public init(
@@ -104,13 +101,6 @@ public struct NodePolicyView: Decodable, Equatable, Sendable, Identifiable {
         allowOnly.count + directBypass.count
     }
 
-    enum CodingKeys: String, CodingKey {
-        case nodeName = "node_name"
-        case modeOverride = "mode_override"
-        case allowOnly = "allow_only"
-        case directBypass = "direct_bypass"
-    }
-
     public init(
         nodeName: String,
         modeOverride: NodeOverridePolicy = .followGlobal,
@@ -124,11 +114,11 @@ public struct NodePolicyView: Decodable, Equatable, Sendable, Identifiable {
     }
 
     public init(from decoder: Decoder) throws {
-        let c = try decoder.container(keyedBy: CodingKeys.self)
-        self.nodeName = try c.decode(String.self, forKey: .nodeName)
-        self.modeOverride = try c.decodeIfPresent(NodeOverridePolicy.self, forKey: .modeOverride) ?? .followGlobal
-        self.allowOnly = try c.decodeIfPresent([UserRuleConditionView].self, forKey: .allowOnly) ?? []
-        self.directBypass = try c.decodeIfPresent([UserRuleConditionView].self, forKey: .directBypass) ?? []
+        let c = try decoder.container(keyedBy: FlxKey.self)
+        self.nodeName = try c.req("node_name")
+        self.modeOverride = try c.opt("mode_override") ?? .followGlobal
+        self.allowOnly = try c.opt("allow_only") ?? []
+        self.directBypass = try c.opt("direct_bypass") ?? []
     }
 
     public func toInput() -> NodePolicyInput {

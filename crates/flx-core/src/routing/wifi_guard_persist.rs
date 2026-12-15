@@ -124,7 +124,7 @@ fn default_action_str() -> String {
 }
 
 fn is_valid_wifi_guard_bytes(raw: &[u8]) -> bool {
-    serde_json::from_slice::<UntrustedWifiGuardDiskFile>(raw).is_ok()
+    crate::parse_json_utf8::<UntrustedWifiGuardDiskFile>(raw).is_ok()
 }
 
 /// Atomically persist `WifiGuardPolicy` config (`0600` + `.bak`, excluding ephemeral runtime state).
@@ -187,7 +187,7 @@ pub fn load_wifi_guard_with_recovery(
 
 fn parse_and_sanitize_wifi_guard(path: &Path) -> Result<(WifiGuardPolicy, usize), ConfigError> {
     let raw = read_regular_file_nofollow(path)?;
-    let parsed: UntrustedWifiGuardDiskFile = serde_json::from_slice(&raw)?;
+    let parsed: UntrustedWifiGuardDiskFile = crate::parse_json_utf8(&raw)?;
     let mut sanitized = 0usize;
     let mut ssids = Vec::new();
     for raw_ssid in parsed.trusted_ssids {

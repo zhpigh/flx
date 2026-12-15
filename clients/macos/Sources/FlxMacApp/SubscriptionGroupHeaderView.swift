@@ -70,14 +70,12 @@ struct SubscriptionGroupHeader: View {
             HStack(spacing: 4) {
                 Button(action: onToggle) {
                     HStack(spacing: 5) {
-                        Image(systemName: isCollapsed ? "chevron.right" : "chevron.down")
-                            .font(.system(size: 9, weight: .semibold))
-                            .foregroundStyle(isHeaderHovered ? palette.textSecondary : palette.textTertiary)
+                        flxIcon(isCollapsed ? "chevron.right" : "chevron.down", 9, .semibold, isHeaderHovered ? palette.textSecondary : palette.textTertiary)
                             .frame(width: 10)
 
                         Text(title)
-                            .font(.system(size: 11.5, weight: containsActiveOutbound ? .semibold : .medium))
-                            .foregroundStyle(
+                            .font(flxFont(11.5, containsActiveOutbound ? .semibold : .medium))
+                            .foregroundColor(
                                 containsActiveOutbound || isHeaderHovered
                                     ? palette.textPrimary
                                     : palette.textSecondary
@@ -88,9 +86,7 @@ struct SubscriptionGroupHeader: View {
                             CraftStatusDot(color: palette.statusGreen.opacity(0.9), size: 5)
                         }
 
-                        Text("\(count)")
-                            .font(.system(size: 10.5, design: .monospaced))
-                            .foregroundStyle(palette.textTertiary)
+                        flxText("\(count)", 10.5, .regular, palette.textTertiary, .monospaced)
                             .ltrTechnicalField()
 
                         Spacer(minLength: 4)
@@ -102,15 +98,10 @@ struct SubscriptionGroupHeader: View {
                 Menu {
                     groupMenuItems
                 } label: {
-                    Image(systemName: "ellipsis")
-                        .font(.system(size: 11, weight: .medium))
-                        .foregroundStyle(isMenuHovered ? palette.textPrimary : palette.textSecondary)
+                    flxIcon("ellipsis", 11, .medium, isMenuHovered ? palette.textPrimary : palette.textSecondary)
                         .frame(width: 22, height: 20)
-                        .background(
-                            isMenuHovered ? palette.rowSelectedFill : .clear,
-                            in: RoundedRectangle(cornerRadius: 5, style: .continuous)
-                        )
-                        .contentShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
+                        .craftBg(isMenuHovered ? palette.rowSelectedFill : .clear, radius: 5)
+                        .contentShape(flxRR(5))
                 }
                 .menuStyle(.borderlessButton)
                 .menuIndicator(.hidden)
@@ -121,23 +112,16 @@ struct SubscriptionGroupHeader: View {
             }
 
             if let quota = quotaSummary {
-                Text(quota)
-                    .font(.system(size: 10, design: .monospaced))
-                    .foregroundStyle(palette.textTertiary)
+                flxText(quota, 10, .regular, palette.textTertiary, .monospaced)
                     .lineLimit(1)
                     .truncationMode(.tail)
                     .padding(.leading, 15)
                     .ltrTechnicalField()
             }
         }
-        .padding(.horizontal, 8)
-        .padding(.vertical, 6)
-        .background(headerFill, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: 8, style: .continuous)
-                .strokeBorder(headerBorderColor, lineWidth: isDropTargeted ? 1.0 : 0.5)
-        }
-        .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+        .padding(flxEdge(8, 6))
+        .craftBoxSurface(fill: headerFill, border: headerBorderColor, radius: 8, lineWidth: isDropTargeted ? 1.0 : 0.5)
+        .contentShape(flxRR(8))
         .animation(.easeOut(duration: 0.12), value: isHeaderHovered)
         .animation(.easeOut(duration: 0.12), value: isDropTargeted)
         .onHover { isHeaderHovered = $0 }

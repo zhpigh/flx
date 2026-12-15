@@ -2,6 +2,12 @@
 
 import Foundation
 
+#if FLX_LEAN_RELEASE
+public typealias FlxDecodeOnlyModel = Decodable
+#else
+public typealias FlxDecodeOnlyModel = Codable
+#endif
+
 /// Recursive JSON value matching `serde_json::Value` in `flx-daemon`.
 public enum JSONValue: Codable, Equatable, Sendable {
     case null
@@ -86,7 +92,7 @@ public enum JSONValue: Codable, Equatable, Sendable {
 }
 
 /// Machine-stable response status codes matching `flx_i18n::ResponseCode`.
-public enum ResponseCode: String, Codable, Equatable, Sendable {
+public enum ResponseCode: String, FlxDecodeOnlyModel, Equatable, Sendable {
     case ok = "OK"
     case approvalRequired = "APPROVAL_REQUIRED"
     case pinnedByAntiSelfLockout = "PINNED_BY_ANTI_SELF_LOCKOUT"
@@ -100,13 +106,13 @@ public enum ResponseCode: String, Codable, Equatable, Sendable {
 }
 
 /// Writing direction matching `flx_i18n::TextDirection`.
-public enum TextDirection: String, Codable, Equatable, Sendable {
+public enum TextDirection: String, FlxDecodeOnlyModel, Equatable, Sendable {
     case ltr
     case rtl
 }
 
 /// Routing mode matching `flx_core::RoutingMode`.
-public enum RoutingMode: String, Codable, CaseIterable, Equatable, Sendable, Identifiable {
+public enum RoutingMode: String, FlxDecodeOnlyModel, CaseIterable, Equatable, Sendable, Identifiable {
     case rule
     case global
     case direct
@@ -117,7 +123,7 @@ public enum RoutingMode: String, Codable, CaseIterable, Equatable, Sendable, Ide
 /// Three-mode native macOS appearance preference (`system | light | dark`).
 /// Legacy values (`midnight`, `warm-paper`, `high-contrast`) decode cleanly into `.dark` / `.light`.
 /// Persisted strictly as `system | light | dark`, never overwritten by runtime-derived OS appearance.
-public enum ThemePreference: String, Codable, CaseIterable, Equatable, Sendable, Identifiable {
+public enum ThemePreference: String, FlxDecodeOnlyModel, CaseIterable, Equatable, Sendable, Identifiable {
     case system = "system"
     case light = "light"
     case dark = "dark"
@@ -159,7 +165,7 @@ public enum ThemePreference: String, Codable, CaseIterable, Equatable, Sendable,
 
 /// Two concrete Apple-native solid themes (`light | dark`).
 /// Legacy solid theme wire values decode cleanly into `.light` or `.dark`.
-public enum SolidTheme: String, Codable, CaseIterable, Equatable, Sendable, Identifiable {
+public enum SolidTheme: String, FlxDecodeOnlyModel, CaseIterable, Equatable, Sendable, Identifiable {
     case light = "light"
     case dark = "dark"
 
@@ -189,7 +195,7 @@ public enum SolidTheme: String, Codable, CaseIterable, Equatable, Sendable, Iden
 }
 
 /// Runtime-derived OS color scheme (`light | dark`) used for resolving `.system` and native window chrome.
-public enum EffectiveAppearance: String, Codable, Equatable, Sendable {
+public enum EffectiveAppearance: String, FlxDecodeOnlyModel, Equatable, Sendable {
     case light
     case dark
 }
@@ -222,7 +228,7 @@ public struct RpcRequest: Codable, Equatable, Sendable {
 /// Dual-layer response envelope returned by `flx-daemon`.
 /// Machine-stable layer: `ok`, `code`, `stepId`, `retryable`, `facts`, `activeLocale`, `direction`, `messageKey`, `params`.
 /// Human presentation layer: `message`, `nextAction`, `diagnostic`.
-public struct ResponseEnvelope: Codable, Equatable, Sendable {
+public struct ResponseEnvelope: FlxDecodeOnlyModel, Equatable, Sendable {
     public let ok: Bool
     public let code: ResponseCode
     public let stepId: String?
@@ -236,19 +242,20 @@ public struct ResponseEnvelope: Codable, Equatable, Sendable {
     public let nextAction: String?
     public let diagnostic: String?
 
+    #if !FLX_LEAN_RELEASE
     enum CodingKeys: String, CodingKey {
-        case ok
-        case code
-        case stepId = "step_id"
-        case retryable
-        case facts
-        case activeLocale = "active_locale"
-        case direction
-        case messageKey = "message_key"
-        case params
-        case message
-        case nextAction = "next_action"
-        case diagnostic
+        case ok, code, stepId = "step_id", retryable, facts, activeLocale = "active_locale"
+        case direction, messageKey = "message_key", params, message, nextAction = "next_action", diagnostic
+    }
+    #endif
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: FlxKey.self)
+        ok = try c.req("ok"); code = try c.req("code"); stepId = try c.opt("step_id")
+        retryable = try c.req("retryable"); facts = try c.req("facts")
+        activeLocale = try c.req("active_locale"); direction = try c.req("direction")
+        messageKey = try c.req("message_key"); params = try c.req("params")
+        message = try c.req("message"); nextAction = try c.opt("next_action"); diagnostic = try c.opt("diagnostic")
     }
 
     public init(
@@ -281,14 +288,14 @@ public struct ResponseEnvelope: Codable, Equatable, Sendable {
 }
 
 /// JSON-RPC 2.0 response wrapper matching `flx_daemon::protocol::RpcResponse`.
-public struct RpcResponse: Codable, Equatable, Sendable {
+public struct RpcResponse: FlxDecodeOnlyModel, Equatable, Sendable {
     public let jsonrpc: String
     public let id: JSONValue
     public let result: ResponseEnvelope
 }
 
 /// Localized triplet returned inside diagnostic steps & advice.
-public struct LocalizedTriplet: Codable, Equatable, Sendable {
+public struct LocalizedTriplet: FlxDecodeOnlyModel, Equatable, Sendable {
     public let key: String
     public let params: [String: String]
     public let localized: String

@@ -163,7 +163,7 @@ pub(crate) fn load_sovereign_state_with_recovery(
 }
 
 fn parse_sovereign_bytes(raw: &[u8]) -> Result<(LoadedSovereignData, usize), ConfigError> {
-    let dto: UntrustedSovereignFile = serde_json::from_slice(raw)?;
+    let dto: UntrustedSovereignFile = flx_core::parse_json_utf8(raw)?;
     if dto.version != 1 {
         return Err(ConfigError::ParseError(format!(
             "unsupported sovereign mesh state version {}",

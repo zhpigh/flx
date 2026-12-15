@@ -29,10 +29,8 @@ struct ConnectGlobalControlCard: View {
             HStack(alignment: .center, spacing: 8) {
                 CraftStatusDot(color: dotColor, size: 7)
 
-                Text(globalConnectionHeadline)
-                    .font(.system(size: 20, weight: .semibold))
+                flxText(globalConnectionHeadline, 20, .semibold, palette.textPrimary)
                     .tracking(-0.35)
-                    .foregroundStyle(palette.textPrimary)
                     .lineLimit(1)
 
                 if viewModel.isModeOverriddenByNode {
@@ -69,9 +67,7 @@ struct ConnectGlobalControlCard: View {
                 }
             }
 
-            Rectangle()
-                .fill(palette.hairline)
-                .frame(height: 0.5)
+            flxDivider(palette.hairline)
 
             if useCompactTwoRowActions {
                 VStack(alignment: .leading, spacing: 8) {
@@ -96,25 +92,19 @@ struct ConnectGlobalControlCard: View {
 
     private func defaultExitSubtitle(activeNode: OutboundNode?) -> AnyView {
         AnyView(HStack(spacing: 6) {
-            Text(localeStore.ui("connect.default_egress", params: ["node": defaultExitDisplayName]))
-                .font(.system(size: 12, weight: .medium))
-                .foregroundStyle(palette.textSecondary)
+            flxText(localeStore.ui("connect.default_egress", params: ["node": defaultExitDisplayName]), 12, .medium, palette.textSecondary)
                 .lineLimit(1)
                 .truncationMode(.tail)
 
             if let activeNode, !activeNode.isBuiltin {
-                Text("·").foregroundStyle(palette.textTertiary)
-                Text(activeNode.protocolShortBadge)
-                    .font(.system(size: 11, weight: .medium, design: .monospaced))
-                    .foregroundStyle(palette.textTertiary)
+                Text("·").foregroundColor(palette.textTertiary)
+                flxText(activeNode.protocolShortBadge, 11, .medium, palette.textTertiary, .monospaced)
                     .lineLimit(1)
                     .fixedSize(horizontal: true, vertical: false)
                     .ltrTechnicalField()
-                Text("·").foregroundStyle(palette.textTertiary)
+                Text("·").foregroundColor(palette.textTertiary)
                 let lat = viewModel.latencyDisplay(for: activeNode)
-                Text(latencyText(for: lat, localeStore: localeStore))
-                    .font(.system(size: 11.5, design: .monospaced))
-                    .foregroundStyle(craftLatencyColor(for: lat, palette: palette))
+                flxText(latencyText(for: lat, localeStore: localeStore), 11.5, .regular, craftLatencyColor(for: lat, palette: palette), .monospaced)
                     .lineLimit(1)
                     .fixedSize(horizontal: true, vertical: false)
                     .ltrTechnicalField()
@@ -126,8 +116,8 @@ struct ConnectGlobalControlCard: View {
         AnyView(Text(
             "↑ \(TrafficFormatter.formatSpeed(viewModel.trafficStats.upBps))  ↓ \(TrafficFormatter.formatSpeed(viewModel.trafficStats.downBps))"
         )
-        .font(.system(size: 11.5, design: .monospaced))
-        .foregroundStyle(isConnected ? palette.textSecondary : palette.textTertiary)
+        .font(flxFont(11.5, .regular, .monospaced))
+        .foregroundColor(isConnected ? palette.textSecondary : palette.textTertiary)
         .lineLimit(1)
         .fixedSize(horizontal: true, vertical: false)
         .ltrTechnicalField()

@@ -21,7 +21,7 @@ pub(crate) use crate::handlers_rules_test::handle_rules_test;
 use crate::handlers_util::ok_connected;
 use crate::handlers_wave16::{
     handle_node_policies_replace, handle_node_policy_delete, handle_node_policy_set,
-    handle_rules_reorder, handle_rules_toggle, node_policy_views,
+    handle_rules_reorder, handle_rules_toggle, node_policy_views, rules_set_ok,
 };
 use crate::runtime::DaemonRuntime;
 
@@ -105,17 +105,16 @@ pub(crate) async fn handle_rules_set(
         Err(err) => return err_env(catalog, locale_pref, "rules.set", err),
     };
     if ctx.trust.is_untrusted() {
-        let err = rt
-            .cp
-            .reject_untrusted_action(
-                &actor,
-                "rules.set",
-                "rules.set",
-                "untrusted_external cannot mutate persistent routing rules",
-                &ctx,
-            )
-            .await;
-        return err_env(catalog, locale_pref, "rules.set", err);
+        return crate::handlers_util::reject_untrusted_env(
+            rt,
+            catalog,
+            locale_pref,
+            &actor,
+            ("rules.set", "rules.set"),
+            "untrusted_external cannot mutate persistent routing rules",
+            &ctx,
+        )
+        .await;
     }
     // P1-2: Strict Human-only guard matching sysproxy.apply (reject AI and non-string actor_kind).
     let explicit_non_human = p
@@ -135,11 +134,12 @@ pub(crate) async fn handle_rules_set(
     let dto: UntrustedRuleSetDto = match serde_json::from_value(p.clone()) {
         Ok(d) => d,
         Err(err) => {
-            return err_env(
+            return crate::handlers_util::invalid_arg_env(
                 catalog,
                 locale_pref,
                 "rules.set",
-                GuardrailError::invalid_argument("params", &err.to_string()),
+                "params",
+                &err.to_string(),
             );
         }
     };
@@ -166,11 +166,12 @@ pub(crate) async fn handle_rules_set(
     match inferred_action.as_str() {
         "upsert" | "add" | "update" => {
             let Some(cond_dto) = dto.condition else {
-                return err_env(
+                return crate::handlers_util::invalid_arg_env(
                     catalog,
                     locale_pref,
                     "rules.set",
-                    GuardrailError::invalid_argument("condition", "missing rule condition object"),
+                    "condition",
+                    "missing rule condition object",
                 );
             };
             let condition = match cond_dto.into_validated() {
@@ -178,11 +179,12 @@ pub(crate) async fn handle_rules_set(
                 Err(err) => return err_env(catalog, locale_pref, "rules.set", err),
             };
             let Some(outbound) = dto.outbound.as_deref() else {
-                return err_env(
+                return crate::handlers_util::invalid_arg_env(
                     catalog,
                     locale_pref,
                     "rules.set",
-                    GuardrailError::invalid_argument("outbound", "missing outbound target"),
+                    "outbound",
+                    "missing outbound target",
                 );
             };
             let enabled = dto.enabled.unwrap_or(true);
@@ -194,41 +196,28 @@ pub(crate) async fn handle_rules_set(
                 .await
             {
                 Ok((state_version, rule, persisted)) => {
-                    let rules: Vec<_> = rt
-                        .cp
-                        .list_user_rules()
-                        .await
-                        .into_iter()
-                        .map(|r| r.to_view())
-                        .collect();
-                    let node_policies = node_policy_views(rt).await;
-                    ok_connected(
+                    rules_set_ok(
+                        rt,
                         catalog,
                         locale_pref,
-                        "rules.set",
                         state_version,
-                        json!({
-                            "state_version": state_version,
-                            "action": "upsert",
-                            "rule_id": rule.id,
-                            "rule": rule.to_view(),
-                            "rules_count": rules.len(),
-                            "persisted": persisted,
-                            "rules": rules,
-                            "node_policies": node_policies,
-                        }),
+                        "upsert",
+                        persisted,
+                        vec![("rule_id", json!(rule.id)), ("rule", json!(rule.to_view()))],
                     )
+                    .await
                 }
                 Err(err) => err_env(catalog, locale_pref, "rules.set", err),
             }
         }
         "delete" | "remove" => {
             let Some(rule_id) = dto.id.as_deref() else {
-                return err_env(
+                return crate::handlers_util::invalid_arg_env(
                     catalog,
                     locale_pref,
                     "rules.set",
-                    GuardrailError::invalid_argument("id", "missing rule id for delete"),
+                    "id",
+                    "missing rule id for delete",
                 );
             };
             match rt
@@ -237,35 +226,22 @@ pub(crate) async fn handle_rules_set(
                 .await
             {
                 Ok((state_version, persisted)) => {
-                    let rules: Vec<_> = rt
-                        .cp
-                        .list_user_rules()
-                        .await
-                        .into_iter()
-                        .map(|r| r.to_view())
-                        .collect();
-                    let node_policies = node_policy_views(rt).await;
-                    ok_connected(
+                    rules_set_ok(
+                        rt,
                         catalog,
                         locale_pref,
-                        "rules.set",
                         state_version,
-                        json!({
-                            "state_version": state_version,
-                            "action": "delete",
-                            "rule_id": rule_id.trim(),
-                            "rules_count": rules.len(),
-                            "persisted": persisted,
-                            "rules": rules,
-                            "node_policies": node_policies,
-                        }),
+                        "delete",
+                        persisted,
+                        vec![("rule_id", json!(rule_id.trim()))],
                     )
+                    .await
                 }
                 Err(err) => err_env(catalog, locale_pref, "rules.set", err),
             }
         }
         "toggle" | "set_enabled" => {
-            handle_rules_toggle(
+            Box::pin(handle_rules_toggle(
                 rt,
                 catalog,
                 locale_pref,
@@ -274,11 +250,11 @@ pub(crate) async fn handle_rules_set(
                 dto.id.as_deref(),
                 dto.enabled,
                 reason,
-            )
+            ))
             .await
         }
         "reorder" | "set_order" => {
-            handle_rules_reorder(
+            Box::pin(handle_rules_reorder(
                 rt,
                 catalog,
                 locale_pref,
@@ -286,11 +262,11 @@ pub(crate) async fn handle_rules_set(
                 &ctx,
                 dto.order.as_deref(),
                 reason,
-            )
+            ))
             .await
         }
         "set_node_policy" | "node_policy" | "upsert_node_policy" => {
-            handle_node_policy_set(
+            Box::pin(handle_node_policy_set(
                 rt,
                 catalog,
                 locale_pref,
@@ -302,11 +278,11 @@ pub(crate) async fn handle_rules_set(
                 dto.allow_only,
                 dto.direct_bypass,
                 reason,
-            )
+            ))
             .await
         }
         "delete_node_policy" | "clear_node_policy" | "remove_node_policy" => {
-            handle_node_policy_delete(
+            Box::pin(handle_node_policy_delete(
                 rt,
                 catalog,
                 locale_pref,
@@ -314,11 +290,11 @@ pub(crate) async fn handle_rules_set(
                 &ctx,
                 dto.node_name.as_deref(),
                 reason,
-            )
+            ))
             .await
         }
         "set_node_policies" | "replace_node_policies" => {
-            handle_node_policies_replace(
+            Box::pin(handle_node_policies_replace(
                 rt,
                 catalog,
                 locale_pref,
@@ -326,7 +302,7 @@ pub(crate) async fn handle_rules_set(
                 &ctx,
                 dto.node_policies,
                 reason,
-            )
+            ))
             .await
         }
         other => err_env(

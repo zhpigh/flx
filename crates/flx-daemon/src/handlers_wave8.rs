@@ -50,12 +50,13 @@ pub(crate) async fn handle_liquid_route(
     locale_pref: &str,
     p: &Value,
 ) -> ResponseEnvelope {
-    let Some(target) = p.get("target").and_then(Value::as_str) else {
-        return err_env(
+    let Some(target) = crate::handlers_util::param_str(p, "target") else {
+        return crate::handlers_util::invalid_arg_env(
             catalog,
             locale_pref,
             "liquid.route",
-            GuardrailError::invalid_argument("target", "missing target string"),
+            "target",
+            "missing target string",
         );
     };
     if let Err(err) = extract_canonical_host(target) {
@@ -66,20 +67,22 @@ pub(crate) async fn handle_liquid_route(
         Some(Value::String(raw)) => match QosClass::parse(raw) {
             Some(q) => q,
             None => {
-                return err_env(
+                return crate::handlers_util::invalid_arg_env(
                     catalog,
                     locale_pref,
                     "liquid.route",
-                    GuardrailError::invalid_argument("qos_class", raw),
+                    "qos_class",
+                    raw,
                 );
             }
         },
         Some(_) => {
-            return err_env(
+            return crate::handlers_util::invalid_arg_env(
                 catalog,
                 locale_pref,
                 "liquid.route",
-                GuardrailError::invalid_argument("qos_class", "qos_class must be a string"),
+                "qos_class",
+                "qos_class must be a string",
             );
         }
     };
@@ -142,23 +145,19 @@ pub(crate) async fn handle_liquid_policy(
         Ok(c) => c,
         Err(err) => return err_env(catalog, locale_pref, "liquid.policy", err),
     };
-    let reason = p
-        .get("reason")
-        .and_then(Value::as_str)
-        .unwrap_or("liquid policy update");
+    let reason = crate::handlers_util::param_str(p, "reason").unwrap_or("liquid policy update");
 
     if ctx.trust.is_untrusted() {
-        let err = rt
-            .cp
-            .reject_untrusted_action(
-                &actor,
-                "liquid.policy",
-                reason,
-                "untrusted_external cannot mutate liquid mesh policy",
-                &ctx,
-            )
-            .await;
-        return err_env(catalog, locale_pref, "liquid.policy", err);
+        return crate::handlers_util::reject_untrusted_env(
+            rt,
+            catalog,
+            locale_pref,
+            &actor,
+            ("liquid.policy", reason),
+            "untrusted_external cannot mutate liquid mesh policy",
+            &ctx,
+        )
+        .await;
     }
 
     let share_egress = match parse_share_egress(p) {
@@ -182,40 +181,38 @@ pub(crate) async fn handle_liquid_policy(
         Some(v) => match v.as_u64() {
             Some(t) if (1..=MAX_POLICY_TTL_SECS).contains(&t) => Some(t),
             _ => {
-                return err_env(
+                return crate::handlers_util::invalid_arg_env(
                     catalog,
                     locale_pref,
                     "liquid.policy",
-                    GuardrailError::invalid_argument("ttl_secs", "ttl_secs must be 1..=86400"),
+                    "ttl_secs",
+                    "ttl_secs must be 1..=86400",
                 );
             }
         },
     };
     if share_egress.is_none() && pin_target.is_none() && clear_pin_target.is_none() {
-        return err_env(
+        return crate::handlers_util::invalid_arg_env(
             catalog,
             locale_pref,
             "liquid.policy",
-            GuardrailError::invalid_argument(
-                "policy",
-                "at least one of share_egress, pin_target, or clear_pin_target is required",
-            ),
+            "policy",
+            "at least one of share_egress, pin_target, or clear_pin_target is required",
         );
     }
 
     // P1-3(c) / Guardrail #3: Permanent egress-sharing sovereignty is strictly Human-only.
     if share_egress.is_some() && actor.is_ai() {
-        let err = rt
-            .cp
-            .reject_untrusted_action(
-                &actor,
-                "liquid.policy",
-                reason,
-                "AI actor cannot mutate permanent share_egress sovereignty policy",
-                &ctx,
-            )
-            .await;
-        return err_env(catalog, locale_pref, "liquid.policy", err);
+        return crate::handlers_util::reject_untrusted_env(
+            rt,
+            catalog,
+            locale_pref,
+            &actor,
+            ("liquid.policy", reason),
+            "AI actor cannot mutate permanent share_egress sovereignty policy",
+            &ctx,
+        )
+        .await;
     }
 
     let actor_is_human = !actor.is_ai();

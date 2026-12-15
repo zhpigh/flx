@@ -91,9 +91,7 @@ async fn run_sub_remove(
         }
     };
 
-    let reason = p
-        .get("reason")
-        .and_then(Value::as_str)
+    let reason = crate::handlers_util::param_str(p, "reason")
         .map(str::trim)
         .filter(|s| !s.is_empty())
         .unwrap_or("sub.remove");

@@ -130,23 +130,16 @@ struct MainControlWindow: View {
             HStack(spacing: 6) {
                 if !isRailCollapsed {
                     FlxBrandMark(size: 18)
-                    Text(localeStore.ui("app.title"))
-                        .font(.system(size: 13.5, weight: .semibold))
+                    flxText(localeStore.ui("app.title"), 13.5, .semibold, palette.textPrimary)
                         .tracking(-0.25)
-                        .foregroundStyle(palette.textPrimary)
                     Spacer(minLength: 0)
                 }
                 Button {
                     withAnimation(.easeInOut(duration: 0.16)) { isRailCollapsed.toggle() }
                 } label: {
-                    Image(systemName: "sidebar.left")
-                        .font(.system(size: 13, weight: .regular))
-                        .foregroundStyle(hoveredItem == "rail_toggle" ? palette.textPrimary : palette.textSecondary)
+                    flxIcon("sidebar.left", 13, .regular, hoveredItem == "rail_toggle" ? palette.textPrimary : palette.textSecondary)
                         .frame(width: 26, height: 26)
-                        .background(
-                            hoveredItem == "rail_toggle" ? palette.rowHoverFill : .clear,
-                            in: RoundedRectangle(cornerRadius: 6, style: .continuous)
-                        )
+                        .craftBg(hoveredItem == "rail_toggle" ? palette.rowHoverFill : .clear, radius: 6)
                 }
                 .buttonStyle(.plain)
                 .onHover { hovering in
@@ -205,15 +198,11 @@ struct MainControlWindow: View {
         let isHovered = hoveredItem == id
         return AnyView(Button(action: action) {
             HStack(spacing: 9) {
-                Image(systemName: symbol)
-                    .font(.system(size: 13.5, weight: isSelected ? .medium : .regular))
-                    .foregroundStyle(isSelected ? palette.textPrimary : palette.textSecondary)
+                flxIcon(symbol, 13.5, isSelected ? .medium : .regular, isSelected ? palette.textPrimary : palette.textSecondary)
                     .frame(width: 18, alignment: .center)
 
                 if !isRailCollapsed {
-                    Text(title)
-                        .font(.system(size: 13, weight: isSelected ? .semibold : .regular))
-                        .foregroundStyle(isSelected ? palette.textPrimary : palette.textSecondary)
+                    flxText(title, 13, isSelected ? .semibold : .regular, isSelected ? palette.textPrimary : palette.textSecondary)
                         .lineLimit(1)
 
                     Spacer(minLength: 4)
@@ -228,14 +217,14 @@ struct MainControlWindow: View {
             .frame(height: 32)
             .background {
                 if isSelected {
-                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    flxRR(8)
                         .fill(palette.rowSelectedFill)
                 } else if isHovered {
-                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    flxRR(8)
                         .fill(palette.rowHoverFill)
                 }
             }
-            .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+            .contentShape(flxRR(8))
         }
         .buttonStyle(.plain)
         .help(title)

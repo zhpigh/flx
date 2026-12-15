@@ -20,9 +20,7 @@ async fn require_connected_peer(
     method: &'static str,
     p: &Value,
 ) -> Result<TrustedPeerView, GuardrailError> {
-    let peer_id = p
-        .get("peer_id")
-        .and_then(Value::as_str)
+    let peer_id = crate::handlers_util::param_str(p, "peer_id")
         .map(str::trim)
         .filter(|s| !s.is_empty())
         .ok_or_else(|| GuardrailError::invalid_argument("peer_id", "missing paired peer_id"))?;
@@ -94,33 +92,31 @@ pub(crate) async fn handle_mesh_sub_sync_request(
         Err(err) => return err_env(catalog, locale_pref, "mesh.sub_sync_request", err),
     };
     if ctx.trust.is_untrusted() {
-        let err = rt
-            .cp
-            .reject_untrusted_action(
-                &actor,
-                "mesh.sub_sync_request",
-                "mesh.sub_sync_request",
-                "untrusted_external cannot request subscription sync",
-                &ctx,
-            )
-            .await;
-        return err_env(catalog, locale_pref, "mesh.sub_sync_request", err);
+        return crate::handlers_util::reject_untrusted_env(
+            rt,
+            catalog,
+            locale_pref,
+            &actor,
+            ("mesh.sub_sync_request", "mesh.sub_sync_request"),
+            "untrusted_external cannot request subscription sync",
+            &ctx,
+        )
+        .await;
     }
     let peer = match require_connected_peer(rt, "mesh.sub_sync_request", p).await {
         Ok(v) => v,
         Err(err) => return err_env(catalog, locale_pref, "mesh.sub_sync_request", err),
     };
-    let Some(group) = p
-        .get("group")
-        .and_then(Value::as_str)
+    let Some(group) = crate::handlers_util::param_str(p, "group")
         .map(str::trim)
         .filter(|s| !s.is_empty())
     else {
-        return err_env(
+        return crate::handlers_util::invalid_arg_env(
             catalog,
             locale_pref,
             "mesh.sub_sync_request",
-            GuardrailError::invalid_argument("group", "missing subscription group"),
+            "group",
+            "missing subscription group",
         );
     };
 
@@ -151,11 +147,12 @@ pub(crate) async fn handle_mesh_sub_sync_request(
             None
         };
         if let Err(e) = rt.wave18.persist_sub_share_if_configured(&store) {
-            return err_env(
+            return crate::handlers_util::invalid_arg_env(
                 catalog,
                 locale_pref,
                 "mesh.sub_sync_request",
-                GuardrailError::invalid_argument("persist", &e),
+                "persist",
+                &e,
             );
         }
         (req_view, auto_delivery)
@@ -202,29 +199,26 @@ pub(crate) async fn handle_mesh_sub_sync_respond(
         Ok(v) => v,
         Err(err) => return err_env(catalog, locale_pref, "mesh.sub_sync_respond", err),
     };
-    let Some(request_id) = p
-        .get("request_id")
-        .and_then(Value::as_str)
+    let Some(request_id) = crate::handlers_util::param_str(p, "request_id")
         .map(str::trim)
         .filter(|s| !s.is_empty())
     else {
-        return err_env(
+        return crate::handlers_util::invalid_arg_env(
             catalog,
             locale_pref,
             "mesh.sub_sync_respond",
-            GuardrailError::invalid_argument("request_id", "missing request_id"),
+            "request_id",
+            "missing request_id",
         );
     };
-    let Some(mode) = p
-        .get("mode")
-        .and_then(Value::as_str)
-        .and_then(SubShareMode::parse)
+    let Some(mode) = crate::handlers_util::param_str(p, "mode").and_then(SubShareMode::parse)
     else {
-        return err_env(
+        return crate::handlers_util::invalid_arg_env(
             catalog,
             locale_pref,
             "mesh.sub_sync_respond",
-            GuardrailError::invalid_argument("mode", "mode must be nodes_only, full, or reject"),
+            "mode",
+            "mode must be nodes_only, full, or reject",
         );
     };
 
@@ -245,11 +239,12 @@ pub(crate) async fn handle_mesh_sub_sync_respond(
             Err(err) => return err_env(catalog, locale_pref, "mesh.sub_sync_respond", err),
         };
         if let Err(e) = rt.wave18.persist_sub_share_if_configured(&store) {
-            return err_env(
+            return crate::handlers_util::invalid_arg_env(
                 catalog,
                 locale_pref,
                 "mesh.sub_sync_respond",
-                GuardrailError::invalid_argument("persist", &e),
+                "persist",
+                &e,
             );
         }
         res
@@ -297,19 +292,13 @@ pub(crate) async fn handle_mesh_sub_sync_revoke(
         Ok(v) => v,
         Err(err) => return err_env(catalog, locale_pref, "mesh.sub_sync_revoke", err),
     };
-    let grant_id = p
-        .get("grant_id")
-        .and_then(Value::as_str)
+    let grant_id = crate::handlers_util::param_str(p, "grant_id")
         .map(str::trim)
         .filter(|s| !s.is_empty());
-    let peer_id = p
-        .get("peer_id")
-        .and_then(Value::as_str)
+    let peer_id = crate::handlers_util::param_str(p, "peer_id")
         .map(str::trim)
         .filter(|s| !s.is_empty());
-    let group = p
-        .get("group")
-        .and_then(Value::as_str)
+    let group = crate::handlers_util::param_str(p, "group")
         .map(str::trim)
         .filter(|s| !s.is_empty());
 
@@ -320,11 +309,12 @@ pub(crate) async fn handle_mesh_sub_sync_revoke(
             Err(err) => return err_env(catalog, locale_pref, "mesh.sub_sync_revoke", err),
         };
         if let Err(e) = rt.wave18.persist_sub_share_if_configured(&store) {
-            return err_env(
+            return crate::handlers_util::invalid_arg_env(
                 catalog,
                 locale_pref,
                 "mesh.sub_sync_revoke",
-                GuardrailError::invalid_argument("persist", &e),
+                "persist",
+                &e,
             );
         }
         out

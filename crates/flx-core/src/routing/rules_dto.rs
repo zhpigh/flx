@@ -43,17 +43,33 @@ pub struct UntrustedConditionDto {
     pub target_host: Option<String>,
 }
 
+fn pick_single_alias(
+    field: &str,
+    candidates: [Option<String>; 3],
+) -> Result<Option<String>, GuardrailError> {
+    let mut chosen = None;
+    for item in candidates.into_iter().flatten() {
+        if chosen.is_some() {
+            return Err(GuardrailError::invalid_argument(
+                field,
+                "conflicting alias keys supplied simultaneously",
+            ));
+        }
+        chosen = Some(item);
+    }
+    Ok(chosen)
+}
+
 impl UntrustedConditionDto {
     /// Validate and canonicalize untrusted input into a safe `UserRuleCondition`.
-    /// Automatically strips full URL schemes/paths/queries for `domain_suffix` inputs, and strictly
-    /// validates `api_endpoint` and `process_and_target` against control chars/backslashes/ReDoS.
+    /// Automatically strips full URL schemes/paths/queries for `domain_suffix` inputs, strictly
+    /// rejects conflicting alias dual-keys (RSI #19), and validates `api_endpoint` and
+    /// `process_and_target` against control chars/backslashes/ReDoS.
     pub fn into_validated(self) -> Result<UserRuleCondition, GuardrailError> {
         let kind = self.kind.trim().to_ascii_lowercase().replace('-', "_");
         match kind.as_str() {
             "service_pack" | "service" => {
-                let raw = self
-                    .id
-                    .or(self.value)
+                let raw = pick_single_alias("condition.id", [self.id, self.value, None])?
                     .unwrap_or_default()
                     .trim()
                     .to_ascii_lowercase();
@@ -68,7 +84,11 @@ impl UntrustedConditionDto {
                 })
             }
             "app_process" | "app" | "process" => {
-                let raw = self.name_or_bundle.or(self.value).unwrap_or_default();
+                let raw = pick_single_alias(
+                    "condition.name_or_bundle",
+                    [self.name_or_bundle, self.value, None],
+                )?
+                .unwrap_or_default();
                 let clean = validate_process_name(&raw).map_err(|_| {
                     GuardrailError::invalid_argument(
                         "condition.name_or_bundle",
@@ -81,9 +101,7 @@ impl UntrustedConditionDto {
                 })
             }
             "domain_suffix" | "domain" => {
-                let raw = self
-                    .domain
-                    .or(self.value)
+                let raw = pick_single_alias("condition.domain", [self.domain, self.value, None])?
                     .unwrap_or_default()
                     .trim()
                     .to_string();
@@ -107,9 +125,7 @@ impl UntrustedConditionDto {
                 Ok(UserRuleCondition::DomainSuffix { domain: host })
             }
             "ip_cidr" | "cidr" | "ip" => {
-                let raw = self
-                    .cidr
-                    .or(self.value)
+                let raw = pick_single_alias("condition.cidr", [self.cidr, self.value, None])?
                     .unwrap_or_default()
                     .trim()
                     .to_string();
@@ -132,8 +148,13 @@ impl UntrustedConditionDto {
                 Ok(UserRuleCondition::IpCidr { cidr: normalized })
             }
             "api_endpoint" | "api" | "endpoint" => {
-                let raw_host = self.host.or(self.domain).or(self.value).unwrap_or_default();
-                let raw_path = self.path_prefix.or(self.path);
+                let raw_host =
+                    pick_single_alias("condition.host", [self.host, self.domain, self.value])?
+                        .unwrap_or_default();
+                let raw_path = pick_single_alias(
+                    "condition.path_prefix",
+                    [self.path_prefix, self.path, None],
+                )?;
                 let (host, port, path_prefix) =
                     validate_api_endpoint(&raw_host, self.port, raw_path.as_deref())?;
                 Ok(UserRuleCondition::ApiEndpoint {
@@ -143,12 +164,16 @@ impl UntrustedConditionDto {
                 })
             }
             "process_and_target" | "process_target" | "app_target" => {
-                let raw_proc = self.process.or(self.name_or_bundle).unwrap_or_default();
-                let raw_target = self
-                    .target_host
-                    .or(self.host)
-                    .or(self.domain)
-                    .unwrap_or_default();
+                let raw_proc = pick_single_alias(
+                    "condition.process",
+                    [self.process, self.name_or_bundle, None],
+                )?
+                .unwrap_or_default();
+                let raw_target = pick_single_alias(
+                    "condition.target_host",
+                    [self.target_host, self.host, self.domain],
+                )?
+                .unwrap_or_default();
                 let process = validate_process_name(&raw_proc)?;
                 let target_host = validate_target_host(&raw_target)?;
                 Ok(UserRuleCondition::ProcessAndTarget {

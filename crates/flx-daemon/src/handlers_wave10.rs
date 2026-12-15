@@ -26,12 +26,13 @@ pub(crate) async fn handle_nodes_remove(
     locale_pref: &str,
     p: &Value,
 ) -> ResponseEnvelope {
-    let Some(name) = p.get("name").and_then(Value::as_str) else {
-        return err_env(
+    let Some(name) = crate::handlers_util::param_str(p, "name") else {
+        return crate::handlers_util::invalid_arg_env(
             catalog,
             locale_pref,
             "nodes.remove",
-            GuardrailError::invalid_argument("name", "missing node name"),
+            "name",
+            "missing node name",
         );
     };
     let actor = parse_actor(p);
@@ -39,10 +40,7 @@ pub(crate) async fn handle_nodes_remove(
         Ok(c) => c,
         Err(err) => return err_env(catalog, locale_pref, "nodes.remove", err),
     };
-    let reason = p
-        .get("reason")
-        .and_then(Value::as_str)
-        .unwrap_or("nodes.remove");
+    let reason = crate::handlers_util::param_str(p, "reason").unwrap_or("nodes.remove");
 
     match rt
         .cp
@@ -89,14 +87,12 @@ pub(crate) async fn handle_nodes_test_latency(
             let mut set = HashSet::with_capacity(arr.len());
             for item in arr {
                 let Some(s) = item.as_str() else {
-                    return err_env(
+                    return crate::handlers_util::invalid_arg_env(
                         catalog,
                         locale_pref,
                         "nodes.test_latency",
-                        GuardrailError::invalid_argument(
-                            "names",
-                            "names[] entries must be strings",
-                        ),
+                        "names",
+                        "names[] entries must be strings",
                     );
                 };
                 set.insert(s.to_string());
@@ -104,11 +100,12 @@ pub(crate) async fn handle_nodes_test_latency(
             Some(set)
         }
         Some(_) => {
-            return err_env(
+            return crate::handlers_util::invalid_arg_env(
                 catalog,
                 locale_pref,
                 "nodes.test_latency",
-                GuardrailError::invalid_argument("names", "names must be an array of strings"),
+                "names",
+                "names must be an array of strings",
             );
         }
     };
@@ -219,23 +216,19 @@ pub(crate) async fn handle_sysproxy_apply(
         Err(err) => return err_env(catalog, locale_pref, "sysproxy.apply", err),
     };
     let actor = parse_actor(p);
-    let reason = p
-        .get("reason")
-        .and_then(Value::as_str)
-        .unwrap_or("sysproxy apply");
+    let reason = crate::handlers_util::param_str(p, "reason").unwrap_or("sysproxy apply");
 
     if ctx.trust.is_untrusted() {
-        let err = rt
-            .cp
-            .reject_untrusted_action(
-                &actor,
-                "sysproxy.apply",
-                reason,
-                "untrusted_external cannot toggle OS system proxy",
-                &ctx,
-            )
-            .await;
-        return err_env(catalog, locale_pref, "sysproxy.apply", err);
+        return crate::handlers_util::reject_untrusted_env(
+            rt,
+            catalog,
+            locale_pref,
+            &actor,
+            ("sysproxy.apply", reason),
+            "untrusted_external cannot toggle OS system proxy",
+            &ctx,
+        )
+        .await;
     }
 
     // Strict Human-only check: AI actors or non-"human" actor_kind MUST be rejected with UNAUTHORIZED.
@@ -255,27 +248,26 @@ pub(crate) async fn handle_sysproxy_apply(
     }
 
     let Some(enable) = p.get("enable").and_then(Value::as_bool) else {
-        return err_env(
+        return crate::handlers_util::invalid_arg_env(
             catalog,
             locale_pref,
             "sysproxy.apply",
-            GuardrailError::invalid_argument("enable", "missing boolean 'enable'"),
+            "enable",
+            "missing boolean 'enable'",
         );
     };
-    let service_name = p
-        .get("service_name")
-        .and_then(Value::as_str)
-        .map(String::from);
+    let service_name = crate::handlers_util::param_str(p, "service_name").map(String::from);
 
     let mixed_addr = rt.mixed.read().await.as_ref().map(|h| h.listen_addr);
     let outcome = match rt.apply_sysproxy(enable, mixed_addr, service_name) {
         Ok(o) => o,
         Err(err) => {
-            return err_env(
+            return crate::handlers_util::invalid_arg_env(
                 catalog,
                 locale_pref,
                 "sysproxy.apply",
-                GuardrailError::invalid_argument("sysproxy", &err.to_string()),
+                "sysproxy",
+                &err.to_string(),
             );
         }
     };

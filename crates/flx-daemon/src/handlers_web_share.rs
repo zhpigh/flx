@@ -35,17 +35,16 @@ pub(crate) async fn handle_transfer_web_share(
         Err(err) => return err_env(catalog, locale_pref, "transfer.web_share", err),
     };
     if ctx.trust.is_untrusted() {
-        let err = rt
-            .cp
-            .reject_untrusted_action(
-                &actor,
-                "transfer.web_share",
-                "transfer.web_share",
-                "untrusted_external cannot control Web Share",
-                &ctx,
-            )
-            .await;
-        return err_env(catalog, locale_pref, "transfer.web_share", err);
+        return crate::handlers_util::reject_untrusted_env(
+            rt,
+            catalog,
+            locale_pref,
+            &actor,
+            ("transfer.web_share", "transfer.web_share"),
+            "untrusted_external cannot control Web Share",
+            &ctx,
+        )
+        .await;
     }
     if !is_strict_human(&actor, p) {
         return err_env(
@@ -59,9 +58,7 @@ pub(crate) async fn handle_transfer_web_share(
         return err_env(catalog, locale_pref, "transfer.web_share", err);
     }
 
-    let action = p
-        .get("action")
-        .and_then(Value::as_str)
+    let action = crate::handlers_util::param_str(p, "action")
         .unwrap_or("start")
         .trim()
         .to_ascii_lowercase();
@@ -133,24 +130,23 @@ pub(crate) async fn handle_transfer_web_share(
             )
         }
         "start" => {
-            let mode_raw = p.get("mode").and_then(Value::as_str).unwrap_or("download");
+            let mode_raw = crate::handlers_util::param_str(p, "mode").unwrap_or("download");
             let Some(mode) = WebShareMode::parse(mode_raw) else {
-                return err_env(
+                return crate::handlers_util::invalid_arg_env(
                     catalog,
                     locale_pref,
                     "transfer.web_share",
-                    GuardrailError::invalid_argument("mode", "expected 'download' or 'upload'"),
+                    "mode",
+                    "expected 'download' or 'upload'",
                 );
             };
             let Some(sandbox) = rt.transfer.sandbox_root() else {
-                return err_env(
+                return crate::handlers_util::invalid_arg_env(
                     catalog,
                     locale_pref,
                     "transfer.web_share",
-                    GuardrailError::invalid_argument(
-                        "sandbox_root",
-                        "transfer sandbox not configured",
-                    ),
+                    "sandbox_root",
+                    "transfer sandbox not configured",
                 );
             };
             let rel_path = match resolve_share_rel_path(rt, p, mode, &sandbox).await {
@@ -202,11 +198,12 @@ pub(crate) async fn handle_transfer_web_share(
                 match WebShareHandle::start(sandbox, mode, rel_path, idle_secs, bind_lan).await {
                     Ok(v) => v,
                     Err(err) => {
-                        return err_env(
+                        return crate::handlers_util::invalid_arg_env(
                             catalog,
                             locale_pref,
                             "transfer.web_share",
-                            GuardrailError::invalid_argument(err.error_code(), &err.to_string()),
+                            err.error_code(),
+                            &err.to_string(),
                         );
                     }
                 };
@@ -265,11 +262,12 @@ pub(crate) async fn handle_transfer_web_share(
                 }
             }
         }
-        other => err_env(
+        other => crate::handlers_util::invalid_arg_env(
             catalog,
             locale_pref,
             "transfer.web_share",
-            GuardrailError::invalid_argument("action", &format!("unsupported action '{other}'")),
+            "action",
+            &format!("unsupported action '{other}'"),
         ),
     }
 }
@@ -291,9 +289,9 @@ async fn resolve_share_rel_path(
         }
         return Ok(None);
     }
-    let rel = if let Some(r) = p.get("rel_path").and_then(Value::as_str) {
+    let rel = if let Some(r) = crate::handlers_util::param_str(p, "rel_path") {
         r.to_string()
-    } else if let Some(tid) = p.get("transfer_id").and_then(Value::as_str) {
+    } else if let Some(tid) = crate::handlers_util::param_str(p, "transfer_id") {
         let sessions = rt.transfer.sessions.read().await;
         let tracked = sessions
             .get(tid)

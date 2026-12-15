@@ -263,11 +263,23 @@ function startTestServer() {
     };
   }
 
+  function localizedModeName(loc, mode) {
+    const names = {
+      'zh-Hans': { rule: '规则', global: '全局', direct: '直连' },
+      de: { rule: 'Regeln', global: 'Global', direct: 'Direkt' },
+      ar: { rule: '\u0642\u0648\u0627\u0639\u062f', global: '\u0634\u0627\u0645\u0644', direct: '\u0645\u0628\u0627\u0634\u0631' },
+      en: { rule: 'Rule', global: 'Global', direct: 'Direct' }
+    };
+    const table = names[loc] || names.en;
+    return table[mode] || mode;
+  }
+
   function statusMsg(loc) {
-    if (loc === 'zh-Hans') return `控制平面运行中，当前模式为 ${daemonState.mode}，主出站为 ${daemonState.selected_outbound}。`;
-    if (loc === 'de') return `Steuerebene aktiv im Modus ${daemonState.mode} \u00fcber ${daemonState.selected_outbound}.`;
-    if (loc === 'ar') return `\u0627\u0644\u062e\u062f\u0645\u0629 \u0646\u0634\u0637\u0629 \u0641\u064a \u0648\u0636\u0639 ${daemonState.mode} \u0639\u0628\u0631 ${daemonState.selected_outbound}.`;
-    return `Control plane is running in ${daemonState.mode} mode via ${daemonState.selected_outbound}.`;
+    const mName = localizedModeName(loc, daemonState.mode);
+    if (loc === 'zh-Hans') return `连接保护运行中，当前为${mName}模式，主出口为 ${daemonState.selected_outbound}。`;
+    if (loc === 'de') return `Schutz aktiv im Modus ${mName} \u00fcber ${daemonState.selected_outbound}.`;
+    if (loc === 'ar') return `\u0627\u0644\u062d\u0645\u0627\u064a\u0629 \u0646\u0634\u0637\u0629 \u0641\u064a \u0648\u0636\u0639 ${mName} \u0639\u0628\u0631 ${daemonState.selected_outbound}.`;
+    return `Protection active in ${mName} mode via ${daemonState.selected_outbound}.`;
   }
 
   function handleRpc(reqObj) {
@@ -416,7 +428,7 @@ function startTestServer() {
           { state_version: daemonState.state_version, report },
           'status.connected',
           { version: String(daemonState.state_version) },
-          loc === 'zh-Hans' ? '尚未收到双向实测回执，状态保持待验证。' : 'Awaiting real bidirectional echo; status remains PendingVerify.'
+          loc === 'zh-Hans' ? '尚未收到双向实测回执，状态保持待验证。' : 'Awaiting bidirectional echo; status remains pending verification.'
         );
       } else {
         const report = {
@@ -1710,13 +1722,13 @@ async function main() {
       scheme: document.documentElement.style.colorScheme,
       bg: getComputedStyle(document.body).backgroundColor
     })`);
-    if (sysDark.mode !== 'system' || sysDark.theme !== 'dark' || sysDark.scheme !== 'dark' || sysDark.bg !== 'rgb(18, 18, 18)') {
-      layoutFailures.push(`System-dark mismatch (expected pure neutral charcoal rgb(18, 18, 18)): ${JSON.stringify(sysDark)}`);
+    if (sysDark.mode !== 'system' || sysDark.theme !== 'dark' || sysDark.scheme !== 'dark' || sysDark.bg !== 'rgb(10, 10, 10)') {
+      layoutFailures.push(`System-dark mismatch (expected obsidian charcoal rgb(10, 10, 10)): ${JSON.stringify(sysDark)}`);
     }
 
     const expectedThemes = [
       { id: 'light', bg: 'rgb(255, 255, 255)', scheme: 'light' },
-      { id: 'dark', bg: 'rgb(18, 18, 18)', scheme: 'dark' },
+      { id: 'dark', bg: 'rgb(10, 10, 10)', scheme: 'dark' },
       { id: 'midnight', bg: 'rgb(11, 16, 27)', scheme: 'dark' },
       { id: 'warm-paper', bg: 'rgb(247, 244, 238)', scheme: 'light' },
       { id: 'high-contrast', bg: 'rgb(0, 0, 0)', scheme: 'dark' }
@@ -2140,7 +2152,7 @@ async function main() {
     await snap('03-router-1280-dark-en-diagnostics.png', 1280, 800, `${srv.baseUrl}/?lang=en&theme=dark&tab=route&token=${encTok}`, `(async () => { await window.__FLX_ROUTER_TEST_API__.runHeal('api.anthropic.com:443'); await window.__FLX_ROUTER_TEST_API__.runDiagnose('https://api.anthropic.com/v1/messages'); })()`);
     await snap('04-router-800-dark-ar-rtl-lang-popover.png', 800, 640, `${srv.baseUrl}/?lang=ar&theme=dark&tab=mesh&token=${encTok}`, `window.__FLX_ROUTER_TEST_API__.openLanguagePopover()`);
     await snap('05-router-800-dark-lan-push.png', 800, 640, `${srv.baseUrl}/?lang=zh-Hans&theme=dark&tab=lan&token=${encTok}`);
-    await snap('06-router-800-dark-mesh.png', 800, 640, `${srv.baseUrl}/?lang=zh-Hans&theme=dark&tab=mesh&token=${encTok}`, `(async () => { await window.__FLX_ROUTER_TEST_API__.runLiquidRoute('github.com', 'ControlTunnel'); await window.__FLX_ROUTER_TEST_API__.createPairCode('https://relay.flx.example', 180); })()`);
+    await snap('06-router-800-dark-mesh.png', 800, 640, `${srv.baseUrl}/?lang=zh-Hans&theme=dark&tab=mesh&token=${encTok}`, `(async () => { await window.__FLX_ROUTER_TEST_API__.runLiquidRoute('github.com', 'ControlTunnel'); await window.__FLX_ROUTER_TEST_API__.createPairCode(); })()`);
 
     const totalEvidenceBytes = shots.reduce((s, x) => s + x.bytes, 0);
     const g7 = {

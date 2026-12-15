@@ -39,9 +39,7 @@ struct NodeListSectionView: View {
             searchAndSortBar
             nodeGroupsScrollView
 
-            Rectangle()
-                .fill(palette.hairline)
-                .frame(height: 0.5)
+            flxDivider(palette.hairline)
 
             footerStatusBar
         }
@@ -50,15 +48,9 @@ struct NodeListSectionView: View {
 
     private var headerBar: AnyView {
         AnyView(HStack(spacing: 5) {
-            Text(localeStore.ui("nav.nodes"))
-                .font(.system(size: 12.5, weight: .medium))
-                .foregroundStyle(palette.textSecondary)
-            Text("·")
-                .font(.system(size: 12.5, weight: .medium))
-                .foregroundStyle(palette.textTertiary)
-            Text("\(viewModel.routableUserNodes.count)")
-                .font(.system(size: 12.5, weight: .semibold, design: .monospaced))
-                .foregroundStyle(viewModel.routableUserNodes.isEmpty ? palette.textTertiary : palette.statusGreen)
+            flxText(localeStore.ui("nav.nodes"), 12.5, .medium, palette.textSecondary)
+            flxText("·", 12.5, .medium, palette.textTertiary)
+            flxText("\(viewModel.routableUserNodes.count)", 12.5, .semibold, viewModel.routableUserNodes.isEmpty ? palette.textTertiary : palette.statusGreen, .monospaced)
             Spacer()
             headerIconButton(symbol: "arrow.clockwise", help: localeStore.ui("help.speed_test"), disabled: viewModel.routableUserNodes.isEmpty || viewModel.isTestingLatency, isHovered: $isRefreshHovered) {
                 Task { await viewModel.testLatency() }
@@ -74,12 +66,12 @@ struct NodeListSectionView: View {
     private var searchAndSortBar: AnyView {
         AnyView(HStack(spacing: 6) {
             HStack(spacing: 6) {
-                Image(systemName: "magnifyingglass").font(.system(size: 11.5)).foregroundStyle(palette.textTertiary)
+                Image(systemName: "magnifyingglass").font(flxFont(11.5)).foregroundColor(palette.textTertiary)
                 TextField(localeStore.ui("nodes.search_placeholder"), text: $viewModel.nodeSearchQuery)
-                    .textFieldStyle(.plain).font(.system(size: 12)).foregroundStyle(palette.textPrimary)
+                    .textFieldStyle(.plain).font(flxFont(12)).foregroundColor(palette.textPrimary)
                 if !viewModel.nodeSearchQuery.isEmpty {
                     Button { viewModel.nodeSearchQuery = "" } label: {
-                        Image(systemName: "xmark.circle.fill").font(.system(size: 11)).foregroundStyle(palette.textTertiary)
+                        Image(systemName: "xmark.circle.fill").font(flxFont(11)).foregroundColor(palette.textTertiary)
                     }
                     .buttonStyle(.plain)
                 }
@@ -102,9 +94,7 @@ struct NodeListSectionView: View {
                 }
             } label: {
                 let isLatencySort = sortMode == .fastestFirst
-                Image(systemName: "arrow.up.arrow.down")
-                    .font(.system(size: 11, weight: .medium))
-                    .foregroundStyle(isLatencySort ? palette.accent : (isSortHovered ? palette.textPrimary : palette.textSecondary))
+                flxIcon("arrow.up.arrow.down", 11, .medium, isLatencySort ? palette.accent : (isSortHovered ? palette.textPrimary : palette.textSecondary))
                     .frame(width: 28, height: 30)
                     .craftBoxSurface(
                         fill: isLatencySort
@@ -135,17 +125,12 @@ struct NodeListSectionView: View {
             let groups = displayedGroups
             if groups.isEmpty && !shouldShowAutoSelectRow {
                 VStack(spacing: 6) {
-                    Text(localeStore.ui("nodes.empty_title"))
-                        .font(.system(size: 12.5, weight: .medium))
-                        .foregroundStyle(palette.textSecondary)
-                    Text(localeStore.ui("nodes.empty_hint"))
-                        .font(.system(size: 11))
-                        .foregroundStyle(palette.textTertiary)
+                    flxText(localeStore.ui("nodes.empty_title"), 12.5, .medium, palette.textSecondary)
+                    flxText(localeStore.ui("nodes.empty_hint"), 11, .regular, palette.textTertiary)
                         .multilineTextAlignment(.center)
                 }
                 .frame(maxWidth: .infinity)
-                .padding(.horizontal, 16)
-                .padding(.vertical, 36)
+                .padding(flxEdge(16, 36))
             } else {
                 LazyVStack(spacing: 2) {
                     if shouldShowAutoSelectRow {
@@ -161,19 +146,14 @@ struct NodeListSectionView: View {
                             onSpeedTest: { Task { await viewModel.testLatency() } }
                         )
                         if !groups.isEmpty {
-                            Rectangle()
-                                .fill(palette.hairline)
-                                .frame(height: 0.5)
-                                .padding(.horizontal, 8)
-                                .padding(.vertical, 6)
+                            flxDivider(palette.hairline)
+                                .padding(flxEdge(8, 6))
                         }
                     }
 
                     ForEach(Array(groups.enumerated()), id: \.element.id) { index, section in
                         if index > 0 {
-                            Rectangle()
-                                .fill(palette.hairline)
-                                .frame(height: 0.5)
+                            flxDivider(palette.hairline)
                                 .padding(.horizontal, 8)
                                 .padding(.top, 9)
                                 .padding(.bottom, 5)
@@ -288,14 +268,12 @@ struct NodeListSectionView: View {
                     viewModel.isProtectedActive ? "status.connected" : "status.disconnected"
                 )
             )
-            .font(.system(size: 11.5))
-            .foregroundStyle(palette.textSecondary)
+            .font(flxFont(11.5))
+            .foregroundColor(palette.textSecondary)
 
             Spacer()
 
-            Text(localeStore.ui("mode.\((viewModel.status?.mode ?? .rule).rawValue)"))
-                .font(.system(size: 11.5))
-                .foregroundStyle(palette.textTertiary)
+            flxText(localeStore.ui("mode.\((viewModel.status?.mode ?? .rule).rawValue)"), 11.5, .regular, palette.textTertiary)
         }
         .padding(.horizontal, 14)
         .frame(height: 36))
@@ -354,14 +332,9 @@ struct NodeListSectionView: View {
         action: @escaping () -> Void
     ) -> some View {
         Button(action: action) {
-            Image(systemName: symbol)
-                .font(.system(size: symbolSize, weight: .medium))
-                .foregroundStyle(isHovered.wrappedValue ? palette.textPrimary : palette.textSecondary)
+            flxIcon(symbol, symbolSize, .medium, isHovered.wrappedValue ? palette.textPrimary : palette.textSecondary)
                 .frame(width: 24, height: 24)
-                .background(
-                    isHovered.wrappedValue ? palette.rowHoverFill : .clear,
-                    in: RoundedRectangle(cornerRadius: 6, style: .continuous)
-                )
+                .craftBg(isHovered.wrappedValue ? palette.rowHoverFill : .clear, radius: 6)
         }
         .buttonStyle(.plain)
         .disabled(disabled)

@@ -43,11 +43,8 @@ struct MenuBarPopoverView: View {
             }
 
             if viewModel.quickSwitchNodes.isEmpty {
-                Text(localeStore.ui("nodes.menubar_empty"))
-                    .font(.system(size: 12))
-                    .foregroundStyle(palette.textSecondary)
-                    .padding(.vertical, 8)
-                    .padding(.horizontal, 4)
+                flxText(localeStore.ui("nodes.menubar_empty"), 12, .regular, palette.textSecondary)
+                    .padding(flxEdge(4, 8))
             } else {
                 VStack(spacing: 2) {
                     ForEach(viewModel.quickSwitchNodes) { node in
@@ -66,26 +63,21 @@ struct MenuBarPopoverView: View {
             if viewModel.totalActiveAiGovernanceCount > 0 {
                 HStack(spacing: 6) {
                     CraftStatusDot(color: palette.statusAmber, size: 6)
-                    Text(localeStore.ui("ai.banner"))
-                        .font(.system(size: 11.5, weight: .medium))
-                        .foregroundStyle(palette.statusAmber)
+                    flxText(localeStore.ui("ai.banner"), 11.5, .medium, palette.statusAmber)
                         .lineLimit(1)
                     Spacer()
                     Button(localeStore.ui("ai.takeover")) {
                         Task { await viewModel.preemptAiLeases() }
                     }
                     .buttonStyle(.plain)
-                    .font(.system(size: 11.5, weight: .medium))
-                    .foregroundStyle(palette.accent)
+                    .font(flxFont(11.5, .medium))
+                    .foregroundColor(palette.accent)
                 }
-                .padding(.horizontal, 8)
-                .padding(.vertical, 6)
-                .background(palette.statusAmber.opacity(0.08), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                .padding(flxEdge(8, 6))
+                .craftBg(palette.statusAmber.opacity(0.08), radius: 8)
             }
 
-            Rectangle()
-                .fill(palette.hairline)
-                .frame(height: 0.5)
+            flxDivider(palette.hairline)
 
             HStack {
                 MenuBarFooterButton(
@@ -143,18 +135,16 @@ struct MenuBarPopoverView: View {
                 CraftStatusDot(color: dotColor, size: 6)
 
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(currentNodeTitle)
-                        .font(.system(size: 13.5, weight: .semibold))
+                    flxText(currentNodeTitle, 13.5, .semibold, palette.textPrimary)
                         .tracking(-0.2)
-                        .foregroundStyle(palette.textPrimary)
                         .lineLimit(1)
 
                     HStack(spacing: 8) {
                         Text("↑ \(TrafficFormatter.formatSpeed(viewModel.trafficStats.upBps))")
                         Text("↓ \(TrafficFormatter.formatSpeed(viewModel.trafficStats.downBps))")
                     }
-                    .font(.system(size: 10.5, design: .monospaced))
-                    .foregroundStyle(palette.textSecondary)
+                    .font(flxFont(10.5, .regular, .monospaced))
+                    .foregroundColor(palette.textSecondary)
                     .ltrTechnicalField()
                 }
 
@@ -184,8 +174,7 @@ struct MenuBarPopoverView: View {
                 .frame(height: 24)
             }
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 10)
+        .padding(flxEdge(12, 10))
         .craftElevatedCard(palette: palette, cornerRadius: 12))
     }
 
@@ -213,21 +202,15 @@ private struct MenuBarNodeRow: View {
                 SignalStrengthBars(display: latencyDisplay, palette: palette, compact: true)
                     .frame(width: 12)
 
-                Text(node.name)
-                    .font(.system(size: 12.5, weight: isSelected ? .semibold : .regular))
-                    .foregroundStyle(palette.textPrimary)
+                flxText(node.name, 12.5, isSelected ? .semibold : .regular, palette.textPrimary)
                     .lineLimit(1)
 
                 Spacer(minLength: 6)
 
-                Text(latencyText(for: latencyDisplay, localeStore: localeStore))
-                    .font(.system(size: 11.5, design: .monospaced))
-                    .foregroundStyle(craftLatencyColor(for: latencyDisplay, palette: palette))
+                flxText(latencyText(for: latencyDisplay, localeStore: localeStore), 11.5, .regular, craftLatencyColor(for: latencyDisplay, palette: palette), .monospaced)
                     .ltrTechnicalField()
 
-                Image(systemName: "checkmark")
-                    .font(.system(size: 10, weight: .semibold))
-                    .foregroundStyle(palette.accent)
+                flxIcon("checkmark", 10, .semibold, palette.accent)
                     .opacity(isSelected ? 1.0 : 0.0)
                     .frame(width: 12)
             }
@@ -235,14 +218,14 @@ private struct MenuBarNodeRow: View {
             .frame(height: 32)
             .background {
                 if isSelected {
-                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    flxRR(8)
                         .fill(palette.rowSelectedFill)
                 } else if isHovered {
-                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    flxRR(8)
                         .fill(palette.rowHoverFill)
                 }
             }
-            .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+            .contentShape(flxRR(8))
         }
         .buttonStyle(.plain)
         .onHover { isHovered = $0 }
@@ -261,18 +244,15 @@ private struct MenuBarFooterButton: View {
     var body: some View {
         Button(action: action) {
             Text(title)
-                .font(.system(size: 12, weight: emphasized ? .medium : .regular))
-                .foregroundStyle(
+                .font(flxFont(12, emphasized ? .medium : .regular))
+                .foregroundColor(
                     emphasized
                         ? palette.textPrimary
                         : (isHovered ? palette.textPrimary : palette.textSecondary)
                 )
                 .padding(.horizontal, 6)
                 .frame(height: 24)
-                .background(
-                    isHovered && !disabled ? palette.rowHoverFill : .clear,
-                    in: RoundedRectangle(cornerRadius: 6, style: .continuous)
-                )
+                .craftBg(isHovered && !disabled ? palette.rowHoverFill : .clear, radius: 6)
                 .opacity(disabled ? 0.45 : 1.0)
         }
         .buttonStyle(.plain)

@@ -3,7 +3,7 @@
 import Foundation
 
 /// Metadata for one entry in `locales/manifest.json` (200 global languages).
-public struct GlobalLocaleEntry: Codable, Equatable, Sendable, Identifiable {
+public struct GlobalLocaleEntry: FlxDecodeOnlyModel, Equatable, Sendable, Identifiable {
     public let code: String
     public let endonym: String
     public let englishName: String
@@ -14,29 +14,41 @@ public struct GlobalLocaleEntry: Codable, Equatable, Sendable, Identifiable {
 
     public var id: String { code }
 
+    #if !FLX_LEAN_RELEASE
     enum CodingKeys: String, CodingKey {
-        case code
-        case endonym
-        case englishName = "english_name"
-        case dir
-        case fallback
-        case tier
-        case packFile = "pack_file"
+        case code, endonym, englishName = "english_name", dir, fallback, tier, packFile = "pack_file"
+    }
+    #endif
+}
+
+extension GlobalLocaleEntry {
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: FlxKey.self)
+        code = try c.req("code"); endonym = try c.req("endonym"); englishName = try c.req("english_name")
+        dir = try c.req("dir"); fallback = try c.req("fallback"); tier = try c.req("tier")
+        packFile = try c.opt("pack_file")
     }
 }
 
 /// Root schema of `locales/manifest.json`.
-public struct LocaleManifest: Codable, Equatable, Sendable {
+public struct LocaleManifest: FlxDecodeOnlyModel, Equatable, Sendable {
     public let schemaVersion: Int
     public let defaultLocale: String
     public let sourcePack: String
     public let locales: [GlobalLocaleEntry]
 
+    #if !FLX_LEAN_RELEASE
     enum CodingKeys: String, CodingKey {
-        case schemaVersion = "schema_version"
-        case defaultLocale = "default_locale"
-        case sourcePack = "source_pack"
-        case locales
+        case schemaVersion = "schema_version", defaultLocale = "default_locale", sourcePack = "source_pack", locales
+    }
+    #endif
+}
+
+extension LocaleManifest {
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: FlxKey.self)
+        schemaVersion = try c.req("schema_version"); defaultLocale = try c.req("default_locale")
+        sourcePack = try c.req("source_pack"); locales = try c.req("locales")
     }
 }
 
@@ -247,7 +259,7 @@ public final class GlobalLocaleStore: ObservableObject {
         }
         let archiveURL = dir.appendingPathComponent("locales.lzma")
         if let compressed = try? Data(contentsOf: archiveURL),
-           let raw = try? (compressed as NSData).decompressed(using: .lzma) as Data,
+           let raw = BoundedLzma.decompress(compressed, maxOutputBytes: 2 * 1024 * 1024),
            let root = try? JSONDecoder().decode(PackedLocalesArchive.self, from: raw) {
             packedManifest = root.manifest
             var tables: [String: [String: String]] = [:]
@@ -296,10 +308,12 @@ public final class GlobalLocaleStore: ObservableObject {
            hasLocaleData(in: resURL, fm: fm) {
             return resURL
         }
-        let anchors: [URL] = [
-            URL(fileURLWithPath: fm.currentDirectoryPath, isDirectory: true),
-            URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+        var anchors: [URL] = [
+            URL(fileURLWithPath: fm.currentDirectoryPath, isDirectory: true)
         ]
+        #if DEBUG
+        anchors.append(URL(fileURLWithPath: #filePath).deletingLastPathComponent())
+        #endif
         for anchor in anchors {
             var cursor = anchor
             for _ in 0..<8 {

@@ -39,13 +39,13 @@ struct ConnectInspectorTabsView: View {
                         VStack(spacing: 0) {
                             HStack(spacing: 4) {
                                 Image(systemName: tabSymbol(for: tab))
-                                    .font(.system(size: 11.5, weight: isSelected ? .medium : .regular))
+                                    .font(flxFont(11.5, isSelected ? .medium : .regular))
                                 Text(localeStore.ui(tabTitleKey(for: tab)))
-                                    .font(.system(size: 12, weight: isSelected ? .medium : .regular))
+                                    .font(flxFont(12, isSelected ? .medium : .regular))
                                     .lineLimit(1)
                                     .fixedSize(horizontal: true, vertical: false)
                             }
-                            .foregroundStyle(isSelected ? palette.textPrimary : palette.textSecondary)
+                            .foregroundColor(isSelected ? palette.textPrimary : palette.textSecondary)
                             .frame(height: 38)
 
                             Rectangle()
@@ -63,18 +63,14 @@ struct ConnectInspectorTabsView: View {
                     Button {
                         Task { await viewModel.fetchConnections() }
                     } label: {
-                        Image(systemName: "arrow.clockwise")
-                            .font(.system(size: 11.5))
-                            .foregroundStyle(palette.textSecondary)
+                        flxIcon("arrow.clockwise", 11.5, .regular, palette.textSecondary)
                     }
                     .buttonStyle(.plain)
                 }
             }
             .padding(.horizontal, 14)
 
-            Rectangle()
-                .fill(palette.hairline)
-                .frame(height: 0.5)
+            flxDivider(palette.hairline)
 
             Group {
                 switch activeTab {
@@ -121,25 +117,19 @@ struct ConnectInspectorTabsView: View {
                         color: viewModel.isRuleFeedbackError ? palette.statusRed : palette.statusGreen,
                         size: 5.5
                     )
-                    Text(feedback)
-                        .font(.system(size: 11.5, weight: .medium))
-                        .foregroundStyle(viewModel.isRuleFeedbackError ? palette.statusRed : palette.textPrimary)
+                    flxText(feedback, 11.5, .medium, viewModel.isRuleFeedbackError ? palette.statusRed : palette.textPrimary)
                         .lineLimit(1)
                     Spacer()
                 }
                 .padding(.horizontal, 10)
                 .frame(height: 26)
-                .background(palette.inputFill, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+                .craftBg(palette.inputFill, radius: 7)
             }
 
             if viewModel.recentConnections.isEmpty {
                 HStack(spacing: 8) {
-                    Image(systemName: "arrow.left.arrow.right")
-                        .font(.system(size: 12))
-                        .foregroundStyle(palette.textTertiary)
-                    Text(localeStore.ui("connect.connections_empty"))
-                        .font(.system(size: 12.5))
-                        .foregroundStyle(palette.textSecondary)
+                    flxIcon("arrow.left.arrow.right", 12, .regular, palette.textTertiary)
+                    flxText(localeStore.ui("connect.connections_empty"), 12.5, .regular, palette.textSecondary)
                     Spacer()
                 }
                 .padding(.vertical, 12)
@@ -147,9 +137,7 @@ struct ConnectInspectorTabsView: View {
                 VStack(spacing: 0) {
                     ForEach(Array(viewModel.recentConnections.prefix(6).enumerated()), id: \.element.id) { idx, conn in
                         if idx > 0 {
-                            Rectangle()
-                                .fill(palette.hairline)
-                                .frame(height: 0.5)
+                            flxDivider(palette.hairline)
                         }
                         LiveConnectionRow(
                             conn: conn,
@@ -176,19 +164,13 @@ struct ConnectInspectorTabsView: View {
         AnyView(VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 12) {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(localeStore.ui("recover.title"))
-                        .font(.system(size: 13, weight: .medium))
-                        .foregroundStyle(palette.textPrimary)
+                    flxText(localeStore.ui("recover.title"), 13, .medium, palette.textPrimary)
 
                     if let statusMsg = viewModel.networkRecoverStatusMessage, !statusMsg.isEmpty {
-                        Text(statusMsg)
-                            .font(.system(size: 12))
-                            .foregroundStyle(viewModel.isNetworkRecoverError ? palette.statusRed : palette.statusGreen)
+                        flxText(statusMsg, 12, .regular, viewModel.isNetworkRecoverError ? palette.statusRed : palette.statusGreen)
                             .lineLimit(1)
                     } else {
-                        Text(localeStore.ui("recover.hint"))
-                            .font(.system(size: 12))
-                            .foregroundStyle(palette.textSecondary)
+                        flxText(localeStore.ui("recover.hint"), 12, .regular, palette.textSecondary)
                             .lineLimit(1)
                     }
                 }
@@ -205,15 +187,11 @@ struct ConnectInspectorTabsView: View {
                 }
             }
 
-            Rectangle()
-                .fill(palette.hairline)
-                .frame(height: 0.5)
+            flxDivider(palette.hairline)
 
             HStack(spacing: 12) {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(localeStore.ui("settings.heal_btn"))
-                        .font(.system(size: 13, weight: .medium))
-                        .foregroundStyle(palette.textPrimary)
+                    flxText(localeStore.ui("settings.heal_btn"), 13, .medium, palette.textPrimary)
 
                     if let report = viewModel.lastHealReport {
                         Text(
@@ -221,12 +199,10 @@ struct ConnectInspectorTabsView: View {
                                 ? localeStore.ui("settings.heal_ok", params: ["ms": "\(report.verifiedRttMs ?? 0)"])
                                 : localeStore.ui("settings.heal_fail")
                         )
-                        .font(.system(size: 12))
-                        .foregroundStyle(report.state.isVerifiedHealthy ? palette.statusGreen : palette.statusAmber)
+                        .font(flxFont(12))
+                        .foregroundColor(report.state.isVerifiedHealthy ? palette.statusGreen : palette.statusAmber)
                     } else {
-                        Text(localeStore.ui("connect.rules_pin"))
-                            .font(.system(size: 12))
-                            .foregroundStyle(palette.textSecondary)
+                        flxText(localeStore.ui("connect.rules_pin"), 12, .regular, palette.textSecondary)
                             .lineLimit(1)
                     }
                 }
@@ -290,17 +266,13 @@ struct LiveConnectionRow: View {
             )
 
             VStack(alignment: .leading, spacing: 2) {
-                Text(conn.target)
-                    .font(.system(size: 12.5, weight: .medium))
-                    .foregroundStyle(palette.textPrimary)
+                flxText(conn.target, 12.5, .medium, palette.textPrimary)
                     .lineLimit(1)
                     .truncationMode(.tail)
                     .help(conn.target)
                     .ltrTechnicalField()
 
-                Text("\(localizedOutbound) · \(conn.protocolName.uppercased())")
-                    .font(.system(size: 11))
-                    .foregroundStyle(palette.textSecondary)
+                flxText("\(localizedOutbound) · \(conn.protocolName.uppercased())", 11, .regular, palette.textSecondary)
                     .lineLimit(1)
                     .truncationMode(.tail)
             }
@@ -313,8 +285,8 @@ struct LiveConnectionRow: View {
                     ? "↓ \(TrafficFormatter.formatBytes(conn.downBytes))"
                     : "↑ \(TrafficFormatter.formatBytes(conn.upBytes)) ↓ \(TrafficFormatter.formatBytes(conn.downBytes))"
             )
-            .font(.system(size: 11, design: .monospaced))
-            .foregroundStyle(palette.textSecondary)
+            .font(flxFont(11, .regular, .monospaced))
+            .foregroundColor(palette.textSecondary)
             .lineLimit(1)
             .fixedSize(horizontal: true, vertical: false)
             .ltrTechnicalField()
@@ -329,35 +301,20 @@ struct LiveConnectionRow: View {
                 quickRuleOption("rules.target.reject", outbound: "reject")
             } label: {
                 if isCompactLayout && !isHovered {
-                    Image(systemName: "line.3.horizontal.decrease.circle")
-                        .font(.system(size: 11.5, weight: .medium))
-                        .foregroundStyle(palette.textSecondary)
+                    flxIcon("line.3.horizontal.decrease.circle", 11.5, .medium, palette.textSecondary)
                 } else {
-                    Text(localeStore.ui("connections.set_rule"))
-                        .font(.system(size: 11, weight: .medium))
-                        .foregroundStyle(isHovered ? palette.textPrimary : palette.textSecondary)
+                    flxText(localeStore.ui("connections.set_rule"), 11, .medium, isHovered ? palette.textPrimary : palette.textSecondary)
                 }
             }
             .menuStyle(.borderlessButton)
             .fixedSize()
             .padding(.horizontal, isCompactLayout && !isHovered ? 6 : 8)
             .frame(height: 22)
-            .background(
-                isHovered ? palette.rowSelectedFill : palette.badgeFill,
-                in: RoundedRectangle(cornerRadius: 6, style: .continuous)
-            )
-            .overlay {
-                RoundedRectangle(cornerRadius: 6, style: .continuous)
-                    .strokeBorder(palette.badgeBorder, lineWidth: 0.5)
-            }
+            .craftBoxSurface(fill: isHovered ? palette.rowSelectedFill : palette.badgeFill, border: palette.badgeBorder, radius: 6, lineWidth: 0.5)
             .help(localeStore.ui("connections.set_rule"))
         }
-        .padding(.vertical, 8)
-        .padding(.horizontal, 4)
-        .background(
-            isHovered ? palette.rowHoverFill : .clear,
-            in: RoundedRectangle(cornerRadius: 6, style: .continuous)
-        )
+        .padding(flxEdge(4, 8))
+        .craftBg(isHovered ? palette.rowHoverFill : .clear, radius: 6)
         .onHover(perform: onHoverChanged)
     }
 

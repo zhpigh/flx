@@ -5,7 +5,7 @@
 //! - Explicit `ttl_secs > 0` remains 100% backward-compatible for timed one-time pairing URIs.
 //! - Enforces strict L-013 / L-014 domain separation: plaintext tokens are NEVER logged to audit.
 
-use flx_core::{GuardrailError, contains_forbidden_host_char};
+use flx_core::contains_forbidden_host_char;
 use flx_i18n::{LocaleCatalog, MessageKey, ResponseEnvelope, params};
 use flx_mesh::{ParsedPermanentCode, create_pairing_uri, parse_pairing_uri, parse_permanent_code};
 use serde_json::{Value, json};
@@ -30,22 +30,18 @@ pub(crate) async fn handle_pair_create(
         Ok(c) => c,
         Err(err) => return err_env(catalog, locale_pref, "pair.create", err),
     };
-    let reason = p
-        .get("reason")
-        .and_then(Value::as_str)
-        .unwrap_or("pair create");
+    let reason = crate::handlers_util::param_str(p, "reason").unwrap_or("pair create");
     if ctx.trust.is_untrusted() {
-        let err = rt
-            .cp
-            .reject_untrusted_action(
-                &actor,
-                "pair.create",
-                reason,
-                "untrusted_external cannot mint pairing URIs",
-                &ctx,
-            )
-            .await;
-        return err_env(catalog, locale_pref, "pair.create", err);
+        return crate::handlers_util::reject_untrusted_env(
+            rt,
+            catalog,
+            locale_pref,
+            &actor,
+            ("pair.create", reason),
+            "untrusted_external cannot mint pairing URIs",
+            &ctx,
+        )
+        .await;
     }
 
     let explicit_relay = p
@@ -56,14 +52,12 @@ pub(crate) async fn handle_pair_create(
     if let Some(raw) = explicit_relay
         && contains_forbidden_host_char(raw)
     {
-        return err_env(
+        return crate::handlers_util::invalid_arg_env(
             catalog,
             locale_pref,
             "pair.create",
-            GuardrailError::invalid_argument(
-                "relay_url",
-                "relay_url contains forbidden control or whitespace characters",
-            ),
+            "relay_url",
+            "relay_url contains forbidden control or whitespace characters",
         );
     }
 
@@ -73,11 +67,12 @@ pub(crate) async fn handle_pair_create(
             Some(0) => None,
             Some(t) => Some(t),
             None => {
-                return err_env(
+                return crate::handlers_util::invalid_arg_env(
                     catalog,
                     locale_pref,
                     "pair.create",
-                    GuardrailError::invalid_argument("ttl_secs", "ttl_secs must be an integer"),
+                    "ttl_secs",
+                    "ttl_secs must be an integer",
                 );
             }
         },
@@ -139,14 +134,12 @@ pub(crate) async fn handle_pair_create(
         None => {
             let mesh = rt.mesh.read().await;
             let Some(auto_url) = mesh.relay_pool.select_pairing_relay_url() else {
-                return err_env(
+                return crate::handlers_util::invalid_arg_env(
                     catalog,
                     locale_pref,
                     "pair.create",
-                    GuardrailError::invalid_argument(
-                        "relay_url",
-                        "no relay available in RelayPool",
-                    ),
+                    "relay_url",
+                    "no relay available in RelayPool",
                 );
             };
             (auto_url, true)
@@ -157,11 +150,12 @@ pub(crate) async fn handle_pair_create(
         let c = match create_pairing_uri(&relay_url, mesh.identity(), ttl_secs, now_unix_secs()) {
             Ok(c) => c,
             Err(err) => {
-                return err_env(
+                return crate::handlers_util::invalid_arg_env(
                     catalog,
                     locale_pref,
                     "pair.create",
-                    GuardrailError::invalid_argument("pair.create", &err.to_string()),
+                    "pair.create",
+                    &err.to_string(),
                 );
             }
         };
@@ -223,11 +217,12 @@ pub(crate) async fn handle_pair_inspect(
         .or_else(|| p.get("qr_payload"))
         .and_then(Value::as_str)
     else {
-        return err_env(
+        return crate::handlers_util::invalid_arg_env(
             catalog,
             locale_pref,
             "pair.inspect",
-            GuardrailError::invalid_argument("uri", "missing pairing uri or short code"),
+            "uri",
+            "missing pairing uri or short code",
         );
     };
 
@@ -315,11 +310,12 @@ pub(crate) async fn handle_pair_inspect(
             MessageKey::StatusConnected,
             params(&[("version", &st.state_version.to_string())]),
         ),
-        Err(err) => err_env(
+        Err(err) => crate::handlers_util::invalid_arg_env(
             catalog,
             locale_pref,
             "pair.inspect",
-            GuardrailError::invalid_argument("uri", &err.to_string()),
+            "uri",
+            &err.to_string(),
         ),
     }
 }

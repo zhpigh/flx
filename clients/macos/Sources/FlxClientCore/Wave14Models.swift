@@ -3,7 +3,7 @@
 import Foundation
 
 /// Per-node routing override policy persisted locally without altering global mode defaults.
-public enum NodeOverridePolicy: String, CaseIterable, Identifiable, Codable, Sendable {
+public enum NodeOverridePolicy: String, CaseIterable, Identifiable, FlxDecodeOnlyModel, Sendable {
     case followGlobal = "follow_global"
     case forceGlobal = "force_global"
     case ruleOnly = "rule_only"
@@ -85,7 +85,7 @@ public final class NodeOverrideStore {
 
 /// Wire view of a persisted subscription returned by `sub.list` / `sub.refresh`
 /// matching `flx_core::SubscriptionMetaView` (zero URL token exposure).
-public struct SubscriptionMetaView: Codable, Equatable, Sendable, Identifiable {
+public struct SubscriptionMetaView: FlxDecodeOnlyModel, Equatable, Sendable, Identifiable {
     public let group: String
     public let urlHost: String
     public let nodeCount: Int
@@ -98,16 +98,20 @@ public struct SubscriptionMetaView: Codable, Equatable, Sendable, Identifiable {
 
     public var id: String { group }
 
+    #if !FLX_LEAN_RELEASE
     enum CodingKeys: String, CodingKey {
-        case group
-        case urlHost = "url_host"
-        case nodeCount = "node_count"
-        case uploadBytes = "upload_bytes"
-        case downloadBytes = "download_bytes"
-        case totalBytes = "total_bytes"
-        case expireUnixSecs = "expire_unix_secs"
-        case lastUpdatedUnixSecs = "last_updated_unix_secs"
-        case autoRefreshSecs = "auto_refresh_secs"
+        case group, urlHost = "url_host", nodeCount = "node_count", uploadBytes = "upload_bytes"
+        case downloadBytes = "download_bytes", totalBytes = "total_bytes", expireUnixSecs = "expire_unix_secs"
+        case lastUpdatedUnixSecs = "last_updated_unix_secs", autoRefreshSecs = "auto_refresh_secs"
+    }
+    #endif
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: FlxKey.self)
+        group = try c.req("group"); urlHost = try c.req("url_host"); nodeCount = try c.req("node_count")
+        uploadBytes = try c.opt("upload_bytes"); downloadBytes = try c.opt("download_bytes")
+        totalBytes = try c.opt("total_bytes"); expireUnixSecs = try c.opt("expire_unix_secs")
+        lastUpdatedUnixSecs = try c.req("last_updated_unix_secs"); autoRefreshSecs = try c.req("auto_refresh_secs")
     }
 
     public init(
@@ -173,15 +177,12 @@ public struct SubRemoveResult: Decodable, Equatable, Sendable {
     public let switchedOutbound: Bool
     public let stateVersion: UInt64
 
-    enum CodingKeys: String, CodingKey {
-        case group
-        case removeNodes = "remove_nodes"
-        case removedSubscription = "removed_subscription"
-        case removedNodesCount = "removed_nodes_count"
-        case remainingNodesCount = "remaining_nodes_count"
-        case selectedOutbound = "selected_outbound"
-        case switchedOutbound = "switched_outbound"
-        case stateVersion = "state_version"
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: FlxKey.self)
+        group = try c.req("group"); removeNodes = try c.req("remove_nodes")
+        removedSubscription = try c.req("removed_subscription"); removedNodesCount = try c.req("removed_nodes_count")
+        remainingNodesCount = try c.req("remaining_nodes_count"); selectedOutbound = try c.req("selected_outbound")
+        switchedOutbound = try c.req("switched_outbound"); stateVersion = try c.req("state_version")
     }
 }
 
@@ -223,10 +224,10 @@ public struct SubListResult: Decodable, Equatable, Sendable {
     public let count: Int
     public let subscriptions: [SubscriptionMetaView]
 
-    enum CodingKeys: String, CodingKey {
-        case stateVersion = "state_version"
-        case count
-        case subscriptions
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: FlxKey.self)
+        stateVersion = try c.req("state_version"); count = try c.req("count")
+        subscriptions = try c.req("subscriptions")
     }
 }
 
@@ -241,15 +242,12 @@ public struct SubRefreshResult: Decodable, Equatable, Sendable {
     public let subscription: SubscriptionMetaView?
     public let stateVersion: UInt64
 
-    enum CodingKeys: String, CodingKey {
-        case group
-        case importedCount = "imported_count"
-        case removedCount = "removed_count"
-        case skippedCount = "skipped_count"
-        case totalNodes = "total_nodes"
-        case warnings
-        case subscription
-        case stateVersion = "state_version"
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: FlxKey.self)
+        group = try c.req("group"); importedCount = try c.req("imported_count")
+        removedCount = try c.req("removed_count"); skippedCount = try c.req("skipped_count")
+        totalNodes = try c.req("total_nodes"); warnings = try c.req("warnings")
+        subscription = try c.opt("subscription"); stateVersion = try c.req("state_version")
     }
 }
 

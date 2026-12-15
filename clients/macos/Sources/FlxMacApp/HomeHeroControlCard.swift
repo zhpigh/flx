@@ -31,10 +31,8 @@ struct HomeHeroControlCard: View {
             HStack(alignment: .center, spacing: 8) {
                 CraftStatusDot(color: dotColor, size: 7.5)
 
-                Text(globalConnectionHeadline)
-                    .font(.system(size: 21, weight: .semibold))
+                flxText(globalConnectionHeadline, 21, .semibold, palette.textPrimary)
                     .tracking(-0.35)
-                    .foregroundStyle(palette.textPrimary)
                     .lineLimit(1)
 
                 if viewModel.isModeOverriddenByNode {
@@ -73,23 +71,17 @@ struct HomeHeroControlCard: View {
                 }
             }
 
-            Rectangle()
-                .fill(palette.hairline)
-                .frame(height: 0.5)
+            flxDivider(palette.hairline)
 
             VStack(alignment: .leading, spacing: 8) {
                 HStack(alignment: .firstTextBaseline, spacing: 10) {
-                    Text(TrafficFormatter.formatSpeed(viewModel.trafficStats.downBps))
-                        .font(.system(size: 19, weight: .semibold, design: .monospaced))
+                    flxText(TrafficFormatter.formatSpeed(viewModel.trafficStats.downBps), 19, .semibold, isConnected ? palette.textPrimary : palette.textTertiary, .monospaced)
                         .tracking(-0.35)
-                        .foregroundStyle(isConnected ? palette.textPrimary : palette.textTertiary)
                         .lineLimit(1)
                         .fixedSize(horizontal: true, vertical: false)
                         .ltrTechnicalField()
 
-                    Text("↑ \(TrafficFormatter.formatSpeed(viewModel.trafficStats.upBps))")
-                        .font(.system(size: 11.5, weight: .medium, design: .monospaced))
-                        .foregroundStyle(isConnected ? palette.statusGreen : palette.textTertiary)
+                    flxText("↑ \(TrafficFormatter.formatSpeed(viewModel.trafficStats.upBps))", 11.5, .medium, isConnected ? palette.statusGreen : palette.textTertiary, .monospaced)
                         .lineLimit(1)
                         .fixedSize(horizontal: true, vertical: false)
                         .ltrTechnicalField()
@@ -99,8 +91,8 @@ struct HomeHeroControlCard: View {
                     Text(
                         "↑ \(TrafficFormatter.formatBytes(viewModel.trafficStats.totalUpBytes)) · ↓ \(TrafficFormatter.formatBytes(viewModel.trafficStats.totalDownBytes))"
                     )
-                    .font(.system(size: 11, design: .monospaced))
-                    .foregroundStyle(palette.textTertiary)
+                    .font(flxFont(11, .regular, .monospaced))
+                    .foregroundColor(palette.textTertiary)
                     .lineLimit(1)
                     .ltrTechnicalField()
                 }
@@ -137,53 +129,34 @@ struct HomeHeroControlCard: View {
         } label: {
             HStack(spacing: 6) {
                 if viewModel.userNodes.isEmpty {
-                    Image(systemName: "plus.circle")
-                        .font(.system(size: 11.5, weight: .medium))
-                        .foregroundStyle(palette.accent)
-                    Text(localeStore.ui("nodes.empty_cta"))
-                        .font(.system(size: 12, weight: .medium))
-                        .foregroundStyle(palette.textPrimary)
+                    flxIcon("plus.circle", 11.5, .medium, palette.accent)
+                    flxText(localeStore.ui("nodes.empty_cta"), 12, .medium, palette.textPrimary)
                         .lineLimit(1)
                 } else {
-                    Text(localeStore.ui("connect.default_egress", params: ["node": defaultExitDisplayName]))
-                        .font(.system(size: 12, weight: .medium))
-                        .foregroundStyle(palette.textPrimary)
+                    flxText(localeStore.ui("connect.default_egress", params: ["node": defaultExitDisplayName]), 12, .medium, palette.textPrimary)
                         .lineLimit(1)
                         .truncationMode(.tail)
 
                     if let activeNode, !activeNode.isBuiltin {
-                        Text("·").foregroundStyle(palette.textTertiary)
-                        Text(activeNode.protocolShortBadge)
-                            .font(.system(size: 10.5, weight: .medium, design: .monospaced))
-                            .foregroundStyle(palette.textSecondary)
+                        Text("·").foregroundColor(palette.textTertiary)
+                        flxText(activeNode.protocolShortBadge, 10.5, .medium, palette.textSecondary, .monospaced)
                             .lineLimit(1)
                             .fixedSize(horizontal: true, vertical: false)
                             .ltrTechnicalField()
-                        Text("·").foregroundStyle(palette.textTertiary)
+                        Text("·").foregroundColor(palette.textTertiary)
                         let lat = viewModel.latencyDisplay(for: activeNode)
-                        Text(latencyText(for: lat, localeStore: localeStore))
-                            .font(.system(size: 11.5, design: .monospaced))
-                            .foregroundStyle(craftLatencyColor(for: lat, palette: palette))
+                        flxText(latencyText(for: lat, localeStore: localeStore), 11.5, .regular, craftLatencyColor(for: lat, palette: palette), .monospaced)
                             .lineLimit(1)
                             .fixedSize(horizontal: true, vertical: false)
                             .ltrTechnicalField()
                     }
 
-                    Image(systemName: "chevron.right")
-                        .font(.system(size: 9.5, weight: .semibold))
-                        .foregroundStyle(palette.textTertiary)
+                    flxIcon("chevron.right", 9.5, .semibold, palette.textTertiary)
                 }
             }
             .padding(.horizontal, 10)
             .frame(height: 28)
-            .background(
-                isExitHovered ? palette.rowHoverFill : palette.inputFill,
-                in: RoundedRectangle(cornerRadius: 7, style: .continuous)
-            )
-            .overlay {
-                RoundedRectangle(cornerRadius: 7, style: .continuous)
-                    .strokeBorder(palette.hairline, lineWidth: 0.5)
-            }
+            .craftBoxSurface(fill: isExitHovered ? palette.rowHoverFill : palette.inputFill, border: palette.hairline, radius: 7, lineWidth: 0.5)
         }
         .buttonStyle(.plain)
         .help(localeStore.ui("home.switch_node_help"))

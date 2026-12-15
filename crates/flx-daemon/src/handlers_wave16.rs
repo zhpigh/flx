@@ -5,16 +5,16 @@
 use std::collections::BTreeMap;
 
 use flx_core::{
-    Actor, GuardrailError, NodePolicyView, PlaneContext, UntrustedConditionDto,
-    UntrustedNodePolicyDto,
+    Actor, NodePolicyView, PlaneContext, UntrustedConditionDto, UntrustedNodePolicyDto,
 };
 use flx_i18n::{LocaleCatalog, ResponseEnvelope};
-use serde_json::json;
+use serde_json::{Map, Value, json};
 
 use crate::handlers::err_env;
 use crate::handlers_util::ok_connected;
 use crate::runtime::DaemonRuntime;
 
+#[inline(never)]
 pub(crate) async fn node_policy_views(rt: &DaemonRuntime) -> BTreeMap<String, NodePolicyView> {
     rt.cp
         .list_node_policies()
@@ -27,7 +27,55 @@ pub(crate) async fn node_policy_views(rt: &DaemonRuntime) -> BTreeMap<String, No
         .collect()
 }
 
+#[inline(never)]
+pub(crate) async fn rules_set_ok(
+    rt: &DaemonRuntime,
+    catalog: &LocaleCatalog,
+    locale_pref: &str,
+    state_version: u64,
+    action: &str,
+    persisted: bool,
+    extra: Vec<(&'static str, Value)>,
+) -> ResponseEnvelope {
+    let rules: Vec<_> = rt
+        .cp
+        .list_user_rules()
+        .await
+        .into_iter()
+        .map(|r| r.to_view())
+        .collect();
+    let node_policies = node_policy_views(rt).await;
+    let mut map = Map::new();
+    map.insert("state_version".to_string(), json!(state_version));
+    map.insert("action".to_string(), json!(action));
+    map.insert("rules_count".to_string(), json!(rules.len()));
+    map.insert("persisted".to_string(), json!(persisted));
+    map.insert("rules".to_string(), json!(rules));
+    map.insert("node_policies".to_string(), json!(node_policies));
+    for (k, v) in extra {
+        map.insert(k.to_string(), v);
+    }
+    ok_connected(
+        catalog,
+        locale_pref,
+        "rules.set",
+        state_version,
+        Value::Object(map),
+    )
+}
+
+#[inline(never)]
+fn rules_invalid(
+    catalog: &LocaleCatalog,
+    locale_pref: &str,
+    field: &str,
+    msg: &str,
+) -> ResponseEnvelope {
+    crate::handlers_util::invalid_arg_env(catalog, locale_pref, "rules.set", field, msg)
+}
+
 #[allow(clippy::too_many_arguments)]
+#[inline(never)]
 pub(crate) async fn handle_rules_toggle(
     rt: &DaemonRuntime,
     catalog: &LocaleCatalog,
@@ -39,19 +87,14 @@ pub(crate) async fn handle_rules_toggle(
     reason: &str,
 ) -> ResponseEnvelope {
     let Some(rule_id) = id else {
-        return err_env(
-            catalog,
-            locale_pref,
-            "rules.set",
-            GuardrailError::invalid_argument("id", "missing rule id for toggle"),
-        );
+        return rules_invalid(catalog, locale_pref, "id", "missing rule id for toggle");
     };
     let Some(enabled) = enabled else {
-        return err_env(
+        return rules_invalid(
             catalog,
             locale_pref,
-            "rules.set",
-            GuardrailError::invalid_argument("enabled", "missing boolean enabled flag for toggle"),
+            "enabled",
+            "missing boolean enabled flag for toggle",
         );
     };
     match rt
@@ -60,36 +103,23 @@ pub(crate) async fn handle_rules_toggle(
         .await
     {
         Ok((state_version, rule, persisted)) => {
-            let rules: Vec<_> = rt
-                .cp
-                .list_user_rules()
-                .await
-                .into_iter()
-                .map(|r| r.to_view())
-                .collect();
-            let node_policies = node_policy_views(rt).await;
-            ok_connected(
+            rules_set_ok(
+                rt,
                 catalog,
                 locale_pref,
-                "rules.set",
                 state_version,
-                json!({
-                    "state_version": state_version,
-                    "action": "toggle",
-                    "rule_id": rule.id,
-                    "rule": rule.to_view(),
-                    "rules_count": rules.len(),
-                    "persisted": persisted,
-                    "rules": rules,
-                    "node_policies": node_policies,
-                }),
+                "toggle",
+                persisted,
+                vec![("rule_id", json!(rule.id)), ("rule", json!(rule.to_view()))],
             )
+            .await
         }
         Err(err) => err_env(catalog, locale_pref, "rules.set", err),
     }
 }
 
 #[allow(clippy::too_many_arguments)]
+#[inline(never)]
 pub(crate) async fn handle_rules_reorder(
     rt: &DaemonRuntime,
     catalog: &LocaleCatalog,
@@ -100,11 +130,11 @@ pub(crate) async fn handle_rules_reorder(
     reason: &str,
 ) -> ResponseEnvelope {
     let Some(order) = order else {
-        return err_env(
+        return rules_invalid(
             catalog,
             locale_pref,
-            "rules.set",
-            GuardrailError::invalid_argument("order", "missing rule id order array for reorder"),
+            "order",
+            "missing rule id order array for reorder",
         );
     };
     match rt
@@ -113,30 +143,24 @@ pub(crate) async fn handle_rules_reorder(
         .await
     {
         Ok((state_version, ordered_rules, persisted)) => {
-            let rules: Vec<_> = ordered_rules.into_iter().map(|r| r.to_view()).collect();
-            let applied_order: Vec<&str> = rules.iter().map(|r| r.id.as_str()).collect();
-            let node_policies = node_policy_views(rt).await;
-            ok_connected(
+            let applied_order: Vec<String> = ordered_rules.into_iter().map(|r| r.id).collect();
+            rules_set_ok(
+                rt,
                 catalog,
                 locale_pref,
-                "rules.set",
                 state_version,
-                json!({
-                    "state_version": state_version,
-                    "action": "reorder",
-                    "order": applied_order,
-                    "rules_count": rules.len(),
-                    "persisted": persisted,
-                    "rules": rules,
-                    "node_policies": node_policies,
-                }),
+                "reorder",
+                persisted,
+                vec![("order", json!(applied_order))],
             )
+            .await
         }
         Err(err) => err_env(catalog, locale_pref, "rules.set", err),
     }
 }
 
 #[allow(clippy::too_many_arguments)]
+#[inline(never)]
 pub(crate) async fn handle_node_policy_set(
     rt: &DaemonRuntime,
     catalog: &LocaleCatalog,
@@ -151,11 +175,11 @@ pub(crate) async fn handle_node_policy_set(
     reason: &str,
 ) -> ResponseEnvelope {
     let Some(node_name) = node_name else {
-        return err_env(
+        return rules_invalid(
             catalog,
             locale_pref,
-            "rules.set",
-            GuardrailError::invalid_argument("node_name", "missing node_name for set_node_policy"),
+            "node_name",
+            "missing node_name for set_node_policy",
         );
     };
     let policy_dto = nested_policy.unwrap_or_else(|| UntrustedNodePolicyDto {
@@ -173,36 +197,27 @@ pub(crate) async fn handle_node_policy_set(
         .await
     {
         Ok((state_version, valid_name, saved_policy, persisted)) => {
-            let rules: Vec<_> = rt
-                .cp
-                .list_user_rules()
-                .await
-                .into_iter()
-                .map(|r| r.to_view())
-                .collect();
-            let node_policies = node_policy_views(rt).await;
-            ok_connected(
+            let view = saved_policy.to_view(&valid_name);
+            rules_set_ok(
+                rt,
                 catalog,
                 locale_pref,
-                "rules.set",
                 state_version,
-                json!({
-                    "state_version": state_version,
-                    "action": "set_node_policy",
-                    "node_name": valid_name,
-                    "node_policy": saved_policy.to_view(&valid_name),
-                    "rules_count": rules.len(),
-                    "persisted": persisted,
-                    "rules": rules,
-                    "node_policies": node_policies,
-                }),
+                "set_node_policy",
+                persisted,
+                vec![
+                    ("node_name", json!(valid_name)),
+                    ("node_policy", json!(view)),
+                ],
             )
+            .await
         }
         Err(err) => err_env(catalog, locale_pref, "rules.set", err),
     }
 }
 
 #[allow(clippy::too_many_arguments)]
+#[inline(never)]
 pub(crate) async fn handle_node_policy_delete(
     rt: &DaemonRuntime,
     catalog: &LocaleCatalog,
@@ -213,14 +228,11 @@ pub(crate) async fn handle_node_policy_delete(
     reason: &str,
 ) -> ResponseEnvelope {
     let Some(node_name) = node_name else {
-        return err_env(
+        return rules_invalid(
             catalog,
             locale_pref,
-            "rules.set",
-            GuardrailError::invalid_argument(
-                "node_name",
-                "missing node_name for delete_node_policy",
-            ),
+            "node_name",
+            "missing node_name for delete_node_policy",
         );
     };
     match rt
@@ -229,36 +241,26 @@ pub(crate) async fn handle_node_policy_delete(
         .await
     {
         Ok((state_version, valid_name, removed, persisted)) => {
-            let rules: Vec<_> = rt
-                .cp
-                .list_user_rules()
-                .await
-                .into_iter()
-                .map(|r| r.to_view())
-                .collect();
-            let node_policies = node_policy_views(rt).await;
-            ok_connected(
+            rules_set_ok(
+                rt,
                 catalog,
                 locale_pref,
-                "rules.set",
                 state_version,
-                json!({
-                    "state_version": state_version,
-                    "action": "delete_node_policy",
-                    "node_name": valid_name,
-                    "removed": removed,
-                    "rules_count": rules.len(),
-                    "persisted": persisted,
-                    "rules": rules,
-                    "node_policies": node_policies,
-                }),
+                "delete_node_policy",
+                persisted,
+                vec![
+                    ("node_name", json!(valid_name)),
+                    ("removed", json!(removed)),
+                ],
             )
+            .await
         }
         Err(err) => err_env(catalog, locale_pref, "rules.set", err),
     }
 }
 
 #[allow(clippy::too_many_arguments)]
+#[inline(never)]
 pub(crate) async fn handle_node_policies_replace(
     rt: &DaemonRuntime,
     catalog: &LocaleCatalog,
@@ -269,14 +271,11 @@ pub(crate) async fn handle_node_policies_replace(
     reason: &str,
 ) -> ResponseEnvelope {
     let Some(raw_map) = raw_map else {
-        return err_env(
+        return rules_invalid(
             catalog,
             locale_pref,
-            "rules.set",
-            GuardrailError::invalid_argument(
-                "node_policies",
-                "missing node_policies map for set_node_policies",
-            ),
+            "node_policies",
+            "missing node_policies map for set_node_policies",
         );
     };
     let mut validated = BTreeMap::new();
@@ -293,28 +292,16 @@ pub(crate) async fn handle_node_policies_replace(
         .await
     {
         Ok((state_version, _saved, persisted)) => {
-            let rules: Vec<_> = rt
-                .cp
-                .list_user_rules()
-                .await
-                .into_iter()
-                .map(|r| r.to_view())
-                .collect();
-            let node_policies = node_policy_views(rt).await;
-            ok_connected(
+            rules_set_ok(
+                rt,
                 catalog,
                 locale_pref,
-                "rules.set",
                 state_version,
-                json!({
-                    "state_version": state_version,
-                    "action": "set_node_policies",
-                    "rules_count": rules.len(),
-                    "persisted": persisted,
-                    "rules": rules,
-                    "node_policies": node_policies,
-                }),
+                "set_node_policies",
+                persisted,
+                Vec::new(),
             )
+            .await
         }
         Err(err) => err_env(catalog, locale_pref, "rules.set", err),
     }

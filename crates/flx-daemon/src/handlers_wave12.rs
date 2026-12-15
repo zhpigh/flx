@@ -36,25 +36,22 @@ pub(crate) async fn handle_network_recover(
         Ok(c) => c,
         Err(err) => return err_env(catalog, locale_pref, "network.recover", err),
     };
-    let reason = p
-        .get("reason")
-        .and_then(Value::as_str)
+    let reason = crate::handlers_util::param_str(p, "reason")
         .map(str::trim)
         .filter(|s| !s.is_empty())
         .unwrap_or("network_changed");
 
     if ctx.trust.is_untrusted() {
-        let err = rt
-            .cp
-            .reject_untrusted_action(
-                &actor,
-                "network.recover",
-                reason,
-                "untrusted_external cannot trigger network pool/DNS recovery",
-                &ctx,
-            )
-            .await;
-        return err_env(catalog, locale_pref, "network.recover", err);
+        return crate::handlers_util::reject_untrusted_env(
+            rt,
+            catalog,
+            locale_pref,
+            &actor,
+            ("network.recover", reason),
+            "untrusted_external cannot trigger network pool/DNS recovery",
+            &ctx,
+        )
+        .await;
     }
 
     let cleared_sessions = {

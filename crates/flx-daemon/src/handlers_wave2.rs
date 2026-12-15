@@ -178,10 +178,7 @@ pub(crate) async fn handle_killswitch_set(
     };
     let armed = p.get("armed").and_then(Value::as_bool);
     let healthy = p.get("tunnel_healthy").and_then(Value::as_bool);
-    let reason = p
-        .get("reason")
-        .and_then(Value::as_str)
-        .unwrap_or("killswitch update");
+    let reason = crate::handlers_util::param_str(p, "reason").unwrap_or("killswitch update");
 
     match rt
         .cp
@@ -229,30 +226,24 @@ pub(crate) async fn handle_scene_evaluate(
         Ok(c) => c,
         Err(err) => return err_env(catalog, locale_pref, "scene.evaluate", err),
     };
-    let ssid = p.get("ssid").and_then(Value::as_str).map(String::from);
-    let iface = p
-        .get("interface")
-        .and_then(Value::as_str)
+    let ssid = crate::handlers_util::param_str(p, "ssid").map(String::from);
+    let iface = crate::handlers_util::param_str(p, "interface")
         .map(InterfaceKind::parse)
         .unwrap_or(InterfaceKind::Wifi);
     let apply = p.get("apply").and_then(Value::as_bool).unwrap_or(true);
-    let reason = p
-        .get("reason")
-        .and_then(Value::as_str)
-        .unwrap_or("scene auto-switch");
+    let reason = crate::handlers_util::param_str(p, "reason").unwrap_or("scene auto-switch");
 
     if ctx.trust.is_untrusted() {
-        let err = rt
-            .cp
-            .reject_untrusted_action(
-                &actor,
-                "scene.evaluate",
-                reason,
-                "untrusted_external cannot mutate scene state",
-                &ctx,
-            )
-            .await;
-        return err_env(catalog, locale_pref, "scene.evaluate", err);
+        return crate::handlers_util::reject_untrusted_env(
+            rt,
+            catalog,
+            locale_pref,
+            &actor,
+            ("scene.evaluate", reason),
+            "untrusted_external cannot mutate scene state",
+            &ctx,
+        )
+        .await;
     }
 
     let ctx_net = NetworkContext {

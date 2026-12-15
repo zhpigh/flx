@@ -57,6 +57,7 @@ final class Wave18SovereignMeshE2ETests: XCTestCase {
             "thumbFill:", "textPrimary:", "textSecondary:", "textTertiary:", "popoverSurface:"
         ]
         let hexRegex = try NSRegularExpression(pattern: "0x([0-9A-Fa-f]{6})")
+        var parsedTokens: [String: UInt32] = [:]
         for key in neutralKeys {
             guard let line = darkBlock.split(separator: "\n").first(where: { $0.contains(key) }) else {
                 XCTFail("Missing dark palette token \(key)")
@@ -69,13 +70,31 @@ final class Wave18SovereignMeshE2ETests: XCTestCase {
                 XCTFail("Missing hex literal for dark token \(key): \(s)")
                 continue
             }
+            parsedTokens[key] = val
             let red = Int((val >> 16) & 0xFF)
             let green = Int((val >> 8) & 0xFF)
             let blue = Int(val & 0xFF)
             XCTAssertNotEqual(val, 0x000000, "Dark token \(key) must never be pure black #000000")
-            XCTAssertLessThanOrEqual(abs(blue - red), 1, "Dark token \(key) (#\(s[r])) has cool-blue bias |B-R| > 1")
-            XCTAssertLessThanOrEqual(abs(green - red), 1, "Dark token \(key) (#\(s[r])) is not neutral charcoal")
+            XCTAssertEqual(abs(blue - red), 0, "Dark token \(key) (#\(s[r])) must have zero cool-blue bias |B-R| == 0")
+            XCTAssertEqual(abs(green - red), 0, "Dark token \(key) (#\(s[r])) must be pure neutral charcoal")
         }
+        // Wave 19 lux-ui-design obsidian charcoal surface ladder
+        XCTAssertEqual(parsedTokens["stage:"], 0x0A0A0A)
+        XCTAssertEqual(parsedTokens["rail:"], 0x0F0F0F)
+        XCTAssertEqual(parsedTokens["listColumn:"], 0x141414)
+        XCTAssertEqual(parsedTokens["cardSurface:"], 0x161616)
+        XCTAssertEqual(parsedTokens["inputFill:"], 0x1B1B1B)
+        XCTAssertEqual(parsedTokens["popoverSurface:"], 0x212121)
+    }
+
+    func testRsi20BoundedLzmaRejectsOversizedDecompressionBomb() throws {
+        // Compress a 16 KiB repetitive buffer with native NSData(.lzma) and verify BoundedLzma
+        // succeeds when cap >= 16 KiB and cleanly rejects (returns nil) when cap < 16 KiB.
+        let payload = Data(repeating: 0x41, count: 16_384)
+        let compressed = try (payload as NSData).compressed(using: .lzma) as Data
+        XCTAssertEqual(BoundedLzma.decompress(compressed, maxOutputBytes: 16_384), payload)
+        XCTAssertNil(BoundedLzma.decompress(compressed, maxOutputBytes: 4_096))
+        XCTAssertNil(BoundedLzma.decompress(Data(), maxOutputBytes: 1_024))
     }
 
     @MainActor

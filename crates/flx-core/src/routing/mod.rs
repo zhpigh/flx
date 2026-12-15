@@ -12,6 +12,7 @@ pub mod region_detect;
 pub mod rules_dto;
 pub mod rules_persist;
 pub mod rules_store;
+mod serde_strict;
 pub mod service_packs;
 pub mod trie;
 pub mod wifi_guard;
@@ -72,13 +73,9 @@ pub use wifi_guard::{
     validate_ssid, validate_trusted_ssids,
 };
 
-const fn default_include_children() -> bool {
-    true
-}
-
 /// Declarative routing matcher supporting domains, service packs, app/process trees,
 /// API endpoints, process+target pairs, CIDRs, and boolean combinators.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(tag = "type", content = "value", rename_all = "snake_case")]
 pub enum RuleExpr {
     DomainExact(String),
@@ -88,14 +85,13 @@ pub enum RuleExpr {
     ServicePack(String),
     AppProcess {
         name_or_bundle: String,
-        #[serde(default = "default_include_children")]
         include_children: bool,
     },
     ApiEndpoint {
         host: String,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[serde(skip_serializing_if = "Option::is_none")]
         port: Option<u16>,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[serde(skip_serializing_if = "Option::is_none")]
         path_prefix: Option<String>,
     },
     ProcessAndTarget {

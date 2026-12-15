@@ -26,14 +26,12 @@ struct RuleTesterCardView: View {
         AnyView(VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 8) {
                 HStack(spacing: 6) {
-                    Image(systemName: "magnifyingglass")
-                        .font(.system(size: 11.5))
-                        .foregroundStyle(palette.textTertiary)
+                    flxIcon("magnifyingglass", 11.5, .regular, palette.textTertiary)
 
                     TextField(localeStore.ui("rules.test_placeholder"), text: $testInput)
                         .textFieldStyle(.plain)
-                        .font(.system(size: 12))
-                        .foregroundStyle(palette.textPrimary)
+                        .font(flxFont(12))
+                        .foregroundColor(palette.textPrimary)
                         .ltrTechnicalField()
                         .onSubmit(onRunTest)
 
@@ -43,9 +41,7 @@ struct RuleTesterCardView: View {
                             viewModel.lastRuleTestResult = nil
                             viewModel.lastRuleTestError = nil
                         } label: {
-                            Image(systemName: "xmark.circle.fill")
-                                .font(.system(size: 11))
-                                .foregroundStyle(palette.textTertiary)
+                            flxIcon("xmark.circle.fill", 11, .regular, palette.textTertiary)
                         }
                         .buttonStyle(.plain)
                     }
@@ -64,12 +60,8 @@ struct RuleTesterCardView: View {
                     }
                 } label: {
                     HStack(spacing: 4) {
-                        Image(systemName: "app")
-                            .font(.system(size: 11))
-                            .foregroundStyle(selectedTestApp == nil ? palette.textTertiary : palette.accent)
-                        Text(selectedTestApp ?? localeStore.ui("rules.test_app_all"))
-                            .font(.system(size: 11.5, weight: .medium))
-                            .foregroundStyle(selectedTestApp == nil ? palette.textSecondary : palette.textPrimary)
+                        flxIcon("app", 11, .regular, selectedTestApp == nil ? palette.textTertiary : palette.accent)
+                        flxText(selectedTestApp ?? localeStore.ui("rules.test_app_all"), 11.5, .medium, selectedTestApp == nil ? palette.textSecondary : palette.textPrimary)
                             .lineLimit(1)
                     }
                 }
@@ -94,9 +86,7 @@ struct RuleTesterCardView: View {
                 let layer = viewModel.resolvedMatchedLayer(for: result)
                 HStack(spacing: 7) {
                     matchedLayerCapsule(layer)
-                    Text(viewModel.formatRuleTestVerdict(result))
-                        .font(.system(size: 11.5))
-                        .foregroundStyle(result.failClosed ? palette.statusAmber : palette.textSecondary)
+                    flxText(viewModel.formatRuleTestVerdict(result), 11.5, .regular, result.failClosed ? palette.statusAmber : palette.textSecondary)
                         .lineLimit(2)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -104,9 +94,7 @@ struct RuleTesterCardView: View {
             } else if let errorText = viewModel.lastRuleTestError, !errorText.isEmpty {
                 HStack(spacing: 6) {
                     CraftStatusDot(color: palette.statusRed, size: 5.5)
-                    Text(errorText)
-                        .font(.system(size: 11.5))
-                        .foregroundStyle(palette.statusRed)
+                    flxText(errorText, 11.5, .regular, palette.statusRed)
                         .lineLimit(2)
                 }
                 .padding(.leading, 2)
@@ -126,18 +114,12 @@ struct RuleTesterCardView: View {
         }
         return AnyView(HStack(spacing: 4) {
             CraftStatusDot(color: tint, size: 5)
-            Text(viewModel.humanMatchedLayerLabel(layer))
-                .font(.system(size: 10.5, weight: .semibold))
-                .foregroundStyle(tint)
+            flxText(viewModel.humanMatchedLayerLabel(layer), 10.5, .semibold, tint)
                 .lineLimit(1)
         }
         .padding(.horizontal, 7)
         .frame(height: 20)
-        .background(tint.opacity(palette.isDark ? 0.14 : 0.10), in: Capsule())
-        .overlay {
-            Capsule()
-                .strokeBorder(tint.opacity(0.28), lineWidth: 0.5)
-        }
+        .craftCapsuleSurface(fill: tint.opacity(palette.isDark ? 0.14 : 0.10), border: tint.opacity(0.28), lineWidth: 0.5)
         .fixedSize())
     }
 

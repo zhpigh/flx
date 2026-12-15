@@ -23,21 +23,14 @@ struct ConnectNodeInspectorDrawer: View {
 
         VStack(alignment: .leading, spacing: 0) {
             HStack {
-                Text(localeStore.ui("inspector.node_details"))
-                    .font(.system(size: 12.5, weight: .semibold))
-                    .foregroundStyle(palette.textPrimary)
+                flxText(localeStore.ui("inspector.node_details"), 12.5, .semibold, palette.textPrimary)
 
                 Spacer()
 
                 Button(action: onClose) {
-                    Image(systemName: "sidebar.right")
-                        .font(.system(size: 13, weight: .regular))
-                        .foregroundStyle(isToggleHovered ? palette.textPrimary : palette.textSecondary)
+                    flxIcon("sidebar.right", 13, .regular, isToggleHovered ? palette.textPrimary : palette.textSecondary)
                         .frame(width: 26, height: 26)
-                        .background(
-                            isToggleHovered ? palette.rowHoverFill : .clear,
-                            in: RoundedRectangle(cornerRadius: 6, style: .continuous)
-                        )
+                        .craftBg(isToggleHovered ? palette.rowHoverFill : .clear, radius: 6)
                 }
                 .buttonStyle(.plain)
                 .help(localeStore.ui("inspector.toggle_help"))
@@ -47,9 +40,7 @@ struct ConnectNodeInspectorDrawer: View {
             .padding(.horizontal, 14)
             .padding(.bottom, 12)
 
-            Rectangle()
-                .fill(palette.hairline)
-                .frame(height: 0.5)
+            flxDivider(palette.hairline)
 
             ScrollView(.vertical, showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 14) {
@@ -68,9 +59,7 @@ struct ConnectNodeInspectorDrawer: View {
                             )
                         }
                     } else {
-                        Text(localeStore.ui("nodes.empty_hint"))
-                            .font(.system(size: 12))
-                            .foregroundStyle(palette.textSecondary)
+                        flxText(localeStore.ui("nodes.empty_hint"), 12, .regular, palette.textSecondary)
                     }
                 }
                 .padding(14)
@@ -84,16 +73,12 @@ struct ConnectNodeInspectorDrawer: View {
 
     private func nodeIdentityHeader(node: OutboundNode, latDisplay: NodeLatencyDisplay) -> AnyView {
         AnyView(VStack(alignment: .leading, spacing: 5) {
-            Text(node.name)
-                .font(.system(size: 14, weight: .semibold))
-                .foregroundStyle(palette.textPrimary)
+            flxText(node.name, 14, .semibold, palette.textPrimary)
                 .lineLimit(2)
 
             HStack(spacing: 6) {
                 CraftProtocolBadge(label: node.protocolShortBadge, palette: palette)
-                Text(latencyText(for: latDisplay, localeStore: localeStore))
-                    .font(.system(size: 11.5, design: .monospaced))
-                    .foregroundStyle(craftLatencyColor(for: latDisplay, palette: palette))
+                flxText(latencyText(for: latDisplay, localeStore: localeStore), 11.5, .regular, craftLatencyColor(for: latDisplay, palette: palette), .monospaced)
                     .ltrTechnicalField()
             }
         })
@@ -167,9 +152,7 @@ struct ConnectNodeInspectorDrawer: View {
     private func nodeOverrideSection(for node: OutboundNode) -> AnyView {
         let currentPolicy = viewModel.overridePolicy(for: node.name)
         return AnyView(VStack(alignment: .leading, spacing: 8) {
-            Text(localeStore.ui("inspector.override_title"))
-                .font(.system(size: 11.5, weight: .semibold))
-                .foregroundStyle(palette.textSecondary)
+            flxText(localeStore.ui("inspector.override_title"), 11.5, .semibold, palette.textSecondary)
 
             VStack(spacing: 2) {
                 ForEach(NodeOverridePolicy.allCases) { policy in
@@ -179,30 +162,25 @@ struct ConnectNodeInspectorDrawer: View {
                         Task { await viewModel.setNodeOverridePolicy(policy, for: node.name) }
                     } label: {
                         HStack(spacing: 7) {
-                            Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
-                                .font(.system(size: 11.5, weight: .medium))
-                                .foregroundStyle(isSelected ? palette.accent : palette.textTertiary)
+                            flxIcon(isSelected ? "checkmark.circle.fill" : "circle", 11.5, .medium, isSelected ? palette.accent : palette.textTertiary)
 
-                            Text(localeStore.ui(policyTitleKey(for: policy)))
-                                .font(.system(size: 11.5, weight: isSelected ? .semibold : .regular))
-                                .foregroundStyle(isSelected ? palette.textPrimary : palette.textSecondary)
+                            flxText(localeStore.ui(policyTitleKey(for: policy)), 11.5, isSelected ? .semibold : .regular, isSelected ? palette.textPrimary : palette.textSecondary)
                                 .lineLimit(2)
                                 .multilineTextAlignment(.leading)
 
                             Spacer(minLength: 2)
                         }
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 6)
+                        .padding(flxEdge(8, 6))
                         .background {
                             if isSelected {
-                                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                flxRR(6)
                                     .fill(palette.rowSelectedFill)
                             } else if isHovered {
-                                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                flxRR(6)
                                     .fill(palette.rowHoverFill)
                             }
                         }
-                        .contentShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                        .contentShape(flxRR(6))
                     }
                     .buttonStyle(.plain)
                     .help(localeStore.ui(policyHelpKey(for: policy)))
@@ -214,9 +192,7 @@ struct ConnectNodeInspectorDrawer: View {
             .padding(5)
             .craftElevatedCard(palette: palette, cornerRadius: 10)
 
-            Text(localeStore.ui(policyHelpKey(for: currentPolicy)))
-                .font(.system(size: 11))
-                .foregroundStyle(palette.textTertiary)
+            flxText(localeStore.ui(policyHelpKey(for: currentPolicy)), 11, .regular, palette.textTertiary)
                 .fixedSize(horizontal: false, vertical: true)
         })
     }
@@ -238,23 +214,19 @@ struct ConnectNodeInspectorDrawer: View {
     }
 
     private var hairlineDivider: some View {
-        Rectangle()
-            .fill(palette.hairline)
-            .frame(height: 0.5)
+        flxDivider(palette.hairline)
     }
 
     private func detailRow(label: String, value: String, monospaced: Bool = false) -> some View {
         HStack(spacing: 8) {
-            Text(label)
-                .font(.system(size: 11.5))
-                .foregroundStyle(palette.textSecondary)
+            flxText(label, 11.5, .regular, palette.textSecondary)
                 .lineLimit(1)
 
             Spacer(minLength: 6)
 
             Text(value)
                 .font(monospaced ? .system(size: 11.5, design: .monospaced) : .system(size: 11.5, weight: .medium))
-                .foregroundStyle(palette.textPrimary)
+                .foregroundColor(palette.textPrimary)
                 .lineLimit(1)
                 .truncationMode(.tail)
                 .help(value)

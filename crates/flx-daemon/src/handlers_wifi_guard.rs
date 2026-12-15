@@ -53,17 +53,16 @@ pub(crate) async fn handle_wifi_guard(
         Err(err) => return err_env(catalog, locale_pref, "wifi.guard", err),
     };
     if ctx.trust.is_untrusted() {
-        let err = rt
-            .cp
-            .reject_untrusted_action(
-                &actor,
-                "wifi.guard",
-                "wifi.guard",
-                "untrusted_external cannot query or mutate Wi-Fi guard policy",
-                &ctx,
-            )
-            .await;
-        return err_env(catalog, locale_pref, "wifi.guard", err);
+        return crate::handlers_util::reject_untrusted_env(
+            rt,
+            catalog,
+            locale_pref,
+            &actor,
+            ("wifi.guard", "wifi.guard"),
+            "untrusted_external cannot query or mutate Wi-Fi guard policy",
+            &ctx,
+        )
+        .await;
     }
     // P1-3: Enforce strict Human-only BEFORE status or DTO parsing to prevent SSID PII leaks to AI.
     if !is_strict_human(&actor, p) {
@@ -80,11 +79,12 @@ pub(crate) async fn handle_wifi_guard(
     let dto: UntrustedWifiGuardDto = match serde_json::from_value(p.clone()) {
         Ok(d) => d,
         Err(err) => {
-            return err_env(
+            return crate::handlers_util::invalid_arg_env(
                 catalog,
                 locale_pref,
                 "wifi.guard",
-                GuardrailError::invalid_argument("params", &err.to_string()),
+                "params",
+                &err.to_string(),
             );
         }
     };
@@ -107,14 +107,12 @@ pub(crate) async fn handle_wifi_guard(
         });
     // P2-2: Reject unknown action verbs fail-closed.
     if !matches!(action.as_str(), "status" | "configure" | "evaluate") {
-        return err_env(
+        return crate::handlers_util::invalid_arg_env(
             catalog,
             locale_pref,
             "wifi.guard",
-            GuardrailError::invalid_argument(
-                "action",
-                &format!("unsupported wifi.guard action '{action}'"),
-            ),
+            "action",
+            &format!("unsupported wifi.guard action '{action}'"),
         );
     }
 
@@ -157,14 +155,12 @@ pub(crate) async fn handle_wifi_guard(
             Err(err) => return err_env(catalog, locale_pref, "wifi.guard", err),
         },
         Some(ref raw) if raw.chars().any(char::is_control) => {
-            return err_env(
+            return crate::handlers_util::invalid_arg_env(
                 catalog,
                 locale_pref,
                 "wifi.guard",
-                GuardrailError::invalid_argument(
-                    "ssid",
-                    "SSID must not contain control characters",
-                ),
+                "ssid",
+                "SSID must not contain control characters",
             );
         }
         _ => None,
@@ -215,11 +211,12 @@ pub(crate) async fn handle_wifi_guard(
         if let Some(path) = path_opt
             && let Err(err) = save_wifi_guard_atomic(&path, &next)
         {
-            return err_env(
+            return crate::handlers_util::invalid_arg_env(
                 catalog,
                 locale_pref,
                 "wifi.guard",
-                GuardrailError::invalid_argument("wifi_guard_path", &err.to_string()),
+                "wifi_guard_path",
+                &err.to_string(),
             );
         }
         *guard = next;

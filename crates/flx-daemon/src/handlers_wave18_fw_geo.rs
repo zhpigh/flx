@@ -202,11 +202,12 @@ pub(crate) async fn handle_rules_geosite_status(
         None | Some(Value::Null) => None,
         Some(Value::String(dom)) => snap.lookup_domain(dom).map(String::from),
         Some(_) => {
-            return err_env(
+            return crate::handlers_util::invalid_arg_env(
                 catalog,
                 locale_pref,
                 "rules.geosite_status",
-                GuardrailError::invalid_argument("query_domain", "query_domain must be a string"),
+                "query_domain",
+                "query_domain must be a string",
             );
         }
     };
@@ -214,21 +215,23 @@ pub(crate) async fn handle_rules_geosite_status(
         None | Some(Value::Null) => None,
         Some(Value::String(ip_s)) => {
             let Ok(ip) = ip_s.trim().parse::<IpAddr>() else {
-                return err_env(
+                return crate::handlers_util::invalid_arg_env(
                     catalog,
                     locale_pref,
                     "rules.geosite_status",
-                    GuardrailError::invalid_argument("query_ip", ip_s),
+                    "query_ip",
+                    ip_s,
                 );
             };
             snap.lookup_ip(ip).map(String::from)
         }
         Some(_) => {
-            return err_env(
+            return crate::handlers_util::invalid_arg_env(
                 catalog,
                 locale_pref,
                 "rules.geosite_status",
-                GuardrailError::invalid_argument("query_ip", "query_ip must be an IP string"),
+                "query_ip",
+                "query_ip must be an IP string",
             );
         }
     };

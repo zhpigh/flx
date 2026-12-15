@@ -40,12 +40,8 @@ struct SubscriptionShareSectionView: View {
     private var peerSummariesBlock: AnyView {
         AnyView(VStack(alignment: .leading, spacing: 8) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(localeStore.ui("subs.share_peer_section"))
-                    .font(.system(size: 11.5, weight: .semibold))
-                    .foregroundStyle(palette.textSecondary)
-                Text(localeStore.ui("subs.share_peer_hint"))
-                    .font(.system(size: 10.5))
-                    .foregroundStyle(palette.textTertiary)
+                flxText(localeStore.ui("subs.share_peer_section"), 11.5, .semibold, palette.textSecondary)
+                flxText(localeStore.ui("subs.share_peer_hint"), 10.5, .regular, palette.textTertiary)
             }
 
             VStack(spacing: 0) {
@@ -56,31 +52,23 @@ struct SubscriptionShareSectionView: View {
                     HStack(spacing: 10) {
                         VStack(alignment: .leading, spacing: 2) {
                             HStack(spacing: 6) {
-                                Text(item.summary.group)
-                                    .font(.system(size: 12.5, weight: .semibold))
-                                    .foregroundStyle(palette.textPrimary)
+                                flxText(item.summary.group, 12.5, .semibold, palette.textPrimary)
                                     .lineLimit(1)
-                                Text(localeStore.ui("subs.node_count", params: ["count": "\(item.summary.nodeCount)"]))
-                                    .font(.system(size: 10.5, design: .monospaced))
-                                    .foregroundStyle(palette.textSecondary)
+                                flxText(localeStore.ui("subs.node_count", params: ["count": "\(item.summary.nodeCount)"]), 10.5, .regular, palette.textSecondary, .monospaced)
                                     .padding(.horizontal, 6)
                                     .frame(height: 18)
-                                    .background(palette.badgeFill, in: Capsule())
+                                    .craftCapsuleBg(palette.badgeFill)
                                     .ltrTechnicalField()
                             }
-                            Text(item.peerName)
-                                .font(.system(size: 11))
-                                .foregroundStyle(palette.textTertiary)
+                            flxText(item.peerName, 11, .regular, palette.textTertiary)
                                 .lineLimit(1)
                         }
                         Spacer(minLength: 8)
                         if let mode = item.summary.sharedMode {
-                            Text(localeStore.ui(mode == .full ? "subs.share_badge_full" : "subs.share_badge_nodes_only"))
-                                .font(.system(size: 10.5, weight: .medium))
-                                .foregroundStyle(palette.accent)
+                            flxText(localeStore.ui(mode == .full ? "subs.share_badge_full" : "subs.share_badge_nodes_only"), 10.5, .medium, palette.accent)
                                 .padding(.horizontal, 8)
                                 .frame(height: 22)
-                                .background(palette.badgeFill, in: Capsule())
+                                .craftCapsuleBg(palette.badgeFill)
                         } else {
                             CraftBorderedButton(
                                 title: localeStore.ui("subs.share_request_btn"),
@@ -100,8 +88,7 @@ struct SubscriptionShareSectionView: View {
                             }
                         }
                     }
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 10)
+                    .padding(flxEdge(14, 10))
                 }
             }
             .craftElevatedCard(palette: palette, cornerRadius: 10)
@@ -110,9 +97,7 @@ struct SubscriptionShareSectionView: View {
 
     private var incomingRequestsBlock: AnyView {
         AnyView(VStack(alignment: .leading, spacing: 8) {
-            Text(localeStore.ui("subs.share_pending_section"))
-                .font(.system(size: 11.5, weight: .semibold))
-                .foregroundStyle(palette.textSecondary)
+            flxText(localeStore.ui("subs.share_pending_section"), 11.5, .semibold, palette.textSecondary)
 
             VStack(spacing: 0) {
                 ForEach(Array(viewModel.incomingSubShareRequests.enumerated()), id: \.element.id) { idx, req in
@@ -122,14 +107,10 @@ struct SubscriptionShareSectionView: View {
                     VStack(alignment: .leading, spacing: 8) {
                         HStack(spacing: 6) {
                             CraftStatusDot(color: palette.statusAmber, size: 5.5)
-                            Text(req.group)
-                                .font(.system(size: 12.5, weight: .semibold))
-                                .foregroundStyle(palette.textPrimary)
+                            flxText(req.group, 12.5, .semibold, palette.textPrimary)
                                 .lineLimit(1)
-                            Text("·").foregroundStyle(palette.textTertiary)
-                            Text(peerDisplayName(for: req.requesterPeerId))
-                                .font(.system(size: 11.5))
-                                .foregroundStyle(palette.textSecondary)
+                            Text("·").foregroundColor(palette.textTertiary)
+                            flxText(peerDisplayName(for: req.requesterPeerId), 11.5, .regular, palette.textSecondary)
                                 .lineLimit(1)
                             Spacer()
                         }
@@ -168,8 +149,7 @@ struct SubscriptionShareSectionView: View {
                             Spacer()
                         }
                     }
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 10)
+                    .padding(flxEdge(14, 10))
                 }
             }
             .craftElevatedCard(palette: palette, cornerRadius: 10)
@@ -178,9 +158,7 @@ struct SubscriptionShareSectionView: View {
 
     private var activeGrantsBlock: AnyView {
         AnyView(VStack(alignment: .leading, spacing: 8) {
-            Text(localeStore.ui("subs.share_grants_section"))
-                .font(.system(size: 11.5, weight: .semibold))
-                .foregroundStyle(palette.textSecondary)
+            flxText(localeStore.ui("subs.share_grants_section"), 11.5, .semibold, palette.textSecondary)
 
             VStack(spacing: 0) {
                 ForEach(Array(viewModel.activeSubShareGrants.enumerated()), id: \.element.id) { idx, grant in
@@ -190,23 +168,19 @@ struct SubscriptionShareSectionView: View {
                     HStack(spacing: 10) {
                         VStack(alignment: .leading, spacing: 2) {
                             HStack(spacing: 6) {
-                                Text(grant.group)
-                                    .font(.system(size: 12.5, weight: .semibold))
-                                    .foregroundStyle(palette.textPrimary)
+                                flxText(grant.group, 12.5, .semibold, palette.textPrimary)
                                     .lineLimit(1)
-                                Text(localeStore.ui(grant.mode == .full ? "subs.share_badge_full" : "subs.share_badge_nodes_only"))
-                                    .font(.system(size: 10, weight: .medium))
-                                    .foregroundStyle(palette.accent)
+                                flxText(localeStore.ui(grant.mode == .full ? "subs.share_badge_full" : "subs.share_badge_nodes_only"), 10, .medium, palette.accent)
                                     .padding(.horizontal, 6)
                                     .frame(height: 17)
-                                    .background(palette.badgeFill, in: Capsule())
+                                    .craftCapsuleBg(palette.badgeFill)
                             }
                             Text(
                                 "\(peerDisplayName(for: grant.peerId)) · "
                                 + localeStore.ui("subs.node_count", params: ["count": "\(grant.deliveredNodeCount)"])
                             )
-                            .font(.system(size: 11))
-                            .foregroundStyle(palette.textTertiary)
+                            .font(flxFont(11))
+                            .foregroundColor(palette.textTertiary)
                             .lineLimit(1)
                         }
                         Spacer(minLength: 8)
@@ -221,8 +195,7 @@ struct SubscriptionShareSectionView: View {
                             Task { _ = await viewModel.revokeSubShareGrant(grantId: grant.grantId) }
                         }
                     }
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 10)
+                    .padding(flxEdge(14, 10))
                 }
             }
             .craftElevatedCard(palette: palette, cornerRadius: 10)

@@ -29,25 +29,20 @@ struct AddNodeSheetView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text(localeStore.ui("add.title"))
-                .font(.system(size: 15, weight: .semibold))
+            flxText(localeStore.ui("add.title"), 15, .semibold, palette.textPrimary)
                 .tracking(-0.2)
-                .foregroundStyle(palette.textPrimary)
 
             ZStack(alignment: .topLeading) {
                 TextEditor(text: $viewModel.addInputText)
-                    .font(.system(size: 12, design: .monospaced))
+                    .font(flxFont(12, .regular, .monospaced))
                     .scrollContentBackground(.hidden)
                     .padding(8)
                     .frame(minHeight: 128, maxHeight: 168)
                     .ltrTechnicalField()
 
                 if viewModel.addInputText.isEmpty {
-                    Text(localeStore.ui(isDropTargeted ? "add.drop_qr_hint" : "add.placeholder"))
-                        .font(.system(size: 12))
-                        .foregroundStyle(isDropTargeted ? palette.accent : palette.textTertiary)
-                        .padding(.horizontal, 13)
-                        .padding(.vertical, 10)
+                    flxText(localeStore.ui(isDropTargeted ? "add.drop_qr_hint" : "add.placeholder"), 12, .regular, isDropTargeted ? palette.accent : palette.textTertiary)
+                        .padding(flxEdge(13, 10))
                         .allowsHitTesting(false)
                 }
             }
@@ -63,14 +58,14 @@ struct AddNodeSheetView: View {
 
             if let qrText = qrFeedbackText, !qrText.isEmpty {
                 Label(qrText, systemImage: isQrFeedbackError ? "exclamationmark.circle.fill" : "qrcode.viewfinder")
-                    .font(.system(size: 12, weight: .medium))
-                    .foregroundStyle(isQrFeedbackError ? palette.statusRed : palette.statusGreen)
+                    .font(flxFont(12, .medium))
+                    .foregroundColor(isQrFeedbackError ? palette.statusRed : palette.statusGreen)
             }
 
             if let err = viewModel.lastAddError, !err.isEmpty {
                 Label(err, systemImage: "xmark.circle.fill")
-                    .font(.system(size: 12))
-                    .foregroundStyle(palette.statusRed)
+                    .font(flxFont(12))
+                    .foregroundColor(palette.statusRed)
                     .fixedSize(horizontal: false, vertical: true)
             }
 

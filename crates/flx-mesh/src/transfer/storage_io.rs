@@ -48,7 +48,7 @@ pub(crate) fn is_valid_part_meta_bytes(raw: &[u8]) -> bool {
     if raw.is_empty() || raw.len() as u64 > MAX_PART_META_BYTES {
         return false;
     }
-    let Ok(st) = serde_json::from_slice::<PartMetaState>(raw) else {
+    let Ok(st) = flx_core::parse_json_utf8::<PartMetaState>(raw) else {
         return false;
     };
     st.schema_version == SOVEREIGN_TRANSFER_SCHEMA_V1
@@ -130,7 +130,7 @@ fn load_part_meta_with_bak(meta_path: &Path) -> Result<Option<PartMetaState>, Tr
     }
     match read_regular_file_nofollow_bounded(meta_path, MAX_PART_META_BYTES) {
         Ok(raw) => {
-            if let Ok(st) = serde_json::from_slice::<PartMetaState>(&raw) {
+            if let Ok(st) = flx_core::parse_json_utf8::<PartMetaState>(&raw) {
                 return Ok(Some(st));
             }
             load_backup_meta_fail_closed(&bak)
@@ -155,7 +155,7 @@ fn load_backup_meta_fail_closed(bak: &Path) -> Result<Option<PartMetaState>, Tra
         return Ok(None);
     }
     match read_regular_file_nofollow_bounded(bak, MAX_PART_META_BYTES) {
-        Ok(raw) => Ok(serde_json::from_slice::<PartMetaState>(&raw).ok()),
+        Ok(raw) => Ok(flx_core::parse_json_utf8::<PartMetaState>(&raw).ok()),
         Err(bak_err) if is_permission_refusal(&bak_err) => {
             Err(TransferError::SymlinkRefused(bak_err.to_string()))
         }

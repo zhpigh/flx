@@ -11,7 +11,7 @@ export RUST_TEST_THREADS="${RUST_TEST_THREADS:-2}"
 #   3. Real daemon idle RSS < 25.0 MB + clean socket cleanup on SIGTERM
 
 echo "=== Building flxctl (--profile release-cli) ==="
-cargo build --profile release-cli -p flx-cli --bin flxctl
+RUSTFLAGS="$(bash scripts/release-cli-flags.sh)" cargo build --profile release-cli -p flx-cli --bin flxctl
 
 BIN="target/release-cli/flxctl"
 if [[ ! -x "$BIN" ]]; then

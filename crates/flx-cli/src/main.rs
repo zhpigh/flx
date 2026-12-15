@@ -1,4 +1,6 @@
 mod args;
+mod args_parse;
+mod args_parse_sub;
 mod cmd_wave5;
 mod cmd_wave7;
 mod mcp;
@@ -11,7 +13,6 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::time::Duration;
 
-use clap::Parser;
 use flx_daemon::{DaemonClient, DaemonConfig, start_daemon};
 use flx_i18n::{ResponseCode, ResponseEnvelope};
 use serde_json::{Value, json};

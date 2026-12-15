@@ -88,7 +88,7 @@ struct RulesPageView: View {
         .background(palette.stage)
         .overlay {
             if isDropTargeted {
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                flxRR(12)
                     .strokeBorder(
                         palette.accent.opacity(0.65),
                         style: StrokeStyle(lineWidth: 1.5, dash: [6, 4])
@@ -113,14 +113,10 @@ struct RulesPageView: View {
     private var pageHeader: AnyView {
         AnyView(HStack(alignment: .center, spacing: 12) {
             VStack(alignment: .leading, spacing: 3) {
-                Text(localeStore.ui("rules.page_title"))
-                    .font(.system(size: 20, weight: .semibold))
+                flxText(localeStore.ui("rules.page_title"), 20, .semibold, palette.textPrimary)
                     .tracking(-0.35)
-                    .foregroundStyle(palette.textPrimary)
 
-                Text(localeStore.ui("rules.page_subtitle"))
-                    .font(.system(size: 12))
-                    .foregroundStyle(palette.textSecondary)
+                flxText(localeStore.ui("rules.page_subtitle"), 12, .regular, palette.textSecondary)
                     .lineLimit(1)
             }
 
@@ -144,9 +140,7 @@ struct RulesPageView: View {
         return AnyView(VStack(spacing: 0) {
             ForEach(Array(viewModel.userRules.enumerated()), id: \.element.id) { idx, rule in
                 if idx > 0 {
-                    Rectangle()
-                        .fill(palette.hairline)
-                        .frame(height: 0.5)
+                    flxDivider(palette.hairline)
                 }
                 RuleRowView(
                     rule: rule,
@@ -173,29 +167,22 @@ struct RulesPageView: View {
                 )
             }
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 6)
+        .padding(flxEdge(12, 6))
         .craftElevatedCard(palette: palette, cornerRadius: 12))
     }
 
     private var emptyRulesCard: AnyView {
         AnyView(VStack(spacing: 12) {
             ZStack {
-                RoundedRectangle(cornerRadius: 11, style: .continuous)
+                flxRR(11)
                     .fill(palette.inputFill)
                     .frame(width: 44, height: 44)
-                Image(systemName: "line.3.horizontal.decrease.circle")
-                    .font(.system(size: 19, weight: .light))
-                    .foregroundStyle(palette.textSecondary)
+                flxIcon("line.3.horizontal.decrease.circle", 19, .light, palette.textSecondary)
             }
 
             VStack(spacing: 4) {
-                Text(localeStore.ui("rules.empty_title"))
-                    .font(.system(size: 14.5, weight: .semibold))
-                    .foregroundStyle(palette.textPrimary)
-                Text(localeStore.ui("rules.empty_hint"))
-                    .font(.system(size: 12))
-                    .foregroundStyle(palette.textSecondary)
+                flxText(localeStore.ui("rules.empty_title"), 14.5, .semibold, palette.textPrimary)
+                flxText(localeStore.ui("rules.empty_hint"), 12, .regular, palette.textSecondary)
                     .multilineTextAlignment(.center)
                     .frame(maxWidth: 360)
             }
@@ -211,37 +198,24 @@ struct RulesPageView: View {
             }
         }
         .frame(maxWidth: .infinity)
-        .padding(.vertical, 44)
-        .padding(.horizontal, 20)
+        .padding(flxEdge(20, 44))
         .craftElevatedCard(palette: palette, cornerRadius: 12))
     }
 
     private var dropActiveBanner: some View {
         HStack(spacing: 8) {
-            Image(systemName: "arrow.down.app")
-                .font(.system(size: 12.5, weight: .medium))
-                .foregroundStyle(palette.accent)
-            Text(localeStore.ui("rules.drop_active"))
-                .font(.system(size: 12, weight: .medium))
-                .foregroundStyle(palette.textPrimary)
+            flxIcon("arrow.down.app", 12.5, .medium, palette.accent)
+            flxText(localeStore.ui("rules.drop_active"), 12, .medium, palette.textPrimary)
             Spacer()
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 9)
-        .background(
-            palette.accent.opacity(palette.isDark ? 0.14 : 0.08),
-            in: RoundedRectangle(cornerRadius: 9, style: .continuous)
-        )
+        .padding(flxEdge(12, 9))
+        .craftBg(palette.accent.opacity(palette.isDark ? 0.14 : 0.08), radius: 9)
     }
 
     private var dropHintFooter: some View {
         HStack(spacing: 6) {
-            Image(systemName: "arrow.up.arrow.down")
-                .font(.system(size: 10))
-                .foregroundStyle(palette.textTertiary)
-            Text(localeStore.ui("rules.drag_hint"))
-                .font(.system(size: 11))
-                .foregroundStyle(palette.textTertiary)
+            flxIcon("arrow.up.arrow.down", 10, .regular, palette.textTertiary)
+            flxText(localeStore.ui("rules.drag_hint"), 11, .regular, palette.textTertiary)
             Spacer()
         }
         .padding(.leading, 4)
@@ -250,9 +224,7 @@ struct RulesPageView: View {
     private func inlineFeedbackPill(message: String, isError: Bool) -> some View {
         HStack(spacing: 6) {
             CraftStatusDot(color: isError ? palette.statusRed : palette.statusGreen, size: 5.5)
-            Text(message)
-                .font(.system(size: 11.5, weight: .medium))
-                .foregroundStyle(isError ? palette.statusRed : palette.textPrimary)
+            flxText(message, 11.5, .medium, isError ? palette.statusRed : palette.textPrimary)
                 .lineLimit(1)
             Spacer()
         }

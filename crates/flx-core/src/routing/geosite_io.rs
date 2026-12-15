@@ -76,7 +76,7 @@ pub(crate) struct UntrustedGeoDomainDto {
 }
 
 pub(crate) fn parse_untrusted_geo_dto(raw: &[u8]) -> Result<UntrustedGeoPackDto, ConfigError> {
-    let dto: UntrustedGeoPackDto = serde_json::from_slice(raw)?;
+    let dto: UntrustedGeoPackDto = crate::parse_json_utf8(raw)?;
     if dto.version != 1 {
         return Err(ConfigError::ParseError(format!(
             "unsupported geo pack schema version {}",
@@ -269,7 +269,7 @@ pub(crate) fn serialize_pack_json(
             .map(|(s, t)| GeoDomainDtoRef { suffix: s, tag: t })
             .collect(),
     };
-    Ok(serde_json::to_vec_pretty(&out)?)
+    Ok(serde_json::to_string_pretty(&out)?.into_bytes())
 }
 
 fn hex_lower(bytes: &[u8]) -> String {

@@ -19,7 +19,7 @@ export RUST_TEST_THREADS="${RUST_TEST_THREADS:-2}"
 #  11. Live release-cli flxctl relay --listen 127.0.0.1:0 -> flxctl pair create/inspect -> SIGTERM graceful shutdown (0 leftover processes)
 
 echo "=== [Wave 8A Live E2E] Building release-cli flxctl ==="
-cargo build --profile release-cli -p flx-cli --bin flxctl
+RUSTFLAGS="$(bash scripts/release-cli-flags.sh)" cargo build --profile release-cli -p flx-cli --bin flxctl
 
 BIN="target/release-cli/flxctl"
 if [[ ! -x "$BIN" ]]; then

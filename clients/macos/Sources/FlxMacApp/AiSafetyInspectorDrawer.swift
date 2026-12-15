@@ -18,26 +18,17 @@ struct AiSafetyInspectorDrawer: View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .top) {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(localeStore.ui("ai.safety_title"))
-                        .font(.system(size: 13.5, weight: .semibold))
-                        .foregroundStyle(palette.textPrimary)
-                    Text(localeStore.ui("ai.safety_subtitle"))
-                        .font(.system(size: 11.5))
-                        .foregroundStyle(palette.textSecondary)
+                    flxText(localeStore.ui("ai.safety_title"), 13.5, .semibold, palette.textPrimary)
+                    flxText(localeStore.ui("ai.safety_subtitle"), 11.5, .regular, palette.textSecondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
 
                 Spacer(minLength: 8)
 
                 Button(action: onToggleClose) {
-                    Image(systemName: "sidebar.right")
-                        .font(.system(size: 13, weight: .regular))
-                        .foregroundStyle(isToggleHovered ? palette.textPrimary : palette.textSecondary)
+                    flxIcon("sidebar.right", 13, .regular, isToggleHovered ? palette.textPrimary : palette.textSecondary)
                         .frame(width: 26, height: 26)
-                        .background(
-                            isToggleHovered ? palette.rowHoverFill : .clear,
-                            in: RoundedRectangle(cornerRadius: 6, style: .continuous)
-                        )
+                        .craftBg(isToggleHovered ? palette.rowHoverFill : .clear, radius: 6)
                 }
                 .buttonStyle(.plain)
                 .help(localeStore.ui("inspector.toggle_help"))
@@ -47,9 +38,7 @@ struct AiSafetyInspectorDrawer: View {
             .padding(.horizontal, 16)
             .padding(.bottom, 14)
 
-            Rectangle()
-                .fill(palette.hairline)
-                .frame(height: 0.5)
+            flxDivider(palette.hairline)
 
             ScrollView(.vertical, showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 10) {
@@ -78,23 +67,16 @@ struct AiSafetyInspectorDrawer: View {
             Button(action: onEmergencyTakeover) {
                 HStack(spacing: 6) {
                     Image(systemName: "hand.raised.fill")
-                        .font(.system(size: 11.5))
+                        .font(flxFont(11.5))
                     Text(localeStore.ui("ai.emergency_takeover"))
-                        .font(.system(size: 12, weight: .medium))
+                        .font(flxFont(12, .medium))
                         .lineLimit(1)
                 }
-                .foregroundStyle(palette.statusRed)
+                .foregroundColor(palette.statusRed)
                 .frame(maxWidth: .infinity)
                 .frame(height: 34)
-                .background(
-                    palette.statusRed.opacity(isEmergencyHovered ? 0.14 : 0.08),
-                    in: RoundedRectangle(cornerRadius: 8, style: .continuous)
-                )
-                .overlay {
-                    RoundedRectangle(cornerRadius: 8, style: .continuous)
-                        .strokeBorder(palette.statusRed.opacity(0.42), lineWidth: 0.5)
-                }
-                .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                .craftBoxSurface(fill: palette.statusRed.opacity(isEmergencyHovered ? 0.14 : 0.08), border: palette.statusRed.opacity(0.42), radius: 8, lineWidth: 0.5)
+                .contentShape(flxRR(8))
             }
             .buttonStyle(.plain)
             .onHover { isEmergencyHovered = $0 }
@@ -106,21 +88,15 @@ struct AiSafetyInspectorDrawer: View {
     private func guardrailCard(symbol: String, title: String, desc: String) -> some View {
         HStack(alignment: .top, spacing: 10) {
             ZStack {
-                RoundedRectangle(cornerRadius: 7, style: .continuous)
+                flxRR(7)
                     .fill(palette.badgeFill)
                     .frame(width: 26, height: 26)
-                Image(systemName: symbol)
-                    .font(.system(size: 12, weight: .medium))
-                    .foregroundStyle(palette.accent)
+                flxIcon(symbol, 12, .medium, palette.accent)
             }
 
             VStack(alignment: .leading, spacing: 3) {
-                Text(title)
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(palette.textPrimary)
-                Text(desc)
-                    .font(.system(size: 11))
-                    .foregroundStyle(palette.textSecondary)
+                flxText(title, 12, .semibold, palette.textPrimary)
+                flxText(desc, 11, .regular, palette.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }

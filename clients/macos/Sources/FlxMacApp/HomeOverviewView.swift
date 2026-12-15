@@ -59,9 +59,7 @@ struct HomeOverviewView: View {
         guard viewModel.status?.pendingTx != nil else { return AnyView(EmptyView()) }
         return AnyView(HStack(spacing: 8) {
             CraftStatusDot(color: palette.accent, size: 6)
-            Text(localeStore.ui("tx.banner"))
-                .font(.system(size: 12.5, weight: .medium))
-                .foregroundStyle(palette.textPrimary)
+            flxText(localeStore.ui("tx.banner"), 12.5, .medium, palette.textPrimary)
             Spacer()
             CraftBorderedButton(title: localeStore.ui("tx.cancel"), height: 26, horizontalPadding: 10, palette: palette) {
                 Task { await viewModel.rollbackPendingTransaction() }
@@ -126,34 +124,21 @@ struct HomeOverviewView: View {
         let isHovered = hoveredPill == id
         return AnyView(Button(action: action) {
             HStack(spacing: 6) {
-                Image(systemName: symbol)
-                    .font(.system(size: 11.5, weight: .regular))
-                    .foregroundStyle(isHovered ? palette.textPrimary : palette.textSecondary)
+                flxIcon(symbol, 11.5, .regular, isHovered ? palette.textPrimary : palette.textSecondary)
 
                 if let dotColor {
                     CraftStatusDot(color: dotColor, size: 5.5)
                 }
 
-                Text(title)
-                    .font(.system(size: 12, weight: .medium))
-                    .foregroundStyle(palette.textPrimary)
+                flxText(title, 12, .medium, palette.textPrimary)
                     .lineLimit(1)
                     .fixedSize(horizontal: true, vertical: false)
 
-                Image(systemName: "chevron.right")
-                    .font(.system(size: 9, weight: .semibold))
-                    .foregroundStyle(palette.textTertiary)
+                flxIcon("chevron.right", 9, .semibold, palette.textTertiary)
             }
             .padding(.horizontal, 12)
             .frame(height: 32)
-            .background(
-                isHovered ? palette.rowHoverFill : palette.cardSurface,
-                in: Capsule()
-            )
-            .overlay {
-                Capsule()
-                    .strokeBorder(palette.cardBorder, lineWidth: 0.5)
-            }
+            .craftCapsuleSurface(fill: isHovered ? palette.rowHoverFill : palette.cardSurface, border: palette.cardBorder, lineWidth: 0.5)
             .contentShape(Capsule())
         }
         .buttonStyle(.plain)
@@ -167,17 +152,11 @@ struct HomeOverviewView: View {
     private var liveConnectionsCard: AnyView {
         AnyView(VStack(spacing: 0) {
             HStack(spacing: 8) {
-                Image(systemName: "arrow.left.arrow.right")
-                    .font(.system(size: 11.5, weight: .medium))
-                    .foregroundStyle(palette.textSecondary)
+                flxIcon("arrow.left.arrow.right", 11.5, .medium, palette.textSecondary)
 
-                Text(localeStore.ui("connect.tab_connections"))
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(palette.textPrimary)
+                flxText(localeStore.ui("connect.tab_connections"), 13, .semibold, palette.textPrimary)
 
-                Text("\(viewModel.recentConnections.count)")
-                    .font(.system(size: 11, design: .monospaced))
-                    .foregroundStyle(palette.textTertiary)
+                flxText("\(viewModel.recentConnections.count)", 11, .regular, palette.textTertiary, .monospaced)
                     .ltrTechnicalField()
 
                 Spacer(minLength: 8)
@@ -207,14 +186,9 @@ struct HomeOverviewView: View {
                 Button {
                     Task { await viewModel.fetchConnections() }
                 } label: {
-                    Image(systemName: "arrow.clockwise")
-                        .font(.system(size: 11.5))
-                        .foregroundStyle(isRefreshHovered ? palette.textPrimary : palette.textSecondary)
+                    flxIcon("arrow.clockwise", 11.5, .regular, isRefreshHovered ? palette.textPrimary : palette.textSecondary)
                         .frame(width: 24, height: 24)
-                        .background(
-                            isRefreshHovered ? palette.rowHoverFill : .clear,
-                            in: RoundedRectangle(cornerRadius: 6, style: .continuous)
-                        )
+                        .craftBg(isRefreshHovered ? palette.rowHoverFill : .clear, radius: 6)
                 }
                 .buttonStyle(.plain)
                 .onHover { isRefreshHovered = $0 }
@@ -222,33 +196,25 @@ struct HomeOverviewView: View {
             .padding(.horizontal, 16)
             .frame(height: 44)
 
-            Rectangle()
-                .fill(palette.hairline)
-                .frame(height: 0.5)
+            flxDivider(palette.hairline)
 
             VStack(alignment: .leading, spacing: 8) {
                 if let feedback = activeInlineFeedback {
                     HStack(spacing: 6) {
                         CraftStatusDot(color: feedback.isError ? palette.statusRed : palette.statusGreen, size: 5.5)
-                        Text(feedback.text)
-                            .font(.system(size: 11.5, weight: .medium))
-                            .foregroundStyle(feedback.isError ? palette.statusRed : palette.textPrimary)
+                        flxText(feedback.text, 11.5, .medium, feedback.isError ? palette.statusRed : palette.textPrimary)
                             .lineLimit(1)
                         Spacer()
                     }
                     .padding(.horizontal, 10)
                     .frame(height: 26)
-                    .background(palette.inputFill, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+                    .craftBg(palette.inputFill, radius: 7)
                 }
 
                 if viewModel.recentConnections.isEmpty {
                     HStack(spacing: 8) {
-                        Image(systemName: "arrow.left.arrow.right")
-                            .font(.system(size: 12))
-                            .foregroundStyle(palette.textTertiary)
-                        Text(localeStore.ui("connect.connections_empty"))
-                            .font(.system(size: 12.5))
-                            .foregroundStyle(palette.textSecondary)
+                        flxIcon("arrow.left.arrow.right", 12, .regular, palette.textTertiary)
+                        flxText(localeStore.ui("connect.connections_empty"), 12.5, .regular, palette.textSecondary)
                         Spacer()
                     }
                     .padding(.vertical, 14)
@@ -256,9 +222,7 @@ struct HomeOverviewView: View {
                     VStack(spacing: 0) {
                         ForEach(Array(viewModel.recentConnections.prefix(6).enumerated()), id: \.element.id) { idx, conn in
                             if idx > 0 {
-                                Rectangle()
-                                    .fill(palette.hairline)
-                                    .frame(height: 0.5)
+                                flxDivider(palette.hairline)
                             }
                             LiveConnectionRow(
                                 conn: conn,
@@ -276,8 +240,7 @@ struct HomeOverviewView: View {
                     }
                 }
             }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 10)
+            .padding(flxEdge(14, 10))
         }
         .clipped()
         .craftElevatedCard(palette: palette, cornerRadius: 12))

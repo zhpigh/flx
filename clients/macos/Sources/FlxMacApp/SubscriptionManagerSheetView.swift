@@ -20,10 +20,8 @@ struct SubscriptionManagerSheetView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack {
-                Text(localeStore.ui("subs.manager_title"))
-                    .font(.system(size: 15, weight: .semibold))
+                flxText(localeStore.ui("subs.manager_title"), 15, .semibold, palette.textPrimary)
                     .tracking(-0.2)
-                    .foregroundStyle(palette.textPrimary)
 
                 Spacer()
 
@@ -80,14 +78,10 @@ struct SubscriptionManagerSheetView: View {
 
     private var subscriptionsSection: AnyView {
         AnyView(VStack(alignment: .leading, spacing: 8) {
-            Text(localeStore.ui("subs.list_section"))
-                .font(.system(size: 11.5, weight: .semibold))
-                .foregroundStyle(palette.textSecondary)
+            flxText(localeStore.ui("subs.list_section"), 11.5, .semibold, palette.textSecondary)
 
             if viewModel.subscriptions.isEmpty {
-                Text(localeStore.ui("subs.empty"))
-                    .font(.system(size: 12))
-                    .foregroundStyle(palette.textSecondary)
+                flxText(localeStore.ui("subs.empty"), 12, .regular, palette.textSecondary)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(14)
                     .craftElevatedCard(palette: palette, cornerRadius: 10)
@@ -95,9 +89,7 @@ struct SubscriptionManagerSheetView: View {
                 VStack(spacing: 0) {
                     ForEach(Array(viewModel.subscriptions.enumerated()), id: \.element.id) { idx, sub in
                         if idx > 0 {
-                            Rectangle()
-                                .fill(palette.hairline)
-                                .frame(height: 0.5)
+                            flxDivider(palette.hairline)
                         }
                         subscriptionRow(sub)
                     }
@@ -112,23 +104,17 @@ struct SubscriptionManagerSheetView: View {
             HStack(alignment: .center, spacing: 8) {
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(spacing: 6) {
-                        Text(sub.group)
-                            .font(.system(size: 13, weight: .semibold))
-                            .foregroundStyle(palette.textPrimary)
+                        flxText(sub.group, 13, .semibold, palette.textPrimary)
                             .lineLimit(1)
 
-                        Text(localeStore.ui("subs.node_count", params: ["count": "\(sub.nodeCount)"]))
-                            .font(.system(size: 10.5, design: .monospaced))
-                            .foregroundStyle(palette.textSecondary)
+                        flxText(localeStore.ui("subs.node_count", params: ["count": "\(sub.nodeCount)"]), 10.5, .regular, palette.textSecondary, .monospaced)
                             .padding(.horizontal, 6)
                             .frame(height: 18)
-                            .background(palette.badgeFill, in: Capsule())
+                            .craftCapsuleBg(palette.badgeFill)
                             .ltrTechnicalField()
                     }
 
-                    Text(sub.urlHost)
-                        .font(.system(size: 11, design: .monospaced))
-                        .foregroundStyle(palette.textTertiary)
+                    flxText(sub.urlHost, 11, .regular, palette.textTertiary, .monospaced)
                         .lineLimit(1)
                         .ltrTechnicalField()
                 }
@@ -184,24 +170,19 @@ struct SubscriptionManagerSheetView: View {
 
                     HStack(spacing: 8) {
                         if let quota = sub.formattedQuota {
-                            Text(quota)
-                                .font(.system(size: 11, design: .monospaced))
-                                .foregroundStyle(palette.textSecondary)
+                            flxText(quota, 11, .regular, palette.textSecondary, .monospaced)
                                 .ltrTechnicalField()
                         }
                         Spacer(minLength: 4)
                         if let exp = sub.formattedExpiryDate {
-                            Text(localeStore.ui("subs.expires", params: ["date": exp]))
-                                .font(.system(size: 11, design: .monospaced))
-                                .foregroundStyle(palette.textTertiary)
+                            flxText(localeStore.ui("subs.expires", params: ["date": exp]), 11, .regular, palette.textTertiary, .monospaced)
                                 .ltrTechnicalField()
                         }
                     }
                 }
             }
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 11))
+        .padding(flxEdge(14, 11)))
     }
 
     private var maintenanceSection: AnyView {
@@ -209,19 +190,13 @@ struct SubscriptionManagerSheetView: View {
         let timeoutCount = viewModel.timedOutUserNodes.count
 
         return AnyView(VStack(alignment: .leading, spacing: 8) {
-            Text(localeStore.ui("subs.maintenance_section"))
-                .font(.system(size: 11.5, weight: .semibold))
-                .foregroundStyle(palette.textSecondary)
+            flxText(localeStore.ui("subs.maintenance_section"), 11.5, .semibold, palette.textSecondary)
 
             VStack(spacing: 0) {
                 HStack(spacing: 10) {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(localeStore.ui("subs.clear_manual"))
-                            .font(.system(size: 12.5, weight: .medium))
-                            .foregroundStyle(palette.textPrimary)
-                        Text(localeStore.ui("subs.node_count", params: ["count": "\(manualCount)"]))
-                            .font(.system(size: 11, design: .monospaced))
-                            .foregroundStyle(palette.textTertiary)
+                        flxText(localeStore.ui("subs.clear_manual"), 12.5, .medium, palette.textPrimary)
+                        flxText(localeStore.ui("subs.node_count", params: ["count": "\(manualCount)"]), 11, .regular, palette.textTertiary, .monospaced)
                             .ltrTechnicalField()
                     }
                     Spacer()
@@ -245,21 +220,14 @@ struct SubscriptionManagerSheetView: View {
                         }
                     }
                 }
-                .padding(.horizontal, 14)
-                .padding(.vertical, 10)
+                .padding(flxEdge(14, 10))
 
-                Rectangle()
-                    .fill(palette.hairline)
-                    .frame(height: 0.5)
+                flxDivider(palette.hairline)
 
                 HStack(spacing: 10) {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(localeStore.ui("subs.clean_timeout"))
-                            .font(.system(size: 12.5, weight: .medium))
-                            .foregroundStyle(palette.textPrimary)
-                        Text(localeStore.ui("subs.node_count", params: ["count": "\(timeoutCount)"]))
-                            .font(.system(size: 11, design: .monospaced))
-                            .foregroundStyle(palette.textTertiary)
+                        flxText(localeStore.ui("subs.clean_timeout"), 12.5, .medium, palette.textPrimary)
+                        flxText(localeStore.ui("subs.node_count", params: ["count": "\(timeoutCount)"]), 11, .regular, palette.textTertiary, .monospaced)
                             .ltrTechnicalField()
                     }
                     Spacer()
@@ -275,8 +243,7 @@ struct SubscriptionManagerSheetView: View {
                         Task { _ = await viewModel.cleanTimedOutNodes() }
                     }
                 }
-                .padding(.horizontal, 14)
-                .padding(.vertical, 10)
+                .padding(flxEdge(14, 10))
             }
             .craftElevatedCard(palette: palette, cornerRadius: 10)
         })

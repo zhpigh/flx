@@ -31,47 +31,39 @@ pub(crate) async fn handle_heal_run(
         Ok(c) => c,
         Err(err) => return err_env(catalog, locale_pref, "heal.run", err),
     };
-    let reason = p
-        .get("reason")
-        .and_then(Value::as_str)
-        .unwrap_or("heal run");
+    let reason = crate::handlers_util::param_str(p, "reason").unwrap_or("heal run");
 
     // Hard P1-1 / L-010 taint guard: UntrustedExternal cannot invoke heal.run or alter Kill Switch.
     if ctx.trust.is_untrusted() {
-        let err = rt
-            .cp
-            .reject_untrusted_action(
-                &actor,
-                "heal.run",
-                reason,
-                "untrusted_external cannot run self-heal or alter global kill switch state",
-                &ctx,
-            )
-            .await;
-        return err_env(catalog, locale_pref, "heal.run", err);
+        return crate::handlers_util::reject_untrusted_env(
+            rt,
+            catalog,
+            locale_pref,
+            &actor,
+            ("heal.run", reason),
+            "untrusted_external cannot run self-heal or alter global kill switch state",
+            &ctx,
+        )
+        .await;
     }
 
-    let Some(target) = p
-        .get("target")
-        .and_then(Value::as_str)
-        .filter(|s| !s.is_empty())
+    let Some(target) = crate::handlers_util::param_str(p, "target").filter(|s| !s.is_empty())
     else {
-        return err_env(
+        return crate::handlers_util::invalid_arg_env(
             catalog,
             locale_pref,
             "heal.run",
-            GuardrailError::invalid_argument("target", "missing target host:port or URL"),
+            "target",
+            "missing target host:port or URL",
         );
     };
     if contains_forbidden_host_char(target) {
-        return err_env(
+        return crate::handlers_util::invalid_arg_env(
             catalog,
             locale_pref,
             "heal.run",
-            GuardrailError::invalid_argument(
-                "target",
-                "target contains forbidden control, whitespace, or invisible Unicode characters",
-            ),
+            "target",
+            "target contains forbidden control, whitespace, or invisible Unicode characters",
         );
     }
 
@@ -124,17 +116,15 @@ pub(crate) async fn handle_heal_run(
     };
     req.total_budget = Some(Duration::from_millis(total_budget_ms));
 
-    if let Some(addr_str) = p.get("captive_portal_probe_addr").and_then(Value::as_str)
+    if let Some(addr_str) = crate::handlers_util::param_str(p, "captive_portal_probe_addr")
         && let Ok(sa) = addr_str.parse::<SocketAddr>()
     {
-        let host = p
-            .get("captive_portal_probe_host")
-            .and_then(Value::as_str)
+        let host = crate::handlers_util::param_str(p, "captive_portal_probe_host")
             .unwrap_or("connectivitycheck.gstatic.com")
             .to_string();
         req.captive_portal_probe = Some((sa, host));
     }
-    if let Some(pmtu_str) = p.get("pmtu_probe_addr").and_then(Value::as_str)
+    if let Some(pmtu_str) = crate::handlers_util::param_str(p, "pmtu_probe_addr")
         && let Ok(sa) = pmtu_str.parse::<SocketAddr>()
     {
         let init_mtu = p
@@ -246,24 +236,20 @@ pub(crate) async fn handle_mesh_expose(
         Ok(c) => c,
         Err(err) => return err_env(catalog, locale_pref, "mesh.expose", err),
     };
-    let reason = p
-        .get("reason")
-        .and_then(Value::as_str)
-        .unwrap_or("mesh port expose");
+    let reason = crate::handlers_util::param_str(p, "reason").unwrap_or("mesh port expose");
 
     // Hard L-010 taint guard: UntrustedExternal is NEVER allowed to expose local mesh ports.
     if ctx.trust.is_untrusted() {
-        let err = rt
-            .cp
-            .reject_untrusted_action(
-                &actor,
-                "mesh.expose",
-                reason,
-                "untrusted_external cannot expose local ports on mesh",
-                &ctx,
-            )
-            .await;
-        return err_env(catalog, locale_pref, "mesh.expose", err);
+        return crate::handlers_util::reject_untrusted_env(
+            rt,
+            catalog,
+            locale_pref,
+            &actor,
+            ("mesh.expose", reason),
+            "untrusted_external cannot expose local ports on mesh",
+            &ctx,
+        )
+        .await;
     }
 
     let Some(port) = p
@@ -272,11 +258,12 @@ pub(crate) async fn handle_mesh_expose(
         .and_then(|v| u16::try_from(v).ok())
         .filter(|&v| v > 0)
     else {
-        return err_env(
+        return crate::handlers_util::invalid_arg_env(
             catalog,
             locale_pref,
             "mesh.expose",
-            GuardrailError::invalid_argument("port", "port must be 1..=65535"),
+            "port",
+            "port must be 1..=65535",
         );
     };
 
@@ -285,17 +272,16 @@ pub(crate) async fn handle_mesh_expose(
         .and_then(Value::as_bool)
         .unwrap_or(false);
     if allow_high_risk && actor.is_ai() {
-        let err = rt
-            .cp
-            .reject_untrusted_action(
-                &actor,
-                "mesh.expose",
-                reason,
-                "AI actor cannot override PortExposureAcl high-risk port denial",
-                &ctx,
-            )
-            .await;
-        return err_env(catalog, locale_pref, "mesh.expose", err);
+        return crate::handlers_util::reject_untrusted_env(
+            rt,
+            catalog,
+            locale_pref,
+            &actor,
+            ("mesh.expose", reason),
+            "AI actor cannot override PortExposureAcl high-risk port denial",
+            &ctx,
+        )
+        .await;
     }
 
     let allowed_peers: Vec<String> = p
@@ -307,9 +293,7 @@ pub(crate) async fn handle_mesh_expose(
                 .collect()
         })
         .unwrap_or_default();
-    let label = p
-        .get("label")
-        .and_then(Value::as_str)
+    let label = crate::handlers_util::param_str(p, "label")
         .unwrap_or("mesh-service")
         .to_string();
 

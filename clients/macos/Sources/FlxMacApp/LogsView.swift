@@ -49,21 +49,13 @@ struct LogsView: View {
         let entries = filteredEntries
         return AnyView(HStack(alignment: .center, spacing: 10) {
             HStack(spacing: 8) {
-                Text(localeStore.ui("logs.title"))
-                    .font(.system(size: 20, weight: .semibold))
+                flxText(localeStore.ui("logs.title"), 20, .semibold, palette.textPrimary)
                     .tracking(-0.35)
-                    .foregroundStyle(palette.textPrimary)
 
-                Text("\(entries.count)")
-                    .font(.system(size: 11.5, weight: .medium, design: .monospaced))
-                    .foregroundStyle(palette.textSecondary)
+                flxText("\(entries.count)", 11.5, .medium, palette.textSecondary, .monospaced)
                     .padding(.horizontal, 7)
                     .frame(height: 20)
-                    .background(palette.badgeFill, in: Capsule())
-                    .overlay {
-                        Capsule()
-                            .strokeBorder(palette.badgeBorder, lineWidth: 0.5)
-                    }
+                    .craftCapsuleSurface(fill: palette.badgeFill, border: palette.badgeBorder, lineWidth: 0.5)
                     .ltrTechnicalField()
             }
 
@@ -72,9 +64,7 @@ struct LogsView: View {
             Button {
                 Task { await viewModel.refreshLogs() }
             } label: {
-                Image(systemName: "arrow.clockwise")
-                    .font(.system(size: 12, weight: .medium))
-                    .foregroundStyle(isRefreshHovered ? palette.textPrimary : palette.textSecondary)
+                flxIcon("arrow.clockwise", 12, .medium, isRefreshHovered ? palette.textPrimary : palette.textSecondary)
                     .frame(width: 28, height: 28)
                     .craftBoxSurface(
                         fill: isRefreshHovered ? palette.rowHoverFill : palette.cardSurface,
@@ -120,15 +110,10 @@ struct LogsView: View {
                     Button {
                         selectedFilter = category
                     } label: {
-                        Text(localeStore.ui(filterTitleKey(for: category)))
-                            .font(.system(size: 11.5, weight: active ? .medium : .regular))
-                            .foregroundStyle(active ? palette.chipActiveText : palette.textSecondary)
+                        flxText(localeStore.ui(filterTitleKey(for: category)), 11.5, active ? .medium : .regular, active ? palette.chipActiveText : palette.textSecondary)
                             .padding(.horizontal, 10)
                             .frame(height: 26)
-                            .background(
-                                active ? palette.chipActiveFill : palette.chipInactiveFill,
-                                in: Capsule()
-                            )
+                            .craftCapsuleBg(active ? palette.chipActiveFill : palette.chipInactiveFill)
                     }
                     .buttonStyle(.plain)
                 }
@@ -137,33 +122,25 @@ struct LogsView: View {
             Spacer(minLength: 8)
 
             HStack(spacing: 6) {
-                Image(systemName: "magnifyingglass")
-                    .font(.system(size: 11.5))
-                    .foregroundStyle(palette.textTertiary)
+                flxIcon("magnifyingglass", 11.5, .regular, palette.textTertiary)
 
                 TextField(localeStore.ui("logs.search_placeholder"), text: $searchQuery)
                     .textFieldStyle(.plain)
-                    .font(.system(size: 12))
-                    .foregroundStyle(palette.textPrimary)
+                    .font(flxFont(12))
+                    .foregroundColor(palette.textPrimary)
 
                 if !searchQuery.isEmpty {
                     Button {
                         searchQuery = ""
                     } label: {
-                        Image(systemName: "xmark.circle.fill")
-                            .font(.system(size: 11))
-                            .foregroundStyle(palette.textTertiary)
+                        flxIcon("xmark.circle.fill", 11, .regular, palette.textTertiary)
                     }
                     .buttonStyle(.plain)
                 }
             }
             .padding(.horizontal, 9)
             .frame(width: 200, height: 28)
-            .background(palette.inputFill, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
-            .overlay {
-                RoundedRectangle(cornerRadius: 7, style: .continuous)
-                    .strokeBorder(palette.hairline, lineWidth: 0.5)
-            }
+            .craftBoxSurface(fill: palette.inputFill, border: palette.hairline, radius: 7, lineWidth: 0.5)
         })
     }
 
@@ -178,15 +155,12 @@ struct LogsView: View {
             LazyVStack(spacing: 0) {
                 ForEach(Array(entries.enumerated()), id: \.element.id) { idx, entry in
                     if idx > 0 {
-                        Rectangle()
-                            .fill(palette.hairline)
-                            .frame(height: 0.5)
+                        flxDivider(palette.hairline)
                     }
                     logRow(entry)
                 }
             }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 4)
+            .padding(flxEdge(14, 4))
         }
         .clipped()
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -199,24 +173,18 @@ struct LogsView: View {
 
         return AnyView(VStack(alignment: .leading, spacing: 6) {
             HStack(alignment: .center, spacing: 10) {
-                Text(LogSanitizer.formatTimestamp(entry.timestampMs))
-                    .font(.system(size: 11, design: .monospaced))
-                    .foregroundStyle(palette.textTertiary)
+                flxText(LogSanitizer.formatTimestamp(entry.timestampMs), 11, .regular, palette.textTertiary, .monospaced)
                     .frame(width: 58, alignment: .leading)
                     .ltrTechnicalField()
 
                 CraftStatusDot(color: categoryDotColor(for: entry.category), size: 5.5)
 
-                Text(localeStore.ui(sourceBadgeKey(for: entry.source)))
-                    .font(.system(size: 10, weight: .medium))
-                    .foregroundStyle(palette.textSecondary)
+                flxText(localeStore.ui(sourceBadgeKey(for: entry.source)), 10, .medium, palette.textSecondary)
                     .padding(.horizontal, 6)
                     .frame(height: 18)
                     .craftBoxSurface(fill: palette.badgeFill, border: palette.badgeBorder, radius: 5)
 
-                Text(entry.summary)
-                    .font(.system(size: 12.5))
-                    .foregroundStyle(palette.textPrimary)
+                flxText(entry.summary, 12.5, .regular, palette.textPrimary)
                     .lineLimit(1)
                     .truncationMode(.tail)
                     .textSelection(.enabled)
@@ -233,9 +201,7 @@ struct LogsView: View {
                             }
                         }
                     } label: {
-                        Image(systemName: isExpanded ? "chevron.down" : "chevron.right")
-                            .font(.system(size: 9.5, weight: .semibold))
-                            .foregroundStyle(palette.textTertiary)
+                        flxIcon(isExpanded ? "chevron.down" : "chevron.right", 9.5, .semibold, palette.textTertiary)
                             .frame(width: 22, height: 22)
                             .contentShape(Rectangle())
                     }
@@ -245,9 +211,7 @@ struct LogsView: View {
             }
 
             if isExpanded, let detail = entry.detail, !detail.isEmpty {
-                Text(detail)
-                    .font(.system(size: 11, design: .monospaced))
-                    .foregroundStyle(palette.textTertiary)
+                flxText(detail, 11, .regular, palette.textTertiary, .monospaced)
                     .padding(.leading, 74)
                     .textSelection(.enabled)
                     .ltrTechnicalField()
@@ -259,21 +223,15 @@ struct LogsView: View {
     private var emptyStateCard: AnyView {
         AnyView(VStack(spacing: 12) {
             ZStack {
-                RoundedRectangle(cornerRadius: 11, style: .continuous)
+                flxRR(11)
                     .fill(palette.inputFill)
                     .frame(width: 44, height: 44)
-                Image(systemName: "waveform.path.ecg")
-                    .font(.system(size: 18, weight: .light))
-                    .foregroundStyle(palette.textSecondary)
+                flxIcon("waveform.path.ecg", 18, .light, palette.textSecondary)
             }
 
             VStack(spacing: 4) {
-                Text(localeStore.ui("logs.empty_title"))
-                    .font(.system(size: 14.5, weight: .semibold))
-                    .foregroundStyle(palette.textPrimary)
-                Text(localeStore.ui("logs.empty_hint"))
-                    .font(.system(size: 12))
-                    .foregroundStyle(palette.textSecondary)
+                flxText(localeStore.ui("logs.empty_title"), 14.5, .semibold, palette.textPrimary)
+                flxText(localeStore.ui("logs.empty_hint"), 12, .regular, palette.textSecondary)
                     .multilineTextAlignment(.center)
                     .frame(maxWidth: 360)
             }

@@ -56,13 +56,14 @@ public struct UserRuleView: Decodable, Equatable, Sendable, Identifiable {
     public let outbound: String
     public let note: String?
 
-    enum CodingKeys: String, CodingKey {
-        case id, enabled, host, port, process, outbound, note
-        case conditionType = "condition_type"
-        case conditionValue = "condition_value"
-        case includeChildren = "include_children"
-        case pathPrefix = "path_prefix"
-        case targetHost = "target_host"
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: FlxKey.self)
+        id = try c.req("id"); enabled = try c.req("enabled")
+        host = try c.opt("host"); port = try c.opt("port")
+        process = try c.opt("process"); outbound = try c.req("outbound")
+        note = try c.opt("note"); conditionType = try c.req("condition_type")
+        conditionValue = try c.req("condition_value"); includeChildren = try c.opt("include_children")
+        pathPrefix = try c.opt("path_prefix"); targetHost = try c.opt("target_host")
     }
 
     public init(
@@ -124,13 +125,11 @@ public struct ServicePackSummary: Decodable, Equatable, Sendable, Identifiable {
     public let domainCount: Int
     public let sampleDomains: [String]
 
-    enum CodingKeys: String, CodingKey {
-        case id
-        case displayName = "display_name"
-        case category
-        case recommendedTarget = "recommended_target"
-        case domainCount = "domain_count"
-        case sampleDomains = "sample_domains"
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: FlxKey.self)
+        id = try c.req("id"); displayName = try c.req("display_name")
+        category = try c.req("category"); recommendedTarget = try c.req("recommended_target")
+        domainCount = try c.req("domain_count"); sampleDomains = try c.req("sample_domains")
     }
 
     public init(
@@ -162,14 +161,12 @@ public struct RegionGroupSummary: Decodable, Equatable, Sendable, Identifiable {
 
     public var id: String { target }
 
-    enum CodingKeys: String, CodingKey {
-        case target
-        case region
-        case nodeCount = "node_count"
-        case reachableCount = "reachable_count"
-        case fastestNode = "fastest_node"
-        case fastestRttMs = "fastest_rtt_ms"
-        case candidates
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: FlxKey.self)
+        target = try c.req("target"); region = try c.req("region")
+        nodeCount = try c.req("node_count"); reachableCount = try c.req("reachable_count")
+        fastestNode = try c.opt("fastest_node"); fastestRttMs = try c.opt("fastest_rtt_ms")
+        candidates = try c.req("candidates")
     }
 
     public init(
@@ -199,21 +196,13 @@ public struct RulesListResult: Decodable, Equatable, Sendable {
     public let servicePacks: [ServicePackSummary]
     public let regionGroups: [RegionGroupSummary]
 
-    enum CodingKeys: String, CodingKey {
-        case stateVersion = "state_version"
-        case rules
-        case nodePolicies = "node_policies"
-        case servicePacks = "service_packs"
-        case regionGroups = "region_groups"
-    }
-
     public init(from decoder: Decoder) throws {
-        let c = try decoder.container(keyedBy: CodingKeys.self)
-        self.stateVersion = try c.decode(UInt64.self, forKey: .stateVersion)
-        self.rules = try c.decodeIfPresent([UserRuleView].self, forKey: .rules) ?? []
-        self.nodePolicies = try c.decodeIfPresent([String: NodePolicyView].self, forKey: .nodePolicies) ?? [:]
-        self.servicePacks = try c.decodeIfPresent([ServicePackSummary].self, forKey: .servicePacks) ?? []
-        self.regionGroups = try c.decodeIfPresent([RegionGroupSummary].self, forKey: .regionGroups) ?? []
+        let c = try decoder.container(keyedBy: FlxKey.self)
+        self.stateVersion = try c.req("state_version")
+        self.rules = try c.opt("rules") ?? []
+        self.nodePolicies = try c.opt("node_policies") ?? [:]
+        self.servicePacks = try c.opt("service_packs") ?? []
+        self.regionGroups = try c.opt("region_groups") ?? []
     }
 }
 
@@ -231,30 +220,14 @@ public struct RulesSetResult: Decodable, Equatable, Sendable {
     public let rules: [UserRuleView]
     public let nodePolicies: [String: NodePolicyView]
 
-    enum CodingKeys: String, CodingKey {
-        case stateVersion = "state_version"
-        case action
-        case ruleId = "rule_id"
-        case rule, order, persisted, rules
-        case nodeName = "node_name"
-        case nodePolicy = "node_policy"
-        case rulesCount = "rules_count"
-        case nodePolicies = "node_policies"
-    }
-
     public init(from decoder: Decoder) throws {
-        let c = try decoder.container(keyedBy: CodingKeys.self)
-        self.stateVersion = try c.decode(UInt64.self, forKey: .stateVersion)
-        self.action = try c.decode(String.self, forKey: .action)
-        self.ruleId = try c.decodeIfPresent(String.self, forKey: .ruleId)
-        self.rule = try c.decodeIfPresent(UserRuleView.self, forKey: .rule)
-        self.order = try c.decodeIfPresent([String].self, forKey: .order)
-        self.nodeName = try c.decodeIfPresent(String.self, forKey: .nodeName)
-        self.nodePolicy = try c.decodeIfPresent(NodePolicyView.self, forKey: .nodePolicy)
-        self.rulesCount = try c.decodeIfPresent(Int.self, forKey: .rulesCount) ?? 0
-        self.persisted = try c.decodeIfPresent(Bool.self, forKey: .persisted) ?? false
-        self.rules = try c.decodeIfPresent([UserRuleView].self, forKey: .rules) ?? []
-        self.nodePolicies = try c.decodeIfPresent([String: NodePolicyView].self, forKey: .nodePolicies) ?? [:]
+        let c = try decoder.container(keyedBy: FlxKey.self)
+        self.stateVersion = try c.req("state_version"); self.action = try c.req("action")
+        self.ruleId = try c.opt("rule_id"); self.rule = try c.opt("rule")
+        self.order = try c.opt("order"); self.nodeName = try c.opt("node_name")
+        self.nodePolicy = try c.opt("node_policy"); self.rulesCount = try c.int("rules_count")
+        self.persisted = try c.flag("persisted"); self.rules = try c.opt("rules") ?? []
+        self.nodePolicies = try c.opt("node_policies") ?? [:]
     }
 }
 
@@ -277,20 +250,16 @@ public struct RulesTestResult: Decodable, Equatable, Sendable {
     public let failClosedReason: String?
     public let fallbackCandidates: [String]
 
-    enum CodingKeys: String, CodingKey {
-        case stateVersion = "state_version"
-        case inputTarget = "input_target"
-        case canonicalHost = "canonical_host"
-        case port, path, app, mode
-        case matchedLayer = "matched_layer"
-        case matchedRuleId = "matched_rule_id"
-        case matchedRule = "matched_rule"
-        case matchedSource = "matched_source"
-        case targetPolicy = "target_policy"
-        case resolvedOutbound = "resolved_outbound"
-        case failClosed = "fail_closed"
-        case failClosedReason = "fail_closed_reason"
-        case fallbackCandidates = "fallback_candidates"
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: FlxKey.self)
+        stateVersion = try c.req("state_version"); inputTarget = try c.req("input_target")
+        canonicalHost = try c.req("canonical_host"); port = try c.opt("port")
+        path = try c.opt("path"); app = try c.opt("app")
+        mode = try c.req("mode"); matchedLayer = try c.opt("matched_layer")
+        matchedRuleId = try c.opt("matched_rule_id"); matchedRule = try c.req("matched_rule")
+        matchedSource = try c.opt("matched_source"); targetPolicy = try c.req("target_policy")
+        resolvedOutbound = try c.opt("resolved_outbound"); failClosed = try c.req("fail_closed")
+        failClosedReason = try c.opt("fail_closed_reason"); fallbackCandidates = try c.req("fallback_candidates")
     }
 
     public init(

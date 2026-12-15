@@ -22,34 +22,28 @@ struct AutoSelectNodeRow: View {
         Button(action: onSelect) {
             HStack(alignment: .center, spacing: 10) {
                 ZStack {
-                    RoundedRectangle(cornerRadius: 7, style: .continuous)
+                    flxRR(7)
                         .fill(isSelected ? palette.accent.opacity(palette.isDark ? 0.16 : 0.10) : palette.cardSurface)
                         .frame(width: 26, height: 26)
                         .overlay {
-                            RoundedRectangle(cornerRadius: 7, style: .continuous)
+                            flxRR(7)
                                 .strokeBorder(
                                     isSelected ? palette.accent.opacity(0.40) : palette.cardBorder,
                                     lineWidth: 0.5
                                 )
                         }
-                    Image(systemName: "bolt.fill")
-                        .font(.system(size: 11.5, weight: .medium))
-                        .foregroundStyle(isSelected ? palette.accent : palette.textSecondary)
+                    flxIcon("bolt.fill", 11.5, .medium, isSelected ? palette.accent : palette.textSecondary)
                 }
 
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(spacing: 5) {
-                        Text(localeStore.ui("nodes.auto_select_title"))
-                            .font(.system(size: 13, weight: isSelected ? .semibold : .medium))
-                            .foregroundStyle(palette.textPrimary)
+                        flxText(localeStore.ui("nodes.auto_select_title"), 13, isSelected ? .semibold : .medium, palette.textPrimary)
                             .lineLimit(1)
 
-                        Text(localeStore.ui("nodes.auto_select_badge"))
-                            .font(.system(size: 9.5, weight: .medium))
-                            .foregroundStyle(isSelected ? palette.accent : palette.textSecondary)
+                        flxText(localeStore.ui("nodes.auto_select_badge"), 9.5, .medium, isSelected ? palette.accent : palette.textSecondary)
                             .padding(.horizontal, 5)
                             .frame(height: 15)
-                            .background(palette.badgeFill, in: Capsule())
+                            .craftCapsuleBg(palette.badgeFill)
                             .lineLimit(1)
                     }
 
@@ -57,9 +51,7 @@ struct AutoSelectNodeRow: View {
                         if isActiveConnected {
                             CraftStatusDot(color: palette.statusGreen, size: 5.5)
                         }
-                        Text(subtitle)
-                            .font(.system(size: 10.5))
-                            .foregroundStyle(palette.textSecondary)
+                        flxText(subtitle, 10.5, .regular, palette.textSecondary)
                             .lineLimit(1)
                             .truncationMode(.tail)
                     }
@@ -67,29 +59,26 @@ struct AutoSelectNodeRow: View {
 
                 Spacer(minLength: 4)
 
-                Text(latencyText(for: latencyDisplay, localeStore: localeStore))
-                    .font(.system(size: 11.5, weight: .regular, design: .monospaced))
-                    .foregroundStyle(craftLatencyColor(for: latencyDisplay, palette: palette))
+                flxText(latencyText(for: latencyDisplay, localeStore: localeStore), 11.5, .regular, craftLatencyColor(for: latencyDisplay, palette: palette), .monospaced)
                     .ltrTechnicalField()
             }
-            .padding(.horizontal, 9)
-            .padding(.vertical, 8)
+            .padding(flxEdge(9, 8))
             .background {
                 if isSelected {
-                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    flxRR(8)
                         .fill(palette.rowSelectedFill)
                 } else if isHovered {
-                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    flxRR(8)
                         .fill(palette.rowHoverFill)
                 }
             }
             .overlay {
                 if isSelected {
-                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    flxRR(8)
                         .strokeBorder(palette.accent.opacity(0.28), lineWidth: 0.5)
                 }
             }
-            .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+            .contentShape(flxRR(8))
         }
         .buttonStyle(.plain)
         .onHover { isHovered = $0 }
@@ -138,35 +127,29 @@ struct MasterNodeRow: View {
             Button(action: onSelect) {
                 HStack(alignment: .center, spacing: 10) {
                     ZStack {
-                        RoundedRectangle(cornerRadius: 7, style: .continuous)
+                        flxRR(7)
                             .fill(palette.cardSurface)
                             .frame(width: 26, height: 26)
                             .overlay {
-                                RoundedRectangle(cornerRadius: 7, style: .continuous)
+                                flxRR(7)
                                     .strokeBorder(palette.cardBorder, lineWidth: 0.5)
                             }
                         if isInfoPlaceholder {
-                            Image(systemName: "info.circle")
-                                .font(.system(size: 12, weight: .regular))
-                                .foregroundStyle(palette.textTertiary)
+                            flxIcon("info.circle", 12, .regular, palette.textTertiary)
                         } else {
                             SignalStrengthBars(display: latencyDisplay, palette: palette, compact: true)
                         }
                     }
 
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(node.name)
-                            .font(.system(size: 13, weight: isSelected ? .semibold : .medium))
-                            .foregroundStyle(isInfoPlaceholder ? palette.textSecondary : palette.textPrimary)
+                        flxText(node.name, 13, isSelected ? .semibold : .medium, isInfoPlaceholder ? palette.textSecondary : palette.textPrimary)
                             .lineLimit(1)
 
                         HStack(spacing: 5) {
                             if isActiveConnected && !isInfoPlaceholder {
                                 CraftStatusDot(color: palette.statusGreen, size: 5.5)
                             }
-                            Text(node.protocolShortBadge)
-                                .font(.system(size: 10.5, weight: .regular, design: .monospaced))
-                                .foregroundStyle(palette.textTertiary)
+                            flxText(node.protocolShortBadge, 10.5, .regular, palette.textTertiary, .monospaced)
                                 .lineLimit(1)
                                 .ltrTechnicalField()
 
@@ -199,13 +182,9 @@ struct MasterNodeRow: View {
                     Spacer(minLength: 4)
 
                     if isInfoPlaceholder {
-                        Text("—")
-                            .font(.system(size: 11.5, weight: .regular, design: .monospaced))
-                            .foregroundStyle(palette.textTertiary)
+                        flxText("—", 11.5, .regular, palette.textTertiary, .monospaced)
                     } else {
-                        Text(latencyText(for: latencyDisplay, localeStore: localeStore))
-                            .font(.system(size: 11.5, weight: .regular, design: .monospaced))
-                            .foregroundStyle(craftLatencyColor(for: latencyDisplay, palette: palette))
+                        flxText(latencyText(for: latencyDisplay, localeStore: localeStore), 11.5, .regular, craftLatencyColor(for: latencyDisplay, palette: palette), .monospaced)
                             .ltrTechnicalField()
                     }
                 }
@@ -217,14 +196,9 @@ struct MasterNodeRow: View {
                 Menu {
                     nodeMenuItems
                 } label: {
-                    Image(systemName: "ellipsis")
-                        .font(.system(size: 11, weight: .medium))
-                        .foregroundStyle(isMenuHovered ? palette.textPrimary : palette.textSecondary)
+                    flxIcon("ellipsis", 11, .medium, isMenuHovered ? palette.textPrimary : palette.textSecondary)
                         .frame(width: 20, height: 20)
-                        .background(
-                            isMenuHovered ? palette.rowSelectedFill : .clear,
-                            in: RoundedRectangle(cornerRadius: 5, style: .continuous)
-                        )
+                        .craftBg(isMenuHovered ? palette.rowSelectedFill : .clear, radius: 5)
                 }
                 .menuStyle(.borderlessButton)
                 .menuIndicator(.hidden)
@@ -232,19 +206,18 @@ struct MasterNodeRow: View {
                 .onHover { isMenuHovered = $0 }
             }
         }
-        .padding(.horizontal, 9)
-        .padding(.vertical, 7)
+        .padding(flxEdge(9, 7))
         .opacity(isInfoPlaceholder ? 0.72 : 1.0)
         .background {
             if isSelected {
-                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                flxRR(8)
                     .fill(palette.rowSelectedFill)
             } else if isHovered {
-                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                flxRR(8)
                     .fill(palette.rowHoverFill)
             }
         }
-        .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+        .contentShape(flxRR(8))
         .onHover { isHovered = $0 }
         .contextMenu { nodeMenuItems }
     }
@@ -278,12 +251,10 @@ struct MasterNodeRow: View {
     }
 
     private func compactPill(_ text: String, accent: Bool) -> some View {
-        Text(text)
-            .font(.system(size: 9.5, weight: .medium))
-            .foregroundStyle(accent ? palette.accent : palette.textSecondary)
+        flxText(text, 9.5, .medium, accent ? palette.accent : palette.textSecondary)
             .padding(.horizontal, 5)
             .frame(height: 15)
-            .background(palette.badgeFill, in: Capsule())
+            .craftCapsuleBg(palette.badgeFill)
             .lineLimit(1)
     }
 }

@@ -244,7 +244,7 @@ pub async fn accept_authenticated_mesh_port(
     let mut buf = vec![0u8; len];
     stream.read_exact(&mut buf).await?;
 
-    let frame: AuthHandshakeFrame = serde_json::from_slice(&buf)
+    let frame: AuthHandshakeFrame = flx_core::parse_json_utf8(&buf)
         .map_err(|_| Error::new(ErrorKind::InvalidData, "malformed auth handshake frame"))?;
     let Some(sig) = crate::identity::decode_hex(&frame.signature_hex) else {
         let _ = stream.write_all(&[0x01]).await;

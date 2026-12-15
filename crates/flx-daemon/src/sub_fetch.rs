@@ -274,7 +274,9 @@ async fn fetch_single_hop_pinned(
     let resolve_pin = format!("{host_part}:{}:{ip_part}", validated.port);
 
     let mut cmd = Command::new("curl");
+    // RSI #19: `-q` MUST be first to disable ~/.curlrc; `--noproxy *` + env_remove prevent proxy hijacking; no bare `-F`.
     cmd.args([
+        "-q",
         "--noproxy",
         "*",
         "--proto",

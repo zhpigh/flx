@@ -48,33 +48,21 @@ struct PageToastBannerView: View {
         HStack(spacing: 8) {
             CraftStatusDot(color: dotColor, size: 6)
 
-            Text(toast.message)
-                .font(.system(size: 12, weight: .medium))
-                .foregroundStyle(palette.textPrimary)
+            flxText(toast.message, 12, .medium, palette.textPrimary)
                 .lineLimit(2)
                 .multilineTextAlignment(.leading)
                 .fixedSize(horizontal: false, vertical: true)
 
             Button(action: onDismiss) {
-                Image(systemName: "xmark")
-                    .font(.system(size: 10, weight: .semibold))
-                    .foregroundStyle(isCloseHovered ? palette.textPrimary : palette.textTertiary)
+                flxIcon("xmark", 10, .semibold, isCloseHovered ? palette.textPrimary : palette.textTertiary)
                     .frame(width: 20, height: 20)
-                    .background(
-                        isCloseHovered ? palette.rowHoverFill : .clear,
-                        in: RoundedRectangle(cornerRadius: 5, style: .continuous)
-                    )
+                    .craftBg(isCloseHovered ? palette.rowHoverFill : .clear, radius: 5)
             }
             .buttonStyle(.plain)
             .onHover { isCloseHovered = $0 }
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 8)
-        .background(palette.cardSurface, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .strokeBorder(palette.cardBorder, lineWidth: 0.75)
-        }
+        .padding(flxEdge(12, 8))
+        .craftBoxSurface(fill: palette.cardSurface, border: palette.cardBorder, radius: 10, lineWidth: 0.75)
         .shadow(
             color: Color.black.opacity(palette.isDark ? 0.36 : 0.08),
             radius: 12,

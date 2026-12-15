@@ -21,15 +21,12 @@ public struct NetworkRecoverResult: Decodable, Equatable, Sendable {
     public let trackedNodes: Int
     public let nodeHealth: [JSONValue]?
 
-    enum CodingKeys: String, CodingKey {
-        case stateVersion = "state_version"
-        case reason
-        case clearedSessions = "cleared_sessions"
-        case clearedDnsEntries = "cleared_dns_entries"
-        case resetCircuits = "reset_circuits"
-        case clearedFailedNodes = "cleared_failed_nodes"
-        case trackedNodes = "tracked_nodes"
-        case nodeHealth = "node_health"
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: FlxKey.self)
+        stateVersion = try c.req("state_version"); reason = try c.req("reason")
+        clearedSessions = try c.req("cleared_sessions"); clearedDnsEntries = try c.req("cleared_dns_entries")
+        resetCircuits = try c.req("reset_circuits"); clearedFailedNodes = try c.req("cleared_failed_nodes")
+        trackedNodes = try c.req("tracked_nodes"); nodeHealth = try c.opt("node_health")
     }
 
     public init(

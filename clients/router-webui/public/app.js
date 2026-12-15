@@ -1180,6 +1180,9 @@
         var speedText = d.estimated_throughput_kbps >= 1000
           ? (d.estimated_throughput_kbps / 1000).toFixed(1) + ' Mbps'
           : (d.estimated_throughput_kbps ? d.estimated_throughput_kbps + ' kbps' : '--');
+        var reasonKey = d.reason_code ? ('liquid.reason.' + normalizeTruth(d.reason_code)) : '';
+        var reasonLabel = reasonKey ? tr(reasonKey) : '';
+        if (!reasonLabel || reasonLabel === reasonKey) reasonLabel = tr('liquid.kind.' + dKind);
         decisionHtml =
           '<div class="diag-verdict-bar" data-role="liquid-decision-bar" data-liquid-truth="' + esc(dTruth) + '" data-truth-green="' + (dTone === 'success' ? 'true' : 'false') + '">' +
             '<div class="pill-wrap">' +
@@ -1187,11 +1190,10 @@
               '<span class="pill-accent" data-role="liquid-selected-kind" data-kind="' + esc(dKind) + '">' + esc(tr('liquid.kind.' + dKind)) + '</span>' +
               tech('pill-neutral mono', tr('liquid.hops', { count: dHops.length })) +
               tech('pill-neutral mono tabular-nums', (d.estimated_rtt_ms || 0) + ' ms') +
-              tech('pill-neutral mono tabular-nums', 'J ' + (d.estimated_jitter_ms || 0) + ' ms') +
               tech('pill-neutral mono tabular-nums', speedText) +
             '</div>' +
             (dHops.length > 0 ? '<div class="row-sub">' + tech('mono', dHops.join(' -> ')) + '</div>' : '') +
-            '<div class="row-sub">' + tech('mono', d.target || state.liquidTarget) + ' · ' + tech('mono', d.reason_code || '') + '</div>' +
+            '<div class="row-sub">' + tech('mono', d.target || state.liquidTarget) + ' · ' + esc(reasonLabel) + '</div>' +
           '</div>';
       }
 

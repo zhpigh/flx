@@ -201,6 +201,47 @@ pub(crate) fn err_env(
     )
 }
 
+#[cold]
+#[inline(never)]
+pub(crate) fn invalid_arg_env(
+    catalog: &LocaleCatalog,
+    locale_pref: &str,
+    step_id: &str,
+    field: &str,
+    detail: &str,
+) -> ResponseEnvelope {
+    err_env(
+        catalog,
+        locale_pref,
+        step_id,
+        GuardrailError::invalid_argument(field, detail),
+    )
+}
+
+#[cold]
+#[inline(never)]
+pub(crate) async fn reject_untrusted_env(
+    rt: &DaemonRuntime,
+    catalog: &LocaleCatalog,
+    locale_pref: &str,
+    actor: &Actor,
+    step_and_reason: (&str, &str),
+    detail: &str,
+    ctx: &PlaneContext,
+) -> ResponseEnvelope {
+    let (step_id, reason) = step_and_reason;
+    let err = rt
+        .cp
+        .reject_untrusted_action(actor, step_id, reason, detail, ctx)
+        .await;
+    err_env(catalog, locale_pref, step_id, err)
+}
+
+#[inline(never)]
+pub(crate) fn param_str<'a>(p: &'a Value, key: &str) -> Option<&'a str> {
+    p.get(key).and_then(Value::as_str)
+}
+
 pub(crate) async fn handle_nodes_list(
     rt: &DaemonRuntime,
     catalog: &LocaleCatalog,

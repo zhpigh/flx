@@ -94,3 +94,9 @@ pub use sub_share::{
     SubShareRevokeOutcome, SubShareStore, SubSummaryView, load_sub_share_store_with_recovery,
     save_sub_share_store_atomic, seal_full_sync_bundle, unseal_full_sync_bundle,
 };
+
+/// Parse UTF-8 JSON bytes via `serde_json::from_str`, avoiding duplicate `SliceRead` monomorphizations.
+pub fn parse_json_utf8<T: serde::de::DeserializeOwned>(raw: &[u8]) -> Result<T, serde_json::Error> {
+    let text = std::str::from_utf8(raw).map_err(serde::de::Error::custom)?;
+    serde_json::from_str(text)
+}

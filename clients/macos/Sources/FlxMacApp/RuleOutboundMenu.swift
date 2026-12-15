@@ -111,9 +111,7 @@ struct RuleRowView: View {
         )
 
         HStack(spacing: 10) {
-            Image(systemName: "line.3.horizontal")
-                .font(.system(size: 10, weight: .medium))
-                .foregroundStyle(palette.textTertiary)
+            flxIcon("line.3.horizontal", 10, .medium, palette.textTertiary)
                 .frame(width: 12)
                 .opacity(isHovered ? 0.85 : 0.22)
 
@@ -121,15 +119,11 @@ struct RuleRowView: View {
                 .frame(width: 22, height: 22)
 
             VStack(alignment: .leading, spacing: 2) {
-                Text(title)
-                    .font(.system(size: 12.5, weight: .medium))
-                    .foregroundStyle(rule.enabled ? palette.textPrimary : palette.textTertiary)
+                flxText(title, 12.5, .medium, rule.enabled ? palette.textPrimary : palette.textTertiary)
                     .lineLimit(1)
                     .truncationMode(.middle)
 
-                Text(subtitleText)
-                    .font(.system(size: 11))
-                    .foregroundStyle(palette.textSecondary)
+                flxText(subtitleText, 11, .regular, palette.textSecondary)
                     .lineLimit(1)
             }
 
@@ -145,9 +139,7 @@ struct RuleRowView: View {
                     Task { await viewModel.updateRuleOutbound(id: rule.id, outbound: nextOutbound) }
                 }
             } label: {
-                Text(targetLabel)
-                    .font(.system(size: 11.5, weight: .medium))
-                    .foregroundStyle(capsuleTextColor)
+                flxText(targetLabel, 11.5, .medium, capsuleTextColor)
                     .lineLimit(1)
             }
             .menuStyle(.borderlessButton)
@@ -169,15 +161,10 @@ struct RuleRowView: View {
             Menu {
                 ruleActionMenuItems
             } label: {
-                Image(systemName: "ellipsis")
-                    .font(.system(size: 11.5, weight: .medium))
-                    .foregroundStyle(isMenuHovered ? palette.textPrimary : palette.textSecondary)
+                flxIcon("ellipsis", 11.5, .medium, isMenuHovered ? palette.textPrimary : palette.textSecondary)
                     .frame(width: 24, height: 24)
-                    .background(
-                        isMenuHovered ? palette.rowSelectedFill : .clear,
-                        in: RoundedRectangle(cornerRadius: 6, style: .continuous)
-                    )
-                    .contentShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                    .craftBg(isMenuHovered ? palette.rowSelectedFill : .clear, radius: 6)
+                    .contentShape(flxRR(6))
             }
             .menuStyle(.borderlessButton)
             .menuIndicator(.hidden)
@@ -186,15 +173,14 @@ struct RuleRowView: View {
             .opacity(isHovered || isMenuHovered ? 1 : 0)
             .onHover { isMenuHovered = $0 }
         }
-        .padding(.vertical, 8)
-        .padding(.horizontal, 6)
+        .padding(flxEdge(6, 8))
         .craftBoxSurface(
             fill: rowFill,
             border: isDropTargeted ? palette.accent.opacity(0.75) : .clear,
             radius: 7,
             lineWidth: isDropTargeted ? 1.0 : 0
         )
-        .contentShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+        .contentShape(flxRR(7))
         .onHover { isHovered = $0 }
         .contextMenu { ruleActionMenuItems }
     }
@@ -273,12 +259,10 @@ struct RuleRowView: View {
 
     private func symbolBadge(_ systemName: String) -> some View {
         ZStack {
-            RoundedRectangle(cornerRadius: 6, style: .continuous)
+            flxRR(6)
                 .fill(palette.badgeFill)
                 .frame(width: 22, height: 22)
-            Image(systemName: systemName)
-                .font(.system(size: 11, weight: .medium))
-                .foregroundStyle(palette.textSecondary)
+            flxIcon(systemName, 11, .medium, palette.textSecondary)
         }
     }
 

@@ -41,10 +41,8 @@ struct PairDeviceSheetView: View {
     var body: AnyView {
         AnyView(VStack(alignment: .leading, spacing: 14) {
             HStack(alignment: .center, spacing: 10) {
-                Text(localeStore.ui("pair.modal_title"))
-                    .font(.system(size: 15, weight: .semibold))
+                flxText(localeStore.ui("pair.modal_title"), 15, .semibold, palette.textPrimary)
                     .tracking(-0.2)
-                    .foregroundStyle(palette.textPrimary)
 
                 Spacer(minLength: 8)
 
@@ -113,7 +111,7 @@ struct PairDeviceSheetView: View {
                         .frame(width: 142, height: 142)
                         .padding(10)
                         .background(
-                            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                            flxRR(12)
                                 .fill(Color.white)
                                 .shadow(
                                     color: Color.black.opacity(palette.isDark ? 0.28 : 0.07),
@@ -123,7 +121,7 @@ struct PairDeviceSheetView: View {
                                 )
                         )
                         .overlay {
-                            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                            flxRR(12)
                                 .strokeBorder(Color.black.opacity(0.06), lineWidth: 0.5)
                         }
                 }
@@ -153,17 +151,13 @@ struct PairDeviceSheetView: View {
                         copiedShortCode = true
                     }
 
-                    Text(localeStore.ui("pair.permanent_hint"))
-                        .font(.system(size: 11))
-                        .foregroundStyle(palette.textTertiary)
+                    flxText(localeStore.ui("pair.permanent_hint"), 11, .regular, palette.textTertiary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
 
-            Text(localeStore.ui("pair.scan_hint"))
-                .font(.system(size: 11.5))
-                .foregroundStyle(palette.textSecondary)
+            flxText(localeStore.ui("pair.scan_hint"), 11.5, .regular, palette.textSecondary)
 
             advancedRelayDisclosure
 
@@ -209,9 +203,7 @@ struct PairDeviceSheetView: View {
             })
         } else if let err = viewModel.pairError {
             return AnyView(VStack(spacing: 12) {
-                Text(err)
-                    .font(.system(size: 12))
-                    .foregroundStyle(palette.statusRed)
+                flxText(err, 12, .regular, palette.statusRed)
                     .multilineTextAlignment(.center)
                     .padding(.vertical, 20)
                 HStack {
@@ -249,21 +241,20 @@ struct PairDeviceSheetView: View {
             } label: {
                 HStack(spacing: 5) {
                     Image(systemName: showAdvancedRelay ? "chevron.down" : "chevron.right")
-                        .font(.system(size: 9.5, weight: .semibold))
+                        .font(flxFont(9.5, .semibold))
                     Text(localeStore.ui("pair.advanced_relay"))
-                        .font(.system(size: 11))
+                        .font(flxFont(11))
                 }
-                .foregroundStyle(palette.textTertiary)
+                .foregroundColor(palette.textTertiary)
             }
             .buttonStyle(.plain)
 
             if showAdvancedRelay {
                 TextField("https://relay.flx.example", text: $viewModel.pairRelayInput)
                     .textFieldStyle(.plain)
-                    .font(.system(size: 11.5, design: .monospaced))
-                    .foregroundStyle(palette.textPrimary)
-                    .padding(.horizontal, 9)
-                    .padding(.vertical, 6)
+                    .font(flxFont(11.5, .regular, .monospaced))
+                    .foregroundColor(palette.textPrimary)
+                    .padding(flxEdge(9, 6))
                     .craftBoxSurface(fill: palette.inputFill, border: palette.cardBorder, radius: 7, lineWidth: 0.75)
                     .ltrTechnicalField()
             }
@@ -279,25 +270,21 @@ struct PairDeviceSheetView: View {
     ) -> AnyView {
         AnyView(VStack(alignment: .leading, spacing: 4) {
             HStack {
-                Text(label)
-                    .font(.system(size: 11, weight: .medium))
-                    .foregroundStyle(palette.textSecondary)
+                flxText(label, 11, .medium, palette.textSecondary)
                 Spacer()
                 Button(action: onCopy) {
                     HStack(spacing: 3) {
                         Image(systemName: isCopied ? "checkmark" : "doc.on.doc")
-                            .font(.system(size: 10, weight: .semibold))
+                            .font(flxFont(10, .semibold))
                         Text(buttonTitle)
-                            .font(.system(size: 10.5, weight: .medium))
+                            .font(flxFont(10.5, .medium))
                     }
-                    .foregroundStyle(isCopied ? palette.statusGreen : palette.accent)
+                    .foregroundColor(isCopied ? palette.statusGreen : palette.accent)
                 }
                 .buttonStyle(.plain)
             }
 
-            Text(value)
-                .font(.system(size: 11, design: .monospaced))
-                .foregroundStyle(palette.textPrimary)
+            flxText(value, 11, .regular, palette.textPrimary, .monospaced)
                 .lineLimit(1)
                 .truncationMode(.middle)
                 .textSelection(.enabled)

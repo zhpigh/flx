@@ -28,14 +28,10 @@ struct QrCameraCaptureView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack {
-                Text(localeStore.ui("add.qr_camera_title"))
-                    .font(.system(size: 14.5, weight: .semibold))
-                    .foregroundStyle(palette.textPrimary)
+                flxText(localeStore.ui("add.qr_camera_title"), 14.5, .semibold, palette.textPrimary)
                 Spacer()
                 Button(action: onCancel) {
-                    Image(systemName: "xmark")
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(palette.textSecondary)
+                    flxIcon("xmark", 11, .semibold, palette.textSecondary)
                         .frame(width: 24, height: 24)
                 }
                 .buttonStyle(.plain)
@@ -58,27 +54,23 @@ struct QrCameraCaptureView: View {
                         onCaptureError: { captureFailed = true }
                     )
                     .frame(height: 240)
-                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    .clipShape(flxRR(10))
 
-                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    flxRR(10)
                         .strokeBorder(palette.cardBorder, lineWidth: 0.75)
                         .frame(height: 240)
 
-                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    flxRR(12)
                         .strokeBorder(palette.accent.opacity(0.85), lineWidth: 1.5)
                         .frame(width: 156, height: 156)
                 }
 
-                Text(localeStore.ui("add.qr_camera_hint"))
-                    .font(.system(size: 12))
-                    .foregroundStyle(palette.textSecondary)
+                flxText(localeStore.ui("add.qr_camera_hint"), 12, .regular, palette.textSecondary)
             } else {
                 HStack(spacing: 8) {
                     ProgressView()
                         .controlSize(.small)
-                    Text(localeStore.ui("add.qr_camera_hint"))
-                        .font(.system(size: 12))
-                        .foregroundStyle(palette.textSecondary)
+                    flxText(localeStore.ui("add.qr_camera_hint"), 12, .regular, palette.textSecondary)
                 }
                 .frame(maxWidth: .infinity, minHeight: 140)
             }
@@ -115,12 +107,8 @@ struct QrCameraCaptureView: View {
 
     private func fallbackNotice(icon: String, message: String) -> some View {
         VStack(spacing: 10) {
-            Image(systemName: icon)
-                .font(.system(size: 22, weight: .light))
-                .foregroundStyle(palette.textSecondary)
-            Text(message)
-                .font(.system(size: 12))
-                .foregroundStyle(palette.textSecondary)
+            flxIcon(icon, 22, .light, palette.textSecondary)
+            flxText(message, 12, .regular, palette.textSecondary)
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
         }

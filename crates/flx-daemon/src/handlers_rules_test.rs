@@ -3,8 +3,7 @@
 use std::net::IpAddr;
 
 use flx_core::{
-    GuardrailError, RouteQuery, parse_target_endpoint, resolve_policy_target_adaptive,
-    validate_path_prefix,
+    RouteQuery, parse_target_endpoint, resolve_policy_target_adaptive, validate_path_prefix,
 };
 use flx_i18n::{LocaleCatalog, ResponseEnvelope};
 use serde::Deserialize;
@@ -38,20 +37,22 @@ pub(crate) async fn handle_rules_test(
     let dto: UntrustedRuleTestDto = match serde_json::from_value(p.clone()) {
         Ok(d) => d,
         Err(err) => {
-            return err_env(
+            return crate::handlers_util::invalid_arg_env(
                 catalog,
                 locale_pref,
                 "rules.test",
-                GuardrailError::invalid_argument("target", &err.to_string()),
+                "target",
+                &err.to_string(),
             );
         }
     };
     if dto.port == Some(0) {
-        return err_env(
+        return crate::handlers_util::invalid_arg_env(
             catalog,
             locale_pref,
             "rules.test",
-            GuardrailError::invalid_argument("port", "port must be in 1..=65535"),
+            "port",
+            "port must be in 1..=65535",
         );
     }
 

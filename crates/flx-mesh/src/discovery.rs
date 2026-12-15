@@ -142,7 +142,7 @@ impl LanPeerRegistry {
         }
 
         let dto: UntrustedLanAnnounceDto =
-            serde_json::from_slice(&datagram[ANNOUNCE_MAGIC.len()..])
+            flx_core::parse_json_utf8(&datagram[ANNOUNCE_MAGIC.len()..])
                 .map_err(|e| TransferError::Protocol(format!("malformed announce json: {e}")))?;
 
         if dto.schema_version != SOVEREIGN_TRANSFER_SCHEMA_V1 {

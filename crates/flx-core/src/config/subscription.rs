@@ -281,7 +281,7 @@ const fn default_auto_refresh() -> u64 {
 }
 
 fn is_valid_subscriptions_bytes(raw: &[u8]) -> bool {
-    serde_json::from_slice::<UntrustedSubscriptionsFile>(raw).is_ok()
+    crate::parse_json_utf8::<UntrustedSubscriptionsFile>(raw).is_ok()
 }
 
 /// Atomically persist subscription metadata (`0600` + CSPRNG temp + `fsync` + `rename` + `.bak`).
@@ -347,7 +347,7 @@ fn parse_and_sanitize_subs_file(
     path: &Path,
 ) -> Result<(Vec<SubscriptionMeta>, usize), ConfigError> {
     let raw = read_regular_file_nofollow(path)?;
-    let parsed: UntrustedSubscriptionsFile = serde_json::from_slice(&raw)?;
+    let parsed: UntrustedSubscriptionsFile = crate::parse_json_utf8(&raw)?;
     let mut sanitized = 0usize;
     let mut out = Vec::new();
     for rec in parsed.subscriptions {

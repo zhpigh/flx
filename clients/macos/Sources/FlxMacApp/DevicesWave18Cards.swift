@@ -16,13 +16,10 @@ struct DevicesFirewallBannerCard: View {
             return AnyView(
                 HStack(spacing: 8) {
                     CraftStatusDot(color: palette.statusGreen, size: 6.5)
-                    Text(localeStore.ui("fw.cleared_title"))
-                        .font(.system(size: 12.5, weight: .medium))
-                        .foregroundStyle(palette.statusGreen)
+                    flxText(localeStore.ui("fw.cleared_title"), 12.5, .medium, palette.statusGreen)
                     Spacer(minLength: 4)
                 }
-                .padding(.horizontal, 14)
-                .padding(.vertical, 11)
+                .padding(flxEdge(14, 11))
                 .craftElevatedCard(palette: palette, cornerRadius: 12)
             )
         }
@@ -35,16 +32,12 @@ struct DevicesFirewallBannerCard: View {
             VStack(alignment: .leading, spacing: 10) {
                 HStack(alignment: .center, spacing: 8) {
                     CraftStatusDot(color: palette.statusAmber, size: 6.5)
-                    Text(localeStore.ui("fw.blocked_title"))
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundStyle(palette.textPrimary)
+                    flxText(localeStore.ui("fw.blocked_title"), 13, .semibold, palette.textPrimary)
                     Spacer(minLength: 8)
                 }
 
                 if !diag.summary.isEmpty {
-                    Text(diag.summary)
-                        .font(.system(size: 11.5))
-                        .foregroundStyle(palette.textSecondary)
+                    flxText(diag.summary, 11.5, .regular, palette.textSecondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
 
@@ -52,14 +45,10 @@ struct DevicesFirewallBannerCard: View {
                     VStack(alignment: .leading, spacing: 4) {
                         ForEach(diag.guidanceSteps) { step in
                             HStack(alignment: .top, spacing: 6) {
-                                Text("\(step.step).")
-                                    .font(.system(size: 11, weight: .semibold, design: .monospaced))
-                                    .foregroundStyle(palette.textTertiary)
+                                flxText("\(step.step).", 11, .semibold, palette.textTertiary, .monospaced)
                                     .frame(width: 14, alignment: .trailing)
                                     .ltrTechnicalField()
-                                Text(step.text)
-                                    .font(.system(size: 11.5))
-                                    .foregroundStyle(palette.textSecondary)
+                                flxText(step.text, 11.5, .regular, palette.textSecondary)
                                     .fixedSize(horizontal: false, vertical: true)
                             }
                         }
@@ -112,15 +101,11 @@ struct DevicesPendingApprovalsCard: View {
             VStack(alignment: .leading, spacing: 10) {
                 HStack(spacing: 6) {
                     CraftStatusDot(color: palette.statusAmber, size: 6)
-                    Text(localeStore.ui("devices.pending_title"))
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundStyle(palette.textPrimary)
-                    Text("\(viewModel.pendingPairRequests.count)")
-                        .font(.system(size: 11, weight: .semibold, design: .monospaced))
-                        .foregroundStyle(palette.statusAmber)
+                    flxText(localeStore.ui("devices.pending_title"), 13, .semibold, palette.textPrimary)
+                    flxText("\(viewModel.pendingPairRequests.count)", 11, .semibold, palette.statusAmber, .monospaced)
                         .padding(.horizontal, 6)
                         .frame(height: 18)
-                        .background(palette.badgeFill, in: Capsule())
+                        .craftCapsuleBg(palette.badgeFill)
                         .ltrTechnicalField()
                     Spacer()
                 }
@@ -132,13 +117,9 @@ struct DevicesPendingApprovalsCard: View {
                         }
                         HStack(alignment: .center, spacing: 10) {
                             VStack(alignment: .leading, spacing: 2) {
-                                Text(req.deviceName)
-                                    .font(.system(size: 13, weight: .medium))
-                                    .foregroundStyle(palette.textPrimary)
+                                flxText(req.deviceName, 13, .medium, palette.textPrimary)
                                     .lineLimit(1)
-                                Text(String(req.pubkeyFingerprint.prefix(20)))
-                                    .font(.system(size: 10.5, design: .monospaced))
-                                    .foregroundStyle(palette.textTertiary)
+                                flxText(String(req.pubkeyFingerprint.prefix(20)), 10.5, .regular, palette.textTertiary, .monospaced)
                                     .lineLimit(1)
                                     .ltrTechnicalField()
                             }
@@ -184,86 +165,15 @@ struct DevicesSelectedDeviceCard: View {
 
     var body: AnyView {
         AnyView(VStack(alignment: .leading, spacing: 14) {
-            HStack(alignment: .center, spacing: 10) {
-                if let device = selectedDevice {
-                    let latDisplay: NodeLatencyDisplay = device.lastRttMs.map { .measured(UInt64($0)) } ?? .untested
-                    VStack(alignment: .leading, spacing: 4) {
-                        HStack(spacing: 8) {
-                            Text(device.name)
-                                .font(.system(size: 20, weight: .semibold))
-                                .tracking(-0.35)
-                                .foregroundStyle(palette.textPrimary)
-                            CraftStatusDot(color: DevicesDisplayHelper.statusColor(device, palette: palette), size: 6)
-                        }
-
-                        HStack(spacing: 7) {
-                            Text(DevicesDisplayHelper.statusLabel(device, localeStore: localeStore))
-                            Text("·").foregroundStyle(palette.textTertiary)
-                            if device.isConnected {
-                                Text(DevicesDisplayHelper.pathLabel(device.linkTruth, localeStore: localeStore))
-                                Text("·").foregroundStyle(palette.textTertiary)
-                                Text(latencyText(for: latDisplay, localeStore: localeStore))
-                                    .font(.system(size: 12, design: .monospaced))
-                                    .foregroundStyle(craftLatencyColor(for: latDisplay, palette: palette))
-                                    .ltrTechnicalField()
-                            } else {
-                                Text(localeStore.ui("devices.trust_retained"))
-                            }
-                        }
-                        .font(.system(size: 12))
-                        .foregroundStyle(palette.textSecondary)
-                    }
-                } else {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(localeStore.ui("devices.title"))
-                            .font(.system(size: 19, weight: .semibold))
-                            .tracking(-0.3)
-                            .foregroundStyle(palette.textPrimary)
-                        Text(localeStore.ui("devices.empty_hint"))
-                            .font(.system(size: 12))
-                            .foregroundStyle(palette.textSecondary)
-                    }
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .center, spacing: 10) {
+                    deviceHeaderInfo
+                    Spacer(minLength: 8)
+                    deviceActionButtons
                 }
-
-                Spacer(minLength: 8)
-
-                HStack(spacing: 6) {
-                    if let device = selectedDevice {
-                        if device.isConnected {
-                            CraftBorderedButton(
-                                title: localeStore.ui("devices.disconnect"),
-                                systemImage: "bolt.slash",
-                                palette: palette,
-                                disabled: viewModel.isMutatingPeerLifecycle
-                            ) {
-                                Task { _ = await viewModel.disconnectTrustedPeer(peerId: device.id) }
-                            }
-                        } else {
-                            CraftPrimaryButton(
-                                title: localeStore.ui("devices.reconnect"),
-                                systemImage: "arrow.triangle.2.circlepath",
-                                height: 28,
-                                horizontalPadding: 11,
-                                fontSize: 12,
-                                palette: palette,
-                                disabled: viewModel.isMutatingPeerLifecycle
-                            ) {
-                                Task { _ = await viewModel.reconnectTrustedPeer(peerId: device.id) }
-                            }
-                        }
-                    }
-
-                    CraftBorderedButton(
-                        title: localeStore.ui("devices.enter_code_btn"),
-                        systemImage: "keyboard",
-                        palette: palette
-                    ) { onOpenPair(true) }
-
-                    CraftBorderedButton(
-                        title: localeStore.ui("devices.pair_btn"),
-                        systemImage: "qrcode",
-                        palette: palette
-                    ) { onOpenPair(false) }
+                VStack(alignment: .leading, spacing: 10) {
+                    deviceHeaderInfo
+                    deviceActionButtons
                 }
             }
 
@@ -271,12 +181,8 @@ struct DevicesSelectedDeviceCard: View {
 
             HStack(alignment: .center, spacing: 12) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(localeStore.ui("devices.share_toggle"))
-                        .font(.system(size: 13, weight: .medium))
-                        .foregroundStyle(palette.textPrimary)
-                    Text(localeStore.ui("devices.share_hint"))
-                        .font(.system(size: 11.5))
-                        .foregroundStyle(palette.textSecondary)
+                    flxText(localeStore.ui("devices.share_toggle"), 13, .medium, palette.textPrimary)
+                    flxText(localeStore.ui("devices.share_hint"), 11.5, .regular, palette.textSecondary)
                 }
                 Spacer(minLength: 8)
                 CraftToggleSwitch(
@@ -292,6 +198,95 @@ struct DevicesSelectedDeviceCard: View {
         }
         .padding(16)
         .craftElevatedCard(palette: palette, cornerRadius: 12))
+    }
+
+    private var deviceHeaderInfo: AnyView {
+        if let device = selectedDevice {
+            let latDisplay: NodeLatencyDisplay = device.lastRttMs.map { .measured(UInt64($0)) } ?? .untested
+            return AnyView(VStack(alignment: .leading, spacing: 4) {
+                HStack(spacing: 8) {
+                    flxText(device.name, 20, .semibold, palette.textPrimary)
+                        .tracking(-0.35)
+                        .lineLimit(1)
+                        .fixedSize(horizontal: true, vertical: false)
+                    CraftStatusDot(color: DevicesDisplayHelper.statusColor(device, palette: palette), size: 6)
+                }
+
+                HStack(spacing: 7) {
+                    Text(DevicesDisplayHelper.statusLabel(device, localeStore: localeStore))
+                        .lineLimit(1)
+                        .fixedSize(horizontal: true, vertical: false)
+                    Text("·").foregroundColor(palette.textTertiary)
+                    if device.isConnected {
+                        Text(DevicesDisplayHelper.pathLabel(device.linkTruth, localeStore: localeStore))
+                            .lineLimit(1)
+                            .fixedSize(horizontal: true, vertical: false)
+                        Text("·").foregroundColor(palette.textTertiary)
+                        flxText(latencyText(for: latDisplay, localeStore: localeStore), 12, .regular, craftLatencyColor(for: latDisplay, palette: palette), .monospaced)
+                            .lineLimit(1)
+                            .fixedSize(horizontal: true, vertical: false)
+                            .ltrTechnicalField()
+                    } else {
+                        Text(localeStore.ui("devices.trust_retained"))
+                            .lineLimit(1)
+                            .fixedSize(horizontal: true, vertical: false)
+                    }
+                }
+                .font(flxFont(12))
+                .foregroundColor(palette.textSecondary)
+                .fixedSize(horizontal: true, vertical: false)
+            })
+        }
+        return AnyView(VStack(alignment: .leading, spacing: 4) {
+            flxText(localeStore.ui("devices.title"), 19, .semibold, palette.textPrimary)
+                .tracking(-0.3)
+                .lineLimit(1)
+                .fixedSize(horizontal: true, vertical: false)
+            flxText(localeStore.ui("devices.empty_hint"), 12, .regular, palette.textSecondary)
+                .lineLimit(1)
+        })
+    }
+
+    private var deviceActionButtons: AnyView {
+        AnyView(HStack(spacing: 6) {
+            if let device = selectedDevice {
+                if device.isConnected {
+                    CraftBorderedButton(
+                        title: localeStore.ui("devices.disconnect"),
+                        systemImage: "bolt.slash",
+                        palette: palette,
+                        disabled: viewModel.isMutatingPeerLifecycle
+                    ) {
+                        Task { _ = await viewModel.disconnectTrustedPeer(peerId: device.id) }
+                    }
+                } else {
+                    CraftPrimaryButton(
+                        title: localeStore.ui("devices.reconnect"),
+                        systemImage: "arrow.triangle.2.circlepath",
+                        height: 28,
+                        horizontalPadding: 11,
+                        fontSize: 12,
+                        palette: palette,
+                        disabled: viewModel.isMutatingPeerLifecycle
+                    ) {
+                        Task { _ = await viewModel.reconnectTrustedPeer(peerId: device.id) }
+                    }
+                }
+            }
+
+            CraftBorderedButton(
+                title: localeStore.ui("devices.enter_code_btn"),
+                systemImage: "keyboard",
+                palette: palette
+            ) { onOpenPair(true) }
+
+            CraftBorderedButton(
+                title: localeStore.ui("devices.pair_btn"),
+                systemImage: "qrcode",
+                palette: palette
+            ) { onOpenPair(false) }
+        }
+        .fixedSize(horizontal: true, vertical: false))
     }
 }
 

@@ -53,25 +53,17 @@ struct ConnectStatusCards: View {
             } label: {
                 HStack(spacing: 8) {
                     CraftStatusDot(color: dotColor, size: 6)
-                    Text(summaryTitle)
-                        .font(.system(size: 12.5, weight: .semibold))
-                        .foregroundStyle(palette.textPrimary)
+                    flxText(summaryTitle, 12.5, .semibold, palette.textPrimary)
                     Text("·")
-                        .foregroundStyle(palette.textTertiary)
-                    Text(modeFeedbackText ?? localeStore.ui("mode.summary.\(currentMode.rawValue)"))
-                        .font(.system(size: 12))
-                        .foregroundStyle(modeFeedbackText != nil ? palette.statusGreen : palette.textSecondary)
+                        .foregroundColor(palette.textTertiary)
+                    flxText(modeFeedbackText ?? localeStore.ui("mode.summary.\(currentMode.rawValue)"), 12, .regular, modeFeedbackText != nil ? palette.statusGreen : palette.textSecondary)
                         .lineLimit(1)
 
                     Spacer(minLength: 8)
 
                     HStack(spacing: 4) {
-                        Text(localeStore.ui(isDetailStripExpanded ? "connect.hide_details" : "connect.view_details"))
-                            .font(.system(size: 11.5))
-                            .foregroundStyle(palette.textSecondary)
-                        Image(systemName: isDetailStripExpanded ? "chevron.up" : "chevron.down")
-                            .font(.system(size: 10, weight: .semibold))
-                            .foregroundStyle(palette.textTertiary)
+                        flxText(localeStore.ui(isDetailStripExpanded ? "connect.hide_details" : "connect.view_details"), 11.5, .regular, palette.textSecondary)
+                        flxIcon(isDetailStripExpanded ? "chevron.up" : "chevron.down", 10, .semibold, palette.textTertiary)
                     }
                 }
                 .padding(.horizontal, 16)
@@ -81,25 +73,19 @@ struct ConnectStatusCards: View {
             .buttonStyle(.plain)
 
             if isDetailStripExpanded {
-                Rectangle()
-                    .fill(palette.hairline)
-                    .frame(height: 0.5)
+                flxDivider(palette.hairline)
                     .padding(.horizontal, 16)
 
                 VStack(alignment: .leading, spacing: 10) {
                     // Magpie-inspired live throughput readout + crisp 1.5pt emerald sparkline
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
-                        Text(TrafficFormatter.formatSpeed(viewModel.trafficStats.downBps))
-                            .font(.system(size: 19, weight: .semibold, design: .monospaced))
+                        flxText(TrafficFormatter.formatSpeed(viewModel.trafficStats.downBps), 19, .semibold, palette.textPrimary, .monospaced)
                             .tracking(-0.4)
-                            .foregroundStyle(palette.textPrimary)
                             .lineLimit(1)
                             .fixedSize(horizontal: true, vertical: false)
                             .ltrTechnicalField()
 
-                        Text("↑ \(TrafficFormatter.formatSpeed(viewModel.trafficStats.upBps))")
-                            .font(.system(size: 11.5, weight: .medium, design: .monospaced))
-                            .foregroundStyle(isConnected ? palette.statusGreen : palette.textTertiary)
+                        flxText("↑ \(TrafficFormatter.formatSpeed(viewModel.trafficStats.upBps))", 11.5, .medium, isConnected ? palette.statusGreen : palette.textTertiary, .monospaced)
                             .lineLimit(1)
                             .fixedSize(horizontal: true, vertical: false)
                             .ltrTechnicalField()
@@ -109,8 +95,8 @@ struct ConnectStatusCards: View {
                         Text(
                             "↑ \(TrafficFormatter.formatBytes(viewModel.trafficStats.totalUpBytes)) · ↓ \(TrafficFormatter.formatBytes(viewModel.trafficStats.totalDownBytes))"
                         )
-                        .font(.system(size: 10.5, design: .monospaced))
-                        .foregroundStyle(palette.textTertiary)
+                        .font(flxFont(10.5, .regular, .monospaced))
+                        .foregroundColor(palette.textTertiary)
                         .lineLimit(1)
                         .minimumScaleFactor(0.85)
                         .ltrTechnicalField()
@@ -128,9 +114,7 @@ struct ConnectStatusCards: View {
                         .frame(height: 46)
                     }
 
-                    Rectangle()
-                        .fill(palette.hairline)
-                        .frame(height: 0.5)
+                    flxDivider(palette.hairline)
 
                     HStack(spacing: 12) {
                         HStack(spacing: 6) {
@@ -143,8 +127,8 @@ struct ConnectStatusCards: View {
                                     isConnected ? "connect.runtime_auto_ready" : "connect.runtime_paused"
                                 )
                             )
-                            .font(.system(size: 11.5, weight: .medium))
-                            .foregroundStyle(palette.textSecondary)
+                            .font(flxFont(11.5, .medium))
+                            .foregroundColor(palette.textSecondary)
                             .lineLimit(1)
                         }
 
@@ -156,13 +140,12 @@ struct ConnectStatusCards: View {
                                 params: ["count": "\(viewModel.trafficStats.activeConnections)"]
                             )
                         )
-                        .font(.system(size: 11.5, design: .monospaced))
-                        .foregroundStyle(palette.textSecondary)
+                        .font(flxFont(11.5, .regular, .monospaced))
+                        .foregroundColor(palette.textSecondary)
                         .ltrTechnicalField()
                     }
                 }
-                .padding(.horizontal, 16)
-                .padding(.vertical, 12)
+                .padding(flxEdge(16, 12))
             }
         }
         .clipped()
@@ -172,9 +155,7 @@ struct ConnectStatusCards: View {
     private var aiCoGovernanceStrip: AnyView {
         AnyView(HStack(spacing: 8) {
             CraftStatusDot(color: palette.statusAmber, size: 6)
-            Text(localeStore.ui("ai.banner"))
-                .font(.system(size: 12.5, weight: .medium))
-                .foregroundStyle(palette.textPrimary)
+            flxText(localeStore.ui("ai.banner"), 12.5, .medium, palette.textPrimary)
             Spacer()
             CraftBorderedButton(
                 title: localeStore.ui("ai.takeover"),
@@ -193,9 +174,7 @@ struct ConnectStatusCards: View {
     private var pendingTxStrip: AnyView {
         AnyView(HStack(spacing: 8) {
             CraftStatusDot(color: palette.accent, size: 6)
-            Text(localeStore.ui("tx.banner"))
-                .font(.system(size: 12.5, weight: .medium))
-                .foregroundStyle(palette.textPrimary)
+            flxText(localeStore.ui("tx.banner"), 12.5, .medium, palette.textPrimary)
             Spacer()
             CraftBorderedButton(
                 title: localeStore.ui("tx.cancel"),

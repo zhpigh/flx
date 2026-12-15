@@ -15,13 +15,11 @@ public struct LegacyWeakCryptoWarning: Decodable, Equatable, Sendable, Identifia
 
     public var id: String { "\(code):\(nodeName):\(protocolName)" }
 
-    enum CodingKeys: String, CodingKey {
-        case code
-        case nodeName = "node_name"
-        case protocolName = "protocol"
-        case severity
-        case recommendedUpgrades = "recommended_upgrades"
-        case detail
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: FlxKey.self)
+        code = try c.req("code"); nodeName = try c.req("node_name")
+        protocolName = try c.req("protocol"); severity = try c.req("severity")
+        recommendedUpgrades = try c.req("recommended_upgrades"); detail = try c.req("detail")
     }
 
     public init(
@@ -51,14 +49,12 @@ public struct NodesImportResult: Decodable, Equatable, Sendable {
     public let proxyGroupsImported: Int
     public let legacyWarnings: [LegacyWeakCryptoWarning]
 
-    enum CodingKeys: String, CodingKey {
-        case stateVersion = "state_version"
-        case format
-        case imported
-        case names
-        case rulesImported = "rules_imported"
-        case proxyGroupsImported = "proxy_groups_imported"
-        case legacyWarnings = "legacy_warnings"
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: FlxKey.self)
+        stateVersion = try c.req("state_version"); format = try c.req("format")
+        imported = try c.req("imported"); names = try c.req("names")
+        rulesImported = try c.req("rules_imported"); proxyGroupsImported = try c.req("proxy_groups_imported")
+        legacyWarnings = try c.req("legacy_warnings")
     }
 
     public init(
@@ -83,7 +79,7 @@ public struct NodesImportResult: Decodable, Equatable, Sendable {
 // MARK: - Wave 6 Read-Only OS SysProxy & TUN Capability Models
 
 /// Truthful effective traffic capture mode matching `flx_capture::CaptureMode`.
-public enum CaptureMode: String, Codable, Equatable, Sendable {
+public enum CaptureMode: String, FlxDecodeOnlyModel, Equatable, Sendable {
     case tunActive = "tun_active"
     case mixedFallback = "mixed_fallback"
     case sysProxyFallback = "sys_proxy_fallback"
@@ -98,7 +94,7 @@ public enum CaptureMode: String, Codable, Equatable, Sendable {
 }
 
 /// Cross-platform OS TUN capability probe returned inside `status` (`facts.tun_capability`).
-public struct TunCapabilityReport: Codable, Equatable, Sendable {
+public struct TunCapabilityReport: FlxDecodeOnlyModel, Equatable, Sendable {
     public let platform: String
     public let backend: String
     public let privileged: Bool
@@ -106,13 +102,18 @@ public struct TunCapabilityReport: Codable, Equatable, Sendable {
     public let effectiveMode: CaptureMode
     public let reason: String
 
+    #if !FLX_LEAN_RELEASE
     enum CodingKeys: String, CodingKey {
-        case platform
-        case backend
-        case privileged
-        case deviceAvailable = "device_available"
-        case effectiveMode = "effective_mode"
-        case reason
+        case platform, backend, privileged, deviceAvailable = "device_available"
+        case effectiveMode = "effective_mode", reason
+    }
+    #endif
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: FlxKey.self)
+        platform = try c.req("platform"); backend = try c.req("backend"); privileged = try c.req("privileged")
+        deviceAvailable = try c.req("device_available"); effectiveMode = try c.req("effective_mode")
+        reason = try c.req("reason")
     }
 
     public init(
@@ -154,11 +155,10 @@ public struct ProxySnapshot: Decodable, Equatable, Sendable {
     public let socks: ProxyEndpoint?
     public let capturedAtMs: UInt64
 
-    enum CodingKeys: String, CodingKey {
-        case http
-        case https
-        case socks
-        case capturedAtMs = "captured_at_ms"
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: FlxKey.self)
+        http = try c.opt("http"); https = try c.opt("https")
+        socks = try c.opt("socks"); capturedAtMs = try c.req("captured_at_ms")
     }
 
     public var hasAnyActiveProxy: Bool {
@@ -185,11 +185,10 @@ public struct OsSysProxyProbe: Decodable, Equatable, Sendable {
     public let detectedServices: [String]
     public let snapshot: ProxySnapshot
 
-    enum CodingKeys: String, CodingKey {
-        case platform
-        case serviceName = "service_name"
-        case detectedServices = "detected_services"
-        case snapshot
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: FlxKey.self)
+        platform = try c.req("platform"); serviceName = try c.req("service_name")
+        detectedServices = try c.req("detected_services"); snapshot = try c.req("snapshot")
     }
 
     public init(
@@ -215,14 +214,12 @@ public struct SysProxyStatusReport: Decodable, Equatable, Sendable {
     public let snapshotPath: String?
     public let snapshotPresent: Bool
 
-    enum CodingKeys: String, CodingKey {
-        case stateVersion = "state_version"
-        case managedActive = "managed_active"
-        case probeOk = "probe_ok"
-        case probe
-        case probeError = "probe_error"
-        case snapshotPath = "snapshot_path"
-        case snapshotPresent = "snapshot_present"
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: FlxKey.self)
+        stateVersion = try c.req("state_version"); managedActive = try c.req("managed_active")
+        probeOk = try c.req("probe_ok"); probe = try c.opt("probe")
+        probeError = try c.opt("probe_error"); snapshotPath = try c.opt("snapshot_path")
+        snapshotPresent = try c.req("snapshot_present")
     }
 
     public init(

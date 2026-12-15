@@ -65,16 +65,13 @@ public struct ProbeAttemptRecord: Decodable, Equatable, Sendable, Identifiable {
 
     public var id: String { "\(tier.rawValue):\(candidate):\(protocolLabel)" }
 
-    enum CodingKeys: String, CodingKey {
-        case candidate
-        case tier
-        case protocolLabel = "protocol_label"
-        case ok
-        case rootCause = "root_cause"
-        case rttMs = "rtt_ms"
-        case throughputKbps = "throughput_kbps"
-        case verifiedBytes = "verified_bytes"
-        case detail
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: FlxKey.self)
+        candidate = try c.req("candidate"); tier = try c.req("tier")
+        protocolLabel = try c.req("protocol_label"); ok = try c.req("ok")
+        rootCause = try c.req("root_cause"); rttMs = try c.opt("rtt_ms")
+        throughputKbps = try c.opt("throughput_kbps"); verifiedBytes = try c.req("verified_bytes")
+        detail = try c.req("detail")
     }
 
     public init(
@@ -118,22 +115,16 @@ public struct HealReport: Decodable, Equatable, Sendable {
     public let killSwitchKeptArmed: Bool
     public let attempts: [ProbeAttemptRecord]
 
-    enum CodingKeys: String, CodingKey {
-        case target
-        case state
-        case detectedCauses = "detected_causes"
-        case winningCandidate = "winning_candidate"
-        case winningTier = "winning_tier"
-        case winningProtocol = "winning_protocol"
-        case verifiedRttMs = "verified_rtt_ms"
-        case verifiedThroughputKbps = "verified_throughput_kbps"
-        case verifiedBidirectionalBytes = "verified_bidirectional_bytes"
-        case effectiveMtu = "effective_mtu"
-        case effectiveMss = "effective_mss"
-        case captivePortalUrl = "captive_portal_url"
-        case captivePortalAllowedDomain = "captive_portal_allowed_domain"
-        case killSwitchKeptArmed = "kill_switch_kept_armed"
-        case attempts
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: FlxKey.self)
+        target = try c.req("target"); state = try c.req("state")
+        detectedCauses = try c.req("detected_causes"); winningCandidate = try c.opt("winning_candidate")
+        winningTier = try c.opt("winning_tier"); winningProtocol = try c.opt("winning_protocol")
+        verifiedRttMs = try c.opt("verified_rtt_ms"); verifiedThroughputKbps = try c.opt("verified_throughput_kbps")
+        verifiedBidirectionalBytes = try c.req("verified_bidirectional_bytes"); effectiveMtu = try c.opt("effective_mtu")
+        effectiveMss = try c.opt("effective_mss"); captivePortalUrl = try c.opt("captive_portal_url")
+        captivePortalAllowedDomain = try c.opt("captive_portal_allowed_domain"); killSwitchKeptArmed = try c.req("kill_switch_kept_armed")
+        attempts = try c.req("attempts")
     }
 
     public init(
@@ -195,12 +186,11 @@ public struct PublicPeerIdentity: Decodable, Equatable, Sendable {
     public let hostname: String
     public let virtualIp: String
 
-    enum CodingKeys: String, CodingKey {
-        case nodeId = "node_id"
-        case pubkeyHex = "pubkey_hex"
-        case pubkeyFingerprint = "pubkey_fingerprint"
-        case hostname
-        case virtualIp = "virtual_ip"
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: FlxKey.self)
+        nodeId = try c.req("node_id"); pubkeyHex = try c.req("pubkey_hex")
+        pubkeyFingerprint = try c.req("pubkey_fingerprint"); hostname = try c.req("hostname")
+        virtualIp = try c.req("virtual_ip")
     }
 
     public init(
@@ -228,12 +218,11 @@ public struct MeshPeerRecord: Decodable, Equatable, Sendable, Identifiable {
 
     public var id: String { identity.nodeId }
 
-    enum CodingKeys: String, CodingKey {
-        case identity
-        case endpoints
-        case linkTruth = "link_truth"
-        case lastRttMs = "last_rtt_ms"
-        case advertisedSubnets = "advertised_subnets"
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: FlxKey.self)
+        identity = try c.req("identity"); endpoints = try c.req("endpoints")
+        linkTruth = try c.req("link_truth"); lastRttMs = try c.opt("last_rtt_ms")
+        advertisedSubnets = try c.req("advertised_subnets")
     }
 
     public init(
@@ -267,11 +256,10 @@ public struct PortExposureRule: Decodable, Equatable, Sendable, Identifiable {
         Self.highRiskDefaultDeniedPorts.contains(port)
     }
 
-    enum CodingKeys: String, CodingKey {
-        case port
-        case allowedPeers = "allowed_peers"
-        case requirePeerSignature = "require_peer_signature"
-        case label
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: FlxKey.self)
+        port = try c.req("port"); allowedPeers = try c.req("allowed_peers")
+        requirePeerSignature = try c.req("require_peer_signature"); label = try c.req("label")
     }
 
     public init(
@@ -296,11 +284,10 @@ public struct SubnetRoute: Decodable, Equatable, Sendable, Identifiable {
 
     public var id: String { "\(cidr)->\(gatewayPeerId)" }
 
-    enum CodingKeys: String, CodingKey {
-        case cidr
-        case gatewayPeerId = "gateway_peer_id"
-        case metric
-        case verified
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: FlxKey.self)
+        cidr = try c.req("cidr"); gatewayPeerId = try c.req("gateway_peer_id")
+        metric = try c.req("metric"); verified = try c.req("verified")
     }
 
     public init(cidr: String, gatewayPeerId: String, metric: UInt16 = 10, verified: Bool = false) {
@@ -317,10 +304,10 @@ public struct ExitNodeConfig: Decodable, Equatable, Sendable {
     public let allowLanAccess: Bool
     public let state: MeshLinkTruth
 
-    enum CodingKeys: String, CodingKey {
-        case peerId = "peer_id"
-        case allowLanAccess = "allow_lan_access"
-        case state
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: FlxKey.self)
+        peerId = try c.req("peer_id"); allowLanAccess = try c.req("allow_lan_access")
+        state = try c.req("state")
     }
 
     public init(peerId: String, allowLanAccess: Bool = true, state: MeshLinkTruth = .pendingVerify) {
@@ -345,19 +332,14 @@ public struct MeshStatusSnapshot: Decodable, Equatable, Sendable {
     public let subnetRoutes: [SubnetRoute]
     public let exitNode: ExitNodeConfig?
 
-    enum CodingKeys: String, CodingKey {
-        case networkName = "network_name"
-        case magicDnsSuffix = "magic_dns_suffix"
-        case localNodeId = "local_node_id"
-        case localPubkeyFingerprint = "local_pubkey_fingerprint"
-        case localVirtualIp = "local_virtual_ip"
-        case overallTruth = "overall_truth"
-        case activeInterface = "active_interface"
-        case suppressedLinkFlickers = "suppressed_link_flickers"
-        case peerCount = "peer_count"
-        case exposedPorts = "exposed_ports"
-        case subnetRoutes = "subnet_routes"
-        case exitNode = "exit_node"
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: FlxKey.self)
+        networkName = try c.req("network_name"); magicDnsSuffix = try c.req("magic_dns_suffix")
+        localNodeId = try c.req("local_node_id"); localPubkeyFingerprint = try c.req("local_pubkey_fingerprint")
+        localVirtualIp = try c.req("local_virtual_ip"); overallTruth = try c.req("overall_truth")
+        activeInterface = try c.req("active_interface"); suppressedLinkFlickers = try c.req("suppressed_link_flickers")
+        peerCount = try c.req("peer_count"); exposedPorts = try c.req("exposed_ports")
+        subnetRoutes = try c.req("subnet_routes"); exitNode = try c.opt("exit_node")
     }
 
     public init(

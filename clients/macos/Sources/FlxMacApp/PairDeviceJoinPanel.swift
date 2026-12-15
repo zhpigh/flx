@@ -20,15 +20,13 @@ struct PairDeviceJoinPanel: View {
 
     var body: AnyView {
         AnyView(VStack(alignment: .leading, spacing: 12) {
-            Text(localeStore.ui("pair.join_hint"))
-                .font(.system(size: 12))
-                .foregroundStyle(palette.textSecondary)
+            flxText(localeStore.ui("pair.join_hint"), 12, .regular, palette.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
 
             TextField(localeStore.ui("pair.join_placeholder"), text: $joinInput)
                 .textFieldStyle(.plain)
-                .font(.system(size: 12, design: .monospaced))
-                .foregroundStyle(palette.textPrimary)
+                .font(flxFont(12, .regular, .monospaced))
+                .foregroundColor(palette.textPrimary)
                 .ltrTechnicalField()
                 .padding(.horizontal, 11)
                 .frame(height: 36)
@@ -75,13 +73,11 @@ struct PairDeviceJoinPanel: View {
                                 ? localeStore.ui("pair.join_verified_permanent")
                                 : localeStore.ui("pair.join_verified", params: ["secs": "\(verified.expiresInSecs)"])
                         )
-                        .font(.system(size: 12, weight: .medium))
-                        .foregroundStyle(palette.statusGreen)
+                        .font(flxFont(12, .medium))
+                        .foregroundColor(palette.statusGreen)
                     }
                     if !verified.relayUrl.isEmpty {
-                        Text(localeStore.ui("pair.join_relay_info", params: ["relay": verified.relayUrl]))
-                            .font(.system(size: 11, design: .monospaced))
-                            .foregroundStyle(palette.textSecondary)
+                        flxText(localeStore.ui("pair.join_relay_info", params: ["relay": verified.relayUrl]), 11, .regular, palette.textSecondary, .monospaced)
                             .lineLimit(1)
                             .truncationMode(.middle)
                             .ltrTechnicalField()
@@ -93,17 +89,13 @@ struct PairDeviceJoinPanel: View {
             } else if let err = viewModel.pairJoinError, !err.isEmpty {
                 HStack(spacing: 6) {
                     CraftStatusDot(color: palette.statusRed, size: 5.5)
-                    Text(err)
-                        .font(.system(size: 11.5))
-                        .foregroundStyle(palette.statusRed)
+                    flxText(err, 11.5, .regular, palette.statusRed)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             } else if let note = localNotice, !note.isEmpty {
                 HStack(spacing: 6) {
                     CraftStatusDot(color: isLocalNoticeError ? palette.statusRed : palette.statusGreen, size: 5.5)
-                    Text(note)
-                        .font(.system(size: 11.5))
-                        .foregroundStyle(isLocalNoticeError ? palette.statusRed : palette.textSecondary)
+                    flxText(note, 11.5, .regular, isLocalNoticeError ? palette.statusRed : palette.textSecondary)
                 }
             }
 

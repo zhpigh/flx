@@ -9,16 +9,16 @@ struct FlxBrandMark: View {
 
     var body: some View {
         ZStack {
-            RoundedRectangle(cornerRadius: size * 0.25, style: .continuous)
-                .fill(Color(hex: 0x161922))
+            flxRR(size * 0.25)
+                .fill(Color(hex: 0x161616))
                 .overlay {
-                    RoundedRectangle(cornerRadius: size * 0.25, style: .continuous)
+                    flxRR(size * 0.25)
                         .strokeBorder(Color.white.opacity(0.14), lineWidth: 0.5)
                 }
 
             FlxFlowGlyphShape()
                 .stroke(
-                    Color(hex: 0xF8FAFC),
+                    Color(hex: 0xEFEFEF),
                     style: StrokeStyle(
                         lineWidth: max(1.3, size * 0.105),
                         lineCap: .round,
@@ -101,7 +101,7 @@ struct SignalStrengthBars: View {
 
         HStack(alignment: .bottom, spacing: gap) {
             ForEach(0..<3, id: \.self) { idx in
-                RoundedRectangle(cornerRadius: barW / 2, style: .continuous)
+                flxRR(barW / 2)
                     .fill(idx < activeBars ? activeColor : inactiveColor)
                     .frame(width: barW, height: heights[idx])
             }
@@ -116,16 +116,10 @@ struct CraftProtocolBadge: View {
     let palette: FlxCraftPalette
 
     var body: some View {
-        Text(label)
-            .font(.system(size: 10.5, weight: .medium, design: .rounded))
-            .foregroundStyle(palette.textSecondary)
+        flxText(label, 10.5, .medium, palette.textSecondary, .rounded)
             .padding(.horizontal, 7)
             .frame(height: 20)
-            .background(palette.badgeFill, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
-            .overlay {
-                RoundedRectangle(cornerRadius: 6, style: .continuous)
-                    .strokeBorder(palette.badgeBorder, lineWidth: 0.5)
-            }
+            .craftBoxSurface(fill: palette.badgeFill, border: palette.badgeBorder, radius: 6, lineWidth: 0.5)
             .ltrTechnicalField()
     }
 }
@@ -160,9 +154,7 @@ struct SpeedSparklineView: View {
                     if showReferenceBaseline {
                         VStack {
                             Spacer()
-                            Rectangle()
-                                .fill(palette.hairline)
-                                .frame(height: 0.5)
+                            flxDivider(palette.hairline)
                         }
                     }
 
@@ -232,4 +224,56 @@ struct SpeedSparklineView: View {
         path.closeSubpath()
         return path
     }
+}
+
+/// Compact shared SwiftUI primitive builders (avoids repeated generic `ModifiedContent` / default-arg thunks).
+@inline(never)
+func flxFont(
+    _ size: CGFloat,
+    _ weight: Font.Weight = .regular,
+    _ design: Font.Design = .default
+) -> Font {
+    .system(size: size, weight: weight, design: design)
+}
+
+@inline(never)
+func flxRR(_ radius: CGFloat) -> RoundedRectangle {
+    RoundedRectangle(cornerRadius: radius, style: .continuous)
+}
+
+@inline(never)
+func flxText(
+    _ text: String,
+    _ size: CGFloat,
+    _ weight: Font.Weight = .regular,
+    _ color: Color,
+    _ design: Font.Design = .default
+) -> Text {
+    Text(text)
+        .font(.system(size: size, weight: weight, design: design))
+        .foregroundColor(color)
+}
+
+@inline(never)
+func flxEdge(_ h: CGFloat, _ v: CGFloat) -> EdgeInsets {
+    EdgeInsets(top: v, leading: h, bottom: v, trailing: h)
+}
+
+@inline(never)
+func flxIcon(
+    _ name: String,
+    _ size: CGFloat,
+    _ weight: Font.Weight = .regular,
+    _ color: Color
+) -> some View {
+    Image(systemName: name)
+        .font(.system(size: size, weight: weight))
+        .foregroundColor(color)
+}
+
+@inline(never)
+func flxDivider(_ color: Color) -> some View {
+    Rectangle()
+        .fill(color)
+        .frame(height: 0.5)
 }

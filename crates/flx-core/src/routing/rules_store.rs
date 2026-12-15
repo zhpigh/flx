@@ -18,7 +18,7 @@ use crate::routing::{RouteRule, RuleExpr};
 use crate::safety::GuardrailError;
 
 /// Fine-grained rule matching condition (6 zero-regex O(n) matcher classes).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum UserRuleCondition {
     ServicePack {
@@ -26,7 +26,6 @@ pub enum UserRuleCondition {
     },
     AppProcess {
         name_or_bundle: String,
-        #[serde(default = "default_true")]
         include_children: bool,
     },
     DomainSuffix {
@@ -37,9 +36,9 @@ pub enum UserRuleCondition {
     },
     ApiEndpoint {
         host: String,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[serde(skip_serializing_if = "Option::is_none")]
         port: Option<u16>,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[serde(skip_serializing_if = "Option::is_none")]
         path_prefix: Option<String>,
     },
     ProcessAndTarget {

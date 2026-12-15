@@ -62,11 +62,12 @@ pub(crate) async fn handle_pair_regenerate(
         && !raw.is_empty()
         && contains_forbidden_host_char(raw)
     {
-        return err_env(
+        return crate::handlers_util::invalid_arg_env(
             catalog,
             locale_pref,
             "pair.regenerate",
-            GuardrailError::invalid_argument("relay_url", "forbidden characters in relay_url"),
+            "relay_url",
+            "forbidden characters in relay_url",
         );
     }
     let (view, trusted_preserved_count) = {
@@ -119,17 +120,16 @@ pub(crate) async fn handle_pair_request(
         Err(err) => return err_env(catalog, locale_pref, "pair.request", err),
     };
     if ctx.trust.is_untrusted() {
-        let err = rt
-            .cp
-            .reject_untrusted_action(
-                &actor,
-                "pair.request",
-                "pair.request",
-                "untrusted_external cannot submit pairing requests",
-                &ctx,
-            )
-            .await;
-        return err_env(catalog, locale_pref, "pair.request", err);
+        return crate::handlers_util::reject_untrusted_env(
+            rt,
+            catalog,
+            locale_pref,
+            &actor,
+            ("pair.request", "pair.request"),
+            "untrusted_external cannot submit pairing requests",
+            &ctx,
+        )
+        .await;
     }
     let Some(code) = p
         .get("code")
@@ -138,25 +138,24 @@ pub(crate) async fn handle_pair_request(
         .or_else(|| p.get("qr_payload"))
         .and_then(Value::as_str)
     else {
-        return err_env(
+        return crate::handlers_util::invalid_arg_env(
             catalog,
             locale_pref,
             "pair.request",
-            GuardrailError::invalid_argument("code", "missing pairing code/uri/qr_payload"),
+            "code",
+            "missing pairing code/uri/qr_payload",
         );
     };
-    let Some(peer_pubkey_hex) = p.get("peer_pubkey_hex").and_then(Value::as_str) else {
-        return err_env(
+    let Some(peer_pubkey_hex) = crate::handlers_util::param_str(p, "peer_pubkey_hex") else {
+        return crate::handlers_util::invalid_arg_env(
             catalog,
             locale_pref,
             "pair.request",
-            GuardrailError::invalid_argument("peer_pubkey_hex", "missing peer_pubkey_hex"),
+            "peer_pubkey_hex",
+            "missing peer_pubkey_hex",
         );
     };
-    let device_name = p
-        .get("device_name")
-        .and_then(Value::as_str)
-        .unwrap_or("new-device");
+    let device_name = crate::handlers_util::param_str(p, "device_name").unwrap_or("new-device");
 
     let req_view = {
         let mut mesh = rt.mesh.write().await;
@@ -235,11 +234,12 @@ pub(crate) async fn handle_pair_approve(
         .map(str::trim)
         .filter(|s| !s.is_empty())
     else {
-        return err_env(
+        return crate::handlers_util::invalid_arg_env(
             catalog,
             locale_pref,
             "pair.approve",
-            GuardrailError::invalid_argument("request_id", "missing request_id or peer_id"),
+            "request_id",
+            "missing request_id or peer_id",
         );
     };
     let is_own_device = p
@@ -293,11 +293,12 @@ pub(crate) async fn handle_pair_reject(
         .map(str::trim)
         .filter(|s| !s.is_empty())
     else {
-        return err_env(
+        return crate::handlers_util::invalid_arg_env(
             catalog,
             locale_pref,
             "pair.reject",
-            GuardrailError::invalid_argument("request_id", "missing request_id or peer_id"),
+            "request_id",
+            "missing request_id or peer_id",
         );
     };
     let rejected = {

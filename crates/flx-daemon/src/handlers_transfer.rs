@@ -38,13 +38,11 @@ async fn build_offer_manifest(
             .into_validated_manifest(Some(existing_ids))
             .map_err(|e| GuardrailError::invalid_argument(e.error_code(), &e.to_string()));
     }
-    if let Some(rel) = p.get("rel_path").and_then(Value::as_str) {
+    if let Some(rel) = crate::handlers_util::param_str(p, "rel_path") {
         let root = rt.transfer.sandbox_root().ok_or_else(|| {
             GuardrailError::invalid_argument("sandbox_root", "transfer sandbox not configured")
         })?;
-        let tid = p
-            .get("transfer_id")
-            .and_then(Value::as_str)
+        let tid = crate::handlers_util::param_str(p, "transfer_id")
             .map(ToOwned::to_owned)
             .unwrap_or_else(generate_transfer_id);
         if existing_ids.contains(&tid) {
@@ -54,10 +52,7 @@ async fn build_offer_manifest(
             ));
         }
         let csize = parse_chunk_size_bytes(p)?;
-        let carrier_raw = p
-            .get("carrier")
-            .and_then(Value::as_str)
-            .unwrap_or("lan_wifi");
+        let carrier_raw = crate::handlers_util::param_str(p, "carrier").unwrap_or("lan_wifi");
         let carrier = TransferCarrier::parse(carrier_raw)
             .map_err(|e| GuardrailError::invalid_argument(e.error_code(), &e.to_string()))?;
         let qos = ctx.qos_class.unwrap_or(QosClass::Bulk);
@@ -88,17 +83,16 @@ pub(crate) async fn handle_transfer_offer(
         Err(err) => return err_env(catalog, locale_pref, "transfer.offer", err),
     };
     if ctx.trust.is_untrusted() {
-        let err = rt
-            .cp
-            .reject_untrusted_action(
-                &actor,
-                "transfer.offer",
-                "transfer.offer",
-                "untrusted_external cannot offer transfers",
-                &ctx,
-            )
-            .await;
-        return err_env(catalog, locale_pref, "transfer.offer", err);
+        return crate::handlers_util::reject_untrusted_env(
+            rt,
+            catalog,
+            locale_pref,
+            &actor,
+            ("transfer.offer", "transfer.offer"),
+            "untrusted_external cannot offer transfers",
+            &ctx,
+        )
+        .await;
     }
     if let Err(err) = reject_bare_host_path(p) {
         return err_env(catalog, locale_pref, "transfer.offer", err);
@@ -139,19 +133,21 @@ pub(crate) async fn handle_transfer_offer(
     {
         let mut sessions = rt.transfer.sessions.write().await;
         if sessions.contains_key(&manifest.transfer_id) {
-            return err_env(
+            return crate::handlers_util::invalid_arg_env(
                 catalog,
                 locale_pref,
                 "transfer.offer",
-                GuardrailError::invalid_argument("DUPLICATE_TRANSFER_ID", "duplicate transfer_id"),
+                "DUPLICATE_TRANSFER_ID",
+                "duplicate transfer_id",
             );
         }
         if sessions.len() >= MAX_TRACKED_TRANSFERS {
-            return err_env(
+            return crate::handlers_util::invalid_arg_env(
                 catalog,
                 locale_pref,
                 "transfer.offer",
-                GuardrailError::invalid_argument("sessions", "maximum tracked transfers reached"),
+                "sessions",
+                "maximum tracked transfers reached",
             );
         }
         sessions.insert(
@@ -218,39 +214,40 @@ pub(crate) async fn handle_transfer_resume(
         Err(err) => return err_env(catalog, locale_pref, "transfer.resume", err),
     };
     if ctx.trust.is_untrusted() {
-        let err = rt
-            .cp
-            .reject_untrusted_action(
-                &actor,
-                "transfer.resume",
-                "transfer.resume",
-                "untrusted_external cannot resume transfers",
-                &ctx,
-            )
-            .await;
-        return err_env(catalog, locale_pref, "transfer.resume", err);
+        return crate::handlers_util::reject_untrusted_env(
+            rt,
+            catalog,
+            locale_pref,
+            &actor,
+            ("transfer.resume", "transfer.resume"),
+            "untrusted_external cannot resume transfers",
+            &ctx,
+        )
+        .await;
     }
     if let Err(err) = reject_bare_host_path(p) {
         return err_env(catalog, locale_pref, "transfer.resume", err);
     }
-    let Some(tid) = p.get("transfer_id").and_then(Value::as_str) else {
-        return err_env(
+    let Some(tid) = crate::handlers_util::param_str(p, "transfer_id") else {
+        return crate::handlers_util::invalid_arg_env(
             catalog,
             locale_pref,
             "transfer.resume",
-            GuardrailError::invalid_argument("transfer_id", "missing transfer_id"),
+            "transfer_id",
+            "missing transfer_id",
         );
     };
     let dry_run = p.get("dry_run").and_then(Value::as_bool).unwrap_or(false);
-    let next_carrier = match p.get("carrier").and_then(Value::as_str) {
+    let next_carrier = match crate::handlers_util::param_str(p, "carrier") {
         Some(raw) => match TransferCarrier::parse(raw) {
             Ok(c) => Some(c),
             Err(e) => {
-                return err_env(
+                return crate::handlers_util::invalid_arg_env(
                     catalog,
                     locale_pref,
                     "transfer.resume",
-                    GuardrailError::invalid_argument(e.error_code(), &e.to_string()),
+                    e.error_code(),
+                    &e.to_string(),
                 );
             }
         },
@@ -267,33 +264,36 @@ pub(crate) async fn handle_transfer_resume(
         );
     };
     if tracked.state == TransferState::Finalizing {
-        return err_env(
+        return crate::handlers_util::invalid_arg_env(
             catalog,
             locale_pref,
             "transfer.resume",
-            GuardrailError::invalid_argument("state", "cannot resume transfer while finalizing"),
+            "state",
+            "cannot resume transfer while finalizing",
         );
     }
 
     let mut merged_bm = tracked.manifest.chunk_bitmap.clone();
-    if let Some(bm_raw) = p.get("chunk_bitmap").and_then(Value::as_str) {
+    if let Some(bm_raw) = crate::handlers_util::param_str(p, "chunk_bitmap") {
         let peer_bm = match ChunkBitmap::from_base64url(bm_raw, tracked.manifest.chunk_count) {
             Ok(b) => b,
             Err(e) => {
-                return err_env(
+                return crate::handlers_util::invalid_arg_env(
                     catalog,
                     locale_pref,
                     "transfer.resume",
-                    GuardrailError::invalid_argument(e.error_code(), &e.to_string()),
+                    e.error_code(),
+                    &e.to_string(),
                 );
             }
         };
         if let Err(e) = merged_bm.merge_verified(&peer_bm) {
-            return err_env(
+            return crate::handlers_util::invalid_arg_env(
                 catalog,
                 locale_pref,
                 "transfer.resume",
-                GuardrailError::invalid_argument(e.error_code(), &e.to_string()),
+                e.error_code(),
+                &e.to_string(),
             );
         }
     }

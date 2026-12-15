@@ -15,9 +15,7 @@ struct DevicesPathProbeCard: View {
 
         return AnyView(VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 8) {
-                Text(localeStore.ui("mesh.route_title"))
-                    .font(.system(size: 13.5, weight: .semibold))
-                    .foregroundStyle(palette.textPrimary)
+                flxText(localeStore.ui("mesh.route_title"), 13.5, .semibold, palette.textPrimary)
 
                 Spacer()
 
@@ -26,9 +24,7 @@ struct DevicesPathProbeCard: View {
                         color: verified ? palette.statusGreen : palette.textTertiary,
                         size: 6
                     )
-                    Text(humanRouteSummary)
-                        .font(.system(size: 12, weight: .medium))
-                        .foregroundStyle(palette.textSecondary)
+                    flxText(humanRouteSummary, 12, .medium, palette.textSecondary)
                 }
             }
 
@@ -38,8 +34,8 @@ struct DevicesPathProbeCard: View {
                     text: $viewModel.liquidProbeTarget
                 )
                 .textFieldStyle(.plain)
-                .font(.system(size: 12, design: .monospaced))
-                .foregroundStyle(palette.textPrimary)
+                .font(flxFont(12, .regular, .monospaced))
+                .foregroundColor(palette.textPrimary)
                 .padding(.horizontal, 10)
                 .frame(height: 30)
                 .craftBoxSurface(fill: palette.inputFill, border: palette.cardBorder, radius: 7)
@@ -59,27 +55,21 @@ struct DevicesPathProbeCard: View {
             }
 
             if let decision = viewModel.lastLiquidDecision {
-                Rectangle()
-                    .fill(palette.hairline)
-                    .frame(height: 0.5)
+                flxDivider(palette.hairline)
 
                 HStack(spacing: 10) {
                     CraftStatusDot(
                         color: decision.endStateTruth.isVerified ? palette.statusGreen : palette.statusAmber,
                         size: 6
                     )
-                    Text(decision.target)
-                        .font(.system(size: 12, weight: .medium, design: .monospaced))
-                        .foregroundStyle(palette.textPrimary)
+                    flxText(decision.target, 12, .medium, palette.textPrimary, .monospaced)
                         .ltrTechnicalField()
-                    Text("·").foregroundStyle(palette.textTertiary)
-                    Text(humanKindLabel(decision.selectedKind))
-                        .font(.system(size: 12))
-                        .foregroundStyle(palette.textSecondary)
+                    Text("·").foregroundColor(palette.textTertiary)
+                    flxText(humanKindLabel(decision.selectedKind), 12, .regular, palette.textSecondary)
                     Spacer()
                     Text("\(decision.estimatedRttMs) ms")
-                        .font(.system(size: 12, weight: .medium, design: .monospaced))
-                        .foregroundStyle(
+                        .font(flxFont(12, .medium, .monospaced))
+                        .foregroundColor(
                             craftLatencyColor(for: .measured(UInt64(decision.estimatedRttMs)), palette: palette)
                         )
                         .ltrTechnicalField()

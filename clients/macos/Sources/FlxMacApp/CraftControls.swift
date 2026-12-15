@@ -23,7 +23,7 @@ struct CraftToggleSwitch: View {
         } label: {
             ZStack(alignment: isOn ? .trailing : .leading) {
                 Capsule()
-                    .fill(isOn ? activeColor : (palette.isDark ? Color(hex: 0x2C2F38) : Color(hex: 0xD1D5DB)))
+                    .fill(isOn ? activeColor : (palette.isDark ? Color(hex: 0x2A2A2A) : Color(hex: 0xD1D5DB)))
                     .frame(width: trackW, height: trackH)
 
                 Circle()
@@ -64,8 +64,8 @@ struct CraftSegmentedControl<Option: Identifiable & Hashable>: View {
                     }
                 } label: {
                     Text(label(option))
-                        .font(.system(size: compact ? 11.5 : 12, weight: isSelected ? .medium : .regular))
-                        .foregroundStyle(
+                        .font(flxFont(compact ? 11.5 : 12, isSelected ? .medium : .regular))
+                        .foregroundColor(
                             isSelected
                                 ? palette.textPrimary
                                 : (isHovered ? palette.textPrimary : palette.textSecondary)
@@ -77,7 +77,7 @@ struct CraftSegmentedControl<Option: Identifiable & Hashable>: View {
                         .frame(height: compact ? 22 : 24)
                         .background {
                             if isSelected {
-                                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                flxRR(6)
                                     .fill(palette.thumbFill)
                                     .shadow(
                                         color: palette.isDark ? .clear : Color.black.opacity(0.06),
@@ -86,15 +86,15 @@ struct CraftSegmentedControl<Option: Identifiable & Hashable>: View {
                                         y: 0.5
                                     )
                                     .overlay {
-                                        RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                        flxRR(6)
                                             .strokeBorder(palette.cardBorder, lineWidth: 0.5)
                                     }
                             } else if isHovered {
-                                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                flxRR(6)
                                     .fill(palette.rowHoverFill)
                             }
                         }
-                        .contentShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                        .contentShape(flxRR(6))
                 }
                 .buttonStyle(.plain)
                 .help(helpText?(option) ?? "")
@@ -104,11 +104,7 @@ struct CraftSegmentedControl<Option: Identifiable & Hashable>: View {
             }
         }
         .padding(3)
-        .background(palette.trackFill, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: 8, style: .continuous)
-                .strokeBorder(palette.hairline, lineWidth: 0.5)
-        }
+        .craftBoxSurface(fill: palette.trackFill, border: palette.hairline, radius: 8, lineWidth: 0.5)
     }
 }
 
@@ -144,24 +140,16 @@ struct CraftBorderedButton: View {
         Button(action: action) {
             HStack(spacing: 6) {
                 if let systemImage {
-                    Image(systemName: systemImage)
-                        .font(.system(size: 12, weight: .regular))
-                        .foregroundStyle(iconFg)
+                    flxIcon(systemImage, 12, .regular, iconFg)
                 }
-                Text(title)
-                    .font(.system(size: 12, weight: .medium))
-                    .foregroundStyle(fg)
+                flxText(title, 12, .medium, fg)
                     .lineLimit(1)
                     .fixedSize(horizontal: true, vertical: false)
             }
             .padding(.horizontal, horizontalPadding)
             .frame(height: height)
-            .background(bg, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
-            .overlay {
-                RoundedRectangle(cornerRadius: 7, style: .continuous)
-                    .strokeBorder(borderColor, lineWidth: disabled && !palette.isDark ? 0.75 : 0.5)
-            }
-            .contentShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+            .craftBoxSurface(fill: bg, border: borderColor, radius: 7, lineWidth: disabled && !palette.isDark ? 0.75 : 0.5)
+            .contentShape(flxRR(7))
         }
         .buttonStyle(.plain)
         .disabled(disabled)
@@ -187,22 +175,19 @@ struct CraftPrimaryButton: View {
             HStack(spacing: 6) {
                 if let systemImage {
                     Image(systemName: systemImage)
-                        .font(.system(size: fontSize - 1, weight: .semibold))
+                        .font(flxFont(fontSize - 1, .semibold))
                 }
                 Text(title)
-                    .font(.system(size: fontSize, weight: .medium))
+                    .font(flxFont(fontSize, .medium))
                     .lineLimit(1)
                     .fixedSize(horizontal: true, vertical: false)
             }
-            .foregroundStyle(palette.chipActiveText)
+            .foregroundColor(palette.chipActiveText)
             .padding(.horizontal, horizontalPadding)
             .frame(height: height)
-            .background(
-                palette.chipActiveFill.opacity(isHovered && !disabled ? 0.88 : 1.0),
-                in: RoundedRectangle(cornerRadius: 8, style: .continuous)
-            )
+            .craftBg(palette.chipActiveFill.opacity(isHovered && !disabled ? 0.88 : 1.0), radius: 8)
             .opacity(disabled ? 0.45 : 1.0)
-            .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+            .contentShape(flxRR(8))
         }
         .buttonStyle(.plain)
         .disabled(disabled)

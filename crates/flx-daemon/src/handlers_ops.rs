@@ -2,9 +2,7 @@ use std::collections::BTreeMap;
 use std::time::Duration;
 
 use flx_core::config::import::import_with_report;
-use flx_core::{
-    ControlPlane, GuardrailError, RoutingMode, RuleExpr, format_legacy_warning_diagnostic,
-};
+use flx_core::{ControlPlane, RoutingMode, RuleExpr, format_legacy_warning_diagnostic};
 use flx_i18n::{EnvelopeInput, LocaleCatalog, MessageKey, ResponseCode, ResponseEnvelope, params};
 use serde_json::{Value, json};
 
@@ -17,12 +15,13 @@ pub(crate) async fn handle_nodes_import(
     locale_pref: &str,
     p: &Value,
 ) -> ResponseEnvelope {
-    let Some(payload) = p.get("payload").and_then(Value::as_str) else {
-        return err_env(
+    let Some(payload) = crate::handlers_util::param_str(p, "payload") else {
+        return crate::handlers_util::invalid_arg_env(
             catalog,
             locale_pref,
             "nodes.import",
-            GuardrailError::invalid_argument("payload", "missing payload string"),
+            "payload",
+            "missing payload string",
         );
     };
     let actor = parse_actor(p);
@@ -30,10 +29,7 @@ pub(crate) async fn handle_nodes_import(
         Ok(c) => c,
         Err(err) => return err_env(catalog, locale_pref, "nodes.import", err),
     };
-    let reason = p
-        .get("reason")
-        .and_then(Value::as_str)
-        .unwrap_or("rpc import");
+    let reason = crate::handlers_util::param_str(p, "reason").unwrap_or("rpc import");
     match import_with_report(payload) {
         Ok(report) => {
             let names: Vec<String> = report.nodes.iter().map(|n| n.name.clone()).collect();
@@ -73,11 +69,12 @@ pub(crate) async fn handle_nodes_import(
                 Err(err) => err_env(catalog, locale_pref, "nodes.import", err),
             }
         }
-        Err(e) => err_env(
+        Err(e) => crate::handlers_util::invalid_arg_env(
             catalog,
             locale_pref,
             "nodes.import",
-            GuardrailError::invalid_argument("payload", &e.to_string()),
+            "payload",
+            &e.to_string(),
         ),
     }
 }
@@ -88,12 +85,13 @@ pub(crate) async fn handle_diagnose(
     locale_pref: &str,
     p: &Value,
 ) -> ResponseEnvelope {
-    let Some(url) = p.get("url").and_then(Value::as_str) else {
-        return err_env(
+    let Some(url) = crate::handlers_util::param_str(p, "url") else {
+        return crate::handlers_util::invalid_arg_env(
             catalog,
             locale_pref,
             "diagnose",
-            GuardrailError::invalid_argument("url", "missing url"),
+            "url",
+            "missing url",
         );
     };
     let timeout_ms = p.get("timeout_ms").and_then(Value::as_u64).unwrap_or(2000);
@@ -119,20 +117,22 @@ pub(crate) async fn handle_mode_set(
     locale_pref: &str,
     p: &Value,
 ) -> ResponseEnvelope {
-    let Some(mode_raw) = p.get("mode").and_then(Value::as_str) else {
-        return err_env(
+    let Some(mode_raw) = crate::handlers_util::param_str(p, "mode") else {
+        return crate::handlers_util::invalid_arg_env(
             catalog,
             locale_pref,
             "mode.set",
-            GuardrailError::invalid_argument("mode", "missing mode"),
+            "mode",
+            "missing mode",
         );
     };
     let Ok(mode) = RoutingMode::parse(mode_raw) else {
-        return err_env(
+        return crate::handlers_util::invalid_arg_env(
             catalog,
             locale_pref,
             "mode.set",
-            GuardrailError::invalid_argument("mode", mode_raw),
+            "mode",
+            mode_raw,
         );
     };
     let actor = parse_actor(p);
@@ -140,10 +140,7 @@ pub(crate) async fn handle_mode_set(
         Ok(c) => c,
         Err(err) => return err_env(catalog, locale_pref, "mode.set", err),
     };
-    let reason = p
-        .get("reason")
-        .and_then(Value::as_str)
-        .unwrap_or("mode switch");
+    let reason = crate::handlers_util::param_str(p, "reason").unwrap_or("mode switch");
     match cp
         .propose_mode_switch_with_context(&actor, mode, reason, &ctx)
         .await
@@ -161,12 +158,13 @@ pub(crate) async fn handle_node_select(
     locale_pref: &str,
     p: &Value,
 ) -> ResponseEnvelope {
-    let Some(node) = p.get("outbound").and_then(Value::as_str) else {
-        return err_env(
+    let Some(node) = crate::handlers_util::param_str(p, "outbound") else {
+        return crate::handlers_util::invalid_arg_env(
             catalog,
             locale_pref,
             "node.select",
-            GuardrailError::invalid_argument("outbound", "missing outbound"),
+            "outbound",
+            "missing outbound",
         );
     };
     let actor = parse_actor(p);
@@ -174,10 +172,7 @@ pub(crate) async fn handle_node_select(
         Ok(c) => c,
         Err(err) => return err_env(catalog, locale_pref, "node.select", err),
     };
-    let reason = p
-        .get("reason")
-        .and_then(Value::as_str)
-        .unwrap_or("node select");
+    let reason = crate::handlers_util::param_str(p, "reason").unwrap_or("node select");
     match cp
         .propose_select_node_with_context(&actor, node, reason, &ctx)
         .await
@@ -198,16 +193,15 @@ pub(crate) async fn handle_lease_add(
         .cloned()
         .and_then(|v| serde_json::from_value::<RuleExpr>(v).ok())
     else {
-        return err_env(
+        return crate::handlers_util::invalid_arg_env(
             catalog,
             locale_pref,
             "lease.add",
-            GuardrailError::invalid_argument("expr", "missing or invalid rule expr"),
+            "expr",
+            "missing or invalid rule expr",
         );
     };
-    let outbound = p
-        .get("outbound")
-        .and_then(Value::as_str)
+    let outbound = crate::handlers_util::param_str(p, "outbound")
         .unwrap_or("direct")
         .to_string();
     let ttl_secs = p.get("ttl_secs").and_then(Value::as_u64).unwrap_or(60);
@@ -216,10 +210,7 @@ pub(crate) async fn handle_lease_add(
         Ok(c) => c,
         Err(err) => return err_env(catalog, locale_pref, "lease.add", err),
     };
-    let reason = p
-        .get("reason")
-        .and_then(Value::as_str)
-        .unwrap_or("temp rule");
+    let reason = crate::handlers_util::param_str(p, "reason").unwrap_or("temp rule");
     match cp
         .add_temp_rule_with_context(
             &actor,
@@ -252,12 +243,13 @@ pub(crate) async fn handle_lease_revoke(
     locale_pref: &str,
     p: &Value,
 ) -> ResponseEnvelope {
-    let Some(lease_id) = p.get("lease_id").and_then(Value::as_str) else {
-        return err_env(
+    let Some(lease_id) = crate::handlers_util::param_str(p, "lease_id") else {
+        return crate::handlers_util::invalid_arg_env(
             catalog,
             locale_pref,
             "lease.revoke",
-            GuardrailError::invalid_argument("lease_id", "missing lease_id"),
+            "lease_id",
+            "missing lease_id",
         );
     };
     let actor = parse_actor(p);
@@ -265,10 +257,7 @@ pub(crate) async fn handle_lease_revoke(
         Ok(c) => c,
         Err(err) => return err_env(catalog, locale_pref, "lease.revoke", err),
     };
-    let reason = p
-        .get("reason")
-        .and_then(Value::as_str)
-        .unwrap_or("revoke lease");
+    let reason = crate::handlers_util::param_str(p, "reason").unwrap_or("revoke lease");
     match cp
         .revoke_lease_with_context(&actor, lease_id, reason, &ctx)
         .await
@@ -291,20 +280,14 @@ pub(crate) async fn handle_isolated_proxy_create(
     locale_pref: &str,
     p: &Value,
 ) -> ResponseEnvelope {
-    let outbound = p
-        .get("outbound")
-        .and_then(Value::as_str)
-        .unwrap_or("direct");
+    let outbound = crate::handlers_util::param_str(p, "outbound").unwrap_or("direct");
     let ttl_secs = p.get("ttl_secs").and_then(Value::as_u64).unwrap_or(120);
     let actor = parse_actor(p);
     let ctx = match parse_plane_context(p) {
         Ok(c) => c,
         Err(err) => return err_env(catalog, locale_pref, "isolated_proxy.create", err),
     };
-    let reason = p
-        .get("reason")
-        .and_then(Value::as_str)
-        .unwrap_or("isolated proxy");
+    let reason = crate::handlers_util::param_str(p, "reason").unwrap_or("isolated proxy");
     match cp
         .create_isolated_proxy_with_context(
             &actor,
@@ -337,12 +320,13 @@ pub(crate) async fn handle_isolated_proxy_revoke(
     locale_pref: &str,
     p: &Value,
 ) -> ResponseEnvelope {
-    let Some(proxy_id) = p.get("proxy_id").and_then(Value::as_str) else {
-        return err_env(
+    let Some(proxy_id) = crate::handlers_util::param_str(p, "proxy_id") else {
+        return crate::handlers_util::invalid_arg_env(
             catalog,
             locale_pref,
             "isolated_proxy.revoke",
-            GuardrailError::invalid_argument("proxy_id", "missing proxy_id"),
+            "proxy_id",
+            "missing proxy_id",
         );
     };
     let actor = parse_actor(p);
@@ -350,10 +334,7 @@ pub(crate) async fn handle_isolated_proxy_revoke(
         Ok(c) => c,
         Err(err) => return err_env(catalog, locale_pref, "isolated_proxy.revoke", err),
     };
-    let reason = p
-        .get("reason")
-        .and_then(Value::as_str)
-        .unwrap_or("revoke proxy");
+    let reason = crate::handlers_util::param_str(p, "reason").unwrap_or("revoke proxy");
     match cp
         .revoke_isolated_proxy_with_context(&actor, proxy_id, reason, &ctx)
         .await

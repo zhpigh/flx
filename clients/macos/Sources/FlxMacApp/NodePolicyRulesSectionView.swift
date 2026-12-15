@@ -50,9 +50,7 @@ struct NodePolicyRulesSectionView: View {
                     isAllowOnly: true
                 )
 
-                Rectangle()
-                    .fill(palette.hairline)
-                    .frame(height: 0.5)
+                flxDivider(palette.hairline)
 
                 policyListBlock(
                     title: localeStore.ui("inspector.direct_bypass_title"),
@@ -67,17 +65,13 @@ struct NodePolicyRulesSectionView: View {
             .padding(.top, 8)
         } label: {
             HStack(spacing: 6) {
-                Text(localeStore.ui("inspector.node_rules_title"))
-                    .font(.system(size: 11.5, weight: .semibold))
-                    .foregroundStyle(palette.textSecondary)
+                flxText(localeStore.ui("inspector.node_rules_title"), 11.5, .semibold, palette.textSecondary)
 
                 if totalCount > 0 {
-                    Text(localeStore.ui("inspector.node_rules_count", params: ["count": "\(totalCount)"]))
-                        .font(.system(size: 10, weight: .medium, design: .monospaced))
-                        .foregroundStyle(palette.accent)
+                    flxText(localeStore.ui("inspector.node_rules_count", params: ["count": "\(totalCount)"]), 10, .medium, palette.accent, .monospaced)
                         .padding(.horizontal, 6)
                         .frame(height: 16)
-                        .background(palette.badgeFill, in: Capsule())
+                        .craftCapsuleBg(palette.badgeFill)
                 }
                 Spacer(minLength: 4)
             }
@@ -97,19 +91,13 @@ struct NodePolicyRulesSectionView: View {
         isAllowOnly: Bool
     ) -> AnyView {
         AnyView(VStack(alignment: .leading, spacing: 6) {
-            Text(title)
-                .font(.system(size: 11.5, weight: .semibold))
-                .foregroundStyle(palette.textPrimary)
+            flxText(title, 11.5, .semibold, palette.textPrimary)
 
-            Text(hint)
-                .font(.system(size: 10.5))
-                .foregroundStyle(palette.textTertiary)
+            flxText(hint, 10.5, .regular, palette.textTertiary)
                 .fixedSize(horizontal: false, vertical: true)
 
             if items.isEmpty {
-                Text(emptyText)
-                    .font(.system(size: 11))
-                    .foregroundStyle(palette.textTertiary)
+                flxText(emptyText, 11, .regular, palette.textTertiary)
                     .padding(.vertical, 2)
             } else {
                 VStack(spacing: 2) {
@@ -139,8 +127,8 @@ struct NodePolicyRulesSectionView: View {
                             isApp.wrappedValue ? "inspector.policy_kind_app" : "inspector.policy_kind_target"
                         )
                     )
-                    .font(.system(size: 10, weight: .medium))
-                    .foregroundStyle(palette.textSecondary)
+                    .font(flxFont(10, .medium))
+                    .foregroundColor(palette.textSecondary)
                     .padding(.horizontal, 6)
                     .frame(height: 24)
                     .craftBoxSurface(fill: palette.badgeFill, border: palette.badgeBorder, radius: 6)
@@ -154,8 +142,8 @@ struct NodePolicyRulesSectionView: View {
                     text: inputText
                 )
                 .textFieldStyle(.plain)
-                .font(.system(size: 11))
-                .foregroundStyle(palette.textPrimary)
+                .font(flxFont(11))
+                .foregroundColor(palette.textPrimary)
                 .padding(.horizontal, 7)
                 .frame(height: 24)
                 .craftBoxSurface(fill: palette.inputFill, border: palette.hairline, radius: 6)
@@ -171,9 +159,7 @@ struct NodePolicyRulesSectionView: View {
                 Button {
                     submitCondition(inputText: inputText, isApp: isApp.wrappedValue, isAllowOnly: isAllowOnly)
                 } label: {
-                    Image(systemName: "plus")
-                        .font(.system(size: 10.5, weight: .semibold))
-                        .foregroundStyle(canAdd ? palette.accent : palette.textTertiary)
+                    flxIcon("plus", 10.5, .semibold, canAdd ? palette.accent : palette.textTertiary)
                         .frame(width: 24, height: 24)
                         .craftBoxSurface(fill: palette.inputFill, border: palette.hairline, radius: 6)
                 }
@@ -192,14 +178,10 @@ struct NodePolicyRulesSectionView: View {
         let isHovered = hoveredRowKey == rowKey
         let isMenuHovered = hoveredMenuKey == rowKey
         return AnyView(HStack(spacing: 6) {
-            Image(systemName: symbolName(for: item.conditionType))
-                .font(.system(size: 10, weight: .medium))
-                .foregroundStyle(palette.textTertiary)
+            flxIcon(symbolName(for: item.conditionType), 10, .medium, palette.textTertiary)
                 .frame(width: 14)
 
-            Text(item.value)
-                .font(.system(size: 11, design: item.conditionType == "app_process" ? .default : .monospaced))
-                .foregroundStyle(palette.textPrimary)
+            flxText(item.value, 11, .regular, palette.textPrimary, item.conditionType == "app_process" ? .default : .monospaced)
                 .lineLimit(1)
                 .truncationMode(.tail)
                 .help(item.value)
@@ -213,14 +195,9 @@ struct NodePolicyRulesSectionView: View {
                 }
                 .disabled(viewModel.isMutatingRule)
             } label: {
-                Image(systemName: "ellipsis")
-                    .font(.system(size: 10.5, weight: .medium))
-                    .foregroundStyle(isMenuHovered ? palette.textPrimary : palette.textSecondary)
+                flxIcon("ellipsis", 10.5, .medium, isMenuHovered ? palette.textPrimary : palette.textSecondary)
                     .frame(width: 20, height: 18)
-                    .background(
-                        isMenuHovered ? palette.rowSelectedFill : .clear,
-                        in: RoundedRectangle(cornerRadius: 4, style: .continuous)
-                    )
+                    .craftBg(isMenuHovered ? palette.rowSelectedFill : .clear, radius: 4)
             }
             .menuStyle(.borderlessButton)
             .menuIndicator(.hidden)
@@ -231,13 +208,9 @@ struct NodePolicyRulesSectionView: View {
                 hoveredMenuKey = hovering ? rowKey : (hoveredMenuKey == rowKey ? nil : hoveredMenuKey)
             }
         }
-        .padding(.horizontal, 6)
-        .padding(.vertical, 4)
-        .background(
-            isHovered ? palette.rowHoverFill : palette.inputFill.opacity(0.6),
-            in: RoundedRectangle(cornerRadius: 6, style: .continuous)
-        )
-        .contentShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+        .padding(flxEdge(6, 4))
+        .craftBg(isHovered ? palette.rowHoverFill : palette.inputFill.opacity(0.6), radius: 6)
+        .contentShape(flxRR(6))
         .onHover { hovering in
             hoveredRowKey = hovering ? rowKey : (hoveredRowKey == rowKey ? nil : hoveredRowKey)
         }

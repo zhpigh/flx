@@ -1,7 +1,6 @@
 //! Wave 18A 3-state sovereign mesh peer lifecycle RPCs:
 //! `mesh.disconnect`, `mesh.reconnect`, and `mesh.forget` (Human-only + L-010 taint guards).
 
-use flx_core::GuardrailError;
 use flx_i18n::{LocaleCatalog, ResponseEnvelope};
 use serde_json::{Value, json};
 
@@ -20,17 +19,16 @@ pub(crate) async fn handle_mesh_disconnect(
         Ok(v) => v,
         Err(err) => return err_env(catalog, locale_pref, "mesh.disconnect", err),
     };
-    let Some(peer_id) = p
-        .get("peer_id")
-        .and_then(Value::as_str)
+    let Some(peer_id) = crate::handlers_util::param_str(p, "peer_id")
         .map(str::trim)
         .filter(|s| !s.is_empty())
     else {
-        return err_env(
+        return crate::handlers_util::invalid_arg_env(
             catalog,
             locale_pref,
             "mesh.disconnect",
-            GuardrailError::invalid_argument("peer_id", "missing peer_id"),
+            "peer_id",
+            "missing peer_id",
         );
     };
     let peer = {
@@ -76,17 +74,16 @@ pub(crate) async fn handle_mesh_reconnect(
         Ok(v) => v,
         Err(err) => return err_env(catalog, locale_pref, "mesh.reconnect", err),
     };
-    let Some(peer_id) = p
-        .get("peer_id")
-        .and_then(Value::as_str)
+    let Some(peer_id) = crate::handlers_util::param_str(p, "peer_id")
         .map(str::trim)
         .filter(|s| !s.is_empty())
     else {
-        return err_env(
+        return crate::handlers_util::invalid_arg_env(
             catalog,
             locale_pref,
             "mesh.reconnect",
-            GuardrailError::invalid_argument("peer_id", "missing peer_id"),
+            "peer_id",
+            "missing peer_id",
         );
     };
     let peer = {
@@ -132,17 +129,16 @@ pub(crate) async fn handle_mesh_forget(
         Ok(v) => v,
         Err(err) => return err_env(catalog, locale_pref, "mesh.forget", err),
     };
-    let Some(peer_id) = p
-        .get("peer_id")
-        .and_then(Value::as_str)
+    let Some(peer_id) = crate::handlers_util::param_str(p, "peer_id")
         .map(str::trim)
         .filter(|s| !s.is_empty())
     else {
-        return err_env(
+        return crate::handlers_util::invalid_arg_env(
             catalog,
             locale_pref,
             "mesh.forget",
-            GuardrailError::invalid_argument("peer_id", "missing peer_id"),
+            "peer_id",
+            "missing peer_id",
         );
     };
     let peer = {

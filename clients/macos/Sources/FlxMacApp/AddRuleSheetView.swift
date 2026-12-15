@@ -85,40 +85,28 @@ struct AddRuleSheetView: View {
     var body: AnyView {
         AnyView(VStack(alignment: .leading, spacing: 14) {
             VStack(alignment: .leading, spacing: 4) {
-                Text(localeStore.ui(isEditing ? "rules.sheet_edit_title" : "rules.sheet_title"))
-                    .font(.system(size: 15, weight: .semibold))
+                flxText(localeStore.ui(isEditing ? "rules.sheet_edit_title" : "rules.sheet_title"), 15, .semibold, palette.textPrimary)
                     .tracking(-0.2)
-                    .foregroundStyle(palette.textPrimary)
-                Text(localeStore.ui("rules.sheet_subtitle"))
-                    .font(.system(size: 12))
-                    .foregroundStyle(palette.textSecondary)
+                flxText(localeStore.ui("rules.sheet_subtitle"), 12, .regular, palette.textSecondary)
             }
 
             VStack(alignment: .leading, spacing: 8) {
-                Text(localeStore.ui("rules.step1_label"))
-                    .font(.system(size: 11.5, weight: .semibold))
-                    .foregroundStyle(palette.textSecondary)
+                flxText(localeStore.ui("rules.step1_label"), 11.5, .semibold, palette.textSecondary)
 
                 kindSelectorStrip
                 step1KindPanel
             }
 
             VStack(alignment: .leading, spacing: 8) {
-                Text(localeStore.ui("rules.step2_label"))
-                    .font(.system(size: 11.5, weight: .semibold))
-                    .foregroundStyle(palette.textSecondary)
+                flxText(localeStore.ui("rules.step2_label"), 11.5, .semibold, palette.textSecondary)
 
                 outboundPickerButton
             }
 
             if let err = viewModel.lastRuleMutationError, !err.isEmpty {
                 HStack(spacing: 6) {
-                    Image(systemName: "xmark.circle.fill")
-                        .font(.system(size: 11.5))
-                        .foregroundStyle(palette.statusRed)
-                    Text(err)
-                        .font(.system(size: 11.5))
-                        .foregroundStyle(palette.statusRed)
+                    flxIcon("xmark.circle.fill", 11.5, .regular, palette.statusRed)
+                    flxText(err, 11.5, .regular, palette.statusRed)
                         .lineLimit(2)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -216,18 +204,13 @@ struct AddRuleSheetView: View {
                 loadInstalledApps()
             }
         } label: {
-            Text(localeStore.ui("rules.kind_\(kind.rawValue)"))
-                .font(.system(size: 11, weight: isSelected ? .semibold : .medium))
-                .foregroundStyle(isSelected ? palette.textPrimary : palette.textSecondary)
+            flxText(localeStore.ui("rules.kind_\(kind.rawValue)"), 11, isSelected ? .semibold : .medium, isSelected ? palette.textPrimary : palette.textSecondary)
                 .lineLimit(1)
                 .minimumScaleFactor(0.85)
                 .frame(maxWidth: .infinity)
                 .frame(height: 26)
                 .padding(.horizontal, 6)
-                .background(
-                    isSelected ? palette.cardSurface : .clear,
-                    in: RoundedRectangle(cornerRadius: 6, style: .continuous)
-                )
+                .craftBg(isSelected ? palette.cardSurface : .clear, radius: 6)
                 .shadow(color: shadowColor, radius: 1.5, x: 0, y: 0.5)
         }
         .buttonStyle(.plain)
@@ -250,19 +233,15 @@ struct AddRuleSheetView: View {
                 viewModel: viewModel,
                 localeStore: localeStore
             ))
-            .font(.system(size: 12.5, weight: .medium))
-            .foregroundStyle(palette.textPrimary)
+            .font(flxFont(12.5, .medium))
+            .foregroundColor(palette.textPrimary)
             .lineLimit(1)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .menuStyle(.borderlessButton)
         .padding(.horizontal, 12)
         .frame(height: 34)
-        .background(palette.cardSurface, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: 8, style: .continuous)
-                .strokeBorder(palette.cardBorder, lineWidth: 0.5)
-        }
+        .craftBoxSurface(fill: palette.cardSurface, border: palette.cardBorder, radius: 8, lineWidth: 0.5)
     }
 
     private func configureInitialState() {

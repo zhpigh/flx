@@ -137,12 +137,12 @@ pub fn read_regular_file_nofollow_bounded(
 
 /// Default JSON validity check for generic state files before rotating into `.bak`.
 pub fn is_valid_json_bytes(raw: &[u8]) -> bool {
-    !raw.is_empty() && serde_json::from_slice::<serde_json::Value>(raw).is_ok()
+    !raw.is_empty() && crate::parse_json_utf8::<serde_json::Value>(raw).is_ok()
 }
 
 /// Strict `Profile` validity check before rotating previous `profile.json` into `profile.json.bak`.
 pub fn is_valid_profile_bytes(raw: &[u8]) -> bool {
-    let Ok(profile) = serde_json::from_slice::<Profile>(raw) else {
+    let Ok(profile) = crate::parse_json_utf8::<Profile>(raw) else {
         return false;
     };
     Profile::validate_locale_pref(&profile.locale).is_ok()
@@ -323,7 +323,7 @@ pub fn load_profile_with_recovery(path: &Path) -> Result<(Profile, LoadRecoveryM
 
 fn parse_and_sanitize_profile_file(path: &Path) -> Result<(Profile, usize), ConfigError> {
     let raw = read_regular_file_nofollow(path)?;
-    let mut profile: Profile = serde_json::from_slice(&raw)?;
+    let mut profile: Profile = crate::parse_json_utf8(&raw)?;
     profile.locale = Profile::validate_locale_pref(&profile.locale)?;
     let sanitized = sanitize_profile(&mut profile);
     Ok((profile, sanitized))

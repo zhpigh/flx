@@ -182,18 +182,16 @@ struct ConnectView: View {
                 } label: {
                     HStack(spacing: 5) {
                         Image(systemName: "slider.horizontal.3")
-                            .font(.system(size: 11, weight: .medium))
+                            .font(flxFont(11, .medium))
                         Text(localeStore.ui("inspector.node_rules_entry"))
-                            .font(.system(size: 11.5, weight: .medium))
+                            .font(flxFont(11.5, .medium))
                             .lineLimit(1)
                         if inspectedCount > 0 {
-                            Text("\(inspectedCount)")
-                                .font(.system(size: 10, weight: .semibold, design: .monospaced))
-                                .foregroundStyle(palette.accent)
+                            flxText("\(inspectedCount)", 10, .semibold, palette.accent, .monospaced)
                                 .ltrTechnicalField()
                         }
                     }
-                    .foregroundStyle(isInspectorBtnHovered ? palette.textPrimary : palette.textSecondary)
+                    .foregroundColor(isInspectorBtnHovered ? palette.textPrimary : palette.textSecondary)
                     .padding(.horizontal, 9)
                     .frame(height: 24)
                     .craftBoxSurface(
@@ -233,19 +231,13 @@ struct ConnectView: View {
 
     private var emptyStageView: AnyView {
         AnyView(VStack(spacing: 14) {
-            Image(systemName: "globe")
-                .font(.system(size: 20, weight: .light))
-                .foregroundStyle(palette.textSecondary)
+            flxIcon("globe", 20, .light, palette.textSecondary)
                 .frame(width: 48, height: 48)
                 .craftBoxSurface(fill: palette.cardSurface, border: palette.cardBorder, radius: 12)
 
             VStack(spacing: 4) {
-                Text(localeStore.ui("nodes.empty_title"))
-                    .font(.system(size: 16, weight: .semibold))
-                    .foregroundStyle(palette.textPrimary)
-                Text(localeStore.ui("nodes.empty_hint"))
-                    .font(.system(size: 12.5))
-                    .foregroundStyle(palette.textSecondary)
+                flxText(localeStore.ui("nodes.empty_title"), 16, .semibold, palette.textPrimary)
+                flxText(localeStore.ui("nodes.empty_hint"), 12.5, .regular, palette.textSecondary)
                     .multilineTextAlignment(.center)
                     .frame(maxWidth: 320)
             }

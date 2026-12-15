@@ -16,8 +16,8 @@ struct AddRuleApiEndpointPanel: View {
         AnyView(VStack(alignment: .leading, spacing: 10) {
             TextField(localeStore.ui("rules.api_placeholder"), text: $endpointInput)
                 .textFieldStyle(.plain)
-                .font(.system(size: 12.5, design: .monospaced))
-                .foregroundStyle(palette.textPrimary)
+                .font(flxFont(12.5, .regular, .monospaced))
+                .foregroundColor(palette.textPrimary)
                 .ltrTechnicalField()
                 .padding(.horizontal, 12)
                 .frame(height: 36)
@@ -43,9 +43,7 @@ struct AddRuleApiEndpointPanel: View {
                     }
                 }
             } else {
-                Text(localeStore.ui("rules.api_hint"))
-                    .font(.system(size: 11.5))
-                    .foregroundStyle(palette.textSecondary)
+                flxText(localeStore.ui("rules.api_hint"), 11.5, .regular, palette.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
@@ -54,12 +52,8 @@ struct AddRuleApiEndpointPanel: View {
 
     private func endpointTokenBadge(label: String, value: String) -> AnyView {
         AnyView(HStack(spacing: 4) {
-            Text(label)
-                .font(.system(size: 10.5, weight: .medium))
-                .foregroundStyle(palette.textTertiary)
-            Text(value)
-                .font(.system(size: 11, weight: .medium, design: .monospaced))
-                .foregroundStyle(palette.statusGreen)
+            flxText(label, 10.5, .medium, palette.textTertiary)
+            flxText(value, 11, .medium, palette.statusGreen, .monospaced)
                 .lineLimit(1)
                 .truncationMode(.tail)
                 .ltrTechnicalField()
@@ -82,9 +76,7 @@ struct AddRuleProcessTargetPanel: View {
         AnyView(VStack(alignment: .leading, spacing: 10) {
             VStack(alignment: .leading, spacing: 5) {
                 HStack {
-                    Text(localeStore.ui("rules.combo_app_label"))
-                        .font(.system(size: 11, weight: .medium))
-                        .foregroundStyle(palette.textSecondary)
+                    flxText(localeStore.ui("rules.combo_app_label"), 11, .medium, palette.textSecondary)
                     Spacer()
                     if !installedApps.isEmpty {
                         Menu {
@@ -102,11 +94,11 @@ struct AddRuleProcessTargetPanel: View {
                         } label: {
                             HStack(spacing: 4) {
                                 Image(systemName: "app")
-                                    .font(.system(size: 10.5))
+                                    .font(flxFont(10.5))
                                 Text(localeStore.ui("rules.kind_app"))
-                                    .font(.system(size: 11, weight: .medium))
+                                    .font(flxFont(11, .medium))
                             }
-                            .foregroundStyle(palette.accent)
+                            .foregroundColor(palette.accent)
                         }
                         .menuStyle(.borderlessButton)
                         .fixedSize()
@@ -115,22 +107,20 @@ struct AddRuleProcessTargetPanel: View {
 
                 TextField(localeStore.ui("rules.combo_app_placeholder"), text: $processInput)
                     .textFieldStyle(.plain)
-                    .font(.system(size: 12.5))
-                    .foregroundStyle(palette.textPrimary)
+                    .font(flxFont(12.5))
+                    .foregroundColor(palette.textPrimary)
                     .padding(.horizontal, 12)
                     .frame(height: 34)
                     .craftBoxSurface(fill: palette.cardSurface, border: palette.cardBorder, radius: 8)
             }
 
             VStack(alignment: .leading, spacing: 5) {
-                Text(localeStore.ui("rules.combo_target_label"))
-                    .font(.system(size: 11, weight: .medium))
-                    .foregroundStyle(palette.textSecondary)
+                flxText(localeStore.ui("rules.combo_target_label"), 11, .medium, palette.textSecondary)
 
                 TextField(localeStore.ui("rules.combo_target_placeholder"), text: $targetInput)
                     .textFieldStyle(.plain)
-                    .font(.system(size: 12.5, design: .monospaced))
-                    .foregroundStyle(palette.textPrimary)
+                    .font(flxFont(12.5, .regular, .monospaced))
+                    .foregroundColor(palette.textPrimary)
                     .ltrTechnicalField()
                     .padding(.horizontal, 12)
                     .frame(height: 34)
@@ -147,8 +137,8 @@ struct AddRuleProcessTargetPanel: View {
                             params: ["process": cleanProc, "target": previewHost]
                         )
                     )
-                    .font(.system(size: 11.5, weight: .medium))
-                    .foregroundStyle(palette.statusGreen)
+                    .font(flxFont(11.5, .medium))
+                    .foregroundColor(palette.statusGreen)
                     .lineLimit(1)
                     .truncationMode(.tail)
                 }

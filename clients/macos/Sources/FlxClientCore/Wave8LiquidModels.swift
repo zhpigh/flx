@@ -166,17 +166,13 @@ public struct LiquidStatusSnapshot: Decodable, Equatable, Sendable {
     public let routeSwitches: UInt64
     public let endStateTruth: EgressTruth
 
-    enum CodingKeys: String, CodingKey {
-        case localNodeId = "local_node_id"
-        case shareEgress = "share_egress"
-        case pairedNodesCount = "paired_nodes_count"
-        case verifiedEgressCount = "verified_egress_count"
-        case activeEdgesCount = "active_edges_count"
-        case activeRouteCacheCount = "active_route_cache_count"
-        case activePinsCount = "active_pins_count"
-        case hysteresisHolds = "hysteresis_holds"
-        case routeSwitches = "route_switches"
-        case endStateTruth = "end_state_truth"
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: FlxKey.self)
+        localNodeId = try c.req("local_node_id"); shareEgress = try c.req("share_egress")
+        pairedNodesCount = try c.req("paired_nodes_count"); verifiedEgressCount = try c.req("verified_egress_count")
+        activeEdgesCount = try c.req("active_edges_count"); activeRouteCacheCount = try c.req("active_route_cache_count")
+        activePinsCount = try c.req("active_pins_count"); hysteresisHolds = try c.req("hysteresis_holds")
+        routeSwitches = try c.req("route_switches"); endStateTruth = try c.req("end_state_truth")
     }
 
     public init(
@@ -214,14 +210,12 @@ public struct LiquidAlternative: Decodable, Equatable, Sendable {
     public let estimatedThroughputKbps: UInt32
     public let rejectedReason: String?
 
-    enum CodingKeys: String, CodingKey {
-        case kind
-        case hops
-        case score
-        case estimatedRttMs = "estimated_rtt_ms"
-        case estimatedJitterMs = "estimated_jitter_ms"
-        case estimatedThroughputKbps = "estimated_throughput_kbps"
-        case rejectedReason = "rejected_reason"
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: FlxKey.self)
+        kind = try c.req("kind"); hops = try c.req("hops")
+        score = try c.req("score"); estimatedRttMs = try c.req("estimated_rtt_ms")
+        estimatedJitterMs = try c.req("estimated_jitter_ms"); estimatedThroughputKbps = try c.req("estimated_throughput_kbps")
+        rejectedReason = try c.opt("rejected_reason")
     }
 
     public init(
@@ -256,17 +250,13 @@ public struct LiquidRouteDecision: Decodable, Equatable, Sendable {
     public let reasonCode: String
     public let alternativesConsidered: [LiquidAlternative]
 
-    enum CodingKeys: String, CodingKey {
-        case target
-        case qosClass = "qos_class"
-        case selectedKind = "selected_kind"
-        case hops
-        case estimatedRttMs = "estimated_rtt_ms"
-        case estimatedJitterMs = "estimated_jitter_ms"
-        case estimatedThroughputKbps = "estimated_throughput_kbps"
-        case endStateTruth = "end_state_truth"
-        case reasonCode = "reason_code"
-        case alternativesConsidered = "alternatives_considered"
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: FlxKey.self)
+        target = try c.req("target"); qosClass = try c.req("qos_class")
+        selectedKind = try c.req("selected_kind"); hops = try c.req("hops")
+        estimatedRttMs = try c.req("estimated_rtt_ms"); estimatedJitterMs = try c.req("estimated_jitter_ms")
+        estimatedThroughputKbps = try c.req("estimated_throughput_kbps"); endStateTruth = try c.req("end_state_truth")
+        reasonCode = try c.req("reason_code"); alternativesConsidered = try c.req("alternatives_considered")
     }
 
     public init(
@@ -304,33 +294,20 @@ public struct PairCreateResult: Decodable, Equatable, Sendable, CustomDebugStrin
     public let expiresAt, ttlSecs: UInt64
     public let zeroAuditPlaintext, authDomainSeparated: Bool
 
-    enum CodingKeys: String, CodingKey {
-        case stateVersion = "state_version", uri, pairLink = "pair_link", qrPayload = "qr_payload"
-        case shortCode = "short_code", relayUrl = "relay_url", pubkeyHex = "pubkey_hex"
-        case pubkeyFingerprint = "pubkey_fingerprint", tokenFingerprintSha256 = "token_fingerprint_sha256"
-        case routingTag = "routing_tag", pairEpoch = "pair_epoch", neverExpires = "never_expires"
-        case expiresAt = "expires_at", ttlSecs = "ttl_secs"
-        case zeroAuditPlaintext = "zero_audit_plaintext", authDomainSeparated = "auth_domain_separated"
-    }
-
     public init(from decoder: Decoder) throws {
-        let c = try decoder.container(keyedBy: CodingKeys.self)
-        stateVersion = (try? c.decode(UInt64.self, forKey: .stateVersion)) ?? 0
-        uri = try c.decode(String.self, forKey: .uri)
-        pairLink = try? c.decode(String.self, forKey: .pairLink)
-        qrPayload = try? c.decode(String.self, forKey: .qrPayload)
-        shortCode = try? c.decode(String.self, forKey: .shortCode)
-        relayUrl = (try? c.decode(String.self, forKey: .relayUrl)) ?? ""
-        pubkeyHex = (try? c.decode(String.self, forKey: .pubkeyHex)) ?? ""
-        pubkeyFingerprint = (try? c.decode(String.self, forKey: .pubkeyFingerprint)) ?? ""
-        tokenFingerprintSha256 = (try? c.decode(String.self, forKey: .tokenFingerprintSha256)) ?? ""
-        routingTag = (try? c.decode(String.self, forKey: .routingTag)) ?? ""
-        pairEpoch = try? c.decode(UInt64.self, forKey: .pairEpoch)
-        neverExpires = try? c.decode(Bool.self, forKey: .neverExpires)
-        expiresAt = (try? c.decode(UInt64.self, forKey: .expiresAt)) ?? 0
-        ttlSecs = (try? c.decode(UInt64.self, forKey: .ttlSecs)) ?? 0
-        zeroAuditPlaintext = (try? c.decode(Bool.self, forKey: .zeroAuditPlaintext)) ?? true
-        authDomainSeparated = (try? c.decode(Bool.self, forKey: .authDomainSeparated)) ?? true
+        let c = try decoder.container(keyedBy: FlxKey.self)
+        stateVersion = (try? c.u64("state_version")) ?? 0
+        uri = try c.req("uri")
+        pairLink = try? c.opt("pair_link"); qrPayload = try? c.opt("qr_payload")
+        shortCode = try? c.opt("short_code"); relayUrl = (try? c.str("relay_url")) ?? ""
+        pubkeyHex = (try? c.str("pubkey_hex")) ?? ""
+        pubkeyFingerprint = (try? c.str("pubkey_fingerprint")) ?? ""
+        tokenFingerprintSha256 = (try? c.str("token_fingerprint_sha256")) ?? ""
+        routingTag = (try? c.str("routing_tag")) ?? ""
+        pairEpoch = try? c.opt("pair_epoch"); neverExpires = try? c.opt("never_expires")
+        expiresAt = (try? c.u64("expires_at")) ?? 0; ttlSecs = (try? c.u64("ttl_secs")) ?? 0
+        zeroAuditPlaintext = (try? c.flag("zero_audit_plaintext", default: true)) ?? true
+        authDomainSeparated = (try? c.flag("auth_domain_separated", default: true)) ?? true
     }
 
     public var effectivePairLink: String { (pairLink?.isEmpty == false) ? pairLink! : uri }
@@ -365,28 +342,17 @@ public struct PairInspectResult: Decodable, Equatable, Sendable {
     public let tokenFingerprintSha256: String; public let routingTag: String
     public let expiresAt: UInt64; public let expiresInSecs: UInt64; public let authDomainSeparated: Bool
 
-    enum CodingKeys: String, CodingKey {
-        case stateVersion = "state_version", valid, codeKind = "code_kind", shortCode = "short_code"
-        case neverExpires = "never_expires", relayUrl = "relay_url", pubkeyHex = "pubkey_hex"
-        case pubkeyFingerprint = "pubkey_fingerprint", tokenFingerprintSha256 = "token_fingerprint_sha256"
-        case routingTag = "routing_tag", expiresAt = "expires_at", expiresInSecs = "expires_in_secs"
-        case authDomainSeparated = "auth_domain_separated"
-    }
-
     public init(from decoder: Decoder) throws {
-        let c = try decoder.container(keyedBy: CodingKeys.self)
-        stateVersion = (try? c.decode(UInt64.self, forKey: .stateVersion)) ?? 0
-        valid = (try? c.decode(Bool.self, forKey: .valid)) ?? false
-        codeKind = try? c.decode(String.self, forKey: .codeKind)
-        shortCode = try? c.decode(String.self, forKey: .shortCode)
-        neverExpires = try? c.decode(Bool.self, forKey: .neverExpires)
-        relayUrl = (try? c.decode(String.self, forKey: .relayUrl)) ?? ""
-        pubkeyHex = (try? c.decode(String.self, forKey: .pubkeyHex)) ?? ""
-        pubkeyFingerprint = (try? c.decode(String.self, forKey: .pubkeyFingerprint)) ?? ""
-        tokenFingerprintSha256 = (try? c.decode(String.self, forKey: .tokenFingerprintSha256)) ?? ""
-        routingTag = (try? c.decode(String.self, forKey: .routingTag)) ?? ""
-        expiresAt = (try? c.decode(UInt64.self, forKey: .expiresAt)) ?? 0
-        expiresInSecs = (try? c.decode(UInt64.self, forKey: .expiresInSecs)) ?? 0
-        authDomainSeparated = (try? c.decode(Bool.self, forKey: .authDomainSeparated)) ?? true
+        let c = try decoder.container(keyedBy: FlxKey.self)
+        stateVersion = (try? c.u64("state_version")) ?? 0
+        valid = (try? c.flag("valid")) ?? false
+        codeKind = try? c.opt("code_kind"); shortCode = try? c.opt("short_code")
+        neverExpires = try? c.opt("never_expires"); relayUrl = (try? c.str("relay_url")) ?? ""
+        pubkeyHex = (try? c.str("pubkey_hex")) ?? ""
+        pubkeyFingerprint = (try? c.str("pubkey_fingerprint")) ?? ""
+        tokenFingerprintSha256 = (try? c.str("token_fingerprint_sha256")) ?? ""
+        routingTag = (try? c.str("routing_tag")) ?? ""
+        expiresAt = (try? c.u64("expires_at")) ?? 0; expiresInSecs = (try? c.u64("expires_in_secs")) ?? 0
+        authDomainSeparated = (try? c.flag("auth_domain_separated", default: true)) ?? true
     }
 }

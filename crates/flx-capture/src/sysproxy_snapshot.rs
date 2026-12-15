@@ -70,7 +70,8 @@ impl ProxySnapshotFile {
         {
             fs::create_dir_all(parent)?;
         }
-        let encoded = serde_json::to_vec_pretty(record)
+        let encoded = serde_json::to_string_pretty(record)
+            .map(String::into_bytes)
             .map_err(|e| Error::new(ErrorKind::InvalidData, format!("serialize snapshot: {e}")))?;
 
         let nanos = SystemTime::now()
@@ -108,7 +109,7 @@ impl ProxySnapshotFile {
             ));
         }
         let bytes = fs::read(&self.path)?;
-        let record = serde_json::from_slice::<SysProxySnapshotRecord>(&bytes)
+        let record = flx_core::parse_json_utf8::<SysProxySnapshotRecord>(&bytes)
             .map_err(|e| Error::new(ErrorKind::InvalidData, format!("parse snapshot: {e}")))?;
         Ok(Some(record))
     }

@@ -41,10 +41,12 @@ cleanup() {
 }
 trap cleanup EXIT
 
-echo "=== [1/7] Build Real Rust flxctl release-cli Binary (CARGO_BUILD_JOBS=2) ==="
+echo "=== [1/7] Build Real Rust flxctl release-cli Binary (CARGO_BUILD_JOBS=${CARGO_BUILD_JOBS:-2}) ==="
 (
     cd "$REPO_ROOT"
-    CARGO_BUILD_JOBS=2 cargo build --profile release-cli -p flx-cli --bin flxctl
+    RUSTFLAGS="$(bash scripts/release-cli-flags.sh "$REPO_ROOT")" \
+        CARGO_BUILD_JOBS="${CARGO_BUILD_JOBS:-2}" \
+        cargo build --profile release-cli -p flx-cli --bin flxctl
 )
 FLXCTL_BIN="$REPO_ROOT/target/release-cli/flxctl"
 if [[ ! -x "$FLXCTL_BIN" ]]; then
@@ -76,7 +78,9 @@ SWIFT_LTO_FLAGS=(
     -parse-as-library
     -whole-module-optimization
     -Osize
+    -D FLX_LEAN_RELEASE
     -gnone
+    -file-prefix-map "$REPO_ROOT=."
     -lto=llvm-full
     -cross-module-optimization
     -experimental-hermetic-seal-at-link
@@ -87,6 +91,7 @@ SWIFT_LTO_FLAGS=(
     -Xfrontend -enable-llvm-vfe
     -Xfrontend -enable-llvm-wme
     -Xfrontend -disable-generic-metadata-prespecialization
+    -Xfrontend -disable-reflection-names
     -Xfrontend -disable-async-frame-pointer-all
     -Xfrontend -disable-async-frame-push-pop-metadata
     -Xfrontend -mergeable-traps
@@ -103,6 +108,7 @@ swiftc "${SWIFT_LTO_FLAGS[@]}" \
     -o "$LTO_STAGE/FlxClientCore.o"
 
 swiftc "${SWIFT_LTO_FLAGS[@]}" \
+    -Xfrontend -disable-concrete-type-metadata-mangled-name-accessors \
     -module-name FlxMacApp \
     -I "$LTO_STAGE" \
     -c "$MACOS_DIR"/Sources/FlxMacApp/*.swift \

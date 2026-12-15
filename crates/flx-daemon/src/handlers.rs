@@ -213,12 +213,13 @@ async fn handle_tx_confirm(
     locale_pref: &str,
     p: &Value,
 ) -> ResponseEnvelope {
-    let Some(tx_id) = p.get("tx_id").and_then(Value::as_str) else {
-        return err_env(
+    let Some(tx_id) = crate::handlers_util::param_str(p, "tx_id") else {
+        return crate::handlers_util::invalid_arg_env(
             catalog,
             locale_pref,
             "tx.confirm",
-            GuardrailError::invalid_argument("tx_id", "missing tx_id"),
+            "tx_id",
+            "missing tx_id",
         );
     };
     let actor = parse_actor(p);
@@ -258,11 +259,8 @@ async fn handle_rollback(
         Ok(c) => c,
         Err(err) => return err_env(catalog, locale_pref, "rollback", err),
     };
-    let snap_id = p.get("snapshot_id").and_then(Value::as_str);
-    let reason = p
-        .get("reason")
-        .and_then(Value::as_str)
-        .unwrap_or("rollback");
+    let snap_id = crate::handlers_util::param_str(p, "snapshot_id");
+    let reason = crate::handlers_util::param_str(p, "reason").unwrap_or("rollback");
     match cp
         .rollback_with_context(&actor, snap_id, reason, &ctx)
         .await
@@ -298,15 +296,12 @@ async fn handle_human_preempt(
     locale_pref: &str,
     p: &Value,
 ) -> ResponseEnvelope {
-    let human_id = p.get("actor_id").and_then(Value::as_str).unwrap_or("owner");
+    let human_id = crate::handlers_util::param_str(p, "actor_id").unwrap_or("owner");
     let ctx = match parse_plane_context(p) {
         Ok(c) => c,
         Err(err) => return err_env(catalog, locale_pref, "human.preempt", err),
     };
-    let reason = p
-        .get("reason")
-        .and_then(Value::as_str)
-        .unwrap_or("human preempt");
+    let reason = crate::handlers_util::param_str(p, "reason").unwrap_or("human preempt");
     match rt
         .cp
         .human_preempt_with_context(human_id, reason, &ctx)
@@ -337,17 +332,14 @@ async fn handle_preferences_set(
     locale_pref: &str,
     p: &Value,
 ) -> ResponseEnvelope {
-    let theme = p.get("theme").and_then(Value::as_str);
-    let locale = p.get("locale").and_then(Value::as_str);
+    let theme = crate::handlers_util::param_str(p, "theme");
+    let locale = crate::handlers_util::param_str(p, "locale");
     let actor = parse_actor(p);
     let ctx = match parse_plane_context(p) {
         Ok(c) => c,
         Err(err) => return err_env(catalog, locale_pref, "preferences.set", err),
     };
-    let reason = p
-        .get("reason")
-        .and_then(Value::as_str)
-        .unwrap_or("update preferences");
+    let reason = crate::handlers_util::param_str(p, "reason").unwrap_or("update preferences");
     match cp
         .set_preferences_with_context(&actor, theme, locale, reason, &ctx)
         .await

@@ -5,7 +5,7 @@
 //! Fake-IP-mutating `dns.resolve`, prunes stale Mesh peers on sync (P2-3), and emits only
 //! RSI #06 (L-017) Serialize-only wire structs.
 
-use flx_core::{CryptoSuiteId, GuardrailError};
+use flx_core::CryptoSuiteId;
 use flx_i18n::{LocaleCatalog, ResponseEnvelope};
 use flx_mesh::{DEFAULT_FEC_DATA_SHARDS, DEFAULT_FEC_PARITY_SHARDS, MAX_ONION_HOPS};
 use flx_proto::{DEFAULT_SHAPING_BUCKETS, global_dialer_registry};
@@ -53,24 +53,24 @@ pub(crate) async fn handle_dns_resolve(
         .or_else(|| p.get("host"))
         .and_then(Value::as_str);
     if ctx.trust.is_untrusted() {
-        let err = rt
-            .cp
-            .reject_untrusted_action(
-                &actor,
-                "dns.resolve",
-                domain_opt.unwrap_or("<missing>"),
-                "untrusted_external cannot invoke Fake-IP mutating dns.resolve",
-                &ctx,
-            )
-            .await;
-        return err_env(catalog, locale_pref, "dns.resolve", err);
+        return crate::handlers_util::reject_untrusted_env(
+            rt,
+            catalog,
+            locale_pref,
+            &actor,
+            ("dns.resolve", domain_opt.unwrap_or("<missing>")),
+            "untrusted_external cannot invoke Fake-IP mutating dns.resolve",
+            &ctx,
+        )
+        .await;
     }
     let Some(raw_domain) = domain_opt.filter(|s| !s.is_empty()) else {
-        return err_env(
+        return crate::handlers_util::invalid_arg_env(
             catalog,
             locale_pref,
             "dns.resolve",
-            GuardrailError::invalid_argument("domain", "missing or non-string domain"),
+            "domain",
+            "missing or non-string domain",
         );
     };
 

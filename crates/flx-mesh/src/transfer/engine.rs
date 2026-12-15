@@ -106,7 +106,7 @@ pub async fn send_sandbox_file(
     if ftype != FRAME_RESUME_PLAN {
         return Err(TransferError::Protocol("expected RESUME_PLAN".to_string()));
     }
-    let resume: WireResumeResponse = serde_json::from_slice(&resp_bytes)
+    let resume: WireResumeResponse = flx_core::parse_json_utf8(&resp_bytes)
         .map_err(|e| TransferError::Protocol(format!("decode resume plan: {e}")))?;
 
     if resume.skip_zero_bytes || resume.missing_chunks.is_empty() {
@@ -214,7 +214,7 @@ pub async fn send_sandbox_file(
             String::from_utf8_lossy(&body).to_string(),
         ));
     }
-    let _done: WireCompletePayload = serde_json::from_slice(&body)
+    let _done: WireCompletePayload = flx_core::parse_json_utf8(&body)
         .map_err(|e| TransferError::Protocol(format!("decode complete: {e}")))?;
 
     Ok(SovereignTransferReceipt {

@@ -16,11 +16,13 @@ public struct PendingPairRequest: Decodable, Equatable, Sendable, Identifiable {
     public let state: PeerLifecycleState
     public var id: String { requestId }
 
-    enum CodingKeys: String, CodingKey {
-        case requestId = "request_id", peerId = "peer_id", pubkeyHex = "pubkey_hex"
-        case pubkeyFingerprint = "pubkey_fingerprint", deviceName = "device_name"
-        case presentedCodeKind = "presented_code_kind", pairEpoch = "pair_epoch"
-        case state, requestedAtUnix = "requested_at_unix"
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: FlxKey.self)
+        requestId = try c.req("request_id"); peerId = try c.req("peer_id")
+        pubkeyHex = try c.req("pubkey_hex"); pubkeyFingerprint = try c.req("pubkey_fingerprint")
+        deviceName = try c.req("device_name"); presentedCodeKind = try c.req("presented_code_kind")
+        pairEpoch = try c.req("pair_epoch"); state = try c.req("state")
+        requestedAtUnix = try c.req("requested_at_unix")
     }
 }
 
@@ -33,12 +35,14 @@ public struct TrustedPeerView: Decodable, Equatable, Sendable, Identifiable {
     public let lastConnectedUnix, lastDisconnectedUnix: UInt64?
     public var id: String { peerId }
 
-    enum CodingKeys: String, CodingKey {
-        case peerId = "peer_id", pubkeyHex = "pubkey_hex", pubkeyFingerprint = "pubkey_fingerprint"
-        case deviceName = "device_name", virtualIp = "virtual_ip", isOwnDevice = "is_own_device"
-        case lifecycleState = "lifecycle_state", egressAllowed = "egress_allowed"
-        case trustedAtUnix = "trusted_at_unix", lastConnectedUnix = "last_connected_unix"
-        case lastDisconnectedUnix = "last_disconnected_unix"
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: FlxKey.self)
+        peerId = try c.req("peer_id"); pubkeyHex = try c.req("pubkey_hex")
+        pubkeyFingerprint = try c.req("pubkey_fingerprint"); deviceName = try c.req("device_name")
+        virtualIp = try c.req("virtual_ip"); isOwnDevice = try c.req("is_own_device")
+        lifecycleState = try c.req("lifecycle_state"); egressAllowed = try c.req("egress_allowed")
+        trustedAtUnix = try c.req("trusted_at_unix"); lastConnectedUnix = try c.opt("last_connected_unix")
+        lastDisconnectedUnix = try c.opt("last_disconnected_unix")
     }
 
     public init(
@@ -99,8 +103,10 @@ public struct SubSummaryView: Decodable, Equatable, Sendable, Identifiable {
     public let sharedMode: SubShareMode?
     public var id: String { group }
 
-    enum CodingKeys: String, CodingKey {
-        case group, nodeCount = "node_count", autoSyncEligible = "auto_sync_eligible", sharedMode = "shared_mode"
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: FlxKey.self)
+        group = try c.req("group"); nodeCount = try c.req("node_count")
+        autoSyncEligible = try c.req("auto_sync_eligible"); sharedMode = try c.opt("shared_mode")
     }
 }
 
@@ -124,10 +130,13 @@ public struct SubShareRequestView: Decodable, Equatable, Sendable, Identifiable 
     public let createdAtUnix, updatedAtUnix: UInt64
     public var id: String { requestId }
 
-    enum CodingKeys: String, CodingKey {
-        case requestId = "request_id", requesterPeerId = "requester_peer_id", group
-        case isOwnDevice = "is_own_device", autoSyncEligible = "auto_sync_eligible"
-        case state, mode, createdAtUnix = "created_at_unix", updatedAtUnix = "updated_at_unix"
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: FlxKey.self)
+        requestId = try c.req("request_id"); requesterPeerId = try c.req("requester_peer_id")
+        group = try c.req("group"); isOwnDevice = try c.req("is_own_device")
+        autoSyncEligible = try c.req("auto_sync_eligible"); state = try c.req("state")
+        mode = try c.opt("mode"); createdAtUnix = try c.req("created_at_unix")
+        updatedAtUnix = try c.req("updated_at_unix")
     }
 }
 
@@ -141,11 +150,13 @@ public struct SubShareGrantView: Decodable, Equatable, Sendable, Identifiable {
     public let grantedAtUnix: UInt64
     public var id: String { grantId }
 
-    enum CodingKeys: String, CodingKey {
-        case grantId = "grant_id", peerId = "peer_id", group, mode
-        case isOwnDevice = "is_own_device", deliveredNodeNames = "delivered_node_names"
-        case deliveredNodeCount = "delivered_node_count", urlStripped = "url_stripped"
-        case subscriptionUrlIncluded = "subscription_url_included", grantedAtUnix = "granted_at_unix"
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: FlxKey.self)
+        grantId = try c.req("grant_id"); peerId = try c.req("peer_id")
+        group = try c.req("group"); mode = try c.req("mode")
+        isOwnDevice = try c.req("is_own_device"); deliveredNodeNames = try c.req("delivered_node_names")
+        deliveredNodeCount = try c.req("delivered_node_count"); urlStripped = try c.req("url_stripped")
+        subscriptionUrlIncluded = try c.req("subscription_url_included"); grantedAtUnix = try c.req("granted_at_unix")
     }
 }
 
@@ -155,8 +166,10 @@ public struct SubShareDeliveryView: Decodable, Equatable, Sendable {
     public let grant: SubShareGrantView?
     public let urlStripped, subscriptionUrlIncluded: Bool
 
-    enum CodingKeys: String, CodingKey {
-        case request, grant, urlStripped = "url_stripped", subscriptionUrlIncluded = "subscription_url_included"
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: FlxKey.self)
+        request = try c.req("request"); grant = try c.opt("grant")
+        urlStripped = try c.req("url_stripped"); subscriptionUrlIncluded = try c.req("subscription_url_included")
     }
 }
 
@@ -165,10 +178,10 @@ public struct SubShareRevokeOutcome: Decodable, Equatable, Sendable {
     public let revokedGrantIds: [String]
     public let clearedDeliveredNodesCount, remainingGrantsCount: Int
 
-    enum CodingKeys: String, CodingKey {
-        case revokedGrantIds = "revoked_grant_ids"
-        case clearedDeliveredNodesCount = "cleared_delivered_nodes_count"
-        case remainingGrantsCount = "remaining_grants_count"
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: FlxKey.self)
+        revokedGrantIds = try c.req("revoked_grant_ids"); clearedDeliveredNodesCount = try c.req("cleared_delivered_nodes_count")
+        remainingGrantsCount = try c.req("remaining_grants_count")
     }
 }
 
@@ -182,8 +195,13 @@ public struct FirewallGuidanceStep: Decodable, Equatable, Sendable, Identifiable
     public let step: Int
     public let messageKey, text: String
     public var id: Int { step }
+}
 
-    enum CodingKeys: String, CodingKey { case step, messageKey = "message_key", text }
+extension FirewallGuidanceStep {
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: FlxKey.self)
+        step = try c.req("step"); messageKey = try c.req("message_key"); text = try c.req("text")
+    }
 }
 
 /// Structured read-only firewall diagnosis report returned inside `facts.firewall`.
@@ -195,10 +213,12 @@ public struct FirewallDiagnosis: Decodable, Equatable, Sendable {
     public let recheckCount: UInt32
     public let guidanceSteps: [FirewallGuidanceStep]
 
-    enum CodingKeys: String, CodingKey {
-        case os, status, supportsOneClickFix = "supports_one_click_fix"
-        case settingsDeepLink = "settings_deep_link", readOnlyProbe = "read_only_probe"
-        case recheckCount = "recheck_count", probeSource = "probe_source"
-        case summaryKey = "summary_key", summary, guidanceSteps = "guidance_steps"
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: FlxKey.self)
+        os = try c.req("os"); status = try c.req("status")
+        supportsOneClickFix = try c.req("supports_one_click_fix"); settingsDeepLink = try c.opt("settings_deep_link")
+        readOnlyProbe = try c.req("read_only_probe"); recheckCount = try c.req("recheck_count")
+        probeSource = try c.req("probe_source"); summaryKey = try c.req("summary_key")
+        summary = try c.req("summary"); guidanceSteps = try c.req("guidance_steps")
     }
 }

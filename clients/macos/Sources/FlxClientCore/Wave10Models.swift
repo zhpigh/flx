@@ -11,13 +11,11 @@ public struct SubFetchResult: Decodable, Equatable, Sendable {
     public let warnings: [String]
     public let stateVersion: UInt64
 
-    enum CodingKeys: String, CodingKey {
-        case group
-        case importedCount = "imported_count"
-        case skippedCount = "skipped_count"
-        case totalNodes = "total_nodes"
-        case warnings
-        case stateVersion = "state_version"
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: FlxKey.self)
+        group = try c.req("group"); importedCount = try c.req("imported_count")
+        skippedCount = try c.req("skipped_count"); totalNodes = try c.req("total_nodes")
+        warnings = try c.req("warnings"); stateVersion = try c.req("state_version")
     }
 
     public init(
@@ -48,13 +46,11 @@ public struct NodeLatencyResult: Decodable, Equatable, Sendable, Identifiable {
 
     public var id: String { name }
 
-    enum CodingKeys: String, CodingKey {
-        case name
-        case host
-        case port
-        case reachable
-        case rttMs = "rtt_ms"
-        case error
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: FlxKey.self)
+        name = try c.req("name"); host = try c.req("host")
+        port = try c.req("port"); reachable = try c.req("reachable")
+        rttMs = try c.opt("rtt_ms"); error = try c.opt("error")
     }
 
     public init(
@@ -81,11 +77,10 @@ public struct NodesLatencyResponse: Decodable, Equatable, Sendable {
     public let testedCount: Int
     public let reachableCount: Int
 
-    enum CodingKeys: String, CodingKey {
-        case stateVersion = "state_version"
-        case results
-        case testedCount = "tested_count"
-        case reachableCount = "reachable_count"
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: FlxKey.self)
+        stateVersion = try c.req("state_version"); results = try c.req("results")
+        testedCount = try c.req("tested_count"); reachableCount = try c.req("reachable_count")
     }
 
     public init(
@@ -109,12 +104,11 @@ public struct NodeRemoveResult: Decodable, Equatable, Sendable {
     public let selectedOutbound: String
     public let fellBackToDirect: Bool
 
-    enum CodingKeys: String, CodingKey {
-        case stateVersion = "state_version"
-        case removed
-        case name
-        case selectedOutbound = "selected_outbound"
-        case fellBackToDirect = "fell_back_to_direct"
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: FlxKey.self)
+        stateVersion = try c.req("state_version"); removed = try c.req("removed")
+        name = try c.req("name"); selectedOutbound = try c.req("selected_outbound")
+        fellBackToDirect = try c.req("fell_back_to_direct")
     }
 }
 
@@ -127,13 +121,11 @@ public struct SysProxyApplyResult: Decodable, Equatable, Sendable {
     public let snapshotExists: Bool
     public let dryRun: Bool
 
-    enum CodingKeys: String, CodingKey {
-        case stateVersion = "state_version"
-        case sysproxyEnabled = "sysproxy_enabled"
-        case mixedListen = "mixed_listen"
-        case activeServices = "active_services"
-        case snapshotExists = "snapshot_exists"
-        case dryRun = "dry_run"
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: FlxKey.self)
+        stateVersion = try c.req("state_version"); sysproxyEnabled = try c.req("sysproxy_enabled")
+        mixedListen = try c.opt("mixed_listen"); activeServices = try c.req("active_services")
+        snapshotExists = try c.req("snapshot_exists"); dryRun = try c.req("dry_run")
     }
 
     public init(
@@ -162,13 +154,11 @@ public struct TrafficStats: Decodable, Equatable, Sendable {
     public let totalDownBytes: UInt64
     public let activeConnections: UInt64
 
-    enum CodingKeys: String, CodingKey {
-        case stateVersion = "state_version"
-        case upBps = "up_bps"
-        case downBps = "down_bps"
-        case totalUpBytes = "total_up_bytes"
-        case totalDownBytes = "total_down_bytes"
-        case activeConnections = "active_connections"
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: FlxKey.self)
+        stateVersion = try c.opt("state_version"); upBps = try c.req("up_bps")
+        downBps = try c.req("down_bps"); totalUpBytes = try c.req("total_up_bytes")
+        totalDownBytes = try c.req("total_down_bytes"); activeConnections = try c.req("active_connections")
     }
 
     public static let zero = TrafficStats(
@@ -209,16 +199,13 @@ public struct TrafficConnectionRecord: Decodable, Equatable, Sendable, Identifia
     public let active: Bool
     public let startedAtMs: UInt64
 
-    enum CodingKeys: String, CodingKey {
-        case id
-        case target
-        case protocolName = "protocol"
-        case outbound
-        case ruleMatch = "rule_match"
-        case upBytes = "up_bytes"
-        case downBytes = "down_bytes"
-        case active
-        case startedAtMs = "started_at_ms"
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: FlxKey.self)
+        id = try c.req("id"); target = try c.req("target")
+        protocolName = try c.req("protocol"); outbound = try c.req("outbound")
+        ruleMatch = try c.req("rule_match"); upBytes = try c.req("up_bytes")
+        downBytes = try c.req("down_bytes"); active = try c.req("active")
+        startedAtMs = try c.req("started_at_ms")
     }
 
     public init(
@@ -250,10 +237,10 @@ public struct ConnectionsListResult: Decodable, Equatable, Sendable {
     public let activeConnections: Int
     public let connections: [TrafficConnectionRecord]
 
-    enum CodingKeys: String, CodingKey {
-        case stateVersion = "state_version"
-        case activeConnections = "active_connections"
-        case connections
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: FlxKey.self)
+        stateVersion = try c.req("state_version"); activeConnections = try c.req("active_connections")
+        connections = try c.req("connections")
     }
 }
 

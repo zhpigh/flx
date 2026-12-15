@@ -47,7 +47,7 @@ public enum UiCopyCatalog {
 
     private static func decodeCatalog() -> DecodedCatalog {
         let compressed = Data(bytes: flx_ui_copy_lzma_ptr(), count: flx_ui_copy_lzma_len())
-        guard let raw = try? (compressed as NSData).decompressed(using: .lzma) as Data,
+        guard let raw = BoundedLzma.decompress(compressed, maxOutputBytes: 1024 * 1024),
               let root = try? JSONSerialization.jsonObject(with: raw) as? [String: Any],
               let keys = root["k"] as? [String],
               let rawTables = root["t"] as? [String: [String]] else {

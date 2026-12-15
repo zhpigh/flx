@@ -37,7 +37,7 @@ struct PersistedRulesFile {
 }
 
 fn is_valid_rules_bytes(raw: &[u8]) -> bool {
-    serde_json::from_slice::<PersistedRulesFile>(raw).is_ok()
+    crate::parse_json_utf8::<PersistedRulesFile>(raw).is_ok()
 }
 
 /// Atomically persist user rules (`0600` on Unix) via CSPRNG temp+sync+rename and validated `.bak`.
@@ -125,7 +125,7 @@ pub fn load_rules_document_with_recovery(
 
 fn parse_and_sanitize_rules_file(path: &Path) -> Result<(RulesDocument, usize), ConfigError> {
     let raw = read_regular_file_nofollow(path)?;
-    let mut parsed: PersistedRulesFile = serde_json::from_slice(&raw)?;
+    let mut parsed: PersistedRulesFile = crate::parse_json_utf8(&raw)?;
     let mut sanitized = sanitize_and_filter_user_rules(&mut parsed.rules);
     sanitized += sanitize_and_filter_node_policies(&mut parsed.node_policies);
     Ok((

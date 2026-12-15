@@ -73,7 +73,7 @@ struct UntrustedGrantRec {
 }
 
 fn is_valid_sub_share_bytes(raw: &[u8]) -> bool {
-    serde_json::from_slice::<UntrustedSubShareFile>(raw).is_ok()
+    crate::parse_json_utf8::<UntrustedSubShareFile>(raw).is_ok()
 }
 
 /// Atomically persist `SubShareStore` (`0600` + `O_NOFOLLOW` + `.bak` rotation).
@@ -136,7 +136,7 @@ pub fn load_sub_share_store_with_recovery(
 
 fn parse_sub_share_file(path: &Path) -> Result<(SubShareStore, usize), ConfigError> {
     let raw = read_regular_file_nofollow(path)?;
-    let dto: UntrustedSubShareFile = serde_json::from_slice(&raw)?;
+    let dto: UntrustedSubShareFile = crate::parse_json_utf8(&raw)?;
     let mut sanitized = 0usize;
     let mut requests = Vec::new();
     for r in dto.requests.into_iter().take(MAX_SUB_SHARE_REQUESTS) {

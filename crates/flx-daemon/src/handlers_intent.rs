@@ -28,24 +28,19 @@ pub(crate) async fn handle_intent_connect(
         Ok(c) => c,
         Err(err) => return err_env(catalog, locale_pref, "intent.connect", err),
     };
-    let Some(target) = p
-        .get("target")
-        .and_then(Value::as_str)
-        .filter(|s| !s.is_empty())
+    let Some(target) = crate::handlers_util::param_str(p, "target").filter(|s| !s.is_empty())
     else {
-        return err_env(
+        return crate::handlers_util::invalid_arg_env(
             catalog,
             locale_pref,
             "intent.connect",
-            GuardrailError::invalid_argument("target", "missing intent target"),
+            "target",
+            "missing intent target",
         );
     };
 
     let ttl_secs = p.get("ttl_secs").and_then(Value::as_u64).unwrap_or(120);
-    let reason = p
-        .get("reason")
-        .and_then(Value::as_str)
-        .unwrap_or("intent connect");
+    let reason = crate::handlers_util::param_str(p, "reason").unwrap_or("intent connect");
     let preferred_medium = match parse_optional_medium(p) {
         Ok(m) => m,
         Err(err) => return err_env(catalog, locale_pref, "intent.connect", err),
@@ -57,14 +52,8 @@ pub(crate) async fn handle_intent_connect(
 
     let intent = IntentRoute {
         target: target.to_string(),
-        capability: p
-            .get("capability")
-            .and_then(Value::as_str)
-            .map(String::from),
-        preferred_region: p
-            .get("preferred_region")
-            .and_then(Value::as_str)
-            .map(String::from),
+        capability: crate::handlers_util::param_str(p, "capability").map(String::from),
+        preferred_region: crate::handlers_util::param_str(p, "preferred_region").map(String::from),
         qos_class: ctx.qos_class,
         max_latency_ms: p
             .get("max_latency_ms")

@@ -80,10 +80,8 @@ struct AiGovernanceView: View {
         return AnyView(ScrollView(.vertical, showsIndicators: false) {
             VStack(alignment: .leading, spacing: 14) {
                 HStack(alignment: .center) {
-                    Text(localeStore.ui("ai.title"))
-                        .font(.system(size: 20, weight: .semibold))
+                    flxText(localeStore.ui("ai.title"), 20, .semibold, palette.textPrimary)
                         .tracking(-0.35)
-                        .foregroundStyle(palette.textPrimary)
 
                     Spacer()
 
@@ -122,9 +120,7 @@ struct AiGovernanceView: View {
                         )
                     }
 
-                    Rectangle()
-                        .fill(palette.hairline)
-                        .frame(height: 0.5)
+                    flxDivider(palette.hairline)
 
                     if viewModel.leases.isEmpty && viewModel.isolatedProxies.isEmpty {
                         HStack(spacing: 8) {
@@ -134,8 +130,8 @@ struct AiGovernanceView: View {
                                     ? localeStore.ui("ai.idle_summary")
                                     : localeStore.ui("status.offline")
                             )
-                            .font(.system(size: 12.5))
-                            .foregroundStyle(palette.textSecondary)
+                            .font(flxFont(12.5))
+                            .foregroundColor(palette.textSecondary)
                             Spacer()
                         }
                     } else {
@@ -147,22 +143,16 @@ struct AiGovernanceView: View {
 
                 // Card 2: Recent Audit Activity
                 VStack(alignment: .leading, spacing: 10) {
-                    Text(localeStore.ui("ai.audit_title"))
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundStyle(palette.textPrimary)
+                    flxText(localeStore.ui("ai.audit_title"), 13, .semibold, palette.textPrimary)
 
                     if viewModel.auditEntries.isEmpty {
-                        Text(localeStore.ui("settings.audit_empty"))
-                            .font(.system(size: 12.5))
-                            .foregroundStyle(palette.textSecondary)
+                        flxText(localeStore.ui("settings.audit_empty"), 12.5, .regular, palette.textSecondary)
                             .padding(.vertical, 8)
                     } else {
                         VStack(spacing: 0) {
                             ForEach(Array(viewModel.auditEntries.suffix(8).reversed().enumerated()), id: \.element.id) { idx, entry in
                                 if idx > 0 {
-                                    Rectangle()
-                                        .fill(palette.hairline)
-                                        .frame(height: 0.5)
+                                    flxDivider(palette.hairline)
                                 }
                                 HStack(spacing: 10) {
                                     let isAiActor = entry.actorId.lowercased().contains("ai")
@@ -171,9 +161,7 @@ struct AiGovernanceView: View {
                                         color: isAiActor ? palette.statusAmber : palette.accent,
                                         size: 6
                                     )
-                                    Text(entry.reason)
-                                        .font(.system(size: 12.5))
-                                        .foregroundStyle(palette.textPrimary)
+                                    flxText(entry.reason, 12.5, .regular, palette.textPrimary)
                                         .lineLimit(1)
                                     Spacer(minLength: 8)
                                     CraftProtocolBadge(
@@ -200,47 +188,33 @@ struct AiGovernanceView: View {
                 HStack(spacing: 10) {
                     CraftStatusDot(color: palette.statusAmber, size: 6)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(lease.reason.isEmpty ? lease.rule.id : lease.reason)
-                            .font(.system(size: 12.5, weight: .medium))
-                            .foregroundStyle(palette.textPrimary)
+                        flxText(lease.reason.isEmpty ? lease.rule.id : lease.reason, 12.5, .medium, palette.textPrimary)
                             .lineLimit(1)
-                        Text("\(viewModel.displayActorLabel(lease.actorId)) · \(viewModel.displayOutboundName(lease.rule.outbound))")
-                            .font(.system(size: 11))
-                            .foregroundStyle(palette.textSecondary)
+                        flxText("\(viewModel.displayActorLabel(lease.actorId)) · \(viewModel.displayOutboundName(lease.rule.outbound))", 11, .regular, palette.textSecondary)
                             .lineLimit(1)
                     }
                     Spacer(minLength: 8)
-                    Text("\(viewModel.remainingSeconds(until: lease.expiresAtMs))s")
-                        .font(.system(size: 11.5, design: .monospaced))
-                        .foregroundStyle(palette.statusAmber)
+                    flxText("\(viewModel.remainingSeconds(until: lease.expiresAtMs))s", 11.5, .regular, palette.statusAmber, .monospaced)
                         .ltrTechnicalField()
                 }
             }
 
             if !viewModel.leases.isEmpty && !viewModel.isolatedProxies.isEmpty {
-                Rectangle()
-                    .fill(palette.hairline)
-                    .frame(height: 0.5)
+                flxDivider(palette.hairline)
             }
 
             ForEach(viewModel.isolatedProxies) { proxy in
                 HStack(spacing: 10) {
                     CraftStatusDot(color: palette.accent, size: 6)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(proxy.reason.isEmpty ? proxy.listenAddr : proxy.reason)
-                            .font(.system(size: 12.5, weight: .medium))
-                            .foregroundStyle(palette.textPrimary)
+                        flxText(proxy.reason.isEmpty ? proxy.listenAddr : proxy.reason, 12.5, .medium, palette.textPrimary)
                             .lineLimit(1)
-                        Text("\(viewModel.displayActorLabel(proxy.actorId)) · \(proxy.listenAddr) · \(viewModel.displayOutboundName(proxy.outbound))")
-                            .font(.system(size: 11, design: .monospaced))
-                            .foregroundStyle(palette.textSecondary)
+                        flxText("\(viewModel.displayActorLabel(proxy.actorId)) · \(proxy.listenAddr) · \(viewModel.displayOutboundName(proxy.outbound))", 11, .regular, palette.textSecondary, .monospaced)
                             .lineLimit(1)
                             .ltrTechnicalField()
                     }
                     Spacer(minLength: 8)
-                    Text("\(viewModel.remainingSeconds(until: proxy.expiresAtMs))s")
-                        .font(.system(size: 11.5, design: .monospaced))
-                        .foregroundStyle(palette.accent)
+                    flxText("\(viewModel.remainingSeconds(until: proxy.expiresAtMs))s", 11.5, .regular, palette.accent, .monospaced)
                         .ltrTechnicalField()
                 }
             }
@@ -253,14 +227,9 @@ struct AiGovernanceView: View {
                 isSafetyDrawerPresented.toggle()
             }
         } label: {
-            Image(systemName: "sidebar.right")
-                .font(.system(size: 13, weight: .regular))
-                .foregroundStyle(isInspectorBtnHovered ? palette.textPrimary : palette.textSecondary)
+            flxIcon("sidebar.right", 13, .regular, isInspectorBtnHovered ? palette.textPrimary : palette.textSecondary)
                 .frame(width: 26, height: 26)
-                .background(
-                    isInspectorBtnHovered ? palette.rowHoverFill : .clear,
-                    in: RoundedRectangle(cornerRadius: 6, style: .continuous)
-                )
+                .craftBg(isInspectorBtnHovered ? palette.rowHoverFill : .clear, radius: 6)
         }
         .buttonStyle(.plain)
         .help(localeStore.ui("inspector.toggle_help"))
@@ -269,17 +238,13 @@ struct AiGovernanceView: View {
 
     private func metricColumn(label: String, value: String, dotColor: Color?) -> some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(label)
-                .font(.system(size: 11.5))
-                .foregroundStyle(palette.textSecondary)
+            flxText(label, 11.5, .regular, palette.textSecondary)
 
             HStack(spacing: 6) {
                 if let dotColor {
                     CraftStatusDot(color: dotColor, size: 6)
                 }
-                Text(value)
-                    .font(.system(size: 15, weight: .semibold, design: .monospaced))
-                    .foregroundStyle(palette.textPrimary)
+                flxText(value, 15, .semibold, palette.textPrimary, .monospaced)
                     .lineLimit(1)
             }
         }

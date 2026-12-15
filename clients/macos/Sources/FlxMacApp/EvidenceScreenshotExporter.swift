@@ -228,7 +228,7 @@ enum EvidenceScreenshotExporter {
     private static func flattenWindowCorners(_ image: CGImage, isDark: Bool) throws -> CGImage {
         let ctx = try makeRGBAContext(width: image.width, height: image.height)
         let bg = isDark
-            ? CGColor(srgbRed: 18 / 255, green: 18 / 255, blue: 18 / 255, alpha: 1.0)
+            ? CGColor(srgbRed: 10 / 255, green: 10 / 255, blue: 10 / 255, alpha: 1.0)
             : CGColor(srgbRed: 248 / 255, green: 249 / 255, blue: 250 / 255, alpha: 1.0)
         ctx.setFillColor(bg)
         ctx.fill(CGRect(x: 0, y: 0, width: image.width, height: image.height))
@@ -268,7 +268,7 @@ enum EvidenceScreenshotExporter {
         ctx.addPath(path)
         ctx.setFillColor(
             isDark
-                ? CGColor(srgbRed: 36 / 255, green: 36 / 255, blue: 36 / 255, alpha: 1.0)
+                ? CGColor(srgbRed: 33 / 255, green: 33 / 255, blue: 33 / 255, alpha: 1.0)
                 : CGColor(srgbRed: 1.0, green: 1.0, blue: 1.0, alpha: 1.0)
         )
         ctx.fillPath()
@@ -301,7 +301,7 @@ enum EvidenceScreenshotExporter {
         let ctx = try makeRGBAContext(width: width, height: height)
         ctx.setFillColor(
             isDark
-                ? CGColor(srgbRed: 16 / 255, green: 16 / 255, blue: 16 / 255, alpha: 1.0)
+                ? CGColor(srgbRed: 10 / 255, green: 10 / 255, blue: 10 / 255, alpha: 1.0)
                 : CGColor(srgbRed: 236 / 255, green: 238 / 255, blue: 243 / 255, alpha: 1.0)
         )
         ctx.fill(CGRect(x: 0, y: 0, width: width, height: height))
@@ -315,7 +315,7 @@ enum EvidenceScreenshotExporter {
             color: CGColor(srgbRed: 0, green: 0, blue: 0, alpha: 0.55)
         )
         ctx.addPath(path)
-        ctx.setFillColor(CGColor(srgbRed: 28 / 255, green: 28 / 255, blue: 28 / 255, alpha: 1.0))
+        ctx.setFillColor(CGColor(srgbRed: 33 / 255, green: 33 / 255, blue: 33 / 255, alpha: 1.0))
         ctx.fillPath()
         ctx.restoreGState()
 

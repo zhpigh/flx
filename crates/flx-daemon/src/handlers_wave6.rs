@@ -119,23 +119,19 @@ pub(crate) async fn handle_sysproxy_restore(
         Ok(c) => c,
         Err(err) => return err_env(catalog, locale_pref, "sysproxy.restore", err),
     };
-    let reason = p
-        .get("reason")
-        .and_then(Value::as_str)
-        .unwrap_or("sysproxy restore");
+    let reason = crate::handlers_util::param_str(p, "reason").unwrap_or("sysproxy restore");
 
     if ctx.trust.is_untrusted() {
-        let err = rt
-            .cp
-            .reject_untrusted_action(
-                &actor,
-                "sysproxy.restore",
-                reason,
-                "untrusted_external cannot mutate OS system proxy",
-                &ctx,
-            )
-            .await;
-        return err_env(catalog, locale_pref, "sysproxy.restore", err);
+        return crate::handlers_util::reject_untrusted_env(
+            rt,
+            catalog,
+            locale_pref,
+            &actor,
+            ("sysproxy.restore", reason),
+            "untrusted_external cannot mutate OS system proxy",
+            &ctx,
+        )
+        .await;
     }
 
     match rt.restore_sysproxy() {
@@ -172,11 +168,12 @@ pub(crate) async fn handle_sysproxy_restore(
                 Err(err) => err_env(catalog, locale_pref, "sysproxy.restore", err),
             }
         }
-        Err(err) => err_env(
+        Err(err) => crate::handlers_util::invalid_arg_env(
             catalog,
             locale_pref,
             "sysproxy.restore",
-            GuardrailError::invalid_argument("sysproxy", &err.to_string()),
+            "sysproxy",
+            &err.to_string(),
         ),
     }
 }

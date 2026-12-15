@@ -112,15 +112,11 @@ struct DevicesView: View {
     private func inlineFeedbackStrip(message: String) -> AnyView {
         AnyView(HStack(spacing: 8) {
             CraftStatusDot(color: palette.statusRed, size: 6)
-            Text(message)
-                .font(.system(size: 12, weight: .medium))
-                .foregroundStyle(palette.textPrimary)
+            flxText(message, 12, .medium, palette.textPrimary)
                 .lineLimit(1)
             Spacer(minLength: 6)
             Button { viewModel.liquidError = nil } label: {
-                Image(systemName: "xmark")
-                    .font(.system(size: 10, weight: .semibold))
-                    .foregroundStyle(palette.textTertiary)
+                flxIcon("xmark", 10, .semibold, palette.textTertiary)
                     .frame(width: 20, height: 20)
             }
             .buttonStyle(.plain)
@@ -135,29 +131,18 @@ struct DevicesView: View {
     private var middleDeviceColumn: AnyView {
         AnyView(VStack(spacing: 0) {
             HStack(spacing: 6) {
-                Text(localeStore.ui("devices.paired_section"))
-                    .font(.system(size: 12.5, weight: .medium))
-                    .foregroundStyle(palette.textSecondary)
+                flxText(localeStore.ui("devices.paired_section"), 12.5, .medium, palette.textSecondary)
 
-                Text("·")
-                    .font(.system(size: 12.5, weight: .medium))
-                    .foregroundStyle(palette.textTertiary)
+                flxText("·", 12.5, .medium, palette.textTertiary)
 
-                Text("\(devices.count)")
-                    .font(.system(size: 12.5, weight: .semibold, design: .monospaced))
-                    .foregroundStyle(devices.isEmpty ? palette.textTertiary : palette.statusGreen)
+                flxText("\(devices.count)", 12.5, .semibold, devices.isEmpty ? palette.textTertiary : palette.statusGreen, .monospaced)
 
                 Spacer()
 
                 Button { openPairSheet(joinMode: false) } label: {
-                    Image(systemName: "plus")
-                        .font(.system(size: 13.5, weight: .medium))
-                        .foregroundStyle(isAddHovered ? palette.textPrimary : palette.textSecondary)
+                    flxIcon("plus", 13.5, .medium, isAddHovered ? palette.textPrimary : palette.textSecondary)
                         .frame(width: 26, height: 26)
-                        .background(
-                            isAddHovered ? palette.rowHoverFill : .clear,
-                            in: RoundedRectangle(cornerRadius: 6, style: .continuous)
-                        )
+                        .craftBg(isAddHovered ? palette.rowHoverFill : .clear, radius: 6)
                 }
                 .buttonStyle(.plain)
                 .help(localeStore.ui("devices.pair_btn"))
@@ -170,17 +155,12 @@ struct DevicesView: View {
             ScrollView(.vertical, showsIndicators: false) {
                 if devices.isEmpty {
                     VStack(spacing: 6) {
-                        Text(localeStore.ui("devices.empty_title"))
-                            .font(.system(size: 12.5, weight: .medium))
-                            .foregroundStyle(palette.textSecondary)
-                        Text(localeStore.ui("devices.empty_hint"))
-                            .font(.system(size: 11))
-                            .foregroundStyle(palette.textTertiary)
+                        flxText(localeStore.ui("devices.empty_title"), 12.5, .medium, palette.textSecondary)
+                        flxText(localeStore.ui("devices.empty_hint"), 11, .regular, palette.textTertiary)
                             .multilineTextAlignment(.center)
                     }
                     .frame(maxWidth: .infinity)
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 40)
+                    .padding(flxEdge(16, 40))
                 } else {
                     LazyVStack(spacing: 3) {
                         ForEach(devices) { device in
@@ -203,31 +183,23 @@ struct DevicesView: View {
             Button { selectedPeerId = device.id } label: {
                 HStack(alignment: .center, spacing: 10) {
                     ZStack {
-                        RoundedRectangle(cornerRadius: 7, style: .continuous)
+                        flxRR(7)
                             .fill(palette.cardSurface).frame(width: 28, height: 28)
-                            .overlay { RoundedRectangle(cornerRadius: 7, style: .continuous).strokeBorder(palette.cardBorder, lineWidth: 0.5) }
-                        Image(systemName: DevicesDisplayHelper.symbol(for: device.name))
-                            .font(.system(size: 13))
-                            .foregroundStyle(device.isConnected ? palette.textSecondary : palette.textTertiary)
+                            .overlay { flxRR(7).strokeBorder(palette.cardBorder, lineWidth: 0.5) }
+                        flxIcon(DevicesDisplayHelper.symbol(for: device.name), 13, .regular, device.isConnected ? palette.textSecondary : palette.textTertiary)
                     }
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(device.name)
-                            .font(.system(size: 13, weight: isSelected ? .semibold : .medium))
-                            .foregroundStyle(device.isConnected ? palette.textPrimary : palette.textSecondary)
+                        flxText(device.name, 13, isSelected ? .semibold : .medium, device.isConnected ? palette.textPrimary : palette.textSecondary)
                             .lineLimit(1)
                         HStack(spacing: 4) {
                             CraftStatusDot(color: DevicesDisplayHelper.statusColor(device, palette: palette), size: 5.5)
-                            Text(DevicesDisplayHelper.subtitleLabel(device, localeStore: localeStore))
-                                .font(.system(size: 11))
-                                .foregroundStyle(palette.textSecondary)
+                            flxText(DevicesDisplayHelper.subtitleLabel(device, localeStore: localeStore), 11, .regular, palette.textSecondary)
                                 .lineLimit(1)
                         }
                     }
                     Spacer(minLength: 4)
                     if device.isConnected {
-                        Text(latencyText(for: latDisplay, localeStore: localeStore))
-                            .font(.system(size: 11.5, design: .monospaced))
-                            .foregroundStyle(craftLatencyColor(for: latDisplay, palette: palette))
+                        flxText(latencyText(for: latDisplay, localeStore: localeStore), 11.5, .regular, craftLatencyColor(for: latDisplay, palette: palette), .monospaced)
                             .ltrTechnicalField()
                     }
                 }
@@ -237,11 +209,9 @@ struct DevicesView: View {
 
             if isHovered || isMenuHovered {
                 Menu { deviceMenuItems(for: device) } label: {
-                    Image(systemName: "ellipsis")
-                        .font(.system(size: 11, weight: .medium))
-                        .foregroundStyle(isMenuHovered ? palette.textPrimary : palette.textSecondary)
+                    flxIcon("ellipsis", 11, .medium, isMenuHovered ? palette.textPrimary : palette.textSecondary)
                         .frame(width: 20, height: 20)
-                        .background(isMenuHovered ? palette.rowSelectedFill : .clear, in: RoundedRectangle(cornerRadius: 5, style: .continuous))
+                        .craftBg(isMenuHovered ? palette.rowSelectedFill : .clear, radius: 5)
                 }
                 .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
                 .help(localeStore.ui("devices.actions_help"))
@@ -249,8 +219,8 @@ struct DevicesView: View {
             }
         }
         .padding(.horizontal, 10).padding(.vertical, 8)
-        .background(isSelected ? palette.rowSelectedFill : (isHovered ? palette.rowHoverFill : .clear), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-        .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+        .craftBg(isSelected ? palette.rowSelectedFill : (isHovered ? palette.rowHoverFill : .clear), radius: 8)
+        .contentShape(flxRR(8))
         .onHover { hovering in hoveredPeerId = hovering ? device.id : (hoveredPeerId == device.id ? nil : hoveredPeerId) }
         .contextMenu { deviceMenuItems(for: device) })
     }
