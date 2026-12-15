@@ -6,14 +6,13 @@
 //! 3. Domestic (`china_direct`) vs overseas anti-pollution DNS split with loopback/private
 //!    bypass and `network.recover` cache flush that preserves private & Fake-IP mappings.
 
-use std::collections::HashMap;
 use std::net::{IpAddr, Ipv4Addr};
 use std::sync::RwLock;
 
 use crate::dns::FakeIpPool;
 use crate::dns::cache::{
-    DnsResponseCache, insert_bounded, is_loopback_or_private_domain, is_mesh_domain,
-    is_private_bypass_suffix, normalize_dns_host, normalize_mesh_name,
+    DnsResponseCache, PrivateDnsTable, is_loopback_or_private_domain, is_mesh_domain,
+    is_private_bypass_suffix, normalize_dns_host,
 };
 use crate::dns::types::{
     DnsEngineStats, DnsResolutionSource, DnsResolveOutcome, DnsUpstreamRoute, UnifiedDnsConfig,
@@ -25,8 +24,7 @@ use crate::safety::GuardrailError;
 #[derive(Debug)]
 struct DnsEngineState {
     fake_ip_pool: FakeIpPool,
-    mesh_records: HashMap<String, IpAddr>,
-    custom_records: HashMap<String, IpAddr>,
+    private: PrivateDnsTable,
     cache: DnsResponseCache,
     cache_hits: u64,
     cache_misses: u64,
@@ -75,8 +73,7 @@ impl UnifiedDnsEngine {
             overseas_packs,
             state: RwLock::new(DnsEngineState {
                 fake_ip_pool,
-                mesh_records: HashMap::new(),
-                custom_records: HashMap::new(),
+                private: PrivateDnsTable::default(),
                 cache,
                 cache_hits: 0,
                 cache_misses: 0,
@@ -99,55 +96,53 @@ impl UnifiedDnsEngine {
         peer_name: &str,
         ip: IpAddr,
     ) -> Result<String, GuardrailError> {
-        let normalized = normalize_mesh_name(peer_name)?;
-        if let Ok(mut st) = self.state.write() {
-            insert_bounded(&mut st.mesh_records, normalized.clone(), ip, "mesh_records")?;
-        }
-        Ok(normalized)
+        let mut st = self
+            .state
+            .write()
+            .map_err(|_| GuardrailError::invalid_argument("dns", "dns engine lock poisoned"))?;
+        st.private.register_mesh(peer_name, ip)
     }
 
     pub fn remove_mesh_peer(&self, peer_name: &str) -> bool {
-        normalize_mesh_name(peer_name)
+        self.state
+            .write()
             .ok()
-            .and_then(|k| self.state.write().ok()?.mesh_records.remove(&k))
-            .is_some()
+            .is_some_and(|mut st| st.private.remove_mesh(peer_name))
+    }
+
+    /// Reconcile Mesh-engine-owned `*.flx.mesh` records, pruning removed/revoked peers (P2-3)
+    /// while preserving explicitly manually registered `register_mesh_peer` entries.
+    pub fn sync_mesh_peers(&self, peers: &[(String, IpAddr)]) {
+        if let Ok(mut st) = self.state.write() {
+            st.private.sync_mesh_peers(peers);
+        }
     }
 
     /// Register or update a user custom intranet record (e.g. `nas.home.internal -> 10.0.0.5`).
     pub fn set_custom_record(&self, domain: &str, ip: IpAddr) -> Result<String, GuardrailError> {
-        let normalized = normalize_dns_host(domain)?;
-        if normalized.parse::<IpAddr>().is_ok() {
-            return Err(GuardrailError::invalid_argument(
-                "domain",
-                "custom DNS record key must be a domain name, not an IP literal",
-            ));
-        }
-        if let Ok(mut st) = self.state.write() {
-            insert_bounded(
-                &mut st.custom_records,
-                normalized.clone(),
-                ip,
-                "custom_records",
-            )?;
-        }
-        Ok(normalized)
+        let mut st = self
+            .state
+            .write()
+            .map_err(|_| GuardrailError::invalid_argument("dns", "dns engine lock poisoned"))?;
+        st.private.set_custom(domain, ip)
     }
 
     pub fn remove_custom_record(&self, domain: &str) -> bool {
-        normalize_dns_host(domain)
+        self.state
+            .write()
             .ok()
-            .and_then(|k| self.state.write().ok()?.custom_records.remove(&k))
-            .is_some()
+            .is_some_and(|mut st| st.private.remove_custom(domain))
     }
 
     /// Look up a private Mesh or custom intranet record without triggering Fake-IP allocation.
     pub fn lookup_private_record(&self, domain: &str) -> Option<(IpAddr, DnsResolutionSource)> {
         let normalized = normalize_dns_host(domain).ok()?;
         let st = self.state.read().ok()?;
-        if let Some(&ip) = st.mesh_records.get(&normalized) {
+        if let Some(&ip) = st.private.mesh.get(&normalized) {
             return Some((ip, DnsResolutionSource::MeshPrivate));
         }
-        st.custom_records
+        st.private
+            .custom
             .get(&normalized)
             .map(|&ip| (ip, DnsResolutionSource::CustomRecord))
     }
@@ -192,17 +187,20 @@ impl UnifiedDnsEngine {
     /// Explicitly allocate a bounded-LRU Fake-IP for a public domain (refuses private/Mesh domains).
     pub fn allocate_fake_ip(&self, domain: &str) -> Result<Ipv4Addr, GuardrailError> {
         let canonical = normalize_dns_host(domain)?;
-        if is_mesh_domain(&canonical) || is_loopback_or_private_domain(&canonical) {
+        if canonical.parse::<IpAddr>().is_ok()
+            || is_mesh_domain(&canonical)
+            || is_loopback_or_private_domain(&canonical)
+        {
             return Err(GuardrailError::invalid_argument(
                 "domain",
-                "private/mesh/loopback domain cannot be hijacked into Fake-IP pool",
+                "private/mesh/loopback/IP cannot be hijacked into Fake-IP pool",
             ));
         }
         let mut st = self
             .state
             .write()
             .map_err(|_| GuardrailError::invalid_argument("dns", "dns engine lock poisoned"))?;
-        if st.custom_records.contains_key(&canonical) || st.mesh_records.contains_key(&canonical) {
+        if st.private.custom.contains_key(&canonical) || st.private.mesh.contains_key(&canonical) {
             return Err(GuardrailError::invalid_argument(
                 "domain",
                 "custom/mesh domain cannot be hijacked into Fake-IP pool",
@@ -261,7 +259,7 @@ impl UnifiedDnsEngine {
         }
 
         if is_mesh_domain(&canonical) {
-            let Some(&ip) = st.mesh_records.get(&canonical) else {
+            let Some(&ip) = st.private.mesh.get(&canonical) else {
                 return Err(GuardrailError::not_found(&canonical));
             };
             st.private_hits = st.private_hits.saturating_add(1);
@@ -275,7 +273,7 @@ impl UnifiedDnsEngine {
             .with_flags(false, false, self.config.default_ttl_secs));
         }
 
-        if let Some(&ip) = st.custom_records.get(&canonical) {
+        if let Some(&ip) = st.private.custom.get(&canonical) {
             st.private_hits = st.private_hits.saturating_add(1);
             return Ok(DnsResolveOutcome::new(
                 raw_query,
@@ -366,8 +364,8 @@ impl UnifiedDnsEngine {
             fake_ip_entries: st.fake_ip_pool.len(),
             fake_ip_capacity: st.fake_ip_pool.capacity(),
             fake_ip_evictions: st.fake_ip_pool.eviction_count(),
-            mesh_records_count: st.mesh_records.len(),
-            custom_records_count: st.custom_records.len(),
+            mesh_records_count: st.private.mesh.len(),
+            custom_records_count: st.private.custom.len(),
             cache_entries: st.cache.len(),
             cache_capacity: self.config.cache_capacity,
             cache_hits: st.cache_hits,

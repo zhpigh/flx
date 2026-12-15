@@ -99,6 +99,8 @@ impl Hysteria2Server {
     }
 }
 
+const HY2_HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(5);
+
 async fn handle_hy2_conn(
     conn: Connection,
     expected_pw_hash: [u8; 32],
@@ -106,8 +108,15 @@ async fn handle_hy2_conn(
     upstream_override: Option<SocketAddr>,
     stats: Arc<Hysteria2ServerStats>,
 ) -> std::io::Result<()> {
-    let (mut auth_send, mut auth_recv) = conn.accept_bi().await.map_err(Error::other)?;
-    let req = auth_recv.read_to_end(4096).await.map_err(Error::other)?;
+    let (mut auth_send, mut auth_recv) =
+        tokio::time::timeout(HY2_HANDSHAKE_TIMEOUT, conn.accept_bi())
+            .await
+            .map_err(|_| Error::new(ErrorKind::TimedOut, "Hy2 auth accept timeout"))?
+            .map_err(Error::other)?;
+    let req = tokio::time::timeout(HY2_HANDSHAKE_TIMEOUT, auth_recv.read_to_end(4096))
+        .await
+        .map_err(|_| Error::new(ErrorKind::TimedOut, "Hy2 auth read timeout"))?
+        .map_err(Error::other)?;
     let req_str = String::from_utf8_lossy(&req);
     let auth_ok = req_str.starts_with("POST /auth")
         && req_str.lines().any(|l| {

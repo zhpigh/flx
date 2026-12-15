@@ -626,7 +626,14 @@
         "upstream_route": "overseas_secure",
         "fake_ip": true,
         "matched_service_pack": "gemini"
-      }
+      },
+      "taint_rejection_params": {
+        "domain": "taint-evict.example.com",
+        "actor_kind": "ai",
+        "actor_id": "ext",
+        "trust": "untrusted_external"
+      },
+      "taint_expected_code": "UNAUTHORIZED"
     },
     "dns.stats": {
       "request_params": {},

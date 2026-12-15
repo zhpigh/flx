@@ -2,6 +2,7 @@ use std::io::{Error, ErrorKind};
 use std::net::SocketAddr;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use flx_core::TargetAddr;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -51,6 +52,16 @@ impl Ss2022Server {
         psk: Vec<u8>,
         upstream_override: Option<SocketAddr>,
     ) -> std::io::Result<Self> {
+        if psk.len() != cipher.key_len() {
+            return Err(Error::new(
+                ErrorKind::InvalidInput,
+                format!(
+                    "SS2022 server PSK length mismatch: expected {}, got {}",
+                    cipher.key_len(),
+                    psk.len()
+                ),
+            ));
+        }
         let listener = TcpListener::bind(bind_addr).await?;
         let listen_addr = listener.local_addr()?;
         let psk = Arc::new(psk);
@@ -122,14 +133,14 @@ impl Ss2022Server {
     }
 }
 
-async fn handle_ss2022_client(
-    mut stream: TcpStream,
+const SS2022_HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(5);
+
+async fn read_ss2022_handshake(
+    stream: &mut TcpStream,
     cipher: Ss2022Cipher,
     psk: &[u8],
     cache: &Mutex<SaltReplayCache>,
-    upstream_override: Option<SocketAddr>,
-    stats: &Ss2022ServerStats,
-) -> std::io::Result<()> {
+) -> std::io::Result<(Vec<u8>, Vec<u8>, [u8; 12], TargetAddr, Vec<u8>)> {
     let key_len = cipher.key_len();
     let aead = cipher.as_aead();
 
@@ -183,6 +194,25 @@ async fn handle_ss2022_client(
         return Err(Error::new(ErrorKind::InvalidData, "invalid SS2022 padding"));
     }
     let initial_payload = plain_var[init_payload_start..].to_vec();
+    Ok((req_salt, req_subkey, dec_nonce, target, initial_payload))
+}
+
+async fn handle_ss2022_client(
+    mut stream: TcpStream,
+    cipher: Ss2022Cipher,
+    psk: &[u8],
+    cache: &Mutex<SaltReplayCache>,
+    upstream_override: Option<SocketAddr>,
+    stats: &Ss2022ServerStats,
+) -> std::io::Result<()> {
+    let key_len = cipher.key_len();
+    let aead = cipher.as_aead();
+    let (req_salt, req_subkey, mut dec_nonce, target, initial_payload) = tokio::time::timeout(
+        SS2022_HANDSHAKE_TIMEOUT,
+        read_ss2022_handshake(&mut stream, cipher, psk, cache),
+    )
+    .await
+    .map_err(|_| Error::new(ErrorKind::TimedOut, "SS2022 handshake timeout"))??;
     stats.auth_ok.fetch_add(1, Ordering::Relaxed);
 
     let mut resp_salt = vec![0u8; key_len];

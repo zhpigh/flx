@@ -1,5 +1,4 @@
-use std::collections::{HashMap, VecDeque};
-use std::io::{Error, ErrorKind};
+use std::io::Error;
 use std::net::SocketAddr;
 use std::sync::{Arc, Mutex as StdMutex};
 
@@ -7,12 +6,14 @@ use flx_core::OutboundProtocol;
 use flx_core::outbound::{BoxFuture, BoxedStream};
 use flx_core::{Outbound, OutboundError, TargetAddr};
 use quinn::{Connection, Endpoint};
+use tokio::sync::Mutex as AsyncMutex;
 
-use crate::addr::{decode_quic_varint_slice, encode_quic_varint, fill_random, read_quic_varint};
+use crate::addr::{encode_quic_varint, fill_random, read_quic_varint};
 use crate::quic_util::{QuicBidiStream, connect_quic_with_bootstrap};
 use crate::transport::{BootstrapResolver, TlsConfig};
 
 pub use crate::hysteria2_server::{Hysteria2Server, Hysteria2ServerStats};
+pub use crate::hysteria2_udp::{Hysteria2UdpPacket, UdpFragmentReassembler};
 
 pub const HY2_TCP_STREAM_TYPE: u64 = 0x401;
 pub(crate) const HY2_AUTH_STATUS: u16 = 233;
@@ -37,133 +38,26 @@ impl Default for BrutalConfig {
     }
 }
 
-/// Hysteria2 QUIC Datagram UDP frame (`session_id | packet_id | frag_id | frag_count | addr | payload`).
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Hysteria2UdpPacket {
-    pub session_id: u32,
-    pub packet_id: u16,
-    pub frag_id: u8,
-    pub frag_count: u8,
-    pub addr: String,
-    pub payload: Vec<u8>,
+enum Hy2StreamOpenError {
+    /// Remote server explicitly rejected TCP target (`status != 0x00`); QUIC tunnel remains healthy.
+    TargetRejected(OutboundError),
+    /// Underlying QUIC transport/stream error; pooled connection may be stale/dead.
+    Transport(OutboundError),
 }
 
-impl Hysteria2UdpPacket {
-    pub fn encode(&self) -> Result<Vec<u8>, Error> {
-        let mut out = Vec::with_capacity(16 + self.addr.len() + self.payload.len());
-        out.extend_from_slice(&self.session_id.to_be_bytes());
-        out.extend_from_slice(&self.packet_id.to_be_bytes());
-        out.push(self.frag_id);
-        out.push(self.frag_count);
-        encode_quic_varint(self.addr.len() as u64, &mut out)?;
-        out.extend_from_slice(self.addr.as_bytes());
-        out.extend_from_slice(&self.payload);
-        Ok(out)
-    }
-
-    pub fn decode(buf: &[u8]) -> Result<Self, Error> {
-        if buf.len() < 9 {
-            return Err(Error::new(
-                ErrorKind::UnexpectedEof,
-                "truncated Hy2 UDP packet",
-            ));
+impl Hy2StreamOpenError {
+    fn into_outbound_error(self) -> OutboundError {
+        match self {
+            Self::TargetRejected(e) | Self::Transport(e) => e,
         }
-        let session_id = u32::from_be_bytes([buf[0], buf[1], buf[2], buf[3]]);
-        let packet_id = u16::from_be_bytes([buf[4], buf[5]]);
-        let frag_id = buf[6];
-        let frag_count = buf[7];
-        let (addr_len, consumed) = decode_quic_varint_slice(&buf[8..])?;
-        if addr_len > HY2_MAX_ADDR_LEN as u64 {
-            return Err(Error::new(
-                ErrorKind::InvalidData,
-                "Hy2 UDP addr_len exceeds maximum",
-            ));
-        }
-        let addr_start = 8 + consumed;
-        let addr_end = addr_start
-            .checked_add(addr_len as usize)
-            .ok_or_else(|| Error::new(ErrorKind::InvalidData, "Hy2 UDP addr_len overflow"))?;
-        if buf.len() < addr_end {
-            return Err(Error::new(
-                ErrorKind::UnexpectedEof,
-                "truncated Hy2 UDP addr",
-            ));
-        }
-        let addr = String::from_utf8(buf[addr_start..addr_end].to_vec())
-            .map_err(|_| Error::new(ErrorKind::InvalidData, "invalid utf-8 Hy2 UDP addr"))?;
-        Ok(Self {
-            session_id,
-            packet_id,
-            frag_id,
-            frag_count,
-            addr,
-            payload: buf[addr_end..].to_vec(),
-        })
-    }
-}
-
-#[derive(Debug)]
-struct PendingFragments {
-    addr: String,
-    parts: Vec<Option<Vec<u8>>>,
-}
-
-/// Reassembles fragmented Hysteria2 QUIC Datagram UDP payloads with bounded memory.
-#[derive(Debug, Default)]
-pub struct UdpFragmentReassembler {
-    pending: HashMap<(u32, u16), PendingFragments>,
-    order: VecDeque<(u32, u16)>,
-}
-
-impl UdpFragmentReassembler {
-    /// Push a fragment; returns `Some((addr, full_payload))` once all fragments arrive.
-    pub fn push(&mut self, pkt: Hysteria2UdpPacket) -> Option<(String, Vec<u8>)> {
-        if pkt.frag_count <= 1 {
-            return Some((pkt.addr, pkt.payload));
-        }
-        if pkt.frag_count > 64 || pkt.frag_id >= pkt.frag_count {
-            return None;
-        }
-        let key = (pkt.session_id, pkt.packet_id);
-        if !self.pending.contains_key(&key) {
-            while self.pending.len() >= HY2_MAX_PENDING_FRAGMENTS {
-                if let Some(oldest) = self.order.pop_front() {
-                    self.pending.remove(&oldest);
-                } else {
-                    break;
-                }
-            }
-            self.order.push_back(key);
-            self.pending.insert(
-                key,
-                PendingFragments {
-                    addr: pkt.addr.clone(),
-                    parts: vec![None; pkt.frag_count as usize],
-                },
-            );
-        }
-        let entry = self.pending.get_mut(&key)?;
-        let idx = pkt.frag_id as usize;
-        if idx < entry.parts.len() {
-            entry.parts[idx] = Some(pkt.payload);
-        }
-        if entry.parts.iter().all(Option::is_some) {
-            let completed = self.pending.remove(&key)?;
-            let mut merged = Vec::new();
-            for part in completed.parts.into_iter().flatten() {
-                merged.extend_from_slice(&part);
-            }
-            return Some((completed.addr, merged));
-        }
-        None
-    }
-
-    pub fn pending_len(&self) -> usize {
-        self.pending.len()
     }
 }
 
 /// Real Hysteria2 over QUIC (`quinn`) outbound with Brutal CC negotiation, `/auth`, TCP & UDP.
+///
+/// Serializes initial QUIC pool population via `dial_lock` (P1-1) so concurrent callers never
+/// race and kill each other's live multiplexed connections, and distinguishes remote target
+/// rejection (`status != 0x00`) from QUIC transport breakage so healthy shared tunnels survive.
 #[derive(Debug)]
 pub struct Hysteria2Outbound {
     name: String,
@@ -172,6 +66,7 @@ pub struct Hysteria2Outbound {
     brutal: BrutalConfig,
     tls: TlsConfig,
     bootstrap: Option<Arc<BootstrapResolver>>,
+    dial_lock: AsyncMutex<()>,
     pool: StdMutex<Option<(Endpoint, Connection)>>,
 }
 
@@ -203,6 +98,7 @@ impl Hysteria2Outbound {
             brutal,
             tls,
             bootstrap: None,
+            dial_lock: AsyncMutex::new(()),
             pool: StdMutex::new(None),
         }
     }
@@ -285,11 +181,37 @@ impl Hysteria2Outbound {
         None
     }
 
-    fn store_pooled_conn(&self, endpoint: Endpoint, conn: Connection) {
+    async fn get_or_connect_pooled(&self) -> Result<(Connection, bool), OutboundError> {
+        if let Some(conn) = self.take_live_pooled_conn() {
+            return Ok((conn, true));
+        }
+        let _dial_guard = self.dial_lock.lock().await;
+        if let Some(conn) = self.take_live_pooled_conn() {
+            return Ok((conn, true));
+        }
+        let (endpoint, conn, _cc_rx) = self.connect_authenticated().await?;
+        let shared = conn.clone();
         if let Ok(mut guard) = self.pool.lock() {
-            if let Some((_, old)) = guard.replace((endpoint, conn)) {
-                old.close(0u32.into(), b"replaced");
+            // Only populate if empty or stale; never call `old.close(...)` on a live connection.
+            let should_install = match *guard {
+                Some((_, ref existing)) => existing.close_reason().is_some(),
+                None => true,
+            };
+            if should_install {
+                *guard = Some((endpoint, conn));
             }
+        }
+        Ok((shared, false))
+    }
+
+    fn evict_pooled_conn_if_same(&self, failed: &Connection) {
+        if let Ok(mut guard) = self.pool.lock()
+            && let Some((_, ref existing)) = *guard
+            && existing.stable_id() == failed.stable_id()
+            && let Some((_, evicted)) = guard.take()
+            && evicted.close_reason().is_none()
+        {
+            evicted.close(0u32.into(), b"transport_error");
         }
     }
 
@@ -298,57 +220,84 @@ impl Hysteria2Outbound {
         conn: &Connection,
         target: &TargetAddr,
     ) -> Result<BoxedStream, OutboundError> {
-        let (mut send, mut recv) = conn
-            .open_bi()
+        Self::open_tcp_stream_classified(conn, target)
             .await
-            .map_err(|e| OutboundError::HandshakeFailed(format!("Hy2 open_bi: {e}")))?;
+            .map_err(Hy2StreamOpenError::into_outbound_error)
+    }
+
+    async fn open_tcp_stream_classified(
+        conn: &Connection,
+        target: &TargetAddr,
+    ) -> Result<BoxedStream, Hy2StreamOpenError> {
+        let (mut send, mut recv) = conn.open_bi().await.map_err(|e| {
+            Hy2StreamOpenError::Transport(OutboundError::HandshakeFailed(format!(
+                "Hy2 open_bi: {e}"
+            )))
+        })?;
         let addr_str = target.to_host_port();
         let mut hdr = Vec::with_capacity(32 + addr_str.len());
-        encode_quic_varint(HY2_TCP_STREAM_TYPE, &mut hdr)?;
-        encode_quic_varint(addr_str.len() as u64, &mut hdr)?;
+        encode_quic_varint(HY2_TCP_STREAM_TYPE, &mut hdr)
+            .map_err(|e| Hy2StreamOpenError::Transport(OutboundError::Io(e)))?;
+        encode_quic_varint(addr_str.len() as u64, &mut hdr)
+            .map_err(|e| Hy2StreamOpenError::Transport(OutboundError::Io(e)))?;
         hdr.extend_from_slice(addr_str.as_bytes());
-        encode_quic_varint(4, &mut hdr)?;
+        encode_quic_varint(4, &mut hdr)
+            .map_err(|e| Hy2StreamOpenError::Transport(OutboundError::Io(e)))?;
         let mut pad = [0u8; 4];
-        fill_random(&mut pad)?;
+        fill_random(&mut pad).map_err(|e| Hy2StreamOpenError::Transport(OutboundError::Io(e)))?;
         hdr.extend_from_slice(&pad);
-        send.write_all(&hdr).await.map_err(Error::other)?;
+        send.write_all(&hdr)
+            .await
+            .map_err(|e| Hy2StreamOpenError::Transport(OutboundError::Io(Error::other(e))))?;
 
         let mut status = [0u8; 1];
-        recv.read_exact(&mut status)
+        recv.read_exact(&mut status).await.map_err(|e| {
+            Hy2StreamOpenError::Transport(OutboundError::HandshakeFailed(format!(
+                "Hy2 tcp status: {e}"
+            )))
+        })?;
+        let msg_len_u64 = read_quic_varint(&mut recv)
             .await
-            .map_err(|e| OutboundError::HandshakeFailed(format!("Hy2 tcp status: {e}")))?;
-        let msg_len_u64 = read_quic_varint(&mut recv).await?;
+            .map_err(|e| Hy2StreamOpenError::Transport(OutboundError::Io(e)))?;
         if msg_len_u64 > HY2_MAX_MSG_LEN as u64 {
-            return Err(OutboundError::HandshakeFailed(format!(
-                "Hy2 tcp msg_len {msg_len_u64} exceeds cap {HY2_MAX_MSG_LEN}"
-            )));
+            return Err(Hy2StreamOpenError::Transport(
+                OutboundError::HandshakeFailed(format!(
+                    "Hy2 tcp msg_len {msg_len_u64} exceeds cap {HY2_MAX_MSG_LEN}"
+                )),
+            ));
         }
         let msg_len = msg_len_u64 as usize;
         let mut msg = vec![0u8; msg_len];
         if msg_len > 0 {
-            recv.read_exact(&mut msg)
-                .await
-                .map_err(|e| OutboundError::HandshakeFailed(e.to_string()))?;
+            recv.read_exact(&mut msg).await.map_err(|e| {
+                Hy2StreamOpenError::Transport(OutboundError::HandshakeFailed(e.to_string()))
+            })?;
         }
-        let pad_len_u64 = read_quic_varint(&mut recv).await?;
+        let pad_len_u64 = read_quic_varint(&mut recv)
+            .await
+            .map_err(|e| Hy2StreamOpenError::Transport(OutboundError::Io(e)))?;
         if pad_len_u64 > HY2_MAX_PAD_LEN as u64 {
-            return Err(OutboundError::HandshakeFailed(format!(
-                "Hy2 tcp pad_len {pad_len_u64} exceeds cap {HY2_MAX_PAD_LEN}"
-            )));
+            return Err(Hy2StreamOpenError::Transport(
+                OutboundError::HandshakeFailed(format!(
+                    "Hy2 tcp pad_len {pad_len_u64} exceeds cap {HY2_MAX_PAD_LEN}"
+                )),
+            ));
         }
         let pad_len = pad_len_u64 as usize;
         if pad_len > 0 {
             let mut p = vec![0u8; pad_len];
-            recv.read_exact(&mut p)
-                .await
-                .map_err(|e| OutboundError::HandshakeFailed(e.to_string()))?;
+            recv.read_exact(&mut p).await.map_err(|e| {
+                Hy2StreamOpenError::Transport(OutboundError::HandshakeFailed(e.to_string()))
+            })?;
         }
         if status[0] != 0x00 {
-            return Err(OutboundError::HandshakeFailed(format!(
-                "Hy2 TCP connect error {}: {}",
-                status[0],
-                String::from_utf8_lossy(&msg)
-            )));
+            return Err(Hy2StreamOpenError::TargetRejected(
+                OutboundError::HandshakeFailed(format!(
+                    "Hy2 TCP connect error {}: {}",
+                    status[0],
+                    String::from_utf8_lossy(&msg)
+                )),
+            ));
         }
         Ok(Box::new(QuicBidiStream::new(send, recv)) as BoxedStream)
     }
@@ -368,16 +317,23 @@ impl Outbound for Hysteria2Outbound {
         target: &'a TargetAddr,
     ) -> BoxFuture<'a, Result<BoxedStream, OutboundError>> {
         Box::pin(async move {
-            if let Some(conn) = self.take_live_pooled_conn() {
-                if let Ok(stream) = Self::open_tcp_stream(&conn, target).await {
-                    return Ok(stream);
+            let (conn, was_reused) = self.get_or_connect_pooled().await?;
+            match Self::open_tcp_stream_classified(&conn, target).await {
+                Ok(stream) => Ok(stream),
+                Err(Hy2StreamOpenError::TargetRejected(err)) => {
+                    // Remote upstream refused TCP connect; keep the healthy QUIC tunnel intact.
+                    Err(err)
                 }
-                self.clear_session_pool();
+                Err(Hy2StreamOpenError::Transport(err)) => {
+                    self.evict_pooled_conn_if_same(&conn);
+                    if was_reused {
+                        let (fresh_conn, _) = self.get_or_connect_pooled().await?;
+                        Self::open_tcp_stream(&fresh_conn, target).await
+                    } else {
+                        Err(err)
+                    }
+                }
             }
-            let (endpoint, conn, _cc_rx) = self.connect_authenticated().await?;
-            let stream = Self::open_tcp_stream(&conn, target).await?;
-            self.store_pooled_conn(endpoint, conn);
-            Ok(stream)
         })
     }
 

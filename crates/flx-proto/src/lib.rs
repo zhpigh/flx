@@ -20,6 +20,7 @@ pub mod ewma;
 pub mod geo;
 pub mod hysteria2;
 pub mod hysteria2_server;
+mod hysteria2_udp;
 pub mod mesh;
 pub mod quic_util;
 pub mod registry;

@@ -56,8 +56,10 @@ impl DaemonRuntime {
         let mesh = MeshEngine::default();
         let mesh_snap = mesh.status_snapshot();
         let dns = Arc::new(UnifiedDnsEngine::default());
-        let _ = dns.register_mesh_peer("local", mesh_snap.local_virtual_ip);
-        let _ = dns.register_mesh_peer(&mesh_snap.local_node_id, mesh_snap.local_virtual_ip);
+        dns.sync_mesh_peers(&[
+            ("local".to_string(), mesh_snap.local_virtual_ip),
+            (mesh_snap.local_node_id, mesh_snap.local_virtual_ip),
+        ]);
         Self {
             cp,
             mixed: Arc::new(RwLock::new(None)),

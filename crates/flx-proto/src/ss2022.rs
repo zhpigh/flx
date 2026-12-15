@@ -122,10 +122,10 @@ impl SaltReplayCache {
                 format!("SS2022 timestamp outside replay window (drift={diff}s)"),
             ));
         }
-        // Evict expired salts
+        // Evict expired salts or enforce strict <= max_entries cap before inserting
         while let Some((_, ts)) = self.order.front() {
             if now_secs.saturating_sub(*ts) > REPLAY_WINDOW_SECS * 2
-                || self.order.len() > self.max_entries
+                || self.order.len() >= self.max_entries
             {
                 if let Some((old_salt, _)) = self.order.pop_front() {
                     self.seen.remove(&old_salt);

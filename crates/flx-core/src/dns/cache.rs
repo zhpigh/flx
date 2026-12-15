@@ -1,6 +1,6 @@
 //! Bounded-LRU DNS response cache and host/private-suffix normalization helpers.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::net::IpAddr;
 use std::time::{Duration, Instant};
 
@@ -9,6 +9,7 @@ use crate::future::contains_forbidden_host_char;
 use crate::safety::GuardrailError;
 
 pub(crate) const MAX_PRIVATE_RECORDS: usize = 4_096;
+const PRIVATE_BYPASS_APEXES: &[&str] = &["local", "lan", "home.arpa", "internal"];
 const PRIVATE_BYPASS_SUFFIXES: &[&str] = &[".local", ".lan", ".home.arpa", ".internal"];
 
 #[derive(Debug, Clone)]
@@ -106,19 +107,61 @@ impl DnsResponseCache {
     }
 }
 
+/// Strictly validate and normalize a DNS host or IP literal (P1-2 / L-011).
+///
+/// 1. Rejects empty input and ANY ASCII/Unicode control or whitespace characters BEFORE trimming.
+/// 2. Accepts valid IPv4/IPv6 literals verbatim (lowercased).
+/// 3. For hostnames, allows at most one trailing FQDN dot and enforces strict RFC-1035/1123
+///    label syntax: total len `1..=253`, each label `1..=63` bytes of `[a-zA-Z0-9-]`, no leading
+///    or trailing `-`, and no empty labels (rejects leading `.`, `..`, `/`, `?`, `#`, `@`, `:`).
 pub(crate) fn normalize_dns_host(raw: &str) -> Result<String, GuardrailError> {
-    let trimmed = raw.trim().trim_end_matches('.');
-    if trimmed.is_empty() || trimmed.len() > 253 || contains_forbidden_host_char(trimmed) {
+    if raw.is_empty() || contains_forbidden_host_char(raw) {
         return Err(GuardrailError::invalid_argument(
             "domain",
-            "empty, overlong, or malformed DNS host",
+            "empty or contains forbidden control/whitespace characters",
         ));
     }
-    Ok(trimmed.to_ascii_lowercase())
+    if raw.parse::<IpAddr>().is_ok() {
+        return Ok(raw.to_ascii_lowercase());
+    }
+    let host = raw.strip_suffix('.').unwrap_or(raw);
+    if host.is_empty() || host.len() > 253 {
+        return Err(GuardrailError::invalid_argument(
+            "domain",
+            "DNS domain length must be 1..=253 bytes",
+        ));
+    }
+    for label in host.split('.') {
+        if label.is_empty() || label.len() > 63 {
+            return Err(GuardrailError::invalid_argument(
+                "domain",
+                "DNS label must be 1..=63 bytes with no empty labels",
+            ));
+        }
+        let bytes = label.as_bytes();
+        if bytes[0] == b'-'
+            || bytes[bytes.len() - 1] == b'-'
+            || !bytes
+                .iter()
+                .all(|b| b.is_ascii_alphanumeric() || *b == b'-')
+        {
+            return Err(GuardrailError::invalid_argument(
+                "domain",
+                "DNS label must contain only [a-z0-9-] and not start/end with '-'",
+            ));
+        }
+    }
+    Ok(host.to_ascii_lowercase())
 }
 
 pub(crate) fn normalize_mesh_name(peer_name: &str) -> Result<String, GuardrailError> {
     let base = normalize_dns_host(peer_name)?;
+    if base.parse::<IpAddr>().is_ok() || base == "flx.mesh" {
+        return Err(GuardrailError::invalid_argument(
+            "mesh_peer",
+            "mesh peer name must be a non-empty hostname label under .flx.mesh",
+        ));
+    }
     if base.ends_with(MESH_DNS_SUFFIX) {
         let label = base.trim_end_matches(MESH_DNS_SUFFIX);
         if label.is_empty() {
@@ -129,18 +172,20 @@ pub(crate) fn normalize_mesh_name(peer_name: &str) -> Result<String, GuardrailEr
         }
         Ok(base)
     } else {
-        Ok(format!("{base}{MESH_DNS_SUFFIX}"))
+        let full = format!("{base}{MESH_DNS_SUFFIX}");
+        normalize_dns_host(&full)
     }
 }
 
 pub(crate) fn is_mesh_domain(canonical_host: &str) -> bool {
-    canonical_host.ends_with(MESH_DNS_SUFFIX) && canonical_host.len() > MESH_DNS_SUFFIX.len()
+    canonical_host == "flx.mesh" || canonical_host.ends_with(MESH_DNS_SUFFIX)
 }
 
 pub(crate) fn is_private_bypass_suffix(canonical_host: &str) -> bool {
-    PRIVATE_BYPASS_SUFFIXES
-        .iter()
-        .any(|sfx| canonical_host.ends_with(sfx))
+    PRIVATE_BYPASS_APEXES.contains(&canonical_host)
+        || PRIVATE_BYPASS_SUFFIXES
+            .iter()
+            .any(|sfx| canonical_host.ends_with(sfx))
 }
 
 pub(crate) fn is_loopback_or_private_domain(canonical_host: &str) -> bool {
@@ -163,4 +208,70 @@ pub(crate) fn insert_bounded(
     }
     map.insert(key, ip);
     Ok(())
+}
+
+/// Bounded private Mesh (`*.flx.mesh`) + custom intranet record store with stale-peer pruning.
+#[derive(Debug, Default)]
+pub(crate) struct PrivateDnsTable {
+    pub mesh: HashMap<String, IpAddr>,
+    synced_mesh_keys: HashSet<String>,
+    pub custom: HashMap<String, IpAddr>,
+}
+
+impl PrivateDnsTable {
+    pub fn register_mesh(&mut self, peer_name: &str, ip: IpAddr) -> Result<String, GuardrailError> {
+        let normalized = normalize_mesh_name(peer_name)?;
+        insert_bounded(&mut self.mesh, normalized.clone(), ip, "mesh_records")?;
+        Ok(normalized)
+    }
+
+    pub fn remove_mesh(&mut self, peer_name: &str) -> bool {
+        let Ok(key) = normalize_mesh_name(peer_name) else {
+            return false;
+        };
+        self.synced_mesh_keys.remove(&key);
+        self.mesh.remove(&key).is_some()
+    }
+
+    pub fn sync_mesh_peers(&mut self, peers: &[(String, IpAddr)]) {
+        let mut next_keys = HashSet::with_capacity(peers.len());
+        let mut entries = Vec::with_capacity(peers.len());
+        for (name, ip) in peers {
+            if let Ok(key) = normalize_mesh_name(name) {
+                next_keys.insert(key.clone());
+                entries.push((key, *ip));
+            }
+        }
+        let stale: Vec<String> = self
+            .synced_mesh_keys
+            .difference(&next_keys)
+            .cloned()
+            .collect();
+        for old in stale {
+            self.mesh.remove(&old);
+        }
+        for (key, ip) in entries {
+            let _ = insert_bounded(&mut self.mesh, key, ip, "mesh_records");
+        }
+        self.synced_mesh_keys = next_keys;
+    }
+
+    pub fn set_custom(&mut self, domain: &str, ip: IpAddr) -> Result<String, GuardrailError> {
+        let normalized = normalize_dns_host(domain)?;
+        if normalized.parse::<IpAddr>().is_ok() {
+            return Err(GuardrailError::invalid_argument(
+                "domain",
+                "custom DNS record key must be a domain name, not an IP literal",
+            ));
+        }
+        insert_bounded(&mut self.custom, normalized.clone(), ip, "custom_records")?;
+        Ok(normalized)
+    }
+
+    pub fn remove_custom(&mut self, domain: &str) -> bool {
+        normalize_dns_host(domain)
+            .ok()
+            .and_then(|k| self.custom.remove(&k))
+            .is_some()
+    }
 }

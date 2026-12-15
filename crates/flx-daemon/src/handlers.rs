@@ -153,7 +153,7 @@ pub async fn dispatch_rpc_with_runtime(rt: &DaemonRuntime, req: &RpcRequest) -> 
             handle_network_recover(rt, &catalog, &locale_pref, &req.params).await
         }
         "dns.resolve" => handle_dns_resolve(rt, &catalog, &locale_pref, &req.params).await,
-        "dns.stats" => handle_dns_stats(rt, &catalog, &locale_pref).await,
+        "dns.stats" => handle_dns_stats(rt, &catalog, &locale_pref, &req.params).await,
         other => err_env(
             &catalog,
             &locale_pref,

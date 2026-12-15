@@ -174,6 +174,10 @@ impl MeshEngine {
         self.peers.insert(peer.identity.node_id.clone(), peer);
     }
 
+    pub fn remove_peer(&mut self, node_id: &str) -> bool {
+        self.peers.remove(node_id).is_some()
+    }
+
     pub fn set_peer_truth(
         &mut self,
         node_id: &str,
