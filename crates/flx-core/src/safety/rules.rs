@@ -16,7 +16,8 @@ use crate::routing::{
 };
 use crate::safety::engine::ControlPlane;
 use crate::safety::state::{
-    bump_version, persist_profile_candidate, preempt_ai_state, record_audit_with_context,
+    bump_version, persist_human_profile_candidate, preempt_ai_state,
+    profile_baseline_for_human_mutation, record_audit_with_context,
 };
 use crate::safety::{Actor, AntiSelfLockoutPins, GuardrailError};
 
@@ -358,7 +359,7 @@ impl ControlPlane {
             ));
         }
         let mut st = self.inner.write().await;
-        let mut next = st.profile.clone();
+        let mut next = profile_baseline_for_human_mutation(&st);
         let removed = next
             .nodes
             .iter()
@@ -387,7 +388,7 @@ impl ControlPlane {
         {
             next.selected_outbound = crate::config::select_safe_fallback_outbound(&next.nodes);
         }
-        persist_profile_candidate(&st, &next)?;
+        persist_human_profile_candidate(&st, &next)?;
         let _ = preempt_ai_state(&mut st, actor, reason);
         st.profile = next;
         Ok((imported, removed, st.profile.nodes.len()))

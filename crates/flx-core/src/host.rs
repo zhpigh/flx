@@ -28,11 +28,22 @@ pub fn contains_forbidden_host_char(raw: &str) -> bool {
     })
 }
 
+/// Strictly parse a decimal TCP/UDP port in `1..=65535` (RSI #14):
+/// rejects empty strings, signs (`+80`, `-80`), leading zeros (`0`, `080`), and non-ASCII digits.
+pub fn parse_strict_port(port_s: &str) -> Option<u16> {
+    if port_s.is_empty() || port_s.starts_with('0') || !port_s.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    let port = port_s.parse::<u16>().ok()?;
+    (port > 0).then_some(port)
+}
+
 /// Canonical URL/target host extractor shared by Anti-Self-Lockout pin checks, `intent.connect`,
 /// `diagnose`, and Liquid Mesh routing.
 ///
 /// Rejects `\r`, `\n`, `\0`, all ASCII/Unicode control characters, invisible format chars,
-/// and any surrounding/embedded whitespace BEFORE trimming or stripping `userinfo@` (L-011 / L-014).
+/// any surrounding/embedded whitespace, backslashes (`\`), ambiguous multi-`@` userinfo,
+/// and non-canonical ports (`:0`, `:+80`, `:080`, empty `:`) BEFORE stripping `userinfo@` (L-011 / L-014 / RSI #14).
 pub fn extract_canonical_host(raw: &str) -> Result<String, GuardrailError> {
     let bad = |msg: &str| GuardrailError::invalid_argument("target", msg);
     if raw.is_empty() {
@@ -43,9 +54,17 @@ pub fn extract_canonical_host(raw: &str) -> Result<String, GuardrailError> {
             "target contains forbidden control, whitespace, or invisible Unicode characters",
         ));
     }
+    if raw.contains('\\') {
+        return Err(bad("target must not contain backslash characters"));
+    }
 
     let after_scheme = raw.split_once("://").map(|(_, rest)| rest).unwrap_or(raw);
     let authority = after_scheme.split(['/', '?', '#']).next().unwrap_or("");
+    if authority.matches('@').count() > 1 {
+        return Err(bad(
+            "target authority must not contain multiple '@' characters",
+        ));
+    }
     let hostport = authority
         .rsplit_once('@')
         .map(|(_, hp)| hp)
@@ -59,7 +78,7 @@ pub fn extract_canonical_host(raw: &str) -> Result<String, GuardrailError> {
             .split_once(']')
             .ok_or_else(|| bad("unclosed IPv6 bracket"))?;
         if let Some(port_s) = after.strip_prefix(':') {
-            if port_s.parse::<u16>().is_err() {
+            if parse_strict_port(port_s).is_none() {
                 return Err(bad("invalid port after IPv6 bracket"));
             }
         } else if !after.is_empty() {
@@ -69,7 +88,7 @@ pub fn extract_canonical_host(raw: &str) -> Result<String, GuardrailError> {
     } else if hostport.parse::<IpAddr>().is_ok() {
         hostport
     } else if let Some((h, port_s)) = hostport.rsplit_once(':') {
-        if h.contains(':') || port_s.parse::<u16>().is_err() {
+        if h.contains(':') || parse_strict_port(port_s).is_none() {
             return Err(bad("invalid host:port or unbracketed IPv6 with port"));
         }
         h

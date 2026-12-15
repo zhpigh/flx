@@ -111,6 +111,62 @@ pub(crate) fn preempt_ai_state(st: &mut ControlPlaneState, actor: &Actor, reason
     preempted
 }
 
+/// Compute the post-preemption baseline `Profile` for a Human mutation WITHOUT mutating `st`
+/// (L-006). If an AI 2PC transaction is pending, restores its pre-2PC `mode`/`selected_outbound`
+/// onto the cloned candidate so fallback calculations and disk writes never inherit unconfirmed
+/// AI state.
+pub(crate) fn profile_baseline_for_human_mutation(st: &ControlPlaneState) -> Profile {
+    let mut base = st.profile.clone();
+    if let Some(ref tx) = st.pending_tx
+        && tx.actor_id.starts_with("ai:")
+        && let Some(snap) = st
+            .snapshots
+            .iter()
+            .find(|s| s.snapshot_id == tx.snapshot_id)
+    {
+        base.mode = snap.mode;
+        base.selected_outbound = snap.selected_outbound.clone();
+    }
+    base
+}
+
+/// Persist a candidate `Profile` for a Human mutation that will preempt any pending AI 2PC
+/// transaction immediately after disk commit succeeds (RSI #09 + L-006).
+///
+/// Unlike [`persist_profile_candidate`], this preserves `candidate`'s post-preemption fallback
+/// `selected_outbound` when an AI 2PC transaction is about to be preempted, while still guarding
+/// against leaking an unconfirmed Human 2PC transaction.
+pub(crate) fn persist_human_profile_candidate(
+    st: &ControlPlaneState,
+    candidate: &Profile,
+) -> Result<(), GuardrailError> {
+    let Some(ref path) = st.profile_path else {
+        return Ok(());
+    };
+    let res = if let Some(ref tx) = st.pending_tx
+        && !tx.actor_id.starts_with("ai:")
+    {
+        let mut clean = candidate.clone();
+        if let Some(snap) = st
+            .snapshots
+            .iter()
+            .find(|s| s.snapshot_id == tx.snapshot_id)
+        {
+            clean.mode = snap.mode;
+            let snap_exists = crate::config::is_reserved_outbound_name(&snap.selected_outbound)
+                || crate::routing::is_auto_policy_target(&snap.selected_outbound)
+                || clean.nodes.iter().any(|n| n.name == snap.selected_outbound);
+            if snap_exists {
+                clean.selected_outbound = snap.selected_outbound.clone();
+            }
+        }
+        clean.save_to_file(path)
+    } else {
+        candidate.save_to_file(path)
+    };
+    res.map_err(|e| GuardrailError::invalid_argument("profile_path", &e.to_string()))
+}
+
 /// Persist a candidate `Profile` to disk BEFORE committing in-memory state (RSI #09),
 /// NEVER leaking unconfirmed 2PC `mode`/`selected_outbound` (L-006).
 pub(crate) fn persist_profile_candidate(

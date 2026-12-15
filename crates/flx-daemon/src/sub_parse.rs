@@ -4,9 +4,10 @@ use std::net::IpAddr;
 
 use flx_core::config::import::import_with_report;
 use flx_core::config::uri::{decode_base64_flexible, parse_share_uri};
+use flx_core::host::parse_strict_port;
 use flx_core::{
-    GuardrailError, OutboundNode, SubscriptionUserinfo, extract_canonical_host,
-    is_reserved_outbound_name,
+    GuardrailError, OutboundNode, SubscriptionUserinfo, contains_forbidden_host_char,
+    extract_canonical_host, is_reserved_outbound_name,
 };
 
 #[derive(Debug, Clone)]
@@ -28,13 +29,26 @@ pub(crate) fn validate_sub_url(
     url: &str,
     allow_loopback: bool,
 ) -> Result<ValidatedSubUrl, GuardrailError> {
-    let host = extract_canonical_host(url)?;
+    if url.contains('\\') {
+        return Err(GuardrailError::invalid_argument(
+            "url",
+            "subscription URL must not contain backslash characters",
+        ));
+    }
     let Some((scheme_raw, after_scheme)) = url.split_once("://") else {
         return Err(GuardrailError::invalid_argument(
             "url",
             "subscription URL must specify http:// or https:// scheme",
         ));
     };
+    let authority = after_scheme.split(['/', '?', '#']).next().unwrap_or("");
+    if authority.contains('@') {
+        return Err(GuardrailError::invalid_argument(
+            "url",
+            "subscription URL authority must not contain userinfo '@'",
+        ));
+    }
+    let host = extract_canonical_host(url)?;
     let scheme = scheme_raw.to_ascii_lowercase();
     if scheme != "http" && scheme != "https" {
         return Err(GuardrailError::invalid_argument(
@@ -134,6 +148,12 @@ pub(crate) fn resolve_redirect_url(
     validated: &ValidatedSubUrl,
     location: &str,
 ) -> Result<String, GuardrailError> {
+    if location.contains('\\') || contains_forbidden_host_char(location) {
+        return Err(GuardrailError::invalid_argument(
+            "url",
+            "redirect Location contains forbidden characters",
+        ));
+    }
     if location.contains("://") {
         return Ok(location.to_string());
     }
@@ -156,30 +176,41 @@ pub(crate) fn resolve_redirect_url(
 
 fn extract_authority_port(after_scheme: &str, default_port: u16) -> Result<u16, GuardrailError> {
     let authority = after_scheme.split(['/', '?', '#']).next().unwrap_or("");
-    let hostport = authority
-        .rsplit_once('@')
-        .map(|(_, hp)| hp)
-        .unwrap_or(authority);
+    if authority.contains('@') || authority.contains('\\') {
+        return Err(GuardrailError::invalid_argument(
+            "url",
+            "subscription URL authority contains forbidden '@' or '\\'",
+        ));
+    }
+    let hostport = authority;
     if let Some(rest) = hostport.strip_prefix('[') {
         let (_, after) = rest
             .split_once(']')
             .ok_or_else(|| GuardrailError::invalid_argument("url", "unclosed IPv6 bracket"))?;
         if let Some(p_str) = after.strip_prefix(':') {
-            return p_str
-                .parse::<u16>()
-                .map_err(|_| GuardrailError::invalid_argument("url", "invalid port"));
+            return parse_strict_port(p_str)
+                .ok_or_else(|| GuardrailError::invalid_argument("url", "invalid port"));
+        }
+        if !after.is_empty() {
+            return Err(GuardrailError::invalid_argument(
+                "url",
+                "invalid suffix after IPv6 bracket",
+            ));
         }
         return Ok(default_port);
     }
     if hostport.parse::<IpAddr>().is_ok() {
         return Ok(default_port);
     }
-    if let Some((h, p_str)) = hostport.rsplit_once(':')
-        && !h.contains(':')
-    {
-        return p_str
-            .parse::<u16>()
-            .map_err(|_| GuardrailError::invalid_argument("url", "invalid port"));
+    if let Some((h, p_str)) = hostport.rsplit_once(':') {
+        if h.contains(':') {
+            return Err(GuardrailError::invalid_argument(
+                "url",
+                "unbracketed IPv6 literal with port",
+            ));
+        }
+        return parse_strict_port(p_str)
+            .ok_or_else(|| GuardrailError::invalid_argument("url", "invalid port"));
     }
     Ok(default_port)
 }

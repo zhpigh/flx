@@ -8,7 +8,9 @@ use crate::config::{is_reserved_outbound_name, select_safe_fallback_outbound};
 use crate::plane::PlaneContext;
 use crate::routing::is_auto_policy_target;
 use crate::safety::engine::ControlPlane;
-use crate::safety::state::{persist_profile_candidate, preempt_ai_state};
+use crate::safety::state::{
+    persist_human_profile_candidate, preempt_ai_state, profile_baseline_for_human_mutation,
+};
 use crate::safety::{Actor, GuardrailError};
 
 /// Outcome of removing nodes belonging to a subscription group (or ungrouped nodes when `group == ""`).
@@ -202,6 +204,7 @@ impl ControlPlane {
 
         let mut st = self.inner.write().await;
         if !remove_nodes {
+            let _ = preempt_ai_state(&mut st, actor, reason);
             return Ok(GroupNodesRemovalOutcome {
                 removed_names: Vec::new(),
                 remaining_nodes_count: st.profile.nodes.len(),
@@ -210,7 +213,10 @@ impl ControlPlane {
             });
         }
 
-        let mut next = st.profile.clone();
+        // L-006: Compute removal & fallback against the post-preemption baseline BEFORE mutating
+        // `st` or preempting `pending_tx`, so disk write failure rolls back with zero split-brain
+        // and disk success never locks in unconfirmed AI 2PC mode/outbound.
+        let mut next = profile_baseline_for_human_mutation(&st);
         let mut removed_names = Vec::new();
         next.nodes.retain(|n| {
             if is_reserved_outbound_name(&n.name) {
@@ -240,7 +246,7 @@ impl ControlPlane {
         }
 
         if !removed_names.is_empty() || switched_outbound {
-            persist_profile_candidate(&st, &next)?;
+            persist_human_profile_candidate(&st, &next)?;
         }
         let _ = preempt_ai_state(&mut st, actor, reason);
         let selected_outbound = next.selected_outbound.clone();

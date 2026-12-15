@@ -181,6 +181,9 @@ pub(crate) async fn handle_sysproxy_restore(
     }
 }
 
+/// Maximum number of custom caller-provided candidates accepted by `heal.run`.
+pub(crate) const MAX_CUSTOM_HEAL_CANDIDATES: usize = 16;
+
 /// Fail-closed parser for `heal.run` `candidates` parameter (L-010).
 ///
 /// Accepts both serde `snake_case` tier values (e.g. `"relay443"`) and backward-compatible
@@ -199,6 +202,12 @@ pub(crate) fn parse_candidates_param(
             ));
         }
     };
+    if arr.len() > MAX_CUSTOM_HEAL_CANDIDATES {
+        return Err(GuardrailError::invalid_argument(
+            "candidates",
+            "candidates exceeds maximum limit of 16 entries",
+        ));
+    }
     let mut out = Vec::with_capacity(arr.len());
     for item in arr {
         let Some(name) = item.get("name").and_then(Value::as_str) else {

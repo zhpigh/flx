@@ -18,6 +18,7 @@ use crate::runtime::DaemonRuntime;
 
 const MAX_HEAL_TIMEOUT_MS: u64 = 15_000;
 const MAX_HEAL_TOTAL_BUDGET_MS: u64 = 8_000;
+const MAX_CUSTOM_HEAL_TOTAL_BUDGET_MS: u64 = 12_000;
 
 pub(crate) async fn handle_heal_run(
     rt: &DaemonRuntime,
@@ -112,12 +113,16 @@ pub(crate) async fn handle_heal_run(
     let mut req = HealRequest::simple(target, candidates);
     req.probe_timeout = Duration::from_millis(timeout_ms);
     req.min_throughput_kbps = min_kbps;
-    if !used_custom_candidates {
-        let total_budget_ms = timeout_ms
+    let total_budget_ms = if used_custom_candidates {
+        timeout_ms
             .saturating_mul(4)
-            .clamp(1_500, MAX_HEAL_TOTAL_BUDGET_MS);
-        req.total_budget = Some(Duration::from_millis(total_budget_ms));
-    }
+            .clamp(1_500, MAX_CUSTOM_HEAL_TOTAL_BUDGET_MS)
+    } else {
+        timeout_ms
+            .saturating_mul(4)
+            .clamp(1_500, MAX_HEAL_TOTAL_BUDGET_MS)
+    };
+    req.total_budget = Some(Duration::from_millis(total_budget_ms));
 
     if let Some(addr_str) = p.get("captive_portal_probe_addr").and_then(Value::as_str)
         && let Ok(sa) = addr_str.parse::<SocketAddr>()

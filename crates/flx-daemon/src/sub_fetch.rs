@@ -275,6 +275,8 @@ async fn fetch_single_hop_pinned(
 
     let mut cmd = Command::new("curl");
     cmd.args([
+        "--noproxy",
+        "*",
         "--proto",
         "=http,https",
         "--max-filesize",
@@ -290,6 +292,16 @@ async fn fetch_single_hop_pinned(
         "--",
         url,
     ]);
+    for var in [
+        "HTTP_PROXY",
+        "HTTPS_PROXY",
+        "ALL_PROXY",
+        "http_proxy",
+        "https_proxy",
+        "all_proxy",
+    ] {
+        cmd.env_remove(var);
+    }
     cmd.stdout(Stdio::piped())
         .stderr(Stdio::null())
         .kill_on_drop(true);

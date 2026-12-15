@@ -191,7 +191,32 @@ impl SelfHealEngine {
             } else {
                 req.probe_timeout
             };
-            let attempt = verify_candidate(cand, attempt_timeout, req.min_throughput_kbps).await;
+            let attempt = match tokio::time::timeout(
+                attempt_timeout,
+                verify_candidate(cand, attempt_timeout, req.min_throughput_kbps),
+            )
+            .await
+            {
+                Ok(rec) => rec,
+                Err(_) => ProbeAttemptRecord {
+                    candidate: cand.name.clone(),
+                    tier: cand.tier,
+                    protocol_label: cand.protocol_label.clone(),
+                    ok: false,
+                    root_cause: match cand.tier {
+                        EscalationTier::UdpQuic => FailureRootCause::UdpBlocked,
+                        EscalationTier::Relay443 => FailureRootCause::PrimaryRelayDown,
+                        _ => FailureRootCause::DpiFirstPacketRst,
+                    },
+                    rtt_ms: None,
+                    throughput_kbps: None,
+                    verified_bytes: 0,
+                    detail: format!(
+                        "probe exceeded attempt budget ({} ms)",
+                        attempt_timeout.as_millis()
+                    ),
+                },
+            };
             let passed = attempt.ok;
             if !passed
                 && attempt.root_cause != FailureRootCause::None

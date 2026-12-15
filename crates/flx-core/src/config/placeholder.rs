@@ -18,9 +18,6 @@ const PLACEHOLDER_NAME_KEYWORDS: &[&str] = &[
     "days left",
     "next reset",
     "reset date",
-    "gb |",
-    "tb |",
-    "mb |",
     "剩余流量",
     "流量剩余",
     "套餐到期",
@@ -38,6 +35,25 @@ const PLACEHOLDER_NAME_KEYWORDS: &[&str] = &[
     "节点更新",
 ];
 
+/// Returns `true` if `compact` (lowercased, whitespace-stripped) contains a real numeric
+/// traffic-quota separator such as `26.59gb|200gb`, `26.59gb/200gb`, `1.5tb|2tb`, or `500mb|10gb`.
+/// Requires an ASCII digit immediately preceding the unit so ISO country codes like `"GB | London 01"`
+/// or `"UK-GB | 01"` are NEVER misclassified as placeholders.
+fn has_numeric_quota_pattern(compact: &str) -> bool {
+    let bytes = compact.as_bytes();
+    for pat in ["gb|", "tb|", "mb|", "gb/", "tb/", "mb/"] {
+        let mut start = 0;
+        while let Some(rel) = compact[start..].find(pat) {
+            let idx = start + rel;
+            if idx > 0 && bytes[idx - 1].is_ascii_digit() {
+                return true;
+            }
+            start = idx + pat.len();
+        }
+    }
+    false
+}
+
 /// Returns `true` if the node name matches common airport informational banner patterns.
 pub fn is_info_placeholder_name(name: &str) -> bool {
     let lower = name.trim().to_ascii_lowercase();
@@ -50,9 +66,9 @@ pub fn is_info_placeholder_name(name: &str) -> bool {
     {
         return true;
     }
-    // Catch compact quota forms like "26.59GB|200GB" or "26.59 GB / 200 GB"
+    // Catch compact quota forms like "26.59 GB | 200 GB", "26.59GB|200GB", or "26.59 GB / 200 GB"
     let compact: String = lower.chars().filter(|c| !c.is_whitespace()).collect();
-    compact.contains("gb|") || compact.contains("tb|") || compact.contains("mb|")
+    has_numeric_quota_pattern(&compact)
 }
 
 /// Returns `true` if `server` is a hard non-routable placeholder address (`empty`, `0.0.0.0/8`,
