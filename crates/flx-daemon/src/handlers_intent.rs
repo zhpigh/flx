@@ -29,8 +29,7 @@ pub(crate) async fn handle_intent_connect(
         Ok(c) => c,
         Err(err) => return err_env(catalog, locale_pref, "intent.connect", err),
     };
-    let Some(target) = crate::handlers_util::param_str(p, "target").filter(|s| !s.is_empty())
-    else {
+    let Some(target) = crate::handlers_util::param_str_strict(p, "target") else {
         return crate::handlers_util::invalid_arg_env(
             catalog,
             locale_pref,

@@ -155,7 +155,14 @@ pub fn canonicalize_relay_endpoint(endpoint: &str) -> Result<(String, String), G
     } else {
         (authority, "", false)
     };
-    let host = raw_host.trim_end_matches('.').to_ascii_lowercase();
+    let host = if is_ipv6 {
+        if raw_host.ends_with('.') {
+            return Err(bad_url("IPv6 literal must not end with trailing dot"));
+        }
+        raw_host.to_ascii_lowercase()
+    } else {
+        raw_host.trim_end_matches('.').to_ascii_lowercase()
+    };
     if host.is_empty() || host.starts_with('.') || host.contains("..") {
         return Err(bad_url("malformed host after trailing-dot strip"));
     }

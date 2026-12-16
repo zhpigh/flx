@@ -36,9 +36,13 @@ from flx_wave18_models import (
 from flx_rpc_client import FlxLinuxRpcClient
 import flx_panel
 
-assert UI_ROUTING_MODES == ("rule", "global")
-assert normalize_foreground_mode("direct") == "rule"
-assert normalize_foreground_mode("global") == "global"
+def require(cond: bool, msg: str) -> None:
+    if not cond:
+        raise SystemExit(f"FAIL: {msg}")
+
+require(UI_ROUTING_MODES == ("rule", "global"), "UI_ROUTING_MODES mismatch")
+require(normalize_foreground_mode("direct") == "rule", "direct must normalize to rule")
+require(normalize_foreground_mode("global") == "global", "global mode mismatch")
 
 nodes = [
     OutboundNode("Traffic Reset: 29 Days Left", "127.0.0.53", 443, "vless", "XX", last_rtt_ms=5),
@@ -49,22 +53,22 @@ nodes = [
 ]
 policies = {"US-RuleOnly": NodePolicy("US-RuleOnly", mode_override="rule_only")}
 fastest = resolve_auto_fastest(nodes, policies)
-assert fastest is not None and fastest.name == "SG-01"
+require(fastest is not None and fastest.name == "SG-01", "fastest node mismatch")
 
 sorted_nodes = filter_and_sort_nodes(nodes, filter_scope="reachable", sort_mode="latency")
-assert [n.name for n in sorted_nodes] == ["US-RuleOnly", "SG-01", "JP-Tokyo-01"]
+require([n.name for n in sorted_nodes] == ["US-RuleOnly", "SG-01", "JP-Tokyo-01"], "sorted nodes mismatch")
 
 pair = PermanentPairingCode(uri="flx://pair?t=1", routing_tag="ab12cd34ef", pubkey_fingerprint="fp")
-assert pair.permanent and pair.ttl_secs == 0 and pair.short_code == "AB12-CD34"
-assert not pair.show_advanced_relay
+require(pair.permanent and pair.ttl_secs == 0 and pair.short_code == "AB12-CD34", "permanent pairing mismatch")
+require(not pair.show_advanced_relay, "show_advanced_relay must default False")
 
 cond = RuleCondition(type="api_endpoint", value="api.example.com", host="api.example.com", port=8443, path_prefix="/v1")
-assert cond.to_wire() == {"type": "api_endpoint", "host": "api.example.com", "port": 8443, "path_prefix": "/v1"}
-assert len(LinuxFirewallGuide.for_backend("ufw").steps) == 3
-assert len(flx_panel.build_node_context_actions()) == 3
-assert AUTO_FASTEST_OUTBOUND == "auto:fastest"
+require(cond.to_wire() == {"type": "api_endpoint", "host": "api.example.com", "port": 8443, "path_prefix": "/v1"}, "RuleCondition wire mismatch")
+require(len(LinuxFirewallGuide.for_backend("ufw").steps) == 3, "ufw firewall guide steps mismatch")
+require(len(flx_panel.build_node_context_actions()) == 3, "node context actions mismatch")
+require(AUTO_FASTEST_OUTBOUND == "auto:fastest", "AUTO_FASTEST_OUTBOUND mismatch")
 req = FlxLinuxRpcClient().build_request("rules.test", {"target": "https://gemini.google.com/app"})
-assert req["method"] == "rules.test"
+require(req["method"] == "rules.test", "rules.test request method mismatch")
 print("PASS clients/linux Python unit assertions")
 PY
 

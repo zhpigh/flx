@@ -74,18 +74,12 @@ pub(crate) fn outcome_to_envelope(
 
 #[inline(never)]
 pub(crate) fn parse_actor(p: &Value) -> Actor {
-    let kind = p
-        .get("actor_kind")
-        .and_then(Value::as_str)
-        .unwrap_or("human");
-    let id = p
-        .get("actor_id")
-        .and_then(Value::as_str)
-        .unwrap_or("default");
+    let kind = param_str(p, "actor_kind").unwrap_or("human");
+    let id = param_str(p, "actor_id").unwrap_or("default").to_string();
     if kind.eq_ignore_ascii_case("ai") {
-        Actor::Ai(id.to_string())
+        Actor::Ai(id)
     } else {
-        Actor::Human(id.to_string())
+        Actor::Human(id)
     }
 }
 
@@ -311,6 +305,26 @@ pub(crate) fn param_str<'a>(p: &'a Value, key: &str) -> Option<&'a str> {
     p.get(key).and_then(Value::as_str)
 }
 
+/// Extract a non-empty string parameter rejecting pure-whitespace or leading/trailing whitespace.
+#[inline(never)]
+pub(crate) fn param_str_strict<'a>(p: &'a Value, key: &str) -> Option<&'a str> {
+    param_str(p, key).filter(|s| !s.is_empty() && s.trim() == *s)
+}
+
+/// Optional strict string param: `None`/`Null` -> `default`; non-string/blank/padded -> `Err`.
+#[inline(never)]
+pub(crate) fn param_opt_str_strict<'a>(
+    p: &'a Value,
+    key: &str,
+    default: &'a str,
+) -> Result<&'a str, &'static str> {
+    match p.get(key) {
+        None | Some(Value::Null) => Ok(default),
+        Some(Value::String(s)) if !s.is_empty() && s.trim() == s => Ok(s.as_str()),
+        Some(_) => Err("must be a non-empty string without surrounding whitespace"),
+    }
+}
+
 pub(crate) async fn handle_nodes_list(
     rt: &DaemonRuntime,
     catalog: &LocaleCatalog,
@@ -335,48 +349,48 @@ pub(crate) async fn handle_nodes_list(
 
 pub(crate) async fn handle_lease_list(
     cp: &ControlPlane,
-    catalog: &LocaleCatalog,
-    locale_pref: &str,
-    state_version: u64,
+    cat: &LocaleCatalog,
+    loc: &str,
+    sv: u64,
 ) -> ResponseEnvelope {
     let leases = cp.list_leases().await;
     ok_connected(
-        catalog,
-        locale_pref,
+        cat,
+        loc,
         "lease.list",
-        state_version,
-        json!({ "state_version": state_version, "leases": leases }),
+        sv,
+        json!({ "state_version": sv, "leases": leases }),
     )
 }
 
 pub(crate) async fn handle_isolated_proxy_list(
     cp: &ControlPlane,
-    catalog: &LocaleCatalog,
-    locale_pref: &str,
-    state_version: u64,
+    cat: &LocaleCatalog,
+    loc: &str,
+    sv: u64,
 ) -> ResponseEnvelope {
     let proxies = cp.list_isolated_proxies().await;
     ok_connected(
-        catalog,
-        locale_pref,
+        cat,
+        loc,
         "isolated_proxy.list",
-        state_version,
-        json!({ "state_version": state_version, "proxies": proxies }),
+        sv,
+        json!({ "state_version": sv, "proxies": proxies }),
     )
 }
 
 pub(crate) async fn handle_audit_list(
     cp: &ControlPlane,
-    catalog: &LocaleCatalog,
-    locale_pref: &str,
-    state_version: u64,
+    cat: &LocaleCatalog,
+    loc: &str,
+    sv: u64,
 ) -> ResponseEnvelope {
     let audit = cp.audit_log().await;
     ok_connected(
-        catalog,
-        locale_pref,
+        cat,
+        loc,
         "audit.list",
-        state_version,
-        json!({ "state_version": state_version, "entries": audit }),
+        sv,
+        json!({ "state_version": sv, "entries": audit }),
     )
 }

@@ -293,15 +293,15 @@ fn sanitize_node_pool(
     let mut seen = HashSet::with_capacity(raw_nodes.len());
     let mut out = Vec::with_capacity(raw_nodes.len());
     for raw in raw_nodes {
-        if raw.chars().any(char::is_control) {
+        if raw.is_empty()
+            || raw.trim() != raw
+            || raw.len() > MAX_NODE_ID_LEN
+            || raw.chars().any(char::is_control)
+        {
             return Err(OutboundGroupError::InvalidNodeId(sanitize_err_snippet(raw)));
         }
-        let trimmed = raw.trim();
-        if trimmed.is_empty() || trimmed.len() > MAX_NODE_ID_LEN {
-            return Err(OutboundGroupError::InvalidNodeId(sanitize_err_snippet(raw)));
-        }
-        if seen.insert(trimmed.to_string()) {
-            out.push(trimmed.to_string());
+        if seen.insert(raw.clone()) {
+            out.push(raw.clone());
         }
     }
     if out.is_empty() {
@@ -320,19 +320,17 @@ fn sanitize_group_bindings(
     let mut seen = HashSet::with_capacity(raw_bindings.len());
     let mut out = Vec::with_capacity(raw_bindings.len());
     for raw in raw_bindings {
-        if raw.chars().any(char::is_control) {
+        if raw.is_empty()
+            || raw.trim() != raw
+            || raw.len() > MAX_GROUP_BINDING_LEN
+            || raw.chars().any(char::is_control)
+        {
             return Err(OutboundGroupError::InvalidBinding(sanitize_err_snippet(
                 raw,
             )));
         }
-        let trimmed = raw.trim();
-        if trimmed.is_empty() || trimmed.len() > MAX_GROUP_BINDING_LEN {
-            return Err(OutboundGroupError::InvalidBinding(sanitize_err_snippet(
-                raw,
-            )));
-        }
-        if seen.insert(trimmed.to_string()) {
-            out.push(trimmed.to_string());
+        if seen.insert(raw.clone()) {
+            out.push(raw.clone());
         }
     }
     Ok(out)

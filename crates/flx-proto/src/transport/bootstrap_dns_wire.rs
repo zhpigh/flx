@@ -36,7 +36,11 @@ pub fn is_public_domain(host: &str) -> bool {
 pub fn is_safe_bootstrap_ip(ip: IpAddr) -> bool {
     let effective = match ip {
         IpAddr::V6(v6) => {
-            if v6.is_loopback() || v6.is_unspecified() {
+            if v6.is_loopback()
+                || v6.is_unspecified()
+                || flx_core::host::is_nat64_v6(v6)
+                || flx_core::host::is_ipv4_compat_v6(v6)
+            {
                 return false;
             }
             if let Some(v4) = v6.to_ipv4_mapped() {

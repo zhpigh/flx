@@ -175,10 +175,16 @@ async fn handle_circle_set_vpn_share(
         Ok(v) => v,
         Err(err) => return err_env(cat, loc, "circle.set_vpn_share", err),
     };
-    let policy = match (
-        dto.mode.trim().to_ascii_lowercase().as_str(),
-        dto.target_group_id,
-    ) {
+    if dto.mode.is_empty() || dto.mode.trim() != dto.mode {
+        return invalid_arg_env(
+            cat,
+            loc,
+            "circle.set_vpn_share",
+            "mode",
+            "mode must not be empty or contain surrounding whitespace",
+        );
+    }
+    let policy = match (dto.mode.to_ascii_lowercase().as_str(), dto.target_group_id) {
         ("disabled", _) => VpnSharePolicy::Disabled,
         ("exit_only", Some(gid)) => VpnSharePolicy::ExitOnly {
             target_group_id: gid,

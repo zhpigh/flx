@@ -40,6 +40,8 @@ pub mod protocol;
 pub mod provider_fetch;
 pub mod runtime;
 pub mod server;
+mod server_conn;
+pub mod server_uds;
 mod sub_fetch;
 mod sub_parse;
 pub mod transfer_runtime;
@@ -67,7 +69,11 @@ pub use provider_fetch::{
     fetch_and_cache_proxy_provider, fetch_and_cache_rule_provider,
 };
 pub use runtime::DaemonRuntime;
-pub use server::{DaemonConfig, DaemonError, DaemonHandle, start_daemon};
+pub use server::{DaemonConfig, DaemonError, DaemonHandle, start_daemon, start_daemon_with_limits};
+pub use server_uds::{
+    DEFAULT_MAX_UDS_CONNECTIONS, DEFAULT_MAX_UDS_FRAME_BYTES, DEFAULT_UDS_READ_TIMEOUT,
+    DEFAULT_UDS_WRITE_TIMEOUT, UdsServerLimits,
+};
 pub use sub_fetch::resolve_subscription_ips_with_resolver;
 pub use transfer_runtime::{MAX_TRACKED_TRANSFERS, TrackedTransfer, TransferRuntime};
 pub use wave18_state::Wave18State;

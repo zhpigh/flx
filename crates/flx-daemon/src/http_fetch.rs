@@ -23,11 +23,7 @@ pub(crate) fn is_allowed_subscription_ip(ip: IpAddr, allow_loopback: bool) -> bo
             if let Some(v4) = v6.to_ipv4_mapped() {
                 IpAddr::V4(v4)
             } else {
-                let s = v6.segments();
-                let ipv4_compat = s[0..6] == [0; 6];
-                let nat64 =
-                    s[0] == 0x0064 && s[1] == 0xff9b && ((s[2..6] == [0; 4]) || s[2] == 0x0001);
-                if ipv4_compat || nat64 {
+                if flx_core::host::is_ipv4_compat_v6(v6) || flx_core::host::is_nat64_v6(v6) {
                     return false;
                 }
                 IpAddr::V6(v6)
@@ -89,7 +85,14 @@ pub async fn resolve_subscription_ips_with_resolver(
     resolver: &BootstrapResolver,
 ) -> Result<Vec<IpAddr>, GuardrailError> {
     let trimmed = host.trim();
-    if let Ok(ip) = trimmed.parse::<IpAddr>() {
+    let canonical = trimmed.trim_end_matches('.');
+    if canonical.is_empty() {
+        return Err(GuardrailError::sub_ssrf_blocked(
+            trimmed,
+            "SSRF guard blocked empty subscription host",
+        ));
+    }
+    if let Ok(ip) = canonical.parse::<IpAddr>() {
         if !is_allowed_subscription_ip(ip, allow_loopback) {
             return Err(GuardrailError::sub_ssrf_blocked(
                 trimmed,
@@ -99,8 +102,7 @@ pub async fn resolve_subscription_ips_with_resolver(
         return Ok(vec![ip]);
     }
 
-    let lower = trimmed.to_ascii_lowercase();
-    if lower == "localhost" || lower.ends_with(".localhost") {
+    if flx_core::host::is_loopback_hostname(canonical) {
         if !allow_loopback {
             return Err(GuardrailError::sub_ssrf_blocked(
                 trimmed,
@@ -113,14 +115,14 @@ pub async fn resolve_subscription_ips_with_resolver(
     let mut valid_ips: Vec<IpAddr> = Vec::new();
     let mut saw_non_fakeip_blocked = false;
 
-    if let Some(cached) = resolver.preferred_ip(trimmed)
+    if let Some(cached) = resolver.preferred_ip(canonical)
         && is_allowed_subscription_ip(cached, allow_loopback)
     {
         valid_ips.push(cached);
     }
 
     // 1. Direct clean UDP Bootstrap DNS (223.5.5.5 / 119.29.29.29) — immune to host Fake-IP.
-    for ip in resolver.query_bootstrap(trimmed).await {
+    for ip in resolver.query_bootstrap(canonical).await {
         if is_allowed_subscription_ip(ip, allow_loopback) {
             if !valid_ips.contains(&ip) && valid_ips.len() < 4 {
                 valid_ips.push(ip);
@@ -133,7 +135,7 @@ pub async fn resolve_subscription_ips_with_resolver(
     // 2. Only fall back to OS lookup_host if Bootstrap DNS returned zero clean public IPs.
     if valid_ips.is_empty()
         && let Ok(Ok(addrs)) =
-            tokio::time::timeout(SYSTEM_DNS_FALLBACK_TIMEOUT, lookup_host((trimmed, port))).await
+            tokio::time::timeout(SYSTEM_DNS_FALLBACK_TIMEOUT, lookup_host((canonical, port))).await
     {
         for sa in addrs {
             let ip = sa.ip();

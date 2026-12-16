@@ -101,6 +101,7 @@ fn check_opt_text(
         return Ok(());
     };
     if s.is_empty()
+        || s.trim() != s
         || s.len() > max_len
         || s.chars().any(char::is_control)
         || (ascii_no_ws && s.chars().any(|c| !c.is_ascii() || c.is_ascii_whitespace()))

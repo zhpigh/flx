@@ -85,11 +85,18 @@ pub(crate) async fn handle_rules_test(
 
     let snap = rt.cp.routing_snapshot().await;
     let user_rules = rt.cp.list_user_rules().await;
-    let override_node = dto
-        .node_name
-        .as_deref()
-        .map(str::trim)
-        .filter(|s| !s.is_empty());
+    if let Some(ref n) = dto.node_name
+        && (n.is_empty() || n.trim() != n)
+    {
+        return crate::handlers_util::invalid_arg_env(
+            catalog,
+            locale_pref,
+            "rules.test",
+            "node_name",
+            "node_name must be non-empty without surrounding whitespace",
+        );
+    }
+    let override_node = dto.node_name.as_deref();
     let effective_selected = override_node.unwrap_or(&snap.selected_outbound);
     let decision = snap.engine.resolve(snap.mode, effective_selected, &query);
     let target_outbound = if override_node.is_some() && decision.matched_rule == "default" {

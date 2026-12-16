@@ -86,7 +86,7 @@ pub(crate) async fn handle_diagnose(
     locale_pref: &str,
     p: &Value,
 ) -> ResponseEnvelope {
-    let Some(url) = crate::handlers_util::param_str(p, "url") else {
+    let Some(url) = crate::handlers_util::param_str_strict(p, "url") else {
         return crate::handlers_util::invalid_arg_env(
             catalog,
             locale_pref,
@@ -159,7 +159,7 @@ pub(crate) async fn handle_node_select(
     locale_pref: &str,
     p: &Value,
 ) -> ResponseEnvelope {
-    let Some(node) = crate::handlers_util::param_str(p, "outbound") else {
+    let Some(node) = crate::handlers_util::param_str_strict(p, "outbound") else {
         return crate::handlers_util::invalid_arg_env(
             catalog,
             locale_pref,
@@ -198,9 +198,18 @@ pub(crate) async fn handle_lease_add(
             "missing or invalid rule expr",
         );
     };
-    let outbound = crate::handlers_util::param_str(p, "outbound")
-        .unwrap_or("direct")
-        .to_string();
+    let outbound = match crate::handlers_util::param_opt_str_strict(p, "outbound", "direct") {
+        Ok(s) => s.to_string(),
+        Err(msg) => {
+            return crate::handlers_util::invalid_arg_env(
+                catalog,
+                locale_pref,
+                "lease.add",
+                "outbound",
+                msg,
+            );
+        }
+    };
     let ttl_secs = p.get("ttl_secs").and_then(Value::as_u64).unwrap_or(60);
     let actor = parse_actor(p);
     let ctx = match parse_plane_context(p) {
@@ -291,7 +300,18 @@ pub(crate) async fn handle_isolated_proxy_create(
     locale_pref: &str,
     p: &Value,
 ) -> ResponseEnvelope {
-    let outbound = crate::handlers_util::param_str(p, "outbound").unwrap_or("direct");
+    let outbound = match crate::handlers_util::param_opt_str_strict(p, "outbound", "direct") {
+        Ok(s) => s,
+        Err(msg) => {
+            return crate::handlers_util::invalid_arg_env(
+                catalog,
+                locale_pref,
+                "isolated_proxy.create",
+                "outbound",
+                msg,
+            );
+        }
+    };
     let ttl_secs = p.get("ttl_secs").and_then(Value::as_u64).unwrap_or(120);
     let actor = parse_actor(p);
     let ctx = match parse_plane_context(p) {

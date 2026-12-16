@@ -1,27 +1,24 @@
-use std::collections::BTreeMap;
 use std::fs;
 use std::net::SocketAddr;
-use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
-use flx_core::cjson as json;
 use flx_core::{
     Actor, ControlPlane, LoadRecoveryMeta, PlaneContext, Profile, backup_path_for,
     load_subscriptions_with_recovery, load_wifi_guard_with_recovery,
 };
-use flx_i18n::{EnvelopeInput, MessageKey, ResponseCode, ResponseEnvelope};
-use serde_json::Value;
 use thiserror::Error;
-use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
-use tokio::net::{UnixListener, UnixStream};
-use tokio::sync::watch;
+use tokio::sync::{Semaphore, watch};
 use tokio::task::JoinHandle;
 
-use crate::handlers::dispatch_rpc_with_runtime;
-use crate::protocol::{CapabilityToken, RpcResponse, parse_rpc_request_bytes};
+use crate::protocol::CapabilityToken;
 use crate::runtime::DaemonRuntime;
+use crate::server_conn::handle_connection;
+use crate::server_uds::{
+    UdsServerLimits, bind_uds_listener_hardened, is_transient_accept_error,
+    verify_or_create_uds_parent,
+};
 use crate::wave18_state::init_wave18_persistence;
 
 #[derive(Debug, Error)]
@@ -80,16 +77,27 @@ impl DaemonHandle {
     }
 }
 
-/// Start the 0600 UDS JSON-RPC 2.0 daemon with capability token authentication.
+/// Start the 0600 UDS JSON-RPC 2.0 daemon with capability token authentication
+/// and default RSI #30 anti-Slowloris / concurrency limits.
 pub async fn start_daemon(config: DaemonConfig) -> Result<DaemonHandle, DaemonError> {
-    if let Some(parent) = config.socket_path.parent() {
+    start_daemon_with_limits(config, UdsServerLimits::default()).await
+}
+
+/// Start the 0600 UDS JSON-RPC 2.0 daemon with explicit anti-Slowloris & concurrency limits.
+pub async fn start_daemon_with_limits(
+    config: DaemonConfig,
+    limits: UdsServerLimits,
+) -> Result<DaemonHandle, DaemonError> {
+    let sock_parent = config
+        .socket_path
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or_else(|| Path::new("."));
+    verify_or_create_uds_parent(sock_parent)?;
+    if let Some(parent) = config.token_file.parent()
+        && !parent.as_os_str().is_empty()
+    {
         fs::create_dir_all(parent)?;
-    }
-    if let Some(parent) = config.token_file.parent() {
-        fs::create_dir_all(parent)?;
-    }
-    if config.socket_path.exists() {
-        let _ = fs::remove_file(&config.socket_path);
     }
 
     let (profile, profile_meta) = match &config.profile_path {
@@ -197,8 +205,14 @@ pub async fn start_daemon(config: DaemonConfig) -> Result<DaemonHandle, DaemonEr
     let token = CapabilityToken::generate(config.token_ttl)?;
     write_restricted_file(&config.token_file, token.as_str())?;
 
-    let listener = UnixListener::bind(&config.socket_path)?;
-    fs::set_permissions(&config.socket_path, fs::Permissions::from_mode(0o600))?;
+    let listener = match bind_uds_listener_hardened(&config.socket_path) {
+        Ok(l) => l,
+        Err(err) => {
+            runtime.shutdown_mixed().await;
+            let _ = fs::remove_file(&config.token_file);
+            return Err(DaemonError::Io(err));
+        }
+    };
 
     let token_arc = Arc::new(token);
     let token_str = token_arc.as_str().to_string();
@@ -206,11 +220,14 @@ pub async fn start_daemon(config: DaemonConfig) -> Result<DaemonHandle, DaemonEr
     let sock_cleanup = config.socket_path.clone();
     let token_cleanup = config.token_file.clone();
     let mut version_rx = cp.subscribe_state_version().await;
+    let conn_sem = Arc::new(Semaphore::new(limits.max_connections.max(1)));
 
     let (shutdown_tx, mut shutdown_rx) = watch::channel(false);
     let join = flx_core::spawn_boxed(async move {
+        let mut accept_backoff_ms: u64 = 0;
         loop {
             tokio::select! {
+                biased;
                 _ = shutdown_rx.changed() => {
                     if *shutdown_rx.borrow() {
                         break;
@@ -224,12 +241,41 @@ pub async fn start_daemon(config: DaemonConfig) -> Result<DaemonHandle, DaemonEr
                 accepted = listener.accept() => {
                     match accepted {
                         Ok((stream, _)) => {
+                            accept_backoff_ms = 0;
+                            let Ok(permit) = Arc::clone(&conn_sem).try_acquire_owned() else {
+                                drop(stream);
+                                continue;
+                            };
                             let rt_req = rt_clone.clone();
                             let tok_req = Arc::clone(&token_arc);
                             let conn_shutdown = shutdown_rx.clone();
                             flx_core::spawn_boxed(async move {
-                                let _ = handle_connection(stream, rt_req, tok_req, conn_shutdown).await;
+                                let _ = handle_connection(
+                                    stream,
+                                    rt_req,
+                                    tok_req,
+                                    conn_shutdown,
+                                    limits,
+                                    permit,
+                                )
+                                .await;
                             });
+                        }
+                        Err(err) if is_transient_accept_error(&err) => {
+                            accept_backoff_ms = if accept_backoff_ms == 0 {
+                                10
+                            } else {
+                                (accept_backoff_ms * 2).min(500)
+                            };
+                            tokio::select! {
+                                biased;
+                                _ = shutdown_rx.changed() => {
+                                    if *shutdown_rx.borrow() {
+                                        break;
+                                    }
+                                }
+                                _ = tokio::time::sleep(Duration::from_millis(accept_backoff_ms)) => {}
+                            }
                         }
                         Err(_) => break,
                     }
@@ -264,92 +310,6 @@ fn write_restricted_file(path: &Path, content: &str) -> std::io::Result<()> {
             other => std::io::Error::other(other.to_string()),
         },
     )
-}
-
-async fn handle_connection(
-    stream: UnixStream,
-    rt: DaemonRuntime,
-    token: Arc<CapabilityToken>,
-    mut shutdown_rx: watch::Receiver<bool>,
-) -> std::io::Result<()> {
-    let (reader, mut writer) = stream.into_split();
-    let mut lines = BufReader::new(reader).lines();
-
-    loop {
-        if *shutdown_rx.borrow() {
-            break;
-        }
-        let line = tokio::select! {
-            _ = shutdown_rx.changed() => {
-                if *shutdown_rx.borrow() {
-                    break;
-                }
-                continue;
-            }
-            res = lines.next_line() => match res? {
-                Some(line) => line,
-                None => break,
-            }
-        };
-        if line.trim().is_empty() {
-            continue;
-        }
-        let response = match parse_rpc_request_bytes(line.as_bytes()) {
-            Ok(req) => {
-                let id = req.id.clone();
-                if !token.verify(req.token.as_deref()) {
-                    let catalog = rt.cp.catalog().await;
-                    let locale = req.locale.as_deref().unwrap_or("system");
-                    let env = ResponseEnvelope::build(
-                        &catalog,
-                        locale,
-                        EnvelopeInput {
-                            ok: false,
-                            code: ResponseCode::Unauthorized,
-                            step_id: Some("auth".to_string()),
-                            retryable: false,
-                            facts: json!({}),
-                            message_key: MessageKey::ErrUnauthorized,
-                            params: BTreeMap::new(),
-                            next_action_key: Some(MessageKey::NextCheckToken),
-                            next_action_params: BTreeMap::new(),
-                            diagnostic: Some("invalid or expired capability token".to_string()),
-                        },
-                    );
-                    RpcResponse::from_envelope(id, env)
-                } else {
-                    let env = dispatch_rpc_with_runtime(&rt, &req).await;
-                    RpcResponse::from_envelope(id, env)
-                }
-            }
-            Err(err) => {
-                let catalog = rt.cp.catalog().await;
-                let env = ResponseEnvelope::build(
-                    &catalog,
-                    "en",
-                    EnvelopeInput {
-                        ok: false,
-                        code: ResponseCode::InvalidArgument,
-                        step_id: Some("rpc.parse".to_string()),
-                        retryable: false,
-                        facts: json!({}),
-                        message_key: MessageKey::ErrInvalidArgument,
-                        params: flx_i18n::params(&[("field", "jsonrpc")]),
-                        next_action_key: Some(MessageKey::NextVerifyInputs),
-                        next_action_params: BTreeMap::new(),
-                        diagnostic: Some(err.to_string()),
-                    },
-                );
-                RpcResponse::from_envelope(Value::Null, env)
-            }
-        };
-
-        let mut encoded = serde_json::to_string(&response)?;
-        encoded.push('\n');
-        writer.write_all(encoded.as_bytes()).await?;
-        writer.flush().await?;
-    }
-    Ok(())
 }
 
 #[inline(never)]

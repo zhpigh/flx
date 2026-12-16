@@ -40,8 +40,7 @@ pub(crate) async fn handle_heal_run(
         Err(env) => return env,
     };
 
-    let Some(target) = crate::handlers_util::param_str(p, "target").filter(|s| !s.is_empty())
-    else {
+    let Some(target) = crate::handlers_util::param_str_strict(p, "target") else {
         return crate::handlers_util::invalid_arg_env(
             catalog,
             locale_pref,
@@ -318,15 +317,37 @@ pub(crate) async fn handle_mesh_expose(
         .await;
     }
 
-    let allowed_peers: Vec<String> = p
-        .get("allowed_peers")
-        .and_then(Value::as_array)
-        .map(|arr| {
-            arr.iter()
-                .filter_map(|v| v.as_str().map(String::from))
-                .collect()
-        })
-        .unwrap_or_default();
+    let allowed_peers: Vec<String> = match p.get("allowed_peers") {
+        None | Some(Value::Null) => Vec::new(),
+        Some(Value::Array(arr)) => {
+            let mut peers = Vec::with_capacity(arr.len());
+            for item in arr {
+                let Some(peer_id) = item
+                    .as_str()
+                    .filter(|s| !s.is_empty() && s.trim() == *s && flx_core::is_valid_peer_id(s))
+                else {
+                    return crate::handlers_util::invalid_arg_env(
+                        catalog,
+                        locale_pref,
+                        "mesh.expose",
+                        "allowed_peers",
+                        "allowed_peers entries must be valid non-blank peer_id slugs",
+                    );
+                };
+                peers.push(peer_id.to_string());
+            }
+            peers
+        }
+        Some(_) => {
+            return crate::handlers_util::invalid_arg_env(
+                catalog,
+                locale_pref,
+                "mesh.expose",
+                "allowed_peers",
+                "allowed_peers must be an array of peer_id strings",
+            );
+        }
+    };
     let label = crate::handlers_util::param_str(p, "label")
         .unwrap_or("mesh-service")
         .to_string();

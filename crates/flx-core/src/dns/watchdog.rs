@@ -184,6 +184,8 @@ impl DnsHealthWatchdog {
                     && (v6.is_loopback()
                         || v6.is_unspecified()
                         || v6.is_multicast()
+                        || crate::host::is_nat64_v6(v6)
+                        || crate::host::is_ipv4_compat_v6(v6)
                         || (s0 & 0xfe00) == 0xfc00
                         || (s0 & 0xffc0) == 0xfe80
                         || (s0 & 0xffc0) == 0xfec0)

@@ -86,7 +86,7 @@ pub(crate) fn validate_sub_url(
     };
     let host_lower = host.to_ascii_lowercase();
 
-    if host_lower == "localhost" || host_lower.ends_with(".localhost") {
+    if flx_core::host::is_loopback_hostname(&host) {
         if !allow_loopback {
             return Err(GuardrailError::sub_ssrf_blocked(
                 &host,

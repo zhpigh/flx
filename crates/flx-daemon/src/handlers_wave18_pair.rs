@@ -147,16 +147,32 @@ pub(crate) async fn handle_pair_request(
             "missing pairing code/uri/qr_payload",
         );
     };
-    let Some(peer_pubkey_hex) = crate::handlers_util::param_str(p, "peer_pubkey_hex") else {
+    let Some(peer_pubkey_hex) = crate::handlers_util::param_str_strict(p, "peer_pubkey_hex") else {
         return crate::handlers_util::invalid_arg_env(
             catalog,
             locale_pref,
             "pair.request",
             "peer_pubkey_hex",
-            "missing peer_pubkey_hex",
+            "missing or invalid peer_pubkey_hex",
         );
     };
-    let device_name = crate::handlers_util::param_str(p, "device_name").unwrap_or("new-device");
+    let device_name = match p.get("device_name") {
+        None | Some(Value::Null) => "new-device",
+        Some(Value::String(s))
+            if !s.is_empty() && s.trim() == s && !s.chars().any(char::is_control) =>
+        {
+            s.as_str()
+        }
+        Some(_) => {
+            return crate::handlers_util::invalid_arg_env(
+                catalog,
+                locale_pref,
+                "pair.request",
+                "device_name",
+                "device_name must be a non-empty printable string without surrounding whitespace",
+            );
+        }
+    };
 
     let req_view = {
         let mut mesh = rt.mesh.write().await;

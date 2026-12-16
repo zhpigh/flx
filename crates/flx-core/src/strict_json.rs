@@ -23,7 +23,7 @@ pub const MAX_IDENTIFIER_SLUG_LEN: usize = 128;
 /// Rejects empty strings, leading/trailing whitespace, control characters, path separators,
 /// traversal (`..`), and oversized strings.
 pub fn is_valid_identifier_slug(raw: &str) -> bool {
-    if raw.is_empty() || raw.len() > MAX_IDENTIFIER_SLUG_LEN {
+    if raw.is_empty() || raw.trim() != raw || raw.len() > MAX_IDENTIFIER_SLUG_LEN {
         return false;
     }
     if raw == "." || raw == ".." || raw.contains("..") {
@@ -35,6 +35,9 @@ pub fn is_valid_identifier_slug(raw: &str) -> bool {
 
 /// Strict validator for mesh peer identifiers (`flx://peer/<slug>` or plain `<slug>`).
 pub fn is_valid_peer_id(raw: &str) -> bool {
+    if raw.is_empty() || raw.trim() != raw {
+        return false;
+    }
     match raw.strip_prefix("flx://peer/") {
         Some(rest) => is_valid_identifier_slug(rest),
         None => is_valid_identifier_slug(raw),

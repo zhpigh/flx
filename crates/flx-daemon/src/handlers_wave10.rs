@@ -27,7 +27,7 @@ pub(crate) async fn handle_nodes_remove(
     locale_pref: &str,
     p: &Value,
 ) -> ResponseEnvelope {
-    let Some(name) = crate::handlers_util::param_str(p, "name") else {
+    let Some(name) = crate::handlers_util::param_str_strict(p, "name") else {
         return crate::handlers_util::invalid_arg_env(
             catalog,
             locale_pref,

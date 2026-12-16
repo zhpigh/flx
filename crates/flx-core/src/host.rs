@@ -1,8 +1,30 @@
 //! Canonical URL/target host extraction with fail-closed control-character & smuggling defense (L-011 / L-014).
 
-use std::net::IpAddr;
+use std::net::{IpAddr, Ipv6Addr};
 
 use crate::safety::GuardrailError;
+
+/// Returns `true` if `v6` falls inside RFC 6052 well-known NAT64 (`64:ff9b::/96`)
+/// or RFC 8215 local-use NAT64 (`64:ff9b:1::/48`) prefixes (which embed IPv4 targets
+/// such as `127.0.0.1` or RFC 1918 addresses and can bypass naive IPv6 SSRF checks).
+pub const fn is_nat64_v6(v6: Ipv6Addr) -> bool {
+    let s = v6.segments();
+    s[0] == 0x0064
+        && s[1] == 0xff9b
+        && ((s[2] == 0 && s[3] == 0 && s[4] == 0 && s[5] == 0) || s[2] == 0x0001)
+}
+
+/// Returns `true` if `v6` falls inside the deprecated IPv4-compatible `::/96` prefix.
+pub const fn is_ipv4_compat_v6(v6: Ipv6Addr) -> bool {
+    let s = v6.segments();
+    s[0] == 0 && s[1] == 0 && s[2] == 0 && s[3] == 0 && s[4] == 0 && s[5] == 0
+}
+
+/// Returns `true` for `localhost` or `*.localhost` (including trailing-dot FQDN forms like `localhost.`).
+pub fn is_loopback_hostname(host: &str) -> bool {
+    let norm = host.trim().trim_end_matches('.').to_ascii_lowercase();
+    norm == "localhost" || norm.ends_with(".localhost")
+}
 
 /// Returns `true` if `raw` contains any ASCII control byte (`<= 0x1F` or `0x7F`),
 /// C1 control (`\u{0080}..=\u{009F}` including `\u{0085}`), whitespace (`' '`, `\t`, `\r`, `\n`,
@@ -83,6 +105,9 @@ pub fn extract_canonical_host(raw: &str) -> Result<String, GuardrailError> {
             }
         } else if !after.is_empty() {
             return Err(bad("invalid suffix after IPv6 bracket"));
+        }
+        if ipv6.ends_with('.') {
+            return Err(bad("IPv6 literal must not end with trailing dot"));
         }
         ipv6
     } else if hostport.parse::<IpAddr>().is_ok() {

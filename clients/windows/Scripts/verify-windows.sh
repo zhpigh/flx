@@ -57,24 +57,28 @@ import pathlib, sys, xml.etree.ElementTree as ET
 
 win_dir = pathlib.Path(sys.argv[1])
 
+def require(cond: bool, msg: str) -> None:
+    if not cond:
+        raise SystemExit(f"FAIL: {msg}")
+
 # 1. Validate MSIX AppxManifest.xml well-formedness & identity
 manifest = ET.parse(win_dir / "Installer/AppxManifest.xml").getroot()
 ns = {"f": "http://schemas.microsoft.com/appx/manifest/foundation/windows10"}
 ident = manifest.find("f:Identity", ns)
-assert ident is not None and ident.attrib.get("Name") == "dev.flx.desktop", "Invalid AppxManifest Identity"
+require(ident is not None and ident.attrib.get("Name") == "dev.flx.desktop", "Invalid AppxManifest Identity")
 
 # 2. Validate Inno Setup script required sections & zero-UAC service registration
 iss = (win_dir / "Installer/flx-setup.iss").read_text(encoding="utf-8")
 for tok in ("[Setup]", "[Files]", "[Run]", "[UninstallRun]", "wintun.dll", "flx_core.dll", "FlxDaemon"):
-    assert tok in iss, f"Missing token in flx-setup.iss: {tok}"
+    require(tok in iss, f"Missing token in flx-setup.iss: {tok}")
 
 # 3. Validate PowerShell scripts (balanced braces/parens & required packaging/firewall primitives)
 def check_ps1_balance(path: pathlib.Path, required_tokens):
     text = path.read_text(encoding="utf-8")
-    assert text.count("{") == text.count("}"), f"Unbalanced braces in {path.name}"
-    assert text.count("(") == text.count(")"), f"Unbalanced parens in {path.name}"
+    require(text.count("{") == text.count("}"), f"Unbalanced braces in {path.name}")
+    require(text.count("(") == text.count(")"), f"Unbalanced parens in {path.name}")
     for tok in required_tokens:
-        assert tok in text, f"Missing '{tok}' in {path.name}"
+        require(tok in text, f"Missing '{tok}' in {path.name}")
 
 check_ps1_balance(
     win_dir / "Scripts/allow-windows-defender.ps1",

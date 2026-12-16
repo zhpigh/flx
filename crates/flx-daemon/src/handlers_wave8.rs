@@ -50,7 +50,7 @@ pub(crate) async fn handle_liquid_route(
     locale_pref: &str,
     p: &Value,
 ) -> ResponseEnvelope {
-    let Some(target) = crate::handlers_util::param_str(p, "target") else {
+    let Some(target) = crate::handlers_util::param_str_strict(p, "target") else {
         return crate::handlers_util::invalid_arg_env(
             catalog,
             locale_pref,
