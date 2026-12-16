@@ -177,10 +177,30 @@ impl MeshEngine {
                     pubkey_verified: true,
                     egress: EgressAdvertisement::offline(),
                 });
+                let fixed_ip = self
+                    .ipam
+                    .allocate_or_get(&peer.peer_id, &peer.pubkey_fingerprint)
+                    .map(|a| a.ip)
+                    .ok()
+                    .or(match peer.virtual_ip {
+                        std::net::IpAddr::V4(v4) => Some(v4),
+                        std::net::IpAddr::V6(_) => None,
+                    });
+                if let Some(ip) = fixed_ip {
+                    let _ = self.magic_dns.register_trusted_peer(
+                        &peer.peer_id,
+                        &peer.device_name,
+                        ip,
+                        true,
+                    );
+                }
+                self.subnet_guard.set_peer_trusted(&peer.peer_id, true);
             }
             PeerLifecycleState::Disconnected => {
-                // Immediately sever live egress & borrow rights while preserving trusted record.
+                // Immediately sever live egress, MagicDNS & subnet routing while preserving trust & IP pin.
                 self.liquid.remove_peer(&peer.peer_id);
+                self.magic_dns.set_peer_connected(&peer.peer_id, false);
+                self.subnet_guard.set_peer_trusted(&peer.peer_id, false);
                 if let Some(existing) = self.peers.get_mut(&peer.peer_id) {
                     existing.link_truth = MeshLinkTruth::Offline;
                 }
@@ -235,6 +255,9 @@ impl MeshEngine {
         self.remove_peer(&view.peer_id);
         self.liquid.remove_peer(&view.peer_id);
         self.acl.revoke_peer(&view.peer_id);
+        self.magic_dns.forget_peer(&view.peer_id);
+        self.ipam.release_peer(&view.peer_id);
+        self.subnet_guard.purge_peer_routes(&view.peer_id);
         Ok(view)
     }
 }
