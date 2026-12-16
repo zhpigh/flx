@@ -99,13 +99,21 @@ impl Default for TunLoopGuard {
     }
 }
 
+fn normalize_loop_ip(ip: IpAddr) -> IpAddr {
+    match ip {
+        IpAddr::V6(v6) => v6.to_ipv4_mapped().map_or(ip, IpAddr::V4),
+        IpAddr::V4(_) => ip,
+    }
+}
+
 impl TunLoopGuard {
     pub fn protect_endpoint(&mut self, addr: SocketAddr) {
-        self.protected_endpoints.insert(addr);
+        self.protected_endpoints
+            .insert(SocketAddr::new(normalize_loop_ip(addr.ip()), addr.port()));
     }
 
     pub fn protect_ip(&mut self, ip: IpAddr) {
-        self.protected_ips.insert(ip);
+        self.protected_ips.insert(normalize_loop_ip(ip));
     }
 
     pub fn clear_protected_ips(&mut self) {
@@ -128,24 +136,26 @@ impl TunLoopGuard {
         if parsed.ttl_or_hop_limit <= self.min_ttl_or_hop_limit {
             return Some("ttl_loop_guard");
         }
-        if parsed.dst_ip.is_loopback() || parsed.src_ip.is_loopback() {
+        let dst_ip = normalize_loop_ip(parsed.dst_ip);
+        let src_ip = normalize_loop_ip(parsed.src_ip);
+        if dst_ip.is_loopback() || src_ip.is_loopback() {
             return Some("loopback_anti_loop");
         }
-        if parsed.dst_ip.is_multicast() || parsed.dst_ip.is_unspecified() {
+        if dst_ip.is_multicast() || dst_ip.is_unspecified() {
             return Some("multicast_or_unspecified_bypass");
         }
-        if let IpAddr::V4(v4) = parsed.dst_ip
+        if let IpAddr::V4(v4) = dst_ip
             && v4.is_broadcast()
         {
             return Some("broadcast_bypass");
         }
-        if self.protected_ips.contains(&parsed.dst_ip) {
+        if self.protected_ips.contains(&dst_ip) {
             return Some("protected_outbound_ip");
         }
         if let Some(port) = parsed.dst_port
             && self
                 .protected_endpoints
-                .contains(&SocketAddr::new(parsed.dst_ip, port))
+                .contains(&SocketAddr::new(dst_ip, port))
         {
             return Some("protected_outbound_endpoint");
         }

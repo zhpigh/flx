@@ -76,6 +76,9 @@ impl OriCrdtEntry {
                 "actor_id cannot be empty".into(),
             ));
         }
+        if self.human_preempted && self.actor_role != SyncActorRole::Human {
+            return Err(OriSyncError::HumanPreemptionRequired);
+        }
         match (self.namespace, &self.payload, self.deleted) {
             (OriNamespace::SovereignVault, OriEntryPayload::Utf8Text { .. }, _) => {
                 Err(OriSyncError::VaultPlaintextForbidden)
@@ -241,13 +244,15 @@ impl OriCrdtStore {
         if delta.owner_actor != self.owner_actor {
             return Err(OriSyncError::CrossTenantViolation);
         }
+        let mut next_clock = self.clock.clone();
         for entry in &delta.entries {
             entry.validate()?;
             if entry.actor_role == SyncActorRole::Ai && self.ai_paused {
                 return Err(OriSyncError::HumanPaused);
             }
-            self.clock.observe(&entry.hlc, now_ms)?;
+            next_clock.observe(&entry.hlc, now_ms)?;
         }
+        self.clock = next_clock;
         let mut applied = 0usize;
         for entry in &delta.entries {
             if self.merge_entry_internal(entry.clone()) {
@@ -301,6 +306,15 @@ impl OriCrdtStore {
 }
 
 fn incoming_wins(existing: &OriCrdtEntry, incoming: &OriCrdtEntry) -> bool {
+    // Human preemption invariant (commutative across merge order):
+    // An AI entry can NEVER overwrite a human-preempted entry, even with a higher HLC;
+    // only a subsequent Human write may supersede a human-preempted entry.
+    if existing.human_preempted && incoming.actor_role == SyncActorRole::Ai {
+        return false;
+    }
+    if incoming.human_preempted && existing.actor_role == SyncActorRole::Ai {
+        return true;
+    }
     match incoming.hlc.cmp(&existing.hlc) {
         Ordering::Greater => true,
         Ordering::Less => false,

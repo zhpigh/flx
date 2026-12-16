@@ -172,10 +172,19 @@ impl MagicDnsResolver {
 
     pub fn with_tld(tld: impl Into<String>) -> Self {
         let cleaned = tld.into().trim().trim_matches('.').to_ascii_lowercase();
-        let tld = if cleaned.is_empty() {
-            MAGIC_DNS_TLD.to_string()
-        } else {
+        let valid_tld = !cleaned.is_empty()
+            && cleaned.len() <= 128
+            && cleaned.split('.').all(|lbl| {
+                !lbl.is_empty()
+                    && lbl.len() <= MAX_DNS_LABEL_LEN
+                    && !lbl.starts_with('-')
+                    && !lbl.ends_with('-')
+                    && lbl.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
+            });
+        let tld = if valid_tld {
             cleaned
+        } else {
+            MAGIC_DNS_TLD.to_string()
         };
         Self {
             tld,
@@ -201,13 +210,21 @@ impl MagicDnsResolver {
             return Err(MagicDnsError::InvalidDeviceName(device_name.to_string()));
         }
         let slug = normalize_device_slug(device_name)?;
-        if let Some(owner) = self.peer_by_slug.get(&slug) {
-            if owner != peer_id {
-                return Err(MagicDnsError::SlugConflict {
-                    slug,
-                    owner_peer_id: owner.clone(),
-                });
-            }
+        if let Some(owner) = self.peer_by_slug.get(&slug)
+            && owner != peer_id
+        {
+            return Err(MagicDnsError::SlugConflict {
+                slug,
+                owner_peer_id: owner.clone(),
+            });
+        }
+        if let Some(owner) = self.peer_by_ip.get(&virtual_ip)
+            && owner != peer_id
+        {
+            return Err(MagicDnsError::SlugConflict {
+                slug: virtual_ip.to_string(),
+                owner_peer_id: owner.clone(),
+            });
         }
         if let Some(prev) = self.records_by_peer.remove(peer_id) {
             self.peer_by_slug.remove(&prev.slug);

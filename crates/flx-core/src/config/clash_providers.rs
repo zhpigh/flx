@@ -1,7 +1,9 @@
 //! Clash/Mihomo `dialer-proxy` chain cycle validation and `proxy-providers` / `rule-providers`
 //! declarations with strict anti-traversal path confinement.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{HashMap, HashSet};
+use std::fs;
+use std::io::{Error, ErrorKind};
 use std::path::{Component, Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
@@ -9,6 +11,7 @@ use serde::{Deserialize, Serialize};
 pub use crate::config::clash_rules::{
     clash_rule_to_route_rule, parse_clash_rule_line, parse_rule_provider_payload,
 };
+use crate::config::surge::SurgeProxyGroup;
 use crate::config::{ConfigError, OutboundNode};
 
 /// Maximum permitted hops in a `dialer-proxy` proxy chain before rejecting as excessive.
@@ -93,12 +96,30 @@ pub struct DialerProxyChain {
 }
 
 /// Validate `dialer-proxy` links across all parsed nodes and reject self-loops,
-/// multi-hop cycles (`A -> B -> A`, `A -> B -> C -> A`), or chains deeper than `MAX_DIALER_CHAIN_HOPS`.
+/// multi-hop cycles, duplicate names, or chains deeper than `MAX_DIALER_CHAIN_HOPS`.
 pub fn validate_dialer_proxy_chains(
     nodes: &[OutboundNode],
 ) -> Result<Vec<DialerProxyChain>, ConfigError> {
+    validate_dialer_proxy_chains_with_groups(nodes, &[])
+}
+
+/// Validate `dialer-proxy` and `proxy-groups` dependency graph for direct/indirect cycles,
+/// duplicate proxy/group names, and chains deeper than `MAX_DIALER_CHAIN_HOPS`.
+pub fn validate_dialer_proxy_chains_with_groups(
+    nodes: &[OutboundNode],
+    groups: &[SurgeProxyGroup],
+) -> Result<Vec<DialerProxyChain>, ConfigError> {
+    let mut seen_names: HashSet<&str> = HashSet::new();
     let mut next_hop: HashMap<&str, &str> = HashMap::new();
+    let mut edges: HashMap<&str, Vec<&str>> = HashMap::new();
+
     for node in nodes {
+        let name = node.name.trim();
+        if !seen_names.insert(name) {
+            return Err(ConfigError::ParseError(format!(
+                "duplicate proxy or group name detected: '{name}'"
+            )));
+        }
         if let Some(dp) = node
             .transport_options
             .get("dialer_proxy")
@@ -107,45 +128,83 @@ pub fn validate_dialer_proxy_chains(
             .map(str::trim)
             .filter(|s| !s.is_empty())
         {
-            next_hop.insert(node.name.as_str(), dp);
+            next_hop.insert(name, dp);
+            edges.entry(name).or_default().push(dp);
         }
+    }
+    for group in groups {
+        let gname = group.name.trim();
+        if !seen_names.insert(gname) {
+            return Err(ConfigError::ParseError(format!(
+                "duplicate proxy or group name detected: '{gname}'"
+            )));
+        }
+        let members: Vec<&str> = group
+            .members
+            .iter()
+            .map(|m| m.trim())
+            .filter(|m| !m.is_empty())
+            .collect();
+        edges.entry(gname).or_default().extend(members);
+    }
+
+    let mut stack: Vec<&str> = Vec::new();
+    for &start in edges.keys() {
+        stack.clear();
+        stack.push(start);
+        dfs_check_cycle_and_depth(start, &edges, &mut stack)?;
     }
 
     let mut chains = Vec::new();
     for node in nodes {
-        let Some(&first_hop) = next_hop.get(node.name.as_str()) else {
+        let name = node.name.trim();
+        let Some(&first_hop) = next_hop.get(name) else {
             continue;
         };
         let mut hops = Vec::new();
-        let mut visited: Vec<&str> = vec![node.name.as_str()];
         let mut cur = first_hop;
         loop {
-            if visited.contains(&cur) {
-                visited.push(cur);
-                return Err(ConfigError::ParseError(format!(
-                    "dialer-proxy cycle detected: {}",
-                    visited.join(" -> ")
-                )));
-            }
-            if hops.len() >= MAX_DIALER_CHAIN_HOPS {
-                return Err(ConfigError::ParseError(format!(
-                    "dialer-proxy chain for '{}' exceeds max hops ({MAX_DIALER_CHAIN_HOPS})",
-                    node.name
-                )));
-            }
             hops.push(cur.to_string());
-            visited.push(cur);
             match next_hop.get(cur) {
                 Some(&nxt) => cur = nxt,
                 None => break,
             }
         }
         chains.push(DialerProxyChain {
-            node_name: node.name.clone(),
+            node_name: name.to_string(),
             hops,
         });
     }
     Ok(chains)
+}
+
+fn dfs_check_cycle_and_depth<'a>(
+    cur: &'a str,
+    edges: &HashMap<&'a str, Vec<&'a str>>,
+    stack: &mut Vec<&'a str>,
+) -> Result<(), ConfigError> {
+    let Some(neighbors) = edges.get(cur) else {
+        return Ok(());
+    };
+    for &nxt in neighbors {
+        if stack.contains(&nxt) {
+            stack.push(nxt);
+            return Err(ConfigError::ParseError(format!(
+                "dialer-proxy cycle detected: {}",
+                stack.join(" -> ")
+            )));
+        }
+        if stack.len() > MAX_DIALER_CHAIN_HOPS {
+            return Err(ConfigError::ParseError(format!(
+                "dialer-proxy chain for '{}' exceeds max hops ({MAX_DIALER_CHAIN_HOPS})",
+                stack[0]
+            )));
+        }
+        stack.push(nxt);
+        dfs_check_cycle_and_depth(nxt, edges, stack)?;
+        stack.pop();
+    }
+    Ok(())
 }
 
 /// Strictly validate a relative provider cache/file path to defeat path traversal (`../`,
@@ -154,22 +213,20 @@ pub fn validate_provider_relative_path(raw: &str) -> Result<String, ConfigError>
     let trimmed = raw.trim();
     if trimmed.is_empty() || trimmed.len() > MAX_PROVIDER_PATH_LEN {
         return Err(ConfigError::ParseError(
-            "provider path must be 1..=256 bytes".to_string(),
+            "provider path must be 1..=256 bytes".into(),
         ));
     }
     if trimmed.chars().any(char::is_control)
-        || trimmed.contains('\\')
-        || trimmed.contains('\0')
-        || trimmed.starts_with('/')
-        || trimmed.starts_with('~')
+        || trimmed.contains(['\\', '\0'])
+        || trimmed.starts_with(['/', '~'])
     {
         return Err(ConfigError::ParseError(format!(
-            "unsafe provider path rejected (absolute/control/backslash): '{trimmed}'"
+            "unsafe provider path rejected: '{trimmed}'"
         )));
     }
     if trimmed.len() >= 2 && trimmed.as_bytes()[1] == b':' {
         return Err(ConfigError::ParseError(format!(
-            "unsafe provider path rejected (drive prefix): '{trimmed}'"
+            "unsafe provider path (drive): '{trimmed}'"
         )));
     }
     let normalized_input = trimmed.strip_prefix("./").unwrap_or(trimmed);
@@ -201,96 +258,77 @@ pub fn validate_provider_relative_path(raw: &str) -> Result<String, ConfigError>
     Ok(clean_parts.join("/"))
 }
 
-/// Join a validated relative provider path inside `sandbox_root`, refusing traversal escapes.
+fn symlink_denied(msg: String) -> ConfigError {
+    ConfigError::Io(Error::new(ErrorKind::PermissionDenied, msg))
+}
+
+/// Join a validated relative provider path inside `sandbox_root`, refusing traversal escapes
+/// and intermediate or leaf symlinks beneath `sandbox_root`.
 pub fn resolve_confined_provider_path(
     sandbox_root: &Path,
     raw_rel: &str,
 ) -> Result<PathBuf, ConfigError> {
     let safe_rel = validate_provider_relative_path(raw_rel)?;
+    let canon_root = fs::canonicalize(sandbox_root).ok();
+    let mut cur = sandbox_root.to_path_buf();
+    for comp in Path::new(&safe_rel).components() {
+        cur.push(comp);
+        match fs::symlink_metadata(&cur) {
+            Ok(meta) => {
+                if meta.file_type().is_symlink() {
+                    return Err(symlink_denied(format!(
+                        "symlink component: {}",
+                        cur.display()
+                    )));
+                }
+                if let Some(ref root) = canon_root
+                    && !fs::canonicalize(&cur)?.starts_with(root)
+                {
+                    return Err(symlink_denied(format!(
+                        "escapes sandbox: {}",
+                        cur.display()
+                    )));
+                }
+            }
+            Err(e) if e.kind() == ErrorKind::NotFound => break,
+            Err(e) => return Err(ConfigError::Io(e)),
+        }
+    }
     Ok(sandbox_root.join(safe_rel))
 }
 
-pub(crate) fn build_proxy_provider(
-    name: String,
-    map: &BTreeMap<String, String>,
-) -> Result<ClashProxyProvider, ConfigError> {
-    let source_type = map
-        .get("type")
-        .and_then(|s| ProviderSourceType::parse(s))
-        .ok_or_else(|| {
-            ConfigError::ParseError(format!(
-                "proxy-provider '{name}' has invalid or missing type"
-            ))
-        })?;
-    let path = match map.get("path") {
-        Some(raw_p) if !raw_p.trim().is_empty() => Some(validate_provider_relative_path(raw_p)?),
-        _ => None,
-    };
-    let url = map
-        .get("url")
-        .map(|s| s.trim().to_string())
-        .filter(|s| !s.is_empty());
-    let interval_secs = map
-        .get("interval")
-        .and_then(|s| s.parse::<u64>().ok())
-        .unwrap_or(3600);
-    let health_check_url = map
-        .get("health-check.url")
-        .or_else(|| map.get("health_check.url"))
-        .cloned();
-    let health_check_interval_secs = map
-        .get("health-check.interval")
-        .or_else(|| map.get("health_check.interval"))
-        .and_then(|s| s.parse::<u64>().ok());
-    Ok(ClashProxyProvider {
-        name,
-        source_type,
-        url,
-        path,
-        interval_secs,
-        health_check_url,
-        health_check_interval_secs,
-    })
-}
-
-pub(crate) fn build_rule_provider(
-    name: String,
-    map: &BTreeMap<String, String>,
-) -> Result<ClashRuleProvider, ConfigError> {
-    let source_type = map
-        .get("type")
-        .and_then(|s| ProviderSourceType::parse(s))
-        .ok_or_else(|| {
-            ConfigError::ParseError(format!(
-                "rule-provider '{name}' has invalid or missing type"
-            ))
-        })?;
-    let behavior = map
-        .get("behavior")
-        .and_then(|s| RuleProviderBehavior::parse(s))
-        .ok_or_else(|| {
-            ConfigError::ParseError(format!(
-                "rule-provider '{name}' has invalid or missing behavior"
-            ))
-        })?;
-    let path = match map.get("path") {
-        Some(raw_p) if !raw_p.trim().is_empty() => Some(validate_provider_relative_path(raw_p)?),
-        _ => None,
-    };
-    let url = map
-        .get("url")
-        .map(|s| s.trim().to_string())
-        .filter(|s| !s.is_empty());
-    let interval_secs = map
-        .get("interval")
-        .and_then(|s| s.parse::<u64>().ok())
-        .unwrap_or(86_400);
-    Ok(ClashRuleProvider {
-        name,
-        source_type,
-        behavior,
-        url,
-        path,
-        interval_secs,
-    })
+/// Create missing parent directories beneath `sandbox_root` component-by-component while
+/// verifying no intermediate or leaf symlink escapes `sandbox_root`.
+pub fn ensure_confined_provider_parent_dirs(
+    sandbox_root: &Path,
+    raw_rel: &str,
+) -> Result<PathBuf, ConfigError> {
+    let target = resolve_confined_provider_path(sandbox_root, raw_rel)?;
+    let safe_rel = validate_provider_relative_path(raw_rel)?;
+    fs::create_dir_all(sandbox_root)?;
+    let canon_root = fs::canonicalize(sandbox_root)?;
+    if let Some(rel_parent) = Path::new(&safe_rel).parent() {
+        let mut cur = sandbox_root.to_path_buf();
+        for comp in rel_parent.components() {
+            cur.push(comp);
+            match fs::symlink_metadata(&cur) {
+                Ok(m) if m.file_type().is_symlink() || !m.file_type().is_dir() => {
+                    return Err(symlink_denied(format!(
+                        "non-dir/symlink: {}",
+                        cur.display()
+                    )));
+                }
+                Ok(_) => {}
+                Err(e) if e.kind() == ErrorKind::NotFound => fs::create_dir(&cur)?,
+                Err(e) => return Err(ConfigError::Io(e)),
+            }
+            if !fs::canonicalize(&cur)?.starts_with(&canon_root) {
+                return Err(symlink_denied(format!(
+                    "parent escapes root: {}",
+                    cur.display()
+                )));
+            }
+        }
+    }
+    Ok(target)
 }

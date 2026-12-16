@@ -9,9 +9,13 @@ use std::time::Instant;
 
 pub use crate::multipath_wire::{
     DEFAULT_FAILOVER_TIMEOUT_MS, DEFAULT_MAX_CONSECUTIVE_LOSSES, FailoverEvent, FailoverReason,
-    MULTIPATH_MAGIC, MultipathConfig, MultipathError, MultipathFrame, MultipathFrameKind,
+    MAX_MULTIPATH_PAYLOAD_BYTES, MAX_REORDER_BYTES, MAX_REORDER_WINDOW, MULTIPATH_MAGIC,
+    MULTIPATH_TAG_LEN, MultipathConfig, MultipathError, MultipathFrame, MultipathFrameKind,
     MultipathReceiver, PathKind, PathRole,
 };
+
+/// Maximum failover telemetry events retained in `MultipathSession` (bounded ring cap).
+pub const MAX_FAILOVER_HISTORY: usize = 128;
 
 /// Per-path health and addressing state.
 #[derive(Debug, Clone)]
@@ -110,6 +114,10 @@ impl MultipathSession {
             .ok_or(MultipathError::NoHealthyPath)
     }
 
+    pub fn leg_remote_addr(&self, path_id: u16) -> Option<SocketAddr> {
+        self.paths.get(&path_id).map(|p| p.remote_addr)
+    }
+
     pub fn path_epoch(&self) -> u32 {
         self.path_epoch
     }
@@ -137,7 +145,11 @@ impl MultipathSession {
             .get_mut(&self.active_path_id)
             .ok_or(MultipathError::NoHealthyPath)?;
         let seq = self.next_seq;
-        self.next_seq = self.next_seq.saturating_add(1);
+        let next = self
+            .next_seq
+            .checked_add(1)
+            .ok_or(MultipathError::RekeyRequired)?;
+        self.next_seq = next;
         let frame = MultipathFrame {
             kind: MultipathFrameKind::Data,
             session_id: self.session_id,
@@ -180,8 +192,12 @@ impl MultipathSession {
             leg.role = PathRole::HotStandby;
         }
         if let Some(inflight) = entry {
-            let sample_ms = now.saturating_duration_since(inflight.sent_at).as_millis() as u32;
-            leg.rtt_ms = (leg.rtt_ms * 3 + sample_ms.max(1)) / 4;
+            let sample_ms = now
+                .saturating_duration_since(inflight.sent_at)
+                .as_millis()
+                .min(u32::MAX as u128) as u64;
+            leg.rtt_ms =
+                (((leg.rtt_ms as u64) * 3 + sample_ms.max(1)) / 4).min(u32::MAX as u64) as u32;
         }
         leg.oldest_unacked_at = self
             .inflight
@@ -303,6 +319,9 @@ impl MultipathSession {
             next_seq: self.next_seq,
             retransmitted_frames: retransmits.len(),
         };
+        if self.failovers.len() >= MAX_FAILOVER_HISTORY {
+            self.failovers.remove(0);
+        }
         self.failovers.push(event.clone());
         Ok((event, new_addr, retransmits))
     }

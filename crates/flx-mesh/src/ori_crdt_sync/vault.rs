@@ -4,7 +4,7 @@ use std::fmt;
 
 use ring::aead::{Aad, CHACHA20_POLY1305, LessSafeKey, Nonce, UnboundKey};
 use serde::{Deserialize, Serialize};
-use zeroize::Zeroize;
+use zeroize::{Zeroize, Zeroizing};
 
 use super::OriSyncError;
 
@@ -65,18 +65,18 @@ impl VaultCiphertext {
             .map_err(|_| OriSyncError::AeadEncryptionFailed)?;
         let aead = LessSafeKey::new(unbound);
         let aad = build_vault_aad(owner_actor, entry_key, key_epoch);
-        let mut buf = plaintext.as_bytes().to_vec();
+        let mut buf = Zeroizing::new(plaintext.as_bytes().to_vec());
         aead.seal_in_place_append_tag(
             Nonce::assume_unique_for_key(nonce),
             Aad::from(&aad),
-            &mut buf,
+            &mut *buf,
         )
         .map_err(|_| OriSyncError::AeadEncryptionFailed)?;
         plaintext.scrub();
         Ok(Self {
             key_epoch,
             nonce,
-            ciphertext: buf,
+            ciphertext: std::mem::take(&mut *buf),
         })
     }
 
@@ -91,7 +91,7 @@ impl VaultCiphertext {
             .map_err(|_| OriSyncError::AeadDecryptionFailed)?;
         let aead = LessSafeKey::new(unbound);
         let aad = build_vault_aad(owner_actor, entry_key, self.key_epoch);
-        let mut buf = self.ciphertext.clone();
+        let mut buf = Zeroizing::new(self.ciphertext.clone());
         let plain_len = aead
             .open_in_place(
                 Nonce::assume_unique_for_key(self.nonce),
@@ -101,18 +101,22 @@ impl VaultCiphertext {
             .map_err(|_| OriSyncError::AeadDecryptionFailed)?
             .len();
         buf.truncate(plain_len);
-        Ok(VaultSecretBytes::new(buf))
+        Ok(VaultSecretBytes::new(std::mem::take(&mut *buf)))
     }
 }
 
 fn build_vault_aad(owner_actor: &str, entry_key: &str, key_epoch: u64) -> Vec<u8> {
-    let mut aad =
-        Vec::with_capacity(VAULT_AAD_PREFIX.len() + owner_actor.len() + entry_key.len() + 12);
+    let ns = b"sovereign_vault";
+    let mut aad = Vec::with_capacity(
+        VAULT_AAD_PREFIX.len() + 4 + ns.len() + 4 + owner_actor.len() + 4 + entry_key.len() + 8,
+    );
     aad.extend_from_slice(VAULT_AAD_PREFIX);
+    aad.extend_from_slice(&(ns.len() as u32).to_be_bytes());
+    aad.extend_from_slice(ns);
+    aad.extend_from_slice(&(owner_actor.len() as u32).to_be_bytes());
     aad.extend_from_slice(owner_actor.as_bytes());
-    aad.push(b'|');
+    aad.extend_from_slice(&(entry_key.len() as u32).to_be_bytes());
     aad.extend_from_slice(entry_key.as_bytes());
-    aad.push(b'|');
     aad.extend_from_slice(&key_epoch.to_be_bytes());
     aad
 }

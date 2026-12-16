@@ -13,17 +13,16 @@ use std::net::{IpAddr, SocketAddr};
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
-use tokio::io::AsyncWriteExt;
-use tokio::net::tcp::OwnedWriteHalf;
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::{mpsc, watch};
 use tokio::task::{JoinHandle, JoinSet};
 
-use crate::derp_client::read_derp_frame;
+use crate::derp_client::{authenticate_derp_peer, read_derp_frame, send_reject_ack, write_loop};
 use crate::derp_state::{DerpFrame, MeshRelayServerConfig, MeshRelayServerStats, PeerRateLimiter};
 
 struct PeerSlot {
     conn_id: u64,
+    signer_pubkey: [u8; 32],
     tx: mpsc::Sender<Vec<u8>>,
     peer_stop: watch::Sender<bool>,
 }
@@ -73,13 +72,19 @@ impl ServerShared {
     fn register_peer(
         &self,
         peer_key: [u8; 32],
+        signer_pubkey: [u8; 32],
         tx: mpsc::Sender<Vec<u8>>,
         peer_stop: watch::Sender<bool>,
-    ) -> Option<u64> {
+    ) -> Result<u64, u8> {
         let mut g = self.lock();
-        if !g.peers.contains_key(&peer_key) && g.peers.len() >= self.cfg.max_total_peers {
+        if let Some(existing) = g.peers.get(&peer_key) {
+            if existing.signer_pubkey != signer_pubkey {
+                g.stats.rejected_conn_quota += 1;
+                return Err(3);
+            }
+        } else if g.peers.len() >= self.cfg.max_total_peers {
             g.stats.rejected_conn_quota += 1;
-            return None;
+            return Err(1);
         }
         g.next_conn_id += 1;
         let conn_id = g.next_conn_id;
@@ -87,6 +92,7 @@ impl ServerShared {
             peer_key,
             PeerSlot {
                 conn_id,
+                signer_pubkey,
                 tx,
                 peer_stop,
             },
@@ -94,7 +100,7 @@ impl ServerShared {
             let _ = prev.peer_stop.send(true);
         }
         g.stats.active_peers = g.peers.len();
-        Some(conn_id)
+        Ok(conn_id)
     }
 
     fn unregister_peer(&self, peer_key: [u8; 32], conn_id: u64, reaped_idle: bool) {
@@ -191,6 +197,12 @@ impl MeshRelayServer {
                     Some(_) = conns.join_next(), if !conns.is_empty() => {}
                     accepted = listener.accept() => {
                         let Ok((stream, remote)) = accepted else { break };
+                        let max_conns = shared_bg.cfg.max_total_peers.saturating_mul(2).max(16);
+                        if conns.len() >= max_conns {
+                            shared_bg.lock().stats.rejected_conn_quota += 1;
+                            drop(stream);
+                            continue;
+                        }
                         let s = Arc::clone(&shared_bg);
                         let stop = shutdown_rx.clone();
                         conns.spawn(async move {
@@ -247,30 +259,29 @@ async fn handle_peer_conn(
         return;
     }
     let (mut rd, mut wr) = stream.into_split();
-    let reg = tokio::select! {
-        biased;
-        _ = global_stop.changed() => None,
-        res = read_derp_frame(&mut rd, shared.cfg.handshake_timeout, shared.cfg.max_frame_bytes) => res.ok(),
-    };
-    let Some(DerpFrame::Register { peer_key, .. }) = reg else {
-        shared.release_ip(remote_ip);
-        return;
-    };
+    let (peer_key, signer_pubkey) =
+        match authenticate_derp_peer(&mut rd, &mut wr, &shared.cfg, &mut global_stop).await {
+            Ok(ids) => ids,
+            Err(reason_code) => {
+                if reason_code != 0 {
+                    shared.lock().stats.rejected_conn_quota += 1;
+                    send_reject_ack(&mut wr, shared.cfg.region_id, reason_code, &mut global_stop)
+                        .await;
+                }
+                shared.release_ip(remote_ip);
+                return;
+            }
+        };
 
     let (tx, mut rx) = mpsc::channel::<Vec<u8>>(shared.cfg.per_peer_queue_cap.max(8));
     let (peer_stop_tx, mut peer_stop_rx) = watch::channel(false);
-    let Some(conn_id) = shared.register_peer(peer_key, tx.clone(), peer_stop_tx) else {
-        if let Ok(rej) = (DerpFrame::RegisterAck {
-            accepted: false,
-            server_region_id: shared.cfg.region_id,
-            reason_code: 1,
-        })
-        .encode()
-        {
-            let _ = wr.write_all(&rej).await;
+    let conn_id = match shared.register_peer(peer_key, signer_pubkey, tx.clone(), peer_stop_tx) {
+        Ok(id) => id,
+        Err(reason_code) => {
+            send_reject_ack(&mut wr, shared.cfg.region_id, reason_code, &mut global_stop).await;
+            shared.release_ip(remote_ip);
+            return;
         }
-        shared.release_ip(remote_ip);
-        return;
     };
 
     if let Ok(ack) = (DerpFrame::RegisterAck {
@@ -290,6 +301,7 @@ async fn handle_peer_conn(
     });
 
     let mut limiter = PeerRateLimiter::new(Instant::now());
+    let mut ka_limiter = PeerRateLimiter::new(Instant::now());
     let mut reaped_idle = false;
     loop {
         if *global_stop.borrow() || *peer_stop_rx.borrow() {
@@ -330,6 +342,16 @@ async fn handle_peer_conn(
                 shared.forward_ciphertext(peer_key, dst_peer, ciphertext);
             }
             DerpFrame::KeepAlive { nonce } => {
+                let ka_cap = shared.cfg.max_packets_per_sec_per_peer.clamp(1, 8);
+                if let Err(retry_after_ms) =
+                    ka_limiter.try_consume(14, Instant::now(), ka_cap, 1024)
+                {
+                    shared.lock().stats.dropped_rate_limited += 1;
+                    if let Ok(w) = (DerpFrame::QuotaExceeded { retry_after_ms }).encode() {
+                        let _ = tx.try_send(w);
+                    }
+                    continue;
+                }
                 if let Ok(w) = (DerpFrame::KeepAliveAck { nonce }).encode() {
                     let _ = tx.try_send(w);
                 }
@@ -342,25 +364,4 @@ async fn handle_peer_conn(
     shared.unregister_peer(peer_key, conn_id, reaped_idle);
     shared.release_ip(remote_ip);
     let _ = writer.await;
-}
-
-async fn write_loop(
-    wr: &mut OwnedWriteHalf,
-    rx: &mut mpsc::Receiver<Vec<u8>>,
-    global_stop: &mut watch::Receiver<bool>,
-    peer_stop: &mut watch::Receiver<bool>,
-) {
-    loop {
-        tokio::select! {
-            biased;
-            _ = global_stop.changed() => break,
-            _ = peer_stop.changed() => break,
-            msg = rx.recv() => {
-                let Some(wire) = msg else { break };
-                if wr.write_all(&wire).await.is_err() {
-                    break;
-                }
-            }
-        }
-    }
 }

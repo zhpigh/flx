@@ -13,6 +13,11 @@ impl MagicDnsResolver {
         if req.len() < 12 || req.len() > 512 {
             return Err(MagicDnsError::MalformedDnsPacket("invalid header length"));
         }
+        if (req[2] & 0x80) != 0 {
+            return Err(MagicDnsError::MalformedDnsPacket(
+                "DNS response packet (QR=1) rejected",
+            ));
+        }
         let qdcount = u16::from_be_bytes([req[4], req[5]]);
         if qdcount != 1 {
             return Err(MagicDnsError::MalformedDnsPacket("qdcount must be 1"));

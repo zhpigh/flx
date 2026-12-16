@@ -15,6 +15,8 @@ use serde::{Deserialize, Serialize};
 
 /// Default high-priority burst threshold before granting an anti-starvation WFQ slot.
 pub const DEFAULT_ANTI_STARVATION_BURST: usize = 16;
+/// Hard queue cap on `Signaling` and `ControlTunnel` lanes to defeat OOM flooding.
+pub const DEFAULT_CONTROL_LANE_CAP: usize = 1024;
 
 /// Packet scheduled through the anti-HoL multi-QoS engine.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -98,10 +100,16 @@ impl QosPacketScheduler {
     pub fn enqueue(&mut self, pkt: QosPacket) -> bool {
         match pkt.class {
             QosClass::Signaling => {
+                if self.signaling_q.len() >= DEFAULT_CONTROL_LANE_CAP {
+                    return false;
+                }
                 self.signaling_q.push_back(pkt);
                 true
             }
             QosClass::ControlTunnel => {
+                if self.control_q.len() >= DEFAULT_CONTROL_LANE_CAP {
+                    return false;
+                }
                 self.control_q.push_back(pkt);
                 true
             }
@@ -124,6 +132,9 @@ impl QosPacketScheduler {
                 true
             }
             QosClass::DatabaseLongLived => {
+                if self.database_q.len() >= self.bulk_cap {
+                    return false;
+                }
                 self.database_q.push_back(pkt);
                 true
             }

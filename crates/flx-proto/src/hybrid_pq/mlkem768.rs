@@ -192,7 +192,7 @@ impl MlKem768Provider for PureRustMlKem768 {
 
         let matched = constant_time_eq(&ct.0, &c_prime);
         let mut out = [0u8; 32];
-        let mask = if matched { 0xFFu8 } else { 0x00u8 };
+        let mask = std::hint::black_box(0u8.wrapping_sub(u8::from(matched)));
         for (i, slot) in out.iter_mut().enumerate() {
             *slot = (k_prime[i] & mask) | (k_bar[i] & !mask);
         }
@@ -283,11 +283,12 @@ fn kpke_encrypt(ek: &[u8], m: &[u8; 32], r: &[u8; 32]) -> Result<Vec<u8>, &'stat
     }
     v.inv_ntt();
     v = v.add(&e2);
-    let m_bits = byte_decode(m, 1).ok_or("invalid message length")?;
+    let mut m_bits = byte_decode(m, 1).ok_or("invalid message length")?;
     let mut mu = Poly::default();
     for (idx, slot) in mu.c.iter_mut().enumerate() {
         *slot = decompress_d(m_bits[idx], 1);
     }
+    m_bits.zeroize();
     v = v.add(&mu);
     let mut v_comp = [0u16; MLKEM_N];
     for (idx, slot) in v_comp.iter_mut().enumerate() {
@@ -309,8 +310,9 @@ fn kpke_decrypt(dk_pke: &[u8], ct: &[u8]) -> Result<[u8; 32], &'static str> {
             *slot = decompress_d(u_comp[idx], MLKEM_DU);
         }
         u_i.ntt();
-        let s_coeffs = byte_decode(&dk_pke[i * 384..(i + 1) * 384], 12).ok_or("s decode")?;
+        let mut s_coeffs = byte_decode(&dk_pke[i * 384..(i + 1) * 384], 12).ok_or("s decode")?;
         let s_i = Poly { c: s_coeffs };
+        s_coeffs.zeroize();
         acc = acc.add(&s_i.mul_ntt(&u_i));
     }
     acc.inv_ntt();
@@ -325,8 +327,10 @@ fn kpke_decrypt(dk_pke: &[u8], ct: &[u8]) -> Result<[u8; 32], &'static str> {
     for (idx, slot) in bits.iter_mut().enumerate() {
         *slot = compress_d(w.c[idx], 1);
     }
-    let encoded = byte_encode(&bits, 1);
+    let mut encoded = byte_encode(&bits, 1);
+    bits.zeroize();
     let mut m = [0u8; 32];
     m.copy_from_slice(&encoded);
+    encoded.zeroize();
     Ok(m)
 }

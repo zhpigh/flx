@@ -15,6 +15,10 @@ pub const MLKEM_DU: u32 = 10;
 pub const MLKEM_DV: u32 = 4;
 
 const INV_128_MOD_Q: u32 = 3303;
+/// Constant-time Barrett multiplier: `floor(2^32 / 3329)` for exact mod-3329 reduction of `x < 3329^2`.
+const BARRETT_M_32: u64 = 1_290_167;
+/// Constant-time exact division multiplier: `ceil(2^36 / 3329)` for KyberSlash-free `compress_d`.
+const COMPRESS_M_36: u64 = 20_642_679;
 
 const fn bitrev7(mut x: usize) -> usize {
     let mut r = 0usize;
@@ -82,19 +86,35 @@ impl Drop for Poly {
 }
 
 #[inline]
+fn cond_sub_q(x: u32) -> u16 {
+    let diff = x.wrapping_sub(MLKEM_Q as u32);
+    let mask = ((diff as i32) >> 31) as u32;
+    (diff.wrapping_add(mask & (MLKEM_Q as u32))) as u16
+}
+
+#[inline]
 fn add_q(a: u16, b: u16) -> u16 {
-    let s = a + b;
-    if s >= MLKEM_Q { s - MLKEM_Q } else { s }
+    cond_sub_q((a as u32) + (b as u32))
 }
 
 #[inline]
 fn sub_q(a: u16, b: u16) -> u16 {
-    if a >= b { a - b } else { a + MLKEM_Q - b }
+    let diff = (a as u32).wrapping_sub(b as u32);
+    let mask = ((diff as i32) >> 31) as u32;
+    (diff.wrapping_add(mask & (MLKEM_Q as u32))) as u16
+}
+
+/// Branchless constant-time Barrett reduction modulo `3329` for `0 <= x < 3329^2` (zero `/` or `%`).
+#[inline]
+pub fn reduce_q_u32(x: u32) -> u16 {
+    let q_hat = ((x as u64) * BARRETT_M_32) >> 32;
+    let r = x - (q_hat as u32) * (MLKEM_Q as u32);
+    cond_sub_q(r)
 }
 
 #[inline]
 fn mul_q(a: u16, b: u16) -> u16 {
-    (((a as u32) * (b as u32)) % (MLKEM_Q as u32)) as u16
+    reduce_q_u32((a as u32) * (b as u32))
 }
 
 impl Poly {
@@ -130,7 +150,7 @@ impl Poly {
                 }
                 start += 2 * len;
             }
-            len /= 2;
+            len >>= 1;
         }
     }
 
@@ -153,7 +173,7 @@ impl Poly {
             len *= 2;
         }
         for coeff in &mut self.c {
-            *coeff = (((*coeff as u32) * INV_128_MOD_Q) % (MLKEM_Q as u32)) as u16;
+            *coeff = reduce_q_u32((*coeff as u32) * INV_128_MOD_Q);
         }
     }
 
@@ -200,7 +220,7 @@ pub fn sample_cbd2(sigma: &[u8; 32], nonce: u8) -> Poly {
     shake256_parts(&[sigma, &[nonce]], &mut buf);
     let mut poly = Poly::default();
     for (i, slot) in poly.c.iter_mut().enumerate() {
-        let byte = buf[i / 2];
+        let byte = buf[i >> 1];
         let nibble = if (i & 1) == 0 { byte & 0x0F } else { byte >> 4 };
         let a = (nibble & 1) + ((nibble >> 1) & 1);
         let b = ((nibble >> 2) & 1) + ((nibble >> 3) & 1);
@@ -210,12 +230,13 @@ pub fn sample_cbd2(sigma: &[u8; 32], nonce: u8) -> Poly {
     poly
 }
 
+/// Branchless, division-free constant-time `Compress_d(x)` (immune to KyberSlash1/2 timing attacks).
 #[inline]
 pub fn compress_d(x: u16, d: u32) -> u16 {
-    let q = MLKEM_Q as u64;
-    let num = ((x as u64) << d) + (q / 2);
+    let q_half = (MLKEM_Q as u64) >> 1;
+    let num = ((x as u64) << d) + q_half;
     let mask = (1u64 << d) - 1;
-    ((num / q) & mask) as u16
+    (((num * COMPRESS_M_36) >> 36) & mask) as u16
 }
 
 #[inline]
@@ -225,25 +246,24 @@ pub fn decompress_d(y: u16, d: u32) -> u16 {
     (num >> d) as u16
 }
 
-/// FIPS 203 Algorithm 5: `ByteEncode_d` (for `d in {1, 4, 10, 12}`).
+/// FIPS 203 Algorithm 5: `ByteEncode_d` (for `d in {1, 4, 10, 12}`), branchless on secret bits.
 pub fn byte_encode(coeffs: &[u16; MLKEM_N], d: u32) -> Vec<u8> {
-    let total_bytes = (MLKEM_N * d as usize) / 8;
+    let total_bytes = (MLKEM_N * d as usize) >> 3;
     let mut out = vec![0u8; total_bytes];
     let mut bit_pos = 0usize;
     for &c in coeffs {
         for b in 0..(d as usize) {
-            if ((c >> b) & 1) == 1 {
-                out[bit_pos / 8] |= 1u8 << (bit_pos % 8);
-            }
+            let bit = ((c >> b) & 1) as u8;
+            out[bit_pos >> 3] |= bit << (bit_pos & 7);
             bit_pos += 1;
         }
     }
     out
 }
 
-/// FIPS 203 Algorithm 6: `ByteDecode_d` (for `d in {1, 4, 10, 12}`).
+/// FIPS 203 Algorithm 6: `ByteDecode_d` (for `d in {1, 4, 10, 12}`), division-free mod-q reduction.
 pub fn byte_decode(bytes: &[u8], d: u32) -> Option<[u16; MLKEM_N]> {
-    let expected = (MLKEM_N * d as usize) / 8;
+    let expected = (MLKEM_N * d as usize) >> 3;
     if bytes.len() != expected {
         return None;
     }
@@ -252,11 +272,11 @@ pub fn byte_decode(bytes: &[u8], d: u32) -> Option<[u16; MLKEM_N]> {
     for slot in &mut coeffs {
         let mut val = 0u16;
         for b in 0..(d as usize) {
-            let bit = (bytes[bit_pos / 8] >> (bit_pos % 8)) & 1;
+            let bit = (bytes[bit_pos >> 3] >> (bit_pos & 7)) & 1;
             val |= (bit as u16) << b;
             bit_pos += 1;
         }
-        *slot = if d == 12 { val % MLKEM_Q } else { val };
+        *slot = if d == 12 { cond_sub_q(val as u32) } else { val };
     }
     Some(coeffs)
 }
@@ -271,7 +291,7 @@ pub fn decode_ek_poly_strict(bytes: &[u8]) -> Option<Poly> {
     for slot in &mut poly.c {
         let mut val = 0u16;
         for b in 0..12 {
-            let bit = (bytes[bit_pos / 8] >> (bit_pos % 8)) & 1;
+            let bit = (bytes[bit_pos >> 3] >> (bit_pos & 7)) & 1;
             val |= (bit as u16) << b;
             bit_pos += 1;
         }

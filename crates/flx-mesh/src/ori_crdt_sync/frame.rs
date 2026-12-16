@@ -5,7 +5,7 @@ use std::fmt;
 
 use ring::aead::{Aad, CHACHA20_POLY1305, LessSafeKey, Nonce, UnboundKey};
 use serde::{Deserialize, Serialize};
-use zeroize::Zeroize;
+use zeroize::{Zeroize, Zeroizing};
 
 use crate::replay::ReplayWindow;
 
@@ -67,9 +67,19 @@ impl Drop for OriSyncKey {
     }
 }
 
-/// Derive a blind 32-byte tenant routing tag from `owner_actor` so relays never see raw IDs.
+/// Derive a deterministic 32-byte pseudonymized routing tag from `owner_actor` for v1 wire parity.
+/// Note: unkeyed derivation provides relay routing pseudonymity only (not offline-dictionary secrecy);
+/// callers with shared tenant keys should use `derive_keyed_owner_tag` when secrecy is required.
 pub fn derive_owner_tag(owner_actor: &str) -> [u8; 32] {
     blake3::derive_key(ORI_OWNER_TAG_CONTEXT, owner_actor.as_bytes())
+}
+
+/// Derive a keyed 32-byte routing tag resistant to offline dictionary recovery by untrusted relays.
+pub fn derive_keyed_owner_tag(key: &OriSyncKey, owner_actor: &str) -> [u8; 32] {
+    let mut h = blake3::Hasher::new_keyed(&key.mac_key);
+    h.update(ORI_OWNER_TAG_CONTEXT.as_bytes());
+    h.update(owner_actor.as_bytes());
+    *h.finalize().as_bytes()
 }
 
 /// Zero-relay-plaintext wire frame carrying an E2EE CRDT delta.
@@ -97,10 +107,10 @@ impl OriSyncFrame {
         if delta.owner_actor != owner_actor {
             return Err(OriSyncError::CrossTenantViolation);
         }
-        let mut plaintext =
-            serde_json::to_vec(delta).map_err(|e| OriSyncError::MalformedFrame(e.to_string()))?;
+        let plaintext = Zeroizing::new(
+            serde_json::to_vec(delta).map_err(|e| OriSyncError::MalformedFrame(e.to_string()))?,
+        );
         if plaintext.len() > MAX_ORI_SYNC_FRAME_BYTES {
-            plaintext.zeroize();
             return Err(OriSyncError::PayloadTooLarge);
         }
         let owner_tag = derive_owner_tag(owner_actor);
@@ -109,14 +119,14 @@ impl OriSyncFrame {
         let unbound = UnboundKey::new(&CHACHA20_POLY1305, &key.aead_key)
             .map_err(|_| OriSyncError::AeadEncryptionFailed)?;
         let aead = LessSafeKey::new(unbound);
-        let mut ciphertext = plaintext.clone();
-        plaintext.zeroize();
+        let mut ciphertext = Zeroizing::new(plaintext.to_vec());
         aead.seal_in_place_append_tag(
             Nonce::assume_unique_for_key(nonce),
             Aad::from(&aad),
-            &mut ciphertext,
+            &mut *ciphertext,
         )
         .map_err(|_| OriSyncError::AeadEncryptionFailed)?;
+        let ciphertext = std::mem::take(&mut *ciphertext);
 
         let blake3_mac = compute_frame_mac(
             &key.mac_key,
@@ -164,6 +174,9 @@ impl OriSyncFrame {
         if self.schema_version != ORI_SYNC_SCHEMA_V1 {
             return Err(OriSyncError::UnsupportedSchema(self.schema_version.clone()));
         }
+        if self.ciphertext.len() > MAX_ORI_SYNC_FRAME_BYTES + 16 {
+            return Err(OriSyncError::PayloadTooLarge);
+        }
         let expected_tag = derive_owner_tag(expected_owner_actor);
         if !ct_eq_32(&self.owner_tag, &expected_tag) {
             return Err(OriSyncError::CrossTenantViolation);
@@ -193,7 +206,7 @@ impl OriSyncFrame {
         let unbound = UnboundKey::new(&CHACHA20_POLY1305, &key.aead_key)
             .map_err(|_| OriSyncError::AeadDecryptionFailed)?;
         let aead = LessSafeKey::new(unbound);
-        let mut buf = self.ciphertext.clone();
+        let mut buf = Zeroizing::new(self.ciphertext.clone());
         let plain_len = aead
             .open_in_place(
                 Nonce::assume_unique_for_key(self.nonce),
@@ -205,7 +218,6 @@ impl OriSyncFrame {
         buf.truncate(plain_len);
         let delta: OriCrdtDelta = serde_json::from_slice(&buf)
             .map_err(|e| OriSyncError::MalformedFrame(e.to_string()))?;
-        buf.zeroize();
         if delta.owner_actor != expected_owner_actor {
             return Err(OriSyncError::CrossTenantViolation);
         }
@@ -296,6 +308,10 @@ impl OriSyncChannel {
             }
             Err(e) => return Err(e),
         };
+        if frame.seq == 0 {
+            self.stats.replays_rejected += 1;
+            return Err(OriSyncError::ReplayDetected);
+        }
         if frame.epoch > self.rx_epoch {
             self.rx_epoch = frame.epoch;
             self.replay_window = ReplayWindow::new();
@@ -357,9 +373,5 @@ fn compute_frame_mac(mac_key: &[u8; 32], input: &FrameMacInput<'_>) -> [u8; 32] 
 }
 
 fn ct_eq_32(a: &[u8; 32], b: &[u8; 32]) -> bool {
-    let mut diff = 0u8;
-    for i in 0..32 {
-        diff |= a[i] ^ b[i];
-    }
-    diff == 0
+    blake3::Hash::from(*a) == blake3::Hash::from(*b)
 }

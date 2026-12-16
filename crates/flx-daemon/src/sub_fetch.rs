@@ -110,7 +110,7 @@ pub async fn fetch_bytes_hardened(
         )
         .await?;
         let raw_response = fetch_hop_with_failover(
-            &current_url,
+            &validated.normalized_url,
             &validated,
             &candidate_ips,
             max_body_bytes,
@@ -134,7 +134,7 @@ pub async fn fetch_bytes_hardened(
                     "redirect response missing Location header",
                 ));
             };
-            current_url = resolve_redirect_url(&current_url, &validated, &loc)?;
+            current_url = resolve_redirect_url(&validated.normalized_url, &validated, &loc)?;
             continue;
         }
         if !(200..=299).contains(&status) {

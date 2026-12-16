@@ -73,9 +73,9 @@ pub use geo::{CompactGeoBuilder, CompactGeoDb};
 pub use hybrid_pq::{
     HYBRID_PQ_TRANSCRIPT_DOMAIN, HYBRID_PQ_VERSION, HybridClientFinish, HybridClientHello,
     HybridClientState, HybridPqError, HybridPqHandshake, HybridPqPolicy, HybridServerHello,
-    HybridServerPending, HybridSessionKeys, MLKEM768_CT_LEN, MLKEM768_DK_LEN, MLKEM768_EK_LEN,
-    MLKEM768_SS_LEN, MlKem768Ciphertext, MlKem768DecapKey, MlKem768EncapKey, MlKem768Provider,
-    MlKem768SharedSecret, PureRustMlKem768, sha3_256,
+    HybridServerPending, HybridSessionKeys, HybridStaticIdentity, MLKEM768_CT_LEN, MLKEM768_DK_LEN,
+    MLKEM768_EK_LEN, MLKEM768_SS_LEN, MlKem768Ciphertext, MlKem768DecapKey, MlKem768EncapKey,
+    MlKem768Provider, MlKem768SharedSecret, PureRustMlKem768, compress_d, reduce_q_u32, sha3_256,
 };
 pub use hysteria2::{
     BrutalConfig, Hysteria2Outbound, Hysteria2Server, Hysteria2ServerStats, Hysteria2UdpPacket,

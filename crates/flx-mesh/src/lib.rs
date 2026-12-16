@@ -39,6 +39,7 @@ pub mod ori_crdt_sync;
 pub mod pairing;
 pub mod peer_drop;
 pub mod peer_relay;
+mod peer_relay_wire;
 pub mod port_mapping;
 pub mod primitives;
 pub mod qos;
@@ -79,9 +80,9 @@ pub use fec::{
 pub use flx_proto::{
     HYBRID_PQ_TRANSCRIPT_DOMAIN, HYBRID_PQ_VERSION, HybridClientFinish, HybridClientHello,
     HybridClientState, HybridPqError, HybridPqHandshake, HybridPqPolicy, HybridServerHello,
-    HybridServerPending, HybridSessionKeys, MLKEM768_CT_LEN, MLKEM768_DK_LEN, MLKEM768_EK_LEN,
-    MLKEM768_SS_LEN, MlKem768Ciphertext, MlKem768DecapKey, MlKem768EncapKey, MlKem768Provider,
-    MlKem768SharedSecret, PureRustMlKem768,
+    HybridServerPending, HybridSessionKeys, HybridStaticIdentity, MLKEM768_CT_LEN, MLKEM768_DK_LEN,
+    MLKEM768_EK_LEN, MLKEM768_SS_LEN, MlKem768Ciphertext, MlKem768DecapKey, MlKem768EncapKey,
+    MlKem768Provider, MlKem768SharedSecret, PureRustMlKem768,
 };
 pub use identity::{
     MeshNetworkConfig, PeerIdentity, PublicPeerIdentity, UniversalMeshProvider,
@@ -109,8 +110,9 @@ pub use magic_dns::{
 pub use magic_dns_wire::build_dns_query_packet;
 pub use multipath::{
     DEFAULT_FAILOVER_TIMEOUT_MS, DEFAULT_MAX_CONSECUTIVE_LOSSES, FailoverEvent, FailoverReason,
-    MULTIPATH_MAGIC, MultipathConfig, MultipathError, MultipathFrame, MultipathFrameKind,
-    MultipathLeg, MultipathReceiver, MultipathSession, PathKind, PathRole,
+    MAX_FAILOVER_HISTORY, MAX_MULTIPATH_PAYLOAD_BYTES, MAX_REORDER_BYTES, MAX_REORDER_WINDOW,
+    MULTIPATH_MAGIC, MULTIPATH_TAG_LEN, MultipathConfig, MultipathError, MultipathFrame,
+    MultipathFrameKind, MultipathLeg, MultipathReceiver, MultipathSession, PathKind, PathRole,
 };
 pub use multipath_transport::{FaultableUdpPath, MultipathUdpPeer, send_with_zero_drop_failover};
 pub use nat::{
@@ -135,7 +137,7 @@ pub use ori_crdt_sync::{
     MAX_ORI_SYNC_FRAME_BYTES, ORI_FRAME_DOMAIN_PREFIX, ORI_MAC_DOMAIN_PREFIX, ORI_SYNC_SCHEMA_V1,
     OriCrdtDelta, OriCrdtEntry, OriCrdtStore, OriEntryPayload, OriNamespace, OriStoreSnapshot,
     OriSyncChannel, OriSyncError, OriSyncFrame, OriSyncKey, OriSyncStats, SyncActorRole,
-    VaultCiphertext, VaultSecretBytes, derive_owner_tag,
+    VaultCiphertext, VaultSecretBytes, derive_keyed_owner_tag, derive_owner_tag,
 };
 pub use pairing::{
     CreatedPairing, DEFAULT_PAIRING_TOKEN_BYTES, MAX_PAIRING_TTL_SECS, MIN_PAIRING_TOKEN_BYTES,
@@ -146,9 +148,9 @@ pub use pairing::{
 };
 pub use peer_drop::{PeerDropConfig, PeerDropReceipt, peer_drop_recv, peer_drop_send};
 pub use peer_relay::{
-    MAX_PEER_RELAY_PAYLOAD, PEER_RELAY_ACK_MAGIC, PEER_RELAY_MAGIC, PEER_RELAY_REG_MAGIC,
-    PeerAssistedRelayNode, PeerRelayCandidate, PeerRelayConfig, PeerRelayEnvelope, PeerRelayStats,
-    encode_peer_relay_register, select_peer_relay_helper,
+    MAX_PEER_RELAY_PAYLOAD, PEER_RELAY_ACK_MAGIC, PEER_RELAY_AUTH_REG_LEN, PEER_RELAY_MAGIC,
+    PEER_RELAY_REG_MAGIC, PeerAssistedRelayNode, PeerRelayCandidate, PeerRelayConfig,
+    PeerRelayEnvelope, PeerRelayStats, encode_peer_relay_register, select_peer_relay_helper,
 };
 pub use port_mapping::{
     PCP_MAP_PACKET_LEN, PCP_OPCODE_MAP, PCP_PROTO_TCP, PCP_PROTO_UDP, PCP_VERSION, PcpMapRequest,
@@ -161,10 +163,13 @@ pub use primitives::{
     PortExposureAcl, PortExposureRule, ServeFunnelRule, SubnetRoute, SubnetRouterTable,
     accept_authenticated_mesh_port, connect_authenticated_mesh_port,
 };
-pub use qos::{DEFAULT_ANTI_STARVATION_BURST, QosPacket, QosPacketScheduler, QosSchedulerStats};
+pub use qos::{
+    DEFAULT_ANTI_STARVATION_BURST, DEFAULT_CONTROL_LANE_CAP, QosPacket, QosPacketScheduler,
+    QosSchedulerStats,
+};
 pub use qos_lanes::{
-    FourLanePolicy, FourLaneQosScheduler, FourLaneTelemetry, LaneLatencySummary, QosLane,
-    TimedQosPacket,
+    DEFAULT_CONTROL_QUEUE_CAP, FourLanePolicy, FourLaneQosScheduler, FourLaneTelemetry,
+    LaneLatencySummary, QosLane, TimedQosPacket,
 };
 pub use ratchet::{
     DEFAULT_REKEY_INTERVAL_FRAMES, MAX_LOCAL_DH_HISTORY, MAX_SKIPPED_FRAME_KEYS, NonceCounter96,
@@ -192,8 +197,8 @@ pub use stun_client::{
     encode_nat_pmp_udp_request, is_globally_routable_ip, probe_nat_pmp_mapping, probe_stun_cluster,
 };
 pub use subnet_router::{
-    AdvertisedSubnetRoute, SubnetApprovalState, SubnetRouteDecision, SubnetRouteGuard,
-    SubnetRouterError,
+    AdvertisedSubnetRoute, MAX_SUBNET_ROUTES, SubnetApprovalState, SubnetRouteDecision,
+    SubnetRouteGuard, SubnetRouterError,
 };
 pub use transfer::{
     ALLOWED_CHUNK_SIZES_BYTES, CHUNK_SLICE_BYTES, ChunkBitmap, DEFAULT_CHUNK_SIZE_BYTES,

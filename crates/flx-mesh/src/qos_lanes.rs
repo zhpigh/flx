@@ -139,6 +139,9 @@ pub struct FourLaneTelemetry {
     pub latency_us: [LaneLatencySummary; 5],
 }
 
+/// Hard cap on `Signaling` and `ControlTunnel` queues to prevent unbounded OOM.
+pub const DEFAULT_CONTROL_QUEUE_CAP: usize = 1024;
+
 /// Real-time 4-lane strict-priority + anti-starvation WFQ scheduler with P99 latency telemetry.
 #[derive(Debug)]
 pub struct FourLaneQosScheduler {
@@ -148,7 +151,7 @@ pub struct FourLaneQosScheduler {
     dropped_stale_per_lane: [u64; 5],
     rejected_backpressure_bulk: u64,
     anti_starvation_grants: u64,
-    deficit_credits: [u32; 5],
+    deficit_credits: [i32; 5],
     consecutive_high: u32,
     latency_samples_us: [Vec<u64>; 5],
 }
@@ -197,10 +200,12 @@ impl FourLaneQosScheduler {
                 self.queues[idx].pop_front();
                 self.dropped_stale_per_lane[idx] += 1;
             }
-        } else if lane == QosLane::BulkTransfer
-            && self.queues[idx].len() >= self.policy.bulk_cap.max(1)
-        {
-            self.rejected_backpressure_bulk += 1;
+        } else if lane == QosLane::BulkTransfer {
+            if self.queues[idx].len() >= self.policy.bulk_cap.max(1) {
+                self.rejected_backpressure_bulk += 1;
+                return false;
+            }
+        } else if self.queues[idx].len() >= DEFAULT_CONTROL_QUEUE_CAP {
             return false;
         }
         self.queues[idx].push_back(TimedQosPacket {
@@ -248,28 +253,50 @@ impl FourLaneQosScheduler {
     }
 
     fn pick_starved_wfq_lane(&mut self, now: Instant, max_wait: Duration) -> Option<QosLane> {
-        // Replenish WFQ deficit credits proportionally for non-empty lower lanes
-        for lane in [QosLane::SpatialSensor, QosLane::BulkTransfer] {
-            let idx = lane.index();
-            if !self.queues[idx].is_empty() {
-                self.deficit_credits[idx] =
-                    self.deficit_credits[idx].saturating_add(self.policy.lane_weights[idx].max(1));
-            }
+        let sp_idx = QosLane::SpatialSensor.index();
+        let bk_idx = QosLane::BulkTransfer.index();
+        let sp_non_empty = !self.queues[sp_idx].is_empty();
+        let bk_non_empty = !self.queues[bk_idx].is_empty();
+        if !sp_non_empty && !bk_non_empty {
+            return None;
         }
-        // Prefer any lower lane exceeding starvation age bound or holding WFQ credit
-        for lane in [QosLane::SpatialSensor, QosLane::BulkTransfer] {
-            let idx = lane.index();
-            if let Some(front) = self.queues[idx].front() {
-                let waited = now.saturating_duration_since(front.enqueued_at);
-                if waited >= max_wait || self.deficit_credits[idx] >= self.policy.lane_weights[idx]
-                {
-                    self.deficit_credits[idx] = self.deficit_credits[idx]
-                        .saturating_sub(self.policy.lane_weights[idx].max(1));
-                    return Some(lane);
-                }
-            }
+        if !sp_non_empty {
+            return Some(QosLane::BulkTransfer);
         }
-        None
+        if !bk_non_empty {
+            return Some(QosLane::SpatialSensor);
+        }
+        // Smooth Weighted Round-Robin (SWRR) honoring `lane_weights`:
+        // prevents BulkTransfer starvation under sustained SpatialSensor load while
+        // respecting SpatialSensor's real-time wait bound (`starvation_max_wait_ms / 2`).
+        let w_sp = self.policy.lane_weights[sp_idx].max(1) as i32;
+        let w_bk = self.policy.lane_weights[bk_idx].max(1) as i32;
+        let sp_waited = self.queues[sp_idx].front().map_or(Duration::ZERO, |f| {
+            now.saturating_duration_since(f.enqueued_at)
+        });
+        let bk_waited = self.queues[bk_idx].front().map_or(Duration::ZERO, |f| {
+            now.saturating_duration_since(f.enqueued_at)
+        });
+        if sp_waited >= (max_wait / 2) && bk_waited < max_wait.saturating_mul(16) {
+            return Some(QosLane::SpatialSensor);
+        }
+        let total = w_sp.saturating_add(w_bk);
+        self.deficit_credits[sp_idx] = self.deficit_credits[sp_idx].saturating_add(w_sp);
+        self.deficit_credits[bk_idx] = self.deficit_credits[bk_idx].saturating_add(w_bk);
+        let pick_bulk = if self.deficit_credits[bk_idx] > self.deficit_credits[sp_idx] {
+            true
+        } else if self.deficit_credits[bk_idx] == self.deficit_credits[sp_idx] {
+            bk_waited >= max_wait
+        } else {
+            false
+        };
+        if pick_bulk {
+            self.deficit_credits[bk_idx] = self.deficit_credits[bk_idx].saturating_sub(total);
+            Some(QosLane::BulkTransfer)
+        } else {
+            self.deficit_credits[sp_idx] = self.deficit_credits[sp_idx].saturating_sub(total);
+            Some(QosLane::SpatialSensor)
+        }
     }
 
     fn pop_lane(&mut self, lane: QosLane, now: Instant) -> Option<TimedQosPacket> {

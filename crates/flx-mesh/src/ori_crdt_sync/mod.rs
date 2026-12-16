@@ -12,7 +12,7 @@ pub mod vault;
 
 pub use frame::{
     ORI_FRAME_DOMAIN_PREFIX, ORI_MAC_DOMAIN_PREFIX, ORI_SYNC_SCHEMA_V1, OriSyncChannel,
-    OriSyncFrame, OriSyncKey, OriSyncStats, derive_owner_tag,
+    OriSyncFrame, OriSyncKey, OriSyncStats, derive_keyed_owner_tag, derive_owner_tag,
 };
 pub use hlc::{DEFAULT_MAX_CLOCK_DRIFT_MS, HlcClock, HlcTimestamp};
 pub use store::{

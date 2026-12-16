@@ -8,7 +8,8 @@
 use std::collections::BTreeMap;
 
 use crate::config::clash_providers::{
-    build_proxy_provider, build_rule_provider, validate_dialer_proxy_chains,
+    ClashProxyProvider, ClashRuleProvider, ProviderSourceType, RuleProviderBehavior,
+    validate_dialer_proxy_chains_with_groups, validate_provider_relative_path,
 };
 use crate::config::clash_rules::parse_clash_rule_line;
 use crate::config::clash_yaml::{
@@ -26,10 +27,10 @@ use crate::config::{
 pub fn parse_clash_yaml_report(text: &str) -> Result<ImportReport, ConfigError> {
     let sections = split_top_level_sections(text);
 
-    let raw_proxies = sections
-        .get("proxies")
-        .map(|ls| parse_yaml_map_list(ls))
-        .unwrap_or_default();
+    let raw_proxies = match sections.get("proxies") {
+        Some(ls) => parse_yaml_map_list(ls)?,
+        None => Vec::new(),
+    };
     let mut nodes = Vec::new();
     for map in raw_proxies {
         if let Some(node) = build_clash_node(map)? {
@@ -37,27 +38,27 @@ pub fn parse_clash_yaml_report(text: &str) -> Result<ImportReport, ConfigError> 
         }
     }
 
-    let dialer_chains = validate_dialer_proxy_chains(&nodes)?;
-
     let mut proxy_groups = Vec::new();
     if let Some(group_lines) = sections.get("proxy-groups") {
-        for mut map in parse_yaml_map_list(group_lines) {
+        for mut map in parse_yaml_map_list(group_lines)? {
             if let Some(group) = build_proxy_group(&mut map) {
                 proxy_groups.push(group);
             }
         }
     }
 
+    let dialer_chains = validate_dialer_proxy_chains_with_groups(&nodes, &proxy_groups)?;
+
     let mut proxy_providers = Vec::new();
     if let Some(pp_lines) = sections.get("proxy-providers") {
-        for (name, map) in parse_yaml_named_maps(pp_lines) {
+        for (name, map) in parse_yaml_named_maps(pp_lines)? {
             proxy_providers.push(build_proxy_provider(name, &map)?);
         }
     }
 
     let mut rule_providers = Vec::new();
     if let Some(rp_lines) = sections.get("rule-providers") {
-        for (name, map) in parse_yaml_named_maps(rp_lines) {
+        for (name, map) in parse_yaml_named_maps(rp_lines)? {
             rule_providers.push(build_rule_provider(name, &map)?);
         }
     }
@@ -102,6 +103,8 @@ fn build_clash_node(
     };
     let name = map
         .remove("name")
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
         .unwrap_or_else(|| "clash-node".to_string());
     let server = map.remove("server").unwrap_or_default();
     let port = map
@@ -242,4 +245,83 @@ fn normalize_clash_nested_opts(map: &mut BTreeMap<String, String>) {
             }
         }
     }
+}
+
+fn build_proxy_provider(
+    name: String,
+    map: &BTreeMap<String, String>,
+) -> Result<ClashProxyProvider, ConfigError> {
+    let source_type = map
+        .get("type")
+        .and_then(|s| ProviderSourceType::parse(s))
+        .ok_or_else(|| {
+            ConfigError::ParseError(format!("proxy-provider '{name}' invalid/missing type"))
+        })?;
+    let path = match map.get("path") {
+        Some(raw_p) if !raw_p.trim().is_empty() => Some(validate_provider_relative_path(raw_p)?),
+        _ => None,
+    };
+    let url = map
+        .get("url")
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty());
+    let interval_secs = map
+        .get("interval")
+        .and_then(|s| s.parse::<u64>().ok())
+        .unwrap_or(3600);
+    let health_check_url = map
+        .get("health-check.url")
+        .or_else(|| map.get("health_check.url"))
+        .cloned();
+    let health_check_interval_secs = map
+        .get("health-check.interval")
+        .or_else(|| map.get("health_check.interval"))
+        .and_then(|s| s.parse::<u64>().ok());
+    Ok(ClashProxyProvider {
+        name,
+        source_type,
+        url,
+        path,
+        interval_secs,
+        health_check_url,
+        health_check_interval_secs,
+    })
+}
+
+fn build_rule_provider(
+    name: String,
+    map: &BTreeMap<String, String>,
+) -> Result<ClashRuleProvider, ConfigError> {
+    let source_type = map
+        .get("type")
+        .and_then(|s| ProviderSourceType::parse(s))
+        .ok_or_else(|| {
+            ConfigError::ParseError(format!("rule-provider '{name}' invalid/missing type"))
+        })?;
+    let behavior = map
+        .get("behavior")
+        .and_then(|s| RuleProviderBehavior::parse(s))
+        .ok_or_else(|| {
+            ConfigError::ParseError(format!("rule-provider '{name}' invalid/missing behavior"))
+        })?;
+    let path = match map.get("path") {
+        Some(raw_p) if !raw_p.trim().is_empty() => Some(validate_provider_relative_path(raw_p)?),
+        _ => None,
+    };
+    let url = map
+        .get("url")
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty());
+    let interval_secs = map
+        .get("interval")
+        .and_then(|s| s.parse::<u64>().ok())
+        .unwrap_or(86_400);
+    Ok(ClashRuleProvider {
+        name,
+        source_type,
+        behavior,
+        url,
+        path,
+        interval_secs,
+    })
 }

@@ -94,40 +94,64 @@ pub struct TunRoutePlan {
     pub rollback_commands: Vec<Vec<String>>,
 }
 
+fn sanitize_iface_name(raw: Option<&str>, fallback: &str) -> String {
+    let Some(s) = raw.map(str::trim) else {
+        return fallback.to_string();
+    };
+    let valid = !s.is_empty()
+        && s.len() <= 16
+        && s.as_bytes()[0].is_ascii_alphabetic()
+        && s.bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'.' | b'-'));
+    if valid {
+        s.to_string()
+    } else {
+        fallback.to_string()
+    }
+}
+
+fn sanitize_cidr(raw: &str, fallback: &str) -> String {
+    let trimmed = raw.trim();
+    if !trimmed.starts_with('-') && IpCidr::parse(trimmed).is_some() {
+        trimmed.to_string()
+    } else {
+        fallback.to_string()
+    }
+}
+
 /// Build a deterministic, verifiable dry-run macOS `utun` route plan without invoking OS binaries.
 pub fn build_macos_utun_route_plan(
     input: &TunRoutePlannerInput,
     plan_version: u64,
 ) -> TunRoutePlan {
-    let tun_if = input.tun_interface.trim();
-    let tun_if = if tun_if.is_empty() { "utun9" } else { tun_if };
+    let tun_if = sanitize_iface_name(Some(&input.tun_interface), "utun9");
+    let egress_iface = sanitize_iface_name(input.primary_egress_iface.as_deref(), "en0");
+    let fake_ip_cidr = sanitize_cidr(&input.fake_ip_cidr, "198.18.0.0/16");
     let via_v4 = input
         .default_gateway_v4
         .map(|gw| gw.to_string())
-        .or_else(|| input.primary_egress_iface.clone())
-        .unwrap_or_else(|| "en0".to_string());
+        .unwrap_or_else(|| egress_iface.clone());
     let via_v6 = input
         .default_gateway_v6
         .map(|gw| gw.to_string())
-        .or_else(|| input.primary_egress_iface.clone())
-        .unwrap_or_else(|| "en0".to_string());
+        .unwrap_or_else(|| egress_iface.clone());
 
     let mut takeover_routes = vec![
         TunRouteEntry {
-            destination_cidr: input.fake_ip_cidr.clone(),
-            via: tun_if.to_string(),
+            destination_cidr: fake_ip_cidr,
+            via: tun_if.clone(),
             bypass_reason: None,
             is_ipv6: false,
         },
         TunRouteEntry {
             destination_cidr: "0.0.0.0/1".to_string(),
-            via: tun_if.to_string(),
+            via: tun_if.clone(),
             bypass_reason: None,
             is_ipv6: false,
         },
         TunRouteEntry {
             destination_cidr: "128.0.0.0/1".to_string(),
-            via: tun_if.to_string(),
+            via: tun_if.clone(),
             bypass_reason: None,
             is_ipv6: false,
         },
@@ -135,13 +159,13 @@ pub fn build_macos_utun_route_plan(
     if input.tun_ipv6.is_some() {
         takeover_routes.push(TunRouteEntry {
             destination_cidr: "::/1".to_string(),
-            via: tun_if.to_string(),
+            via: tun_if.clone(),
             bypass_reason: None,
             is_ipv6: true,
         });
         takeover_routes.push(TunRouteEntry {
             destination_cidr: "8000::/1".to_string(),
-            via: tun_if.to_string(),
+            via: tun_if.clone(),
             bypass_reason: None,
             is_ipv6: true,
         });
@@ -229,13 +253,16 @@ pub fn build_macos_utun_route_plan(
     }
 
     let (dry_run_commands, rollback_commands) =
-        build_macos_route_cmds(tun_if, input, &takeover_routes, &bypass_routes);
+        build_macos_route_cmds(&tun_if, input, &takeover_routes, &bypass_routes);
 
     TunRoutePlan {
         plan_version,
         platform: "macos".to_string(),
-        tun_interface: tun_if.to_string(),
-        primary_egress_iface: input.primary_egress_iface.clone(),
+        tun_interface: tun_if,
+        primary_egress_iface: input
+            .primary_egress_iface
+            .as_deref()
+            .map(|s| sanitize_iface_name(Some(s), "en0")),
         default_gateway_v4: input.default_gateway_v4,
         default_gateway_v6: input.default_gateway_v6,
         dry_run: true,
@@ -275,7 +302,13 @@ fn build_macos_route_cmds(
     for entry in bypass {
         if matches!(
             entry.bypass_reason,
-            Some(RouteBypassReason::ProxyServerEgress | RouteBypassReason::ControlPlane)
+            Some(
+                RouteBypassReason::ProxyServerEgress
+                    | RouteBypassReason::ControlPlane
+                    | RouteBypassReason::CgnatMesh
+                    | RouteBypassReason::PrivateLan
+                    | RouteBypassReason::Custom
+            )
         ) {
             let mut add_cmd = vec!["/sbin/route".into(), "-n".into(), "add".into()];
             let mut del_cmd = vec!["/sbin/route".into(), "-n".into(), "delete".into()];
@@ -285,6 +318,9 @@ fn build_macos_route_cmds(
             }
             add_cmd.push("-net".into());
             add_cmd.push(entry.destination_cidr.clone());
+            if entry.via.parse::<IpAddr>().is_err() {
+                add_cmd.push("-interface".into());
+            }
             add_cmd.push(entry.via.clone());
             del_cmd.push("-net".into());
             del_cmd.push(entry.destination_cidr.clone());

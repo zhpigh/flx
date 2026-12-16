@@ -8,7 +8,74 @@ use flx_proto::BootstrapResolver;
 use tokio::net::lookup_host;
 
 pub use crate::sub_fetch::{FetchedHttpBytes, fetch_bytes_hardened};
-use crate::sub_parse::{is_allowed_subscription_ip, is_fake_ip};
+
+/// Returns `true` ONLY for globally routable unicast IPs (or loopback when `allow_loopback == true`).
+/// Unconditionally rejects private, CGNAT, link-local, ULA, Fake-IP, IPv4-compat, NAT64, and reserved IPs.
+pub(crate) fn is_allowed_subscription_ip(ip: IpAddr, allow_loopback: bool) -> bool {
+    let effective = match ip {
+        IpAddr::V6(v6) => {
+            if v6.is_loopback() {
+                return allow_loopback;
+            }
+            if v6.is_unspecified() {
+                return false;
+            }
+            if let Some(v4) = v6.to_ipv4_mapped() {
+                IpAddr::V4(v4)
+            } else {
+                let s = v6.segments();
+                let ipv4_compat = s[0..6] == [0; 6];
+                let nat64 =
+                    s[0] == 0x0064 && s[1] == 0xff9b && ((s[2..6] == [0; 4]) || s[2] == 0x0001);
+                if ipv4_compat || nat64 {
+                    return false;
+                }
+                IpAddr::V6(v6)
+            }
+        }
+        IpAddr::V4(v4) => IpAddr::V4(v4),
+    };
+    match effective {
+        IpAddr::V4(v4) => {
+            if v4.is_loopback() {
+                return allow_loopback;
+            }
+            let oct = v4.octets();
+            let is_this_net = oct[0] == 0;
+            let is_cgnat = oct[0] == 100 && (oct[1] & 0xc0) == 64;
+            let is_benchmark_fakeip = oct[0] == 198 && (oct[1] == 18 || oct[1] == 19);
+            let is_reserved = oct[0] >= 240;
+            !(is_this_net
+                || v4.is_private()
+                || is_cgnat
+                || v4.is_link_local()
+                || is_benchmark_fakeip
+                || v4.is_multicast()
+                || v4.is_broadcast()
+                || is_reserved)
+        }
+        IpAddr::V6(v6) => {
+            let seg0 = v6.segments()[0];
+            let is_ula = (seg0 & 0xfe00) == 0xfc00;
+            let is_link_local = (seg0 & 0xffc0) == 0xfe80;
+            let is_site_local = (seg0 & 0xffc0) == 0xfec0;
+            !(v6.is_multicast() || is_ula || is_link_local || is_site_local)
+        }
+    }
+}
+
+pub(crate) fn is_fake_ip(ip: IpAddr) -> bool {
+    match ip {
+        IpAddr::V4(v4) => {
+            let oct = v4.octets();
+            oct[0] == 198 && (oct[1] == 18 || oct[1] == 19)
+        }
+        IpAddr::V6(v6) => v6.to_ipv4_mapped().is_some_and(|v4| {
+            let oct = v4.octets();
+            oct[0] == 198 && (oct[1] == 18 || oct[1] == 19)
+        }),
+    }
+}
 
 const SYSTEM_DNS_FALLBACK_TIMEOUT: Duration = Duration::from_secs(3);
 

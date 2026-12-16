@@ -9,7 +9,8 @@
 use std::path::{Path, PathBuf};
 
 use flx_core::config::clash_providers::{
-    ClashProxyProvider, ClashRuleProvider, ProviderSourceType, parse_rule_provider_payload,
+    ClashProxyProvider, ClashRuleProvider, ProviderSourceType,
+    ensure_confined_provider_parent_dirs, parse_rule_provider_payload,
     resolve_confined_provider_path,
 };
 use flx_core::config::persistence::{
@@ -54,7 +55,8 @@ pub async fn fetch_and_cache_proxy_provider(
     let (raw_text, loaded_from_cache) = load_provider_payload(
         provider.source_type,
         provider.url.as_deref(),
-        cache_path.as_deref(),
+        cache_dir,
+        provider.path.as_deref(),
         timeout_secs,
         allow_loopback_initial,
         resolver,
@@ -83,7 +85,8 @@ pub async fn fetch_and_cache_rule_provider(
     let (raw_text, loaded_from_cache) = load_provider_payload(
         provider.source_type,
         provider.url.as_deref(),
-        cache_path.as_deref(),
+        cache_dir,
+        provider.path.as_deref(),
         timeout_secs,
         allow_loopback_initial,
         resolver,
@@ -121,17 +124,20 @@ fn resolve_optional_cache_path(
 async fn load_provider_payload(
     source_type: ProviderSourceType,
     url_opt: Option<&str>,
-    cache_path: Option<&Path>,
+    cache_dir: &Path,
+    rel_path: Option<&str>,
     timeout_secs: u64,
     allow_loopback_initial: bool,
     resolver: &BootstrapResolver,
 ) -> Result<(String, bool), GuardrailError> {
     match source_type {
         ProviderSourceType::File => {
-            let path = cache_path.ok_or_else(|| {
+            let rel = rel_path.ok_or_else(|| {
                 GuardrailError::invalid_argument("path", "file provider requires a relative path")
             })?;
-            let bytes = read_regular_file_nofollow_bounded(path, MAX_PROVIDER_BODY_BYTES as u64)
+            let path = resolve_confined_provider_path(cache_dir, rel)
+                .map_err(|e| GuardrailError::invalid_argument("path", &e.to_string()))?;
+            let bytes = read_regular_file_nofollow_bounded(&path, MAX_PROVIDER_BODY_BYTES as u64)
                 .map_err(|e| GuardrailError::invalid_argument("path", &e.to_string()))?;
             let text = String::from_utf8(bytes).map_err(|_| {
                 GuardrailError::invalid_argument("path", "provider file is not valid UTF-8")
@@ -159,8 +165,10 @@ async fn load_provider_payload(
                     "provider HTTP payload is not valid UTF-8",
                 )
             })?;
-            if let Some(path) = cache_path {
-                write_atomic_file_no_backup(path, &fetched.body)
+            if let Some(rel) = rel_path {
+                let path = ensure_confined_provider_parent_dirs(cache_dir, rel)
+                    .map_err(|e| GuardrailError::invalid_argument("path", &e.to_string()))?;
+                write_atomic_file_no_backup(&path, &fetched.body)
                     .map_err(|e| GuardrailError::invalid_argument("path", &e.to_string()))?;
             }
             Ok((text, false))
