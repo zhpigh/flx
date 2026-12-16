@@ -9,22 +9,29 @@ enum FlxYoukunMark {
     static var secondaryPath: CGPath { FlxYoukunBrand.secondaryPath }
     static var primaryPath: CGPath { FlxYoukunBrand.primaryPath }
 
-    static func makeMenuBarTemplateImage(active: Bool = true) -> NSImage {
-        FlxYoukunBrand.makeMenuBarTemplateImage(active: active)
+    static func makeMenuBarTemplateImage(active: Bool = true, progress: Double = 0.0) -> NSImage {
+        FlxYoukunBrand.makeMenuBarTemplateImage(active: active, progress: progress)
     }
 }
 
 /// Official dual-theme Youkun squircle emblem matching SSOT `app-icon-light.svg` (porcelain white +
 /// charcoal Youkun) and `app-icon-dark.svg` (matte obsidian + silver/white Youkun).
+/// Clicking triggers a single-shot 420ms "Breakwater Glide" micro-motion (1.2s throttle, Reduce Motion safe).
 struct FlxBrandMark: View {
     var size: CGFloat = 20
     var isDark: Bool = false
 
+    @State private var motionProgress: Double = 0.0
+
     var body: some View {
-        Image(nsImage: FlxYoukunBrand.makeApplicationIconImage(for: isDark ? .dark : .light, pixelSize: 64))
+        let theme: SolidTheme = isDark ? .dark : .light
+        Image(nsImage: FlxYoukunBrand.makeAnimatedApplicationIconImage(for: theme, pixelSize: 64, progress: motionProgress))
             .resizable()
             .interpolation(.high)
             .frame(width: size, height: size)
+            .onTapGesture {
+                FlxYoukunMotion.runOnce(slot: 1) { p in motionProgress = p }
+            }
     }
 }
 

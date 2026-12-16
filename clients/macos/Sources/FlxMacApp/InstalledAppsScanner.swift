@@ -153,13 +153,17 @@ enum InstalledAppsScanner {
             return icon(forAppPath: appURL.path)
         }
         let fm = FileManager.default
+        let homeApps = fm.homeDirectoryForCurrentUser.appendingPathComponent("Applications")
         let candidates = [
             "/Applications/\(identifier).app",
             "/System/Applications/\(identifier).app",
-            fm.homeDirectoryForCurrentUser.appendingPathComponent("Applications/\(identifier).app").path
+            homeApps.appendingPathComponent("\(identifier).app").path
         ]
         for path in candidates where fm.fileExists(atPath: path) {
             return icon(forAppPath: path)
+        }
+        for app in scanInstalledApps() where app.name.caseInsensitiveCompare(identifier) == .orderedSame || app.executableName.caseInsensitiveCompare(identifier) == .orderedSame {
+            return icon(forAppPath: app.appPath)
         }
         return nil
     }

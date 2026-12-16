@@ -1450,7 +1450,7 @@ async function main() {
     const g3 = await runGate3UnitTests(srv.rpcUrl);
 
     browser = await launchChrome('flx-ext-verify-');
-    await browser.setViewport(360, 520);
+    await browser.setViewport(360, 416);
 
     const encRpc = encodeURIComponent(srv.rpcUrl);
     const encTok = encodeURIComponent(CAPABILITY_TOKEN);
@@ -1923,8 +1923,9 @@ async function main() {
     }
     g6.rsi21 = extRsi21;
 
-    /* Gate 7 — Capture Clean Headless Screenshot Evidence (< 500 KB total) */
+    /* Gate 7 — Capture Clean Headless 2x Retina Screenshot Evidence */
     const shots = [];
+    await browser.setViewport(360, 416, 2);
     async function snap(fileName, url, afterJs) {
       await browser.navigate(url);
       if (afterJs) {
@@ -1932,9 +1933,11 @@ async function main() {
         await sleep(160);
       }
       const png = await browser.screenshotPng();
+      const pxW = png.readUInt32BE(16);
+      const pxH = png.readUInt32BE(20);
       const outPath = path.join(EVIDENCE_DIR, fileName);
       fs.writeFileSync(outPath, png);
-      shots.push({ file: fileName, bytes: png.length });
+      shots.push({ file: fileName, width: pxW, height: pxH, scale: 2, bytes: png.length });
     }
 
     await browser.emulateColorScheme('dark');
@@ -1946,8 +1949,10 @@ async function main() {
     await snap('06-ext-dark-zh-mesh-popover.png', `${srv.baseUrl}/popup/popup.html?lang=zh-Hans&theme=dark&rpc=${encRpc}&token=${encTok}`, `(async () => { window.__FLX_EXT_TEST_API__.openPairPopover(); await window.__FLX_EXT_TEST_API__.createPairCode(); })()`);
 
     const totalEvidenceBytes = shots.reduce((sum, s) => sum + s.bytes, 0);
+    const all2x = shots.every((s) => s.width === 720 && s.height === 832);
     const g7 = {
-      passed: totalEvidenceBytes < 500 * 1024,
+      passed: all2x && totalEvidenceBytes < 900 * 1024,
+      all2x,
       totalBytes: totalEvidenceBytes,
       totalKb: Number((totalEvidenceBytes / 1024).toFixed(1)),
       screenshots: shots

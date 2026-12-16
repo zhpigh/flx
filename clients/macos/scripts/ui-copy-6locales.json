@@ -798,7 +798,7 @@
       "zh-Hans": "你随时可以一键接管，立即中止所有 AI 临时代理。",
       "zh-Hant": "你隨時可以一鍵接管，立即中止所有 AI 臨時代理。",
       "ja": "いつでもワンクリックで AI の一時プロキシを即時解除できます。",
-      "de": "Manuelle Eingriffe uebernehmen sofort alle KI-Leases.",
+      "de": "Manuelle Eingriffe uebernehmen sofort alle KI-Sitzungen.",
       "ar": "يمكنك استعادة التحكم فوراً وإيقاف أي وكيل مؤقت."
     },
     "ai.guard_ttl": {
@@ -1779,7 +1779,7 @@
     },
     "logs.empty_hint": {
       "en": "Connections, latency tests, rule updates, recovery events, and audit records appear here.",
-      "zh-Hans": "连接记录、节点测速、规则变更、网络热恢复与审计事件将脱敏汇总于此。",
+      "zh-Hans": "连接记录、节点测速、规则变更、网络快速重连与审计事件将脱敏汇总于此。",
       "zh-Hant": "連線紀錄、節點測速、規則變更、網路熱恢復與稽核事件將去敏彙整於此。",
       "ja": "接続履歴・速度計測・ルール変更・即時回復・監査イベントが秘匿処理されて表示されます。",
       "de": "Verbindungen, Latenztests, Regelaenderungen, Wiederherstellungen und Audit-Ereignisse erscheinen hier.",
@@ -2739,7 +2739,7 @@
     },
     "recover.btn": {
       "en": "Hot Recover",
-      "zh-Hans": "一键热恢复网络",
+      "zh-Hans": "一键快速重连网络",
       "zh-Hant": "一鍵熱恢復網路",
       "ja": "即時回復",
       "de": "Jetzt wiederherstellen",
@@ -2779,7 +2779,7 @@
     },
     "recover.title": {
       "en": "Hot Network Recovery",
-      "zh-Hans": "网络热恢复",
+      "zh-Hans": "网络快速重连",
       "zh-Hant": "網路熱恢復",
       "ja": "ネットワーク即時回復",
       "de": "Sofort-Netzwerkwiederherstellung",
@@ -2947,7 +2947,7 @@
     },
     "rules.drag_hint": {
       "en": "Drag rows to change priority · Drop any .app here to add a rule",
-      "zh-Hans": "上下拖拽可调整匹配优先级 · 拖入任意 .app 可快速建规",
+      "zh-Hans": "上下拖拽可调整匹配优先级 · 拖入任意 .app 可快速建立规则",
       "zh-Hant": "上下拖曳可調整優先順序 · 拖入任意 .app 即可快速新增",
       "ja": "ドラッグで優先順を変更 · .app をドロップしてルール追加",
       "de": "Zum Sortieren ziehen · .app hier ablegen für eine App-Regel",

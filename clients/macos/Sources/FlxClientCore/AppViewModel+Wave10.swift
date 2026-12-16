@@ -14,6 +14,7 @@ public struct NodeGroupSection: Equatable, Sendable, Identifiable {
     public let title: String
     public let rawGroup: String
     public let nodes: [OutboundNode]
+    public let infoNodes: [OutboundNode]
     public let subscription: SubscriptionMetaView?
 
     public var id: String { rawGroup.isEmpty ? "__manual__" : rawGroup }
@@ -24,11 +25,13 @@ public struct NodeGroupSection: Equatable, Sendable, Identifiable {
         title: String,
         rawGroup: String? = nil,
         nodes: [OutboundNode],
+        infoNodes: [OutboundNode] = [],
         subscription: SubscriptionMetaView? = nil
     ) {
         self.title = title
         self.rawGroup = rawGroup ?? title
         self.nodes = nodes
+        self.infoNodes = infoNodes
         self.subscription = subscription
     }
 }
@@ -121,7 +124,8 @@ public extension AppViewModel {
             return NodeGroupSection(
                 title: title,
                 rawGroup: rawKey,
-                nodes: realNodes + infoNodes,
+                nodes: realNodes,
+                infoNodes: infoNodes,
                 subscription: subscription(forGroup: rawKey)
             )
         }
@@ -178,6 +182,7 @@ public extension AppViewModel {
         applyActionEnvelope(env)
         if env.ok, let result = env.facts.decode(SysProxyApplyResult.self) {
             isSysProxyEnabled = result.sysproxyEnabled
+            syncAppNapActivity()
             appendRuntimeLog(
                 category: .connection,
                 source: .system,

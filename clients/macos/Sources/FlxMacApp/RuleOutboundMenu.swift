@@ -130,6 +130,21 @@ struct RuleRowView: View {
             Spacer(minLength: 8)
 
             Menu {
+                ruleActionMenuItems
+            } label: {
+                flxIcon("ellipsis", 11.5, .medium, isMenuHovered ? palette.textPrimary : palette.textSecondary)
+                    .frame(width: 24, height: 24)
+                    .craftBg(isMenuHovered ? palette.rowSelectedFill : .clear, radius: 6)
+                    .contentShape(flxRR(6))
+            }
+            .menuStyle(.borderlessButton)
+            .menuIndicator(.hidden)
+            .fixedSize()
+            .help(localeStore.ui("rules.row_actions_help"))
+            .opacity(isHovered || isMenuHovered ? 1 : 0)
+            .onHover { isMenuHovered = $0 }
+
+            Menu {
                 RuleOutboundMenuItems(
                     viewModel: viewModel,
                     localeStore: localeStore,
@@ -157,21 +172,6 @@ struct RuleRowView: View {
             ) { next in
                 Task { await viewModel.toggleRule(id: rule.id, enabled: next) }
             }
-
-            Menu {
-                ruleActionMenuItems
-            } label: {
-                flxIcon("ellipsis", 11.5, .medium, isMenuHovered ? palette.textPrimary : palette.textSecondary)
-                    .frame(width: 24, height: 24)
-                    .craftBg(isMenuHovered ? palette.rowSelectedFill : .clear, radius: 6)
-                    .contentShape(flxRR(6))
-            }
-            .menuStyle(.borderlessButton)
-            .menuIndicator(.hidden)
-            .fixedSize()
-            .help(localeStore.ui("rules.row_actions_help"))
-            .opacity(isHovered || isMenuHovered ? 1 : 0)
-            .onHover { isMenuHovered = $0 }
         }
         .padding(flxEdge(6, 8))
         .craftBoxSurface(
@@ -235,7 +235,7 @@ struct RuleRowView: View {
                     .aspectRatio(contentMode: .fit)
                     .frame(width: 18, height: 18))
             }
-            return AnyView(symbolBadge("app.fill"))
+            return AnyView(symbolBadge("app"))
         case "service_pack":
             return AnyView(symbolBadge(RuleVisuals.serviceSymbol(for: rule.conditionValue)))
         case "api_endpoint":

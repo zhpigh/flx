@@ -82,6 +82,41 @@ public enum PlaceholderNodeDetector {
         return port == 0 || isPlaceholderServer(server) || isPlaceholderName(name)
     }
 
+    /// Parses subscription info banner nodes (e.g. `"Traffic Reset: 29 Days Left"`) into a clean localized group subtitle.
+    @inline(never)
+    public static func formatInfoBannerSummary(from infoNodes: [OutboundNode], locale: String) -> String? {
+        for node in infoNodes {
+            guard let days = parseResetDays(from: node.name) else { continue }
+            let loc = locale.lowercased()
+            if loc.hasPrefix("zh-hant") || loc.hasPrefix("zh-tw") || loc.hasPrefix("zh-hk") { return "\(days) 天後重置流量" }
+            if loc.hasPrefix("zh") { return "\(days) 天后重置流量" }
+            if loc.hasPrefix("ja") { return "あと \(days) 日でリセット" }
+            if loc.hasPrefix("de") { return "Reset in \(days) Tagen" }
+            if loc.hasPrefix("ar") { return "إعادة التعيين خلال \(days) يومًا" }
+            return "Resets in \(days) days"
+        }
+        return nil
+    }
+
+    @inline(never)
+    public static func parseResetDays(from name: String) -> Int? {
+        let lower = name.lowercased()
+        guard lower.contains("reset") || lower.contains("days left") || lower.contains("重置") else {
+            return nil
+        }
+        var current = 0
+        var inDigits = false
+        for byte in lower.utf8 {
+            if byte >= 48 && byte <= 57 {
+                current = current * 10 + Int(byte - 48)
+                inDigits = true
+            } else if inDigits {
+                return current > 0 ? current : nil
+            }
+        }
+        return inDigits && current > 0 ? current : nil
+    }
+
     private static func hasNumericQuotaPattern(_ compact: String) -> Bool {
         let bytes = Array(compact.utf8)
         let patterns: [[UInt8]] = [

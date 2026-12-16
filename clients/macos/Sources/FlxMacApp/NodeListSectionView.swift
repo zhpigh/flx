@@ -162,17 +162,23 @@ struct NodeListSectionView: View {
                         let isCollapsed = collapsedGroups.contains(section.id)
                         let activeNodeName = viewModel.effectiveDefaultExitNode?.name ?? viewModel.status?.selectedOutbound
                         let containsActive = activeNodeName.map { activeName in
-                            section.nodes.contains { !$0.isInfoPlaceholder && $0.name == activeName }
+                            section.nodes.contains { $0.name == activeName }
                         } ?? false
-                        let routableNames = section.nodes.filter { !$0.isInfoPlaceholder }.map(\.name)
+                        let routableNames = section.nodes.map(\.name)
                         let refreshAction: (() -> Void)? = section.isRealSubscription
                             ? { Task { await viewModel.refreshSingleSubscription(group: section.rawGroup) } }
                             : nil
+
+                        let infoSubtitle = PlaceholderNodeDetector.formatInfoBannerSummary(
+                            from: section.infoNodes,
+                            locale: localeStore.activeLocale
+                        )
 
                         SubscriptionGroupHeader(
                             title: section.title,
                             count: section.nodes.count,
                             subscription: section.subscription,
+                            infoBannerSubtitle: infoSubtitle,
                             isManualGroup: section.isManualGroup,
                             isRealSubscription: section.isRealSubscription,
                             isCollapsed: isCollapsed,
@@ -226,9 +232,7 @@ struct NodeListSectionView: View {
                                     onSelect: {
                                         viewModel.inspectedNodeName = node.name
                                         onOpenInspectorForNode?()
-                                        if !node.isInfoPlaceholder {
-                                            Task { await viewModel.selectNode(node.name) }
-                                        }
+                                        Task { await viewModel.selectNode(node.name) }
                                     },
                                     onSetDefault: {
                                         if nodePolicy == .ruleOnly { onOpenInspectorForNode?() }
@@ -292,6 +296,7 @@ struct NodeListSectionView: View {
                 title: section.title,
                 rawGroup: section.rawGroup,
                 nodes: sorted,
+                infoNodes: section.infoNodes,
                 subscription: section.subscription
             )
         }
@@ -343,9 +348,6 @@ struct NodeListSectionView: View {
     }
 
     private func sortRank(_ node: OutboundNode) -> UInt64 {
-        if node.isInfoPlaceholder {
-            return UInt64.max
-        }
         switch viewModel.latencyDisplay(for: node) {
         case .measured(let ms): return ms
         case .untested: return UInt64.max - 2

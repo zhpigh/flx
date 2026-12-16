@@ -111,7 +111,8 @@ struct HomeOverviewView: View {
             }
 
             Spacer(minLength: 0)
-        })
+        }
+        .padding(.horizontal, 2))
     }
 
     private func summaryPill(
@@ -136,9 +137,10 @@ struct HomeOverviewView: View {
 
                 flxIcon("chevron.right", 9, .semibold, palette.textTertiary)
             }
-            .padding(.horizontal, 12)
+            .padding(.horizontal, 14)
             .frame(height: 32)
             .craftCapsuleSurface(fill: isHovered ? palette.rowHoverFill : palette.cardSurface, border: palette.cardBorder, lineWidth: 0.5)
+            .padding(.horizontal, 2)
             .contentShape(Capsule())
         }
         .buttonStyle(.plain)

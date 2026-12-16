@@ -4,17 +4,17 @@
   "gates": {
     "g1": {
       "passed": true,
-      "totalRawBytes": 203737,
-      "totalRawKb": 198.96,
-      "totalGzipBytes": 51770,
-      "totalGzipKb": 50.56,
+      "totalRawBytes": 194901,
+      "totalRawKb": 190.33,
+      "totalGzipBytes": 52193,
+      "totalGzipKb": 50.97,
       "limitRawKb": 200,
       "limitGzipKb": 55,
       "breakdown": [
         {
           "file": "app.js",
-          "rawBytes": 118865,
-          "gzipBytes": 25093
+          "rawBytes": 111239,
+          "gzipBytes": 25330
         },
         {
           "file": "favicon.svg",
@@ -23,8 +23,8 @@
         },
         {
           "file": "i18n.js",
-          "rawBytes": 39943,
-          "gzipBytes": 15731
+          "rawBytes": 40431,
+          "gzipBytes": 15881
         },
         {
           "file": "index.html",
@@ -43,8 +43,8 @@
         },
         {
           "file": "styles.css",
-          "rawBytes": 28184,
-          "gzipBytes": 4897
+          "rawBytes": 26486,
+          "gzipBytes": 4933
         }
       ]
     },
@@ -108,32 +108,51 @@
     },
     "g7": {
       "passed": true,
-      "totalBytes": 363429,
-      "totalKb": 354.9,
+      "all2x": true,
+      "totalBytes": 866415,
+      "totalKb": 846.1,
       "screenshots": [
         {
           "file": "01-router-800-dark-de.png",
-          "bytes": 55225
+          "width": 1600,
+          "height": 1280,
+          "scale": 2,
+          "bytes": 129406
         },
         {
           "file": "02-router-800-light-zh-empty-lease.png",
-          "bytes": 61495
+          "width": 1600,
+          "height": 1280,
+          "scale": 2,
+          "bytes": 138738
         },
         {
           "file": "03-router-1280-dark-en-diagnostics.png",
-          "bytes": 76898
+          "width": 2560,
+          "height": 1600,
+          "scale": 2,
+          "bytes": 184766
         },
         {
           "file": "04-router-800-dark-ar-rtl-lang-popover.png",
-          "bytes": 57894
+          "width": 1600,
+          "height": 1280,
+          "scale": 2,
+          "bytes": 146405
         },
         {
           "file": "05-router-800-dark-lan-push.png",
-          "bytes": 49563
+          "width": 1600,
+          "height": 1280,
+          "scale": 2,
+          "bytes": 121359
         },
         {
           "file": "06-router-800-dark-mesh.png",
-          "bytes": 62354
+          "width": 1600,
+          "height": 1280,
+          "scale": 2,
+          "bytes": 145741
         }
       ]
     }

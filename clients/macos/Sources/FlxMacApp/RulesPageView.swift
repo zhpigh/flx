@@ -167,7 +167,7 @@ struct RulesPageView: View {
                 )
             }
         }
-        .padding(flxEdge(12, 6))
+        .padding(flxEdge(6, 6))
         .craftElevatedCard(palette: palette, cornerRadius: 12))
     }
 

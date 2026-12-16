@@ -217,15 +217,7 @@ struct MainControlWindow: View {
             .frame(maxWidth: .infinity, alignment: isRailCollapsed ? .center : .leading)
             .padding(.horizontal, isRailCollapsed ? 0 : 10)
             .frame(height: 32)
-            .background {
-                if isSelected {
-                    flxRR(8)
-                        .fill(palette.rowSelectedFill)
-                } else if isHovered {
-                    flxRR(8)
-                        .fill(palette.rowHoverFill)
-                }
-            }
+            .craftBg(isSelected ? palette.rowSelectedFill : (isHovered ? palette.rowHoverFill : .clear), radius: 8)
             .contentShape(flxRR(8))
         }
         .buttonStyle(.plain)

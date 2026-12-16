@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { FLX_THEME_IDS, FlxHarmonyPalette, FlxThemeId, resolveHarmonyPalette } from '../theme/FlxThemeTokens';
+import { FLX_YOUKUN_MOTION_SPEC, FlxYoukunMotionThrottle } from '../theme/FlxYoukunMotion';
 import {
   AUTO_FASTEST_OUTBOUND,
   FLX_UI_ROUTING_MODES,
@@ -51,6 +52,9 @@ struct FlxMainPage {
   @State activeAiLeases: number = 0;
   @State locale: string = 'zh-Hans';
   @State focusedControl: string = 'power';
+  @State brandSurged: boolean = false;
+  @State reduceMotion: boolean = false;
+  private brandThrottle: FlxYoukunMotionThrottle = new FlxYoukunMotionThrottle();
 
   @State nodes: FlxOutboundNode[] = [
     { name: 'JP-Tokyo-01', server: '203.0.113.10', port: 443, protocol: 'VLESS', regionIso: 'JP', group: 'Primary', lastRttMs: 36, isBuiltin: false, isInfoNode: false },
@@ -96,6 +100,14 @@ struct FlxMainPage {
     return JSON.stringify(payload);
   }
 
+  private triggerYoukunBrandMotion(): void {
+    if (!this.brandThrottle.canTrigger(Date.now(), this.reduceMotion)) return;
+    this.brandSurged = true;
+    setTimeout(() => {
+      this.brandSurged = false;
+    }, Math.round(FLX_YOUKUN_MOTION_SPEC.durationMs * 0.38));
+  }
+
   build() {
     const palette = this.currentPalette();
     const copy = resolveHarmonyCopy(this.locale);
@@ -117,6 +129,10 @@ struct FlxMainPage {
           )
             .width(this.isTv() ? 36 : 22)
             .height(this.isTv() ? 36 : 22)
+            .scale({ x: this.brandSurged ? FLX_YOUKUN_MOTION_SPEC.wholePeakScale : 1.0, y: this.brandSurged ? FLX_YOUKUN_MOTION_SPEC.wholePeakScale : 1.0 })
+            .rotate({ angle: this.brandSurged ? FLX_YOUKUN_MOTION_SPEC.wholePeakRotateDeg : 0 })
+            .translate({ x: this.brandSurged ? 1.0 : 0, y: this.brandSurged ? -0.7 : 0 })
+            .onClick(() => { this.triggerYoukunBrandMotion(); })
           Text('flx')
             .fontSize(this.isTv() ? 28 : 18)
             .fontWeight(FontWeight.Medium)

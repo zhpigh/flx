@@ -417,6 +417,8 @@ cat > "$APP_BUNDLE/Contents/Info.plist" <<'PLIST'
     <string>14.0</string>
     <key>NSHighResolutionCapable</key>
     <true/>
+    <key>NSAppSleepDisabled</key>
+    <true/>
     <key>NSCameraUsageDescription</key>
     <string>flx uses your camera only when you choose Scan QR to import a subscription or node code.</string>
     <key>NSPrincipalClass</key>

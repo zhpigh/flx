@@ -16,6 +16,7 @@ struct ConnectNodeInspectorDrawer: View {
 
     @State private var isToggleHovered: Bool = false
     @State private var hoveredPolicy: NodeOverridePolicy?
+    @State private var showAdvancedDetails: Bool = false
 
     var body: some View {
         let inspectedNode = viewModel.inspectedOutboundNode
@@ -98,12 +99,6 @@ struct ConnectNodeInspectorDrawer: View {
             )
             hairlineDivider
             detailRow(
-                label: localeStore.ui("inspector.server"),
-                value: node.server.isEmpty ? "—" : "\(node.server):\(node.port)",
-                monospaced: true
-            )
-            hairlineDivider
-            detailRow(
                 label: localeStore.ui("inspector.latency"),
                 value: latencyText(for: latDisplay, localeStore: localeStore),
                 monospaced: true
@@ -114,9 +109,30 @@ struct ConnectNodeInspectorDrawer: View {
                 value: "\(viewModel.trafficStats.activeConnections)",
                 monospaced: true
             )
+            if !node.server.isEmpty {
+                advancedDetailsRow(for: node)
+            }
         }
         .padding(.horizontal, 12)
         .craftElevatedCard(palette: palette, cornerRadius: 10))
+    }
+
+    @inline(never)
+    private func advancedDetailsRow(for node: OutboundNode) -> AnyView {
+        AnyView(VStack(alignment: .leading, spacing: 0) {
+            hairlineDivider
+            Button(localeStore.ui("settings.advanced") + (showAdvancedDetails ? " ▴" : " ▾")) {
+                showAdvancedDetails.toggle()
+            }
+            .buttonStyle(.plain)
+            .font(flxFont(11, .medium))
+            .foregroundColor(palette.textTertiary)
+            .padding(.vertical, 7)
+            if showAdvancedDetails {
+                hairlineDivider
+                detailRow(label: localeStore.ui("inspector.server"), value: "\(Self.desensitizedHost(node.server)):\(node.port)", monospaced: true)
+            }
+        })
     }
 
     private func nodeActionButtons(node: OutboundNode) -> AnyView {
@@ -171,15 +187,7 @@ struct ConnectNodeInspectorDrawer: View {
                             Spacer(minLength: 2)
                         }
                         .padding(flxEdge(8, 6))
-                        .background {
-                            if isSelected {
-                                flxRR(6)
-                                    .fill(palette.rowSelectedFill)
-                            } else if isHovered {
-                                flxRR(6)
-                                    .fill(palette.rowHoverFill)
-                            }
-                        }
+                        .craftBg(isSelected ? palette.rowSelectedFill : (isHovered ? palette.rowHoverFill : .clear), radius: 6)
                         .contentShape(flxRR(6))
                     }
                     .buttonStyle(.plain)
@@ -215,6 +223,12 @@ struct ConnectNodeInspectorDrawer: View {
 
     private var hairlineDivider: some View {
         flxDivider(palette.hairline)
+    }
+
+    @inline(never)
+    private static func desensitizedHost(_ raw: String) -> String {
+        guard !raw.isEmpty else { return "—" }
+        return raw.hasSuffix(".example") ? "\(raw.prefix(while: { $0 != "." })).••••" : raw
     }
 
     private func detailRow(label: String, value: String, monospaced: Bool = false) -> some View {

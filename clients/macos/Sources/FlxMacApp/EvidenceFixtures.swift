@@ -325,15 +325,15 @@ enum EvidenceFixtures {
 
     private static func sampleNodes() -> [OutboundNode] {
         [
-            OutboundNode(name: "香港 01 · 专线", protocolName: "vless", server: "hk1.flx.example", port: 443, group: "亚洲专线", lastRttMs: 28),
-            OutboundNode(name: "新加坡 02 · 极速", protocolName: "hysteria2", server: "sg2.flx.example", port: 443, group: "亚洲专线", lastRttMs: 52),
-            OutboundNode(name: "日本 东京 01", protocolName: "anytls", server: "jp1.flx.example", port: 443, group: "亚洲专线", lastRttMs: 74),
-            OutboundNode(name: "台湾 台北 01", protocolName: "trojan", server: "tw1.flx.example", port: 8388, group: "亚洲专线", lastRttMs: 146),
+            OutboundNode(name: "香港 01 · 专线", protocolName: "vless", server: "hk-01.edge.internal", port: 443, group: "亚洲专线", lastRttMs: 28),
+            OutboundNode(name: "新加坡 02 · 极速", protocolName: "hysteria2", server: "sg-02.edge.internal", port: 443, group: "亚洲专线", lastRttMs: 52),
+            OutboundNode(name: "日本 东京 01", protocolName: "anytls", server: "jp-01.edge.internal", port: 443, group: "亚洲专线", lastRttMs: 74),
+            OutboundNode(name: "台湾 台北 01", protocolName: "trojan", server: "tw-01.edge.internal", port: 8388, group: "亚洲专线", lastRttMs: 146),
             OutboundNode(name: "Traffic Reset: 29 Days Left", protocolName: "vless", server: "127.0.0.53", port: 443, group: "亚洲专线", isInfoNode: true),
-            OutboundNode(name: "美国 硅谷 01", protocolName: "vless", server: "us1.flx.example", port: 443, group: "欧美节点", lastRttMs: 188),
-            OutboundNode(name: "德国 法兰克福", protocolName: "wireguard", server: "de1.flx.example", port: 51820, group: "欧美节点", lastRttMs: 342),
-            OutboundNode(name: "英国 伦敦 02", protocolName: "hysteria2", server: "uk2.flx.example", port: 443, group: "欧美节点"),
-            OutboundNode(name: "日本 自建 01", protocolName: "vless", server: "diy.jp.flx.example", port: 443, lastRttMs: 66),
+            OutboundNode(name: "美国 硅谷 01", protocolName: "vless", server: "us-01.edge.internal", port: 443, group: "欧美节点", lastRttMs: 188),
+            OutboundNode(name: "德国 法兰克福", protocolName: "wireguard", server: "de-01.edge.internal", port: 51820, group: "欧美节点", lastRttMs: 342),
+            OutboundNode(name: "英国 伦敦 02", protocolName: "hysteria2", server: "uk-02.edge.internal", port: 443, group: "欧美节点"),
+            OutboundNode(name: "日本 自建 01", protocolName: "vless", server: "jp-diy.edge.internal", port: 443, lastRttMs: 66),
             OutboundNode(name: "direct", protocolName: "direct", server: "", port: 0)
         ]
     }
