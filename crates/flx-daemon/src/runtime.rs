@@ -20,6 +20,7 @@ use flx_mesh::MeshEngine;
 use flx_proto::{EwmaConfig, EwmaFailoverGroup, build_proto_outbound};
 use tokio::sync::RwLock;
 
+use crate::feedback_state::FeedbackRuntime;
 use crate::transfer_runtime::TransferRuntime;
 use crate::wave18_state::Wave18State;
 
@@ -56,6 +57,7 @@ pub struct DaemonRuntime {
     pub wifi_guard_path: Arc<Mutex<Option<PathBuf>>>,
     pub transfer: Arc<TransferRuntime>,
     pub wave18: Arc<Wave18State>,
+    pub feedback: Arc<FeedbackRuntime>,
     allow_loopback_sub_fetch: Arc<AtomicBool>,
     sysproxy_dry_run: Arc<AtomicBool>,
 }
@@ -94,6 +96,7 @@ impl DaemonRuntime {
             wifi_guard_path: Arc::new(Mutex::new(None)),
             transfer: Arc::new(TransferRuntime::default()),
             wave18: Arc::new(Wave18State::default()),
+            feedback: Arc::new(FeedbackRuntime::default()),
             allow_loopback_sub_fetch: Arc::new(AtomicBool::new(false)),
             sysproxy_dry_run: Arc::new(AtomicBool::new(false)),
         }
@@ -358,7 +361,6 @@ impl DaemonRuntime {
     pub async fn mixed_status(&self) -> Option<MixedInboundStatus> {
         self.mixed.read().await.as_ref().map(|h| h.status())
     }
-
     /// Return real-time upload/download throughput and active connection count from Mixed inbound.
     pub async fn traffic_stats(&self) -> TrafficStats {
         self.mixed
@@ -368,7 +370,6 @@ impl DaemonRuntime {
             .map(|h| h.traffic().stats())
             .unwrap_or_default()
     }
-
     /// Return bounded active/recent connection list from Mixed inbound.
     pub async fn list_connections(&self) -> Vec<TrafficConnectionRecord> {
         self.mixed
@@ -378,11 +379,9 @@ impl DaemonRuntime {
             .map(|h| h.traffic().list_connections())
             .unwrap_or_default()
     }
-
     /// Gracefully stop the Mixed inbound if active.
     pub async fn shutdown_mixed(&self) {
-        let handle = self.mixed.write().await.take();
-        if let Some(h) = handle {
+        if let Some(h) = self.mixed.write().await.take() {
             h.shutdown().await;
         }
     }

@@ -209,6 +209,7 @@ pub async fn start_daemon(config: DaemonConfig) -> Result<DaemonHandle, DaemonEr
     {
         runtime.set_sysproxy_snapshot_path(parent.join("sysproxy-snapshot.json"));
         runtime.transfer.set_sandbox_root(parent.join("transfers"));
+        runtime.feedback.configure_base_dir(parent);
     }
     let mixed_listen_addr = if let Some(bind_addr) = config.mixed_listen_addr {
         Some(runtime.start_mixed_inbound(bind_addr).await?)

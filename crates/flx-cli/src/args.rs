@@ -140,6 +140,9 @@ pub enum Commands {
     Liquid {
         action: LiquidCommands,
     },
+    Feedback {
+        action: FeedbackCommands,
+    },
     Mcp {
         confirm_ms: u64,
     },
@@ -218,5 +221,38 @@ pub enum PairCommands {
     },
     Inspect {
         uri: String,
+    },
+}
+
+#[derive(Debug)]
+pub enum FeedbackCommands {
+    Preview {
+        summary: String,
+        kind: String,
+        repro_steps: Vec<String>,
+        error_code: Option<String>,
+        contact: Option<String>,
+        offline: bool,
+    },
+    Bundle {
+        summary: String,
+        kind: String,
+        channel: String,
+        out_dir: Option<String>,
+        relay_url: Option<String>,
+        consent: bool,
+        offline: bool,
+    },
+    Friction {
+        tool: String,
+        summary: String,
+        category: String,
+        error_code: Option<String>,
+        latency_ms: Option<u64>,
+        retries: u32,
+        list: bool,
+    },
+    Crash {
+        dismiss: bool,
     },
 }

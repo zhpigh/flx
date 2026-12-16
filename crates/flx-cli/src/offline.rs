@@ -41,6 +41,9 @@ pub(crate) fn try_handle_offline_cmd(
             snapshot.as_deref(),
         )),
         Commands::Pair { action } => Some(handle_pair_cmd(action, locale_override)),
+        Commands::Feedback { action } => {
+            crate::cmd_feedback::try_handle_offline_feedback(action, locale_override)
+        }
         _ => None,
     }
 }

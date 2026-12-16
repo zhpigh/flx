@@ -1,6 +1,8 @@
 mod args;
 mod args_parse;
+mod args_parse_feedback;
 mod args_parse_sub;
+mod cmd_feedback;
 mod cmd_wave5;
 mod cmd_wave7;
 mod mcp;
@@ -18,10 +20,7 @@ use flx_i18n::{ResponseCode, ResponseEnvelope};
 use serde_json::{Value, json};
 
 use crate::args::{Cli, Commands, IsolatedProxyCommands, LeaseCommands};
-use crate::cmd_wave5::{
-    execute_heal_cmd, execute_intent_cmd, execute_liquid_cmd, execute_mesh_cmd,
-    execute_sysproxy_cmd,
-};
+use crate::cmd_wave5::*;
 use crate::offline::try_handle_offline_cmd;
 
 /// Exit codes:
@@ -353,10 +352,8 @@ async fn execute_client_cmd(client: &DaemonClient, cmd: Commands) -> ResponseEnv
         Commands::Intent { action } => execute_intent_cmd(client, action).await,
         Commands::Sysproxy { action } => execute_sysproxy_cmd(client, action).await,
         Commands::Liquid { action } => execute_liquid_cmd(client, action).await,
-        Commands::Daemon { .. }
-        | Commands::Mcp { .. }
-        | Commands::Relay { .. }
-        | Commands::Pair { .. } => unreachable!(),
+        Commands::Feedback { action } => cmd_feedback::execute_feedback_cmd(client, action).await,
+        Commands::Daemon { .. } | Commands::Mcp { .. } | Commands::Relay { .. } | Commands::Pair { .. } => unreachable!(),
     }
 }
 
