@@ -1610,12 +1610,12 @@
       "ar": "يستخدم وضع التوجيه العام (القواعد / الشامل / المباشر) عند اختيار هذه العقدة."
     },
     "inspector.override_help_force_global": {
-      "en": "Temporarily switches to Global mode when this node is selected, and restores your global mode when switching away.",
-      "zh-Hans": "选中此节点时自动临时切换为全局模式；切回其他节点时自动恢复全局模式设置。",
-      "zh-Hant": "選取此節點時自動暫時切換為全域模式；切回其他節點時自動恢復全域設定。",
+      "en": "Temporarily switches to Global mode when this node is selected, and restores your previous mode when switching away.",
+      "zh-Hans": "选中此节点时自动临时切换为全局模式；切回其他节点时自动恢复原来的模式。",
+      "zh-Hant": "選取此節點時自動暫時切換為全域模式；切回其他節點時自動恢復原來的模式。",
       "ja": "このノードを選択した間のみ一時的にグローバルモードへ切替え、別ノードに戻すと元のモードへ復元します。",
-      "de": "Wechselt bei Auswahl dieses Knotens voruebergehend in den Global-Modus und stellt beim Wechsel zurueck.",
-      "ar": "يتحول مؤقتاً للوضع الشامل عند اختيار هذه العقدة، ويعود تلقائياً للوضع العام عند التبديل لغيرها."
+      "de": "Wechselt bei Auswahl dieses Knotens voruebergehend in den Global-Modus und stellt beim Wechsel den vorherigen Modus wieder her.",
+      "ar": "يتحول مؤقتاً للوضع الشامل عند اختيار هذه العقدة، ويعود تلقائياً إلى الوضع السابق عند التبديل لغيرها."
     },
     "inspector.override_help_rule_only": {
       "en": "Prevents selecting this node as the default exit; reserved exclusively for targets assigned in Rules.",

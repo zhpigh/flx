@@ -27,22 +27,22 @@ struct AddNodeSheetView: View {
         FlxCraftPalette.resolve(themeController.resolvedTheme)
     }
 
-    var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
+    var body: AnyView {
+        FlxVStack(alignment: .leading, spacing: 14) {
             flxText(localeStore.ui("add.title"), 15, .semibold, palette.textPrimary)
-                .tracking(-0.2)
+                .flxTrack(-0.2)
 
-            ZStack(alignment: .topLeading) {
+            FlxZStack(alignment: .topLeading) {
                 TextEditor(text: $viewModel.addInputText)
-                    .font(flxFont(12, .regular, .monospaced))
+                    .flxSetFont(flxFont(12, .regular, .monospaced))
                     .scrollContentBackground(.hidden)
-                    .padding(8)
-                    .frame(minHeight: 128, maxHeight: 168)
+                    .flxPad(8)
+                    .flxFlexFrame(minHeight: 128, maxHeight: 168)
                     .ltrTechnicalField()
 
                 if viewModel.addInputText.isEmpty {
                     flxText(localeStore.ui(isDropTargeted ? "add.drop_qr_hint" : "add.placeholder"), 12, .regular, isDropTargeted ? palette.accent : palette.textTertiary)
-                        .padding(flxEdge(13, 10))
+                        .flxPad(flxEdge(13, 10))
                         .allowsHitTesting(false)
                 }
             }
@@ -58,18 +58,18 @@ struct AddNodeSheetView: View {
 
             if let qrText = qrFeedbackText, !qrText.isEmpty {
                 Label(qrText, systemImage: isQrFeedbackError ? "exclamationmark.circle.fill" : "qrcode.viewfinder")
-                    .font(flxFont(12, .medium))
-                    .foregroundColor(isQrFeedbackError ? palette.statusRed : palette.statusGreen)
+                    .flxSetFont(flxFont(12, .medium))
+                    .flxFg(isQrFeedbackError ? palette.statusRed : palette.statusGreen)
             }
 
             if let err = viewModel.lastAddError, !err.isEmpty {
                 Label(err, systemImage: "xmark.circle.fill")
-                    .font(flxFont(12))
-                    .foregroundColor(palette.statusRed)
-                    .fixedSize(horizontal: false, vertical: true)
+                    .flxSetFont(flxFont(12))
+                    .flxFg(palette.statusRed)
+                    .flxFixed(horizontal: false, vertical: true)
             }
 
-            HStack(spacing: 6) {
+            FlxHStack(spacing: 6) {
                 CraftBorderedButton(
                     title: localeStore.ui("add.paste_clipboard"),
                     systemImage: "doc.on.clipboard",
@@ -105,7 +105,7 @@ struct AddNodeSheetView: View {
                 Spacer(minLength: 4)
             }
 
-            HStack(spacing: 8) {
+            FlxHStack(spacing: 8) {
                 Spacer()
 
                 CraftBorderedButton(
@@ -138,9 +138,9 @@ struct AddNodeSheetView: View {
                 .keyboardShortcut(.defaultAction)
             }
         }
-        .padding(20)
-        .frame(width: 472)
-        .background(palette.stage)
+        .flxPad(20)
+        .flxFrame(width: 472)
+        .flxFillBg(palette.stage)
         .sheet(isPresented: $isCameraSheetPresented) {
             QrCameraCaptureView(
                 palette: palette,
@@ -154,6 +154,7 @@ struct AddNodeSheetView: View {
                 }
             )
         }
+        .flxAny()
     }
 
     // MARK: - Smart Clipboard & QR Image Recognition

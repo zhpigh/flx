@@ -11,7 +11,7 @@ public enum NetworkRecoverReason: String, Decodable, Equatable, Sendable {
 
 /// Decoded `facts` payload from Wave 12A `network.recover` matching
 /// `crates/flx-daemon/src/handlers_wave12.rs` and `contracts/rpc-contract-vectors.json`.
-public struct NetworkRecoverResult: Decodable, Equatable, Sendable {
+public struct NetworkRecoverResult: Decodable, FlxTestEquatable {
     public let stateVersion: UInt64
     public let reason: String
     public let clearedSessions: Int

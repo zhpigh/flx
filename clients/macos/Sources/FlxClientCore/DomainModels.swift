@@ -3,7 +3,7 @@
 import Foundation
 
 /// Pending 2PC high-impact transaction protected by Dead-Man's Switch.
-public struct PendingTransaction: FlxDecodeOnlyModel, Equatable, Sendable, Identifiable {
+public struct PendingTransaction: FlxDecodeOnlyModel, FlxTestEquatable, Identifiable {
     public let txId: String
     public let snapshotId: String
     public let actorId: String
@@ -39,7 +39,7 @@ public struct PendingTransaction: FlxDecodeOnlyModel, Equatable, Sendable, Ident
 }
 
 /// Read-only Smart DNS self-healing status snapshot (Wave 21).
-public struct DnsHealthView: FlxDecodeOnlyModel, Equatable, Sendable {
+public struct DnsHealthView: FlxDecodeOnlyModel, FlxTestEquatable {
     public let state: String
     public let usingBootstrapFallback: Bool
 
@@ -62,7 +62,7 @@ public struct DnsHealthView: FlxDecodeOnlyModel, Equatable, Sendable {
 }
 
 /// Status snapshot returned by `status` and `preferences.set`.
-public struct StatusSnapshot: FlxDecodeOnlyModel, Equatable, Sendable {
+public struct StatusSnapshot: FlxDecodeOnlyModel, FlxTestEquatable {
     public let stateVersion: UInt64
     public let mode: RoutingMode
     public let selectedOutbound: String
@@ -139,7 +139,7 @@ public struct StatusSnapshot: FlxDecodeOnlyModel, Equatable, Sendable {
 }
 
 /// Declarative outbound node matching `flx_core::OutboundNode`.
-public struct OutboundNode: FlxDecodeOnlyModel, Equatable, Sendable, Identifiable {
+public struct OutboundNode: FlxDecodeOnlyModel, FlxTestEquatable, Identifiable {
     public let name: String
     public let protocolName: String
     public let server: String
@@ -185,8 +185,8 @@ public struct OutboundNode: FlxDecodeOnlyModel, Equatable, Sendable, Identifiabl
 }
 
 /// Ephemeral AI temporary routing rule lease matching `flx_core::TempRuleLease`.
-public struct TempRuleLease: FlxDecodeOnlyModel, Equatable, Sendable, Identifiable {
-    public struct RuleInfo: FlxDecodeOnlyModel, Equatable, Sendable {
+public struct TempRuleLease: FlxDecodeOnlyModel, FlxTestEquatable, Identifiable {
+    public struct RuleInfo: FlxDecodeOnlyModel, FlxTestEquatable {
         public let id: String
         public let expr: JSONValue
         public let outbound: String
@@ -241,7 +241,7 @@ public struct TempRuleLease: FlxDecodeOnlyModel, Equatable, Sendable, Identifiab
 }
 
 /// Isolated local proxy descriptor matching `flx_core::IsolatedProxyInfo`.
-public struct IsolatedProxyInfo: FlxDecodeOnlyModel, Equatable, Sendable, Identifiable {
+public struct IsolatedProxyInfo: FlxDecodeOnlyModel, FlxTestEquatable, Identifiable {
     public let proxyId: String
     public let listenAddr: String
     public let outbound: String
@@ -282,7 +282,7 @@ public struct IsolatedProxyInfo: FlxDecodeOnlyModel, Equatable, Sendable, Identi
 }
 
 /// Single step in single-URL diagnostic waterfall.
-public struct DiagnoseStep: FlxDecodeOnlyModel, Equatable, Sendable, Identifiable {
+public struct DiagnoseStep: FlxDecodeOnlyModel, FlxTestEquatable, Identifiable {
     public let stepId: String
     public let ok: Bool
     public let detail: LocalizedTriplet
@@ -302,7 +302,7 @@ extension DiagnoseStep {
 }
 
 /// End-to-end single-URL diagnostic report matching `flx_core::DiagnoseReport`.
-public struct DiagnoseReport: FlxDecodeOnlyModel, Equatable, Sendable {
+public struct DiagnoseReport: FlxDecodeOnlyModel, FlxTestEquatable {
     public let url: String
     public let host: String
     public let port: UInt16
@@ -348,7 +348,7 @@ public struct DiagnoseReport: FlxDecodeOnlyModel, Equatable, Sendable {
 }
 
 /// Immutable audit ledger record matching `flx_core::AuditEntry`.
-public struct AuditEntry: FlxDecodeOnlyModel, Equatable, Sendable, Identifiable {
+public struct AuditEntry: FlxDecodeOnlyModel, FlxTestEquatable, Identifiable {
     public let seq: UInt64
     public let stateVersion: UInt64
     public let timestampMs: UInt64

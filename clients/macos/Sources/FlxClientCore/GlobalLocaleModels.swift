@@ -3,7 +3,7 @@
 import Foundation
 
 /// Metadata for one entry in `locales/manifest.json` (200 global languages).
-public struct GlobalLocaleEntry: FlxDecodeOnlyModel, Equatable, Sendable, Identifiable {
+public struct GlobalLocaleEntry: FlxDecodeOnlyModel, FlxTestEquatable, Identifiable {
     public let code: String
     public let endonym: String
     public let englishName: String
@@ -31,7 +31,7 @@ extension GlobalLocaleEntry {
 }
 
 /// Root schema of `locales/manifest.json`.
-public struct LocaleManifest: FlxDecodeOnlyModel, Equatable, Sendable {
+public struct LocaleManifest: FlxDecodeOnlyModel, FlxTestEquatable {
     public let schemaVersion: Int
     public let defaultLocale: String
     public let sourcePack: String

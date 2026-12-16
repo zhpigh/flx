@@ -16,15 +16,6 @@ public extension FlxRpcTransport {
         let effectiveReason = normalizedReason.isEmpty
             ? NetworkRecoverReason.manual.rawValue
             : normalizedReason
-        return await call(
-            method: "network.recover",
-            params: .object([
-                "reason": .string(effectiveReason),
-                "actor_kind": .string(actorKind),
-                "actor_id": .string(actorId),
-                "trust": .string(trust)
-            ]),
-            locale: locale
-        )
+        return await _flxCallActor(self, "network.recover", actorKind: actorKind, actorId: actorId, trust: trust, reason: effectiveReason, locale: locale)
     }
 }

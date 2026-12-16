@@ -28,7 +28,7 @@ public enum EmbeddedDaemonError: Error, LocalizedError, Equatable, Sendable {
 
 /// Launch configuration for the embedded `flxctl daemon` helper process.
 /// Never passes `--sysproxy` so host OS proxy settings are never mutated implicitly.
-public struct EmbeddedDaemonConfig: Equatable, Sendable {
+public struct EmbeddedDaemonConfig: FlxTestEquatable {
     public let binaryURL: URL
     public let runtimeDirectory: URL
     public let mixedListenAddr: String

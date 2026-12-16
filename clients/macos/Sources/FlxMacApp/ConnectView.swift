@@ -48,7 +48,8 @@ struct ConnectView: View {
         viewModel.status?.mode ?? .rule
     }
 
-    var body: some View {
+    var body: AnyView {
+        flxErase {
         GeometryReader { geo in
             let metrics = ConnectLayoutMetrics.solve(
                 detailWidth: Double(geo.size.width),
@@ -56,8 +57,8 @@ struct ConnectView: View {
                 inspectorRequested: isInspectorPresented && !viewModel.userNodes.isEmpty
             )
 
-            ZStack(alignment: .trailing) {
-                HStack(spacing: 0) {
+            FlxZStack(alignment: .trailing) {
+                FlxHStack(spacing: 0) {
                     NodeListSectionView(
                         viewModel: viewModel,
                         themeController: themeController,
@@ -66,9 +67,9 @@ struct ConnectView: View {
                             openInspector(availableDetailWidth: geo.size.width)
                         }
                     )
-                    .frame(width: CGFloat(metrics.effectiveMiddleWidth))
-                    .frame(maxHeight: .infinity)
-                    .clipped()
+                    .flxFrame(width: CGFloat(metrics.effectiveMiddleWidth))
+                    .flxFlexFrame(maxHeight: .infinity)
+                    .flxClip()
 
                     CraftResizableSplitDivider(
                         width: $middleColumnWidth,
@@ -89,8 +90,8 @@ struct ConnectView: View {
                         if metrics.inspectorPlacement == .inline {
                             Rectangle()
                                 .fill(palette.hairline)
-                                .frame(width: 0.5)
-                                .frame(maxHeight: .infinity)
+                                .flxFrame(width: 0.5)
+                                .flxFlexFrame(maxHeight: .infinity)
 
                             ConnectNodeInspectorDrawer(
                                 viewModel: viewModel,
@@ -108,11 +109,11 @@ struct ConnectView: View {
                         .ignoresSafeArea()
                         .onTapGesture(perform: closeInspector)
 
-                    HStack(spacing: 0) {
+                    FlxHStack(spacing: 0) {
                         Rectangle()
                             .fill(palette.hairline)
-                            .frame(width: 0.5)
-                            .frame(maxHeight: .infinity)
+                            .flxFrame(width: 0.5)
+                            .flxFlexFrame(maxHeight: .infinity)
 
                         ConnectNodeInspectorDrawer(
                             viewModel: viewModel,
@@ -132,15 +133,16 @@ struct ConnectView: View {
             }
         }
     }
+    }
 
     private func centerStageView(
         useCompactTwoRowActions: Bool,
         isCompactConnections: Bool,
         availableDetailWidth: CGFloat
     ) -> some View {
-        ZStack(alignment: .topTrailing) {
-            ScrollView(.vertical, showsIndicators: false) {
-                VStack(alignment: .leading, spacing: 12) {
+        FlxZStack(alignment: .topTrailing) {
+            FlxScroll(.vertical, showsIndicators: false) {
+                FlxVStack(alignment: .leading, spacing: 12) {
                     ConnectGlobalControlCard(
                         viewModel: viewModel,
                         palette: palette,
@@ -166,45 +168,42 @@ struct ConnectView: View {
                         isCompactConnections: isCompactConnections
                     )
                 }
-                .padding(.top, 38)
-                .padding(.horizontal, 20)
-                .padding(.bottom, 20)
+                .flxPad(.top, 38)
+                .flxPad(.horizontal, 20)
+                .flxPad(.bottom, 20)
             }
-            .clipped()
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(palette.stage)
+            .flxClip()
+            .flxFlexFrame(maxWidth: .infinity, maxHeight: .infinity)
+            .flxFillBg(palette.stage)
 
             if !isInspectorPresented {
                 let inspectedCount = viewModel.inspectedOutboundNode
                     .flatMap { viewModel.nodePolicy(for: $0.name)?.customConditionCount } ?? 0
-                Button {
+                let inspectorFg = isInspectorBtnHovered ? palette.textPrimary : palette.textSecondary
+                FlxBtn {
                     openInspector(availableDetailWidth: availableDetailWidth)
                 } label: {
-                    HStack(spacing: 5) {
-                        Image(systemName: "slider.horizontal.3")
-                            .font(flxFont(11, .medium))
-                        Text(localeStore.ui("inspector.node_rules_entry"))
-                            .font(flxFont(11.5, .medium))
-                            .lineLimit(1)
+                    FlxHStack(spacing: 5) {
+                        flxIcon("slider.horizontal.3", 11, .medium, inspectorFg)
+                        flxText(localeStore.ui("inspector.node_rules_entry"), 11.5, .medium, inspectorFg)
+                            .flxLineLimit(1)
                         if inspectedCount > 0 {
                             flxText("\(inspectedCount)", 10, .semibold, palette.accent, .monospaced)
                                 .ltrTechnicalField()
                         }
                     }
-                    .foregroundColor(isInspectorBtnHovered ? palette.textPrimary : palette.textSecondary)
-                    .padding(.horizontal, 9)
-                    .frame(height: 24)
+                    .flxPad(.horizontal, 9)
+                    .flxFrame(height: 24)
                     .craftBoxSurface(
                         fill: isInspectorBtnHovered ? palette.rowHoverFill : palette.cardSurface,
                         border: palette.cardBorder,
                         radius: 12
                     )
                 }
-                .buttonStyle(.plain)
-                .help(localeStore.ui("inspector.toggle_help"))
-                .onHover { isInspectorBtnHovered = $0 }
-                .padding(.top, 10)
-                .padding(.trailing, 14)
+                .flxHelp(localeStore.ui("inspector.toggle_help"))
+                .flxHover { isInspectorBtnHovered = $0 }
+                .flxPad(.top, 10)
+                .flxPad(.trailing, 14)
             }
         }
     }
@@ -230,16 +229,16 @@ struct ConnectView: View {
     }
 
     private var emptyStageView: AnyView {
-        AnyView(VStack(spacing: 14) {
+        AnyView(FlxVStack(spacing: 14) {
             flxIcon("globe", 20, .light, palette.textSecondary)
-                .frame(width: 48, height: 48)
+                .flxFrame(width: 48, height: 48)
                 .craftBoxSurface(fill: palette.cardSurface, border: palette.cardBorder, radius: 12)
 
-            VStack(spacing: 4) {
+            FlxVStack(spacing: 4) {
                 flxText(localeStore.ui("nodes.empty_title"), 16, .semibold, palette.textPrimary)
                 flxText(localeStore.ui("nodes.empty_hint"), 12.5, .regular, palette.textSecondary)
-                    .multilineTextAlignment(.center)
-                    .frame(maxWidth: 320)
+                    .flxTextAlign(.center)
+                    .flxFlexFrame(maxWidth: 320)
             }
 
             CraftPrimaryButton(
@@ -255,9 +254,9 @@ struct ConnectView: View {
                 viewModel.lastImportResult = nil
                 viewModel.isAddSheetPresented = true
             }
-            .padding(.top, 2)
+            .flxPad(.top, 2)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .flxFlexFrame(maxWidth: .infinity, maxHeight: .infinity)
         .background(palette.stage))
     }
 

@@ -9,38 +9,30 @@ import SafariServices
 /// directly to the local 0600 `flx` Unix Domain Socket daemon with capability-token auth,
 /// falling back cleanly to a two-layer `DAEMON_UNREACHABLE` envelope when offline.
 public final class SafariWebExtensionHandler: NSObject, NSExtensionRequestHandling {
-    private let defaultSocketPath = "/tmp/flx.sock"
-    private let defaultTokenPath = "/tmp/flx.token"
-    private let maxResponseBytes = 256 * 1024
-
     public func beginRequest(with context: NSExtensionContext) {
-        let request = context.inputItems.first as? NSExtensionItem
-        let message = request?.userInfo?[SFExtensionMessageKey]
-        let responsePayload = handleIncomingMessage(message)
-
+        let req = (context.inputItems.first as? NSExtensionItem)?.userInfo?[SFExtensionMessageKey]
         let response = NSExtensionItem()
-        response.userInfo = [SFExtensionMessageKey: responsePayload]
+        response.userInfo = [SFExtensionMessageKey: handleIncomingMessage(req)]
         context.completeRequest(returningItems: [response], completionHandler: nil)
     }
 
-    internal func handleIncomingMessage(_ rawMessage: Any?) -> [String: Any] {
-        guard var reqObj = rawMessage as? [String: Any] else {
+    internal func handleIncomingMessage(_ rawMessage: Any?) -> NSDictionary {
+        guard let src = rawMessage as? NSDictionary else {
             return makeErrorEnvelope(
                 id: 0,
                 code: "INVALID_ARGUMENT",
-                stepId: "safari.bridge",
                 message: "Expected JSON-RPC 2.0 dictionary payload."
             )
         }
 
-        let rpcId = reqObj["id"] ?? 1
+        let reqObj = NSMutableDictionary(dictionary: src)
+        let rpcId: Any = reqObj["id"] ?? NSNumber(value: 1)
         if reqObj["jsonrpc"] == nil {
             reqObj["jsonrpc"] = "2.0"
         }
-        if (reqObj["token"] as? String)?.isEmpty ?? true {
-            if let token = readCapabilityToken() {
-                reqObj["token"] = token
-            }
+        let existingToken = reqObj["token"] as? NSString
+        if existingToken == nil || existingToken!.length == 0, let token = readCapabilityToken() {
+            reqObj["token"] = token
         }
 
         guard JSONSerialization.isValidJSONObject(reqObj),
@@ -48,36 +40,35 @@ public final class SafariWebExtensionHandler: NSObject, NSExtensionRequestHandli
             return makeErrorEnvelope(
                 id: rpcId,
                 code: "INVALID_ARGUMENT",
-                stepId: "safari.bridge",
                 message: "Failed to encode JSON-RPC 2.0 request."
             )
         }
 
-        let socketPath = ProcessInfo.processInfo.environment["FLX_SOCKET"] ?? defaultSocketPath
+        let socketPath = getenv("FLX_SOCKET").map { String(cString: $0) } ?? "/tmp/flx.sock"
         guard let replyData = sendUnixJsonLine(socketPath: socketPath, payload: wireBytes),
-              let parsed = try? JSONSerialization.jsonObject(with: replyData, options: []) as? [String: Any] else {
+              let parsed = try? JSONSerialization.jsonObject(with: replyData, options: []) as? NSDictionary else {
             return makeErrorEnvelope(
                 id: rpcId,
                 code: "DAEMON_UNREACHABLE",
-                stepId: "safari.bridge",
                 message: "Local flx daemon is unreachable; browser extension remains in standalone lite mode."
             )
         }
         return parsed
     }
 
-    private func readCapabilityToken() -> String? {
-        let envPath = ProcessInfo.processInfo.environment["FLX_TOKEN_FILE"]
-        let candidates = [envPath, defaultTokenPath].compactMap { $0 }
-        for path in candidates {
-            if let raw = try? String(contentsOfFile: path, encoding: .utf8) {
-                let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-                if !trimmed.isEmpty {
-                    return trimmed
-                }
-            }
+    private func readCapabilityToken() -> NSString? {
+        if let envPath = getenv("FLX_TOKEN_FILE"), let tok = readTrimmedFile(String(cString: envPath)) {
+            return tok
         }
-        return nil
+        return readTrimmedFile("/tmp/flx.token")
+    }
+
+    private func readTrimmedFile(_ path: String) -> NSString? {
+        guard let raw = try? NSString(contentsOfFile: path, encoding: String.Encoding.utf8.rawValue) else {
+            return nil
+        }
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? nil : (trimmed as NSString)
     }
 
     private func sendUnixJsonLine(socketPath: String, payload: Data) -> Data? {
@@ -86,78 +77,67 @@ public final class SafariWebExtensionHandler: NSObject, NSExtensionRequestHandli
         defer { Darwin.close(fd) }
 
         var timeout = timeval(tv_sec: 3, tv_usec: 0)
-        _ = withUnsafePointer(to: &timeout) { ptr in
-            Darwin.setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, ptr, socklen_t(MemoryLayout<timeval>.size))
-            return Darwin.setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, ptr, socklen_t(MemoryLayout<timeval>.size))
-        }
+        let tvLen = socklen_t(MemoryLayout<timeval>.size)
+        _ = Darwin.setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &timeout, tvLen)
+        _ = Darwin.setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &timeout, tvLen)
 
         var addr = sockaddr_un()
         addr.sun_family = sa_family_t(AF_UNIX)
-        let pathBytes = socketPath.utf8CString
-        let maxLen = MemoryLayout.size(ofValue: addr.sun_path)
-        guard pathBytes.count <= maxLen else { return nil }
-        withUnsafeMutablePointer(to: &addr.sun_path.0) { dst in
-            pathBytes.withUnsafeBufferPointer { src in
-                guard let base = src.baseAddress else { return }
-                memcpy(dst, base, src.count)
-            }
+        let copiedPath = socketPath.withCString { cstr -> Bool in
+            let len = strlen(cstr) + 1
+            guard len <= MemoryLayout.size(ofValue: addr.sun_path) else { return false }
+            withUnsafeMutablePointer(to: &addr.sun_path.0) { _ = memcpy($0, cstr, len) }
+            return true
         }
+        guard copiedPath else { return nil }
 
-        let addrLen = socklen_t(MemoryLayout<sockaddr_un>.size)
         let connected = withUnsafePointer(to: &addr) { ptr -> Int32 in
             ptr.withMemoryRebound(to: sockaddr.self, capacity: 1) { sa in
-                Darwin.connect(fd, sa, addrLen)
+                Darwin.connect(fd, sa, socklen_t(MemoryLayout<sockaddr_un>.size))
             }
         }
         guard connected == 0 else { return nil }
 
-        var framed = payload
-        framed.append(0x0A)
-        let sentOk = framed.withUnsafeBytes { rawBuf -> Bool in
-            guard let base = rawBuf.baseAddress else { return false }
-            var total = 0
-            while total < framed.count {
-                let n = Darwin.write(fd, base.advanced(by: total), framed.count - total)
-                if n <= 0 { return false }
-                total += n
-            }
-            return true
+        let framed = NSMutableData(data: payload)
+        var newline: UInt8 = 0x0A
+        framed.append(&newline, length: 1)
+        var offset = 0
+        while offset < framed.length {
+            let written = Darwin.write(fd, framed.bytes.advanced(by: offset), framed.length - offset)
+            if written <= 0 { return nil }
+            offset += written
         }
-        guard sentOk else { return nil }
 
-        var out = Data()
-        var chunk = [UInt8](repeating: 0, count: 4096)
-        while out.count < maxResponseBytes {
-            let n = Darwin.read(fd, &chunk, chunk.count)
+        let out = NSMutableData()
+        let buf = UnsafeMutablePointer<UInt8>.allocate(capacity: 4096)
+        defer { buf.deallocate() }
+        while out.length < 262_144 {
+            let n = Darwin.read(fd, buf, 4096)
             if n <= 0 { break }
-            out.append(chunk, count: n)
-            if chunk[0..<n].contains(0x0A) { break }
+            if let hit = memchr(buf, 0x0A, n) {
+                let len = hit.assumingMemoryBound(to: UInt8.self) - buf
+                out.append(buf, length: len)
+                return out as Data
+            }
+            out.append(buf, length: n)
         }
-        guard !out.isEmpty else { return nil }
-        if let newlineIdx = out.firstIndex(of: 0x0A) {
-            return out.subdata(in: 0..<newlineIdx)
-        }
-        return out
+        return out.length == 0 ? nil : (out as Data)
     }
 
-    private func makeErrorEnvelope(id: Any, code: String, stepId: String, message: String) -> [String: Any] {
-        return [
-            "jsonrpc": "2.0",
-            "id": id,
-            "result": [
-                "ok": false,
-                "code": code,
-                "step_id": stepId,
-                "retryable": true,
-                "facts": [:] as [String: Any],
-                "active_locale": "en",
-                "direction": "ltr",
-                "message_key": "err.daemon_unreachable",
-                "params": [:] as [String: String],
-                "message": message,
-                "next_action": "Start flx daemon or use standalone lite mode.",
-                "diagnostic": NSNull()
-            ]
-        ]
+    private func makeErrorEnvelope(id: Any, code: String, message: String) -> NSDictionary {
+        let result = NSMutableDictionary()
+        result["ok"] = false
+        result["code"] = code
+        result["step_id"] = "safari.bridge"
+        result["retryable"] = true
+        result["facts"] = NSDictionary()
+        result["active_locale"] = "en"
+        result["direction"] = "ltr"
+        result["message_key"] = "err.daemon_unreachable"
+        result["params"] = NSDictionary()
+        result["message"] = message
+        result["next_action"] = "Start flx daemon or use standalone lite mode."
+        result["diagnostic"] = NSNull()
+        return ["jsonrpc": "2.0", "id": id, "result": result]
     }
 }

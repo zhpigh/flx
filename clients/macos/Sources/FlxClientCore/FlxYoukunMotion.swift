@@ -5,7 +5,7 @@ import CoreGraphics
 import Foundation
 
 /// Exact SSOT §5 Youkun 420ms "Breakwater Glide" keyframe pose on the canonical 512x512 grid.
-public struct FlxYoukunMotionPose: Equatable, Sendable {
+public struct FlxYoukunMotionPose: FlxTestEquatable {
     public let wholeTx: CGFloat
     public let wholeTy: CGFloat
     public let wholeDeg: CGFloat

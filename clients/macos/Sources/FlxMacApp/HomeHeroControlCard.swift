@@ -18,7 +18,8 @@ struct HomeHeroControlCard: View {
         viewModel.status?.mode ?? .rule
     }
 
-    var body: some View {
+    var body: AnyView {
+        flxErase {
         let isConnected = viewModel.isProtectedActive
         let activeNode = viewModel.effectiveDefaultExitNode
         let dotColor = craftConnectionDotColor(
@@ -27,13 +28,13 @@ struct HomeHeroControlCard: View {
             palette: palette
         )
 
-        VStack(alignment: .leading, spacing: 13) {
-            HStack(alignment: .center, spacing: 8) {
+        FlxVStack(alignment: .leading, spacing: 13) {
+            FlxHStack(alignment: .center, spacing: 8) {
                 CraftStatusDot(color: dotColor, size: 7.5)
 
                 flxText(globalConnectionHeadline, 21, .semibold, palette.textPrimary)
-                    .tracking(-0.35)
-                    .lineLimit(1)
+                    .flxTrack(-0.35)
+                    .flxLineLimit(1)
 
                 if viewModel.isModeOverriddenByNode {
                     CraftProtocolBadge(
@@ -52,10 +53,10 @@ struct HomeHeroControlCard: View {
                 ) { next in
                     Task { await viewModel.setMasterSwitch(next) }
                 }
-                .help(localeStore.ui("help.master_switch"))
+                .flxHelp(localeStore.ui("help.master_switch"))
             }
 
-            HStack(spacing: 10) {
+            FlxHStack(spacing: 10) {
                 defaultExitButton(activeNode: activeNode)
 
                 Spacer(minLength: 8)
@@ -73,17 +74,17 @@ struct HomeHeroControlCard: View {
 
             flxDivider(palette.hairline)
 
-            VStack(alignment: .leading, spacing: 8) {
-                HStack(alignment: .firstTextBaseline, spacing: 10) {
+            FlxVStack(alignment: .leading, spacing: 8) {
+                FlxHStack(alignment: .firstTextBaseline, spacing: 10) {
                     flxText(TrafficFormatter.formatSpeed(viewModel.trafficStats.downBps), 19, .semibold, isConnected ? palette.textPrimary : palette.textTertiary, .monospaced)
-                        .tracking(-0.35)
-                        .lineLimit(1)
-                        .fixedSize(horizontal: true, vertical: false)
+                        .flxTrack(-0.35)
+                        .flxLineLimit(1)
+                        .flxFixed(horizontal: true, vertical: false)
                         .ltrTechnicalField()
 
                     flxText("↑ \(TrafficFormatter.formatSpeed(viewModel.trafficStats.upBps))", 11.5, .medium, isConnected ? palette.statusGreen : palette.textTertiary, .monospaced)
-                        .lineLimit(1)
-                        .fixedSize(horizontal: true, vertical: false)
+                        .flxLineLimit(1)
+                        .flxFixed(horizontal: true, vertical: false)
                         .ltrTechnicalField()
 
                     Spacer(minLength: 6)
@@ -91,9 +92,9 @@ struct HomeHeroControlCard: View {
                     Text(
                         "↑ \(TrafficFormatter.formatBytes(viewModel.trafficStats.totalUpBytes)) · ↓ \(TrafficFormatter.formatBytes(viewModel.trafficStats.totalDownBytes))"
                     )
-                    .font(flxFont(11, .regular, .monospaced))
-                    .foregroundColor(palette.textTertiary)
-                    .lineLimit(1)
+                    .flxSetFont(flxFont(11, .regular, .monospaced))
+                    .flxFg(palette.textTertiary)
+                    .flxLineLimit(1)
                     .ltrTechnicalField()
                 }
 
@@ -107,19 +108,20 @@ struct HomeHeroControlCard: View {
                         isActive: isConnected,
                         palette: palette
                     )
-                    .frame(height: 36)
+                    .flxFrame(height: 36)
                     .transition(.opacity)
                 }
             }
             .animation(.easeInOut(duration: 0.18), value: TrafficFormatter.hasLiveSparklineSignal(samples: viewModel.trafficHistory, isActive: isConnected))
         }
-        .padding(16)
-        .clipped()
+        .flxPad(16)
+        .flxClip()
         .craftElevatedCard(palette: palette, cornerRadius: 12)
+    }
     }
 
     private func defaultExitButton(activeNode: OutboundNode?) -> some View {
-        Button {
+        FlxBtn {
             if viewModel.userNodes.isEmpty {
                 viewModel.lastAddError = nil
                 viewModel.isAddSheetPresented = true
@@ -127,40 +129,38 @@ struct HomeHeroControlCard: View {
                 viewModel.selectPage(.connect)
             }
         } label: {
-            HStack(spacing: 6) {
+            FlxHStack(spacing: 6) {
                 if viewModel.userNodes.isEmpty {
                     flxIcon("plus.circle", 11.5, .medium, palette.accent)
                     flxText(localeStore.ui("nodes.empty_cta"), 12, .medium, palette.textPrimary)
-                        .lineLimit(1)
+                        .flxLineLimit(1)
                 } else {
                     flxText(localeStore.ui("connect.default_egress", params: ["node": defaultExitDisplayName]), 12, .medium, palette.textPrimary)
-                        .lineLimit(1)
-                        .truncationMode(.tail)
+                        .flxLineLimit(1, trunc: .tail)
 
                     if let activeNode, !activeNode.isBuiltin {
-                        Text("·").foregroundColor(palette.textTertiary)
+                        Text("·").flxFg(palette.textTertiary)
                         flxText(activeNode.protocolShortBadge, 10.5, .medium, palette.textSecondary, .monospaced)
-                            .lineLimit(1)
-                            .fixedSize(horizontal: true, vertical: false)
+                            .flxLineLimit(1)
+                            .flxFixed(horizontal: true, vertical: false)
                             .ltrTechnicalField()
-                        Text("·").foregroundColor(palette.textTertiary)
+                        Text("·").flxFg(palette.textTertiary)
                         let lat = viewModel.latencyDisplay(for: activeNode)
                         flxText(latencyText(for: lat, localeStore: localeStore), 11.5, .regular, craftLatencyColor(for: lat, palette: palette), .monospaced)
-                            .lineLimit(1)
-                            .fixedSize(horizontal: true, vertical: false)
+                            .flxLineLimit(1)
+                            .flxFixed(horizontal: true, vertical: false)
                             .ltrTechnicalField()
                     }
 
                     flxIcon("chevron.right", 9.5, .semibold, palette.textTertiary)
                 }
             }
-            .padding(.horizontal, 10)
-            .frame(height: 28)
+            .flxPad(.horizontal, 10)
+            .flxFrame(height: 28)
             .craftBoxSurface(fill: isExitHovered ? palette.rowHoverFill : palette.inputFill, border: palette.hairline, radius: 7, lineWidth: 0.5)
         }
-        .buttonStyle(.plain)
-        .help(localeStore.ui("home.switch_node_help"))
-        .onHover { isExitHovered = $0 }
+        .flxHelp(localeStore.ui("home.switch_node_help"))
+        .flxHover { isExitHovered = $0 }
     }
 
     private var globalConnectionHeadline: String {

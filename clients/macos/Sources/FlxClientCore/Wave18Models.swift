@@ -10,7 +10,7 @@ public enum PeerLifecycleState: String, Decodable, Equatable, Sendable {
 }
 
 /// Wave 18A first-time pairing request awaiting explicit human approval (`pair.pending`).
-public struct PendingPairRequest: Decodable, Equatable, Sendable, Identifiable {
+public struct PendingPairRequest: Decodable, FlxTestEquatable, Identifiable {
     public let requestId, peerId, pubkeyHex, pubkeyFingerprint, deviceName, presentedCodeKind: String
     public let pairEpoch, requestedAtUnix: UInt64
     public let state: PeerLifecycleState
@@ -27,7 +27,7 @@ public struct PendingPairRequest: Decodable, Equatable, Sendable, Identifiable {
 }
 
 /// Wave 18A permanently trusted mesh device (`mesh.peers` `trusted_peers`, `pair.approve`, `mesh.disconnect`/`reconnect`).
-public struct TrustedPeerView: Decodable, Equatable, Sendable, Identifiable {
+public struct TrustedPeerView: Decodable, FlxTestEquatable, Identifiable {
     public let peerId, pubkeyHex, pubkeyFingerprint, deviceName, virtualIp: String
     public let isOwnDevice, egressAllowed: Bool
     public let lifecycleState: PeerLifecycleState
@@ -57,7 +57,7 @@ public struct TrustedPeerView: Decodable, Equatable, Sendable, Identifiable {
 }
 
 /// Unified display item merging runtime `MeshPeerRecord` metrics with Wave 18A `TrustedPeerView` 3-state lifecycle.
-public struct UnifiedMeshDevice: Equatable, Sendable, Identifiable {
+public struct UnifiedMeshDevice: FlxTestEquatable, Identifiable {
     public let id, name, virtualIp, pubkeyFingerprint: String
     public let lifecycleState: PeerLifecycleState
     public let linkTruth: MeshLinkTruth
@@ -96,7 +96,7 @@ public enum SubShareRequestState: String, Decodable, Equatable, Sendable {
 }
 
 /// Redacted subscription summary returned by `mesh.sub_summaries` (strictly ZERO URL/Token/password).
-public struct SubSummaryView: Decodable, Equatable, Sendable, Identifiable {
+public struct SubSummaryView: Decodable, FlxTestEquatable, Identifiable {
     public let group: String
     public let nodeCount: Int
     public let autoSyncEligible: Bool
@@ -111,7 +111,7 @@ public struct SubSummaryView: Decodable, Equatable, Sendable, Identifiable {
 }
 
 /// Peer-attributed redacted subscription summary for display in `SubscriptionManagerSheetView`.
-public struct PeerSubSummaryItem: Equatable, Sendable, Identifiable {
+public struct PeerSubSummaryItem: FlxTestEquatable, Identifiable {
     public let peerId, peerName: String
     public let summary: SubSummaryView
     public var id: String { "\(peerId)::\(summary.group)" }
@@ -122,7 +122,7 @@ public struct PeerSubSummaryItem: Equatable, Sendable, Identifiable {
 }
 
 /// Wire view of a subscription share request (`mesh.sub_sync_request` / `mesh.sub_sync_respond`).
-public struct SubShareRequestView: Decodable, Equatable, Sendable, Identifiable {
+public struct SubShareRequestView: Decodable, FlxTestEquatable, Identifiable {
     public let requestId, requesterPeerId, group: String
     public let isOwnDevice, autoSyncEligible: Bool
     public let state: SubShareRequestState
@@ -141,7 +141,7 @@ public struct SubShareRequestView: Decodable, Equatable, Sendable, Identifiable 
 }
 
 /// Wire view of an active subscription share grant (`mesh.sub_sync_respond` -> `delivery.grant`).
-public struct SubShareGrantView: Decodable, Equatable, Sendable, Identifiable {
+public struct SubShareGrantView: Decodable, FlxTestEquatable, Identifiable {
     public let grantId, peerId, group: String
     public let mode: SubShareMode
     public let isOwnDevice, urlStripped, subscriptionUrlIncluded: Bool
@@ -161,7 +161,7 @@ public struct SubShareGrantView: Decodable, Equatable, Sendable, Identifiable {
 }
 
 /// Outcome returned inside `facts.delivery` by `mesh.sub_sync_respond` / auto-sync.
-public struct SubShareDeliveryView: Decodable, Equatable, Sendable {
+public struct SubShareDeliveryView: Decodable, FlxTestEquatable {
     public let request: SubShareRequestView
     public let grant: SubShareGrantView?
     public let urlStripped, subscriptionUrlIncluded: Bool
@@ -174,7 +174,7 @@ public struct SubShareDeliveryView: Decodable, Equatable, Sendable {
 }
 
 /// Outcome returned inside `facts.revocation` by `mesh.sub_sync_revoke`.
-public struct SubShareRevokeOutcome: Decodable, Equatable, Sendable {
+public struct SubShareRevokeOutcome: Decodable, FlxTestEquatable {
     public let revokedGrantIds: [String]
     public let clearedDeliveredNodesCount, remainingGrantsCount: Int
 
@@ -191,7 +191,7 @@ public enum FirewallStatus: String, Decodable, Equatable, Sendable {
 }
 
 /// Single localized guidance step emitted by `firewall.diagnose` / `firewall.recheck`.
-public struct FirewallGuidanceStep: Decodable, Equatable, Sendable, Identifiable {
+public struct FirewallGuidanceStep: Decodable, FlxTestEquatable, Identifiable {
     public let step: Int
     public let messageKey, text: String
     public var id: Int { step }
@@ -205,7 +205,7 @@ extension FirewallGuidanceStep {
 }
 
 /// Structured read-only firewall diagnosis report returned inside `facts.firewall`.
-public struct FirewallDiagnosis: Decodable, Equatable, Sendable {
+public struct FirewallDiagnosis: Decodable, FlxTestEquatable {
     public let os, probeSource, summaryKey, summary: String
     public let status: FirewallStatus
     public let supportsOneClickFix, readOnlyProbe: Bool

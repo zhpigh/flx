@@ -10,7 +10,7 @@ public enum NodeLatencyDisplay: Equatable, Sendable {
 }
 
 /// Ordered subscription/node group for clean grouped rendering.
-public struct NodeGroupSection: Equatable, Sendable, Identifiable {
+public struct NodeGroupSection: FlxTestEquatable, Identifiable {
     public let title: String
     public let rawGroup: String
     public let nodes: [OutboundNode]

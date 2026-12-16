@@ -26,48 +26,45 @@ struct AddRuleAppPickerPanel: View {
         }
     }
 
-    var body: some View {
+    var body: AnyView {
+        flxErase {
         VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 6) {
+            FlxHStack(spacing: 6) {
                 flxIcon("magnifyingglass", 11.5, .regular, palette.textTertiary)
                 TextField(localeStore.ui("rules.app_search"), text: $appSearchQuery)
-                    .textFieldStyle(.plain)
-                    .font(flxFont(12))
-                    .foregroundColor(palette.textPrimary)
+                    .flxPlainTextField()
+                    .flxSetFont(flxFont(12))
+                    .flxFg(palette.textPrimary)
             }
-            .padding(.horizontal, 10)
-            .frame(height: 28)
+            .flxPad(.horizontal, 10)
+            .flxFrame(height: 28)
             .craftBoxSurface(fill: palette.cardSurface, border: palette.cardBorder, radius: 7)
 
             Group {
                 if isScanningApps && installedApps.isEmpty {
                     flxText(localeStore.ui("rules.app_loading"), 12, .regular, palette.textSecondary)
-                        .frame(maxWidth: .infinity, minHeight: 150)
+                        .flxFlexFrame(maxWidth: .infinity, minHeight: 150)
                 } else if filteredApps.isEmpty {
                     flxText(localeStore.ui("rules.app_empty"), 12, .regular, palette.textSecondary)
-                        .frame(maxWidth: .infinity, minHeight: 150)
+                        .flxFlexFrame(maxWidth: .infinity, minHeight: 150)
                 } else {
-                    ScrollView(.vertical, showsIndicators: true) {
-                        LazyVStack(spacing: 2) {
-                            ForEach(filteredApps) { app in
-                                appOptionRow(app)
-                            }
-                        }
-                        .padding(6)
+                    FlxScroll(.vertical, showsIndicators: true) {
+                        flxLazyVList(spacing: 2, filteredApps.map { appOptionRow($0) })
+                            .flxPad(6)
                     }
-                    .frame(height: 156)
+                    .flxFrame(height: 156)
                 }
             }
             .craftBoxSurface(fill: palette.cardSurface, border: palette.cardBorder, radius: 9)
 
-            Button {
+            FlxBtn {
                 includeChildProcesses.toggle()
             } label: {
-                HStack(spacing: 7) {
-                    ZStack {
+                FlxHStack(spacing: 7) {
+                    FlxZStack {
                         flxRR(4)
                             .fill(includeChildProcesses ? palette.accent : palette.cardSurface)
-                            .frame(width: 14, height: 14)
+                            .flxFrame(width: 14, height: 14)
                             .overlay {
                                 flxRR(4)
                                     .strokeBorder(includeChildProcesses ? palette.accent : palette.cardBorder, lineWidth: 0.75)
@@ -78,30 +75,30 @@ struct AddRuleAppPickerPanel: View {
                     }
                     flxText(localeStore.ui("rules.app_include_children"), 12, .regular, palette.textSecondary)
                 }
-                .contentShape(Rectangle())
+                .flxShapeRect()
             }
-            .buttonStyle(.plain)
         }
     }
+    }
 
-    private func appOptionRow(_ app: InstalledAppInfo) -> some View {
+    private func appOptionRow(_ app: InstalledAppInfo) -> AnyView {
         let isSelected = selectedApp == app
-        return Button {
+        return FlxBtn {
             selectedApp = app
         } label: {
-            HStack(spacing: 9) {
+            FlxHStack(spacing: 9) {
                 Image(nsImage: InstalledAppsScanner.icon(forAppPath: app.appPath))
                     .resizable()
                     .interpolation(.high)
                     .aspectRatio(contentMode: .fit)
-                    .frame(width: 18, height: 18)
+                    .flxFrame(width: 18, height: 18)
 
-                VStack(alignment: .leading, spacing: 1) {
+                FlxVStack(alignment: .leading, spacing: 1) {
                     flxText(app.name, 12.5, isSelected ? .semibold : .regular, palette.textPrimary)
-                        .lineLimit(1)
+                        .flxLineLimit(1)
                     if let bundleId = app.bundleId {
                         flxText(bundleId, 10.5, .regular, palette.textTertiary, .monospaced)
-                            .lineLimit(1)
+                            .flxLineLimit(1)
                             .ltrTechnicalField()
                     }
                 }
@@ -112,11 +109,10 @@ struct AddRuleAppPickerPanel: View {
                     flxIcon("checkmark", 11, .semibold, palette.accent)
                 }
             }
-            .padding(flxEdge(8, 6))
+            .flxPad(flxEdge(8, 6))
             .craftBg(isSelected ? palette.rowSelectedFill : .clear, radius: 6)
-            .contentShape(flxRR(6))
+            .flxShapeRR(6)
         }
-        .buttonStyle(.plain)
     }
 }
 
@@ -127,47 +123,44 @@ struct AddRuleServicePackPanel: View {
     @ObservedObject var localeStore: GlobalLocaleStore
     let onSelectPack: (ServicePackSummary) -> Void
 
-    var body: some View {
-        ScrollView(.vertical, showsIndicators: true) {
-            VStack(spacing: 2) {
-                ForEach(servicePacks) { pack in
-                    let isSelected = selectedServiceId == pack.id
-                    Button {
-                        onSelectPack(pack)
-                    } label: {
-                        HStack(spacing: 10) {
-                            ZStack {
-                                flxRR(6)
-                                    .fill(palette.badgeFill)
-                                    .frame(width: 24, height: 24)
-                                flxIcon(RuleVisuals.serviceSymbol(for: pack.id), 11.5, .medium, isSelected ? palette.accent : palette.textSecondary)
-                            }
-
-                            VStack(alignment: .leading, spacing: 1) {
-                                flxText(packDisplayTitle(for: pack), 12.5, isSelected ? .semibold : .medium, palette.textPrimary)
-                                    .lineLimit(1)
-                                flxText(packDescription(for: pack), 11, .regular, palette.textSecondary)
-                                    .lineLimit(1)
-                            }
-
-                            Spacer(minLength: 8)
-
-                            flxText(localeStore.ui("rules.pack_domains_count", params: ["count": "\(pack.domainCount)"]), 10.5, .regular, palette.textTertiary)
-
-                            if isSelected {
-                                flxIcon("checkmark", 11, .semibold, palette.accent)
-                            }
+    var body: AnyView {
+        FlxScroll(.vertical, showsIndicators: true) {
+            flxVList(spacing: 2, servicePacks.map { pack in
+                let isSelected = selectedServiceId == pack.id
+                return FlxBtn {
+                    onSelectPack(pack)
+                } label: {
+                    FlxHStack(spacing: 10) {
+                        FlxZStack {
+                            flxRR(6)
+                                .fill(palette.badgeFill)
+                                .flxFrame(width: 24, height: 24)
+                            flxIcon(RuleVisuals.serviceSymbol(for: pack.id), 11.5, .medium, isSelected ? palette.accent : palette.textSecondary)
                         }
-                        .padding(flxEdge(8, 7))
-                        .craftBg(isSelected ? palette.rowSelectedFill : .clear, radius: 7)
-                        .contentShape(flxRR(7))
+
+                        FlxVStack(alignment: .leading, spacing: 1) {
+                            flxText(packDisplayTitle(for: pack), 12.5, isSelected ? .semibold : .medium, palette.textPrimary)
+                                .flxLineLimit(1)
+                            flxText(packDescription(for: pack), 11, .regular, palette.textSecondary)
+                                .flxLineLimit(1)
+                        }
+
+                        Spacer(minLength: 8)
+
+                        flxText(localeStore.ui("rules.pack_domains_count", params: ["count": "\(pack.domainCount)"]), 10.5, .regular, palette.textTertiary)
+
+                        if isSelected {
+                            flxIcon("checkmark", 11, .semibold, palette.accent)
+                        }
                     }
-                    .buttonStyle(.plain)
+                    .flxPad(flxEdge(8, 7))
+                    .craftBg(isSelected ? palette.rowSelectedFill : .clear, radius: 7)
+                    .flxShapeRR(7)
                 }
-            }
-            .padding(6)
+            })
+            .flxPad(6)
         }
-        .frame(height: 196)
+        .flxFrame(height: 196)
         .craftBoxSurface(fill: palette.cardSurface, border: palette.cardBorder, radius: 9)
     }
 
@@ -192,19 +185,19 @@ struct AddRuleWebsitePanel: View {
     let palette: FlxCraftPalette
     @ObservedObject var localeStore: GlobalLocaleStore
 
-    var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+    var body: AnyView {
+        FlxVStack(alignment: .leading, spacing: 8) {
             TextField(localeStore.ui("rules.website_placeholder"), text: $websiteInput)
-                .textFieldStyle(.plain)
-                .font(flxFont(12.5, .regular, .monospaced))
-                .foregroundColor(palette.textPrimary)
+                .flxPlainTextField()
+                .flxSetFont(flxFont(12.5, .regular, .monospaced))
+                .flxFg(palette.textPrimary)
                 .ltrTechnicalField()
-                .padding(.horizontal, 12)
-                .frame(height: 36)
+                .flxPad(.horizontal, 12)
+                .flxFrame(height: 36)
                 .craftBoxSurface(fill: palette.cardSurface, border: palette.cardBorder, radius: 8)
 
             if !parsedHost.isEmpty {
-                HStack(spacing: 6) {
+                FlxHStack(spacing: 6) {
                     CraftStatusDot(color: palette.statusGreen, size: 5.5)
                     flxText(localeStore.ui("rules.website_preview", params: ["host": parsedHost]), 11.5, .medium, palette.statusGreen)
                 }
@@ -212,6 +205,6 @@ struct AddRuleWebsitePanel: View {
                 flxText(localeStore.ui("rules.website_hint"), 11.5, .regular, palette.textSecondary)
             }
         }
-        .padding(.vertical, 4)
+        .flxPad(.vertical, 4)
     }
 }

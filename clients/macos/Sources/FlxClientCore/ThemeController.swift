@@ -3,7 +3,7 @@
 import Foundation
 
 /// RGBA color value in sRGB space matching `design/tokens/tokens.json` 1:1.
-public struct FlxRGBA: Equatable, Sendable {
+public struct FlxRGBA: FlxTestEquatable {
     public let r: Double
     public let g: Double
     public let b: Double
@@ -37,7 +37,7 @@ public struct FlxRGBA: Equatable, Sendable {
 }
 
 /// Polished Apple-native semantic color palette for Light and Dark appearance.
-public struct FlxThemePalette: Equatable, Sendable {
+public struct FlxThemePalette: FlxTestEquatable {
     public let theme: SolidTheme
     public let colorScheme: EffectiveAppearance
     public let bgCanvas: FlxRGBA

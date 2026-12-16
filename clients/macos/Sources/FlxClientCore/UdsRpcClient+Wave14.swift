@@ -6,7 +6,7 @@ import Foundation
 /// `crates/flx-daemon/src/handlers_sub.rs`.
 public extension FlxRpcTransport {
     func listSubscriptions(locale: String? = nil) async -> ResponseEnvelope {
-        await call(method: "sub.list", params: .object([:]), locale: locale)
+        await _flxCallEmpty(self, "sub.list", locale: locale)
     }
 
     func refreshSubscription(
@@ -17,17 +17,7 @@ public extension FlxRpcTransport {
         trust: String = "trusted_user",
         locale: String? = nil
     ) async -> ResponseEnvelope {
-        await call(
-            method: "sub.refresh",
-            params: .object([
-                "group": .string(group),
-                "timeout_secs": .int(Int64(timeoutSecs)),
-                "actor_kind": .string(actorKind),
-                "actor_id": .string(actorId),
-                "trust": .string(trust)
-            ]),
-            locale: locale
-        )
+        await _flxCallActor(self, "sub.refresh", ["group": .string(group), "timeout_secs": .int(Int64(timeoutSecs))], actorKind: actorKind, actorId: actorId, trust: trust, locale: locale)
     }
 
     func removeSubscription(
@@ -39,17 +29,6 @@ public extension FlxRpcTransport {
         trust: String = "trusted_user",
         locale: String? = nil
     ) async -> ResponseEnvelope {
-        await call(
-            method: "sub.remove",
-            params: .object([
-                "group": .string(group),
-                "remove_nodes": .bool(removeNodes),
-                "reason": .string(reason),
-                "actor_kind": .string(actorKind),
-                "actor_id": .string(actorId),
-                "trust": .string(trust)
-            ]),
-            locale: locale
-        )
+        await _flxCallActor(self, "sub.remove", ["group": .string(group), "remove_nodes": .bool(removeNodes)], actorKind: actorKind, actorId: actorId, trust: trust, reason: reason, locale: locale)
     }
 }

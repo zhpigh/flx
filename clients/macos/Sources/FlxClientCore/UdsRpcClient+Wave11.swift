@@ -6,7 +6,7 @@ import Foundation
 /// `crates/flx-daemon/src/handlers_wave11.rs` and `contracts/rpc-contract-vectors.json`.
 public extension FlxRpcTransport {
     func listRules(locale: String? = nil) async -> ResponseEnvelope {
-        await call(method: "rules.list", params: .object([:]), locale: locale)
+        await _flxCallEmpty(self, "rules.list", locale: locale)
     }
 
     func upsertRule(
@@ -21,23 +21,15 @@ public extension FlxRpcTransport {
         reason: String = "macos rule upsert",
         locale: String? = nil
     ) async -> ResponseEnvelope {
-        var payload: [String: JSONValue] = [
+        var extra: [String: JSONValue] = [
             "action": .string("upsert"),
             "condition": condition.toJSONValue(),
             "outbound": .string(outbound),
-            "enabled": .bool(enabled),
-            "actor_kind": .string(actorKind),
-            "actor_id": .string(actorId),
-            "trust": .string(trust),
-            "reason": .string(reason)
+            "enabled": .bool(enabled)
         ]
-        if let id, !id.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            payload["id"] = .string(id)
-        }
-        if let note, !note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            payload["note"] = .string(note)
-        }
-        return await call(method: "rules.set", params: .object(payload), locale: locale)
+        if let id, !id.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { extra["id"] = .string(id) }
+        if let note, !note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { extra["note"] = .string(note) }
+        return await _flxCallActor(self, "rules.set", extra, actorKind: actorKind, actorId: actorId, trust: trust, reason: reason, locale: locale)
     }
 
     func deleteRule(
@@ -48,18 +40,7 @@ public extension FlxRpcTransport {
         reason: String = "macos rule delete",
         locale: String? = nil
     ) async -> ResponseEnvelope {
-        await call(
-            method: "rules.set",
-            params: .object([
-                "action": .string("delete"),
-                "id": .string(id),
-                "actor_kind": .string(actorKind),
-                "actor_id": .string(actorId),
-                "trust": .string(trust),
-                "reason": .string(reason)
-            ]),
-            locale: locale
-        )
+        await _flxCallActor(self, "rules.set", ["action": .string("delete"), "id": .string(id)], actorKind: actorKind, actorId: actorId, trust: trust, reason: reason, locale: locale)
     }
 
     func testRule(

@@ -14,17 +14,9 @@ public extension FlxRpcTransport {
         trust: String = "trusted_user",
         locale: String? = nil
     ) async -> ResponseEnvelope {
-        var payload: [String: JSONValue] = [
-            "url": .string(url),
-            "timeout_secs": .int(Int64(timeoutSecs)),
-            "actor_kind": .string(actorKind),
-            "actor_id": .string(actorId),
-            "trust": .string(trust)
-        ]
-        if let group, !group.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            payload["group"] = .string(group)
-        }
-        return await call(method: "sub.fetch", params: .object(payload), locale: locale)
+        var extra: [String: JSONValue] = ["url": .string(url), "timeout_secs": .int(Int64(timeoutSecs))]
+        if let group, !group.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { extra["group"] = .string(group) }
+        return await _flxCallActor(self, "sub.fetch", extra, actorKind: actorKind, actorId: actorId, trust: trust, locale: locale)
     }
 
     func testNodesLatency(
@@ -32,12 +24,8 @@ public extension FlxRpcTransport {
         timeoutMs: UInt64 = 2500,
         locale: String? = nil
     ) async -> ResponseEnvelope {
-        var payload: [String: JSONValue] = [
-            "timeout_ms": .int(Int64(timeoutMs))
-        ]
-        if let names {
-            payload["names"] = .array(names.map { .string($0) })
-        }
+        var payload: [String: JSONValue] = ["timeout_ms": .int(Int64(timeoutMs))]
+        if let names { payload["names"] = .array(names.map { .string($0) }) }
         return await call(method: "nodes.test_latency", params: .object(payload), locale: locale)
     }
 
@@ -49,17 +37,7 @@ public extension FlxRpcTransport {
         reason: String = "macos node remove",
         locale: String? = nil
     ) async -> ResponseEnvelope {
-        await call(
-            method: "nodes.remove",
-            params: .object([
-                "name": .string(name),
-                "actor_kind": .string(actorKind),
-                "actor_id": .string(actorId),
-                "trust": .string(trust),
-                "reason": .string(reason)
-            ]),
-            locale: locale
-        )
+        await _flxCallActor(self, "nodes.remove", ["name": .string(name)], actorKind: actorKind, actorId: actorId, trust: trust, reason: reason, locale: locale)
     }
 
     func applySysProxy(
@@ -71,17 +49,9 @@ public extension FlxRpcTransport {
         reason: String = "macos master switch",
         locale: String? = nil
     ) async -> ResponseEnvelope {
-        var payload: [String: JSONValue] = [
-            "enable": .bool(enable),
-            "actor_kind": .string(actorKind),
-            "actor_id": .string(actorId),
-            "trust": .string(trust),
-            "reason": .string(reason)
-        ]
-        if let serviceName, !serviceName.isEmpty {
-            payload["service_name"] = .string(serviceName)
-        }
-        return await call(method: "sysproxy.apply", params: .object(payload), locale: locale)
+        var extra: [String: JSONValue] = ["enable": .bool(enable)]
+        if let serviceName, !serviceName.isEmpty { extra["service_name"] = .string(serviceName) }
+        return await _flxCallActor(self, "sysproxy.apply", extra, actorKind: actorKind, actorId: actorId, trust: trust, reason: reason, locale: locale)
     }
 
     func restoreSysProxy(
@@ -91,23 +61,14 @@ public extension FlxRpcTransport {
         reason: String = "macos quit restore",
         locale: String? = nil
     ) async -> ResponseEnvelope {
-        await call(
-            method: "sysproxy.restore",
-            params: .object([
-                "actor_kind": .string(actorKind),
-                "actor_id": .string(actorId),
-                "trust": .string(trust),
-                "reason": .string(reason)
-            ]),
-            locale: locale
-        )
+        await _flxCallActor(self, "sysproxy.restore", actorKind: actorKind, actorId: actorId, trust: trust, reason: reason, locale: locale)
     }
 
     func trafficStats(locale: String? = nil) async -> ResponseEnvelope {
-        await call(method: "traffic.stats", params: .object([:]), locale: locale)
+        await _flxCallEmpty(self, "traffic.stats", locale: locale)
     }
 
     func listConnections(locale: String? = nil) async -> ResponseEnvelope {
-        await call(method: "connections.list", params: .object([:]), locale: locale)
+        await _flxCallEmpty(self, "connections.list", locale: locale)
     }
 }

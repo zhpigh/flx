@@ -42,7 +42,7 @@ public enum UserRuleConditionInput: Equatable, Sendable {
 }
 
 /// Wire view of a persistent user routing rule returned by `rules.list` / `rules.set`.
-public struct UserRuleView: Decodable, Equatable, Sendable, Identifiable {
+public struct UserRuleView: Decodable, FlxTestEquatable, Identifiable {
     public let id: String
     public let enabled: Bool
     public let conditionType: String
@@ -117,7 +117,7 @@ public struct UserRuleView: Decodable, Equatable, Sendable, Identifiable {
 }
 
 /// Wire summary of a built-in zero-regex service pack returned by `rules.list`.
-public struct ServicePackSummary: Decodable, Equatable, Sendable, Identifiable {
+public struct ServicePackSummary: Decodable, FlxTestEquatable, Identifiable {
     public let id: String
     public let displayName: String
     public let category: String
@@ -150,7 +150,7 @@ public struct ServicePackSummary: Decodable, Equatable, Sendable, Identifiable {
 }
 
 /// Wire summary of an auto-region or `auto:fastest` policy group returned by `rules.list`.
-public struct RegionGroupSummary: Decodable, Equatable, Sendable, Identifiable {
+public struct RegionGroupSummary: Decodable, FlxTestEquatable, Identifiable {
     public let target: String
     public let region: String
     public let nodeCount: Int
@@ -189,7 +189,7 @@ public struct RegionGroupSummary: Decodable, Equatable, Sendable, Identifiable {
 }
 
 /// Decoded facts from `rules.list`.
-public struct RulesListResult: Decodable, Equatable, Sendable {
+public struct RulesListResult: Decodable, FlxTestEquatable {
     public let stateVersion: UInt64
     public let rules: [UserRuleView]
     public let nodePolicies: [String: NodePolicyView]
@@ -207,7 +207,7 @@ public struct RulesListResult: Decodable, Equatable, Sendable {
 }
 
 /// Decoded facts from `rules.set` (`upsert`, `delete`, `toggle`, `reorder`, `set_node_policy`, `delete_node_policy`).
-public struct RulesSetResult: Decodable, Equatable, Sendable {
+public struct RulesSetResult: Decodable, FlxTestEquatable {
     public let stateVersion: UInt64
     public let action: String
     public let ruleId: String?
@@ -232,7 +232,7 @@ public struct RulesSetResult: Decodable, Equatable, Sendable {
 }
 
 /// Decoded facts from `rules.test`.
-public struct RulesTestResult: Decodable, Equatable, Sendable {
+public struct RulesTestResult: Decodable, FlxTestEquatable {
     public let stateVersion: UInt64
     public let inputTarget: String
     public let canonicalHost: String
@@ -300,7 +300,7 @@ public struct RulesTestResult: Decodable, Equatable, Sendable {
 }
 
 /// Draft payload when dragging a `.app` bundle onto the Rules tab.
-public struct DroppedAppDraft: Equatable, Sendable {
+public struct DroppedAppDraft: FlxTestEquatable {
     public let displayName: String
     public let matchIdentifier: String
     public let bundleId: String?

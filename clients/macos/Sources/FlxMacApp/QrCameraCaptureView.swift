@@ -25,16 +25,15 @@ struct QrCameraCaptureView: View {
     @State private var hasCamera: Bool = QrCameraAvailability.hasVideoCaptureDevice
     @State private var captureFailed: Bool = false
 
-    var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            HStack {
+    var body: AnyView {
+        FlxVStack(alignment: .leading, spacing: 14) {
+            FlxHStack {
                 flxText(localeStore.ui("add.qr_camera_title"), 14.5, .semibold, palette.textPrimary)
                 Spacer()
-                Button(action: onCancel) {
+                FlxBtn(action: onCancel) {
                     flxIcon("xmark", 11, .semibold, palette.textSecondary)
-                        .frame(width: 24, height: 24)
+                        .flxFrame(width: 24, height: 24)
                 }
-                .buttonStyle(.plain)
             }
 
             if !hasCamera || captureFailed {
@@ -48,34 +47,34 @@ struct QrCameraCaptureView: View {
                     message: localeStore.ui("add.qr_camera_denied")
                 )
             } else if authState == .authorized {
-                ZStack {
+                FlxZStack {
                     CameraPreviewRepresentable(
                         onDetected: onDetected,
                         onCaptureError: { captureFailed = true }
                     )
-                    .frame(height: 240)
+                    .flxFrame(height: 240)
                     .clipShape(flxRR(10))
 
                     flxRR(10)
                         .strokeBorder(palette.cardBorder, lineWidth: 0.75)
-                        .frame(height: 240)
+                        .flxFrame(height: 240)
 
                     flxRR(12)
                         .strokeBorder(palette.accent.opacity(0.85), lineWidth: 1.5)
-                        .frame(width: 156, height: 156)
+                        .flxFrame(width: 156, height: 156)
                 }
 
                 flxText(localeStore.ui("add.qr_camera_hint"), 12, .regular, palette.textSecondary)
             } else {
-                HStack(spacing: 8) {
+                FlxHStack(spacing: 8) {
                     ProgressView()
                         .controlSize(.small)
                     flxText(localeStore.ui("add.qr_camera_hint"), 12, .regular, palette.textSecondary)
                 }
-                .frame(maxWidth: .infinity, minHeight: 140)
+                .flxFlexFrame(maxWidth: .infinity, minHeight: 140)
             }
 
-            HStack {
+            FlxHStack {
                 Spacer()
                 CraftBorderedButton(
                     title: localeStore.ui("add.qr_close"),
@@ -87,10 +86,10 @@ struct QrCameraCaptureView: View {
                 .keyboardShortcut(.cancelAction)
             }
         }
-        .padding(18)
-        .frame(width: 380)
-        .background(palette.stage)
-        .onAppear {
+        .flxPad(18)
+        .flxFrame(width: 380)
+        .flxFillBg(palette.stage)
+        .flxOnAppear {
             captureFailed = false
             hasCamera = QrCameraAvailability.hasVideoCaptureDevice
             let status = AVCaptureDevice.authorizationStatus(for: .video)
@@ -105,15 +104,15 @@ struct QrCameraCaptureView: View {
         }
     }
 
-    private func fallbackNotice(icon: String, message: String) -> some View {
-        VStack(spacing: 10) {
+    private func fallbackNotice(icon: String, message: String) -> AnyView {
+        FlxVStack(spacing: 10) {
             flxIcon(icon, 22, .light, palette.textSecondary)
             flxText(message, 12, .regular, palette.textSecondary)
-                .multilineTextAlignment(.center)
-                .fixedSize(horizontal: false, vertical: true)
+                .flxTextAlign(.center)
+                .flxFixed(horizontal: false, vertical: true)
         }
-        .frame(maxWidth: .infinity, minHeight: 140)
-        .padding(16)
+        .flxFlexFrame(maxWidth: .infinity, minHeight: 140)
+        .flxPad(16)
         .craftElevatedCard(palette: palette, cornerRadius: 10)
     }
 }

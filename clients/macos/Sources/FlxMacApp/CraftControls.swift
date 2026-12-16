@@ -13,7 +13,8 @@ struct CraftToggleSwitch: View {
     var disabled: Bool = false
     let onToggle: (Bool) -> Void
 
-    var body: some View {
+    var body: AnyView {
+        flxErase {
         let trackW: CGFloat = compact ? 34 : 38
         let trackH: CGFloat = compact ? 20 : 22
         let knob: CGFloat = compact ? 16 : 18
@@ -22,25 +23,25 @@ struct CraftToggleSwitch: View {
             ? palette.textOnAccent
             : (palette.isDark ? Color(hex: 0xEFEFEF) : Color.white)
 
-        Button {
+        FlxBtn {
             onToggle(!isOn)
         } label: {
-            ZStack(alignment: isOn ? .trailing : .leading) {
+            FlxZStack(alignment: isOn ? .trailing : .leading) {
                 Capsule()
                     .fill(isOn ? activeColor : (palette.isDark ? Color(hex: 0x2A2A2A) : Color(hex: 0xD1D5DB)))
-                    .frame(width: trackW, height: trackH)
+                    .flxFrame(width: trackW, height: trackH)
 
                 Circle()
                     .fill(knobColor)
-                    .frame(width: knob, height: knob)
+                    .flxFrame(width: knob, height: knob)
                     .shadow(color: Color.black.opacity(0.16), radius: 1.5, x: 0, y: 0.8)
-                    .padding(2)
+                    .flxPad(2)
             }
-            .opacity(disabled ? 0.45 : 1.0)
+            .flxOpacity(disabled ? 0.45 : 1.0)
             .contentShape(Capsule())
         }
-        .buttonStyle(.plain)
-        .disabled(disabled)
+        .flxDisabled(disabled)
+    }
     }
 }
 
@@ -55,41 +56,68 @@ struct CraftSegmentedControl<Option: Identifiable & Hashable>: View {
     var equalWidth: Bool = false
     let onSelect: (Option) -> Void
 
-    @State private var hoveredOption: Option?
-
-    var body: some View {
-        HStack(spacing: 2) {
-            ForEach(options) { option in
-                let isSelected = (option == selection)
-                let isHovered = (hoveredOption == option)
-                Button {
-                    if !isSelected {
-                        onSelect(option)
-                    }
-                } label: {
-                    Text(label(option))
-                        .font(flxFont(compact ? 11.5 : 12, isSelected ? .semibold : .regular))
-                        .foregroundColor(
-                            isSelected
-                                ? palette.textOnAccent
-                                : (isHovered ? palette.textPrimary : palette.textSecondary)
-                        )
-                        .lineLimit(1)
-                        .fixedSize(horizontal: true, vertical: false)
-                        .padding(.horizontal, compact ? 8 : 11)
-                        .frame(maxWidth: equalWidth ? .infinity : nil)
-                        .frame(height: compact ? 22 : 24)
-                        .craftBg(isSelected ? palette.accent : (isHovered ? palette.rowHoverFill : .clear), radius: 6)
-                        .contentShape(flxRR(6))
-                }
-                .buttonStyle(.plain)
-                .help(helpText?(option) ?? "")
-                .onHover { hovering in
-                    hoveredOption = hovering ? option : (hoveredOption == option ? nil : hoveredOption)
+    var body: AnyView {
+        let selectedIndex = options.firstIndex(of: selection) ?? -1
+        let labels = options.map(label)
+        let helps = options.map { helpText?($0) ?? "" }
+        return AnyView(
+            CraftSegmentedControlBody(
+                labels: labels,
+                helps: helps,
+                selectedIndex: selectedIndex,
+                palette: palette,
+                compact: compact,
+                equalWidth: equalWidth
+            ) { idx in
+                if idx >= 0 && idx < options.count && idx != selectedIndex {
+                    onSelect(options[idx])
                 }
             }
-        }
-        .padding(3)
+        )
+    }
+}
+
+private struct CraftSegmentedControlBody: View {
+    let labels: [String]
+    let helps: [String]
+    let selectedIndex: Int
+    let palette: FlxCraftPalette
+    let compact: Bool
+    let equalWidth: Bool
+    let onSelectIndex: (Int) -> Void
+
+    @State private var hoveredIdx: Int?
+
+    var body: AnyView {
+        flxHList(spacing: 2, labels.indices.map { idx in
+            let isSelected = (idx == selectedIndex)
+            let isHovered = (hoveredIdx == idx)
+            return FlxBtn {
+                if !isSelected {
+                    onSelectIndex(idx)
+                }
+            } label: {
+                Text(labels[idx])
+                    .flxSetFont(flxFont(compact ? 11.5 : 12, isSelected ? .semibold : .regular))
+                    .flxFg(
+                        isSelected
+                            ? palette.textOnAccent
+                            : (isHovered ? palette.textPrimary : palette.textSecondary)
+                    )
+                    .flxLineLimit(1)
+                    .flxFixed(horizontal: true, vertical: false)
+                    .flxPad(.horizontal, compact ? 8 : 11)
+                    .flxFlexFrame(maxWidth: equalWidth ? .infinity : nil)
+                    .flxFrame(height: compact ? 22 : 24)
+                    .craftBg(isSelected ? palette.accent : (isHovered ? palette.rowHoverFill : .clear), radius: 6)
+                    .flxShapeRR(6)
+            }
+            .flxHelp(helps[idx])
+            .flxHover { hovering in
+                hoveredIdx = hovering ? idx : (hoveredIdx == idx ? nil : hoveredIdx)
+            }
+        })
+        .flxPad(3)
         .craftBoxSurface(fill: palette.trackFill, border: palette.hairline, radius: 8, lineWidth: 0.5)
     }
 }
@@ -107,7 +135,8 @@ struct CraftBorderedButton: View {
 
     @State private var isHovered: Bool = false
 
-    var body: some View {
+    var body: AnyView {
+        flxErase {
         let fg: Color = disabled
             ? (palette.isDark ? palette.textTertiary : Color(hex: 0x64748B))
             : (destructive
@@ -123,23 +152,23 @@ struct CraftBorderedButton: View {
             ? (palette.isDark ? palette.cardBorder.opacity(0.85) : Color(hex: 0xCBD5E1))
             : palette.cardBorder
 
-        Button(action: action) {
-            HStack(spacing: 6) {
+        FlxBtn(action: action) {
+            FlxHStack(spacing: 6) {
                 if let systemImage {
                     flxIcon(systemImage, 12, .regular, iconFg)
                 }
                 flxText(title, 12, .medium, fg)
-                    .lineLimit(1)
-                    .fixedSize(horizontal: true, vertical: false)
+                    .flxLineLimit(1)
+                    .flxFixed(horizontal: true, vertical: false)
             }
-            .padding(.horizontal, horizontalPadding)
-            .frame(height: height)
+            .flxPad(.horizontal, horizontalPadding)
+            .flxFrame(height: height)
             .craftBoxSurface(fill: bg, border: borderColor, radius: 7, lineWidth: disabled && !palette.isDark ? 0.75 : 0.5)
-            .contentShape(flxRR(7))
+            .flxShapeRR(7)
         }
-        .buttonStyle(.plain)
-        .disabled(disabled)
-        .onHover { isHovered = $0 }
+        .flxDisabled(disabled)
+        .flxHover { isHovered = $0 }
+    }
     }
 }
 
@@ -156,28 +185,27 @@ struct CraftPrimaryButton: View {
 
     @State private var isHovered: Bool = false
 
-    var body: some View {
-        Button(action: action) {
-            HStack(spacing: 6) {
+    var body: AnyView {
+        FlxBtn(action: action) {
+            FlxHStack(spacing: 6) {
                 if let systemImage {
                     Image(systemName: systemImage)
-                        .font(flxFont(fontSize - 1, .semibold))
+                        .flxSetFont(flxFont(fontSize - 1, .semibold))
                 }
                 Text(title)
-                    .font(flxFont(fontSize, .medium))
-                    .lineLimit(1)
-                    .fixedSize(horizontal: true, vertical: false)
+                    .flxSetFont(flxFont(fontSize, .medium))
+                    .flxLineLimit(1)
+                    .flxFixed(horizontal: true, vertical: false)
             }
-            .foregroundColor(palette.textOnAccent)
-            .padding(.horizontal, horizontalPadding)
-            .frame(height: height)
+            .flxFg(palette.textOnAccent)
+            .flxPad(.horizontal, horizontalPadding)
+            .flxFrame(height: height)
             .craftBg(isHovered && !disabled ? palette.accentHover : palette.accent, radius: 8)
-            .opacity(disabled ? 0.45 : 1.0)
-            .contentShape(flxRR(8))
+            .flxOpacity(disabled ? 0.45 : 1.0)
+            .flxShapeRR(8)
         }
-        .buttonStyle(.plain)
-        .disabled(disabled)
-        .onHover { isHovered = $0 }
+        .flxDisabled(disabled)
+        .flxHover { isHovered = $0 }
     }
 }
 
@@ -193,16 +221,17 @@ struct CraftResizableSplitDivider: View {
     @State private var isHovering: Bool = false
     @State private var cursorPushed: Bool = false
 
-    var body: some View {
-        ZStack {
+    var body: AnyView {
+        flxErase {
+        FlxZStack {
             Rectangle()
                 .fill(isHovering ? palette.accent.opacity(0.45) : palette.hairline)
-                .frame(width: isHovering ? 1.5 : 0.5)
+                .flxFrame(width: isHovering ? 1.5 : 0.5)
         }
-        .frame(width: 6)
-        .frame(maxHeight: .infinity)
-        .contentShape(Rectangle())
-        .onHover { hovering in
+        .flxFrame(width: 6)
+        .flxFlexFrame(maxHeight: .infinity)
+        .flxShapeRect()
+        .flxHover { hovering in
             isHovering = hovering
             if hovering {
                 if !cursorPushed {
@@ -234,5 +263,6 @@ struct CraftResizableSplitDivider: View {
                     dragStartWidth = nil
                 }
         )
+    }
     }
 }

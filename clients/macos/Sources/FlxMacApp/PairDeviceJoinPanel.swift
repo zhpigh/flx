@@ -19,21 +19,21 @@ struct PairDeviceJoinPanel: View {
     let onCancel: () -> Void
 
     var body: AnyView {
-        AnyView(VStack(alignment: .leading, spacing: 12) {
+        FlxVStack(alignment: .leading, spacing: 12) {
             flxText(localeStore.ui("pair.join_hint"), 12, .regular, palette.textSecondary)
-                .fixedSize(horizontal: false, vertical: true)
+                .flxFixed(horizontal: false, vertical: true)
 
             TextField(localeStore.ui("pair.join_placeholder"), text: $joinInput)
-                .textFieldStyle(.plain)
-                .font(flxFont(12, .regular, .monospaced))
-                .foregroundColor(palette.textPrimary)
+                .flxPlainTextField()
+                .flxSetFont(flxFont(12, .regular, .monospaced))
+                .flxFg(palette.textPrimary)
                 .ltrTechnicalField()
-                .padding(.horizontal, 11)
-                .frame(height: 36)
+                .flxPad(.horizontal, 11)
+                .flxFrame(height: 36)
                 .craftBoxSurface(fill: palette.cardSurface, border: palette.cardBorder, radius: 8)
                 .onSubmit(submitJoinPairing)
 
-            HStack(spacing: 8) {
+            FlxHStack(spacing: 8) {
                 CraftBorderedButton(
                     title: localeStore.ui("pair.paste_clipboard"),
                     systemImage: "doc.on.clipboard",
@@ -65,41 +65,40 @@ struct PairDeviceJoinPanel: View {
             }
 
             if let verified = viewModel.lastPairInspectResult {
-                VStack(alignment: .leading, spacing: 4) {
-                    HStack(spacing: 6) {
+                FlxVStack(alignment: .leading, spacing: 4) {
+                    FlxHStack(spacing: 6) {
                         CraftStatusDot(color: palette.statusGreen, size: 6)
                         Text(
                             verified.neverExpires == true
                                 ? localeStore.ui("pair.join_verified_permanent")
                                 : localeStore.ui("pair.join_verified", params: ["secs": "\(verified.expiresInSecs)"])
                         )
-                        .font(flxFont(12, .medium))
-                        .foregroundColor(palette.statusGreen)
+                        .flxSetFont(flxFont(12, .medium))
+                        .flxFg(palette.statusGreen)
                     }
                     if !verified.relayUrl.isEmpty {
                         flxText(localeStore.ui("pair.join_relay_info", params: ["relay": verified.relayUrl]), 11, .regular, palette.textSecondary, .monospaced)
-                            .lineLimit(1)
-                            .truncationMode(.middle)
+                            .flxLineLimit(1, trunc: .middle)
                             .ltrTechnicalField()
                     }
                 }
-                .padding(10)
-                .frame(maxWidth: .infinity, alignment: .leading)
+                .flxPad(10)
+                .flxFlexFrame(maxWidth: .infinity, alignment: .leading)
                 .craftElevatedCard(palette: palette, cornerRadius: 9)
             } else if let err = viewModel.pairJoinError, !err.isEmpty {
-                HStack(spacing: 6) {
+                FlxHStack(spacing: 6) {
                     CraftStatusDot(color: palette.statusRed, size: 5.5)
                     flxText(err, 11.5, .regular, palette.statusRed)
-                        .fixedSize(horizontal: false, vertical: true)
+                        .flxFixed(horizontal: false, vertical: true)
                 }
             } else if let note = localNotice, !note.isEmpty {
-                HStack(spacing: 6) {
+                FlxHStack(spacing: 6) {
                     CraftStatusDot(color: isLocalNoticeError ? palette.statusRed : palette.statusGreen, size: 5.5)
                     flxText(note, 11.5, .regular, isLocalNoticeError ? palette.statusRed : palette.textSecondary)
                 }
             }
 
-            HStack(spacing: 8) {
+            FlxHStack(spacing: 8) {
                 Spacer()
                 CraftBorderedButton(
                     title: localeStore.ui("add.cancel"),
@@ -121,8 +120,8 @@ struct PairDeviceJoinPanel: View {
                 )
                 .keyboardShortcut(.defaultAction)
             }
-            .padding(.top, 4)
-        })
+            .flxPad(.top, 4)
+        }
     }
 
     private func submitJoinPairing() {

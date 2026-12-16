@@ -33,8 +33,8 @@ struct NodeListSectionView: View {
         FlxCraftPalette.resolve(themeController.resolvedTheme)
     }
 
-    var body: some View {
-        VStack(spacing: 0) {
+    var body: AnyView {
+        FlxVStack(spacing: 0) {
             headerBar
             searchAndSortBar
             nodeGroupsScrollView
@@ -43,11 +43,11 @@ struct NodeListSectionView: View {
 
             footerStatusBar
         }
-        .background(palette.listColumn)
+        .flxFillBg(palette.listColumn)
     }
 
     private var headerBar: AnyView {
-        AnyView(HStack(spacing: 5) {
+        FlxHStack(spacing: 5) {
             flxText(localeStore.ui("nav.nodes"), 12.5, .medium, palette.textSecondary)
             flxText("·", 12.5, .medium, palette.textTertiary)
             flxText("\(viewModel.routableUserNodes.count)", 12.5, .semibold, viewModel.routableUserNodes.isEmpty ? palette.textTertiary : palette.statusGreen, .monospaced)
@@ -60,23 +60,22 @@ struct NodeListSectionView: View {
             }
             headerIconButton(symbol: "plus", symbolSize: 13.5, help: localeStore.ui("add.title"), isHovered: $isAddHovered, action: openAddNodeSheet)
         }
-        .padding(.top, 16).padding(.horizontal, 14).padding(.bottom, 10))
+        .flxPad(.top, 16).flxPad(.horizontal, 14).flxPad(.bottom, 10)
     }
 
     private var searchAndSortBar: AnyView {
-        AnyView(HStack(spacing: 6) {
-            HStack(spacing: 6) {
-                Image(systemName: "magnifyingglass").font(flxFont(11.5)).foregroundColor(palette.textTertiary)
+        FlxHStack(spacing: 6) {
+            FlxHStack(spacing: 6) {
+                flxIcon("magnifyingglass", 11.5, .regular, palette.textTertiary)
                 TextField(localeStore.ui("nodes.search_placeholder"), text: $viewModel.nodeSearchQuery)
-                    .textFieldStyle(.plain).font(flxFont(12)).foregroundColor(palette.textPrimary)
+                    .flxPlainTextField().flxSetFont(flxFont(12)).flxFg(palette.textPrimary)
                 if !viewModel.nodeSearchQuery.isEmpty {
-                    Button { viewModel.nodeSearchQuery = "" } label: {
-                        Image(systemName: "xmark.circle.fill").font(flxFont(11)).foregroundColor(palette.textTertiary)
+                    FlxBtn { viewModel.nodeSearchQuery = "" } label: {
+                        flxIcon("xmark.circle.fill", 11, .regular, palette.textTertiary)
                     }
-                    .buttonStyle(.plain)
                 }
             }
-            .padding(.horizontal, 9).frame(height: 30)
+            .flxPad(.horizontal, 9).flxFrame(height: 30)
             .craftBoxSurface(fill: palette.inputFill, border: palette.hairline, radius: 8)
 
             Menu {
@@ -95,7 +94,7 @@ struct NodeListSectionView: View {
             } label: {
                 let isLatencySort = sortMode == .fastestFirst
                 flxIcon("arrow.up.arrow.down", 11, .medium, isLatencySort ? palette.accent : (isSortHovered ? palette.textPrimary : palette.textSecondary))
-                    .frame(width: 28, height: 30)
+                    .flxFrame(width: 28, height: 30)
                     .craftBoxSurface(
                         fill: isLatencySort
                             ? palette.accent.opacity(palette.isDark ? 0.14 : 0.09)
@@ -104,13 +103,12 @@ struct NodeListSectionView: View {
                         radius: 8
                     )
             }
-            .menuStyle(.borderlessButton)
-            .menuIndicator(.hidden)
+            .flxBorderlessMenu(hiddenIndicator: true)
             .fixedSize()
-            .help(localeStore.ui("nodes.sort_help"))
-            .onHover { isSortHovered = $0 }
+            .flxHelp(localeStore.ui("nodes.sort_help"))
+            .flxHover { isSortHovered = $0 }
         }
-        .padding(.horizontal, 12).padding(.bottom, 8))
+        .flxPad(.horizontal, 12).flxPad(.bottom, 8)
     }
 
     private var shouldShowAutoSelectRow: Bool {
@@ -121,144 +119,134 @@ struct NodeListSectionView: View {
     }
 
     private var nodeGroupsScrollView: AnyView {
-        AnyView(ScrollView(.vertical, showsIndicators: false) {
+        FlxScroll(.vertical, showsIndicators: false) {
             let groups = displayedGroups
             if groups.isEmpty && !shouldShowAutoSelectRow {
-                VStack(spacing: 6) {
+                FlxVStack(spacing: 6) {
                     flxText(localeStore.ui("nodes.empty_title"), 12.5, .medium, palette.textSecondary)
                     flxText(localeStore.ui("nodes.empty_hint"), 11, .regular, palette.textTertiary)
-                        .multilineTextAlignment(.center)
+                        .flxTextAlign(.center)
                 }
-                .frame(maxWidth: .infinity)
-                .padding(flxEdge(16, 36))
+                .flxFlexFrame(maxWidth: .infinity)
+                .flxPad(flxEdge(16, 36))
             } else {
-                LazyVStack(spacing: 2) {
-                    if shouldShowAutoSelectRow {
-                        let fastestNode = viewModel.autoSelectFastestNode
-                        AutoSelectNodeRow(
-                            isSelected: viewModel.isAutoSelectOutbound,
-                            isActiveConnected: viewModel.isProtectedActive && viewModel.isAutoSelectOutbound,
-                            subtitle: viewModel.autoSelectRowSubtitle(),
-                            latencyDisplay: fastestNode.map { viewModel.latencyDisplay(for: $0) } ?? .untested,
-                            palette: palette,
-                            localeStore: localeStore,
-                            onSelect: { Task { _ = await viewModel.selectAutoFastest() } },
-                            onSpeedTest: { Task { await viewModel.testLatency() } }
-                        )
-                        if !groups.isEmpty {
-                            flxDivider(palette.hairline)
-                                .padding(flxEdge(8, 6))
-                        }
-                    }
-
-                    ForEach(Array(groups.enumerated()), id: \.element.id) { index, section in
-                        if index > 0 {
-                            flxDivider(palette.hairline)
-                                .padding(.horizontal, 8)
-                                .padding(.top, 9)
-                                .padding(.bottom, 5)
-                        }
-
-                        let isCollapsed = collapsedGroups.contains(section.id)
-                        let activeNodeName = viewModel.effectiveDefaultExitNode?.name ?? viewModel.status?.selectedOutbound
-                        let containsActive = activeNodeName.map { activeName in
-                            section.nodes.contains { $0.name == activeName }
-                        } ?? false
-                        let routableNames = section.nodes.map(\.name)
-                        let refreshAction: (() -> Void)? = section.isRealSubscription
-                            ? { Task { await viewModel.refreshSingleSubscription(group: section.rawGroup) } }
-                            : nil
-
-                        let infoSubtitle = PlaceholderNodeDetector.formatInfoBannerSummary(
-                            from: section.infoNodes,
-                            locale: localeStore.activeLocale
-                        )
-
-                        SubscriptionGroupHeader(
-                            title: section.title,
-                            count: section.nodes.count,
-                            subscription: section.subscription,
-                            infoBannerSubtitle: infoSubtitle,
-                            isManualGroup: section.isManualGroup,
-                            isRealSubscription: section.isRealSubscription,
-                            isCollapsed: isCollapsed,
-                            containsActiveOutbound: containsActive,
-                            isDropTargeted: dropTargetGroup == section.rawGroup && section.isRealSubscription,
-                            isBusy: viewModel.isTestingLatency || viewModel.isRefreshingSubscriptions || viewModel.isMutatingSubscription,
-                            hasRoutableNodes: !routableNames.isEmpty,
-                            hasTimedOutNodes: !viewModel.timedOutUserNodes.isEmpty,
-                            palette: palette,
-                            localeStore: localeStore,
-                            onToggle: {
-                                withAnimation(.easeInOut(duration: 0.14)) {
-                                    if isCollapsed { collapsedGroups.remove(section.id) } else { collapsedGroups.insert(section.id) }
-                                }
-                            },
-                            onRefreshSubscription: refreshAction,
-                            onTestGroup: {
-                                guard !routableNames.isEmpty else { return }
-                                Task { await viewModel.testLatency(names: routableNames) }
-                            },
-                            onManageSubscriptions: { viewModel.isSubManagerSheetPresented = true },
-                            onAddNode: openAddNodeSheet,
-                            onCleanTimedOut: { Task { _ = await viewModel.cleanTimedOutNodes() } },
-                            onDeleteGroup: { confirmAndDeleteSection(section) }
-                        )
-                        .subscriptionGroupReorderable(
-                            enabled: section.isRealSubscription,
-                            group: section.rawGroup,
-                            draggingGroup: $draggingSubscriptionGroup,
-                            dropTargetGroup: $dropTargetGroup
-                        ) { source, target in
-                            withAnimation(.easeInOut(duration: 0.16)) {
-                                _ = viewModel.moveSubscriptionGroup(source, to: target)
-                            }
-                        }
-
-                        if !isCollapsed {
-                            ForEach(section.nodes) { node in
-                                let nodePolicy = viewModel.overridePolicy(for: node.name)
-                                let isDefaultExit = !viewModel.isAutoSelectOutbound && viewModel.status?.selectedOutbound == node.name
-                                MasterNodeRow(
-                                    node: node,
-                                    isSelected: isDefaultExit || viewModel.inspectedNodeName == node.name,
-                                    isDefaultExit: isDefaultExit,
-                                    isActiveConnected: viewModel.isProtectedActive && (activeNodeName == node.name),
-                                    overridePolicy: nodePolicy,
-                                    exclusiveRuleCount: viewModel.nodePolicy(for: node.name)?.customConditionCount ?? 0,
-                                    latencyDisplay: viewModel.latencyDisplay(for: node),
-                                    palette: palette,
-                                    localeStore: localeStore,
-                                    onSelect: {
-                                        viewModel.inspectedNodeName = node.name
-                                        onOpenInspectorForNode?()
-                                        Task { await viewModel.selectNode(node.name) }
-                                    },
-                                    onSetDefault: {
-                                        if nodePolicy == .ruleOnly { onOpenInspectorForNode?() }
-                                        Task { await viewModel.selectNode(node.name) }
-                                    },
-                                    onTestLatency: { Task { await viewModel.testLatency(names: [node.name]) } },
-                                    onInspect: {
-                                        viewModel.inspectedNodeName = node.name
-                                        onOpenInspectorForNode?()
-                                    },
-                                    onDelete: { Task { await viewModel.removeNode(name: node.name) } }
-                                )
-                            }
-                        }
-                    }
-                }
-                .padding(.top, 2)
-                .padding(.horizontal, 8)
-                .padding(.bottom, 12)
+                flxLazyVList(spacing: 2, buildNodeListRows(groups: groups))
+                    .flxPad(.top, 2)
+                    .flxPad(.horizontal, 8)
+                    .flxPad(.bottom, 12)
             }
         }
-        .clipped())
+        .flxClip()
+    }
+
+    private func buildNodeListRows(groups: [NodeGroupSection]) -> [AnyView] {
+        var rows: [AnyView] = []
+        if shouldShowAutoSelectRow {
+            let fastestNode = viewModel.autoSelectFastestNode
+            rows.append(AnyView(AutoSelectNodeRow(
+                isSelected: viewModel.isAutoSelectOutbound,
+                isActiveConnected: viewModel.isProtectedActive && viewModel.isAutoSelectOutbound,
+                subtitle: viewModel.autoSelectRowSubtitle(),
+                latencyDisplay: fastestNode.map { viewModel.latencyDisplay(for: $0) } ?? .untested,
+                palette: palette,
+                localeStore: localeStore,
+                onSelect: { Task { _ = await viewModel.selectAutoFastest() } },
+                onSpeedTest: { Task { await viewModel.testLatency() } }
+            )))
+            if !groups.isEmpty {
+                rows.append(flxDivider(palette.hairline).flxPad(flxEdge(8, 6)))
+            }
+        }
+        let activeNodeName = viewModel.effectiveDefaultExitNode?.name ?? viewModel.status?.selectedOutbound
+        for (index, section) in groups.enumerated() {
+            if index > 0 {
+                rows.append(flxDivider(palette.hairline).flxPad(.horizontal, 8).flxPad(.top, 9).flxPad(.bottom, 5))
+            }
+            let isCollapsed = collapsedGroups.contains(section.id)
+            let containsActive = activeNodeName.map { activeName in section.nodes.contains { $0.name == activeName } } ?? false
+            let routableNames = section.nodes.map(\.name)
+            let refreshAction: (() -> Void)? = section.isRealSubscription
+                ? { Task { await viewModel.refreshSingleSubscription(group: section.rawGroup) } }
+                : nil
+            let infoSubtitle = PlaceholderNodeDetector.formatInfoBannerSummary(from: section.infoNodes, locale: localeStore.activeLocale)
+            rows.append(AnyView(SubscriptionGroupHeader(
+                title: section.title,
+                count: section.nodes.count,
+                subscription: section.subscription,
+                infoBannerSubtitle: infoSubtitle,
+                isManualGroup: section.isManualGroup,
+                isRealSubscription: section.isRealSubscription,
+                isCollapsed: isCollapsed,
+                containsActiveOutbound: containsActive,
+                isDropTargeted: dropTargetGroup == section.rawGroup && section.isRealSubscription,
+                isBusy: viewModel.isTestingLatency || viewModel.isRefreshingSubscriptions || viewModel.isMutatingSubscription,
+                hasRoutableNodes: !routableNames.isEmpty,
+                hasTimedOutNodes: !viewModel.timedOutUserNodes.isEmpty,
+                palette: palette,
+                localeStore: localeStore,
+                onToggle: {
+                    withAnimation(.easeInOut(duration: 0.14)) {
+                        if isCollapsed { collapsedGroups.remove(section.id) } else { collapsedGroups.insert(section.id) }
+                    }
+                },
+                onRefreshSubscription: refreshAction,
+                onTestGroup: {
+                    guard !routableNames.isEmpty else { return }
+                    Task { await viewModel.testLatency(names: routableNames) }
+                },
+                onManageSubscriptions: { viewModel.isSubManagerSheetPresented = true },
+                onAddNode: openAddNodeSheet,
+                onCleanTimedOut: { Task { _ = await viewModel.cleanTimedOutNodes() } },
+                onDeleteGroup: { confirmAndDeleteSection(section) }
+            )
+            .subscriptionGroupReorderable(
+                enabled: section.isRealSubscription,
+                group: section.rawGroup,
+                draggingGroup: $draggingSubscriptionGroup,
+                dropTargetGroup: $dropTargetGroup
+            ) { source, target in
+                withAnimation(.easeInOut(duration: 0.16)) {
+                    _ = viewModel.moveSubscriptionGroup(source, to: target)
+                }
+            }))
+            if !isCollapsed {
+                for node in section.nodes {
+                    let nodePolicy = viewModel.overridePolicy(for: node.name)
+                    let isDefaultExit = !viewModel.isAutoSelectOutbound && viewModel.status?.selectedOutbound == node.name
+                    rows.append(AnyView(MasterNodeRow(
+                        node: node,
+                        isSelected: isDefaultExit || viewModel.inspectedNodeName == node.name,
+                        isDefaultExit: isDefaultExit,
+                        isActiveConnected: viewModel.isProtectedActive && (activeNodeName == node.name),
+                        overridePolicy: nodePolicy,
+                        exclusiveRuleCount: viewModel.nodePolicy(for: node.name)?.customConditionCount ?? 0,
+                        latencyDisplay: viewModel.latencyDisplay(for: node),
+                        palette: palette,
+                        localeStore: localeStore,
+                        onSelect: {
+                            viewModel.inspectedNodeName = node.name
+                            onOpenInspectorForNode?()
+                            Task { await viewModel.selectNode(node.name) }
+                        },
+                        onSetDefault: {
+                            if nodePolicy == .ruleOnly { onOpenInspectorForNode?() }
+                            Task { await viewModel.selectNode(node.name) }
+                        },
+                        onTestLatency: { Task { await viewModel.testLatency(names: [node.name]) } },
+                        onInspect: {
+                            viewModel.inspectedNodeName = node.name
+                            onOpenInspectorForNode?()
+                        },
+                        onDelete: { Task { await viewModel.removeNode(name: node.name) } }
+                    )))
+                }
+            }
+        }
+        return rows
     }
 
     private var footerStatusBar: AnyView {
-        AnyView(HStack(spacing: 6) {
+        FlxHStack(spacing: 6) {
             CraftStatusDot(
                 color: craftConnectionDotColor(
                     phase: viewModel.connectionPhase,
@@ -272,15 +260,15 @@ struct NodeListSectionView: View {
                     viewModel.isProtectedActive ? "status.connected" : "status.disconnected"
                 )
             )
-            .font(flxFont(11.5))
-            .foregroundColor(palette.textSecondary)
+            .flxSetFont(flxFont(11.5))
+            .flxFg(palette.textSecondary)
 
             Spacer()
 
             flxText(localeStore.ui("mode.\((viewModel.status?.mode ?? .rule).rawValue)"), 11.5, .regular, palette.textTertiary)
         }
-        .padding(.horizontal, 14)
-        .frame(height: 36))
+        .flxPad(.horizontal, 14)
+        .flxFrame(height: 36)
     }
 
     private var displayedGroups: [NodeGroupSection] {
@@ -336,15 +324,14 @@ struct NodeListSectionView: View {
         isHovered: Binding<Bool>,
         action: @escaping () -> Void
     ) -> some View {
-        Button(action: action) {
+        FlxBtn(action: action) {
             flxIcon(symbol, symbolSize, .medium, isHovered.wrappedValue ? palette.textPrimary : palette.textSecondary)
-                .frame(width: 24, height: 24)
+                .flxFrame(width: 24, height: 24)
                 .craftBg(isHovered.wrappedValue ? palette.rowHoverFill : .clear, radius: 6)
         }
-        .buttonStyle(.plain)
-        .disabled(disabled)
-        .help(help)
-        .onHover { isHovered.wrappedValue = $0 }
+        .flxDisabled(disabled)
+        .flxHelp(help)
+        .flxHover { isHovered.wrappedValue = $0 }
     }
 
     private func sortRank(_ node: OutboundNode) -> UInt64 {

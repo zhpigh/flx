@@ -71,22 +71,22 @@ struct SubscriptionGroupHeader: View {
         return .clear
     }
 
-    var body: some View {
-        VStack(alignment: .leading, spacing: 3) {
-            HStack(spacing: 4) {
-                Button(action: onToggle) {
-                    HStack(spacing: 5) {
+    var body: AnyView {
+        FlxVStack(alignment: .leading, spacing: 3) {
+            FlxHStack(spacing: 4) {
+                FlxBtn(action: onToggle) {
+                    FlxHStack(spacing: 5) {
                         flxIcon(isCollapsed ? "chevron.right" : "chevron.down", 9, .semibold, isHeaderHovered ? palette.textSecondary : palette.textTertiary)
-                            .frame(width: 10)
+                            .flxFrame(width: 10)
 
                         Text(title)
-                            .font(flxFont(11.5, containsActiveOutbound ? .semibold : .medium))
-                            .foregroundColor(
+                            .flxSetFont(flxFont(11.5, containsActiveOutbound ? .semibold : .medium))
+                            .flxFg(
                                 containsActiveOutbound || isHeaderHovered
                                     ? palette.textPrimary
                                     : palette.textSecondary
                             )
-                            .lineLimit(1)
+                            .flxLineLimit(1)
 
                         if containsActiveOutbound {
                             CraftStatusDot(color: palette.statusGreen.opacity(0.9), size: 5)
@@ -97,53 +97,52 @@ struct SubscriptionGroupHeader: View {
 
                         Spacer(minLength: 4)
                     }
-                    .contentShape(Rectangle())
+                    .flxShapeRect()
                 }
-                .buttonStyle(.plain)
 
                 Menu {
                     groupMenuItems
                 } label: {
                     flxIcon("ellipsis", 11, .medium, isMenuHovered ? palette.textPrimary : palette.textSecondary)
-                        .frame(width: 22, height: 20)
+                        .flxFrame(width: 22, height: 20)
                         .craftBg(isMenuHovered ? palette.rowSelectedFill : .clear, radius: 5)
-                        .contentShape(flxRR(5))
+                        .flxShapeRR(5)
                 }
-                .menuStyle(.borderlessButton)
-                .menuIndicator(.hidden)
+                .flxBorderlessMenu(hiddenIndicator: true)
                 .fixedSize()
-                .help(localeStore.ui("nodes.group_actions_help"))
-                .opacity(isHeaderHovered || isMenuHovered ? 1 : 0)
-                .onHover { isMenuHovered = $0 }
+                .flxHelp(localeStore.ui("nodes.group_actions_help"))
+                .flxOpacity(isHeaderHovered || isMenuHovered ? 1 : 0)
+                .flxHover { isMenuHovered = $0 }
             }
 
             subtitleLines
         }
-        .padding(flxEdge(8, 6))
+        .flxPad(flxEdge(8, 6))
         .craftBoxSurface(fill: headerFill, border: headerBorderColor, radius: 8, lineWidth: isDropTargeted ? 1.0 : 0.5)
-        .contentShape(flxRR(8))
+        .flxShapeRR(8)
         .animation(.easeOut(duration: 0.12), value: isHeaderHovered)
         .animation(.easeOut(duration: 0.12), value: isDropTargeted)
-        .onHover { isHeaderHovered = $0 }
+        .flxHover { isHeaderHovered = $0 }
         .contextMenu { groupMenuItems }
+        .flxAny()
     }
 
     @inline(never)
     private var subtitleLines: AnyView {
         guard quotaLine != nil || resetLine != nil else { return AnyView(EmptyView()) }
         return AnyView(
-            VStack(alignment: .leading, spacing: 2) {
+            FlxVStack(alignment: .leading, spacing: 2) {
                 if let quota = quotaLine {
                     flxText(quota, 10, .regular, palette.textTertiary, .monospaced)
-                        .lineLimit(1)
+                        .flxLineLimit(1)
                         .ltrTechnicalField()
                 }
                 if let reset = resetLine {
                     flxText(reset, 10, .regular, palette.textTertiary)
-                        .lineLimit(1)
+                        .flxLineLimit(1)
                 }
             }
-            .padding(.leading, 15)
+            .flxPad(.leading, 15)
         )
     }
 
@@ -153,12 +152,12 @@ struct SubscriptionGroupHeader: View {
             Button(action: onRefreshSubscription) {
                 Label(localeStore.ui("subs.refresh_one"), systemImage: "arrow.clockwise")
             }
-            .disabled(isBusy)
+            .flxDisabled(isBusy)
         }
         Button(action: onTestGroup) {
             Label(localeStore.ui("nodes.ctx_test_group"), systemImage: "gauge.with.needle")
         }
-        .disabled(isBusy || !hasRoutableNodes)
+        .flxDisabled(isBusy || !hasRoutableNodes)
         if isManualGroup {
             Button(action: onAddNode) {
                 Label(localeStore.ui("nodes.ctx_add_node"), systemImage: "plus")
@@ -166,7 +165,7 @@ struct SubscriptionGroupHeader: View {
             Button(action: onCleanTimedOut) {
                 Label(localeStore.ui("subs.clean_timeout"), systemImage: "bolt.slash")
             }
-            .disabled(isBusy || !hasTimedOutNodes)
+            .flxDisabled(isBusy || !hasTimedOutNodes)
         } else {
             Button(action: onManageSubscriptions) {
                 Label(localeStore.ui("subs.manage"), systemImage: "rectangle.stack")
@@ -176,7 +175,7 @@ struct SubscriptionGroupHeader: View {
         Button(role: .destructive, action: onDeleteGroup) {
             Label(localeStore.ui(isManualGroup ? "subs.clear_manual_menu" : "subs.delete_menu"), systemImage: "trash")
         }
-        .disabled(isBusy)
+        .flxDisabled(isBusy)
     }
 }
 

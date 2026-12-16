@@ -13,18 +13,18 @@ struct AddRuleApiEndpointPanel: View {
     @ObservedObject var localeStore: GlobalLocaleStore
 
     var body: AnyView {
-        AnyView(VStack(alignment: .leading, spacing: 10) {
+        FlxVStack(alignment: .leading, spacing: 10) {
             TextField(localeStore.ui("rules.api_placeholder"), text: $endpointInput)
-                .textFieldStyle(.plain)
-                .font(flxFont(12.5, .regular, .monospaced))
-                .foregroundColor(palette.textPrimary)
+                .flxPlainTextField()
+                .flxSetFont(flxFont(12.5, .regular, .monospaced))
+                .flxFg(palette.textPrimary)
                 .ltrTechnicalField()
-                .padding(.horizontal, 12)
-                .frame(height: 36)
+                .flxPad(.horizontal, 12)
+                .flxFrame(height: 36)
                 .craftBoxSurface(fill: palette.cardSurface, border: palette.cardBorder, radius: 8)
 
             if let parsed {
-                HStack(spacing: 6) {
+                FlxHStack(spacing: 6) {
                     endpointTokenBadge(
                         label: localeStore.ui("rules.api_host_label"),
                         value: parsed.host
@@ -44,23 +44,22 @@ struct AddRuleApiEndpointPanel: View {
                 }
             } else {
                 flxText(localeStore.ui("rules.api_hint"), 11.5, .regular, palette.textSecondary)
-                    .fixedSize(horizontal: false, vertical: true)
+                    .flxFixed(horizontal: false, vertical: true)
             }
         }
-        .padding(.vertical, 4))
+        .flxPad(.vertical, 4)
     }
 
     private func endpointTokenBadge(label: String, value: String) -> AnyView {
-        AnyView(HStack(spacing: 4) {
+        FlxHStack(spacing: 4) {
             flxText(label, 10.5, .medium, palette.textTertiary)
             flxText(value, 11, .medium, palette.statusGreen, .monospaced)
-                .lineLimit(1)
-                .truncationMode(.tail)
+                .flxLineLimit(1, trunc: .tail)
                 .ltrTechnicalField()
         }
-        .padding(.horizontal, 8)
-        .frame(height: 24)
-        .craftBoxSurface(fill: palette.badgeFill, border: palette.badgeBorder, radius: 6))
+        .flxPad(.horizontal, 8)
+        .flxFrame(height: 24)
+        .craftBoxSurface(fill: palette.badgeFill, border: palette.badgeBorder, radius: 6)
     }
 }
 
@@ -73,9 +72,9 @@ struct AddRuleProcessTargetPanel: View {
     @ObservedObject var localeStore: GlobalLocaleStore
 
     var body: AnyView {
-        AnyView(VStack(alignment: .leading, spacing: 10) {
-            VStack(alignment: .leading, spacing: 5) {
-                HStack {
+        FlxVStack(alignment: .leading, spacing: 10) {
+            FlxVStack(alignment: .leading, spacing: 5) {
+                FlxHStack {
                     flxText(localeStore.ui("rules.combo_app_label"), 11, .medium, palette.textSecondary)
                     Spacer()
                     if !installedApps.isEmpty {
@@ -92,44 +91,44 @@ struct AddRuleProcessTargetPanel: View {
                                 }
                             }
                         } label: {
-                            HStack(spacing: 4) {
+                            FlxHStack(spacing: 4) {
                                 Image(systemName: "app")
-                                    .font(flxFont(10.5))
+                                    .flxSetFont(flxFont(10.5))
                                 Text(localeStore.ui("rules.kind_app"))
-                                    .font(flxFont(11, .medium))
+                                    .flxSetFont(flxFont(11, .medium))
                             }
-                            .foregroundColor(palette.accent)
+                            .flxFg(palette.accent)
                         }
-                        .menuStyle(.borderlessButton)
+                        .flxBorderlessMenu()
                         .fixedSize()
                     }
                 }
 
                 TextField(localeStore.ui("rules.combo_app_placeholder"), text: $processInput)
-                    .textFieldStyle(.plain)
-                    .font(flxFont(12.5))
-                    .foregroundColor(palette.textPrimary)
-                    .padding(.horizontal, 12)
-                    .frame(height: 34)
+                    .flxPlainTextField()
+                    .flxSetFont(flxFont(12.5))
+                    .flxFg(palette.textPrimary)
+                    .flxPad(.horizontal, 12)
+                    .flxFrame(height: 34)
                     .craftBoxSurface(fill: palette.cardSurface, border: palette.cardBorder, radius: 8)
             }
 
-            VStack(alignment: .leading, spacing: 5) {
+            FlxVStack(alignment: .leading, spacing: 5) {
                 flxText(localeStore.ui("rules.combo_target_label"), 11, .medium, palette.textSecondary)
 
                 TextField(localeStore.ui("rules.combo_target_placeholder"), text: $targetInput)
-                    .textFieldStyle(.plain)
-                    .font(flxFont(12.5, .regular, .monospaced))
-                    .foregroundColor(palette.textPrimary)
+                    .flxPlainTextField()
+                    .flxSetFont(flxFont(12.5, .regular, .monospaced))
+                    .flxFg(palette.textPrimary)
                     .ltrTechnicalField()
-                    .padding(.horizontal, 12)
-                    .frame(height: 34)
+                    .flxPad(.horizontal, 12)
+                    .flxFrame(height: 34)
                     .craftBoxSurface(fill: palette.cardSurface, border: palette.cardBorder, radius: 8)
             }
 
             let cleanProc = processInput.trimmingCharacters(in: .whitespacesAndNewlines)
             if !cleanProc.isEmpty && !previewHost.isEmpty {
-                HStack(spacing: 6) {
+                FlxHStack(spacing: 6) {
                     CraftStatusDot(color: palette.statusGreen, size: 5.5)
                     Text(
                         localeStore.ui(
@@ -137,13 +136,12 @@ struct AddRuleProcessTargetPanel: View {
                             params: ["process": cleanProc, "target": previewHost]
                         )
                     )
-                    .font(flxFont(11.5, .medium))
-                    .foregroundColor(palette.statusGreen)
-                    .lineLimit(1)
-                    .truncationMode(.tail)
+                    .flxSetFont(flxFont(11.5, .medium))
+                    .flxFg(palette.statusGreen)
+                    .flxLineLimit(1, trunc: .tail)
                 }
             }
         }
-        .padding(.vertical, 2))
+        .flxPad(.vertical, 2)
     }
 }

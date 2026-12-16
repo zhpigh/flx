@@ -14,19 +14,7 @@ public extension FlxRpcTransport {
         reason: String = "macos rule toggle",
         locale: String? = nil
     ) async -> ResponseEnvelope {
-        await call(
-            method: "rules.set",
-            params: .object([
-                "action": .string("toggle"),
-                "id": .string(id),
-                "enabled": .bool(enabled),
-                "actor_kind": .string(actorKind),
-                "actor_id": .string(actorId),
-                "trust": .string(trust),
-                "reason": .string(reason)
-            ]),
-            locale: locale
-        )
+        await _flxCallActor(self, "rules.set", ["action": .string("toggle"), "id": .string(id), "enabled": .bool(enabled)], actorKind: actorKind, actorId: actorId, trust: trust, reason: reason, locale: locale)
     }
 
     func reorderRules(
@@ -37,18 +25,7 @@ public extension FlxRpcTransport {
         reason: String = "macos rule reorder",
         locale: String? = nil
     ) async -> ResponseEnvelope {
-        await call(
-            method: "rules.set",
-            params: .object([
-                "action": .string("reorder"),
-                "order": .array(order.map { .string($0) }),
-                "actor_kind": .string(actorKind),
-                "actor_id": .string(actorId),
-                "trust": .string(trust),
-                "reason": .string(reason)
-            ]),
-            locale: locale
-        )
+        await _flxCallActor(self, "rules.set", ["action": .string("reorder"), "order": .array(order.map { .string($0) })], actorKind: actorKind, actorId: actorId, trust: trust, reason: reason, locale: locale)
     }
 
     func setNodePolicy(
@@ -60,19 +37,7 @@ public extension FlxRpcTransport {
         reason: String = "macos node policy update",
         locale: String? = nil
     ) async -> ResponseEnvelope {
-        await call(
-            method: "rules.set",
-            params: .object([
-                "action": .string("set_node_policy"),
-                "node_name": .string(nodeName),
-                "node_policy": policy.toJSONValue(),
-                "actor_kind": .string(actorKind),
-                "actor_id": .string(actorId),
-                "trust": .string(trust),
-                "reason": .string(reason)
-            ]),
-            locale: locale
-        )
+        await _flxCallActor(self, "rules.set", ["action": .string("set_node_policy"), "node_name": .string(nodeName), "node_policy": policy.toJSONValue()], actorKind: actorKind, actorId: actorId, trust: trust, reason: reason, locale: locale)
     }
 
     func deleteNodePolicy(
@@ -83,17 +48,6 @@ public extension FlxRpcTransport {
         reason: String = "macos node policy delete",
         locale: String? = nil
     ) async -> ResponseEnvelope {
-        await call(
-            method: "rules.set",
-            params: .object([
-                "action": .string("delete_node_policy"),
-                "node_name": .string(nodeName),
-                "actor_kind": .string(actorKind),
-                "actor_id": .string(actorId),
-                "trust": .string(trust),
-                "reason": .string(reason)
-            ]),
-            locale: locale
-        )
+        await _flxCallActor(self, "rules.set", ["action": .string("delete_node_policy"), "node_name": .string(nodeName)], actorKind: actorKind, actorId: actorId, trust: trust, reason: reason, locale: locale)
     }
 }

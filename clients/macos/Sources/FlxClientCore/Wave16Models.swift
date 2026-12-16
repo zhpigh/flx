@@ -18,7 +18,7 @@ public enum MatchedLayer: String, Decodable, Equatable, Sendable {
 
 /// Wire view of a condition inside `NodePolicyView` (`allow_only` / `direct_bypass`),
 /// matching `flx_core::UserRuleConditionView`.
-public struct UserRuleConditionView: Decodable, Equatable, Sendable, Identifiable {
+public struct UserRuleConditionView: Decodable, FlxTestEquatable, Identifiable {
     public let conditionType: String
     public let value: String
     public let host: String?
@@ -85,7 +85,7 @@ public struct UserRuleConditionView: Decodable, Equatable, Sendable, Identifiabl
 
 /// Persistent per-node exclusive policy returned by Wave 16A `rules.list` / `rules.set`,
 /// matching `flx_core::NodePolicyView`.
-public struct NodePolicyView: Decodable, Equatable, Sendable, Identifiable {
+public struct NodePolicyView: Decodable, FlxTestEquatable, Identifiable {
     public let nodeName: String
     public let modeOverride: NodeOverridePolicy
     public let allowOnly: [UserRuleConditionView]
@@ -131,7 +131,7 @@ public struct NodePolicyView: Decodable, Equatable, Sendable, Identifiable {
 }
 
 /// Ingress payload sent to `rules.set` (`action: "set_node_policy"`).
-public struct NodePolicyInput: Equatable, Sendable {
+public struct NodePolicyInput: FlxTestEquatable {
     public let modeOverride: NodeOverridePolicy
     public let allowOnly: [UserRuleConditionInput]
     public let directBypass: [UserRuleConditionInput]
@@ -160,7 +160,7 @@ public struct NodePolicyInput: Equatable, Sendable {
 }
 
 /// Structured breakdown of an API endpoint string (`host`, optional `port`, optional `pathPrefix`).
-public struct ParsedApiEndpoint: Equatable, Sendable {
+public struct ParsedApiEndpoint: FlxTestEquatable {
     public let host: String
     public let port: UInt16?
     public let pathPrefix: String?
