@@ -6,14 +6,19 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use flx_i18n::{EnvelopeInput, LocaleCatalog, MessageKey, ResponseCode, ResponseEnvelope, params};
 use flx_mesh::{
-    LocalMeshRelay, PeerIdentity, RelayConfig, RelayPool, create_pairing_uri, parse_pairing_uri,
+    MeshRelayServer, MeshRelayServerConfig, PeerIdentity, RelayPool, create_pairing_uri,
+    parse_pairing_uri,
 };
 use serde_json::{Value, json};
+use tokio::sync::watch;
 
 use crate::args::PairCommands;
 use crate::wait_for_shutdown_signal;
 
 const MAX_RESUME_GRACE_SECS: u64 = 3600;
+const MAX_RELAY_PEERS: usize = 65_536;
+const MAX_IDLE_TIMEOUT_SECS: u64 = 86_400;
+const RELAY_SHUTDOWN_TIMEOUT: Duration = Duration::from_millis(500);
 
 fn now_unix_secs() -> u64 {
     SystemTime::now()
@@ -112,15 +117,40 @@ pub(crate) fn handle_pair_cmd(
     }
 }
 
-/// Run the standalone zero-storage pure-ciphertext relay server with graceful SIGTERM exit.
+/// Run the standalone zero-storage pure-ciphertext relay server (`MeshRelayServer`)
+/// with graceful SIGINT/SIGTERM exit via `watch::Sender<bool>` within 500ms.
 pub(crate) async fn run_relay_cmd(
     listen: &str,
+    max_peers: usize,
+    idle_timeout_secs: u64,
     resume_grace_secs: u64,
     as_json: bool,
     locale_override: Option<&str>,
 ) -> ExitCode {
     let catalog = LocaleCatalog::new();
     let loc_pref = locale_override.unwrap_or("system");
+
+    if max_peers == 0 || max_peers > MAX_RELAY_PEERS {
+        let env = pair_err(
+            &catalog,
+            loc_pref,
+            "relay.listen",
+            "max_peers must be within 1..=65536",
+        );
+        emit_single_line(&env, as_json);
+        return ExitCode::from(2);
+    }
+
+    if idle_timeout_secs == 0 || idle_timeout_secs > MAX_IDLE_TIMEOUT_SECS {
+        let env = pair_err(
+            &catalog,
+            loc_pref,
+            "relay.listen",
+            "idle_timeout_secs must be within 1..=86400",
+        );
+        emit_single_line(&env, as_json);
+        return ExitCode::from(2);
+    }
 
     if resume_grace_secs > MAX_RESUME_GRACE_SECS {
         let env = pair_err(
@@ -147,9 +177,14 @@ pub(crate) async fn run_relay_cmd(
         }
     };
 
-    let cfg = RelayConfig::new(addr, Duration::from_secs(resume_grace_secs));
-    let relay = match LocalMeshRelay::start(cfg).await {
-        Ok(r) => r,
+    let mut cfg = MeshRelayServerConfig::loopback();
+    cfg.listen_addr = addr;
+    cfg.max_total_peers = max_peers;
+    cfg.idle_timeout = Duration::from_secs(idle_timeout_secs);
+
+    let (stop_tx, stop_rx) = watch::channel(false);
+    let server = match MeshRelayServer::start(cfg, stop_rx).await {
+        Ok(s) => s,
         Err(err) => {
             let env = pair_err(
                 &catalog,
@@ -171,10 +206,15 @@ pub(crate) async fn run_relay_cmd(
             step_id: Some("relay.listen".to_string()),
             retryable: false,
             facts: json!({
-                "listen_addr": relay.listen_addr.to_string(),
+                "listen_addr": server.listen_addr().to_string(),
+                "engine": "mesh_relay_server",
+                "region_id": server.region_id(),
+                "max_peers": max_peers,
+                "idle_timeout_secs": idle_timeout_secs,
                 "resume_grace_secs": resume_grace_secs,
                 "zero_disk_persistence": true,
                 "plaintext_token_stored": false,
+                "zero_plaintext_forwarding": true,
             }),
             message_key: MessageKey::StatusRunning,
             params: params(&[("mode", "relay")]),
@@ -186,7 +226,8 @@ pub(crate) async fn run_relay_cmd(
     emit_single_line(&ready_env, as_json);
 
     wait_for_shutdown_signal().await;
-    relay.shutdown_graceful().await;
+    let _ = stop_tx.send(true);
+    let _ = tokio::time::timeout(RELAY_SHUTDOWN_TIMEOUT, server.join()).await;
     ExitCode::SUCCESS
 }
 

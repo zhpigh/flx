@@ -83,10 +83,19 @@ async fn run_async(cli: Cli) -> ExitCode {
         }
         Commands::Relay {
             listen,
+            max_peers,
+            idle_timeout_secs,
             resume_grace_secs,
         } => {
-            cmd_wave7::run_relay_cmd(&listen, resume_grace_secs, cli.json, cli.locale.as_deref())
-                .await
+            cmd_wave7::run_relay_cmd(
+                &listen,
+                max_peers,
+                idle_timeout_secs,
+                resume_grace_secs,
+                cli.json,
+                cli.locale.as_deref(),
+            )
+            .await
         }
         Commands::Mcp { confirm_ms } => {
             let tok = resolve_token(cli.token.as_deref(), &cli.token_file);

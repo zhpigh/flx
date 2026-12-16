@@ -130,6 +130,8 @@ pub enum Commands {
     },
     Relay {
         listen: String,
+        max_peers: usize,
+        idle_timeout_secs: u64,
         resume_grace_secs: u64,
     },
     Pair {

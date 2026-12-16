@@ -165,7 +165,8 @@ public enum FlxMobileMetrics {
     public static let headingFontPt: CGFloat = 28
     public static let stagePaddingPt: CGFloat = 20
     public static let iconStrokeWidthPt: CGFloat = 1.5
-    public static let extensionMemoryBudgetBytes: UInt64 = 25 * 1024 * 1024
+    public static let extensionMemorySoftWatermarkBytes: UInt64 = 12 * 1024 * 1024
+    public static let extensionMemoryBudgetBytes: UInt64 = 15 * 1024 * 1024
 }
 
 /// App Group shared theme store preventing `.system` overwrite.

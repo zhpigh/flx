@@ -175,7 +175,11 @@ public final class HomeTabView {
         tunLabel.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
         tunRow.addView(tunLabel);
         TextView tunVal = FlxUiKit.label(
-            ctx, p, connected ? "198.18.0.1 / DNS 198.18.0.2" : "Standby", 12, false
+            ctx, p,
+            connected
+                ? ("198.18.0.1/15 · " + FlxVpnService.getMeshVirtualIp() + "/10 · *.flx")
+                : ("Standby · " + store.getMeshVirtualIp() + "/10"),
+            12, false
         );
         tunVal.setTypeface(Typeface.MONOSPACE);
         tunRow.addView(tunVal);

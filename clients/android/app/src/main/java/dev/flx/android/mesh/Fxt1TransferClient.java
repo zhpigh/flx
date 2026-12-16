@@ -9,8 +9,6 @@ import java.net.Socket;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.util.UUID;
-import org.json.JSONArray;
-import org.json.JSONObject;
 
 /**
  * Binary framed client for `sovereign.transfer.v1` (`FXT1` wire magic + BLAKE3 chunk hashes),
@@ -51,27 +49,16 @@ public final class Fxt1TransferClient {
         String fileBlake3 = Blake3Hasher.hashHex(data);
         String fileSha256 = Blake3Hasher.sha256Hex(data);
 
-        JSONObject fileObj = new JSONObject();
-        fileObj.put("rel_path", safeName);
-        fileObj.put("size_bytes", data.length);
-        fileObj.put("chunk_offset", 0);
-        fileObj.put("chunk_count", chunkCount);
-        fileObj.put("file_blake3", fileBlake3);
-
-        JSONArray files = new JSONArray();
-        files.put(fileObj);
-
-        JSONObject manifest = new JSONObject();
-        manifest.put("version", 1);
-        manifest.put("transfer_id", tid);
-        manifest.put("total_bytes", data.length);
-        manifest.put("chunk_size", CHUNK_BYTES);
-        manifest.put("chunk_count", chunkCount);
-        manifest.put("blake3_root", fileBlake3);
-        manifest.put("files", files);
-
-        JSONObject offer = new JSONObject();
-        offer.put("manifest", manifest);
+        String safeJsonName = escapeJson(safeName);
+        String offerJson = "{\"manifest\":{\"version\":1,\"transfer_id\":\"" + tid
+            + "\",\"total_bytes\":" + data.length
+            + ",\"chunk_size\":" + CHUNK_BYTES
+            + ",\"chunk_count\":" + chunkCount
+            + ",\"blake3_root\":\"" + fileBlake3
+            + "\",\"files\":[{\"rel_path\":\"" + safeJsonName
+            + "\",\"size_bytes\":" + data.length
+            + ",\"chunk_offset\":0,\"chunk_count\":" + chunkCount
+            + ",\"file_blake3\":\"" + fileBlake3 + "\"}]}}";
 
         try (Socket sock = new Socket()) {
             sock.connect(new InetSocketAddress(host, port), 5000);
@@ -79,7 +66,7 @@ public final class Fxt1TransferClient {
             DataOutputStream out = new DataOutputStream(sock.getOutputStream());
             DataInputStream in = new DataInputStream(sock.getInputStream());
 
-            writeFrame(out, FRAME_OFFER, offer.toString().getBytes(StandardCharsets.UTF_8));
+            writeFrame(out, FRAME_OFFER, offerJson.getBytes(StandardCharsets.UTF_8));
             ByteBuffer hb = ByteBuffer.allocate(8 + chunkCount * 32);
             hb.putInt(0);
             hb.putInt(chunkCount);
@@ -123,14 +110,30 @@ public final class Fxt1TransferClient {
             if (complete == null) {
                 return failOutcome(safeName, data.length, fileBlake3, fileSha256, "Finalize failed");
             }
-            JSONObject doneJson = new JSONObject(new String(complete, StandardCharsets.UTF_8));
-            String remoteRoot = doneJson.optString("blake3_root", "");
+            String completeJson = new String(complete, StandardCharsets.UTF_8);
+            String remoteRoot = extractJsonString(completeJson, "blake3_root");
             boolean ok = fileBlake3.equalsIgnoreCase(remoteRoot);
             return new SovereignTransferClient.TransferOutcome(
                 ok, safeName, data.length, fileBlake3, fileSha256,
                 "sovereign.transfer.v1", "", ok ? "FXT1 BLAKE3 verified" : "Root mismatch"
             );
         }
+    }
+
+    private static String escapeJson(String s) {
+        return s.replace("\\", "\\\\").replace("\"", "\\\"");
+    }
+
+    private static String extractJsonString(String json, String key) {
+        String needle = "\"" + key + "\"";
+        int idx = json.indexOf(needle);
+        if (idx < 0) return "";
+        int colon = json.indexOf(':', idx + needle.length());
+        if (colon < 0) return "";
+        int q1 = json.indexOf('"', colon + 1);
+        if (q1 < 0) return "";
+        int q2 = json.indexOf('"', q1 + 1);
+        return q2 > q1 ? json.substring(q1 + 1, q2) : "";
     }
 
     private static SovereignTransferClient.TransferOutcome failOutcome(

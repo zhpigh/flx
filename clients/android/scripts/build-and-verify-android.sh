@@ -69,14 +69,29 @@ javac -source 11 -target 11 -encoding UTF-8 \
   -d "${BUILD_DIR}/classes" \
   "${JAVA_SOURCES[@]}"
 
-echo "==> [4/6] JVM unit check (BLAKE3 official vectors + PairingCodec roundtrip)"
+echo "==> [4/6] JVM unit check (BLAKE3 + PairingCodec + Routing/GeoIP + 100.64 MagicDNS + FXT1)"
 cat > "${BUILD_DIR}/JvmSelfTest.java" <<'EOF'
 import dev.flx.android.mesh.Blake3Hasher;
+import dev.flx.android.mesh.FlxMeshVirtualLan;
+import dev.flx.android.mesh.Fxt1TransferClient;
 import dev.flx.android.mesh.PairingCodec;
+import dev.flx.android.mesh.SovereignTransferClient;
+import dev.flx.android.model.FlxNode;
+import dev.flx.android.vpn.FlxRoutingEngine;
+import java.io.DataInputStream;
+import java.io.DataOutputStream;
+import java.net.InetAddress;
+import java.net.ServerSocket;
+import java.net.Socket;
 import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.Map;
 
 public final class JvmSelfTest {
-    public static void main(String[] args) {
+    public static void main(String[] args) throws Exception {
+        // 1. BLAKE3 official vectors & streaming parity
         String empty = Blake3Hasher.hashHex(new byte[0]);
         if (!"af1349b9f5f9a1a6a0404dea36dcc9499bcb25c9adc112b7cc9a93cae41f3262".equals(empty)) {
             throw new AssertionError("BLAKE3 empty mismatch: " + empty);
@@ -90,23 +105,138 @@ public final class JvmSelfTest {
         Blake3Hasher stream = new Blake3Hasher();
         stream.update(multi, 0, 1500);
         stream.update(multi, 1500, multi.length - 1500);
-        String multiOneShot = Blake3Hasher.hashHex(multi);
-        String multiStream = stream.finalizeHex();
-        if (!multiOneShot.equals(multiStream)) {
+        if (!Blake3Hasher.hashHex(multi).equals(stream.finalizeHex())) {
             throw new AssertionError("BLAKE3 streaming mismatch");
         }
+
+        // 2. PairingCodec domain-separated SHA-256 roundtrip
         PairingCodec.PairingSession created = PairingCodec.createLocalSession("127.0.0.1", 18443, 300);
         PairingCodec.PairingSession parsed = PairingCodec.parseInput(created.uri, created.pin);
         if (!created.routingTagHex.equals(parsed.routingTagHex)
             || !created.tokenFingerprintHex.equals(parsed.tokenFingerprintHex)) {
             throw new AssertionError("PairingCodec roundtrip mismatch");
         }
-        System.out.println("PASS JVM self-test: BLAKE3 vectors + PairingCodec domain-separated SHA-256 OK");
+
+        // 3. FlxRoutingEngine: CN direct GeoIP/domains, single-node policy, anti-self-lockout, auto-select
+        FlxRoutingEngine router = new FlxRoutingEngine();
+        FlxRoutingEngine.RouteDecision loopDec = router.evaluate("127.0.0.1", "global", "Tokyo Edge 01");
+        if (!FlxRoutingEngine.OUTBOUND_DIRECT.equals(loopDec.outbound)
+            || !FlxRoutingEngine.LAYER_ANTI_SELF_LOCKOUT.equals(loopDec.matchedLayer)) {
+            throw new AssertionError("Anti-self-lockout failed: " + loopDec.outbound);
+        }
+        FlxRoutingEngine.RouteDecision cnDom = router.evaluate("https://www.baidu.com/s?wd=flx", "rule", "Tokyo Edge 01");
+        if (!FlxRoutingEngine.OUTBOUND_DIRECT.equals(cnDom.outbound)) {
+            throw new AssertionError("CN domain direct failed");
+        }
+        FlxRoutingEngine.RouteDecision cnIp = router.evaluate("114.114.114.114", "rule", "Tokyo Edge 01");
+        if (!FlxRoutingEngine.OUTBOUND_DIRECT.equals(cnIp.outbound)) {
+            throw new AssertionError("CN GeoIP CIDR direct failed");
+        }
+        FlxRoutingEngine.RouteDecision overseas = router.evaluate("api.openai.com", "rule", "Tokyo Edge 01");
+        if (!"Tokyo Edge 01".equals(overseas.outbound)) {
+            throw new AssertionError("Overseas rule fallback failed");
+        }
+        FlxRoutingEngine.RouteDecision meshDec = router.evaluate("macbook.flx", "rule", "Tokyo Edge 01");
+        if (!FlxRoutingEngine.OUTBOUND_MESH_TUN.equals(meshDec.outbound)) {
+            throw new AssertionError("MagicDNS .flx mesh route failed");
+        }
+        router.putNodePolicy(new FlxRoutingEngine.NodePolicy(
+            "Tokyo Edge 01", FlxRoutingEngine.POLICY_FOLLOW_GLOBAL,
+            Collections.emptyList(), Collections.singletonList("bypass.example.org")
+        ));
+        if (!FlxRoutingEngine.OUTBOUND_DIRECT.equals(router.evaluate("sub.bypass.example.org", "global", "Tokyo Edge 01").outbound)) {
+            throw new AssertionError("Single-node directBypass policy failed");
+        }
+        FlxNode infoBanner = new FlxNode("info", "Traffic Reset: 10 Days Left", "vless", "127.0.0.1", 443, "XX", "Sub", "", 2);
+        FlxNode ruleOnly = new FlxNode("ro", "US-RuleOnly", "vless", "203.0.113.10", 443, "US", "Sub", "", 10);
+        FlxNode sgFast = new FlxNode("sg", "SG-Fast", "hysteria2", "203.0.113.11", 443, "SG", "Sub", "", 28);
+        FlxNode jpSlow = new FlxNode("jp", "JP-Tokyo", "vless", "203.0.113.12", 443, "JP", "Sub", "", 55);
+        Map<String, FlxRoutingEngine.NodePolicy> pols = new HashMap<>();
+        pols.put("US-RuleOnly", new FlxRoutingEngine.NodePolicy("US-RuleOnly", FlxRoutingEngine.POLICY_RULE_ONLY, null, null));
+        FlxNode autoPicked = FlxRoutingEngine.selectBestExit(Arrays.asList(infoBanner, ruleOnly, sgFast, jpSlow), pols);
+        if (autoPicked == null || !"SG-Fast".equals(autoPicked.name)) {
+            throw new AssertionError("Auto-select exit failed: " + (autoPicked == null ? "null" : autoPicked.name));
+        }
+
+        // 4. FlxMeshVirtualLan: 100.64.0.0/10 IPAM + .flx MagicDNS + permanent code + 3-state peer lifecycle
+        FlxMeshVirtualLan lan = new FlxMeshVirtualLan("OPPO Phone", "aaaa1111bbbb2222cccc3333dddd4444", "");
+        if (!FlxMeshVirtualLan.isValidCgnatHostIp(lan.getLocalIdentity().virtualIp) || !lan.getLocalIdentity().permanent) {
+            throw new AssertionError("Invalid local CGNAT identity");
+        }
+        String oldCode = lan.getLocalIdentity().shortCode;
+        FlxMeshVirtualLan.VirtualPeer mac = lan.upsertConnectedPeer(
+            "peer-mac", "MacBook Pro", "11112222333344445555666677778888", "127.0.0.1", 18443
+        );
+        if (!mac.virtualIp.equals(lan.resolveMagicDns("macbook-pro.flx"))
+            || !"macbook-pro.flx".equals(lan.resolveReversePtr(mac.reversePtr))) {
+            throw new AssertionError("MagicDNS forward/reverse failed");
+        }
+        String rotated = lan.regeneratePermanentCode();
+        if (rotated.equals(oldCode) || lan.getPeer("peer-mac") == null) {
+            throw new AssertionError("Permanent code regeneration must preserve trusted peers");
+        }
+        lan.disconnectPeer("peer-mac");
+        if (lan.resolveMagicDns("macbook-pro.flx") != null || lan.getPeer("peer-mac") == null) {
+            throw new AssertionError("Disconnected peer must suspend MagicDNS while keeping record");
+        }
+        lan.reconnectPeer("peer-mac");
+        if (!mac.virtualIp.equals(lan.resolveMagicDns("macbook-pro.flx"))) {
+            throw new AssertionError("Reconnected peer must restore MagicDNS");
+        }
+        lan.forgetPeer("peer-mac");
+        if (lan.getPeer("peer-mac") != null || lan.resolveMagicDns("macbook-pro.flx") != null) {
+            throw new AssertionError("Forgotten peer must be purged");
+        }
+
+        // 5. Live loopback sovereign.transfer.v1 (FXT1) wire test
+        byte[] sample = "wave27b-android-sovereign-transfer-v1".getBytes(StandardCharsets.UTF_8);
+        String expectedB3 = Blake3Hasher.hashHex(sample);
+        try (ServerSocket srv = new ServerSocket(0, 1, InetAddress.getByName("127.0.0.1"))) {
+            int port = srv.getLocalPort();
+            Thread t = new Thread(() -> {
+                try (Socket s = srv.accept()) {
+                    DataInputStream in = new DataInputStream(s.getInputStream());
+                    DataOutputStream out = new DataOutputStream(s.getOutputStream());
+                    readFxt(in); // OFFER
+                    readFxt(in); // HASH_BATCH
+                    writeFxt(out, (byte) 0x02, "{\"missing_chunks\":[0]}".getBytes(StandardCharsets.UTF_8));
+                    readFxt(in); // CHUNK_SLICE
+                    writeFxt(out, (byte) 0x04, new byte[]{0, 0, 0, 0, 1}); // CHUNK_ACK ok
+                    readFxt(in); // FINALIZE
+                    String done = "{\"blake3_root\":\"" + expectedB3 + "\"}";
+                    writeFxt(out, (byte) 0x06, done.getBytes(StandardCharsets.UTF_8));
+                } catch (Exception ignored) { }
+            });
+            t.start();
+            SovereignTransferClient.TransferOutcome res = Fxt1TransferClient.sendFile("127.0.0.1", port, "probe.txt", sample);
+            t.join(3000);
+            if (!res.ok || !"sovereign.transfer.v1".equals(res.protocol)) {
+                throw new AssertionError("FXT1 sovereign.transfer.v1 failed: " + res.message);
+            }
+        }
+        System.out.println("PASS JVM self-test: BLAKE3 + PairingCodec + Routing/GeoIP + 100.64 MagicDNS + 3-state + FXT1 OK");
+    }
+
+    private static void readFxt(DataInputStream in) throws Exception {
+        byte[] hdr = new byte[4];
+        in.readFully(hdr);
+        in.readByte();
+        int len = in.readInt();
+        byte[] body = new byte[len];
+        in.readFully(body);
+    }
+
+    private static void writeFxt(DataOutputStream out, byte type, byte[] payload) throws Exception {
+        out.write(new byte[]{'F', 'X', 'T', '1'});
+        out.writeByte(type);
+        out.writeInt(payload.length);
+        out.write(payload);
+        out.flush();
     }
 }
 EOF
-javac -source 11 -target 11 -encoding UTF-8 -classpath "${BUILD_DIR}/classes" -d "${BUILD_DIR}" "${BUILD_DIR}/JvmSelfTest.java"
-java -cp "${BUILD_DIR}:${BUILD_DIR}/classes" JvmSelfTest
+javac -source 11 -target 11 -encoding UTF-8 -classpath "${ANDROID_JAR}:${BUILD_DIR}/classes" -d "${BUILD_DIR}" "${BUILD_DIR}/JvmSelfTest.java"
+java -cp "${BUILD_DIR}:${BUILD_DIR}/classes:${ANDROID_JAR}" JvmSelfTest
 
 echo "==> [5/6] d8 dex compilation + zipalign"
 CLASS_FILES=()

@@ -249,10 +249,15 @@ pub(crate) fn parse_misc_command(name: &str, args: &[String]) -> Result<Commands
             })
         }
         "relay" => {
-            let (mut listen, mut resume_grace_secs) = ("127.0.0.1:0".to_string(), 30u64);
+            let (mut listen, mut max_peers, mut idle_timeout_secs, mut resume_grace_secs) =
+                ("127.0.0.1:0".to_string(), 1024usize, 60u64, 30u64);
             while let Some(tok) = cur.next_token() {
                 match split_flag(tok) {
                     ("--listen", v) => listen = cur.take_val("--listen", v)?,
+                    ("--max-peers", v) => max_peers = cur.take_num("--max-peers", v)?,
+                    ("--idle-timeout-secs", v) => {
+                        idle_timeout_secs = cur.take_num("--idle-timeout-secs", v)?
+                    }
                     ("--resume-grace-secs", v) => {
                         resume_grace_secs = cur.take_num("--resume-grace-secs", v)?
                     }
@@ -261,6 +266,8 @@ pub(crate) fn parse_misc_command(name: &str, args: &[String]) -> Result<Commands
             }
             Ok(Commands::Relay {
                 listen,
+                max_peers,
+                idle_timeout_secs,
                 resume_grace_secs,
             })
         }

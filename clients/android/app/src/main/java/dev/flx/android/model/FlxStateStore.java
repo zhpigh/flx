@@ -25,6 +25,11 @@ public final class FlxStateStore {
     private static final String KEY_PEER_PIN = "peer_pin";
     private static final String KEY_PEER_NAME = "peer_name";
     private static final String KEY_PEER_TAG = "peer_tag";
+    private static final String KEY_PEER_STATE = "peer_lifecycle_state";
+    private static final String KEY_AUTO_SELECT = "auto_select_exit";
+    private static final String KEY_DEVICE_FP = "device_pubkey_fp";
+    private static final String KEY_PERM_CODE = "device_permanent_code";
+    private static final String KEY_MESH_VIP = "device_mesh_vip";
     private static final String KEY_TRANSFERS = "transfers_json";
 
     public static final class TransferRecord {
@@ -203,12 +208,71 @@ public final class FlxStateStore {
         return prefs.getString(KEY_PEER_TAG, "");
     }
 
+    public String getPeerLifecycleState() {
+        return prefs.getString(KEY_PEER_STATE, "CONNECTED");
+    }
+
+    public void setPeerLifecycleState(String state) {
+        prefs.edit().putString(KEY_PEER_STATE, state == null ? "DISCONNECTED" : state).apply();
+    }
+
+    public boolean isAutoSelectExit() {
+        return prefs.getBoolean(KEY_AUTO_SELECT, true);
+    }
+
+    public void setAutoSelectExit(boolean enabled) {
+        prefs.edit().putBoolean(KEY_AUTO_SELECT, enabled).apply();
+    }
+
+    public String getOrCreateDeviceFingerprint() {
+        String existing = prefs.getString(KEY_DEVICE_FP, "");
+        if (existing != null && existing.length() >= 32) {
+            return existing;
+        }
+        byte[] raw = new byte[16];
+        new java.security.SecureRandom().nextBytes(raw);
+        StringBuilder sb = new StringBuilder(32);
+        for (byte b : raw) {
+            sb.append(String.format(java.util.Locale.US, "%02x", b & 0xFF));
+        }
+        String created = sb.toString();
+        prefs.edit().putString(KEY_DEVICE_FP, created).apply();
+        return created;
+    }
+
+    public String getPermanentShortCode() {
+        return prefs.getString(KEY_PERM_CODE, "");
+    }
+
+    public String getMeshVirtualIp() {
+        return prefs.getString(KEY_MESH_VIP, "100.64.1.10");
+    }
+
+    public void savePermanentIdentity(String fp, String shortCode, String virtualIp) {
+        prefs.edit()
+            .putString(KEY_DEVICE_FP, fp == null ? "" : fp)
+            .putString(KEY_PERM_CODE, shortCode == null ? "" : shortCode)
+            .putString(KEY_MESH_VIP, virtualIp == null ? "" : virtualIp)
+            .apply();
+    }
+
     public void savePeer(String endpoint, String pin, String peerName, String tag) {
         prefs.edit()
             .putString(KEY_PEER_ENDPOINT, endpoint == null ? "" : endpoint)
             .putString(KEY_PEER_PIN, pin == null ? "" : pin)
             .putString(KEY_PEER_NAME, peerName == null ? "" : peerName)
             .putString(KEY_PEER_TAG, tag == null ? "" : tag)
+            .putString(KEY_PEER_STATE, "CONNECTED")
+            .apply();
+    }
+
+    public void forgetSavedPeer() {
+        prefs.edit()
+            .remove(KEY_PEER_ENDPOINT)
+            .remove(KEY_PEER_PIN)
+            .remove(KEY_PEER_NAME)
+            .remove(KEY_PEER_TAG)
+            .putString(KEY_PEER_STATE, "FORGOTTEN")
             .apply();
     }
 

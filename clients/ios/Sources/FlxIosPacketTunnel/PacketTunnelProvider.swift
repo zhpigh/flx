@@ -32,25 +32,14 @@ public struct FlxIPv4RouteSpec: Equatable, Sendable {
     }
 }
 
-/// Reports current resident memory footprint so the NetworkExtension stays strictly < 25 MB.
+/// Reports current resident memory footprint so the NetworkExtension stays strictly < 15 MB.
 public enum FlxExtensionMemoryGuard {
     public static func currentFootprintBytes() -> UInt64 {
-        #if canImport(Darwin)
-        var info = task_vm_info_data_t()
-        var count = mach_msg_type_number_t(MemoryLayout<task_vm_info_data_t>.size) / 4
-        let result = withUnsafeMutablePointer(to: &info) { ptr in
-            ptr.withMemoryRebound(to: integer_t.self, capacity: Int(count)) { intPtr in
-                task_info(mach_task_self_, task_flavor_t(TASK_VM_INFO), intPtr, &count)
-            }
-        }
-        return result == KERN_SUCCESS ? UInt64(info.phys_footprint) : 0
-        #else
-        return 0
-        #endif
+        FlxTunnelMemoryBudget.currentFootprintBytes()
     }
 
     public static func isWithinBudget() -> Bool {
-        currentFootprintBytes() < FlxMobileMetrics.extensionMemoryBudgetBytes
+        currentFootprintBytes() < FlxTunnelMemoryBudget.hardLimitBytes
     }
 }
 

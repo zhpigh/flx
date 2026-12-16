@@ -10,11 +10,13 @@ import android.net.Uri;
 import android.os.Handler;
 import android.provider.OpenableColumns;
 import android.widget.Toast;
+import dev.flx.android.mesh.FlxMeshVirtualLan;
 import dev.flx.android.mesh.Fxt1TransferClient;
 import dev.flx.android.mesh.MeshLocalServer;
 import dev.flx.android.mesh.PairingCodec;
 import dev.flx.android.mesh.SovereignTransferClient;
 import dev.flx.android.model.FlxStateStore;
+import dev.flx.android.vpn.FlxVpnService;
 import java.io.File;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
@@ -74,9 +76,13 @@ public final class FlxMeshController {
                 PairingCodec.PairingSession sess = PairingCodec.parseInput(input, pin);
                 SovereignTransferClient.DiscoveryResult res = SovereignTransferClient.probePeer(sess.host, sess.port);
                 store.savePeer(sess.host + ":" + sess.port, sess.pin, res.peerName, sess.shortCode);
+                String safeSlug = (res.peerName == null || res.peerName.isEmpty()) ? "peer-device" : res.peerName;
+                String peerFp = sess.pubkeyHex.isEmpty() ? sess.routingTagHex : sess.pubkeyHex;
+                FlxMeshVirtualLan.VirtualPeer vp = FlxVpnService.getVirtualLan()
+                    .upsertConnectedPeer(sess.shortCode, safeSlug, peerFp, sess.host, sess.port);
                 setStatusNote(res.reachable
-                    ? ("PAIRED " + res.peerName + " (" + res.rttMs + " ms, " + res.protocol + ")")
-                    : ("VERIFIED CODE " + sess.shortCode + " (offline: " + res.detail + ")"));
+                    ? ("PAIRED " + vp.fqdn + " (" + vp.virtualIp + ", " + res.rttMs + " ms, " + res.protocol + ")")
+                    : ("VERIFIED CODE " + sess.shortCode + " -> " + vp.virtualIp + " (offline: " + res.detail + ")"));
             } catch (Exception e) {
                 setStatusNote("PAIR ERR: " + e.getMessage());
             }
@@ -139,6 +145,33 @@ public final class FlxMeshController {
                 setStatusNote("RECV ERR: " + e.getMessage());
             }
         });
+    }
+
+    public void disconnectPeerKeepRecord() {
+        String tag = store.getPeerTag();
+        if (!tag.isEmpty()) {
+            FlxVpnService.getVirtualLan().disconnectPeer(tag);
+        }
+        store.setPeerLifecycleState(FlxMeshVirtualLan.PeerState.DISCONNECTED.name());
+        setStatusNote("PEER DISCONNECTED (record kept for instant reconnect)");
+    }
+
+    public void reconnectSavedPeer() {
+        String tag = store.getPeerTag();
+        if (!tag.isEmpty()) {
+            FlxVpnService.getVirtualLan().reconnectPeer(tag);
+        }
+        store.setPeerLifecycleState(FlxMeshVirtualLan.PeerState.CONNECTED.name());
+        setStatusNote("PEER RECONNECTED [" + tag + "]");
+    }
+
+    public void forgetSavedPeer() {
+        String tag = store.getPeerTag();
+        if (!tag.isEmpty()) {
+            FlxVpnService.getVirtualLan().forgetPeer(tag);
+        }
+        store.forgetSavedPeer();
+        setStatusNote("PEER FORGOTTEN (trust & MagicDNS revoked)");
     }
 
     public void copyToClipboard(String text) {
