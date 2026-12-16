@@ -6,7 +6,7 @@ mod lifecycle;
 pub mod persist;
 pub mod types;
 
-use std::collections::BTreeMap;
+use flx_core::VecMap;
 use std::io::Error;
 use std::path::{Path, PathBuf};
 
@@ -33,7 +33,7 @@ pub struct SovereignPairManager {
     pub(crate) secret: PermanentPairingSecret,
     pub(crate) next_req_seq: u64,
     pub(crate) pending: Vec<PendingPairRecord>,
-    pub(crate) trusted: BTreeMap<String, TrustedPeerRecord>,
+    pub(crate) trusted: VecMap<String, TrustedPeerRecord>,
     pub(crate) state_path: Option<PathBuf>,
 }
 
@@ -70,7 +70,7 @@ impl SovereignPairManager {
                 },
                 next_req_seq: 0,
                 pending: Vec::new(),
-                trusted: BTreeMap::new(),
+                trusted: VecMap::new(),
                 state_path: None,
             },
             identity,
@@ -86,7 +86,7 @@ impl SovereignPairManager {
         let (loaded, meta) = load_sovereign_state_with_recovery(path)?;
         if let Some(data) = loaded {
             let identity = PeerIdentity::from_seed(&data.secret.device_seed)?;
-            let mut trusted = BTreeMap::new();
+            let mut trusted = VecMap::new();
             for rec in data.trusted {
                 trusted.insert(rec.peer_id.clone(), rec);
             }

@@ -4,12 +4,13 @@ use std::path::Path;
 
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
+use serde_json::Value;
 use sha2::{Digest, Sha256};
 
 use crate::config::{
-    ConfigError, LoadRecoveryMeta, backup_path_for, is_permission_refusal, path_exists_nofollow,
-    read_regular_file_nofollow, sanitize_control_text, write_atomic_restricted_file_checked,
+    ConfigError, LoadRecoveryMeta, read_regular_file_nofollow, sanitize_control_text,
+    write_atomic_restricted_file_checked,
 };
 use crate::safety::GuardrailError;
 use crate::sub_share::SubShareStore;
@@ -26,59 +27,126 @@ struct PersistedSubShareOut<'a> {
     grants: &'a [SubShareGrantRecord],
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug)]
 struct UntrustedSubShareFile {
     #[allow(dead_code)]
     version: u32,
-    #[serde(default)]
     next_seq: u64,
-    #[serde(default)]
     requests: Vec<UntrustedRequestRec>,
-    #[serde(default)]
     grants: Vec<UntrustedGrantRec>,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug)]
 struct UntrustedRequestRec {
     request_id: String,
     requester_peer_id: String,
     group: String,
-    #[serde(default)]
     is_own_device: bool,
     state: SubShareRequestState,
-    #[serde(default)]
     mode: Option<SubShareMode>,
-    #[serde(default)]
     created_at_unix: u64,
-    #[serde(default)]
     updated_at_unix: u64,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug)]
 struct UntrustedGrantRec {
     grant_id: String,
     peer_id: String,
     group: String,
     mode: SubShareMode,
-    #[serde(default)]
     is_own_device: bool,
-    #[serde(default)]
     delivered_node_names: Vec<String>,
-    #[serde(default)]
     url_stripped: bool,
-    #[serde(default)]
     subscription_url_included: bool,
-    #[serde(default)]
     granted_at_unix: u64,
 }
 
+fn parse_share_mode(s: &str) -> Result<SubShareMode, ConfigError> {
+    match s {
+        "nodes_only" => Ok(SubShareMode::NodesOnly),
+        "full" => Ok(SubShareMode::Full),
+        "reject" => Ok(SubShareMode::Reject),
+        _ => Err(ConfigError::ParseError("invalid SubShareMode".to_string())),
+    }
+}
+
+fn parse_req_state(s: &str) -> Result<SubShareRequestState, ConfigError> {
+    match s {
+        "pending" => Ok(SubShareRequestState::Pending),
+        "approved_nodes_only" => Ok(SubShareRequestState::ApprovedNodesOnly),
+        "approved_full" => Ok(SubShareRequestState::ApprovedFull),
+        "rejected" => Ok(SubShareRequestState::Rejected),
+        "revoked" => Ok(SubShareRequestState::Revoked),
+        _ => Err(ConfigError::ParseError(
+            "invalid SubShareRequestState".to_string(),
+        )),
+    }
+}
+
+fn parse_sub_share_dto(raw: &[u8]) -> Result<UntrustedSubShareFile, ConfigError> {
+    let val: Value = crate::parse_json_utf8(raw)?;
+    let me = |e: GuardrailError| ConfigError::ParseError(e.to_string());
+    let obj = crate::JsonObj::from_value(&val, false).map_err(me)?;
+    let version = obj.req_u32("version").map_err(me)?;
+    let next_seq = obj.opt_u64("next_seq").map_err(me)?.unwrap_or(0);
+    let mut requests = Vec::new();
+    if let Some(arr) = obj.get("requests").and_then(Value::as_array) {
+        for item in arr {
+            let o = crate::JsonObj::from_value(item, false).map_err(me)?;
+            let mode = match o.opt_str("mode").map_err(me)? {
+                Some(s) => Some(parse_share_mode(&s)?),
+                None => None,
+            };
+            requests.push(UntrustedRequestRec {
+                request_id: o.req_str("request_id").map_err(me)?,
+                requester_peer_id: o.req_str("requester_peer_id").map_err(me)?,
+                group: o.req_str("group").map_err(me)?,
+                is_own_device: o.opt_bool("is_own_device").map_err(me)?.unwrap_or(false),
+                state: parse_req_state(&o.req_str("state").map_err(me)?)?,
+                mode,
+                created_at_unix: o.opt_u64("created_at_unix").map_err(me)?.unwrap_or(0),
+                updated_at_unix: o.opt_u64("updated_at_unix").map_err(me)?.unwrap_or(0),
+            });
+        }
+    }
+    let mut grants = Vec::new();
+    if let Some(arr) = obj.get("grants").and_then(Value::as_array) {
+        for item in arr {
+            let o = crate::JsonObj::from_value(item, false).map_err(me)?;
+            grants.push(UntrustedGrantRec {
+                grant_id: o.req_str("grant_id").map_err(me)?,
+                peer_id: o.req_str("peer_id").map_err(me)?,
+                group: o.req_str("group").map_err(me)?,
+                mode: parse_share_mode(&o.req_str("mode").map_err(me)?)?,
+                is_own_device: o.opt_bool("is_own_device").map_err(me)?.unwrap_or(false),
+                delivered_node_names: o
+                    .opt_str_vec("delivered_node_names")
+                    .map_err(me)?
+                    .unwrap_or_default(),
+                url_stripped: o.opt_bool("url_stripped").map_err(me)?.unwrap_or(false),
+                subscription_url_included: o
+                    .opt_bool("subscription_url_included")
+                    .map_err(me)?
+                    .unwrap_or(false),
+                granted_at_unix: o.opt_u64("granted_at_unix").map_err(me)?.unwrap_or(0),
+            });
+        }
+    }
+    Ok(UntrustedSubShareFile {
+        version,
+        next_seq,
+        requests,
+        grants,
+    })
+}
+
 fn is_valid_sub_share_bytes(raw: &[u8]) -> bool {
-    crate::parse_json_utf8::<UntrustedSubShareFile>(raw).is_ok()
+    parse_sub_share_dto(raw).is_ok()
 }
 
 /// Atomically persist `SubShareStore` (`0600` + `O_NOFOLLOW` + `.bak` rotation).
 pub fn save_sub_share_store_atomic(path: &Path, store: &SubShareStore) -> Result<(), ConfigError> {
-    let body = serde_json::to_string_pretty(&PersistedSubShareOut {
+    let body = crate::to_pretty_json_string(&PersistedSubShareOut {
         version: 1,
         next_seq: store.next_seq,
         requests: &store.requests,
@@ -91,52 +159,17 @@ pub fn save_sub_share_store_atomic(path: &Path, store: &SubShareStore) -> Result
 pub fn load_sub_share_store_with_recovery(
     path: &Path,
 ) -> Result<(SubShareStore, LoadRecoveryMeta), ConfigError> {
-    let bak = backup_path_for(path);
-    if !path_exists_nofollow(path) {
-        if path_exists_nofollow(&bak) {
-            let (store, sanitized_fields) = parse_sub_share_file(&bak)?;
-            return Ok((
-                store,
-                LoadRecoveryMeta {
-                    recovered_from_backup: true,
-                    primary_error: Some("primary sub-share file missing".to_string()),
-                    sanitized_fields,
-                },
-            ));
-        }
-        return Ok((SubShareStore::default(), LoadRecoveryMeta::default()));
-    }
-    match parse_sub_share_file(path) {
-        Ok((store, sanitized_fields)) => Ok((
-            store,
-            LoadRecoveryMeta {
-                recovered_from_backup: false,
-                primary_error: None,
-                sanitized_fields,
-            },
-        )),
-        Err(primary_err) => {
-            if !is_permission_refusal(&primary_err)
-                && path_exists_nofollow(&bak)
-                && let Ok((store, sanitized_fields)) = parse_sub_share_file(&bak)
-            {
-                return Ok((
-                    store,
-                    LoadRecoveryMeta {
-                        recovered_from_backup: true,
-                        primary_error: Some(primary_err.to_string()),
-                        sanitized_fields,
-                    },
-                ));
-            }
-            Err(primary_err)
-        }
-    }
+    crate::config::persistence::load_file_with_bak_recovery(
+        path,
+        "primary sub-share file missing",
+        SubShareStore::default,
+        parse_sub_share_file,
+    )
 }
 
 fn parse_sub_share_file(path: &Path) -> Result<(SubShareStore, usize), ConfigError> {
     let raw = read_regular_file_nofollow(path)?;
-    let dto: UntrustedSubShareFile = crate::parse_json_utf8(&raw)?;
+    let dto = parse_sub_share_dto(&raw)?;
     let mut sanitized = 0usize;
     let mut requests = Vec::new();
     for r in dto.requests.into_iter().take(MAX_SUB_SHARE_REQUESTS) {

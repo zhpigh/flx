@@ -1,6 +1,7 @@
 //! Hysteria2 QUIC Datagram UDP packet codec and bounded-LRU fragment reassembler.
 
-use std::collections::{BTreeMap, HashMap};
+use flx_core::VecMap;
+use std::collections::HashMap;
 use std::io::{Error, ErrorKind};
 
 use crate::addr::{decode_quic_varint_slice, encode_quic_varint};
@@ -83,7 +84,7 @@ struct PendingFragments {
 #[derive(Debug, Default)]
 pub struct UdpFragmentReassembler {
     pending: HashMap<(u32, u16), PendingFragments>,
-    order: BTreeMap<u64, (u32, u16)>,
+    order: VecMap<u64, (u32, u16)>,
     next_tick: u64,
 }
 

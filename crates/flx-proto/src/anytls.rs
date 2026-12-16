@@ -104,7 +104,6 @@ impl AnyTlsConfig {
 }
 
 /// Real AnyTLS outbound adapter with pooled TLS session multiplexing and strict TLS enforcement.
-#[derive(Debug)]
 pub struct AnyTlsOutbound {
     name: String,
     config: AnyTlsConfig,

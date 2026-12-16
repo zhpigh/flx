@@ -86,8 +86,7 @@ pub async fn send_sandbox_file(
         .await
         .map_err(|_| TransferError::Protocol("connect timeout".to_string()))??;
     let offer = WireOfferPayload {
-        manifest: serde_json::to_value(manifest)
-            .map_err(|e| TransferError::Protocol(e.to_string()))?,
+        manifest: flx_core::jval(manifest),
         owner_actor: cfg.owner_actor.clone(),
     };
     write_json_frame(&mut ctrl, FRAME_OFFER, &offer).await?;

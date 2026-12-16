@@ -139,6 +139,30 @@ pub struct UntrustedNodePolicyDto {
 }
 
 impl UntrustedNodePolicyDto {
+    /// Parse directly from `&serde_json::Value` without monomorphizing `serde_json::from_value`.
+    #[inline(never)]
+    pub fn from_json_value(v: &serde_json::Value) -> Result<Self, GuardrailError> {
+        let obj = crate::JsonObj::from_value(v, false)?;
+        let parse_conds = |key: &str| -> Result<Vec<UntrustedConditionDto>, GuardrailError> {
+            match obj.get(key) {
+                None | Some(serde_json::Value::Null) => Ok(Vec::new()),
+                Some(serde_json::Value::Array(arr)) => arr
+                    .iter()
+                    .map(UntrustedConditionDto::from_json_value)
+                    .collect(),
+                Some(_) => Err(GuardrailError::invalid_argument(
+                    key,
+                    "expected condition array",
+                )),
+            }
+        };
+        Ok(Self {
+            mode_override: obj.opt_str("mode_override")?,
+            allow_only: parse_conds("allow_only")?,
+            direct_bypass: parse_conds("direct_bypass")?,
+        })
+    }
+
     /// Strictly validate and canonicalize untrusted input into a safe `NodePolicy`.
     pub fn into_validated(self) -> Result<NodePolicy, GuardrailError> {
         if self.allow_only.len() > MAX_NODE_POLICY_CONDITIONS {

@@ -167,14 +167,16 @@ fn prev_char_is_ident(input: &str, idx: usize) -> bool {
 }
 
 fn match_auth_prefix(slice: &str) -> Option<usize> {
-    let head: String = slice
-        .chars()
-        .take(8)
-        .collect::<String>()
-        .to_ascii_lowercase();
-    let base_len = if head.starts_with("bearer") {
+    let bytes = slice.as_bytes();
+    let base_len = if bytes
+        .get(..6)
+        .is_some_and(|b| b.eq_ignore_ascii_case(b"bearer"))
+    {
         6
-    } else if head.starts_with("basic") {
+    } else if bytes
+        .get(..5)
+        .is_some_and(|b| b.eq_ignore_ascii_case(b"basic"))
+    {
         5
     } else {
         return None;
@@ -188,13 +190,12 @@ fn match_auth_prefix(slice: &str) -> Option<usize> {
 }
 
 fn match_kv_prefix(slice: &str, keys: &[&str]) -> Option<(usize, usize)> {
-    let head: String = slice
-        .chars()
-        .take(24)
-        .collect::<String>()
-        .to_ascii_lowercase();
+    let bytes = slice.as_bytes();
     for key in keys {
-        if head.starts_with(key) {
+        if bytes
+            .get(..key.len())
+            .is_some_and(|b| b.eq_ignore_ascii_case(key.as_bytes()))
+        {
             let after = &slice[key.len()..];
             let trimmed_q = after
                 .strip_prefix('"')

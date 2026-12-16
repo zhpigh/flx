@@ -1,6 +1,7 @@
 //! Bounded daemon runtime state for `sovereign.transfer.v1` sessions and Web Share.
 
-use std::collections::{BTreeMap, HashSet};
+use flx_core::VecMap;
+use std::collections::HashSet;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
@@ -50,7 +51,7 @@ impl TrackedTransfer {
 #[derive(Debug)]
 pub struct TransferRuntime {
     pub sandbox_root: Mutex<Option<PathBuf>>,
-    pub sessions: RwLock<BTreeMap<String, TrackedTransfer>>,
+    pub sessions: RwLock<VecMap<String, TrackedTransfer>>,
     pub web_share: RwLock<Option<WebShareHandle>>,
     pub qos_arbiter: Arc<TransferQosArbiter>,
 }
@@ -59,7 +60,7 @@ impl Default for TransferRuntime {
     fn default() -> Self {
         Self {
             sandbox_root: Mutex::new(None),
-            sessions: RwLock::new(BTreeMap::new()),
+            sessions: RwLock::new(VecMap::new()),
             web_share: RwLock::new(None),
             qos_arbiter: Arc::new(TransferQosArbiter::new()),
         }
@@ -159,7 +160,7 @@ pub(crate) async fn build_offer_manifest(
     existing_ids: &HashSet<String>,
 ) -> Result<TransferManifest, GuardrailError> {
     if let Some(mval) = p.get("manifest") {
-        let dto: UntrustedTransferManifestDto = serde_json::from_value(mval.clone())
+        let dto = UntrustedTransferManifestDto::from_json_value(mval)
             .map_err(|e| GuardrailError::invalid_argument("manifest", &e.to_string()))?;
         return dto
             .into_validated_manifest(Some(existing_ids))

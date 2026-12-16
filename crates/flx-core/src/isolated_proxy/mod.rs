@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use crate::VecMap;
 use std::io::{Error, ErrorKind};
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 use std::sync::Arc;
@@ -44,7 +44,7 @@ struct ActiveProxyEntry {
 /// without mutating global routing tables.
 #[derive(Debug, Default, Clone)]
 pub struct IsolatedProxyManager {
-    entries: Arc<RwLock<BTreeMap<String, ActiveProxyEntry>>>,
+    entries: Arc<RwLock<VecMap<String, ActiveProxyEntry>>>,
 }
 
 impl IsolatedProxyManager {
@@ -111,7 +111,7 @@ impl IsolatedProxyManager {
         let shutdown_tx_bg = shutdown_tx.clone();
         let entries_ref = Arc::clone(&self.entries);
         let id_clone = proxy_id.clone();
-        let join = tokio::spawn(async move {
+        let join = crate::spawn_boxed(async move {
             let sleep = tokio::time::sleep(ttl);
             tokio::pin!(sleep);
             loop {
@@ -122,7 +122,7 @@ impl IsolatedProxyManager {
                         let Ok((stream, _peer)) = accepted else { break };
                         let out_clone = Arc::clone(&outbound);
                         let conn_rx = shutdown_rx.clone();
-                        tokio::spawn(run_isolated_client(stream, out_clone, conn_rx));
+                        crate::spawn_boxed(run_isolated_client(stream, out_clone, conn_rx));
                     }
                 }
             }

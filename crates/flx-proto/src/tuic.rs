@@ -218,7 +218,6 @@ impl TuicUdpPacket {
 }
 
 /// Real TUIC v5 outbound over `quinn` QUIC with pooled connection lifecycle.
-#[derive(Debug)]
 pub struct TuicOutbound {
     name: String,
     server: TargetAddr,

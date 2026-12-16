@@ -9,11 +9,12 @@
 use std::fmt;
 use std::path::Path;
 
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
+use serde_json::Value;
 
 use crate::config::{
-    ConfigError, LoadRecoveryMeta, backup_path_for, is_permission_refusal, path_exists_nofollow,
-    read_regular_file_nofollow, sanitize_control_text, write_atomic_restricted_file_checked,
+    ConfigError, LoadRecoveryMeta, read_regular_file_nofollow, sanitize_control_text,
+    write_atomic_restricted_file_checked,
 };
 use crate::host::extract_canonical_host;
 use crate::safety::GuardrailError;
@@ -237,7 +238,7 @@ pub fn upsert_subscription_meta(
         ));
     }
     entries.push(entry);
-    entries.sort_by(|a, b| a.group.cmp(&b.group));
+    crate::compact_sort_by(entries, |a, b| a.group.cmp(&b.group));
     Ok(())
 }
 
@@ -247,41 +248,57 @@ struct PersistedSubscriptionsOut<'a> {
     subscriptions: &'a [SubscriptionMeta],
 }
 
-#[derive(Debug, Deserialize)]
-struct UntrustedSubscriptionsFile {
-    #[allow(dead_code)]
-    version: u32,
-    subscriptions: Vec<UntrustedSubDiskRecord>,
-}
-
-#[derive(Debug, Deserialize)]
+#[derive(Debug)]
 struct UntrustedSubDiskRecord {
     group: String,
-    #[serde(default)]
     url_host: String,
     fetch_url: String,
-    #[serde(default)]
     node_count: usize,
-    #[serde(default)]
     upload_bytes: Option<u64>,
-    #[serde(default)]
     download_bytes: Option<u64>,
-    #[serde(default)]
     total_bytes: Option<u64>,
-    #[serde(default)]
     expire_unix_secs: Option<u64>,
-    #[serde(default)]
     last_updated_unix_secs: u64,
-    #[serde(default = "default_auto_refresh")]
     auto_refresh_secs: u64,
 }
 
-const fn default_auto_refresh() -> u64 {
-    DEFAULT_AUTO_REFRESH_SECS
+fn parse_subs_dto(raw: &[u8]) -> Result<Vec<UntrustedSubDiskRecord>, ConfigError> {
+    let val: Value = crate::parse_json_utf8(raw)?;
+    let me = |e: GuardrailError| ConfigError::ParseError(e.to_string());
+    let obj = crate::JsonObj::from_value(&val, false).map_err(me)?;
+    let _version = obj.req_u32("version").map_err(me)?;
+    let Some(arr) = obj.get("subscriptions").and_then(Value::as_array) else {
+        return Err(ConfigError::ParseError(
+            "missing subscriptions array".into(),
+        ));
+    };
+    let mut out = Vec::with_capacity(arr.len());
+    for item in arr {
+        let o = crate::JsonObj::from_value(item, false).map_err(me)?;
+        out.push(UntrustedSubDiskRecord {
+            group: o.req_str("group").map_err(me)?,
+            url_host: o.opt_str("url_host").map_err(me)?.unwrap_or_default(),
+            fetch_url: o.req_str("fetch_url").map_err(me)?,
+            node_count: o.opt_u64("node_count").map_err(me)?.unwrap_or(0) as usize,
+            upload_bytes: o.opt_u64("upload_bytes").map_err(me)?,
+            download_bytes: o.opt_u64("download_bytes").map_err(me)?,
+            total_bytes: o.opt_u64("total_bytes").map_err(me)?,
+            expire_unix_secs: o.opt_u64("expire_unix_secs").map_err(me)?,
+            last_updated_unix_secs: o
+                .opt_u64("last_updated_unix_secs")
+                .map_err(me)?
+                .unwrap_or(0),
+            auto_refresh_secs: o
+                .opt_u64("auto_refresh_secs")
+                .map_err(me)?
+                .unwrap_or(DEFAULT_AUTO_REFRESH_SECS),
+        });
+    }
+    Ok(out)
 }
 
 fn is_valid_subscriptions_bytes(raw: &[u8]) -> bool {
-    crate::parse_json_utf8::<UntrustedSubscriptionsFile>(raw).is_ok()
+    parse_subs_dto(raw).is_ok()
 }
 
 /// Atomically persist subscription metadata (`0600` + CSPRNG temp + `fsync` + `rename` + `.bak`).
@@ -289,7 +306,7 @@ pub fn save_subscriptions_atomic(
     path: &Path,
     entries: &[SubscriptionMeta],
 ) -> Result<(), ConfigError> {
-    let body = serde_json::to_string_pretty(&PersistedSubscriptionsOut {
+    let body = crate::to_pretty_json_string(&PersistedSubscriptionsOut {
         version: 1,
         subscriptions: entries,
     })?;
@@ -300,57 +317,22 @@ pub fn save_subscriptions_atomic(
 pub fn load_subscriptions_with_recovery(
     path: &Path,
 ) -> Result<(Vec<SubscriptionMeta>, LoadRecoveryMeta), ConfigError> {
-    let bak = backup_path_for(path);
-    if !path_exists_nofollow(path) {
-        if path_exists_nofollow(&bak) {
-            let (items, sanitized_fields) = parse_and_sanitize_subs_file(&bak)?;
-            return Ok((
-                items,
-                LoadRecoveryMeta {
-                    recovered_from_backup: true,
-                    primary_error: Some("primary subscriptions file missing".to_string()),
-                    sanitized_fields,
-                },
-            ));
-        }
-        return Ok((Vec::new(), LoadRecoveryMeta::default()));
-    }
-    match parse_and_sanitize_subs_file(path) {
-        Ok((items, sanitized_fields)) => Ok((
-            items,
-            LoadRecoveryMeta {
-                recovered_from_backup: false,
-                primary_error: None,
-                sanitized_fields,
-            },
-        )),
-        Err(primary_err) => {
-            if !is_permission_refusal(&primary_err)
-                && path_exists_nofollow(&bak)
-                && let Ok((items, sanitized_fields)) = parse_and_sanitize_subs_file(&bak)
-            {
-                return Ok((
-                    items,
-                    LoadRecoveryMeta {
-                        recovered_from_backup: true,
-                        primary_error: Some(primary_err.to_string()),
-                        sanitized_fields,
-                    },
-                ));
-            }
-            Err(primary_err)
-        }
-    }
+    crate::config::persistence::load_file_with_bak_recovery(
+        path,
+        "primary subscriptions file missing",
+        Vec::new,
+        parse_and_sanitize_subs_file,
+    )
 }
 
 fn parse_and_sanitize_subs_file(
     path: &Path,
 ) -> Result<(Vec<SubscriptionMeta>, usize), ConfigError> {
     let raw = read_regular_file_nofollow(path)?;
-    let parsed: UntrustedSubscriptionsFile = crate::parse_json_utf8(&raw)?;
+    let parsed_subs = parse_subs_dto(&raw)?;
     let mut sanitized = 0usize;
     let mut out = Vec::new();
-    for rec in parsed.subscriptions {
+    for rec in parsed_subs {
         let userinfo = SubscriptionUserinfo {
             upload_bytes: rec.upload_bytes,
             download_bytes: rec.download_bytes,

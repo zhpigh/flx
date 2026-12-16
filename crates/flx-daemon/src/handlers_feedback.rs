@@ -3,12 +3,13 @@
 use std::future::Future;
 use std::pin::Pin;
 
+use flx_core::cjson as json;
 use flx_core::{
     Actor, CrashNoticeStore, FEEDBACK_SCHEMA_VERSION, GuardrailError, build_feedback_preview,
     validate_submit_gate, write_local_bundle,
 };
 use flx_i18n::{LocaleCatalog, ResponseEnvelope};
-use serde_json::{Value, json};
+use serde_json::Value;
 
 use crate::feedback_relay::post_anonymous_relay;
 use crate::feedback_state::build_runtime_sanitizer;

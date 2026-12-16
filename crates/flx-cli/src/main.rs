@@ -15,9 +15,10 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::time::Duration;
 
+use flx_core::cjson as json;
 use flx_daemon::{DaemonClient, DaemonConfig, start_daemon};
 use flx_i18n::{ResponseCode, ResponseEnvelope};
-use serde_json::{Value, json};
+use serde_json::Value;
 
 use crate::args::{Cli, Commands, IsolatedProxyCommands, LeaseCommands};
 use crate::cmd_wave5::*;
@@ -116,6 +117,7 @@ async fn run_async(cli: Cli) -> ExitCode {
     }
 }
 
+#[inline(never)]
 async fn run_daemon_cmd(
     socket: &str,
     token_file: &str,
@@ -203,68 +205,57 @@ pub(crate) async fn wait_for_shutdown_signal() {
 }
 
 async fn execute_client_cmd(client: &DaemonClient, cmd: Commands) -> ResponseEnvelope {
+    if let Commands::Feedback { action } = cmd {
+        return cmd_feedback::execute_feedback_cmd(client, action).await;
+    }
+    let (method, params) = build_client_rpc(cmd);
+    client.call(method, params).await
+}
+
+#[inline(never)]
+fn build_client_rpc(cmd: Commands) -> (&'static str, Value) {
     match cmd {
-        Commands::Status { .. } => client.call("status", json!({})).await,
-        Commands::Nodes => client.call("nodes.list", json!({})).await,
+        Commands::Status { .. } => ("status", json!({})),
+        Commands::Nodes => ("nodes.list", json!({})),
         Commands::Import { source } => {
             let payload = if Path::new(&source).is_file() {
                 fs::read_to_string(&source).unwrap_or(source)
             } else {
                 source
             };
-            client
-                .call(
-                    "nodes.import",
-                    json!({ "payload": payload, "actor_kind": "human", "actor_id": "cli" }),
-                )
-                .await
+            (
+                "nodes.import",
+                json!({ "payload": payload, "actor_kind": "human", "actor_id": "cli" }),
+            )
         }
         Commands::Diagnose { url, timeout_ms } => {
-            client
-                .call("diagnose", json!({ "url": url, "timeout_ms": timeout_ms }))
-                .await
+            ("diagnose", json!({ "url": url, "timeout_ms": timeout_ms }))
         }
         Commands::Mode {
             mode,
             actor,
             reason,
-        } => {
-            client
-                .call(
-                    "mode.set",
-                    json!({ "mode": mode, "actor_kind": actor, "actor_id": "cli", "reason": reason }),
-                )
-                .await
-        }
-        Commands::Confirm { tx_id, actor } => {
-            client
-                .call(
-                    "tx.confirm",
-                    json!({ "tx_id": tx_id, "actor_kind": actor, "actor_id": "cli" }),
-                )
-                .await
-        }
+        } => (
+            "mode.set",
+            json!({ "mode": mode, "actor_kind": actor, "actor_id": "cli", "reason": reason }),
+        ),
+        Commands::Confirm { tx_id, actor } => (
+            "tx.confirm",
+            json!({ "tx_id": tx_id, "actor_kind": actor, "actor_id": "cli" }),
+        ),
         Commands::Rollback {
             snapshot_id,
             reason,
-        } => {
-            client
-                .call(
-                    "rollback",
-                    json!({ "snapshot_id": snapshot_id, "actor_kind": "human", "actor_id": "cli", "reason": reason }),
-                )
-                .await
-        }
+        } => (
+            "rollback",
+            json!({ "snapshot_id": snapshot_id, "actor_kind": "human", "actor_id": "cli", "reason": reason }),
+        ),
         Commands::Lease { action } => match action {
-            LeaseCommands::List => client.call("lease.list", json!({})).await,
-            LeaseCommands::Revoke { lease_id } => {
-                client
-                    .call(
-                        "lease.revoke",
-                        json!({ "lease_id": lease_id, "actor_kind": "human", "actor_id": "cli" }),
-                    )
-                    .await
-            }
+            LeaseCommands::List => ("lease.list", json!({})),
+            LeaseCommands::Revoke { lease_id } => (
+                "lease.revoke",
+                json!({ "lease_id": lease_id, "actor_kind": "human", "actor_id": "cli" }),
+            ),
         },
         Commands::IsolatedProxy { action } => match action {
             IsolatedProxyCommands::Create {
@@ -272,88 +263,68 @@ async fn execute_client_cmd(client: &DaemonClient, cmd: Commands) -> ResponseEnv
                 ttl,
                 reason,
                 actor,
-            } => {
-                client
-                    .call(
-                        "isolated_proxy.create",
-                        json!({
-                            "outbound": outbound,
-                            "ttl_secs": ttl,
-                            "reason": reason,
-                            "actor_kind": actor,
-                            "actor_id": "cli"
-                        }),
-                    )
-                    .await
-            }
-            IsolatedProxyCommands::List => client.call("isolated_proxy.list", json!({})).await,
-            IsolatedProxyCommands::Revoke { proxy_id } => {
-                client
-                    .call(
-                        "isolated_proxy.revoke",
-                        json!({ "proxy_id": proxy_id, "actor_kind": "human", "actor_id": "cli" }),
-                    )
-                    .await
-            }
+            } => (
+                "isolated_proxy.create",
+                json!({
+                    "outbound": outbound,
+                    "ttl_secs": ttl,
+                    "reason": reason,
+                    "actor_kind": actor,
+                    "actor_id": "cli"
+                }),
+            ),
+            IsolatedProxyCommands::List => ("isolated_proxy.list", json!({})),
+            IsolatedProxyCommands::Revoke { proxy_id } => (
+                "isolated_proxy.revoke",
+                json!({ "proxy_id": proxy_id, "actor_kind": "human", "actor_id": "cli" }),
+            ),
         },
-        Commands::Audit => client.call("audit.list", json!({})).await,
-        Commands::Theme { value } => {
-            client
-                .call(
-                    "preferences.set",
-                    json!({ "theme": value, "actor_kind": "human", "actor_id": "cli" }),
-                )
-                .await
-        }
-        Commands::Locale { value } => {
-            client
-                .call(
-                    "preferences.set",
-                    json!({ "locale": value, "actor_kind": "human", "actor_id": "cli" }),
-                )
-                .await
-        }
-        Commands::Protocols { .. } => client.call("protocols.list", json!({})).await,
-        Commands::Ewma { probe } => {
-            let method = if probe { "ewma.probe" } else { "ewma.status" };
-            client.call(method, json!({})).await
-        }
-        Commands::Inbound => client.call("inbound.status", json!({})).await,
+        Commands::Audit => ("audit.list", json!({})),
+        Commands::Theme { value } => (
+            "preferences.set",
+            json!({ "theme": value, "actor_kind": "human", "actor_id": "cli" }),
+        ),
+        Commands::Locale { value } => (
+            "preferences.set",
+            json!({ "locale": value, "actor_kind": "human", "actor_id": "cli" }),
+        ),
+        Commands::Protocols { .. } => ("protocols.list", json!({})),
+        Commands::Ewma { probe } => (if probe { "ewma.probe" } else { "ewma.status" }, json!({})),
+        Commands::Inbound => ("inbound.status", json!({})),
         Commands::Killswitch { armed, healthy } => {
             if armed.is_some() || healthy.is_some() {
-                client
-                    .call(
-                        "killswitch.set",
-                        json!({ "armed": armed, "tunnel_healthy": healthy }),
-                    )
-                    .await
+                (
+                    "killswitch.set",
+                    json!({ "armed": armed, "tunnel_healthy": healthy }),
+                )
             } else {
-                client.call("killswitch.status", json!({})).await
+                ("killswitch.status", json!({}))
             }
         }
         Commands::Scene { ssid, interface } => {
             if ssid.is_some() || interface.is_some() {
-                client
-                    .call(
-                        "scene.evaluate",
-                        json!({ "ssid": ssid, "interface": interface, "apply": true }),
-                    )
-                    .await
+                (
+                    "scene.evaluate",
+                    json!({ "ssid": ssid, "interface": interface, "apply": true }),
+                )
             } else {
-                client.call("scene.status", json!({})).await
+                ("scene.status", json!({}))
             }
         }
         Commands::Heal {
             target,
             timeout_ms,
             min_kbps,
-        } => execute_heal_cmd(client, target, timeout_ms, min_kbps).await,
-        Commands::Mesh { action } => execute_mesh_cmd(client, action).await,
-        Commands::Intent { action } => execute_intent_cmd(client, action).await,
-        Commands::Sysproxy { action } => execute_sysproxy_cmd(client, action).await,
-        Commands::Liquid { action } => execute_liquid_cmd(client, action).await,
-        Commands::Feedback { action } => cmd_feedback::execute_feedback_cmd(client, action).await,
-        Commands::Daemon { .. } | Commands::Mcp { .. } | Commands::Relay { .. } | Commands::Pair { .. } => unreachable!(),
+        } => build_heal_rpc(target, timeout_ms, min_kbps),
+        Commands::Mesh { action } => build_mesh_rpc(action),
+        Commands::Intent { action } => build_intent_rpc(action),
+        Commands::Sysproxy { action } => build_sysproxy_rpc(action),
+        Commands::Liquid { action } => build_liquid_rpc(action),
+        Commands::Feedback { .. }
+        | Commands::Daemon { .. }
+        | Commands::Mcp { .. }
+        | Commands::Relay { .. }
+        | Commands::Pair { .. } => unreachable!(),
     }
 }
 
@@ -371,7 +342,7 @@ fn emit_envelope(env: &ResponseEnvelope, as_json: bool) {
     if as_json {
         println!(
             "{}",
-            serde_json::to_string_pretty(env).unwrap_or_else(|_| Value::Null.to_string())
+            flx_core::to_pretty_json_string(env).unwrap_or_else(|_| Value::Null.to_string())
         );
     } else {
         println!("{}", env.message);

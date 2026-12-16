@@ -3,7 +3,8 @@
 //! Guarantees that region-pinned groups NEVER drift across regions: when all nodes in `auto:US`
 //! are unreachable, resolution fails closed rather than silently leaking traffic to HK/SG or `direct`.
 
-use std::collections::{BTreeMap, HashMap, HashSet};
+use crate::VecMap;
+use std::collections::{HashMap, HashSet};
 
 use serde::Serialize;
 
@@ -121,7 +122,7 @@ pub fn list_region_groups(
     failed_nodes: &HashSet<String>,
 ) -> Vec<RegionGroupSummary> {
     let all_proxies = filter_routable_proxy_nodes(nodes);
-    let mut by_region: BTreeMap<String, Vec<&OutboundNode>> = BTreeMap::new();
+    let mut by_region: VecMap<String, Vec<&OutboundNode>> = VecMap::new();
 
     for node in &all_proxies {
         if let Some(region) = detect_node_region(node) {
@@ -167,7 +168,9 @@ fn summarize_group(
             None => scored.push((1, u64::MAX, node.name.clone())),
         }
     }
-    scored.sort_by(|a, b| a.0.cmp(&b.0).then(a.1.cmp(&b.1)).then(a.2.cmp(&b.2)));
+    crate::compact_sort_by(&mut scored, |a, b| {
+        a.0.cmp(&b.0).then(a.1.cmp(&b.1)).then(a.2.cmp(&b.2))
+    });
 
     let fastest_node = scored.first().map(|s| s.2.clone());
     let fastest_rtt_ms = scored

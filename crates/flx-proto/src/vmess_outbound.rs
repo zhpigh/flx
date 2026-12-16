@@ -155,7 +155,6 @@ pub(crate) fn now_unix_secs() -> u64 {
 }
 
 /// Real VMess AEAD outbound composable over any `Transport` (TCP, TLS, REALITY, WS, HTTPUpgrade, gRPC, XHTTP).
-#[derive(Debug)]
 pub struct VmessOutbound {
     name: String,
     server: TargetAddr,

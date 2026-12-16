@@ -65,7 +65,7 @@ pub fn parse_ws_path_and_ed(raw_path: &str) -> (String, usize) {
 }
 
 /// Orthogonal WebSocket transport layer composable over TCP, TLS, REALITY, or another `Outbound`.
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub struct WebSocketTransport {
     inner: Arc<dyn Transport>,
     host: String,

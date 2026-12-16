@@ -1,10 +1,11 @@
 use std::time::Duration;
 
 use flx_capture::{InterfaceKind, NetworkContext};
+use flx_core::cjson as json;
 use flx_core::{ChangeOutcome, OutboundProtocol};
 use flx_i18n::{EnvelopeInput, LocaleCatalog, MessageKey, ResponseCode, ResponseEnvelope, params};
 use flx_proto::{probe_tcp_and_record, protocol_capabilities};
-use serde_json::{Value, json};
+use serde_json::Value;
 
 use crate::handlers::{err_env, parse_actor};
 use crate::handlers_ops::parse_plane_context;
@@ -132,8 +133,8 @@ pub(crate) async fn handle_inbound_status(
             "state_version": st.state_version,
             "active": false,
             "listen_addr": Value::Null,
-            "active_connections": 0,
-            "connections": [],
+            "active_connections": 0usize,
+            "connections": Value::Array(Vec::new()),
             "tun_capability": tun_cap,
         }),
     };
@@ -221,30 +222,25 @@ pub(crate) async fn handle_scene_evaluate(
     locale_pref: &str,
     p: &Value,
 ) -> ResponseEnvelope {
-    let actor = parse_actor(p);
-    let ctx = match parse_plane_context(p) {
-        Ok(c) => c,
-        Err(err) => return err_env(catalog, locale_pref, "scene.evaluate", err),
+    let reason = crate::handlers_util::param_str(p, "reason").unwrap_or("scene auto-switch");
+    let (actor, ctx) = match crate::handlers_util::parse_trusted_ctx(
+        rt,
+        catalog,
+        locale_pref,
+        p,
+        ("scene.evaluate", reason),
+        "untrusted_external cannot mutate scene state",
+    )
+    .await
+    {
+        Ok(v) => v,
+        Err(env) => return env,
     };
     let ssid = crate::handlers_util::param_str(p, "ssid").map(String::from);
     let iface = crate::handlers_util::param_str(p, "interface")
         .map(InterfaceKind::parse)
         .unwrap_or(InterfaceKind::Wifi);
     let apply = p.get("apply").and_then(Value::as_bool).unwrap_or(true);
-    let reason = crate::handlers_util::param_str(p, "reason").unwrap_or("scene auto-switch");
-
-    if ctx.trust.is_untrusted() {
-        return crate::handlers_util::reject_untrusted_env(
-            rt,
-            catalog,
-            locale_pref,
-            &actor,
-            ("scene.evaluate", reason),
-            "untrusted_external cannot mutate scene state",
-            &ctx,
-        )
-        .await;
-    }
 
     let ctx_net = NetworkContext {
         ssid,

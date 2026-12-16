@@ -1,6 +1,7 @@
 //! Liquid Mesh — Per-Destination Cascading Egress & Bidirectional Shortest/Fastest Path Engine.
 
-use std::collections::{BTreeMap, HashSet};
+use flx_core::VecMap;
+use std::collections::HashSet;
 
 use flx_core::{AntiSelfLockoutPins, GuardrailError, QosClass, extract_canonical_host};
 
@@ -31,11 +32,11 @@ fn canonical_host_lower(raw: &str) -> Result<String, GuardrailError> {
 #[derive(Debug)]
 pub struct LiquidMeshEngine {
     local_node_id: String,
-    peers: BTreeMap<String, LiquidPeerNode>,
+    peers: VecMap<String, LiquidPeerNode>,
     edges: Vec<LiquidEdge>,
-    upstreams: BTreeMap<String, UpstreamProxyCandidate>,
-    pins: BTreeMap<String, DestinationPin>,
-    route_cache: BTreeMap<(String, QosClass), CachedRoute>,
+    upstreams: VecMap<String, UpstreamProxyCandidate>,
+    pins: VecMap<String, DestinationPin>,
+    route_cache: VecMap<(String, QosClass), CachedRoute>,
     hysteresis_margin_bps: u32,
     min_hold_ms: u64,
     hysteresis_holds: u64,
@@ -45,7 +46,7 @@ pub struct LiquidMeshEngine {
 impl LiquidMeshEngine {
     pub fn new(local_node_id: impl Into<String>) -> Self {
         let local_id = local_node_id.into();
-        let mut peers = BTreeMap::new();
+        let mut peers = VecMap::new();
         peers.insert(
             local_id.clone(),
             LiquidPeerNode {
@@ -58,9 +59,9 @@ impl LiquidMeshEngine {
             local_node_id: local_id,
             peers,
             edges: Vec::new(),
-            upstreams: BTreeMap::new(),
-            pins: BTreeMap::new(),
-            route_cache: BTreeMap::new(),
+            upstreams: VecMap::new(),
+            pins: VecMap::new(),
+            route_cache: VecMap::new(),
             hysteresis_margin_bps: DEFAULT_HYSTERESIS_MARGIN_BPS,
             min_hold_ms: DEFAULT_MIN_HOLD_MS,
             hysteresis_holds: 0,

@@ -31,6 +31,7 @@ impl<'a> Cursor<'a> {
         Some(s)
     }
 
+    #[inline(never)]
     pub(crate) fn take_val(
         &mut self,
         flag: &str,
@@ -44,6 +45,7 @@ impl<'a> Cursor<'a> {
             .ok_or_else(|| CliParseError::err(format!("error: missing value for '{flag}'")))
     }
 
+    #[inline(never)]
     pub(crate) fn take_num<T: FromStr>(
         &mut self,
         flag: &str,
@@ -54,6 +56,7 @@ impl<'a> Cursor<'a> {
             .map_err(|_| CliParseError::err(format!("error: invalid value '{raw}' for '{flag}'")))
     }
 
+    #[inline(never)]
     pub(crate) fn take_bool(
         &mut self,
         flag: &str,
@@ -70,6 +73,7 @@ impl<'a> Cursor<'a> {
     }
 }
 
+#[inline(never)]
 pub(crate) fn split_flag(tok: &str) -> (&str, Option<&str>) {
     match tok.split_once('=') {
         Some((k, v)) => (k, Some(v)),
@@ -77,6 +81,7 @@ pub(crate) fn split_flag(tok: &str) -> (&str, Option<&str>) {
     }
 }
 
+#[inline(never)]
 pub(crate) fn req_pos(pos: &mut Vec<String>, name: &str) -> Result<String, CliParseError> {
     if pos.is_empty() {
         return Err(CliParseError::err(format!(
@@ -86,6 +91,7 @@ pub(crate) fn req_pos(pos: &mut Vec<String>, name: &str) -> Result<String, CliPa
     Ok(pos.remove(0))
 }
 
+#[inline(never)]
 pub(crate) fn no_extra_pos(pos: &[String]) -> Result<(), CliParseError> {
     if let Some(extra) = pos.first() {
         return Err(CliParseError::err(format!(
@@ -95,6 +101,8 @@ pub(crate) fn no_extra_pos(pos: &[String]) -> Result<(), CliParseError> {
     Ok(())
 }
 
+#[cold]
+#[inline(never)]
 pub(crate) fn unexpected_flag(flag: &str) -> CliParseError {
     CliParseError::err(format!("error: unexpected argument '{flag}'"))
 }

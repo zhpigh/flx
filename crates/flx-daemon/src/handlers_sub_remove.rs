@@ -7,9 +7,10 @@
 //!   `"direct"` whenever the active outbound was removed.
 //! - Rolls back `subscriptions.json` atomically if `profile.json` commit fails.
 
+use flx_core::cjson as json;
 use flx_core::{GuardrailError, MAX_SUBSCRIPTION_GROUP_LEN, save_subscriptions_atomic};
 use flx_i18n::{LocaleCatalog, MessageKey, ResponseEnvelope, params};
-use serde_json::{Value, json};
+use serde_json::Value;
 
 use crate::handlers::{err_env, ok_env, parse_actor};
 use crate::handlers_ops::parse_plane_context;

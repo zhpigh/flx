@@ -15,7 +15,7 @@ use crate::config::clash_rules::parse_clash_rule_line;
 use crate::config::clash_yaml::{
     parse_yaml_map_list, parse_yaml_named_maps, split_top_level_sections,
 };
-use crate::config::import::map_protocol_name;
+use crate::config::import::{map_protocol_name, set_opt};
 use crate::config::legacy::{ImportReport, detect_legacy_warnings};
 use crate::config::surge::SurgeProxyGroup;
 use crate::config::{
@@ -192,39 +192,31 @@ fn normalize_clash_nested_opts(map: &mut BTreeMap<String, String>) {
         map.remove(&k);
         match k.as_str() {
             "reality-opts.public-key" | "reality_opts.public_key" => {
-                map.insert("pbk".to_string(), v.clone());
-                map.insert("reality_public_key".to_string(), v);
-                map.insert("security".to_string(), "reality".to_string());
-                map.insert("reality".to_string(), "true".to_string());
+                set_opt(map, "pbk", &v);
+                set_opt(map, "reality_public_key", &v);
+                set_opt(map, "security", "reality");
+                set_opt(map, "reality", "true");
             }
             "reality-opts.short-id" | "reality_opts.short_id" => {
-                map.insert("sid".to_string(), v.clone());
-                map.insert("reality_short_id".to_string(), v);
+                set_opt(map, "sid", &v);
+                set_opt(map, "reality_short_id", &v);
             }
-            "ws-opts.path" | "ws_opts.path" => {
-                map.insert("ws_path".to_string(), v);
-            }
+            "ws-opts.path" | "ws_opts.path" => set_opt(map, "ws_path", &v),
             "ws-opts.max-early-data" | "ws_opts.max_early_data" => {
-                map.insert("ws_max_early_data".to_string(), v);
+                set_opt(map, "ws_max_early_data", &v)
             }
             "ws-opts.early-data-header-name" | "ws_opts.early_data_header_name" => {
-                map.insert("ws_early_data_header_name".to_string(), v);
+                set_opt(map, "ws_early_data_header_name", &v)
             }
             "grpc-opts.grpc-service-name" | "grpc_opts.grpc_service_name" => {
-                map.insert("serviceName".to_string(), v);
+                set_opt(map, "serviceName", &v)
             }
-            "xhttp-opts.path" | "xhttp_opts.path" => {
-                map.insert("xhttp_path".to_string(), v);
-            }
-            "xhttp-opts.mode" | "xhttp_opts.mode" => {
-                map.insert("xhttp_mode".to_string(), v);
-            }
+            "xhttp-opts.path" | "xhttp_opts.path" => set_opt(map, "xhttp_path", &v),
+            "xhttp-opts.mode" | "xhttp_opts.mode" => set_opt(map, "xhttp_mode", &v),
             "httpupgrade-opts.path" | "httpupgrade_opts.path" => {
-                map.insert("http_upgrade_path".to_string(), v);
+                set_opt(map, "http_upgrade_path", &v)
             }
-            "httpupgrade-opts.host" | "httpupgrade_opts.host" => {
-                map.insert("host".to_string(), v);
-            }
+            "httpupgrade-opts.host" | "httpupgrade_opts.host" => set_opt(map, "host", &v),
             other => {
                 if let Some(hdr) = other
                     .strip_prefix("ws-opts.headers.")
@@ -234,13 +226,15 @@ fn normalize_clash_nested_opts(map: &mut BTreeMap<String, String>) {
                     .or_else(|| other.strip_prefix("grpc-opts.headers."))
                 {
                     if hdr.eq_ignore_ascii_case("host") {
-                        map.insert("ws_host".to_string(), v.clone());
-                        map.entry("host".to_string()).or_insert(v);
+                        set_opt(map, "ws_host", &v);
+                        if !map.contains_key("host") {
+                            set_opt(map, "host", &v);
+                        }
                     } else {
-                        map.insert(format!("ws_header_{hdr}"), v);
+                        set_opt(map, &format!("ws_header_{hdr}"), &v);
                     }
                 } else {
-                    map.insert(other.to_string(), v);
+                    set_opt(map, other, &v);
                 }
             }
         }

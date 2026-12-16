@@ -15,11 +15,11 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
+use flx_core::cjson as json;
 use flx_mesh::{
     TransferError, encode_hex, ensure_confined_parent_dirs, open_regular_file_nofollow,
     resolve_confined_path, validate_safe_rel_path,
 };
-use serde_json::json;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
 use tokio::sync::watch;

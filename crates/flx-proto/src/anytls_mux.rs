@@ -1,6 +1,6 @@
 //! Background reader/writer loops and decoupled full-duplex stream bridges for `AnyTlsSession` (P1-4).
 
-use std::collections::HashMap;
+use flx_core::vec_map::VecMap;
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex as StdMutex};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -49,7 +49,7 @@ pub(crate) fn spawn_writer_loop(
     bg_tasks: Arc<AtomicUsize>,
 ) {
     bg_tasks.fetch_add(1, Ordering::AcqRel);
-    tokio::spawn(async move {
+    flx_core::spawn_boxed(async move {
         let _guard = TaskCounterGuard(bg_tasks);
         loop {
             let frame = tokio::select! {
@@ -88,7 +88,7 @@ pub(crate) fn spawn_reader_loop(
     cmd_tx: mpsc::WeakSender<AnyTlsFrame>,
     shutdown_tx: watch::Sender<bool>,
     mut shutdown_rx: watch::Receiver<bool>,
-    streams: Arc<StdMutex<HashMap<u32, StreamSlot>>>,
+    streams: Arc<StdMutex<VecMap<u32, StreamSlot>>>,
     alive: Arc<AtomicBool>,
     last_activity_ms: Arc<AtomicU64>,
     server_version_tx: watch::Sender<u8>,
@@ -96,7 +96,7 @@ pub(crate) fn spawn_reader_loop(
     bg_tasks: Arc<AtomicUsize>,
 ) {
     bg_tasks.fetch_add(1, Ordering::AcqRel);
-    tokio::spawn(async move {
+    flx_core::spawn_boxed(async move {
         let _guard = TaskCounterGuard(bg_tasks);
         let mut close_err = "anytls session closed by peer".to_string();
         loop {
@@ -201,7 +201,7 @@ pub(crate) fn spawn_reader_loop(
         }
         alive.store(false, Ordering::Release);
         if let Ok(mut guard) = streams.lock() {
-            for (_, mut slot) in guard.drain() {
+            for (_, mut slot) in std::mem::take(&mut *guard) {
                 if let Some(ack) = slot.syn_ack_tx.take() {
                     let _ = ack.send(Err(close_err.clone()));
                 }
@@ -225,7 +225,7 @@ pub(crate) fn spawn_stream_bridge(
     let activity = Arc::new(StreamActivityGuard { session, sid });
 
     let act_down = Arc::clone(&activity);
-    tokio::spawn(async move {
+    flx_core::spawn_boxed(async move {
         let _keep = act_down;
         loop {
             let chunk = tokio::select! {
@@ -243,7 +243,7 @@ pub(crate) fn spawn_stream_bridge(
         let _ = bridge_w.shutdown().await;
     });
 
-    tokio::spawn(async move {
+    flx_core::spawn_boxed(async move {
         let _keep = activity;
         let mut buf = vec![0u8; ANYTLS_WRITE_CHUNK];
         loop {

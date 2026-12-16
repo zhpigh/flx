@@ -74,7 +74,7 @@ impl CompiledNodePolicy {
 #[derive(Debug, Clone)]
 pub struct RoutingEngine {
     rules: Vec<CompiledRule>,
-    node_policies: BTreeMap<String, CompiledNodePolicy>,
+    node_policies: Vec<(String, CompiledNodePolicy)>,
     default_outbound: String,
     pins: AntiSelfLockoutPins,
     geo_pack: Arc<GeoPackSnapshot>,
@@ -175,7 +175,11 @@ impl RoutingEngine {
         }
 
         let query_pinned = self.pins.is_pinned_query(query);
-        let node_policy = self.node_policies.get(primary_outbound);
+        let node_policy = self
+            .node_policies
+            .iter()
+            .find(|(k, _)| k == primary_outbound)
+            .map(|(_, p)| p);
         let pinned_shielded_node_policy = query_pinned
             && mode != RoutingMode::Direct
             && node_policy.is_some_and(|p| p.would_intervene(mode, query));

@@ -55,7 +55,7 @@ impl PacketShaper {
         if buckets.len() != raw_buckets.len() || buckets.is_empty() {
             return Err(ShapingError::InvalidBuckets);
         }
-        buckets.sort_unstable();
+        flx_core::compact_sort(&mut buckets);
         buckets.dedup();
         Ok(Self {
             buckets,

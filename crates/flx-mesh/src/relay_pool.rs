@@ -154,7 +154,7 @@ impl RelayPool {
     /// 3. Lowest measured RTT, then static priority.
     pub fn ranked_candidates(&self) -> Vec<RelayPoolEntry> {
         let mut list = self.entries.clone();
-        list.sort_by_key(|e| {
+        flx_core::compact_sort_by_key(&mut list, |e| {
             (
                 !e.healthy,
                 e.kind,

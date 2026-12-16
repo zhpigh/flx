@@ -1,6 +1,6 @@
 //! Status snapshot & terminal decision constructors for `LiquidMeshEngine`.
 
-use std::collections::BTreeMap;
+use flx_core::VecMap;
 
 use flx_core::QosClass;
 
@@ -51,7 +51,7 @@ pub(crate) fn build_unreachable(
 pub(crate) fn build_status_snapshot(
     local_node_id: &str,
     share_egress: ShareEgressPolicy,
-    peers: &BTreeMap<String, LiquidPeerNode>,
+    peers: &VecMap<String, LiquidPeerNode>,
     edges: &[LiquidEdge],
     active_route_cache_count: usize,
     active_pins_count: usize,

@@ -35,8 +35,8 @@ pub enum PackError {
 /// Runtime-extensible locale catalog with embedded `en` + `zh-Hans` and external JSON hot-loading.
 #[derive(Debug, Clone)]
 pub struct LocaleCatalog {
-    packs: BTreeMap<String, BTreeMap<String, String>>,
-    reference_placeholders: BTreeMap<String, BTreeSet<String>>,
+    packs: Vec<(String, Vec<(String, String)>)>,
+    reference_placeholders: Vec<(String, BTreeSet<String>)>,
 }
 
 impl Default for LocaleCatalog {
@@ -45,12 +45,27 @@ impl Default for LocaleCatalog {
     }
 }
 
+fn parse_locale_map(json_str: &str) -> Result<Vec<(String, String)>, serde_json::Error> {
+    let val: serde_json::Value = serde_json::from_str(json_str)?;
+    let Some(obj) = val.as_object() else {
+        return Err(serde::de::Error::custom("expected JSON object"));
+    };
+    let mut out = Vec::with_capacity(obj.len());
+    for (k, v) in obj {
+        let Some(vs) = v.as_str() else {
+            return Err(serde::de::Error::custom("expected string value"));
+        };
+        out.push((k.clone(), vs.to_string()));
+    }
+    Ok(out)
+}
+
 impl LocaleCatalog {
     /// Construct a catalog loaded with embedded `en` and `zh-Hans` dictionaries.
     pub fn new() -> Self {
-        let en_map: BTreeMap<String, String> =
-            serde_json::from_str(EMBEDDED_EN_JSON).expect("embedded en.json must be valid JSON");
-        let zh_map: BTreeMap<String, String> = serde_json::from_str(EMBEDDED_ZH_HANS_JSON)
+        let en_map =
+            parse_locale_map(EMBEDDED_EN_JSON).expect("embedded en.json must be valid JSON");
+        let zh_map = parse_locale_map(EMBEDDED_ZH_HANS_JSON)
             .expect("embedded zh-Hans.json must be valid JSON");
 
         let reference_placeholders = en_map
@@ -58,14 +73,28 @@ impl LocaleCatalog {
             .map(|(k, v)| (k.clone(), extract_placeholders(v)))
             .collect();
 
-        let mut packs = BTreeMap::new();
-        packs.insert(Locale::En.as_tag().to_string(), en_map);
-        packs.insert(Locale::ZhHans.as_tag().to_string(), zh_map);
+        let packs = vec![
+            (Locale::En.as_tag().to_string(), en_map),
+            (Locale::ZhHans.as_tag().to_string(), zh_map),
+        ];
 
         Self {
             packs,
             reference_placeholders,
         }
+    }
+
+    fn get_pack(&self, tag: &str) -> Option<&[(String, String)]> {
+        self.packs
+            .iter()
+            .find(|(k, _)| k == tag)
+            .map(|(_, m)| m.as_slice())
+    }
+
+    fn get_msg<'a>(pack: &'a [(String, String)], key: &str) -> Option<&'a str> {
+        pack.binary_search_by(|(k, _)| k.as_str().cmp(key))
+            .ok()
+            .map(|i| pack[i].1.as_str())
     }
 
     /// Total embedded dictionary byte size (en.json + zh-Hans.json).
@@ -75,7 +104,15 @@ impl LocaleCatalog {
 
     /// Return all currently loaded canonical locale tags.
     pub fn loaded_locales(&self) -> Vec<String> {
-        self.packs.keys().cloned().collect()
+        let mut out: Vec<String> = self.packs.iter().map(|(k, _)| k.clone()).collect();
+        for i in 1..out.len() {
+            let mut j = i;
+            while j > 0 && out[j - 1] > out[j] {
+                out.swap(j - 1, j);
+                j -= 1;
+            }
+        }
+        out
     }
 
     /// Validate and load an external JSON locale pack into memory.
@@ -83,14 +120,17 @@ impl LocaleCatalog {
     pub fn load_pack_json(&mut self, tag: &str, json_str: &str) -> Result<String, PackError> {
         let canonical =
             canonicalize_bcp47(tag).ok_or_else(|| PackError::InvalidLocaleTag(tag.to_string()))?;
-        let parsed: BTreeMap<String, String> =
-            serde_json::from_str(json_str).map_err(|source| PackError::InvalidJson {
-                locale: canonical.clone(),
-                source,
-            })?;
+        let parsed = parse_locale_map(json_str).map_err(|source| PackError::InvalidJson {
+            locale: canonical.clone(),
+            source,
+        })?;
 
         self.validate_pack(&canonical, &parsed)?;
-        self.packs.insert(canonical.clone(), parsed);
+        if let Some((_, existing)) = self.packs.iter_mut().find(|(k, _)| k == &canonical) {
+            *existing = parsed;
+        } else {
+            self.packs.push((canonical.clone(), parsed));
+        }
         Ok(canonical)
     }
 
@@ -113,7 +153,13 @@ impl LocaleCatalog {
             let canonical = self.load_pack_json(stem, &content)?;
             loaded.push(canonical);
         }
-        loaded.sort();
+        for i in 1..loaded.len() {
+            let mut j = i;
+            while j > 0 && loaded[j - 1] > loaded[j] {
+                loaded.swap(j - 1, j);
+                j -= 1;
+            }
+        }
         Ok(loaded)
     }
 
@@ -127,7 +173,7 @@ impl LocaleCatalog {
             };
 
         for candidate in fallback_chain(&requested) {
-            if self.packs.contains_key(&candidate) {
+            if self.get_pack(&candidate).is_some() {
                 return candidate;
             }
         }
@@ -151,16 +197,15 @@ impl LocaleCatalog {
         let chain = fallback_chain(&requested);
         let active_locale = chain
             .iter()
-            .find(|c| self.packs.contains_key(*c))
+            .find(|c| self.get_pack(c).is_some())
             .cloned()
             .unwrap_or_else(|| "en".to_string());
 
         let key_str = key.as_str();
         let template = chain
             .iter()
-            .find_map(|tag| self.packs.get(tag).and_then(|m| m.get(key_str)))
-            .or_else(|| self.packs.get("en").and_then(|m| m.get(key_str)))
-            .map(String::as_str)
+            .find_map(|tag| self.get_pack(tag).and_then(|m| Self::get_msg(m, key_str)))
+            .or_else(|| self.get_pack("en").and_then(|m| Self::get_msg(m, key_str)))
             .unwrap_or(key_str);
 
         let localized = interpolate(template, params);
@@ -184,11 +229,7 @@ impl LocaleCatalog {
         self.render(locale.as_tag(), key, params).1
     }
 
-    fn validate_pack(
-        &self,
-        locale: &str,
-        pack: &BTreeMap<String, String>,
-    ) -> Result<(), PackError> {
+    fn validate_pack(&self, locale: &str, pack: &[(String, String)]) -> Result<(), PackError> {
         for (key, value) in pack {
             if value.trim().is_empty() {
                 return Err(PackError::EmptyValue {
@@ -202,7 +243,11 @@ impl LocaleCatalog {
                     key: key.clone(),
                 });
             }
-            if let Some(expected_ph) = self.reference_placeholders.get(key) {
+            if let Ok(idx) = self
+                .reference_placeholders
+                .binary_search_by(|(k, _)| k.as_str().cmp(key.as_str()))
+            {
+                let expected_ph = &self.reference_placeholders[idx].1;
                 let actual_ph = extract_placeholders(value);
                 if &actual_ph != expected_ph {
                     return Err(PackError::PlaceholderMismatch {

@@ -67,7 +67,7 @@ impl ProxySnapshotFile {
 
     /// Atomically persist `record` via a `0600` `.tmp.<pid>.<atomic_seq>` sibling + `sync_all` + `rename` (RSI #27).
     pub fn save_atomic(&self, record: &SysProxySnapshotRecord) -> Result<(), Error> {
-        let encoded = serde_json::to_string_pretty(record)
+        let encoded = flx_core::to_pretty_json_string(record)
             .map(String::into_bytes)
             .map_err(|e| Error::new(ErrorKind::InvalidData, format!("serialize snapshot: {e}")))?;
 
@@ -88,7 +88,9 @@ impl ProxySnapshotFile {
             Err(flx_core::ConfigError::Io(e)) => return Err(e),
             Err(other) => return Err(Error::new(ErrorKind::InvalidData, other.to_string())),
         };
-        let record = flx_core::parse_json_utf8::<SysProxySnapshotRecord>(&bytes)
+        let val = flx_core::parse_json_utf8::<serde_json::Value>(&bytes)
+            .map_err(|e| Error::new(ErrorKind::InvalidData, format!("parse snapshot: {e}")))?;
+        let record = parse_snapshot_record(&val)
             .map_err(|e| Error::new(ErrorKind::InvalidData, format!("parse snapshot: {e}")))?;
         Ok(Some(record))
     }
@@ -101,4 +103,45 @@ impl ProxySnapshotFile {
             Err(e) => Err(e),
         }
     }
+}
+
+fn parse_opt_endpoint(
+    obj: &flx_core::JsonObj<'_>,
+    key: &str,
+) -> Result<Option<ProxyEndpoint>, flx_core::GuardrailError> {
+    match obj.get(key) {
+        None | Some(serde_json::Value::Null) => Ok(None),
+        Some(v) => {
+            let o = flx_core::JsonObj::from_value(v, false)?;
+            Ok(Some(ProxyEndpoint {
+                host: o.req_str("host")?,
+                port: o.req_u16("port")?,
+                bypass: o.req_str_vec("bypass")?,
+            }))
+        }
+    }
+}
+
+fn parse_snapshot_record(
+    val: &serde_json::Value,
+) -> Result<SysProxySnapshotRecord, flx_core::GuardrailError> {
+    let o = flx_core::JsonObj::from_value(val, false)?;
+    let orig_v = o.get("original_snapshot").ok_or_else(|| {
+        flx_core::GuardrailError::invalid_argument("original_snapshot", "missing")
+    })?;
+    let orig_o = flx_core::JsonObj::from_value(orig_v, false)?;
+    Ok(SysProxySnapshotRecord {
+        platform: o.req_str("platform")?,
+        service_name: o.opt_str("service_name")?,
+        service_names: o.opt_str_vec("service_names")?.unwrap_or_default(),
+        original_snapshot: ProxySnapshot {
+            http: parse_opt_endpoint(&orig_o, "http")?,
+            https: parse_opt_endpoint(&orig_o, "https")?,
+            socks: parse_opt_endpoint(&orig_o, "socks")?,
+            captured_at_ms: orig_o.req_u64("captured_at_ms")?,
+        },
+        applied_endpoint: parse_opt_endpoint(&o, "applied_endpoint")?,
+        active: o.req_bool("active")?,
+        updated_at_ms: o.req_u64("updated_at_ms")?,
+    })
 }

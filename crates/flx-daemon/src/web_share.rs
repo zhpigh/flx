@@ -265,7 +265,7 @@ impl WebShareHandle {
         });
 
         let st_loop = Arc::clone(&state);
-        let join = tokio::spawn(async move {
+        let join = flx_core::spawn_boxed(async move {
             let conns = Arc::new(Mutex::new((0usize, HashMap::<IpAddr, usize>::new())));
             let mut ticker = tokio::time::interval(Duration::from_millis(200));
             ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
@@ -299,7 +299,7 @@ impl WebShareHandle {
                         let st_conn = Arc::clone(&st_loop);
                         let c_arc = Arc::clone(&conns);
                         let conn_destroy = destroy_rx.clone();
-                        tokio::spawn(async move {
+                        flx_core::spawn_boxed(async move {
                             let _ = handle_http_conn(stream, st_conn, conn_destroy).await;
                             if let Ok(mut g) = c_arc.lock() {
                                 g.0 = g.0.saturating_sub(1);

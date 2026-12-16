@@ -22,7 +22,6 @@ use crate::aead::{
 /// Defers reading the server's `resp_salt` into `AsyncRead::poll_read` so connections succeed
 /// without deadlocking against standard Shadowsocks AEAD servers that emit `resp_salt` lazily
 /// only after receiving client request data.
-#[derive(Debug)]
 pub struct ShadowsocksOutbound {
     name: String,
     server: TargetAddr,

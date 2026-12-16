@@ -1,7 +1,7 @@
 //! Clash/Mihomo `proxy-groups` strategy engine (`select` / `url-test` / `fallback` /
 //! `load-balance`) integrated directly with `AdaptiveNodeScorer` and `AutoQuarantine`.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Instant;
 
@@ -10,6 +10,7 @@ use serde::{Deserialize, Serialize};
 use crate::config::is_info_placeholder_name;
 use crate::config::surge::SurgeProxyGroup;
 use crate::routing::adaptive::{AdaptiveNodeScorer, CircuitStateKind};
+use crate::vec_map::VecMap;
 
 const MAX_GROUP_RESOLUTION_DEPTH: usize = 8;
 
@@ -126,15 +127,15 @@ pub struct ProxyGroupDecision {
 /// and `load-balance` with `AdaptiveNodeScorer` + `AutoQuarantine`.
 #[derive(Debug, Default)]
 pub struct ProxyGroupRouter {
-    groups: BTreeMap<String, ProxyGroupSpec>,
-    provider_members: BTreeMap<String, Vec<String>>,
-    selected_overrides: BTreeMap<String, String>,
+    groups: VecMap<String, ProxyGroupSpec>,
+    provider_members: VecMap<String, Vec<String>>,
+    selected_overrides: VecMap<String, String>,
     rr_counter: AtomicU64,
 }
 
 impl ProxyGroupRouter {
     pub fn from_surge_groups(groups: &[SurgeProxyGroup]) -> Self {
-        let mut map = BTreeMap::new();
+        let mut map = VecMap::new();
         for g in groups {
             if let Some(spec) = ProxyGroupSpec::from_surge_group(g) {
                 map.insert(spec.name.clone(), spec);
@@ -142,8 +143,8 @@ impl ProxyGroupRouter {
         }
         Self {
             groups: map,
-            provider_members: BTreeMap::new(),
-            selected_overrides: BTreeMap::new(),
+            provider_members: VecMap::new(),
+            selected_overrides: VecMap::new(),
             rr_counter: AtomicU64::new(0),
         }
     }

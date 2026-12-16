@@ -7,38 +7,42 @@
 //! - RSI #09 `0600` atomic + `.bak` persistence for `wifi-guard.json`.
 //! - RSI #10 `dry_run: true` zero-side-effect evaluation (never mutates state or consumes tokens).
 
+use flx_core::cjson as json;
 use flx_core::{
-    GuardrailError, UntrustedWifiAction, save_wifi_guard_atomic, validate_ssid,
+    GuardrailError, JsonObj, UntrustedWifiAction, save_wifi_guard_atomic, validate_ssid,
     validate_trusted_ssids,
 };
 use flx_i18n::{LocaleCatalog, MessageKey, ResponseEnvelope, params};
-use serde::Deserialize;
-use serde_json::{Value, json};
+use serde_json::Value;
 
-use crate::handlers::{err_env, ok_env, parse_actor};
-use crate::handlers_ops::parse_plane_context;
-use crate::handlers_sub::is_strict_human;
+use crate::handlers::{err_env, ok_env};
 use crate::runtime::DaemonRuntime;
 
 /// Untrusted JSON ingress DTO for `wifi.guard` / `network.wifi_status` (RSI #06).
-#[derive(Debug, Deserialize)]
+#[derive(Debug)]
 struct UntrustedWifiGuardDto {
-    #[serde(default)]
     action: Option<String>,
-    #[serde(default)]
     enabled: Option<bool>,
-    #[serde(default)]
     trusted_ssids: Option<Vec<String>>,
-    #[serde(default)]
     untrusted_action: Option<String>,
-    #[serde(default)]
     ssid: Option<String>,
-    #[serde(default)]
     captive_portal: Option<bool>,
-    #[serde(default)]
     dry_run: Option<bool>,
-    #[serde(default)]
     reason: Option<String>,
+}
+
+fn parse_wifi_guard_dto(p: &Value) -> Result<UntrustedWifiGuardDto, GuardrailError> {
+    let obj = JsonObj::from_value(p, true)?;
+    Ok(UntrustedWifiGuardDto {
+        action: obj.opt_str("action")?,
+        enabled: obj.opt_bool("enabled")?,
+        trusted_ssids: obj.opt_str_vec("trusted_ssids")?,
+        untrusted_action: obj.opt_str("untrusted_action")?,
+        ssid: obj.opt_str("ssid")?,
+        captive_portal: obj.opt_bool("captive_portal")?,
+        dry_run: obj.opt_bool("dry_run")?,
+        reason: obj.opt_str("reason")?,
+    })
 }
 
 pub(crate) async fn handle_wifi_guard(
@@ -47,46 +51,23 @@ pub(crate) async fn handle_wifi_guard(
     locale_pref: &str,
     p: &Value,
 ) -> ResponseEnvelope {
-    let actor = parse_actor(p);
-    let ctx = match parse_plane_context(p) {
-        Ok(c) => c,
-        Err(err) => return err_env(catalog, locale_pref, "wifi.guard", err),
+    let (actor, ctx) = match crate::handlers_util::parse_strict_human_ctx(
+        rt,
+        catalog,
+        locale_pref,
+        p,
+        ("wifi.guard", "wifi.guard"),
+        "untrusted_external cannot query or mutate Wi-Fi guard policy",
+        "Wi-Fi guard inspection, configuration, and SSID transitions are strictly human-only",
+    )
+    .await
+    {
+        Ok(v) => v,
+        Err(env) => return env,
     };
-    if ctx.trust.is_untrusted() {
-        return crate::handlers_util::reject_untrusted_env(
-            rt,
-            catalog,
-            locale_pref,
-            &actor,
-            ("wifi.guard", "wifi.guard"),
-            "untrusted_external cannot query or mutate Wi-Fi guard policy",
-            &ctx,
-        )
-        .await;
-    }
-    // P1-3: Enforce strict Human-only BEFORE status or DTO parsing to prevent SSID PII leaks to AI.
-    if !is_strict_human(&actor, p) {
-        return err_env(
-            catalog,
-            locale_pref,
-            "wifi.guard",
-            GuardrailError::unauthorized(
-                "wifi.guard",
-                "Wi-Fi guard inspection, configuration, and SSID transitions are strictly human-only",
-            ),
-        );
-    }
-    let dto: UntrustedWifiGuardDto = match serde_json::from_value(p.clone()) {
+    let dto = match parse_wifi_guard_dto(p) {
         Ok(d) => d,
-        Err(err) => {
-            return crate::handlers_util::invalid_arg_env(
-                catalog,
-                locale_pref,
-                "wifi.guard",
-                "params",
-                &err.to_string(),
-            );
-        }
+        Err(err) => return err_env(catalog, locale_pref, "wifi.guard", err),
     };
 
     let has_config =
@@ -183,7 +164,7 @@ pub(crate) async fn handle_wifi_guard(
                 &status.selected_outbound,
                 true,
             );
-            serde_json::to_value(&ev).unwrap_or(Value::Null)
+            flx_core::jval(&ev)
         } else {
             Value::Null
         };
@@ -293,7 +274,7 @@ pub(crate) async fn handle_wifi_guard(
         {
             return err_env(catalog, locale_pref, "wifi.guard", err);
         }
-        serde_json::to_value(&eval).unwrap_or(Value::Null)
+        flx_core::jval(&eval)
     } else {
         Value::Null
     };

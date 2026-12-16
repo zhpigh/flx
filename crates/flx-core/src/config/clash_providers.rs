@@ -1,7 +1,7 @@
 //! Clash/Mihomo `dialer-proxy` chain cycle validation and `proxy-providers` / `rule-providers`
 //! declarations with strict anti-traversal path confinement.
 
-use std::collections::{HashMap, HashSet};
+use crate::vec_map::VecMap;
 use std::fs;
 use std::io::{Error, ErrorKind};
 use std::path::{Component, Path, PathBuf};
@@ -109,17 +109,18 @@ pub fn validate_dialer_proxy_chains_with_groups(
     nodes: &[OutboundNode],
     groups: &[SurgeProxyGroup],
 ) -> Result<Vec<DialerProxyChain>, ConfigError> {
-    let mut seen_names: HashSet<&str> = HashSet::new();
-    let mut next_hop: HashMap<&str, &str> = HashMap::new();
-    let mut edges: HashMap<&str, Vec<&str>> = HashMap::new();
+    let mut seen_names: Vec<&str> = Vec::new();
+    let mut next_hop: VecMap<&str, &str> = VecMap::new();
+    let mut edges: VecMap<&str, Vec<&str>> = VecMap::new();
 
     for node in nodes {
         let name = node.name.trim();
-        if !seen_names.insert(name) {
+        if seen_names.contains(&name) {
             return Err(ConfigError::ParseError(format!(
                 "duplicate proxy or group name detected: '{name}'"
             )));
         }
+        seen_names.push(name);
         if let Some(dp) = node
             .transport_options
             .get("dialer_proxy")
@@ -134,11 +135,12 @@ pub fn validate_dialer_proxy_chains_with_groups(
     }
     for group in groups {
         let gname = group.name.trim();
-        if !seen_names.insert(gname) {
+        if seen_names.contains(&gname) {
             return Err(ConfigError::ParseError(format!(
                 "duplicate proxy or group name detected: '{gname}'"
             )));
         }
+        seen_names.push(gname);
         let members: Vec<&str> = group
             .members
             .iter()
@@ -180,7 +182,7 @@ pub fn validate_dialer_proxy_chains_with_groups(
 
 fn dfs_check_cycle_and_depth<'a>(
     cur: &'a str,
-    edges: &HashMap<&'a str, Vec<&'a str>>,
+    edges: &VecMap<&'a str, Vec<&'a str>>,
     stack: &mut Vec<&'a str>,
 ) -> Result<(), ConfigError> {
     let Some(neighbors) = edges.get(cur) else {

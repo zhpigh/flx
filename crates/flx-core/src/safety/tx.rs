@@ -310,7 +310,7 @@ fn spawn_deadman_watchdog(
     snap_id: String,
     cancel_rx: oneshot::Receiver<()>,
 ) {
-    tokio::spawn(async move {
+    crate::spawn_boxed(async move {
         tokio::select! {
             _ = cancel_rx => {}
             _ = tokio::time::sleep(window) => {

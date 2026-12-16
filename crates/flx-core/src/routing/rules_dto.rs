@@ -61,6 +61,27 @@ fn pick_single_alias(
 }
 
 impl UntrustedConditionDto {
+    /// Parse directly from `&serde_json::Value` without monomorphizing `serde_json::from_value`.
+    #[inline(never)]
+    pub fn from_json_value(v: &serde_json::Value) -> Result<Self, GuardrailError> {
+        let obj = crate::JsonObj::from_value(v, false)?;
+        Ok(Self {
+            kind: obj.req_str("type")?,
+            id: obj.opt_str("id")?,
+            value: obj.opt_str("value")?,
+            domain: obj.opt_str("domain")?,
+            cidr: obj.opt_str("cidr")?,
+            name_or_bundle: obj.opt_str("name_or_bundle")?,
+            include_children: obj.opt_bool("include_children")?,
+            host: obj.opt_str("host")?,
+            port: obj.opt_u16("port")?,
+            path_prefix: obj.opt_str("path_prefix")?,
+            path: obj.opt_str("path")?,
+            process: obj.opt_str("process")?,
+            target_host: obj.opt_str("target_host")?,
+        })
+    }
+
     /// Validate and canonicalize untrusted input into a safe `UserRuleCondition`.
     /// Automatically strips full URL schemes/paths/queries for `domain_suffix` inputs, strictly
     /// rejects conflicting alias dual-keys (RSI #19), and validates `api_endpoint` and

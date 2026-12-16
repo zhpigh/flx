@@ -4,7 +4,7 @@
 //! endpoints) by falling back to clean UDP Bootstrap DNS (`223.5.5.5:53`, `119.29.29.29:53`) with
 //! strict SSRF filtering and full TLS certificate verification on every candidate IP.
 
-use std::collections::HashMap;
+use flx_core::vec_map::VecMap;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::sync::{Arc, Mutex as StdMutex, OnceLock};
 use std::time::{Duration, Instant};
@@ -57,8 +57,8 @@ pub struct BootstrapResolver {
     pub(super) query_timeout: Duration,
     cache_ttl: Duration,
     dial_timeout: Duration,
-    cache: StdMutex<HashMap<String, CachedIp>>,
-    resolved_cache: StdMutex<HashMap<String, CachedCandidates>>,
+    cache: StdMutex<VecMap<String, CachedIp>>,
+    resolved_cache: StdMutex<VecMap<String, CachedCandidates>>,
 }
 
 impl BootstrapResolver {
@@ -74,8 +74,8 @@ impl BootstrapResolver {
             query_timeout: DEFAULT_BOOTSTRAP_TIMEOUT,
             cache_ttl: DEFAULT_BOOTSTRAP_CACHE_TTL,
             dial_timeout: DEFAULT_CANDIDATE_DIAL_TIMEOUT,
-            cache: StdMutex::new(HashMap::new()),
-            resolved_cache: StdMutex::new(HashMap::new()),
+            cache: StdMutex::new(VecMap::new()),
+            resolved_cache: StdMutex::new(VecMap::new()),
         }
     }
 
@@ -104,10 +104,8 @@ impl BootstrapResolver {
             let now = Instant::now();
             if guard.len() >= MAX_CACHE_ENTRIES {
                 guard.retain(|_, v| now < v.expires_at);
-                if guard.len() >= MAX_CACHE_ENTRIES
-                    && let Some(oldest) = guard.keys().next().cloned()
-                {
-                    guard.remove(&oldest);
+                if guard.len() >= MAX_CACHE_ENTRIES {
+                    let _ = guard.pop_first();
                 }
             }
             guard.insert(
@@ -176,10 +174,8 @@ impl BootstrapResolver {
             let now = Instant::now();
             if guard.len() >= MAX_CACHE_ENTRIES {
                 guard.retain(|_, v| now < v.expires_at);
-                if guard.len() >= MAX_CACHE_ENTRIES
-                    && let Some(oldest) = guard.keys().next().cloned()
-                {
-                    guard.remove(&oldest);
+                if guard.len() >= MAX_CACHE_ENTRIES {
+                    let _ = guard.pop_first();
                 }
             }
             guard.insert(
@@ -212,17 +208,19 @@ impl BootstrapResolver {
         if self.servers.is_empty() {
             return Vec::new();
         }
-        let mut handles = Vec::with_capacity(self.servers.len());
+        let mut receivers = Vec::with_capacity(self.servers.len());
         for &srv in &self.servers {
             let dom = domain.to_string();
             let timeout = self.query_timeout;
-            handles.push(tokio::spawn(async move {
-                query_udp_dns(srv, &dom, qtype, timeout).await
-            }));
+            let (tx, rx) = tokio::sync::oneshot::channel();
+            flx_core::spawn_boxed(async move {
+                let _ = tx.send(query_udp_dns(srv, &dom, qtype, timeout).await);
+            });
+            receivers.push(rx);
         }
         let mut merged = Vec::new();
-        for handle in handles {
-            if let Ok(ips) = handle.await {
+        for rx in receivers {
+            if let Ok(ips) = rx.await {
                 for ip in ips {
                     if merged.len() >= MAX_BOOTSTRAP_CANDIDATES {
                         break;

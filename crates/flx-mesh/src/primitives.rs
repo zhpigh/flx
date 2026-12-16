@@ -6,7 +6,8 @@
 //!   passthrough to local application layer (`mgo` requirement)
 //! - Mobile Companion Mode (`127.0.0.1` / UDS requiring only `INTERNET` permission)
 
-use std::collections::{BTreeMap, BTreeSet};
+use flx_core::VecMap;
+use std::collections::BTreeSet;
 use std::io::{Error, ErrorKind};
 use std::net::{IpAddr, SocketAddr};
 use std::sync::Arc;
@@ -47,7 +48,7 @@ impl SubnetRouterTable {
         })?;
         self.routes.retain(|(_, r)| r.cidr != route.cidr);
         self.routes.push((parsed, route));
-        self.routes.sort_by_key(|(_, r)| r.metric);
+        flx_core::compact_sort_by_key(&mut self.routes, |(_, r)| r.metric);
         Ok(())
     }
 
@@ -95,7 +96,7 @@ pub struct PortExposureRule {
 /// - Permits only explicitly whitelisted authenticated ports (like `:17322`).
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct PortExposureAcl {
-    allowed: BTreeMap<u16, PortExposureRule>,
+    allowed: VecMap<u16, PortExposureRule>,
 }
 
 impl PortExposureAcl {

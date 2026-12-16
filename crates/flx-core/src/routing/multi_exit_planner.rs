@@ -1,6 +1,7 @@
 //! Unified M:N concurrent multi-exit route planner (`MultiExitPlanner` primitive).
 
-use std::collections::{BTreeMap, HashMap};
+use crate::VecMap;
+use std::collections::HashMap;
 use std::time::Instant;
 
 use crate::config::OutboundNode;
@@ -19,7 +20,7 @@ use crate::strict_json::is_valid_identifier_slug;
 
 #[derive(Debug, Default, Clone)]
 pub struct MultiExitPlanner {
-    bindings: BTreeMap<String, MultiExitBinding>,
+    bindings: VecMap<String, MultiExitBinding>,
 }
 
 impl MultiExitPlanner {
@@ -63,7 +64,7 @@ impl MultiExitPlanner {
 
     pub fn list_bindings(&self) -> Vec<MultiExitBinding> {
         let mut out: Vec<MultiExitBinding> = self.bindings.values().cloned().collect();
-        out.sort_by(|a, b| {
+        crate::compact_sort_by(&mut out, |a, b| {
             a.priority
                 .cmp(&b.priority)
                 .then_with(|| a.binding_id.cmp(&b.binding_id))
@@ -204,7 +205,7 @@ impl MultiExitPlanner {
         borrowed_circles: Vec<BorrowedCircleSummary>,
         now: Instant,
     ) -> ActiveExitSummary {
-        let mut binding_counts: HashMap<&str, usize> = HashMap::new();
+        let mut binding_counts: crate::vec_map::VecMap<&str, usize> = crate::vec_map::VecMap::new();
         for b in self.bindings.values().filter(|b| b.enabled) {
             if let TargetRef::OutboundGroup { ref group_id } = b.target {
                 *binding_counts.entry(group_id.as_str()).or_insert(0) += 1;

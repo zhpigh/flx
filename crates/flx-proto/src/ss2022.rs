@@ -148,7 +148,6 @@ impl SaltReplayCache {
 }
 
 /// Shadowsocks 2022 (`2022-blake3-aes-128-gcm` / `2022-blake3-aes-256-gcm`) outbound.
-#[derive(Debug)]
 pub struct Ss2022Outbound {
     name: String,
     server: TargetAddr,

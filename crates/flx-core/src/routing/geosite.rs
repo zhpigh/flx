@@ -153,9 +153,11 @@ impl GeoPackSnapshot {
                 "geo pack tag count exceeds limit".to_string(),
             ));
         }
-        cidrs.sort_by(|a, b| a.raw.cmp(&b.raw).then_with(|| a.tag.cmp(&b.tag)));
+        crate::compact_sort_by(&mut cidrs, |a, b| {
+            a.raw.cmp(&b.raw).then_with(|| a.tag.cmp(&b.tag))
+        });
         cidrs.dedup_by(|a, b| a.raw == b.raw && a.tag == b.tag);
-        domains.sort();
+        crate::compact_sort(&mut domains);
         domains.dedup();
 
         let sha256 = compute_canonical_pack_sha256(&clean_ver, &cidrs, &domains);

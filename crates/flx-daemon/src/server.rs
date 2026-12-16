@@ -6,12 +6,13 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
+use flx_core::cjson as json;
 use flx_core::{
     Actor, ControlPlane, LoadRecoveryMeta, PlaneContext, Profile, backup_path_for,
     load_subscriptions_with_recovery, load_wifi_guard_with_recovery,
 };
 use flx_i18n::{EnvelopeInput, MessageKey, ResponseCode, ResponseEnvelope};
-use serde_json::{Value, json};
+use serde_json::Value;
 use thiserror::Error;
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::net::{UnixListener, UnixStream};
@@ -19,7 +20,7 @@ use tokio::sync::watch;
 use tokio::task::JoinHandle;
 
 use crate::handlers::dispatch_rpc_with_runtime;
-use crate::protocol::{CapabilityToken, RpcRequest, RpcResponse};
+use crate::protocol::{CapabilityToken, RpcResponse, parse_rpc_request_bytes};
 use crate::runtime::DaemonRuntime;
 use crate::wave18_state::init_wave18_persistence;
 
@@ -102,21 +103,14 @@ pub async fn start_daemon(config: DaemonConfig) -> Result<DaemonHandle, DaemonEr
     };
     let cp = ControlPlane::new(profile, config.confirm_window);
     if profile_meta.recovered_from_backup {
-        let detail = format!(
-            "file=profile.json,sanitized_fields={},primary_error={}",
-            profile_meta.sanitized_fields,
-            profile_meta.primary_error.as_deref().unwrap_or("unknown")
-        );
-        eprintln!("[flx-daemon] RSI #09 recovered profile.json from .bak ({detail})");
-        let _ = cp
-            .record_audited_mutation(
-                &Actor::Human("system".to_string()),
-                "profile_backup_recovered",
-                "profile.json recovered from .bak",
-                detail,
-                &PlaneContext::default(),
-            )
-            .await;
+        audit_backup_recovery(
+            &cp,
+            "profile.json",
+            "profile_backup_recovered",
+            &profile_meta,
+            true,
+        )
+        .await;
     }
     if let Some(path) = config.profile_path.clone() {
         let rules_path = path
@@ -136,21 +130,14 @@ pub async fn start_daemon(config: DaemonConfig) -> Result<DaemonHandle, DaemonEr
                     )))
                 })?;
         if rules_meta.recovered_from_backup {
-            let detail = format!(
-                "file=rules.json,sanitized_fields={},primary_error={}",
-                rules_meta.sanitized_fields,
-                rules_meta.primary_error.as_deref().unwrap_or("unknown")
-            );
-            eprintln!("[flx-daemon] RSI #09 recovered rules.json from .bak ({detail})");
-            let _ = cp
-                .record_audited_mutation(
-                    &Actor::Human("system".to_string()),
-                    "rules_backup_recovered",
-                    "rules.json recovered from .bak",
-                    detail,
-                    &PlaneContext::default(),
-                )
-                .await;
+            audit_backup_recovery(
+                &cp,
+                "rules.json",
+                "rules_backup_recovered",
+                &rules_meta,
+                true,
+            )
+            .await;
         }
     }
     let runtime = DaemonRuntime::new(cp.clone());
@@ -164,19 +151,14 @@ pub async fn start_daemon(config: DaemonConfig) -> Result<DaemonHandle, DaemonEr
             .unwrap_or_else(|| PathBuf::from("wifi-guard.json"));
         let (subs, subs_meta) = load_subscriptions_with_recovery(&subs_path)?;
         if subs_meta.recovered_from_backup {
-            let detail = format!(
-                "file=subscriptions.json,sanitized_fields={}",
-                subs_meta.sanitized_fields
-            );
-            let _ = cp
-                .record_audited_mutation(
-                    &Actor::Human("system".to_string()),
-                    "subscriptions_backup_recovered",
-                    "subscriptions.json recovered from .bak",
-                    detail,
-                    &PlaneContext::default(),
-                )
-                .await;
+            audit_backup_recovery(
+                &cp,
+                "subscriptions.json",
+                "subscriptions_backup_recovered",
+                &subs_meta,
+                false,
+            )
+            .await;
         }
         *runtime.subscriptions.write().await = subs;
         if let Ok(mut g) = runtime.subscriptions_path.lock() {
@@ -184,19 +166,14 @@ pub async fn start_daemon(config: DaemonConfig) -> Result<DaemonHandle, DaemonEr
         }
         let (wg, wg_meta) = load_wifi_guard_with_recovery(&wifi_path)?;
         if wg_meta.recovered_from_backup {
-            let detail = format!(
-                "file=wifi-guard.json,sanitized_fields={}",
-                wg_meta.sanitized_fields
-            );
-            let _ = cp
-                .record_audited_mutation(
-                    &Actor::Human("system".to_string()),
-                    "wifi_guard_backup_recovered",
-                    "wifi-guard.json recovered from .bak",
-                    detail,
-                    &PlaneContext::default(),
-                )
-                .await;
+            audit_backup_recovery(
+                &cp,
+                "wifi-guard.json",
+                "wifi_guard_backup_recovered",
+                &wg_meta,
+                false,
+            )
+            .await;
         }
         *runtime.wifi_guard.write().await = wg;
         if let Ok(mut g) = runtime.wifi_guard_path.lock() {
@@ -231,7 +208,7 @@ pub async fn start_daemon(config: DaemonConfig) -> Result<DaemonHandle, DaemonEr
     let mut version_rx = cp.subscribe_state_version().await;
 
     let (shutdown_tx, mut shutdown_rx) = watch::channel(false);
-    let join = tokio::spawn(async move {
+    let join = flx_core::spawn_boxed(async move {
         loop {
             tokio::select! {
                 _ = shutdown_rx.changed() => {
@@ -250,7 +227,7 @@ pub async fn start_daemon(config: DaemonConfig) -> Result<DaemonHandle, DaemonEr
                             let rt_req = rt_clone.clone();
                             let tok_req = Arc::clone(&token_arc);
                             let conn_shutdown = shutdown_rx.clone();
-                            tokio::spawn(async move {
+                            flx_core::spawn_boxed(async move {
                                 let _ = handle_connection(stream, rt_req, tok_req, conn_shutdown).await;
                             });
                         }
@@ -317,7 +294,7 @@ async fn handle_connection(
         if line.trim().is_empty() {
             continue;
         }
-        let response = match flx_core::parse_strict_json_bytes::<RpcRequest>(line.as_bytes()) {
+        let response = match parse_rpc_request_bytes(line.as_bytes()) {
             Ok(req) => {
                 let id = req.id.clone();
                 if !token.verify(req.token.as_deref()) {
@@ -373,4 +350,35 @@ async fn handle_connection(
         writer.flush().await?;
     }
     Ok(())
+}
+
+#[inline(never)]
+async fn audit_backup_recovery(
+    cp: &ControlPlane,
+    file: &str,
+    action: &str,
+    meta: &LoadRecoveryMeta,
+    log_stderr: bool,
+) {
+    let detail = if log_stderr {
+        let d = format!(
+            "file={file},sanitized_fields={},primary_error={}",
+            meta.sanitized_fields,
+            meta.primary_error.as_deref().unwrap_or("unknown")
+        );
+        eprintln!("[flx-daemon] RSI #09 recovered {file} from .bak ({d})");
+        d
+    } else {
+        format!("file={file},sanitized_fields={}", meta.sanitized_fields)
+    };
+    let reason = format!("{file} recovered from .bak");
+    let _ = cp
+        .record_audited_mutation(
+            &Actor::Human("system".to_string()),
+            action,
+            &reason,
+            detail,
+            &PlaneContext::default(),
+        )
+        .await;
 }

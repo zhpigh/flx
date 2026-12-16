@@ -1,7 +1,7 @@
 //! Liquid Mesh overlay graph QoS cost model and cycle-free shortest/fastest path solver
 //! bounded by `MAX_LIQUID_HOPS = 3` and Ed25519 trust-circle admission.
 
-use std::collections::BTreeMap;
+use flx_core::VecMap;
 
 use flx_core::QosClass;
 
@@ -143,7 +143,7 @@ pub fn score_path(
 /// Find the optimal cycle-free overlay path between two verified trust-circle nodes
 /// bounded strictly by `max_hops.min(MAX_LIQUID_HOPS)`.
 pub fn find_best_overlay_path(
-    peers: &BTreeMap<String, LiquidPeerNode>,
+    peers: &VecMap<String, LiquidPeerNode>,
     edges: &[LiquidEdge],
     src: &str,
     dst: &str,
@@ -179,7 +179,7 @@ pub fn find_best_overlay_path(
                     || p.egress.share_egress != ShareEgressPolicy::Off)
         })
     };
-    let mut adj: BTreeMap<&str, Vec<&LiquidEdge>> = BTreeMap::new();
+    let mut adj: VecMap<&str, Vec<&LiquidEdge>> = VecMap::new();
     for edge in edges {
         if !edge.metrics.healthy {
             continue;
@@ -211,8 +211,8 @@ pub fn find_best_overlay_path(
 
 #[allow(clippy::too_many_arguments)]
 fn dfs_overlay(
-    peers: &BTreeMap<String, LiquidPeerNode>,
-    adj: &BTreeMap<&str, Vec<&LiquidEdge>>,
+    peers: &VecMap<String, LiquidPeerNode>,
+    adj: &VecMap<&str, Vec<&LiquidEdge>>,
     dst: &str,
     qos: QosClass,
     hop_limit: usize,

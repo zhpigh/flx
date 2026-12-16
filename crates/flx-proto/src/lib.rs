@@ -1,5 +1,38 @@
 //! Apache-2.0 P0 protocol stack, orthogonal transports, encrypted DNS, compact GeoIP, and EWMA failover.
 
+macro_rules! compact_debug {
+    ($($ty:path => $name:literal),* $(,)?) => {
+        $(
+            impl ::std::fmt::Debug for $ty {
+                fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+                    f.write_str($name)
+                }
+            }
+        )*
+    };
+}
+
+compact_debug!(
+    hysteria2::Hysteria2Outbound => "Hysteria2Outbound",
+    tuic::TuicOutbound => "TuicOutbound",
+    vmess_outbound::VmessOutbound => "VmessOutbound",
+    anytls::AnyTlsOutbound => "AnyTlsOutbound",
+    vless::VlessOutbound => "VlessOutbound",
+    trojan::TrojanOutbound => "TrojanOutbound",
+    ss::ShadowsocksOutbound => "ShadowsocksOutbound",
+    ss2022::Ss2022Outbound => "Ss2022Outbound",
+    advanced::ChainOutbound => "ChainOutbound",
+    transport::TlsTransport => "TlsTransport",
+    transport::OutboundTransport => "OutboundTransport",
+    transport::RealityTransport => "RealityTransport",
+    transport::WebSocketTransport => "WebSocketTransport",
+    transport::GrpcTransport => "GrpcTransport",
+    transport::XhttpTransport => "XhttpTransport",
+    transport::HttpUpgradeTransport => "HttpUpgradeTransport",
+    transport::TlsFragmentTransport => "TlsFragmentTransport",
+    transport::cert_pin::PinnedCertVerifier => "PinnedCertVerifier",
+);
+
 pub mod addr;
 pub mod advanced;
 pub mod aead;

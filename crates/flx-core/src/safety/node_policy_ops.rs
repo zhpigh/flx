@@ -1,5 +1,6 @@
 //! Wave 16A Human-only rule toggle/reorder and per-node policy (`NodePolicy`) CRUD on `ControlPlane`.
 
+use crate::VecMap;
 use std::collections::{BTreeMap, HashSet};
 
 use flx_i18n::{MessageKey, ResponseCode, params};
@@ -139,7 +140,7 @@ impl ControlPlane {
             clean_order.push(id.to_string());
         }
         let mut st = self.inner.write().await;
-        let mut by_id: BTreeMap<String, UserRouteRule> = st
+        let mut by_id: VecMap<String, UserRouteRule> = st
             .user_rules
             .iter()
             .map(|r| (r.id.clone(), r.clone()))

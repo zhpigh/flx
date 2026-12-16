@@ -204,6 +204,47 @@ pub struct UntrustedTransferManifestDto {
 }
 
 impl UntrustedTransferManifestDto {
+    #[inline(never)]
+    pub fn from_json_value(val: &Value) -> Result<Self, TransferError> {
+        let me = |e: flx_core::GuardrailError| TransferError::Protocol(e.to_string());
+        let o = flx_core::JsonObj::from_value(val, false).map_err(me)?;
+        let schema_version = o
+            .opt_str("schema_version")
+            .map_err(me)?
+            .map_or_else(|| o.req_str("schema").map_err(me), Ok)?;
+        let files_arr = o
+            .get("files")
+            .and_then(Value::as_array)
+            .ok_or_else(|| TransferError::Protocol("missing files array".into()))?;
+        let mut files = Vec::with_capacity(files_arr.len());
+        for item in files_arr {
+            let fo = flx_core::JsonObj::from_value(item, false).map_err(me)?;
+            files.push(UntrustedTransferFileDto {
+                file_id: fo.req_str("file_id").map_err(me)?,
+                rel_path: fo.req_str("rel_path").map_err(me)?,
+                size_bytes: fo.req_u64("size_bytes").map_err(me)?,
+                mtime_unix_ms: fo.opt_u64("mtime_unix_ms").map_err(me)?.unwrap_or(0),
+                blake3: fo.req_str("blake3").map_err(me)?,
+            });
+        }
+        Ok(Self {
+            schema_version,
+            transfer_id: o.req_str("transfer_id").map_err(me)?,
+            blake3_root: o.req_str("blake3_root").map_err(me)?,
+            total_bytes: o.req_u64("total_bytes").map_err(me)?,
+            chunk_size_bytes: o.req_u32("chunk_size_bytes").map_err(me)?,
+            chunk_count: o.req_u32("chunk_count").map_err(me)?,
+            chunk_bitmap: o.opt_str("chunk_bitmap").map_err(me)?.unwrap_or_default(),
+            files,
+            carrier: o.req_str("carrier").map_err(me)?,
+            qos_class: o.opt_str("qos_class").map_err(me)?,
+            trust: o.get("trust").filter(|v| !v.is_null()).cloned(),
+            pubkey_verified: o.opt_bool("pubkey_verified").map_err(me)?,
+            actor_is_human: o.opt_bool("actor_is_human").map_err(me)?,
+            verified: o.opt_bool("verified").map_err(me)?,
+        })
+    }
+
     /// Validate every wire field fail-closed and convert into a verified `TransferManifest`.
     pub fn into_validated_manifest(
         self,
@@ -221,19 +262,15 @@ impl UntrustedTransferManifestDto {
             ));
         }
         if let Some(ref trust_val) = self.trust {
-            let Some(raw) = trust_val.as_str() else {
-                return Err(TransferError::UntrustedCaller(
-                    "trust field must be a valid string".to_string(),
-                ));
-            };
-            let Some(parsed) = TrustLevel::parse(raw) else {
-                return Err(TransferError::UntrustedCaller(format!(
-                    "unknown trust state '{raw}'"
-                )));
-            };
+            let raw = trust_val.as_str().ok_or_else(|| {
+                TransferError::UntrustedCaller("trust field must be a valid string".into())
+            })?;
+            let parsed = TrustLevel::parse(raw).ok_or_else(|| {
+                TransferError::UntrustedCaller(format!("unknown trust state '{raw}'"))
+            })?;
             if parsed.is_untrusted() {
                 return Err(TransferError::UntrustedCaller(
-                    "untrusted_external manifest rejected fail-closed".to_string(),
+                    "untrusted_external manifest rejected fail-closed".into(),
                 ));
             }
         }
@@ -257,25 +294,19 @@ impl UntrustedTransferManifestDto {
         let mut sum_bytes = 0u64;
         let mut files = Vec::with_capacity(self.files.len());
         for f in self.files {
-            if f.file_id.is_empty()
-                || f.file_id.len() > 64
-                || !f
-                    .file_id
-                    .bytes()
-                    .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
-            {
-                return Err(TransferError::UnsafePath("invalid file_id".to_string()));
+            if f.file_id.is_empty() || f.file_id.len() > 64 || !f.file_id.bytes().all(is_id_byte) {
+                return Err(TransferError::UnsafePath("invalid file_id".into()));
             }
             if !seen_file_ids.insert(f.file_id.clone()) {
-                return Err(TransferError::UnsafePath("duplicate file_id".to_string()));
+                return Err(TransferError::UnsafePath("duplicate file_id".into()));
             }
             let rel_path = validate_safe_rel_path(&f.rel_path)?;
             if !seen_paths.insert(rel_path.clone()) {
-                return Err(TransferError::UnsafePath("duplicate rel_path".to_string()));
+                return Err(TransferError::UnsafePath("duplicate rel_path".into()));
             }
             validate_blake3_hex(&f.blake3)?;
             sum_bytes = sum_bytes.checked_add(f.size_bytes).ok_or_else(|| {
-                TransferError::InvalidChunkCount("total_bytes arithmetic overflow".to_string())
+                TransferError::InvalidChunkCount("total_bytes arithmetic overflow".into())
             })?;
             files.push(TransferFileEntry {
                 file_id: f.file_id,
@@ -326,23 +357,25 @@ impl UntrustedTransferManifestDto {
 }
 
 pub const fn is_valid_chunk_size(bytes: u32) -> bool {
-    bytes == MIN_CHUNK_SIZE_BYTES
-        || bytes == DEFAULT_CHUNK_SIZE_BYTES
-        || bytes == MAX_CHUNK_SIZE_BYTES
+    matches!(
+        bytes,
+        MIN_CHUNK_SIZE_BYTES | DEFAULT_CHUNK_SIZE_BYTES | MAX_CHUNK_SIZE_BYTES
+    )
+}
+
+fn is_id_byte(b: u8) -> bool {
+    b.is_ascii_alphanumeric() || b == b'-' || b == b'_'
 }
 
 pub fn validate_transfer_id(id: &str) -> Result<(), TransferError> {
-    if id.len() < 8 || id.len() > 128 {
+    if !(8..=128).contains(&id.len()) {
         return Err(TransferError::InvalidTransferId(
-            "transfer_id must be 8..=128 ASCII chars".to_string(),
+            "transfer_id must be 8..=128 ASCII chars".into(),
         ));
     }
-    if !id
-        .bytes()
-        .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
-    {
+    if !id.bytes().all(is_id_byte) {
         return Err(TransferError::InvalidTransferId(
-            "transfer_id may only contain ASCII alphanumeric, '-', or '_'".to_string(),
+            "transfer_id may only contain ASCII alphanumeric, '-', or '_'".into(),
         ));
     }
     Ok(())
@@ -355,7 +388,7 @@ pub fn validate_blake3_hex(hex_str: &str) -> Result<(), TransferError> {
             .all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
     {
         return Err(TransferError::InvalidHash(
-            "expected 64 lowercase hex characters".to_string(),
+            "expected 64 lowercase hex characters".into(),
         ));
     }
     Ok(())

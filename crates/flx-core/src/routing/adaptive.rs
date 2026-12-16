@@ -18,10 +18,9 @@ use crate::routing::auto_quarantine::{
     summarize_subscription_health_at,
 };
 
-/// Hard upper bound on tracked outbound entries in memory (anti-OOM / anti-slow-leak).
-pub const MAX_ADAPTIVE_TRACKED_NODES: usize = 512;
+use crate::vec_map::VecMap;
 
-/// Maximum in-region failover hops attempted per `auto:*` request in `MixedInbound`.
+pub const MAX_ADAPTIVE_TRACKED_NODES: usize = 512;
 pub const MAX_AUTO_FAILOVER_HOPS: usize = 3;
 
 #[derive(Debug)]
@@ -32,7 +31,7 @@ struct AdaptiveScorerInner {
     jitter_weight: f64,
     hysteresis_margin: f64,
     tick: u64,
-    entries: HashMap<String, NodeScoreEntry>,
+    entries: VecMap<String, NodeScoreEntry>,
 }
 
 impl AdaptiveScorerInner {
@@ -81,19 +80,15 @@ impl AdaptiveScorerInner {
     }
 }
 
-/// Thread-safe, bounded adaptive node scorer & circuit breaker shared across routing,
-/// `MixedInbound`, and `heal.run`.
 #[derive(Debug, Clone)]
 pub struct AdaptiveNodeScorer {
     inner: Arc<StdMutex<AdaptiveScorerInner>>,
 }
-
 impl Default for AdaptiveNodeScorer {
     fn default() -> Self {
         Self::new()
     }
 }
-
 impl AdaptiveNodeScorer {
     pub fn new() -> Self {
         Self::with_config(AdaptiveScorerConfig::default())
@@ -109,7 +104,7 @@ impl AdaptiveNodeScorer {
                 jitter_weight: DEFAULT_JITTER_WEIGHT,
                 hysteresis_margin: DEFAULT_HYSTERESIS_MARGIN,
                 tick: 0,
-                entries: HashMap::new(),
+                entries: VecMap::new(),
             })),
         }
     }
@@ -318,7 +313,9 @@ impl AdaptiveNodeScorer {
             .into_iter()
             .collect();
         }
-        scored.sort_by(|a, b| b.0.total_cmp(&a.0).then_with(|| a.2.cmp(&b.2)));
+        crate::compact_sort_by(&mut scored, |a, b| {
+            b.0.total_cmp(&a.0).then_with(|| a.2.cmp(&b.2))
+        });
         apply_hysteresis(scored, current_incumbent, guard.hysteresis_margin)
     }
 
@@ -390,7 +387,7 @@ impl AdaptiveNodeScorer {
             .iter()
             .map(|(k, e)| e.to_snapshot(k, now, pt, bc, jw))
             .collect();
-        out.sort_by(|a, b| {
+        crate::compact_sort_by(&mut out, |a, b| {
             b.health_score
                 .cmp(&a.health_score)
                 .then_with(|| a.name.cmp(&b.name))

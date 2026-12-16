@@ -31,7 +31,6 @@ pub fn trojan_password_hash(password: &str) -> String {
 }
 
 /// Real Trojan-over-TLS outbound adapter (`SHA224(pw) + CRLF + CMD + SOCKS5_ADDR + CRLF + payload`).
-#[derive(Debug)]
 pub struct TrojanOutbound {
     name: String,
     server: TargetAddr,

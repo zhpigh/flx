@@ -7,11 +7,12 @@ use std::pin::Pin;
 use std::sync::atomic::Ordering;
 
 use flx_core::GuardrailError;
+use flx_core::cjson as json;
 use flx_core::routing::DEFAULT_GEO_UPDATE_INTERVAL_SECS;
 use flx_heal::{FirewallOs, diagnose_firewall};
 use flx_i18n::{LocaleCatalog, ResponseEnvelope};
 use flx_proto::BootstrapResolver;
-use serde_json::{Value, json};
+use serde_json::Value;
 
 use crate::geo_fetch::bootstrap_or_update_geo_pack;
 use crate::handlers::{err_env, parse_actor};

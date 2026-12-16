@@ -6,13 +6,14 @@
 //! RSI #06 (L-017) Serialize-only wire structs.
 
 use flx_core::CryptoSuiteId;
+use flx_core::cjson as json;
 use flx_i18n::{LocaleCatalog, ResponseEnvelope};
 use flx_mesh::{DEFAULT_FEC_DATA_SHARDS, DEFAULT_FEC_PARITY_SHARDS, MAX_ONION_HOPS};
 use flx_proto::{DEFAULT_SHAPING_BUCKETS, global_dialer_registry};
 use serde::Serialize;
-use serde_json::{Value, json};
+use serde_json::Value;
 
-use crate::handlers::{err_env, parse_actor};
+use crate::handlers::err_env;
 use crate::handlers_ops::parse_plane_context;
 use crate::handlers_util::ok_connected;
 use crate::runtime::DaemonRuntime;
@@ -43,27 +44,23 @@ pub(crate) async fn handle_dns_resolve(
     locale_pref: &str,
     p: &Value,
 ) -> ResponseEnvelope {
-    let actor = parse_actor(p);
-    let ctx = match parse_plane_context(p) {
-        Ok(c) => c,
-        Err(err) => return err_env(catalog, locale_pref, "dns.resolve", err),
-    };
     let domain_opt = p
         .get("domain")
         .or_else(|| p.get("host"))
         .and_then(Value::as_str);
-    if ctx.trust.is_untrusted() {
-        return crate::handlers_util::reject_untrusted_env(
-            rt,
-            catalog,
-            locale_pref,
-            &actor,
-            ("dns.resolve", domain_opt.unwrap_or("<missing>")),
-            "untrusted_external cannot invoke Fake-IP mutating dns.resolve",
-            &ctx,
-        )
-        .await;
-    }
+    let (_actor, _ctx) = match crate::handlers_util::parse_trusted_ctx(
+        rt,
+        catalog,
+        locale_pref,
+        p,
+        ("dns.resolve", domain_opt.unwrap_or("<missing>")),
+        "untrusted_external cannot invoke Fake-IP mutating dns.resolve",
+    )
+    .await
+    {
+        Ok(v) => v,
+        Err(env) => return env,
+    };
     let Some(raw_domain) = domain_opt.filter(|s| !s.is_empty()) else {
         return crate::handlers_util::invalid_arg_env(
             catalog,

@@ -7,10 +7,11 @@ pub(crate) mod dto;
 use std::future::Future;
 use std::pin::Pin;
 
+use flx_core::cjson as json;
 use flx_core::{GuardrailError, MultiExitPlanner, OutboundGroupStore, is_valid_identifier_slug};
 use flx_i18n::{LocaleCatalog, ResponseEnvelope};
 use flx_mesh::{BridgeRule, CircleManager, VpnSharePolicy};
-use serde_json::{Value, json};
+use serde_json::Value;
 use tokio::sync::RwLock;
 
 use crate::handlers::err_env;

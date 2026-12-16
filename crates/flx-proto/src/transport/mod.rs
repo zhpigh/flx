@@ -238,7 +238,6 @@ pub fn build_tls_server_config(
 }
 
 /// Orthogonal TLS transport composable over any inner `Transport` (TCP, chained outbound, etc.).
-#[derive(Debug)]
 pub struct TlsTransport {
     inner: Arc<dyn Transport>,
     config: TlsConfig,
@@ -309,7 +308,6 @@ impl Transport for TlsTransport {
 }
 
 /// Adapts any `Outbound` into a `Transport` so downstream protocols can chain over upstream hops.
-#[derive(Debug)]
 pub struct OutboundTransport {
     outbound: Arc<dyn Outbound>,
 }

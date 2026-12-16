@@ -1,7 +1,7 @@
 //! `CircleManager` — stateful sovereign multi-circle registry and lifecycle manager.
 
-use std::collections::{BTreeMap, BTreeSet};
-use std::net::Ipv4Addr;
+use flx_core::VecMap;
+use std::collections::BTreeSet;
 
 use flx_core::{Actor, is_valid_identifier_slug, is_valid_peer_id};
 
@@ -29,7 +29,7 @@ pub(super) struct CircleState {
     pub(super) dns_suffix: String,
     pub(super) isolation_policy: IsolationPolicy,
     pub(super) vpn_share_policy: VpnSharePolicy,
-    pub(super) peers: BTreeMap<String, CirclePeer>,
+    pub(super) peers: VecMap<String, CirclePeer>,
 }
 
 impl CircleState {
@@ -57,8 +57,8 @@ impl CircleState {
 #[derive(Debug, Clone)]
 pub struct CircleManager {
     local_seed: CircleLocalSeed,
-    pub(super) circles: BTreeMap<String, CircleState>,
-    pub(super) slot_to_circle: BTreeMap<u8, String>,
+    pub(super) circles: VecMap<String, CircleState>,
+    pub(super) slot_to_circle: VecMap<u8, String>,
     pub(super) bridges: BTreeSet<BridgeRule>,
 }
 
@@ -84,8 +84,8 @@ impl CircleManager {
     pub fn try_with_seed(local_seed: [u8; 32]) -> Result<Self, CircleError> {
         let mut mgr = Self {
             local_seed: CircleLocalSeed::from_bytes(local_seed),
-            circles: BTreeMap::new(),
-            slot_to_circle: BTreeMap::new(),
+            circles: VecMap::new(),
+            slot_to_circle: VecMap::new(),
             bridges: BTreeSet::new(),
         };
         let system_owner = Actor::Human("owner".to_string());
@@ -119,7 +119,10 @@ impl CircleManager {
         if self.circles.len() >= MAX_CIRCLES {
             return Err(CircleError::CircleLimitReached);
         }
-        let used_slots: BTreeSet<u8> = self.slot_to_circle.keys().copied().collect();
+        let mut used_slots = BTreeSet::new();
+        for &s in self.slot_to_circle.keys() {
+            used_slots.insert(s);
+        }
         let slot =
             allocate_circle_subnet_slot(&slug, &used_slots).ok_or(CircleError::SubnetExhausted)?;
         let salt = generate_entropy_32()?;
@@ -138,7 +141,7 @@ impl CircleManager {
             dns_suffix: circle_dns_suffix(&slug),
             isolation_policy: IsolationPolicy::HardIsolated,
             vpn_share_policy: VpnSharePolicy::Disabled,
-            peers: BTreeMap::new(),
+            peers: VecMap::new(),
         };
         let view = state.to_view();
         self.slot_to_circle.insert(slot, slug.clone());
@@ -185,7 +188,10 @@ impl CircleManager {
         if circle.peers.len() >= MAX_PEERS_PER_CIRCLE {
             return Err(CircleError::PeerLimitReached(circle_id.to_string()));
         }
-        let used_ips: BTreeSet<Ipv4Addr> = circle.peers.values().map(|p| p.virtual_ip).collect();
+        let mut used_ips = BTreeSet::new();
+        for p in circle.peers.values() {
+            used_ips.insert(p.virtual_ip);
+        }
         let virtual_ip = derive_circle_peer_ip(circle_id, circle.subnet_slot, peer_id, &used_ips)
             .ok_or_else(|| CircleError::PeerLimitReached(circle_id.to_string()))?;
         let peer = CirclePeer {

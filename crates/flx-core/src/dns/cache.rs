@@ -1,6 +1,7 @@
 //! Bounded-LRU DNS response cache and host/private-suffix normalization helpers.
 
-use std::collections::{BTreeMap, HashMap, HashSet};
+use crate::VecMap;
+use std::collections::{HashMap, HashSet};
 use std::net::IpAddr;
 use std::time::{Duration, Instant};
 
@@ -29,7 +30,7 @@ pub(crate) struct DnsResponseCache {
     capacity: usize,
     tick: u64,
     entries: HashMap<String, CachedDnsEntry>,
-    lru: BTreeMap<u64, String>,
+    lru: VecMap<u64, String>,
 }
 
 impl DnsResponseCache {
@@ -38,7 +39,7 @@ impl DnsResponseCache {
             capacity: capacity.max(1),
             tick: 0,
             entries: HashMap::new(),
-            lru: BTreeMap::new(),
+            lru: VecMap::new(),
         }
     }
 

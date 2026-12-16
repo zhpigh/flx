@@ -4,7 +4,8 @@ pub mod sniffer;
 pub mod types;
 pub mod watchdog;
 
-use std::collections::{BTreeMap, HashMap};
+use crate::VecMap;
+use std::collections::HashMap;
 use std::net::Ipv4Addr;
 
 pub use engine::UnifiedDnsEngine;
@@ -38,7 +39,7 @@ pub struct FakeIpPool {
     evictions: u64,
     domain_to_entry: HashMap<String, (Ipv4Addr, u64)>,
     ip_to_domain: HashMap<Ipv4Addr, String>,
-    lru_order: BTreeMap<u64, String>,
+    lru_order: VecMap<u64, String>,
 }
 
 impl Default for FakeIpPool {
@@ -75,7 +76,7 @@ impl FakeIpPool {
             evictions: 0,
             domain_to_entry: HashMap::new(),
             ip_to_domain: HashMap::new(),
-            lru_order: BTreeMap::new(),
+            lru_order: VecMap::new(),
         }
     }
 

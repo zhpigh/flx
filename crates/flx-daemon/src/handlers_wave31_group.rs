@@ -3,9 +3,10 @@
 
 use std::time::Instant;
 
+use flx_core::cjson as json;
 use flx_core::{BorrowedCircleSummary, MultiExitQuery, OutboundGroupSpec};
 use flx_i18n::{LocaleCatalog, ResponseEnvelope};
-use serde_json::{Value, json};
+use serde_json::Value;
 
 use crate::handlers::err_env;
 use crate::handlers_util::{invalid_arg_env, ok_connected};

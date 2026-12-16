@@ -15,7 +15,7 @@ use std::time::Instant;
 
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::{mpsc, watch};
-use tokio::task::{JoinHandle, JoinSet};
+use tokio::task::JoinHandle;
 
 use crate::derp_client::{authenticate_derp_peer, read_derp_frame, send_reject_ack, write_loop};
 use crate::derp_state::{DerpFrame, MeshRelayServerConfig, MeshRelayServerStats, PeerRateLimiter};
@@ -185,8 +185,8 @@ impl MeshRelayServer {
         });
         let shared_bg = Arc::clone(&shared);
 
-        let task = tokio::spawn(async move {
-            let mut conns = JoinSet::new();
+        let task = flx_core::spawn_boxed(async move {
+            let mut conns: Vec<JoinHandle<()>> = Vec::new();
             loop {
                 if *shutdown_rx.borrow() {
                     break;
@@ -194,9 +194,9 @@ impl MeshRelayServer {
                 tokio::select! {
                     biased;
                     _ = shutdown_rx.changed() => break,
-                    Some(_) = conns.join_next(), if !conns.is_empty() => {}
                     accepted = listener.accept() => {
                         let Ok((stream, remote)) = accepted else { break };
+                        conns.retain(|h| !h.is_finished());
                         let max_conns = shared_bg.cfg.max_total_peers.saturating_mul(2).max(16);
                         if conns.len() >= max_conns {
                             shared_bg.lock().stats.rejected_conn_quota += 1;
@@ -205,14 +205,16 @@ impl MeshRelayServer {
                         }
                         let s = Arc::clone(&shared_bg);
                         let stop = shutdown_rx.clone();
-                        conns.spawn(async move {
+                        conns.push(flx_core::spawn_boxed(async move {
                             handle_peer_conn(stream, remote.ip(), s, stop).await;
-                        });
+                        }));
                     }
                 }
             }
             // Wait for every spawned peer task to observe shutdown and drain cleanly.
-            while conns.join_next().await.is_some() {}
+            for h in conns {
+                let _ = h.await;
+            }
         });
 
         Ok(Self {
@@ -296,7 +298,7 @@ async fn handle_peer_conn(
 
     let mut wr_global_stop = global_stop.clone();
     let mut wr_peer_stop = peer_stop_rx.clone();
-    let writer = tokio::spawn(async move {
+    let writer = flx_core::spawn_boxed(async move {
         write_loop(&mut wr, &mut rx, &mut wr_global_stop, &mut wr_peer_stop).await;
     });
 

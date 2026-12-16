@@ -4,13 +4,13 @@
 //! - `mesh.sub_sync_respond`: Human-only owner approval (`nodes_only` | `full` | `reject`)
 //! - `mesh.sub_sync_revoke`: Human-only instant grant revocation & delivered-record cleanup
 
+use flx_core::cjson as json;
 use flx_core::{GuardrailError, SubShareMode};
 use flx_i18n::{LocaleCatalog, ResponseEnvelope};
 use flx_mesh::{PeerLifecycleState, TrustedPeerView};
-use serde_json::{Value, json};
+use serde_json::Value;
 
-use crate::handlers::{err_env, parse_actor};
-use crate::handlers_ops::parse_plane_context;
+use crate::handlers::err_env;
 use crate::handlers_util::ok_connected;
 use crate::handlers_wave18_pair::{now_unix_secs, require_human_trusted};
 use crate::runtime::DaemonRuntime;
@@ -48,22 +48,17 @@ pub(crate) async fn handle_mesh_sub_summaries(
     locale_pref: &str,
     p: &Value,
 ) -> ResponseEnvelope {
-    let actor = parse_actor(p);
-    let ctx = match parse_plane_context(p) {
-        Ok(c) => c,
-        Err(err) => return err_env(catalog, locale_pref, "mesh.sub_summaries", err),
-    };
-    if ctx.trust.is_untrusted() {
-        return crate::handlers_util::reject_untrusted_env(
-            rt,
-            catalog,
-            locale_pref,
-            &actor,
-            ("mesh.sub_summaries", "mesh.sub_summaries"),
-            "untrusted_external cannot probe paired peers or subscription summaries",
-            &ctx,
-        )
-        .await;
+    if let Err(env) = crate::handlers_util::parse_trusted_ctx(
+        rt,
+        catalog,
+        locale_pref,
+        p,
+        ("mesh.sub_summaries", "mesh.sub_summaries"),
+        "untrusted_external cannot probe paired peers or subscription summaries",
+    )
+    .await
+    {
+        return env;
     }
     let peer = match require_connected_peer(rt, "mesh.sub_summaries", p).await {
         Ok(v) => v,
@@ -101,23 +96,19 @@ pub(crate) async fn handle_mesh_sub_sync_request(
     locale_pref: &str,
     p: &Value,
 ) -> ResponseEnvelope {
-    let actor = parse_actor(p);
-    let ctx = match parse_plane_context(p) {
-        Ok(c) => c,
-        Err(err) => return err_env(catalog, locale_pref, "mesh.sub_sync_request", err),
+    let (actor, ctx) = match crate::handlers_util::parse_trusted_ctx(
+        rt,
+        catalog,
+        locale_pref,
+        p,
+        ("mesh.sub_sync_request", "mesh.sub_sync_request"),
+        "untrusted_external cannot request subscription sync",
+    )
+    .await
+    {
+        Ok(v) => v,
+        Err(env) => return env,
     };
-    if ctx.trust.is_untrusted() {
-        return crate::handlers_util::reject_untrusted_env(
-            rt,
-            catalog,
-            locale_pref,
-            &actor,
-            ("mesh.sub_sync_request", "mesh.sub_sync_request"),
-            "untrusted_external cannot request subscription sync",
-            &ctx,
-        )
-        .await;
-    }
     let peer = match require_connected_peer(rt, "mesh.sub_sync_request", p).await {
         Ok(v) => v,
         Err(err) => return err_env(catalog, locale_pref, "mesh.sub_sync_request", err),

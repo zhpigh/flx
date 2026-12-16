@@ -170,7 +170,7 @@ impl ZeroConfigConnector {
             .copied()
             .filter(SocketAddr::is_ipv6)
             .collect();
-        ordered_v6.sort_by_key(|a| !is_globally_routable_ip(a.ip()));
+        flx_core::compact_sort_by_key(&mut ordered_v6, |a| !is_globally_routable_ip(a.ip()));
         if let Some((addr, rtt_ms)) =
             probe_first_direct(sock, &ordered_v6, sender_tag, cfg.tier_timeout).await
         {

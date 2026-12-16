@@ -122,7 +122,6 @@ pub trait Outbound: Send + Sync + fmt::Debug {
 }
 
 /// Direct outbound adapter forwarding straight over `TcpTransport`.
-#[derive(Debug)]
 pub struct DirectOutbound {
     name: String,
     transport: TcpTransport,
@@ -155,7 +154,6 @@ impl Outbound for DirectOutbound {
 }
 
 /// Reject outbound adapter unconditionally refusing traffic.
-#[derive(Debug)]
 pub struct RejectOutbound {
     name: String,
 }
@@ -185,7 +183,6 @@ impl Outbound for RejectOutbound {
 }
 
 /// Descriptor-only adapter for Stage 2 P0 protocols (`VLESS+Reality`, `Hysteria2`, `SS2022`, `WireGuard`).
-#[derive(Debug)]
 pub struct DescriptorOutbound {
     name: String,
     protocol: OutboundProtocol,
@@ -215,3 +212,23 @@ pub fn build_outbound(node: &OutboundNode) -> Arc<dyn Outbound> {
     let reg = CORE_REGISTRY.get_or_init(DialerRegistry::with_core_defaults);
     reg.build_outbound(node)
 }
+
+macro_rules! compact_outbound_debug {
+    ($($ty:path => $name:literal),* $(,)?) => {
+        $(
+            impl ::std::fmt::Debug for $ty {
+                fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+                    f.write_str($name)
+                }
+            }
+        )*
+    };
+}
+
+compact_outbound_debug!(
+    DirectOutbound => "DirectOutbound",
+    RejectOutbound => "RejectOutbound",
+    DescriptorOutbound => "DescriptorOutbound",
+    proxies::Socks5Outbound => "Socks5Outbound",
+    proxies::HttpConnectOutbound => "HttpConnectOutbound",
+);

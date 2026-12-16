@@ -4,7 +4,7 @@
 //! avoiding `.0`, `.255`, and reserved control segments, with collision probing and
 //! explicit human override support.
 
-use std::collections::BTreeMap;
+use flx_core::VecMap;
 use std::net::Ipv4Addr;
 
 use serde::{Deserialize, Serialize};
@@ -121,9 +121,9 @@ pub fn derive_deterministic_cgnat_v4(
 #[derive(Debug, Clone)]
 pub struct VirtualIpAllocator {
     network_scope: String,
-    by_peer: BTreeMap<String, IpAllocation>,
-    by_ip: BTreeMap<Ipv4Addr, String>,
-    pinned_by_fingerprint: BTreeMap<String, Ipv4Addr>,
+    by_peer: VecMap<String, IpAllocation>,
+    by_ip: VecMap<Ipv4Addr, String>,
+    pinned_by_fingerprint: VecMap<String, Ipv4Addr>,
 }
 
 impl Default for VirtualIpAllocator {
@@ -136,9 +136,9 @@ impl VirtualIpAllocator {
     pub fn new(network_scope: impl Into<String>) -> Self {
         Self {
             network_scope: network_scope.into(),
-            by_peer: BTreeMap::new(),
-            by_ip: BTreeMap::new(),
-            pinned_by_fingerprint: BTreeMap::new(),
+            by_peer: VecMap::new(),
+            by_ip: VecMap::new(),
+            pinned_by_fingerprint: VecMap::new(),
         }
     }
 

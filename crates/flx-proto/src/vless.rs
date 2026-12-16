@@ -252,7 +252,6 @@ impl AsyncWrite for VlessClientStream {
 }
 
 /// Real VLESS v0 outbound composable over any `Transport` (TCP, TLS+Reality, WebSocket, HTTPUpgrade, XHTTP).
-#[derive(Debug)]
 pub struct VlessOutbound {
     name: String,
     server: TargetAddr,

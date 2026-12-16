@@ -168,7 +168,7 @@ pub async fn happy_eyeballs_race(
     for (idx, addr) in ordered.iter().copied().enumerate() {
         let tx_c = tx.clone();
         let delay = stagger_delay.saturating_mul(idx as u32);
-        handles.push(tokio::spawn(async move {
+        handles.push(flx_core::spawn_boxed(async move {
             if !delay.is_zero() {
                 tokio::time::sleep(delay).await;
             }

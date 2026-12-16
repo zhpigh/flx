@@ -183,19 +183,25 @@ pub struct OutboundNodeView {
     pub is_info_node: bool,
 }
 
+struct RedactedOpts<'a>(&'a BTreeMap<String, String>);
+
+impl fmt::Debug for RedactedOpts<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let mut m = f.debug_map();
+        for (k, v) in self.0 {
+            let rv = if is_sensitive_transport_option_key(k) {
+                "[REDACTED]"
+            } else {
+                v.as_str()
+            };
+            m.entry(&k.as_str(), &rv);
+        }
+        m.finish()
+    }
+}
+
 impl fmt::Debug for OutboundNode {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let redacted_opts: BTreeMap<&str, &str> = self
-            .transport_options
-            .iter()
-            .map(|(k, v)| {
-                if is_sensitive_transport_option_key(k) {
-                    (k.as_str(), "[REDACTED]")
-                } else {
-                    (k.as_str(), v.as_str())
-                }
-            })
-            .collect();
         f.debug_struct("OutboundNode")
             .field("name", &self.name)
             .field("protocol", &self.protocol)
@@ -205,7 +211,7 @@ impl fmt::Debug for OutboundNode {
                 "credential_ref",
                 &self.credential_ref.as_ref().map(|_| "[REDACTED]"),
             )
-            .field("transport_options", &redacted_opts)
+            .field("transport_options", &RedactedOpts(&self.transport_options))
             .field("group", &self.group)
             .field("last_rtt_ms", &self.last_rtt_ms)
             .finish()
@@ -223,12 +229,12 @@ impl OutboundNode {
                 .transport_options
                 .keys()
                 .any(|k| is_sensitive_transport_option_key(k));
-        let transport_options = self
-            .transport_options
-            .iter()
-            .filter(|(k, _)| !is_sensitive_transport_option_key(k))
-            .map(|(k, v)| (k.clone(), v.clone()))
-            .collect();
+        let mut transport_options = BTreeMap::new();
+        for (k, v) in &self.transport_options {
+            if !is_sensitive_transport_option_key(k) {
+                transport_options.insert(k.clone(), v.clone());
+            }
+        }
         OutboundNodeView {
             name: self.name.clone(),
             protocol: self.protocol,

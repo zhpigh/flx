@@ -142,7 +142,7 @@ pub fn is_valid_json_bytes(raw: &[u8]) -> bool {
 
 /// Strict `Profile` validity check before rotating previous `profile.json` into `profile.json.bak`.
 pub fn is_valid_profile_bytes(raw: &[u8]) -> bool {
-    let Ok(profile) = crate::parse_json_utf8::<Profile>(raw) else {
+    let Ok(profile) = crate::config::profile_parse::parse_profile_from_bytes(raw) else {
         return false;
     };
     Profile::validate_locale_pref(&profile.locale).is_ok()
@@ -316,31 +316,65 @@ fn random_hex_suffix() -> String {
     out
 }
 
+fn recovery_meta(
+    recovered_from_backup: bool,
+    primary_error: Option<String>,
+    sanitized_fields: usize,
+) -> LoadRecoveryMeta {
+    LoadRecoveryMeta {
+        recovered_from_backup,
+        primary_error,
+        sanitized_fields,
+    }
+}
+
+/// Shared RSI #09 `.bak` disaster-recovery loader for optional state files that default when absent.
+#[inline(never)]
+pub fn load_file_with_bak_recovery<T>(
+    path: &Path,
+    missing_primary_msg: &str,
+    default_val: fn() -> T,
+    parse_file: fn(&Path) -> Result<(T, usize), ConfigError>,
+) -> Result<(T, LoadRecoveryMeta), ConfigError> {
+    let bak = backup_path_for(path);
+    if !path_exists_nofollow(path) {
+        if path_exists_nofollow(&bak) {
+            let (val, s) = parse_file(&bak)?;
+            return Ok((
+                val,
+                recovery_meta(true, Some(missing_primary_msg.to_string()), s),
+            ));
+        }
+        return Ok((default_val(), LoadRecoveryMeta::default()));
+    }
+    match parse_file(path) {
+        Ok((val, s)) => Ok((val, recovery_meta(false, None, s))),
+        Err(primary_err) => {
+            if !is_permission_refusal(&primary_err)
+                && path_exists_nofollow(&bak)
+                && let Ok((val, s)) = parse_file(&bak)
+            {
+                return Ok((val, recovery_meta(true, Some(primary_err.to_string()), s)));
+            }
+            Err(primary_err)
+        }
+    }
+}
+
 /// Load a persisted `Profile` from `path` with RSI #09 secondary host/control sanitization
 /// and automatic `.bak` dual-generation disaster recovery if the primary file is corrupted.
 pub fn load_profile_with_recovery(path: &Path) -> Result<(Profile, LoadRecoveryMeta), ConfigError> {
     match parse_and_sanitize_profile_file(path) {
-        Ok((profile, sanitized_fields)) => Ok((
-            profile,
-            LoadRecoveryMeta {
-                recovered_from_backup: false,
-                primary_error: None,
-                sanitized_fields,
-            },
-        )),
+        Ok((profile, s)) => Ok((profile, recovery_meta(false, None, s))),
         Err(primary_err) => {
             let bak = backup_path_for(path);
             if !is_permission_refusal(&primary_err)
                 && path_exists_nofollow(&bak)
-                && let Ok((profile, sanitized_fields)) = parse_and_sanitize_profile_file(&bak)
+                && let Ok((profile, s)) = parse_and_sanitize_profile_file(&bak)
             {
                 return Ok((
                     profile,
-                    LoadRecoveryMeta {
-                        recovered_from_backup: true,
-                        primary_error: Some(primary_err.to_string()),
-                        sanitized_fields,
-                    },
+                    recovery_meta(true, Some(primary_err.to_string()), s),
                 ));
             }
             Err(primary_err)
@@ -350,7 +384,7 @@ pub fn load_profile_with_recovery(path: &Path) -> Result<(Profile, LoadRecoveryM
 
 fn parse_and_sanitize_profile_file(path: &Path) -> Result<(Profile, usize), ConfigError> {
     let raw = read_regular_file_nofollow(path)?;
-    let mut profile: Profile = crate::parse_json_utf8(&raw)?;
+    let mut profile = crate::config::profile_parse::parse_profile_from_bytes(&raw)?;
     profile.locale = Profile::validate_locale_pref(&profile.locale)?;
     let sanitized = sanitize_profile(&mut profile);
     Ok((profile, sanitized))

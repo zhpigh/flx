@@ -58,7 +58,6 @@ impl Hy2StreamOpenError {
 /// Serializes initial QUIC pool population via `dial_lock` (P1-1) so concurrent callers never
 /// race and kill each other's live multiplexed connections, and distinguishes remote target
 /// rejection (`status != 0x00`) from QUIC transport breakage so healthy shared tunnels survive.
-#[derive(Debug)]
 pub struct Hysteria2Outbound {
     name: String,
     server: TargetAddr,
