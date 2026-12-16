@@ -18,6 +18,7 @@ pub mod enterprise_desc;
 pub mod enterprise_vpn;
 pub mod ewma;
 pub mod geo;
+pub mod hybrid_pq;
 pub mod hysteria2;
 pub mod hysteria2_server;
 mod hysteria2_udp;
@@ -69,6 +70,13 @@ pub use ewma::{
     EwmaConfig, EwmaFailoverGroup, EwmaGroupSnapshot, NodeQuality, probe_tcp_and_record,
 };
 pub use geo::{CompactGeoBuilder, CompactGeoDb};
+pub use hybrid_pq::{
+    HYBRID_PQ_TRANSCRIPT_DOMAIN, HYBRID_PQ_VERSION, HybridClientFinish, HybridClientHello,
+    HybridClientState, HybridPqError, HybridPqHandshake, HybridPqPolicy, HybridServerHello,
+    HybridServerPending, HybridSessionKeys, MLKEM768_CT_LEN, MLKEM768_DK_LEN, MLKEM768_EK_LEN,
+    MLKEM768_SS_LEN, MlKem768Ciphertext, MlKem768DecapKey, MlKem768EncapKey, MlKem768Provider,
+    MlKem768SharedSecret, PureRustMlKem768, sha3_256,
+};
 pub use hysteria2::{
     BrutalConfig, Hysteria2Outbound, Hysteria2Server, Hysteria2ServerStats, Hysteria2UdpPacket,
     UdpFragmentReassembler,
@@ -217,6 +225,10 @@ pub fn protocol_capabilities() -> ProtocolCapabilities {
             "bucket_packet_shaping".into(),
             "onion_blind_routing_3hop".into(),
             "gf256_fec_multipath".into(),
+            "mlkem768_x25519_hybrid_handshake".into(),
+            "multipath_zero_drop_failover".into(),
+            "ori_crdt_e2ee_sync".into(),
+            "four_lane_qos_wfq".into(),
         ],
     }
 }
