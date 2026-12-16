@@ -11,6 +11,7 @@
 //! - Anti-Head-of-Line-Blocking Multi-QoS isolated scheduler (`mgo` + `sen` + `ori` + `emo`)
 //! - Mobile zero-extra-permission loopback/UDS companion mode
 
+pub mod circle;
 pub mod derp_client;
 pub mod derp_relay;
 pub mod derp_state;
@@ -59,6 +60,15 @@ pub mod subnet_router;
 pub mod transfer;
 pub mod zero_config;
 
+pub use circle::{
+    BridgeRule, CircleError, CircleManager, CirclePeer, CircleRootKey, CircleView,
+    CrossCircleDenyReason, CrossCircleVerdict, IsolationPolicy, MAX_BRIDGE_RULES,
+    MAX_CIRCLE_DISPLAY_NAME_LEN, MAX_CIRCLE_SLUG_LEN, MAX_CIRCLE_SUBNET_SLOT, MAX_CIRCLES,
+    MAX_PEERS_PER_CIRCLE, MIN_CIRCLE_SUBNET_SLOT, PERSONAL_CIRCLE_DISPLAY_NAME, PERSONAL_CIRCLE_ID,
+    PERSONAL_CIRCLE_SLOT, VpnSharePolicy, VpnShareVerdict, allocate_circle_subnet_slot,
+    build_circle_peer_fqdn, circle_dns_suffix, circle_gateway_ip, circle_subnet_cidr,
+    derive_circle_peer_ip, validate_circle_slug,
+};
 pub use derp_client::DerpRelayClient;
 pub use derp_relay::MeshRelayServer;
 pub use derp_state::{

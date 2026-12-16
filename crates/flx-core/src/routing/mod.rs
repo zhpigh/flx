@@ -11,7 +11,11 @@ pub mod engine;
 pub mod geo_update;
 pub mod geosite;
 mod geosite_io;
+pub mod multi_exit_planner;
+mod multi_exit_types;
 pub mod node_policy;
+pub mod outbound_group;
+mod outbound_group_types;
 pub mod process;
 pub mod proxy_group;
 pub mod region;
@@ -66,9 +70,20 @@ pub use geosite::{
     GeoPackSnapshot, GeoPackSource, GeoPackStatusView, GeoPackStore, MAX_GEO_PACK_BYTES,
     MAX_GEO_PACK_ENTRIES, MAX_GEO_TAGS, load_geo_pack_with_recovery, save_geo_pack_atomic,
 };
+pub use multi_exit_planner::{
+    ActiveExitGroupSummary, ActiveExitSummary, BorrowedCircleSummary, CircleIsolationContext,
+    CrossCircleDecision, MAX_MULTI_EXIT_BINDINGS, MultiExitBinding, MultiExitDecision,
+    MultiExitPlanner, MultiExitQuery, SourceSelector, TargetRef,
+};
 pub use node_policy::{
     MAX_NODE_POLICIES, MAX_NODE_POLICY_CONDITIONS, MAX_USER_RULES, MatchedLayer, NodePolicy,
     NodePolicyMode, NodePolicyView, UntrustedNodePolicyDto, validate_node_policy_name,
+};
+pub use outbound_group::{
+    EPHEMERAL_POOL_DISPLAY_NAME, EPHEMERAL_POOL_GROUP_ID, GroupSelectionOutcome,
+    MAX_GROUP_NAME_LEN, MAX_GROUP_NODES, MAX_NODE_ID_LEN, MAX_OUTBOUND_GROUPS, OutagePolicy,
+    OutboundGroup, OutboundGroupError, OutboundGroupKind, OutboundGroupSpec, OutboundGroupStore,
+    OutboundGroupStrategy,
 };
 pub use process::{
     InMemoryProcessResolver, MacOsProcessResolver, NoopProcessResolver, ProcessAncestor,
