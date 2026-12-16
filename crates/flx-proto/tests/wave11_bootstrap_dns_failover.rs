@@ -187,11 +187,13 @@ fn public_domain_and_ssrf_ip_filters_enforce_redlines() {
 
     assert!(is_safe_bootstrap_ip("209.240.29.145".parse().unwrap()));
     assert!(is_safe_bootstrap_ip(GOOD_TEST_IP));
-    assert!(is_safe_bootstrap_ip("2001:db8::42".parse().unwrap()));
+    assert!(is_safe_bootstrap_ip(
+        "2606:4700:4700::1111".parse().unwrap()
+    ));
     const BLOCKED_IPS: &str = "0.0.0.0 0.12.34.56 10.0.0.1 100.64.0.1 100.127.255.254 \
         127.0.0.1 127.42.0.1 169.254.169.254 172.16.0.1 172.31.255.254 192.168.1.1 \
         198.18.0.1 198.19.255.254 224.0.0.1 240.0.0.1 255.255.255.255 ::1 :: \
-        fc00::1 fd12:3456::1 fe80::1 fec0::1 feff::1 ff02::1 \
+        fc00::1 fd12:3456::1 fe80::1 fec0::1 feff::1 ff02::1 2001:db8::42 \
         ::ffff:0.0.0.0 ::ffff:10.0.0.1 ::ffff:100.64.0.1 ::ffff:127.0.0.1 \
         ::ffff:169.254.169.254 ::ffff:192.168.1.1 ::ffff:198.18.0.1 ::ffff:240.0.0.1";
     for raw in BLOCKED_IPS.split_whitespace() {
@@ -202,7 +204,7 @@ fn public_domain_and_ssrf_ip_filters_enforce_redlines() {
 
 #[tokio::test]
 async fn rfc1035_udp_dns_parses_cname_a_aaaa_rejects_ssrf_and_guards_loops() {
-    let v6_good = IpAddr::V6("2001:db8::7".parse::<Ipv6Addr>().unwrap());
+    let v6_good = IpAddr::V6("2606:4700:4700::1001".parse::<Ipv6Addr>().unwrap());
     let parse_list =
         |s: &str| -> Vec<IpAddr> { s.split_whitespace().map(|x| x.parse().unwrap()).collect() };
     let mut a_ips = parse_list(

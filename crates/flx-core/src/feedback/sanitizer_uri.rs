@@ -2,70 +2,22 @@
 
 use crate::feedback::schema::RedactionReport;
 
-pub(crate) const PROXY_SCHEME_NAMES: &[&str] = &[
-    "clash-verge",
-    "shadowrocket",
-    "hysteria2",
-    "wireguard",
-    "hysteria",
-    "clash",
-    "vmess",
-    "vless",
-    "trojan",
-    "socks5",
-    "socks",
-    "surge",
-    "tuic",
-    "hy2",
-    "ssr",
-    "sub",
-    "wss",
-    "ftp",
-    "ss",
-    "wg",
-    "ws",
-];
-
-const ALL_URI_SCHEME_NAMES: &[&str] = &[
-    "https",
-    "http",
-    "clash-verge",
-    "shadowrocket",
-    "hysteria2",
-    "wireguard",
-    "hysteria",
-    "clash",
-    "vmess",
-    "vless",
-    "trojan",
-    "socks5",
-    "socks",
-    "surge",
-    "tuic",
-    "hy2",
-    "ssr",
-    "sub",
-    "wss",
-    "ftp",
-    "ss",
-    "wg",
-    "ws",
-];
-
 pub(crate) fn redact_urls_and_proxy_uris(input: &str, report: &mut RedactionReport) -> String {
     let mut out = String::with_capacity(input.len());
     let mut i = 0usize;
     while i < input.len() {
         let slice = &input[i..];
-        let prev_is_ident = i > 0
+        let prev_is_scheme_char = i > 0
             && input[..i]
                 .chars()
                 .next_back()
-                .is_some_and(|c| c.is_ascii_alphanumeric() || c == '_');
-        if !prev_is_ident && let Some((scheme_name, sep_end)) = match_uri_scheme(slice) {
+                .is_some_and(|c| c.is_ascii_alphanumeric() || matches!(c, '+' | '-' | '.'));
+        if !prev_is_scheme_char && let Some((scheme_name, sep_end)) = match_uri_scheme(slice) {
             let end = scan_uri_end(slice, sep_end);
             let decoded_chunk = percent_decode_bounded(&slice[..end], 2).to_ascii_lowercase();
-            let tag = if PROXY_SCHEME_NAMES.contains(&scheme_name) {
+            let is_http = scheme_name.eq_ignore_ascii_case("http")
+                || scheme_name.eq_ignore_ascii_case("https");
+            let tag = if !is_http {
                 "[REDACTED_PROXY_URI]"
             } else if decoded_chunk.contains("token=")
                 || decoded_chunk.contains("secret=")
@@ -90,20 +42,27 @@ pub(crate) fn redact_urls_and_proxy_uris(input: &str, report: &mut RedactionRepo
     out
 }
 
-fn match_uri_scheme(slice: &str) -> Option<(&'static str, usize)> {
+/// Match any RFC-3986 `<scheme>://` prefix (including single/double percent-encoded `://`),
+/// covering `http`, `https`, `flx`, `anytls`, `socks5h`, `ssh`, `tls`, and all proxy URIs.
+fn match_uri_scheme(slice: &str) -> Option<(&str, usize)> {
     let bytes = slice.as_bytes();
-    for &scheme in ALL_URI_SCHEME_NAMES {
-        let slen = scheme.len();
-        if bytes.len() <= slen || !bytes[..slen].eq_ignore_ascii_case(scheme.as_bytes()) {
-            continue;
-        }
-        let mut pos = slen;
-        pos += match_encoded_token(&bytes[pos..], b":", b"%3a", b"%253a")?;
-        pos += match_encoded_token(&bytes[pos..], b"/", b"%2f", b"%252f")?;
-        pos += match_encoded_token(&bytes[pos..], b"/", b"%2f", b"%252f")?;
-        return Some((scheme, pos));
+    if bytes.is_empty() || !bytes[0].is_ascii_alphabetic() {
+        return None;
     }
-    None
+    let mut slen = 1usize;
+    while slen < bytes.len() && slen < 32 {
+        let b = bytes[slen];
+        if b.is_ascii_alphanumeric() || matches!(b, b'+' | b'-' | b'.') {
+            slen += 1;
+        } else {
+            break;
+        }
+    }
+    let mut pos = slen;
+    pos += match_encoded_token(&bytes[pos..], b":", b"%3a", b"%253a")?;
+    pos += match_encoded_token(&bytes[pos..], b"/", b"%2f", b"%252f")?;
+    pos += match_encoded_token(&bytes[pos..], b"/", b"%2f", b"%252f")?;
+    Some((&slice[..slen], pos))
 }
 
 fn match_encoded_token(bytes: &[u8], plain: &[u8], enc1: &[u8], enc2: &[u8]) -> Option<usize> {

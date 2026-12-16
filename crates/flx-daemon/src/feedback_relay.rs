@@ -156,8 +156,11 @@ pub fn canonicalize_relay_endpoint(endpoint: &str) -> Result<(String, String), G
         (authority, "", false)
     };
     let host = if is_ipv6 {
-        if raw_host.ends_with('.') {
-            return Err(bad_url("IPv6 literal must not end with trailing dot"));
+        if raw_host.contains('%')
+            || raw_host.ends_with('.')
+            || raw_host.parse::<std::net::Ipv6Addr>().is_err()
+        {
+            return Err(bad_url("invalid IPv6 literal or forbidden zone identifier"));
         }
         raw_host.to_ascii_lowercase()
     } else {
@@ -251,8 +254,13 @@ async fn post_loopback_http(
     .await
     .map_err(|_| GuardrailError::sub_fetch_timeout(host, "relay connect timed out"))?
     .map_err(|e| fetch_err(host, &format!("connect failed: {e}")))?;
+    let host_header = if host.contains(':') {
+        format!("[{host}]")
+    } else {
+        host.to_string()
+    };
     let req = format!(
-        "POST {path_and_query} HTTP/1.1\r\nHost: {host}:{port}\r\nUser-Agent: flx-feedback/1\r\n\
+        "POST {path_and_query} HTTP/1.1\r\nHost: {host_header}:{port}\r\nUser-Agent: flx-feedback/1\r\n\
          Content-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
         body.len()
     );

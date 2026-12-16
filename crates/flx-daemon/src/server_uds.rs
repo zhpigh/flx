@@ -20,8 +20,17 @@ pub const DEFAULT_UDS_WRITE_TIMEOUT: Duration = Duration::from_secs(10);
 pub const DEFAULT_MAX_UDS_FRAME_BYTES: usize = 2 * 1024 * 1024;
 /// Default maximum concurrent UDS connections accepted simultaneously.
 pub const DEFAULT_MAX_UDS_CONNECTIONS: usize = 64;
+/// Hard `sockaddr_un.sun_path` limit excluding NUL byte on macOS/BSD.
+const MAX_SUN_PATH_BYTES: usize = 103;
 
 static UDS_TMP_SEQ: AtomicU64 = AtomicU64::new(1);
+
+pub(crate) use crate::server_uds_paths::{
+    PathInodeId, path_inode_id, remove_path_if_matching_inode,
+};
+pub use crate::server_uds_paths::{
+    default_runtime_dir, default_runtime_dir_from, default_socket_path, default_token_file,
+};
 
 /// Runtime resource & anti-Slowloris limits enforced by the UDS control-plane listener.
 #[derive(Debug, Clone, Copy)]
@@ -53,9 +62,11 @@ pub(crate) enum FrameReadOutcome {
 }
 
 /// Verify UDS parent directory safety (non-symlink, no group/world-write, no setuid/setgid/sticky),
-/// then bind at sibling temp path `.flx.sock.tmp.<pid>.<seq>`, chmod `0600`, `lstat`-verify,
-/// and atomically `rename` to `socket_path` (eliminates `bind -> chmod` race window).
-pub(crate) fn bind_uds_listener_hardened(socket_path: &Path) -> std::io::Result<UnixListener> {
+/// then bind at a collision-free sibling temp path, chmod `0600`, `lstat`-verify, and atomically
+/// `rename` to `socket_path`, returning the listener and its published `(dev, ino)` identity.
+pub(crate) fn bind_uds_listener_hardened(
+    socket_path: &Path,
+) -> std::io::Result<(UnixListener, Option<PathInodeId>)> {
     let parent = socket_path
         .parent()
         .filter(|p| !p.as_os_str().is_empty())
@@ -83,44 +94,67 @@ pub(crate) fn bind_uds_listener_hardened(socket_path: &Path) -> std::io::Result<
         }
     }
 
-    let seq = UDS_TMP_SEQ.fetch_add(1, Ordering::Relaxed);
-    let long_tmp: PathBuf = parent.join(format!(".flx.sock.tmp.{}.{seq}", std::process::id()));
-    // macOS sockaddr_un.sun_path is 104 bytes (103 + NUL); fall back to a compact sibling
-    // temp name in the same parent dir when parent is deep so atomic rename still works.
-    let tmp_path = if long_tmp.as_os_str().len() <= 100 {
-        long_tmp
-    } else {
-        parent.join(format!(".f{seq:x}"))
-    };
-    if let Ok(stale) = fs::symlink_metadata(&tmp_path) {
-        if stale.file_type().is_symlink() || stale.file_type().is_dir() {
+    let pid = std::process::id();
+    let mut last_err = None;
+    for attempt in 0..16u8 {
+        let seq = UDS_TMP_SEQ.fetch_add(1, Ordering::Relaxed);
+        let mut rnd = [0u8; 2];
+        let _ = getrandom::fill(&mut rnd);
+        let rand16 = u16::from_le_bytes(rnd);
+        let long_tmp: PathBuf = parent.join(format!(".flx.sock.tmp.{pid}.{seq}.{rand16:04x}"));
+        // macOS sockaddr_un.sun_path is 104 bytes (103 + NUL); compact sibling keeps PID+CSPRNG entropy.
+        let tmp_path = if long_tmp.as_os_str().len() <= 100 {
+            long_tmp
+        } else {
+            let pid16 = (pid as u16) ^ rand16;
+            let tag = ((seq as u8).wrapping_add(attempt)) ^ rnd[0];
+            parent.join(format!(".f{pid16:04x}{tag:02x}"))
+        };
+        if tmp_path.as_os_str().len() > MAX_SUN_PATH_BYTES {
             return Err(Error::new(
-                ErrorKind::PermissionDenied,
-                format!("refusing unsafe temporary UDS path: {}", tmp_path.display()),
+                ErrorKind::InvalidInput,
+                format!(
+                    "UDS temporary socket path exceeds sun_path limit: {}",
+                    tmp_path.display()
+                ),
             ));
         }
-        let _ = fs::remove_file(&tmp_path);
+        match UnixListener::bind(&tmp_path) {
+            Ok(listener) => match harden_and_publish_socket(&tmp_path, socket_path) {
+                Ok(sock_id) => return Ok((listener, sock_id)),
+                Err(err) => {
+                    drop(listener);
+                    let _ = fs::remove_file(&tmp_path);
+                    return Err(err);
+                }
+            },
+            Err(err) if err.kind() == ErrorKind::AddrInUse => {
+                last_err = Some(err);
+                continue;
+            }
+            Err(err) => return Err(err),
+        }
     }
-
-    let listener = UnixListener::bind(&tmp_path)?;
-    if let Err(err) = harden_and_publish_socket(&tmp_path, socket_path) {
-        drop(listener);
-        let _ = fs::remove_file(&tmp_path);
-        return Err(err);
-    }
-    Ok(listener)
+    Err(last_err.unwrap_or_else(|| {
+        Error::new(
+            ErrorKind::AddrInUse,
+            "exhausted temporary UDS socket names during bind",
+        )
+    }))
 }
 
 pub(crate) fn verify_or_create_uds_parent(parent: &Path) -> std::io::Result<()> {
     match fs::symlink_metadata(parent) {
         Ok(_) => {}
         Err(e) if e.kind() == ErrorKind::NotFound => {
-            fs::create_dir_all(parent)?;
+            let mut builder = fs::DirBuilder::new();
+            builder.recursive(true);
             #[cfg(unix)]
             {
-                use std::os::unix::fs::PermissionsExt;
-                fs::set_permissions(parent, fs::Permissions::from_mode(0o700))?;
+                use std::os::unix::fs::DirBuilderExt;
+                builder.mode(0o700);
             }
+            builder.create(parent)?;
         }
         Err(e) => return Err(e),
     }
@@ -169,10 +203,13 @@ pub(crate) fn verify_or_create_uds_parent(parent: &Path) -> std::io::Result<()> 
     Ok(())
 }
 
-fn harden_and_publish_socket(tmp_path: &Path, socket_path: &Path) -> std::io::Result<()> {
+fn harden_and_publish_socket(
+    tmp_path: &Path,
+    socket_path: &Path,
+) -> std::io::Result<Option<PathInodeId>> {
     #[cfg(unix)]
-    {
-        use std::os::unix::fs::{FileTypeExt, PermissionsExt};
+    let sock_id = {
+        use std::os::unix::fs::{FileTypeExt, MetadataExt, PermissionsExt};
         fs::set_permissions(tmp_path, fs::Permissions::from_mode(0o600))?;
         let meta = fs::symlink_metadata(tmp_path)?;
         if meta.file_type().is_symlink() {
@@ -194,9 +231,12 @@ fn harden_and_publish_socket(tmp_path: &Path, socket_path: &Path) -> std::io::Re
                 format!("temporary UDS socket mode is {:04o}; expected 0600", mode),
             ));
         }
-    }
+        Some((meta.dev(), meta.ino()))
+    };
+    #[cfg(not(unix))]
+    let sock_id = None;
     fs::rename(tmp_path, socket_path)?;
-    Ok(())
+    Ok(sock_id)
 }
 
 /// Returns `true` for transient `accept()` errors (such as EMFILE/ENFILE/ECONNABORTED/EINTR)
@@ -212,8 +252,20 @@ pub(crate) fn is_transient_accept_error(err: &Error) -> bool {
     ) {
         return true;
     }
-    // Unix EMFILE (24), ENFILE (23), ENOBUFS (55 macOS / 105 Linux), ENOMEM (12)
-    matches!(err.raw_os_error(), Some(12 | 23 | 24 | 55 | 105))
+    #[cfg(target_os = "macos")]
+    {
+        // macOS: ENOMEM(12), ENFILE(23), EMFILE(24), ENOBUFS(55)
+        matches!(err.raw_os_error(), Some(12 | 23 | 24 | 55))
+    }
+    #[cfg(target_os = "linux")]
+    {
+        // Linux: ENOMEM(12), ENFILE(23), EMFILE(24), ENOBUFS(105)
+        matches!(err.raw_os_error(), Some(12 | 23 | 24 | 105))
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "linux")))]
+    {
+        matches!(err.raw_os_error(), Some(12 | 23 | 24))
+    }
 }
 
 /// Read one `\n`-delimited frame enforcing both total-frame read timeout (anti-Slowloris)

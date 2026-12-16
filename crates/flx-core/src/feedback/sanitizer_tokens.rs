@@ -123,6 +123,26 @@ const SAFE_FILE_EXTS: &[&str] = &[
     "pdf", "so", "dylib", "dll",
 ];
 
+pub(crate) fn is_strict_redacted_placeholder(s: &str) -> bool {
+    let Some(inner) = s
+        .strip_prefix("[REDACTED_")
+        .and_then(|r| r.strip_suffix(']'))
+    else {
+        return false;
+    };
+    !inner.is_empty()
+        && inner.bytes().any(|b| b.is_ascii_uppercase())
+        && inner
+            .bytes()
+            .all(|b| b.is_ascii_uppercase() || b.is_ascii_digit() || b == b'_')
+}
+
+pub(crate) fn has_secret_token_prefix(tok: &str) -> bool {
+    SECRET_TOKEN_PREFIXES
+        .iter()
+        .any(|p| tok.starts_with(p) && tok.len() >= p.len() + 6)
+}
+
 pub(crate) fn redact_tokens_ips_and_hosts(input: &str, report: &mut RedactionReport) -> String {
     let mut out = String::with_capacity(input.len());
     let mut start = 0usize;
@@ -132,7 +152,7 @@ pub(crate) fn redact_tokens_ips_and_hosts(input: &str, report: &mut RedactionRep
             || !ch.is_ascii()
             || matches!(
                 ch,
-                '"' | '\'' | ',' | ';' | '(' | ')' | '{' | '}' | '<' | '>'
+                '"' | '\'' | ',' | ';' | '&' | '(' | ')' | '{' | '}' | '<' | '>'
             );
         if is_sep {
             if in_token {
@@ -152,15 +172,32 @@ pub(crate) fn redact_tokens_ips_and_hosts(input: &str, report: &mut RedactionRep
 }
 
 fn transform_token(tok: &str, report: &mut RedactionReport) -> String {
-    if tok.starts_with("[REDACTED") {
+    let mut out = String::with_capacity(tok.len());
+    let mut rest = tok;
+    loop {
+        let trimmed_dot = rest.trim_end_matches('.');
+        if is_strict_redacted_placeholder(trimmed_dot) || is_wg_base64_key(trimmed_dot) {
+            out.push_str(&transform_atomic_token(rest, report));
+            break;
+        }
+        if let Some((lhs, rhs)) = rest.split_once('=') {
+            out.push_str(&transform_atomic_token(lhs, report));
+            out.push('=');
+            rest = rhs;
+        } else {
+            out.push_str(&transform_atomic_token(rest, report));
+            break;
+        }
+    }
+    out
+}
+
+fn transform_atomic_token(tok: &str, report: &mut RedactionReport) -> String {
+    let clean_secret = tok.trim_end_matches('.');
+    if is_strict_redacted_placeholder(clean_secret) {
         return tok.to_string();
     }
-    let clean_secret = tok.trim_end_matches('.');
-    if SECRET_TOKEN_PREFIXES
-        .iter()
-        .any(|p| clean_secret.starts_with(p) && clean_secret.len() >= p.len() + 6)
-        || is_jwt_token(clean_secret)
-    {
+    if has_secret_token_prefix(clean_secret) || is_jwt_token(clean_secret) {
         report.secrets_and_keys_stripped += 1;
         return "[REDACTED_TOKEN]".to_string();
     }
@@ -328,7 +365,7 @@ pub(crate) fn is_jwt_token(tok: &str) -> bool {
     )
 }
 
-fn is_uuid_token(tok: &str) -> bool {
+pub(crate) fn is_uuid_token(tok: &str) -> bool {
     let b = tok.as_bytes();
     b.len() == 36
         && b[8] == b'-'

@@ -34,33 +34,12 @@ pub fn is_public_domain(host: &str) -> bool {
 /// CGNAT `100.64/10`, link-local (`169.254/16`, `fe80::/10`), Fake-IP `198.18/15`, reserved `240/4`,
 /// broadcast, multicast, IPv6 ULA `fc00::/7`, site-local `fec0::/10`, and IPv4-mapped equivalents.
 pub fn is_safe_bootstrap_ip(ip: IpAddr) -> bool {
-    let effective = match ip {
-        IpAddr::V6(v6) => {
-            if v6.is_loopback()
-                || v6.is_unspecified()
-                || flx_core::host::is_nat64_v6(v6)
-                || flx_core::host::is_ipv4_compat_v6(v6)
-            {
-                return false;
-            }
-            if let Some(v4) = v6.to_ipv4_mapped() {
-                IpAddr::V4(v4)
-            } else {
-                IpAddr::V6(v6)
-            }
-        }
-        IpAddr::V4(v4) => IpAddr::V4(v4),
-    };
-
-    match effective {
+    match ip {
         IpAddr::V4(v4) => is_safe_ipv4(v4),
-        IpAddr::V6(v6) => {
-            let seg0 = v6.segments()[0];
-            let is_ula = (seg0 & 0xfe00) == 0xfc00;
-            let is_link_local = (seg0 & 0xffc0) == 0xfe80;
-            let is_site_local = (seg0 & 0xffc0) == 0xfec0;
-            !(v6.is_multicast() || is_ula || is_link_local || is_site_local)
-        }
+        IpAddr::V6(v6) => match v6.to_ipv4_mapped() {
+            Some(v4) => is_safe_ipv4(v4),
+            None => !flx_core::host::is_non_global_ipv6(v6),
+        },
     }
 }
 

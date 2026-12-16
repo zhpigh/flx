@@ -357,7 +357,28 @@ impl<'a> JsonObj<'a> {
             Some(Value::Array(arr)) => parse_str_vec(key, arr).map(Some),
             Some(_) => Err(GuardrailError::invalid_argument(
                 key,
-                &format!("field `{key}` must be a string array"),
+                "expected string array",
+            )),
+        }
+    }
+
+    #[inline(never)]
+    pub fn opt_array(&self, key: &str) -> Result<Option<&'a [Value]>, GuardrailError> {
+        match self.get(key) {
+            None | Some(Value::Null) => Ok(None),
+            Some(Value::Array(arr)) => Ok(Some(arr.as_slice())),
+            Some(_) => Err(GuardrailError::invalid_argument(key, "expected JSON array")),
+        }
+    }
+
+    #[inline(never)]
+    pub fn opt_object(&self, key: &str) -> Result<Option<&'a Map<String, Value>>, GuardrailError> {
+        match self.get(key) {
+            None | Some(Value::Null) => Ok(None),
+            Some(Value::Object(map)) => Ok(Some(map)),
+            Some(_) => Err(GuardrailError::invalid_argument(
+                key,
+                "expected JSON object",
             )),
         }
     }

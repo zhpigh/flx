@@ -1,4 +1,3 @@
-use std::fs;
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -16,8 +15,8 @@ use crate::protocol::CapabilityToken;
 use crate::runtime::DaemonRuntime;
 use crate::server_conn::handle_connection;
 use crate::server_uds::{
-    UdsServerLimits, bind_uds_listener_hardened, is_transient_accept_error,
-    verify_or_create_uds_parent,
+    UdsServerLimits, bind_uds_listener_hardened, default_runtime_dir, is_transient_accept_error,
+    path_inode_id, remove_path_if_matching_inode, verify_or_create_uds_parent,
 };
 use crate::wave18_state::init_wave18_persistence;
 
@@ -43,9 +42,10 @@ pub struct DaemonConfig {
 
 impl Default for DaemonConfig {
     fn default() -> Self {
+        let runtime_dir = default_runtime_dir();
         Self {
-            socket_path: PathBuf::from("/tmp/flx.sock"),
-            token_file: PathBuf::from("/tmp/flx.token"),
+            socket_path: runtime_dir.join("flx.sock"),
+            token_file: runtime_dir.join("flx.token"),
             profile_path: None,
             confirm_window: Duration::from_secs(10),
             token_ttl: Duration::from_secs(24 * 3600),
@@ -94,10 +94,13 @@ pub async fn start_daemon_with_limits(
         .filter(|p| !p.as_os_str().is_empty())
         .unwrap_or_else(|| Path::new("."));
     verify_or_create_uds_parent(sock_parent)?;
-    if let Some(parent) = config.token_file.parent()
-        && !parent.as_os_str().is_empty()
-    {
-        fs::create_dir_all(parent)?;
+    let tok_parent = config
+        .token_file
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or_else(|| Path::new("."));
+    if tok_parent != sock_parent {
+        verify_or_create_uds_parent(tok_parent)?;
     }
 
     let (profile, profile_meta) = match &config.profile_path {
@@ -204,12 +207,13 @@ pub async fn start_daemon_with_limits(
 
     let token = CapabilityToken::generate(config.token_ttl)?;
     write_restricted_file(&config.token_file, token.as_str())?;
+    let token_inode_id = path_inode_id(&config.token_file);
 
-    let listener = match bind_uds_listener_hardened(&config.socket_path) {
-        Ok(l) => l,
+    let (listener, sock_inode_id) = match bind_uds_listener_hardened(&config.socket_path) {
+        Ok(bound) => bound,
         Err(err) => {
             runtime.shutdown_mixed().await;
-            let _ = fs::remove_file(&config.token_file);
+            remove_path_if_matching_inode(&config.token_file, token_inode_id);
             return Err(DaemonError::Io(err));
         }
     };
@@ -287,8 +291,8 @@ pub async fn start_daemon_with_limits(
         rt_clone.shutdown_mixed().await;
         rt_clone.transfer.shutdown().await;
         let _ = rt_clone.cp.shutdown_isolated_proxies().await;
-        let _ = fs::remove_file(&sock_cleanup);
-        let _ = fs::remove_file(&token_cleanup);
+        remove_path_if_matching_inode(&sock_cleanup, sock_inode_id);
+        remove_path_if_matching_inode(&token_cleanup, token_inode_id);
     });
 
     Ok(DaemonHandle {

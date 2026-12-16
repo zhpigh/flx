@@ -75,7 +75,7 @@ fn parse_sovereign_dto(raw: &[u8]) -> Result<UntrustedSovereignFile, ConfigError
     let me = |e: flx_core::GuardrailError| ConfigError::ParseError(e.to_string());
     let obj = flx_core::JsonObj::from_value(&val, false).map_err(me)?;
     let mut pending = Vec::new();
-    if let Some(arr) = obj.get("pending").and_then(Value::as_array) {
+    if let Some(arr) = obj.opt_array("pending").map_err(me)? {
         for item in arr {
             let o = flx_core::JsonObj::from_value(item, false).map_err(me)?;
             pending.push(UntrustedPendingRec {
@@ -90,7 +90,7 @@ fn parse_sovereign_dto(raw: &[u8]) -> Result<UntrustedSovereignFile, ConfigError
         }
     }
     let mut trusted = Vec::new();
-    if let Some(arr) = obj.get("trusted").and_then(Value::as_array) {
+    if let Some(arr) = obj.opt_array("trusted").map_err(me)? {
         for item in arr {
             let o = flx_core::JsonObj::from_value(item, false).map_err(me)?;
             let ip_s = o.req_str("virtual_ip").map_err(me)?;

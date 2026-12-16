@@ -17,6 +17,8 @@ use crate::server_uds::{
     FrameReadOutcome, UdsServerLimits, read_bounded_line, write_bounded_frame,
 };
 
+const MAX_UNAUTH_BLANK_LINES: u8 = 4;
+
 pub(crate) async fn handle_connection(
     stream: UnixStream,
     rt: DaemonRuntime,
@@ -27,6 +29,8 @@ pub(crate) async fn handle_connection(
 ) -> std::io::Result<()> {
     let (reader, mut writer) = stream.into_split();
     let mut reader = BufReader::new(reader);
+    let mut authenticated = false;
+    let mut consecutive_blank_lines: u8 = 0;
 
     loop {
         let raw_line = match read_bounded_line(
@@ -61,12 +65,21 @@ pub(crate) async fn handle_connection(
             }
         };
         if raw_line.iter().all(u8::is_ascii_whitespace) {
+            consecutive_blank_lines = consecutive_blank_lines.saturating_add(1);
+            if consecutive_blank_lines > MAX_UNAUTH_BLANK_LINES {
+                break;
+            }
             continue;
         }
+        consecutive_blank_lines = 0;
+        let mut close_after_write = false;
         let response = match parse_rpc_request_bytes(&raw_line) {
             Ok(req) => {
                 let id = req.id.clone();
                 if !token.verify(req.token.as_deref()) {
+                    if !authenticated {
+                        close_after_write = true;
+                    }
                     let catalog = rt.cp.catalog().await;
                     let locale = req.locale.as_deref().unwrap_or("system");
                     let env = ResponseEnvelope::build(
@@ -87,11 +100,17 @@ pub(crate) async fn handle_connection(
                     );
                     RpcResponse::from_envelope(id, env)
                 } else {
+                    authenticated = true;
                     let env = dispatch_rpc_with_runtime(&rt, &req).await;
                     RpcResponse::from_envelope(id, env)
                 }
             }
-            Err(err) => build_parse_err_response(&rt, "jsonrpc", &err).await,
+            Err(err) => {
+                if !authenticated {
+                    close_after_write = true;
+                }
+                build_parse_err_response(&rt, "jsonrpc", &err).await
+            }
         };
 
         let mut encoded = serde_json::to_string(&response)?;
@@ -103,6 +122,7 @@ pub(crate) async fn handle_connection(
             &mut shutdown_rx,
         )
         .await?
+            || close_after_write
         {
             break;
         }

@@ -20,13 +20,13 @@
 
 1. **Socket Discovery Order**:
    - `FLX_SOCKET` environment variable (explicit override)
-   - macOS embedded app runtime path (when spawned by `Flx.app`): `<app-runtime-dir>/flx.sock` (kept `< 96` UTF-8 bytes)
-   - Canonical default: `/tmp/flx.sock` (mode `0600`)
+   - macOS embedded app runtime path (when spawned by `Flx.app`): `<app-runtime-dir>/flx.sock` (e.g. `~/Library/Application Support/flx/flx.sock`, kept `< 96` UTF-8 bytes)
+   - Canonical per-user private `0700` default: `$XDG_RUNTIME_DIR/flx/flx.sock`, falling back to `$HOME/.flx/run/flx.sock` (mode `0600`; `/tmp/flx.sock` is intentionally refused fail-closed due to shared sticky/world-writable parent directory)
 2. **Token Discovery & Permissions**:
    - `FLX_TOKEN` environment variable (trimmed non-empty string), or
    - `FLX_TOKEN_FILE` environment variable, or
-   - Canonical default: `/tmp/flx.token`
-   - **Hard security invariant**: token file MUST be a regular file (symlinks rejected) with Unix permissions `0600` (`mode & 0o077 == 0`); `read_capability_token_0600` fails closed on looser permissions.
+   - Canonical per-user private `0700` default: `$XDG_RUNTIME_DIR/flx/flx.token`, falling back to `$HOME/.flx/run/flx.token`
+   - **Hard security invariant**: token file MUST be a regular file opened with `O_NOFOLLOW | O_NONBLOCK` (`<= 4096` bytes, symlinks and FIFOs rejected) with Unix permissions `0600` (`mode & 0o7077 == 0`); `read_capability_token_0600` fails closed on looser or special permission bits.
 3. **Wire Framing (Line-Delimited JSON-RPC 2.0 over UDS)**:
    ```json
    {"jsonrpc":"2.0","id":1,"method":"status","params":{},"token":"<capability-token>","locale":"en-US"}
@@ -68,7 +68,7 @@ use flx_daemon::link_core::{
 };
 
 // 1. Runtime UDS discovery (preferred when flx daemon is running)
-let client = LinkCoreClient::from_token_file("/tmp/flx.sock", "/tmp/flx.token", None)?;
+let client = LinkCoreClient::from_env(None)?;
 let health = client.probe_health().await;
 if health.reachable {
     let circles = client.circle_list().await;
@@ -85,14 +85,14 @@ if health.reachable {
 ## 6. CLI & MCP Calling Contract
 
 ```bash
-# Machine-stable JSON envelope over live 0600 UDS daemon
-flxctl --json --socket /tmp/flx.sock --token-file /tmp/flx.token status
-flxctl --json --socket /tmp/flx.sock --token-file /tmp/flx.token mesh status
-flxctl --json --socket /tmp/flx.sock --token-file /tmp/flx.token liquid route github.com --qos control_tunnel
-flxctl --json --socket /tmp/flx.sock --token-file /tmp/flx.token feedback preview --kind bug --summary "route timeout"
+# Machine-stable JSON envelope over live 0600 UDS daemon (defaults to $XDG_RUNTIME_DIR/flx or ~/.flx/run)
+flxctl --json status
+flxctl --json mesh status
+flxctl --json liquid route github.com --qos control_tunnel
+flxctl --json feedback preview --kind bug --summary "route timeout"
 
 # Native stdio JSON-RPC 2.0 MCP server (21 tools, binds live UDS or embedded fallback)
-flxctl --socket /tmp/flx.sock --token-file /tmp/flx.token mcp
+flxctl mcp
 ```
 
 ---

@@ -88,7 +88,7 @@ pub(crate) fn parse_profile_from_bytes(raw: &[u8]) -> Result<Profile, ConfigErro
         let protocol = parse_protocol_exact(&proto_s)
             .ok_or_else(|| ConfigError::ParseError(format!("invalid protocol '{proto_s}'")))?;
         let mut transport_options = BTreeMap::new();
-        if let Some(m) = no.get("transport_options").and_then(Value::as_object) {
+        if let Some(m) = no.opt_object("transport_options").map_err(me)? {
             for (k, v) in m {
                 let Some(vs) = v.as_str() else {
                     return Err(ConfigError::ParseError(

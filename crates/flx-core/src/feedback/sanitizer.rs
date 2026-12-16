@@ -13,11 +13,12 @@ use crate::feedback::sanitizer_paths::{
     has_unredacted_user_path, redact_paths_and_user, replace_ascii_case_insensitive,
 };
 use crate::feedback::sanitizer_tokens::{
-    is_bare_non_loopback_hostname, is_jwt_token, is_non_loopback_host_port, is_non_loopback_ipv4,
-    is_non_loopback_ipv6, is_wg_base64_key, redact_tokens_ips_and_hosts,
+    has_secret_token_prefix, is_bare_non_loopback_hostname, is_jwt_token,
+    is_non_loopback_host_port, is_non_loopback_ipv4, is_non_loopback_ipv6,
+    is_strict_redacted_placeholder, is_uuid_token, is_wg_base64_key, redact_tokens_ips_and_hosts,
 };
 use crate::feedback::sanitizer_uri::{
-    PROXY_SCHEME_NAMES, percent_decode_bounded, redact_urls_and_proxy_uris, unescape_json_strings,
+    percent_decode_bounded, redact_urls_and_proxy_uris, unescape_json_strings,
 };
 use crate::feedback::schema::RedactionReport;
 
@@ -137,14 +138,8 @@ impl FeedbackSanitizer {
 
     fn verify_surface(&self, surface: &str) -> Result<(), String> {
         let lower = surface.to_ascii_lowercase();
-        for scheme in PROXY_SCHEME_NAMES {
-            let needle = format!("{scheme}://");
-            if lower.contains(&needle) {
-                return Err(format!("unredacted proxy URI scheme detected: {needle}"));
-            }
-        }
-        if lower.contains("http://") || lower.contains("https://") {
-            return Err("unredacted http/https URL detected in sanitized payload".to_string());
+        if lower.contains("://") {
+            return Err("unredacted URI scheme detected in sanitized payload".to_string());
         }
         if lower.contains("?token=") || lower.contains("&token=") {
             return Err("unredacted query token parameter detected".to_string());
@@ -175,30 +170,86 @@ impl FeedbackSanitizer {
             }
         }
         for raw_tok in surface.split(|c: char| {
-            c.is_whitespace() || !c.is_ascii() || matches!(c, '"' | '\'' | ',' | ';')
+            c.is_whitespace() || !c.is_ascii() || matches!(c, '"' | '\'' | ',' | ';' | '&')
         }) {
-            let tok = raw_tok.trim_matches(|c: char| {
-                matches!(
-                    c,
-                    '"' | '\'' | ',' | ';' | '(' | ')' | '[' | ']' | '{' | '}' | '<' | '>'
-                )
-            });
-            if tok.is_empty() || tok.starts_with("[REDACTED") {
-                continue;
-            }
-            let clean_secret = tok.trim_end_matches('.');
-            if is_non_loopback_ipv4(tok) || is_non_loopback_ipv6(tok) {
-                return Err("unredacted non-loopback IP or CIDR detected".to_string());
-            }
-            if is_non_loopback_host_port(tok) || is_bare_non_loopback_hostname(tok) {
-                return Err("unredacted non-loopback hostname detected".to_string());
-            }
-            if is_wg_base64_key(clean_secret) || is_jwt_token(clean_secret) {
-                return Err("unredacted key or JWT token detected".to_string());
-            }
+            verify_token_chain(raw_tok)?;
         }
         Ok(())
     }
+}
+
+fn verify_token_chain(raw_tok: &str) -> Result<(), String> {
+    let mut rest = raw_tok.trim_matches(|c: char| {
+        matches!(
+            c,
+            '"' | '\'' | ',' | ';' | '(' | ')' | '{' | '}' | '<' | '>'
+        )
+    });
+    loop {
+        if rest.is_empty() {
+            return Ok(());
+        }
+        let trimmed_dot = rest.trim_end_matches('.');
+        if is_strict_redacted_placeholder(trimmed_dot) {
+            return Ok(());
+        }
+        if is_wg_base64_key(trimmed_dot) {
+            return Err("unredacted key or JWT token detected".to_string());
+        }
+        if let Some((lhs, rhs)) = rest.split_once('=') {
+            verify_atomic_token(lhs)?;
+            rest = rhs;
+        } else {
+            return verify_atomic_token(rest);
+        }
+    }
+}
+
+fn verify_atomic_token(raw_seg: &str) -> Result<(), String> {
+    let seg = raw_seg.trim_matches(|c: char| {
+        matches!(
+            c,
+            '"' | '\'' | ',' | ';' | '(' | ')' | '{' | '}' | '<' | '>'
+        )
+    });
+    if seg.is_empty() || is_strict_redacted_placeholder(seg.trim_end_matches('.')) {
+        return Ok(());
+    }
+    // If someone glues a secret onto a closed placeholder like `[REDACTED_SECRET]evil.com`,
+    // strip the closed placeholder prefix and inspect the trailing remainder.
+    let seg = if seg.starts_with("[REDACTED_")
+        && let Some(close) = seg.find(']')
+        && is_strict_redacted_placeholder(&seg[..=close])
+    {
+        &seg[close + 1..]
+    } else {
+        seg
+    };
+    if seg.is_empty() {
+        return Ok(());
+    }
+    if is_non_loopback_ipv6(seg) {
+        return Err("unredacted non-loopback IP or CIDR detected".to_string());
+    }
+    let tok = seg.trim_matches(|c: char| matches!(c, '[' | ']'));
+    if tok.is_empty() {
+        return Ok(());
+    }
+    let clean_secret = tok.trim_end_matches('.');
+    if is_non_loopback_ipv4(tok) || is_non_loopback_ipv6(tok) {
+        return Err("unredacted non-loopback IP or CIDR detected".to_string());
+    }
+    if is_non_loopback_host_port(tok) || is_bare_non_loopback_hostname(tok) {
+        return Err("unredacted non-loopback hostname detected".to_string());
+    }
+    if has_secret_token_prefix(clean_secret)
+        || is_wg_base64_key(clean_secret)
+        || is_jwt_token(clean_secret)
+        || is_uuid_token(clean_secret)
+    {
+        return Err("unredacted key, UUID, or secret token detected".to_string());
+    }
+    Ok(())
 }
 
 fn strip_control_chars_bounded(s: &str, max_output_chars: usize) -> String {
@@ -209,13 +260,23 @@ fn strip_control_chars_bounded(s: &str, max_output_chars: usize) -> String {
         .collect()
 }
 
+fn find_ascii_case_insensitive(haystack: &str, needle: &str) -> Option<usize> {
+    let hb = haystack.as_bytes();
+    let nb = needle.as_bytes();
+    if nb.is_empty() || hb.len() < nb.len() {
+        return None;
+    }
+    hb.windows(nb.len())
+        .position(|w| w.eq_ignore_ascii_case(nb))
+}
+
 fn redact_pem_blocks(input: &str, report: &mut RedactionReport) -> String {
     let mut out = String::with_capacity(input.len());
     let mut rest = input;
-    while let Some(start) = rest.find("-----BEGIN ") {
+    while let Some(start) = find_ascii_case_insensitive(rest, "-----begin ") {
         out.push_str(&rest[..start]);
         let after_start = &rest[start..];
-        if let Some(end_marker) = after_start.find("-----END ") {
+        if let Some(end_marker) = find_ascii_case_insensitive(after_start, "-----end ") {
             let tail = &after_start[end_marker + 9..];
             let block_end = tail
                 .find("-----\n")

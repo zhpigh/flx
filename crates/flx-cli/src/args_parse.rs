@@ -117,10 +117,11 @@ struct Globals {
 
 impl Default for Globals {
     fn default() -> Self {
+        let runtime_dir = flx_daemon::default_runtime_dir();
         Self {
             json: false,
-            socket: "/tmp/flx.sock".to_string(),
-            token_file: "/tmp/flx.token".to_string(),
+            socket: runtime_dir.join("flx.sock").to_string_lossy().into_owned(),
+            token_file: runtime_dir.join("flx.token").to_string_lossy().into_owned(),
             token: None,
             locale: None,
         }

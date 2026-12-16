@@ -12,11 +12,21 @@ use tokio::net::UnixStream;
 use crate::protocol::RpcRequest;
 
 /// Lightweight async JSON-RPC 2.0 client over the local Unix Domain Socket.
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub struct DaemonClient {
     socket_path: std::path::PathBuf,
     token: String,
     locale: Option<String>,
+}
+
+impl std::fmt::Debug for DaemonClient {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("DaemonClient")
+            .field("socket_path", &self.socket_path)
+            .field("token", &"[REDACTED]")
+            .field("locale", &self.locale)
+            .finish()
+    }
 }
 
 impl DaemonClient {

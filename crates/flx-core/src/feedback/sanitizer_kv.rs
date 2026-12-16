@@ -1,5 +1,6 @@
 //! Key-value secret, node-host, and Authorization header redactors & verifiers for `FeedbackSanitizer`.
 
+use crate::feedback::sanitizer_tokens::is_strict_redacted_placeholder;
 use crate::feedback::schema::RedactionReport;
 
 pub(crate) const SENSITIVE_KV_KEYS: &[&str] = &[
@@ -68,7 +69,7 @@ pub(crate) fn redact_auth_headers(input: &str, report: &mut RedactionReport) -> 
         if !prev_is_ident && let Some(val_start) = match_auth_prefix(slice) {
             let end = scan_value_end(slice, val_start);
             let val = &slice[val_start..end];
-            if !val.is_empty() && !val.starts_with("[REDACTED") {
+            if !val.is_empty() && !is_strict_redacted_placeholder(val) {
                 out.push_str("[REDACTED_AUTH]");
                 report.secrets_and_keys_stripped += 1;
                 i += end;
@@ -91,7 +92,7 @@ pub(crate) fn has_unredacted_auth_header(input: &str) -> bool {
         {
             let end = scan_value_end(slice, val_start);
             let val = &slice[val_start..end];
-            if !val.is_empty() && !val.starts_with("[REDACTED") {
+            if !val.is_empty() && !is_strict_redacted_placeholder(val) {
                 return true;
             }
         }
@@ -117,7 +118,7 @@ pub(crate) fn redact_sensitive_kv(
         {
             let val_end = scan_kv_value_end(slice, sep_end);
             let val_raw = slice[sep_end..val_end].trim().trim_matches(['"', '\'']);
-            if !val_raw.is_empty() && !val_raw.starts_with("[REDACTED") {
+            if !val_raw.is_empty() && !is_strict_redacted_placeholder(val_raw) {
                 out.push_str(&slice[..klen]);
                 out.push('=');
                 out.push_str(tag);
@@ -147,7 +148,7 @@ pub(crate) fn has_unredacted_sensitive_kv(input: &str) -> bool {
             {
                 let val_end = scan_kv_value_end(slice, sep_end);
                 let val_raw = slice[sep_end..val_end].trim().trim_matches(['"', '\'']);
-                if !val_raw.is_empty() && !val_raw.starts_with("[REDACTED") {
+                if !val_raw.is_empty() && !is_strict_redacted_placeholder(val_raw) {
                     return true;
                 }
             }
@@ -229,8 +230,16 @@ fn scan_kv_value_end(slice: &str, start: usize) -> usize {
 
 fn scan_value_end(slice: &str, start: usize) -> usize {
     let mut end = start;
+    let mut bracket_depth = 0usize;
     for (off, ch) in slice[start..].char_indices() {
-        if ch.is_whitespace() || matches!(ch, ',' | ';' | '&' | '"' | '\'' | ')' | ']' | '}') {
+        if ch == '[' {
+            bracket_depth += 1;
+        } else if ch == ']' {
+            if bracket_depth == 0 {
+                break;
+            }
+            bracket_depth -= 1;
+        } else if ch.is_whitespace() || matches!(ch, ',' | ';' | '&' | '"' | '\'' | ')' | '}') {
             break;
         }
         end = start + off + ch.len_utf8();

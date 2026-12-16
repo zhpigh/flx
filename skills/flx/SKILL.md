@@ -29,26 +29,26 @@ Always pass `--json` for machine-readable output. Standard exit codes:
 flxctl status --offline --json
 flxctl protocols --offline --json
 
-# Start local daemon (0600 UDS + capability token)
-flxctl daemon --socket /tmp/flx.sock --token-file /tmp/flx.token
+# Start local daemon (0600 UDS + capability token; defaults to $XDG_RUNTIME_DIR/flx or ~/.flx/run)
+flxctl daemon
 
 # Query status & nodes against daemon
-flxctl --socket /tmp/flx.sock --token-file /tmp/flx.token status --json
-flxctl --socket /tmp/flx.sock --token-file /tmp/flx.token nodes --json
+flxctl status --json
+flxctl nodes --json
 
 # Import nodes (Share URI, Clash YAML, Sing-box JSON, Shadowrocket/Surge .conf, wg-quick .conf, Legacy VPN)
-flxctl --socket /tmp/flx.sock --token-file /tmp/flx.token import ./profile.conf --json
+flxctl import ./profile.conf --json
 
 # Diagnose a URL or run one-click self-healing escalation ladder
-flxctl --socket /tmp/flx.sock --token-file /tmp/flx.token diagnose https://example.com --json
-flxctl --socket /tmp/flx.sock --token-file /tmp/flx.token heal 127.0.0.1:443 --timeout-ms 1500 --json
+flxctl diagnose https://example.com --json
+flxctl heal 127.0.0.1:443 --timeout-ms 1500 --json
 
 # Inspect zero-config universal Mesh, Liquid Mesh cascading egress, or expose an authenticated local port
-flxctl --socket /tmp/flx.sock --token-file /tmp/flx.token mesh status --json
-flxctl --socket /tmp/flx.sock --token-file /tmp/flx.token mesh peers --json
-flxctl --socket /tmp/flx.sock --token-file /tmp/flx.token mesh expose 17322 --peer flx://peer/<hex> --label mgo-rpc --json
-flxctl --socket /tmp/flx.sock --token-file /tmp/flx.token liquid status --json
-flxctl --socket /tmp/flx.sock --token-file /tmp/flx.token liquid route github.com --qos ControlTunnel --json
+flxctl mesh status --json
+flxctl mesh peers --json
+flxctl mesh expose 17322 --peer flx://peer/<hex> --label mgo-rpc --json
+flxctl liquid status --json
+flxctl liquid route github.com --qos ControlTunnel --json
 
 # Run zero-storage pure-ciphertext self-hosted Relay & one-time pairing URIs (`flx://pair?...`)
 flxctl relay --listen 127.0.0.1:0 --resume-grace-secs 30 --json
@@ -56,16 +56,16 @@ flxctl pair create --relay https://relay.example.com --ttl-secs 300 --json
 flxctl pair inspect "flx://pair?relay=..." --json
 
 # AI intent-level connection (TTL + Anti-Self-Lockout + QoS/Medium/KEX aware)
-flxctl --socket /tmp/flx.sock --token-file /tmp/flx.token intent connect api.example.com:443 --qos realtime_av --ttl 120 --json
+flxctl intent connect api.example.com:443 --qos realtime_av --ttl 120 --json
 
 # Create an AI-isolated local proxy (HTTP CONNECT + SOCKS5) without touching global routes
-flxctl --socket /tmp/flx.sock --token-file /tmp/flx.token isolated-proxy create --outbound direct --ttl 120 --reason "probe api" --json
+flxctl isolated-proxy create --outbound direct --ttl 120 --reason "probe api" --json
 
 # High-impact mode switch (2PC) + confirm / rollback / audit
-flxctl --socket /tmp/flx.sock --token-file /tmp/flx.token mode global --actor ai --reason "test global" --json
-flxctl --socket /tmp/flx.sock --token-file /tmp/flx.token confirm <tx_id> --json
-flxctl --socket /tmp/flx.sock --token-file /tmp/flx.token rollback --json
-flxctl --socket /tmp/flx.sock --token-file /tmp/flx.token audit --json
+flxctl mode global --actor ai --reason "test global" --json
+flxctl confirm <tx_id> --json
+flxctl rollback --json
+flxctl audit --json
 ```
 
 ## Native MCP Server (`flxctl mcp`)

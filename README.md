@@ -58,22 +58,22 @@ flxctl relay --listen 127.0.0.1:0 --resume-grace-secs 30 --json
 flxctl pair create --relay https://relay.example.com --ttl-secs 300 --json
 flxctl pair inspect "flx://pair?relay=..." --json
 
-# Start the 0600 UDS daemon with capability token auth (optional loopback Mixed inbound)
-flxctl daemon --socket /tmp/flx.sock --token-file /tmp/flx.token --mixed-listen 127.0.0.1:7890
+# Start the 0600 UDS daemon with capability token auth (defaults to $XDG_RUNTIME_DIR/flx or ~/.flx/run)
+flxctl daemon --mixed-listen 127.0.0.1:7890
 
 # Import nodes, diagnose/self-heal a target, inspect Mesh, or spin up an intent/isolated proxy
-flxctl --socket /tmp/flx.sock --token-file /tmp/flx.token import ./profile.conf --json
-flxctl --socket /tmp/flx.sock --token-file /tmp/flx.token diagnose https://example.com --json
-flxctl --socket /tmp/flx.sock --token-file /tmp/flx.token heal 127.0.0.1:443 --json
-flxctl --socket /tmp/flx.sock --token-file /tmp/flx.token mesh status --json
-flxctl --socket /tmp/flx.sock --token-file /tmp/flx.token liquid status --json
-flxctl --socket /tmp/flx.sock --token-file /tmp/flx.token liquid route github.com --qos ControlTunnel --json
-flxctl --socket /tmp/flx.sock --token-file /tmp/flx.token intent connect api.example.com:443 --qos realtime_av --ttl 120 --json
-flxctl --socket /tmp/flx.sock --token-file /tmp/flx.token isolated-proxy create --outbound direct --ttl 60 --reason "probe" --json
+flxctl import ./profile.conf --json
+flxctl diagnose https://example.com --json
+flxctl heal 127.0.0.1:443 --json
+flxctl mesh status --json
+flxctl liquid status --json
+flxctl liquid route github.com --qos ControlTunnel --json
+flxctl intent connect api.example.com:443 --qos realtime_av --ttl 120 --json
+flxctl isolated-proxy create --outbound direct --ttl 60 --reason "probe" --json
 
 # 6-tier theme & global BCP-47 locale preferences
-flxctl --socket /tmp/flx.sock --token-file /tmp/flx.token theme warm-paper --json
-flxctl --socket /tmp/flx.sock --token-file /tmp/flx.token locale zh-Hans --json
+flxctl theme warm-paper --json
+flxctl locale zh-Hans --json
 ```
 
 ### Native MCP Server (`flxctl mcp`)

@@ -97,7 +97,10 @@ pub(crate) fn parse_untrusted_geo_dto(raw: &[u8]) -> Result<UntrustedGeoPackDto,
         .req_str("payload_sha256")
         .map_err(|e| ConfigError::ParseError(e.to_string()))?;
     let mut geoip_cidrs = Vec::new();
-    if let Some(arr) = obj.get("geoip_cidrs").and_then(Value::as_array) {
+    if let Some(arr) = obj
+        .opt_array("geoip_cidrs")
+        .map_err(|e| ConfigError::ParseError(e.to_string()))?
+    {
         for item in arr {
             let o = crate::JsonObj::from_value(item, false)
                 .map_err(|e| ConfigError::ParseError(e.to_string()))?;
@@ -112,7 +115,10 @@ pub(crate) fn parse_untrusted_geo_dto(raw: &[u8]) -> Result<UntrustedGeoPackDto,
         }
     }
     let mut geosite_domains = Vec::new();
-    if let Some(arr) = obj.get("geosite_domains").and_then(Value::as_array) {
+    if let Some(arr) = obj
+        .opt_array("geosite_domains")
+        .map_err(|e| ConfigError::ParseError(e.to_string()))?
+    {
         for item in arr {
             let o = crate::JsonObj::from_value(item, false)
                 .map_err(|e| ConfigError::ParseError(e.to_string()))?;

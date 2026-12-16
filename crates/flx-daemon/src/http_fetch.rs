@@ -10,54 +10,41 @@ use tokio::net::lookup_host;
 pub use crate::sub_fetch::{FetchedHttpBytes, fetch_bytes_hardened};
 
 /// Returns `true` ONLY for globally routable unicast IPs (or loopback when `allow_loopback == true`).
-/// Unconditionally rejects private, CGNAT, link-local, ULA, Fake-IP, IPv4-compat, NAT64, and reserved IPs.
+/// Unconditionally rejects private, CGNAT, link-local, ULA, Fake-IP, IPv4-compat, NAT64, SIIT,
+/// 6to4, Teredo, Discard, Benchmark, Doc, ORCHID, and reserved IPs.
 pub(crate) fn is_allowed_subscription_ip(ip: IpAddr, allow_loopback: bool) -> bool {
-    let effective = match ip {
+    match ip {
+        IpAddr::V4(v4) => is_allowed_subscription_v4(v4, allow_loopback),
         IpAddr::V6(v6) => {
             if v6.is_loopback() {
                 return allow_loopback;
             }
-            if v6.is_unspecified() {
-                return false;
-            }
             if let Some(v4) = v6.to_ipv4_mapped() {
-                IpAddr::V4(v4)
+                is_allowed_subscription_v4(v4, allow_loopback)
             } else {
-                if flx_core::host::is_ipv4_compat_v6(v6) || flx_core::host::is_nat64_v6(v6) {
-                    return false;
-                }
-                IpAddr::V6(v6)
+                !flx_core::host::is_non_global_ipv6(v6)
             }
-        }
-        IpAddr::V4(v4) => IpAddr::V4(v4),
-    };
-    match effective {
-        IpAddr::V4(v4) => {
-            if v4.is_loopback() {
-                return allow_loopback;
-            }
-            let oct = v4.octets();
-            let is_this_net = oct[0] == 0;
-            let is_cgnat = oct[0] == 100 && (oct[1] & 0xc0) == 64;
-            let is_benchmark_fakeip = oct[0] == 198 && (oct[1] == 18 || oct[1] == 19);
-            let is_reserved = oct[0] >= 240;
-            !(is_this_net
-                || v4.is_private()
-                || is_cgnat
-                || v4.is_link_local()
-                || is_benchmark_fakeip
-                || v4.is_multicast()
-                || v4.is_broadcast()
-                || is_reserved)
-        }
-        IpAddr::V6(v6) => {
-            let seg0 = v6.segments()[0];
-            let is_ula = (seg0 & 0xfe00) == 0xfc00;
-            let is_link_local = (seg0 & 0xffc0) == 0xfe80;
-            let is_site_local = (seg0 & 0xffc0) == 0xfec0;
-            !(v6.is_multicast() || is_ula || is_link_local || is_site_local)
         }
     }
+}
+
+fn is_allowed_subscription_v4(v4: Ipv4Addr, allow_loopback: bool) -> bool {
+    if v4.is_loopback() {
+        return allow_loopback;
+    }
+    let oct = v4.octets();
+    let is_this_net = oct[0] == 0;
+    let is_cgnat = oct[0] == 100 && (oct[1] & 0xc0) == 64;
+    let is_benchmark_fakeip = oct[0] == 198 && (oct[1] == 18 || oct[1] == 19);
+    let is_reserved = oct[0] >= 240;
+    !(is_this_net
+        || v4.is_private()
+        || is_cgnat
+        || v4.is_link_local()
+        || is_benchmark_fakeip
+        || v4.is_multicast()
+        || v4.is_broadcast()
+        || is_reserved)
 }
 
 pub(crate) fn is_fake_ip(ip: IpAddr) -> bool {

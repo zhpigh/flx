@@ -90,7 +90,7 @@ fn parse_sub_share_dto(raw: &[u8]) -> Result<UntrustedSubShareFile, ConfigError>
     let version = obj.req_u32("version").map_err(me)?;
     let next_seq = obj.opt_u64("next_seq").map_err(me)?.unwrap_or(0);
     let mut requests = Vec::new();
-    if let Some(arr) = obj.get("requests").and_then(Value::as_array) {
+    if let Some(arr) = obj.opt_array("requests").map_err(me)? {
         for item in arr {
             let o = crate::JsonObj::from_value(item, false).map_err(me)?;
             let mode = match o.opt_str("mode").map_err(me)? {
@@ -110,7 +110,7 @@ fn parse_sub_share_dto(raw: &[u8]) -> Result<UntrustedSubShareFile, ConfigError>
         }
     }
     let mut grants = Vec::new();
-    if let Some(arr) = obj.get("grants").and_then(Value::as_array) {
+    if let Some(arr) = obj.opt_array("grants").map_err(me)? {
         for item in arr {
             let o = crate::JsonObj::from_value(item, false).map_err(me)?;
             grants.push(UntrustedGrantRec {

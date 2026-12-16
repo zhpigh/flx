@@ -177,6 +177,30 @@
         "bob_ops",
         "charlie_win"
       ]
+    },
+    {
+      "name": "generic_uri_schemes_kv_values_and_lowercase_pem",
+      "known_terms": [],
+      "max_chars": 500,
+      "raw_input": "Dial flx://pair?relay=relay.private.example:443&t=secret anytls://pw@jp.node.example:443 socks5h://u:p@203.0.113.5:1080 ssh://root:pw@203.0.113.5:22 tls://8.8.8.8:853 src=203.0.113.42:54321 relay=jp01.private.example:443 id=550e8400-e29b-41d4-a716-446655440000 k=ghp_1234567890abcdef -----begin private key-----\nMIIEvAIBADANBgkqhkiG9w0BAQEF\n-----end private key-----",
+      "expected_sanitized": "Dial [REDACTED_PROXY_URI] [REDACTED_PROXY_URI] [REDACTED_PROXY_URI] [REDACTED_PROXY_URI] [REDACTED_PROXY_URI] src=[REDACTED_IP] relay=[REDACTED_HOST_PORT] id=[REDACTED_UUID] k=[REDACTED_TOKEN] [REDACTED_PRIVATE_KEY]",
+      "expected_min_redactions": 10,
+      "forbidden_substrings": [
+        "flx://",
+        "anytls://",
+        "socks5h://",
+        "ssh://",
+        "tls://",
+        "relay.private.example",
+        "jp.node.example",
+        "203.0.113.5",
+        "8.8.8.8",
+        "203.0.113.42",
+        "jp01.private.example",
+        "550e8400-e29b-41d4-a716-446655440000",
+        "ghp_1234567890abcdef",
+        "begin private key"
+      ]
     }
   ],
   "utf8_cjk_vectors": [
