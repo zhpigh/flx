@@ -3,6 +3,7 @@
 use std::path::Path;
 
 use crate::config::persistence::write_atomic_file_no_backup;
+use crate::feedback::fs_guard::ensure_secure_dir_0700;
 use crate::feedback::sanitizer::FeedbackSanitizer;
 use crate::feedback::schema::{
     AnonymousRelayOption, FEEDBACK_SCHEMA_VERSION, FeedbackDiagnostics, FeedbackDraft,
@@ -69,11 +70,11 @@ pub fn build_feedback_preview(
         .as_deref()
         .map(str::trim)
         .filter(|s| !s.is_empty())
-        .map(|s| {
-            s.chars()
-                .filter(|c| !c.is_control())
-                .take(128)
-                .collect::<String>()
+        .and_then(|s| {
+            let (clean, r) = sanitizer.sanitize_text(s, 128);
+            report.merge(&r);
+            let trimmed = clean.trim().to_string();
+            (!trimmed.is_empty()).then_some(trimmed)
         });
 
     let mut payload = FeedbackPayload {
@@ -90,10 +91,8 @@ pub fn build_feedback_preview(
         contact_optional,
     };
 
-    // Verify all non-contact payload fields fail-closed before setting redaction_verified = true.
-    let mut verify_copy = payload.clone();
-    verify_copy.contact_optional = None;
-    let verify_json = serde_json::to_string(&verify_copy)?;
+    // Verify ALL payload fields (including contact_optional) fail-closed before marking verified.
+    let verify_json = serde_json::to_string(&payload)?;
     sanitizer
         .verify_clean(&verify_json)
         .map_err(FeedbackError::RedactionVerificationFailed)?;
@@ -154,15 +153,27 @@ pub fn validate_submit_gate(
     Ok(())
 }
 
-/// Atomically persist the sanitized JSON and Markdown diagnostic bundle (`0600`, no symlinks).
+/// Atomically persist the sanitized JSON and Markdown diagnostic bundle (`0700` dir, `0600` files, no symlinks).
 pub fn write_local_bundle(
     dir: &Path,
     preview: &FeedbackPreview,
     user_consented: bool,
 ) -> Result<LocalBundleFiles, FeedbackError> {
     validate_submit_gate(preview, user_consented, false)?;
-    let json_path = dir.join(format!("{}.json", preview.payload.id));
-    let markdown_path = dir.join(format!("{}.md", preview.payload.id));
+    let id = preview.payload.id.as_str();
+    if id.is_empty()
+        || id.len() > 64
+        || !id
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-'))
+    {
+        return Err(FeedbackError::InvalidConfig(
+            "invalid feedback_id".to_string(),
+        ));
+    }
+    let safe_dir = ensure_secure_dir_0700(dir, true)?;
+    let json_path = safe_dir.join(format!("{id}.json"));
+    let markdown_path = safe_dir.join(format!("{id}.md"));
     write_atomic_file_no_backup(&json_path, preview.json_plaintext.as_bytes())?;
     write_atomic_file_no_backup(&markdown_path, preview.markdown_bundle.as_bytes())?;
     Ok(LocalBundleFiles {
@@ -176,20 +187,17 @@ fn sanitize_env(
     sanitizer: &FeedbackSanitizer,
     report: &mut RedactionReport,
 ) -> FeedbackEnv {
-    let (app_version, r1) = sanitizer.sanitize_text(&env.app_version, 64);
-    let (commit, r2) = sanitizer.sanitize_text(&env.commit, 64);
-    let (os, r3) = sanitizer.sanitize_text(&env.os, 96);
-    let (locale, r4) = sanitizer.sanitize_text(&env.locale, 32);
-    let (theme, r5) = sanitizer.sanitize_text(&env.theme, 32);
-    for r in [r1, r2, r3, r4, r5] {
+    let mut clean = |s: &str, cap: usize| {
+        let (v, r) = sanitizer.sanitize_text(s, cap);
         report.merge(&r);
-    }
+        v
+    };
     FeedbackEnv {
-        app_version,
-        commit,
-        os,
-        locale,
-        theme,
+        app_version: clean(&env.app_version, 64),
+        commit: clean(&env.commit, 64),
+        os: clean(&env.os, 96),
+        locale: clean(&env.locale, 32),
+        theme: clean(&env.theme, 32),
     }
 }
 

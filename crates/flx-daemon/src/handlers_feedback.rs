@@ -1,11 +1,10 @@
 //! Wave 30A JSON-RPC 2.0 router & handlers for `feedback.preview` and `feedback.submit`.
 
 use std::future::Future;
-use std::path::PathBuf;
 use std::pin::Pin;
 
 use flx_core::{
-    CrashNoticeStore, FEEDBACK_SCHEMA_VERSION, GuardrailError, build_feedback_preview,
+    Actor, CrashNoticeStore, FEEDBACK_SCHEMA_VERSION, GuardrailError, build_feedback_preview,
     validate_submit_gate, write_local_bundle,
 };
 use flx_i18n::{LocaleCatalog, ResponseEnvelope};
@@ -13,13 +12,13 @@ use serde_json::{Value, json};
 
 use crate::feedback_relay::post_anonymous_relay;
 use crate::feedback_state::build_runtime_sanitizer;
-use crate::handlers::{err_env, parse_actor};
+use crate::handlers::err_env;
 use crate::handlers_feedback_aux::{
-    build_draft_from_params, handle_feedback_crash_dismiss, handle_feedback_crash_pending,
-    handle_feedback_report_friction, map_feedback_err, resolve_endpoints,
+    build_draft_from_params, guard_trusted_feedback, handle_feedback_crash_dismiss,
+    handle_feedback_crash_pending, handle_feedback_report_friction, map_feedback_err,
+    resolve_endpoints,
 };
-use crate::handlers_ops::parse_plane_context;
-use crate::handlers_util::{invalid_arg_env, ok_connected, param_str, reject_untrusted_env};
+use crate::handlers_util::{invalid_arg_env, ok_connected, param_str};
 use crate::runtime::DaemonRuntime;
 
 type BoxRpcFuture<'a> = Pin<Box<dyn Future<Output = ResponseEnvelope> + Send + 'a>>;
@@ -73,9 +72,22 @@ async fn handle_feedback_preview(
     locale_pref: &str,
     p: &Value,
 ) -> ResponseEnvelope {
-    if let Err(err) = parse_plane_context(p) {
-        return err_env(catalog, locale_pref, "feedback.preview", err);
+    if let Err(env) = guard_trusted_feedback(
+        rt,
+        catalog,
+        locale_pref,
+        "feedback.preview",
+        "untrusted_external cannot preview feedback or read audit_log",
+        p,
+    )
+    .await
+    {
+        return *env;
     }
+    let endpoints = match resolve_endpoints(rt, p) {
+        Ok(ep) => ep,
+        Err(err) => return err_env(catalog, locale_pref, "feedback.preview", err),
+    };
     let status = rt.cp.status().await;
     let draft =
         match build_draft_from_params(rt, p, &status.active_locale, status.theme.as_str()).await {
@@ -83,7 +95,6 @@ async fn handle_feedback_preview(
             Err(err) => return err_env(catalog, locale_pref, "feedback.preview", err),
         };
     let sanitizer = build_runtime_sanitizer(rt).await;
-    let endpoints = resolve_endpoints(rt, p);
     match build_feedback_preview(&draft, &sanitizer, &endpoints) {
         Ok(preview) => ok_connected(
             catalog,
@@ -111,23 +122,19 @@ async fn handle_feedback_submit(
     locale_pref: &str,
     p: &Value,
 ) -> ResponseEnvelope {
-    let actor = parse_actor(p);
-    let ctx = match parse_plane_context(p) {
-        Ok(c) => c,
-        Err(err) => return err_env(catalog, locale_pref, "feedback.submit", err),
+    let actor = match guard_trusted_feedback(
+        rt,
+        catalog,
+        locale_pref,
+        "feedback.submit",
+        "untrusted_external cannot submit feedback",
+        p,
+    )
+    .await
+    {
+        Ok(a) => a,
+        Err(env) => return *env,
     };
-    if ctx.trust.is_untrusted() {
-        return reject_untrusted_env(
-            rt,
-            catalog,
-            locale_pref,
-            &actor,
-            ("feedback.submit", "feedback.submit"),
-            "untrusted_external cannot submit feedback",
-            &ctx,
-        )
-        .await;
-    }
 
     let user_consented = p.get("user_consented").and_then(Value::as_bool) == Some(true);
     if !user_consented {
@@ -140,6 +147,22 @@ async fn handle_feedback_submit(
                 "explicit user_consented=true is required before submitting feedback",
             ),
         );
+    }
+
+    // P0-2: Reject arbitrary caller bundle_dir overrides (AI is unauthorized; human is confined).
+    if has_non_empty_param(p, "bundle_dir") {
+        let err = if matches!(actor, Actor::Ai(_)) {
+            GuardrailError::unauthorized(
+                "feedback.submit",
+                "AI actor cannot specify bundle_dir or write local feedback bundles",
+            )
+        } else {
+            GuardrailError::invalid_argument(
+                "bundle_dir",
+                "caller bundle_dir override is forbidden; bundles are confined to daemon feedback dir",
+            )
+        };
+        return err_env(catalog, locale_pref, "feedback.submit", err);
     }
 
     let channel = param_str(p, "channel").unwrap_or("dry-run");
@@ -158,6 +181,25 @@ async fn handle_feedback_submit(
                 &format!("unsupported feedback channel '{other}'"),
             );
         }
+    };
+
+    // P0-2: Outbound relay transmission and local bundle writes strictly require Actor::Human.
+    if matches!(actor, Actor::Ai(_)) && matches!(normalized, "anonymous-relay" | "local-bundle") {
+        return err_env(
+            catalog,
+            locale_pref,
+            "feedback.submit",
+            GuardrailError::unauthorized(
+                "feedback.submit",
+                "AI actor cannot trigger outbound relay or local bundle export; Actor::Human required",
+            ),
+        );
+    }
+
+    // P0-1: Reject caller relay_url override; use only trusted daemon endpoints.
+    let endpoints = match resolve_endpoints(rt, p) {
+        Ok(ep) => ep,
+        Err(err) => return err_env(catalog, locale_pref, "feedback.submit", err),
     };
 
     let status = rt.cp.status().await;
@@ -189,7 +231,6 @@ async fn handle_feedback_submit(
     };
 
     let sanitizer = build_runtime_sanitizer(rt).await;
-    let endpoints = resolve_endpoints(rt, p);
     let preview = match build_feedback_preview(&draft, &sanitizer, &endpoints) {
         Ok(pv) => pv,
         Err(err) => {
@@ -226,11 +267,18 @@ async fn handle_feedback_submit(
             facts["preview"] = json!(preview);
         }
         "local-bundle" => {
-            let dir = param_str(p, "bundle_dir")
-                .filter(|s| !s.trim().is_empty())
-                .map(PathBuf::from)
-                .unwrap_or_else(|| rt.feedback.current_bundle_dir());
-            match write_local_bundle(&dir, &preview, user_consented) {
+            let confined_dir = match rt.feedback.confined_bundle_dir() {
+                Ok(dir) => dir,
+                Err(err) => {
+                    return err_env(
+                        catalog,
+                        locale_pref,
+                        "feedback.submit",
+                        map_feedback_err(err),
+                    );
+                }
+            };
+            match write_local_bundle(&confined_dir, &preview, user_consented) {
                 Ok(files) => {
                     facts["bundle_files"] = json!(files);
                     facts["github"] = json!(preview.channels.github);
@@ -278,7 +326,7 @@ async fn handle_feedback_submit(
         .get("clear_pending_crash")
         .and_then(Value::as_bool)
         .unwrap_or(from_pending_crash);
-    if clear_crash && normalized != "dry-run" {
+    if clear_crash && normalized != "dry-run" && matches!(actor, Actor::Human(_)) {
         let cleared = rt
             .feedback
             .crash_store
@@ -296,4 +344,12 @@ async fn handle_feedback_submit(
         status.state_version,
         facts,
     )
+}
+
+fn has_non_empty_param(p: &Value, key: &str) -> bool {
+    match p.get(key) {
+        None | Some(Value::Null) => false,
+        Some(Value::String(s)) => !s.trim().is_empty(),
+        Some(_) => true,
+    }
 }

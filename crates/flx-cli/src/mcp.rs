@@ -98,41 +98,31 @@ pub async fn run_mcp_stdio(
 
         let reply = match method {
             "initialize" => json!({
-                "jsonrpc": "2.0",
-                "id": id,
+                "jsonrpc": "2.0", "id": id,
                 "result": {
-                    "protocolVersion": "2024-11-05",
-                    "capabilities": { "tools": {} },
-                    "serverInfo": {
-                        "name": "flxctl-mcp",
-                        "version": env!("CARGO_PKG_VERSION")
-                    }
+                    "protocolVersion": "2024-11-05", "capabilities": { "tools": {} },
+                    "serverInfo": { "name": "flxctl-mcp", "version": env!("CARGO_PKG_VERSION") }
                 }
             }),
             "ping" => json!({ "jsonrpc": "2.0", "id": id, "result": {} }),
-            "tools/list" => json!({
-                "jsonrpc": "2.0",
-                "id": id,
-                "result": { "tools": mcp_tool_definitions() }
-            }),
+            "tools/list" => {
+                json!({ "jsonrpc": "2.0", "id": id, "result": { "tools": mcp_tool_definitions() } })
+            }
             "tools/call" => {
                 let tool_name = params_val.get("name").and_then(Value::as_str).unwrap_or("");
                 let args = normalize_tool_args(params_val.get("arguments"));
                 let env = call_tool(&backend, tool_name, &args, locale_override.as_deref()).await;
                 let summary = format_tool_text(&env);
                 json!({
-                    "jsonrpc": "2.0",
-                    "id": id,
+                    "jsonrpc": "2.0", "id": id,
                     "result": {
                         "content": [{ "type": "text", "text": summary }],
-                        "structuredContent": env,
-                        "isError": !env.ok
+                        "structuredContent": env, "isError": !env.ok
                     }
                 })
             }
             _ => json!({
-                "jsonrpc": "2.0",
-                "id": id,
+                "jsonrpc": "2.0", "id": id,
                 "error": { "code": -32601, "message": format!("Method not found: {method}") }
             }),
         };
@@ -167,16 +157,8 @@ async fn call_tool(
         "flx_diagnose" => backend.rpc("diagnose", args.clone(), loc).await,
         "flx_switch_mode" => {
             if let Some(tx_id) = args.get("confirm_tx_id").and_then(Value::as_str) {
-                let mut payload = json!({
-                    "tx_id": tx_id,
-                    "actor_kind": "ai",
-                    "actor_id": "mcp"
-                });
-                for field in ["client_plane", "qos_class", "trust"] {
-                    if let Some(v) = args.get(field) {
-                        payload[field] = v.clone();
-                    }
-                }
+                let mut payload = json!({ "tx_id": tx_id, "actor_kind": "ai", "actor_id": "mcp" });
+                copy_plane_fields(args, &mut payload);
                 backend.rpc("tx.confirm", payload, loc).await
             } else {
                 backend.rpc("mode.set", with_ai_actor(args), loc).await
@@ -184,23 +166,21 @@ async fn call_tool(
         }
         "flx_select_node" => backend.rpc("node.select", with_ai_actor(args), loc).await,
         "flx_add_temp_rule" => {
-            let match_type = args
+            let mt = args
                 .get("match_type")
                 .and_then(Value::as_str)
                 .unwrap_or("domain_suffix");
-            let val = args.get("value").and_then(Value::as_str).unwrap_or("");
-            let expr = match match_type {
-                "domain_exact" => RuleExpr::DomainExact(val.to_string()),
-                "domain_suffix" => RuleExpr::DomainSuffix(val.to_string()),
-                "domain_keyword" => RuleExpr::DomainKeyword(val.to_string()),
-                "ip_cidr" => RuleExpr::IpCidr(val.to_string()),
-                _ => {
-                    return invalid_tool_arg(
-                        "match_type",
-                        match_type,
-                        loc.as_deref().unwrap_or("system"),
-                    );
-                }
+            let val = args
+                .get("value")
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .to_string();
+            let expr = match mt {
+                "domain_exact" => RuleExpr::DomainExact(val),
+                "domain_suffix" => RuleExpr::DomainSuffix(val),
+                "domain_keyword" => RuleExpr::DomainKeyword(val),
+                "ip_cidr" => RuleExpr::IpCidr(val),
+                _ => return invalid_tool_arg("match_type", mt, loc.as_deref().unwrap_or("system")),
             };
             let mut payload = json!({
                 "actor_kind": "ai",
@@ -210,11 +190,7 @@ async fn call_tool(
                 "ttl_secs": args.get("ttl_secs").and_then(Value::as_u64).unwrap_or(60),
                 "reason": args.get("reason").and_then(Value::as_str).unwrap_or("mcp temp rule")
             });
-            for field in ["client_plane", "qos_class", "trust"] {
-                if let Some(v) = args.get(field) {
-                    payload[field] = v.clone();
-                }
-            }
+            copy_plane_fields(args, &mut payload);
             backend.rpc("lease.add", payload, loc).await
         }
         "flx_create_isolated_proxy" => {
@@ -236,11 +212,10 @@ async fn call_tool(
         "flx_liquid_route" => {
             // P2-3: Strictly project only whitelisted fields (`target`, `qos_class`); never forward raw args.
             let mut payload = serde_json::Map::new();
-            if let Some(target) = args.get("target") {
-                payload.insert("target".to_string(), target.clone());
-            }
-            if let Some(qos) = args.get("qos_class") {
-                payload.insert("qos_class".to_string(), qos.clone());
+            for key in ["target", "qos_class"] {
+                if let Some(v) = args.get(key) {
+                    payload.insert(key.to_string(), v.clone());
+                }
             }
             backend
                 .rpc("liquid.route", Value::Object(payload), loc)
@@ -252,18 +227,40 @@ async fn call_tool(
                 .await
         }
         "flx_feedback_submit" => {
+            if let Some(denied) = crate::cmd_feedback::guard_mcp_feedback_submit(
+                args,
+                loc.as_deref().unwrap_or("system"),
+            ) {
+                return denied;
+            }
             backend
                 .rpc("feedback.submit", with_ai_actor(args), loc)
                 .await
         }
-        "flx_feedback_crash_pending" => backend.rpc("feedback.crash_pending", json!({}), loc).await,
-        "flx_feedback_crash_dismiss" => backend.rpc("feedback.crash_dismiss", json!({}), loc).await,
+        "flx_feedback_crash_pending" => {
+            backend
+                .rpc("feedback.crash_pending", with_ai_actor(args), loc)
+                .await
+        }
+        "flx_feedback_crash_dismiss" => {
+            backend
+                .rpc("feedback.crash_dismiss", with_ai_actor(args), loc)
+                .await
+        }
         "flx_feedback_report_friction" => {
             backend
                 .rpc("feedback.report_friction", with_ai_actor(args), loc)
                 .await
         }
         other => invalid_tool_arg("tool", other, loc.as_deref().unwrap_or("system")),
+    }
+}
+
+fn copy_plane_fields(src: &Value, dst: &mut Value) {
+    for field in ["client_plane", "qos_class", "trust"] {
+        if let Some(v) = src.get(field) {
+            dst[field] = v.clone();
+        }
     }
 }
 
@@ -285,7 +282,6 @@ fn with_ai_actor(args: &Value) -> Value {
 }
 
 async fn probe_target(args: &Value, locale_pref: &str) -> ResponseEnvelope {
-    let catalog = LocaleCatalog::new();
     let Some(host) = args.get("host").and_then(Value::as_str) else {
         return invalid_tool_arg("host", "missing", locale_pref);
     };
@@ -302,7 +298,6 @@ async fn probe_target(args: &Value, locale_pref: &str) -> ResponseEnvelope {
         .unwrap_or(2000);
     let target = format!("{host}:{port}");
     let started = Instant::now();
-
     match timeout(
         Duration::from_millis(timeout_ms),
         TcpStream::connect((host, port)),
@@ -312,7 +307,7 @@ async fn probe_target(args: &Value, locale_pref: &str) -> ResponseEnvelope {
         Ok(Ok(_stream)) => {
             let latency_ms = started.elapsed().as_millis() as u64;
             ResponseEnvelope::build(
-                &catalog,
+                &LocaleCatalog::new(),
                 locale_pref,
                 EnvelopeInput {
                     ok: true,
@@ -328,45 +323,51 @@ async fn probe_target(args: &Value, locale_pref: &str) -> ResponseEnvelope {
                 },
             )
         }
-        Ok(Err(err)) => ResponseEnvelope::build(
-            &catalog,
+        Ok(Err(err)) => probe_err(
             locale_pref,
-            EnvelopeInput {
-                ok: false,
-                code: ResponseCode::InternalError,
-                step_id: Some("probe_target".to_string()),
-                retryable: true,
-                facts: json!({ "host": host, "port": port, "reachable": false }),
-                message_key: MessageKey::DiagTcpProbeFail,
-                params: params(&[("target", &target), ("outbound", "direct")]),
-                next_action_key: Some(MessageKey::NextUseIsolatedProxy),
-                next_action_params: BTreeMap::new(),
-                diagnostic: Some(err.to_string()),
-            },
+            json!({ "host": host, "port": port, "reachable": false }),
+            MessageKey::DiagTcpProbeFail,
+            params(&[("target", &target), ("outbound", "direct")]),
+            err.to_string(),
         ),
-        Err(_) => ResponseEnvelope::build(
-            &catalog,
+        Err(_) => probe_err(
             locale_pref,
-            EnvelopeInput {
-                ok: false,
-                code: ResponseCode::InternalError,
-                step_id: Some("probe_target".to_string()),
-                retryable: true,
-                facts: json!({ "host": host, "port": port, "reachable": false, "timeout": true }),
-                message_key: MessageKey::DiagAdviceProbeTimeout,
-                params: params(&[("target", &target)]),
-                next_action_key: Some(MessageKey::NextUseIsolatedProxy),
-                next_action_params: BTreeMap::new(),
-                diagnostic: Some(format!("timeout after {timeout_ms} ms")),
-            },
+            json!({ "host": host, "port": port, "reachable": false, "timeout": true }),
+            MessageKey::DiagAdviceProbeTimeout,
+            params(&[("target", &target)]),
+            format!("timeout after {timeout_ms} ms"),
         ),
     }
 }
 
-fn invalid_tool_arg(field: &str, detail: &str, locale_pref: &str) -> ResponseEnvelope {
-    let catalog = LocaleCatalog::new();
+fn probe_err(
+    locale_pref: &str,
+    facts: Value,
+    message_key: MessageKey,
+    msg_params: BTreeMap<String, String>,
+    diagnostic: String,
+) -> ResponseEnvelope {
     ResponseEnvelope::build(
-        &catalog,
+        &LocaleCatalog::new(),
+        locale_pref,
+        EnvelopeInput {
+            ok: false,
+            code: ResponseCode::InternalError,
+            step_id: Some("probe_target".to_string()),
+            retryable: true,
+            facts,
+            message_key,
+            params: msg_params,
+            next_action_key: Some(MessageKey::NextUseIsolatedProxy),
+            next_action_params: BTreeMap::new(),
+            diagnostic: Some(diagnostic),
+        },
+    )
+}
+
+fn invalid_tool_arg(field: &str, detail: &str, locale_pref: &str) -> ResponseEnvelope {
+    ResponseEnvelope::build(
+        &LocaleCatalog::new(),
         locale_pref,
         EnvelopeInput {
             ok: false,

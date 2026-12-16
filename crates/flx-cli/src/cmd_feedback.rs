@@ -3,6 +3,7 @@
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
+use flx_core::feedback::resolve_private_feedback_dir;
 use flx_core::{
     FEEDBACK_SCHEMA_VERSION, FeedbackDiagnostics, FeedbackDraft, FeedbackEndpoints, FeedbackEnv,
     FeedbackKind, FeedbackProduct, FeedbackSanitizer, FeedbackSource, build_feedback_preview,
@@ -79,10 +80,19 @@ pub(crate) fn try_handle_offline_feedback(
             kind,
             channel,
             out_dir,
+            relay_url,
             consent,
             offline: true,
-            ..
         } => {
+            if relay_url.as_deref().is_some_and(|u| !u.trim().is_empty()) {
+                return Some(offline_err(
+                    &catalog,
+                    loc,
+                    "feedback.bundle.offline",
+                    ResponseCode::InvalidArgument,
+                    "caller relay_url override is forbidden",
+                ));
+            }
             if !consent {
                 return Some(offline_err(
                     &catalog,
@@ -133,10 +143,21 @@ pub(crate) fn try_handle_offline_feedback(
                     &err.to_string(),
                 ));
             }
-            let dir = out_dir
-                .as_ref()
-                .map(PathBuf::from)
-                .unwrap_or_else(|| std::env::temp_dir().join("flx-feedback-bundles"));
+            let dir = match out_dir {
+                Some(explicit) => PathBuf::from(explicit),
+                None => match resolve_private_feedback_dir("bundles") {
+                    Ok(private_dir) => private_dir,
+                    Err(err) => {
+                        return Some(offline_err(
+                            &catalog,
+                            loc,
+                            "feedback.bundle.offline",
+                            ResponseCode::InvalidArgument,
+                            &err.to_string(),
+                        ));
+                    }
+                },
+            };
             let files = if channel == "local-bundle" {
                 match write_local_bundle(&dir, &preview, *consent) {
                     Ok(f) => Some(f),
@@ -260,9 +281,72 @@ pub(crate) async fn execute_feedback_cmd(
             } else {
                 "feedback.crash_pending"
             };
-            client.call(method, json!({})).await
+            client
+                .call(method, json!({ "actor_kind": "human", "actor_id": "cli" }))
+                .await
         }
     }
+}
+
+/// P0-2/P0-1 MCP defense-in-depth guard: blocks AI/MCP `relay_url` overrides, `bundle_dir`,
+/// and side-effecting `anonymous-relay` / `local-bundle` channels before daemon dispatch.
+pub(crate) fn guard_mcp_feedback_submit(
+    args: &Value,
+    locale_pref: &str,
+) -> Option<ResponseEnvelope> {
+    if args
+        .get("trust")
+        .is_some_and(|v| v.as_str() != Some("trusted_user"))
+    {
+        return None;
+    }
+    let has_param = |k: &str| match args.get(k) {
+        None | Some(Value::Null) => false,
+        Some(Value::String(s)) => !s.trim().is_empty(),
+        Some(_) => true,
+    };
+    let catalog = LocaleCatalog::new();
+    if has_param("relay_url") {
+        return Some(offline_err(
+            &catalog,
+            locale_pref,
+            "feedback.submit",
+            ResponseCode::InvalidArgument,
+            "caller relay_url override is forbidden",
+        ));
+    }
+    let ch = args
+        .get("channel")
+        .and_then(Value::as_str)
+        .unwrap_or("dry-run")
+        .trim()
+        .to_ascii_lowercase();
+    if has_param("bundle_dir")
+        || matches!(
+            ch.as_str(),
+            "anonymous-relay" | "anonymous_relay" | "local-bundle" | "local_bundle"
+        )
+    {
+        return Some(ResponseEnvelope::build(
+            &catalog,
+            locale_pref,
+            EnvelopeInput {
+                ok: false,
+                code: ResponseCode::Unauthorized,
+                step_id: Some("feedback.submit".to_string()),
+                retryable: false,
+                facts: json!({ "outbound_sent": false }),
+                message_key: MessageKey::ErrUnauthorized,
+                params: params(&[("action", "feedback.submit")]),
+                next_action_key: Some(MessageKey::NextVerifyInputs),
+                next_action_params: BTreeMap::new(),
+                diagnostic: Some(
+                    "AI/MCP actor cannot export local bundles or transmit to relay".to_string(),
+                ),
+            },
+        ));
+    }
+    None
 }
 
 fn offline_ok(catalog: &LocaleCatalog, loc: &str, step_id: &str, facts: Value) -> ResponseEnvelope {

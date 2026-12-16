@@ -13,6 +13,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::config::persistence::{read_regular_file_nofollow_bounded, write_atomic_file_no_backup};
 use crate::feedback::builder::generate_feedback_id;
+use crate::feedback::fs_guard::ensure_secure_parent_for_file;
 use crate::feedback::sanitizer::FeedbackSanitizer;
 use crate::feedback::schema::{
     FEEDBACK_SCHEMA_VERSION, FeedbackDiagnostics, FeedbackDraft, FeedbackEnv, FeedbackError,
@@ -105,12 +106,14 @@ impl CrashNoticeStore {
                 max: MAX_CRASH_NOTICE_BYTES,
             });
         }
+        ensure_secure_parent_for_file(&self.path, true)?;
         write_atomic_file_no_backup(&self.path, &encoded)?;
         Ok(notice)
     }
 
     /// Read-only load of the pending sanitized crash notice, if present.
     pub fn load_pending(&self) -> Result<Option<CrashNotice>, FeedbackError> {
+        ensure_secure_parent_for_file(&self.path, false)?;
         match read_regular_file_nofollow_bounded(&self.path, (MAX_CRASH_NOTICE_BYTES * 2) as u64) {
             Ok(bytes) => {
                 let notice: CrashNotice = crate::parse_json_utf8(&bytes)?;
@@ -126,9 +129,10 @@ impl CrashNoticeStore {
         }
     }
 
-    /// Clear any pending crash notice immediately (refuses symlinks).
+    /// Clear any pending crash notice immediately (refuses symlinks & symlinked parents).
     /// Returns `true` if a file was removed, `false` if none existed.
     pub fn dismiss(&self) -> Result<bool, FeedbackError> {
+        ensure_secure_parent_for_file(&self.path, false)?;
         match fs::symlink_metadata(&self.path) {
             Ok(meta) => {
                 if meta.file_type().is_symlink() {
