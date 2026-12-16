@@ -133,7 +133,7 @@ pub unsafe extern "C" fn flx_engine_destroy(engine: *mut FlxEngine) {
         }
         // SAFETY: `engine` was created by `Box::into_raw` in `flx_engine_create`, is non-NULL,
         // and caller contract guarantees exclusive ownership with no concurrent calls remaining.
-        let boxed = unsafe { Box::from_raw(engine) };
+        let mut boxed = unsafe { Box::from_raw(engine) };
         boxed.shutdown();
         drop(boxed);
     }));

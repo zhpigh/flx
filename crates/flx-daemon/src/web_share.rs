@@ -298,8 +298,9 @@ impl WebShareHandle {
                         if !allowed { drop(stream); continue; }
                         let st_conn = Arc::clone(&st_loop);
                         let c_arc = Arc::clone(&conns);
+                        let conn_destroy = destroy_rx.clone();
                         tokio::spawn(async move {
-                            let _ = handle_http_conn(stream, st_conn).await;
+                            let _ = handle_http_conn(stream, st_conn, conn_destroy).await;
                             if let Ok(mut g) = c_arc.lock() {
                                 g.0 = g.0.saturating_sub(1);
                                 if let Some(v) = g.1.get_mut(&peer.ip()) {

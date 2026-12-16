@@ -56,7 +56,9 @@ fn main() -> ExitCode {
         }
     };
 
-    rt.block_on(async move { run_async(cli).await })
+    let code = rt.block_on(async move { run_async(cli).await });
+    rt.shutdown_timeout(Duration::from_millis(500));
+    code
 }
 
 async fn run_async(cli: Cli) -> ExitCode {

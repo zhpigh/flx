@@ -2,7 +2,7 @@ use std::io::Error;
 use std::net::SocketAddr;
 use std::sync::Arc;
 
-use flx_core::OutboundError;
+use flx_core::{DnsHealthWatchdog, OutboundError};
 use rustls::pki_types::ServerName;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpStream, UdpSocket};
@@ -44,11 +44,20 @@ pub enum DnsUpstream {
 #[derive(Debug, Clone)]
 pub struct DnsClient {
     upstream: DnsUpstream,
+    watchdog: Option<DnsHealthWatchdog>,
 }
 
 impl DnsClient {
     pub fn new(upstream: DnsUpstream) -> Self {
-        Self { upstream }
+        Self {
+            upstream,
+            watchdog: None,
+        }
+    }
+
+    pub fn with_watchdog(mut self, watchdog: DnsHealthWatchdog) -> Self {
+        self.watchdog = Some(watchdog);
+        self
     }
 
     /// Resolve a domain over the configured DNS transport and return A/AAAA answers.
@@ -61,23 +70,42 @@ impl DnsClient {
         fill_random(&mut id_bytes)?;
         let tx_id = u16::from_be_bytes(id_bytes);
         let query = encode_dns_query(tx_id, domain, qtype)?;
-        let resp = match &self.upstream {
-            DnsUpstream::Do53Udp(addr) => exchange_do53_udp(*addr, &query).await?,
-            DnsUpstream::Do53Tcp(addr) => exchange_do53_tcp(*addr, &query).await?,
-            DnsUpstream::DoT { addr, tls } => exchange_dot(*addr, tls, &query).await?,
+        let resp_res = match &self.upstream {
+            DnsUpstream::Do53Udp(addr) => exchange_do53_udp(*addr, &query).await,
+            DnsUpstream::Do53Tcp(addr) => exchange_do53_tcp(*addr, &query).await,
+            DnsUpstream::DoT { addr, tls } => exchange_dot(*addr, tls, &query).await,
             DnsUpstream::DoH {
                 addr,
                 host,
                 path,
                 tls,
-            } => exchange_doh(*addr, host, path, tls, &query).await?,
-            DnsUpstream::DoQ { addr, tls } => exchange_doq(*addr, tls, &query).await?,
+            } => exchange_doh(*addr, host, path, tls, &query).await,
+            DnsUpstream::DoQ { addr, tls } => exchange_doq(*addr, tls, &query).await,
+        };
+        let resp = match resp_res {
+            Ok(r) => r,
+            Err(err) => {
+                if let Some(ref wd) = self.watchdog {
+                    wd.record_upstream_timeout();
+                }
+                return Err(err);
+            }
         };
         let (resp_id, answers) = decode_dns_response(&resp)?;
         if resp_id != tx_id {
             return Err(OutboundError::HandshakeFailed(
                 "DNS tx_id mismatch".to_string(),
             ));
+        }
+        if let Some(ref wd) = self.watchdog {
+            let expect_public = crate::transport::is_public_domain(domain);
+            for ans in &answers {
+                if let Err(anomaly) = wd.observe_upstream_answer(ans.ip, expect_public) {
+                    return Err(OutboundError::HandshakeFailed(format!(
+                        "DNS watchdog rejected upstream answer ({anomaly:?})"
+                    )));
+                }
+            }
         }
         Ok(answers)
     }

@@ -25,6 +25,7 @@ use crate::handlers_wave18_sub_share::{
     handle_mesh_sub_summaries, handle_mesh_sub_sync_request, handle_mesh_sub_sync_respond,
     handle_mesh_sub_sync_revoke,
 };
+use crate::handlers_wave22_diag::handle_diagnostics_conflicts;
 use crate::runtime::DaemonRuntime;
 
 type BoxRpcFuture<'a> = Pin<Box<dyn Future<Output = ResponseEnvelope> + Send + 'a>>;
@@ -93,6 +94,12 @@ pub(crate) fn try_route_wave18_rpc<'a>(
             p,
         ))),
         "rules.geosite_status" => Some(Box::pin(handle_rules_geosite_status(
+            rt,
+            catalog,
+            locale_pref,
+            p,
+        ))),
+        "diagnostics.conflicts" => Some(Box::pin(handle_diagnostics_conflicts(
             rt,
             catalog,
             locale_pref,

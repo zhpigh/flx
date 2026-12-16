@@ -3,6 +3,9 @@ pub mod adaptive_region;
 mod adaptive_score;
 pub mod auto_quarantine;
 pub(crate) mod compiled_expr;
+pub mod conflict_diag;
+mod conflict_diag_rules;
+mod conflict_diag_targets;
 pub mod endpoint;
 pub mod engine;
 pub mod geosite;
@@ -41,6 +44,11 @@ pub use auto_quarantine::{
     summarize_subscription_health_at,
 };
 pub(crate) use compiled_expr::CompiledExpr;
+pub use conflict_diag::{
+    ConflictDiagnosticsSummary, ConflictSeverity, RuleAndSubDiagnostics,
+    RuleAndSubDiagnosticsReport, RuleConflictItem, RuleConflictKind, SubscriptionConflictItem,
+    SubscriptionConflictKind,
+};
 pub use endpoint::{
     MAX_PATH_PREFIX_LEN, MAX_PROCESS_NAME_LEN, ParsedTargetEndpoint, format_api_endpoint_summary,
     host_matches_exact, parse_target_endpoint, path_prefix_matches, validate_api_endpoint,

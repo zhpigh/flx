@@ -49,8 +49,10 @@ public final class SystemNetworkWakeObserver: @unchecked Sendable {
     }
 
     /// Start observing system sleep/wake and active network path changes.
+    /// P2-5: Registers `NSWorkspace` observer strictly outside `stateLock` to prevent lock-order inversion.
     public func start() {
         var monitorToStart: NWPathMonitor?
+        var shouldRegisterWake = false
 
         stateLock.lock()
         if !isStarted {
@@ -62,18 +64,32 @@ public final class SystemNetworkWakeObserver: @unchecked Sendable {
                 }
                 pathMonitor = monitor
                 monitorToStart = monitor
-
-                let center = NSWorkspace.shared.notificationCenter
-                wakeObserverToken = center.addObserver(
-                    forName: NSWorkspace.didWakeNotification,
-                    object: nil,
-                    queue: nil
-                ) { [weak self] _ in
-                    self?.notifyEvent(.wake)
-                }
+                shouldRegisterWake = true
             }
         }
         stateLock.unlock()
+
+        if shouldRegisterWake {
+            let center = NSWorkspace.shared.notificationCenter
+            let token = center.addObserver(
+                forName: NSWorkspace.didWakeNotification,
+                object: nil,
+                queue: nil
+            ) { [weak self] _ in
+                self?.notifyEvent(.wake)
+            }
+            var removeImmediately = false
+            stateLock.lock()
+            if isStarted && wakeObserverToken == nil {
+                wakeObserverToken = token
+            } else {
+                removeImmediately = true
+            }
+            stateLock.unlock()
+            if removeImmediately {
+                center.removeObserver(token)
+            }
+        }
 
         monitorToStart?.start(queue: monitorQueue)
     }

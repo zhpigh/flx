@@ -44,7 +44,7 @@ pub(crate) struct TunnelState {
 /// Opaque embedded flx core engine instance owned across the C-ABI boundary.
 #[derive(Debug)]
 pub struct FlxEngine {
-    pub(crate) tokio_rt: Runtime,
+    pub(crate) tokio_rt: Option<Runtime>,
     pub(crate) runtime: DaemonRuntime,
     pub(crate) tunnel: Mutex<TunnelState>,
 }
@@ -89,7 +89,7 @@ impl FlxEngine {
         let runtime = DaemonRuntime::new(cp);
 
         Ok(Self {
-            tokio_rt,
+            tokio_rt: Some(tokio_rt),
             runtime,
             tunnel: Mutex::new(TunnelState::default()),
         })
@@ -143,16 +143,25 @@ impl FlxEngine {
                 .map(String::from),
         };
 
-        let envelope = self
-            .tokio_rt
-            .block_on(dispatch_rpc_with_runtime(&self.runtime, &req));
+        let Some(rt) = self.tokio_rt.as_ref() else {
+            return (
+                FLX_ERR_NOT_READY,
+                build_error_envelope_json(
+                    ResponseCode::InternalError,
+                    MessageKey::ErrInvalidArgument,
+                    params(&[("field", "engine")]),
+                    "engine runtime has been shut down",
+                ),
+            );
+        };
+        let envelope = rt.block_on(dispatch_rpc_with_runtime(&self.runtime, &req));
         let status = map_response_code(envelope.code);
         let payload = serde_json::to_string(&envelope).unwrap_or_else(|_| "{}".to_string());
         (status, payload)
     }
 
     /// Gracefully stop tunnel and clean up embedded runtime resources prior to drop.
-    pub(crate) fn shutdown(&self) {
+    pub(crate) fn shutdown(&mut self) {
         if let Ok(mut guard) = self.tunnel.lock() {
             guard.running = false;
             guard.tun_handle = None;
@@ -160,10 +169,20 @@ impl FlxEngine {
             guard.protect_user_data = 0;
         }
         self.runtime.kill_switch.set_tunnel_healthy(false);
-        self.tokio_rt.block_on(async {
-            let _ = self.runtime.cp.shutdown_isolated_proxies().await;
-            self.runtime.shutdown_mixed().await;
-        });
+        if let Some(rt) = self.tokio_rt.take() {
+            rt.block_on(async {
+                let _ = self.runtime.cp.shutdown_isolated_proxies().await;
+                self.runtime.shutdown_mixed().await;
+                self.runtime.transfer.shutdown().await;
+            });
+            rt.shutdown_timeout(Duration::from_millis(500));
+        }
+    }
+}
+
+impl Drop for FlxEngine {
+    fn drop(&mut self) {
+        self.shutdown();
     }
 }
 

@@ -21,6 +21,7 @@ use flx_mesh::{
 use serde_json::json;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
+use tokio::sync::watch;
 
 use crate::web_share::{PinCheckOutcome, WebShareMode, WebShareState};
 use crate::web_share_ui::{WEB_SHARE_HTML, sanitize_content_disposition_filename};
@@ -53,13 +54,20 @@ impl Drop for ConsumeDestroyGuard<'_> {
 pub(crate) async fn handle_http_conn(
     mut stream: TcpStream,
     state: Arc<WebShareState>,
+    mut shutdown_rx: watch::Receiver<bool>,
 ) -> Result<(), TransferError> {
+    if *shutdown_rx.borrow() {
+        return Ok(());
+    }
     // P1-3: NEVER call state.touch() here — unauthenticated connections must not extend idle TTL.
     let mut raw = Vec::with_capacity(1024);
     let mut byte = [0u8; 1];
     let header_end = tokio::time::timeout(REQ_IO_TIMEOUT, async {
         while raw.len() < MAX_WEB_SHARE_HEADER_BYTES {
-            let n = stream.read(&mut byte).await?;
+            let n = tokio::select! {
+                _ = shutdown_rx.changed() => return Ok::<Option<usize>, std::io::Error>(None),
+                r = stream.read(&mut byte) => r?,
+            };
             if n == 0 {
                 return Ok::<Option<usize>, std::io::Error>(None);
             }
@@ -73,6 +81,9 @@ pub(crate) async fn handle_http_conn(
     .await
     .map_err(|_| TransferError::Protocol("http header timeout".into()))??;
 
+    if *shutdown_rx.borrow() {
+        return Ok(());
+    }
     let Some(end_idx) = header_end else {
         write_http_resp(&mut stream, "400 Bad Request", "text/plain", b"bad request").await?;
         return Ok(());

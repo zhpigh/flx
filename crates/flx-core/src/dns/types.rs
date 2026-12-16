@@ -4,6 +4,7 @@
 //! ONLY and never bare `Deserialize`, preventing untrusted payloads from forging DNS truth.
 
 use std::net::{IpAddr, Ipv4Addr};
+use std::time::Duration;
 
 use serde::Serialize;
 
@@ -170,6 +171,7 @@ pub struct UnifiedDnsConfig {
     pub fake_ip_enabled: bool,
     pub china_upstreams: Vec<String>,
     pub overseas_upstreams: Vec<String>,
+    pub overseas_fallback_upstreams: Vec<String>,
 }
 
 impl Default for UnifiedDnsConfig {
@@ -186,6 +188,79 @@ impl Default for UnifiedDnsConfig {
                 "https://1.1.1.1/dns-query".to_string(),
                 "https://8.8.8.8/dns-query".to_string(),
             ],
+            overseas_fallback_upstreams: vec![
+                "https://9.9.9.9/dns-query".to_string(),
+                "tls://1.1.1.1:853".to_string(),
+            ],
         }
     }
+}
+
+pub const DEFAULT_DNS_FAILURE_THRESHOLD: u32 = 2;
+pub const DEFAULT_DNS_RECOVERY_PROBES: u32 = 2;
+pub const DEFAULT_DNS_FALLBACK_COOLDOWN: Duration = Duration::from_secs(30);
+
+/// Current state of the Smart DNS self-healing state machine (RSI #06 Serialize-only).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum DnsHealthState {
+    Healthy,
+    FallbackBootstrap,
+    ProbingRecovery,
+}
+
+/// Detected DNS upstream anomaly category (RSI #06 Serialize-only).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum DnsAnomalyKind {
+    UpstreamTimeout,
+    PoisonedAnswer,
+    FakeIpLoopback,
+}
+
+/// Configuration for `DnsHealthWatchdog`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DnsWatchdogConfig {
+    pub failure_threshold: u32,
+    pub recovery_success_threshold: u32,
+    pub fallback_cooldown: Duration,
+    pub fake_ip_base: Ipv4Addr,
+    pub fake_ip_prefix: u8,
+    pub bootstrap_upstreams: Vec<String>,
+    pub overseas_bootstrap_upstreams: Vec<String>,
+}
+
+impl Default for DnsWatchdogConfig {
+    fn default() -> Self {
+        Self {
+            failure_threshold: DEFAULT_DNS_FAILURE_THRESHOLD,
+            recovery_success_threshold: DEFAULT_DNS_RECOVERY_PROBES,
+            fallback_cooldown: DEFAULT_DNS_FALLBACK_COOLDOWN,
+            fake_ip_base: DEFAULT_FAKE_IP_BASE,
+            fake_ip_prefix: DEFAULT_FAKE_IP_PREFIX,
+            bootstrap_upstreams: vec!["223.5.5.5:53".to_string(), "119.29.29.29:53".to_string()],
+            overseas_bootstrap_upstreams: vec![
+                "https://9.9.9.9/dns-query".to_string(),
+                "tls://1.1.1.1:853".to_string(),
+            ],
+        }
+    }
+}
+
+/// Read-only DNS self-healing telemetry snapshot exposed via `status` / `heal.status` / `dns.stats`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct DnsHealthSnapshot {
+    pub state: DnsHealthState,
+    pub using_bootstrap_fallback: bool,
+    pub active_upstream_tier: &'static str,
+    pub consecutive_anomalies: u32,
+    pub consecutive_clean_probes: u32,
+    pub total_timeouts: u64,
+    pub total_poisoned_detected: u64,
+    pub total_fake_ip_loopbacks: u64,
+    pub fallback_switches: u64,
+    pub recovery_switches: u64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub last_anomaly: Option<DnsAnomalyKind>,
+    pub fallback_remaining_ms: u64,
 }

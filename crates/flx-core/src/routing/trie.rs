@@ -108,6 +108,36 @@ impl IpCidr {
         }
     }
 
+    pub fn subsumes(&self, other: &Self) -> bool {
+        match (*self, *other) {
+            (
+                Self::V4 {
+                    network: n1,
+                    mask: m1,
+                    prefix: p1,
+                },
+                Self::V4 {
+                    network: n2,
+                    prefix: p2,
+                    ..
+                },
+            ) => p1 <= p2 && (n2 & m1) == n1,
+            (
+                Self::V6 {
+                    network: n1,
+                    mask: m1,
+                    prefix: p1,
+                },
+                Self::V6 {
+                    network: n2,
+                    prefix: p2,
+                    ..
+                },
+            ) => p1 <= p2 && (n2 & m1) == n1,
+            _ => false,
+        }
+    }
+
     pub fn network_v4(&self) -> Option<Ipv4Addr> {
         match *self {
             Self::V4 { network, .. } => Some(Ipv4Addr::from(network)),

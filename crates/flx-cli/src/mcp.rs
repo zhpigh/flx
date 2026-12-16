@@ -61,8 +61,17 @@ pub async fn run_mcp_stdio(
     let stdin = tokio::io::stdin();
     let mut stdout = tokio::io::stdout();
     let mut lines = BufReader::new(stdin).lines();
+    let shutdown = crate::wait_for_shutdown_signal();
+    tokio::pin!(shutdown);
 
-    while let Some(line) = lines.next_line().await? {
+    loop {
+        let line = tokio::select! {
+            _ = &mut shutdown => break,
+            res = lines.next_line() => match res? {
+                Some(line) => line,
+                None => break,
+            }
+        };
         let trimmed = line.trim();
         if trimmed.is_empty() {
             continue;
@@ -133,6 +142,8 @@ pub async fn run_mcp_stdio(
 
     if let McpBackend::Embedded(rt) = backend {
         let _ = rt.cp.shutdown_isolated_proxies().await;
+        rt.shutdown_mixed().await;
+        rt.transfer.shutdown().await;
     }
     Ok(())
 }

@@ -1,6 +1,7 @@
 //! Pure-Rust EWMA RTT + Jitter + Exponential Failure Penalty + Cooldown Decay
 //! scoring core for `AdaptiveNodeScorer` (zero external dependencies).
 
+use std::collections::HashMap;
 use std::time::{Duration, Instant};
 
 use crate::config::is_info_placeholder_name;
@@ -81,7 +82,8 @@ impl NodeScoreEntry {
             DEFAULT_JITTER_ALPHA
         };
         let sample = rtt_ms as f64;
-        let recovering_from_quarantine = self.quarantined_until.is_some();
+        let recovering_from_quarantine = self.quarantined_until.is_some()
+            || matches!(self.circuit, CircuitState::HalfOpen { .. });
         if recovering_from_quarantine {
             self.ema_rtt_ms = Some(sample);
             self.ema_jitter_ms = 0.0;
@@ -344,4 +346,50 @@ pub(crate) fn apply_hysteresis(
         }
     }
     scored.into_iter().map(|(_, _, n)| n).collect()
+}
+
+/// Last-resort safety fallback when every non-placeholder candidate is circuit-open/quarantined.
+/// Selects the single candidate with earliest `cooldown_until` (ties: fewest `quarantine_strikes`,
+/// lowest `fallback_rtt_ms`, then name) and transitions that one `Open` entry to `HalfOpen`.
+pub(crate) fn select_last_resort_candidate(
+    entries: &mut HashMap<String, NodeScoreEntry>,
+    candidates: &[String],
+    latency_cache: &HashMap<String, u64>,
+    now: Instant,
+) -> Option<String> {
+    let mut best = None;
+    for name in candidates {
+        if is_info_placeholder_name(name) {
+            continue;
+        }
+        let fallback_rtt = latency_cache.get(name).copied().unwrap_or(u64::MAX);
+        let key = match entries.get(name) {
+            Some(e) => match e.circuit {
+                CircuitState::Open { cooldown_until } => (
+                    1u8,
+                    cooldown_until,
+                    e.quarantine_strikes,
+                    fallback_rtt,
+                    name.as_str(),
+                ),
+                CircuitState::HalfOpen { .. } | CircuitState::Closed => {
+                    (0u8, now, e.quarantine_strikes, fallback_rtt, name.as_str())
+                }
+            },
+            None => (0u8, now, 0u32, fallback_rtt, name.as_str()),
+        };
+        if best.as_ref().is_none_or(|(bk, _)| key < *bk) {
+            best = Some((key, name));
+        }
+    }
+    let best_name = best?.1.clone();
+    if let Some(entry) = entries.get_mut(&best_name)
+        && matches!(entry.circuit, CircuitState::Open { .. })
+    {
+        entry.circuit = CircuitState::HalfOpen {
+            probe_in_flight: false,
+            probe_started_at: None,
+        };
+    }
+    Some(best_name)
 }

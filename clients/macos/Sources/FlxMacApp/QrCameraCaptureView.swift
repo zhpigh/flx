@@ -270,32 +270,34 @@ private struct CameraPreviewRepresentable: NSViewRepresentable {
             guard now - lastScanTime >= 0.2 else { return }
             lastScanTime = now
 
-            guard let pixelBuffer = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
-            let request = VNDetectBarcodesRequest()
-            request.symbologies = [.qr]
-            let handler = VNImageRequestHandler(cvPixelBuffer: pixelBuffer, options: [:])
-            guard (try? handler.perform([request])) != nil,
-                  let results = request.results else {
-                return
-            }
-            for item in results {
-                if let payload = item.payloadStringValue?
-                    .trimmingCharacters(in: .whitespacesAndNewlines),
-                   !payload.isEmpty {
-                    stateLock.lock()
-                    if isStopped || didDeliver {
+            autoreleasepool {
+                guard let pixelBuffer = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
+                let request = VNDetectBarcodesRequest()
+                request.symbologies = [.qr]
+                let handler = VNImageRequestHandler(cvPixelBuffer: pixelBuffer, options: [:])
+                guard (try? handler.perform([request])) != nil,
+                      let results = request.results else {
+                    return
+                }
+                for item in results {
+                    if let payload = item.payloadStringValue?
+                        .trimmingCharacters(in: .whitespacesAndNewlines),
+                       !payload.isEmpty {
+                        stateLock.lock()
+                        if isStopped || didDeliver {
+                            stateLock.unlock()
+                            return
+                        }
+                        didDeliver = true
+                        let callback = onDetectedBox
                         stateLock.unlock()
-                        return
-                    }
-                    didDeliver = true
-                    let callback = onDetectedBox
-                    stateLock.unlock()
 
-                    stopSession()
-                    DispatchQueue.main.async {
-                        callback(payload)
+                        stopSession()
+                        DispatchQueue.main.async {
+                            callback(payload)
+                        }
+                        break
                     }
-                    break
                 }
             }
         }

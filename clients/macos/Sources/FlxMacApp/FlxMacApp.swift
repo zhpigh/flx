@@ -91,12 +91,22 @@ final class EmbeddedDaemonHolder: @unchecked Sendable {
             manager = mgr
             rpcClient = client
             lock.unlock()
-            // Launch embedded flxctl daemon asynchronously so Frame 1 never blocks on UDS polling.
+            // Launch embedded flxctl daemon asynchronously with bounded TerminateAndSpawn self-heal retries.
             Task.detached(priority: .userInitiated) {
-                do {
-                    try mgr.start()
-                } catch {
-                    fputs("flx embedded daemon startup warning: \(error.localizedDescription)\n", stderr)
+                let maxAttempts = 3
+                for attempt in 1...maxAttempts {
+                    do {
+                        try mgr.start()
+                        return
+                    } catch {
+                        fputs(
+                            "flx embedded daemon startup attempt \(attempt)/\(maxAttempts) warning: \(error.localizedDescription)\n",
+                            stderr
+                        )
+                        if attempt < maxAttempts {
+                            try? await Task.sleep(nanoseconds: 250_000_000)
+                        }
+                    }
                 }
             }
             return client

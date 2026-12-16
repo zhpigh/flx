@@ -86,10 +86,12 @@ enum InstalledAppsScanner {
                 continue
             }
             for item in items where item.pathExtension.lowercased() == "app" {
-                guard let info = inspectAppBundle(at: item) else { continue }
-                let dedupKey = (info.bundleId ?? info.executableName).lowercased()
-                if seenKeys.insert(dedupKey).inserted {
-                    results.append(info)
+                autoreleasepool {
+                    guard let info = inspectAppBundle(at: item) else { return }
+                    let dedupKey = (info.bundleId ?? info.executableName).lowercased()
+                    if seenKeys.insert(dedupKey).inserted {
+                        results.append(info)
+                    }
                 }
             }
         }

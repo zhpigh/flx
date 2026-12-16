@@ -71,8 +71,13 @@ pub(crate) async fn fetch_subscription_body_with_resolver(
         if hop == 0 {
             initial_host = validated.host.clone();
         }
-        let candidate_ips =
-            resolve_and_validate_ips(&validated, hop_allow_loopback, resolver).await?;
+        let candidate_ips = resolve_subscription_ips_with_resolver(
+            &validated.host,
+            validated.port,
+            hop_allow_loopback,
+            resolver,
+        )
+        .await?;
         let raw_response =
             fetch_hop_with_failover(&current_url, &validated, &candidate_ips, clamped, resolver)
                 .await?;
@@ -206,20 +211,6 @@ pub async fn resolve_subscription_ips_with_resolver(
     ))
 }
 
-async fn resolve_and_validate_ips(
-    validated: &ValidatedSubUrl,
-    allow_loopback: bool,
-    resolver: &BootstrapResolver,
-) -> Result<Vec<IpAddr>, GuardrailError> {
-    resolve_subscription_ips_with_resolver(
-        &validated.host,
-        validated.port,
-        allow_loopback,
-        resolver,
-    )
-    .await
-}
-
 async fn fetch_hop_with_failover(
     url: &str,
     validated: &ValidatedSubUrl,
@@ -275,7 +266,7 @@ async fn fetch_single_hop_pinned(
 
     if url
         .bytes()
-        .any(|b| matches!(b, b'"' | b'\\' | b'\r' | b'\n' | b'\0'))
+        .any(|b| b < 0x20 || b == 0x7f || matches!(b, b'"' | b'\\'))
     {
         return Err(GuardrailError::invalid_argument(
             "url",
@@ -284,9 +275,10 @@ async fn fetch_single_hop_pinned(
     }
 
     let mut cmd = Command::new("curl");
-    // RSI #19 / P1-1: `-q` first disables ~/.curlrc; `-K -` passes URL via stdin (never argv/ps aux).
+    // RSI #19 / P1-1 / P2-1: `-q` disables ~/.curlrc, `-g` disables URL globbing, `-K -` passes URL via stdin.
     cmd.args([
         "-q",
+        "-g",
         "--noproxy",
         "*",
         "--proto",
@@ -327,8 +319,19 @@ async fn fetch_single_hop_pinned(
     })?;
     if let Some(mut stdin) = child.stdin.take() {
         let cfg_line = format!("url = \"{url}\"\n");
-        let _ = stdin.write_all(cfg_line.as_bytes()).await;
-        let _ = stdin.shutdown().await;
+        let write_res = tokio::time::timeout(Duration::from_secs(2), async {
+            stdin.write_all(cfg_line.as_bytes()).await?;
+            stdin.shutdown().await
+        })
+        .await;
+        if !matches!(write_res, Ok(Ok(()))) {
+            let _ = child.kill().await;
+            let _ = child.wait().await;
+            return Err(GuardrailError::sub_fetch_failed(
+                &validated.host,
+                "failed to pass subscription URL config to curl stdin",
+            ));
+        }
     }
     let stdout = child.stdout.take().ok_or_else(|| {
         GuardrailError::sub_fetch_failed(&validated.host, "failed to capture curl stdout")

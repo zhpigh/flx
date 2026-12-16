@@ -206,6 +206,7 @@ pub(crate) async fn handle_heal_status(
     let nodes = rt.cp.list_nodes().await;
     let subscription_health = rt.adaptive_scorer.summarize_subscription_health(&nodes);
     let dns_health = rt.dns.watchdog_snapshot();
+    let conflict_report = crate::handlers_wave22_diag::compute_conflict_report(rt).await;
     ok_connected(
         catalog,
         locale_pref,
@@ -215,8 +216,10 @@ pub(crate) async fn handle_heal_status(
             "state_version": st.state_version,
             "dns_health": dns_health,
             "quarantined_count": subscription_health.quarantined_count,
+            "circuit_open_count": subscription_health.circuit_open_count,
             "healthy_count": subscription_health.healthy_count,
             "subscription_health": subscription_health,
+            "conflict_summary": conflict_report.summary,
             "kill_switch": rt.kill_switch.status(),
         }),
     )

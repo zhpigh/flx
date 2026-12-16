@@ -217,6 +217,12 @@ impl LocalStunServer {
     }
 }
 
+impl Drop for LocalStunServer {
+    fn drop(&mut self) {
+        self.task.abort();
+    }
+}
+
 /// Send a real RFC 5389 STUN Binding Request over `sock` and return the observed reflexive `SocketAddr`.
 pub async fn probe_stun_reflexive_addr(
     sock: &UdpSocket,

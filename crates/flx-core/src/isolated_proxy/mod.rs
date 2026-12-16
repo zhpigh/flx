@@ -7,7 +7,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use serde::{Deserialize, Serialize};
 use tokio::io::{AsyncReadExt, AsyncWriteExt, copy_bidirectional};
 use tokio::net::{TcpListener, TcpStream};
-use tokio::sync::{RwLock, oneshot};
+use tokio::sync::{RwLock, watch};
 use tokio::task::JoinHandle;
 
 use crate::config::uri::split_host_port;
@@ -36,7 +36,7 @@ pub struct IsolatedProxyInfo {
 #[derive(Debug)]
 struct ActiveProxyEntry {
     info: IsolatedProxyInfo,
-    shutdown_tx: Option<oneshot::Sender<()>>,
+    shutdown_tx: Option<watch::Sender<bool>>,
     join: Option<JoinHandle<()>>,
 }
 
@@ -107,39 +107,27 @@ impl IsolatedProxyManager {
             trust: ctx.trust,
         };
 
-        let (shutdown_tx, mut shutdown_rx) = oneshot::channel::<()>();
+        let (shutdown_tx, mut shutdown_rx) = watch::channel(false);
+        let shutdown_tx_bg = shutdown_tx.clone();
         let entries_ref = Arc::clone(&self.entries);
         let id_clone = proxy_id.clone();
         let join = tokio::spawn(async move {
             let sleep = tokio::time::sleep(ttl);
             tokio::pin!(sleep);
-
             loop {
                 tokio::select! {
-                    _ = &mut sleep => {
-                        break;
-                    }
-                    _ = &mut shutdown_rx => {
-                        break;
-                    }
+                    _ = &mut sleep => { let _ = shutdown_tx_bg.send(true); break; }
+                    _ = shutdown_rx.changed() => { if *shutdown_rx.borrow() { break; } }
                     accepted = listener.accept() => {
-                        match accepted {
-                            Ok((stream, _peer)) => {
-                                let out_clone = Arc::clone(&outbound);
-                                tokio::spawn(async move {
-                                    let _ = handle_client(stream, out_clone).await;
-                                });
-                            }
-                            Err(_) => break,
-                        }
+                        let Ok((stream, _peer)) = accepted else { break };
+                        let out_clone = Arc::clone(&outbound);
+                        let conn_rx = shutdown_rx.clone();
+                        tokio::spawn(run_isolated_client(stream, out_clone, conn_rx));
                     }
                 }
             }
-
-            // Drop listener and remove from active registry on TTL expiry or manual revoke
             drop(listener);
-            let mut guard = entries_ref.write().await;
-            guard.remove(&id_clone);
+            entries_ref.write().await.remove(&id_clone);
         });
 
         {
@@ -185,7 +173,7 @@ impl IsolatedProxyManager {
         };
         if let Some(mut entry) = removed {
             if let Some(tx) = entry.shutdown_tx.take() {
-                let _ = tx.send(());
+                let _ = tx.send(true);
             }
             if let Some(join) = entry.join.take() {
                 let _ = join.await;
@@ -205,13 +193,27 @@ impl IsolatedProxyManager {
         let count = entries.len();
         for (_, mut entry) in entries {
             if let Some(tx) = entry.shutdown_tx.take() {
-                let _ = tx.send(());
+                let _ = tx.send(true);
             }
             if let Some(join) = entry.join.take() {
                 let _ = join.await;
             }
         }
         count
+    }
+}
+
+async fn run_isolated_client(
+    client: TcpStream,
+    outbound: Arc<dyn Outbound>,
+    mut shutdown_rx: watch::Receiver<bool>,
+) {
+    if *shutdown_rx.borrow() {
+        return;
+    }
+    tokio::select! {
+        _ = shutdown_rx.changed() => {}
+        _ = handle_client(client, outbound) => {}
     }
 }
 

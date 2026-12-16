@@ -20,6 +20,7 @@ mod handlers_wave18_mesh;
 mod handlers_wave18_pair;
 mod handlers_wave18_sub_share;
 mod handlers_wave2;
+mod handlers_wave22_diag;
 mod handlers_wave5;
 mod handlers_wave6;
 mod handlers_wave8;

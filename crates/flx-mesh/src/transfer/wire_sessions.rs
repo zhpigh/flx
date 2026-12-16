@@ -1,6 +1,7 @@
 //! Session slot state machine (`Reserving` -> `Active` -> `Finalizing`) for `SovereignTransferServer` (RSI #16).
 
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -21,7 +22,51 @@ pub(crate) struct ActiveReceiverSession {
     pub last_activity: Instant,
 }
 
-pub(crate) type SessionArc = Arc<AsyncMutex<ActiveReceiverSession>>;
+#[derive(Debug)]
+pub(crate) struct ActiveSessionHandle {
+    pub in_flight: AtomicUsize,
+    pub inner: AsyncMutex<Option<ActiveReceiverSession>>,
+}
+
+impl ActiveSessionHandle {
+    pub(crate) fn new(session: ActiveReceiverSession) -> Arc<Self> {
+        Arc::new(Self {
+            in_flight: AtomicUsize::new(0),
+            inner: AsyncMutex::new(Some(session)),
+        })
+    }
+}
+
+pub(crate) struct InFlightSliceGuard(SessionArc);
+
+impl InFlightSliceGuard {
+    pub(crate) fn new(session: SessionArc) -> Self {
+        Self(session)
+    }
+}
+
+impl Drop for InFlightSliceGuard {
+    fn drop(&mut self) {
+        self.0.in_flight.fetch_sub(1, Ordering::AcqRel);
+    }
+}
+
+pub(crate) type SessionArc = Arc<ActiveSessionHandle>;
+
+pub(crate) fn acquire_active_slice_session(
+    sessions: &SessionTable,
+    tid: &str,
+) -> Option<(SessionArc, InFlightSliceGuard)> {
+    let g = sessions.lock().ok()?;
+    match g.get(tid)? {
+        SessionSlot::Active { session, .. } => {
+            session.in_flight.fetch_add(1, Ordering::AcqRel);
+            let arc = Arc::clone(session);
+            Some((Arc::clone(&arc), InFlightSliceGuard::new(arc)))
+        }
+        SessionSlot::Reserving { .. } | SessionSlot::Finalizing { .. } => None,
+    }
+}
 
 #[derive(Debug)]
 pub(crate) enum SessionSlot {
@@ -138,7 +183,7 @@ pub(crate) fn cancel_session_in_table(
 pub(crate) fn begin_finalize_in_table(
     sessions: &SessionTable,
     tid: &str,
-) -> Result<ActiveReceiverSession, TransferError> {
+) -> Result<SessionArc, TransferError> {
     let mut guard = sessions
         .lock()
         .map_err(|_| TransferError::Protocol("session lock poisoned".into()))?;
@@ -152,7 +197,9 @@ pub(crate) fn begin_finalize_in_table(
         Some(SessionSlot::Reserving { .. }) => {
             return Err(TransferError::Protocol("transfer still reserving".into()));
         }
-        Some(SessionSlot::Active { session, .. }) if Arc::strong_count(session) > 1 => {
+        Some(SessionSlot::Active { session, .. })
+            if session.in_flight.load(Ordering::Acquire) > 0 =>
+        {
             return Err(TransferError::Protocol(
                 "session still busy during finalize".into(),
             ));
@@ -160,8 +207,7 @@ pub(crate) fn begin_finalize_in_table(
         Some(SessionSlot::Active { owner_actor, .. }) => owner_actor.clone(),
     };
     let Some(SessionSlot::Active {
-        session: sess_arc,
-        owner_actor: prev_owner,
+        session: sess_arc, ..
     }) = guard.insert(
         tid.to_string(),
         SessionSlot::Finalizing {
@@ -171,30 +217,22 @@ pub(crate) fn begin_finalize_in_table(
     else {
         return Err(TransferError::NotFound(tid.to_string()));
     };
-    match Arc::try_unwrap(sess_arc) {
-        Ok(m) => Ok(m.into_inner()),
-        Err(arc) => {
-            guard.insert(
-                tid.to_string(),
-                SessionSlot::Active {
-                    session: arc,
-                    owner_actor: prev_owner,
-                },
-            );
-            Err(TransferError::Protocol(
-                "session still busy during finalize".into(),
-            ))
-        }
-    }
+    Ok(sess_arc)
 }
 
 pub(crate) async fn finalize_session_in_table(
     sessions: &SessionTable,
     tid: &str,
 ) -> Result<WireCompletePayload, TransferError> {
-    // RSI #16: Atomically transition Active -> Finalizing and HOLD slot across `.await`!
-    let sess = begin_finalize_in_table(sessions, tid)?;
+    // RSI #16 / P2-2: Atomically transition Active -> Finalizing via in_flight counter (no Arc::strong_count race).
+    let sess_arc = begin_finalize_in_table(sessions, tid)?;
     let _finalizing_guard = SlotCleanupGuard::new(Arc::clone(sessions), tid.to_string());
+    let sess = {
+        let mut inner_guard = sess_arc.inner.lock().await;
+        inner_guard
+            .take()
+            .ok_or_else(|| TransferError::NotFound(tid.to_string()))?
+    };
     let tid_owned = tid.to_string();
     tokio::task::spawn_blocking(move || {
         let skipped = sess.receiver.skipped_zero_bytes();
@@ -213,7 +251,7 @@ pub(crate) async fn finalize_session_in_table(
 }
 
 pub(crate) async fn evict_idle_sessions(sessions: &SessionTable) {
-    let mut expired = Vec::new();
+    let mut expired_reserving: Vec<(String, Instant)> = Vec::new();
     let active_entries: Vec<(String, SessionArc)> = {
         let Ok(g) = sessions.lock() else { return };
         let mut out = Vec::new();
@@ -222,7 +260,7 @@ pub(crate) async fn evict_idle_sessions(sessions: &SessionTable) {
                 SessionSlot::Reserving { started_at, .. }
                     if started_at.elapsed() > SERVER_SESSION_IDLE_TIMEOUT =>
                 {
-                    expired.push(k.clone());
+                    expired_reserving.push((k.clone(), *started_at));
                 }
                 SessionSlot::Active { session, .. } => out.push((k.clone(), Arc::clone(session))),
                 SessionSlot::Reserving { .. } | SessionSlot::Finalizing { .. } => {}
@@ -230,18 +268,35 @@ pub(crate) async fn evict_idle_sessions(sessions: &SessionTable) {
         }
         out
     };
+    let mut expired_active: Vec<(String, SessionArc)> = Vec::new();
     for (tid, arc) in active_entries {
-        if let Ok(g) = arc.try_lock()
-            && g.last_activity.elapsed() > SERVER_SESSION_IDLE_TIMEOUT
-        {
-            expired.push(tid);
+        let is_idle = arc.in_flight.load(Ordering::Acquire) == 0
+            && arc.inner.try_lock().is_ok_and(|g| {
+                g.as_ref()
+                    .is_some_and(|s| s.last_activity.elapsed() > SERVER_SESSION_IDLE_TIMEOUT)
+            });
+        if is_idle {
+            expired_active.push((tid, arc));
         }
     }
-    if !expired.is_empty()
+    if (!expired_reserving.is_empty() || !expired_active.is_empty())
         && let Ok(mut g) = sessions.lock()
     {
-        for tid in expired {
-            if !matches!(g.get(&tid), Some(SessionSlot::Finalizing { .. })) {
+        for (tid, orig_started) in expired_reserving {
+            if matches!(
+                g.get(&tid),
+                Some(SessionSlot::Reserving { started_at, .. }) if *started_at == orig_started
+            ) {
+                g.remove(&tid);
+            }
+        }
+        for (tid, orig_arc) in expired_active {
+            if matches!(
+                g.get(&tid),
+                Some(SessionSlot::Active { session, .. })
+                    if Arc::ptr_eq(session, &orig_arc)
+                        && orig_arc.in_flight.load(Ordering::Acquire) == 0
+            ) {
                 g.remove(&tid);
             }
         }
@@ -284,5 +339,45 @@ mod tests {
                 .error_code(),
             "PROTOCOL_ERROR"
         );
+    }
+
+    #[tokio::test]
+    async fn p2_2_evict_idle_sessions_respects_ptr_eq_and_in_flight_finalize_gate() {
+        let dir = std::env::temp_dir().join(format!("flx-ws-p22-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("out.bin"), b"hello-wave22").unwrap();
+        let (manifest, hashes) = crate::transfer::build_manifest_from_sandbox_file(
+            &dir,
+            "out.bin",
+            "w22-ptr-eq-01",
+            crate::transfer::DEFAULT_CHUNK_SIZE_BYTES,
+            crate::transfer::TransferCarrier::LanWifi,
+            flx_core::QosClass::Bulk,
+        )
+        .unwrap();
+        let dst = dir.join("recv");
+        std::fs::create_dir_all(&dst).unwrap();
+        let (rx, _plan) = TransferPartReceiver::prepare(&dst, manifest, hashes).unwrap();
+        let sess_arc = ActiveSessionHandle::new(ActiveReceiverSession {
+            receiver: rx,
+            in_progress_hashers: HashMap::new(),
+            last_activity: Instant::now(),
+        });
+        let sessions: SessionTable = Arc::new(Mutex::new(HashMap::new()));
+        sessions.lock().unwrap().insert(
+            "w22-ptr-eq-01".into(),
+            SessionSlot::Active {
+                session: Arc::clone(&sess_arc),
+                owner_actor: Some("human:alice".into()),
+            },
+        );
+        // Simulate evict_idle_sessions holding an extra Arc clone (strong_count > 1)
+        let _extra_clone = Arc::clone(&sess_arc);
+        assert!(Arc::strong_count(&sess_arc) >= 3);
+        // With in_flight == 0, begin_finalize_in_table MUST succeed despite strong_count > 1!
+        let taken = begin_finalize_in_table(&sessions, "w22-ptr-eq-01").unwrap();
+        assert!(Arc::ptr_eq(&taken, &sess_arc));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

@@ -81,6 +81,7 @@ pub struct SubscriptionGroupHealth {
     pub total_nodes: usize,
     pub healthy_count: usize,
     pub quarantined_count: usize,
+    pub circuit_open_count: usize,
     pub half_open_count: usize,
     pub quarantined_nodes: Vec<String>,
 }
@@ -91,6 +92,7 @@ pub struct MultiSubscriptionHealthSummary {
     pub total_nodes: usize,
     pub healthy_count: usize,
     pub quarantined_count: usize,
+    pub circuit_open_count: usize,
     pub half_open_count: usize,
     pub groups: Vec<SubscriptionGroupHealth>,
 }
@@ -106,6 +108,7 @@ pub fn summarize_subscription_health_at(
     let mut total_nodes = 0usize;
     let mut healthy_count = 0usize;
     let mut quarantined_count = 0usize;
+    let mut circuit_open_count = 0usize;
     let mut half_open_count = 0usize;
 
     for node in routable {
@@ -124,6 +127,7 @@ pub fn summarize_subscription_health_at(
                 total_nodes: 0,
                 healthy_count: 0,
                 quarantined_count: 0,
+                circuit_open_count: 0,
                 half_open_count: 0,
                 quarantined_nodes: Vec::new(),
             });
@@ -131,10 +135,13 @@ pub fn summarize_subscription_health_at(
 
         let is_q = scorer.is_quarantined_at(&node.name, now);
         let state = scorer.circuit_state_at(&node.name, now);
-        if is_q || state == CircuitStateKind::Open {
+        if is_q {
             quarantined_count += 1;
             entry.quarantined_count += 1;
             entry.quarantined_nodes.push(node.name.clone());
+        } else if state == CircuitStateKind::Open {
+            circuit_open_count += 1;
+            entry.circuit_open_count += 1;
         } else if state == CircuitStateKind::HalfOpen {
             half_open_count += 1;
             entry.half_open_count += 1;
@@ -152,6 +159,7 @@ pub fn summarize_subscription_health_at(
         total_nodes,
         healthy_count,
         quarantined_count,
+        circuit_open_count,
         half_open_count,
         groups: by_group.into_values().collect(),
     }

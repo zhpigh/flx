@@ -7,7 +7,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use tokio::net::{TcpListener, TcpStream};
-use tokio::sync::{Mutex as AsyncMutex, oneshot};
+use tokio::sync::watch;
 use tokio::task::JoinHandle;
 
 use crate::transfer::contract::{TransferResumePlan, TransferState, UntrustedTransferManifestDto};
@@ -21,8 +21,9 @@ use crate::transfer::wire_codec::{
     decode_hash_batch, read_frame, write_frame, write_json_frame,
 };
 use crate::transfer::wire_sessions::{
-    ActiveReceiverSession, SessionSlot, SessionTable, SlotCleanupGuard, cancel_session_in_table,
-    evict_idle_sessions, finalize_session_in_table, inspect_session_state,
+    ActiveReceiverSession, ActiveSessionHandle, SessionArc, SessionSlot, SessionTable,
+    SlotCleanupGuard, acquire_active_slice_session, cancel_session_in_table, evict_idle_sessions,
+    finalize_session_in_table, inspect_session_state,
 };
 pub use crate::transfer::wire_sessions::{MAX_SERVER_SESSIONS, SERVER_SESSION_IDLE_TIMEOUT};
 
@@ -31,7 +32,7 @@ pub use crate::transfer::wire_sessions::{MAX_SERVER_SESSIONS, SERVER_SESSION_IDL
 pub struct SovereignTransferServer {
     pub listen_addr: SocketAddr,
     sessions: SessionTable,
-    shutdown_tx: Option<oneshot::Sender<()>>,
+    shutdown_tx: Option<watch::Sender<bool>>,
     join: JoinHandle<()>,
 }
 
@@ -48,14 +49,16 @@ impl SovereignTransferServer {
         let sessions: SessionTable = Arc::new(Mutex::new(HashMap::new()));
         let sessions_bg = Arc::clone(&sessions);
         let limiter = Arc::new(Mutex::new(ConnLimiter::default()));
-        let (shutdown_tx, mut shutdown_rx) = oneshot::channel();
+        let (shutdown_tx, mut shutdown_rx) = watch::channel(false);
 
         let join = tokio::spawn(async move {
             let mut reaper = tokio::time::interval(Duration::from_secs(10));
             reaper.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
             loop {
                 tokio::select! {
-                    _ = &mut shutdown_rx => break,
+                    _ = shutdown_rx.changed() => {
+                        if *shutdown_rx.borrow() { break; }
+                    }
                     _ = reaper.tick() => evict_idle_sessions(&sessions_bg).await,
                     accepted = listener.accept() => {
                         let Ok((stream, peer)) = accepted else { break };
@@ -67,8 +70,9 @@ impl SovereignTransferServer {
                         let s_arc = Arc::clone(&sessions_bg);
                         let l_arc = Arc::clone(&limiter);
                         let root = dest_root.clone();
+                        let conn_shutdown = shutdown_rx.clone();
                         tokio::spawn(async move {
-                            let _ = handle_server_conn(stream, &root, &s_arc).await;
+                            let _ = handle_server_conn(stream, &root, &s_arc, conn_shutdown).await;
                             if let Ok(mut g) = l_arc.lock() {
                                 g.release(peer.ip());
                             }
@@ -96,7 +100,7 @@ impl SovereignTransferServer {
 
     pub async fn shutdown(mut self) {
         if let Some(tx) = self.shutdown_tx.take() {
-            let _ = tx.send(());
+            let _ = tx.send(true);
         }
         let _ = self.join.await;
     }
@@ -106,20 +110,23 @@ async fn handle_server_conn(
     mut stream: TcpStream,
     dest_root: &Path,
     sessions: &SessionTable,
+    mut shutdown_rx: watch::Receiver<bool>,
 ) -> Result<(), TransferError> {
-    let mut owned_tid: Option<String> = None;
-    let mut owned_actor: Option<String> = None;
+    let mut owned: Option<(String, Option<String>, SessionArc)> = None;
     let res = run_conn_loop(
         &mut stream,
         dest_root,
         sessions,
-        &mut owned_tid,
-        &mut owned_actor,
+        &mut owned,
+        &mut shutdown_rx,
     )
     .await;
-    if let Some(tid) = owned_tid
+    if let Some((tid, _, owned_arc)) = owned
         && let Ok(mut g) = sessions.lock()
-        && !matches!(g.get(&tid), Some(SessionSlot::Finalizing { .. }))
+        && matches!(
+            g.get(&tid),
+            Some(SessionSlot::Active { session, .. }) if Arc::ptr_eq(session, &owned_arc)
+        )
     {
         g.remove(&tid);
     }
@@ -130,23 +137,32 @@ async fn run_conn_loop(
     stream: &mut TcpStream,
     dest_root: &Path,
     sessions: &SessionTable,
-    owned_tid: &mut Option<String>,
-    owned_actor: &mut Option<String>,
+    owned: &mut Option<(String, Option<String>, SessionArc)>,
+    shutdown_rx: &mut watch::Receiver<bool>,
 ) -> Result<(), TransferError> {
     loop {
-        let Ok((ftype, payload)) = read_frame(stream, CHUNK_SLICE_BYTES + 256).await else {
+        if *shutdown_rx.borrow() {
             return Ok(());
+        }
+        let (ftype, payload) = tokio::select! {
+            _ = shutdown_rx.changed() => {
+                if *shutdown_rx.borrow() { return Ok(()); }
+                continue;
+            }
+            res = read_frame(stream, CHUNK_SLICE_BYTES + 256) => match res {
+                Ok(frame) => frame,
+                Err(_) => return Ok(()),
+            }
         };
         match ftype {
             FRAME_OFFER => {
-                if owned_tid.is_some() {
+                if owned.is_some() {
                     write_frame(stream, FRAME_ERROR, b"BUDGET_EXCEEDED").await?;
                     return Ok(());
                 }
                 match handle_offer_handshake(stream, dest_root, sessions, &payload).await {
-                    Ok((tid, actor, plan)) => {
-                        *owned_tid = Some(tid);
-                        *owned_actor = actor;
+                    Ok((tid, actor, sess_arc, plan)) => {
+                        *owned = Some((tid, actor, sess_arc));
                         let resp = WireResumeResponse {
                             transfer_id: plan.transfer_id,
                             chunk_bitmap: plan.chunk_bitmap.to_base64url(),
@@ -176,14 +192,16 @@ async fn run_conn_loop(
                     write_frame(stream, FRAME_ERROR, b"INVALID_TRANSFER_ID").await?;
                     return Ok(());
                 }
-                if owned_tid.as_deref() != Some(tid.as_str()) {
-                    write_frame(stream, FRAME_ERROR, b"NOT_FOUND").await?;
-                    return Ok(());
-                }
-                match cancel_session_in_table(sessions, &tid, owned_actor.as_deref()) {
+                let actor = match owned.as_ref() {
+                    Some((o_tid, o_actor, _)) if o_tid == &tid => o_actor.as_deref(),
+                    _ => {
+                        write_frame(stream, FRAME_ERROR, b"NOT_FOUND").await?;
+                        return Ok(());
+                    }
+                };
+                match cancel_session_in_table(sessions, &tid, actor) {
                     Ok(()) => {
-                        *owned_tid = None;
-                        *owned_actor = None;
+                        *owned = None;
                         write_frame(stream, FRAME_COMPLETE, b"CANCELLED").await?;
                     }
                     Err(err) => {
@@ -198,14 +216,15 @@ async fn run_conn_loop(
                     write_frame(stream, FRAME_ERROR, b"INVALID_TRANSFER_ID").await?;
                     return Ok(());
                 }
-                if owned_tid.as_deref() != Some(tid.as_str()) {
+                if owned.as_ref().map(|(t, _, _)| t.as_str()) != Some(tid.as_str()) {
                     write_frame(stream, FRAME_ERROR, b"NOT_FOUND").await?;
                     return Ok(());
                 }
-                *owned_tid = None;
-                *owned_actor = None;
                 match finalize_session_in_table(sessions, &tid).await {
-                    Ok(done) => write_json_frame(stream, FRAME_COMPLETE, &done).await?,
+                    Ok(done) => {
+                        *owned = None;
+                        write_json_frame(stream, FRAME_COMPLETE, &done).await?;
+                    }
                     Err(err) => {
                         write_frame(stream, FRAME_ERROR, err.error_code().as_bytes()).await?;
                     }
@@ -222,7 +241,7 @@ async fn handle_offer_handshake(
     dest_root: &Path,
     sessions: &SessionTable,
     payload: &[u8],
-) -> Result<(String, Option<String>, TransferResumePlan), TransferError> {
+) -> Result<(String, Option<String>, SessionArc, TransferResumePlan), TransferError> {
     let wire: WireOfferPayload = flx_core::parse_json_utf8(payload)
         .map_err(|e| TransferError::Protocol(format!("decode offer: {e}")))?;
     let owner_actor = wire
@@ -298,23 +317,23 @@ async fn handle_offer_handshake(
     .await
     .map_err(|e| TransferError::Protocol(format!("prepare join error: {e}")))??;
 
-    let sess_arc = Arc::new(AsyncMutex::new(ActiveReceiverSession {
+    let sess_arc = ActiveSessionHandle::new(ActiveReceiverSession {
         receiver,
         in_progress_hashers: HashMap::new(),
         last_activity: Instant::now(),
-    }));
+    });
     let mut guard = sessions
         .lock()
         .map_err(|_| TransferError::Protocol("session lock poisoned".into()))?;
     guard.insert(
         tid.clone(),
         SessionSlot::Active {
-            session: sess_arc,
+            session: Arc::clone(&sess_arc),
             owner_actor: owner_actor.clone(),
         },
     );
     reserve_guard.disarm();
-    Ok((tid, owner_actor, plan))
+    Ok((tid, owner_actor, sess_arc, plan))
 }
 
 async fn handle_slice(sessions: &SessionTable, payload: Vec<u8>) -> Option<(u32, bool)> {
@@ -332,46 +351,47 @@ async fn handle_slice(sessions: &SessionTable, payload: Vec<u8>) -> Option<(u32,
     let is_last = hdr[8] == 1;
     let data_start = 2 + tid_len + 9;
 
-    let sess_arc = match sessions.lock().ok()?.get(tid)? {
-        SessionSlot::Active { session, .. } => Arc::clone(session),
-        SessionSlot::Reserving { .. } | SessionSlot::Finalizing { .. } => return None,
-    };
-    let mut sess_guard = sess_arc.lock_owned().await;
-    tokio::task::spawn_blocking(move || {
-        let sess = &mut *sess_guard;
-        sess.last_activity = Instant::now();
-        if !sess.in_progress_hashers.contains_key(&chunk_idx)
-            && sess.in_progress_hashers.len() >= MAX_PARALLEL_LANES
+    let (sess_arc, _guard) = acquire_active_slice_session(sessions, tid)?;
+    let mut sess_guard = sess_arc.inner.lock().await;
+    let mut sess_opt = sess_guard.take()?;
+    let (returned, out) = tokio::task::spawn_blocking(move || {
+        sess_opt.last_activity = Instant::now();
+        if !sess_opt.in_progress_hashers.contains_key(&chunk_idx)
+            && sess_opt.in_progress_hashers.len() >= MAX_PARALLEL_LANES
         {
-            return Some((chunk_idx, false));
+            return (sess_opt, Some((chunk_idx, false)));
         }
         let data = &payload[data_start..];
-        let entry = sess
+        let entry = sess_opt
             .in_progress_hashers
             .entry(chunk_idx)
             .or_insert_with(|| (blake3::Hasher::new(), 0));
         if slice_off != entry.1
-            || sess
+            || sess_opt
                 .receiver
                 .write_chunk_slice(chunk_idx, slice_off, data)
                 .is_err()
         {
-            sess.in_progress_hashers.remove(&chunk_idx);
-            return Some((chunk_idx, false));
+            sess_opt.in_progress_hashers.remove(&chunk_idx);
+            return (sess_opt, Some((chunk_idx, false)));
         }
         entry.0.update(data);
         entry.1 += data.len();
         if is_last {
-            let (hasher, _) = sess.in_progress_hashers.remove(&chunk_idx)?;
+            let Some((hasher, _)) = sess_opt.in_progress_hashers.remove(&chunk_idx) else {
+                return (sess_opt, None);
+            };
             let digest = *hasher.finalize().as_bytes();
-            let ok = sess
+            let ok = sess_opt
                 .receiver
                 .commit_verified_chunk(chunk_idx, digest)
                 .is_ok();
-            return Some((chunk_idx, ok));
+            return (sess_opt, Some((chunk_idx, ok)));
         }
-        None
+        (sess_opt, None)
     })
     .await
-    .ok()?
+    .ok()?;
+    *sess_guard = Some(returned);
+    out
 }

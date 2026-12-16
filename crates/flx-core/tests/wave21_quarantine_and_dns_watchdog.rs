@@ -245,12 +245,24 @@ fn dns_health_watchdog_detects_timeout_pollution_fakeip_and_auto_recovers() {
     assert_eq!(recovered.recovery_switches, 1);
     assert_eq!(wd.effective_upstreams_at(&primary, t_rec), primary);
 
-    // 4. UnifiedDnsEngine routes overseas upstreams through watchdog automatically
+    // 4. UnifiedDnsEngine routes overseas fallback through encrypted overseas bootstrap upstreams
+    //    (NEVER silently downgrading overseas domains to plaintext domestic UDP).
     let engine = UnifiedDnsEngine::default();
     engine.watchdog().record_upstream_timeout();
     engine.watchdog().record_upstream_timeout();
     let res = engine.resolve("example.com").unwrap();
-    assert_eq!(res.upstream_servers, engine.config().china_upstreams);
+    assert_eq!(
+        res.upstream_servers,
+        engine.config().overseas_fallback_upstreams
+    );
+    assert_ne!(res.upstream_servers, engine.config().china_upstreams);
+    assert!(
+        res.upstream_servers
+            .iter()
+            .all(|u| u.starts_with("https://")
+                || u.starts_with("tls://")
+                || u.starts_with("quic://"))
+    );
     assert_eq!(
         engine.watchdog_snapshot().state,
         DnsHealthState::FallbackBootstrap

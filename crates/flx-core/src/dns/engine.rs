@@ -16,7 +16,10 @@ use crate::dns::cache::{
 use crate::dns::types::{
     DnsEngineStats, DnsResolutionSource, DnsResolveOutcome, DnsUpstreamRoute, UnifiedDnsConfig,
 };
-use crate::dns::watchdog::{DnsHealthSnapshot, DnsHealthWatchdog, DnsWatchdogConfig};
+use crate::dns::watchdog::{
+    DEFAULT_DNS_FAILURE_THRESHOLD, DEFAULT_DNS_FALLBACK_COOLDOWN, DEFAULT_DNS_RECOVERY_PROBES,
+    DnsHealthSnapshot, DnsHealthWatchdog, DnsWatchdogConfig,
+};
 use crate::routing::service_packs::{all_service_packs, compile_service_pack_trie};
 use crate::routing::trie::DomainSuffixTrie;
 use crate::safety::GuardrailError;
@@ -51,10 +54,13 @@ impl UnifiedDnsEngine {
             }
         }
         let watchdog = DnsHealthWatchdog::new(DnsWatchdogConfig {
+            failure_threshold: DEFAULT_DNS_FAILURE_THRESHOLD,
+            recovery_success_threshold: DEFAULT_DNS_RECOVERY_PROBES,
+            fallback_cooldown: DEFAULT_DNS_FALLBACK_COOLDOWN,
             fake_ip_base: config.fake_ip_base,
             fake_ip_prefix: config.fake_ip_prefix,
             bootstrap_upstreams: config.china_upstreams.clone(),
-            ..DnsWatchdogConfig::default()
+            overseas_bootstrap_upstreams: config.overseas_fallback_upstreams.clone(),
         });
         let initial_state = DnsEngineState::new(&config);
         Self {
@@ -364,7 +370,7 @@ impl UnifiedDnsEngine {
                 .effective_upstreams(&self.config.china_upstreams),
             DnsUpstreamRoute::OverseasSecure => self
                 .watchdog
-                .effective_upstreams(&self.config.overseas_upstreams),
+                .effective_overseas_upstreams(&self.config.overseas_upstreams),
             DnsUpstreamRoute::LocalPrivate | DnsUpstreamRoute::BypassLoopback => Vec::new(),
         }
     }

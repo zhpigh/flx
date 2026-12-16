@@ -16,7 +16,7 @@ use serde_json::{Value, json};
 use thiserror::Error;
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::net::{UnixListener, UnixStream};
-use tokio::sync::oneshot;
+use tokio::sync::watch;
 use tokio::task::JoinHandle;
 
 use crate::handlers::dispatch_rpc_with_runtime;
@@ -66,7 +66,7 @@ pub struct DaemonHandle {
     pub control_plane: ControlPlane,
     pub runtime: DaemonRuntime,
     pub mixed_listen_addr: Option<SocketAddr>,
-    shutdown_tx: Option<oneshot::Sender<()>>,
+    shutdown_tx: Option<watch::Sender<bool>>,
     join: JoinHandle<()>,
 }
 
@@ -74,7 +74,7 @@ impl DaemonHandle {
     /// Gracefully stop the daemon, close all isolated proxies, and remove socket/token files.
     pub async fn shutdown(mut self) {
         if let Some(tx) = self.shutdown_tx.take() {
-            let _ = tx.send(());
+            let _ = tx.send(true);
         }
         let _ = self.join.await;
     }
@@ -230,11 +230,15 @@ pub async fn start_daemon(config: DaemonConfig) -> Result<DaemonHandle, DaemonEr
     let token_cleanup = config.token_file.clone();
     let mut version_rx = cp.subscribe_state_version().await;
 
-    let (shutdown_tx, mut shutdown_rx) = oneshot::channel::<()>();
+    let (shutdown_tx, mut shutdown_rx) = watch::channel(false);
     let join = tokio::spawn(async move {
         loop {
             tokio::select! {
-                _ = &mut shutdown_rx => break,
+                _ = shutdown_rx.changed() => {
+                    if *shutdown_rx.borrow() {
+                        break;
+                    }
+                }
                 changed = version_rx.changed() => {
                     if changed.is_ok() {
                         let _ = rt_clone.reconcile_mixed_routing().await;
@@ -245,8 +249,9 @@ pub async fn start_daemon(config: DaemonConfig) -> Result<DaemonHandle, DaemonEr
                         Ok((stream, _)) => {
                             let rt_req = rt_clone.clone();
                             let tok_req = Arc::clone(&token_arc);
+                            let conn_shutdown = shutdown_rx.clone();
                             tokio::spawn(async move {
-                                let _ = handle_connection(stream, rt_req, tok_req).await;
+                                let _ = handle_connection(stream, rt_req, tok_req, conn_shutdown).await;
                             });
                         }
                         Err(_) => break,
@@ -292,11 +297,27 @@ async fn handle_connection(
     stream: UnixStream,
     rt: DaemonRuntime,
     token: Arc<CapabilityToken>,
+    mut shutdown_rx: watch::Receiver<bool>,
 ) -> std::io::Result<()> {
     let (reader, mut writer) = stream.into_split();
     let mut lines = BufReader::new(reader).lines();
 
-    while let Some(line) = lines.next_line().await? {
+    loop {
+        if *shutdown_rx.borrow() {
+            break;
+        }
+        let line = tokio::select! {
+            _ = shutdown_rx.changed() => {
+                if *shutdown_rx.borrow() {
+                    break;
+                }
+                continue;
+            }
+            res = lines.next_line() => match res? {
+                Some(line) => line,
+                None => break,
+            }
+        };
         if line.trim().is_empty() {
             continue;
         }

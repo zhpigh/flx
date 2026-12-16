@@ -3,87 +3,6 @@
 import Darwin
 import Foundation
 
-/// Errors thrown while locating, starting, or validating the embedded `flxctl` daemon.
-public enum EmbeddedDaemonError: Error, LocalizedError, Equatable, Sendable {
-    case binaryNotFound(searched: [String])
-    case socketPathTooLong(String)
-    case launchFailed(String)
-    case prematureExit(status: Int32, stderr: String)
-    case startupTimeout(socketPath: String, tokenPath: String, stderr: String)
-
-    public var errorDescription: String? {
-        switch self {
-        case .binaryNotFound(let searched):
-            return "Embedded flxctl daemon binary not found (searched: \(searched.joined(separator: ", ")))"
-        case .socketPathTooLong(let path):
-            return "Unix socket path exceeds 100-byte safety limit: \(path)"
-        case .launchFailed(let detail):
-            return "Failed to launch embedded flxctl daemon: \(detail)"
-        case .prematureExit(let status, let stderr):
-            return "Embedded flxctl daemon exited early with status \(status): \(stderr)"
-        case .startupTimeout(let socketPath, let tokenPath, let stderr):
-            return "Timed out waiting for daemon socket (\(socketPath)) and token (\(tokenPath)): \(stderr)"
-        }
-    }
-}
-
-/// Launch configuration for the embedded `flxctl daemon` helper process.
-/// Never passes `--sysproxy` so host OS proxy settings are never mutated implicitly.
-public struct EmbeddedDaemonConfig: Equatable, Sendable {
-    public let binaryURL: URL
-    public let runtimeDirectory: URL
-    public let mixedListenAddr: String
-    public let confirmMs: UInt64
-    public let startupTimeoutSeconds: TimeInterval
-    public let shutdownTimeoutSeconds: TimeInterval
-    public let removeRuntimeDirectoryOnStop: Bool
-    public let extraEnvironment: [String: String]
-
-    public var socketPath: String {
-        runtimeDirectory.appendingPathComponent("flx.sock").path
-    }
-
-    public var tokenFilePath: String {
-        runtimeDirectory.appendingPathComponent("flx.token").path
-    }
-
-    public var profilePath: String {
-        runtimeDirectory.appendingPathComponent("profile.json").path
-    }
-
-    public init(
-        binaryURL: URL,
-        runtimeDirectory: URL,
-        mixedListenAddr: String = "127.0.0.1:0",
-        confirmMs: UInt64 = 10_000,
-        startupTimeoutSeconds: TimeInterval = 6.0,
-        shutdownTimeoutSeconds: TimeInterval = 2.5,
-        removeRuntimeDirectoryOnStop: Bool = false,
-        extraEnvironment: [String: String] = [:]
-    ) {
-        self.binaryURL = binaryURL
-        self.runtimeDirectory = runtimeDirectory
-        self.mixedListenAddr = mixedListenAddr
-        self.confirmMs = confirmMs
-        self.startupTimeoutSeconds = max(0.5, startupTimeoutSeconds)
-        self.shutdownTimeoutSeconds = max(0.5, shutdownTimeoutSeconds)
-        self.removeRuntimeDirectoryOnStop = removeRuntimeDirectoryOnStop
-        self.extraEnvironment = extraEnvironment
-    }
-
-    /// Build exact CLI arguments for `flxctl daemon` (never includes `--sysproxy`).
-    public func launchArguments() -> [String] {
-        [
-            "--socket", socketPath,
-            "--token-file", tokenFilePath,
-            "daemon",
-            "--profile", profilePath,
-            "--confirm-ms", String(confirmMs),
-            "--mixed-listen", mixedListenAddr
-        ]
-    }
-}
-
 /// Manages the lifecycle of an embedded real `flxctl daemon` child process:
 /// - Locates `Flx.app/Contents/Helpers/flxctl` or `FLX_DAEMON_BIN` / `FLX_LIVE_DAEMON_BIN`
 /// - Launches in an isolated 0700 runtime directory with `--mixed-listen 127.0.0.1:0` (no `--sysproxy`)
@@ -96,7 +15,8 @@ public final class EmbeddedDaemonManager: @unchecked Sendable {
     private var process: Process?
     private var stderrPipe: Pipe?
     private var stderrBuffer = Data()
-    private var isStopped = false
+    private var userStopped = false
+    private var isStarting = false
     private let maxStderrBytes = 16_384
 
     public init(config: EmbeddedDaemonConfig) {
@@ -214,17 +134,28 @@ public final class EmbeddedDaemonManager: @unchecked Sendable {
     }
 
     /// Launch the embedded `flxctl daemon` and wait until its `0600` socket & token are ready.
+    /// Serializes concurrent callers via `isStarting` (zero orphan race) and keeps transient start
+    /// failures retryable (separate from explicit user `stop()`).
     public func start() throws {
-        lock.lock()
-        if isStopped {
+        while true {
+            lock.lock()
+            if userStopped {
+                lock.unlock()
+                return
+            }
+            if let existing = process, existing.isRunning {
+                lock.unlock()
+                return
+            }
+            if !isStarting {
+                isStarting = true
+                lock.unlock()
+                break
+            }
             lock.unlock()
-            return
+            usleep(10_000)
         }
-        if let existing = process, existing.isRunning {
-            lock.unlock()
-            return
-        }
-        lock.unlock()
+        defer { clearStartingFlag() }
 
         guard config.socketPath.utf8.count < 100 else {
             throw EmbeddedDaemonError.socketPathTooLong(config.socketPath)
@@ -248,9 +179,7 @@ public final class EmbeddedDaemonManager: @unchecked Sendable {
         proc.arguments = config.launchArguments()
         if !config.extraEnvironment.isEmpty {
             var mergedEnv = ProcessInfo.processInfo.environment
-            for (k, v) in config.extraEnvironment {
-                mergedEnv[k] = v
-            }
+            for (k, v) in config.extraEnvironment { mergedEnv[k] = v }
             proc.environment = mergedEnv
         }
         proc.standardInput = FileHandle.nullDevice
@@ -260,17 +189,17 @@ public final class EmbeddedDaemonManager: @unchecked Sendable {
         proc.standardError = errPipe
         errPipe.fileHandleForReading.readabilityHandler = { [weak self] handle in
             let chunk = handle.availableData
-            guard !chunk.isEmpty, let self else { return }
-            self.appendStderr(chunk)
+            if chunk.isEmpty {
+                handle.readabilityHandler = nil
+                return
+            }
+            self?.appendStderr(chunk)
         }
 
-        lock.lock()
-        if isStopped {
-            lock.unlock()
+        if checkStopped() {
             errPipe.fileHandleForReading.readabilityHandler = nil
             return
         }
-        lock.unlock()
 
         do {
             try proc.run()
@@ -280,7 +209,7 @@ public final class EmbeddedDaemonManager: @unchecked Sendable {
         }
 
         lock.lock()
-        if isStopped {
+        if userStopped {
             lock.unlock()
             errPipe.fileHandleForReading.readabilityHandler = nil
             terminateProcess(proc)
@@ -295,13 +224,13 @@ public final class EmbeddedDaemonManager: @unchecked Sendable {
         let deadline = Date().addingTimeInterval(config.startupTimeoutSeconds)
         while Date() < deadline {
             if checkStopped() {
-                stop()
+                cleanupTransientProcess()
                 return
             }
             if !proc.isRunning {
                 let errText = capturedStderr()
                 let status = proc.terminationStatus
-                stop()
+                cleanupTransientProcess()
                 throw EmbeddedDaemonError.prematureExit(status: status, stderr: errText)
             }
             if Self.isSocketAndTokenReady(socketPath: config.socketPath, tokenPath: config.tokenFilePath) {
@@ -311,7 +240,7 @@ public final class EmbeddedDaemonManager: @unchecked Sendable {
         }
 
         let errText = capturedStderr()
-        stop()
+        cleanupTransientProcess()
         throw EmbeddedDaemonError.startupTimeout(
             socketPath: config.socketPath,
             tokenPath: config.tokenFilePath,
@@ -322,7 +251,7 @@ public final class EmbeddedDaemonManager: @unchecked Sendable {
     /// Gracefully stop the embedded daemon (`SIGTERM`, then `SIGKILL` fallback) and clean up files.
     public func stop() {
         lock.lock()
-        isStopped = true
+        userStopped = true
         let proc = process
         let pipe = stderrPipe
         process = nil
@@ -334,12 +263,40 @@ public final class EmbeddedDaemonManager: @unchecked Sendable {
         cleanupRuntimeFiles()
     }
 
+    /// Explicitly clear `userStopped` and launch a fresh daemon instance (TerminateAndSpawn self-heal).
+    public func restart() throws {
+        stop()
+        lock.lock()
+        userStopped = false
+        lock.unlock()
+        try start()
+    }
+
     // MARK: - Helpers
+
+    private func clearStartingFlag() {
+        lock.lock()
+        isStarting = false
+        lock.unlock()
+    }
+
+    private func cleanupTransientProcess() {
+        lock.lock()
+        let proc = process
+        let pipe = stderrPipe
+        process = nil
+        stderrPipe = nil
+        lock.unlock()
+
+        pipe?.fileHandleForReading.readabilityHandler = nil
+        if let proc { terminateProcess(proc) }
+        cleanupRuntimeFiles()
+    }
 
     private func checkStopped() -> Bool {
         lock.lock()
         defer { lock.unlock() }
-        return isStopped
+        return userStopped
     }
 
     private func terminateProcess(_ proc: Process) {

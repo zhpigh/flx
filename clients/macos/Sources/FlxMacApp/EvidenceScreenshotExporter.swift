@@ -48,140 +48,144 @@ enum EvidenceScreenshotExporter {
         initialInspectorPresented: Bool = false,
         configure: (AppViewModel) -> Void
     ) throws {
-        let (vm, tc, ls) = EvidenceFixtures.makeBaseViewModel(
-            theme: theme,
-            locale: locale,
-            systemAppearance: systemAppearance
-        )
-        configure(vm)
+        try autoreleasepool {
+            let (vm, tc, ls) = EvidenceFixtures.makeBaseViewModel(
+                theme: theme,
+                locale: locale,
+                systemAppearance: systemAppearance
+            )
+            configure(vm)
 
-        let targetAppearance = tc.resolvedTheme.nsAppearance
-        let palette = FlxCraftPalette.resolve(tc.resolvedTheme)
-        NSApp.appearance = targetAppearance
+            let targetAppearance = tc.resolvedTheme.nsAppearance
+            let palette = FlxCraftPalette.resolve(tc.resolvedTheme)
+            NSApp.appearance = targetAppearance
 
-        let rootView = MainControlWindow(
-            viewModel: vm,
-            themeController: tc,
-            localeStore: ls,
-            autoStartPolling: false,
-            attachWindowZeroFouc: false,
-            initialDetailStripExpanded: initialDetailStripExpanded,
-            initialInspectorPresented: initialInspectorPresented
-        )
-        .environment(\.controlActiveState, .key)
-        .frame(width: 920, height: 620)
+            let rootView = MainControlWindow(
+                viewModel: vm,
+                themeController: tc,
+                localeStore: ls,
+                autoStartPolling: false,
+                attachWindowZeroFouc: false,
+                initialDetailStripExpanded: initialDetailStripExpanded,
+                initialInspectorPresented: initialInspectorPresented
+            )
+            .environment(\.controlActiveState, .key)
+            .frame(width: 920, height: 620)
 
-        let controller = NSHostingController(rootView: rootView)
-        let window = ActiveOffscreenWindow(contentViewController: controller)
-        window.styleMask = [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView]
-        window.titlebarAppearsTransparent = true
-        window.titleVisibility = .hidden
-        window.title = ls.ui(pageTitleKey(for: vm.activePage))
-        window.appearance = targetAppearance
-        window.backgroundColor = palette.stageNSColor
-        window.isReleasedWhenClosed = false
-        window.setContentSize(NSSize(width: 920, height: 620))
-        window.setFrameOrigin(NSPoint(x: -16_000, y: -16_000))
-        window.orderBack(nil)
+            let controller = NSHostingController(rootView: rootView)
+            let window = ActiveOffscreenWindow(contentViewController: controller)
+            window.styleMask = [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView]
+            window.titlebarAppearsTransparent = true
+            window.titleVisibility = .hidden
+            window.title = ls.ui(pageTitleKey(for: vm.activePage))
+            window.appearance = targetAppearance
+            window.backgroundColor = palette.stageNSColor
+            window.isReleasedWhenClosed = false
+            window.setContentSize(NSSize(width: 920, height: 620))
+            window.setFrameOrigin(NSPoint(x: -16_000, y: -16_000))
+            window.orderBack(nil)
 
-        let hasModal = vm.isPairSheetPresented || vm.isAddSheetPresented || vm.isSubManagerSheetPresented || vm.isAddRuleSheetPresented
-        pumpRunLoop(seconds: hasModal ? 0.45 : 0.30)
-        window.layoutIfNeeded()
-        window.displayIfNeeded()
+            let hasModal = vm.isPairSheetPresented || vm.isAddSheetPresented || vm.isSubManagerSheetPresented || vm.isAddRuleSheetPresented
+            pumpRunLoop(seconds: hasModal ? 0.45 : 0.30)
+            window.layoutIfNeeded()
+            window.displayIfNeeded()
 
-        guard let captureTarget = window.contentView?.superview ?? window.contentView else {
+            guard let captureTarget = window.contentView?.superview ?? window.contentView else {
+                window.close()
+                throw makeError(1, "Missing NSWindow view hierarchy for \(filename)")
+            }
+
+            let baseImage = try captureViewAt2x(captureTarget, appearance: targetAppearance)
+            let finalImage: CGImage
+            if let sheet = window.attachedSheet,
+               let sheetTarget = sheet.contentView?.superview ?? sheet.contentView {
+                sheet.appearance = targetAppearance
+                sheet.layoutIfNeeded()
+                sheet.displayIfNeeded()
+                let sheetImage = try captureViewAt2x(sheetTarget, appearance: targetAppearance)
+                finalImage = try compositeSheet(
+                    sheetImage,
+                    over: baseImage,
+                    isDark: tc.resolvedTheme == .dark
+                )
+            } else {
+                finalImage = try flattenWindowCorners(
+                    baseImage,
+                    isDark: tc.resolvedTheme == .dark
+                )
+            }
+
+            window.orderOut(nil)
             window.close()
-            throw makeError(1, "Missing NSWindow view hierarchy for \(filename)")
-        }
-
-        let baseImage = try captureViewAt2x(captureTarget, appearance: targetAppearance)
-        let finalImage: CGImage
-        if let sheet = window.attachedSheet,
-           let sheetTarget = sheet.contentView?.superview ?? sheet.contentView {
-            sheet.appearance = targetAppearance
-            sheet.layoutIfNeeded()
-            sheet.displayIfNeeded()
-            let sheetImage = try captureViewAt2x(sheetTarget, appearance: targetAppearance)
-            finalImage = try compositeSheet(
-                sheetImage,
-                over: baseImage,
-                isDark: tc.resolvedTheme == .dark
-            )
-        } else {
-            finalImage = try flattenWindowCorners(
-                baseImage,
-                isDark: tc.resolvedTheme == .dark
+            try EvidencePngEncoder.writeIndexedPNG(
+                cgImage: finalImage,
+                to: outputDir.appendingPathComponent(filename)
             )
         }
-
-        window.orderOut(nil)
-        window.close()
-        try EvidencePngEncoder.writeIndexedPNG(
-            cgImage: finalImage,
-            to: outputDir.appendingPathComponent(filename)
-        )
     }
 
     private static func renderMenuBarPopover(filename: String, to outputDir: URL) throws {
-        let (vm, tc, ls) = EvidenceFixtures.makeBaseViewModel(theme: .dark, locale: "zh-Hans")
-        let targetAppearance = tc.resolvedTheme.nsAppearance
-        NSApp.appearance = targetAppearance
+        try autoreleasepool {
+            let (vm, tc, ls) = EvidenceFixtures.makeBaseViewModel(theme: .dark, locale: "zh-Hans")
+            let targetAppearance = tc.resolvedTheme.nsAppearance
+            NSApp.appearance = targetAppearance
 
-        let popoverView = MenuBarPopoverView(
-            viewModel: vm,
-            themeController: tc,
-            localeStore: ls,
-            openMainWindow: {}
-        )
-        .environment(\.controlActiveState, .key)
-        let hostingView = NSHostingView(rootView: popoverView)
-        hostingView.translatesAutoresizingMaskIntoConstraints = false
-        let fitting = hostingView.fittingSize
-        let size = NSSize(width: max(288, fitting.width), height: max(300, fitting.height))
+            let popoverView = MenuBarPopoverView(
+                viewModel: vm,
+                themeController: tc,
+                localeStore: ls,
+                openMainWindow: {}
+            )
+            .environment(\.controlActiveState, .key)
+            let hostingView = NSHostingView(rootView: popoverView)
+            hostingView.translatesAutoresizingMaskIntoConstraints = false
+            let fitting = hostingView.fittingSize
+            let size = NSSize(width: max(288, fitting.width), height: max(300, fitting.height))
 
-        let effectView = NSVisualEffectView(frame: NSRect(origin: .zero, size: size))
-        effectView.material = .popover
-        effectView.blendingMode = .withinWindow
-        effectView.state = .active
-        effectView.appearance = targetAppearance
-        effectView.wantsLayer = true
-        effectView.layer?.cornerRadius = 12
-        effectView.layer?.masksToBounds = true
+            let effectView = NSVisualEffectView(frame: NSRect(origin: .zero, size: size))
+            effectView.material = .popover
+            effectView.blendingMode = .withinWindow
+            effectView.state = .active
+            effectView.appearance = targetAppearance
+            effectView.wantsLayer = true
+            effectView.layer?.cornerRadius = 12
+            effectView.layer?.masksToBounds = true
 
-        effectView.addSubview(hostingView)
-        NSLayoutConstraint.activate([
-            hostingView.leadingAnchor.constraint(equalTo: effectView.leadingAnchor),
-            hostingView.trailingAnchor.constraint(equalTo: effectView.trailingAnchor),
-            hostingView.topAnchor.constraint(equalTo: effectView.topAnchor),
-            hostingView.bottomAnchor.constraint(equalTo: effectView.bottomAnchor)
-        ])
+            effectView.addSubview(hostingView)
+            NSLayoutConstraint.activate([
+                hostingView.leadingAnchor.constraint(equalTo: effectView.leadingAnchor),
+                hostingView.trailingAnchor.constraint(equalTo: effectView.trailingAnchor),
+                hostingView.topAnchor.constraint(equalTo: effectView.topAnchor),
+                hostingView.bottomAnchor.constraint(equalTo: effectView.bottomAnchor)
+            ])
 
-        let window = ActiveOffscreenWindow(
-            contentRect: NSRect(origin: NSPoint(x: -16_000, y: -16_000), size: size),
-            styleMask: [.borderless],
-            backing: .buffered,
-            defer: false
-        )
-        window.isOpaque = false
-        window.backgroundColor = .clear
-        window.appearance = targetAppearance
-        window.isReleasedWhenClosed = false
-        window.contentView = effectView
-        window.orderBack(nil)
+            let window = ActiveOffscreenWindow(
+                contentRect: NSRect(origin: NSPoint(x: -16_000, y: -16_000), size: size),
+                styleMask: [.borderless],
+                backing: .buffered,
+                defer: false
+            )
+            window.isOpaque = false
+            window.backgroundColor = .clear
+            window.appearance = targetAppearance
+            window.isReleasedWhenClosed = false
+            window.contentView = effectView
+            window.orderBack(nil)
 
-        pumpRunLoop(seconds: 0.25)
-        effectView.layoutSubtreeIfNeeded()
-        window.displayIfNeeded()
+            pumpRunLoop(seconds: 0.25)
+            effectView.layoutSubtreeIfNeeded()
+            window.displayIfNeeded()
 
-        let popoverImage = try captureViewAt2x(effectView, appearance: targetAppearance)
-        let framedImage = try framePopover(popoverImage, isDark: true)
+            let popoverImage = try captureViewAt2x(effectView, appearance: targetAppearance)
+            let framedImage = try framePopover(popoverImage, isDark: true)
 
-        window.orderOut(nil)
-        window.close()
-        try EvidencePngEncoder.writeIndexedPNG(
-            cgImage: framedImage,
-            to: outputDir.appendingPathComponent(filename)
-        )
+            window.orderOut(nil)
+            window.close()
+            try EvidencePngEncoder.writeIndexedPNG(
+                cgImage: framedImage,
+                to: outputDir.appendingPathComponent(filename)
+            )
+        }
     }
 
     private static func pumpRunLoop(seconds: TimeInterval) {
@@ -379,5 +383,6 @@ private final class ActiveOffscreenWindow: NSWindow {
     override var canBecomeMain: Bool { true }
     override var isKeyWindow: Bool { true }
     override var isMainWindow: Bool { true }
+    override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect { frameRect }
 }
 #endif

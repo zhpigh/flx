@@ -14,7 +14,7 @@ pub use crate::routing::adaptive_region::{
 };
 use crate::routing::adaptive_score::{
     DEFAULT_HYSTERESIS_MARGIN, DEFAULT_JITTER_ALPHA, DEFAULT_JITTER_WEIGHT, NodeScoreEntry,
-    apply_hysteresis, default_rtt_score, finite_clamp,
+    apply_hysteresis, default_rtt_score, finite_clamp, select_last_resort_candidate,
 };
 use crate::routing::auto_quarantine::{
     AutoQuarantineConfig, MultiSubscriptionHealthSummary, QuarantineReason,
@@ -45,12 +45,8 @@ impl AdaptiveScorerInner {
         if !self.entries.contains_key(name) {
             let cap = self.config.max_nodes.max(1);
             while self.entries.len() >= cap {
-                let Some(lru) = self
-                    .entries
-                    .iter()
-                    .min_by_key(|(_, e)| e.last_touched_tick)
-                    .map(|(k, _)| k.clone())
-                else {
+                let lru = self.entries.iter().min_by_key(|(_, e)| e.last_touched_tick);
+                let Some(lru) = lru.map(|(k, _)| k.clone()) else {
                     break;
                 };
                 self.entries.remove(&lru);
@@ -141,8 +137,6 @@ impl AdaptiveNodeScorer {
         self
     }
 
-    /// Record a successful dial/probe with observed latency `rtt_ms`; closes `HalfOpen` circuits.
-    /// Automatically ignores airport info placeholder banners.
     pub fn record_success(&self, name: &str, rtt_ms: u64) {
         self.record_success_at(name, rtt_ms, Instant::now());
     }
@@ -151,14 +145,12 @@ impl AdaptiveNodeScorer {
         if is_info_placeholder_name(name) {
             return;
         }
-        let Ok(mut guard) = self.inner.lock() else {
-            return;
-        };
-        let alpha = finite_clamp(guard.config.ema_alpha, 0.05, 0.95, 0.30);
-        let jitter_alpha = finite_clamp(guard.jitter_alpha, 0.05, 0.95, DEFAULT_JITTER_ALPHA);
-        let q_cfg = guard.quarantine;
-        let entry = guard.touch_or_insert(name);
-        entry.record_success(rtt_ms, alpha, jitter_alpha, now, &q_cfg);
+        let Ok(mut g) = self.inner.lock() else { return };
+        let alpha = finite_clamp(g.config.ema_alpha, 0.05, 0.95, 0.30);
+        let jitter_alpha = finite_clamp(g.jitter_alpha, 0.05, 0.95, DEFAULT_JITTER_ALPHA);
+        let q_cfg = g.quarantine;
+        g.touch_or_insert(name)
+            .record_success(rtt_ms, alpha, jitter_alpha, now, &q_cfg);
     }
 
     /// Record a dial/probe failure; trips the circuit to `Open(cooldown)` at `failure_threshold`.
@@ -170,15 +162,13 @@ impl AdaptiveNodeScorer {
         if is_info_placeholder_name(name) {
             return;
         }
-        let Ok(mut guard) = self.inner.lock() else {
-            return;
-        };
-        let threshold = guard.config.failure_threshold.max(1);
-        let base_cd = guard.config.base_cooldown;
-        let max_cd = guard.config.max_cooldown.max(base_cd);
-        let q_cfg = guard.quarantine;
-        let entry = guard.touch_or_insert(name);
-        entry.record_failure(now, threshold, base_cd, max_cd, &q_cfg);
+        let Ok(mut g) = self.inner.lock() else { return };
+        let threshold = g.config.failure_threshold.max(1);
+        let base_cd = g.config.base_cooldown;
+        let max_cd = g.config.max_cooldown.max(base_cd);
+        let q_cfg = g.quarantine;
+        g.touch_or_insert(name)
+            .record_failure(now, threshold, base_cd, max_cd, &q_cfg);
     }
 
     pub fn is_quarantined_at(&self, name: &str, now: Instant) -> bool {
@@ -298,7 +288,7 @@ impl AdaptiveNodeScorer {
         latency_cache: &HashMap<String, u64>,
         now: Instant,
     ) -> Vec<String> {
-        let Ok(guard) = self.inner.lock() else {
+        let Ok(mut guard) = self.inner.lock() else {
             return candidates
                 .iter()
                 .filter(|n| !is_info_placeholder_name(n))
@@ -312,6 +302,16 @@ impl AdaptiveNodeScorer {
             if score > 0.0 {
                 scored.push((score, is_closed, name.clone()));
             }
+        }
+        if scored.is_empty() {
+            return select_last_resort_candidate(
+                &mut guard.entries,
+                candidates,
+                latency_cache,
+                now,
+            )
+            .into_iter()
+            .collect();
         }
         scored.sort_by(|a, b| b.0.total_cmp(&a.0).then_with(|| a.2.cmp(&b.2)));
         apply_hysteresis(scored, current_incumbent, guard.hysteresis_margin)
@@ -340,12 +340,19 @@ impl AdaptiveNodeScorer {
         };
         let mut reset = 0usize;
         for entry in guard.entries.values_mut() {
-            if !matches!(entry.circuit, CircuitState::Closed) || entry.quarantined_until.is_some() {
+            if !matches!(entry.circuit, CircuitState::Closed)
+                || entry.quarantined_until.is_some()
+                || entry.quarantine_reason.is_some()
+                || entry.quarantine_strikes > 0
+            {
                 entry.circuit = CircuitState::HalfOpen {
                     probe_in_flight: false,
                     probe_started_at: None,
                 };
                 entry.quarantined_until = None;
+                entry.quarantine_reason = None;
+                entry.quarantine_strikes = 0;
+                entry.ema_jitter_ms = 0.0;
                 entry.consecutive_failures = entry.consecutive_failures.min(1);
                 reset += 1;
             }
@@ -370,13 +377,15 @@ impl AdaptiveNodeScorer {
             return Vec::new();
         };
         let now = Instant::now();
-        let probe_timeout = guard.config.half_open_probe_timeout;
-        let base_cd = guard.config.base_cooldown;
-        let jitter_w = guard.jitter_weight;
+        let (probe_t, base_cd, jw) = (
+            guard.config.half_open_probe_timeout,
+            guard.config.base_cooldown,
+            guard.jitter_weight,
+        );
         let mut out: Vec<NodeHealthSnapshot> = guard
             .entries
             .iter()
-            .map(|(name, e)| e.to_snapshot(name, now, probe_timeout, base_cd, jitter_w))
+            .map(|(name, e)| e.to_snapshot(name, now, probe_t, base_cd, jw))
             .collect();
         out.sort_by(|a, b| {
             b.health_score

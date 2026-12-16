@@ -9,74 +9,12 @@ use std::net::{IpAddr, Ipv4Addr};
 use std::sync::{Arc, Mutex as StdMutex};
 use std::time::{Duration, Instant};
 
-use serde::Serialize;
+pub use crate::dns::types::{
+    DEFAULT_DNS_FAILURE_THRESHOLD, DEFAULT_DNS_FALLBACK_COOLDOWN, DEFAULT_DNS_RECOVERY_PROBES,
+    DnsAnomalyKind, DnsHealthSnapshot, DnsHealthState, DnsWatchdogConfig,
+};
 
-use crate::dns::types::{DEFAULT_FAKE_IP_BASE, DEFAULT_FAKE_IP_PREFIX};
-
-pub const DEFAULT_DNS_FAILURE_THRESHOLD: u32 = 2;
-pub const DEFAULT_DNS_RECOVERY_PROBES: u32 = 2;
-pub const DEFAULT_DNS_FALLBACK_COOLDOWN: Duration = Duration::from_secs(30);
 const MAX_DNS_FALLBACK_COOLDOWN_SECS: u64 = 86_400;
-
-/// Current state of the Smart DNS self-healing state machine (RSI #06 Serialize-only).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "snake_case")]
-pub enum DnsHealthState {
-    Healthy,
-    FallbackBootstrap,
-    ProbingRecovery,
-}
-
-/// Detected DNS upstream anomaly category (RSI #06 Serialize-only).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "snake_case")]
-pub enum DnsAnomalyKind {
-    UpstreamTimeout,
-    PoisonedAnswer,
-    FakeIpLoopback,
-}
-
-/// Configuration for `DnsHealthWatchdog`.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct DnsWatchdogConfig {
-    pub failure_threshold: u32,
-    pub recovery_success_threshold: u32,
-    pub fallback_cooldown: Duration,
-    pub fake_ip_base: Ipv4Addr,
-    pub fake_ip_prefix: u8,
-    pub bootstrap_upstreams: Vec<String>,
-}
-
-impl Default for DnsWatchdogConfig {
-    fn default() -> Self {
-        Self {
-            failure_threshold: DEFAULT_DNS_FAILURE_THRESHOLD,
-            recovery_success_threshold: DEFAULT_DNS_RECOVERY_PROBES,
-            fallback_cooldown: DEFAULT_DNS_FALLBACK_COOLDOWN,
-            fake_ip_base: DEFAULT_FAKE_IP_BASE,
-            fake_ip_prefix: DEFAULT_FAKE_IP_PREFIX,
-            bootstrap_upstreams: vec!["223.5.5.5:53".to_string(), "119.29.29.29:53".to_string()],
-        }
-    }
-}
-
-/// Read-only DNS self-healing telemetry snapshot exposed via `status` / `heal.status` / `dns.stats`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-pub struct DnsHealthSnapshot {
-    pub state: DnsHealthState,
-    pub using_bootstrap_fallback: bool,
-    pub active_upstream_tier: &'static str,
-    pub consecutive_anomalies: u32,
-    pub consecutive_clean_probes: u32,
-    pub total_timeouts: u64,
-    pub total_poisoned_detected: u64,
-    pub total_fake_ip_loopbacks: u64,
-    pub fallback_switches: u64,
-    pub recovery_switches: u64,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub last_anomaly: Option<DnsAnomalyKind>,
-    pub fallback_remaining_ms: u64,
-}
 
 #[derive(Debug)]
 struct WatchdogInner {
@@ -128,13 +66,13 @@ impl WatchdogInner {
             || kind == DnsAnomalyKind::FakeIpLoopback
             || self.consecutive_anomalies >= threshold;
         if must_fallback {
-            if self.state != DnsHealthState::FallbackBootstrap {
+            if eff != DnsHealthState::FallbackBootstrap {
                 self.fallback_switches = self.fallback_switches.saturating_add(1);
             }
-            let cd = self
-                .config
-                .fallback_cooldown
-                .min(Duration::from_secs(MAX_DNS_FALLBACK_COOLDOWN_SECS));
+            let cd = self.config.fallback_cooldown.clamp(
+                Duration::from_secs(1),
+                Duration::from_secs(MAX_DNS_FALLBACK_COOLDOWN_SECS),
+            );
             self.fallback_until = Some(now.checked_add(cd).unwrap_or(now));
             self.state = DnsHealthState::FallbackBootstrap;
         }
@@ -185,7 +123,11 @@ impl Default for DnsHealthWatchdog {
 }
 
 impl DnsHealthWatchdog {
-    pub fn new(config: DnsWatchdogConfig) -> Self {
+    pub fn new(mut config: DnsWatchdogConfig) -> Self {
+        config.fallback_cooldown = config.fallback_cooldown.clamp(
+            Duration::from_secs(1),
+            Duration::from_secs(MAX_DNS_FALLBACK_COOLDOWN_SECS),
+        );
         Self {
             inner: Arc::new(StdMutex::new(WatchdogInner {
                 config,
@@ -212,30 +154,39 @@ impl DnsHealthWatchdog {
         let Ok(g) = self.inner.lock() else {
             return None;
         };
-        match resolved_ip {
+        let canonical = match resolved_ip {
+            IpAddr::V6(v6) => v6.to_ipv4_mapped().map_or(IpAddr::V6(v6), IpAddr::V4),
+            v4 => v4,
+        };
+        match canonical {
             IpAddr::V4(v4) => {
                 if g.is_in_fake_ip_pool(v4) {
                     return Some(DnsAnomalyKind::FakeIpLoopback);
                 }
+                let oct = v4.octets();
                 if expect_public
                     && (v4.is_loopback()
-                        || v4.is_unspecified()
+                        || oct[0] == 0
                         || v4.is_private()
                         || v4.is_link_local()
                         || v4.is_broadcast()
-                        || v4.is_multicast())
+                        || v4.is_multicast()
+                        || (oct[0] == 100 && (oct[1] & 0xc0) == 64)
+                        || (oct[0] & 0xf0) == 240)
                 {
                     return Some(DnsAnomalyKind::PoisonedAnswer);
                 }
                 None
             }
             IpAddr::V6(v6) => {
+                let s0 = v6.segments()[0];
                 if expect_public
                     && (v6.is_loopback()
                         || v6.is_unspecified()
                         || v6.is_multicast()
-                        || (v6.segments()[0] & 0xfe00) == 0xfc00
-                        || (v6.segments()[0] & 0xffc0) == 0xfe80)
+                        || (s0 & 0xfe00) == 0xfc00
+                        || (s0 & 0xffc0) == 0xfe80
+                        || (s0 & 0xffc0) == 0xfec0)
                 {
                     return Some(DnsAnomalyKind::PoisonedAnswer);
                 }
@@ -308,11 +259,41 @@ impl DnsHealthWatchdog {
         let Ok(g) = self.inner.lock() else {
             return primary_upstreams.to_vec();
         };
-        if g.effective_state(now) == DnsHealthState::FallbackBootstrap {
+        if g.effective_state(now) == DnsHealthState::FallbackBootstrap
+            && !g.config.bootstrap_upstreams.is_empty()
+        {
             g.config.bootstrap_upstreams.clone()
         } else {
             primary_upstreams.to_vec()
         }
+    }
+
+    /// Return encrypted overseas fallback upstreams while in `FallbackBootstrap` (never plaintext domestic UDP).
+    pub fn effective_overseas_upstreams(&self, primary_upstreams: &[String]) -> Vec<String> {
+        self.effective_overseas_upstreams_at(primary_upstreams, Instant::now())
+    }
+
+    pub fn effective_overseas_upstreams_at(
+        &self,
+        primary_upstreams: &[String],
+        now: Instant,
+    ) -> Vec<String> {
+        let Ok(g) = self.inner.lock() else {
+            return primary_upstreams.to_vec();
+        };
+        if g.effective_state(now) == DnsHealthState::FallbackBootstrap {
+            let mut encrypted = Vec::new();
+            for u in &g.config.overseas_bootstrap_upstreams {
+                if u.starts_with("https://") || u.starts_with("tls://") || u.starts_with("quic://")
+                {
+                    encrypted.push(u.clone());
+                }
+            }
+            if !encrypted.is_empty() {
+                return encrypted;
+            }
+        }
+        primary_upstreams.to_vec()
     }
 
     pub fn snapshot(&self) -> DnsHealthSnapshot {
