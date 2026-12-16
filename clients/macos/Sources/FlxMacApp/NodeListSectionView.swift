@@ -37,6 +37,7 @@ struct NodeListSectionView: View {
         FlxVStack(spacing: 0) {
             headerBar
             searchAndSortBar
+            Wave31NodeGroupViews.multiSelectBar(viewModel: viewModel, palette: palette, localeStore: localeStore)
             nodeGroupsScrollView
 
             flxDivider(palette.hairline)
@@ -58,7 +59,24 @@ struct NodeListSectionView: View {
             headerIconButton(symbol: "rectangle.stack", help: localeStore.ui("subs.manage"), isHovered: $isSubsHovered) {
                 viewModel.isSubManagerSheetPresented = true
             }
-            headerIconButton(symbol: "plus", symbolSize: 13.5, help: localeStore.ui("add.title"), isHovered: $isAddHovered, action: openAddNodeSheet)
+            Menu {
+                Button(action: openAddNodeSheet) {
+                    Label(localeStore.ui("add.title"), systemImage: "plus.circle")
+                }
+                Button {
+                    viewModel.openGroupSheet(preselectedNodes: Array(viewModel.wave3031.selectedNodeIdsForPool).sorted())
+                } label: {
+                    Label(localeStore.ui("w31.new_group"), systemImage: "rectangle.3.group")
+                }
+            } label: {
+                flxIcon("plus", 13.5, .medium, isAddHovered ? palette.textPrimary : palette.textSecondary)
+                    .flxFrame(width: 24, height: 24)
+                    .craftBg(isAddHovered ? palette.rowHoverFill : .clear, radius: 6)
+            }
+            .flxBorderlessMenu(hiddenIndicator: true)
+            .fixedSize()
+            .flxHelp(localeStore.ui("add.title"))
+            .flxHover { isAddHovered = $0 }
         }
         .flxPad(.top, 16).flxPad(.horizontal, 14).flxPad(.bottom, 10)
     }
@@ -157,6 +175,7 @@ struct NodeListSectionView: View {
                 rows.append(flxDivider(palette.hairline).flxPad(flxEdge(8, 6)))
             }
         }
+        rows.append(contentsOf: Wave31NodeGroupViews.customGroupsRows(viewModel: viewModel, palette: palette, localeStore: localeStore))
         let activeNodeName = viewModel.effectiveDefaultExitNode?.name ?? viewModel.status?.selectedOutbound
         for (index, section) in groups.enumerated() {
             if index > 0 {
@@ -216,17 +235,30 @@ struct NodeListSectionView: View {
                     rows.append(AnyView(MasterNodeRow(
                         node: node,
                         isSelected: isDefaultExit || viewModel.inspectedNodeName == node.name,
+                        isMultiSelected: viewModel.wave3031.selectedNodeIdsForPool.contains(node.name),
                         isDefaultExit: isDefaultExit,
                         isActiveConnected: viewModel.isProtectedActive && (activeNodeName == node.name),
                         overridePolicy: nodePolicy,
                         exclusiveRuleCount: viewModel.nodePolicy(for: node.name)?.customConditionCount ?? 0,
                         latencyDisplay: viewModel.latencyDisplay(for: node),
+                        customGroups: viewModel.wave3031.outboundGroups,
                         palette: palette,
                         localeStore: localeStore,
                         onSelect: {
                             viewModel.inspectedNodeName = node.name
                             onOpenInspectorForNode?()
                             Task { await viewModel.selectNode(node.name) }
+                        },
+                        onToggleMultiSelect: {
+                            viewModel.toggleNodeMultiSelection(node.name)
+                        },
+                        onAddToGroup: { grp in
+                            Task { await viewModel.addNode(node.name, toGroup: grp) }
+                        },
+                        onCreateGroupWithNode: {
+                            var pool = viewModel.wave3031.selectedNodeIdsForPool
+                            pool.insert(node.name)
+                            viewModel.openGroupSheet(preselectedNodes: Array(pool).sorted())
                         },
                         onSetDefault: {
                             if nodePolicy == .ruleOnly { onOpenInspectorForNode?() }

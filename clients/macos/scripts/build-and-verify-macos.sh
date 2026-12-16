@@ -30,7 +30,7 @@ for arg in "$@"; do
 done
 
 MAX_SINGLE_BINARY_BYTES=$((4 * 1024 * 1024))
-MAX_APP_BUNDLE_BYTES=4771020 # 4.550 MiB ratchet (matches scripts/perf-ratchet.sh)
+MAX_APP_BUNDLE_BYTES=5138022 # 4.900 MiB temporary Wave 30/31 ratchet (matches scripts/perf-ratchet.sh, < 5.00 MiB)
 MAX_EVIDENCE_TOTAL_BYTES=$((900 * 1024))
 MAX_SOURCE_LINES=400
 

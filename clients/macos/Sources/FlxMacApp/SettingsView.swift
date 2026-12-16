@@ -100,6 +100,8 @@ struct SettingsView: View {
                 launchAtLoginRow
                 hairlineDivider
                 autoRefreshRow
+                hairlineDivider
+                feedbackRow
             }
             .craftElevatedCard(palette: palette, cornerRadius: 12)
         }
@@ -226,6 +228,31 @@ struct SettingsView: View {
             ) { next in
                 viewModel.setAutoRefreshSubscriptions(next)
                 flashSavedBadge()
+            }
+        }
+        .flxPad(flxEdge(16, 11)))
+    }
+
+    private var feedbackRow: AnyView {
+        AnyView(FlxHStack(alignment: .center, spacing: 12) {
+            FlxHStack(spacing: 8) {
+                flxIcon("bubble.left.and.exclamationmark.bubble.right", 13.5, .regular, palette.textSecondary)
+                    .flxFrame(width: 18)
+                FlxVStack(alignment: .leading, spacing: 2) {
+                    flxText(localeStore.ui("settings.feedback"), 13, .medium, palette.textPrimary)
+                    flxText(localeStore.ui("settings.feedback_hint"), 11, .regular, palette.textTertiary)
+                        .flxLineLimit(1)
+                }
+            }
+            Spacer(minLength: 12)
+            CraftBorderedButton(
+                title: localeStore.ui("settings.feedback_open"),
+                systemImage: "paperplane",
+                height: 28,
+                horizontalPadding: 11,
+                palette: palette
+            ) {
+                viewModel.openFeedbackSheet(fromPendingCrash: false)
             }
         }
         .flxPad(flxEdge(16, 11)))

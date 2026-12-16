@@ -26,6 +26,14 @@ struct ConnectStatusCards: View {
         FlxVStack(alignment: .leading, spacing: 12) {
             expandableStatusStrip
 
+            if !viewModel.strictHoldOutageGroups.isEmpty {
+                Wave31NodeGroupViews.strictHoldStageStrip(
+                    viewModel: viewModel,
+                    palette: palette,
+                    localeStore: localeStore
+                )
+            }
+
             if viewModel.status?.pendingTx != nil {
                 pendingTxStrip
             } else if viewModel.totalActiveAiGovernanceCount > 0 {

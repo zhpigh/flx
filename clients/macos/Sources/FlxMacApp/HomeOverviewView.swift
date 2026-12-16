@@ -52,6 +52,7 @@ struct HomeOverviewView: View {
             if viewModel.meshPeers.isEmpty && viewModel.liquidStatus == nil {
                 Task { await viewModel.fetchDevicesCollections() }
             }
+            Task { await viewModel.fetchActiveExits() }
         }
     }
 

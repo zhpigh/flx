@@ -17,6 +17,7 @@ struct DevicesView: View {
 
     @State private var selectedPeerId: String?
     @State private var isAddHovered: Bool = false
+    @State private var isNewCircleHovered: Bool = false
     @State private var hoveredPeerId: String?
     @State private var hoveredMenuPeerId: String?
 
@@ -63,6 +64,11 @@ struct DevicesView: View {
 
                 FlxScroll(.vertical, showsIndicators: false) {
                     FlxVStack(alignment: .leading, spacing: 14) {
+                        Wave31CircleViews.circleHeaderBar(
+                            viewModel: viewModel,
+                            palette: palette,
+                            localeStore: localeStore
+                        )
                         if let feedback = activeFeedbackMessage {
                             inlineFeedbackStrip(message: feedback)
                         }
@@ -84,6 +90,13 @@ struct DevicesView: View {
                             localeStore: localeStore,
                             onOpenPair: openPairSheet
                         )
+                        if viewModel.shouldShowCircleSwitcher || viewModel.activeSelectedCircle?.isVpnShareEnabled == true {
+                            Wave31CircleViews.circleVpnShareCard(
+                                viewModel: viewModel,
+                                palette: palette,
+                                localeStore: localeStore
+                            )
+                        }
                         DevicesPathProbeCard(
                             viewModel: viewModel,
                             selectedPeer: selectedDevice?.meshRecord,
@@ -139,6 +152,14 @@ struct DevicesView: View {
                 flxText("\(devices.count)", 12.5, .semibold, devices.isEmpty ? palette.textTertiary : palette.statusGreen, .monospaced)
 
                 Spacer()
+
+                FlxBtn { viewModel.wave3031.isNewCircleSheetPresented = true } label: {
+                    flxIcon("person.2.badge.plus", 12.5, .medium, isNewCircleHovered ? palette.textPrimary : palette.textSecondary)
+                        .flxFrame(width: 26, height: 26)
+                        .craftBg(isNewCircleHovered ? palette.rowHoverFill : .clear, radius: 6)
+                }
+                .flxHelp(localeStore.ui("w31.new_circle"))
+                .flxHover { isNewCircleHovered = $0 }
 
                 FlxBtn { openPairSheet(joinMode: false) } label: {
                     flxIcon("plus", 13.5, .medium, isAddHovered ? palette.textPrimary : palette.textSecondary)

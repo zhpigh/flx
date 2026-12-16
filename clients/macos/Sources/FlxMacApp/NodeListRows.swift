@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
+import AppKit
 import FlxClientCore
 import SwiftUI
 
@@ -92,14 +93,19 @@ struct AutoSelectNodeRow: View {
 struct MasterNodeRow: View {
     let node: OutboundNode
     let isSelected: Bool
+    var isMultiSelected: Bool = false
     let isDefaultExit: Bool
     let isActiveConnected: Bool
     let overridePolicy: NodeOverridePolicy
     let exclusiveRuleCount: Int
     let latencyDisplay: NodeLatencyDisplay
+    var customGroups: [OutboundGroupView] = []
     let palette: FlxCraftPalette
     let localeStore: GlobalLocaleStore
     let onSelect: () -> Void
+    var onToggleMultiSelect: () -> Void = {}
+    var onAddToGroup: (OutboundGroupView) -> Void = { _ in }
+    var onCreateGroupWithNode: () -> Void = {}
     let onSetDefault: () -> Void
     let onTestLatency: () -> Void
     let onInspect: () -> Void
@@ -110,11 +116,24 @@ struct MasterNodeRow: View {
 
     var body: AnyView {
         FlxHStack(alignment: .center, spacing: 6) {
-            FlxBtn(action: onSelect) {
+            FlxBtn {
+                if NSEvent.modifierFlags.contains(.command) {
+                    onToggleMultiSelect()
+                } else {
+                    onSelect()
+                }
+            } label: {
                 FlxHStack(alignment: .center, spacing: 10) {
-                    SignalStrengthBars(display: latencyDisplay, palette: palette, compact: true)
-                        .flxFrame(width: 26, height: 26)
-                        .craftBoxSurface(fill: palette.cardSurface, border: palette.cardBorder, radius: 7)
+                    if isMultiSelected {
+                        FlxZStack {
+                            flxRR(7).fill(palette.accent).flxFrame(width: 26, height: 26)
+                            flxIcon("checkmark", 11, .bold, palette.textOnAccent)
+                        }
+                    } else {
+                        SignalStrengthBars(display: latencyDisplay, palette: palette, compact: true)
+                            .flxFrame(width: 26, height: 26)
+                            .craftBoxSurface(fill: palette.cardSurface, border: palette.cardBorder, radius: 7)
+                    }
 
                     FlxVStack(alignment: .leading, spacing: 2) {
                         flxText(node.name, 13, isSelected ? .semibold : .medium, palette.textPrimary)
@@ -172,7 +191,7 @@ struct MasterNodeRow: View {
             }
         }
         .flxPad(flxEdge(9, 7))
-        .craftBg(isSelected ? palette.rowSelectedFill : (isHovered ? palette.rowHoverFill : .clear), radius: 8)
+        .craftBg(isMultiSelected || isSelected ? palette.rowSelectedFill : (isHovered ? palette.rowHoverFill : .clear), radius: 8)
         .flxShapeRR(8)
         .flxHover { isHovered = $0 }
         .contextMenu { nodeMenuItems }
@@ -192,6 +211,28 @@ struct MasterNodeRow: View {
 
         Button(action: onTestLatency) {
             Label(localeStore.ui("nodes.ctx_test"), systemImage: "gauge.with.needle")
+        }
+
+        Menu {
+            ForEach(customGroups) { grp in
+                Button {
+                    onAddToGroup(grp)
+                } label: {
+                    if grp.nodeIds.contains(node.name) {
+                        Label(grp.name, systemImage: "checkmark")
+                    } else {
+                        Text(grp.name)
+                    }
+                }
+            }
+            if !customGroups.isEmpty {
+                Divider()
+            }
+            Button(action: onCreateGroupWithNode) {
+                Label(localeStore.ui("w31.new_group"), systemImage: "plus")
+            }
+        } label: {
+            Label(localeStore.ui("w31.add_to_group"), systemImage: "rectangle.3.group")
         }
 
         Divider()

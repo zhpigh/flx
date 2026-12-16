@@ -13,6 +13,7 @@ struct HomeHeroControlCard: View {
     @ObservedObject var localeStore: GlobalLocaleStore
 
     @State private var isExitHovered: Bool = false
+    @State private var isConcurrentExpanded: Bool = false
 
     private var currentMode: RoutingMode {
         viewModel.status?.mode ?? .rule
@@ -69,6 +70,17 @@ struct HomeHeroControlCard: View {
                     palette: palette
                 ) { mode in
                     Task { await viewModel.setMode(mode) }
+                }
+            }
+
+            Wave31NodeGroupViews.homeConcurrentCapsule(
+                viewModel: viewModel,
+                palette: palette,
+                localeStore: localeStore,
+                isExpanded: isConcurrentExpanded
+            ) {
+                withAnimation(.easeInOut(duration: 0.15)) {
+                    isConcurrentExpanded.toggle()
                 }
             }
 

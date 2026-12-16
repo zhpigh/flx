@@ -120,6 +120,7 @@ public extension AppViewModel {
         if fwDiag.ok, let decoded = fwDiag.facts["firewall"]?.decode(FirewallDiagnosis.self) {
             firewallDiagnosis = decoded
         }
+        await fetchCircles()
     }
 
     func fetchAdvancedCollections() async {

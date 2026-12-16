@@ -61,9 +61,13 @@ struct MainControlWindow: View {
                 .flxFrame(width: 0.5)
                 .flxFlexFrame(maxHeight: .infinity)
 
-            detailContent
-                .flxFlexFrame(maxWidth: .infinity, maxHeight: .infinity)
-                .flxFillBg(palette.stage)
+            FlxVStack(spacing: 0) {
+                Wave30CrashBanner.view(viewModel: viewModel, palette: palette, localeStore: localeStore)
+                detailContent
+                    .flxFlexFrame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+            .flxFlexFrame(maxWidth: .infinity, maxHeight: .infinity)
+            .flxFillBg(palette.stage)
                 .overlay(alignment: .top) {
                     if let toast = viewModel.visibleToastForCurrentPage {
                         PageToastBannerView(toast: toast, palette: palette) {
@@ -111,6 +115,27 @@ struct MainControlWindow: View {
                 localeStore: localeStore
             )
         }
+        .sheet(isPresented: $viewModel.wave3031.isFeedbackSheetPresented) {
+            FeedbackSheetView(
+                viewModel: viewModel,
+                themeController: themeController,
+                localeStore: localeStore
+            )
+        }
+        .sheet(isPresented: $viewModel.wave3031.isGroupSheetPresented) {
+            OutboundGroupSheetView(
+                viewModel: viewModel,
+                themeController: themeController,
+                localeStore: localeStore
+            )
+        }
+        .sheet(isPresented: $viewModel.wave3031.isNewCircleSheetPresented) {
+            NewCircleSheetView(
+                viewModel: viewModel,
+                themeController: themeController,
+                localeStore: localeStore
+            )
+        }
         .background {
             if attachWindowZeroFouc {
                 WindowZeroFoucHelper(themeController: themeController)
@@ -123,6 +148,7 @@ struct MainControlWindow: View {
             localeStore.prewarmArchiveInBackground()
             if autoStartPolling {
                 viewModel.startPolling()
+                Task { await viewModel.fetchPendingCrash() }
             }
         }
     }

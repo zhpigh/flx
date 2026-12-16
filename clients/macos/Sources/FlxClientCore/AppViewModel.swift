@@ -139,6 +139,7 @@ public final class AppViewModel: ObservableObject {
     @Published public var firewallDiagnosis: FirewallDiagnosis?
     @Published public var isRecheckingFirewall: Bool = false
     @Published public var showFirewallClearedBanner: Bool = false
+    @Published public var wave3031: Wave3031State = Wave3031State()
 
     public let themeController: ThemeController
     public let localeStore: GlobalLocaleStore
@@ -305,6 +306,7 @@ public final class AppViewModel: ObservableObject {
                 if version > 0 { hydratedRulesVersion = version }
             }
             if force || version == 0 || hydratedSubsVersion != version {
+                await fetchOutboundGroups()
                 await refreshSubscriptionsList()
                 if version > 0 { hydratedSubsVersion = version }
             }
