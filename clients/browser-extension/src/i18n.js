@@ -185,7 +185,15 @@
       'err.sub_fetch_timeout': '拉取订阅 {host} 超时',
       'err.sub_http_error': '订阅服务器 {host} 返回 HTTP {status}',
       'err.sub_ssrf_blocked': '出于安全防护已拦截订阅地址 {host}',
-      'err.sub_fetch_failed': '从 {host} 拉取订阅失败'
+      'err.sub_fetch_failed': '从 {host} 拉取订阅失败',
+      'exit.tabDefault': '默认出口',
+      'exit.tabGroups': '自定义出口组',
+      'exit.groupsEmpty': '暂无自定义出口组',
+      'exit.bindSite': '绑定当前站',
+      'exit.strictHold': '严格守池',
+      'exit.groupNodes': '{count} 节点',
+      'exit.groupSelected': '已切换至自定义出口组 {name}。',
+      'siteRule.customGroups': '自定义出口组'
     },
     'en': {
       'status.connected': 'Protected',
@@ -322,7 +330,15 @@
       'err.sub_fetch_timeout': 'Timed out fetching subscription from {host}',
       'err.sub_http_error': 'Subscription server {host} returned HTTP {status}',
       'err.sub_ssrf_blocked': 'Blocked subscription host {host} (private or reserved address)',
-      'err.sub_fetch_failed': 'Failed to fetch subscription from {host}'
+      'err.sub_fetch_failed': 'Failed to fetch subscription from {host}',
+      'exit.tabDefault': 'Default Exit',
+      'exit.tabGroups': 'Exit Groups',
+      'exit.groupsEmpty': 'No custom exit groups yet',
+      'exit.bindSite': 'Bind Site',
+      'exit.strictHold': 'Strict Hold',
+      'exit.groupNodes': '{count} nodes',
+      'exit.groupSelected': 'Switched to custom exit group {name}.',
+      'siteRule.customGroups': 'Custom Exit Groups'
     },
     'ja': {
       'status.connected': '保護中',
@@ -459,7 +475,15 @@
       'err.sub_fetch_timeout': '{host} からの購読取得がタイムアウトしました',
       'err.sub_http_error': '購読サーバー {host} が HTTP {status} を返しました',
       'err.sub_ssrf_blocked': '安全保護により {host} をブロックしました',
-      'err.sub_fetch_failed': '{host} からの購読取得に失敗しました'
+      'err.sub_fetch_failed': '{host} からの購読取得に失敗しました',
+      'exit.tabDefault': '既定出口',
+      'exit.tabGroups': 'カスタム出口組',
+      'exit.groupsEmpty': 'カスタム出口組なし',
+      'exit.bindSite': 'サイト割当',
+      'exit.strictHold': 'プール厳守',
+      'exit.groupNodes': '{count}件',
+      'exit.groupSelected': '出口グループ {name} に切り替えました。',
+      'siteRule.customGroups': 'カスタム出口グループ'
     },
     'de': {
       'status.connected': 'Gesch\u00fctzt',
@@ -596,7 +620,15 @@
       'err.sub_fetch_timeout': 'Zeitueberschreitung beim Laden von {host}',
       'err.sub_http_error': 'Server {host} antwortete mit HTTP {status}',
       'err.sub_ssrf_blocked': 'Host {host} wurde blockiert',
-      'err.sub_fetch_failed': 'Laden von {host} fehlgeschlagen'
+      'err.sub_fetch_failed': 'Laden von {host} fehlgeschlagen',
+      'exit.tabDefault': 'Standard',
+      'exit.tabGroups': 'Ausgangsgruppen',
+      'exit.groupsEmpty': 'Keine eigenen Gruppen',
+      'exit.bindSite': 'Seite binden',
+      'exit.strictHold': 'Pool halten',
+      'exit.groupNodes': '{count} Knoten',
+      'exit.groupSelected': 'Ausgangsgruppe {name} aktiv.',
+      'siteRule.customGroups': 'Eigene Gruppen'
     },
     'ar': {
       'status.connected': '\u0645\u062d\u0645\u064a',
@@ -728,7 +760,15 @@
       'err.sub_fetch_timeout': '\u0627\u0646\u062a\u0647\u062a \u0645\u0647\u0644\u0629 \u062c\u0644\u0628 \u0627\u0644\u0627\u0634\u062a\u0631\u0627\u0643 \u0645\u0646 {host}',
       'err.sub_http_error': '\u0623\u0639\u0627\u062f \u062e\u0627\u062f\u0645 \u0627\u0644\u0627\u0634\u062a\u0631\u0627\u0643 {host} \u062e\u0637\u0623 HTTP {status}',
       'err.sub_ssrf_blocked': '\u062a\u0645 \u062d\u0638\u0631 \u0627\u0644\u0645\u0636\u064a\u0641 {host} \u0644\u0623\u0633\u0628\u0627\u0628 \u0623\u0645\u0646\u064a\u0629',
-      'err.sub_fetch_failed': '\u0641\u0634\u0644 \u062c\u0644\u0628 \u0627\u0644\u0627\u0634\u062a\u0631\u0627\u0643 \u0645\u0646 {host}'
+      'err.sub_fetch_failed': '\u0641\u0634\u0644 \u062c\u0644\u0628 \u0627\u0644\u0627\u0634\u062a\u0631\u0627\u0643 \u0645\u0646 {host}',
+      'exit.tabDefault': '\u0627\u0644\u0645\u062e\u0631\u062c \u0627\u0644\u0627\u0641\u062a\u0631\u0627\u0636\u064a',
+      'exit.tabGroups': '\u0645\u062c\u0645\u0648\u0639\u0627\u062a \u0627\u0644\u062e\u0631\u0648\u062c',
+      'exit.groupsEmpty': '\u0644\u0627 \u062a\u0648\u062c\u062f \u0645\u062c\u0645\u0648\u0639\u0627\u062a \u0645\u062e\u0635\u0635\u0629',
+      'exit.bindSite': '\u0631\u0628\u0637 \u0627\u0644\u0645\u0648\u0642\u0639',
+      'exit.strictHold': '\u0627\u0644\u062a\u0632\u0627\u0645 \u0635\u0627\u0631\u0645',
+      'exit.groupNodes': '{count} \u0639\u0642\u062f',
+      'exit.groupSelected': '\u062a\u0645 \u0627\u0644\u062a\u0628\u062f\u064a\u0644 \u0625\u0644\u0649 {name}.',
+      'siteRule.customGroups': '\u0645\u062c\u0645\u0648\u0639\u0627\u062a \u0645\u062e\u0635\u0635\u0629'
     },
     'zh-Hant': {
       'status.connected': '已保護',

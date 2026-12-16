@@ -265,7 +265,10 @@
       pairMeta: null,
       lastEnvelope: null,
       activePopover: null,
-      langSearch: ''
+      langSearch: '',
+      outboundGroups: [],
+      activeExitGroupId: '',
+      exitPopoverTab: 'default'
     };
 
     /* L-014: ephemeral flx://pair URI lives strictly in closure memory (never persisted, never logged, never in DOM) */
@@ -424,8 +427,19 @@
         rr: state.recoverReport ? state.recoverReport.state_version : null,
         pm: state.pairMeta ? state.pairMeta.token_fingerprint_sha256 : null,
         ft: computeFooterText(),
-        ns: state.nodes.map(function (n) { return n.name + ':' + n.rttMs; })
+        ns: state.nodes.map(function (n) { return n.name + ':' + n.rttMs; }),
+        ag: state.activeExitGroupId,
+        og: state.outboundGroups.map(function (g) { return g.group_id + ':' + (g.enabled ? '1' : '0'); })
       });
+    }
+
+    function getActiveExitGroup() {
+      if (!state.activeExitGroupId) return null;
+      var i;
+      for (i = 0; i < state.outboundGroups.length; i += 1) {
+        if (state.outboundGroups[i].group_id === state.activeExitGroupId) return state.outboundGroups[i];
+      }
+      return null;
     }
 
     function renderMain() {
@@ -516,13 +530,17 @@
             '</div>' +
           '</div>';
       } else {
+        var activeGrp = getActiveExitGroup();
+        var exitChipText = activeGrp
+          ? (activeGrp.name + ' · ' + tr('exit.groupNodes', { count: (activeGrp.node_ids || []).length }))
+          : (formatNodeDisplay(node) + ' · ' + node.rttMs + ' ms');
         middleRowHtml =
           '<div class="ext-row">' +
             '<span class="ext-row-label">' + escapeHtml(tr('row.exit')) + '</span>' +
             '<div class="ext-row-value">' +
-              '<button type="button" class="ext-trigger-chip" data-action="open-exit">' +
+              '<button type="button" class="ext-trigger-chip" data-action="open-exit" data-active-group="' + escapeHtml(activeGrp ? activeGrp.group_id : '') + '">' +
                 '<span class="ext-trigger-chip-text tabular-nums">' +
-                  escapeHtml(formatNodeDisplay(node) + ' · ' + node.rttMs + ' ms') +
+                  escapeHtml(exitChipText) +
                 '</span>' +
                 Icons.svgMarkup('chevronDown', 14) +
               '</button>' +
@@ -760,7 +778,10 @@
         pm: state.pairMeta,
         st: state.siteRuleTest,
         srt: state.siteRuleTarget,
-        cm: state.connectionMode
+        cm: state.connectionMode,
+        et: state.exitPopoverTab,
+        ag: state.activeExitGroupId,
+        og: state.outboundGroups.length
       });
       if (sig === lastPopoverSignature) {
         return false;
@@ -830,18 +851,56 @@
         bodyHtml += '</div>';
       } else if (state.activePopover === 'exit') {
         title = tr('exit.popoverTitle');
-        var k;
-        for (k = 0; k < state.nodes.length; k += 1) {
-          var n = state.nodes[k];
-          var nSel = state.selectedOutbound === n.name ? ' is-selected' : '';
-          bodyHtml +=
-            '<button type="button" class="ext-popover-opt' + nSel + '" data-action="pick-exit" data-node="' + escapeHtml(n.name) + '">' +
-              '<span class="ext-popover-opt-main">' +
-                '<span class="ext-iso-pill tech-ltr" data-tech-field="1" dir="ltr">' + escapeHtml(n.iso) + '</span>' +
-                '<span class="ext-popover-opt-title">' + escapeHtml(formatNodeCity(n)) + '</span>' +
-              '</span>' +
-              '<span class="ext-popover-opt-sub mono tabular-nums tech-ltr" data-tech-field="1" dir="ltr">' + escapeHtml(n.rttMs + ' ms') + '</span>' +
-            '</button>';
+        var curExitTab = state.exitPopoverTab === 'groups' ? 'groups' : 'default';
+        bodyHtml +=
+          '<div class="ext-seg-neutral" role="group" data-role="ext-exit-tab-seg">' +
+            '<button type="button" class="ext-seg-nbtn' + (curExitTab === 'default' ? ' is-selected' : '') + '" data-action="set-exit-tab" data-exit-tab="default" aria-pressed="' + (curExitTab === 'default' ? 'true' : 'false') + '">' +
+              escapeHtml(tr('exit.tabDefault')) +
+            '</button>' +
+            '<button type="button" class="ext-seg-nbtn' + (curExitTab === 'groups' ? ' is-selected' : '') + '" data-action="set-exit-tab" data-exit-tab="groups" aria-pressed="' + (curExitTab === 'groups' ? 'true' : 'false') + '">' +
+              escapeHtml(tr('exit.tabGroups')) +
+            '</button>' +
+          '</div>';
+        if (curExitTab === 'groups') {
+          if (state.outboundGroups.length === 0) {
+            bodyHtml += '<div class="ext-popover-hint">' + escapeHtml(tr('exit.groupsEmpty')) + '</div>';
+          } else {
+            var gi;
+            for (gi = 0; gi < state.outboundGroups.length; gi += 1) {
+              var grp = state.outboundGroups[gi];
+              var gSel = state.activeExitGroupId === grp.group_id ? ' is-selected' : '';
+              var gBound = state.siteRuleTarget === ('group:' + grp.group_id) ? ' is-bound' : '';
+              var gNodesLen = Array.isArray(grp.node_ids) ? grp.node_ids.length : 0;
+              var gSub = tr('exit.groupNodes', { count: gNodesLen }) + (grp.outage_policy === 'strict_hold' ? ' · ' + tr('exit.strictHold') : '');
+              bodyHtml +=
+                '<div class="ext-grp-row" data-role="ext-group-row" data-group-id="' + escapeHtml(grp.group_id) + '">' +
+                  '<button type="button" class="ext-popover-opt' + gSel + '" data-action="pick-exit-group" data-group-id="' + escapeHtml(grp.group_id) + '">' +
+                    '<span class="ext-popover-opt-main">' +
+                      '<span class="ext-status-dot' + (grp.enabled ? ' is-connected' : '') + '" aria-hidden="true"></span>' +
+                      '<span class="ext-popover-opt-title">' + escapeHtml(grp.name || grp.group_id) + '</span>' +
+                    '</span>' +
+                    '<span class="ext-popover-opt-sub tabular-nums">' + escapeHtml(gSub) + '</span>' +
+                  '</button>' +
+                  '<button type="button" class="ext-grp-bind-btn' + gBound + '" data-action="bind-site-group" data-group-id="' + escapeHtml(grp.group_id) + '">' +
+                    escapeHtml(tr('exit.bindSite')) +
+                  '</button>' +
+                '</div>';
+            }
+          }
+        } else {
+          var k;
+          for (k = 0; k < state.nodes.length; k += 1) {
+            var n = state.nodes[k];
+            var nSel = (!state.activeExitGroupId && state.selectedOutbound === n.name) ? ' is-selected' : '';
+            bodyHtml +=
+              '<button type="button" class="ext-popover-opt' + nSel + '" data-action="pick-exit" data-node="' + escapeHtml(n.name) + '">' +
+                '<span class="ext-popover-opt-main">' +
+                  '<span class="ext-iso-pill tech-ltr" data-tech-field="1" dir="ltr">' + escapeHtml(n.iso) + '</span>' +
+                  '<span class="ext-popover-opt-title">' + escapeHtml(formatNodeCity(n)) + '</span>' +
+                '</span>' +
+                '<span class="ext-popover-opt-sub mono tabular-nums tech-ltr" data-tech-field="1" dir="ltr">' + escapeHtml(n.rttMs + ' ms') + '</span>' +
+              '</button>';
+          }
         }
       } else if (state.activePopover === 'tab-exit') {
         title = tr('tabExit.popoverTitle');
@@ -1038,6 +1097,22 @@
               '</div>' +
             '</div>';
         }
+        var customGrpBtns = '';
+        if (state.outboundGroups.length > 0) {
+          var cgi;
+          var cgItems = '';
+          for (cgi = 0; cgi < state.outboundGroups.length; cgi += 1) {
+            var cg = state.outboundGroups[cgi];
+            var cgAct = state.siteRuleTarget === ('group:' + cg.group_id) ? ' is-active' : '';
+            cgItems +=
+              '<button type="button" class="ext-quick-rule-btn' + cgAct + '" data-action="bind-site-group" data-group-id="' + escapeHtml(cg.group_id) + '">' +
+                escapeHtml(cg.name || cg.group_id) +
+              '</button>';
+          }
+          customGrpBtns =
+            '<div class="ext-popover-hint">' + escapeHtml(tr('siteRule.customGroups')) + '</div>' +
+            '<div class="ext-quick-rule-grid" data-role="ext-site-rule-groups">' + cgItems + '</div>';
+        }
         bodyHtml =
           '<div class="ext-pair-panel" data-role="ext-site-rule-panel">' +
             '<div class="ext-popover-hint">' + escapeHtml(tr('siteRule.hint')) + '</div>' +
@@ -1046,6 +1121,7 @@
               '<span class="mono tech-ltr" data-tech-field="1" dir="ltr">' + escapeHtml(state.activeTabHost) + '</span>' +
             '</div>' +
             '<div class="ext-quick-rule-grid">' + qBtns + '</div>' +
+            customGrpBtns +
             testCardHtml +
             '<div class="ext-pair-actions">' +
               '<button type="button" class="ext-pair-secondary" data-action="test-site-rule">' + escapeHtml(tr('siteRule.testBtn')) + '</button>' +
@@ -1111,7 +1187,9 @@
           rpc.getMeshStatus(loc),
           rpc.listMeshPeers(loc),
           rpc.getLiquidStatus(loc),
-          rpc.probeLiquidRoute(state.activeTabHost || 'github.com', 'ControlTunnel', loc)
+          rpc.probeLiquidRoute(state.activeTabHost || 'github.com', 'ControlTunnel', loc),
+          rpc.listGroups(loc).catch(function () { return null; }),
+          rpc.getActiveExits(loc).catch(function () { return null; })
         ]).then(function (results) {
           var nodesEnv = results[0];
           var leasesEnv = results[1];
@@ -1120,6 +1198,7 @@
           var meshPeersEnv = results[4];
           var liquidStatusEnv = results[5];
           var liquidRouteEnv = results[6];
+          var groupsEnv = results[7];
 
           if (nodesEnv.ok && nodesEnv.facts && Array.isArray(nodesEnv.facts.nodes)) {
             var enriched = [];
@@ -1147,6 +1226,9 @@
           }
           if (liquidRouteEnv && liquidRouteEnv.ok && liquidRouteEnv.facts && liquidRouteEnv.facts.decision) {
             state.liquidRoute = liquidRouteEnv.facts.decision;
+          }
+          if (groupsEnv && groupsEnv.ok && groupsEnv.facts && Array.isArray(groupsEnv.facts.groups)) {
+            state.outboundGroups = groupsEnv.facts.groups;
           }
           renderAll();
           return statusEnv;
@@ -1200,6 +1282,53 @@
             state.nodePolicies = toSafeMap(env.facts.node_policies);
           }
           state.siteRuleTarget = targetOutbound;
+          return testActiveSiteRule(host).then(function () { return env; });
+        }
+        renderAll();
+        return env;
+      });
+    }
+
+    function selectOutboundGroup(groupId) {
+      var gid = String(groupId || '').trim();
+      var targetGrp = null;
+      var i;
+      for (i = 0; i < state.outboundGroups.length; i += 1) {
+        if (state.outboundGroups[i].group_id === gid) { targetGrp = state.outboundGroups[i]; break; }
+      }
+      if (!targetGrp) {
+        state.activeExitGroupId = '';
+        state.activePopover = null;
+        renderAll();
+        return Promise.resolve(null);
+      }
+      state.activeExitGroupId = gid;
+      state.activePopover = null;
+      renderAll();
+      if (state.connectionMode !== 'linked') return Promise.resolve(null);
+      var primaryNode = (Array.isArray(targetGrp.node_ids) && targetGrp.node_ids[0]) ? targetGrp.node_ids[0] : '';
+      var ensureEnabled = targetGrp.enabled ? Promise.resolve(null) : rpc.toggleGroup(gid, true, activeLocale());
+      return ensureEnabled.then(function () {
+        if (primaryNode) {
+          return rpc.selectNode(primaryNode, 'popup outbound group switch', activeLocale());
+        }
+        return null;
+      }).then(function (env) {
+        if (env) state.lastEnvelope = redactEnvelopeForState(env);
+        renderAll();
+        return env;
+      });
+    }
+
+    function bindActiveSiteToGroup(groupId, customHost) {
+      if (state.connectionMode === 'lite') return Promise.resolve(null);
+      var gid = String(groupId || '').trim();
+      if (!gid) return Promise.resolve(null);
+      var host = String(customHost || state.activeTabHost || 'github.com').trim();
+      return rpc.bindSiteToGroup(host, gid, {}, activeLocale()).then(function (env) {
+        state.lastEnvelope = redactEnvelopeForState(env);
+        if (env.ok) {
+          state.siteRuleTarget = 'group:' + gid;
           return testActiveSiteRule(host).then(function () { return env; });
         }
         renderAll();
@@ -1425,6 +1554,7 @@
           return;
         }
         if (act === 'open-exit') {
+          state.exitPopoverTab = state.activeExitGroupId ? 'groups' : 'default';
           state.activePopover = 'exit';
           renderPopover();
           return;
@@ -1505,6 +1635,7 @@
         }
         if (act === 'pick-exit') {
           var nodeName = btn.getAttribute('data-node');
+          state.activeExitGroupId = '';
           state.selectedOutbound = nodeName;
           state.activePopover = null;
           renderAll();
@@ -1514,6 +1645,19 @@
               renderMain();
             });
           }
+          return;
+        }
+        if (act === 'set-exit-tab') {
+          state.exitPopoverTab = btn.getAttribute('data-exit-tab') === 'groups' ? 'groups' : 'default';
+          renderPopover();
+          return;
+        }
+        if (act === 'pick-exit-group') {
+          selectOutboundGroup(btn.getAttribute('data-group-id'));
+          return;
+        }
+        if (act === 'bind-site-group') {
+          bindActiveSiteToGroup(btn.getAttribute('data-group-id'));
           return;
         }
         if (act === 'pick-tab-exit') {
@@ -1664,6 +1808,17 @@
         state.activePopover = 'site-rule';
         renderPopover();
       },
+      openExitPopover: function (tab) {
+        state.exitPopoverTab = tab === 'groups' ? 'groups' : 'default';
+        state.activePopover = 'exit';
+        renderPopover();
+      },
+      setOutboundGroups: function (groups) {
+        state.outboundGroups = Array.isArray(groups) ? groups : [];
+        renderAll();
+      },
+      selectOutboundGroup: selectOutboundGroup,
+      bindActiveSiteToGroup: bindActiveSiteToGroup,
       closePopover: function () {
         var wasPair = state.activePopover === 'pair';
         state.activePopover = null;

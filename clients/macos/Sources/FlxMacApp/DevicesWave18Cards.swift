@@ -287,8 +287,7 @@ enum DevicesDisplayHelper {
         let lower = hostname.lowercased()
         if lower.contains("iphone") || lower.contains("phone") { return "iphone" }
         if lower.contains("ipad") || lower.contains("tablet") { return "ipad" }
-        if lower.contains("apple tv") || lower.contains("appletv") { return "appletv" }
-        if isTvHostname(lower) { return "tv" }
+        if lower.contains("apple tv") || lower.contains("appletv") || isTvHostname(lower) { return "tv" }
         if lower.contains("studio") || lower.contains("imac") || lower.contains("desktop") { return "desktopcomputer" }
         if lower.contains("router") { return "wifi.router" }
         return "laptopcomputer"

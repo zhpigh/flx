@@ -174,6 +174,10 @@ function startTestServer() {
       { target: 'auto:JP', region: 'JP', node_count: 1, reachable_count: 1, fastest_node: 'jp-tokyo-01', fastest_rtt_ms: 38, candidates: ['jp-tokyo-01'] },
       { target: 'auto:SG', region: 'SG', node_count: 1, reachable_count: 1, fastest_node: 'sg-edge-01', fastest_rtt_ms: 49, candidates: ['sg-edge-01'] },
       { target: 'auto:fastest', region: 'FASTEST', node_count: 4, reachable_count: 4, fastest_node: 'jp-tokyo-01', fastest_rtt_ms: 38, candidates: ['jp-tokyo-01', 'sg-edge-01', 'us-sanjose-01', 'de-fra-01'] }
+    ],
+    outbound_groups: [
+      { group_id: 'ai-line', name: 'AI Line', kind: 'named', enabled: true, node_ids: ['us-sanjose-01', 'jp-tokyo-01'], strategy: 'fastest', outage_policy: 'strict_hold', bindings: [], updated_at_ms: Date.now() },
+      { group_id: 'jp-media', name: 'JP Media', kind: 'named', enabled: true, node_ids: ['jp-tokyo-01', 'sg-edge-01'], strategy: 'failover', outage_policy: 'strict_hold', bindings: [], updated_at_ms: Date.now() }
     ]
   };
 
@@ -941,6 +945,31 @@ function startTestServer() {
       if (hadSub) daemonState.subscriptions = daemonState.subscriptions.filter((s) => s.group !== group);
       daemonState.state_version += 1;
       result = makeEnv(loc, true, 'OK', 'sub.remove', { group, remove_nodes: removeNodes, removed_subscription: hadSub, removed_nodes_count: hadSub ? 1 : 0, remaining_nodes_count: daemonState.nodes.length, selected_outbound: daemonState.selected_outbound, switched_outbound: false, state_version: daemonState.state_version }, 'audit.sub_removed', { group: group || 'ungrouped', count: hadSub ? '1' : '0' }, `Removed ${group || 'ungrouped'}`);
+    } else if (m === 'group.list') {
+      result = makeEnv(loc, true, 'OK', 'group.list', { state_version: daemonState.state_version, groups: daemonState.outbound_groups.slice(), bindings: [] }, 'status.connected', {}, 'ok');
+    } else if (m === 'group.toggle') {
+      const gid = String(p.group_id || '');
+      const grp = daemonState.outbound_groups.find((g) => g.group_id === gid);
+      if (!grp) {
+        result = makeEnv(loc, false, 'NOT_FOUND', 'group.toggle', {}, 'err.not_found', {}, 'Group not found');
+      } else {
+        grp.enabled = Boolean(p.enabled);
+        daemonState.state_version += 1;
+        result = makeEnv(loc, true, 'OK', 'group.toggle', { state_version: daemonState.state_version, group: grp }, 'status.connected', {}, 'Toggled group.');
+      }
+    } else if (m === 'route.active_exits') {
+      const activeGroups = daemonState.outbound_groups.filter((g) => g.enabled).map((g) => ({
+        group_id: g.group_id, name: g.name, kind: g.kind, strategy: g.strategy, outage_policy: g.outage_policy,
+        pool_size: g.node_ids.length, healthy_count: g.node_ids.length, binding_count: g.bindings.length
+      }));
+      result = makeEnv(loc, true, 'OK', 'route.active_exits', {
+        state_version: daemonState.state_version,
+        active_exit_summary: {
+          active_group_count: activeGroups.length, borrowed_circle_count: 0, ephemeral_pool_active: false,
+          capsule_visible: activeGroups.length > 0, active_groups: activeGroups, borrowed_circles: []
+        },
+        decision: null
+      }, 'status.connected', {}, 'ok');
     } else if (m === 'preferences.set') {
       if (p.theme) daemonState.theme = p.theme;
       if (p.locale) daemonState.locale = p.locale;
@@ -1433,7 +1462,22 @@ async function runGate3UnitTests(rpcUrl) {
   assert.equal(recoverTaintReject.ok, false);
   assert.equal(recoverTaintReject.code, CONTRACT_VECTORS.rpc_methods['network.recover'].taint_expected_code);
 
-  return { passed: true, assertionsPassed: 98, contractVectorSchema: CONTRACT_VECTORS.$schema_version };
+  /* Wave 36: Custom outbound groups list, toggle & 1-click site-to-group binding */
+  const grpListEnv = await goodClient.listGroups('en');
+  assert.equal(grpListEnv.ok, true);
+  assert.equal(grpListEnv.facts.groups.length, 2);
+  const activeExitsEnv = await goodClient.getActiveExits('en');
+  assert.equal(activeExitsEnv.ok, true);
+  assert.equal(activeExitsEnv.facts.active_exit_summary.active_group_count, 2);
+  const bindGrpEnv = await goodClient.bindSiteToGroup('anthropic.com', 'ai-line', { id: 'rule-ext-grp-bind' }, 'en');
+  assert.equal(bindGrpEnv.ok, true);
+  assert.equal(bindGrpEnv.facts.rule.outbound, 'group:ai-line');
+  const toggleGrpEnv = await goodClient.toggleGroup('jp-media', false, 'en');
+  assert.equal(toggleGrpEnv.ok, true);
+  assert.equal(toggleGrpEnv.facts.group.enabled, false);
+  await goodClient.toggleGroup('jp-media', true, 'en');
+
+  return { passed: true, assertionsPassed: 106, contractVectorSchema: CONTRACT_VECTORS.$schema_version };
 }
 
 /* ==========================================================================
@@ -1702,8 +1746,25 @@ async function main() {
       const setIpv6RuleEnv = await window.__FLX_EXT_TEST_API__.setQuickSiteRule('auto:JP', '2001:db8::1');
       const ipv6ResolvedText = (document.querySelector('[data-role="ext-rule-resolved"]') || {}).textContent || '';
       const setUrlRuleEnv = await window.__FLX_EXT_TEST_API__.setQuickSiteRule('auto:US', 'https://github.com/flx');
+      const hasSiteRuleGroups = Boolean(document.querySelector('[data-role="ext-site-rule-groups"]'));
       const siteRuleOverflow = document.documentElement.scrollWidth !== document.documentElement.clientWidth || document.documentElement.scrollHeight > document.documentElement.clientHeight;
       window.__FLX_EXT_TEST_API__.closePopover();
+
+      /* Wave 36: Equal-width monochrome exit groups quick-switch & 1-click site-to-group binding */
+      window.__FLX_EXT_TEST_API__.openExitPopover('groups');
+      const segBtns = Array.from(document.querySelectorAll('[data-role="ext-exit-tab-seg"] .ext-seg-nbtn'));
+      const segEqualWidth = segBtns.length === 2 && Math.abs(segBtns[0].getBoundingClientRect().width - segBtns[1].getBoundingClientRect().width) <= 1.5;
+      const grpRowsCount = document.querySelectorAll('[data-role="ext-group-row"]').length;
+      const grpPopoverOverflow = document.documentElement.scrollWidth !== document.documentElement.clientWidth || document.documentElement.scrollHeight > document.documentElement.clientHeight;
+      const bindSiteEnv = await window.__FLX_EXT_TEST_API__.bindActiveSiteToGroup('ai-line');
+      const switchGrpEnv = await window.__FLX_EXT_TEST_API__.selectOutboundGroup('ai-line');
+      const activeGroupChip = document.querySelector('[data-action="open-exit"][data-active-group="ai-line"]');
+      const wave36GroupsUiOk = Boolean(
+        segEqualWidth && grpRowsCount === 2 && !grpPopoverOverflow && hasSiteRuleGroups
+        && bindSiteEnv && bindSiteEnv.ok && bindSiteEnv.facts.rule.outbound === 'group:ai-line'
+        && switchGrpEnv && switchGrpEnv.ok && activeGroupChip
+      );
+      await window.__FLX_EXT_TEST_API__.selectOutboundGroup('');
 
       const recoverUiEnv = await window.__FLX_EXT_TEST_API__.runNetworkRecover('manual');
       const recoverUiOk = Boolean(recoverUiEnv && recoverUiEnv.ok && recoverUiEnv.facts && recoverUiEnv.facts.cleared_sessions === 1 && recoverUiEnv.facts.cleared_dns_entries === 3);
@@ -1738,12 +1799,13 @@ async function main() {
         clearedAfterDismiss,
         pairOverflow,
         siteRuleUiOk,
+        wave36GroupsUiOk,
         recoverUiOk,
         liteReadOnlyNotGreen,
         liteOverflow
       };
     })()`);
-    if (!wave8bExtCheck.liquidStatusUnpacked || !wave8bExtCheck.initGreen || wave8bExtCheck.initKind !== 'peer_single_hop_egress' || !wave8bExtCheck.initRttOk || !wave8bExtCheck.failClosedOk || !wave8bExtCheck.degNotGreen || wave8bExtCheck.pinKind !== 'pinned_bypass' || !wave8bExtCheck.fpHasPrefix || !wave8bExtCheck.routingTagPresent || !wave8bExtCheck.relayPresent || !wave8bExtCheck.domSepTrue || !wave8bExtCheck.pairMetaCanonical || !wave8bExtCheck.lastEnvNoLeak || !wave8bExtCheck.noTokenLeak || !wave8bExtCheck.copiedOk || !wave8bExtCheck.clearedAfterDismiss || wave8bExtCheck.pairOverflow || !wave8bExtCheck.siteRuleUiOk || !wave8bExtCheck.recoverUiOk || !wave8bExtCheck.liteReadOnlyNotGreen || wave8bExtCheck.liteOverflow) {
+    if (!wave8bExtCheck.liquidStatusUnpacked || !wave8bExtCheck.initGreen || wave8bExtCheck.initKind !== 'peer_single_hop_egress' || !wave8bExtCheck.initRttOk || !wave8bExtCheck.failClosedOk || !wave8bExtCheck.degNotGreen || wave8bExtCheck.pinKind !== 'pinned_bypass' || !wave8bExtCheck.fpHasPrefix || !wave8bExtCheck.routingTagPresent || !wave8bExtCheck.relayPresent || !wave8bExtCheck.domSepTrue || !wave8bExtCheck.pairMetaCanonical || !wave8bExtCheck.lastEnvNoLeak || !wave8bExtCheck.noTokenLeak || !wave8bExtCheck.copiedOk || !wave8bExtCheck.clearedAfterDismiss || wave8bExtCheck.pairOverflow || !wave8bExtCheck.siteRuleUiOk || !wave8bExtCheck.wave36GroupsUiOk || !wave8bExtCheck.recoverUiOk || !wave8bExtCheck.liteReadOnlyNotGreen || wave8bExtCheck.liteOverflow) {
       layoutFailures.push(`Wave 8B extension liquid/pair check failed: ${JSON.stringify(wave8bExtCheck)}`);
     }
 

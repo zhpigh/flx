@@ -18,7 +18,7 @@
     },
     "g3": {
       "passed": true,
-      "assertionsPassed": 98,
+      "assertionsPassed": 106,
       "contractVectorSchema": "flx-rpc-contract-v1"
     },
     "g4": {
@@ -52,6 +52,7 @@
         "clearedAfterDismiss": true,
         "pairOverflow": false,
         "siteRuleUiOk": true,
+        "wave36GroupsUiOk": true,
         "recoverUiOk": true,
         "liteReadOnlyNotGreen": true,
         "liteOverflow": false
@@ -91,36 +92,36 @@
     "g7": {
       "passed": true,
       "all2x": true,
-      "totalBytes": 396179,
-      "totalKb": 386.9,
+      "totalBytes": 400332,
+      "totalKb": 390.9,
       "screenshots": [
         {
           "file": "01-ext-dark-zh-active-lease.png",
           "width": 720,
           "height": 832,
           "scale": 2,
-          "bytes": 65451
+          "bytes": 66599
         },
         {
           "file": "02-ext-light-en-empty-lease.png",
           "width": 720,
           "height": 832,
           "scale": 2,
-          "bytes": 69797
+          "bytes": 71928
         },
         {
           "file": "03-ext-dark-de-tab-router.png",
           "width": 720,
           "height": 832,
           "scale": 2,
-          "bytes": 67122
+          "bytes": 68330
         },
         {
           "file": "04-ext-dark-ar-rtl-lang-popover.png",
           "width": 720,
           "height": 832,
           "scale": 2,
-          "bytes": 50150
+          "bytes": 49764
         },
         {
           "file": "05-ext-dark-lite-fallback.png",
@@ -134,7 +135,7 @@
           "width": 720,
           "height": 832,
           "scale": 2,
-          "bytes": 69946
+          "bytes": 69998
         }
       ]
     }

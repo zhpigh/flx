@@ -679,6 +679,35 @@
       }, locale);
     }
 
+    function listGroups(locale) {
+      return call('group.list', {}, locale);
+    }
+
+    function getActiveExits(locale) {
+      return call('route.active_exits', {}, locale);
+    }
+
+    function toggleGroup(groupId, enabled, locale) {
+      return call('group.toggle', {
+        group_id: String(groupId || '').trim(),
+        enabled: Boolean(enabled),
+        actor_kind: 'human',
+        actor_id: 'browser-ext',
+        trust: 'trusted_user'
+      }, locale);
+    }
+
+    function bindSiteToGroup(domain, groupId, opts, locale) {
+      var gid = String(groupId || '').trim();
+      var o = opts || {};
+      return setDomainRule(
+        domain,
+        'group:' + gid,
+        Object.assign({ reason: 'browser extension bind site to outbound group' }, o),
+        locale
+      );
+    }
+
     return {
       configure: configure,
       call: call,
@@ -715,6 +744,10 @@
       fetchSubscription: fetchSubscription,
       refreshSubscription: refreshSubscription,
       removeSubscription: removeSubscription,
+      listGroups: listGroups,
+      getActiveExits: getActiveExits,
+      toggleGroup: toggleGroup,
+      bindSiteToGroup: bindSiteToGroup,
       getMode: function () { return mode; },
       getLastStateVersion: function () { return lastStateVersion; },
       getConfig: function () {
