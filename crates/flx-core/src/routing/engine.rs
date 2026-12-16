@@ -7,12 +7,19 @@
 //! - Layer 3: Global default base (`builtin:sensitive_direct` / `builtin:china_direct` / mode / default)
 
 use std::collections::BTreeMap;
+use std::sync::{Arc, OnceLock};
 
 use crate::config::RoutingMode;
 use crate::routing::compiled_expr::CompiledExpr;
+use crate::routing::geosite::GeoPackSnapshot;
 use crate::routing::node_policy::{MatchedLayer, NodePolicy, NodePolicyMode};
 use crate::routing::{ActiveConnection, RouteDecision, RouteQuery, RouteRule};
 use crate::safety::AntiSelfLockoutPins;
+
+fn default_geo_pack_arc() -> Arc<GeoPackSnapshot> {
+    static BUILTIN: OnceLock<Arc<GeoPackSnapshot>> = OnceLock::new();
+    Arc::clone(BUILTIN.get_or_init(|| Arc::new(GeoPackSnapshot::builtin())))
+}
 
 #[derive(Debug, Clone)]
 struct CompiledRule {
@@ -70,6 +77,7 @@ pub struct RoutingEngine {
     node_policies: BTreeMap<String, CompiledNodePolicy>,
     default_outbound: String,
     pins: AntiSelfLockoutPins,
+    geo_pack: Arc<GeoPackSnapshot>,
 }
 
 impl RoutingEngine {
@@ -134,7 +142,19 @@ impl RoutingEngine {
             node_policies: compiled_policies,
             default_outbound: default_outbound.into(),
             pins: AntiSelfLockoutPins::default(),
+            geo_pack: default_geo_pack_arc(),
         }
+    }
+
+    /// Attach a verified hot-reloadable `GeoPackSnapshot` for `GeoIp` / `GeoSite` matching.
+    pub fn with_geo_pack(mut self, geo_pack: Arc<GeoPackSnapshot>) -> Self {
+        self.geo_pack = geo_pack;
+        self
+    }
+
+    /// Inspect the active `GeoPackSnapshot` bound to this compiled engine.
+    pub fn geo_pack(&self) -> &Arc<GeoPackSnapshot> {
+        &self.geo_pack
     }
 
     /// Resolve target outbound strictly across the 4-layer decision chain:
@@ -236,12 +256,12 @@ impl RoutingEngine {
         for rule in &self.rules {
             if query_pinned && (rule.is_ai_overlay || rule.outbound.eq_ignore_ascii_case("reject"))
             {
-                if rule.expr.matches(query) {
+                if rule.expr.matches_with_geo(query, Some(&self.geo_pack)) {
                     suppressed_pinned_rule = true;
                 }
                 continue;
             }
-            if rule.expr.matches(query) {
+            if rule.expr.matches_with_geo(query, Some(&self.geo_pack)) {
                 if allow_only_active && rule.outbound == primary_outbound {
                     return RouteDecision {
                         outbound: "direct".to_string(),

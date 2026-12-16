@@ -16,6 +16,9 @@ pub mod tun;
 pub mod tun_dispatch;
 pub mod tun_os;
 pub mod tun_packet;
+pub mod tun_route;
+pub mod tun_session;
+pub mod tun_tcp;
 pub mod tun_transparent;
 pub mod tun_udp;
 
@@ -48,6 +51,17 @@ pub use tun_packet::{
     IpProtocol, ParsedIpPacket, TunPacketError, TunPacketProcessor, TunProcessAction,
     build_icmp_unreachable_response, build_tcp_rst_response, parse_l3_packet, rfc1071_checksum,
     transport_checksum, verify_ipv4_header_checksum,
+};
+pub use tun_route::{
+    RouteBypassReason, TunRouteEntry, TunRoutePlan, TunRoutePlannerInput,
+    build_macos_utun_route_plan,
+};
+pub use tun_session::{
+    NetworkTransitionEvent, TunCleanupReport, TunSelfHealReport, TunSessionManager,
+};
+pub use tun_tcp::{
+    MAX_TUN_TCP_SESSIONS, TunTcpSession, TunTcpSessionTable, TunTcpState, build_ipv4_tcp_packet,
+    build_ipv6_tcp_packet,
 };
 pub use tun_transparent::{
     MAX_TUN_UDP_SESSIONS, TunTransparentEngine, TunUdpSession, TunUdpSessionTable,

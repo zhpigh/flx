@@ -1,8 +1,8 @@
-use std::fs::{self, OpenOptions};
-use std::io::{Error, ErrorKind, Write};
+use std::fs;
+use std::io::{Error, ErrorKind};
 use std::path::{Path, PathBuf};
-use std::time::{SystemTime, UNIX_EPOCH};
 
+use flx_core::config::persistence::write_atomic_file_no_backup;
 use serde::{Deserialize, Serialize};
 
 use crate::sysproxy::{ProxyEndpoint, ProxySnapshot};
@@ -63,36 +63,16 @@ impl ProxySnapshotFile {
         &self.path
     }
 
-    /// Atomically persist `record` via a `0600` sibling temporary file + `sync_all` + `rename`.
+    /// Atomically persist `record` via a `0600` `.tmp.<pid>.<atomic_seq>` sibling + `sync_all` + `rename` (RSI #27).
     pub fn save_atomic(&self, record: &SysProxySnapshotRecord) -> Result<(), Error> {
-        if let Some(parent) = self.path.parent()
-            && !parent.as_os_str().is_empty()
-        {
-            fs::create_dir_all(parent)?;
-        }
         let encoded = serde_json::to_string_pretty(record)
             .map(String::into_bytes)
             .map_err(|e| Error::new(ErrorKind::InvalidData, format!("serialize snapshot: {e}")))?;
 
-        let nanos = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .map(|d| d.as_nanos())
-            .unwrap_or(0);
-        let file_name = self
-            .path
-            .file_name()
-            .and_then(|n| n.to_str())
-            .unwrap_or("sysproxy-snapshot.json");
-        let tmp_path = self
-            .path
-            .with_file_name(format!(".{file_name}.tmp.{}.{nanos}", std::process::id()));
-
-        write_file_restricted(&tmp_path, &encoded)?;
-        if let Err(err) = fs::rename(&tmp_path, &self.path) {
-            let _ = fs::remove_file(&tmp_path);
-            return Err(err);
-        }
-        Ok(())
+        write_atomic_file_no_backup(&self.path, &encoded).map_err(|err| match err {
+            flx_core::ConfigError::Io(io_err) => io_err,
+            other => Error::other(other.to_string()),
+        })
     }
 
     /// Load an existing snapshot record if present; returns `Ok(None)` when absent.
@@ -122,26 +102,4 @@ impl ProxySnapshotFile {
             Err(e) => Err(e),
         }
     }
-}
-
-#[cfg(unix)]
-fn write_file_restricted(path: &Path, bytes: &[u8]) -> Result<(), Error> {
-    use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
-    let mut file = OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .mode(0o600)
-        .open(path)?;
-    file.set_permissions(fs::Permissions::from_mode(0o600))?;
-    file.write_all(bytes)?;
-    file.sync_all()?;
-    Ok(())
-}
-
-#[cfg(not(unix))]
-fn write_file_restricted(path: &Path, bytes: &[u8]) -> Result<(), Error> {
-    let mut file = OpenOptions::new().write(true).create_new(true).open(path)?;
-    file.write_all(bytes)?;
-    file.sync_all()?;
-    Ok(())
 }

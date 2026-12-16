@@ -2,6 +2,7 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize, Serializer};
 
+use crate::config::clash_providers::{ClashProxyProvider, ClashRuleProvider, DialerProxyChain};
 use crate::config::surge::{SurgeProxyGroup, SurgeRule};
 use crate::config::wg_quick::WgQuickConfig;
 use crate::config::{ConfigError, OutboundNode, OutboundProtocol};
@@ -34,6 +35,12 @@ pub struct ImportReport {
     pub proxy_groups: Vec<SurgeProxyGroup>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub rules: Vec<SurgeRule>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub proxy_providers: Vec<ClashProxyProvider>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub rule_providers: Vec<ClashRuleProvider>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub dialer_chains: Vec<DialerProxyChain>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub wg_quick: Option<WgQuickConfig>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]

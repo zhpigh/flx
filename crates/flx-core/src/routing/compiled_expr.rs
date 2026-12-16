@@ -1,12 +1,20 @@
 //! Compiled zero-regex `RuleExpr` evaluator supporting domains, CIDRs, service packs,
 //! process trees, API endpoints (`host:port/path`), and `process+target` combinations.
 
+use std::sync::OnceLock;
+
 use crate::routing::RouteQuery;
 use crate::routing::RuleExpr;
 use crate::routing::endpoint::{host_matches_exact, path_prefix_matches};
+use crate::routing::geosite::GeoPackSnapshot;
 use crate::routing::process::process_matches;
 use crate::routing::service_packs::{compile_service_pack_cidrs, compile_service_pack_trie};
 use crate::routing::trie::{DomainSuffixTrie, IpCidr};
+
+fn builtin_geo_pack() -> &'static GeoPackSnapshot {
+    static BUILTIN: OnceLock<GeoPackSnapshot> = OnceLock::new();
+    BUILTIN.get_or_init(GeoPackSnapshot::builtin)
+}
 
 #[derive(Debug, Clone)]
 pub(crate) enum CompiledExpr {
@@ -14,6 +22,10 @@ pub(crate) enum CompiledExpr {
     DomainSuffix(DomainSuffixTrie),
     DomainKeyword(String),
     IpCidr(IpCidr),
+    GeoIp(String),
+    GeoSite(String),
+    DstPort(u16),
+    MatchAll,
     ServicePack {
         trie: DomainSuffixTrie,
         cidrs: Vec<IpCidr>,
@@ -51,6 +63,10 @@ impl CompiledExpr {
             }
             RuleExpr::DomainKeyword(k) => Self::DomainKeyword(k.trim().to_ascii_lowercase()),
             RuleExpr::IpCidr(c) => IpCidr::parse(c).map(Self::IpCidr).unwrap_or(Self::Never),
+            RuleExpr::GeoIp(tag) => Self::GeoIp(tag.trim().to_ascii_uppercase()),
+            RuleExpr::GeoSite(tag) => Self::GeoSite(tag.trim().to_ascii_uppercase()),
+            RuleExpr::DstPort(port) => Self::DstPort(*port),
+            RuleExpr::MatchAll => Self::MatchAll,
             RuleExpr::ServicePack(id) => compile_service_pack_trie(id)
                 .map(|trie| Self::ServicePack {
                     trie,
@@ -95,6 +111,14 @@ impl CompiledExpr {
     }
 
     pub(crate) fn matches(&self, query: &RouteQuery) -> bool {
+        self.matches_with_geo(query, None)
+    }
+
+    pub(crate) fn matches_with_geo(
+        &self,
+        query: &RouteQuery,
+        geo_pack: Option<&GeoPackSnapshot>,
+    ) -> bool {
         match self {
             Self::DomainExact(expected) => query
                 .domain
@@ -106,6 +130,31 @@ impl CompiledExpr {
                 .as_deref()
                 .is_some_and(|d| !kw.is_empty() && d.to_ascii_lowercase().contains(kw)),
             Self::IpCidr(cidr) => query.ip.is_some_and(|ip| cidr.contains(ip)),
+            Self::GeoIp(tag) => {
+                let pack = match geo_pack {
+                    Some(p) => p,
+                    None => builtin_geo_pack(),
+                };
+                !tag.is_empty()
+                    && query
+                        .ip
+                        .and_then(|ip| pack.lookup_ip(ip))
+                        .is_some_and(|found| found.eq_ignore_ascii_case(tag))
+            }
+            Self::GeoSite(tag) => {
+                let pack = match geo_pack {
+                    Some(p) => p,
+                    None => builtin_geo_pack(),
+                };
+                !tag.is_empty()
+                    && query
+                        .domain
+                        .as_deref()
+                        .and_then(|d| pack.lookup_domain(d))
+                        .is_some_and(|found| found.eq_ignore_ascii_case(tag))
+            }
+            Self::DstPort(port) => query.port == Some(*port),
+            Self::MatchAll => true,
             Self::ServicePack { trie, cidrs } => {
                 query.domain.as_deref().is_some_and(|d| trie.matches(d))
                     || query
@@ -164,9 +213,11 @@ impl CompiledExpr {
                         .as_deref()
                         .is_some_and(|d| target_trie.matches(d))
             }
-            Self::And(items) => !items.is_empty() && items.iter().all(|e| e.matches(query)),
-            Self::Or(items) => items.iter().any(|e| e.matches(query)),
-            Self::Not(inner) => !inner.matches(query),
+            Self::And(items) => {
+                !items.is_empty() && items.iter().all(|e| e.matches_with_geo(query, geo_pack))
+            }
+            Self::Or(items) => items.iter().any(|e| e.matches_with_geo(query, geo_pack)),
+            Self::Not(inner) => !inner.matches_with_geo(query, geo_pack),
             Self::Never => false,
         }
     }

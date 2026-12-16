@@ -216,6 +216,10 @@ impl AntiSelfLockoutPins {
             RuleExpr::DomainExact(_)
             | RuleExpr::DomainSuffix(_)
             | RuleExpr::DomainKeyword(_)
+            | RuleExpr::GeoIp(_)
+            | RuleExpr::GeoSite(_)
+            | RuleExpr::DstPort(_)
+            | RuleExpr::MatchAll
             | RuleExpr::AppProcess { .. } => {}
         }
     }

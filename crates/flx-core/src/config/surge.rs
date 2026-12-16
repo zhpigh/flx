@@ -2,9 +2,10 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
+use crate::config::clash_providers::clash_rule_to_route_rule;
 use crate::config::legacy::{ImportReport, MAX_IMPORT_PAYLOAD_BYTES, detect_legacy_warnings};
 use crate::config::{ConfigError, OutboundNode, OutboundProtocol};
-use crate::routing::{RouteRule, RuleExpr};
+use crate::routing::RouteRule;
 
 /// Parsed `[Proxy Group]` entry from a Shadowrocket / Surge `.conf` file.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -28,21 +29,16 @@ pub struct SurgeRule {
 }
 
 impl SurgeRule {
-    /// Convert a Surge/Shadowrocket rule to a `flx-core` `RouteRule` when representable.
+    /// Convert a Surge/Shadowrocket/Clash rule to a `flx-core` `RouteRule` when representable.
     pub fn to_route_rule(&self, id: String) -> Option<RouteRule> {
-        let pat = self.pattern.as_deref()?;
-        let expr = match self.rule_type.as_str() {
-            "DOMAIN" => RuleExpr::DomainExact(pat.to_string()),
-            "DOMAIN-SUFFIX" => RuleExpr::DomainSuffix(pat.to_string()),
-            "DOMAIN-KEYWORD" => RuleExpr::DomainKeyword(pat.to_string()),
-            "IP-CIDR" | "IP-CIDR6" => RuleExpr::IpCidr(pat.to_string()),
-            _ => return None,
-        };
-        Some(RouteRule {
-            id,
-            expr,
-            outbound: self.target.clone(),
-        })
+        clash_rule_to_route_rule(self, id)
+    }
+
+    /// Returns `true` when this rule specifies Clash's `no-resolve` modifier.
+    pub fn is_no_resolve(&self) -> bool {
+        self.modifiers
+            .iter()
+            .any(|m| m.eq_ignore_ascii_case("no-resolve"))
     }
 }
 
@@ -149,6 +145,7 @@ pub fn parse_surge_conf(raw: &str) -> Result<ImportReport, ConfigError> {
         rules,
         wg_quick: None,
         legacy_warnings,
+        ..Default::default()
     })
 }
 

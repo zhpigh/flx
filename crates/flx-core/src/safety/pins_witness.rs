@@ -84,6 +84,12 @@ impl AntiSelfLockoutPins {
                     paths.push(path_prefix.clone());
                 }
             }
+            RuleExpr::DstPort(port) => {
+                let p = Some(*port);
+                if !ports.contains(&p) {
+                    ports.push(p);
+                }
+            }
             RuleExpr::ProcessAndTarget { process, .. } => {
                 let p = Some(process.clone());
                 if !apps.contains(&p) {

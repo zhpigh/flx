@@ -133,6 +133,9 @@ impl StrictVal {
             }
         }
         let tag = tag.ok_or_else(|| de::Error::missing_field("type"))?;
+        if tag == "match_all" {
+            return Ok(RuleExpr::MatchAll);
+        }
         let val = val.ok_or_else(|| de::Error::missing_field("value"))?;
         decode_rule_expr_from_val(&tag, val, depth)
     }
@@ -151,6 +154,14 @@ fn decode_rule_expr_from_val<E: de::Error>(
         "domain_suffix" => Ok(RuleExpr::DomainSuffix(val.into_string()?)),
         "domain_keyword" => Ok(RuleExpr::DomainKeyword(val.into_string()?)),
         "ip_cidr" => Ok(RuleExpr::IpCidr(val.into_string()?)),
+        "geo_ip" => Ok(RuleExpr::GeoIp(val.into_string()?)),
+        "geo_site" => Ok(RuleExpr::GeoSite(val.into_string()?)),
+        "dst_port" => {
+            Ok(RuleExpr::DstPort(val.into_opt_u16()?.ok_or_else(|| {
+                de::Error::custom("expected u16 for dst_port")
+            })?))
+        }
+        "match_all" => Ok(RuleExpr::MatchAll),
         "service_pack" => Ok(RuleExpr::ServicePack(val.into_string()?)),
         "app_process" => {
             let StrictVal::Map(entries) = val else {
@@ -264,6 +275,9 @@ impl<'de> Deserialize<'de> for RuleExpr {
                                     "domain_suffix" => RuleExpr::DomainSuffix(map.next_value()?),
                                     "domain_keyword" => RuleExpr::DomainKeyword(map.next_value()?),
                                     "ip_cidr" => RuleExpr::IpCidr(map.next_value()?),
+                                    "geo_ip" => RuleExpr::GeoIp(map.next_value()?),
+                                    "geo_site" => RuleExpr::GeoSite(map.next_value()?),
+                                    "dst_port" => RuleExpr::DstPort(map.next_value()?),
                                     "service_pack" => RuleExpr::ServicePack(map.next_value()?),
                                     "and" => RuleExpr::And(map.next_value()?),
                                     "or" => RuleExpr::Or(map.next_value()?),
@@ -286,6 +300,9 @@ impl<'de> Deserialize<'de> for RuleExpr {
                     return Ok(expr);
                 }
                 let tag = tag.ok_or_else(|| de::Error::missing_field("type"))?;
+                if tag == "match_all" {
+                    return Ok(RuleExpr::MatchAll);
+                }
                 let val = buffered.ok_or_else(|| de::Error::missing_field("value"))?;
                 decode_rule_expr_from_val(&tag, val, 0)
             }

@@ -12,7 +12,7 @@ use crate::config::{
 };
 use crate::dns::FakeIpPool;
 use crate::isolated_proxy::IsolatedProxyManager;
-use crate::routing::{RouteRule, RoutingEngine};
+use crate::routing::{GeoPackSnapshot, RouteRule, RoutingEngine};
 use crate::safety::state::{
     ControlPlaneState, build_routing_engine, bump_version, persist_profile_candidate,
     prune_expired_leases, record_audit, unix_now_ms,
@@ -91,6 +91,7 @@ impl ControlPlane {
             pending_cancel: None,
             pins: AntiSelfLockoutPins::default(),
             fake_ip_pool: FakeIpPool::default(),
+            geo_pack: Arc::new(GeoPackSnapshot::builtin()),
             catalog: LocaleCatalog::new(),
             confirm_window,
             version_tx,
@@ -107,6 +108,11 @@ impl ControlPlane {
 
     pub async fn set_system_appearance(&self, appearance: EffectiveTheme) {
         self.inner.write().await.system_appearance = appearance;
+    }
+
+    /// Hot-swap the active GeoIP/GeoSite snapshot used by `build_routing_engine`.
+    pub async fn set_geo_pack(&self, snap: Arc<GeoPackSnapshot>) {
+        self.inner.write().await.geo_pack = snap;
     }
 
     pub async fn status(&self) -> StatusView {

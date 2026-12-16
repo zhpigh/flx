@@ -1,4 +1,7 @@
 pub mod clash;
+pub mod clash_providers;
+pub mod clash_rules;
+mod clash_yaml;
 pub mod import;
 pub mod legacy;
 pub mod persistence;
@@ -29,7 +32,6 @@ pub use security::{
     sanitize_profile, strip_reserved_transport_options, write_atomic_restricted_file,
     write_atomic_restricted_file_checked,
 };
-
 /// Routing mode for the single core.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Default)]
 #[serde(rename_all = "lowercase")]
@@ -270,6 +272,10 @@ impl OutboundNode {
             last_rtt_ms: None,
         }
     }
+
+    pub fn builtin(name: &str, protocol: OutboundProtocol) -> Self {
+        Self::new(name, protocol, "", 0, None, BTreeMap::new())
+    }
 }
 
 /// Declarative flx user profile with opinionated optimal defaults.
@@ -299,22 +305,8 @@ impl Default for Profile {
             locale: "system".to_string(),
             selected_outbound: "direct".to_string(),
             nodes: vec![
-                OutboundNode::new(
-                    "direct",
-                    OutboundProtocol::Direct,
-                    "",
-                    0,
-                    None,
-                    BTreeMap::new(),
-                ),
-                OutboundNode::new(
-                    "reject",
-                    OutboundProtocol::Reject,
-                    "",
-                    0,
-                    None,
-                    BTreeMap::new(),
-                ),
+                OutboundNode::builtin("direct", OutboundProtocol::Direct),
+                OutboundNode::builtin("reject", OutboundProtocol::Reject),
             ],
         }
     }
