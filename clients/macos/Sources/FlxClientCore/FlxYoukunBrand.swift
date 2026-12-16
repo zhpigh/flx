@@ -64,7 +64,11 @@ public enum FlxYoukunBrand {
         "C407 224 411 224 415 224C408 228 403 233 394 234C385 236 372 236 362 235" +
         "C353 233 346 230 339 226C331 223 322 217 315 212L315 211Z"
 
+    private static let dorsalBleedData =
+        "M304 205L372 205L371 215L348 217L330 218L315 215Z"
+
     public static let secondaryPath: CGPath = parseSvgPath(secondaryData)
+    private static let dorsalBleedPath: CGPath = parseSvgPath(dorsalBleedData)
     public static let bodyPath: CGPath = parseSvgPath(bodyData)
     public static let crestPath: CGPath = parseSvgPath(crestData)
     public static var primaryPath: CGPath {
@@ -202,12 +206,25 @@ public enum FlxYoukunBrand {
 
     @inline(never)
     private static func drawYoukunLayers(in ctx: CGContext, secondaryColor: CGColor, primaryColor: CGColor, progress: Double) {
-        let pose = FlxYoukunMotion.sample(progress: progress)
+        let p = max(0.0, min(1.0, progress))
+        let isDynamic = p > 0.0001 && p < 0.9999
+        let pose = FlxYoukunMotion.sample(progress: p)
         ctx.saveGState()
         applyPivotTransform(ctx, px: 256, py: 268, tx: pose.wholeTx, ty: pose.wholeTy, deg: pose.wholeDeg, scale: pose.wholeScale)
 
         ctx.saveGState()
         applyPivotTransform(ctx, px: 344, py: 214, tx: 0, ty: pose.finTy, deg: pose.finDeg, scale: 1.0)
+        if isDynamic {
+            let lift = max(0.0, min(1.0, pose.finDeg / 11.0))
+            if lift > 0.01 {
+                ctx.saveGState()
+                ctx.translateBy(x: lift * 8.0, y: lift * 7.0)
+                ctx.addPath(dorsalBleedPath)
+                ctx.setFillColor(secondaryColor)
+                ctx.fillPath()
+                ctx.restoreGState()
+            }
+        }
         ctx.addPath(secondaryPath)
         ctx.setFillColor(secondaryColor)
         ctx.fillPath(using: .evenOdd)

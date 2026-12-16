@@ -16,36 +16,46 @@ public struct FlxYoukunMotionPose: Equatable, Sendable {
     public let crestDeg: CGFloat
 }
 
-/// Exact SSOT §5 evaluator (`420ms`, `cubic-bezier(0.22, 1, 0.36, 1)`, `1.2s` throttle, 0% idle CPU).
+/// Exact SSOT §5 evaluator:
+/// - Impulse (`0% -> peak`): `cubic-bezier(0.22, 1, 0.36, 1)`
+/// - Glide-back (`peak -> rebound`): ease-in-out `cubic-bezier(0.45, 0, 0.55, 1)`
+/// - Crest synced to `34%` peak with dorsal fin (eliminating mid-frame seam gap)
+/// - `420ms`, `1.2s` throttle, Reduce Motion safe, 0% idle CPU.
 public enum FlxYoukunMotion {
     public static let durationSeconds: TimeInterval = 0.42
     public static let throttleSeconds: TimeInterval = 1.2
 
     @inline(never)
-    public static func cubicBezierOutQuint(_ x: Double) -> Double {
+    public static func cubicBezier(_ x: Double, _ x1: Double, _ y1: Double, _ x2: Double, _ y2: Double) -> Double {
         let cx = max(0.0, min(1.0, x))
         var t = cx
         for _ in 0..<6 {
             let mt = 1.0 - t
-            let bx = 3.0 * mt * mt * t * 0.22 + 3.0 * mt * t * t * 0.36 + t * t * t
-            let dbx = 3.0 * mt * mt * 0.22 + 6.0 * mt * t * 0.14 + 3.0 * t * t * 0.64
+            let bx = 3.0 * mt * mt * t * x1 + 3.0 * mt * t * t * x2 + t * t * t
+            let dbx = 3.0 * mt * mt * x1 + 6.0 * mt * t * (x2 - x1) + 3.0 * t * t * (1.0 - x2)
             if abs(dbx) < 1e-6 { break }
             t = max(0.0, min(1.0, t - (bx - cx) / dbx))
         }
         let mt = 1.0 - t
-        return 3.0 * mt * mt * t + 3.0 * mt * t * t + t * t * t
+        return 3.0 * mt * mt * t * y1 + 3.0 * mt * t * t * y2 + t * t * t
+    }
+
+    public static func cubicBezierOutQuint(_ x: Double) -> Double {
+        cubicBezier(x, 0.22, 1.0, 0.36, 1.0)
     }
 
     @inline(never)
-    private static func seg(_ p: Double, _ t0: Double, _ v0: Double, _ t1: Double, _ v1: Double) -> CGFloat {
-        CGFloat(v0 + (v1 - v0) * cubicBezierOutQuint((p - t0) / max(1e-6, t1 - t0)))
+    private static func seg(_ p: Double, _ t0: Double, _ v0: Double, _ t1: Double, _ v1: Double, _ easeInOut: Bool) -> CGFloat {
+        let u = (p - t0) / max(1e-6, t1 - t0)
+        let e = easeInOut ? cubicBezier(u, 0.45, 0.0, 0.55, 1.0) : cubicBezier(u, 0.22, 1.0, 0.36, 1.0)
+        return CGFloat(v0 + (v1 - v0) * e)
     }
 
     @inline(never)
     private static func eval4(_ p: Double, _ base: Double, _ t1: Double, _ v1: Double, _ t2: Double, _ v2: Double) -> CGFloat {
-        if p <= t1 { return seg(p, 0, base, t1, v1) }
-        if p <= t2 { return seg(p, t1, v1, t2, v2) }
-        return seg(p, t2, v2, 1, base)
+        if p <= t1 { return seg(p, 0, base, t1, v1, false) }
+        if p <= t2 { return seg(p, t1, v1, t2, v2, true) }
+        return seg(p, t2, v2, 1, base, false)
     }
 
     @inline(never)
@@ -61,8 +71,8 @@ public enum FlxYoukunMotion {
             wholeScale: eval4(p, 1, 0.38, 1.028, 0.72, 0.996),
             finDeg: eval4(p, 0, 0.34, 11, 0.70, -2.5),
             finTy: eval4(p, 0, 0.34, -4, 0.70, 1),
-            crestTx: p <= 0.42 ? seg(p, 0, 0, 0.42, 5) : seg(p, 0.42, 5, 1, 0),
-            crestDeg: p <= 0.42 ? seg(p, 0, 0, 0.42, -4.5) : seg(p, 0.42, -4.5, 1, 0)
+            crestTx: eval4(p, 0, 0.34, 5, 0.70, -1),
+            crestDeg: eval4(p, 0, 0.34, -4.5, 0.70, 0.8)
         )
     }
 

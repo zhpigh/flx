@@ -63,21 +63,12 @@ struct AutoSelectNodeRow: View {
                     .ltrTechnicalField()
             }
             .padding(flxEdge(9, 8))
-            .background {
-                if isSelected {
-                    flxRR(8)
-                        .fill(palette.rowSelectedFill)
-                } else if isHovered {
-                    flxRR(8)
-                        .fill(palette.rowHoverFill)
-                }
-            }
-            .overlay {
-                if isSelected {
-                    flxRR(8)
-                        .strokeBorder(palette.accent.opacity(0.28), lineWidth: 0.5)
-                }
-            }
+            .craftBoxSurface(
+                fill: isSelected ? palette.rowSelectedFill : (isHovered ? palette.rowHoverFill : .clear),
+                border: isSelected ? palette.accent.opacity(0.28) : .clear,
+                radius: 8,
+                lineWidth: 0.5
+            )
             .contentShape(flxRR(8))
         }
         .buttonStyle(.plain)

@@ -1177,19 +1177,20 @@ input:focus-visible {
 }
 @keyframes flxSurge {
   0%   { transform: translate(0, 0) rotate(0deg) scale(1); }
-  38%  { transform: translate(12px, -8px) rotate(-3.5deg) scale(1.028); }
+  38%  { transform: translate(12px, -8px) rotate(-3.5deg) scale(1.028); animation-timing-function: cubic-bezier(0.45, 0, 0.55, 1); }
   72%  { transform: translate(-2.5px, 1.5px) rotate(0.9deg) scale(0.996); }
   100% { transform: translate(0, 0) rotate(0deg) scale(1); }
 }
 @keyframes flxFinFlex {
   0%   { transform: rotate(0deg) translateY(0); }
-  34%  { transform: rotate(11deg) translateY(-4px); }
+  34%  { transform: rotate(11deg) translateY(-4px); animation-timing-function: cubic-bezier(0.45, 0, 0.55, 1); }
   70%  { transform: rotate(-2.5deg) translateY(1px); }
   100% { transform: rotate(0deg) translateY(0); }
 }
 @keyframes flxCrestRipple {
   0%   { transform: translateX(0) rotate(0deg); }
-  42%  { transform: translateX(5px) rotate(-4.5deg); }
+  34%  { transform: translateX(5px) rotate(-4.5deg); animation-timing-function: cubic-bezier(0.45, 0, 0.55, 1); }
+  70%  { transform: translateX(-1px) rotate(0.8deg); }
   100% { transform: translateX(0) rotate(0deg); }
 }
 @media (prefers-reduced-motion: reduce) {

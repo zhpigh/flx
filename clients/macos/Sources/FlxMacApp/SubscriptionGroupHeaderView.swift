@@ -34,17 +34,15 @@ struct SubscriptionGroupHeader: View {
     @State private var isHeaderHovered: Bool = false
     @State private var isMenuHovered: Bool = false
 
-    private var quotaSummary: String? {
-        var parts: [String] = []
-        if let quota = subscription?.formattedQuota {
-            parts.append(quota)
-        }
+    private var quotaLine: String? {
+        subscription?.formattedQuota
+    }
+
+    private var resetLine: String? {
         if let info = infoBannerSubtitle, !info.isEmpty {
-            parts.append(info)
-        } else if let expiry = subscription?.formattedExpiryDate {
-            parts.append(expiry)
+            return info
         }
-        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+        return subscription?.formattedExpiryDate
     }
 
     private var headerFill: Color {
@@ -119,13 +117,7 @@ struct SubscriptionGroupHeader: View {
                 .onHover { isMenuHovered = $0 }
             }
 
-            if let quota = quotaSummary {
-                flxText(quota, 10, .regular, palette.textTertiary, .monospaced)
-                    .lineLimit(1)
-                    .truncationMode(.tail)
-                    .padding(.leading, 15)
-                    .ltrTechnicalField()
-            }
+            subtitleLines
         }
         .padding(flxEdge(8, 6))
         .craftBoxSurface(fill: headerFill, border: headerBorderColor, radius: 8, lineWidth: isDropTargeted ? 1.0 : 0.5)
@@ -136,69 +128,55 @@ struct SubscriptionGroupHeader: View {
         .contextMenu { groupMenuItems }
     }
 
+    @inline(never)
+    private var subtitleLines: AnyView {
+        guard quotaLine != nil || resetLine != nil else { return AnyView(EmptyView()) }
+        return AnyView(
+            VStack(alignment: .leading, spacing: 2) {
+                if let quota = quotaLine {
+                    flxText(quota, 10, .regular, palette.textTertiary, .monospaced)
+                        .lineLimit(1)
+                        .ltrTechnicalField()
+                }
+                if let reset = resetLine {
+                    flxText(reset, 10, .regular, palette.textTertiary)
+                        .lineLimit(1)
+                }
+            }
+            .padding(.leading, 15)
+        )
+    }
+
     @ViewBuilder
     private var groupMenuItems: some View {
-        if isRealSubscription {
-            if let onRefreshSubscription {
-                Button(action: onRefreshSubscription) {
-                    Label(localeStore.ui("subs.refresh_one"), systemImage: "arrow.clockwise")
-                }
-                .disabled(isBusy)
-            }
-
-            Button(action: onTestGroup) {
-                Label(localeStore.ui("nodes.ctx_test_group"), systemImage: "gauge.with.needle")
-            }
-            .disabled(isBusy || !hasRoutableNodes)
-
-            Button(action: onManageSubscriptions) {
-                Label(localeStore.ui("subs.manage"), systemImage: "rectangle.stack")
-            }
-
-            Divider()
-
-            Button(role: .destructive, action: onDeleteGroup) {
-                Label(localeStore.ui("subs.delete_menu"), systemImage: "trash")
+        if isRealSubscription, let onRefreshSubscription {
+            Button(action: onRefreshSubscription) {
+                Label(localeStore.ui("subs.refresh_one"), systemImage: "arrow.clockwise")
             }
             .disabled(isBusy)
-        } else if isManualGroup {
-            Button(action: onTestGroup) {
-                Label(localeStore.ui("nodes.ctx_test_group"), systemImage: "gauge.with.needle")
-            }
-            .disabled(isBusy || !hasRoutableNodes)
-
+        }
+        Button(action: onTestGroup) {
+            Label(localeStore.ui("nodes.ctx_test_group"), systemImage: "gauge.with.needle")
+        }
+        .disabled(isBusy || !hasRoutableNodes)
+        if isManualGroup {
             Button(action: onAddNode) {
                 Label(localeStore.ui("nodes.ctx_add_node"), systemImage: "plus")
             }
-
             Button(action: onCleanTimedOut) {
                 Label(localeStore.ui("subs.clean_timeout"), systemImage: "bolt.slash")
             }
             .disabled(isBusy || !hasTimedOutNodes)
-
-            Divider()
-
-            Button(role: .destructive, action: onDeleteGroup) {
-                Label(localeStore.ui("subs.clear_manual_menu"), systemImage: "trash")
-            }
-            .disabled(isBusy)
         } else {
-            Button(action: onTestGroup) {
-                Label(localeStore.ui("nodes.ctx_test_group"), systemImage: "gauge.with.needle")
-            }
-            .disabled(isBusy || !hasRoutableNodes)
-
             Button(action: onManageSubscriptions) {
                 Label(localeStore.ui("subs.manage"), systemImage: "rectangle.stack")
             }
-
-            Divider()
-
-            Button(role: .destructive, action: onDeleteGroup) {
-                Label(localeStore.ui("subs.delete_menu"), systemImage: "trash")
-            }
-            .disabled(isBusy)
         }
+        Divider()
+        Button(role: .destructive, action: onDeleteGroup) {
+            Label(localeStore.ui(isManualGroup ? "subs.clear_manual_menu" : "subs.delete_menu"), systemImage: "trash")
+        }
+        .disabled(isBusy)
     }
 }
 

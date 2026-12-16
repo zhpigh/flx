@@ -98,12 +98,14 @@
             <objectAnimator android:duration="420">
                 <propertyValuesHolder android:propertyName="translateX">
                     <keyframe android:fraction="0.0" android:value="0" />
-                    <keyframe android:fraction="0.42" android:value="5" />
+                    <keyframe android:fraction="0.34" android:value="5" />
+                    <keyframe android:fraction="0.70" android:value="-1" />
                     <keyframe android:fraction="1.0" android:value="0" />
                 </propertyValuesHolder>
                 <propertyValuesHolder android:propertyName="rotation">
                     <keyframe android:fraction="0.0" android:value="0" />
-                    <keyframe android:fraction="0.42" android:value="-4.5" />
+                    <keyframe android:fraction="0.34" android:value="-4.5" />
+                    <keyframe android:fraction="0.70" android:value="0.8" />
                     <keyframe android:fraction="1.0" android:value="0" />
                 </propertyValuesHolder>
                 <aapt:attr name="android:interpolator">

@@ -25,6 +25,7 @@ enum FlxAppEntry {
                 app.setActivationPolicy(.prohibited)
                 do {
                     try EvidenceScreenshotExporter.renderAll(to: outputDir)
+                    try EvidenceMotionExporter.renderAll(to: outputDir.appendingPathComponent("motion", isDirectory: true))
                     Darwin.exit(0)
                 } catch {
                     fputs("ERROR rendering 2x screenshots: \(error)\n", stderr)

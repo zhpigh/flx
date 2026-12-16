@@ -213,11 +213,12 @@ private func _flxCapsuleSurface(
 ) -> AnyView {
     AnyView(
         content
-            .background(fill, in: Capsule())
+            .background(fill)
             .overlay {
-                Capsule()
-                    .strokeBorder(border, lineWidth: lineWidth)
+                Capsule(style: .circular)
+                    .stroke(border, lineWidth: lineWidth * 2)
             }
+            .clipShape(Capsule(style: .circular))
     )
 }
 
