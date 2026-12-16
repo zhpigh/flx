@@ -2,22 +2,75 @@
 
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, Ordering};
 
+use flx_core::feedback::{
+    ensure_confined_dir_0700, generate_feedback_id, resolve_private_feedback_dir,
+};
 use flx_core::{
-    CrashNoticeStore, DEFAULT_FRICTION_RING_CAPACITY, FeedbackEndpoints, FeedbackSanitizer,
-    FrictionRing,
+    CrashNoticeStore, DEFAULT_FRICTION_RING_CAPACITY, FeedbackEndpoints, FeedbackError,
+    FeedbackSanitizer, FrictionRing,
 };
 
 use crate::runtime::DaemonRuntime;
 
-static FALLBACK_FEEDBACK_SEQ: AtomicU64 = AtomicU64::new(1);
+const BENIGN_RUNTIME_VALUES: &[&str] = &[
+    "true",
+    "false",
+    "tls",
+    "ws",
+    "wss",
+    "grpc",
+    "h2",
+    "http",
+    "http/1.1",
+    "tcp",
+    "udp",
+    "quic",
+    "none",
+    "auto",
+    "direct",
+    "reject",
+    "rule",
+    "global",
+    "chrome",
+    "firefox",
+    "safari",
+    "ios",
+    "android",
+    "random",
+    "randomized",
+    "clash",
+    "v2ray",
+    "meta",
+    "singbox",
+    "local",
+    "system",
+    "dark",
+    "light",
+    "omitted",
+    "xtls-rprx-vision",
+    "aes-128-gcm",
+    "aes-256-gcm",
+    "chacha20-poly1305",
+    "2022-blake3-aes-128-gcm",
+    "2022-blake3-aes-256-gcm",
+    "localhost",
+    "127.0.0.1",
+    "subscribe",
+    "subscription",
+    "download",
+    "client",
+    "config",
+    "profile",
+];
 
 /// Shared Wave 30A feedback runtime attached to `DaemonRuntime`.
 #[derive(Debug)]
 pub struct FeedbackRuntime {
     pub crash_store: Mutex<CrashNoticeStore>,
     pub friction_ring: Mutex<FrictionRing>,
+    pub base_dir: Mutex<PathBuf>,
     pub bundle_dir: Mutex<PathBuf>,
     pub endpoints: Mutex<FeedbackEndpoints>,
     allow_loopback_relay: AtomicBool,
@@ -25,15 +78,14 @@ pub struct FeedbackRuntime {
 
 impl Default for FeedbackRuntime {
     fn default() -> Self {
-        let seq = FALLBACK_FEEDBACK_SEQ.fetch_add(1, Ordering::Relaxed);
-        let pid = std::process::id();
-        let base = std::env::temp_dir().join(format!("flx-feedback-{pid}-{seq}"));
+        let base = default_private_runtime_dir();
         Self {
             crash_store: Mutex::new(CrashNoticeStore::new(
                 base.join("pending-crash-notice.json"),
             )),
             friction_ring: Mutex::new(FrictionRing::new(DEFAULT_FRICTION_RING_CAPACITY, None)),
             bundle_dir: Mutex::new(base.join("bundles")),
+            base_dir: Mutex::new(base),
             endpoints: Mutex::new(FeedbackEndpoints::default()),
             allow_loopback_relay: AtomicBool::new(false),
         }
@@ -44,6 +96,9 @@ impl FeedbackRuntime {
     /// Configure persistent state directory for crash notices, local friction ring, and bundles.
     pub fn configure_base_dir(&self, base_dir: &Path) {
         let fb_dir = base_dir.join("feedback");
+        if let Ok(mut root) = self.base_dir.lock() {
+            *root = fb_dir.clone();
+        }
         if let Ok(mut cs) = self.crash_store.lock() {
             *cs = CrashNoticeStore::new(fb_dir.join("pending-crash-notice.json"));
         }
@@ -61,6 +116,14 @@ impl FeedbackRuntime {
         self.allow_loopback_relay.store(allow, Ordering::Relaxed);
     }
 
+    /// Test-only helper binding a controlled loopback relay URL for zero-mock local listener tests.
+    pub fn set_loopback_relay_for_test(&self, url: impl Into<String>) {
+        self.allow_loopback_relay.store(true, Ordering::Relaxed);
+        if let Ok(mut ep) = self.endpoints.lock() {
+            ep.anonymous_relay_url = url.into();
+        }
+    }
+
     pub fn allow_loopback_relay(&self) -> bool {
         self.allow_loopback_relay.load(Ordering::Relaxed)
     }
@@ -69,41 +132,127 @@ impl FeedbackRuntime {
         self.endpoints.lock().map(|g| g.clone()).unwrap_or_default()
     }
 
-    pub fn current_bundle_dir(&self) -> PathBuf {
-        self.bundle_dir
+    /// Return and validate the symlink-free `0700` managed bundle directory confined under `base_dir`.
+    pub fn confined_bundle_dir(&self) -> Result<PathBuf, FeedbackError> {
+        let root = self
+            .base_dir
             .lock()
-            .map(|g| g.clone())
-            .unwrap_or_else(|_| std::env::temp_dir().join("flx-feedback-bundles"))
+            .map_err(|_| FeedbackError::InvalidConfig("feedback base_dir lock poisoned".into()))?
+            .clone();
+        let target = self
+            .bundle_dir
+            .lock()
+            .map_err(|_| FeedbackError::InvalidConfig("feedback bundle_dir lock poisoned".into()))?
+            .clone();
+        ensure_confined_dir_0700(&root, &target)
     }
 }
 
-/// Build a `FeedbackSanitizer` preloaded with live proxy node server hosts and subscription URLs
-/// from `DaemonRuntime` so no node endpoint or subscription URL can ever leak.
+fn default_private_runtime_dir() -> PathBuf {
+    let suffix = generate_feedback_id("rt");
+    if let Ok(private_dir) = resolve_private_feedback_dir(&suffix) {
+        return private_dir;
+    }
+    // Only when HOME/XDG_STATE_HOME are absent (e.g. minimal sandbox), use CSPRNG unpredictable dir.
+    let rand_a = generate_feedback_id("flx");
+    let rand_b = generate_feedback_id("fb");
+    std::env::temp_dir().join(format!("{rand_a}-{rand_b}"))
+}
+
+/// Build a `FeedbackSanitizer` preloaded with live proxy node server hosts, `credential_ref`,
+/// sensitive `transport_options`, subscription URLs, hosts, and query/path tokens so nothing leaks.
 pub(crate) async fn build_runtime_sanitizer(rt: &DaemonRuntime) -> FeedbackSanitizer {
     let mut terms = Vec::new();
     for node in rt.cp.list_nodes().await {
-        let srv = node.server.trim();
-        if !srv.is_empty() && srv != "127.0.0.1" && srv != "localhost" {
-            terms.push(srv.to_string());
-        }
-        for key in ["sni", "host", "server_name"] {
-            if let Some(val) = node.transport_options.get(key) {
-                let s = val.trim();
-                if !s.is_empty() {
-                    terms.push(s.to_string());
+        push_if_sensitive(&mut terms, node.server.trim().trim_end_matches('.'));
+        if let Some(ref cred) = node.credential_ref {
+            let trimmed = cred.trim();
+            push_if_sensitive(&mut terms, trimmed);
+            if trimmed.contains(':') {
+                for part in trimmed.split(':') {
+                    push_if_sensitive(&mut terms, part.trim());
                 }
             }
+        }
+        for val in node.transport_options.values() {
+            push_if_sensitive(&mut terms, val.trim());
         }
     }
     for sub in rt.subscriptions.read().await.iter() {
         let url = sub.fetch_url().trim();
         if !url.is_empty() {
             terms.push(url.to_string());
+            extract_subscription_secret_tokens(url, &mut terms);
         }
-        let host = sub.url_host.trim();
-        if !host.is_empty() && host != "localhost" && host != "127.0.0.1" {
-            terms.push(host.to_string());
-        }
+        push_if_sensitive(&mut terms, sub.url_host.trim().trim_end_matches('.'));
     }
     FeedbackSanitizer::new(terms)
+}
+
+fn push_if_sensitive(terms: &mut Vec<String>, raw: &str) {
+    let s = raw.trim();
+    if s.len() < 4 {
+        return;
+    }
+    let lower = s.to_ascii_lowercase();
+    if BENIGN_RUNTIME_VALUES.contains(&lower.as_str()) {
+        return;
+    }
+    terms.push(s.to_string());
+}
+
+fn extract_subscription_secret_tokens(url: &str, terms: &mut Vec<String>) {
+    let no_frag = url.split('#').next().unwrap_or(url);
+    if let Some((path_part, query)) = no_frag.split_once('?') {
+        for pair in query.split('&') {
+            let val = pair.split_once('=').map_or(pair, |(_, v)| v).trim();
+            push_if_sensitive(terms, val);
+            let decoded = percent_decode_simple(val);
+            if decoded != val {
+                push_if_sensitive(terms, &decoded);
+            }
+        }
+        collect_opaque_path_tokens(path_part, terms);
+    } else {
+        collect_opaque_path_tokens(no_frag, terms);
+    }
+}
+
+fn collect_opaque_path_tokens(url_without_query: &str, terms: &mut Vec<String>) {
+    let Some((_, after_scheme)) = url_without_query.split_once("://") else {
+        return;
+    };
+    let Some((_, path)) = after_scheme.split_once('/') else {
+        return;
+    };
+    for seg in path.split('/') {
+        let s = seg.trim();
+        let has_digit = s.bytes().any(|b| b.is_ascii_digit());
+        let has_alpha = s.bytes().any(|b| b.is_ascii_alphabetic());
+        if s.len() >= 12 || (s.len() >= 8 && has_digit && has_alpha) {
+            push_if_sensitive(terms, s);
+        }
+    }
+}
+
+fn percent_decode_simple(input: &str) -> String {
+    let bytes = input.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0usize;
+    while i < bytes.len() {
+        if bytes[i] == b'%'
+            && i + 2 < bytes.len()
+            && let Ok(hex_str) = std::str::from_utf8(&bytes[i + 1..i + 3])
+            && let Ok(val) = u8::from_str_radix(hex_str, 16)
+            && val.is_ascii()
+            && val >= 0x20
+        {
+            out.push(val);
+            i += 3;
+            continue;
+        }
+        out.push(bytes[i]);
+        i += 1;
+    }
+    String::from_utf8(out).unwrap_or_else(|_| input.to_string())
 }

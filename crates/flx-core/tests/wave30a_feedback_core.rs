@@ -1,5 +1,7 @@
 //! Wave 30A zero-mock negative-control & contract tests for `flx-core::feedback`.
 
+mod wave30a_core_sec;
+
 use std::fs;
 use std::time::{SystemTime, UNIX_EPOCH};
 

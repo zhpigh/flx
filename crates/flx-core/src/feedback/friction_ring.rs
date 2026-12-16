@@ -12,14 +12,23 @@ use serde::{Deserialize, Serialize};
 
 use crate::config::persistence::{read_regular_file_nofollow_bounded, write_atomic_file_no_backup};
 use crate::feedback::builder::generate_feedback_id;
+use crate::feedback::fs_guard::ensure_secure_parent_for_file;
 use crate::feedback::sanitizer::FeedbackSanitizer;
 use crate::feedback::schema::{
     DEFAULT_FRICTION_RING_CAPACITY, FEEDBACK_SCHEMA_VERSION, FeedbackError, FeedbackProduct,
     FeedbackSource,
 };
 
-const MAX_FRICTION_LOG_BYTES: u64 = 512 * 1024;
-const MAX_PARAM_SKELETON_KEYS: usize = 16;
+/// Maximum serialized byte size of the persisted JSONL friction ring log (512 KiB).
+pub const MAX_FRICTION_LOG_BYTES: u64 = 512 * 1024;
+/// Maximum serialized byte size of a single JSONL friction event including trailing `\n`
+/// (`256 * 1536 = 384 KiB <= 512 KiB`, mathematically preventing write > read self-DoS).
+pub const MAX_FRICTION_EVENT_BYTES: usize = 1536;
+const MAX_PARAM_SKELETON_KEYS: usize = 12;
+const MAX_PARAM_KEY_BYTES: usize = 32;
+const MAX_TOOL_BYTES: usize = 96;
+const MAX_ERROR_CODE_BYTES: usize = 64;
+const MAX_SUMMARY_BYTES: usize = 384;
 
 /// Structured friction category for AI/CLI RSI clustering.
 #[derive(
@@ -138,11 +147,12 @@ impl FrictionRing {
         self.persist_path = path;
     }
 
-    /// Load existing sanitized JSONL entries from disk (refuses symlinks & oversized files).
+    /// Load existing sanitized JSONL entries from disk (refuses symlinks, symlinked parents & oversized files).
     pub fn load_from_disk(&mut self) -> Result<usize, FeedbackError> {
         let Some(ref path) = self.persist_path else {
             return Ok(0);
         };
+        ensure_secure_parent_for_file(path, false)?;
         let bytes = match read_regular_file_nofollow_bounded(path, MAX_FRICTION_LOG_BYTES) {
             Ok(b) => b,
             Err(crate::ConfigError::Io(ref err)) if err.kind() == ErrorKind::NotFound => {
@@ -175,19 +185,22 @@ impl FrictionRing {
         draft: &FrictionEventDraft,
         sanitizer: &FeedbackSanitizer,
     ) -> Result<FrictionEvent, FeedbackError> {
-        let (tool_or_cmd, _) = sanitizer.sanitize_text(draft.tool_or_cmd.trim(), 96);
-        let tool_or_cmd = if tool_or_cmd.trim().is_empty() {
+        let (tool_or_cmd, _) = sanitizer.sanitize_text(draft.tool_or_cmd.trim(), 64);
+        let tool_or_cmd = truncate_utf8_bytes(tool_or_cmd.trim(), MAX_TOOL_BYTES);
+        let tool_or_cmd = if tool_or_cmd.is_empty() {
             "unknown_tool".to_string()
         } else {
             tool_or_cmd
         };
-        let (summary, _) = sanitizer.sanitize_text(draft.summary.trim(), 320);
+        let (summary_raw, _) = sanitizer.sanitize_text(draft.summary.trim(), 240);
+        let summary = truncate_utf8_bytes(summary_raw.trim(), MAX_SUMMARY_BYTES);
         if summary.trim().is_empty() {
             return Err(FeedbackError::EmptySummary);
         }
         let error_code = draft.error_code.as_deref().and_then(|c| {
-            let (clean, _) = sanitizer.sanitize_text(c.trim(), 64);
-            (!clean.is_empty()).then_some(clean)
+            let (clean, _) = sanitizer.sanitize_text(c.trim(), 48);
+            let bounded = truncate_utf8_bytes(clean.trim(), MAX_ERROR_CODE_BYTES);
+            (!bounded.is_empty()).then_some(bounded)
         });
         let param_skeleton = sanitize_param_skeleton(&draft.param_skeleton, sanitizer);
 
@@ -207,11 +220,18 @@ impl FrictionRing {
             redaction_verified: false,
         };
 
+        enforce_event_byte_cap(&mut event)?;
         let verify_json = serde_json::to_string(&event)?;
         sanitizer
             .verify_clean(&verify_json)
             .map_err(FeedbackError::RedactionVerificationFailed)?;
         event.redaction_verified = true;
+        if serde_json::to_string(&event)?.len() + 1 > MAX_FRICTION_EVENT_BYTES {
+            return Err(FeedbackError::PayloadTooLarge {
+                actual: serde_json::to_string(&event)?.len() + 1,
+                max: MAX_FRICTION_EVENT_BYTES,
+            });
+        }
 
         if self.events.len() >= self.capacity {
             self.events.pop_front();
@@ -255,13 +275,36 @@ impl FrictionRing {
         clusters
     }
 
-    fn flush_to_disk(&self) -> Result<(), FeedbackError> {
+    fn flush_to_disk(&mut self) -> Result<(), FeedbackError> {
         let Some(ref path) = self.persist_path else {
             return Ok(());
         };
-        let mut out = String::new();
+        ensure_secure_parent_for_file(path, true)?;
+        let max_bytes = MAX_FRICTION_LOG_BYTES as usize;
+        let mut lines: Vec<String> = Vec::with_capacity(self.events.len());
+        let mut total_bytes = 0usize;
         for ev in &self.events {
-            out.push_str(&serde_json::to_string(ev)?);
+            let line = serde_json::to_string(ev)?;
+            total_bytes += line.len() + 1;
+            lines.push(line);
+        }
+        let mut drop_count = 0usize;
+        while total_bytes > max_bytes && drop_count + 1 < lines.len() {
+            total_bytes -= lines[drop_count].len() + 1;
+            drop_count += 1;
+        }
+        for _ in 0..drop_count {
+            self.events.pop_front();
+        }
+        if total_bytes > max_bytes {
+            return Err(FeedbackError::PayloadTooLarge {
+                actual: total_bytes,
+                max: max_bytes,
+            });
+        }
+        let mut out = String::with_capacity(total_bytes);
+        for line in lines.into_iter().skip(drop_count) {
+            out.push_str(&line);
             out.push('\n');
         }
         write_atomic_file_no_backup(path, out.as_bytes())?;
@@ -269,14 +312,49 @@ impl FrictionRing {
     }
 }
 
+fn enforce_event_byte_cap(event: &mut FrictionEvent) -> Result<(), FeedbackError> {
+    let mut encoded_len = serde_json::to_string(event)?.len() + 1;
+    if encoded_len <= MAX_FRICTION_EVENT_BYTES {
+        return Ok(());
+    }
+    while encoded_len > MAX_FRICTION_EVENT_BYTES && !event.param_skeleton.is_empty() {
+        event.param_skeleton.pop();
+        encoded_len = serde_json::to_string(event)?.len() + 1;
+    }
+    while encoded_len > MAX_FRICTION_EVENT_BYTES && event.summary.len() > 16 {
+        let next_cap = event.summary.len().saturating_mul(3) / 4;
+        event.summary = truncate_utf8_bytes(&event.summary, next_cap.max(16));
+        encoded_len = serde_json::to_string(event)?.len() + 1;
+    }
+    if encoded_len > MAX_FRICTION_EVENT_BYTES {
+        return Err(FeedbackError::PayloadTooLarge {
+            actual: encoded_len,
+            max: MAX_FRICTION_EVENT_BYTES,
+        });
+    }
+    Ok(())
+}
+
+fn truncate_utf8_bytes(s: &str, max_bytes: usize) -> String {
+    if s.len() <= max_bytes {
+        return s.to_string();
+    }
+    let mut end = max_bytes;
+    while end > 0 && !s.is_char_boundary(end) {
+        end -= 1;
+    }
+    s[..end].to_string()
+}
+
 fn sanitize_param_skeleton(keys: &[String], sanitizer: &FeedbackSanitizer) -> Vec<String> {
     let mut out = Vec::new();
     for raw in keys.iter().take(MAX_PARAM_SKELETON_KEYS) {
         let key_only = raw.split(['=', ':']).next().unwrap_or(raw).trim();
-        let (clean, _) = sanitizer.sanitize_text(key_only, 48);
+        let (clean, _) = sanitizer.sanitize_text(key_only, MAX_PARAM_KEY_BYTES);
         let filtered: String = clean
             .chars()
             .filter(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | '.'))
+            .take(MAX_PARAM_KEY_BYTES)
             .collect();
         if !filtered.is_empty() && !out.contains(&filtered) {
             out.push(filtered);

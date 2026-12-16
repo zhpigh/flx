@@ -1,5 +1,7 @@
 //! Wave 30A zero-mock CLI (`flxctl feedback preview|bundle|friction`) and real stdio MCP E2E tests.
 
+mod wave30a_cli_mcp_sec;
+
 use std::fs;
 use std::io::{BufRead, BufReader, Write};
 use std::process::{Command, Stdio};

@@ -1,51 +1,74 @@
-//! Key-value secret, node-host, and Authorization header redactors for `FeedbackSanitizer`.
+//! Key-value secret, node-host, and Authorization header redactors & verifiers for `FeedbackSanitizer`.
 
 use crate::feedback::schema::RedactionReport;
 
 pub(crate) const SENSITIVE_KV_KEYS: &[&str] = &[
-    "private_key",
-    "privatekey",
+    "encryption_key",
     "preshared_key",
+    "shared_secret",
+    "client_secret",
+    "session_token",
+    "refresh_token",
     "presharedkey",
     "access_token",
-    "refresh_token",
+    "signing_key",
+    "private_key",
+    "credentials",
+    "authorization",
+    "privatekey",
+    "secret_key",
+    "access_key",
+    "credential",
     "auth_token",
+    "set-cookie",
+    "x-api-key",
+    "id_token",
+    "password",
     "api_key",
     "apikey",
-    "x-api-key",
-    "authorization",
-    "password",
     "passwd",
     "secret",
-    "token",
     "cookie",
-    "set-cookie",
+    "token",
     "uuid",
+    "pass",
+    "auth",
+    "pwd",
+    "psk",
+    "jwt",
+    "key",
 ];
 
-pub(crate) const NODE_HOST_KV_KEYS: &[&str] =
-    &["server", "sni", "peer_host", "endpoint", "proxy_host"];
+pub(crate) const NODE_HOST_KV_KEYS: &[&str] = &[
+    "destination",
+    "proxy_host",
+    "server_name",
+    "peer_host",
+    "hostname",
+    "endpoint",
+    "upstream",
+    "address",
+    "server",
+    "remote",
+    "target",
+    "dest",
+    "host",
+    "peer",
+    "addr",
+    "sni",
+    "dst",
+];
 
 pub(crate) fn redact_auth_headers(input: &str, report: &mut RedactionReport) -> String {
     let mut out = String::with_capacity(input.len());
     let mut i = 0usize;
     while i < input.len() {
         let slice = &input[i..];
-        let head: String = slice
-            .chars()
-            .take(8)
-            .collect::<String>()
-            .to_ascii_lowercase();
-        let plen = if head.starts_with("bearer ") {
-            Some(7)
-        } else if head.starts_with("basic ") {
-            Some(6)
-        } else {
-            None
-        };
-        if let Some(p) = plen {
-            let end = scan_value_end(slice, p);
-            if end > p {
+        let prev_is_ident = prev_char_is_ident(input, i);
+        if !prev_is_ident && let Some(val_start) = match_auth_prefix(slice) {
+            let end = scan_value_end(slice, val_start);
+            let val = &slice[val_start..end];
+            if !val.is_empty() && !val.starts_with("[REDACTED") {
                 out.push_str("[REDACTED_AUTH]");
                 report.secrets_and_keys_stripped += 1;
                 i += end;
@@ -59,6 +82,25 @@ pub(crate) fn redact_auth_headers(input: &str, report: &mut RedactionReport) -> 
     out
 }
 
+pub(crate) fn has_unredacted_auth_header(input: &str) -> bool {
+    let mut i = 0usize;
+    while i < input.len() {
+        let slice = &input[i..];
+        if !prev_char_is_ident(input, i)
+            && let Some(val_start) = match_auth_prefix(slice)
+        {
+            let end = scan_value_end(slice, val_start);
+            let val = &slice[val_start..end];
+            if !val.is_empty() && !val.starts_with("[REDACTED") {
+                return true;
+            }
+        }
+        let ch = slice.chars().next().unwrap();
+        i += ch.len_utf8();
+    }
+    false
+}
+
 pub(crate) fn redact_sensitive_kv(
     input: &str,
     keys: &[&str],
@@ -70,14 +112,11 @@ pub(crate) fn redact_sensitive_kv(
     let mut i = 0usize;
     while i < input.len() {
         let slice = &input[i..];
-        let prev_is_ident = i > 0
-            && input[..i]
-                .chars()
-                .next_back()
-                .is_some_and(|c| c.is_ascii_alphanumeric() || c == '_');
-        if !prev_is_ident && let Some((klen, sep_end)) = match_kv_prefix(slice, keys) {
+        if !prev_char_is_ident(input, i)
+            && let Some((klen, sep_end)) = match_kv_prefix(slice, keys)
+        {
             let val_end = scan_kv_value_end(slice, sep_end);
-            let val_raw = slice[sep_end..val_end].trim();
+            let val_raw = slice[sep_end..val_end].trim().trim_matches(['"', '\'']);
             if !val_raw.is_empty() && !val_raw.starts_with("[REDACTED") {
                 out.push_str(&slice[..klen]);
                 out.push('=');
@@ -98,6 +137,56 @@ pub(crate) fn redact_sensitive_kv(
     out
 }
 
+pub(crate) fn has_unredacted_sensitive_kv(input: &str) -> bool {
+    for keys in [SENSITIVE_KV_KEYS, NODE_HOST_KV_KEYS] {
+        let mut i = 0usize;
+        while i < input.len() {
+            let slice = &input[i..];
+            if !prev_char_is_ident(input, i)
+                && let Some((_, sep_end)) = match_kv_prefix(slice, keys)
+            {
+                let val_end = scan_kv_value_end(slice, sep_end);
+                let val_raw = slice[sep_end..val_end].trim().trim_matches(['"', '\'']);
+                if !val_raw.is_empty() && !val_raw.starts_with("[REDACTED") {
+                    return true;
+                }
+            }
+            let ch = slice.chars().next().unwrap();
+            i += ch.len_utf8();
+        }
+    }
+    false
+}
+
+fn prev_char_is_ident(input: &str, idx: usize) -> bool {
+    idx > 0
+        && input[..idx]
+            .chars()
+            .next_back()
+            .is_some_and(|c| c.is_ascii_alphanumeric() || c == '_')
+}
+
+fn match_auth_prefix(slice: &str) -> Option<usize> {
+    let head: String = slice
+        .chars()
+        .take(8)
+        .collect::<String>()
+        .to_ascii_lowercase();
+    let base_len = if head.starts_with("bearer") {
+        6
+    } else if head.starts_with("basic") {
+        5
+    } else {
+        return None;
+    };
+    let after = &slice[base_len..];
+    let ws_len = after.len() - after.trim_start_matches([' ', '\t']).len();
+    if ws_len == 0 {
+        return None;
+    }
+    Some(base_len + ws_len)
+}
+
 fn match_kv_prefix(slice: &str, keys: &[&str]) -> Option<(usize, usize)> {
     let head: String = slice
         .chars()
@@ -107,7 +196,10 @@ fn match_kv_prefix(slice: &str, keys: &[&str]) -> Option<(usize, usize)> {
     for key in keys {
         if head.starts_with(key) {
             let after = &slice[key.len()..];
-            let trimmed_q = after.strip_prefix('"').unwrap_or(after);
+            let trimmed_q = after
+                .strip_prefix('"')
+                .or_else(|| after.strip_prefix('\''))
+                .unwrap_or(after);
             let q_skip = after.len() - trimmed_q.len();
             let ws1 = trimmed_q.len() - trimmed_q.trim_start_matches([' ', '\t']).len();
             let sep_slice = &trimmed_q[ws1..];
@@ -125,6 +217,11 @@ fn scan_kv_value_end(slice: &str, start: usize) -> usize {
     let rest = &slice[start..];
     if let Some(after_q) = rest.strip_prefix('"') {
         return after_q.find('"').map_or(slice.len(), |c| start + 1 + c + 1);
+    }
+    if let Some(after_q) = rest.strip_prefix('\'') {
+        return after_q
+            .find('\'')
+            .map_or(slice.len(), |c| start + 1 + c + 1);
     }
     scan_value_end(slice, start)
 }

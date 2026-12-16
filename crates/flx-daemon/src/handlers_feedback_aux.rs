@@ -2,7 +2,7 @@
 //! and `feedback.report_friction` (strictly local bounded ring, zero network I/O).
 
 use flx_core::{
-    CrashNoticeStore, FeedbackDiagnostics, FeedbackDraft, FeedbackEndpoints, FeedbackEnv,
+    Actor, CrashNoticeStore, FeedbackDiagnostics, FeedbackDraft, FeedbackEndpoints, FeedbackEnv,
     FeedbackError, FeedbackKind, FeedbackProduct, FeedbackSource, FrictionCategory,
     FrictionEventDraft, GuardrailError, build_feedback_preview,
 };
@@ -10,10 +10,39 @@ use flx_i18n::{LocaleCatalog, ResponseEnvelope};
 use serde_json::{Value, json};
 
 use crate::feedback_state::build_runtime_sanitizer;
-use crate::handlers::err_env;
+use crate::handlers::{err_env, parse_actor};
 use crate::handlers_ops::parse_plane_context;
-use crate::handlers_util::{invalid_arg_env, ok_connected, param_str};
+use crate::handlers_util::{invalid_arg_env, ok_connected, param_str, reject_untrusted_env};
 use crate::runtime::DaemonRuntime;
+
+/// P0-5 shared trust guard: parses plane context & rejects `untrusted_external` on all feedback RPCs.
+pub(crate) async fn guard_trusted_feedback(
+    rt: &DaemonRuntime,
+    catalog: &LocaleCatalog,
+    locale_pref: &str,
+    step: &str,
+    deny_detail: &str,
+    p: &Value,
+) -> Result<Actor, Box<ResponseEnvelope>> {
+    let actor = parse_actor(p);
+    let ctx =
+        parse_plane_context(p).map_err(|err| Box::new(err_env(catalog, locale_pref, step, err)))?;
+    if ctx.trust.is_untrusted() {
+        return Err(Box::new(
+            reject_untrusted_env(
+                rt,
+                catalog,
+                locale_pref,
+                &actor,
+                (step, step),
+                deny_detail,
+                &ctx,
+            )
+            .await,
+        ));
+    }
+    Ok(actor)
+}
 
 pub(crate) async fn handle_feedback_crash_pending(
     rt: &DaemonRuntime,
@@ -21,9 +50,16 @@ pub(crate) async fn handle_feedback_crash_pending(
     locale_pref: &str,
     p: &Value,
 ) -> ResponseEnvelope {
-    if let Err(err) = parse_plane_context(p) {
-        return err_env(catalog, locale_pref, "feedback.crash_pending", err);
+    let step = "feedback.crash_pending";
+    if let Err(env) =
+        guard_trusted_feedback(rt, catalog, locale_pref, step, "untrusted_external", p).await
+    {
+        return *env;
     }
+    let endpoints = match resolve_endpoints(rt, p) {
+        Ok(ep) => ep,
+        Err(err) => return err_env(catalog, locale_pref, step, err),
+    };
     let status = rt.cp.status().await;
     let load_res = rt
         .feedback
@@ -34,7 +70,6 @@ pub(crate) async fn handle_feedback_crash_pending(
     match load_res {
         Ok(Some(notice)) => {
             let sanitizer = build_runtime_sanitizer(rt).await;
-            let endpoints = resolve_endpoints(rt, p);
             let draft = CrashNoticeStore::to_feedback_draft(
                 &notice,
                 &status.active_locale,
@@ -44,34 +79,23 @@ pub(crate) async fn handle_feedback_crash_pending(
             ok_connected(
                 catalog,
                 locale_pref,
-                "feedback.crash_pending",
+                step,
                 status.state_version,
                 json!({
-                    "has_pending": true,
-                    "outbound_sent": false,
-                    "notice": notice,
-                    "preview": preview,
+                    "has_pending": true, "outbound_sent": false, "notice": notice, "preview": preview,
                 }),
             )
         }
         Ok(None) => ok_connected(
             catalog,
             locale_pref,
-            "feedback.crash_pending",
+            step,
             status.state_version,
             json!({
-                "has_pending": false,
-                "outbound_sent": false,
-                "notice": Value::Null,
-                "preview": Value::Null,
+                "has_pending": false, "outbound_sent": false, "notice": Value::Null, "preview": Value::Null,
             }),
         ),
-        Err(err) => err_env(
-            catalog,
-            locale_pref,
-            "feedback.crash_pending",
-            map_feedback_err(err),
-        ),
+        Err(err) => err_env(catalog, locale_pref, step, map_feedback_err(err)),
     }
 }
 
@@ -81,8 +105,11 @@ pub(crate) async fn handle_feedback_crash_dismiss(
     locale_pref: &str,
     p: &Value,
 ) -> ResponseEnvelope {
-    if let Err(err) = parse_plane_context(p) {
-        return err_env(catalog, locale_pref, "feedback.crash_dismiss", err);
+    let step = "feedback.crash_dismiss";
+    if let Err(env) =
+        guard_trusted_feedback(rt, catalog, locale_pref, step, "untrusted_external", p).await
+    {
+        return *env;
     }
     let status = rt.cp.status().await;
     let res = rt
@@ -95,20 +122,13 @@ pub(crate) async fn handle_feedback_crash_dismiss(
         Ok(dismissed) => ok_connected(
             catalog,
             locale_pref,
-            "feedback.crash_dismiss",
+            step,
             status.state_version,
             json!({
-                "dismissed": dismissed,
-                "has_pending": false,
-                "outbound_sent": false,
+                "dismissed": dismissed, "has_pending": false, "outbound_sent": false,
             }),
         ),
-        Err(err) => err_env(
-            catalog,
-            locale_pref,
-            "feedback.crash_dismiss",
-            map_feedback_err(err),
-        ),
+        Err(err) => err_env(catalog, locale_pref, step, map_feedback_err(err)),
     }
 }
 
@@ -118,8 +138,11 @@ pub(crate) async fn handle_feedback_report_friction(
     locale_pref: &str,
     p: &Value,
 ) -> ResponseEnvelope {
-    if let Err(err) = parse_plane_context(p) {
-        return err_env(catalog, locale_pref, "feedback.report_friction", err);
+    let step = "feedback.report_friction";
+    if let Err(env) =
+        guard_trusted_feedback(rt, catalog, locale_pref, step, "untrusted_external", p).await
+    {
+        return *env;
     }
     let status = rt.cp.status().await;
     let list_only = p.get("list_only").and_then(Value::as_bool).unwrap_or(false);
@@ -303,7 +326,22 @@ pub(crate) async fn build_draft_from_params(
     })
 }
 
-pub(crate) fn resolve_endpoints(rt: &DaemonRuntime, p: &Value) -> FeedbackEndpoints {
+/// P0-1: Resolve trusted daemon feedback endpoints; strictly reject caller `relay_url` overrides.
+pub(crate) fn resolve_endpoints(
+    rt: &DaemonRuntime,
+    p: &Value,
+) -> Result<FeedbackEndpoints, GuardrailError> {
+    if let Some(raw) = p.get("relay_url")
+        && !raw.is_null()
+    {
+        let non_empty = raw.as_str().map(|s| !s.trim().is_empty()).unwrap_or(true);
+        if non_empty {
+            return Err(GuardrailError::invalid_argument(
+                "relay_url",
+                "caller relay_url override is forbidden; only trusted official relay endpoints are allowed",
+            ));
+        }
+    }
     let mut ep = rt.feedback.current_endpoints();
     if let Some(repo) = param_str(p, "github_repo").filter(|s| !s.trim().is_empty()) {
         ep.github_repo = repo.trim().to_string();
@@ -311,10 +349,7 @@ pub(crate) fn resolve_endpoints(rt: &DaemonRuntime, p: &Value) -> FeedbackEndpoi
     if let Some(email) = param_str(p, "feedback_email").filter(|s| !s.trim().is_empty()) {
         ep.feedback_email = email.trim().to_string();
     }
-    if let Some(relay) = param_str(p, "relay_url").filter(|s| !s.trim().is_empty()) {
-        ep.anonymous_relay_url = relay.trim().to_string();
-    }
-    ep
+    Ok(ep)
 }
 
 pub(crate) fn parse_str_array(p: &Value, key: &str) -> Vec<String> {

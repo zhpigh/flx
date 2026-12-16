@@ -2,6 +2,8 @@
 //! real 0600 UDS daemon, real local HTTP TCP relay listener, consent gate negative controls,
 //! live node/sub host redaction, crash-notice send-and-clear, and local-only friction ring.
 
+mod wave30a_daemon_sec;
+
 use std::fs;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -94,7 +96,7 @@ async fn daemon_feedback_preview_strips_live_nodes_and_subs_and_enforces_consent
     handle
         .runtime
         .feedback
-        .set_allow_loopback_relay_for_test(true);
+        .set_loopback_relay_for_test(&relay.url);
 
     // Seed live sensitive node & subscription in DaemonRuntime
     let mut opts = std::collections::BTreeMap::new();
@@ -157,7 +159,6 @@ async fn daemon_feedback_preview_strips_live_nodes_and_subs_and_enforces_consent
             json!({
                 "user_consented": false,
                 "channel": "anonymous-relay",
-                "relay_url": relay.url,
                 "summary": "should never leave device"
             }),
         )
@@ -172,7 +173,6 @@ async fn daemon_feedback_preview_strips_live_nodes_and_subs_and_enforces_consent
             "feedback.submit",
             json!({
                 "channel": "anonymous-relay",
-                "relay_url": relay.url,
                 "summary": "missing consent must fail"
             }),
         )
@@ -188,7 +188,6 @@ async fn daemon_feedback_preview_strips_live_nodes_and_subs_and_enforces_consent
             json!({
                 "user_consented": true,
                 "channel": "anonymous-relay",
-                "relay_url": relay.url,
                 "summary": "DNS stall on hk-edge-secret.myvpn.example 203.0.113.88"
             }),
         )
@@ -251,7 +250,7 @@ async fn daemon_crash_recovery_consent_clear_and_local_friction_ring() {
     handle
         .runtime
         .feedback
-        .set_allow_loopback_relay_for_test(true);
+        .set_loopback_relay_for_test(&relay.url);
 
     // Record a sanitized crash notice atomically on disk
     handle
@@ -290,8 +289,7 @@ async fn daemon_crash_recovery_consent_clear_and_local_friction_ring() {
             json!({
                 "user_consented": true,
                 "from_pending_crash": true,
-                "channel": "anonymous-relay",
-                "relay_url": relay.url
+                "channel": "anonymous-relay"
             }),
         )
         .await;

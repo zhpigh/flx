@@ -7,9 +7,12 @@
 pub mod builder;
 pub mod crash_store;
 pub mod friction_ring;
+pub mod fs_guard;
 pub mod sanitizer;
 mod sanitizer_kv;
+mod sanitizer_paths;
 mod sanitizer_tokens;
+mod sanitizer_uri;
 pub mod schema;
 
 pub use builder::{
@@ -19,6 +22,11 @@ pub use builder::{
 pub use crash_store::{CrashNotice, CrashNoticeDraft, CrashNoticeStore};
 pub use friction_ring::{
     FrictionCategory, FrictionCluster, FrictionEvent, FrictionEventDraft, FrictionRing,
+    MAX_FRICTION_EVENT_BYTES, MAX_FRICTION_LOG_BYTES,
+};
+pub use fs_guard::{
+    ensure_confined_dir_0700, ensure_secure_dir_0700, ensure_secure_parent_for_file,
+    resolve_private_feedback_dir,
 };
 pub use sanitizer::FeedbackSanitizer;
 pub use schema::{

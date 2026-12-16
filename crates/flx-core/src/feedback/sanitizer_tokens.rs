@@ -1,4 +1,4 @@
-//! Pure-Rust token, IPv4/IPv6, host:port, WireGuard key, JWT, UUID, and path redaction helpers.
+//! Pure-Rust token, IPv4/IPv6/CIDR, host:port, bare hostname, WireGuard key, JWT, and UUID redaction helpers.
 
 use std::net::{Ipv4Addr, Ipv6Addr};
 
@@ -16,93 +16,112 @@ const SECRET_TOKEN_PREFIXES: &[&str] = &[
     "AKIA",
 ];
 
-pub(crate) fn redact_paths_and_user(
-    input: &str,
-    os_home: Option<&str>,
-    os_user: Option<&str>,
-    report: &mut RedactionReport,
-) -> String {
-    let mut text = input.to_string();
-    if let Some(home) = os_home {
-        let (next, hits) = replace_exact(&text, home, "[REDACTED_HOME]");
-        report.paths_and_users_stripped += hits;
-        text = next;
-    }
-    for prefix in ["/Users/", "/home/", "C:\\Users\\", "C:/Users/"] {
-        text = redact_user_dir_prefix(&text, prefix, report);
-    }
-    if let Some(user) = os_user
-        && user.len() >= 3
-    {
-        let (next, hits) = redact_standalone_user(&text, user);
-        report.paths_and_users_stripped += hits;
-        text = next;
-    }
-    text
-}
+const COMMON_TLDS: &[&str] = &[
+    "com",
+    "net",
+    "org",
+    "io",
+    "co",
+    "edu",
+    "gov",
+    "mil",
+    "int",
+    "info",
+    "biz",
+    "name",
+    "pro",
+    "xyz",
+    "top",
+    "vip",
+    "icu",
+    "club",
+    "site",
+    "online",
+    "store",
+    "tech",
+    "app",
+    "dev",
+    "cloud",
+    "network",
+    "systems",
+    "services",
+    "link",
+    "click",
+    "one",
+    "me",
+    "tv",
+    "cc",
+    "gg",
+    "ai",
+    "ws",
+    "pw",
+    "to",
+    "in",
+    "cn",
+    "hk",
+    "tw",
+    "jp",
+    "kr",
+    "sg",
+    "us",
+    "uk",
+    "de",
+    "fr",
+    "nl",
+    "ca",
+    "au",
+    "ru",
+    "eu",
+    "ch",
+    "se",
+    "it",
+    "es",
+    "pl",
+    "br",
+    "tr",
+    "id",
+    "vn",
+    "th",
+    "my",
+    "ph",
+    "nz",
+    "ie",
+    "at",
+    "be",
+    "dk",
+    "fi",
+    "no",
+    "cz",
+    "pt",
+    "mx",
+    "ar",
+    "cl",
+    "za",
+    "il",
+    "ae",
+    "sa",
+    "example",
+    "local",
+    "localhost",
+    "internal",
+    "lan",
+    "home",
+    "corp",
+    "intranet",
+    "private",
+    "arpa",
+    "onion",
+    "test",
+    "invalid",
+    "mesh",
+];
 
-fn redact_user_dir_prefix(input: &str, prefix: &str, report: &mut RedactionReport) -> String {
-    let mut out = String::with_capacity(input.len());
-    let mut rest = input;
-    while let Some(idx) = rest.find(prefix) {
-        out.push_str(&rest[..idx]);
-        let after = &rest[idx + prefix.len()..];
-        if let Some(stripped) = after.strip_prefix("[REDACTED_USER]") {
-            out.push_str(prefix);
-            out.push_str("[REDACTED_USER]");
-            rest = stripped;
-            continue;
-        }
-        let user_end = after
-            .find(|c: char| {
-                c.is_whitespace()
-                    || matches!(c, '/' | '\\' | '"' | '\'' | ',' | ';' | ')' | ']' | '}')
-            })
-            .unwrap_or(after.len());
-        if user_end > 0 {
-            out.push_str(prefix);
-            out.push_str("[REDACTED_USER]");
-            report.paths_and_users_stripped += 1;
-            rest = &after[user_end..];
-        } else {
-            out.push_str(prefix);
-            rest = after;
-        }
-    }
-    out.push_str(rest);
-    out
-}
-
-fn redact_standalone_user(input: &str, user: &str) -> (String, usize) {
-    let mut out = String::with_capacity(input.len());
-    let mut hits = 0usize;
-    let mut i = 0usize;
-    while i < input.len() {
-        if input[i..].starts_with(user) {
-            let left_ok = i == 0
-                || !input[..i]
-                    .chars()
-                    .next_back()
-                    .is_some_and(|c| c.is_ascii_alphanumeric() || c == '_');
-            let right_idx = i + user.len();
-            let right_ok = right_idx == input.len()
-                || !input[right_idx..]
-                    .chars()
-                    .next()
-                    .is_some_and(|c| c.is_ascii_alphanumeric() || c == '_');
-            if left_ok && right_ok {
-                out.push_str("[REDACTED_USER]");
-                hits += 1;
-                i = right_idx;
-                continue;
-            }
-        }
-        let ch = input[i..].chars().next().unwrap();
-        out.push(ch);
-        i += ch.len_utf8();
-    }
-    (out, hits)
-}
+const SAFE_FILE_EXTS: &[&str] = &[
+    "rs", "json", "jsonl", "toml", "yaml", "yml", "txt", "md", "log", "sock", "token", "bak",
+    "tmp", "lock", "py", "js", "ts", "swift", "cpp", "java", "css", "html", "xml", "csv", "ini",
+    "cfg", "conf", "exe", "dmg", "pkg", "deb", "rpm", "zip", "tar", "gz", "png", "jpg", "svg",
+    "pdf", "so", "dylib", "dll",
+];
 
 pub(crate) fn redact_tokens_ips_and_hosts(input: &str, report: &mut RedactionReport) -> String {
     let mut out = String::with_capacity(input.len());
@@ -135,19 +154,20 @@ fn transform_token(tok: &str, report: &mut RedactionReport) -> String {
     if tok.starts_with("[REDACTED") {
         return tok.to_string();
     }
+    let clean_secret = tok.trim_end_matches('.');
     if SECRET_TOKEN_PREFIXES
         .iter()
-        .any(|p| tok.starts_with(p) && tok.len() >= p.len() + 6)
-        || is_jwt_token(tok)
+        .any(|p| clean_secret.starts_with(p) && clean_secret.len() >= p.len() + 6)
+        || is_jwt_token(clean_secret)
     {
         report.secrets_and_keys_stripped += 1;
         return "[REDACTED_TOKEN]".to_string();
     }
-    if is_wg_base64_key(tok) {
+    if is_wg_base64_key(clean_secret) {
         report.secrets_and_keys_stripped += 1;
         return "[REDACTED_WG_KEY]".to_string();
     }
-    if is_uuid_token(tok) {
+    if is_uuid_token(clean_secret) {
         report.secrets_and_keys_stripped += 1;
         return "[REDACTED_UUID]".to_string();
     }
@@ -163,55 +183,137 @@ fn transform_token(tok: &str, report: &mut RedactionReport) -> String {
         report.ips_and_hosts_stripped += 1;
         return "[REDACTED_HOST_PORT]".to_string();
     }
+    if is_bare_non_loopback_hostname(tok) {
+        report.ips_and_hosts_stripped += 1;
+        return "[REDACTED_HOST]".to_string();
+    }
     tok.to_string()
 }
 
 pub(crate) fn is_non_loopback_ipv4(tok: &str) -> bool {
-    let host = tok.split(':').next().unwrap_or(tok);
+    let base = if let Some((addr, mask)) = tok.split_once('/') {
+        let Ok(prefix) = mask.trim_end_matches('.').parse::<u8>() else {
+            return false;
+        };
+        if prefix > 32 {
+            return false;
+        }
+        addr
+    } else {
+        tok.split(':').next().unwrap_or(tok)
+    };
+    let host = base.trim_end_matches('.');
     host.parse::<Ipv4Addr>()
         .is_ok_and(|ip| !ip.is_loopback() && !ip.is_unspecified())
 }
 
 pub(crate) fn is_non_loopback_ipv6(tok: &str) -> bool {
-    let candidate = if let Some(inner) = tok.strip_prefix('[') {
+    let mut candidate = if let Some(inner) = tok.strip_prefix('[') {
         inner.split(']').next().unwrap_or("")
+    } else if let Some((addr, mask)) = tok.split_once('/') {
+        let Ok(prefix) = mask.trim_end_matches('.').parse::<u8>() else {
+            return false;
+        };
+        if prefix > 128 {
+            return false;
+        }
+        addr
     } else {
         tok
     };
+    if let Some((addr, _zone)) = candidate.split_once('%') {
+        candidate = addr;
+    }
+    candidate = candidate.trim_end_matches('.');
     candidate.contains(':')
         && candidate
             .parse::<Ipv6Addr>()
             .is_ok_and(|ip| !ip.is_loopback() && !ip.is_unspecified())
 }
 
-fn is_non_loopback_host_port(tok: &str) -> bool {
-    let Some((host, port_str)) = tok.rsplit_once(':') else {
+pub(crate) fn is_non_loopback_host_port(tok: &str) -> bool {
+    let Some((raw_host, port_str)) = tok.rsplit_once(':') else {
         return false;
     };
-    let Ok(port) = port_str.parse::<u16>() else {
+    let Ok(port) = port_str.trim_end_matches('.').parse::<u16>() else {
         return false;
     };
+    let host = raw_host.trim_end_matches('.');
     if port == 0 || host.is_empty() || host.eq_ignore_ascii_case("localhost") || host == "127.0.0.1"
     {
         return false;
     }
-    host.contains('.')
-        && host.len() >= 4
-        && host
-            .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-'))
-        && host
-            .rsplit('.')
-            .next()
-            .is_some_and(|tld| tld.len() >= 2 && tld.bytes().all(|b| b.is_ascii_alphabetic()))
+    let tld = host.rsplit('.').next().unwrap_or("").to_ascii_lowercase();
+    if SAFE_FILE_EXTS.contains(&tld.as_str()) {
+        return false;
+    }
+    is_valid_hostname_labels(host)
+}
+
+pub(crate) fn is_bare_non_loopback_hostname(tok: &str) -> bool {
+    let host = tok.trim_end_matches('.');
+    if host.len() < 4 || host.len() > 253 || host.eq_ignore_ascii_case("localhost") {
+        return false;
+    }
+    if !is_valid_hostname_labels(host) {
+        return false;
+    }
+    let labels: Vec<&str> = host.split('.').collect();
+    let tld = labels.last().copied().unwrap_or("").to_ascii_lowercase();
+    if SAFE_FILE_EXTS.contains(&tld.as_str()) {
+        return false;
+    }
+    if COMMON_TLDS.contains(&tld.as_str()) {
+        return true;
+    }
+    labels.len() >= 3
+        && (2..=12).contains(&tld.len())
+        && tld.bytes().all(|b| b.is_ascii_alphabetic())
+}
+
+fn is_valid_hostname_labels(host: &str) -> bool {
+    if !host.contains('.') || !host.bytes().any(|b| b.is_ascii_alphabetic()) {
+        return false;
+    }
+    let mut label_count = 0usize;
+    let mut last_label = "";
+    for label in host.split('.') {
+        if label.is_empty() || label.len() > 63 {
+            return false;
+        }
+        let b = label.as_bytes();
+        if !b[0].is_ascii_alphanumeric() || !b[b.len() - 1].is_ascii_alphanumeric() {
+            return false;
+        }
+        if !b.iter().all(|c| c.is_ascii_alphanumeric() || *c == b'-') {
+            return false;
+        }
+        label_count += 1;
+        last_label = label;
+    }
+    label_count >= 2 && last_label.len() >= 2 && last_label.bytes().all(|b| b.is_ascii_alphabetic())
 }
 
 pub(crate) fn is_wg_base64_key(tok: &str) -> bool {
-    tok.len() == 44
-        && tok.ends_with('=')
-        && tok[..43]
-            .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'+' | b'/' | b'-' | b'_'))
+    let b = tok.as_bytes();
+    if b.len() == 44 && b[43] == b'=' {
+        return b[..43]
+            .iter()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, b'+' | b'/' | b'-' | b'_'));
+    }
+    if b.len() == 43
+        && b.iter()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, b'+' | b'/' | b'-' | b'_'))
+    {
+        let has_dash_or_under = b.iter().any(|c| matches!(c, b'-' | b'_'));
+        if !has_dash_or_under {
+            return true;
+        }
+        let has_upper = b.iter().any(u8::is_ascii_uppercase);
+        let has_lower = b.iter().any(u8::is_ascii_lowercase);
+        return has_upper && has_lower;
+    }
+    false
 }
 
 pub(crate) fn is_jwt_token(tok: &str) -> bool {
@@ -235,52 +337,4 @@ fn is_uuid_token(tok: &str) -> bool {
         && b.iter()
             .enumerate()
             .all(|(i, c)| matches!(i, 8 | 13 | 18 | 23) || c.is_ascii_hexdigit())
-}
-
-pub(crate) fn has_unredacted_user_path(s: &str) -> bool {
-    for prefix in ["/Users/", "/home/", "C:\\Users\\", "C:/Users/"] {
-        let mut rest = s;
-        while let Some(idx) = rest.find(prefix) {
-            let after = &rest[idx + prefix.len()..];
-            let Some(stripped) = after.strip_prefix("[REDACTED_USER]") else {
-                return true;
-            };
-            rest = stripped;
-        }
-    }
-    false
-}
-
-pub(crate) fn replace_exact(input: &str, needle: &str, replacement: &str) -> (String, usize) {
-    let hits = input.matches(needle).count();
-    if hits == 0 {
-        return (input.to_string(), 0);
-    }
-    (input.replace(needle, replacement), hits)
-}
-
-pub(crate) fn replace_ascii_case_insensitive(
-    input: &str,
-    needle: &str,
-    replacement: &str,
-) -> (String, usize) {
-    if needle.is_empty() {
-        return (input.to_string(), 0);
-    }
-    let lower_in = input.to_ascii_lowercase();
-    let lower_needle = needle.to_ascii_lowercase();
-    if lower_in.len() != input.len() {
-        return replace_exact(input, needle, replacement);
-    }
-    let mut out = String::with_capacity(input.len());
-    let mut hits = 0usize;
-    let mut pos = 0usize;
-    while let Some(rel) = lower_in[pos..].find(&lower_needle) {
-        out.push_str(&input[pos..pos + rel]);
-        out.push_str(replacement);
-        hits += 1;
-        pos += rel + lower_needle.len();
-    }
-    out.push_str(&input[pos..]);
-    (out, hits)
 }
