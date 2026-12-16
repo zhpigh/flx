@@ -63,6 +63,7 @@ pub(crate) async fn handle_network_recover(
     };
     let cleared_bootstrap_dns = BootstrapResolver::global().clear_cache();
     let cleared_unified_dns = rt.dns.flush_cache();
+    rt.dns.watchdog().notify_network_changed();
     let cleared_dns_entries = cleared_bootstrap_dns + cleared_unified_dns;
     let reset_circuits = rt.adaptive_scorer.reset_for_network_recovery();
     let cleared_failed_nodes = {

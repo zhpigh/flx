@@ -14,14 +14,14 @@
   var I18n = root.FlxExtI18n;
   var RpcMod = root.FlxExtRpc;
 
-  var VALID_THEMES = {
+  var VALID_THEMES = Object.assign(Object.create(null), {
     system: 1,
     light: 1,
     dark: 1,
     midnight: 1,
     'warm-paper': 1,
     'high-contrast': 1
-  };
+  });
   var THEME_MODES = ['system', 'light', 'dark', 'midnight', 'warm-paper', 'high-contrast'];
 
   var DEFAULT_NODES = [
@@ -32,7 +32,7 @@
     { name: 'hk-core-01', iso: 'HK', cityKey: 'city.hongkong', protocol: 'trojan', rttMs: 26 }
   ];
 
-  var PROTOCOL_LABELS = {
+  var PROTOCOL_LABELS = Object.assign(Object.create(null), {
     vless: 'VLESS Reality',
     hysteria2: 'Hysteria2',
     wireguard: 'WireGuard',
@@ -43,7 +43,7 @@
     http_connect: 'HTTP',
     direct: 'Direct',
     reject: 'Reject'
-  };
+  });
 
   function normalizeTruth(raw) {
     if (!raw) return 'pending_verify';
@@ -1552,6 +1552,8 @@
       popoverEl.addEventListener('keydown', function (e) {
         if (e.isComposing || e.keyCode === 229) return;
         if (e.key === 'Escape') {
+          e.preventDefault();
+          e.stopPropagation();
           var wasPair = state.activePopover === 'pair';
           state.activePopover = null;
           if (wasPair) {

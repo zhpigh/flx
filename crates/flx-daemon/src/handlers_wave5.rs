@@ -193,6 +193,35 @@ pub(crate) async fn handle_heal_run(
     )
 }
 
+pub(crate) async fn handle_heal_status(
+    rt: &DaemonRuntime,
+    catalog: &LocaleCatalog,
+    locale_pref: &str,
+    p: &Value,
+) -> ResponseEnvelope {
+    if let Err(err) = parse_plane_context(p) {
+        return err_env(catalog, locale_pref, "heal.status", err);
+    }
+    let st = rt.cp.status().await;
+    let nodes = rt.cp.list_nodes().await;
+    let subscription_health = rt.adaptive_scorer.summarize_subscription_health(&nodes);
+    let dns_health = rt.dns.watchdog_snapshot();
+    ok_connected(
+        catalog,
+        locale_pref,
+        "heal.status",
+        st.state_version,
+        json!({
+            "state_version": st.state_version,
+            "dns_health": dns_health,
+            "quarantined_count": subscription_health.quarantined_count,
+            "healthy_count": subscription_health.healthy_count,
+            "subscription_health": subscription_health,
+            "kill_switch": rt.kill_switch.status(),
+        }),
+    )
+}
+
 pub(crate) async fn handle_mesh_status(
     rt: &DaemonRuntime,
     catalog: &LocaleCatalog,

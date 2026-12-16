@@ -13,7 +13,7 @@ use std::time::Duration;
 use flx_core::{GuardrailError, SubscriptionUserinfo};
 use flx_i18n::MessageKey;
 use flx_proto::BootstrapResolver;
-use tokio::io::AsyncReadExt;
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::lookup_host;
 use tokio::process::Command;
 
@@ -273,8 +273,18 @@ async fn fetch_single_hop_pinned(
     };
     let resolve_pin = format!("{host_part}:{}:{ip_part}", validated.port);
 
+    if url
+        .bytes()
+        .any(|b| matches!(b, b'"' | b'\\' | b'\r' | b'\n' | b'\0'))
+    {
+        return Err(GuardrailError::invalid_argument(
+            "url",
+            "subscription URL contains forbidden characters for curl config",
+        ));
+    }
+
     let mut cmd = Command::new("curl");
-    // RSI #19: `-q` MUST be first to disable ~/.curlrc; `--noproxy *` + env_remove prevent proxy hijacking; no bare `-F`.
+    // RSI #19 / P1-1: `-q` first disables ~/.curlrc; `-K -` passes URL via stdin (never argv/ps aux).
     cmd.args([
         "-q",
         "--noproxy",
@@ -291,8 +301,8 @@ async fn fetch_single_hop_pinned(
         &resolve_pin,
         "-sS",
         "-i",
-        "--",
-        url,
+        "-K",
+        "-",
     ]);
     for var in [
         "HTTP_PROXY",
@@ -304,7 +314,8 @@ async fn fetch_single_hop_pinned(
     ] {
         cmd.env_remove(var);
     }
-    cmd.stdout(Stdio::piped())
+    cmd.stdin(Stdio::piped())
+        .stdout(Stdio::piped())
         .stderr(Stdio::null())
         .kill_on_drop(true);
 
@@ -314,6 +325,11 @@ async fn fetch_single_hop_pinned(
             &format!("failed to invoke curl: {}", e.kind()),
         )
     })?;
+    if let Some(mut stdin) = child.stdin.take() {
+        let cfg_line = format!("url = \"{url}\"\n");
+        let _ = stdin.write_all(cfg_line.as_bytes()).await;
+        let _ = stdin.shutdown().await;
+    }
     let stdout = child.stdout.take().ok_or_else(|| {
         GuardrailError::sub_fetch_failed(&validated.host, "failed to capture curl stdout")
     })?;

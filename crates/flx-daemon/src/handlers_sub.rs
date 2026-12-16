@@ -241,6 +241,8 @@ pub(crate) async fn handle_sub_list(
         .iter()
         .map(SubscriptionMeta::to_view)
         .collect();
+    let nodes = rt.cp.list_nodes().await;
+    let health_summary = rt.adaptive_scorer.summarize_subscription_health(&nodes);
     let count = views.len();
     ok_connected(
         catalog,
@@ -251,6 +253,9 @@ pub(crate) async fn handle_sub_list(
             "state_version": state_version,
             "count": count,
             "subscriptions": views,
+            "quarantined_count": health_summary.quarantined_count,
+            "healthy_count": health_summary.healthy_count,
+            "health_summary": health_summary,
         }),
     )
 }

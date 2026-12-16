@@ -2,6 +2,7 @@ mod cache;
 pub mod engine;
 pub mod sniffer;
 pub mod types;
+pub mod watchdog;
 
 use std::collections::{BTreeMap, HashMap};
 use std::net::Ipv4Addr;
@@ -11,6 +12,10 @@ pub use types::{
     DEFAULT_DNS_CACHE_CAPACITY, DEFAULT_DNS_TTL_SECS, DEFAULT_FAKE_IP_BASE,
     DEFAULT_FAKE_IP_CAPACITY, DEFAULT_FAKE_IP_PREFIX, DnsEngineStats, DnsResolutionSource,
     DnsResolveOutcome, DnsUpstreamRoute, MESH_DNS_SUFFIX, UnifiedDnsConfig,
+};
+pub use watchdog::{
+    DEFAULT_DNS_FAILURE_THRESHOLD, DEFAULT_DNS_FALLBACK_COOLDOWN, DEFAULT_DNS_RECOVERY_PROBES,
+    DnsAnomalyKind, DnsHealthSnapshot, DnsHealthState, DnsHealthWatchdog, DnsWatchdogConfig,
 };
 
 /// Reserved fixed offsets inside the Fake-IP CIDR pool (default `198.18.0.0/15`).

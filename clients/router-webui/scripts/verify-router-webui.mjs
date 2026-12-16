@@ -2153,7 +2153,31 @@ async function main() {
       Object.defineProperty(imeEsc, 'keyCode', { value: 229 });
       search.dispatchEvent(imeEsc);
       const imeGuarded = api.getState().activePopover === 'lang';
-      api.closePopover();
+
+      let docEscBubbled = false;
+      const onDocKey = (ev) => { if (ev.key === 'Escape') docEscBubbled = true; };
+      document.addEventListener('keydown', onDocKey);
+      const realEsc = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+      search.dispatchEvent(realEsc);
+      const popoverClosedWithoutBubble = api.getState().activePopover === null && realEsc.defaultPrevented && !docEscBubbled;
+
+      api.setTab('nodes');
+      const filterEl = document.getElementById('router-node-filter');
+      let filterEscClean = true;
+      if (filterEl) {
+        filterEl.value = 'tokyo';
+        filterEl.dispatchEvent(new Event('input', { bubbles: true }));
+        docEscBubbled = false;
+        const filterEsc = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+        filterEl.dispatchEvent(filterEsc);
+        filterEscClean = filterEl.value === '' && filterEsc.defaultPrevented && !docEscBubbled;
+      }
+      document.removeEventListener('keydown', onDocKey);
+
+      const prevTheme = api.getState().themeMode;
+      api.setThemeMode('toString');
+      api.setThemeMode('constructor');
+      const themeProtoGuarded = api.getState().themeMode === prevTheme;
 
       const cs = getComputedStyle(document.documentElement);
       const mutedHex = cs.getPropertyValue('--color-text-muted').trim().toUpperCase();
@@ -2168,9 +2192,9 @@ async function main() {
       }
       const contrastCanvas = (lum(mutedHex) + 0.05) / (lum(canvasHex) + 0.05);
       const contrastSubtle = (lum(mutedHex) + 0.05) / (lum('#161616') + 0.05);
-      return { protoClean, imeGuarded, mutedHex, contrastCanvas: Number(contrastCanvas.toFixed(2)), contrastSubtle: Number(contrastSubtle.toFixed(2)) };
+      return { protoClean, imeGuarded, popoverClosedWithoutBubble, filterEscClean, themeProtoGuarded, mutedHex, contrastCanvas: Number(contrastCanvas.toFixed(2)), contrastSubtle: Number(contrastSubtle.toFixed(2)) };
     })()`);
-    const rsi21Ok = Boolean(rsi21Res && rsi21Res.protoClean && rsi21Res.imeGuarded && rsi21Res.mutedHex === '#828282' && rsi21Res.contrastSubtle >= 4.5);
+    const rsi21Ok = Boolean(rsi21Res && rsi21Res.protoClean && rsi21Res.imeGuarded && rsi21Res.popoverClosedWithoutBubble && rsi21Res.filterEscClean && rsi21Res.themeProtoGuarded && rsi21Res.mutedHex === '#828282' && rsi21Res.contrastSubtle >= 4.5);
     if (!rsi21Ok) {
       flickerFailures.push(`RSI #21 router-webui hardening failed: ${JSON.stringify(rsi21Res)}`);
       g6.passed = false;

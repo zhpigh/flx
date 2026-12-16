@@ -33,6 +33,9 @@ pub(crate) async fn handle_status(
         .ok()
         .and_then(|g| g.as_ref().map(|m| m.is_active()))
         .unwrap_or(false);
+    let nodes = rt.cp.list_nodes().await;
+    let sub_health = rt.adaptive_scorer.summarize_subscription_health(&nodes);
+    let dns_health = rt.dns.watchdog_snapshot();
     let mut facts = serde_json::to_value(&status_snapshot).unwrap_or_else(|_| json!({}));
     if let Some(obj) = facts.as_object_mut() {
         obj.insert(
@@ -54,6 +57,12 @@ pub(crate) async fn handle_status(
         obj.insert("tun_capability".into(), json!(tun_cap));
         obj.insert("sysproxy_enabled".into(), json!(sysproxy_enabled));
         obj.insert("last_rtt_ms".into(), json!(last_rtt_ms));
+        obj.insert(
+            "quarantined_count".into(),
+            json!(sub_health.quarantined_count),
+        );
+        obj.insert("healthy_count".into(), json!(sub_health.healthy_count));
+        obj.insert("dns_health".into(), json!(dns_health));
     }
     ok_env(
         catalog,

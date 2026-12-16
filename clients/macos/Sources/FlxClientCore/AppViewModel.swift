@@ -172,7 +172,7 @@ public final class AppViewModel: ObservableObject {
     public init(
         transport: FlxRpcTransport = UdsRpcClient(),
         themeController: ThemeController = ThemeController(),
-        localeStore: GlobalLocaleStore = GlobalLocaleStore(),
+        localeStore: GlobalLocaleStore? = nil,
         offlineGraceSeconds: TimeInterval = 4.0,
         toastAutoDismissSeconds: TimeInterval = 5.0,
         nowProvider: @escaping () -> Date = Date.init,
@@ -182,7 +182,7 @@ public final class AppViewModel: ObservableObject {
     ) {
         self.transport = transport
         self.themeController = themeController
-        self.localeStore = localeStore
+        self.localeStore = localeStore ?? GlobalLocaleStore()
         self.offlineGraceSeconds = offlineGraceSeconds
         self.toastAutoDismissSeconds = toastAutoDismissSeconds
         self.nowProvider = nowProvider

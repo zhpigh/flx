@@ -27,7 +27,7 @@ use crate::handlers_wave2::{
     handle_killswitch_status, handle_protocols_list, handle_scene_evaluate, handle_scene_status,
 };
 use crate::handlers_wave5::{
-    handle_heal_run, handle_mesh_expose, handle_mesh_peers, handle_mesh_status,
+    handle_heal_run, handle_heal_status, handle_mesh_expose, handle_mesh_peers, handle_mesh_status,
 };
 use crate::handlers_wave6::{handle_status, handle_sysproxy_restore, handle_sysproxy_status};
 use crate::handlers_wave8::{handle_liquid_policy, handle_liquid_route, handle_liquid_status};
@@ -162,6 +162,7 @@ fn route_rpc<'a>(
         "scene.status" => Box::pin(handle_scene_status(rt, catalog, locale_pref)),
         "scene.evaluate" => Box::pin(handle_scene_evaluate(rt, catalog, locale_pref, p)),
         "heal.run" => Box::pin(handle_heal_run(rt, catalog, locale_pref, p)),
+        "heal.status" => Box::pin(handle_heal_status(rt, catalog, locale_pref, p)),
         "mesh.status" => Box::pin(handle_mesh_status(rt, catalog, locale_pref)),
         "mesh.peers" => Box::pin(handle_mesh_peers(rt, catalog, locale_pref)),
         "mesh.expose" => Box::pin(handle_mesh_expose(rt, catalog, locale_pref, p)),

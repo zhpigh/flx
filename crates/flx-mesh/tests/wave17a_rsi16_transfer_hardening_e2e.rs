@@ -214,13 +214,13 @@ async fn e2e_2_rsi16_atomic_offer_reservation_and_cancel_isolation() {
     assert_eq!(t1, 0x02);
     assert_eq!(server.session_state(tid), Some(TransferState::InProgress));
 
-    // Cross-actor cancel by Bob MUST be refused (`UNTRUSTED_CALLER`); owner Alice cancel succeeds
+    // Cross-actor cancel by Bob MUST be refused with uniform `NOT_FOUND` (anti-oracle); owner Alice cancel succeeds
     assert_eq!(
         server
             .cancel_session(tid, Some("human:bob"))
             .unwrap_err()
             .error_code(),
-        "UNTRUSTED_CALLER"
+        "NOT_FOUND"
     );
     assert!(server.cancel_session(tid, Some("human:alice")).is_ok());
 

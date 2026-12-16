@@ -4368,6 +4368,54 @@
       "ja": "共有を取り消し配信ノードを削除しました",
       "de": "Freigabe widerrufen und Knoten entfernt",
       "ar": "تم إلغاء المشاركة ومسح العقد المرسلة"
+    },
+    "settings.dns_health": {
+      "en": "Smart DNS",
+      "zh-Hans": "智能 DNS 守护",
+      "zh-Hant": "智慧 DNS 守護",
+      "ja": "スマートDNS",
+      "de": "Smart-DNS",
+      "ar": "DNS الذكي"
+    },
+    "settings.dns_health.healthy": {
+      "en": "Normal",
+      "zh-Hans": "正常",
+      "zh-Hant": "正常",
+      "ja": "正常",
+      "de": "Normal",
+      "ar": "سليم"
+    },
+    "settings.dns_health.fallback": {
+      "en": "Clean Fallback",
+      "zh-Hans": "已切换安全回退",
+      "zh-Hant": "已切換安全回退",
+      "ja": "安全フォールバック",
+      "de": "Sicherer Fallback",
+      "ar": "احتياطي آمن"
+    },
+    "settings.dns_health.recovering": {
+      "en": "Recovering",
+      "zh-Hans": "正在恢复主解析",
+      "zh-Hant": "正在恢復主解析",
+      "ja": "回復確認中",
+      "de": "Wird wiederhergestellt",
+      "ar": "جارٍ الاستعادة"
+    },
+    "settings.node_health": {
+      "en": "Node Health",
+      "zh-Hans": "节点健康状态",
+      "zh-Hant": "節點健康狀態",
+      "ja": "ノード状態",
+      "de": "Knotenzustand",
+      "ar": "حالة العقد"
+    },
+    "settings.node_health_summary": {
+      "en": "{healthy} ready · {quarantined} paused",
+      "zh-Hans": "{healthy} 可用 · {quarantined} 已隔离",
+      "zh-Hant": "{healthy} 可用 · {quarantined} 已隔離",
+      "ja": "{healthy} 利用可 · {quarantined} 隔離中",
+      "de": "{healthy} bereit · {quarantined} pausiert",
+      "ar": "{healthy} جاهز · {quarantined} متوقف"
     }
   }
 }

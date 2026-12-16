@@ -164,7 +164,7 @@ function startTestServer() {
         note: 'Gemini via US'
       }
     ],
-    node_policies: {},
+    node_policies: Object.create(null),
     service_packs: [
       { id: 'gemini', display_name: 'Google Gemini', category: 'ai', recommended_target: 'auto:US', domain_count: 5, sample_domains: ['gemini.google.com'] },
       { id: 'github', display_name: 'GitHub', category: 'dev', recommended_target: 'auto:JP', domain_count: 4, sample_domains: ['github.com'] }
@@ -693,13 +693,14 @@ function startTestServer() {
           );
         } else if (action === 'set_node_policy' || action === 'node_policy' || action === 'upsert_node_policy') {
           const nodeName = String(p.node_name || '').trim();
+          const safeKey = Boolean(nodeName) && nodeName !== '__proto__' && nodeName !== 'constructor' && nodeName !== 'prototype';
           const validatedNp = validateUntrustedNodePolicy(p.node_policy || {
             mode_override: p.mode_override,
             allow_only: p.allow_only,
             direct_bypass: p.direct_bypass
           });
-          if (!nodeName) {
-            result = makeEnv(loc, false, 'INVALID_ARGUMENT', 'rules.set', { field: 'node_name' }, 'err.invalid_argument', { field: 'node_name' }, 'missing node_name');
+          if (!safeKey) {
+            result = makeEnv(loc, false, 'INVALID_ARGUMENT', 'rules.set', { field: 'node_name' }, 'err.invalid_argument', { field: 'node_name' }, 'missing or forbidden node_name');
           } else if (!validatedNp.ok) {
             result = makeEnv(loc, false, 'INVALID_ARGUMENT', 'rules.set', { field: validatedNp.field }, 'err.invalid_argument', { field: validatedNp.field }, validatedNp.error);
           } else {
@@ -725,7 +726,7 @@ function startTestServer() {
                 rules_count: daemonState.user_rules.length,
                 persisted: true,
                 rules: daemonState.user_rules.slice(),
-                node_policies: Object.assign({}, daemonState.node_policies)
+                node_policies: Object.assign(Object.create(null), daemonState.node_policies)
               },
               'status.connected',
               { version: String(daemonState.state_version) },
@@ -734,8 +735,9 @@ function startTestServer() {
           }
         } else if (action === 'delete_node_policy' || action === 'clear_node_policy' || action === 'remove_node_policy') {
           const nodeName = String(p.node_name || '').trim();
-          const existed = Boolean(daemonState.node_policies[nodeName]);
-          delete daemonState.node_policies[nodeName];
+          const safeKey = Boolean(nodeName) && nodeName !== '__proto__' && nodeName !== 'constructor' && nodeName !== 'prototype';
+          const existed = safeKey && Boolean(daemonState.node_policies[nodeName]);
+          if (safeKey) delete daemonState.node_policies[nodeName];
           daemonState.state_version += 1;
           result = makeEnv(
             loc, true, 'OK', 'rules.set',
@@ -1849,10 +1851,23 @@ async function main() {
       Object.defineProperty(imeEsc, 'keyCode', { value: 229 });
       inp.dispatchEvent(imeEsc);
       const imeGuarded = api.getState().activePopover === 'lang';
-      api.closePopover();
-      return { protoClean, imeGuarded };
+
+      let docEscBubbled = false;
+      const onDocKey = (ev) => { if (ev.key === 'Escape') docEscBubbled = true; };
+      document.addEventListener('keydown', onDocKey);
+      const realEsc = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+      inp.dispatchEvent(realEsc);
+      document.removeEventListener('keydown', onDocKey);
+      const popoverClosedWithoutBubble = api.getState().activePopover === null && realEsc.defaultPrevented && !docEscBubbled;
+
+      const prevTheme = api.getState().themeMode;
+      api.setThemeMode('toString');
+      api.setThemeMode('constructor');
+      const themeProtoGuarded = api.getState().themeMode === prevTheme;
+
+      return { protoClean, imeGuarded, popoverClosedWithoutBubble, themeProtoGuarded };
     })()`);
-    if (!extRsi21 || !extRsi21.protoClean || !extRsi21.imeGuarded) {
+    if (!extRsi21 || !extRsi21.protoClean || !extRsi21.imeGuarded || !extRsi21.popoverClosedWithoutBubble || !extRsi21.themeProtoGuarded) {
       flickerFailures.push(`RSI #21 extension hardening failed: ${JSON.stringify(extRsi21)}`);
       g6.passed = false;
     }

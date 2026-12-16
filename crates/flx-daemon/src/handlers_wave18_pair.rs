@@ -227,18 +227,20 @@ pub(crate) async fn handle_pair_approve(
         Ok(v) => v,
         Err(err) => return err_env(catalog, locale_pref, "pair.approve", err),
     };
-    let Some(target) = p
-        .get("request_id")
-        .or_else(|| p.get("peer_id"))
-        .and_then(Value::as_str)
-        .filter(|s| flx_core::is_valid_identifier_slug(s))
-    else {
+    let target_opt = if let Some(req_id) = p.get("request_id").and_then(Value::as_str) {
+        flx_core::is_valid_identifier_slug(req_id).then_some(req_id)
+    } else if let Some(peer_id) = p.get("peer_id").and_then(Value::as_str) {
+        flx_core::is_valid_peer_id(peer_id).then_some(peer_id)
+    } else {
+        None
+    };
+    let Some(target) = target_opt else {
         return crate::handlers_util::invalid_arg_env(
             catalog,
             locale_pref,
             "pair.approve",
             "request_id",
-            "missing or invalid request_id/peer_id slug",
+            "missing or invalid request_id/peer_id",
         );
     };
     let is_own_device = p
@@ -285,18 +287,20 @@ pub(crate) async fn handle_pair_reject(
         Ok(v) => v,
         Err(err) => return err_env(catalog, locale_pref, "pair.reject", err),
     };
-    let Some(target) = p
-        .get("request_id")
-        .or_else(|| p.get("peer_id"))
-        .and_then(Value::as_str)
-        .filter(|s| flx_core::is_valid_identifier_slug(s))
-    else {
+    let target_opt = if let Some(req_id) = p.get("request_id").and_then(Value::as_str) {
+        flx_core::is_valid_identifier_slug(req_id).then_some(req_id)
+    } else if let Some(peer_id) = p.get("peer_id").and_then(Value::as_str) {
+        flx_core::is_valid_peer_id(peer_id).then_some(peer_id)
+    } else {
+        None
+    };
+    let Some(target) = target_opt else {
         return crate::handlers_util::invalid_arg_env(
             catalog,
             locale_pref,
             "pair.reject",
             "request_id",
-            "missing or invalid request_id/peer_id slug",
+            "missing or invalid request_id/peer_id",
         );
     };
     let rejected = {

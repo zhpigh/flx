@@ -14,7 +14,11 @@ pub use crate::routing::adaptive_region::{
 };
 use crate::routing::adaptive_score::{
     DEFAULT_HYSTERESIS_MARGIN, DEFAULT_JITTER_ALPHA, DEFAULT_JITTER_WEIGHT, NodeScoreEntry,
-    apply_hysteresis, default_rtt_score,
+    apply_hysteresis, default_rtt_score, finite_clamp,
+};
+use crate::routing::auto_quarantine::{
+    AutoQuarantineConfig, MultiSubscriptionHealthSummary, QuarantineReason,
+    summarize_subscription_health_at,
 };
 
 /// Hard upper bound on tracked outbound entries in memory (anti-OOM / anti-slow-leak).
@@ -26,6 +30,7 @@ pub const MAX_AUTO_FAILOVER_HOPS: usize = 3;
 #[derive(Debug)]
 struct AdaptiveScorerInner {
     config: AdaptiveScorerConfig,
+    quarantine: AutoQuarantineConfig,
     jitter_alpha: f64,
     jitter_weight: f64,
     hysteresis_margin: f64,
@@ -97,10 +102,12 @@ impl AdaptiveNodeScorer {
         Self::with_config(AdaptiveScorerConfig::default())
     }
 
-    pub fn with_config(config: AdaptiveScorerConfig) -> Self {
+    pub fn with_config(mut config: AdaptiveScorerConfig) -> Self {
+        config.ema_alpha = finite_clamp(config.ema_alpha, 0.05, 0.95, 0.30);
         Self {
             inner: Arc::new(StdMutex::new(AdaptiveScorerInner {
                 config,
+                quarantine: AutoQuarantineConfig::default(),
                 jitter_alpha: DEFAULT_JITTER_ALPHA,
                 jitter_weight: DEFAULT_JITTER_WEIGHT,
                 hysteresis_margin: DEFAULT_HYSTERESIS_MARGIN,
@@ -110,10 +117,18 @@ impl AdaptiveNodeScorer {
         }
     }
 
+    /// Configure automatic bad-node quarantine thresholds & backoff cooldowns.
+    pub fn with_quarantine_config(self, cfg: AutoQuarantineConfig) -> Self {
+        if let Ok(mut guard) = self.inner.lock() {
+            guard.quarantine = cfg.sanitized();
+        }
+        self
+    }
+
     /// Tune anti-oscillation hysteresis margin (e.g. `0.15` requires >= 15% score lead to switch).
     pub fn with_hysteresis_margin(self, margin: f64) -> Self {
         if let Ok(mut guard) = self.inner.lock() {
-            guard.hysteresis_margin = margin.clamp(0.0, 2.0);
+            guard.hysteresis_margin = finite_clamp(margin, 0.0, 2.0, DEFAULT_HYSTERESIS_MARGIN);
         }
         self
     }
@@ -121,7 +136,7 @@ impl AdaptiveNodeScorer {
     /// Tune EWMA jitter penalty multiplier applied onto `ema_jitter_ms`.
     pub fn with_jitter_weight(self, weight: f64) -> Self {
         if let Ok(mut guard) = self.inner.lock() {
-            guard.jitter_weight = weight.clamp(0.0, 10.0);
+            guard.jitter_weight = finite_clamp(weight, 0.0, 10.0, DEFAULT_JITTER_WEIGHT);
         }
         self
     }
@@ -132,17 +147,18 @@ impl AdaptiveNodeScorer {
         self.record_success_at(name, rtt_ms, Instant::now());
     }
 
-    pub fn record_success_at(&self, name: &str, rtt_ms: u64, _now: Instant) {
+    pub fn record_success_at(&self, name: &str, rtt_ms: u64, now: Instant) {
         if is_info_placeholder_name(name) {
             return;
         }
         let Ok(mut guard) = self.inner.lock() else {
             return;
         };
-        let alpha = guard.config.ema_alpha.clamp(0.05, 0.95);
-        let jitter_alpha = guard.jitter_alpha.clamp(0.05, 0.95);
+        let alpha = finite_clamp(guard.config.ema_alpha, 0.05, 0.95, 0.30);
+        let jitter_alpha = finite_clamp(guard.jitter_alpha, 0.05, 0.95, DEFAULT_JITTER_ALPHA);
+        let q_cfg = guard.quarantine;
         let entry = guard.touch_or_insert(name);
-        entry.record_success(rtt_ms, alpha, jitter_alpha);
+        entry.record_success(rtt_ms, alpha, jitter_alpha, now, &q_cfg);
     }
 
     /// Record a dial/probe failure; trips the circuit to `Open(cooldown)` at `failure_threshold`.
@@ -160,8 +176,31 @@ impl AdaptiveNodeScorer {
         let threshold = guard.config.failure_threshold.max(1);
         let base_cd = guard.config.base_cooldown;
         let max_cd = guard.config.max_cooldown.max(base_cd);
+        let q_cfg = guard.quarantine;
         let entry = guard.touch_or_insert(name);
-        entry.record_failure(now, threshold, base_cd, max_cd);
+        entry.record_failure(now, threshold, base_cd, max_cd, &q_cfg);
+    }
+
+    pub fn is_quarantined_at(&self, name: &str, now: Instant) -> bool {
+        self.inner
+            .lock()
+            .ok()
+            .and_then(|g| g.entries.get(name).map(|e| e.is_quarantined(now)))
+            .unwrap_or(false)
+    }
+
+    pub fn quarantine_reason(&self, name: &str) -> Option<QuarantineReason> {
+        self.inner
+            .lock()
+            .ok()
+            .and_then(|g| g.entries.get(name).and_then(|e| e.quarantine_reason))
+    }
+
+    pub fn summarize_subscription_health(
+        &self,
+        nodes: &[OutboundNode],
+    ) -> MultiSubscriptionHealthSummary {
+        summarize_subscription_health_at(self, nodes, Instant::now())
     }
 
     /// Acquire permission to dial `name`: `true` for `Closed` or a SINGLE probe once `Open` expires.
@@ -260,7 +299,11 @@ impl AdaptiveNodeScorer {
         now: Instant,
     ) -> Vec<String> {
         let Ok(guard) = self.inner.lock() else {
-            return candidates.to_vec();
+            return candidates
+                .iter()
+                .filter(|n| !is_info_placeholder_name(n))
+                .cloned()
+                .collect();
         };
         let mut scored: Vec<(f64, bool, String)> = Vec::with_capacity(candidates.len());
         for name in candidates {
@@ -297,11 +340,12 @@ impl AdaptiveNodeScorer {
         };
         let mut reset = 0usize;
         for entry in guard.entries.values_mut() {
-            if !matches!(entry.circuit, CircuitState::Closed) {
+            if !matches!(entry.circuit, CircuitState::Closed) || entry.quarantined_until.is_some() {
                 entry.circuit = CircuitState::HalfOpen {
                     probe_in_flight: false,
                     probe_started_at: None,
                 };
+                entry.quarantined_until = None;
                 entry.consecutive_failures = entry.consecutive_failures.min(1);
                 reset += 1;
             }
@@ -332,18 +376,7 @@ impl AdaptiveNodeScorer {
         let mut out: Vec<NodeHealthSnapshot> = guard
             .entries
             .iter()
-            .map(|(name, e)| NodeHealthSnapshot {
-                name: name.clone(),
-                circuit_state: e.effective_state_kind(now),
-                health_score: e.score(now, probe_timeout, base_cd, jitter_w, None).round() as u32,
-                ema_rtt_ms: e.ema_rtt_ms.map(|v| v.round() as u64),
-                ema_jitter_ms: e.ema_jitter_ms.round() as u64,
-                success_count: e.total_successes,
-                failure_count: e.total_failures,
-                consecutive_failures: e.consecutive_failures,
-                failure_rate_bps: (e.failure_rate() * 10_000.0).round() as u32,
-                cooldown_remaining_ms: e.cooldown_remaining_ms(now),
-            })
+            .map(|(name, e)| e.to_snapshot(name, now, probe_timeout, base_cd, jitter_w))
             .collect();
         out.sort_by(|a, b| {
             b.health_score

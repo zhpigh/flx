@@ -4,6 +4,7 @@ import Foundation
 import XCTest
 @testable import FlxClientCore
 
+@MainActor
 final class GlobalLocaleStoreTests: XCTestCase {
     private func makeIsolatedDefaults() -> UserDefaults {
         let suite = "dev.flx.tests.locale.\(UUID().uuidString)"

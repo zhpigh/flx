@@ -9,6 +9,7 @@ use tokio::sync::Mutex as AsyncMutex;
 use crate::transfer::contract::TransferState;
 use crate::transfer::error::TransferError;
 use crate::transfer::storage::TransferPartReceiver;
+use crate::transfer::wire_codec::WireCompletePayload;
 
 pub const MAX_SERVER_SESSIONS: usize = 16;
 pub const SERVER_SESSION_IDLE_TIMEOUT: Duration = Duration::from_secs(60);
@@ -16,7 +17,6 @@ pub const SERVER_SESSION_IDLE_TIMEOUT: Duration = Duration::from_secs(60);
 #[derive(Debug)]
 pub(crate) struct ActiveReceiverSession {
     pub receiver: TransferPartReceiver,
-    pub owner_actor: Option<String>,
     pub in_progress_hashers: HashMap<u32, (blake3::Hasher, usize)>,
     pub last_activity: Instant,
 }
@@ -26,11 +26,27 @@ pub(crate) type SessionArc = Arc<AsyncMutex<ActiveReceiverSession>>;
 #[derive(Debug)]
 pub(crate) enum SessionSlot {
     /// Atomic placeholder held under lock before reading hash batches or touching disk (RSI #16).
-    Reserving { started_at: Instant },
-    /// Live transfer receiving slices.
-    Active(SessionArc),
+    Reserving {
+        started_at: Instant,
+        owner_actor: Option<String>,
+    },
+    /// Live transfer receiving slices (owner_actor hoisted to outer slot for lock-free auth).
+    Active {
+        session: SessionArc,
+        owner_actor: Option<String>,
+    },
     /// Held across `.await` during `finalize()` to block concurrent cancel/re-offer races (RSI #16).
-    Finalizing,
+    Finalizing { owner_actor: Option<String> },
+}
+
+impl SessionSlot {
+    pub(crate) fn owner_actor(&self) -> Option<&str> {
+        match self {
+            Self::Reserving { owner_actor, .. }
+            | Self::Active { owner_actor, .. }
+            | Self::Finalizing { owner_actor } => owner_actor.as_deref(),
+        }
+    }
 }
 
 pub(crate) type SessionTable = Arc<Mutex<HashMap<String, SessionSlot>>>;
@@ -69,8 +85,8 @@ pub(crate) fn inspect_session_state(sessions: &SessionTable, tid: &str) -> Optio
     let g = sessions.lock().ok()?;
     match g.get(tid)? {
         SessionSlot::Reserving { .. } => Some(TransferState::Offered),
-        SessionSlot::Active(_) => Some(TransferState::InProgress),
-        SessionSlot::Finalizing => Some(TransferState::Finalizing),
+        SessionSlot::Active { .. } => Some(TransferState::InProgress),
+        SessionSlot::Finalizing { .. } => Some(TransferState::Finalizing),
     }
 }
 
@@ -96,23 +112,25 @@ pub(crate) fn cancel_session_in_table(
         .map_err(|_| TransferError::Protocol("session lock poisoned".into()))?;
     match g.get(tid) {
         None => Err(TransferError::NotFound(tid.to_string())),
-        Some(SessionSlot::Finalizing) => Err(TransferError::Protocol(
-            "cannot cancel transfer while finalizing".into(),
-        )),
-        Some(SessionSlot::Reserving { .. }) => Err(TransferError::Protocol(
-            "cannot cancel transfer while reserving".into(),
-        )),
-        Some(SessionSlot::Active(arc)) => {
-            if let Ok(sess) = arc.try_lock()
-                && let Some(ref owner) = sess.owner_actor
-                && actor != Some(owner.as_str())
+        Some(slot) => {
+            // P1-2: Synchronous outer-lock owner check (no try_lock fail-open, uniform NotFound).
+            if let Some(owner) = slot.owner_actor()
+                && actor != Some(owner)
             {
-                return Err(TransferError::UntrustedCaller(
-                    "cross-actor transfer cancel refused".into(),
-                ));
+                return Err(TransferError::NotFound(tid.to_string()));
             }
-            g.remove(tid);
-            Ok(())
+            match slot {
+                SessionSlot::Finalizing { .. } => Err(TransferError::Protocol(
+                    "cannot cancel transfer while finalizing".into(),
+                )),
+                SessionSlot::Reserving { .. } => Err(TransferError::Protocol(
+                    "cannot cancel transfer while reserving".into(),
+                )),
+                SessionSlot::Active { .. } => {
+                    g.remove(tid);
+                    Ok(())
+                }
+            }
         }
     }
 }
@@ -124,9 +142,9 @@ pub(crate) fn begin_finalize_in_table(
     let mut guard = sessions
         .lock()
         .map_err(|_| TransferError::Protocol("session lock poisoned".into()))?;
-    match guard.get(tid) {
+    let owner_actor = match guard.get(tid) {
         None => return Err(TransferError::NotFound(tid.to_string())),
-        Some(SessionSlot::Finalizing) => {
+        Some(SessionSlot::Finalizing { .. }) => {
             return Err(TransferError::Protocol(
                 "transfer already finalizing".into(),
             ));
@@ -134,27 +152,64 @@ pub(crate) fn begin_finalize_in_table(
         Some(SessionSlot::Reserving { .. }) => {
             return Err(TransferError::Protocol("transfer still reserving".into()));
         }
-        Some(SessionSlot::Active(arc)) if Arc::strong_count(arc) > 1 => {
+        Some(SessionSlot::Active { session, .. }) if Arc::strong_count(session) > 1 => {
             return Err(TransferError::Protocol(
                 "session still busy during finalize".into(),
             ));
         }
-        Some(SessionSlot::Active(_)) => {}
-    }
-    let Some(SessionSlot::Active(sess_arc)) =
-        guard.insert(tid.to_string(), SessionSlot::Finalizing)
+        Some(SessionSlot::Active { owner_actor, .. }) => owner_actor.clone(),
+    };
+    let Some(SessionSlot::Active {
+        session: sess_arc,
+        owner_actor: prev_owner,
+    }) = guard.insert(
+        tid.to_string(),
+        SessionSlot::Finalizing {
+            owner_actor: owner_actor.clone(),
+        },
+    )
     else {
         return Err(TransferError::NotFound(tid.to_string()));
     };
     match Arc::try_unwrap(sess_arc) {
         Ok(m) => Ok(m.into_inner()),
         Err(arc) => {
-            guard.insert(tid.to_string(), SessionSlot::Active(arc));
+            guard.insert(
+                tid.to_string(),
+                SessionSlot::Active {
+                    session: arc,
+                    owner_actor: prev_owner,
+                },
+            );
             Err(TransferError::Protocol(
                 "session still busy during finalize".into(),
             ))
         }
     }
+}
+
+pub(crate) async fn finalize_session_in_table(
+    sessions: &SessionTable,
+    tid: &str,
+) -> Result<WireCompletePayload, TransferError> {
+    // RSI #16: Atomically transition Active -> Finalizing and HOLD slot across `.await`!
+    let sess = begin_finalize_in_table(sessions, tid)?;
+    let _finalizing_guard = SlotCleanupGuard::new(Arc::clone(sessions), tid.to_string());
+    let tid_owned = tid.to_string();
+    tokio::task::spawn_blocking(move || {
+        let skipped = sess.receiver.skipped_zero_bytes();
+        let root = sess.receiver.manifest().blake3_root.clone();
+        let rel = sess.receiver.manifest().files[0].rel_path.clone();
+        let _final_path = sess.receiver.finalize()?;
+        Ok(WireCompletePayload {
+            transfer_id: tid_owned,
+            blake3_root: root,
+            final_rel_path: rel,
+            skipped_zero_bytes: skipped,
+        })
+    })
+    .await
+    .map_err(|e| TransferError::Protocol(format!("finalize join error: {e}")))?
 }
 
 pub(crate) async fn evict_idle_sessions(sessions: &SessionTable) {
@@ -164,13 +219,13 @@ pub(crate) async fn evict_idle_sessions(sessions: &SessionTable) {
         let mut out = Vec::new();
         for (k, slot) in g.iter() {
             match slot {
-                SessionSlot::Reserving { started_at }
+                SessionSlot::Reserving { started_at, .. }
                     if started_at.elapsed() > SERVER_SESSION_IDLE_TIMEOUT =>
                 {
                     expired.push(k.clone());
                 }
-                SessionSlot::Active(arc) => out.push((k.clone(), Arc::clone(arc))),
-                SessionSlot::Reserving { .. } | SessionSlot::Finalizing => {}
+                SessionSlot::Active { session, .. } => out.push((k.clone(), Arc::clone(session))),
+                SessionSlot::Reserving { .. } | SessionSlot::Finalizing { .. } => {}
             }
         }
         out
@@ -186,7 +241,7 @@ pub(crate) async fn evict_idle_sessions(sessions: &SessionTable) {
         && let Ok(mut g) = sessions.lock()
     {
         for tid in expired {
-            if !matches!(g.get(&tid), Some(SessionSlot::Finalizing)) {
+            if !matches!(g.get(&tid), Some(SessionSlot::Finalizing { .. })) {
                 g.remove(&tid);
             }
         }
@@ -201,10 +256,12 @@ mod tests {
     fn finalizing_slot_blocks_cancel_and_re_finalize_fail_closed() {
         let sessions: SessionTable = Arc::new(Mutex::new(HashMap::new()));
         let tid = "rsi16-finalizing-race-0001";
-        sessions
-            .lock()
-            .unwrap()
-            .insert(tid.to_string(), SessionSlot::Finalizing);
+        sessions.lock().unwrap().insert(
+            tid.to_string(),
+            SessionSlot::Finalizing {
+                owner_actor: Some("human:alice".into()),
+            },
+        );
         assert_eq!(
             inspect_session_state(&sessions, tid),
             Some(TransferState::Finalizing)
@@ -214,6 +271,12 @@ mod tests {
                 .unwrap_err()
                 .error_code(),
             "PROTOCOL_ERROR"
+        );
+        assert_eq!(
+            cancel_session_in_table(&sessions, tid, Some("human:bob"))
+                .unwrap_err()
+                .error_code(),
+            "NOT_FOUND"
         );
         assert_eq!(
             begin_finalize_in_table(&sessions, tid)

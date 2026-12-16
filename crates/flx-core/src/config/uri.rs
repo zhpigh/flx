@@ -102,9 +102,14 @@ fn parse_standard_uri(
 fn parse_vmess_uri(rest: &str) -> Result<OutboundNode, ConfigError> {
     if !rest.contains('@')
         && let Some(decoded) = decode_base64_flexible(rest)
-        && let Ok(val) = crate::parse_strict_json_str::<serde_json::Value>(&decoded)
-        && let Some(obj) = val.as_object()
+        && decoded.trim_start().starts_with('{')
     {
+        // P2-3: Strict JSON failure on `{...}` vmess payloads MUST fail closed (no standard-URI fallback).
+        let val = crate::parse_strict_json_str::<serde_json::Value>(&decoded)
+            .map_err(|e| ConfigError::ParseError(format!("invalid vmess JSON: {e}")))?;
+        let obj = val
+            .as_object()
+            .ok_or_else(|| ConfigError::ParseError("vmess JSON must be an object".into()))?;
         let server = obj
             .get("add")
             .and_then(serde_json::Value::as_str)

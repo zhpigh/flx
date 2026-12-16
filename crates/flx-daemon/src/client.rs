@@ -82,7 +82,7 @@ impl DaemonClient {
 
         let mut lines = BufReader::new(reader).lines();
         match lines.next_line().await {
-            Ok(Some(raw)) => match serde_json::from_str::<RpcResponse>(&raw) {
+            Ok(Some(raw)) => match flx_core::parse_strict_json_str::<RpcResponse>(&raw) {
                 Ok(resp) => resp.result,
                 Err(err) => internal_client_err(&err.to_string()),
             },

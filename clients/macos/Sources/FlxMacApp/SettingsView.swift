@@ -215,6 +215,31 @@ struct SettingsView: View {
                         .ltrTechnicalField()
                 }
                 .frame(height: 42)
+                Rectangle().fill(palette.hairline).frame(height: 0.5)
+                HStack {
+                    flxText(localeStore.ui("settings.dns_health"), 12.5, .medium, palette.textPrimary)
+                    Spacer()
+                    HStack(spacing: 6) {
+                        CraftStatusDot(color: dnsHealthDotColor, size: 6)
+                        flxText(dnsHealthLabel, 12, .regular, palette.textSecondary)
+                    }
+                }
+                .frame(height: 42)
+                if let healthy = viewModel.status?.healthyCount, let quarantined = viewModel.status?.quarantinedCount, (healthy + quarantined) > 0 {
+                    Rectangle().fill(palette.hairline).frame(height: 0.5)
+                    HStack {
+                        flxText(localeStore.ui("settings.node_health"), 12.5, .medium, palette.textPrimary)
+                        Spacer()
+                        flxText(
+                            localeStore.ui("settings.node_health_summary", params: [
+                                "healthy": String(healthy),
+                                "quarantined": String(quarantined)
+                            ]),
+                            12, .regular, palette.textSecondary
+                        )
+                    }
+                    .frame(height: 42)
+                }
             }
             .padding(.top, 2)
         } label: {
@@ -227,6 +252,21 @@ struct SettingsView: View {
         }
         .padding(flxEdge(16, 12))
         .craftElevatedCard(palette: palette, cornerRadius: 12))
+    }
+
+    private var dnsHealthDotColor: Color {
+        switch viewModel.status?.dnsHealth?.state {
+        case "fallback_bootstrap", "probing_recovery": return palette.statusAmber
+        default: return palette.statusGreen
+        }
+    }
+
+    private var dnsHealthLabel: String {
+        switch viewModel.status?.dnsHealth?.state {
+        case "fallback_bootstrap": return localeStore.ui("settings.dns_health.fallback")
+        case "probing_recovery": return localeStore.ui("settings.dns_health.recovering")
+        default: return localeStore.ui("settings.dns_health.healthy")
+        }
     }
 
     private var languageChoices: [GlobalLocaleEntry] {

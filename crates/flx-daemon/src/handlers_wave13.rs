@@ -103,6 +103,7 @@ pub(crate) async fn handle_dns_stats(
     sync_mesh_dns_records(rt).await;
     let state_version = rt.cp.status().await.state_version;
     let stats = rt.dns.stats();
+    let watchdog = rt.dns.watchdog_snapshot();
     ok_connected(
         catalog,
         locale_pref,
@@ -111,6 +112,7 @@ pub(crate) async fn handle_dns_stats(
         json!({
             "state_version": state_version,
             "dns": stats,
+            "watchdog": watchdog,
         }),
     )
 }

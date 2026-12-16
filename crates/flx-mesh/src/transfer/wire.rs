@@ -17,12 +17,12 @@ use crate::transfer::storage::TransferPartReceiver;
 use crate::transfer::wire_codec::{
     CHUNK_SLICE_BYTES, ConnLimiter, FRAME_CANCEL, FRAME_CHUNK_ACK, FRAME_CHUNK_SLICE,
     FRAME_COMPLETE, FRAME_ERROR, FRAME_FINALIZE, FRAME_HASH_BATCH, FRAME_OFFER, FRAME_RESUME_PLAN,
-    MAX_CONTROL_FRAME_BYTES, MAX_WIRE_OFFER_CHUNKS, WireCompletePayload, WireOfferPayload,
-    WireResumeResponse, decode_hash_batch, read_frame, write_frame, write_json_frame,
+    MAX_CONTROL_FRAME_BYTES, MAX_WIRE_OFFER_CHUNKS, WireOfferPayload, WireResumeResponse,
+    decode_hash_batch, read_frame, write_frame, write_json_frame,
 };
 use crate::transfer::wire_sessions::{
-    ActiveReceiverSession, SessionSlot, SessionTable, SlotCleanupGuard, begin_finalize_in_table,
-    cancel_session_in_table, evict_idle_sessions, inspect_session_state,
+    ActiveReceiverSession, SessionSlot, SessionTable, SlotCleanupGuard, cancel_session_in_table,
+    evict_idle_sessions, finalize_session_in_table, inspect_session_state,
 };
 pub use crate::transfer::wire_sessions::{MAX_SERVER_SESSIONS, SERVER_SESSION_IDLE_TIMEOUT};
 
@@ -108,10 +108,18 @@ async fn handle_server_conn(
     sessions: &SessionTable,
 ) -> Result<(), TransferError> {
     let mut owned_tid: Option<String> = None;
-    let res = run_conn_loop(&mut stream, dest_root, sessions, &mut owned_tid).await;
+    let mut owned_actor: Option<String> = None;
+    let res = run_conn_loop(
+        &mut stream,
+        dest_root,
+        sessions,
+        &mut owned_tid,
+        &mut owned_actor,
+    )
+    .await;
     if let Some(tid) = owned_tid
         && let Ok(mut g) = sessions.lock()
-        && !matches!(g.get(&tid), Some(SessionSlot::Finalizing))
+        && !matches!(g.get(&tid), Some(SessionSlot::Finalizing { .. }))
     {
         g.remove(&tid);
     }
@@ -123,6 +131,7 @@ async fn run_conn_loop(
     dest_root: &Path,
     sessions: &SessionTable,
     owned_tid: &mut Option<String>,
+    owned_actor: &mut Option<String>,
 ) -> Result<(), TransferError> {
     loop {
         let Ok((ftype, payload)) = read_frame(stream, CHUNK_SLICE_BYTES + 256).await else {
@@ -135,8 +144,9 @@ async fn run_conn_loop(
                     return Ok(());
                 }
                 match handle_offer_handshake(stream, dest_root, sessions, &payload).await {
-                    Ok((tid, plan)) => {
+                    Ok((tid, actor, plan)) => {
                         *owned_tid = Some(tid);
+                        *owned_actor = actor;
                         let resp = WireResumeResponse {
                             transfer_id: plan.transfer_id,
                             chunk_bitmap: plan.chunk_bitmap.to_base64url(),
@@ -167,12 +177,13 @@ async fn run_conn_loop(
                     return Ok(());
                 }
                 if owned_tid.as_deref() != Some(tid.as_str()) {
-                    write_frame(stream, FRAME_ERROR, b"UNTRUSTED_CALLER").await?;
+                    write_frame(stream, FRAME_ERROR, b"NOT_FOUND").await?;
                     return Ok(());
                 }
-                match cancel_session_in_table(sessions, &tid, None) {
+                match cancel_session_in_table(sessions, &tid, owned_actor.as_deref()) {
                     Ok(()) => {
                         *owned_tid = None;
+                        *owned_actor = None;
                         write_frame(stream, FRAME_COMPLETE, b"CANCELLED").await?;
                     }
                     Err(err) => {
@@ -183,10 +194,17 @@ async fn run_conn_loop(
             }
             FRAME_FINALIZE => {
                 let tid = String::from_utf8_lossy(&payload).to_string();
-                if owned_tid.as_deref() == Some(tid.as_str()) {
-                    *owned_tid = None;
+                if !flx_core::is_valid_identifier_slug(&tid) {
+                    write_frame(stream, FRAME_ERROR, b"INVALID_TRANSFER_ID").await?;
+                    return Ok(());
                 }
-                match handle_finalize(sessions, &tid).await {
+                if owned_tid.as_deref() != Some(tid.as_str()) {
+                    write_frame(stream, FRAME_ERROR, b"NOT_FOUND").await?;
+                    return Ok(());
+                }
+                *owned_tid = None;
+                *owned_actor = None;
+                match finalize_session_in_table(sessions, &tid).await {
                     Ok(done) => write_json_frame(stream, FRAME_COMPLETE, &done).await?,
                     Err(err) => {
                         write_frame(stream, FRAME_ERROR, err.error_code().as_bytes()).await?;
@@ -204,13 +222,20 @@ async fn handle_offer_handshake(
     dest_root: &Path,
     sessions: &SessionTable,
     payload: &[u8],
-) -> Result<(String, TransferResumePlan), TransferError> {
+) -> Result<(String, Option<String>, TransferResumePlan), TransferError> {
     let wire: WireOfferPayload = flx_core::parse_json_utf8(payload)
         .map_err(|e| TransferError::Protocol(format!("decode offer: {e}")))?;
     let owner_actor = wire
         .owner_actor
         .map(|s| s.trim().to_string())
         .filter(|s| !s.is_empty());
+    if let Some(ref a) = owner_actor
+        && !flx_core::is_valid_identifier_slug(a)
+    {
+        return Err(TransferError::UntrustedCaller(
+            "invalid owner_actor slug".into(),
+        ));
+    }
     let dto: UntrustedTransferManifestDto = serde_json::from_value(wire.manifest)
         .map_err(|e| TransferError::Protocol(format!("decode manifest dto: {e}")))?;
     let manifest = dto.into_validated_manifest(None)?;
@@ -240,6 +265,7 @@ async fn handle_offer_handshake(
             tid.clone(),
             SessionSlot::Reserving {
                 started_at: Instant::now(),
+                owner_actor: owner_actor.clone(),
             },
         );
     }
@@ -274,16 +300,21 @@ async fn handle_offer_handshake(
 
     let sess_arc = Arc::new(AsyncMutex::new(ActiveReceiverSession {
         receiver,
-        owner_actor,
         in_progress_hashers: HashMap::new(),
         last_activity: Instant::now(),
     }));
     let mut guard = sessions
         .lock()
         .map_err(|_| TransferError::Protocol("session lock poisoned".into()))?;
-    guard.insert(tid.clone(), SessionSlot::Active(sess_arc));
+    guard.insert(
+        tid.clone(),
+        SessionSlot::Active {
+            session: sess_arc,
+            owner_actor: owner_actor.clone(),
+        },
+    );
     reserve_guard.disarm();
-    Ok((tid, plan))
+    Ok((tid, owner_actor, plan))
 }
 
 async fn handle_slice(sessions: &SessionTable, payload: Vec<u8>) -> Option<(u32, bool)> {
@@ -302,8 +333,8 @@ async fn handle_slice(sessions: &SessionTable, payload: Vec<u8>) -> Option<(u32,
     let data_start = 2 + tid_len + 9;
 
     let sess_arc = match sessions.lock().ok()?.get(tid)? {
-        SessionSlot::Active(arc) => Arc::clone(arc),
-        SessionSlot::Reserving { .. } | SessionSlot::Finalizing => return None,
+        SessionSlot::Active { session, .. } => Arc::clone(session),
+        SessionSlot::Reserving { .. } | SessionSlot::Finalizing { .. } => return None,
     };
     let mut sess_guard = sess_arc.lock_owned().await;
     tokio::task::spawn_blocking(move || {
@@ -343,28 +374,4 @@ async fn handle_slice(sessions: &SessionTable, payload: Vec<u8>) -> Option<(u32,
     })
     .await
     .ok()?
-}
-
-async fn handle_finalize(
-    sessions: &SessionTable,
-    tid: &str,
-) -> Result<WireCompletePayload, TransferError> {
-    // RSI #16: Atomically transition Active -> Finalizing and HOLD slot across `.await`!
-    let sess = begin_finalize_in_table(sessions, tid)?;
-    let _finalizing_guard = SlotCleanupGuard::new(Arc::clone(sessions), tid.to_string());
-    let tid_owned = tid.to_string();
-    tokio::task::spawn_blocking(move || {
-        let skipped = sess.receiver.skipped_zero_bytes();
-        let root = sess.receiver.manifest().blake3_root.clone();
-        let rel = sess.receiver.manifest().files[0].rel_path.clone();
-        let _final_path = sess.receiver.finalize()?;
-        Ok(WireCompletePayload {
-            transfer_id: tid_owned,
-            blake3_root: root,
-            final_rel_path: rel,
-            skipped_zero_bytes: skipped,
-        })
-    })
-    .await
-    .map_err(|e| TransferError::Protocol(format!("finalize join error: {e}")))?
 }

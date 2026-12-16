@@ -297,6 +297,7 @@ func craftLatencyColor(for display: NodeLatencyDisplay, palette: FlxCraftPalette
     }
 }
 
+@MainActor
 func latencyText(for display: NodeLatencyDisplay, localeStore: GlobalLocaleStore) -> String {
     switch display {
     case .measured(let ms):

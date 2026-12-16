@@ -108,12 +108,14 @@ impl WebShareState {
                     attempts_remaining: 0,
                 };
             }
-            if g.consumed {
-                return PinCheckOutcome::AlreadyConsumed;
-            }
+            // P1-3: Always verify PIN in constant time BEFORE checking `g.consumed` (no unauth oracle).
             if constant_time_eq(&cand_hash, &g.verifier[..]) {
-                g.consumed = true;
-                PinCheckOutcome::Authorized
+                if g.consumed {
+                    PinCheckOutcome::AlreadyConsumed
+                } else {
+                    g.consumed = true;
+                    PinCheckOutcome::Authorized
+                }
             } else {
                 g.failed_attempts = g.failed_attempts.saturating_add(1);
                 self.failed_attempts
@@ -347,5 +349,44 @@ impl WebShareHandle {
         if let Some(j) = self.join.take() {
             let _ = j.await;
         }
+    }
+}
+
+#[cfg(test)]
+mod p1_3_pin_order_tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn consumed_session_verifies_pin_before_reporting_already_consumed() {
+        let dir = std::env::temp_dir().join(format!("flx-ws-p13-{}", std::process::id()));
+        let _ = fs::create_dir_all(&dir);
+        fs::write(dir.join("a.bin"), b"hello").unwrap();
+        let (mut handle, created) = WebShareHandle::start(
+            dir.clone(),
+            WebShareMode::Download,
+            Some("a.bin".into()),
+            30,
+            false,
+        )
+        .await
+        .unwrap();
+        assert!(matches!(
+            handle.state.verify_and_consume_pin(&created.pin),
+            PinCheckOutcome::Authorized
+        ));
+        // Wrong PIN while active && consumed MUST return Invalid (never AlreadyConsumed oracle)
+        assert!(matches!(
+            handle.state.verify_and_consume_pin("000000"),
+            PinCheckOutcome::Invalid {
+                attempts_remaining: 4
+            }
+        ));
+        // Correct PIN while active && consumed returns AlreadyConsumed
+        assert!(matches!(
+            handle.state.verify_and_consume_pin(&created.pin),
+            PinCheckOutcome::AlreadyConsumed
+        ));
+        handle.stop("done").await;
+        let _ = fs::remove_dir_all(&dir);
     }
 }

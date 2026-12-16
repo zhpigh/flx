@@ -101,6 +101,20 @@ impl DnsResolveOutcome {
         self.matched_service_pack = pack;
         self
     }
+
+    pub(crate) fn local_hit(
+        query: &str,
+        canonical_host: String,
+        source: DnsResolutionSource,
+        route: DnsUpstreamRoute,
+        ip: IpAddr,
+        fake_ip: bool,
+        ttl_secs: u64,
+    ) -> Self {
+        Self::new(query, canonical_host, source, route)
+            .with_ip(Some(ip))
+            .with_flags(fake_ip, false, ttl_secs)
+    }
 }
 
 /// Read-only runtime telemetry snapshot emitted by `dns.stats` (RSI #06 Serialize-only).

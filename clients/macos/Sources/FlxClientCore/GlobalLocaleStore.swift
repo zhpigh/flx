@@ -54,8 +54,13 @@ extension LocaleManifest {
 
 /// Manages the 200-locale manifest, on-demand loading of all 26 Tier-1/2 JSON packs,
 /// explicit BCP-47 fallback chains, RTL detection, and `{var}` named interpolation.
+@MainActor
 public final class GlobalLocaleStore: ObservableObject {
     public static let storageKey = "flx.localePreference"
+    private static let bundledPackCodes: Set<String> = [
+        "ar", "bn", "de", "en", "es", "fa", "fr", "he", "hi", "id", "it", "ja", "ko",
+        "ms", "nl", "pl", "pt-BR", "ru", "sv", "th", "tr", "uk", "ur", "vi", "zh-Hans", "zh-Hant"
+    ]
 
     @Published public private(set) var preference: String
     @Published public private(set) var systemDetectedLocale: String
@@ -101,6 +106,8 @@ public final class GlobalLocaleStore: ObservableObject {
         }
     }
 
+    deinit { prewarmTask?.cancel() }
+
     private func currentLocalesDir() -> URL? {
         if !didDiscoverLocalesDir {
             didDiscoverLocalesDir = true
@@ -110,6 +117,8 @@ public final class GlobalLocaleStore: ObservableObject {
     }
 
     public func ensureFullArchiveLoaded() {
+        prewarmTask?.cancel()
+        prewarmTask = nil
         guard !archiveLoaded else { return }
         archiveLoaded = true
         loadManifest()
@@ -117,24 +126,24 @@ public final class GlobalLocaleStore: ObservableObject {
         _ = ensureActivePacksLoaded()
     }
 
-    @MainActor
     public func prewarmArchiveInBackground() {
         guard !archiveLoaded, prewarmTask == nil else { return }
-        guard let dir = currentLocalesDir() else { return }
+        let startDir = didDiscoverLocalesDir ? resolvedLocalesDir : explicitLocalesDir
         prewarmTask = Task { @MainActor [weak self] in
-            let decoded = await Task.detached(priority: .utility) {
-                Self.decodeArchiveOffMain(dir: dir)
+            let loaded = await Task.detached(priority: .utility) {
+                Self.loadDirectoryAndArchiveOffMain(explicitDir: startDir)
             }.value
-            guard let self, !self.archiveLoaded else { return }
-            self.archiveLoaded = true
+            guard let self else { return }
             self.prewarmTask = nil
-            if let (manifest, tables) = decoded {
-                self.packedManifest = manifest
-                self.packedTables = tables
+            guard !self.archiveLoaded, !Task.isCancelled else { return }
+            self.didDiscoverLocalesDir = true
+            self.resolvedLocalesDir = loaded.dir
+            self.archiveLoaded = true
+            if let manifest = loaded.manifest {
+                self.packedManifest = loaded.tables != nil ? manifest : nil
+                self.packedTables = loaded.tables
                 self.entries = manifest.locales
                 self.rebuildIndex()
-            } else {
-                self.loadManifest()
             }
             _ = self.loadPackIfAvailable(code: "en")
             _ = self.ensureActivePacksLoaded()
@@ -142,71 +151,53 @@ public final class GlobalLocaleStore: ObservableObject {
     }
 
     public var requestedLocale: String {
-        if preference.lowercased() == "system" || preference.isEmpty {
-            return systemDetectedLocale
-        }
-        return BCP47Resolver.canonicalize(preference) ?? "en"
+        (preference.lowercased() == "system" || preference.isEmpty) ? systemDetectedLocale : (BCP47Resolver.canonicalize(preference) ?? "en")
     }
 
     public var activeLocale: String {
         for tag in fallbackChain(for: requestedLocale) {
-            if loadedPacks[tag] != nil || (archiveLoaded && loadPackIfAvailable(code: tag)) {
-                return tag
-            }
-            if !archiveLoaded && (tag == "en" || tag == "zh-Hans" || tag == "zh-Hant" || tag == "ar" || tag == "ja" || tag == "de") {
-                return tag
-            }
+            if loadedPacks[tag] != nil || (archiveLoaded && loadPackIfAvailable(code: tag)) { return tag }
+            if !archiveLoaded && Self.bundledPackCodes.contains(tag) { return tag }
         }
         return "en"
     }
 
-    public var direction: TextDirection {
-        direction(for: requestedLocale)
-    }
+    public var direction: TextDirection { direction(for: requestedLocale) }
 
     public func setPreference(_ raw: String) {
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         let normalized: String
-        if trimmed.isEmpty || trimmed.lowercased() == "system" {
-            normalized = "system"
-        } else if let canon = BCP47Resolver.canonicalize(trimmed) {
-            normalized = canon
-        } else {
-            return
-        }
+        if trimmed.isEmpty || trimmed.lowercased() == "system" { normalized = "system" }
+        else if let canon = BCP47Resolver.canonicalize(trimmed) { normalized = canon }
+        else { return }
         guard preference != normalized else { return }
         preference = normalized
         defaults.set(normalized, forKey: Self.storageKey)
-        _ = ensureActivePacksLoaded()
+        if !archiveLoaded { ensureFullArchiveLoaded() } else { _ = ensureActivePacksLoaded() }
     }
 
     public func entry(for tag: String) -> GlobalLocaleEntry? {
         guard let canon = BCP47Resolver.canonicalize(tag) else { return nil }
-        if let exact = entryIndex[canon.lowercased()] {
-            return exact
-        }
+        if let exact = entryIndex[canon.lowercased()] { return exact }
         let primary = String(canon.split(separator: "-").first ?? "")
         return entryIndex[primary.lowercased()]
     }
 
-    public var detectedSystemEndonym: String {
-        entry(for: systemDetectedLocale)?.endonym ?? systemDetectedLocale
-    }
+    public var detectedSystemEndonym: String { entry(for: systemDetectedLocale)?.endonym ?? systemDetectedLocale }
 
     public func searchLocales(query: String) -> [GlobalLocaleEntry] {
         ensureFullArchiveLoaded()
         let needle = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         if needle.isEmpty { return entries }
-        return entries.filter { item in
-            item.endonym.lowercased().contains(needle)
-                || item.englishName.lowercased().contains(needle)
-                || item.code.lowercased().contains(needle)
+        return entries.filter {
+            $0.endonym.lowercased().contains(needle)
+                || $0.englishName.lowercased().contains(needle)
+                || $0.code.lowercased().contains(needle)
         }
     }
 
     public func fallbackChain(for tag: String) -> [String] {
-        let canon = BCP47Resolver.canonicalize(tag)
-        let manifestEntry = canon.flatMap { entryIndex[$0.lowercased()] }
+        let manifestEntry = BCP47Resolver.canonicalize(tag).flatMap { entryIndex[$0.lowercased()] }
         return BCP47Resolver.fallbackChain(for: tag, manifestEntry: manifestEntry)
     }
 
@@ -286,7 +277,7 @@ public final class GlobalLocaleStore: ObservableObject {
         return true
     }
 
-    public static func interpolate(_ template: String, params: [String: String]) -> String {
+    public nonisolated static func interpolate(_ template: String, params: [String: String]) -> String {
         BCP47Resolver.interpolate(template, params: params)
     }
 
@@ -299,21 +290,10 @@ public final class GlobalLocaleStore: ObservableObject {
     }
 
     private func loadManifest() {
-        guard let dir = currentLocalesDir() else {
-            entries = Self.minimalFallbackEntries()
-            rebuildIndex()
-            return
-        }
-        let manifestURL = dir.appendingPathComponent("manifest.json")
-        if let data = try? Data(contentsOf: manifestURL),
-           let manifest = try? JSONDecoder().decode(LocaleManifest.self, from: data) {
-            entries = manifest.locales
-            rebuildIndex()
-            return
-        }
-        if let (manifest, tables) = Self.decodeArchiveOffMain(dir: dir) {
-            packedManifest = manifest
-            packedTables = tables
+        let loaded = Self.loadDirectoryAndArchiveOffMain(explicitDir: currentLocalesDir())
+        if let manifest = loaded.manifest {
+            packedManifest = loaded.tables != nil ? manifest : nil
+            packedTables = loaded.tables
             entries = manifest.locales
             rebuildIndex()
             return
@@ -322,7 +302,22 @@ public final class GlobalLocaleStore: ObservableObject {
         rebuildIndex()
     }
 
-    private static func decodeArchiveOffMain(dir: URL) -> (LocaleManifest, [String: [String: String]])? {
+    private nonisolated static func loadDirectoryAndArchiveOffMain(
+        explicitDir: URL?
+    ) -> (dir: URL?, manifest: LocaleManifest?, tables: [String: [String: String]]?) {
+        guard let dir = explicitDir ?? discoverLocalesDirectory() else { return (nil, nil, nil) }
+        let manifestURL = dir.appendingPathComponent("manifest.json")
+        if let data = try? Data(contentsOf: manifestURL),
+           let manifest = try? JSONDecoder().decode(LocaleManifest.self, from: data) {
+            return (dir, manifest, nil)
+        }
+        if let (manifest, tables) = decodeArchiveOffMain(dir: dir) {
+            return (dir, manifest, tables)
+        }
+        return (dir, nil, nil)
+    }
+
+    private nonisolated static func decodeArchiveOffMain(dir: URL) -> (LocaleManifest, [String: [String: String]])? {
         let archiveURL = dir.appendingPathComponent("locales.lzma")
         guard let compressed = try? Data(contentsOf: archiveURL),
               let raw = BoundedLzma.decompress(compressed, maxOutputBytes: 2 * 1024 * 1024),
@@ -352,12 +347,12 @@ public final class GlobalLocaleStore: ObservableObject {
         entryIndex = Dictionary(uniqueKeysWithValues: entries.map { ($0.code.lowercased(), $0) })
     }
 
-    private static func hasLocaleData(in dir: URL, fm: FileManager) -> Bool {
+    private nonisolated static func hasLocaleData(in dir: URL, fm: FileManager) -> Bool {
         fm.fileExists(atPath: dir.appendingPathComponent("manifest.json").path)
             || fm.fileExists(atPath: dir.appendingPathComponent("locales.lzma").path)
     }
 
-    public static func discoverLocalesDirectory() -> URL? {
+    public nonisolated static func discoverLocalesDirectory() -> URL? {
         let fm = FileManager.default
         if let envDir = ProcessInfo.processInfo.environment["FLX_LOCALES_DIR"] {
             let url = URL(fileURLWithPath: envDir, isDirectory: true)

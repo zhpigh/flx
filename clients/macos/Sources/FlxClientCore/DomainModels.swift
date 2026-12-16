@@ -38,6 +38,29 @@ public struct PendingTransaction: FlxDecodeOnlyModel, Equatable, Sendable, Ident
     }
 }
 
+/// Read-only Smart DNS self-healing status snapshot (Wave 21).
+public struct DnsHealthView: FlxDecodeOnlyModel, Equatable, Sendable {
+    public let state: String
+    public let usingBootstrapFallback: Bool
+
+    #if !FLX_LEAN_RELEASE
+    enum CodingKeys: String, CodingKey {
+        case state, usingBootstrapFallback = "using_bootstrap_fallback"
+    }
+    #endif
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: FlxKey.self)
+        state = try c.str("state")
+        usingBootstrapFallback = try c.flag("using_bootstrap_fallback")
+    }
+
+    public init(state: String = "healthy", usingBootstrapFallback: Bool = false) {
+        self.state = state
+        self.usingBootstrapFallback = usingBootstrapFallback
+    }
+}
+
 /// Status snapshot returned by `status` and `preferences.set`.
 public struct StatusSnapshot: FlxDecodeOnlyModel, Equatable, Sendable {
     public let stateVersion: UInt64
@@ -60,6 +83,9 @@ public struct StatusSnapshot: FlxDecodeOnlyModel, Equatable, Sendable {
     public let tunCapability: TunCapabilityReport?
     public let sysproxyEnabled: Bool?
     public let lastRttMs: UInt64?
+    public let dnsHealth: DnsHealthView?
+    public let quarantinedCount: Int?
+    public let healthyCount: Int?
 
     #if !FLX_LEAN_RELEASE
     enum CodingKeys: String, CodingKey {
@@ -70,6 +96,7 @@ public struct StatusSnapshot: FlxDecodeOnlyModel, Equatable, Sendable {
         case pendingTx = "pending_tx", availableThemes = "available_themes"
         case supportedLocalesCount = "supported_locales_count", mixedListen = "mixed_listen"
         case tunCapability = "tun_capability", sysproxyEnabled = "sysproxy_enabled", lastRttMs = "last_rtt_ms"
+        case dnsHealth = "dns_health", quarantinedCount = "quarantined_count", healthyCount = "healthy_count"
     }
     #endif
 
@@ -85,6 +112,8 @@ public struct StatusSnapshot: FlxDecodeOnlyModel, Equatable, Sendable {
         availableThemes = try c.opt("available_themes"); supportedLocalesCount = try c.opt("supported_locales_count")
         mixedListen = try c.opt("mixed_listen"); tunCapability = try c.opt("tun_capability")
         sysproxyEnabled = try c.opt("sysproxy_enabled"); lastRttMs = try c.opt("last_rtt_ms")
+        dnsHealth = try c.opt("dns_health"); quarantinedCount = try c.opt("quarantined_count")
+        healthyCount = try c.opt("healthy_count")
     }
 
     public init(
@@ -94,7 +123,8 @@ public struct StatusSnapshot: FlxDecodeOnlyModel, Equatable, Sendable {
         activeLeases: Int, activeIsolatedProxies: Int, pendingTx: PendingTransaction? = nil,
         availableThemes: [String]? = nil, supportedLocalesCount: Int? = nil,
         mixedListen: String? = nil, tunCapability: TunCapabilityReport? = nil,
-        sysproxyEnabled: Bool? = nil, lastRttMs: UInt64? = nil
+        sysproxyEnabled: Bool? = nil, lastRttMs: UInt64? = nil,
+        dnsHealth: DnsHealthView? = nil, quarantinedCount: Int? = nil, healthyCount: Int? = nil
     ) {
         self.stateVersion = stateVersion; self.mode = mode; self.selectedOutbound = selectedOutbound
         self.theme = theme; self.effectiveTheme = effectiveTheme; self.locale = locale
@@ -104,6 +134,7 @@ public struct StatusSnapshot: FlxDecodeOnlyModel, Equatable, Sendable {
         self.availableThemes = availableThemes; self.supportedLocalesCount = supportedLocalesCount
         self.mixedListen = mixedListen; self.tunCapability = tunCapability
         self.sysproxyEnabled = sysproxyEnabled; self.lastRttMs = lastRttMs
+        self.dnsHealth = dnsHealth; self.quarantinedCount = quarantinedCount; self.healthyCount = healthyCount
     }
 }
 

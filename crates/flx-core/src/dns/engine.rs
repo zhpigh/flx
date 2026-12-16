@@ -9,31 +9,17 @@
 use std::net::{IpAddr, Ipv4Addr};
 use std::sync::RwLock;
 
-use crate::dns::FakeIpPool;
 use crate::dns::cache::{
-    DnsResponseCache, PrivateDnsTable, is_loopback_or_private_domain, is_mesh_domain,
-    is_private_bypass_suffix, normalize_dns_host,
+    DnsEngineState, is_loopback_or_private_domain, is_mesh_domain, is_private_bypass_suffix,
+    normalize_dns_host,
 };
 use crate::dns::types::{
     DnsEngineStats, DnsResolutionSource, DnsResolveOutcome, DnsUpstreamRoute, UnifiedDnsConfig,
 };
+use crate::dns::watchdog::{DnsHealthSnapshot, DnsHealthWatchdog, DnsWatchdogConfig};
 use crate::routing::service_packs::{all_service_packs, compile_service_pack_trie};
 use crate::routing::trie::DomainSuffixTrie;
 use crate::safety::GuardrailError;
-
-#[derive(Debug)]
-struct DnsEngineState {
-    fake_ip_pool: FakeIpPool,
-    private: PrivateDnsTable,
-    cache: DnsResponseCache,
-    cache_hits: u64,
-    cache_misses: u64,
-    cache_flushes: u64,
-    private_hits: u64,
-    china_direct_queries: u64,
-    overseas_queries: u64,
-    total_queries: u64,
-}
 
 /// Thread-safe single-kernel unified anti-leak DNS & Fake-IP engine.
 #[derive(Debug)]
@@ -42,6 +28,7 @@ pub struct UnifiedDnsEngine {
     china_trie: DomainSuffixTrie,
     sensitive_trie: DomainSuffixTrie,
     overseas_packs: Vec<(&'static str, DomainSuffixTrie)>,
+    watchdog: DnsHealthWatchdog,
     state: RwLock<DnsEngineState>,
 }
 
@@ -63,34 +50,33 @@ impl UnifiedDnsEngine {
                 overseas_packs.push((pack.id, trie));
             }
         }
-        let fake_ip_pool = FakeIpPool::with_capacity(
-            config.fake_ip_base,
-            config.fake_ip_prefix,
-            config.fake_ip_capacity,
-        );
-        let cache = DnsResponseCache::new(config.cache_capacity);
+        let watchdog = DnsHealthWatchdog::new(DnsWatchdogConfig {
+            fake_ip_base: config.fake_ip_base,
+            fake_ip_prefix: config.fake_ip_prefix,
+            bootstrap_upstreams: config.china_upstreams.clone(),
+            ..DnsWatchdogConfig::default()
+        });
+        let initial_state = DnsEngineState::new(&config);
         Self {
             config,
             china_trie,
             sensitive_trie,
             overseas_packs,
-            state: RwLock::new(DnsEngineState {
-                fake_ip_pool,
-                private: PrivateDnsTable::default(),
-                cache,
-                cache_hits: 0,
-                cache_misses: 0,
-                cache_flushes: 0,
-                private_hits: 0,
-                china_direct_queries: 0,
-                overseas_queries: 0,
-                total_queries: 0,
-            }),
+            watchdog,
+            state: RwLock::new(initial_state),
         }
     }
 
     pub fn config(&self) -> &UnifiedDnsConfig {
         &self.config
+    }
+
+    pub fn watchdog(&self) -> &DnsHealthWatchdog {
+        &self.watchdog
+    }
+
+    pub fn watchdog_snapshot(&self) -> DnsHealthSnapshot {
+        self.watchdog.snapshot()
     }
 
     /// Register or update a private Mesh peer record under `*.flx.mesh` (zero Fake-IP hijack).
@@ -249,58 +235,60 @@ impl UnifiedDnsEngine {
 
         if let Ok(ip) = canonical.parse::<IpAddr>() {
             let is_fake = matches!(ip, IpAddr::V4(v4) if st.fake_ip_pool.contains(v4));
-            let route = if ip.is_loopback() {
+            let r = if ip.is_loopback() {
                 DnsUpstreamRoute::BypassLoopback
             } else {
                 DnsUpstreamRoute::LocalPrivate
             };
             st.private_hits = st.private_hits.saturating_add(1);
-            return Ok(DnsResolveOutcome::new(
+            return Ok(DnsResolveOutcome::local_hit(
                 raw_query,
                 canonical,
                 DnsResolutionSource::IpLiteral,
-                route,
-            )
-            .with_ip(Some(ip))
-            .with_flags(is_fake, false, 0));
+                r,
+                ip,
+                is_fake,
+                0,
+            ));
         }
-
         if is_mesh_domain(&canonical) {
             let Some(&ip) = st.private.mesh.get(&canonical) else {
                 return Err(GuardrailError::not_found(&canonical));
             };
             st.private_hits = st.private_hits.saturating_add(1);
-            return Ok(DnsResolveOutcome::new(
+            return Ok(DnsResolveOutcome::local_hit(
                 raw_query,
                 canonical,
                 DnsResolutionSource::MeshPrivate,
                 DnsUpstreamRoute::LocalPrivate,
-            )
-            .with_ip(Some(ip))
-            .with_flags(false, false, self.config.default_ttl_secs));
+                ip,
+                false,
+                self.config.default_ttl_secs,
+            ));
         }
-
         if let Some(&ip) = st.private.custom.get(&canonical) {
             st.private_hits = st.private_hits.saturating_add(1);
-            return Ok(DnsResolveOutcome::new(
+            return Ok(DnsResolveOutcome::local_hit(
                 raw_query,
                 canonical,
                 DnsResolutionSource::CustomRecord,
                 DnsUpstreamRoute::LocalPrivate,
-            )
-            .with_ip(Some(ip))
-            .with_flags(false, false, self.config.default_ttl_secs));
+                ip,
+                false,
+                self.config.default_ttl_secs,
+            ));
         }
-
         if canonical == "localhost" || canonical.ends_with(".localhost") {
             st.private_hits = st.private_hits.saturating_add(1);
-            return Ok(DnsResolveOutcome::new(
+            return Ok(DnsResolveOutcome::local_hit(
                 raw_query,
                 canonical,
                 DnsResolutionSource::Loopback,
                 DnsUpstreamRoute::BypassLoopback,
-            )
-            .with_ip(Some(IpAddr::V4(Ipv4Addr::LOCALHOST))));
+                IpAddr::V4(Ipv4Addr::LOCALHOST),
+                false,
+                0,
+            ));
         }
 
         if is_private_bypass_suffix(&canonical) {
@@ -332,7 +320,7 @@ impl UnifiedDnsEngine {
                     DnsResolutionSource::DirectUpstream,
                     DnsUpstreamRoute::ChinaDirect,
                 )
-                .with_upstreams(self.config.china_upstreams.clone())
+                .with_upstreams(self.upstreams_for_route(DnsUpstreamRoute::ChinaDirect))
                 .with_flags(false, false, self.config.default_ttl_secs)
                 .with_service_pack(matched_pack.map(str::to_string)))
             }
@@ -354,7 +342,7 @@ impl UnifiedDnsEngine {
                     DnsUpstreamRoute::OverseasSecure,
                 )
                 .with_ip(ip)
-                .with_upstreams(self.config.overseas_upstreams.clone())
+                .with_upstreams(self.upstreams_for_route(DnsUpstreamRoute::OverseasSecure))
                 .with_flags(fake_ip, false, self.config.default_ttl_secs)
                 .with_service_pack(matched_pack.map(str::to_string)))
             }
@@ -366,29 +354,17 @@ impl UnifiedDnsEngine {
         let Ok(st) = self.state.read() else {
             return DnsEngineStats::empty(&self.config);
         };
-        DnsEngineStats {
-            fake_ip_cidr: st.fake_ip_pool.cidr_string(),
-            fake_ip_entries: st.fake_ip_pool.len(),
-            fake_ip_capacity: st.fake_ip_pool.capacity(),
-            fake_ip_evictions: st.fake_ip_pool.eviction_count(),
-            mesh_records_count: st.private.mesh.len(),
-            custom_records_count: st.private.custom.len(),
-            cache_entries: st.cache.len(),
-            cache_capacity: self.config.cache_capacity,
-            cache_hits: st.cache_hits,
-            cache_misses: st.cache_misses,
-            cache_flushes: st.cache_flushes,
-            private_hits: st.private_hits,
-            china_direct_queries: st.china_direct_queries,
-            overseas_queries: st.overseas_queries,
-            total_queries: st.total_queries,
-        }
+        st.to_stats(&self.config)
     }
 
     fn upstreams_for_route(&self, route: DnsUpstreamRoute) -> Vec<String> {
         match route {
-            DnsUpstreamRoute::ChinaDirect => self.config.china_upstreams.clone(),
-            DnsUpstreamRoute::OverseasSecure => self.config.overseas_upstreams.clone(),
+            DnsUpstreamRoute::ChinaDirect => self
+                .watchdog
+                .effective_upstreams(&self.config.china_upstreams),
+            DnsUpstreamRoute::OverseasSecure => self
+                .watchdog
+                .effective_upstreams(&self.config.overseas_upstreams),
             DnsUpstreamRoute::LocalPrivate | DnsUpstreamRoute::BypassLoopback => Vec::new(),
         }
     }

@@ -4,17 +4,17 @@
   "gates": {
     "g1": {
       "passed": true,
-      "totalRawBytes": 199309,
-      "totalRawKb": 194.64,
-      "totalGzipBytes": 50121,
-      "totalGzipKb": 48.95,
+      "totalRawBytes": 199724,
+      "totalRawKb": 195.04,
+      "totalGzipBytes": 50205,
+      "totalGzipKb": 49.03,
       "limitRawKb": 200,
       "limitGzipKb": 55,
       "breakdown": [
         {
           "file": "app.js",
-          "rawBytes": 116942,
-          "gzipBytes": 24269
+          "rawBytes": 117357,
+          "gzipBytes": 24353
         },
         {
           "file": "i18n.js",
@@ -92,6 +92,9 @@
       "rsi21": {
         "protoClean": true,
         "imeGuarded": true,
+        "popoverClosedWithoutBubble": true,
+        "filterEscClean": true,
+        "themeProtoGuarded": true,
         "mutedHex": "#828282",
         "contrastCanvas": 5.15,
         "contrastSubtle": 4.71

@@ -210,6 +210,23 @@ pub(crate) async fn handle_pair_inspect(
     locale_pref: &str,
     p: &Value,
 ) -> ResponseEnvelope {
+    let actor = parse_actor(p);
+    let ctx = match parse_plane_context(p) {
+        Ok(c) => c,
+        Err(err) => return err_env(catalog, locale_pref, "pair.inspect", err),
+    };
+    if ctx.trust.is_untrusted() {
+        return crate::handlers_util::reject_untrusted_env(
+            rt,
+            catalog,
+            locale_pref,
+            &actor,
+            ("pair.inspect", "pair.inspect"),
+            "untrusted_external cannot probe local pairing codes",
+            &ctx,
+        )
+        .await;
+    }
     let Some(raw) = p
         .get("uri")
         .or_else(|| p.get("code"))

@@ -1,6 +1,7 @@
 pub mod adaptive;
 pub mod adaptive_region;
 mod adaptive_score;
+pub mod auto_quarantine;
 pub(crate) mod compiled_expr;
 pub mod endpoint;
 pub mod engine;
@@ -32,6 +33,12 @@ pub use adaptive::{
 pub use adaptive_region::{
     build_region_member_groups, list_region_groups_adaptive, resolve_policy_target_adaptive,
     resolve_policy_target_adaptive_with_incumbent, select_best_outbound_adaptive,
+};
+pub use auto_quarantine::{
+    AutoQuarantineConfig, DEFAULT_QUARANTINE_BASE_COOLDOWN, DEFAULT_QUARANTINE_FAILURE_THRESHOLD,
+    DEFAULT_QUARANTINE_MAX_COOLDOWN, DEFAULT_QUARANTINE_MAX_JITTER_MS,
+    MultiSubscriptionHealthSummary, QuarantineReason, SubscriptionGroupHealth,
+    summarize_subscription_health_at,
 };
 pub(crate) use compiled_expr::CompiledExpr;
 pub use endpoint::{

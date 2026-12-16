@@ -216,14 +216,14 @@ pub(crate) async fn handle_mesh_sub_sync_respond(
     };
     let Some(request_id) = crate::handlers_util::param_str(p, "request_id")
         .map(str::trim)
-        .filter(|s| !s.is_empty())
+        .filter(|s| flx_core::is_valid_identifier_slug(s))
     else {
         return crate::handlers_util::invalid_arg_env(
             catalog,
             locale_pref,
             "mesh.sub_sync_respond",
             "request_id",
-            "missing request_id",
+            "missing or invalid request_id slug",
         );
     };
     let Some(mode) = crate::handlers_util::param_str(p, "mode").and_then(SubShareMode::parse)
@@ -310,9 +310,31 @@ pub(crate) async fn handle_mesh_sub_sync_revoke(
     let grant_id = crate::handlers_util::param_str(p, "grant_id")
         .map(str::trim)
         .filter(|s| !s.is_empty());
+    if let Some(gid) = grant_id
+        && !flx_core::is_valid_identifier_slug(gid)
+    {
+        return crate::handlers_util::invalid_arg_env(
+            catalog,
+            locale_pref,
+            "mesh.sub_sync_revoke",
+            "grant_id",
+            "invalid grant_id slug",
+        );
+    }
     let peer_id = crate::handlers_util::param_str(p, "peer_id")
         .map(str::trim)
         .filter(|s| !s.is_empty());
+    if let Some(pid) = peer_id
+        && !flx_core::is_valid_peer_id(pid)
+    {
+        return crate::handlers_util::invalid_arg_env(
+            catalog,
+            locale_pref,
+            "mesh.sub_sync_revoke",
+            "peer_id",
+            "invalid peer_id slug",
+        );
+    }
     let group = crate::handlers_util::param_str(p, "group")
         .map(str::trim)
         .filter(|s| !s.is_empty());

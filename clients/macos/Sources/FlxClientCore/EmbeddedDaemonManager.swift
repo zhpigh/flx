@@ -96,6 +96,7 @@ public final class EmbeddedDaemonManager: @unchecked Sendable {
     private var process: Process?
     private var stderrPipe: Pipe?
     private var stderrBuffer = Data()
+    private var isStopped = false
     private let maxStderrBytes = 16_384
 
     public init(config: EmbeddedDaemonConfig) {
@@ -215,6 +216,10 @@ public final class EmbeddedDaemonManager: @unchecked Sendable {
     /// Launch the embedded `flxctl daemon` and wait until its `0600` socket & token are ready.
     public func start() throws {
         lock.lock()
+        if isStopped {
+            lock.unlock()
+            return
+        }
         if let existing = process, existing.isRunning {
             lock.unlock()
             return
@@ -259,6 +264,14 @@ public final class EmbeddedDaemonManager: @unchecked Sendable {
             self.appendStderr(chunk)
         }
 
+        lock.lock()
+        if isStopped {
+            lock.unlock()
+            errPipe.fileHandleForReading.readabilityHandler = nil
+            return
+        }
+        lock.unlock()
+
         do {
             try proc.run()
         } catch {
@@ -267,6 +280,13 @@ public final class EmbeddedDaemonManager: @unchecked Sendable {
         }
 
         lock.lock()
+        if isStopped {
+            lock.unlock()
+            errPipe.fileHandleForReading.readabilityHandler = nil
+            terminateProcess(proc)
+            cleanupRuntimeFiles()
+            return
+        }
         stderrBuffer.removeAll(keepingCapacity: true)
         process = proc
         stderrPipe = errPipe
@@ -274,6 +294,10 @@ public final class EmbeddedDaemonManager: @unchecked Sendable {
 
         let deadline = Date().addingTimeInterval(config.startupTimeoutSeconds)
         while Date() < deadline {
+            if checkStopped() {
+                stop()
+                return
+            }
             if !proc.isRunning {
                 let errText = capturedStderr()
                 let status = proc.terminationStatus
@@ -298,6 +322,7 @@ public final class EmbeddedDaemonManager: @unchecked Sendable {
     /// Gracefully stop the embedded daemon (`SIGTERM`, then `SIGKILL` fallback) and clean up files.
     public func stop() {
         lock.lock()
+        isStopped = true
         let proc = process
         let pipe = stderrPipe
         process = nil
@@ -305,26 +330,30 @@ public final class EmbeddedDaemonManager: @unchecked Sendable {
         lock.unlock()
 
         pipe?.fileHandleForReading.readabilityHandler = nil
+        if let proc { terminateProcess(proc) }
+        cleanupRuntimeFiles()
+    }
 
-        if let proc {
-            if proc.isRunning {
-                let pid = proc.processIdentifier
-                if pid > 0 {
-                    _ = Darwin.kill(pid, SIGTERM)
-                } else {
-                    proc.terminate()
-                }
-                let deadline = Date().addingTimeInterval(config.shutdownTimeoutSeconds)
-                while proc.isRunning && Date() < deadline {
-                    usleep(20_000)
-                }
-                if proc.isRunning && pid > 0 {
-                    _ = Darwin.kill(pid, SIGKILL)
-                }
-            }
-            proc.waitUntilExit()
+    // MARK: - Helpers
+
+    private func checkStopped() -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return isStopped
+    }
+
+    private func terminateProcess(_ proc: Process) {
+        if proc.isRunning {
+            let pid = proc.processIdentifier
+            if pid > 0 { _ = Darwin.kill(pid, SIGTERM) } else { proc.terminate() }
+            let deadline = Date().addingTimeInterval(config.shutdownTimeoutSeconds)
+            while proc.isRunning && Date() < deadline { usleep(20_000) }
+            if proc.isRunning && pid > 0 { _ = Darwin.kill(pid, SIGKILL) }
         }
+        proc.waitUntilExit()
+    }
 
+    private func cleanupRuntimeFiles() {
         let fm = FileManager.default
         _ = try? fm.removeItem(atPath: config.socketPath)
         _ = try? fm.removeItem(atPath: config.tokenFilePath)
@@ -332,8 +361,6 @@ public final class EmbeddedDaemonManager: @unchecked Sendable {
             _ = try? fm.removeItem(at: config.runtimeDirectory)
         }
     }
-
-    // MARK: - Helpers
 
     private func appendStderr(_ data: Data) {
         lock.lock()

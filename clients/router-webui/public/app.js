@@ -14,7 +14,7 @@
   var RpcMod = root.FlxRouterRpc;
   var QrMod = root.FlxRouterQr;
 
-  var ICON_PATHS = {
+  var ICON_PATHS = Object.assign(Object.create(null), {
     brand: '<path d="M5 17L12 5l7 12" /><path d="M8.5 14h7" />',
     overview: '<circle cx="12" cy="12" r="8.5" /><path d="M12 7v5l3.5 2" />',
     nodes: '<circle cx="12" cy="12" r="8.5" /><path d="M3.8 12h16.4" /><path d="M12 3.5c2.4 2.5 3.6 5.3 3.6 8.5s-1.2 6-3.6 8.5c-2.4-2.5-3.6-5.3-3.6-8.5s1.2-6 3.6-8.5z" />',
@@ -37,28 +37,29 @@
     undo: '<path d="M9 7H4.5v4.5" /><path d="M4.8 11.2a7.2 7.2 0 1 1 1.5 6.3" />',
     refresh: '<path d="M19 7v4.5h-4.5" /><path d="M18.6 11.5a7.2 7.2 0 1 0-1.6 6" />',
     qr: '<rect x="4" y="4" width="6" height="6" rx="1" /><rect x="14" y="4" width="6" height="6" rx="1" /><rect x="4" y="14" width="6" height="6" rx="1" /><path d="M14 14h2v2h-2zM18 14h2v2h-2zM14 18h2v2h-2zM18 18h2v2h-2z" />'
-  };
+  });
 
   function iconSvg(name, px) {
     var sz = px || 16;
+    var pathMarkup = (isSafeMapKey(name) && ICON_PATHS[name]) ? ICON_PATHS[name] : ICON_PATHS.nodes;
     return (
       '<svg class="flx-icon" width="' + sz + '" height="' + sz + '" viewBox="0 0 24 24" ' +
       'fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
-      (ICON_PATHS[name] || ICON_PATHS.nodes) + '</svg>'
+      pathMarkup + '</svg>'
     );
   }
 
-  var VALID_THEMES = {
+  var VALID_THEMES = Object.assign(Object.create(null), {
     system: 1,
     light: 1,
     dark: 1,
     midnight: 1,
     'warm-paper': 1,
     'high-contrast': 1
-  };
+  });
   var THEME_MODES = ['system', 'light', 'dark', 'midnight', 'warm-paper', 'high-contrast'];
 
-  var PROTO_LABELS = {
+  var PROTO_LABELS = Object.assign(Object.create(null), {
     vless: 'VLESS Reality',
     hysteria2: 'Hysteria2',
     tuic: 'TUIC',
@@ -74,9 +75,9 @@
     softether: 'SoftEther',
     direct: 'Direct',
     reject: 'Reject'
-  };
+  });
 
-  var HIGH_RISK_PORTS = { 22: 1, 2375: 1, 6443: 1, 17320: 1 };
+  var HIGH_RISK_PORTS = Object.assign(Object.create(null), { 22: 1, 2375: 1, 6443: 1, 17320: 1 });
 
   function normalizeTruth(raw) {
     if (!raw) return 'pending_verify';
@@ -1020,22 +1021,22 @@
       var exitNode = ms.exit_node || null;
 
       var trustedList = Array.isArray(state.trustedPeers) ? state.trustedPeers : [];
-      var trustedById = {};
+      var trustedById = Object.create(null);
       var i;
       for (i = 0; i < trustedList.length; i += 1) {
-        if (trustedList[i] && trustedList[i].peer_id) trustedById[trustedList[i].peer_id] = trustedList[i];
+        if (trustedList[i] && isSafeMapKey(trustedList[i].peer_id)) trustedById[trustedList[i].peer_id] = trustedList[i];
       }
       var peersHtml = '';
       if (peers.length === 0 && trustedList.length === 0) {
         peersHtml = hRow('<span class="status-dot"></span>', '', '<span class="row-sub">' + esc(tr('mesh.peersEmpty')) + '</span>');
       } else {
-        var renderedIds = {};
+        var renderedIds = Object.create(null);
         for (i = 0; i < peers.length; i += 1) {
           var peer = peers[i];
           var ident = peer.identity || {};
           var pid = ident.node_id || '';
-          if (pid) renderedIds[pid] = 1;
-          var tpMatch = pid ? trustedById[pid] : null;
+          if (isSafeMapKey(pid)) renderedIds[pid] = 1;
+          var tpMatch = isSafeMapKey(pid) ? trustedById[pid] : null;
           var isDisc = Boolean(tpMatch && tpMatch.lifecycle_state === 'disconnected');
           var pTruth = isDisc ? 'offline' : normalizeTruth(peer.link_truth);
           var pTone = meshTruthTone(pTruth);
@@ -2422,6 +2423,8 @@
             runLiquidRoute();
           }
         } else if (e.key === 'Escape' && t.id === 'router-node-filter' && state.nodeFilter) {
+          e.preventDefault();
+          e.stopPropagation();
           state.nodeFilter = '';
           t.value = '';
           var list = appEl.querySelector('.hairline-list');
@@ -2469,6 +2472,8 @@
       popoverEl.addEventListener('keydown', function (e) {
         if (e.isComposing || e.keyCode === 229) return;
         if (e.key === 'Escape') {
+          e.preventDefault();
+          e.stopPropagation();
           state.activePopover = null;
           renderPopover();
           return;

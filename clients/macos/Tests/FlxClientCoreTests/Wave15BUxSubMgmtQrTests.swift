@@ -68,6 +68,7 @@ final class Wave15BUxSubMgmtQrTests: XCTestCase {
         }
     }
 
+    @MainActor
     func testUdsRpcClientLongTimeoutsAndLocalizedClientErrors() async {
         XCTAssertEqual(UdsRpcClient.effectiveReadTimeout(for: "status", baseTimeout: 5.0), 5.0)
         XCTAssertEqual(UdsRpcClient.effectiveReadTimeout(for: "sub.fetch", baseTimeout: 5.0), 30.0)

@@ -4,7 +4,8 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use std::net::IpAddr;
 use std::time::{Duration, Instant};
 
-use crate::dns::types::{DnsUpstreamRoute, MESH_DNS_SUFFIX};
+use crate::dns::FakeIpPool;
+use crate::dns::types::{DnsEngineStats, DnsUpstreamRoute, MESH_DNS_SUFFIX, UnifiedDnsConfig};
 use crate::future::contains_forbidden_host_char;
 use crate::safety::GuardrailError;
 
@@ -273,5 +274,60 @@ impl PrivateDnsTable {
             .ok()
             .and_then(|k| self.custom.remove(&k))
             .is_some()
+    }
+}
+
+#[derive(Debug)]
+pub(crate) struct DnsEngineState {
+    pub(crate) fake_ip_pool: FakeIpPool,
+    pub(crate) private: PrivateDnsTable,
+    pub(crate) cache: DnsResponseCache,
+    pub(crate) cache_hits: u64,
+    pub(crate) cache_misses: u64,
+    pub(crate) cache_flushes: u64,
+    pub(crate) private_hits: u64,
+    pub(crate) china_direct_queries: u64,
+    pub(crate) overseas_queries: u64,
+    pub(crate) total_queries: u64,
+}
+
+impl DnsEngineState {
+    pub(crate) fn new(cfg: &UnifiedDnsConfig) -> Self {
+        Self {
+            fake_ip_pool: FakeIpPool::with_capacity(
+                cfg.fake_ip_base,
+                cfg.fake_ip_prefix,
+                cfg.fake_ip_capacity,
+            ),
+            private: PrivateDnsTable::default(),
+            cache: DnsResponseCache::new(cfg.cache_capacity),
+            cache_hits: 0,
+            cache_misses: 0,
+            cache_flushes: 0,
+            private_hits: 0,
+            china_direct_queries: 0,
+            overseas_queries: 0,
+            total_queries: 0,
+        }
+    }
+
+    pub(crate) fn to_stats(&self, cfg: &UnifiedDnsConfig) -> DnsEngineStats {
+        DnsEngineStats {
+            fake_ip_cidr: self.fake_ip_pool.cidr_string(),
+            fake_ip_entries: self.fake_ip_pool.len(),
+            fake_ip_capacity: self.fake_ip_pool.capacity(),
+            fake_ip_evictions: self.fake_ip_pool.eviction_count(),
+            mesh_records_count: self.private.mesh.len(),
+            custom_records_count: self.private.custom.len(),
+            cache_entries: self.cache.len(),
+            cache_capacity: cfg.cache_capacity,
+            cache_hits: self.cache_hits,
+            cache_misses: self.cache_misses,
+            cache_flushes: self.cache_flushes,
+            private_hits: self.private_hits,
+            china_direct_queries: self.china_direct_queries,
+            overseas_queries: self.overseas_queries,
+            total_queries: self.total_queries,
+        }
     }
 }

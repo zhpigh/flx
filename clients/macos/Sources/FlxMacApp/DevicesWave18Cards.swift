@@ -309,6 +309,7 @@ enum DevicesDisplayHelper {
         return palette.textTertiary
     }
 
+    @MainActor
     static func statusLabel(_ device: UnifiedMeshDevice, localeStore: GlobalLocaleStore) -> String {
         guard device.isConnected else { return localeStore.ui("devices.disconnected") }
         if device.linkTruth.isVerified { return localeStore.ui("devices.online") }
@@ -316,11 +317,13 @@ enum DevicesDisplayHelper {
         return localeStore.ui("devices.connecting")
     }
 
+    @MainActor
     static func subtitleLabel(_ device: UnifiedMeshDevice, localeStore: GlobalLocaleStore) -> String {
         guard device.isConnected else { return localeStore.ui("devices.disconnected") }
         return pathLabel(device.linkTruth, localeStore: localeStore)
     }
 
+    @MainActor
     static func pathLabel(_ truth: MeshLinkTruth, localeStore: GlobalLocaleStore) -> String {
         switch truth {
         case .directVerified: return localeStore.ui("devices.path_direct")
