@@ -27,17 +27,22 @@ mod liquid_status;
 pub mod liquid_types;
 pub mod magic_dns;
 pub mod magic_dns_wire;
+pub mod multipath;
+pub mod multipath_transport;
+pub mod multipath_wire;
 pub mod nat;
 pub mod nat_birthday;
 pub mod nat_traversal;
 pub mod onion;
 mod onion_wire;
+pub mod ori_crdt_sync;
 pub mod pairing;
 pub mod peer_drop;
 pub mod peer_relay;
 pub mod port_mapping;
 pub mod primitives;
 pub mod qos;
+pub mod qos_lanes;
 pub mod ratchet;
 pub mod ratchet_kdf;
 pub mod ratchet_wire;
@@ -71,6 +76,13 @@ pub use fec::{
     DEFAULT_FEC_PARITY_SHARDS, FecBlockDecoder, FecBlockEncoder, FecDecoderStats, FecError,
     FecShard, gf_inv, gf_mul,
 };
+pub use flx_proto::{
+    HYBRID_PQ_TRANSCRIPT_DOMAIN, HYBRID_PQ_VERSION, HybridClientFinish, HybridClientHello,
+    HybridClientState, HybridPqError, HybridPqHandshake, HybridPqPolicy, HybridServerHello,
+    HybridServerPending, HybridSessionKeys, MLKEM768_CT_LEN, MLKEM768_DK_LEN, MLKEM768_EK_LEN,
+    MLKEM768_SS_LEN, MlKem768Ciphertext, MlKem768DecapKey, MlKem768EncapKey, MlKem768Provider,
+    MlKem768SharedSecret, PureRustMlKem768,
+};
 pub use identity::{
     MeshNetworkConfig, PeerIdentity, PublicPeerIdentity, UniversalMeshProvider,
     compute_pubkey_fingerprint, decode_hex, encode_hex, verify_peer_signature,
@@ -95,6 +107,12 @@ pub use magic_dns::{
     MagicDnsResolver, MagicDnsRouteQuery, format_ipv4_ptr, normalize_device_slug, parse_ipv4_ptr,
 };
 pub use magic_dns_wire::build_dns_query_packet;
+pub use multipath::{
+    DEFAULT_FAILOVER_TIMEOUT_MS, DEFAULT_MAX_CONSECUTIVE_LOSSES, FailoverEvent, FailoverReason,
+    MULTIPATH_MAGIC, MultipathConfig, MultipathError, MultipathFrame, MultipathFrameKind,
+    MultipathLeg, MultipathReceiver, MultipathSession, PathKind, PathRole,
+};
+pub use multipath_transport::{FaultableUdpPath, MultipathUdpPeer, send_with_zero_drop_failover};
 pub use nat::{
     DiscoFrame, IceCandidate, IceCandidateKind, NatPortMapping, NatPortMappingProto, StunPacket,
     rank_ice_candidates,
@@ -111,6 +129,13 @@ pub use nat_traversal::{
 pub use onion::{
     MAX_ONION_HOPS, MIN_ONION_HOPS, ONION_HEADER_LEN, ONION_VERSION, OnionError, OnionHopSpec,
     OnionNodeKeypair, OnionPacket, OnionRouter, PeelOutcome,
+};
+pub use ori_crdt_sync::{
+    DEFAULT_MAX_CLOCK_DRIFT_MS, HlcClock, HlcTimestamp, MAX_ORI_ENTRY_KEY_BYTES,
+    MAX_ORI_SYNC_FRAME_BYTES, ORI_FRAME_DOMAIN_PREFIX, ORI_MAC_DOMAIN_PREFIX, ORI_SYNC_SCHEMA_V1,
+    OriCrdtDelta, OriCrdtEntry, OriCrdtStore, OriEntryPayload, OriNamespace, OriStoreSnapshot,
+    OriSyncChannel, OriSyncError, OriSyncFrame, OriSyncKey, OriSyncStats, SyncActorRole,
+    VaultCiphertext, VaultSecretBytes, derive_owner_tag,
 };
 pub use pairing::{
     CreatedPairing, DEFAULT_PAIRING_TOKEN_BYTES, MAX_PAIRING_TTL_SECS, MIN_PAIRING_TOKEN_BYTES,
@@ -136,7 +161,11 @@ pub use primitives::{
     PortExposureAcl, PortExposureRule, ServeFunnelRule, SubnetRoute, SubnetRouterTable,
     accept_authenticated_mesh_port, connect_authenticated_mesh_port,
 };
-pub use qos::{QosPacket, QosPacketScheduler, QosSchedulerStats};
+pub use qos::{DEFAULT_ANTI_STARVATION_BURST, QosPacket, QosPacketScheduler, QosSchedulerStats};
+pub use qos_lanes::{
+    FourLanePolicy, FourLaneQosScheduler, FourLaneTelemetry, LaneLatencySummary, QosLane,
+    TimedQosPacket,
+};
 pub use ratchet::{
     DEFAULT_REKEY_INTERVAL_FRAMES, MAX_LOCAL_DH_HISTORY, MAX_SKIPPED_FRAME_KEYS, NonceCounter96,
     RATCHET_HEADER_LEN, RATCHET_VERSION, RatchetConfig, RatchetError, RatchetFrame, RatchetHeader,

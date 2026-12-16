@@ -1,0 +1,116 @@
+{
+  "$schema_version": "ori.crdt.sync.v1",
+  "schema_version": "ori.crdt.sync.v1",
+  "description": "Authoritative cross-repo ori.crdt.sync.v1 contract vectors (SSOT exported by flx; consumed byte-for-byte by flx and ori Phase 1/4).",
+  "constants": {
+    "max_frame_bytes": 1048576,
+    "max_entry_key_bytes": 256,
+    "default_max_clock_drift_ms": 60000,
+    "frame_domain_prefix": "ori.crdt.sync.v1:frame:",
+    "mac_domain_prefix": "ori.crdt.sync.v1:mac:",
+    "namespaces": [
+      "clipboard_history",
+      "personal_lexicon",
+      "sovereign_vault"
+    ],
+    "actor_roles": [
+      "human",
+      "ai"
+    ]
+  },
+  "hlc_order_vectors": [
+    {
+      "name": "physical_ms_strictly_greater",
+      "a": "1700000000100:0:node-a",
+      "b": "1700000000200:0:node-a",
+      "expected_order": "lt"
+    },
+    {
+      "name": "logical_counter_breaks_physical_tie",
+      "a": "1700000000100:2:node-a",
+      "b": "1700000000100:1:node-z",
+      "expected_order": "gt"
+    },
+    {
+      "name": "node_id_lexicographic_tie_break",
+      "a": "1700000000100:5:node-alpha",
+      "b": "1700000000100:5:node-beta",
+      "expected_order": "lt"
+    },
+    {
+      "name": "identical_hlc_timestamps",
+      "a": "1700000000100:5:node-alpha",
+      "b": "1700000000100:5:node-alpha",
+      "expected_order": "eq"
+    }
+  ],
+  "deterministic_e2ee_frame_anchor": {
+    "description": "Deterministic ChaCha20-Poly1305 + BLAKE3 MAC E2EE wire frame anchor for ori.crdt.sync.v1 (zero relay plaintext).",
+    "master_secret_hex": "1111111111111111111111111111111111111111111111111111111111111111",
+    "owner_actor": "did:flx:owner:alice-ori",
+    "epoch": 1,
+    "seq": 1,
+    "nonce_hex": "222222222222222222222222",
+    "delta": {
+      "owner_actor": "did:flx:owner:alice-ori",
+      "entries": [
+        {
+          "namespace": "clipboard_history",
+          "key": "clip:anchor-01",
+          "payload": {
+            "kind": "utf8_text",
+            "value": "secret-clipboard-token-42"
+          },
+          "hlc": {
+            "physical_ms": 1700000000100,
+            "logical": 0,
+            "node_id": "mac-studio-01"
+          },
+          "actor_role": "human",
+          "actor_id": "human:alice",
+          "deleted": false,
+          "human_preempted": false
+        }
+      ]
+    },
+    "owner_tag_hex": "56f4f3d02ca9850c34029a18e7023daa00101d15ffeb77d8b57fd45eb300c478",
+    "ciphertext_hex": "33c640a06a41603040d724e5d9027fe077f0b1bef9958468ca9b0afc90828c39dc976d1ead5dd2edc60d92e168335f1f623b3fcbd5a82224bbe05b495c360d0d31b6114ab9cc89f044ae714fb2c37ab8bdbe3847a31b0c6526f78af6c8545f952e5a7e1d6bc5147fb53424741a5cfe9dd77219ac79165864ef6fc52a55b2fa3dfc05d88da0cedca2bed105b91fd21b737721341ca4fe28f56cd3da70ef73ef5b27d4af078be03d847faa35c4a77899593313d6da4892fcfb37e32db52aeb63e7f76bb8cb9d7d537822811ddd63d8b1934153d98512437dcce3afb7bbb5df070e8ea3edcb5a8f930164292de11fe5c1540f60ce971e61d0479b0899e7f8a3f4e13b7f8780774fc40efe10f4f52c2b50ba393d47dd6f85d4974e427ab64c575458da607247ee5ec77f3d8a5356b1863e7b01be4fd67ed8533f897c9daf1056a59b2a4398b5fce2e6f75121042fe4b3f5241b392cbf6629d4ee2062b85e08e063ab6b",
+    "blake3_mac_hex": "83061731e53cd90df9687e307d8aa1cb898110936a784269a575716bfcfe8dd3",
+    "forbidden_plaintext_substrings": [
+      "secret-clipboard-token-42",
+      "did:flx:owner:alice-ori",
+      "clipboard_history",
+      "clip:anchor-01"
+    ]
+  },
+  "negative_vectors": [
+    {
+      "name": "vault_plaintext_rejected",
+      "expected_error_code": "ori_sync_vault_plaintext_forbidden"
+    },
+    {
+      "name": "ai_attempt_pause_control",
+      "expected_error_code": "ori_sync_human_preemption_required"
+    },
+    {
+      "name": "ai_write_while_human_paused",
+      "expected_error_code": "ori_sync_human_paused"
+    },
+    {
+      "name": "cross_tenant_owner_mismatch",
+      "expected_error_code": "ori_sync_cross_tenant_violation"
+    },
+    {
+      "name": "tampered_frame_mac",
+      "expected_error_code": "ori_sync_mac_verification_failed"
+    },
+    {
+      "name": "replayed_frame_same_epoch_seq",
+      "expected_error_code": "ori_sync_replay_detected"
+    },
+    {
+      "name": "stale_epoch_rollback",
+      "expected_error_code": "ori_sync_stale_epoch"
+    }
+  ]
+}

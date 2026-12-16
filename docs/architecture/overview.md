@@ -248,3 +248,15 @@ Every dependency edge is statically enforced in CI by `scripts/check-architectur
 - **Proxy Rule & Subscription Conflict Self-Diagnostics (`flx-core/src/routing/conflict_diag*.rs`, `flx-daemon/src/handlers_wave22_diag.rs`)**:
   - Pure-Rust zero-dependency `RuleAndSubDiagnostics` detects shadowed rules (domain/wildcard, API endpoint, app process, CIDR containment, service pack), exact duplicate rules, dangling/degraded targets (missing node, empty region, placeholder/quarantined/failed target), duplicate subscription URLs (strictly redacted to `url_host`, zero URL token leakage), zero-valid-node subscriptions, and cross-subscription duplicate node names, with actionable remediation advice.
   - Exposed via read-only `diagnostics.conflicts` JSON-RPC 2.0 endpoint and embedded backward-compatibly as `conflict_summary` in `heal.status`.
+
+## 20. Wave 28 North-Star Sovereign Connectivity Closure (`ori` CRDT E2EE Sync, 4-Lane QoS WFQ, Hybrid PQ X25519+ML-KEM-768 & Multipath Zero-Drop Failover)
+
+- **Zero-Relay-Plaintext `ori` CRDT Sync (`crates/flx-mesh/src/ori_crdt_sync/`, `contracts/ori-crdt-sync-vectors.json`)**:
+  - Entry-level LWW-Element-Set + HLC (`(physical_ms, logical, node_id)`) conflict-free sync engine spanning `clipboard_history`, `personal_lexicon`, and `sovereign_vault` (ciphertext-only AEAD payload + `zeroize` memory scrubbing).
+  - `OriSyncFrame` (`ori.crdt.sync.v1`) + `OriSyncChannel` enforce ChaCha20-Poly1305 AEAD, keyed BLAKE3 MAC, pseudonymized `owner_tag`, `owner_actor` tenant isolation, monotonic `epoch` + sliding `ReplayWindow`, and 0ms human pause/revoke preemption over AI writes.
+  - Authoritative contract vectors at `contracts/ori-crdt-sync-vectors.json` verified byte-for-byte for cross-repo parity with `ori`.
+- **Four-Lane Strict-Priority + Anti-Starvation WFQ QoS (`crates/flx-mesh/src/qos.rs`, `qos_lanes.rs`)**:
+  - Strict lane order `Signaling` > `ControlTunnel` (`mgo`) > `RealtimeAv` (`mgo`) > `SpatialSensor` (`sen` 1D-4D) > `BulkTransfer` (`sovereign.transfer.v1`), with isolated drop-oldest rings for `RealtimeAv` and `SpatialSensor`, anti-starvation WFQ deficit credits, per-lane microsecond P99 telemetry, and zero-drift verification against `contracts/transfer-contract-vectors.json`.
+- **Hybrid Post-Quantum Handshake & Zero-Drop Multipath Failover (`crates/flx-proto/src/hybrid_pq/`, `crates/flx-mesh/src/multipath*.rs`)**:
+  - Pure-Rust Apache-2.0 FIPS 203 ML-KEM-768 (`PureRustMlKem768` + `MlKem768Provider` trait, FO implicit rejection) paired with real X25519 ECDH and transcript-bound HKDF-BLAKE3 derivation in `HybridPqHandshake`, forbidding silent downgrade.
+  - `MultipathSession` + `MultipathReceiver` maintain simultaneous primary + hot-standby paths (Wi-Fi/5G, Direct/Relay), failing over in sub-millisecond time on `> 150ms` primary timeout or consecutive packet loss while preserving exact `session_id`, monotonic `seq` continuity, and zero-drop inflight retransmission. See [ADR 0007](../adr/0007-wave28-ori-crdt-qos-pq-multipath.md).
