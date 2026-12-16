@@ -23,7 +23,8 @@ struct FlxBrandMark: View {
 
     @State private var motionProgress: Double = 0.0
 
-    var body: some View {
+    var body: AnyView {
+        flxErase {
         let theme: SolidTheme = isDark ? .dark : .light
         Image(nsImage: FlxYoukunBrand.makeAnimatedApplicationIconImage(for: theme, pixelSize: 64, progress: motionProgress))
             .resizable()
@@ -33,6 +34,7 @@ struct FlxBrandMark: View {
                 FlxYoukunMotion.runOnce(slot: 1) { p in motionProgress = p }
             }
     }
+    }
 }
 
 /// Crisp 6pt flat status indicator dot (zero glow halo, zero infinite animation).
@@ -40,10 +42,12 @@ struct CraftStatusDot: View {
     let color: Color
     var size: CGFloat = 6
 
-    var body: some View {
+    var body: AnyView {
+        flxErase {
         Circle()
             .fill(color)
             .frame(width: size, height: size)
+    }
     }
 }
 
@@ -74,19 +78,18 @@ struct SignalStrengthBars: View {
         palette.isDark ? Color.white.opacity(0.14) : Color.black.opacity(0.12)
     }
 
-    var body: some View {
-        let heights: [CGFloat] = compact ? [4, 6.5, 9] : [4, 7, 10]
+    var body: AnyView {
         let barW: CGFloat = compact ? 2.0 : 2.2
         let gap: CGFloat = compact ? 1.4 : 1.7
-
-        HStack(alignment: .bottom, spacing: gap) {
-            ForEach(0..<3, id: \.self) { idx in
-                flxRR(barW / 2)
-                    .fill(idx < activeBars ? activeColor : inactiveColor)
-                    .frame(width: barW, height: heights[idx])
-            }
+        let h0: CGFloat = 4
+        let h1: CGFloat = compact ? 6.5 : 7
+        let h2: CGFloat = compact ? 9 : 10
+        return AnyView(HStack(alignment: .bottom, spacing: gap) {
+            flxRR(barW / 2).fill(0 < activeBars ? activeColor : inactiveColor).frame(width: barW, height: h0)
+            flxRR(barW / 2).fill(1 < activeBars ? activeColor : inactiveColor).frame(width: barW, height: h1)
+            flxRR(barW / 2).fill(2 < activeBars ? activeColor : inactiveColor).frame(width: barW, height: h2)
         }
-        .frame(height: heights[2], alignment: .bottom)
+        .frame(height: h2, alignment: .bottom))
     }
 }
 
@@ -95,12 +98,14 @@ struct CraftProtocolBadge: View {
     let label: String
     let palette: FlxCraftPalette
 
-    var body: some View {
+    var body: AnyView {
+        flxErase {
         flxText(label, 10.5, .medium, palette.textSecondary, .rounded)
             .padding(.horizontal, 7)
             .frame(height: 20)
             .craftBoxSurface(fill: palette.badgeFill, border: palette.badgeBorder, radius: 6, lineWidth: 0.5)
             .ltrTechnicalField()
+    }
     }
 }
 
@@ -123,7 +128,8 @@ struct SpeedSparklineView: View {
         TrafficFormatter.hasLiveSparklineSignal(samples: samples, isActive: isActive)
     }
 
-    var body: some View {
+    var body: AnyView {
+        flxErase {
         if hasNonZeroSignal {
             GeometryReader { geo in
                 let w = max(1, geo.size.width)
@@ -162,6 +168,7 @@ struct SpeedSparklineView: View {
         } else {
             Color.clear
         }
+    }
     }
 
     private func chartPoints(width: CGFloat, height: CGFloat) -> [CGPoint] {
@@ -228,10 +235,12 @@ func flxText(
     _ weight: Font.Weight = .regular,
     _ color: Color,
     _ design: Font.Design = .default
-) -> Text {
-    Text(text)
-        .font(.system(size: size, weight: weight, design: design))
-        .foregroundColor(color)
+) -> AnyView {
+    AnyView(
+        Text(text)
+            .font(.system(size: size, weight: weight, design: design))
+            .foregroundColor(color)
+    )
 }
 
 @inline(never)
@@ -245,15 +254,19 @@ func flxIcon(
     _ size: CGFloat,
     _ weight: Font.Weight = .regular,
     _ color: Color
-) -> some View {
-    Image(systemName: name)
-        .font(.system(size: size, weight: weight))
-        .foregroundColor(color)
+) -> AnyView {
+    AnyView(
+        Image(systemName: name)
+            .font(.system(size: size, weight: weight))
+            .foregroundColor(color)
+    )
 }
 
 @inline(never)
-func flxDivider(_ color: Color) -> some View {
-    Rectangle()
-        .fill(color)
-        .frame(height: 0.5)
+func flxDivider(_ color: Color) -> AnyView {
+    AnyView(
+        Rectangle()
+            .fill(color)
+            .frame(height: 0.5)
+    )
 }

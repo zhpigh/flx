@@ -13,13 +13,13 @@ struct DevicesPathProbeCard: View {
     var body: AnyView {
         let verified = viewModel.liquidStatus?.endStateTruth.isVerified ?? false
 
-        return AnyView(VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 8) {
+        return FlxVStack(alignment: .leading, spacing: 12) {
+            FlxHStack(spacing: 8) {
                 flxText(localeStore.ui("mesh.route_title"), 13.5, .semibold, palette.textPrimary)
 
                 Spacer()
 
-                HStack(spacing: 6) {
+                FlxHStack(spacing: 6) {
                     CraftStatusDot(
                         color: verified ? palette.statusGreen : palette.textTertiary,
                         size: 6
@@ -28,16 +28,16 @@ struct DevicesPathProbeCard: View {
                 }
             }
 
-            HStack(spacing: 8) {
+            FlxHStack(spacing: 8) {
                 TextField(
                     localeStore.ui("mesh.route_placeholder"),
                     text: $viewModel.liquidProbeTarget
                 )
-                .textFieldStyle(.plain)
-                .font(flxFont(12, .regular, .monospaced))
-                .foregroundColor(palette.textPrimary)
-                .padding(.horizontal, 10)
-                .frame(height: 30)
+                .flxPlainTextField()
+                .flxSetFont(flxFont(12, .regular, .monospaced))
+                .flxFg(palette.textPrimary)
+                .flxPad(.horizontal, 10)
+                .flxFrame(height: 30)
                 .craftBoxSurface(fill: palette.inputFill, border: palette.cardBorder, radius: 7)
                 .ltrTechnicalField()
 
@@ -57,27 +57,27 @@ struct DevicesPathProbeCard: View {
             if let decision = viewModel.lastLiquidDecision {
                 flxDivider(palette.hairline)
 
-                HStack(spacing: 10) {
+                FlxHStack(spacing: 10) {
                     CraftStatusDot(
                         color: decision.endStateTruth.isVerified ? palette.statusGreen : palette.statusAmber,
                         size: 6
                     )
                     flxText(decision.target, 12, .medium, palette.textPrimary, .monospaced)
                         .ltrTechnicalField()
-                    Text("·").foregroundColor(palette.textTertiary)
+                    Text("·").flxFg(palette.textTertiary)
                     flxText(humanKindLabel(decision.selectedKind), 12, .regular, palette.textSecondary)
                     Spacer()
                     Text("\(decision.estimatedRttMs) ms")
-                        .font(flxFont(12, .medium, .monospaced))
-                        .foregroundColor(
+                        .flxSetFont(flxFont(12, .medium, .monospaced))
+                        .flxFg(
                             craftLatencyColor(for: .measured(UInt64(decision.estimatedRttMs)), palette: palette)
                         )
                         .ltrTechnicalField()
                 }
             }
         }
-        .padding(16)
-        .craftElevatedCard(palette: palette, cornerRadius: 12))
+        .flxPad(16)
+        .craftElevatedCard(palette: palette, cornerRadius: 12)
     }
 
     private var humanRouteSummary: String {

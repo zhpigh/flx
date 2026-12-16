@@ -5,7 +5,7 @@ import Foundation
 // MARK: - Wave 5/6 Import & Weak-Crypto Warning Models
 
 /// Explicit warning emitted when a legacy/weak-crypto protocol (`L2TP/IPsec`, `PPTP`, `SoftEther`) is imported.
-public struct LegacyWeakCryptoWarning: Decodable, Equatable, Sendable, Identifiable {
+public struct LegacyWeakCryptoWarning: Decodable, FlxTestEquatable, Identifiable {
     public let code: String
     public let nodeName: String
     public let protocolName: String
@@ -40,7 +40,7 @@ public struct LegacyWeakCryptoWarning: Decodable, Equatable, Sendable, Identifia
 }
 
 /// Decoded facts from `nodes.import`.
-public struct NodesImportResult: Decodable, Equatable, Sendable {
+public struct NodesImportResult: Decodable, FlxTestEquatable {
     public let stateVersion: UInt64
     public let format: String
     public let imported: Int
@@ -94,7 +94,7 @@ public enum CaptureMode: String, FlxDecodeOnlyModel, Equatable, Sendable {
 }
 
 /// Cross-platform OS TUN capability probe returned inside `status` (`facts.tun_capability`).
-public struct TunCapabilityReport: FlxDecodeOnlyModel, Equatable, Sendable {
+public struct TunCapabilityReport: FlxDecodeOnlyModel, FlxTestEquatable {
     public let platform: String
     public let backend: String
     public let privileged: Bool
@@ -134,7 +134,7 @@ public struct TunCapabilityReport: FlxDecodeOnlyModel, Equatable, Sendable {
 }
 
 /// Single OS proxy endpoint configuration (`flx_capture::ProxyEndpoint`).
-public struct ProxyEndpoint: Decodable, Equatable, Sendable {
+public struct ProxyEndpoint: Decodable, FlxTestEquatable {
     public let host: String
     public let port: UInt16
     public let bypass: [String]
@@ -149,7 +149,7 @@ public struct ProxyEndpoint: Decodable, Equatable, Sendable {
 }
 
 /// Atomic snapshot of host OS HTTP / HTTPS / SOCKS proxy settings.
-public struct ProxySnapshot: Decodable, Equatable, Sendable {
+public struct ProxySnapshot: Decodable, FlxTestEquatable {
     public let http: ProxyEndpoint?
     public let https: ProxyEndpoint?
     public let socks: ProxyEndpoint?
@@ -179,7 +179,7 @@ public struct ProxySnapshot: Decodable, Equatable, Sendable {
 }
 
 /// Live read-only macOS `networksetup` probe returned in `sysproxy.status` (`facts.probe`).
-public struct OsSysProxyProbe: Decodable, Equatable, Sendable {
+public struct OsSysProxyProbe: Decodable, FlxTestEquatable {
     public let platform: String
     public let serviceName: String
     public let detectedServices: [String]
@@ -205,7 +205,7 @@ public struct OsSysProxyProbe: Decodable, Equatable, Sendable {
 }
 
 /// Complete read-only response from `sysproxy.status`.
-public struct SysProxyStatusReport: Decodable, Equatable, Sendable {
+public struct SysProxyStatusReport: Decodable, FlxTestEquatable {
     public let stateVersion: UInt64
     public let managedActive: Bool
     public let probeOk: Bool

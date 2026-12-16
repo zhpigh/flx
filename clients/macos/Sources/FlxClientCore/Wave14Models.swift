@@ -85,7 +85,7 @@ public final class NodeOverrideStore {
 
 /// Wire view of a persisted subscription returned by `sub.list` / `sub.refresh`
 /// matching `flx_core::SubscriptionMetaView` (zero URL token exposure).
-public struct SubscriptionMetaView: FlxDecodeOnlyModel, Equatable, Sendable, Identifiable {
+public struct SubscriptionMetaView: FlxDecodeOnlyModel, FlxTestEquatable, Identifiable {
     public let group: String
     public let urlHost: String
     public let nodeCount: Int
@@ -167,7 +167,7 @@ public struct SubscriptionMetaView: FlxDecodeOnlyModel, Equatable, Sendable, Ide
 }
 
 /// Decoded facts from `sub.remove` matching `crates/flx-daemon/src/handlers_sub_remove.rs`.
-public struct SubRemoveResult: Decodable, Equatable, Sendable {
+public struct SubRemoveResult: Decodable, FlxTestEquatable {
     public let group: String
     public let removeNodes: Bool
     public let removedSubscription: Bool
@@ -196,7 +196,7 @@ public enum ToastTone: String, Equatable, Sendable {
 
 /// Page-scoped transient Toast notification that clears on primary navigation switch
 /// and auto-dismisses after 5 seconds while recording history into runtime logs.
-public struct PageToast: Equatable, Sendable, Identifiable {
+public struct PageToast: FlxTestEquatable, Identifiable {
     public let id: UUID
     public let page: AppPage
     public let message: String
@@ -219,7 +219,7 @@ public struct PageToast: Equatable, Sendable, Identifiable {
 }
 
 /// Decoded facts from `sub.list`.
-public struct SubListResult: Decodable, Equatable, Sendable {
+public struct SubListResult: Decodable, FlxTestEquatable {
     public let stateVersion: UInt64
     public let count: Int
     public let subscriptions: [SubscriptionMetaView]
@@ -232,7 +232,7 @@ public struct SubListResult: Decodable, Equatable, Sendable {
 }
 
 /// Decoded facts from `sub.refresh`.
-public struct SubRefreshResult: Decodable, Equatable, Sendable {
+public struct SubRefreshResult: Decodable, FlxTestEquatable {
     public let group: String
     public let importedCount: Int
     public let removedCount: Int
@@ -270,7 +270,7 @@ public enum RuntimeLogSource: String, Sendable {
 }
 
 /// Sanitized, immutable runtime log entry rendered in `LogsView`.
-public struct RuntimeLogEntry: Equatable, Identifiable, Sendable {
+public struct RuntimeLogEntry: FlxTestEquatable, Identifiable {
     public let id: String
     public let timestampMs: UInt64
     public let category: RuntimeLogCategory

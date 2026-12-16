@@ -39,10 +39,10 @@ struct PairDeviceSheetView: View {
     }
 
     var body: AnyView {
-        AnyView(VStack(alignment: .leading, spacing: 14) {
-            HStack(alignment: .center, spacing: 10) {
+        FlxVStack(alignment: .leading, spacing: 14) {
+            FlxHStack(alignment: .center, spacing: 10) {
                 flxText(localeStore.ui("pair.modal_title"), 15, .semibold, palette.textPrimary)
-                    .tracking(-0.2)
+                    .flxTrack(-0.2)
 
                 Spacer(minLength: 8)
 
@@ -76,10 +76,10 @@ struct PairDeviceSheetView: View {
                 )
             }
         }
-        .padding(20)
-        .frame(width: 448)
-        .background(palette.stage)
-        .onAppear {
+        .flxPad(20)
+        .flxFrame(width: 448)
+        .flxFillBg(palette.stage)
+        .flxOnAppear {
             mode = viewModel.pairSheetInitialJoinMode ? .join : .share
         }
         .sheet(isPresented: $isCameraPresented) {
@@ -96,20 +96,21 @@ struct PairDeviceSheetView: View {
                     isCameraPresented = false
                 }
             )
-        })
+        }
+        .flxAny()
     }
 
     private var shareModeBody: AnyView {
         if let session = viewModel.activePairSession {
-            return AnyView(VStack(alignment: .leading, spacing: 14) {
-                HStack(alignment: .top, spacing: 14) {
+            return FlxVStack(alignment: .leading, spacing: 14) {
+                FlxHStack(alignment: .top, spacing: 14) {
                 if let qrImage = CoreImageQrGenerator.render(payload: session.effectiveQrPayload) {
                     Image(nsImage: qrImage)
                         .interpolation(.none)
                         .resizable()
                         .scaledToFit()
-                        .frame(width: 142, height: 142)
-                        .padding(10)
+                        .flxFrame(width: 142, height: 142)
+                        .flxPad(10)
                         .background(
                             flxRR(12)
                                 .fill(Color.white)
@@ -126,7 +127,7 @@ struct PairDeviceSheetView: View {
                         }
                 }
 
-                VStack(alignment: .leading, spacing: 10) {
+                FlxVStack(alignment: .leading, spacing: 10) {
                     copyableCredentialBlock(
                         label: localeStore.ui("pair.link_label"),
                         value: session.effectivePairLink,
@@ -152,16 +153,16 @@ struct PairDeviceSheetView: View {
                     }
 
                     flxText(localeStore.ui("pair.permanent_hint"), 11, .regular, palette.textTertiary)
-                        .fixedSize(horizontal: false, vertical: true)
+                        .flxFixed(horizontal: false, vertical: true)
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
+                .flxFlexFrame(maxWidth: .infinity, alignment: .leading)
             }
 
             flxText(localeStore.ui("pair.scan_hint"), 11.5, .regular, palette.textSecondary)
 
             advancedRelayDisclosure
 
-            HStack(spacing: 8) {
+            FlxHStack(spacing: 8) {
                 CraftBorderedButton(
                     title: localeStore.ui("pair.regenerate"),
                     systemImage: "arrow.clockwise",
@@ -200,13 +201,13 @@ struct PairDeviceSheetView: View {
                 }
                 .keyboardShortcut(.defaultAction)
             }
-            })
+            }
         } else if let err = viewModel.pairError {
-            return AnyView(VStack(spacing: 12) {
+            return FlxVStack(spacing: 12) {
                 flxText(err, 12, .regular, palette.statusRed)
-                    .multilineTextAlignment(.center)
-                    .padding(.vertical, 20)
-                HStack {
+                    .flxTextAlign(.center)
+                    .flxPad(.vertical, 20)
+                FlxHStack {
                     Spacer()
                     CraftBorderedButton(title: localeStore.ui("pair.regenerate"), height: 30, horizontalPadding: 12, palette: palette) {
                         Task { await viewModel.createPairingCode() }
@@ -216,49 +217,45 @@ struct PairDeviceSheetView: View {
                     }
                     .keyboardShortcut(.cancelAction)
                 }
-            })
+            }
         } else {
-            return AnyView(VStack(spacing: 12) {
+            return FlxVStack(spacing: 12) {
                 ProgressView()
                     .controlSize(.regular)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 44)
-                HStack {
+                    .flxFlexFrame(maxWidth: .infinity)
+                    .flxPad(.vertical, 44)
+                FlxHStack {
                     Spacer()
                     CraftBorderedButton(title: localeStore.ui("pair.done"), height: 30, horizontalPadding: 14, palette: palette) {
                         dismiss()
                     }
                     .keyboardShortcut(.cancelAction)
                 }
-            })
+            }
         }
     }
 
     private var advancedRelayDisclosure: AnyView {
-        AnyView(VStack(alignment: .leading, spacing: 6) {
-            Button {
+        FlxVStack(alignment: .leading, spacing: 6) {
+            FlxBtn {
                 showAdvancedRelay.toggle()
             } label: {
-                HStack(spacing: 5) {
-                    Image(systemName: showAdvancedRelay ? "chevron.down" : "chevron.right")
-                        .font(flxFont(9.5, .semibold))
-                    Text(localeStore.ui("pair.advanced_relay"))
-                        .font(flxFont(11))
+                FlxHStack(spacing: 5) {
+                    flxIcon(showAdvancedRelay ? "chevron.down" : "chevron.right", 9.5, .semibold, palette.textTertiary)
+                    flxText(localeStore.ui("pair.advanced_relay"), 11, .regular, palette.textTertiary)
                 }
-                .foregroundColor(palette.textTertiary)
             }
-            .buttonStyle(.plain)
 
             if showAdvancedRelay {
                 TextField("https://relay.flx.example", text: $viewModel.pairRelayInput)
-                    .textFieldStyle(.plain)
-                    .font(flxFont(11.5, .regular, .monospaced))
-                    .foregroundColor(palette.textPrimary)
-                    .padding(flxEdge(9, 6))
+                    .flxPlainTextField()
+                    .flxSetFont(flxFont(11.5, .regular, .monospaced))
+                    .flxFg(palette.textPrimary)
+                    .flxPad(flxEdge(9, 6))
                     .craftBoxSurface(fill: palette.inputFill, border: palette.cardBorder, radius: 7, lineWidth: 0.75)
                     .ltrTechnicalField()
             }
-        })
+        }
     }
 
     private func copyableCredentialBlock(
@@ -268,32 +265,28 @@ struct PairDeviceSheetView: View {
         isCopied: Bool,
         onCopy: @escaping () -> Void
     ) -> AnyView {
-        AnyView(VStack(alignment: .leading, spacing: 4) {
-            HStack {
+        FlxVStack(alignment: .leading, spacing: 4) {
+            FlxHStack {
                 flxText(label, 11, .medium, palette.textSecondary)
                 Spacer()
-                Button(action: onCopy) {
-                    HStack(spacing: 3) {
-                        Image(systemName: isCopied ? "checkmark" : "doc.on.doc")
-                            .font(flxFont(10, .semibold))
-                        Text(buttonTitle)
-                            .font(flxFont(10.5, .medium))
+                let copyFg = isCopied ? palette.statusGreen : palette.accent
+                FlxBtn(action: onCopy) {
+                    FlxHStack(spacing: 3) {
+                        flxIcon(isCopied ? "checkmark" : "doc.on.doc", 10, .semibold, copyFg)
+                        flxText(buttonTitle, 10.5, .medium, copyFg)
                     }
-                    .foregroundColor(isCopied ? palette.statusGreen : palette.accent)
                 }
-                .buttonStyle(.plain)
             }
 
             flxText(value, 11, .regular, palette.textPrimary, .monospaced)
-                .lineLimit(1)
-                .truncationMode(.middle)
+                .flxLineLimit(1, trunc: .middle)
                 .textSelection(.enabled)
                 .ltrTechnicalField()
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, 8)
-                .frame(height: 28)
+                .flxFlexFrame(maxWidth: .infinity, alignment: .leading)
+                .flxPad(.horizontal, 8)
+                .flxFrame(height: 28)
                 .craftBoxSurface(fill: palette.inputFill, border: palette.hairline, radius: 7)
-        })
+        }
     }
 
     private func copySecretString(_ text: String) {

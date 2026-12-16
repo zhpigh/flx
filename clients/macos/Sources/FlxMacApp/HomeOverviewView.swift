@@ -21,9 +21,9 @@ struct HomeOverviewView: View {
         FlxCraftPalette.resolve(themeController.resolvedTheme)
     }
 
-    var body: some View {
-        ScrollView(.vertical, showsIndicators: false) {
-            VStack(alignment: .leading, spacing: 14) {
+    var body: AnyView {
+        FlxScroll(.vertical, showsIndicators: false) {
+            FlxVStack(alignment: .leading, spacing: 14) {
                 HomeHeroControlCard(
                     viewModel: viewModel,
                     palette: palette,
@@ -34,14 +34,14 @@ struct HomeOverviewView: View {
                 summaryPillsRow
                 liveConnectionsCard
             }
-            .padding(.top, 38)
-            .padding(.horizontal, 24)
-            .padding(.bottom, 24)
+            .flxPad(.top, 38)
+            .flxPad(.horizontal, 24)
+            .flxPad(.bottom, 24)
         }
-        .clipped()
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(palette.stage)
-        .onAppear {
+        .flxClip()
+        .flxFlexFrame(maxWidth: .infinity, maxHeight: .infinity)
+        .flxFillBg(palette.stage)
+        .flxOnAppear {
             guard viewModel.connectionPhase == .connected else { return }
             if viewModel.isSysProxyEnabled {
                 Task { await viewModel.fetchConnections() }
@@ -57,7 +57,7 @@ struct HomeOverviewView: View {
 
     private var alertStripsIfNeeded: AnyView {
         guard viewModel.status?.pendingTx != nil else { return AnyView(EmptyView()) }
-        return AnyView(HStack(spacing: 8) {
+        return FlxHStack(spacing: 8) {
             CraftStatusDot(color: palette.statusAmber, size: 6)
             flxText(localeStore.ui("tx.banner"), 12.5, .medium, palette.textPrimary)
             Spacer()
@@ -68,9 +68,9 @@ struct HomeOverviewView: View {
                 Task { await viewModel.confirmPendingTransaction() }
             }
         }
-        .padding(.horizontal, 14)
-        .frame(height: 38)
-        .craftElevatedCard(palette: palette, cornerRadius: 10))
+        .flxPad(.horizontal, 14)
+        .flxFrame(height: 38)
+        .craftElevatedCard(palette: palette, cornerRadius: 10)
     }
 
     // MARK: - Tier 2: Ultra-Light Clickable Summary Pills (AI pill appears dynamically only when active)
@@ -80,7 +80,7 @@ struct HomeOverviewView: View {
         let onlinePeersCount = viewModel.meshPeers.filter { $0.linkTruth.isVerified }.count
         let aiCount = viewModel.totalActiveAiGovernanceCount
 
-        return AnyView(HStack(spacing: 8) {
+        return FlxHStack(spacing: 8) {
             summaryPill(
                 id: "rules",
                 symbol: "line.3.horizontal.decrease.circle",
@@ -112,7 +112,7 @@ struct HomeOverviewView: View {
 
             Spacer(minLength: 0)
         }
-        .padding(.horizontal, 2))
+        .flxPad(.horizontal, 2)
     }
 
     private func summaryPill(
@@ -123,8 +123,8 @@ struct HomeOverviewView: View {
         action: @escaping () -> Void
     ) -> AnyView {
         let isHovered = hoveredPill == id
-        return AnyView(Button(action: action) {
-            HStack(spacing: 6) {
+        return FlxBtn(action: action) {
+            FlxHStack(spacing: 6) {
                 flxIcon(symbol, 11.5, .regular, isHovered ? palette.textPrimary : palette.textSecondary)
 
                 if let dotColor {
@@ -132,28 +132,27 @@ struct HomeOverviewView: View {
                 }
 
                 flxText(title, 12, .medium, palette.textPrimary)
-                    .lineLimit(1)
-                    .fixedSize(horizontal: true, vertical: false)
+                    .flxLineLimit(1)
+                    .flxFixed(horizontal: true, vertical: false)
 
                 flxIcon("chevron.right", 9, .semibold, palette.textTertiary)
             }
-            .padding(.horizontal, 14)
-            .frame(height: 32)
+            .flxPad(.horizontal, 14)
+            .flxFrame(height: 32)
             .craftCapsuleSurface(fill: isHovered ? palette.rowHoverFill : palette.cardSurface, border: palette.cardBorder, lineWidth: 0.5)
-            .padding(.horizontal, 2)
+            .flxPad(.horizontal, 2)
             .contentShape(Capsule())
         }
-        .buttonStyle(.plain)
-        .onHover { hovering in
+        .flxHover { hovering in
             hoveredPill = hovering ? id : (hoveredPill == id ? nil : hoveredPill)
-        })
+        }
     }
 
     // MARK: - Tier 3: Clean Live Connections Main Card
 
     private var liveConnectionsCard: AnyView {
-        AnyView(VStack(spacing: 0) {
-            HStack(spacing: 8) {
+        FlxVStack(spacing: 0) {
+            FlxHStack(spacing: 8) {
                 flxIcon("arrow.left.arrow.right", 11.5, .medium, palette.textSecondary)
 
                 flxText(localeStore.ui("connect.tab_connections"), 13, .semibold, palette.textPrimary)
@@ -185,67 +184,62 @@ struct HomeOverviewView: View {
                     Task { await viewModel.recoverNetwork(reason: .manual) }
                 }
 
-                Button {
+                FlxBtn {
                     Task { await viewModel.fetchConnections() }
                 } label: {
                     flxIcon("arrow.clockwise", 11.5, .regular, isRefreshHovered ? palette.textPrimary : palette.textSecondary)
-                        .frame(width: 24, height: 24)
+                        .flxFrame(width: 24, height: 24)
                         .craftBg(isRefreshHovered ? palette.rowHoverFill : .clear, radius: 6)
                 }
-                .buttonStyle(.plain)
-                .onHover { isRefreshHovered = $0 }
+                .flxHover { isRefreshHovered = $0 }
             }
-            .padding(.horizontal, 16)
-            .frame(height: 44)
+            .flxPad(.horizontal, 16)
+            .flxFrame(height: 44)
 
             flxDivider(palette.hairline)
 
-            VStack(alignment: .leading, spacing: 8) {
+            FlxVStack(alignment: .leading, spacing: 8) {
                 if let feedback = activeInlineFeedback {
-                    HStack(spacing: 6) {
+                    FlxHStack(spacing: 6) {
                         CraftStatusDot(color: feedback.isError ? palette.statusRed : palette.statusGreen, size: 5.5)
                         flxText(feedback.text, 11.5, .medium, feedback.isError ? palette.statusRed : palette.textPrimary)
-                            .lineLimit(1)
+                            .flxLineLimit(1)
                         Spacer()
                     }
-                    .padding(.horizontal, 10)
-                    .frame(height: 26)
+                    .flxPad(.horizontal, 10)
+                    .flxFrame(height: 26)
                     .craftBg(palette.inputFill, radius: 7)
                 }
 
                 if viewModel.recentConnections.isEmpty {
-                    HStack(spacing: 8) {
+                    FlxHStack(spacing: 8) {
                         flxIcon("arrow.left.arrow.right", 12, .regular, palette.textTertiary)
                         flxText(localeStore.ui("connect.connections_empty"), 12.5, .regular, palette.textSecondary)
                         Spacer()
                     }
-                    .padding(.vertical, 14)
+                    .flxPad(.vertical, 14)
                 } else {
-                    VStack(spacing: 0) {
-                        ForEach(Array(viewModel.recentConnections.prefix(6).enumerated()), id: \.element.id) { idx, conn in
-                            if idx > 0 {
-                                flxDivider(palette.hairline)
+                    flxVList(spacing: 0, viewModel.recentConnections.prefix(6).enumerated().flatMap { idx, conn -> [AnyView] in
+                        let row = AnyView(LiveConnectionRow(
+                            conn: conn,
+                            isHovered: hoveredConnId == conn.id,
+                            palette: palette,
+                            localeStore: localeStore,
+                            onHoverChanged: { hovering in
+                                hoveredConnId = hovering ? conn.id : (hoveredConnId == conn.id ? nil : hoveredConnId)
+                            },
+                            onQuickRule: { target, outbound in
+                                Task { await viewModel.createQuickDomainRule(fromTarget: target, outbound: outbound) }
                             }
-                            LiveConnectionRow(
-                                conn: conn,
-                                isHovered: hoveredConnId == conn.id,
-                                palette: palette,
-                                localeStore: localeStore,
-                                onHoverChanged: { hovering in
-                                    hoveredConnId = hovering ? conn.id : (hoveredConnId == conn.id ? nil : hoveredConnId)
-                                },
-                                onQuickRule: { target, outbound in
-                                    Task { await viewModel.createQuickDomainRule(fromTarget: target, outbound: outbound) }
-                                }
-                            )
-                        }
-                    }
+                        ))
+                        return idx > 0 ? [flxDivider(palette.hairline), row] : [row]
+                    })
                 }
             }
-            .padding(flxEdge(14, 10))
+            .flxPad(flxEdge(14, 10))
         }
-        .clipped()
-        .craftElevatedCard(palette: palette, cornerRadius: 12))
+        .flxClip()
+        .craftElevatedCard(palette: palette, cornerRadius: 12)
     }
 
     private var activeInlineFeedback: (text: String, isError: Bool)? {

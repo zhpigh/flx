@@ -16,7 +16,8 @@ struct ConnectGlobalControlCard: View {
         viewModel.status?.mode ?? .rule
     }
 
-    var body: some View {
+    var body: AnyView {
+        flxErase {
         let isConnected = viewModel.isProtectedActive
         let activeNode = viewModel.effectiveDefaultExitNode
         let dotColor = craftConnectionDotColor(
@@ -25,13 +26,13 @@ struct ConnectGlobalControlCard: View {
             palette: palette
         )
 
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(alignment: .center, spacing: 8) {
+        FlxVStack(alignment: .leading, spacing: 12) {
+            FlxHStack(alignment: .center, spacing: 8) {
                 CraftStatusDot(color: dotColor, size: 7)
 
                 flxText(globalConnectionHeadline, 20, .semibold, palette.textPrimary)
-                    .tracking(-0.35)
-                    .lineLimit(1)
+                    .flxTrack(-0.35)
+                    .flxLineLimit(1)
 
                 if viewModel.isModeOverriddenByNode {
                     CraftProtocolBadge(
@@ -50,17 +51,17 @@ struct ConnectGlobalControlCard: View {
                 ) { next in
                     Task { await viewModel.setMasterSwitch(next) }
                 }
-                .help(localeStore.ui("help.master_switch"))
+                .flxHelp(localeStore.ui("help.master_switch"))
             }
 
             // Subtitle row: Default Exit node · Protocol · Latency (and ↑ / ↓ speed inline or stacked when compact)
             if useCompactTwoRowActions {
-                VStack(alignment: .leading, spacing: 4) {
+                FlxVStack(alignment: .leading, spacing: 4) {
                     defaultExitSubtitle(activeNode: activeNode)
                     liveSpeedReadout(isConnected: isConnected)
                 }
             } else {
-                HStack(spacing: 6) {
+                FlxHStack(spacing: 6) {
                     defaultExitSubtitle(activeNode: activeNode)
                     Spacer(minLength: 6)
                     liveSpeedReadout(isConnected: isConnected)
@@ -70,62 +71,62 @@ struct ConnectGlobalControlCard: View {
             flxDivider(palette.hairline)
 
             if useCompactTwoRowActions {
-                VStack(alignment: .leading, spacing: 8) {
-                    HStack(spacing: 8) {
+                FlxVStack(alignment: .leading, spacing: 8) {
+                    FlxHStack(spacing: 8) {
                         globalActionButtons
                         Spacer(minLength: 0)
                     }
                     modeSegmentedControl
                 }
             } else {
-                HStack(spacing: 8) {
+                FlxHStack(spacing: 8) {
                     globalActionButtons
                     Spacer(minLength: 8)
                     modeSegmentedControl
                 }
             }
         }
-        .padding(16)
-        .clipped()
+        .flxPad(16)
+        .flxClip()
         .craftElevatedCard(palette: palette, cornerRadius: 12)
+    }
     }
 
     private func defaultExitSubtitle(activeNode: OutboundNode?) -> AnyView {
-        AnyView(HStack(spacing: 6) {
+        FlxHStack(spacing: 6) {
             flxText(localeStore.ui("connect.default_egress", params: ["node": defaultExitDisplayName]), 12, .medium, palette.textSecondary)
-                .lineLimit(1)
-                .truncationMode(.tail)
+                .flxLineLimit(1, trunc: .tail)
 
             if let activeNode, !activeNode.isBuiltin {
-                Text("·").foregroundColor(palette.textTertiary)
+                Text("·").flxFg(palette.textTertiary)
                 flxText(activeNode.protocolShortBadge, 11, .medium, palette.textTertiary, .monospaced)
-                    .lineLimit(1)
-                    .fixedSize(horizontal: true, vertical: false)
+                    .flxLineLimit(1)
+                    .flxFixed(horizontal: true, vertical: false)
                     .ltrTechnicalField()
-                Text("·").foregroundColor(palette.textTertiary)
+                Text("·").flxFg(palette.textTertiary)
                 let lat = viewModel.latencyDisplay(for: activeNode)
                 flxText(latencyText(for: lat, localeStore: localeStore), 11.5, .regular, craftLatencyColor(for: lat, palette: palette), .monospaced)
-                    .lineLimit(1)
-                    .fixedSize(horizontal: true, vertical: false)
+                    .flxLineLimit(1)
+                    .flxFixed(horizontal: true, vertical: false)
                     .ltrTechnicalField()
             }
-        })
+        }
     }
 
     private func liveSpeedReadout(isConnected: Bool) -> AnyView {
         AnyView(Text(
             "↑ \(TrafficFormatter.formatSpeed(viewModel.trafficStats.upBps))  ↓ \(TrafficFormatter.formatSpeed(viewModel.trafficStats.downBps))"
         )
-        .font(flxFont(11.5, .regular, .monospaced))
-        .foregroundColor(isConnected ? palette.textSecondary : palette.textTertiary)
-        .lineLimit(1)
-        .fixedSize(horizontal: true, vertical: false)
+        .flxSetFont(flxFont(11.5, .regular, .monospaced))
+        .flxFg(isConnected ? palette.textSecondary : palette.textTertiary)
+        .flxLineLimit(1)
+        .flxFixed(horizontal: true, vertical: false)
         .ltrTechnicalField()
         .layoutPriority(1))
     }
 
     private var globalActionButtons: AnyView {
-        AnyView(HStack(spacing: 8) {
+        FlxHStack(spacing: 8) {
             CraftBorderedButton(
                 title: localeStore.ui(viewModel.isTestingLatency ? "action.testing" : "action.test_all_speed"),
                 systemImage: viewModel.isTestingLatency ? "hourglass" : "speedometer",
@@ -134,7 +135,7 @@ struct ConnectGlobalControlCard: View {
             ) {
                 Task { await viewModel.testLatency() }
             }
-            .help(localeStore.ui("help.speed_test"))
+            .flxHelp(localeStore.ui("help.speed_test"))
 
             CraftBorderedButton(
                 title: localeStore.ui(viewModel.isRefreshingSubscriptions ? "action.refreshing_subs" : "action.refresh_subs"),
@@ -144,8 +145,8 @@ struct ConnectGlobalControlCard: View {
             ) {
                 Task { await viewModel.refreshAllSubscriptions() }
             }
-            .help(localeStore.ui("help.refresh_subs"))
-        })
+            .flxHelp(localeStore.ui("help.refresh_subs"))
+        }
     }
 
     private var modeSegmentedControl: AnyView {

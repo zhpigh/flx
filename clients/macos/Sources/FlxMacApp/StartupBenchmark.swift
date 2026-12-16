@@ -12,60 +12,15 @@ import SwiftUI
 /// steals focus, pops up a window, mutates host state, or leaves residual processes.
 @MainActor
 enum StartupBenchmark {
-    struct Metrics: Encodable {
-        let ok: Bool
-        let startupMs: Double
-        let rssKb: UInt64
-        let rssMb: Double
-        let physFootprintKb: UInt64
-        let physFootprintMb: Double
-        let inspectorDeferred: Bool
-        let menuBarReady: Bool
-        let observableReactive: Bool
-        let localesLoaded: Int
-        let activeLocale: String
-        let theme: String
-        let phasesMs: PhaseBreakdown
-
-        struct PhaseBreakdown: Encodable {
-            let appInitMs: Double
-            let themeMs: Double
-            let localesMs: Double
-            let viewModelMs: Double
-            let statusItemMs: Double
-            let symbolMs: Double
-            let viewsMs: Double
-
-            enum CodingKeys: String, CodingKey {
-                case appInitMs = "app_init_ms"
-                case themeMs = "theme_ms"
-                case localesMs = "locales_ms"
-                case viewModelMs = "view_model_ms"
-                case statusItemMs = "status_item_ms"
-                case symbolMs = "symbol_ms"
-                case viewsMs = "views_ms"
-            }
-        }
-
-        enum CodingKeys: String, CodingKey {
-            case ok
-            case startupMs = "startup_ms"
-            case rssKb = "rss_kb"
-            case rssMb = "rss_mb"
-            case physFootprintKb = "phys_footprint_kb"
-            case physFootprintMb = "phys_footprint_mb"
-            case inspectorDeferred = "inspector_deferred"
-            case menuBarReady = "menu_bar_ready"
-            case observableReactive = "observable_reactive"
-            case localesLoaded = "locales_loaded"
-            case activeLocale = "active_locale"
-            case theme
-            case phasesMs = "phases_ms"
-        }
-    }
-
     private static func deltaMs(_ start: UInt64, _ end: UInt64) -> Double {
         (Double(end &- start) / 1_000_000.0 * 100.0).rounded() / 100.0
+    }
+
+    private static func jsonString(_ raw: String) -> String {
+        let escaped = raw
+            .replacingOccurrences(of: "\\", with: "\\\\")
+            .replacingOccurrences(of: "\"", with: "\\\"")
+        return "\"\(escaped)\""
     }
 
     static func runAndExit(entryNanos: UInt64) -> Never {
@@ -88,8 +43,6 @@ enum StartupBenchmark {
         )
         let tVm = DispatchTime.now().uptimeNanoseconds
 
-        // Initialize the real menu bar status item + lightweight Connect first-screen views
-        // without constructing Advanced disclosure content, SF Symbols catalog, or CoreImage QR.
         let statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         let tStatus = DispatchTime.now().uptimeNanoseconds
         let symbol = FlxYoukunMark.makeMenuBarTemplateImage(active: true)
@@ -112,24 +65,22 @@ enum StartupBenchmark {
         let tViews = DispatchTime.now().uptimeNanoseconds
 
         let startupMs = deltaMs(entryNanos, tViews)
-        let phases = Metrics.PhaseBreakdown(
-            appInitMs: deltaMs(entryNanos, tApp),
-            themeMs: deltaMs(tApp, tTheme),
-            localesMs: deltaMs(tTheme, tLocales),
-            viewModelMs: deltaMs(tLocales, tVm),
-            statusItemMs: deltaMs(tVm, tStatus),
-            symbolMs: deltaMs(tStatus, tSymbol),
-            viewsMs: deltaMs(tSymbol, tViews)
-        )
+        let appInitMs = deltaMs(entryNanos, tApp)
+        let themeMs = deltaMs(tApp, tTheme)
+        let localesMs = deltaMs(tTheme, tLocales)
+        let viewModelMs = deltaMs(tLocales, tVm)
+        let statusItemMs = deltaMs(tVm, tStatus)
+        let symbolMs = deltaMs(tStatus, tSymbol)
+        let viewsMs = deltaMs(tSymbol, tViews)
         let (rssBytes, footprintBytes) = readMachMemoryBytes()
 
         NSStatusBar.system.removeStatusItem(statusItem)
-
-        // Hydrate full 200-locale archive after first-frame timing (matches post-first-frame background prewarm).
         locales.ensureFullArchiveLoaded()
 
         let rssKb = rssBytes / 1024
         let footprintKb = footprintBytes / 1024
+        let rssMb = (Double(rssKb) / 1024.0 * 100.0).rounded() / 100.0
+        let footprintMb = (Double(footprintKb) / 1024.0 * 100.0).rounded() / 100.0
         let deferred = !vm.advancedExpanded && !vm.isPairSheetPresented
 
         // Verify Combine ObservableObject @Published reflection metadata is intact in the release Mach-O.
@@ -146,33 +97,13 @@ enum StartupBenchmark {
         probeVm.activePage = .connect
         cancellable.cancel()
         let observableReactive = publishedChangeCount >= 2
+        let ok = menuBarReady && deferred && observableReactive && rssKb > 0
 
-        let metrics = Metrics(
-            ok: menuBarReady && deferred && observableReactive && rssKb > 0,
-            startupMs: startupMs,
-            rssKb: rssKb,
-            rssMb: (Double(rssKb) / 1024.0 * 100.0).rounded() / 100.0,
-            physFootprintKb: footprintKb,
-            physFootprintMb: (Double(footprintKb) / 1024.0 * 100.0).rounded() / 100.0,
-            inspectorDeferred: deferred,
-            menuBarReady: menuBarReady,
-            observableReactive: observableReactive,
-            localesLoaded: locales.entries.count,
-            activeLocale: locales.activeLocale,
-            theme: theme.resolvedTheme.rawValue,
-            phasesMs: phases
-        )
-
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.sortedKeys]
-        if let data = try? encoder.encode(metrics),
-           let line = String(data: data, encoding: .utf8) {
-            print(line)
-            fflush(stdout)
-            Darwin.exit(metrics.ok ? 0 : 1)
-        }
-        fputs("ERROR: failed to encode startup benchmark JSON\n", stderr)
-        Darwin.exit(1)
+        let phasesJson = "{\"app_init_ms\":\(appInitMs),\"locales_ms\":\(localesMs),\"status_item_ms\":\(statusItemMs),\"symbol_ms\":\(symbolMs),\"theme_ms\":\(themeMs),\"view_model_ms\":\(viewModelMs),\"views_ms\":\(viewsMs)}"
+        let line = "{\"active_locale\":\(jsonString(locales.activeLocale)),\"inspector_deferred\":\(deferred),\"locales_loaded\":\(locales.entries.count),\"menu_bar_ready\":\(menuBarReady),\"observable_reactive\":\(observableReactive),\"ok\":\(ok),\"phases_ms\":\(phasesJson),\"phys_footprint_kb\":\(footprintKb),\"phys_footprint_mb\":\(footprintMb),\"rss_kb\":\(rssKb),\"rss_mb\":\(rssMb),\"startup_ms\":\(startupMs),\"theme\":\(jsonString(theme.resolvedTheme.rawValue))}"
+        print(line)
+        fflush(stdout)
+        Darwin.exit(ok ? 0 : 1)
     }
 
     private static func readMachMemoryBytes() -> (resident: UInt64, physFootprint: UInt64) {

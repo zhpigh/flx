@@ -46,37 +46,38 @@ struct MainControlWindow: View {
 
     private let primaryPages: [AppPage] = [.home, .connect, .rules, .devices, .ai, .logs]
 
-    var body: some View {
+    var body: AnyView {
+        flxErase {
         let layoutDir: LayoutDirection = localeStore.direction == .rtl ? .rightToLeft : .leftToRight
 
-        HStack(spacing: 0) {
+        FlxHStack(spacing: 0) {
             leftSlimRail
-                .frame(width: isRailCollapsed ? 68 : 152)
-                .frame(maxHeight: .infinity)
-                .background(palette.rail)
+                .flxFrame(width: isRailCollapsed ? 68 : 152)
+                .flxFlexFrame(maxHeight: .infinity)
+                .flxFillBg(palette.rail)
 
             Rectangle()
                 .fill(palette.hairline)
-                .frame(width: 0.5)
-                .frame(maxHeight: .infinity)
+                .flxFrame(width: 0.5)
+                .flxFlexFrame(maxHeight: .infinity)
 
             detailContent
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .background(palette.stage)
+                .flxFlexFrame(maxWidth: .infinity, maxHeight: .infinity)
+                .flxFillBg(palette.stage)
                 .overlay(alignment: .top) {
                     if let toast = viewModel.visibleToastForCurrentPage {
                         PageToastBannerView(toast: toast, palette: palette) {
                             viewModel.dismissToast()
                         }
-                        .padding(.top, 12)
-                        .padding(.horizontal, 20)
+                        .flxPad(.top, 12)
+                        .flxPad(.horizontal, 20)
                         .transition(.move(edge: .top).combined(with: .opacity))
                     }
                 }
                 .animation(.easeInOut(duration: 0.18), value: viewModel.visibleToastForCurrentPage?.id)
         }
         .ignoresSafeArea(.container, edges: .top)
-        .frame(minWidth: 780, minHeight: 520)
+        .flxFlexFrame(minWidth: 780, minHeight: 520)
         .sheet(isPresented: $viewModel.isAddSheetPresented) {
             AddNodeSheetView(
                 viewModel: viewModel,
@@ -118,62 +119,60 @@ struct MainControlWindow: View {
         .environment(\.layoutDirection, layoutDir)
         .preferredColorScheme(themeController.preference.preferredColorScheme)
         .tint(palette.accent)
-        .onAppear {
+        .flxOnAppear {
             localeStore.prewarmArchiveInBackground()
             if autoStartPolling {
                 viewModel.startPolling()
             }
         }
     }
+    }
 
     // MARK: - Collapsible Left Rail
     private var leftSlimRail: AnyView {
-        AnyView(VStack(alignment: isRailCollapsed ? .center : .leading, spacing: 0) {
-            HStack(spacing: 6) {
+        FlxVStack(alignment: isRailCollapsed ? .center : .leading, spacing: 0) {
+            FlxHStack(spacing: 6) {
                 if !isRailCollapsed {
                     FlxBrandMark(size: 20, isDark: palette.isDark)
                     flxText(localeStore.ui("app.title"), 13.5, .semibold, palette.textPrimary)
-                        .tracking(-0.25)
+                        .flxTrack(-0.25)
                     Spacer(minLength: 0)
                 }
-                Button {
+                FlxBtn {
                     withAnimation(.easeInOut(duration: 0.16)) { isRailCollapsed.toggle() }
                 } label: {
                     flxIcon("sidebar.left", 13, .regular, hoveredItem == "rail_toggle" ? palette.textPrimary : palette.textSecondary)
-                        .frame(width: 26, height: 26)
+                        .flxFrame(width: 26, height: 26)
                         .craftBg(hoveredItem == "rail_toggle" ? palette.rowHoverFill : .clear, radius: 6)
                 }
-                .buttonStyle(.plain)
-                .onHover { hovering in
+                .flxHover { hovering in
                     hoveredItem = hovering ? "rail_toggle" : (hoveredItem == "rail_toggle" ? nil : hoveredItem)
                 }
             }
-            .padding(.top, 38)
-            .padding(.horizontal, isRailCollapsed ? 0 : 12)
-            .padding(.bottom, 14)
+            .flxPad(.top, 38)
+            .flxPad(.horizontal, isRailCollapsed ? 0 : 12)
+            .flxPad(.bottom, 14)
 
             // Top 6 core pillars: Home / Nodes / Rules / Mesh / AI / Logs
-            VStack(spacing: 4) {
-                ForEach(primaryPages) { page in
-                    railNavButton(
-                        id: page.rawValue,
-                        title: localeStore.ui(titleKey(for: page)),
-                        symbol: iconName(for: page),
-                        isSelected: viewModel.activePage == page,
-                        badgeDot: page == .ai && viewModel.totalActiveAiGovernanceCount > 0
-                            ? palette.statusAmber
-                            : (page == .home && viewModel.isProtectedActive ? palette.statusGreen : nil)
-                    ) {
-                        viewModel.selectPage(page)
-                    }
+            flxVList(spacing: 4, primaryPages.map { page in
+                railNavButton(
+                    id: page.rawValue,
+                    title: localeStore.ui(titleKey(for: page)),
+                    symbol: iconName(for: page),
+                    isSelected: viewModel.activePage == page,
+                    badgeDot: page == .ai && viewModel.totalActiveAiGovernanceCount > 0
+                        ? palette.statusAmber
+                        : (page == .home && viewModel.isProtectedActive ? palette.statusGreen : nil)
+                ) {
+                    viewModel.selectPage(page)
                 }
-            }
-            .padding(.horizontal, isRailCollapsed ? 8 : 10)
+            })
+            .flxPad(.horizontal, isRailCollapsed ? 8 : 10)
 
             Spacer(minLength: 16)
 
             // Bottom fixed: Settings only (3-state Appearance unified inside Settings -> General -> Appearance)
-            VStack(spacing: 4) {
+            FlxVStack(spacing: 4) {
                 railNavButton(
                     id: AppPage.settings.rawValue,
                     title: localeStore.ui("nav.settings"),
@@ -184,9 +183,9 @@ struct MainControlWindow: View {
                     viewModel.selectPage(.settings)
                 }
             }
-            .padding(.horizontal, isRailCollapsed ? 8 : 10)
-            .padding(.bottom, 14)
-        })
+            .flxPad(.horizontal, isRailCollapsed ? 8 : 10)
+            .flxPad(.bottom, 14)
+        }
     }
 
     private func railNavButton(
@@ -198,14 +197,14 @@ struct MainControlWindow: View {
         action: @escaping () -> Void
     ) -> AnyView {
         let isHovered = hoveredItem == id
-        return AnyView(Button(action: action) {
-            HStack(spacing: 9) {
+        return FlxBtn(action: action) {
+            FlxHStack(spacing: 9) {
                 flxIcon(symbol, 13.5, isSelected ? .medium : .regular, isSelected ? palette.textPrimary : palette.textSecondary)
-                    .frame(width: 18, alignment: .center)
+                    .flxFrame(width: 18, alignment: .center)
 
                 if !isRailCollapsed {
                     flxText(title, 13, isSelected ? .semibold : .regular, isSelected ? palette.textPrimary : palette.textSecondary)
-                        .lineLimit(1)
+                        .flxLineLimit(1)
 
                     Spacer(minLength: 4)
 
@@ -214,17 +213,16 @@ struct MainControlWindow: View {
                     }
                 }
             }
-            .frame(maxWidth: .infinity, alignment: isRailCollapsed ? .center : .leading)
-            .padding(.horizontal, isRailCollapsed ? 0 : 10)
-            .frame(height: 32)
+            .flxFlexFrame(maxWidth: .infinity, alignment: isRailCollapsed ? .center : .leading)
+            .flxPad(.horizontal, isRailCollapsed ? 0 : 10)
+            .flxFrame(height: 32)
             .craftBg(isSelected ? palette.rowSelectedFill : (isHovered ? palette.rowHoverFill : .clear), radius: 8)
-            .contentShape(flxRR(8))
+            .flxShapeRR(8)
         }
-        .buttonStyle(.plain)
-        .help(title)
-        .onHover { hovering in
+        .flxHelp(title)
+        .flxHover { hovering in
             hoveredItem = hovering ? id : (hoveredItem == id ? nil : hoveredItem)
-        })
+        }
     }
 
     private var detailContent: AnyView {

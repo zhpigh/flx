@@ -173,12 +173,12 @@ struct CraftElevatedCardModifier: ViewModifier {
 }
 
 @inline(never)
-private func _flxLtrTechnical(_ content: AnyView) -> AnyView {
+internal func _flxLtrTechnical(_ content: AnyView) -> AnyView {
     AnyView(content.environment(\.layoutDirection, .leftToRight))
 }
 
 @inline(never)
-private func _flxElevatedCard(
+internal func _flxElevatedCard(
     _ content: AnyView,
     palette: FlxCraftPalette,
     cornerRadius: CGFloat
@@ -187,7 +187,7 @@ private func _flxElevatedCard(
 }
 
 @inline(never)
-private func _flxBoxSurface(
+internal func _flxBoxSurface(
     _ content: AnyView,
     fill: Color,
     border: Color,
@@ -205,7 +205,7 @@ private func _flxBoxSurface(
 }
 
 @inline(never)
-private func _flxCapsuleSurface(
+internal func _flxCapsuleSurface(
     _ content: AnyView,
     fill: Color,
     border: Color,
@@ -223,13 +223,28 @@ private func _flxCapsuleSurface(
 }
 
 @inline(never)
-private func _flxBg(_ content: AnyView, fill: Color, radius: CGFloat) -> AnyView {
+internal func _flxBg(_ content: AnyView, fill: Color, radius: CGFloat) -> AnyView {
     AnyView(content.background(fill, in: flxRR(radius)))
 }
 
 @inline(never)
-private func _flxCapsuleBg(_ content: AnyView, fill: Color) -> AnyView {
+internal func _flxCapsuleBg(_ content: AnyView, fill: Color) -> AnyView {
     AnyView(content.background(fill, in: Capsule()))
+}
+
+extension AnyView {
+    @inline(__always) func ltrTechnicalField() -> AnyView { _flxLtrTechnical(self) }
+    @inline(__always) func craftElevatedCard(palette: FlxCraftPalette, cornerRadius: CGFloat = 12) -> AnyView {
+        _flxElevatedCard(self, palette: palette, cornerRadius: cornerRadius)
+    }
+    @inline(__always) func craftBoxSurface(fill: Color, border: Color, radius: CGFloat = 8, lineWidth: CGFloat = 0.5) -> AnyView {
+        _flxBoxSurface(self, fill: fill, border: border, radius: radius, lineWidth: lineWidth)
+    }
+    @inline(__always) func craftCapsuleSurface(fill: Color, border: Color, lineWidth: CGFloat = 0.5) -> AnyView {
+        _flxCapsuleSurface(self, fill: fill, border: border, lineWidth: lineWidth)
+    }
+    @inline(__always) func craftBg(_ fill: Color, radius: CGFloat) -> AnyView { _flxBg(self, fill: fill, radius: radius) }
+    @inline(__always) func craftCapsuleBg(_ fill: Color) -> AnyView { _flxCapsuleBg(self, fill: fill) }
 }
 
 extension View {

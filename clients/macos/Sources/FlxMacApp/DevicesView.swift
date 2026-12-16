@@ -39,7 +39,8 @@ struct DevicesView: View {
         (viewModel.liquidStatus?.shareEgress ?? .auto) != .off
     }
 
-    var body: some View {
+    var body: AnyView {
+        flxErase {
         GeometryReader { geo in
             let metrics = ConnectLayoutMetrics.solve(
                 detailWidth: Double(geo.size.width),
@@ -47,11 +48,11 @@ struct DevicesView: View {
                 inspectorRequested: false
             )
 
-            HStack(spacing: 0) {
+            FlxHStack(spacing: 0) {
                 middleDeviceColumn
-                    .frame(width: CGFloat(metrics.effectiveMiddleWidth))
-                    .frame(maxHeight: .infinity)
-                    .clipped()
+                    .flxFrame(width: CGFloat(metrics.effectiveMiddleWidth))
+                    .flxFlexFrame(maxHeight: .infinity)
+                    .flxClip()
 
                 CraftResizableSplitDivider(
                     width: $middleColumnWidth,
@@ -60,8 +61,8 @@ struct DevicesView: View {
                     palette: palette
                 )
 
-                ScrollView(.vertical, showsIndicators: false) {
-                    VStack(alignment: .leading, spacing: 14) {
+                FlxScroll(.vertical, showsIndicators: false) {
+                    FlxVStack(alignment: .leading, spacing: 14) {
                         if let feedback = activeFeedbackMessage {
                             inlineFeedbackStrip(message: feedback)
                         }
@@ -90,11 +91,11 @@ struct DevicesView: View {
                             localeStore: localeStore
                         )
                     }
-                    .padding(20)
+                    .flxPad(20)
                 }
-                .clipped()
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .background(palette.stage)
+                .flxClip()
+                .flxFlexFrame(maxWidth: .infinity, maxHeight: .infinity)
+                .flxFillBg(palette.stage)
             }
         }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
@@ -103,6 +104,7 @@ struct DevicesView: View {
             }
         }
     }
+    }
 
     private var activeFeedbackMessage: String? {
         if let err = viewModel.liquidError, !err.isEmpty { return err }
@@ -110,27 +112,26 @@ struct DevicesView: View {
     }
 
     private func inlineFeedbackStrip(message: String) -> AnyView {
-        AnyView(HStack(spacing: 8) {
+        FlxHStack(spacing: 8) {
             CraftStatusDot(color: palette.statusRed, size: 6)
             flxText(message, 12, .medium, palette.textPrimary)
-                .lineLimit(1)
+                .flxLineLimit(1)
             Spacer(minLength: 6)
-            Button { viewModel.liquidError = nil } label: {
+            FlxBtn { viewModel.liquidError = nil } label: {
                 flxIcon("xmark", 10, .semibold, palette.textTertiary)
-                    .frame(width: 20, height: 20)
+                    .flxFrame(width: 20, height: 20)
             }
-            .buttonStyle(.plain)
         }
-        .padding(.horizontal, 14)
-        .frame(height: 36)
-        .craftElevatedCard(palette: palette, cornerRadius: 10))
+        .flxPad(.horizontal, 14)
+        .flxFrame(height: 36)
+        .craftElevatedCard(palette: palette, cornerRadius: 10)
     }
 
     // MARK: - Middle Paired Devices Column
 
     private var middleDeviceColumn: AnyView {
-        AnyView(VStack(spacing: 0) {
-            HStack(spacing: 6) {
+        AnyView(FlxVStack(spacing: 0) {
+            FlxHStack(spacing: 6) {
                 flxText(localeStore.ui("devices.paired_section"), 12.5, .medium, palette.textSecondary)
 
                 flxText("·", 12.5, .medium, palette.textTertiary)
@@ -139,38 +140,35 @@ struct DevicesView: View {
 
                 Spacer()
 
-                Button { openPairSheet(joinMode: false) } label: {
+                FlxBtn { openPairSheet(joinMode: false) } label: {
                     flxIcon("plus", 13.5, .medium, isAddHovered ? palette.textPrimary : palette.textSecondary)
-                        .frame(width: 26, height: 26)
+                        .flxFrame(width: 26, height: 26)
                         .craftBg(isAddHovered ? palette.rowHoverFill : .clear, radius: 6)
                 }
-                .buttonStyle(.plain)
-                .help(localeStore.ui("devices.pair_btn"))
-                .onHover { isAddHovered = $0 }
+                .flxHelp(localeStore.ui("devices.pair_btn"))
+                .flxHover { isAddHovered = $0 }
             }
-            .padding(.top, 16)
-            .padding(.horizontal, 14)
-            .padding(.bottom, 12)
+            .flxPad(.top, 16)
+            .flxPad(.horizontal, 14)
+            .flxPad(.bottom, 12)
 
-            ScrollView(.vertical, showsIndicators: false) {
+            FlxScroll(.vertical, showsIndicators: false) {
                 if devices.isEmpty {
-                    VStack(spacing: 6) {
+                    FlxVStack(spacing: 6) {
                         flxText(localeStore.ui("devices.empty_title"), 12.5, .medium, palette.textSecondary)
                         flxText(localeStore.ui("devices.empty_hint"), 11, .regular, palette.textTertiary)
-                            .multilineTextAlignment(.center)
+                            .flxTextAlign(.center)
                     }
-                    .frame(maxWidth: .infinity)
-                    .padding(flxEdge(16, 40))
+                    .flxFlexFrame(maxWidth: .infinity)
+                    .flxPad(flxEdge(16, 40))
                 } else {
-                    LazyVStack(spacing: 3) {
-                        ForEach(devices) { device in
-                            deviceListRow(device, isSelected: selectedDevice?.id == device.id)
-                        }
-                    }
-                    .padding(.horizontal, 8)
+                    flxLazyVList(spacing: 3, devices.map { device in
+                        deviceListRow(device, isSelected: selectedDevice?.id == device.id)
+                    })
+                    .flxPad(.horizontal, 8)
                 }
             }
-            .clipped()
+            .flxClip()
         }
         .background(palette.listColumn))
     }
@@ -179,22 +177,22 @@ struct DevicesView: View {
         let latDisplay: NodeLatencyDisplay = device.lastRttMs.map { .measured(UInt64($0)) } ?? .untested
         let isHovered = hoveredPeerId == device.id
         let isMenuHovered = hoveredMenuPeerId == device.id
-        return AnyView(HStack(alignment: .center, spacing: 6) {
-            Button { selectedPeerId = device.id } label: {
-                HStack(alignment: .center, spacing: 10) {
-                    ZStack {
+        return FlxHStack(alignment: .center, spacing: 6) {
+            FlxBtn { selectedPeerId = device.id } label: {
+                FlxHStack(alignment: .center, spacing: 10) {
+                    FlxZStack {
                         flxRR(7)
-                            .fill(palette.cardSurface).frame(width: 28, height: 28)
+                            .fill(palette.cardSurface).flxFrame(width: 28, height: 28)
                             .overlay { flxRR(7).strokeBorder(palette.cardBorder, lineWidth: 0.5) }
                         flxIcon(DevicesDisplayHelper.symbol(for: device.name), 13, .regular, device.isConnected ? palette.textSecondary : palette.textTertiary)
                     }
-                    VStack(alignment: .leading, spacing: 2) {
+                    FlxVStack(alignment: .leading, spacing: 2) {
                         flxText(device.name, 13, isSelected ? .semibold : .medium, device.isConnected ? palette.textPrimary : palette.textSecondary)
-                            .lineLimit(1)
-                        HStack(spacing: 4) {
+                            .flxLineLimit(1)
+                        FlxHStack(spacing: 4) {
                             CraftStatusDot(color: DevicesDisplayHelper.statusColor(device, palette: palette), size: 5.5)
                             flxText(DevicesDisplayHelper.subtitleLabel(device, localeStore: localeStore), 11, .regular, palette.textSecondary)
-                                .lineLimit(1)
+                                .flxLineLimit(1)
                         }
                     }
                     Spacer(minLength: 4)
@@ -203,26 +201,26 @@ struct DevicesView: View {
                             .ltrTechnicalField()
                     }
                 }
-                .contentShape(Rectangle())
+                .flxShapeRect()
             }
-            .buttonStyle(.plain)
 
             if isHovered || isMenuHovered {
                 Menu { deviceMenuItems(for: device) } label: {
                     flxIcon("ellipsis", 11, .medium, isMenuHovered ? palette.textPrimary : palette.textSecondary)
-                        .frame(width: 20, height: 20)
+                        .flxFrame(width: 20, height: 20)
                         .craftBg(isMenuHovered ? palette.rowSelectedFill : .clear, radius: 5)
                 }
-                .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
-                .help(localeStore.ui("devices.actions_help"))
-                .onHover { hovering in hoveredMenuPeerId = hovering ? device.id : (hoveredMenuPeerId == device.id ? nil : hoveredMenuPeerId) }
+                .flxBorderlessMenu().menuIndicator(.hidden).fixedSize()
+                .flxHelp(localeStore.ui("devices.actions_help"))
+                .flxHover { hovering in hoveredMenuPeerId = hovering ? device.id : (hoveredMenuPeerId == device.id ? nil : hoveredMenuPeerId) }
             }
         }
-        .padding(.horizontal, 10).padding(.vertical, 8)
+        .flxPad(.horizontal, 10).flxPad(.vertical, 8)
         .craftBg(isSelected ? palette.rowSelectedFill : (isHovered ? palette.rowHoverFill : .clear), radius: 8)
-        .contentShape(flxRR(8))
-        .onHover { hovering in hoveredPeerId = hovering ? device.id : (hoveredPeerId == device.id ? nil : hoveredPeerId) }
-        .contextMenu { deviceMenuItems(for: device) })
+        .flxShapeRR(8)
+        .flxHover { hovering in hoveredPeerId = hovering ? device.id : (hoveredPeerId == device.id ? nil : hoveredPeerId) }
+        .contextMenu { deviceMenuItems(for: device) }
+        .flxAny()
     }
 
     @ViewBuilder
@@ -235,7 +233,7 @@ struct DevicesView: View {
                 } label: {
                     Label(localeStore.ui("devices.ctx_borrow_egress"), systemImage: "arrow.triangle.branch")
                 }
-                .disabled(viewModel.isUpdatingLiquidPolicy)
+                .flxDisabled(viewModel.isUpdatingLiquidPolicy)
             }
 
             Button {
@@ -245,21 +243,21 @@ struct DevicesView: View {
             } label: {
                 Label(localeStore.ui("devices.ctx_probe_path"), systemImage: "speedometer")
             }
-            .disabled(viewModel.isResolvingLiquidRoute)
+            .flxDisabled(viewModel.isResolvingLiquidRoute)
 
             Button {
                 Task { _ = await viewModel.disconnectTrustedPeer(peerId: device.id) }
             } label: {
                 Label(localeStore.ui("devices.disconnect"), systemImage: "bolt.slash")
             }
-            .disabled(viewModel.isMutatingPeerLifecycle)
+            .flxDisabled(viewModel.isMutatingPeerLifecycle)
         } else {
             Button {
                 Task { _ = await viewModel.reconnectTrustedPeer(peerId: device.id) }
             } label: {
                 Label(localeStore.ui("devices.reconnect"), systemImage: "arrow.triangle.2.circlepath")
             }
-            .disabled(viewModel.isMutatingPeerLifecycle)
+            .flxDisabled(viewModel.isMutatingPeerLifecycle)
         }
 
         Button {
@@ -275,7 +273,7 @@ struct DevicesView: View {
         } label: {
             Label(localeStore.ui("devices.ctx_forget"), systemImage: "trash")
         }
-        .disabled(viewModel.isMutatingPeerLifecycle)
+        .flxDisabled(viewModel.isMutatingPeerLifecycle)
     }
 
     private func confirmForget(_ device: UnifiedMeshDevice) {

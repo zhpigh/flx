@@ -18,13 +18,13 @@ struct AutoSelectNodeRow: View {
 
     @State private var isHovered: Bool = false
 
-    var body: some View {
-        Button(action: onSelect) {
-            HStack(alignment: .center, spacing: 10) {
-                ZStack {
+    var body: AnyView {
+        FlxBtn(action: onSelect) {
+            FlxHStack(alignment: .center, spacing: 10) {
+                FlxZStack {
                     flxRR(7)
                         .fill(isSelected ? palette.accent.opacity(palette.isDark ? 0.16 : 0.10) : palette.cardSurface)
-                        .frame(width: 26, height: 26)
+                        .flxFrame(width: 26, height: 26)
                         .overlay {
                             flxRR(7)
                                 .strokeBorder(
@@ -35,25 +35,24 @@ struct AutoSelectNodeRow: View {
                     flxIcon("bolt.fill", 11.5, .medium, isSelected ? palette.accent : palette.textSecondary)
                 }
 
-                VStack(alignment: .leading, spacing: 2) {
-                    HStack(spacing: 5) {
+                FlxVStack(alignment: .leading, spacing: 2) {
+                    FlxHStack(spacing: 5) {
                         flxText(localeStore.ui("nodes.auto_select_title"), 13, isSelected ? .semibold : .medium, palette.textPrimary)
-                            .lineLimit(1)
+                            .flxLineLimit(1)
 
                         flxText(localeStore.ui("nodes.auto_select_badge"), 9.5, .medium, isSelected ? palette.accent : palette.textSecondary)
-                            .padding(.horizontal, 5)
-                            .frame(height: 15)
+                            .flxPad(.horizontal, 5)
+                            .flxFrame(height: 15)
                             .craftCapsuleBg(palette.badgeFill)
-                            .lineLimit(1)
+                            .flxLineLimit(1)
                     }
 
-                    HStack(spacing: 5) {
+                    FlxHStack(spacing: 5) {
                         if isActiveConnected {
                             CraftStatusDot(color: palette.statusGreen, size: 5.5)
                         }
                         flxText(subtitle, 10.5, .regular, palette.textSecondary)
-                            .lineLimit(1)
-                            .truncationMode(.tail)
+                            .flxLineLimit(1, trunc: .tail)
                     }
                 }
 
@@ -62,27 +61,27 @@ struct AutoSelectNodeRow: View {
                 flxText(latencyText(for: latencyDisplay, localeStore: localeStore), 11.5, .regular, craftLatencyColor(for: latencyDisplay, palette: palette), .monospaced)
                     .ltrTechnicalField()
             }
-            .padding(flxEdge(9, 8))
+            .flxPad(flxEdge(9, 8))
             .craftBoxSurface(
                 fill: isSelected ? palette.rowSelectedFill : (isHovered ? palette.rowHoverFill : .clear),
                 border: isSelected ? palette.accent.opacity(0.28) : .clear,
                 radius: 8,
                 lineWidth: 0.5
             )
-            .contentShape(flxRR(8))
+            .flxShapeRR(8)
         }
-        .buttonStyle(.plain)
-        .onHover { isHovered = $0 }
+        .flxHover { isHovered = $0 }
         .contextMenu {
             Button(action: onSelect) {
                 Label(localeStore.ui("nodes.auto_select_title"), systemImage: "bolt.fill")
             }
-            .disabled(isSelected)
+            .flxDisabled(isSelected)
 
             Button(action: onSpeedTest) {
                 Label(localeStore.ui("nodes.ctx_test_auto"), systemImage: "gauge.with.needle")
             }
         }
+        .flxAny()
     }
 }
 
@@ -109,24 +108,24 @@ struct MasterNodeRow: View {
     @State private var isHovered: Bool = false
     @State private var isMenuHovered: Bool = false
 
-    var body: some View {
-        HStack(alignment: .center, spacing: 6) {
-            Button(action: onSelect) {
-                HStack(alignment: .center, spacing: 10) {
+    var body: AnyView {
+        FlxHStack(alignment: .center, spacing: 6) {
+            FlxBtn(action: onSelect) {
+                FlxHStack(alignment: .center, spacing: 10) {
                     SignalStrengthBars(display: latencyDisplay, palette: palette, compact: true)
-                        .frame(width: 26, height: 26)
+                        .flxFrame(width: 26, height: 26)
                         .craftBoxSurface(fill: palette.cardSurface, border: palette.cardBorder, radius: 7)
 
-                    VStack(alignment: .leading, spacing: 2) {
+                    FlxVStack(alignment: .leading, spacing: 2) {
                         flxText(node.name, 13, isSelected ? .semibold : .medium, palette.textPrimary)
-                            .lineLimit(1)
+                            .flxLineLimit(1)
 
-                        HStack(spacing: 5) {
+                        FlxHStack(spacing: 5) {
                             if isActiveConnected {
                                 CraftStatusDot(color: palette.statusGreen, size: 5.5)
                             }
                             flxText(node.protocolShortBadge, 10.5, .regular, palette.textTertiary, .monospaced)
-                                .lineLimit(1)
+                                .flxLineLimit(1)
                                 .ltrTechnicalField()
 
                             if overridePolicy != .followGlobal {
@@ -156,29 +155,28 @@ struct MasterNodeRow: View {
                     flxText(latencyText(for: latencyDisplay, localeStore: localeStore), 11.5, .regular, craftLatencyColor(for: latencyDisplay, palette: palette), .monospaced)
                         .ltrTechnicalField()
                 }
-                .contentShape(Rectangle())
+                .flxShapeRect()
             }
-            .buttonStyle(.plain)
 
             if isHovered || isMenuHovered {
                 Menu {
                     nodeMenuItems
                 } label: {
                     flxIcon("ellipsis", 11, .medium, isMenuHovered ? palette.textPrimary : palette.textSecondary)
-                        .frame(width: 20, height: 20)
+                        .flxFrame(width: 20, height: 20)
                         .craftBg(isMenuHovered ? palette.rowSelectedFill : .clear, radius: 5)
                 }
-                .menuStyle(.borderlessButton)
-                .menuIndicator(.hidden)
+                .flxBorderlessMenu(hiddenIndicator: true)
                 .fixedSize()
-                .onHover { isMenuHovered = $0 }
+                .flxHover { isMenuHovered = $0 }
             }
         }
-        .padding(flxEdge(9, 7))
+        .flxPad(flxEdge(9, 7))
         .craftBg(isSelected ? palette.rowSelectedFill : (isHovered ? palette.rowHoverFill : .clear), radius: 8)
-        .contentShape(flxRR(8))
-        .onHover { isHovered = $0 }
+        .flxShapeRR(8)
+        .flxHover { isHovered = $0 }
         .contextMenu { nodeMenuItems }
+        .flxAny()
     }
 
     @ViewBuilder
@@ -190,7 +188,7 @@ struct MasterNodeRow: View {
         Button(action: onSetDefault) {
             Label(localeStore.ui("nodes.ctx_set_default"), systemImage: "checkmark.circle")
         }
-        .disabled(isDefaultExit)
+        .flxDisabled(isDefaultExit)
 
         Button(action: onTestLatency) {
             Label(localeStore.ui("nodes.ctx_test"), systemImage: "gauge.with.needle")
@@ -205,9 +203,9 @@ struct MasterNodeRow: View {
 
     private func compactPill(_ text: String, accent: Bool) -> some View {
         flxText(text, 9.5, .medium, accent ? palette.accent : palette.textSecondary)
-            .padding(.horizontal, 5)
-            .frame(height: 15)
+            .flxPad(.horizontal, 5)
+            .flxFrame(height: 15)
             .craftCapsuleBg(palette.badgeFill)
-            .lineLimit(1)
+            .flxLineLimit(1)
     }
 }

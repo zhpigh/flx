@@ -44,24 +44,23 @@ struct PageToastBannerView: View {
         }
     }
 
-    var body: some View {
-        HStack(spacing: 8) {
+    var body: AnyView {
+        FlxHStack(spacing: 8) {
             CraftStatusDot(color: dotColor, size: 6)
 
             flxText(toast.message, 12, .medium, palette.textPrimary)
-                .lineLimit(2)
-                .multilineTextAlignment(.leading)
-                .fixedSize(horizontal: false, vertical: true)
+                .flxLineLimit(2)
+                .flxTextAlign(.leading)
+                .flxFixed(horizontal: false, vertical: true)
 
-            Button(action: onDismiss) {
+            FlxBtn(action: onDismiss) {
                 flxIcon("xmark", 10, .semibold, isCloseHovered ? palette.textPrimary : palette.textTertiary)
-                    .frame(width: 20, height: 20)
+                    .flxFrame(width: 20, height: 20)
                     .craftBg(isCloseHovered ? palette.rowHoverFill : .clear, radius: 5)
             }
-            .buttonStyle(.plain)
-            .onHover { isCloseHovered = $0 }
+            .flxHover { isCloseHovered = $0 }
         }
-        .padding(flxEdge(12, 8))
+        .flxPad(flxEdge(12, 8))
         .craftBoxSurface(fill: palette.cardSurface, border: palette.cardBorder, radius: 10, lineWidth: 0.75)
         .shadow(
             color: Color.black.opacity(palette.isDark ? 0.36 : 0.08),
@@ -69,6 +68,6 @@ struct PageToastBannerView: View {
             x: 0,
             y: 4
         )
-        .frame(maxWidth: 420)
+        .flxFlexFrame(maxWidth: 420)
     }
 }

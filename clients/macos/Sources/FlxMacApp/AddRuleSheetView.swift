@@ -83,36 +83,36 @@ struct AddRuleSheetView: View {
     }
 
     var body: AnyView {
-        AnyView(VStack(alignment: .leading, spacing: 14) {
-            VStack(alignment: .leading, spacing: 4) {
+        AnyView(FlxVStack(alignment: .leading, spacing: 14) {
+            FlxVStack(alignment: .leading, spacing: 4) {
                 flxText(localeStore.ui(isEditing ? "rules.sheet_edit_title" : "rules.sheet_title"), 15, .semibold, palette.textPrimary)
-                    .tracking(-0.2)
+                    .flxTrack(-0.2)
                 flxText(localeStore.ui("rules.sheet_subtitle"), 12, .regular, palette.textSecondary)
             }
 
-            VStack(alignment: .leading, spacing: 8) {
+            FlxVStack(alignment: .leading, spacing: 8) {
                 flxText(localeStore.ui("rules.step1_label"), 11.5, .semibold, palette.textSecondary)
 
                 kindSelectorStrip
                 step1KindPanel
             }
 
-            VStack(alignment: .leading, spacing: 8) {
+            FlxVStack(alignment: .leading, spacing: 8) {
                 flxText(localeStore.ui("rules.step2_label"), 11.5, .semibold, palette.textSecondary)
 
                 outboundPickerButton
             }
 
             if let err = viewModel.lastRuleMutationError, !err.isEmpty {
-                HStack(spacing: 6) {
+                FlxHStack(spacing: 6) {
                     flxIcon("xmark.circle.fill", 11.5, .regular, palette.statusRed)
                     flxText(err, 11.5, .regular, palette.statusRed)
-                        .lineLimit(2)
-                        .fixedSize(horizontal: false, vertical: true)
+                        .flxLineLimit(2)
+                        .flxFixed(horizontal: false, vertical: true)
                 }
             }
 
-            HStack(spacing: 8) {
+            FlxHStack(spacing: 8) {
                 Spacer()
 
                 CraftBorderedButton(
@@ -140,12 +140,12 @@ struct AddRuleSheetView: View {
                 }
                 .keyboardShortcut(.defaultAction)
             }
-            .padding(.top, 2)
+            .flxPad(.top, 2)
         }
-        .padding(20)
-        .frame(width: 508)
-        .background(palette.stage)
-        .onAppear(perform: configureInitialState))
+        .flxPad(20)
+        .flxFrame(width: 508)
+        .flxFillBg(palette.stage)
+        .flxOnAppear(configureInitialState))
     }
 
     private var step1KindPanel: AnyView {
@@ -185,19 +185,15 @@ struct AddRuleSheetView: View {
     }
 
     private var kindSelectorStrip: AnyView {
-        AnyView(HStack(spacing: 3) {
-            ForEach(AddRuleStep1Kind.allCases) { kind in
-                kindSelectorButton(kind)
-            }
-        }
-        .padding(3)
-        .craftBoxSurface(fill: palette.inputFill, border: palette.hairline, radius: 8))
+        flxHList(spacing: 3, AddRuleStep1Kind.allCases.map { AnyView(kindSelectorButton($0)) })
+            .flxPad(3)
+            .craftBoxSurface(fill: palette.inputFill, border: palette.hairline, radius: 8)
     }
 
     private func kindSelectorButton(_ kind: AddRuleStep1Kind) -> some View {
         let isSelected = selectedKind == kind
         let shadowColor: Color = (isSelected && !palette.isDark) ? Color.black.opacity(0.06) : .clear
-        return Button {
+        return FlxBtn {
             selectedKind = kind
             viewModel.lastRuleMutationError = nil
             if (kind == .app || kind == .processTarget) && installedApps.isEmpty {
@@ -205,33 +201,32 @@ struct AddRuleSheetView: View {
             }
         } label: {
             flxText(localeStore.ui("rules.kind_\(kind.rawValue)"), 11, isSelected ? .semibold : .medium, isSelected ? palette.textPrimary : palette.textSecondary)
-                .lineLimit(1)
+                .flxLineLimit(1)
                 .minimumScaleFactor(0.85)
-                .frame(maxWidth: .infinity)
-                .frame(height: 26)
-                .padding(.horizontal, 6)
+                .flxFlexFrame(maxWidth: .infinity)
+                .flxFrame(height: 26)
+                .flxPad(.horizontal, 6)
                 .craftBg(isSelected ? palette.cardSurface : .clear, radius: 6)
                 .shadow(color: shadowColor, radius: 1.5, x: 0, y: 0.5)
         }
-        .buttonStyle(.plain)
     }
 
     private var outboundPickerButton: some View {
-        HStack(spacing: 8) {
+        FlxHStack(spacing: 8) {
             Text(RuleVisuals.outboundMenuTitle(
                 for: selectedOutbound,
                 viewModel: viewModel,
                 localeStore: localeStore
             ))
-            .font(flxFont(12.5, .medium))
-            .foregroundColor(palette.textPrimary)
-            .lineLimit(1)
+            .flxSetFont(flxFont(12.5, .medium))
+            .flxFg(palette.textPrimary)
+            .flxLineLimit(1)
             Spacer(minLength: 4)
             flxIcon("chevron.up.chevron.down", 10, .medium, palette.textSecondary)
         }
-        .padding(.horizontal, 12)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .frame(height: 34)
+        .flxPad(.horizontal, 12)
+        .flxFlexFrame(maxWidth: .infinity, alignment: .leading)
+        .flxFrame(height: 34)
         .craftBoxSurface(fill: palette.cardSurface, border: palette.cardBorder, radius: 8, lineWidth: 0.5)
         .overlay {
             Menu {
@@ -247,11 +242,10 @@ struct AddRuleSheetView: View {
             } label: {
                 Color.clear
             }
-            .menuStyle(.borderlessButton)
-            .menuIndicator(.hidden)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .flxBorderlessMenu(hiddenIndicator: true)
+            .flxFlexFrame(maxWidth: .infinity, maxHeight: .infinity)
         }
-        .contentShape(flxRR(8))
+        .flxShapeRR(8)
     }
 
     private func configureInitialState() {

@@ -6,7 +6,7 @@ import Foundation
 /// matching `contracts/rpc-contract-vectors.json` and `crates/flx-daemon/src/handlers_{wave8,pair}.rs`.
 public extension FlxRpcTransport {
     func liquidStatus(locale: String? = nil) async -> ResponseEnvelope {
-        await call(method: "liquid.status", params: .object([:]), locale: locale)
+        await _flxCallEmpty(self, "liquid.status", locale: locale)
     }
 
     func liquidRoute(
@@ -14,14 +14,7 @@ public extension FlxRpcTransport {
         qosClass: String = "ControlTunnel",
         locale: String? = nil
     ) async -> ResponseEnvelope {
-        await call(
-            method: "liquid.route",
-            params: .object([
-                "target": .string(target),
-                "qos_class": .string(qosClass)
-            ]),
-            locale: locale
-        )
+        await call(method: "liquid.route", params: .object(["target": .string(target), "qos_class": .string(qosClass)]), locale: locale)
     }
 
     func liquidPolicy(
@@ -37,29 +30,13 @@ public extension FlxRpcTransport {
         reason: String = "macos liquid policy update",
         locale: String? = nil
     ) async -> ResponseEnvelope {
-        var payload: [String: JSONValue] = [
-            "actor_kind": .string(actorKind),
-            "actor_id": .string(actorId),
-            "client_plane": .string(clientPlane),
-            "trust": .string(trust),
-            "reason": .string(reason)
-        ]
-        if let shareEgress {
-            payload["share_egress"] = .string(shareEgress.rawValue)
-        }
-        if let pinTarget {
-            payload["pin_target"] = .string(pinTarget)
-        }
-        if let pinPeerId {
-            payload["pin_peer_id"] = .string(pinPeerId)
-        }
-        if let clearPinTarget {
-            payload["clear_pin_target"] = .string(clearPinTarget)
-        }
-        if let ttlSecs {
-            payload["ttl_secs"] = .int(Int64(ttlSecs))
-        }
-        return await call(method: "liquid.policy", params: .object(payload), locale: locale)
+        var extra: [String: JSONValue] = ["client_plane": .string(clientPlane)]
+        if let shareEgress { extra["share_egress"] = .string(shareEgress.rawValue) }
+        if let pinTarget { extra["pin_target"] = .string(pinTarget) }
+        if let pinPeerId { extra["pin_peer_id"] = .string(pinPeerId) }
+        if let clearPinTarget { extra["clear_pin_target"] = .string(clearPinTarget) }
+        if let ttlSecs { extra["ttl_secs"] = .int(Int64(ttlSecs)) }
+        return await _flxCallActor(self, "liquid.policy", extra, actorKind: actorKind, actorId: actorId, trust: trust, reason: reason, locale: locale)
     }
 
     func pairCreate(
@@ -71,35 +48,15 @@ public extension FlxRpcTransport {
         reason: String = "macos one-click pair",
         locale: String? = nil
     ) async -> ResponseEnvelope {
-        var payload: [String: JSONValue] = [
-            "actor_kind": .string(actorKind),
-            "actor_id": .string(actorId),
-            "trust": .string(trust),
-            "reason": .string(reason)
-        ]
+        var extra: [String: JSONValue] = [:]
         if let relayUrl, !relayUrl.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            payload["relay_url"] = .string(relayUrl)
+            extra["relay_url"] = .string(relayUrl)
         }
-        if let ttlSecs, ttlSecs > 0 {
-            payload["ttl_secs"] = .int(Int64(ttlSecs))
-        }
-        return await call(
-            method: "pair.create",
-            params: .object(payload),
-            locale: locale
-        )
+        if let ttlSecs, ttlSecs > 0 { extra["ttl_secs"] = .int(Int64(ttlSecs)) }
+        return await _flxCallActor(self, "pair.create", extra, actorKind: actorKind, actorId: actorId, trust: trust, reason: reason, locale: locale)
     }
 
-    func pairInspect(
-        uri: String,
-        locale: String? = nil
-    ) async -> ResponseEnvelope {
-        await call(
-            method: "pair.inspect",
-            params: .object([
-                "uri": .string(uri)
-            ]),
-            locale: locale
-        )
+    func pairInspect(uri: String, locale: String? = nil) async -> ResponseEnvelope {
+        await call(method: "pair.inspect", params: .object(["uri": .string(uri)]), locale: locale)
     }
 }

@@ -41,7 +41,8 @@ struct RuleOutboundMenuItems: View {
     var showRttHint: Bool = false
     let onSelect: (String) -> Void
 
-    var body: some View {
+    var body: AnyView {
+        flxErase {
         let autoTargets = viewModel.availableAutoPolicyTargets.filter {
             $0.lowercased().hasPrefix("auto:")
         }
@@ -69,6 +70,7 @@ struct RuleOutboundMenuItems: View {
                 }
             }
         }
+    }
     }
 
     private func menuButton(label: String, target: String) -> some View {
@@ -99,7 +101,8 @@ struct RuleRowView: View {
     @State private var isHovered: Bool = false
     @State private var isMenuHovered: Bool = false
 
-    var body: some View {
+    var body: AnyView {
+        flxErase {
         let title = RuleTargetFormatter.humanRuleTitle(
             for: rule,
             servicePacks: viewModel.servicePacks,
@@ -110,21 +113,20 @@ struct RuleRowView: View {
             localeStore: localeStore
         )
 
-        HStack(spacing: 10) {
+        FlxHStack(spacing: 10) {
             flxIcon("line.3.horizontal", 10, .medium, palette.textTertiary)
-                .frame(width: 12)
-                .opacity(isHovered ? 0.85 : 0.22)
+                .flxFrame(width: 12)
+                .flxOpacity(isHovered ? 0.85 : 0.22)
 
             leadingIcon
-                .frame(width: 22, height: 22)
+                .flxFrame(width: 22, height: 22)
 
-            VStack(alignment: .leading, spacing: 2) {
+            FlxVStack(alignment: .leading, spacing: 2) {
                 flxText(title, 12.5, .medium, rule.enabled ? palette.textPrimary : palette.textTertiary)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
+                    .flxLineLimit(1, trunc: .middle)
 
                 flxText(subtitleText, 11, .regular, palette.textSecondary)
-                    .lineLimit(1)
+                    .flxLineLimit(1)
             }
 
             Spacer(minLength: 8)
@@ -133,16 +135,15 @@ struct RuleRowView: View {
                 ruleActionMenuItems
             } label: {
                 flxIcon("ellipsis", 11.5, .medium, isMenuHovered ? palette.textPrimary : palette.textSecondary)
-                    .frame(width: 24, height: 24)
+                    .flxFrame(width: 24, height: 24)
                     .craftBg(isMenuHovered ? palette.rowSelectedFill : .clear, radius: 6)
-                    .contentShape(flxRR(6))
+                    .flxShapeRR(6)
             }
-            .menuStyle(.borderlessButton)
-            .menuIndicator(.hidden)
+            .flxBorderlessMenu(hiddenIndicator: true)
             .fixedSize()
-            .help(localeStore.ui("rules.row_actions_help"))
-            .opacity(isHovered || isMenuHovered ? 1 : 0)
-            .onHover { isMenuHovered = $0 }
+            .flxHelp(localeStore.ui("rules.row_actions_help"))
+            .flxOpacity(isHovered || isMenuHovered ? 1 : 0)
+            .flxHover { isMenuHovered = $0 }
 
             Menu {
                 RuleOutboundMenuItems(
@@ -155,12 +156,12 @@ struct RuleRowView: View {
                 }
             } label: {
                 flxText(targetLabel, 11.5, .medium, capsuleTextColor)
-                    .lineLimit(1)
+                    .flxLineLimit(1)
             }
-            .menuStyle(.borderlessButton)
+            .flxBorderlessMenu()
             .fixedSize()
-            .padding(.horizontal, 9)
-            .frame(height: 24)
+            .flxPad(.horizontal, 9)
+            .flxFrame(height: 24)
             .craftBoxSurface(fill: palette.badgeFill, border: palette.badgeBorder, radius: 12)
 
             CraftToggleSwitch(
@@ -173,16 +174,17 @@ struct RuleRowView: View {
                 Task { await viewModel.toggleRule(id: rule.id, enabled: next) }
             }
         }
-        .padding(flxEdge(6, 8))
+        .flxPad(flxEdge(6, 8))
         .craftBoxSurface(
             fill: rowFill,
             border: isDropTargeted ? palette.accent.opacity(0.75) : .clear,
             radius: 7,
             lineWidth: isDropTargeted ? 1.0 : 0
         )
-        .contentShape(flxRR(7))
-        .onHover { isHovered = $0 }
+        .flxShapeRR(7)
+        .flxHover { isHovered = $0 }
         .contextMenu { ruleActionMenuItems }
+    }
     }
 
     @ViewBuilder
@@ -192,21 +194,21 @@ struct RuleRowView: View {
         } label: {
             Label(localeStore.ui("rules.ctx_edit"), systemImage: "pencil")
         }
-        .disabled(viewModel.isMutatingRule)
+        .flxDisabled(viewModel.isMutatingRule)
 
         Button {
             Task { await viewModel.moveRule(id: rule.id, by: -1) }
         } label: {
             Label(localeStore.ui("rules.ctx_move_up"), systemImage: "arrow.up")
         }
-        .disabled(isFirst || viewModel.isMutatingRule)
+        .flxDisabled(isFirst || viewModel.isMutatingRule)
 
         Button {
             Task { await viewModel.moveRule(id: rule.id, by: 1) }
         } label: {
             Label(localeStore.ui("rules.ctx_move_down"), systemImage: "arrow.down")
         }
-        .disabled(isLast || viewModel.isMutatingRule)
+        .flxDisabled(isLast || viewModel.isMutatingRule)
 
         Divider()
 
@@ -215,7 +217,7 @@ struct RuleRowView: View {
         } label: {
             Label(localeStore.ui("rules.ctx_delete"), systemImage: "trash")
         }
-        .disabled(viewModel.isMutatingRule)
+        .flxDisabled(viewModel.isMutatingRule)
     }
 
     private var rowFill: Color {
@@ -233,7 +235,7 @@ struct RuleRowView: View {
                     .resizable()
                     .interpolation(.high)
                     .aspectRatio(contentMode: .fit)
-                    .frame(width: 18, height: 18))
+                    .flxFrame(width: 18, height: 18))
             }
             return AnyView(symbolBadge("app"))
         case "service_pack":
@@ -247,7 +249,7 @@ struct RuleRowView: View {
                     .resizable()
                     .interpolation(.high)
                     .aspectRatio(contentMode: .fit)
-                    .frame(width: 18, height: 18))
+                    .flxFrame(width: 18, height: 18))
             }
             return AnyView(symbolBadge("app.badge"))
         case "ip_cidr":
@@ -258,10 +260,10 @@ struct RuleRowView: View {
     }
 
     private func symbolBadge(_ systemName: String) -> some View {
-        ZStack {
+        FlxZStack {
             flxRR(6)
                 .fill(palette.badgeFill)
-                .frame(width: 22, height: 22)
+                .flxFrame(width: 22, height: 22)
             flxIcon(systemName, 11, .medium, palette.textSecondary)
         }
     }

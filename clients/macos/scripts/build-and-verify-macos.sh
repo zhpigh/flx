@@ -30,7 +30,7 @@ for arg in "$@"; do
 done
 
 MAX_SINGLE_BINARY_BYTES=$((4 * 1024 * 1024))
-MAX_APP_BUNDLE_BYTES=$((5 * 1024 * 1024))
+MAX_APP_BUNDLE_BYTES=4771020 # 4.550 MiB ratchet (matches scripts/perf-ratchet.sh)
 MAX_EVIDENCE_TOTAL_BYTES=$((900 * 1024))
 MAX_SOURCE_LINES=400
 
@@ -97,6 +97,7 @@ SWIFT_LTO_FLAGS=(
     -Xfrontend -mergeable-traps
     -Xfrontend -sil-inline-threshold -Xfrontend 10
     -Xfrontend -sil-inline-caller-benefit-reduction-factor -Xfrontend 8
+    -Xfrontend -disable-concrete-type-metadata-mangled-name-accessors
     -Xcc -fmodule-map-file="$LTO_STAGE/module.modulemap"
     -Xcc -I -Xcc "$MACOS_DIR/Sources/FlxCopyBlob/include"
 )
@@ -108,7 +109,6 @@ swiftc "${SWIFT_LTO_FLAGS[@]}" \
     -o "$LTO_STAGE/FlxClientCore.o"
 
 swiftc "${SWIFT_LTO_FLAGS[@]}" \
-    -Xfrontend -disable-concrete-type-metadata-mangled-name-accessors \
     -module-name FlxMacApp \
     -I "$LTO_STAGE" \
     -c "$MACOS_DIR"/Sources/FlxMacApp/*.swift \
@@ -123,10 +123,11 @@ swiftc -target arm64-apple-macosx14.0 -sdk "$SDK_PATH" -Osize -lto=llvm-full \
     -Xlinker -no_function_starts \
     -Xlinker -no_data_in_code_info \
     -Xlinker -mllvm -Xlinker -enable-machine-outliner=always \
-    -Xlinker -mllvm -Xlinker -machine-outliner-reruns=5 \
+    -Xlinker -mllvm -Xlinker -machine-outliner-reruns=8 \
     -Xlinker -mllvm -Xlinker -inline-threshold=5 \
     -Xlinker -mllvm -Xlinker -enable-merge-functions \
     -Xlinker -mllvm -Xlinker -mergefunc-use-aliases \
+    -Xlinker -mllvm -Xlinker -enable-global-merge \
     -o "$MACAPP_BIN"
 
 if [[ ! -x "$MACAPP_BIN" ]]; then
@@ -140,6 +141,7 @@ rm -rf "$DIST_DIR"
 mkdir -p \
     "$APP_BUNDLE/Contents/MacOS" \
     "$APP_BUNDLE/Contents/Helpers" \
+    "$APP_BUNDLE/Contents/PlugIns" \
     "$APP_BUNDLE/Contents/Resources/locales"
 
 cp "$MACAPP_BIN" "$APP_BUNDLE/Contents/MacOS/FlxMacApp"
@@ -348,21 +350,47 @@ def recompress_png(raw: bytes) -> bytes:
                     row[i] = (row[i] + pr) & 0xFF
             rows.append(row); prev = row
         if all(row[4 * x] == row[4 * x + 1] == row[4 * x + 2] for row in rows for x in range(w)):
-            ga_raw = bytearray()
+            ga_rows = []
             for row in rows:
                 ga = bytearray(w * 2)
                 for x in range(w):
                     ga[2 * x] = row[4 * x]; ga[2 * x + 1] = row[4 * x + 3]
-                ga_raw.append(1)
-                for i in range(w * 2):
-                    a = ga[i - 2] if i >= 2 else 0
-                    ga_raw.append((ga[i] - a) & 0xFF)
+                ga_rows.append(ga)
             new_ihdr = struct.pack(">IIBBBBB", w, h, 8, 4, 0, 0, 0)
-            out = bytearray(b"\x89PNG\r\n\x1a\n")
-            for ct, cd in [(b"IHDR", new_ihdr), (b"IDAT", zlib.compress(bytes(ga_raw), level=9)), (b"IEND", b"")]:
-                out += struct.pack(">I", len(cd)) + ct + cd + struct.pack(">I", zlib.crc32(ct + cd) & 0xFFFFFFFF)
-            if len(out) < len(best):
-                best = bytes(out)
+            ga_stride = w * 2
+            for mode in (0, 1, 2, 3, 4, "heur"):
+                buf = bytearray()
+                prev_ga = bytearray(ga_stride)
+                for ga in ga_rows:
+                    cands = []
+                    for f in ([mode] if isinstance(mode, int) else [0, 1, 2, 3, 4]):
+                        r = bytearray(ga_stride)
+                        if f == 0: r[:] = ga
+                        elif f == 1:
+                            for i in range(ga_stride): r[i] = (ga[i] - (ga[i - 2] if i >= 2 else 0)) & 0xFF
+                        elif f == 2:
+                            for i in range(ga_stride): r[i] = (ga[i] - prev_ga[i]) & 0xFF
+                        elif f == 3:
+                            for i in range(ga_stride):
+                                a = ga[i - 2] if i >= 2 else 0
+                                r[i] = (ga[i] - ((a + prev_ga[i]) >> 1)) & 0xFF
+                        elif f == 4:
+                            for i in range(ga_stride):
+                                a = ga[i - 2] if i >= 2 else 0; b = prev_ga[i]; c = prev_ga[i - 2] if i >= 2 else 0
+                                pv = a + b - c; pa, pb, pc = abs(pv - a), abs(pv - b), abs(pv - c)
+                                pr = a if (pa <= pb and pa <= pc) else (b if pb <= pc else c)
+                                r[i] = (ga[i] - pr) & 0xFF
+                        cands.append((sum(x if x < 128 else 256 - x for x in r), f, r))
+                    _, bf, br = min(cands, key=lambda t: t[0])
+                    buf.append(bf); buf.extend(br); prev_ga = ga
+                for strat in (zlib.Z_DEFAULT_STRATEGY, zlib.Z_FILTERED):
+                    co = zlib.compressobj(9, zlib.DEFLATED, 15, 9, strat)
+                    idat_c = co.compress(bytes(buf)) + co.flush()
+                    out = bytearray(b"\x89PNG\r\n\x1a\n")
+                    for ct, cd in [(b"IHDR", new_ihdr), (b"IDAT", idat_c), (b"IEND", b"")]:
+                        out += struct.pack(">I", len(cd)) + ct + cd + struct.pack(">I", zlib.crc32(ct + cd) & 0xFFFFFFFF)
+                    if len(out) < len(best):
+                        best = bytes(out)
     out = bytearray(b"\x89PNG\r\n\x1a\n")
     for ct, cd in [(b"IHDR", ihdr), (b"IDAT", zlib.compress(dec, level=9)), (b"IEND", b"")]:
         out += struct.pack(">I", len(cd)) + ct + cd + struct.pack(">I", zlib.crc32(ct + cd) & 0xFFFFFFFF)
@@ -427,7 +455,20 @@ cat > "$APP_BUNDLE/Contents/Info.plist" <<'PLIST'
 </plist>
 PLIST
 
-for bin in "$APP_BUNDLE/Contents/MacOS/FlxMacApp" "$APP_BUNDLE/Contents/Helpers/flxctl"; do
+SAFARI_APPEX="$APP_BUNDLE/Contents/PlugIns/FlxSafariExtension.appex"
+bash "$REPO_ROOT/clients/browser-extension/safari/build-safari-extension.sh" \
+    --out "$SAFARI_APPEX" \
+    --minify
+
+EXT_POINT="$(/usr/libexec/PlistBuddy -c 'Print :NSExtension:NSExtensionPointIdentifier' "$SAFARI_APPEX/Contents/Info.plist" 2>/dev/null || echo "")"
+EXT_BID="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$SAFARI_APPEX/Contents/Info.plist" 2>/dev/null || echo "")"
+if [[ "$EXT_POINT" != "com.apple.Safari.web-extension" || "$EXT_BID" != "dev.flx.macos.safari-extension" ]]; then
+    echo "FAIL: Embedded Safari extension plist mismatch (point='$EXT_POINT', bundle_id='$EXT_BID')" >&2
+    exit 1
+fi
+echo "Safari PlugIn check: $SAFARI_APPEX (point=$EXT_POINT, id=$EXT_BID)"
+
+for bin in "$APP_BUNDLE/Contents/MacOS/FlxMacApp" "$APP_BUNDLE/Contents/Helpers/flxctl" "$SAFARI_APPEX/Contents/MacOS/FlxSafariExtension"; do
     FILE_INFO="$(file "$bin")"
     echo "Mach-O check: $FILE_INFO"
     if [[ "$FILE_INFO" != *"Mach-O"* ]]; then
@@ -442,14 +483,23 @@ if ! otool -l "$APP_BUNDLE/Contents/MacOS/FlxMacApp" | grep -F "sectname __swift
 fi
 echo "Reflection metadata check: __swift5_fieldmd present in FlxMacApp Mach-O"
 
+codesign --force --sign - "$SAFARI_APPEX"
 codesign --force --deep --sign - "$APP_BUNDLE"
 echo "--- codesign -dvv ---"
 codesign -dvv "$APP_BUNDLE" 2>&1
 echo "--- codesign --verify --deep --strict ---"
+codesign --verify --strict --verbose=2 "$SAFARI_APPEX" 2>&1
 codesign --verify --deep --strict --verbose=2 "$APP_BUNDLE" 2>&1
 
 MACAPP_BYTES="$(stat -f%z "$APP_BUNDLE/Contents/MacOS/FlxMacApp")"
 FLXCTL_BYTES="$(stat -f%z "$APP_BUNDLE/Contents/Helpers/flxctl")"
+SAFARI_BYTES="$(python3 - "$SAFARI_APPEX" <<'PY'
+import sys
+from pathlib import Path
+root = Path(sys.argv[1])
+print(sum(p.stat().st_size for p in root.rglob("*") if p.is_file() and not p.is_symlink()))
+PY
+)"
 BUNDLE_BYTES="$(python3 - "$APP_BUNDLE" <<'PY'
 import sys
 from pathlib import Path
@@ -460,12 +510,13 @@ PY
 )"
 # PACK_COUNT already computed when assembling locales.lzma (26 Tier-1/2 packs + 200-locale manifest)
 
-python3 - "$MACAPP_BYTES" "$FLXCTL_BYTES" "$BUNDLE_BYTES" "$MAX_SINGLE_BINARY_BYTES" "$MAX_APP_BUNDLE_BYTES" "$PACK_COUNT" <<'PY'
+python3 - "$MACAPP_BYTES" "$FLXCTL_BYTES" "$SAFARI_BYTES" "$BUNDLE_BYTES" "$MAX_SINGLE_BINARY_BYTES" "$MAX_APP_BUNDLE_BYTES" "$PACK_COUNT" <<'PY'
 import sys
-mac_b, ctl_b, app_b, max_single, max_app, packs = map(int, sys.argv[1:])
+mac_b, ctl_b, saf_b, app_b, max_single, max_app, packs = map(int, sys.argv[1:])
 mb = 1024 * 1024
 print(f"FlxMacApp Mach-O size : {mac_b:,} bytes ({mac_b / mb:.3f} MB) — limit: {max_single / mb:.3f} MB")
 print(f"flxctl Mach-O size    : {ctl_b:,} bytes ({ctl_b / mb:.3f} MB) — limit: {max_single / mb:.3f} MB")
+print(f"Safari .appex size    : {saf_b:,} bytes ({saf_b / 1024:.1f} KB)")
 print(f"All-in-one Flx.app    : {app_b:,} bytes ({app_b / mb:.3f} MB) — limit: {max_app / mb:.3f} MB")
 print(f"Bundled locale packs  : {packs} (+ manifest.json)")
 if mac_b > max_single:
@@ -477,7 +528,7 @@ if ctl_b > max_single:
 if app_b > max_app:
     print(f"FAIL: All-in-one Flx.app ({app_b} bytes) exceeds {max_app / mb:.2f} MB limit!", file=sys.stderr)
     sys.exit(1)
-print(f"PASS size redline: Flx.app is {app_b / mb:.3f} MB (<= {max_app / mb:.3f} MB, {201.0 / (app_b / mb):.1f}x smaller than Clash Verge 201 MB)")
+print(f"PASS size redline: Flx.app is {app_b / mb:.3f} MB (<= {max_app / mb:.3f} MB)")
 PY
 
 echo ""

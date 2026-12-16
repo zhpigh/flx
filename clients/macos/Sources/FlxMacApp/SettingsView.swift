@@ -54,21 +54,21 @@ struct SettingsView: View {
     }
 
     var body: AnyView {
-        AnyView(ScrollView(.vertical, showsIndicators: false) {
-            VStack(alignment: .leading, spacing: 20) {
-                HStack(alignment: .center) {
+        FlxScroll(.vertical, showsIndicators: false) {
+            FlxVStack(alignment: .leading, spacing: 20) {
+                FlxHStack(alignment: .center) {
                     flxText(localeStore.ui("settings.title"), 22, .semibold, palette.textPrimary)
-                        .tracking(-0.35)
+                        .flxTrack(-0.35)
 
                     Spacer()
 
                     if showSavedIndicator {
-                        HStack(spacing: 5) {
+                        FlxHStack(spacing: 5) {
                             flxIcon("checkmark", 10.5, .semibold, palette.statusGreen)
                             flxText(localeStore.ui("pair.done"), 11.5, .medium, palette.textSecondary)
                         }
-                        .padding(.horizontal, 10)
-                        .frame(height: 24)
+                        .flxPad(.horizontal, 10)
+                        .flxFrame(height: 24)
                         .craftCapsuleSurface(fill: palette.cardSurface, border: palette.cardBorder, lineWidth: 0.5)
                     }
                 }
@@ -76,23 +76,23 @@ struct SettingsView: View {
                 generalCard
                 advancedCard
             }
-            .frame(maxWidth: 660, alignment: .leading)
-            .padding(flxEdge(32, 28))
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .flxFlexFrame(maxWidth: 660, alignment: .leading)
+            .flxPad(flxEdge(32, 28))
+            .flxFlexFrame(maxWidth: .infinity, alignment: .leading)
         }
-        .background(palette.stage)
-        .onAppear {
+        .flxFillBg(palette.stage)
+        .flxOnAppear {
             localeStore.ensureFullArchiveLoaded()
             viewModel.syncLaunchAtLoginStatus()
-        })
+        }
     }
 
     private var generalCard: AnyView {
-        AnyView(VStack(alignment: .leading, spacing: 8) {
+        FlxVStack(alignment: .leading, spacing: 8) {
             flxText(localeStore.ui("settings.general"), 11.5, .medium, palette.textSecondary)
-                .padding(.leading, 4)
+                .flxPad(.leading, 4)
 
-            VStack(spacing: 0) {
+            FlxVStack(spacing: 0) {
                 themeRow
                 hairlineDivider
                 languageRow
@@ -102,19 +102,19 @@ struct SettingsView: View {
                 autoRefreshRow
             }
             .craftElevatedCard(palette: palette, cornerRadius: 12)
-        })
+        }
     }
 
     private var hairlineDivider: AnyView {
-        AnyView(flxDivider(palette.hairline)
-            .padding(.horizontal, 16))
+        flxDivider(palette.hairline)
+            .flxPad(.horizontal, 16)
     }
 
     private var themeRow: AnyView {
-        AnyView(HStack(alignment: .center, spacing: 12) {
-            HStack(spacing: 8) {
+        FlxHStack(alignment: .center, spacing: 12) {
+            FlxHStack(spacing: 8) {
                 flxIcon("circle.lefthalf.filled", 13.5, .regular, palette.textSecondary)
-                    .frame(width: 18)
+                    .flxFrame(width: 18)
                 flxText(localeStore.ui("prefs.theme"), 13, .medium, palette.textPrimary)
             }
             Spacer(minLength: 12)
@@ -130,26 +130,25 @@ struct SettingsView: View {
                 }
             }
         }
-        .padding(.horizontal, 16)
-        .frame(height: 52))
+        .flxPad(.horizontal, 16)
+        .flxFrame(height: 52)
     }
 
     private var languageRow: AnyView {
-        AnyView(HStack(alignment: .center, spacing: 12) {
-            HStack(spacing: 8) {
+        FlxHStack(alignment: .center, spacing: 12) {
+            FlxHStack(spacing: 8) {
                 flxIcon("globe", 13.5, .regular, palette.textSecondary)
-                    .frame(width: 18)
+                    .flxFrame(width: 18)
                 flxText(localeStore.ui("prefs.language"), 13, .medium, palette.textPrimary)
             }
             Spacer(minLength: 12)
-            HStack(spacing: 8) {
+            FlxHStack(spacing: 8) {
                 flxText(selectedLanguageLabel, 12.5, .medium, palette.textPrimary)
-                    .lineLimit(1)
-                    .truncationMode(.tail)
+                    .flxLineLimit(1, trunc: .tail)
                 flxIcon("chevron.up.chevron.down", 10, .medium, palette.textSecondary)
             }
-            .padding(.horizontal, 10)
-            .frame(height: 28)
+            .flxPad(.horizontal, 10)
+            .flxFrame(height: 28)
             .craftBoxSurface(
                 fill: isLanguageMenuHovered ? palette.rowHoverFill : palette.inputFill,
                 border: palette.cardBorder,
@@ -168,25 +167,25 @@ struct SettingsView: View {
                 }
                 .menuStyle(.borderlessButton)
                 .menuIndicator(.hidden)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .flxFlexFrame(maxWidth: .infinity, maxHeight: .infinity)
             }
-            .contentShape(flxRR(7))
-            .onHover { isLanguageMenuHovered = $0 }
+            .flxShapeRR(7)
+            .flxHover { isLanguageMenuHovered = $0 }
         }
-        .padding(.horizontal, 16)
-        .frame(height: 48))
+        .flxPad(.horizontal, 16)
+        .flxFrame(height: 48)
     }
 
     private var launchAtLoginRow: AnyView {
-        AnyView(VStack(alignment: .leading, spacing: 4) {
-            HStack(alignment: .center, spacing: 12) {
-                HStack(spacing: 8) {
+        AnyView(FlxVStack(alignment: .leading, spacing: 4) {
+            FlxHStack(alignment: .center, spacing: 12) {
+                FlxHStack(spacing: 8) {
                     flxIcon("power.circle", 13.5, .regular, palette.textSecondary)
-                        .frame(width: 18)
-                    VStack(alignment: .leading, spacing: 2) {
+                        .flxFrame(width: 18)
+                    FlxVStack(alignment: .leading, spacing: 2) {
                         flxText(localeStore.ui("settings.launch_at_login"), 13, .medium, palette.textPrimary)
                         flxText(localeStore.ui("settings.launch_at_login_hint"), 11, .regular, palette.textTertiary)
-                            .lineLimit(1)
+                            .flxLineLimit(1)
                     }
                 }
                 Spacer(minLength: 12)
@@ -201,22 +200,22 @@ struct SettingsView: View {
             }
             if let statusMsg = viewModel.launchAtLoginStatusMessage, !statusMsg.isEmpty {
                 flxText(statusMsg, 11, .regular, palette.statusAmber)
-                    .padding(.leading, 26)
-                    .fixedSize(horizontal: false, vertical: true)
+                    .flxPad(.leading, 26)
+                    .flxFixed(horizontal: false, vertical: true)
             }
         }
-        .padding(flxEdge(16, 11)))
+        .flxPad(flxEdge(16, 11)))
     }
 
     private var autoRefreshRow: AnyView {
-        AnyView(HStack(alignment: .center, spacing: 12) {
-            HStack(spacing: 8) {
+        AnyView(FlxHStack(alignment: .center, spacing: 12) {
+            FlxHStack(spacing: 8) {
                 flxIcon("arrow.triangle.2.circlepath", 13.5, .regular, palette.textSecondary)
-                    .frame(width: 18)
-                VStack(alignment: .leading, spacing: 2) {
+                    .flxFrame(width: 18)
+                FlxVStack(alignment: .leading, spacing: 2) {
                     flxText(localeStore.ui("settings.auto_refresh_subs"), 13, .medium, palette.textPrimary)
                     flxText(localeStore.ui("settings.auto_refresh_subs_hint"), 11, .regular, palette.textTertiary)
-                        .lineLimit(1)
+                        .flxLineLimit(1)
                 }
             }
             Spacer(minLength: 12)
@@ -229,7 +228,7 @@ struct SettingsView: View {
                 flashSavedBadge()
             }
         }
-        .padding(flxEdge(16, 11)))
+        .flxPad(flxEdge(16, 11)))
     }
 
     private var advancedCard: AnyView {
@@ -239,38 +238,38 @@ struct SettingsView: View {
                 set: { viewModel.setAdvancedExpanded($0) }
             )
         ) {
-            VStack(spacing: 0) {
-                Rectangle().fill(palette.hairline).frame(height: 0.5).padding(.top, 10)
-                HStack {
+            FlxVStack(spacing: 0) {
+                Rectangle().fill(palette.hairline).flxFrame(height: 0.5).flxPad(.top, 10)
+                FlxHStack {
                     flxText(localeStore.ui("settings.sysproxy_state"), 12.5, .medium, palette.textPrimary)
                     Spacer()
-                    HStack(spacing: 6) {
+                    FlxHStack(spacing: 6) {
                         CraftStatusDot(color: viewModel.isSysProxyEnabled ? palette.statusGreen : palette.textTertiary, size: 6)
                         flxText(localeStore.ui(viewModel.isSysProxyEnabled ? "settings.sysproxy_on" : "settings.sysproxy_off"), 12, .regular, palette.textSecondary)
                     }
                 }
-                .frame(height: 42)
-                Rectangle().fill(palette.hairline).frame(height: 0.5)
-                HStack {
+                .flxFrame(height: 42)
+                Rectangle().fill(palette.hairline).flxFrame(height: 0.5)
+                FlxHStack {
                     flxText(localeStore.ui("settings.local_proxy"), 12.5, .medium, palette.textPrimary)
                     Spacer()
                     flxText(viewModel.status?.mixedListen ?? "—", 12, .regular, palette.textSecondary, .monospaced)
                         .ltrTechnicalField()
                 }
-                .frame(height: 42)
-                Rectangle().fill(palette.hairline).frame(height: 0.5)
-                HStack {
+                .flxFrame(height: 42)
+                Rectangle().fill(palette.hairline).flxFrame(height: 0.5)
+                FlxHStack {
                     flxText(localeStore.ui("settings.dns_health"), 12.5, .medium, palette.textPrimary)
                     Spacer()
-                    HStack(spacing: 6) {
+                    FlxHStack(spacing: 6) {
                         CraftStatusDot(color: dnsHealthDotColor, size: 6)
                         flxText(dnsHealthLabel, 12, .regular, palette.textSecondary)
                     }
                 }
-                .frame(height: 42)
+                .flxFrame(height: 42)
                 if let healthy = viewModel.status?.healthyCount, let quarantined = viewModel.status?.quarantinedCount, (healthy + quarantined) > 0 {
-                    Rectangle().fill(palette.hairline).frame(height: 0.5)
-                    HStack {
+                    Rectangle().fill(palette.hairline).flxFrame(height: 0.5)
+                    FlxHStack {
                         flxText(localeStore.ui("settings.node_health"), 12.5, .medium, palette.textPrimary)
                         Spacer()
                         flxText(
@@ -281,19 +280,19 @@ struct SettingsView: View {
                             12, .regular, palette.textSecondary
                         )
                     }
-                    .frame(height: 42)
+                    .flxFrame(height: 42)
                 }
             }
-            .padding(.top, 2)
+            .flxPad(.top, 2)
         } label: {
-            HStack(spacing: 8) {
+            FlxHStack(spacing: 8) {
                 flxText(localeStore.ui("settings.advanced"), 13, .medium, palette.textPrimary)
                 Spacer()
                 flxText(localeStore.ui("settings.advanced_hint"), 11.5, .regular, palette.textTertiary)
             }
-            .contentShape(Rectangle())
+            .flxShapeRect()
         }
-        .padding(flxEdge(16, 12))
+        .flxPad(flxEdge(16, 12))
         .craftElevatedCard(palette: palette, cornerRadius: 12))
     }
 

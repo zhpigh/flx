@@ -52,7 +52,7 @@ public enum EscalationTier: String, Decodable, Equatable, Sendable {
 }
 
 /// Audit record of each real probe attempt along the escalation ladder.
-public struct ProbeAttemptRecord: Decodable, Equatable, Sendable, Identifiable {
+public struct ProbeAttemptRecord: Decodable, FlxTestEquatable, Identifiable {
     public let candidate: String
     public let tier: EscalationTier
     public let protocolLabel: String
@@ -98,7 +98,7 @@ public struct ProbeAttemptRecord: Decodable, Equatable, Sendable, Identifiable {
 }
 
 /// Complete machine-readable healing report returned in `heal.run` facts (`facts.report`).
-public struct HealReport: Decodable, Equatable, Sendable {
+public struct HealReport: Decodable, FlxTestEquatable {
     public let target: String
     public let state: HealState
     public let detectedCauses: [String]
@@ -179,7 +179,7 @@ public enum MeshLinkTruth: String, Decodable, Equatable, Sendable {
 }
 
 /// Public summary of a sovereign Ed25519 peer identity.
-public struct PublicPeerIdentity: Decodable, Equatable, Sendable {
+public struct PublicPeerIdentity: Decodable, FlxTestEquatable {
     public let nodeId: String
     public let pubkeyHex: String
     public let pubkeyFingerprint: String
@@ -209,7 +209,7 @@ public struct PublicPeerIdentity: Decodable, Equatable, Sendable {
 }
 
 /// Live record of a discovered or configured Mesh peer (`mesh.peers`).
-public struct MeshPeerRecord: Decodable, Equatable, Sendable, Identifiable {
+public struct MeshPeerRecord: Decodable, FlxTestEquatable, Identifiable {
     public let identity: PublicPeerIdentity
     public let endpoints: [String]
     public let linkTruth: MeshLinkTruth
@@ -241,7 +241,7 @@ public struct MeshPeerRecord: Decodable, Equatable, Sendable, Identifiable {
 }
 
 /// Allowed port rule inside `PortExposureAcl`.
-public struct PortExposureRule: Decodable, Equatable, Sendable, Identifiable {
+public struct PortExposureRule: Decodable, FlxTestEquatable, Identifiable {
     public let port: UInt16
     public let allowedPeers: [String]
     public let requirePeerSignature: Bool
@@ -276,7 +276,7 @@ public struct PortExposureRule: Decodable, Equatable, Sendable, Identifiable {
 }
 
 /// Advertised LAN subnet routed through a Mesh gateway peer (`Subnet Router`).
-public struct SubnetRoute: Decodable, Equatable, Sendable, Identifiable {
+public struct SubnetRoute: Decodable, FlxTestEquatable, Identifiable {
     public let cidr: String
     public let gatewayPeerId: String
     public let metric: UInt16
@@ -299,7 +299,7 @@ public struct SubnetRoute: Decodable, Equatable, Sendable, Identifiable {
 }
 
 /// Encrypted Exit Node configuration (`flx_mesh::ExitNodeConfig`).
-public struct ExitNodeConfig: Decodable, Equatable, Sendable {
+public struct ExitNodeConfig: Decodable, FlxTestEquatable {
     public let peerId: String
     public let allowLanAccess: Bool
     public let state: MeshLinkTruth
@@ -318,7 +318,7 @@ public struct ExitNodeConfig: Decodable, Equatable, Sendable {
 }
 
 /// Read-only status snapshot emitted by `mesh.status` (`facts.mesh`).
-public struct MeshStatusSnapshot: Decodable, Equatable, Sendable {
+public struct MeshStatusSnapshot: Decodable, FlxTestEquatable {
     public let networkName: String
     public let magicDnsSuffix: String
     public let localNodeId: String

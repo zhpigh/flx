@@ -12,13 +12,7 @@ public extension FlxRpcTransport {
         actorId: String = "macos",
         locale: String? = nil
     ) async -> ResponseEnvelope {
-        var payload: [String: JSONValue] = [
-            "actor_kind": .string(actorKind),
-            "actor_id": .string(actorId),
-            "trust": .string("trusted_user")
-        ]
-        for (k, v) in extra { payload[k] = v }
-        return await call(method: method, params: .object(payload), locale: locale)
+        await _flxCallActor(self, method, extra, actorKind: actorKind, actorId: actorId, trust: "trusted_user", locale: locale)
     }
 
     func pairRegenerate(

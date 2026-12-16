@@ -154,7 +154,7 @@ public enum QosClass: String, Decodable, CaseIterable, Identifiable, Equatable, 
 }
 
 /// Snapshot returned in `facts.liquid` by `liquid.status` and `liquid.policy`.
-public struct LiquidStatusSnapshot: Decodable, Equatable, Sendable {
+public struct LiquidStatusSnapshot: Decodable, FlxTestEquatable {
     public let localNodeId: String
     public let shareEgress: ShareEgressPolicy
     public let pairedNodesCount: Int
@@ -201,7 +201,7 @@ public struct LiquidStatusSnapshot: Decodable, Equatable, Sendable {
 }
 
 /// Evaluated candidate path included for explainability in `LiquidRouteDecision`.
-public struct LiquidAlternative: Decodable, Equatable, Sendable {
+public struct LiquidAlternative: Decodable, FlxTestEquatable {
     public let kind: LiquidRouteKind
     public let hops: [String]
     public let score: UInt64
@@ -238,7 +238,7 @@ public struct LiquidAlternative: Decodable, Equatable, Sendable {
 }
 
 /// Explainable per-destination decision returned in `facts.decision` by `liquid.route`.
-public struct LiquidRouteDecision: Decodable, Equatable, Sendable {
+public struct LiquidRouteDecision: Decodable, FlxTestEquatable {
     public let target: String
     public let qosClass: QosClass
     public let selectedKind: LiquidRouteKind
@@ -286,7 +286,7 @@ public struct LiquidRouteDecision: Decodable, Equatable, Sendable {
 
 /// Permanent or timed pairing credential returned by `pair.create` / `pair.regenerate`.
 /// L-014 Security Invariant: plaintext URI stays in memory ONLY; `debugDescription` redacts it.
-public struct PairCreateResult: Decodable, Equatable, Sendable, CustomDebugStringConvertible {
+public struct PairCreateResult: Decodable, FlxTestEquatable, CustomDebugStringConvertible {
     public let stateVersion: UInt64; public let uri: String
     public let pairLink, qrPayload, shortCode: String?
     public let relayUrl, pubkeyHex, pubkeyFingerprint, tokenFingerprintSha256, routingTag: String
@@ -335,7 +335,7 @@ public struct PairCreateResult: Decodable, Equatable, Sendable, CustomDebugStrin
 }
 
 /// Domain-separated pairing metadata returned by `pair.inspect` (permanent URI + `FLX-XXXX-XXXX` short code).
-public struct PairInspectResult: Decodable, Equatable, Sendable {
+public struct PairInspectResult: Decodable, FlxTestEquatable {
     public let stateVersion: UInt64; public let valid: Bool
     public let codeKind: String?; public let shortCode: String?; public let neverExpires: Bool?
     public let relayUrl: String; public let pubkeyHex: String; public let pubkeyFingerprint: String

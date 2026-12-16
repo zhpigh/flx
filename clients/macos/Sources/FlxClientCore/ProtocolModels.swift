@@ -4,12 +4,14 @@ import Foundation
 
 #if FLX_LEAN_RELEASE
 public typealias FlxDecodeOnlyModel = Decodable
+public typealias FlxTestEquatable = Sendable
 #else
 public typealias FlxDecodeOnlyModel = Codable
+public typealias FlxTestEquatable = Equatable & Sendable
 #endif
 
 /// Recursive JSON value matching `serde_json::Value` in `flx-daemon`.
-public enum JSONValue: Codable, Equatable, Sendable {
+public enum JSONValue: Codable, FlxTestEquatable {
     case null
     case bool(Bool)
     case int(Int64)
@@ -201,7 +203,7 @@ public enum EffectiveAppearance: String, FlxDecodeOnlyModel, Equatable, Sendable
 }
 
 /// JSON-RPC 2.0 request envelope sent over local 0600 UDS.
-public struct RpcRequest: Codable, Equatable, Sendable {
+public struct RpcRequest: Codable, FlxTestEquatable {
     public let jsonrpc: String
     public let id: JSONValue
     public let method: String
@@ -228,7 +230,7 @@ public struct RpcRequest: Codable, Equatable, Sendable {
 /// Dual-layer response envelope returned by `flx-daemon`.
 /// Machine-stable layer: `ok`, `code`, `stepId`, `retryable`, `facts`, `activeLocale`, `direction`, `messageKey`, `params`.
 /// Human presentation layer: `message`, `nextAction`, `diagnostic`.
-public struct ResponseEnvelope: FlxDecodeOnlyModel, Equatable, Sendable {
+public struct ResponseEnvelope: FlxDecodeOnlyModel, FlxTestEquatable {
     public let ok: Bool
     public let code: ResponseCode
     public let stepId: String?
@@ -288,14 +290,14 @@ public struct ResponseEnvelope: FlxDecodeOnlyModel, Equatable, Sendable {
 }
 
 /// JSON-RPC 2.0 response wrapper matching `flx_daemon::protocol::RpcResponse`.
-public struct RpcResponse: FlxDecodeOnlyModel, Equatable, Sendable {
+public struct RpcResponse: FlxDecodeOnlyModel, FlxTestEquatable {
     public let jsonrpc: String
     public let id: JSONValue
     public let result: ResponseEnvelope
 }
 
 /// Localized triplet returned inside diagnostic steps & advice.
-public struct LocalizedTriplet: FlxDecodeOnlyModel, Equatable, Sendable {
+public struct LocalizedTriplet: FlxDecodeOnlyModel, FlxTestEquatable {
     public let key: String
     public let params: [String: String]
     public let localized: String

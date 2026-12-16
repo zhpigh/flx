@@ -17,11 +17,11 @@ struct SubscriptionManagerSheetView: View {
         FlxCraftPalette.resolve(themeController.resolvedTheme)
     }
 
-    var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            HStack {
+    var body: AnyView {
+        FlxVStack(alignment: .leading, spacing: 14) {
+            FlxHStack {
                 flxText(localeStore.ui("subs.manager_title"), 15, .semibold, palette.textPrimary)
-                    .tracking(-0.2)
+                    .flxTrack(-0.2)
 
                 Spacer()
 
@@ -38,8 +38,8 @@ struct SubscriptionManagerSheetView: View {
                 }
             }
 
-            ScrollView(.vertical, showsIndicators: false) {
-                VStack(alignment: .leading, spacing: 14) {
+            FlxScroll(.vertical, showsIndicators: false) {
+                FlxVStack(alignment: .leading, spacing: 14) {
                     subscriptionsSection
                     maintenanceSection
                     SubscriptionShareSectionView(
@@ -49,9 +49,9 @@ struct SubscriptionManagerSheetView: View {
                     )
                 }
             }
-            .frame(maxHeight: 420)
+            .flxFlexFrame(maxHeight: 420)
 
-            HStack {
+            FlxHStack {
                 Spacer()
                 CraftPrimaryButton(
                     title: localeStore.ui("subs.close"),
@@ -65,10 +65,10 @@ struct SubscriptionManagerSheetView: View {
                 .keyboardShortcut(.cancelAction)
             }
         }
-        .padding(20)
-        .frame(width: 484)
-        .background(palette.stage)
-        .onAppear {
+        .flxPad(20)
+        .flxFrame(width: 484)
+        .flxFillBg(palette.stage)
+        .flxOnAppear {
             Task {
                 await viewModel.refreshSubscriptionsList()
                 await viewModel.fetchPeerSubscriptionSummaries()
@@ -77,45 +77,40 @@ struct SubscriptionManagerSheetView: View {
     }
 
     private var subscriptionsSection: AnyView {
-        AnyView(VStack(alignment: .leading, spacing: 8) {
+        FlxVStack(alignment: .leading, spacing: 8) {
             flxText(localeStore.ui("subs.list_section"), 11.5, .semibold, palette.textSecondary)
 
             if viewModel.subscriptions.isEmpty {
                 flxText(localeStore.ui("subs.empty"), 12, .regular, palette.textSecondary)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(14)
+                    .flxFlexFrame(maxWidth: .infinity, alignment: .leading)
+                    .flxPad(14)
                     .craftElevatedCard(palette: palette, cornerRadius: 10)
             } else {
-                VStack(spacing: 0) {
-                    ForEach(Array(viewModel.subscriptions.enumerated()), id: \.element.id) { idx, sub in
-                        if idx > 0 {
-                            flxDivider(palette.hairline)
-                        }
-                        subscriptionRow(sub)
-                    }
-                }
+                flxVList(spacing: 0, viewModel.subscriptions.enumerated().flatMap { idx, sub -> [AnyView] in
+                    idx > 0 ? [flxDivider(palette.hairline), subscriptionRow(sub)] : [subscriptionRow(sub)]
+                })
                 .craftElevatedCard(palette: palette, cornerRadius: 10)
             }
-        })
+        }
     }
 
     private func subscriptionRow(_ sub: SubscriptionMetaView) -> AnyView {
-        AnyView(VStack(alignment: .leading, spacing: 7) {
-            HStack(alignment: .center, spacing: 8) {
-                VStack(alignment: .leading, spacing: 2) {
-                    HStack(spacing: 6) {
+        AnyView(FlxVStack(alignment: .leading, spacing: 7) {
+            FlxHStack(alignment: .center, spacing: 8) {
+                FlxVStack(alignment: .leading, spacing: 2) {
+                    FlxHStack(spacing: 6) {
                         flxText(sub.group, 13, .semibold, palette.textPrimary)
-                            .lineLimit(1)
+                            .flxLineLimit(1)
 
                         flxText(localeStore.ui("subs.node_count", params: ["count": "\(sub.nodeCount)"]), 10.5, .regular, palette.textSecondary, .monospaced)
-                            .padding(.horizontal, 6)
-                            .frame(height: 18)
+                            .flxPad(.horizontal, 6)
+                            .flxFrame(height: 18)
                             .craftCapsuleBg(palette.badgeFill)
                             .ltrTechnicalField()
                     }
 
                     flxText(sub.urlHost, 11, .regular, palette.textTertiary, .monospaced)
-                        .lineLimit(1)
+                        .flxLineLimit(1)
                         .ltrTechnicalField()
                 }
 
@@ -154,10 +149,10 @@ struct SubscriptionManagerSheetView: View {
             }
 
             if sub.formattedQuota != nil || sub.formattedExpiryDate != nil {
-                VStack(alignment: .leading, spacing: 5) {
+                FlxVStack(alignment: .leading, spacing: 5) {
                     if let ratio = sub.usageRatio {
                         GeometryReader { geo in
-                            ZStack(alignment: .leading) {
+                            FlxZStack(alignment: .leading) {
                                 Capsule()
                                     .fill(palette.chipInactiveFill)
                                 Capsule()
@@ -165,10 +160,10 @@ struct SubscriptionManagerSheetView: View {
                                     .frame(width: max(4, geo.size.width * CGFloat(ratio)))
                             }
                         }
-                        .frame(height: 4)
+                        .flxFrame(height: 4)
                     }
 
-                    HStack(spacing: 8) {
+                    FlxHStack(spacing: 8) {
                         if let quota = sub.formattedQuota {
                             flxText(quota, 11, .regular, palette.textSecondary, .monospaced)
                                 .ltrTechnicalField()
@@ -182,19 +177,19 @@ struct SubscriptionManagerSheetView: View {
                 }
             }
         }
-        .padding(flxEdge(14, 11)))
+        .flxPad(flxEdge(14, 11)))
     }
 
     private var maintenanceSection: AnyView {
         let manualCount = viewModel.manualUserNodes.count
         let timeoutCount = viewModel.timedOutUserNodes.count
 
-        return AnyView(VStack(alignment: .leading, spacing: 8) {
+        return FlxVStack(alignment: .leading, spacing: 8) {
             flxText(localeStore.ui("subs.maintenance_section"), 11.5, .semibold, palette.textSecondary)
 
-            VStack(spacing: 0) {
-                HStack(spacing: 10) {
-                    VStack(alignment: .leading, spacing: 2) {
+            FlxVStack(spacing: 0) {
+                FlxHStack(spacing: 10) {
+                    FlxVStack(alignment: .leading, spacing: 2) {
                         flxText(localeStore.ui("subs.clear_manual"), 12.5, .medium, palette.textPrimary)
                         flxText(localeStore.ui("subs.node_count", params: ["count": "\(manualCount)"]), 11, .regular, palette.textTertiary, .monospaced)
                             .ltrTechnicalField()
@@ -220,12 +215,12 @@ struct SubscriptionManagerSheetView: View {
                         }
                     }
                 }
-                .padding(flxEdge(14, 10))
+                .flxPad(flxEdge(14, 10))
 
                 flxDivider(palette.hairline)
 
-                HStack(spacing: 10) {
-                    VStack(alignment: .leading, spacing: 2) {
+                FlxHStack(spacing: 10) {
+                    FlxVStack(alignment: .leading, spacing: 2) {
                         flxText(localeStore.ui("subs.clean_timeout"), 12.5, .medium, palette.textPrimary)
                         flxText(localeStore.ui("subs.node_count", params: ["count": "\(timeoutCount)"]), 11, .regular, palette.textTertiary, .monospaced)
                             .ltrTechnicalField()
@@ -243,9 +238,9 @@ struct SubscriptionManagerSheetView: View {
                         Task { _ = await viewModel.cleanTimedOutNodes() }
                     }
                 }
-                .padding(flxEdge(14, 10))
+                .flxPad(flxEdge(14, 10))
             }
             .craftElevatedCard(palette: palette, cornerRadius: 10)
-        })
+        }
     }
 }
