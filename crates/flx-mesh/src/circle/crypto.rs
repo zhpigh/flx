@@ -6,6 +6,7 @@ use std::net::Ipv4Addr;
 
 use zeroize::{Zeroize, ZeroizeOnDrop};
 
+use crate::circle::CircleError;
 use crate::ipam::is_valid_cgnat_host_ip;
 use crate::magic_dns::{MAGIC_DNS_TLD, normalize_device_slug};
 
@@ -29,6 +30,28 @@ const RESERVED_CIRCLE_SLUGS: &[&str] = &[
     "system",
     "root",
 ];
+
+/// Zeroizing 32-byte local sovereign seed for circle key derivation (never logged or serialized).
+#[derive(Clone, Zeroize, ZeroizeOnDrop)]
+pub struct CircleLocalSeed {
+    bytes: [u8; 32],
+}
+
+impl std::fmt::Debug for CircleLocalSeed {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("CircleLocalSeed([REDACTED])")
+    }
+}
+
+impl CircleLocalSeed {
+    pub const fn from_bytes(bytes: [u8; 32]) -> Self {
+        Self { bytes }
+    }
+
+    pub const fn as_bytes(&self) -> &[u8; 32] {
+        &self.bytes
+    }
+}
 
 /// Zeroizing 32-byte per-circle cryptographic root secret (never serialized to RPC/views).
 #[derive(Clone, Zeroize, ZeroizeOnDrop)]
@@ -100,22 +123,24 @@ impl CircleRootKey {
     }
 }
 
-/// Generate 32 OS-entropy bytes for circle key derivation.
-pub fn generate_entropy_32() -> [u8; 32] {
+/// Generate 32 OS-entropy bytes for circle key derivation (fail-closed on CSPRNG failure).
+pub fn generate_entropy_32() -> Result<[u8; 32], CircleError> {
+    generate_entropy_32_with(|buf| getrandom::fill(buf).map_err(|e| e.to_string()))
+}
+
+/// Fail-closed 32-byte entropy generator accepting a CSPRNG provider (testable without mocks).
+pub fn generate_entropy_32_with<F>(fill: F) -> Result<[u8; 32], CircleError>
+where
+    F: FnOnce(&mut [u8; 32]) -> Result<(), String>,
+{
     let mut buf = [0u8; 32];
-    if getrandom::fill(&mut buf).is_err() {
-        // Fallback mixes monotonic timestamp & pointer address only if OS CSPRNG fails.
-        let mut hasher = blake3::Hasher::new();
-        hasher.update(b"flx-circle-entropy-fallback-v1:");
-        let now_ns = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map(|d| d.as_nanos())
-            .unwrap_or(0);
-        hasher.update(&now_ns.to_le_bytes());
-        hasher.update(&(buf.as_ptr() as usize).to_le_bytes());
-        buf = *hasher.finalize().as_bytes();
+    fill(&mut buf).map_err(CircleError::EntropyFailure)?;
+    if buf.iter().all(|&b| b == 0) {
+        return Err(CircleError::EntropyFailure(
+            "OS CSPRNG returned all-zero entropy".to_string(),
+        ));
     }
-    buf
+    Ok(buf)
 }
 
 /// Strictly validate a circle identifier slug (`a-z`, `0-9`, `-`, 1..=32 chars, non-reserved).

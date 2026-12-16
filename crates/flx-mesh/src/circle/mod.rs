@@ -11,6 +11,7 @@
 pub mod crypto;
 mod isolation;
 pub mod manager;
+mod revocation;
 
 use std::net::Ipv4Addr;
 
@@ -18,9 +19,10 @@ use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
 pub use crypto::{
-    CircleRootKey, MAX_CIRCLE_SLUG_LEN, MAX_CIRCLE_SUBNET_SLOT, MIN_CIRCLE_SUBNET_SLOT,
-    PERSONAL_CIRCLE_SLOT, allocate_circle_subnet_slot, build_circle_peer_fqdn, circle_dns_suffix,
-    circle_gateway_ip, circle_subnet_cidr, derive_circle_peer_ip, validate_circle_slug,
+    CircleLocalSeed, CircleRootKey, MAX_CIRCLE_SLUG_LEN, MAX_CIRCLE_SUBNET_SLOT,
+    MIN_CIRCLE_SUBNET_SLOT, PERSONAL_CIRCLE_SLOT, allocate_circle_subnet_slot,
+    build_circle_peer_fqdn, circle_dns_suffix, circle_gateway_ip, circle_subnet_cidr,
+    derive_circle_peer_ip, generate_entropy_32, generate_entropy_32_with, validate_circle_slug,
 };
 pub use manager::CircleManager;
 
@@ -48,6 +50,12 @@ pub enum CircleError {
     CircleAlreadyExists(String),
     #[error("circle '{0}' not found")]
     CircleNotFound(String),
+    #[error("circle '{0}' is disabled")]
+    CircleDisabled(String),
+    #[error("peer '{peer_id}' not found in circle '{circle_id}'")]
+    PeerNotFound { circle_id: String, peer_id: String },
+    #[error("OS CSPRNG entropy failure: {0}")]
+    EntropyFailure(String),
     #[error("circle capacity limit ({MAX_CIRCLES}) reached")]
     CircleLimitReached,
     #[error("no available 100.64.<slot>.0/24 subnet slots remaining")]

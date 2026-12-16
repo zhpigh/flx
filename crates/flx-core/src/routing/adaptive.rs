@@ -1,8 +1,5 @@
 //! Bounded, thread-safe self-evolving node scorer & circuit breaker (`AdaptiveNodeScorer`).
-//!
-//! Combines deterministic EWMA RTT, EWMA latency jitter (`ema_jitter_ms`), decayed recent failure
-//! rate, exponential consecutive failure penalties, cooldown decay recovery, anti-oscillation
-//! hysteresis, and automatic exemption/demotion of `is_info_placeholder_node` banners.
+//! EWMA RTT/jitter, failure penalties, cooldown recovery, hysteresis & placeholder exemption.
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex as StdMutex};
@@ -45,8 +42,12 @@ impl AdaptiveScorerInner {
         if !self.entries.contains_key(name) {
             let cap = self.config.max_nodes.max(1);
             while self.entries.len() >= cap {
-                let lru = self.entries.iter().min_by_key(|(_, e)| e.last_touched_tick);
-                let Some(lru) = lru.map(|(k, _)| k.clone()) else {
+                let Some(lru) = self
+                    .entries
+                    .iter()
+                    .min_by_key(|(_, e)| e.last_touched_tick)
+                    .map(|(k, _)| k.clone())
+                else {
                     break;
                 };
                 self.entries.remove(&lru);
@@ -113,26 +114,23 @@ impl AdaptiveNodeScorer {
         }
     }
 
-    /// Configure automatic bad-node quarantine thresholds & backoff cooldowns.
     pub fn with_quarantine_config(self, cfg: AutoQuarantineConfig) -> Self {
-        if let Ok(mut guard) = self.inner.lock() {
-            guard.quarantine = cfg.sanitized();
+        if let Ok(mut g) = self.inner.lock() {
+            g.quarantine = cfg.sanitized();
         }
         self
     }
 
-    /// Tune anti-oscillation hysteresis margin (e.g. `0.15` requires >= 15% score lead to switch).
     pub fn with_hysteresis_margin(self, margin: f64) -> Self {
-        if let Ok(mut guard) = self.inner.lock() {
-            guard.hysteresis_margin = finite_clamp(margin, 0.0, 2.0, DEFAULT_HYSTERESIS_MARGIN);
+        if let Ok(mut g) = self.inner.lock() {
+            g.hysteresis_margin = finite_clamp(margin, 0.0, 2.0, DEFAULT_HYSTERESIS_MARGIN);
         }
         self
     }
 
-    /// Tune EWMA jitter penalty multiplier applied onto `ema_jitter_ms`.
     pub fn with_jitter_weight(self, weight: f64) -> Self {
-        if let Ok(mut guard) = self.inner.lock() {
-            guard.jitter_weight = finite_clamp(weight, 0.0, 10.0, DEFAULT_JITTER_WEIGHT);
+        if let Ok(mut g) = self.inner.lock() {
+            g.jitter_weight = finite_clamp(weight, 0.0, 10.0, DEFAULT_JITTER_WEIGHT);
         }
         self
     }
@@ -171,19 +169,30 @@ impl AdaptiveNodeScorer {
             .record_failure(now, threshold, base_cd, max_cd, &q_cfg);
     }
 
+    pub fn is_poisoned(&self) -> bool {
+        self.inner.is_poisoned()
+    }
+
+    #[cfg(test)]
+    pub(crate) fn poison_for_test(&self) {
+        let inner = Arc::clone(&self.inner);
+        let _ = std::thread::spawn(move || {
+            let _g = inner.lock().unwrap();
+            panic!("poison");
+        })
+        .join();
+    }
+
     pub fn is_quarantined_at(&self, name: &str, now: Instant) -> bool {
-        self.inner
-            .lock()
-            .ok()
-            .and_then(|g| g.entries.get(name).map(|e| e.is_quarantined(now)))
-            .unwrap_or(false)
+        let Ok(g) = self.inner.lock() else {
+            return true;
+        };
+        g.entries.get(name).is_some_and(|e| e.is_quarantined(now))
     }
 
     pub fn quarantine_reason(&self, name: &str) -> Option<QuarantineReason> {
-        self.inner
-            .lock()
-            .ok()
-            .and_then(|g| g.entries.get(name).and_then(|e| e.quarantine_reason))
+        let g = self.inner.lock().ok()?;
+        g.entries.get(name)?.quarantine_reason
     }
 
     pub fn summarize_subscription_health(
@@ -203,7 +212,7 @@ impl AdaptiveNodeScorer {
             return false;
         }
         let Ok(mut guard) = self.inner.lock() else {
-            return true;
+            return false;
         };
         let probe_timeout = guard.config.half_open_probe_timeout;
         let Some(entry) = guard.entries.get_mut(name) else {
@@ -236,7 +245,7 @@ impl AdaptiveNodeScorer {
 
     pub fn circuit_state_at(&self, name: &str, now: Instant) -> CircuitStateKind {
         let Ok(guard) = self.inner.lock() else {
-            return CircuitStateKind::Closed;
+            return CircuitStateKind::Open;
         };
         guard
             .entries
@@ -289,11 +298,7 @@ impl AdaptiveNodeScorer {
         now: Instant,
     ) -> Vec<String> {
         let Ok(mut guard) = self.inner.lock() else {
-            return candidates
-                .iter()
-                .filter(|n| !is_info_placeholder_name(n))
-                .cloned()
-                .collect();
+            return Vec::new();
         };
         let mut scored: Vec<(f64, bool, String)> = Vec::with_capacity(candidates.len());
         for name in candidates {
@@ -363,29 +368,27 @@ impl AdaptiveNodeScorer {
     pub fn remove_node(&self, name: &str) -> bool {
         self.inner
             .lock()
-            .ok()
-            .and_then(|mut g| g.entries.remove(name))
-            .is_some()
+            .is_ok_and(|mut g| g.entries.remove(name).is_some())
     }
 
     pub fn tracked_count(&self) -> usize {
-        self.inner.lock().map(|g| g.entries.len()).unwrap_or(0)
+        self.inner.lock().map_or(0, |g| g.entries.len())
     }
 
     pub fn snapshot_all(&self) -> Vec<NodeHealthSnapshot> {
-        let Ok(guard) = self.inner.lock() else {
+        let Ok(g) = self.inner.lock() else {
             return Vec::new();
         };
         let now = Instant::now();
-        let (probe_t, base_cd, jw) = (
-            guard.config.half_open_probe_timeout,
-            guard.config.base_cooldown,
-            guard.jitter_weight,
+        let (pt, bc, jw) = (
+            g.config.half_open_probe_timeout,
+            g.config.base_cooldown,
+            g.jitter_weight,
         );
-        let mut out: Vec<NodeHealthSnapshot> = guard
+        let mut out: Vec<_> = g
             .entries
             .iter()
-            .map(|(name, e)| e.to_snapshot(name, now, probe_t, base_cd, jw))
+            .map(|(k, e)| e.to_snapshot(k, now, pt, bc, jw))
             .collect();
         out.sort_by(|a, b| {
             b.health_score

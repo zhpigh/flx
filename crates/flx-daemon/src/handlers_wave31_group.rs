@@ -3,72 +3,19 @@
 
 use std::time::Instant;
 
-use flx_core::{
-    BorrowedCircleSummary, GuardrailError, MultiExitQuery, OutagePolicy, OutboundGroupSpec,
-    OutboundGroupStrategy,
-};
+use flx_core::{BorrowedCircleSummary, MultiExitQuery, OutboundGroupSpec};
 use flx_i18n::{LocaleCatalog, ResponseEnvelope};
-use serde::Deserialize;
 use serde_json::{Value, json};
 
 use crate::handlers::err_env;
-use crate::handlers_ops::parse_plane_context;
 use crate::handlers_util::{invalid_arg_env, ok_connected};
 use crate::handlers_wave18_pair::require_human_trusted;
-use crate::handlers_wave31_circle_group::{EmptyDto, audit_and_ok, parse_strict_params};
+use crate::handlers_wave31_circle_group::dto::{
+    ActiveExitsDto, DeleteGroupDto, EmptyDto, SelectPoolDto, ToggleGroupDto, UpsertGroupDto,
+    audit_and_ok, check_trusted_read, map_group_err, parse_strict_params,
+    validate_active_exits_query,
+};
 use crate::runtime::DaemonRuntime;
-
-#[derive(Debug, Deserialize)]
-#[serde(deny_unknown_fields)]
-struct UpsertGroupDto {
-    group_id: String,
-    name: String,
-    #[serde(default = "default_true")]
-    enabled: bool,
-    node_ids: Vec<String>,
-    #[serde(default)]
-    strategy: OutboundGroupStrategy,
-    #[serde(default)]
-    outage_policy: OutagePolicy,
-    #[serde(default)]
-    bindings: Vec<String>,
-}
-
-#[derive(Debug, Deserialize)]
-#[serde(deny_unknown_fields)]
-struct ToggleGroupDto {
-    group_id: String,
-    enabled: bool,
-}
-
-#[derive(Debug, Deserialize)]
-#[serde(deny_unknown_fields)]
-struct DeleteGroupDto {
-    group_id: String,
-}
-
-#[derive(Debug, Deserialize)]
-#[serde(deny_unknown_fields)]
-struct SelectPoolDto {
-    node_ids: Vec<String>,
-    #[serde(default)]
-    strategy: OutboundGroupStrategy,
-    #[serde(default)]
-    outage_policy: OutagePolicy,
-    #[serde(default = "default_true")]
-    enabled: bool,
-}
-
-#[derive(Debug, Deserialize)]
-#[serde(deny_unknown_fields)]
-struct ActiveExitsDto {
-    #[serde(default)]
-    query: Option<MultiExitQuery>,
-}
-
-const fn default_true() -> bool {
-    true
-}
 
 pub(crate) async fn handle_group_list(
     rt: &DaemonRuntime,
@@ -76,8 +23,8 @@ pub(crate) async fn handle_group_list(
     locale_pref: &str,
     p: &Value,
 ) -> ResponseEnvelope {
-    if let Err(err) = parse_plane_context(p) {
-        return err_env(catalog, locale_pref, "group.list", err);
+    if let Some(env) = check_trusted_read(rt, catalog, locale_pref, "group.list", p).await {
+        return env;
     }
     if let Err(err) = parse_strict_params::<EmptyDto>(p, true) {
         return err_env(catalog, locale_pref, "group.list", err);
@@ -108,27 +55,25 @@ pub(crate) async fn handle_group_upsert(
         Ok(v) => v,
         Err(err) => return err_env(catalog, locale_pref, "group.upsert", err),
     };
-    let group = {
-        let mut store = rt.wave31.groups.write().await;
-        match store.upsert_group(OutboundGroupSpec {
-            group_id: dto.group_id,
-            name: dto.name,
-            enabled: dto.enabled,
-            node_ids: dto.node_ids,
-            strategy: dto.strategy,
-            outage_policy: dto.outage_policy,
-            bindings: dto.bindings,
-        }) {
-            Ok(v) => v,
-            Err(err) => {
-                return invalid_arg_env(
-                    catalog,
-                    locale_pref,
-                    "group.upsert",
-                    "group",
-                    &err.to_string(),
-                );
-            }
+    let spec = OutboundGroupSpec {
+        group_id: dto.group_id,
+        name: dto.name,
+        enabled: dto.enabled,
+        node_ids: dto.node_ids,
+        strategy: dto.strategy,
+        outage_policy: dto.outage_policy,
+        bindings: dto.bindings,
+    };
+    let group = match rt.wave31.groups.write().await.upsert_group(spec) {
+        Ok(v) => v,
+        Err(err) => {
+            return invalid_arg_env(
+                catalog,
+                locale_pref,
+                "group.upsert",
+                "group",
+                &err.to_string(),
+            );
         }
     };
     let detail = format!("group_id={},nodes={}", group.group_id, group.node_ids.len());
@@ -160,19 +105,15 @@ pub(crate) async fn handle_group_toggle(
         Ok(v) => v,
         Err(err) => return err_env(catalog, locale_pref, "group.toggle", err),
     };
-    let group = {
-        let mut store = rt.wave31.groups.write().await;
-        match store.toggle_group(&dto.group_id, dto.enabled) {
-            Ok(v) => v,
-            Err(err) => {
-                return err_env(
-                    catalog,
-                    locale_pref,
-                    "group.toggle",
-                    GuardrailError::not_found(&err.to_string()),
-                );
-            }
-        }
+    let group = match rt
+        .wave31
+        .groups
+        .write()
+        .await
+        .toggle_group(&dto.group_id, dto.enabled)
+    {
+        Ok(v) => v,
+        Err(err) => return err_env(catalog, locale_pref, "group.toggle", map_group_err(err)),
     };
     let detail = format!("group_id={},enabled={}", group.group_id, group.enabled);
     audit_and_ok(
@@ -203,29 +144,23 @@ pub(crate) async fn handle_group_delete(
         Ok(v) => v,
         Err(err) => return err_env(catalog, locale_pref, "group.delete", err),
     };
-    let deleted = {
-        let mut store = rt.wave31.groups.write().await;
-        match store.delete_group(&dto.group_id) {
+    // Global lock order: circles -> groups -> planner (deadlock-free).
+    let (deleted, cleared_circles, removed_bindings) = {
+        let mut circles = rt.wave31.circles.write().await;
+        let mut groups = rt.wave31.groups.write().await;
+        let mut planner = rt.wave31.planner.write().await;
+        let deleted = match groups.delete_group(&dto.group_id) {
             Ok(v) => v,
-            Err(err) => {
-                return err_env(
-                    catalog,
-                    locale_pref,
-                    "group.delete",
-                    GuardrailError::not_found(&err.to_string()),
-                );
-            }
-        }
+            Err(err) => return err_env(catalog, locale_pref, "group.delete", map_group_err(err)),
+        };
+        let cleared = circles.clear_vpn_share_for_group(&deleted.group_id);
+        let removed = planner.remove_bindings_for_group(&deleted.group_id);
+        (deleted, cleared, removed)
     };
-    let removed_bindings = rt
-        .wave31
-        .planner
-        .write()
-        .await
-        .remove_bindings_for_group(&deleted.group_id);
     let detail = format!(
-        "group_id={},removed_bindings={removed_bindings}",
-        deleted.group_id
+        "group_id={},removed_bindings={removed_bindings},cleared_circles={}",
+        deleted.group_id,
+        cleared_circles.len()
     );
     audit_and_ok(
         rt,
@@ -236,7 +171,11 @@ pub(crate) async fn handle_group_delete(
         "group_delete",
         "group.delete",
         detail,
-        json!({ "deleted_group": deleted, "removed_bindings": removed_bindings }),
+        json!({
+            "deleted_group": deleted,
+            "removed_bindings": removed_bindings,
+            "cleared_vpn_share_circles": cleared_circles
+        }),
     )
     .await
 }
@@ -255,24 +194,21 @@ pub(crate) async fn handle_group_select_pool(
         Ok(v) => v,
         Err(err) => return err_env(catalog, locale_pref, "group.select_pool", err),
     };
-    let pool = {
-        let mut store = rt.wave31.groups.write().await;
-        match store.select_ephemeral_pool(
-            dto.node_ids,
-            dto.strategy,
-            dto.outage_policy,
-            dto.enabled,
-        ) {
-            Ok(v) => v,
-            Err(err) => {
-                return invalid_arg_env(
-                    catalog,
-                    locale_pref,
-                    "group.select_pool",
-                    "node_ids",
-                    &err.to_string(),
-                );
-            }
+    let pool = match rt.wave31.groups.write().await.select_ephemeral_pool(
+        dto.node_ids,
+        dto.strategy,
+        dto.outage_policy,
+        dto.enabled,
+    ) {
+        Ok(v) => v,
+        Err(err) => {
+            return invalid_arg_env(
+                catalog,
+                locale_pref,
+                "group.select_pool",
+                "node_ids",
+                &err.to_string(),
+            );
         }
     };
     let detail = format!(
@@ -300,26 +236,33 @@ pub(crate) async fn handle_route_active_exits(
     locale_pref: &str,
     p: &Value,
 ) -> ResponseEnvelope {
-    if let Err(err) = parse_plane_context(p) {
-        return err_env(catalog, locale_pref, "route.active_exits", err);
+    if let Some(env) = check_trusted_read(rt, catalog, locale_pref, "route.active_exits", p).await {
+        return env;
     }
     let dto: ActiveExitsDto = match parse_strict_params(p, true) {
         Ok(v) => v,
         Err(err) => return err_env(catalog, locale_pref, "route.active_exits", err),
     };
+    if let Some(ref q) = dto.query
+        && let Err(err) = validate_active_exits_query(q)
+    {
+        return err_env(catalog, locale_pref, "route.active_exits", err);
+    }
     let status = rt.cp.status().await;
     let nodes = rt.cp.list_nodes().await;
     let latency_cache = rt.latency_cache.read().await.clone();
-    let borrowed: Vec<BorrowedCircleSummary> = rt
-        .wave31
-        .circles
-        .read()
-        .await
+    let now = Instant::now();
+    // Global lock order: circles -> groups -> planner.
+    let circles = rt.wave31.circles.read().await;
+    let groups = rt.wave31.groups.read().await;
+    let planner = rt.wave31.planner.read().await;
+    let borrowed: Vec<BorrowedCircleSummary> = circles
         .list_circles()
         .into_iter()
         .filter(|c| c.enabled)
         .filter_map(|c| {
             let gid = c.vpn_share_policy.target_group_id()?.to_string();
+            groups.get_group(&gid).filter(|g| g.enabled)?;
             Some(BorrowedCircleSummary {
                 circle_id: c.circle_id,
                 display_name: c.display_name,
@@ -329,14 +272,36 @@ pub(crate) async fn handle_route_active_exits(
             })
         })
         .collect();
-    let now = Instant::now();
-    let groups = rt.wave31.groups.read().await;
-    let planner = rt.wave31.planner.read().await;
     let summary =
         planner.build_active_exit_summary_at(&groups, &rt.adaptive_scorer, &nodes, borrowed, now);
     let decision = dto.query.as_ref().map(|q| {
+        let mut iso = circles.build_isolation_context(
+            q.src_circle.as_deref(),
+            q.src_peer.as_deref(),
+            q.dst_circle.as_deref(),
+            q.dst_peer.as_deref(),
+            q.dst_port,
+        );
+        if let Some(ref gid) = iso.vpn_share_target_group
+            && !groups.get_group(gid).is_some_and(|g| g.enabled)
+        {
+            iso.vpn_share_target_group = None;
+            iso.vpn_share_denied_reason = Some("vpn_share_target_group_unavailable".to_string());
+        }
+        let query = MultiExitQuery {
+            app_process: q.app_process.clone(),
+            domain: q.domain.clone(),
+            api_path: q.api_path.clone(),
+            dst_port: q.dst_port,
+            client_plane: q.client_plane,
+            ai_actor: q.ai_actor,
+            src_circle: q.src_circle.clone(),
+            dst_circle: q.dst_circle.clone(),
+            flow_key: q.flow_key.clone(),
+            isolation: Some(iso),
+        };
         planner.evaluate_at(
-            q,
+            &query,
             &groups,
             &rt.adaptive_scorer,
             &nodes,

@@ -6,9 +6,9 @@ use std::net::Ipv4Addr;
 use flx_core::{Actor, is_valid_identifier_slug, is_valid_peer_id};
 
 use crate::circle::crypto::{
-    CircleRootKey, allocate_circle_subnet_slot, build_circle_peer_fqdn, circle_dns_suffix,
-    circle_gateway_ip, circle_subnet_cidr, derive_circle_peer_ip, generate_entropy_32,
-    validate_circle_slug,
+    CircleLocalSeed, CircleRootKey, allocate_circle_subnet_slot, build_circle_peer_fqdn,
+    circle_dns_suffix, circle_gateway_ip, circle_subnet_cidr, derive_circle_peer_ip,
+    generate_entropy_32, validate_circle_slug,
 };
 use crate::circle::{
     BridgeRule, CircleError, CirclePeer, CircleView, IsolationPolicy, MAX_BRIDGE_RULES,
@@ -33,7 +33,7 @@ pub(super) struct CircleState {
 }
 
 impl CircleState {
-    fn to_view(&self) -> CircleView {
+    pub(super) fn to_view(&self) -> CircleView {
         CircleView {
             circle_id: self.circle_id.clone(),
             display_name: self.display_name.clone(),
@@ -56,7 +56,7 @@ impl CircleState {
 /// Manages independent sovereign device circles with cryptographic & routing hard isolation.
 #[derive(Debug, Clone)]
 pub struct CircleManager {
-    local_seed: [u8; 32],
+    local_seed: CircleLocalSeed,
     pub(super) circles: BTreeMap<String, CircleState>,
     pub(super) slot_to_circle: BTreeMap<u8, String>,
     pub(super) bridges: BTreeSet<BridgeRule>,
@@ -69,26 +69,37 @@ impl Default for CircleManager {
 }
 
 impl CircleManager {
-    /// Create a new manager pre-populated with the built-in `personal` circle.
-    pub fn new() -> Self {
-        Self::with_seed(generate_entropy_32())
+    /// Fallibly create a new manager pre-populated with the built-in `personal` circle (fail-closed CSPRNG).
+    pub fn try_new() -> Result<Self, CircleError> {
+        let seed = generate_entropy_32()?;
+        Self::try_with_seed(seed)
     }
 
-    /// Create a manager with an explicit local sovereign seed (useful for deterministic tests).
-    pub fn with_seed(local_seed: [u8; 32]) -> Self {
+    /// Create a new manager pre-populated with the built-in `personal` circle.
+    pub fn new() -> Self {
+        Self::try_new().expect("OS CSPRNG unavailable for CircleManager initialization")
+    }
+
+    /// Fallibly create a manager with an explicit local sovereign seed.
+    pub fn try_with_seed(local_seed: [u8; 32]) -> Result<Self, CircleError> {
         let mut mgr = Self {
-            local_seed,
+            local_seed: CircleLocalSeed::from_bytes(local_seed),
             circles: BTreeMap::new(),
             slot_to_circle: BTreeMap::new(),
             bridges: BTreeSet::new(),
         };
         let system_owner = Actor::Human("owner".to_string());
-        let _ = mgr.create_circle(
+        mgr.create_circle(
             PERSONAL_CIRCLE_ID,
             PERSONAL_CIRCLE_DISPLAY_NAME,
             &system_owner,
-        );
-        mgr
+        )?;
+        Ok(mgr)
+    }
+
+    /// Create a manager with an explicit local sovereign seed (useful for deterministic tests).
+    pub fn with_seed(local_seed: [u8; 32]) -> Self {
+        Self::try_with_seed(local_seed).expect("failed to initialize built-in personal circle")
     }
 
     /// Create a new sovereign circle with an isolated root key, non-overlapping `100.64.<slot>.0/24`
@@ -100,8 +111,7 @@ impl CircleManager {
         owner_actor: &Actor,
     ) -> Result<CircleView, CircleError> {
         require_human(owner_actor, "create_circle")?;
-        let slug = validate_circle_slug(circle_id)
-            .map_err(|msg| CircleError::InvalidCircleId(circle_id.to_string(), msg.to_string()))?;
+        let slug = parse_circle_id(circle_id)?;
         let clean_name = sanitize_display_name(display_name)?;
         if self.circles.contains_key(&slug) {
             return Err(CircleError::CircleAlreadyExists(slug));
@@ -112,8 +122,8 @@ impl CircleManager {
         let used_slots: BTreeSet<u8> = self.slot_to_circle.keys().copied().collect();
         let slot =
             allocate_circle_subnet_slot(&slug, &used_slots).ok_or(CircleError::SubnetExhausted)?;
-        let salt = generate_entropy_32();
-        let root_key = CircleRootKey::derive(&self.local_seed, &slug, &salt);
+        let salt = generate_entropy_32()?;
+        let root_key = CircleRootKey::derive(self.local_seed.as_bytes(), &slug, &salt);
         let root_key_id = root_key.root_key_id(&slug);
         let pair_code_id = root_key.pair_code_id(&slug);
         let state = CircleState {
@@ -145,15 +155,16 @@ impl CircleManager {
         owner_actor: &Actor,
     ) -> Result<CirclePeer, CircleError> {
         require_human(owner_actor, "add_peer")?;
+        let slug = parse_circle_id(circle_id)?;
         if !is_valid_peer_id(peer_id) {
-            return Err(CircleError::InvalidPeerId(peer_id.to_string()));
+            return Err(CircleError::InvalidPeerId(sanitize_err_snippet(peer_id)));
         }
         let circle = self
             .circles
-            .get_mut(circle_id)
-            .ok_or_else(|| CircleError::CircleNotFound(circle_id.to_string()))?;
-        let (device_slug, fqdn) = build_circle_peer_fqdn(device_name, circle_id)
-            .map_err(|e| CircleError::InvalidDeviceName(device_name.to_string(), e))?;
+            .get_mut(&slug)
+            .ok_or_else(|| CircleError::CircleNotFound(slug.clone()))?;
+        let (device_slug, fqdn) = build_circle_peer_fqdn(device_name, &slug)
+            .map_err(|e| CircleError::InvalidDeviceName(sanitize_err_snippet(device_name), e))?;
         if let Some(conflict) = circle
             .peers
             .values()
@@ -196,10 +207,11 @@ impl CircleManager {
         actor: &Actor,
     ) -> Result<CircleView, CircleError> {
         require_human(actor, "toggle_circle")?;
+        let slug = parse_circle_id(circle_id)?;
         let circle = self
             .circles
-            .get_mut(circle_id)
-            .ok_or_else(|| CircleError::CircleNotFound(circle_id.to_string()))?;
+            .get_mut(&slug)
+            .ok_or(CircleError::CircleNotFound(slug))?;
         circle.enabled = enabled;
         Ok(circle.to_view())
     }
@@ -212,15 +224,16 @@ impl CircleManager {
         actor: &Actor,
     ) -> Result<CircleView, CircleError> {
         require_human(actor, "set_vpn_share_policy")?;
+        let slug = parse_circle_id(circle_id)?;
         if let Some(gid) = policy.target_group_id()
             && !is_valid_identifier_slug(gid)
         {
-            return Err(CircleError::InvalidTargetGroupId(gid.to_string()));
+            return Err(CircleError::InvalidTargetGroupId(sanitize_err_snippet(gid)));
         }
         let circle = self
             .circles
-            .get_mut(circle_id)
-            .ok_or_else(|| CircleError::CircleNotFound(circle_id.to_string()))?;
+            .get_mut(&slug)
+            .ok_or(CircleError::CircleNotFound(slug))?;
         circle.vpn_share_policy = policy;
         Ok(circle.to_view())
     }
@@ -232,16 +245,18 @@ impl CircleManager {
         actor: &Actor,
     ) -> Result<BridgeRule, CircleError> {
         require_human(actor, "add_bridge_rule")?;
-        if rule.src_circle == rule.dst_circle {
+        let src_slug = parse_circle_id(&rule.src_circle)?;
+        let dst_slug = parse_circle_id(&rule.dst_circle)?;
+        if src_slug == dst_slug {
             return Err(CircleError::InvalidBridgeRule(
                 "src_circle and dst_circle must differ".to_string(),
             ));
         }
-        if !self.circles.contains_key(&rule.src_circle) {
-            return Err(CircleError::CircleNotFound(rule.src_circle));
+        if !self.circles.contains_key(&src_slug) {
+            return Err(CircleError::CircleNotFound(src_slug));
         }
-        if !self.circles.contains_key(&rule.dst_circle) {
-            return Err(CircleError::CircleNotFound(rule.dst_circle));
+        if !self.circles.contains_key(&dst_slug) {
+            return Err(CircleError::CircleNotFound(dst_slug));
         }
         if !is_valid_peer_id(&rule.src_peer) || !is_valid_peer_id(&rule.dst_peer) {
             return Err(CircleError::InvalidBridgeRule(
@@ -290,11 +305,15 @@ impl CircleManager {
         circle_id: &str,
         payload: &[u8],
     ) -> Result<[u8; 32], CircleError> {
+        let slug = parse_circle_id(circle_id)?;
         let circle = self
             .circles
-            .get(circle_id)
-            .ok_or_else(|| CircleError::CircleNotFound(circle_id.to_string()))?;
-        Ok(circle.root_key.authenticate_frame(circle_id, payload))
+            .get(&slug)
+            .ok_or_else(|| CircleError::CircleNotFound(slug.clone()))?;
+        if !circle.enabled {
+            return Err(CircleError::CircleDisabled(slug));
+        }
+        Ok(circle.root_key.authenticate_frame(&slug, payload))
     }
 
     /// Verify a wire payload MAC strictly within `circle_id`'s cryptographic domain.
@@ -306,12 +325,21 @@ impl CircleManager {
     }
 }
 
-fn require_human(actor: &Actor, op: &'static str) -> Result<(), CircleError> {
+pub(super) fn require_human(actor: &Actor, op: &'static str) -> Result<(), CircleError> {
     if actor.is_human() {
         Ok(())
     } else {
         Err(CircleError::HumanActorRequired(op))
     }
+}
+
+pub(super) fn parse_circle_id(raw: &str) -> Result<String, CircleError> {
+    validate_circle_slug(raw)
+        .map_err(|msg| CircleError::InvalidCircleId(sanitize_err_snippet(raw), msg.to_string()))
+}
+
+pub(super) fn sanitize_err_snippet(raw: &str) -> String {
+    raw.chars().filter(|c| !c.is_control()).take(32).collect()
 }
 
 fn sanitize_display_name(raw: &str) -> Result<String, CircleError> {

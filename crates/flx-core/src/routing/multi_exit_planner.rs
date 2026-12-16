@@ -12,7 +12,8 @@ pub use crate::routing::multi_exit_types::{
 };
 use crate::routing::multi_exit_types::{evaluate_isolation, selector_matches};
 use crate::routing::outbound_group::{
-    EPHEMERAL_POOL_GROUP_ID, OutboundGroupKind, OutboundGroupStore,
+    EPHEMERAL_POOL_GROUP_ID, GroupSelectionOutcome, OutboundGroupKind, OutboundGroupStore,
+    is_healthy_routable_node,
 };
 use crate::strict_json::is_valid_identifier_slug;
 
@@ -29,6 +30,15 @@ impl MultiExitPlanner {
     pub fn upsert_binding(&mut self, binding: MultiExitBinding) -> Result<(), &'static str> {
         if !is_valid_identifier_slug(&binding.binding_id) {
             return Err("invalid binding_id slug");
+        }
+        match &binding.target {
+            TargetRef::OutboundGroup { group_id } if !is_valid_identifier_slug(group_id) => {
+                return Err("invalid target group_id slug");
+            }
+            TargetRef::Circle { circle_id } if !is_valid_identifier_slug(circle_id) => {
+                return Err("invalid target circle_id slug");
+            }
+            _ => {}
         }
         if !self.bindings.contains_key(&binding.binding_id)
             && self.bindings.len() >= MAX_MULTI_EXIT_BINDINGS
@@ -78,30 +88,34 @@ impl MultiExitPlanner {
             return blocked_decision(isolation_decision.clone(), reason.clone());
         }
 
-        // 2. Circle external VPN Share policy enforcement when traffic originates from a circle.
-        if query.src_circle.is_some()
-            && query.dst_circle.is_none()
-            && let Some(ref iso) = query.isolation
-        {
+        // 2. Fail-closed Circle external VPN Share policy enforcement when traffic originates from a circle.
+        if query.src_circle.is_some() && query.dst_circle.is_none() {
+            let Some(ref iso) = query.isolation else {
+                return blocked_decision(
+                    isolation_decision,
+                    "circle_egress_missing_isolation_context".to_string(),
+                );
+            };
             if let Some(ref denied) = iso.vpn_share_denied_reason {
                 return blocked_decision(isolation_decision, denied.clone());
             }
-            if let Some(ref group_id) = iso.vpn_share_target_group {
-                return resolve_target(
-                    Some("circle_vpn_share".to_string()),
-                    TargetRef::OutboundGroup {
-                        group_id: group_id.clone(),
-                    },
-                    isolation_decision,
-                    query.flow_key.as_deref(),
-                    groups,
-                    scorer,
-                    available_nodes,
-                    latency_cache,
-                    default_outbound,
-                    now,
-                );
-            }
+            let Some(ref group_id) = iso.vpn_share_target_group else {
+                return blocked_decision(isolation_decision, "vpn_share_disabled".to_string());
+            };
+            return resolve_target(
+                Some("circle_vpn_share".to_string()),
+                TargetRef::OutboundGroup {
+                    group_id: group_id.clone(),
+                },
+                query,
+                isolation_decision,
+                groups,
+                scorer,
+                available_nodes,
+                latency_cache,
+                None,
+                now,
+            );
         }
 
         // 3. Evaluate explicit M:N bindings sorted by `(priority, binding_id)`.
@@ -118,8 +132,8 @@ impl MultiExitPlanner {
                 return resolve_target(
                     Some(binding.binding_id),
                     binding.target,
+                    query,
                     isolation_decision,
-                    query.flow_key.as_deref(),
                     groups,
                     scorer,
                     available_nodes,
@@ -140,8 +154,8 @@ impl MultiExitPlanner {
                 TargetRef::OutboundGroup {
                     group_id: EPHEMERAL_POOL_GROUP_ID.to_string(),
                 },
+                query,
                 isolation_decision,
-                query.flow_key.as_deref(),
                 groups,
                 scorer,
                 available_nodes,
@@ -151,25 +165,35 @@ impl MultiExitPlanner {
             );
         }
 
-        // 5. Fallback to global default outbound (or Direct when none configured).
-        let (target, resolved) = match default_outbound.filter(|s| !s.trim().is_empty()) {
-            Some(node) => (
-                TargetRef::SingleNode {
-                    node_id: node.to_string(),
-                },
-                node.to_string(),
-            ),
-            None => (TargetRef::Direct, "DIRECT".to_string()),
+        // 5. Fallback to global default outbound (excluding placeholder/unhealthy nodes, fail-closed).
+        let Some(node) = default_outbound.map(str::trim).filter(|s| !s.is_empty()) else {
+            return allow_decision(
+                None,
+                TargetRef::Direct,
+                "DIRECT".to_string(),
+                isolation_decision,
+            );
         };
-        MultiExitDecision {
-            matched_binding_id: None,
-            target,
-            resolved_outbound: Some(resolved),
-            group_selection: None,
-            isolation_decision,
-            blocked: false,
-            block_reason: None,
+        if node.eq_ignore_ascii_case("DIRECT") {
+            return allow_decision(
+                None,
+                TargetRef::Direct,
+                "DIRECT".to_string(),
+                isolation_decision,
+            );
         }
+        let target = TargetRef::SingleNode {
+            node_id: node.to_string(),
+        };
+        if !is_healthy_routable_node(node, scorer, available_nodes, now) {
+            return reject_decision(
+                None,
+                target,
+                isolation_decision,
+                "default_outbound_unhealthy_or_placeholder",
+            );
+        }
+        allow_decision(None, target, node.to_string(), isolation_decision)
     }
 
     pub fn build_active_exit_summary_at(
@@ -222,24 +246,50 @@ impl MultiExitPlanner {
     }
 }
 
-fn blocked_decision(isolation_decision: CrossCircleDecision, reason: String) -> MultiExitDecision {
+fn allow_decision(
+    matched_binding_id: Option<String>,
+    target: TargetRef,
+    resolved_outbound: String,
+    isolation_decision: CrossCircleDecision,
+) -> MultiExitDecision {
     MultiExitDecision {
-        matched_binding_id: None,
-        target: TargetRef::Reject,
+        matched_binding_id,
+        target,
+        resolved_outbound: Some(resolved_outbound),
+        group_selection: None,
+        isolation_decision,
+        blocked: false,
+        block_reason: None,
+    }
+}
+
+fn reject_decision(
+    matched_binding_id: Option<String>,
+    target: TargetRef,
+    isolation_decision: CrossCircleDecision,
+    reason: &str,
+) -> MultiExitDecision {
+    MultiExitDecision {
+        matched_binding_id,
+        target,
         resolved_outbound: None,
         group_selection: None,
         isolation_decision,
         blocked: true,
-        block_reason: Some(reason),
+        block_reason: Some(reason.to_string()),
     }
+}
+
+fn blocked_decision(isolation_decision: CrossCircleDecision, reason: String) -> MultiExitDecision {
+    reject_decision(None, TargetRef::Reject, isolation_decision, &reason)
 }
 
 #[allow(clippy::too_many_arguments)]
 fn resolve_target(
     matched_binding_id: Option<String>,
     target: TargetRef,
+    query: &MultiExitQuery,
     isolation_decision: CrossCircleDecision,
-    flow_key: Option<&str>,
     groups: &OutboundGroupStore,
     scorer: &AdaptiveNodeScorer,
     available_nodes: &[OutboundNode],
@@ -254,12 +304,21 @@ fn resolve_target(
             available_nodes,
             latency_cache,
             default_outbound,
-            flow_key,
+            query.flow_key.as_deref(),
             now,
         ) {
             Ok(outcome) => {
                 let resolved = outcome.selected_node().map(str::to_string);
                 let blocked = outcome.is_all_unavailable();
+                let block_reason = match &outcome {
+                    GroupSelectionOutcome::GroupAllUnavailable {
+                        strict_hold: true, ..
+                    } => Some("group_all_unavailable_strict_hold".to_string()),
+                    GroupSelectionOutcome::GroupAllUnavailable {
+                        strict_hold: false, ..
+                    } => Some("group_all_unavailable_no_default".to_string()),
+                    _ => None,
+                };
                 MultiExitDecision {
                     matched_binding_id,
                     target,
@@ -267,54 +326,64 @@ fn resolve_target(
                     group_selection: Some(outcome),
                     isolation_decision,
                     blocked,
-                    block_reason: blocked.then(|| "group_all_unavailable_strict_hold".to_string()),
+                    block_reason,
                 }
             }
-            Err(err) => MultiExitDecision {
+            Err(err) => reject_decision(
                 matched_binding_id,
                 target,
-                resolved_outbound: None,
-                group_selection: None,
                 isolation_decision,
-                blocked: true,
-                block_reason: Some(err.to_string()),
-            },
+                &err.to_string(),
+            ),
         },
-        TargetRef::SingleNode { ref node_id } => MultiExitDecision {
+        TargetRef::SingleNode { ref node_id } => {
+            if !is_healthy_routable_node(node_id, scorer, available_nodes, now) {
+                return reject_decision(
+                    matched_binding_id,
+                    target,
+                    isolation_decision,
+                    "single_node_unhealthy_or_placeholder",
+                );
+            }
+            let out = node_id.clone();
+            allow_decision(matched_binding_id, target, out, isolation_decision)
+        }
+        TargetRef::Circle { ref circle_id } => {
+            if let Some(src) = query.src_circle.as_deref()
+                && src != circle_id
+            {
+                let bridge_ok = matches!(
+                    &isolation_decision,
+                    CrossCircleDecision::AllowedByBridge { dst_circle, .. } if dst_circle == circle_id
+                );
+                if !bridge_ok {
+                    let denied = CrossCircleDecision::Denied {
+                        src_circle: src.to_string(),
+                        dst_circle: circle_id.clone(),
+                        reason: "cross_circle_target_ref_denied".to_string(),
+                    };
+                    return reject_decision(
+                        matched_binding_id,
+                        TargetRef::Reject,
+                        denied,
+                        "cross_circle_target_ref_denied",
+                    );
+                }
+            }
+            let out = format!("circle:{circle_id}");
+            allow_decision(matched_binding_id, target, out, isolation_decision)
+        }
+        TargetRef::Direct => allow_decision(
             matched_binding_id,
-            resolved_outbound: Some(node_id.clone()),
             target,
-            group_selection: None,
+            "DIRECT".to_string(),
             isolation_decision,
-            blocked: false,
-            block_reason: None,
-        },
-        TargetRef::Circle { ref circle_id } => MultiExitDecision {
-            matched_binding_id,
-            resolved_outbound: Some(format!("circle:{circle_id}")),
-            target,
-            group_selection: None,
-            isolation_decision,
-            blocked: false,
-            block_reason: None,
-        },
-        TargetRef::Direct => MultiExitDecision {
+        ),
+        TargetRef::Reject => reject_decision(
             matched_binding_id,
             target,
-            resolved_outbound: Some("DIRECT".to_string()),
-            group_selection: None,
             isolation_decision,
-            blocked: false,
-            block_reason: None,
-        },
-        TargetRef::Reject => MultiExitDecision {
-            matched_binding_id,
-            target,
-            resolved_outbound: None,
-            group_selection: None,
-            isolation_decision,
-            blocked: true,
-            block_reason: Some("rule_rejected".to_string()),
-        },
+            "rule_rejected",
+        ),
     }
 }

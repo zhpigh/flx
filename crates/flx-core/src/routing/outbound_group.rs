@@ -7,12 +7,16 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
-use crate::config::{OutboundNode, filter_routable_proxy_nodes, is_info_placeholder_name};
+use crate::config::{
+    OutboundNode, OutboundProtocol, is_info_placeholder_name, is_info_placeholder_node,
+    is_reserved_outbound_name,
+};
 use crate::routing::adaptive::{AdaptiveNodeScorer, CircuitStateKind};
 pub use crate::routing::outbound_group_types::{
     EPHEMERAL_POOL_DISPLAY_NAME, EPHEMERAL_POOL_GROUP_ID, GroupSelectionOutcome,
-    MAX_GROUP_NAME_LEN, MAX_GROUP_NODES, MAX_NODE_ID_LEN, MAX_OUTBOUND_GROUPS, OutagePolicy,
-    OutboundGroup, OutboundGroupError, OutboundGroupKind, OutboundGroupSpec, OutboundGroupStrategy,
+    MAX_GROUP_BINDING_LEN, MAX_GROUP_BINDINGS, MAX_GROUP_NAME_LEN, MAX_GROUP_NODES,
+    MAX_NODE_ID_LEN, MAX_OUTBOUND_GROUPS, OutagePolicy, OutboundGroup, OutboundGroupError,
+    OutboundGroupKind, OutboundGroupSpec, OutboundGroupStrategy,
 };
 use crate::strict_json::is_valid_identifier_slug;
 
@@ -32,7 +36,9 @@ impl OutboundGroupStore {
         spec: OutboundGroupSpec,
     ) -> Result<OutboundGroup, OutboundGroupError> {
         if !is_valid_identifier_slug(&spec.group_id) {
-            return Err(OutboundGroupError::InvalidGroupId(spec.group_id));
+            return Err(OutboundGroupError::InvalidGroupId(sanitize_err_snippet(
+                &spec.group_id,
+            )));
         }
         let kind = if spec.group_id == EPHEMERAL_POOL_GROUP_ID {
             OutboundGroupKind::EphemeralPool
@@ -50,7 +56,7 @@ impl OutboundGroupStore {
                 .map(|g| g.bindings.clone())
                 .unwrap_or_default()
         } else {
-            dedup_clean_strings(&spec.bindings)
+            sanitize_group_bindings(&spec.group_id, &spec.bindings)?
         };
         let group = OutboundGroup {
             group_id: spec.group_id.clone(),
@@ -90,6 +96,11 @@ impl OutboundGroupStore {
         group_id: &str,
         enabled: bool,
     ) -> Result<OutboundGroup, OutboundGroupError> {
+        if !is_valid_identifier_slug(group_id) {
+            return Err(OutboundGroupError::InvalidGroupId(sanitize_err_snippet(
+                group_id,
+            )));
+        }
         let group = self
             .groups
             .get_mut(group_id)
@@ -100,6 +111,11 @@ impl OutboundGroupStore {
     }
 
     pub fn delete_group(&mut self, group_id: &str) -> Result<OutboundGroup, OutboundGroupError> {
+        if !is_valid_identifier_slug(group_id) {
+            return Err(OutboundGroupError::InvalidGroupId(sanitize_err_snippet(
+                group_id,
+            )));
+        }
         self.groups
             .remove(group_id)
             .ok_or_else(|| OutboundGroupError::GroupNotFound(group_id.to_string()))
@@ -152,7 +168,7 @@ impl OutboundGroupStore {
         if runnable.is_empty() {
             let clean_default = default_outbound
                 .map(str::trim)
-                .filter(|s| !s.is_empty() && !is_info_placeholder_name(s));
+                .filter(|s| is_healthy_routable_node(s, scorer, available_nodes, now));
             return Ok(match (group.outage_policy, clean_default) {
                 (OutagePolicy::FallbackDefault, Some(fallback)) => {
                     GroupSelectionOutcome::FallbackToDefault {
@@ -172,11 +188,22 @@ impl OutboundGroupStore {
             });
         }
         let selected = match group.strategy {
-            OutboundGroupStrategy::Fastest => scorer
-                .select_with_hysteresis_at(&runnable, None, latency_cache, now)
-                .into_iter()
-                .find(|n| runnable.contains(n))
-                .unwrap_or_else(|| runnable[0].clone()),
+            OutboundGroupStrategy::Fastest => {
+                let picked = scorer
+                    .select_with_hysteresis_at(&runnable, None, latency_cache, now)
+                    .into_iter()
+                    .find(|n| runnable.contains(n));
+                if scorer.is_poisoned() {
+                    return Ok(GroupSelectionOutcome::GroupAllUnavailable {
+                        group_id: group.group_id.clone(),
+                        group_name: group.name.clone(),
+                        attempted_nodes: group.node_ids.clone(),
+                        strict_hold: group.outage_policy == OutagePolicy::StrictHold,
+                        can_switch_to_default: false,
+                    });
+                }
+                picked.unwrap_or_else(|| runnable[0].clone())
+            }
             OutboundGroupStrategy::Failover => runnable[0].clone(),
             OutboundGroupStrategy::LoadBalance => {
                 let idx = match flow_key.filter(|k| !k.is_empty()) {
@@ -200,24 +227,42 @@ impl OutboundGroupStore {
     }
 }
 
+pub(crate) fn is_healthy_routable_node(
+    name: &str,
+    scorer: &AdaptiveNodeScorer,
+    available_nodes: &[OutboundNode],
+    now: Instant,
+) -> bool {
+    if name.is_empty() || is_info_placeholder_name(name) || scorer.is_poisoned() {
+        return false;
+    }
+    let Some(node) = available_nodes.iter().find(|n| n.name == name) else {
+        return false;
+    };
+    if matches!(
+        node.protocol,
+        OutboundProtocol::Direct | OutboundProtocol::Reject
+    ) || is_reserved_outbound_name(&node.name)
+        || is_info_placeholder_node(node)
+    {
+        return false;
+    }
+    !scorer.is_quarantined_at(name, now)
+        && scorer.circuit_state_at(name, now) != CircuitStateKind::Open
+}
+
 fn collect_runnable_pool_nodes(
     pool_node_ids: &[String],
     scorer: &AdaptiveNodeScorer,
     available_nodes: &[OutboundNode],
     now: Instant,
 ) -> Vec<String> {
-    let routable: HashSet<&str> = filter_routable_proxy_nodes(available_nodes)
-        .into_iter()
-        .map(|n| n.name.as_str())
-        .collect();
+    if scorer.is_poisoned() {
+        return Vec::new();
+    }
     pool_node_ids
         .iter()
-        .filter(|name| {
-            routable.contains(name.as_str())
-                && !is_info_placeholder_name(name)
-                && !scorer.is_quarantined_at(name, now)
-                && scorer.circuit_state_at(name, now) != CircuitStateKind::Open
-        })
+        .filter(|name| is_healthy_routable_node(name, scorer, available_nodes, now))
         .cloned()
         .collect()
 }
@@ -241,15 +286,18 @@ fn sanitize_node_pool(
     group_id: &str,
     raw_nodes: &[String],
 ) -> Result<Vec<String>, OutboundGroupError> {
-    let mut seen = HashSet::new();
+    if raw_nodes.len() > MAX_GROUP_NODES {
+        return Err(OutboundGroupError::TooManyNodes(group_id.to_string()));
+    }
+    let mut seen = HashSet::with_capacity(raw_nodes.len());
     let mut out = Vec::with_capacity(raw_nodes.len());
     for raw in raw_nodes {
         if raw.chars().any(char::is_control) {
-            return Err(OutboundGroupError::InvalidNodeId(raw.clone()));
+            return Err(OutboundGroupError::InvalidNodeId(sanitize_err_snippet(raw)));
         }
         let trimmed = raw.trim();
         if trimmed.is_empty() || trimmed.len() > MAX_NODE_ID_LEN {
-            return Err(OutboundGroupError::InvalidNodeId(raw.clone()));
+            return Err(OutboundGroupError::InvalidNodeId(sanitize_err_snippet(raw)));
         }
         if seen.insert(trimmed.to_string()) {
             out.push(trimmed.to_string());
@@ -258,21 +306,39 @@ fn sanitize_node_pool(
     if out.is_empty() {
         return Err(OutboundGroupError::EmptyNodePool(group_id.to_string()));
     }
-    if out.len() > MAX_GROUP_NODES {
-        return Err(OutboundGroupError::TooManyNodes(group_id.to_string()));
+    Ok(out)
+}
+
+fn sanitize_group_bindings(
+    group_id: &str,
+    raw_bindings: &[String],
+) -> Result<Vec<String>, OutboundGroupError> {
+    if raw_bindings.len() > MAX_GROUP_BINDINGS {
+        return Err(OutboundGroupError::TooManyBindings(group_id.to_string()));
+    }
+    let mut seen = HashSet::with_capacity(raw_bindings.len());
+    let mut out = Vec::with_capacity(raw_bindings.len());
+    for raw in raw_bindings {
+        if raw.chars().any(char::is_control) {
+            return Err(OutboundGroupError::InvalidBinding(sanitize_err_snippet(
+                raw,
+            )));
+        }
+        let trimmed = raw.trim();
+        if trimmed.is_empty() || trimmed.len() > MAX_GROUP_BINDING_LEN {
+            return Err(OutboundGroupError::InvalidBinding(sanitize_err_snippet(
+                raw,
+            )));
+        }
+        if seen.insert(trimmed.to_string()) {
+            out.push(trimmed.to_string());
+        }
     }
     Ok(out)
 }
 
-fn dedup_clean_strings(items: &[String]) -> Vec<String> {
-    let mut seen = HashSet::new();
-    items
-        .iter()
-        .map(|s| s.trim())
-        .filter(|s| !s.is_empty() && !s.chars().any(char::is_control))
-        .filter(|s| seen.insert((*s).to_string()))
-        .map(str::to_string)
-        .collect()
+fn sanitize_err_snippet(raw: &str) -> String {
+    raw.chars().filter(|c| !c.is_control()).take(32).collect()
 }
 
 fn fnv1a_64(bytes: &[u8]) -> u64 {

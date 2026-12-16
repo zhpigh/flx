@@ -1,3 +1,5 @@
+mod wave31_rpc_sec;
+
 use std::collections::BTreeMap;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 

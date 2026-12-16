@@ -12,7 +12,7 @@ use crate::routing::service_packs::lookup_service_pack;
 pub const MAX_MULTI_EXIT_BINDINGS: usize = 256;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(tag = "kind", rename_all = "snake_case")]
+#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum SourceSelector {
     App {
         name_or_bundle: String,
@@ -38,7 +38,7 @@ pub enum SourceSelector {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(tag = "kind", rename_all = "snake_case")]
+#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum TargetRef {
     OutboundGroup { group_id: String },
     SingleNode { node_id: String },
@@ -48,6 +48,7 @@ pub enum TargetRef {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct MultiExitBinding {
     pub binding_id: String,
     #[serde(default = "default_true")]
@@ -67,6 +68,7 @@ const fn default_priority() -> u32 {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct CircleIsolationContext {
     pub cross_circle_allowed: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -78,6 +80,7 @@ pub struct CircleIsolationContext {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct MultiExitQuery {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub app_process: Option<String>,
@@ -97,7 +100,9 @@ pub struct MultiExitQuery {
     pub dst_circle: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub flow_key: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    /// Server-side authoritative isolation context derived from `CircleManager`.
+    /// Never accepted from untrusted JSON (`skip_deserializing` + `deny_unknown_fields`).
+    #[serde(skip_deserializing, default, skip_serializing_if = "Option::is_none")]
     pub isolation: Option<CircleIsolationContext>,
 }
 
@@ -164,9 +169,21 @@ pub struct ActiveExitSummary {
 
 pub(super) fn evaluate_isolation(query: &MultiExitQuery) -> CrossCircleDecision {
     match (&query.src_circle, &query.dst_circle) {
-        (Some(src), Some(dst)) if src == dst => CrossCircleDecision::SameCircle {
-            circle_id: src.clone(),
-        },
+        (Some(src), Some(dst)) if src == dst => {
+            if let Some(ref iso) = query.isolation
+                && !iso.cross_circle_allowed
+                && let Some(ref reason) = iso.cross_circle_reason
+            {
+                return CrossCircleDecision::Denied {
+                    src_circle: src.clone(),
+                    dst_circle: dst.clone(),
+                    reason: reason.clone(),
+                };
+            }
+            CrossCircleDecision::SameCircle {
+                circle_id: src.clone(),
+            }
+        }
         (Some(src), Some(dst)) => {
             if let Some(ref iso) = query.isolation
                 && iso.cross_circle_allowed

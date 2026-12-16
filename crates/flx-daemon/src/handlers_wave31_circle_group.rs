@@ -1,24 +1,25 @@
-//! Wave 31A-Core Daemon RPC router, shared `Wave31State`, strict JSON param parser,
+//! Wave 31A-Core Daemon RPC router, shared `Wave31State`,
 //! and sovereign multi-circle handlers (`circle.list/create/toggle/set_vpn_share/add_bridge`).
+
+#[path = "handlers_wave31_dto.rs"]
+pub(crate) mod dto;
 
 use std::future::Future;
 use std::pin::Pin;
 
-use flx_core::{
-    Actor, GuardrailError, MultiExitPlanner, OutboundGroupStore, PlaneContext,
-    parse_strict_json_str,
-};
+use flx_core::{GuardrailError, MultiExitPlanner, OutboundGroupStore, is_valid_identifier_slug};
 use flx_i18n::{LocaleCatalog, ResponseEnvelope};
-use flx_mesh::{BridgeRule, CircleError, CircleManager, VpnSharePolicy};
-use serde::Deserialize;
-use serde::de::DeserializeOwned;
-use serde_json::{Map, Value, json};
+use flx_mesh::{BridgeRule, CircleManager, VpnSharePolicy};
+use serde_json::{Value, json};
 use tokio::sync::RwLock;
 
 use crate::handlers::err_env;
-use crate::handlers_ops::parse_plane_context;
 use crate::handlers_util::{invalid_arg_env, ok_connected};
 use crate::handlers_wave18_pair::require_human_trusted;
+use crate::handlers_wave31_circle_group::dto::{
+    AddBridgeDto, CreateCircleDto, EmptyDto, SetVpnShareDto, ToggleCircleDto, audit_and_ok,
+    check_trusted_read, map_circle_err, parse_strict_params,
+};
 use crate::handlers_wave31_group::{
     handle_group_delete, handle_group_list, handle_group_select_pool, handle_group_toggle,
     handle_group_upsert, handle_route_active_exits,
@@ -26,15 +27,6 @@ use crate::handlers_wave31_group::{
 use crate::runtime::DaemonRuntime;
 
 type BoxRpcFuture<'a> = Pin<Box<dyn Future<Output = ResponseEnvelope> + Send + 'a>>;
-
-const RPC_META_KEYS: &[&str] = &[
-    "actor_kind",
-    "actor_id",
-    "client_plane",
-    "qos_class",
-    "trust",
-    "locale",
-];
 
 /// Shared Wave 31A-Core kernel state attached to `DaemonRuntime`.
 #[derive(Debug, Default)]
@@ -68,118 +60,14 @@ pub(crate) fn try_route_wave31_rpc<'a>(
     }
 }
 
-#[derive(Debug, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub(crate) struct EmptyDto {}
-
-#[derive(Debug, Deserialize)]
-#[serde(deny_unknown_fields)]
-struct CreateCircleDto {
-    circle_id: String,
-    display_name: String,
-}
-
-#[derive(Debug, Deserialize)]
-#[serde(deny_unknown_fields)]
-struct ToggleCircleDto {
-    circle_id: String,
-    enabled: bool,
-}
-
-#[derive(Debug, Deserialize)]
-#[serde(deny_unknown_fields)]
-struct SetVpnShareDto {
-    circle_id: String,
-    mode: String,
-    #[serde(default)]
-    target_group_id: Option<String>,
-}
-
-#[derive(Debug, Deserialize)]
-#[serde(deny_unknown_fields)]
-struct AddBridgeDto {
-    src_circle: String,
-    src_peer: String,
-    dst_circle: String,
-    dst_peer: String,
-    dst_port: u16,
-}
-
-pub(crate) fn parse_strict_params<T: DeserializeOwned>(
-    p: &Value,
-    allow_null: bool,
-) -> Result<T, GuardrailError> {
-    let mut cleaned = Map::new();
-    match p {
-        Value::Null if allow_null => {}
-        Value::Object(map) => {
-            for (k, v) in map {
-                if !RPC_META_KEYS.contains(&k.as_str()) {
-                    cleaned.insert(k.clone(), v.clone());
-                }
-            }
-        }
-        _ => {
-            return Err(GuardrailError::invalid_argument(
-                "params",
-                "params must be a JSON object",
-            ));
-        }
-    }
-    let raw = serde_json::to_string(&Value::Object(cleaned))
-        .map_err(|e| GuardrailError::invalid_argument("params", &e.to_string()))?;
-    parse_strict_json_str::<T>(&raw)
-        .map_err(|e| GuardrailError::invalid_argument("params", &e.to_string()))
-}
-
-#[allow(clippy::too_many_arguments)]
-pub(crate) async fn audit_and_ok(
-    rt: &DaemonRuntime,
-    cat: &LocaleCatalog,
-    loc: &str,
-    actor: &Actor,
-    ctx: &PlaneContext,
-    action: &str,
-    step_id: &str,
-    detail: String,
-    mut facts: Value,
-) -> ResponseEnvelope {
-    match rt
-        .cp
-        .record_audited_mutation(actor, action, step_id, detail, ctx)
-        .await
-    {
-        Ok(sv) => {
-            if let Some(obj) = facts.as_object_mut() {
-                obj.insert("state_version".to_string(), json!(sv));
-            }
-            ok_connected(cat, loc, step_id, sv, facts)
-        }
-        Err(err) => err_env(cat, loc, step_id, err),
-    }
-}
-
-fn map_circle_err(err: CircleError) -> GuardrailError {
-    match err {
-        CircleError::CircleNotFound(id) => GuardrailError::not_found(&id),
-        CircleError::CircleAlreadyExists(id) => {
-            GuardrailError::conflict(&format!("circle '{id}' already exists"))
-        }
-        CircleError::HumanActorRequired(op) => {
-            GuardrailError::unauthorized(op, "human actor required")
-        }
-        other => GuardrailError::invalid_argument("circle", &other.to_string()),
-    }
-}
-
 async fn handle_circle_list(
     rt: &DaemonRuntime,
     cat: &LocaleCatalog,
     loc: &str,
     p: &Value,
 ) -> ResponseEnvelope {
-    if let Err(err) = parse_plane_context(p) {
-        return err_env(cat, loc, "circle.list", err);
+    if let Some(env) = check_trusted_read(rt, cat, loc, "circle.list", p).await {
+        return env;
     }
     if let Err(err) = parse_strict_params::<EmptyDto>(p, true) {
         return err_env(cat, loc, "circle.list", err);
@@ -316,17 +204,34 @@ async fn handle_circle_set_vpn_share(
             );
         }
     };
-    let view =
-        match rt
-            .wave31
-            .circles
-            .write()
-            .await
-            .set_vpn_share_policy(&dto.circle_id, policy, &actor)
-        {
+    // Global lock order: circles -> groups (deadlock-free).
+    let view = {
+        let mut circles = rt.wave31.circles.write().await;
+        let groups = rt.wave31.groups.read().await;
+        if let Some(gid) = policy.target_group_id() {
+            if !is_valid_identifier_slug(gid) {
+                return invalid_arg_env(
+                    cat,
+                    loc,
+                    "circle.set_vpn_share",
+                    "target_group_id",
+                    "invalid target_group_id slug",
+                );
+            }
+            if groups.get_group(gid).is_none() {
+                return err_env(
+                    cat,
+                    loc,
+                    "circle.set_vpn_share",
+                    GuardrailError::not_found(gid),
+                );
+            }
+        }
+        match circles.set_vpn_share_policy(&dto.circle_id, policy, &actor) {
             Ok(v) => v,
             Err(err) => return err_env(cat, loc, "circle.set_vpn_share", map_circle_err(err)),
-        };
+        }
+    };
     let detail = format!(
         "circle_id={},mode={}",
         view.circle_id,

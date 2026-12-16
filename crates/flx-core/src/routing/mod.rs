@@ -81,9 +81,9 @@ pub use node_policy::{
 };
 pub use outbound_group::{
     EPHEMERAL_POOL_DISPLAY_NAME, EPHEMERAL_POOL_GROUP_ID, GroupSelectionOutcome,
-    MAX_GROUP_NAME_LEN, MAX_GROUP_NODES, MAX_NODE_ID_LEN, MAX_OUTBOUND_GROUPS, OutagePolicy,
-    OutboundGroup, OutboundGroupError, OutboundGroupKind, OutboundGroupSpec, OutboundGroupStore,
-    OutboundGroupStrategy,
+    MAX_GROUP_BINDING_LEN, MAX_GROUP_BINDINGS, MAX_GROUP_NAME_LEN, MAX_GROUP_NODES,
+    MAX_NODE_ID_LEN, MAX_OUTBOUND_GROUPS, OutagePolicy, OutboundGroup, OutboundGroupError,
+    OutboundGroupKind, OutboundGroupSpec, OutboundGroupStore, OutboundGroupStrategy,
 };
 pub use process::{
     InMemoryProcessResolver, MacOsProcessResolver, NoopProcessResolver, ProcessAncestor,

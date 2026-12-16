@@ -1,3 +1,5 @@
+mod wave31_multi_exit_sec;
+
 use std::collections::{BTreeMap, HashMap};
 use std::time::{Duration, Instant};
 
