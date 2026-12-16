@@ -48,7 +48,6 @@ struct DevicesPathProbeCard: View {
                     systemImage: "point.topleft.down.to.point.bottomright.curvepath",
                     palette: palette,
                     disabled: viewModel.isResolvingLiquidRoute
-                        || viewModel.liquidProbeTarget.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
                 ) {
                     Task { await viewModel.resolveLiquidRoute() }
                 }

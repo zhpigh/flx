@@ -152,11 +152,6 @@ struct HomeHeroControlCard: View {
 
                     if let activeNode, !activeNode.isBuiltin {
                         Text("·").flxFg(palette.textTertiary)
-                        flxText(activeNode.protocolShortBadge, 10.5, .medium, palette.textSecondary, .monospaced)
-                            .flxLineLimit(1)
-                            .flxFixed(horizontal: true, vertical: false)
-                            .ltrTechnicalField()
-                        Text("·").flxFg(palette.textTertiary)
                         let lat = viewModel.latencyDisplay(for: activeNode)
                         flxText(latencyText(for: lat, localeStore: localeStore), 11.5, .regular, craftLatencyColor(for: lat, palette: palette), .monospaced)
                             .flxLineLimit(1)

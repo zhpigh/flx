@@ -74,65 +74,25 @@ struct NewCircleSheetView: View {
 
 /// Static zero-struct `AnyView` helpers for Wave 31B multi-circle hard isolation & per-circle VPN Share.
 enum Wave31CircleViews {
-    /// Progressive disclosure: when only 1 default circle exists, shows only a lightweight `+ New Circle`
-    /// button row; once `>1` circles exist, shows the clean horizontal circle switcher bar + isolation note.
+    /// Progressive disclosure: hidden when only 1 default circle exists; when `>1` circles exist,
+    /// renders the calm cross-circle hard-isolation reminder above the selected device stage
+    /// (circle switching itself lives as a neutral dropdown in the left device list header).
     @MainActor
     static func circleHeaderBar(
         viewModel: AppViewModel,
         palette: FlxCraftPalette,
         localeStore: GlobalLocaleStore
     ) -> AnyView {
-        let circles = viewModel.wave3031.circles
-        let selectedId = viewModel.activeSelectedCircle?.circleId ?? "personal"
-
-        if circles.count <= 1 {
+        guard viewModel.wave3031.circles.count > 1 else {
             return AnyView(EmptyView())
         }
 
-        return FlxVStack(alignment: .leading, spacing: 8) {
-            FlxHStack(spacing: 6) {
-                flxHList(spacing: 6, circles.map { circle in
-                    let isSelected = circle.circleId == selectedId
-                    let title = circle.isPersonal ? localeStore.ui("w31.circle_personal") : circle.displayName
-                    return FlxBtn {
-                        viewModel.wave3031.selectedCircleId = circle.circleId
-                    } label: {
-                        FlxHStack(spacing: 5) {
-                            if circle.isVpnShareEnabled {
-                                CraftStatusDot(color: isSelected ? palette.textOnAccent : palette.statusGreen, size: 5)
-                            }
-                            flxText(title, 12, isSelected ? .semibold : .medium, isSelected ? palette.textOnAccent : palette.textPrimary)
-                                .flxLineLimit(1)
-                        }
-                        .flxPad(.horizontal, 11)
-                        .flxFrame(height: 26)
-                        .craftCapsuleSurface(
-                            fill: isSelected ? palette.accent : palette.cardSurface,
-                            border: isSelected ? palette.accent : palette.cardBorder,
-                            lineWidth: 0.5
-                        )
-                    }
-                })
-
-                Spacer(minLength: 6)
-
-                CraftBorderedButton(
-                    title: localeStore.ui("w31.new_circle"),
-                    systemImage: "plus",
-                    height: 26,
-                    horizontalPadding: 9,
-                    palette: palette
-                ) {
-                    viewModel.wave3031.isNewCircleSheetPresented = true
-                }
-            }
-
-            FlxHStack(spacing: 6) {
-                flxIcon("lock.shield", 11, .regular, palette.textTertiary)
-                flxText(localeStore.ui("w31.circle_isolation_hint"), 11.5, .regular, palette.textSecondary)
-                    .flxFixed(horizontal: false, vertical: true)
-            }
+        return FlxHStack(spacing: 6) {
+            flxIcon("lock.shield", 11, .regular, palette.textTertiary)
+            flxText(localeStore.ui("w31.circle_isolation_hint"), 11.5, .regular, palette.textSecondary)
+                .flxFixed(horizontal: false, vertical: true)
         }
+        .flxPad(.horizontal, 2)
     }
 
     /// Per-circle VPN Share control section (1 Strategy B monochrome toggle; when ON, reveals
@@ -235,12 +195,14 @@ enum Wave31CircleViews {
                     }
                 }
 
-                if viewModel.wave3031.vpnShareNoticeCircleId == circle.circleId || circle.vpnShareMode == .exitOnly {
-                    FlxHStack(spacing: 6) {
-                        CraftStatusDot(color: palette.statusGreen, size: 5.5)
-                        flxText(localeStore.ui("w31.vpn_share_safe_hint"), 11, .medium, palette.statusGreen)
-                            .flxFixed(horizontal: false, vertical: true)
-                    }
+                let circleName = circle.isPersonal ? localeStore.ui("w31.circle_personal") : circle.displayName
+                FlxHStack(spacing: 6) {
+                    CraftStatusDot(color: palette.statusGreen, size: 5.5)
+                    flxText(
+                        localeStore.ui("w31.vpn_share_active_status", params: ["name": circleName]),
+                        11.5, .regular, palette.textSecondary
+                    )
+                    .flxFixed(horizontal: false, vertical: true)
                 }
             }
         }

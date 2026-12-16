@@ -100,7 +100,7 @@ struct CraftProtocolBadge: View {
 
     var body: AnyView {
         flxErase {
-        flxText(label, 10.5, .medium, palette.textSecondary, .rounded)
+        flxText(label, 10.5, .medium, palette.textTertiary, .rounded)
             .padding(.horizontal, 7)
             .frame(height: 20)
             .craftBoxSurface(fill: palette.badgeFill, border: palette.badgeBorder, radius: 6, lineWidth: 0.5)

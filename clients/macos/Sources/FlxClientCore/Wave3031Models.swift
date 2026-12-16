@@ -323,6 +323,7 @@ public struct Wave3031State: Sendable {
 
     public var circles: [CircleItemView] = []
     public var selectedCircleId: String = "personal"
+    public var circlePeersByCircleId: [String: [MeshPeerRecord]] = [:]
     public var isNewCircleSheetPresented: Bool = false
     public var isMutatingCircle: Bool = false
     public var vpnShareNoticeCircleId: String? = nil

@@ -93,6 +93,7 @@ enum EvidenceScreenshotExporter {
                 || vm.wave3031.isFeedbackSheetPresented
                 || vm.wave3031.isNewCircleSheetPresented
             pumpRunLoop(seconds: hasModal ? 0.45 : 0.30)
+            clearTextFieldChromeAndFocus(in: window)
             window.layoutIfNeeded()
             window.displayIfNeeded()
 
@@ -106,6 +107,7 @@ enum EvidenceScreenshotExporter {
             if let sheet = window.attachedSheet,
                let sheetTarget = sheet.contentView?.superview ?? sheet.contentView {
                 sheet.appearance = targetAppearance
+                clearTextFieldChromeAndFocus(in: sheet)
                 sheet.layoutIfNeeded()
                 sheet.displayIfNeeded()
                 let sheetImage = try captureViewAt2x(sheetTarget, appearance: targetAppearance)

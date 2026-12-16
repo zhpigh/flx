@@ -717,6 +717,7 @@ expected_w31 = [
     "w31-05-light-single-circle-hidden.png",
     "w31-06-dark-single-circle-hidden.png",
     "w31-07-dark-home-expanded.png",
+    "w31-08-light-outbound-group-create.png",
 ]
 w31_total = 0
 for name in expected_w31:

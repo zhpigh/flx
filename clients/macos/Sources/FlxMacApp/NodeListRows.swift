@@ -143,7 +143,7 @@ struct MasterNodeRow: View {
                             if isActiveConnected {
                                 CraftStatusDot(color: palette.statusGreen, size: 5.5)
                             }
-                            flxText(node.protocolShortBadge, 10.5, .regular, palette.textTertiary, .monospaced)
+                            flxText(node.protocolShortBadge, 10.5, .regular, palette.textTertiary.opacity(palette.isDark ? 0.70 : 0.74), .monospaced)
                                 .flxLineLimit(1)
                                 .ltrTechnicalField()
 

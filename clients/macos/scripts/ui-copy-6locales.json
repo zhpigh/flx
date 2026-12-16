@@ -541,6 +541,7 @@
       "w31.default_shared_group",
       "w31.edit_group",
       "w31.group_delete",
+      "w31.group_name_label",
       "w31.group_name_placeholder",
       "w31.group_nodes_label",
       "w31.group_paused_hint",
@@ -564,6 +565,7 @@
       "w31.strategy_label",
       "w31.strict_hold_alert",
       "w31.switch_default_temp",
+      "w31.vpn_share_active_status",
       "w31.vpn_share_group",
       "w31.vpn_share_mode.exit_only",
       "w31.vpn_share_mode.full_sub_sync",
@@ -1677,12 +1679,12 @@
       "ar": "يستخدم وضع التوجيه العام (القواعد / الشامل / المباشر) عند اختيار هذه العقدة."
     },
     "inspector.override_help_force_global": {
-      "en": "Temporarily switches to Global mode when this node is selected, and restores your previous mode when switching away.",
-      "zh-Hans": "选中此节点时自动临时切换为全局模式；切回其他节点时自动恢复原来的模式。",
-      "zh-Hant": "選取此節點時自動暫時切換為全域模式；切回其他節點時自動恢復原來的模式。",
-      "ja": "このノードを選択した間のみ一時的にグローバルモードへ切替え、別ノードに戻すと元のモードへ復元します。",
-      "de": "Wechselt bei Auswahl dieses Knotens voruebergehend in den Global-Modus und stellt beim Wechsel den vorherigen Modus wieder her.",
-      "ar": "يتحول مؤقتاً للوضع الشامل عند اختيار هذه العقدة، ويعود تلقائياً إلى الوضع السابق عند التبديل لغيرها."
+      "en": "Temporarily switches to Global mode while selected, and restores your previous mode afterward.",
+      "zh-Hans": "选中此节点时临时切为全局，切回其他节点自动恢复原模式。",
+      "zh-Hant": "選取此節點時暫時切為全域，切回其他節點自動恢復原模式。",
+      "ja": "このノード選択中のみ一時的にグローバルへ切替え、別ノードで元に戻します。",
+      "de": "Wechselt bei Auswahl voruebergehend in den Global-Modus und stellt spaeter den vorherigen Modus her.",
+      "ar": "يتحول مؤقتاً للوضع الشامل عند اختياره، ويعود تلقائياً للوضع السابق عند التبديل."
     },
     "inspector.override_help_rule_only": {
       "en": "Prevents selecting this node as the default exit; reserved exclusively for targets assigned in Rules.",
@@ -4732,6 +4734,14 @@
       "de": "Zu Ausgangsgruppe hinzufügen",
       "ar": "إضافة إلى مجموعة خروج"
     },
+    "w31.group_name_label": {
+      "en": "Name",
+      "zh-Hans": "名称",
+      "zh-Hant": "名稱",
+      "ja": "名前",
+      "de": "Name",
+      "ar": "الاسم"
+    },
     "w31.group_name_placeholder": {
       "en": "e.g. AI Line, JP/KR Media",
       "zh-Hans": "如：AI 专线、日韩媒体",
@@ -4757,12 +4767,12 @@
       "ar": "يختار ضمن {count} عقدة محددة فقط دون الانجراف لغيرها"
     },
     "w31.strategy_label": {
-      "en": "Selection Strategy",
-      "zh-Hans": "选路策略",
-      "zh-Hant": "選路策略",
+      "en": "Routing Method",
+      "zh-Hans": "选路方式",
+      "zh-Hant": "選路方式",
       "ja": "選択方式",
-      "de": "Auswahlstrategie",
-      "ar": "استراتيجية الاختيار"
+      "de": "Auswahlmodus",
+      "ar": "طريقة الاختيار"
     },
     "w31.strategy.fastest": {
       "en": "Fastest",
@@ -4797,12 +4807,12 @@
       "ar": "عند تعطل جميع العقد"
     },
     "w31.outage.strict_hold": {
-      "en": "Protect IP (Hold)",
-      "zh-Hans": "防串 IP 保护",
-      "zh-Hant": "防串 IP 保護",
-      "ja": "IP混在を防止",
-      "de": "IP schützen (Halten)",
-      "ar": "حماية عنوان IP"
+      "en": "Prevent IP Exposure",
+      "zh-Hans": "防止 IP 暴露",
+      "zh-Hant": "防止 IP 暴露",
+      "ja": "IP露出を防止",
+      "de": "IP-Offenlegung verhindern",
+      "ar": "منع كشف عنوان IP"
     },
     "w31.outage.fallback_default": {
       "en": "Fallback Default",
@@ -4948,13 +4958,21 @@
       "de": "Mein VPN für diesen Kreis freigeben",
       "ar": "مشاركة VPN الخاص بي مع هذه الدائرة"
     },
+    "w31.vpn_share_active_status": {
+      "en": "Sharing with {name}",
+      "zh-Hans": "正在共享给{name}",
+      "zh-Hant": "正在共享給{name}",
+      "ja": "{name} に共有中",
+      "de": "Freigabe aktiv für {name}",
+      "ar": "تتم المشاركة مع {name}"
+    },
     "w31.vpn_share_mode.exit_only": {
-      "en": "Exit Only (Recommended)",
-      "zh-Hans": "仅借道翻墙（不暴露订阅，推荐）",
-      "zh-Hant": "僅借道翻牆（不暴露訂閱，推薦）",
-      "ja": "出口のみ共有（購読非公開・推奨）",
-      "de": "Nur Ausgang (Empfohlen)",
-      "ar": "المخرج فقط (موصى به)"
+      "en": "Shared Access Only (Recommended)",
+      "zh-Hans": "仅共享上网通道（推荐）",
+      "zh-Hant": "僅共享上網通道（推薦）",
+      "ja": "接続経路のみ共有（推奨）",
+      "de": "Nur Zugang teilen (Empfohlen)",
+      "ar": "مشاركة قناة الاتصال فقط (موصى به)"
     },
     "w31.vpn_share_mode.full_sub_sync": {
       "en": "Sync Subscriptions",

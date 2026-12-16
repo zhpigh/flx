@@ -101,7 +101,7 @@ private struct CraftSegmentedControlBody: View {
                     .flxSetFont(flxFont(compact ? 11.5 : 12, isSelected ? .semibold : .regular))
                     .flxFg(
                         isSelected
-                            ? palette.textOnAccent
+                            ? palette.textPrimary
                             : (isHovered ? palette.textPrimary : palette.textSecondary)
                     )
                     .flxLineLimit(1)
@@ -109,7 +109,29 @@ private struct CraftSegmentedControlBody: View {
                     .flxPad(.horizontal, compact ? 8 : 11)
                     .flxFlexFrame(maxWidth: equalWidth ? .infinity : nil)
                     .flxFrame(height: compact ? 22 : 24)
-                    .craftBg(isSelected ? palette.accent : (isHovered ? palette.rowHoverFill : .clear), radius: 6)
+                    .background {
+                        if isSelected {
+                            flxRR(6)
+                                .fill(palette.thumbFill)
+                                .shadow(
+                                    color: Color.black.opacity(palette.isDark ? 0.28 : 0.07),
+                                    radius: 2,
+                                    x: 0,
+                                    y: 1
+                                )
+                        } else if isHovered {
+                            flxRR(6).fill(palette.rowHoverFill)
+                        }
+                    }
+                    .overlay {
+                        if isSelected {
+                            flxRR(6)
+                                .strokeBorder(
+                                    palette.isDark ? Color.white.opacity(0.08) : Color.black.opacity(0.08),
+                                    lineWidth: 0.5
+                                )
+                        }
+                    }
                     .flxShapeRR(6)
             }
             .flxHelp(helps[idx])
@@ -176,6 +198,7 @@ struct CraftBorderedButton: View {
 struct CraftPrimaryButton: View {
     let title: String
     var systemImage: String?
+    var shortcutBadge: String? = nil
     var height: CGFloat = 32
     var horizontalPadding: CGFloat = 14
     var fontSize: CGFloat = 12.5
@@ -196,6 +219,15 @@ struct CraftPrimaryButton: View {
                     .flxSetFont(flxFont(fontSize, .medium))
                     .flxLineLimit(1)
                     .flxFixed(horizontal: true, vertical: false)
+                if let shortcutBadge {
+                    Text(shortcutBadge)
+                        .flxSetFont(flxFont(10, .medium, .monospaced))
+                        .flxFg(palette.textOnAccent.opacity(0.82))
+                        .flxPad(.horizontal, 4.5)
+                        .flxFrame(height: 16)
+                        .craftBg(palette.textOnAccent.opacity(0.16), radius: 4)
+                        .ltrTechnicalField()
+                }
             }
             .flxFg(palette.textOnAccent)
             .flxPad(.horizontal, horizontalPadding)

@@ -16,6 +16,22 @@ public extension AppViewModel {
         wave3031.circles.count > 1
     }
 
+    var activeCircleMeshDevices: [UnifiedMeshDevice] {
+        let cid = activeSelectedCircle?.circleId ?? "personal"
+        if let scoped = wave3031.circlePeersByCircleId[cid] {
+            return scoped.map { p in
+                UnifiedMeshDevice(
+                    id: p.id, name: p.identity.hostname, virtualIp: p.identity.virtualIp,
+                    pubkeyFingerprint: p.identity.pubkeyFingerprint,
+                    lifecycleState: p.linkTruth == .offline ? .disconnected : .connected,
+                    linkTruth: p.linkTruth, lastRttMs: p.lastRttMs,
+                    isOwnDevice: false, isTrustedRecord: false, meshRecord: p
+                )
+            }
+        }
+        return unifiedMeshDevices
+    }
+
     var shouldShowConcurrentExitCapsule: Bool {
         let s = wave3031.activeExits
         return s.capsuleVisible || s.activeGroupCount > 1 || s.borrowedCircleCount > 0

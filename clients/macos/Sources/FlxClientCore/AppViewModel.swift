@@ -64,7 +64,7 @@ public final class AppViewModel: ObservableObject {
     @Published public var meshStatus: MeshStatusSnapshot?
     @Published public var meshPeers: [MeshPeerRecord] = []
     @Published public var liquidStatus: LiquidStatusSnapshot?
-    @Published public var liquidProbeTarget: String = "example.com:443"
+    @Published public var liquidProbeTarget: String = ""
     @Published public var lastLiquidDecision: LiquidRouteDecision?
     @Published public var isResolvingLiquidRoute: Bool = false
     @Published public var isUpdatingLiquidPolicy: Bool = false

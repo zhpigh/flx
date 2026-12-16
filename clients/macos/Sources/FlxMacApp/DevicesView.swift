@@ -18,6 +18,7 @@ struct DevicesView: View {
     @State private var selectedPeerId: String?
     @State private var isAddHovered: Bool = false
     @State private var isNewCircleHovered: Bool = false
+    @State private var isCircleMenuHovered: Bool = false
     @State private var hoveredPeerId: String?
     @State private var hoveredMenuPeerId: String?
 
@@ -26,7 +27,7 @@ struct DevicesView: View {
     }
 
     private var devices: [UnifiedMeshDevice] {
-        viewModel.unifiedMeshDevices
+        viewModel.activeCircleMeshDevices
     }
 
     private var selectedDevice: UnifiedMeshDevice? {
@@ -145,7 +146,11 @@ struct DevicesView: View {
     private var middleDeviceColumn: AnyView {
         AnyView(FlxVStack(spacing: 0) {
             FlxHStack(spacing: 6) {
-                flxText(localeStore.ui("devices.paired_section"), 12.5, .medium, palette.textSecondary)
+                if viewModel.shouldShowCircleSwitcher {
+                    circleDropdownSwitcher
+                } else {
+                    flxText(localeStore.ui("devices.paired_section"), 12.5, .medium, palette.textSecondary)
+                }
 
                 flxText("·", 12.5, .medium, palette.textTertiary)
 
@@ -192,6 +197,58 @@ struct DevicesView: View {
             .flxClip()
         }
         .background(palette.listColumn))
+    }
+
+    private var circleDropdownSwitcher: AnyView {
+        let active = viewModel.activeSelectedCircle
+        let activeTitle = (active?.isPersonal ?? true)
+            ? localeStore.ui("w31.circle_personal")
+            : (active?.displayName ?? localeStore.ui("w31.circle_personal"))
+        let selectedId = active?.circleId ?? "personal"
+
+        return FlxHStack(spacing: 4) {
+            flxText(activeTitle, 12.5, .semibold, palette.textPrimary)
+                .flxLineLimit(1)
+            flxIcon("chevron.down", 9.5, .semibold, palette.textSecondary)
+        }
+        .flxPad(.horizontal, 8)
+        .flxFrame(height: 24)
+        .craftBoxSurface(
+            fill: isCircleMenuHovered ? palette.rowHoverFill : palette.inputFill,
+            border: palette.cardBorder,
+            radius: 7,
+            lineWidth: 0.5
+        )
+        .overlay {
+            Menu {
+                ForEach(viewModel.wave3031.circles) { circle in
+                    Button {
+                        viewModel.wave3031.selectedCircleId = circle.circleId
+                        selectedPeerId = nil
+                    } label: {
+                        let title = circle.isPersonal ? localeStore.ui("w31.circle_personal") : circle.displayName
+                        if circle.circleId == selectedId {
+                            Label(title, systemImage: "checkmark")
+                        } else {
+                            Text(title)
+                        }
+                    }
+                }
+                Divider()
+                Button {
+                    viewModel.wave3031.isNewCircleSheetPresented = true
+                } label: {
+                    Label(localeStore.ui("w31.new_circle"), systemImage: "plus")
+                }
+            } label: {
+                Color.clear
+            }
+            .menuStyle(.borderlessButton)
+            .menuIndicator(.hidden)
+            .flxFlexFrame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+        .flxShapeRR(7)
+        .flxHover { isCircleMenuHovered = $0 }
     }
 
     private func deviceListRow(_ device: UnifiedMeshDevice, isSelected: Bool) -> AnyView {

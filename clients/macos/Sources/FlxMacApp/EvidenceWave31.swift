@@ -1,20 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
 
 #if FLX_INCLUDE_EVIDENCE
+import AppKit
 import FlxClientCore
 import Foundation
 
 /// Wave 31B offscreen 2x Retina evidence fixtures and exporter:
-/// - Multi-circle switcher expanded + circle isolation hint + per-circle VPN Share (light & dark)
-/// - Create / Edit custom outbound group modal over Nodes page (light & dark)
+/// - Multi-circle switcher in left device header + isolated family devices + VPN Share (light & dark)
+/// - Edit & Create custom outbound group modal over Nodes page (light & dark)
 /// - Single default circle progressive disclosure (switcher completely hidden, light & dark)
 /// - Dark expanded sidebar showcase (24pt matte-obsidian-bg white Youkun Logo + neutral charcoal sparkline)
 @MainActor
 enum EvidenceWave31Fixtures {
     static func configureMultiCircle(_ vm: AppViewModel) {
         vm.activePage = .devices
-        vm.liquidStatus = sampleLiquidStatus()
-        vm.meshPeers = samplePeers()
+        vm.liquidProbeTarget = ""
+        vm.liquidStatus = sampleLiquidStatus(pairedCount: 3)
+        let personalPeers = samplePersonalPeers()
+        let familyPeers = sampleFamilyPeers()
+        vm.meshPeers = personalPeers
         vm.wave3031.outboundGroups = sampleOutboundGroups()
         vm.wave3031.circles = [
             CircleItemView(
@@ -23,7 +27,7 @@ enum EvidenceWave31Fixtures {
                 subnetCidr: "100.64.1.0/24",
                 dnsSuffix: "personal.flx",
                 vpnShareMode: .disabled,
-                peerCount: 2
+                peerCount: personalPeers.count
             ),
             CircleItemView(
                 circleId: "family",
@@ -32,8 +36,12 @@ enum EvidenceWave31Fixtures {
                 dnsSuffix: "family.flx",
                 vpnShareMode: .exitOnly,
                 vpnShareTargetGroupId: "ai-line",
-                peerCount: 2
+                peerCount: familyPeers.count
             )
+        ]
+        vm.wave3031.circlePeersByCircleId = [
+            "personal": personalPeers,
+            "family": familyPeers
         ]
         vm.wave3031.selectedCircleId = "family"
         vm.wave3031.vpnShareNoticeCircleId = "family"
@@ -41,8 +49,10 @@ enum EvidenceWave31Fixtures {
 
     static func configureSingleCircleHidden(_ vm: AppViewModel) {
         vm.activePage = .devices
-        vm.liquidStatus = sampleLiquidStatus()
-        vm.meshPeers = samplePeers()
+        vm.liquidProbeTarget = ""
+        let personalPeers = samplePersonalPeers()
+        vm.liquidStatus = sampleLiquidStatus(pairedCount: personalPeers.count)
+        vm.meshPeers = personalPeers
         vm.wave3031.circles = [
             CircleItemView(
                 circleId: "personal",
@@ -50,9 +60,10 @@ enum EvidenceWave31Fixtures {
                 subnetCidr: "100.64.1.0/24",
                 dnsSuffix: "personal.flx",
                 vpnShareMode: .disabled,
-                peerCount: 2
+                peerCount: personalPeers.count
             )
         ]
+        vm.wave3031.circlePeersByCircleId = ["personal": personalPeers]
         vm.wave3031.selectedCircleId = "personal"
     }
 
@@ -64,51 +75,26 @@ enum EvidenceWave31Fixtures {
         vm.wave3031.isGroupSheetPresented = true
     }
 
+    static func configureOutboundGroupCreateSheet(_ vm: AppViewModel) {
+        vm.activePage = .connect
+        vm.wave3031.outboundGroups = sampleOutboundGroups()
+        vm.wave3031.editingGroup = nil
+        vm.wave3031.draftGroupNodeIds = []
+        vm.wave3031.isGroupSheetPresented = true
+    }
+
     static func configureDarkHomeExpanded(_ vm: AppViewModel) {
         EvidenceFixtures.configureHome(vm)
         vm.wave3031.outboundGroups = sampleOutboundGroups()
-        vm.wave3031.activeExits = ActiveExitSummaryView(
-            activeGroupCount: 2,
-            borrowedCircleCount: 1,
-            ephemeralPoolActive: false,
-            capsuleVisible: true,
-            activeGroups: [
-                ActiveExitGroupItem(
-                    groupId: "ai-line",
-                    name: "AI 专线",
-                    strategy: .fastest,
-                    outagePolicy: .strictHold,
-                    poolSize: 2,
-                    healthyCount: 2
-                ),
-                ActiveExitGroupItem(
-                    groupId: "jp-media",
-                    name: "日韩媒体",
-                    strategy: .failover,
-                    outagePolicy: .strictHold,
-                    poolSize: 2,
-                    healthyCount: 2
-                )
-            ],
-            borrowedCircles: [
-                BorrowedCircleItem(
-                    circleId: "family",
-                    displayName: "家人圈",
-                    shareMode: "exit_only",
-                    targetGroupId: "ai-line",
-                    exposesSubscriptionSecrets: false
-                )
-            ]
-        )
     }
 
-    private static func sampleLiquidStatus() -> LiquidStatusSnapshot {
+    private static func sampleLiquidStatus(pairedCount: Int) -> LiquidStatusSnapshot {
         LiquidStatusSnapshot(
             localNodeId: "macbook-pro",
             shareEgress: .auto,
-            pairedNodesCount: 2,
-            verifiedEgressCount: 2,
-            activeEdgesCount: 2,
+            pairedNodesCount: pairedCount,
+            verifiedEgressCount: pairedCount,
+            activeEdgesCount: pairedCount,
             activeRouteCacheCount: 4,
             activePinsCount: 0,
             hysteresisHolds: 0,
@@ -117,7 +103,7 @@ enum EvidenceWave31Fixtures {
         )
     }
 
-    private static func samplePeers() -> [MeshPeerRecord] {
+    private static func samplePersonalPeers() -> [MeshPeerRecord] {
         [
             MeshPeerRecord(
                 identity: PublicPeerIdentity(
@@ -125,7 +111,7 @@ enum EvidenceWave31Fixtures {
                     pubkeyHex: "8d4f92c1",
                     pubkeyFingerprint: "fp:8d4f92c1",
                     hostname: "Mac Studio 客厅",
-                    virtualIp: "100.64.18.11"
+                    virtualIp: "100.64.1.11"
                 ),
                 endpoints: [],
                 linkTruth: .directVerified,
@@ -137,11 +123,52 @@ enum EvidenceWave31Fixtures {
                     pubkeyHex: "5b7e3a90",
                     pubkeyFingerprint: "fp:5b7e3a90",
                     hostname: "iPhone 16 Pro",
-                    virtualIp: "100.64.18.27"
+                    virtualIp: "100.64.1.27"
                 ),
                 endpoints: [],
                 linkTruth: .relayedVerified,
                 lastRttMs: 28
+            )
+        ]
+    }
+
+    private static func sampleFamilyPeers() -> [MeshPeerRecord] {
+        [
+            MeshPeerRecord(
+                identity: PublicPeerIdentity(
+                    nodeId: "fam-1",
+                    pubkeyHex: "3c9a71e4",
+                    pubkeyFingerprint: "fp:3c9a71e4",
+                    hostname: "妈妈的 iPad Air",
+                    virtualIp: "100.64.2.14"
+                ),
+                endpoints: [],
+                linkTruth: .directVerified,
+                lastRttMs: 16
+            ),
+            MeshPeerRecord(
+                identity: PublicPeerIdentity(
+                    nodeId: "fam-2",
+                    pubkeyHex: "7e2b60d8",
+                    pubkeyFingerprint: "fp:7e2b60d8",
+                    hostname: "爸爸的 MacBook Air",
+                    virtualIp: "100.64.2.19"
+                ),
+                endpoints: [],
+                linkTruth: .relayedVerified,
+                lastRttMs: 34
+            ),
+            MeshPeerRecord(
+                identity: PublicPeerIdentity(
+                    nodeId: "fam-3",
+                    pubkeyHex: "91d4f0a2",
+                    pubkeyFingerprint: "fp:91d4f0a2",
+                    hostname: "客厅 Apple TV",
+                    virtualIp: "100.64.2.25"
+                ),
+                endpoints: [],
+                linkTruth: .directVerified,
+                lastRttMs: 9
             )
         ]
     }
@@ -169,6 +196,27 @@ enum EvidenceWave31Fixtures {
 }
 
 extension EvidenceScreenshotExporter {
+    /// Clears auto-assigned first-responder focus/selection rings and ensures every `NSTextField`
+    /// paints with a completely transparent background so zero opaque text-layer boxes appear.
+    static func clearTextFieldChromeAndFocus(in window: NSWindow) {
+        window.makeFirstResponder(nil)
+        if let root = window.contentView?.superview ?? window.contentView {
+            stripTextFieldBackgrounds(in: root)
+        }
+    }
+
+    private static func stripTextFieldBackgrounds(in view: NSView) {
+        if let tf = view as? NSTextField {
+            tf.drawsBackground = false
+            tf.backgroundColor = .clear
+            tf.isBezeled = false
+            tf.focusRingType = .none
+        }
+        for child in view.subviews {
+            stripTextFieldBackgrounds(in: child)
+        }
+    }
+
     static func renderWave31(to outputDir: URL) throws {
         try FileManager.default.createDirectory(at: outputDir, withIntermediateDirectories: true)
         try renderMainWindow(
@@ -219,6 +267,13 @@ extension EvidenceScreenshotExporter {
             theme: .dark,
             locale: "zh-Hans",
             configure: EvidenceWave31Fixtures.configureDarkHomeExpanded
+        )
+        try renderMainWindow(
+            filename: "w31-08-light-outbound-group-create.png",
+            to: outputDir,
+            theme: .light,
+            locale: "zh-Hans",
+            configure: EvidenceWave31Fixtures.configureOutboundGroupCreateSheet
         )
     }
 }

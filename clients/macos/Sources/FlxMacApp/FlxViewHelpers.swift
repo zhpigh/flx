@@ -285,7 +285,11 @@ func _flxPlainStyle(_ v: AnyView) -> AnyView {
 
 @inline(never)
 func _flxPlainTextField(_ v: AnyView) -> AnyView {
-    AnyView(v.textFieldStyle(.plain))
+    AnyView(
+        v.textFieldStyle(.plain)
+            .background(Color.clear)
+            .focusEffectDisabled()
+    )
 }
 
 @inline(never)

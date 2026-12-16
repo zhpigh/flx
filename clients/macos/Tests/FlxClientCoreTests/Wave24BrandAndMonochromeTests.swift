@@ -203,5 +203,13 @@ final class Wave24BrandAndMonochromeTests: XCTestCase {
         XCTAssertEqual(UiCopyCatalog.translate(key: "settings.advanced_hint", chain: ["zh-Hans"]), "连接状态与诊断信息")
         XCTAssertTrue(UiCopyCatalog.translate(key: "settings.feedback_hint", chain: ["zh-Hans"]).contains("发送前可预览，敏感信息已隐去"))
         XCTAssertTrue(UiCopyCatalog.translate(key: "inspector.allow_only_hint", chain: ["zh-Hans"]).contains("域名、服务地址或应用"))
+        XCTAssertEqual(UiCopyCatalog.translate(key: "w31.vpn_share_mode.exit_only", chain: ["zh-Hans"]), "仅共享上网通道（推荐）")
+        XCTAssertEqual(UiCopyCatalog.translate(key: "w31.outage.strict_hold", chain: ["zh-Hans"]), "防止 IP 暴露")
+        XCTAssertEqual(UiCopyCatalog.translate(key: "w31.strategy_label", chain: ["zh-Hans"]), "选路方式")
+        XCTAssertEqual(UiCopyCatalog.translate(key: "w31.group_name_label", chain: ["zh-Hans"]), "名称")
+        let controlsSrc = try String(contentsOf: appSrcDir.appendingPathComponent("CraftControls.swift"), encoding: .utf8)
+        XCTAssertTrue(controlsSrc.contains("palette.thumbFill"))
+        let helpersSrc = try String(contentsOf: appSrcDir.appendingPathComponent("FlxViewHelpers.swift"), encoding: .utf8)
+        XCTAssertTrue(helpersSrc.contains(".background(Color.clear)"))
     }
 }

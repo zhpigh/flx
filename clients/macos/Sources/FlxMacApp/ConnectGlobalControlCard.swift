@@ -91,7 +91,7 @@ struct ConnectGlobalControlCard: View {
 
             if let activeNode, !activeNode.isBuiltin {
                 Text("·").flxFg(palette.textTertiary)
-                flxText(activeNode.protocolShortBadge, 11, .medium, palette.textTertiary, .monospaced)
+                flxText(activeNode.protocolShortBadge, 11, .regular, palette.textTertiary.opacity(palette.isDark ? 0.72 : 0.76), .monospaced)
                     .flxLineLimit(1)
                     .flxFixed(horizontal: true, vertical: false)
                     .ltrTechnicalField()
