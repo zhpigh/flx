@@ -66,6 +66,8 @@ pub struct NodeHealthSnapshot {
     pub health_score: u32,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub ema_rtt_ms: Option<u64>,
+    #[serde(default)]
+    pub ema_jitter_ms: u64,
     pub success_count: u64,
     pub failure_count: u64,
     pub consecutive_failures: u32,
@@ -126,14 +128,36 @@ pub fn resolve_policy_target_adaptive(
     failed_nodes: &HashSet<String>,
     scorer: &AdaptiveNodeScorer,
 ) -> RegionSelectOutcome {
+    resolve_policy_target_adaptive_with_incumbent(
+        target,
+        nodes,
+        None,
+        latency_cache,
+        failed_nodes,
+        scorer,
+    )
+}
+
+/// Resolve a policy target with anti-oscillation hysteresis around `current_incumbent`.
+pub fn resolve_policy_target_adaptive_with_incumbent(
+    target: &str,
+    nodes: &[OutboundNode],
+    current_incumbent: Option<&str>,
+    latency_cache: &HashMap<String, u64>,
+    failed_nodes: &HashSet<String>,
+    scorer: &AdaptiveNodeScorer,
+) -> RegionSelectOutcome {
     let mut outcome = resolve_policy_target(target, nodes, latency_cache, failed_nodes);
     if outcome.fail_closed {
         return outcome;
     }
     match PolicyTarget::parse(target) {
         Ok(PolicyTarget::AutoFastest | PolicyTarget::AutoRegion(_)) => {
-            let ranked =
-                scorer.rank_runnable_candidates(&outcome.fallback_candidates, latency_cache);
+            let ranked = scorer.select_with_hysteresis(
+                &outcome.fallback_candidates,
+                current_incumbent,
+                latency_cache,
+            );
             if let Some(first) = ranked.first().cloned() {
                 outcome.resolved_outbound = Some(first);
                 outcome.fallback_candidates = ranked;
@@ -160,4 +184,20 @@ pub fn resolve_policy_target_adaptive(
         _ => {}
     }
     outcome
+}
+
+/// Select the best default outbound node using `AdaptiveNodeScorer` (EWMA RTT + jitter + failure
+/// penalty + cooldown + hysteresis), automatically exempting `is_info_placeholder_node` banners.
+pub fn select_best_outbound_adaptive(
+    nodes: &[OutboundNode],
+    current_incumbent: Option<&str>,
+    latency_cache: &HashMap<String, u64>,
+    scorer: &AdaptiveNodeScorer,
+) -> Option<String> {
+    let routable = filter_routable_proxy_nodes(nodes);
+    let names: Vec<String> = routable.iter().map(|n| n.name.clone()).collect();
+    scorer
+        .select_with_hysteresis(&names, current_incumbent, latency_cache)
+        .into_iter()
+        .next()
 }

@@ -198,9 +198,20 @@ impl ControlPlane {
         actor: &Actor,
         tx_id: &str,
     ) -> Result<(u64, RoutingMode, String), GuardrailError> {
+        if !crate::is_valid_identifier_slug(tx_id) {
+            return Err(GuardrailError::invalid_argument(
+                "tx_id",
+                "invalid tx_id slug",
+            ));
+        }
         let started = Instant::now();
         let mut st = self.inner.write().await;
-        if !st.pending_tx.as_ref().is_some_and(|p| p.tx_id == tx_id) {
+        let caller_id = actor.actor_id();
+        if !st
+            .pending_tx
+            .as_ref()
+            .is_some_and(|p| p.tx_id == tx_id && (actor.is_human() || p.actor_id == caller_id))
+        {
             return Err(GuardrailError::not_found(tx_id));
         }
         let tx = st.pending_tx.take().unwrap();

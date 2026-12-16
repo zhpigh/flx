@@ -21,9 +21,10 @@ async fn require_connected_peer(
     p: &Value,
 ) -> Result<TrustedPeerView, GuardrailError> {
     let peer_id = crate::handlers_util::param_str(p, "peer_id")
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-        .ok_or_else(|| GuardrailError::invalid_argument("peer_id", "missing paired peer_id"))?;
+        .filter(|s| flx_core::is_valid_peer_id(s))
+        .ok_or_else(|| {
+            GuardrailError::invalid_argument("peer_id", "missing or invalid paired peer_id slug")
+        })?;
     let peer = rt
         .mesh
         .read()
@@ -47,8 +48,22 @@ pub(crate) async fn handle_mesh_sub_summaries(
     locale_pref: &str,
     p: &Value,
 ) -> ResponseEnvelope {
-    if let Err(err) = parse_plane_context(p) {
-        return err_env(catalog, locale_pref, "mesh.sub_summaries", err);
+    let actor = parse_actor(p);
+    let ctx = match parse_plane_context(p) {
+        Ok(c) => c,
+        Err(err) => return err_env(catalog, locale_pref, "mesh.sub_summaries", err),
+    };
+    if ctx.trust.is_untrusted() {
+        return crate::handlers_util::reject_untrusted_env(
+            rt,
+            catalog,
+            locale_pref,
+            &actor,
+            ("mesh.sub_summaries", "mesh.sub_summaries"),
+            "untrusted_external cannot probe paired peers or subscription summaries",
+            &ctx,
+        )
+        .await;
     }
     let peer = match require_connected_peer(rt, "mesh.sub_summaries", p).await {
         Ok(v) => v,

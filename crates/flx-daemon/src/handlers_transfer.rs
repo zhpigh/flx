@@ -7,68 +7,37 @@
 //! - P2-2: Duplicate `transfer_id` & capacity re-check under write lock + rollback on audit failure.
 //! - P2-3: `tokio::task::spawn_blocking` offload for streaming disk manifest hashing.
 
-use std::collections::HashSet;
-
-use flx_core::{GuardrailError, PlaneContext, QosClass};
+use flx_core::{Actor, GuardrailError, PlaneContext};
 use flx_i18n::{LocaleCatalog, MessageKey, ResponseEnvelope, params};
 use flx_mesh::{
-    ChunkBitmap, SOVEREIGN_TRANSFER_SCHEMA_V1, TransferCarrier, TransferManifest, TransferState,
-    UntrustedTransferManifestDto, build_manifest_from_sandbox_file, build_resume_plan,
+    ChunkBitmap, SOVEREIGN_TRANSFER_SCHEMA_V1, TransferCarrier, TransferState, build_resume_plan,
 };
 use serde_json::{Value, json};
 
 use crate::handlers::{err_env, ok_env, parse_actor};
 use crate::handlers_ops::parse_plane_context;
+use crate::handlers_util::{invalid_arg_env, param_str, reject_untrusted_env};
 use crate::runtime::DaemonRuntime;
 use crate::transfer_runtime::{
-    MAX_TRACKED_TRANSFERS, TrackedTransfer, generate_transfer_id, parse_chunk_size_bytes,
-    reject_bare_host_path,
+    MAX_TRACKED_TRANSFERS, TrackedTransfer, build_offer_manifest, reject_bare_host_path,
 };
 
-async fn build_offer_manifest(
+async fn check_transfer_auth(
     rt: &DaemonRuntime,
+    cat: &LocaleCatalog,
+    loc: &str,
+    step: &'static str,
     p: &Value,
-    ctx: &PlaneContext,
-    existing_ids: &HashSet<String>,
-) -> Result<TransferManifest, GuardrailError> {
-    if let Some(mval) = p.get("manifest") {
-        let dto: UntrustedTransferManifestDto = serde_json::from_value(mval.clone())
-            .map_err(|e| GuardrailError::invalid_argument("manifest", &e.to_string()))?;
-        return dto
-            .into_validated_manifest(Some(existing_ids))
-            .map_err(|e| GuardrailError::invalid_argument(e.error_code(), &e.to_string()));
+    deny_msg: &'static str,
+) -> Result<(Actor, PlaneContext), Box<ResponseEnvelope>> {
+    let actor = parse_actor(p);
+    let ctx = parse_plane_context(p).map_err(|e| Box::new(err_env(cat, loc, step, e)))?;
+    if ctx.trust.is_untrusted() {
+        return Err(Box::new(
+            reject_untrusted_env(rt, cat, loc, &actor, (step, step), deny_msg, &ctx).await,
+        ));
     }
-    if let Some(rel) = crate::handlers_util::param_str(p, "rel_path") {
-        let root = rt.transfer.sandbox_root().ok_or_else(|| {
-            GuardrailError::invalid_argument("sandbox_root", "transfer sandbox not configured")
-        })?;
-        let tid = crate::handlers_util::param_str(p, "transfer_id")
-            .map(ToOwned::to_owned)
-            .unwrap_or_else(generate_transfer_id);
-        if existing_ids.contains(&tid) {
-            return Err(GuardrailError::invalid_argument(
-                "DUPLICATE_TRANSFER_ID",
-                "duplicate transfer_id",
-            ));
-        }
-        let csize = parse_chunk_size_bytes(p)?;
-        let carrier_raw = crate::handlers_util::param_str(p, "carrier").unwrap_or("lan_wifi");
-        let carrier = TransferCarrier::parse(carrier_raw)
-            .map_err(|e| GuardrailError::invalid_argument(e.error_code(), &e.to_string()))?;
-        let qos = ctx.qos_class.unwrap_or(QosClass::Bulk);
-        let rel_owned = rel.to_string();
-        let (m, _) = tokio::task::spawn_blocking(move || {
-            build_manifest_from_sandbox_file(&root, &rel_owned, &tid, csize, carrier, qos)
-        })
-        .await
-        .map_err(|e| GuardrailError::invalid_argument("manifest", &e.to_string()))?
-        .map_err(|e| GuardrailError::invalid_argument(e.error_code(), &e.to_string()))?;
-        return Ok(m);
-    }
-    Err(GuardrailError::invalid_argument(
-        "manifest",
-        "provide manifest or sandboxed rel_path",
-    ))
+    Ok((actor, ctx))
 }
 
 pub(crate) async fn handle_transfer_offer(
@@ -77,29 +46,25 @@ pub(crate) async fn handle_transfer_offer(
     locale_pref: &str,
     p: &Value,
 ) -> ResponseEnvelope {
-    let actor = parse_actor(p);
-    let ctx = match parse_plane_context(p) {
-        Ok(c) => c,
-        Err(err) => return err_env(catalog, locale_pref, "transfer.offer", err),
+    let (actor, ctx) = match check_transfer_auth(
+        rt,
+        catalog,
+        locale_pref,
+        "transfer.offer",
+        p,
+        "untrusted_external cannot offer transfers",
+    )
+    .await
+    {
+        Ok(v) => v,
+        Err(env) => return *env,
     };
-    if ctx.trust.is_untrusted() {
-        return crate::handlers_util::reject_untrusted_env(
-            rt,
-            catalog,
-            locale_pref,
-            &actor,
-            ("transfer.offer", "transfer.offer"),
-            "untrusted_external cannot offer transfers",
-            &ctx,
-        )
-        .await;
-    }
     if let Err(err) = reject_bare_host_path(p) {
         return err_env(catalog, locale_pref, "transfer.offer", err);
     }
     let dry_run = p.get("dry_run").and_then(Value::as_bool).unwrap_or(false);
     let existing_ids = rt.transfer.known_transfer_ids().await;
-    let manifest = match build_offer_manifest(rt, p, &ctx, &existing_ids).await {
+    let manifest = match build_offer_manifest(&rt.transfer, p, &ctx, &existing_ids).await {
         Ok(m) => m,
         Err(err) => return err_env(catalog, locale_pref, "transfer.offer", err),
     };
@@ -133,7 +98,7 @@ pub(crate) async fn handle_transfer_offer(
     {
         let mut sessions = rt.transfer.sessions.write().await;
         if sessions.contains_key(&manifest.transfer_id) {
-            return crate::handlers_util::invalid_arg_env(
+            return invalid_arg_env(
                 catalog,
                 locale_pref,
                 "transfer.offer",
@@ -142,7 +107,7 @@ pub(crate) async fn handle_transfer_offer(
             );
         }
         if sessions.len() >= MAX_TRACKED_TRANSFERS {
-            return crate::handlers_util::invalid_arg_env(
+            return invalid_arg_env(
                 catalog,
                 locale_pref,
                 "transfer.offer",
@@ -208,41 +173,38 @@ pub(crate) async fn handle_transfer_resume(
     locale_pref: &str,
     p: &Value,
 ) -> ResponseEnvelope {
-    let actor = parse_actor(p);
-    let ctx = match parse_plane_context(p) {
-        Ok(c) => c,
-        Err(err) => return err_env(catalog, locale_pref, "transfer.resume", err),
+    let (actor, ctx) = match check_transfer_auth(
+        rt,
+        catalog,
+        locale_pref,
+        "transfer.resume",
+        p,
+        "untrusted_external cannot resume transfers",
+    )
+    .await
+    {
+        Ok(v) => v,
+        Err(env) => return *env,
     };
-    if ctx.trust.is_untrusted() {
-        return crate::handlers_util::reject_untrusted_env(
-            rt,
-            catalog,
-            locale_pref,
-            &actor,
-            ("transfer.resume", "transfer.resume"),
-            "untrusted_external cannot resume transfers",
-            &ctx,
-        )
-        .await;
-    }
     if let Err(err) = reject_bare_host_path(p) {
         return err_env(catalog, locale_pref, "transfer.resume", err);
     }
-    let Some(tid) = crate::handlers_util::param_str(p, "transfer_id") else {
-        return crate::handlers_util::invalid_arg_env(
+    let Some(tid) = param_str(p, "transfer_id").filter(|s| flx_core::is_valid_identifier_slug(s))
+    else {
+        return invalid_arg_env(
             catalog,
             locale_pref,
             "transfer.resume",
             "transfer_id",
-            "missing transfer_id",
+            "missing or invalid transfer_id slug",
         );
     };
     let dry_run = p.get("dry_run").and_then(Value::as_bool).unwrap_or(false);
-    let next_carrier = match crate::handlers_util::param_str(p, "carrier") {
+    let next_carrier = match param_str(p, "carrier") {
         Some(raw) => match TransferCarrier::parse(raw) {
             Ok(c) => Some(c),
             Err(e) => {
-                return crate::handlers_util::invalid_arg_env(
+                return invalid_arg_env(
                     catalog,
                     locale_pref,
                     "transfer.resume",
@@ -255,7 +217,11 @@ pub(crate) async fn handle_transfer_resume(
     };
 
     let mut sessions = rt.transfer.sessions.write().await;
-    let Some(tracked) = sessions.get_mut(tid) else {
+    let caller_id = actor.actor_id();
+    let Some(tracked) = sessions
+        .get_mut(tid)
+        .filter(|t| actor.is_human() || t.owner_actor == caller_id)
+    else {
         return err_env(
             catalog,
             locale_pref,
@@ -264,7 +230,7 @@ pub(crate) async fn handle_transfer_resume(
         );
     };
     if tracked.state == TransferState::Finalizing {
-        return crate::handlers_util::invalid_arg_env(
+        return invalid_arg_env(
             catalog,
             locale_pref,
             "transfer.resume",
@@ -274,11 +240,11 @@ pub(crate) async fn handle_transfer_resume(
     }
 
     let mut merged_bm = tracked.manifest.chunk_bitmap.clone();
-    if let Some(bm_raw) = crate::handlers_util::param_str(p, "chunk_bitmap") {
+    if let Some(bm_raw) = param_str(p, "chunk_bitmap") {
         let peer_bm = match ChunkBitmap::from_base64url(bm_raw, tracked.manifest.chunk_count) {
             Ok(b) => b,
             Err(e) => {
-                return crate::handlers_util::invalid_arg_env(
+                return invalid_arg_env(
                     catalog,
                     locale_pref,
                     "transfer.resume",
@@ -288,7 +254,7 @@ pub(crate) async fn handle_transfer_resume(
             }
         };
         if let Err(e) = merged_bm.merge_verified(&peer_bm) {
-            return crate::handlers_util::invalid_arg_env(
+            return invalid_arg_env(
                 catalog,
                 locale_pref,
                 "transfer.resume",
@@ -371,11 +337,25 @@ pub(crate) async fn handle_transfer_status(
     locale_pref: &str,
     p: &Value,
 ) -> ResponseEnvelope {
-    if let Err(err) = parse_plane_context(p) {
-        return err_env(catalog, locale_pref, "transfer.status", err);
-    }
+    let (actor, _) = match check_transfer_auth(
+        rt,
+        catalog,
+        locale_pref,
+        "transfer.status",
+        p,
+        "untrusted_external cannot inspect transfers",
+    )
+    .await
+    {
+        Ok(v) => v,
+        Err(env) => return *env,
+    };
     let st = rt.cp.status().await;
-    let transfers = rt.transfer.status_views().await;
+    let owner_filter = (!actor.is_human()).then(|| actor.actor_id());
+    let transfers = rt
+        .transfer
+        .status_views_for_actor(owner_filter.as_deref())
+        .await;
     let web_share = rt.transfer.web_share_status().await;
     ok_env(
         catalog,

@@ -79,6 +79,18 @@ pub(crate) fn cancel_session_in_table(
     tid: &str,
     actor: Option<&str>,
 ) -> Result<(), TransferError> {
+    if !flx_core::is_valid_identifier_slug(tid) {
+        return Err(TransferError::InvalidTransferId(
+            "invalid transfer_id slug".into(),
+        ));
+    }
+    if let Some(a) = actor
+        && !flx_core::is_valid_identifier_slug(a)
+    {
+        return Err(TransferError::UntrustedCaller(
+            "invalid owner_actor slug".into(),
+        ));
+    }
     let mut g = sessions
         .lock()
         .map_err(|_| TransferError::Protocol("session lock poisoned".into()))?;

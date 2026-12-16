@@ -474,6 +474,8 @@ med_fp_mb = med_fp_kb / 1024.0
 print(f"FlxMacApp GUI cold start (5 runs): internal_init median={med_init:.2f} ms, process_wall median={med_wall:.2f} ms (limit < 500.00 ms)")
 print(f"FlxMacApp GUI idle memory (5 runs): resident RSS={med_rss_mb:.2f} MB ({med_rss_kb:,} KB), phys_footprint={med_fp_mb:.2f} MB ({med_fp_kb:,} KB)")
 print(f"FlxMacApp GUI deferred state      : inspector_deferred={last_payload['inspector_deferred']}, menu_bar_ready={last_payload['menu_bar_ready']}, locales={last_payload['locales_loaded']}, theme={last_payload['theme']}")
+if "phases_ms" in last_payload:
+    print(f"FlxMacApp GUI phase profile (last): {json.dumps(last_payload['phases_ms'], sort_keys=True)}")
 
 if med_wall >= 500.0:
     print(f"FAIL: FlxMacApp process wall cold-start median {med_wall:.2f} ms >= 500.00 ms", file=sys.stderr)

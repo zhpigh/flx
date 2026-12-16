@@ -1,5 +1,6 @@
 pub mod adaptive;
 pub mod adaptive_region;
+mod adaptive_score;
 pub(crate) mod compiled_expr;
 pub mod endpoint;
 pub mod engine;
@@ -30,6 +31,7 @@ pub use adaptive::{
 };
 pub use adaptive_region::{
     build_region_member_groups, list_region_groups_adaptive, resolve_policy_target_adaptive,
+    resolve_policy_target_adaptive_with_incumbent, select_best_outbound_adaptive,
 };
 pub(crate) use compiled_expr::CompiledExpr;
 pub use endpoint::{

@@ -102,7 +102,7 @@ fn parse_standard_uri(
 fn parse_vmess_uri(rest: &str) -> Result<OutboundNode, ConfigError> {
     if !rest.contains('@')
         && let Some(decoded) = decode_base64_flexible(rest)
-        && let Ok(val) = serde_json::from_str::<serde_json::Value>(&decoded)
+        && let Ok(val) = crate::parse_strict_json_str::<serde_json::Value>(&decoded)
         && let Some(obj) = val.as_object()
     {
         let server = obj

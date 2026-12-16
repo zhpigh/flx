@@ -118,6 +118,7 @@ struct MainControlWindow: View {
         .environment(\.layoutDirection, layoutDir)
         .preferredColorScheme(themeController.preference.preferredColorScheme)
         .onAppear {
+            localeStore.prewarmArchiveInBackground()
             if autoStartPolling {
                 viewModel.startPolling()
             }

@@ -162,11 +162,17 @@ async fn run_conn_loop(
             }
             FRAME_CANCEL => {
                 let tid = String::from_utf8_lossy(&payload).to_string();
+                if !flx_core::is_valid_identifier_slug(&tid) {
+                    write_frame(stream, FRAME_ERROR, b"INVALID_TRANSFER_ID").await?;
+                    return Ok(());
+                }
+                if owned_tid.as_deref() != Some(tid.as_str()) {
+                    write_frame(stream, FRAME_ERROR, b"UNTRUSTED_CALLER").await?;
+                    return Ok(());
+                }
                 match cancel_session_in_table(sessions, &tid, None) {
                     Ok(()) => {
-                        if owned_tid.as_deref() == Some(tid.as_str()) {
-                            *owned_tid = None;
-                        }
+                        *owned_tid = None;
                         write_frame(stream, FRAME_COMPLETE, b"CANCELLED").await?;
                     }
                     Err(err) => {

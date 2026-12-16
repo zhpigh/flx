@@ -140,6 +140,21 @@ pub(crate) async fn handle_heal_run(
         engine.run_heal(&req, Some(&rt.kill_switch)).await
     };
 
+    // Feed real profile-node heal outcomes back into AdaptiveNodeScorer so future auto:fastest
+    // and heal.run rankings self-evolve (never feed caller-injected custom candidates).
+    if !used_custom_candidates {
+        for attempt in &report.attempts {
+            if profile_node_names.contains(&attempt.candidate) {
+                if attempt.ok {
+                    rt.adaptive_scorer
+                        .record_success(&attempt.candidate, u64::from(attempt.rtt_ms.unwrap_or(1)));
+                } else {
+                    rt.adaptive_scorer.record_failure(&attempt.candidate);
+                }
+            }
+        }
+    }
+
     // P1-1 / L-008: Only update global Kill Switch health via authoritative ControlPlane audit
     // when healing verified a configured profile node (NEVER via caller-injected custom candidates).
     let winner_is_profile_node = !used_custom_candidates

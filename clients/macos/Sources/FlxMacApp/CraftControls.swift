@@ -123,7 +123,7 @@ struct CraftBorderedButton: View {
 
     var body: some View {
         let fg: Color = disabled
-            ? (palette.isDark ? palette.textSecondary.opacity(0.62) : Color(hex: 0x64748B))
+            ? (palette.isDark ? palette.textTertiary : Color(hex: 0x64748B))
             : (destructive
                 ? (isHovered ? palette.statusRed : palette.textSecondary)
                 : palette.textPrimary)

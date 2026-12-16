@@ -119,15 +119,35 @@
     return '';
   }
 
+  function isSafeMapKey(key) {
+    if (typeof key !== 'string' || !key) return false;
+    return key !== '__proto__' && key !== 'constructor' && key !== 'prototype';
+  }
+
+  function toSafeMap(src) {
+    var out = Object.create(null);
+    if (!src || typeof src !== 'object') return out;
+    var keys = Object.keys(src);
+    var i;
+    for (i = 0; i < keys.length; i += 1) {
+      var k = keys[i];
+      if (isSafeMapKey(k)) out[k] = src[k];
+    }
+    return out;
+  }
+
   function parseQuery() {
-    var out = {};
+    var out = Object.create(null);
     try {
       var qs = (root.location && root.location.search ? root.location.search : '').replace(/^\?/, '').split('&');
       var i;
       for (i = 0; i < qs.length; i += 1) {
         if (!qs[i]) continue;
         var p = qs[i].split('=');
-        out[decodeURIComponent(p[0])] = decodeURIComponent(p[1] || '');
+        var key = decodeURIComponent(p[0]);
+        if (isSafeMapKey(key)) {
+          out[key] = decodeURIComponent(p[1] || '');
+        }
       }
     } catch (e) {}
     return out;
@@ -295,7 +315,7 @@
       healEnvelope: null,
       recoverReport: null,
       userRules: [],
-      nodePolicies: {},
+      nodePolicies: Object.create(null),
       servicePacks: [],
       regionGroups: [],
       ruleTestInput: 'https://gemini.google.com/app',
@@ -1537,7 +1557,7 @@
         if (res.rulesEnv && res.rulesEnv.ok && res.rulesEnv.facts) {
           if (Array.isArray(res.rulesEnv.facts.rules)) state.userRules = res.rulesEnv.facts.rules;
           if (res.rulesEnv.facts.node_policies && typeof res.rulesEnv.facts.node_policies === 'object') {
-            state.nodePolicies = res.rulesEnv.facts.node_policies;
+            state.nodePolicies = toSafeMap(res.rulesEnv.facts.node_policies);
           }
           if (Array.isArray(res.rulesEnv.facts.service_packs)) state.servicePacks = res.rulesEnv.facts.service_packs;
           if (Array.isArray(res.rulesEnv.facts.region_groups)) state.regionGroups = res.rulesEnv.facts.region_groups;
@@ -1636,7 +1656,7 @@
         if (env.ok && env.facts) {
           if (Array.isArray(env.facts.rules)) state.userRules = env.facts.rules;
           if (env.facts.node_policies && typeof env.facts.node_policies === 'object') {
-            state.nodePolicies = env.facts.node_policies;
+            state.nodePolicies = toSafeMap(env.facts.node_policies);
           }
           if (Array.isArray(env.facts.service_packs)) state.servicePacks = env.facts.service_packs;
           if (Array.isArray(env.facts.region_groups)) state.regionGroups = env.facts.region_groups;
@@ -1665,7 +1685,7 @@
         if (env.ok && env.facts) {
           if (Array.isArray(env.facts.rules)) state.userRules = env.facts.rules;
           if (env.facts.node_policies && typeof env.facts.node_policies === 'object') {
-            state.nodePolicies = env.facts.node_policies;
+            state.nodePolicies = toSafeMap(env.facts.node_policies);
           }
         }
         renderApp();
@@ -1687,7 +1707,7 @@
         if (env.ok && env.facts) {
           if (Array.isArray(env.facts.rules)) state.userRules = env.facts.rules;
           if (env.facts.node_policies && typeof env.facts.node_policies === 'object') {
-            state.nodePolicies = env.facts.node_policies;
+            state.nodePolicies = toSafeMap(env.facts.node_policies);
           }
         }
         renderApp();
@@ -2383,6 +2403,32 @@
         }
       });
 
+      appEl.addEventListener('keydown', function (e) {
+        if (e.isComposing || e.keyCode === 229) return;
+        var t = e.target;
+        if (!t) return;
+        if (e.key === 'Enter') {
+          if (t.id === 'router-diag-url') {
+            e.preventDefault();
+            runDiagnose();
+          } else if (t.id === 'router-heal-target') {
+            e.preventDefault();
+            runHeal();
+          } else if (t.id === 'router-rule-test-input') {
+            e.preventDefault();
+            runRuleTest();
+          } else if (t.id === 'router-liquid-target') {
+            e.preventDefault();
+            runLiquidRoute();
+          }
+        } else if (e.key === 'Escape' && t.id === 'router-node-filter' && state.nodeFilter) {
+          state.nodeFilter = '';
+          t.value = '';
+          var list = appEl.querySelector('.hairline-list');
+          if (list) list.innerHTML = buildNodeRows();
+        }
+      });
+
       appEl.addEventListener('change', function (ev) {
         if (ev.target && ev.target.id === 'router-mesh-high-risk') {
           state.exposeAllowHighRisk = Boolean(ev.target.checked);
@@ -2417,6 +2463,22 @@
           state.langSearch = ev.target.value;
           var body = popoverEl.querySelector('.popover-body');
           if (body) body.innerHTML = buildLangRows();
+        }
+      });
+
+      popoverEl.addEventListener('keydown', function (e) {
+        if (e.isComposing || e.keyCode === 229) return;
+        if (e.key === 'Escape') {
+          state.activePopover = null;
+          renderPopover();
+          return;
+        }
+        if (e.key === 'Enter' && e.target && e.target.id === 'router-lang-search') {
+          var firstOpt = popoverEl.querySelector('.popover-opt[data-opt-id]');
+          if (firstOpt) {
+            e.preventDefault();
+            setLocalePref(firstOpt.getAttribute('data-opt-id'));
+          }
         }
       });
     }
@@ -2501,6 +2563,12 @@
       },
       rerenderSameState: function () {
         return renderApp();
+      },
+      isSafeMapKey: isSafeMapKey,
+      toSafeMap: toSafeMap,
+      setNodePoliciesSafe: function (rawMap) {
+        state.nodePolicies = toSafeMap(rawMap);
+        return state.nodePolicies;
       },
       getState: function () {
         return Object.assign({}, state);

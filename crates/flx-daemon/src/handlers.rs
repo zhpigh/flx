@@ -213,19 +213,33 @@ async fn handle_tx_confirm(
     locale_pref: &str,
     p: &Value,
 ) -> ResponseEnvelope {
-    let Some(tx_id) = crate::handlers_util::param_str(p, "tx_id") else {
+    let actor = parse_actor(p);
+    let ctx = match parse_plane_context(p) {
+        Ok(c) => c,
+        Err(err) => return err_env(catalog, locale_pref, "tx.confirm", err),
+    };
+    if ctx.trust.is_untrusted() {
+        let err = cp
+            .reject_untrusted_action(
+                &actor,
+                "tx.confirm",
+                "confirm pending transaction",
+                "untrusted_external cannot confirm 2PC transaction",
+                &ctx,
+            )
+            .await;
+        return err_env(catalog, locale_pref, "tx.confirm", err);
+    }
+    let Some(tx_id) = crate::handlers_util::param_str(p, "tx_id")
+        .filter(|s| flx_core::is_valid_identifier_slug(s))
+    else {
         return crate::handlers_util::invalid_arg_env(
             catalog,
             locale_pref,
             "tx.confirm",
             "tx_id",
-            "missing tx_id",
+            "missing or invalid tx_id slug",
         );
-    };
-    let actor = parse_actor(p);
-    let ctx = match parse_plane_context(p) {
-        Ok(c) => c,
-        Err(err) => return err_env(catalog, locale_pref, "tx.confirm", err),
     };
     match cp
         .confirm_transaction_with_context(&actor, tx_id, &ctx)
@@ -296,11 +310,33 @@ async fn handle_human_preempt(
     locale_pref: &str,
     p: &Value,
 ) -> ResponseEnvelope {
-    let human_id = crate::handlers_util::param_str(p, "actor_id").unwrap_or("owner");
+    let started = std::time::Instant::now();
+    let actor = parse_actor(p);
     let ctx = match parse_plane_context(p) {
         Ok(c) => c,
         Err(err) => return err_env(catalog, locale_pref, "human.preempt", err),
     };
+    if ctx.trust.is_untrusted() {
+        return crate::handlers_util::reject_untrusted_env(
+            rt,
+            catalog,
+            locale_pref,
+            &actor,
+            ("human.preempt", "human.preempt"),
+            "untrusted_external cannot preempt as Human",
+            &ctx,
+        )
+        .await;
+    }
+    if !crate::handlers_sub::is_strict_human(&actor, p) {
+        return err_env(
+            catalog,
+            locale_pref,
+            "human.preempt",
+            GuardrailError::unauthorized("human.preempt", "human.preempt is strictly human-only"),
+        );
+    }
+    let human_id = crate::handlers_util::param_str(p, "actor_id").unwrap_or("owner");
     let reason = crate::handlers_util::param_str(p, "reason").unwrap_or("human preempt");
     match rt
         .cp
@@ -309,6 +345,7 @@ async fn handle_human_preempt(
     {
         Ok((state_version, count)) => {
             let liquid_pins = rt.mesh.write().await.liquid.preempt_ai_pins();
+            let preemption_latency_us = started.elapsed().as_micros() as u64;
             ok_env(
                 catalog,
                 locale_pref,
@@ -317,6 +354,7 @@ async fn handle_human_preempt(
                     "state_version": state_version,
                     "preempted": count,
                     "preempted_liquid_pins": liquid_pins,
+                    "preemption_latency_us": preemption_latency_us,
                 }),
                 MessageKey::AuditHumanPreemption,
                 params(&[("count", &(count + liquid_pins).to_string())]),

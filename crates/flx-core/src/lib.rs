@@ -11,6 +11,7 @@ pub mod plane;
 pub mod routing;
 pub mod safety;
 pub mod script;
+pub mod strict_json;
 pub mod sub_share;
 
 pub use config::legacy::{
@@ -73,10 +74,11 @@ pub use routing::{
     load_rules_document_with_recovery, load_user_rules, load_user_rules_with_recovery,
     load_wifi_guard_with_recovery, lookup_service_pack, normalize_region_code,
     parse_target_endpoint, path_prefix_matches, resolve_policy_target,
-    resolve_policy_target_adaptive, sanitize_and_filter_node_policies,
-    sanitize_and_filter_user_rules, sanitize_user_rules, save_geo_pack_atomic,
-    save_rules_document_atomic, save_user_rules_atomic, save_wifi_guard_atomic,
-    validate_api_endpoint, validate_node_policy_name, validate_path_prefix, validate_process_name,
+    resolve_policy_target_adaptive, resolve_policy_target_adaptive_with_incumbent,
+    sanitize_and_filter_node_policies, sanitize_and_filter_user_rules, sanitize_user_rules,
+    save_geo_pack_atomic, save_rules_document_atomic, save_user_rules_atomic,
+    save_wifi_guard_atomic, select_best_outbound_adaptive, validate_api_endpoint,
+    validate_node_policy_name, validate_path_prefix, validate_process_name,
     validate_rule_outbound_target, validate_ssid, validate_target_host, validate_trusted_ssids,
 };
 pub use safety::engine::{ChangeOutcome, ControlPlane, RoutingSnapshot};
@@ -88,6 +90,11 @@ pub use safety::{
 pub use script::{
     CompiledScript, SandboxEngine, ScriptBudget, ScriptContext, ScriptDecision, ScriptError,
 };
+pub use strict_json::{
+    MAX_IDENTIFIER_SLUG_LEN, MAX_STRICT_JSON_DEPTH, is_valid_identifier_slug, is_valid_peer_id,
+    parse_strict_json_bytes, parse_strict_json_str, validate_strict_json_bytes,
+    validate_strict_json_str,
+};
 pub use sub_share::{
     MAX_SUB_SHARE_GRANTS, MAX_SUB_SHARE_REQUESTS, SharedNodeDeliverable, SubShareDeliveryView,
     SubShareGrantView, SubShareMode, SubShareRequestState, SubShareRequestView,
@@ -95,8 +102,8 @@ pub use sub_share::{
     save_sub_share_store_atomic, seal_full_sync_bundle, unseal_full_sync_bundle,
 };
 
-/// Parse UTF-8 JSON bytes via `serde_json::from_str`, avoiding duplicate `SliceRead` monomorphizations.
+/// Parse UTF-8 JSON bytes strictly (RSI #21: recursively rejects duplicate object keys
+/// directly on the raw byte stream before typed or dynamic deserialization).
 pub fn parse_json_utf8<T: serde::de::DeserializeOwned>(raw: &[u8]) -> Result<T, serde_json::Error> {
-    let text = std::str::from_utf8(raw).map_err(serde::de::Error::custom)?;
-    serde_json::from_str(text)
+    strict_json::parse_strict_json_bytes(raw)
 }

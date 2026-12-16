@@ -67,7 +67,7 @@ pub async fn run_mcp_stdio(
         if trimmed.is_empty() {
             continue;
         }
-        let Ok(req) = serde_json::from_str::<Value>(trimmed) else {
+        let Ok(req) = flx_core::parse_strict_json_bytes::<Value>(trimmed.as_bytes()) else {
             let err = json!({
                 "jsonrpc": "2.0",
                 "id": Value::Null,

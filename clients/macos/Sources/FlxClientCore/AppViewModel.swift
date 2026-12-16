@@ -177,7 +177,8 @@ public final class AppViewModel: ObservableObject {
         toastAutoDismissSeconds: TimeInterval = 5.0,
         nowProvider: @escaping () -> Date = Date.init,
         nodeOverrideDefaults: UserDefaults = .standard,
-        launchAtLoginManager: LaunchAtLoginManaging = NativeLaunchAtLoginManager()
+        launchAtLoginManager: LaunchAtLoginManaging = NativeLaunchAtLoginManager(),
+        deferLaunchAtLoginSync: Bool = true
     ) {
         self.transport = transport
         self.themeController = themeController
@@ -193,7 +194,9 @@ public final class AppViewModel: ObservableObject {
         self.nodeOverridePolicies = store.loadPolicies()
         self.subscriptionGroupOrder = store.loadSubscriptionGroupOrder()
         self.autoRefreshSubscriptionsEnabled = refreshStore.loadAutoRefreshEnabled()
-        self.launchAtLoginEnabled = (launchAtLoginManager.currentState() == .enabled)
+        if !deferLaunchAtLoginSync {
+            self.launchAtLoginEnabled = (launchAtLoginManager.currentState() == .enabled)
+        }
         if let savedGlobalMode = store.loadGlobalPreferredMode() {
             self.globalPreferredMode = savedGlobalMode
         }

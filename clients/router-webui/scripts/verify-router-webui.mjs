@@ -223,7 +223,7 @@ function startTestServer() {
         note: 'Gemini via US'
       }
     ],
-    node_policies: {},
+    node_policies: Object.create(null),
     service_packs: [
       { id: 'gemini', display_name: 'Google Gemini', category: 'ai', recommended_target: 'auto:US', domain_count: 5, sample_domains: ['gemini.google.com', 'generativelanguage.googleapis.com'] },
       { id: 'github', display_name: 'GitHub', category: 'dev', recommended_target: 'auto:JP', domain_count: 4, sample_domains: ['github.com', 'api.github.com'] },
@@ -1028,8 +1028,8 @@ function startTestServer() {
             allow_only: p.allow_only,
             direct_bypass: p.direct_bypass
           });
-          if (!nodeName) {
-            result = makeEnv(loc, false, 'INVALID_ARGUMENT', 'rules.set', { field: 'node_name' }, 'err.invalid_argument', { field: 'node_name' }, 'missing node_name');
+          if (!nodeName || nodeName === '__proto__' || nodeName === 'constructor' || nodeName === 'prototype') {
+            result = makeEnv(loc, false, 'INVALID_ARGUMENT', 'rules.set', { field: 'node_name' }, 'err.invalid_argument', { field: 'node_name' }, 'missing or forbidden node_name');
           } else if (!validatedNp.ok) {
             result = makeEnv(loc, false, 'INVALID_ARGUMENT', 'rules.set', { field: validatedNp.field }, 'err.invalid_argument', { field: validatedNp.field }, validatedNp.error);
           } else {
@@ -2131,6 +2131,51 @@ async function main() {
       idleDiffByThemePct: idleDiffByTheme,
       failures: flickerFailures
     };
+
+    /* Gate 6B — RSI #21 JS Prototype Pollution, IME Composition Guard & WCAG AA Dark Secondary Ink */
+    await browser.navigate(`${srv.baseUrl}/?lang=en&theme=dark&token=${encTok}`);
+    const rsi21Res = await browser.evalJs(`(() => {
+      const api = window.__FLX_ROUTER_TEST_API__;
+      const poisoned = JSON.parse('{"__proto__":{"polluted":"yes"},"constructor":"bad","prototype":"bad","JP-Tokyo-01":{"mode_override":"force_global"}}');
+      const safe = api.setNodePoliciesSafe(poisoned);
+      const protoClean = Object.getPrototypeOf(safe) === null && ({}).polluted === undefined
+        && !('__proto__' in safe) && !('constructor' in safe) && !('prototype' in safe)
+        && Boolean(safe['JP-Tokyo-01'])
+        && !api.isSafeMapKey('__proto__') && !api.isSafeMapKey('constructor') && !api.isSafeMapKey('prototype');
+
+      api.openLanguagePopover();
+      const search = document.getElementById('router-lang-search');
+      const imeEnter = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true });
+      Object.defineProperty(imeEnter, 'isComposing', { value: true });
+      Object.defineProperty(imeEnter, 'keyCode', { value: 229 });
+      search.dispatchEvent(imeEnter);
+      const imeEsc = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+      Object.defineProperty(imeEsc, 'keyCode', { value: 229 });
+      search.dispatchEvent(imeEsc);
+      const imeGuarded = api.getState().activePopover === 'lang';
+      api.closePopover();
+
+      const cs = getComputedStyle(document.documentElement);
+      const mutedHex = cs.getPropertyValue('--color-text-muted').trim().toUpperCase();
+      const canvasHex = cs.getPropertyValue('--color-bg-canvas').trim().toUpperCase();
+      function lum(hex) {
+        const n = parseInt(hex.replace('#', ''), 16);
+        const ch = [(n >> 16) & 255, (n >> 8) & 255, n & 255].map((v) => {
+          const s = v / 255;
+          return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+        });
+        return 0.2126 * ch[0] + 0.7152 * ch[1] + 0.0722 * ch[2];
+      }
+      const contrastCanvas = (lum(mutedHex) + 0.05) / (lum(canvasHex) + 0.05);
+      const contrastSubtle = (lum(mutedHex) + 0.05) / (lum('#161616') + 0.05);
+      return { protoClean, imeGuarded, mutedHex, contrastCanvas: Number(contrastCanvas.toFixed(2)), contrastSubtle: Number(contrastSubtle.toFixed(2)) };
+    })()`);
+    const rsi21Ok = Boolean(rsi21Res && rsi21Res.protoClean && rsi21Res.imeGuarded && rsi21Res.mutedHex === '#828282' && rsi21Res.contrastSubtle >= 4.5);
+    if (!rsi21Ok) {
+      flickerFailures.push(`RSI #21 router-webui hardening failed: ${JSON.stringify(rsi21Res)}`);
+      g6.passed = false;
+    }
+    g6.rsi21 = rsi21Res;
 
     /* Gate 7 — Headless Screenshot Evidence (< 500 KB total) */
     const shots = [];

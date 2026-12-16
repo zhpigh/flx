@@ -86,22 +86,20 @@ final class EmbeddedDaemonHolder: @unchecked Sendable {
                 mixedListenAddr: "127.0.0.1:0"
             )
             let mgr = EmbeddedDaemonManager(config: config)
-            do {
-                try mgr.start()
-                let client = mgr.makeRpcClient()
-                lock.lock()
-                manager = mgr
-                rpcClient = client
-                lock.unlock()
-                return client
-            } catch {
-                fputs("flx embedded daemon startup warning: \(error.localizedDescription)\n", stderr)
-                let client = mgr.makeRpcClient()
-                lock.lock()
-                rpcClient = client
-                lock.unlock()
-                return client
+            let client = mgr.makeRpcClient()
+            lock.lock()
+            manager = mgr
+            rpcClient = client
+            lock.unlock()
+            // Launch embedded flxctl daemon asynchronously so Frame 1 never blocks on UDS polling.
+            Task.detached(priority: .userInitiated) {
+                do {
+                    try mgr.start()
+                } catch {
+                    fputs("flx embedded daemon startup warning: \(error.localizedDescription)\n", stderr)
+                }
             }
+            return client
         }
 
         let client = UdsRpcClient()
@@ -176,15 +174,19 @@ struct FlxMacApp: App {
 
         let rpcClient = EmbeddedDaemonHolder.shared.bootstrapIfBundled()
         let theme = ThemeController(systemAppearance: initialAppearance)
-        let locales = GlobalLocaleStore()
+        let locales = GlobalLocaleStore(deferArchiveLoad: true)
         let vm = AppViewModel(
             transport: rpcClient,
             themeController: theme,
             localeStore: locales
         )
-        // Bind wake/network hot-recovery observer to app lifetime (not main window lifetime)
-        // so closing the main window to stay resident in the menu bar keeps hot recovery active.
-        vm.startNetworkWakeObserver()
+        // Defer non-critical first-frame work (network wake observer, SMAppService status,
+        // 200-locale LZMA archive hydration) to run immediately after first frame paints.
+        Task { @MainActor [weak vm, weak locales] in
+            locales?.prewarmArchiveInBackground()
+            vm?.startNetworkWakeObserver()
+            vm?.syncLaunchAtLoginStatus()
+        }
         EmbeddedDaemonHolder.shared.registerTerminationCleanup { [weak vm] in
             if Thread.isMainThread {
                 MainActor.assumeIsolated {

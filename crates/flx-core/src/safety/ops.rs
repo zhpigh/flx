@@ -111,11 +111,19 @@ impl ControlPlane {
         lease_id: &str,
         reason: &str,
     ) -> Result<u64, GuardrailError> {
+        if !crate::is_valid_identifier_slug(lease_id) {
+            return Err(GuardrailError::invalid_argument(
+                "lease_id",
+                "invalid lease_id slug",
+            ));
+        }
         let started = Instant::now();
         let mut st = self.inner.write().await;
         prune_expired_leases(&mut st);
         let before_len = st.overlay_leases.len();
-        st.overlay_leases.retain(|l| l.lease_id != lease_id);
+        let caller_id = actor.actor_id();
+        st.overlay_leases
+            .retain(|l| !(l.lease_id == lease_id && (actor.is_human() || l.actor_id == caller_id)));
         if st.overlay_leases.len() == before_len {
             return Err(GuardrailError::not_found(lease_id));
         }
@@ -217,8 +225,23 @@ impl ControlPlane {
         proxy_id: &str,
         reason: &str,
     ) -> Result<u64, GuardrailError> {
+        if !crate::is_valid_identifier_slug(proxy_id) {
+            return Err(GuardrailError::invalid_argument(
+                "proxy_id",
+                "invalid proxy_id slug",
+            ));
+        }
         let started = Instant::now();
-        if !self.proxies.revoke(proxy_id).await {
+        let owner_filter = if actor.is_human() {
+            None
+        } else {
+            Some(actor.actor_id())
+        };
+        if !self
+            .proxies
+            .revoke_for_actor(proxy_id, owner_filter.as_deref())
+            .await
+        {
             return Err(GuardrailError::not_found(proxy_id));
         }
         let mut st = self.inner.write().await;

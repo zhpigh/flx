@@ -74,7 +74,11 @@
         "warm-paper": 0,
         "high-contrast": 0
       },
-      "failures": []
+      "failures": [],
+      "rsi21": {
+        "protoClean": true,
+        "imeGuarded": true
+      }
     },
     "g7": {
       "passed": true,

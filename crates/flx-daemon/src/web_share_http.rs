@@ -31,23 +31,10 @@ const STREAM_BUF_BYTES: usize = 64 * 1024;
 const PROGRESS_TOUCH_BYTES: usize = 16 * 1024;
 const REQ_IO_TIMEOUT: Duration = Duration::from_secs(10);
 
-struct PartFileGuard {
-    path: Option<PathBuf>,
-}
-
-impl PartFileGuard {
-    fn new(path: PathBuf) -> Self {
-        Self { path: Some(path) }
-    }
-
-    fn disarm(&mut self) {
-        self.path = None;
-    }
-}
-
+struct PartFileGuard(Option<PathBuf>);
 impl Drop for PartFileGuard {
     fn drop(&mut self) {
-        if let Some(ref p) = self.path {
+        if let Some(ref p) = self.0 {
             let _ = fs::remove_file(p);
         }
     }
@@ -57,20 +44,6 @@ struct ConsumeDestroyGuard<'a> {
     state: &'a WebShareState,
     reason: &'static str,
 }
-
-impl<'a> ConsumeDestroyGuard<'a> {
-    fn new(state: &'a WebShareState) -> Self {
-        Self {
-            state,
-            reason: "transfer_aborted",
-        }
-    }
-
-    fn mark_completed(&mut self) {
-        self.reason = "transfer_completed";
-    }
-}
-
 impl Drop for ConsumeDestroyGuard<'_> {
     fn drop(&mut self) {
         self.state.trigger_destroy(self.reason);
@@ -115,7 +88,23 @@ pub(crate) async fn handle_http_conn(
     let mut headers = HashMap::<String, String>::new();
     for line in lines {
         if let Some((k, v)) = line.split_once(':') {
-            headers.insert(k.trim().to_ascii_lowercase(), v.trim().to_string());
+            let key = k.trim().to_ascii_lowercase();
+            let dup = headers.insert(key.clone(), v.trim().to_string()).is_some();
+            if dup
+                && matches!(
+                    key.as_str(),
+                    "content-length" | "x-flx-pin" | "x-flx-filename"
+                )
+            {
+                write_http_resp(
+                    &mut stream,
+                    "400 Bad Request",
+                    "text/plain",
+                    b"duplicate header",
+                )
+                .await?;
+                return Ok(());
+            }
         }
     }
 
@@ -187,7 +176,10 @@ async fn handle_download(
         return Ok(());
     }
 
-    let mut destroy_guard = ConsumeDestroyGuard::new(state);
+    let mut destroy_guard = ConsumeDestroyGuard {
+        state,
+        reason: "transfer_aborted",
+    };
     let Some(ref rel) = state.download_rel_path else {
         write_http_resp(stream, "404 Not Found", "text/plain", b"missing file").await?;
         return Ok(());
@@ -233,7 +225,7 @@ async fn handle_download(
         .await
         .map_err(|_| TransferError::Protocol("download flush timeout".into()))??;
     let _ = stream.shutdown().await;
-    destroy_guard.mark_completed();
+    destroy_guard.reason = "transfer_completed";
     Ok(())
 }
 
@@ -278,13 +270,16 @@ async fn handle_upload(
         return Ok(());
     }
 
-    let mut destroy_guard = ConsumeDestroyGuard::new(state);
+    let mut destroy_guard = ConsumeDestroyGuard {
+        state,
+        reason: "transfer_aborted",
+    };
     let final_path = resolve_confined_path(&state.sandbox_root, &rel)?;
     ensure_confined_parent_dirs(&state.sandbox_root, &final_path)?;
     let parent = final_path.parent().unwrap_or(&state.sandbox_root);
     let part_path = parent.join(format!(".mgo_flx_ws_{}.flxpart", state.session_id));
     let mut out = create_upload_part(&part_path)?;
-    let mut part_guard = PartFileGuard::new(part_path.clone());
+    let mut part_guard = PartFileGuard(Some(part_path.clone()));
 
     let deadline = Instant::now() + state.max_lifetime;
     let mut hasher = blake3::Hasher::new();
@@ -322,7 +317,7 @@ async fn handle_upload(
         return Ok(());
     }
     fs::rename(&part_path, &final_path)?;
-    part_guard.disarm();
+    part_guard.0 = None;
 
     let digest = encode_hex(hasher.finalize().as_bytes());
     let body = serde_json::to_vec(&json!({
@@ -333,7 +328,7 @@ async fn handle_upload(
     }))
     .unwrap_or_default();
     write_http_resp(stream, "200 OK", "application/json", &body).await?;
-    destroy_guard.mark_completed();
+    destroy_guard.reason = "transfer_completed";
     Ok(())
 }
 

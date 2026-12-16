@@ -19,16 +19,15 @@ pub(crate) async fn handle_mesh_disconnect(
         Ok(v) => v,
         Err(err) => return err_env(catalog, locale_pref, "mesh.disconnect", err),
     };
-    let Some(peer_id) = crate::handlers_util::param_str(p, "peer_id")
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
+    let Some(peer_id) =
+        crate::handlers_util::param_str(p, "peer_id").filter(|s| flx_core::is_valid_peer_id(s))
     else {
         return crate::handlers_util::invalid_arg_env(
             catalog,
             locale_pref,
             "mesh.disconnect",
             "peer_id",
-            "missing peer_id",
+            "missing or invalid peer_id slug",
         );
     };
     let peer = {
@@ -74,16 +73,15 @@ pub(crate) async fn handle_mesh_reconnect(
         Ok(v) => v,
         Err(err) => return err_env(catalog, locale_pref, "mesh.reconnect", err),
     };
-    let Some(peer_id) = crate::handlers_util::param_str(p, "peer_id")
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
+    let Some(peer_id) =
+        crate::handlers_util::param_str(p, "peer_id").filter(|s| flx_core::is_valid_peer_id(s))
     else {
         return crate::handlers_util::invalid_arg_env(
             catalog,
             locale_pref,
             "mesh.reconnect",
             "peer_id",
-            "missing peer_id",
+            "missing or invalid peer_id slug",
         );
     };
     let peer = {
@@ -129,16 +127,15 @@ pub(crate) async fn handle_mesh_forget(
         Ok(v) => v,
         Err(err) => return err_env(catalog, locale_pref, "mesh.forget", err),
     };
-    let Some(peer_id) = crate::handlers_util::param_str(p, "peer_id")
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
+    let Some(peer_id) =
+        crate::handlers_util::param_str(p, "peer_id").filter(|s| flx_core::is_valid_peer_id(s))
     else {
         return crate::handlers_util::invalid_arg_env(
             catalog,
             locale_pref,
             "mesh.forget",
             "peer_id",
-            "missing peer_id",
+            "missing or invalid peer_id slug",
         );
     };
     let peer = {

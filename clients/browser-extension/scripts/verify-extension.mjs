@@ -1817,6 +1817,47 @@ async function main() {
       failures: flickerFailures
     };
 
+    /* Gate 6B — RSI #21 TabRouter & Popup Prototype Pollution + IME Guard Negative Controls */
+    const tabRouterMod = require(path.join(EXT_DIR, 'src/tab-router.js'));
+    const trSec = tabRouterMod.createTabRouter({ exits: JSON.parse('{"__proto__":{"type":"socks","host":"evil","port":1},"jp-tokyo-01":{"id":"jp-tokyo-01","type":"socks","host":"127.0.0.1","port":10811}}') });
+    assert.strictEqual(trSec.registerExit('__proto__', { type: 'socks', host: 'evil', port: 1 }), false);
+    assert.strictEqual(trSec.registerExit('constructor', { type: 'socks', host: 'evil', port: 1 }), false);
+    assert.strictEqual(trSec.registerExit('prototype', { type: 'socks', host: 'evil', port: 1 }), false);
+    assert.strictEqual(trSec.setContainerExit('__proto__', 'jp-tokyo-01'), false);
+    assert.strictEqual(trSec.addTempDomainRule('__proto__', 'jp-tokyo-01', 60000), false);
+    assert.strictEqual(trSec.addTempDomainRule('example.com', 'constructor', 60000), false);
+    assert.strictEqual(({}).polluted, undefined);
+    const snapSec = trSec.getSnapshot();
+    assert.strictEqual(Object.getPrototypeOf(snapSec.containerBindings), null);
+
+    await browser.navigate(`${srv.baseUrl}/popup/popup.html?lang=en&theme=dark&rpc=${encRpc}&token=${encTok}`);
+    const extRsi21 = await browser.evalJs(`(() => {
+      const api = window.__FLX_EXT_TEST_API__;
+      const poisoned = JSON.parse('{"__proto__":{"polluted":"yes"},"constructor":"bad","prototype":"bad","jp-tokyo-01":{"mode_override":"force_global"}}');
+      const safe = api.setNodePoliciesSafe(poisoned);
+      const protoClean = Object.getPrototypeOf(safe) === null && ({}).polluted === undefined
+        && !('__proto__' in safe) && !('constructor' in safe) && !('prototype' in safe)
+        && Boolean(safe['jp-tokyo-01']);
+
+      api.openLanguagePopover();
+      const inp = document.getElementById('ext-lang-search');
+      const imeEnter = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true });
+      Object.defineProperty(imeEnter, 'isComposing', { value: true });
+      Object.defineProperty(imeEnter, 'keyCode', { value: 229 });
+      inp.dispatchEvent(imeEnter);
+      const imeEsc = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+      Object.defineProperty(imeEsc, 'keyCode', { value: 229 });
+      inp.dispatchEvent(imeEsc);
+      const imeGuarded = api.getState().activePopover === 'lang';
+      api.closePopover();
+      return { protoClean, imeGuarded };
+    })()`);
+    if (!extRsi21 || !extRsi21.protoClean || !extRsi21.imeGuarded) {
+      flickerFailures.push(`RSI #21 extension hardening failed: ${JSON.stringify(extRsi21)}`);
+      g6.passed = false;
+    }
+    g6.rsi21 = extRsi21;
+
     /* Gate 7 — Capture Clean Headless Screenshot Evidence (< 500 KB total) */
     const shots = [];
     async function snap(fileName, url, afterJs) {

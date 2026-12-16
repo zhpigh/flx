@@ -62,19 +62,24 @@ public final class GlobalLocaleStore: ObservableObject {
     @Published public private(set) var entries: [GlobalLocaleEntry] = []
     @Published public private(set) var loadedPacks: [String: [String: String]] = [:]
 
-    private let localesDir: URL?
+    private let explicitLocalesDir: URL?
+    private var resolvedLocalesDir: URL?
+    private var didDiscoverLocalesDir: Bool = false
     private let defaults: UserDefaults
     private var entryIndex: [String: GlobalLocaleEntry] = [:]
     private var packedManifest: LocaleManifest?
     private var packedTables: [String: [String: String]]?
+    private var archiveLoaded: Bool = false
+    private var prewarmTask: Task<Void, Never>?
 
     public init(
         localesDirectory: URL? = nil,
         defaults: UserDefaults = .standard,
-        preferredLanguages: [String]? = nil
+        preferredLanguages: [String]? = nil,
+        deferArchiveLoad: Bool = false
     ) {
         self.defaults = defaults
-        self.localesDir = localesDirectory ?? Self.discoverLocalesDirectory()
+        self.explicitLocalesDir = localesDirectory
         self.systemDetectedLocale = BCP47Resolver.detectSystemLocale(
             preferredLanguages: preferredLanguages ?? Locale.preferredLanguages
         )
@@ -88,9 +93,52 @@ public final class GlobalLocaleStore: ObservableObject {
             self.preference = "system"
         }
 
+        if deferArchiveLoad {
+            self.entries = Self.minimalFallbackEntries()
+            rebuildIndex()
+        } else {
+            ensureFullArchiveLoaded()
+        }
+    }
+
+    private func currentLocalesDir() -> URL? {
+        if !didDiscoverLocalesDir {
+            didDiscoverLocalesDir = true
+            resolvedLocalesDir = explicitLocalesDir ?? Self.discoverLocalesDirectory()
+        }
+        return resolvedLocalesDir
+    }
+
+    public func ensureFullArchiveLoaded() {
+        guard !archiveLoaded else { return }
+        archiveLoaded = true
         loadManifest()
         _ = loadPackIfAvailable(code: "en")
         _ = ensureActivePacksLoaded()
+    }
+
+    @MainActor
+    public func prewarmArchiveInBackground() {
+        guard !archiveLoaded, prewarmTask == nil else { return }
+        guard let dir = currentLocalesDir() else { return }
+        prewarmTask = Task { @MainActor [weak self] in
+            let decoded = await Task.detached(priority: .utility) {
+                Self.decodeArchiveOffMain(dir: dir)
+            }.value
+            guard let self, !self.archiveLoaded else { return }
+            self.archiveLoaded = true
+            self.prewarmTask = nil
+            if let (manifest, tables) = decoded {
+                self.packedManifest = manifest
+                self.packedTables = tables
+                self.entries = manifest.locales
+                self.rebuildIndex()
+            } else {
+                self.loadManifest()
+            }
+            _ = self.loadPackIfAvailable(code: "en")
+            _ = self.ensureActivePacksLoaded()
+        }
     }
 
     public var requestedLocale: String {
@@ -102,7 +150,10 @@ public final class GlobalLocaleStore: ObservableObject {
 
     public var activeLocale: String {
         for tag in fallbackChain(for: requestedLocale) {
-            if loadPackIfAvailable(code: tag) {
+            if loadedPacks[tag] != nil || (archiveLoaded && loadPackIfAvailable(code: tag)) {
+                return tag
+            }
+            if !archiveLoaded && (tag == "en" || tag == "zh-Hans" || tag == "zh-Hant" || tag == "ar" || tag == "ja" || tag == "de") {
                 return tag
             }
         }
@@ -143,6 +194,7 @@ public final class GlobalLocaleStore: ObservableObject {
     }
 
     public func searchLocales(query: String) -> [GlobalLocaleEntry] {
+        ensureFullArchiveLoaded()
         let needle = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         if needle.isEmpty { return entries }
         return entries.filter { item in
@@ -167,6 +219,7 @@ public final class GlobalLocaleStore: ObservableObject {
         params: [String: String] = [:],
         locale overrideLocale: String? = nil
     ) -> String {
+        ensureFullArchiveLoaded()
         let target = overrideLocale ?? requestedLocale
         let chain = fallbackChain(for: target)
         for tag in chain {
@@ -201,6 +254,7 @@ public final class GlobalLocaleStore: ObservableObject {
 
     @discardableResult
     public func loadAllBundledPacks() -> [String] {
+        ensureFullArchiveLoaded()
         var loaded: [String] = []
         for entry in entries where entry.packFile != nil {
             if loadPackIfAvailable(code: entry.code) {
@@ -222,7 +276,7 @@ public final class GlobalLocaleStore: ObservableObject {
             loadedPacks[code] = packed
             return true
         }
-        guard let dir = localesDir else { return false }
+        guard let dir = currentLocalesDir() else { return false }
         let fileURL = dir.appendingPathComponent("\(code).json")
         guard let data = try? Data(contentsOf: fileURL),
               let dict = try? JSONDecoder().decode([String: String].self, from: data) else {
@@ -245,7 +299,7 @@ public final class GlobalLocaleStore: ObservableObject {
     }
 
     private func loadManifest() {
-        guard let dir = localesDir else {
+        guard let dir = currentLocalesDir() else {
             entries = Self.minimalFallbackEntries()
             rebuildIndex()
             return
@@ -257,28 +311,35 @@ public final class GlobalLocaleStore: ObservableObject {
             rebuildIndex()
             return
         }
-        let archiveURL = dir.appendingPathComponent("locales.lzma")
-        if let compressed = try? Data(contentsOf: archiveURL),
-           let raw = BoundedLzma.decompress(compressed, maxOutputBytes: 2 * 1024 * 1024),
-           let root = try? JSONDecoder().decode(PackedLocalesArchive.self, from: raw) {
-            packedManifest = root.manifest
-            var tables: [String: [String: String]] = [:]
-            tables.reserveCapacity(root.packs.count)
-            for (loc, vals) in root.packs {
-                var dict: [String: String] = [:]
-                dict.reserveCapacity(root.keys.count)
-                for idx in 0..<min(root.keys.count, vals.count) {
-                    dict[root.keys[idx]] = vals[idx]
-                }
-                tables[loc] = dict
-            }
+        if let (manifest, tables) = Self.decodeArchiveOffMain(dir: dir) {
+            packedManifest = manifest
             packedTables = tables
-            entries = root.manifest.locales
+            entries = manifest.locales
             rebuildIndex()
             return
         }
         entries = Self.minimalFallbackEntries()
         rebuildIndex()
+    }
+
+    private static func decodeArchiveOffMain(dir: URL) -> (LocaleManifest, [String: [String: String]])? {
+        let archiveURL = dir.appendingPathComponent("locales.lzma")
+        guard let compressed = try? Data(contentsOf: archiveURL),
+              let raw = BoundedLzma.decompress(compressed, maxOutputBytes: 2 * 1024 * 1024),
+              let root = try? JSONDecoder().decode(PackedLocalesArchive.self, from: raw) else {
+            return nil
+        }
+        var tables: [String: [String: String]] = [:]
+        tables.reserveCapacity(root.packs.count)
+        for (loc, vals) in root.packs {
+            var dict: [String: String] = [:]
+            dict.reserveCapacity(root.keys.count)
+            for idx in 0..<min(root.keys.count, vals.count) {
+                dict[root.keys[idx]] = vals[idx]
+            }
+            tables[loc] = dict
+        }
+        return (root.manifest, tables)
     }
 
     private struct PackedLocalesArchive: Decodable {
@@ -300,17 +361,13 @@ public final class GlobalLocaleStore: ObservableObject {
         let fm = FileManager.default
         if let envDir = ProcessInfo.processInfo.environment["FLX_LOCALES_DIR"] {
             let url = URL(fileURLWithPath: envDir, isDirectory: true)
-            if hasLocaleData(in: url, fm: fm) {
-                return url
-            }
+            if hasLocaleData(in: url, fm: fm) { return url }
         }
         if let resURL = Bundle.main.resourceURL?.appendingPathComponent("locales", isDirectory: true),
            hasLocaleData(in: resURL, fm: fm) {
             return resURL
         }
-        var anchors: [URL] = [
-            URL(fileURLWithPath: fm.currentDirectoryPath, isDirectory: true)
-        ]
+        var anchors = [URL(fileURLWithPath: fm.currentDirectoryPath, isDirectory: true)]
         #if DEBUG
         anchors.append(URL(fileURLWithPath: #filePath).deletingLastPathComponent())
         #endif
@@ -318,9 +375,7 @@ public final class GlobalLocaleStore: ObservableObject {
             var cursor = anchor
             for _ in 0..<8 {
                 let candidate = cursor.appendingPathComponent("locales", isDirectory: true)
-                if hasLocaleData(in: candidate, fm: fm) {
-                    return candidate
-                }
+                if hasLocaleData(in: candidate, fm: fm) { return candidate }
                 let parent = cursor.deletingLastPathComponent()
                 if parent.path == cursor.path { break }
                 cursor = parent

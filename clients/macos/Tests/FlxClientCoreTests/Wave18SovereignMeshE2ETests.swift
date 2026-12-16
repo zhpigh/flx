@@ -85,6 +85,16 @@ final class Wave18SovereignMeshE2ETests: XCTestCase {
         XCTAssertEqual(parsedTokens["cardSurface:"], 0x161616)
         XCTAssertEqual(parsedTokens["inputFill:"], 0x1B1B1B)
         XCTAssertEqual(parsedTokens["popoverSurface:"], 0x212121)
+
+        // Wave 20 RSI #21 WCAG AA dark secondary/tertiary ink calibration (>= #828282, >= 4.5:1 on #0A0A0A..#161616)
+        let tertiaryVal = try XCTUnwrap(parsedTokens["textTertiary:"])
+        XCTAssertGreaterThanOrEqual(tertiaryVal, 0x828282, "Dark textTertiary must be >= #828282 for WCAG AA")
+        let tertiaryRgba = FlxRGBA(hex: tertiaryVal)
+        for surfaceKey in ["stage:", "rail:", "listColumn:", "cardSurface:"] {
+            let bgRgba = FlxRGBA(hex: try XCTUnwrap(parsedTokens[surfaceKey]))
+            let ratio = tertiaryRgba.wcagContrastRatio(against: bgRgba)
+            XCTAssertGreaterThanOrEqual(ratio, 4.5, "Dark textTertiary vs \(surfaceKey) contrast \(ratio) < 4.5 WCAG AA")
+        }
     }
 
     func testRsi20BoundedLzmaRejectsOversizedDecompressionBomb() throws {

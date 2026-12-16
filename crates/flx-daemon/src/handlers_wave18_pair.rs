@@ -231,15 +231,14 @@ pub(crate) async fn handle_pair_approve(
         .get("request_id")
         .or_else(|| p.get("peer_id"))
         .and_then(Value::as_str)
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
+        .filter(|s| flx_core::is_valid_identifier_slug(s))
     else {
         return crate::handlers_util::invalid_arg_env(
             catalog,
             locale_pref,
             "pair.approve",
             "request_id",
-            "missing request_id or peer_id",
+            "missing or invalid request_id/peer_id slug",
         );
     };
     let is_own_device = p
@@ -290,15 +289,14 @@ pub(crate) async fn handle_pair_reject(
         .get("request_id")
         .or_else(|| p.get("peer_id"))
         .and_then(Value::as_str)
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
+        .filter(|s| flx_core::is_valid_identifier_slug(s))
     else {
         return crate::handlers_util::invalid_arg_env(
             catalog,
             locale_pref,
             "pair.reject",
             "request_id",
-            "missing request_id or peer_id",
+            "missing or invalid request_id/peer_id slug",
         );
     };
     let rejected = {

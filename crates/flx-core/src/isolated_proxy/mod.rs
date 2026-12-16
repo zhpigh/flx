@@ -165,9 +165,23 @@ impl IsolatedProxyManager {
 
     /// Revoke and deterministically await listener release for an isolated proxy.
     pub async fn revoke(&self, proxy_id: &str) -> bool {
+        self.revoke_for_actor(proxy_id, None).await
+    }
+
+    /// Revoke an isolated proxy with optional `owner_actor` enforcement (RSI #21).
+    /// When `owner_actor` is `Some(actor)`, foreign-owned entries are left untouched and `false`
+    /// is returned identically to non-existent entries (zero cross-tenant existence oracle).
+    pub async fn revoke_for_actor(&self, proxy_id: &str, owner_actor: Option<&str>) -> bool {
         let removed = {
             let mut guard = self.entries.write().await;
-            guard.remove(proxy_id)
+            let allowed = guard.get(proxy_id).is_some_and(|entry| {
+                owner_actor.is_none_or(|expected| entry.info.actor_id == expected)
+            });
+            if allowed {
+                guard.remove(proxy_id)
+            } else {
+                None
+            }
         };
         if let Some(mut entry) = removed {
             if let Some(tx) = entry.shutdown_tx.take() {

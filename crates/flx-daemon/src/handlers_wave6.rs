@@ -284,10 +284,12 @@ pub(crate) async fn build_default_heal_candidates(
     let nodes = rt.cp.list_nodes().await;
     let selected = rt.cp.status().await.selected_outbound;
     let latency_cache = rt.latency_cache.read().await.clone();
-    let failed_nodes = rt.failed_nodes.read().await.clone();
     let resolver = BootstrapResolver::global();
 
-    let mut ranked: Vec<(u8, u64, String, SocketAddr, OutboundProtocol)> = Vec::new();
+    let mut by_name: std::collections::HashMap<String, (SocketAddr, OutboundProtocol)> =
+        std::collections::HashMap::new();
+    let mut candidate_names = Vec::new();
+    let mut merged_lat = latency_cache.clone();
     for node in filter_routable_proxy_nodes(&nodes) {
         let sa = if let Ok(sa) = format!("{}:{}", node.server, node.port).parse::<SocketAddr>() {
             sa
@@ -296,27 +298,29 @@ pub(crate) async fn build_default_heal_candidates(
         } else {
             continue;
         };
-        let rtt = latency_cache.get(&node.name).copied().or(node.last_rtt_ms);
-        let priority = if node.name == selected {
-            0
-        } else if !failed_nodes.contains(&node.name) && rtt.is_some() {
-            1
-        } else if !failed_nodes.contains(&node.name) {
-            2
-        } else {
-            3
-        };
-        ranked.push((
-            priority,
-            rtt.unwrap_or(u64::MAX),
-            node.name.clone(),
-            sa,
-            node.protocol,
-        ));
+        if let Some(rtt) = node.last_rtt_ms {
+            merged_lat.entry(node.name.clone()).or_insert(rtt);
+        }
+        candidate_names.push(node.name.clone());
+        by_name.insert(node.name.clone(), (sa, node.protocol));
     }
 
-    ranked.sort_by(|a, b| a.0.cmp(&b.0).then(a.1.cmp(&b.1)).then(a.2.cmp(&b.2)));
-    for (_, _, name, sa, protocol) in ranked.into_iter().take(MAX_DEFAULT_HEAL_CANDIDATES) {
+    // Rank candidates via AdaptiveNodeScorer (EWMA RTT + jitter + failure penalty + cooldown + hysteresis).
+    // If all circuits are currently open, append remaining nodes as last-resort heal probes.
+    let mut ordered =
+        rt.adaptive_scorer
+            .select_with_hysteresis(&candidate_names, Some(&selected), &merged_lat);
+    if ordered.len() < MAX_DEFAULT_HEAL_CANDIDATES {
+        for name in &candidate_names {
+            if !ordered.contains(name) {
+                ordered.push(name.clone());
+            }
+        }
+    }
+    for name in ordered.into_iter().take(MAX_DEFAULT_HEAL_CANDIDATES) {
+        let Some((sa, protocol)) = by_name.get(&name).copied() else {
+            continue;
+        };
         let cand = match protocol {
             OutboundProtocol::Hysteria2 | OutboundProtocol::Tuic | OutboundProtocol::WireGuard => {
                 EscalationCandidate::udp_quic(name, protocol.as_str(), sa)

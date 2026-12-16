@@ -12,6 +12,11 @@
 
   var DIRECT_PROXY = { type: 'direct' };
 
+  function isSafeMapKey(key) {
+    if (typeof key !== 'string' || !key) return false;
+    return key !== '__proto__' && key !== 'constructor' && key !== 'prototype';
+  }
+
   function extractHostname(rawUrl) {
     if (!rawUrl || typeof rawUrl !== 'string') return '';
     try {
@@ -63,23 +68,26 @@
     var enabled = cfg.enabled !== undefined ? Boolean(cfg.enabled) : true;
     var globalMode = cfg.globalMode || 'rule';
     var globalExitId = cfg.globalExitId || 'jp-tokyo-01';
-    var exits = {};
-    var tabBindings = {};
-    var containerBindings = {};
-    var domainTempRules = {};
+    var exits = Object.create(null);
+    var tabBindings = Object.create(null);
+    var containerBindings = Object.create(null);
+    var domainTempRules = Object.create(null);
     var directSuffixes = cfg.directSuffixes || ['local', 'lan', 'internal'];
 
     if (cfg.exits && typeof cfg.exits === 'object') {
       var keys = Object.keys(cfg.exits);
       var i;
       for (i = 0; i < keys.length; i += 1) {
-        exits[keys[i]] = cfg.exits[keys[i]];
+        if (isSafeMapKey(keys[i])) {
+          exits[keys[i]] = cfg.exits[keys[i]];
+        }
       }
     }
 
     function registerExit(exitId, descriptor) {
-      if (!exitId) return;
+      if (!isSafeMapKey(exitId)) return false;
       exits[exitId] = descriptor;
+      return true;
     }
 
     function setEnabled(flag) {
@@ -93,14 +101,14 @@
     }
 
     function setGlobalExit(exitId) {
-      if (exitId) globalExitId = exitId;
+      if (isSafeMapKey(exitId)) globalExitId = exitId;
     }
 
     function setTabExit(tabId, exitId) {
       if (typeof tabId !== 'number' || tabId < 0) return;
       if (!exitId || exitId === 'global') {
         delete tabBindings[tabId];
-      } else {
+      } else if (isSafeMapKey(exitId)) {
         tabBindings[tabId] = exitId;
       }
     }
@@ -110,17 +118,21 @@
     }
 
     function setContainerExit(cookieStoreId, exitId) {
-      if (!cookieStoreId) return;
+      if (!isSafeMapKey(cookieStoreId)) return false;
       if (!exitId || exitId === 'global') {
         delete containerBindings[cookieStoreId];
-      } else {
+      } else if (isSafeMapKey(exitId)) {
         containerBindings[cookieStoreId] = exitId;
+      } else {
+        return false;
       }
+      return true;
     }
 
     function addTempDomainRule(domain, exitId, ttlMs, nowMs) {
-      if (!domain || !exitId) return;
+      if (!domain || !isSafeMapKey(exitId)) return false;
       var norm = String(domain).toLowerCase().replace(/^\.+|\.+$/g, '');
+      if (!isSafeMapKey(norm)) return false;
       var now = typeof nowMs === 'number' ? nowMs : Date.now();
       var duration = typeof ttlMs === 'number' && ttlMs > 0 ? ttlMs : 900000;
       domainTempRules[norm] = {
@@ -128,6 +140,7 @@
         exitId: exitId,
         expiresAtMs: now + duration
       };
+      return true;
     }
 
     function pruneExpiredDomainRules(nowMs) {
@@ -158,7 +171,7 @@
     }
 
     function resolveExitById(exitId) {
-      if (!exitId || exitId === 'direct') {
+      if (!isSafeMapKey(exitId) || exitId === 'direct') {
         return { id: 'direct', type: 'direct' };
       }
       return exits[exitId] || { id: 'direct', type: 'direct' };
@@ -201,7 +214,7 @@
       }
 
       /* 4. Firefox container-level exit override (cookieStoreId) */
-      if (req.cookieStoreId && Object.prototype.hasOwnProperty.call(containerBindings, req.cookieStoreId)) {
+      if (isSafeMapKey(req.cookieStoreId) && Object.prototype.hasOwnProperty.call(containerBindings, req.cookieStoreId)) {
         var containerExitId = containerBindings[req.cookieStoreId];
         var containerExit = resolveExitById(containerExitId);
         return {
@@ -266,8 +279,8 @@
         enabled: enabled,
         globalMode: globalMode,
         globalExitId: globalExitId,
-        tabBindings: Object.assign({}, tabBindings),
-        containerBindings: Object.assign({}, containerBindings),
+        tabBindings: Object.assign(Object.create(null), tabBindings),
+        containerBindings: Object.assign(Object.create(null), containerBindings),
         tempRuleCount: Object.keys(domainTempRules).length
       };
     }
@@ -288,6 +301,7 @@
   }
 
   var api = {
+    isSafeMapKey: isSafeMapKey,
     extractHostname: extractHostname,
     isLoopbackHost: isLoopbackHost,
     createTabRouter: createTabRouter

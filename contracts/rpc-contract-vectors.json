@@ -1478,6 +1478,59 @@
           "integrity_verified"
         ]
       }
+    },
+    "human.preempt": {
+      "request_params": {
+        "actor_kind": "human",
+        "actor_id": "ori-owner",
+        "client_plane": "ori",
+        "qos_class": "control_tunnel",
+        "trust": "trusted_user",
+        "reason": "ori stage19a 0ms human preemption"
+      },
+      "expected_code": "OK",
+      "required_fact_keys": [
+        "state_version",
+        "preempted",
+        "preempted_liquid_pins",
+        "preemption_latency_us"
+      ],
+      "ai_rejection_params": {
+        "actor_kind": "ai",
+        "actor_id": "agent-1",
+        "client_plane": "ori",
+        "qos_class": "control_tunnel",
+        "trust": "trusted_user"
+      },
+      "ai_expected_code": "UNAUTHORIZED",
+      "taint_rejection_params": {
+        "actor_kind": "human",
+        "actor_id": "ext",
+        "client_plane": "ori",
+        "qos_class": "control_tunnel",
+        "trust": "untrusted_external"
+      },
+      "taint_expected_code": "UNAUTHORIZED"
     }
+  },
+  "ori_stage17b_19a_compat": {
+    "bus_plane_qos_mapping": {
+      "ori": "control_tunnel",
+      "emo": "signaling",
+      "flx": "bulk",
+      "mgo": "control_tunnel",
+      "sen": "spatial_sensor"
+    },
+    "transfer_yields_to": [
+      "control_tunnel",
+      "signaling",
+      "realtime_av",
+      "spatial_sensor"
+    ],
+    "human_preempt_zero_ms_invariants": [
+      "preempts_ai_leases_and_pending_2pc_before_state_commit",
+      "restores_pre_2pc_snapshot_synchronously",
+      "rejects_ai_and_untrusted_external_fail_closed"
+    ]
   }
 }

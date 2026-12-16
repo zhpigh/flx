@@ -110,15 +110,35 @@
     return '';
   }
 
+  function isSafeMapKey(key) {
+    if (typeof key !== 'string' || !key) return false;
+    return key !== '__proto__' && key !== 'constructor' && key !== 'prototype';
+  }
+
+  function toSafeMap(src) {
+    var out = Object.create(null);
+    if (!src || typeof src !== 'object') return out;
+    var keys = Object.keys(src);
+    var i;
+    for (i = 0; i < keys.length; i += 1) {
+      var k = keys[i];
+      if (isSafeMapKey(k)) out[k] = src[k];
+    }
+    return out;
+  }
+
   function parseQueryParams() {
-    var out = {};
+    var out = Object.create(null);
     try {
       var qs = (root.location && root.location.search ? root.location.search : '').replace(/^\?/, '').split('&');
       var i;
       for (i = 0; i < qs.length; i += 1) {
         if (!qs[i]) continue;
         var pair = qs[i].split('=');
-        out[decodeURIComponent(pair[0])] = decodeURIComponent(pair[1] || '');
+        var key = decodeURIComponent(pair[0]);
+        if (isSafeMapKey(key)) {
+          out[key] = decodeURIComponent(pair[1] || '');
+        }
       }
     } catch (e) {}
     return out;
@@ -240,7 +260,7 @@
       liquidRoute: null,
       siteRuleTest: null,
       siteRuleTarget: '',
-      nodePolicies: {},
+      nodePolicies: Object.create(null),
       recoverReport: null,
       pairMeta: null,
       lastEnvelope: null,
@@ -1147,7 +1167,7 @@
         state.lastEnvelope = redactEnvelopeForState(env);
         if (env.ok) {
           if (env.facts && env.facts.node_policies && typeof env.facts.node_policies === 'object') {
-            state.nodePolicies = env.facts.node_policies;
+            state.nodePolicies = toSafeMap(env.facts.node_policies);
           }
           state.siteRuleTarget = targetOutbound;
           return testActiveSiteRule(host).then(function () { return env; });
@@ -1528,6 +1548,27 @@
           }
         }
       });
+
+      popoverEl.addEventListener('keydown', function (e) {
+        if (e.isComposing || e.keyCode === 229) return;
+        if (e.key === 'Escape') {
+          var wasPair = state.activePopover === 'pair';
+          state.activePopover = null;
+          if (wasPair) {
+            clearPairCode();
+          } else {
+            renderPopover();
+          }
+          return;
+        }
+        if (e.key === 'Enter' && e.target && e.target.id === 'ext-lang-search') {
+          var firstOpt = popoverEl.querySelector('.ext-popover-opt[data-opt-id]');
+          if (firstOpt) {
+            e.preventDefault();
+            setLocalePref(firstOpt.getAttribute('data-opt-id'));
+          }
+        }
+      });
     }
 
     function init() {
@@ -1614,6 +1655,12 @@
       syncFromDaemon: syncFromDaemon,
       rerenderSameState: function () {
         return renderMain();
+      },
+      isSafeMapKey: isSafeMapKey,
+      toSafeMap: toSafeMap,
+      setNodePoliciesSafe: function (rawMap) {
+        state.nodePolicies = toSafeMap(rawMap);
+        return state.nodePolicies;
       },
       getState: function () {
         return Object.assign({}, state);

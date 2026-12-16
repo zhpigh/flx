@@ -121,7 +121,7 @@ fn parse_uri_lines(text: &str) -> Result<Vec<OutboundNode>, ConfigError> {
 }
 
 fn parse_singbox_json(text: &str) -> Result<Vec<OutboundNode>, ConfigError> {
-    let root: Value = serde_json::from_str(text)?;
+    let root: Value = crate::parse_strict_json_str(text)?;
     let arr = if let Some(outbounds) = root.get("outbounds").and_then(Value::as_array) {
         outbounds
     } else if let Some(arr) = root.as_array() {

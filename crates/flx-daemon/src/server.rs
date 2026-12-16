@@ -300,7 +300,7 @@ async fn handle_connection(
         if line.trim().is_empty() {
             continue;
         }
-        let response = match serde_json::from_str::<RpcRequest>(&line) {
+        let response = match flx_core::parse_strict_json_bytes::<RpcRequest>(line.as_bytes()) {
             Ok(req) => {
                 let id = req.id.clone();
                 if !token.verify(req.token.as_deref()) {

@@ -243,21 +243,35 @@ pub(crate) async fn handle_lease_revoke(
     locale_pref: &str,
     p: &Value,
 ) -> ResponseEnvelope {
-    let Some(lease_id) = crate::handlers_util::param_str(p, "lease_id") else {
-        return crate::handlers_util::invalid_arg_env(
-            catalog,
-            locale_pref,
-            "lease.revoke",
-            "lease_id",
-            "missing lease_id",
-        );
-    };
     let actor = parse_actor(p);
     let ctx = match parse_plane_context(p) {
         Ok(c) => c,
         Err(err) => return err_env(catalog, locale_pref, "lease.revoke", err),
     };
     let reason = crate::handlers_util::param_str(p, "reason").unwrap_or("revoke lease");
+    if ctx.trust.is_untrusted() {
+        let err = cp
+            .reject_untrusted_action(
+                &actor,
+                "lease.revoke",
+                reason,
+                "untrusted_external cannot revoke rule leases",
+                &ctx,
+            )
+            .await;
+        return err_env(catalog, locale_pref, "lease.revoke", err);
+    }
+    let Some(lease_id) = crate::handlers_util::param_str(p, "lease_id")
+        .filter(|s| flx_core::is_valid_identifier_slug(s))
+    else {
+        return crate::handlers_util::invalid_arg_env(
+            catalog,
+            locale_pref,
+            "lease.revoke",
+            "lease_id",
+            "missing or invalid lease_id slug",
+        );
+    };
     match cp
         .revoke_lease_with_context(&actor, lease_id, reason, &ctx)
         .await
@@ -320,21 +334,35 @@ pub(crate) async fn handle_isolated_proxy_revoke(
     locale_pref: &str,
     p: &Value,
 ) -> ResponseEnvelope {
-    let Some(proxy_id) = crate::handlers_util::param_str(p, "proxy_id") else {
-        return crate::handlers_util::invalid_arg_env(
-            catalog,
-            locale_pref,
-            "isolated_proxy.revoke",
-            "proxy_id",
-            "missing proxy_id",
-        );
-    };
     let actor = parse_actor(p);
     let ctx = match parse_plane_context(p) {
         Ok(c) => c,
         Err(err) => return err_env(catalog, locale_pref, "isolated_proxy.revoke", err),
     };
     let reason = crate::handlers_util::param_str(p, "reason").unwrap_or("revoke proxy");
+    if ctx.trust.is_untrusted() {
+        let err = cp
+            .reject_untrusted_action(
+                &actor,
+                "isolated_proxy.revoke",
+                reason,
+                "untrusted_external cannot revoke isolated proxies",
+                &ctx,
+            )
+            .await;
+        return err_env(catalog, locale_pref, "isolated_proxy.revoke", err);
+    }
+    let Some(proxy_id) = crate::handlers_util::param_str(p, "proxy_id")
+        .filter(|s| flx_core::is_valid_identifier_slug(s))
+    else {
+        return crate::handlers_util::invalid_arg_env(
+            catalog,
+            locale_pref,
+            "isolated_proxy.revoke",
+            "proxy_id",
+            "missing or invalid proxy_id slug",
+        );
+    };
     match cp
         .revoke_isolated_proxy_with_context(&actor, proxy_id, reason, &ctx)
         .await

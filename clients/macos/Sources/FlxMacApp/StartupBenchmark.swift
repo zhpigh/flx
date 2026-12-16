@@ -25,6 +25,27 @@ enum StartupBenchmark {
         let localesLoaded: Int
         let activeLocale: String
         let theme: String
+        let phasesMs: PhaseBreakdown
+
+        struct PhaseBreakdown: Encodable {
+            let appInitMs: Double
+            let themeMs: Double
+            let localesMs: Double
+            let viewModelMs: Double
+            let statusItemMs: Double
+            let symbolMs: Double
+            let viewsMs: Double
+
+            enum CodingKeys: String, CodingKey {
+                case appInitMs = "app_init_ms"
+                case themeMs = "theme_ms"
+                case localesMs = "locales_ms"
+                case viewModelMs = "view_model_ms"
+                case statusItemMs = "status_item_ms"
+                case symbolMs = "symbol_ms"
+                case viewsMs = "views_ms"
+            }
+        }
 
         enum CodingKeys: String, CodingKey {
             case ok
@@ -39,29 +60,42 @@ enum StartupBenchmark {
             case localesLoaded = "locales_loaded"
             case activeLocale = "active_locale"
             case theme
+            case phasesMs = "phases_ms"
         }
+    }
+
+    private static func deltaMs(_ start: UInt64, _ end: UInt64) -> Double {
+        (Double(end &- start) / 1_000_000.0 * 100.0).rounded() / 100.0
     }
 
     static func runAndExit(entryNanos: UInt64) -> Never {
         let app = NSApplication.shared
         app.setActivationPolicy(.prohibited)
+        let tApp = DispatchTime.now().uptimeNanoseconds
 
-        let initialAppearance = WindowZeroFoucHelper.Coordinator.resolveSystemAppearance(app.effectiveAppearance)
+        let defaultsStyle = UserDefaults.standard.string(forKey: "AppleInterfaceStyle")
+        let initialAppearance: EffectiveAppearance = (defaultsStyle == "Dark") ? .dark : .light
         let theme = ThemeController(systemAppearance: initialAppearance)
-        let locales = GlobalLocaleStore()
+        let tTheme = DispatchTime.now().uptimeNanoseconds
+
+        let locales = GlobalLocaleStore(deferArchiveLoad: true)
+        let tLocales = DispatchTime.now().uptimeNanoseconds
+
         let vm = AppViewModel(
             transport: StaticNoopTransport(),
             themeController: theme,
             localeStore: locales
         )
+        let tVm = DispatchTime.now().uptimeNanoseconds
 
         // Initialize the real menu bar status item + lightweight Connect first-screen views
-        // without constructing Advanced disclosure content or CoreImage QR contexts.
+        // without constructing Advanced disclosure content, SF Symbols catalog, or CoreImage QR.
         let statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
-        let symbol = NSImage(systemSymbolName: "shield", accessibilityDescription: "flx")
-        symbol?.isTemplate = true
+        let tStatus = DispatchTime.now().uptimeNanoseconds
+        let symbol = makeTemplateShieldIcon()
         statusItem.button?.image = symbol
         let menuBarReady = statusItem.button != nil
+        let tSymbol = DispatchTime.now().uptimeNanoseconds
 
         _ = ConnectView(
             viewModel: vm,
@@ -75,12 +109,24 @@ enum StartupBenchmark {
             localeStore: locales,
             openMainWindow: {}
         )
+        let tViews = DispatchTime.now().uptimeNanoseconds
 
-        let elapsedNanos = DispatchTime.now().uptimeNanoseconds &- entryNanos
-        let startupMs = (Double(elapsedNanos) / 1_000_000.0 * 100.0).rounded() / 100.0
+        let startupMs = deltaMs(entryNanos, tViews)
+        let phases = Metrics.PhaseBreakdown(
+            appInitMs: deltaMs(entryNanos, tApp),
+            themeMs: deltaMs(tApp, tTheme),
+            localesMs: deltaMs(tTheme, tLocales),
+            viewModelMs: deltaMs(tLocales, tVm),
+            statusItemMs: deltaMs(tVm, tStatus),
+            symbolMs: deltaMs(tStatus, tSymbol),
+            viewsMs: deltaMs(tSymbol, tViews)
+        )
         let (rssBytes, footprintBytes) = readMachMemoryBytes()
 
         NSStatusBar.system.removeStatusItem(statusItem)
+
+        // Hydrate full 200-locale archive after first-frame timing (matches post-first-frame background prewarm).
+        locales.ensureFullArchiveLoaded()
 
         let rssKb = rssBytes / 1024
         let footprintKb = footprintBytes / 1024
@@ -113,7 +159,8 @@ enum StartupBenchmark {
             observableReactive: observableReactive,
             localesLoaded: locales.entries.count,
             activeLocale: locales.activeLocale,
-            theme: theme.resolvedTheme.rawValue
+            theme: theme.resolvedTheme.rawValue,
+            phasesMs: phases
         )
 
         let encoder = JSONEncoder()
@@ -126,6 +173,34 @@ enum StartupBenchmark {
         }
         fputs("ERROR: failed to encode startup benchmark JSON\n", stderr)
         Darwin.exit(1)
+    }
+
+    private static func makeTemplateShieldIcon() -> NSImage {
+        let img = NSImage(size: NSSize(width: 16, height: 16), flipped: false) { rect in
+            let p = NSBezierPath()
+            p.move(to: NSPoint(x: rect.midX, y: rect.maxY - 1.5))
+            p.line(to: NSPoint(x: rect.maxX - 2.5, y: rect.maxY - 4.0))
+            p.line(to: NSPoint(x: rect.maxX - 2.5, y: rect.midY - 0.5))
+            p.curve(
+                to: NSPoint(x: rect.midX, y: rect.minY + 1.5),
+                controlPoint1: NSPoint(x: rect.maxX - 2.5, y: rect.minY + 4.0),
+                controlPoint2: NSPoint(x: rect.midX + 2.5, y: rect.minY + 2.2)
+            )
+            p.curve(
+                to: NSPoint(x: rect.minX + 2.5, y: rect.midY - 0.5),
+                controlPoint1: NSPoint(x: rect.midX - 2.5, y: rect.minY + 2.2),
+                controlPoint2: NSPoint(x: rect.minX + 2.5, y: rect.minY + 4.0)
+            )
+            p.line(to: NSPoint(x: rect.minX + 2.5, y: rect.maxY - 4.0))
+            p.close()
+            p.lineWidth = 1.4
+            NSColor.labelColor.setStroke()
+            p.stroke()
+            return true
+        }
+        img.isTemplate = true
+        img.accessibilityDescription = "flx"
+        return img
     }
 
     private static func readMachMemoryBytes() -> (resident: UInt64, physFootprint: UInt64) {

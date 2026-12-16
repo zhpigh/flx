@@ -189,7 +189,7 @@ pub unsafe extern "C" fn flx_tunnel_start_with_fd(
             }
         };
         if !cfg_str.trim().is_empty()
-            && serde_json::from_str::<serde_json::Value>(cfg_str)
+            && flx_core::parse_strict_json_str::<serde_json::Value>(cfg_str)
                 .map(|v| !v.is_object())
                 .unwrap_or(true)
         {

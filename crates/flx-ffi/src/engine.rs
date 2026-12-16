@@ -56,7 +56,7 @@ impl FlxEngine {
         let cfg: Value = if trimmed.is_empty() {
             json!({})
         } else {
-            serde_json::from_str(trimmed).map_err(|_| FLX_ERR_INVALID_ARG)?
+            flx_core::parse_strict_json_str(trimmed).map_err(|_| FLX_ERR_INVALID_ARG)?
         };
         if !cfg.is_object() {
             return Err(FLX_ERR_INVALID_ARG);
@@ -97,7 +97,7 @@ impl FlxEngine {
 
     /// Parse and execute a JSON-RPC request against `DaemonRuntime`, returning `(status_code, envelope_json)`.
     pub(crate) fn handle_rpc_str(&self, raw: &str) -> (i32, String) {
-        let parsed: Value = match serde_json::from_str::<Value>(raw) {
+        let parsed: Value = match flx_core::parse_strict_json_str::<Value>(raw) {
             Ok(v) if v.is_object() => v,
             _ => {
                 return (

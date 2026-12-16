@@ -89,7 +89,7 @@ struct FlxCraftPalette {
         thumbFill: Color(hex: 0x242424),
         textPrimary: Color(hex: 0xEFEFEF),
         textSecondary: Color(hex: 0x9E9E9E),
-        textTertiary: Color(hex: 0x707070),
+        textTertiary: Color(hex: 0x828282),
         accent: Color(hex: 0x10B981),
         accentHover: Color(hex: 0x059669),
         statusGreen: Color(hex: 0x10B981),

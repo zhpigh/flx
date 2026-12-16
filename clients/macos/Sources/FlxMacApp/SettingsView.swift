@@ -58,6 +58,7 @@ struct SettingsView: View {
         }
         .background(palette.stage)
         .onAppear {
+            localeStore.ensureFullArchiveLoaded()
             viewModel.syncLaunchAtLoginStatus()
         })
     }
