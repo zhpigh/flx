@@ -116,6 +116,15 @@ pub(crate) fn try_route_wave18_rpc<'a>(
         ))),
         other => {
             crate::handlers_feedback::try_route_feedback_rpc(rt, catalog, locale_pref, other, p)
+                .or_else(|| {
+                    crate::handlers_wave31_circle_group::try_route_wave31_rpc(
+                        rt,
+                        catalog,
+                        locale_pref,
+                        other,
+                        p,
+                    )
+                })
         }
     }
 }

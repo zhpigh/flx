@@ -26,6 +26,8 @@ mod handlers_wave18_pair;
 mod handlers_wave18_sub_share;
 mod handlers_wave2;
 mod handlers_wave22_diag;
+pub mod handlers_wave31_circle_group;
+mod handlers_wave31_group;
 mod handlers_wave5;
 mod handlers_wave6;
 mod handlers_wave8;
@@ -52,6 +54,7 @@ pub use geo_fetch::{bootstrap_or_update_geo_pack, spawn_geo_auto_update_loop};
 pub use handlers::{dispatch_rpc, dispatch_rpc_with_runtime};
 pub use handlers_wave12::NetworkRecoverReport;
 pub use handlers_wave13::PrivacyPostureSnapshot;
+pub use handlers_wave31_circle_group::Wave31State;
 pub use http_fetch::{FetchedHttpBytes, fetch_bytes_hardened};
 pub use latency::{
     MAX_LATENCY_CONCURRENCY, NodeLatencyResult, probe_nodes_latency,
