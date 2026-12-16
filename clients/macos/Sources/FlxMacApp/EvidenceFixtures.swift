@@ -247,21 +247,22 @@ enum EvidenceFixtures {
         )
         vm.meshPeers = samplePeers()
         vm.isPairSheetPresented = true
+        let samplePairUri = "flx://pair?v=2&relay=https%3A%2F%2Frelay.flx.example&token=k8Rm2vN7pQx4Wz9Lj5Ht3Yc6Bf1Da8Sg0Eu4Vn2Kp7M&pub=8d4f92c17b3e60a5c812e47f93a05d1cb64e82f73a90c154e7b82d6f10c39a4e"
         vm.activePairSession = PairCreateResult(
             stateVersion: 18,
-            uri: "flx://pair?v=2&relay=https%3A%2F%2Frelay.flx.example&token=ZGVtb19wZXJtYW5lbnRfcGFpcl90b2tlbl8zMmJ5dGVz&pub=0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+            uri: samplePairUri,
             relayUrl: "https://relay.flx.example",
-            pubkeyHex: "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
-            pubkeyFingerprint: "fp:0123456789abcdef",
+            pubkeyHex: "8d4f92c17b3e60a5c812e47f93a05d1cb64e82f73a90c154e7b82d6f10c39a4e",
+            pubkeyFingerprint: "fp:8d4f92c17b3e60a5",
             tokenFingerprintSha256: "9b4f21c8e7a03d55612a9c4e7f8810bc2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f70",
-            routingTag: "a1b2c3d4e5f60718",
+            routingTag: "7a3c9e4d5b1f82e0",
             expiresAt: 0,
             ttlSecs: 0,
             zeroAuditPlaintext: true,
             authDomainSeparated: true,
-            pairLink: "flx://pair?v=2&relay=https%3A%2F%2Frelay.flx.example&token=ZGVtb19wZXJtYW5lbnRfcGFpcl90b2tlbl8zMmJ5dGVz&pub=0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
-            qrPayload: "flx://pair?v=2&relay=https%3A%2F%2Frelay.flx.example&token=ZGVtb19wZXJtYW5lbnRfcGFpcl90b2tlbl8zMmJ5dGVz&pub=0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
-            shortCode: "FLX-A1B2-C3D4",
+            pairLink: samplePairUri,
+            qrPayload: samplePairUri,
+            shortCode: "FLX-7QK3-M9PD",
             pairEpoch: 1,
             neverExpires: true
         )

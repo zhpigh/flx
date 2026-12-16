@@ -54,18 +54,10 @@ struct ConnectGlobalControlCard: View {
                 .flxHelp(localeStore.ui("help.master_switch"))
             }
 
-            // Subtitle row: Default Exit node · Protocol · Latency (and ↑ / ↓ speed inline or stacked when compact)
-            if useCompactTwoRowActions {
-                FlxVStack(alignment: .leading, spacing: 4) {
-                    defaultExitSubtitle(activeNode: activeNode)
-                    liveSpeedReadout(isConnected: isConnected)
-                }
-            } else {
-                FlxHStack(spacing: 6) {
-                    defaultExitSubtitle(activeNode: activeNode)
-                    Spacer(minLength: 6)
-                    liveSpeedReadout(isConnected: isConnected)
-                }
+            // Subtitle rows: dedicated row for Default Exit (zero truncation) + dedicated row for ↑ / ↓ speed
+            FlxVStack(alignment: .leading, spacing: 5) {
+                defaultExitSubtitle(activeNode: activeNode)
+                liveSpeedReadout(isConnected: isConnected)
             }
 
             flxDivider(palette.hairline)

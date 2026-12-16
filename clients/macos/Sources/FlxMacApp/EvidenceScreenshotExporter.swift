@@ -38,7 +38,7 @@ enum EvidenceScreenshotExporter {
         try renderMainWindow(filename: "w16b-10-light-home-auto.png", to: outputDir, theme: .light, locale: "zh-Hans", configure: EvidenceFixtures.configureHome)
     }
 
-    private static func renderMainWindow(
+    static func renderMainWindow(
         filename: String,
         to outputDir: URL,
         theme: ThemePreference,
@@ -85,7 +85,13 @@ enum EvidenceScreenshotExporter {
             window.setFrameOrigin(NSPoint(x: -16_000, y: -16_000))
             window.orderBack(nil)
 
-            let hasModal = vm.isPairSheetPresented || vm.isAddSheetPresented || vm.isSubManagerSheetPresented || vm.isAddRuleSheetPresented
+            let hasModal = vm.isPairSheetPresented
+                || vm.isAddSheetPresented
+                || vm.isSubManagerSheetPresented
+                || vm.isAddRuleSheetPresented
+                || vm.wave3031.isGroupSheetPresented
+                || vm.wave3031.isFeedbackSheetPresented
+                || vm.wave3031.isNewCircleSheetPresented
             pumpRunLoop(seconds: hasModal ? 0.45 : 0.30)
             window.layoutIfNeeded()
             window.displayIfNeeded()

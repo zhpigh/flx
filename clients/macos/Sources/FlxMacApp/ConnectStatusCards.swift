@@ -84,7 +84,7 @@ struct ConnectStatusCards: View {
                     .flxPad(.horizontal, 16)
 
                 FlxVStack(alignment: .leading, spacing: 10) {
-                    // Magpie-inspired live throughput readout + crisp 1.5pt emerald sparkline
+                    // Live throughput readout + crisp 1.5pt neutral charcoal sparkline
                     FlxHStack(alignment: .firstTextBaseline, spacing: 8) {
                         flxText(TrafficFormatter.formatSpeed(viewModel.trafficStats.downBps), 19, .semibold, palette.textPrimary, .monospaced)
                             .flxTrack(-0.4)
@@ -92,7 +92,7 @@ struct ConnectStatusCards: View {
                             .flxFixed(horizontal: true, vertical: false)
                             .ltrTechnicalField()
 
-                        flxText("↑ \(TrafficFormatter.formatSpeed(viewModel.trafficStats.upBps))", 11.5, .medium, isConnected ? palette.statusGreen : palette.textTertiary, .monospaced)
+                        flxText("↑ \(TrafficFormatter.formatSpeed(viewModel.trafficStats.upBps))", 11.5, .medium, isConnected ? palette.neutralMeta : palette.textTertiary, .monospaced)
                             .flxLineLimit(1)
                             .flxFixed(horizontal: true, vertical: false)
                             .ltrTechnicalField()

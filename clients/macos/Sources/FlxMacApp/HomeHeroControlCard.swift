@@ -94,7 +94,7 @@ struct HomeHeroControlCard: View {
                         .flxFixed(horizontal: true, vertical: false)
                         .ltrTechnicalField()
 
-                    flxText("↑ \(TrafficFormatter.formatSpeed(viewModel.trafficStats.upBps))", 11.5, .medium, isConnected ? palette.statusGreen : palette.textTertiary, .monospaced)
+                    flxText("↑ \(TrafficFormatter.formatSpeed(viewModel.trafficStats.upBps))", 11.5, .medium, isConnected ? palette.neutralMeta : palette.textTertiary, .monospaced)
                         .flxLineLimit(1)
                         .flxFixed(horizontal: true, vertical: false)
                         .ltrTechnicalField()

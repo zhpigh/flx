@@ -130,7 +130,7 @@ struct PairDeviceSheetView: View {
                 FlxVStack(alignment: .leading, spacing: 10) {
                     copyableCredentialBlock(
                         label: localeStore.ui("pair.link_label"),
-                        value: session.effectivePairLink,
+                        value: Self.desensitizedPairLink(session.effectivePairLink),
                         buttonTitle: localeStore.ui(viewModel.pairCopied ? "pair.copied" : "pair.copy_link"),
                         isCopied: viewModel.pairCopied
                     ) {
@@ -279,7 +279,7 @@ struct PairDeviceSheetView: View {
             }
 
             flxText(value, 11, .regular, palette.textPrimary, .monospaced)
-                .flxLineLimit(1, trunc: .middle)
+                .flxLineLimit(1, trunc: .tail)
                 .textSelection(.enabled)
                 .ltrTechnicalField()
                 .flxFlexFrame(maxWidth: .infinity, alignment: .leading)
@@ -287,6 +287,19 @@ struct PairDeviceSheetView: View {
                 .flxFrame(height: 28)
                 .craftBoxSurface(fill: palette.inputFill, border: palette.hairline, radius: 7)
         }
+    }
+
+    private static func desensitizedPairLink(_ raw: String) -> String {
+        guard let qIdx = raw.firstIndex(of: "?") else {
+            return raw.count > 18 ? "\(raw.prefix(18))••••••" : raw
+        }
+        let schemeAndPath = String(raw[..<qIdx])
+        let query = String(raw[raw.index(after: qIdx)...])
+        let versionPart = query.split(separator: "&").first(where: { $0.hasPrefix("v=") }).map(String.init)
+        if let v = versionPart {
+            return "\(schemeAndPath)?\(v)&token=••••••"
+        }
+        return "\(schemeAndPath)?token=••••••"
     }
 
     private func copySecretString(_ text: String) {

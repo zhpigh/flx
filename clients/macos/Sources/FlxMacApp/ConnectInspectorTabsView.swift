@@ -285,15 +285,16 @@ struct LiveConnectionRow: View {
                 quickRuleOption("rules.target.direct", outbound: "direct")
                 quickRuleOption("rules.target.reject", outbound: "reject")
             } label: {
-                if isCompactLayout && !isHovered {
-                    flxIcon("line.3.horizontal.decrease.circle", 11.5, .medium, palette.textSecondary)
-                } else {
-                    flxText(localeStore.ui("connections.set_rule"), 11, .medium, isHovered ? palette.textPrimary : palette.textSecondary)
-                }
+                flxText(
+                    localeStore.ui("connections.set_rule"),
+                    isCompactLayout ? 10.5 : 11,
+                    .medium,
+                    isHovered ? palette.textPrimary : palette.textSecondary
+                )
             }
             .flxBorderlessMenu()
             .fixedSize()
-            .flxPad(.horizontal, isCompactLayout && !isHovered ? 6 : 8)
+            .flxPad(.horizontal, isCompactLayout ? 6 : 8)
             .flxFrame(height: 22)
             .craftBoxSurface(fill: isHovered ? palette.rowSelectedFill : palette.badgeFill, border: palette.badgeBorder, radius: 6, lineWidth: 0.5)
             .flxHelp(localeStore.ui("connections.set_rule"))

@@ -707,6 +707,30 @@ print(f"Total {len(expected)}x 2x-Retina screenshots: {total:,} bytes ({total / 
 if total >= max_total:
     print(f"FAIL: Total evidence size {total} bytes exceeds {max_total} byte limit!", file=sys.stderr)
     sys.exit(1)
+
+wave31_dir = evidence_dir / "wave31"
+expected_w31 = [
+    "w31-01-light-multi-circle.png",
+    "w31-02-dark-multi-circle.png",
+    "w31-03-light-outbound-group-sheet.png",
+    "w31-04-dark-outbound-group-sheet.png",
+    "w31-05-light-single-circle-hidden.png",
+    "w31-06-dark-single-circle-hidden.png",
+    "w31-07-dark-home-expanded.png",
+]
+w31_total = 0
+for name in expected_w31:
+    p = wave31_dir / name
+    if not p.is_file():
+        print(f"FAIL: Missing Wave 31 screenshot {p}", file=sys.stderr)
+        sys.exit(1)
+    optimize_png_zlib(p)
+    data = p.read_bytes()
+    w, h = struct.unpack(">II", data[16:24])
+    size = len(data)
+    w31_total += size
+    print(f"  wave31/{name}: {w}x{h} px, {size:,} bytes ({size / 1024:.1f} KB)")
+print(f"Total {len(expected_w31)}x Wave 31 2x-Retina screenshots: {w31_total:,} bytes ({w31_total / 1024:.1f} KB)")
 PY
 else
     echo "=== [6/7] Skipping screenshot re-render (pass --render-evidence to regenerate) ==="

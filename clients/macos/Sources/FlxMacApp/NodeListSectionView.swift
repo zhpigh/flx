@@ -51,7 +51,7 @@ struct NodeListSectionView: View {
         FlxHStack(spacing: 5) {
             flxText(localeStore.ui("nav.nodes"), 12.5, .medium, palette.textSecondary)
             flxText("·", 12.5, .medium, palette.textTertiary)
-            flxText("\(viewModel.routableUserNodes.count)", 12.5, .semibold, viewModel.routableUserNodes.isEmpty ? palette.textTertiary : palette.statusGreen, .monospaced)
+            flxText("\(viewModel.routableUserNodes.count)", 12.5, .semibold, viewModel.routableUserNodes.isEmpty ? palette.textTertiary : palette.neutralMeta, .monospaced)
             Spacer()
             headerIconButton(symbol: "arrow.clockwise", help: localeStore.ui("help.speed_test"), disabled: viewModel.routableUserNodes.isEmpty || viewModel.isTestingLatency, isHovered: $isRefreshHovered) {
                 Task { await viewModel.testLatency() }

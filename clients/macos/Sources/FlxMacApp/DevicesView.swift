@@ -149,7 +149,7 @@ struct DevicesView: View {
 
                 flxText("·", 12.5, .medium, palette.textTertiary)
 
-                flxText("\(devices.count)", 12.5, .semibold, devices.isEmpty ? palette.textTertiary : palette.statusGreen, .monospaced)
+                flxText("\(devices.count)", 12.5, .semibold, devices.isEmpty ? palette.textTertiary : palette.neutralMeta, .monospaced)
 
                 Spacer()
 

@@ -25,6 +25,7 @@ enum FlxAppEntry {
                 app.setActivationPolicy(.prohibited)
                 do {
                     try EvidenceScreenshotExporter.renderAll(to: outputDir)
+                    try EvidenceScreenshotExporter.renderWave31(to: outputDir.appendingPathComponent("wave31", isDirectory: true))
                     try EvidenceMotionExporter.renderAll(to: outputDir.appendingPathComponent("motion", isDirectory: true))
                     Darwin.exit(0)
                 } catch {

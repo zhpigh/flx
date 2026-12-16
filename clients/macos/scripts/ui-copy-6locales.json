@@ -1541,12 +1541,12 @@
       "ar": "لا توجد قيود سماح بعد"
     },
     "inspector.allow_only_hint": {
-      "en": "Limit this node to these domains, endpoints, or apps to prevent unintended traffic.",
-      "zh-Hans": "防偷跑白名单：仅允许以下域名、接口或应用使用该节点。",
-      "zh-Hant": "防偷跑白名單：僅允許以下網域、端點或應用使用此節點。",
-      "ja": "意図しない通信を防ぐため、以下のドメイン・API・アプリのみこのノードを使用します。",
-      "de": "Beschränkt diesen Knoten auf diese Domains, Endpunkte oder Apps.",
-      "ar": "تقييد هذه العقدة بهذه النطاقات أو نقاط النهاية أو التطبيقات لمنع التسرب."
+      "en": "Limit this node to these domains, service addresses, or apps to prevent unintended traffic.",
+      "zh-Hans": "防偷跑白名单：仅允许以下域名、服务地址或应用使用该节点。",
+      "zh-Hant": "防偷跑白名單：僅允許以下網域、服務位址或應用使用此節點。",
+      "ja": "意図しない通信を防ぐため、以下のドメイン・サービスアドレス・アプリのみこのノードを使用します。",
+      "de": "Beschränkt diesen Knoten auf diese Domains, Dienstadressen oder Apps.",
+      "ar": "تقييد هذه العقدة بهذه النطاقات أو عناوين الخدمة أو التطبيقات لمنع التسرب."
     },
     "inspector.allow_only_title": {
       "en": "Allow Only on This Node",
@@ -2230,16 +2230,16 @@
     },
     "mesh.route_probe_btn": {
       "en": "Test Path",
-      "zh-Hans": "测探路径",
-      "zh-Hant": "測探路徑",
+      "zh-Hans": "探测路径",
+      "zh-Hant": "探測路徑",
       "ja": "経路テスト",
       "de": "Pfad pruefen",
       "ar": "فحص المسار"
     },
     "mesh.route_probing": {
       "en": "Testing...",
-      "zh-Hans": "测探中...",
-      "zh-Hant": "測探中...",
+      "zh-Hans": "探测中...",
+      "zh-Hant": "探測中...",
       "ja": "テスト中...",
       "de": "Pruefe...",
       "ar": "جارٍ الفحص..."
@@ -3677,12 +3677,12 @@
       "ar": "متقدم"
     },
     "settings.advanced_hint": {
-      "en": "Takeover state & local diagnostics",
-      "zh-Hans": "接管状态与底层连接信息",
-      "zh-Hant": "接管狀態與底層連線資訊",
-      "ja": "プロキシ制御状態と診断情報",
-      "de": "Systemstatus & lokale Diagnose",
-      "ar": "حالة الوكيل والتشخيص المحلي"
+      "en": "Connection state & diagnostics",
+      "zh-Hans": "连接状态与诊断信息",
+      "zh-Hant": "連線狀態與診斷資訊",
+      "ja": "接続状態と診断情報",
+      "de": "Verbindungsstatus & Diagnose",
+      "ar": "حالة الاتصال ومعلومات التشخيص"
     },
     "settings.ai_none": {
       "en": "No active AI sessions",
@@ -4493,12 +4493,12 @@
       "ar": "حول التطبيق والملاحظات"
     },
     "settings.feedback_hint": {
-      "en": "Full sanitized preview before sending · zero silent reports",
-      "zh-Hans": "发送前完整脱敏预览 · 零静默上报",
-      "zh-Hant": "傳送前完整脫敏預覽 · 零靜默上報",
-      "ja": "送信前に匿名化内容を全文確認・無断送信なし",
-      "de": "Vollständige bereinigte Vorschau · kein stilles Senden",
-      "ar": "معاينة كاملة منقحة قبل الإرسال · بلا تقارير صامتة"
+      "en": "Preview before sending, sensitive info hidden · zero silent reports",
+      "zh-Hans": "发送前可预览，敏感信息已隐去 · 零静默上报",
+      "zh-Hant": "傳送前可預覽，敏感資訊已隱去 · 零靜默上報",
+      "ja": "送信前にプレビュー可能（機密情報は非表示）・無断送信なし",
+      "de": "Vorschau vor dem Senden, sensible Daten verborgen · kein stilles Senden",
+      "ar": "معاينة قبل الإرسال مع إخفاء البيانات الحساسة · بلا تقارير صامتة"
     },
     "settings.feedback_open": {
       "en": "Feedback",

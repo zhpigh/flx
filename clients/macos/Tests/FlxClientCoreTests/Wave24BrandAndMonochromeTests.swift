@@ -135,25 +135,29 @@ final class Wave24BrandAndMonochromeTests: XCTestCase {
         let darkBlock = String(paletteSrc[darkRange.lowerBound..<lightRange.lowerBound])
         let lightBlock = String(paletteSrc[lightRange.lowerBound...])
 
-        // Strategy B dark monochrome primary accent: #EFEFEF bg + #0A0A0A ink, dark tertiary ink #828282
+        // Strategy B dark monochrome primary accent: #EFEFEF bg + #0A0A0A ink, dark tertiary ink #828282, neutral meta #8A8A8A
         XCTAssertTrue(darkBlock.contains("accent: Color(hex: 0xEFEFEF)"))
         XCTAssertTrue(darkBlock.contains("textOnAccent: Color(hex: 0x0A0A0A)"))
         XCTAssertTrue(darkBlock.contains("chipActiveFill: Color(hex: 0xEFEFEF)"))
         XCTAssertTrue(darkBlock.contains("chipActiveText: Color(hex: 0x0A0A0A)"))
         XCTAssertTrue(darkBlock.contains("textTertiary: Color(hex: 0x828282)"))
+        XCTAssertTrue(darkBlock.contains("neutralMeta: Color(hex: 0x8A8A8A)"))
+        XCTAssertTrue(darkBlock.contains("chartStroke: Color(hex: 0x8A8A8A)"))
 
-        // Strategy B light monochrome primary accent: #141414 bg + #FFFFFF ink
+        // Strategy B light monochrome primary accent: #141414 bg + #FFFFFF ink, neutral meta #6B6B6B
         XCTAssertTrue(lightBlock.contains("accent: Color(hex: 0x141414)"))
         XCTAssertTrue(lightBlock.contains("textOnAccent: Color(hex: 0xFFFFFF)"))
         XCTAssertTrue(lightBlock.contains("chipActiveFill: Color(hex: 0x141414)"))
         XCTAssertTrue(lightBlock.contains("chipActiveText: Color(hex: 0xFFFFFF)"))
+        XCTAssertTrue(lightBlock.contains("neutralMeta: Color(hex: 0x6B6B6B)"))
+        XCTAssertTrue(lightBlock.contains("chartStroke: Color(hex: 0x525252)"))
 
-        // MainControlWindow passes live theme to FlxBrandMark
+        // MainControlWindow passes live theme to 24pt FlxBrandMark in both expanded & collapsed rail
         let mainWindowSrc = try String(
             contentsOf: macosRoot.appendingPathComponent("Sources/FlxMacApp/MainControlWindow.swift"),
             encoding: .utf8
         )
-        XCTAssertTrue(mainWindowSrc.contains("FlxBrandMark(size: 20, isDark: palette.isDark)"))
+        XCTAssertTrue(mainWindowSrc.contains("FlxBrandMark(size: 24, isDark: palette.isDark)"))
 
         // WindowZeroFoucHelper syncs NSApp.applicationIconImage on appearance changes
         let foucSrc = try String(
@@ -185,5 +189,19 @@ final class Wave24BrandAndMonochromeTests: XCTestCase {
         )
         XCTAssertTrue(settingsSrc.contains("chevron.up.chevron.down"))
         XCTAssertTrue(settingsSrc.contains(".menuIndicator(.hidden)"))
+
+        // R2 Strategy B & polish ratchets: neutral charcoal sparkline, desensitized pair link, linear chevron
+        let craftSrc = try String(contentsOf: appSrcDir.appendingPathComponent("CraftComponents.swift"), encoding: .utf8)
+        XCTAssertFalse(craftSrc.contains("chartGreen"))
+        XCTAssertTrue(craftSrc.contains("palette.chartStroke"))
+        let pairSrc = try String(contentsOf: appSrcDir.appendingPathComponent("PairDeviceSheetView.swift"), encoding: .utf8)
+        XCTAssertTrue(pairSrc.contains("Self.desensitizedPairLink("))
+        let drawerSrc = try String(contentsOf: appSrcDir.appendingPathComponent("ConnectNodeInspectorDrawer.swift"), encoding: .utf8)
+        XCTAssertFalse(drawerSrc.contains("▾"))
+        XCTAssertTrue(drawerSrc.contains("\"chevron.down\""))
+        XCTAssertEqual(UiCopyCatalog.translate(key: "mesh.route_probe_btn", chain: ["zh-Hans"]), "探测路径")
+        XCTAssertEqual(UiCopyCatalog.translate(key: "settings.advanced_hint", chain: ["zh-Hans"]), "连接状态与诊断信息")
+        XCTAssertTrue(UiCopyCatalog.translate(key: "settings.feedback_hint", chain: ["zh-Hans"]).contains("发送前可预览，敏感信息已隐去"))
+        XCTAssertTrue(UiCopyCatalog.translate(key: "inspector.allow_only_hint", chain: ["zh-Hans"]).contains("域名、服务地址或应用"))
     }
 }

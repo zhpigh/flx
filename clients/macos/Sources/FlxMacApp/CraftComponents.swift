@@ -18,7 +18,7 @@ enum FlxYoukunMark {
 /// charcoal Youkun) and `app-icon-dark.svg` (matte obsidian + silver/white Youkun).
 /// Clicking triggers a single-shot 420ms "Breakwater Glide" micro-motion (1.2s throttle, Reduce Motion safe).
 struct FlxBrandMark: View {
-    var size: CGFloat = 20
+    var size: CGFloat = 24
     var isDark: Bool = false
 
     @State private var motionProgress: Double = 0.0
@@ -109,7 +109,7 @@ struct CraftProtocolBadge: View {
     }
 }
 
-/// Magpie-inspired minimalist crisp `1.5 pt` emerald throughput curve with subtle translucent area wash.
+/// Minimalist crisp `1.5 pt` neutral charcoal throughput curve with subtle translucent area wash.
 struct SpeedSparklineView: View {
     let samples: [Double]
     let isActive: Bool
@@ -148,8 +148,8 @@ struct SpeedSparklineView: View {
                         .fill(
                             LinearGradient(
                                 colors: [
-                                    palette.chartGreen.opacity(palette.isDark ? 0.22 : 0.14),
-                                    palette.chartGreen.opacity(palette.isDark ? 0.04 : 0.02),
+                                    palette.chartStroke.opacity(palette.isDark ? 0.20 : 0.12),
+                                    palette.chartStroke.opacity(palette.isDark ? 0.04 : 0.02),
                                     .clear
                                 ],
                                 startPoint: .top,
@@ -159,7 +159,7 @@ struct SpeedSparklineView: View {
 
                     polylinePath(points: pts)
                         .stroke(
-                            palette.chartGreen,
+                            palette.chartStroke,
                             style: StrokeStyle(lineWidth: 1.5, lineCap: .round, lineJoin: .round)
                         )
                 }

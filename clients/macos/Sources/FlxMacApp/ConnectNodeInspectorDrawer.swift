@@ -122,13 +122,16 @@ struct ConnectNodeInspectorDrawer: View {
     private func advancedDetailsRow(for node: OutboundNode) -> AnyView {
         FlxVStack(alignment: .leading, spacing: 0) {
             hairlineDivider
-            Button(localeStore.ui("settings.advanced") + (showAdvancedDetails ? " ▴" : " ▾")) {
+            FlxBtn {
                 showAdvancedDetails.toggle()
+            } label: {
+                FlxHStack(spacing: 4) {
+                    flxText(localeStore.ui("settings.advanced"), 11, .medium, palette.textTertiary)
+                    flxIcon(showAdvancedDetails ? "chevron.up" : "chevron.down", 9.5, .regular, palette.textTertiary)
+                }
+                .flxPad(.vertical, 7)
+                .flxShapeRect()
             }
-            .flxPlainStyle()
-            .flxSetFont(flxFont(11, .medium))
-            .flxFg(palette.textTertiary)
-            .flxPad(.vertical, 7)
             if showAdvancedDetails {
                 hairlineDivider
                 detailRow(label: localeStore.ui("inspector.server"), value: "\(Self.desensitizedHost(node.server)):\(node.port)", monospaced: true)

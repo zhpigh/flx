@@ -59,13 +59,14 @@ struct FlxCraftPalette {
     let textPrimary: Color
     let textSecondary: Color
     let textTertiary: Color
+    let neutralMeta: Color
     let accent: Color
     let accentHover: Color
     let textOnAccent: Color
     let statusGreen: Color
     let statusAmber: Color
     let statusRed: Color
-    let chartGreen: Color
+    let chartStroke: Color
     let popoverSurface: Color
 
     static let dark = FlxCraftPalette(
@@ -91,13 +92,14 @@ struct FlxCraftPalette {
         textPrimary: Color(hex: 0xEFEFEF),
         textSecondary: Color(hex: 0x9E9E9E),
         textTertiary: Color(hex: 0x828282),
+        neutralMeta: Color(hex: 0x8A8A8A),
         accent: Color(hex: 0xEFEFEF),
         accentHover: Color(hex: 0xFFFFFF),
         textOnAccent: Color(hex: 0x0A0A0A),
         statusGreen: Color(hex: 0x22C55E),
         statusAmber: Color(hex: 0xF59E0B),
         statusRed: Color(hex: 0xF87171),
-        chartGreen: Color(hex: 0x22C55E),
+        chartStroke: Color(hex: 0x8A8A8A),
         popoverSurface: Color(hex: 0x212121)
     )
 
@@ -124,13 +126,14 @@ struct FlxCraftPalette {
         textPrimary: Color(hex: 0x0F172A),
         textSecondary: Color(hex: 0x475569),
         textTertiary: Color(hex: 0x5B6778),
+        neutralMeta: Color(hex: 0x6B6B6B),
         accent: Color(hex: 0x141414),
         accentHover: Color(hex: 0x2A2A2A),
         textOnAccent: Color(hex: 0xFFFFFF),
         statusGreen: Color(hex: 0x16A34A),
         statusAmber: Color(hex: 0xD97706),
         statusRed: Color(hex: 0xDC2626),
-        chartGreen: Color(hex: 0x16A34A),
+        chartStroke: Color(hex: 0x525252),
         popoverSurface: Color(hex: 0xFAFAFB)
     )
 

@@ -157,27 +157,22 @@ struct MainControlWindow: View {
     // MARK: - Collapsible Left Rail
     private var leftSlimRail: AnyView {
         FlxVStack(alignment: isRailCollapsed ? .center : .leading, spacing: 0) {
-            FlxHStack(spacing: 6) {
-                if !isRailCollapsed {
-                    FlxBrandMark(size: 20, isDark: palette.isDark)
+            if isRailCollapsed {
+                FlxBrandMark(size: 24, isDark: palette.isDark)
+                    .flxPad(.top, 38)
+                    .flxPad(.bottom, 14)
+            } else {
+                FlxHStack(spacing: 7) {
+                    FlxBrandMark(size: 24, isDark: palette.isDark)
                     flxText(localeStore.ui("app.title"), 13.5, .semibold, palette.textPrimary)
                         .flxTrack(-0.25)
                     Spacer(minLength: 0)
+                    railToggleButton
                 }
-                FlxBtn {
-                    withAnimation(.easeInOut(duration: 0.16)) { isRailCollapsed.toggle() }
-                } label: {
-                    flxIcon("sidebar.left", 13, .regular, hoveredItem == "rail_toggle" ? palette.textPrimary : palette.textSecondary)
-                        .flxFrame(width: 26, height: 26)
-                        .craftBg(hoveredItem == "rail_toggle" ? palette.rowHoverFill : .clear, radius: 6)
-                }
-                .flxHover { hovering in
-                    hoveredItem = hovering ? "rail_toggle" : (hoveredItem == "rail_toggle" ? nil : hoveredItem)
-                }
+                .flxPad(.top, 38)
+                .flxPad(.horizontal, 12)
+                .flxPad(.bottom, 14)
             }
-            .flxPad(.top, 38)
-            .flxPad(.horizontal, isRailCollapsed ? 0 : 12)
-            .flxPad(.bottom, 14)
 
             // Top 6 core pillars: Home / Nodes / Rules / Mesh / AI / Logs
             flxVList(spacing: 4, primaryPages.map { page in
@@ -197,8 +192,12 @@ struct MainControlWindow: View {
 
             Spacer(minLength: 16)
 
-            // Bottom fixed: Settings only (3-state Appearance unified inside Settings -> General -> Appearance)
+            // Bottom fixed: expand rail button (collapsed only) + Settings
             FlxVStack(spacing: 4) {
+                if isRailCollapsed {
+                    railToggleButton
+                        .flxFrame(height: 32)
+                }
                 railNavButton(
                     id: AppPage.settings.rawValue,
                     title: localeStore.ui("nav.settings"),
@@ -211,6 +210,19 @@ struct MainControlWindow: View {
             }
             .flxPad(.horizontal, isRailCollapsed ? 8 : 10)
             .flxPad(.bottom, 14)
+        }
+    }
+
+    private var railToggleButton: AnyView {
+        FlxBtn {
+            withAnimation(.easeInOut(duration: 0.16)) { isRailCollapsed.toggle() }
+        } label: {
+            flxIcon("sidebar.left", 13, .regular, hoveredItem == "rail_toggle" ? palette.textPrimary : palette.textSecondary)
+                .flxFrame(width: 26, height: 26)
+                .craftBg(hoveredItem == "rail_toggle" ? palette.rowHoverFill : .clear, radius: 6)
+        }
+        .flxHover { hovering in
+            hoveredItem = hovering ? "rail_toggle" : (hoveredItem == "rail_toggle" ? nil : hoveredItem)
         }
     }
 
