@@ -1,6 +1,7 @@
 //! Local 0600 Unix Domain Socket control plane with capability token auth and JSON-RPC 2.0.
 
 pub mod client;
+pub mod geo_fetch;
 pub mod handlers;
 mod handlers_intent;
 mod handlers_ops;
@@ -26,8 +27,10 @@ mod handlers_wave6;
 mod handlers_wave8;
 mod handlers_web_share;
 mod handlers_wifi_guard;
+pub mod http_fetch;
 pub mod latency;
 pub mod protocol;
+pub mod provider_fetch;
 pub mod runtime;
 pub mod server;
 mod sub_fetch;
@@ -39,14 +42,20 @@ mod web_share_http;
 pub mod web_share_ui;
 
 pub use client::DaemonClient;
+pub use geo_fetch::{bootstrap_or_update_geo_pack, spawn_geo_auto_update_loop};
 pub use handlers::{dispatch_rpc, dispatch_rpc_with_runtime};
 pub use handlers_wave12::NetworkRecoverReport;
 pub use handlers_wave13::PrivacyPostureSnapshot;
+pub use http_fetch::{FetchedHttpBytes, fetch_bytes_hardened};
 pub use latency::{
     MAX_LATENCY_CONCURRENCY, NodeLatencyResult, probe_nodes_latency,
     probe_nodes_latency_with_resolver, probe_nodes_latency_with_transport,
 };
 pub use protocol::{CapabilityToken, RpcRequest, RpcResponse};
+pub use provider_fetch::{
+    FetchedProxyProvider, FetchedRuleProvider, MAX_PROVIDER_BODY_BYTES,
+    fetch_and_cache_proxy_provider, fetch_and_cache_rule_provider,
+};
 pub use runtime::DaemonRuntime;
 pub use server::{DaemonConfig, DaemonError, DaemonHandle, start_daemon};
 pub use sub_fetch::resolve_subscription_ips_with_resolver;

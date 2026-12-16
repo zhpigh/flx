@@ -1,5 +1,6 @@
 use std::collections::BTreeMap;
 use std::path::PathBuf;
+use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use flx_i18n::{LocaleCatalog, MessageKey, ResponseCode, params, redact_sensitive};
@@ -8,7 +9,9 @@ use tokio::sync::{oneshot, watch};
 use crate::config::{EffectiveTheme, Profile};
 use crate::dns::FakeIpPool;
 use crate::plane::PlaneContext;
-use crate::routing::{NodePolicy, RouteRule, RoutingEngine, RuleExpr, UserRouteRule};
+use crate::routing::{
+    GeoPackSnapshot, NodePolicy, RouteRule, RoutingEngine, RuleExpr, UserRouteRule,
+};
 use crate::safety::{
     Actor, AntiSelfLockoutPins, AuditEntry, GuardrailError, PendingTransaction, Snapshot,
     TempRuleLease,
@@ -31,6 +34,7 @@ pub(crate) struct ControlPlaneState {
     pub pending_cancel: Option<oneshot::Sender<()>>,
     pub pins: AntiSelfLockoutPins,
     pub fake_ip_pool: FakeIpPool,
+    pub geo_pack: Arc<GeoPackSnapshot>,
     pub catalog: LocaleCatalog,
     pub confirm_window: Duration,
     pub version_tx: watch::Sender<u64>,
@@ -63,12 +67,23 @@ pub(crate) fn build_routing_engine(st: &ControlPlaneState) -> RoutingEngine {
         expr: RuleExpr::ServicePack("china_direct".to_string()),
         outbound: "direct".to_string(),
     });
+    base_rules.push(RouteRule {
+        id: "builtin:geoip_cn_direct".to_string(),
+        expr: RuleExpr::GeoIp("CN".to_string()),
+        outbound: "direct".to_string(),
+    });
+    base_rules.push(RouteRule {
+        id: "builtin:geosite_cn_direct".to_string(),
+        expr: RuleExpr::GeoSite("CN".to_string()),
+        outbound: "direct".to_string(),
+    });
     RoutingEngine::compile_with_policies(
         &ai_overlay,
         &base_rules,
         &st.node_policies,
         &st.profile.selected_outbound,
     )
+    .with_geo_pack(Arc::clone(&st.geo_pack))
 }
 
 pub(crate) fn bump_version(st: &mut ControlPlaneState) -> u64 {

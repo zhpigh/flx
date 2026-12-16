@@ -4,6 +4,10 @@
 //! sleep/wake or interface switch) by evicting stale AnyTLS sessions, flushing `BootstrapResolver`
 //! DNS caches, resetting tripped circuits to `HalfOpen`, and auditing the recovery event.
 
+use std::net::IpAddr;
+
+use flx_capture::{TunRoutePlannerInput, build_macos_utun_route_plan};
+use flx_core::filter_routable_proxy_nodes;
 use flx_i18n::{LocaleCatalog, ResponseEnvelope};
 use flx_proto::BootstrapResolver;
 use serde::Serialize;
@@ -74,6 +78,25 @@ pub(crate) async fn handle_network_recover(
     };
     let _ = rt.reconcile_mixed_routing().await;
 
+    // Recompute dry-run anti-loop utun egress route plan after wake / NIC switch (never mutates host OS).
+    let nodes = rt.cp.list_nodes().await;
+    let resolver = BootstrapResolver::global();
+    let mut proxy_ips: Vec<IpAddr> = Vec::new();
+    for node in filter_routable_proxy_nodes(&nodes) {
+        if let Ok(ip) = node.server.parse::<IpAddr>() {
+            proxy_ips.push(ip);
+        } else if let Some(ip) = resolver.preferred_ip(&node.server) {
+            proxy_ips.push(ip);
+        }
+    }
+    let tun_route_plan = build_macos_utun_route_plan(
+        &TunRoutePlannerInput {
+            proxy_server_ips: proxy_ips,
+            ..TunRoutePlannerInput::default()
+        },
+        rt.cp.status().await.state_version,
+    );
+
     let report = NetworkRecoverReport {
         reason: reason.to_string(),
         cleared_sessions,
@@ -110,6 +133,7 @@ pub(crate) async fn handle_network_recover(
                 "cleared_failed_nodes": report.cleared_failed_nodes,
                 "tracked_nodes": report.tracked_nodes,
                 "node_health": rt.adaptive_scorer.snapshot_all(),
+                "tun_route_plan": tun_route_plan,
             }),
         ),
         Err(err) => err_env(catalog, locale_pref, "network.recover", err),

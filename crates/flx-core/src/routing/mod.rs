@@ -8,10 +8,12 @@ mod conflict_diag_rules;
 mod conflict_diag_targets;
 pub mod endpoint;
 pub mod engine;
+pub mod geo_update;
 pub mod geosite;
 mod geosite_io;
 pub mod node_policy;
 pub mod process;
+pub mod proxy_group;
 pub mod region;
 pub mod region_detect;
 pub mod rules_dto;
@@ -55,6 +57,11 @@ pub use endpoint::{
     validate_path_prefix, validate_process_name, validate_target_host,
 };
 pub use engine::{RoutingEngine, compute_invalidated_connections};
+pub use geo_update::{
+    DEFAULT_GEO_UPDATE_INTERVAL_SECS, GeoAutoUpdateConfig, GeoAutoUpdatePolicy,
+    GeoAutoUpdateReport, GeoUpdateOutcome, MAX_GEO_UPDATE_INTERVAL_SECS,
+    MIN_GEO_UPDATE_INTERVAL_SECS,
+};
 pub use geosite::{
     GeoPackSnapshot, GeoPackSource, GeoPackStatusView, GeoPackStore, MAX_GEO_PACK_BYTES,
     MAX_GEO_PACK_ENTRIES, MAX_GEO_TAGS, load_geo_pack_with_recovery, save_geo_pack_atomic,
@@ -66,6 +73,9 @@ pub use node_policy::{
 pub use process::{
     InMemoryProcessResolver, MacOsProcessResolver, NoopProcessResolver, ProcessAncestor,
     ProcessIdentity, ProcessResolver,
+};
+pub use proxy_group::{
+    LoadBalanceMode, ProxyGroupDecision, ProxyGroupRouter, ProxyGroupSpec, ProxyGroupStrategy,
 };
 pub use region::{
     PolicyTarget, RegionGroupSummary, RegionSelectOutcome, build_outbound_group_candidates,
@@ -99,6 +109,10 @@ pub enum RuleExpr {
     DomainSuffix(String),
     DomainKeyword(String),
     IpCidr(String),
+    GeoIp(String),
+    GeoSite(String),
+    DstPort(u16),
+    MatchAll,
     ServicePack(String),
     AppProcess {
         name_or_bundle: String,

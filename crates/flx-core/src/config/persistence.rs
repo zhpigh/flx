@@ -208,6 +208,29 @@ pub fn write_atomic_restricted_file_checked(
     write_atomic_single(path, bytes)
 }
 
+/// Atomically persist `bytes` to `path` with `0600` permissions, symlink refusal,
+/// `.tmp.<pid>.<atomic_seq>` staging, `sync_all`, atomic `rename`, and parent dir `sync_all`
+/// without creating a `.bak` sibling (RSI #27).
+pub fn write_atomic_file_no_backup(path: &Path, bytes: &[u8]) -> Result<(), ConfigError> {
+    if let Some(parent) = path.parent()
+        && !parent.as_os_str().is_empty()
+    {
+        fs::create_dir_all(parent)?;
+    }
+    if let Ok(meta) = fs::symlink_metadata(path)
+        && meta.file_type().is_symlink()
+    {
+        return Err(ConfigError::Io(Error::new(
+            ErrorKind::PermissionDenied,
+            format!(
+                "refusing to overwrite symlink state file: {}",
+                path.display()
+            ),
+        )));
+    }
+    write_atomic_single(path, bytes)
+}
+
 fn write_atomic_single(path: &Path, bytes: &[u8]) -> Result<(), ConfigError> {
     let pid = std::process::id();
     let file_name = path
@@ -216,10 +239,14 @@ fn write_atomic_single(path: &Path, bytes: &[u8]) -> Result<(), ConfigError> {
         .unwrap_or("flx-state");
 
     let mut last_err = None;
-    for _ in 0..4 {
+    for attempt in 0..8 {
         let seq = ATOMIC_TMP_SEQ.fetch_add(1, Ordering::Relaxed);
-        let rand_hex = random_hex_suffix();
-        let tmp_name = format!(".{file_name}.{pid}.{seq}.{rand_hex}.tmp");
+        let tmp_name = if attempt == 0 {
+            format!(".{file_name}.tmp.{pid}.{seq}")
+        } else {
+            let rand_hex = random_hex_suffix();
+            format!(".{file_name}.tmp.{pid}.{seq}.{rand_hex}")
+        };
         let tmp_path = match path.parent() {
             Some(parent) if !parent.as_os_str().is_empty() => parent.join(tmp_name),
             _ => Path::new(&tmp_name).to_path_buf(),

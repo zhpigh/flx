@@ -120,6 +120,10 @@ pub(crate) async fn init_wave18_persistence(
         .wave18
         .geo_pack
         .load_from_path_with_recovery(&geo_path, None)?;
+    runtime
+        .cp
+        .set_geo_pack(runtime.wave18.geo_pack.snapshot())
+        .await;
     if geo_view.recovered_from_backup {
         let detail = format!("file=geo-pack.json,pack_version={}", geo_view.pack_version);
         let _ = runtime

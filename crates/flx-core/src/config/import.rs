@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 
 use serde_json::Value;
 
-use crate::config::clash::parse_clash_yaml;
+use crate::config::clash::parse_clash_yaml_report;
 use crate::config::legacy::{
     ImportReport, MAX_IMPORT_PAYLOAD_BYTES, detect_legacy_warnings, is_legacy_vpn_descriptor,
     parse_legacy_vpn_descriptor,
@@ -58,15 +58,8 @@ pub fn import_with_report(raw: &str) -> Result<ImportReport, ConfigError> {
         });
     }
 
-    if trimmed.contains("proxies:") {
-        let nodes = parse_clash_yaml(trimmed)?;
-        let legacy_warnings = detect_legacy_warnings(&nodes);
-        return Ok(ImportReport {
-            format: "clash_yaml".to_string(),
-            nodes,
-            legacy_warnings,
-            ..Default::default()
-        });
+    if trimmed.contains("proxies:") || trimmed.contains("proxy-providers:") {
+        return parse_clash_yaml_report(trimmed);
     }
 
     // Try direct share URIs line-by-line

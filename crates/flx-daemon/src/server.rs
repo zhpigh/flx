@@ -1,8 +1,7 @@
 use std::collections::BTreeMap;
-use std::fs::{self, OpenOptions};
-use std::io::Write;
+use std::fs;
 use std::net::SocketAddr;
-use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
+use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
@@ -281,16 +280,12 @@ pub async fn start_daemon(config: DaemonConfig) -> Result<DaemonHandle, DaemonEr
 }
 
 fn write_restricted_file(path: &Path, content: &str) -> std::io::Result<()> {
-    let mut file = OpenOptions::new()
-        .write(true)
-        .create(true)
-        .truncate(true)
-        .mode(0o600)
-        .open(path)?;
-    file.set_permissions(fs::Permissions::from_mode(0o600))?;
-    file.write_all(content.as_bytes())?;
-    file.sync_all()?;
-    Ok(())
+    flx_core::config::persistence::write_atomic_file_no_backup(path, content.as_bytes()).map_err(
+        |err| match err {
+            flx_core::ConfigError::Io(io_err) => io_err,
+            other => std::io::Error::other(other.to_string()),
+        },
+    )
 }
 
 async fn handle_connection(

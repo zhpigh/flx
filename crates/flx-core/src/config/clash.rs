@@ -1,176 +1,182 @@
-//! Clash / Clash Meta (Mihomo-compatible YAML format) `proxies:` clean-room parser.
+//! Clash / Clash Meta (Mihomo-compatible YAML) full clean-room parser.
 //!
-//! Supports block YAML, inline flow maps (`- { ... }`), nested YAML maps (`reality-opts`,
-//! `ws-opts`, `grpc-opts`, `xhttp-opts`, `httpupgrade-opts`, `headers`), nested YAML lists
-//! (`alpn: [h2, http/1.1]` or multiline `- h2`), and quote-aware `#` comment stripping.
-//! Plaintext secrets are moved into `credential_ref` and never kept in `transport_options`.
+//! Supports `proxies:`, `proxy-groups:`, `proxy-providers:`, `rule-providers:`, and `rules:`
+//! across block YAML, inline flow maps, nested maps (`reality-opts`, `ws-opts`, `grpc-opts`,
+//! `xhttp-opts`, `httpupgrade-opts`, `headers`, `health-check`), nested lists, `dialer-proxy`
+//! cycle validation, and quote-aware `#` comment stripping.
 
 use std::collections::BTreeMap;
 
+use crate::config::clash_providers::{
+    build_proxy_provider, build_rule_provider, validate_dialer_proxy_chains,
+};
+use crate::config::clash_rules::parse_clash_rule_line;
+use crate::config::clash_yaml::{
+    parse_yaml_map_list, parse_yaml_named_maps, split_top_level_sections,
+};
 use crate::config::import::map_protocol_name;
+use crate::config::legacy::{ImportReport, detect_legacy_warnings};
+use crate::config::surge::SurgeProxyGroup;
 use crate::config::{
     ConfigError, OutboundNode, OutboundProtocol, strip_reserved_transport_options,
 };
 
-pub(crate) fn parse_clash_yaml(text: &str) -> Result<Vec<OutboundNode>, ConfigError> {
-    let mut in_proxies = false;
-    let mut proxy_dash_indent: Option<usize> = None;
-    let mut current: Option<BTreeMap<String, String>> = None;
-    let mut scope_stack: Vec<(usize, String)> = Vec::new();
-    let mut last_key: Option<String> = None;
-    let mut raw_maps: Vec<BTreeMap<String, String>> = Vec::new();
+/// Full Clash/Mihomo YAML importer extracting `proxies`, `proxy-groups`, `proxy-providers`,
+/// `rule-providers`, `rules`, and validated `dialer-proxy` chains.
+pub fn parse_clash_yaml_report(text: &str) -> Result<ImportReport, ConfigError> {
+    let sections = split_top_level_sections(text);
 
-    for line in text.lines() {
-        let stripped = strip_yaml_comment(line).trim_end();
-        let trimmed = stripped.trim();
-        if trimmed.is_empty() {
-            continue;
-        }
-        let indent = stripped
-            .bytes()
-            .take_while(|&b| b == b' ' || b == b'\t')
-            .count();
-        if indent == 0 && !trimmed.starts_with('-') {
-            if trimmed == "proxies:" {
-                in_proxies = true;
-                continue;
-            } else if in_proxies {
-                break;
-            }
-        }
-        if !in_proxies {
-            continue;
-        }
-
-        if let Some(after_dash) = trimmed.strip_prefix('-') {
-            let is_nested_list_item = proxy_dash_indent.is_some_and(|base| indent > base)
-                && current.is_some()
-                && last_key.is_some();
-            if is_nested_list_item {
-                let item = clean_yaml_scalar(after_dash.trim());
-                if !item.is_empty()
-                    && let (Some(map), Some(k)) = (current.as_mut(), last_key.as_ref())
-                {
-                    let entry = map.entry(k.clone()).or_default();
-                    if !entry.is_empty() {
-                        entry.push(',');
-                    }
-                    entry.push_str(&item);
-                }
-                continue;
-            }
-
-            if proxy_dash_indent.is_none() {
-                proxy_dash_indent = Some(indent);
-            }
-            if let Some(map) = current.take() {
-                raw_maps.push(map);
-            }
-            scope_stack.clear();
-            last_key = None;
-            let body = after_dash.trim();
-            if body.starts_with('{') && body.ends_with('}') {
-                raw_maps.push(parse_inline_yaml_map(&body[1..body.len() - 1]));
-            } else {
-                let mut map = BTreeMap::new();
-                if let Some((k, raw_v)) = split_yaml_kv_raw(body) {
-                    insert_kv_or_nested(&mut map, None, &k, raw_v, &mut last_key);
-                }
-                current = Some(map);
-            }
-        } else if let Some(ref mut map) = current
-            && let Some((k, raw_v)) = split_yaml_kv_raw(trimmed)
-        {
-            while scope_stack.last().is_some_and(|(ind, _)| indent <= *ind) {
-                scope_stack.pop();
-            }
-            let prefix = if scope_stack.is_empty() {
-                None
-            } else {
-                Some(
-                    scope_stack
-                        .iter()
-                        .map(|(_, s)| s.as_str())
-                        .collect::<Vec<_>>()
-                        .join("."),
-                )
-            };
-            if raw_v.is_empty() {
-                scope_stack.push((indent, k.clone()));
-                last_key = Some(match prefix {
-                    Some(p) => format!("{p}.{k}"),
-                    None => k,
-                });
-            } else {
-                insert_kv_or_nested(map, prefix.as_deref(), &k, raw_v, &mut last_key);
-            }
-        }
-    }
-    if let Some(map) = current.take() {
-        raw_maps.push(map);
-    }
-
+    let raw_proxies = sections
+        .get("proxies")
+        .map(|ls| parse_yaml_map_list(ls))
+        .unwrap_or_default();
     let mut nodes = Vec::new();
-    for mut map in raw_maps {
-        let kind = map.remove("type").unwrap_or_default();
-        let Some(mut protocol) = map_protocol_name(&kind) else {
-            continue;
-        };
-        let name = map
-            .remove("name")
-            .unwrap_or_else(|| "clash-node".to_string());
-        let server = map.remove("server").unwrap_or_default();
-        let port = map
-            .remove("port")
-            .and_then(|p| p.parse::<u16>().ok())
-            .ok_or_else(|| {
-                ConfigError::ParseError(format!("missing valid port in Clash proxy '{name}'"))
-            })?;
-
-        normalize_clash_nested_opts(&mut map);
-        strip_reserved_transport_options(&mut map);
-
-        let password = map.remove("password");
-        let uuid = map.remove("uuid");
-        let credential = match (&password, &uuid) {
-            (Some(pw), Some(u))
-                if protocol == OutboundProtocol::Tuic && !pw.is_empty() && !u.is_empty() =>
-            {
-                map.insert("uuid".to_string(), u.clone());
-                Some(pw.clone())
-            }
-            _ => password
-                .or(uuid)
-                .filter(|s| !s.is_empty())
-                .or_else(|| Some("clash_credential".to_string())),
-        };
-
-        if let Some(sn) = map.get("servername").cloned()
-            && !map.contains_key("sni")
-        {
-            map.insert("sni".to_string(), sn);
+    for map in raw_proxies {
+        if let Some(node) = build_clash_node(map)? {
+            nodes.push(node);
         }
-        if let Some(skip) = map.get("skip-cert-verify").cloned()
-            && !map.contains_key("skip_cert_verify")
-        {
-            map.insert("skip_cert_verify".to_string(), skip);
-        }
-        if protocol == OutboundProtocol::Shadowsocks
-            && map.get("cipher").is_some_and(|c| c.starts_with("2022-"))
-        {
-            protocol = OutboundProtocol::Shadowsocks2022;
-        }
-        nodes.push(OutboundNode::new(
-            name, protocol, server, port, credential, map,
-        ));
     }
 
-    if nodes.is_empty() {
+    let dialer_chains = validate_dialer_proxy_chains(&nodes)?;
+
+    let mut proxy_groups = Vec::new();
+    if let Some(group_lines) = sections.get("proxy-groups") {
+        for mut map in parse_yaml_map_list(group_lines) {
+            if let Some(group) = build_proxy_group(&mut map) {
+                proxy_groups.push(group);
+            }
+        }
+    }
+
+    let mut proxy_providers = Vec::new();
+    if let Some(pp_lines) = sections.get("proxy-providers") {
+        for (name, map) in parse_yaml_named_maps(pp_lines) {
+            proxy_providers.push(build_proxy_provider(name, &map)?);
+        }
+    }
+
+    let mut rule_providers = Vec::new();
+    if let Some(rp_lines) = sections.get("rule-providers") {
+        for (name, map) in parse_yaml_named_maps(rp_lines) {
+            rule_providers.push(build_rule_provider(name, &map)?);
+        }
+    }
+
+    let mut rules = Vec::new();
+    if let Some(rule_lines) = sections.get("rules") {
+        for line in rule_lines {
+            let trimmed = line.trim();
+            let raw_rule = trimmed.strip_prefix('-').map(str::trim).unwrap_or(trimmed);
+            if let Some(rule) = parse_clash_rule_line(raw_rule) {
+                rules.push(rule);
+            }
+        }
+    }
+
+    if nodes.is_empty() && proxy_providers.is_empty() {
         return Err(ConfigError::ParseError(
             "no importable proxies found in Clash YAML".to_string(),
         ));
     }
-    Ok(nodes)
+
+    let legacy_warnings = detect_legacy_warnings(&nodes);
+    Ok(ImportReport {
+        format: "clash_yaml".to_string(),
+        nodes,
+        proxy_groups,
+        rules,
+        proxy_providers,
+        rule_providers,
+        dialer_chains,
+        legacy_warnings,
+        ..Default::default()
+    })
+}
+
+fn build_clash_node(
+    mut map: BTreeMap<String, String>,
+) -> Result<Option<OutboundNode>, ConfigError> {
+    let kind = map.remove("type").unwrap_or_default();
+    let Some(mut protocol) = map_protocol_name(&kind) else {
+        return Ok(None);
+    };
+    let name = map
+        .remove("name")
+        .unwrap_or_else(|| "clash-node".to_string());
+    let server = map.remove("server").unwrap_or_default();
+    let port = map
+        .remove("port")
+        .and_then(|p| p.parse::<u16>().ok())
+        .ok_or_else(|| {
+            ConfigError::ParseError(format!("missing valid port in Clash proxy '{name}'"))
+        })?;
+
+    normalize_clash_nested_opts(&mut map);
+    strip_reserved_transport_options(&mut map);
+
+    if let Some(dp) = map.remove("dialer-proxy")
+        && !dp.trim().is_empty()
+    {
+        map.insert("dialer_proxy".to_string(), dp.trim().to_string());
+    }
+
+    let password = map.remove("password");
+    let uuid = map.remove("uuid");
+    let credential = match (&password, &uuid) {
+        (Some(pw), Some(u))
+            if protocol == OutboundProtocol::Tuic && !pw.is_empty() && !u.is_empty() =>
+        {
+            map.insert("uuid".to_string(), u.clone());
+            Some(pw.clone())
+        }
+        _ => password
+            .or(uuid)
+            .filter(|s| !s.is_empty())
+            .or_else(|| Some("clash_credential".to_string())),
+    };
+
+    if let Some(sn) = map.get("servername").cloned()
+        && !map.contains_key("sni")
+    {
+        map.insert("sni".to_string(), sn);
+    }
+    if let Some(skip) = map.get("skip-cert-verify").cloned()
+        && !map.contains_key("skip_cert_verify")
+    {
+        map.insert("skip_cert_verify".to_string(), skip);
+    }
+    if protocol == OutboundProtocol::Shadowsocks
+        && map.get("cipher").is_some_and(|c| c.starts_with("2022-"))
+    {
+        protocol = OutboundProtocol::Shadowsocks2022;
+    }
+    Ok(Some(OutboundNode::new(
+        name, protocol, server, port, credential, map,
+    )))
+}
+
+fn build_proxy_group(map: &mut BTreeMap<String, String>) -> Option<SurgeProxyGroup> {
+    let name = map.remove("name")?.trim().to_string();
+    let strategy = map.remove("type")?.trim().to_ascii_lowercase();
+    if name.is_empty() || strategy.is_empty() {
+        return None;
+    }
+    let members = map
+        .remove("proxies")
+        .map(|s| {
+            s.split(',')
+                .map(str::trim)
+                .filter(|m| !m.is_empty())
+                .map(String::from)
+                .collect()
+        })
+        .unwrap_or_default();
+    Some(SurgeProxyGroup {
+        name,
+        strategy,
+        members,
+        options: std::mem::take(map),
+    })
 }
 
 fn normalize_clash_nested_opts(map: &mut BTreeMap<String, String>) {
@@ -235,115 +241,5 @@ fn normalize_clash_nested_opts(map: &mut BTreeMap<String, String>) {
                 }
             }
         }
-    }
-}
-
-fn insert_kv_or_nested(
-    map: &mut BTreeMap<String, String>,
-    prefix: Option<&str>,
-    key: &str,
-    raw_val: &str,
-    last_key: &mut Option<String>,
-) {
-    let full_key = match prefix {
-        Some(p) => format!("{p}.{key}"),
-        None => key.to_string(),
-    };
-    *last_key = Some(full_key.clone());
-    if raw_val.starts_with('{') && raw_val.ends_with('}') {
-        let nested = parse_inline_yaml_map(&raw_val[1..raw_val.len() - 1]);
-        for (nk, nv) in nested {
-            map.insert(format!("{full_key}.{nk}"), nv);
-        }
-        return;
-    }
-    let val = parse_yaml_scalar_or_list(raw_val);
-    if !val.is_empty() {
-        map.insert(full_key, val);
-    }
-}
-
-fn strip_yaml_comment(line: &str) -> &str {
-    let mut in_single = false;
-    let mut in_double = false;
-    let mut prev_ws = true;
-    for (idx, ch) in line.char_indices() {
-        match ch {
-            '\'' if !in_double => in_single = !in_single,
-            '"' if !in_single => in_double = !in_double,
-            '#' if !in_single && !in_double && prev_ws => return &line[..idx],
-            _ => {}
-        }
-        prev_ws = ch.is_whitespace();
-    }
-    line
-}
-
-fn parse_inline_yaml_map(inner: &str) -> BTreeMap<String, String> {
-    let mut map = BTreeMap::new();
-    let mut dummy = None;
-    for pair in split_top_level_commas(inner) {
-        if let Some((k, raw_v)) = split_yaml_kv_raw(pair.trim())
-            && !raw_v.is_empty()
-        {
-            insert_kv_or_nested(&mut map, None, &k, raw_v, &mut dummy);
-        }
-    }
-    map
-}
-
-fn split_top_level_commas(input: &str) -> Vec<&str> {
-    let mut parts = Vec::new();
-    let mut start = 0usize;
-    let mut depth = 0usize;
-    let mut in_single = false;
-    let mut in_double = false;
-    for (idx, ch) in input.char_indices() {
-        match ch {
-            '\'' if !in_double => in_single = !in_single,
-            '"' if !in_single => in_double = !in_double,
-            '[' | '{' if !in_single && !in_double => depth += 1,
-            ']' | '}' if !in_single && !in_double => depth = depth.saturating_sub(1),
-            ',' if !in_single && !in_double && depth == 0 => {
-                parts.push(&input[start..idx]);
-                start = idx + 1;
-            }
-            _ => {}
-        }
-    }
-    parts.push(&input[start..]);
-    parts
-}
-
-fn split_yaml_kv_raw(input: &str) -> Option<(String, &str)> {
-    let (k, v) = input.split_once(':')?;
-    let key = clean_yaml_scalar(k);
-    if key.is_empty() {
-        return None;
-    }
-    Some((key, v.trim()))
-}
-
-fn parse_yaml_scalar_or_list(val_raw: &str) -> String {
-    if val_raw.starts_with('[') && val_raw.ends_with(']') {
-        let items: Vec<String> = split_top_level_commas(&val_raw[1..val_raw.len() - 1])
-            .into_iter()
-            .map(clean_yaml_scalar)
-            .filter(|s| !s.is_empty())
-            .collect();
-        items.join(",")
-    } else {
-        clean_yaml_scalar(val_raw)
-    }
-}
-
-fn clean_yaml_scalar(s: &str) -> String {
-    let t = s.trim();
-    if t.len() >= 2
-        && ((t.starts_with('"') && t.ends_with('"')) || (t.starts_with('\'') && t.ends_with('\'')))
-    {
-        t[1..t.len() - 1].to_string()
-    } else {
-        t.to_string()
     }
 }

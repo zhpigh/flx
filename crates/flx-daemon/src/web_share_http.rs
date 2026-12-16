@@ -12,6 +12,7 @@ use std::fs::{self, File, OpenOptions};
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
 use flx_mesh::{
@@ -31,6 +32,7 @@ pub const MAX_WEB_SHARE_UPLOAD_BYTES: u64 = 256 * 1024 * 1024;
 const STREAM_BUF_BYTES: usize = 64 * 1024;
 const PROGRESS_TOUCH_BYTES: usize = 16 * 1024;
 const REQ_IO_TIMEOUT: Duration = Duration::from_secs(10);
+static UPLOAD_PART_SEQ: AtomicU64 = AtomicU64::new(1);
 
 struct PartFileGuard(Option<PathBuf>);
 impl Drop for PartFileGuard {
@@ -288,7 +290,12 @@ async fn handle_upload(
     let final_path = resolve_confined_path(&state.sandbox_root, &rel)?;
     ensure_confined_parent_dirs(&state.sandbox_root, &final_path)?;
     let parent = final_path.parent().unwrap_or(&state.sandbox_root);
-    let part_path = parent.join(format!(".mgo_flx_ws_{}.flxpart", state.session_id));
+    let seq = UPLOAD_PART_SEQ.fetch_add(1, Ordering::Relaxed);
+    let part_path = parent.join(format!(
+        ".mgo_flx_ws_{}.tmp.{}.{seq}",
+        state.session_id,
+        std::process::id()
+    ));
     let mut out = create_upload_part(&part_path)?;
     let mut part_guard = PartFileGuard(Some(part_path.clone()));
 

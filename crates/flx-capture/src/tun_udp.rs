@@ -108,6 +108,10 @@ impl TunLoopGuard {
         self.protected_ips.insert(ip);
     }
 
+    pub fn clear_protected_ips(&mut self) {
+        self.protected_ips.clear();
+    }
+
     pub fn bypass_fwmark(&self) -> u32 {
         self.bypass_fwmark
     }
