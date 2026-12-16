@@ -71,6 +71,7 @@ javac -source 11 -target 11 -encoding UTF-8 \
 
 echo "==> [4/6] JVM unit check (BLAKE3 + PairingCodec + Routing/GeoIP + 100.64 MagicDNS + FXT1)"
 cat > "${BUILD_DIR}/JvmSelfTest.java" <<'EOF'
+import dev.flx.android.ffi.FlxFfiBridge;
 import dev.flx.android.mesh.Blake3Hasher;
 import dev.flx.android.mesh.FlxMeshVirtualLan;
 import dev.flx.android.mesh.Fxt1TransferClient;
@@ -214,7 +215,20 @@ public final class JvmSelfTest {
                 throw new AssertionError("FXT1 sovereign.transfer.v1 failed: " + res.message);
             }
         }
-        System.out.println("PASS JVM self-test: BLAKE3 + PairingCodec + Routing/GeoIP + 100.64 MagicDNS + 3-state + FXT1 OK");
+        // 6. JNI flx-ffi probe & smooth fallback to builtin light core when libflx_ffi.so is absent
+        FlxFfiBridge.ProbeResult ffiProbe = FlxFfiBridge.probe();
+        if (ffiProbe.nativeLoaded || !FlxFfiBridge.BACKEND_BUILTIN.equals(ffiProbe.backend)) {
+            throw new AssertionError("Expected builtin_light_core fallback when libflx_ffi.so is absent: " + ffiProbe.backend);
+        }
+        long eng = FlxFfiBridge.createEngineOrFallback("{}");
+        if (eng != 0L || FlxFfiBridge.startTunnelOrFallback(eng, -1, "{}") != FlxFfiBridge.FLX_OK) {
+            throw new AssertionError("Fallback lifecycle failed");
+        }
+        String rpcRes = FlxFfiBridge.handleRpcOrFallback(eng, "{\"method\":\"status\"}", router, "rule", "SG-Fast");
+        if (!rpcRes.contains("\"builtin_light_core\"") || !rpcRes.contains("\"router_ready\":true")) {
+            throw new AssertionError("Fallback RPC envelope mismatch: " + rpcRes);
+        }
+        System.out.println("PASS JVM self-test: BLAKE3 + PairingCodec + Routing/GeoIP + 100.64 MagicDNS + 3-state + FXT1 + JNI FFI fallback OK");
     }
 
     private static void readFxt(DataInputStream in) throws Exception {

@@ -1,0 +1,8 @@
+{
+  // SPDX-License-Identifier: Apache-2.0
+  "name": "libflx_ffi.so",
+  "types": "./index.d.ts",
+  "version": "0.1.0",
+  "description": "flx Rust FFI native library ArkTS NAPI declarations",
+  "license": "Apache-2.0"
+}

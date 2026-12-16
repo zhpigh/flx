@@ -9,6 +9,7 @@ LINUX_DIR="$(cd "${SCRIPT_DIR}/.." && pwd)"
 
 bash -n "${LINUX_DIR}/scripts/install-linux.sh"
 bash -n "${LINUX_DIR}/scripts/firewall-allow.sh"
+bash -n "${LINUX_DIR}/scripts/build-linux-packages.sh"
 bash -n "${LINUX_DIR}/scripts/verify-linux.sh"
 sh -n "${LINUX_DIR}/freebsd/flx_daemon.rc"
 
@@ -67,4 +68,5 @@ assert req["method"] == "rules.test"
 print("PASS clients/linux Python unit assertions")
 PY
 
+bash "${LINUX_DIR}/scripts/build-linux-packages.sh" --check-only
 echo "PASS clients/linux/scripts/verify-linux.sh"

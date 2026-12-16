@@ -12,6 +12,7 @@ import android.net.VpnService;
 import android.os.Build;
 import android.os.ParcelFileDescriptor;
 import dev.flx.android.R;
+import dev.flx.android.ffi.FlxFfiBridge;
 import dev.flx.android.mesh.FlxMeshVirtualLan;
 import dev.flx.android.model.FlxNode;
 import dev.flx.android.model.FlxStateStore;
@@ -49,8 +50,14 @@ public final class FlxVpnService extends VpnService {
     private static volatile boolean autoSelectEnabled = true;
     private static volatile String meshVirtualIp = virtualLan.getLocalIdentity().virtualIp;
     private static volatile long connectedSinceMs = 0L;
+    private static volatile String engineBackend = FlxFfiBridge.BACKEND_BUILTIN;
 
     private ParcelFileDescriptor tunInterface;
+    private long nativeEngineHandle = 0L;
+
+    public static String getEngineBackend() {
+        return engineBackend;
+    }
 
     public static boolean isTunnelActive() {
         return ACTIVE.get();
@@ -194,6 +201,14 @@ public final class FlxVpnService extends VpnService {
             return;
         }
         tunInterface = pfd;
+        FlxFfiBridge.ProbeResult probe = FlxFfiBridge.probe();
+        engineBackend = probe.backend;
+        String cfg = "{\"mode\":\"" + activeMode + "\",\"mtu\":" + DEFAULT_MTU + "}";
+        nativeEngineHandle = FlxFfiBridge.createEngineOrFallback(cfg);
+        if (nativeEngineHandle != 0L) {
+            FlxFfiBridge.attachProtectCallbackOrFallback(nativeEngineHandle, this::protect);
+            FlxFfiBridge.startTunnelOrFallback(nativeEngineHandle, pfd.getFd(), cfg);
+        }
         connectedSinceMs = System.currentTimeMillis();
         ACTIVE.set(true);
         notifyStateChanged();
@@ -202,6 +217,10 @@ public final class FlxVpnService extends VpnService {
     private void teardownTunnel() {
         ACTIVE.set(false);
         connectedSinceMs = 0L;
+        if (nativeEngineHandle != 0L) {
+            FlxFfiBridge.stopAndDestroyOrFallback(nativeEngineHandle);
+            nativeEngineHandle = 0L;
+        }
         if (tunInterface != null) {
             try {
                 tunInterface.close();

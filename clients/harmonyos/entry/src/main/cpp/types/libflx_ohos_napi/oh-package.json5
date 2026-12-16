@@ -1,0 +1,8 @@
+{
+  // SPDX-License-Identifier: Apache-2.0
+  "name": "libflx_ohos_napi.so",
+  "types": "./index.d.ts",
+  "version": "0.1.0",
+  "description": "flx OHOS N-API C11 bridge native declarations",
+  "license": "Apache-2.0"
+}
