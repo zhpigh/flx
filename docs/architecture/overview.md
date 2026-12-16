@@ -260,3 +260,12 @@ Every dependency edge is statically enforced in CI by `scripts/check-architectur
 - **Hybrid Post-Quantum Handshake & Zero-Drop Multipath Failover (`crates/flx-proto/src/hybrid_pq/`, `crates/flx-mesh/src/multipath*.rs`)**:
   - Pure-Rust Apache-2.0 FIPS 203 ML-KEM-768 (`PureRustMlKem768` + `MlKem768Provider` trait, FO implicit rejection) paired with real X25519 ECDH and transcript-bound HKDF-BLAKE3 derivation in `HybridPqHandshake`, forbidding silent downgrade.
   - `MultipathSession` + `MultipathReceiver` maintain simultaneous primary + hot-standby paths (Wi-Fi/5G, Direct/Relay), failing over in sub-millisecond time on `> 150ms` primary timeout or consecutive packet loss while preserving exact `session_id`, monotonic `seq` continuity, and zero-drop inflight retransmission. See [ADR 0007](../adr/0007-wave28-ori-crdt-qos-pq-multipath.md).
+
+## 21. Wave 33 L1 `flx-link-core` Zero-UI Reuse Boundary & `sovereign.feedback.v1` Contract Vectors
+
+- **Zero-UI L1 Reuse Facade (`crates/flx-mesh/src/link_core.rs`, `crates/flx-daemon/src/link_core.rs`, `docs/integration/flx-link-core-jvs-v0.1.md`)**:
+  - Exports compile-time zero-UI L1 primitives (`flx_mesh::link_core::{identity, channel, transfer, crdt_sync, circle}`) and runtime `0600` UDS discovery/health client (`flx_daemon::link_core::LinkCoreClient`, strict `0600` symlink-free capability token loader, `probe_health`, and typed `sovereign.*` / `circle.*` / `transfer.*` / `feedback.*` calls) without adding external crates or altering the 9-crate DAG.
+- **Authoritative `sovereign.feedback.v1` Contract Vectors (`contracts/feedback-contract-vectors.json`)**:
+  - Locks constants, enums, 3-route submission anchors (`anonymous_relay`, `github`, `mailto`), deterministic before/after redaction samples, UTF-8 CJK non-panic truncation vectors, and fail-closed negative controls (`user_consented=false`, `Actor::Ai`, `untrusted_external`, `relay_url` override) verified zero-mock in `crates/flx-daemon/tests/wave33_link_core_and_feedback_vectors.rs`.
+- **Tightened Ratchet & Live E2E Parity**:
+  - Restores `scripts/perf-ratchet.sh` and `clients/macos/scripts/build-and-verify-macos.sh` to `<= 4.55 MiB` (`4,771,020` B) post-Wave 32 slimming and updates `scripts/e2e-live-stack.sh` MCP tool assertion to `21` tools.

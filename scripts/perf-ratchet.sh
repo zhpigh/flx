@@ -3,7 +3,7 @@
 #
 # RSI #25 Fast (<10s) macOS Performance & Integrity Ratchet:
 # Verifies an existing Flx.app bundle (dist or /Applications) for:
-#   1. Bundle size <= 4.90 MiB (5,138,022 bytes; < 5.00 MiB All-in-One redline)
+#   1. Bundle size <= 4.55 MiB (4,771,020 bytes; Wave 32 slimming restored ratchet)
 #   2. __swift5_fieldmd reflection metadata intact
 #   3. Info.plist NSAppSleepDisabled = true (anti-App Nap)
 #   4. Real cold-start median < 100 ms & observable_reactive=true (headless, 0 popups)
@@ -31,7 +31,7 @@ if [[ -z "$APP_BUNDLE" ]]; then
     fi
 fi
 
-MAX_BUNDLE_BYTES=5138022  # 4.90 MiB = 4.90 * 1024 * 1024 = 5,138,022.4 (Wave 30/31 temporary ratchet, strictly < 5.00 MiB)
+MAX_BUNDLE_BYTES=4771020  # 4.55 MiB = 4.55 * 1024 * 1024 = 4,771,020.8 (restored post-Wave 32 slimming)
 MAX_COLD_START_MS="100.0"
 
 hash_networksetup() {
@@ -52,7 +52,7 @@ LOCALES_DIR="$APP_BUNDLE/Contents/Resources/locales"
 [[ -x "$MACAPP_BIN" ]] || { echo "FAIL: Missing FlxMacApp binary at $MACAPP_BIN" >&2; exit 1; }
 [[ -f "$PLIST" ]] || { echo "FAIL: Missing Info.plist at $PLIST" >&2; exit 1; }
 
-# 1. Size <= 4.90 MiB
+# 1. Size <= 4.55 MiB
 BUNDLE_BYTES="$(python3 - "$APP_BUNDLE" <<'PY'
 import sys
 from pathlib import Path
@@ -62,7 +62,7 @@ PY
 )"
 BUNDLE_MIB="$(python3 -c "print(f'{int($BUNDLE_BYTES)/(1024*1024):.3f}')")"
 if [[ "$BUNDLE_BYTES" -gt "$MAX_BUNDLE_BYTES" ]]; then
-    echo "FAIL: Flx.app size ${BUNDLE_MIB} MiB (${BUNDLE_BYTES} B) > 4.900 MiB limit" >&2
+    echo "FAIL: Flx.app size ${BUNDLE_MIB} MiB (${BUNDLE_BYTES} B) > 4.550 MiB limit" >&2
     exit 1
 fi
 
@@ -134,4 +134,4 @@ if [[ "$HASH_BEFORE" != "$HASH_AFTER" ]]; then
 fi
 
 ELAPSED="$(python3 -c "import time; print(f'{time.perf_counter() - float($T_START):.2f}')")"
-echo "PASS perf-ratchet (${ELAPSED}s): app=${APP_BUNDLE} size=${BUNDLE_MIB}MiB(<=4.90MiB) codesign_id=dev.flx.macos __swift5_fieldmd=ok NSAppSleepDisabled=true ${BENCH_OUT} networksetup_sha256=${HASH_AFTER}"
+echo "PASS perf-ratchet (${ELAPSED}s): app=${APP_BUNDLE} size=${BUNDLE_MIB}MiB(<=4.55MiB) codesign_id=dev.flx.macos __swift5_fieldmd=ok NSAppSleepDisabled=true ${BENCH_OUT} networksetup_sha256=${HASH_AFTER}"

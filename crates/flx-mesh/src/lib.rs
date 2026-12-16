@@ -21,6 +21,7 @@ pub mod fec;
 mod fec_gf256;
 pub mod identity;
 pub mod ipam;
+pub mod link_core;
 pub mod liquid;
 mod liquid_eval;
 pub mod liquid_graph;

@@ -287,9 +287,31 @@ enum DevicesDisplayHelper {
         let lower = hostname.lowercased()
         if lower.contains("iphone") || lower.contains("phone") { return "iphone" }
         if lower.contains("ipad") || lower.contains("tablet") { return "ipad" }
+        if lower.contains("apple tv") || lower.contains("appletv") { return "appletv" }
+        if isTvHostname(lower) { return "tv" }
         if lower.contains("studio") || lower.contains("imac") || lower.contains("desktop") { return "desktopcomputer" }
         if lower.contains("router") { return "wifi.router" }
         return "laptopcomputer"
+    }
+
+    private static func isTvHostname(_ lower: String) -> Bool {
+        var searchStart = lower.startIndex
+        while let range = lower.range(of: "tv", range: searchStart..<lower.endIndex) {
+            let beforeIsAsciiLetter = range.lowerBound > lower.startIndex
+                && isAsciiLowercase(lower[lower.index(before: range.lowerBound)])
+            let afterIsAsciiLetter = range.upperBound < lower.endIndex
+                && isAsciiLowercase(lower[range.upperBound])
+            if !beforeIsAsciiLetter || !afterIsAsciiLetter {
+                return true
+            }
+            searchStart = range.upperBound
+        }
+        return false
+    }
+
+    private static func isAsciiLowercase(_ ch: Character) -> Bool {
+        guard let v = ch.asciiValue else { return false }
+        return v >= 97 && v <= 122
     }
 
     static func statusColor(_ device: UnifiedMeshDevice, palette: FlxCraftPalette) -> Color {

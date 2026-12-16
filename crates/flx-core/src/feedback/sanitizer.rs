@@ -174,9 +174,9 @@ impl FeedbackSanitizer {
                 );
             }
         }
-        for raw_tok in
-            surface.split(|c: char| c.is_whitespace() || matches!(c, '"' | '\'' | ',' | ';'))
-        {
+        for raw_tok in surface.split(|c: char| {
+            c.is_whitespace() || !c.is_ascii() || matches!(c, '"' | '\'' | ',' | ';')
+        }) {
             let tok = raw_tok.trim_matches(|c: char| {
                 matches!(
                     c,
@@ -216,11 +216,11 @@ fn redact_pem_blocks(input: &str, report: &mut RedactionReport) -> String {
         out.push_str(&rest[..start]);
         let after_start = &rest[start..];
         if let Some(end_marker) = after_start.find("-----END ") {
-            let tail = &after_start[end_marker..];
+            let tail = &after_start[end_marker + 9..];
             let block_end = tail
                 .find("-----\n")
-                .map(|i| end_marker + i + 6)
-                .or_else(|| tail.find("-----").map(|i| end_marker + i + 5))
+                .map(|i| end_marker + 9 + i + 6)
+                .or_else(|| tail.find("-----").map(|i| end_marker + 9 + i + 5))
                 .unwrap_or(after_start.len());
             out.push_str("[REDACTED_PRIVATE_KEY]");
             report.secrets_and_keys_stripped += 1;

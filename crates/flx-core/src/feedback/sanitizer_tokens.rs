@@ -129,6 +129,7 @@ pub(crate) fn redact_tokens_ips_and_hosts(input: &str, report: &mut RedactionRep
     let mut in_token = false;
     for (idx, ch) in input.char_indices() {
         let is_sep = ch.is_whitespace()
+            || !ch.is_ascii()
             || matches!(
                 ch,
                 '"' | '\'' | ',' | ';' | '(' | ')' | '{' | '}' | '<' | '>'

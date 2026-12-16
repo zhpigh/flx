@@ -399,7 +399,7 @@ try:
             f"(mesh_vip={mesh_obj['local_virtual_ip']}, node_id={mesh_obj['local_node_id'][:12]}..., truth={mesh_obj['overall_truth']})"
         )
 
-        # --- Check 7: flxctl mcp real stdio subprocess (16 tools) ---
+        # --- Check 7: flxctl mcp real stdio subprocess (21 tools) ---
         mcp_proc = subprocess.Popen(
             [
                 str(bin_path),
@@ -427,7 +427,7 @@ try:
             assert "serverInfo" in init_resp["result"]
             list_resp = mcp_call({"jsonrpc": "2.0", "id": 2, "method": "tools/list", "params": {}})
             tools = list_resp["result"]["tools"]
-            assert len(tools) == 16, f"expected 16 MCP tools, got {len(tools)}"
+            assert len(tools) == 21, f"expected 21 MCP tools, got {len(tools)}"
             call_resp = mcp_call({
                 "jsonrpc": "2.0",
                 "id": 3,

@@ -206,7 +206,7 @@ enum Wave31CircleViews {
                 }
             }
         }
-        .flxPad(14)
+        .flxPad(16)
         .craftElevatedCard(palette: palette, cornerRadius: 12)
     }
 }

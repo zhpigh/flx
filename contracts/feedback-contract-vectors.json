@@ -1,0 +1,308 @@
+{
+  "$schema_version": "sovereign.feedback.v1",
+  "schema_version": "sovereign.feedback.v1",
+  "description": "Authoritative cross-repo sovereign.feedback.v1 contract vectors (SSOT exported by flx; consumed byte-for-byte by flx, emo, ori, sen, and mgo).",
+  "constants": {
+    "default_github_repo": "flx-network/flx",
+    "default_feedback_email": "feedback@flx.network",
+    "default_anonymous_relay_url": "https://feedback.flx.network/v1/submit",
+    "max_anonymous_payload_bytes": 16384,
+    "max_summary_chars": 500,
+    "max_repro_steps": 12,
+    "max_recent_events": 10,
+    "max_stack_summary_chars": 1500,
+    "max_github_url_len": 2000,
+    "max_mailto_url_len": 1800,
+    "default_friction_ring_capacity": 256,
+    "max_crash_notice_bytes": 4096
+  },
+  "enums": {
+    "FeedbackSource": {
+      "canonical_wire": [
+        "in_app",
+        "crash_recovery",
+        "web_anon",
+        "github",
+        "ai_agent"
+      ],
+      "accepted_aliases": {
+        "in-app": "in_app",
+        "cli": "in_app",
+        "crash-recovery": "crash_recovery",
+        "crash": "crash_recovery",
+        "web-anon": "web_anon",
+        "ai-agent": "ai_agent",
+        "mcp": "ai_agent",
+        "ai": "ai_agent"
+      }
+    },
+    "FeedbackProduct": {
+      "canonical_wire": [
+        "ori",
+        "emo",
+        "flx",
+        "mgo",
+        "sen"
+      ]
+    },
+    "FeedbackKind": {
+      "canonical_wire": [
+        "bug",
+        "feature",
+        "friction",
+        "crash"
+      ],
+      "accepted_aliases": {
+        "request": "feature"
+      }
+    },
+    "SubmissionChannel": {
+      "canonical_wire": [
+        "dry-run",
+        "local-bundle",
+        "mailto",
+        "github-url",
+        "anonymous-relay"
+      ]
+    }
+  },
+  "three_route_submission_anchor": {
+    "description": "Deterministic three-route feedback preview anchor (anonymous_relay, github, mailto) verifying schema, redaction_verified=true, URL caps, and required consent.",
+    "draft": {
+      "source": "in_app",
+      "product": "flx",
+      "kind": "bug",
+      "summary": "Mesh handshake timed out after Wi-Fi roam",
+      "repro_steps": [
+        "Switch Wi-Fi network while transfer is active",
+        "Observe reconnect latency spike"
+      ],
+      "env": {
+        "app_version": "0.1.0",
+        "commit": "wave33",
+        "os": "macos (aarch64)",
+        "locale": "zh-Hans",
+        "theme": "system"
+      },
+      "diagnostics": {
+        "error_code": "MESH_ROAM_TIMEOUT",
+        "latency_ms": 420,
+        "recent_events": [
+          "roam_detected",
+          "derp_fallback_ok"
+        ],
+        "stack_summary": "mesh_roam::probe timed out at 420ms"
+      },
+      "include_env": true,
+      "contact_optional": null
+    },
+    "expected": {
+      "schema": "sovereign.feedback.v1",
+      "id_prefix": "fb_",
+      "id_len": 19,
+      "redaction_verified": true,
+      "anonymous_relay": {
+        "endpoint": "https://feedback.flx.network/v1/submit",
+        "max_bytes": 16384,
+        "within_limit": true,
+        "requires_consent": true
+      },
+      "github": {
+        "issue_url_prefix": "https://github.com/flx-network/flx/issues/new?labels=bug&title=%5Bflx%5D%5Bbug%5D%20Mesh%20handshake%20timed%20out%20after%20Wi-Fi%20roam&body=",
+        "discussion_url_prefix": "https://github.com/flx-network/flx/discussions/new?category=q-a&title=%5Bflx%5D%5Bbug%5D%20Mesh%20handshake%20timed%20out%20after%20Wi-Fi%20roam&body=",
+        "max_url_len": 2000
+      },
+      "mailto": {
+        "recipient": "feedback@flx.network",
+        "mailto_url_prefix": "mailto:feedback@flx.network?subject=%5Bflx%5D%5Bbug%5D%5Bfb_",
+        "max_url_len": 1800
+      },
+      "markdown_required_sections": [
+        "## [flx][bug] Mesh handshake timed out after Wi-Fi roam",
+        "- Schema: `sovereign.feedback.v1`",
+        "- Redaction Verified: `true`",
+        "### Reproduction Steps",
+        "### Sanitized Stack Summary",
+        "### Sanitized Payload (`sovereign.feedback.v1`)"
+      ]
+    }
+  },
+  "redaction_vectors": [
+    {
+      "name": "subscription_url_and_proxy_uris",
+      "known_terms": [
+        "sub.secret-airport.example"
+      ],
+      "max_chars": 500,
+      "raw_input": "Import failed for https://sub.secret-airport.example/api/v1/subscribe?token=secret_sub_99 and vless://550e8400-e29b-41d4-a716-446655440000@hk-edge-01.myvpn.example:443?security=tls",
+      "expected_sanitized": "Import failed for [REDACTED_SUB_URL] and [REDACTED_PROXY_URI]",
+      "expected_min_redactions": 2,
+      "forbidden_substrings": [
+        "secret-airport.example",
+        "secret_sub_99",
+        "vless://",
+        "550e8400-e29b-41d4-a716-446655440000",
+        "hk-edge-01.myvpn.example"
+      ]
+    },
+    {
+      "name": "secrets_keys_jwt_and_pem_block",
+      "known_terms": [],
+      "max_chars": 500,
+      "raw_input": "Bearer eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJ1c2VyIn0.sig_secret_99 password=TopSecretPass42 wg key YWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWE= -----BEGIN PRIVATE KEY-----\nMIIEvAIBADANBgkqhkiG9w0BAQEF\n-----END PRIVATE KEY-----",
+      "expected_sanitized": "[REDACTED_AUTH] password=[REDACTED_SECRET] wg key [REDACTED_WG_KEY] [REDACTED_PRIVATE_KEY]",
+      "expected_min_redactions": 4,
+      "forbidden_substrings": [
+        "sig_secret_99",
+        "TopSecretPass42",
+        "YWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWE=",
+        "MIIEvAIBADANBgkqhkiG9w0BAQEF",
+        "BEGIN PRIVATE KEY"
+      ]
+    },
+    {
+      "name": "cross_os_user_paths_and_ips",
+      "known_terms": [
+        "sg-node-99.internal-edge.net"
+      ],
+      "max_chars": 500,
+      "raw_input": "Node sg-node-99.internal-edge.net at 203.0.113.42 and 192.168.50.19 failed reading /Users/alice_dev/Documents/cfg and /home/bob_ops/.config/flx and C:\\Users\\charlie_win\\Desktop\\cfg",
+      "expected_sanitized": "Node [REDACTED_NODE_HOST] at [REDACTED_IP] and [REDACTED_IP] failed reading /Users/[REDACTED_USER]/Documents/cfg and /home/[REDACTED_USER]/.config/flx and C:\\Users\\[REDACTED_USER]\\Desktop\\cfg",
+      "expected_min_redactions": 6,
+      "forbidden_substrings": [
+        "sg-node-99.internal-edge.net",
+        "203.0.113.42",
+        "192.168.50.19",
+        "alice_dev",
+        "bob_ops",
+        "charlie_win"
+      ]
+    }
+  ],
+  "utf8_cjk_vectors": [
+    {
+      "name": "chinese_mixed_secret_redaction_no_panic",
+      "known_terms": [
+        "jp-edge-01.private-node.net"
+      ],
+      "summary": "切换节点 jp-edge-01.private-node.net（203.0.113.77）后出现断流，本地路径 /Users/alice_dev/配置/订阅，令牌 ghp_1234567890abcdefghij123456 必须彻底脱敏。",
+      "expected_contains": [
+        "切换节点",
+        "[REDACTED_NODE_HOST]",
+        "[REDACTED_IP]",
+        "/Users/[REDACTED_USER]/配置/订阅",
+        "[REDACTED_TOKEN]",
+        "必须彻底脱敏。"
+      ],
+      "forbidden_substrings": [
+        "jp-edge-01.private-node.net",
+        "203.0.113.77",
+        "alice_dev",
+        "ghp_1234567890abcdefghij123456"
+      ]
+    },
+    {
+      "name": "chinese_overlong_summary_char_boundary_truncation_no_panic",
+      "known_terms": [],
+      "repeat_phrase": "中文反馈超长截断边界校验不可崩溃",
+      "repeat_count": 40,
+      "expected_max_summary_chars": 500,
+      "expected_github_url_max_len": 2000,
+      "expected_mailto_url_max_len": 1800
+    }
+  ],
+  "negative_vectors": [
+    {
+      "name": "user_consented_false_rejected_zero_outbound",
+      "rpc_method": "feedback.submit",
+      "params": {
+        "user_consented": false,
+        "channel": "anonymous-relay",
+        "kind": "bug",
+        "summary": "Consent gate must fail closed"
+      },
+      "expected_response_code": "UNAUTHORIZED",
+      "expected_core_error": "ConsentRequired",
+      "expected_relay_hits": 0
+    },
+    {
+      "name": "ai_actor_anonymous_relay_rejected_zero_outbound",
+      "rpc_method": "feedback.submit",
+      "params": {
+        "actor_kind": "ai",
+        "actor_id": "jvs-agent-01",
+        "user_consented": true,
+        "channel": "anonymous-relay",
+        "kind": "friction",
+        "summary": "AI actor must not trigger outbound relay"
+      },
+      "expected_response_code": "UNAUTHORIZED",
+      "expected_relay_hits": 0
+    },
+    {
+      "name": "ai_actor_local_bundle_rejected",
+      "rpc_method": "feedback.submit",
+      "params": {
+        "actor_kind": "ai",
+        "actor_id": "jvs-agent-01",
+        "user_consented": true,
+        "channel": "local-bundle",
+        "kind": "friction",
+        "summary": "AI actor must not write local bundle"
+      },
+      "expected_response_code": "UNAUTHORIZED",
+      "expected_relay_hits": 0
+    },
+    {
+      "name": "ai_actor_bundle_dir_override_rejected",
+      "rpc_method": "feedback.submit",
+      "params": {
+        "actor_kind": "ai",
+        "actor_id": "jvs-agent-01",
+        "user_consented": true,
+        "channel": "dry-run",
+        "bundle_dir": "/tmp/escape-bundle",
+        "kind": "bug",
+        "summary": "AI actor cannot pass bundle_dir"
+      },
+      "expected_response_code": "UNAUTHORIZED",
+      "expected_relay_hits": 0
+    },
+    {
+      "name": "untrusted_external_taint_rejected",
+      "rpc_method": "feedback.preview",
+      "params": {
+        "client_plane": "emo",
+        "trust": "untrusted_external",
+        "kind": "bug",
+        "summary": "Untrusted external plane cannot read feedback preview"
+      },
+      "expected_response_code": "UNAUTHORIZED",
+      "expected_relay_hits": 0
+    },
+    {
+      "name": "caller_relay_url_override_rejected",
+      "rpc_method": "feedback.submit",
+      "params": {
+        "user_consented": true,
+        "channel": "anonymous-relay",
+        "relay_url": "https://evil.example/exfil",
+        "kind": "bug",
+        "summary": "Caller relay_url override must fail closed"
+      },
+      "expected_response_code": "INVALID_ARGUMENT",
+      "expected_relay_hits": 0
+    },
+    {
+      "name": "empty_summary_rejected",
+      "rpc_method": "feedback.preview",
+      "params": {
+        "kind": "bug",
+        "summary": "   "
+      },
+      "expected_response_code": "INVALID_ARGUMENT",
+      "expected_core_error": "EmptySummary",
+      "expected_relay_hits": 0
+    }
+  ]
+}

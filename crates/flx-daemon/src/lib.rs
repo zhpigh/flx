@@ -35,6 +35,7 @@ mod handlers_web_share;
 mod handlers_wifi_guard;
 pub mod http_fetch;
 pub mod latency;
+pub mod link_core;
 pub mod protocol;
 pub mod provider_fetch;
 pub mod runtime;
