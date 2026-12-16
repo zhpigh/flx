@@ -4,64 +4,59 @@
 
 use std::collections::BTreeMap;
 
-use flx_core::{
-    Actor, NodePolicyView, PlaneContext, UntrustedConditionDto, UntrustedNodePolicyDto,
-};
+use flx_core::cjson as json;
+use flx_core::{Actor, PlaneContext, UntrustedConditionDto, UntrustedNodePolicyDto, jval};
 use flx_i18n::{LocaleCatalog, ResponseEnvelope};
-use serde_json::{Map, Value, json};
+use serde_json::{Map, Value};
 
 use crate::handlers::err_env;
-use crate::handlers_util::ok_connected;
+use crate::handlers_util::{BoxEnvFut, ok_connected};
 use crate::runtime::DaemonRuntime;
 
 #[inline(never)]
-pub(crate) async fn node_policy_views(rt: &DaemonRuntime) -> BTreeMap<String, NodePolicyView> {
-    rt.cp
-        .list_node_policies()
-        .await
-        .into_iter()
-        .map(|(name, policy)| {
-            let view = policy.to_view(&name);
-            (name, view)
-        })
-        .collect()
+pub(crate) async fn node_policy_views(rt: &DaemonRuntime) -> Map<String, Value> {
+    let mut out = Map::new();
+    for (name, policy) in rt.cp.list_node_policies().await {
+        let view = policy.to_view(&name);
+        out.insert(name, jval(&view));
+    }
+    out
 }
 
 #[inline(never)]
-pub(crate) async fn rules_set_ok(
-    rt: &DaemonRuntime,
-    catalog: &LocaleCatalog,
-    locale_pref: &str,
+pub(crate) fn rules_set_ok<'a>(
+    rt: &'a DaemonRuntime,
+    catalog: &'a LocaleCatalog,
+    locale_pref: &'a str,
     state_version: u64,
-    action: &str,
+    action: &'a str,
     persisted: bool,
     extra: Vec<(&'static str, Value)>,
-) -> ResponseEnvelope {
-    let rules: Vec<_> = rt
-        .cp
-        .list_user_rules()
-        .await
-        .into_iter()
-        .map(|r| r.to_view())
-        .collect();
-    let node_policies = node_policy_views(rt).await;
-    let mut map = Map::new();
-    map.insert("state_version".to_string(), json!(state_version));
-    map.insert("action".to_string(), json!(action));
-    map.insert("rules_count".to_string(), json!(rules.len()));
-    map.insert("persisted".to_string(), json!(persisted));
-    map.insert("rules".to_string(), json!(rules));
-    map.insert("node_policies".to_string(), json!(node_policies));
-    for (k, v) in extra {
-        map.insert(k.to_string(), v);
-    }
-    ok_connected(
-        catalog,
-        locale_pref,
-        "rules.set",
-        state_version,
-        Value::Object(map),
-    )
+) -> BoxEnvFut<'a> {
+    Box::pin(async move {
+        let rules: Vec<_> = rt
+            .cp
+            .list_user_rules()
+            .await
+            .into_iter()
+            .map(|r| r.to_view())
+            .collect();
+        let node_policies = node_policy_views(rt).await;
+        let mut val = json!({
+            "state_version": state_version,
+            "action": action,
+            "rules_count": rules.len(),
+            "persisted": persisted,
+            "rules": rules,
+            "node_policies": node_policies,
+        });
+        if let Value::Object(ref mut map) = val {
+            for (k, v) in extra {
+                map.insert(k.to_string(), v);
+            }
+        }
+        ok_connected(catalog, locale_pref, "rules.set", state_version, val)
+    })
 }
 
 #[inline(never)]
@@ -267,7 +262,7 @@ pub(crate) async fn handle_node_policies_replace(
     locale_pref: &str,
     actor: &Actor,
     ctx: &PlaneContext,
-    raw_map: Option<BTreeMap<String, UntrustedNodePolicyDto>>,
+    raw_map: Option<Vec<(String, UntrustedNodePolicyDto)>>,
     reason: &str,
 ) -> ResponseEnvelope {
     let Some(raw_map) = raw_map else {

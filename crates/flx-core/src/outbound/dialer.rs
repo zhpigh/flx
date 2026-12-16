@@ -5,6 +5,7 @@
 //! `wireguard`, `direct`, `reject`) and future post-quantum / mesh / DTN carriers can be
 //! registered and hot-swapped cleanly through `DialerRegistry`.
 
+use crate::VecMap;
 use std::collections::BTreeMap;
 use std::fmt;
 use std::sync::Arc;
@@ -218,7 +219,7 @@ pub trait OutboundDialer: Send + Sync + fmt::Debug {
 /// Extensible protocol dialer registry eliminating hardcoded dead protocol branches.
 #[derive(Debug, Default, Clone)]
 pub struct DialerRegistry {
-    dialers: BTreeMap<String, Arc<dyn OutboundDialer>>,
+    dialers: VecMap<String, Arc<dyn OutboundDialer>>,
     aliases: BTreeMap<String, String>,
 }
 

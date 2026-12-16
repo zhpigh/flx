@@ -1,6 +1,6 @@
 //! Stateful `MeshEngine`, live peer records, link-truth state machine, and status snapshot.
 
-use std::collections::BTreeMap;
+use flx_core::VecMap;
 use std::io::Error;
 use std::net::{IpAddr, SocketAddr};
 use std::time::{Duration, Instant};
@@ -68,7 +68,7 @@ pub struct MeshEngine {
     pub(crate) identity: PeerIdentity,
     pub(crate) network: MeshNetworkConfig,
     pub(crate) local_virtual_ip: IpAddr,
-    pub(crate) peers: BTreeMap<String, MeshPeerRecord>,
+    pub(crate) peers: VecMap<String, MeshPeerRecord>,
     pub acl: PortExposureAcl,
     pub subnets: SubnetRouterTable,
     pub subnet_guard: SubnetRouteGuard,
@@ -121,7 +121,7 @@ impl MeshEngine {
             identity,
             network,
             local_virtual_ip,
-            peers: BTreeMap::new(),
+            peers: VecMap::new(),
             acl: PortExposureAcl::default(),
             subnets: SubnetRouterTable::default(),
             subnet_guard,

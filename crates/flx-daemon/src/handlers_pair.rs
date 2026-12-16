@@ -5,13 +5,13 @@
 //! - Explicit `ttl_secs > 0` remains 100% backward-compatible for timed one-time pairing URIs.
 //! - Enforces strict L-013 / L-014 domain separation: plaintext tokens are NEVER logged to audit.
 
+use flx_core::cjson as json;
 use flx_core::contains_forbidden_host_char;
 use flx_i18n::{LocaleCatalog, MessageKey, ResponseEnvelope, params};
 use flx_mesh::{ParsedPermanentCode, create_pairing_uri, parse_pairing_uri, parse_permanent_code};
-use serde_json::{Value, json};
+use serde_json::Value;
 
-use crate::handlers::{err_env, ok_env, parse_actor};
-use crate::handlers_ops::parse_plane_context;
+use crate::handlers::{err_env, ok_env};
 use crate::handlers_wave8::now_unix_ms;
 use crate::runtime::DaemonRuntime;
 
@@ -25,24 +25,20 @@ pub(crate) async fn handle_pair_create(
     locale_pref: &str,
     p: &Value,
 ) -> ResponseEnvelope {
-    let actor = parse_actor(p);
-    let ctx = match parse_plane_context(p) {
-        Ok(c) => c,
-        Err(err) => return err_env(catalog, locale_pref, "pair.create", err),
-    };
     let reason = crate::handlers_util::param_str(p, "reason").unwrap_or("pair create");
-    if ctx.trust.is_untrusted() {
-        return crate::handlers_util::reject_untrusted_env(
-            rt,
-            catalog,
-            locale_pref,
-            &actor,
-            ("pair.create", reason),
-            "untrusted_external cannot mint pairing URIs",
-            &ctx,
-        )
-        .await;
-    }
+    let (actor, ctx) = match crate::handlers_util::parse_trusted_ctx(
+        rt,
+        catalog,
+        locale_pref,
+        p,
+        ("pair.create", reason),
+        "untrusted_external cannot mint pairing URIs",
+    )
+    .await
+    {
+        Ok(v) => v,
+        Err(env) => return env,
+    };
 
     let explicit_relay = p
         .get("relay_url")
@@ -210,22 +206,17 @@ pub(crate) async fn handle_pair_inspect(
     locale_pref: &str,
     p: &Value,
 ) -> ResponseEnvelope {
-    let actor = parse_actor(p);
-    let ctx = match parse_plane_context(p) {
-        Ok(c) => c,
-        Err(err) => return err_env(catalog, locale_pref, "pair.inspect", err),
-    };
-    if ctx.trust.is_untrusted() {
-        return crate::handlers_util::reject_untrusted_env(
-            rt,
-            catalog,
-            locale_pref,
-            &actor,
-            ("pair.inspect", "pair.inspect"),
-            "untrusted_external cannot probe local pairing codes",
-            &ctx,
-        )
-        .await;
+    if let Err(env) = crate::handlers_util::parse_trusted_ctx(
+        rt,
+        catalog,
+        locale_pref,
+        p,
+        ("pair.inspect", "pair.inspect"),
+        "untrusted_external cannot probe local pairing codes",
+    )
+    .await
+    {
+        return env;
     }
     let Some(raw) = p
         .get("uri")

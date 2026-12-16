@@ -261,7 +261,6 @@ impl<S: AsyncWrite + Unpin> AsyncWrite for TlsFragmentStream<S> {
 }
 
 /// Composable `Transport` wrapping an inner transport stream in `TlsFragmentStream`.
-#[derive(Debug)]
 pub struct TlsFragmentTransport {
     inner: Arc<dyn Transport>,
     config: TlsFragmentConfig,

@@ -36,6 +36,86 @@ pub struct CrashNotice {
     pub redaction_verified: bool,
 }
 
+fn parse_crash_notice_val(val: &serde_json::Value) -> Result<CrashNotice, FeedbackError> {
+    let me = |e: crate::GuardrailError| {
+        FeedbackError::Config(crate::ConfigError::ParseError(e.to_string()))
+    };
+    let o = crate::JsonObj::from_value(val, false).map_err(me)?;
+    let exit_code = match o.get("exit_code") {
+        None | Some(serde_json::Value::Null) => None,
+        Some(v) => Some(
+            v.as_i64()
+                .and_then(|n| i32::try_from(n).ok())
+                .ok_or_else(|| {
+                    FeedbackError::Config(crate::ConfigError::ParseError(
+                        "invalid exit_code".into(),
+                    ))
+                })?,
+        ),
+    };
+    Ok(CrashNotice {
+        schema: o.req_str("schema").map_err(me)?,
+        id: o.req_str("id").map_err(me)?,
+        app_version: o.req_str("app_version").map_err(me)?,
+        commit: o.req_str("commit").map_err(me)?,
+        os: o.req_str("os").map_err(me)?,
+        module: o.req_str("module").map_err(me)?,
+        error_code: o.req_str("error_code").map_err(me)?,
+        exit_code,
+        stack_summary: o.req_str("stack_summary").map_err(me)?,
+        created_unix_secs: o.req_u64("created_unix_secs").map_err(me)?,
+        redaction_verified: o.req_bool("redaction_verified").map_err(me)?,
+    })
+}
+
+pub(crate) fn parse_friction_event_val(
+    val: &serde_json::Value,
+) -> Option<crate::feedback::FrictionEvent> {
+    use crate::feedback::FrictionCategory;
+    let o = crate::JsonObj::from_value(val, false).ok()?;
+    let source = match o.req_str("source").ok()?.as_str() {
+        "in_app" => FeedbackSource::InApp,
+        "crash_recovery" => FeedbackSource::CrashRecovery,
+        "web_anon" => FeedbackSource::WebAnon,
+        "github" => FeedbackSource::Github,
+        "ai_agent" => FeedbackSource::AiAgent,
+        _ => return None,
+    };
+    let product = match o.req_str("product").ok()?.as_str() {
+        "ori" => FeedbackProduct::Ori,
+        "emo" => FeedbackProduct::Emo,
+        "flx" => FeedbackProduct::Flx,
+        "mgo" => FeedbackProduct::Mgo,
+        "sen" => FeedbackProduct::Sen,
+        _ => return None,
+    };
+    let category = match o.req_str("category").ok()?.as_str() {
+        "route_failure" => FrictionCategory::RouteFailure,
+        "timeout" => FrictionCategory::Timeout,
+        "retry_burst" => FrictionCategory::RetryBurst,
+        "unexpected_error" => FrictionCategory::UnexpectedError,
+        "human_preempted" => FrictionCategory::HumanPreempted,
+        "capability_gap" => FrictionCategory::CapabilityGap,
+        "other" => FrictionCategory::Other,
+        _ => return None,
+    };
+    Some(crate::feedback::FrictionEvent {
+        schema: o.req_str("schema").ok()?,
+        id: o.req_str("id").ok()?,
+        timestamp_unix_secs: o.req_u64("timestamp_unix_secs").ok()?,
+        source,
+        product,
+        tool_or_cmd: o.req_str("tool_or_cmd").ok()?,
+        category,
+        error_code: o.opt_str("error_code").ok()?,
+        latency_ms: o.opt_u64("latency_ms").ok()?,
+        retry_count: o.req_u32("retry_count").ok()?,
+        summary: o.req_str("summary").ok()?,
+        param_skeleton: o.req_str_vec("param_skeleton").ok()?,
+        redaction_verified: o.req_bool("redaction_verified").ok()?,
+    })
+}
+
 /// Raw unsanitized crash details captured at panic/signal boundary.
 #[derive(Debug, Clone, Default)]
 pub struct CrashNoticeDraft {
@@ -99,7 +179,7 @@ impl CrashNoticeStore {
             .map_err(FeedbackError::RedactionVerificationFailed)?;
         notice.redaction_verified = true;
 
-        let encoded = serde_json::to_vec_pretty(&notice)?;
+        let encoded = crate::to_pretty_json_vec(&notice)?;
         if encoded.len() > MAX_CRASH_NOTICE_BYTES {
             return Err(FeedbackError::PayloadTooLarge {
                 actual: encoded.len(),
@@ -116,7 +196,8 @@ impl CrashNoticeStore {
         ensure_secure_parent_for_file(&self.path, false)?;
         match read_regular_file_nofollow_bounded(&self.path, (MAX_CRASH_NOTICE_BYTES * 2) as u64) {
             Ok(bytes) => {
-                let notice: CrashNotice = crate::parse_json_utf8(&bytes)?;
+                let val: serde_json::Value = crate::parse_json_utf8(&bytes)?;
+                let notice = parse_crash_notice_val(&val)?;
                 if !notice.redaction_verified {
                     return Err(FeedbackError::RedactionVerificationFailed(
                         "persisted crash notice missing redaction_verified=true".to_string(),

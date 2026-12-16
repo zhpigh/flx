@@ -1,10 +1,10 @@
 //! Concurrent TCP latency prober backed by `BootstrapResolver` and bounded by a Semaphore (<= 16).
 
-use std::collections::HashMap;
 use std::io::ErrorKind;
 use std::sync::Arc;
 use std::time::Duration;
 
+use flx_core::vec_map::VecMap;
 use flx_core::{OutboundError, OutboundNode, OutboundProtocol, Transport};
 use flx_proto::{BootstrapResolver, is_public_domain};
 use serde::Serialize;
@@ -40,15 +40,17 @@ pub async fn probe_nodes_latency_with_resolver(
     let sem = Arc::new(Semaphore::new(MAX_LATENCY_CONCURRENCY));
     prewarm_shared_domains(&targets, &resolver, &sem).await;
     let timeout = Duration::from_millis(timeout_ms);
-    let mut handles = Vec::with_capacity(targets.len());
+    let mut receivers = Vec::with_capacity(targets.len());
     for node in targets {
         let permit_sem = Arc::clone(&sem);
         let node_resolver = Arc::clone(&resolver);
-        handles.push(tokio::spawn(async move {
-            probe_single_node_tcp(node, permit_sem, timeout, node_resolver).await
-        }));
+        let (tx, rx) = tokio::sync::oneshot::channel();
+        flx_core::spawn_boxed(async move {
+            let _ = tx.send(probe_single_node_tcp(node, permit_sem, timeout, node_resolver).await);
+        });
+        receivers.push(rx);
     }
-    collect_probe_handles(handles).await
+    collect_probe_receivers(receivers).await
 }
 
 /// Probe TCP connect RTT concurrently across `targets` over an explicit `Transport` (used by
@@ -62,25 +64,34 @@ pub async fn probe_nodes_latency_with_transport(
     let sem = Arc::new(Semaphore::new(MAX_LATENCY_CONCURRENCY));
     prewarm_shared_domains(&targets, &resolver, &sem).await;
     let timeout = Duration::from_millis(timeout_ms);
-    let mut handles = Vec::with_capacity(targets.len());
+    let mut receivers = Vec::with_capacity(targets.len());
     for node in targets {
         let permit_sem = Arc::clone(&sem);
         let node_resolver = Arc::clone(&resolver);
         let node_transport = Arc::clone(&transport);
-        handles.push(tokio::spawn(async move {
-            probe_single_node_transport(node, permit_sem, timeout, node_resolver, node_transport)
-                .await
-        }));
+        let (tx, rx) = tokio::sync::oneshot::channel();
+        flx_core::spawn_boxed(async move {
+            let res = probe_single_node_transport(
+                node,
+                permit_sem,
+                timeout,
+                node_resolver,
+                node_transport,
+            )
+            .await;
+            let _ = tx.send(res);
+        });
+        receivers.push(rx);
     }
-    collect_probe_handles(handles).await
+    collect_probe_receivers(receivers).await
 }
 
-async fn collect_probe_handles(
-    handles: Vec<tokio::task::JoinHandle<NodeLatencyResult>>,
+async fn collect_probe_receivers(
+    receivers: Vec<tokio::sync::oneshot::Receiver<NodeLatencyResult>>,
 ) -> Vec<NodeLatencyResult> {
-    let mut results = Vec::with_capacity(handles.len());
-    for h in handles {
-        if let Ok(res) = h.await {
+    let mut results = Vec::with_capacity(receivers.len());
+    for rx in receivers {
+        if let Ok(res) = rx.await {
             results.push(res);
         }
     }
@@ -94,7 +105,7 @@ async fn prewarm_shared_domains(
     resolver: &Arc<BootstrapResolver>,
     sem: &Arc<Semaphore>,
 ) {
-    let mut counts: HashMap<String, (usize, u16)> = HashMap::new();
+    let mut counts: VecMap<String, (usize, u16)> = VecMap::new();
     for node in targets {
         if node.name == "direct"
             || node.protocol == OutboundProtocol::Direct
@@ -121,7 +132,7 @@ async fn prewarm_shared_domains(
         }
         let res = Arc::clone(resolver);
         let permit_sem = Arc::clone(sem);
-        handles.push(tokio::spawn(async move {
+        handles.push(flx_core::spawn_boxed(async move {
             if let Ok(_permit) = permit_sem.acquire_owned().await {
                 let _ = res.resolve_candidates(&host, port).await;
             }

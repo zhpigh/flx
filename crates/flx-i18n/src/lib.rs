@@ -25,8 +25,9 @@ pub use registry_data::{GLOBAL_LOCALE_REGISTRY, LocaleMeta, TextDirection};
 /// Helper macro/function to build a parameter map cleanly.
 #[inline(never)]
 pub fn params(pairs: &[(&str, &str)]) -> std::collections::BTreeMap<String, String> {
-    pairs
-        .iter()
-        .map(|(k, v)| ((*k).to_string(), (*v).to_string()))
-        .collect()
+    let mut map = std::collections::BTreeMap::new();
+    for &(k, v) in pairs {
+        map.insert(k.to_string(), v.to_string());
+    }
+    map
 }

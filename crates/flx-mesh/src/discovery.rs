@@ -232,7 +232,7 @@ impl LanPeerRegistry {
 
     pub fn list(&self) -> Vec<DiscoveredLanPeer> {
         let mut out: Vec<_> = self.peers.values().cloned().collect();
-        out.sort_by(|a, b| a.node_id.cmp(&b.node_id));
+        flx_core::compact_sort_by(&mut out, |a, b| a.node_id.cmp(&b.node_id));
         out
     }
 

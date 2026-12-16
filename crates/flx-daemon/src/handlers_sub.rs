@@ -8,13 +8,14 @@
 use std::path::PathBuf;
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use flx_core::cjson as json;
 use flx_core::{
     DEFAULT_AUTO_REFRESH_SECS, GuardrailError, MAX_SUBSCRIPTION_GROUP_LEN, MAX_SUBSCRIPTION_GROUPS,
     SubscriptionMeta, SubscriptionMetaView, SubscriptionUserinfo, save_subscriptions_atomic,
     upsert_subscription_meta,
 };
 use flx_i18n::{LocaleCatalog, MessageKey, ResponseEnvelope, params};
-use serde_json::{Value, json};
+use serde_json::Value;
 
 use crate::handlers::{err_env, ok_env, parse_actor};
 use crate::handlers_ops::parse_plane_context;

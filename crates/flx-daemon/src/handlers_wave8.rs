@@ -6,13 +6,13 @@
 use std::collections::HashSet;
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use flx_core::cjson as json;
 use flx_core::{GuardrailError, OutboundProtocol, QosClass, extract_canonical_host};
 use flx_i18n::{LocaleCatalog, MessageKey, ResponseEnvelope, params};
 use flx_mesh::{EgressTruth, LinkMetrics, LiquidMedium, ShareEgressPolicy, UpstreamProxyCandidate};
-use serde_json::{Value, json};
+use serde_json::Value;
 
-use crate::handlers::{err_env, ok_env, parse_actor};
-use crate::handlers_ops::parse_plane_context;
+use crate::handlers::{err_env, ok_env};
 use crate::runtime::DaemonRuntime;
 
 const MAX_POLICY_TTL_SECS: u64 = 86_400;
@@ -140,25 +140,20 @@ pub(crate) async fn handle_liquid_policy(
     locale_pref: &str,
     p: &Value,
 ) -> ResponseEnvelope {
-    let actor = parse_actor(p);
-    let ctx = match parse_plane_context(p) {
-        Ok(c) => c,
-        Err(err) => return err_env(catalog, locale_pref, "liquid.policy", err),
-    };
     let reason = crate::handlers_util::param_str(p, "reason").unwrap_or("liquid policy update");
-
-    if ctx.trust.is_untrusted() {
-        return crate::handlers_util::reject_untrusted_env(
-            rt,
-            catalog,
-            locale_pref,
-            &actor,
-            ("liquid.policy", reason),
-            "untrusted_external cannot mutate liquid mesh policy",
-            &ctx,
-        )
-        .await;
-    }
+    let (actor, ctx) = match crate::handlers_util::parse_trusted_ctx(
+        rt,
+        catalog,
+        locale_pref,
+        p,
+        ("liquid.policy", reason),
+        "untrusted_external cannot mutate liquid mesh policy",
+    )
+    .await
+    {
+        Ok(v) => v,
+        Err(env) => return env,
+    };
 
     let share_egress = match parse_share_egress(p) {
         Ok(v) => v,

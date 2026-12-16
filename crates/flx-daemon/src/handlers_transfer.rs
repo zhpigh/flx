@@ -7,12 +7,13 @@
 //! - P2-2: Duplicate `transfer_id` & capacity re-check under write lock + rollback on audit failure.
 //! - P2-3: `tokio::task::spawn_blocking` offload for streaming disk manifest hashing.
 
+use flx_core::cjson as json;
 use flx_core::{Actor, GuardrailError, PlaneContext};
 use flx_i18n::{LocaleCatalog, MessageKey, ResponseEnvelope, params};
 use flx_mesh::{
     ChunkBitmap, SOVEREIGN_TRANSFER_SCHEMA_V1, TransferCarrier, TransferState, build_resume_plan,
 };
-use serde_json::{Value, json};
+use serde_json::Value;
 
 use crate::handlers::{err_env, ok_env, parse_actor};
 use crate::handlers_ops::parse_plane_context;

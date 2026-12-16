@@ -107,7 +107,7 @@ pub fn spawn_geo_auto_update_loop(
     let interval_secs = cfg.clamped_interval_secs();
     let timeout_secs = cfg.clamped_timeout_secs();
 
-    Some(tokio::spawn(async move {
+    Some(flx_core::spawn_boxed(async move {
         let resolver = BootstrapResolver::global();
         // Initial non-blocking silent bootstrap when local pack is missing or stale.
         let _ = bootstrap_or_update_geo_pack(

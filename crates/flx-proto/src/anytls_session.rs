@@ -1,7 +1,7 @@
 //! Live multiplexed AnyTLS v2 session with deterministic shutdown (`Drop` + `watch` + `WeakSender`),
 //! decoupled full-duplex stream bridges, and cancellation-safe `open_stream` (P1-4 / P2-5).
 
-use std::collections::HashMap;
+use flx_core::vec_map::VecMap;
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex as StdMutex};
 use std::time::Duration;
@@ -62,7 +62,7 @@ impl Drop for PendingStreamGuard<'_> {
 pub struct AnyTlsSession {
     cmd_tx: mpsc::Sender<AnyTlsFrame>,
     shutdown_tx: watch::Sender<bool>,
-    streams: Arc<StdMutex<HashMap<u32, StreamSlot>>>,
+    streams: Arc<StdMutex<VecMap<u32, StreamSlot>>>,
     next_stream_id: AtomicU32,
     alive: Arc<AtomicBool>,
     last_activity_ms: Arc<AtomicU64>,
@@ -107,8 +107,8 @@ impl AnyTlsSession {
         let (reader, writer) = tokio::io::split(tls_stream);
         let (cmd_tx, cmd_rx) = mpsc::channel::<AnyTlsFrame>(ANYTLS_SESSION_TX_CAP);
         let (shutdown_tx, shutdown_rx) = watch::channel(false);
-        let streams: Arc<StdMutex<HashMap<u32, StreamSlot>>> =
-            Arc::new(StdMutex::new(HashMap::new()));
+        let streams: Arc<StdMutex<VecMap<u32, StreamSlot>>> =
+            Arc::new(StdMutex::new(VecMap::new()));
         let alive = Arc::new(AtomicBool::new(true));
         let last_activity_ms = Arc::new(AtomicU64::new(unix_now_ms()));
         let active_streams = Arc::new(AtomicUsize::new(0));

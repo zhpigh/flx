@@ -121,7 +121,7 @@ impl MixedInboundHandle {
         let tracker_loop = tracker.clone();
         let traffic_loop = traffic.clone();
         let ks_loop = kill_switch.clone();
-        let join = tokio::spawn(async move {
+        let join = flx_core::spawn_boxed(async move {
             loop {
                 tokio::select! {
                     _ = &mut shutdown_rx => break,
@@ -132,7 +132,7 @@ impl MixedInboundHandle {
                                 let tr = tracker_loop.clone();
                                 let tf = traffic_loop.clone();
                                 let ks = ks_loop.clone();
-                                tokio::spawn(async move {
+                                flx_core::spawn_boxed(async move {
                                     let _ = handle_mixed_client(stream, peer, st, tr, tf, ks).await;
                                 });
                             }

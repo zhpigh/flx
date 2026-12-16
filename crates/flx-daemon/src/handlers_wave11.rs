@@ -5,56 +5,103 @@
 //! fail-closed `UntrustedExternal` taint guards, strict Human-only mutation guards,
 //! Anti-Self-Lockout protection, endpoint/path canonicalization, and 4-layer attribution.
 
-use std::collections::BTreeMap;
-
+use flx_core::cjson as json;
 use flx_core::{
-    GuardrailError, UntrustedConditionDto, UntrustedNodePolicyDto, list_region_groups_adaptive,
-    list_service_pack_summaries,
+    GuardrailError, JsonObj, UntrustedConditionDto, UntrustedNodePolicyDto,
+    list_region_groups_adaptive, list_service_pack_summaries,
 };
 use flx_i18n::{LocaleCatalog, ResponseEnvelope};
-use serde::Deserialize;
-use serde_json::{Value, json};
+use serde_json::Value;
 
-use crate::handlers::{err_env, parse_actor};
-use crate::handlers_ops::parse_plane_context;
+use crate::handlers::err_env;
 pub(crate) use crate::handlers_rules_test::handle_rules_test;
-use crate::handlers_util::ok_connected;
+use crate::handlers_util::{ok_connected, parse_strict_human_ctx};
 use crate::handlers_wave16::{
     handle_node_policies_replace, handle_node_policy_delete, handle_node_policy_set,
     handle_rules_reorder, handle_rules_toggle, node_policy_views, rules_set_ok,
 };
 use crate::runtime::DaemonRuntime;
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug)]
 struct UntrustedRuleSetDto {
-    #[serde(default)]
     action: Option<String>,
-    #[serde(default)]
     id: Option<String>,
-    #[serde(default)]
     condition: Option<UntrustedConditionDto>,
-    #[serde(default)]
     outbound: Option<String>,
-    #[serde(default)]
     enabled: Option<bool>,
-    #[serde(default)]
     note: Option<String>,
-    #[serde(default)]
     reason: Option<String>,
-    #[serde(default)]
     order: Option<Vec<String>>,
-    #[serde(default)]
     node_name: Option<String>,
-    #[serde(default)]
     node_policy: Option<UntrustedNodePolicyDto>,
-    #[serde(default)]
     mode_override: Option<String>,
-    #[serde(default)]
     allow_only: Option<Vec<UntrustedConditionDto>>,
-    #[serde(default)]
     direct_bypass: Option<Vec<UntrustedConditionDto>>,
-    #[serde(default)]
-    node_policies: Option<BTreeMap<String, UntrustedNodePolicyDto>>,
+    node_policies: Option<Vec<(String, UntrustedNodePolicyDto)>>,
+}
+
+#[inline(never)]
+fn parse_opt_cond_vec(
+    obj: &JsonObj<'_>,
+    key: &str,
+) -> Result<Option<Vec<UntrustedConditionDto>>, GuardrailError> {
+    match obj.get(key) {
+        None | Some(Value::Null) => Ok(None),
+        Some(Value::Array(arr)) => arr
+            .iter()
+            .map(UntrustedConditionDto::from_json_value)
+            .collect::<Result<Vec<_>, _>>()
+            .map(Some),
+        Some(_) => Err(GuardrailError::invalid_argument(
+            key,
+            "expected condition array",
+        )),
+    }
+}
+
+#[inline(never)]
+fn parse_rule_set_dto(p: &Value) -> Result<UntrustedRuleSetDto, GuardrailError> {
+    let obj = JsonObj::from_value(p, false)?;
+    let condition = match obj.get("condition") {
+        None | Some(Value::Null) => None,
+        Some(v) => Some(UntrustedConditionDto::from_json_value(v)?),
+    };
+    let node_policy = match obj.get("node_policy") {
+        None | Some(Value::Null) => None,
+        Some(v) => Some(UntrustedNodePolicyDto::from_json_value(v)?),
+    };
+    let node_policies = match obj.get("node_policies") {
+        None | Some(Value::Null) => None,
+        Some(Value::Object(m)) => {
+            let mut out = Vec::with_capacity(m.len());
+            for (k, v) in m {
+                out.push((k.clone(), UntrustedNodePolicyDto::from_json_value(v)?));
+            }
+            Some(out)
+        }
+        Some(_) => {
+            return Err(GuardrailError::invalid_argument(
+                "node_policies",
+                "expected object map",
+            ));
+        }
+    };
+    Ok(UntrustedRuleSetDto {
+        action: obj.opt_str("action")?,
+        id: obj.opt_str("id")?,
+        condition,
+        outbound: obj.opt_str("outbound")?,
+        enabled: obj.opt_bool("enabled")?,
+        note: obj.opt_str("note")?,
+        reason: obj.opt_str("reason")?,
+        order: obj.opt_str_vec("order")?,
+        node_name: obj.opt_str("node_name")?,
+        node_policy,
+        mode_override: obj.opt_str("mode_override")?,
+        allow_only: parse_opt_cond_vec(&obj, "allow_only")?,
+        direct_bypass: parse_opt_cond_vec(&obj, "direct_bypass")?,
+        node_policies,
+    })
 }
 
 pub(crate) async fn handle_rules_list(
@@ -99,49 +146,23 @@ pub(crate) async fn handle_rules_set(
     locale_pref: &str,
     p: &Value,
 ) -> ResponseEnvelope {
-    let actor = parse_actor(p);
-    let ctx = match parse_plane_context(p) {
-        Ok(c) => c,
-        Err(err) => return err_env(catalog, locale_pref, "rules.set", err),
+    let (actor, ctx) = match parse_strict_human_ctx(
+        rt,
+        catalog,
+        locale_pref,
+        p,
+        ("rules.set", "rules.set"),
+        "untrusted_external cannot mutate persistent routing rules",
+        "persistent routing rules are strictly human-only; AI actors must use ephemeral lease.add",
+    )
+    .await
+    {
+        Ok(v) => v,
+        Err(env) => return env,
     };
-    if ctx.trust.is_untrusted() {
-        return crate::handlers_util::reject_untrusted_env(
-            rt,
-            catalog,
-            locale_pref,
-            &actor,
-            ("rules.set", "rules.set"),
-            "untrusted_external cannot mutate persistent routing rules",
-            &ctx,
-        )
-        .await;
-    }
-    // P1-2: Strict Human-only guard matching sysproxy.apply (reject AI and non-string actor_kind).
-    let explicit_non_human = p
-        .get("actor_kind")
-        .is_some_and(|v| v.as_str().is_none_or(|s| !s.eq_ignore_ascii_case("human")));
-    if !actor.is_human() || explicit_non_human {
-        return err_env(
-            catalog,
-            locale_pref,
-            "rules.set",
-            GuardrailError::unauthorized(
-                "rules.set",
-                "persistent routing rules are strictly human-only; AI actors must use ephemeral lease.add",
-            ),
-        );
-    }
-    let dto: UntrustedRuleSetDto = match serde_json::from_value(p.clone()) {
+    let dto = match parse_rule_set_dto(p) {
         Ok(d) => d,
-        Err(err) => {
-            return crate::handlers_util::invalid_arg_env(
-                catalog,
-                locale_pref,
-                "rules.set",
-                "params",
-                &err.to_string(),
-            );
-        }
+        Err(err) => return err_env(catalog, locale_pref, "rules.set", err),
     };
 
     let inferred_action = if let Some(ref a) = dto.action {

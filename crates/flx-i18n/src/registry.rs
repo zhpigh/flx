@@ -152,9 +152,6 @@ pub fn direction_for(tag: &str) -> TextDirection {
     let Some(canon) = canonicalize_bcp47(tag) else {
         return TextDirection::Ltr;
     };
-    if let Some(meta) = lookup_locale(&canon) {
-        return meta.dir;
-    }
     let primary = canon.split('-').next().unwrap_or("");
     if canon.contains("-Arab") || canon.contains("-Hebr") || RTL_PRIMARY_LANGS.contains(&primary) {
         TextDirection::Rtl
@@ -189,4 +186,21 @@ pub fn detect_system_locale() -> String {
     }
 
     "en".to_string()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn direction_for_matches_all_global_registry_entries() {
+        for meta in GLOBAL_LOCALE_REGISTRY {
+            assert_eq!(
+                direction_for(meta.bcp47_code),
+                meta.dir,
+                "{}",
+                meta.bcp47_code
+            );
+        }
+    }
 }

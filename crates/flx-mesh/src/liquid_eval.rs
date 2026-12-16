@@ -1,7 +1,7 @@
 //! Candidate evaluation helpers for `LiquidMeshEngine` (local direct, trust-circle peer
 //! single/multi-hop cascades, and imported legacy VPN/proxy upstream nodes).
 
-use std::collections::BTreeMap;
+use flx_core::VecMap;
 
 use flx_core::QosClass;
 
@@ -29,9 +29,9 @@ pub(crate) struct Candidate {
 
 pub(crate) fn collect_all_candidates(
     local_node_id: &str,
-    peers: &BTreeMap<String, LiquidPeerNode>,
+    peers: &VecMap<String, LiquidPeerNode>,
     edges: &[LiquidEdge],
-    upstreams: &BTreeMap<String, UpstreamProxyCandidate>,
+    upstreams: &VecMap<String, UpstreamProxyCandidate>,
     host: &str,
     qos: QosClass,
 ) -> (Vec<Candidate>, Vec<LiquidAlternative>) {
@@ -56,13 +56,15 @@ pub(crate) fn collect_all_candidates(
         &mut eligible,
         &mut alts,
     );
-    eligible.sort_by(|a, b| (a.score, a.rtt_ms, &a.hops).cmp(&(b.score, b.rtt_ms, &b.hops)));
+    flx_core::compact_sort_by(&mut eligible, |a, b| {
+        (a.score, a.rtt_ms, &a.hops).cmp(&(b.score, b.rtt_ms, &b.hops))
+    });
     (eligible, alts)
 }
 
 fn collect_local(
     local_node_id: &str,
-    peers: &BTreeMap<String, LiquidPeerNode>,
+    peers: &VecMap<String, LiquidPeerNode>,
     host: &str,
     qos: QosClass,
     eligible: &mut Vec<Candidate>,
@@ -114,7 +116,7 @@ fn collect_local(
 
 fn collect_peers(
     local_node_id: &str,
-    peers: &BTreeMap<String, LiquidPeerNode>,
+    peers: &VecMap<String, LiquidPeerNode>,
     edges: &[LiquidEdge],
     host: &str,
     qos: QosClass,
@@ -209,8 +211,8 @@ fn collect_peers(
 
 fn collect_upstreams(
     local_node_id: &str,
-    peers: &BTreeMap<String, LiquidPeerNode>,
-    upstreams: &BTreeMap<String, UpstreamProxyCandidate>,
+    peers: &VecMap<String, LiquidPeerNode>,
+    upstreams: &VecMap<String, UpstreamProxyCandidate>,
     host: &str,
     qos: QosClass,
     eligible: &mut Vec<Candidate>,

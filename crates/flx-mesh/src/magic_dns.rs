@@ -4,7 +4,7 @@
 //! (enabling `ssh <device>.flx` / `ping <device>.flx`) and invalidates disconnected or
 //! forgotten peers immediately. Rejects path/label/control injection strictly.
 
-use std::collections::BTreeMap;
+use flx_core::VecMap;
 use std::net::Ipv4Addr;
 
 use serde::{Deserialize, Serialize};
@@ -154,9 +154,9 @@ pub fn parse_ipv4_ptr(query: &str) -> Option<Ipv4Addr> {
 #[derive(Debug, Clone)]
 pub struct MagicDnsResolver {
     tld: String,
-    records_by_peer: BTreeMap<String, MagicDnsRecord>,
-    peer_by_slug: BTreeMap<String, String>,
-    peer_by_ip: BTreeMap<Ipv4Addr, String>,
+    records_by_peer: VecMap<String, MagicDnsRecord>,
+    peer_by_slug: VecMap<String, String>,
+    peer_by_ip: VecMap<Ipv4Addr, String>,
 }
 
 impl Default for MagicDnsResolver {
@@ -188,9 +188,9 @@ impl MagicDnsResolver {
         };
         Self {
             tld,
-            records_by_peer: BTreeMap::new(),
-            peer_by_slug: BTreeMap::new(),
-            peer_by_ip: BTreeMap::new(),
+            records_by_peer: VecMap::new(),
+            peer_by_slug: VecMap::new(),
+            peer_by_ip: VecMap::new(),
         }
     }
 

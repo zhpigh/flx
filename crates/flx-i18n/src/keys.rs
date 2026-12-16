@@ -19,132 +19,68 @@ impl Locale {
 }
 
 /// Exhaustive catalog of backend message keys shared across core, daemon, CLI, and MCP.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
 pub enum MessageKey {
-    #[serde(rename = "status.running")]
     StatusRunning,
-    #[serde(rename = "status.offline")]
     StatusOffline,
-    #[serde(rename = "status.mode.rule")]
     StatusModeRule,
-    #[serde(rename = "status.mode.global")]
     StatusModeGlobal,
-    #[serde(rename = "status.mode.direct")]
     StatusModeDirect,
-    #[serde(rename = "status.pending_confirm")]
     StatusPendingConfirm,
-    #[serde(rename = "status.connected")]
     StatusConnected,
 
-    #[serde(rename = "diag.dns_resolve")]
     DiagDnsResolve,
-    #[serde(rename = "diag.fake_ip_map")]
     DiagFakeIpMap,
-    #[serde(rename = "diag.rule_match")]
     DiagRuleMatch,
-    #[serde(rename = "diag.outbound_select")]
     DiagOutboundSelect,
-    #[serde(rename = "diag.tcp_probe_ok")]
     DiagTcpProbeOk,
-    #[serde(rename = "diag.tcp_probe_fail")]
     DiagTcpProbeFail,
-    #[serde(rename = "diag.advice.direct_ok")]
     DiagAdviceDirectOk,
-    #[serde(rename = "diag.advice.blocked_by_rule")]
     DiagAdviceBlockedByRule,
-    #[serde(rename = "diag.advice.probe_timeout")]
     DiagAdviceProbeTimeout,
-    #[serde(rename = "diag.advice.check_upstream")]
     DiagAdviceCheckUpstream,
-
-    #[serde(rename = "err.unauthorized")]
     ErrUnauthorized,
-    #[serde(rename = "err.pinned_by_anti_self_lockout")]
     ErrPinnedByAntiSelfLockout,
-    #[serde(rename = "err.approval_required")]
     ErrApprovalRequired,
-    #[serde(rename = "err.rollback_triggered")]
     ErrRollbackTriggered,
-    #[serde(rename = "err.invalid_argument")]
     ErrInvalidArgument,
-    #[serde(rename = "err.daemon_unreachable")]
     ErrDaemonUnreachable,
-    #[serde(rename = "err.not_found")]
     ErrNotFound,
-    #[serde(rename = "err.conflict")]
     ErrConflict,
-    #[serde(rename = "err.internal")]
     ErrInternal,
-    #[serde(rename = "err.invalid_theme")]
     ErrInvalidTheme,
-    #[serde(rename = "err.invalid_locale")]
     ErrInvalidLocale,
-    #[serde(rename = "err.sub_dns_failed")]
     ErrSubDnsFailed,
-    #[serde(rename = "err.sub_fetch_timeout")]
     ErrSubFetchTimeout,
-    #[serde(rename = "err.sub_http_error")]
     ErrSubHttpError,
-    #[serde(rename = "err.sub_ssrf_blocked")]
     ErrSubSsrfBlocked,
-    #[serde(rename = "err.sub_fetch_failed")]
     ErrSubFetchFailed,
-
-    #[serde(rename = "audit.mode_switch_proposed")]
     AuditModeSwitchProposed,
-    #[serde(rename = "audit.mode_switch_confirmed")]
     AuditModeSwitchConfirmed,
-    #[serde(rename = "audit.auto_rollback")]
     AuditAutoRollback,
-    #[serde(rename = "audit.manual_rollback")]
     AuditManualRollback,
-    #[serde(rename = "audit.node_imported")]
     AuditNodeImported,
-    #[serde(rename = "audit.sub_removed")]
     AuditSubRemoved,
-    #[serde(rename = "audit.node_selected")]
     AuditNodeSelected,
-    #[serde(rename = "audit.temp_rule_added")]
     AuditTempRuleAdded,
-    #[serde(rename = "audit.lease_revoked")]
     AuditLeaseRevoked,
-    #[serde(rename = "audit.human_preemption")]
     AuditHumanPreemption,
-    #[serde(rename = "audit.isolated_proxy_created")]
     AuditIsolatedProxyCreated,
-    #[serde(rename = "audit.isolated_proxy_revoked")]
     AuditIsolatedProxyRevoked,
-    #[serde(rename = "audit.preferences_updated")]
     AuditPreferencesUpdated,
-
-    #[serde(rename = "next.confirm_or_wait_rollback")]
     NextConfirmOrWaitRollback,
-    #[serde(rename = "next.use_isolated_proxy")]
     NextUseIsolatedProxy,
-    #[serde(rename = "next.start_daemon")]
     NextStartDaemon,
-    #[serde(rename = "next.check_token")]
     NextCheckToken,
-    #[serde(rename = "next.verify_inputs")]
     NextVerifyInputs,
-    #[serde(rename = "next.inspect_audit")]
     NextInspectAudit,
-
-    #[serde(rename = "fw.status.open")]
     FwStatusOpen,
-    #[serde(rename = "fw.status.blocked")]
     FwStatusBlocked,
-    #[serde(rename = "fw.status.unknown")]
     FwStatusUnknown,
-    #[serde(rename = "fw.step.open_settings")]
     FwStepOpenSettings,
-    #[serde(rename = "fw.step.allow_app")]
     FwStepAllowApp,
-    #[serde(rename = "fw.step.recheck")]
     FwStepRecheck,
-    #[serde(rename = "fw.step.one_click_confirm")]
     FwStepOneClickConfirm,
-    #[serde(rename = "fw.step.mobile_vpn_profile")]
     FwStepMobileVpnProfile,
 }
 
@@ -276,5 +212,28 @@ impl MessageKey {
             Self::FwStepOneClickConfirm => "fw.step.one_click_confirm",
             Self::FwStepMobileVpnProfile => "fw.step.mobile_vpn_profile",
         }
+    }
+
+    pub fn from_key_str(s: &str) -> Option<Self> {
+        Self::ALL.iter().copied().find(|k| k.as_str() == s)
+    }
+}
+
+impl std::fmt::Debug for MessageKey {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(self.as_str())
+    }
+}
+
+impl Serialize for MessageKey {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_str(self.as_str())
+    }
+}
+
+impl<'de> Deserialize<'de> for MessageKey {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let s = String::deserialize(deserializer)?;
+        Self::from_key_str(&s).ok_or_else(|| serde::de::Error::custom("unknown MessageKey"))
     }
 }

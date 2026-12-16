@@ -1,22 +1,14 @@
 //! Shared strict DTOs, query validators, trust guards, and error mappers for Wave 31A-Core RPCs.
 
-use flx_core::{
-    Actor, ClientPlane, GuardrailError, OutagePolicy, OutboundGroupError, OutboundGroupStrategy,
-    PlaneContext, is_valid_peer_id,
+#[path = "handlers_wave31_util.rs"]
+mod util;
+
+use flx_core::{ClientPlane, GuardrailError, JsonObj, OutagePolicy, OutboundGroupStrategy};
+use serde_json::Value;
+
+pub(crate) use self::util::{
+    audit_and_ok, check_trusted_read, map_circle_err, map_group_err, validate_active_exits_query,
 };
-use flx_i18n::{LocaleCatalog, ResponseEnvelope};
-use flx_mesh::{CircleError, MAX_FQDN_LEN, validate_circle_slug};
-use serde::Deserialize;
-use serde::de::DeserializeOwned;
-use serde_json::{Map, Value, json};
-
-use crate::handlers::err_env;
-use crate::handlers_ops::parse_plane_context;
-use crate::handlers_util::{ok_connected, parse_actor, reject_untrusted_env};
-use crate::runtime::DaemonRuntime;
-
-const MAX_QUERY_STR_LEN: usize = 128;
-const MAX_QUERY_PATH_LEN: usize = 512;
 
 const RPC_META_KEYS: &[&str] = &[
     "actor_kind",
@@ -27,39 +19,107 @@ const RPC_META_KEYS: &[&str] = &[
     "locale",
 ];
 
-const fn default_true() -> bool {
-    true
+fn parse_enum<T: Default>(
+    obj: &JsonObj<'_>,
+    key: &str,
+    parse: fn(&str) -> Option<T>,
+) -> Result<T, GuardrailError> {
+    match obj.opt_str(key)? {
+        None => Ok(T::default()),
+        Some(s) => parse(&s).ok_or_else(|| GuardrailError::invalid_argument(key, "invalid enum")),
+    }
 }
 
-#[derive(Debug, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub(crate) struct EmptyDto {}
+fn exact_strategy(s: &str) -> Option<OutboundGroupStrategy> {
+    match s {
+        "fastest" => Some(OutboundGroupStrategy::Fastest),
+        "failover" => Some(OutboundGroupStrategy::Failover),
+        "load_balance" => Some(OutboundGroupStrategy::LoadBalance),
+        _ => None,
+    }
+}
 
-#[derive(Debug, Deserialize)]
-#[serde(deny_unknown_fields)]
+fn exact_outage(s: &str) -> Option<OutagePolicy> {
+    match s {
+        "strict_hold" => Some(OutagePolicy::StrictHold),
+        "fallback_default" => Some(OutagePolicy::FallbackDefault),
+        _ => None,
+    }
+}
+
+fn exact_plane(s: &str) -> Option<ClientPlane> {
+    match s {
+        "ori" => Some(ClientPlane::Ori),
+        "emo" => Some(ClientPlane::Emo),
+        "flx" => Some(ClientPlane::Flx),
+        "mgo" => Some(ClientPlane::Mgo),
+        "sen" => Some(ClientPlane::Sen),
+        "user" => Some(ClientPlane::User),
+        _ => None,
+    }
+}
+
+pub(crate) trait StrictJsonDto: Sized {
+    fn from_json_obj(obj: &JsonObj<'_>) -> Result<Self, GuardrailError>;
+}
+
+#[derive(Debug)]
+pub(crate) struct EmptyDto {}
+impl StrictJsonDto for EmptyDto {
+    fn from_json_obj(obj: &JsonObj<'_>) -> Result<Self, GuardrailError> {
+        obj.deny_unknown(&[], RPC_META_KEYS)?;
+        Ok(Self {})
+    }
+}
+
+#[derive(Debug)]
 pub(crate) struct CreateCircleDto {
     pub(crate) circle_id: String,
     pub(crate) display_name: String,
 }
+impl StrictJsonDto for CreateCircleDto {
+    fn from_json_obj(obj: &JsonObj<'_>) -> Result<Self, GuardrailError> {
+        obj.deny_unknown(&["circle_id", "display_name"], RPC_META_KEYS)?;
+        Ok(Self {
+            circle_id: obj.req_str("circle_id")?,
+            display_name: obj.req_str("display_name")?,
+        })
+    }
+}
 
-#[derive(Debug, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[derive(Debug)]
 pub(crate) struct ToggleCircleDto {
     pub(crate) circle_id: String,
     pub(crate) enabled: bool,
 }
+impl StrictJsonDto for ToggleCircleDto {
+    fn from_json_obj(obj: &JsonObj<'_>) -> Result<Self, GuardrailError> {
+        obj.deny_unknown(&["circle_id", "enabled"], RPC_META_KEYS)?;
+        Ok(Self {
+            circle_id: obj.req_str("circle_id")?,
+            enabled: obj.req_bool("enabled")?,
+        })
+    }
+}
 
-#[derive(Debug, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[derive(Debug)]
 pub(crate) struct SetVpnShareDto {
     pub(crate) circle_id: String,
     pub(crate) mode: String,
-    #[serde(default)]
     pub(crate) target_group_id: Option<String>,
 }
+impl StrictJsonDto for SetVpnShareDto {
+    fn from_json_obj(obj: &JsonObj<'_>) -> Result<Self, GuardrailError> {
+        obj.deny_unknown(&["circle_id", "mode", "target_group_id"], RPC_META_KEYS)?;
+        Ok(Self {
+            circle_id: obj.req_str("circle_id")?,
+            mode: obj.req_str("mode")?,
+            target_group_id: obj.opt_str("target_group_id")?,
+        })
+    }
+}
 
-#[derive(Debug, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[derive(Debug)]
 pub(crate) struct AddBridgeDto {
     pub(crate) src_circle: String,
     pub(crate) src_peer: String,
@@ -67,262 +127,176 @@ pub(crate) struct AddBridgeDto {
     pub(crate) dst_peer: String,
     pub(crate) dst_port: u16,
 }
+impl StrictJsonDto for AddBridgeDto {
+    fn from_json_obj(obj: &JsonObj<'_>) -> Result<Self, GuardrailError> {
+        obj.deny_unknown(
+            &[
+                "src_circle",
+                "src_peer",
+                "dst_circle",
+                "dst_peer",
+                "dst_port",
+            ],
+            RPC_META_KEYS,
+        )?;
+        Ok(Self {
+            src_circle: obj.req_str("src_circle")?,
+            src_peer: obj.req_str("src_peer")?,
+            dst_circle: obj.req_str("dst_circle")?,
+            dst_peer: obj.req_str("dst_peer")?,
+            dst_port: obj.req_u16("dst_port")?,
+        })
+    }
+}
 
-#[derive(Debug, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[derive(Debug)]
 pub(crate) struct UpsertGroupDto {
     pub(crate) group_id: String,
     pub(crate) name: String,
-    #[serde(default = "default_true")]
     pub(crate) enabled: bool,
     pub(crate) node_ids: Vec<String>,
-    #[serde(default)]
     pub(crate) strategy: OutboundGroupStrategy,
-    #[serde(default)]
     pub(crate) outage_policy: OutagePolicy,
-    #[serde(default)]
     pub(crate) bindings: Vec<String>,
 }
+impl StrictJsonDto for UpsertGroupDto {
+    fn from_json_obj(obj: &JsonObj<'_>) -> Result<Self, GuardrailError> {
+        const KEYS: &[&str] = &[
+            "group_id",
+            "name",
+            "enabled",
+            "node_ids",
+            "strategy",
+            "outage_policy",
+            "bindings",
+        ];
+        obj.deny_unknown(KEYS, RPC_META_KEYS)?;
+        Ok(Self {
+            group_id: obj.req_str("group_id")?,
+            name: obj.req_str("name")?,
+            enabled: obj.opt_bool("enabled")?.unwrap_or(true),
+            node_ids: obj.req_str_vec("node_ids")?,
+            strategy: parse_enum(obj, "strategy", exact_strategy)?,
+            outage_policy: parse_enum(obj, "outage_policy", exact_outage)?,
+            bindings: obj.opt_str_vec("bindings")?.unwrap_or_default(),
+        })
+    }
+}
 
-#[derive(Debug, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[derive(Debug)]
 pub(crate) struct ToggleGroupDto {
     pub(crate) group_id: String,
     pub(crate) enabled: bool,
 }
+impl StrictJsonDto for ToggleGroupDto {
+    fn from_json_obj(obj: &JsonObj<'_>) -> Result<Self, GuardrailError> {
+        obj.deny_unknown(&["group_id", "enabled"], RPC_META_KEYS)?;
+        Ok(Self {
+            group_id: obj.req_str("group_id")?,
+            enabled: obj.req_bool("enabled")?,
+        })
+    }
+}
 
-#[derive(Debug, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[derive(Debug)]
 pub(crate) struct DeleteGroupDto {
     pub(crate) group_id: String,
 }
-
-#[derive(Debug, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub(crate) struct SelectPoolDto {
-    pub(crate) node_ids: Vec<String>,
-    #[serde(default)]
-    pub(crate) strategy: OutboundGroupStrategy,
-    #[serde(default)]
-    pub(crate) outage_policy: OutagePolicy,
-    #[serde(default = "default_true")]
-    pub(crate) enabled: bool,
+impl StrictJsonDto for DeleteGroupDto {
+    fn from_json_obj(obj: &JsonObj<'_>) -> Result<Self, GuardrailError> {
+        obj.deny_unknown(&["group_id"], RPC_META_KEYS)?;
+        Ok(Self {
+            group_id: obj.req_str("group_id")?,
+        })
+    }
 }
 
-/// Strict RPC query DTO for `route.active_exits` — intentionally omits `isolation`
-/// so callers can NEVER forge cross-circle or VPN-share authorization.
-#[derive(Debug, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[derive(Debug)]
+pub(crate) struct SelectPoolDto {
+    pub(crate) node_ids: Vec<String>,
+    pub(crate) strategy: OutboundGroupStrategy,
+    pub(crate) outage_policy: OutagePolicy,
+    pub(crate) enabled: bool,
+}
+impl StrictJsonDto for SelectPoolDto {
+    fn from_json_obj(obj: &JsonObj<'_>) -> Result<Self, GuardrailError> {
+        obj.deny_unknown(
+            &["node_ids", "strategy", "outage_policy", "enabled"],
+            RPC_META_KEYS,
+        )?;
+        Ok(Self {
+            node_ids: obj.req_str_vec("node_ids")?,
+            strategy: parse_enum(obj, "strategy", exact_strategy)?,
+            outage_policy: parse_enum(obj, "outage_policy", exact_outage)?,
+            enabled: obj.opt_bool("enabled")?.unwrap_or(true),
+        })
+    }
+}
+
+/// Strict RPC query DTO for `route.active_exits` — omits `isolation` to prevent forgery.
+#[derive(Debug)]
 pub(crate) struct ActiveExitsQueryDto {
-    #[serde(default)]
     pub(crate) app_process: Option<String>,
-    #[serde(default)]
     pub(crate) domain: Option<String>,
-    #[serde(default)]
     pub(crate) api_path: Option<String>,
-    #[serde(default)]
     pub(crate) dst_port: Option<u16>,
-    #[serde(default)]
     pub(crate) client_plane: ClientPlane,
-    #[serde(default)]
     pub(crate) ai_actor: bool,
-    #[serde(default)]
     pub(crate) src_circle: Option<String>,
-    #[serde(default)]
     pub(crate) dst_circle: Option<String>,
-    #[serde(default)]
     pub(crate) src_peer: Option<String>,
-    #[serde(default)]
     pub(crate) dst_peer: Option<String>,
-    #[serde(default)]
     pub(crate) flow_key: Option<String>,
 }
 
-#[derive(Debug, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[derive(Debug)]
 pub(crate) struct ActiveExitsDto {
-    #[serde(default)]
     pub(crate) query: Option<ActiveExitsQueryDto>,
 }
+impl StrictJsonDto for ActiveExitsDto {
+    fn from_json_obj(obj: &JsonObj<'_>) -> Result<Self, GuardrailError> {
+        const QKEYS: &[&str] = &[
+            "app_process",
+            "domain",
+            "api_path",
+            "dst_port",
+            "client_plane",
+            "ai_actor",
+            "src_circle",
+            "dst_circle",
+            "src_peer",
+            "dst_peer",
+            "flow_key",
+        ];
+        obj.deny_unknown(&["query"], RPC_META_KEYS)?;
+        let query = match obj.get("query") {
+            None | Some(Value::Null) => None,
+            Some(v) => {
+                let q = JsonObj::from_value(v, false)?;
+                q.deny_unknown(QKEYS, &[])?;
+                Some(ActiveExitsQueryDto {
+                    app_process: q.opt_str("app_process")?,
+                    domain: q.opt_str("domain")?,
+                    api_path: q.opt_str("api_path")?,
+                    dst_port: q.opt_u16("dst_port")?,
+                    client_plane: parse_enum(&q, "client_plane", exact_plane)?,
+                    ai_actor: q.opt_bool("ai_actor")?.unwrap_or(false),
+                    src_circle: q.opt_str("src_circle")?,
+                    dst_circle: q.opt_str("dst_circle")?,
+                    src_peer: q.opt_str("src_peer")?,
+                    dst_peer: q.opt_str("dst_peer")?,
+                    flow_key: q.opt_str("flow_key")?,
+                })
+            }
+        };
+        Ok(Self { query })
+    }
+}
 
-/// Deserialize Wave 31 RPC params after stripping five-plane metadata keys.
-///
-/// Raw-byte duplicate-key validation runs upstream at transport/MCP/FFI entrypoints
-/// (`server.rs`, `mcp.rs`, `flx-ffi`), so we deserialize `Value::Object(cleaned)` directly
-/// without redundant `Value -> String -> Value` re-serialization.
-pub(crate) fn parse_strict_params<T: DeserializeOwned>(
+/// Parse Wave 31 RPC params strictly from `&Value` without serde `from_value` bloat.
+pub(crate) fn parse_strict_params<T: StrictJsonDto>(
     p: &Value,
     allow_null: bool,
 ) -> Result<T, GuardrailError> {
-    let mut cleaned = Map::new();
-    match p {
-        Value::Null if allow_null => {}
-        Value::Object(map) => {
-            for (k, v) in map {
-                if !RPC_META_KEYS.contains(&k.as_str()) {
-                    cleaned.insert(k.clone(), v.clone());
-                }
-            }
-        }
-        _ => {
-            return Err(GuardrailError::invalid_argument(
-                "params",
-                "params must be a JSON object",
-            ));
-        }
-    }
-    serde_json::from_value::<T>(Value::Object(cleaned))
-        .map_err(|e| GuardrailError::invalid_argument("params", &e.to_string()))
-}
-
-pub(crate) async fn check_trusted_read(
-    rt: &DaemonRuntime,
-    cat: &LocaleCatalog,
-    loc: &str,
-    step: &'static str,
-    p: &Value,
-) -> Option<ResponseEnvelope> {
-    let actor = parse_actor(p);
-    let ctx = match parse_plane_context(p) {
-        Ok(c) => c,
-        Err(err) => return Some(err_env(cat, loc, step, err)),
-    };
-    if ctx.trust.is_untrusted() {
-        return Some(
-            reject_untrusted_env(
-                rt,
-                cat,
-                loc,
-                &actor,
-                (step, step),
-                "untrusted_external cannot read circle, outbound group, or active exit state",
-                &ctx,
-            )
-            .await,
-        );
-    }
-    None
-}
-
-#[allow(clippy::too_many_arguments)]
-pub(crate) async fn audit_and_ok(
-    rt: &DaemonRuntime,
-    cat: &LocaleCatalog,
-    loc: &str,
-    actor: &Actor,
-    ctx: &PlaneContext,
-    action: &str,
-    step_id: &str,
-    detail: String,
-    mut facts: Value,
-) -> ResponseEnvelope {
-    match rt
-        .cp
-        .record_audited_mutation(actor, action, step_id, detail, ctx)
-        .await
-    {
-        Ok(sv) => {
-            if let Some(obj) = facts.as_object_mut() {
-                obj.insert("state_version".to_string(), json!(sv));
-            }
-            ok_connected(cat, loc, step_id, sv, facts)
-        }
-        Err(err) => err_env(cat, loc, step_id, err),
-    }
-}
-
-pub(crate) fn map_circle_err(err: CircleError) -> GuardrailError {
-    match err {
-        CircleError::CircleNotFound(id) => GuardrailError::not_found(&id),
-        CircleError::PeerNotFound { peer_id, .. } => GuardrailError::not_found(&peer_id),
-        CircleError::CircleAlreadyExists(id) => {
-            GuardrailError::conflict(&format!("circle '{id}' already exists"))
-        }
-        CircleError::HumanActorRequired(op) => {
-            GuardrailError::unauthorized(op, "human actor required")
-        }
-        other => GuardrailError::invalid_argument("circle", &other.to_string()),
-    }
-}
-
-pub(crate) fn map_group_err(err: OutboundGroupError) -> GuardrailError {
-    match err {
-        OutboundGroupError::GroupNotFound(id) => GuardrailError::not_found(&id),
-        other => GuardrailError::invalid_argument("group", &other.to_string()),
-    }
-}
-
-fn check_opt_text(
-    field: &str,
-    val: Option<&str>,
-    max_len: usize,
-    ascii_no_ws: bool,
-) -> Result<(), GuardrailError> {
-    let Some(s) = val else {
-        return Ok(());
-    };
-    if s.is_empty()
-        || s.len() > max_len
-        || s.chars().any(char::is_control)
-        || (ascii_no_ws && s.chars().any(|c| !c.is_ascii() || c.is_ascii_whitespace()))
-    {
-        return Err(GuardrailError::invalid_argument(
-            field,
-            &format!("{field} must be 1..={max_len} safe characters"),
-        ));
-    }
-    Ok(())
-}
-
-pub(crate) fn validate_active_exits_query(q: &ActiveExitsQueryDto) -> Result<(), GuardrailError> {
-    check_opt_text(
-        "query.app_process",
-        q.app_process.as_deref(),
-        MAX_QUERY_STR_LEN,
-        false,
-    )?;
-    check_opt_text("query.domain", q.domain.as_deref(), MAX_FQDN_LEN, true)?;
-    check_opt_text(
-        "query.api_path",
-        q.api_path.as_deref(),
-        MAX_QUERY_PATH_LEN,
-        false,
-    )?;
-    check_opt_text(
-        "query.flow_key",
-        q.flow_key.as_deref(),
-        MAX_QUERY_STR_LEN,
-        false,
-    )?;
-    if q.dst_port == Some(0) {
-        return Err(GuardrailError::invalid_argument(
-            "query.dst_port",
-            "dst_port must be 1..=65535",
-        ));
-    }
-    if let Some(ref c) = q.src_circle {
-        validate_circle_slug(c)
-            .map_err(|msg| GuardrailError::invalid_argument("query.src_circle", msg))?;
-    }
-    if let Some(ref c) = q.dst_circle {
-        validate_circle_slug(c)
-            .map_err(|msg| GuardrailError::invalid_argument("query.dst_circle", msg))?;
-    }
-    if let Some(ref p) = q.src_peer
-        && !is_valid_peer_id(p)
-    {
-        return Err(GuardrailError::invalid_argument(
-            "query.src_peer",
-            "invalid peer_id",
-        ));
-    }
-    if let Some(ref p) = q.dst_peer
-        && !is_valid_peer_id(p)
-    {
-        return Err(GuardrailError::invalid_argument(
-            "query.dst_peer",
-            "invalid peer_id",
-        ));
-    }
-    Ok(())
+    T::from_json_obj(&JsonObj::from_value(p, allow_null)?)
 }

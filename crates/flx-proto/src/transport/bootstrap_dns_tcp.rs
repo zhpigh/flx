@@ -13,7 +13,7 @@ use std::time::{Duration, Instant};
 use flx_core::outbound::BoxedStream;
 use flx_core::{OutboundError, TargetAddr, Transport};
 use tokio::net::{TcpStream, lookup_host};
-use tokio::task::JoinSet;
+use tokio::sync::mpsc;
 
 use super::bootstrap_dns::{BootstrapResolver, MAX_BOOTSTRAP_CANDIDATES};
 use super::bootstrap_dns_wire::{is_public_domain, is_safe_bootstrap_ip, push_unique_ip};
@@ -236,40 +236,43 @@ where
         };
     }
 
-    let mut set = JoinSet::new();
+    struct AbortOnDrop(Vec<tokio::task::JoinHandle<()>>);
+    impl Drop for AbortOnDrop {
+        fn drop(&mut self) {
+            for h in &self.0 {
+                h.abort();
+            }
+        }
+    }
+
+    let (tx, mut rx) = mpsc::unbounded_channel();
+    let mut guard = AbortOnDrop(Vec::with_capacity(candidates.len()));
     for sa in candidates {
         let dial = connect_fn.clone();
-        set.spawn(async move {
+        let tx = tx.clone();
+        guard.0.push(flx_core::spawn_boxed(async move {
             let started = Instant::now();
-            match dial(sa).await {
+            let res = match dial(sa).await {
                 Ok(stream) => Ok((stream, sa, started.elapsed())),
                 Err(err) => Err(err),
-            }
-        });
+            };
+            let _ = tx.send(res);
+        }));
     }
+    drop(tx);
 
     let deadline = tokio::time::Instant::now() + timeout;
     let mut last_err = None;
     loop {
         let remaining = deadline.saturating_duration_since(tokio::time::Instant::now());
         if remaining.is_zero() {
-            set.abort_all();
             return Err(None);
         }
-        match tokio::time::timeout(remaining, set.join_next()).await {
-            Ok(Some(Ok(Ok(win)))) => {
-                set.abort_all();
-                return Ok(win);
-            }
-            Ok(Some(Ok(Err(err)))) => {
-                last_err = Some(err);
-            }
-            Ok(Some(Err(_))) => {}
+        match tokio::time::timeout(remaining, rx.recv()).await {
+            Ok(Some(Ok(win))) => return Ok(win),
+            Ok(Some(Err(err))) => last_err = Some(err),
             Ok(None) => return Err(last_err),
-            Err(_) => {
-                set.abort_all();
-                return Err(None);
-            }
+            Err(_) => return Err(None),
         }
     }
 }

@@ -222,7 +222,7 @@ fn analyze_subscriptions_at(
             }
         }
         if groups.len() >= 2 {
-            groups.sort();
+            crate::compact_sort(&mut groups);
             push_sub_conflict(
                 &mut out,
                 SubscriptionConflictKind::DuplicateSubscriptionUrl,
@@ -242,7 +242,7 @@ fn analyze_subscriptions_at(
             groups.push(g.to_string());
         }
     }
-    groups.sort();
+    crate::compact_sort(&mut groups);
     groups.dedup();
 
     for group in groups {
@@ -310,7 +310,7 @@ fn analyze_subscriptions_at(
         }
         if dup_groups.len() >= 2 {
             checked_names.push(&node.name);
-            dup_groups.sort();
+            crate::compact_sort(&mut dup_groups);
             push_sub_conflict(
                 &mut out,
                 SubscriptionConflictKind::CrossSubscriptionDuplicateNodeName,

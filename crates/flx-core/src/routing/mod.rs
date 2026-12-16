@@ -222,3 +222,88 @@ pub struct ActiveConnection {
     pub query: RouteQuery,
     pub current_outbound: String,
 }
+
+impl RuleExpr {
+    /// Parse a `RuleExpr` directly from a parsed `serde_json::Value` without monomorphizing
+    /// `serde_json::Deserializer<StrRead>` for `RuleExpr` / `StrictVal`.
+    #[inline(never)]
+    pub fn from_json_value(v: &serde_json::Value) -> Option<Self> {
+        parse_rule_expr_val(v, 0)
+    }
+}
+
+fn parse_rule_expr_val(v: &serde_json::Value, depth: usize) -> Option<RuleExpr> {
+    if depth > 64 {
+        return None;
+    }
+    let obj = v.as_object()?;
+    let tag = obj.get("type")?.as_str()?;
+    if tag == "match_all" {
+        return Some(RuleExpr::MatchAll);
+    }
+    let val = obj.get("value")?;
+    let s = || val.as_str().map(str::to_owned);
+    match tag {
+        "domain_exact" => Some(RuleExpr::DomainExact(s()?)),
+        "domain_suffix" => Some(RuleExpr::DomainSuffix(s()?)),
+        "domain_keyword" => Some(RuleExpr::DomainKeyword(s()?)),
+        "ip_cidr" => Some(RuleExpr::IpCidr(s()?)),
+        "geo_ip" => Some(RuleExpr::GeoIp(s()?)),
+        "geo_site" => Some(RuleExpr::GeoSite(s()?)),
+        "service_pack" => Some(RuleExpr::ServicePack(s()?)),
+        "dst_port" => Some(RuleExpr::DstPort(u16::try_from(val.as_u64()?).ok()?)),
+        "app_process" => {
+            let m = val.as_object()?;
+            let name_or_bundle = m.get("name_or_bundle")?.as_str()?.to_owned();
+            let include_children = match m.get("include_children") {
+                None => true,
+                Some(b) => b.as_bool()?,
+            };
+            Some(RuleExpr::AppProcess {
+                name_or_bundle,
+                include_children,
+            })
+        }
+        "api_endpoint" => {
+            let m = val.as_object()?;
+            let host = m.get("host")?.as_str()?.to_owned();
+            let port = match m.get("port") {
+                None | Some(serde_json::Value::Null) => None,
+                Some(p) => Some(u16::try_from(p.as_u64()?).ok()?),
+            };
+            let path_prefix = match m.get("path_prefix") {
+                None | Some(serde_json::Value::Null) => None,
+                Some(p) => Some(p.as_str()?.to_owned()),
+            };
+            Some(RuleExpr::ApiEndpoint {
+                host,
+                port,
+                path_prefix,
+            })
+        }
+        "process_and_target" => {
+            let m = val.as_object()?;
+            Some(RuleExpr::ProcessAndTarget {
+                process: m.get("process")?.as_str()?.to_owned(),
+                target_host: m.get("target_host")?.as_str()?.to_owned(),
+            })
+        }
+        "and" | "or" => {
+            let arr = val.as_array()?;
+            let mut out = Vec::with_capacity(arr.len());
+            for item in arr {
+                out.push(parse_rule_expr_val(item, depth + 1)?);
+            }
+            if tag == "and" {
+                Some(RuleExpr::And(out))
+            } else {
+                Some(RuleExpr::Or(out))
+            }
+        }
+        "not" => Some(RuleExpr::Not(Box::new(parse_rule_expr_val(
+            val,
+            depth + 1,
+        )?))),
+        _ => None,
+    }
+}

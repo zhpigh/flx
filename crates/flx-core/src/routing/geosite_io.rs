@@ -3,7 +3,8 @@
 use std::net::IpAddr;
 use std::path::Path;
 
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
+use serde_json::Value;
 use sha2::{Digest, Sha256};
 
 use crate::config::{
@@ -50,40 +51,89 @@ struct GeoDomainDtoRef<'a> {
     tag: &'a str,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug)]
 pub(crate) struct UntrustedGeoPackDto {
+    #[allow(dead_code)]
     pub version: u32,
     pub pack_version: String,
-    #[serde(default)]
     pub updated_at_unix_secs: u64,
     pub payload_sha256: String,
-    #[serde(default)]
     pub geoip_cidrs: Vec<UntrustedGeoCidrDto>,
-    #[serde(default)]
     pub geosite_domains: Vec<UntrustedGeoDomainDto>,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug)]
 pub(crate) struct UntrustedGeoCidrDto {
     pub cidr: String,
     pub tag: String,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug)]
 pub(crate) struct UntrustedGeoDomainDto {
     pub suffix: String,
     pub tag: String,
 }
 
 pub(crate) fn parse_untrusted_geo_dto(raw: &[u8]) -> Result<UntrustedGeoPackDto, ConfigError> {
-    let dto: UntrustedGeoPackDto = crate::parse_json_utf8(raw)?;
-    if dto.version != 1 {
+    let val: Value = crate::parse_json_utf8(raw)?;
+    let obj = crate::JsonObj::from_value(&val, false)
+        .map_err(|e| ConfigError::ParseError(e.to_string()))?;
+    let version = obj
+        .req_u32("version")
+        .map_err(|e| ConfigError::ParseError(e.to_string()))?;
+    if version != 1 {
         return Err(ConfigError::ParseError(format!(
-            "unsupported geo pack schema version {}",
-            dto.version
+            "unsupported geo pack schema version {version}"
         )));
     }
-    Ok(dto)
+    let pack_version = obj
+        .req_str("pack_version")
+        .map_err(|e| ConfigError::ParseError(e.to_string()))?;
+    let updated_at_unix_secs = obj
+        .opt_u64("updated_at_unix_secs")
+        .map_err(|e| ConfigError::ParseError(e.to_string()))?
+        .unwrap_or(0);
+    let payload_sha256 = obj
+        .req_str("payload_sha256")
+        .map_err(|e| ConfigError::ParseError(e.to_string()))?;
+    let mut geoip_cidrs = Vec::new();
+    if let Some(arr) = obj.get("geoip_cidrs").and_then(Value::as_array) {
+        for item in arr {
+            let o = crate::JsonObj::from_value(item, false)
+                .map_err(|e| ConfigError::ParseError(e.to_string()))?;
+            geoip_cidrs.push(UntrustedGeoCidrDto {
+                cidr: o
+                    .req_str("cidr")
+                    .map_err(|e| ConfigError::ParseError(e.to_string()))?,
+                tag: o
+                    .req_str("tag")
+                    .map_err(|e| ConfigError::ParseError(e.to_string()))?,
+            });
+        }
+    }
+    let mut geosite_domains = Vec::new();
+    if let Some(arr) = obj.get("geosite_domains").and_then(Value::as_array) {
+        for item in arr {
+            let o = crate::JsonObj::from_value(item, false)
+                .map_err(|e| ConfigError::ParseError(e.to_string()))?;
+            geosite_domains.push(UntrustedGeoDomainDto {
+                suffix: o
+                    .req_str("suffix")
+                    .map_err(|e| ConfigError::ParseError(e.to_string()))?,
+                tag: o
+                    .req_str("tag")
+                    .map_err(|e| ConfigError::ParseError(e.to_string()))?,
+            });
+        }
+    }
+    Ok(UntrustedGeoPackDto {
+        version,
+        pack_version,
+        updated_at_unix_secs,
+        payload_sha256,
+        geoip_cidrs,
+        geosite_domains,
+    })
 }
 
 fn is_valid_geo_pack_bytes(raw: &[u8]) -> bool {
@@ -269,7 +319,7 @@ pub(crate) fn serialize_pack_json(
             .map(|(s, t)| GeoDomainDtoRef { suffix: s, tag: t })
             .collect(),
     };
-    Ok(serde_json::to_string_pretty(&out)?.into_bytes())
+    Ok(crate::to_pretty_json_vec(&out)?)
 }
 
 fn hex_lower(bytes: &[u8]) -> String {

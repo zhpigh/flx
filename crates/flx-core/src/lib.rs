@@ -1,5 +1,6 @@
 //! Pure, GUI-free single-core engine for `flx` (Apache-2.0).
 
+pub mod compact;
 pub mod config;
 pub mod diagnose;
 pub mod dns;
@@ -7,6 +8,7 @@ pub mod feedback;
 pub mod future;
 pub mod host;
 pub mod isolated_proxy;
+pub mod json_compact;
 pub mod outbound;
 pub mod plane;
 pub mod routing;
@@ -14,7 +16,9 @@ pub mod safety;
 pub mod script;
 pub mod strict_json;
 pub mod sub_share;
+pub mod vec_map;
 
+pub use compact::{compact_sort, compact_sort_by, compact_sort_by_key, spawn_boxed};
 pub use config::legacy::{
     ImportReport, LegacyWeakCryptoWarning, detect_legacy_warnings, format_legacy_warning_diagnostic,
 };
@@ -63,6 +67,10 @@ pub use future::{
     TransportMedium, contains_forbidden_host_char, extract_canonical_host, plan_intent_route,
 };
 pub use isolated_proxy::{IsolatedProxyInfo, IsolatedProxyManager};
+pub use json_compact::{
+    JsonObj, from_json_value, json_empty_obj, json_obj, jval, to_json_value, to_pretty_json_string,
+    to_pretty_json_vec,
+};
 pub use outbound::{
     CarrierKind, CryptoSuiteId, DialContext, DialerRegistry, Outbound, OutboundDialer,
     OutboundError, TargetAddr, Transport, TransportPolymorph, build_outbound,
@@ -126,6 +134,7 @@ pub use sub_share::{
     SubShareRevokeOutcome, SubShareStore, SubSummaryView, load_sub_share_store_with_recovery,
     save_sub_share_store_atomic, seal_full_sync_bundle, unseal_full_sync_bundle,
 };
+pub use vec_map::VecMap;
 
 /// Parse UTF-8 JSON bytes strictly (RSI #21: recursively rejects duplicate object keys
 /// directly on the raw byte stream before typed or dynamic deserialization).

@@ -1,11 +1,14 @@
 use std::collections::BTreeMap;
+use std::future::Future;
+use std::pin::Pin;
 
+use flx_core::cjson as json;
 use flx_core::{
     Actor, ChangeOutcome, ClientPlane, ControlPlane, GuardrailError, PlaneContext, QosClass,
     TrustLevel,
 };
 use flx_i18n::{EnvelopeInput, LocaleCatalog, MessageKey, ResponseCode, ResponseEnvelope, params};
-use serde_json::{Value, json};
+use serde_json::Value;
 
 use crate::runtime::DaemonRuntime;
 
@@ -218,23 +221,89 @@ pub(crate) fn invalid_arg_env(
     )
 }
 
+pub(crate) type BoxEnvFut<'a> = Pin<Box<dyn Future<Output = ResponseEnvelope> + Send + 'a>>;
+pub(crate) type BoxCtxFut<'a> =
+    Pin<Box<dyn Future<Output = Result<(Actor, PlaneContext), ResponseEnvelope>> + Send + 'a>>;
+
 #[cold]
 #[inline(never)]
-pub(crate) async fn reject_untrusted_env(
-    rt: &DaemonRuntime,
-    catalog: &LocaleCatalog,
-    locale_pref: &str,
-    actor: &Actor,
-    step_and_reason: (&str, &str),
-    detail: &str,
-    ctx: &PlaneContext,
-) -> ResponseEnvelope {
-    let (step_id, reason) = step_and_reason;
-    let err = rt
-        .cp
-        .reject_untrusted_action(actor, step_id, reason, detail, ctx)
-        .await;
-    err_env(catalog, locale_pref, step_id, err)
+pub(crate) fn reject_untrusted_env<'a>(
+    rt: &'a DaemonRuntime,
+    catalog: &'a LocaleCatalog,
+    locale_pref: &'a str,
+    actor: &'a Actor,
+    step_and_reason: (&'a str, &'a str),
+    detail: &'a str,
+    ctx: &'a PlaneContext,
+) -> BoxEnvFut<'a> {
+    Box::pin(async move {
+        let (step_id, reason) = step_and_reason;
+        let err = rt
+            .cp
+            .reject_untrusted_action(actor, step_id, reason, detail, ctx)
+            .await;
+        err_env(catalog, locale_pref, step_id, err)
+    })
+}
+
+#[inline(never)]
+pub(crate) fn parse_trusted_ctx<'a>(
+    rt: &'a DaemonRuntime,
+    catalog: &'a LocaleCatalog,
+    locale_pref: &'a str,
+    p: &'a Value,
+    step_and_reason: (&'a str, &'a str),
+    deny_detail: &'a str,
+) -> BoxCtxFut<'a> {
+    Box::pin(async move {
+        let actor = parse_actor(p);
+        let ctx = match parse_plane_context(p) {
+            Ok(c) => c,
+            Err(err) => return Err(err_env(catalog, locale_pref, step_and_reason.0, err)),
+        };
+        if ctx.trust.is_untrusted() {
+            return Err(reject_untrusted_env(
+                rt,
+                catalog,
+                locale_pref,
+                &actor,
+                step_and_reason,
+                deny_detail,
+                &ctx,
+            )
+            .await);
+        }
+        Ok((actor, ctx))
+    })
+}
+
+#[allow(clippy::too_many_arguments)]
+#[inline(never)]
+pub(crate) fn parse_strict_human_ctx<'a>(
+    rt: &'a DaemonRuntime,
+    catalog: &'a LocaleCatalog,
+    locale_pref: &'a str,
+    p: &'a Value,
+    step_and_reason: (&'a str, &'a str),
+    deny_untrusted: &'a str,
+    deny_non_human: &'a str,
+) -> BoxCtxFut<'a> {
+    Box::pin(async move {
+        let (actor, ctx) =
+            parse_trusted_ctx(rt, catalog, locale_pref, p, step_and_reason, deny_untrusted).await?;
+        let explicit_non_human = p
+            .get("actor_kind")
+            .is_some_and(|v| v.as_str().is_none_or(|s| !s.eq_ignore_ascii_case("human")));
+        if !actor.is_human() || explicit_non_human {
+            return Err(err_env(
+                catalog,
+                locale_pref,
+                step_and_reason.0,
+                GuardrailError::unauthorized(step_and_reason.0, deny_non_human),
+            ));
+        }
+        Ok((actor, ctx))
+    })
 }
 
 #[inline(never)]

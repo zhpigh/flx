@@ -2,10 +2,11 @@ use std::collections::BTreeMap;
 use std::path::Path;
 use std::time::{Duration, Instant};
 
+use flx_core::cjson as json;
 use flx_core::{ControlPlane, Profile, RuleExpr};
 use flx_daemon::{DaemonClient, DaemonRuntime, RpcRequest, dispatch_rpc_with_runtime};
 use flx_i18n::{EnvelopeInput, LocaleCatalog, MessageKey, ResponseCode, ResponseEnvelope, params};
-use serde_json::{Value, json};
+use serde_json::Value;
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::net::TcpStream;
 use tokio::time::timeout;
@@ -80,7 +81,7 @@ pub async fn run_mcp_stdio(
             let err = json!({
                 "jsonrpc": "2.0",
                 "id": Value::Null,
-                "error": { "code": -32700, "message": "Parse error" }
+                "error": json!({ "code": -32700i32, "message": "Parse error" })
             });
             write_line(&mut stdout, &err).await?;
             continue;
@@ -98,15 +99,17 @@ pub async fn run_mcp_stdio(
 
         let reply = match method {
             "initialize" => json!({
-                "jsonrpc": "2.0", "id": id,
-                "result": {
-                    "protocolVersion": "2024-11-05", "capabilities": { "tools": {} },
-                    "serverInfo": { "name": "flxctl-mcp", "version": env!("CARGO_PKG_VERSION") }
-                }
+                "jsonrpc": "2.0",
+                "id": id,
+                "result": json!({
+                    "protocolVersion": "2024-11-05",
+                    "capabilities": json!({ "tools": json!({}) }),
+                    "serverInfo": json!({ "name": "flxctl-mcp", "version": env!("CARGO_PKG_VERSION") })
+                })
             }),
-            "ping" => json!({ "jsonrpc": "2.0", "id": id, "result": {} }),
+            "ping" => json!({ "jsonrpc": "2.0", "id": id, "result": json!({}) }),
             "tools/list" => {
-                json!({ "jsonrpc": "2.0", "id": id, "result": { "tools": mcp_tool_definitions() } })
+                json!({ "jsonrpc": "2.0", "id": id, "result": json!({ "tools": mcp_tool_definitions() }) })
             }
             "tools/call" => {
                 let tool_name = params_val.get("name").and_then(Value::as_str).unwrap_or("");
@@ -114,16 +117,19 @@ pub async fn run_mcp_stdio(
                 let env = call_tool(&backend, tool_name, &args, locale_override.as_deref()).await;
                 let summary = format_tool_text(&env);
                 json!({
-                    "jsonrpc": "2.0", "id": id,
-                    "result": {
-                        "content": [{ "type": "text", "text": summary }],
-                        "structuredContent": env, "isError": !env.ok
-                    }
+                    "jsonrpc": "2.0",
+                    "id": id,
+                    "result": json!({
+                        "content": json!([json!({ "type": "text", "text": summary })]),
+                        "structuredContent": env,
+                        "isError": !env.ok
+                    })
                 })
             }
             _ => json!({
-                "jsonrpc": "2.0", "id": id,
-                "error": { "code": -32601, "message": format!("Method not found: {method}") }
+                "jsonrpc": "2.0",
+                "id": id,
+                "error": json!({ "code": -32601i32, "message": format!("Method not found: {method}") })
             }),
         };
 
@@ -150,21 +156,35 @@ async fn call_tool(
         .or(default_locale)
         .map(String::from);
 
-    match name {
-        "flx_status" => backend.rpc("status", json!({}), loc).await,
-        "flx_list_nodes" => backend.rpc("nodes.list", json!({}), loc).await,
-        "flx_probe_target" => probe_target(args, loc.as_deref().unwrap_or("system")).await,
-        "flx_diagnose" => backend.rpc("diagnose", args.clone(), loc).await,
+    if name == "flx_probe_target" {
+        return probe_target(args, loc.as_deref().unwrap_or("system")).await;
+    }
+    match resolve_mcp_tool_rpc(name, args, loc.as_deref().unwrap_or("system")) {
+        Ok((method, payload)) => backend.rpc(method, payload, loc).await,
+        Err(env) => *env,
+    }
+}
+
+#[inline(never)]
+fn resolve_mcp_tool_rpc(
+    name: &str,
+    args: &Value,
+    loc: &str,
+) -> Result<(&'static str, Value), Box<ResponseEnvelope>> {
+    let pair = match name {
+        "flx_status" => ("status", json!({})),
+        "flx_list_nodes" => ("nodes.list", json!({})),
+        "flx_diagnose" => ("diagnose", args.clone()),
         "flx_switch_mode" => {
             if let Some(tx_id) = args.get("confirm_tx_id").and_then(Value::as_str) {
                 let mut payload = json!({ "tx_id": tx_id, "actor_kind": "ai", "actor_id": "mcp" });
                 copy_plane_fields(args, &mut payload);
-                backend.rpc("tx.confirm", payload, loc).await
+                ("tx.confirm", payload)
             } else {
-                backend.rpc("mode.set", with_ai_actor(args), loc).await
+                ("mode.set", with_ai_actor(args))
             }
         }
-        "flx_select_node" => backend.rpc("node.select", with_ai_actor(args), loc).await,
+        "flx_select_node" => ("node.select", with_ai_actor(args)),
         "flx_add_temp_rule" => {
             let mt = args
                 .get("match_type")
@@ -180,7 +200,7 @@ async fn call_tool(
                 "domain_suffix" => RuleExpr::DomainSuffix(val),
                 "domain_keyword" => RuleExpr::DomainKeyword(val),
                 "ip_cidr" => RuleExpr::IpCidr(val),
-                _ => return invalid_tool_arg("match_type", mt, loc.as_deref().unwrap_or("system")),
+                _ => return Err(Box::new(invalid_tool_arg("match_type", mt, loc))),
             };
             let mut payload = json!({
                 "actor_kind": "ai",
@@ -191,24 +211,16 @@ async fn call_tool(
                 "reason": args.get("reason").and_then(Value::as_str).unwrap_or("mcp temp rule")
             });
             copy_plane_fields(args, &mut payload);
-            backend.rpc("lease.add", payload, loc).await
+            ("lease.add", payload)
         }
-        "flx_create_isolated_proxy" => {
-            backend
-                .rpc("isolated_proxy.create", with_ai_actor(args), loc)
-                .await
-        }
-        "flx_rollback" => backend.rpc("rollback", with_ai_actor(args), loc).await,
-        "flx_heal" => backend.rpc("heal.run", with_ai_actor(args), loc).await,
-        "flx_mesh_status" => backend.rpc("mesh.status", json!({}), loc).await,
-        "flx_mesh_peers" => backend.rpc("mesh.peers", json!({}), loc).await,
-        "flx_mesh_expose" => backend.rpc("mesh.expose", with_ai_actor(args), loc).await,
-        "flx_intent_connect" => {
-            backend
-                .rpc("intent.connect", with_ai_actor(args), loc)
-                .await
-        }
-        "flx_liquid_status" => backend.rpc("liquid.status", json!({}), loc).await,
+        "flx_create_isolated_proxy" => ("isolated_proxy.create", with_ai_actor(args)),
+        "flx_rollback" => ("rollback", with_ai_actor(args)),
+        "flx_heal" => ("heal.run", with_ai_actor(args)),
+        "flx_mesh_status" => ("mesh.status", json!({})),
+        "flx_mesh_peers" => ("mesh.peers", json!({})),
+        "flx_mesh_expose" => ("mesh.expose", with_ai_actor(args)),
+        "flx_intent_connect" => ("intent.connect", with_ai_actor(args)),
+        "flx_liquid_status" => ("liquid.status", json!({})),
         "flx_liquid_route" => {
             // P2-3: Strictly project only whitelisted fields (`target`, `qos_class`); never forward raw args.
             let mut payload = serde_json::Map::new();
@@ -217,43 +229,21 @@ async fn call_tool(
                     payload.insert(key.to_string(), v.clone());
                 }
             }
-            backend
-                .rpc("liquid.route", Value::Object(payload), loc)
-                .await
+            ("liquid.route", Value::Object(payload))
         }
-        "flx_feedback_preview" => {
-            backend
-                .rpc("feedback.preview", with_ai_actor(args), loc)
-                .await
-        }
+        "flx_feedback_preview" => ("feedback.preview", with_ai_actor(args)),
         "flx_feedback_submit" => {
-            if let Some(denied) = crate::cmd_feedback::guard_mcp_feedback_submit(
-                args,
-                loc.as_deref().unwrap_or("system"),
-            ) {
-                return denied;
+            if let Some(denied) = crate::cmd_feedback::guard_mcp_feedback_submit(args, loc) {
+                return Err(Box::new(denied));
             }
-            backend
-                .rpc("feedback.submit", with_ai_actor(args), loc)
-                .await
+            ("feedback.submit", with_ai_actor(args))
         }
-        "flx_feedback_crash_pending" => {
-            backend
-                .rpc("feedback.crash_pending", with_ai_actor(args), loc)
-                .await
-        }
-        "flx_feedback_crash_dismiss" => {
-            backend
-                .rpc("feedback.crash_dismiss", with_ai_actor(args), loc)
-                .await
-        }
-        "flx_feedback_report_friction" => {
-            backend
-                .rpc("feedback.report_friction", with_ai_actor(args), loc)
-                .await
-        }
-        other => invalid_tool_arg("tool", other, loc.as_deref().unwrap_or("system")),
-    }
+        "flx_feedback_crash_pending" => ("feedback.crash_pending", with_ai_actor(args)),
+        "flx_feedback_crash_dismiss" => ("feedback.crash_dismiss", with_ai_actor(args)),
+        "flx_feedback_report_friction" => ("feedback.report_friction", with_ai_actor(args)),
+        other => return Err(Box::new(invalid_tool_arg("tool", other, loc))),
+    };
+    Ok(pair)
 }
 
 fn copy_plane_fields(src: &Value, dst: &mut Value) {

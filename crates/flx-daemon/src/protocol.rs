@@ -36,6 +36,24 @@ impl RpcResponse {
     }
 }
 
+#[inline(never)]
+pub(crate) fn parse_rpc_request_bytes(raw: &[u8]) -> Result<RpcRequest, String> {
+    let val: Value = flx_core::parse_strict_json_bytes(raw).map_err(|e| e.to_string())?;
+    let o = flx_core::JsonObj::from_value(&val, false).map_err(|e| e.to_string())?;
+    let id = o
+        .get("id")
+        .cloned()
+        .ok_or_else(|| "missing field `id`".to_string())?;
+    Ok(RpcRequest {
+        jsonrpc: o.req_str("jsonrpc").map_err(|e| e.to_string())?,
+        id,
+        method: o.req_str("method").map_err(|e| e.to_string())?,
+        params: o.get("params").cloned().unwrap_or(Value::Null),
+        token: o.opt_str("token").map_err(|e| e.to_string())?,
+        locale: o.opt_str("locale").map_err(|e| e.to_string())?,
+    })
+}
+
 /// Short-lived capability token validator with constant-time comparison.
 #[derive(Clone)]
 pub struct CapabilityToken {

@@ -1,13 +1,14 @@
 //! Wave 30A JSON-RPC 2.0 handlers for `feedback.crash_pending`, `feedback.crash_dismiss`,
 //! and `feedback.report_friction` (strictly local bounded ring, zero network I/O).
 
+use flx_core::cjson as json;
 use flx_core::{
     Actor, CrashNoticeStore, FeedbackDiagnostics, FeedbackDraft, FeedbackEndpoints, FeedbackEnv,
     FeedbackError, FeedbackKind, FeedbackProduct, FeedbackSource, FrictionCategory,
     FrictionEventDraft, GuardrailError, build_feedback_preview,
 };
 use flx_i18n::{LocaleCatalog, ResponseEnvelope};
-use serde_json::{Value, json};
+use serde_json::Value;
 
 use crate::feedback_state::build_runtime_sanitizer;
 use crate::handlers::{err_env, parse_actor};

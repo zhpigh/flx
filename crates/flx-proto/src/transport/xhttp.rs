@@ -250,7 +250,7 @@ fn drain_xhttp_write<S: AsyncWrite + Unpin>(
 }
 
 /// XHTTP (SplitHTTP) bidirectional framed stream transport over TCP, TLS, or REALITY.
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub struct XhttpTransport {
     inner: Arc<dyn Transport>,
     host: String,

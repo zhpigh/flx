@@ -9,13 +9,12 @@ use std::fs;
 use std::path::Path;
 
 use flx_core::GuardrailError;
+use flx_core::cjson as json;
 use flx_i18n::{LocaleCatalog, MessageKey, ResponseEnvelope, params};
 use flx_mesh::{open_regular_file_nofollow, resolve_confined_path, validate_safe_rel_path};
-use serde_json::{Value, json};
+use serde_json::Value;
 
-use crate::handlers::{err_env, ok_env, parse_actor};
-use crate::handlers_ops::parse_plane_context;
-use crate::handlers_sub::is_strict_human;
+use crate::handlers::{err_env, ok_env};
 use crate::runtime::DaemonRuntime;
 use crate::transfer_runtime::reject_bare_host_path;
 use crate::web_share::{
@@ -29,31 +28,20 @@ pub(crate) async fn handle_transfer_web_share(
     locale_pref: &str,
     p: &Value,
 ) -> ResponseEnvelope {
-    let actor = parse_actor(p);
-    let ctx = match parse_plane_context(p) {
-        Ok(c) => c,
-        Err(err) => return err_env(catalog, locale_pref, "transfer.web_share", err),
+    let (actor, ctx) = match crate::handlers_util::parse_strict_human_ctx(
+        rt,
+        catalog,
+        locale_pref,
+        p,
+        ("transfer.web_share", "transfer.web_share"),
+        "untrusted_external cannot control Web Share",
+        "Web Share is strictly human-only",
+    )
+    .await
+    {
+        Ok(v) => v,
+        Err(env) => return env,
     };
-    if ctx.trust.is_untrusted() {
-        return crate::handlers_util::reject_untrusted_env(
-            rt,
-            catalog,
-            locale_pref,
-            &actor,
-            ("transfer.web_share", "transfer.web_share"),
-            "untrusted_external cannot control Web Share",
-            &ctx,
-        )
-        .await;
-    }
-    if !is_strict_human(&actor, p) {
-        return err_env(
-            catalog,
-            locale_pref,
-            "transfer.web_share",
-            GuardrailError::unauthorized("transfer.web_share", "Web Share is strictly human-only"),
-        );
-    }
     if let Err(err) = reject_bare_host_path(p) {
         return err_env(catalog, locale_pref, "transfer.web_share", err);
     }

@@ -5,14 +5,13 @@
 use std::net::SocketAddr;
 use std::time::Duration;
 
+use flx_core::cjson as json;
 use flx_core::{GuardrailError, OutboundProtocol, contains_forbidden_host_char};
 use flx_heal::{HealRequest, HealState};
 use flx_i18n::{LocaleCatalog, ResponseEnvelope};
-use serde_json::{Value, json};
+use serde_json::Value;
 
-use crate::handlers::{err_env, parse_actor};
-use crate::handlers_ops::parse_plane_context;
-use crate::handlers_util::ok_connected;
+use crate::handlers_util::{err_env, ok_connected, parse_plane_context, parse_trusted_ctx};
 use crate::handlers_wave6::{build_default_heal_candidates, parse_candidates_param};
 use crate::runtime::DaemonRuntime;
 
@@ -26,26 +25,20 @@ pub(crate) async fn handle_heal_run(
     locale_pref: &str,
     p: &Value,
 ) -> ResponseEnvelope {
-    let actor = parse_actor(p);
-    let ctx = match parse_plane_context(p) {
-        Ok(c) => c,
-        Err(err) => return err_env(catalog, locale_pref, "heal.run", err),
-    };
     let reason = crate::handlers_util::param_str(p, "reason").unwrap_or("heal run");
-
-    // Hard P1-1 / L-010 taint guard: UntrustedExternal cannot invoke heal.run or alter Kill Switch.
-    if ctx.trust.is_untrusted() {
-        return crate::handlers_util::reject_untrusted_env(
-            rt,
-            catalog,
-            locale_pref,
-            &actor,
-            ("heal.run", reason),
-            "untrusted_external cannot run self-heal or alter global kill switch state",
-            &ctx,
-        )
-        .await;
-    }
+    let (actor, ctx) = match parse_trusted_ctx(
+        rt,
+        catalog,
+        locale_pref,
+        p,
+        ("heal.run", reason),
+        "untrusted_external cannot run self-heal or alter global kill switch state",
+    )
+    .await
+    {
+        Ok(v) => v,
+        Err(env) => return env,
+    };
 
     let Some(target) = crate::handlers_util::param_str(p, "target").filter(|s| !s.is_empty())
     else {
@@ -278,26 +271,20 @@ pub(crate) async fn handle_mesh_expose(
     locale_pref: &str,
     p: &Value,
 ) -> ResponseEnvelope {
-    let actor = parse_actor(p);
-    let ctx = match parse_plane_context(p) {
-        Ok(c) => c,
-        Err(err) => return err_env(catalog, locale_pref, "mesh.expose", err),
-    };
     let reason = crate::handlers_util::param_str(p, "reason").unwrap_or("mesh port expose");
-
-    // Hard L-010 taint guard: UntrustedExternal is NEVER allowed to expose local mesh ports.
-    if ctx.trust.is_untrusted() {
-        return crate::handlers_util::reject_untrusted_env(
-            rt,
-            catalog,
-            locale_pref,
-            &actor,
-            ("mesh.expose", reason),
-            "untrusted_external cannot expose local ports on mesh",
-            &ctx,
-        )
-        .await;
-    }
+    let (actor, ctx) = match parse_trusted_ctx(
+        rt,
+        catalog,
+        locale_pref,
+        p,
+        ("mesh.expose", reason),
+        "untrusted_external cannot expose local ports on mesh",
+    )
+    .await
+    {
+        Ok(v) => v,
+        Err(env) => return env,
+    };
 
     let Some(port) = p
         .get("port")

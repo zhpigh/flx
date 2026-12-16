@@ -3,7 +3,7 @@
 pub mod io;
 pub mod types;
 
-use std::collections::BTreeMap;
+use crate::VecMap;
 
 use crate::config::subscription::SubscriptionMeta;
 use crate::config::{OutboundNode, OutboundProtocol, sanitize_control_text};
@@ -37,7 +37,7 @@ impl SubShareStore {
         peer_id: &str,
         is_own_device: bool,
     ) -> Vec<SubSummaryView> {
-        let mut counts: BTreeMap<String, usize> = BTreeMap::new();
+        let mut counts: VecMap<String, usize> = VecMap::new();
         for s in subs {
             counts.insert(s.group.clone(), s.node_count);
         }

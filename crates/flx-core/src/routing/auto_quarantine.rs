@@ -2,7 +2,7 @@
 //!
 //! All wire-facing summary structs follow RSI #06 (Serialize-only, never bare Deserialize).
 
-use std::collections::BTreeMap;
+use crate::VecMap;
 use std::time::{Duration, Instant};
 
 use serde::Serialize;
@@ -104,7 +104,7 @@ pub fn summarize_subscription_health_at(
     now: Instant,
 ) -> MultiSubscriptionHealthSummary {
     let routable = filter_routable_proxy_nodes(nodes);
-    let mut by_group: BTreeMap<String, SubscriptionGroupHealth> = BTreeMap::new();
+    let mut by_group: VecMap<String, SubscriptionGroupHealth> = VecMap::new();
     let mut total_nodes = 0usize;
     let mut healthy_count = 0usize;
     let mut quarantined_count = 0usize;
@@ -152,7 +152,7 @@ pub fn summarize_subscription_health_at(
     }
 
     for g in by_group.values_mut() {
-        g.quarantined_nodes.sort();
+        crate::compact_sort(&mut g.quarantined_nodes);
     }
 
     MultiSubscriptionHealthSummary {

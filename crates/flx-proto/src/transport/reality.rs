@@ -151,7 +151,7 @@ pub(crate) fn now_unix_u32() -> u32 {
 }
 
 /// Orthogonal VLESS-REALITY transport composable over TCP/`TlsFragment` and under WS/HTTPUpgrade/gRPC/XHTTP.
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub struct RealityTransport {
     inner: Arc<dyn Transport>,
     params: RealityParams,

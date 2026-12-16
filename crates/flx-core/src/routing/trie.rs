@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use crate::VecMap;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 
 /// Reverse-label trie for fast O(labels) domain suffix matching.
@@ -9,7 +9,7 @@ pub struct DomainSuffixTrie {
 
 #[derive(Debug, Default, Clone)]
 struct TrieNode {
-    children: BTreeMap<String, TrieNode>,
+    children: VecMap<String, TrieNode>,
     terminal: bool,
 }
 

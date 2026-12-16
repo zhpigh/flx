@@ -12,7 +12,7 @@ pub use crate::transport::xhttp::{
 };
 
 /// Orthogonal HTTPUpgrade transport (RFC 9110 `Upgrade: websocket` -> raw zero-framing takeover).
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub struct HttpUpgradeTransport {
     inner: Arc<dyn Transport>,
     host: String,

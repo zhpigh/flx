@@ -6,6 +6,7 @@ pub mod import;
 pub mod legacy;
 pub mod persistence;
 pub mod placeholder;
+pub(crate) mod profile_parse;
 pub mod security;
 pub mod subscription;
 pub mod surge;
@@ -149,7 +150,7 @@ pub enum EffectiveTheme {
 }
 
 /// Supported outbound protocols across `flx-core` and `flx-proto`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum OutboundProtocol {
     Direct,
@@ -183,6 +184,12 @@ pub enum OutboundProtocol {
     L2tpIpsec,
     Pptp,
     SoftEther,
+}
+
+impl std::fmt::Debug for OutboundProtocol {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(self.as_str())
+    }
 }
 
 impl OutboundProtocol {
@@ -358,7 +365,7 @@ impl Profile {
 
     /// Save profile atomically to a JSON file with strict `0600` permissions & validated `.bak` (RSI #09).
     pub fn save_to_file(&self, path: &Path) -> Result<(), ConfigError> {
-        let body = serde_json::to_string_pretty(self)?;
+        let body = crate::to_pretty_json_string(self)?;
         write_atomic_restricted_file_checked(path, body.as_bytes(), is_valid_profile_bytes)
     }
 

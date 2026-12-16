@@ -3,7 +3,8 @@
 //! Enforces strict pool-boundary selection with `AdaptiveNodeScorer` + `AutoQuarantine`:
 //! never drifts outside `node_ids`; returns structured `GroupAllUnavailable` on `StrictHold`.
 
-use std::collections::{BTreeMap, HashMap, HashSet};
+use crate::VecMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
@@ -22,7 +23,7 @@ use crate::strict_json::is_valid_identifier_slug;
 
 #[derive(Debug, Default)]
 pub struct OutboundGroupStore {
-    groups: BTreeMap<String, OutboundGroup>,
+    groups: VecMap<String, OutboundGroup>,
     rr_cursor: AtomicU64,
 }
 

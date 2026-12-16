@@ -100,7 +100,7 @@ pub fn build_feedback_preview(
     payload.redaction_verified = true;
     report.verified = true;
 
-    let json_plaintext = serde_json::to_string_pretty(&payload)?;
+    let json_plaintext = crate::to_pretty_json_string(&payload)?;
     let compact_json = serde_json::to_string(&payload)?;
     let markdown_bundle = format_markdown_bundle(&payload, &json_plaintext);
 

@@ -7,6 +7,7 @@ use std::time::{Duration, Instant};
 use crate::config::is_info_placeholder_name;
 use crate::routing::adaptive_region::{CircuitState, CircuitStateKind};
 use crate::routing::auto_quarantine::{AutoQuarantineConfig, QuarantineReason};
+use crate::vec_map::VecMap;
 
 pub(crate) fn finite_clamp(v: f64, lo: f64, hi: f64, default: f64) -> f64 {
     if v.is_finite() {
@@ -352,7 +353,7 @@ pub(crate) fn apply_hysteresis(
 /// Selects the single candidate with earliest `cooldown_until` (ties: fewest `quarantine_strikes`,
 /// lowest `fallback_rtt_ms`, then name) and transitions that one `Open` entry to `HalfOpen`.
 pub(crate) fn select_last_resort_candidate(
-    entries: &mut HashMap<String, NodeScoreEntry>,
+    entries: &mut VecMap<String, NodeScoreEntry>,
     candidates: &[String],
     latency_cache: &HashMap<String, u64>,
     now: Instant,

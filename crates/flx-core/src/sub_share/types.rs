@@ -97,12 +97,12 @@ pub struct SharedNodeDeliverable {
 impl SharedNodeDeliverable {
     /// Build a strictly URL/token-stripped node deliverable for `nodes_only` sharing.
     pub fn from_outbound_node_stripped(node: &OutboundNode, group: &str) -> Self {
-        let transport_options = node
-            .transport_options
-            .iter()
-            .filter(|(k, v)| !is_stripped_share_key(k) && !contains_url_or_secret_value(v))
-            .map(|(k, v)| (k.clone(), v.clone()))
-            .collect();
+        let mut transport_options = BTreeMap::new();
+        for (k, v) in &node.transport_options {
+            if !is_stripped_share_key(k) && !contains_url_or_secret_value(v) {
+                transport_options.insert(k.clone(), v.clone());
+            }
+        }
         Self {
             name: node.name.clone(),
             protocol: node.protocol,

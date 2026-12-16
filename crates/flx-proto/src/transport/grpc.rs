@@ -277,7 +277,7 @@ fn sanitize_service_name(raw: &str) -> Result<String, OutboundError> {
 }
 
 /// Orthogonal gRPC bidirectional stream transport composable over TCP, TLS, or REALITY.
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub struct GrpcTransport {
     inner: Arc<dyn Transport>,
     host: String,

@@ -216,7 +216,9 @@ impl OriSyncFrame {
             .map_err(|_| OriSyncError::AeadDecryptionFailed)?
             .len();
         buf.truncate(plain_len);
-        let delta: OriCrdtDelta = serde_json::from_slice(&buf)
+        let plain_str =
+            std::str::from_utf8(&buf).map_err(|e| OriSyncError::MalformedFrame(e.to_string()))?;
+        let delta: OriCrdtDelta = serde_json::from_str(plain_str)
             .map_err(|e| OriSyncError::MalformedFrame(e.to_string()))?;
         if delta.owner_actor != expected_owner_actor {
             return Err(OriSyncError::CrossTenantViolation);

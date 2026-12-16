@@ -1,8 +1,9 @@
 //! Wave 18A 3-state sovereign mesh peer lifecycle RPCs:
 //! `mesh.disconnect`, `mesh.reconnect`, and `mesh.forget` (Human-only + L-010 taint guards).
 
+use flx_core::cjson as json;
 use flx_i18n::{LocaleCatalog, ResponseEnvelope};
-use serde_json::{Value, json};
+use serde_json::Value;
 
 use crate::handlers::err_env;
 use crate::handlers_util::ok_connected;

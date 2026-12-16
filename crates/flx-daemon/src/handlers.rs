@@ -2,9 +2,10 @@ use std::collections::BTreeMap;
 use std::future::Future;
 use std::pin::Pin;
 
+use flx_core::cjson as json;
 use flx_core::{ControlPlane, GuardrailError};
 use flx_i18n::{EnvelopeInput, LocaleCatalog, MessageKey, ResponseCode, ResponseEnvelope, params};
-use serde_json::{Value, json};
+use serde_json::Value;
 
 use crate::handlers_intent::handle_intent_connect;
 use crate::handlers_ops::{
@@ -387,7 +388,7 @@ async fn handle_preferences_set(
             catalog,
             &status.active_locale,
             "preferences.set",
-            serde_json::to_value(&status).unwrap_or(Value::Null),
+            flx_core::jval(&status),
             MessageKey::AuditPreferencesUpdated,
             params(&[("theme", status.theme.as_str()), ("locale", &status.locale)]),
         ),

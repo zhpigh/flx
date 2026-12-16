@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use flx_core::VecMap;
 use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
@@ -91,7 +91,7 @@ pub struct EwmaGroupSnapshot {
 #[derive(Debug)]
 pub struct EwmaFailoverGroup {
     config: EwmaConfig,
-    nodes: BTreeMap<String, NodeQuality>,
+    nodes: VecMap<String, NodeQuality>,
     active_node: Option<String>,
     last_switch_at: Option<Instant>,
     switch_count: u64,
@@ -99,7 +99,7 @@ pub struct EwmaFailoverGroup {
 
 impl EwmaFailoverGroup {
     pub fn new(config: EwmaConfig, candidates: impl IntoIterator<Item = String>) -> Self {
-        let mut nodes = BTreeMap::new();
+        let mut nodes = VecMap::new();
         let mut first = None;
         for name in candidates {
             if first.is_none() {

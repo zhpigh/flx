@@ -163,18 +163,18 @@ fn parse_singbox_json(text: &str) -> Result<Vec<OutboundNode>, ConfigError> {
         let mut transport_options = BTreeMap::new();
         if let Some(tls) = obj.get("tls") {
             if tls.get("enabled").and_then(Value::as_bool) == Some(true) {
-                transport_options.insert("tls".to_string(), "true".to_string());
+                set_opt(&mut transport_options, "tls", "true");
             }
             if let Some(sni) = tls.get("server_name").and_then(Value::as_str) {
-                transport_options.insert("sni".to_string(), sni.to_string());
+                set_opt(&mut transport_options, "sni", sni);
             }
             if tls.get("insecure").and_then(Value::as_bool) == Some(true) {
-                transport_options.insert("skip_cert_verify".to_string(), "true".to_string());
+                set_opt(&mut transport_options, "skip_cert_verify", "true");
             }
             if let Some(alpn_arr) = tls.get("alpn").and_then(Value::as_array) {
                 let joined: Vec<&str> = alpn_arr.iter().filter_map(Value::as_str).collect();
                 if !joined.is_empty() {
-                    transport_options.insert("alpn".to_string(), joined.join(","));
+                    set_opt(&mut transport_options, "alpn", &joined.join(","));
                 }
             }
             if let Some(fp) = tls
@@ -182,48 +182,48 @@ fn parse_singbox_json(text: &str) -> Result<Vec<OutboundNode>, ConfigError> {
                 .and_then(|u| u.get("fingerprint"))
                 .and_then(Value::as_str)
             {
-                transport_options.insert("fp".to_string(), fp.to_string());
+                set_opt(&mut transport_options, "fp", fp);
             }
             if let Some(reality) = tls.get("reality")
                 && reality.get("enabled").and_then(Value::as_bool) != Some(false)
             {
-                transport_options.insert("security".to_string(), "reality".to_string());
-                transport_options.insert("reality".to_string(), "true".to_string());
+                set_opt(&mut transport_options, "security", "reality");
+                set_opt(&mut transport_options, "reality", "true");
                 if let Some(pbk) = reality.get("public_key").and_then(Value::as_str) {
-                    transport_options.insert("pbk".to_string(), pbk.to_string());
+                    set_opt(&mut transport_options, "pbk", pbk);
                 }
                 if let Some(sid) = reality.get("short_id").and_then(Value::as_str) {
-                    transport_options.insert("sid".to_string(), sid.to_string());
+                    set_opt(&mut transport_options, "sid", sid);
                 }
             }
         }
         if let Some(tr) = obj.get("transport") {
             if let Some(t) = tr.get("type").and_then(Value::as_str) {
-                transport_options.insert("network".to_string(), t.to_string());
+                set_opt(&mut transport_options, "network", t);
             }
             if let Some(p) = tr.get("path").and_then(Value::as_str) {
-                transport_options.insert("path".to_string(), p.to_string());
+                set_opt(&mut transport_options, "path", p);
             }
             if let Some(svc) = tr.get("service_name").and_then(Value::as_str) {
-                transport_options.insert("serviceName".to_string(), svc.to_string());
+                set_opt(&mut transport_options, "serviceName", svc);
             }
             if let Some(ed) = tr.get("max_early_data").and_then(Value::as_u64) {
-                transport_options.insert("ws_max_early_data".to_string(), ed.to_string());
+                set_opt(&mut transport_options, "ws_max_early_data", &ed.to_string());
             }
             if let Some(hdrs) = tr.get("headers").and_then(Value::as_object) {
                 for (hk, hv) in hdrs {
                     if let Some(vs) = hv.as_str() {
                         if hk.eq_ignore_ascii_case("host") {
-                            transport_options.insert("ws_host".to_string(), vs.to_string());
+                            set_opt(&mut transport_options, "ws_host", vs);
                         } else {
-                            transport_options.insert(format!("ws_header_{hk}"), vs.to_string());
+                            set_opt(&mut transport_options, &format!("ws_header_{hk}"), vs);
                         }
                     }
                 }
             }
         }
         if let Some(method) = obj.get("method").and_then(Value::as_str) {
-            transport_options.insert("cipher".to_string(), method.to_string());
+            set_opt(&mut transport_options, "cipher", method);
         }
         let credential = obj
             .get("password")
@@ -259,6 +259,11 @@ fn parse_singbox_json(text: &str) -> Result<Vec<OutboundNode>, ConfigError> {
         ));
     }
     Ok(nodes)
+}
+
+#[inline(never)]
+pub(crate) fn set_opt(m: &mut BTreeMap<String, String>, k: &str, v: &str) {
+    m.insert(k.to_string(), v.to_string());
 }
 
 pub(crate) fn map_protocol_name(kind: &str) -> Option<OutboundProtocol> {

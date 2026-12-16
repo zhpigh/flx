@@ -1,6 +1,7 @@
 //! Adaptive region-group ranking & read-only telemetry types for `AdaptiveNodeScorer`.
 
-use std::collections::{BTreeMap, HashMap, HashSet};
+use crate::VecMap;
+use std::collections::{HashMap, HashSet};
 use std::time::{Duration, Instant};
 
 use serde::Serialize;
@@ -80,7 +81,7 @@ pub struct NodeHealthSnapshot {
 pub fn build_region_member_groups(nodes: &[OutboundNode]) -> HashMap<String, Vec<String>> {
     let routable = filter_routable_proxy_nodes(nodes);
     let mut all_proxies: Vec<String> = Vec::with_capacity(routable.len());
-    let mut by_region: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    let mut by_region: VecMap<String, Vec<String>> = VecMap::new();
     for node in routable {
         all_proxies.push(node.name.clone());
         if let Some(region) = detect_node_region(node) {

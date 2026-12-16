@@ -112,7 +112,7 @@ impl LaneLatencySummary {
             return Self::default();
         }
         let mut sorted = samples.to_vec();
-        sorted.sort_unstable();
+        flx_core::compact_sort(&mut sorted);
         let n = sorted.len();
         let at = |num: usize, den: usize| -> u64 {
             let idx = (n.saturating_sub(1) * num) / den;

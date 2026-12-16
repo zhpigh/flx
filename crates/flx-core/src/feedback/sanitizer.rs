@@ -45,7 +45,7 @@ impl FeedbackSanitizer {
             .map(|t| t.trim().to_string())
             .filter(|t| t.len() >= 3)
             .collect();
-        terms.sort_by_key(|b| std::cmp::Reverse(b.len()));
+        crate::compact_sort_by_key(&mut terms, |b| std::cmp::Reverse(b.len()));
         terms.dedup();
         let os_home = std::env::var("HOME")
             .ok()
@@ -72,8 +72,9 @@ impl FeedbackSanitizer {
                 .map(|s| s.trim().to_string())
                 .filter(|s| s.len() >= 3),
         );
-        self.known_sensitive_terms
-            .sort_by_key(|b| std::cmp::Reverse(b.len()));
+        crate::compact_sort_by_key(&mut self.known_sensitive_terms, |b| {
+            std::cmp::Reverse(b.len())
+        });
         self.known_sensitive_terms.dedup();
         self
     }

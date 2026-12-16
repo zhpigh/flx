@@ -5,12 +5,13 @@
 use std::net::IpAddr;
 use std::time::Duration;
 
+use flx_core::cjson as json;
 use flx_core::{
     AntiSelfLockoutPins, GuardrailError, IntentChannelStrategy, IntentRoute, KeyExchangeSuite,
     RuleExpr, TransportMedium, extract_canonical_host, is_info_placeholder_node, plan_intent_route,
 };
 use flx_i18n::{LocaleCatalog, MessageKey, ResponseEnvelope, params};
-use serde_json::{Value, json};
+use serde_json::Value;
 
 use crate::handlers::{err_env, ok_env, parse_actor};
 use crate::handlers_ops::parse_plane_context;

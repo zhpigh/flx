@@ -118,7 +118,6 @@ impl MasqueDatagram {
 ///
 /// Built orthogonally by wrapping each upstream `Outbound` in `OutboundTransport`,
 /// so any protocol (`Socks5`, `SS2022`, `VLESS`, `Trojan`, `HttpConnect`) can tunnel over any other!
-#[derive(Debug)]
 pub struct ChainOutbound {
     name: String,
     final_hop: Arc<dyn Outbound>,

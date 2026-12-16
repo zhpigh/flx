@@ -95,7 +95,6 @@ impl std::error::Error for PinMismatchError {}
 
 /// Strict leaf-certificate SHA-256 verifier skipping CA/SNI chain validation while
 /// enforcing constant-time SHA-256 leaf cert pinning and real TLS 1.2/1.3 signature checks.
-#[derive(Debug)]
 pub struct PinnedCertVerifier {
     expected_sha256: [u8; 32],
     algs: WebPkiSupportedAlgorithms,

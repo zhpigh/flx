@@ -5,11 +5,12 @@
 
 use std::path::Path;
 
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
+use serde_json::Value;
 
 use crate::config::{
-    ConfigError, LoadRecoveryMeta, backup_path_for, is_permission_refusal, path_exists_nofollow,
-    read_regular_file_nofollow, sanitize_control_text, write_atomic_restricted_file_checked,
+    ConfigError, LoadRecoveryMeta, read_regular_file_nofollow, sanitize_control_text,
+    write_atomic_restricted_file_checked,
 };
 use crate::routing::validate_rule_outbound_target;
 use crate::routing::wifi_guard::{WifiGuardEphemeral, WifiGuardPolicy};
@@ -107,29 +108,40 @@ struct PersistedWifiGuardOut<'a> {
     untrusted_action: &'a str,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug)]
 struct UntrustedWifiGuardDiskFile {
     #[allow(dead_code)]
     version: u32,
-    #[serde(default)]
     enabled: bool,
-    #[serde(default)]
     trusted_ssids: Vec<String>,
-    #[serde(default = "default_action_str")]
     untrusted_action: String,
 }
 
-fn default_action_str() -> String {
-    "auto:fastest".to_string()
+fn parse_wifi_guard_disk_dto(raw: &[u8]) -> Result<UntrustedWifiGuardDiskFile, ConfigError> {
+    let val: Value = crate::parse_json_utf8(raw)?;
+    let me = |e: GuardrailError| ConfigError::ParseError(e.to_string());
+    let o = crate::JsonObj::from_value(&val, false).map_err(me)?;
+    Ok(UntrustedWifiGuardDiskFile {
+        version: o.req_u32("version").map_err(me)?,
+        enabled: o.opt_bool("enabled").map_err(me)?.unwrap_or(false),
+        trusted_ssids: o
+            .opt_str_vec("trusted_ssids")
+            .map_err(me)?
+            .unwrap_or_default(),
+        untrusted_action: o
+            .opt_str("untrusted_action")
+            .map_err(me)?
+            .unwrap_or_else(|| "auto:fastest".to_string()),
+    })
 }
 
 fn is_valid_wifi_guard_bytes(raw: &[u8]) -> bool {
-    crate::parse_json_utf8::<UntrustedWifiGuardDiskFile>(raw).is_ok()
+    parse_wifi_guard_disk_dto(raw).is_ok()
 }
 
 /// Atomically persist `WifiGuardPolicy` config (`0600` + `.bak`, excluding ephemeral runtime state).
 pub fn save_wifi_guard_atomic(path: &Path, policy: &WifiGuardPolicy) -> Result<(), ConfigError> {
-    let body = serde_json::to_string_pretty(&PersistedWifiGuardOut {
+    let body = crate::to_pretty_json_string(&PersistedWifiGuardOut {
         version: 1,
         enabled: policy.enabled,
         trusted_ssids: &policy.trusted_ssids,
@@ -142,52 +154,17 @@ pub fn save_wifi_guard_atomic(path: &Path, policy: &WifiGuardPolicy) -> Result<(
 pub fn load_wifi_guard_with_recovery(
     path: &Path,
 ) -> Result<(WifiGuardPolicy, LoadRecoveryMeta), ConfigError> {
-    let bak = backup_path_for(path);
-    if !path_exists_nofollow(path) {
-        if path_exists_nofollow(&bak) {
-            let (policy, sanitized_fields) = parse_and_sanitize_wifi_guard(&bak)?;
-            return Ok((
-                policy,
-                LoadRecoveryMeta {
-                    recovered_from_backup: true,
-                    primary_error: Some("primary wifi-guard file missing".to_string()),
-                    sanitized_fields,
-                },
-            ));
-        }
-        return Ok((WifiGuardPolicy::default(), LoadRecoveryMeta::default()));
-    }
-    match parse_and_sanitize_wifi_guard(path) {
-        Ok((policy, sanitized_fields)) => Ok((
-            policy,
-            LoadRecoveryMeta {
-                recovered_from_backup: false,
-                primary_error: None,
-                sanitized_fields,
-            },
-        )),
-        Err(primary_err) => {
-            if !is_permission_refusal(&primary_err)
-                && path_exists_nofollow(&bak)
-                && let Ok((policy, sanitized_fields)) = parse_and_sanitize_wifi_guard(&bak)
-            {
-                return Ok((
-                    policy,
-                    LoadRecoveryMeta {
-                        recovered_from_backup: true,
-                        primary_error: Some(primary_err.to_string()),
-                        sanitized_fields,
-                    },
-                ));
-            }
-            Err(primary_err)
-        }
-    }
+    crate::config::persistence::load_file_with_bak_recovery(
+        path,
+        "primary wifi-guard file missing",
+        WifiGuardPolicy::default,
+        parse_and_sanitize_wifi_guard,
+    )
 }
 
 fn parse_and_sanitize_wifi_guard(path: &Path) -> Result<(WifiGuardPolicy, usize), ConfigError> {
     let raw = read_regular_file_nofollow(path)?;
-    let parsed: UntrustedWifiGuardDiskFile = crate::parse_json_utf8(&raw)?;
+    let parsed = parse_wifi_guard_disk_dto(&raw)?;
     let mut sanitized = 0usize;
     let mut ssids = Vec::new();
     for raw_ssid in parsed.trusted_ssids {

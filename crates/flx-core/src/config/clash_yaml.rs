@@ -1,5 +1,6 @@
 //! Zero-dependency Clash/Mihomo YAML section & flow-map lexer/parser helpers.
 
+use crate::VecMap;
 use std::collections::BTreeMap;
 
 use crate::config::ConfigError;
@@ -9,8 +10,8 @@ pub(crate) const MAX_INLINE_YAML_DEPTH: usize = 16;
 
 pub(crate) type NamedYamlMap = (String, BTreeMap<String, String>);
 
-pub(crate) fn split_top_level_sections(text: &str) -> BTreeMap<String, Vec<String>> {
-    let mut sections: BTreeMap<String, Vec<String>> = BTreeMap::new();
+pub(crate) fn split_top_level_sections(text: &str) -> VecMap<String, Vec<String>> {
+    let mut sections: VecMap<String, Vec<String>> = VecMap::new();
     let mut current_sec: Option<String> = None;
     for line in text.lines() {
         let stripped = strip_yaml_comment(line).trim_end();

@@ -7,15 +7,14 @@
 use std::net::IpAddr;
 
 use flx_capture::{TunRoutePlannerInput, build_macos_utun_route_plan};
+use flx_core::cjson as json;
 use flx_core::filter_routable_proxy_nodes;
 use flx_i18n::{LocaleCatalog, ResponseEnvelope};
 use flx_proto::BootstrapResolver;
 use serde::Serialize;
-use serde_json::{Value, json};
+use serde_json::Value;
 
-use crate::handlers::{err_env, parse_actor};
-use crate::handlers_ops::parse_plane_context;
-use crate::handlers_util::ok_connected;
+use crate::handlers_util::{err_env, ok_connected};
 use crate::runtime::DaemonRuntime;
 
 /// Read-only recovery statistics returned by `network.recover` (RSI #06 Serialize-only).
@@ -35,28 +34,23 @@ pub(crate) async fn handle_network_recover(
     locale_pref: &str,
     p: &Value,
 ) -> ResponseEnvelope {
-    let actor = parse_actor(p);
-    let ctx = match parse_plane_context(p) {
-        Ok(c) => c,
-        Err(err) => return err_env(catalog, locale_pref, "network.recover", err),
-    };
     let reason = crate::handlers_util::param_str(p, "reason")
         .map(str::trim)
         .filter(|s| !s.is_empty())
         .unwrap_or("network_changed");
-
-    if ctx.trust.is_untrusted() {
-        return crate::handlers_util::reject_untrusted_env(
-            rt,
-            catalog,
-            locale_pref,
-            &actor,
-            ("network.recover", reason),
-            "untrusted_external cannot trigger network pool/DNS recovery",
-            &ctx,
-        )
-        .await;
-    }
+    let (actor, ctx) = match crate::handlers_util::parse_trusted_ctx(
+        rt,
+        catalog,
+        locale_pref,
+        p,
+        ("network.recover", reason),
+        "untrusted_external cannot trigger network pool/DNS recovery",
+    )
+    .await
+    {
+        Ok(v) => v,
+        Err(env) => return env,
+    };
 
     let cleared_sessions = {
         let guard = rt.mixed.read().await;

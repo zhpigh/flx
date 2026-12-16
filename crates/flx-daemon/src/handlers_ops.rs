@@ -1,10 +1,11 @@
 use std::collections::BTreeMap;
 use std::time::Duration;
 
+use flx_core::cjson as json;
 use flx_core::config::import::import_with_report;
 use flx_core::{ControlPlane, RoutingMode, RuleExpr, format_legacy_warning_diagnostic};
 use flx_i18n::{EnvelopeInput, LocaleCatalog, MessageKey, ResponseCode, ResponseEnvelope, params};
-use serde_json::{Value, json};
+use serde_json::Value;
 
 use crate::handlers::{err_env, ok_env, outcome_to_envelope, parse_actor};
 pub(crate) use crate::handlers_util::parse_plane_context;
@@ -103,7 +104,7 @@ pub(crate) async fn handle_diagnose(
             catalog,
             locale_pref,
             "diagnose",
-            serde_json::to_value(&report).unwrap_or(Value::Null),
+            flx_core::jval(&report),
             report.advice.key,
             report.advice.params,
         ),
@@ -188,11 +189,7 @@ pub(crate) async fn handle_lease_add(
     locale_pref: &str,
     p: &Value,
 ) -> ResponseEnvelope {
-    let Some(expr) = p
-        .get("expr")
-        .cloned()
-        .and_then(|v| serde_json::from_value::<RuleExpr>(v).ok())
-    else {
+    let Some(expr) = p.get("expr").and_then(RuleExpr::from_json_value) else {
         return crate::handlers_util::invalid_arg_env(
             catalog,
             locale_pref,

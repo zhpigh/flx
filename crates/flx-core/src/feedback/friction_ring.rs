@@ -3,7 +3,8 @@
 //! Captures structured routing/network failures, timeouts, retry bursts, human preemptions,
 //! and capability gaps for local RSI clustering without ever transmitting data off-device.
 
-use std::collections::{BTreeMap, VecDeque};
+use crate::VecMap;
+use std::collections::VecDeque;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -167,7 +168,8 @@ impl FrictionRing {
             if trimmed.is_empty() {
                 continue;
             }
-            if let Ok(ev) = crate::parse_json_utf8::<FrictionEvent>(trimmed.as_bytes())
+            if let Ok(val) = crate::parse_json_utf8::<serde_json::Value>(trimmed.as_bytes())
+                && let Some(ev) = crate::feedback::crash_store::parse_friction_event_val(&val)
                 && ev.redaction_verified
             {
                 if self.events.len() >= self.capacity {
@@ -248,8 +250,8 @@ impl FrictionRing {
 
     /// Aggregate friction events by `(tool_or_cmd, category, error_code)` for RSI clustering.
     pub fn cluster_summary(&self) -> Vec<FrictionCluster> {
-        let mut grouped: BTreeMap<(String, FrictionCategory, Option<String>), FrictionCluster> =
-            BTreeMap::new();
+        let mut grouped: VecMap<(String, FrictionCategory, Option<String>), FrictionCluster> =
+            VecMap::new();
         for ev in &self.events {
             let key = (ev.tool_or_cmd.clone(), ev.category, ev.error_code.clone());
             let entry = grouped.entry(key).or_insert_with(|| FrictionCluster {
@@ -267,7 +269,7 @@ impl FrictionRing {
             }
         }
         let mut clusters: Vec<FrictionCluster> = grouped.into_values().collect();
-        clusters.sort_by(|a, b| {
+        crate::compact_sort_by(&mut clusters, |a, b| {
             b.hits
                 .cmp(&a.hits)
                 .then_with(|| a.tool_or_cmd.cmp(&b.tool_or_cmd))

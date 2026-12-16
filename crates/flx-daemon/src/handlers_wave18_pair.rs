@@ -1,9 +1,10 @@
 //! Wave 18A Daemon RPC handlers for permanent device pairing & first-time human approval
 //! (`pair.regenerate`, `pair.request`, `pair.pending`, `pair.approve`, `pair.reject`).
 
+use flx_core::cjson as json;
 use flx_core::{GuardrailError, contains_forbidden_host_char};
 use flx_i18n::{LocaleCatalog, ResponseEnvelope};
-use serde_json::{Value, json};
+use serde_json::Value;
 
 use crate::handlers::{err_env, parse_actor};
 use crate::handlers_ops::parse_plane_context;

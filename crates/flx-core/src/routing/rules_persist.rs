@@ -4,14 +4,15 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
+use serde_json::Value;
 
 use crate::config::{
-    ConfigError, LoadRecoveryMeta, backup_path_for, is_permission_refusal, path_exists_nofollow,
-    read_regular_file_nofollow, sanitize_control_text, write_atomic_restricted_file_checked,
+    ConfigError, LoadRecoveryMeta, read_regular_file_nofollow, sanitize_control_text,
+    write_atomic_restricted_file_checked,
 };
 use crate::routing::node_policy::{
-    MAX_NODE_POLICIES, MAX_NODE_POLICY_CONDITIONS, MAX_USER_RULES, NodePolicy,
+    MAX_NODE_POLICIES, MAX_NODE_POLICY_CONDITIONS, MAX_USER_RULES, NodePolicy, NodePolicyMode,
     validate_node_policy_name,
 };
 use crate::routing::rules_dto::{canonicalize_rule_condition, sanitize_condition_chars};
@@ -27,17 +28,126 @@ pub struct RulesDocument {
     pub node_policies: BTreeMap<String, NodePolicy>,
 }
 
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Serialize)]
 struct PersistedRulesFile {
     version: u32,
-    #[serde(default)]
     rules: Vec<UserRouteRule>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     node_policies: BTreeMap<String, NodePolicy>,
 }
 
+fn parse_cond_val(v: &Value) -> Result<UserRuleCondition, ConfigError> {
+    let me = |e: crate::GuardrailError| ConfigError::ParseError(e.to_string());
+    let o = crate::JsonObj::from_value(v, false).map_err(me)?;
+    match o.req_str("type").map_err(me)?.as_str() {
+        "service_pack" => Ok(UserRuleCondition::ServicePack {
+            id: o.req_str("id").map_err(me)?,
+        }),
+        "app_process" => Ok(UserRuleCondition::AppProcess {
+            name_or_bundle: o.req_str("name_or_bundle").map_err(me)?,
+            include_children: o.opt_bool("include_children").map_err(me)?.unwrap_or(true),
+        }),
+        "domain_suffix" => Ok(UserRuleCondition::DomainSuffix {
+            domain: o.req_str("domain").map_err(me)?,
+        }),
+        "ip_cidr" => Ok(UserRuleCondition::IpCidr {
+            cidr: o.req_str("cidr").map_err(me)?,
+        }),
+        "api_endpoint" => Ok(UserRuleCondition::ApiEndpoint {
+            host: o.req_str("host").map_err(me)?,
+            port: o.opt_u16("port").map_err(me)?,
+            path_prefix: o.opt_str("path_prefix").map_err(me)?,
+        }),
+        "process_and_target" => Ok(UserRuleCondition::ProcessAndTarget {
+            process: o.req_str("process").map_err(me)?,
+            target_host: o.req_str("target_host").map_err(me)?,
+        }),
+        other => Err(ConfigError::ParseError(format!(
+            "unknown UserRuleCondition type `{other}`"
+        ))),
+    }
+}
+
+fn parse_cond_arr(
+    o: &crate::JsonObj<'_>,
+    key: &str,
+) -> Result<Vec<UserRuleCondition>, ConfigError> {
+    let mut out = Vec::new();
+    match o.get(key) {
+        None | Some(Value::Null) => {}
+        Some(Value::Array(arr)) => {
+            for item in arr {
+                out.push(parse_cond_val(item)?);
+            }
+        }
+        Some(_) => return Err(ConfigError::ParseError(format!("invalid {key} array"))),
+    }
+    Ok(out)
+}
+
+#[inline(never)]
+fn parse_rules_file_bytes(raw: &[u8]) -> Result<PersistedRulesFile, ConfigError> {
+    let val: Value = crate::parse_json_utf8(raw)?;
+    let me = |e: crate::GuardrailError| ConfigError::ParseError(e.to_string());
+    let o = crate::JsonObj::from_value(&val, false).map_err(me)?;
+    let version = o.req_u32("version").map_err(me)?;
+    let mut rules = Vec::new();
+    match o.get("rules") {
+        None | Some(Value::Null) => {}
+        Some(Value::Array(arr)) => {
+            for item in arr {
+                let ro = crate::JsonObj::from_value(item, false).map_err(me)?;
+                let cond_v = ro
+                    .get("condition")
+                    .ok_or_else(|| ConfigError::ParseError("missing condition".into()))?;
+                rules.push(UserRouteRule {
+                    id: ro.req_str("id").map_err(me)?,
+                    enabled: ro.opt_bool("enabled").map_err(me)?.unwrap_or(true),
+                    condition: parse_cond_val(cond_v)?,
+                    outbound: ro.req_str("outbound").map_err(me)?,
+                    note: ro.opt_str("note").map_err(me)?,
+                });
+            }
+        }
+        Some(_) => return Err(ConfigError::ParseError("invalid rules array".into())),
+    }
+    let mut node_policies = BTreeMap::new();
+    match o.get("node_policies") {
+        None | Some(Value::Null) => {}
+        Some(Value::Object(m)) => {
+            for (k, v) in m {
+                let po = crate::JsonObj::from_value(v, false).map_err(me)?;
+                let mode_override = match po.opt_str("mode_override").map_err(me)?.as_deref() {
+                    None | Some("follow_global") => NodePolicyMode::FollowGlobal,
+                    Some("force_global") => NodePolicyMode::ForceGlobal,
+                    Some("rule_only") => NodePolicyMode::RuleOnly,
+                    Some(other) => {
+                        return Err(ConfigError::ParseError(format!(
+                            "invalid mode_override `{other}`"
+                        )));
+                    }
+                };
+                node_policies.insert(
+                    k.clone(),
+                    NodePolicy {
+                        mode_override,
+                        allow_only: parse_cond_arr(&po, "allow_only")?,
+                        direct_bypass: parse_cond_arr(&po, "direct_bypass")?,
+                    },
+                );
+            }
+        }
+        Some(_) => return Err(ConfigError::ParseError("invalid node_policies map".into())),
+    }
+    Ok(PersistedRulesFile {
+        version,
+        rules,
+        node_policies,
+    })
+}
+
 fn is_valid_rules_bytes(raw: &[u8]) -> bool {
-    crate::parse_json_utf8::<PersistedRulesFile>(raw).is_ok()
+    parse_rules_file_bytes(raw).is_ok()
 }
 
 /// Atomically persist user rules (`0600` on Unix) via CSPRNG temp+sync+rename and validated `.bak`.
@@ -51,12 +161,13 @@ pub fn save_rules_document_atomic(
     rules: &[UserRouteRule],
     node_policies: &BTreeMap<String, NodePolicy>,
 ) -> Result<(), ConfigError> {
-    let clean_policies: BTreeMap<String, NodePolicy> = node_policies
-        .iter()
-        .filter(|(_, p)| !p.is_empty())
-        .map(|(k, v)| (k.clone(), v.clone()))
-        .collect();
-    let body = serde_json::to_string_pretty(&PersistedRulesFile {
+    let mut clean_policies = BTreeMap::new();
+    for (k, v) in node_policies {
+        if !v.is_empty() {
+            clean_policies.insert(k.clone(), v.clone());
+        }
+    }
+    let body = crate::to_pretty_json_string(&PersistedRulesFile {
         version: 1,
         rules: rules.to_vec(),
         node_policies: clean_policies,
@@ -80,52 +191,17 @@ pub fn load_user_rules_with_recovery(
 pub fn load_rules_document_with_recovery(
     path: &Path,
 ) -> Result<(RulesDocument, LoadRecoveryMeta), ConfigError> {
-    let bak = backup_path_for(path);
-    if !path_exists_nofollow(path) {
-        if path_exists_nofollow(&bak) {
-            let (doc, sanitized_fields) = parse_and_sanitize_rules_file(&bak)?;
-            return Ok((
-                doc,
-                LoadRecoveryMeta {
-                    recovered_from_backup: true,
-                    primary_error: Some("primary rules file missing".to_string()),
-                    sanitized_fields,
-                },
-            ));
-        }
-        return Ok((RulesDocument::default(), LoadRecoveryMeta::default()));
-    }
-    match parse_and_sanitize_rules_file(path) {
-        Ok((doc, sanitized_fields)) => Ok((
-            doc,
-            LoadRecoveryMeta {
-                recovered_from_backup: false,
-                primary_error: None,
-                sanitized_fields,
-            },
-        )),
-        Err(primary_err) => {
-            if !is_permission_refusal(&primary_err)
-                && path_exists_nofollow(&bak)
-                && let Ok((doc, sanitized_fields)) = parse_and_sanitize_rules_file(&bak)
-            {
-                return Ok((
-                    doc,
-                    LoadRecoveryMeta {
-                        recovered_from_backup: true,
-                        primary_error: Some(primary_err.to_string()),
-                        sanitized_fields,
-                    },
-                ));
-            }
-            Err(primary_err)
-        }
-    }
+    crate::config::persistence::load_file_with_bak_recovery(
+        path,
+        "primary rules file missing",
+        RulesDocument::default,
+        parse_and_sanitize_rules_file,
+    )
 }
 
 fn parse_and_sanitize_rules_file(path: &Path) -> Result<(RulesDocument, usize), ConfigError> {
     let raw = read_regular_file_nofollow(path)?;
-    let mut parsed: PersistedRulesFile = crate::parse_json_utf8(&raw)?;
+    let mut parsed = parse_rules_file_bytes(&raw)?;
     let mut sanitized = sanitize_and_filter_user_rules(&mut parsed.rules);
     sanitized += sanitize_and_filter_node_policies(&mut parsed.node_policies);
     Ok((

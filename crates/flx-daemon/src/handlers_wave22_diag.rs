@@ -1,9 +1,10 @@
 //! Wave 22 read-only proxy rule & subscription conflict self-diagnostics RPC handler
 //! (`diagnostics.conflicts`).
 
+use flx_core::cjson as json;
 use flx_core::{RuleAndSubDiagnostics, RuleAndSubDiagnosticsReport};
 use flx_i18n::{LocaleCatalog, ResponseEnvelope};
-use serde_json::{Value, json};
+use serde_json::Value;
 
 use crate::handlers::err_env;
 use crate::handlers_ops::parse_plane_context;

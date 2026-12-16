@@ -2,14 +2,14 @@ use std::net::SocketAddr;
 use std::time::Duration;
 
 use flx_capture::{OsSysProxyDriver, ProxySnapshotFile, probe_tun_capability};
+use flx_core::cjson as json;
 use flx_core::{GuardrailError, OutboundProtocol, filter_routable_proxy_nodes};
 use flx_heal::{EscalationCandidate, EscalationTier};
 use flx_i18n::{GLOBAL_LOCALE_REGISTRY, LocaleCatalog, MessageKey, ResponseEnvelope, params};
 use flx_proto::BootstrapResolver;
-use serde_json::{Value, json};
+use serde_json::Value;
 
-use crate::handlers::{err_env, ok_env, parse_actor};
-use crate::handlers_ops::parse_plane_context;
+use crate::handlers::{err_env, ok_env};
 use crate::handlers_util::ok_connected;
 use crate::runtime::DaemonRuntime;
 
@@ -36,7 +36,10 @@ pub(crate) async fn handle_status(
     let nodes = rt.cp.list_nodes().await;
     let sub_health = rt.adaptive_scorer.summarize_subscription_health(&nodes);
     let dns_health = rt.dns.watchdog_snapshot();
-    let mut facts = serde_json::to_value(&status_snapshot).unwrap_or_else(|_| json!({}));
+    let mut facts = flx_core::jval(&status_snapshot);
+    if !facts.is_object() {
+        facts = flx_core::json_empty_obj();
+    }
     if let Some(obj) = facts.as_object_mut() {
         obj.insert(
             "available_themes".into(),
@@ -95,7 +98,7 @@ pub(crate) async fn handle_sysproxy_status(
         .unwrap_or(false);
 
     let (probe_ok, probe_val, probe_err) = match probe {
-        Ok(p) => (true, serde_json::to_value(p).unwrap_or(Value::Null), None),
+        Ok(p) => (true, flx_core::jval(&p), None),
         Err(e) => (false, Value::Null, Some(e.to_string())),
     };
 
@@ -123,25 +126,20 @@ pub(crate) async fn handle_sysproxy_restore(
     locale_pref: &str,
     p: &Value,
 ) -> ResponseEnvelope {
-    let actor = parse_actor(p);
-    let ctx = match parse_plane_context(p) {
-        Ok(c) => c,
-        Err(err) => return err_env(catalog, locale_pref, "sysproxy.restore", err),
-    };
     let reason = crate::handlers_util::param_str(p, "reason").unwrap_or("sysproxy restore");
-
-    if ctx.trust.is_untrusted() {
-        return crate::handlers_util::reject_untrusted_env(
-            rt,
-            catalog,
-            locale_pref,
-            &actor,
-            ("sysproxy.restore", reason),
-            "untrusted_external cannot mutate OS system proxy",
-            &ctx,
-        )
-        .await;
-    }
+    let (actor, ctx) = match crate::handlers_util::parse_trusted_ctx(
+        rt,
+        catalog,
+        locale_pref,
+        p,
+        ("sysproxy.restore", reason),
+        "untrusted_external cannot mutate OS system proxy",
+    )
+    .await
+    {
+        Ok(v) => v,
+        Err(env) => return env,
+    };
 
     match rt.restore_sysproxy() {
         Ok(restored) => {

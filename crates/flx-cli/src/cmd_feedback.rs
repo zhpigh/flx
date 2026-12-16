@@ -3,6 +3,7 @@
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
+use flx_core::cjson as json;
 use flx_core::feedback::resolve_private_feedback_dir;
 use flx_core::{
     FEEDBACK_SCHEMA_VERSION, FeedbackDiagnostics, FeedbackDraft, FeedbackEndpoints, FeedbackEnv,
@@ -11,7 +12,7 @@ use flx_core::{
 };
 use flx_daemon::DaemonClient;
 use flx_i18n::{EnvelopeInput, LocaleCatalog, MessageKey, ResponseCode, ResponseEnvelope, params};
-use serde_json::{Value, json};
+use serde_json::Value;
 
 use crate::args::FeedbackCommands;
 

@@ -179,7 +179,7 @@ impl SelfHealEngine {
         // Step 4: Sort candidates strictly along the Escalation Ladder (`Direct -> UdpQuic -> TcpTls -> Relay443`)
         let mut ordered = req.candidates.clone();
         ordered.extend(extra_healed_candidates);
-        ordered.sort_by_key(|c| c.tier);
+        flx_core::compact_sort_by_key(&mut ordered, |c| c.tier);
 
         for cand in &ordered {
             let attempt_timeout = if let Some(budget) = req.total_budget {

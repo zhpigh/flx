@@ -6,13 +6,14 @@
 
 use std::collections::HashSet;
 
+use flx_core::cjson as json;
 use flx_core::{
-    GuardrailError, OutboundProtocol, is_hard_info_placeholder_node, is_info_placeholder_node,
+    OutboundProtocol, is_hard_info_placeholder_node, is_info_placeholder_node,
     is_reserved_outbound_name,
 };
 use flx_i18n::{LocaleCatalog, ResponseEnvelope};
 use flx_proto::BootstrapResolver;
-use serde_json::{Value, json};
+use serde_json::Value;
 
 use crate::handlers::{err_env, parse_actor};
 use crate::handlers_ops::parse_plane_context;
@@ -211,41 +212,21 @@ pub(crate) async fn handle_sysproxy_apply(
     locale_pref: &str,
     p: &Value,
 ) -> ResponseEnvelope {
-    let ctx = match parse_plane_context(p) {
-        Ok(c) => c,
-        Err(err) => return err_env(catalog, locale_pref, "sysproxy.apply", err),
-    };
-    let actor = parse_actor(p);
     let reason = crate::handlers_util::param_str(p, "reason").unwrap_or("sysproxy apply");
-
-    if ctx.trust.is_untrusted() {
-        return crate::handlers_util::reject_untrusted_env(
-            rt,
-            catalog,
-            locale_pref,
-            &actor,
-            ("sysproxy.apply", reason),
-            "untrusted_external cannot toggle OS system proxy",
-            &ctx,
-        )
-        .await;
-    }
-
-    // Strict Human-only check: AI actors or non-"human" actor_kind MUST be rejected with UNAUTHORIZED.
-    let explicit_non_human = p
-        .get("actor_kind")
-        .is_some_and(|v| v.as_str().is_none_or(|s| !s.eq_ignore_ascii_case("human")));
-    if !actor.is_human() || explicit_non_human {
-        return err_env(
-            catalog,
-            locale_pref,
-            "sysproxy.apply",
-            GuardrailError::unauthorized(
-                "sysproxy.apply",
-                "system proxy takeover is strictly human-only; AI actors are forbidden",
-            ),
-        );
-    }
+    let (actor, ctx) = match crate::handlers_util::parse_strict_human_ctx(
+        rt,
+        catalog,
+        locale_pref,
+        p,
+        ("sysproxy.apply", reason),
+        "untrusted_external cannot toggle OS system proxy",
+        "system proxy takeover is strictly human-only; AI actors are forbidden",
+    )
+    .await
+    {
+        Ok(v) => v,
+        Err(env) => return env,
+    };
 
     let Some(enable) = p.get("enable").and_then(Value::as_bool) else {
         return crate::handlers_util::invalid_arg_env(

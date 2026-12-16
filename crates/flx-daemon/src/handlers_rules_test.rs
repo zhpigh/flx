@@ -2,30 +2,38 @@
 
 use std::net::IpAddr;
 
+use flx_core::cjson as json;
 use flx_core::{
-    RouteQuery, parse_target_endpoint, resolve_policy_target_adaptive, validate_path_prefix,
+    JsonObj, RouteQuery, parse_target_endpoint, resolve_policy_target_adaptive,
+    validate_path_prefix,
 };
 use flx_i18n::{LocaleCatalog, ResponseEnvelope};
-use serde::Deserialize;
-use serde_json::{Value, json};
+use serde_json::Value;
 
 use crate::handlers::err_env;
 use crate::handlers_util::ok_connected;
 use crate::runtime::DaemonRuntime;
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug)]
 struct UntrustedRuleTestDto {
     target: String,
-    #[serde(default)]
     app: Option<String>,
-    #[serde(default)]
     app_ancestors: Vec<String>,
-    #[serde(default)]
     port: Option<u16>,
-    #[serde(default)]
     path: Option<String>,
-    #[serde(default)]
     node_name: Option<String>,
+}
+
+fn parse_rule_test_dto(p: &Value) -> Result<UntrustedRuleTestDto, flx_core::GuardrailError> {
+    let obj = JsonObj::from_value(p, false)?;
+    Ok(UntrustedRuleTestDto {
+        target: obj.req_str("target")?,
+        app: obj.opt_str("app")?,
+        app_ancestors: obj.opt_str_vec("app_ancestors")?.unwrap_or_default(),
+        port: obj.opt_u16("port")?,
+        path: obj.opt_str("path")?,
+        node_name: obj.opt_str("node_name")?,
+    })
 }
 
 pub(crate) async fn handle_rules_test(
@@ -34,17 +42,9 @@ pub(crate) async fn handle_rules_test(
     locale_pref: &str,
     p: &Value,
 ) -> ResponseEnvelope {
-    let dto: UntrustedRuleTestDto = match serde_json::from_value(p.clone()) {
+    let dto = match parse_rule_test_dto(p) {
         Ok(d) => d,
-        Err(err) => {
-            return crate::handlers_util::invalid_arg_env(
-                catalog,
-                locale_pref,
-                "rules.test",
-                "target",
-                &err.to_string(),
-            );
-        }
+        Err(err) => return err_env(catalog, locale_pref, "rules.test", err),
     };
     if dto.port == Some(0) {
         return crate::handlers_util::invalid_arg_env(

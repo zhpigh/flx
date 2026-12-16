@@ -51,7 +51,7 @@ impl SovereignTransferServer {
         let limiter = Arc::new(Mutex::new(ConnLimiter::default()));
         let (shutdown_tx, mut shutdown_rx) = watch::channel(false);
 
-        let join = tokio::spawn(async move {
+        let join = flx_core::spawn_boxed(async move {
             let mut reaper = tokio::time::interval(Duration::from_secs(10));
             reaper.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
             loop {
@@ -71,7 +71,7 @@ impl SovereignTransferServer {
                         let l_arc = Arc::clone(&limiter);
                         let root = dest_root.clone();
                         let conn_shutdown = shutdown_rx.clone();
-                        tokio::spawn(async move {
+                        flx_core::spawn_boxed(async move {
                             let _ = handle_server_conn(stream, &root, &s_arc, conn_shutdown).await;
                             if let Ok(mut g) = l_arc.lock() {
                                 g.release(peer.ip());
@@ -255,7 +255,7 @@ async fn handle_offer_handshake(
             "invalid owner_actor slug".into(),
         ));
     }
-    let dto: UntrustedTransferManifestDto = serde_json::from_value(wire.manifest)
+    let dto = UntrustedTransferManifestDto::from_json_value(&wire.manifest)
         .map_err(|e| TransferError::Protocol(format!("decode manifest dto: {e}")))?;
     let manifest = dto.into_validated_manifest(None)?;
     if manifest.chunk_count > MAX_WIRE_OFFER_CHUNKS {
