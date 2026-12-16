@@ -1,13 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
 # One-click Windows Defender Firewall allowance & automatic connectivity retest for flx.
-# Safe idempotent script: adds Private/Domain rules for flx-service.exe (UDP P2P + mDNS)
-# and verifies loopback + UDP listener readiness without weakening system firewall defaults.
+# Safe idempotent script: adds Private/Domain rules for flx-service.exe (UDP P2P + mDNS),
+# optionally registers Defender process exclusions for flx binaries, and verifies readiness.
 
 [CmdletBinding()]
 param(
     [switch]$Apply,
     [switch]$RetestOnly,
+    [switch]$IncludeDefenderExclusion,
     [string]$ServiceExe = "$env:ProgramFiles\flx\flx-service.exe",
+    [string]$ClientExe = "$env:ProgramFiles\flx\flx.exe",
     [int]$MeshUdpPort = 51820,
     [int]$MdnsUdpPort = 5353
 )
@@ -24,7 +26,7 @@ $Rules = @(
 
 function Test-FlxFirewallState {
     $existing = @(Get-NetFirewallRule -Group $RuleGroup -ErrorAction SilentlyContinue)
-    $loopbackOk = Test-NetConnection -ComputerName 127.0.0.1 -WarningAction SilentlyContinue | Out-Null
+    $null = Test-NetConnection -ComputerName 127.0.0.1 -WarningAction SilentlyContinue
     [PSCustomObject]@{
         rule_group       = $RuleGroup
         rules_installed  = $existing.Count
@@ -49,6 +51,10 @@ if ($Apply -and -not $RetestOnly) {
                 -LocalPort $r.LocalPort `
                 -Program $ServiceExe | Out-Null
         }
+    }
+
+    if ($IncludeDefenderExclusion -and (Get-Command Add-MpPreference -ErrorAction SilentlyContinue)) {
+        Add-MpPreference -ExclusionProcess $ServiceExe, $ClientExe -ErrorAction SilentlyContinue
     }
 }
 

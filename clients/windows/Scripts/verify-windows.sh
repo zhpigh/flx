@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
-# Static & contract verification gate for clients/windows (runs on macOS/Linux/Windows).
+# Static, WinTUN, PowerShell & packaging verification gate for clients/windows
+# (runs cross-platform on macOS/Linux/Windows).
 
 set -euo pipefail
 
@@ -9,6 +10,7 @@ WIN_DIR="$(cd "${SCRIPT_DIR}/.." && pwd)"
 
 required_files=(
     "FlxService/FlxCoreNative.cs"
+    "FlxService/FlxWintunBridge.cs"
     "FlxService/FlxWindowsService.cs"
     "FlxShell/FlxThemeTokens.cs"
     "FlxShell/FlxWave18Models.cs"
@@ -17,6 +19,8 @@ required_files=(
     "FlxShell/MainWindow.xaml.cs"
     "FlxShell/FlxWindows.csproj"
     "Scripts/allow-windows-defender.ps1"
+    "Scripts/build-windows-package.ps1"
+    "Scripts/verify-windows.sh"
     "Installer/AppxManifest.xml"
     "Installer/flx-setup.iss"
 )
@@ -40,4 +44,50 @@ for sym in flx_abi_version flx_engine_create flx_engine_destroy flx_tunnel_set_p
     fi
 done
 
-echo "PASS clients/windows/Scripts/verify-windows.sh (${#required_files[@]} files verified, Win64 IntPtr clean, FFI 9/9 aligned)"
+for wsym in WintunCreateAdapter WintunStartSession WintunEndSession WintunCloseAdapter WintunOpenAdapter WintunGetAdapterLUID WintunGetReadWaitEvent WintunReceivePacket WintunSendPacket; do
+    if ! grep -q "${wsym}" "${WIN_DIR}/FlxService/FlxCoreNative.cs" "${WIN_DIR}/FlxService/FlxWintunBridge.cs"; then
+        echo "FAIL: missing WinTUN symbol ${wsym}" >&2
+        exit 1
+    fi
+done
+
+# Cross-platform XML, Inno Setup, and PowerShell syntax + contract verification
+python3 - "${WIN_DIR}" <<'PY'
+import pathlib, sys, xml.etree.ElementTree as ET
+
+win_dir = pathlib.Path(sys.argv[1])
+
+# 1. Validate MSIX AppxManifest.xml well-formedness & identity
+manifest = ET.parse(win_dir / "Installer/AppxManifest.xml").getroot()
+ns = {"f": "http://schemas.microsoft.com/appx/manifest/foundation/windows10"}
+ident = manifest.find("f:Identity", ns)
+assert ident is not None and ident.attrib.get("Name") == "dev.flx.desktop", "Invalid AppxManifest Identity"
+
+# 2. Validate Inno Setup script required sections & zero-UAC service registration
+iss = (win_dir / "Installer/flx-setup.iss").read_text(encoding="utf-8")
+for tok in ("[Setup]", "[Files]", "[Run]", "[UninstallRun]", "wintun.dll", "flx_core.dll", "FlxDaemon"):
+    assert tok in iss, f"Missing token in flx-setup.iss: {tok}"
+
+# 3. Validate PowerShell scripts (balanced braces/parens & required packaging/firewall primitives)
+def check_ps1_balance(path: pathlib.Path, required_tokens):
+    text = path.read_text(encoding="utf-8")
+    assert text.count("{") == text.count("}"), f"Unbalanced braces in {path.name}"
+    assert text.count("(") == text.count(")"), f"Unbalanced parens in {path.name}"
+    for tok in required_tokens:
+        assert tok in text, f"Missing '{tok}' in {path.name}"
+
+check_ps1_balance(
+    win_dir / "Scripts/allow-windows-defender.ps1",
+    ("Set-StrictMode", "New-NetFirewallRule", "Test-NetConnection", "Add-MpPreference", "flx Sovereign Mesh"),
+)
+check_ps1_balance(
+    win_dir / "Scripts/build-windows-package.ps1",
+    ("Set-StrictMode", "MakeAppx.exe", "ISCC.exe", "Get-FileHash", "SHA256", "SHA256SUMS.txt", "CheckOnly"),
+)
+PY
+
+if command -v pwsh >/dev/null 2>&1; then
+    pwsh -NoProfile -NonInteractive -File "${WIN_DIR}/Scripts/build-windows-package.ps1" -CheckOnly >/dev/null
+fi
+
+echo "PASS clients/windows/Scripts/verify-windows.sh (${#required_files[@]} files, Win64 IntPtr clean, FFI 9/9 + WinTUN 9/9, MSIX/Inno/PS1 verified)"
