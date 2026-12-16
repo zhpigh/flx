@@ -21,6 +21,8 @@ const KIND_KEEP_ALIVE: u8 = 0x05;
 const KIND_KEEP_ALIVE_ACK: u8 = 0x06;
 const KIND_PEER_GONE: u8 = 0x07;
 const KIND_QUOTA_EXCEEDED: u8 = 0x08;
+const KIND_AUTH_CHALLENGE: u8 = 0x09;
+const KIND_REGISTER_AUTH: u8 = 0x0A;
 
 /// Client state machine for `DerpRelayClient`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -64,6 +66,16 @@ pub enum DerpFrame {
     },
     QuotaExceeded {
         retry_after_ms: u32,
+    },
+    AuthChallenge {
+        server_region_id: u16,
+        challenge: [u8; 32],
+    },
+    RegisterAuth {
+        peer_key: [u8; 32],
+        region_id: u16,
+        signer_pubkey: [u8; 32],
+        signature: [u8; 64],
     },
 }
 
@@ -123,6 +135,26 @@ impl DerpFrame {
                 body.push(KIND_QUOTA_EXCEEDED);
                 body.extend_from_slice(&retry_after_ms.to_be_bytes());
             }
+            Self::AuthChallenge {
+                server_region_id,
+                challenge,
+            } => {
+                body.push(KIND_AUTH_CHALLENGE);
+                body.extend_from_slice(&server_region_id.to_be_bytes());
+                body.extend_from_slice(challenge);
+            }
+            Self::RegisterAuth {
+                peer_key,
+                region_id,
+                signer_pubkey,
+                signature,
+            } => {
+                body.push(KIND_REGISTER_AUTH);
+                body.extend_from_slice(peer_key);
+                body.extend_from_slice(&region_id.to_be_bytes());
+                body.extend_from_slice(signer_pubkey);
+                body.extend_from_slice(signature);
+            }
         }
         if body.len() > MAX_DERP_FRAME_BYTES {
             return Err(Error::new(
@@ -176,6 +208,20 @@ impl DerpFrame {
             KIND_QUOTA_EXCEEDED if p.len() == 4 => Ok(Self::QuotaExceeded {
                 retry_after_ms: u32::from_be_bytes([p[0], p[1], p[2], p[3]]),
             }),
+            KIND_AUTH_CHALLENGE if p.len() == 34 => Ok(Self::AuthChallenge {
+                server_region_id: u16::from_be_bytes([p[0], p[1]]),
+                challenge: copy_32(&p[2..34]),
+            }),
+            KIND_REGISTER_AUTH if p.len() == 130 => {
+                let mut sig = [0u8; 64];
+                sig.copy_from_slice(&p[66..130]);
+                Ok(Self::RegisterAuth {
+                    peer_key: copy_32(&p[0..32]),
+                    region_id: u16::from_be_bytes([p[32], p[33]]),
+                    signer_pubkey: copy_32(&p[34..66]),
+                    signature: sig,
+                })
+            }
             _ => Err(Error::new(
                 ErrorKind::InvalidData,
                 "unsupported or malformed DERP frame",
@@ -253,6 +299,7 @@ pub struct MeshRelayServerConfig {
     pub handshake_timeout: Duration,
     pub per_peer_queue_cap: usize,
     pub max_frame_bytes: usize,
+    pub require_self_signed_peer_key: bool,
 }
 
 impl MeshRelayServerConfig {
@@ -268,6 +315,7 @@ impl MeshRelayServerConfig {
             handshake_timeout: Duration::from_secs(5),
             per_peer_queue_cap: 64,
             max_frame_bytes: MAX_DERP_FRAME_BYTES,
+            require_self_signed_peer_key: false,
         }
     }
 }

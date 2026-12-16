@@ -12,7 +12,9 @@ pub use mlkem768::{
     MLKEM768_CT_LEN, MLKEM768_DK_LEN, MLKEM768_EK_LEN, MLKEM768_SS_LEN, MlKem768Ciphertext,
     MlKem768DecapKey, MlKem768EncapKey, MlKem768Provider, MlKem768SharedSecret, PureRustMlKem768,
 };
+pub use mlkem768_poly::{compress_d, reduce_q_u32};
 pub use types::{
-    HYBRID_PQ_TRANSCRIPT_DOMAIN, HYBRID_PQ_VERSION, HybridClientFinish, HybridClientHello,
-    HybridPqError, HybridPqPolicy, HybridServerHello, HybridSessionKeys,
+    HYBRID_PQ_CLIENT_SIG_DOMAIN, HYBRID_PQ_SERVER_SIG_DOMAIN, HYBRID_PQ_TRANSCRIPT_DOMAIN,
+    HYBRID_PQ_VERSION, HybridClientFinish, HybridClientHello, HybridPqError, HybridPqPolicy,
+    HybridServerHello, HybridSessionKeys, HybridStaticIdentity,
 };

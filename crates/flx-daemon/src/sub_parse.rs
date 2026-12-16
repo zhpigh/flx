@@ -11,11 +11,14 @@ use flx_core::{
     extract_canonical_host, is_reserved_outbound_name,
 };
 
+use crate::http_fetch::is_allowed_subscription_ip;
+
 #[derive(Debug, Clone)]
 pub(crate) struct ValidatedSubUrl {
     pub host: String,
     pub scheme: String,
     pub port: u16,
+    pub normalized_url: String,
 }
 
 #[derive(Debug, Clone)]
@@ -50,6 +53,12 @@ pub(crate) fn validate_sub_url(
         ));
     }
     let host = extract_canonical_host(url)?;
+    if !host.contains(':') && host.contains("..") {
+        return Err(GuardrailError::invalid_argument(
+            "url",
+            "subscription URL host contains empty DNS label",
+        ));
+    }
     let scheme = scheme_raw.to_ascii_lowercase();
     if scheme != "http" && scheme != "https" {
         return Err(GuardrailError::invalid_argument(
@@ -60,6 +69,21 @@ pub(crate) fn validate_sub_url(
 
     let default_port = if scheme == "https" { 443 } else { 80 };
     let port = extract_authority_port(after_scheme, default_port)?;
+    let suffix = &after_scheme[authority.len()..];
+    let host_part = if host.contains(':') {
+        format!("[{host}]")
+    } else {
+        host.clone()
+    };
+    let explicit_port = authority.strip_prefix('[').map_or_else(
+        || authority.parse::<IpAddr>().is_err() && authority.contains(':'),
+        |r| r.split_once(']').is_some_and(|(_, a)| a.starts_with(':')),
+    );
+    let normalized_url = if explicit_port || port != default_port {
+        format!("{scheme}://{host_part}:{port}{suffix}")
+    } else {
+        format!("{scheme}://{host_part}{suffix}")
+    };
     let host_lower = host.to_ascii_lowercase();
 
     if host_lower == "localhost" || host_lower.ends_with(".localhost") {
@@ -69,7 +93,12 @@ pub(crate) fn validate_sub_url(
                 "SSRF guard blocked loopback/localhost subscription host",
             ));
         }
-        return Ok(ValidatedSubUrl { host, scheme, port });
+        return Ok(ValidatedSubUrl {
+            host,
+            scheme,
+            port,
+            normalized_url,
+        });
     }
 
     if let Ok(parsed_ip) = host_lower.parse::<IpAddr>() {
@@ -91,57 +120,12 @@ pub(crate) fn validate_sub_url(
         ));
     }
 
-    Ok(ValidatedSubUrl { host, scheme, port })
-}
-
-/// Returns `true` ONLY for globally routable unicast IPs (or loopback when `allow_loopback == true`).
-/// Unconditionally rejects RFC1918, CGNAT `100.64/10`, link-local `169.254/16` & `fe80::/10`,
-/// IPv6 ULA `fc00::/7`, Fake-IP `198.18/15`, `0.0.0.0/8`, `::`, multicast, broadcast, and reserved ranges.
-pub(crate) fn is_allowed_subscription_ip(ip: IpAddr, allow_loopback: bool) -> bool {
-    let effective = match ip {
-        IpAddr::V6(v6) => {
-            if v6.is_loopback() {
-                return allow_loopback;
-            }
-            if v6.is_unspecified() {
-                return false;
-            }
-            if let Some(v4) = v6.to_ipv4_mapped() {
-                IpAddr::V4(v4)
-            } else {
-                IpAddr::V6(v6)
-            }
-        }
-        IpAddr::V4(v4) => IpAddr::V4(v4),
-    };
-
-    match effective {
-        IpAddr::V4(v4) => {
-            if v4.is_loopback() {
-                return allow_loopback;
-            }
-            let oct = v4.octets();
-            let is_this_net = oct[0] == 0;
-            let is_cgnat = oct[0] == 100 && (oct[1] & 0xc0) == 64;
-            let is_benchmark_fakeip = oct[0] == 198 && (oct[1] == 18 || oct[1] == 19);
-            let is_reserved = oct[0] >= 240;
-            !(is_this_net
-                || v4.is_private()
-                || is_cgnat
-                || v4.is_link_local()
-                || is_benchmark_fakeip
-                || v4.is_multicast()
-                || v4.is_broadcast()
-                || is_reserved)
-        }
-        IpAddr::V6(v6) => {
-            let seg0 = v6.segments()[0];
-            let is_ula = (seg0 & 0xfe00) == 0xfc00;
-            let is_link_local = (seg0 & 0xffc0) == 0xfe80;
-            let is_site_local = (seg0 & 0xffc0) == 0xfec0;
-            !(v6.is_multicast() || is_ula || is_link_local || is_site_local)
-        }
-    }
+    Ok(ValidatedSubUrl {
+        host,
+        scheme,
+        port,
+        normalized_url,
+    })
 }
 
 pub(crate) fn resolve_redirect_url(
@@ -319,19 +303,6 @@ fn parse_via_universal_importer(text: &str) -> Result<ParsedSubscription, Guardr
         skipped_count: 0,
         warnings,
     })
-}
-
-pub(crate) fn is_fake_ip(ip: IpAddr) -> bool {
-    match ip {
-        IpAddr::V4(v4) => {
-            let oct = v4.octets();
-            oct[0] == 198 && (oct[1] == 18 || oct[1] == 19)
-        }
-        IpAddr::V6(v6) => v6.to_ipv4_mapped().is_some_and(|v4| {
-            let oct = v4.octets();
-            oct[0] == 198 && (oct[1] == 18 || oct[1] == 19)
-        }),
-    }
 }
 
 pub(crate) type ParsedHttpResponse<'a> =

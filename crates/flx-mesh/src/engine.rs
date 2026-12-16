@@ -240,6 +240,20 @@ impl MeshEngine {
     }
 
     pub fn status_snapshot(&self) -> MeshStatusSnapshot {
+        let mut subnet_routes = self.subnets.list();
+        for approved in self.subnet_guard.list_approved() {
+            let exists = subnet_routes
+                .iter()
+                .any(|r| r.cidr == approved.cidr && r.gateway_peer_id == approved.gateway_peer_id);
+            if !exists {
+                subnet_routes.push(SubnetRoute {
+                    cidr: approved.cidr,
+                    gateway_peer_id: approved.gateway_peer_id,
+                    metric: approved.metric,
+                    verified: true,
+                });
+            }
+        }
         MeshStatusSnapshot {
             network_name: self.network.network_name.clone(),
             magic_dns_suffix: self.network.magic_dns_suffix.clone(),
@@ -251,7 +265,7 @@ impl MeshEngine {
             suppressed_link_flickers: self.debouncer.suppressed_flickers(),
             peer_count: self.peers.len(),
             exposed_ports: self.acl.rules(),
-            subnet_routes: self.subnets.list(),
+            subnet_routes,
             exit_node: self.exit_node.clone(),
             companion_mode: self.companion.clone(),
         }

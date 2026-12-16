@@ -94,7 +94,7 @@ pub struct MultipathUdpPeer {
 }
 
 impl MultipathUdpPeer {
-    pub async fn start_loopback(session_id: [u8; 16]) -> io::Result<Self> {
+    pub async fn start_loopback(session_id: [u8; 16], auth_key: [u8; 32]) -> io::Result<Self> {
         let sock = UdpSocket::bind("127.0.0.1:0").await?;
         let listen_addr = sock.local_addr()?;
         let delivered = Arc::new(Mutex::new(Vec::new()));
@@ -105,7 +105,7 @@ impl MultipathUdpPeer {
         let task = tokio::spawn(async move {
             let mut buf = [0u8; 4096];
             while let Ok((n, src)) = sock.recv_from(&mut buf).await {
-                let Ok(frame) = MultipathFrame::decode(&buf[..n]) else {
+                let Ok(frame) = MultipathFrame::decode_authenticated(&buf[..n], &auth_key) else {
                     continue;
                 };
                 if frame.kind != MultipathFrameKind::Data {
@@ -117,7 +117,9 @@ impl MultipathUdpPeer {
                     if !items.is_empty() {
                         del_clone.lock().await.extend(items);
                     }
-                    let _ = sock.send_to(&ack.encode(), src).await;
+                    if let Ok(wire) = ack.encode_authenticated(&auth_key) {
+                        let _ = sock.send_to(&wire, src).await;
+                    }
                 }
             }
         });
@@ -150,12 +152,14 @@ impl Drop for MultipathUdpPeer {
 pub async fn send_with_zero_drop_failover(
     sock: &UdpSocket,
     session: &mut MultipathSession,
+    auth_key: &[u8; 32],
     payload: Vec<u8>,
     max_wait: Duration,
 ) -> Result<(u64, Option<FailoverEvent>), MultipathError> {
     let (addr, frame) = session.prepare_send(payload, Instant::now())?;
     let target_seq = frame.seq;
-    sock.send_to(&frame.encode(), addr)
+    let wire = frame.encode_authenticated(auth_key)?;
+    sock.send_to(&wire, addr)
         .await
         .map_err(|e| MultipathError::MalformedFrame(e.to_string()))?;
 
@@ -167,16 +171,18 @@ pub async fn send_with_zero_drop_failover(
         if let Some((ev, new_addr, retransmits)) = session.evaluate_failover(Instant::now())? {
             failover_seen = Some(ev);
             for rf in retransmits {
-                sock.send_to(&rf.encode(), new_addr)
+                let rf_wire = rf.encode_authenticated(auth_key)?;
+                sock.send_to(&rf_wire, new_addr)
                     .await
                     .map_err(|e| MultipathError::MalformedFrame(e.to_string()))?;
             }
         }
         match tokio::time::timeout(Duration::from_millis(15), sock.recv_from(&mut buf)).await {
-            Ok(Ok((n, _))) => {
-                if let Ok(ack) = MultipathFrame::decode(&buf[..n])
+            Ok(Ok((n, src_addr))) => {
+                if let Ok(ack) = MultipathFrame::decode_authenticated(&buf[..n], auth_key)
                     && ack.kind == MultipathFrameKind::Ack
                     && ack.session_id == session.session_id()
+                    && session.leg_remote_addr(ack.path_id) == Some(src_addr)
                 {
                     let _ = session.on_ack(ack.path_id, ack.seq, Instant::now());
                     if ack.seq == target_seq && session.inflight_len() == 0 {

@@ -4,14 +4,160 @@ use std::io::{Error, ErrorKind};
 use std::net::SocketAddr;
 use std::time::{Duration, Instant};
 
+use ring::signature::{ED25519, Ed25519KeyPair, KeyPair, UnparsedPublicKey};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
 use tokio::net::tcp::{OwnedReadHalf, OwnedWriteHalf};
 use tokio::time::timeout;
+use zeroize::Zeroize;
 
 use crate::derp_state::{
-    DerpClientState, DerpFrame, MAX_DERP_FRAME_BYTES, open_derp_payload, seal_derp_payload,
+    DERP_MAGIC, DerpClientState, DerpFrame, MAX_DERP_FRAME_BYTES, open_derp_payload,
+    seal_derp_payload,
 };
+use crate::identity::PeerIdentity;
+
+pub(crate) fn build_derp_auth_payload(
+    region_id: u16,
+    challenge: &[u8; 32],
+    peer_key: &[u8; 32],
+) -> [u8; 71] {
+    let mut msg = [0u8; 71];
+    msg[0..5].copy_from_slice(&DERP_MAGIC);
+    msg[5..7].copy_from_slice(&region_id.to_be_bytes());
+    msg[7..39].copy_from_slice(challenge);
+    msg[39..71].copy_from_slice(peer_key);
+    msg
+}
+
+pub(crate) fn verify_derp_auth_sig(
+    signer_pubkey: &[u8; 32],
+    region_id: u16,
+    challenge: &[u8; 32],
+    peer_key: &[u8; 32],
+    signature: &[u8; 64],
+) -> bool {
+    if signer_pubkey.iter().all(|&b| b == 0) {
+        return false;
+    }
+    let msg = build_derp_auth_payload(region_id, challenge, peer_key);
+    UnparsedPublicKey::new(&ED25519, signer_pubkey)
+        .verify(&msg, signature)
+        .is_ok()
+}
+
+pub(crate) const DERP_WRITE_TIMEOUT: Duration = Duration::from_secs(5);
+
+pub(crate) async fn authenticate_derp_peer(
+    rd: &mut OwnedReadHalf,
+    wr: &mut OwnedWriteHalf,
+    cfg: &crate::derp_state::MeshRelayServerConfig,
+    global_stop: &mut tokio::sync::watch::Receiver<bool>,
+) -> Result<([u8; 32], [u8; 32]), u8> {
+    if *global_stop.borrow() {
+        return Err(0);
+    }
+    let mut challenge = [0u8; 32];
+    if getrandom::fill(&mut challenge).is_err() {
+        return Err(0);
+    }
+    let Ok(chal_wire) = (DerpFrame::AuthChallenge {
+        server_region_id: cfg.region_id,
+        challenge,
+    })
+    .encode() else {
+        return Err(0);
+    };
+    if !write_all_with_stop(wr, &chal_wire, global_stop, None).await || *global_stop.borrow() {
+        return Err(0);
+    }
+    let reg = tokio::select! {
+        biased;
+        _ = global_stop.changed() => None,
+        res = read_derp_frame(rd, cfg.handshake_timeout, cfg.max_frame_bytes) => res.ok(),
+    };
+    let Some(DerpFrame::RegisterAuth {
+        peer_key,
+        region_id,
+        signer_pubkey,
+        signature,
+    }) = reg
+    else {
+        return Err(2);
+    };
+    let self_proof_ok = !cfg.require_self_signed_peer_key || signer_pubkey == peer_key;
+    if !self_proof_ok
+        || !verify_derp_auth_sig(&signer_pubkey, region_id, &challenge, &peer_key, &signature)
+    {
+        return Err(2);
+    }
+    Ok((peer_key, signer_pubkey))
+}
+
+pub(crate) async fn send_reject_ack(
+    wr: &mut OwnedWriteHalf,
+    server_region_id: u16,
+    reason_code: u8,
+    global_stop: &mut tokio::sync::watch::Receiver<bool>,
+) {
+    if let Ok(rej) = (DerpFrame::RegisterAck {
+        accepted: false,
+        server_region_id,
+        reason_code,
+    })
+    .encode()
+    {
+        let _ = write_all_with_stop(wr, &rej, global_stop, None).await;
+    }
+}
+
+pub(crate) async fn write_all_with_stop(
+    wr: &mut OwnedWriteHalf,
+    wire: &[u8],
+    global_stop: &mut tokio::sync::watch::Receiver<bool>,
+    peer_stop: Option<&mut tokio::sync::watch::Receiver<bool>>,
+) -> bool {
+    if *global_stop.borrow() || peer_stop.as_ref().is_some_and(|p| *p.borrow()) {
+        return false;
+    }
+    match peer_stop {
+        Some(p_stop) => tokio::select! {
+            biased;
+            _ = global_stop.changed() => false,
+            _ = p_stop.changed() => false,
+            res = timeout(DERP_WRITE_TIMEOUT, wr.write_all(wire)) => matches!(res, Ok(Ok(()))),
+        },
+        None => tokio::select! {
+            biased;
+            _ = global_stop.changed() => false,
+            res = timeout(DERP_WRITE_TIMEOUT, wr.write_all(wire)) => matches!(res, Ok(Ok(()))),
+        },
+    }
+}
+
+pub(crate) async fn write_loop(
+    wr: &mut OwnedWriteHalf,
+    rx: &mut tokio::sync::mpsc::Receiver<Vec<u8>>,
+    global_stop: &mut tokio::sync::watch::Receiver<bool>,
+    peer_stop: &mut tokio::sync::watch::Receiver<bool>,
+) {
+    loop {
+        if *global_stop.borrow() || *peer_stop.borrow() {
+            break;
+        }
+        tokio::select! {
+            biased;
+            _ = global_stop.changed() => break,
+            _ = peer_stop.changed() => break,
+            msg = rx.recv() => {
+                let Some(wire) = msg else { break };
+                if !write_all_with_stop(wr, &wire, global_stop, Some(peer_stop)).await {
+                    break;
+                }
+            }
+        }
+    }
+}
 
 pub(crate) async fn read_derp_frame(
     rd: &mut OwnedReadHalf,
@@ -48,23 +194,83 @@ pub struct DerpRelayClient {
 }
 
 impl DerpRelayClient {
+    /// Connect using a sovereign `PeerIdentity` (Ed25519 self-proof: `peer_key == signer_pubkey`).
+    pub async fn connect_with_identity(
+        server_addr: SocketAddr,
+        identity: &PeerIdentity,
+        region_id: u16,
+        wait: Duration,
+    ) -> Result<Self, Error> {
+        let peer_key: [u8; 32] = identity
+            .pubkey_bytes()
+            .try_into()
+            .map_err(|_| Error::new(ErrorKind::InvalidInput, "invalid Ed25519 pubkey length"))?;
+        Self::connect_with_signer(server_addr, peer_key, region_id, wait, peer_key, |msg| {
+            let mut sig = [0u8; 64];
+            let raw = identity.sign(msg);
+            if raw.len() == 64 {
+                sig.copy_from_slice(&raw);
+            }
+            sig
+        })
+        .await
+    }
+
     pub async fn connect(
         server_addr: SocketAddr,
         peer_key: [u8; 32],
         region_id: u16,
         wait: Duration,
     ) -> Result<Self, Error> {
+        let mut seed = [0u8; 32];
+        getrandom::fill(&mut seed).map_err(|_| Error::other("csprng failure"))?;
+        let kp = Ed25519KeyPair::from_seed_unchecked(&seed)
+            .map_err(|_| Error::other("ed25519 keygen failed"))?;
+        seed.zeroize();
+        let mut signer_pub = [0u8; 32];
+        signer_pub.copy_from_slice(kp.public_key().as_ref());
+        Self::connect_with_signer(server_addr, peer_key, region_id, wait, signer_pub, |msg| {
+            let mut sig = [0u8; 64];
+            sig.copy_from_slice(kp.sign(msg).as_ref());
+            sig
+        })
+        .await
+    }
+
+    async fn connect_with_signer(
+        server_addr: SocketAddr,
+        peer_key: [u8; 32],
+        region_id: u16,
+        wait: Duration,
+        signer_pubkey: [u8; 32],
+        sign_fn: impl FnOnce(&[u8]) -> [u8; 64],
+    ) -> Result<Self, Error> {
         let stream = timeout(wait, TcpStream::connect(server_addr))
             .await
             .map_err(|_| Error::new(ErrorKind::TimedOut, "DERP connect timed out"))??;
         let _ = stream.set_nodelay(true);
         let (mut rd, mut wr) = stream.into_split();
-        let reg = DerpFrame::Register {
+        let challenge = match read_derp_frame(&mut rd, wait, MAX_DERP_FRAME_BYTES).await? {
+            DerpFrame::AuthChallenge { challenge, .. } => challenge,
+            _ => {
+                return Err(Error::new(
+                    ErrorKind::InvalidData,
+                    "expected DERP auth challenge",
+                ));
+            }
+        };
+        let auth_msg = build_derp_auth_payload(region_id, &challenge, &peer_key);
+        let signature = sign_fn(&auth_msg);
+        let reg = DerpFrame::RegisterAuth {
             peer_key,
             region_id,
+            signer_pubkey,
+            signature,
         }
         .encode()?;
-        wr.write_all(&reg).await?;
+        timeout(wait, wr.write_all(&reg))
+            .await
+            .map_err(|_| Error::new(ErrorKind::TimedOut, "DERP register write timed out"))??;
         match read_derp_frame(&mut rd, wait, MAX_DERP_FRAME_BYTES).await? {
             DerpFrame::RegisterAck {
                 accepted: true,

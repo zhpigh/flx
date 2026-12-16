@@ -5,24 +5,31 @@ use std::time::{Duration, Instant};
 
 use flx_mesh::{
     DEFAULT_FAILOVER_TIMEOUT_MS, FailoverReason, FaultableUdpPath, HybridPqHandshake,
-    MultipathConfig, MultipathFrame, MultipathFrameKind, MultipathReceiver, MultipathSession,
-    MultipathUdpPeer, PathKind, send_with_zero_drop_failover,
+    HybridStaticIdentity, MultipathConfig, MultipathFrame, MultipathFrameKind, MultipathReceiver,
+    MultipathSession, MultipathUdpPeer, PathKind, send_with_zero_drop_failover,
 };
 use tokio::net::UdpSocket;
 
 #[tokio::test]
 async fn wave28_multipath_zero_drop_failover_over_real_udp_with_pq_session_id() {
-    // 1. Run real X25519 + ML-KEM-768 hybrid PQ handshake to establish session_id
+    // 1. Run real authenticated X25519 + ML-KEM-768 hybrid PQ handshake to establish session_id + auth key
     let pq = HybridPqHandshake::default();
-    let (c_state, c_hello) = pq.client_init().unwrap();
-    let (s_pending, s_hello) = pq.server_respond(&c_hello).unwrap();
-    let (c_keys, c_finish) = pq.client_finish(c_state, &s_hello).unwrap();
+    let c_id = HybridStaticIdentity::generate().unwrap();
+    let s_id = HybridStaticIdentity::generate().unwrap();
+    let (c_state, c_hello) = pq.client_init(&c_id, s_id.public_key()).unwrap();
+    let (s_pending, s_hello) = pq
+        .server_respond(&s_id, c_id.public_key(), &c_hello)
+        .unwrap();
+    let (c_keys, c_finish) = pq.client_finish(&c_id, c_state, &s_hello).unwrap();
     let s_keys = pq.server_finish(s_pending, &c_finish).unwrap();
     assert_eq!(c_keys.session_id, s_keys.session_id);
     let session_id = c_keys.session_id;
+    let auth_key = c_keys.client_to_server_key;
 
     // 2. Start real loopback receiver peer + two real fault-injectable UDP paths (Wi-Fi + 5G)
-    let peer = MultipathUdpPeer::start_loopback(session_id).await.unwrap();
+    let peer = MultipathUdpPeer::start_loopback(session_id, auth_key)
+        .await
+        .unwrap();
     let path_wifi = FaultableUdpPath::start_loopback(peer.listen_addr)
         .await
         .unwrap();
@@ -60,6 +67,7 @@ async fn wave28_multipath_zero_drop_failover_over_real_udp_with_pq_session_id() 
         let (seq, failover) = send_with_zero_drop_failover(
             &sender_sock,
             &mut session,
+            &auth_key,
             payload,
             Duration::from_secs(2),
         )
@@ -79,6 +87,7 @@ async fn wave28_multipath_zero_drop_failover_over_real_udp_with_pq_session_id() 
     let (seq10, ev10) = send_with_zero_drop_failover(
         &sender_sock,
         &mut session,
+        &auth_key,
         b"frame-10".to_vec(),
         Duration::from_secs(2),
     )
@@ -105,6 +114,7 @@ async fn wave28_multipath_zero_drop_failover_over_real_udp_with_pq_session_id() 
         let (seq, failover) = send_with_zero_drop_failover(
             &sender_sock,
             &mut session,
+            &auth_key,
             payload,
             Duration::from_secs(2),
         )

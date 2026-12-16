@@ -2,6 +2,13 @@
 
 use std::collections::BTreeMap;
 
+use crate::config::ConfigError;
+
+/// Maximum permitted nesting depth for inline YAML flow maps (`{a:{b:{...}}}`) to prevent stack overflow DoS.
+pub(crate) const MAX_INLINE_YAML_DEPTH: usize = 16;
+
+pub(crate) type NamedYamlMap = (String, BTreeMap<String, String>);
+
 pub(crate) fn split_top_level_sections(text: &str) -> BTreeMap<String, Vec<String>> {
     let mut sections: BTreeMap<String, Vec<String>> = BTreeMap::new();
     let mut current_sec: Option<String> = None;
@@ -38,7 +45,9 @@ pub(crate) fn split_top_level_sections(text: &str) -> BTreeMap<String, Vec<Strin
     sections
 }
 
-pub(crate) fn parse_yaml_map_list(lines: &[String]) -> Vec<BTreeMap<String, String>> {
+pub(crate) fn parse_yaml_map_list(
+    lines: &[String],
+) -> Result<Vec<BTreeMap<String, String>>, ConfigError> {
     let mut dash_indent: Option<usize> = None;
     let mut current: Option<BTreeMap<String, String>> = None;
     let mut scope_stack: Vec<(usize, String)> = Vec::new();
@@ -79,11 +88,11 @@ pub(crate) fn parse_yaml_map_list(lines: &[String]) -> Vec<BTreeMap<String, Stri
             last_key = None;
             let body = after_dash.trim();
             if body.starts_with('{') && body.ends_with('}') {
-                raw_maps.push(parse_inline_yaml_map(&body[1..body.len() - 1]));
+                raw_maps.push(parse_inline_yaml_map(&body[1..body.len() - 1], 1)?);
             } else {
                 let mut map = BTreeMap::new();
                 if let Some((k, raw_v)) = split_yaml_kv_raw(body) {
-                    insert_kv_or_nested(&mut map, None, &k, raw_v, &mut last_key);
+                    insert_kv_or_nested(&mut map, None, &k, raw_v, &mut last_key, 0)?;
                 }
                 current = Some(map);
             }
@@ -101,17 +110,17 @@ pub(crate) fn parse_yaml_map_list(lines: &[String]) -> Vec<BTreeMap<String, Stri
                     None => k,
                 });
             } else {
-                insert_kv_or_nested(map, prefix.as_deref(), &k, raw_v, &mut last_key);
+                insert_kv_or_nested(map, prefix.as_deref(), &k, raw_v, &mut last_key, 0)?;
             }
         }
     }
     if let Some(map) = current.take() {
         raw_maps.push(map);
     }
-    raw_maps
+    Ok(raw_maps)
 }
 
-pub(crate) fn parse_yaml_named_maps(lines: &[String]) -> Vec<(String, BTreeMap<String, String>)> {
+pub(crate) fn parse_yaml_named_maps(lines: &[String]) -> Result<Vec<NamedYamlMap>, ConfigError> {
     let mut base_indent: Option<usize> = None;
     let mut current_name: Option<String> = None;
     let mut current_map: BTreeMap<String, String> = BTreeMap::new();
@@ -138,7 +147,7 @@ pub(crate) fn parse_yaml_named_maps(lines: &[String]) -> Vec<(String, BTreeMap<S
             scope_stack.clear();
             last_key = None;
             if raw_v.starts_with('{') && raw_v.ends_with('}') {
-                out.push((k, parse_inline_yaml_map(&raw_v[1..raw_v.len() - 1])));
+                out.push((k, parse_inline_yaml_map(&raw_v[1..raw_v.len() - 1], 1)?));
             } else {
                 current_name = Some(k);
             }
@@ -160,14 +169,15 @@ pub(crate) fn parse_yaml_named_maps(lines: &[String]) -> Vec<(String, BTreeMap<S
                     &k,
                     raw_v,
                     &mut last_key,
-                );
+                    0,
+                )?;
             }
         }
     }
     if let Some(prev_name) = current_name.take() {
         out.push((prev_name, current_map));
     }
-    out
+    Ok(out)
 }
 
 fn join_scope(scope_stack: &[(usize, String)]) -> Option<String> {
@@ -190,23 +200,25 @@ fn insert_kv_or_nested(
     key: &str,
     raw_val: &str,
     last_key: &mut Option<String>,
-) {
+    depth: usize,
+) -> Result<(), ConfigError> {
     let full_key = match prefix {
         Some(p) => format!("{p}.{key}"),
         None => key.to_string(),
     };
     *last_key = Some(full_key.clone());
     if raw_val.starts_with('{') && raw_val.ends_with('}') {
-        let nested = parse_inline_yaml_map(&raw_val[1..raw_val.len() - 1]);
+        let nested = parse_inline_yaml_map(&raw_val[1..raw_val.len() - 1], depth + 1)?;
         for (nk, nv) in nested {
             map.insert(format!("{full_key}.{nk}"), nv);
         }
-        return;
+        return Ok(());
     }
     let val = parse_yaml_scalar_or_list(raw_val);
     if !val.is_empty() {
         map.insert(full_key, val);
     }
+    Ok(())
 }
 
 pub(crate) fn strip_yaml_comment(line: &str) -> &str {
@@ -225,17 +237,25 @@ pub(crate) fn strip_yaml_comment(line: &str) -> &str {
     line
 }
 
-fn parse_inline_yaml_map(inner: &str) -> BTreeMap<String, String> {
+fn parse_inline_yaml_map(
+    inner: &str,
+    depth: usize,
+) -> Result<BTreeMap<String, String>, ConfigError> {
+    if depth > MAX_INLINE_YAML_DEPTH {
+        return Err(ConfigError::ParseError(format!(
+            "inline YAML nesting depth exceeds maximum ({MAX_INLINE_YAML_DEPTH})"
+        )));
+    }
     let mut map = BTreeMap::new();
     let mut dummy = None;
     for pair in split_top_level_commas(inner) {
         if let Some((k, raw_v)) = split_yaml_kv_raw(pair.trim())
             && !raw_v.is_empty()
         {
-            insert_kv_or_nested(&mut map, None, &k, raw_v, &mut dummy);
+            insert_kv_or_nested(&mut map, None, &k, raw_v, &mut dummy, depth)?;
         }
     }
-    map
+    Ok(map)
 }
 
 fn split_top_level_commas(input: &str) -> Vec<&str> {

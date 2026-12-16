@@ -8,6 +8,9 @@ use flx_core::routing::trie::IpCidr;
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
+/// Maximum number of advertised routes stored in `SubnetRouteGuard` (anti-OOM bound).
+pub const MAX_SUBNET_ROUTES: usize = 512;
+
 /// Approval lifecycle state of an advertised subnet route (defaults to fail-closed `PendingApproval`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -96,6 +99,11 @@ impl SubnetRouteGuard {
         if !self.local_subnets.contains(&parsed) {
             self.local_subnets.push(parsed);
         }
+        for (rcidr, route) in &mut self.routes {
+            if cidrs_overlap(*rcidr, parsed) && route.state == SubnetApprovalState::Approved {
+                route.state = SubnetApprovalState::Revoked;
+            }
+        }
         Ok(())
     }
 
@@ -150,6 +158,13 @@ impl SubnetRouteGuard {
             advertised_at_unix: now_unix,
             decided_at_unix: None,
         };
+        let exists = self.routes.iter().any(|(_, r)| r.route_id == route_id);
+        if !exists && self.routes.len() >= MAX_SUBNET_ROUTES {
+            return Err(SubnetRouterError::LoopDetected {
+                cidr: canonical_cidr,
+                reason: format!("subnet route table capacity exceeded ({MAX_SUBNET_ROUTES})"),
+            });
+        }
         self.routes.retain(|(_, r)| r.route_id != route_id);
         self.routes.push((parsed, route.clone()));
         Ok(route)
@@ -216,31 +231,25 @@ impl SubnetRouteGuard {
 
     /// Resolve `dst` using Longest-Prefix Match across APPROVED routes of TRUSTED peers only.
     pub fn lookup(&self, dst: IpAddr) -> Option<SubnetRouteDecision> {
-        let mut best: Option<&AdvertisedSubnetRoute> = None;
-        for (cidr, route) in &self.routes {
-            if route.state != SubnetApprovalState::Approved {
-                continue;
-            }
-            if !self.trusted_peers.contains(&route.gateway_peer_id) {
-                continue;
-            }
-            if !cidr.contains(dst) {
-                continue;
-            }
-            let better = match best {
-                None => true,
-                Some(cur) => {
-                    route.prefix_len > cur.prefix_len
-                        || (route.prefix_len == cur.prefix_len && route.metric < cur.metric)
-                        || (route.prefix_len == cur.prefix_len
-                            && route.metric == cur.metric
-                            && route.gateway_peer_id < cur.gateway_peer_id)
-                }
-            };
-            if better {
-                best = Some(route);
-            }
+        if self.local_subnets.iter().any(|local| local.contains(dst)) {
+            return None;
         }
+        let best = self
+            .routes
+            .iter()
+            .filter(|(cidr, r)| {
+                r.state == SubnetApprovalState::Approved
+                    && self.trusted_peers.contains(&r.gateway_peer_id)
+                    && !self.local_subnets.iter().any(|l| cidrs_overlap(*l, *cidr))
+                    && cidr.contains(dst)
+            })
+            .map(|(_, r)| r)
+            .min_by(|a, b| {
+                b.prefix_len
+                    .cmp(&a.prefix_len)
+                    .then_with(|| a.metric.cmp(&b.metric))
+                    .then_with(|| a.gateway_peer_id.cmp(&b.gateway_peer_id))
+            });
         best.map(|r| SubnetRouteDecision {
             matched_prefix_len: r.prefix_len,
             route: r.clone(),
@@ -318,33 +327,23 @@ impl SubnetRouteGuard {
                 cidr_str.to_string(),
             ));
         }
+        let loop_err = |reason: &str| SubnetRouterError::LoopDetected {
+            cidr: cidr_str.to_string(),
+            reason: reason.to_string(),
+        };
         if gateway_peer_id == self.local_peer_id {
-            return Err(SubnetRouterError::LoopDetected {
-                cidr: cidr_str.to_string(),
-                reason: "cannot advertise subnet through local node as remote gateway".to_string(),
-            });
+            return Err(loop_err("cannot advertise subnet through local node"));
         }
         if parsed.contains(gateway_virtual_ip) {
-            return Err(SubnetRouterError::LoopDetected {
-                cidr: cidr_str.to_string(),
-                reason: "advertised CIDR contains its own gateway virtual IP".to_string(),
-            });
+            return Err(loop_err("advertised CIDR contains gateway virtual IP"));
         }
         if is_forbidden_underlay_overlap(parsed) {
-            return Err(SubnetRouterError::LoopDetected {
-                cidr: cidr_str.to_string(),
-                reason:
-                    "CIDR overlaps loopback, link-local, multicast, or 100.64.0.0/10 mesh overlay"
-                        .to_string(),
-            });
+            return Err(loop_err(
+                "CIDR overlaps loopback, fake-ip, link-local, multicast, or 100.64/10 overlay",
+            ));
         }
-        for local in &self.local_subnets {
-            if cidrs_overlap(*local, parsed) {
-                return Err(SubnetRouterError::LoopDetected {
-                    cidr: cidr_str.to_string(),
-                    reason: "CIDR overlaps a registered local host subnet".to_string(),
-                });
-            }
+        if self.local_subnets.iter().any(|l| cidrs_overlap(*l, parsed)) {
+            return Err(loop_err("CIDR overlaps a registered local host subnet"));
         }
         Ok(parsed)
     }
@@ -379,11 +378,14 @@ fn cidrs_overlap(a: IpCidr, b: IpCidr) -> bool {
 
 fn is_forbidden_underlay_overlap(cidr: IpCidr) -> bool {
     const FORBIDDEN: &[&str] = &[
+        "0.0.0.0/8",
         "100.64.0.0/10",
         "127.0.0.0/8",
         "169.254.0.0/16",
+        "198.18.0.0/15",
         "224.0.0.0/4",
         "::1/128",
+        "::ffff:0:0/96",
         "fe80::/10",
         "ff00::/8",
     ];

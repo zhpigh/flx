@@ -2,201 +2,26 @@
 //! Cone-NAT node, that trusted node automatically forwards end-to-end encrypted
 //! ciphertext frames for dual-Symmetric NAT peers without ever holding decryption keys.
 
-use std::collections::{BTreeSet, HashMap};
-use std::io::{Error, ErrorKind};
+use std::collections::{BTreeMap, HashMap, VecDeque};
+use std::io::Error;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use ring::aead::{Aad, CHACHA20_POLY1305, LessSafeKey, Nonce, UnboundKey};
 use serde::{Deserialize, Serialize};
 use tokio::net::UdpSocket;
 use tokio::sync::watch;
 use tokio::task::JoinHandle;
 
-use crate::nat_traversal::DetailedNatType;
+use crate::peer_relay_wire::compute_reg_mac;
+pub use crate::peer_relay_wire::{
+    MAX_PEER_RELAY_PAYLOAD, PEER_RELAY_ACK_MAGIC, PEER_RELAY_AUTH_REG_LEN, PEER_RELAY_MAGIC,
+    PEER_RELAY_REG_MAGIC, PeerRelayCandidate, PeerRelayEnvelope, encode_peer_relay_register,
+    select_peer_relay_helper,
+};
 
-/// Wire magic for an E2EE peer-assisted relayed data frame (`FLXPR1`).
-pub const PEER_RELAY_MAGIC: [u8; 6] = *b"FLXPR1";
-/// Wire magic for peer registration with a helper node (`FLXPRR`).
-pub const PEER_RELAY_REG_MAGIC: [u8; 6] = *b"FLXPRR";
-/// Wire magic for helper registration acknowledgement (`FLXPRA`).
-pub const PEER_RELAY_ACK_MAGIC: [u8; 6] = *b"FLXPRA";
-/// Maximum ciphertext payload bytes inside a single UDP peer-assisted relay envelope.
-pub const MAX_PEER_RELAY_PAYLOAD: usize = 1350;
-
-/// Trust-circle candidate node evaluated for peer-assisted auto-relay eligibility.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct PeerRelayCandidate {
-    pub peer_id: String,
-    pub endpoint: SocketAddr,
-    pub nat_type: DetailedNatType,
-    pub rtt_ms: u32,
-    pub trusted: bool,
-    pub connected: bool,
-    pub relay_opt_in: bool,
-}
-
-/// Select the best eligible trust-circle helper node for dual-Symmetric NAT peers.
-///
-/// Only trusted, connected, opt-in nodes with `OpenInternet`, `FullCone`, or `RestrictedCone`
-/// NAT are eligible. Prefers `OpenInternet > FullCone > RestrictedCone`, then lowest RTT.
-pub fn select_peer_relay_helper(candidates: &[PeerRelayCandidate]) -> Option<PeerRelayCandidate> {
-    candidates
-        .iter()
-        .filter(|c| {
-            c.trusted && c.connected && c.relay_opt_in && c.nat_type.can_assist_peer_relay()
-        })
-        .min_by_key(|c| {
-            let tier = match c.nat_type {
-                DetailedNatType::OpenInternet => 0u8,
-                DetailedNatType::FullCone => 1u8,
-                DetailedNatType::RestrictedCone => 2u8,
-                _ => 9u8,
-            };
-            (tier, c.rtt_ms, c.peer_id.as_str())
-        })
-        .cloned()
-}
-
-/// End-to-end encrypted UDP envelope forwarded opaquely by a helper peer.
-///
-/// The helper node only inspects `(magic, src_tag, dst_tag)` to route the packet;
-/// `ciphertext` is authenticated and encrypted end-to-end between the two peers.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct PeerRelayEnvelope {
-    pub src_tag: [u8; 8],
-    pub dst_tag: [u8; 8],
-    pub nonce: [u8; 12],
-    pub ciphertext: Vec<u8>,
-}
-
-impl PeerRelayEnvelope {
-    /// Seal plaintext with pairwise `e2ee_key` (ChaCha20-Poly1305) bound to `(magic, src_tag, dst_tag)`.
-    pub fn seal_e2ee(
-        src_tag: [u8; 8],
-        dst_tag: [u8; 8],
-        e2ee_key: &[u8; 32],
-        nonce: [u8; 12],
-        plaintext: &[u8],
-    ) -> Result<Self, Error> {
-        if src_tag == dst_tag {
-            return Err(Error::new(
-                ErrorKind::InvalidInput,
-                "cannot relay to self tag",
-            ));
-        }
-        if plaintext.len() + 16 > MAX_PEER_RELAY_PAYLOAD {
-            return Err(Error::new(
-                ErrorKind::InvalidInput,
-                "peer relay plaintext exceeds MTU budget",
-            ));
-        }
-        let aad = build_aad(src_tag, dst_tag);
-        let ub = UnboundKey::new(&CHACHA20_POLY1305, e2ee_key)
-            .map_err(|_| Error::other("invalid e2ee key"))?;
-        let key = LessSafeKey::new(ub);
-        let mut ct = plaintext.to_vec();
-        key.seal_in_place_append_tag(
-            Nonce::assume_unique_for_key(nonce),
-            Aad::from(&aad),
-            &mut ct,
-        )
-        .map_err(|_| Error::other("e2ee seal failed"))?;
-        Ok(Self {
-            src_tag,
-            dst_tag,
-            nonce,
-            ciphertext: ct,
-        })
-    }
-
-    /// Open and authenticate an E2EE envelope at the destination peer.
-    pub fn open_e2ee(
-        &self,
-        expected_dst_tag: [u8; 8],
-        e2ee_key: &[u8; 32],
-    ) -> Result<Vec<u8>, Error> {
-        if self.dst_tag != expected_dst_tag {
-            return Err(Error::new(
-                ErrorKind::PermissionDenied,
-                "peer relay recipient mismatch",
-            ));
-        }
-        if self.src_tag == self.dst_tag {
-            return Err(Error::new(
-                ErrorKind::PermissionDenied,
-                "peer relay reflection rejected",
-            ));
-        }
-        let aad = build_aad(self.src_tag, self.dst_tag);
-        let ub = UnboundKey::new(&CHACHA20_POLY1305, e2ee_key)
-            .map_err(|_| Error::other("invalid e2ee key"))?;
-        let key = LessSafeKey::new(ub);
-        let mut ct = self.ciphertext.clone();
-        let plain = key
-            .open_in_place(
-                Nonce::assume_unique_for_key(self.nonce),
-                Aad::from(&aad),
-                &mut ct,
-            )
-            .map_err(|_| Error::new(ErrorKind::PermissionDenied, "peer relay AEAD auth failed"))?;
-        Ok(plain.to_vec())
-    }
-
-    pub fn encode(&self) -> Result<Vec<u8>, Error> {
-        if self.ciphertext.len() > MAX_PEER_RELAY_PAYLOAD {
-            return Err(Error::new(
-                ErrorKind::InvalidInput,
-                "peer relay ciphertext too large",
-            ));
-        }
-        let mut out = Vec::with_capacity(36 + self.ciphertext.len());
-        out.extend_from_slice(&PEER_RELAY_MAGIC);
-        out.extend_from_slice(&self.src_tag);
-        out.extend_from_slice(&self.dst_tag);
-        out.extend_from_slice(&self.nonce);
-        out.extend_from_slice(&(self.ciphertext.len() as u16).to_be_bytes());
-        out.extend_from_slice(&self.ciphertext);
-        Ok(out)
-    }
-
-    pub fn decode(buf: &[u8]) -> Result<Self, Error> {
-        if buf.len() < 36 || buf[0..6] != PEER_RELAY_MAGIC {
-            return Err(Error::new(
-                ErrorKind::InvalidData,
-                "invalid peer relay envelope header",
-            ));
-        }
-        let ct_len = u16::from_be_bytes([buf[34], buf[35]]) as usize;
-        if ct_len > MAX_PEER_RELAY_PAYLOAD || 36 + ct_len != buf.len() {
-            return Err(Error::new(
-                ErrorKind::InvalidData,
-                "invalid peer relay ciphertext length",
-            ));
-        }
-        let mut src_tag = [0u8; 8];
-        let mut dst_tag = [0u8; 8];
-        let mut nonce = [0u8; 12];
-        src_tag.copy_from_slice(&buf[6..14]);
-        dst_tag.copy_from_slice(&buf[14..22]);
-        nonce.copy_from_slice(&buf[22..34]);
-        Ok(Self {
-            src_tag,
-            dst_tag,
-            nonce,
-            ciphertext: buf[36..].to_vec(),
-        })
-    }
-}
-
-/// Encode a 14-byte peer registration datagram for a `PeerAssistedRelayNode`.
-pub fn encode_peer_relay_register(peer_tag: [u8; 8]) -> [u8; 14] {
-    let mut out = [0u8; 14];
-    out[0..6].copy_from_slice(&PEER_RELAY_REG_MAGIC);
-    out[6..14].copy_from_slice(&peer_tag);
-    out
-}
+const REG_RATE_LIMIT_PER_SEC: u32 = 8;
+const MAX_REPLAY_NONCES_PER_TAG: usize = 64;
 
 /// Configuration for `PeerAssistedRelayNode`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -240,11 +65,11 @@ pub struct PeerAssistedRelayNode {
 }
 
 impl PeerAssistedRelayNode {
-    /// Start a live peer-assisted UDP relay restricted to `allowed_tags` (fail-closed)
-    /// and cleanly terminated when `shutdown_rx` signals `true`.
+    /// Start a live peer-assisted UDP relay restricted to `allowed_peers` (`tag -> 32B auth key`),
+    /// requiring MAC-authenticated registration before updating any peer endpoint.
     pub async fn start(
         config: PeerRelayConfig,
-        allowed_tags: BTreeSet<[u8; 8]>,
+        allowed_peers: BTreeMap<[u8; 8], [u8; 32]>,
         mut shutdown_rx: watch::Receiver<bool>,
     ) -> Result<Self, Error> {
         let sock = UdpSocket::bind(config.listen_addr).await?;
@@ -255,6 +80,9 @@ impl PeerAssistedRelayNode {
         let task = tokio::spawn(async move {
             let mut endpoints: HashMap<[u8; 8], SocketAddr> = HashMap::new();
             let mut rates: HashMap<[u8; 8], (Instant, u32)> = HashMap::new();
+            let mut reg_ip_rates: HashMap<IpAddr, (Instant, u32)> = HashMap::new();
+            let mut reg_tag_rates: HashMap<[u8; 8], (Instant, u32)> = HashMap::new();
+            let mut seen_nonces: HashMap<[u8; 8], VecDeque<[u8; 12]>> = HashMap::new();
             let mut buf = [0u8; 2048];
             loop {
                 if *shutdown_rx.borrow() {
@@ -266,12 +94,43 @@ impl PeerAssistedRelayNode {
                     res = sock.recv_from(&mut buf) => {
                         let Ok((n, src_addr)) = res else { break };
                         let pkt = &buf[..n];
-                        if n == 14 && pkt[0..6] == PEER_RELAY_REG_MAGIC {
-                            let tag = copy_tag(&pkt[6..14]);
-                            if !allowed_tags.contains(&tag) {
+                        let now = Instant::now();
+                        if n >= 6 && pkt[0..6] == PEER_RELAY_REG_MAGIC {
+                            if !consume_rate(&mut reg_ip_rates, src_addr.ip(), now, REG_RATE_LIMIT_PER_SEC) {
+                                state_bg.lock().unwrap_or_else(|e| e.into_inner()).stats.dropped_rate_limited += 1;
+                                continue;
+                            }
+                            if n != PEER_RELAY_AUTH_REG_LEN {
                                 state_bg.lock().unwrap_or_else(|e| e.into_inner()).stats.dropped_untrusted += 1;
                                 continue;
                             }
+                            let tag = copy_tag(&pkt[6..14]);
+                            if !consume_rate(&mut reg_tag_rates, tag, now, REG_RATE_LIMIT_PER_SEC) {
+                                state_bg.lock().unwrap_or_else(|e| e.into_inner()).stats.dropped_rate_limited += 1;
+                                continue;
+                            }
+                            let Some(auth_key) = allowed_peers.get(&tag) else {
+                                state_bg.lock().unwrap_or_else(|e| e.into_inner()).stats.dropped_untrusted += 1;
+                                continue;
+                            };
+                            let mut reg_nonce = [0u8; 12];
+                            reg_nonce.copy_from_slice(&pkt[14..26]);
+                            let expected = compute_reg_mac(auth_key, tag, reg_nonce);
+                            let mut actual = [0u8; 32];
+                            actual.copy_from_slice(&pkt[26..58]);
+                            if blake3::Hash::from(expected) != blake3::Hash::from(actual) {
+                                state_bg.lock().unwrap_or_else(|e| e.into_inner()).stats.dropped_untrusted += 1;
+                                continue;
+                            }
+                            let hist = seen_nonces.entry(tag).or_default();
+                            if hist.contains(&reg_nonce) {
+                                state_bg.lock().unwrap_or_else(|e| e.into_inner()).stats.dropped_untrusted += 1;
+                                continue;
+                            }
+                            if hist.len() >= MAX_REPLAY_NONCES_PER_TAG {
+                                hist.pop_front();
+                            }
+                            hist.push_back(reg_nonce);
                             endpoints.insert(tag, src_addr);
                             state_bg.lock().unwrap_or_else(|e| e.into_inner()).stats.active_peers = endpoints.len();
                             let mut ack = [0u8; 14];
@@ -280,34 +139,27 @@ impl PeerAssistedRelayNode {
                             let _ = sock.send_to(&ack, src_addr).await;
                             continue;
                         }
-                        if n < 36 || pkt[0..6] != PEER_RELAY_MAGIC {
+                        let Ok(env) = PeerRelayEnvelope::decode(pkt) else {
                             continue;
-                        }
-                        let src_tag = copy_tag(&pkt[6..14]);
-                        let dst_tag = copy_tag(&pkt[14..22]);
-                        if !allowed_tags.contains(&src_tag) || !allowed_tags.contains(&dst_tag) {
+                        };
+                        if env.src_tag == env.dst_tag
+                            || !allowed_peers.contains_key(&env.src_tag)
+                            || !allowed_peers.contains_key(&env.dst_tag)
+                            || endpoints.get(&env.src_tag) != Some(&src_addr)
+                        {
                             state_bg.lock().unwrap_or_else(|e| e.into_inner()).stats.dropped_untrusted += 1;
                             continue;
                         }
-                        endpoints.insert(src_tag, src_addr);
-                        let now = Instant::now();
-                        let entry = rates.entry(src_tag).or_insert((now, 0));
-                        if now.duration_since(entry.0) >= Duration::from_secs(1) {
-                            *entry = (now, 0);
-                        }
-                        if entry.1 >= config.max_packets_per_sec_per_peer {
+                        if !consume_rate(&mut rates, env.src_tag, now, config.max_packets_per_sec_per_peer) {
                             state_bg.lock().unwrap_or_else(|e| e.into_inner()).stats.dropped_rate_limited += 1;
                             continue;
                         }
-                        entry.1 += 1;
-
-                        let Some(&dst_addr) = endpoints.get(&dst_tag) else {
+                        let Some(&dst_addr) = endpoints.get(&env.dst_tag) else {
                             let mut g = state_bg.lock().unwrap_or_else(|e| e.into_inner());
                             g.stats.active_peers = endpoints.len();
                             g.stats.dropped_unknown_dst += 1;
                             continue;
                         };
-                        // Opaque ciphertext forwarding: relay never decrypts or modifies bytes.
                         if sock.send_to(pkt, dst_addr).await.is_ok() {
                             let mut g = state_bg.lock().unwrap_or_else(|e| e.into_inner());
                             g.stats.active_peers = endpoints.len();
@@ -352,12 +204,21 @@ impl PeerAssistedRelayNode {
     }
 }
 
-fn build_aad(src_tag: [u8; 8], dst_tag: [u8; 8]) -> [u8; 22] {
-    let mut aad = [0u8; 22];
-    aad[0..6].copy_from_slice(&PEER_RELAY_MAGIC);
-    aad[6..14].copy_from_slice(&src_tag);
-    aad[14..22].copy_from_slice(&dst_tag);
-    aad
+fn consume_rate<K: Eq + std::hash::Hash>(
+    table: &mut HashMap<K, (Instant, u32)>,
+    key: K,
+    now: Instant,
+    limit: u32,
+) -> bool {
+    let entry = table.entry(key).or_insert((now, 0));
+    if now.duration_since(entry.0) >= Duration::from_secs(1) {
+        *entry = (now, 0);
+    }
+    if entry.1 >= limit {
+        return false;
+    }
+    entry.1 += 1;
+    true
 }
 
 fn copy_tag(slice: &[u8]) -> [u8; 8] {

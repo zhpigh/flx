@@ -14,8 +14,9 @@ use super::mlkem768::{
     MlKem768Provider, PureRustMlKem768,
 };
 use super::types::{
-    HYBRID_PQ_TRANSCRIPT_DOMAIN, HYBRID_PQ_VERSION, HybridClientFinish, HybridClientHello,
-    HybridPqError, HybridPqPolicy, HybridServerHello, HybridSessionKeys,
+    HYBRID_PQ_CLIENT_SIG_DOMAIN, HYBRID_PQ_SERVER_SIG_DOMAIN, HYBRID_PQ_VERSION,
+    HybridClientFinish, HybridClientHello, HybridPqError, HybridPqPolicy, HybridServerHello,
+    HybridSessionKeys, HybridStaticIdentity, compute_transcript_hash,
 };
 
 const HYBRID_PQ_IKM_DOMAIN: &[u8] = b"flx.hybrid_pq.v1:ikm:";
@@ -25,6 +26,7 @@ pub struct HybridClientState {
     x25519_secret: StaticSecret,
     mlkem_dk: MlKem768DecapKey,
     client_hello: HybridClientHello,
+    expected_server_pub: [u8; 32],
     policy: HybridPqPolicy,
 }
 
@@ -46,6 +48,8 @@ impl Drop for HybridClientState {
 /// Pending responder handshake state awaiting `HybridClientFinish`.
 pub struct HybridServerPending {
     expected_client_mac: [u8; 32],
+    client_static_pub: [u8; 32],
+    transcript_hash: [u8; 32],
     keys: HybridSessionKeys,
 }
 
@@ -88,8 +92,17 @@ impl<P: MlKem768Provider> HybridPqHandshake<P> {
         Self { provider, policy }
     }
 
-    /// Step 1 (Initiator): generate ephemeral X25519 + ML-KEM-768 keypairs and build `ClientHello`.
-    pub fn client_init(&self) -> Result<(HybridClientState, HybridClientHello), HybridPqError> {
+    /// Step 1 (Initiator): generate ephemeral X25519 + ML-KEM-768 keypairs and bind static identity.
+    pub fn client_init(
+        &self,
+        local_id: &HybridStaticIdentity,
+        expected_server_pub: [u8; 32],
+    ) -> Result<(HybridClientState, HybridClientHello), HybridPqError> {
+        if expected_server_pub.iter().all(|&b| b == 0) {
+            return Err(HybridPqError::IdentityAuthFailed(
+                "expected server static public key cannot be all-zero",
+            ));
+        }
         let mut x_raw = [0u8; 32];
         let mut client_nonce = [0u8; 32];
         getrandom::fill(&mut x_raw).map_err(|_| HybridPqError::RngFailure)?;
@@ -107,6 +120,7 @@ impl<P: MlKem768Provider> HybridPqHandshake<P> {
             version: HYBRID_PQ_VERSION,
             offered_suite: CryptoSuiteId::X25519MlKem768Hybrid,
             require_pq: self.policy == HybridPqPolicy::RequireHybridPq,
+            client_static_pub: local_id.public_key(),
             client_nonce,
             client_x25519_pub,
             client_mlkem_ek: ek.0,
@@ -116,18 +130,28 @@ impl<P: MlKem768Provider> HybridPqHandshake<P> {
                 x25519_secret,
                 mlkem_dk: dk,
                 client_hello: hello.clone(),
+                expected_server_pub,
                 policy: self.policy,
             },
             hello,
         ))
     }
 
-    /// Step 2 (Responder): enforce no downgrade, run X25519 ECDH + ML-KEM-768 encaps, derive keys.
+    /// Step 2 (Responder): enforce no downgrade & expected client static pubkey, derive keys, sign transcript.
     pub fn server_respond(
         &self,
+        local_id: &HybridStaticIdentity,
+        expected_client_pub: [u8; 32],
         client_hello: &HybridClientHello,
     ) -> Result<(HybridServerPending, HybridServerHello), HybridPqError> {
         validate_client_hello(client_hello, self.policy)?;
+        if expected_client_pub.iter().all(|&b| b == 0)
+            || !constant_time_eq(&client_hello.client_static_pub, &expected_client_pub)
+        {
+            return Err(HybridPqError::IdentityAuthFailed(
+                "client static identity mismatch",
+            ));
+        }
 
         let mut x_raw = [0u8; 32];
         let mut server_nonce = [0u8; 32];
@@ -146,10 +170,12 @@ impl<P: MlKem768Provider> HybridPqHandshake<P> {
         let mut server_hello = HybridServerHello {
             version: HYBRID_PQ_VERSION,
             selected_suite: CryptoSuiteId::X25519MlKem768Hybrid,
+            server_static_pub: local_id.public_key(),
             server_nonce,
             server_x25519_pub,
             server_mlkem_ct: ct.0,
             server_confirm_mac: [0u8; 32],
+            server_identity_sig: Vec::new(),
         };
 
         let transcript = compute_transcript_hash(client_hello, &server_hello);
@@ -161,23 +187,45 @@ impl<P: MlKem768Provider> HybridPqHandshake<P> {
         );
         ss_x25519.zeroize();
         server_hello.server_confirm_mac = server_mac;
+        server_hello.server_identity_sig =
+            local_id.sign_transcript(HYBRID_PQ_SERVER_SIG_DOMAIN, &transcript);
 
         Ok((
             HybridServerPending {
                 expected_client_mac: client_mac,
+                client_static_pub: client_hello.client_static_pub,
+                transcript_hash: transcript,
                 keys,
             },
             server_hello,
         ))
     }
 
-    /// Step 3 (Initiator): verify no downgrade, decapsulate ML-KEM-768, verify server transcript MAC.
+    /// Step 3 (Initiator): verify no downgrade, verify server static identity + Ed25519 sig + MAC, sign finish.
     pub fn client_finish(
         &self,
+        local_id: &HybridStaticIdentity,
         state: HybridClientState,
         server_hello: &HybridServerHello,
     ) -> Result<(HybridSessionKeys, HybridClientFinish), HybridPqError> {
         validate_server_hello(server_hello, state.policy)?;
+        if !constant_time_eq(&server_hello.server_static_pub, &state.expected_server_pub) {
+            return Err(HybridPqError::IdentityAuthFailed(
+                "server static identity mismatch",
+            ));
+        }
+
+        let transcript = compute_transcript_hash(&state.client_hello, server_hello);
+        if !HybridStaticIdentity::verify_transcript(
+            &state.expected_server_pub,
+            HYBRID_PQ_SERVER_SIG_DOMAIN,
+            &transcript,
+            &server_hello.server_identity_sig,
+        ) {
+            return Err(HybridPqError::IdentityAuthFailed(
+                "server Ed25519 transcript signature verification failed",
+            ));
+        }
 
         let mut ss_x25519 = x25519_ecdh(&state.x25519_secret, &server_hello.server_x25519_pub)?;
         let ss_mlkem = self
@@ -188,7 +236,6 @@ impl<P: MlKem768Provider> HybridPqHandshake<P> {
             )
             .map_err(|e| HybridPqError::InvalidMlKemPayload(e.to_string()))?;
 
-        let transcript = compute_transcript_hash(&state.client_hello, server_hello);
         let (keys, expected_server_mac, client_mac) = derive_hybrid_keys(
             &ss_x25519,
             ss_mlkem.as_bytes(),
@@ -200,20 +247,33 @@ impl<P: MlKem768Provider> HybridPqHandshake<P> {
         if !constant_time_eq(&server_hello.server_confirm_mac, &expected_server_mac) {
             return Err(HybridPqError::TranscriptConfirmationFailed);
         }
+        let client_identity_sig =
+            local_id.sign_transcript(HYBRID_PQ_CLIENT_SIG_DOMAIN, &transcript);
         Ok((
             keys,
             HybridClientFinish {
                 client_confirm_mac: client_mac,
+                client_identity_sig,
             },
         ))
     }
 
-    /// Step 4 (Responder): verify initiator transcript-bound confirmation MAC.
+    /// Step 4 (Responder): verify initiator Ed25519 transcript signature and confirmation MAC.
     pub fn server_finish(
         &self,
         pending: HybridServerPending,
         finish: &HybridClientFinish,
     ) -> Result<HybridSessionKeys, HybridPqError> {
+        if !HybridStaticIdentity::verify_transcript(
+            &pending.client_static_pub,
+            HYBRID_PQ_CLIENT_SIG_DOMAIN,
+            &pending.transcript_hash,
+            &finish.client_identity_sig,
+        ) {
+            return Err(HybridPqError::IdentityAuthFailed(
+                "client Ed25519 transcript signature verification failed",
+            ));
+        }
         if !constant_time_eq(&finish.client_confirm_mac, &pending.expected_client_mac) {
             return Err(HybridPqError::TranscriptConfirmationFailed);
         }
@@ -276,25 +336,6 @@ fn x25519_ecdh(secret: &StaticSecret, peer_pub: &[u8; 32]) -> Result<[u8; 32], H
         return Err(HybridPqError::InvalidX25519Key);
     }
     Ok(bytes)
-}
-
-fn compute_transcript_hash(client: &HybridClientHello, server: &HybridServerHello) -> [u8; 32] {
-    let mut h = blake3::Hasher::new_derive_key(HYBRID_PQ_TRANSCRIPT_DOMAIN);
-    h.update(&[client.version]);
-    h.update(&client.offered_suite.wire_id().to_be_bytes());
-    h.update(&[u8::from(client.require_pq)]);
-    h.update(&client.client_nonce);
-    h.update(&client.client_x25519_pub);
-    h.update(&(client.client_mlkem_ek.len() as u32).to_be_bytes());
-    h.update(&client.client_mlkem_ek);
-
-    h.update(&[server.version]);
-    h.update(&server.selected_suite.wire_id().to_be_bytes());
-    h.update(&server.server_nonce);
-    h.update(&server.server_x25519_pub);
-    h.update(&(server.server_mlkem_ct.len() as u32).to_be_bytes());
-    h.update(&server.server_mlkem_ct);
-    *h.finalize().as_bytes()
 }
 
 fn derive_hybrid_keys(

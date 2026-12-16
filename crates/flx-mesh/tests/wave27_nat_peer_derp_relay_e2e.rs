@@ -4,7 +4,7 @@
 //! - RFC 6887 PCP MAP & UPnP IGD SOAP port-mapping wire codecs + live UDP probe
 //! - Trust-circle Peer-Assisted Auto-Relay E2EE zero-plaintext forwarding
 
-use std::collections::BTreeSet;
+use std::collections::BTreeMap;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::sync::Arc;
 use std::time::Duration;
@@ -259,7 +259,11 @@ async fn peer_assisted_auto_relay_selection_and_e2ee_zero_plaintext_forwarding()
     let tag_a = *b"SYMM_A01";
     let tag_b = *b"SYMM_B02";
     let tag_untrusted = *b"EVIL_999";
-    let allowed: BTreeSet<[u8; 8]> = [tag_a, tag_b].into_iter().collect();
+    let auth_a = [0x11u8; 32];
+    let auth_b = [0x22u8; 32];
+    let auth_evil = [0x99u8; 32];
+    let allowed: BTreeMap<[u8; 8], [u8; 32]> =
+        [(tag_a, auth_a), (tag_b, auth_b)].into_iter().collect();
     let (stop_tx, stop_rx) = watch::channel(false);
     let helper = PeerAssistedRelayNode::start(PeerRelayConfig::default(), allowed, stop_rx)
         .await
@@ -270,13 +274,19 @@ async fn peer_assisted_auto_relay_selection_and_e2ee_zero_plaintext_forwarding()
     let sock_b = UdpSocket::bind("127.0.0.1:0").await.expect("sock b");
     let sock_evil = UdpSocket::bind("127.0.0.1:0").await.expect("sock evil");
 
-    // Register A and B with the trust-circle helper.
+    // Register A and B with the trust-circle helper using MAC-authenticated registration.
     sock_a
-        .send_to(&encode_peer_relay_register(tag_a), helper_addr)
+        .send_to(
+            &encode_peer_relay_register(tag_a, &auth_a, [1u8; 12]),
+            helper_addr,
+        )
         .await
         .unwrap();
     sock_b
-        .send_to(&encode_peer_relay_register(tag_b), helper_addr)
+        .send_to(
+            &encode_peer_relay_register(tag_b, &auth_b, [2u8; 12]),
+            helper_addr,
+        )
         .await
         .unwrap();
     let mut ack = [0u8; 64];
@@ -291,7 +301,10 @@ async fn peer_assisted_auto_relay_selection_and_e2ee_zero_plaintext_forwarding()
 
     // Untrusted peer registration is dropped fail-closed.
     sock_evil
-        .send_to(&encode_peer_relay_register(tag_untrusted), helper_addr)
+        .send_to(
+            &encode_peer_relay_register(tag_untrusted, &auth_evil, [3u8; 12]),
+            helper_addr,
+        )
         .await
         .unwrap();
 

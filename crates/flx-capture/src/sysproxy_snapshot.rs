@@ -2,7 +2,9 @@ use std::fs;
 use std::io::{Error, ErrorKind};
 use std::path::{Path, PathBuf};
 
-use flx_core::config::persistence::write_atomic_file_no_backup;
+use flx_core::config::persistence::{
+    read_regular_file_nofollow_bounded, write_atomic_file_no_backup,
+};
 use serde::{Deserialize, Serialize};
 
 use crate::sysproxy::{ProxyEndpoint, ProxySnapshot};
@@ -76,19 +78,16 @@ impl ProxySnapshotFile {
     }
 
     /// Load an existing snapshot record if present; returns `Ok(None)` when absent.
+    /// Uses `O_NOFOLLOW` + pre-read/streaming size bound to defeat symlink attacks and size TOCTOU.
     pub fn load(&self) -> Result<Option<SysProxySnapshotRecord>, Error> {
-        let meta = match fs::metadata(&self.path) {
-            Ok(m) => m,
-            Err(e) if e.kind() == ErrorKind::NotFound => return Ok(None),
-            Err(e) => return Err(e),
+        let bytes = match read_regular_file_nofollow_bounded(&self.path, MAX_SNAPSHOT_FILE_BYTES) {
+            Ok(b) => b,
+            Err(flx_core::ConfigError::Io(e)) if e.kind() == ErrorKind::NotFound => {
+                return Ok(None);
+            }
+            Err(flx_core::ConfigError::Io(e)) => return Err(e),
+            Err(other) => return Err(Error::new(ErrorKind::InvalidData, other.to_string())),
         };
-        if meta.len() > MAX_SNAPSHOT_FILE_BYTES {
-            return Err(Error::new(
-                ErrorKind::InvalidData,
-                "sysproxy snapshot file exceeds 64 KiB cap",
-            ));
-        }
-        let bytes = fs::read(&self.path)?;
         let record = flx_core::parse_json_utf8::<SysProxySnapshotRecord>(&bytes)
             .map_err(|e| Error::new(ErrorKind::InvalidData, format!("parse snapshot: {e}")))?;
         Ok(Some(record))

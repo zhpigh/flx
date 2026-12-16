@@ -2,7 +2,7 @@
 
 use flx_core::CryptoSuiteId;
 use flx_proto::{
-    HybridClientFinish, HybridPqError, HybridPqHandshake, HybridPqPolicy, MLKEM768_CT_LEN,
+    HybridClientFinish, HybridPqHandshake, HybridPqPolicy, HybridStaticIdentity, MLKEM768_CT_LEN,
     MLKEM768_DK_LEN, MLKEM768_EK_LEN, MLKEM768_SS_LEN, MlKem768Ciphertext, MlKem768EncapKey,
     MlKem768Provider, PureRustMlKem768, protocol_capabilities, sha3_256,
 };
@@ -84,7 +84,12 @@ fn wave28_pure_rust_mlkem768_roundtrip_implicit_rejection_and_zeroize() {
 #[test]
 fn wave28_hybrid_pq_handshake_transcript_binding_and_anti_downgrade() {
     let hs = HybridPqHandshake::default();
-    let (client_state, client_hello) = hs.client_init().unwrap();
+    let client_id = HybridStaticIdentity::generate().unwrap();
+    let server_id = HybridStaticIdentity::generate().unwrap();
+    let client_pub = client_id.public_key();
+    let server_pub = server_id.public_key();
+
+    let (client_state, client_hello) = hs.client_init(&client_id, server_pub).unwrap();
     assert_eq!(
         client_hello.offered_suite,
         CryptoSuiteId::X25519MlKem768Hybrid
@@ -92,14 +97,18 @@ fn wave28_hybrid_pq_handshake_transcript_binding_and_anti_downgrade() {
     assert!(client_hello.require_pq);
     assert_eq!(client_hello.client_mlkem_ek.len(), MLKEM768_EK_LEN);
 
-    let (server_pending, server_hello) = hs.server_respond(&client_hello).unwrap();
+    let (server_pending, server_hello) = hs
+        .server_respond(&server_id, client_pub, &client_hello)
+        .unwrap();
     assert_eq!(
         server_hello.selected_suite,
         CryptoSuiteId::X25519MlKem768Hybrid
     );
     assert_eq!(server_hello.server_mlkem_ct.len(), MLKEM768_CT_LEN);
 
-    let (mut client_keys, client_finish) = hs.client_finish(client_state, &server_hello).unwrap();
+    let (mut client_keys, client_finish) = hs
+        .client_finish(&client_id, client_state, &server_hello)
+        .unwrap();
     let server_keys = hs.server_finish(server_pending, &client_finish).unwrap();
 
     assert_eq!(client_keys.session_id, server_keys.session_id);
@@ -120,52 +129,69 @@ fn wave28_hybrid_pq_handshake_transcript_binding_and_anti_downgrade() {
     assert!(client_keys.scrub());
 
     // Downgrade attack 1: client tries to offer classical X25519
-    let (_, mut downgraded_ch) = hs.client_init().unwrap();
+    let (_, mut downgraded_ch) = hs.client_init(&client_id, server_pub).unwrap();
     downgraded_ch.offered_suite = CryptoSuiteId::X25519;
-    let err = hs.server_respond(&downgraded_ch).err().unwrap();
+    let err = hs
+        .server_respond(&server_id, client_pub, &downgraded_ch)
+        .err()
+        .unwrap();
     assert_eq!(err.error_code(), "hybrid_pq_downgrade_detected");
 
     // Downgrade attack 2: client clears require_pq
-    let (_, mut nop_ch) = hs.client_init().unwrap();
+    let (_, mut nop_ch) = hs.client_init(&client_id, server_pub).unwrap();
     nop_ch.require_pq = false;
-    let err = hs.server_respond(&nop_ch).err().unwrap();
+    let err = hs
+        .server_respond(&server_id, client_pub, &nop_ch)
+        .err()
+        .unwrap();
     assert_eq!(err.error_code(), "hybrid_pq_downgrade_detected");
 
     // Downgrade attack 3: MITM rewrites ServerHello selected_suite to classical
-    let (cs3, ch3) = hs.client_init().unwrap();
-    let (_, mut sh3) = hs.server_respond(&ch3).unwrap();
+    let (cs3, ch3) = hs.client_init(&client_id, server_pub).unwrap();
+    let (_, mut sh3) = hs.server_respond(&server_id, client_pub, &ch3).unwrap();
     sh3.selected_suite = CryptoSuiteId::X25519ChaCha20Blake3;
-    let err = hs.client_finish(cs3, &sh3).err().unwrap();
+    let err = hs.client_finish(&client_id, cs3, &sh3).err().unwrap();
     assert_eq!(err.error_code(), "hybrid_pq_downgrade_detected");
 
-    // Transcript tampering 4: MITM flips a bit in ML-KEM ciphertext -> FO implicit rejection + MAC fail
-    let (cs4, ch4) = hs.client_init().unwrap();
-    let (_, mut sh4) = hs.server_respond(&ch4).unwrap();
+    // Transcript tampering 4: MITM flips a bit in ML-KEM ciphertext -> Ed25519 sig / MAC fail
+    let (cs4, ch4) = hs.client_init(&client_id, server_pub).unwrap();
+    let (_, mut sh4) = hs.server_respond(&server_id, client_pub, &ch4).unwrap();
     sh4.server_mlkem_ct[17] ^= 0x80;
-    let err = hs.client_finish(cs4, &sh4).err().unwrap();
-    assert_eq!(err, HybridPqError::TranscriptConfirmationFailed);
-    assert_eq!(err.error_code(), "hybrid_pq_transcript_confirmation_failed");
+    let err = hs.client_finish(&client_id, cs4, &sh4).err().unwrap();
+    assert_eq!(err.error_code(), "hybrid_pq_identity_auth_failed");
 
     // Transcript tampering 5: MITM flips a bit in server_nonce
-    let (cs5, ch5) = hs.client_init().unwrap();
-    let (_, mut sh5) = hs.server_respond(&ch5).unwrap();
+    let (cs5, ch5) = hs.client_init(&client_id, server_pub).unwrap();
+    let (_, mut sh5) = hs.server_respond(&server_id, client_pub, &ch5).unwrap();
     sh5.server_nonce[0] ^= 0x01;
-    let err = hs.client_finish(cs5, &sh5).err().unwrap();
-    assert_eq!(err.error_code(), "hybrid_pq_transcript_confirmation_failed");
+    let err = hs.client_finish(&client_id, cs5, &sh5).err().unwrap();
+    assert_eq!(err.error_code(), "hybrid_pq_identity_auth_failed");
 
     // Transcript tampering 6: forged ClientFinish MAC rejected by server
-    let (_, ch6) = hs.client_init().unwrap();
-    let (sp6, _) = hs.server_respond(&ch6).unwrap();
-    let bad_finish = HybridClientFinish {
-        client_confirm_mac: [0xAB; 32],
-    };
-    let err = hs.server_finish(sp6, &bad_finish).err().unwrap();
+    let (cs6, ch6) = hs.client_init(&client_id, server_pub).unwrap();
+    let (sp6, sh6) = hs.server_respond(&server_id, client_pub, &ch6).unwrap();
+    let (_, mut good_finish) = hs.client_finish(&client_id, cs6, &sh6).unwrap();
+    good_finish.client_confirm_mac[0] ^= 0xFF;
+    let err = hs.server_finish(sp6, &good_finish).err().unwrap();
     assert_eq!(err.error_code(), "hybrid_pq_transcript_confirmation_failed");
 
+    // Transcript tampering 7: forged ClientFinish with bogus signature rejected by server
+    let (_, ch7) = hs.client_init(&client_id, server_pub).unwrap();
+    let (sp7, _) = hs.server_respond(&server_id, client_pub, &ch7).unwrap();
+    let bad_finish = HybridClientFinish {
+        client_confirm_mac: [0xAB; 32],
+        client_identity_sig: vec![0xCD; 64],
+    };
+    let err = hs.server_finish(sp7, &bad_finish).err().unwrap();
+    assert_eq!(err.error_code(), "hybrid_pq_identity_auth_failed");
+
     // Low-order X25519 public key rejected
-    let (_, mut bad_x_ch) = hs.client_init().unwrap();
+    let (_, mut bad_x_ch) = hs.client_init(&client_id, server_pub).unwrap();
     bad_x_ch.client_x25519_pub = [0u8; 32];
-    let err = hs.server_respond(&bad_x_ch).err().unwrap();
+    let err = hs
+        .server_respond(&server_id, client_pub, &bad_x_ch)
+        .err()
+        .unwrap();
     assert_eq!(err.error_code(), "hybrid_pq_invalid_x25519_key");
 
     // Capability advertisement check
