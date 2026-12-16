@@ -114,7 +114,9 @@ pub(crate) fn try_route_wave18_rpc<'a>(
             locale_pref,
             p,
         ))),
-        _ => None,
+        other => {
+            crate::handlers_feedback::try_route_feedback_rpc(rt, catalog, locale_pref, other, p)
+        }
     }
 }
 

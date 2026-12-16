@@ -1,8 +1,12 @@
 //! Local 0600 Unix Domain Socket control plane with capability token auth and JSON-RPC 2.0.
 
 pub mod client;
+pub mod feedback_relay;
+pub mod feedback_state;
 pub mod geo_fetch;
 pub mod handlers;
+mod handlers_feedback;
+mod handlers_feedback_aux;
 mod handlers_intent;
 mod handlers_ops;
 mod handlers_pair;
@@ -42,6 +46,8 @@ mod web_share_http;
 pub mod web_share_ui;
 
 pub use client::DaemonClient;
+pub use feedback_relay::RelaySubmitOutcome;
+pub use feedback_state::FeedbackRuntime;
 pub use geo_fetch::{bootstrap_or_update_geo_pack, spawn_geo_auto_update_loop};
 pub use handlers::{dispatch_rpc, dispatch_rpc_with_runtime};
 pub use handlers_wave12::NetworkRecoverReport;

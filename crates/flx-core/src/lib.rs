@@ -3,6 +3,7 @@
 pub mod config;
 pub mod diagnose;
 pub mod dns;
+pub mod feedback;
 pub mod future;
 pub mod host;
 pub mod isolated_proxy;
@@ -44,6 +45,17 @@ pub use dns::{
     DnsHealthSnapshot, DnsHealthState, DnsHealthWatchdog, DnsResolutionSource, DnsResolveOutcome,
     DnsUpstreamRoute, DnsWatchdogConfig, FakeIpPool, MESH_DNS_SUFFIX, UnifiedDnsConfig,
     UnifiedDnsEngine, sniffer,
+};
+pub use feedback::{
+    AnonymousRelayOption, CrashNotice, CrashNoticeDraft, CrashNoticeStore,
+    DEFAULT_ANONYMOUS_RELAY_URL, DEFAULT_FEEDBACK_EMAIL, DEFAULT_FRICTION_RING_CAPACITY,
+    DEFAULT_GITHUB_REPO, FEEDBACK_SCHEMA_VERSION, FeedbackDiagnostics, FeedbackDraft,
+    FeedbackEndpoints, FeedbackEnv, FeedbackError, FeedbackKind, FeedbackPayload, FeedbackPreview,
+    FeedbackProduct, FeedbackSanitizer, FeedbackSource, FrictionCategory, FrictionCluster,
+    FrictionEvent, FrictionEventDraft, FrictionRing, GithubSubmissionOption, LocalBundleFiles,
+    MAX_ANONYMOUS_PAYLOAD_BYTES, MAX_CRASH_NOTICE_BYTES, MAX_GITHUB_URL_LEN, MAX_MAILTO_URL_LEN,
+    MailtoSubmissionOption, RedactionReport, SubmissionChannels, build_feedback_preview,
+    validate_submit_gate, write_local_bundle,
 };
 pub use future::{
     DefaultKeyExchangeNegotiator, IntentChannelStrategy, IntentRoute, IntentRoutePlan,

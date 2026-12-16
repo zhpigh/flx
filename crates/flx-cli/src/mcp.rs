@@ -246,6 +246,23 @@ async fn call_tool(
                 .rpc("liquid.route", Value::Object(payload), loc)
                 .await
         }
+        "flx_feedback_preview" => {
+            backend
+                .rpc("feedback.preview", with_ai_actor(args), loc)
+                .await
+        }
+        "flx_feedback_submit" => {
+            backend
+                .rpc("feedback.submit", with_ai_actor(args), loc)
+                .await
+        }
+        "flx_feedback_crash_pending" => backend.rpc("feedback.crash_pending", json!({}), loc).await,
+        "flx_feedback_crash_dismiss" => backend.rpc("feedback.crash_dismiss", json!({}), loc).await,
+        "flx_feedback_report_friction" => {
+            backend
+                .rpc("feedback.report_friction", with_ai_actor(args), loc)
+                .await
+        }
         other => invalid_tool_arg("tool", other, loc.as_deref().unwrap_or("system")),
     }
 }
