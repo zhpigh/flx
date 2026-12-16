@@ -12,6 +12,7 @@ struct SubscriptionGroupHeader: View {
     let title: String
     let count: Int
     let subscription: SubscriptionMetaView?
+    var infoBannerSubtitle: String? = nil
     let isManualGroup: Bool
     let isRealSubscription: Bool
     let isCollapsed: Bool
@@ -34,8 +35,15 @@ struct SubscriptionGroupHeader: View {
     @State private var isMenuHovered: Bool = false
 
     private var quotaSummary: String? {
-        guard let sub = subscription else { return nil }
-        let parts = [sub.formattedQuota, sub.formattedExpiryDate].compactMap { $0 }
+        var parts: [String] = []
+        if let quota = subscription?.formattedQuota {
+            parts.append(quota)
+        }
+        if let info = infoBannerSubtitle, !info.isEmpty {
+            parts.append(info)
+        } else if let expiry = subscription?.formattedExpiryDate {
+            parts.append(expiry)
+        }
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 

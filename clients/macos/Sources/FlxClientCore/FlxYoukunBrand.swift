@@ -49,7 +49,7 @@ public enum FlxYoukunBrand {
         "C380 212 379 217 374 218C366 220 344 220 335 220C328 220 325 220 319 216" +
         "C313 213 304 205 297 199C309 189 324 179 333 167C342 154 344 137 350 123Z"
 
-    private static let primaryData =
+    private static let bodyData =
         "M417 242C406 254 397 269 383 281C368 293 347 306 331 314C315 322 302 325 284 329" +
         "C266 333 246 330 223 338C201 346 167 368 149 376C137 382 126 384 117 386" +
         "C108 388 102 388 94 389C107 384 120 381 133 375C146 368 162 358 173 350" +
@@ -57,13 +57,22 @@ public enum FlxYoukunBrand {
         "C204 250 198 234 191 222C184 210 175 199 164 189C153 180 138 172 126 165" +
         "C132 163 138 160 146 159C154 158 164 158 175 159C187 160 204 163 216 167" +
         "C228 172 237 176 250 184C266 195 300 222 317 233C330 241 341 245 352 248" +
-        "C364 251 376 252 387 251C398 250 407 245 417 242Z " +
+        "C364 251 376 252 387 251C398 250 407 245 417 242Z"
+
+    private static let crestData =
         "M315 211C324 212 331 215 342 215C353 215 372 212 382 213C391 214 397 221 403 222" +
         "C407 224 411 224 415 224C408 228 403 233 394 234C385 236 372 236 362 235" +
         "C353 233 346 230 339 226C331 223 322 217 315 212L315 211Z"
 
     public static let secondaryPath: CGPath = parseSvgPath(secondaryData)
-    public static let primaryPath: CGPath = parseSvgPath(primaryData)
+    public static let bodyPath: CGPath = parseSvgPath(bodyData)
+    public static let crestPath: CGPath = parseSvgPath(crestData)
+    public static var primaryPath: CGPath {
+        let p = CGMutablePath()
+        p.addPath(bodyPath)
+        p.addPath(crestPath)
+        return p
+    }
 
     private static let cacheLock = NSLock()
     private static var iconCache: [Int: NSImage] = [:]
@@ -122,58 +131,33 @@ public enum FlxYoukunBrand {
         }
         cacheLock.unlock()
 
+        let img = renderIconImage(for: theme, pixelSize: dim, progress: 0.0)
+        cacheLock.lock()
+        iconCache[key] = img
+        cacheLock.unlock()
+        return img
+    }
+
+    /// Renders a single frame of the official 420ms Youkun click micro-motion (0.0 & 1.0 are pixel-identical to static).
+    public static func makeAnimatedApplicationIconImage(for theme: SolidTheme, pixelSize: Int = 256, progress: Double) -> NSImage {
+        let clamped = max(0.0, min(1.0, progress))
+        if clamped <= 0.0001 || clamped >= 0.9999 {
+            return makeApplicationIconImage(for: theme, pixelSize: pixelSize)
+        }
+        return renderIconImage(for: theme, pixelSize: max(32, pixelSize), progress: clamped)
+    }
+
+    @inline(never)
+    private static func renderIconImage(for theme: SolidTheme, pixelSize dim: Int, progress: Double) -> NSImage {
         let style = FlxBrandMarkStyle.resolve(for: theme)
         let space = CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB()
         guard let ctx = CGContext(
-            data: nil,
-            width: dim,
-            height: dim,
-            bitsPerComponent: 8,
-            bytesPerRow: dim * 4,
-            space: space,
-            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+            data: nil, width: dim, height: dim, bitsPerComponent: 8, bytesPerRow: dim * 4,
+            space: space, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
         ) else {
             return NSImage(size: NSSize(width: dim / 2, height: dim / 2))
         }
-
-        let s = CGFloat(dim)
-        ctx.setAllowsAntialiasing(true)
-        ctx.setShouldAntialias(true)
-        ctx.interpolationQuality = .high
-
-        ctx.saveGState()
-        ctx.translateBy(x: 0, y: s)
-        ctx.scaleBy(x: s / 512.0, y: -s / 512.0)
-
-        let box = CGRect(x: 16, y: 16, width: 480, height: 480)
-        let squircle = CGPath(roundedRect: box, cornerWidth: 108, cornerHeight: 108, transform: nil)
-
-        ctx.saveGState()
-        ctx.addPath(squircle)
-        ctx.clip()
-        let gradColors = [
-            cgColor(style.bgTopHex, space: space),
-            cgColor(style.bgBottomHex, space: space)
-        ] as CFArray
-        if let grad = CGGradient(colorsSpace: space, colors: gradColors, locations: [0.0, 1.0]) {
-            ctx.drawLinearGradient(grad, start: CGPoint(x: 256, y: 16), end: CGPoint(x: 256, y: 496), options: [])
-        }
-        ctx.restoreGState()
-
-        ctx.addPath(secondaryPath)
-        ctx.setFillColor(cgColor(style.secondaryHex, space: space))
-        ctx.fillPath(using: .evenOdd)
-
-        ctx.addPath(primaryPath)
-        ctx.setFillColor(cgColor(style.primaryHex, space: space))
-        ctx.fillPath(using: .evenOdd)
-
-        ctx.addPath(squircle)
-        ctx.setStrokeColor(cgColor(style.borderHex, alpha: style.borderAlpha, space: space))
-        ctx.setLineWidth(max(2.0, 512.0 / s))
-        ctx.strokePath()
-        ctx.restoreGState()
-
+        drawIcon(in: ctx, size: CGFloat(dim), style: style, space: space, progress: progress)
         let img = NSImage(size: NSSize(width: CGFloat(dim) / 2.0, height: CGFloat(dim) / 2.0))
         if let cgImg = ctx.makeImage() {
             let rep = NSBitmapImageRep(cgImage: cgImg)
@@ -181,15 +165,79 @@ public enum FlxYoukunBrand {
             img.addRepresentation(rep)
         }
         img.accessibilityDescription = "flx"
-
-        cacheLock.lock()
-        iconCache[key] = img
-        cacheLock.unlock()
         return img
     }
 
+    public static func drawIcon(in ctx: CGContext, size s: CGFloat, style: FlxBrandMarkStyle, space: CGColorSpace, progress: Double) {
+        ctx.setAllowsAntialiasing(true)
+        ctx.setShouldAntialias(true)
+        ctx.interpolationQuality = .high
+        ctx.saveGState()
+        ctx.translateBy(x: 0, y: s)
+        ctx.scaleBy(x: s / 512.0, y: -s / 512.0)
+
+        let box = CGRect(x: 16, y: 16, width: 480, height: 480)
+        let squircle = CGPath(roundedRect: box, cornerWidth: 108, cornerHeight: 108, transform: nil)
+        ctx.saveGState()
+        ctx.addPath(squircle)
+        ctx.clip()
+        let gradColors = [cgColor(style.bgTopHex, space: space), cgColor(style.bgBottomHex, space: space)] as CFArray
+        if let grad = CGGradient(colorsSpace: space, colors: gradColors, locations: [0.0, 1.0]) {
+            ctx.drawLinearGradient(grad, start: CGPoint(x: 256, y: 16), end: CGPoint(x: 256, y: 496), options: [])
+        }
+        drawYoukunLayers(
+            in: ctx,
+            secondaryColor: cgColor(style.secondaryHex, space: space),
+            primaryColor: cgColor(style.primaryHex, space: space),
+            progress: progress
+        )
+        ctx.restoreGState()
+
+        ctx.addPath(squircle)
+        ctx.setStrokeColor(cgColor(style.borderHex, alpha: style.borderAlpha, space: space))
+        ctx.setLineWidth(max(2.0, 512.0 / s))
+        ctx.strokePath()
+        ctx.restoreGState()
+    }
+
+    @inline(never)
+    private static func drawYoukunLayers(in ctx: CGContext, secondaryColor: CGColor, primaryColor: CGColor, progress: Double) {
+        let pose = FlxYoukunMotion.sample(progress: progress)
+        ctx.saveGState()
+        applyPivotTransform(ctx, px: 256, py: 268, tx: pose.wholeTx, ty: pose.wholeTy, deg: pose.wholeDeg, scale: pose.wholeScale)
+
+        ctx.saveGState()
+        applyPivotTransform(ctx, px: 344, py: 214, tx: 0, ty: pose.finTy, deg: pose.finDeg, scale: 1.0)
+        ctx.addPath(secondaryPath)
+        ctx.setFillColor(secondaryColor)
+        ctx.fillPath(using: .evenOdd)
+        ctx.restoreGState()
+
+        ctx.addPath(bodyPath)
+        ctx.setFillColor(primaryColor)
+        ctx.fillPath(using: .evenOdd)
+
+        ctx.saveGState()
+        applyPivotTransform(ctx, px: 356, py: 224, tx: pose.crestTx, ty: 0, deg: pose.crestDeg, scale: 1.0)
+        ctx.addPath(crestPath)
+        ctx.setFillColor(primaryColor)
+        ctx.fillPath(using: .evenOdd)
+        ctx.restoreGState()
+
+        ctx.restoreGState()
+    }
+
+    @inline(never)
+    private static func applyPivotTransform(_ ctx: CGContext, px: CGFloat, py: CGFloat, tx: CGFloat, ty: CGFloat, deg: CGFloat, scale: CGFloat) {
+        if tx == 0 && ty == 0 && deg == 0 && scale == 1.0 { return }
+        ctx.translateBy(x: px + tx, y: py + ty)
+        if deg != 0 { ctx.rotate(by: deg * .pi / 180.0) }
+        if scale != 1.0 { ctx.scaleBy(x: scale, y: scale) }
+        ctx.translateBy(x: -px, y: -py)
+    }
+
     /// Renders the monochrome menu bar template icon (`mark-mono.svg`, `isTemplate = true`).
-    public static func makeMenuBarTemplateImage(active: Bool = true) -> NSImage {
+    public static func makeMenuBarTemplateImage(active: Bool = true, progress: Double = 0.0) -> NSImage {
         let dim: CGFloat = 22
         let img = NSImage(size: NSSize(width: dim, height: dim), flipped: true) { rect in
             guard let ctx = NSGraphicsContext.current?.cgContext else { return false }
@@ -199,12 +247,12 @@ public enum FlxYoukunBrand {
             ctx.setShouldAntialias(true)
             ctx.scaleBy(x: scale, y: scale)
             let primaryAlpha: CGFloat = active ? 1.0 : 0.65
-            ctx.setFillColor(NSColor.black.withAlphaComponent(primaryAlpha * 0.54).cgColor)
-            ctx.addPath(secondaryPath)
-            ctx.fillPath(using: .evenOdd)
-            ctx.setFillColor(NSColor.black.withAlphaComponent(primaryAlpha).cgColor)
-            ctx.addPath(primaryPath)
-            ctx.fillPath(using: .evenOdd)
+            drawYoukunLayers(
+                in: ctx,
+                secondaryColor: NSColor.black.withAlphaComponent(primaryAlpha * 0.54).cgColor,
+                primaryColor: NSColor.black.withAlphaComponent(primaryAlpha).cgColor,
+                progress: progress
+            )
             ctx.restoreGState()
             return true
         }

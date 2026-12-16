@@ -673,8 +673,8 @@ export async function launchChrome(tmpPrefix = 'flx-verify-') {
   await cdp.send('Runtime.enable', {}, sessionId);
 
   return {
-    async setViewport(width, height) {
-      await cdp.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false }, sessionId);
+    async setViewport(width, height, deviceScaleFactor = 1) {
+      await cdp.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor, mobile: false }, sessionId);
     },
     async emulateColorScheme(scheme) {
       await cdp.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: scheme }] }, sessionId);

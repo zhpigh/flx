@@ -68,10 +68,10 @@ struct CraftSegmentedControl<Option: Identifiable & Hashable>: View {
                     }
                 } label: {
                     Text(label(option))
-                        .font(flxFont(compact ? 11.5 : 12, isSelected ? .medium : .regular))
+                        .font(flxFont(compact ? 11.5 : 12, isSelected ? .semibold : .regular))
                         .foregroundColor(
                             isSelected
-                                ? palette.textPrimary
+                                ? palette.textOnAccent
                                 : (isHovered ? palette.textPrimary : palette.textSecondary)
                         )
                         .lineLimit(1)
@@ -79,25 +79,7 @@ struct CraftSegmentedControl<Option: Identifiable & Hashable>: View {
                         .padding(.horizontal, compact ? 8 : 11)
                         .frame(maxWidth: equalWidth ? .infinity : nil)
                         .frame(height: compact ? 22 : 24)
-                        .background {
-                            if isSelected {
-                                flxRR(6)
-                                    .fill(palette.thumbFill)
-                                    .shadow(
-                                        color: palette.isDark ? .clear : Color.black.opacity(0.06),
-                                        radius: 1.5,
-                                        x: 0,
-                                        y: 0.5
-                                    )
-                                    .overlay {
-                                        flxRR(6)
-                                            .strokeBorder(palette.cardBorder, lineWidth: 0.5)
-                                    }
-                            } else if isHovered {
-                                flxRR(6)
-                                    .fill(palette.rowHoverFill)
-                            }
-                        }
+                        .craftBg(isSelected ? palette.accent : (isHovered ? palette.rowHoverFill : .clear), radius: 6)
                         .contentShape(flxRR(6))
                 }
                 .buttonStyle(.plain)

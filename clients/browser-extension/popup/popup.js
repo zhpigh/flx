@@ -345,6 +345,28 @@
       return node.cityKey ? tr(node.cityKey) : node.name;
     }
 
+    function formatFriendlyNodeName(rawName) {
+      var nm = String(rawName || '');
+      if (!nm) return nm;
+      var m = nm.match(/^([a-z]{2})-[a-z0-9]+-(\d+)$/i);
+      if (!m) return nm;
+      var iso = m[1].toUpperCase();
+      var num = m[2];
+      var ck = cityKeyForIso(iso, nm);
+      var city = ck ? tr(ck) : '';
+      var country = tr('country.' + iso);
+      if (country === 'country.' + iso) country = '';
+      if (country && city && country !== city) return country + ' ' + city + ' ' + num;
+      if (city) return city + ' ' + num;
+      return nm;
+    }
+
+    function humanizeSlugsInText(text) {
+      return String(text || '').replace(/\b(jp|sg|us|de|hk)-[a-z0-9]+-\d+\b/gi, function (slug) {
+        return formatFriendlyNodeName(slug);
+      });
+    }
+
     function getPrimaryIsolatedPort() {
       if (state.isolatedProxies.length > 0 && state.isolatedProxies[0].listen_addr) {
         var addr = String(state.isolatedProxies[0].listen_addr);
@@ -365,7 +387,7 @@
       }
       if (state.lastEnvelope) {
         var rendered = I18n.renderEnvelopeMessage(state.lastEnvelope, state.localePref);
-        if (rendered && !hasRawDevModeJargon(rendered)) return rendered;
+        if (rendered && !hasRawDevModeJargon(rendered)) return humanizeSlugsInText(rendered);
         if (state.lastEnvelope.message_key === 'audit.mode_switch_confirmed') {
           return tr('audit.mode_switch_confirmed', {
             mode: tr('mode.' + state.routingMode)
@@ -374,7 +396,7 @@
       }
       return tr('status.running', {
         mode: tr('mode.' + state.routingMode),
-        outbound: state.selectedOutbound || formatNodeDisplay(getSelectedNodeObj())
+        outbound: formatFriendlyNodeName(state.selectedOutbound) || formatNodeDisplay(getSelectedNodeObj())
       });
     }
 
@@ -443,28 +465,26 @@
       }
 
       var leaseValueHtml;
+      var proxyHoverTitle = (firstProxy && firstProxy.listen_addr)
+        ? (' title="' + escapeHtml(firstProxy.listen_addr) + '"')
+        : '';
       if (totalAiActive === 0) {
         leaseValueHtml = '<span class="ext-row-text ext-row-muted">' + escapeHtml(tr('leases.none')) + '</span>';
-      } else if (firstProxy && firstProxy.listen_addr) {
-        leaseValueHtml =
-          '<span class="ext-row-text mono ext-row-amber tech-ltr" data-tech-field="1" dir="ltr">' +
-          escapeHtml(firstProxy.listen_addr) +
-          '</span>';
       } else {
         leaseValueHtml =
-          '<span class="ext-row-text ext-row-amber">' +
-          escapeHtml(tr('leases.activeMany', { count: totalAiActive })) +
+          '<span class="ext-row-text ext-row-amber"' + proxyHoverTitle + '>' +
+          escapeHtml(tr('leases.inUse')) +
           '</span>';
       }
 
       var preemptHtml = '';
       if (!isLite && totalAiActive > 0) {
-        var preemptLabel = primaryPort
-          ? tr('leases.preemptBtn', { port: primaryPort })
-          : tr('leases.preemptShort');
+        var preemptTitle = (firstProxy && firstProxy.listen_addr)
+          ? firstProxy.listen_addr
+          : (primaryPort ? ('127.0.0.1:' + primaryPort) : tr('leases.preemptShort'));
         preemptHtml =
-          '<button type="button" class="ext-preempt-pill tabular-nums" data-action="preempt">' +
-          escapeHtml(preemptLabel) +
+          '<button type="button" class="ext-preempt-pill" data-action="preempt" title="' + escapeHtml(preemptTitle) + '">' +
+          escapeHtml(tr('leases.inUse')) +
           '</button>';
       }
 
@@ -580,7 +600,7 @@
         var hTone = healTruthTone(hs);
         var hDetail = '';
         if (state.healReport.winning_candidate) {
-          hDetail = state.healReport.winning_candidate + (typeof state.healReport.verified_rtt_ms === 'number' ? ' · ' + state.healReport.verified_rtt_ms + ' ms' : '');
+          hDetail = formatFriendlyNodeName(state.healReport.winning_candidate) + (typeof state.healReport.verified_rtt_ms === 'number' ? ' · ' + state.healReport.verified_rtt_ms + ' ms' : '');
         } else if (state.healReport.captive_portal_allowed_domain) {
           hDetail = state.healReport.captive_portal_allowed_domain;
         } else {
@@ -671,7 +691,7 @@
       rootEl.innerHTML =
         '<header class="ext-topbar">' +
           '<div class="ext-brand-group">' +
-            '<span class="ext-brand-mark">' + Icons.svgMarkup('brand', 22) + '<span>flx</span></span>' +
+            '<button type="button" class="ext-brand-mark flx-brand-trigger" data-action="play-brand-motion" aria-label="flx">' + Icons.svgMarkup('brand', 22) + '<span>flx</span></button>' +
             '<span class="ext-status-dot' + statusDotClass + '" aria-hidden="true"></span>' +
             '<span class="ext-status-text">' + escapeHtml(statusLabel) + '</span>' +
           '</div>' +
@@ -1335,10 +1355,32 @@
         else if (typeof mqDark.addListener === 'function') mqDark.addListener(onMq);
       }
 
+      var lastBrandMotionAt = 0;
+      var brandMotionTimer = null;
+      function triggerBrandMotion(el) {
+        if (!el) return;
+        if (root.matchMedia && root.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+        var now = Date.now();
+        if (now - lastBrandMotionAt < 1200) return;
+        lastBrandMotionAt = now;
+        el.classList.remove('is-playing');
+        void el.offsetWidth;
+        el.classList.add('is-playing');
+        if (brandMotionTimer) clearTimeout(brandMotionTimer);
+        brandMotionTimer = setTimeout(function () {
+          el.classList.remove('is-playing');
+          brandMotionTimer = null;
+        }, 460);
+      }
+
       rootEl.addEventListener('click', function (ev) {
         var btn = ev.target && ev.target.closest ? ev.target.closest('[data-action]') : null;
         if (!btn) return;
         var act = btn.getAttribute('data-action');
+        if (act === 'play-brand-motion') {
+          triggerBrandMotion(btn);
+          return;
+        }
         if (act === 'toggle-power') {
           state.enabled = !state.enabled;
           renderMain();

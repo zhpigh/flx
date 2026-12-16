@@ -174,7 +174,8 @@ final class Wave15BUxSubMgmtQrTests: XCTestCase {
         let asia = try? XCTUnwrap(groups.first { $0.rawGroup == "AsiaSub" })
         XCTAssertEqual(asia?.isRealSubscription, true)
         XCTAssertEqual(asia?.nodes.first?.name, "HK-Edge-01")
-        XCTAssertEqual(asia?.nodes.last?.isInfoPlaceholder, true)
+        XCTAssertFalse(asia?.nodes.contains { $0.isInfoPlaceholder } ?? true)
+        XCTAssertEqual(asia?.infoNodes.first?.isInfoPlaceholder, true)
 
         let manual = groups.first { $0.isManualGroup }
         XCTAssertEqual(manual?.isRealSubscription, false)

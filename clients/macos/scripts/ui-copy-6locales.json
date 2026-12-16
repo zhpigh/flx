@@ -2947,7 +2947,7 @@
     },
     "rules.drag_hint": {
       "en": "Drag rows to change priority · Drop any .app here to add a rule",
-      "zh-Hans": "上下拖拽可调整匹配优先级 · 拖入任意 .app 可快速建规",
+      "zh-Hans": "上下拖拽可调整匹配优先级 · 拖入任意 .app 可快速建立规则",
       "zh-Hant": "上下拖曳可調整優先順序 · 拖入任意 .app 即可快速新增",
       "ja": "ドラッグで優先順を変更 · .app をドロップしてルール追加",
       "de": "Zum Sortieren ziehen · .app hier ablegen für eine App-Regel",

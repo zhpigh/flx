@@ -24,6 +24,7 @@ namespace Flx.Windows.Shell
         public const string PipeName = "flx-daemon";
 
         private readonly FlxWindowsRpcClient _rpc;
+        private readonly FlxYoukunMotionController _brandMotion = new();
         private string _persistedThemePreference = "system";
         private string _activeLocale = "system";
         private string _routingMode = FlxRoutingModes.Rule;
@@ -49,6 +50,9 @@ namespace Flx.Windows.Shell
         public bool ShowAdvancedRelayInput => _showAdvancedRelayInput;
         public DefenderFirewallStatus DefenderStatus => _defenderStatus;
         public IReadOnlyList<string> ForegroundModeOptions => FlxRoutingModes.UiModes;
+
+        public bool TryTriggerBrandMotion() =>
+            _brandMotion.TryAcquireTrigger(Environment.TickCount64, FlxYoukunMotionController.IsClientAreaAnimationEnabled());
 
         public Color PrepareZeroFoucBackground(bool systemIsDark) =>
             FlxThemeTokens.ResolveWebViewDefaultBackground(_persistedThemePreference, systemIsDark);

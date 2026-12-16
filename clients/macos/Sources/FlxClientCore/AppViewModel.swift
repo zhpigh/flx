@@ -158,6 +158,7 @@ public final class AppViewModel: ObservableObject {
     internal var toastDismissTask: Task<Void, Never>?
     internal var firewallClearedTask: Task<Void, Never>?
     internal var networkWakeObserver: SystemNetworkWakeObserver?
+    private var appNapActivityToken: NSObjectProtocol?
     private var hydratedDevicesVersion: UInt64 = 0
     private var hydratedAdvancedVersion: UInt64 = 0
     private var hydratedRulesVersion: UInt64 = 0
@@ -207,6 +208,9 @@ public final class AppViewModel: ObservableObject {
         toastDismissTask?.cancel()
         firewallClearedTask?.cancel()
         networkWakeObserver?.stop()
+        if let token = appNapActivityToken {
+            ProcessInfo.processInfo.endActivity(token)
+        }
     }
 
     /// Start periodic background polling (1.5s interval) without redundant UI mutations.
@@ -256,6 +260,7 @@ public final class AppViewModel: ObservableObject {
         if connectionPhase != .connected {
             connectionPhase = .connected
         }
+        syncAppNapActivity()
 
         if !force,
            status != nil,
@@ -274,6 +279,7 @@ public final class AppViewModel: ObservableObject {
         if let enabled = snapshot.sysproxyEnabled, isSysProxyEnabled != enabled {
             isSysProxyEnabled = enabled
         }
+        syncAppNapActivity()
 
         if !force && snapshot.stateVersion == lastRenderedStateVersion && status != nil {
             return false
@@ -354,6 +360,19 @@ public final class AppViewModel: ObservableObject {
 
     public var isProtectedActive: Bool {
         connectionPhase == .connected && isSysProxyEnabled
+    }
+
+    public var isAppNapActivityActive: Bool { appNapActivityToken != nil }
+
+    public func syncAppNapActivity() {
+        if isProtectedActive {
+            if appNapActivityToken == nil {
+                appNapActivityToken = ProcessInfo.processInfo.beginActivity(options: .latencyCritical, reason: "flx active proxy forwarding")
+            }
+        } else if let token = appNapActivityToken {
+            ProcessInfo.processInfo.endActivity(token)
+            appNapActivityToken = nil
+        }
     }
 
     public var activeOutboundNode: OutboundNode? {

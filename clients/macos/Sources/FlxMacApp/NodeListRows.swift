@@ -118,75 +118,52 @@ struct MasterNodeRow: View {
     @State private var isHovered: Bool = false
     @State private var isMenuHovered: Bool = false
 
-    private var isInfoPlaceholder: Bool {
-        node.isInfoPlaceholder
-    }
-
     var body: some View {
         HStack(alignment: .center, spacing: 6) {
             Button(action: onSelect) {
                 HStack(alignment: .center, spacing: 10) {
-                    ZStack {
-                        flxRR(7)
-                            .fill(palette.cardSurface)
-                            .frame(width: 26, height: 26)
-                            .overlay {
-                                flxRR(7)
-                                    .strokeBorder(palette.cardBorder, lineWidth: 0.5)
-                            }
-                        if isInfoPlaceholder {
-                            flxIcon("info.circle", 12, .regular, palette.textTertiary)
-                        } else {
-                            SignalStrengthBars(display: latencyDisplay, palette: palette, compact: true)
-                        }
-                    }
+                    SignalStrengthBars(display: latencyDisplay, palette: palette, compact: true)
+                        .frame(width: 26, height: 26)
+                        .craftBoxSurface(fill: palette.cardSurface, border: palette.cardBorder, radius: 7)
 
                     VStack(alignment: .leading, spacing: 2) {
-                        flxText(node.name, 13, isSelected ? .semibold : .medium, isInfoPlaceholder ? palette.textSecondary : palette.textPrimary)
+                        flxText(node.name, 13, isSelected ? .semibold : .medium, palette.textPrimary)
                             .lineLimit(1)
 
                         HStack(spacing: 5) {
-                            if isActiveConnected && !isInfoPlaceholder {
+                            if isActiveConnected {
                                 CraftStatusDot(color: palette.statusGreen, size: 5.5)
                             }
                             flxText(node.protocolShortBadge, 10.5, .regular, palette.textTertiary, .monospaced)
                                 .lineLimit(1)
                                 .ltrTechnicalField()
 
-                            if isInfoPlaceholder {
-                                compactPill(localeStore.ui("nodes.info_badge"), accent: false)
-                            } else {
-                                if overridePolicy != .followGlobal {
-                                    compactPill(
-                                        localeStore.ui(
-                                            overridePolicy == .forceGlobal
-                                                ? "inspector.override_badge_global"
-                                                : "inspector.override_badge_rule_only"
-                                        ),
-                                        accent: false
-                                    )
-                                }
-                                if exclusiveRuleCount > 0 {
-                                    compactPill(
-                                        localeStore.ui(
-                                            "nodes.exclusive_badge",
-                                            params: ["count": "\(exclusiveRuleCount)"]
-                                        ),
-                                        accent: true
-                                    )
-                                }
+                            if overridePolicy != .followGlobal {
+                                compactPill(
+                                    localeStore.ui(
+                                        overridePolicy == .forceGlobal
+                                            ? "inspector.override_badge_global"
+                                            : "inspector.override_badge_rule_only"
+                                    ),
+                                    accent: false
+                                )
+                            }
+                            if exclusiveRuleCount > 0 {
+                                compactPill(
+                                    localeStore.ui(
+                                        "nodes.exclusive_badge",
+                                        params: ["count": "\(exclusiveRuleCount)"]
+                                    ),
+                                    accent: true
+                                )
                             }
                         }
                     }
 
                     Spacer(minLength: 4)
 
-                    if isInfoPlaceholder {
-                        flxText("—", 11.5, .regular, palette.textTertiary, .monospaced)
-                    } else {
-                        flxText(latencyText(for: latencyDisplay, localeStore: localeStore), 11.5, .regular, craftLatencyColor(for: latencyDisplay, palette: palette), .monospaced)
-                            .ltrTechnicalField()
-                    }
+                    flxText(latencyText(for: latencyDisplay, localeStore: localeStore), 11.5, .regular, craftLatencyColor(for: latencyDisplay, palette: palette), .monospaced)
+                        .ltrTechnicalField()
                 }
                 .contentShape(Rectangle())
             }
@@ -207,16 +184,7 @@ struct MasterNodeRow: View {
             }
         }
         .padding(flxEdge(9, 7))
-        .opacity(isInfoPlaceholder ? 0.72 : 1.0)
-        .background {
-            if isSelected {
-                flxRR(8)
-                    .fill(palette.rowSelectedFill)
-            } else if isHovered {
-                flxRR(8)
-                    .fill(palette.rowHoverFill)
-            }
-        }
+        .craftBg(isSelected ? palette.rowSelectedFill : (isHovered ? palette.rowHoverFill : .clear), radius: 8)
         .contentShape(flxRR(8))
         .onHover { isHovered = $0 }
         .contextMenu { nodeMenuItems }
@@ -224,23 +192,17 @@ struct MasterNodeRow: View {
 
     @ViewBuilder
     private var nodeMenuItems: some View {
-        if !isInfoPlaceholder {
-            Button(action: onInspect) {
-                Label(localeStore.ui("nodes.ctx_node_rules"), systemImage: "slider.horizontal.3")
-            }
+        Button(action: onInspect) {
+            Label(localeStore.ui("nodes.ctx_node_rules"), systemImage: "slider.horizontal.3")
+        }
 
-            Button(action: onSetDefault) {
-                Label(localeStore.ui("nodes.ctx_set_default"), systemImage: "checkmark.circle")
-            }
-            .disabled(isDefaultExit)
+        Button(action: onSetDefault) {
+            Label(localeStore.ui("nodes.ctx_set_default"), systemImage: "checkmark.circle")
+        }
+        .disabled(isDefaultExit)
 
-            Button(action: onTestLatency) {
-                Label(localeStore.ui("nodes.ctx_test"), systemImage: "gauge.with.needle")
-            }
-        } else {
-            Button(action: onInspect) {
-                Label(localeStore.ui("nodes.ctx_inspect"), systemImage: "sidebar.right")
-            }
+        Button(action: onTestLatency) {
+            Label(localeStore.ui("nodes.ctx_test"), systemImage: "gauge.with.needle")
         }
 
         Divider()

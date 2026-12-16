@@ -2213,18 +2213,20 @@ async function main() {
     }
     g6.rsi21 = rsi21Res;
 
-    /* Gate 7 — Headless Screenshot Evidence (< 500 KB total) */
+    /* Gate 7 — Headless 2x Retina Screenshot Evidence */
     const shots = [];
     async function snap(fileName, w, h, url, afterJs) {
-      await browser.setViewport(w, h);
+      await browser.setViewport(w, h, 2);
       await browser.navigate(url);
       if (afterJs) {
         await browser.evalJs(afterJs);
         await sleep(180);
       }
       const png = await browser.screenshotPng();
+      const pxW = png.readUInt32BE(16);
+      const pxH = png.readUInt32BE(20);
       fs.writeFileSync(path.join(EVIDENCE_DIR, fileName), png);
-      shots.push({ file: fileName, bytes: png.length });
+      shots.push({ file: fileName, width: pxW, height: pxH, scale: 2, bytes: png.length });
     }
 
     await browser.emulateColorScheme('dark');
@@ -2236,8 +2238,10 @@ async function main() {
     await snap('06-router-800-dark-mesh.png', 800, 640, `${srv.baseUrl}/?lang=zh-Hans&theme=dark&tab=mesh&token=${encTok}`, `(async () => { await window.__FLX_ROUTER_TEST_API__.runLiquidRoute('github.com', 'ControlTunnel'); await window.__FLX_ROUTER_TEST_API__.createPairCode(); })()`);
 
     const totalEvidenceBytes = shots.reduce((s, x) => s + x.bytes, 0);
+    const all2x = shots.every((s) => s.width >= 1600 && s.height >= 1280);
     const g7 = {
-      passed: totalEvidenceBytes < 500 * 1024,
+      passed: all2x && totalEvidenceBytes < 1200 * 1024,
+      all2x,
       totalBytes: totalEvidenceBytes,
       totalKb: Number((totalEvidenceBytes / 1024).toFixed(1)),
       screenshots: shots

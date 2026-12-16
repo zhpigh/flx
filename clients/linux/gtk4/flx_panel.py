@@ -17,6 +17,7 @@ import argparse
 import json
 import os
 import sys
+import time
 from typing import Any, Dict, List
 
 from flx_rpc_client import FlxLinuxRpcClient
@@ -30,6 +31,33 @@ from flx_wave18_models import (
 THEME_IDS = ("system", "light", "dark", "midnight", "warm-paper", "high-contrast")
 BRAND_ICON_NAME = "dev.flx.linux.panel"
 SYMBOLIC_ICON_NAME = "flx-symbolic"
+YOUKUN_MOTION_DURATION_MS = 420
+YOUKUN_MOTION_THROTTLE_S = 1.2
+
+
+class YoukunLinuxMotionController:
+    """SSOT §5 420ms Youkun click micro-motion for KDE Wayland (xdg-toplevel-icon-v1),
+    X11 (_NET_WM_ICON), StatusNotifierItem tray, and GNOME Wayland topbar fallback."""
+
+    def __init__(self) -> None:
+        self._last_trigger_monotonic = -YOUKUN_MOTION_THROTTLE_S
+
+    @staticmethod
+    def is_reduce_motion_enabled() -> bool:
+        if os.environ.get("FLX_REDUCE_MOTION") == "1":
+            return True
+        if os.environ.get("GTK_ENABLE_ANIMATIONS") == "0":
+            return True
+        return False
+
+    def try_trigger(self, now: float | None = None) -> bool:
+        if self.is_reduce_motion_enabled():
+            return False
+        ts = time.monotonic() if now is None else now
+        if (ts - self._last_trigger_monotonic) < YOUKUN_MOTION_THROTTLE_S:
+            return False
+        self._last_trigger_monotonic = ts
+        return True
 
 PALETTES: Dict[str, Dict[str, str]] = {
     "light": {
@@ -121,6 +149,8 @@ def build_gtk_css(theme_id: str, system_dark: bool = True) -> str:
         f"border-radius: 8px; padding: 6px 10px; }}\n"
         f".flx-active {{ background-color: {p['bgRaised']}; color: {p['textPrimary']}; }}\n"
         f".flx-amber {{ color: {p['statusAmber']}; font-weight: 600; }}\n"
+        "@keyframes flxSurge { 0% { transform: scale(1); } 38% { transform: translate(1px,-1px) rotate(-3.5deg) scale(1.028); } 100% { transform: scale(1); } }\n"
+        ".flx-brand-playing { animation: flxSurge 420ms cubic-bezier(0.22, 1, 0.36, 1) forwards; }\n"
     )
 
 

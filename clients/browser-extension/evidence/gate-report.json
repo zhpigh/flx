@@ -8,9 +8,9 @@
     },
     "g2": {
       "passed": true,
-      "filesScanned": 57,
-      "jsFilesScanned": 18,
-      "cssFilesScanned": 3,
+      "filesScanned": 21,
+      "jsFilesScanned": 6,
+      "cssFilesScanned": 1,
       "emojiViolations": [],
       "jsViolations": [],
       "cssViolations": [],
@@ -90,32 +90,51 @@
     },
     "g7": {
       "passed": true,
-      "totalBytes": 189224,
-      "totalKb": 184.8,
+      "all2x": true,
+      "totalBytes": 396179,
+      "totalKb": 386.9,
       "screenshots": [
         {
           "file": "01-ext-dark-zh-active-lease.png",
-          "bytes": 31056
+          "width": 720,
+          "height": 832,
+          "scale": 2,
+          "bytes": 65451
         },
         {
           "file": "02-ext-light-en-empty-lease.png",
-          "bytes": 30454
+          "width": 720,
+          "height": 832,
+          "scale": 2,
+          "bytes": 69797
         },
         {
           "file": "03-ext-dark-de-tab-router.png",
-          "bytes": 35415
+          "width": 720,
+          "height": 832,
+          "scale": 2,
+          "bytes": 67122
         },
         {
           "file": "04-ext-dark-ar-rtl-lang-popover.png",
-          "bytes": 25812
+          "width": 720,
+          "height": 832,
+          "scale": 2,
+          "bytes": 50150
         },
         {
           "file": "05-ext-dark-lite-fallback.png",
-          "bytes": 36942
+          "width": 720,
+          "height": 832,
+          "scale": 2,
+          "bytes": 73713
         },
         {
           "file": "06-ext-dark-zh-mesh-popover.png",
-          "bytes": 29545
+          "width": 720,
+          "height": 832,
+          "scale": 2,
+          "bytes": 69946
         }
       ]
     }

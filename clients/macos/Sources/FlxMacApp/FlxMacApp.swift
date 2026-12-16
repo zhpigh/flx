@@ -150,10 +150,16 @@ final class EmbeddedDaemonHolder: @unchecked Sendable {
     }
 }
 
-/// AppKit delegate ensuring zero-FOUC launch and clean system proxy restore on quit.
+/// AppKit delegate ensuring zero-FOUC launch, Dock click Youkun micro-motion, and clean system proxy restore on quit.
 final class FlxAppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.regular)
+    }
+
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        let theme = FlxRuntimeAppIconSync.shared.lastAppliedTheme ?? .dark
+        FlxDockMotionPlayer.shared.playIfAllowed(for: theme)
+        return true
     }
 
     func applicationWillTerminate(_ notification: Notification) {
@@ -172,6 +178,7 @@ struct FlxMacApp: App {
     @StateObject private var themeController: ThemeController
     @StateObject private var localeStore: GlobalLocaleStore
     @StateObject private var viewModel: AppViewModel
+    @State private var menuBarMotionProgress: Double = 0.0
 
     init() {
         let initialAppearance: EffectiveAppearance
@@ -195,6 +202,7 @@ struct FlxMacApp: App {
         Task { @MainActor [weak vm, weak locales, weak theme] in
             if let resolved = theme?.resolvedTheme {
                 FlxRuntimeAppIconSync.shared.sync(for: resolved)
+                FlxDockMotionPlayer.shared.playIfAllowed(for: resolved)
             }
             locales?.prewarmArchiveInBackground()
             vm?.startNetworkWakeObserver()
@@ -251,8 +259,9 @@ struct FlxMacApp: App {
                     openWindow(id: "main")
                 }
             )
+            .onAppear { FlxYoukunMotion.runOnce(slot: 2) { p in menuBarMotionProgress = p } }
         } label: {
-            Image(nsImage: FlxYoukunMark.makeMenuBarTemplateImage(active: viewModel.isProtectedActive))
+            Image(nsImage: FlxYoukunMark.makeMenuBarTemplateImage(active: viewModel.isProtectedActive, progress: menuBarMotionProgress))
         }
         .menuBarExtraStyle(.window)
     }
