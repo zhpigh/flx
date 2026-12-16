@@ -92,7 +92,7 @@ enum StartupBenchmark {
         // without constructing Advanced disclosure content, SF Symbols catalog, or CoreImage QR.
         let statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         let tStatus = DispatchTime.now().uptimeNanoseconds
-        let symbol = makeTemplateShieldIcon()
+        let symbol = FlxYoukunMark.makeMenuBarTemplateImage(active: true)
         statusItem.button?.image = symbol
         let menuBarReady = statusItem.button != nil
         let tSymbol = DispatchTime.now().uptimeNanoseconds
@@ -173,34 +173,6 @@ enum StartupBenchmark {
         }
         fputs("ERROR: failed to encode startup benchmark JSON\n", stderr)
         Darwin.exit(1)
-    }
-
-    private static func makeTemplateShieldIcon() -> NSImage {
-        let img = NSImage(size: NSSize(width: 16, height: 16), flipped: false) { rect in
-            let p = NSBezierPath()
-            p.move(to: NSPoint(x: rect.midX, y: rect.maxY - 1.5))
-            p.line(to: NSPoint(x: rect.maxX - 2.5, y: rect.maxY - 4.0))
-            p.line(to: NSPoint(x: rect.maxX - 2.5, y: rect.midY - 0.5))
-            p.curve(
-                to: NSPoint(x: rect.midX, y: rect.minY + 1.5),
-                controlPoint1: NSPoint(x: rect.maxX - 2.5, y: rect.minY + 4.0),
-                controlPoint2: NSPoint(x: rect.midX + 2.5, y: rect.minY + 2.2)
-            )
-            p.curve(
-                to: NSPoint(x: rect.minX + 2.5, y: rect.midY - 0.5),
-                controlPoint1: NSPoint(x: rect.midX - 2.5, y: rect.minY + 2.2),
-                controlPoint2: NSPoint(x: rect.minX + 2.5, y: rect.minY + 4.0)
-            )
-            p.line(to: NSPoint(x: rect.minX + 2.5, y: rect.maxY - 4.0))
-            p.close()
-            p.lineWidth = 1.4
-            NSColor.labelColor.setStroke()
-            p.stroke()
-            return true
-        }
-        img.isTemplate = true
-        img.accessibilityDescription = "flx"
-        return img
     }
 
     private static func readMachMemoryBytes() -> (resident: UInt64, physFootprint: UInt64) {

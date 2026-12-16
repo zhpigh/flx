@@ -28,6 +28,8 @@ from flx_wave18_models import (
 )
 
 THEME_IDS = ("system", "light", "dark", "midnight", "warm-paper", "high-contrast")
+BRAND_ICON_NAME = "dev.flx.linux.panel"
+SYMBOLIC_ICON_NAME = "flx-symbolic"
 
 PALETTES: Dict[str, Dict[str, str]] = {
     "light": {
@@ -162,6 +164,7 @@ def launch_gtk4_window(socket_path: str, theme_id: str, locale: str) -> int:
         )
 
         win = Gtk.ApplicationWindow(application=application, title="flx")
+        win.set_icon_name(BRAND_ICON_NAME)
         win.set_default_size(460, 560)
         root = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=16)
         root.set_margin_top(20)

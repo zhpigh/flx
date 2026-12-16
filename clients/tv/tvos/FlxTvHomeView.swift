@@ -62,8 +62,9 @@ public struct FlxTvHomeView: View {
             : viewModel.selectedOutbound
 
         VStack(alignment: .leading, spacing: 28) {
-            // Top Stage: ISO capsule + Exit title + telemetry (zero hairlines)
+            // Top Stage: Brand mark + ISO capsule + Exit title + telemetry (zero hairlines)
             HStack(alignment: .center, spacing: 20) {
+                FlxTvBrandMark(size: 44)
                 Text(exitIso)
                     .font(.system(size: FlxTvDesignTokens.bodyFontPt, weight: .semibold, design: .monospaced))
                     .foregroundColor(tvColor(0xF2F4F8))

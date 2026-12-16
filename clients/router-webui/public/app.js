@@ -14,8 +14,12 @@
   var RpcMod = root.FlxRouterRpc;
   var QrMod = root.FlxRouterQr;
 
+  var BRAND_MARK_MARKUP =
+    '<path fill="currentColor" fill-opacity=".54" fill-rule="evenodd" d="M350 123C353 126 357 127 361 132C365 136 371 141 373 150C377 163 380 190 383 209C380 212 379 217 374 218C366 220 344 220 335 220C328 220 325 220 319 216C313 213 304 205 297 199C309 189 324 179 333 167C342 154 344 137 350 123Z" />' +
+    '<path fill="currentColor" fill-rule="evenodd" d="M417 242C406 254 397 269 383 281C368 293 347 306 331 314C315 322 302 325 284 329C266 333 246 330 223 338C201 346 167 368 149 376C137 382 126 384 117 386C108 388 102 388 94 389C107 384 120 381 133 375C146 368 162 358 173 350C183 342 188 336 194 326C200 317 204 305 206 294C209 283 209 274 206 262C204 250 198 234 191 222C184 210 175 199 164 189C153 180 138 172 126 165C132 163 138 160 146 159C154 158 164 158 175 159C187 160 204 163 216 167C228 172 237 176 250 184C266 195 300 222 317 233C330 241 341 245 352 248C364 251 376 252 387 251C398 250 407 245 417 242Z M315 211C324 212 331 215 342 215C353 215 372 212 382 213C391 214 397 221 403 222C407 224 411 224 415 224C408 228 403 233 394 234C385 236 372 236 362 235C353 233 346 230 339 226C331 223 322 217 315 212L315 211Z" />';
+
   var ICON_PATHS = Object.assign(Object.create(null), {
-    brand: '<path d="M5 17L12 5l7 12" /><path d="M8.5 14h7" />',
+    brand: BRAND_MARK_MARKUP,
     overview: '<circle cx="12" cy="12" r="8.5" /><path d="M12 7v5l3.5 2" />',
     nodes: '<circle cx="12" cy="12" r="8.5" /><path d="M3.8 12h16.4" /><path d="M12 3.5c2.4 2.5 3.6 5.3 3.6 8.5s-1.2 6-3.6 8.5c-2.4-2.5-3.6-5.3-3.6-8.5s1.2-6 3.6-8.5z" />',
     route: '<circle cx="5.5" cy="6.5" r="2" /><circle cx="18.5" cy="17.5" r="2" /><path d="M7.5 6.5h4.5a3 3 0 0 1 3 3v5a3 3 0 0 0 1.5 2.6" />',
@@ -41,6 +45,12 @@
 
   function iconSvg(name, px) {
     var sz = px || 16;
+    if (name === 'brand') {
+      return (
+        '<svg class="flx-icon" width="' + sz + '" height="' + sz + '" viewBox="0 0 512 512" ' +
+        'fill="none" aria-hidden="true">' + BRAND_MARK_MARKUP + '</svg>'
+      );
+    }
     var pathMarkup = (isSafeMapKey(name) && ICON_PATHS[name]) ? ICON_PATHS[name] : ICON_PATHS.nodes;
     return (
       '<svg class="flx-icon" width="' + sz + '" height="' + sz + '" viewBox="0 0 24 24" ' +
@@ -1442,7 +1452,7 @@
 
       appEl.innerHTML =
         '<nav class="router-nav" aria-label="Primary">' +
-          '<div class="nav-brand">' + iconSvg('brand', 18) + '<span class="nav-brand-label">flx</span></div>' +
+          '<div class="nav-brand">' + iconSvg('brand', 24) + '<span class="nav-brand-label">flx</span></div>' +
           '<div class="nav-items">' + navBtns + '</div>' +
           '<div class="nav-utilities">' +
             '<button type="button" class="util-btn" data-action="open-lang" aria-label="' + esc(tr('lang.label')) + '">' + iconSvg('languages', 17) + '</button>' +

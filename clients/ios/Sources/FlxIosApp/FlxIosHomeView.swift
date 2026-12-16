@@ -99,9 +99,12 @@ public struct FlxIosHomeView: View {
 
     private var headerBar: some View {
         HStack {
-            Text("flx")
-                .font(.system(size: 18, weight: .semibold))
-                .foregroundColor(palette.textPrimary.color)
+            HStack(spacing: 8) {
+                FlxIosBrandMark(size: 24)
+                Text("flx")
+                    .font(.system(size: 18, weight: .semibold))
+                    .foregroundColor(palette.textPrimary.color)
+            }
             Spacer()
             Menu {
                 ForEach(FlxThemeId.allCases) { id in

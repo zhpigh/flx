@@ -26,7 +26,7 @@
       <uap:VisualElements
         DisplayName="flx"
         Description="Calm precision network tunnel client for humans and AI agents."
-        BackgroundColor="#111316"
+        BackgroundColor="#141414"
         Square150x150Logo="Assets\Square150x150Logo.png"
         Square44x44Logo="Assets\Square44x44Logo.png" />
     </Application>

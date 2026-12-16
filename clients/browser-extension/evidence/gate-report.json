@@ -8,7 +8,7 @@
     },
     "g2": {
       "passed": true,
-      "filesScanned": 13,
+      "filesScanned": 17,
       "jsFilesScanned": 6,
       "cssFilesScanned": 1,
       "emojiViolations": [],
@@ -84,32 +84,32 @@
     },
     "g7": {
       "passed": true,
-      "totalBytes": 228142,
-      "totalKb": 222.8,
+      "totalBytes": 228454,
+      "totalKb": 223.1,
       "screenshots": [
         {
           "file": "01-ext-dark-zh-active-lease.png",
-          "bytes": 37168
+          "bytes": 37251
         },
         {
           "file": "02-ext-light-en-empty-lease.png",
-          "bytes": 30292
+          "bytes": 30355
         },
         {
           "file": "03-ext-dark-de-tab-router.png",
-          "bytes": 41980
+          "bytes": 41866
         },
         {
           "file": "04-ext-dark-ar-rtl-lang-popover.png",
-          "bytes": 34374
+          "bytes": 34482
         },
         {
           "file": "05-ext-dark-lite-fallback.png",
-          "bytes": 44684
+          "bytes": 44774
         },
         {
           "file": "06-ext-dark-zh-mesh-popover.png",
-          "bytes": 39644
+          "bytes": 39726
         }
       ]
     }

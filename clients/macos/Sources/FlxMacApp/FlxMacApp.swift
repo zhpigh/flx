@@ -249,13 +249,8 @@ struct FlxMacApp: App {
                 }
             )
         } label: {
-            Image(systemName: menuBarSymbolName)
-                .symbolRenderingMode(.monochrome)
+            Image(nsImage: FlxYoukunMark.makeMenuBarTemplateImage(active: viewModel.isProtectedActive))
         }
         .menuBarExtraStyle(.window)
-    }
-
-    private var menuBarSymbolName: String {
-        viewModel.isProtectedActive ? "shield.lefthalf.filled" : "shield"
     }
 }

@@ -17,6 +17,7 @@ public struct FlxWatchDialComplicationView: View {
     public var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             HStack(spacing: 4) {
+                FlxWatchBrandMark(size: 13)
                 Circle()
                     .fill(snapshot.connected ? Color.green : Color.gray)
                     .frame(width: 6, height: 6)

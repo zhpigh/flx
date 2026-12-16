@@ -130,7 +130,7 @@ struct MainControlWindow: View {
         AnyView(VStack(alignment: isRailCollapsed ? .center : .leading, spacing: 0) {
             HStack(spacing: 6) {
                 if !isRailCollapsed {
-                    FlxBrandMark(size: 18)
+                    FlxBrandMark(size: 20)
                     flxText(localeStore.ui("app.title"), 13.5, .semibold, palette.textPrimary)
                         .tracking(-0.25)
                     Spacer(minLength: 0)

@@ -189,6 +189,13 @@ public final class FlxMainActivity extends Activity {
         topBar.setGravity(Gravity.CENTER_VERTICAL);
         topBar.setPadding(FlxUiKit.dp(this, 20), FlxUiKit.dp(this, 16), FlxUiKit.dp(this, 20), FlxUiKit.dp(this, 12));
 
+        ImageView brandIcon = new ImageView(this);
+        brandIcon.setImageResource(dev.flx.android.R.drawable.ic_launcher);
+        LinearLayout.LayoutParams biLp = new LinearLayout.LayoutParams(FlxUiKit.dp(this, 24), FlxUiKit.dp(this, 24));
+        biLp.rightMargin = FlxUiKit.dp(this, 8);
+        brandIcon.setLayoutParams(biLp);
+        topBar.addView(brandIcon);
+
         TextView brand = FlxUiKit.heading(this, p, "flx", 22);
         brand.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
         topBar.addView(brand);

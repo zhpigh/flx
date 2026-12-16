@@ -25,6 +25,9 @@ install -d -m 0750 -o flx -g flx /etc/flx
 install -d -m 0700 -o flx -g flx /var/lib/flx
 install -m 0644 "${ROOT_DIR}/systemd/flx-daemon.service" /etc/systemd/system/flx-daemon.service
 install -m 0644 "${ROOT_DIR}/nftables/flx-tproxy.nft" /etc/flx/flx-tproxy.nft
+install -d -m 0755 /usr/share/icons/hicolor/scalable/apps /usr/share/icons/hicolor/scalable/status
+install -m 0644 "${ROOT_DIR}/icons/hicolor/scalable/apps/dev.flx.linux.panel.svg" /usr/share/icons/hicolor/scalable/apps/dev.flx.linux.panel.svg
+install -m 0644 "${ROOT_DIR}/icons/hicolor/scalable/status/flx-symbolic.svg" /usr/share/icons/hicolor/scalable/status/flx-symbolic.svg
 
 systemctl daemon-reload
 echo "Installed /etc/systemd/system/flx-daemon.service and /etc/flx/flx-tproxy.nft."

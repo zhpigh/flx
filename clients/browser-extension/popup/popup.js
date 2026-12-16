@@ -661,7 +661,7 @@
       rootEl.innerHTML =
         '<header class="ext-topbar">' +
           '<div class="ext-brand-group">' +
-            '<span class="ext-brand-mark">' + Icons.svgMarkup('brand', 16) + '<span>flx</span></span>' +
+            '<span class="ext-brand-mark">' + Icons.svgMarkup('brand', 22) + '<span>flx</span></span>' +
             '<span class="ext-status-dot' + statusDotClass + '" aria-hidden="true"></span>' +
             '<span class="ext-status-text">' + escapeHtml(statusLabel) + '</span>' +
           '</div>' +

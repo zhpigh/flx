@@ -97,6 +97,7 @@ function validatePackage(targetName, pkgDir) {
   let totalBytes = 0;
   for (const f of files) {
     totalBytes += fs.statSync(f).size;
+    if (f.endsWith('.png')) continue;
     const text = fs.readFileSync(f, 'utf8');
     const rel = path.relative(pkgDir, f);
     const emojiMatch = text.match(EMOJI_RE);

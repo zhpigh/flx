@@ -170,7 +170,7 @@ print(len(packs))
 PY
 )"
 
-# Generate bespoke macOS squircle AppIcon.icns (< 60 KB) via native Swift/CoreGraphics (0 external deps)
+# Generate official Eastern Five Spirits "Youkun" macOS squircle AppIcon.icns (< 60 KB) via native Swift/CoreGraphics (0 external deps)
 APP_ICON_OUT="$APP_BUNDLE/Contents/Resources/AppIcon.icns"
 swift - "$APP_ICON_OUT" <<'SWIFT_ICON'
 import CoreGraphics
@@ -180,6 +180,53 @@ import UniformTypeIdentifiers
 
 let outURL = URL(fileURLWithPath: CommandLine.arguments[1])
 let space = CGColorSpace(name: CGColorSpace.sRGB)!
+
+let secondarySvg =
+    "M350 123C353 126 357 127 361 132C365 136 371 141 373 150C377 163 380 190 383 209" +
+    "C380 212 379 217 374 218C366 220 344 220 335 220C328 220 325 220 319 216" +
+    "C313 213 304 205 297 199C309 189 324 179 333 167C342 154 344 137 350 123Z"
+
+let primarySvg =
+    "M417 242C406 254 397 269 383 281C368 293 347 306 331 314C315 322 302 325 284 329" +
+    "C266 333 246 330 223 338C201 346 167 368 149 376C137 382 126 384 117 386" +
+    "C108 388 102 388 94 389C107 384 120 381 133 375C146 368 162 358 173 350" +
+    "C183 342 188 336 194 326C200 317 204 305 206 294C209 283 209 274 206 262" +
+    "C204 250 198 234 191 222C184 210 175 199 164 189C153 180 138 172 126 165" +
+    "C132 163 138 160 146 159C154 158 164 158 175 159C187 160 204 163 216 167" +
+    "C228 172 237 176 250 184C266 195 300 222 317 233C330 241 341 245 352 248" +
+    "C364 251 376 252 387 251C398 250 407 245 417 242Z " +
+    "M315 211C324 212 331 215 342 215C353 215 372 212 382 213C391 214 397 221 403 222" +
+    "C407 224 411 224 415 224C408 228 403 233 394 234C385 236 372 236 362 235" +
+    "C353 233 346 230 339 226C331 223 322 217 315 212L315 211Z"
+
+func parseSvgPath(_ d: String) -> CGPath {
+    let bytes = Array(d.utf8)
+    let n = bytes.count
+    var i = 0
+    func num() -> CGFloat {
+        while i < n && bytes[i] == 0x20 { i += 1 }
+        var v = 0
+        while i < n && bytes[i] >= 0x30 && bytes[i] <= 0x39 { v = v * 10 + Int(bytes[i] - 0x30); i += 1 }
+        return CGFloat(v)
+    }
+    let p = CGMutablePath()
+    while i < n {
+        let b = bytes[i]
+        if b == 0x20 { i += 1; continue }
+        i += 1
+        if b == 0x4D { p.move(to: CGPoint(x: num(), y: num())) }
+        else if b == 0x4C { p.addLine(to: CGPoint(x: num(), y: num())) }
+        else if b == 0x43 {
+            let c1 = CGPoint(x: num(), y: num())
+            let c2 = CGPoint(x: num(), y: num())
+            p.addCurve(to: CGPoint(x: num(), y: num()), control1: c1, control2: c2)
+        } else if b == 0x5A { p.closeSubpath() }
+    }
+    return p
+}
+
+let secondaryPath = parseSvgPath(secondarySvg)
+let primaryPath = parseSvgPath(primarySvg)
 
 func makeIconPNG(size: Int) -> Data {
     let s = CGFloat(size)
@@ -192,49 +239,39 @@ func makeIconPNG(size: Int) -> Data {
     ctx.setShouldAntialias(true)
     ctx.interpolationQuality = .high
 
-    // macOS HIG squircle inset & corner radius
-    let inset = s * 0.085
-    let box = CGRect(x: inset, y: inset, width: s - inset * 2, height: s - inset * 2)
-    let corner = box.width * 0.225
-    let squircle = CGPath(roundedRect: box, cornerWidth: corner, cornerHeight: corner, transform: nil)
+    // Render in canonical 512x512 top-down SVG coordinate space (exact app-icon.svg fidelity)
+    ctx.saveGState()
+    ctx.translateBy(x: 0, y: s)
+    ctx.scaleBy(x: s / 512.0, y: -s / 512.0)
 
-    // Pure neutral charcoal squircle backdrop (lux-ui-design RSI #18: R=G=B, non-black)
+    let box = CGRect(x: 16, y: 16, width: 480, height: 480)
+    let squircle = CGPath(roundedRect: box, cornerWidth: 108, cornerHeight: 108, transform: nil)
+
+    // Matte obsidian vertical linear gradient (#1C1C1C top -> #0E0E0E bottom)
     ctx.saveGState()
     ctx.addPath(squircle)
-    ctx.setFillColor(CGColor(colorSpace: space, components: [24.0/255.0, 24.0/255.0, 24.0/255.0, 1.0])!)
-    ctx.fillPath()
-    ctx.addPath(squircle)
     ctx.clip()
+    let gradColors = [
+        CGColor(colorSpace: space, components: [28.0/255.0, 28.0/255.0, 28.0/255.0, 1.0])!,
+        CGColor(colorSpace: space, components: [14.0/255.0, 14.0/255.0, 14.0/255.0, 1.0])!
+    ] as CFArray
+    let grad = CGGradient(colorsSpace: space, colors: gradColors, locations: [0.0, 1.0])!
+    ctx.drawLinearGradient(grad, start: CGPoint(x: 256, y: 16), end: CGPoint(x: 256, y: 496), options: [])
+    ctx.restoreGState()
 
-    // Centered pure crisp white minimalist dual-arc geometric flow line mark
-    let pad = box.width * 0.22
-    let g = box.insetBy(dx: pad, dy: pad)
-    let flow = CGMutablePath()
-    flow.move(to: CGPoint(x: g.minX + g.width * 0.06, y: g.minY + g.height * 0.42))
-    flow.addCurve(
-        to: CGPoint(x: g.minX + g.width * 0.94, y: g.minY + g.height * 0.66),
-        control1: CGPoint(x: g.minX + g.width * 0.34, y: g.minY + g.height * 0.92),
-        control2: CGPoint(x: g.minX + g.width * 0.64, y: g.minY + g.height * 0.30)
-    )
-    flow.move(to: CGPoint(x: g.minX + g.width * 0.14, y: g.minY + g.height * 0.22))
-    flow.addCurve(
-        to: CGPoint(x: g.minX + g.width * 0.90, y: g.minY + g.height * 0.40),
-        control1: CGPoint(x: g.minX + g.width * 0.42, y: g.minY + g.height * 0.62),
-        control2: CGPoint(x: g.minX + g.width * 0.66, y: g.minY + g.height * 0.08)
-    )
+    // Official Youkun dual-facet silhouette inside 64% optical safe zone
+    ctx.addPath(secondaryPath)
+    ctx.setFillColor(CGColor(colorSpace: space, components: [166.0/255.0, 166.0/255.0, 166.0/255.0, 1.0])!)
+    ctx.fillPath(using: .evenOdd)
 
-    let strokeW = max(2.0, box.width * 0.095)
-    let stroked = flow.copy(strokingWithWidth: strokeW, lineCap: .round, lineJoin: .round, miterLimit: 2)
-    ctx.addPath(stroked)
-    ctx.setFillColor(CGColor(colorSpace: space, components: [248.0/255.0, 250.0/255.0, 252.0/255.0, 1.0])!)
-    ctx.fillPath()
+    ctx.addPath(primaryPath)
+    ctx.setFillColor(CGColor(colorSpace: space, components: [247.0/255.0, 247.0/255.0, 247.0/255.0, 1.0])!)
+    ctx.fillPath(using: .evenOdd)
 
-    // Subtle crisp hairline rim around squircle
-    let rimPath = CGPath(roundedRect: box.insetBy(dx: max(0.75, s * 0.004), dy: max(0.75, s * 0.004)),
-                         cornerWidth: corner, cornerHeight: corner, transform: nil)
-    ctx.addPath(rimPath)
-    ctx.setStrokeColor(CGColor(colorSpace: space, components: [1.0, 1.0, 1.0, 0.14])!)
-    ctx.setLineWidth(max(1.0, s * 0.006))
+    // Subtle crisp 1px (2u @ 512) rim stroke (#FFFFFF @ 0.11)
+    ctx.addPath(squircle)
+    ctx.setStrokeColor(CGColor(colorSpace: space, components: [1.0, 1.0, 1.0, 0.11])!)
+    ctx.setLineWidth(2.0)
     ctx.strokePath()
     ctx.restoreGState()
 
@@ -275,22 +312,61 @@ from pathlib import Path
 def recompress_png(raw: bytes) -> bytes:
     if raw[:8] != b"\x89PNG\r\n\x1a\n":
         return raw
-    pos, chunks, idat = 8, [], []
+    pos, ihdr, idat = 8, None, []
     while pos < len(raw):
         length = struct.unpack(">I", raw[pos:pos + 4])[0]
         ctype, cdata = raw[pos + 4:pos + 8], raw[pos + 8:pos + 8 + length]
         pos += 12 + length
-        if ctype == b"IDAT":
+        if ctype == b"IHDR":
+            ihdr = cdata
+        elif ctype == b"IDAT":
             idat.append(cdata)
-        elif ctype == b"IEND":
-            chunks.append((b"IDAT", zlib.compress(zlib.decompress(b"".join(idat)), level=9)))
-            chunks.append((b"IEND", b""))
-        elif ctype == b"IHDR":
-            chunks.append((ctype, cdata))
+    if ihdr is None:
+        return raw
+    w, h, bpp, ctype, comp, flt, ilace = struct.unpack(">IIBBBBB", ihdr)
+    dec = zlib.decompress(b"".join(idat))
+    best = raw
+    if bpp == 8 and ctype == 6 and comp == 0 and flt == 0 and ilace == 0:
+        stride = w * 4
+        rows, prev, idx = [], bytearray(stride), 0
+        for _ in range(h):
+            ft = dec[idx]; idx += 1
+            row = bytearray(dec[idx:idx + stride]); idx += stride
+            if ft == 1:
+                for i in range(4, stride): row[i] = (row[i] + row[i - 4]) & 0xFF
+            elif ft == 2:
+                for i in range(stride): row[i] = (row[i] + prev[i]) & 0xFF
+            elif ft == 3:
+                for i in range(stride):
+                    a = row[i - 4] if i >= 4 else 0
+                    row[i] = (row[i] + ((a + prev[i]) >> 1)) & 0xFF
+            elif ft == 4:
+                for i in range(stride):
+                    a = row[i - 4] if i >= 4 else 0; b = prev[i]; c = prev[i - 4] if i >= 4 else 0
+                    p = a + b - c; pa, pb, pc = abs(p - a), abs(p - b), abs(p - c)
+                    pr = a if (pa <= pb and pa <= pc) else (b if pb <= pc else c)
+                    row[i] = (row[i] + pr) & 0xFF
+            rows.append(row); prev = row
+        if all(row[4 * x] == row[4 * x + 1] == row[4 * x + 2] for row in rows for x in range(w)):
+            ga_raw = bytearray()
+            for row in rows:
+                ga = bytearray(w * 2)
+                for x in range(w):
+                    ga[2 * x] = row[4 * x]; ga[2 * x + 1] = row[4 * x + 3]
+                ga_raw.append(1)
+                for i in range(w * 2):
+                    a = ga[i - 2] if i >= 2 else 0
+                    ga_raw.append((ga[i] - a) & 0xFF)
+            new_ihdr = struct.pack(">IIBBBBB", w, h, 8, 4, 0, 0, 0)
+            out = bytearray(b"\x89PNG\r\n\x1a\n")
+            for ct, cd in [(b"IHDR", new_ihdr), (b"IDAT", zlib.compress(bytes(ga_raw), level=9)), (b"IEND", b"")]:
+                out += struct.pack(">I", len(cd)) + ct + cd + struct.pack(">I", zlib.crc32(ct + cd) & 0xFFFFFFFF)
+            if len(out) < len(best):
+                best = bytes(out)
     out = bytearray(b"\x89PNG\r\n\x1a\n")
-    for ctype, cdata in chunks:
-        out += struct.pack(">I", len(cdata)) + ctype + cdata + struct.pack(">I", zlib.crc32(ctype + cdata) & 0xFFFFFFFF)
-    return bytes(out) if len(out) < len(raw) else raw
+    for ct, cd in [(b"IHDR", ihdr), (b"IDAT", zlib.compress(dec, level=9)), (b"IEND", b"")]:
+        out += struct.pack(">I", len(cd)) + ct + cd + struct.pack(">I", zlib.crc32(ct + cd) & 0xFFFFFFFF)
+    return bytes(out) if len(out) < len(best) else best
 
 p = Path(sys.argv[1])
 data = p.read_bytes()
