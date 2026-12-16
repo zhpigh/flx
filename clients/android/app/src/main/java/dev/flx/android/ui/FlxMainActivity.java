@@ -190,7 +190,7 @@ public final class FlxMainActivity extends Activity {
         topBar.setPadding(FlxUiKit.dp(this, 20), FlxUiKit.dp(this, 16), FlxUiKit.dp(this, 20), FlxUiKit.dp(this, 12));
 
         ImageView brandIcon = new ImageView(this);
-        brandIcon.setImageResource(dev.flx.android.R.drawable.ic_launcher);
+        brandIcon.setImageResource(p.isLightSurface ? dev.flx.android.R.drawable.ic_launcher_light : dev.flx.android.R.drawable.ic_launcher);
         LinearLayout.LayoutParams biLp = new LinearLayout.LayoutParams(FlxUiKit.dp(this, 24), FlxUiKit.dp(this, 24));
         biLp.rightMargin = FlxUiKit.dp(this, 8);
         brandIcon.setLayoutParams(biLp);
@@ -203,7 +203,7 @@ public final class FlxMainActivity extends Activity {
         boolean active = FlxVpnService.isTunnelActive();
         TextView badge = FlxUiKit.monoBadge(
             this, p, active ? s.t("home.connected") : s.t("home.disconnected"),
-            active ? p.accentSoft : p.bgSubtle, active ? p.accent : p.textSecondary
+            active ? p.statusSuccessSoft : p.bgSubtle, active ? p.statusSuccess : p.textSecondary
         );
         topBar.addView(badge);
         shell.addView(topBar);

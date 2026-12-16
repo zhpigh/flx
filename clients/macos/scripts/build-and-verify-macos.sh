@@ -268,9 +268,9 @@ func makeIconPNG(size: Int) -> Data {
     ctx.setFillColor(CGColor(colorSpace: space, components: [247.0/255.0, 247.0/255.0, 247.0/255.0, 1.0])!)
     ctx.fillPath(using: .evenOdd)
 
-    // Subtle crisp 1px (2u @ 512) rim stroke (#FFFFFF @ 0.11)
+    // Subtle crisp 1px (2u @ 512) rim stroke (#FFFFFF @ 0.12)
     ctx.addPath(squircle)
-    ctx.setStrokeColor(CGColor(colorSpace: space, components: [1.0, 1.0, 1.0, 0.11])!)
+    ctx.setStrokeColor(CGColor(colorSpace: space, components: [1.0, 1.0, 1.0, 0.12])!)
     ctx.setLineWidth(2.0)
     ctx.strokePath()
     ctx.restoreGState()

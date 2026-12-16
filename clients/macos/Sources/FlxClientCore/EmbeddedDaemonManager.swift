@@ -305,9 +305,12 @@ public final class EmbeddedDaemonManager: @unchecked Sendable {
             if pid > 0 { _ = Darwin.kill(pid, SIGTERM) } else { proc.terminate() }
             let deadline = Date().addingTimeInterval(config.shutdownTimeoutSeconds)
             while proc.isRunning && Date() < deadline { usleep(20_000) }
-            if proc.isRunning && pid > 0 { _ = Darwin.kill(pid, SIGKILL) }
+            if proc.isRunning && pid > 0 {
+                _ = Darwin.kill(pid, SIGKILL)
+                let killDeadline = Date().addingTimeInterval(0.5)
+                while proc.isRunning && Date() < killDeadline { usleep(10_000) }
+            }
         }
-        proc.waitUntilExit()
     }
 
     private func cleanupRuntimeFiles() {

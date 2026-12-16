@@ -12,7 +12,7 @@ import android.view.Window;
 import android.view.WindowInsetsController;
 
 /**
- * Lux minimalist palette with pure white / dark adaptive canvas and singular emerald accent.
+ * Strategy B monochrome minimalist palette with pure porcelain white / matte obsidian dark canvas.
  * Supports all 6 canonical theme IDs (`system`, `light`, `dark`, `midnight`, `warm-paper`, `high-contrast`).
  */
 public final class FlxPalette {
@@ -28,6 +28,8 @@ public final class FlxPalette {
     public final int accent;
     public final int accentSoft;
     public final int accentContrast;
+    public final int statusSuccess;
+    public final int statusSuccessSoft;
     public final int statusDanger;
     public final int statusAmber;
 
@@ -44,6 +46,8 @@ public final class FlxPalette {
         int accent,
         int accentSoft,
         int accentContrast,
+        int statusSuccess,
+        int statusSuccessSoft,
         int statusDanger,
         int statusAmber
     ) {
@@ -59,6 +63,8 @@ public final class FlxPalette {
         this.accent = accent;
         this.accentSoft = accentSoft;
         this.accentContrast = accentContrast;
+        this.statusSuccess = statusSuccess;
+        this.statusSuccessSoft = statusSuccessSoft;
         this.statusDanger = statusDanger;
         this.statusAmber = statusAmber;
     }
@@ -67,15 +73,17 @@ public final class FlxPalette {
         "light", true,
         0xFFFFFFFF, 0xFFFFFFFF, 0xFFF5F6F8, 0xFFEBEEF2, 0x1A111316,
         0xFF111316, 0xFF5A6170,
-        0xFF10B981, 0x1A10B981, 0xFFFFFFFF,
-        0xFFC93137, 0xFFB45309
+        0xFF141414, 0x14141414, 0xFFFFFFFF,
+        0xFF16A34A, 0x1A16A34A,
+        0xFFDC2626, 0xFFD97706
     );
 
     public static final FlxPalette DARK = new FlxPalette(
         "dark", false,
-        0xFF111316, 0xFF171A20, 0xFF1E222A, 0xFF282D38, 0x1EFFFFFF,
-        0xFFF2F4F8, 0xFF9AA3B2,
-        0xFF34D399, 0x2234D399, 0xFF0A1410,
+        0xFF0A0A0A, 0xFF151515, 0xFF1A1A1A, 0xFF212121, 0x1EFFFFFF,
+        0xFFEFEFEF, 0xFF9E9E9E,
+        0xFFEFEFEF, 0x1FEFEFEF, 0xFF0A0A0A,
+        0xFF22C55E, 0x2222C55E,
         0xFFF87171, 0xFFF59E0B
     );
 
@@ -83,7 +91,8 @@ public final class FlxPalette {
         "midnight", false,
         0xFF000000, 0xFF0C0F14, 0xFF141820, 0xFF1F2530, 0x22FFFFFF,
         0xFFF2F4F8, 0xFF8C93A1,
-        0xFF34D399, 0x2234D399, 0xFF07120E,
+        0xFFEFEFEF, 0x1FEFEFEF, 0xFF0A0A0A,
+        0xFF22C55E, 0x2222C55E,
         0xFFE5484D, 0xFFF59E0B
     );
 
@@ -91,15 +100,17 @@ public final class FlxPalette {
         "warm-paper", true,
         0xFFFAF7F2, 0xFFFFFFFF, 0xFFF1ECE2, 0xFFE6DFD1, 0x1F1E1B18,
         0xFF1E1B18, 0xFF625B53,
-        0xFF059669, 0x1A059669, 0xFFFFFFFF,
-        0xFFE5484D, 0xFFD97706
+        0xFF141414, 0x14141414, 0xFFFFFFFF,
+        0xFF16A34A, 0x1A16A34A,
+        0xFFDC2626, 0xFFD97706
     );
 
     public static final FlxPalette HIGH_CONTRAST = new FlxPalette(
         "high-contrast", false,
         0xFF000000, 0xFF0E0E0E, 0xFF191919, 0xFF2A2A2A, 0x66FFFFFF,
         0xFFFFFFFF, 0xFFE5E7EB,
-        0xFF34D399, 0x3334D399, 0xFF000000,
+        0xFFFFFFFF, 0x2EFFFFFF, 0xFF000000,
+        0xFF22C55E, 0x2E22C55E,
         0xFFFF6B6B, 0xFFFFB84D
     );
 

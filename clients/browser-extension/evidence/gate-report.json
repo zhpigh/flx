@@ -8,9 +8,9 @@
     },
     "g2": {
       "passed": true,
-      "filesScanned": 17,
-      "jsFilesScanned": 6,
-      "cssFilesScanned": 1,
+      "filesScanned": 57,
+      "jsFilesScanned": 18,
+      "cssFilesScanned": 3,
       "emojiViolations": [],
       "jsViolations": [],
       "cssViolations": [],
@@ -79,37 +79,43 @@
         "protoClean": true,
         "imeGuarded": true,
         "popoverClosedWithoutBubble": true,
-        "themeProtoGuarded": true
+        "themeProtoGuarded": true,
+        "wave24Ok": true,
+        "segFillRatio": 0.96,
+        "darkCanvas": "#0A0A0A",
+        "darkSubtle": "#151515",
+        "darkRaised": "#212121",
+        "darkMuted": "#828282"
       }
     },
     "g7": {
       "passed": true,
-      "totalBytes": 228454,
-      "totalKb": 223.1,
+      "totalBytes": 189224,
+      "totalKb": 184.8,
       "screenshots": [
         {
           "file": "01-ext-dark-zh-active-lease.png",
-          "bytes": 37251
+          "bytes": 31056
         },
         {
           "file": "02-ext-light-en-empty-lease.png",
-          "bytes": 30355
+          "bytes": 30454
         },
         {
           "file": "03-ext-dark-de-tab-router.png",
-          "bytes": 41866
+          "bytes": 35415
         },
         {
           "file": "04-ext-dark-ar-rtl-lang-popover.png",
-          "bytes": 34482
+          "bytes": 25812
         },
         {
           "file": "05-ext-dark-lite-fallback.png",
-          "bytes": 44774
+          "bytes": 36942
         },
         {
           "file": "06-ext-dark-zh-mesh-popover.png",
-          "bytes": 39726
+          "bytes": 29545
         }
       ]
     }

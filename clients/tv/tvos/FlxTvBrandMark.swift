@@ -69,37 +69,49 @@ private struct FlxTvYoukunShape: Shape {
 
 public struct FlxTvBrandMark: View {
     public var size: CGFloat
+    public var isDark: Bool
 
-    public init(size: CGFloat = 44) {
+    public init(size: CGFloat = 44, isDark: Bool = true) {
         self.size = size
+        self.isDark = isDark
     }
 
     public var body: some View {
         let inset = size * (16.0 / 512.0)
         let radius = size * (108.0 / 512.0)
+        let bgTop = isDark
+            ? Color(.sRGB, red: 28.0 / 255.0, green: 28.0 / 255.0, blue: 28.0 / 255.0, opacity: 1.0)
+            : Color(.sRGB, red: 1.0, green: 1.0, blue: 1.0, opacity: 1.0)
+        let bgBottom = isDark
+            ? Color(.sRGB, red: 14.0 / 255.0, green: 14.0 / 255.0, blue: 14.0 / 255.0, opacity: 1.0)
+            : Color(.sRGB, red: 235.0 / 255.0, green: 235.0 / 255.0, blue: 235.0 / 255.0, opacity: 1.0)
+        let border = isDark ? Color.white.opacity(0.12) : Color.black.opacity(0.10)
+        let secondary = isDark
+            ? Color(.sRGB, red: 166.0 / 255.0, green: 166.0 / 255.0, blue: 166.0 / 255.0, opacity: 1.0)
+            : Color(.sRGB, red: 120.0 / 255.0, green: 120.0 / 255.0, blue: 120.0 / 255.0, opacity: 1.0)
+        let primary = isDark
+            ? Color(.sRGB, red: 247.0 / 255.0, green: 247.0 / 255.0, blue: 247.0 / 255.0, opacity: 1.0)
+            : Color(.sRGB, red: 20.0 / 255.0, green: 20.0 / 255.0, blue: 20.0 / 255.0, opacity: 1.0)
         ZStack {
             RoundedRectangle(cornerRadius: radius, style: .continuous)
                 .fill(
                     LinearGradient(
-                        colors: [
-                            Color(.sRGB, red: 28.0 / 255.0, green: 28.0 / 255.0, blue: 28.0 / 255.0, opacity: 1.0),
-                            Color(.sRGB, red: 14.0 / 255.0, green: 14.0 / 255.0, blue: 14.0 / 255.0, opacity: 1.0)
-                        ],
+                        colors: [bgTop, bgBottom],
                         startPoint: .top,
                         endPoint: .bottom
                     )
                 )
                 .overlay(
                     RoundedRectangle(cornerRadius: radius, style: .continuous)
-                        .strokeBorder(Color.white.opacity(0.11), lineWidth: max(1.0, size * (2.0 / 512.0)))
+                        .strokeBorder(border, lineWidth: max(1.0, size * (2.0 / 512.0)))
                 )
                 .padding(inset)
 
             FlxTvYoukunShape(isSecondary: true)
-                .fill(Color(.sRGB, red: 166.0 / 255.0, green: 166.0 / 255.0, blue: 166.0 / 255.0, opacity: 1.0), style: FillStyle(eoFill: true))
+                .fill(secondary, style: FillStyle(eoFill: true))
 
             FlxTvYoukunShape(isSecondary: false)
-                .fill(Color(.sRGB, red: 247.0 / 255.0, green: 247.0 / 255.0, blue: 247.0 / 255.0, opacity: 1.0), style: FillStyle(eoFill: true))
+                .fill(primary, style: FillStyle(eoFill: true))
         }
         .frame(width: size, height: size)
     }

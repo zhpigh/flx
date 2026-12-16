@@ -203,12 +203,27 @@ function startTestServer() {
     };
   }
 
+  function localizedModeName(loc, mode) {
+    const names = {
+      'zh-Hans': { rule: '规则', global: '全局', direct: '直连' },
+      'zh-Hant': { rule: '規則', global: '全域', direct: '直連' },
+      ja: { rule: 'ルール', global: 'グローバル', direct: '直接' },
+      de: { rule: 'Regeln', global: 'Global', direct: 'Direkt' },
+      ar: { rule: '\u0642\u0648\u0627\u0639\u062f', global: '\u0634\u0627\u0645\u0644', direct: '\u0645\u0628\u0627\u0634\u0631' },
+      en: { rule: 'Rule', global: 'Global', direct: 'Direct' }
+    };
+    const table = names[loc] || names.en;
+    return table[mode] || mode;
+  }
+
   function localizedStatusText(loc, mode, outbound) {
-    if (loc === 'zh-Hans') return `控制平面运行中，当前模式为 ${mode}，主出站为 ${outbound}。`;
-    if (loc === 'de') return `Steuerebene aktiv im Modus ${mode} \u00fcber ${outbound}.`;
-    if (loc === 'ar') return `\u0627\u0644\u062e\u062f\u0645\u0629 \u0646\u0634\u0637\u0629 \u0641\u064a \u0648\u0636\u0639 ${mode} \u0639\u0628\u0631 ${outbound}.`;
-    if (loc === 'ja') return `\u5236\u5fa1\u30d7\u30ec\u30fc\u30f3\u7a3c\u50cd\u4e2d: ${mode} / ${outbound}`;
-    return `Control plane is running in ${mode} mode via ${outbound}.`;
+    const mName = localizedModeName(loc, mode);
+    if (loc === 'zh-Hans') return `连接保护运行中，当前为${mName}模式，主出口为 ${outbound}。`;
+    if (loc === 'zh-Hant') return `連線保護運行中，目前為${mName}模式，主出口為 ${outbound}。`;
+    if (loc === 'de') return `Schutz aktiv im Modus ${mName} \u00fcber ${outbound}.`;
+    if (loc === 'ar') return `\u0627\u0644\u062d\u0645\u0627\u064a\u0629 \u0646\u0634\u0637\u0629 \u0641\u064a \u0648\u0636\u0639 ${mName} \u0639\u0628\u0631 ${outbound}.`;
+    if (loc === 'ja') return `\u4fdd\u8b77\u7a3c\u50cd\u4e2d\uff08${mName}\u30e2\u30fc\u30c9 / ${outbound}\uff09`;
+    return `Protection active in ${mName} mode via ${outbound}.`;
   }
 
   function handleRpc(reqObj) {
@@ -275,13 +290,14 @@ function startTestServer() {
     } else if (m === 'mode.set') {
       daemonState.mode = p.mode || 'rule';
       daemonState.state_version += 1;
+      const mName = localizedModeName(loc, daemonState.mode);
       result = makeEnv(
         loc, true, 'OK', 'mode.set',
         { state_version: daemonState.state_version, committed: true, snapshot_id: 'snap-1', preempted_leases: 0 },
         'audit.mode_switch_confirmed', { tx_id: 'human_direct', mode: daemonState.mode },
         loc === 'zh-Hans'
-          ? `已确认切换，当前路由模式为 ${daemonState.mode}。`
-          : `Confirmed mode switch; routing mode is now ${daemonState.mode}.`
+          ? `已切换至${mName}模式。`
+          : `Switched to ${mName} mode.`
       );
     } else if (m === 'node.select') {
       daemonState.selected_outbound = p.outbound || 'jp-tokyo-01';
@@ -1184,7 +1200,10 @@ async function runGate3UnitTests(rpcUrl) {
   assert.equal(stEnv.code, 'OK');
   assert.equal(stEnv.active_locale, 'zh-Hans');
   assert.equal(stEnv.facts.selected_outbound, 'jp-tokyo-01');
-  assert.ok(i18n.renderEnvelopeMessage(stEnv, 'zh-Hans').includes('控制平面运行中'));
+  const stRendered = i18n.renderEnvelopeMessage(stEnv, 'zh-Hans');
+  assert.ok(stRendered.includes('连接保护运行中'));
+  assert.ok(stRendered.includes('规则模式'));
+  assert.ok(!stRendered.includes('rule'));
 
   const badClient = createRpcClient({ rpcUrl, token: 'wrong-token', locale: 'en', transport: 'http' });
   const unauthEnv = await badClient.getStatus('en');
@@ -1487,13 +1506,13 @@ async function main() {
       scheme: document.documentElement.style.colorScheme,
       bg: getComputedStyle(document.body).backgroundColor
     })`);
-    if (sysDark.mode !== 'system' || sysDark.theme !== 'dark' || sysDark.scheme !== 'dark' || sysDark.bg !== 'rgb(17, 19, 22)') {
-      layoutFailures.push(`System-dark mismatch: ${JSON.stringify(sysDark)}`);
+    if (sysDark.mode !== 'system' || sysDark.theme !== 'dark' || sysDark.scheme !== 'dark' || sysDark.bg !== 'rgb(10, 10, 10)') {
+      layoutFailures.push(`System-dark mismatch (expected obsidian charcoal rgb(10, 10, 10)): ${JSON.stringify(sysDark)}`);
     }
 
     const expectedThemes = [
       { id: 'light', bg: 'rgb(255, 255, 255)', scheme: 'light' },
-      { id: 'dark', bg: 'rgb(17, 19, 22)', scheme: 'dark' },
+      { id: 'dark', bg: 'rgb(10, 10, 10)', scheme: 'dark' },
       { id: 'midnight', bg: 'rgb(11, 16, 27)', scheme: 'dark' },
       { id: 'warm-paper', bg: 'rgb(247, 244, 238)', scheme: 'light' },
       { id: 'high-contrast', bg: 'rgb(0, 0, 0)', scheme: 'dark' }
@@ -1865,9 +1884,40 @@ async function main() {
       api.setThemeMode('constructor');
       const themeProtoGuarded = api.getState().themeMode === prevTheme;
 
-      return { protoClean, imeGuarded, popoverClosedWithoutBubble, themeProtoGuarded };
+      /* Wave 24: Dual-theme logo + Strategy B monochrome + P2 (1fr 1fr seg, neutral dark ladder, natural footer) */
+      api.setThemeMode('dark');
+      const csDark = getComputedStyle(document.documentElement);
+      const darkCanvas = csDark.getPropertyValue('--color-bg-canvas').trim().toUpperCase();
+      const darkSubtle = csDark.getPropertyValue('--color-bg-subtle').trim().toUpperCase();
+      const darkRaised = csDark.getPropertyValue('--color-bg-raised').trim().toUpperCase();
+      const darkMuted = csDark.getPropertyValue('--color-text-muted').trim().toUpperCase();
+      const darkAccent = csDark.getPropertyValue('--color-accent').trim().toUpperCase();
+      const darkContrast = csDark.getPropertyValue('--color-accent-contrast').trim().toUpperCase();
+      const darkBrandBg = csDark.getPropertyValue('--brand-sq-fill').trim().toUpperCase();
+      const seg = document.querySelector('.ext-mode-seg');
+      const segBtns = Array.from(document.querySelectorAll('.ext-mode-btn'));
+      const segRect = seg ? seg.getBoundingClientRect() : null;
+      const segFillRatio = (segRect && segBtns.length === 2)
+        ? (segBtns[0].getBoundingClientRect().width + segBtns[1].getBoundingClientRect().width) / segRect.width
+        : 0;
+      const footerText = (document.querySelector('.ext-footer') || {}).textContent || '';
+      const naturalFooterOk = !/当前模式为\s*rule|控制平面运行中/i.test(footerText);
+
+      api.setThemeMode('light');
+      const csLight = getComputedStyle(document.documentElement);
+      const lightAccent = csLight.getPropertyValue('--color-accent').trim().toUpperCase();
+      const lightContrast = csLight.getPropertyValue('--color-accent-contrast').trim().toUpperCase();
+      const lightBrandBg = csLight.getPropertyValue('--brand-sq-fill').trim().toUpperCase();
+      api.setThemeMode('dark');
+
+      const wave24Ok = darkCanvas === '#0A0A0A' && darkSubtle === '#151515' && darkRaised === '#212121'
+        && darkMuted === '#828282' && darkAccent === '#EFEFEF' && darkContrast === '#0A0A0A'
+        && darkBrandBg === '#141414' && lightAccent === '#141414' && lightContrast === '#FFFFFF'
+        && lightBrandBg === '#FFFFFF' && segBtns.length === 2 && segFillRatio > 0.90 && naturalFooterOk;
+
+      return { protoClean, imeGuarded, popoverClosedWithoutBubble, themeProtoGuarded, wave24Ok, segFillRatio: Number(segFillRatio.toFixed(2)), darkCanvas, darkSubtle, darkRaised, darkMuted };
     })()`);
-    if (!extRsi21 || !extRsi21.protoClean || !extRsi21.imeGuarded || !extRsi21.popoverClosedWithoutBubble || !extRsi21.themeProtoGuarded) {
+    if (!extRsi21 || !extRsi21.protoClean || !extRsi21.imeGuarded || !extRsi21.popoverClosedWithoutBubble || !extRsi21.themeProtoGuarded || !extRsi21.wave24Ok) {
       flickerFailures.push(`RSI #21 extension hardening failed: ${JSON.stringify(extRsi21)}`);
       g6.passed = false;
     }

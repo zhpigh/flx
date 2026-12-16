@@ -2182,6 +2182,15 @@ async function main() {
       const cs = getComputedStyle(document.documentElement);
       const mutedHex = cs.getPropertyValue('--color-text-muted').trim().toUpperCase();
       const canvasHex = cs.getPropertyValue('--color-bg-canvas').trim().toUpperCase();
+      const darkAccentHex = cs.getPropertyValue('--color-accent').trim().toUpperCase();
+      const darkContrastHex = cs.getPropertyValue('--color-accent-contrast').trim().toUpperCase();
+      const darkBrandBg = cs.getPropertyValue('--brand-sq-fill').trim().toUpperCase();
+      api.setThemeMode('light');
+      const csLight = getComputedStyle(document.documentElement);
+      const lightAccentHex = csLight.getPropertyValue('--color-accent').trim().toUpperCase();
+      const lightContrastHex = csLight.getPropertyValue('--color-accent-contrast').trim().toUpperCase();
+      const lightBrandBg = csLight.getPropertyValue('--brand-sq-fill').trim().toUpperCase();
+      api.setThemeMode('dark');
       function lum(hex) {
         const n = parseInt(hex.replace('#', ''), 16);
         const ch = [(n >> 16) & 255, (n >> 8) & 255, n & 255].map((v) => {
@@ -2192,9 +2201,12 @@ async function main() {
       }
       const contrastCanvas = (lum(mutedHex) + 0.05) / (lum(canvasHex) + 0.05);
       const contrastSubtle = (lum(mutedHex) + 0.05) / (lum('#161616') + 0.05);
-      return { protoClean, imeGuarded, popoverClosedWithoutBubble, filterEscClean, themeProtoGuarded, mutedHex, contrastCanvas: Number(contrastCanvas.toFixed(2)), contrastSubtle: Number(contrastSubtle.toFixed(2)) };
+      const wave24Ok = darkAccentHex === '#EFEFEF' && darkContrastHex === '#0A0A0A'
+        && lightAccentHex === '#141414' && lightContrastHex === '#FFFFFF'
+        && darkBrandBg === '#141414' && lightBrandBg === '#FFFFFF';
+      return { protoClean, imeGuarded, popoverClosedWithoutBubble, filterEscClean, themeProtoGuarded, mutedHex, contrastCanvas: Number(contrastCanvas.toFixed(2)), contrastSubtle: Number(contrastSubtle.toFixed(2)), wave24Ok };
     })()`);
-    const rsi21Ok = Boolean(rsi21Res && rsi21Res.protoClean && rsi21Res.imeGuarded && rsi21Res.popoverClosedWithoutBubble && rsi21Res.filterEscClean && rsi21Res.themeProtoGuarded && rsi21Res.mutedHex === '#828282' && rsi21Res.contrastSubtle >= 4.5);
+    const rsi21Ok = Boolean(rsi21Res && rsi21Res.protoClean && rsi21Res.imeGuarded && rsi21Res.popoverClosedWithoutBubble && rsi21Res.filterEscClean && rsi21Res.themeProtoGuarded && rsi21Res.mutedHex === '#828282' && rsi21Res.contrastSubtle >= 4.5 && rsi21Res.wave24Ok);
     if (!rsi21Ok) {
       flickerFailures.push(`RSI #21 router-webui hardening failed: ${JSON.stringify(rsi21Res)}`);
       g6.passed = false;

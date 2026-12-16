@@ -107,10 +107,14 @@ struct FlxMainPage {
     const controlHeight = this.isTv() ? 68 : 48;
 
     Column({ space: this.isTv() ? 24 : 16 }) {
-      // Top bar: official Youkun brand mark + 6-theme cycler
+      // Top bar: official dual-theme Youkun brand mark + 6-theme cycler
       Row() {
         Row({ space: 8 }) {
-          Image($r('app.media.app_icon'))
+          Image(
+            palette.themeId === 'light' || palette.themeId === 'warm-paper'
+              ? $r('app.media.app_icon_light')
+              : $r('app.media.app_icon_dark')
+          )
             .width(this.isTv() ? 36 : 22)
             .height(this.isTv() ? 36 : 22)
           Text('flx')

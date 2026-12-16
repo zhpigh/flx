@@ -63,9 +63,25 @@ struct WindowZeroFoucHelper: NSViewRepresentable {
 
         func applyToWindow() {
             let targetAppearance = themeController.preference.windowAppearance
-            let palette = FlxCraftPalette.resolve(themeController.resolvedTheme)
             if NSApp?.appearance != targetAppearance {
                 NSApp?.appearance = targetAppearance
+            }
+            if themeController.preference == .system, let app = NSApp {
+                let liveSys = Self.resolveSystemAppearance(app.effectiveAppearance)
+                if themeController.systemAppearance != liveSys {
+                    themeController.updateSystemAppearance(liveSys)
+                }
+            }
+            let resolved = themeController.resolvedTheme
+            let palette = FlxCraftPalette.resolve(resolved)
+            if Thread.isMainThread {
+                MainActor.assumeIsolated {
+                    _ = FlxRuntimeAppIconSync.shared.sync(for: resolved)
+                }
+            } else {
+                Task { @MainActor in
+                    _ = FlxRuntimeAppIconSync.shared.sync(for: resolved)
+                }
             }
             guard let window else { return }
             if window.appearance != targetAppearance {

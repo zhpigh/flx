@@ -4,22 +4,22 @@
   "gates": {
     "g1": {
       "passed": true,
-      "totalRawBytes": 202488,
-      "totalRawKb": 197.74,
-      "totalGzipBytes": 51666,
-      "totalGzipKb": 50.46,
+      "totalRawBytes": 203737,
+      "totalRawKb": 198.96,
+      "totalGzipBytes": 51770,
+      "totalGzipKb": 50.56,
       "limitRawKb": 200,
       "limitGzipKb": 55,
       "breakdown": [
         {
           "file": "app.js",
-          "rawBytes": 118713,
-          "gzipBytes": 25050
+          "rawBytes": 118865,
+          "gzipBytes": 25093
         },
         {
           "file": "favicon.svg",
-          "rawBytes": 1346,
-          "gzipBytes": 734
+          "rawBytes": 1494,
+          "gzipBytes": 792
         },
         {
           "file": "i18n.js",
@@ -43,8 +43,8 @@
         },
         {
           "file": "styles.css",
-          "rawBytes": 27235,
-          "gzipBytes": 4894
+          "rawBytes": 28184,
+          "gzipBytes": 4897
         }
       ]
     },
@@ -102,37 +102,38 @@
         "themeProtoGuarded": true,
         "mutedHex": "#828282",
         "contrastCanvas": 5.15,
-        "contrastSubtle": 4.71
+        "contrastSubtle": 4.71,
+        "wave24Ok": true
       }
     },
     "g7": {
       "passed": true,
-      "totalBytes": 364783,
-      "totalKb": 356.2,
+      "totalBytes": 363429,
+      "totalKb": 354.9,
       "screenshots": [
         {
           "file": "01-router-800-dark-de.png",
-          "bytes": 55360
+          "bytes": 55225
         },
         {
           "file": "02-router-800-light-zh-empty-lease.png",
-          "bytes": 61561
+          "bytes": 61495
         },
         {
           "file": "03-router-1280-dark-en-diagnostics.png",
-          "bytes": 77286
+          "bytes": 76898
         },
         {
           "file": "04-router-800-dark-ar-rtl-lang-popover.png",
-          "bytes": 58061
+          "bytes": 57894
         },
         {
           "file": "05-router-800-dark-lan-push.png",
-          "bytes": 49483
+          "bytes": 49563
         },
         {
           "file": "06-router-800-dark-mesh.png",
-          "bytes": 63032
+          "bytes": 62354
         }
       ]
     }

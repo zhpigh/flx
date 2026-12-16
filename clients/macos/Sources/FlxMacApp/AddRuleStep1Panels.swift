@@ -60,10 +60,27 @@ struct AddRuleAppPickerPanel: View {
             }
             .craftBoxSurface(fill: palette.cardSurface, border: palette.cardBorder, radius: 9)
 
-            Toggle(isOn: $includeChildProcesses) {
-                flxText(localeStore.ui("rules.app_include_children"), 12, .regular, palette.textSecondary)
+            Button {
+                includeChildProcesses.toggle()
+            } label: {
+                HStack(spacing: 7) {
+                    ZStack {
+                        flxRR(4)
+                            .fill(includeChildProcesses ? palette.accent : palette.cardSurface)
+                            .frame(width: 14, height: 14)
+                            .overlay {
+                                flxRR(4)
+                                    .strokeBorder(includeChildProcesses ? palette.accent : palette.cardBorder, lineWidth: 0.75)
+                            }
+                        if includeChildProcesses {
+                            flxIcon("checkmark", 8.5, .bold, palette.textOnAccent)
+                        }
+                    }
+                    flxText(localeStore.ui("rules.app_include_children"), 12, .regular, palette.textSecondary)
+                }
+                .contentShape(Rectangle())
             }
-            .toggleStyle(.checkbox)
+            .buttonStyle(.plain)
         }
     }
 

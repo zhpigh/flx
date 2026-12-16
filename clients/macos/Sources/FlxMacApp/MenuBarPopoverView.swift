@@ -113,6 +113,7 @@ struct MenuBarPopoverView: View {
         .background(palette.popoverSurface)
         .environment(\.layoutDirection, layoutDir)
         .preferredColorScheme(themeController.preference.preferredColorScheme)
+        .tint(palette.accent)
         .onAppear {
             Task {
                 await viewModel.refreshIfChanged()

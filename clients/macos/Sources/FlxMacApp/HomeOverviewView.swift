@@ -58,7 +58,7 @@ struct HomeOverviewView: View {
     private var alertStripsIfNeeded: AnyView {
         guard viewModel.status?.pendingTx != nil else { return AnyView(EmptyView()) }
         return AnyView(HStack(spacing: 8) {
-            CraftStatusDot(color: palette.accent, size: 6)
+            CraftStatusDot(color: palette.statusAmber, size: 6)
             flxText(localeStore.ui("tx.banner"), 12.5, .medium, palette.textPrimary)
             Spacer()
             CraftBorderedButton(title: localeStore.ui("tx.cancel"), height: 26, horizontalPadding: 10, palette: palette) {

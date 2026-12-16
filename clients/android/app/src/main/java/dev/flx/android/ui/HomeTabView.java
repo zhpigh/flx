@@ -42,7 +42,7 @@ public final class HomeTabView {
         statusRow.setGravity(Gravity.CENTER_VERTICAL);
 
         View dot = new View(ctx);
-        dot.setBackground(FlxUiKit.roundedRect(ctx, connected ? p.accent : p.textSecondary, 0, 6));
+        dot.setBackground(FlxUiKit.roundedRect(ctx, connected ? p.statusSuccess : p.textSecondary, 0, 6));
         LinearLayout.LayoutParams dotLp = new LinearLayout.LayoutParams(FlxUiKit.dp(ctx, 10), FlxUiKit.dp(ctx, 10));
         dotLp.rightMargin = FlxUiKit.dp(ctx, 10);
         dot.setLayoutParams(dotLp);
@@ -56,8 +56,8 @@ public final class HomeTabView {
         TextView modePill = FlxUiKit.monoBadge(
             ctx, p,
             "global".equals(mode) ? s.t("home.mode_global") : s.t("home.mode_rule"),
-            connected ? p.accentSoft : p.bgSubtle,
-            connected ? p.accent : p.textSecondary
+            connected ? p.statusSuccessSoft : p.bgSubtle,
+            connected ? p.statusSuccess : p.textSecondary
         );
         statusRow.addView(modePill);
         hero.addView(statusRow);
@@ -77,7 +77,7 @@ public final class HomeTabView {
         subtitle.setLayoutParams(subLp);
         hero.addView(subtitle);
 
-        // Primary Emerald Toggle Button
+        // Primary Strategy B Monochrome Toggle Button
         LinearLayout cta = new LinearLayout(ctx);
         cta.setOrientation(LinearLayout.HORIZONTAL);
         cta.setGravity(Gravity.CENTER);

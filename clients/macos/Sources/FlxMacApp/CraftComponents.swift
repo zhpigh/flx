@@ -4,128 +4,27 @@ import AppKit
 import FlxClientCore
 import SwiftUI
 
-/// Official "Eastern Five Spirits · Youkun" (`flx`) pure-vector geometric brand mark
-/// matching SSOT `app-icon.svg` and `mark-mono.svg` on the canonical `512x512` grid.
+/// Thin facade over `FlxClientCore.FlxYoukunBrand` for macOS SwiftUI and menu bar rendering.
 enum FlxYoukunMark {
-    private static let secondaryData =
-        "M350 123C353 126 357 127 361 132C365 136 371 141 373 150C377 163 380 190 383 209" +
-        "C380 212 379 217 374 218C366 220 344 220 335 220C328 220 325 220 319 216" +
-        "C313 213 304 205 297 199C309 189 324 179 333 167C342 154 344 137 350 123Z"
-
-    private static let primaryData =
-        "M417 242C406 254 397 269 383 281C368 293 347 306 331 314C315 322 302 325 284 329" +
-        "C266 333 246 330 223 338C201 346 167 368 149 376C137 382 126 384 117 386" +
-        "C108 388 102 388 94 389C107 384 120 381 133 375C146 368 162 358 173 350" +
-        "C183 342 188 336 194 326C200 317 204 305 206 294C209 283 209 274 206 262" +
-        "C204 250 198 234 191 222C184 210 175 199 164 189C153 180 138 172 126 165" +
-        "C132 163 138 160 146 159C154 158 164 158 175 159C187 160 204 163 216 167" +
-        "C228 172 237 176 250 184C266 195 300 222 317 233C330 241 341 245 352 248" +
-        "C364 251 376 252 387 251C398 250 407 245 417 242Z " +
-        "M315 211C324 212 331 215 342 215C353 215 372 212 382 213C391 214 397 221 403 222" +
-        "C407 224 411 224 415 224C408 228 403 233 394 234C385 236 372 236 362 235" +
-        "C353 233 346 230 339 226C331 223 322 217 315 212L315 211Z"
-
-    static let secondaryPath: CGPath = parseSvgPath(secondaryData)
-    static let primaryPath: CGPath = parseSvgPath(primaryData)
-
-    private static func parseSvgPath(_ d: String) -> CGPath {
-        let bytes = Array(d.utf8)
-        let count = bytes.count
-        var i = 0
-        func nextNum() -> CGFloat {
-            while i < count && bytes[i] == 0x20 { i += 1 }
-            var val = 0
-            while i < count && bytes[i] >= 0x30 && bytes[i] <= 0x39 {
-                val = val * 10 + Int(bytes[i] - 0x30)
-                i += 1
-            }
-            return CGFloat(val)
-        }
-        let path = CGMutablePath()
-        while i < count {
-            let b = bytes[i]
-            if b == 0x20 { i += 1; continue }
-            i += 1
-            if b == 0x4D { // M
-                path.move(to: CGPoint(x: nextNum(), y: nextNum()))
-            } else if b == 0x4C { // L
-                path.addLine(to: CGPoint(x: nextNum(), y: nextNum()))
-            } else if b == 0x43 { // C
-                let c1 = CGPoint(x: nextNum(), y: nextNum())
-                let c2 = CGPoint(x: nextNum(), y: nextNum())
-                let end = CGPoint(x: nextNum(), y: nextNum())
-                path.addCurve(to: end, control1: c1, control2: c2)
-            } else if b == 0x5A { // Z
-                path.closeSubpath()
-            }
-        }
-        return path
-    }
+    static var secondaryPath: CGPath { FlxYoukunBrand.secondaryPath }
+    static var primaryPath: CGPath { FlxYoukunBrand.primaryPath }
 
     static func makeMenuBarTemplateImage(active: Bool = true) -> NSImage {
-        let dim: CGFloat = 22
-        let img = NSImage(size: NSSize(width: dim, height: dim), flipped: true) { rect in
-            guard let ctx = NSGraphicsContext.current?.cgContext else { return false }
-            let scale = min(rect.width, rect.height) / 512.0
-            ctx.saveGState()
-            ctx.setAllowsAntialiasing(true)
-            ctx.setShouldAntialias(true)
-            ctx.scaleBy(x: scale, y: scale)
-            let primaryAlpha: CGFloat = active ? 1.0 : 0.65
-            ctx.setFillColor(NSColor.black.withAlphaComponent(primaryAlpha * 0.54).cgColor)
-            ctx.addPath(secondaryPath)
-            ctx.fillPath(using: .evenOdd)
-            ctx.setFillColor(NSColor.black.withAlphaComponent(primaryAlpha).cgColor)
-            ctx.addPath(primaryPath)
-            ctx.fillPath(using: .evenOdd)
-            ctx.restoreGState()
-            return true
-        }
-        img.isTemplate = true
-        img.accessibilityDescription = "flx"
-        return img
+        FlxYoukunBrand.makeMenuBarTemplateImage(active: active)
     }
 }
 
-/// Official matte obsidian squircle + Youkun pure-vector emblem matching `AppIcon.icns` (`app-icon.svg`).
+/// Official dual-theme Youkun squircle emblem matching SSOT `app-icon-light.svg` (porcelain white +
+/// charcoal Youkun) and `app-icon-dark.svg` (matte obsidian + silver/white Youkun).
 struct FlxBrandMark: View {
     var size: CGFloat = 20
+    var isDark: Bool = false
 
     var body: some View {
-        let inset = size * (16.0 / 512.0)
-        let radius = size * (108.0 / 512.0)
-        ZStack {
-            flxRR(radius)
-                .fill(
-                    LinearGradient(
-                        colors: [Color(hex: 0x1C1C1C), Color(hex: 0x0E0E0E)],
-                        startPoint: .top,
-                        endPoint: .bottom
-                    )
-                )
-                .overlay {
-                    flxRR(radius)
-                        .strokeBorder(Color.white.opacity(0.11), lineWidth: max(0.5, size * (2.0 / 512.0)))
-                }
-                .padding(inset)
-
-            FlxYoukunPathShape(isSecondary: true)
-                .fill(Color(hex: 0xA6A6A6), style: FillStyle(eoFill: true))
-
-            FlxYoukunPathShape(isSecondary: false)
-                .fill(Color(hex: 0xF7F7F7), style: FillStyle(eoFill: true))
-        }
-        .frame(width: size, height: size)
-    }
-}
-
-private struct FlxYoukunPathShape: Shape {
-    let isSecondary: Bool
-
-    func path(in rect: CGRect) -> Path {
-        let t = CGAffineTransform(translationX: rect.minX, y: rect.minY)
-            .scaledBy(x: rect.width / 512.0, y: rect.height / 512.0)
-        return Path(isSecondary ? FlxYoukunMark.secondaryPath : FlxYoukunMark.primaryPath).applying(t)
+        Image(nsImage: FlxYoukunBrand.makeApplicationIconImage(for: isDark ? .dark : .light, pixelSize: 64))
+            .resizable()
+            .interpolation(.high)
+            .frame(width: size, height: size)
     }
 }
 

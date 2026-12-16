@@ -22,7 +22,7 @@
     </path>
     <path
         android:fillColor="#00000000"
-        android:strokeColor="#1CFFFFFF"
+        android:strokeColor="#1FFFFFFF"
         android:strokeWidth="2"
         android:pathData="M124,16h264a108,108 0,0 1,108 108v264a108,108 0,0 1,-108 108h-264a108,108 0,0 1,-108 -108v-264a108,108 0,0 1,108 -108z" />
     <path

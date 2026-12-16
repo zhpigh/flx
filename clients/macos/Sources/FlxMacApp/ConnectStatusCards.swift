@@ -173,7 +173,7 @@ struct ConnectStatusCards: View {
 
     private var pendingTxStrip: AnyView {
         AnyView(HStack(spacing: 8) {
-            CraftStatusDot(color: palette.accent, size: 6)
+            CraftStatusDot(color: palette.statusAmber, size: 6)
             flxText(localeStore.ui("tx.banner"), 12.5, .medium, palette.textPrimary)
             Spacer()
             CraftBorderedButton(

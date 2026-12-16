@@ -100,7 +100,7 @@ public struct FlxIosHomeView: View {
     private var headerBar: some View {
         HStack {
             HStack(spacing: 8) {
-                FlxIosBrandMark(size: 24)
+                FlxIosBrandMark(size: 24, isDark: palette.themeId != .light && palette.themeId != .warmPaper)
                 Text("flx")
                     .font(.system(size: 18, weight: .semibold))
                     .foregroundColor(palette.textPrimary.color)

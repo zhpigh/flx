@@ -18,6 +18,10 @@ struct CraftToggleSwitch: View {
         let trackH: CGFloat = compact ? 20 : 22
         let knob: CGFloat = compact ? 16 : 18
 
+        let knobColor: Color = isOn
+            ? palette.textOnAccent
+            : (palette.isDark ? Color(hex: 0xEFEFEF) : Color.white)
+
         Button {
             onToggle(!isOn)
         } label: {
@@ -27,7 +31,7 @@ struct CraftToggleSwitch: View {
                     .frame(width: trackW, height: trackH)
 
                 Circle()
-                    .fill(Color.white)
+                    .fill(knobColor)
                     .frame(width: knob, height: knob)
                     .shadow(color: Color.black.opacity(0.16), radius: 1.5, x: 0, y: 0.8)
                     .padding(2)
@@ -157,7 +161,7 @@ struct CraftBorderedButton: View {
     }
 }
 
-/// High-contrast monochrome primary button (`#111827` / `#FFFFFF` in light; `#F1F5F9` / `#0F172A` in dark).
+/// Strategy B high-contrast monochrome primary button (`#141414` / `#FFFFFF` in light; `#EFEFEF` / `#0A0A0A` in dark).
 struct CraftPrimaryButton: View {
     let title: String
     var systemImage: String?
@@ -182,10 +186,10 @@ struct CraftPrimaryButton: View {
                     .lineLimit(1)
                     .fixedSize(horizontal: true, vertical: false)
             }
-            .foregroundColor(palette.chipActiveText)
+            .foregroundColor(palette.textOnAccent)
             .padding(.horizontal, horizontalPadding)
             .frame(height: height)
-            .craftBg(palette.chipActiveFill.opacity(isHovered && !disabled ? 0.88 : 1.0), radius: 8)
+            .craftBg(isHovered && !disabled ? palette.accentHover : palette.accent, radius: 8)
             .opacity(disabled ? 0.45 : 1.0)
             .contentShape(flxRR(8))
         }

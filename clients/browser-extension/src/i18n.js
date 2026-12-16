@@ -101,9 +101,9 @@
       'city.frankfurt': '法兰克福',
       'city.hongkong': '香港',
       'city.direct': '本地直连',
-      'status.running': '守护进程运行中，当前 {mode} 模式经由 {outbound}',
-      'audit.node_selected': '已将主出口切换至 {outbound}',
-      'audit.mode_switch_confirmed': '路由模式已切换至 {mode}',
+      'status.running': '连接保护运行中，当前为{mode}模式，主出口为 {outbound}。',
+      'audit.node_selected': '已将主出口切换至 {outbound}。',
+      'audit.mode_switch_confirmed': '已切换至{mode}模式。',
       'audit.human_preemption': '已抢占并回收 {count} 项代理租约',
       'audit.temp_rule_added': '已为当前站点添加临时分流规则（{ttl_secs} 秒）',
       'err.daemon_unreachable': '未连接到本机 flx 守护进程，已切至独立轻模式',
@@ -232,9 +232,9 @@
       'city.frankfurt': 'Frankfurt',
       'city.hongkong': 'Hong Kong',
       'city.direct': 'Direct',
-      'status.running': 'Daemon active in {mode} mode via {outbound}',
-      'audit.node_selected': 'Primary exit switched to {outbound}',
-      'audit.mode_switch_confirmed': 'Routing mode switched to {mode}',
+      'status.running': 'Protection active in {mode} mode via {outbound}.',
+      'audit.node_selected': 'Primary exit switched to {outbound}.',
+      'audit.mode_switch_confirmed': 'Switched to {mode} mode.',
       'audit.human_preemption': 'Preempted {count} active agent leases',
       'audit.temp_rule_added': 'Added temporary split rule ({ttl_secs}s)',
       'err.daemon_unreachable': 'Local daemon unreachable; switched to standalone Lite mode',
@@ -363,9 +363,9 @@
       'city.frankfurt': 'フランクフルト',
       'city.hongkong': '香港',
       'city.direct': '直接接続',
-      'status.running': 'デーモン稼働中（{mode} / {outbound}）',
+      'status.running': '保護稼働中（{mode}モード / {outbound}）',
       'audit.node_selected': '主出口を {outbound} に切替えました',
-      'audit.mode_switch_confirmed': 'モードを {mode} に変更しました',
+      'audit.mode_switch_confirmed': '{mode}モードに切り替えました',
       'audit.human_preemption': '{count} 件のAIリースを奪取しました',
       'audit.temp_rule_added': '一時ルールを追加しました（{ttl_secs} 秒）',
       'err.daemon_unreachable': 'デーモン未接続のためライトモードで動作中',
@@ -494,9 +494,9 @@
       'city.frankfurt': 'Frankfurt',
       'city.hongkong': 'Hongkong',
       'city.direct': 'Direkt',
-      'status.running': 'Daemon aktiv im Modus {mode} \u00fcber {outbound}',
-      'audit.node_selected': 'Hauptausgang auf {outbound} gesetzt',
-      'audit.mode_switch_confirmed': 'Modus auf {mode} umgestellt',
+      'status.running': 'Schutz aktiv im Modus {mode} \u00fcber {outbound}.',
+      'audit.node_selected': 'Hauptausgang auf {outbound} gesetzt.',
+      'audit.mode_switch_confirmed': 'Auf Modus {mode} umgestellt.',
       'audit.human_preemption': '{count} aktive KI-Freigaben widerrufen',
       'audit.temp_rule_added': 'Tempor\u00e4re Regel aktiviert ({ttl_secs}s)',
       'err.daemon_unreachable': 'Daemon nicht erreichbar; Lite-Modus aktiv',
@@ -625,9 +625,9 @@
       'city.frankfurt': '\u0641\u0631\u0627\u0646\u0643\u0641\u0648\u0631\u062a',
       'city.hongkong': '\u0647\u0648\u0646\u063a \u0643\u0648\u0646\u063a',
       'city.direct': '\u0645\u0628\u0627\u0634\u0631',
-      'status.running': '\u0627\u0644\u062e\u062f\u0645\u0629 \u0646\u0634\u0637\u0629 \u0641\u064a \u0648\u0636\u0639 {mode} \u0639\u0628\u0631 {outbound}',
-      'audit.node_selected': '\u062a\u0645 \u0627\u062e\u062a\u064a\u0627\u0631 \u0639\u0642\u062f\u0629 {outbound}',
-      'audit.mode_switch_confirmed': '\u062a\u0645 \u062a\u063a\u064a\u064a\u0631 \u0627\u0644\u0648\u0636\u0639 \u0625\u0644\u0649 {mode}',
+      'status.running': '\u0627\u0644\u062d\u0645\u0627\u064a\u0629 \u0646\u0634\u0637\u0629 \u0641\u064a \u0648\u0636\u0639 {mode} \u0639\u0628\u0631 {outbound}.',
+      'audit.node_selected': '\u062a\u0645 \u0627\u062e\u062a\u064a\u0627\u0631 \u0639\u0642\u062f\u0629 {outbound}.',
+      'audit.mode_switch_confirmed': '\u062a\u0645 \u0627\u0644\u062a\u0628\u062f\u064a\u0644 \u0625\u0644\u0649 \u0648\u0636\u0639 {mode}.',
       'audit.human_preemption': '\u062a\u0645 \u0627\u0633\u062a\u0631\u062f\u0627\u062f {count} \u0645\u0646 \u062a\u0635\u0627\u0631\u064a\u062d AI',
       'audit.temp_rule_added': '\u062a\u0645\u062a \u0625\u0636\u0627\u0641\u0629 \u0642\u0627\u0639\u062f\u0629 \u0645\u0624\u0642\u062a\u0629 ({ttl_secs}s)',
       'err.daemon_unreachable': '\u062a\u0639\u0630\u0631 \u0627\u0644\u0627\u062a\u0635\u0627\u0644 \u0628\u0627\u0644\u062e\u062f\u0645\u0629 \u0627\u0644\u0645\u062d\u0644\u064a\u0629',
@@ -704,6 +704,20 @@
       'err.sub_http_error': '\u0623\u0639\u0627\u062f \u062e\u0627\u062f\u0645 \u0627\u0644\u0627\u0634\u062a\u0631\u0627\u0643 {host} \u062e\u0637\u0623 HTTP {status}',
       'err.sub_ssrf_blocked': '\u062a\u0645 \u062d\u0638\u0631 \u0627\u0644\u0645\u0636\u064a\u0641 {host} \u0644\u0623\u0633\u0628\u0627\u0628 \u0623\u0645\u0646\u064a\u0629',
       'err.sub_fetch_failed': '\u0641\u0634\u0644 \u062c\u0644\u0628 \u0627\u0644\u0627\u0634\u062a\u0631\u0627\u0643 \u0645\u0646 {host}'
+    },
+    'zh-Hant': {
+      'status.connected': '已保護',
+      'status.standby': '待命',
+      'status.lite': '獨立輕模式',
+      'status.linked': '守護連動',
+      'cta.connect': '開啟保護',
+      'cta.disconnect': '暫停保護',
+      'mode.rule': '規則',
+      'mode.global': '全域',
+      'mode.direct': '直連',
+      'status.running': '連線保護運行中，目前為{mode}模式，主出口為 {outbound}。',
+      'audit.node_selected': '已將主出口切換至 {outbound}。',
+      'audit.mode_switch_confirmed': '已切換至{mode}模式。'
     }
   };
 
@@ -807,12 +821,24 @@
     var raw;
     if (Object.prototype.hasOwnProperty.call(dict, key)) {
       raw = dict[key];
+    } else if (cat === 'zh-Hant' && Object.prototype.hasOwnProperty.call(DICTS['zh-Hans'], key)) {
+      raw = DICTS['zh-Hans'][key];
     } else if (Object.prototype.hasOwnProperty.call(DICTS.en, key)) {
       raw = DICTS.en[key];
     } else {
       raw = key;
     }
     return interpolate(raw, params);
+  }
+
+  function localizeKnownParams(uiCat, params) {
+    if (!params || typeof params !== 'object') return params;
+    if (params.mode === 'rule' || params.mode === 'global' || params.mode === 'direct') {
+      var copy = Object.assign({}, params);
+      copy.mode = t(uiCat, 'mode.' + params.mode);
+      return copy;
+    }
+    return params;
   }
 
   /*
@@ -824,13 +850,14 @@
   function renderTriplet(triplet, activeLocale, envelopeLocale, fallbackKey, fallbackParams) {
     var uiCat = resolveCatalogLocale(activeLocale);
     var localeMatches = !envelopeLocale || resolveCatalogLocale(envelopeLocale) === uiCat;
+    var locFallbackParams = localizeKnownParams(uiCat, fallbackParams);
 
     if (typeof triplet === 'string' && triplet.length > 0) {
       if (localeMatches) {
         return triplet;
       }
       if (fallbackKey) {
-        return t(uiCat, fallbackKey, fallbackParams);
+        return t(uiCat, fallbackKey, locFallbackParams);
       }
       return triplet;
     }
@@ -840,14 +867,14 @@
         return triplet.localized;
       }
       if (triplet.key) {
-        return t(uiCat, triplet.key, triplet.params || fallbackParams);
+        return t(uiCat, triplet.key, localizeKnownParams(uiCat, triplet.params || fallbackParams));
       }
       if (hasLoc) {
         return triplet.localized;
       }
     }
     if (fallbackKey) {
-      return t(uiCat, fallbackKey, fallbackParams);
+      return t(uiCat, fallbackKey, locFallbackParams);
     }
     return '';
   }

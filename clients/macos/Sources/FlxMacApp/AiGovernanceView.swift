@@ -116,7 +116,7 @@ struct AiGovernanceView: View {
                         metricColumn(
                             label: localeStore.ui("ai.isolated_proxies"),
                             value: "\(isolatedCount)",
-                            dotColor: isolatedCount > 0 ? palette.accent : nil
+                            dotColor: isolatedCount > 0 ? palette.statusAmber : nil
                         )
                     }
 
@@ -205,7 +205,7 @@ struct AiGovernanceView: View {
 
             ForEach(viewModel.isolatedProxies) { proxy in
                 HStack(spacing: 10) {
-                    CraftStatusDot(color: palette.accent, size: 6)
+                    CraftStatusDot(color: palette.statusAmber, size: 6)
                     VStack(alignment: .leading, spacing: 2) {
                         flxText(proxy.reason.isEmpty ? proxy.listenAddr : proxy.reason, 12.5, .medium, palette.textPrimary)
                             .lineLimit(1)
@@ -214,7 +214,7 @@ struct AiGovernanceView: View {
                             .ltrTechnicalField()
                     }
                     Spacer(minLength: 8)
-                    flxText("\(viewModel.remainingSeconds(until: proxy.expiresAtMs))s", 11.5, .regular, palette.accent, .monospaced)
+                    flxText("\(viewModel.remainingSeconds(until: proxy.expiresAtMs))s", 11.5, .regular, palette.statusAmber, .monospaced)
                         .ltrTechnicalField()
                 }
             }

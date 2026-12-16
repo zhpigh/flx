@@ -7,7 +7,7 @@ import SwiftUI
 /// - Collapsible left navigation rail (`152 pt` expanded / `68 pt` icon-only collapsed)
 ///   with 6 core pillars (`Home` / `Nodes` / `Rules` / `Mesh` / `AI` / `Logs`) and bottom `Settings`
 /// - Resizable middle list column (`220...340 pt`) with `0.5 pt` hairline + `6 pt` drag hot-zone
-/// - Clean right detail stage following exact `emo` / `mgo` / `Magpie` tokens and single emerald accent
+/// - Clean right detail stage following exact `lux-ui-design` obsidian charcoal tokens and Strategy B monochrome accent
 struct MainControlWindow: View {
     @ObservedObject var viewModel: AppViewModel
     @ObservedObject var themeController: ThemeController
@@ -117,6 +117,7 @@ struct MainControlWindow: View {
         }
         .environment(\.layoutDirection, layoutDir)
         .preferredColorScheme(themeController.preference.preferredColorScheme)
+        .tint(palette.accent)
         .onAppear {
             localeStore.prewarmArchiveInBackground()
             if autoStartPolling {
@@ -130,7 +131,7 @@ struct MainControlWindow: View {
         AnyView(VStack(alignment: isRailCollapsed ? .center : .leading, spacing: 0) {
             HStack(spacing: 6) {
                 if !isRailCollapsed {
-                    FlxBrandMark(size: 20)
+                    FlxBrandMark(size: 20, isDark: palette.isDark)
                     flxText(localeStore.ui("app.title"), 13.5, .semibold, palette.textPrimary)
                         .tracking(-0.25)
                     Spacer(minLength: 0)

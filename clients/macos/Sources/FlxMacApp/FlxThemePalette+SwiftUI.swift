@@ -61,6 +61,7 @@ struct FlxCraftPalette {
     let textTertiary: Color
     let accent: Color
     let accentHover: Color
+    let textOnAccent: Color
     let statusGreen: Color
     let statusAmber: Color
     let statusRed: Color
@@ -82,7 +83,7 @@ struct FlxCraftPalette {
         inputFill: Color(hex: 0x1B1B1B),
         chipInactiveFill: Color.white.opacity(0.055),
         chipActiveFill: Color(hex: 0xEFEFEF),
-        chipActiveText: Color(hex: 0x141414),
+        chipActiveText: Color(hex: 0x0A0A0A),
         badgeFill: Color.white.opacity(0.055),
         badgeBorder: Color.white.opacity(0.08),
         trackFill: Color(hex: 0x141414),
@@ -90,12 +91,13 @@ struct FlxCraftPalette {
         textPrimary: Color(hex: 0xEFEFEF),
         textSecondary: Color(hex: 0x9E9E9E),
         textTertiary: Color(hex: 0x828282),
-        accent: Color(hex: 0x10B981),
-        accentHover: Color(hex: 0x059669),
-        statusGreen: Color(hex: 0x10B981),
+        accent: Color(hex: 0xEFEFEF),
+        accentHover: Color(hex: 0xFFFFFF),
+        textOnAccent: Color(hex: 0x0A0A0A),
+        statusGreen: Color(hex: 0x22C55E),
         statusAmber: Color(hex: 0xF59E0B),
         statusRed: Color(hex: 0xF87171),
-        chartGreen: Color(hex: 0x10B981),
+        chartGreen: Color(hex: 0x22C55E),
         popoverSurface: Color(hex: 0x212121)
     )
 
@@ -113,7 +115,7 @@ struct FlxCraftPalette {
         rowHoverFill: Color(hex: 0x0F172A, alpha: 0.034),
         inputFill: Color(hex: 0xF1F3F5),
         chipInactiveFill: Color(hex: 0x0F172A, alpha: 0.048),
-        chipActiveFill: Color(hex: 0x111827),
+        chipActiveFill: Color(hex: 0x141414),
         chipActiveText: Color(hex: 0xFFFFFF),
         badgeFill: Color(hex: 0x0F172A, alpha: 0.04),
         badgeBorder: Color(hex: 0x0F172A, alpha: 0.08),
@@ -122,12 +124,13 @@ struct FlxCraftPalette {
         textPrimary: Color(hex: 0x0F172A),
         textSecondary: Color(hex: 0x475569),
         textTertiary: Color(hex: 0x5B6778),
-        accent: Color(hex: 0x0F9D6E),
-        accentHover: Color(hex: 0x0B875E),
-        statusGreen: Color(hex: 0x0F9D6E),
+        accent: Color(hex: 0x141414),
+        accentHover: Color(hex: 0x2A2A2A),
+        textOnAccent: Color(hex: 0xFFFFFF),
+        statusGreen: Color(hex: 0x16A34A),
         statusAmber: Color(hex: 0xD97706),
-        statusRed: Color(hex: 0xE5484D),
-        chartGreen: Color(hex: 0x0F9D6E),
+        statusRed: Color(hex: 0xDC2626),
+        chartGreen: Color(hex: 0x16A34A),
         popoverSurface: Color(hex: 0xFAFAFB)
     )
 

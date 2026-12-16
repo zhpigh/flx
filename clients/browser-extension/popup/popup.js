@@ -354,17 +354,27 @@
       return '';
     }
 
+    function hasRawDevModeJargon(msg) {
+      if (!msg) return false;
+      return /控制平面运行中|当前模式为\s*(rule|global|direct)|路由模式为\s*(rule|global|direct)|im Modus\s+(rule|global|direct)|in\s+(rule|global|direct)\s+mode|\u0648\u0636\u0639\s+(rule|global|direct)/i.test(msg);
+    }
+
     function computeFooterText() {
       if (state.connectionMode === 'lite') {
         return tr('err.daemon_unreachable');
       }
       if (state.lastEnvelope) {
         var rendered = I18n.renderEnvelopeMessage(state.lastEnvelope, state.localePref);
-        if (rendered) return rendered;
+        if (rendered && !hasRawDevModeJargon(rendered)) return rendered;
+        if (state.lastEnvelope.message_key === 'audit.mode_switch_confirmed') {
+          return tr('audit.mode_switch_confirmed', {
+            mode: tr('mode.' + state.routingMode)
+          });
+        }
       }
       return tr('status.running', {
         mode: tr('mode.' + state.routingMode),
-        outbound: formatNodeDisplay(getSelectedNodeObj())
+        outbound: state.selectedOutbound || formatNodeDisplay(getSelectedNodeObj())
       });
     }
 

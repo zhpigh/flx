@@ -217,17 +217,7 @@ struct AddRuleSheetView: View {
     }
 
     private var outboundPickerButton: some View {
-        Menu {
-            RuleOutboundMenuItems(
-                viewModel: viewModel,
-                localeStore: localeStore,
-                currentTarget: selectedOutbound,
-                showRttHint: true
-            ) { next in
-                didManuallyPickOutbound = true
-                selectedOutbound = next
-            }
-        } label: {
+        HStack(spacing: 8) {
             Text(RuleVisuals.outboundMenuTitle(
                 for: selectedOutbound,
                 viewModel: viewModel,
@@ -236,12 +226,32 @@ struct AddRuleSheetView: View {
             .font(flxFont(12.5, .medium))
             .foregroundColor(palette.textPrimary)
             .lineLimit(1)
-            .frame(maxWidth: .infinity, alignment: .leading)
+            Spacer(minLength: 4)
+            flxIcon("chevron.up.chevron.down", 10, .medium, palette.textSecondary)
         }
-        .menuStyle(.borderlessButton)
         .padding(.horizontal, 12)
+        .frame(maxWidth: .infinity, alignment: .leading)
         .frame(height: 34)
         .craftBoxSurface(fill: palette.cardSurface, border: palette.cardBorder, radius: 8, lineWidth: 0.5)
+        .overlay {
+            Menu {
+                RuleOutboundMenuItems(
+                    viewModel: viewModel,
+                    localeStore: localeStore,
+                    currentTarget: selectedOutbound,
+                    showRttHint: true
+                ) { next in
+                    didManuallyPickOutbound = true
+                    selectedOutbound = next
+                }
+            } label: {
+                Color.clear
+            }
+            .menuStyle(.borderlessButton)
+            .menuIndicator(.hidden)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+        .contentShape(flxRR(8))
     }
 
     private func configureInitialState() {

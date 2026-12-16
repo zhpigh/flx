@@ -191,8 +191,11 @@ struct FlxMacApp: App {
             localeStore: locales
         )
         // Defer non-critical first-frame work (network wake observer, SMAppService status,
-        // 200-locale LZMA archive hydration) to run immediately after first frame paints.
-        Task { @MainActor [weak vm, weak locales] in
+        // runtime dual-theme Dock icon sync, 200-locale LZMA archive hydration) to run immediately after first frame paints.
+        Task { @MainActor [weak vm, weak locales, weak theme] in
+            if let resolved = theme?.resolvedTheme {
+                FlxRuntimeAppIconSync.shared.sync(for: resolved)
+            }
             locales?.prewarmArchiveInBackground()
             vm?.startNetworkWakeObserver()
             vm?.syncLaunchAtLoginStatus()

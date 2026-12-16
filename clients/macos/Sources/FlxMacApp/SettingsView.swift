@@ -12,21 +12,45 @@ struct SettingsView: View {
     @ObservedObject var localeStore: GlobalLocaleStore
 
     @State private var showSavedIndicator: Bool = false
+    @State private var isLanguageMenuHovered: Bool = false
 
     private var palette: FlxCraftPalette {
         FlxCraftPalette.resolve(themeController.resolvedTheme)
     }
 
-    private var localeBinding: Binding<String> {
-        Binding(
-            get: { localeStore.preference },
-            set: { next in
-                Task {
-                    await viewModel.setLocalePreference(next)
-                    flashSavedBadge()
-                }
+    private var followSystemLabel: String {
+        localeStore.ui("prefs.language.follow_system", params: ["lang": localeStore.detectedSystemEndonym])
+    }
+
+    private var selectedLanguageLabel: String {
+        let pref = localeStore.preference
+        if pref.lowercased() == "system" {
+            return followSystemLabel
+        }
+        if let entry = localeStore.entry(for: pref) {
+            return entry.endonym
+        }
+        return pref
+    }
+
+    private func selectLocale(_ next: String) {
+        guard localeStore.preference.caseInsensitiveCompare(next) != .orderedSame else { return }
+        Task {
+            await viewModel.setLocalePreference(next)
+            flashSavedBadge()
+        }
+    }
+
+    private func langMenuItem(_ title: String, code: String) -> some View {
+        Button {
+            selectLocale(code)
+        } label: {
+            if localeStore.preference.caseInsensitiveCompare(code) == .orderedSame {
+                Label(title, systemImage: "checkmark")
+            } else {
+                Text(title)
             }
-        )
+        }
     }
 
     var body: AnyView {
@@ -118,17 +142,36 @@ struct SettingsView: View {
                 flxText(localeStore.ui("prefs.language"), 13, .medium, palette.textPrimary)
             }
             Spacer(minLength: 12)
-            Picker("", selection: localeBinding) {
-                Text(localeStore.ui("prefs.language.follow_system", params: ["lang": localeStore.detectedSystemEndonym]))
-                    .tag("system")
-                Divider()
-                ForEach(languageChoices) { entry in
-                    Text(entry.endonym).tag(entry.code)
-                }
+            HStack(spacing: 8) {
+                flxText(selectedLanguageLabel, 12.5, .medium, palette.textPrimary)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                flxIcon("chevron.up.chevron.down", 10, .medium, palette.textSecondary)
             }
-            .labelsHidden()
-            .pickerStyle(.menu)
-            .frame(maxWidth: 200, alignment: .trailing)
+            .padding(.horizontal, 10)
+            .frame(height: 28)
+            .craftBoxSurface(
+                fill: isLanguageMenuHovered ? palette.rowHoverFill : palette.inputFill,
+                border: palette.cardBorder,
+                radius: 7,
+                lineWidth: 0.5
+            )
+            .overlay {
+                Menu {
+                    langMenuItem(followSystemLabel, code: "system")
+                    Divider()
+                    ForEach(languageChoices) { entry in
+                        langMenuItem(entry.endonym, code: entry.code)
+                    }
+                } label: {
+                    Color.clear
+                }
+                .menuStyle(.borderlessButton)
+                .menuIndicator(.hidden)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+            .contentShape(flxRR(7))
+            .onHover { isLanguageMenuHovered = $0 }
         }
         .padding(.horizontal, 16)
         .frame(height: 48))

@@ -212,8 +212,8 @@ public final class MeshTabView {
                 row.setGravity(Gravity.CENTER_VERTICAL);
                 TextView dir = FlxUiKit.monoBadge(
                     ctx, p, r.direction.toUpperCase(),
-                    r.verified ? p.accentSoft : p.bgSubtle,
-                    r.verified ? p.accent : p.statusDanger
+                    r.verified ? p.statusSuccessSoft : p.bgSubtle,
+                    r.verified ? p.statusSuccess : p.statusDanger
                 );
                 LinearLayout.LayoutParams dLp = new LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT
