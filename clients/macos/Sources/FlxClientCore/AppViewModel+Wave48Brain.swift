@@ -130,7 +130,13 @@ public extension AppViewModel {
 
     @inline(never)
     private func _applyRouteDecision(_ env: ResponseEnvelope) -> BrainRouteDecisionView? {
-        guard env.ok, let dec = env.facts["decision"] else { return nil }
+        guard env.ok, let dec = env.facts["decision"] else {
+            if !env.ok {
+                brainState.cloudNotice = localeStore.renderEnvelopeMessage(env)
+                brainState.notifyChange()
+            }
+            return nil
+        }
         let v = BrainRouteDecisionView(
             target: dec["target"]?.stringValue ?? "direct", region: dec["region"]?.stringValue ?? "unknown",
             selectedOutbound: dec["selected_outbound"]?.stringValue, blocked: dec["blocked"]?.boolValue ?? false
@@ -211,5 +217,67 @@ public extension AppViewModel {
         if !m.isEmpty { extra["model"] = .string(m) }
         if !e.isEmpty { extra["endpoint"] = .string(e) }
         return _applyRouteDecision(await _execBrainRpc("brain.route_model", extra))
+    }
+
+    /// Format a live `brain.route_model` decision into concise human-readable copy.
+    func formatBrainRouteDecision(_ decision: BrainRouteDecisionView) -> String {
+        if decision.blocked { return localeStore.ui("brain.cloud.route_result_blocked") }
+        if _flxTrim(decision.target).lowercased() == "direct" {
+            return localeStore.ui("brain.cloud.route_result_direct")
+        }
+        let outbound = _flxTrim(decision.selectedOutbound)
+        if !outbound.isEmpty {
+            return localeStore.ui("brain.cloud.route_result_flx", params: ["outbound": outbound])
+        }
+        return localeStore.ui("brain.cloud.route_result_flx_auto")
+    }
+
+    /// Validate any typed cloud key, persist ONLY a masked placeholder status (`•••• xxxx`)
+    /// per `sovereign.brain.v1` (zero plaintext in disk/logs/Debug), and probe live routing.
+    @discardableResult
+    @inline(never)
+    func submitCloudBrainTest(provider: String, displayName: String) async -> BrainRouteDecisionView? {
+        let prov = _flxTrim(provider).lowercased()
+        let rawKey = _flxTrim(brainState.cloudKeyInput)
+        let customAddr = _flxTrim(brainState.cloudBaseUrlInput)
+        let existing = brainState.config.cloudEndpoints.first { $0.provider.lowercased() == prov }
+        let defaultAddr = SovereignBrainConfig.defaultCloudEndpointUrl(for: prov)
+        let effectiveAddr = !customAddr.isEmpty ? customAddr : _flxTrim(existing?.baseUrl ?? defaultAddr)
+
+        if !rawKey.isEmpty {
+            guard rawKey.count >= 8 else {
+                brainState.cloudNotice = localeStore.ui("brain.cloud.key_invalid")
+                brainState.notifyChange()
+                return nil
+            }
+            if effectiveAddr.isEmpty && existing?.selectedModelId == nil && (existing?.models.isEmpty ?? true) {
+                brainState.cloudNotice = localeStore.ui("brain.cloud.model_or_endpoint_required")
+                brainState.notifyChange()
+                return nil
+            }
+            let masked = SovereignBrainConfig.maskKeyHint(rawKey)
+            brainState.cloudKeyInput = ""
+            mutateBrain { cfg in
+                let slot = BrainAccountSlot(slotId: "default", label: masked, state: "active", vaultKeyRef: "local_masked:\(prov)")
+                if let idx = cfg.endpoints.firstIndex(where: { $0.kind == .cloudApi && $0.provider.lowercased() == prov }) {
+                    if !customAddr.isEmpty { cfg.endpoints[idx].baseUrl = customAddr }
+                    if let sIdx = cfg.endpoints[idx].accountSlots.firstIndex(where: { $0.slotId == "default" }) {
+                        cfg.endpoints[idx].accountSlots[sIdx] = slot
+                    } else {
+                        cfg.endpoints[idx].accountSlots.insert(slot, at: 0)
+                    }
+                } else {
+                    cfg.endpoints.append(BrainEndpointEntry(
+                        id: "cloud-\(prov)", displayName: displayName, kind: .cloudApi, provider: prov,
+                        baseUrl: effectiveAddr.isEmpty ? nil : effectiveAddr,
+                        accountSlots: [slot], networkRoute: .followFlxSmart
+                    ))
+                }
+            }
+        }
+        let ep = brainState.config.cloudEndpoints.first { $0.provider.lowercased() == prov }
+        let probeModel = ep?.selectedModelId ?? ep?.models.first?.id
+        let probeEndpoint = effectiveAddr.isEmpty ? nil : effectiveAddr
+        return await probeBrainRoute(model: probeModel, endpoint: probeEndpoint, overrideMode: ep?.networkRoute ?? .followFlxSmart)
     }
 }

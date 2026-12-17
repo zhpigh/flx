@@ -38,7 +38,8 @@ public enum BoundedLzma {
 
             while true {
                 let status: compression_status = chunk.withUnsafeMutableBufferPointer { dstBuf in
-                    stream.dst_ptr = dstBuf.baseAddress!
+                    guard let dstBase = dstBuf.baseAddress else { return COMPRESSION_STATUS_ERROR }
+                    stream.dst_ptr = dstBase
                     stream.dst_size = dstBuf.count
                     return compression_stream_process(&stream, Int32(COMPRESSION_STREAM_FINALIZE.rawValue))
                 }

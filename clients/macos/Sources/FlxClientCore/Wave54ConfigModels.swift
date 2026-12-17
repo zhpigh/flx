@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
+import Darwin
 import Foundation
 
 public enum IcebergTier: String, Codable, Equatable, Sendable { case L1, L2, L3 }
@@ -366,5 +367,25 @@ public final class Wave54ConfigState: @unchecked Sendable {
     deinit {
         deadManTimerTask?.cancel(); undoToastTimerTask?.cancel()
         r3CooldownTask?.cancel(); appliedBadgeTask?.cancel()
+    }
+
+    /// Resolve Finder reveal target for `configPath`: existing regular file, or parent dir (created `0700` if missing); symlinks fail closed (`nil`).
+    public static func resolveConfigRevealTarget(path rawPath: String) -> (path: String, isFile: Bool)? {
+        let trimmed = rawPath.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+        let fileURL = URL(fileURLWithPath: trimmed, isDirectory: false)
+        var st = stat()
+        if Darwin.lstat(fileURL.path, &st) == 0 {
+            let kind = st.st_mode & S_IFMT
+            return kind == S_IFREG ? (fileURL.path, true) : (kind == S_IFDIR ? (fileURL.path, false) : nil)
+        }
+        let parentURL = fileURL.deletingLastPathComponent()
+        var pst = stat()
+        if Darwin.lstat(parentURL.path, &pst) == 0 {
+            return (pst.st_mode & S_IFMT) == S_IFDIR ? (parentURL.path, false) : nil
+        }
+        guard (try? FileManager.default.createDirectory(at: parentURL, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])) != nil else { return nil }
+        _ = Darwin.chmod(parentURL.path, 0o700)
+        return (Darwin.lstat(parentURL.path, &pst) == 0 && (pst.st_mode & S_IFMT) == S_IFDIR) ? (parentURL.path, false) : nil
     }
 }

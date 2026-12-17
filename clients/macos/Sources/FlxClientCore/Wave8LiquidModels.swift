@@ -310,8 +310,14 @@ public struct PairCreateResult: Decodable, FlxTestEquatable, CustomDebugStringCo
         authDomainSeparated = (try? c.flag("auth_domain_separated", default: true)) ?? true
     }
 
-    public var effectivePairLink: String { (pairLink?.isEmpty == false) ? pairLink! : uri }
-    public var effectiveQrPayload: String { (qrPayload?.isEmpty == false) ? qrPayload! : uri }
+    public var effectivePairLink: String {
+        if let link = pairLink, !link.isEmpty { return link }
+        return uri
+    }
+    public var effectiveQrPayload: String {
+        if let payload = qrPayload, !payload.isEmpty { return payload }
+        return uri
+    }
     public var isPermanent: Bool { neverExpires == true || (expiresAt == 0 && ttlSecs == 0) }
     public var shortTokenFingerprint: String { "fp:\(tokenFingerprintSha256.prefix(16))" }
     public var debugDescription: String {

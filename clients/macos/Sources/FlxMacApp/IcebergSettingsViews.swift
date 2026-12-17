@@ -105,7 +105,15 @@ enum IcebergSettingsUI {
             advActionRow(icon: "doc.text", title: localeStore.ui("iceberg.adv.open_config"), trailing: CraftBorderedButton(
                 title: localeStore.ui("iceberg.adv.open_config"), height: 26, horizontalPadding: 10, palette: p
             ) {
-                NSWorkspace.shared.selectFile(st.configPath, inFileViewerRootedAtPath: "")
+                if let target = Wave54ConfigState.resolveConfigRevealTarget(path: st.configPath) {
+                    if target.isFile {
+                        NSWorkspace.shared.selectFile(target.path, inFileViewerRootedAtPath: "")
+                    } else {
+                        NSWorkspace.shared.open(URL(fileURLWithPath: target.path, isDirectory: true))
+                    }
+                } else {
+                    viewModel.showToast(localeStore.ui("iceberg.adv.open_config_failed"), tone: .error, page: .settings, logToRuntime: false)
+                }
             }, p: p),
             flxDivider(p.hairline),
             advActionRow(icon: "terminal", title: localeStore.ui("iceberg.adv.copy_cli"), trailing: CraftBorderedButton(

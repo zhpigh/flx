@@ -75,9 +75,12 @@ enum FlxBrainSettingsUI {
     static func settingsSection(viewModel: AppViewModel, localeStore: GlobalLocaleStore, palette: FlxCraftPalette) -> AnyView {
         let st = viewModel.brainState
         let cfg = st.config
-        let headerSub = (!cfg.isColdStart && cfg.primaryEndpoint != nil)
-            ? "\(cfg.primaryEndpoint!.displayName) · \(localeStore.ui("brain.thinking.\(cfg.reasoningEffort.rawValue)"))"
-            : localeStore.ui("brain.empty.title")
+        let headerSub: String
+        if !cfg.isColdStart, let primary = cfg.primaryEndpoint {
+            headerSub = "\(primary.displayName) · \(localeStore.ui("brain.thinking.\(cfg.reasoningEffort.rawValue)"))"
+        } else {
+            headerSub = localeStore.ui("brain.empty.title")
+        }
 
         var parts: [AnyView] = [topSummaryCard(vm: viewModel, loc: localeStore, p: palette)]
         if cfg.isColdStart || (cfg.primaryEndpoint?.supportsReasoning ?? true) {

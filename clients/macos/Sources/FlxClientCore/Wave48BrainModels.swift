@@ -176,6 +176,18 @@ public struct SovereignBrainConfig: Sendable {
         return s.count >= 8 ? "•••• \(s.suffix(4))" : (s.isEmpty ? "" : "••••")
     }
 
+    public static func defaultCloudEndpointUrl(for provider: String) -> String? {
+        switch _normKey(provider) {
+        case "gemini": return "https://generativelanguage.googleapis.com"
+        case "openai": return "https://api.openai.com/v1"
+        case "qwen": return "https://dashscope.aliyuncs.com/compatible-mode/v1"
+        case "deepseek": return "https://api.deepseek.com"
+        case "doubao": return "https://ark.cn-beijing.volces.com/api/v3"
+        case "anthropic": return "https://api.anthropic.com"
+        default: return nil
+        }
+    }
+
     @inline(never)
     public static func canonicalBrandIconId(kind: BrainEndpointKind, providerOrId: String) -> String? {
         let n = _normKey(providerOrId)
@@ -239,9 +251,11 @@ public struct BrainRouteDecisionView: Sendable {
     public let blocked: Bool
 }
 
-public final class Wave48BrainState: @unchecked Sendable {
+public final class Wave48BrainState: @unchecked Sendable, CustomDebugStringConvertible, CustomStringConvertible {
     internal var onChange: (() -> Void)?
     public func notifyChange() { onChange?() }
+    public var description: String { "Wave48BrainState(tab: \(activeTab), provider: \(activeCloudProvider), key: [REDACTED])" }
+    public var debugDescription: String { description }
 
     public var config: SovereignBrainConfig = .emptyColdStart
     public var syncStatus: BrainSyncStatusView?

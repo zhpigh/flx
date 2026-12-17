@@ -77,7 +77,7 @@ public final class AppViewModel: ObservableObject {
     @Published public var isJoiningPair: Bool = false
     @Published public var lastPairInspectResult: PairInspectResult?
     @Published public var pairJoinError: String?
-    @Published public var pairRelayInput: String = "https://relay.flx.example"
+    @Published public var pairRelayInput: String = ""
     @Published public var pairError: String?
     @Published public var pairCopied: Bool = false
 

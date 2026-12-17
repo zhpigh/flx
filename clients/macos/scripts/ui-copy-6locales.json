@@ -474,6 +474,7 @@
       "devices.forget_confirm_title",
       "devices.forgotten_toast",
       "devices.pending_title",
+      "devices.pin_target_required",
       "devices.reconnect",
       "devices.reconnected_toast",
       "devices.reject",
@@ -601,9 +602,7 @@
     ],
     "w45": [
       "settings.ai_models",
-      "settings.ai_models_hint",
       "settings.ai_models_title",
-      "settings.coming_soon",
       "settings.feedback_section",
       "settings.product_section"
     ],
@@ -624,9 +623,15 @@
       "brain.cloud.budget_pause",
       "brain.cloud.custom",
       "brain.cloud.deprecated",
+      "brain.cloud.key_invalid",
       "brain.cloud.key_placeholder",
+      "brain.cloud.key_saved_masked",
       "brain.cloud.model_or_endpoint_required",
       "brain.cloud.route_label",
+      "brain.cloud.route_result_blocked",
+      "brain.cloud.route_result_direct",
+      "brain.cloud.route_result_flx",
+      "brain.cloud.route_result_flx_auto",
       "brain.cloud.search_placeholder",
       "brain.cloud.sort_fastest",
       "brain.cloud.speed_test",
@@ -760,6 +765,7 @@
       "iceberg.adv.copied",
       "iceberg.adv.copy_cli",
       "iceberg.adv.open_config",
+      "iceberg.adv.open_config_failed",
       "iceberg.cmdk.ai_local_hint",
       "iceberg.cmdk.ask_ai",
       "iceberg.cmdk.footer_hint",
@@ -5487,22 +5493,6 @@
       "de": "Gemeinsame KI- und Modellkonfiguration",
       "ar": "إعدادات الذكاء والنماذج المشتركة"
     },
-    "settings.ai_models_hint": {
-      "en": "Configure once and share seamlessly across apps. Arriving in the next update.",
-      "zh-Hans": "一次配置，全系应用自动共享。将于下个版本开放。",
-      "zh-Hant": "一次設定，全系列應用自動共用。將於下個版本開放。",
-      "ja": "一度の設定で全アプリから共通利用できます。次期アップデートで公開予定です。",
-      "de": "Einmal einrichten und in allen Apps gemeinsam nutzen. Kommt im nächsten Update.",
-      "ar": "إعداد واحد مشترك تلقائياً بين جميع التطبيقات. سيتوفر في التحديث القادم."
-    },
-    "settings.coming_soon": {
-      "en": "Coming Soon",
-      "zh-Hans": "即将推出",
-      "zh-Hant": "即將推出",
-      "ja": "近日公開",
-      "de": "Demnächst",
-      "ar": "قريباً"
-    },
     "settings.feedback_section": {
       "en": "Feedback & Suggestions",
       "zh-Hans": "问题与建议",
@@ -7198,6 +7188,70 @@
       "ja": "重要な変更を自動で元に戻すまでの確認時間",
       "de": "Wartezeit vor automatischer Wiederherstellung",
       "ar": "عدد الثواني قبل الاستعادة التلقائية للتغييرات المهمة"
+    },
+    "brain.cloud.key_invalid": {
+      "en": "Please enter a valid access key (at least 8 characters)",
+      "zh-Hans": "请输入有效的访问密钥（至少 8 位字符）",
+      "zh-Hant": "請輸入有效的存取金鑰（至少 8 個字元）",
+      "ja": "有効なアクセスキー（8文字以上）を入力してください",
+      "de": "Bitte einen gültigen Zugriffsschlüssel eingeben (mind. 8 Zeichen)",
+      "ar": "يرجى إدخال مفتاح وصول صالح (8 أحرف على الأقل)"
+    },
+    "brain.cloud.key_saved_masked": {
+      "en": "Saved locally (masked): {mask}",
+      "zh-Hans": "已脱敏保存状态：{mask}",
+      "zh-Hant": "已遮罩儲存狀態：{mask}",
+      "ja": "マスク済み状態で保存：{mask}",
+      "de": "Lokal maskiert gespeichert: {mask}",
+      "ar": "تم الحفظ محلياً بصيغة مقنّعة: {mask}"
+    },
+    "brain.cloud.route_result_direct": {
+      "en": "Current model will connect directly",
+      "zh-Hans": "当前模型将走直连",
+      "zh-Hant": "目前模型將走直連",
+      "ja": "現在のモデルは直接接続を使用します",
+      "de": "Aktuelles Modell verbindet direkt",
+      "ar": "سيتصل النموذج الحالي مباشرة"
+    },
+    "brain.cloud.route_result_flx": {
+      "en": "Current model will route via flx exit ({outbound})",
+      "zh-Hans": "当前模型将经 flx 出口（{outbound}）",
+      "zh-Hant": "目前模型將經 flx 出口（{outbound}）",
+      "ja": "現在のモデルは flx 出口（{outbound}）経由で接続します",
+      "de": "Aktuelles Modell nutzt flx-Ausgang ({outbound})",
+      "ar": "سيتصل النموذج الحالي عبر مخرج flx ({outbound})"
+    },
+    "brain.cloud.route_result_flx_auto": {
+      "en": "Current model will route via flx exit",
+      "zh-Hans": "当前模型将经 flx 出口",
+      "zh-Hant": "目前模型將經 flx 出口",
+      "ja": "現在のモデルは flx 出口経由で接続します",
+      "de": "Aktuelles Modell nutzt den flx-Ausgang",
+      "ar": "سيتصل النموذج الحالي عبر مخرج flx"
+    },
+    "brain.cloud.route_result_blocked": {
+      "en": "Current model route is blocked by privacy policy",
+      "zh-Hans": "当前模型路由已被隐私策略拦截",
+      "zh-Hant": "目前模型路由已被隱私策略攔截",
+      "ja": "現在のモデルの経路はプライバシー設定によりブロックされています",
+      "de": "Aktuelle Modellroute wird durch Datenschutzrichtlinie blockiert",
+      "ar": "مسار النموذج الحالي محجوب وفق سياسة الخصوصية"
+    },
+    "devices.pin_target_required": {
+      "en": "Enter a target host:port first, or select an active node",
+      "zh-Hans": "请先填写目标地址（host:port），或先选择一个可用节点",
+      "zh-Hant": "請先填寫目標位址（host:port），或先選擇一個可用節點",
+      "ja": "接続先（host:port）を入力するか、有効なノードを選択してください",
+      "de": "Bitte zuerst ein Ziel (host:port) eingeben oder einen aktiven Knoten wählen",
+      "ar": "يرجى إدخال الوجهة (host:port) أولاً أو اختيار عقدة نشطة"
+    },
+    "iceberg.adv.open_config_failed": {
+      "en": "Could not open the configuration folder",
+      "zh-Hans": "无法打开配置目录，请检查目录权限",
+      "zh-Hant": "無法開啟設定目錄，請檢查目錄權限",
+      "ja": "設定フォルダを開けませんでした。権限を確認してください",
+      "de": "Konfigurationsordner konnte nicht geöffnet werden",
+      "ar": "تعذر فتح مجلد الإعدادات"
     }
   }
 }

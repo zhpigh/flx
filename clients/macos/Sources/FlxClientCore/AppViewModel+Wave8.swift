@@ -145,7 +145,20 @@ public extension AppViewModel {
     /// Pin traffic through a specific paired device via real `liquid.policy` (`pin_peer_id`).
     func pinTrafficViaPeer(_ peer: MeshPeerRecord, target: String? = nil) async {
         let probeTarget = (target ?? liquidProbeTarget).trimmingCharacters(in: .whitespacesAndNewlines)
-        let effectiveTarget = probeTarget.isEmpty ? "example.com:443" : probeTarget
+        let fallbackTarget: String = {
+            guard let node = activeOutboundNode, !node.isBuiltin, !node.isInfoNode else { return "" }
+            let host = node.server.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !host.isEmpty, node.port > 0 else { return "" }
+            let formattedHost = (host.contains(":") && !host.hasPrefix("[")) ? "[\(host)]" : host
+            return "\(formattedHost):\(node.port)"
+        }()
+        let effectiveTarget = probeTarget.isEmpty ? fallbackTarget : probeTarget
+        guard !effectiveTarget.isEmpty else {
+            let hint = localeStore.ui("devices.pin_target_required")
+            liquidError = hint
+            showToast(hint, tone: .info, page: .devices, logToRuntime: false)
+            return
+        }
         isUpdatingLiquidPolicy = true
         defer { isUpdatingLiquidPolicy = false }
 

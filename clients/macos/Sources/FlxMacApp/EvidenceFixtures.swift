@@ -14,7 +14,7 @@ enum EvidenceFixtures {
         systemAppearance: EffectiveAppearance? = nil
     ) -> (AppViewModel, ThemeController, GlobalLocaleStore) {
         let suite = "dev.flx.evidence.\(UUID().uuidString)"
-        let defaults = UserDefaults(suiteName: suite)!
+        let defaults = UserDefaults(suiteName: suite) ?? .standard
         defaults.removePersistentDomain(forName: suite)
 
         let resolvedSys = systemAppearance ?? (theme == .dark ? .dark : .light)

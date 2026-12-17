@@ -253,7 +253,9 @@ final class Wave45SovereignPrefsTests: XCTestCase {
     func testSixSectionUnifiedSettingsOrderAndWave45CopyParity() throws {
         let locales = ["en", "zh-Hans", "zh-Hant", "ja", "de", "ar"]
         let w45Keys = UiCopyCatalogWave45.allEnglishKeys
-        XCTAssertGreaterThanOrEqual(w45Keys.count, 6)
+        XCTAssertGreaterThanOrEqual(w45Keys.count, 4)
+        XCTAssertFalse(UiCopyCatalog.allEnglishKeys.contains("settings.coming_soon"))
+        XCTAssertFalse(UiCopyCatalog.allEnglishKeys.contains("settings.ai_models_hint"))
         for locale in locales {
             for key in w45Keys {
                 XCTAssertTrue(UiCopyCatalog.hasDirectTranslation(key: key, locale: locale), "Missing \(locale)[\(key)]")

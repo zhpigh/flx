@@ -72,7 +72,12 @@ struct PairDeviceSheetView: View {
                     .background(flxRR(12).fill(Color.white).shadow(color: Color.black.opacity(p.isDark ? 0.28 : 0.07), radius: 8, x: 0, y: 3))
                     .overlay { flxRR(12).strokeBorder(Color.black.opacity(0.06), lineWidth: 0.5) }))
             }
-            let shortCode = (session.shortCode?.isEmpty == false) ? session.shortCode! : AppViewModel.formatShortPairingCode(from: session.routingTag)
+            let shortCode: String
+            if let code = session.shortCode, !code.isEmpty {
+                shortCode = code
+            } else {
+                shortCode = AppViewModel.formatShortPairingCode(from: session.routingTag)
+            }
             topItems.append(flxVList(alignment: .leading, spacing: 10, [
                 copyableCredentialBlock(label: localeStore.ui("pair.link_label"), value: Self.desensitizedPairLink(session.effectivePairLink), buttonTitle: localeStore.ui(viewModel.pairCopied ? "pair.copied" : "pair.copy_link"), isCopied: viewModel.pairCopied, p: p) {
                     copySecretString(session.effectivePairLink); viewModel.pairCopied = true; copiedShortCode = false

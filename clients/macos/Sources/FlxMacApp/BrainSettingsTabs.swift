@@ -14,13 +14,15 @@ extension FlxBrainSettingsUI {
             var cells: [AnyView] = []
             for idx in start..<(start + 3) {
                 let pr = cloudPresets[idx]
-                let configured = cfg.cloudEndpoints.contains { $0.provider.lowercased() == pr.0 }
+                let epForTile = cfg.cloudEndpoints.first { $0.provider.lowercased() == pr.0 }
+                let maskBadge = epForTile?.accountSlots.first(where: { !$0.label.isEmpty })?.label
+                let configured = epForTile != nil
                 let selected = activeProv == pr.0
                 cells.append(_flxPlainBtn(_bh(8, [
                     brainBrandBadge(pr.2, fallbackSymbol: "globe", boxSize: 26, iconSize: 16, palette: p),
                     _bv(1, [
                         flxText(pr.1, 12, .medium, p.textPrimary).flxLineLimit(1),
-                        flxText(configured ? "••••" : loc.ui("brain.cloud.unconfigured"), 10, .regular, p.textTertiary).flxLineLimit(1)
+                        flxText(configured ? (maskBadge ?? "••••") : loc.ui("brain.cloud.unconfigured"), 10, .regular, p.textTertiary).flxLineLimit(1)
                     ]),
                     flxSpacer(0)
                 ]).flxPad(flxEdge(8, 8)).flxFlexFrame(maxWidth: .infinity, alignment: .leading).craftBoxSurface(
@@ -55,13 +57,12 @@ extension FlxBrainSettingsUI {
                 while j > 0 && (models[j].ttftMs ?? 1e9) < (models[j - 1].ttftMs ?? 1e9) { models.swapAt(j, j - 1); j -= 1 }
             }
         }
+        let presetName = cloudPresets.first(where: { $0.0 == st.activeCloudProvider })?.1 ?? loc.ui("brain.cloud.custom")
         var rows: [AnyView] = [
             _bh(8, [
                 brainInputField(loc.ui("brain.cloud.key_placeholder"), text: brainBind(vm, \.cloudKeyInput), secure: true, height: 30, palette: p),
                 CraftPrimaryButton(title: loc.ui("brain.cloud.test_fetch"), height: 30, horizontalPadding: 11, fontSize: 11.5, palette: p) {
-                    let addr = vm.brainState.cloudBaseUrlInput
-                    vm.brainState.cloudKeyInput = ""; vm.brainState.notifyChange()
-                    flxTask { await vm.probeBrainRoute(model: ep?.selectedModelId ?? ep?.models.first?.id, endpoint: ep?.baseUrl ?? addr, overrideMode: ep?.networkRoute ?? .followFlxSmart) }
+                    flxTask { await vm.submitCloudBrainTest(provider: st.activeCloudProvider, displayName: presetName) }
                 }
             ]),
             _bh(8, [
@@ -75,6 +76,19 @@ extension FlxBrainSettingsUI {
         ]
         if st.customAddressExpanded || st.activeCloudProvider == "custom_openai" {
             rows.append(brainInputField("https://", text: brainBind(vm, \.cloudBaseUrlInput), mono: true, height: 28, palette: p))
+        }
+        if let savedMask = ep?.accountSlots.first(where: { !$0.label.isEmpty })?.label {
+            rows.append(_bh(6, [
+                CraftStatusDot(color: p.statusGreen, size: 5.5),
+                flxText(loc.ui("brain.cloud.key_saved_masked", params: ["mask": savedMask]), 11, .regular, p.textSecondary).flxLineLimit(1)
+            ]))
+        }
+        if let decision = st.lastRouteDecision {
+            rows.append(_bh(6, [
+                CraftStatusDot(color: decision.blocked ? p.statusAmber : p.statusGreen, size: 5.5),
+                flxText(vm.formatBrainRouteDecision(decision), 11, .regular, decision.blocked ? p.statusAmber : p.textSecondary)
+                    .flxFixed(horizontal: false, vertical: true)
+            ]))
         }
         if let note = st.cloudNotice, !note.isEmpty {
             rows.append(flxText(note, 11, .regular, p.statusAmber).flxFixed(horizontal: false, vertical: true))

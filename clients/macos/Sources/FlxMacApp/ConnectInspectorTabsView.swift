@@ -92,9 +92,12 @@ struct ConnectInspectorTabsView: View {
     }
 
     private var healTabBody: AnyView {
-        let recSub = (viewModel.networkRecoverStatusMessage?.isEmpty == false)
-            ? flxText(viewModel.networkRecoverStatusMessage!, 12, .regular, viewModel.isNetworkRecoverError ? palette.statusRed : palette.statusGreen).flxLineLimit(1)
-            : flxText(localeStore.ui("recover.hint"), 12, .regular, palette.textSecondary).flxLineLimit(1)
+        let recSub: AnyView
+        if let msg = viewModel.networkRecoverStatusMessage, !msg.isEmpty {
+            recSub = flxText(msg, 12, .regular, viewModel.isNetworkRecoverError ? palette.statusRed : palette.statusGreen).flxLineLimit(1)
+        } else {
+            recSub = flxText(localeStore.ui("recover.hint"), 12, .regular, palette.textSecondary).flxLineLimit(1)
+        }
         let healSub: AnyView
         if let report = viewModel.lastHealReport {
             let txt = report.state.isVerifiedHealthy ? localeStore.ui("settings.heal_ok", params: ["ms": "\(report.verifiedRttMs ?? 0)"]) : localeStore.ui("settings.heal_fail")

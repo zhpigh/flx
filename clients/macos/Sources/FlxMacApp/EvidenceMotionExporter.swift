@@ -20,9 +20,9 @@ enum EvidenceMotionExporter {
     static func renderAll(to outputDir: URL) throws {
         try FileManager.default.createDirectory(at: outputDir, withIntermediateDirectories: true)
         for (label, theme) in [("light", SolidTheme.light), ("dark", SolidTheme.dark)] {
-            let (img0, raw0) = makeCanvasImage(size: 512, theme: theme, progress: 0.0)
-            let (imgMid, rawMid) = makeCanvasImage(size: 512, theme: theme, progress: 0.5)
-            let (imgEnd, rawEnd) = makeCanvasImage(size: 512, theme: theme, progress: 1.0)
+            let (img0, raw0) = try makeCanvasImage(size: 512, theme: theme, progress: 0.0)
+            let (imgMid, rawMid) = try makeCanvasImage(size: 512, theme: theme, progress: 0.5)
+            let (imgEnd, rawEnd) = try makeCanvasImage(size: 512, theme: theme, progress: 1.0)
             guard raw0 == rawEnd else {
                 throw makeError(1, "\(label): 0ms and 420ms frames are not pixel-identical")
             }
@@ -40,7 +40,7 @@ enum EvidenceMotionExporter {
         let s = CGFloat(size)
         let isDark = (theme == .dark)
         let bgHex: UInt32 = isDark ? 0x0B0B0C : 0xF3F3F4
-        let bg = CGColor(
+        if let bg = CGColor(
             colorSpace: space,
             components: [
                 CGFloat((bgHex >> 16) & 0xFF) / 255.0,
@@ -48,9 +48,10 @@ enum EvidenceMotionExporter {
                 CGFloat(bgHex & 0xFF) / 255.0,
                 1.0
             ]
-        )!
-        ctx.setFillColor(bg)
-        ctx.fill(CGRect(x: 0, y: 0, width: s, height: s))
+        ) {
+            ctx.setFillColor(bg)
+            ctx.fill(CGRect(x: 0, y: 0, width: s, height: s))
+        }
 
         let iconDim = s * 0.72
         let margin = (s - iconDim) * 0.5
@@ -60,14 +61,18 @@ enum EvidenceMotionExporter {
         ctx.restoreGState()
     }
 
-    private static func makeCanvasImage(size: Int, theme: SolidTheme, progress: Double) -> (CGImage, Data) {
-        let ctx = CGContext(
+    private static func makeCanvasImage(size: Int, theme: SolidTheme, progress: Double) throws -> (CGImage, Data) {
+        guard let ctx = CGContext(
             data: nil, width: size, height: size, bitsPerComponent: 8, bytesPerRow: size * 4,
             space: space, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
-        )!
+        ) else {
+            throw makeError(5, "Failed to allocate bitmap context")
+        }
         renderCanvas(into: ctx, size: size, theme: theme, progress: progress)
-        let raw = Data(bytes: ctx.data!, count: size * size * 4)
-        return (ctx.makeImage()!, raw)
+        guard let dataPtr = ctx.data, let img = ctx.makeImage() else {
+            throw makeError(6, "Failed to snapshot canvas image")
+        }
+        return (img, Data(bytes: dataPtr, count: size * size * 4))
     }
 
     private static func writePNG(_ img: CGImage, to url: URL) throws {
@@ -110,16 +115,24 @@ enum EvidenceMotionExporter {
         for idx in 0..<totalFrames {
             while !input.isReadyForMoreMediaData { Thread.sleep(forTimeInterval: 0.005) }
             var pb: CVPixelBuffer?
-            CVPixelBufferPoolCreatePixelBuffer(nil, adaptor.pixelBufferPool!, &pb)
-            let buffer = pb!
+            guard let pool = adaptor.pixelBufferPool else {
+                throw makeError(7, "Missing AVAssetWriter pixel buffer pool")
+            }
+            CVPixelBufferPoolCreatePixelBuffer(nil, pool, &pb)
+            guard let buffer = pb else {
+                throw makeError(8, "Failed to allocate pixel buffer")
+            }
             CVPixelBufferLockBaseAddress(buffer, [])
-            let ctx = CGContext(
+            guard let ctx = CGContext(
                 data: CVPixelBufferGetBaseAddress(buffer),
                 width: dim, height: dim, bitsPerComponent: 8,
                 bytesPerRow: CVPixelBufferGetBytesPerRow(buffer),
                 space: space,
                 bitmapInfo: CGImageAlphaInfo.noneSkipFirst.rawValue
-            )!
+            ) else {
+                CVPixelBufferUnlockBaseAddress(buffer, [])
+                throw makeError(9, "Failed to create frame CGContext")
+            }
             let progress: Double
             if idx < 10 { progress = 0.0 }
             else if idx <= 22 { progress = Double(idx - 10) / 12.6 }
