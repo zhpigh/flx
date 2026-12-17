@@ -98,6 +98,16 @@ impl ProtocolLadder {
         self.inner.is_poisoned()
     }
 
+    #[cfg(test)]
+    pub(crate) fn poison_for_test(&self) {
+        let inner = Arc::clone(&self.inner);
+        let _ = std::thread::spawn(move || {
+            let _g = inner.lock().unwrap();
+            panic!("poison");
+        })
+        .join();
+    }
+
     /// Record steady-state traffic success on `tier` (resets failure streak for anti-flap hysteresis).
     pub fn record_success(&self, scope: &str, tier: ProtocolTier) {
         self.record_success_at(scope, tier, Instant::now());

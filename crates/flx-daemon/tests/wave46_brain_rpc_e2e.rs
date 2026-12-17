@@ -7,6 +7,7 @@ use std::time::Duration;
 use flx_core::{Actor, BrainDeviceKind, OutagePolicy, OutboundGroupSpec, OutboundGroupStrategy};
 use flx_daemon::{DaemonClient, DaemonConfig, start_daemon};
 use flx_i18n::ResponseCode;
+use flx_mesh::{OriCrdtDelta, OriSyncError};
 use serde_json::{Value, json};
 
 async fn spawn_test_daemon() -> (flx_daemon::DaemonHandle, DaemonClient, std::path::PathBuf) {
@@ -304,6 +305,17 @@ async fn wave46_brain_rpc_full_lifecycle_security_and_negative_controls() {
         .unwrap()
         .to_string();
 
+    let stale_epoch1_frame = {
+        let mut g = handle.runtime.brain.inner.write().await;
+        g.ori_channel
+            .seal_delta(&OriCrdtDelta {
+                owner_actor: "human:owner".into(),
+                entries: Vec::new(),
+            })
+            .unwrap()
+    };
+    assert_eq!(stale_epoch1_frame.epoch, 1);
+
     let d_rev = client
         .call(
             "brain.device.revoke",
@@ -324,6 +336,15 @@ async fn wave46_brain_rpc_full_lifecycle_security_and_negative_controls() {
     assert_eq!(d_rev.facts["revoked_lease_ids"], json!([w_lid]));
     assert_eq!(d_rev.facts["ori_crdt_epoch"], 2);
 
+    // P0-1: epoch-1 frame sealed before brain.device.revoke MUST fail with StaleEpoch immediately.
+    {
+        let mut g = handle.runtime.brain.inner.write().await;
+        assert_eq!(
+            g.ori_channel.open_frame(&stale_epoch1_frame).unwrap_err(),
+            OriSyncError::StaleEpoch
+        );
+    }
+
     // Wearable relay token fails immediately after parent revocation
     let w_after = client
         .call(
@@ -340,6 +361,7 @@ async fn wave46_brain_rpc_full_lifecycle_security_and_negative_controls() {
     assert_eq!(st.facts["sync"]["sync_epoch"], 2);
     assert_eq!(st.facts["sync"]["revoked_devices"], 2);
     assert_eq!(st.facts["ori_crdt_epoch"], 2);
+    assert_eq!(st.facts["ori_crdt_stats"]["stale_epochs_rejected"], 1);
     let _ = Value::Null;
 
     handle.shutdown().await;

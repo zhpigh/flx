@@ -153,18 +153,7 @@ impl BrainModelRouter {
         let (region, provider) =
             classify_provider(query.model.as_deref(), canonical_host.as_deref());
 
-        if query.privacy_sensitive {
-            return Ok(simple_decision(
-                BrainRouteTarget::LocalOnly,
-                region,
-                provider,
-                canonical_host,
-                Some("local"),
-                "privacy_sensitive_local_only",
-            ));
-        }
-
-        let target = if region == BrainProviderRegion::Local {
+        let target = if query.privacy_sensitive || region == BrainProviderRegion::Local {
             BrainRouteTarget::LocalOnly
         } else {
             match query.override_mode {
@@ -180,31 +169,52 @@ impl BrainModelRouter {
             }
         };
 
+        let mut dec = BrainRouteDecision {
+            target,
+            region,
+            matched_provider: provider,
+            canonical_host,
+            selected_outbound: None,
+            outbound_group_id: None,
+            strict_hold_enforced: false,
+            blocked: false,
+            ladder_tier: None,
+            reason: "",
+        };
+
+        if ladder.is_poisoned() || scorer.is_poisoned() {
+            let group_opt = query
+                .outbound_group_id
+                .as_deref()
+                .and_then(|gid| groups.get_group(gid));
+            dec.outbound_group_id = group_opt.map(|g| g.group_id.clone());
+            dec.strict_hold_enforced =
+                group_opt.is_some_and(|g| g.outage_policy == OutagePolicy::StrictHold);
+            dec.blocked = true;
+            dec.reason = "fail_closed_poisoned";
+            return Ok(dec);
+        }
+
+        if query.privacy_sensitive {
+            dec.selected_outbound = Some("local".to_string());
+            dec.reason = "privacy_sensitive_local_only";
+            return Ok(dec);
+        }
+
         if target == BrainRouteTarget::LocalOnly {
-            return Ok(simple_decision(
-                target,
-                region,
-                provider,
-                canonical_host,
-                Some("local"),
-                "local_model_zero_egress",
-            ));
+            dec.selected_outbound = Some("local".to_string());
+            dec.reason = "local_model_zero_egress";
+            return Ok(dec);
         }
 
         if target == BrainRouteTarget::Direct {
-            let reason = if query.override_mode == BrainRouteMode::Direct {
+            dec.selected_outbound = Some("direct".to_string());
+            dec.reason = if query.override_mode == BrainRouteMode::Direct {
                 "user_override_direct"
             } else {
                 "cn_model_direct"
             };
-            return Ok(simple_decision(
-                target,
-                region,
-                provider,
-                canonical_host,
-                Some("direct"),
-                reason,
-            ));
+            return Ok(dec);
         }
 
         let group_opt = match query.outbound_group_id.as_deref() {
@@ -231,6 +241,7 @@ impl BrainModelRouter {
             default_outbound,
             now,
         );
+        dec.ladder_tier = Some(ladder_view.active_tier);
 
         if let Some(group) = group_opt {
             let empty_rtt: HashMap<String, u64> = HashMap::new();
@@ -262,61 +273,22 @@ impl BrainModelRouter {
                     (None, strict_hold, true, "group_all_unavailable_strict_hold")
                 }
             };
-            return Ok(BrainRouteDecision {
-                target,
-                region,
-                matched_provider: provider,
-                canonical_host,
-                selected_outbound,
-                outbound_group_id: Some(group.group_id.clone()),
-                strict_hold_enforced,
-                blocked,
-                ladder_tier: Some(ladder_view.active_tier),
-                reason,
-            });
+            dec.selected_outbound = selected_outbound;
+            dec.outbound_group_id = Some(group.group_id.clone());
+            dec.strict_hold_enforced = strict_hold_enforced;
+            dec.blocked = blocked;
+            dec.reason = reason;
+            return Ok(dec);
         }
 
-        let selected = ladder_view
+        dec.selected_outbound = ladder_view
             .selected_node
             .or_else(|| default_outbound.map(String::from));
-        Ok(BrainRouteDecision {
-            target,
-            region,
-            matched_provider: provider,
-            canonical_host,
-            selected_outbound: selected,
-            outbound_group_id: None,
-            strict_hold_enforced: false,
-            blocked: false,
-            ladder_tier: Some(ladder_view.active_tier),
-            reason: if query.override_mode == BrainRouteMode::Flx {
-                "user_override_flx"
-            } else {
-                "overseas_model_flx"
-            },
-        })
-    }
-}
-
-#[inline(never)]
-fn simple_decision(
-    target: BrainRouteTarget,
-    region: BrainProviderRegion,
-    provider: &'static str,
-    canonical_host: Option<String>,
-    selected_outbound: Option<&str>,
-    reason: &'static str,
-) -> BrainRouteDecision {
-    BrainRouteDecision {
-        target,
-        region,
-        matched_provider: provider,
-        canonical_host,
-        selected_outbound: selected_outbound.map(String::from),
-        outbound_group_id: None,
-        strict_hold_enforced: false,
-        blocked: false,
-        ladder_tier: None,
-        reason,
+        dec.reason = if query.override_mode == BrainRouteMode::Flx {
+            "user_override_flx"
+        } else {
+            "overseas_model_flx"
+        };
+        Ok(dec)
     }
 }

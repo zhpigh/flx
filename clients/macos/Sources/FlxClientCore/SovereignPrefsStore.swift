@@ -59,6 +59,7 @@ public final class SovereignPrefsStore: @unchecked Sendable {
 
     private let lock = NSLock()
     private let watchQueue = DispatchQueue(label: "dev.flx.sovereign.prefs.watch", qos: .utility)
+    private let watchQueueKey = DispatchSpecificKey<UInt8>()
     private var state: SovereignPrefs
     private var loadedFromDisk: Bool
     private var lastObservedFp: Fingerprint?
@@ -75,6 +76,7 @@ public final class SovereignPrefsStore: @unchecked Sendable {
 
     public init(fileURL: URL = SovereignPrefsStore.defaultFileURL) {
         self.fileURL = fileURL
+        self.watchQueue.setSpecific(key: watchQueueKey, value: 1)
         if let loaded = Self.readSafePayload(at: fileURL) {
             self.state = loaded.prefs; self.loadedFromDisk = true; self.lastObservedFp = Fingerprint.compute(loaded.raw)
         } else {
@@ -109,13 +111,14 @@ public final class SovereignPrefsStore: @unchecked Sendable {
         nowMs: Int64 = Int64(Date().timeIntervalSince1970 * 1000)
     ) -> Bool {
         guard Self.ensureSecureDirectory(directoryURL), !Self.isSymlink(fileURL.path) else { return false }
-        var dict = Self.readSafePayload(at: fileURL)?.dict ?? [:]
+        let disk = Self.readSafePayload(at: fileURL)
+        var dict = disk?.dict ?? [:]
         let (base, seq): (SovereignPrefs, UInt64) = lock.withLock { writeSeq &+= 1; return (state, writeSeq) }
 
         let next = SovereignPrefs(
             schema: SovereignPrefs.schemaVersion,
-            language: language ?? base.language,
-            theme: theme?.rawValue ?? base.theme,
+            language: language ?? disk?.prefs.language ?? base.language,
+            theme: theme?.rawValue ?? disk?.prefs.theme ?? base.theme,
             updatedAtMs: nowMs
         )
         dict["schema"] = next.schema; dict["language"] = next.language
@@ -146,14 +149,14 @@ public final class SovereignPrefsStore: @unchecked Sendable {
     }
 
     public func startWatching() {
-        watchQueue.sync {
+        onWatchQueueSync {
             let start = lock.withLock { () -> Bool in if isWatching { return false }; isWatching = true; return true }
             if start { rearmWatchers() }
         }
     }
 
     public func stopWatching() {
-        watchQueue.sync {
+        onWatchQueueSync {
             lock.withLock { isWatching = false }
             pendingReload?.cancel(); pendingReload = nil
             fileSource?.cancel(); fileSource = nil; watchedFileInode = 0
@@ -162,20 +165,32 @@ public final class SovereignPrefsStore: @unchecked Sendable {
         }
     }
 
+    private func onWatchQueueSync(_ body: () -> Void) {
+        if DispatchQueue.getSpecific(key: watchQueueKey) != nil {
+            body()
+        } else {
+            watchQueue.sync(execute: body)
+        }
+    }
+
+    internal func dispatchOnWatchQueueForTest(_ body: @escaping () -> Void) {
+        watchQueue.async(execute: body)
+    }
+
     private func rearmWatchers() {
         guard lock.withLock({ isWatching }) else { return }
         if let dirIno = Self.inode(directoryURL.path, type: S_IFDIR) {
             if ancestorSource != nil { ancestorSource?.cancel(); ancestorSource = nil }
             if dirSource == nil || watchedDirInode != dirIno {
                 dirSource?.cancel(); dirSource = nil; watchedDirInode = dirIno
-                dirSource = makeSource(directoryURL.path, flags: O_EVTONLY | O_CLOEXEC, mask: [.write, .rename, .delete, .extend, .attrib])
+                dirSource = makeSource(directoryURL.path, flags: O_EVTONLY | O_NOFOLLOW | O_CLOEXEC, mask: [.write, .rename, .delete, .extend, .attrib])
             }
         } else {
             dirSource?.cancel(); dirSource = nil; watchedDirInode = 0
             fileSource?.cancel(); fileSource = nil; watchedFileInode = 0
             let parentPath = directoryURL.deletingLastPathComponent().path
             if ancestorSource == nil, Self.inode(parentPath, type: S_IFDIR) != nil {
-                ancestorSource = makeSource(parentPath, flags: O_EVTONLY | O_CLOEXEC, mask: [.write, .rename, .attrib])
+                ancestorSource = makeSource(parentPath, flags: O_EVTONLY | O_NOFOLLOW | O_CLOEXEC, mask: [.write, .rename, .attrib])
             }
             return
         }
@@ -230,13 +245,23 @@ public final class SovereignPrefsStore: @unchecked Sendable {
         return UInt64(st.st_ino)
     }
 
+    private static func fchmodDirectory0700(_ path: String) -> Bool {
+        let fd = Darwin.open(path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
+        guard fd >= 0 else { return false }
+        defer { _ = Darwin.close(fd) }
+        var st = stat()
+        guard Darwin.fstat(fd, &st) == 0, (st.st_mode & S_IFMT) == S_IFDIR else { return false }
+        return Darwin.fchmod(fd, 0o700) == 0
+    }
+
     private static func ensureSecureDirectory(_ dirURL: URL) -> Bool {
-        if inode(dirURL.path, type: S_IFDIR) != nil { return Darwin.chmod(dirURL.path, 0o700) == 0 }
+        if fchmodDirectory0700(dirURL.path) { return true }
         if isSymlink(dirURL.path) { return false }
-        try? FileManager.default.createDirectory(at: dirURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+        let parent = dirURL.deletingLastPathComponent()
+        if isSymlink(parent.path) { return false }
+        try? FileManager.default.createDirectory(at: parent, withIntermediateDirectories: true)
         if Darwin.mkdir(dirURL.path, 0o700) != 0 && errno != EEXIST { return false }
-        guard inode(dirURL.path, type: S_IFDIR) != nil else { return false }
-        return Darwin.chmod(dirURL.path, 0o700) == 0
+        return fchmodDirectory0700(dirURL.path)
     }
 
     private static func writeTempFile0600(_ data: Data, to url: URL) -> Bool {
@@ -263,7 +288,7 @@ public final class SovereignPrefsStore: @unchecked Sendable {
 
     private static func readSafePayload(at fileURL: URL) -> (prefs: SovereignPrefs, dict: [String: Any], raw: Data)? {
         guard inode(fileURL.deletingLastPathComponent().path, type: S_IFDIR) != nil else { return nil }
-        let fd = Darwin.open(fileURL.path, O_RDONLY | O_NOFOLLOW | O_CLOEXEC)
+        let fd = Darwin.open(fileURL.path, O_RDONLY | O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK)
         guard fd >= 0 else { return nil }
         defer { _ = Darwin.close(fd) }
 

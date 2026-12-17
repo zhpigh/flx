@@ -68,13 +68,18 @@ pub struct BrainRuntimeState {
 impl Default for BrainRuntimeState {
     fn default() -> Self {
         let mut master = [0u8; 32];
-        let _ = getrandom::fill(&mut master);
-        let sync = BrainSyncStore::new("human:owner", "local-host", &master, now_unix_ms())
-            .expect("valid default BrainSyncStore");
+        if getrandom::fill(&mut master).is_err() {
+            panic!("getrandom CSPRNG failed");
+        }
+        let Ok(sync) = BrainSyncStore::new("human:owner", "local-host", &master, now_unix_ms())
+        else {
+            panic!("valid default BrainSyncStore");
+        };
         let ori_key = OriSyncKey::from_master_secret(&master);
         master.zeroize();
-        let ori_channel =
-            OriSyncChannel::new("human:owner", ori_key, 1).expect("valid default OriSyncChannel");
+        let Ok(ori_channel) = OriSyncChannel::new("human:owner", ori_key, 1) else {
+            panic!("valid default OriSyncChannel");
+        };
         Self {
             inner: RwLock::new(BrainRuntimeInner {
                 sync,
@@ -197,6 +202,34 @@ fn kv_detail(prefix: &str, val: &str) -> String {
     s
 }
 
+#[inline(never)]
+fn parse_lease_revoke_params(p: &Value) -> Result<(String, String), GuardrailError> {
+    let o = parse_brain_obj(p, false, &["lease_id", "reason"])?;
+    let lease_id = o.req_str("lease_id")?;
+    let reason = o
+        .opt_str("reason")?
+        .unwrap_or_else(|| "manual_revoke".to_string());
+    Ok((lease_id, reason))
+}
+
+#[inline(never)]
+fn parse_device_revoke_params(
+    p: &Value,
+) -> Result<(String, String, Option<String>), GuardrailError> {
+    let o = parse_brain_obj(p, false, &["device_id", "reason", "circle_id"])?;
+    let cid = o.opt_str("circle_id")?;
+    if let Some(ref c) = cid
+        && !is_valid_identifier_slug(c)
+    {
+        return Err(GuardrailError::invalid_argument("circle_id", "invalid"));
+    }
+    let device_id = o.req_str("device_id")?;
+    let reason = o
+        .opt_str("reason")?
+        .unwrap_or_else(|| "lost_device_revoke".to_string());
+    Ok((device_id, reason, cid))
+}
+
 #[allow(clippy::too_many_arguments)]
 async fn handle_brain_write(
     rt: &DaemonRuntime,
@@ -234,14 +267,7 @@ async fn handle_brain_write(
             )
         }
         1 => {
-            let (lease_id, reason) = match parse_brain_obj(p, false, &["lease_id", "reason"])
-                .and_then(|o| {
-                    Ok((
-                        o.req_str("lease_id")?,
-                        o.opt_str("reason")?
-                            .unwrap_or_else(|| "manual_revoke".to_string()),
-                    ))
-                }) {
+            let (lease_id, reason) = match parse_lease_revoke_params(p) {
                 Ok(v) => v,
                 Err(err) => return err_env(cat, loc, step, err),
             };
@@ -259,34 +285,21 @@ async fn handle_brain_write(
             )
         }
         _ => {
-            let (device_id, reason, circle_id) =
-                match parse_brain_obj(p, false, &["device_id", "reason", "circle_id"]).and_then(
-                    |o| {
-                        let cid = o.opt_str("circle_id")?;
-                        if let Some(ref c) = cid
-                            && !is_valid_identifier_slug(c)
-                        {
-                            return Err(GuardrailError::invalid_argument("circle_id", "invalid"));
-                        }
-                        Ok((
-                            o.req_str("device_id")?,
-                            o.opt_str("reason")?
-                                .unwrap_or_else(|| "lost_device_revoke".to_string()),
-                            cid,
-                        ))
-                    },
-                ) {
-                    Ok(v) => v,
-                    Err(err) => return err_env(cat, loc, step, err),
-                };
+            let (device_id, reason, circle_id) = match parse_device_revoke_params(p) {
+                Ok(v) => v,
+                Err(err) => return err_env(cat, loc, step, err),
+            };
             let (receipt, revoked_lease_ids, ori_crdt_epoch) = {
                 let mut g = rt.brain.inner.write().await;
                 let receipt = match g.sync.revoke_device(&device_id, &reason, &actor) {
                     Ok(r) => r,
                     Err(err) => return brain_err_env(cat, loc, step, err),
                 };
-                let mut all_revoked = vec![receipt.device_id.clone()];
-                all_revoked.extend(receipt.cascaded_wearables.iter().cloned());
+                let mut all_revoked = Vec::with_capacity(1 + receipt.cascaded_wearables.len());
+                all_revoked.push(receipt.device_id.clone());
+                for w in &receipt.cascaded_wearables {
+                    all_revoked.push(w.clone());
+                }
                 let revoked_leases =
                     g.leases
                         .revoke_leases_for_devices(&all_revoked, &reason, now_unix_ms());

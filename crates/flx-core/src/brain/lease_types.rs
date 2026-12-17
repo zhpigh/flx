@@ -2,6 +2,7 @@
 
 use std::fmt;
 
+use constant_time_eq::constant_time_eq;
 use serde_json::Value;
 use zeroize::Zeroize;
 
@@ -49,8 +50,16 @@ impl BrainLeaseKind {
 }
 
 /// Zeroize-on-drop bearer token returned once at lease issuance; `Debug` always redacts.
-#[derive(Clone, PartialEq, Eq)]
+#[derive(Clone)]
 pub struct BrainLeaseToken(String);
+
+impl PartialEq for BrainLeaseToken {
+    fn eq(&self, other: &Self) -> bool {
+        constant_time_eq(self.0.as_bytes(), other.0.as_bytes())
+    }
+}
+
+impl Eq for BrainLeaseToken {}
 
 impl BrainLeaseToken {
     pub fn from_raw(raw: String) -> Self {

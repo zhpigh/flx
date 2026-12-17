@@ -240,4 +240,83 @@ final class Wave45SovereignPrefsTests: XCTestCase {
             cursor = range.upperBound
         }
     }
+
+    func testFifoPrefsFileFailsClosedWithoutBlocking() throws {
+        let root = try makeTempDir()
+        let dirURL = root.appendingPathComponent("sovereign", isDirectory: true)
+        try FileManager.default.createDirectory(at: dirURL, withIntermediateDirectories: true)
+        let fifoURL = dirURL.appendingPathComponent("prefs.json")
+        XCTAssertEqual(Darwin.mkfifo(fifoURL.path, 0o600), 0, "mkfifo must succeed")
+
+        let done = expectation(description: "Opening FIFO prefs.json returns non-blocking and fails closed")
+        DispatchQueue.global(qos: .userInitiated).async {
+            let store = SovereignPrefsStore(fileURL: fifoURL)
+            XCTAssertFalse(store.hasLoadedFile)
+            XCTAssertEqual(store.current, .default)
+            XCTAssertEqual(store.reloadNow(), .default)
+            done.fulfill()
+        }
+        wait(for: [done], timeout: 2.0)
+    }
+
+    func testDeinitOnWatchQueueDoesNotDeadlock() throws {
+        let root = try makeTempDir()
+        let prefsURL = root.appendingPathComponent("sovereign/prefs.json")
+
+        final class Holder: @unchecked Sendable {
+            var store: SovereignPrefsStore?
+        }
+
+        weak var weakStore: SovereignPrefsStore?
+        let mainDropped = DispatchSemaphore(value: 0)
+        let releasedOnWatchQueue = expectation(description: "Releasing last strong ref inside watchQueue must not deadlock")
+        do {
+            let store = SovereignPrefsStore(fileURL: prefsURL)
+            weakStore = store
+            XCTAssertTrue(store.write(language: "en", theme: .light, nowMs: 1_797_480_100_000))
+            store.startWatching()
+            let holder = Holder()
+            holder.store = store
+            store.dispatchOnWatchQueueForTest {
+                mainDropped.wait()
+                _ = holder.store?.current
+                holder.store = nil
+                releasedOnWatchQueue.fulfill()
+            }
+        }
+        mainDropped.signal()
+        wait(for: [releasedOnWatchQueue], timeout: 2.0)
+        XCTAssertNil(weakStore, "SovereignPrefsStore must deallocate cleanly on watchQueue without deadlocking")
+    }
+
+    func testPartialWriteMergesConcurrentSiblingDiskFieldWithoutClobber() throws {
+        let root = try makeTempDir()
+        let dirURL = root.appendingPathComponent("sovereign", isDirectory: true)
+        let prefsURL = dirURL.appendingPathComponent("prefs.json")
+
+        let store = SovereignPrefsStore(fileURL: prefsURL)
+        XCTAssertTrue(store.write(language: "en", theme: .light, nowMs: 1_797_480_200_000))
+        XCTAssertEqual(posixMode(of: dirURL.path), 0o700)
+
+        // Simulate a concurrent sibling app atomically updating theme to "dark" on disk
+        // before our store's watcher debounce fires.
+        let siblingTmp = dirURL.appendingPathComponent("sibling.tmp.1")
+        let siblingPayload = """
+        {"schema":"sovereign.prefs.v1","language":"en","theme":"dark","updated_at_ms":1797480200500,"sibling":"ori"}
+        """
+        try Data(siblingPayload.utf8).write(to: siblingTmp)
+        XCTAssertEqual(Darwin.rename(siblingTmp.path, prefsURL.path), 0)
+
+        // Partial write updating only language must preserve sibling's disk theme ("dark") instead of clobbering with stale in-memory "light".
+        XCTAssertTrue(store.write(language: "ja", theme: nil, nowMs: 1_797_480_201_000))
+        XCTAssertEqual(store.current.language, "ja")
+        XCTAssertEqual(store.current.theme, "dark")
+        XCTAssertEqual(posixMode(of: dirURL.path), 0o700)
+
+        let raw = try Data(contentsOf: prefsURL)
+        let parsed = try XCTUnwrap(try JSONSerialization.jsonObject(with: raw) as? [String: Any])
+        XCTAssertEqual(parsed["language"] as? String, "ja")
+        XCTAssertEqual(parsed["theme"] as? String, "dark")
+        XCTAssertEqual(parsed["sibling"] as? String, "ori")
+    }
 }

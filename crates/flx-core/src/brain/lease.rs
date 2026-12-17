@@ -105,19 +105,17 @@ impl BrainLeaseManager {
         if rate_limit == 0 || rate_limit > MAX_BRAIN_RATE_LIMIT_PER_MIN {
             return Err(BrainError::InvalidArgument("rate_limit_per_min"));
         }
-        if let Some(ref did) = spec.device_id {
-            validate_strict_brain_slug("device_id", did)?;
-            if sync_store.is_device_revoked(did) {
-                return Err(BrainError::DeviceRevoked(sync_store.sync_epoch()));
-            }
-        }
-        for (field, val) in [
-            ("parent_device_id", &spec.parent_device_id),
-            ("circle_id", &spec.circle_id),
-            ("api_slot_id", &spec.api_slot_id),
+        for (field, val, check_revoked) in [
+            ("device_id", &spec.device_id, true),
+            ("parent_device_id", &spec.parent_device_id, true),
+            ("circle_id", &spec.circle_id, false),
+            ("api_slot_id", &spec.api_slot_id, false),
         ] {
-            if let Some(s) = val {
-                validate_strict_brain_slug(field, s)?;
+            if let Some(id) = val {
+                validate_strict_brain_slug(field, id)?;
+                if check_revoked && sync_store.is_device_revoked(id) {
+                    return Err(BrainError::DeviceRevoked(sync_store.sync_epoch()));
+                }
             }
         }
 
@@ -130,7 +128,27 @@ impl BrainLeaseManager {
                 Vec::new()
             };
         if self.leases.len() >= MAX_BRAIN_LEASES {
-            return Err(BrainError::CapacityExceeded("leases"));
+            let mut idx = 0usize;
+            while let Some(rec) = self.leases.get(idx) {
+                let dead = rec.revoked
+                    || now_ms >= rec.expires_at_ms
+                    || rec
+                        .device_id
+                        .as_deref()
+                        .is_some_and(|d| sync_store.is_device_revoked(d))
+                    || rec
+                        .parent_device_id
+                        .as_deref()
+                        .is_some_and(|p| sync_store.is_device_revoked(p));
+                if dead {
+                    self.leases.swap_remove(idx);
+                } else {
+                    idx += 1;
+                }
+            }
+            if self.leases.len() >= MAX_BRAIN_LEASES {
+                return Err(BrainError::CapacityExceeded("leases"));
+            }
         }
 
         let mut entropy = [0u8; 32];
@@ -190,14 +208,13 @@ fn resolve_lease_flags(
     spec: &BrainLeaseSpec,
     sync_store: &BrainSyncStore,
 ) -> Result<(bool, bool), BrainError> {
+    if spec.kind != BrainLeaseKind::OwnDeviceProxy && spec.pure_inference_no_tools == Some(false) {
+        return Err(BrainError::SandboxToolEscalationDenied);
+    }
     match spec.kind {
-        BrainLeaseKind::PureInferenceSandbox => {
-            if spec.pure_inference_no_tools == Some(false) {
-                return Err(BrainError::SandboxToolEscalationDenied);
-            }
-            Ok((true, true))
-        }
-        BrainLeaseKind::ZeroKeyApiProxy | BrainLeaseKind::PrivateBotBridge => Ok((true, true)),
+        BrainLeaseKind::PureInferenceSandbox
+        | BrainLeaseKind::ZeroKeyApiProxy
+        | BrainLeaseKind::PrivateBotBridge => Ok((true, true)),
         BrainLeaseKind::WearableRelay => {
             let wid = spec
                 .device_id

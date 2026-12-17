@@ -271,10 +271,13 @@ impl OriSyncChannel {
         })
     }
 
-    /// Advance outbound epoch (e.g., on key/session rotation) and reset sequence counter.
+    /// Advance outbound and inbound epoch (e.g., on key/session rotation or device revocation)
+    /// and reset sequence counter and anti-replay window so stale-epoch frames fail immediately.
     pub fn rotate_epoch(&mut self) -> u64 {
-        self.tx_epoch = self.tx_epoch.saturating_add(1);
+        self.tx_epoch = self.tx_epoch.max(self.rx_epoch).saturating_add(1);
         self.tx_seq = 0;
+        self.rx_epoch = self.rx_epoch.max(self.tx_epoch);
+        self.replay_window = ReplayWindow::new();
         self.tx_epoch
     }
 

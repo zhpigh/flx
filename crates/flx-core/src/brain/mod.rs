@@ -9,6 +9,8 @@ mod router_tables;
 pub mod sync;
 mod sync_ops;
 pub mod sync_types;
+#[cfg(test)]
+mod tests_wave47;
 
 use std::fmt;
 

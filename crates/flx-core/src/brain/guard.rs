@@ -4,6 +4,7 @@
 use std::fmt;
 use std::net::IpAddr;
 
+use constant_time_eq::constant_time_eq;
 use zeroize::Zeroize;
 
 use crate::host::{
@@ -13,17 +14,28 @@ use crate::strict_json::is_valid_identifier_slug;
 use crate::subscription::guard::is_globally_routable_node_ip;
 
 use super::BrainError;
+use super::router_tables::host_matches_suffix;
 
 pub const MAX_BRAIN_ALLOWED_TARGETS: usize = 32;
 pub const MAX_BRAIN_TARGET_LEN: usize = 256;
 
 /// Zeroize-on-drop holder for an upstream cloud API key stored strictly on the host side.
-#[derive(Clone, PartialEq, Eq)]
+#[derive(Clone)]
 pub struct UpstreamSecretSlot {
     pub slot_id: String,
     pub provider: String,
     secret: String,
 }
+
+impl PartialEq for UpstreamSecretSlot {
+    fn eq(&self, other: &Self) -> bool {
+        self.slot_id == other.slot_id
+            && self.provider == other.provider
+            && constant_time_eq(self.secret.as_bytes(), other.secret.as_bytes())
+    }
+}
+
+impl Eq for UpstreamSecretSlot {}
 
 impl UpstreamSecretSlot {
     #[inline(never)]
@@ -103,7 +115,11 @@ pub fn validate_trimmed_non_empty(
 
 #[inline(never)]
 pub fn canonicalize_public_bot_host(raw: &str) -> Result<String, BrainError> {
-    if raw.is_empty() || raw.len() > MAX_BRAIN_TARGET_LEN || contains_forbidden_host_char(raw) {
+    if raw.is_empty()
+        || raw.len() > MAX_BRAIN_TARGET_LEN
+        || contains_forbidden_host_char(raw)
+        || raw.contains('@')
+    {
         return Err(BrainError::BotTargetSsrfBlocked);
     }
     if let Some((scheme, _)) = raw.split_once("://")
@@ -125,19 +141,24 @@ pub fn canonicalize_public_bot_host(raw: &str) -> Result<String, BrainError> {
         }
         return Ok(lower);
     }
-    if (!lower.contains(':') && is_obfuscated_numeric_v4(&lower))
-        || lower.contains("..")
-        || lower.starts_with('.')
+    if !is_valid_ascii_dns_hostname(&lower)
+        || is_obfuscated_numeric_v4(&lower)
         || is_loopback_hostname(&lower)
-        || lower.ends_with(".local")
-        || lower.ends_with(".internal")
-        || lower.ends_with(".lan")
-        || lower.ends_with(".home.arpa")
         || lower == "metadata.google.internal"
+        || is_private_dns_suffix(&lower)
     {
         return Err(BrainError::BotTargetSsrfBlocked);
     }
     Ok(lower)
+}
+
+fn is_private_dns_suffix(host: &str) -> bool {
+    for suf in ["home.arpa", "local", "internal", "lan"] {
+        if host_matches_suffix(host, suf) {
+            return true;
+        }
+    }
+    false
 }
 
 #[inline(never)]
@@ -171,11 +192,42 @@ pub fn validate_bot_target(
     Ok(host)
 }
 
-fn is_obfuscated_numeric_v4(host: &str) -> bool {
-    if host.parse::<u128>().is_ok() || host.starts_with("0x") {
-        return true;
+fn is_valid_ascii_dns_hostname(host: &str) -> bool {
+    let bytes = host.as_bytes();
+    if bytes.is_empty() || bytes.len() > 253 {
+        return false;
     }
-    host.split('.').all(|part| {
-        !part.is_empty() && (part.starts_with("0x") || part.bytes().all(|b| b.is_ascii_digit()))
-    })
+    let mut label_len = 0usize;
+    let mut prev = b'.';
+    for &b in bytes {
+        if b == b'.' {
+            if label_len == 0 || prev == b'-' {
+                return false;
+            }
+            label_len = 0;
+        } else if b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-' {
+            if (label_len == 0 && b == b'-') || label_len >= 63 {
+                return false;
+            }
+            label_len += 1;
+        } else {
+            return false;
+        }
+        prev = b;
+    }
+    label_len > 0 && prev != b'-'
+}
+
+fn is_obfuscated_numeric_v4(host: &str) -> bool {
+    let mut has_part = false;
+    for part in host.split('.') {
+        has_part = true;
+        if part.is_empty() {
+            return false;
+        }
+        if !part.starts_with("0x") && !part.bytes().all(|b| b.is_ascii_digit()) {
+            return false;
+        }
+    }
+    has_part
 }

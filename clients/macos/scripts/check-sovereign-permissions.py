@@ -39,8 +39,12 @@ STARTUP_FILES: Tuple[str, ...] = (
     "Sources/FlxMacApp/StartupBenchmark.swift",
     "Sources/FlxMacApp/MainControlWindow.swift",
     "Sources/FlxClientCore/AppViewModel.swift",
+    "Sources/FlxClientCore/AppViewModel+Wave56.swift",
+    "Sources/FlxClientCore/SovereignPrefsStore.swift",
     "Sources/FlxClientCore/SystemNetworkWakeObserver.swift",
 )
+
+APPEAR_HOOK_RE = re.compile(r"\.(flxOnAppear|onAppear|task)\b")
 
 STARTUP_FORBIDDEN_APIS: Tuple[Tuple[str, re.Pattern[str]], ...] = (
     ("AVCaptureDevice.requestAccess", re.compile(r"\bAVCaptureDevice\.requestAccess\b")),
@@ -128,11 +132,71 @@ def strip_comments(source: str) -> str:
     return "".join(out)
 
 
+def _extract_balanced(text: str, start: int, open_ch: str, close_ch: str) -> Tuple[str, int]:
+    """Return balanced delimiter span starting at `start` and index immediately after closing char."""
+    depth = 0
+    i = start
+    n = len(text)
+    in_string = False
+    while i < n:
+        ch = text[i]
+        if in_string:
+            if ch == "\\" and i + 1 < n:
+                i += 2
+                continue
+            if ch == '"':
+                in_string = False
+            i += 1
+            continue
+        if ch == '"':
+            in_string = True
+            i += 1
+            continue
+        if ch == open_ch:
+            depth += 1
+        elif ch == close_ch:
+            depth -= 1
+            if depth == 0:
+                return text[start : i + 1], i + 1
+        i += 1
+    return text[start:], n
+
+
+def _check_qr_appear_hooks(qr_text: str) -> List[str]:
+    errs: List[str] = []
+    n = len(qr_text)
+    for match in APPEAR_HOOK_RE.finditer(qr_text):
+        hook = f".{match.group(1)}"
+        pos = match.end()
+        while pos < n and qr_text[pos].isspace():
+            pos += 1
+        if pos < n and qr_text[pos] == "(":
+            arg_span, pos = _extract_balanced(qr_text, pos, "(", ")")
+            if "AVCaptureDevice.requestAccess" in arg_span:
+                errs.append(
+                    f"[PrePrompt] QrCameraCaptureView.swift must not call AVCaptureDevice.requestAccess in {hook}"
+                )
+                continue
+            while pos < n and qr_text[pos].isspace():
+                pos += 1
+        if pos < n and qr_text[pos] == "{":
+            body_span, _ = _extract_balanced(qr_text, pos, "{", "}")
+            if "AVCaptureDevice.requestAccess" in body_span:
+                errs.append(
+                    f"[PrePrompt] QrCameraCaptureView.swift must not call AVCaptureDevice.requestAccess in {hook}"
+                )
+    return errs
+
+
 def check_swift_sources(macos_dir: Path) -> List[str]:
     errors: List[str] = []
     sources_dir = macos_dir / "Sources"
     if not sources_dir.is_dir():
         return [f"Missing macOS Sources directory: {sources_dir}"]
+
+    for rel_startup in STARTUP_FILES:
+        if not (macos_dir / rel_startup).is_file():
+            errors.append(f"[ColdStart] Missing required startup file: {rel_startup}")
 
     swift_files = sorted(sources_dir.rglob("*.swift"))
     if not swift_files:
@@ -173,25 +237,31 @@ def check_swift_sources(macos_dir: Path) -> List[str]:
             errors.append("[Wiring] FlxMacApp.swift must call startPermissionCenter() for read-only preflight")
         if "stopPermissionCenter(" not in app_text:
             errors.append("[Wiring] FlxMacApp.swift must call stopPermissionCenter() on termination")
+    else:
+        errors.append("[Wiring] Missing required file: Sources/FlxMacApp/FlxMacApp.swift")
 
     settings_file = macos_dir / "Sources/FlxMacApp/SettingsView.swift"
     if settings_file.is_file():
         settings_text = strip_comments(settings_file.read_text(encoding="utf-8"))
         if "FlxPermissionsUI.settingsSection(" not in settings_text:
             errors.append("[Wiring] SettingsView.swift must embed FlxPermissionsUI.settingsSection")
+    else:
+        errors.append("[Wiring] Missing required file: Sources/FlxMacApp/SettingsView.swift")
 
     main_win_file = macos_dir / "Sources/FlxMacApp/MainControlWindow.swift"
     if main_win_file.is_file():
         main_win_text = strip_comments(main_win_file.read_text(encoding="utf-8"))
         if "FlxPermissionsUI.prePromptSheet(" not in main_win_text:
             errors.append("[Wiring] MainControlWindow.swift must attach FlxPermissionsUI.prePromptSheet")
+    else:
+        errors.append("[Wiring] Missing required file: Sources/FlxMacApp/MainControlWindow.swift")
 
     qr_file = macos_dir / "Sources/FlxMacApp/QrCameraCaptureView.swift"
     if qr_file.is_file():
         qr_text = strip_comments(qr_file.read_text(encoding="utf-8"))
-        on_appear_idx = qr_text.find(".flxOnAppear")
-        if on_appear_idx != -1 and "AVCaptureDevice.requestAccess" in qr_text[on_appear_idx:]:
-            errors.append("[PrePrompt] QrCameraCaptureView.swift must not call AVCaptureDevice.requestAccess in .flxOnAppear")
+        errors.extend(_check_qr_appear_hooks(qr_text))
+    else:
+        errors.append("[PrePrompt] Missing required file: Sources/FlxMacApp/QrCameraCaptureView.swift")
 
     return errors
 
@@ -238,6 +308,10 @@ def run_selftest() -> List[str]:
         (root / "Sources/FlxMacApp").mkdir(parents=True, exist_ok=True)
         (root / "Sources/FlxClientCore").mkdir(parents=True, exist_ok=True)
         (root / "scripts").mkdir(parents=True, exist_ok=True)
+        for rel_startup in STARTUP_FILES:
+            p = root / rel_startup
+            p.parent.mkdir(parents=True, exist_ok=True)
+            p.write_text("// ok\n", encoding="utf-8")
         (root / "Sources/FlxMacApp/FlxMacApp.swift").write_text(
             "func boot() { startPermissionCenter(); stopPermissionCenter() }\n", encoding="utf-8"
         )
@@ -272,6 +346,10 @@ def run_selftest() -> List[str]:
         ("AXPrompt", "Sources/FlxClientCore/Bad.swift", "let _ = AXIsProcessTrustedWithOptions(nil)\n"),
         ("GlobalMonitor", "Sources/FlxMacApp/Bad.swift", "let _ = NSEvent.addGlobalMonitorForEvents(matching: .keyDown) { _ in }\n"),
         ("StartupRegister", "Sources/FlxMacApp/FlxMacApp.swift", "func boot() { startPermissionCenter(); stopPermissionCenter(); try? SMAppService.mainApp.register() }\n"),
+        ("StartupPrefsOpen", "Sources/FlxClientCore/SovereignPrefsStore.swift", "let _ = NSWorkspace.shared.open(URL(fileURLWithPath: \"/\"))\n"),
+        ("StartupWave56VPN", "Sources/FlxClientCore/AppViewModel+Wave56.swift", "let _ = NEVPNManager.shared()\n"),
+        ("QrOnAppear", "Sources/FlxMacApp/QrCameraCaptureView.swift", "func render() { }.onAppear { AVCaptureDevice.requestAccess(for: .video) { _ in } }\n"),
+        ("QrTask", "Sources/FlxMacApp/QrCameraCaptureView.swift", "func render() { }.task(id: 1) { _ = await AVCaptureDevice.requestAccess(for: .video) }\n"),
         ("BadDeepLink", "Sources/FlxClientCore/Bad.swift", 'let u = "x-apple.systempreferences:com.evil.pane"\n'),
     )
     for label, rel, content in mutations:
@@ -282,6 +360,20 @@ def run_selftest() -> List[str]:
             errs = run_check(root)
             if not errs:
                 failures.append(f"Selftest mutation '{label}' was NOT caught")
+
+    # 2b. Missing critical / startup file fail-closed tests
+    for missing_rel in (
+        "Sources/FlxMacApp/SettingsView.swift",
+        "Sources/FlxMacApp/QrCameraCaptureView.swift",
+        "Sources/FlxClientCore/SovereignPrefsStore.swift",
+    ):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            make_minimal_tree(root)
+            (root / missing_rel).unlink()
+            errs = run_check(root)
+            if not errs:
+                failures.append(f"Selftest missing file '{missing_rel}' was NOT caught")
 
     # 3. Jargon copy mutation
     with tempfile.TemporaryDirectory() as td:
@@ -312,7 +404,7 @@ def main(argv: Sequence[str]) -> int:
             for item in st_failures:
                 print(f"FAIL [selftest]: {item}", file=sys.stderr)
             return 1
-        print("PASS sovereign.permissions.v1 static gate selftest (6/6 checks)")
+        print("PASS sovereign.permissions.v1 static gate selftest (13/13 checks)")
 
     if args.check or run_both:
         errs = run_check(args.macos_dir)

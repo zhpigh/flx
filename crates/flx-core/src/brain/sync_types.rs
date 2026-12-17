@@ -175,20 +175,37 @@ pub struct BrainCrdtEntry {
     pub deleted: bool,
 }
 
+pub(crate) fn is_key_slot_key(key: &str) -> bool {
+    key.as_bytes()
+        .get(..KEY_SLOT_PREFIX.len())
+        .is_some_and(|prefix| prefix.eq_ignore_ascii_case(KEY_SLOT_PREFIX.as_bytes()))
+}
+
 impl BrainCrdtEntry {
     pub fn validate(&self, mac_key: &[u8; 32], owner_actor: &str) -> Result<(), BrainError> {
         validate_trimmed_non_empty("key", &self.key, 128)?;
         validate_strict_brain_slug("device_id", &self.hlc.device_id)?;
-        let is_key_slot = self.key.starts_with(KEY_SLOT_PREFIX);
+        let is_key_slot = is_key_slot_key(&self.key);
         match (&self.payload, self.deleted) {
             (BrainSyncPayload::ConfigBundle { .. }, _) if is_key_slot => {
                 Err(BrainError::KeySlotPlaintextForbidden)
             }
+            (BrainSyncPayload::ConfigBundle { .. }, false) => Ok(()),
             (BrainSyncPayload::EncryptedKeySlot { envelope }, false) => {
+                if envelope.key_epoch != self.epoch {
+                    return Err(BrainError::StaleSyncEpoch {
+                        provided: envelope.key_epoch,
+                        current: self.epoch,
+                    });
+                }
                 envelope.verify(mac_key, owner_actor, &self.key)
             }
-            (BrainSyncPayload::Tombstone, false) => Err(BrainError::InvalidArgument("deleted")),
-            _ => Ok(()),
+            (BrainSyncPayload::Tombstone, true) => Ok(()),
+            (BrainSyncPayload::Tombstone, false)
+            | (BrainSyncPayload::ConfigBundle { .. }, true)
+            | (BrainSyncPayload::EncryptedKeySlot { .. }, true) => {
+                Err(BrainError::InvalidArgument("deleted"))
+            }
         }
     }
 }

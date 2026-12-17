@@ -12,7 +12,7 @@ use super::sync::BrainSyncStore;
 use super::sync_types::{
     BrainCrdtEntry, BrainDeviceKind, BrainDeviceRecord, BrainSyncPayload,
     DEFAULT_BRAIN_MAX_CLOCK_DRIFT_MS, DeviceRevokeReceipt, MAX_BRAIN_DEVICES,
-    MAX_BRAIN_SYNC_ENTRIES,
+    MAX_BRAIN_SYNC_ENTRIES, is_key_slot_key,
 };
 
 impl BrainSyncStore {
@@ -26,10 +26,13 @@ impl BrainSyncStore {
         now_ms: u64,
     ) -> Result<BrainCrdtEntry, BrainError> {
         let is_wearable = self.require_active_device(device_id)?.kind == BrainDeviceKind::Wearable;
-        if is_wearable && matches!(payload, BrainSyncPayload::EncryptedKeySlot { .. }) {
+        let key = key.into();
+        if is_wearable
+            && (matches!(payload, BrainSyncPayload::EncryptedKeySlot { .. })
+                || is_key_slot_key(&key))
+        {
             return Err(BrainError::WearableKeyInjectionForbidden);
         }
-        let key = key.into();
         if !self.entries.iter().any(|e| e.key == key)
             && self.entries.len() >= MAX_BRAIN_SYNC_ENTRIES
         {
@@ -57,14 +60,16 @@ impl BrainSyncStore {
         incoming: &[BrainCrdtEntry],
         now_ms: u64,
     ) -> Result<usize, BrainError> {
-        self.require_active_device(sender_device_id)?;
+        let sender_is_wearable =
+            self.require_active_device(sender_device_id)?.kind == BrainDeviceKind::Wearable;
         if sender_epoch < self.sync_epoch {
             return Err(BrainError::StaleSyncEpoch {
                 provided: sender_epoch,
                 current: self.sync_epoch,
             });
         }
-        for e in incoming {
+        let mut new_count = 0usize;
+        for (idx, e) in incoming.iter().enumerate() {
             if e.epoch < self.sync_epoch {
                 return Err(BrainError::StaleSyncEpoch {
                     provided: e.epoch,
@@ -77,15 +82,41 @@ impl BrainSyncStore {
             if self.is_device_revoked(&e.hlc.device_id) {
                 return Err(BrainError::DeviceRevoked(self.sync_epoch));
             }
+            let author_is_wearable = self
+                .get_device(&e.hlc.device_id)
+                .is_some_and(|d| d.kind == BrainDeviceKind::Wearable);
+            if (sender_is_wearable || author_is_wearable)
+                && (matches!(e.payload, BrainSyncPayload::EncryptedKeySlot { .. })
+                    || is_key_slot_key(&e.key))
+            {
+                return Err(BrainError::WearableKeyInjectionForbidden);
+            }
+            if let BrainSyncPayload::EncryptedKeySlot { ref envelope } = e.payload {
+                if envelope.key_epoch < self.sync_epoch {
+                    return Err(BrainError::StaleSyncEpoch {
+                        provided: envelope.key_epoch,
+                        current: self.sync_epoch,
+                    });
+                }
+                if envelope.key_epoch != e.epoch {
+                    return Err(BrainError::StaleSyncEpoch {
+                        provided: envelope.key_epoch,
+                        current: e.epoch,
+                    });
+                }
+            }
             e.validate(&self.mac_key, &self.owner_actor)?;
+            let exists = self.entries.iter().any(|cur| cur.key == e.key)
+                || incoming[..idx].iter().any(|prev| prev.key == e.key);
+            if !exists {
+                if self.entries.len() + new_count >= MAX_BRAIN_SYNC_ENTRIES {
+                    return Err(BrainError::CapacityExceeded("sync_entries"));
+                }
+                new_count += 1;
+            }
         }
         let mut applied = 0usize;
         for e in incoming {
-            if !self.entries.iter().any(|cur| cur.key == e.key)
-                && self.entries.len() >= MAX_BRAIN_SYNC_ENTRIES
-            {
-                return Err(BrainError::CapacityExceeded("sync_entries"));
-            }
             if e.hlc.physical_ms > self.last_physical_ms {
                 self.last_physical_ms = e.hlc.physical_ms;
                 self.last_logical = e.hlc.logical.saturating_add(1);

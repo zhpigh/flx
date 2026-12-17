@@ -101,12 +101,12 @@ impl BrainLeaseManager {
                 wearable_device_id: wid.to_string(),
                 parent_device_id: pid.to_string(),
                 hops: vec![
-                    ["wearable:", wid].concat(),
-                    ["parent:", pid].concat(),
+                    cat3("wearable:", wid, ""),
+                    cat3("parent:", pid, ""),
                     "flx_mesh:home_gpu_or_cloud".to_string(),
                 ],
                 zero_key_enforced: true,
-                fallback_hop: ["parent:", pid, "->cloud_direct"].concat(),
+                fallback_hop: cat3("parent:", pid, "->cloud_direct"),
             })
         } else {
             None
@@ -121,9 +121,9 @@ impl BrainLeaseManager {
         }
 
         rec.last_seen_ms = now_ms;
+        rec.rate_window_count = rec.rate_window_count.saturating_add(1);
         if req.consume {
             rec.calls_used = rec.calls_used.saturating_add(1);
-            rec.rate_window_count = rec.rate_window_count.saturating_add(1);
         }
         let lease_id = rec.lease_id.clone();
         let outcome = BrainLeaseVerifyOutcome {
@@ -202,4 +202,13 @@ impl BrainLeaseManager {
         }
         revoked_ids
     }
+}
+
+#[inline(never)]
+fn cat3(a: &str, b: &str, c: &str) -> String {
+    let mut s = String::with_capacity(a.len() + b.len() + c.len());
+    s.push_str(a);
+    s.push_str(b);
+    s.push_str(c);
+    s
 }

@@ -97,7 +97,7 @@ local/=local
 local:=local
 llama.cpp/=local";
 
-fn host_matches_suffix(host: &str, suffix: &str) -> bool {
+pub(crate) fn host_matches_suffix(host: &str, suffix: &str) -> bool {
     host == suffix
         || (host.len() > suffix.len()
             && host.ends_with(suffix)
