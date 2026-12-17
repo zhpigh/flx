@@ -41,7 +41,14 @@ echo "==> Platform: ${ANDROID_JAR}"
 rm -rf "${BUILD_DIR}"
 mkdir -p "${BUILD_DIR}/gen" "${BUILD_DIR}/classes" "${BUILD_DIR}/dex" "${DIST_DIR}"
 
-echo "==> [1/6] aapt2 compile resources"
+echo "==> [1/6] aapt2 compile resources & verify lowercase flx app_name"
+python3 - "${APP_MAIN}/res" <<'PY'
+import pathlib, sys, xml.etree.ElementTree as ET
+for sp in sorted(pathlib.Path(sys.argv[1]).glob("values*/strings.xml")):
+    vals = [e.text for e in ET.parse(sp).getroot().findall("string") if e.attrib.get("name") == "app_name"]
+    if vals != ["flx"]:
+        raise SystemExit(f"FAIL: {sp} app_name={vals!r} must be ['flx']")
+PY
 "${BUILD_TOOLS_DIR}/aapt2" compile \
   --dir "${APP_MAIN}/res" \
   -o "${BUILD_DIR}/res.zip"

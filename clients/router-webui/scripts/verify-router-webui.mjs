@@ -1576,6 +1576,9 @@ function runGate2Static() {
   const inlineScriptRe = /<script\b(?![^>]*\bsrc\s*=)[^>]*>([\s\S]*?)<\/script>/gi;
   for (const file of htmlFiles) {
     const html = fs.readFileSync(file, 'utf8');
+    const titleMatch = html.match(/<title>([^<]*)<\/title>/i);
+    assert.ok(titleMatch && titleMatch[1] === 'flx', `${path.relative(WEBUI_DIR, file)}: <title> must be exact lowercase 'flx'`);
+    assert.ok(!/\bFlx\b/.test(html), `${path.relative(WEBUI_DIR, file)}: forbidden uppercase 'Flx' brand found`);
     let match;
     while ((match = inlineScriptRe.exec(html)) !== null) {
       const prefixLines = html.slice(0, match.index).split('\n').length;

@@ -4,10 +4,10 @@
   "gates": {
     "g1": {
       "passed": true,
-      "totalRawBytes": 224422,
-      "totalRawKb": 219.16,
-      "totalGzipBytes": 61407,
-      "totalGzipKb": 59.97,
+      "totalRawBytes": 224388,
+      "totalRawKb": 219.13,
+      "totalGzipBytes": 61381,
+      "totalGzipKb": 59.94,
       "limitRawKb": 220,
       "limitGzipKb": 60,
       "breakdown": [
@@ -28,8 +28,8 @@
         },
         {
           "file": "index.html",
-          "rawBytes": 2081,
-          "gzipBytes": 953
+          "rawBytes": 2047,
+          "gzipBytes": 927
         },
         {
           "file": "qr.js",

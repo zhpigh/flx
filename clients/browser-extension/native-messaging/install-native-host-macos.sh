@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
 # Registers the flx Native Messaging Host (`com.flx.daemon`) for Chrome, Edge, Brave, and Firefox
-# on macOS, pointing to `/Applications/Flx.app/Contents/Helpers/flxctl`.
+# on macOS, pointing to `/Applications/flx.app/Contents/Helpers/flxctl`.
 
 set -euo pipefail
 
 HOST_NAME="com.flx.daemon"
-HOST_BIN="/Applications/Flx.app/Contents/Helpers/flxctl"
+HOST_BIN="/Applications/flx.app/Contents/Helpers/flxctl"
 CHROME_EXT_ID="flxunpackedextensionidplaceholder"
 FIREFOX_EXT_ID="flx@flx.dev"
 DRY_RUN=0

@@ -1071,12 +1071,18 @@ function runGate1Manifests() {
   const safariPlist = fs.readFileSync(path.join(EXT_DIR, 'safari/Info.plist.template'), 'utf8');
 
   assert.equal(chromeManifest.manifest_version, 3);
+  assert.equal(chromeManifest.name, 'flx', 'Chrome manifest name must be lowercase flx');
+  assert.equal(chromeManifest.short_name, 'flx', 'Chrome manifest short_name must be lowercase flx');
+  assert.equal(chromeManifest.action.default_title, 'flx', 'Chrome default_title must be lowercase flx');
   for (const perm of ['proxy', 'contextMenus', 'storage', 'nativeMessaging', 'tabs']) {
     assert.ok(chromeManifest.permissions.includes(perm), `Chrome manifest missing permission: ${perm}`);
   }
   assert.equal(chromeManifest.action.default_popup, 'popup/popup.html');
 
   assert.equal(firefoxManifest.manifest_version, 3);
+  assert.equal(firefoxManifest.name, 'flx', 'Firefox manifest name must be lowercase flx');
+  assert.equal(firefoxManifest.short_name, 'flx', 'Firefox manifest short_name must be lowercase flx');
+  assert.equal(firefoxManifest.action.default_title, 'flx', 'Firefox default_title must be lowercase flx');
   for (const perm of ['proxy', 'contextMenus', 'storage', 'nativeMessaging', 'tabs', 'contextualIdentities']) {
     assert.ok(firefoxManifest.permissions.includes(perm), `Firefox manifest missing permission: ${perm}`);
   }
@@ -1084,8 +1090,16 @@ function runGate1Manifests() {
 
   assert.equal(nativeHost.name, 'com.flx.daemon');
   assert.equal(nativeHost.type, 'stdio');
-  assert.ok(safariPlist.includes('com.apple.Safari.web-extension'), 'Safari Info.plist missing web-extension point');
-  assert.ok(safariPlist.includes('com.flx.daemon'), 'Safari Info.plist missing native messaging host');
+  const nativeInstaller = fs.readFileSync(path.join(EXT_DIR, 'native-messaging/install-native-host-macos.sh'), 'utf8');
+  assert.ok(nativeInstaller.includes('/Applications/flx.app/Contents/Helpers/flxctl'), 'macOS native host installer must target /Applications/flx.app');
+  assert.ok(!nativeInstaller.includes('Flx.app'), 'macOS native host installer must not reference uppercase Flx.app');
+  const safariRuntimePlist = fs.readFileSync(path.join(EXT_DIR, 'safari/Info.plist'), 'utf8');
+  for (const [label, plistTxt] of [['Info.plist', safariRuntimePlist], ['Info.plist.template', safariPlist]]) {
+    assert.ok(plistTxt.includes('com.apple.Safari.web-extension'), `Safari ${label} missing web-extension point`);
+    assert.ok(plistTxt.includes('com.flx.daemon'), `Safari ${label} missing native messaging host`);
+    assert.match(plistTxt, /<key>CFBundleDisplayName<\/key>\s*<string>flx<\/string>/, `Safari ${label} CFBundleDisplayName must be flx`);
+    assert.match(plistTxt, /<key>CFBundleName<\/key>\s*<string>flx<\/string>/, `Safari ${label} CFBundleName must be flx`);
+  }
 
   return { passed: true, manifestsValidated: 4 };
 }

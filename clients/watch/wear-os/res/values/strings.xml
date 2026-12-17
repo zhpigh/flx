@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <resources>
-    <string name="app_name">flx Watch</string>
+    <string name="app_name">flx</string>
     <string name="state_connected">Connected</string>
     <string name="state_offline">Paused</string>
     <string name="mode_rule">Rule</string>

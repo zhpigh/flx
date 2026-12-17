@@ -126,9 +126,9 @@ Measured locally on macOS arm64 (`CARGO_BUILD_JOBS=2 RUST_TEST_THREADS=2`, Swift
 | `flxctl --version` cold start (10 runs median / P95) | `< 100 ms` | **`4.48 ms`** / **`5.84 ms`** |
 | `flxctl status --offline --json` cold start (10 runs median / P95) | `< 100 ms` (`< 10 ms` median) | **`9.73 ms`** / **`18.96 ms`** |
 | `flxctl daemon` idle RSS | `< 25.0 MB` (`< 5.0 MB` goal) | **`3.39 MB`** (`3,472 KB`) |
-| All-in-one macOS `Flx.app` (`FlxMacApp` + signed `flxctl` + 26 locales) | `<= 5.00 MB` (`<= 4.00 MB` goal) | **`3.815 MB`** (`3,999,795 bytes`; 52.7x smaller than 201 MB) |
-| `Flx.app` signed GUI cold start (`--bench-startup-json`, 5 runs median) | `< 500 ms` (inspector deferred) | **`82.59 ms`** init / **`93.43 ms`** process wall |
-| `Flx.app` signed GUI idle memory (`--bench-startup-json`, 5 runs median) | `< 100 MB` RSS | **`27.03 MB`** RSS (`27,680 KB`) / **`9.16 MB`** `phys_footprint` |
+| All-in-one macOS `flx.app` (`FlxMacApp` + signed `flxctl` + 26 locales) | `<= 5.00 MB` (`<= 4.00 MB` goal) | **`3.815 MB`** (`3,999,795 bytes`; 52.7x smaller than 201 MB) |
+| `flx.app` signed GUI cold start (`--bench-startup-json`, 5 runs median) | `< 500 ms` (inspector deferred) | **`82.59 ms`** init / **`93.43 ms`** process wall |
+| `flx.app` signed GUI idle memory (`--bench-startup-json`, 5 runs median) | `< 100 MB` RSS | **`27.03 MB`** RSS (`27,680 KB`) / **`9.16 MB`** `phys_footprint` |
 | Router WebUI bundle (`clients/router-webui/public/`, zero-dep) | `< 300 KB` raw / `< 80 KB` gzip | **`152.04 KB`** raw / **`39.44 KB`** gzip (`7/7` + contract vectors) |
 | Browser Extension (`clients/browser-extension/`) | `7/7` Chrome + contract vectors | **PASS** (`7/7`, 56 assertions, 0% idle diff) |
 | macOS XCTest + Live Swift<->Rust UDS E2E & `<= 400`-line full Swift gate | `>= 32` tests, 0 over-limit | **PASS** (`33/33` XCTest, 50/50 `.swift` files `<= 400` lines) |

@@ -69,13 +69,20 @@ def require(cond: bool, msg: str) -> None:
 
 # 1. Validate MSIX AppxManifest.xml well-formedness & identity
 manifest = ET.parse(win_dir / "Installer/AppxManifest.xml").getroot()
-ns = {"f": "http://schemas.microsoft.com/appx/manifest/foundation/windows10"}
+ns = {
+    "f": "http://schemas.microsoft.com/appx/manifest/foundation/windows10",
+    "uap": "http://schemas.microsoft.com/appx/manifest/uap/windows10",
+}
 ident = manifest.find("f:Identity", ns)
 require(ident is not None and ident.attrib.get("Name") == "dev.flx.desktop", "Invalid AppxManifest Identity")
+prop_disp = manifest.find("f:Properties/f:DisplayName", ns)
+vis_elem = manifest.find("f:Applications/f:Application/uap:VisualElements", ns)
+require(prop_disp is not None and prop_disp.text == "flx", "AppxManifest Properties/DisplayName must be lowercase flx")
+require(vis_elem is not None and vis_elem.attrib.get("DisplayName") == "flx", "AppxManifest VisualElements DisplayName must be lowercase flx")
 
 # 2. Validate Inno Setup script required sections & zero-UAC service registration
 iss = (win_dir / "Installer/flx-setup.iss").read_text(encoding="utf-8")
-for tok in ("[Setup]", "[Files]", "[Run]", "[UninstallRun]", "wintun.dll", "flx_core.dll", "FlxDaemon"):
+for tok in ("[Setup]", "[Files]", "[Run]", "[UninstallRun]", "wintun.dll", "flx_core.dll", "FlxDaemon", "AppName=flx", "DefaultGroupName=flx"):
     require(tok in iss, f"Missing token in flx-setup.iss: {tok}")
 
 # 3. Validate PowerShell scripts (balanced braces/parens & required packaging/firewall primitives)

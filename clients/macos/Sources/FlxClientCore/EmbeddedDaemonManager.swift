@@ -4,7 +4,7 @@ import Darwin
 import Foundation
 
 /// Manages the lifecycle of an embedded real `flxctl daemon` child process:
-/// - Locates `Flx.app/Contents/Helpers/flxctl` or `FLX_DAEMON_BIN` / `FLX_LIVE_DAEMON_BIN`
+/// - Locates `flx.app/Contents/Helpers/flxctl` or `FLX_DAEMON_BIN` / `FLX_LIVE_DAEMON_BIN`
 /// - Launches in an isolated 0700 runtime directory with `--mixed-listen 127.0.0.1:0` (no `--sysproxy`)
 /// - Waits (bounded timeout) for `0600` UDS socket and non-empty `0600` capability token
 /// - Gracefully terminates with `SIGTERM` (fallback `SIGKILL`) and cleans up socket/token files.
@@ -27,7 +27,7 @@ public final class EmbeddedDaemonManager: @unchecked Sendable {
         stop()
     }
 
-    /// Locate `flxctl` from explicit URL, environment overrides, or `Flx.app/Contents/Helpers/flxctl`.
+    /// Locate `flxctl` from explicit URL, environment overrides, or `flx.app/Contents/Helpers/flxctl`.
     public static func locateDaemonBinary(
         explicitURL: URL? = nil,
         environment: [String: String] = ProcessInfo.processInfo.environment,

@@ -21,6 +21,12 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 from typing import Dict, Iterable, List, Set
 
+from check_brand_lowercase import (
+    BRAND_SELFTEST_MUTATIONS,
+    check_lowercase_brand,
+    copy_brand_subset,
+)
+
 MAX_LINES = 400
 
 OWNED_ROOTS = (
@@ -273,6 +279,7 @@ def run_all_checks(repo_root: Path) -> List[str]:
         check_ffi_and_licenses,
         check_theme_tokens,
         check_lines_shell_and_docker,
+        check_lowercase_brand,
     )
     return [err for fn in checks for err in fn(repo_root)]
 
@@ -282,6 +289,7 @@ def copy_repo_subset(src_root: Path, dst_root: Path) -> None:
         src = src_root / rel
         if src.exists():
             shutil.copytree(src, dst_root / rel, dirs_exist_ok=True)
+    copy_brand_subset(src_root, dst_root)
 
 
 def run_selftest(repo_root: Path) -> int:
@@ -294,6 +302,7 @@ def run_selftest(repo_root: Path) -> int:
         ("broken_c_include_path", _mutate_c_include),
         ("swift_silgen_name_ffi", _mutate_swift_silgen),
         ("csharp_handle_toint32_truncation", _mutate_csharp_toint32),
+        *BRAND_SELFTEST_MUTATIONS,
     ]
     for name, mutator in mutations:
         with tempfile.TemporaryDirectory(prefix=f"flx-selftest-{name}-") as tmp:

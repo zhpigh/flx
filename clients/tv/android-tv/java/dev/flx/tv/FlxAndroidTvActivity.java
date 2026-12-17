@@ -96,7 +96,7 @@ public final class FlxAndroidTvActivity extends Activity {
         root.setBackgroundColor(COLOR_CANVAS);
 
         TextView header = new TextView(this);
-        header.setText("flx TV");
+        header.setText("flx");
         header.setTextColor(COLOR_TEXT_PRIMARY);
         header.setTextSize(TypedValue.COMPLEX_UNIT_SP, 28);
         header.setTypeface(Typeface.DEFAULT_BOLD);

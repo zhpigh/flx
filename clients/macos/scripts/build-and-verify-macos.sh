@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
 #
-# Wave 9 All-in-One (<= 5 MB) Native macOS Flx.app — Lean Build, Strip, Codesign,
+# Wave 9 All-in-One (<= 5 MB) Native macOS flx.app — Lean Build, Strip, Codesign,
 # Real GUI Startup/RSS Benchmark, Swift <-> Rust Cross-Process UDS E2E & Static Gate Script
 #
 # Usage:
@@ -13,7 +13,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 MACOS_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 REPO_ROOT="$(cd "$MACOS_DIR/../.." && pwd)"
 DIST_DIR="$MACOS_DIR/dist"
-APP_BUNDLE="$DIST_DIR/Flx.app"
+APP_BUNDLE="$DIST_DIR/flx.app"
 EVIDENCE_DIR="$MACOS_DIR/evidence"
 
 KEEP_ARTIFACTS=0
@@ -136,7 +136,7 @@ if [[ ! -x "$MACAPP_BIN" ]]; then
 fi
 
 echo ""
-echo "=== [3/7] Assemble All-in-One Flx.app (FlxMacApp + Helpers/flxctl + 26 Locales), Strip & Codesign ==="
+echo "=== [3/7] Assemble All-in-One flx.app (FlxMacApp + Helpers/flxctl + 26 Locales), Strip & Codesign ==="
 rm -rf "$DIST_DIR"
 mkdir -p \
     "$APP_BUNDLE/Contents/MacOS" \
@@ -466,7 +466,15 @@ if [[ "$EXT_POINT" != "com.apple.Safari.web-extension" || "$EXT_BID" != "dev.flx
     echo "FAIL: Embedded Safari extension plist mismatch (point='$EXT_POINT', bundle_id='$EXT_BID')" >&2
     exit 1
 fi
-echo "Safari PlugIn check: $SAFARI_APPEX (point=$EXT_POINT, id=$EXT_BID)"
+APP_BN="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleName' "$APP_BUNDLE/Contents/Info.plist" 2>/dev/null || echo "")"
+APP_DN="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleDisplayName' "$APP_BUNDLE/Contents/Info.plist" 2>/dev/null || echo "")"
+EXT_BN="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleName' "$SAFARI_APPEX/Contents/Info.plist" 2>/dev/null || echo "")"
+EXT_DN="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleDisplayName' "$SAFARI_APPEX/Contents/Info.plist" 2>/dev/null || echo "")"
+if [[ "$(basename "$APP_BUNDLE")" != "flx.app" || "$APP_BN" != "flx" || "$APP_DN" != "flx" || "$EXT_BN" != "flx" || "$EXT_DN" != "flx" ]]; then
+    echo "FAIL: Lowercase brand invariant violated (bundle='$(basename "$APP_BUNDLE")', app='$APP_BN'/'$APP_DN', ext='$EXT_BN'/'$EXT_DN')" >&2
+    exit 1
+fi
+echo "Safari PlugIn check: $SAFARI_APPEX (point=$EXT_POINT, id=$EXT_BID, brand=flx)"
 
 for bin in "$APP_BUNDLE/Contents/MacOS/FlxMacApp" "$APP_BUNDLE/Contents/Helpers/flxctl" "$SAFARI_APPEX/Contents/MacOS/FlxSafariExtension"; do
     FILE_INFO="$(file "$bin")"
@@ -517,7 +525,7 @@ mb = 1024 * 1024
 print(f"FlxMacApp Mach-O size : {mac_b:,} bytes ({mac_b / mb:.3f} MB) — limit: {max_single / mb:.3f} MB")
 print(f"flxctl Mach-O size    : {ctl_b:,} bytes ({ctl_b / mb:.3f} MB) — limit: {max_single / mb:.3f} MB")
 print(f"Safari .appex size    : {saf_b:,} bytes ({saf_b / 1024:.1f} KB)")
-print(f"All-in-one Flx.app    : {app_b:,} bytes ({app_b / mb:.3f} MB) — limit: {max_app / mb:.3f} MB")
+print(f"All-in-one flx.app    : {app_b:,} bytes ({app_b / mb:.3f} MB) — limit: {max_app / mb:.3f} MB")
 print(f"Bundled locale packs  : {packs} (+ manifest.json)")
 if mac_b > max_single:
     print(f"FAIL: FlxMacApp ({mac_b} bytes) exceeds {max_single / mb:.2f} MB limit!", file=sys.stderr)
@@ -526,13 +534,13 @@ if ctl_b > max_single:
     print(f"FAIL: flxctl ({ctl_b} bytes) exceeds {max_single / mb:.2f} MB limit!", file=sys.stderr)
     sys.exit(1)
 if app_b > max_app:
-    print(f"FAIL: All-in-one Flx.app ({app_b} bytes) exceeds {max_app / mb:.2f} MB limit!", file=sys.stderr)
+    print(f"FAIL: All-in-one flx.app ({app_b} bytes) exceeds {max_app / mb:.2f} MB limit!", file=sys.stderr)
     sys.exit(1)
-print(f"PASS size redline: Flx.app is {app_b / mb:.3f} MB (<= {max_app / mb:.3f} MB)")
+print(f"PASS size redline: flx.app is {app_b / mb:.3f} MB (<= {max_app / mb:.3f} MB)")
 PY
 
 echo ""
-echo "=== [4/7] Real Signed Flx.app GUI Cold-Start & Resident Memory Benchmark (--bench-startup-json) ==="
+echo "=== [4/7] Real Signed flx.app GUI Cold-Start & Resident Memory Benchmark (--bench-startup-json) ==="
 python3 - "$APP_BUNDLE/Contents/MacOS/FlxMacApp" "$APP_BUNDLE/Contents/Resources/locales" <<'PY'
 import json
 import os

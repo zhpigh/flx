@@ -5,7 +5,7 @@ import Combine
 import FlxClientCore
 import SwiftUI
 
-/// Entry point supporting normal interactive `Flx.app` launch, headless 2x Retina SwiftUI
+/// Entry point supporting normal interactive `flx.app` launch, headless 2x Retina SwiftUI
 /// screenshot rendering (`--render-evidence <dir>`), and read-only startup/RSS benchmarking
 /// (`--bench-startup-json`).
 @main

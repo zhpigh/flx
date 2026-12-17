@@ -6,7 +6,7 @@
   <key>CFBundleDevelopmentRegion</key>
   <string>en</string>
   <key>CFBundleDisplayName</key>
-  <string>flx Safari Extension</string>
+  <string>flx</string>
   <key>CFBundleExecutable</key>
   <string>FlxSafariExtension</string>
   <key>CFBundleIdentifier</key>
@@ -14,7 +14,7 @@
   <key>CFBundleInfoDictionaryVersion</key>
   <string>6.0</string>
   <key>CFBundleName</key>
-  <string>FlxSafariExtension</string>
+  <string>flx</string>
   <key>CFBundlePackageType</key>
   <string>XPC!</string>
   <key>CFBundleShortVersionString</key>

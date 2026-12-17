@@ -184,7 +184,11 @@ for req_k, exp_v in (("src_circle", "personal"), ("src_peer", "mac-01"), ("dst_c
     require(bp.get(req_k) == exp_v, f"circle_add_bridge {req_k} mismatch: {bp}")
 for bad_k in ("source_circle_id", "target_circle_id", "allowed_ports"):
     require(bad_k not in bp, f"stale key {bad_k} in circle_add_bridge")
-print("PASS clients/linux Python unit assertions (Wave 18B + Wave 30 + Wave 31 + Wave 38)")
+pkg_src = (linux_dir / "scripts/build-linux-packages.sh").read_text(encoding="utf-8")
+require("\nName=flx\n" in pkg_src and "Name=Flx" not in pkg_src, ".desktop Name must be lowercase flx")
+panel_src = (linux_dir / "gtk4/flx_panel.py").read_text(encoding="utf-8")
+require('title="flx"' in panel_src and 'title="Flx' not in panel_src, "GTK4 window title must be lowercase flx")
+print("PASS clients/linux Python unit assertions (Wave 18B + Wave 30 + Wave 31 + Wave 38 + Brand)")
 PY
 
 bash "${LINUX_DIR}/scripts/build-linux-packages.sh" --check-only

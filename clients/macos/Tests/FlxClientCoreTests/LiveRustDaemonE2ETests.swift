@@ -10,7 +10,7 @@ final class LiveRustDaemonE2ETests: XCTestCase {
 
     func testEmbeddedDaemonLaunchArgsNeverMutateHostSysProxy() {
         let cfg = EmbeddedDaemonConfig(
-            binaryURL: URL(fileURLWithPath: "/Applications/Flx.app/Contents/Helpers/flxctl"),
+            binaryURL: URL(fileURLWithPath: "/Applications/flx.app/Contents/Helpers/flxctl"),
             runtimeDirectory: URL(fileURLWithPath: "/tmp/flx-unit-args", isDirectory: true)
         )
         let args = cfg.launchArguments()
@@ -41,7 +41,7 @@ final class LiveRustDaemonE2ETests: XCTestCase {
         let tmp = try EmbeddedDaemonManager.makeIsolatedTempDirectory(prefix: "flx-loc")
         defer { try? FileManager.default.removeItem(at: tmp) }
 
-        let appBundle = tmp.appendingPathComponent("Flx.app", isDirectory: true)
+        let appBundle = tmp.appendingPathComponent("flx.app", isDirectory: true)
         let helpersDir = appBundle.appendingPathComponent("Contents/Helpers", isDirectory: true)
         try FileManager.default.createDirectory(at: helpersDir, withIntermediateDirectories: true)
         let bundledBin = helpersDir.appendingPathComponent("flxctl")

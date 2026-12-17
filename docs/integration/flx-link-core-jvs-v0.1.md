@@ -20,7 +20,7 @@
 
 1. **Socket Discovery Order**:
    - `FLX_SOCKET` environment variable (explicit override)
-   - macOS embedded app runtime path (when spawned by `Flx.app`): `<app-runtime-dir>/flx.sock` (e.g. `~/Library/Application Support/flx/flx.sock`, kept `< 96` UTF-8 bytes)
+   - macOS embedded app runtime path (when spawned by `flx.app`): `<app-runtime-dir>/flx.sock` (e.g. `~/Library/Application Support/flx/flx.sock`, kept `< 96` UTF-8 bytes)
    - Canonical per-user private `0700` default: `$XDG_RUNTIME_DIR/flx/flx.sock`, falling back to `$HOME/.flx/run/flx.sock` (mode `0600`; `/tmp/flx.sock` is intentionally refused fail-closed due to shared sticky/world-writable parent directory)
 2. **Token Discovery & Permissions**:
    - `FLX_TOKEN` environment variable (trimmed non-empty string), or

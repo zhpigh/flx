@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 #
 # RSI #25 Fast (<10s) macOS Performance & Integrity Ratchet:
-# Verifies an existing Flx.app bundle (dist or /Applications) for:
+# Verifies an existing flx.app bundle (dist or /Applications) for:
 #   1. Bundle size <= 4.55 MiB (4,771,020 bytes; Wave 32 slimming restored ratchet)
 #   2. __swift5_fieldmd reflection metadata intact
 #   3. Info.plist NSAppSleepDisabled = true (anti-App Nap)
@@ -21,12 +21,12 @@ if [[ "$APP_BUNDLE" == "--app" ]]; then
 fi
 
 if [[ -z "$APP_BUNDLE" ]]; then
-    if [[ -d "$REPO_ROOT/clients/macos/dist/Flx.app" ]]; then
-        APP_BUNDLE="$REPO_ROOT/clients/macos/dist/Flx.app"
-    elif [[ -d "/Applications/Flx.app" ]]; then
-        APP_BUNDLE="/Applications/Flx.app"
+    if [[ -d "$REPO_ROOT/clients/macos/dist/flx.app" ]]; then
+        APP_BUNDLE="$REPO_ROOT/clients/macos/dist/flx.app"
+    elif [[ -d "/Applications/flx.app" ]]; then
+        APP_BUNDLE="/Applications/flx.app"
     else
-        echo "FAIL: No Flx.app found at clients/macos/dist/Flx.app or /Applications/Flx.app (pass --app <path>)" >&2
+        echo "FAIL: No flx.app found at clients/macos/dist/flx.app or /Applications/flx.app (pass --app <path>)" >&2
         exit 1
     fi
 fi
@@ -62,7 +62,16 @@ PY
 )"
 BUNDLE_MIB="$(python3 -c "print(f'{int($BUNDLE_BYTES)/(1024*1024):.3f}')")"
 if [[ "$BUNDLE_BYTES" -gt "$MAX_BUNDLE_BYTES" ]]; then
-    echo "FAIL: Flx.app size ${BUNDLE_MIB} MiB (${BUNDLE_BYTES} B) > 4.550 MiB limit" >&2
+    echo "FAIL: flx.app size ${BUNDLE_MIB} MiB (${BUNDLE_BYTES} B) > 4.550 MiB limit" >&2
+    exit 1
+fi
+
+# 1b. Lowercase flx.app bundle name & Info.plist CFBundleName/CFBundleDisplayName
+APP_BASENAME="$(basename "$APP_BUNDLE")"
+CF_NAME="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleName' "$PLIST" 2>/dev/null || echo "")"
+CF_DISP="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleDisplayName' "$PLIST" 2>/dev/null || echo "")"
+if [[ "$APP_BASENAME" != "flx.app" || "$CF_NAME" != "flx" || "$CF_DISP" != "flx" ]]; then
+    echo "FAIL: Lowercase brand invariant violated (dir='$APP_BASENAME', CFBundleName='$CF_NAME', CFBundleDisplayName='$CF_DISP')" >&2
     exit 1
 fi
 

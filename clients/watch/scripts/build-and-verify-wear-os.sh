@@ -148,7 +148,7 @@ keytool -genkeypair -noprompt \
   -keyalg RSA \
   -keysize 2048 \
   -validity 10000 \
-  -dname "CN=flx Watch, OU=WearOS, O=flx, L=Local, S=Local, C=US" >/dev/null 2>&1
+  -dname "CN=flx, OU=WearOS, O=flx, L=Local, S=Local, C=US" >/dev/null 2>&1
 
 "${BUILD_TOOLS_DIR}/apksigner" sign \
   --ks "${KEYSTORE}" \
