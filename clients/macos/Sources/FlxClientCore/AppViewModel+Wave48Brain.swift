@@ -44,10 +44,10 @@ public extension AppViewModel {
     }
     func setBrainScenarioSlot(_ slotKey: String, endpointId: String?) {
         mutateBrain { cfg in
-            let clean = endpointId?.trimmingCharacters(in: .whitespacesAndNewlines)
-            if slotKey == "privacy_local", let eid = clean, !eid.isEmpty,
+            let eid = _flxTrim(endpointId)
+            if slotKey == "privacy_local", !eid.isEmpty,
                !cfg.endpoints.contains(where: { $0.id == eid && $0.isLocalOfflineCapable }) { return }
-            if let eid = clean, !eid.isEmpty { cfg.scenarioSlots[slotKey] = eid } else { cfg.scenarioSlots.removeValue(forKey: slotKey) }
+            if !eid.isEmpty { cfg.scenarioSlots[slotKey] = eid } else { cfg.scenarioSlots.removeValue(forKey: slotKey) }
         }
     }
     func switchBrainAccountSlot(endpointId: String, slotId: String) {
@@ -66,7 +66,10 @@ public extension AppViewModel {
             }
         }
         let ep = brainState.config.cloudEndpoints.first ?? brainState.config.primaryEndpoint
-        Task { await self.probeBrainRoute(model: ep?.selectedModelId ?? ep?.models.first?.id, endpoint: ep?.baseUrl, overrideMode: route) }
+        let model = ep?.selectedModelId ?? ep?.models.first?.id
+        if !_flxTrim(model).isEmpty || !_flxTrim(ep?.baseUrl).isEmpty {
+            Task { await self.probeBrainRoute(model: model, endpoint: ep?.baseUrl, overrideMode: route) }
+        }
     }
 
     func openBrainShareModal(endpointId: String? = nil) {
@@ -141,18 +144,34 @@ public extension AppViewModel {
         _applySyncStatus(await _execBrainRpc("brain.sync.status"))
     }
 
+    @inline(never)
+    private func _failShare(_ key: String) -> BrainLeaseIssuedView? {
+        brainState.shareError = localeStore.ui(key); brainState.shareNotice = nil; brainState.notifyChange()
+        return nil
+    }
+
     @discardableResult
+    @inline(never)
     func issueBrainShareLease(
         target: BrainShareTarget, subjectId: String = "guest-share",
-        allowedModels: [String] = [], maxCalls: UInt32 = 100, ttlHours: Int = 24
+        allowedModels: [String] = [], maxCalls: UInt32 = 100, ttlHours: Int = 24,
+        deviceId: String? = nil, parentDeviceId: String? = nil
     ) async -> BrainLeaseIssuedView? {
+        guard (1...BrainShareTarget.maxLeaseTtlHours).contains(ttlHours) else { return _failShare("brain.share.expiry_exceeded") }
+        var extra: [String: JSONValue] = [
+            "kind": .string(target.daemonLeaseKind), "subject_id": .string(subjectId),
+            "max_calls": .int(Int64(maxCalls)), "ttl_secs": .int(Int64(ttlHours * 3600)),
+            "pure_inference_no_tools": .bool(true)
+        ]
+        if target == .wearables {
+            let wid = _flxTrim(deviceId ?? brainState.wearableDeviceIdInput)
+            let pid = _flxTrim(parentDeviceId ?? brainState.wearableParentDeviceIdInput)
+            guard !wid.isEmpty, !pid.isEmpty else { return _failShare("brain.share.wearable_ids_required") }
+            extra["device_id"] = .string(wid); extra["parent_device_id"] = .string(pid)
+        }
         let ep = brainState.shareTargetEndpointId.flatMap { id in brainState.config.endpoints.first { $0.id == id } } ?? brainState.config.primaryEndpoint
         let models = allowedModels.isEmpty ? [ep?.selectedModelId ?? ep?.models.first?.id ?? "default-model"] : allowedModels
-        let extra: [String: JSONValue] = [
-            "kind": .string(target.daemonLeaseKind), "subject_id": .string(subjectId),
-            "allowed_models": .array(models.map(JSONValue.string)), "max_calls": .int(Int64(maxCalls)),
-            "ttl_secs": .int(Int64(max(60, min(UInt64(max(1, ttlHours)) * 3600, 86_400)))), "pure_inference_no_tools": .bool(true)
-        ]
+        extra["allowed_models"] = .array(models.map(JSONValue.string))
         let issued = _applyLeaseIssued(await _execBrainRpc("brain.lease.issue", extra, mutating: true), fallbackKind: target.daemonLeaseKind, subjectId: subjectId, maxCalls: maxCalls)
         if issued != nil { _ = await fetchBrainSyncStatus() }
         return issued
@@ -165,7 +184,7 @@ public extension AppViewModel {
 
     @discardableResult
     func revokeBrainDevice(_ deviceId: String, reason: String = "lost_device_revoke") async -> Bool {
-        let id = deviceId.trimmingCharacters(in: .whitespacesAndNewlines)
+        let id = _flxTrim(deviceId)
         guard !id.isEmpty else { return false }
         return await _runRevoke("brain.device.revoke", ["device_id": .string(id), "reason": .string(reason)], leaseId: nil)
     }
@@ -180,10 +199,17 @@ public extension AppViewModel {
     }
 
     @discardableResult
+    @inline(never)
     func probeBrainRoute(model: String?, endpoint: String?, overrideMode: BrainNetworkRoute = .followFlxSmart) async -> BrainRouteDecisionView? {
+        let m = _flxTrim(model), e = _flxTrim(endpoint)
+        guard !m.isEmpty || !e.isEmpty else {
+            brainState.cloudNotice = localeStore.ui("brain.cloud.model_or_endpoint_required"); brainState.notifyChange()
+            return nil
+        }
+        if brainState.cloudNotice != nil { brainState.cloudNotice = nil; brainState.notifyChange() }
         var extra: [String: JSONValue] = ["override_mode": .string(overrideMode.rpcOverrideMode), "privacy_sensitive": .bool(false)]
-        if let m = model?.trimmingCharacters(in: .whitespacesAndNewlines), !m.isEmpty { extra["model"] = .string(m) }
-        if let e = endpoint?.trimmingCharacters(in: .whitespacesAndNewlines), !e.isEmpty { extra["endpoint"] = .string(e) }
+        if !m.isEmpty { extra["model"] = .string(m) }
+        if !e.isEmpty { extra["endpoint"] = .string(e) }
         return _applyRouteDecision(await _execBrainRpc("brain.route_model", extra))
     }
 }

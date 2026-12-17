@@ -80,9 +80,10 @@ final class Wave45SovereignPrefsTests: XCTestCase {
         XCTAssertEqual(posixMode(of: dirURL.path), 0o700, "sovereign directory must be 0700")
         XCTAssertEqual(posixMode(of: prefsURL.path), 0o600, "prefs.json must be 0600")
 
-        // Verify zero leftover .tmp files
-        let dirEntries = try FileManager.default.contentsOfDirectory(atPath: dirURL.path)
-        XCTAssertEqual(dirEntries, ["prefs.json"], "Atomic rename must leave no .tmp files behind")
+        // Verify zero leftover .tmp files (only prefs.json + 0600 flock lockfile)
+        let dirEntries = try FileManager.default.contentsOfDirectory(atPath: dirURL.path).sorted()
+        XCTAssertEqual(dirEntries, ["prefs.json", "prefs.json.lock"], "Atomic rename must leave no .tmp files behind")
+        XCTAssertEqual(posixMode(of: dirURL.appendingPathComponent("prefs.json.lock").path), 0o600)
 
         // Verify unknown sibling fields are 100% preserved
         let raw = try Data(contentsOf: prefsURL)

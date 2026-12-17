@@ -11,11 +11,12 @@ extension FlxBrainSettingsUI {
         let activeProv = vm.brainState.activeCloudProvider
         var gridRows: [AnyView] = []
         for start in [0, 3] {
-            let cells = (start..<(start + 3)).map { idx -> AnyView in
+            var cells: [AnyView] = []
+            for idx in start..<(start + 3) {
                 let pr = cloudPresets[idx]
                 let configured = cfg.cloudEndpoints.contains { $0.provider.lowercased() == pr.0 }
                 let selected = activeProv == pr.0
-                return _flxPlainBtn(_bh(8, [
+                cells.append(_flxPlainBtn(_bh(8, [
                     brainBrandBadge(pr.2, fallbackSymbol: "globe", boxSize: 26, iconSize: 16, palette: p),
                     _bv(1, [
                         flxText(pr.1, 12, .medium, p.textPrimary).flxLineLimit(1),
@@ -26,7 +27,7 @@ extension FlxBrainSettingsUI {
                     fill: selected ? p.rowSelectedFill : p.cardSecondary,
                     border: selected ? p.textSecondary.opacity(0.45) : p.hairline,
                     radius: 9, lineWidth: selected ? 1.0 : 0.5
-                )) { vm.brainState.activeCloudProvider = pr.0; vm.brainState.notifyChange() }
+                )) { vm.brainState.activeCloudProvider = pr.0; vm.brainState.cloudNotice = nil; vm.brainState.notifyChange() })
             }
             gridRows.append(_bh(8, cells))
         }
@@ -34,7 +35,7 @@ extension FlxBrainSettingsUI {
             flxIcon("globe", 13, .regular, p.textSecondary),
             flxText("+ \(loc.ui("brain.cloud.custom"))", 12, .medium, p.textSecondary), flxSpacer()
         ]).flxPad(flxEdge(12, 8)), p, 9)) {
-            vm.brainState.activeCloudProvider = "custom_openai"; vm.brainState.customAddressExpanded = true; vm.brainState.notifyChange()
+            vm.brainState.activeCloudProvider = "custom_openai"; vm.brainState.customAddressExpanded = true; vm.brainState.cloudNotice = nil; vm.brainState.notifyChange()
         }
         return _bv(10, [flxVList(spacing: 8, gridRows), customBtn, cloudConfigDrawer(vm: vm, loc: loc, p: p), cloudRouteAndBudgetCard(vm: vm, loc: loc, p: p)])
     }
@@ -44,7 +45,10 @@ extension FlxBrainSettingsUI {
         let st = vm.brainState
         let ep = st.config.cloudEndpoints.first { $0.provider.lowercased() == st.activeCloudProvider }
         let q = st.cloudSearch.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        var models = (ep?.models ?? []).filter { q.isEmpty || $0.displayName.lowercased().contains(q) || $0.id.lowercased().contains(q) }
+        var models: [BrainModelEntry] = []
+        for m in ep?.models ?? [] where q.isEmpty || m.displayName.lowercased().contains(q) || m.id.lowercased().contains(q) {
+            models.append(m)
+        }
         if st.sortByFastest && models.count > 1 {
             for i in 1..<models.count {
                 var j = i
@@ -55,8 +59,9 @@ extension FlxBrainSettingsUI {
             _bh(8, [
                 brainInputField(loc.ui("brain.cloud.key_placeholder"), text: brainBind(vm, \.cloudKeyInput), secure: true, height: 30, palette: p),
                 CraftPrimaryButton(title: loc.ui("brain.cloud.test_fetch"), height: 30, horizontalPadding: 11, fontSize: 11.5, palette: p) {
+                    let addr = vm.brainState.cloudBaseUrlInput
                     vm.brainState.cloudKeyInput = ""; vm.brainState.notifyChange()
-                    flxTask { await vm.probeBrainRoute(model: ep?.selectedModelId, endpoint: ep?.baseUrl, overrideMode: ep?.networkRoute ?? .followFlxSmart) }
+                    flxTask { await vm.probeBrainRoute(model: ep?.selectedModelId ?? ep?.models.first?.id, endpoint: ep?.baseUrl ?? addr, overrideMode: ep?.networkRoute ?? .followFlxSmart) }
                 }
             ]),
             _bh(8, [
@@ -70,6 +75,9 @@ extension FlxBrainSettingsUI {
         ]
         if st.customAddressExpanded || st.activeCloudProvider == "custom_openai" {
             rows.append(brainInputField("https://", text: brainBind(vm, \.cloudBaseUrlInput), mono: true, height: 28, palette: p))
+        }
+        if let note = st.cloudNotice, !note.isEmpty {
+            rows.append(flxText(note, 11, .regular, p.statusAmber).flxFixed(horizontal: false, vertical: true))
         }
         if !models.isEmpty {
             rows.append(flxDivider(p.hairline))
@@ -139,18 +147,20 @@ extension FlxBrainSettingsUI {
             return brainBox(flxText(loc.ui("brain.external.empty"), 12, .regular, p.textSecondary).flxFixed(horizontal: false, vertical: true).flxFlexFrame(maxWidth: .infinity, alignment: .leading), p, pad: 14)
         }
         let gLabels = [loc.ui("brain.guardrail.qa_only"), loc.ui("brain.guardrail.confirm_local"), loc.ui("brain.guardrail.auto_allowed")]
-        return flxVList(spacing: 8, exts.map { ep in
+        var cards: [AnyView] = []
+        for ep in exts {
             let gIdx = ep.externalGuardrail == .localConfirmRequired ? 1 : (ep.externalGuardrail == .authorizedAuto ? 2 : 0)
             let gKey = gIdx == 1 ? "confirm_local" : (gIdx == 2 ? "auto_allowed" : "qa_only")
-            return brainBox(_bv(8, [
+            cards.append(brainBox(_bv(8, [
                 _bh(10, [
                     brainBrandBadge(ep.brandIconId, fallbackSymbol: "cpu", palette: p),
                     flxText(ep.displayName, 13, .medium, p.textPrimary).flxLineLimit(1), flxSpacer(6),
                     flxSegmented(labels: gLabels, selected: gIdx, palette: p, compact: true) { vm.setBrainExternalGuardrail(BrainExternalGuardrail.all[$0], endpointId: ep.id) }
                 ]),
                 flxText(loc.ui("brain.guardrail.\(gKey).desc"), 11, .regular, p.textSecondary).flxFixed(horizontal: false, vertical: true)
-            ]), p)
-        })
+            ]), p))
+        }
+        return flxVList(spacing: 8, cards)
     }
 
     @inline(never)
@@ -164,13 +174,16 @@ extension FlxBrainSettingsUI {
         var rows: [AnyView] = [header, flxDivider(p.hairline).flxPad(.horizontal, 12)]
         for row in scenarioRows {
             let curId = cfg.scenarioSlots[row.0]
-            let choices = row.3 ? cfg.endpoints.filter(\.isLocalOfflineCapable) : cfg.endpoints
-            let curLabel = choices.first(where: { $0.id == curId })?.displayName ?? loc.ui("brain.scene.follow_primary")
+            var ids: [String?] = [nil]
+            var curLabel = loc.ui("brain.scene.follow_primary")
+            for ep in cfg.endpoints where !row.3 || ep.isLocalOfflineCapable {
+                ids.append(ep.id)
+                if ep.id == curId { curLabel = ep.displayName }
+            }
             let btn = _flxPlainBtn(_bh(6, [
                 flxText(curLabel, 11, .regular, p.textPrimary).flxLineLimit(1),
                 flxIcon("chevron.up.chevron.down", 9, .medium, p.textSecondary)
             ]).flxPad(.horizontal, 8).flxFrame(height: 26).craftBoxSurface(fill: p.inputFill, border: p.hairline, radius: 7, lineWidth: 0.5)) {
-                let ids: [String?] = [nil] + choices.map { $0.id }
                 vm.setBrainScenarioSlot(row.0, endpointId: ids[((ids.firstIndex(where: { $0 == curId }) ?? 0) + 1) % ids.count])
             }
             rows.append(_bh(10, [

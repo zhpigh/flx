@@ -10,8 +10,8 @@ public final class SovereignBrainStore: @unchecked Sendable {
     public static let maxFileBytes: Int = SovereignJsonFileChannel.maxFileBytes
 
     public static var defaultFileURL: URL {
-        if let custom = ProcessInfo.processInfo.environment["SOVEREIGN_CONFIG_DIR"]?
-            .trimmingCharacters(in: .whitespacesAndNewlines), !custom.isEmpty {
+        let custom = _flxTrim(ProcessInfo.processInfo.environment["SOVEREIGN_CONFIG_DIR"])
+        if !custom.isEmpty {
             return URL(fileURLWithPath: custom, isDirectory: true).appendingPathComponent("brains.json", isDirectory: false)
         }
         return FileManager.default.homeDirectoryForCurrentUser

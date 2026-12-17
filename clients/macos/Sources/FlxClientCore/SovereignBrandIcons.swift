@@ -18,32 +18,39 @@ public enum SovereignBrandIcons {
         return [UInt8](raw)
     }()
 
-    private static let offsets: [String: Int] = {
-        let b = rawBlob
+    private static let offsets: [String: Int] = parseIndex(from: rawBlob)
+
+    @inline(never)
+    private static func opOperandBytes(_ op: UInt8) -> Int {
+        op <= 1 ? 2 : (op == 2 ? 4 : (op == 3 ? 6 : (op == 4 ? 0 : -1)))
+    }
+
+    internal static func parseIndex(from b: [UInt8]) -> [String: Int] {
         guard b.count >= 2 else { return [:] }
         let count = Int(b[0]) | (Int(b[1]) << 8)
         var pos = 2
         var map: [String: Int] = [:]
         for _ in 0..<count {
-            guard pos + 2 <= b.count else { break }
+            guard pos + 2 <= b.count else { return [:] }
             let idLen = Int(b[pos]); let pathCount = Int(b[pos + 1]); pos += 2
-            guard pos + idLen <= b.count else { break }
+            guard idLen > 0, pos + idLen <= b.count else { return [:] }
             let id = String(decoding: b[pos..<(pos + idLen)], as: UTF8.self)
             pos += idLen
-            map[id] = pos
+            let start = pos
             for _ in 0..<pathCount {
-                guard pos + 4 <= b.count else { return map }
+                guard pos + 4 <= b.count else { return [:] }
                 let opCount = Int(b[pos + 2]) | (Int(b[pos + 3]) << 8); pos += 4
                 for _ in 0..<opCount {
-                    guard pos < b.count else { return map }
-                    let op = b[pos]; pos += 1
-                    pos += (op == 0 || op == 1) ? 2 : (op == 2 ? 4 : (op == 3 ? 6 : 0))
+                    guard pos + 1 <= b.count else { return [:] }
+                    let need = opOperandBytes(b[pos]); pos += 1
+                    guard need >= 0, pos + need <= b.count else { return [:] }
+                    pos += need
                 }
             }
-            if pos > b.count { break }
+            map[id] = (start << 8) | pathCount
         }
         return map
-    }()
+    }
 
     private static let cacheLock = NSLock()
     private static var imageCache: [String: NSImage] = [:]
@@ -55,13 +62,19 @@ public enum SovereignBrandIcons {
     @inline(never)
     public static func makeImage(brandId: String, size: CGFloat = 18, isDark: Bool) -> NSImage? {
         let key = brandId.lowercased()
-        guard let start = offsets[key] else { return nil }
+        guard let entry = offsets[key] else { return nil }
         let pxSize = max(8, Int(round(size * 2.0)))
         let cacheKey = "\(key):\(pxSize):\(isDark ? 1 : 0)"
         if let hit = cacheLock.withLock({ imageCache[cacheKey] }) { return hit }
+        guard let img = renderImage(from: rawBlob, start: entry >> 8, pathCount: entry & 0xFF, size: size, isDark: isDark) else { return nil }
+        cacheLock.withLock { imageCache[cacheKey] = img }
+        return img
+    }
 
-        let b = rawBlob
-        let pathCount = Int(b[start - key.utf8.count - 1])
+    @inline(never)
+    internal static func renderImage(from b: [UInt8], start: Int, pathCount: Int, size: CGFloat = 18, isDark: Bool) -> NSImage? {
+        guard start >= 0, pathCount >= 0, start <= b.count else { return nil }
+        let pxSize = max(8, Int(round(size * 2.0)))
         let space = CGColorSpaceCreateDeviceRGB()
         guard let ctx = CGContext(
             data: nil, width: pxSize, height: pxSize, bitsPerComponent: 8, bytesPerRow: pxSize * 4,
@@ -83,20 +96,22 @@ public enum SovereignBrandIcons {
             return CGPoint(x: x, y: y)
         }
         for _ in 0..<pathCount {
-            guard pos + 4 <= b.count else { break }
+            guard pos + 4 <= b.count else { return nil }
             let eo = b[pos] != 0
             let alpha = CGFloat(b[pos + 1]) / 255.0
             let opCount = Int(b[pos + 2]) | (Int(b[pos + 3]) << 8)
             pos += 4
             let path = CGMutablePath()
             for _ in 0..<opCount {
-                guard pos < b.count else { break }
+                guard pos + 1 <= b.count else { return nil }
                 let op = b[pos]; pos += 1
+                let need = opOperandBytes(op)
+                guard need >= 0, pos + need <= b.count else { return nil }
                 if op == 0 { path.move(to: pt()) }
                 else if op == 1 { path.addLine(to: pt()) }
                 else if op == 2 { let c = pt(); path.addQuadCurve(to: pt(), control: c) }
                 else if op == 3 { let c1 = pt(); let c2 = pt(); path.addCurve(to: pt(), control1: c1, control2: c2) }
-                else if op == 4 { path.closeSubpath() }
+                else { path.closeSubpath() }
             }
             ctx.addPath(path)
             ctx.setFillColor(red: ink, green: ink, blue: ink, alpha: alpha)
@@ -108,7 +123,6 @@ public enum SovereignBrandIcons {
         rep.size = NSSize(width: size, height: size)
         let img = NSImage(size: NSSize(width: size, height: size))
         img.addRepresentation(rep)
-        cacheLock.withLock { imageCache[cacheKey] = img }
         return img
     }
 }

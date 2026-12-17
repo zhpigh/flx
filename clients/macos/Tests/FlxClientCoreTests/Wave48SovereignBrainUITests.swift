@@ -193,7 +193,8 @@ final class Wave48SovereignBrainUITests: XCTestCase {
         })
         XCTAssertEqual(posixMode(of: dirURL.path), 0o700)
         XCTAssertEqual(posixMode(of: brainsURL.path), 0o600)
-        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: dirURL.path), ["brains.json"])
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: dirURL.path).sorted(), ["brains.json", "brains.json.lock"])
+        XCTAssertEqual(posixMode(of: dirURL.appendingPathComponent("brains.json.lock").path), 0o600)
 
         let raw = try Data(contentsOf: brainsURL)
         let parsed = try XCTUnwrap(try JSONSerialization.jsonObject(with: raw) as? [String: Any])
@@ -310,15 +311,18 @@ final class Wave48SovereignBrainUITests: XCTestCase {
         XCTAssertEqual(vm.brainState.lastIssuedLease?.revoked, true)
         let deviceRevoked = await vm.revokeBrainDevice("phone-lost")
         XCTAssertTrue(deviceRevoked)
-        let decision = await vm.probeBrainRoute(model: "gemini-2.5-pro", endpoint: nil, overrideMode: .followFlxSmart)
+        let decision = await vm.probeBrainRoute(model: "gemini-2.5-pro", endpoint: nil, overrideMode: .viaFlx)
         XCTAssertEqual(decision?.target, "flx_proxy")
 
-        let calledMethods = await transport.calls.map(\.method)
+        let calls = await transport.calls
+        let calledMethods = calls.map(\.method)
         XCTAssertTrue(calledMethods.contains("brain.sync.status"))
         XCTAssertTrue(calledMethods.contains("brain.lease.issue"))
         XCTAssertTrue(calledMethods.contains("brain.lease.revoke"))
         XCTAssertTrue(calledMethods.contains("brain.device.revoke"))
         XCTAssertTrue(calledMethods.contains("brain.route_model"))
+        let routeCall = calls.last { $0.method == "brain.route_model" }
+        XCTAssertEqual(routeCall?.params["override_mode"]?.stringValue, "flx")
     }
 
     // 5. Official mono brand vectors + 6-locale brain.* parity & zero jargon

@@ -625,6 +625,7 @@
       "brain.cloud.custom",
       "brain.cloud.deprecated",
       "brain.cloud.key_placeholder",
+      "brain.cloud.model_or_endpoint_required",
       "brain.cloud.route_label",
       "brain.cloud.search_placeholder",
       "brain.cloud.sort_fastest",
@@ -670,9 +671,10 @@
       "brain.share.action",
       "brain.share.confirm_sync",
       "brain.share.expiry",
+      "brain.share.expiry_1h",
       "brain.share.expiry_24h",
-      "brain.share.expiry_30d",
-      "brain.share.expiry_7d",
+      "brain.share.expiry_6h",
+      "brain.share.expiry_exceeded",
       "brain.share.generate_code",
       "brain.share.limit",
       "brain.share.limit_value",
@@ -684,12 +686,15 @@
       "brain.share.others",
       "brain.share.others.cloud",
       "brain.share.others.local",
+      "brain.share.parent_device_placeholder",
       "brain.share.remove_device",
       "brain.share.revoke",
       "brain.share.revoked_done",
       "brain.share.step1",
       "brain.share.step2",
       "brain.share.sync_summary",
+      "brain.share.wearable_id_placeholder",
+      "brain.share.wearable_ids_required",
       "brain.share.wearables",
       "brain.share.wearables.desc",
       "brain.speed.fmt",
@@ -5577,6 +5582,14 @@
       "de": "Testen & Modelle laden",
       "ar": "اختبار وجلب النماذج"
     },
+    "brain.cloud.model_or_endpoint_required": {
+      "en": "Select a model or enter a server address first",
+      "zh-Hans": "请先选择模型或填写服务器地址",
+      "zh-Hant": "請先選擇模型或填寫伺服器位址",
+      "ja": "先にモデルを選ぶか接続先アドレスを入力してください",
+      "de": "Bitte zuerst ein Modell wählen oder eine Serveradresse eingeben",
+      "ar": "يرجى اختيار نموذج أو إدخال عنوان الخادم أولاً"
+    },
     "brain.cloud.speed_test": {
       "en": "Test Selected Speed",
       "zh-Hans": "测试所选速度",
@@ -6041,6 +6054,22 @@
       "de": "Gültigkeit",
       "ar": "مدة الصلاحية"
     },
+    "brain.share.expiry_1h": {
+      "en": "1 Hour",
+      "zh-Hans": "1 小时",
+      "zh-Hant": "1 小時",
+      "ja": "1 時間",
+      "de": "1 Stunde",
+      "ar": "ساعة واحدة"
+    },
+    "brain.share.expiry_6h": {
+      "en": "6 Hours",
+      "zh-Hans": "6 小时",
+      "zh-Hant": "6 小時",
+      "ja": "6 時間",
+      "de": "6 Stunden",
+      "ar": "6 ساعات"
+    },
     "brain.share.expiry_24h": {
       "en": "24 Hours",
       "zh-Hans": "24 小时",
@@ -6049,21 +6078,37 @@
       "de": "24 Stunden",
       "ar": "24 ساعة"
     },
-    "brain.share.expiry_7d": {
-      "en": "7 Days",
-      "zh-Hans": "7 天",
-      "zh-Hant": "7 天",
-      "ja": "7 日間",
-      "de": "7 Tage",
-      "ar": "7 أيام"
+    "brain.share.expiry_exceeded": {
+      "en": "Share duration must be between 1 and 24 hours",
+      "zh-Hans": "分享有效期仅支持 1 至 24 小时",
+      "zh-Hant": "分享有效期限僅支援 1 至 24 小時",
+      "ja": "共有の有効期限は 1〜24 時間の範囲で指定してください",
+      "de": "Die Freigabedauer muss zwischen 1 und 24 Stunden liegen",
+      "ar": "يجب أن تكون مدة المشاركة بين ساعة و24 ساعة"
     },
-    "brain.share.expiry_30d": {
-      "en": "30 Days",
-      "zh-Hans": "30 天",
-      "zh-Hant": "30 天",
-      "ja": "30 日間",
-      "de": "30 Tage",
-      "ar": "30 يوماً"
+    "brain.share.wearable_id_placeholder": {
+      "en": "Wearable device ID",
+      "zh-Hans": "穿戴设备编号",
+      "zh-Hant": "穿戴裝置編號",
+      "ja": "ウェアラブル端末 ID",
+      "de": "Wearable-Geräte-ID",
+      "ar": "معرّف الجهاز القابل للارتداء"
+    },
+    "brain.share.parent_device_placeholder": {
+      "en": "Parent device ID",
+      "zh-Hans": "所属主力设备编号",
+      "zh-Hant": "所屬主力裝置編號",
+      "ja": "親メイン端末 ID",
+      "de": "Hauptgeräte-ID",
+      "ar": "معرّف الجهاز الرئيسي"
+    },
+    "brain.share.wearable_ids_required": {
+      "en": "Enter both wearable and parent device IDs before syncing",
+      "zh-Hans": "请先填写穿戴设备编号与所属主力设备编号",
+      "zh-Hant": "請先填寫穿戴裝置編號與所屬主力裝置編號",
+      "ja": "ウェアラブル端末 ID と親メイン端末 ID を両方入力してください",
+      "de": "Bitte Wearable- und Hauptgeräte-ID angeben",
+      "ar": "يرجى إدخال معرّف الجهاز القابل للارتداء والجهاز الرئيسي معاً"
     },
     "brain.share.limit": {
       "en": "Usage Limit",

@@ -3,9 +3,12 @@
 import Foundation
 
 @inline(never)
-private func _normKey(_ raw: String?) -> String {
-    (raw ?? "").trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+internal func _flxTrim(_ raw: String?) -> String {
+    (raw ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
 }
+
+@inline(never)
+private func _normKey(_ raw: String?) -> String { _flxTrim(raw).lowercased() }
 
 public enum BrainEndpointKind: String, Equatable, Sendable {
     case localTool = "local_tool", cloudApi = "cloud_api", externalAgent = "external_agent"
@@ -28,7 +31,7 @@ public enum BrainReasoningEffort: String, Equatable, Sendable {
 public enum BrainNetworkRoute: String, Equatable, Sendable {
     case followFlxSmart = "follow_flx_smart", direct = "direct", viaFlx = "via_flx"
     public static let all: [BrainNetworkRoute] = [.followFlxSmart, .direct, .viaFlx]
-    public var rpcOverrideMode: String { self == .direct ? "direct" : (self == .viaFlx ? "via_flx" : "auto") }
+    public var rpcOverrideMode: String { self == .direct ? "direct" : (self == .viaFlx ? "flx" : "auto") }
 
     @inline(never)
     public static func parse(_ raw: String?) -> BrainNetworkRoute {
@@ -169,7 +172,7 @@ public struct SovereignBrainConfig: Sendable {
         return readyLocalTools.first ?? cloudEndpoints.first ?? endpoints.first
     }
     public static func maskKeyHint(_ raw: String) -> String {
-        let s = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        let s = _flxTrim(raw)
         return s.count >= 8 ? "•••• \(s.suffix(4))" : (s.isEmpty ? "" : "••••")
     }
 
@@ -190,6 +193,8 @@ public struct SovereignBrainConfig: Sendable {
 
 public enum BrainShareTarget: String, Equatable, Sendable {
     case myDevices = "my_devices", wearables = "wearables", others = "others"
+    public static let maxLeaseTtlHours: Int = 24
+    public static func expiryHours(forIndex i: Int) -> Int { i == 0 ? 1 : (i == 1 ? 6 : 24) }
     public var daemonLeaseKind: String {
         self == .myDevices ? "own_device_proxy" : (self == .wearables ? "wearable_relay" : "pure_inference_sandbox")
     }
@@ -247,6 +252,7 @@ public final class Wave48BrainState: @unchecked Sendable {
     public var isMutatingShare: Bool = false
     public var shareError: String?
     public var shareNotice: String?
+    public var cloudNotice: String?
     public var activeTab: Int = 0
     public var expandedToolId: String? = nil
     public var uninstalledExpanded: Bool = false
@@ -259,7 +265,9 @@ public final class Wave48BrainState: @unchecked Sendable {
     public var sceneExpanded: Bool = false
     public var shareStep: Int = 1
     public var shareTarget: BrainShareTarget = .others
-    public var shareExpiryIndex: Int = 0
+    public var shareExpiryIndex: Int = 2
+    public var wearableDeviceIdInput: String = ""
+    public var wearableParentDeviceIdInput: String = ""
     public var lostDeviceIdInput: String = ""
     public init() {}
 }

@@ -37,11 +37,11 @@ enum FlxBrainShareUI {
             CraftBorderedButton(title: localeStore.ui("add.cancel"), height: 30, horizontalPadding: 14, palette: palette) { viewModel.dismissBrainShareModal() },
             CraftPrimaryButton(title: primaryTitle, height: 30, horizontalPadding: 14, fontSize: 12, palette: palette, disabled: st.isMutatingShare) {
                 if st.shareStep == 1 { viewModel.brainState.shareStep = 2; viewModel.brainState.notifyChange() }
-                else { flxTask { await viewModel.issueBrainShareLease(target: st.shareTarget, ttlHours: st.shareExpiryIndex == 0 ? 24 : (st.shareExpiryIndex == 1 ? 168 : 720)) } }
+                else { flxTask { await viewModel.issueBrainShareLease(target: st.shareTarget, ttlHours: BrainShareTarget.expiryHours(forIndex: st.shareExpiryIndex)) } }
             }
         ]))
         return flxZList(alignment: .center, [
-            AnyView(Color.black.opacity(palette.isDark ? 0.38 : 0.12)).flxFlexFrame(maxWidth: .infinity, maxHeight: .infinity),
+            Color.black.opacity(palette.isDark ? 0.38 : 0.12).flxFlexFrame(maxWidth: .infinity, maxHeight: .infinity),
             _bv(14, parts).flxPad(20).flxFrame(width: 432).craftElevatedCard(palette: palette, cornerRadius: 16)
         ])
     }
@@ -53,7 +53,8 @@ enum FlxBrainShareUI {
             (.wearables, "applewatch", "brain.share.wearables", "brain.share.wearables.desc"),
             (.others, "person.2", "brain.share.others", isCloud ? "brain.share.others.cloud" : "brain.share.others.local")
         ]
-        return flxVList(spacing: 8, items.map { item in
+        var cards: [AnyView] = []
+        for item in items {
             let sel = vm.brainState.shareTarget == item.0
             var row: [AnyView] = [
                 flxIcon(item.1, 14, .regular, p.textPrimary).flxFrame(width: 22).flxPad(.top, 2),
@@ -61,10 +62,11 @@ enum FlxBrainShareUI {
                 flxSpacer(6)
             ]
             if sel { row.append(flxIcon("checkmark", 11, .semibold, p.textPrimary).flxPad(.top, 3)) }
-            return _flxPlainBtn(flxHList(alignment: .top, spacing: 10, row).flxPad(12).flxFlexFrame(maxWidth: .infinity, alignment: .leading).craftBoxSurface(
+            cards.append(_flxPlainBtn(flxHList(alignment: .top, spacing: 10, row).flxPad(12).flxFlexFrame(maxWidth: .infinity, alignment: .leading).craftBoxSurface(
                 fill: sel ? p.rowSelectedFill : p.cardSecondary, border: sel ? p.textSecondary.opacity(0.5) : p.hairline, radius: 10, lineWidth: sel ? 1.0 : 0.5
-            )) { vm.brainState.shareTarget = item.0; vm.brainState.notifyChange() }
-        })
+            )) { vm.brainState.shareTarget = item.0; vm.brainState.notifyChange() })
+        }
+        return flxVList(spacing: 8, cards)
     }
 
     @inline(never)
@@ -74,11 +76,16 @@ enum FlxBrainShareUI {
         if st.shareTarget == .others {
             rows.append(_bv(6, [
                 flxText(loc.ui("brain.share.expiry"), 12, .medium, p.textPrimary),
-                flxSegmented(labels: [loc.ui("brain.share.expiry_24h"), loc.ui("brain.share.expiry_7d"), loc.ui("brain.share.expiry_30d")], selected: st.shareExpiryIndex, palette: p, equalWidth: true) {
+                flxSegmented(labels: [loc.ui("brain.share.expiry_1h"), loc.ui("brain.share.expiry_6h"), loc.ui("brain.share.expiry_24h")], selected: st.shareExpiryIndex, palette: p, equalWidth: true) {
                     vm.brainState.shareExpiryIndex = $0; vm.brainState.notifyChange()
                 }
             ]))
             rows.append(_bh(8, [flxText(loc.ui("brain.share.limit"), 12, .medium, p.textPrimary), flxSpacer(), flxText(loc.ui("brain.share.limit_value"), 12, .medium, p.textSecondary, .monospaced)]))
+        } else if st.shareTarget == .wearables {
+            rows.append(_bh(8, [
+                brainInputField(loc.ui("brain.share.wearable_id_placeholder"), text: brainBind(vm, \.wearableDeviceIdInput), mono: true, height: 26, palette: p),
+                brainInputField(loc.ui("brain.share.parent_device_placeholder"), text: brainBind(vm, \.wearableParentDeviceIdInput), mono: true, height: 26, palette: p)
+            ]))
         }
         let descKey = st.shareTarget == .others ? (isCloud ? "brain.share.others.cloud" : "brain.share.others.local")
             : (st.shareTarget == .wearables ? "brain.share.wearables.desc" : (isCloud ? "brain.share.my_devices.cloud" : "brain.share.my_devices.local"))

@@ -10,7 +10,7 @@ import SwiftUI
 func brainBrandBadge(_ brandId: String?, fallbackSymbol: String = "globe", boxSize: CGFloat = 28, iconSize: CGFloat = 18, palette: FlxCraftPalette) -> AnyView {
     let glyph: AnyView
     if let bid = brandId, let nsImg = SovereignBrandIcons.makeImage(brandId: bid, size: iconSize, isDark: palette.isDark) {
-        glyph = AnyView(Image(nsImage: nsImg).interpolation(.high).resizable().frame(width: iconSize, height: iconSize))
+        glyph = Image(nsImage: nsImg).interpolation(.high).resizable().flxFrame(width: iconSize, height: iconSize)
     } else {
         glyph = flxIcon(fallbackSymbol, iconSize * 0.72, .regular, palette.textSecondary)
     }
@@ -82,9 +82,11 @@ enum FlxBrainSettingsUI {
         var parts: [AnyView] = [topSummaryCard(vm: viewModel, loc: localeStore, p: palette)]
         if cfg.isColdStart || (cfg.primaryEndpoint?.supportsReasoning ?? true) {
             let all = BrainReasoningEffort.all
+            var effortLabels: [String] = []
+            for e in all { effortLabels.append(localeStore.ui("brain.thinking.\(e.rawValue)")) }
             parts.append(_bh(10, [
                 flxText(localeStore.ui("brain.thinking.label"), 12, .medium, palette.textPrimary), flxSpacer(8),
-                flxSegmented(labels: all.map { localeStore.ui("brain.thinking.\($0.rawValue)") }, selected: all.firstIndex(of: cfg.reasoningEffort) ?? 0, palette: palette, compact: true) {
+                flxSegmented(labels: effortLabels, selected: all.firstIndex(of: cfg.reasoningEffort) ?? 0, palette: palette, compact: true) {
                     viewModel.setBrainReasoningEffort(all[$0])
                 }
             ]).flxPad(.horizontal, 2))
@@ -136,15 +138,23 @@ enum FlxBrainSettingsUI {
     @inline(never)
     private static func localToolsTab(vm: AppViewModel, loc: GlobalLocaleStore, p: FlxCraftPalette) -> AnyView {
         let ready = vm.brainState.config.readyLocalTools
-        let readyBrands = Set(ready.map { $0.brandIconId ?? $0.provider.lowercased() })
-        let uninstalled = knownLocalTools.filter { !readyBrands.contains($0.1) }
-        let localModels = ready.filter(\.isLocalOfflineCapable).flatMap(\.models)
+        var readyBrands: Set<String> = []
+        var readyRows: [AnyView] = []
+        var localModels: [BrainModelEntry] = []
+        for ep in ready {
+            readyBrands.insert(ep.brandIconId ?? ep.provider.lowercased())
+            readyRows.append(localToolRow(ep, vm: vm, loc: loc, p: p))
+            if ep.isLocalOfflineCapable { localModels.append(contentsOf: ep.models) }
+        }
+        var uninstalled: [(String, String)] = []
+        for t in knownLocalTools where !readyBrands.contains(t.1) { uninstalled.append(t) }
 
         var blocks: [AnyView] = []
-        if !ready.isEmpty { blocks.append(_bv(6, ready.map { localToolRow($0, vm: vm, loc: loc, p: p) })) }
+        if !readyRows.isEmpty { blocks.append(_bv(6, readyRows)) }
         if !localModels.isEmpty {
-            let mRows = localModels.prefix(4).map { m in
-                _bh(8, [flxText(m.displayName, 12, .medium, p.textPrimary).flxLineLimit(1), flxSpacer(), flxText(loc.ui("brain.cap.local"), 10.5, .regular, p.textTertiary)]).flxPad(flxEdge(12, 7))
+            var mRows: [AnyView] = []
+            for m in localModels.prefix(4) {
+                mRows.append(_bh(8, [flxText(m.displayName, 12, .medium, p.textPrimary).flxLineLimit(1), flxSpacer(), flxText(loc.ui("brain.cap.local"), 10.5, .regular, p.textTertiary)]).flxPad(flxEdge(12, 7)))
             }
             blocks.append(_bv(6, [
                 _bh(6, [flxText(loc.ui("brain.local.models_title"), 11.5, .medium, p.textSecondary), flxSpacer(), _flxPlainBtn(flxIcon("arrow.clockwise", 11, .regular, p.textSecondary)) { vm.reloadBrainConfig() }]),

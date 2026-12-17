@@ -3,6 +3,9 @@
 import Darwin
 import Foundation
 
+@_silgen_name("flock")
+private func _flxFlock(_ fd: Int32, _ op: Int32) -> Int32
+
 /// Shared hardened POSIX JSON file channel (`0700` dir, `0600` atomic `.tmp.<pid>.<seq>` rename,
 /// `O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC`, `64 KiB` cap, anti-loop FNV-1a fingerprint, and
 /// `DispatchSpecificKey`-guarded `DispatchSource` hot sync). Shared by `SovereignPrefsStore` & `SovereignBrainStore`.
@@ -59,7 +62,18 @@ internal final class SovereignJsonFileChannel: @unchecked Sendable {
 
     @discardableResult
     func atomicWrite(mutate: ([String: Any]?) -> [String: Any]?) -> Bool {
-        guard Self.ensureSecureDirectory(directoryURL), !Self.isSymlink(fileURL.path) else { return false }
+        guard Self.ensureSecureDirectory(directoryURL) else { return false }
+        let lockURL = directoryURL.appendingPathComponent("\(tmpPrefix).lock")
+        let lockFd = Darwin.open(lockURL.path, O_RDWR | O_CREAT | O_NOFOLLOW | O_CLOEXEC, 0o600)
+        guard lockFd >= 0 else { return false }
+        defer { _ = _flxFlock(lockFd, LOCK_UN); _ = Darwin.close(lockFd) }
+        var lst = stat()
+        guard Darwin.fstat(lockFd, &lst) == 0, (lst.st_mode & S_IFMT) == S_IFREG, Darwin.fchmod(lockFd, 0o600) == 0 else { return false }
+        while _flxFlock(lockFd, LOCK_EX) != 0 {
+            if errno == EINTR { continue }
+            return false
+        }
+        guard !Self.isSymlink(fileURL.path) else { return false }
         let disk = Self.readSafe(at: fileURL)
         guard let outDict = mutate(disk?.dict),
               JSONSerialization.isValidJSONObject(outDict),
@@ -257,7 +271,7 @@ public struct SovereignPrefs: Equatable, Sendable {
     public var themePreference: ThemePreference { ThemePreference.fromLegacyRawValue(theme) ?? .system }
 
     public static func normalizeLanguage(_ raw: String) -> String {
-        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmed = _flxTrim(raw)
         if trimmed.isEmpty || trimmed.caseInsensitiveCompare("system") == .orderedSame { return "system" }
         return BCP47Resolver.canonicalize(trimmed) ?? "system"
     }
