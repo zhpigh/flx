@@ -316,6 +316,11 @@ struct FlxMacApp: App {
         .defaultSize(width: 920, height: 620)
         .commands {
             CommandMenu("flx") {
+                Button(localeStore.ui("iceberg.cmdk.menu_title")) {
+                    viewModel.toggleCommandPalette()
+                }
+                .keyboardShortcut("k", modifiers: [.command])
+
                 Button(localeStore.ui("add.title")) {
                     viewModel.isAddSheetPresented = true
                 }

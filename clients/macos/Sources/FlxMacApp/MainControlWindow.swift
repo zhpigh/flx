@@ -55,13 +55,26 @@ struct MainControlWindow: View {
             ])
             .flxFlexFrame(maxWidth: .infinity, maxHeight: .infinity).flxFillBg(palette.stage)
             .overlay(alignment: .top) {
-                if let toast = viewModel.visibleToastForCurrentPage {
-                    PageToastBannerView(toast: toast, palette: palette) { viewModel.dismissToast() }
-                        .flxPad(.top, 12).flxPad(.horizontal, 20).transition(.move(edge: .top).combined(with: .opacity))
-                }
+                flxVList(spacing: 8, [
+                    IcebergSettingsUI.deadManBannerOverlay(viewModel: viewModel, localeStore: localeStore, palette: palette),
+                    viewModel.visibleToastForCurrentPage.map { toast in
+                        PageToastBannerView(toast: toast, palette: palette) { viewModel.dismissToast() }
+                            .flxPad(.top, 12).flxPad(.horizontal, 20).transition(.move(edge: .top).combined(with: .opacity))
+                            .flxAny()
+                    } ?? AnyView(EmptyView())
+                ])
+            }
+            .overlay(alignment: .bottomTrailing) {
+                IcebergSettingsUI.undoToastOverlay(viewModel: viewModel, localeStore: localeStore, palette: palette)
             }
             .animation(.easeInOut(duration: 0.18), value: viewModel.visibleToastForCurrentPage?.id).flxAny()
         ]
+        if viewModel.icebergState.isCommandPalettePresented {
+            stageZ.append(AnyView(IcebergCommandPaletteView(viewModel: viewModel, localeStore: localeStore, palette: palette)))
+        }
+        if viewModel.icebergState.activeConfirmPrompt != nil {
+            stageZ.append(IcebergSettingsUI.confirmModalOverlay(viewModel: viewModel, localeStore: localeStore, palette: palette))
+        }
         if viewModel.permissionCenter.activePrePrompt != nil {
             stageZ.append(FlxPermissionsUI.prePromptSheet(viewModel: viewModel, palette: palette, localeStore: localeStore))
         }

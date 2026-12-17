@@ -39,9 +39,55 @@ final class Wave45SovereignPrefsTests: XCTestCase {
         return st.st_mode & 0o777
     }
 
+    func testDefaultPathIsPhysicallyIsolatedToAppsFlxConfigJson() {
+        let url = SovereignPrefsStore.defaultFileURL
+        XCTAssertTrue(url.path.hasSuffix("/apps/flx/config.json"), "Expected per-app isolated apps/flx/config.json, got \(url.path)")
+        XCTAssertFalse(url.lastPathComponent == "prefs.json", "Must never default to shared prefs.json")
+    }
+
+    func testPhysicalIsolationNeverTouchesPrefsJsonOrSiblingsUntilExplicitSync() throws {
+        let root = try makeTempDir()
+        let appsDir = root.appendingPathComponent("apps", isDirectory: true)
+        let flxDir = appsDir.appendingPathComponent("flx", isDirectory: true)
+        let oriDir = appsDir.appendingPathComponent("ori", isDirectory: true)
+        let emoDir = appsDir.appendingPathComponent("emo", isDirectory: true)
+        try FileManager.default.createDirectory(at: oriDir, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: emoDir, withIntermediateDirectories: true)
+
+        let oriSeed: [String: Any] = ["schema": "sovereign.app-config.v1", "app": "ori", "language": "en", "theme": "light", "ori_only_flag": 42]
+        let oriURL = oriDir.appendingPathComponent("config.json")
+        try JSONSerialization.data(withJSONObject: oriSeed, options: [.sortedKeys]).write(to: oriURL)
+
+        let prefsLegacyURL = root.appendingPathComponent("prefs.json")
+        let flxCfgURL = flxDir.appendingPathComponent("config.json")
+        let store = SovereignPrefsStore(fileURL: flxCfgURL)
+
+        // Writing flx must NOT create prefs.json and must NOT mutate ori/emo
+        XCTAssertTrue(store.write(language: "ja", theme: .dark, nowMs: 1_797_480_010_000))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: flxCfgURL.path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: prefsLegacyURL.path), "Must never auto-create shared prefs.json")
+
+        let oriBefore = try XCTUnwrap(try JSONSerialization.jsonObject(with: Data(contentsOf: oriURL)) as? [String: Any])
+        XCTAssertEqual(oriBefore["language"] as? String, "en", "Sibling ori must not be modified automatically")
+        XCTAssertEqual(oriBefore["theme"] as? String, "light")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: emoDir.appendingPathComponent("config.json").path))
+
+        // Only explicit user-triggered syncToOtherApps writes existing sibling apps/<app>/config.json
+        let synced = store.syncToOtherApps(appsDirectory: appsDir, currentAppId: "flx", nowMs: 1_797_480_020_000)
+        XCTAssertEqual(synced, ["emo", "ori"])
+        XCTAssertFalse(FileManager.default.fileExists(atPath: prefsLegacyURL.path), "syncToOtherApps must still never create prefs.json")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: appsDir.appendingPathComponent("jvs").path), "Must never create non-existent sibling dirs")
+
+        let oriAfter = try XCTUnwrap(try JSONSerialization.jsonObject(with: Data(contentsOf: oriURL)) as? [String: Any])
+        XCTAssertEqual(oriAfter["language"] as? String, "ja")
+        XCTAssertEqual(oriAfter["theme"] as? String, "dark")
+        XCTAssertEqual((oriAfter["ori_only_flag"] as? NSNumber)?.intValue, 42, "Sibling unknown fields must be 100% preserved")
+        XCTAssertEqual(oriAfter["schema"] as? String, "sovereign.app-config.v1")
+    }
+
     func testMissingPrefsDefaultsToSystemAndDoesNotCreateFileOnRead() throws {
         let root = try makeTempDir()
-        let prefsURL = root.appendingPathComponent("sovereign/prefs.json")
+        let prefsURL = root.appendingPathComponent("sovereign/apps/flx/config.json")
         let store = SovereignPrefsStore(fileURL: prefsURL)
 
         XCTAssertFalse(store.hasLoadedFile)
@@ -54,11 +100,11 @@ final class Wave45SovereignPrefsTests: XCTestCase {
 
     func testAtomicWriteEnforces0700And0600AndPreservesUnknownFields() throws {
         let root = try makeTempDir()
-        let dirURL = root.appendingPathComponent("sovereign", isDirectory: true)
-        let prefsURL = dirURL.appendingPathComponent("prefs.json")
+        let dirURL = root.appendingPathComponent("sovereign/apps/flx", isDirectory: true)
+        let prefsURL = dirURL.appendingPathComponent("config.json")
         try FileManager.default.createDirectory(at: dirURL, withIntermediateDirectories: true)
 
-        // Seed sibling-written JSON with unknown forward-compatible fields
+        // Seed JSON with unknown forward-compatible fields
         let seed: [String: Any] = [
             "schema": "sovereign.prefs.v1",
             "language": "ja",
@@ -77,13 +123,13 @@ final class Wave45SovereignPrefsTests: XCTestCase {
         XCTAssertEqual(store.current.theme, "light")
 
         XCTAssertTrue(store.write(language: "zh-Hans", theme: .dark, nowMs: 1_797_480_000_123))
-        XCTAssertEqual(posixMode(of: dirURL.path), 0o700, "sovereign directory must be 0700")
-        XCTAssertEqual(posixMode(of: prefsURL.path), 0o600, "prefs.json must be 0600")
+        XCTAssertEqual(posixMode(of: dirURL.path), 0o700, "apps/flx directory must be 0700")
+        XCTAssertEqual(posixMode(of: prefsURL.path), 0o600, "config.json must be 0600")
 
-        // Verify zero leftover .tmp files (only prefs.json + 0600 flock lockfile)
+        // Verify zero leftover .tmp files (only config.json + 0600 flock lockfile)
         let dirEntries = try FileManager.default.contentsOfDirectory(atPath: dirURL.path).sorted()
-        XCTAssertEqual(dirEntries, ["prefs.json", "prefs.json.lock"], "Atomic rename must leave no .tmp files behind")
-        XCTAssertEqual(posixMode(of: dirURL.appendingPathComponent("prefs.json.lock").path), 0o600)
+        XCTAssertEqual(dirEntries, ["config.json", "config.json.lock"], "Atomic rename must leave no .tmp files behind")
+        XCTAssertEqual(posixMode(of: dirURL.appendingPathComponent("config.json.lock").path), 0o600)
 
         // Verify unknown sibling fields are 100% preserved
         let raw = try Data(contentsOf: prefsURL)
@@ -230,7 +276,9 @@ final class Wave45SovereignPrefsTests: XCTestCase {
             "FlxPermissionsUI.settingsSection(",
             "feedbackCard",
             "productSettingsCard",
-            "advancedCard"
+            "IcebergSettingsUI.customizedSection(",
+            "advancedCard",
+            "IcebergSettingsUI.cmdKFooter("
         ]
         var cursor = settingsSrc.startIndex
         for marker in markers {

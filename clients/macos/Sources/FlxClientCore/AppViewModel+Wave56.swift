@@ -89,7 +89,7 @@ public extension AppViewModel {
         }
     }
 
-    /// Starts millisecond cross-app hot sync watching `~/.config/sovereign/prefs.json`.
+    /// Starts local hot sync watching this app's isolated `~/.config/sovereign/apps/flx/config.json`.
     func startSovereignPrefsSync() {
         guard let store = sovereignPrefsStore else { return }
         store.setOnExternalChange { [weak self] prefs in

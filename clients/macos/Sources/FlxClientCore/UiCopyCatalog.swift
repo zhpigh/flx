@@ -117,3 +117,7 @@ internal enum UiCopyCatalogWave45 {
 internal enum UiCopyCatalogWave48 {
     static var allEnglishKeys: Set<String> { UiCopyCatalog.waveKeys(for: "w48") }
 }
+
+internal enum UiCopyCatalogWave54 {
+    static var allEnglishKeys: Set<String> { UiCopyCatalog.waveKeys(for: "w54") }
+}

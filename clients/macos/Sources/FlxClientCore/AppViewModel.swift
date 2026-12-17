@@ -142,6 +142,7 @@ public final class AppViewModel: ObservableObject {
     @Published public var wave3031: Wave3031State = Wave3031State()
 
     public let brainState: Wave48BrainState = Wave48BrainState()
+    public let icebergState: Wave54ConfigState = Wave54ConfigState()
     public let themeController: ThemeController
     public let localeStore: GlobalLocaleStore
     public let permissionCenter: FlxPermissionCenter
@@ -211,6 +212,7 @@ public final class AppViewModel: ObservableObject {
         if let savedGlobalMode = store.loadGlobalPreferredMode() { self.globalPreferredMode = savedGlobalMode }
         if let b = sovereignBrainStore { self.brainState.config = b.current }
         self.brainState.onChange = { [weak self] in self?.objectWillChange.send() }
+        self.icebergState.onChange = { [weak self] in self?.objectWillChange.send() }
         pc.onStateChange = { [weak self] in self?.objectWillChange.send() }
     }
 
@@ -240,10 +242,7 @@ public final class AppViewModel: ObservableObject {
         }
     }
 
-    public func stopPolling() {
-        pollTask?.cancel()
-        pollTask = nil
-    }
+    public func stopPolling() { pollTask?.cancel(); pollTask = nil }
 
     /// Poll `status` and incrementally hydrate collections ONLY when `state_version` advances.
     /// Returns `true` if a state mutation triggered a UI refresh, `false` when skipped (0-flicker).

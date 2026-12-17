@@ -707,6 +707,119 @@
       "brain.thinking.low",
       "brain.thinking.medium",
       "brain.thinking.off"
+    ],
+    "w54": [
+      "flx.cfg.capture.tun_enabled.desc",
+      "flx.cfg.capture.tun_enabled.label",
+      "flx.cfg.dns.cache_ttl_secs.desc",
+      "flx.cfg.dns.cache_ttl_secs.label",
+      "flx.cfg.dns.fake_ip.desc",
+      "flx.cfg.dns.fake_ip.label",
+      "flx.cfg.dns.fallback_enabled.desc",
+      "flx.cfg.dns.fallback_enabled.label",
+      "flx.cfg.dns.ipv6_enabled.desc",
+      "flx.cfg.dns.ipv6_enabled.label",
+      "flx.cfg.general.language.desc",
+      "flx.cfg.general.language.label",
+      "flx.cfg.general.theme.desc",
+      "flx.cfg.general.theme.label",
+      "flx.cfg.heal.auto_failover.desc",
+      "flx.cfg.heal.auto_failover.label",
+      "flx.cfg.heal.probe_timeout_ms.desc",
+      "flx.cfg.heal.probe_timeout_ms.label",
+      "flx.cfg.inbound.idle_timeout_secs.desc",
+      "flx.cfg.inbound.idle_timeout_secs.label",
+      "flx.cfg.inbound.mixed_port.desc",
+      "flx.cfg.inbound.mixed_port.label",
+      "flx.cfg.privacy.wifi_guard_enabled.desc",
+      "flx.cfg.privacy.wifi_guard_enabled.label",
+      "flx.cfg.routing.auto_update_geo.desc",
+      "flx.cfg.routing.auto_update_geo.label",
+      "flx.cfg.routing.exit_outbound.desc",
+      "flx.cfg.routing.exit_outbound.label",
+      "flx.cfg.routing.geo_update_interval_hours.desc",
+      "flx.cfg.routing.geo_update_interval_hours.label",
+      "flx.cfg.routing.mode.desc",
+      "flx.cfg.routing.mode.label",
+      "flx.cfg.routing.sniffing.desc",
+      "flx.cfg.routing.sniffing.label",
+      "flx.cfg.routing.strict_hold.desc",
+      "flx.cfg.routing.strict_hold.label",
+      "flx.cfg.safety.deadman_window_sec.desc",
+      "flx.cfg.safety.deadman_window_sec.label",
+      "flx.cfg.safety.kill_switch.desc",
+      "flx.cfg.safety.kill_switch.label",
+      "iceberg.action.cycle_theme",
+      "iceberg.actor.ai",
+      "iceberg.actor.by_ai",
+      "iceberg.actor.by_human",
+      "iceberg.actor.by_system",
+      "iceberg.actor.human",
+      "iceberg.actor.system",
+      "iceberg.adv.audit_log",
+      "iceberg.adv.copied",
+      "iceberg.adv.copy_cli",
+      "iceberg.adv.open_config",
+      "iceberg.cmdk.ai_local_hint",
+      "iceberg.cmdk.ask_ai",
+      "iceberg.cmdk.footer_hint",
+      "iceberg.cmdk.go_brain",
+      "iceberg.cmdk.menu_title",
+      "iceberg.cmdk.no_model",
+      "iceberg.cmdk.placeholder",
+      "iceberg.cmdk.recent",
+      "iceberg.cmdk.results",
+      "iceberg.cmdk.suggested",
+      "iceberg.confirm.apply",
+      "iceberg.confirm.by_ai",
+      "iceberg.confirm.by_human",
+      "iceberg.confirm.cancel",
+      "iceberg.confirm.deadman_note",
+      "iceberg.confirm.r3_cooldown",
+      "iceberg.confirm.r3_prompt",
+      "iceberg.confirm.r3_word",
+      "iceberg.confirm.risk_critical",
+      "iceberg.confirm.risk_high",
+      "iceberg.confirm.title",
+      "iceberg.l2.adjust",
+      "iceberg.l2.current_vs_default",
+      "iceberg.l2.reason",
+      "iceberg.l2.reset_all",
+      "iceberg.l2.reset_one",
+      "iceberg.l2.subtitle",
+      "iceberg.log.after",
+      "iceberg.log.before",
+      "iceberg.log.empty",
+      "iceberg.log.export",
+      "iceberg.log.exported",
+      "iceberg.log.filter_ai",
+      "iceberg.log.filter_all",
+      "iceberg.log.filter_failed",
+      "iceberg.log.filter_high",
+      "iceberg.log.filter_human",
+      "iceberg.log.restore_here",
+      "iceberg.log.reverted",
+      "iceberg.log.search_placeholder",
+      "iceberg.log.subtitle",
+      "iceberg.nav.cmdk_hint",
+      "iceberg.nav.customized",
+      "iceberg.prefs.sync_confirm",
+      "iceberg.prefs.sync_done",
+      "iceberg.prefs.sync_none",
+      "iceberg.prefs.sync_others",
+      "iceberg.rollback.auto_reverted",
+      "iceberg.rollback.countdown",
+      "iceberg.rollback.keep",
+      "iceberg.rollback.revert",
+      "iceberg.rollback.title",
+      "iceberg.status.applied",
+      "iceberg.toast.ai_done",
+      "iceberg.toast.undo",
+      "iceberg.val.auto",
+      "iceberg.val.back",
+      "iceberg.val.off",
+      "iceberg.val.on",
+      "iceberg.val.save"
     ]
   },
   "entries": {
@@ -6197,6 +6310,894 @@
       "ja": "初回 {ms} ms · {rate} 字/秒",
       "de": "Erstes Zeichen {ms} ms · {rate} Z/s",
       "ar": "أول حرف {ms} مللي ث · {rate} رمز/ث"
+    },
+    "iceberg.nav.customized": {
+      "en": "Customized",
+      "zh-Hans": "已自定义",
+      "zh-Hant": "已自訂",
+      "ja": "カスタマイズ済み",
+      "de": "Angepasst",
+      "ar": "مخصّص"
+    },
+    "iceberg.nav.cmdk_hint": {
+      "en": "Can't find a setting? Press {shortcut} to search or ask AI",
+      "zh-Hans": "没找到想要的设置？按 {shortcut} 搜索，或直接告诉 AI",
+      "zh-Hant": "找不到想要的設定？按 {shortcut} 搜尋，或直接告訴 AI",
+      "ja": "お探しの設定は {shortcut} で検索、または AI に依頼",
+      "de": "Einstellung nicht gefunden? {shortcut} drücken oder AI fragen",
+      "ar": "لم تجد الإعداد؟ اضغط {shortcut} للبحث أو اطلب من AI"
+    },
+    "iceberg.prefs.sync_others": {
+      "en": "Apply to Other Apps",
+      "zh-Hans": "同步到其他软件",
+      "zh-Hant": "同步到其他軟體",
+      "ja": "他のアプリにも適用",
+      "de": "Auf andere Apps anwenden",
+      "ar": "تطبيق على التطبيقات الأخرى"
+    },
+    "iceberg.prefs.sync_confirm": {
+      "en": "Apply current language and appearance to other installed apps once?",
+      "zh-Hans": "仅将当前语言和外观一次性同步到本机其他已安装软件，确认继续？",
+      "zh-Hant": "僅將目前語言與外觀一次性同步到本機其他已安裝軟體，確認繼續？",
+      "ja": "現在の言語と外観を他のインストール済みアプリに一度だけ適用しますか？",
+      "de": "Aktuelle Sprache und Darstellung einmalig auf andere Apps anwenden?",
+      "ar": "تطبيق اللغة والمظهر الحاليين مرة واحدة على التطبيقات الأخرى المثبتة؟"
+    },
+    "iceberg.prefs.sync_done": {
+      "en": "Applied to {count} app(s)",
+      "zh-Hans": "已同步到 {count} 个软件",
+      "zh-Hant": "已同步到 {count} 個軟體",
+      "ja": "{count} 件のアプリに適用しました",
+      "de": "Auf {count} App(s) angewendet",
+      "ar": "تم التطبيق على {count} تطبيقات"
+    },
+    "iceberg.prefs.sync_none": {
+      "en": "No other configured apps found",
+      "zh-Hans": "本机暂未发现其他已配置软件",
+      "zh-Hant": "本機暫未發現其他已設定軟體",
+      "ja": "他の設定済みアプリは見つかりませんでした",
+      "de": "Keine weiteren konfigurierten Apps gefunden",
+      "ar": "لم يتم العثور على تطبيقات أخرى"
+    },
+    "iceberg.status.applied": {
+      "en": "Applied",
+      "zh-Hans": "已生效",
+      "zh-Hant": "已生效",
+      "ja": "適用済み",
+      "de": "Angewendet",
+      "ar": "تم التطبيق"
+    },
+    "iceberg.l2.subtitle": {
+      "en": "Settings changed from recommended defaults",
+      "zh-Hans": "以下设置与默认推荐不同，可随时微调或恢复",
+      "zh-Hant": "以下設定與預設推薦不同，可隨時微調或恢復",
+      "ja": "推奨デフォルトから変更された項目",
+      "de": "Von den empfohlenen Standardwerten abweichende Einstellungen",
+      "ar": "إعدادات تختلف عن القيم الافتراضية الموصى بها"
+    },
+    "iceberg.l2.reset_one": {
+      "en": "Reset",
+      "zh-Hans": "恢复默认",
+      "zh-Hant": "恢復預設",
+      "ja": "デフォルトに戻す",
+      "de": "Zurücksetzen",
+      "ar": "استعادة الافتراضي"
+    },
+    "iceberg.l2.reset_all": {
+      "en": "Reset All",
+      "zh-Hans": "全部恢复默认",
+      "zh-Hant": "全部恢復預設",
+      "ja": "すべて初期値に戻す",
+      "de": "Alle zurücksetzen",
+      "ar": "إعادة تعيين الكل"
+    },
+    "iceberg.l2.adjust": {
+      "en": "Adjust",
+      "zh-Hans": "微调",
+      "zh-Hant": "微調",
+      "ja": "調整",
+      "de": "Anpassen",
+      "ar": "تعديل"
+    },
+    "iceberg.l2.current_vs_default": {
+      "en": "Current: {current} · Default: {default}",
+      "zh-Hans": "当前：{current} · 默认：{default}",
+      "zh-Hant": "目前：{current} · 預設：{default}",
+      "ja": "現在：{current} · 初期値：{default}",
+      "de": "Aktuell: {current} · Standard: {default}",
+      "ar": "الحالي: {current} · الافتراضي: {default}"
+    },
+    "iceberg.l2.reason": {
+      "en": "Note: {reason}",
+      "zh-Hans": "原因：{reason}",
+      "zh-Hant": "原因：{reason}",
+      "ja": "理由：{reason}",
+      "de": "Hinweis: {reason}",
+      "ar": "السبب: {reason}"
+    },
+    "iceberg.actor.human": {
+      "en": "You",
+      "zh-Hans": "人",
+      "zh-Hant": "人",
+      "ja": "あなた",
+      "de": "Du",
+      "ar": "أنت"
+    },
+    "iceberg.actor.ai": {
+      "en": "AI",
+      "zh-Hans": "AI",
+      "zh-Hant": "AI",
+      "ja": "AI",
+      "de": "AI",
+      "ar": "AI"
+    },
+    "iceberg.actor.system": {
+      "en": "System",
+      "zh-Hans": "系统",
+      "zh-Hant": "系統",
+      "ja": "システム",
+      "de": "System",
+      "ar": "النظام"
+    },
+    "iceberg.actor.by_human": {
+      "en": "Changed by you",
+      "zh-Hans": "由你修改",
+      "zh-Hant": "由你修改",
+      "ja": "あなたが変更",
+      "de": "Von dir geändert",
+      "ar": "تم التعديل بواسطتك"
+    },
+    "iceberg.actor.by_ai": {
+      "en": "Changed by AI",
+      "zh-Hans": "由 AI 修改",
+      "zh-Hant": "由 AI 修改",
+      "ja": "AI が変更",
+      "de": "Von AI geändert",
+      "ar": "تم التعديل بواسطة AI"
+    },
+    "iceberg.actor.by_system": {
+      "en": "Adjusted by system",
+      "zh-Hans": "由系统调整",
+      "zh-Hant": "由系統調整",
+      "ja": "システムが調整",
+      "de": "Vom System angepasst",
+      "ar": "تم الضبط بواسطة النظام"
+    },
+    "iceberg.val.on": {
+      "en": "On",
+      "zh-Hans": "开启",
+      "zh-Hant": "開啟",
+      "ja": "オン",
+      "de": "Ein",
+      "ar": "مفعّل"
+    },
+    "iceberg.val.off": {
+      "en": "Off",
+      "zh-Hans": "关闭",
+      "zh-Hant": "關閉",
+      "ja": "オフ",
+      "de": "Aus",
+      "ar": "متوقف"
+    },
+    "iceberg.val.auto": {
+      "en": "Auto",
+      "zh-Hans": "自动优选",
+      "zh-Hant": "自動優選",
+      "ja": "自動選択",
+      "de": "Automatisch",
+      "ar": "تلقائي"
+    },
+    "iceberg.val.save": {
+      "en": "Apply",
+      "zh-Hans": "应用",
+      "zh-Hant": "套用",
+      "ja": "適用",
+      "de": "Übernehmen",
+      "ar": "تطبيق"
+    },
+    "iceberg.val.back": {
+      "en": "Back",
+      "zh-Hans": "返回",
+      "zh-Hant": "返回",
+      "ja": "戻る",
+      "de": "Zurück",
+      "ar": "رجوع"
+    },
+    "iceberg.cmdk.placeholder": {
+      "en": "Search settings & actions, or ask AI…",
+      "zh-Hans": "搜索设置与操作，或直接告诉 AI…",
+      "zh-Hant": "搜尋設定與操作，或直接告訴 AI…",
+      "ja": "設定・操作を検索、または AI に指示…",
+      "de": "Einstellungen & Aktionen suchen oder AI fragen…",
+      "ar": "ابحث في الإعدادات والإجراءات أو اطلب من AI…"
+    },
+    "iceberg.cmdk.recent": {
+      "en": "Recent",
+      "zh-Hans": "最近使用",
+      "zh-Hant": "最近使用",
+      "ja": "最近使用",
+      "de": "Zuletzt verwendet",
+      "ar": "الأخيرة"
+    },
+    "iceberg.cmdk.suggested": {
+      "en": "Suggested",
+      "zh-Hans": "常用建议",
+      "zh-Hant": "常用建議",
+      "ja": "おすすめ",
+      "de": "Vorschläge",
+      "ar": "مقترحات"
+    },
+    "iceberg.cmdk.results": {
+      "en": "Settings & Actions",
+      "zh-Hans": "设置与操作",
+      "zh-Hant": "設定與操作",
+      "ja": "設定と操作",
+      "de": "Einstellungen & Aktionen",
+      "ar": "الإعدادات والإجراءات"
+    },
+    "iceberg.cmdk.ask_ai": {
+      "en": "Ask AI: \"{query}\"",
+      "zh-Hans": "让 AI 执行：「{query}」",
+      "zh-Hant": "讓 AI 執行：「{query}」",
+      "ja": "AI に実行させる：「{query}」",
+      "de": "AI ausführen lassen: „{query}“",
+      "ar": "اطلب من AI: «{query}»"
+    },
+    "iceberg.cmdk.no_model": {
+      "en": "No model configured yet",
+      "zh-Hans": "尚未配置可用模型",
+      "zh-Hant": "尚未設定可用模型",
+      "ja": "モデルが未設定です",
+      "de": "Noch kein Modell eingerichtet",
+      "ar": "لم يتم إعداد نموذج بعد"
+    },
+    "iceberg.cmdk.go_brain": {
+      "en": "Open AI & Models",
+      "zh-Hans": "前往 AI 与模型",
+      "zh-Hant": "前往 AI 與模型",
+      "ja": "AI とモデルを開く",
+      "de": "AI & Modelle öffnen",
+      "ar": "فتح AI والنماذج"
+    },
+    "iceberg.cmdk.ai_local_hint": {
+      "en": "Select a matching setting above to apply immediately.",
+      "zh-Hans": "可直接点选上方匹配项即时生效。",
+      "zh-Hant": "可直接點選上方符合項目即時生效。",
+      "ja": "上の一致項目を選ぶとすぐ適用できます。",
+      "de": "Wähle oben einen passenden Eintrag zum sofortigen Anwenden.",
+      "ar": "اختر إعداداً مطابقاً أعلاه للتطبيق الفوري."
+    },
+    "iceberg.cmdk.footer_hint": {
+      "en": "Enter to apply · Esc to close",
+      "zh-Hans": "回车执行 · 点击设置项可原地修改 · Esc 关闭",
+      "zh-Hant": "Enter 執行 · 點擊設定項可原地修改 · Esc 關閉",
+      "ja": "Enter で実行 · 項目クリックでその場で変更 · Esc で閉じる",
+      "de": "Enter zum Anwenden · Esc zum Schließen",
+      "ar": "Enter للتطبيق · Esc للإغلاق"
+    },
+    "iceberg.cmdk.menu_title": {
+      "en": "Search Settings or Ask AI",
+      "zh-Hans": "搜索设置或告诉 AI",
+      "zh-Hant": "搜尋設定或告訴 AI",
+      "ja": "設定を検索または AI に依頼",
+      "de": "Einstellungen suchen oder AI fragen",
+      "ar": "بحث في الإعدادات أو سؤال AI"
+    },
+    "iceberg.action.cycle_theme": {
+      "en": "Switch Light / Dark Appearance",
+      "zh-Hans": "切换浅色或深色外观",
+      "zh-Hant": "切換淺色或深色外觀",
+      "ja": "ライト／ダーク外観を切り替え",
+      "de": "Helles / Dunkles Design wechseln",
+      "ar": "تبديل المظهر الفاتح والداكن"
+    },
+    "iceberg.confirm.title": {
+      "en": "Apply {count} change(s)?",
+      "zh-Hans": "确认应用这 {count} 项修改？",
+      "zh-Hant": "確認套用這 {count} 項修改？",
+      "ja": "{count} 件の変更を適用しますか？",
+      "de": "{count} Änderung(en) anwenden?",
+      "ar": "هل تريد تطبيق {count} تغييرات؟"
+    },
+    "iceberg.confirm.apply": {
+      "en": "Apply Changes",
+      "zh-Hans": "确认修改",
+      "zh-Hant": "確認修改",
+      "ja": "変更を適用",
+      "de": "Änderungen anwenden",
+      "ar": "تأكيد التعديل"
+    },
+    "iceberg.confirm.cancel": {
+      "en": "Cancel",
+      "zh-Hans": "取消",
+      "zh-Hant": "取消",
+      "ja": "キャンセル",
+      "de": "Abbrechen",
+      "ar": "إلغاء"
+    },
+    "iceberg.confirm.by_human": {
+      "en": "Your action",
+      "zh-Hans": "你的操作",
+      "zh-Hant": "你的操作",
+      "ja": "あなたの操作",
+      "de": "Deine Aktion",
+      "ar": "إجراؤك"
+    },
+    "iceberg.confirm.by_ai": {
+      "en": "Requested by AI",
+      "zh-Hans": "AI 请求修改",
+      "zh-Hant": "AI 請求修改",
+      "ja": "AI からの変更依頼",
+      "de": "Von AI angefordert",
+      "ar": "طلب من AI"
+    },
+    "iceberg.confirm.deadman_note": {
+      "en": "Reverts automatically if not confirmed within 15s to prevent disconnection.",
+      "zh-Hans": "生效后 15 秒内未确认将自动恢复原设置，避免断联。",
+      "zh-Hant": "生效後 15 秒內未確認將自動恢復原設定，避免斷聯。",
+      "ja": "適用後 15 秒以内に確認がない場合、接続断を防ぐため自動で元に戻ります。",
+      "de": "Wird nach 15 Sek. ohne Bestätigung automatisch zurückgesetzt.",
+      "ar": "تُستعاد الإعدادات تلقائياً خلال 15 ثانية إذا لم تؤكد لمنع انقطاع الاتصال."
+    },
+    "iceberg.confirm.r3_prompt": {
+      "en": "Type \"{word}\" to confirm this high-impact security change",
+      "zh-Hans": "请输入「{word}」以确认此项关键安全变更",
+      "zh-Hant": "請輸入「{word}」以確認此項關鍵安全變更",
+      "ja": "この重要な変更を続行するには「{word}」と入力してください",
+      "de": "Tippe „{word}“ zur Bestätigung dieser Sicherheitsänderung",
+      "ar": "اكتب «{word}» لتأكيد هذا التغيير الأمني المهم"
+    },
+    "iceberg.confirm.r3_word": {
+      "en": "CONFIRM",
+      "zh-Hans": "确认",
+      "zh-Hant": "確認",
+      "ja": "確認",
+      "de": "BESTÄTIGEN",
+      "ar": "تأكيد"
+    },
+    "iceberg.confirm.r3_cooldown": {
+      "en": "Confirm ({sec}s)",
+      "zh-Hans": "确认修改（{sec}）",
+      "zh-Hant": "確認修改（{sec}）",
+      "ja": "変更を適用（{sec}）",
+      "de": "Bestätigen ({sec}s)",
+      "ar": "تأكيد ({sec}ث)"
+    },
+    "iceberg.confirm.risk_high": {
+      "en": "Confirmation required · Reversible",
+      "zh-Hans": "需确认 · 可撤销",
+      "zh-Hant": "需確認 · 可撤銷",
+      "ja": "要確認 · 元に戻せます",
+      "de": "Bestätigung erforderlich · Rückgängig machbar",
+      "ar": "يتطلب تأكيداً · قابل للتراجع"
+    },
+    "iceberg.confirm.risk_critical": {
+      "en": "High security impact · Strict check",
+      "zh-Hans": "关键安全保护 · 需强确认",
+      "zh-Hant": "關鍵安全保護 · 需強確認",
+      "ja": "重要な安全設定 · 厳格な確認",
+      "de": "Hohe Sicherheitswirkung · Strenge Prüfung",
+      "ar": "تأثير أمني عالٍ · تحقق صارم"
+    },
+    "iceberg.rollback.title": {
+      "en": "New settings active — confirm to keep",
+      "zh-Hans": "新设置已生效，若一切正常请确认",
+      "zh-Hant": "新設定已生效，若一切正常請確認",
+      "ja": "新しい設定を適用しました。問題なければ確認してください",
+      "de": "Neue Einstellungen aktiv — zum Behalten bestätigen",
+      "ar": "تم تفعيل الإعدادات الجديدة — يرجى التأكيد للإبقاء عليها"
+    },
+    "iceberg.rollback.countdown": {
+      "en": "Reverts automatically in {sec}s",
+      "zh-Hans": "{sec} 秒后未确认将自动恢复原设置",
+      "zh-Hant": "{sec} 秒後未確認將自動恢復原設定",
+      "ja": "{sec} 秒後に自動で元に戻ります",
+      "de": "Automatische Wiederherstellung in {sec}s",
+      "ar": "تتم الاستعادة تلقائياً خلال {sec} ثانية"
+    },
+    "iceberg.rollback.keep": {
+      "en": "Keep Changes",
+      "zh-Hans": "保留新设置",
+      "zh-Hant": "保留新設定",
+      "ja": "このまま維持",
+      "de": "Behalten",
+      "ar": "الإبقاء على الجديد"
+    },
+    "iceberg.rollback.revert": {
+      "en": "Revert Now",
+      "zh-Hans": "立即恢复",
+      "zh-Hant": "立即恢復",
+      "ja": "今すぐ戻す",
+      "de": "Sofort zurücksetzen",
+      "ar": "الاستعادة فوراً"
+    },
+    "iceberg.rollback.auto_reverted": {
+      "en": "No confirmation received — previous settings restored.",
+      "zh-Hans": "未收到确认，已自动恢复原设置",
+      "zh-Hant": "未收到確認，已自動恢復原設定",
+      "ja": "確認がなかったため、元の設定に自動で戻しました",
+      "de": "Keine Bestätigung erhalten — vorherige Einstellungen wiederhergestellt.",
+      "ar": "لم يتم التأكيد — تمت استعادة الإعدادات السابقة تلقائياً."
+    },
+    "iceberg.toast.ai_done": {
+      "en": "AI updated \"{summary}\"",
+      "zh-Hans": "AI 已修改「{summary}」",
+      "zh-Hant": "AI 已修改「{summary}」",
+      "ja": "AI が「{summary}」を変更しました",
+      "de": "AI hat „{summary}“ geändert",
+      "ar": "عدّل AI «{summary}»"
+    },
+    "iceberg.toast.undo": {
+      "en": "Undo",
+      "zh-Hans": "撤销",
+      "zh-Hant": "撤銷",
+      "ja": "元に戻す",
+      "de": "Rückgängig",
+      "ar": "تراجع"
+    },
+    "iceberg.adv.open_config": {
+      "en": "Open Config File",
+      "zh-Hans": "打开配置文件",
+      "zh-Hant": "開啟設定檔",
+      "ja": "設定ファイルを開く",
+      "de": "Konfigurationsdatei öffnen",
+      "ar": "فتح ملف الإعدادات"
+    },
+    "iceberg.adv.audit_log": {
+      "en": "Activity Log & Time Machine",
+      "zh-Hans": "操作日志与时间机器",
+      "zh-Hant": "操作日誌與時間機器",
+      "ja": "操作履歴とタイムマシン",
+      "de": "Aktivitätsprotokoll & Zeitmaschine",
+      "ar": "سجل العمليات وآلة الزمن"
+    },
+    "iceberg.adv.copy_cli": {
+      "en": "Copy CLI & MCP Commands",
+      "zh-Hans": "复制 CLI 与 MCP 命令",
+      "zh-Hant": "複製 CLI 與 MCP 指令",
+      "ja": "CLI / MCP コマンドをコピー",
+      "de": "CLI- & MCP-Befehle kopieren",
+      "ar": "نسخ أوامر CLI وMCP"
+    },
+    "iceberg.adv.copied": {
+      "en": "Copied",
+      "zh-Hans": "已复制",
+      "zh-Hant": "已複製",
+      "ja": "コピー済み",
+      "de": "Kopiert",
+      "ar": "تم النسخ"
+    },
+    "iceberg.log.subtitle": {
+      "en": "Records changes for this app only; private info is hidden automatically.",
+      "zh-Hans": "仅记录本软件的状态变更，隐私信息已自动隐藏",
+      "zh-Hant": "僅記錄本軟體的狀態變更，隱私資訊已自動隱藏",
+      "ja": "このアプリの変更履歴のみ記録し、機密情報は自動でマスクされます",
+      "de": "Zeichnet nur Änderungen dieser App auf; sensible Daten werden ausgeblendet.",
+      "ar": "يسجّل تغييرات هذا التطبيق فقط وتُخفى البيانات الخاصة تلقائياً."
+    },
+    "iceberg.log.search_placeholder": {
+      "en": "Search activity…",
+      "zh-Hans": "搜索操作记录…",
+      "zh-Hant": "搜尋操作記錄…",
+      "ja": "操作履歴を検索…",
+      "de": "Verlauf durchsuchen…",
+      "ar": "بحث في السجل…"
+    },
+    "iceberg.log.empty": {
+      "en": "No activity recorded yet.",
+      "zh-Hans": "暂无操作记录",
+      "zh-Hant": "尚無操作記錄",
+      "ja": "操作履歴はまだありません",
+      "de": "Noch keine Einträge vorhanden.",
+      "ar": "لا توجد عمليات مسجلة بعد."
+    },
+    "iceberg.log.filter_all": {
+      "en": "All",
+      "zh-Hans": "全部",
+      "zh-Hant": "全部",
+      "ja": "すべて",
+      "de": "Alle",
+      "ar": "الكل"
+    },
+    "iceberg.log.filter_ai": {
+      "en": "AI Only",
+      "zh-Hans": "仅 AI",
+      "zh-Hant": "僅 AI",
+      "ja": "AI のみ",
+      "de": "Nur AI",
+      "ar": "AI فقط"
+    },
+    "iceberg.log.filter_human": {
+      "en": "You Only",
+      "zh-Hans": "仅人",
+      "zh-Hant": "僅人",
+      "ja": "自分のみ",
+      "de": "Nur Du",
+      "ar": "أنت فقط"
+    },
+    "iceberg.log.filter_high": {
+      "en": "High Impact",
+      "zh-Hans": "仅高危",
+      "zh-Hant": "僅高風險",
+      "ja": "重要操作",
+      "de": "Hohe Wirkung",
+      "ar": "تأثير عالٍ"
+    },
+    "iceberg.log.filter_failed": {
+      "en": "Failed",
+      "zh-Hans": "仅失败",
+      "zh-Hant": "僅失敗",
+      "ja": "失敗のみ",
+      "de": "Fehlgeschlagen",
+      "ar": "فاشلة"
+    },
+    "iceberg.log.restore_here": {
+      "en": "Restore to This Point",
+      "zh-Hans": "恢复到此状态",
+      "zh-Hant": "恢復到此狀態",
+      "ja": "この時点に戻す",
+      "de": "Auf diesen Stand zurücksetzen",
+      "ar": "الاستعادة لهذه النقطة"
+    },
+    "iceberg.log.export": {
+      "en": "Export Sanitized Log",
+      "zh-Hans": "导出脱敏日志",
+      "zh-Hant": "匯出脫敏日誌",
+      "ja": "マスク済み履歴を書き出す",
+      "de": "Bereinigtes Protokoll kopieren",
+      "ar": "نسخ السجل المنقّى"
+    },
+    "iceberg.log.exported": {
+      "en": "Sanitized log copied",
+      "zh-Hans": "脱敏日志已复制",
+      "zh-Hant": "脫敏日誌已複製",
+      "ja": "マスク済み履歴をコピーしました",
+      "de": "Bereinigtes Protokoll kopiert",
+      "ar": "تم نسخ السجل المنقّى"
+    },
+    "iceberg.log.before": {
+      "en": "Before",
+      "zh-Hans": "修改前",
+      "zh-Hant": "修改前",
+      "ja": "変更前",
+      "de": "Vorher",
+      "ar": "قبل"
+    },
+    "iceberg.log.after": {
+      "en": "After",
+      "zh-Hans": "修改后",
+      "zh-Hant": "修改後",
+      "ja": "変更後",
+      "de": "Nachher",
+      "ar": "بعد"
+    },
+    "iceberg.log.reverted": {
+      "en": "Reverted",
+      "zh-Hans": "已撤销",
+      "zh-Hant": "已撤銷",
+      "ja": "取消済み",
+      "de": "Zurückgesetzt",
+      "ar": "تم التراجع"
+    },
+    "flx.cfg.general.language.label": {
+      "en": "Interface Language",
+      "zh-Hans": "界面语言",
+      "zh-Hant": "介面語言",
+      "ja": "表示言語",
+      "de": "Sprache",
+      "ar": "لغة الواجهة"
+    },
+    "flx.cfg.general.language.desc": {
+      "en": "Language used by flx only",
+      "zh-Hans": "仅独立作用于当前软件的显示语言",
+      "zh-Hant": "僅獨立作用於目前軟體的顯示語言",
+      "ja": "このアプリ専用の表示言語",
+      "de": "Nur für diese App verwendete Sprache",
+      "ar": "اللغة المستخدمة لهذا التطبيق فقط"
+    },
+    "flx.cfg.general.theme.label": {
+      "en": "Appearance Theme",
+      "zh-Hans": "外观主题",
+      "zh-Hant": "外觀主題",
+      "ja": "外観テーマ",
+      "de": "Erscheinungsbild",
+      "ar": "مظهر الواجهة"
+    },
+    "flx.cfg.general.theme.desc": {
+      "en": "Light, dark, or follow system",
+      "zh-Hans": "浅色、深色或跟随系统自动切换",
+      "zh-Hant": "淺色、深色或跟隨系統自動切換",
+      "ja": "ライト・ダーク・システム連動",
+      "de": "Hell, Dunkel oder System folgen",
+      "ar": "فاتح أو داكن أو مطابق للنظام"
+    },
+    "flx.cfg.routing.mode.label": {
+      "en": "Routing Mode",
+      "zh-Hans": "分流模式",
+      "zh-Hant": "分流模式",
+      "ja": "ルーティングモード",
+      "de": "Routing-Modus",
+      "ar": "وضع التوجيه"
+    },
+    "flx.cfg.routing.mode.desc": {
+      "en": "Smart rules, global proxy, or direct",
+      "zh-Hans": "智能分流、全局代理或直接连接",
+      "zh-Hant": "智慧分流、全域代理或直接連線",
+      "ja": "スマート分流・全体・直接接続",
+      "de": "Regelbasiert, Global oder Direkt",
+      "ar": "قواعد ذكية أو شامل أو مباشر"
+    },
+    "flx.cfg.routing.exit_outbound.label": {
+      "en": "Exit Node",
+      "zh-Hans": "出口节点",
+      "zh-Hant": "出口節點",
+      "ja": "出口ノード",
+      "de": "Ausgangsknoten",
+      "ar": "عقدة الخروج"
+    },
+    "flx.cfg.routing.exit_outbound.desc": {
+      "en": "Preferred outbound node with 15s auto-revert safety",
+      "zh-Hans": "指定代理出口，变更后附带 15 秒未确认自动恢复",
+      "zh-Hant": "指定代理出口，變更後附帶 15 秒未確認自動恢復",
+      "ja": "使用する出口ノード（15秒自動復帰付き）",
+      "de": "Ausgangsknoten mit 15s Rücksetzschutz",
+      "ar": "عقدة الخروج مع استعادة تلقائية خلال 15 ثانية"
+    },
+    "flx.cfg.inbound.mixed_port.label": {
+      "en": "Local Proxy Port",
+      "zh-Hans": "本地代理端口",
+      "zh-Hant": "本地代理埠",
+      "ja": "ローカルプロキシポート",
+      "de": "Lokaler Proxy-Port",
+      "ar": "منفذ الوكيل المحلي"
+    },
+    "flx.cfg.inbound.mixed_port.desc": {
+      "en": "Local port for apps using this proxy",
+      "zh-Hans": "本机应用连接代理使用的端口",
+      "zh-Hant": "本機應用連線代理使用的連接埠",
+      "ja": "ローカルアプリが使用する接続ポート",
+      "de": "Lokaler Port für Proxy-Verbindungen",
+      "ar": "المنفذ المحلي لاتصال التطبيقات"
+    },
+    "flx.cfg.capture.tun_enabled.label": {
+      "en": "Enhanced System Network Mode",
+      "zh-Hans": "增强系统接管模式",
+      "zh-Hant": "增強系統接管模式",
+      "ja": "システム全体ルーティング",
+      "de": "Erweiterter Systemnetzmodus",
+      "ar": "وضع الشبكة النظامي الموسّع"
+    },
+    "flx.cfg.capture.tun_enabled.desc": {
+      "en": "Route all apps without per-app proxy setup",
+      "zh-Hans": "接管全局流量，无需逐个应用设置代理",
+      "zh-Hant": "接管全域流量，無需逐一設定代理",
+      "ja": "アプリごとの設定なしで通信を中継",
+      "de": "Leitet alle Apps ohne Einzelkonfiguration",
+      "ar": "توجيه جميع التطبيقات دون إعداد منفصل"
+    },
+    "flx.cfg.safety.kill_switch.label": {
+      "en": "Disconnect Leak Protection",
+      "zh-Hans": "断网防泄漏保护",
+      "zh-Hant": "斷網防洩漏保護",
+      "ja": "切断時リーク保護",
+      "de": "Leckschutz bei Verbindungsabbruch",
+      "ar": "حماية منع التسرب عند الانقطاع"
+    },
+    "flx.cfg.safety.kill_switch.desc": {
+      "en": "Pause plain traffic if the secure tunnel drops",
+      "zh-Hans": "加密通道意外中断时暂停明文流量以防泄漏",
+      "zh-Hant": "加密通道意外中斷時暫停明文流量以防洩漏",
+      "ja": "保護経路の切断時に平文通信を一時停止",
+      "de": "Stoppt ungeschützten Verkehr bei Abbruch",
+      "ar": "إيقاف الاتصال غير المشفر عند انقطاع النفق"
+    },
+    "flx.cfg.dns.fake_ip.label": {
+      "en": "Anti-Pollution Address Resolution",
+      "zh-Hans": "防污染域名解析",
+      "zh-Hant": "防污染網域解析",
+      "ja": "改ざん防止名前解決",
+      "de": "Schutz vor manipulierter Namensauflösung",
+      "ar": "حماية دقة أسماء النطاقات"
+    },
+    "flx.cfg.dns.fake_ip.desc": {
+      "en": "Prevent polluted domain answers while exempting local networks",
+      "zh-Hans": "防止域名解析被篡改，私网地址自动豁免",
+      "zh-Hant": "防止網域解析被竄改，私網位址自動豁免",
+      "ja": "不正な名前解決を防ぎローカル網を除外",
+      "de": "Schützt vor manipulierten Antworten",
+      "ar": "منع إجابات النطاقات المضللة مع استثناء الشبكة المحلية"
+    },
+    "flx.cfg.routing.sniffing.label": {
+      "en": "Smart Domain Recognition",
+      "zh-Hans": "智能域名识别",
+      "zh-Hant": "智慧網域識別",
+      "ja": "スマートドメイン判別",
+      "de": "Intelligente Domain-Erkennung",
+      "ar": "التعرف الذكي على النطاقات"
+    },
+    "flx.cfg.routing.sniffing.desc": {
+      "en": "Match rules accurately by real destination domain",
+      "zh-Hans": "按真实访问域名精准匹配分流规则",
+      "zh-Hant": "按真實存取網域精準符合分流規則",
+      "ja": "実際の宛先ドメインで正確に振り分け",
+      "de": "Ordnet Regeln anhand der echten Ziel-Domain zu",
+      "ar": "مطابقة القواعد بدقة حسب النطاق الحقيقي"
+    },
+    "flx.cfg.routing.strict_hold.label": {
+      "en": "Strict Outage Lock",
+      "zh-Hans": "断线严格锁定",
+      "zh-Hant": "斷線嚴格鎖定",
+      "ja": "障害時厳格ロック",
+      "de": "Strenge Ausfallsperre",
+      "ar": "قفل صارم عند التعطل"
+    },
+    "flx.cfg.routing.strict_hold.desc": {
+      "en": "Never fall back to direct when a chosen route is down",
+      "zh-Hans": "指定线路断线时保持拦截，不自动退回直连",
+      "zh-Hant": "指定線路斷線時保持攔截，不自動退回直連",
+      "ja": "選択経路の障害時に直接接続へ逃がさない",
+      "de": "Kein direkter Fallback bei Leitungsausfall",
+      "ar": "عدم الرجوع للاتصال المباشر عند تعطل المسار"
+    },
+    "flx.cfg.dns.fallback_enabled.label": {
+      "en": "Backup Name Server Recovery",
+      "zh-Hans": "备用域名解析回退",
+      "zh-Hant": "備用網域解析回退",
+      "ja": "予備名前解決フォールバック",
+      "de": "Ausweich-Namensauflösung",
+      "ar": "استرداد خادم الأسماء الاحتياطي"
+    },
+    "flx.cfg.dns.fallback_enabled.desc": {
+      "en": "Switch to encrypted backup resolver if primary fails",
+      "zh-Hans": "主解析异常时自动切换加密备用解析避免断网",
+      "zh-Hant": "主解析異常時自動切換加密備用解析避免斷網",
+      "ja": "異常時に暗号化予備サーバーへ自動切替",
+      "de": "Wechselt bei Ausfall auf verschlüsselte Reserve",
+      "ar": "التبديل لخادم احتياطي مشفر عند تعطل الأساسي"
+    },
+    "flx.cfg.routing.auto_update_geo.label": {
+      "en": "Auto-Update Region Rules",
+      "zh-Hans": "自动更新地区分流库",
+      "zh-Hant": "自動更新地區分流庫",
+      "ja": "地域ルールの自動更新",
+      "de": "Regionsregeln automatisch aktualisieren",
+      "ar": "تحديث قواعد المناطق تلقائياً"
+    },
+    "flx.cfg.routing.auto_update_geo.desc": {
+      "en": "Keep domestic and global routing lists fresh in background",
+      "zh-Hans": "后台定期更新地区分流数据以保持准确度",
+      "zh-Hant": "背景定期更新地區分流資料以保持準確度",
+      "ja": "国内外の振り分けデータを自動更新",
+      "de": "Hält regionale Routing-Listen aktuell",
+      "ar": "تحديث قوائم التوجيه الإقليمية تلقائياً"
+    },
+    "flx.cfg.routing.geo_update_interval_hours.label": {
+      "en": "Rule Update Interval (Hours)",
+      "zh-Hans": "分流库更新间隔（小时）",
+      "zh-Hant": "分流庫更新間隔（小時）",
+      "ja": "ルール更新間隔（時間）",
+      "de": "Aktualisierungsintervall (Stunden)",
+      "ar": "فترة تحديث القواعد (ساعات)"
+    },
+    "flx.cfg.routing.geo_update_interval_hours.desc": {
+      "en": "How often to check for updated routing data",
+      "zh-Hans": "自动检查分流数据更新的时间间隔",
+      "zh-Hant": "自動檢查分流資料更新的時間間隔",
+      "ja": "ルール更新を確認する時間間隔",
+      "de": "Prüfintervall für Regel-Updates",
+      "ar": "المدة بين فحوصات تحديث القواعد"
+    },
+    "flx.cfg.dns.cache_ttl_secs.label": {
+      "en": "Name Resolution Cache (Seconds)",
+      "zh-Hans": "域名解析缓存时长（秒）",
+      "zh-Hant": "網域解析快取時長（秒）",
+      "ja": "名前解決キャッシュ時間（秒）",
+      "de": "Namensauflösungs-Cache (Sekunden)",
+      "ar": "مدة تخزين أسماء النطاقات (ثوانٍ)"
+    },
+    "flx.cfg.dns.cache_ttl_secs.desc": {
+      "en": "Reduce repeated lookups while staying responsive to changes",
+      "zh-Hans": "减少重复解析延迟并及时感知地址变更",
+      "zh-Hant": "減少重複解析延遲並及時感知位址變更",
+      "ja": "再検索を減らしつつ変更に素早く追従",
+      "de": "Reduziert wiederholte Abfragen",
+      "ar": "تقليل عمليات البحث المتكررة مع سرعة الاستجابة"
+    },
+    "flx.cfg.dns.ipv6_enabled.label": {
+      "en": "IPv6 Address Resolution",
+      "zh-Hans": "开启 IPv6 解析",
+      "zh-Hant": "開啟 IPv6 解析",
+      "ja": "IPv6 名前解決",
+      "de": "IPv6-Namensauflösung",
+      "ar": "تفعيل دقة عناوين IPv6"
+    },
+    "flx.cfg.dns.ipv6_enabled.desc": {
+      "en": "Prefer IPv4 by default to avoid broken carrier IPv6 routes",
+      "zh-Hans": "默认优先 IPv4，避免部分网络 IPv6 链路超时",
+      "zh-Hant": "預設優先 IPv4，避免部分網路 IPv6 鏈路逾時",
+      "ja": "既定では安定した IPv4 を優先します",
+      "de": "Standardmäßig IPv4 bevorzugen",
+      "ar": "تفضيل IPv4 افتراضياً لتجنب المسارات المعطلة"
+    },
+    "flx.cfg.heal.auto_failover.label": {
+      "en": "Automatic Node Failover",
+      "zh-Hans": "节点故障自动切换",
+      "zh-Hant": "節點故障自動切換",
+      "ja": "障害時の自動切り替え",
+      "de": "Automatischer Knotenwechsel",
+      "ar": "التبديل التلقائي عند تعطل العقدة"
+    },
+    "flx.cfg.heal.auto_failover.desc": {
+      "en": "Switch smoothly to a healthy node when latency spikes",
+      "zh-Hans": "当前线路抖动或断线时自动无感切换健康线路",
+      "zh-Hant": "目前線路抖動或斷線時自動無感切換健康線路",
+      "ja": "不調なノードから正常な経路へ自動切替",
+      "de": "Wechselt bei Störung nahtlos zu einem gesunden Knoten",
+      "ar": "الانتقال السلس لعقدة سليمة عند حدوث اضطراب"
+    },
+    "flx.cfg.heal.probe_timeout_ms.label": {
+      "en": "Health Check Timeout (ms)",
+      "zh-Hans": "线路检测超时（毫秒）",
+      "zh-Hant": "線路檢測逾時（毫秒）",
+      "ja": "ヘルスチェックタイムアウト（ms）",
+      "de": "Prüf-Zeitlimit (ms)",
+      "ar": "مهلة فحص السلامة (مللي ثانية)"
+    },
+    "flx.cfg.heal.probe_timeout_ms.desc": {
+      "en": "Maximum wait when testing node responsiveness",
+      "zh-Hans": "检测节点是否可用时的最长等待时间",
+      "zh-Hant": "檢測節點是否可用時的最長等待時間",
+      "ja": "応答確認の最大待ち時間",
+      "de": "Maximale Wartezeit bei der Knotenprüfung",
+      "ar": "أقصى مدة انتظار لفحص استجابة العقدة"
+    },
+    "flx.cfg.inbound.idle_timeout_secs.label": {
+      "en": "Idle Connection Timeout (Seconds)",
+      "zh-Hans": "空闲连接回收时间（秒）",
+      "zh-Hant": "空閒連線回收時間（秒）",
+      "ja": "待機接続の自動解放（秒）",
+      "de": "Leerlauf-Zeitlimit (Sekunden)",
+      "ar": "مهلة الاتصالات الخاملة (ثوانٍ)"
+    },
+    "flx.cfg.inbound.idle_timeout_secs.desc": {
+      "en": "Clean up stalled connections without interrupting active ones",
+      "zh-Hans": "自动清理僵死连接，不打断正常活跃访问",
+      "zh-Hant": "自動清理僵死連線，不打斷正常活躍存取",
+      "ja": "使われていない接続を自動整理します",
+      "de": "Bereinigt inaktive Verbindungen automatisch",
+      "ar": "تنظيف الاتصالات الخاملة دون قطع النشطة"
+    },
+    "flx.cfg.privacy.wifi_guard_enabled.label": {
+      "en": "Public Wi-Fi Protection",
+      "zh-Hans": "公共 Wi-Fi 安全护盾",
+      "zh-Hant": "公共 Wi-Fi 安全護盾",
+      "ja": "公共 Wi-Fi 保護シールド",
+      "de": "Öffentlicher WLAN-Schutz",
+      "ar": "حماية شبكات Wi-Fi العامة"
+    },
+    "flx.cfg.privacy.wifi_guard_enabled.desc": {
+      "en": "Strengthen encryption automatically on untrusted hotspots",
+      "zh-Hans": "接入公共热点时自动加强连接加密保护",
+      "zh-Hant": "接入公共熱點時自動加強連線加密保護",
+      "ja": "信頼できないホットスポット接続時に保護を強化",
+      "de": "Verstärkt den Schutz in öffentlichen Netzwerken",
+      "ar": "تعزيز التشفير تلقائياً في الشبكات العامة"
+    },
+    "flx.cfg.safety.deadman_window_sec.label": {
+      "en": "Auto-Revert Safety Window (Seconds)",
+      "zh-Hans": "防失联确认时间（秒）",
+      "zh-Hant": "防失聯確認時間（秒）",
+      "ja": "自動復帰の確認時間（秒）",
+      "de": "Sicherheitsfenster für Rücksetzung (Sek.)",
+      "ar": "نافذة الأمان للاستعادة التلقائية (ثوانٍ)"
+    },
+    "flx.cfg.safety.deadman_window_sec.desc": {
+      "en": "Seconds to confirm high-impact network changes before auto-revert",
+      "zh-Hans": "高危网络变更生效后等待手动确认的倒计时秒数",
+      "zh-Hant": "高風險網路變更生效後等待手動確認的倒數秒數",
+      "ja": "重要な変更を自動で元に戻すまでの確認時間",
+      "de": "Wartezeit vor automatischer Wiederherstellung",
+      "ar": "عدد الثواني قبل الاستعادة التلقائية للتغييرات المهمة"
     }
   }
 }
