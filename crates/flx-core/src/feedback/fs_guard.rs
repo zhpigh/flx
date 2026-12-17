@@ -217,13 +217,19 @@ fn is_macos_system_root_symlink(path: &Path) -> bool {
 }
 
 fn create_dir_0700(path: &Path) -> Result<(), FeedbackError> {
-    let mut builder = fs::DirBuilder::new();
     #[cfg(unix)]
     {
         use std::os::unix::fs::DirBuilderExt;
+        let mut builder = fs::DirBuilder::new();
         builder.mode(0o700);
+        builder.create(path).map_err(FeedbackError::Io)
     }
-    builder.create(path).map_err(FeedbackError::Io)
+    #[cfg(not(unix))]
+    {
+        fs::DirBuilder::new()
+            .create(path)
+            .map_err(FeedbackError::Io)
+    }
 }
 
 fn set_dir_mode_0700(path: &Path) -> Result<(), FeedbackError> {
