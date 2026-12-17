@@ -27,7 +27,14 @@ public final class NodesTabView {
         void onRemoveNode(String nodeId);
     }
 
-    public static View build(Context ctx, FlxPalette p, FlxStrings s, FlxStateStore store, Callbacks cb) {
+    public static View build(
+        Context ctx,
+        FlxPalette p,
+        FlxStrings s,
+        FlxStateStore store,
+        FlxWave3031Controller w31,
+        Callbacks cb
+    ) {
         LinearLayout root = new LinearLayout(ctx);
         root.setOrientation(LinearLayout.VERTICAL);
 
@@ -147,6 +154,13 @@ public final class NodesTabView {
             }
         }
         root.addView(listCard);
+        if (w31 != null) {
+            root.addView(FlxWave3031Views.buildOutboundGroupsCard(
+                ctx, p, s, w31.getStore(), nodes,
+                w31.draftPoolNodeIds, w31.draftStrictHold, w31.showGroupBuilder,
+                w31.groupCallbacks()
+            ));
+        }
         return root;
     }
 }

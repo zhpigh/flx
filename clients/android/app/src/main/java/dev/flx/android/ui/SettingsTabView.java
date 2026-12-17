@@ -39,7 +39,14 @@ public final class SettingsTabView {
         {"high-contrast", "High Contrast"}
     };
 
-    public static View build(Context ctx, FlxPalette p, FlxStrings s, FlxStateStore store, Callbacks cb) {
+    public static View build(
+        Context ctx,
+        FlxPalette p,
+        FlxStrings s,
+        FlxStateStore store,
+        FlxWave3031Controller w31,
+        Callbacks cb
+    ) {
         LinearLayout root = new LinearLayout(ctx);
         root.setOrientation(LinearLayout.VERTICAL);
 
@@ -64,6 +71,14 @@ public final class SettingsTabView {
             themeCard.addView(choiceRow(ctx, p, label, id, id.equals(curTheme), v -> cb.onSelectTheme(id)));
         }
         root.addView(themeCard);
+
+        if (w31 != null) {
+            root.addView(FlxWave3031Views.buildFeedbackCard(
+                ctx, p, s, w31.showFeedbackPanel, w31.feedbackKind,
+                w31.feedbackDraftSummary, w31.feedbackPreview, w31.feedbackConsented,
+                w31.feedbackStatusNote, w31.feedbackCallbacks()
+            ));
+        }
 
         // Sovereignty & Version Card
         LinearLayout infoCard = FlxUiKit.card(ctx, p, 18);

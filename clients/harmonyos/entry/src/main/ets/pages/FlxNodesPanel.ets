@@ -11,6 +11,8 @@ import {
   resolveAutoFastest
 } from '../model/FlxWave18Models';
 import { HarmonyCopyBundle } from '../i18n/FlxHarmonyI18n';
+import { FlxOutboundGroup } from '../model/FlxWave3031Models';
+import { FlxOutboundGroupsSection } from './FlxWave3031Panels';
 
 /**
  * HarmonyOS NEXT Nodes panel:
@@ -25,6 +27,7 @@ export struct FlxNodesPanel {
   @Link selectedOutbound: string;
   @Link nodes: FlxOutboundNode[];
   @Link policies: Record<string, FlxNodePolicy>;
+  @Link outboundGroups: FlxOutboundGroup[];
   @State sortMode: FlxNodeSortMode = 'default';
   @State filterScope: FlxNodeFilterScope = 'all';
   @State query: string = '';
@@ -111,6 +114,13 @@ export struct FlxNodesPanel {
       .backgroundColor(this.palette.bgElevated)
       .borderRadius(10)
       .onClick(() => { this.selectedOutbound = AUTO_FASTEST_OUTBOUND; })
+
+      FlxOutboundGroupsSection({
+        palette: this.palette,
+        copy: this.copy,
+        nodes: this.nodes,
+        groups: $outboundGroups
+      })
 
       List({ space: 8 }) {
         ForEach(visible, (node: FlxOutboundNode) => {

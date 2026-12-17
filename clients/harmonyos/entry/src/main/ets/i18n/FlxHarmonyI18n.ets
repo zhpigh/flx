@@ -28,6 +28,18 @@ export interface HarmonyCopyBundle {
   shareReject: string;
   networkGuideTitle: string;
   retestConnectivity: string;
+  circleTitle: string;
+  vpnShareLabel: string;
+  newCircleLabel: string;
+  groupsTitle: string;
+  strictHoldLabel: string;
+  feedbackTitle: string;
+  feedbackSubtitle: string;
+  feedbackPreviewBtn: string;
+  feedbackConsentLabel: string;
+  feedbackRouteRelay: string;
+  feedbackRouteGithub: string;
+  feedbackRouteMail: string;
 }
 
 const COPY_MAP: Record<string, HarmonyCopyBundle> = {
@@ -53,7 +65,19 @@ const COPY_MAP: Record<string, HarmonyCopyBundle> = {
     shareFull: '完整共享',
     shareReject: '拒绝',
     networkGuideTitle: '鸿蒙后台保活与本地网络引导',
-    retestConnectivity: '自动复测连通性'
+    retestConnectivity: '自动复测连通性',
+    circleTitle: '畅联圈子（硬隔离）',
+    vpnShareLabel: '按圈子共享 VPN',
+    newCircleLabel: '高级：新建隔离圈子',
+    groupsTitle: '自定义出口组',
+    strictHoldLabel: 'StrictHold 守池（全离线阻断）',
+    feedbackTitle: '主权脱敏反馈',
+    feedbackSubtitle: '零静默上报：强制本地脱敏预览并经显式确认后提交。',
+    feedbackPreviewBtn: '生成脱敏预览',
+    feedbackConsentLabel: '我已核对上方脱敏内容，同意提交',
+    feedbackRouteRelay: '1. 匿名直传',
+    feedbackRouteGithub: '2. GitHub Issue',
+    feedbackRouteMail: '3. 复制邮件诊断包'
   },
   'en': {
     dir: 'ltr',
@@ -77,7 +101,19 @@ const COPY_MAP: Record<string, HarmonyCopyBundle> = {
     shareFull: 'Full Share',
     shareReject: 'Reject',
     networkGuideTitle: 'HarmonyOS Background & Local Network Guide',
-    retestConnectivity: 'Retest Connectivity'
+    retestConnectivity: 'Retest Connectivity',
+    circleTitle: 'Mesh Circle (Hard Isolation)',
+    vpnShareLabel: 'Per-Circle VPN Share',
+    newCircleLabel: 'Advanced: New Isolated Circle',
+    groupsTitle: 'Custom Outbound Groups',
+    strictHoldLabel: 'StrictHold (Fail-closed when offline)',
+    feedbackTitle: 'Sovereign Feedback',
+    feedbackSubtitle: 'Zero silent reporting. Mandatory local redaction preview & explicit consent.',
+    feedbackPreviewBtn: 'Generate Sanitized Preview',
+    feedbackConsentLabel: 'I reviewed the sanitized preview and consent to submit',
+    feedbackRouteRelay: '1. Anonymous Relay',
+    feedbackRouteGithub: '2. GitHub Issue',
+    feedbackRouteMail: '3. Copy Email Bundle'
   },
   'ja': {
     dir: 'ltr',
@@ -101,7 +137,19 @@ const COPY_MAP: Record<string, HarmonyCopyBundle> = {
     shareFull: '完全共有',
     shareReject: '拒否',
     networkGuideTitle: 'HarmonyOS バックグラウンド・LANガイド',
-    retestConnectivity: '接続を再テスト'
+    retestConnectivity: '接続を再テスト',
+    circleTitle: 'メッシュサークル',
+    vpnShareLabel: 'サークル別 VPN 共有',
+    newCircleLabel: '詳細: 新規サークル作成',
+    groupsTitle: 'カスタム出口グループ',
+    strictHoldLabel: 'StrictHold（オフライン時遮断）',
+    feedbackTitle: '匿名フィードバック',
+    feedbackSubtitle: '無断送信ゼロ・必須プレビューと明示的同意。',
+    feedbackPreviewBtn: 'マスク済みプレビュー生成',
+    feedbackConsentLabel: '内容を確認し送信に同意します',
+    feedbackRouteRelay: '1. 匿名リレー送信',
+    feedbackRouteGithub: '2. GitHub Issue',
+    feedbackRouteMail: '3. メール束をコピー'
   },
   'ar': {
     dir: 'rtl',
@@ -125,7 +173,19 @@ const COPY_MAP: Record<string, HarmonyCopyBundle> = {
     shareFull: 'مشاركة كاملة',
     shareReject: 'رفض',
     networkGuideTitle: 'دليل الخلفية والشبكة المحلية',
-    retestConnectivity: 'إعادة اختبار الاتصال'
+    retestConnectivity: 'إعادة اختبار الاتصال',
+    circleTitle: 'دائرة الشبكة (عزل صارم)',
+    vpnShareLabel: 'مشاركة VPN لكل دائرة',
+    newCircleLabel: 'متقدم: إنشاء دائرة معزولة',
+    groupsTitle: 'مجموعات الخروج المخصصة',
+    strictHoldLabel: 'StrictHold (حظر عند الانقطاع)',
+    feedbackTitle: 'ملاحظات آمنة ومجهولة',
+    feedbackSubtitle: 'لا إرسال صامت. معاينة منقحة إلزامية وموافقة صريحة.',
+    feedbackPreviewBtn: 'إنشاء معاينة منقحة',
+    feedbackConsentLabel: 'راجعت المعاينة المنقحة وأوافق على الإرسال',
+    feedbackRouteRelay: '1. إرسال عبر المرحل المجهول',
+    feedbackRouteGithub: '2. فتح GitHub Issue',
+    feedbackRouteMail: '3. نسخ حزمة البريد'
   }
 };
 

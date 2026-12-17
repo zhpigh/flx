@@ -20,6 +20,13 @@ import { resolveHarmonyCopy } from '../i18n/FlxHarmonyI18n';
 import { FlxNodesPanel } from './FlxNodesPanel';
 import { FlxRulesPanel } from './FlxRulesPanel';
 import { FlxMeshPanel } from './FlxMeshPanel';
+import { FlxFeedbackSection } from './FlxWave3031Panels';
+import {
+  FlxCircle,
+  FlxOutboundGroup,
+  computeActiveExitSummary,
+  createDefaultPersonalCircle
+} from '../model/FlxWave3031Models';
 
 type DeviceBreakpoint = 'phone' | 'pc' | 'tv';
 type MainTab = 'connect' | 'nodes' | 'rules' | 'mesh';
@@ -80,6 +87,9 @@ struct FlxMainPage {
     { group: 'Primary', nodeCount: 2, regionTags: ['JP', 'SG'], urlHidden: true, autoSyncOwnDevices: true }
   ];
   @State shareRequests: FlxSubShareRequest[] = [];
+  @State circles: FlxCircle[] = [createDefaultPersonalCircle()];
+  @State selectedCircleId: string = 'personal';
+  @State outboundGroups: FlxOutboundGroup[] = [];
 
   private currentPalette(): FlxHarmonyPalette {
     return resolveHarmonyPalette(this.themePreference, this.systemDark);
@@ -112,6 +122,7 @@ struct FlxMainPage {
     const palette = this.currentPalette();
     const copy = resolveHarmonyCopy(this.locale);
     const fastest = resolveAutoFastest(this.nodes, this.policies);
+    const activeExits = computeActiveExitSummary(this.outboundGroups, this.circles);
     const padInline = this.isTv() ? 96 : 20;
     const padBlock = this.isTv() ? 54 : 20;
     const bodySize = this.isTv() ? 24 : 15;
@@ -227,12 +238,27 @@ struct FlxMainPage {
           .padding({ top: 12, bottom: 12 })
           .borderWidth(this.isTv() ? 0 : { top: 1, bottom: 1 })
           .borderColor(palette.borderHairline)
+
+          if (activeExits.capsuleVisible) {
+            Row() {
+              Text('Active Exits').fontSize(13).fontColor(palette.textPrimary)
+              Blank()
+              Text(`G:${activeExits.activeGroupCount} C:${activeExits.borrowedCircleCount}`).fontSize(12).fontColor(palette.textSecondary)
+            }.width('100%').padding(10).backgroundColor(palette.bgSubtle).borderRadius(8)
+          }
+
+          FlxFeedbackSection({
+            palette: palette,
+            copy: copy,
+            locale: this.locale,
+            knownHosts: this.nodes.map((n) => n.server)
+          })
         }
         .width('100%')
         .layoutWeight(1)
         .alignItems(HorizontalAlign.Start)
       } else if (this.activeTab === 'nodes') {
-        FlxNodesPanel({ palette: palette, copy: copy, selectedOutbound: $selectedOutbound, nodes: $nodes, policies: $policies })
+        FlxNodesPanel({ palette: palette, copy: copy, selectedOutbound: $selectedOutbound, nodes: $nodes, policies: $policies, outboundGroups: $outboundGroups })
           .layoutWeight(1)
       } else if (this.activeTab === 'rules') {
         FlxRulesPanel({ palette: palette, rules: $rules, policies: $policies })
@@ -244,7 +270,9 @@ struct FlxMainPage {
           pairCode: $pairCode,
           peers: $peers,
           subSummaries: $subSummaries,
-          shareRequests: $shareRequests
+          shareRequests: $shareRequests,
+          circles: $circles,
+          selectedCircleId: $selectedCircleId
         })
           .layoutWeight(1)
       }

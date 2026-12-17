@@ -11,6 +11,8 @@ import {
   formatShortPairCode
 } from '../model/FlxWave18Models';
 import { HarmonyCopyBundle } from '../i18n/FlxHarmonyI18n';
+import { FlxCircle } from '../model/FlxWave3031Models';
+import { FlxCirclesSection } from './FlxWave3031Panels';
 
 /**
  * HarmonyOS NEXT Mesh (畅联) & Subscription Sovereignty panel:
@@ -28,6 +30,8 @@ export struct FlxMeshPanel {
   @Link peers: FlxMeshPeer[];
   @Link subSummaries: FlxSubscriptionSummary[];
   @Link shareRequests: FlxSubShareRequest[];
+  @Link circles: FlxCircle[];
+  @Link selectedCircleId: string;
   @State customRelayUrl: string = '';
   @State lastRetestStatus: string = 'Not tested';
 
@@ -39,6 +43,14 @@ export struct FlxMeshPanel {
   build() {
     Scroll() {
       Column({ space: 16 }) {
+        // Multi-Circle Hard Isolation (single-circle auto-hide + per-circle VPN share)
+        FlxCirclesSection({
+          palette: this.palette,
+          copy: this.copy,
+          circles: $circles,
+          selectedCircleId: $selectedCircleId
+        })
+
         // Permanent Pairing Code Card
         Column({ space: 10 }) {
           Text(this.copy.permanentPairTitle)

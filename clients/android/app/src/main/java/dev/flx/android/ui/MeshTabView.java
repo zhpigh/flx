@@ -37,6 +37,7 @@ public final class MeshTabView {
         FlxStateStore store,
         MeshLocalServer localServer,
         String statusNote,
+        FlxWave3031Controller w31,
         Callbacks cb
     ) {
         LinearLayout root = new LinearLayout(ctx);
@@ -59,6 +60,12 @@ public final class MeshTabView {
         sub.setLayoutParams(subLp);
         headerBox.addView(sub);
         root.addView(headerBox);
+
+        if (w31 != null) {
+            root.addView(FlxWave3031Views.buildCircleCard(
+                ctx, p, s, w31.getStore(), w31.showAdvancedCircle, w31.circleCallbacks()
+            ));
+        }
 
         if (statusNote != null && !statusNote.isEmpty()) {
             LinearLayout banner = FlxUiKit.card(ctx, p, 14);

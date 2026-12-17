@@ -139,6 +139,18 @@ namespace Flx.Windows.Shell
         public Task<string> DecideSubscriptionShareAsync(string requestId, SubscriptionShareDecision decision, CancellationToken ct = default) =>
             _rpc.DecideSubscriptionShareAsync(requestId, decision, _activeLocale, ct);
 
+        public Task<string> ListCirclesAsync(CancellationToken ct = default) => _rpc.ListCirclesAsync(_activeLocale, ct);
+        public Task<string> SetCircleVpnShareAsync(string circleId, VpnShareMode mode, string? targetGroupId = null, CancellationToken ct = default) =>
+            _rpc.SetCircleVpnShareAsync(circleId, mode, targetGroupId, _activeLocale, ct);
+        public Task<string> ListOutboundGroupsAsync(CancellationToken ct = default) => _rpc.ListGroupsAsync(_activeLocale, ct);
+        public Task<string> UpsertOutboundGroupAsync(OutboundGroupRecord group, CancellationToken ct = default) =>
+            _rpc.UpsertGroupAsync(group, _activeLocale, ct);
+        public Task<string> GetActiveExitsAsync(CancellationToken ct = default) => _rpc.GetActiveExitsAsync(_activeLocale, ct);
+        public Task<string> PreviewFeedbackAsync(FeedbackKind kind, string summary, CancellationToken ct = default) =>
+            _rpc.PreviewFeedbackAsync(kind, summary, null, true, _activeLocale, ct);
+        public Task<string> SubmitFeedbackAsync(FeedbackChannel channel, bool userConsented, FeedbackKind kind, string summary, CancellationToken ct = default) =>
+            _rpc.SubmitFeedbackAsync(channel, userConsented, kind, summary, false, _activeLocale, ct);
+
         /// <summary>
         /// Triggers one-click Windows Defender firewall allowance script (`Scripts\allow-windows-defender.ps1`)
         /// and automatically runs a post-configuration connectivity retest via `heal.run`.

@@ -42,19 +42,23 @@ public enum FlxIosTab: String, CaseIterable, Identifiable {
 public struct FlxIosHomeView: View {
     @ObservedObject private var themeStore: FlxIosThemeStore
     @ObservedObject private var viewModel: FlxIosViewModel
+    @ObservedObject private var wave3031Store: FlxIosWave3031Store
     @Environment(\.colorScheme) private var systemScheme
 
     @State private var selectedTab: FlxIosTab = .connect
     @State private var selectedLocale = "system"
     @State private var showLocaleSheet = false
+    @State private var showFeedbackSheet = false
     @State private var localeQuery = ""
 
     public init(
         themeStore: FlxIosThemeStore = FlxIosThemeStore(),
-        viewModel: FlxIosViewModel = FlxIosViewModel()
+        viewModel: FlxIosViewModel = FlxIosViewModel(),
+        wave3031Store: FlxIosWave3031Store = FlxIosWave3031Store()
     ) {
         self.themeStore = themeStore
         self.viewModel = viewModel
+        self.wave3031Store = wave3031Store
     }
 
     private var palette: FlxIosPalette {
@@ -67,7 +71,7 @@ public struct FlxIosHomeView: View {
                 .tabItem { Label("Connect", systemImage: "dot.radiowaves.left.and.right") }
                 .tag(FlxIosTab.connect)
 
-            FlxIosNodesView(viewModel: viewModel, palette: palette)
+            FlxIosNodesView(viewModel: viewModel, wave3031Store: wave3031Store, palette: palette)
                 .tabItem { Label("Nodes", systemImage: "server.rack") }
                 .tag(FlxIosTab.nodes)
 
@@ -75,12 +79,19 @@ public struct FlxIosHomeView: View {
                 .tabItem { Label("Rules", systemImage: "line.3.horizontal.decrease.circle") }
                 .tag(FlxIosTab.rules)
 
-            FlxIosMeshView(viewModel: viewModel, palette: palette)
+            FlxIosMeshView(viewModel: viewModel, wave3031Store: wave3031Store, palette: palette)
                 .tabItem { Label("Mesh", systemImage: "point.3.connected.trianglepath.dotted") }
                 .tag(FlxIosTab.mesh)
         }
         .sheet(isPresented: $showLocaleSheet) {
             localeSelectorSheet
+        }
+        .sheet(isPresented: $showFeedbackSheet) {
+            FlxIosFeedbackSheetView(
+                store: wave3031Store,
+                knownHosts: viewModel.nodes.map(\.server),
+                palette: palette
+            )
         }
     }
 
@@ -89,6 +100,7 @@ public struct FlxIosHomeView: View {
             VStack(alignment: .leading, spacing: 22) {
                 headerBar
                 primaryControlStage
+                FlxIosActiveExitsCapsule(summary: wave3031Store.activeExitSummary, palette: palette)
                 secondaryHairlineRows
             }
             .padding(.horizontal, FlxMobileMetrics.stagePaddingPt)
@@ -214,6 +226,18 @@ public struct FlxIosHomeView: View {
                         .foregroundColor(palette.statusAmber.color)
                         .frame(minHeight: FlxMobileMetrics.minTouchTargetPt)
                 }
+            }
+            .frame(minHeight: FlxMobileMetrics.minTouchTargetPt)
+            Divider().overlay(palette.borderHairline.color)
+            HStack {
+                Text("Sovereign Feedback")
+                    .font(.system(size: FlxMobileMetrics.bodyFontPt))
+                    .foregroundColor(palette.textPrimary.color)
+                Spacer()
+                Button("Preview & Submit") { showFeedbackSheet = true }
+                    .font(.system(size: 13, weight: .medium))
+                    .foregroundColor(palette.textSecondary.color)
+                    .frame(minHeight: FlxMobileMetrics.minTouchTargetPt)
             }
             .frame(minHeight: FlxMobileMetrics.minTouchTargetPt)
             Divider().overlay(palette.borderHairline.color)

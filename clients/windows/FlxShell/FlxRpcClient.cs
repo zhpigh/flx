@@ -16,7 +16,7 @@ namespace Flx.Windows.Shell
     /// JSON-RPC 2.0 client for Windows (`\\.\pipe\flx-daemon` primary + AF_UNIX UDS fallback)
     /// strictly aligned with `contracts/rpc-contract-vectors.json` and Wave 16-18 methods.
     /// </summary>
-    public sealed class FlxWindowsRpcClient
+    public sealed partial class FlxWindowsRpcClient
     {
         public const string DefaultPipeName = "flx-daemon";
         private readonly string _pipeName;

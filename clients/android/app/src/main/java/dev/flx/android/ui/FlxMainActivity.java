@@ -23,6 +23,7 @@ import android.widget.Toast;
 import dev.flx.android.mesh.MeshLocalServer;
 import dev.flx.android.model.FlxNode;
 import dev.flx.android.model.FlxStateStore;
+import dev.flx.android.model.FlxWave3031Store;
 import dev.flx.android.vpn.FlxVpnService;
 import java.io.File;
 import java.util.List;
@@ -43,6 +44,7 @@ public final class FlxMainActivity extends Activity {
     private FlxStateStore store;
     private MeshLocalServer localServer;
     private FlxMeshController meshController;
+    private FlxWave3031Controller wave3031Controller;
     private final ExecutorService io = Executors.newCachedThreadPool();
     private final Handler main = new Handler(Looper.getMainLooper());
 
@@ -66,6 +68,7 @@ public final class FlxMainActivity extends Activity {
         File recvDir = new File(getFilesDir(), "received");
         localServer = new MeshLocalServer(recvDir);
         meshController = new FlxMeshController(this, store, localServer, io, main, this::renderUi);
+        wave3031Controller = new FlxWave3031Controller(this, store, new FlxWave3031Store(this), io, main, this::renderUi);
         localServer.setListener((filename, sizeBytes, blake3, sha256, savedPath) -> {
             store.addTransfer(new FlxStateStore.TransferRecord(
                 "recv", filename, sizeBytes, blake3, sha256, "web_share", true, System.currentTimeMillis()
@@ -99,26 +102,18 @@ public final class FlxMainActivity extends Activity {
     @Override
     protected void onStop() {
         super.onStop();
-        try {
-            unregisterReceiver(vpnReceiver);
-        } catch (Exception ignored) {
-            // Receiver already unregistered.
-        }
+        try { unregisterReceiver(vpnReceiver); } catch (Exception ignored) { }
     }
 
     @Override
     protected void onDestroy() {
-        if (localServer != null) {
-            localServer.stop();
-        }
+        if (localServer != null) localServer.stop();
         io.shutdownNow();
         super.onDestroy();
     }
 
     private void handleIncomingIntent(Intent intent) {
-        if (intent == null) {
-            return;
-        }
+        if (intent == null) return;
         String tab = intent.getStringExtra("tab");
         if ("home".equals(tab)) currentTab = 0;
         else if ("nodes".equals(tab)) currentTab = 1;
@@ -144,11 +139,8 @@ public final class FlxMainActivity extends Activity {
             String fname = intent.getStringExtra("auto_send_filename");
             boolean fxt1 = intent.getBooleanExtra("auto_send_fxt1", false);
             meshController.sendProbeBytesToPeer(
-                autoPeer,
-                autoPin == null ? "" : autoPin,
-                (fname == null || fname.isEmpty()) ? "oppo-probe.txt" : fname,
-                probeText,
-                fxt1
+                autoPeer, autoPin == null ? "" : autoPin,
+                (fname == null || fname.isEmpty()) ? "oppo-probe.txt" : fname, probeText, fxt1
             );
         }
         if (Intent.ACTION_SEND.equals(intent.getAction())) {
@@ -229,7 +221,7 @@ public final class FlxMainActivity extends Activity {
 
     private View buildCurrentTab(FlxPalette p, FlxStrings s) {
         if (currentTab == 0) {
-            return HomeTabView.build(this, p, s, store, new HomeTabView.Callbacks() {
+            return HomeTabView.build(this, p, s, store, wave3031Controller.getStore().getActiveExitSummary(), new HomeTabView.Callbacks() {
                 @Override public void onToggleVpn() { toggleVpn(); }
                 @Override public void onSelectMode(String mode) { store.setRoutingMode(mode); renderUi(); }
                 @Override public void onPingActiveNode() { pingNodes(true); }
@@ -237,7 +229,7 @@ public final class FlxMainActivity extends Activity {
             });
         }
         if (currentTab == 1) {
-            return NodesTabView.build(this, p, s, store, new NodesTabView.Callbacks() {
+            return NodesTabView.build(this, p, s, store, wave3031Controller, new NodesTabView.Callbacks() {
                 @Override public void onImportInput(String rawInput) { importNodesOrSubscription(rawInput); }
                 @Override public void onScanQr() { launchQrScanner(s); }
                 @Override public void onPingAll() { pingNodes(false); }
@@ -246,7 +238,7 @@ public final class FlxMainActivity extends Activity {
             });
         }
         if (currentTab == 2) {
-            return MeshTabView.build(this, p, s, store, localServer, meshController.getStatusNote(), new MeshTabView.Callbacks() {
+            return MeshTabView.build(this, p, s, store, localServer, meshController.getStatusNote(), wave3031Controller, new MeshTabView.Callbacks() {
                 @Override public void onProbeAndPair(String input, String pin) { meshController.probeAndPair(input, pin); }
                 @Override public void onGenerateLocalPair() { meshController.startLocalPairingServer(); }
                 @Override public void onCopyLocalPair(String text) { meshController.copyToClipboard(text); }
@@ -254,7 +246,7 @@ public final class FlxMainActivity extends Activity {
                 @Override public void onReceiveFromPeer(String ep, String pin) { meshController.receiveFileFromPeer(ep, pin); }
             });
         }
-        return SettingsTabView.build(this, p, s, store, new SettingsTabView.Callbacks() {
+        return SettingsTabView.build(this, p, s, store, wave3031Controller, new SettingsTabView.Callbacks() {
             @Override public void onSelectLocale(String localeId) { store.setLocaleId(localeId); renderUi(); }
             @Override public void onSelectTheme(String themeId) { store.setThemeId(themeId); renderUi(); }
         });

@@ -13,10 +13,16 @@ import SwiftUI
 ///   long-press contextMenu, and the `...` overflow menu.
 public struct FlxIosNodesView: View {
     @ObservedObject private var viewModel: FlxIosViewModel
+    @ObservedObject private var wave3031Store: FlxIosWave3031Store
     private let palette: FlxIosPalette
 
-    public init(viewModel: FlxIosViewModel, palette: FlxIosPalette) {
+    public init(
+        viewModel: FlxIosViewModel,
+        wave3031Store: FlxIosWave3031Store = FlxIosWave3031Store(),
+        palette: FlxIosPalette
+    ) {
         self.viewModel = viewModel
+        self.wave3031Store = wave3031Store
         self.palette = palette
     }
 
@@ -26,6 +32,9 @@ public struct FlxIosNodesView: View {
             List {
                 Section("Default Exit") {
                     autoSelectRow
+                }
+                Section("Custom Outbound Groups") {
+                    FlxIosOutboundGroupsView(store: wave3031Store, nodes: viewModel.nodes, palette: palette)
                 }
                 Section("Nodes") {
                     ForEach(viewModel.visibleNodes) { node in

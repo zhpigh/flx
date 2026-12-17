@@ -15,18 +15,25 @@ import SwiftUI
 /// - iOS Local Network 1-3 step guide + auto retest.
 public struct FlxIosMeshView: View {
     @ObservedObject private var viewModel: FlxIosViewModel
+    @ObservedObject private var wave3031Store: FlxIosWave3031Store
     private let palette: FlxIosPalette
 
     @State private var customRelayInput = ""
 
-    public init(viewModel: FlxIosViewModel, palette: FlxIosPalette) {
+    public init(
+        viewModel: FlxIosViewModel,
+        wave3031Store: FlxIosWave3031Store = FlxIosWave3031Store(),
+        palette: FlxIosPalette
+    ) {
         self.viewModel = viewModel
+        self.wave3031Store = wave3031Store
         self.palette = palette
     }
 
     public var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
+                FlxIosCircleSectionView(store: wave3031Store, palette: palette)
                 permanentPairCard
                 pairedDevicesCard
                 subscriptionSovereigntyCard

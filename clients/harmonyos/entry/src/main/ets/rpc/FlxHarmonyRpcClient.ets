@@ -8,6 +8,14 @@ import {
   FlxSubscriptionShareDecision,
   normalizeForegroundMode
 } from '../model/FlxWave18Models';
+import {
+  FlxFeedbackChannel,
+  FlxFeedbackKind,
+  FlxOutagePolicy,
+  FlxOutboundGroup,
+  FlxOutboundGroupStrategy,
+  FlxVpnShareMode
+} from '../model/FlxWave3031Models';
 
 /**
  * HarmonyOS NEXT N-API JSON-RPC 2.0 adapter aligned with `contracts/rpc-contract-vectors.json`.
@@ -143,6 +151,123 @@ export class FlxHarmonyRpcClient {
       min_throughput_kbps: 1,
       client_plane: 'user'
     }), locale);
+  }
+
+  // Wave 31: Multi-Circle Hard Isolation
+  circleList(locale?: string): string {
+    return this.call('circle.list', this.humanParams({}), locale);
+  }
+
+  circleCreate(circleId: string, displayName: string, locale?: string): string {
+    return this.call('circle.create', this.humanParams({
+      circle_id: circleId,
+      display_name: displayName
+    }), locale);
+  }
+
+  circleToggle(circleId: string, enabled: boolean, locale?: string): string {
+    return this.call('circle.toggle', this.humanParams({
+      circle_id: circleId,
+      enabled: enabled
+    }), locale);
+  }
+
+  circleSetVpnShare(circleId: string, mode: FlxVpnShareMode, targetGroupId?: string, locale?: string): string {
+    const extra: Record<string, Object> = { circle_id: circleId, mode: mode };
+    if (targetGroupId && targetGroupId.trim().length > 0) {
+      extra['target_group_id'] = targetGroupId.trim();
+    }
+    return this.call('circle.set_vpn_share', this.humanParams(extra), locale);
+  }
+
+  circleAddBridge(sourceCircleId: string, targetCircleId: string, allowedPorts: number[], locale?: string): string {
+    return this.call('circle.add_bridge', this.humanParams({
+      source_circle_id: sourceCircleId,
+      target_circle_id: targetCircleId,
+      allowed_ports: allowedPorts
+    }), locale);
+  }
+
+  // Wave 31: Custom Outbound Groups & Concurrent Active Exits
+  groupList(locale?: string): string {
+    return this.call('group.list', this.humanParams({}), locale);
+  }
+
+  groupUpsert(group: FlxOutboundGroup, locale?: string): string {
+    return this.call('group.upsert', this.humanParams({
+      group_id: group.groupId,
+      name: group.name,
+      enabled: group.enabled,
+      node_ids: group.nodeIds,
+      strategy: group.strategy,
+      outage_policy: group.outagePolicy,
+      bindings: group.bindings
+    }), locale);
+  }
+
+  groupToggle(groupId: string, enabled: boolean, locale?: string): string {
+    return this.call('group.toggle', this.humanParams({ group_id: groupId, enabled: enabled }), locale);
+  }
+
+  groupDelete(groupId: string, locale?: string): string {
+    return this.call('group.delete', this.humanParams({ group_id: groupId }), locale);
+  }
+
+  groupSelectPool(
+    nodeIds: string[],
+    strategy: FlxOutboundGroupStrategy = 'fastest',
+    outagePolicy: FlxOutagePolicy = 'strict_hold',
+    enabled: boolean = true,
+    locale?: string
+  ): string {
+    return this.call('group.select_pool', this.humanParams({
+      node_ids: nodeIds,
+      strategy: strategy,
+      outage_policy: outagePolicy,
+      enabled: enabled
+    }), locale);
+  }
+
+  routeActiveExits(locale?: string): string {
+    return this.call('route.active_exits', this.humanParams({}), locale);
+  }
+
+  // Wave 30: Sovereign Feedback (Zero Silent Reporting)
+  feedbackPreview(kind: FlxFeedbackKind, summary: string, includeEnv: boolean = true, locale?: string): string {
+    return this.call('feedback.preview', this.humanParams({
+      kind: kind,
+      summary: summary,
+      include_env: includeEnv
+    }), locale);
+  }
+
+  feedbackSubmit(
+    channel: FlxFeedbackChannel,
+    userConsented: boolean,
+    kind: FlxFeedbackKind,
+    summary: string,
+    fromPendingCrash: boolean = false,
+    locale?: string
+  ): string {
+    return this.call('feedback.submit', this.humanParams({
+      channel: channel,
+      user_consented: userConsented,
+      from_pending_crash: fromPendingCrash,
+      kind: kind,
+      summary: summary
+    }), locale);
+  }
+
+  feedbackCrashPending(locale?: string): string {
+    return this.call('feedback.crash_pending', this.humanParams({}), locale);
+  }
+
+  feedbackCrashDismiss(locale?: string): string {
+    return this.call('feedback.crash_dismiss', this.humanParams({}), locale);
+  }
+
+  feedbackReportFriction(summary: string, locale?: string): string {
+    return this.call('feedback.report_friction', this.humanParams({ summary: summary }), locale);
   }
 
   private serializeCondition(c: FlxRuleCondition): Record<string, Object> {

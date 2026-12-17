@@ -249,8 +249,9 @@ public final class JvmSelfTest {
     }
 }
 EOF
-javac -source 11 -target 11 -encoding UTF-8 -classpath "${ANDROID_JAR}:${BUILD_DIR}/classes" -d "${BUILD_DIR}" "${BUILD_DIR}/JvmSelfTest.java"
+javac -source 11 -target 11 -encoding UTF-8 -classpath "${ANDROID_JAR}:${BUILD_DIR}/classes" -d "${BUILD_DIR}" "${BUILD_DIR}/JvmSelfTest.java" "${SCRIPT_DIR}/Wave3031JvmTest.java"
 java -cp "${BUILD_DIR}:${BUILD_DIR}/classes:${ANDROID_JAR}" JvmSelfTest
+java -cp "${BUILD_DIR}:${BUILD_DIR}/classes:${ANDROID_JAR}" Wave3031JvmTest
 
 echo "==> [5/6] d8 dex compilation + zipalign"
 CLASS_FILES=()

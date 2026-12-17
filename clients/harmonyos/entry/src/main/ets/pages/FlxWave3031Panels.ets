@@ -1,0 +1,286 @@
+// SPDX-License-Identifier: Apache-2.0
+
+import { FlxHarmonyPalette } from '../theme/FlxThemeTokens';
+import { HarmonyCopyBundle } from '../i18n/FlxHarmonyI18n';
+import { FlxOutboundNode } from '../model/FlxWave18Models';
+import {
+  FlxCircle,
+  FlxFeedbackChannel,
+  FlxFeedbackKind,
+  FlxFeedbackPreview,
+  FlxOutboundGroup,
+  FlxVpnShareMode,
+  buildFeedbackPreview,
+  canSubmitFeedback,
+  createIsolatedCircle,
+  shouldShowCircleSwitcher
+} from '../model/FlxWave3031Models';
+
+/**
+ * HarmonyOS NEXT ArkUI progressive-disclosure components for Wave 30 & Wave 31:
+ * - Multi-circle hard isolation (single-circle auto-hide + per-circle VPN Share)
+ * - Custom outbound groups (multi-select node pool + StrictHold toggle, zero bare trash)
+ * - Sovereign 3-route feedback (mandatory sanitized preview + explicit consent gate).
+ */
+
+@Component
+export struct FlxCirclesSection {
+  @Prop palette: FlxHarmonyPalette;
+  @Prop copy: HarmonyCopyBundle;
+  @Link circles: FlxCircle[];
+  @Link selectedCircleId: string;
+  @State showAdvancedNew: boolean = false;
+  @State newCircleName: string = '';
+
+  private nextVpnShareMode(cur: FlxVpnShareMode): FlxVpnShareMode {
+    if (cur === 'disabled') return 'exit_only';
+    if (cur === 'exit_only') return 'full_sub_sync';
+    return 'disabled';
+  }
+
+  build() {
+    const active = this.circles.find((c) => c.circleId === this.selectedCircleId) ?? this.circles[0];
+    Column({ space: 10 }) {
+      Row() {
+        Text(this.copy.circleTitle).fontSize(15).fontWeight(FontWeight.Medium).fontColor(this.palette.textPrimary)
+        Blank()
+        Text(`${active.subnetCidr} · ${active.dnsSuffix}`).fontSize(11).fontColor(this.palette.textSecondary)
+      }.width('100%')
+
+      // Progressive disclosure: hide circle switcher when only 1 circle exists
+      if (shouldShowCircleSwitcher(this.circles)) {
+        Row({ space: 8 }) {
+          ForEach(this.circles, (c: FlxCircle) => {
+            Button(c.displayName)
+              .height(40)
+              .fontColor(c.circleId === active.circleId ? this.palette.accentContrast : this.palette.textSecondary)
+              .backgroundColor(c.circleId === active.circleId ? this.palette.accent : this.palette.bgRaised)
+              .onClick(() => { this.selectedCircleId = c.circleId; })
+          })
+        }
+      }
+
+      Row() {
+        Text(`${this.copy.vpnShareLabel} (${active.displayName})`).fontSize(13).fontColor(this.palette.textSecondary)
+        Blank()
+        Button(active.vpnShareMode)
+          .height(40)
+          .fontColor(this.palette.textPrimary)
+          .backgroundColor(this.palette.bgRaised)
+          .onClick(() => {
+            const nextMode = this.nextVpnShareMode(active.vpnShareMode);
+            this.circles = this.circles.map((c) =>
+              c.circleId === active.circleId ? { ...c, vpnShareMode: nextMode } : c
+            );
+          })
+      }.width('100%')
+
+      Button(this.copy.newCircleLabel)
+        .height(36)
+        .backgroundColor(Color.Transparent)
+        .fontColor(this.palette.textSecondary)
+        .onClick(() => { this.showAdvancedNew = !this.showAdvancedNew; })
+
+      if (this.showAdvancedNew) {
+        TextInput({ placeholder: 'Family / Studio', text: this.newCircleName })
+          .fontSize(16)
+          .backgroundColor(this.palette.bgElevated)
+          .fontColor(this.palette.textPrimary)
+          .onChange((v: string) => { this.newCircleName = v; })
+        Button('Create')
+          .width('100%')
+          .height(44)
+          .backgroundColor(this.palette.accent)
+          .fontColor(this.palette.accentContrast)
+          .onClick(() => {
+            const label = this.newCircleName.trim() || `Circle ${this.circles.length + 1}`;
+            const slug = label.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || `c-${this.circles.length + 1}`;
+            const created = createIsolatedCircle(slug, label, this.circles.length + 1);
+            this.circles = [...this.circles, created];
+            this.selectedCircleId = created.circleId;
+            this.newCircleName = '';
+            this.showAdvancedNew = false;
+          })
+      }
+    }
+    .width('100%')
+    .padding(14)
+    .backgroundColor(this.palette.bgSubtle)
+    .borderRadius(12)
+    .alignItems(HorizontalAlign.Start)
+  }
+}
+
+@Component
+export struct FlxOutboundGroupsSection {
+  @Prop palette: FlxHarmonyPalette;
+  @Prop copy: HarmonyCopyBundle;
+  @Prop nodes: FlxOutboundNode[];
+  @Link groups: FlxOutboundGroup[];
+  @State showBuilder: boolean = false;
+  @State draftName: string = '';
+  @State draftNodes: string[] = [];
+  @State draftStrictHold: boolean = true;
+
+  build() {
+    Column({ space: 8 }) {
+      Row() {
+        Text(this.copy.groupsTitle).fontSize(15).fontWeight(FontWeight.Medium).fontColor(this.palette.textPrimary)
+        Blank()
+        Button(this.showBuilder ? '-' : '+')
+          .height(36)
+          .backgroundColor(this.palette.bgRaised)
+          .fontColor(this.palette.textPrimary)
+          .onClick(() => { this.showBuilder = !this.showBuilder; })
+      }.width('100%')
+
+      ForEach(this.groups, (g: FlxOutboundGroup) => {
+        Row({ space: 8 }) {
+          Column({ space: 2 }) {
+            Text(`${g.name} (${g.nodeIds.length})`).fontSize(14).fontColor(this.palette.textPrimary)
+            Text(`${g.strategy} · ${g.outagePolicy}`).fontSize(11).fontColor(this.palette.textSecondary)
+          }.alignItems(HorizontalAlign.Start)
+          Blank()
+          Button(g.outagePolicy === 'strict_hold' ? 'HOLD' : 'FALL').height(36).onClick(() => {
+            this.groups = this.groups.map((item) =>
+              item.groupId === g.groupId
+                ? { ...item, outagePolicy: item.outagePolicy === 'strict_hold' ? 'fallback_default' : 'strict_hold' }
+                : item
+            );
+          })
+          Button(g.enabled ? 'ON' : 'OFF').height(36).onClick(() => {
+            this.groups = this.groups.map((item) => item.groupId === g.groupId ? { ...item, enabled: !item.enabled } : item);
+          })
+        }.width('100%').padding(8).backgroundColor(this.palette.bgElevated).borderRadius(8)
+      })
+
+      if (this.showBuilder) {
+        TextInput({ placeholder: 'AI Pool', text: this.draftName })
+          .fontSize(16)
+          .backgroundColor(this.palette.bgElevated)
+          .fontColor(this.palette.textPrimary)
+          .onChange((v: string) => { this.draftName = v; })
+        ForEach(this.nodes, (n: FlxOutboundNode) => {
+          Button(`${this.draftNodes.includes(n.name) ? '[x]' : '[ ]'} ${n.name}`)
+            .height(36)
+            .backgroundColor(this.palette.bgElevated)
+            .fontColor(this.palette.textPrimary)
+            .onClick(() => {
+              this.draftNodes = this.draftNodes.includes(n.name)
+                ? this.draftNodes.filter((id) => id !== n.name)
+                : [...this.draftNodes, n.name];
+            })
+        })
+        Button(`${this.draftStrictHold ? '[x]' : '[ ]'} ${this.copy.strictHoldLabel}`)
+          .height(40)
+          .backgroundColor(Color.Transparent)
+          .fontColor(this.palette.textPrimary)
+          .onClick(() => { this.draftStrictHold = !this.draftStrictHold; })
+        Button('Save Group')
+          .width('100%')
+          .height(44)
+          .backgroundColor(this.palette.accent)
+          .fontColor(this.palette.accentContrast)
+          .onClick(() => {
+            if (this.draftNodes.length === 0) return;
+            const name = this.draftName.trim() || `Pool ${this.groups.length + 1}`;
+            this.groups = [...this.groups, {
+              groupId: `grp-${this.groups.length + 1}`,
+              name: name,
+              kind: 'named',
+              enabled: true,
+              nodeIds: [...this.draftNodes],
+              strategy: 'fastest',
+              outagePolicy: this.draftStrictHold ? 'strict_hold' : 'fallback_default',
+              bindings: []
+            }];
+            this.draftName = '';
+            this.draftNodes = [];
+            this.showBuilder = false;
+          })
+      }
+    }
+    .width('100%')
+    .padding(12)
+    .backgroundColor(this.palette.bgSubtle)
+    .borderRadius(10)
+    .alignItems(HorizontalAlign.Start)
+  }
+}
+
+@Component
+export struct FlxFeedbackSection {
+  @Prop palette: FlxHarmonyPalette;
+  @Prop copy: HarmonyCopyBundle;
+  @Prop locale: string;
+  @Prop knownHosts: string[];
+  @State expanded: boolean = false;
+  @State kind: FlxFeedbackKind = 'bug';
+  @State summary: string = '';
+  @State preview: FlxFeedbackPreview | null = null;
+  @State userConsented: boolean = false;
+  @State statusNote: string = '';
+
+  private trySubmit(channel: FlxFeedbackChannel): void {
+    if (!canSubmitFeedback(this.userConsented, channel, this.preview)) {
+      this.statusNote = 'UNAUTHORIZED:ConsentRequired';
+      return;
+    }
+    this.statusNote = `READY ${channel} (${this.preview?.id ?? ''})`;
+  }
+
+  build() {
+    Column({ space: 10 }) {
+      Row() {
+        Text(this.copy.feedbackTitle).fontSize(15).fontWeight(FontWeight.Medium).fontColor(this.palette.textPrimary)
+        Blank()
+        Button(this.expanded ? '-' : '+').height(36).onClick(() => { this.expanded = !this.expanded; })
+      }.width('100%')
+      Text(this.copy.feedbackSubtitle).fontSize(12).fontColor(this.palette.textSecondary)
+
+      if (this.expanded) {
+        TextInput({ placeholder: 'Summary...', text: this.summary })
+          .fontSize(16)
+          .backgroundColor(this.palette.bgElevated)
+          .fontColor(this.palette.textPrimary)
+          .onChange((v: string) => { this.summary = v; })
+        Button(this.copy.feedbackPreviewBtn)
+          .width('100%')
+          .height(44)
+          .backgroundColor(this.palette.bgRaised)
+          .fontColor(this.palette.textPrimary)
+          .onClick(() => {
+            this.userConsented = false;
+            this.preview = buildFeedbackPreview(this.kind, this.summary, this.locale, this.knownHosts);
+            this.statusNote = this.preview ? `VERIFIED (${this.preview.id})` : 'EmptySummary';
+          })
+
+        if (this.preview !== null) {
+          Text(this.preview.jsonPlaintext).fontSize(11).fontColor(this.palette.textSecondary)
+          Button(`${this.userConsented ? '[x]' : '[ ]'} ${this.copy.feedbackConsentLabel}`)
+            .height(40)
+            .backgroundColor(Color.Transparent)
+            .fontColor(this.palette.textPrimary)
+            .onClick(() => { this.userConsented = !this.userConsented; })
+          Button(this.copy.feedbackRouteRelay).width('100%').height(44).enabled(this.userConsented)
+            .backgroundColor(this.palette.accent).fontColor(this.palette.accentContrast)
+            .onClick(() => { this.trySubmit('anonymous-relay'); })
+          Button(this.copy.feedbackRouteGithub).width('100%').height(44).enabled(this.userConsented)
+            .backgroundColor(this.palette.bgRaised).fontColor(this.palette.textPrimary)
+            .onClick(() => { this.trySubmit('github-url'); })
+          Button(this.copy.feedbackRouteMail).width('100%').height(44).enabled(this.userConsented)
+            .backgroundColor(this.palette.bgRaised).fontColor(this.palette.textPrimary)
+            .onClick(() => { this.trySubmit('mailto'); })
+        }
+        if (this.statusNote.length > 0) {
+          Text(this.statusNote).fontSize(12).fontColor(this.palette.textSecondary)
+        }
+      }
+    }
+    .width('100%')
+    .padding(12)
+    .backgroundColor(this.palette.bgSubtle)
+    .borderRadius(10)
+    .alignItems(HorizontalAlign.Start)
+  }
+}

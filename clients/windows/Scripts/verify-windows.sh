@@ -14,8 +14,11 @@ required_files=(
     "FlxService/FlxWindowsService.cs"
     "FlxShell/FlxThemeTokens.cs"
     "FlxShell/FlxWave18Models.cs"
+    "FlxShell/FlxWave3031Models.cs"
     "FlxShell/FlxRpcClient.cs"
+    "FlxShell/FlxRpcClientWave3031.cs"
     "FlxShell/FlxWindowsViews.cs"
+    "FlxShell/FlxWindowsWave3031Views.cs"
     "FlxShell/MainWindow.xaml.cs"
     "FlxShell/FlxWindows.csproj"
     "Scripts/allow-windows-defender.ps1"
@@ -88,6 +91,17 @@ check_ps1_balance(
     win_dir / "Scripts/build-windows-package.ps1",
     ("Set-StrictMode", "MakeAppx.exe", "ISCC.exe", "Get-FileHash", "SHA256", "SHA256SUMS.txt", "CheckOnly"),
 )
+
+# 4. Validate Wave 30 + Wave 31 C# contract parity & zero silent reporting
+cs_blob = "\n".join(p.read_text(encoding="utf-8") for p in sorted((win_dir / "FlxShell").glob("*.cs")))
+for tok in (
+    "circle.list", "circle.create", "circle.toggle", "circle.set_vpn_share", "circle.add_bridge",
+    "group.list", "group.upsert", "group.toggle", "group.delete", "group.select_pool",
+    "route.active_exits", "strict_hold", "exit_only", "hard_isolated",
+    "feedback.preview", "feedback.submit", "feedback.crash_pending", "feedback.crash_dismiss",
+    "sovereign.feedback.v1", "user_consented", "anonymous-relay", "github-url", "mailto",
+):
+    require(tok in cs_blob, f"Missing Wave 30/31 contract token in Windows FlxShell: {tok}")
 PY
 
 if command -v pwsh >/dev/null 2>&1; then

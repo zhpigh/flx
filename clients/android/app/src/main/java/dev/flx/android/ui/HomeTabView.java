@@ -12,6 +12,7 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 import dev.flx.android.model.FlxNode;
 import dev.flx.android.model.FlxStateStore;
+import dev.flx.android.model.FlxWave3031Models.ActiveExitSummary;
 import dev.flx.android.vpn.FlxVpnService;
 
 /**
@@ -26,7 +27,14 @@ public final class HomeTabView {
         void onOpenNodesTab();
     }
 
-    public static View build(Context ctx, FlxPalette p, FlxStrings s, FlxStateStore store, Callbacks cb) {
+    public static View build(
+        Context ctx,
+        FlxPalette p,
+        FlxStrings s,
+        FlxStateStore store,
+        ActiveExitSummary activeExits,
+        Callbacks cb
+    ) {
         LinearLayout root = new LinearLayout(ctx);
         root.setOrientation(LinearLayout.VERTICAL);
 
@@ -186,6 +194,9 @@ public final class HomeTabView {
         nodeCard.addView(tunRow);
 
         root.addView(nodeCard);
+        if (activeExits != null && activeExits.capsuleVisible) {
+            root.addView(FlxWave3031Views.buildActiveExitCapsule(ctx, p, s, activeExits));
+        }
         return root;
     }
 }

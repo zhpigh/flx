@@ -10,7 +10,7 @@ from __future__ import annotations
 import ctypes
 import json
 import socket
-from typing import Any, Dict, Optional
+from typing import Any, Dict, Optional, Sequence
 
 from flx_wave18_models import (
     AUTO_FASTEST_OUTBOUND,
@@ -18,6 +18,14 @@ from flx_wave18_models import (
     RuleCondition,
     SUBSCRIPTION_SHARE_DECISIONS,
     normalize_foreground_mode,
+)
+from flx_wave3031_models import (
+    FEEDBACK_CHANNELS,
+    FEEDBACK_KINDS,
+    GROUP_STRATEGIES,
+    OUTAGE_POLICIES,
+    OutboundGroup,
+    VPN_SHARE_MODES,
 )
 
 
@@ -167,3 +175,147 @@ class FlxLinuxRpcClient:
             self._human_params({"target": target, "timeout_ms": 1200, "min_throughput_kbps": 1, "client_plane": "user"}),
             locale,
         )
+
+    # Wave 31: Multi-Circle Hard Isolation
+    def circle_list(self, locale: Optional[str] = None) -> Dict[str, Any]:
+        return self.call("circle.list", self._human_params({}), locale)
+
+    def circle_create(self, circle_id: str, display_name: str, locale: Optional[str] = None) -> Dict[str, Any]:
+        return self.call(
+            "circle.create",
+            self._human_params({"circle_id": circle_id, "display_name": display_name}),
+            locale,
+        )
+
+    def circle_toggle(self, circle_id: str, enabled: bool, locale: Optional[str] = None) -> Dict[str, Any]:
+        return self.call(
+            "circle.toggle",
+            self._human_params({"circle_id": circle_id, "enabled": bool(enabled)}),
+            locale,
+        )
+
+    def circle_set_vpn_share(
+        self,
+        circle_id: str,
+        mode: str,
+        target_group_id: Optional[str] = None,
+        locale: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        safe_mode = mode if mode in VPN_SHARE_MODES else "disabled"
+        extra: Dict[str, Any] = {"circle_id": circle_id, "mode": safe_mode}
+        if target_group_id:
+            extra["target_group_id"] = target_group_id
+        return self.call("circle.set_vpn_share", self._human_params(extra), locale)
+
+    def circle_add_bridge(
+        self,
+        source_circle_id: str,
+        target_circle_id: str,
+        allowed_ports: Sequence[int],
+        locale: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        return self.call(
+            "circle.add_bridge",
+            self._human_params({
+                "source_circle_id": source_circle_id,
+                "target_circle_id": target_circle_id,
+                "allowed_ports": [int(p) for p in allowed_ports],
+            }),
+            locale,
+        )
+
+    # Wave 31: Custom Outbound Groups & Concurrent Active Exits
+    def group_list(self, locale: Optional[str] = None) -> Dict[str, Any]:
+        return self.call("group.list", self._human_params({}), locale)
+
+    def group_upsert(self, group: OutboundGroup, locale: Optional[str] = None) -> Dict[str, Any]:
+        return self.call(
+            "group.upsert",
+            self._human_params({
+                "group_id": group.group_id,
+                "name": group.name,
+                "enabled": group.enabled,
+                "node_ids": list(group.node_ids),
+                "strategy": group.strategy if group.strategy in GROUP_STRATEGIES else "fastest",
+                "outage_policy": group.outage_policy if group.outage_policy in OUTAGE_POLICIES else "strict_hold",
+                "bindings": list(group.bindings),
+            }),
+            locale,
+        )
+
+    def group_toggle(self, group_id: str, enabled: bool, locale: Optional[str] = None) -> Dict[str, Any]:
+        return self.call("group.toggle", self._human_params({"group_id": group_id, "enabled": bool(enabled)}), locale)
+
+    def group_delete(self, group_id: str, locale: Optional[str] = None) -> Dict[str, Any]:
+        return self.call("group.delete", self._human_params({"group_id": group_id}), locale)
+
+    def group_select_pool(
+        self,
+        node_ids: Sequence[str],
+        strategy: str = "fastest",
+        outage_policy: str = "strict_hold",
+        enabled: bool = True,
+        locale: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        return self.call(
+            "group.select_pool",
+            self._human_params({
+                "node_ids": list(node_ids),
+                "strategy": strategy if strategy in GROUP_STRATEGIES else "fastest",
+                "outage_policy": outage_policy if outage_policy in OUTAGE_POLICIES else "strict_hold",
+                "enabled": bool(enabled),
+            }),
+            locale,
+        )
+
+    def route_active_exits(self, locale: Optional[str] = None) -> Dict[str, Any]:
+        return self.call("route.active_exits", self._human_params({}), locale)
+
+    # Wave 30: Sovereign Feedback (Zero Silent Reporting)
+    def feedback_preview(
+        self,
+        summary: str,
+        kind: str = "bug",
+        repro_steps: Sequence[str] = (),
+        include_env: bool = True,
+        locale: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        extra: Dict[str, Any] = {
+            "kind": kind if kind in FEEDBACK_KINDS else "bug",
+            "summary": summary,
+            "include_env": bool(include_env),
+        }
+        if repro_steps:
+            extra["repro_steps"] = list(repro_steps)
+        return self.call("feedback.preview", self._human_params(extra), locale)
+
+    def feedback_submit(
+        self,
+        channel: str,
+        user_consented: bool,
+        summary: str,
+        kind: str = "bug",
+        from_pending_crash: bool = False,
+        locale: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        safe_ch = channel if channel in FEEDBACK_CHANNELS else "dry-run"
+        return self.call(
+            "feedback.submit",
+            self._human_params({
+                "channel": safe_ch,
+                "user_consented": bool(user_consented),
+                "from_pending_crash": bool(from_pending_crash),
+                "kind": kind if kind in FEEDBACK_KINDS else "bug",
+                "summary": summary,
+            }),
+            locale,
+        )
+
+    def feedback_crash_pending(self, locale: Optional[str] = None) -> Dict[str, Any]:
+        return self.call("feedback.crash_pending", self._human_params({}), locale)
+
+    def feedback_crash_dismiss(self, locale: Optional[str] = None) -> Dict[str, Any]:
+        return self.call("feedback.crash_dismiss", self._human_params({}), locale)
+
+    def feedback_report_friction(self, summary: str, locale: Optional[str] = None) -> Dict[str, Any]:
+        return self.call("feedback.report_friction", self._human_params({"summary": summary}), locale)

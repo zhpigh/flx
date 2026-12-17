@@ -103,6 +103,24 @@ public final class FlxStrings {
         put(EN, "settings.follow_system", "Follow System");
         put(EN, "settings.sovereignty", "Zero-relay direct pairing, strict minimal VPN permissions, Apache-2.0.");
         put(EN, "settings.version", "Version");
+        put(EN, "w31.active_exits", "Active Exits");
+        put(EN, "w31.circle_title", "Mesh Circle");
+        put(EN, "w31.vpn_share", "VPN Share");
+        put(EN, "w31.new_circle", "Advanced: New Isolated Circle");
+        put(EN, "w31.circle_name_hint", "Circle name (e.g. Family, Studio)");
+        put(EN, "w31.create_circle", "Create Circle");
+        put(EN, "w31.groups_title", "Custom Outbound Groups");
+        put(EN, "w31.group_name_hint", "Group name (e.g. AI Pool)");
+        put(EN, "w31.strict_hold", "StrictHold (Fail-closed if pool offline)");
+        put(EN, "w31.save_group", "Save Outbound Group");
+        put(EN, "w30.feedback_title", "Sovereign Feedback");
+        put(EN, "w30.feedback_subtitle", "Zero silent telemetry. Mandatory local redaction preview & explicit confirmation.");
+        put(EN, "w30.summary_hint", "Describe the issue or request...");
+        put(EN, "w30.generate_preview", "Generate Sanitized Preview");
+        put(EN, "w30.consent_confirm", "I reviewed the sanitized preview and consent to submit");
+        put(EN, "w30.route_relay", "1. Send via Anonymous Relay");
+        put(EN, "w30.route_github", "2. Open GitHub Issue");
+        put(EN, "w30.route_mail", "3. Copy Email / Markdown Bundle");
 
         put(ZH, "tab.home", "首页");
         put(ZH, "tab.nodes", "节点");
@@ -148,6 +166,24 @@ public final class FlxStrings {
         put(ZH, "settings.follow_system", "跟随系统");
         put(ZH, "settings.sovereignty", "零中继直连配对、最小权限 VPN 架构，Apache-2.0 开源协议。");
         put(ZH, "settings.version", "版本");
+        put(ZH, "w31.active_exits", "并行出口状态");
+        put(ZH, "w31.circle_title", "畅联圈子（硬隔离）");
+        put(ZH, "w31.vpn_share", "按圈子共享 VPN");
+        put(ZH, "w31.new_circle", "高级：新建隔离圈子");
+        put(ZH, "w31.circle_name_hint", "圈子名称（如：家庭、工作室）");
+        put(ZH, "w31.create_circle", "创建圈子");
+        put(ZH, "w31.groups_title", "自定义出口组");
+        put(ZH, "w31.group_name_hint", "出口组名称（如：AI 节点池）");
+        put(ZH, "w31.strict_hold", "StrictHold 守池（全节点离线时阻断防泄露）");
+        put(ZH, "w31.save_group", "保存出口组");
+        put(ZH, "w30.feedback_title", "主权脱敏反馈");
+        put(ZH, "w30.feedback_subtitle", "零静默上报：强制本地脱敏预览并经您显式确认后方可提交。");
+        put(ZH, "w30.summary_hint", "请输入问题描述或功能建议...");
+        put(ZH, "w30.generate_preview", "生成脱敏预览");
+        put(ZH, "w30.consent_confirm", "我已核对上方脱敏内容，确认同意提交");
+        put(ZH, "w30.route_relay", "1. 匿名直传提交");
+        put(ZH, "w30.route_github", "2. 打开 GitHub Issue");
+        put(ZH, "w30.route_mail", "3. 复制邮件与诊断包");
 
         JA.putAll(EN);
         put(JA, "tab.home", "ホーム");
@@ -164,6 +200,9 @@ public final class FlxStrings {
         put(JA, "settings.language", "言語");
         put(JA, "settings.theme", "外観");
         put(JA, "settings.follow_system", "システム設定に従う");
+        put(JA, "w31.circle_title", "メッシュサークル");
+        put(JA, "w31.groups_title", "カスタム出口グループ");
+        put(JA, "w30.feedback_title", "匿名フィードバック");
 
         KO.putAll(EN);
         put(KO, "tab.home", "홈");
@@ -179,6 +218,9 @@ public final class FlxStrings {
         put(KO, "nodes.remove", "제거");
         put(KO, "settings.language", "언어");
         put(KO, "settings.theme", "테마");
+        put(KO, "w31.circle_title", "메시 서클");
+        put(KO, "w31.groups_title", "사용자 지정 출구 그룹");
+        put(KO, "w30.feedback_title", "익명 피드백");
 
         DE.putAll(EN);
         put(DE, "tab.home", "Start");
@@ -194,6 +236,9 @@ public final class FlxStrings {
         put(DE, "nodes.remove", "Entfernen");
         put(DE, "settings.language", "Sprache");
         put(DE, "settings.theme", "Design");
+        put(DE, "w31.circle_title", "Mesh-Kreis");
+        put(DE, "w31.groups_title", "Ausgangsgruppen");
+        put(DE, "w30.feedback_title", "Anonymes Feedback");
 
         ES.putAll(EN);
         put(ES, "tab.home", "Inicio");
@@ -209,6 +254,9 @@ public final class FlxStrings {
         put(ES, "nodes.remove", "Quitar");
         put(ES, "settings.language", "Idioma");
         put(ES, "settings.theme", "Apariencia");
+        put(ES, "w31.circle_title", "Círculo Mesh");
+        put(ES, "w31.groups_title", "Grupos de Salida");
+        put(ES, "w30.feedback_title", "Comentarios Anónimos");
     }
 
     private static void put(Map<String, String> map, String k, String v) {

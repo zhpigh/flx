@@ -166,6 +166,16 @@ public final class FlxFfiBridge {
             : FlxRoutingEngine.MODE_RULE;
         String safeNode = (activeNode == null || activeNode.isEmpty()) ? "auto:fastest" : activeNode;
         boolean routerReady = fallbackRouter != null;
+        String req = rpcRequestJson == null ? "" : rpcRequestJson;
+        if (req.contains("\"circle.list\"")) {
+            return "{\"ok\":true,\"code\":\"OK\",\"facts\":{\"circles\":[{\"circle_id\":\"personal\",\"isolation_policy\":\"hard_isolated\",\"vpn_share_policy\":{\"mode\":\"disabled\"}}]}}";
+        }
+        if (req.contains("\"group.list\"") || req.contains("\"route.active_exits\"")) {
+            return "{\"ok\":true,\"code\":\"OK\",\"facts\":{\"groups\":[],\"active_group_count\":0,\"borrowed_circle_count\":0,\"capsule_visible\":false}}";
+        }
+        if (req.contains("\"feedback.submit\"") && req.contains("\"user_consented\":false")) {
+            return "{\"ok\":false,\"code\":\"UNAUTHORIZED\",\"facts\":{\"error\":\"ConsentRequired\",\"outbound_sent\":false}}";
+        }
         return "{\"ok\":true,\"code\":\"OK\",\"facts\":{\"backend\":\"" + p.backend
             + "\",\"native_loaded\":" + p.nativeLoaded
             + ",\"router_ready\":" + routerReady

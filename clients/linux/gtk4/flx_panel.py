@@ -27,6 +27,15 @@ from flx_wave18_models import (
     UI_ROUTING_MODES,
     normalize_foreground_mode,
 )
+from flx_wave3031_models import (
+    Circle,
+    FEEDBACK_SCHEMA_VERSION,
+    FeedbackPreview,
+    OutboundGroup,
+    build_feedback_preview,
+    resolve_wave3031_copy,
+    should_show_circle_switcher,
+)
 
 THEME_IDS = ("system", "light", "dark", "midnight", "warm-paper", "high-contrast")
 BRAND_ICON_NAME = "dev.flx.linux.panel"
@@ -173,6 +182,43 @@ def build_node_context_actions() -> List[Dict[str, Any]]:
     ]
 
 
+def build_circle_switcher_model(circles: List[Circle], selected_circle_id: str) -> Dict[str, Any]:
+    """Progressive disclosure: hide circle switcher when only 1 circle exists."""
+    items = circles if circles else [Circle.default_personal()]
+    active = next((c for c in items if c.circle_id == selected_circle_id), items[0])
+    return {
+        "visible": should_show_circle_switcher(items),
+        "selected_circle_id": active.circle_id,
+        "subnet_cidr": active.subnet_cidr,
+        "dns_suffix": active.dns_suffix,
+        "vpn_share_mode": active.vpn_share_mode,
+        "circle_ids": [c.circle_id for c in items],
+    }
+
+
+def build_outbound_group_actions(group: OutboundGroup) -> List[Dict[str, Any]]:
+    """Zero bare trash icons for custom outbound groups."""
+    return [
+        {"id": "toggle_strict_hold", "label": "Toggle StrictHold", "destructive": False, "strict_hold": group.is_strict_hold},
+        {"id": "toggle_enabled", "label": "Toggle Enabled", "destructive": False, "enabled": group.enabled},
+        {"id": "delete_group", "label": "Remove Group", "destructive": True},
+    ]
+
+
+def build_feedback_panel_model(locale: str, preview: FeedbackPreview | None, user_consented: bool) -> Dict[str, Any]:
+    copy = resolve_wave3031_copy(locale)
+    verified = preview is not None and preview.redaction.verified
+    return {
+        "title": copy["feedback_title"],
+        "subtitle": copy["feedback_subtitle"],
+        "schema_version": FEEDBACK_SCHEMA_VERSION,
+        "has_verified_preview": verified,
+        "user_consented": bool(user_consented),
+        "submit_enabled": bool(verified and user_consented),
+        "routes": ["anonymous-relay", "github-url", "mailto"],
+    }
+
+
 def launch_gtk4_window(socket_path: str, theme_id: str, locale: str) -> int:
     try:
         import gi  # type: ignore
@@ -234,6 +280,16 @@ def launch_gtk4_window(socket_path: str, theme_id: str, locale: str) -> int:
         fw_btn.connect("clicked", lambda _b: rpc.run_firewall_retest(locale=locale))
         root.append(fw_btn)
 
+        w31_copy = resolve_wave3031_copy(locale)
+        w31_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        grp_btn = Gtk.Button(label=w31_copy["groups_title"])
+        grp_btn.connect("clicked", lambda _b: rpc.group_list(locale=locale))
+        fb_btn = Gtk.Button(label=w31_copy["feedback_title"])
+        fb_btn.connect("clicked", lambda _b: rpc.feedback_crash_pending(locale=locale))
+        w31_row.append(grp_btn)
+        w31_row.append(fb_btn)
+        root.append(w31_row)
+
         preempt = Gtk.Button(label="Preempt & Rollback AI Leases")
         preempt.add_css_class("flx-amber")
         preempt.connect(
@@ -258,10 +314,30 @@ def main() -> int:
     parser.add_argument("--dump-css", action="store_true", help="Emit resolved GTK4 CSS tokens")
     parser.add_argument("--firewall-guide", choices=("ufw", "firewalld", "nftables", "pf"), help="Print OS firewall guide")
     parser.add_argument("--set-mode", choices=UI_ROUTING_MODES, help="Switch foreground routing mode (rule|global)")
+    parser.add_argument("--circles", action="store_true", help="Query isolated circles over UDS RPC")
+    parser.add_argument("--groups", action="store_true", help="Query custom outbound groups over UDS RPC")
+    parser.add_argument("--active-exits", action="store_true", help="Query concurrent active exits over UDS RPC")
+    parser.add_argument("--feedback-preview", help="Generate local sanitized sovereign.feedback.v1 preview (zero outbound)")
     args = parser.parse_args()
 
     if args.dump_css:
         print(build_gtk_css(args.theme))
+        return 0
+    if args.feedback_preview:
+        prev = build_feedback_preview("bug", args.feedback_preview, locale=args.locale, theme=args.theme)
+        if prev is None:
+            print(json.dumps({"ok": False, "code": "INVALID_ARGUMENT", "error": "EmptySummary"}))
+            return 1
+        print(prev.json_plaintext)
+        return 0
+    if args.circles:
+        print(json.dumps(FlxLinuxRpcClient(args.socket).circle_list(locale=args.locale), ensure_ascii=False, indent=2))
+        return 0
+    if args.groups:
+        print(json.dumps(FlxLinuxRpcClient(args.socket).group_list(locale=args.locale), ensure_ascii=False, indent=2))
+        return 0
+    if args.active_exits:
+        print(json.dumps(FlxLinuxRpcClient(args.socket).route_active_exits(locale=args.locale), ensure_ascii=False, indent=2))
         return 0
     if args.firewall_guide:
         guide = LinuxFirewallGuide.for_backend(args.firewall_guide)
