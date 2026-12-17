@@ -338,4 +338,35 @@ final class Wave54IcebergUITests: XCTestCase {
             }
         }
     }
+
+    @MainActor
+    func testWave56SchemaAlignmentAndFreshEffectiveAfterConfigSet() async {
+        let langSpec = IcebergBuiltinSchema.flxSpecs.first { $0.key == "general.language" }
+        XCTAssertEqual(langSpec?.enumValues, ["system", "zh-CN", "zh-TW", "en", "ja", "ko"])
+
+        let transport = MockWave54Transport()
+        let defaults = makeDefaults()
+        let themeCtrl = ThemeController(defaults: defaults, systemAppearance: .light, initialPreference: .system)
+        let localeStore = GlobalLocaleStore(defaults: defaults, preferredLanguages: ["en-US"], initialPreference: "system")
+        let vm = AppViewModel(transport: transport, themeController: themeCtrl, localeStore: localeStore, nodeOverrideDefaults: defaults)
+
+        // requestIcebergSet must apply fresh effective AFTER refreshIcebergConfig()
+        await vm.requestIcebergSet(key: "general.theme", value: .string("dark"))
+        XCTAssertEqual(vm.themeController.preference, .dark)
+        await vm.requestIcebergSet(key: "general.language", value: .string("zh-CN"))
+        XCTAssertEqual(vm.localeStore.preference, "zh-Hans")
+
+        // Online setThemePreference / setLocalePreference route through config.set
+        await vm.setThemePreference(.light)
+        await vm.setLocalePreference("zh-Hant")
+        let setCalls = await transport.calls.filter { $0.method == "config.set" }
+        let opsValues = setCalls.compactMap { call -> (String, String)? in
+            guard case .array(let ops) = call.params["ops"],
+                  let k = ops.first?["key"]?.stringValue,
+                  let v = ops.first?["value"]?.stringValue else { return nil }
+            return (k, v)
+        }
+        XCTAssertTrue(opsValues.contains { $0.0 == "general.theme" && $0.1 == "light" })
+        XCTAssertTrue(opsValues.contains { $0.0 == "general.language" && $0.1 == "zh-TW" })
+    }
 }

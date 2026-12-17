@@ -368,4 +368,26 @@ final class Wave45SovereignPrefsTests: XCTestCase {
         XCTAssertEqual(parsed["theme"] as? String, "dark")
         XCTAssertEqual(parsed["sibling"] as? String, "ori")
     }
+
+    func testConfigFileDocFormatNeverResetsThemeOrLanguageToSystem() throws {
+        let root = try makeTempDir()
+        let appsDir = root.appendingPathComponent("apps", isDirectory: true)
+        let flxCfg = appsDir.appendingPathComponent("flx/config.json")
+        let oriDir = appsDir.appendingPathComponent("ori", isDirectory: true)
+        try FileManager.default.createDirectory(at: oriDir, withIntermediateDirectories: true)
+        let store = SovereignPrefsStore(fileURL: flxCfg)
+        XCTAssertTrue(store.write(language: "zh-Hans", theme: .dark, nowMs: 1_797_480_300_000))
+        let written = try XCTUnwrap(try JSONSerialization.jsonObject(with: Data(contentsOf: flxCfg)) as? [String: Any])
+        let writtenVals = try XCTUnwrap(written["values"] as? [String: Any])
+        XCTAssertEqual(writtenVals["general.language"] as? String, "zh-CN")
+        XCTAssertEqual(writtenVals["general.theme"] as? String, "dark")
+        let doc = "{\"schema\":\"sovereign.app-config.v1\",\"app\":\"flx\",\"updated_at_ms\":1797480301000,\"values\":{\"general.language\":\"zh-CN\",\"general.theme\":\"dark\",\"routing.mode\":\"global\"}}\n"
+        try Data(doc.utf8).write(to: flxCfg)
+        let reloaded = store.reloadNow()
+        XCTAssertEqual(reloaded.theme, "dark"); XCTAssertEqual(reloaded.themePreference, .dark); XCTAssertEqual(reloaded.language, "zh-Hans")
+        XCTAssertEqual(store.syncToOtherApps(appsDirectory: appsDir, currentAppId: "flx", nowMs: 1_797_480_302_000), ["ori"])
+        let oriParsed = try XCTUnwrap(try JSONSerialization.jsonObject(with: Data(contentsOf: oriDir.appendingPathComponent("config.json"))) as? [String: Any])
+        let oriVals = try XCTUnwrap(oriParsed["values"] as? [String: Any])
+        XCTAssertEqual(oriVals["general.language"] as? String, "zh-CN"); XCTAssertEqual(oriVals["general.theme"] as? String, "dark")
+    }
 }

@@ -64,8 +64,19 @@ public extension AppViewModel {
 
     func setThemePreference(_ pref: ThemePreference) async {
         themeController.setPreference(pref)
-        _ = sovereignPrefsStore?.write(language: localeStore.preference, theme: pref)
         _ = FlxRuntimeAppIconSync.shared.sync(for: SystemAppearanceResolver.currentTheme())
+        let cfgEnv = await transport.configSet(
+            key: "general.theme",
+            value: .string(pref.rawValue),
+            reason: "instant theme auto-save",
+            locale: localeStore.requestedLocale
+        )
+        if cfgEnv.ok {
+            _ = sovereignPrefsStore?.reloadNow()
+            await refreshIcebergConfig()
+        } else {
+            _ = sovereignPrefsStore?.write(language: localeStore.preference, theme: pref)
+        }
         let env = await transport.setPreferences(
             theme: pref,
             reason: "instant theme auto-save",
@@ -78,7 +89,19 @@ public extension AppViewModel {
 
     func setLocalePreference(_ pref: String) async {
         localeStore.setPreference(pref)
-        _ = sovereignPrefsStore?.write(language: localeStore.preference, theme: themeController.preference)
+        let icebergLang = SovereignPrefs.icebergLanguageCode(localeStore.preference)
+        let cfgEnv = await transport.configSet(
+            key: "general.language",
+            value: .string(icebergLang),
+            reason: "instant locale auto-save",
+            locale: localeStore.requestedLocale
+        )
+        if cfgEnv.ok {
+            _ = sovereignPrefsStore?.reloadNow()
+            await refreshIcebergConfig()
+        } else {
+            _ = sovereignPrefsStore?.write(language: localeStore.preference, theme: themeController.preference)
+        }
         let env = await transport.setPreferences(
             localePref: localeStore.preference,
             reason: "instant locale auto-save",

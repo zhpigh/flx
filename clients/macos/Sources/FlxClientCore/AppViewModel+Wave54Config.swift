@@ -168,8 +168,8 @@ public extension AppViewModel {
         st.isMutatingConfig = false
         if env.ok {
             st.activeConfirmPrompt = nil; st.r3CooldownTask?.cancel(); st.r3CooldownTask = nil
-            handleIcebergSuccess(action: action, env: env)
             await refreshIcebergConfig()
+            handleIcebergSuccess(action: action, env: env)
             if st.isAuditPanelExpanded { await refreshIcebergAudit() }
             return
         }

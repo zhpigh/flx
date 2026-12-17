@@ -49,10 +49,12 @@ pub(crate) fn spawn_tunnel_loop(mut args: TunnelLoopArgs) -> JoinHandle<()> {
                 accepted = args.listener.accept() => {
                     let Ok((stream, _peer)) = accepted else { break };
                     let _ = stream.set_nodelay(true);
-                    if args.stats.active_conns.load(Ordering::Relaxed) >= MAX_CONNS_PER_TUNNEL as u64 {
+                    let Some(guard) =
+                        ActiveConnGuard::try_enter(Arc::clone(&args.stats), MAX_CONNS_PER_TUNNEL)
+                    else {
                         drop(stream);
                         continue;
-                    }
+                    };
                     let conn_rx = args.shutdown_rx.clone();
                     let rt_c = args.rt.clone();
                     let via_c = args.via.clone();
@@ -60,6 +62,7 @@ pub(crate) fn spawn_tunnel_loop(mut args: TunnelLoopArgs) -> JoinHandle<()> {
                     let stats_c = Arc::clone(&args.stats);
                     let allow_lb = args.allow_loopback;
                     conns.spawn(async move {
+                        let _guard = guard;
                         run_forwarded_conn(stream, rt_c, via_c, target_c, allow_lb, stats_c, conn_rx).await;
                     });
                 }
@@ -100,15 +103,21 @@ async fn wait_opt_shutdown(rx: &mut Option<watch::Receiver<bool>>) {
 struct ActiveConnGuard(Arc<TunnelStats>);
 
 impl ActiveConnGuard {
-    fn enter(stats: Arc<TunnelStats>) -> Self {
-        stats.active_conns.fetch_add(1, Ordering::Relaxed);
-        Self(stats)
+    fn try_enter(stats: Arc<TunnelStats>, max: usize) -> Option<Self> {
+        let max_u64 = max as u64;
+        stats
+            .active_conns
+            .fetch_update(Ordering::AcqRel, Ordering::Acquire, |cur| {
+                (cur < max_u64).then_some(cur + 1)
+            })
+            .ok()
+            .map(|_| Self(stats))
     }
 }
 
 impl Drop for ActiveConnGuard {
     fn drop(&mut self) {
-        self.0.active_conns.fetch_sub(1, Ordering::Relaxed);
+        self.0.active_conns.fetch_sub(1, Ordering::AcqRel);
     }
 }
 
@@ -121,7 +130,6 @@ async fn run_forwarded_conn(
     stats: Arc<TunnelStats>,
     mut shutdown_rx: watch::Receiver<bool>,
 ) {
-    let _guard = ActiveConnGuard::enter(Arc::clone(&stats));
     if *shutdown_rx.borrow() {
         return;
     }
@@ -187,5 +195,29 @@ impl AsyncWrite for CountingStream {
 
     fn poll_shutdown(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<io::Result<()>> {
         Pin::new(&mut self.inner).poll_shutdown(cx)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn active_conn_guard_enforces_exact_cap_without_burst_overshoot() {
+        let stats = Arc::new(TunnelStats::default());
+        let mut guards = Vec::new();
+        for _ in 0..4 {
+            guards.push(ActiveConnGuard::try_enter(Arc::clone(&stats), 4).unwrap());
+        }
+        assert_eq!(stats.active_conns.load(Ordering::Acquire), 4);
+        assert!(ActiveConnGuard::try_enter(Arc::clone(&stats), 4).is_none());
+        assert_eq!(stats.active_conns.load(Ordering::Acquire), 4);
+        guards.pop();
+        assert_eq!(stats.active_conns.load(Ordering::Acquire), 3);
+        let extra = ActiveConnGuard::try_enter(Arc::clone(&stats), 4);
+        assert!(extra.is_some());
+        drop(extra);
+        guards.clear();
+        assert_eq!(stats.active_conns.load(Ordering::Acquire), 0);
     }
 }

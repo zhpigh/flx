@@ -194,8 +194,11 @@ mod win_transport {
                     .create(&self.pipe_name)?;
                 self.next_server = Some(server);
             }
-            if let Some(ref server) = self.next_server {
-                server.connect().await?;
+            if let Some(ref server) = self.next_server
+                && let Err(err) = server.connect().await
+            {
+                let _ = self.next_server.take();
+                return Err(err);
             }
             let connected = self.next_server.take().ok_or_else(|| {
                 Error::new(ErrorKind::BrokenPipe, "named pipe server instance missing")

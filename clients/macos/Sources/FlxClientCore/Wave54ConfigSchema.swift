@@ -10,7 +10,7 @@ public enum IcebergBuiltinSchema {
     }
 
     public static let flxSpecs: [IcebergCapabilitySpec] = [
-        row("general.language", "general", .L1, .enum, ["system", "zh-Hans", "zh-Hant", "en", "ja", "ko"], nil, nil, .string("system"), .R0, 0, ["language", "locale", "语言", "中文", "英文", "yy"]),
+        row("general.language", "general", .L1, .enum, ["system", "zh-CN", "zh-TW", "en", "ja", "ko"], nil, nil, .string("system"), .R0, 0, ["language", "locale", "语言", "中文", "英文", "yy"]),
         row("general.theme", "general", .L1, .enum, ["system", "light", "dark"], nil, nil, .string("system"), .R0, 0, ["theme", "appearance", "dark", "light", "主题", "外观", "深色", "浅色", "zt"]),
         row("routing.mode", "routing", .L1, .enum, ["rule", "global", "direct"], nil, nil, .string("rule"), .R1, 0, ["mode", "routing", "rule", "global", "direct", "模式", "分流", "全局", "直连", "ms"]),
         row("routing.exit_outbound", "routing", .L1, .string, [], nil, nil, .string("auto"), .R2, 15, ["exit_outbound", "outbound", "node", "proxy", "出口", "节点", "代理出口", "ck"]),

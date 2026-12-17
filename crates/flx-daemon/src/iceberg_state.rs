@@ -293,6 +293,24 @@ impl IcebergRuntimeState {
             }
         });
     }
+
+    /// Spawn a real async TTL reaper timer for `config.set --ttl-sec` temporary overrides.
+    pub fn spawn_ttl_reaper(&self, rt: DaemonRuntime, expires_at_ms: u64) {
+        let now_ms = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_millis() as u64)
+            .unwrap_or(0);
+        let wait_ms = expires_at_ms.saturating_sub(now_ms).saturating_add(25);
+        flx_core::spawn_boxed(async move {
+            tokio::time::sleep(Duration::from_millis(wait_ms)).await;
+            let eng = rt.iceberg.engine();
+            if let Ok(reaped) = eng.reap_expired_ttls(expires_at_ms)
+                && !reaped.is_empty()
+            {
+                sync_iceberg_to_runtime(&rt).await;
+            }
+        });
+    }
 }
 
 /// Post-commit async bridge: swap pre-bound `mixed_port` listener (if active), project snapshot

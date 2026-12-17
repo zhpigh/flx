@@ -307,10 +307,14 @@ async fn dial_via_circle(
         ));
     }
     if let Some(ref peer_id) = target.circle_peer_id {
-        let Some(peer) = circle.peers.iter().find(|p| p.peer_id == *peer_id) else {
+        let Some(peer) = circle
+            .peers
+            .iter()
+            .find(|p| p.peer_id == *peer_id && p.online)
+        else {
             return Err(Error::new(
                 ErrorKind::PermissionDenied,
-                "circle peer revoked or not found",
+                "circle peer offline, revoked, or not found",
             ));
         };
         let addr = TargetAddr::Socket(SocketAddr::new(

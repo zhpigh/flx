@@ -33,7 +33,7 @@ public enum IcebergAuditFilterKind: String, CaseIterable, Equatable, Sendable {
     }
 }
 
-public struct IcebergConfigOp: Equatable, Sendable {
+public struct IcebergConfigOp: FlxTestEquatable {
     public let op: String
     public let key: String
     public let value: JSONValue?
@@ -48,7 +48,7 @@ public struct IcebergConfigOp: Equatable, Sendable {
     }
 }
 
-public struct IcebergCapabilitySpec: Codable, Equatable, Identifiable, Sendable {
+public struct IcebergCapabilitySpec: FlxDecodeOnlyModel, Identifiable, FlxTestEquatable {
     public var id: String { key }
     public let key: String
     public let domain: String
@@ -114,7 +114,7 @@ public struct IcebergCapabilitySpec: Codable, Equatable, Identifiable, Sendable 
     }
 }
 
-public struct IcebergOverrideMeta: Codable, Equatable, Sendable {
+public struct IcebergOverrideMeta: FlxDecodeOnlyModel, FlxTestEquatable {
     public let value: JSONValue
     public let updatedBy: String
     public let reason: String
@@ -204,7 +204,7 @@ public struct IcebergUndoReceipt: Codable, Equatable, Sendable {
     }
 }
 
-public struct IcebergPreviewDiffItem: Codable, Equatable, Identifiable, Sendable {
+public struct IcebergPreviewDiffItem: FlxDecodeOnlyModel, Identifiable, FlxTestEquatable {
     public var id: String { key }
     public let key: String
     public let labelKey: String
@@ -225,7 +225,7 @@ public struct IcebergPreviewDiffItem: Codable, Equatable, Identifiable, Sendable
     }
 }
 
-public struct IcebergPreviewBatch: Codable, Equatable, Sendable {
+public struct IcebergPreviewBatch: FlxDecodeOnlyModel, FlxTestEquatable {
     public let app: String
     public let opsHash: String
     public let highestRisk: IcebergRiskLevel
@@ -257,7 +257,7 @@ public struct IcebergConfirmToken: Codable, Equatable, Sendable {
     }
 }
 
-public struct IcebergAuditEntry: Codable, Equatable, Identifiable, Sendable {
+public struct IcebergAuditEntry: FlxDecodeOnlyModel, Identifiable, FlxTestEquatable {
     public let ts: UInt64
     public let id: String
     public let app: String
@@ -283,14 +283,14 @@ public struct IcebergAuditEntry: Codable, Equatable, Identifiable, Sendable {
     }
 }
 
-public enum IcebergPendingAction: Equatable, Sendable {
+public enum IcebergPendingAction: FlxTestEquatable {
     case set(ops: [IcebergConfigOp], reason: String, ttlSec: UInt64?)
     case reset(keys: [String]?, reason: String)
     case undo(txId: String)
     case rollback(txId: String)
 }
 
-public struct IcebergConfirmPrompt: Equatable, Sendable {
+public struct IcebergConfirmPrompt: FlxTestEquatable {
     public let opsHash: String
     public let risk: IcebergRiskLevel
     public let preview: IcebergPreviewBatch?
@@ -299,12 +299,12 @@ public struct IcebergConfirmPrompt: Equatable, Sendable {
     public let isAiInitiated: Bool
 }
 
-public enum IcebergPaletteEntryKind: Equatable, Sendable {
+public enum IcebergPaletteEntryKind: FlxTestEquatable {
     case setting(IcebergCapabilitySpec)
     case quickAction(id: String, icon: String, titleKey: String, subtitleKey: String)
 }
 
-public struct IcebergPaletteEntry: Equatable, Identifiable, Sendable {
+public struct IcebergPaletteEntry: Identifiable, FlxTestEquatable {
     public let id: String
     public let kind: IcebergPaletteEntryKind
     public let keywords: [String]

@@ -28,14 +28,23 @@ public struct SovereignPrefs: Equatable, Sendable {
         return BCP47Resolver.canonicalize(trimmed) ?? "system"
     }
 
+    /// Maps normalized BCP-47 language codes to `sovereign-config-core` `general.language` enum tags.
+    public static func icebergLanguageCode(_ raw: String) -> String {
+        switch normalizeLanguage(raw) {
+        case "zh-Hans", "zh": return "zh-CN"
+        case "zh-Hant": return "zh-TW"
+        case let other: return other
+        }
+    }
+
     public static func normalizeTheme(_ raw: String) -> String {
         (ThemePreference.fromLegacyRawValue(raw) ?? .system).rawValue
     }
 
     fileprivate static func fromDict(_ d: [String: Any]) -> SovereignPrefs {
         let values = d["values"] as? [String: Any]
-        let lang = (d["language"] as? String) ?? (values?["general.language"] as? String) ?? "system"
-        let theme = (d["theme"] as? String) ?? (values?["general.theme"] as? String) ?? "system"
+        let lang = (values?["general.language"] as? String) ?? (d["language"] as? String) ?? "system"
+        let theme = (values?["general.theme"] as? String) ?? (d["theme"] as? String) ?? "system"
         return SovereignPrefs(
             schema: (d["schema"] as? String) ?? schemaVersion,
             language: lang, theme: theme,
@@ -116,6 +125,10 @@ public final class SovereignPrefsStore: @unchecked Sendable {
             )
             dict["schema"] = next.schema; dict["app"] = (diskDict?["app"] as? String) ?? Self.appId
             dict["language"] = next.language; dict["theme"] = next.theme; dict["updated_at_ms"] = next.updatedAtMs
+            var values = (dict["values"] as? [String: Any]) ?? [:]
+            values["general.language"] = SovereignPrefs.icebergLanguageCode(next.language)
+            values["general.theme"] = next.theme
+            dict["values"] = values
             writtenPrefs = next
             return dict
         }
@@ -148,6 +161,10 @@ public final class SovereignPrefsStore: @unchecked Sendable {
                 if dict["schema"] == nil { dict["schema"] = SovereignPrefs.schemaVersion }
                 if dict["app"] == nil { dict["app"] = name }
                 dict["language"] = snap.language; dict["theme"] = snap.theme; dict["updated_at_ms"] = nowMs
+                var values = (dict["values"] as? [String: Any]) ?? [:]
+                values["general.language"] = SovereignPrefs.icebergLanguageCode(snap.language)
+                values["general.theme"] = snap.theme
+                dict["values"] = values
                 return dict
             }
             if ok { synced.append(name) }

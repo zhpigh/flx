@@ -310,6 +310,9 @@ async fn handle_config_write(
                     if let Some(ref dm) = receipt.deadman {
                         rt.iceberg.spawn_deadman_watchdog(rt.clone(), dm.clone());
                     }
+                    if let Some(expires_at_ms) = receipt.ttl_expires_at_ms {
+                        rt.iceberg.spawn_ttl_reaper(rt.clone(), expires_at_ms);
+                    }
                     let sv = sync_iceberg_to_runtime(rt).await;
                     let mixed_listen = rt.mixed_status().await.map(|s| s.listen_addr);
                     ok_connected(
@@ -335,6 +338,9 @@ async fn handle_config_write(
             }
         }
         2 => {
+            if let Err(err) = require_human_trusted(rt, step, p).await {
+                return err_env(cat, loc, step, err);
+            }
             let tx_id =
                 match parse_cfg_obj(p, false, &["tx_id"]).and_then(|o| req_trimmed(&o, "tx_id")) {
                     Ok(v) => v,

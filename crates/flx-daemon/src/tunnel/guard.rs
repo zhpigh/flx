@@ -151,6 +151,19 @@ pub fn validate_separate_host_port(
     Ok((canonical, port))
 }
 
+fn is_numeric_or_hex_ipv4_label(label: &str) -> bool {
+    if label.is_empty() || label.bytes().all(|b| b.is_ascii_digit()) {
+        return true;
+    }
+    if let Some(hex) = label
+        .strip_prefix("0x")
+        .or_else(|| label.strip_prefix("0X"))
+    {
+        return hex.bytes().all(|b| b.is_ascii_hexdigit());
+    }
+    false
+}
+
 fn validate_canonical_host_syntax(host: &str) -> Result<(), GuardrailError> {
     if host.is_empty() || host.len() > MAX_HOST_LEN || host.contains("..") {
         return Err(GuardrailError::invalid_argument(
@@ -171,6 +184,13 @@ fn validate_canonical_host_syntax(host: &str) -> Result<(), GuardrailError> {
         return Err(GuardrailError::invalid_argument(
             "target_host",
             "target host contains invalid hostname characters",
+        ));
+    }
+    let last_label = host.trim_end_matches('.').rsplit('.').next().unwrap_or("");
+    if is_numeric_or_hex_ipv4_label(last_label) {
+        return Err(GuardrailError::invalid_argument(
+            "target_host",
+            "non-canonical numeric or hexadecimal IPv4 literal is forbidden",
         ));
     }
     Ok(())
@@ -233,7 +253,7 @@ pub(crate) async fn validate_tunnel_target(
         if let Ok(IpAddr::V4(v4)) = host.parse::<IpAddr>()
             && is_cgnat_v4(v4)
         {
-            if let Some(peer) = circle.peers.iter().find(|p| p.virtual_ip == v4) {
+            if let Some(peer) = circle.peers.iter().find(|p| p.virtual_ip == v4 && p.online) {
                 return Ok(ValidatedTunnelTarget {
                     host: host.to_string(),
                     port,
@@ -243,7 +263,7 @@ pub(crate) async fn validate_tunnel_target(
             }
             return Err(GuardrailError::sub_ssrf_blocked(
                 host,
-                "100.64.x.y target is not a paired peer in the requested circle",
+                "100.64.x.y target is not an online paired peer in the requested circle",
             ));
         }
 
@@ -252,7 +272,7 @@ pub(crate) async fn validate_tunnel_target(
             if let Some(peer) = circle
                 .peers
                 .iter()
-                .find(|p| p.fqdn.eq_ignore_ascii_case(host))
+                .find(|p| p.fqdn.eq_ignore_ascii_case(host) && p.online)
             {
                 return Ok(ValidatedTunnelTarget {
                     host: host.to_string(),
@@ -263,9 +283,23 @@ pub(crate) async fn validate_tunnel_target(
             }
             return Err(GuardrailError::sub_ssrf_blocked(
                 host,
-                "circle peer FQDN not found in requested circle (hard-isolated)",
+                "circle peer FQDN not found or offline in requested circle (hard-isolated)",
             ));
         }
+    }
+
+    let lower = host.trim_end_matches('.').to_ascii_lowercase();
+    if lower == "local" || lower.ends_with(".local") {
+        return Err(GuardrailError::sub_ssrf_blocked(
+            host,
+            "SSRF guard blocked .local hostname",
+        ));
+    }
+    if lower == "flx" || lower.ends_with(".flx") {
+        return Err(GuardrailError::sub_ssrf_blocked(
+            host,
+            "unmatched or cross-circle .flx hostname is hard-isolated",
+        ));
     }
 
     if let Ok(ip) = host.parse::<IpAddr>() {
