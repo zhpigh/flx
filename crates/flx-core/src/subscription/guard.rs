@@ -123,6 +123,15 @@ const fn is_globally_routable_v4(v4: Ipv4Addr) -> bool {
         || is_reserved)
 }
 
+/// Returns `true` ONLY for literal native loopback IPs (`127.0.0.0/8` or `::1`),
+/// excluding IPv4-mapped/NAT64/private/link-local/cloud-metadata/ULA addresses.
+pub const fn is_strict_loopback_ip(ip: IpAddr) -> bool {
+    match ip {
+        IpAddr::V4(v4) => v4.is_loopback(),
+        IpAddr::V6(v6) => v6.is_loopback(),
+    }
+}
+
 /// Validate and canonicalize an imported proxy node server host.
 ///
 /// Rejects empty hosts, control/whitespace/invisible Unicode chars, URL/path smuggling,
@@ -132,6 +141,18 @@ const fn is_globally_routable_v4(v4: Ipv4Addr) -> bool {
 pub fn validate_imported_node_host(
     raw_server: &str,
     reject_non_global: bool,
+) -> Result<String, ConfigError> {
+    validate_imported_node_host_with_loopback(raw_server, reject_non_global, false)
+}
+
+/// Validate and canonicalize an imported proxy node server host with optional test-only
+/// strict native loopback exemption (`127.0.0.0/8` / `::1` only — never private, link-local,
+/// cloud metadata, NAT64, ULA, IPv4-mapped, Fake-IP, or `localhost`).
+#[inline(never)]
+pub fn validate_imported_node_host_with_loopback(
+    raw_server: &str,
+    reject_non_global: bool,
+    allow_strict_loopback: bool,
 ) -> Result<String, ConfigError> {
     if raw_server.is_empty() || contains_forbidden_host_char(raw_server) {
         return Err(ConfigError::ParseError(
@@ -155,7 +176,10 @@ pub fn validate_imported_node_host(
     let lower = canonical.to_ascii_lowercase();
 
     if let Ok(ip) = lower.parse::<IpAddr>() {
-        if reject_non_global && !is_globally_routable_node_ip(ip) {
+        if reject_non_global
+            && !is_globally_routable_node_ip(ip)
+            && !(allow_strict_loopback && is_strict_loopback_ip(ip))
+        {
             return Err(ConfigError::ParseError(format!(
                 "SSRF guard rejected non-global node IP '{canonical}'"
             )));
@@ -196,6 +220,16 @@ pub fn validate_and_sanitize_node(
     node: &mut OutboundNode,
     reject_non_global: bool,
 ) -> Result<(), ConfigError> {
+    validate_and_sanitize_node_with_loopback(node, reject_non_global, false)
+}
+
+/// Fail-closed validation & option sanitization with optional test-only strict loopback exemption.
+#[inline(never)]
+pub fn validate_and_sanitize_node_with_loopback(
+    node: &mut OutboundNode,
+    reject_non_global: bool,
+    allow_strict_loopback: bool,
+) -> Result<(), ConfigError> {
     if node.name.trim().is_empty() || has_control_char(&node.name) {
         return Err(ConfigError::ParseError(
             "node name is empty or contains forbidden control characters".to_string(),
@@ -208,7 +242,11 @@ pub fn validate_and_sanitize_node(
             node.name
         )));
     }
-    node.server = validate_imported_node_host(&node.server, reject_non_global)?;
+    node.server = validate_imported_node_host_with_loopback(
+        &node.server,
+        reject_non_global,
+        allow_strict_loopback,
+    )?;
     for (k, v) in &node.transport_options {
         if has_control_char(k) || has_control_char(v) {
             return Err(ConfigError::ParseError(format!(

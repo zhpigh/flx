@@ -30,7 +30,9 @@ use crate::routing::RouteRule;
 pub use guard::{
     MAX_INFO_BANNERS, MAX_SUBSCRIPTION_NODES, MAX_SUBSCRIPTION_PAYLOAD_BYTES,
     MAX_SUBSCRIPTION_RULES, SubscriptionInfoMetadata, has_control_char,
-    is_globally_routable_node_ip, validate_and_sanitize_node, validate_imported_node_host,
+    is_globally_routable_node_ip, is_strict_loopback_ip, validate_and_sanitize_node,
+    validate_and_sanitize_node_with_loopback, validate_imported_node_host,
+    validate_imported_node_host_with_loopback,
 };
 pub use singbox::{parse_singbox_json_report, parse_singbox_json_value};
 pub use sip008::{is_sip008_json_root, parse_sip008_json_report, parse_sip008_json_value};
@@ -249,7 +251,7 @@ pub fn import_subscription_with_options(
                 continue;
             }
         }
-        validate_and_sanitize_node(&mut node, opts.reject_non_global_hosts && !is_info)?;
+        validate_and_sanitize_node(&mut node, opts.reject_non_global_hosts)?;
         accepted.push(node);
     }
 

@@ -319,7 +319,7 @@ struct FlxMacApp: App {
                     openWindow(id: "main")
                 }
             )
-            .onAppear { FlxYoukunMotion.runOnce(slot: 2) { p in menuBarMotionProgress = p } }
+            .onAppear { FlxYoukunMotion.runOnce(slot: 2) { p, _ in menuBarMotionProgress = p } }
         } label: {
             Image(nsImage: FlxYoukunMark.makeMenuBarTemplateImage(active: viewModel.isProtectedActive, progress: menuBarMotionProgress))
         }

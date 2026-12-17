@@ -50,9 +50,9 @@ struct WindowZeroFoucHelper: NSViewRepresentable {
 
         private func observeSystemAppearance() {
             appearanceObservation = NSApp?.observe(\.effectiveAppearance, options: [.initial, .new]) { [weak self] app, _ in
-                guard let self else { return }
-                let resolved = SystemAppearanceResolver.currentAppearance(app: app)
-                DispatchQueue.main.async {
+                DispatchQueue.main.async { [weak self, weak app] in
+                    guard let self, let app else { return }
+                    let resolved = SystemAppearanceResolver.currentAppearance(app: app)
                     self.themeController.updateSystemAppearance(resolved)
                     self.applyToWindow()
                 }
@@ -66,7 +66,12 @@ struct WindowZeroFoucHelper: NSViewRepresentable {
             }
             let liveSys = SystemAppearanceResolver.currentAppearance()
             if themeController.systemAppearance != liveSys {
-                themeController.updateSystemAppearance(liveSys)
+                let controller = themeController
+                DispatchQueue.main.async {
+                    if controller.systemAppearance != liveSys {
+                        controller.updateSystemAppearance(liveSys)
+                    }
+                }
             }
             let resolved = themeController.resolvedTheme
             let palette = FlxCraftPalette.resolve(resolved)

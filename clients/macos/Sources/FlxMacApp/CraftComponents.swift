@@ -31,7 +31,7 @@ struct FlxBrandMark: View {
             .interpolation(.high)
             .frame(width: size, height: size)
             .onTapGesture {
-                FlxYoukunMotion.runOnce(slot: 1) { p in motionProgress = p }
+                FlxYoukunMotion.runOnce(slot: 1) { p, _ in motionProgress = p }
             }
     }
     }

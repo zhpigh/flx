@@ -1,6 +1,13 @@
+#[path = "surge_lex.rs"]
+mod lex;
+
 use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
+
+use self::lex::{
+    is_secret_key, map_surge_protocol, split_csv_respecting_quotes, strip_surge_comment,
+};
 
 use crate::config::clash_providers::clash_rule_to_route_rule;
 use crate::config::legacy::{ImportReport, MAX_IMPORT_PAYLOAD_BYTES, detect_legacy_warnings};
@@ -8,7 +15,9 @@ use crate::config::{
     ConfigError, OutboundNode, OutboundProtocol, strip_reserved_transport_options,
 };
 use crate::routing::RouteRule;
-use crate::subscription::guard::has_control_char;
+use crate::subscription::guard::{
+    MAX_SUBSCRIPTION_NODES, MAX_SUBSCRIPTION_RULES, has_control_char,
+};
 
 /// Parsed `[Proxy Group]` entry from a Shadowrocket / Surge `.conf` file.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -116,16 +125,31 @@ pub fn parse_surge_conf(raw: &str) -> Result<ImportReport, ConfigError> {
             }
             Section::Proxy => {
                 if let Some(node) = parse_proxy_line(cleaned)? {
+                    if nodes.len() >= MAX_SUBSCRIPTION_NODES {
+                        return Err(ConfigError::ParseError(format!(
+                            "Surge/Shadowrocket config exceeds maximum {MAX_SUBSCRIPTION_NODES} proxies"
+                        )));
+                    }
                     nodes.push(node);
                 }
             }
             Section::ProxyGroup => {
-                if let Some(group) = parse_proxy_group_line(cleaned) {
+                if let Some(group) = parse_proxy_group_line(cleaned)? {
+                    if proxy_groups.len() >= MAX_SUBSCRIPTION_NODES {
+                        return Err(ConfigError::ParseError(format!(
+                            "Surge/Shadowrocket config exceeds maximum {MAX_SUBSCRIPTION_NODES} proxy groups"
+                        )));
+                    }
                     proxy_groups.push(group);
                 }
             }
             Section::Rule => {
-                if let Some(rule) = parse_rule_line(cleaned) {
+                if let Some(rule) = parse_rule_line(cleaned)? {
+                    if rules.len() >= MAX_SUBSCRIPTION_RULES {
+                        return Err(ConfigError::ParseError(format!(
+                            "Surge/Shadowrocket config exceeds maximum {MAX_SUBSCRIPTION_RULES} rules"
+                        )));
+                    }
                     rules.push(rule);
                 }
             }
@@ -253,14 +277,27 @@ fn parse_proxy_line(line: &str) -> Result<Option<OutboundNode>, ConfigError> {
     )))
 }
 
-fn parse_proxy_group_line(line: &str) -> Option<SurgeProxyGroup> {
-    let (name_raw, rhs_raw) = line.split_once('=')?;
+fn reject_ctrl(val: &str, ctx: &str) -> Result<(), ConfigError> {
+    if has_control_char(val) {
+        return Err(ConfigError::ParseError(format!(
+            "{ctx} contains forbidden control characters"
+        )));
+    }
+    Ok(())
+}
+
+fn parse_proxy_group_line(line: &str) -> Result<Option<SurgeProxyGroup>, ConfigError> {
+    let Some((name_raw, rhs_raw)) = line.split_once('=') else {
+        return Ok(None);
+    };
     let name = name_raw.trim().to_string();
     let fields = split_csv_respecting_quotes(rhs_raw);
     if name.is_empty() || fields.is_empty() {
-        return None;
+        return Ok(None);
     }
     let strategy = fields[0].trim().to_ascii_lowercase();
+    reject_ctrl(&name, "Surge proxy group name")?;
+    reject_ctrl(&strategy, "Surge proxy group strategy")?;
     let mut members = Vec::new();
     let mut options = BTreeMap::new();
     for field in fields.into_iter().skip(1) {
@@ -269,23 +306,27 @@ fn parse_proxy_group_line(line: &str) -> Option<SurgeProxyGroup> {
             continue;
         }
         if let Some((k, v)) = t.split_once('=') {
-            options.insert(k.trim().to_ascii_lowercase(), v.trim().to_string());
+            let (kk, vv) = (k.trim().to_ascii_lowercase(), v.trim().to_string());
+            reject_ctrl(&kk, "Surge proxy group option key")?;
+            reject_ctrl(&vv, "Surge proxy group option value")?;
+            options.insert(kk, vv);
         } else {
+            reject_ctrl(t, "Surge proxy group member")?;
             members.push(t.to_string());
         }
     }
-    Some(SurgeProxyGroup {
+    Ok(Some(SurgeProxyGroup {
         name,
         strategy,
         members,
         options,
-    })
+    }))
 }
 
-fn parse_rule_line(line: &str) -> Option<SurgeRule> {
+fn parse_rule_line(line: &str) -> Result<Option<SurgeRule>, ConfigError> {
     let fields = split_csv_respecting_quotes(line);
     if fields.len() < 2 {
-        return None;
+        return Ok(None);
     }
     let rule_type = fields[0].trim().to_ascii_uppercase();
     let (pattern, target_idx) = if matches!(rule_type.as_str(), "FINAL" | "MATCH") {
@@ -293,99 +334,26 @@ fn parse_rule_line(line: &str) -> Option<SurgeRule> {
     } else if fields.len() >= 3 {
         (Some(fields[1].trim().to_string()), 2)
     } else {
-        return None;
+        return Ok(None);
     };
     let target = fields[target_idx].trim().to_string();
-    let modifiers = fields
-        .into_iter()
-        .skip(target_idx + 1)
-        .map(|s| s.trim().to_string())
-        .filter(|s| !s.is_empty())
-        .collect();
-    Some(SurgeRule {
+    reject_ctrl(&rule_type, "Surge rule type")?;
+    if let Some(ref pat) = pattern {
+        reject_ctrl(pat, "Surge rule pattern")?;
+    }
+    reject_ctrl(&target, "Surge rule target")?;
+    let mut modifiers = Vec::new();
+    for raw_mod in fields.into_iter().skip(target_idx + 1) {
+        let m = raw_mod.trim();
+        if !m.is_empty() {
+            reject_ctrl(m, "Surge rule modifier")?;
+            modifiers.push(m.to_string());
+        }
+    }
+    Ok(Some(SurgeRule {
         rule_type,
         pattern,
         target,
         modifiers,
-    })
-}
-
-fn map_surge_protocol(kind: &str) -> Option<OutboundProtocol> {
-    match kind {
-        "ss" | "shadowsocks" | "custom" => Some(OutboundProtocol::Shadowsocks),
-        "ss2022" | "shadowsocks2022" => Some(OutboundProtocol::Shadowsocks2022),
-        "vmess" => Some(OutboundProtocol::Vmess),
-        "vless" => Some(OutboundProtocol::Vless),
-        "anytls" => Some(OutboundProtocol::AnyTls),
-        "trojan" => Some(OutboundProtocol::Trojan),
-        "hysteria2" | "hy2" => Some(OutboundProtocol::Hysteria2),
-        "tuic" => Some(OutboundProtocol::Tuic),
-        "wireguard" | "wg" => Some(OutboundProtocol::WireGuard),
-        "http" | "https" => Some(OutboundProtocol::HttpConnect),
-        "socks5" | "socks5-tls" => Some(OutboundProtocol::Socks5),
-        "snell" => Some(OutboundProtocol::Snell),
-        "ssh" => Some(OutboundProtocol::Ssh),
-        "l2tp" | "l2tp-ipsec" | "l2tp_ipsec" => Some(OutboundProtocol::L2tpIpsec),
-        "pptp" => Some(OutboundProtocol::Pptp),
-        "softether" => Some(OutboundProtocol::SoftEther),
-        _ => None,
-    }
-}
-
-fn is_secret_key(key: &str) -> bool {
-    matches!(
-        key,
-        "password" | "username" | "uuid" | "psk" | "private-key" | "private_key" | "token"
-    )
-}
-
-fn strip_surge_comment(line: &str) -> &str {
-    let mut in_quotes = false;
-    let mut prev_ch: Option<char> = None;
-    let mut slash_start_idx: Option<usize> = None;
-    for (idx, ch) in line.char_indices() {
-        if ch == '"' {
-            in_quotes = !in_quotes;
-            slash_start_idx = None;
-            prev_ch = Some(ch);
-            continue;
-        }
-        if !in_quotes {
-            if ch == '#' || ch == ';' {
-                return &line[..idx];
-            }
-            if ch == '/' {
-                if let Some(start) = slash_start_idx {
-                    return &line[..start];
-                }
-                // Only treat `//` as a comment at start-of-line or after whitespace (never `http://`).
-                if prev_ch.is_none_or(char::is_whitespace) {
-                    slash_start_idx = Some(idx);
-                } else {
-                    slash_start_idx = None;
-                }
-            } else {
-                slash_start_idx = None;
-            }
-        }
-        prev_ch = Some(ch);
-    }
-    line
-}
-
-fn split_csv_respecting_quotes(input: &str) -> Vec<String> {
-    let mut out = Vec::new();
-    let mut cur = String::new();
-    let mut in_quotes = false;
-    for ch in input.chars() {
-        match ch {
-            '"' => in_quotes = !in_quotes,
-            ',' if !in_quotes => out.push(std::mem::take(&mut cur)),
-            _ => cur.push(ch),
-        }
-    }
-    if !cur.trim().is_empty() || !out.is_empty() {
-        out.push(cur);
-    }
-    out
+    }))
 }

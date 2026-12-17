@@ -308,6 +308,7 @@ public final class FlxRuntimeAppIconSync {
 
     public private(set) var lastAppliedTheme: SolidTheme?
     public private(set) var currentStaticIconImage: NSImage?
+    public private(set) var syncGeneration: UInt64 = 0
     private var lockedMotionTheme: SolidTheme?
     private var pendingThemeAfterMotion: SolidTheme?
     private let applyIcon: @MainActor (NSImage) -> Void
@@ -338,6 +339,7 @@ public final class FlxRuntimeAppIconSync {
             pendingThemeAfterMotion = (theme == locked) ? nil : theme
             return false
         }
+        syncGeneration &+= 1
         guard force || lastAppliedTheme != theme || currentStaticIconImage == nil else { return false }
         let icon = FlxYoukunBrand.makeApplicationIconImage(for: theme)
         currentStaticIconImage = icon
@@ -348,6 +350,7 @@ public final class FlxRuntimeAppIconSync {
 
     @discardableResult
     internal func beginMotionLock(theme: SolidTheme) -> SolidTheme {
+        syncGeneration &+= 1
         let icon = FlxYoukunBrand.makeApplicationIconImage(for: theme)
         currentStaticIconImage = icon
         lastAppliedTheme = theme

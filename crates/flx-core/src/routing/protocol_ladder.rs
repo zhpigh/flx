@@ -159,7 +159,15 @@ impl ProtocolLadder {
         ts.cooldown_until = Some(now + cd);
 
         let from = st.active_tier;
-        let next_start = tier.next_lower().unwrap_or(ProtocolTier::Fallback);
+        let active_is_cooled = st.tiers[from.index()].is_in_cooldown(now);
+        if tier != from && !active_is_cooled {
+            return LadderTransition::HeldByCooldown {
+                tier,
+                cooldown_remaining_secs: cd.as_secs(),
+            };
+        }
+
+        let next_start = from.next_lower().unwrap_or(ProtocolTier::Fallback);
         let (to, all_degraded) = match st.first_available_tier_from(next_start, now) {
             Some(next) => (next, false),
             None => match st.first_available_tier_from(ProtocolTier::QuicHighThroughput, now) {

@@ -1,15 +1,12 @@
 //! Multi-format subscription body parser with info-banner extraction & host/control-char guards.
 
-use std::net::IpAddr;
-
 use flx_core::config::import::import_with_report;
 use flx_core::config::surge::is_surge_or_shadowrocket_conf;
 use flx_core::config::uri::{decode_base64_flexible, parse_share_uri};
 use flx_core::config::wg_quick::is_wg_quick_conf;
-use flx_core::host::is_non_global_ipv6;
 use flx_core::subscription::guard::{
-    MAX_SUBSCRIPTION_PAYLOAD_BYTES, SubscriptionInfoMetadata, has_control_char,
-    validate_and_sanitize_node,
+    MAX_SUBSCRIPTION_NODES, MAX_SUBSCRIPTION_PAYLOAD_BYTES, MAX_SUBSCRIPTION_RULES,
+    SubscriptionInfoMetadata, has_control_char, validate_and_sanitize_node_with_loopback,
 };
 use flx_core::{
     GuardrailError, OutboundNode, is_hard_info_placeholder_node, is_info_placeholder_name,
@@ -29,6 +26,7 @@ pub(crate) struct ParsedSubscription {
 
 /// Backward-compatible subscription body parser supporting all 5 formats (Sing-box JSON,
 /// SIP008 JSON, Shadowrocket/Surge INI, Clash YAML, Base64/plain URIs) + info metadata extraction.
+/// Unconditionally enforces SSRF non-global host rejection (including loopback).
 pub(crate) fn parse_subscription_body(
     raw: &str,
     group: &str,
@@ -36,12 +34,15 @@ pub(crate) fn parse_subscription_body(
     parse_subscription_body_with_opts(raw, group, false, false)
 }
 
-/// Multi-format subscription body parser with configurable info-node filtering & strict SSRF host check.
+/// Multi-format subscription body parser with mandatory SSRF non-global host rejection.
+/// `filter_info_nodes` controls only whether provider info banners are stripped from `nodes`;
+/// it NEVER weakens SSRF or node validation. `allow_strict_loopback` is test-only and permits
+/// solely literal `127.0.0.0/8` / `::1` (never private/link-local/metadata/NAT64/ULA/`localhost`).
 pub(crate) fn parse_subscription_body_with_opts(
     raw: &str,
     group: &str,
     filter_info_nodes: bool,
-    reject_non_global_hosts: bool,
+    allow_strict_loopback: bool,
 ) -> Result<ParsedSubscription, GuardrailError> {
     if raw.len() > MAX_SUBSCRIPTION_PAYLOAD_BYTES {
         return Err(GuardrailError::invalid_argument(
@@ -65,7 +66,7 @@ pub(crate) fn parse_subscription_body_with_opts(
 
     let is_structured = is_structured_payload(trimmed);
     let mut parsed = if !is_structured && trimmed.contains("://") {
-        parse_uri_lines_tolerant(trimmed, "uri_bundle")
+        parse_uri_lines_tolerant(trimmed, "uri_bundle")?
     } else if !is_structured && let Some(decoded) = decode_base64_flexible(trimmed) {
         if decoded.len() > MAX_SUBSCRIPTION_PAYLOAD_BYTES {
             return Err(GuardrailError::invalid_argument(
@@ -73,9 +74,15 @@ pub(crate) fn parse_subscription_body_with_opts(
                 "decoded base64 subscription exceeds 1 MiB limit",
             ));
         }
+        if decoded.contains('\0') {
+            return Err(GuardrailError::invalid_argument(
+                "url",
+                "decoded base64 subscription contains forbidden NUL byte",
+            ));
+        }
         let dec = decoded.strip_prefix('\u{FEFF}').unwrap_or(&decoded).trim();
         if !is_structured_payload(dec) && dec.contains("://") {
-            parse_uri_lines_tolerant(dec, "uri_bundle")
+            parse_uri_lines_tolerant(dec, "uri_bundle")?
         } else {
             parse_via_universal_importer(dec)?
         }
@@ -109,18 +116,8 @@ pub(crate) fn parse_subscription_body_with_opts(
                 continue;
             }
         }
-        if !is_info {
-            validate_and_sanitize_node(&mut node, reject_non_global_hosts)
-                .map_err(|e| GuardrailError::invalid_argument("url", &e.to_string()))?;
-            if let Ok(IpAddr::V6(v6)) = node.server.parse::<IpAddr>()
-                && is_non_global_ipv6(v6)
-            {
-                return Err(GuardrailError::invalid_argument(
-                    "url",
-                    "subscription node rejected: non-global IPv6 server",
-                ));
-            }
-        }
+        validate_and_sanitize_node_with_loopback(&mut node, true, allow_strict_loopback)
+            .map_err(|e| GuardrailError::invalid_argument("url", &e.to_string()))?;
         node.group = Some(group.to_string());
         node.last_rtt_ms = None;
         accepted.push(node);
@@ -146,7 +143,10 @@ fn is_structured_payload(trimmed: &str) -> bool {
         || is_wg_quick_conf(trimmed)
 }
 
-fn parse_uri_lines_tolerant(text: &str, format: &str) -> ParsedSubscription {
+fn parse_uri_lines_tolerant(
+    text: &str,
+    format: &str,
+) -> Result<ParsedSubscription, GuardrailError> {
     let mut nodes = Vec::new();
     let mut skipped_count = 0usize;
     let mut warnings = Vec::new();
@@ -157,7 +157,17 @@ fn parse_uri_lines_tolerant(text: &str, format: &str) -> ParsedSubscription {
             continue;
         }
         match parse_share_uri(l) {
-            Ok(node) => nodes.push(node),
+            Ok(node) => {
+                if nodes.len() >= MAX_SUBSCRIPTION_NODES {
+                    return Err(GuardrailError::invalid_argument(
+                        "url",
+                        &format!(
+                            "subscription node count exceeds maximum {MAX_SUBSCRIPTION_NODES}"
+                        ),
+                    ));
+                }
+                nodes.push(node);
+            }
             Err(err) => {
                 skipped_count += 1;
                 if warnings.len() < 16 {
@@ -167,7 +177,7 @@ fn parse_uri_lines_tolerant(text: &str, format: &str) -> ParsedSubscription {
         }
     }
 
-    ParsedSubscription {
+    Ok(ParsedSubscription {
         format: format.to_string(),
         nodes,
         rules_count: 0,
@@ -175,12 +185,24 @@ fn parse_uri_lines_tolerant(text: &str, format: &str) -> ParsedSubscription {
         filtered_info_count: 0,
         info_metadata: SubscriptionInfoMetadata::default(),
         warnings,
-    }
+    })
 }
 
 fn parse_via_universal_importer(text: &str) -> Result<ParsedSubscription, GuardrailError> {
     let report = import_with_report(text)
         .map_err(|e| GuardrailError::invalid_argument("url", &e.to_string()))?;
+    if report.nodes.len() > MAX_SUBSCRIPTION_NODES {
+        return Err(GuardrailError::invalid_argument(
+            "url",
+            &format!("subscription node count exceeds maximum {MAX_SUBSCRIPTION_NODES}"),
+        ));
+    }
+    if report.rules.len() > MAX_SUBSCRIPTION_RULES {
+        return Err(GuardrailError::invalid_argument(
+            "url",
+            &format!("subscription rule count exceeds maximum {MAX_SUBSCRIPTION_RULES}"),
+        ));
+    }
     let warnings: Vec<String> = report
         .legacy_warnings
         .iter()

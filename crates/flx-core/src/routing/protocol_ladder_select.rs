@@ -304,15 +304,23 @@ pub(crate) fn build_status_view(
         LadderSelectionOutcome::Selected { selected_tier, .. } => *selected_tier,
         _ => state.active_tier,
     };
+    let all_tiers_degraded = state.all_tiers_degraded
+        || matches!(
+            &selection,
+            LadderSelectionOutcome::Selected {
+                all_tiers_degraded: true,
+                ..
+            }
+        );
     let degraded = effective_active > eff_preferred
-        || state.all_tiers_degraded
+        || all_tiers_degraded
         || state.last_demotion_reason.is_some();
     ProtocolLadderStatusView {
         scope: norm_scope,
         active_tier: effective_active,
         preferred_tier: eff_preferred,
         degraded,
-        all_tiers_degraded: state.all_tiers_degraded,
+        all_tiers_degraded,
         last_demotion_reason: state.last_demotion_reason,
         transitions_count: state.transitions_count,
         demotions_count: state.demotions_count,

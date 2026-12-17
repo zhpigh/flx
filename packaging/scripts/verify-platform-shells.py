@@ -21,6 +21,8 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 from typing import Dict, Iterable, List, Set
 
+sys.dont_write_bytecode = True
+
 from check_brand_lowercase import (
     BRAND_SELFTEST_MUTATIONS,
     check_lowercase_brand,

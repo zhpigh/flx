@@ -153,6 +153,8 @@ pub fn is_sensitive_transport_option_key(key: &str) -> bool {
         "password"
             | "uuid"
             | "auth"
+            | "authorization"
+            | "proxy_authorization"
             | "private_key"
             | "preshared_key"
             | "psk"
@@ -161,7 +163,15 @@ pub fn is_sensitive_transport_option_key(key: &str) -> bool {
             | "shared_secret"
             | "ipsec_psk"
             | "credential"
-    )
+            | "obfs_password"
+            | "salamander_password"
+            | "ws_header_authorization"
+            | "ws_header_proxy_authorization"
+    ) || norm.ends_with("_password")
+        || norm.ends_with("_authorization")
+        || norm.ends_with("_secret")
+        || norm.ends_with("_private_key")
+        || norm.ends_with("_psk")
 }
 
 /// Redacted read-only wire view of an `OutboundNode` (RSI #06 Serialize-only, P1-3 zero plaintext leak).

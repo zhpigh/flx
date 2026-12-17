@@ -16,31 +16,42 @@ use crate::config::clash_yaml::{
     parse_yaml_map_list, parse_yaml_named_maps, split_top_level_sections,
 };
 use crate::config::import::{map_protocol_name, set_opt};
-use crate::config::legacy::{ImportReport, detect_legacy_warnings};
+use crate::config::legacy::{ImportReport, MAX_IMPORT_PAYLOAD_BYTES, detect_legacy_warnings};
 use crate::config::surge::SurgeProxyGroup;
 use crate::config::{
     ConfigError, OutboundNode, OutboundProtocol, strip_reserved_transport_options,
 };
+use crate::subscription::guard::{MAX_SUBSCRIPTION_NODES, MAX_SUBSCRIPTION_RULES};
 
 /// Full Clash/Mihomo YAML importer extracting `proxies`, `proxy-groups`, `proxy-providers`,
 /// `rule-providers`, `rules`, and validated `dialer-proxy` chains.
 pub fn parse_clash_yaml_report(text: &str) -> Result<ImportReport, ConfigError> {
+    if text.len() > MAX_IMPORT_PAYLOAD_BYTES {
+        return Err(ConfigError::ParseError(
+            "Clash YAML exceeds 1 MiB limit".to_string(),
+        ));
+    }
     let sections = split_top_level_sections(text);
 
     let raw_proxies = match sections.get("proxies") {
-        Some(ls) => parse_yaml_map_list(ls)?,
+        Some(ls) => parse_yaml_map_list(ls, MAX_SUBSCRIPTION_NODES)?,
         None => Vec::new(),
     };
     let mut nodes = Vec::new();
     for map in raw_proxies {
         if let Some(node) = build_clash_node(map)? {
+            if nodes.len() >= MAX_SUBSCRIPTION_NODES {
+                return Err(ConfigError::ParseError(format!(
+                    "Clash YAML exceeds maximum {MAX_SUBSCRIPTION_NODES} proxies"
+                )));
+            }
             nodes.push(node);
         }
     }
 
     let mut proxy_groups = Vec::new();
     if let Some(group_lines) = sections.get("proxy-groups") {
-        for mut map in parse_yaml_map_list(group_lines)? {
+        for mut map in parse_yaml_map_list(group_lines, MAX_SUBSCRIPTION_NODES)? {
             if let Some(group) = build_proxy_group(&mut map) {
                 proxy_groups.push(group);
             }
@@ -51,14 +62,14 @@ pub fn parse_clash_yaml_report(text: &str) -> Result<ImportReport, ConfigError> 
 
     let mut proxy_providers = Vec::new();
     if let Some(pp_lines) = sections.get("proxy-providers") {
-        for (name, map) in parse_yaml_named_maps(pp_lines)? {
+        for (name, map) in parse_yaml_named_maps(pp_lines, MAX_SUBSCRIPTION_NODES)? {
             proxy_providers.push(build_proxy_provider(name, &map)?);
         }
     }
 
     let mut rule_providers = Vec::new();
     if let Some(rp_lines) = sections.get("rule-providers") {
-        for (name, map) in parse_yaml_named_maps(rp_lines)? {
+        for (name, map) in parse_yaml_named_maps(rp_lines, MAX_SUBSCRIPTION_NODES)? {
             rule_providers.push(build_rule_provider(name, &map)?);
         }
     }
@@ -69,6 +80,11 @@ pub fn parse_clash_yaml_report(text: &str) -> Result<ImportReport, ConfigError> 
             let trimmed = line.trim();
             let raw_rule = trimmed.strip_prefix('-').map(str::trim).unwrap_or(trimmed);
             if let Some(rule) = parse_clash_rule_line(raw_rule) {
+                if rules.len() >= MAX_SUBSCRIPTION_RULES {
+                    return Err(ConfigError::ParseError(format!(
+                        "Clash YAML exceeds maximum {MAX_SUBSCRIPTION_RULES} rules"
+                    )));
+                }
                 rules.push(rule);
             }
         }

@@ -50,7 +50,7 @@ pub fn parse_singbox_json_value(root: &Value) -> Result<ImportReport, ConfigErro
             .trim()
             .to_ascii_lowercase();
         if matches!(kind.as_str(), "selector" | "urltest") {
-            if let Some(grp) = parse_singbox_group(obj, &kind) {
+            if let Some(grp) = parse_singbox_group(obj, &kind)? {
                 proxy_groups.push(grp);
             }
             continue;
@@ -87,39 +87,55 @@ pub fn parse_singbox_json_value(root: &Value) -> Result<ImportReport, ConfigErro
     })
 }
 
-fn parse_singbox_group(obj: &Map<String, Value>, strategy: &str) -> Option<SurgeProxyGroup> {
-    let name = obj.get("tag").and_then(Value::as_str)?.trim();
-    if name.is_empty() || has_control_char(name) {
-        return None;
+fn parse_singbox_group(
+    obj: &Map<String, Value>,
+    strategy: &str,
+) -> Result<Option<SurgeProxyGroup>, ConfigError> {
+    let Some(name_raw) = obj.get("tag").and_then(Value::as_str) else {
+        return Ok(None);
+    };
+    let name = name_raw.trim();
+    if name.is_empty() {
+        return Ok(None);
     }
-    let members: Vec<String> = obj
-        .get("outbounds")
-        .and_then(Value::as_array)
-        .map(|arr| {
-            arr.iter()
-                .filter_map(Value::as_str)
-                .map(str::trim)
-                .filter(|s| !s.is_empty() && !has_control_char(s))
-                .map(String::from)
-                .collect()
-        })
-        .unwrap_or_default();
+    if has_control_char(name) {
+        return Err(ConfigError::ParseError(
+            "sing-box group tag contains forbidden control characters".to_string(),
+        ));
+    }
+    let mut members = Vec::new();
+    if let Some(arr) = obj.get("outbounds").and_then(Value::as_array) {
+        for raw_m in arr.iter().filter_map(Value::as_str) {
+            let m = raw_m.trim();
+            if m.is_empty() {
+                continue;
+            }
+            if has_control_char(m) {
+                return Err(ConfigError::ParseError(
+                    "sing-box group outbound member contains forbidden control characters"
+                        .to_string(),
+                ));
+            }
+            members.push(m.to_string());
+        }
+    }
     let mut options = BTreeMap::new();
-    if let Some(url) = obj.get("url").and_then(Value::as_str) {
-        set_opt(&mut options, "url", url);
+    for key in ["url", "interval", "default"] {
+        if let Some(val) = obj.get(key).and_then(Value::as_str) {
+            if has_control_char(val) {
+                return Err(ConfigError::ParseError(format!(
+                    "sing-box group option '{key}' contains forbidden control characters"
+                )));
+            }
+            set_opt(&mut options, key, val);
+        }
     }
-    if let Some(interval) = obj.get("interval").and_then(Value::as_str) {
-        set_opt(&mut options, "interval", interval);
-    }
-    if let Some(default_tag) = obj.get("default").and_then(Value::as_str) {
-        set_opt(&mut options, "default", default_tag);
-    }
-    Some(SurgeProxyGroup {
+    Ok(Some(SurgeProxyGroup {
         name: name.to_string(),
         strategy: strategy.to_string(),
         members,
         options,
-    })
+    }))
 }
 
 fn parse_singbox_outbound(

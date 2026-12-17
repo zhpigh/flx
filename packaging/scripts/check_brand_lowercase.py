@@ -82,10 +82,15 @@ def check_lowercase_brand(repo_root: Path) -> List[str]:
             errors.append("[Gate 7 Brand] build-and-verify-macos.sh must set APP_BUNDLE=\"$DIST_DIR/flx.app\"")
         if "Flx.app" in txt:
             errors.append("[Gate 7 Brand] build-and-verify-macos.sh contains forbidden uppercase 'Flx.app'")
-        kv = dict(PLIST_KEY_VAL_RE.findall(txt))
+        plist_matches = PLIST_KEY_VAL_RE.findall(txt)
+        seen_plist_keys = set()
+        for key, val in plist_matches:
+            seen_plist_keys.add(key)
+            if val != "flx":
+                errors.append(f"[Gate 7 Brand] macOS Info.plist {key}={val!r} must be 'flx'")
         for key in ("CFBundleName", "CFBundleDisplayName"):
-            if kv.get(key) != "flx":
-                errors.append(f"[Gate 7 Brand] macOS Info.plist {key}={kv.get(key)!r} must be 'flx'")
+            if key not in seen_plist_keys:
+                errors.append(f"[Gate 7 Brand] macOS Info.plist missing required key {key}")
 
     for rel in (
         "scripts/perf-ratchet.sh",
@@ -162,15 +167,22 @@ def check_lowercase_brand(repo_root: Path) -> List[str]:
         errors.append("[Gate 7 Brand] Missing clients/windows/Installer/AppxManifest.xml")
 
     iss = repo_root / "clients/windows/Installer/flx-setup.iss"
-    if iss.is_file():
+    if not iss.is_file():
+        errors.append("[Gate 7 Brand] Missing clients/windows/Installer/flx-setup.iss")
+    else:
         itxt = iss.read_text(encoding="utf-8")
         if "\nAppName=flx\n" not in itxt or "\nDefaultGroupName=flx\n" not in itxt:
             errors.append("[Gate 7 Brand] flx-setup.iss must set AppName=flx and DefaultGroupName=flx")
 
     # 6. Android (all locales), Android TV, Wear OS, HarmonyOS & OpenWrt
     res_dir = repo_root / "clients/android/app/src/main/res"
-    if res_dir.is_dir():
-        for sp in sorted(res_dir.glob("values*/strings.xml")):
+    if not res_dir.is_dir():
+        errors.append("[Gate 7 Brand] Missing clients/android/app/src/main/res")
+    else:
+        android_strings = sorted(res_dir.glob("values*/strings.xml"))
+        if not android_strings:
+            errors.append("[Gate 7 Brand] Missing Android values*/strings.xml under clients/android/app/src/main/res")
+        for sp in android_strings:
             _check_android_strings(sp, str(sp.relative_to(repo_root)), errors)
     for rel in (
         "clients/tv/android-tv/res/values/strings.xml",
@@ -179,13 +191,17 @@ def check_lowercase_brand(repo_root: Path) -> List[str]:
         _check_android_strings(repo_root / rel, rel, errors)
 
     hm = repo_root / "clients/harmonyos/AppScope/resources/base/element/string.json"
-    if hm.is_file():
+    if not hm.is_file():
+        errors.append("[Gate 7 Brand] Missing clients/harmonyos/AppScope/resources/base/element/string.json")
+    else:
         hm_map = {e["name"]: e["value"] for e in json.loads(hm.read_text(encoding="utf-8")).get("string", [])}
         if hm_map.get("app_name") != "flx":
             errors.append(f"[Gate 7 Brand] HarmonyOS app_name={hm_map.get('app_name')!r} must be 'flx'")
 
     owrt = repo_root / "packaging/openwrt/Makefile"
-    if owrt.is_file() and "\nPKG_NAME:=flx\n" not in owrt.read_text(encoding="utf-8"):
+    if not owrt.is_file():
+        errors.append("[Gate 7 Brand] Missing packaging/openwrt/Makefile")
+    elif "\nPKG_NAME:=flx\n" not in owrt.read_text(encoding="utf-8"):
         errors.append("[Gate 7 Brand] packaging/openwrt/Makefile must declare PKG_NAME:=flx")
 
     return errors
@@ -211,9 +227,21 @@ def _mutate_linux_desktop_case(root: Path) -> None:
     p.write_text(p.read_text(encoding="utf-8").replace("\nName=flx\n", "\nName=Flx\n", 1), encoding="utf-8")
 
 
+def _mutate_duplicate_plist_shadow(root: Path) -> None:
+    p = root / "clients/macos/scripts/build-and-verify-macos.sh"
+    dup = "<key>CFBundleName</key><string>Flx</string>\n"
+    p.write_text(dup + p.read_text(encoding="utf-8"), encoding="utf-8")
+
+
+def _mutate_missing_inno_setup(root: Path) -> None:
+    (root / "clients/windows/Installer/flx-setup.iss").unlink()
+
+
 BRAND_SELFTEST_MUTATIONS: Sequence[Tuple[str, Callable[[Path], None]]] = (
     ("uppercase_macos_app_bundle", _mutate_macos_bundle_case),
     ("uppercase_extension_manifest_name", _mutate_ext_manifest_case),
     ("uppercase_router_webui_title", _mutate_router_title_case),
     ("uppercase_linux_desktop_name", _mutate_linux_desktop_case),
+    ("duplicate_plist_key_shadow", _mutate_duplicate_plist_shadow),
+    ("missing_windows_inno_setup", _mutate_missing_inno_setup),
 )

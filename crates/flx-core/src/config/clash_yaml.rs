@@ -48,6 +48,7 @@ pub(crate) fn split_top_level_sections(text: &str) -> VecMap<String, Vec<String>
 
 pub(crate) fn parse_yaml_map_list(
     lines: &[String],
+    max_items: usize,
 ) -> Result<Vec<BTreeMap<String, String>>, ConfigError> {
     let mut dash_indent: Option<usize> = None;
     let mut current: Option<BTreeMap<String, String>> = None;
@@ -83,13 +84,14 @@ pub(crate) fn parse_yaml_map_list(
                 dash_indent = Some(indent);
             }
             if let Some(map) = current.take() {
-                raw_maps.push(map);
+                push_bounded(&mut raw_maps, map, max_items, "Clash YAML list")?;
             }
             scope_stack.clear();
             last_key = None;
             let body = after_dash.trim();
             if body.starts_with('{') && body.ends_with('}') {
-                raw_maps.push(parse_inline_yaml_map(&body[1..body.len() - 1], 1)?);
+                let inline = parse_inline_yaml_map(&body[1..body.len() - 1], 1)?;
+                push_bounded(&mut raw_maps, inline, max_items, "Clash YAML list")?;
             } else {
                 let mut map = BTreeMap::new();
                 if let Some((k, raw_v)) = split_yaml_kv_raw(body) {
@@ -116,12 +118,15 @@ pub(crate) fn parse_yaml_map_list(
         }
     }
     if let Some(map) = current.take() {
-        raw_maps.push(map);
+        push_bounded(&mut raw_maps, map, max_items, "Clash YAML list")?;
     }
     Ok(raw_maps)
 }
 
-pub(crate) fn parse_yaml_named_maps(lines: &[String]) -> Result<Vec<NamedYamlMap>, ConfigError> {
+pub(crate) fn parse_yaml_named_maps(
+    lines: &[String],
+    max_items: usize,
+) -> Result<Vec<NamedYamlMap>, ConfigError> {
     let mut base_indent: Option<usize> = None;
     let mut current_name: Option<String> = None;
     let mut current_map: BTreeMap<String, String> = BTreeMap::new();
@@ -143,12 +148,23 @@ pub(crate) fn parse_yaml_named_maps(lines: &[String]) -> Result<Vec<NamedYamlMap
         };
         if base_indent == Some(indent) {
             if let Some(prev_name) = current_name.take() {
-                out.push((prev_name, std::mem::take(&mut current_map)));
+                push_bounded(
+                    &mut out,
+                    (prev_name, std::mem::take(&mut current_map)),
+                    max_items,
+                    "Clash YAML named map section",
+                )?;
             }
             scope_stack.clear();
             last_key = None;
             if raw_v.starts_with('{') && raw_v.ends_with('}') {
-                out.push((k, parse_inline_yaml_map(&raw_v[1..raw_v.len() - 1], 1)?));
+                let inline = parse_inline_yaml_map(&raw_v[1..raw_v.len() - 1], 1)?;
+                push_bounded(
+                    &mut out,
+                    (k, inline),
+                    max_items,
+                    "Clash YAML named map section",
+                )?;
             } else {
                 current_name = Some(k);
             }
@@ -176,9 +192,29 @@ pub(crate) fn parse_yaml_named_maps(lines: &[String]) -> Result<Vec<NamedYamlMap
         }
     }
     if let Some(prev_name) = current_name.take() {
-        out.push((prev_name, current_map));
+        push_bounded(
+            &mut out,
+            (prev_name, current_map),
+            max_items,
+            "Clash YAML named map section",
+        )?;
     }
     Ok(out)
+}
+
+fn push_bounded<T>(
+    vec: &mut Vec<T>,
+    item: T,
+    max_items: usize,
+    label: &str,
+) -> Result<(), ConfigError> {
+    if vec.len() >= max_items {
+        return Err(ConfigError::ParseError(format!(
+            "{label} exceeds maximum {max_items} items"
+        )));
+    }
+    vec.push(item);
+    Ok(())
 }
 
 fn join_scope(scope_stack: &[(usize, String)]) -> Option<String> {

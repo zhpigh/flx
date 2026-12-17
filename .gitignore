@@ -8,3 +8,5 @@
 *.sock
 *.pid
 .flx-tmp/
+__pycache__/
+*.py[cod]

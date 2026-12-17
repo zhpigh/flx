@@ -84,12 +84,18 @@ public enum FlxYoukunMotion {
     private static var lastMenuTrigger: TimeInterval = -10.0
 
     /// Shared single-shot 30fps driver (Reduce Motion + 1.2s throttle + 0% idle CPU after 420ms).
+    /// Passes explicit `(progress, finished)` so a zero-elapsed first frame (`progress == 0.0`)
+    /// can never be confused with completion.
     @MainActor
     @discardableResult
     @inline(never)
-    public static func runOnce(slot: Int, onFrame: @escaping @MainActor (Double) -> Void) -> Bool {
+    public static func runOnce(
+        slot: Int,
+        nowProvider: @escaping @MainActor () -> TimeInterval = { ProcessInfo.processInfo.systemUptime },
+        onFrame: @escaping @MainActor (Double, Bool) -> Void
+    ) -> Bool {
         guard !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { return false }
-        let start = ProcessInfo.processInfo.systemUptime
+        let start = nowProvider()
         let prev = slot == 0 ? lastDockTrigger : (slot == 1 ? lastBrandTrigger : lastMenuTrigger)
         guard (start - prev) >= throttleSeconds else { return false }
         if slot == 0 { lastDockTrigger = start }
@@ -97,12 +103,12 @@ public enum FlxYoukunMotion {
         else { lastMenuTrigger = start }
         let timer = Timer(timeInterval: 1.0 / 30.0, repeats: true) { timer in
             MainActor.assumeIsolated {
-                let p = (ProcessInfo.processInfo.systemUptime - start) / durationSeconds
-                if p >= 1.0 {
+                let raw = (nowProvider() - start) / durationSeconds
+                if raw >= 1.0 {
                     timer.invalidate()
-                    onFrame(0.0)
+                    onFrame(0.0, true)
                 } else {
-                    onFrame(p)
+                    onFrame(max(0.0, raw), false)
                 }
             }
         }
@@ -174,6 +180,7 @@ public final class FlxDockMotionPlayer {
     private let setContentView: @MainActor (NSView?) -> Void
     private let displayTile: @MainActor () -> Void
     private let tileSize: @MainActor () -> NSSize
+    private let resolveLiveTheme: @MainActor () -> SolidTheme
 
     public init(
         iconSync: FlxRuntimeAppIconSync = .shared,
@@ -185,12 +192,16 @@ public final class FlxDockMotionPlayer {
         },
         tileSize: @escaping @MainActor () -> NSSize = {
             NSApp?.dockTile.size ?? NSSize(width: 128, height: 128)
+        },
+        resolveLiveTheme: @escaping @MainActor () -> SolidTheme = {
+            SystemAppearanceResolver.currentTheme()
         }
     ) {
         self.iconSync = iconSync
         self.setContentView = setContentView
         self.displayTile = displayTile
         self.tileSize = tileSize
+        self.resolveLiveTheme = resolveLiveTheme
     }
 
     public func canTrigger(
@@ -233,9 +244,21 @@ public final class FlxDockMotionPlayer {
         setContentView(nil)
         displayTile()
         if let pending = iconSync.finishMotionLock(), pending != lockedTheme, applyPendingAsync {
+            let capturedGeneration = iconSync.syncGeneration
+            let liveThemeResolver = self.resolveLiveTheme
             DispatchQueue.main.async { [weak iconSync = self.iconSync] in
-                _ = iconSync?.sync(for: pending, force: true)
+                guard let iconSync, iconSync.syncGeneration == capturedGeneration else { return }
+                let liveTheme = liveThemeResolver()
+                _ = iconSync.sync(for: liveTheme, force: true)
             }
+        }
+    }
+
+    public func handleMotionFrame(progress: Double, finished: Bool) {
+        if finished {
+            finishMotion()
+        } else {
+            stepMotion(progress: progress)
         }
     }
 
@@ -243,13 +266,9 @@ public final class FlxDockMotionPlayer {
     public func playIfAllowed(for theme: SolidTheme? = nil, now: TimeInterval = ProcessInfo.processInfo.systemUptime) -> Bool {
         guard canTrigger(now: now), NSApp != nil else { return false }
         let targetTheme = theme ?? iconSync.dockIconTheme
-        let started = FlxYoukunMotion.runOnce(slot: 0) { [weak self] p in
+        let started = FlxYoukunMotion.runOnce(slot: 0) { [weak self] p, finished in
             guard let self else { return }
-            if p <= 0.0 {
-                self.finishMotion()
-            } else {
-                self.stepMotion(progress: p)
-            }
+            self.handleMotionFrame(progress: p, finished: finished)
         }
         guard started else { return false }
         _ = beginMotionSession(for: targetTheme, pixelSize: 256)

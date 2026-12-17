@@ -22,7 +22,7 @@ use crate::handlers_ops::parse_plane_context;
 use crate::handlers_util::ok_connected;
 use crate::runtime::DaemonRuntime;
 use crate::sub_fetch::{fetch_subscription_body, validate_sub_url};
-use crate::sub_parse::{parse_subscription_body, parse_subscription_body_with_opts};
+use crate::sub_parse::parse_subscription_body_with_opts;
 
 fn unix_now_secs() -> u64 {
     SystemTime::now()
@@ -177,7 +177,7 @@ async fn run_sub_fetch(
         &fetched.body,
         &group,
         filter_info_nodes,
-        filter_info_nodes,
+        rt.allow_loopback_sub_fetch(),
     )?;
 
     // Sanitized audit reason: NEVER persist full subscription URL, path, or query tokens.
@@ -331,13 +331,13 @@ async fn run_sub_refresh(
         .cloned()
         .ok_or_else(|| GuardrailError::not_found(group))?;
 
-    let fetched = fetch_subscription_body(
-        meta.fetch_url(),
-        timeout_secs,
-        rt.allow_loopback_sub_fetch(),
-    )
-    .await?;
-    let parsed = parse_subscription_body(&fetched.body, group)?;
+    let allow_lb = rt.allow_loopback_sub_fetch();
+    let fetched = fetch_subscription_body(meta.fetch_url(), timeout_secs, allow_lb).await?;
+    let filter_info = p
+        .get("filter_info_nodes")
+        .and_then(Value::as_bool)
+        .unwrap_or(false);
+    let parsed = parse_subscription_body_with_opts(&fetched.body, group, filter_info, allow_lb)?;
 
     let audit_reason = format!("sub.refresh group={group} host={}", meta.url_host);
     let mut sub_guard = rt.subscriptions.write().await;
