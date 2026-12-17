@@ -32,6 +32,7 @@ mod handlers_wave39_ladder;
 pub mod handlers_wave46_brain;
 mod handlers_wave5;
 mod handlers_wave54_config;
+mod handlers_wave55_tunnel;
 mod handlers_wave6;
 mod handlers_wave8;
 mod handlers_web_share;
@@ -51,6 +52,7 @@ mod server_uds_paths;
 mod sub_fetch;
 mod sub_parse;
 pub mod transfer_runtime;
+pub mod tunnel;
 pub mod wave18_state;
 pub mod web_share;
 mod web_share_http;
@@ -88,6 +90,10 @@ pub use server_uds::{
 };
 pub use sub_fetch::resolve_subscription_ips_with_resolver;
 pub use transfer_runtime::{MAX_TRACKED_TRANSFERS, TrackedTransfer, TransferRuntime};
+pub use tunnel::{
+    DEFAULT_TUNNEL_TTL_SECS, MAX_TUNNEL_TTL_SECS, MAX_TUNNELS, TunnelInfo, TunnelManager,
+    TunnelOpenRequest, TunnelVia,
+};
 pub use wave18_state::Wave18State;
 pub use web_share::{
     DEFAULT_WEB_SHARE_IDLE_SECS, MAX_WEB_SHARE_CONNS, MAX_WEB_SHARE_CONNS_PER_IP,

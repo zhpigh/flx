@@ -97,6 +97,15 @@ flxctl mcp
 
 ---
 
+## 6.1 Generic Transparent TCP Tunnel Pipe (`tunnel.*`)
+
+Pure byte-stream local `127.0.0.1:0` forwarder (zero L7 parsing, SSRF-guarded, `MAX_TUNNELS = 64`, TTL `1..=86400s`, default `3600s`; `untrusted_external` rejected fail-closed):
+- **RPC**: `tunnel.open` (`target` or `target_host`+`target_port`, optional `via` / `via_outbound` / `via_circle` / `ttl_secs` / `owner_app`) -> returns `tunnel_id`, `listen_addr`, `expires_at`; `tunnel.list` -> returns active tunnels with `active_conns`, `bytes_tx`, `bytes_rx`; `tunnel.close` (`tunnel_id`) -> stops listener and drains active connections.
+- **Rust SDK (`flx_daemon::link_core`)**: `open_tunnel(&client, host, port, via, ttl_secs, owner_app)`, `list_tunnels(&client)`, `close_tunnel(&client, tunnel_id)` (or methods on `LinkCoreClient`).
+- **CLI**: `flxctl --json tunnel open --target host:port [--ttl 3600] [--via direct|...] [--app mgo]`, `flxctl --json tunnel list`, `flxctl --json tunnel close --id <id>`.
+
+---
+
 ## 7. Security & Taint Guardrails (Non-Negotiable)
 
 - **Actor Separation**: `actor_kind: "ai"` + `actor_id: "<id>"` is subject to Anti-Self-Lockout pins, 2PC dead-man's switch, ephemeral TTL overlays, and human preemption. Outbound feedback relay (`anonymous-relay`), local bundle export (`local-bundle`), and circle creation/mutation strictly require `Actor::Human`.

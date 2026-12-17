@@ -23,6 +23,7 @@ use tokio::sync::RwLock;
 use crate::feedback_state::FeedbackRuntime;
 use crate::iceberg_state::IcebergRuntimeState;
 use crate::transfer_runtime::TransferRuntime;
+use crate::tunnel::TunnelManager;
 use crate::wave18_state::Wave18State;
 
 /// Result of toggling system proxy via `sysproxy.apply`.
@@ -58,6 +59,7 @@ pub struct DaemonRuntime {
     pub wifi_guard: Arc<RwLock<WifiGuardPolicy>>,
     pub wifi_guard_path: Arc<Mutex<Option<PathBuf>>>,
     pub transfer: Arc<TransferRuntime>,
+    pub tunnels: Arc<TunnelManager>,
     pub wave18: Arc<Wave18State>,
     pub wave31: Arc<crate::handlers_wave31_circle_group::Wave31State>,
     pub brain: Arc<crate::handlers_wave46_brain::BrainRuntimeState>,
@@ -103,6 +105,7 @@ impl DaemonRuntime {
             wifi_guard: Arc::new(RwLock::new(WifiGuardPolicy::default())),
             wifi_guard_path: Arc::new(Mutex::new(None)),
             transfer: Arc::new(TransferRuntime::default()),
+            tunnels: Arc::new(TunnelManager::new()),
             wave18: Arc::new(Wave18State::default()),
             wave31: Arc::new(crate::handlers_wave31_circle_group::Wave31State::default()),
             brain: Arc::new(crate::handlers_wave46_brain::BrainRuntimeState::default()),
@@ -157,16 +160,7 @@ impl DaemonRuntime {
             explicit_svc.or_else(|| driver.probe_live().ok().map(|p| p.service_name));
         let snap_file = ProxySnapshotFile::new(self.sysproxy_snapshot_path());
         let mut mgr = SysProxyManager::with_snapshot_file(driver, true, snap_file, resolved_svc);
-        let endpoint = ProxyEndpoint {
-            host: mixed_addr.ip().to_string(),
-            port: mixed_addr.port(),
-            bypass: vec![
-                "127.0.0.1".into(),
-                "localhost".into(),
-                "::1".into(),
-                "*.local".into(),
-            ],
-        };
+        let endpoint = default_proxy_endpoint(mixed_addr);
         let mutated = mgr.enable_and_snapshot(endpoint)?;
         if let Ok(mut guard) = self.sysproxy.lock() {
             *guard = Some(mgr);
@@ -205,16 +199,7 @@ impl DaemonRuntime {
                     "mixed inbound is not running; cannot enable system proxy",
                 )
             })?;
-            let endpoint = ProxyEndpoint {
-                host: addr.ip().to_string(),
-                port: addr.port(),
-                bypass: vec![
-                    "127.0.0.1".into(),
-                    "localhost".into(),
-                    "::1".into(),
-                    "*.local".into(),
-                ],
-            };
+            let endpoint = default_proxy_endpoint(addr);
             let mut guard = self
                 .sysproxy
                 .lock()
@@ -396,4 +381,15 @@ pub(crate) fn build_outbound_map(nodes: &[OutboundNode]) -> HashMap<String, Arc<
         .iter()
         .map(|n| (n.name.clone(), build_proto_outbound(n)))
         .collect()
+}
+
+fn default_proxy_endpoint(addr: SocketAddr) -> ProxyEndpoint {
+    ProxyEndpoint {
+        host: addr.ip().to_string(),
+        port: addr.port(),
+        bypass: ["127.0.0.1", "localhost", "::1", "*.local"]
+            .into_iter()
+            .map(String::from)
+            .collect(),
+    }
 }

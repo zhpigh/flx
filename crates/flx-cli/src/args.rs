@@ -140,6 +140,10 @@ pub enum Commands {
         method: &'static str,
         params: serde_json::Value,
     },
+    Tunnel {
+        method: &'static str,
+        params: serde_json::Value,
+    },
     Feedback {
         action: Box<FeedbackCommands>,
     },

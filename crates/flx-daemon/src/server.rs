@@ -245,6 +245,7 @@ pub async fn start_daemon_with_limits(
     let conn_sem = Arc::new(Semaphore::new(limits.max_connections.max(1)));
 
     let (shutdown_tx, mut shutdown_rx) = watch::channel(false);
+    rt_clone.tunnels.attach_daemon_shutdown(shutdown_rx.clone());
     let join = flx_core::spawn_boxed(async move {
         let mut accept_backoff_ms: u64 = 0;
         loop {
@@ -307,6 +308,7 @@ pub async fn start_daemon_with_limits(
         drop(listener);
         let _ = rt_clone.restore_sysproxy();
         rt_clone.shutdown_mixed().await;
+        rt_clone.tunnels.shutdown_all().await;
         rt_clone.transfer.shutdown().await;
         let _ = rt_clone.cp.shutdown_isolated_proxies().await;
         remove_path_if_matching_inode(&sock_cleanup, sock_inode_id);
