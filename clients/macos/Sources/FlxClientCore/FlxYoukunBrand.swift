@@ -151,19 +151,40 @@ public enum FlxYoukunBrand {
         return renderIconImage(for: theme, pixelSize: max(32, pixelSize), progress: clamped)
     }
 
+    /// Renders a single frame CGImage of the official 420ms Youkun click micro-motion
+    /// in explicit sRGB space (0.0 & 1.0 reuse the exact cached static icon image).
     @inline(never)
-    private static func renderIconImage(for theme: SolidTheme, pixelSize dim: Int, progress: Double) -> NSImage {
+    public static func makeAnimatedIconCGImage(for theme: SolidTheme, pixelSize: Int = 256, progress: Double) -> CGImage? {
+        let dim = max(32, pixelSize)
+        let clamped = max(0.0, min(1.0, progress))
+        if clamped <= 0.0001 || clamped >= 0.9999 {
+            let img = makeApplicationIconImage(for: theme, pixelSize: dim)
+            if let rep = img.representations.compactMap({ $0 as? NSBitmapImageRep }).first,
+               let cgImg = rep.cgImage {
+                return cgImg
+            }
+        }
+        return renderIconCGImage(for: theme, pixelSize: dim, progress: clamped)
+    }
+
+    @inline(never)
+    private static func renderIconCGImage(for theme: SolidTheme, pixelSize dim: Int, progress: Double) -> CGImage? {
         let style = FlxBrandMarkStyle.resolve(for: theme)
         let space = CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB()
         guard let ctx = CGContext(
             data: nil, width: dim, height: dim, bitsPerComponent: 8, bytesPerRow: dim * 4,
             space: space, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
         ) else {
-            return NSImage(size: NSSize(width: dim / 2, height: dim / 2))
+            return nil
         }
         drawIcon(in: ctx, size: CGFloat(dim), style: style, space: space, progress: progress)
+        return ctx.makeImage()
+    }
+
+    @inline(never)
+    private static func renderIconImage(for theme: SolidTheme, pixelSize dim: Int, progress: Double) -> NSImage {
         let img = NSImage(size: NSSize(width: CGFloat(dim) / 2.0, height: CGFloat(dim) / 2.0))
-        if let cgImg = ctx.makeImage() {
+        if let cgImg = renderIconCGImage(for: theme, pixelSize: dim, progress: progress) {
             let rep = NSBitmapImageRep(cgImage: cgImg)
             rep.size = img.size
             img.addRepresentation(rep)
@@ -279,26 +300,74 @@ public enum FlxYoukunBrand {
     }
 }
 
-/// Synchronizes `NSApp.applicationIconImage` in real time whenever the effective theme changes.
+/// Single authoritative Dock icon theme state synchronizing `NSApp.applicationIconImage`
+/// and `NSApp.dockTile.display()` whenever the effective theme initializes or changes.
 @MainActor
 public final class FlxRuntimeAppIconSync {
     public static let shared = FlxRuntimeAppIconSync()
 
     public private(set) var lastAppliedTheme: SolidTheme?
+    public private(set) var currentStaticIconImage: NSImage?
+    private var lockedMotionTheme: SolidTheme?
+    private var pendingThemeAfterMotion: SolidTheme?
     private let applyIcon: @MainActor (NSImage) -> Void
 
+    /// Single authoritative Dock icon theme shared by static `applicationIconImage` and motion frames.
+    public var dockIconTheme: SolidTheme {
+        lockedMotionTheme ?? lastAppliedTheme ?? .dark
+    }
+
+    /// Explicit boolean theme flag (`true` for obsidian dark, `false` for porcelain light).
+    public var isDark: Bool {
+        dockIconTheme == .dark
+    }
+
     public init(applyIcon: @escaping @MainActor (NSImage) -> Void = { image in
-        NSApp?.applicationIconImage = image
+        guard let app = NSApp else { return }
+        app.applicationIconImage = image
+        if app.dockTile.contentView == nil {
+            app.dockTile.display()
+        }
     }) {
         self.applyIcon = applyIcon
     }
 
     @discardableResult
-    public func sync(for theme: SolidTheme) -> Bool {
-        guard lastAppliedTheme != theme else { return false }
+    public func sync(for theme: SolidTheme, force: Bool = false) -> Bool {
+        if let locked = lockedMotionTheme {
+            pendingThemeAfterMotion = (theme == locked) ? nil : theme
+            return false
+        }
+        guard force || lastAppliedTheme != theme || currentStaticIconImage == nil else { return false }
         let icon = FlxYoukunBrand.makeApplicationIconImage(for: theme)
-        applyIcon(icon)
+        currentStaticIconImage = icon
         lastAppliedTheme = theme
+        applyIcon(icon)
         return true
+    }
+
+    @discardableResult
+    internal func beginMotionLock(theme: SolidTheme) -> SolidTheme {
+        let icon = FlxYoukunBrand.makeApplicationIconImage(for: theme)
+        currentStaticIconImage = icon
+        lastAppliedTheme = theme
+        lockedMotionTheme = theme
+        pendingThemeAfterMotion = nil
+        applyIcon(icon)
+        return theme
+    }
+
+    internal func ensureStaticIconBeforeTileClear(for theme: SolidTheme) {
+        let icon = FlxYoukunBrand.makeApplicationIconImage(for: theme)
+        currentStaticIconImage = icon
+        lastAppliedTheme = theme
+        applyIcon(icon)
+    }
+
+    internal func finishMotionLock() -> SolidTheme? {
+        lockedMotionTheme = nil
+        let pending = pendingThemeAfterMotion
+        pendingThemeAfterMotion = nil
+        return pending
     }
 }

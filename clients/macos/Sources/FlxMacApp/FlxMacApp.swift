@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import AppKit
+import Combine
 import FlxClientCore
 import SwiftUI
 
@@ -152,24 +153,96 @@ final class EmbeddedDaemonHolder: @unchecked Sendable {
     }
 }
 
-/// AppKit delegate ensuring zero-FOUC launch, Dock click Youkun micro-motion, and clean system proxy restore on quit.
+/// AppKit delegate ensuring zero-FOUC launch, single-authority Dock icon theme sync,
+/// Dock click Youkun micro-motion, and clean system proxy restore on quit.
+@MainActor
 final class FlxAppDelegate: NSObject, NSApplicationDelegate {
+    static weak var sharedThemeController: ThemeController?
+
+    private var appearanceObservation: NSKeyValueObservation?
+    private var systemThemeObserver: NSObjectProtocol?
+    private var themeChangeCancellable: AnyCancellable?
+
+    static func resolveLiveSystemAppearance(app: NSApplication? = NSApp) -> EffectiveAppearance {
+        if let app, app.appearance == nil {
+            return WindowZeroFoucHelper.Coordinator.resolveSystemAppearance(app.effectiveAppearance)
+        }
+        let defaultsStyle = UserDefaults.standard.string(forKey: "AppleInterfaceStyle")
+        return (defaultsStyle == "Dark") ? .dark : .light
+    }
+
+    func syncAuthoritativeDockIcon(force: Bool = false) {
+        guard let themeController = Self.sharedThemeController else {
+            let fallback: SolidTheme = Self.resolveLiveSystemAppearance() == .dark ? .dark : .light
+            _ = FlxRuntimeAppIconSync.shared.sync(for: fallback, force: force)
+            return
+        }
+        let targetAppearance = themeController.preference.windowAppearance
+        if NSApp?.appearance != targetAppearance {
+            NSApp?.appearance = targetAppearance
+        }
+        let liveSys = Self.resolveLiveSystemAppearance()
+        if themeController.systemAppearance != liveSys {
+            themeController.updateSystemAppearance(liveSys)
+        }
+        _ = FlxRuntimeAppIconSync.shared.sync(for: themeController.resolvedTheme, force: force)
+    }
+
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.regular)
+        installAppearanceObservers()
+        syncAuthoritativeDockIcon(force: true)
+        FlxDockMotionPlayer.shared.playIfAllowed(for: FlxRuntimeAppIconSync.shared.dockIconTheme)
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
-        let theme = FlxRuntimeAppIconSync.shared.lastAppliedTheme ?? .dark
-        FlxDockMotionPlayer.shared.playIfAllowed(for: theme)
+        syncAuthoritativeDockIcon(force: false)
+        FlxDockMotionPlayer.shared.playIfAllowed(for: FlxRuntimeAppIconSync.shared.dockIconTheme)
         return true
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        appearanceObservation?.invalidate()
+        appearanceObservation = nil
+        if let obs = systemThemeObserver {
+            DistributedNotificationCenter.default().removeObserver(obs)
+            systemThemeObserver = nil
+        }
+        themeChangeCancellable?.cancel()
+        themeChangeCancellable = nil
         EmbeddedDaemonHolder.shared.shutdownAndRestoreSysProxy()
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
         false
+    }
+
+    private func installAppearanceObservers() {
+        appearanceObservation?.invalidate()
+        appearanceObservation = NSApp?.observe(\.effectiveAppearance, options: [.new]) { [weak self] _, _ in
+            Task { @MainActor [weak self] in
+                self?.syncAuthoritativeDockIcon(force: false)
+            }
+        }
+        if systemThemeObserver == nil {
+            systemThemeObserver = DistributedNotificationCenter.default().addObserver(
+                forName: Notification.Name("AppleInterfaceThemeChangedNotification"),
+                object: nil,
+                queue: .main
+            ) { [weak self] _ in
+                Task { @MainActor [weak self] in
+                    self?.syncAuthoritativeDockIcon(force: false)
+                }
+            }
+        }
+        if let tc = Self.sharedThemeController {
+            themeChangeCancellable?.cancel()
+            themeChangeCancellable = tc.objectWillChange.sink { [weak self] _ in
+                Task { @MainActor [weak self] in
+                    self?.syncAuthoritativeDockIcon(force: false)
+                }
+            }
+        }
     }
 }
 
@@ -183,16 +256,15 @@ struct FlxMacApp: App {
     @State private var menuBarMotionProgress: Double = 0.0
 
     init() {
-        let initialAppearance: EffectiveAppearance
-        if let app = NSApp {
-            initialAppearance = WindowZeroFoucHelper.Coordinator.resolveSystemAppearance(app.effectiveAppearance)
-        } else {
-            let defaultsStyle = UserDefaults.standard.string(forKey: "AppleInterfaceStyle")
-            initialAppearance = (defaultsStyle == "Dark") ? .dark : .light
-        }
+        let initialAppearance = FlxAppDelegate.resolveLiveSystemAppearance(app: NSApp)
 
         let rpcClient = EmbeddedDaemonHolder.shared.bootstrapIfBundled()
         let theme = ThemeController(systemAppearance: initialAppearance)
+        FlxAppDelegate.sharedThemeController = theme
+        if let app = NSApp {
+            app.appearance = theme.preference.windowAppearance
+            _ = FlxRuntimeAppIconSync.shared.sync(for: theme.resolvedTheme, force: true)
+        }
         let locales = GlobalLocaleStore(deferArchiveLoad: true)
         let vm = AppViewModel(
             transport: rpcClient,
@@ -200,12 +272,9 @@ struct FlxMacApp: App {
             localeStore: locales
         )
         // Defer non-critical first-frame work (network wake observer, SMAppService status,
-        // runtime dual-theme Dock icon sync, 200-locale LZMA archive hydration) to run immediately after first frame paints.
-        Task { @MainActor [weak vm, weak locales, weak theme] in
-            if let resolved = theme?.resolvedTheme {
-                FlxRuntimeAppIconSync.shared.sync(for: resolved)
-                FlxDockMotionPlayer.shared.playIfAllowed(for: resolved)
-            }
+        // 200-locale LZMA archive hydration) to run immediately after first frame paints.
+        // Authoritative Dock icon sync + cold-start motion run in applicationDidFinishLaunching.
+        Task { @MainActor [weak vm, weak locales] in
             locales?.prewarmArchiveInBackground()
             vm?.startNetworkWakeObserver()
             vm?.syncLaunchAtLoginStatus()

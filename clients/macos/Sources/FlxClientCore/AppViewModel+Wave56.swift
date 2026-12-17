@@ -64,6 +64,7 @@ public extension AppViewModel {
 
     func setThemePreference(_ pref: ThemePreference) async {
         themeController.setPreference(pref)
+        _ = FlxRuntimeAppIconSync.shared.sync(for: themeController.resolvedTheme)
         let env = await transport.setPreferences(
             theme: pref,
             reason: "instant theme auto-save",

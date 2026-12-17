@@ -66,11 +66,15 @@ struct WindowZeroFoucHelper: NSViewRepresentable {
             if NSApp?.appearance != targetAppearance {
                 NSApp?.appearance = targetAppearance
             }
-            if themeController.preference == .system, let app = NSApp {
-                let liveSys = Self.resolveSystemAppearance(app.effectiveAppearance)
-                if themeController.systemAppearance != liveSys {
-                    themeController.updateSystemAppearance(liveSys)
-                }
+            let liveSys: EffectiveAppearance
+            if let app = NSApp, app.appearance == nil {
+                liveSys = Self.resolveSystemAppearance(app.effectiveAppearance)
+            } else {
+                let defaultsStyle = UserDefaults.standard.string(forKey: "AppleInterfaceStyle")
+                liveSys = (defaultsStyle == "Dark") ? .dark : .light
+            }
+            if themeController.systemAppearance != liveSys {
+                themeController.updateSystemAppearance(liveSys)
             }
             let resolved = themeController.resolvedTheme
             let palette = FlxCraftPalette.resolve(resolved)

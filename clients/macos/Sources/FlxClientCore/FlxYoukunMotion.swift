@@ -85,16 +85,17 @@ public enum FlxYoukunMotion {
 
     /// Shared single-shot 30fps driver (Reduce Motion + 1.2s throttle + 0% idle CPU after 420ms).
     @MainActor
+    @discardableResult
     @inline(never)
-    public static func runOnce(slot: Int, onFrame: @escaping @MainActor (Double) -> Void) {
-        guard !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { return }
+    public static func runOnce(slot: Int, onFrame: @escaping @MainActor (Double) -> Void) -> Bool {
+        guard !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { return false }
         let start = ProcessInfo.processInfo.systemUptime
         let prev = slot == 0 ? lastDockTrigger : (slot == 1 ? lastBrandTrigger : lastMenuTrigger)
-        guard (start - prev) >= throttleSeconds else { return }
+        guard (start - prev) >= throttleSeconds else { return false }
         if slot == 0 { lastDockTrigger = start }
         else if slot == 1 { lastBrandTrigger = start }
         else { lastMenuTrigger = start }
-        Timer.scheduledTimer(withTimeInterval: 1.0 / 30.0, repeats: true) { timer in
+        let timer = Timer(timeInterval: 1.0 / 30.0, repeats: true) { timer in
             MainActor.assumeIsolated {
                 let p = (ProcessInfo.processInfo.systemUptime - start) / durationSeconds
                 if p >= 1.0 {
@@ -105,41 +106,153 @@ public enum FlxYoukunMotion {
                 }
             }
         }
+        RunLoop.main.add(timer, forMode: .common)
+        return true
+    }
+}
+
+/// Unwindowed-safe Dock tile view that draws strictly from an explicit `dockIconTheme`
+/// (`isDark: Bool`) in sRGB CoreGraphics space and NEVER queries implicit `effectiveAppearance`
+/// or `NSAppearance.currentDrawing()`.
+public final class FlxDockTileView: NSView {
+    public let dockIconTheme: SolidTheme
+    public var isDark: Bool { dockIconTheme == .dark }
+    public var progress: Double {
+        didSet { needsDisplay = true }
+    }
+    private let pixelSize: Int
+
+    public init(
+        frame: NSRect = NSRect(x: 0, y: 0, width: 128, height: 128),
+        dockIconTheme: SolidTheme,
+        progress: Double = 0.0,
+        pixelSize: Int = 256
+    ) {
+        self.dockIconTheme = dockIconTheme
+        self.progress = progress
+        self.pixelSize = max(32, pixelSize)
+        super.init(frame: frame)
+        self.appearance = NSAppearance(named: dockIconTheme == .dark ? .darkAqua : .aqua)
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { nil }
+
+    public override var isOpaque: Bool { false }
+
+    public override func draw(_ dirtyRect: NSRect) {
+        guard let ctx = NSGraphicsContext.current?.cgContext,
+              let cgImg = FlxYoukunBrand.makeAnimatedIconCGImage(for: dockIconTheme, pixelSize: pixelSize, progress: progress) else {
+            return
+        }
+        let side = min(bounds.width, bounds.height)
+        let rect = CGRect(
+            x: bounds.midX - side * 0.5,
+            y: bounds.midY - side * 0.5,
+            width: side,
+            height: side
+        )
+        ctx.saveGState()
+        ctx.clear(bounds)
+        ctx.interpolationQuality = .high
+        ctx.draw(cgImg, in: rect)
+        ctx.restoreGState()
     }
 }
 
 /// Single-shot 420ms Dock tile micro-motion driver (30fps, 1.2s throttle, Reduce Motion safe, 0% idle CPU).
+/// Locks the single authoritative `dockIconTheme` across pre-click static icon, every motion frame,
+/// and post-motion static restoration so the icon backdrop never flashes light/dark.
 @MainActor
 public final class FlxDockMotionPlayer {
     public static let shared = FlxDockMotionPlayer()
 
-    private var tileView: NSImageView?
+    public private(set) var activeTileView: FlxDockTileView?
+    public private(set) var activeLockedTheme: SolidTheme?
+
+    private let iconSync: FlxRuntimeAppIconSync
+    private let setContentView: @MainActor (NSView?) -> Void
+    private let displayTile: @MainActor () -> Void
+    private let tileSize: @MainActor () -> NSSize
+
+    public init(
+        iconSync: FlxRuntimeAppIconSync = .shared,
+        setContentView: @escaping @MainActor (NSView?) -> Void = { view in
+            NSApp?.dockTile.contentView = view
+        },
+        displayTile: @escaping @MainActor () -> Void = {
+            NSApp?.dockTile.display()
+        },
+        tileSize: @escaping @MainActor () -> NSSize = {
+            NSApp?.dockTile.size ?? NSSize(width: 128, height: 128)
+        }
+    ) {
+        self.iconSync = iconSync
+        self.setContentView = setContentView
+        self.displayTile = displayTile
+        self.tileSize = tileSize
+    }
 
     public func canTrigger(
         now: TimeInterval = ProcessInfo.processInfo.systemUptime,
         reduceMotion: Bool = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
     ) -> Bool {
-        !reduceMotion && (now - FlxYoukunMotion.lastDockTrigger) >= FlxYoukunMotion.throttleSeconds
+        activeTileView == nil && !reduceMotion && (now - FlxYoukunMotion.lastDockTrigger) >= FlxYoukunMotion.throttleSeconds
     }
 
     @discardableResult
-    public func playIfAllowed(for theme: SolidTheme, now: TimeInterval = ProcessInfo.processInfo.systemUptime) -> Bool {
-        guard canTrigger(now: now), let app = NSApp else { return false }
-        let view = NSImageView(frame: NSRect(x: 0, y: 0, width: 128, height: 128))
-        view.image = FlxYoukunBrand.makeApplicationIconImage(for: theme, pixelSize: 256)
-        tileView = view
-        app.dockTile.contentView = view
-        app.dockTile.display()
-        FlxYoukunMotion.runOnce(slot: 0) { [weak self] p in
+    public func beginMotionSession(for theme: SolidTheme? = nil, pixelSize: Int = 256) -> FlxDockTileView {
+        let lockedTheme = iconSync.beginMotionLock(theme: theme ?? iconSync.dockIconTheme)
+        let rawSize = tileSize()
+        let side = (rawSize.width > 0 && rawSize.height > 0) ? min(rawSize.width, rawSize.height) : 128.0
+        let view = FlxDockTileView(
+            frame: NSRect(x: 0, y: 0, width: side, height: side),
+            dockIconTheme: lockedTheme,
+            progress: 0.0,
+            pixelSize: pixelSize
+        )
+        activeTileView = view
+        activeLockedTheme = lockedTheme
+        setContentView(view)
+        displayTile()
+        return view
+    }
+
+    public func stepMotion(progress: Double) {
+        guard let view = activeTileView else { return }
+        view.progress = max(0.0, min(1.0, progress))
+        displayTile()
+    }
+
+    public func finishMotion(applyPendingAsync: Bool = true) {
+        guard let lockedTheme = activeLockedTheme else { return }
+        activeTileView?.progress = 1.0
+        iconSync.ensureStaticIconBeforeTileClear(for: lockedTheme)
+        activeTileView = nil
+        activeLockedTheme = nil
+        setContentView(nil)
+        displayTile()
+        if let pending = iconSync.finishMotionLock(), pending != lockedTheme, applyPendingAsync {
+            DispatchQueue.main.async { [weak iconSync = self.iconSync] in
+                _ = iconSync?.sync(for: pending, force: true)
+            }
+        }
+    }
+
+    @discardableResult
+    public func playIfAllowed(for theme: SolidTheme? = nil, now: TimeInterval = ProcessInfo.processInfo.systemUptime) -> Bool {
+        guard canTrigger(now: now), NSApp != nil else { return false }
+        let targetTheme = theme ?? iconSync.dockIconTheme
+        let started = FlxYoukunMotion.runOnce(slot: 0) { [weak self] p in
             guard let self else { return }
             if p <= 0.0 {
-                self.tileView = nil
-                NSApp?.dockTile.contentView = nil
+                self.finishMotion()
             } else {
-                self.tileView?.image = FlxYoukunBrand.makeAnimatedApplicationIconImage(for: theme, pixelSize: 256, progress: p)
+                self.stepMotion(progress: p)
             }
-            NSApp?.dockTile.display()
         }
+        guard started else { return false }
+        _ = beginMotionSession(for: targetTheme, pixelSize: 256)
         return true
     }
 }
