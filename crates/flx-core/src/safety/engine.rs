@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 use std::net::Ipv4Addr;
 use std::path::PathBuf;
-use std::sync::Arc;
+use std::sync::{Arc, RwLock as StdRwLock};
 use std::time::{Duration, Instant};
 
 use flx_i18n::{LocaleCatalog, MessageKey, ResponseCode, params};
@@ -12,6 +12,7 @@ use crate::config::{
 };
 use crate::dns::FakeIpPool;
 use crate::isolated_proxy::IsolatedProxyManager;
+use crate::outbound::{DialerRegistry, Outbound};
 use crate::routing::{GeoPackSnapshot, RouteRule, RoutingEngine};
 use crate::safety::state::{
     ControlPlaneState, build_routing_engine, bump_version, persist_profile_candidate,
@@ -55,6 +56,7 @@ pub enum ChangeOutcome {
 pub struct ControlPlane {
     pub(crate) inner: Arc<RwLock<ControlPlaneState>>,
     pub(crate) proxies: IsolatedProxyManager,
+    dialer_registry: Arc<StdRwLock<Arc<DialerRegistry>>>,
 }
 
 impl Default for ControlPlane {
@@ -99,7 +101,31 @@ impl ControlPlane {
         Self {
             inner: Arc::new(RwLock::new(state)),
             proxies: IsolatedProxyManager::new(),
+            dialer_registry: Arc::new(StdRwLock::new(Arc::new(
+                DialerRegistry::with_core_defaults(),
+            ))),
         }
+    }
+
+    /// Inject the full protocol `DialerRegistry` (e.g. `flx_proto::global_dialer_registry_arc()`)
+    /// so `diagnose`, `isolated_proxy`, and default-outbound checks use real protocol dialers.
+    pub fn set_dialer_registry(&self, registry: Arc<DialerRegistry>) {
+        if let Ok(mut guard) = self.dialer_registry.write() {
+            *guard = registry;
+        }
+    }
+
+    /// Return the active `DialerRegistry` bound to this `ControlPlane`.
+    pub fn dialer_registry(&self) -> Arc<DialerRegistry> {
+        self.dialer_registry
+            .read()
+            .map(|g| Arc::clone(&g))
+            .unwrap_or_else(|_| Arc::new(DialerRegistry::with_core_defaults()))
+    }
+
+    /// Build an executable `Outbound` for `node` using this control plane's `DialerRegistry`.
+    pub fn build_outbound_for_node(&self, node: &OutboundNode) -> Arc<dyn Outbound> {
+        self.dialer_registry().build_outbound(node)
     }
 
     pub async fn set_profile_path(&self, path: PathBuf) {

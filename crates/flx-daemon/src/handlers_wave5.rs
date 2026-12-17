@@ -196,7 +196,9 @@ pub(crate) async fn handle_heal_status(
     }
     let st = rt.cp.status().await;
     let nodes = rt.cp.list_nodes().await;
-    let subscription_health = rt.adaptive_scorer.summarize_subscription_health(&nodes);
+    let subscription_health = rt
+        .adaptive_scorer
+        .summarize_subscription_health_with_registry(&nodes, &rt.cp.dialer_registry());
     let dns_health = rt.dns.watchdog_snapshot();
     let conflict_report = crate::handlers_wave22_diag::compute_conflict_report(rt).await;
     ok_connected(

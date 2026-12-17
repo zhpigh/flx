@@ -191,6 +191,7 @@ pub struct OutboundNodeView {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub last_rtt_ms: Option<u64>,
     pub is_info_node: bool,
+    pub dialable: bool,
 }
 
 struct RedactedOpts<'a>(&'a BTreeMap<String, String>);
@@ -256,6 +257,7 @@ impl OutboundNode {
             group: self.group.clone(),
             last_rtt_ms: self.last_rtt_ms,
             is_info_node: is_info_placeholder_node(self),
+            dialable: self.protocol.is_dialable(),
         }
     }
 }

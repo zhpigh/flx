@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 
 use flx_i18n::{MessageKey, ResponseCode, params, redact_sensitive};
 
-use crate::config::{is_reserved_outbound_name, select_safe_fallback_outbound};
+use crate::config::{is_reserved_outbound_name, select_default_outbound_with_registry};
 use crate::plane::PlaneContext;
 use crate::routing::is_auto_policy_target;
 use crate::safety::engine::ControlPlane;
@@ -241,7 +241,8 @@ impl ControlPlane {
             && !is_auto_policy_target(&prev_sel)
             && !next.nodes.iter().any(|n| n.name == prev_sel)
         {
-            next.selected_outbound = select_safe_fallback_outbound(&next.nodes);
+            next.selected_outbound =
+                select_default_outbound_with_registry(&next.nodes, &self.dialer_registry());
             switched_outbound = next.selected_outbound != prev_sel;
         }
 

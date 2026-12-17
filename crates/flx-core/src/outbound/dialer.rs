@@ -270,6 +270,16 @@ impl DialerRegistry {
         self.dialers.get(target).cloned()
     }
 
+    /// Returns `true` when `protocol_id` (or its alias) has a registered executable dialer.
+    pub fn is_protocol_dialable(&self, protocol_id: &str) -> bool {
+        self.get(protocol_id).is_some()
+    }
+
+    /// Returns `true` when `node` resolves to a registered executable dialer in this registry.
+    pub fn is_node_dialable(&self, node: &OutboundNode) -> bool {
+        self.resolve_for_node(node).is_some()
+    }
+
     /// Resolve the dialer for a declarative `OutboundNode`.
     ///
     /// Security invariant (P1-1):

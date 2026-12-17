@@ -62,6 +62,17 @@ fn cli_offline_status_exit_codes_and_two_layer_envelope() {
     assert!(p_arr.iter().any(|v| v == "hysteria2"));
     assert!(p_arr.iter().any(|v| v == "tuic"));
     assert!(p_arr.iter().any(|v| v == "wireguard"));
+    let p_stat = p_env["facts"]["protocol_status"].as_array().unwrap();
+    assert!(
+        p_stat
+            .iter()
+            .any(|v| v["name"] == "anytls" && v["dialable"] == true)
+    );
+    assert!(
+        p_stat
+            .iter()
+            .any(|v| v["name"] == "masque" && v["dialable"] == false)
+    );
 
     // 5. Daemon MUST fail fast with exit code 2 on non-loopback --mixed-listen
     let non_loopback = Command::new(flxctl_bin())

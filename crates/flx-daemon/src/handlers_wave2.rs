@@ -27,6 +27,9 @@ pub(crate) async fn handle_protocols_list(
         json!({
             "state_version": st.state_version,
             "protocols": caps.protocols,
+            "protocol_status": caps.protocol_status,
+            "dialable_protocols": caps.dialable_protocols,
+            "descriptor_only_protocols": caps.descriptor_only_protocols,
             "transports": caps.transports,
             "dns_protocols": caps.dns_protocols,
             "features": caps.features,
@@ -82,7 +85,8 @@ pub(crate) async fn handle_ewma_probe(
             if !matches!(
                 node.protocol,
                 OutboundProtocol::Direct | OutboundProtocol::Reject
-            ) && !node.server.is_empty()
+            ) && node.protocol.is_dialable()
+                && !node.server.is_empty()
                 && node.port > 0
             {
                 targets.push((node.name, node.server, node.port));

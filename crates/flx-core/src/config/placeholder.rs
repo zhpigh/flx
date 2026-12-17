@@ -9,6 +9,31 @@
 use std::net::{IpAddr, Ipv4Addr};
 
 use crate::config::{OutboundNode, OutboundProtocol, is_reserved_outbound_name};
+use crate::outbound::DialerRegistry;
+
+impl OutboundProtocol {
+    /// Returns `true` when `flx` ships a real executable dialer for this protocol
+    /// (built-in core dialers or `flx-proto` `default_dialer_registry`).
+    /// Stage-2 descriptor-only / enterprise / mesh-overlay / legacy-warn protocols return `false`.
+    pub const fn is_dialable(self) -> bool {
+        matches!(
+            self,
+            Self::Direct
+                | Self::Reject
+                | Self::Socks5
+                | Self::HttpConnect
+                | Self::Vless
+                | Self::Hysteria2
+                | Self::Tuic
+                | Self::Shadowsocks
+                | Self::Shadowsocks2022
+                | Self::Trojan
+                | Self::WireGuard
+                | Self::Vmess
+                | Self::AnyTls
+        )
+    }
+}
 
 const PLACEHOLDER_NAME_KEYWORDS: &[&str] = &[
     "traffic reset",
@@ -181,49 +206,90 @@ pub fn is_hard_info_placeholder_node(node: &OutboundNode) -> bool {
 }
 
 /// Filter proxy nodes for automatic routing pools (`auto:fastest`, `auto:<REGION>`):
-/// - Always excludes built-ins (`direct`/`reject`) and hard info placeholders (banners,
-///   `127.0.0.53`, `0.0.0.0`, `198.18.0.0/15`, `port == 0`).
-/// - Whenever at least one real non-placeholder node exists in `nodes`, excludes all
+/// - Always excludes built-ins (`direct`/`reject`), non-dialable Stage-2 descriptor protocols,
+///   and hard info placeholders (banners, `127.0.0.53`, `0.0.0.0`, `198.18.0.0/15`, `port == 0`).
+/// - Whenever at least one real non-placeholder dialable node exists in `nodes`, excludes all
 ///   `is_info_placeholder_node` entries (including `127.0.0.1` / `::1`) so 0~1 ms loopback
 ///   placeholders can never hijack routing or speed-first pools.
 pub fn filter_routable_proxy_nodes(nodes: &[OutboundNode]) -> Vec<&OutboundNode> {
+    filter_routable_proxy_nodes_by(nodes, |n| n.protocol.is_dialable())
+}
+
+/// Filter routable proxy nodes against a live `DialerRegistry` (never counts or selects
+/// protocols lacking a registered dialer in `registry`).
+pub fn filter_routable_proxy_nodes_with_registry<'a>(
+    nodes: &'a [OutboundNode],
+    registry: &DialerRegistry,
+) -> Vec<&'a OutboundNode> {
+    filter_routable_proxy_nodes_by(nodes, |n| {
+        n.protocol.is_dialable() && registry.resolve_for_node(n).is_some()
+    })
+}
+
+fn filter_routable_proxy_nodes_by<F>(nodes: &[OutboundNode], is_dialable: F) -> Vec<&OutboundNode>
+where
+    F: Fn(&OutboundNode) -> bool,
+{
+    let is_proxy_dialable = |n: &OutboundNode| {
+        !matches!(
+            n.protocol,
+            OutboundProtocol::Direct | OutboundProtocol::Reject
+        ) && !is_reserved_outbound_name(&n.name)
+            && is_dialable(n)
+    };
     let real: Vec<&OutboundNode> = nodes
         .iter()
-        .filter(|n| {
-            !matches!(
-                n.protocol,
-                OutboundProtocol::Direct | OutboundProtocol::Reject
-            ) && !is_reserved_outbound_name(&n.name)
-                && !is_info_placeholder_node(n)
-        })
+        .filter(|n| is_proxy_dialable(n) && !is_info_placeholder_node(n))
         .collect();
     if !real.is_empty() {
         return real;
     }
     nodes
         .iter()
-        .filter(|n| {
-            !matches!(
-                n.protocol,
-                OutboundProtocol::Direct | OutboundProtocol::Reject
-            ) && !is_reserved_outbound_name(&n.name)
-                && !is_hard_info_placeholder_node(n)
-        })
+        .filter(|n| is_proxy_dialable(n) && !is_hard_info_placeholder_node(n))
         .collect()
 }
 
-/// Choose a safe default fallback outbound after removing the active outbound:
-/// returns the first remaining real (non-builtin, non-placeholder) proxy node, or `"direct"`.
-pub fn select_safe_fallback_outbound(nodes: &[OutboundNode]) -> String {
+/// Choose a safe default outbound from `nodes`:
+/// returns the first real (non-builtin, dialable, non-placeholder) proxy node, or `"direct"`.
+/// Never selects a non-dialable descriptor-only protocol node.
+pub fn select_default_outbound(nodes: &[OutboundNode]) -> String {
     nodes
         .iter()
         .find(|n| {
             !matches!(
                 n.protocol,
                 OutboundProtocol::Direct | OutboundProtocol::Reject
-            ) && !is_reserved_outbound_name(&n.name)
+            ) && n.protocol.is_dialable()
+                && !is_reserved_outbound_name(&n.name)
                 && !is_info_placeholder_node(n)
         })
         .map(|n| n.name.clone())
         .unwrap_or_else(|| "direct".to_string())
+}
+
+/// Choose a safe default outbound validated against a live `DialerRegistry`
+/// (strictly skips any node whose protocol is not registered in `registry`).
+pub fn select_default_outbound_with_registry(
+    nodes: &[OutboundNode],
+    registry: &DialerRegistry,
+) -> String {
+    nodes
+        .iter()
+        .find(|n| {
+            !matches!(
+                n.protocol,
+                OutboundProtocol::Direct | OutboundProtocol::Reject
+            ) && registry.resolve_for_node(n).is_some()
+                && !is_reserved_outbound_name(&n.name)
+                && !is_info_placeholder_node(n)
+        })
+        .map(|n| n.name.clone())
+        .unwrap_or_else(|| "direct".to_string())
+}
+
+/// Choose a safe default fallback outbound after removing the active outbound:
+/// returns the first remaining real (non-builtin, dialable, non-placeholder) proxy node, or `"direct"`.
+pub fn select_safe_fallback_outbound(nodes: &[OutboundNode]) -> String {
+    select_default_outbound(nodes)
 }

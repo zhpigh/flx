@@ -329,7 +329,7 @@ impl AdaptiveNodeScorer {
     ) -> Vec<String> {
         let names: Vec<String> = nodes
             .iter()
-            .filter(|n| !is_info_placeholder_node(n))
+            .filter(|n| !is_info_placeholder_node(n) && n.protocol.is_dialable())
             .map(|n| n.name.clone())
             .collect();
         self.select_with_hysteresis(&names, current_incumbent, latency_cache)

@@ -124,6 +124,9 @@ pub(crate) fn build_offline_protocols_envelope(locale_override: Option<&str>) ->
         json!({
             "offline": true,
             "protocols": caps.protocols,
+            "protocol_status": caps.protocol_status,
+            "dialable_protocols": caps.dialable_protocols,
+            "descriptor_only_protocols": caps.descriptor_only_protocols,
             "transports": caps.transports,
             "dns_protocols": caps.dns_protocols,
             "features": caps.features,

@@ -19,7 +19,10 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::client::DaemonClient;
-pub use crate::server_uds::{default_runtime_dir, default_socket_path, default_token_file};
+pub use crate::server_uds::{
+    default_client_runtime_dir, default_client_socket_and_token, default_runtime_dir,
+    default_socket_path, default_token_file,
+};
 pub use crate::tunnel::{
     DEFAULT_TUNNEL_TTL_SECS, MAX_TUNNEL_TTL_SECS, MAX_TUNNELS, TunnelInfo, TunnelVia,
 };
@@ -206,11 +209,12 @@ impl LinkCoreClient {
     /// default paths (`FLX_SOCKET` -> [`default_socket_path`]; `FLX_TOKEN` or `FLX_TOKEN_FILE` ->
     /// [`default_token_file`]).
     pub fn from_env(locale: Option<String>) -> Result<Self, LinkDiscoveryError> {
+        let (disc_socket, disc_token_file) = default_client_socket_and_token();
         let socket = std::env::var(ENV_SOCKET)
             .ok()
             .filter(|s| !s.trim().is_empty())
             .map(PathBuf::from)
-            .unwrap_or_else(default_socket_path);
+            .unwrap_or(disc_socket);
         if let Ok(tok) = std::env::var(ENV_TOKEN)
             && !tok.trim().is_empty()
         {
@@ -220,7 +224,7 @@ impl LinkCoreClient {
             .ok()
             .filter(|s| !s.trim().is_empty())
             .map(PathBuf::from)
-            .unwrap_or_else(default_token_file);
+            .unwrap_or(disc_token_file);
         Self::from_token_file(socket, token_file, locale)
     }
 

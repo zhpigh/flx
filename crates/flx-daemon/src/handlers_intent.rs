@@ -70,7 +70,7 @@ pub(crate) async fn handle_intent_connect(
         .list_nodes()
         .await
         .into_iter()
-        .filter(|n| !is_info_placeholder_node(n))
+        .filter(|n| !is_info_placeholder_node(n) && n.protocol.is_dialable())
         .map(|n| n.name)
         .collect();
     let plan = match plan_intent_route(&intent, &available, &AntiSelfLockoutPins::default()) {

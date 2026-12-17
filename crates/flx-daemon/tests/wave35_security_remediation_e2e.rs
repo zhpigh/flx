@@ -47,6 +47,18 @@ async fn p0_1_default_runtime_dir_policy_and_tmp_socket_refused() {
         default_runtime_dir_from(Some("/run/user/501"), Some("/Users/alice"), Some("alice")),
         PathBuf::from("/run/user/501/flx")
     );
+    #[cfg(target_os = "macos")]
+    {
+        assert_eq!(
+            default_runtime_dir_from(None, Some("/Users/alice"), Some("alice")),
+            PathBuf::from("/Users/alice/Library/Application Support/flx")
+        );
+        // Oversized HOME (> 95 bytes with Application Support/flx/flx.sock) falls back cleanly.
+        let long_home = "/Users/".to_string() + &"a".repeat(60);
+        let fallback = default_runtime_dir_from(None, Some(&long_home), Some("alice"));
+        assert!(fallback.join("flx.sock").as_os_str().len() < 96);
+    }
+    #[cfg(not(target_os = "macos"))]
     assert_eq!(
         default_runtime_dir_from(None, Some("/Users/alice"), Some("alice")),
         PathBuf::from("/Users/alice/.flx/run")

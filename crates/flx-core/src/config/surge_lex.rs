@@ -8,7 +8,7 @@ pub(super) fn map_surge_protocol(kind: &str) -> Option<OutboundProtocol> {
         "ss2022" | "shadowsocks2022" => Some(OutboundProtocol::Shadowsocks2022),
         "vmess" => Some(OutboundProtocol::Vmess),
         "vless" => Some(OutboundProtocol::Vless),
-        "anytls" => Some(OutboundProtocol::AnyTls),
+        "anytls" | "any_tls" | "any-tls" => Some(OutboundProtocol::AnyTls),
         "trojan" => Some(OutboundProtocol::Trojan),
         "hysteria2" | "hy2" => Some(OutboundProtocol::Hysteria2),
         "tuic" => Some(OutboundProtocol::Tuic),

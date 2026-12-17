@@ -256,7 +256,9 @@ pub(crate) async fn handle_sub_list(
         .map(SubscriptionMeta::to_view)
         .collect();
     let nodes = rt.cp.list_nodes().await;
-    let health_summary = rt.adaptive_scorer.summarize_subscription_health(&nodes);
+    let health_summary = rt
+        .adaptive_scorer
+        .summarize_subscription_health_with_registry(&nodes, &rt.cp.dialer_registry());
     let count = views.len();
     ok_connected(
         catalog,

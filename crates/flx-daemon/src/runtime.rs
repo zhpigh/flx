@@ -71,6 +71,7 @@ pub struct DaemonRuntime {
 
 impl DaemonRuntime {
     pub fn new(cp: ControlPlane) -> Self {
+        cp.set_dialer_registry(flx_proto::global_dialer_registry_arc());
         let mesh = MeshEngine::default();
         let mesh_snap = mesh.status_snapshot();
         let dns = Arc::new(UnifiedDnsEngine::default());

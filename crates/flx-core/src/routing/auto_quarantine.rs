@@ -7,7 +7,10 @@ use std::time::{Duration, Instant};
 
 use serde::Serialize;
 
-use crate::config::{OutboundNode, filter_routable_proxy_nodes};
+use crate::config::{
+    OutboundNode, filter_routable_proxy_nodes, filter_routable_proxy_nodes_with_registry,
+};
+use crate::outbound::DialerRegistry;
 use crate::routing::adaptive::AdaptiveNodeScorer;
 use crate::routing::adaptive_region::CircuitStateKind;
 
@@ -97,13 +100,36 @@ pub struct MultiSubscriptionHealthSummary {
     pub groups: Vec<SubscriptionGroupHealth>,
 }
 
-/// Compute read-only cross-subscription health summary (exempting Direct/Reject & airport banners).
+/// Compute read-only cross-subscription health summary (exempting Direct/Reject, non-dialable
+/// protocols, and airport banners).
 pub fn summarize_subscription_health_at(
     scorer: &AdaptiveNodeScorer,
     nodes: &[OutboundNode],
     now: Instant,
 ) -> MultiSubscriptionHealthSummary {
-    let routable = filter_routable_proxy_nodes(nodes);
+    summarize_routable_health_at(scorer, filter_routable_proxy_nodes(nodes), now)
+}
+
+/// Compute read-only cross-subscription health summary validated against a live `DialerRegistry`
+/// so nodes whose protocol lacks a registered dialer are strictly excluded from `healthy_count`.
+pub fn summarize_subscription_health_with_registry_at(
+    scorer: &AdaptiveNodeScorer,
+    nodes: &[OutboundNode],
+    registry: &DialerRegistry,
+    now: Instant,
+) -> MultiSubscriptionHealthSummary {
+    summarize_routable_health_at(
+        scorer,
+        filter_routable_proxy_nodes_with_registry(nodes, registry),
+        now,
+    )
+}
+
+fn summarize_routable_health_at(
+    scorer: &AdaptiveNodeScorer,
+    routable: Vec<&OutboundNode>,
+    now: Instant,
+) -> MultiSubscriptionHealthSummary {
     let mut by_group: VecMap<String, SubscriptionGroupHealth> = VecMap::new();
     let mut total_nodes = 0usize;
     let mut healthy_count = 0usize;
@@ -162,5 +188,16 @@ pub fn summarize_subscription_health_at(
         circuit_open_count,
         half_open_count,
         groups: by_group.into_values().collect(),
+    }
+}
+
+impl AdaptiveNodeScorer {
+    /// Summarize cross-subscription health using an explicit live `DialerRegistry`.
+    pub fn summarize_subscription_health_with_registry(
+        &self,
+        nodes: &[OutboundNode],
+        registry: &DialerRegistry,
+    ) -> MultiSubscriptionHealthSummary {
+        summarize_subscription_health_with_registry_at(self, nodes, registry, Instant::now())
     }
 }

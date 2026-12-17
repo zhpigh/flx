@@ -35,6 +35,7 @@ static UDS_TMP_SEQ: AtomicU64 = AtomicU64::new(1);
 #[cfg(unix)]
 use crate::server_uds_paths::PathInodeId;
 pub use crate::server_uds_paths::{
+    default_client_runtime_dir, default_client_runtime_dir_from, default_client_socket_and_token,
     default_runtime_dir, default_runtime_dir_from, default_socket_path, default_token_file,
 };
 pub(crate) use crate::server_uds_paths::{path_inode_id, remove_path_if_matching_inode};

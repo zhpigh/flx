@@ -153,7 +153,7 @@ pub(crate) fn map_protocol_name(kind: &str) -> Option<OutboundProtocol> {
         "trojan" => Some(OutboundProtocol::Trojan),
         "wireguard" | "wg" => Some(OutboundProtocol::WireGuard),
         "vmess" => Some(OutboundProtocol::Vmess),
-        "anytls" => Some(OutboundProtocol::AnyTls),
+        "anytls" | "any_tls" | "any-tls" => Some(OutboundProtocol::AnyTls),
         "masque" => Some(OutboundProtocol::Masque),
         "chain" => Some(OutboundProtocol::Chain),
         "snell" => Some(OutboundProtocol::Snell),

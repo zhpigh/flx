@@ -34,7 +34,10 @@ pub(crate) async fn handle_status(
         .and_then(|g| g.as_ref().map(|m| m.is_active()))
         .unwrap_or(false);
     let nodes = rt.cp.list_nodes().await;
-    let sub_health = rt.adaptive_scorer.summarize_subscription_health(&nodes);
+    let reg = rt.cp.dialer_registry();
+    let sub_health = rt
+        .adaptive_scorer
+        .summarize_subscription_health_with_registry(&nodes, &reg);
     let dns_health = rt.dns.watchdog_snapshot();
     let mut facts = flx_core::jval(&status_snapshot);
     if !facts.is_object() {

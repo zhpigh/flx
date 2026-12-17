@@ -107,28 +107,13 @@ pub(crate) fn unexpected_flag(flag: &str) -> CliParseError {
     CliParseError::err(format!("error: unexpected argument '{flag}'"))
 }
 
+#[derive(Default)]
 struct Globals {
     json: bool,
-    socket: String,
-    token_file: String,
+    socket: Option<String>,
+    token_file: Option<String>,
     token: Option<String>,
     locale: Option<String>,
-}
-
-impl Default for Globals {
-    fn default() -> Self {
-        Self {
-            json: false,
-            socket: flx_daemon::default_socket_path()
-                .to_string_lossy()
-                .into_owned(),
-            token_file: flx_daemon::default_token_file()
-                .to_string_lossy()
-                .into_owned(),
-            token: None,
-            locale: None,
-        }
-    }
 }
 
 fn extract_globals(raw: &[String]) -> Result<(Globals, Vec<String>), CliParseError> {
@@ -157,8 +142,8 @@ fn extract_globals(raw: &[String]) -> Result<(Globals, Vec<String>), CliParseErr
         let (flag, inline) = split_flag(tok);
         match flag {
             "--json" => g.json = true,
-            "--socket" => g.socket = cur.take_val(flag, inline)?,
-            "--token-file" => g.token_file = cur.take_val(flag, inline)?,
+            "--socket" => g.socket = Some(cur.take_val(flag, inline)?),
+            "--token-file" => g.token_file = Some(cur.take_val(flag, inline)?),
             "--token" => g.token = Some(cur.take_val(flag, inline)?),
             "--locale" => g.locale = Some(cur.take_val(flag, inline)?),
             _ => rest.push(tok.to_string()),
@@ -173,10 +158,22 @@ pub fn parse_cli_args(raw: &[String]) -> Result<Cli, CliParseError> {
         return Err(CliParseError::err(HELP_TEXT));
     };
     let command = parse_command(cmd_name, sub_args)?;
+    let (default_sock, default_tok) = if matches!(command, Commands::Daemon(_)) {
+        (
+            flx_daemon::default_socket_path(),
+            flx_daemon::default_token_file(),
+        )
+    } else {
+        flx_daemon::default_client_socket_and_token()
+    };
     Ok(Cli {
         json: g.json,
-        socket: g.socket,
-        token_file: g.token_file,
+        socket: g
+            .socket
+            .unwrap_or_else(|| default_sock.to_string_lossy().into_owned()),
+        token_file: g
+            .token_file
+            .unwrap_or_else(|| default_tok.to_string_lossy().into_owned()),
         token: g.token,
         locale: g.locale,
         command,

@@ -154,7 +154,11 @@ fn short_circuit_builtin(node: &OutboundNode) -> Option<NodeLatencyResult> {
             error: None,
         });
     }
-    if node.protocol == OutboundProtocol::Reject || node.server.is_empty() || node.port == 0 {
+    if !node.protocol.is_dialable()
+        || node.protocol == OutboundProtocol::Reject
+        || node.server.is_empty()
+        || node.port == 0
+    {
         return Some(NodeLatencyResult {
             name: node.name.clone(),
             host: node.server.clone(),

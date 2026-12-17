@@ -22,7 +22,7 @@ pub fn parse_share_uri(raw: &str) -> Result<OutboundNode, ConfigError> {
         "tuic" => parse_standard_uri(rest, OutboundProtocol::Tuic, 443),
         "trojan" => parse_standard_uri(rest, OutboundProtocol::Trojan, 443),
         "vmess" => parse_vmess_uri(rest),
-        "anytls" => parse_standard_uri(rest, OutboundProtocol::AnyTls, 443),
+        "anytls" | "any_tls" | "any-tls" => parse_standard_uri(rest, OutboundProtocol::AnyTls, 443),
         "masque" => parse_standard_uri(rest, OutboundProtocol::Masque, 443),
         "wg" | "wireguard" => parse_standard_uri(rest, OutboundProtocol::WireGuard, 51820),
         "socks5" | "socks" => parse_standard_uri(rest, OutboundProtocol::Socks5, 1080),

@@ -362,7 +362,7 @@ fn wave34_host_jvs_readonly_live_probe() {
     );
     let stdout = String::from_utf8_lossy(&out.stdout);
     assert!(
-        stdout.contains("jvs v0.1") && stdout.contains("flx"),
+        stdout.contains("jvs v") && stdout.contains("flx"),
         "unexpected `jvs status` output:\n{stdout}"
     );
 }

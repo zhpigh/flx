@@ -55,13 +55,16 @@ pub use config::wg_quick::{
 pub use config::{
     CaptureMode, ConfigError, EffectiveTheme, LoadRecoveryMeta, OutboundNode, OutboundNodeView,
     OutboundProtocol, Profile, RoutingMode, ThemeMode, ThemePreference, backup_path_for,
-    filter_routable_proxy_nodes, is_hard_info_placeholder_node, is_info_placeholder_name,
-    is_info_placeholder_node, is_placeholder_server, is_reserved_outbound_name,
-    is_sensitive_transport_option_key, load_profile_with_recovery, sanitize_control_text,
-    sanitize_outbound_node, sanitize_profile, select_safe_fallback_outbound,
+    filter_routable_proxy_nodes, filter_routable_proxy_nodes_with_registry,
+    is_hard_info_placeholder_node, is_info_placeholder_name, is_info_placeholder_node,
+    is_placeholder_server, is_reserved_outbound_name, is_sensitive_transport_option_key,
+    load_profile_with_recovery, sanitize_control_text, sanitize_outbound_node, sanitize_profile,
+    select_default_outbound, select_default_outbound_with_registry, select_safe_fallback_outbound,
     strip_reserved_transport_options, write_atomic_restricted_file,
 };
-pub use diagnose::{DiagnoseOutcome, DiagnoseReport, DiagnoseStep, diagnose_url};
+pub use diagnose::{
+    DiagnoseOutcome, DiagnoseReport, DiagnoseStep, diagnose_url, diagnose_url_with_registry,
+};
 pub use dns::{
     DEFAULT_DNS_CACHE_CAPACITY, DEFAULT_DNS_FAILURE_THRESHOLD, DEFAULT_DNS_FALLBACK_COOLDOWN,
     DEFAULT_DNS_RECOVERY_PROBES, DEFAULT_DNS_TTL_SECS, DEFAULT_FAKE_IP_BASE,
@@ -134,7 +137,8 @@ pub use routing::{
     sanitize_and_filter_node_policies, sanitize_and_filter_user_rules, sanitize_user_rules,
     save_geo_pack_atomic, save_rules_document_atomic, save_user_rules_atomic,
     save_wifi_guard_atomic, select_best_outbound_adaptive, summarize_subscription_health_at,
-    validate_api_endpoint, validate_node_policy_name, validate_path_prefix, validate_process_name,
+    summarize_subscription_health_with_registry_at, validate_api_endpoint,
+    validate_node_policy_name, validate_path_prefix, validate_process_name,
     validate_rule_outbound_target, validate_ssid, validate_target_host, validate_trusted_ssids,
 };
 pub use safety::engine::{ChangeOutcome, ControlPlane, RoutingSnapshot};

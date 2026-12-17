@@ -36,6 +36,7 @@ pub fn default_dialer_registry() -> DialerRegistry {
     reg.register(Arc::new(TuicDialer));
     reg.register(Arc::new(WireGuardDialer));
 
+    reg.register_alias("any_tls", "anytls");
     reg.register_alias("vmess_aead", "vmess");
 
     reg.register_alias("ss", "shadowsocks");
@@ -48,7 +49,13 @@ pub fn default_dialer_registry() -> DialerRegistry {
     reg
 }
 
-/// Shared default `DialerRegistry` singleton used by `build_proto_outbound`.
+/// Shared default `DialerRegistry` singleton (`Arc`) injected into `ControlPlane` and `build_proto_outbound`.
+pub fn global_dialer_registry_arc() -> Arc<DialerRegistry> {
+    static REGISTRY: OnceLock<Arc<DialerRegistry>> = OnceLock::new();
+    Arc::clone(REGISTRY.get_or_init(|| Arc::new(default_dialer_registry())))
+}
+
+/// Shared default `DialerRegistry` singleton reference used by `build_proto_outbound`.
 pub fn global_dialer_registry() -> &'static DialerRegistry {
     static REGISTRY: OnceLock<DialerRegistry> = OnceLock::new();
     REGISTRY.get_or_init(default_dialer_registry)

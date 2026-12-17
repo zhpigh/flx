@@ -121,7 +121,7 @@ pub use mesh::{
 pub use registry::{
     AnyTlsDialer, Hysteria2Dialer, Shadowsocks2022Dialer, ShadowsocksDialer, TrojanDialer,
     TuicDialer, VlessDialer, VmessDialer, WireGuardDialer, default_dialer_registry,
-    global_dialer_registry,
+    global_dialer_registry, global_dialer_registry_arc,
 };
 pub use shaping::{
     DEFAULT_SHAPING_BUCKETS, MAX_SHAPING_BUCKET_BYTES, PacingMode, PacketShaper,
@@ -169,10 +169,21 @@ pub use zero_oracle::{
     ZeroOracleProbeGuard,
 };
 
-/// Machine-readable inventory of all implemented P0 protocols, transports, and DNS modes.
+/// Per-protocol live dialability entry derived directly from `global_dialer_registry()`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ProtocolCapabilityEntry {
+    pub name: String,
+    pub dialable: bool,
+}
+
+/// Machine-readable inventory of all declared protocols (with honest `dialable` flags),
+/// transports, and DNS modes.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ProtocolCapabilities {
     pub protocols: Vec<String>,
+    pub protocol_status: Vec<ProtocolCapabilityEntry>,
+    pub dialable_protocols: Vec<String>,
+    pub descriptor_only_protocols: Vec<String>,
     pub transports: Vec<String>,
     pub dns_protocols: Vec<String>,
     pub features: Vec<String>,
@@ -180,41 +191,61 @@ pub struct ProtocolCapabilities {
 
 /// Return the live protocol/transport/DNS capability descriptor exposed via daemon RPC and CLI.
 pub fn protocol_capabilities() -> ProtocolCapabilities {
+    let protocols: Vec<String> = vec![
+        "direct".into(),
+        "reject".into(),
+        "socks5".into(),
+        "http_connect".into(),
+        "shadowsocks".into(),
+        "shadowsocks_2022".into(),
+        "trojan".into(),
+        "vless".into(),
+        "hysteria2".into(),
+        "tuic".into(),
+        "wireguard".into(),
+        "amnezia_wg".into(),
+        "vmess_aead".into(),
+        "anytls".into(),
+        "masque".into(),
+        "chain".into(),
+        "openvpn".into(),
+        "openconnect".into(),
+        "ikev2".into(),
+        "ssh".into(),
+        "snell".into(),
+        "naiveproxy".into(),
+        "mieru".into(),
+        "trusttunnel".into(),
+        "tailscale".into(),
+        "easytier".into(),
+        "zerotier".into(),
+        "netbird".into(),
+        "nebula".into(),
+        "l2tp_ipsec_legacy_warn".into(),
+        "pptp_legacy_warn".into(),
+        "softether_legacy_warn".into(),
+    ];
+    let reg = global_dialer_registry();
+    let mut protocol_status = Vec::with_capacity(protocols.len());
+    let mut dialable_protocols = Vec::new();
+    let mut descriptor_only_protocols = Vec::new();
+    for name in &protocols {
+        let dialable = reg.is_protocol_dialable(name);
+        if dialable {
+            dialable_protocols.push(name.clone());
+        } else {
+            descriptor_only_protocols.push(name.clone());
+        }
+        protocol_status.push(ProtocolCapabilityEntry {
+            name: name.clone(),
+            dialable,
+        });
+    }
     ProtocolCapabilities {
-        protocols: vec![
-            "direct".into(),
-            "reject".into(),
-            "socks5".into(),
-            "http_connect".into(),
-            "shadowsocks".into(),
-            "shadowsocks_2022".into(),
-            "trojan".into(),
-            "vless".into(),
-            "hysteria2".into(),
-            "tuic".into(),
-            "wireguard".into(),
-            "amnezia_wg".into(),
-            "vmess_aead".into(),
-            "anytls".into(),
-            "masque".into(),
-            "chain".into(),
-            "openvpn".into(),
-            "openconnect".into(),
-            "ikev2".into(),
-            "ssh".into(),
-            "snell".into(),
-            "naiveproxy".into(),
-            "mieru".into(),
-            "trusttunnel".into(),
-            "tailscale".into(),
-            "easytier".into(),
-            "zerotier".into(),
-            "netbird".into(),
-            "nebula".into(),
-            "l2tp_ipsec_legacy_warn".into(),
-            "pptp_legacy_warn".into(),
-            "softether_legacy_warn".into(),
-        ],
+        protocols,
+        protocol_status,
+        dialable_protocols,
+        descriptor_only_protocols,
         transports: vec![
             "tcp".into(),
             "tls".into(),

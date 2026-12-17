@@ -85,8 +85,9 @@ pub use server_ipc_win::{
 };
 pub use server_uds::{
     DEFAULT_MAX_UDS_CONNECTIONS, DEFAULT_MAX_UDS_FRAME_BYTES, DEFAULT_UDS_READ_TIMEOUT,
-    DEFAULT_UDS_WRITE_TIMEOUT, UdsServerLimits, default_runtime_dir, default_runtime_dir_from,
-    default_socket_path, default_token_file,
+    DEFAULT_UDS_WRITE_TIMEOUT, UdsServerLimits, default_client_runtime_dir,
+    default_client_runtime_dir_from, default_client_socket_and_token, default_runtime_dir,
+    default_runtime_dir_from, default_socket_path, default_token_file,
 };
 pub use sub_fetch::resolve_subscription_ips_with_resolver;
 pub use transfer_runtime::{MAX_TRACKED_TRANSFERS, TrackedTransfer, TransferRuntime};

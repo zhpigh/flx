@@ -50,7 +50,7 @@ pub use auto_quarantine::{
     AutoQuarantineConfig, DEFAULT_QUARANTINE_BASE_COOLDOWN, DEFAULT_QUARANTINE_FAILURE_THRESHOLD,
     DEFAULT_QUARANTINE_MAX_COOLDOWN, DEFAULT_QUARANTINE_MAX_JITTER_MS,
     MultiSubscriptionHealthSummary, QuarantineReason, SubscriptionGroupHealth,
-    summarize_subscription_health_at,
+    summarize_subscription_health_at, summarize_subscription_health_with_registry_at,
 };
 pub(crate) use compiled_expr::CompiledExpr;
 pub use conflict_diag::{

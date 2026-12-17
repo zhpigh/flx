@@ -72,9 +72,11 @@ final class EmbeddedDaemonHolder: @unchecked Sendable {
     func bootstrapIfBundled() -> UdsRpcClient {
         let env = ProcessInfo.processInfo.environment
         if let explicitSocket = env["FLX_SOCKET"], !explicitSocket.isEmpty {
+            let defaultTokenPath = EmbeddedDaemonManager.defaultRuntimeDirectory()
+                .appendingPathComponent("flx.token").path
             let client = UdsRpcClient(
                 socketPath: explicitSocket,
-                tokenFilePath: env["FLX_TOKEN_FILE"] ?? "/tmp/flx.token"
+                tokenFilePath: env["FLX_TOKEN_FILE"] ?? defaultTokenPath
             )
             lock.lock()
             rpcClient = client

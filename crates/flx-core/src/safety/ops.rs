@@ -2,9 +2,8 @@ use std::time::{Duration, Instant};
 
 use flx_i18n::{LocaleCatalog, MessageKey, ResponseCode, params, redact_sensitive};
 
-use crate::diagnose::{DiagnoseContext, DiagnoseReport, diagnose_url};
+use crate::diagnose::{DiagnoseContext, DiagnoseReport, diagnose_url_with_registry};
 use crate::isolated_proxy::IsolatedProxyInfo;
-use crate::outbound::build_outbound;
 use crate::routing::{RouteRule, RuleExpr};
 use crate::safety::engine::ControlPlane;
 use crate::safety::state::{
@@ -177,7 +176,7 @@ impl ControlPlane {
             (id, node)
         };
 
-        let outbound = build_outbound(&node);
+        let outbound = self.build_outbound_for_node(&node);
         let info = self
             .proxies
             .create(
@@ -299,7 +298,8 @@ impl ControlPlane {
             locale_pref: &locale_pref,
             probe_timeout,
         };
-        let report = diagnose_url(url, &mut pool_copy, &ctx)
+        let registry = self.dialer_registry();
+        let report = diagnose_url_with_registry(url, &mut pool_copy, &ctx, Some(&registry))
             .await
             .map_err(|e| GuardrailError::invalid_argument("url", &e))?;
         self.inner.write().await.fake_ip_pool = pool_copy;

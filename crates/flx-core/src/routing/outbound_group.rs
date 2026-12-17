@@ -243,7 +243,8 @@ pub(crate) fn is_healthy_routable_node(
     if matches!(
         node.protocol,
         OutboundProtocol::Direct | OutboundProtocol::Reject
-    ) || is_reserved_outbound_name(&node.name)
+    ) || !node.protocol.is_dialable()
+        || is_reserved_outbound_name(&node.name)
         || is_info_placeholder_node(node)
     {
         return false;

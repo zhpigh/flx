@@ -22,8 +22,10 @@ use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
 pub use placeholder::{
-    filter_routable_proxy_nodes, is_hard_info_placeholder_node, is_info_placeholder_name,
-    is_info_placeholder_node, is_placeholder_server, select_safe_fallback_outbound,
+    filter_routable_proxy_nodes, filter_routable_proxy_nodes_with_registry,
+    is_hard_info_placeholder_node, is_info_placeholder_name, is_info_placeholder_node,
+    is_placeholder_server, select_default_outbound, select_default_outbound_with_registry,
+    select_safe_fallback_outbound,
 };
 pub use security::{
     LoadRecoveryMeta, MAX_STATE_FILE_BYTES, OutboundNodeView, backup_path_for,
@@ -33,7 +35,6 @@ pub use security::{
     sanitize_profile, strip_reserved_transport_options, write_atomic_restricted_file,
     write_atomic_restricted_file_checked,
 };
-/// Routing mode for the single core.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Default)]
 #[serde(rename_all = "lowercase")]
 pub enum RoutingMode {
@@ -42,7 +43,6 @@ pub enum RoutingMode {
     Global,
     Direct,
 }
-
 impl RoutingMode {
     pub const fn as_str(self) -> &'static str {
         match self {

@@ -9,7 +9,7 @@ use crate::config::uri::split_host_port;
 use crate::config::{OutboundNode, OutboundProtocol, RoutingMode};
 use crate::dns::FakeIpPool;
 use crate::host::contains_forbidden_host_char;
-use crate::outbound::{OutboundError, TargetAddr, build_outbound};
+use crate::outbound::{DialerRegistry, OutboundError, TargetAddr, build_outbound};
 use crate::routing::{RouteQuery, RoutingEngine};
 
 /// Structured step in a single-URL diagnostic trace.
@@ -100,6 +100,18 @@ pub async fn diagnose_url(
     fake_ip_pool: &mut FakeIpPool,
     ctx: &DiagnoseContext<'_>,
 ) -> Result<DiagnoseReport, String> {
+    diagnose_url_with_registry(url, fake_ip_pool, ctx, None).await
+}
+
+/// Execute full single-URL pipeline diagnosis using an explicit `DialerRegistry` (e.g. `flx-proto`)
+/// so real protocol outbounds (`anytls`, `vless`, `trojan`, `shadowsocks`, `hysteria2`, etc.)
+/// execute their real handshakes instead of falling back to `DescriptorOutbound`.
+pub async fn diagnose_url_with_registry(
+    url: &str,
+    fake_ip_pool: &mut FakeIpPool,
+    ctx: &DiagnoseContext<'_>,
+    registry: Option<&DialerRegistry>,
+) -> Result<DiagnoseReport, String> {
     let (host, port) = parse_diagnose_url(url)?;
     let parsed_ip = host.parse::<IpAddr>().ok();
     let mut steps = Vec::new();
@@ -179,7 +191,10 @@ pub async fn diagnose_url(
                 Default::default(),
             )
         });
-    let outbound = build_outbound(&node);
+    let outbound = match registry {
+        Some(reg) => reg.build_outbound(&node),
+        None => build_outbound(&node),
+    };
     let (_, out_msg) = ctx.catalog.render(
         ctx.locale_pref,
         MessageKey::DiagOutboundSelect,

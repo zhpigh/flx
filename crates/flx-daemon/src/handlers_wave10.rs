@@ -126,9 +126,15 @@ pub(crate) async fn handle_nodes_test_latency(
         !matches!(
             n.protocol,
             OutboundProtocol::Direct | OutboundProtocol::Reject
-        ) && !is_reserved_outbound_name(&n.name)
+        ) && n.protocol.is_dialable()
+            && !is_reserved_outbound_name(&n.name)
             && !is_info_placeholder_node(n)
     });
+    let non_dialable_names: HashSet<String> = all_nodes
+        .iter()
+        .filter(|n| !n.protocol.is_dialable())
+        .map(|n| n.name.clone())
+        .collect();
     let mut skipped_info_count = 0usize;
     let targets: Vec<_> = match filter {
         Some(ref set) => all_nodes
@@ -183,6 +189,7 @@ pub(crate) async fn handle_nodes_test_latency(
                 && r.rtt_ms.is_some()
                 && !is_reserved_outbound_name(&r.name)
                 && !info_node_names.contains(&r.name)
+                && !non_dialable_names.contains(&r.name)
         })
         .min_by_key(|r| r.rtt_ms.unwrap_or(u64::MAX))
         .map(|r| r.name.clone());

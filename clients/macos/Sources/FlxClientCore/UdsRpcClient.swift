@@ -27,8 +27,10 @@ public final class UdsRpcClient: FlxRpcTransport, @unchecked Sendable {
     private var nextId: Int64 = 1
 
     public init(
-        socketPath: String = ProcessInfo.processInfo.environment["FLX_SOCKET"] ?? "/tmp/flx.sock",
-        tokenFilePath: String? = ProcessInfo.processInfo.environment["FLX_TOKEN_FILE"] ?? "/tmp/flx.token",
+        socketPath: String = ProcessInfo.processInfo.environment["FLX_SOCKET"]
+            ?? EmbeddedDaemonManager.defaultRuntimeDirectory().appendingPathComponent("flx.sock").path,
+        tokenFilePath: String? = ProcessInfo.processInfo.environment["FLX_TOKEN_FILE"]
+            ?? EmbeddedDaemonManager.defaultRuntimeDirectory().appendingPathComponent("flx.token").path,
         explicitToken: String? = nil,
         defaultLocale: String? = nil,
         timeoutSeconds: TimeInterval = 5.0

@@ -254,7 +254,7 @@ fn analyze_subscriptions_at(
             .filter(|n| is_proxy_node(n) && trimmed_group(n) == Some(group.as_str()))
         {
             total_members += 1;
-            if !is_info_placeholder_node(node) {
+            if !is_info_placeholder_node(node) && node.protocol.is_dialable() {
                 routable_count += 1;
                 if !is_node_degraded(&node.name, failed_nodes, scorer, now) {
                     healthy_count += 1;
