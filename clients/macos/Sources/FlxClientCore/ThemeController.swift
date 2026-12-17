@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
+import AppKit
 import Foundation
 
 /// RGBA color value in sRGB space matching `design/tokens/tokens.json` 1:1.
@@ -179,5 +180,40 @@ public final class ThemeController: ObservableObject {
     /// Read persisted value directly from backing store for verification.
     public var persistedRawPreference: String {
         defaults.string(forKey: Self.storageKey) ?? ThemePreference.system.rawValue
+    }
+}
+
+/// Authoritative macOS system appearance resolver decoupled from in-app window theme overrides.
+/// Dock static and motion icons strictly follow macOS system appearance to stay continuous with
+/// the unlaunched `.icns` and never flash when the user switches the in-app window theme.
+public enum SystemAppearanceResolver {
+    public static func resolveInterfaceStyle(_ style: String?) -> EffectiveAppearance {
+        style == "Dark" ? .dark : .light
+    }
+
+    public static func resolveAppearance(_ appearance: NSAppearance) -> EffectiveAppearance {
+        let match = appearance.bestMatch(from: [.darkAqua, .aqua])
+        return match == .darkAqua ? .dark : .light
+    }
+
+    public static func currentAppearance(
+        app: NSApplication? = NSApp,
+        defaults: UserDefaults = .standard
+    ) -> EffectiveAppearance {
+        if let app, app.appearance == nil {
+            return resolveAppearance(app.effectiveAppearance)
+        }
+        return resolveInterfaceStyle(defaults.string(forKey: "AppleInterfaceStyle"))
+    }
+
+    public static func currentTheme(
+        app: NSApplication? = NSApp,
+        defaults: UserDefaults = .standard
+    ) -> SolidTheme {
+        dockTheme(for: currentAppearance(app: app, defaults: defaults))
+    }
+
+    public static func dockTheme(for systemAppearance: EffectiveAppearance) -> SolidTheme {
+        systemAppearance == .dark ? .dark : .light
     }
 }

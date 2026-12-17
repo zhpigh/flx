@@ -163,29 +163,18 @@ final class FlxAppDelegate: NSObject, NSApplicationDelegate {
     private var systemThemeObserver: NSObjectProtocol?
     private var themeChangeCancellable: AnyCancellable?
 
-    static func resolveLiveSystemAppearance(app: NSApplication? = NSApp) -> EffectiveAppearance {
-        if let app, app.appearance == nil {
-            return WindowZeroFoucHelper.Coordinator.resolveSystemAppearance(app.effectiveAppearance)
-        }
-        let defaultsStyle = UserDefaults.standard.string(forKey: "AppleInterfaceStyle")
-        return (defaultsStyle == "Dark") ? .dark : .light
-    }
-
     func syncAuthoritativeDockIcon(force: Bool = false) {
-        guard let themeController = Self.sharedThemeController else {
-            let fallback: SolidTheme = Self.resolveLiveSystemAppearance() == .dark ? .dark : .light
-            _ = FlxRuntimeAppIconSync.shared.sync(for: fallback, force: force)
-            return
+        if let themeController = Self.sharedThemeController {
+            let targetAppearance = themeController.preference.windowAppearance
+            if NSApp?.appearance != targetAppearance {
+                NSApp?.appearance = targetAppearance
+            }
+            let liveSys = SystemAppearanceResolver.currentAppearance()
+            if themeController.systemAppearance != liveSys {
+                themeController.updateSystemAppearance(liveSys)
+            }
         }
-        let targetAppearance = themeController.preference.windowAppearance
-        if NSApp?.appearance != targetAppearance {
-            NSApp?.appearance = targetAppearance
-        }
-        let liveSys = Self.resolveLiveSystemAppearance()
-        if themeController.systemAppearance != liveSys {
-            themeController.updateSystemAppearance(liveSys)
-        }
-        _ = FlxRuntimeAppIconSync.shared.sync(for: themeController.resolvedTheme, force: force)
+        _ = FlxRuntimeAppIconSync.shared.sync(for: SystemAppearanceResolver.currentTheme(), force: force)
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -256,14 +245,14 @@ struct FlxMacApp: App {
     @State private var menuBarMotionProgress: Double = 0.0
 
     init() {
-        let initialAppearance = FlxAppDelegate.resolveLiveSystemAppearance(app: NSApp)
+        let initialAppearance = SystemAppearanceResolver.currentAppearance(app: NSApp)
 
         let rpcClient = EmbeddedDaemonHolder.shared.bootstrapIfBundled()
         let theme = ThemeController(systemAppearance: initialAppearance)
         FlxAppDelegate.sharedThemeController = theme
         if let app = NSApp {
             app.appearance = theme.preference.windowAppearance
-            _ = FlxRuntimeAppIconSync.shared.sync(for: theme.resolvedTheme, force: true)
+            _ = FlxRuntimeAppIconSync.shared.sync(for: SystemAppearanceResolver.currentTheme(app: app), force: true)
         }
         let locales = GlobalLocaleStore(deferArchiveLoad: true)
         let vm = AppViewModel(

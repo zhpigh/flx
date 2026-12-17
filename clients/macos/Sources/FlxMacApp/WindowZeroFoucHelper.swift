@@ -51,11 +51,9 @@ struct WindowZeroFoucHelper: NSViewRepresentable {
         private func observeSystemAppearance() {
             appearanceObservation = NSApp?.observe(\.effectiveAppearance, options: [.initial, .new]) { [weak self] app, _ in
                 guard let self else { return }
-                let resolved = Self.resolveSystemAppearance(app.effectiveAppearance)
+                let resolved = SystemAppearanceResolver.currentAppearance(app: app)
                 DispatchQueue.main.async {
-                    if self.themeController.preference == .system {
-                        self.themeController.updateSystemAppearance(resolved)
-                    }
+                    self.themeController.updateSystemAppearance(resolved)
                     self.applyToWindow()
                 }
             }
@@ -66,13 +64,7 @@ struct WindowZeroFoucHelper: NSViewRepresentable {
             if NSApp?.appearance != targetAppearance {
                 NSApp?.appearance = targetAppearance
             }
-            let liveSys: EffectiveAppearance
-            if let app = NSApp, app.appearance == nil {
-                liveSys = Self.resolveSystemAppearance(app.effectiveAppearance)
-            } else {
-                let defaultsStyle = UserDefaults.standard.string(forKey: "AppleInterfaceStyle")
-                liveSys = (defaultsStyle == "Dark") ? .dark : .light
-            }
+            let liveSys = SystemAppearanceResolver.currentAppearance()
             if themeController.systemAppearance != liveSys {
                 themeController.updateSystemAppearance(liveSys)
             }
@@ -80,11 +72,11 @@ struct WindowZeroFoucHelper: NSViewRepresentable {
             let palette = FlxCraftPalette.resolve(resolved)
             if Thread.isMainThread {
                 MainActor.assumeIsolated {
-                    _ = FlxRuntimeAppIconSync.shared.sync(for: resolved)
+                    _ = FlxRuntimeAppIconSync.shared.sync(for: SystemAppearanceResolver.currentTheme())
                 }
             } else {
                 Task { @MainActor in
-                    _ = FlxRuntimeAppIconSync.shared.sync(for: resolved)
+                    _ = FlxRuntimeAppIconSync.shared.sync(for: SystemAppearanceResolver.currentTheme())
                 }
             }
             guard let window else { return }
@@ -106,8 +98,7 @@ struct WindowZeroFoucHelper: NSViewRepresentable {
         }
 
         static func resolveSystemAppearance(_ appearance: NSAppearance) -> EffectiveAppearance {
-            let match = appearance.bestMatch(from: [.darkAqua, .aqua])
-            return match == .darkAqua ? .dark : .light
+            SystemAppearanceResolver.resolveAppearance(appearance)
         }
     }
 }

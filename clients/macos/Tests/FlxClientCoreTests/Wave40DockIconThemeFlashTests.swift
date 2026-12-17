@@ -22,7 +22,10 @@ final class Wave40DockIconThemeFlashTests: XCTestCase {
         let label: String
         let system: EffectiveAppearance
         let appPref: ThemePreference
-        let expected: SolidTheme
+        let expectedWindow: SolidTheme
+        let expectedDock: SolidTheme
+        let expectedTopHex: String
+        let expectedBottomHex: String
     }
 
     private func makeIsolatedDefaults() -> UserDefaults {
@@ -85,10 +88,42 @@ final class Wave40DockIconThemeFlashTests: XCTestCase {
     @MainActor
     func testFourSystemAppThemeCombinationsZeroBackdropRgbJumpAcrossFiveMoments() throws {
         let combos: [ComboCase] = [
-            ComboCase(label: "System Dark x App Dark", system: .dark, appPref: .dark, expected: .dark),
-            ComboCase(label: "System Dark x App Light", system: .dark, appPref: .light, expected: .light),
-            ComboCase(label: "System Light x App Dark", system: .light, appPref: .dark, expected: .dark),
-            ComboCase(label: "System Light x App Light", system: .light, appPref: .light, expected: .light)
+            ComboCase(
+                label: "System Dark x App Dark",
+                system: .dark,
+                appPref: .dark,
+                expectedWindow: .dark,
+                expectedDock: .dark,
+                expectedTopHex: "#1B1B1B",
+                expectedBottomHex: "#101010"
+            ),
+            ComboCase(
+                label: "System Dark x App Light",
+                system: .dark,
+                appPref: .light,
+                expectedWindow: .light,
+                expectedDock: .dark,
+                expectedTopHex: "#1B1B1B",
+                expectedBottomHex: "#101010"
+            ),
+            ComboCase(
+                label: "System Light x App Dark",
+                system: .light,
+                appPref: .dark,
+                expectedWindow: .dark,
+                expectedDock: .light,
+                expectedTopHex: "#FDFDFD",
+                expectedBottomHex: "#EDEDED"
+            ),
+            ComboCase(
+                label: "System Light x App Light",
+                system: .light,
+                appPref: .light,
+                expectedWindow: .light,
+                expectedDock: .light,
+                expectedTopHex: "#FDFDFD",
+                expectedBottomHex: "#EDEDED"
+            )
         ]
 
         // Four inner-squircle backdrop sample points on the 256x256 pixel grid (strictly outside Youkun even at peak motion).
@@ -100,16 +135,21 @@ final class Wave40DockIconThemeFlashTests: XCTestCase {
         ]
 
         var reportLines: [String] = [
-            "=== Wave 40 Dock Icon 4x5 RGB Zero-Jump Matrix (256x256 sRGB, TL=(60,32) / BL=(60,224)) ===",
-            "| Combination | Theme | Pre-Static | 0ms | 210ms | 420ms | Post-Static | MaxDelta |",
-            "| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |"
+            "=== Wave 42 Dock Icon 4x5 RGB Zero-Jump Matrix (System-Followed, 256x256 sRGB, TL=(60,32) / BL=(60,224)) ===",
+            "| Combination | Window | Dock | Pre-Static | 0ms | 210ms | 420ms | Post-Static | MaxDelta |",
+            "| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |"
         ]
 
         for combo in combos {
             let defaults = makeIsolatedDefaults()
+            let sysDefaults = makeIsolatedDefaults()
+            sysDefaults.set(combo.system == .dark ? "Dark" : "Light", forKey: "AppleInterfaceStyle")
             let controller = ThemeController(defaults: defaults, systemAppearance: combo.system)
             controller.setPreference(combo.appPref)
-            XCTAssertEqual(controller.resolvedTheme, combo.expected)
+            XCTAssertEqual(controller.resolvedTheme, combo.expectedWindow)
+
+            let resolvedDockTheme = SystemAppearanceResolver.currentTheme(app: nil, defaults: sysDefaults)
+            XCTAssertEqual(resolvedDockTheme, combo.expectedDock)
 
             var appliedStaticIcon: NSImage?
             var currentContentView: NSView?
@@ -131,25 +171,25 @@ final class Wave40DockIconThemeFlashTests: XCTestCase {
                 tileSize: { NSSize(width: 128, height: 128) }
             )
 
-            // Moment 1: Pre-click static Dock icon synced from authoritative dockIconTheme.
-            XCTAssertTrue(syncer.sync(for: controller.resolvedTheme, force: true))
-            XCTAssertEqual(syncer.dockIconTheme, combo.expected)
-            XCTAssertEqual(syncer.isDark, combo.expected == .dark)
+            // Moment 1: Pre-click static Dock icon synced strictly from macOS system appearance.
+            XCTAssertTrue(syncer.sync(for: resolvedDockTheme, force: true))
+            XCTAssertEqual(syncer.dockIconTheme, combo.expectedDock)
+            XCTAssertEqual(syncer.isDark, combo.expectedDock == .dark)
             let preStaticRep = try bitmapRep(from: try XCTUnwrap(appliedStaticIcon))
 
             // Hostile opposite NSAppearance to prove unwindowed FlxDockTileView ignores implicit effectiveAppearance.
-            let hostileAppearance: NSAppearance.Name = (combo.expected == .dark) ? .aqua : .darkAqua
+            let hostileAppearance: NSAppearance.Name = (combo.expectedDock == .dark) ? .aqua : .darkAqua
 
             // Moment 2: Motion 0ms frame (unwindowed NSView: window == nil).
             let tileView = player.beginMotionSession(for: syncer.dockIconTheme, pixelSize: 256)
             XCTAssertNil(tileView.window, "Dock tile contentView must be verified as an unwindowed NSView")
-            XCTAssertEqual(tileView.dockIconTheme, combo.expected)
-            XCTAssertEqual(tileView.isDark, combo.expected == .dark)
+            XCTAssertEqual(tileView.dockIconTheme, combo.expectedDock)
+            XCTAssertEqual(tileView.isDark, combo.expectedDock == .dark)
             XCTAssertTrue(currentContentView === tileView)
             let frame0Rep = try renderDockTileViewPixels(tileView, forcedAppearanceName: hostileAppearance)
 
             // Inject mid-motion external jitter (opposite theme) to prove motion backdrop stays locked and never flips.
-            let opposite: SolidTheme = (combo.expected == .dark) ? .light : .dark
+            let opposite: SolidTheme = (combo.expectedDock == .dark) ? .light : .dark
             XCTAssertFalse(syncer.sync(for: opposite), "Mid-motion external theme jitter must be deferred, never mutating live motion")
 
             // Moment 3: Motion 210ms frame (progress = 0.5).
@@ -181,10 +221,25 @@ final class Wave40DockIconThemeFlashTests: XCTestCase {
             ]
 
             var maxDelta = 0
+            for moment in momentReps {
+                let tl = sampleRGBA(from: moment.rep, x: 60, y: 32)
+                let bl = sampleRGBA(from: moment.rep, x: 60, y: 224)
+                XCTAssertEqual(
+                    tl.hex,
+                    combo.expectedTopHex,
+                    "\(combo.label) \(moment.name) TL expected \(combo.expectedTopHex), got \(tl.hex)"
+                )
+                XCTAssertEqual(
+                    bl.hex,
+                    combo.expectedBottomHex,
+                    "\(combo.label) \(moment.name) BL expected \(combo.expectedBottomHex), got \(bl.hex)"
+                )
+            }
+
             for pt in samplePoints {
                 let baseline = sampleRGBA(from: preStaticRep, x: pt.x, y: pt.y)
                 XCTAssertEqual(baseline.a, 255, "\(combo.label) \(pt.name) must be opaque")
-                if combo.expected == .dark {
+                if combo.expectedDock == .dark {
                     XCTAssertLessThanOrEqual(baseline.r, 32, "\(combo.label) \(pt.name) expected dark obsidian, got \(baseline)")
                     XCTAssertGreaterThanOrEqual(baseline.r, 12, "\(combo.label) \(pt.name) must not be pure black")
                 } else {
@@ -204,6 +259,7 @@ final class Wave40DockIconThemeFlashTests: XCTestCase {
                     )
                 }
             }
+            XCTAssertEqual(maxDelta, 0, "\(combo.label) max RGB delta across 5 moments must be 0")
 
             // Full-frame pixel checks: 0ms, 420ms, post-static match pre-static byte-for-byte; 210ms visibly animates Youkun.
             let preBytes = try rawBytes(from: preStaticRep)
@@ -223,7 +279,7 @@ final class Wave40DockIconThemeFlashTests: XCTestCase {
                 return "\(tl)/\(bl)"
             }
             reportLines.append(
-                "| \(combo.label) | \(combo.expected.rawValue) | \(cell(preStaticRep)) | \(cell(frame0Rep)) | \(cell(frame210Rep)) | \(cell(frame420Rep)) | \(cell(postStaticRep)) | \(maxDelta) |"
+                "| \(combo.label) | \(combo.expectedWindow.rawValue) | \(combo.expectedDock.rawValue) | \(cell(preStaticRep)) | \(cell(frame0Rep)) | \(cell(frame210Rep)) | \(cell(frame420Rep)) | \(cell(postStaticRep)) | \(maxDelta) |"
             )
         }
 
@@ -233,26 +289,46 @@ final class Wave40DockIconThemeFlashTests: XCTestCase {
     @MainActor
     func testForceSyncAndSystemFollowModeUpdateAuthoritativeDockIconTheme() {
         let defaults = makeIsolatedDefaults()
+        let sysDefaults = makeIsolatedDefaults()
+        sysDefaults.set("Dark", forKey: "AppleInterfaceStyle")
         let controller = ThemeController(defaults: defaults, systemAppearance: .dark)
         var applyCount = 0
         let syncer = FlxRuntimeAppIconSync { _ in
             applyCount += 1
         }
 
-        // Follow System (OS Dark) -> .dark
+        // System Dark -> Dock icon is .dark regardless of in-app window preference.
         XCTAssertEqual(controller.preference, .system)
-        XCTAssertTrue(syncer.sync(for: controller.resolvedTheme))
+        XCTAssertTrue(syncer.sync(for: SystemAppearanceResolver.currentTheme(app: nil, defaults: sysDefaults)))
         XCTAssertEqual(syncer.dockIconTheme, .dark)
         XCTAssertTrue(syncer.isDark)
         XCTAssertEqual(applyCount, 1)
 
+        // Switching in-app window theme to Light updates window/in-window brand mark, NOT Dock icon.
+        controller.setPreference(.light)
+        XCTAssertEqual(controller.resolvedTheme, .light)
+        XCTAssertFalse(syncer.sync(for: SystemAppearanceResolver.currentTheme(app: nil, defaults: sysDefaults)))
+        XCTAssertEqual(syncer.dockIconTheme, .dark)
+        XCTAssertEqual(applyCount, 1)
+
+        // Switching in-app window theme to Dark keeps Dock icon untouched (.dark).
+        controller.setPreference(.dark)
+        XCTAssertEqual(controller.resolvedTheme, .dark)
+        XCTAssertFalse(syncer.sync(for: SystemAppearanceResolver.currentTheme(app: nil, defaults: sysDefaults)))
+        XCTAssertEqual(syncer.dockIconTheme, .dark)
+        XCTAssertEqual(applyCount, 1)
+
         // Force sync (used in applicationDidFinishLaunching after setActivationPolicy(.regular)) re-applies static icon.
-        XCTAssertTrue(syncer.sync(for: controller.resolvedTheme, force: true))
+        XCTAssertTrue(syncer.sync(for: SystemAppearanceResolver.currentTheme(app: nil, defaults: sysDefaults), force: true))
         XCTAssertEqual(applyCount, 2)
 
-        // OS switches to Light while .system -> dockIconTheme immediately becomes .light.
+        // macOS System switches to Light while App stays pinned to Dark -> Dock icon becomes .light, window stays .dark.
+        XCTAssertEqual(SystemAppearanceResolver.resolveInterfaceStyle(nil), .light)
+        XCTAssertEqual(SystemAppearanceResolver.resolveInterfaceStyle("Dark"), .dark)
+        sysDefaults.set("Light", forKey: "AppleInterfaceStyle")
         controller.updateSystemAppearance(.light)
-        XCTAssertTrue(syncer.sync(for: controller.resolvedTheme))
+        XCTAssertEqual(controller.resolvedTheme, .dark)
+        XCTAssertTrue(syncer.sync(for: SystemAppearanceResolver.currentTheme(app: nil, defaults: sysDefaults)))
         XCTAssertEqual(syncer.dockIconTheme, .light)
         XCTAssertFalse(syncer.isDark)
         XCTAssertEqual(applyCount, 3)
@@ -272,6 +348,29 @@ final class Wave40DockIconThemeFlashTests: XCTestCase {
         XCTAssertTrue(appSrc.contains("syncAuthoritativeDockIcon(force: true)"))
         XCTAssertTrue(appSrc.contains("FlxDockMotionPlayer.shared.playIfAllowed(for: FlxRuntimeAppIconSync.shared.dockIconTheme)"))
         XCTAssertTrue(appSrc.contains("AppleInterfaceThemeChangedNotification"))
+        XCTAssertTrue(appSrc.contains("FlxRuntimeAppIconSync.shared.sync(for: SystemAppearanceResolver.currentTheme("))
+        XCTAssertFalse(appSrc.contains("FlxRuntimeAppIconSync.shared.sync(for: themeController.resolvedTheme"))
+        XCTAssertFalse(appSrc.contains("FlxRuntimeAppIconSync.shared.sync(for: theme.resolvedTheme"))
+
+        let foucSrc = try String(
+            contentsOf: macosRoot.appendingPathComponent("Sources/FlxMacApp/WindowZeroFoucHelper.swift"),
+            encoding: .utf8
+        )
+        XCTAssertTrue(foucSrc.contains("FlxRuntimeAppIconSync.shared.sync(for: SystemAppearanceResolver.currentTheme("))
+        XCTAssertFalse(foucSrc.contains("FlxRuntimeAppIconSync.shared.sync(for: resolved"))
+
+        let vmWave56Src = try String(
+            contentsOf: macosRoot.appendingPathComponent("Sources/FlxClientCore/AppViewModel+Wave56.swift"),
+            encoding: .utf8
+        )
+        XCTAssertTrue(vmWave56Src.contains("FlxRuntimeAppIconSync.shared.sync(for: SystemAppearanceResolver.currentTheme("))
+        XCTAssertFalse(vmWave56Src.contains("FlxRuntimeAppIconSync.shared.sync(for: themeController.resolvedTheme"))
+
+        let mainWindowSrc = try String(
+            contentsOf: macosRoot.appendingPathComponent("Sources/FlxMacApp/MainControlWindow.swift"),
+            encoding: .utf8
+        )
+        XCTAssertTrue(mainWindowSrc.contains("FlxBrandMark(size: 24, isDark: palette.isDark)"))
 
         let motionSrc = try String(
             contentsOf: macosRoot.appendingPathComponent("Sources/FlxClientCore/FlxYoukunMotion.swift"),
