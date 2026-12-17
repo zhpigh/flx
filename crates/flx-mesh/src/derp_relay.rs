@@ -7,7 +7,7 @@
 //! - Automatic idle peer timeout reaping
 //! - Deadlock-free graceful shutdown via `tokio::sync::watch::Receiver<bool>`
 
-use std::collections::HashMap;
+use flx_core::VecMap;
 use std::io::{Error, ErrorKind};
 use std::net::{IpAddr, SocketAddr};
 use std::sync::{Arc, Mutex};
@@ -29,8 +29,8 @@ struct PeerSlot {
 
 #[derive(Default)]
 struct ServerInner {
-    peers: HashMap<[u8; 32], PeerSlot>,
-    conns_per_ip: HashMap<IpAddr, usize>,
+    peers: VecMap<[u8; 32], PeerSlot>,
+    conns_per_ip: VecMap<IpAddr, usize>,
     next_conn_id: u64,
     stats: MeshRelayServerStats,
     last_forwarded_ciphertext: Option<Vec<u8>>,

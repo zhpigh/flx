@@ -2,11 +2,13 @@
 //! Cone-NAT node, that trusted node automatically forwards end-to-end encrypted
 //! ciphertext frames for dual-Symmetric NAT peers without ever holding decryption keys.
 
-use std::collections::{BTreeMap, HashMap, VecDeque};
+use std::collections::{BTreeMap, VecDeque};
 use std::io::Error;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
+
+use flx_core::VecMap;
 
 use serde::{Deserialize, Serialize};
 use tokio::net::UdpSocket;
@@ -77,12 +79,12 @@ impl PeerAssistedRelayNode {
         let state = Arc::new(Mutex::new(PeerRelayState::default()));
         let state_bg = Arc::clone(&state);
 
-        let task = tokio::spawn(async move {
-            let mut endpoints: HashMap<[u8; 8], SocketAddr> = HashMap::new();
-            let mut rates: HashMap<[u8; 8], (Instant, u32)> = HashMap::new();
-            let mut reg_ip_rates: HashMap<IpAddr, (Instant, u32)> = HashMap::new();
-            let mut reg_tag_rates: HashMap<[u8; 8], (Instant, u32)> = HashMap::new();
-            let mut seen_nonces: HashMap<[u8; 8], VecDeque<[u8; 12]>> = HashMap::new();
+        let task = flx_core::spawn_boxed(async move {
+            let mut endpoints: VecMap<[u8; 8], SocketAddr> = VecMap::new();
+            let mut rates: VecMap<[u8; 8], (Instant, u32)> = VecMap::new();
+            let mut reg_ip_rates: VecMap<IpAddr, (Instant, u32)> = VecMap::new();
+            let mut reg_tag_rates: VecMap<[u8; 8], (Instant, u32)> = VecMap::new();
+            let mut seen_nonces: VecMap<[u8; 8], VecDeque<[u8; 12]>> = VecMap::new();
             let mut buf = [0u8; 2048];
             loop {
                 if *shutdown_rx.borrow() {
@@ -122,7 +124,10 @@ impl PeerAssistedRelayNode {
                                 state_bg.lock().unwrap_or_else(|e| e.into_inner()).stats.dropped_untrusted += 1;
                                 continue;
                             }
-                            let hist = seen_nonces.entry(tag).or_default();
+                            if !seen_nonces.contains_key(&tag) {
+                                seen_nonces.insert(tag, VecDeque::new());
+                            }
+                            let hist = seen_nonces.get_mut(&tag).expect("inserted above");
                             if hist.contains(&reg_nonce) {
                                 state_bg.lock().unwrap_or_else(|e| e.into_inner()).stats.dropped_untrusted += 1;
                                 continue;
@@ -204,21 +209,27 @@ impl PeerAssistedRelayNode {
     }
 }
 
-fn consume_rate<K: Eq + std::hash::Hash>(
-    table: &mut HashMap<K, (Instant, u32)>,
+fn consume_rate<K: Ord>(
+    table: &mut VecMap<K, (Instant, u32)>,
     key: K,
     now: Instant,
     limit: u32,
 ) -> bool {
-    let entry = table.entry(key).or_insert((now, 0));
-    if now.duration_since(entry.0) >= Duration::from_secs(1) {
-        *entry = (now, 0);
+    if let Some(entry) = table.get_mut(&key) {
+        if now.duration_since(entry.0) >= Duration::from_secs(1) {
+            *entry = (now, 0);
+        }
+        if entry.1 >= limit {
+            return false;
+        }
+        entry.1 += 1;
+        true
+    } else if limit == 0 {
+        false
+    } else {
+        table.insert(key, (now, 1));
+        true
     }
-    if entry.1 >= limit {
-        return false;
-    }
-    entry.1 += 1;
-    true
 }
 
 fn copy_tag(slice: &[u8]) -> [u8; 8] {

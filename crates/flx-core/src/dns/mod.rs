@@ -5,7 +5,6 @@ pub mod types;
 pub mod watchdog;
 
 use crate::VecMap;
-use std::collections::HashMap;
 use std::net::Ipv4Addr;
 
 pub use engine::UnifiedDnsEngine;
@@ -37,8 +36,8 @@ pub struct FakeIpPool {
     next_offset: u32,
     access_tick: u64,
     evictions: u64,
-    domain_to_entry: HashMap<String, (Ipv4Addr, u64)>,
-    ip_to_domain: HashMap<Ipv4Addr, String>,
+    domain_to_entry: VecMap<String, (Ipv4Addr, u64)>,
+    ip_to_domain: VecMap<Ipv4Addr, String>,
     lru_order: VecMap<u64, String>,
 }
 
@@ -74,8 +73,8 @@ impl FakeIpPool {
             next_offset: FIRST_DYNAMIC_OFFSET,
             access_tick: 0,
             evictions: 0,
-            domain_to_entry: HashMap::new(),
-            ip_to_domain: HashMap::new(),
+            domain_to_entry: VecMap::new(),
+            ip_to_domain: VecMap::new(),
             lru_order: VecMap::new(),
         }
     }

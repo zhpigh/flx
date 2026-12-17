@@ -382,7 +382,7 @@ fn format_tool_text(env: &ResponseEnvelope) -> String {
 }
 
 async fn write_line(stdout: &mut tokio::io::Stdout, val: &Value) -> std::io::Result<()> {
-    let mut s = serde_json::to_string(val).unwrap_or_default();
+    let mut s = flx_core::to_compact_json_string(val).unwrap_or_default();
     s.push('\n');
     stdout.write_all(s.as_bytes()).await?;
     stdout.flush().await

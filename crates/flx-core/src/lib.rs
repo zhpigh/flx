@@ -1,5 +1,6 @@
 //! Pure, GUI-free single-core engine for `flx` (Apache-2.0).
 
+pub mod brain;
 pub mod compact;
 pub mod config;
 pub mod diagnose;
@@ -19,7 +20,24 @@ pub mod sub_share;
 pub mod subscription;
 pub mod vec_map;
 
-pub use compact::{compact_sort, compact_sort_by, compact_sort_by_key, spawn_boxed};
+pub use brain::{
+    BRAIN_KEY_SLOT_DOMAIN_PREFIX, BRAIN_LEASE_FINGERPRINT_CTX, BRAIN_LEASE_VERIFIER_CTX,
+    BRAIN_OWNER_TAG_CTX, BRAIN_SCHEMA_V1, BRAIN_SYNC_MAC_PREFIX, BrainCrdtEntry, BrainDeviceKind,
+    BrainDeviceRecord, BrainError, BrainHlc, BrainKeySlotEnvelope, BrainLeaseAuditEntry,
+    BrainLeaseIssueOutcome, BrainLeaseKind, BrainLeaseManager, BrainLeaseRecord, BrainLeaseSpec,
+    BrainLeaseToken, BrainLeaseVerifyOutcome, BrainLeaseVerifyRequest, BrainLeaseView,
+    BrainModelRouter, BrainProviderRegion, BrainRouteDecision, BrainRouteMode, BrainRouteQuery,
+    BrainRouteTarget, BrainSyncPayload, BrainSyncStatusView, BrainSyncStore,
+    DEFAULT_BRAIN_MAX_CLOCK_DRIFT_MS, DEFAULT_BRAIN_RATE_LIMIT_PER_MIN, DeviceRevokeReceipt,
+    MAX_BRAIN_ALLOWED_MODELS, MAX_BRAIN_ALLOWED_TARGETS, MAX_BRAIN_AUDIT_ENTRIES,
+    MAX_BRAIN_DEVICES, MAX_BRAIN_LEASE_CALLS, MAX_BRAIN_LEASE_TTL_SECS, MAX_BRAIN_LEASES,
+    MAX_BRAIN_RATE_LIMIT_PER_MIN, MAX_BRAIN_SYNC_ENTRIES, MAX_BRAIN_TARGET_LEN, UpstreamSecretSlot,
+    WearableRelayPlan, validate_allowed_targets, validate_bot_target,
+};
+pub use compact::{
+    compact_sort, compact_sort_by, compact_sort_by_key, spawn_boxed, to_compact_json_string,
+    to_compact_json_vec,
+};
 pub use config::legacy::{
     ImportReport, LegacyWeakCryptoWarning, detect_legacy_warnings, format_legacy_warning_diagnostic,
 };

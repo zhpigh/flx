@@ -4,7 +4,7 @@
 //! - Enforces P1-5 pre-eviction fast magic/length rejection, bounded per-IP & global PPS rate limits,
 //!   and anti-cross-IP `node_id` hijack protection alongside RSI #06 zero-trust DTO validation.
 
-use std::collections::HashMap;
+use flx_core::VecMap;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -73,12 +73,12 @@ struct UntrustedLanAnnounceDto {
 /// Bounded per-IP and global LAN peer registry with PPS rate limiting and anti-hijack guard (P1-5).
 #[derive(Debug, Default)]
 pub struct LanPeerRegistry {
-    peers: HashMap<String, DiscoveredLanPeer>,
-    per_ip_counts: HashMap<IpAddr, usize>,
+    peers: VecMap<String, DiscoveredLanPeer>,
+    per_ip_counts: VecMap<IpAddr, usize>,
     ttl_ms: u64,
     rate_window_sec: u64,
     global_pkts_in_sec: u32,
-    per_ip_pkts_in_sec: HashMap<IpAddr, u32>,
+    per_ip_pkts_in_sec: VecMap<IpAddr, u32>,
     last_evict_ms: u64,
 }
 
@@ -199,7 +199,8 @@ impl LanPeerRegistry {
             if self.per_ip_counts.get(&source_ip).copied().unwrap_or(0) >= MAX_PEERS_PER_IP {
                 return Err(TransferError::BudgetExceeded("LAN peers per-IP cap".into()));
             }
-            *self.per_ip_counts.entry(source_ip).or_insert(0) += 1;
+            let next = self.per_ip_counts.get(&source_ip).copied().unwrap_or(0) + 1;
+            self.per_ip_counts.insert(source_ip, next);
         }
 
         let peer = DiscoveredLanPeer {
@@ -231,9 +232,7 @@ impl LanPeerRegistry {
     }
 
     pub fn list(&self) -> Vec<DiscoveredLanPeer> {
-        let mut out: Vec<_> = self.peers.values().cloned().collect();
-        flx_core::compact_sort_by(&mut out, |a, b| a.node_id.cmp(&b.node_id));
-        out
+        self.peers.values().cloned().collect()
     }
 
     pub fn len(&self) -> usize {
@@ -254,7 +253,8 @@ pub async fn bind_dynamic_transfer_port(bind_ip: IpAddr) -> std::io::Result<(Tcp
 
 /// Encode a `LanAnnounceFrame` into a bounded `FLXD1\n{...}` UDP payload.
 pub fn encode_announce_datagram(frame: &LanAnnounceFrame) -> Result<Vec<u8>, TransferError> {
-    let json = serde_json::to_vec(frame).map_err(|e| TransferError::Protocol(e.to_string()))?;
+    let json =
+        flx_core::to_compact_json_vec(frame).map_err(|e| TransferError::Protocol(e.to_string()))?;
     let mut out = Vec::with_capacity(ANNOUNCE_MAGIC.len() + json.len());
     out.extend_from_slice(ANNOUNCE_MAGIC);
     out.extend_from_slice(&json);
@@ -301,7 +301,7 @@ impl LanDiscoveryService {
 
         let rx_sock = Arc::clone(&socket);
         let rx_reg = Arc::clone(&registry);
-        let join = tokio::spawn(async move {
+        let join = flx_core::spawn_boxed(async move {
             let mut buf = [0u8; MAX_ANNOUNCE_DATAGRAM_BYTES + 64];
             loop {
                 tokio::select! {
@@ -372,7 +372,7 @@ impl LanDiscoveryService {
     }
 }
 
-fn decrement_ip_count(map: &mut HashMap<IpAddr, usize>, ip: IpAddr) {
+fn decrement_ip_count(map: &mut VecMap<IpAddr, usize>, ip: IpAddr) {
     if let Some(c) = map.get_mut(&ip) {
         *c = c.saturating_sub(1);
         if *c == 0 {

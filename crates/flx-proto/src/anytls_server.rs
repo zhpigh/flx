@@ -1,12 +1,11 @@
 //! Real local TLS AnyTLS v2 multiplexed server for zero-mock loopback E2E verification.
 
-use std::collections::HashMap;
 use std::io::{Error, ErrorKind};
 use std::net::SocketAddr;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex as StdMutex};
 
-use flx_core::TargetAddr;
+use flx_core::{TargetAddr, VecMap};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::{mpsc, watch};
@@ -176,10 +175,10 @@ async fn handle_anytls_conn(
 
     let (mut reader, mut writer) = tokio::io::split(tls);
     let (out_tx, mut out_rx) = mpsc::channel::<AnyTlsFrame>(256);
-    let streams: Arc<StdMutex<HashMap<u32, mpsc::Sender<Vec<u8>>>>> =
-        Arc::new(StdMutex::new(HashMap::new()));
+    let streams: Arc<StdMutex<VecMap<u32, mpsc::Sender<Vec<u8>>>>> =
+        Arc::new(StdMutex::new(VecMap::new()));
 
-    let writer_task = tokio::spawn(async move {
+    let writer_task = flx_core::spawn_boxed(async move {
         while let Some(frame) = out_rx.recv().await {
             if frame.write_to(&mut writer).await.is_err() {
                 break;

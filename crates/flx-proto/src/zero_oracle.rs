@@ -5,7 +5,7 @@
 //! or early-exit timing differentials. Every invalid probe executes the same constant-time
 //! cryptographic verification path and terminates uniformly via `SilentDrop` or `LegitFallback`.
 
-use std::collections::{HashSet, VecDeque};
+use std::collections::VecDeque;
 use std::fmt;
 use std::io::{Error, ErrorKind};
 use std::sync::Mutex;
@@ -13,6 +13,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
 use constant_time_eq::constant_time_eq_32;
+use flx_core::VecMap;
 use serde::Serialize;
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 use tokio::time::timeout;
@@ -79,16 +80,16 @@ pub struct ProbeGuardStats {
 #[derive(Debug, Default)]
 struct ReplayNonceCache {
     order: VecDeque<[u8; 16]>,
-    set: HashSet<[u8; 16]>,
+    set: VecMap<[u8; 16], ()>,
 }
 
 impl ReplayNonceCache {
     fn contains(&self, nonce: &[u8; 16]) -> bool {
-        self.set.contains(nonce)
+        self.set.contains_key(nonce)
     }
 
     fn insert(&mut self, nonce: [u8; 16], max_entries: usize) {
-        if self.set.insert(nonce) {
+        if self.set.insert(nonce, ()).is_none() {
             self.order.push_back(nonce);
             while self.order.len() > max_entries {
                 if let Some(oldest) = self.order.pop_front() {

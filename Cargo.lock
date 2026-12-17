@@ -398,6 +398,8 @@ name = "flx-core"
 version = "0.1.0"
 dependencies = [
  "base64",
+ "blake3",
+ "constant_time_eq",
  "flx-i18n",
  "getrandom 0.3.4",
  "serde",
@@ -405,6 +407,7 @@ dependencies = [
  "sha2",
  "thiserror",
  "tokio",
+ "zeroize",
 ]
 
 [[package]]

@@ -34,14 +34,14 @@ pub(crate) fn parse_feedback_command(args: &[String]) -> Result<Commands, CliPar
             }
             let summary = resolve_summary(summary, &pos, "feedback preview")?;
             Ok(Commands::Feedback {
-                action: FeedbackCommands::Preview {
+                action: Box::new(FeedbackCommands::Preview {
                     summary,
                     kind,
                     repro_steps,
                     error_code,
                     contact,
                     offline,
-                },
+                }),
             })
         }
         "bundle" => {
@@ -72,7 +72,7 @@ pub(crate) fn parse_feedback_command(args: &[String]) -> Result<Commands, CliPar
             }
             let summary = resolve_summary(summary, &pos, "feedback bundle")?;
             Ok(Commands::Feedback {
-                action: FeedbackCommands::Bundle {
+                action: Box::new(FeedbackCommands::Bundle {
                     summary,
                     kind,
                     channel,
@@ -80,7 +80,7 @@ pub(crate) fn parse_feedback_command(args: &[String]) -> Result<Commands, CliPar
                     relay_url,
                     consent,
                     offline,
-                },
+                }),
             })
         }
         "friction" => {
@@ -114,7 +114,7 @@ pub(crate) fn parse_feedback_command(args: &[String]) -> Result<Commands, CliPar
                 }
             }
             Ok(Commands::Feedback {
-                action: FeedbackCommands::Friction {
+                action: Box::new(FeedbackCommands::Friction {
                     tool,
                     summary: summary.unwrap_or_default(),
                     category,
@@ -122,7 +122,7 @@ pub(crate) fn parse_feedback_command(args: &[String]) -> Result<Commands, CliPar
                     latency_ms,
                     retries,
                     list,
-                },
+                }),
             })
         }
         "crash" => {
@@ -135,7 +135,7 @@ pub(crate) fn parse_feedback_command(args: &[String]) -> Result<Commands, CliPar
                 }
             }
             Ok(Commands::Feedback {
-                action: FeedbackCommands::Crash { dismiss },
+                action: Box::new(FeedbackCommands::Crash { dismiss }),
             })
         }
         _ => Err(CliParseError::err(format!(

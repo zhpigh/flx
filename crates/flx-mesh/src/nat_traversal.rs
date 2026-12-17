@@ -1,10 +1,12 @@
 //! Concurrent multi-STUN probing, fine-grained NAT classification (Full-Cone / Restricted /
 //! Port-Restricted / Symmetric), and Symmetric NAT Birthday-Paradox UDP hole punching.
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::BTreeSet;
 use std::io::{Error, ErrorKind};
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::time::{Duration, Instant};
+
+use flx_core::VecMap;
 
 use serde::{Deserialize, Serialize};
 use tokio::net::UdpSocket;
@@ -182,7 +184,7 @@ pub async fn probe_stun_with_filtering(
     let local_addr = sock
         .local_addr()
         .unwrap_or_else(|_| SocketAddr::new(IpAddr::V4(Ipv4Addr::UNSPECIFIED), 0));
-    let mut pending: HashMap<[u8; 12], (SocketAddr, Instant)> = HashMap::new();
+    let mut pending: VecMap<[u8; 12], (SocketAddr, Instant)> = VecMap::new();
     for &srv in servers {
         let mut tx_id = [0u8; 12];
         if getrandom::fill(&mut tx_id).is_err() {

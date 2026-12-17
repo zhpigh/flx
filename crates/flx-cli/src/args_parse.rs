@@ -1,6 +1,6 @@
 use std::str::FromStr;
 
-use crate::args::{Cli, CliParseError, Commands};
+use crate::args::{Cli, CliParseError, Commands, DaemonArgs};
 use crate::args_parse_sub::{parse_misc_command, parse_nested_command};
 
 const HELP_TEXT: &str = "flxctl — flx Apache-2.0 single-core VPN & AI-safe network control plane\n\
@@ -8,7 +8,7 @@ Usage: flxctl [OPTIONS] <COMMAND>\n\
 Global options: --json, --socket <PATH>, --token-file <PATH>, --token <TOK>, --locale <TAG>, -V/--version, -h/--help\n\
 Commands: daemon, status, nodes, import, diagnose, mode, confirm, rollback, lease, isolated-proxy,\n\
           audit, theme, locale, protocols, ewma, inbound, killswitch, scene, heal, mesh, intent,\n\
-          sysproxy, relay, pair, liquid, route, feedback, mcp";
+          sysproxy, relay, pair, liquid, route, brain, feedback, mcp";
 
 pub(crate) struct Cursor<'a> {
     args: &'a [String],
@@ -198,13 +198,13 @@ fn parse_command(name: &str, args: &[String]) -> Result<Commands, CliParseError>
                     _ => return Err(unexpected_flag(tok)),
                 }
             }
-            Ok(Commands::Daemon {
+            Ok(Commands::Daemon(Box::new(DaemonArgs {
                 profile,
                 confirm_ms,
                 mixed_listen,
                 sysproxy,
                 sysproxy_snapshot: snap,
-            })
+            })))
         }
         "status" | "protocols" | "ewma" => {
             let expected = if name == "ewma" {
@@ -338,6 +338,7 @@ fn parse_command(name: &str, args: &[String]) -> Result<Commands, CliParseError>
         "killswitch" | "scene" | "heal" | "relay" | "mcp" => parse_misc_command(name, args),
         "lease" | "isolated-proxy" | "mesh" | "intent" | "sysproxy" | "pair" | "liquid"
         | "route" => parse_nested_command(name, args),
+        "brain" => crate::args_parse_brain::parse_brain_command(args),
         "feedback" => crate::args_parse_feedback::parse_feedback_command(args),
         other => Err(CliParseError::err(format!(
             "error: unrecognized subcommand '{other}'"

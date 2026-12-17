@@ -1,6 +1,6 @@
 use crate::args::{
     CliParseError, Commands, IntentCommands, IsolatedProxyCommands, LeaseCommands, LiquidCommands,
-    MeshCommands, PairCommands, RouteCommands, SysproxyCommands,
+    MeshCommands, PairCommands, RelayArgs, RouteCommands, SysproxyCommands,
 };
 use crate::args_parse::{Cursor, no_extra_pos, req_pos, split_flag, unexpected_flag};
 
@@ -25,12 +25,12 @@ pub(crate) fn parse_nested_command(
             },
         }),
         ("isolated-proxy", "list") => Ok(Commands::IsolatedProxy {
-            action: IsolatedProxyCommands::List,
+            action: Box::new(IsolatedProxyCommands::List),
         }),
         ("isolated-proxy", "revoke") => Ok(Commands::IsolatedProxy {
-            action: IsolatedProxyCommands::Revoke {
+            action: Box::new(IsolatedProxyCommands::Revoke {
                 proxy_id: req_pos(&mut rest.to_vec(), "proxy_id")?,
-            },
+            }),
         }),
         ("isolated-proxy", "create") => {
             let (mut outbound, mut ttl, mut reason, mut actor) = (
@@ -50,19 +50,19 @@ pub(crate) fn parse_nested_command(
                 }
             }
             Ok(Commands::IsolatedProxy {
-                action: IsolatedProxyCommands::Create {
+                action: Box::new(IsolatedProxyCommands::Create {
                     outbound,
                     ttl,
                     reason,
                     actor,
-                },
+                }),
             })
         }
         ("mesh", "status") => Ok(Commands::Mesh {
-            action: MeshCommands::Status,
+            action: Box::new(MeshCommands::Status),
         }),
         ("mesh", "peers") => Ok(Commands::Mesh {
-            action: MeshCommands::Peers,
+            action: Box::new(MeshCommands::Peers),
         }),
         ("mesh", "expose") => {
             let (mut allowed_peers, mut label, mut actor, mut allow_high_risk) = (
@@ -91,13 +91,13 @@ pub(crate) fn parse_nested_command(
                 .parse::<u16>()
                 .map_err(|_| CliParseError::err(format!("error: invalid port '{port_str}'")))?;
             Ok(Commands::Mesh {
-                action: MeshCommands::Expose {
+                action: Box::new(MeshCommands::Expose {
                     port,
                     allowed_peers,
                     label,
                     actor,
                     allow_high_risk,
-                },
+                }),
             })
         }
         ("intent", "connect") => {
@@ -125,7 +125,7 @@ pub(crate) fn parse_nested_command(
             let target = req_pos(&mut pos, "target")?;
             no_extra_pos(&pos)?;
             Ok(Commands::Intent {
-                action: IntentCommands::Connect {
+                action: Box::new(IntentCommands::Connect {
                     target,
                     region,
                     capability,
@@ -134,7 +134,7 @@ pub(crate) fn parse_nested_command(
                     ttl,
                     actor,
                     reason,
-                },
+                }),
             })
         }
         ("sysproxy", "status") | ("sysproxy", "restore") => {
@@ -278,12 +278,12 @@ pub(crate) fn parse_misc_command(name: &str, args: &[String]) -> Result<Commands
                     _ => return Err(unexpected_flag(tok)),
                 }
             }
-            Ok(Commands::Relay {
+            Ok(Commands::Relay(Box::new(RelayArgs {
                 listen,
                 max_peers,
                 idle_timeout_secs,
                 resume_grace_secs,
-            })
+            })))
         }
         "mcp" => {
             let mut confirm_ms = 10_000u64;

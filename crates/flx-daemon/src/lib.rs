@@ -29,6 +29,7 @@ mod handlers_wave22_diag;
 pub mod handlers_wave31_circle_group;
 mod handlers_wave31_group;
 mod handlers_wave39_ladder;
+pub mod handlers_wave46_brain;
 mod handlers_wave5;
 mod handlers_wave6;
 mod handlers_wave8;
@@ -60,6 +61,7 @@ pub use handlers::{dispatch_rpc, dispatch_rpc_with_runtime};
 pub use handlers_wave12::NetworkRecoverReport;
 pub use handlers_wave13::PrivacyPostureSnapshot;
 pub use handlers_wave31_circle_group::Wave31State;
+pub use handlers_wave46_brain::BrainRuntimeState;
 pub use http_fetch::{FetchedHttpBytes, fetch_bytes_hardened};
 pub use latency::{
     MAX_LATENCY_CONCURRENCY, NodeLatencyResult, probe_nodes_latency,

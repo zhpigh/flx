@@ -165,6 +165,34 @@ where
     spawn_erased(Box::pin(fut))
 }
 
+#[inline(never)]
+fn serialize_erased_vec(
+    v: &dyn crate::json_compact::ErasedSerialize,
+) -> serde_json::Result<Vec<u8>> {
+    let mut buf = Vec::with_capacity(128);
+    let mut ser = serde_json::Serializer::new(&mut buf);
+    v.erase_serialize(&mut ser)?;
+    Ok(buf)
+}
+
+#[inline(never)]
+fn serialize_erased_string(
+    v: &dyn crate::json_compact::ErasedSerialize,
+) -> serde_json::Result<String> {
+    let buf = serialize_erased_vec(v)?;
+    String::from_utf8(buf).map_err(|e| serde::ser::Error::custom(e.to_string()))
+}
+
+/// Serialize `T: Serialize` to compact JSON bytes through a single non-generic `Serializer` path.
+pub fn to_compact_json_vec<T: serde::Serialize>(v: &T) -> serde_json::Result<Vec<u8>> {
+    serialize_erased_vec(v)
+}
+
+/// Serialize `T: Serialize` to a compact JSON `String` through a single non-generic `Serializer` path.
+pub fn to_compact_json_string<T: serde::Serialize>(v: &T) -> serde_json::Result<String> {
+    serialize_erased_string(v)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

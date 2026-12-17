@@ -198,7 +198,7 @@ impl LocalStunServer {
     pub async fn start_loopback() -> Result<Self, Error> {
         let sock = UdpSocket::bind("127.0.0.1:0").await?;
         let listen_addr = sock.local_addr()?;
-        let task = tokio::spawn(async move {
+        let task = flx_core::spawn_boxed(async move {
             let mut buf = [0u8; 1500];
             while let Ok((n, peer)) = sock.recv_from(&mut buf).await {
                 if let Ok(req) = StunPacket::decode(&buf[..n])

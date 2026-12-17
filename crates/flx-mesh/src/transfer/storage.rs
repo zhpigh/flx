@@ -348,7 +348,7 @@ impl TransferPartReceiver {
             chunk_bitmap: self.bitmap.to_base64url(),
             carrier: self.manifest.carrier.as_str().to_string(),
         };
-        let bytes = serde_json::to_vec(&state)
+        let bytes = flx_core::to_compact_json_vec(&state)
             .map_err(|e| TransferError::Protocol(format!("serialize part meta: {e}")))?;
         write_atomic_restricted_file_checked(&self.meta_path, &bytes, is_valid_part_meta_bytes)
             .map_err(|e| TransferError::Protocol(format!("persist part meta: {e}")))

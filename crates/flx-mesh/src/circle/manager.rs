@@ -59,7 +59,7 @@ pub struct CircleManager {
     local_seed: CircleLocalSeed,
     pub(super) circles: VecMap<String, CircleState>,
     pub(super) slot_to_circle: VecMap<u8, String>,
-    pub(super) bridges: BTreeSet<BridgeRule>,
+    pub(super) bridges: Vec<BridgeRule>,
 }
 
 impl Default for CircleManager {
@@ -86,7 +86,7 @@ impl CircleManager {
             local_seed: CircleLocalSeed::from_bytes(local_seed),
             circles: VecMap::new(),
             slot_to_circle: VecMap::new(),
-            bridges: BTreeSet::new(),
+            bridges: Vec::new(),
         };
         let system_owner = Actor::Human("owner".to_string());
         mgr.create_circle(
@@ -274,10 +274,13 @@ impl CircleManager {
                 "dst_port must be 1..=65535".to_string(),
             ));
         }
-        if !self.bridges.contains(&rule) && self.bridges.len() >= MAX_BRIDGE_RULES {
-            return Err(CircleError::BridgeLimitReached);
+        if !self.bridges.contains(&rule) {
+            if self.bridges.len() >= MAX_BRIDGE_RULES {
+                return Err(CircleError::BridgeLimitReached);
+            }
+            self.bridges.push(rule.clone());
+            flx_core::compact_sort(&mut self.bridges);
         }
-        self.bridges.insert(rule.clone());
         Ok(rule)
     }
 
@@ -293,7 +296,7 @@ impl CircleManager {
 
     /// List all explicitly approved cross-circle bridge rules.
     pub fn list_bridges(&self) -> Vec<BridgeRule> {
-        self.bridges.iter().cloned().collect()
+        self.bridges.clone()
     }
 
     /// Return ONLY peers belonging to `circle_id` (zero cross-circle peer visibility).

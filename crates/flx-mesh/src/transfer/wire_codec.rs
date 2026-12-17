@@ -3,7 +3,7 @@
 //! Uses compact binary `FRAME_HASH_BATCH` frames (`<= 128 KiB` each, `4096` x 32-byte BLAKE3 digests)
 //! so 10 GiB+ manifests (`5120+` chunks) fit cleanly within bounded `256 KiB` control frames.
 
-use std::collections::HashMap;
+use flx_core::VecMap;
 use std::net::IpAddr;
 use std::time::Duration;
 
@@ -35,7 +35,7 @@ pub(crate) const IO_TIMEOUT: Duration = Duration::from_secs(15);
 #[derive(Default)]
 pub(crate) struct ConnLimiter {
     global: usize,
-    per_ip: HashMap<IpAddr, usize>,
+    per_ip: VecMap<IpAddr, usize>,
 }
 
 impl ConnLimiter {
@@ -157,7 +157,8 @@ pub(crate) async fn write_json_frame<T: Serialize>(
     ftype: u8,
     val: &T,
 ) -> Result<(), TransferError> {
-    let bytes = serde_json::to_vec(val).map_err(|e| TransferError::Protocol(e.to_string()))?;
+    let bytes =
+        flx_core::to_compact_json_vec(val).map_err(|e| TransferError::Protocol(e.to_string()))?;
     write_frame(stream, ftype, &bytes).await
 }
 

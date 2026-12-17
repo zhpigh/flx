@@ -11,6 +11,8 @@ workspace = true
 
 [dependencies]
 flx-i18n.workspace = true
+blake3.workspace = true
+constant_time_eq.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
@@ -18,3 +20,4 @@ base64.workspace = true
 getrandom.workspace = true
 sha2.workspace = true
 tokio.workspace = true
+zeroize.workspace = true

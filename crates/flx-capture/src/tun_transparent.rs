@@ -1,12 +1,11 @@
 //! Transparent full-traffic TUN engine with bounded UDP/QUIC NAT session tracking,
 //! anti-loop protection, and truthful `TunActive` / `MixedFallback` activation (0 `unsafe`).
 
-use std::collections::HashMap;
 use std::io::{Error, ErrorKind};
 use std::net::SocketAddr;
 use std::time::Duration;
 
-use flx_core::{FakeIpPool, RoutingEngine, RoutingMode};
+use flx_core::{FakeIpPool, RoutingEngine, RoutingMode, VecMap};
 use serde::Serialize;
 use tokio::net::UdpSocket;
 
@@ -37,14 +36,14 @@ pub struct TunUdpSession {
 /// Bounded UDP/QUIC session table with oldest-entry eviction and idle TTL pruning.
 #[derive(Debug, Clone, Default)]
 pub struct TunUdpSessionTable {
-    sessions: HashMap<(SocketAddr, SocketAddr), TunUdpSession>,
+    sessions: VecMap<(SocketAddr, SocketAddr), TunUdpSession>,
     max_sessions: usize,
 }
 
 impl TunUdpSessionTable {
     pub fn with_capacity(max_sessions: usize) -> Self {
         Self {
-            sessions: HashMap::new(),
+            sessions: VecMap::new(),
             max_sessions: max_sessions.clamp(16, MAX_TUN_UDP_SESSIONS),
         }
     }

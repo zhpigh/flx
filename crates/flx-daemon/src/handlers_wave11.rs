@@ -5,6 +5,9 @@
 //! fail-closed `UntrustedExternal` taint guards, strict Human-only mutation guards,
 //! Anti-Self-Lockout protection, endpoint/path canonicalization, and 4-layer attribution.
 
+use std::future::Future;
+use std::pin::Pin;
+
 use flx_core::cjson as json;
 use flx_core::{
     GuardrailError, JsonObj, UntrustedConditionDto, UntrustedNodePolicyDto,
@@ -21,6 +24,13 @@ use crate::handlers_wave16::{
     handle_rules_reorder, handle_rules_toggle, node_policy_views, rules_set_ok,
 };
 use crate::runtime::DaemonRuntime;
+
+fn erase_env_fut<'a, F>(fut: F) -> Pin<Box<dyn Future<Output = ResponseEnvelope> + Send + 'a>>
+where
+    F: Future<Output = ResponseEnvelope> + Send + 'a,
+{
+    Box::pin(fut)
+}
 
 #[derive(Debug)]
 struct UntrustedRuleSetDto {
@@ -60,7 +70,7 @@ fn parse_opt_cond_vec(
 }
 
 #[inline(never)]
-fn parse_rule_set_dto(p: &Value) -> Result<UntrustedRuleSetDto, GuardrailError> {
+fn parse_rule_set_dto(p: &Value) -> Result<Box<UntrustedRuleSetDto>, GuardrailError> {
     let obj = JsonObj::from_value(p, false)?;
     let condition = match obj.get("condition") {
         None | Some(Value::Null) => None,
@@ -86,7 +96,7 @@ fn parse_rule_set_dto(p: &Value) -> Result<UntrustedRuleSetDto, GuardrailError> 
             ));
         }
     };
-    Ok(UntrustedRuleSetDto {
+    Ok(Box::new(UntrustedRuleSetDto {
         action: obj.opt_str("action")?,
         id: obj.opt_str("id")?,
         condition,
@@ -101,7 +111,7 @@ fn parse_rule_set_dto(p: &Value) -> Result<UntrustedRuleSetDto, GuardrailError> 
         allow_only: parse_opt_cond_vec(&obj, "allow_only")?,
         direct_bypass: parse_opt_cond_vec(&obj, "direct_bypass")?,
         node_policies,
-    })
+    }))
 }
 
 pub(crate) async fn handle_rules_list(
@@ -262,7 +272,7 @@ pub(crate) async fn handle_rules_set(
             }
         }
         "toggle" | "set_enabled" => {
-            Box::pin(handle_rules_toggle(
+            erase_env_fut(handle_rules_toggle(
                 rt,
                 catalog,
                 locale_pref,
@@ -275,7 +285,7 @@ pub(crate) async fn handle_rules_set(
             .await
         }
         "reorder" | "set_order" => {
-            Box::pin(handle_rules_reorder(
+            erase_env_fut(handle_rules_reorder(
                 rt,
                 catalog,
                 locale_pref,
@@ -287,7 +297,7 @@ pub(crate) async fn handle_rules_set(
             .await
         }
         "set_node_policy" | "node_policy" | "upsert_node_policy" => {
-            Box::pin(handle_node_policy_set(
+            erase_env_fut(handle_node_policy_set(
                 rt,
                 catalog,
                 locale_pref,
@@ -303,7 +313,7 @@ pub(crate) async fn handle_rules_set(
             .await
         }
         "delete_node_policy" | "clear_node_policy" | "remove_node_policy" => {
-            Box::pin(handle_node_policy_delete(
+            erase_env_fut(handle_node_policy_delete(
                 rt,
                 catalog,
                 locale_pref,
@@ -315,7 +325,7 @@ pub(crate) async fn handle_rules_set(
             .await
         }
         "set_node_policies" | "replace_node_policies" => {
-            Box::pin(handle_node_policies_replace(
+            erase_env_fut(handle_node_policies_replace(
                 rt,
                 catalog,
                 locale_pref,

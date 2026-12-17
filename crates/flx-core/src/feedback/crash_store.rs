@@ -173,7 +173,7 @@ impl CrashNoticeStore {
             redaction_verified: false,
         };
 
-        let verify_json = serde_json::to_string(&notice)?;
+        let verify_json = crate::to_compact_json_string(&notice)?;
         sanitizer
             .verify_clean(&verify_json)
             .map_err(FeedbackError::RedactionVerificationFailed)?;

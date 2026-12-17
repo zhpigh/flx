@@ -55,13 +55,7 @@ impl Cli {
 
 #[derive(Debug)]
 pub enum Commands {
-    Daemon {
-        profile: Option<String>,
-        confirm_ms: u64,
-        mixed_listen: Option<String>,
-        sysproxy: bool,
-        sysproxy_snapshot: Option<String>,
-    },
+    Daemon(Box<DaemonArgs>),
     Status {
         offline: bool,
     },
@@ -90,7 +84,7 @@ pub enum Commands {
         action: LeaseCommands,
     },
     IsolatedProxy {
-        action: IsolatedProxyCommands,
+        action: Box<IsolatedProxyCommands>,
     },
     Audit,
     Theme {
@@ -120,20 +114,15 @@ pub enum Commands {
         min_kbps: u32,
     },
     Mesh {
-        action: MeshCommands,
+        action: Box<MeshCommands>,
     },
     Intent {
-        action: IntentCommands,
+        action: Box<IntentCommands>,
     },
     Sysproxy {
         action: SysproxyCommands,
     },
-    Relay {
-        listen: String,
-        max_peers: usize,
-        idle_timeout_secs: u64,
-        resume_grace_secs: u64,
-    },
+    Relay(Box<RelayArgs>),
     Pair {
         action: PairCommands,
     },
@@ -143,12 +132,33 @@ pub enum Commands {
     Route {
         action: RouteCommands,
     },
+    Brain {
+        method: &'static str,
+        params: serde_json::Value,
+    },
     Feedback {
-        action: FeedbackCommands,
+        action: Box<FeedbackCommands>,
     },
     Mcp {
         confirm_ms: u64,
     },
+}
+
+#[derive(Debug)]
+pub struct DaemonArgs {
+    pub profile: Option<String>,
+    pub confirm_ms: u64,
+    pub mixed_listen: Option<String>,
+    pub sysproxy: bool,
+    pub sysproxy_snapshot: Option<String>,
+}
+
+#[derive(Debug)]
+pub struct RelayArgs {
+    pub listen: String,
+    pub max_peers: usize,
+    pub idle_timeout_secs: u64,
+    pub resume_grace_secs: u64,
 }
 
 #[derive(Debug)]

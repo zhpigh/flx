@@ -1,7 +1,8 @@
 //! Bounded IPv4/IPv6 TCP session tracking & checksum-valid TCP packet builders for TUN (0 `unsafe`).
 
-use std::collections::HashMap;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
+
+use flx_core::VecMap;
 
 use serde::Serialize;
 
@@ -38,14 +39,14 @@ pub struct TunTcpSession {
 /// Bounded TCP connection table with FIN/RST teardown, half-open pruning, and oldest eviction.
 #[derive(Debug, Clone, Default)]
 pub struct TunTcpSessionTable {
-    sessions: HashMap<(SocketAddr, SocketAddr), TunTcpSession>,
+    sessions: VecMap<(SocketAddr, SocketAddr), TunTcpSession>,
     max_sessions: usize,
 }
 
 impl TunTcpSessionTable {
     pub fn with_capacity(max_sessions: usize) -> Self {
         Self {
-            sessions: HashMap::new(),
+            sessions: VecMap::new(),
             max_sessions: max_sessions.clamp(16, MAX_TUN_TCP_SESSIONS),
         }
     }

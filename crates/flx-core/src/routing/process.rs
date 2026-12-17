@@ -3,7 +3,7 @@
 //! Supports `AppProcess { name_or_bundle, include_children }` matching against both direct
 //! process names / macOS bundle IDs and ancestor process chains, keeping 100% zero `unsafe`.
 
-use std::collections::HashMap;
+use crate::VecMap;
 use std::fmt;
 use std::net::SocketAddr;
 use std::sync::{Arc, RwLock};
@@ -117,7 +117,7 @@ impl ProcessResolver for NoopProcessResolver {
 /// Deterministic in-memory local TCP port -> `ProcessIdentity` resolver for unit/E2E verification.
 #[derive(Debug, Default, Clone)]
 pub struct InMemoryProcessResolver {
-    ports: Arc<RwLock<HashMap<u16, ProcessIdentity>>>,
+    ports: Arc<RwLock<VecMap<u16, ProcessIdentity>>>,
 }
 
 impl InMemoryProcessResolver {

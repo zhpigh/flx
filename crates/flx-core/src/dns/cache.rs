@@ -1,7 +1,6 @@
 //! Bounded-LRU DNS response cache and host/private-suffix normalization helpers.
 
 use crate::VecMap;
-use std::collections::{HashMap, HashSet};
 use std::net::IpAddr;
 use std::time::{Duration, Instant};
 
@@ -29,7 +28,7 @@ pub(crate) struct CachedDnsEntry {
 pub(crate) struct DnsResponseCache {
     capacity: usize,
     tick: u64,
-    entries: HashMap<String, CachedDnsEntry>,
+    entries: VecMap<String, CachedDnsEntry>,
     lru: VecMap<u64, String>,
 }
 
@@ -38,7 +37,7 @@ impl DnsResponseCache {
         Self {
             capacity: capacity.max(1),
             tick: 0,
-            entries: HashMap::new(),
+            entries: VecMap::new(),
             lru: VecMap::new(),
         }
     }
@@ -197,7 +196,7 @@ pub(crate) fn is_loopback_or_private_domain(canonical_host: &str) -> bool {
 }
 
 pub(crate) fn insert_bounded(
-    map: &mut HashMap<String, IpAddr>,
+    map: &mut VecMap<String, IpAddr>,
     key: String,
     ip: IpAddr,
     field: &'static str,
@@ -215,9 +214,9 @@ pub(crate) fn insert_bounded(
 /// Bounded private Mesh (`*.flx.mesh`) + custom intranet record store with stale-peer pruning.
 #[derive(Debug, Default)]
 pub(crate) struct PrivateDnsTable {
-    pub mesh: HashMap<String, IpAddr>,
-    synced_mesh_keys: HashSet<String>,
-    pub custom: HashMap<String, IpAddr>,
+    pub mesh: VecMap<String, IpAddr>,
+    synced_mesh_keys: Vec<String>,
+    pub custom: VecMap<String, IpAddr>,
 }
 
 impl PrivateDnsTable {
@@ -231,26 +230,27 @@ impl PrivateDnsTable {
         let Ok(key) = normalize_mesh_name(peer_name) else {
             return false;
         };
-        self.synced_mesh_keys.remove(&key);
+        if let Ok(idx) = self.synced_mesh_keys.binary_search(&key) {
+            self.synced_mesh_keys.remove(idx);
+        }
         self.mesh.remove(&key).is_some()
     }
 
     pub fn sync_mesh_peers(&mut self, peers: &[(String, IpAddr)]) {
-        let mut next_keys = HashSet::with_capacity(peers.len());
+        let mut next_keys = Vec::with_capacity(peers.len());
         let mut entries = Vec::with_capacity(peers.len());
         for (name, ip) in peers {
             if let Ok(key) = normalize_mesh_name(name) {
-                next_keys.insert(key.clone());
+                next_keys.push(key.clone());
                 entries.push((key, *ip));
             }
         }
-        let stale: Vec<String> = self
-            .synced_mesh_keys
-            .difference(&next_keys)
-            .cloned()
-            .collect();
-        for old in stale {
-            self.mesh.remove(&old);
+        crate::compact_sort(&mut next_keys);
+        next_keys.dedup();
+        for old in &self.synced_mesh_keys {
+            if next_keys.binary_search(old).is_err() {
+                self.mesh.remove(old);
+            }
         }
         for (key, ip) in entries {
             let _ = insert_bounded(&mut self.mesh, key, ip, "mesh_records");

@@ -1,6 +1,6 @@
 //! Bounded dynamic-port-0 receiver server for `sovereign.transfer.v1` (RSI #16 hardened).
 
-use std::collections::HashMap;
+use flx_core::VecMap;
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
@@ -46,7 +46,7 @@ impl SovereignTransferServer {
         }
         let listener = TcpListener::bind(bind_addr).await?;
         let listen_addr = listener.local_addr()?;
-        let sessions: SessionTable = Arc::new(Mutex::new(HashMap::new()));
+        let sessions: SessionTable = Arc::new(Mutex::new(VecMap::new()));
         let sessions_bg = Arc::clone(&sessions);
         let limiter = Arc::new(Mutex::new(ConnLimiter::default()));
         let (shutdown_tx, mut shutdown_rx) = watch::channel(false);
@@ -319,7 +319,7 @@ async fn handle_offer_handshake(
 
     let sess_arc = ActiveSessionHandle::new(ActiveReceiverSession {
         receiver,
-        in_progress_hashers: HashMap::new(),
+        in_progress_hashers: VecMap::new(),
         last_activity: Instant::now(),
     });
     let mut guard = sessions

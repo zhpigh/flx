@@ -105,7 +105,9 @@ impl CircleManager {
                 "src_peer and dst_peer must be valid peer identifiers".to_string(),
             ));
         }
-        Ok(self.bridges.remove(rule))
+        let before = self.bridges.len();
+        self.bridges.retain(|b| b != rule);
+        Ok(self.bridges.len() < before)
     }
 
     /// Reset any circle's `VpnSharePolicy` referencing `group_id` back to `Disabled`.

@@ -234,7 +234,7 @@ fn emit_single_line(env: &ResponseEnvelope, as_json: bool) {
     if as_json {
         println!(
             "{}",
-            serde_json::to_string(env).unwrap_or_else(|_| Value::Null.to_string())
+            flx_core::to_compact_json_string(env).unwrap_or_else(|_| Value::Null.to_string())
         );
     } else if env.ok {
         let addr = env

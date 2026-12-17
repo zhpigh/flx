@@ -34,7 +34,7 @@ impl FaultableUdpPath {
         let blackhole = Arc::new(AtomicBool::new(false));
         let bh = Arc::clone(&blackhole);
 
-        let task = tokio::spawn(async move {
+        let task = flx_core::spawn_boxed(async move {
             let mut client_addr: Option<SocketAddr> = None;
             let mut fbuf = [0u8; 4096];
             let mut bbuf = [0u8; 4096];
@@ -102,7 +102,7 @@ impl MultipathUdpPeer {
         let del_clone = Arc::clone(&delivered);
         let rx_clone = Arc::clone(&receiver);
 
-        let task = tokio::spawn(async move {
+        let task = flx_core::spawn_boxed(async move {
             let mut buf = [0u8; 4096];
             while let Ok((n, src)) = sock.recv_from(&mut buf).await {
                 let Ok(frame) = MultipathFrame::decode_authenticated(&buf[..n], &auth_key) else {

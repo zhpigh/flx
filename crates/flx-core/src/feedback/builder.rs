@@ -92,7 +92,7 @@ pub fn build_feedback_preview(
     };
 
     // Verify ALL payload fields (including contact_optional) fail-closed before marking verified.
-    let verify_json = serde_json::to_string(&payload)?;
+    let verify_json = crate::to_compact_json_string(&payload)?;
     sanitizer
         .verify_clean(&verify_json)
         .map_err(FeedbackError::RedactionVerificationFailed)?;
@@ -101,7 +101,7 @@ pub fn build_feedback_preview(
     report.verified = true;
 
     let json_plaintext = crate::to_pretty_json_string(&payload)?;
-    let compact_json = serde_json::to_string(&payload)?;
+    let compact_json = crate::to_compact_json_string(&payload)?;
     let markdown_bundle = format_markdown_bundle(&payload, &json_plaintext);
 
     let payload_bytes = compact_json.len();

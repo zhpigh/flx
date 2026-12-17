@@ -1,4 +1,5 @@
-use std::collections::{HashMap, VecDeque};
+use flx_core::VecMap;
+use std::collections::VecDeque;
 use std::io::{Error, ErrorKind};
 use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -94,7 +95,7 @@ pub fn derive_ss2022_subkey(psk: &[u8], salt: &[u8], key_len: usize) -> Vec<u8> 
 /// Replay-protection salt deduplication cache with bounded capacity and timestamp expiry.
 #[derive(Debug, Default)]
 pub struct SaltReplayCache {
-    seen: HashMap<Vec<u8>, u64>,
+    seen: VecMap<Vec<u8>, u64>,
     order: VecDeque<(Vec<u8>, u64)>,
     max_entries: usize,
 }
@@ -102,7 +103,7 @@ pub struct SaltReplayCache {
 impl SaltReplayCache {
     pub fn new(max_entries: usize) -> Self {
         Self {
-            seen: HashMap::new(),
+            seen: VecMap::new(),
             order: VecDeque::new(),
             max_entries: max_entries.max(64),
         }

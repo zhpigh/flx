@@ -293,8 +293,8 @@ pub(crate) async fn build_default_heal_candidates(
     let latency_cache = rt.latency_cache.read().await.clone();
     let resolver = BootstrapResolver::global();
 
-    let mut by_name: std::collections::HashMap<String, (SocketAddr, OutboundProtocol)> =
-        std::collections::HashMap::new();
+    let mut by_name: flx_core::VecMap<String, (SocketAddr, OutboundProtocol)> =
+        flx_core::VecMap::new();
     let mut candidate_names = Vec::new();
     let mut merged_lat = latency_cache.clone();
     for node in filter_routable_proxy_nodes(&nodes) {

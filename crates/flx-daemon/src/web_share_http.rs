@@ -7,7 +7,7 @@
 //! - Write timeouts on download, RAII `.flxpart` cleanup on all upload errors, hard transfer deadline,
 //!   and unconditional `trigger_destroy` once the single-use token is consumed.
 
-use std::collections::HashMap;
+use flx_core::VecMap;
 use std::fs::{self, File, OpenOptions};
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
@@ -98,7 +98,7 @@ pub(crate) async fn handle_http_conn(
     let method = parts.next().unwrap_or("");
     let path = parts.next().unwrap_or("/").split('?').next().unwrap_or("/");
 
-    let mut headers = HashMap::<String, String>::new();
+    let mut headers = VecMap::<String, String>::new();
     for line in lines {
         if let Some((k, v)) = line.split_once(':') {
             let key = k.trim().to_ascii_lowercase();
@@ -143,7 +143,7 @@ pub(crate) async fn handle_http_conn(
 async fn authorize_pin_or_respond(
     stream: &mut TcpStream,
     state: &WebShareState,
-    headers: &HashMap<String, String>,
+    headers: &VecMap<String, String>,
 ) -> Result<bool, TransferError> {
     let pin = headers.get("x-flx-pin").map(String::as_str).unwrap_or("");
     match state.verify_and_consume_pin(pin) {
@@ -158,7 +158,7 @@ async fn authorize_pin_or_respond(
             } else {
                 "403 Forbidden"
             };
-            let body = serde_json::to_vec(&json!({
+            let body = flx_core::to_compact_json_vec(&json!({
                 "ok": false,
                 "code": "INVALID_PIN",
                 "attempts_remaining": attempts_remaining,
@@ -173,7 +173,7 @@ async fn authorize_pin_or_respond(
 async fn handle_download(
     stream: &mut TcpStream,
     state: &Arc<WebShareState>,
-    headers: &HashMap<String, String>,
+    headers: &VecMap<String, String>,
 ) -> Result<(), TransferError> {
     if state.mode != WebShareMode::Download {
         write_http_resp(
@@ -245,7 +245,7 @@ async fn handle_download(
 async fn handle_upload(
     stream: &mut TcpStream,
     state: &Arc<WebShareState>,
-    headers: &HashMap<String, String>,
+    headers: &VecMap<String, String>,
 ) -> Result<(), TransferError> {
     if state.mode != WebShareMode::Upload {
         write_http_resp(
@@ -338,7 +338,7 @@ async fn handle_upload(
     part_guard.0 = None;
 
     let digest = encode_hex(hasher.finalize().as_bytes());
-    let body = serde_json::to_vec(&json!({
+    let body = flx_core::to_compact_json_vec(&json!({
         "ok": true,
         "rel_path": rel,
         "size_bytes": content_len,

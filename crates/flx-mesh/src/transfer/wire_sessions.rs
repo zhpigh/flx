@@ -1,6 +1,6 @@
 //! Session slot state machine (`Reserving` -> `Active` -> `Finalizing`) for `SovereignTransferServer` (RSI #16).
 
-use std::collections::HashMap;
+use flx_core::VecMap;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -18,7 +18,7 @@ pub const SERVER_SESSION_IDLE_TIMEOUT: Duration = Duration::from_secs(60);
 #[derive(Debug)]
 pub(crate) struct ActiveReceiverSession {
     pub receiver: TransferPartReceiver,
-    pub in_progress_hashers: HashMap<u32, (blake3::Hasher, usize)>,
+    pub in_progress_hashers: VecMap<u32, (blake3::Hasher, usize)>,
     pub last_activity: Instant,
 }
 
@@ -94,7 +94,7 @@ impl SessionSlot {
     }
 }
 
-pub(crate) type SessionTable = Arc<Mutex<HashMap<String, SessionSlot>>>;
+pub(crate) type SessionTable = Arc<Mutex<VecMap<String, SessionSlot>>>;
 
 pub(crate) struct SlotCleanupGuard {
     sessions: SessionTable,
@@ -309,7 +309,7 @@ mod tests {
 
     #[test]
     fn finalizing_slot_blocks_cancel_and_re_finalize_fail_closed() {
-        let sessions: SessionTable = Arc::new(Mutex::new(HashMap::new()));
+        let sessions: SessionTable = Arc::new(Mutex::new(VecMap::new()));
         let tid = "rsi16-finalizing-race-0001";
         sessions.lock().unwrap().insert(
             tid.to_string(),
@@ -361,10 +361,10 @@ mod tests {
         let (rx, _plan) = TransferPartReceiver::prepare(&dst, manifest, hashes).unwrap();
         let sess_arc = ActiveSessionHandle::new(ActiveReceiverSession {
             receiver: rx,
-            in_progress_hashers: HashMap::new(),
+            in_progress_hashers: VecMap::new(),
             last_activity: Instant::now(),
         });
-        let sessions: SessionTable = Arc::new(Mutex::new(HashMap::new()));
+        let sessions: SessionTable = Arc::new(Mutex::new(VecMap::new()));
         sessions.lock().unwrap().insert(
             "w22-ptr-eq-01".into(),
             SessionSlot::Active {

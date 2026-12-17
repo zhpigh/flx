@@ -52,7 +52,7 @@ pub(crate) async fn handle_connection(
                     "JSON-RPC request frame exceeds maximum byte limit",
                 )
                 .await;
-                let mut encoded = serde_json::to_string(&response)?;
+                let mut encoded = flx_core::to_compact_json_string(&response)?;
                 encoded.push('\n');
                 let _ = write_bounded_frame(
                     &mut writer,
@@ -113,7 +113,7 @@ pub(crate) async fn handle_connection(
             }
         };
 
-        let mut encoded = serde_json::to_string(&response)?;
+        let mut encoded = flx_core::to_compact_json_string(&response)?;
         encoded.push('\n');
         if !write_bounded_frame(
             &mut writer,

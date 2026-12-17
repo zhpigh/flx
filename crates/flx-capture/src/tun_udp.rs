@@ -1,6 +1,6 @@
 //! IPv4/IPv6 UDP/QUIC packet classification, anti-loop protection, and checksum-valid UDP builders (0 `unsafe`).
 
-use std::collections::HashSet;
+use flx_core::VecMap;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 
 use serde::Serialize;
@@ -82,8 +82,8 @@ pub fn classify_udp_payload(
 /// Anti-loop guard preventing daemon/proxy/loopback/low-TTL packets from re-entering TUN capture.
 #[derive(Debug, Clone)]
 pub struct TunLoopGuard {
-    protected_endpoints: HashSet<SocketAddr>,
-    protected_ips: HashSet<IpAddr>,
+    protected_endpoints: VecMap<SocketAddr, ()>,
+    protected_ips: VecMap<IpAddr, ()>,
     bypass_fwmark: u32,
     min_ttl_or_hop_limit: u8,
 }
@@ -91,8 +91,8 @@ pub struct TunLoopGuard {
 impl Default for TunLoopGuard {
     fn default() -> Self {
         Self {
-            protected_endpoints: HashSet::new(),
-            protected_ips: HashSet::new(),
+            protected_endpoints: VecMap::new(),
+            protected_ips: VecMap::new(),
             bypass_fwmark: DEFAULT_TUN_BYPASS_FWMARK,
             min_ttl_or_hop_limit: 1,
         }
@@ -108,12 +108,14 @@ fn normalize_loop_ip(ip: IpAddr) -> IpAddr {
 
 impl TunLoopGuard {
     pub fn protect_endpoint(&mut self, addr: SocketAddr) {
-        self.protected_endpoints
-            .insert(SocketAddr::new(normalize_loop_ip(addr.ip()), addr.port()));
+        self.protected_endpoints.insert(
+            SocketAddr::new(normalize_loop_ip(addr.ip()), addr.port()),
+            (),
+        );
     }
 
     pub fn protect_ip(&mut self, ip: IpAddr) {
-        self.protected_ips.insert(normalize_loop_ip(ip));
+        self.protected_ips.insert(normalize_loop_ip(ip), ());
     }
 
     pub fn clear_protected_ips(&mut self) {
@@ -149,13 +151,13 @@ impl TunLoopGuard {
         {
             return Some("broadcast_bypass");
         }
-        if self.protected_ips.contains(&dst_ip) {
+        if self.protected_ips.contains_key(&dst_ip) {
             return Some("protected_outbound_ip");
         }
         if let Some(port) = parsed.dst_port
             && self
                 .protected_endpoints
-                .contains(&SocketAddr::new(dst_ip, port))
+                .contains_key(&SocketAddr::new(dst_ip, port))
         {
             return Some("protected_outbound_endpoint");
         }

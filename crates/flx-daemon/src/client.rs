@@ -84,7 +84,7 @@ impl DaemonClient {
         };
 
         let (reader, mut writer) = stream.into_split();
-        let Ok(mut line) = serde_json::to_string(&request) else {
+        let Ok(mut line) = flx_core::to_compact_json_string(&request) else {
             return internal_client_err("failed to serialize request");
         };
         line.push('\n');

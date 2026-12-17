@@ -1,0 +1,244 @@
+{
+  "$schema_version": "sovereign.brain.v1",
+  "schema_version": "sovereign.brain.v1",
+  "description": "Authoritative cross-repo sovereign.brain.v1 L1 contract vectors exported by flx (CRDT sync, lost-device epoch revocation, pure-inference zero-tool sandbox, zero-key API proxy, private-Bot SSRF guard, smart model router, and wearable zero-key relay).",
+  "constants": {
+    "schema_version": "sovereign.brain.v1",
+    "lease_verifier_ctx": "sovereign.brain.v1:lease_verifier",
+    "lease_fingerprint_ctx": "sovereign.brain.v1:lease_fingerprint",
+    "owner_tag_ctx": "sovereign.brain.v1:owner_tag",
+    "sync_mac_prefix": "sovereign.brain.v1:sync_mac:",
+    "key_slot_domain_prefix": "sovereign.brain.v1:key_slot:",
+    "max_devices": 64,
+    "max_sync_entries": 512,
+    "max_leases": 256,
+    "max_lease_calls": 100000,
+    "max_lease_ttl_secs": 86400,
+    "default_max_clock_drift_ms": 60000,
+    "default_rate_limit_per_min": 60,
+    "rpc_methods": [
+      "brain.route_model",
+      "brain.lease.issue",
+      "brain.lease.revoke",
+      "brain.lease.verify",
+      "brain.device.revoke",
+      "brain.sync.status"
+    ],
+    "lease_kinds": [
+      "own_device_proxy",
+      "pure_inference_sandbox",
+      "zero_key_api_proxy",
+      "private_bot_bridge",
+      "wearable_relay"
+    ]
+  },
+  "deterministic_crypto_anchors": {
+    "owner_actor": "did:flx:owner:alice-brain",
+    "master_secret_hex": "1111111111111111111111111111111111111111111111111111111111111111",
+    "sample_lease_token": "flxbl_2222222222222222222222222222222222222222222222222222222222222222",
+    "sample_key_slot_key": "key_slot:openai:primary",
+    "sample_key_slot_epoch": 1,
+    "sample_key_slot_nonce_hex": "333333333333333333333333",
+    "sample_key_slot_ciphertext_hex": "4444444444444444444444444444444444444444444444444444444444444444",
+    "expected_owner_tag_hex": "dd69cbf44c064b50c16e4366bb6775cb517f3a9932559d00824450245b6c3432",
+    "expected_lease_verifier_hex": "2d84b3d3d0617f5604ee6ef2a1c69ec711ebd0d4050584ec4bc0853c0c877b14",
+    "expected_lease_fingerprint_hex": "6cf15c4e6813ce0a140519f7c85fee6c184479a0100eb2cc98ba9188ea63b693",
+    "expected_key_slot_mac_hex": "2e11498d50b0019d1bdbc77d8e6f2d9c4c6c667781990e4dbe7e9c0b329da002"
+  },
+  "model_routing_vectors": [
+    {
+      "name": "deepseek_cn_direct",
+      "model": "deepseek-r1",
+      "endpoint": "https://api.deepseek.com/v1/chat/completions",
+      "override_mode": "auto",
+      "privacy_sensitive": false,
+      "expected_target": "direct",
+      "expected_region": "domestic_cn",
+      "expected_provider": "deepseek"
+    },
+    {
+      "name": "qwen_dashscope_cn_direct",
+      "model": "qwen-max",
+      "endpoint": "https://dashscope.aliyuncs.com/compatible-mode/v1",
+      "override_mode": "auto",
+      "privacy_sensitive": false,
+      "expected_target": "direct",
+      "expected_region": "domestic_cn",
+      "expected_provider": "qwen"
+    },
+    {
+      "name": "doubao_ark_cn_direct",
+      "model": "doubao-1-5-pro-32k",
+      "endpoint": "https://ark.cn-beijing.volces.com/api/v3",
+      "override_mode": "auto",
+      "privacy_sensitive": false,
+      "expected_target": "direct",
+      "expected_region": "domestic_cn",
+      "expected_provider": "doubao"
+    },
+    {
+      "name": "glm_bigmodel_cn_direct",
+      "model": "glm-4-plus",
+      "endpoint": "https://open.bigmodel.cn/api/paas/v4",
+      "override_mode": "auto",
+      "privacy_sensitive": false,
+      "expected_target": "direct",
+      "expected_region": "domestic_cn",
+      "expected_provider": "glm"
+    },
+    {
+      "name": "kimi_moonshot_cn_direct",
+      "model": "kimi-k2",
+      "endpoint": "https://api.moonshot.cn/v1",
+      "override_mode": "auto",
+      "privacy_sensitive": false,
+      "expected_target": "direct",
+      "expected_region": "domestic_cn",
+      "expected_provider": "kimi"
+    },
+    {
+      "name": "minimax_cn_direct",
+      "model": "minimax-text-01",
+      "endpoint": "https://api.minimaxi.com/v1",
+      "override_mode": "auto",
+      "privacy_sensitive": false,
+      "expected_target": "direct",
+      "expected_region": "domestic_cn",
+      "expected_provider": "minimax"
+    },
+    {
+      "name": "openai_overseas_flx",
+      "model": "gpt-4o",
+      "endpoint": "https://api.openai.com/v1/responses",
+      "override_mode": "auto",
+      "privacy_sensitive": false,
+      "expected_target": "flx_proxy",
+      "expected_region": "overseas",
+      "expected_provider": "openai"
+    },
+    {
+      "name": "anthropic_overseas_flx",
+      "model": "claude-sonnet-4-5",
+      "endpoint": "https://api.anthropic.com/v1/messages",
+      "override_mode": "auto",
+      "privacy_sensitive": false,
+      "expected_target": "flx_proxy",
+      "expected_region": "overseas",
+      "expected_provider": "anthropic"
+    },
+    {
+      "name": "google_gemini_overseas_flx",
+      "model": "gemini-2.5-pro",
+      "endpoint": "https://generativelanguage.googleapis.com/v1beta/models",
+      "override_mode": "auto",
+      "privacy_sensitive": false,
+      "expected_target": "flx_proxy",
+      "expected_region": "overseas",
+      "expected_provider": "google"
+    },
+    {
+      "name": "xai_grok_overseas_flx",
+      "model": "grok-3",
+      "endpoint": "https://api.x.ai/v1",
+      "override_mode": "auto",
+      "privacy_sensitive": false,
+      "expected_target": "flx_proxy",
+      "expected_region": "overseas",
+      "expected_provider": "xai"
+    },
+    {
+      "name": "groq_overseas_flx",
+      "model": "groq/llama-3.3-70b",
+      "endpoint": "https://api.groq.com/openai/v1",
+      "override_mode": "auto",
+      "privacy_sensitive": false,
+      "expected_target": "flx_proxy",
+      "expected_region": "overseas",
+      "expected_provider": "groq"
+    },
+    {
+      "name": "privacy_sensitive_blocks_cloud_to_local",
+      "model": "gpt-4o",
+      "endpoint": "https://api.openai.com/v1/responses",
+      "override_mode": "flx",
+      "privacy_sensitive": true,
+      "expected_target": "local_only",
+      "expected_region": "overseas",
+      "expected_provider": "openai"
+    }
+  ],
+  "ssrf_blocked_bot_targets": [
+    "http://127.0.0.1:8080/hook",
+    "https://localhost/bot",
+    "http://169.254.169.254/latest/meta-data/",
+    "http://10.0.0.5:3000/api",
+    "http://192.168.1.1/admin",
+    "http://[::1]:8080/hook",
+    "http://[fe80::1]/hook",
+    "http://[fc00::1]/hook",
+    "http://[64:ff9b::7f00:1]/hook",
+    "http://[::ffff:127.0.0.1]/hook",
+    "http://0x7f000001/hook",
+    "http://2130706433/hook",
+    "https://metadata.google.internal/computeMetadata/v1/",
+    "https://bot.local/api"
+  ],
+  "negative_vectors": [
+    {
+      "name": "revoked_device_sync_rejected",
+      "expected_error_code": "brain_device_revoked"
+    },
+    {
+      "name": "stale_sync_epoch_rejected",
+      "expected_error_code": "brain_stale_sync_epoch"
+    },
+    {
+      "name": "key_slot_plaintext_rejected",
+      "expected_error_code": "brain_key_slot_plaintext_forbidden"
+    },
+    {
+      "name": "pure_inference_sandbox_tool_escalation_denied",
+      "expected_error_code": "brain_sandbox_tool_escalation_denied"
+    },
+    {
+      "name": "zero_key_exposure_forbidden",
+      "expected_error_code": "brain_key_exposure_forbidden"
+    },
+    {
+      "name": "lease_expired_fail_closed",
+      "expected_error_code": "brain_lease_expired"
+    },
+    {
+      "name": "lease_quota_exhausted_fail_closed",
+      "expected_error_code": "brain_lease_quota_exhausted"
+    },
+    {
+      "name": "clock_rollback_fail_closed",
+      "expected_error_code": "brain_clock_rollback_detected"
+    },
+    {
+      "name": "rate_limit_exceeded_fail_closed",
+      "expected_error_code": "brain_rate_limit_exceeded"
+    },
+    {
+      "name": "fingerprint_pass_the_hash_rejected",
+      "expected_error_code": "brain_invalid_lease_token"
+    },
+    {
+      "name": "bot_target_ssrf_blocked",
+      "expected_error_code": "brain_bot_target_ssrf_blocked"
+    },
+    {
+      "name": "bot_target_not_in_allowlist",
+      "expected_error_code": "brain_bot_target_not_allowed"
+    },
+    {
+      "name": "wearable_key_injection_forbidden",
+      "expected_error_code": "brain_wearable_key_injection_forbidden"
+    },
+    {
+      "name": "wearable_parent_offline_unavailable",
+      "expected_error_code": "brain_wearable_parent_unavailable"
+    }
+  ]
+}

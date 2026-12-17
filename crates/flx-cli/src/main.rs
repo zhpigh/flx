@@ -1,5 +1,6 @@
 mod args;
 mod args_parse;
+mod args_parse_brain;
 mod args_parse_feedback;
 mod args_parse_sub;
 mod cmd_feedback;
@@ -10,8 +11,10 @@ mod mcp_schema;
 mod offline;
 
 use std::fs;
+use std::future::Future;
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
+use std::pin::Pin;
 use std::process::ExitCode;
 use std::time::Duration;
 
@@ -56,64 +59,62 @@ fn main() -> ExitCode {
         }
     };
 
-    let code = rt.block_on(async move { run_async(cli).await });
+    let code = rt.block_on(build_cli_future(cli));
     rt.shutdown_timeout(Duration::from_millis(500));
     code
 }
 
-async fn run_async(cli: Cli) -> ExitCode {
-    match cli.command {
-        Commands::Daemon {
-            profile,
-            confirm_ms,
-            mixed_listen,
-            sysproxy,
-            sysproxy_snapshot,
-        } => {
+#[inline(never)]
+fn build_cli_future(cli: Cli) -> Pin<Box<dyn Future<Output = ExitCode>>> {
+    let Cli {
+        socket,
+        token_file,
+        token,
+        locale,
+        json,
+        command,
+    } = cli;
+    match command {
+        Commands::Daemon(d) => Box::pin(async move {
             run_daemon_cmd(
-                &cli.socket,
-                &cli.token_file,
-                profile,
-                confirm_ms,
-                mixed_listen,
-                sysproxy,
-                sysproxy_snapshot,
+                &socket,
+                &token_file,
+                d.profile,
+                d.confirm_ms,
+                d.mixed_listen,
+                d.sysproxy,
+                d.sysproxy_snapshot,
             )
             .await
-        }
-        Commands::Relay {
-            listen,
-            max_peers,
-            idle_timeout_secs,
-            resume_grace_secs,
-        } => {
+        }),
+        Commands::Relay(r) => Box::pin(async move {
             cmd_wave7::run_relay_cmd(
-                &listen,
-                max_peers,
-                idle_timeout_secs,
-                resume_grace_secs,
-                cli.json,
-                cli.locale.as_deref(),
+                &r.listen,
+                r.max_peers,
+                r.idle_timeout_secs,
+                r.resume_grace_secs,
+                json,
+                locale.as_deref(),
             )
             .await
-        }
-        Commands::Mcp { confirm_ms } => {
-            let tok = resolve_token(cli.token.as_deref(), &cli.token_file);
-            match mcp::run_mcp_stdio(&cli.socket, tok, cli.locale, confirm_ms).await {
+        }),
+        Commands::Mcp { confirm_ms } => Box::pin(async move {
+            let tok = resolve_token(token.as_deref(), &token_file);
+            match mcp::run_mcp_stdio(&socket, tok, locale, confirm_ms).await {
                 Ok(()) => ExitCode::SUCCESS,
                 Err(err) => {
                     eprintln!("mcp stdio error: {err}");
                     ExitCode::from(2)
                 }
             }
-        }
-        other => {
-            let token = resolve_token(cli.token.as_deref(), &cli.token_file).unwrap_or_default();
-            let client = DaemonClient::new(&cli.socket, token, cli.locale.clone());
+        }),
+        other => Box::pin(async move {
+            let tok = resolve_token(token.as_deref(), &token_file).unwrap_or_default();
+            let client = DaemonClient::new(&socket, tok, locale);
             let env = execute_client_cmd(&client, other).await;
-            emit_envelope(&env, cli.json);
+            emit_envelope(&env, json);
             envelope_exit_code(&env)
-        }
+        }),
     }
 }
 
@@ -206,7 +207,7 @@ pub(crate) async fn wait_for_shutdown_signal() {
 
 async fn execute_client_cmd(client: &DaemonClient, cmd: Commands) -> ResponseEnvelope {
     if let Commands::Feedback { action } = cmd {
-        return cmd_feedback::execute_feedback_cmd(client, action).await;
+        return cmd_feedback::execute_feedback_cmd(client, *action).await;
     }
     let (method, params) = build_client_rpc(cmd);
     client.call(method, params).await
@@ -257,7 +258,7 @@ fn build_client_rpc(cmd: Commands) -> (&'static str, Value) {
                 json!({ "lease_id": lease_id, "actor_kind": "human", "actor_id": "cli" }),
             ),
         },
-        Commands::IsolatedProxy { action } => match action {
+        Commands::IsolatedProxy { action } => match *action {
             IsolatedProxyCommands::Create {
                 outbound,
                 ttl,
@@ -316,15 +317,16 @@ fn build_client_rpc(cmd: Commands) -> (&'static str, Value) {
             timeout_ms,
             min_kbps,
         } => build_heal_rpc(target, timeout_ms, min_kbps),
-        Commands::Mesh { action } => build_mesh_rpc(action),
-        Commands::Intent { action } => build_intent_rpc(action),
+        Commands::Mesh { action } => build_mesh_rpc(*action),
+        Commands::Intent { action } => build_intent_rpc(*action),
         Commands::Sysproxy { action } => build_sysproxy_rpc(action),
         Commands::Liquid { action } => build_liquid_rpc(action),
         Commands::Route { action } => build_route_rpc(action),
+        Commands::Brain { method, params } => (method, params),
         Commands::Feedback { .. }
-        | Commands::Daemon { .. }
+        | Commands::Daemon(_)
         | Commands::Mcp { .. }
-        | Commands::Relay { .. }
+        | Commands::Relay(_)
         | Commands::Pair { .. } => unreachable!(),
     }
 }

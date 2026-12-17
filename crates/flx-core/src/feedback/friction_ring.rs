@@ -223,14 +223,14 @@ impl FrictionRing {
         };
 
         enforce_event_byte_cap(&mut event)?;
-        let verify_json = serde_json::to_string(&event)?;
+        let verify_json = crate::to_compact_json_string(&event)?;
         sanitizer
             .verify_clean(&verify_json)
             .map_err(FeedbackError::RedactionVerificationFailed)?;
         event.redaction_verified = true;
-        if serde_json::to_string(&event)?.len() + 1 > MAX_FRICTION_EVENT_BYTES {
+        if crate::to_compact_json_string(&event)?.len() + 1 > MAX_FRICTION_EVENT_BYTES {
             return Err(FeedbackError::PayloadTooLarge {
-                actual: serde_json::to_string(&event)?.len() + 1,
+                actual: crate::to_compact_json_string(&event)?.len() + 1,
                 max: MAX_FRICTION_EVENT_BYTES,
             });
         }
@@ -286,7 +286,7 @@ impl FrictionRing {
         let mut lines: Vec<String> = Vec::with_capacity(self.events.len());
         let mut total_bytes = 0usize;
         for ev in &self.events {
-            let line = serde_json::to_string(ev)?;
+            let line = crate::to_compact_json_string(ev)?;
             total_bytes += line.len() + 1;
             lines.push(line);
         }
@@ -315,18 +315,18 @@ impl FrictionRing {
 }
 
 fn enforce_event_byte_cap(event: &mut FrictionEvent) -> Result<(), FeedbackError> {
-    let mut encoded_len = serde_json::to_string(event)?.len() + 1;
+    let mut encoded_len = crate::to_compact_json_string(event)?.len() + 1;
     if encoded_len <= MAX_FRICTION_EVENT_BYTES {
         return Ok(());
     }
     while encoded_len > MAX_FRICTION_EVENT_BYTES && !event.param_skeleton.is_empty() {
         event.param_skeleton.pop();
-        encoded_len = serde_json::to_string(event)?.len() + 1;
+        encoded_len = crate::to_compact_json_string(event)?.len() + 1;
     }
     while encoded_len > MAX_FRICTION_EVENT_BYTES && event.summary.len() > 16 {
         let next_cap = event.summary.len().saturating_mul(3) / 4;
         event.summary = truncate_utf8_bytes(&event.summary, next_cap.max(16));
-        encoded_len = serde_json::to_string(event)?.len() + 1;
+        encoded_len = crate::to_compact_json_string(event)?.len() + 1;
     }
     if encoded_len > MAX_FRICTION_EVENT_BYTES {
         return Err(FeedbackError::PayloadTooLarge {

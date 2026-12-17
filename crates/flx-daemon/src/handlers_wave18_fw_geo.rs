@@ -126,6 +126,15 @@ pub(crate) fn try_route_wave18_rpc<'a>(
                         p,
                     )
                 })
+                .or_else(|| {
+                    crate::handlers_wave46_brain::try_route_wave46_rpc(
+                        rt,
+                        catalog,
+                        locale_pref,
+                        other,
+                        p,
+                    )
+                })
         }
     }
 }
