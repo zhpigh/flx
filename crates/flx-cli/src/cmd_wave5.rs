@@ -1,7 +1,7 @@
 use flx_core::cjson as json;
 use serde_json::Value;
 
-use crate::args::{IntentCommands, LiquidCommands, MeshCommands, SysproxyCommands};
+use crate::args::{IntentCommands, LiquidCommands, MeshCommands, RouteCommands, SysproxyCommands};
 
 pub(crate) fn build_heal_rpc(
     target: String,
@@ -94,5 +94,20 @@ pub(crate) fn build_liquid_rpc(action: LiquidCommands) -> (&'static str, Value) 
             "liquid.route",
             json!({ "target": target, "qos_class": qos }),
         ),
+    }
+}
+
+pub(crate) fn build_route_rpc(action: RouteCommands) -> (&'static str, Value) {
+    match action {
+        RouteCommands::LadderStatus { group_id, scope } => {
+            let mut pairs: Vec<(&str, Value)> = Vec::with_capacity(2);
+            if let Some(g) = group_id {
+                pairs.push(("group_id", Value::String(g)));
+            }
+            if let Some(s) = scope {
+                pairs.push(("scope", Value::String(s)));
+            }
+            ("route.ladder_status", flx_core::json_obj(&mut pairs))
+        }
     }
 }

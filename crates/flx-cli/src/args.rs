@@ -140,6 +140,9 @@ pub enum Commands {
     Liquid {
         action: LiquidCommands,
     },
+    Route {
+        action: RouteCommands,
+    },
     Feedback {
         action: FeedbackCommands,
     },
@@ -211,6 +214,14 @@ pub enum SysproxyCommands {
 pub enum LiquidCommands {
     Status,
     Route { target: String, qos: Option<String> },
+}
+
+#[derive(Debug)]
+pub enum RouteCommands {
+    LadderStatus {
+        group_id: Option<String>,
+        scope: Option<String>,
+    },
 }
 
 #[derive(Debug)]

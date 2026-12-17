@@ -1,6 +1,6 @@
 use crate::args::{
     CliParseError, Commands, IntentCommands, IsolatedProxyCommands, LeaseCommands, LiquidCommands,
-    MeshCommands, PairCommands, SysproxyCommands,
+    MeshCommands, PairCommands, RouteCommands, SysproxyCommands,
 };
 use crate::args_parse::{Cursor, no_extra_pos, req_pos, split_flag, unexpected_flag};
 
@@ -196,6 +196,20 @@ pub(crate) fn parse_nested_command(
             no_extra_pos(&pos)?;
             Ok(Commands::Liquid {
                 action: LiquidCommands::Route { target, qos },
+            })
+        }
+        ("route", "ladder-status") | ("route", "ladder") => {
+            let (mut group_id, mut scope) = (None, None);
+            while let Some(tok) = cur.next_token() {
+                let (f, v) = split_flag(tok);
+                match f {
+                    "--group" | "--group-id" => group_id = Some(cur.take_val(f, v)?),
+                    "--scope" => scope = Some(cur.take_val(f, v)?),
+                    _ => return Err(unexpected_flag(tok)),
+                }
+            }
+            Ok(Commands::Route {
+                action: RouteCommands::LadderStatus { group_id, scope },
             })
         }
         _ => Err(CliParseError::err(format!(

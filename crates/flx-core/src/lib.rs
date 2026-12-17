@@ -16,6 +16,7 @@ pub mod safety;
 pub mod script;
 pub mod strict_json;
 pub mod sub_share;
+pub mod subscription;
 pub mod vec_map;
 
 pub use compact::{compact_sort, compact_sort_by, compact_sort_by_key, spawn_boxed};
@@ -80,27 +81,30 @@ pub use routing::{
     ActiveConnection, ActiveExitGroupSummary, ActiveExitSummary, AdaptiveNodeScorer,
     AdaptiveScorerConfig, AutoQuarantineConfig, BorrowedCircleSummary, CircleIsolationContext,
     CircuitState, CircuitStateKind, ConflictDiagnosticsSummary, ConflictSeverity,
-    CrossCircleDecision, DEFAULT_QUARANTINE_BASE_COOLDOWN, DEFAULT_QUARANTINE_FAILURE_THRESHOLD,
-    DEFAULT_QUARANTINE_MAX_COOLDOWN, DEFAULT_QUARANTINE_MAX_JITTER_MS, EPHEMERAL_POOL_DISPLAY_NAME,
-    EPHEMERAL_POOL_GROUP_ID, GeoPackSnapshot, GeoPackSource, GeoPackStatusView, GeoPackStore,
-    GroupSelectionOutcome, InMemoryProcessResolver, MAX_ADAPTIVE_TRACKED_NODES,
-    MAX_AUTO_FAILOVER_HOPS, MAX_GEO_PACK_BYTES, MAX_GEO_PACK_ENTRIES, MAX_GEO_TAGS,
-    MAX_GROUP_NAME_LEN, MAX_GROUP_NODES, MAX_MULTI_EXIT_BINDINGS, MAX_NODE_ID_LEN,
-    MAX_NODE_POLICIES, MAX_NODE_POLICY_CONDITIONS, MAX_OUTBOUND_GROUPS, MAX_PATH_PREFIX_LEN,
-    MAX_PROCESS_NAME_LEN, MAX_USER_RULES, MacOsProcessResolver, MatchedLayer, MultiExitBinding,
-    MultiExitDecision, MultiExitPlanner, MultiExitQuery, MultiSubscriptionHealthSummary,
-    NodeHealthSnapshot, NodePolicy, NodePolicyMode, NodePolicyView, NoopProcessResolver,
-    OutagePolicy, OutboundGroup, OutboundGroupError, OutboundGroupKind, OutboundGroupSpec,
-    OutboundGroupStore, OutboundGroupStrategy, ParsedTargetEndpoint, PolicyTarget, ProcessAncestor,
-    ProcessIdentity, ProcessResolver, QuarantineReason, RegionGroupSummary, RegionSelectOutcome,
-    RouteDecision, RouteQuery, RouteRule, RoutingEngine, RuleAndSubDiagnostics,
-    RuleAndSubDiagnosticsReport, RuleCondition, RuleConflictItem, RuleConflictKind, RuleExpr,
-    RulesDocument, ServicePackDef, ServicePackSummary, SourceSelector, SubscriptionConflictItem,
-    SubscriptionConflictKind, SubscriptionGroupHealth, TargetRef, UntrustedConditionDto,
-    UntrustedNodePolicyDto, UntrustedWifiAction, UserRouteRule, UserRuleCondition,
-    UserRuleConditionView, UserRuleView, WifiGuardDecisionKind, WifiGuardEphemeral,
-    WifiGuardEvaluation, WifiGuardPolicy, WifiGuardPolicyView, WifiGuardTransition, WifiTrustState,
-    all_service_packs, build_outbound_group_candidates, build_region_member_groups,
+    CrossCircleDecision, DEFAULT_LADDER_SCOPE, DEFAULT_QUARANTINE_BASE_COOLDOWN,
+    DEFAULT_QUARANTINE_FAILURE_THRESHOLD, DEFAULT_QUARANTINE_MAX_COOLDOWN,
+    DEFAULT_QUARANTINE_MAX_JITTER_MS, EPHEMERAL_POOL_DISPLAY_NAME, EPHEMERAL_POOL_GROUP_ID,
+    GeoPackSnapshot, GeoPackSource, GeoPackStatusView, GeoPackStore, GroupSelectionOutcome,
+    InMemoryProcessResolver, LadderConfig, LadderFailureSignal, LadderSelectionOutcome,
+    LadderTierState, LadderTransition, MAX_ADAPTIVE_TRACKED_NODES, MAX_AUTO_FAILOVER_HOPS,
+    MAX_GEO_PACK_BYTES, MAX_GEO_PACK_ENTRIES, MAX_GEO_TAGS, MAX_GROUP_NAME_LEN, MAX_GROUP_NODES,
+    MAX_MULTI_EXIT_BINDINGS, MAX_NODE_ID_LEN, MAX_NODE_POLICIES, MAX_NODE_POLICY_CONDITIONS,
+    MAX_OUTBOUND_GROUPS, MAX_PATH_PREFIX_LEN, MAX_PROCESS_NAME_LEN, MAX_USER_RULES,
+    MacOsProcessResolver, MatchedLayer, MultiExitBinding, MultiExitDecision, MultiExitPlanner,
+    MultiExitQuery, MultiSubscriptionHealthSummary, NodeHealthSnapshot, NodePolicy, NodePolicyMode,
+    NodePolicyView, NoopProcessResolver, OutagePolicy, OutboundGroup, OutboundGroupError,
+    OutboundGroupKind, OutboundGroupSpec, OutboundGroupStore, OutboundGroupStrategy,
+    ParsedTargetEndpoint, PolicyTarget, ProcessAncestor, ProcessIdentity, ProcessResolver,
+    ProtocolLadder, ProtocolLadderStatusView, ProtocolTier, ProtocolTierStatusView,
+    QuarantineReason, RegionGroupSummary, RegionSelectOutcome, RouteDecision, RouteQuery,
+    RouteRule, RoutingEngine, RuleAndSubDiagnostics, RuleAndSubDiagnosticsReport, RuleCondition,
+    RuleConflictItem, RuleConflictKind, RuleExpr, RulesDocument, ServicePackDef,
+    ServicePackSummary, SourceSelector, SubscriptionConflictItem, SubscriptionConflictKind,
+    SubscriptionGroupHealth, TargetRef, UntrustedConditionDto, UntrustedNodePolicyDto,
+    UntrustedWifiAction, UserRouteRule, UserRuleCondition, UserRuleConditionView, UserRuleView,
+    WifiGuardDecisionKind, WifiGuardEphemeral, WifiGuardEvaluation, WifiGuardPolicy,
+    WifiGuardPolicyView, WifiGuardTransition, WifiTrustState, all_service_packs,
+    build_outbound_group_candidates, build_region_member_groups, classify_node_tier,
     compute_invalidated_connections, detect_node_region, detect_region_from_name,
     format_api_endpoint_summary, host_matches_exact, is_auto_policy_target, list_region_groups,
     list_region_groups_adaptive, list_service_pack_summaries, load_geo_pack_with_recovery,
@@ -133,6 +137,12 @@ pub use sub_share::{
     SubShareGrantView, SubShareMode, SubShareRequestState, SubShareRequestView,
     SubShareRevokeOutcome, SubShareStore, SubSummaryView, load_sub_share_store_with_recovery,
     save_sub_share_store_atomic, seal_full_sync_bundle, unseal_full_sync_bundle,
+};
+pub use subscription::{
+    MAX_INFO_BANNERS, MAX_SUBSCRIPTION_NODES, MAX_SUBSCRIPTION_PAYLOAD_BYTES,
+    MAX_SUBSCRIPTION_RULES, SubscriptionFormat, SubscriptionImportOptions,
+    SubscriptionImportResult, SubscriptionInfoMetadata, detect_subscription_format,
+    import_subscription_auto, import_subscription_with_options,
 };
 pub use vec_map::VecMap;
 

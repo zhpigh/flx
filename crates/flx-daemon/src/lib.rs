@@ -28,6 +28,7 @@ mod handlers_wave2;
 mod handlers_wave22_diag;
 pub mod handlers_wave31_circle_group;
 mod handlers_wave31_group;
+mod handlers_wave39_ladder;
 mod handlers_wave5;
 mod handlers_wave6;
 mod handlers_wave8;

@@ -1,16 +1,16 @@
 //! Multi-format subscription body parser and strict URL/IP SSRF validator (P0 + P1-1 + P1-2).
 
+#[path = "sub_parse_body.rs"]
+mod body;
+
 use std::net::IpAddr;
 
-use flx_core::config::import::import_with_report;
-use flx_core::config::uri::{decode_base64_flexible, parse_share_uri};
-use flx_core::config::wg_quick::is_wg_quick_conf;
 use flx_core::host::parse_strict_port;
 use flx_core::{
-    GuardrailError, OutboundNode, SubscriptionUserinfo, contains_forbidden_host_char,
-    extract_canonical_host, is_reserved_outbound_name,
+    GuardrailError, SubscriptionUserinfo, contains_forbidden_host_char, extract_canonical_host,
 };
 
+pub(crate) use self::body::{parse_subscription_body, parse_subscription_body_with_opts};
 use crate::http_fetch::is_allowed_subscription_ip;
 
 #[derive(Debug, Clone)]
@@ -19,13 +19,6 @@ pub(crate) struct ValidatedSubUrl {
     pub scheme: String,
     pub port: u16,
     pub normalized_url: String,
-}
-
-#[derive(Debug, Clone)]
-pub(crate) struct ParsedSubscription {
-    pub nodes: Vec<OutboundNode>,
-    pub skipped_count: usize,
-    pub warnings: Vec<String>,
 }
 
 /// Validate subscription URL syntax, scheme, canonical host, port, and literal IP rules.
@@ -198,111 +191,6 @@ fn extract_authority_port(after_scheme: &str, default_port: u16) -> Result<u16, 
             .ok_or_else(|| GuardrailError::invalid_argument("url", "invalid port"));
     }
     Ok(default_port)
-}
-
-/// Parse a fetched subscription body and stamp `group` on every accepted node.
-/// Any node attempting to reuse reserved built-in names (`"direct"` / `"reject"`) is skipped.
-pub(crate) fn parse_subscription_body(
-    raw: &str,
-    group: &str,
-) -> Result<ParsedSubscription, GuardrailError> {
-    let trimmed = raw.trim();
-    if trimmed.is_empty() {
-        return Err(GuardrailError::invalid_argument(
-            "url",
-            "subscription response is empty",
-        ));
-    }
-
-    let is_structured = trimmed.contains("proxies:")
-        || trimmed.starts_with('{')
-        || trimmed.starts_with('[')
-        || trimmed.contains("[Proxy]")
-        || is_wg_quick_conf(trimmed);
-
-    let mut parsed = if !is_structured && trimmed.contains("://") {
-        parse_uri_lines_tolerant(trimmed)
-    } else if !is_structured && let Some(decoded) = decode_base64_flexible(trimmed) {
-        if decoded.contains("://") {
-            parse_uri_lines_tolerant(&decoded)
-        } else {
-            parse_via_universal_importer(&decoded)?
-        }
-    } else {
-        parse_via_universal_importer(trimmed)?
-    };
-
-    // P1-2: Never allow imported/subscription nodes to overwrite built-in `direct` / `reject`.
-    let mut accepted = Vec::with_capacity(parsed.nodes.len());
-    for mut node in parsed.nodes {
-        if is_reserved_outbound_name(&node.name) {
-            parsed.skipped_count += 1;
-            if parsed.warnings.len() < 16 {
-                parsed.warnings.push(format!(
-                    "skipped reserved built-in outbound name '{}'",
-                    node.name
-                ));
-            }
-            continue;
-        }
-        node.group = Some(group.to_string());
-        node.last_rtt_ms = None;
-        accepted.push(node);
-    }
-    parsed.nodes = accepted;
-
-    if parsed.nodes.is_empty() {
-        return Err(GuardrailError::invalid_argument(
-            "url",
-            "no valid proxy nodes parsed from subscription",
-        ));
-    }
-
-    Ok(parsed)
-}
-
-fn parse_uri_lines_tolerant(text: &str) -> ParsedSubscription {
-    let mut nodes = Vec::new();
-    let mut skipped_count = 0usize;
-    let mut warnings = Vec::new();
-
-    for (idx, line) in text.lines().enumerate() {
-        let l = line.trim();
-        if l.is_empty() || l.starts_with('#') {
-            continue;
-        }
-        match parse_share_uri(l) {
-            Ok(node) => nodes.push(node),
-            Err(err) => {
-                skipped_count += 1;
-                if warnings.len() < 16 {
-                    // Never echo raw URI line (may contain credentials); report line number & error only.
-                    warnings.push(format!("line {}: skipped ({err})", idx + 1));
-                }
-            }
-        }
-    }
-
-    ParsedSubscription {
-        nodes,
-        skipped_count,
-        warnings,
-    }
-}
-
-fn parse_via_universal_importer(text: &str) -> Result<ParsedSubscription, GuardrailError> {
-    let report = import_with_report(text)
-        .map_err(|e| GuardrailError::invalid_argument("url", &e.to_string()))?;
-    let warnings: Vec<String> = report
-        .legacy_warnings
-        .iter()
-        .map(|w| format!("{}: {}", w.node_name, w.code))
-        .collect();
-    Ok(ParsedSubscription {
-        nodes: report.nodes,
-        skipped_count: 0,
-        warnings,
-    })
 }
 
 pub(crate) type ParsedHttpResponse<'a> =

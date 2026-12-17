@@ -4,8 +4,11 @@ use serde::{Deserialize, Serialize};
 
 use crate::config::clash_providers::clash_rule_to_route_rule;
 use crate::config::legacy::{ImportReport, MAX_IMPORT_PAYLOAD_BYTES, detect_legacy_warnings};
-use crate::config::{ConfigError, OutboundNode, OutboundProtocol};
+use crate::config::{
+    ConfigError, OutboundNode, OutboundProtocol, strip_reserved_transport_options,
+};
 use crate::routing::RouteRule;
+use crate::subscription::guard::has_control_char;
 
 /// Parsed `[Proxy Group]` entry from a Shadowrocket / Surge `.conf` file.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -44,20 +47,17 @@ impl SurgeRule {
 
 /// Detect whether raw text looks like a Shadowrocket / Surge INI `.conf` payload.
 pub fn is_surge_or_shadowrocket_conf(raw: &str) -> bool {
-    let mut has_section = false;
+    let raw = raw.strip_prefix('\u{FEFF}').unwrap_or(raw);
+    let mut has_general = false;
     for line in raw.lines() {
         let t = line.trim();
-        if matches!(
-            t.to_ascii_lowercase().as_str(),
-            "[general]" | "[proxy]" | "[proxy group]" | "[rule]"
-        ) {
-            has_section = true;
-            if !t.eq_ignore_ascii_case("[general]") {
-                return true;
-            }
+        match t.to_ascii_lowercase().as_str() {
+            "[proxy]" | "[proxy group]" | "[rule]" => return true,
+            "[general]" => has_general = true,
+            _ => {}
         }
     }
-    has_section && raw.contains("[Proxy]")
+    has_general && raw.to_ascii_lowercase().contains("[proxy]")
 }
 
 /// Lossless importer for Shadowrocket `.conf` and Surge `.conf` profiles.
@@ -68,6 +68,7 @@ pub fn parse_surge_conf(raw: &str) -> Result<ImportReport, ConfigError> {
             "Surge/Shadowrocket config exceeds 1 MiB limit".to_string(),
         ));
     }
+    let raw = raw.strip_prefix('\u{FEFF}').unwrap_or(raw);
 
     #[derive(Clone, Copy, PartialEq, Eq)]
     enum Section {
@@ -79,11 +80,13 @@ pub fn parse_surge_conf(raw: &str) -> Result<ImportReport, ConfigError> {
         Other,
     }
 
-    let mut section = Section::None;
-    let mut general = BTreeMap::new();
-    let mut nodes = Vec::new();
-    let mut proxy_groups = Vec::new();
-    let mut rules = Vec::new();
+    let (mut section, mut general, mut nodes, mut proxy_groups, mut rules) = (
+        Section::None,
+        BTreeMap::new(),
+        Vec::new(),
+        Vec::new(),
+        Vec::new(),
+    );
 
     for line in raw.lines() {
         let cleaned = strip_surge_comment(line).trim();
@@ -179,10 +182,17 @@ fn parse_proxy_line(line: &str) -> Result<Option<OutboundNode>, ConfigError> {
         )));
     }
     let server = fields[1].trim().to_string();
+    if has_control_char(&name) || has_control_char(&server) {
+        return Err(ConfigError::ParseError(format!(
+            "proxy '{name}' contains forbidden control characters"
+        )));
+    }
     let port = fields[2]
         .trim()
         .parse::<u16>()
-        .map_err(|_| ConfigError::ParseError(format!("invalid port for proxy '{name}'")))?;
+        .ok()
+        .filter(|&p| p > 0)
+        .ok_or_else(|| ConfigError::ParseError(format!("invalid port for proxy '{name}'")))?;
 
     let mut opts = BTreeMap::new();
     let mut credential: Option<String> = None;
@@ -237,6 +247,7 @@ fn parse_proxy_line(line: &str) -> Result<Option<OutboundNode>, ConfigError> {
         );
     }
 
+    strip_reserved_transport_options(&mut opts);
     Ok(Some(OutboundNode::new(
         name, protocol, server, port, credential, opts,
     )))
@@ -277,29 +288,17 @@ fn parse_rule_line(line: &str) -> Option<SurgeRule> {
         return None;
     }
     let rule_type = fields[0].trim().to_ascii_uppercase();
-    if matches!(rule_type.as_str(), "FINAL" | "MATCH") {
-        let target = fields[1].trim().to_string();
-        let modifiers = fields
-            .into_iter()
-            .skip(2)
-            .map(|s| s.trim().to_string())
-            .filter(|s| !s.is_empty())
-            .collect();
-        return Some(SurgeRule {
-            rule_type,
-            pattern: None,
-            target,
-            modifiers,
-        });
-    }
-    if fields.len() < 3 {
+    let (pattern, target_idx) = if matches!(rule_type.as_str(), "FINAL" | "MATCH") {
+        (None, 1)
+    } else if fields.len() >= 3 {
+        (Some(fields[1].trim().to_string()), 2)
+    } else {
         return None;
-    }
-    let pattern = Some(fields[1].trim().to_string());
-    let target = fields[2].trim().to_string();
+    };
+    let target = fields[target_idx].trim().to_string();
     let modifiers = fields
         .into_iter()
-        .skip(3)
+        .skip(target_idx + 1)
         .map(|s| s.trim().to_string())
         .filter(|s| !s.is_empty())
         .collect();
@@ -317,6 +316,7 @@ fn map_surge_protocol(kind: &str) -> Option<OutboundProtocol> {
         "ss2022" | "shadowsocks2022" => Some(OutboundProtocol::Shadowsocks2022),
         "vmess" => Some(OutboundProtocol::Vmess),
         "vless" => Some(OutboundProtocol::Vless),
+        "anytls" => Some(OutboundProtocol::AnyTls),
         "trojan" => Some(OutboundProtocol::Trojan),
         "hysteria2" | "hy2" => Some(OutboundProtocol::Hysteria2),
         "tuic" => Some(OutboundProtocol::Tuic),
@@ -380,9 +380,7 @@ fn split_csv_respecting_quotes(input: &str) -> Vec<String> {
     for ch in input.chars() {
         match ch {
             '"' => in_quotes = !in_quotes,
-            ',' if !in_quotes => {
-                out.push(std::mem::take(&mut cur));
-            }
+            ',' if !in_quotes => out.push(std::mem::take(&mut cur)),
             _ => cur.push(ch),
         }
     }

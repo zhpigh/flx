@@ -320,6 +320,7 @@ fn build_client_rpc(cmd: Commands) -> (&'static str, Value) {
         Commands::Intent { action } => build_intent_rpc(action),
         Commands::Sysproxy { action } => build_sysproxy_rpc(action),
         Commands::Liquid { action } => build_liquid_rpc(action),
+        Commands::Route { action } => build_route_rpc(action),
         Commands::Feedback { .. }
         | Commands::Daemon { .. }
         | Commands::Mcp { .. }

@@ -17,6 +17,9 @@ pub mod node_policy;
 pub mod outbound_group;
 mod outbound_group_types;
 pub mod process;
+pub mod protocol_ladder;
+mod protocol_ladder_select;
+mod protocol_ladder_types;
 pub mod proxy_group;
 pub mod region;
 pub mod region_detect;
@@ -88,6 +91,13 @@ pub use outbound_group::{
 pub use process::{
     InMemoryProcessResolver, MacOsProcessResolver, NoopProcessResolver, ProcessAncestor,
     ProcessIdentity, ProcessResolver,
+};
+pub use protocol_ladder::{
+    DEFAULT_DEMOTE_THRESHOLD, DEFAULT_LADDER_BASE_COOLDOWN, DEFAULT_LADDER_MAX_COOLDOWN,
+    DEFAULT_LADDER_MIN_DWELL, DEFAULT_LADDER_SCOPE, DEFAULT_QUIC_BLOCK_WEIGHT,
+    DEFAULT_RECOVERY_PROBES, LadderConfig, LadderFailureSignal, LadderSelectionOutcome,
+    LadderTierState, LadderTransition, MAX_LADDER_SCOPES, ProtocolLadder, ProtocolLadderStatusView,
+    ProtocolTier, ProtocolTierStatusView, classify_node_tier,
 };
 pub use proxy_group::{
     LoadBalanceMode, ProxyGroupDecision, ProxyGroupRouter, ProxyGroupSpec, ProxyGroupStrategy,

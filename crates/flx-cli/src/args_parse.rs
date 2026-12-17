@@ -8,7 +8,7 @@ Usage: flxctl [OPTIONS] <COMMAND>\n\
 Global options: --json, --socket <PATH>, --token-file <PATH>, --token <TOK>, --locale <TAG>, -V/--version, -h/--help\n\
 Commands: daemon, status, nodes, import, diagnose, mode, confirm, rollback, lease, isolated-proxy,\n\
           audit, theme, locale, protocols, ewma, inbound, killswitch, scene, heal, mesh, intent,\n\
-          sysproxy, relay, pair, liquid, feedback, mcp";
+          sysproxy, relay, pair, liquid, route, feedback, mcp";
 
 pub(crate) struct Cursor<'a> {
     args: &'a [String],
@@ -336,9 +336,8 @@ fn parse_command(name: &str, args: &[String]) -> Result<Commands, CliParseError>
             })
         }
         "killswitch" | "scene" | "heal" | "relay" | "mcp" => parse_misc_command(name, args),
-        "lease" | "isolated-proxy" | "mesh" | "intent" | "sysproxy" | "pair" | "liquid" => {
-            parse_nested_command(name, args)
-        }
+        "lease" | "isolated-proxy" | "mesh" | "intent" | "sysproxy" | "pair" | "liquid"
+        | "route" => parse_nested_command(name, args),
         "feedback" => crate::args_parse_feedback::parse_feedback_command(args),
         other => Err(CliParseError::err(format!(
             "error: unrecognized subcommand '{other}'"

@@ -36,8 +36,12 @@ flxctl daemon
 flxctl status --json
 flxctl nodes --json
 
-# Import nodes (Share URI, Clash YAML, Sing-box JSON, Shadowrocket/Surge .conf, wg-quick .conf, Legacy VPN)
+# Import nodes (Share URI, Base64, Clash YAML, Sing-box JSON, SIP008 JSON, Shadowrocket/Surge .conf, wg-quick .conf, Legacy VPN)
 flxctl import ./profile.conf --json
+
+# Inspect adaptive anti-censorship protocol escalation ladder status (global or constrained StrictHold group)
+flxctl route ladder-status --json
+flxctl route ladder-status --group work_pool --json
 
 # Diagnose a URL or run one-click self-healing escalation ladder
 flxctl diagnose https://example.com --json

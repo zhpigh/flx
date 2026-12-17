@@ -22,7 +22,7 @@ use crate::handlers_ops::parse_plane_context;
 use crate::handlers_util::ok_connected;
 use crate::runtime::DaemonRuntime;
 use crate::sub_fetch::{fetch_subscription_body, validate_sub_url};
-use crate::sub_parse::parse_subscription_body;
+use crate::sub_parse::{parse_subscription_body, parse_subscription_body_with_opts};
 
 fn unix_now_secs() -> u64 {
     SystemTime::now()
@@ -166,10 +166,19 @@ async fn run_sub_fetch(
         .unwrap_or(15)
         .clamp(1, 60);
     let auto_refresh_secs = p.get("auto_refresh_secs").and_then(Value::as_u64);
+    let filter_info_nodes = p
+        .get("filter_info_nodes")
+        .and_then(Value::as_bool)
+        .unwrap_or(false);
     prevalidate_sub_fetch(rt, &group, url, auto_refresh_secs).await?;
 
     let fetched = fetch_subscription_body(url, timeout_secs, rt.allow_loopback_sub_fetch()).await?;
-    let parsed = parse_subscription_body(&fetched.body, &group)?;
+    let parsed = parse_subscription_body_with_opts(
+        &fetched.body,
+        &group,
+        filter_info_nodes,
+        filter_info_nodes,
+    )?;
 
     // Sanitized audit reason: NEVER persist full subscription URL, path, or query tokens.
     let audit_reason = format!("sub.fetch host={}", validated.host);
@@ -213,9 +222,13 @@ async fn run_sub_fetch(
         "sub.fetch",
         json!({
             "group": group,
+            "format": parsed.format,
             "imported_count": imported_count,
             "skipped_count": parsed.skipped_count,
+            "filtered_info_count": parsed.filtered_info_count,
+            "rules_count": parsed.rules_count,
             "total_nodes": total_nodes,
+            "info_metadata": parsed.info_metadata,
             "warnings": parsed.warnings,
             "subscription": sub_view,
             "state_version": state_version,
@@ -367,10 +380,14 @@ async fn run_sub_refresh(
         "sub.refresh",
         json!({
             "group": group,
+            "format": parsed.format,
             "imported_count": imported_count,
             "removed_count": removed_count,
             "skipped_count": parsed.skipped_count,
+            "filtered_info_count": parsed.filtered_info_count,
+            "rules_count": parsed.rules_count,
             "total_nodes": total_nodes,
+            "info_metadata": parsed.info_metadata,
             "warnings": parsed.warnings,
             "subscription": view,
             "state_version": state_version,

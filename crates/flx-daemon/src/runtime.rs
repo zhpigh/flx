@@ -12,8 +12,8 @@ use flx_capture::{
     is_sysproxy_dry_run_env,
 };
 use flx_core::{
-    AdaptiveNodeScorer, ControlPlane, Outbound, OutboundNode, SubscriptionMeta, UnifiedDnsEngine,
-    WifiGuardPolicy, build_region_member_groups,
+    AdaptiveNodeScorer, ControlPlane, Outbound, OutboundNode, ProtocolLadder, SubscriptionMeta,
+    UnifiedDnsEngine, WifiGuardPolicy, build_region_member_groups,
 };
 use flx_heal::SelfHealEngine;
 use flx_mesh::MeshEngine;
@@ -50,6 +50,7 @@ pub struct DaemonRuntime {
     pub latency_cache: Arc<RwLock<HashMap<String, u64>>>,
     pub failed_nodes: Arc<RwLock<HashSet<String>>>,
     pub adaptive_scorer: Arc<AdaptiveNodeScorer>,
+    pub protocol_ladder: Arc<ProtocolLadder>,
     pub dns: Arc<UnifiedDnsEngine>,
     pub subscriptions: Arc<RwLock<Vec<SubscriptionMeta>>>,
     pub subscriptions_path: Arc<Mutex<Option<PathBuf>>>,
@@ -90,6 +91,7 @@ impl DaemonRuntime {
             latency_cache: Arc::new(RwLock::new(HashMap::new())),
             failed_nodes: Arc::new(RwLock::new(HashSet::new())),
             adaptive_scorer: Arc::new(AdaptiveNodeScorer::new()),
+            protocol_ladder: Arc::new(ProtocolLadder::new()),
             dns,
             subscriptions: Arc::new(RwLock::new(Vec::new())),
             subscriptions_path: Arc::new(Mutex::new(None)),
@@ -104,21 +106,16 @@ impl DaemonRuntime {
         }
     }
 
-    /// Test-only helper enabling loopback subscription URLs (production RPC NEVER exposes this).
     pub fn set_allow_loopback_sub_fetch_for_test(&self, allow: bool) {
         self.allow_loopback_sub_fetch
             .store(allow, Ordering::Relaxed);
     }
-
     pub fn allow_loopback_sub_fetch(&self) -> bool {
         self.allow_loopback_sub_fetch.load(Ordering::Relaxed)
     }
-
-    /// Enable dry-run sysproxy execution (runs full 0600 snapshot & state machine without mutating host OS).
     pub fn set_sysproxy_dry_run(&self, dry_run: bool) {
         self.sysproxy_dry_run.store(dry_run, Ordering::Relaxed);
     }
-
     pub fn is_sysproxy_dry_run(&self) -> bool {
         self.sysproxy_dry_run.load(Ordering::Relaxed) || is_sysproxy_dry_run_env()
     }

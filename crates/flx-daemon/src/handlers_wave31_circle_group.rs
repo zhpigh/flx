@@ -25,6 +25,7 @@ use crate::handlers_wave31_group::{
     handle_group_delete, handle_group_list, handle_group_select_pool, handle_group_toggle,
     handle_group_upsert, handle_route_active_exits,
 };
+use crate::handlers_wave39_ladder::handle_route_ladder_status;
 use crate::runtime::DaemonRuntime;
 
 type BoxRpcFuture<'a> = Pin<Box<dyn Future<Output = ResponseEnvelope> + Send + 'a>>;
@@ -57,6 +58,7 @@ pub(crate) fn try_route_wave31_rpc<'a>(
         "group.delete" => Some(Box::pin(handle_group_delete(rt, cat, loc, p))),
         "group.select_pool" => Some(Box::pin(handle_group_select_pool(rt, cat, loc, p))),
         "route.active_exits" => Some(Box::pin(handle_route_active_exits(rt, cat, loc, p))),
+        "route.ladder_status" => Some(Box::pin(handle_route_ladder_status(rt, cat, loc, p))),
         _ => None,
     }
 }
