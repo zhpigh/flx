@@ -224,89 +224,64 @@ struct ConnectInspectorTabsView: View {
 }
 
 /// Shared live connection row with 1-click `Set Rule` menu used across Home and Nodes views.
-struct LiveConnectionRow: View {
-    let conn: TrafficConnectionRecord
-    let isHovered: Bool
-    let palette: FlxCraftPalette
-    @ObservedObject var localeStore: GlobalLocaleStore
-    var isCompactLayout: Bool = false
-    let onHoverChanged: (Bool) -> Void
-    let onQuickRule: (String, String) -> Void
-
-    private var localizedOutbound: String {
+@MainActor @inline(never)
+func LiveConnectionRow(
+    conn: TrafficConnectionRecord,
+    isHovered: Bool,
+    palette: FlxCraftPalette,
+    localeStore: GlobalLocaleStore,
+    isCompactLayout: Bool = false,
+    onHoverChanged: @escaping (Bool) -> Void,
+    onQuickRule: @escaping (String, String) -> Void
+) -> AnyView {
+    let localizedOutbound: String = {
         switch conn.outbound.lowercased() {
-        case "direct":
-            return localeStore.ui("mode.direct")
-        case "reject":
-            return localeStore.ui("rules.target.reject")
-        default:
-            return conn.outbound
+        case "direct": return localeStore.ui("mode.direct")
+        case "reject": return localeStore.ui("rules.target.reject")
+        default: return conn.outbound
         }
-    }
+    }()
 
-    var body: AnyView {
-        FlxHStack(spacing: isCompactLayout ? 7 : 10) {
-            CraftStatusDot(
-                color: conn.active ? palette.statusGreen : palette.textTertiary,
-                size: 5.5
+    return FlxHStack(spacing: isCompactLayout ? 7 : 10) {
+        CraftStatusDot(color: conn.active ? palette.statusGreen : palette.textTertiary, size: 5.5)
+        FlxVStack(alignment: .leading, spacing: 2) {
+            flxText(conn.target, 12.5, .medium, palette.textPrimary)
+                .flxLineLimit(1, trunc: .middle).flxHelp(conn.target).ltrTechnicalField()
+            flxText("\(localizedOutbound) · \(conn.protocolName.uppercased())", 11, .regular, palette.textSecondary)
+                .flxLineLimit(1, trunc: .tail)
+        }
+        .flxHelp(conn.target)
+        .layoutPriority(1)
+        Spacer(minLength: 4)
+        flxText(
+            isCompactLayout
+                ? "↓ \(TrafficFormatter.formatBytes(conn.downBytes))"
+                : "↑ \(TrafficFormatter.formatBytes(conn.upBytes)) ↓ \(TrafficFormatter.formatBytes(conn.downBytes))",
+            11, .regular, palette.textSecondary, .monospaced
+        )
+        .flxLineLimit(1).flxFixed(horizontal: true, vertical: false).ltrTechnicalField()
+        Menu {
+            Button(localeStore.ui("connections.quick_us")) { onQuickRule(conn.target, "auto:US") }
+            Button(localeStore.ui("connections.quick_jp")) { onQuickRule(conn.target, "auto:JP") }
+            Button(localeStore.ui("connections.quick_hk")) { onQuickRule(conn.target, "auto:HK") }
+            Button(localeStore.ui("connections.quick_sg")) { onQuickRule(conn.target, "auto:SG") }
+            Divider()
+            Button(localeStore.ui("rules.target.direct")) { onQuickRule(conn.target, "direct") }
+            Button(localeStore.ui("rules.target.reject")) { onQuickRule(conn.target, "reject") }
+        } label: {
+            flxText(
+                localeStore.ui("connections.set_rule"),
+                isCompactLayout ? 10.5 : 11,
+                .medium,
+                isHovered ? palette.textPrimary : palette.textSecondary
             )
-
-            FlxVStack(alignment: .leading, spacing: 2) {
-                flxText(conn.target, 12.5, .medium, palette.textPrimary)
-                    .flxLineLimit(1, trunc: .middle)
-                    .flxHelp(conn.target)
-                    .ltrTechnicalField()
-
-                flxText("\(localizedOutbound) · \(conn.protocolName.uppercased())", 11, .regular, palette.textSecondary)
-                    .flxLineLimit(1, trunc: .tail)
-            }
-            .flxHelp(conn.target)
-            .layoutPriority(1)
-
-            Spacer(minLength: 4)
-
-            Text(
-                isCompactLayout
-                    ? "↓ \(TrafficFormatter.formatBytes(conn.downBytes))"
-                    : "↑ \(TrafficFormatter.formatBytes(conn.upBytes)) ↓ \(TrafficFormatter.formatBytes(conn.downBytes))"
-            )
-            .flxSetFont(flxFont(11, .regular, .monospaced))
-            .flxFg(palette.textSecondary)
-            .flxLineLimit(1)
-            .flxFixed(horizontal: true, vertical: false)
-            .ltrTechnicalField()
-
-            Menu {
-                quickRuleOption("connections.quick_us", outbound: "auto:US")
-                quickRuleOption("connections.quick_jp", outbound: "auto:JP")
-                quickRuleOption("connections.quick_hk", outbound: "auto:HK")
-                quickRuleOption("connections.quick_sg", outbound: "auto:SG")
-                Divider()
-                quickRuleOption("rules.target.direct", outbound: "direct")
-                quickRuleOption("rules.target.reject", outbound: "reject")
-            } label: {
-                flxText(
-                    localeStore.ui("connections.set_rule"),
-                    isCompactLayout ? 10.5 : 11,
-                    .medium,
-                    isHovered ? palette.textPrimary : palette.textSecondary
-                )
-            }
-            .flxBorderlessMenu()
-            .fixedSize()
-            .flxPad(.horizontal, isCompactLayout ? 6 : 8)
-            .flxFrame(height: 22)
-            .craftBoxSurface(fill: isHovered ? palette.rowSelectedFill : palette.badgeFill, border: palette.badgeBorder, radius: 6, lineWidth: 0.5)
-            .flxHelp(localeStore.ui("connections.set_rule"))
         }
-        .flxPad(flxEdge(4, 8))
-        .craftBg(isHovered ? palette.rowHoverFill : .clear, radius: 6)
-        .flxHover(onHoverChanged)
+        .flxBorderlessMenu().flxFixed(horizontal: true, vertical: true)
+        .flxPad(.horizontal, isCompactLayout ? 6 : 8).flxFrame(height: 22)
+        .craftBoxSurface(fill: isHovered ? palette.rowSelectedFill : palette.badgeFill, border: palette.badgeBorder, radius: 6, lineWidth: 0.5)
+        .flxHelp(localeStore.ui("connections.set_rule"))
     }
-
-    private func quickRuleOption(_ titleKey: String, outbound: String) -> some View {
-        Button(localeStore.ui(titleKey)) {
-            onQuickRule(conn.target, outbound)
-        }
-    }
+    .flxPad(flxEdge(4, 8))
+    .craftBg(isHovered ? palette.rowHoverFill : .clear, radius: 6)
+    .flxHover(onHoverChanged)
 }

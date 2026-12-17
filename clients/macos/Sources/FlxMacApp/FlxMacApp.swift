@@ -248,37 +248,48 @@ struct FlxMacApp: App {
         let initialAppearance = SystemAppearanceResolver.currentAppearance(app: NSApp)
 
         let rpcClient = EmbeddedDaemonHolder.shared.bootstrapIfBundled()
-        let theme = ThemeController(systemAppearance: initialAppearance)
+        let prefsStore = SovereignPrefsStore()
+        let theme = ThemeController(
+            systemAppearance: initialAppearance,
+            initialPreference: prefsStore.hasLoadedFile ? prefsStore.current.themePreference : nil
+        )
         FlxAppDelegate.sharedThemeController = theme
         if let app = NSApp {
             app.appearance = theme.preference.windowAppearance
             _ = FlxRuntimeAppIconSync.shared.sync(for: SystemAppearanceResolver.currentTheme(app: app), force: true)
         }
-        let locales = GlobalLocaleStore(deferArchiveLoad: true)
+        let locales = GlobalLocaleStore(
+            deferArchiveLoad: true,
+            initialPreference: prefsStore.hasLoadedFile ? prefsStore.current.language : nil
+        )
         let vm = AppViewModel(
             transport: rpcClient,
             themeController: theme,
-            localeStore: locales
+            localeStore: locales,
+            sovereignPrefsStore: prefsStore
         )
         // Defer non-critical first-frame work (network wake observer, SMAppService status,
-        // 200-locale LZMA archive hydration) to run immediately after first frame paints.
+        // 200-locale LZMA archive hydration, sovereign prefs hot sync) after first frame paints.
         // Authoritative Dock icon sync + cold-start motion run in applicationDidFinishLaunching.
         Task { @MainActor [weak vm, weak locales] in
             locales?.prewarmArchiveInBackground()
             vm?.startNetworkWakeObserver()
             vm?.syncLaunchAtLoginStatus()
             vm?.startPermissionCenter()
+            vm?.startSovereignPrefsSync()
         }
         EmbeddedDaemonHolder.shared.registerTerminationCleanup { [weak vm] in
             if Thread.isMainThread {
                 MainActor.assumeIsolated {
                     vm?.stopNetworkWakeObserver()
                     vm?.stopPermissionCenter()
+                    vm?.stopSovereignPrefsSync()
                 }
             } else {
                 Task { @MainActor in
                     vm?.stopNetworkWakeObserver()
                     vm?.stopPermissionCenter()
+                    vm?.stopSovereignPrefsSync()
                 }
             }
         }

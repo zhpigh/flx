@@ -5,76 +5,68 @@ import FlxClientCore
 import SwiftUI
 
 /// Crisp tactile macOS-style switch rendering consistently in live windows and offscreen captures.
-struct CraftToggleSwitch: View {
-    let isOn: Bool
-    var activeColor: Color
-    let palette: FlxCraftPalette
-    var compact: Bool = false
-    var disabled: Bool = false
-    let onToggle: (Bool) -> Void
-
-    var body: AnyView {
-        flxErase {
-        let trackW: CGFloat = compact ? 34 : 38
-        let trackH: CGFloat = compact ? 20 : 22
-        let knob: CGFloat = compact ? 16 : 18
-
-        let knobColor: Color = isOn
-            ? palette.textOnAccent
-            : (palette.isDark ? Color(hex: 0xEFEFEF) : Color.white)
-
-        FlxBtn {
-            onToggle(!isOn)
-        } label: {
-            FlxZStack(alignment: isOn ? .trailing : .leading) {
-                Capsule()
-                    .fill(isOn ? activeColor : (palette.isDark ? Color(hex: 0x2A2A2A) : Color(hex: 0xD1D5DB)))
-                    .flxFrame(width: trackW, height: trackH)
-
-                Circle()
-                    .fill(knobColor)
-                    .flxFrame(width: knob, height: knob)
-                    .shadow(color: Color.black.opacity(0.16), radius: 1.5, x: 0, y: 0.8)
-                    .flxPad(2)
-            }
-            .flxOpacity(disabled ? 0.45 : 1.0)
-            .contentShape(Capsule())
+@inline(never)
+func CraftToggleSwitch(
+    isOn: Bool,
+    activeColor: Color,
+    palette: FlxCraftPalette,
+    compact: Bool = false,
+    disabled: Bool = false,
+    onToggle: @escaping (Bool) -> Void
+) -> AnyView {
+    let trackW: CGFloat = compact ? 34 : 38
+    let trackH: CGFloat = compact ? 20 : 22
+    let knob: CGFloat = compact ? 16 : 18
+    let knobColor: Color = isOn
+        ? palette.textOnAccent
+        : (palette.isDark ? Color(hex: 0xEFEFEF) : Color.white)
+    return FlxBtn {
+        onToggle(!isOn)
+    } label: {
+        FlxZStack(alignment: isOn ? .trailing : .leading) {
+            Capsule()
+                .fill(isOn ? activeColor : (palette.isDark ? Color(hex: 0x2A2A2A) : Color(hex: 0xD1D5DB)))
+                .flxFrame(width: trackW, height: trackH)
+            Circle()
+                .fill(knobColor)
+                .flxFrame(width: knob, height: knob)
+                .shadow(color: Color.black.opacity(0.16), radius: 1.5, x: 0, y: 0.8)
+                .flxPad(2)
         }
-        .flxDisabled(disabled)
+        .flxOpacity(disabled ? 0.45 : 1.0)
+        .contentShape(Capsule())
     }
-    }
+    .flxDisabled(disabled)
 }
 
 /// Clean segmented control (`8 pt` track, `6 pt` active thumb, zero `...` truncation).
-struct CraftSegmentedControl<Option: Identifiable & Hashable>: View {
-    let options: [Option]
-    let selection: Option
-    let label: (Option) -> String
-    var helpText: ((Option) -> String)? = nil
-    let palette: FlxCraftPalette
-    var compact: Bool = false
-    var equalWidth: Bool = false
-    let onSelect: (Option) -> Void
-
-    var body: AnyView {
-        let selectedIndex = options.firstIndex(of: selection) ?? -1
-        let labels = options.map(label)
-        let helps = options.map { helpText?($0) ?? "" }
-        return AnyView(
-            CraftSegmentedControlBody(
-                labels: labels,
-                helps: helps,
-                selectedIndex: selectedIndex,
-                palette: palette,
-                compact: compact,
-                equalWidth: equalWidth
-            ) { idx in
-                if idx >= 0 && idx < options.count && idx != selectedIndex {
-                    onSelect(options[idx])
-                }
+func CraftSegmentedControl<Option: Equatable>(
+    options: [Option],
+    selection: Option,
+    label: (Option) -> String,
+    helpText: ((Option) -> String)? = nil,
+    palette: FlxCraftPalette,
+    compact: Bool = false,
+    equalWidth: Bool = false,
+    onSelect: @escaping (Option) -> Void
+) -> AnyView {
+    let selectedIndex = options.firstIndex(of: selection) ?? -1
+    let labels = options.map(label)
+    let helps = options.map { helpText?($0) ?? "" }
+    return AnyView(
+        CraftSegmentedControlBody(
+            labels: labels,
+            helps: helps,
+            selectedIndex: selectedIndex,
+            palette: palette,
+            compact: compact,
+            equalWidth: equalWidth
+        ) { idx in
+            if idx >= 0 && idx < options.count && idx != selectedIndex {
+                onSelect(options[idx])
             }
-        )
-    }
+        }
+    )
 }
 
 private struct CraftSegmentedControlBody: View {

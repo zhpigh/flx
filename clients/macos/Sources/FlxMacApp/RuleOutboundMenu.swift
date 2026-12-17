@@ -34,19 +34,22 @@ enum RuleVisuals {
 }
 
 /// Reusable grouped Menu items for selecting `auto:<REGION>` / `auto:fastest` / `direct` / `reject` / concrete nodes.
-struct RuleOutboundMenuItems: View {
-    @ObservedObject var viewModel: AppViewModel
-    @ObservedObject var localeStore: GlobalLocaleStore
-    let currentTarget: String
-    var showRttHint: Bool = false
-    let onSelect: (String) -> Void
-
-    var body: AnyView {
-        flxErase {
-        let autoTargets = viewModel.availableAutoPolicyTargets.filter {
-            $0.lowercased().hasPrefix("auto:")
-        }
-
+@MainActor @inline(never)
+func RuleOutboundMenuItems(
+    viewModel: AppViewModel,
+    localeStore: GlobalLocaleStore,
+    currentTarget: String,
+    showRttHint: Bool = false,
+    onSelect: @escaping (String) -> Void
+) -> AnyView {
+    let autoTargets = viewModel.availableAutoPolicyTargets.filter { $0.lowercased().hasPrefix("auto:") }
+    func menuButton(label: String, target: String) -> AnyView {
+        let selected = currentTarget.caseInsensitiveCompare(target) == .orderedSame
+        return AnyView(Button { onSelect(target) } label: {
+            if selected { Label(label, systemImage: "checkmark") } else { Text(label) }
+        })
+    }
+    return AnyView(Group {
         Section(localeStore.ui("rules.target.section_auto")) {
             ForEach(autoTargets, id: \.self) { target in
                 let label = showRttHint
@@ -55,14 +58,11 @@ struct RuleOutboundMenuItems: View {
                 menuButton(label: label, target: target)
             }
         }
-
         Section(localeStore.ui("rules.target.section_builtin")) {
             ForEach(["direct", "reject"], id: \.self) { target in
-                let label = RuleTargetFormatter.humanOutboundLabel(for: target, localeStore: localeStore)
-                menuButton(label: label, target: target)
+                menuButton(label: RuleTargetFormatter.humanOutboundLabel(for: target, localeStore: localeStore), target: target)
             }
         }
-
         if !viewModel.routableUserNodes.isEmpty {
             Section(localeStore.ui("rules.target.section_nodes")) {
                 ForEach(viewModel.routableUserNodes) { node in
@@ -70,20 +70,7 @@ struct RuleOutboundMenuItems: View {
                 }
             }
         }
-    }
-    }
-
-    private func menuButton(label: String, target: String) -> some View {
-        Button {
-            onSelect(target)
-        } label: {
-            if currentTarget.caseInsensitiveCompare(target) == .orderedSame {
-                Label(label, systemImage: "checkmark")
-            } else {
-                Text(label)
-            }
-        }
-    }
+    })
 }
 
 /// Crisp, Lux-compliant row for a single persistent four-layer routing rule:

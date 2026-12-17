@@ -139,12 +139,15 @@ public final class ThemeController: ObservableObject {
 
     public init(
         defaults: UserDefaults = .standard,
-        systemAppearance: EffectiveAppearance = .light
+        systemAppearance: EffectiveAppearance = .light,
+        initialPreference: ThemePreference? = nil
     ) {
         self.defaults = defaults
         self.systemAppearance = systemAppearance
-        if let raw = defaults.string(forKey: Self.storageKey),
-           let parsed = ThemePreference.fromLegacyRawValue(raw) {
+        if let initialPreference {
+            self.preference = initialPreference
+        } else if let raw = defaults.string(forKey: Self.storageKey),
+                  let parsed = ThemePreference.fromLegacyRawValue(raw) {
             self.preference = parsed
         } else {
             self.preference = .system

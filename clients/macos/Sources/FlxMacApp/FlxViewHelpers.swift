@@ -51,12 +51,8 @@ enum FlxAnyViewBuilder {
     @inline(never) static func buildExpression(_ v: Text) -> FlxSlot { .one(AnyView(v)) }
     @inline(never) static func buildExpression(_ v: Spacer) -> FlxSlot { .one(AnyView(v)) }
     @inline(never) static func buildExpression(_ v: Color) -> FlxSlot { .one(AnyView(v)) }
-    @inline(never) static func buildExpression(_ v: CraftStatusDot) -> FlxSlot { .one(AnyView(v)) }
     @inline(never) static func buildExpression(_ v: CraftBorderedButton) -> FlxSlot { .one(AnyView(v)) }
     @inline(never) static func buildExpression(_ v: CraftPrimaryButton) -> FlxSlot { .one(AnyView(v)) }
-    @inline(never) static func buildExpression(_ v: CraftToggleSwitch) -> FlxSlot { .one(AnyView(v)) }
-    @inline(never) static func buildExpression(_ v: CraftProtocolBadge) -> FlxSlot { .one(AnyView(v)) }
-    @inline(never) static func buildExpression(_ v: SignalStrengthBars) -> FlxSlot { .one(AnyView(v)) }
     static func buildOptional(_ part: FlxSlot?) -> FlxSlot { part ?? .empty }
     static func buildEither(first: FlxSlot) -> FlxSlot { first }
     static func buildEither(second: FlxSlot) -> FlxSlot { second }

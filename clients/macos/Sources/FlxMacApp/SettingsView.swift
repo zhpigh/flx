@@ -3,10 +3,18 @@
 import FlxClientCore
 import SwiftUI
 
-/// Page 4 (`Settings`): Clean calm settings cards (`12 pt` radius, `0.5 pt` hairline border):
-/// - General card: strictly 3 Appearance options (`System | Light | Dark`) + Language menu
-/// - Collapsed-by-default `DisclosureGroup` (`Advanced`) tucking away local proxy port & takeover internals
+/// Page 4 (`Settings`): Six-app unified section order (`sovereign.prefs.v1`):
+/// 1. General (Language & Appearance)
+/// 2. AI & Models (Wave 46 `sovereign.brain.v1` reserved entry)
+/// 3. System Permissions (`sovereign.permissions.v1`)
+/// 4. Feedback & Suggestions (`sovereign.feedback.v1`)
+/// 5. flx Preferences (Launch at Login & Subscription auto-refresh)
+/// 6. Advanced (collapsed by default)
 struct SettingsView: View {
+    private static let priorityLanguageOrder: [String] = [
+        "zh-Hans", "zh-Hant", "en", "ja", "ko", "de", "fr", "es"
+    ]
+
     @ObservedObject var viewModel: AppViewModel
     @ObservedObject var themeController: ThemeController
     @ObservedObject var localeStore: GlobalLocaleStore
@@ -24,13 +32,8 @@ struct SettingsView: View {
 
     private var selectedLanguageLabel: String {
         let pref = localeStore.preference
-        if pref.lowercased() == "system" {
-            return followSystemLabel
-        }
-        if let entry = localeStore.entry(for: pref) {
-            return entry.endonym
-        }
-        return pref
+        if pref.lowercased() == "system" { return followSystemLabel }
+        return localeStore.entry(for: pref)?.endonym ?? pref
     }
 
     private func selectLocale(_ next: String) {
@@ -41,16 +44,13 @@ struct SettingsView: View {
         }
     }
 
-    private func langMenuItem(_ title: String, code: String) -> some View {
-        Button {
+    private func langMenuItem(_ title: String, code: String) -> AnyView {
+        let selected = localeStore.preference.caseInsensitiveCompare(code) == .orderedSame
+        return AnyView(Button {
             selectLocale(code)
         } label: {
-            if localeStore.preference.caseInsensitiveCompare(code) == .orderedSame {
-                Label(title, systemImage: "checkmark")
-            } else {
-                Text(title)
-            }
-        }
+            if selected { Label(title, systemImage: "checkmark") } else { Text(title) }
+        })
     }
 
     var body: AnyView {
@@ -59,9 +59,7 @@ struct SettingsView: View {
                 FlxHStack(alignment: .center) {
                     flxText(localeStore.ui("settings.title"), 22, .semibold, palette.textPrimary)
                         .flxTrack(-0.35)
-
                     Spacer()
-
                     if showSavedIndicator {
                         FlxHStack(spacing: 5) {
                             flxIcon("checkmark", 10.5, .semibold, palette.statusGreen)
@@ -73,12 +71,21 @@ struct SettingsView: View {
                     }
                 }
 
+                // 1. General (Language & Appearance)
                 generalCard
+                // 2. AI & Models (Wave 46 placeholder)
+                aiModelsCard
+                // 3. System Permissions (sovereign.permissions.v1)
                 FlxPermissionsUI.settingsSection(
                     viewModel: viewModel,
                     localeStore: localeStore,
                     palette: palette
                 )
+                // 4. Feedback & Suggestions (sovereign.feedback.v1)
+                feedbackCard
+                // 5. Product-Specific (flx)
+                productSettingsCard
+                // 6. Advanced (collapsed by default)
                 advancedCard
             }
             .flxFlexFrame(maxWidth: 660, alignment: .leading)
@@ -92,40 +99,82 @@ struct SettingsView: View {
         }
     }
 
-    private var generalCard: AnyView {
-        FlxVStack(alignment: .leading, spacing: 8) {
-            flxText(localeStore.ui("settings.general"), 11.5, .medium, palette.textSecondary)
+    private func sectionCard(titleKey: String, _ rows: [AnyView]) -> AnyView {
+        var stacked: [AnyView] = []
+        for idx in 0..<rows.count {
+            if idx > 0 { stacked.append(hairlineDivider) }
+            stacked.append(rows[idx])
+        }
+        return FlxVStack(alignment: .leading, spacing: 8) {
+            flxText(localeStore.ui(titleKey), 11.5, .medium, palette.textSecondary)
                 .flxPad(.leading, 4)
-
-            FlxVStack(spacing: 0) {
-                themeRow
-                hairlineDivider
-                languageRow
-                hairlineDivider
-                launchAtLoginRow
-                hairlineDivider
-                autoRefreshRow
-                hairlineDivider
-                feedbackRow
-            }
-            .craftElevatedCard(palette: palette, cornerRadius: 12)
+            flxVList(spacing: 0, stacked)
+                .craftElevatedCard(palette: palette, cornerRadius: 12)
         }
     }
 
+    private var generalCard: AnyView {
+        sectionCard(titleKey: "settings.general", [themeRow, languageRow])
+    }
+
+    private func labeledRow(
+        icon: String,
+        titleKey: String,
+        hintKey: String? = nil,
+        wrapHint: Bool = false,
+        trailing: AnyView
+    ) -> AnyView {
+        FlxHStack(alignment: .center, spacing: 12) {
+            FlxHStack(spacing: 8) {
+                flxIcon(icon, 13.5, .regular, palette.textSecondary).flxFrame(width: 18)
+                if let hintKey {
+                    let hint = flxText(localeStore.ui(hintKey), 11, .regular, palette.textTertiary)
+                    FlxVStack(alignment: .leading, spacing: 2) {
+                        flxText(localeStore.ui(titleKey), 13, .medium, palette.textPrimary)
+                        wrapHint ? hint.flxFixed(horizontal: false, vertical: true) : hint.flxLineLimit(1)
+                    }
+                } else {
+                    flxText(localeStore.ui(titleKey), 13, .medium, palette.textPrimary)
+                }
+            }
+            Spacer(minLength: 12)
+            trailing
+        }
+    }
+
+    private var aiModelsCard: AnyView {
+        let badge = flxText(localeStore.ui("settings.coming_soon"), 11, .medium, palette.textSecondary)
+            .flxLineLimit(1)
+            .flxPad(.horizontal, 8)
+            .flxFrame(height: 22)
+            .craftCapsuleSurface(fill: palette.badgeFill, border: palette.badgeBorder, lineWidth: 0.5)
+        let row = labeledRow(
+            icon: "cpu",
+            titleKey: "settings.ai_models_title",
+            hintKey: "settings.ai_models_hint",
+            wrapHint: true,
+            trailing: badge
+        ).flxPad(flxEdge(16, 11))
+        return sectionCard(titleKey: "settings.ai_models", [row])
+    }
+
+    private var feedbackCard: AnyView {
+        sectionCard(titleKey: "settings.feedback_section", [feedbackRow])
+    }
+
+    private var productSettingsCard: AnyView {
+        sectionCard(titleKey: "settings.product_section", [launchAtLoginRow, autoRefreshRow])
+    }
+
     private var hairlineDivider: AnyView {
-        flxDivider(palette.hairline)
-            .flxPad(.horizontal, 16)
+        flxDivider(palette.hairline).flxPad(.horizontal, 16)
     }
 
     private var themeRow: AnyView {
-        FlxHStack(alignment: .center, spacing: 12) {
-            FlxHStack(spacing: 8) {
-                flxIcon("circle.lefthalf.filled", 13.5, .regular, palette.textSecondary)
-                    .flxFrame(width: 18)
-                flxText(localeStore.ui("prefs.theme"), 13, .medium, palette.textPrimary)
-            }
-            Spacer(minLength: 12)
-            CraftSegmentedControl(
+        labeledRow(
+            icon: "circle.lefthalf.filled",
+            titleKey: "prefs.theme",
+            trailing: CraftSegmentedControl(
                 options: ThemePreference.allCases,
                 selection: themeController.preference,
                 label: { localeStore.ui("prefs.theme.\($0.rawValue)") },
@@ -136,67 +185,53 @@ struct SettingsView: View {
                     flashSavedBadge()
                 }
             }
-        }
+        )
         .flxPad(.horizontal, 16)
         .flxFrame(height: 52)
     }
 
     private var languageRow: AnyView {
-        FlxHStack(alignment: .center, spacing: 12) {
-            FlxHStack(spacing: 8) {
-                flxIcon("globe", 13.5, .regular, palette.textSecondary)
-                    .flxFrame(width: 18)
-                flxText(localeStore.ui("prefs.language"), 13, .medium, palette.textPrimary)
-            }
-            Spacer(minLength: 12)
-            FlxHStack(spacing: 8) {
-                flxText(selectedLanguageLabel, 12.5, .medium, palette.textPrimary)
-                    .flxLineLimit(1, trunc: .tail)
-                flxIcon("chevron.up.chevron.down", 10, .medium, palette.textSecondary)
-            }
-            .flxPad(.horizontal, 10)
-            .flxFrame(height: 28)
-            .craftBoxSurface(
-                fill: isLanguageMenuHovered ? palette.rowHoverFill : palette.inputFill,
-                border: palette.cardBorder,
-                radius: 7,
-                lineWidth: 0.5
-            )
-            .overlay {
-                Menu {
-                    langMenuItem(followSystemLabel, code: "system")
-                    Divider()
-                    ForEach(languageChoices) { entry in
-                        langMenuItem(entry.endonym, code: entry.code)
-                    }
-                } label: {
-                    Color.clear
-                }
-                .menuStyle(.borderlessButton)
-                .menuIndicator(.hidden)
-                .flxFlexFrame(maxWidth: .infinity, maxHeight: .infinity)
-            }
-            .flxShapeRR(7)
-            .flxHover { isLanguageMenuHovered = $0 }
+        let picker = FlxHStack(spacing: 8) {
+            flxText(selectedLanguageLabel, 12.5, .medium, palette.textPrimary)
+                .flxLineLimit(1, trunc: .tail)
+            flxIcon("chevron.up.chevron.down", 10, .medium, palette.textSecondary)
         }
-        .flxPad(.horizontal, 16)
-        .flxFrame(height: 48)
+        .flxPad(.horizontal, 10)
+        .flxFrame(height: 28)
+        .craftBoxSurface(
+            fill: isLanguageMenuHovered ? palette.rowHoverFill : palette.inputFill,
+            border: palette.cardBorder,
+            radius: 7,
+            lineWidth: 0.5
+        )
+        .overlay {
+            Menu {
+                langMenuItem(followSystemLabel, code: "system")
+                Divider()
+                ForEach(languageChoices) { entry in
+                    langMenuItem(entry.endonym, code: entry.code)
+                }
+            } label: {
+                Color.clear
+            }
+            .menuStyle(.borderlessButton)
+            .menuIndicator(.hidden)
+            .flxFlexFrame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+        .flxShapeRR(7)
+        .flxHover { isLanguageMenuHovered = $0 }
+        return labeledRow(icon: "globe", titleKey: "prefs.language", trailing: picker)
+            .flxPad(.horizontal, 16)
+            .flxFrame(height: 48)
     }
 
     private var launchAtLoginRow: AnyView {
-        AnyView(FlxVStack(alignment: .leading, spacing: 4) {
-            FlxHStack(alignment: .center, spacing: 12) {
-                FlxHStack(spacing: 8) {
-                    flxIcon("power.circle", 13.5, .regular, palette.textSecondary)
-                        .flxFrame(width: 18)
-                    FlxVStack(alignment: .leading, spacing: 2) {
-                        flxText(localeStore.ui("settings.launch_at_login"), 13, .medium, palette.textPrimary)
-                        flxText(localeStore.ui("settings.launch_at_login_hint"), 11, .regular, palette.textTertiary)
-                            .flxLineLimit(1)
-                    }
-                }
-                Spacer(minLength: 12)
-                CraftToggleSwitch(
+        FlxVStack(alignment: .leading, spacing: 4) {
+            labeledRow(
+                icon: "power.circle",
+                titleKey: "settings.launch_at_login",
+                hintKey: "settings.launch_at_login_hint",
+                trailing: CraftToggleSwitch(
                     isOn: viewModel.launchAtLoginEnabled,
                     activeColor: palette.accent,
                     palette: palette
@@ -206,29 +241,22 @@ struct SettingsView: View {
                         flashSavedBadge()
                     }
                 }
-            }
+            )
             if let statusMsg = viewModel.launchAtLoginStatusMessage, !statusMsg.isEmpty {
                 flxText(statusMsg, 11, .regular, palette.statusAmber)
                     .flxPad(.leading, 26)
                     .flxFixed(horizontal: false, vertical: true)
             }
         }
-        .flxPad(flxEdge(16, 11)))
+        .flxPad(flxEdge(16, 11))
     }
 
     private var autoRefreshRow: AnyView {
-        AnyView(FlxHStack(alignment: .center, spacing: 12) {
-            FlxHStack(spacing: 8) {
-                flxIcon("arrow.triangle.2.circlepath", 13.5, .regular, palette.textSecondary)
-                    .flxFrame(width: 18)
-                FlxVStack(alignment: .leading, spacing: 2) {
-                    flxText(localeStore.ui("settings.auto_refresh_subs"), 13, .medium, palette.textPrimary)
-                    flxText(localeStore.ui("settings.auto_refresh_subs_hint"), 11, .regular, palette.textTertiary)
-                        .flxLineLimit(1)
-                }
-            }
-            Spacer(minLength: 12)
-            CraftToggleSwitch(
+        labeledRow(
+            icon: "arrow.triangle.2.circlepath",
+            titleKey: "settings.auto_refresh_subs",
+            hintKey: "settings.auto_refresh_subs_hint",
+            trailing: CraftToggleSwitch(
                 isOn: viewModel.autoRefreshSubscriptionsEnabled,
                 activeColor: palette.accent,
                 palette: palette
@@ -236,23 +264,16 @@ struct SettingsView: View {
                 viewModel.setAutoRefreshSubscriptions(next)
                 flashSavedBadge()
             }
-        }
-        .flxPad(flxEdge(16, 11)))
+        )
+        .flxPad(flxEdge(16, 11))
     }
 
     private var feedbackRow: AnyView {
-        AnyView(FlxHStack(alignment: .center, spacing: 12) {
-            FlxHStack(spacing: 8) {
-                flxIcon("bubble.left.and.exclamationmark.bubble.right", 13.5, .regular, palette.textSecondary)
-                    .flxFrame(width: 18)
-                FlxVStack(alignment: .leading, spacing: 2) {
-                    flxText(localeStore.ui("settings.feedback"), 13, .medium, palette.textPrimary)
-                    flxText(localeStore.ui("settings.feedback_hint"), 11, .regular, palette.textTertiary)
-                        .flxLineLimit(1)
-                }
-            }
-            Spacer(minLength: 12)
-            CraftBorderedButton(
+        labeledRow(
+            icon: "bubble.left.and.exclamationmark.bubble.right",
+            titleKey: "settings.feedback",
+            hintKey: "settings.feedback_hint",
+            trailing: AnyView(CraftBorderedButton(
                 title: localeStore.ui("settings.feedback_open"),
                 systemImage: "paperplane",
                 height: 28,
@@ -260,9 +281,9 @@ struct SettingsView: View {
                 palette: palette
             ) {
                 viewModel.openFeedbackSheet(fromPendingCrash: false)
-            }
-        }
-        .flxPad(flxEdge(16, 11)))
+            })
+        )
+        .flxPad(flxEdge(16, 11))
     }
 
     private var advancedCard: AnyView {
@@ -273,7 +294,7 @@ struct SettingsView: View {
             )
         ) {
             FlxVStack(spacing: 0) {
-                Rectangle().fill(palette.hairline).flxFrame(height: 0.5).flxPad(.top, 10)
+                flxDivider(palette.hairline).flxPad(.top, 10)
                 FlxHStack {
                     flxText(localeStore.ui("settings.sysproxy_state"), 12.5, .medium, palette.textPrimary)
                     Spacer()
@@ -283,7 +304,7 @@ struct SettingsView: View {
                     }
                 }
                 .flxFrame(height: 42)
-                Rectangle().fill(palette.hairline).flxFrame(height: 0.5)
+                flxDivider(palette.hairline)
                 FlxHStack {
                     flxText(localeStore.ui("settings.local_proxy"), 12.5, .medium, palette.textPrimary)
                     Spacer()
@@ -291,7 +312,7 @@ struct SettingsView: View {
                         .ltrTechnicalField()
                 }
                 .flxFrame(height: 42)
-                Rectangle().fill(palette.hairline).flxFrame(height: 0.5)
+                flxDivider(palette.hairline)
                 FlxHStack {
                     flxText(localeStore.ui("settings.dns_health"), 12.5, .medium, palette.textPrimary)
                     Spacer()
@@ -302,7 +323,7 @@ struct SettingsView: View {
                 }
                 .flxFrame(height: 42)
                 if let healthy = viewModel.status?.healthyCount, let quarantined = viewModel.status?.quarantinedCount, (healthy + quarantined) > 0 {
-                    Rectangle().fill(palette.hairline).flxFrame(height: 0.5)
+                    flxDivider(palette.hairline)
                     FlxHStack {
                         flxText(localeStore.ui("settings.node_health"), 12.5, .medium, palette.textPrimary)
                         Spacer()
@@ -353,16 +374,20 @@ struct SettingsView: View {
            let selectedEntry = localeStore.entry(for: pref) {
             bundled.insert(selectedEntry, at: 0)
         }
-        return bundled
+        let rank: [String: Int] = Dictionary(uniqueKeysWithValues: Self.priorityLanguageOrder.enumerated().map { ($1.lowercased(), $0) })
+        return bundled.sorted { lhs, rhs in
+            let rl = rank[lhs.code.lowercased()] ?? Int.max
+            let rr = rank[rhs.code.lowercased()] ?? Int.max
+            if rl != rr { return rl < rr }
+            return lhs.code < rhs.code
+        }
     }
 
     private func flashSavedBadge() {
         showSavedIndicator = true
         Task {
             try? await Task.sleep(nanoseconds: 1_800_000_000)
-            await MainActor.run {
-                showSavedIndicator = false
-            }
+            await MainActor.run { showSavedIndicator = false }
         }
     }
 }

@@ -598,6 +598,14 @@
       "perm.status.enabled",
       "perm.status.not_enabled",
       "perm.status.optional"
+    ],
+    "w45": [
+      "settings.ai_models",
+      "settings.ai_models_hint",
+      "settings.ai_models_title",
+      "settings.coming_soon",
+      "settings.feedback_section",
+      "settings.product_section"
     ]
   },
   "entries": {
@@ -3419,8 +3427,8 @@
     },
     "prefs.theme.system": {
       "en": "System",
-      "zh-Hans": "系统",
-      "zh-Hant": "系統",
+      "zh-Hans": "跟随系统",
+      "zh-Hant": "跟隨系統",
       "ja": "システム",
       "de": "System",
       "ar": "النظام"
@@ -5248,6 +5256,54 @@
       "ja": "このサークルに自分のVPNを共有",
       "de": "Mein VPN für diesen Kreis freigeben",
       "ar": "مشاركة VPN الخاص بي مع هذه الدائرة"
+    },
+    "settings.ai_models": {
+      "en": "AI & Models",
+      "zh-Hans": "AI 与模型",
+      "zh-Hant": "AI 與模型",
+      "ja": "AI とモデル",
+      "de": "KI & Modelle",
+      "ar": "الذكاء الاصطناعي والنماذج"
+    },
+    "settings.ai_models_title": {
+      "en": "Shared AI & Model Configuration",
+      "zh-Hans": "共享 AI 与模型配置",
+      "zh-Hant": "共用 AI 與模型設定",
+      "ja": "共有 AI・モデル設定",
+      "de": "Gemeinsame KI- und Modellkonfiguration",
+      "ar": "إعدادات الذكاء والنماذج المشتركة"
+    },
+    "settings.ai_models_hint": {
+      "en": "Configure once and share seamlessly across apps. Arriving in the next update.",
+      "zh-Hans": "一次配置，全系应用自动共享。将于下个版本开放。",
+      "zh-Hant": "一次設定，全系列應用自動共用。將於下個版本開放。",
+      "ja": "一度の設定で全アプリから共通利用できます。次期アップデートで公開予定です。",
+      "de": "Einmal einrichten und in allen Apps gemeinsam nutzen. Kommt im nächsten Update.",
+      "ar": "إعداد واحد مشترك تلقائياً بين جميع التطبيقات. سيتوفر في التحديث القادم."
+    },
+    "settings.coming_soon": {
+      "en": "Coming Soon",
+      "zh-Hans": "即将推出",
+      "zh-Hant": "即將推出",
+      "ja": "近日公開",
+      "de": "Demnächst",
+      "ar": "قريباً"
+    },
+    "settings.feedback_section": {
+      "en": "Feedback & Suggestions",
+      "zh-Hans": "问题与建议",
+      "zh-Hant": "問題與建議",
+      "ja": "フィードバックとご提案",
+      "de": "Feedback & Vorschläge",
+      "ar": "الملاحظات والاقتراحات"
+    },
+    "settings.product_section": {
+      "en": "flx Preferences",
+      "zh-Hans": "flx 专属设置",
+      "zh-Hant": "flx 專屬設定",
+      "ja": "flx 専用設定",
+      "de": "flx-Einstellungen",
+      "ar": "إعدادات flx الخاصة"
     }
   }
 }

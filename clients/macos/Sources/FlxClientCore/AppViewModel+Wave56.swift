@@ -64,6 +64,7 @@ public extension AppViewModel {
 
     func setThemePreference(_ pref: ThemePreference) async {
         themeController.setPreference(pref)
+        _ = sovereignPrefsStore?.write(language: localeStore.preference, theme: pref)
         _ = FlxRuntimeAppIconSync.shared.sync(for: SystemAppearanceResolver.currentTheme())
         let env = await transport.setPreferences(
             theme: pref,
@@ -77,6 +78,7 @@ public extension AppViewModel {
 
     func setLocalePreference(_ pref: String) async {
         localeStore.setPreference(pref)
+        _ = sovereignPrefsStore?.write(language: localeStore.preference, theme: themeController.preference)
         let env = await transport.setPreferences(
             localePref: localeStore.preference,
             reason: "instant locale auto-save",
@@ -84,6 +86,47 @@ public extension AppViewModel {
         )
         if env.ok {
             await refreshIfChanged(force: true)
+        }
+    }
+
+    /// Starts millisecond cross-app hot sync watching `~/.config/sovereign/prefs.json`.
+    func startSovereignPrefsSync() {
+        guard let store = sovereignPrefsStore else { return }
+        store.setOnExternalChange { [weak self] prefs in
+            guard let self else { return }
+            self.applyExternalSovereignPrefs(prefs)
+        }
+        store.startWatching()
+    }
+
+    func stopSovereignPrefsSync() {
+        sovereignPrefsStore?.setOnExternalChange(nil)
+        sovereignPrefsStore?.stopWatching()
+    }
+
+    /// Applies an external `sovereign.prefs.v1` change without writing back (zero loop)
+    /// while keeping Dock icon strictly bound to macOS system appearance.
+    func applyExternalSovereignPrefs(_ prefs: SovereignPrefs) {
+        let nextTheme = prefs.themePreference
+        let themeChanged = themeController.preference != nextTheme
+        if themeChanged {
+            themeController.setPreference(nextTheme)
+        }
+        let nextLang = prefs.language
+        let langChanged = localeStore.preference.caseInsensitiveCompare(nextLang) != .orderedSame
+        if langChanged {
+            localeStore.setPreference(nextLang)
+        }
+        _ = FlxRuntimeAppIconSync.shared.sync(for: SystemAppearanceResolver.currentTheme())
+        guard themeChanged || langChanged else { return }
+        Task { [weak self] in
+            guard let self else { return }
+            _ = await self.transport.setPreferences(
+                theme: themeChanged ? nextTheme : nil,
+                localePref: langChanged ? self.localeStore.preference : nil,
+                reason: "sovereign prefs hot sync",
+                locale: self.localeStore.requestedLocale
+            )
         }
     }
 

@@ -144,6 +144,7 @@ public final class AppViewModel: ObservableObject {
     public let themeController: ThemeController
     public let localeStore: GlobalLocaleStore
     public let permissionCenter: FlxPermissionCenter
+    public let sovereignPrefsStore: SovereignPrefsStore?
     internal let nodeOverrideStore: NodeOverrideStore
     internal let autoRefreshStore: AutoRefreshPreferenceStore
     internal let launchAtLoginManager: LaunchAtLoginManaging
@@ -182,11 +183,13 @@ public final class AppViewModel: ObservableObject {
         nodeOverrideDefaults: UserDefaults = .standard,
         launchAtLoginManager: LaunchAtLoginManaging = NativeLaunchAtLoginManager(),
         deferLaunchAtLoginSync: Bool = true,
-        permissionCenter: FlxPermissionCenter? = nil
+        permissionCenter: FlxPermissionCenter? = nil,
+        sovereignPrefsStore: SovereignPrefsStore? = nil
     ) {
         self.transport = transport
         self.themeController = themeController
         self.localeStore = localeStore ?? GlobalLocaleStore()
+        self.sovereignPrefsStore = sovereignPrefsStore
         self.offlineGraceSeconds = offlineGraceSeconds
         self.toastAutoDismissSeconds = toastAutoDismissSeconds
         self.nowProvider = nowProvider
@@ -206,13 +209,9 @@ public final class AppViewModel: ObservableObject {
     }
 
     deinit {
-        pollTask?.cancel()
-        toastDismissTask?.cancel()
-        firewallClearedTask?.cancel()
-        networkWakeObserver?.stop()
-        if let token = appNapActivityToken {
-            ProcessInfo.processInfo.endActivity(token)
-        }
+        pollTask?.cancel(); toastDismissTask?.cancel(); firewallClearedTask?.cancel()
+        networkWakeObserver?.stop(); sovereignPrefsStore?.stopWatching()
+        if let token = appNapActivityToken { ProcessInfo.processInfo.endActivity(token) }
     }
 
     /// Start periodic background polling (1.5s interval) without redundant UI mutations.

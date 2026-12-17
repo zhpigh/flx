@@ -31,7 +31,8 @@ public final class GlobalLocaleStore: ObservableObject {
         localesDirectory: URL? = nil,
         defaults: UserDefaults = .standard,
         preferredLanguages: [String]? = nil,
-        deferArchiveLoad: Bool = false
+        deferArchiveLoad: Bool = false,
+        initialPreference: String? = nil
     ) {
         self.defaults = defaults
         self.explicitLocalesDir = localesDirectory
@@ -39,8 +40,10 @@ public final class GlobalLocaleStore: ObservableObject {
             preferredLanguages: preferredLanguages ?? Locale.preferredLanguages
         )
 
-        if let saved = defaults.string(forKey: Self.storageKey),
-           !saved.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+        if let initialPreference {
+            self.preference = SovereignPrefs.normalizeLanguage(initialPreference)
+        } else if let saved = defaults.string(forKey: Self.storageKey),
+                  !saved.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             self.preference = saved.lowercased() == "system"
                 ? "system"
                 : (BCP47Resolver.canonicalize(saved) ?? "system")

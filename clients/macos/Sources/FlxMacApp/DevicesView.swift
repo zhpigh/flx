@@ -288,7 +288,7 @@ struct DevicesView: View {
                         .flxFrame(width: 20, height: 20)
                         .craftBg(isMenuHovered ? palette.rowSelectedFill : .clear, radius: 5)
                 }
-                .flxBorderlessMenu().menuIndicator(.hidden).fixedSize()
+                .flxBorderlessMenu(hiddenIndicator: true).flxFixed(horizontal: true, vertical: true)
                 .flxHelp(localeStore.ui("devices.actions_help"))
                 .flxHover { hovering in hoveredMenuPeerId = hovering ? device.id : (hoveredMenuPeerId == device.id ? nil : hoveredMenuPeerId) }
             }
@@ -301,57 +301,54 @@ struct DevicesView: View {
         .flxAny()
     }
 
-    @ViewBuilder
-    private func deviceMenuItems(for device: UnifiedMeshDevice) -> some View {
-        if device.isConnected {
-            if let meshPeer = device.meshRecord {
+    @inline(never)
+    private func deviceMenuItems(for device: UnifiedMeshDevice) -> AnyView {
+        AnyView(Group {
+            if device.isConnected {
+                if let meshPeer = device.meshRecord {
+                    Button {
+                        selectedPeerId = device.id
+                        Task { await viewModel.pinTrafficViaPeer(meshPeer) }
+                    } label: {
+                        Label(localeStore.ui("devices.ctx_borrow_egress"), systemImage: "arrow.triangle.branch")
+                    }
+                    .disabled(viewModel.isUpdatingLiquidPolicy)
+                }
                 Button {
                     selectedPeerId = device.id
-                    Task { await viewModel.pinTrafficViaPeer(meshPeer) }
+                    let target = device.virtualIp.isEmpty ? device.name : device.virtualIp
+                    Task { await viewModel.resolveLiquidRoute(target: target) }
                 } label: {
-                    Label(localeStore.ui("devices.ctx_borrow_egress"), systemImage: "arrow.triangle.branch")
+                    Label(localeStore.ui("devices.ctx_probe_path"), systemImage: "speedometer")
                 }
-                .flxDisabled(viewModel.isUpdatingLiquidPolicy)
+                .disabled(viewModel.isResolvingLiquidRoute)
+                Button {
+                    Task { _ = await viewModel.disconnectTrustedPeer(peerId: device.id) }
+                } label: {
+                    Label(localeStore.ui("devices.disconnect"), systemImage: "bolt.slash")
+                }
+                .disabled(viewModel.isMutatingPeerLifecycle)
+            } else {
+                Button {
+                    Task { _ = await viewModel.reconnectTrustedPeer(peerId: device.id) }
+                } label: {
+                    Label(localeStore.ui("devices.reconnect"), systemImage: "arrow.triangle.2.circlepath")
+                }
+                .disabled(viewModel.isMutatingPeerLifecycle)
             }
-
             Button {
-                selectedPeerId = device.id
-                let target = device.virtualIp.isEmpty ? device.name : device.virtualIp
-                Task { await viewModel.resolveLiquidRoute(target: target) }
+                Task { await viewModel.fetchDevicesCollections() }
             } label: {
-                Label(localeStore.ui("devices.ctx_probe_path"), systemImage: "speedometer")
+                Label(localeStore.ui("devices.ctx_refresh"), systemImage: "arrow.clockwise")
             }
-            .flxDisabled(viewModel.isResolvingLiquidRoute)
-
-            Button {
-                Task { _ = await viewModel.disconnectTrustedPeer(peerId: device.id) }
+            Divider()
+            Button(role: .destructive) {
+                confirmForget(device)
             } label: {
-                Label(localeStore.ui("devices.disconnect"), systemImage: "bolt.slash")
+                Label(localeStore.ui("devices.ctx_forget"), systemImage: "trash")
             }
-            .flxDisabled(viewModel.isMutatingPeerLifecycle)
-        } else {
-            Button {
-                Task { _ = await viewModel.reconnectTrustedPeer(peerId: device.id) }
-            } label: {
-                Label(localeStore.ui("devices.reconnect"), systemImage: "arrow.triangle.2.circlepath")
-            }
-            .flxDisabled(viewModel.isMutatingPeerLifecycle)
-        }
-
-        Button {
-            Task { await viewModel.fetchDevicesCollections() }
-        } label: {
-            Label(localeStore.ui("devices.ctx_refresh"), systemImage: "arrow.clockwise")
-        }
-
-        Divider()
-
-        Button(role: .destructive) {
-            confirmForget(device)
-        } label: {
-            Label(localeStore.ui("devices.ctx_forget"), systemImage: "trash")
-        }
-        .flxDisabled(viewModel.isMutatingPeerLifecycle)
+            .disabled(viewModel.isMutatingPeerLifecycle)
+        })
     }
 
     private func confirmForget(_ device: UnifiedMeshDevice) {

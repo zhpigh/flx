@@ -44,6 +44,41 @@ public extension AppViewModel {
         }
     }
 
+    /// Shared `rules.set` mutation executor collapsing duplicate async state machines.
+    private func runRuleMutation(
+        refreshRulesAfter: Bool,
+        clearError: Bool,
+        feedback: String? = nil,
+        logSummary: String? = nil,
+        logDetail: ((RulesSetResult) -> String?)? = nil,
+        call: () async -> ResponseEnvelope
+    ) async -> Bool {
+        isMutatingRule = true
+        if clearError { lastRuleMutationError = nil }
+        defer { isMutatingRule = false }
+
+        let env = await call()
+        lastEnvelope = env
+        if env.ok, let result = env.facts.decode(RulesSetResult.self) {
+            userRules = result.rules
+            applyBackendNodePolicies(result.nodePolicies)
+            if clearError { lastRuleMutationError = nil }
+            if let feedback { flashRuleFeedback(feedback, isError: false) }
+            if let logSummary {
+                appendRuntimeLog(category: .rule, source: .rule, summary: logSummary, detail: logDetail?(result))
+            }
+            await refreshIfChanged(force: true)
+            if refreshRulesAfter { await refreshRules() }
+            return true
+        } else {
+            let errText = localeStore.renderEnvelopeMessage(env)
+            if clearError { lastRuleMutationError = errText }
+            flashRuleFeedback(errText, isError: true)
+            appendRuntimeLog(category: .warning, source: .rule, summary: errText)
+            return false
+        }
+    }
+
     /// Create or update a zero-regex user rule via `rules.set` with lightweight inline feedback.
     @discardableResult
     func upsertRule(
@@ -53,72 +88,32 @@ public extension AppViewModel {
         enabled: Bool = true,
         note: String? = nil
     ) async -> Bool {
-        isMutatingRule = true
-        lastRuleMutationError = nil
-        defer { isMutatingRule = false }
-
-        let env = await transport.upsertRule(
-            id: id,
-            condition: condition,
-            outbound: outbound,
-            enabled: enabled,
-            note: note,
-            locale: localeStore.requestedLocale
-        )
-        lastEnvelope = env
-        if env.ok, let result = env.facts.decode(RulesSetResult.self) {
-            userRules = result.rules
-            applyBackendNodePolicies(result.nodePolicies)
-            lastRuleMutationError = nil
-            let targetLabel = RuleTargetFormatter.humanOutboundLabel(for: outbound, localeStore: localeStore)
-            flashRuleFeedback(
-                localeStore.ui("rules.feedback_saved", params: ["target": targetLabel]),
-                isError: false
+        let targetLabel = RuleTargetFormatter.humanOutboundLabel(for: outbound, localeStore: localeStore)
+        return await runRuleMutation(
+            refreshRulesAfter: true,
+            clearError: true,
+            feedback: localeStore.ui("rules.feedback_saved", params: ["target": targetLabel]),
+            logSummary: localeStore.ui("logs.ev_rule_saved", params: ["target": targetLabel]),
+            logDetail: { $0.ruleId }
+        ) {
+            await self.transport.upsertRule(
+                id: id, condition: condition, outbound: outbound,
+                enabled: enabled, note: note, locale: self.localeStore.requestedLocale
             )
-            appendRuntimeLog(
-                category: .rule,
-                source: .rule,
-                summary: localeStore.ui("logs.ev_rule_saved", params: ["target": targetLabel]),
-                detail: result.ruleId
-            )
-            await refreshIfChanged(force: true)
-            await refreshRules()
-            return true
-        } else {
-            let errText = localeStore.renderEnvelopeMessage(env)
-            lastRuleMutationError = errText
-            flashRuleFeedback(errText, isError: true)
-            appendRuntimeLog(category: .warning, source: .rule, summary: errText)
-            return false
         }
     }
 
     /// Delete a user rule via `rules.set` (`action: "delete"`).
     @discardableResult
     func deleteRule(id: String) async -> Bool {
-        isMutatingRule = true
-        defer { isMutatingRule = false }
-
-        let env = await transport.deleteRule(id: id, locale: localeStore.requestedLocale)
-        lastEnvelope = env
-        if env.ok, let result = env.facts.decode(RulesSetResult.self) {
-            userRules = result.rules
-            applyBackendNodePolicies(result.nodePolicies)
-            flashRuleFeedback(localeStore.ui("rules.feedback_deleted"), isError: false)
-            appendRuntimeLog(
-                category: .rule,
-                source: .rule,
-                summary: localeStore.ui("logs.ev_rule_deleted"),
-                detail: id
-            )
-            await refreshIfChanged(force: true)
-            await refreshRules()
-            return true
-        } else {
-            let errText = localeStore.renderEnvelopeMessage(env)
-            flashRuleFeedback(errText, isError: true)
-            appendRuntimeLog(category: .warning, source: .rule, summary: errText)
-            return false
+        await runRuleMutation(
+            refreshRulesAfter: true,
+            clearError: false,
+            feedback: localeStore.ui("rules.feedback_deleted"),
+            logSummary: localeStore.ui("logs.ev_rule_deleted"),
+            logDetail: { _ in id }
+        ) {
+            await self.transport.deleteRule(id: id, locale: self.localeStore.requestedLocale)
         }
     }
 
@@ -126,23 +121,8 @@ public extension AppViewModel {
     @discardableResult
     func toggleRule(id: String, enabled: Bool) async -> Bool {
         guard userRules.contains(where: { $0.id == id }) else { return false }
-        isMutatingRule = true
-        lastRuleMutationError = nil
-        defer { isMutatingRule = false }
-
-        let env = await transport.toggleRule(id: id, enabled: enabled, locale: localeStore.requestedLocale)
-        lastEnvelope = env
-        if env.ok, let result = env.facts.decode(RulesSetResult.self) {
-            userRules = result.rules
-            applyBackendNodePolicies(result.nodePolicies)
-            await refreshIfChanged(force: true)
-            return true
-        } else {
-            let errText = localeStore.renderEnvelopeMessage(env)
-            lastRuleMutationError = errText
-            flashRuleFeedback(errText, isError: true)
-            appendRuntimeLog(category: .warning, source: .rule, summary: errText)
-            return false
+        return await runRuleMutation(refreshRulesAfter: false, clearError: true) {
+            await self.transport.toggleRule(id: id, enabled: enabled, locale: self.localeStore.requestedLocale)
         }
     }
 

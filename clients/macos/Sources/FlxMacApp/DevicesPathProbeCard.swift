@@ -4,93 +4,15 @@ import FlxClientCore
 import SwiftUI
 
 /// Right-stage Card 2 of `DevicesView`: Free-Flow Optimal Path status & target probe.
-struct DevicesPathProbeCard: View {
-    @ObservedObject var viewModel: AppViewModel
-    let selectedPeer: MeshPeerRecord?
-    let palette: FlxCraftPalette
-    @ObservedObject var localeStore: GlobalLocaleStore
-
-    var body: AnyView {
-        let verified = viewModel.liquidStatus?.endStateTruth.isVerified ?? false
-
-        return FlxVStack(alignment: .leading, spacing: 12) {
-            FlxHStack(spacing: 8) {
-                flxText(localeStore.ui("mesh.route_title"), 13.5, .semibold, palette.textPrimary)
-
-                Spacer()
-
-                FlxHStack(spacing: 6) {
-                    CraftStatusDot(
-                        color: verified ? palette.statusGreen : palette.textTertiary,
-                        size: 6
-                    )
-                    flxText(humanRouteSummary, 12, .medium, palette.textSecondary)
-                }
-            }
-
-            FlxHStack(spacing: 8) {
-                TextField(
-                    localeStore.ui("mesh.route_placeholder"),
-                    text: $viewModel.liquidProbeTarget
-                )
-                .flxPlainTextField()
-                .flxSetFont(flxFont(12, .regular, .monospaced))
-                .flxFg(palette.textPrimary)
-                .flxPad(.horizontal, 10)
-                .flxFrame(height: 30)
-                .craftBoxSurface(fill: palette.inputFill, border: palette.cardBorder, radius: 7)
-                .ltrTechnicalField()
-
-                CraftBorderedButton(
-                    title: localeStore.ui(
-                        viewModel.isResolvingLiquidRoute ? "mesh.route_probing" : "mesh.route_probe_btn"
-                    ),
-                    systemImage: "point.topleft.down.to.point.bottomright.curvepath",
-                    palette: palette,
-                    disabled: viewModel.isResolvingLiquidRoute
-                ) {
-                    Task { await viewModel.resolveLiquidRoute() }
-                }
-            }
-
-            if let decision = viewModel.lastLiquidDecision {
-                flxDivider(palette.hairline)
-
-                FlxHStack(spacing: 10) {
-                    CraftStatusDot(
-                        color: decision.endStateTruth.isVerified ? palette.statusGreen : palette.statusAmber,
-                        size: 6
-                    )
-                    flxText(decision.target, 12, .medium, palette.textPrimary, .monospaced)
-                        .ltrTechnicalField()
-                    Text("·").flxFg(palette.textTertiary)
-                    flxText(humanKindLabel(decision.selectedKind), 12, .regular, palette.textSecondary)
-                    Spacer()
-                    Text("\(decision.estimatedRttMs) ms")
-                        .flxSetFont(flxFont(12, .medium, .monospaced))
-                        .flxFg(
-                            craftLatencyColor(for: .measured(UInt64(decision.estimatedRttMs)), palette: palette)
-                        )
-                        .ltrTechnicalField()
-                }
-            }
-        }
-        .flxPad(16)
-        .craftElevatedCard(palette: palette, cornerRadius: 12)
-    }
-
-    private var humanRouteSummary: String {
-        if let decision = viewModel.lastLiquidDecision {
-            return "\(humanKindLabel(decision.selectedKind)) · \(decision.estimatedRttMs) ms"
-        }
-        if let peer = selectedPeer, let rtt = peer.lastRttMs, peer.linkTruth.isVerified {
-            let kind = peer.linkTruth == .directVerified ? "mesh.kind_direct" : "mesh.kind_peer"
-            return "\(localeStore.ui(kind)) · \(rtt) ms"
-        }
-        return localeStore.ui("mesh.kind_direct")
-    }
-
-    private func humanKindLabel(_ kind: LiquidRouteKind) -> String {
+@MainActor @inline(never)
+func DevicesPathProbeCard(
+    viewModel: AppViewModel,
+    selectedPeer: MeshPeerRecord?,
+    palette: FlxCraftPalette,
+    localeStore: GlobalLocaleStore
+) -> AnyView {
+    let verified = viewModel.liquidStatus?.endStateTruth.isVerified ?? false
+    func humanKindLabel(_ kind: LiquidRouteKind) -> String {
         switch kind {
         case .localDirect, .pinnedBypass: return localeStore.ui("mesh.kind_direct")
         case .peerSingleHopEgress: return localeStore.ui("mesh.kind_peer")
@@ -99,4 +21,64 @@ struct DevicesPathProbeCard: View {
         case .unreachable: return localeStore.ui("mesh.kind_unreachable")
         }
     }
+    let humanRouteSummary: String = {
+        if let decision = viewModel.lastLiquidDecision {
+            return "\(humanKindLabel(decision.selectedKind)) · \(decision.estimatedRttMs) ms"
+        }
+        if let peer = selectedPeer, let rtt = peer.lastRttMs, peer.linkTruth.isVerified {
+            let kind = peer.linkTruth == .directVerified ? "mesh.kind_direct" : "mesh.kind_peer"
+            return "\(localeStore.ui(kind)) · \(rtt) ms"
+        }
+        return localeStore.ui("mesh.kind_direct")
+    }()
+    let targetBinding = Binding<String>(
+        get: { viewModel.liquidProbeTarget },
+        set: { viewModel.liquidProbeTarget = $0 }
+    )
+
+    return FlxVStack(alignment: .leading, spacing: 12) {
+        FlxHStack(spacing: 8) {
+            flxText(localeStore.ui("mesh.route_title"), 13.5, .semibold, palette.textPrimary)
+            Spacer()
+            FlxHStack(spacing: 6) {
+                CraftStatusDot(color: verified ? palette.statusGreen : palette.textTertiary, size: 6)
+                flxText(humanRouteSummary, 12, .medium, palette.textSecondary)
+            }
+        }
+        FlxHStack(spacing: 8) {
+            TextField(localeStore.ui("mesh.route_placeholder"), text: targetBinding)
+                .flxPlainTextField()
+                .flxSetFont(flxFont(12, .regular, .monospaced))
+                .flxFg(palette.textPrimary)
+                .flxPad(.horizontal, 10)
+                .flxFrame(height: 30)
+                .craftBoxSurface(fill: palette.inputFill, border: palette.cardBorder, radius: 7)
+                .ltrTechnicalField()
+
+            CraftBorderedButton(
+                title: localeStore.ui(viewModel.isResolvingLiquidRoute ? "mesh.route_probing" : "mesh.route_probe_btn"),
+                systemImage: "point.topleft.down.to.point.bottomright.curvepath",
+                palette: palette,
+                disabled: viewModel.isResolvingLiquidRoute
+            ) {
+                Task { await viewModel.resolveLiquidRoute() }
+            }
+        }
+        if let decision = viewModel.lastLiquidDecision {
+            flxDivider(palette.hairline)
+            FlxHStack(spacing: 10) {
+                CraftStatusDot(color: decision.endStateTruth.isVerified ? palette.statusGreen : palette.statusAmber, size: 6)
+                flxText(decision.target, 12, .medium, palette.textPrimary, .monospaced).ltrTechnicalField()
+                Text("·").flxFg(palette.textTertiary)
+                flxText(humanKindLabel(decision.selectedKind), 12, .regular, palette.textSecondary)
+                Spacer()
+                Text("\(decision.estimatedRttMs) ms")
+                    .flxSetFont(flxFont(12, .medium, .monospaced))
+                    .flxFg(craftLatencyColor(for: .measured(UInt64(decision.estimatedRttMs)), palette: palette))
+                    .ltrTechnicalField()
+            }
+        }
+    }
+    .flxPad(16)
+    .craftElevatedCard(palette: palette, cornerRadius: 12)
 }

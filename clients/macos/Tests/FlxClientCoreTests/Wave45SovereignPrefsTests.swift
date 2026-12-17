@@ -1,0 +1,243 @@
+// SPDX-License-Identifier: Apache-2.0
+
+import Darwin
+import Foundation
+import XCTest
+@testable import FlxClientCore
+
+private actor NoopPrefsTransport: FlxRpcTransport {
+    private(set) var prefCalls: Int = 0
+    func call(method: String, params: JSONValue, locale: String?) async -> ResponseEnvelope {
+        if method == "preferences.set" { prefCalls += 1 }
+        return ResponseEnvelope(
+            ok: true, code: .ok, stepId: method, retryable: false,
+            facts: .object([:]), activeLocale: locale ?? "en", direction: .ltr,
+            messageKey: "ok", params: [:], message: "ok", nextAction: nil, diagnostic: nil
+        )
+    }
+}
+
+final class Wave45SovereignPrefsTests: XCTestCase {
+    private func makeTempDir() throws -> URL {
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("flx-wave45-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        addTeardownBlock { try? FileManager.default.removeItem(at: dir) }
+        return dir
+    }
+
+    private func makeIsolatedDefaults() -> UserDefaults {
+        let suite = "dev.flx.tests.wave45.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defaults.removePersistentDomain(forName: suite)
+        return defaults
+    }
+
+    private func posixMode(of path: String) -> mode_t? {
+        var st = stat()
+        guard Darwin.lstat(path, &st) == 0 else { return nil }
+        return st.st_mode & 0o777
+    }
+
+    func testMissingPrefsDefaultsToSystemAndDoesNotCreateFileOnRead() throws {
+        let root = try makeTempDir()
+        let prefsURL = root.appendingPathComponent("sovereign/prefs.json")
+        let store = SovereignPrefsStore(fileURL: prefsURL)
+
+        XCTAssertFalse(store.hasLoadedFile)
+        XCTAssertEqual(store.current.schema, SovereignPrefs.schemaVersion)
+        XCTAssertEqual(store.current.language, "system")
+        XCTAssertEqual(store.current.theme, "system")
+        XCTAssertEqual(store.current.themePreference, .system)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: prefsURL.path))
+    }
+
+    func testAtomicWriteEnforces0700And0600AndPreservesUnknownFields() throws {
+        let root = try makeTempDir()
+        let dirURL = root.appendingPathComponent("sovereign", isDirectory: true)
+        let prefsURL = dirURL.appendingPathComponent("prefs.json")
+        try FileManager.default.createDirectory(at: dirURL, withIntermediateDirectories: true)
+
+        // Seed sibling-written JSON with unknown forward-compatible fields
+        let seed: [String: Any] = [
+            "schema": "sovereign.prefs.v1",
+            "language": "ja",
+            "theme": "light",
+            "updated_at_ms": 1_700_000_000_000,
+            "sibling_feature_flag": true,
+            "future_ext": ["channel": "beta", "count": 3],
+            "custom_tag": "keep-me"
+        ]
+        let seedData = try JSONSerialization.data(withJSONObject: seed, options: [.sortedKeys])
+        try seedData.write(to: prefsURL)
+
+        let store = SovereignPrefsStore(fileURL: prefsURL)
+        XCTAssertTrue(store.hasLoadedFile)
+        XCTAssertEqual(store.current.language, "ja")
+        XCTAssertEqual(store.current.theme, "light")
+
+        XCTAssertTrue(store.write(language: "zh-Hans", theme: .dark, nowMs: 1_797_480_000_123))
+        XCTAssertEqual(posixMode(of: dirURL.path), 0o700, "sovereign directory must be 0700")
+        XCTAssertEqual(posixMode(of: prefsURL.path), 0o600, "prefs.json must be 0600")
+
+        // Verify zero leftover .tmp files
+        let dirEntries = try FileManager.default.contentsOfDirectory(atPath: dirURL.path)
+        XCTAssertEqual(dirEntries, ["prefs.json"], "Atomic rename must leave no .tmp files behind")
+
+        // Verify unknown sibling fields are 100% preserved
+        let raw = try Data(contentsOf: prefsURL)
+        let parsed = try XCTUnwrap(try JSONSerialization.jsonObject(with: raw) as? [String: Any])
+        XCTAssertEqual(parsed["schema"] as? String, "sovereign.prefs.v1")
+        XCTAssertEqual(parsed["language"] as? String, "zh-Hans")
+        XCTAssertEqual(parsed["theme"] as? String, "dark")
+        XCTAssertEqual((parsed["updated_at_ms"] as? NSNumber)?.int64Value, 1_797_480_000_123)
+        XCTAssertEqual(parsed["sibling_feature_flag"] as? Bool, true)
+        XCTAssertEqual(parsed["custom_tag"] as? String, "keep-me")
+        let nested = try XCTUnwrap(parsed["future_ext"] as? [String: Any])
+        XCTAssertEqual(nested["channel"] as? String, "beta")
+        XCTAssertEqual((nested["count"] as? NSNumber)?.intValue, 3)
+    }
+
+    @MainActor
+    func testExternalAtomicReplaceHotSyncsAndSelfWriteDoesNotLoop() async throws {
+        let root = try makeTempDir()
+        let dirURL = root.appendingPathComponent("sovereign", isDirectory: true)
+        let prefsURL = dirURL.appendingPathComponent("prefs.json")
+
+        let store = SovereignPrefsStore(fileURL: prefsURL)
+        XCTAssertTrue(store.write(language: "en", theme: .light, nowMs: 1_797_480_001_000))
+
+        let defaults = makeIsolatedDefaults()
+        let sysDefaults = makeIsolatedDefaults()
+        sysDefaults.set("Dark", forKey: "AppleInterfaceStyle")
+        let themeCtrl = ThemeController(defaults: defaults, systemAppearance: .dark, initialPreference: store.current.themePreference)
+        let localeStore = GlobalLocaleStore(defaults: defaults, preferredLanguages: ["en-US"], initialPreference: store.current.language)
+        let transport = NoopPrefsTransport()
+        let vm = AppViewModel(
+            transport: transport,
+            themeController: themeCtrl,
+            localeStore: localeStore,
+            nodeOverrideDefaults: defaults,
+            sovereignPrefsStore: store
+        )
+
+        var externalCallbacks: [SovereignPrefs] = []
+        let gotExternal = expectation(description: "External atomic replace triggers hot sync")
+
+        store.setOnExternalChange { prefs in
+            externalCallbacks.append(prefs)
+            vm.applyExternalSovereignPrefs(prefs)
+            gotExternal.fulfill()
+        }
+        store.startWatching()
+        defer { store.stopWatching() }
+
+        // 1. Self-write via store.write must NOT trigger external callback (anti-loop)
+        XCTAssertTrue(store.write(language: "de", theme: .dark, nowMs: 1_797_480_002_000))
+        try await Task.sleep(nanoseconds: 150_000_000)
+        XCTAssertTrue(externalCallbacks.isEmpty, "Self-write must not loop back into onExternalChange")
+
+        // 2. External sibling atomic replace (tmp + rename) MUST trigger hot sync on MainActor
+        let siblingTmp = dirURL.appendingPathComponent("sibling.tmp.999")
+        let siblingPayload = """
+        {"schema":"sovereign.prefs.v1","language":"ja","theme":"light","updated_at_ms":1797480003000,"sibling":"ori"}
+        """
+        try Data(siblingPayload.utf8).write(to: siblingTmp)
+        XCTAssertEqual(Darwin.rename(siblingTmp.path, prefsURL.path), 0)
+
+        await fulfillment(of: [gotExternal], timeout: 2.0)
+        XCTAssertEqual(externalCallbacks.count, 1)
+        XCTAssertEqual(externalCallbacks.first?.language, "ja")
+        XCTAssertEqual(externalCallbacks.first?.theme, "light")
+        XCTAssertEqual(themeCtrl.preference, .light)
+        XCTAssertEqual(localeStore.preference, "ja")
+        XCTAssertEqual(localeStore.activeLocale, "ja")
+
+        // Dock icon remains strictly bound to macOS system appearance (Dark), NOT prefs.json theme (Light)
+        XCTAssertEqual(SystemAppearanceResolver.currentTheme(app: nil, defaults: sysDefaults), .dark)
+    }
+
+    func testFailClosedOnInvalidJsonOversizedFileAndSymlink() throws {
+        let root = try makeTempDir()
+        let dirURL = root.appendingPathComponent("sovereign", isDirectory: true)
+        try FileManager.default.createDirectory(at: dirURL, withIntermediateDirectories: true)
+
+        // 1. Invalid JSON
+        let badJsonURL = dirURL.appendingPathComponent("bad.json")
+        try Data("{not-valid-json".utf8).write(to: badJsonURL)
+        let badStore = SovereignPrefsStore(fileURL: badJsonURL)
+        XCTAssertFalse(badStore.hasLoadedFile)
+        XCTAssertEqual(badStore.current, .default)
+
+        // 2. Oversized file (> 64 KiB)
+        let bigURL = dirURL.appendingPathComponent("big.json")
+        let bigPad = String(repeating: "a", count: SovereignPrefsStore.maxFileBytes + 256)
+        let bigPayload = "{\"schema\":\"sovereign.prefs.v1\",\"language\":\"ja\",\"theme\":\"dark\",\"pad\":\"\(bigPad)\"}"
+        try Data(bigPayload.utf8).write(to: bigURL)
+        let bigStore = SovereignPrefsStore(fileURL: bigURL)
+        XCTAssertFalse(bigStore.hasLoadedFile)
+        XCTAssertEqual(bigStore.current, .default)
+
+        // 3. Symlinked prefs.json must fail-closed on both read AND write
+        let targetURL = root.appendingPathComponent("decoy.json")
+        try Data("{\"schema\":\"sovereign.prefs.v1\",\"language\":\"fr\",\"theme\":\"dark\"}".utf8).write(to: targetURL)
+        let symlinkURL = dirURL.appendingPathComponent("link-prefs.json")
+        try FileManager.default.createSymbolicLink(at: symlinkURL, withDestinationURL: targetURL)
+
+        let symStore = SovereignPrefsStore(fileURL: symlinkURL)
+        XCTAssertFalse(symStore.hasLoadedFile, "Symlinked prefs.json must be rejected on read")
+        XCTAssertEqual(symStore.current, .default)
+        XCTAssertFalse(symStore.write(language: "de", theme: .light), "Symlinked prefs.json must be rejected on write")
+
+        // 4. Symlinked parent directory must also fail-closed
+        let realDir = root.appendingPathComponent("real-dir", isDirectory: true)
+        try FileManager.default.createDirectory(at: realDir, withIntermediateDirectories: true)
+        try Data("{\"schema\":\"sovereign.prefs.v1\",\"language\":\"ko\",\"theme\":\"dark\"}".utf8)
+            .write(to: realDir.appendingPathComponent("prefs.json"))
+        let symDir = root.appendingPathComponent("sym-sovereign")
+        try FileManager.default.createSymbolicLink(at: symDir, withDestinationURL: realDir)
+
+        let symDirStore = SovereignPrefsStore(fileURL: symDir.appendingPathComponent("prefs.json"))
+        XCTAssertFalse(symDirStore.hasLoadedFile, "Symlinked parent directory must be rejected on read")
+        XCTAssertEqual(symDirStore.current, .default)
+        XCTAssertFalse(symDirStore.write(language: "es", theme: .light), "Symlinked parent directory must be rejected on write")
+    }
+
+    func testSixSectionUnifiedSettingsOrderAndWave45CopyParity() throws {
+        let locales = ["en", "zh-Hans", "zh-Hant", "ja", "de", "ar"]
+        let w45Keys = UiCopyCatalogWave45.allEnglishKeys
+        XCTAssertGreaterThanOrEqual(w45Keys.count, 6)
+        for locale in locales {
+            for key in w45Keys {
+                XCTAssertTrue(UiCopyCatalog.hasDirectTranslation(key: key, locale: locale), "Missing \(locale)[\(key)]")
+                let text = UiCopyCatalog.translate(key: key, chain: [locale])
+                XCTAssertFalse(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            }
+        }
+        XCTAssertEqual(UiCopyCatalog.translate(key: "prefs.theme.system", chain: ["zh-Hans"]), "跟随系统")
+        XCTAssertEqual(UiCopyCatalog.translate(key: "prefs.theme.light", chain: ["zh-Hans"]), "浅色")
+        XCTAssertEqual(UiCopyCatalog.translate(key: "prefs.theme.dark", chain: ["zh-Hans"]), "深色")
+
+        let macosRoot = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        let settingsSrc = try String(contentsOf: macosRoot.appendingPathComponent("Sources/FlxMacApp/SettingsView.swift"), encoding: .utf8)
+        let markers = [
+            "generalCard",
+            "aiModelsCard",
+            "FlxPermissionsUI.settingsSection(",
+            "feedbackCard",
+            "productSettingsCard",
+            "advancedCard"
+        ]
+        var cursor = settingsSrc.startIndex
+        for marker in markers {
+            guard let range = settingsSrc.range(of: marker, range: cursor..<settingsSrc.endIndex) else {
+                XCTFail("Missing SettingsView section marker '\(marker)' in unified order")
+                return
+            }
+            cursor = range.upperBound
+        }
+    }
+}

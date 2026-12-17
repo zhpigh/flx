@@ -36,7 +36,7 @@ extension ThemePreference {
 
 /// Exact `lux-ui-design` obsidian charcoal dark palette (`#0A0A0A` -> `#212121`, R=G=B, |B-R|==0)
 /// + clean studio light palette (`#F4F5F7` rail, `#FAFAFB` list, `#F8F9FA` stage, `#FFFFFF` cards).
-struct FlxCraftPalette {
+final class FlxCraftPalette {
     let isDark: Bool
     let rail: Color
     let listColumn: Color
@@ -68,6 +68,29 @@ struct FlxCraftPalette {
     let statusRed: Color
     let chartStroke: Color
     let popoverSurface: Color
+
+    init(
+        isDark: Bool, rail: Color, listColumn: Color, stage: Color, stageNSColor: NSColor,
+        cardSurface: Color, cardSecondary: Color, cardBorder: Color, hairline: Color,
+        rowSelectedFill: Color, rowHoverFill: Color, inputFill: Color,
+        chipInactiveFill: Color, chipActiveFill: Color, chipActiveText: Color,
+        badgeFill: Color, badgeBorder: Color, trackFill: Color, thumbFill: Color,
+        textPrimary: Color, textSecondary: Color, textTertiary: Color, neutralMeta: Color,
+        accent: Color, accentHover: Color, textOnAccent: Color,
+        statusGreen: Color, statusAmber: Color, statusRed: Color,
+        chartStroke: Color, popoverSurface: Color
+    ) {
+        self.isDark = isDark; self.rail = rail; self.listColumn = listColumn; self.stage = stage
+        self.stageNSColor = stageNSColor; self.cardSurface = cardSurface; self.cardSecondary = cardSecondary
+        self.cardBorder = cardBorder; self.hairline = hairline; self.rowSelectedFill = rowSelectedFill
+        self.rowHoverFill = rowHoverFill; self.inputFill = inputFill; self.chipInactiveFill = chipInactiveFill
+        self.chipActiveFill = chipActiveFill; self.chipActiveText = chipActiveText; self.badgeFill = badgeFill
+        self.badgeBorder = badgeBorder; self.trackFill = trackFill; self.thumbFill = thumbFill
+        self.textPrimary = textPrimary; self.textSecondary = textSecondary; self.textTertiary = textTertiary
+        self.neutralMeta = neutralMeta; self.accent = accent; self.accentHover = accentHover
+        self.textOnAccent = textOnAccent; self.statusGreen = statusGreen; self.statusAmber = statusAmber
+        self.statusRed = statusRed; self.chartStroke = chartStroke; self.popoverSurface = popoverSurface
+    }
 
     static let dark = FlxCraftPalette(
         isDark: true,
@@ -151,12 +174,18 @@ extension Color {
     }
 }
 
-/// Crisp emo / mgo card surface: pure fill + `0.5 pt` control hairline border, zero card-in-card nesting.
-struct CraftElevatedCardModifier: ViewModifier {
-    let palette: FlxCraftPalette
-    let cornerRadius: CGFloat
+@inline(never)
+internal func _flxLtrTechnical(_ content: AnyView) -> AnyView {
+    AnyView(content.environment(\.layoutDirection, .leftToRight))
+}
 
-    func body(content: Content) -> some View {
+@inline(never)
+internal func _flxElevatedCard(
+    _ content: AnyView,
+    palette: FlxCraftPalette,
+    cornerRadius: CGFloat
+) -> AnyView {
+    AnyView(
         content
             .background {
                 flxRR(cornerRadius)
@@ -172,21 +201,7 @@ struct CraftElevatedCardModifier: ViewModifier {
                 flxRR(cornerRadius)
                     .strokeBorder(palette.cardBorder, lineWidth: 0.5)
             }
-    }
-}
-
-@inline(never)
-internal func _flxLtrTechnical(_ content: AnyView) -> AnyView {
-    AnyView(content.environment(\.layoutDirection, .leftToRight))
-}
-
-@inline(never)
-internal func _flxElevatedCard(
-    _ content: AnyView,
-    palette: FlxCraftPalette,
-    cornerRadius: CGFloat
-) -> AnyView {
-    AnyView(content.modifier(CraftElevatedCardModifier(palette: palette, cornerRadius: cornerRadius)))
+    )
 }
 
 @inline(never)
