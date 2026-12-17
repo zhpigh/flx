@@ -45,7 +45,8 @@ pub use tun::{
 };
 pub use tun_os::{
     CaptureMode, TunCapabilityReport, TunOpenOutcome, open_tun_or_fallback,
-    parse_linux_proc_status_net_admin, probe_tun_capability, probe_tun_capability_with_inputs,
+    parse_linux_proc_status_net_admin, parse_windows_privilege_probe_exit, probe_tun_capability,
+    probe_tun_capability_with_inputs, windows_system32_exe,
 };
 pub use tun_packet::{
     IpProtocol, ParsedIpPacket, TunPacketError, TunPacketProcessor, TunProcessAction,

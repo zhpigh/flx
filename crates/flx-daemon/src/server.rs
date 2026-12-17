@@ -14,9 +14,10 @@ use tokio::task::JoinHandle;
 use crate::protocol::CapabilityToken;
 use crate::runtime::DaemonRuntime;
 use crate::server_conn::handle_connection;
+use crate::server_ipc_win::{bind_local_listener, is_windows_named_pipe_path};
 use crate::server_uds::{
-    UdsServerLimits, bind_uds_listener_hardened, default_runtime_dir, is_transient_accept_error,
-    path_inode_id, remove_path_if_matching_inode, verify_or_create_uds_parent,
+    UdsServerLimits, default_runtime_dir, is_transient_accept_error, path_inode_id,
+    remove_path_if_matching_inode, verify_or_create_uds_parent,
 };
 use crate::wave18_state::init_wave18_persistence;
 
@@ -43,8 +44,12 @@ pub struct DaemonConfig {
 impl Default for DaemonConfig {
     fn default() -> Self {
         let runtime_dir = default_runtime_dir();
+        #[cfg(windows)]
+        let socket_path = crate::server_uds::default_socket_path();
+        #[cfg(not(windows))]
+        let socket_path = runtime_dir.join("flx.sock");
         Self {
-            socket_path: runtime_dir.join("flx.sock"),
+            socket_path,
             token_file: runtime_dir.join("flx.token"),
             profile_path: None,
             confirm_window: Duration::from_secs(10),
@@ -88,18 +93,21 @@ pub async fn start_daemon_with_limits(
     config: DaemonConfig,
     limits: UdsServerLimits,
 ) -> Result<DaemonHandle, DaemonError> {
+    let is_win_pipe = cfg!(windows) && is_windows_named_pipe_path(&config.socket_path);
     let sock_parent = config
         .socket_path
         .parent()
         .filter(|p| !p.as_os_str().is_empty())
         .unwrap_or_else(|| Path::new("."));
-    verify_or_create_uds_parent(sock_parent)?;
+    if !is_win_pipe {
+        verify_or_create_uds_parent(sock_parent)?;
+    }
     let tok_parent = config
         .token_file
         .parent()
         .filter(|p| !p.as_os_str().is_empty())
         .unwrap_or_else(|| Path::new("."));
-    if tok_parent != sock_parent {
+    if is_win_pipe || tok_parent != sock_parent {
         verify_or_create_uds_parent(tok_parent)?;
     }
 
@@ -192,7 +200,12 @@ pub async fn start_daemon_with_limits(
         }
         init_wave18_persistence(&runtime, base_dir).await?;
     }
-    if let Some(parent) = config.socket_path.parent()
+    let state_parent = if is_win_pipe {
+        config.token_file.parent()
+    } else {
+        config.socket_path.parent()
+    };
+    if let Some(parent) = state_parent
         && !parent.as_os_str().is_empty()
     {
         runtime.set_sysproxy_snapshot_path(parent.join("sysproxy-snapshot.json"));
@@ -209,7 +222,7 @@ pub async fn start_daemon_with_limits(
     write_restricted_file(&config.token_file, token.as_str())?;
     let token_inode_id = path_inode_id(&config.token_file);
 
-    let (listener, sock_inode_id) = match bind_uds_listener_hardened(&config.socket_path) {
+    let (mut listener, sock_inode_id) = match bind_local_listener(&config.socket_path) {
         Ok(bound) => bound,
         Err(err) => {
             runtime.shutdown_mixed().await;
@@ -244,7 +257,7 @@ pub async fn start_daemon_with_limits(
                 }
                 accepted = listener.accept() => {
                     match accepted {
-                        Ok((stream, _)) => {
+                        Ok(stream) => {
                             accept_backoff_ms = 0;
                             let Ok(permit) = Arc::clone(&conn_sem).try_acquire_owned() else {
                                 drop(stream);

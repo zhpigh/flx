@@ -6,6 +6,9 @@
 
 set -euo pipefail
 
+export COPYFILE_DISABLE=1
+export COPY_EXTENDED_ATTRIBUTES_DISABLE=1
+
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 LINUX_DIR="$(cd "${SCRIPT_DIR}/.." && pwd)"
 
@@ -39,6 +42,28 @@ sha256_file() {
         sha256sum "$1" | awk '{print $1}'
     else
         shasum -a 256 "$1" | awk '{print $1}'
+    fi
+}
+
+strip_macos_metadata() {
+    local dir="$1"
+    find "${dir}" \( -name '._*' -o -name '.DS_Store' \) -delete
+    if command -v xattr >/dev/null 2>&1; then
+        xattr -rc "${dir}" 2>/dev/null || true
+    fi
+}
+
+create_root_tar_gz() {
+    local src_dir="$1"
+    local dest_tar="$2"
+    shift 2
+    strip_macos_metadata "${src_dir}"
+    if tar --version 2>&1 | grep -qi "GNU tar"; then
+        tar --format=gnu --owner=root:0 --group=root:0 -czf "${dest_tar}" -C "${src_dir}" "$@"
+    else
+        COPYFILE_DISABLE=1 COPY_EXTENDED_ATTRIBUTES_DISABLE=1 \
+            tar --no-xattrs --no-mac-metadata --uid 0 --gid 0 --uname root --gname root \
+            --format ustar -czf "${dest_tar}" -C "${src_dir}" "$@"
     fi
 }
 
@@ -80,11 +105,13 @@ if [[ ! -f "${BIN_PATH}" ]]; then
     echo "ERROR: Binary not found at ${BIN_PATH}" >&2
     exit 1
 fi
+BIN_PATH="$(cd "$(dirname "${BIN_PATH}")" && pwd)/$(basename "${BIN_PATH}")"
 
 if [[ "${CHECK_ONLY}" -eq 1 ]]; then
     OUT_DIR="${WORK_DIR}/dist"
 fi
 mkdir -p "${OUT_DIR}"
+OUT_DIR="$(cd "${OUT_DIR}" && pwd)"
 
 stage_deb() {
     local deb_root="${WORK_DIR}/deb-root"
@@ -151,8 +178,10 @@ EOF
     local deb_ar_dir="${WORK_DIR}/deb-ar"
     mkdir -p "${deb_ar_dir}"
     printf '2.0\n' > "${deb_ar_dir}/debian-binary"
-    (cd "${deb_ctrl}" && tar -czf "${deb_ar_dir}/control.tar.gz" ./control ./conffiles ./postinst ./prerm)
-    (cd "${deb_root}" && tar -czf "${deb_ar_dir}/data.tar.gz" .)
+    create_root_tar_gz "${deb_ctrl}" "${deb_ar_dir}/control.tar.gz" ./control ./conffiles ./postinst ./prerm
+    create_root_tar_gz "${deb_root}" "${deb_ar_dir}/data.tar.gz" .
+    strip_macos_metadata "${deb_ar_dir}"
+    rm -f "${deb_out}"
     (cd "${deb_ar_dir}" && ar rc "${deb_out}" debian-binary control.tar.gz data.tar.gz)
 
     # Verify .deb structural integrity
@@ -194,6 +223,7 @@ exec python3 "${HERE}/usr/lib/flx/gtk4/flx_panel.py" "$@"
 EOF
     chmod 0755 "${appdir}/AppRun"
     bash -n "${appdir}/AppRun"
+    strip_macos_metadata "${appdir}"
 
     if [[ "${CHECK_ONLY}" -eq 0 ]] && command -v appimagetool >/dev/null 2>&1; then
         ARCH="${APPIMAGE_ARCH}" appimagetool "${appdir}" "${OUT_DIR}/flx-${VERSION}-${APPIMAGE_ARCH}.AppImage" >/dev/null
@@ -208,6 +238,7 @@ stage_freebsd_pkg() {
     install -m 0755 "${BIN_PATH}" "${stage}/usr/local/bin/flxctl"
     install -m 0555 "${LINUX_DIR}/freebsd/flx_daemon.rc" "${stage}/usr/local/etc/rc.d/flx_daemon"
     sh -n "${stage}/usr/local/etc/rc.d/flx_daemon"
+    strip_macos_metadata "${stage}"
 
     cat > "${fbsd_dir}/+MANIFEST" <<EOF
 name: "flx"

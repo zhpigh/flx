@@ -7,6 +7,7 @@ use flx_i18n::{
 };
 use serde_json::Value;
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+#[cfg(unix)]
 use tokio::net::UnixStream;
 
 use crate::protocol::RpcRequest;
@@ -49,8 +50,8 @@ impl DaemonClient {
         locale_override: Option<String>,
     ) -> ResponseEnvelope {
         let effective_locale = locale_override.or_else(|| self.locale.clone());
-        let stream = match UnixStream::connect(&self.socket_path).await {
-            Ok(s) => s,
+        let (reader, mut writer) = match connect_local_ipc(&self.socket_path).await {
+            Ok(pair) => pair,
             Err(err) => {
                 let catalog = LocaleCatalog::new();
                 let loc = effective_locale.as_deref().unwrap_or("system");
@@ -83,7 +84,6 @@ impl DaemonClient {
             locale: effective_locale,
         };
 
-        let (reader, mut writer) = stream.into_split();
         let Ok(mut line) = flx_core::to_compact_json_string(&request) else {
             return internal_client_err("failed to serialize request");
         };
@@ -103,6 +103,28 @@ impl DaemonClient {
             Err(err) => internal_client_err(&err.to_string()),
         }
     }
+}
+
+#[cfg(unix)]
+async fn connect_local_ipc(
+    socket_path: &Path,
+) -> std::io::Result<(
+    tokio::net::unix::OwnedReadHalf,
+    tokio::net::unix::OwnedWriteHalf,
+)> {
+    let stream = UnixStream::connect(socket_path).await?;
+    Ok(stream.into_split())
+}
+
+#[cfg(windows)]
+async fn connect_local_ipc(
+    socket_path: &Path,
+) -> std::io::Result<(
+    tokio::io::ReadHalf<tokio::net::windows::named_pipe::NamedPipeClient>,
+    tokio::io::WriteHalf<tokio::net::windows::named_pipe::NamedPipeClient>,
+)> {
+    let stream = crate::server_ipc_win::connect_windows_pipe(socket_path).await?;
+    Ok(tokio::io::split(stream))
 }
 
 #[inline(never)]

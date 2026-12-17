@@ -24,6 +24,7 @@ use crate::transfer::contract::{
 };
 use crate::transfer::error::TransferError;
 use crate::transfer::manifest_io::expected_chunk_len;
+#[cfg(unix)]
 use crate::transfer::path_guard::UNIX_O_NOFOLLOW;
 
 /// Hard pre-read size cap for `.meta.json` and `.meta.json.bak` (RSI #12: 512 KiB << 8 MB).

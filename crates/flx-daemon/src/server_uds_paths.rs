@@ -17,12 +17,26 @@ pub(crate) type PathInodeId = ();
 /// Order: `$XDG_RUNTIME_DIR/flx` -> `$HOME/.flx/run` -> private per-user temp subdirectory
 /// (ensuring the resulting `flx.sock` path stays strictly `< 96` bytes on macOS).
 pub fn default_runtime_dir() -> PathBuf {
-    let xdg = std::env::var("XDG_RUNTIME_DIR").ok();
-    let home = std::env::var("HOME").ok();
-    let user = std::env::var("USER")
-        .or_else(|_| std::env::var("LOGNAME"))
-        .ok();
-    default_runtime_dir_from(xdg.as_deref(), home.as_deref(), user.as_deref())
+    #[cfg(unix)]
+    {
+        let xdg = std::env::var("XDG_RUNTIME_DIR").ok();
+        let home = std::env::var("HOME").ok();
+        let user = std::env::var("USER")
+            .or_else(|_| std::env::var("LOGNAME"))
+            .ok();
+        default_runtime_dir_from(xdg.as_deref(), home.as_deref(), user.as_deref())
+    }
+    #[cfg(not(unix))]
+    {
+        let local_app_data = std::env::var("LOCALAPPDATA").ok();
+        let home = std::env::var("USERPROFILE")
+            .or_else(|_| std::env::var("HOME"))
+            .ok();
+        let user = std::env::var("USERNAME")
+            .or_else(|_| std::env::var("USER"))
+            .ok();
+        default_runtime_dir_from(local_app_data.as_deref(), home.as_deref(), user.as_deref())
+    }
 }
 
 /// Pure helper for [`default_runtime_dir`] (deterministic and unit-testable without mutating env).
@@ -74,9 +88,17 @@ fn fallback_private_subdir_name(user_hint: Option<&str>) -> String {
     "flx-run".to_string()
 }
 
-/// Canonical default local Unix Domain Socket path (`<default_runtime_dir>/flx.sock`).
+/// Canonical default local IPC endpoint (`<default_runtime_dir>/flx.sock` on Unix,
+/// `\\.\pipe\flx-daemon` on Windows).
 pub fn default_socket_path() -> PathBuf {
-    default_runtime_dir().join("flx.sock")
+    #[cfg(windows)]
+    {
+        PathBuf::from(crate::server_ipc_win::WINDOWS_DEFAULT_PIPE_PATH)
+    }
+    #[cfg(not(windows))]
+    {
+        default_runtime_dir().join("flx.sock")
+    }
 }
 
 /// Canonical default `0600` capability token file path (`<default_runtime_dir>/flx.token`).
@@ -113,6 +135,11 @@ pub(crate) fn remove_path_if_matching_inode(path: &Path, expected: Option<PathIn
         }
     }
     #[cfg(not(unix))]
-    let _ = expected;
+    {
+        let _ = expected;
+        if crate::server_ipc_win::is_windows_named_pipe_path(path) {
+            return;
+        }
+    }
     let _ = fs::remove_file(path);
 }

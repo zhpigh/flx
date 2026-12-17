@@ -3,14 +3,19 @@
 
 use std::fs;
 use std::io::{Error, ErrorKind};
-use std::path::{Path, PathBuf};
+use std::path::Path;
+#[cfg(unix)]
+use std::path::PathBuf;
+#[cfg(unix)]
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+#[cfg(unix)]
 use tokio::net::UnixListener;
-use tokio::net::unix::{OwnedReadHalf, OwnedWriteHalf};
 use tokio::sync::watch;
+
+use crate::server_ipc_win::{LocalReadHalf, LocalWriteHalf};
 
 /// Default per-frame read timeout on a local UDS control-plane connection.
 pub const DEFAULT_UDS_READ_TIMEOUT: Duration = Duration::from_secs(15);
@@ -21,16 +26,18 @@ pub const DEFAULT_MAX_UDS_FRAME_BYTES: usize = 2 * 1024 * 1024;
 /// Default maximum concurrent UDS connections accepted simultaneously.
 pub const DEFAULT_MAX_UDS_CONNECTIONS: usize = 64;
 /// Hard `sockaddr_un.sun_path` limit excluding NUL byte on macOS/BSD.
+#[cfg(unix)]
 const MAX_SUN_PATH_BYTES: usize = 103;
 
+#[cfg(unix)]
 static UDS_TMP_SEQ: AtomicU64 = AtomicU64::new(1);
 
-pub(crate) use crate::server_uds_paths::{
-    PathInodeId, path_inode_id, remove_path_if_matching_inode,
-};
+#[cfg(unix)]
+use crate::server_uds_paths::PathInodeId;
 pub use crate::server_uds_paths::{
     default_runtime_dir, default_runtime_dir_from, default_socket_path, default_token_file,
 };
+pub(crate) use crate::server_uds_paths::{path_inode_id, remove_path_if_matching_inode};
 
 /// Runtime resource & anti-Slowloris limits enforced by the UDS control-plane listener.
 #[derive(Debug, Clone, Copy)]
@@ -64,6 +71,7 @@ pub(crate) enum FrameReadOutcome {
 /// Verify UDS parent directory safety (non-symlink, no group/world-write, no setuid/setgid/sticky),
 /// then bind at a collision-free sibling temp path, chmod `0600`, `lstat`-verify, and atomically
 /// `rename` to `socket_path`, returning the listener and its published `(dev, ino)` identity.
+#[cfg(unix)]
 pub(crate) fn bind_uds_listener_hardened(
     socket_path: &Path,
 ) -> std::io::Result<(UnixListener, Option<PathInodeId>)> {
@@ -203,6 +211,7 @@ pub(crate) fn verify_or_create_uds_parent(parent: &Path) -> std::io::Result<()> 
     Ok(())
 }
 
+#[cfg(unix)]
 fn harden_and_publish_socket(
     tmp_path: &Path,
     socket_path: &Path,
@@ -262,7 +271,12 @@ pub(crate) fn is_transient_accept_error(err: &Error) -> bool {
         // Linux: ENOMEM(12), ENFILE(23), EMFILE(24), ENOBUFS(105)
         matches!(err.raw_os_error(), Some(12 | 23 | 24 | 105))
     }
-    #[cfg(not(any(target_os = "macos", target_os = "linux")))]
+    #[cfg(target_os = "windows")]
+    {
+        // Windows Named Pipe transient client aborts: ERROR_NO_DATA(232), ERROR_PIPE_NOT_CONNECTED(233)
+        matches!(err.raw_os_error(), Some(232 | 233))
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "linux", target_os = "windows")))]
     {
         matches!(err.raw_os_error(), Some(12 | 23 | 24))
     }
@@ -271,7 +285,7 @@ pub(crate) fn is_transient_accept_error(err: &Error) -> bool {
 /// Read one `\n`-delimited frame enforcing both total-frame read timeout (anti-Slowloris)
 /// and strict byte cap (anti-OOM), waking immediately on daemon shutdown.
 pub(crate) async fn read_bounded_line(
-    reader: &mut BufReader<OwnedReadHalf>,
+    reader: &mut BufReader<LocalReadHalf>,
     max_bytes: usize,
     read_timeout: Duration,
     shutdown_rx: &mut watch::Receiver<bool>,
@@ -327,7 +341,7 @@ pub(crate) async fn read_bounded_line(
 
 /// Write a complete response frame under a hard write timeout while honoring shutdown immediately.
 pub(crate) async fn write_bounded_frame(
-    writer: &mut OwnedWriteHalf,
+    writer: &mut LocalWriteHalf,
     bytes: &[u8],
     write_timeout: Duration,
     shutdown_rx: &mut watch::Receiver<bool>,

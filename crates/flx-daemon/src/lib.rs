@@ -43,6 +43,7 @@ pub mod provider_fetch;
 pub mod runtime;
 pub mod server;
 mod server_conn;
+mod server_ipc_win;
 pub mod server_uds;
 mod server_uds_paths;
 mod sub_fetch;
@@ -74,6 +75,9 @@ pub use provider_fetch::{
 };
 pub use runtime::DaemonRuntime;
 pub use server::{DaemonConfig, DaemonError, DaemonHandle, start_daemon, start_daemon_with_limits};
+pub use server_ipc_win::{
+    WINDOWS_DEFAULT_PIPE_PATH, is_windows_named_pipe_path, windows_pipe_name_for_path,
+};
 pub use server_uds::{
     DEFAULT_MAX_UDS_CONNECTIONS, DEFAULT_MAX_UDS_FRAME_BYTES, DEFAULT_UDS_READ_TIMEOUT,
     DEFAULT_UDS_WRITE_TIMEOUT, UdsServerLimits, default_runtime_dir, default_runtime_dir_from,

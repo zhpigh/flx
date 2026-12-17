@@ -7,12 +7,12 @@ use flx_core::cjson as json;
 use flx_i18n::{EnvelopeInput, MessageKey, ResponseCode, ResponseEnvelope};
 use serde_json::Value;
 use tokio::io::BufReader;
-use tokio::net::UnixStream;
 use tokio::sync::{OwnedSemaphorePermit, watch};
 
 use crate::handlers::dispatch_rpc_with_runtime;
 use crate::protocol::{CapabilityToken, RpcResponse, parse_rpc_request_bytes};
 use crate::runtime::DaemonRuntime;
+use crate::server_ipc_win::{LocalIpcStream, split_local_stream};
 use crate::server_uds::{
     FrameReadOutcome, UdsServerLimits, read_bounded_line, write_bounded_frame,
 };
@@ -20,14 +20,14 @@ use crate::server_uds::{
 const MAX_UNAUTH_BLANK_LINES: u8 = 4;
 
 pub(crate) async fn handle_connection(
-    stream: UnixStream,
+    stream: LocalIpcStream,
     rt: DaemonRuntime,
     token: Arc<CapabilityToken>,
     mut shutdown_rx: watch::Receiver<bool>,
     limits: UdsServerLimits,
     _permit: OwnedSemaphorePermit,
 ) -> std::io::Result<()> {
-    let (reader, mut writer) = stream.into_split();
+    let (reader, mut writer) = split_local_stream(stream);
     let mut reader = BufReader::new(reader);
     let mut authenticated = false;
     let mut consecutive_blank_lines: u8 = 0;

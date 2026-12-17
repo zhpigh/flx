@@ -192,4 +192,123 @@ print("PASS clients/linux Python unit assertions (Wave 18B + Wave 30 + Wave 31 +
 PY
 
 bash "${LINUX_DIR}/scripts/build-linux-packages.sh" --check-only
+
+# Wave 52 Defect #1: automated .deb hygiene verification & negative-control tests
+# (0 macOS AppleDouble ._*/.DS_Store, 0 xattr PAX headers, 100% root/root 0:0 ownership, relative --out support)
+DEB_VERIFY_DIR="$(mktemp -d "${TMPDIR:-/tmp}/flx-deb-verify.XXXXXX")"
+trap 'rm -rf "${DEB_VERIFY_DIR}"' EXIT
+STUB_BIN="${DEB_VERIFY_DIR}/flxctl"
+printf '#!/bin/sh\necho "flxctl 0.1.0 verify stub"\n' > "${STUB_BIN}"
+chmod 0755 "${STUB_BIN}"
+
+(
+    cd "${DEB_VERIFY_DIR}"
+    bash "${LINUX_DIR}/scripts/build-linux-packages.sh" \
+        --format deb --arch arm64 --version 0.1.0 \
+        --bin "./flxctl" --out "./rel-out" >/dev/null
+)
+
+DEB_FILE="${DEB_VERIFY_DIR}/rel-out/flx_0.1.0_arm64.deb"
+if [[ ! -f "${DEB_FILE}" ]]; then
+    echo "FAIL: relative --out did not produce ${DEB_FILE}" >&2
+    exit 1
+fi
+
+DEB_EXTRACT="${DEB_VERIFY_DIR}/extract"
+mkdir -p "${DEB_EXTRACT}"
+(cd "${DEB_EXTRACT}" && ar x "${DEB_FILE}")
+tar -tvzf "${DEB_EXTRACT}/control.tar.gz" >/dev/null
+tar -tvzf "${DEB_EXTRACT}/data.tar.gz" >/dev/null
+
+if command -v dpkg-deb >/dev/null 2>&1; then
+    dpkg-deb --info "${DEB_FILE}" >/dev/null
+    DEB_DPKG_CONTENTS="$(dpkg-deb --contents "${DEB_FILE}")"
+    if printf '%s\n' "${DEB_DPKG_CONTENTS}" | grep -Eq '(^|/)\._|(^|/)\.DS_Store'; then
+        echo "FAIL: dpkg-deb --contents detected AppleDouble or .DS_Store entry" >&2
+        exit 1
+    fi
+    if ! printf '%s\n' "${DEB_DPKG_CONTENTS}" | awk 'NF > 0 { n++; if ($2 != "root/root") exit 1 } END { if (n == 0) exit 1 }'; then
+        echo "FAIL: dpkg-deb --contents detected empty archive or non-root/root ownership" >&2
+        exit 1
+    fi
+fi
+
+python3 -O - "${DEB_EXTRACT}/control.tar.gz" "${DEB_EXTRACT}/data.tar.gz" "${DEB_VERIFY_DIR}" <<'PY'
+import io
+import pathlib
+import sys
+import tarfile
+
+ctrl_tar, data_tar, tmp_root = sys.argv[1], sys.argv[2], pathlib.Path(sys.argv[3])
+
+
+def audit_deb_tarball(path: str) -> list[str]:
+    errs: list[str] = []
+    with tarfile.open(path, "r:gz") as tf:
+        members = tf.getmembers()
+        if not members:
+            return [f"{path}: empty archive"]
+        for m in members:
+            parts = [p for p in m.name.replace("\\", "/").split("/") if p not in ("", ".")]
+            if any(p.startswith("._") or p == ".DS_Store" for p in parts):
+                errs.append(f"{path}: forbidden macOS metadata entry {m.name!r}")
+            if m.uid != 0 or m.gid != 0:
+                errs.append(f"{path}: non-zero uid/gid ({m.uid}/{m.gid}) on {m.name!r}")
+            if m.uname not in ("root", "") or m.gname not in ("root", ""):
+                errs.append(f"{path}: non-root uname/gname ({m.uname!r}/{m.gname!r}) on {m.name!r}")
+            for k in m.pax_headers:
+                if "xattr" in k.lower() or "apple" in k.lower():
+                    errs.append(f"{path}: forbidden PAX xattr header {k!r} on {m.name!r}")
+    return errs
+
+
+for tar_path in (ctrl_tar, data_tar):
+    issues = audit_deb_tarball(tar_path)
+    if issues:
+        raise SystemExit("FAIL .deb hygiene audit:\n" + "\n".join(issues))
+
+# Negative control 1: tainted ._control AppleDouble member must be rejected
+bad_apple = tmp_root / "neg_appledouble.tar.gz"
+with tarfile.open(bad_apple, "w:gz") as tf:
+    ti = tarfile.TarInfo("./._control")
+    ti.uid = 0
+    ti.gid = 0
+    ti.uname = "root"
+    ti.gname = "root"
+    ti.size = 4
+    tf.addfile(ti, io.BytesIO(b"junk"))
+if not any("._control" in e for e in audit_deb_tarball(str(bad_apple))):
+    raise SystemExit("FAIL negative control: AppleDouble ._control was not caught")
+
+# Negative control 2: non-root host ownership must be rejected
+bad_owner = tmp_root / "neg_nonroot.tar.gz"
+with tarfile.open(bad_owner, "w:gz") as tf:
+    ti = tarfile.TarInfo("./control")
+    ti.uid = 501
+    ti.gid = 20
+    ti.uname = "zhanping"
+    ti.gname = "staff"
+    ti.size = 4
+    tf.addfile(ti, io.BytesIO(b"ctrl"))
+owner_errs = audit_deb_tarball(str(bad_owner))
+if not any("uid/gid" in e for e in owner_errs) or not any("uname/gname" in e for e in owner_errs):
+    raise SystemExit(f"FAIL negative control: non-root ownership was not caught: {owner_errs}")
+
+# Negative control 3: macOS LIBARCHIVE xattr PAX header must be rejected
+bad_xattr = tmp_root / "neg_xattr.tar.gz"
+with tarfile.open(bad_xattr, "w:gz", format=tarfile.PAX_FORMAT) as tf:
+    ti = tarfile.TarInfo("./control")
+    ti.uid = 0
+    ti.gid = 0
+    ti.uname = "root"
+    ti.gname = "root"
+    ti.pax_headers = {"LIBARCHIVE.xattr.com.apple.provenance": "abc"}
+    ti.size = 4
+    tf.addfile(ti, io.BytesIO(b"ctrl"))
+if not any("PAX xattr" in e for e in audit_deb_tarball(str(bad_xattr))):
+    raise SystemExit("FAIL negative control: LIBARCHIVE.xattr PAX header was not caught")
+
+print("PASS .deb hygiene & negative-control audit (0 ._*/.DS_Store, 0 xattr, 100% root/root 0:0)")
+PY
+
 echo "PASS clients/linux/scripts/verify-linux.sh"

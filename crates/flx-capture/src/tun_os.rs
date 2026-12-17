@@ -1,4 +1,5 @@
-use std::path::Path;
+use std::path::{Path, PathBuf};
+#[cfg(any(target_os = "macos", target_os = "linux", target_os = "windows"))]
 use std::process::Command;
 
 use serde::{Deserialize, Serialize};
@@ -67,9 +68,15 @@ pub fn probe_tun_capability() -> TunCapabilityReport {
     }
     #[cfg(target_os = "windows")]
     {
+        let system_root = std::env::var("SystemRoot").ok();
+        let sys_wintun = windows_system32_exe(system_root.as_deref(), "wintun.dll");
+        let exe_wintun = std::env::current_exe()
+            .ok()
+            .and_then(|p| p.parent().map(|dir| dir.join("wintun.dll")));
         let device_available = Path::new("wintun.dll").exists()
-            || Path::new(r"C:\Windows\System32\wintun.dll").exists();
-        let privileged = false;
+            || sys_wintun.exists()
+            || exe_wintun.is_some_and(|p| p.exists());
+        let privileged = check_windows_is_elevated();
         probe_tun_capability_with_inputs(
             "windows",
             TunBackend::WindowsWintun,
@@ -163,6 +170,59 @@ pub fn parse_linux_proc_status_net_admin(status_text: &str) -> bool {
     is_root || has_cap_net_admin
 }
 
+/// Resolve a Windows `System32` executable path from `%SystemRoot%` (defaulting to `C:\Windows`)
+/// to avoid PATH-hijacking when probing Windows elevation or `wintun.dll`.
+pub fn windows_system32_exe(system_root: Option<&str>, exe_name: &str) -> PathBuf {
+    let root = system_root
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .unwrap_or(r"C:\Windows")
+        .trim_end_matches(['\\', '/']);
+    PathBuf::from(format!(r"{root}\System32\{exe_name}"))
+}
+
+/// Pure fail-closed classifier for Windows silent elevation probes (`fltmc.exe` primary,
+/// `net.exe session` fallback only if `fltmc.exe` could not be launched).
+pub const fn parse_windows_privilege_probe_exit(
+    fltmc_exit: Option<i32>,
+    net_session_exit: Option<i32>,
+) -> bool {
+    match fltmc_exit {
+        Some(0) => true,
+        Some(_) => false,
+        None => matches!(net_session_exit, Some(0)),
+    }
+}
+
+#[cfg(target_os = "windows")]
+fn check_windows_is_elevated() -> bool {
+    use std::os::windows::process::CommandExt;
+    use std::process::Stdio;
+
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+    let system_root = std::env::var("SystemRoot").ok();
+    let run_silent = |exe: &str, args: &[&str]| -> Option<i32> {
+        let path = windows_system32_exe(system_root.as_deref(), exe);
+        Command::new(path)
+            .args(args)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .creation_flags(CREATE_NO_WINDOW)
+            .status()
+            .ok()
+            .and_then(|s| s.code())
+    };
+
+    let fltmc_exit = run_silent("fltmc.exe", &[]);
+    let net_exit = if fltmc_exit.is_none() {
+        run_silent("net.exe", &["session"])
+    } else {
+        None
+    };
+    parse_windows_privilege_probe_exit(fltmc_exit, net_exit)
+}
+
 #[cfg(target_os = "macos")]
 fn check_unix_euid_is_root() -> bool {
     Command::new("/usr/bin/id")
@@ -186,4 +246,52 @@ fn check_linux_cap_net_admin() -> bool {
         .filter(|o| o.status.success())
         .and_then(|o| String::from_utf8(o.stdout).ok())
         .is_some_and(|s| s.trim() == "0")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn windows_privilege_probe_is_truthful_and_fail_closed() {
+        assert!(parse_windows_privilege_probe_exit(Some(0), None));
+        assert!(parse_windows_privilege_probe_exit(Some(0), Some(5)));
+        // Explicit denial from fltmc must fail closed without trusting fallback
+        assert!(!parse_windows_privilege_probe_exit(Some(5), Some(0)));
+        assert!(!parse_windows_privilege_probe_exit(Some(-2147024156), None));
+        // Fallback to `net session` only when fltmc could not spawn
+        assert!(parse_windows_privilege_probe_exit(None, Some(0)));
+        assert!(!parse_windows_privilege_probe_exit(None, Some(5)));
+        assert!(!parse_windows_privilege_probe_exit(None, None));
+    }
+
+    #[test]
+    fn windows_system32_exe_resolves_system_root_safely() {
+        assert_eq!(
+            windows_system32_exe(None, "fltmc.exe"),
+            PathBuf::from(r"C:\Windows\System32\fltmc.exe")
+        );
+        assert_eq!(
+            windows_system32_exe(Some("   "), "wintun.dll"),
+            PathBuf::from(r"C:\Windows\System32\wintun.dll")
+        );
+        assert_eq!(
+            windows_system32_exe(Some(r"D:\WinNT\"), "net.exe"),
+            PathBuf::from(r"D:\WinNT\System32\net.exe")
+        );
+    }
+
+    #[test]
+    fn windows_elevated_with_wintun_reports_tun_active() {
+        let active =
+            probe_tun_capability_with_inputs("windows", TunBackend::WindowsWintun, true, true);
+        assert!(active.privileged);
+        assert!(active.device_available);
+        assert_eq!(active.effective_mode, CaptureMode::TunActive);
+
+        let unpriv =
+            probe_tun_capability_with_inputs("windows", TunBackend::WindowsWintun, false, true);
+        assert!(!unpriv.privileged);
+        assert_eq!(unpriv.effective_mode, CaptureMode::MixedFallback);
+    }
 }

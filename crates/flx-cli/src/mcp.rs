@@ -50,9 +50,9 @@ pub async fn run_mcp_stdio(
     locale_override: Option<String>,
     confirm_ms: u64,
 ) -> std::io::Result<()> {
-    let backend = if Path::new(socket_path).exists()
-        && let Some(tok) = token
-    {
+    let socket_ready = Path::new(socket_path).exists()
+        || (cfg!(windows) && flx_daemon::is_windows_named_pipe_path(Path::new(socket_path)));
+    let backend = if socket_ready && let Some(tok) = token {
         McpBackend::Daemon(DaemonClient::new(socket_path, tok, locale_override.clone()))
     } else {
         let cp = ControlPlane::new(Profile::default(), Duration::from_millis(confirm_ms));
