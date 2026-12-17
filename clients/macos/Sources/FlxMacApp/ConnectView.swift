@@ -49,163 +49,69 @@ struct ConnectView: View {
     }
 
     var body: AnyView {
-        flxErase {
-        GeometryReader { geo in
-            let metrics = ConnectLayoutMetrics.solve(
-                detailWidth: Double(geo.size.width),
-                requestedMiddleWidth: Double(middleColumnWidth),
-                inspectorRequested: isInspectorPresented && !viewModel.userNodes.isEmpty
-            )
-
-            FlxZStack(alignment: .trailing) {
-                FlxHStack(spacing: 0) {
-                    NodeListSectionView(
-                        viewModel: viewModel,
-                        themeController: themeController,
-                        localeStore: localeStore,
-                        onOpenInspectorForNode: {
-                            openInspector(availableDetailWidth: geo.size.width)
-                        }
-                    )
-                    .flxFrame(width: CGFloat(metrics.effectiveMiddleWidth))
-                    .flxFlexFrame(maxHeight: .infinity)
-                    .flxClip()
-
-                    CraftResizableSplitDivider(
-                        width: $middleColumnWidth,
-                        minWidth: 220,
-                        maxWidth: CGFloat(metrics.maxMiddleWidth),
-                        palette: palette
-                    )
-
-                    if viewModel.userNodes.isEmpty {
-                        emptyStageView
-                    } else {
-                        centerStageView(
-                            useCompactTwoRowActions: metrics.useCompactTwoRowActions,
-                            isCompactConnections: metrics.inspectorPlacement == .inline,
-                            availableDetailWidth: geo.size.width
-                        )
-
-                        if metrics.inspectorPlacement == .inline {
-                            Rectangle()
-                                .fill(palette.hairline)
-                                .flxFrame(width: 0.5)
-                                .flxFlexFrame(maxHeight: .infinity)
-
-                            ConnectNodeInspectorDrawer(
-                                viewModel: viewModel,
-                                palette: palette,
-                                localeStore: localeStore,
-                                drawerWidth: CGFloat(metrics.inspectorWidth),
-                                onClose: closeInspector
-                            )
-                        }
-                    }
-                }
-
-                if metrics.inspectorPlacement == .overlay {
-                    Color.black.opacity(palette.isDark ? 0.28 : 0.10)
-                        .ignoresSafeArea()
-                        .onTapGesture(perform: closeInspector)
-
-                    FlxHStack(spacing: 0) {
-                        Rectangle()
-                            .fill(palette.hairline)
-                            .flxFrame(width: 0.5)
-                            .flxFlexFrame(maxHeight: .infinity)
-
-                        ConnectNodeInspectorDrawer(
-                            viewModel: viewModel,
-                            palette: palette,
-                            localeStore: localeStore,
-                            drawerWidth: CGFloat(metrics.inspectorWidth),
-                            onClose: closeInspector
-                        )
-                    }
-                    .shadow(
-                        color: Color.black.opacity(palette.isDark ? 0.42 : 0.12),
-                        radius: 14,
-                        x: -4,
-                        y: 0
-                    )
-                }
-            }
-        }
-    }
+        AnyView(GeometryReader { geo in connectBody(detailWidth: geo.size.width) })
     }
 
-    private func centerStageView(
-        useCompactTwoRowActions: Bool,
-        isCompactConnections: Bool,
-        availableDetailWidth: CGFloat
-    ) -> some View {
-        FlxZStack(alignment: .topTrailing) {
-            FlxScroll(.vertical, showsIndicators: false) {
-                FlxVStack(alignment: .leading, spacing: 12) {
-                    ConnectGlobalControlCard(
-                        viewModel: viewModel,
-                        palette: palette,
-                        localeStore: localeStore,
-                        useCompactTwoRowActions: useCompactTwoRowActions
-                    ) { mode in
-                        flashModeFeedback(mode)
-                        Task { await viewModel.setMode(mode) }
-                    }
-
-                    ConnectStatusCards(
-                        viewModel: viewModel,
-                        themeController: themeController,
-                        localeStore: localeStore,
-                        isDetailStripExpanded: $isDetailStripExpanded,
-                        modeFeedbackText: modeFeedbackText
-                    )
-
-                    ConnectInspectorTabsView(
-                        viewModel: viewModel,
-                        themeController: themeController,
-                        localeStore: localeStore,
-                        isCompactConnections: isCompactConnections
-                    )
-                }
-                .flxPad(.top, 38)
-                .flxPad(.horizontal, 20)
-                .flxPad(.bottom, 20)
-            }
-            .flxClip()
-            .flxFlexFrame(maxWidth: .infinity, maxHeight: .infinity)
-            .flxFillBg(palette.stage)
-
-            if !isInspectorPresented {
-                let inspectedCount = viewModel.inspectedOutboundNode
-                    .flatMap { viewModel.nodePolicy(for: $0.name)?.customConditionCount } ?? 0
-                let inspectorFg = isInspectorBtnHovered ? palette.textPrimary : palette.textSecondary
-                FlxBtn {
-                    openInspector(availableDetailWidth: availableDetailWidth)
-                } label: {
-                    FlxHStack(spacing: 5) {
-                        flxIcon("slider.horizontal.3", 11, .medium, inspectorFg)
-                        flxText(localeStore.ui("inspector.node_rules_entry"), 11.5, .medium, inspectorFg)
-                            .flxLineLimit(1)
-                        if inspectedCount > 0 {
-                            flxText("\(inspectedCount)", 10, .semibold, palette.accent, .monospaced)
-                                .ltrTechnicalField()
-                        }
-                    }
-                    .flxPad(.horizontal, 9)
-                    .flxFrame(height: 24)
-                    .craftBoxSurface(
-                        fill: isInspectorBtnHovered ? palette.rowHoverFill : palette.cardSurface,
-                        border: palette.cardBorder,
-                        radius: 12
-                    )
-                }
-                .flxHelp(localeStore.ui("inspector.toggle_help"))
-                .flxHover { isInspectorBtnHovered = $0 }
-                .flxPad(.top, 10)
-                .flxPad(.trailing, 14)
+    @inline(never)
+    private func connectBody(detailWidth: CGFloat) -> AnyView {
+        let metrics = ConnectLayoutMetrics.solve(
+            detailWidth: Double(detailWidth),
+            requestedMiddleWidth: Double(middleColumnWidth),
+            inspectorRequested: isInspectorPresented && !viewModel.userNodes.isEmpty
+        )
+        var hItems: [AnyView] = [
+            NodeListSectionView(viewModel: viewModel, themeController: themeController, localeStore: localeStore) {
+                openInspector(availableDetailWidth: detailWidth)
+            }.flxFrame(width: CGFloat(metrics.effectiveMiddleWidth)).flxFlexFrame(maxHeight: .infinity).flxClip(),
+            CraftResizableSplitDivider(width: $middleColumnWidth, minWidth: 220, maxWidth: CGFloat(metrics.maxMiddleWidth), palette: palette).flxAny()
+        ]
+        if viewModel.userNodes.isEmpty {
+            hItems.append(emptyStageView)
+        } else {
+            hItems.append(centerStageView(useCompactTwoRowActions: metrics.useCompactTwoRowActions, isCompactConnections: metrics.inspectorPlacement == .inline, availableDetailWidth: detailWidth))
+            if metrics.inspectorPlacement == .inline {
+                hItems.append(Rectangle().fill(palette.hairline).flxFrame(width: 0.5).flxFlexFrame(maxHeight: .infinity))
+                hItems.append(ConnectNodeInspectorDrawer(viewModel: viewModel, palette: palette, localeStore: localeStore, drawerWidth: CGFloat(metrics.inspectorWidth), onClose: closeInspector).flxAny())
             }
         }
+        var zItems: [AnyView] = [flxHList(spacing: 0, hItems)]
+        if metrics.inspectorPlacement == .overlay {
+            zItems.append(AnyView(Color.black.opacity(palette.isDark ? 0.28 : 0.10).ignoresSafeArea().onTapGesture(perform: closeInspector)))
+            zItems.append(AnyView(flxHList(spacing: 0, [
+                Rectangle().fill(palette.hairline).flxFrame(width: 0.5).flxFlexFrame(maxHeight: .infinity),
+                ConnectNodeInspectorDrawer(viewModel: viewModel, palette: palette, localeStore: localeStore, drawerWidth: CGFloat(metrics.inspectorWidth), onClose: closeInspector).flxAny()
+            ]).shadow(color: Color.black.opacity(palette.isDark ? 0.42 : 0.12), radius: 14, x: -4, y: 0)))
+        }
+        return flxZList(alignment: .trailing, zItems)
+    }
+
+    @inline(never)
+    private func centerStageView(useCompactTwoRowActions: Bool, isCompactConnections: Bool, availableDetailWidth: CGFloat) -> AnyView {
+        var zItems: [AnyView] = [
+            flxScroll(.vertical, indicators: false, flxVList(alignment: .leading, spacing: 12, [
+                ConnectGlobalControlCard(viewModel: viewModel, palette: palette, localeStore: localeStore, useCompactTwoRowActions: useCompactTwoRowActions) { mode in
+                    flashModeFeedback(mode); flxTask { await viewModel.setMode(mode) }
+                },
+                ConnectStatusCards(viewModel: viewModel, themeController: themeController, localeStore: localeStore, isDetailStripExpanded: $isDetailStripExpanded, modeFeedbackText: modeFeedbackText),
+                ConnectInspectorTabsView(viewModel: viewModel, themeController: themeController, localeStore: localeStore, isCompactConnections: isCompactConnections).flxAny()
+            ]).flxPad(.top, 38).flxPad(.horizontal, 20).flxPad(.bottom, 20))
+            .flxClip().flxFlexFrame(maxWidth: .infinity, maxHeight: .infinity).flxFillBg(palette.stage)
+        ]
+        if !isInspectorPresented {
+            let inspectedCount = viewModel.inspectedOutboundNode.flatMap { viewModel.nodePolicy(for: $0.name)?.customConditionCount } ?? 0
+            let inspectorFg = isInspectorBtnHovered ? palette.textPrimary : palette.textSecondary
+            var bItems: [AnyView] = [
+                flxIcon("slider.horizontal.3", 11, .medium, inspectorFg),
+                flxText(localeStore.ui("inspector.node_rules_entry"), 11.5, .medium, inspectorFg).flxLineLimit(1)
+            ]
+            if inspectedCount > 0 { bItems.append(flxText("\(inspectedCount)", 10, .semibold, palette.accent, .monospaced).ltrTechnicalField()) }
+            zItems.append(_flxPlainBtn(
+                flxHList(spacing: 5, bItems).flxPad(.horizontal, 9).flxFrame(height: 24)
+                    .craftBoxSurface(fill: isInspectorBtnHovered ? palette.rowHoverFill : palette.cardSurface, border: palette.cardBorder, radius: 12)
+            ) { openInspector(availableDetailWidth: availableDetailWidth) }
+            .flxHelp(localeStore.ui("inspector.toggle_help")).flxHover { isInspectorBtnHovered = $0 }.flxPad(.top, 10).flxPad(.trailing, 14))
+        }
+        return flxZList(alignment: .topTrailing, zItems)
     }
 
     private func openInspector(availableDetailWidth: CGFloat) {
@@ -229,40 +135,21 @@ struct ConnectView: View {
     }
 
     private var emptyStageView: AnyView {
-        AnyView(FlxVStack(spacing: 14) {
-            flxIcon("globe", 20, .light, palette.textSecondary)
-                .flxFrame(width: 48, height: 48)
-                .craftBoxSurface(fill: palette.cardSurface, border: palette.cardBorder, radius: 12)
-
-            FlxVStack(spacing: 4) {
-                flxText(localeStore.ui("nodes.empty_title"), 16, .semibold, palette.textPrimary)
-                flxText(localeStore.ui("nodes.empty_hint"), 12.5, .regular, palette.textSecondary)
-                    .flxTextAlign(.center)
-                    .flxFlexFrame(maxWidth: 320)
-            }
-
-            CraftPrimaryButton(
-                title: localeStore.ui("nodes.empty_cta"),
-                systemImage: "plus",
-                height: 32,
-                horizontalPadding: 16,
-                fontSize: 12.5,
-                palette: palette
-            ) {
-                viewModel.lastAddError = nil
-                viewModel.lastSubFetchResult = nil
-                viewModel.lastImportResult = nil
-                viewModel.isAddSheetPresented = true
-            }
-            .flxPad(.top, 2)
-        }
-        .flxFlexFrame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(palette.stage))
+        flxVList(spacing: 14, [
+            flxIcon("globe", 20, .light, palette.textSecondary).flxFrame(width: 48, height: 48).craftBoxSurface(fill: palette.cardSurface, border: palette.cardBorder, radius: 12),
+            flxVList(spacing: 4, [
+                flxText(localeStore.ui("nodes.empty_title"), 16, .semibold, palette.textPrimary),
+                flxText(localeStore.ui("nodes.empty_hint"), 12.5, .regular, palette.textSecondary).flxTextAlign(.center).flxFlexFrame(maxWidth: 320)
+            ]),
+            CraftPrimaryButton(title: localeStore.ui("nodes.empty_cta"), systemImage: "plus", height: 32, horizontalPadding: 16, fontSize: 12.5, palette: palette) {
+                viewModel.lastAddError = nil; viewModel.lastSubFetchResult = nil; viewModel.lastImportResult = nil; viewModel.isAddSheetPresented = true
+            }.flxPad(.top, 2)
+        ]).flxFlexFrame(maxWidth: .infinity, maxHeight: .infinity).flxFillBg(palette.stage)
     }
 
     private func flashModeFeedback(_ mode: RoutingMode) {
         modeFeedbackText = localeStore.ui("mode.summary.\(mode.rawValue)")
-        Task {
+        flxTask {
             try? await Task.sleep(nanoseconds: 1_800_000_000)
             await MainActor.run {
                 modeFeedbackText = nil

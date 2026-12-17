@@ -27,10 +27,23 @@ public extension KeyedDecodingContainer where Key == FlxKey {
         try decode(T.self, forKey: FlxKey(key))
     }
 
+    @inline(never) func req(_ key: String) throws -> String { try decode(String.self, forKey: FlxKey(key)) }
+    @inline(never) func req(_ key: String) throws -> Bool { try decode(Bool.self, forKey: FlxKey(key)) }
+    @inline(never) func req(_ key: String) throws -> UInt64 { try decode(UInt64.self, forKey: FlxKey(key)) }
+    @inline(never) func req(_ key: String) throws -> Int { try decode(Int.self, forKey: FlxKey(key)) }
+    @inline(never) func req(_ key: String) throws -> [String] { try decode([String].self, forKey: FlxKey(key)) }
+    @inline(never) func req(_ key: String) throws -> UInt16 { try decode(UInt16.self, forKey: FlxKey(key)) }
+
     @inline(never)
     func opt<T: Decodable>(_ key: String) throws -> T? {
         try decodeIfPresent(T.self, forKey: FlxKey(key))
     }
+
+    @inline(never) func opt(_ key: String) throws -> String? { try decodeIfPresent(String.self, forKey: FlxKey(key)) }
+    @inline(never) func opt(_ key: String) throws -> Bool? { try decodeIfPresent(Bool.self, forKey: FlxKey(key)) }
+    @inline(never) func opt(_ key: String) throws -> UInt64? { try decodeIfPresent(UInt64.self, forKey: FlxKey(key)) }
+    @inline(never) func opt(_ key: String) throws -> Int? { try decodeIfPresent(Int.self, forKey: FlxKey(key)) }
+    @inline(never) func opt(_ key: String) throws -> [String]? { try decodeIfPresent([String].self, forKey: FlxKey(key)) }
 
     @inline(never)
     func str(_ key: String, default fallback: String = "") throws -> String {

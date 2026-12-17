@@ -147,16 +147,11 @@ public extension AppViewModel {
     // MARK: - Wave 31B: Custom Outbound Groups & Multi-Select Pool
 
     func fetchOutboundGroups() async {
-        let loc = localeStore.requestedLocale
-        async let gEnv = transport.groupList(locale: loc)
-        async let eEnv = transport.routeActiveExits(locale: loc)
-        let (groupsRes, exitsRes) = await (gEnv, eEnv)
+        let groupsRes = await transport.groupList(locale: localeStore.requestedLocale)
         if groupsRes.ok, let arr = groupsRes.facts["groups"]?.w31Array {
             wave3031.outboundGroups = arr.compactMap(OutboundGroupView.init(json:))
         }
-        if exitsRes.ok {
-            wave3031.activeExits = ActiveExitSummaryView(json: exitsRes.facts["active_exit_summary"])
-        }
+        await fetchActiveExits()
     }
 
     func fetchActiveExits() async {
@@ -267,11 +262,7 @@ public extension AppViewModel {
     // MARK: - Wave 31B: Multi-Circle Hard Isolation & Per-Circle VPN Share
 
     func fetchCircles() async {
-        let loc = localeStore.requestedLocale
-        async let cEnv = transport.circleList(locale: loc)
-        async let gEnv = transport.groupList(locale: loc)
-        async let eEnv = transport.routeActiveExits(locale: loc)
-        let (circlesRes, groupsRes, exitsRes) = await (cEnv, gEnv, eEnv)
+        let circlesRes = await transport.circleList(locale: localeStore.requestedLocale)
         if circlesRes.ok, let arr = circlesRes.facts["circles"]?.w31Array {
             let parsed = arr.compactMap(CircleItemView.init(json:))
             wave3031.circles = parsed
@@ -279,12 +270,7 @@ public extension AppViewModel {
                 wave3031.selectedCircleId = first.circleId
             }
         }
-        if groupsRes.ok, let arr = groupsRes.facts["groups"]?.w31Array {
-            wave3031.outboundGroups = arr.compactMap(OutboundGroupView.init(json:))
-        }
-        if exitsRes.ok {
-            wave3031.activeExits = ActiveExitSummaryView(json: exitsRes.facts["active_exit_summary"])
-        }
+        await fetchOutboundGroups()
     }
 
     @discardableResult

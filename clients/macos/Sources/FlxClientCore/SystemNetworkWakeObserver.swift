@@ -131,9 +131,8 @@ public final class SystemNetworkWakeObserver: @unchecked Sendable {
 
     /// Pure signature helper extracting the relevant network interface topology from `NWPath`.
     internal static func pathSignature(for path: NWPath) -> String {
-        let ifaceList = path.availableInterfaces
-            .map { "\($0.name):\(interfaceKind($0.type))" }
-            .sorted()
+        let ifaceList = flxSortStrings(path.availableInterfaces
+            .map { "\($0.name):\(interfaceKind($0.type))" })
             .joined(separator: ",")
         return "\(statusKind(path.status))|\(ifaceList)|v4:\(path.supportsIPv4)|v6:\(path.supportsIPv6)"
     }

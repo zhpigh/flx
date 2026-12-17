@@ -20,69 +20,38 @@ struct AutoSelectNodeRow: View {
     @State private var isHovered: Bool = false
 
     var body: AnyView {
-        FlxBtn(action: onSelect) {
-            FlxHStack(alignment: .center, spacing: 10) {
-                FlxZStack {
-                    flxRR(7)
-                        .fill(isSelected ? palette.accent.opacity(palette.isDark ? 0.16 : 0.10) : palette.cardSurface)
+        var subItems: [AnyView] = []
+        if isActiveConnected { subItems.append(CraftStatusDot(color: palette.statusGreen, size: 5.5)) }
+        subItems.append(flxText(subtitle, 10.5, .regular, palette.textSecondary).flxLineLimit(1, trunc: .tail))
+        return _flxPlainBtn(
+            flxHList(alignment: .center, spacing: 10, [
+                flxZList([
+                    flxRR(7).fill(isSelected ? palette.accent.opacity(palette.isDark ? 0.16 : 0.10) : palette.cardSurface)
                         .flxFrame(width: 26, height: 26)
-                        .overlay {
-                            flxRR(7)
-                                .strokeBorder(
-                                    isSelected ? palette.accent.opacity(0.40) : palette.cardBorder,
-                                    lineWidth: 0.5
-                                )
-                        }
+                        .overlay { flxRR(7).strokeBorder(isSelected ? palette.accent.opacity(0.40) : palette.cardBorder, lineWidth: 0.5) }.flxAny(),
                     flxIcon("bolt.fill", 11.5, .medium, isSelected ? palette.accent : palette.textSecondary)
-                }
-
-                FlxVStack(alignment: .leading, spacing: 2) {
-                    FlxHStack(spacing: 5) {
-                        flxText(localeStore.ui("nodes.auto_select_title"), 13, isSelected ? .semibold : .medium, palette.textPrimary)
-                            .flxLineLimit(1)
-
+                ]),
+                flxVList(alignment: .leading, spacing: 2, [
+                    flxHList(spacing: 5, [
+                        flxText(localeStore.ui("nodes.auto_select_title"), 13, isSelected ? .semibold : .medium, palette.textPrimary).flxLineLimit(1),
                         flxText(localeStore.ui("nodes.auto_select_badge"), 9.5, .medium, isSelected ? palette.accent : palette.textSecondary)
-                            .flxPad(.horizontal, 5)
-                            .flxFrame(height: 15)
-                            .craftCapsuleBg(palette.badgeFill)
-                            .flxLineLimit(1)
-                    }
-
-                    FlxHStack(spacing: 5) {
-                        if isActiveConnected {
-                            CraftStatusDot(color: palette.statusGreen, size: 5.5)
-                        }
-                        flxText(subtitle, 10.5, .regular, palette.textSecondary)
-                            .flxLineLimit(1, trunc: .tail)
-                    }
-                }
-
-                Spacer(minLength: 4)
-
-                flxText(latencyText(for: latencyDisplay, localeStore: localeStore), 11.5, .regular, craftLatencyColor(for: latencyDisplay, palette: palette), .monospaced)
-                    .ltrTechnicalField()
-            }
+                            .flxPad(.horizontal, 5).flxFrame(height: 15).craftCapsuleBg(palette.badgeFill).flxLineLimit(1)
+                    ]),
+                    flxHList(spacing: 5, subItems)
+                ]),
+                flxSpacer(4),
+                flxText(latencyText(for: latencyDisplay, localeStore: localeStore), 11.5, .regular, craftLatencyColor(for: latencyDisplay, palette: palette), .monospaced).ltrTechnicalField()
+            ])
             .flxPad(flxEdge(9, 8))
-            .craftBoxSurface(
-                fill: isSelected ? palette.rowSelectedFill : (isHovered ? palette.rowHoverFill : .clear),
-                border: isSelected ? palette.accent.opacity(0.28) : .clear,
-                radius: 8,
-                lineWidth: 0.5
-            )
-            .flxShapeRR(8)
-        }
+            .craftBoxSurface(fill: isSelected ? palette.rowSelectedFill : (isHovered ? palette.rowHoverFill : .clear), border: isSelected ? palette.accent.opacity(0.28) : .clear, radius: 8, lineWidth: 0.5)
+            .flxShapeRR(8),
+            action: onSelect
+        )
         .flxHover { isHovered = $0 }
         .contextMenu {
-            Button(action: onSelect) {
-                Label(localeStore.ui("nodes.auto_select_title"), systemImage: "bolt.fill")
-            }
-            .flxDisabled(isSelected)
-
-            Button(action: onSpeedTest) {
-                Label(localeStore.ui("nodes.ctx_test_auto"), systemImage: "gauge.with.needle")
-            }
-        }
-        .flxAny()
+            Button(action: onSelect) { Label(localeStore.ui("nodes.auto_select_title"), systemImage: "bolt.fill") }.flxDisabled(isSelected)
+            Button(action: onSpeedTest) { Label(localeStore.ui("nodes.ctx_test_auto"), systemImage: "gauge.with.needle") }
+        }.flxAny()
     }
 }
 
@@ -115,87 +84,38 @@ struct MasterNodeRow: View {
     @State private var isMenuHovered: Bool = false
 
     var body: AnyView {
-        FlxHStack(alignment: .center, spacing: 6) {
-            FlxBtn {
-                if NSEvent.modifierFlags.contains(.command) {
-                    onToggleMultiSelect()
-                } else {
-                    onSelect()
-                }
-            } label: {
-                FlxHStack(alignment: .center, spacing: 10) {
-                    if isMultiSelected {
-                        FlxZStack {
-                            flxRR(7).fill(palette.accent).flxFrame(width: 26, height: 26)
-                            flxIcon("checkmark", 11, .bold, palette.textOnAccent)
-                        }
-                    } else {
-                        SignalStrengthBars(display: latencyDisplay, palette: palette, compact: true)
-                            .flxFrame(width: 26, height: 26)
-                            .craftBoxSurface(fill: palette.cardSurface, border: palette.cardBorder, radius: 7)
-                    }
-
-                    FlxVStack(alignment: .leading, spacing: 2) {
-                        flxText(node.name, 13, isSelected ? .semibold : .medium, palette.textPrimary)
-                            .flxLineLimit(1)
-
-                        FlxHStack(spacing: 5) {
-                            if isActiveConnected {
-                                CraftStatusDot(color: palette.statusGreen, size: 5.5)
-                            }
-                            flxText(node.protocolShortBadge, 10.5, .regular, palette.textTertiary.opacity(palette.isDark ? 0.70 : 0.74), .monospaced)
-                                .flxLineLimit(1)
-                                .ltrTechnicalField()
-
-                            if overridePolicy != .followGlobal {
-                                compactPill(
-                                    localeStore.ui(
-                                        overridePolicy == .forceGlobal
-                                            ? "inspector.override_badge_global"
-                                            : "inspector.override_badge_rule_only"
-                                    ),
-                                    accent: false
-                                )
-                            }
-                            if exclusiveRuleCount > 0 {
-                                compactPill(
-                                    localeStore.ui(
-                                        "nodes.exclusive_badge",
-                                        params: ["count": "\(exclusiveRuleCount)"]
-                                    ),
-                                    accent: true
-                                )
-                            }
-                        }
-                    }
-
-                    Spacer(minLength: 4)
-
-                    flxText(latencyText(for: latencyDisplay, localeStore: localeStore), 11.5, .regular, craftLatencyColor(for: latencyDisplay, palette: palette), .monospaced)
-                        .ltrTechnicalField()
-                }
-                .flxShapeRect()
-            }
-
-            if isHovered || isMenuHovered {
-                Menu {
-                    nodeMenuItems
-                } label: {
-                    flxIcon("ellipsis", 11, .medium, isMenuHovered ? palette.textPrimary : palette.textSecondary)
-                        .flxFrame(width: 20, height: 20)
-                        .craftBg(isMenuHovered ? palette.rowSelectedFill : .clear, radius: 5)
-                }
-                .flxBorderlessMenu(hiddenIndicator: true)
-                .fixedSize()
-                .flxHover { isMenuHovered = $0 }
-            }
+        let iconPart: AnyView = isMultiSelected
+            ? flxZList([flxRR(7).fill(palette.accent).flxFrame(width: 26, height: 26), flxIcon("checkmark", 11, .bold, palette.textOnAccent)])
+            : SignalStrengthBars(display: latencyDisplay, palette: palette, compact: true).flxFrame(width: 26, height: 26).craftBoxSurface(fill: palette.cardSurface, border: palette.cardBorder, radius: 7)
+        var subItems: [AnyView] = []
+        if isActiveConnected { subItems.append(CraftStatusDot(color: palette.statusGreen, size: 5.5)) }
+        subItems.append(flxText(node.protocolShortBadge, 10.5, .regular, palette.textTertiary.opacity(palette.isDark ? 0.70 : 0.74), .monospaced).flxLineLimit(1).ltrTechnicalField())
+        if overridePolicy != .followGlobal {
+            subItems.append(compactPill(localeStore.ui(overridePolicy == .forceGlobal ? "inspector.override_badge_global" : "inspector.override_badge_rule_only"), accent: false))
         }
-        .flxPad(flxEdge(9, 7))
-        .craftBg(isMultiSelected || isSelected ? palette.rowSelectedFill : (isHovered ? palette.rowHoverFill : .clear), radius: 8)
-        .flxShapeRR(8)
-        .flxHover { isHovered = $0 }
-        .contextMenu { nodeMenuItems }
-        .flxAny()
+        if exclusiveRuleCount > 0 { subItems.append(compactPill(localeStore.ui("nodes.exclusive_badge", params: ["count": "\(exclusiveRuleCount)"]), accent: true)) }
+
+        var outer: [AnyView] = [
+            _flxPlainBtn(flxHList(alignment: .center, spacing: 10, [
+                iconPart,
+                flxVList(alignment: .leading, spacing: 2, [
+                    flxText(node.name, 13, isSelected ? .semibold : .medium, palette.textPrimary).flxLineLimit(1),
+                    flxHList(spacing: 5, subItems)
+                ]),
+                flxSpacer(4),
+                flxText(latencyText(for: latencyDisplay, localeStore: localeStore), 11.5, .regular, craftLatencyColor(for: latencyDisplay, palette: palette), .monospaced).ltrTechnicalField()
+            ]).flxShapeRect()) { if NSEvent.modifierFlags.contains(.command) { onToggleMultiSelect() } else { onSelect() } }
+        ]
+        if isHovered || isMenuHovered {
+            outer.append(Menu { nodeMenuItems } label: {
+                flxIcon("ellipsis", 11, .medium, isMenuHovered ? palette.textPrimary : palette.textSecondary)
+                    .flxFrame(width: 20, height: 20).craftBg(isMenuHovered ? palette.rowSelectedFill : .clear, radius: 5)
+            }.flxBorderlessMenu(hiddenIndicator: true).flxFixed(horizontal: true, vertical: true).flxHover { isMenuHovered = $0 })
+        }
+        return flxHList(alignment: .center, spacing: 6, outer)
+            .flxPad(flxEdge(9, 7))
+            .craftBg(isMultiSelected || isSelected ? palette.rowSelectedFill : (isHovered ? palette.rowHoverFill : .clear), radius: 8)
+            .flxShapeRR(8).flxHover { isHovered = $0 }.contextMenu { nodeMenuItems }.flxAny()
     }
 
     @ViewBuilder
@@ -242,7 +162,8 @@ struct MasterNodeRow: View {
         }
     }
 
-    private func compactPill(_ text: String, accent: Bool) -> some View {
+    @inline(never)
+    private func compactPill(_ text: String, accent: Bool) -> AnyView {
         flxText(text, 9.5, .medium, accent ? palette.accent : palette.textSecondary)
             .flxPad(.horizontal, 5)
             .flxFrame(height: 15)

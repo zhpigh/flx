@@ -141,41 +141,24 @@ public extension AppViewModel {
 
     func fetchDevicesCollections() async {
         let locale = localeStore.requestedLocale
-        async let meshPeersEnv = transport.meshPeers(locale: locale)
-        async let liquidEnv = transport.liquidStatus(locale: locale)
-        async let pendingEnv = transport.pairPending(locale: locale)
-        async let firewallEnv = transport.firewallDiagnose(os: "macos", locale: locale)
-
-        let (mPeers, lStatus, pPending, fwDiag) = await (meshPeersEnv, liquidEnv, pendingEnv, firewallEnv)
+        let mPeers = await transport.meshPeers(locale: locale)
         if mPeers.ok {
-            if let decoded = mPeers.facts["peers"]?.decode([MeshPeerRecord].self) {
-                meshPeers = decoded
-            }
-            if let trusted = mPeers.facts["trusted_peers"]?.decode([TrustedPeerView].self) {
-                trustedPeers = trusted
-            }
+            if let decoded = mPeers.facts["peers"]?.decode([MeshPeerRecord].self) { meshPeers = decoded }
+            if let trusted = mPeers.facts["trusted_peers"]?.decode([TrustedPeerView].self) { trustedPeers = trusted }
         }
-        if lStatus.ok, let decoded = lStatus.facts["liquid"]?.decode(LiquidStatusSnapshot.self) {
-            liquidStatus = decoded
-        }
-        if pPending.ok, let decoded = pPending.facts["pending"]?.decode([PendingPairRequest].self) {
-            pendingPairRequests = decoded
-        }
-        if fwDiag.ok, let decoded = fwDiag.facts["firewall"]?.decode(FirewallDiagnosis.self) {
-            firewallDiagnosis = decoded
-        }
+        let lStatus = await transport.liquidStatus(locale: locale)
+        if lStatus.ok, let decoded = lStatus.facts["liquid"]?.decode(LiquidStatusSnapshot.self) { liquidStatus = decoded }
+        let pPending = await transport.pairPending(locale: locale)
+        if pPending.ok, let decoded = pPending.facts["pending"]?.decode([PendingPairRequest].self) { pendingPairRequests = decoded }
+        let fwDiag = await transport.firewallDiagnose(os: "macos", locale: locale)
+        if fwDiag.ok, let decoded = fwDiag.facts["firewall"]?.decode(FirewallDiagnosis.self) { firewallDiagnosis = decoded }
         await fetchCircles()
     }
 
     func fetchAdvancedCollections() async {
         let locale = localeStore.requestedLocale
-        async let spEnv = transport.sysproxyStatus(locale: locale)
-        async let auditEnv = transport.listAudit(locale: locale)
-
-        let (sp, audit) = await (spEnv, auditEnv)
-        if sp.ok, let decoded = sp.facts.decode(SysProxyStatusReport.self) {
-            sysProxyStatus = decoded
-        }
+        await fetchSysProxyStatus()
+        let audit = await transport.listAudit(locale: locale)
         if audit.ok, let decoded = audit.facts["entries"]?.decode([AuditEntry].self) {
             auditEntries = decoded
         }

@@ -96,7 +96,7 @@ public extension AppViewModel {
             discoveryRank[key] = idx
         }
 
-        let sortedKeys = discoveryOrder.sorted { lhs, rhs in
+        let sortedKeys = flxSortStrings(discoveryOrder) { lhs, rhs in
             let lhsManual = lhs.isEmpty
             let rhsManual = rhs.isEmpty
             if lhsManual != rhsManual { return !lhsManual }

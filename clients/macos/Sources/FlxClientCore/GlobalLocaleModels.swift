@@ -57,6 +57,11 @@ extension GlobalLocaleStore {
         let manifest: LocaleManifest
         let keys: [String]
         let packs: [String: [String]]
+
+        init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: FlxKey.self)
+            manifest = try c.req("manifest"); keys = try c.req("keys"); packs = try c.req("packs")
+        }
     }
 
     internal nonisolated static func loadDirectoryAndArchiveOffMain(

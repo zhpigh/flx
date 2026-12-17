@@ -3,10 +3,7 @@
 import FlxClientCore
 import SwiftUI
 
-/// Right Node Details drawer for `ConnectView` — dedicated strictly to the selected/inspected node:
-/// - Node identity, protocol, group, server, latency, active connections
-/// - Per-node actions: Test Node & Delete Node
-/// - Persisted per-node override selector (`Follow Global` / `Force Global When Selected` / `Rules Exit Only`)
+/// Right Node Details drawer for `ConnectView`.
 struct ConnectNodeInspectorDrawer: View {
     @ObservedObject var viewModel: AppViewModel
     let palette: FlxCraftPalette
@@ -19,211 +16,99 @@ struct ConnectNodeInspectorDrawer: View {
     @State private var showAdvancedDetails: Bool = false
 
     var body: AnyView {
-        flxErase {
         let inspectedNode = viewModel.inspectedOutboundNode
         let latDisplay = inspectedNode.map { viewModel.latencyDisplay(for: $0) } ?? .untested
-
-        FlxVStack(alignment: .leading, spacing: 0) {
-            FlxHStack {
-                flxText(localeStore.ui("inspector.node_details"), 12.5, .semibold, palette.textPrimary)
-
-                Spacer()
-
-                FlxBtn(action: onClose) {
-                    flxIcon("sidebar.right", 13, .regular, isToggleHovered ? palette.textPrimary : palette.textSecondary)
-                        .flxFrame(width: 26, height: 26)
-                        .craftBg(isToggleHovered ? palette.rowHoverFill : .clear, radius: 6)
+        var bodyItems: [AnyView] = []
+        if let node = inspectedNode {
+            bodyItems.append(flxVList(alignment: .leading, spacing: 5, [
+                flxText(node.name, 14, .semibold, palette.textPrimary).flxLineLimit(2),
+                flxHList(spacing: 6, [
+                    CraftProtocolBadge(label: node.protocolShortBadge, palette: palette),
+                    flxText(latencyText(for: latDisplay, localeStore: localeStore), 11.5, .regular, craftLatencyColor(for: latDisplay, palette: palette), .monospaced).ltrTechnicalField()
+                ])
+            ]))
+            bodyItems.append(nodeTelemetryCard(node: node, latDisplay: latDisplay))
+            var actBtns: [AnyView] = [
+                CraftBorderedButton(title: localeStore.ui(viewModel.isTestingLatency ? "action.testing" : "inspector.test_node"), systemImage: "speedometer", height: 28, horizontalPadding: 9, palette: palette, disabled: viewModel.isTestingLatency) {
+                    flxTask { await viewModel.testLatency(names: [node.name]) }
                 }
-                .flxHelp(localeStore.ui("inspector.toggle_help"))
-                .flxHover { isToggleHovered = $0 }
+            ]
+            if !node.isBuiltin {
+                actBtns.append(CraftBorderedButton(title: localeStore.ui("nodes.ctx_delete"), systemImage: "trash", destructive: true, height: 28, horizontalPadding: 9, palette: palette) {
+                    flxTask { await viewModel.removeNode(name: node.name) }
+                })
             }
-            .flxPad(.top, 14)
-            .flxPad(.horizontal, 14)
-            .flxPad(.bottom, 12)
-
-            flxDivider(palette.hairline)
-
-            FlxScroll(.vertical, showsIndicators: false) {
-                FlxVStack(alignment: .leading, spacing: 14) {
-                    if let node = inspectedNode {
-                        nodeIdentityHeader(node: node, latDisplay: latDisplay)
-                        nodeTelemetryCard(node: node, latDisplay: latDisplay)
-                        nodeActionButtons(node: node)
-
-                        if !node.isBuiltin && !node.isInfoPlaceholder {
-                            nodeOverrideSection(for: node)
-                            NodePolicyRulesSectionView(
-                                nodeName: node.name,
-                                viewModel: viewModel,
-                                palette: palette,
-                                localeStore: localeStore
-                            )
-                        }
-                    } else {
-                        flxText(localeStore.ui("nodes.empty_hint"), 12, .regular, palette.textSecondary)
-                    }
-                }
-                .flxPad(14)
+            bodyItems.append(flxHList(spacing: 6, actBtns))
+            if !node.isBuiltin && !node.isInfoPlaceholder {
+                bodyItems.append(nodeOverrideSection(for: node))
+                bodyItems.append(NodePolicyRulesSectionView(nodeName: node.name, viewModel: viewModel, palette: palette, localeStore: localeStore).flxAny())
             }
-            .flxClip()
+        } else {
+            bodyItems.append(flxText(localeStore.ui("nodes.empty_hint"), 12, .regular, palette.textSecondary))
         }
-        .flxFrame(width: drawerWidth)
-        .flxFlexFrame(maxHeight: .infinity)
-        .flxFillBg(palette.listColumn)
-    }
-    }
 
-    private func nodeIdentityHeader(node: OutboundNode, latDisplay: NodeLatencyDisplay) -> AnyView {
-        FlxVStack(alignment: .leading, spacing: 5) {
-            flxText(node.name, 14, .semibold, palette.textPrimary)
-                .flxLineLimit(2)
-
-            FlxHStack(spacing: 6) {
-                CraftProtocolBadge(label: node.protocolShortBadge, palette: palette)
-                flxText(latencyText(for: latDisplay, localeStore: localeStore), 11.5, .regular, craftLatencyColor(for: latDisplay, palette: palette), .monospaced)
-                    .ltrTechnicalField()
-            }
-        }
-    }
-
-    private func nodeTelemetryCard(node: OutboundNode, latDisplay: NodeLatencyDisplay) -> AnyView {
-        FlxVStack(spacing: 0) {
-            detailRow(
-                label: localeStore.ui("inspector.protocol"),
-                value: node.protocolShortBadge,
-                monospaced: true
-            )
-            hairlineDivider
-            detailRow(
-                label: localeStore.ui("inspector.group"),
-                value: node.group ?? localeStore.ui("nodes.default_group")
-            )
-            hairlineDivider
-            detailRow(
-                label: localeStore.ui("inspector.latency"),
-                value: latencyText(for: latDisplay, localeStore: localeStore),
-                monospaced: true
-            )
-            hairlineDivider
-            detailRow(
-                label: localeStore.ui("inspector.active_conns"),
-                value: "\(viewModel.trafficStats.activeConnections)",
-                monospaced: true
-            )
-            if !node.server.isEmpty {
-                advancedDetailsRow(for: node)
-            }
-        }
-        .flxPad(.horizontal, 12)
-        .craftElevatedCard(palette: palette, cornerRadius: 10)
+        return flxVList(alignment: .leading, spacing: 0, [
+            flxHList(spacing: 8, [
+                flxText(localeStore.ui("inspector.node_details"), 12.5, .semibold, palette.textPrimary), flxSpacer(),
+                _flxPlainBtn(flxIcon("sidebar.right", 13, .regular, isToggleHovered ? palette.textPrimary : palette.textSecondary).flxFrame(width: 26, height: 26).craftBg(isToggleHovered ? palette.rowHoverFill : .clear, radius: 6), action: onClose)
+                    .flxHelp(localeStore.ui("inspector.toggle_help")).flxHover { isToggleHovered = $0 }
+            ]).flxPad(.top, 14).flxPad(.horizontal, 14).flxPad(.bottom, 12),
+            flxDivider(palette.hairline),
+            flxScroll(.vertical, indicators: false, flxVList(alignment: .leading, spacing: 14, bodyItems).flxPad(14)).flxClip()
+        ]).flxFrame(width: drawerWidth).flxFlexFrame(maxHeight: .infinity).flxFillBg(palette.listColumn)
     }
 
     @inline(never)
-    private func advancedDetailsRow(for node: OutboundNode) -> AnyView {
-        FlxVStack(alignment: .leading, spacing: 0) {
-            hairlineDivider
-            FlxBtn {
-                showAdvancedDetails.toggle()
-            } label: {
-                FlxHStack(spacing: 4) {
-                    flxText(localeStore.ui("settings.advanced"), 11, .medium, palette.textTertiary)
-                    flxIcon(showAdvancedDetails ? "chevron.up" : "chevron.down", 9.5, .regular, palette.textTertiary)
-                }
-                .flxPad(.vertical, 7)
-                .flxShapeRect()
-            }
+    private func nodeTelemetryCard(node: OutboundNode, latDisplay: NodeLatencyDisplay) -> AnyView {
+        var rows: [AnyView] = [
+            detailRow(label: localeStore.ui("inspector.protocol"), value: node.protocolShortBadge, monospaced: true),
+            flxDivider(palette.hairline),
+            detailRow(label: localeStore.ui("inspector.group"), value: node.group ?? localeStore.ui("nodes.default_group")),
+            flxDivider(palette.hairline),
+            detailRow(label: localeStore.ui("inspector.latency"), value: latencyText(for: latDisplay, localeStore: localeStore), monospaced: true),
+            flxDivider(palette.hairline),
+            detailRow(label: localeStore.ui("inspector.active_conns"), value: "\(viewModel.trafficStats.activeConnections)", monospaced: true)
+        ]
+        if !node.server.isEmpty {
+            rows.append(flxDivider(palette.hairline))
+            rows.append(_flxPlainBtn(flxHList(spacing: 4, [
+                flxText(localeStore.ui("settings.advanced"), 11, .medium, palette.textTertiary),
+                flxIcon(showAdvancedDetails ? "chevron.up" : "chevron.down", 9.5, .regular, palette.textTertiary)
+            ]).flxPad(.vertical, 7).flxShapeRect()) { showAdvancedDetails.toggle() })
             if showAdvancedDetails {
-                hairlineDivider
-                detailRow(label: localeStore.ui("inspector.server"), value: "\(Self.desensitizedHost(node.server)):\(node.port)", monospaced: true)
+                rows.append(flxDivider(palette.hairline))
+                rows.append(detailRow(label: localeStore.ui("inspector.server"), value: "\(Self.desensitizedHost(node.server)):\(node.port)", monospaced: true))
             }
         }
+        return flxVList(alignment: .leading, spacing: 0, rows).flxPad(.horizontal, 12).craftElevatedCard(palette: palette, cornerRadius: 10)
     }
 
-    private func nodeActionButtons(node: OutboundNode) -> AnyView {
-        FlxVStack(spacing: 6) {
-            FlxHStack(spacing: 6) {
-                CraftBorderedButton(
-                    title: localeStore.ui(viewModel.isTestingLatency ? "action.testing" : "inspector.test_node"),
-                    systemImage: "speedometer",
-                    height: 28,
-                    horizontalPadding: 9,
-                    palette: palette,
-                    disabled: viewModel.isTestingLatency
-                ) {
-                    Task { await viewModel.testLatency(names: [node.name]) }
-                }
-
-                if !node.isBuiltin {
-                    CraftBorderedButton(
-                        title: localeStore.ui("nodes.ctx_delete"),
-                        systemImage: "trash",
-                        destructive: true,
-                        height: 28,
-                        horizontalPadding: 9,
-                        palette: palette
-                    ) {
-                        Task { await viewModel.removeNode(name: node.name) }
-                    }
-                }
-            }
-        }
-    }
-
+    @inline(never)
     private func nodeOverrideSection(for node: OutboundNode) -> AnyView {
         let currentPolicy = viewModel.overridePolicy(for: node.name)
-        return AnyView(VStack(alignment: .leading, spacing: 8) {
-            flxText(localeStore.ui("inspector.override_title"), 11.5, .semibold, palette.textSecondary)
-
+        return flxVList(alignment: .leading, spacing: 8, [
+            flxText(localeStore.ui("inspector.override_title"), 11.5, .semibold, palette.textSecondary),
             flxVList(spacing: 2, NodeOverridePolicy.allCases.map { policy in
                 let isSelected = currentPolicy == policy
                 let isHovered = hoveredPolicy == policy
-                return FlxBtn {
-                    Task { await viewModel.setNodeOverridePolicy(policy, for: node.name) }
-                } label: {
-                    FlxHStack(spacing: 7) {
-                        flxIcon(isSelected ? "checkmark.circle.fill" : "circle", 11.5, .medium, isSelected ? palette.accent : palette.textTertiary)
-
-                        flxText(localeStore.ui(policyTitleKey(for: policy)), 11.5, isSelected ? .semibold : .regular, isSelected ? palette.textPrimary : palette.textSecondary)
-                            .flxLineLimit(2)
-                            .flxTextAlign(.leading)
-
-                        Spacer(minLength: 2)
-                    }
-                    .flxPad(flxEdge(8, 6))
-                    .craftBg(isSelected ? palette.rowSelectedFill : (isHovered ? palette.rowHoverFill : .clear), radius: 6)
-                    .flxShapeRR(6)
-                }
-                .flxHelp(localeStore.ui(policyHelpKey(for: policy)))
-                .flxHover { hovering in
-                    hoveredPolicy = hovering ? policy : (hoveredPolicy == policy ? nil : hoveredPolicy)
-                }
-            })
-            .flxPad(5)
-            .craftElevatedCard(palette: palette, cornerRadius: 10)
-
-            flxText(localeStore.ui(policyHelpKey(for: currentPolicy)), 11, .regular, palette.textTertiary)
-                .flxFixed(horizontal: false, vertical: true)
-        })
+                return _flxPlainBtn(flxHList(spacing: 7, [
+                    flxIcon(isSelected ? "checkmark.circle.fill" : "circle", 11.5, .medium, isSelected ? palette.accent : palette.textTertiary),
+                    flxText(localeStore.ui(policyKey(policy, help: false)), 11.5, isSelected ? .semibold : .regular, isSelected ? palette.textPrimary : palette.textSecondary).flxLineLimit(2).flxTextAlign(.leading),
+                    flxSpacer(2)
+                ]).flxPad(flxEdge(8, 6)).craftBg(isSelected ? palette.rowSelectedFill : (isHovered ? palette.rowHoverFill : .clear), radius: 6).flxShapeRR(6)) {
+                    flxTask { await viewModel.setNodeOverridePolicy(policy, for: node.name) }
+                }.flxHelp(localeStore.ui(policyKey(policy, help: true))).flxHover { hoveredPolicy = $0 ? policy : (hoveredPolicy == policy ? nil : hoveredPolicy) }
+            }).flxPad(5).craftElevatedCard(palette: palette, cornerRadius: 10),
+            flxText(localeStore.ui(policyKey(currentPolicy, help: true)), 11, .regular, palette.textTertiary).flxFixed(horizontal: false, vertical: true)
+        ])
     }
 
-    private func policyTitleKey(for policy: NodeOverridePolicy) -> String {
+    private func policyKey(_ policy: NodeOverridePolicy, help: Bool) -> String {
         switch policy {
-        case .followGlobal: return "inspector.override_follow"
-        case .forceGlobal: return "inspector.override_force_global"
-        case .ruleOnly: return "inspector.override_rule_only"
+        case .followGlobal: return help ? "inspector.override_help_follow" : "inspector.override_follow"
+        case .forceGlobal: return help ? "inspector.override_help_force_global" : "inspector.override_force_global"
+        case .ruleOnly: return help ? "inspector.override_help_rule_only" : "inspector.override_rule_only"
         }
-    }
-
-    private func policyHelpKey(for policy: NodeOverridePolicy) -> String {
-        switch policy {
-        case .followGlobal: return "inspector.override_help_follow"
-        case .forceGlobal: return "inspector.override_help_force_global"
-        case .ruleOnly: return "inspector.override_help_rule_only"
-        }
-    }
-
-    private var hairlineDivider: AnyView {
-        flxDivider(palette.hairline)
     }
 
     @inline(never)
@@ -232,18 +117,13 @@ struct ConnectNodeInspectorDrawer: View {
         return raw.hasSuffix(".example") ? "\(raw.prefix(while: { $0 != "." })).••••" : raw
     }
 
+    @inline(never)
     private func detailRow(label: String, value: String, monospaced: Bool = false) -> AnyView {
-        FlxHStack(spacing: 8) {
-            flxText(label, 11.5, .regular, palette.textSecondary)
-                .flxLineLimit(1)
-
-            Spacer(minLength: 6)
-
+        flxHList(spacing: 8, [
+            flxText(label, 11.5, .regular, palette.textSecondary).flxLineLimit(1),
+            flxSpacer(6),
             flxText(value, 11.5, monospaced ? .regular : .medium, palette.textPrimary, monospaced ? .monospaced : .default)
-                .flxLineLimit(1, trunc: monospaced ? .middle : .tail)
-                .flxHelp(value)
-                .ltrTechnicalField()
-        }
-        .flxPad(.vertical, 8)
+                .flxLineLimit(1, trunc: monospaced ? .middle : .tail).flxHelp(value).ltrTechnicalField()
+        ]).flxPad(.vertical, 8)
     }
 }

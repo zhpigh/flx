@@ -83,69 +83,31 @@ struct AddRuleSheetView: View {
     }
 
     var body: AnyView {
-        AnyView(FlxVStack(alignment: .leading, spacing: 14) {
-            FlxVStack(alignment: .leading, spacing: 4) {
-                flxText(localeStore.ui(isEditing ? "rules.sheet_edit_title" : "rules.sheet_title"), 15, .semibold, palette.textPrimary)
-                    .flxTrack(-0.2)
+        var rows: [AnyView] = [
+            flxVList(alignment: .leading, spacing: 4, [
+                flxText(localeStore.ui(isEditing ? "rules.sheet_edit_title" : "rules.sheet_title"), 15, .semibold, palette.textPrimary).flxTrack(-0.2),
                 flxText(localeStore.ui("rules.sheet_subtitle"), 12, .regular, palette.textSecondary)
-            }
-
-            FlxVStack(alignment: .leading, spacing: 8) {
-                flxText(localeStore.ui("rules.step1_label"), 11.5, .semibold, palette.textSecondary)
-
-                kindSelectorStrip
-                step1KindPanel
-            }
-
-            FlxVStack(alignment: .leading, spacing: 8) {
-                flxText(localeStore.ui("rules.step2_label"), 11.5, .semibold, palette.textSecondary)
-
-                outboundPickerButton
-            }
-
-            if let err = viewModel.lastRuleMutationError, !err.isEmpty {
-                FlxHStack(spacing: 6) {
-                    flxIcon("xmark.circle.fill", 11.5, .regular, palette.statusRed)
-                    flxText(err, 11.5, .regular, palette.statusRed)
-                        .flxLineLimit(2)
-                        .flxFixed(horizontal: false, vertical: true)
-                }
-            }
-
-            FlxHStack(spacing: 8) {
-                Spacer()
-
-                CraftBorderedButton(
-                    title: localeStore.ui("add.cancel"),
-                    height: 32,
-                    horizontalPadding: 14,
-                    palette: palette
-                ) {
-                    viewModel.pendingDroppedApp = nil
-                    viewModel.editingRule = nil
-                    viewModel.lastRuleMutationError = nil
-                    dismiss()
-                }
-                .keyboardShortcut(.cancelAction)
-
-                CraftPrimaryButton(
-                    title: localeStore.ui(viewModel.isMutatingRule ? "rules.saving" : "rules.save_btn"),
-                    height: 32,
-                    horizontalPadding: 16,
-                    fontSize: 12.5,
-                    palette: palette,
-                    disabled: !canSubmit
-                ) {
-                    Task { await saveRuleAndDismiss() }
-                }
-                .keyboardShortcut(.defaultAction)
-            }
-            .flxPad(.top, 2)
+            ]),
+            flxVList(alignment: .leading, spacing: 8, [flxText(localeStore.ui("rules.step1_label"), 11.5, .semibold, palette.textSecondary), kindSelectorStrip, step1KindPanel]),
+            flxVList(alignment: .leading, spacing: 8, [flxText(localeStore.ui("rules.step2_label"), 11.5, .semibold, palette.textSecondary), outboundPickerButton])
+        ]
+        if let err = viewModel.lastRuleMutationError, !err.isEmpty {
+            rows.append(flxHList(spacing: 6, [
+                flxIcon("xmark.circle.fill", 11.5, .regular, palette.statusRed),
+                flxText(err, 11.5, .regular, palette.statusRed).flxLineLimit(2).flxFixed(horizontal: false, vertical: true)
+            ]))
         }
-        .flxPad(20)
-        .flxFrame(width: 508)
-        .flxFillBg(palette.stage)
-        .flxOnAppear(configureInitialState))
+        rows.append(flxHList(spacing: 8, [
+            flxSpacer(),
+            AnyView(CraftBorderedButton(title: localeStore.ui("add.cancel"), height: 32, horizontalPadding: 14, palette: palette) {
+                viewModel.pendingDroppedApp = nil; viewModel.editingRule = nil; viewModel.lastRuleMutationError = nil; dismiss()
+            }.keyboardShortcut(.cancelAction)),
+            AnyView(CraftPrimaryButton(title: localeStore.ui(viewModel.isMutatingRule ? "rules.saving" : "rules.save_btn"), height: 32, horizontalPadding: 16, fontSize: 12.5, palette: palette, disabled: !canSubmit) {
+                flxTask { await saveRuleAndDismiss() }
+            }.keyboardShortcut(.defaultAction))
+        ]).flxPad(.top, 2))
+        return flxVList(alignment: .leading, spacing: 14, rows)
+            .flxPad(20).flxFrame(width: 508).flxFillBg(palette.stage).flxOnAppear(configureInitialState)
     }
 
     private var step1KindPanel: AnyView {
@@ -190,60 +152,37 @@ struct AddRuleSheetView: View {
             .craftBoxSurface(fill: palette.inputFill, border: palette.hairline, radius: 8)
     }
 
-    private func kindSelectorButton(_ kind: AddRuleStep1Kind) -> some View {
+    @inline(never)
+    private func kindSelectorButton(_ kind: AddRuleStep1Kind) -> AnyView {
         let isSelected = selectedKind == kind
         let shadowColor: Color = (isSelected && !palette.isDark) ? Color.black.opacity(0.06) : .clear
-        return FlxBtn {
-            selectedKind = kind
-            viewModel.lastRuleMutationError = nil
-            if (kind == .app || kind == .processTarget) && installedApps.isEmpty {
-                loadInstalledApps()
-            }
-        } label: {
+        return _flxPlainBtn(
             flxText(localeStore.ui("rules.kind_\(kind.rawValue)"), 11, isSelected ? .semibold : .medium, isSelected ? palette.textPrimary : palette.textSecondary)
                 .flxLineLimit(1)
-                .minimumScaleFactor(0.85)
-                .flxFlexFrame(maxWidth: .infinity)
-                .flxFrame(height: 26)
-                .flxPad(.horizontal, 6)
+                .flxFlexFrame(maxWidth: .infinity).flxFrame(height: 26).flxPad(.horizontal, 6)
                 .craftBg(isSelected ? palette.cardSurface : .clear, radius: 6)
-                .shadow(color: shadowColor, radius: 1.5, x: 0, y: 0.5)
+                .shadow(color: shadowColor, radius: 1.5, x: 0, y: 0.5).flxAny()
+        ) {
+            selectedKind = kind; viewModel.lastRuleMutationError = nil
+            if (kind == .app || kind == .processTarget) && installedApps.isEmpty { loadInstalledApps() }
         }
     }
 
-    private var outboundPickerButton: some View {
-        FlxHStack(spacing: 8) {
-            Text(RuleVisuals.outboundMenuTitle(
-                for: selectedOutbound,
-                viewModel: viewModel,
-                localeStore: localeStore
-            ))
-            .flxSetFont(flxFont(12.5, .medium))
-            .flxFg(palette.textPrimary)
-            .flxLineLimit(1)
-            Spacer(minLength: 4)
+    private var outboundPickerButton: AnyView {
+        flxHList(spacing: 8, [
+            flxText(RuleVisuals.outboundMenuTitle(for: selectedOutbound, viewModel: viewModel, localeStore: localeStore), 12.5, .medium, palette.textPrimary).flxLineLimit(1),
+            flxSpacer(4),
             flxIcon("chevron.up.chevron.down", 10, .medium, palette.textSecondary)
-        }
-        .flxPad(.horizontal, 12)
-        .flxFlexFrame(maxWidth: .infinity, alignment: .leading)
-        .flxFrame(height: 34)
+        ])
+        .flxPad(.horizontal, 12).flxFlexFrame(maxWidth: .infinity, alignment: .leading).flxFrame(height: 34)
         .craftBoxSurface(fill: palette.cardSurface, border: palette.cardBorder, radius: 8, lineWidth: 0.5)
         .overlay {
             Menu {
-                RuleOutboundMenuItems(
-                    viewModel: viewModel,
-                    localeStore: localeStore,
-                    currentTarget: selectedOutbound,
-                    showRttHint: true
-                ) { next in
-                    didManuallyPickOutbound = true
-                    selectedOutbound = next
+                RuleOutboundMenuItems(viewModel: viewModel, localeStore: localeStore, currentTarget: selectedOutbound, showRttHint: true) { next in
+                    didManuallyPickOutbound = true; selectedOutbound = next
                 }
-            } label: {
-                Color.clear
-            }
-            .flxBorderlessMenu(hiddenIndicator: true)
-            .flxFlexFrame(maxWidth: .infinity, maxHeight: .infinity)
+            } label: { Color.clear }
+            .flxBorderlessMenu(hiddenIndicator: true).flxFlexFrame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .flxShapeRR(8)
     }

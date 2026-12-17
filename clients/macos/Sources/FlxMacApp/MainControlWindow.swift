@@ -47,231 +47,107 @@ struct MainControlWindow: View {
     private let primaryPages: [AppPage] = [.home, .connect, .rules, .devices, .ai, .logs]
 
     var body: AnyView {
-        flxErase {
         let layoutDir: LayoutDirection = localeStore.direction == .rtl ? .rightToLeft : .leftToRight
-
-        FlxHStack(spacing: 0) {
-            leftSlimRail
-                .flxFrame(width: isRailCollapsed ? 68 : 152)
-                .flxFlexFrame(maxHeight: .infinity)
-                .flxFillBg(palette.rail)
-
-            Rectangle()
-                .fill(palette.hairline)
-                .flxFrame(width: 0.5)
-                .flxFlexFrame(maxHeight: .infinity)
-
-            FlxZStack(alignment: .center) {
-                FlxVStack(spacing: 0) {
-                    Wave30CrashBanner.view(viewModel: viewModel, palette: palette, localeStore: localeStore)
-                    detailContent
-                        .flxFlexFrame(maxWidth: .infinity, maxHeight: .infinity)
-                }
-                .flxFlexFrame(maxWidth: .infinity, maxHeight: .infinity)
-                .flxFillBg(palette.stage)
-                .overlay(alignment: .top) {
-                    if let toast = viewModel.visibleToastForCurrentPage {
-                        PageToastBannerView(toast: toast, palette: palette) {
-                            viewModel.dismissToast()
-                        }
-                        .flxPad(.top, 12)
-                        .flxPad(.horizontal, 20)
-                        .transition(.move(edge: .top).combined(with: .opacity))
-                    }
-                }
-                .animation(.easeInOut(duration: 0.18), value: viewModel.visibleToastForCurrentPage?.id)
-
-                if viewModel.permissionCenter.activePrePrompt != nil {
-                    FlxPermissionsUI.prePromptSheet(
-                        viewModel: viewModel,
-                        palette: palette,
-                        localeStore: localeStore
-                    )
+        var stageZ: [AnyView] = [
+            flxVList(spacing: 0, [
+                Wave30CrashBanner.view(viewModel: viewModel, palette: palette, localeStore: localeStore),
+                detailContent.flxFlexFrame(maxWidth: .infinity, maxHeight: .infinity)
+            ])
+            .flxFlexFrame(maxWidth: .infinity, maxHeight: .infinity).flxFillBg(palette.stage)
+            .overlay(alignment: .top) {
+                if let toast = viewModel.visibleToastForCurrentPage {
+                    PageToastBannerView(toast: toast, palette: palette) { viewModel.dismissToast() }
+                        .flxPad(.top, 12).flxPad(.horizontal, 20).transition(.move(edge: .top).combined(with: .opacity))
                 }
             }
-            .flxFlexFrame(maxWidth: .infinity, maxHeight: .infinity)
+            .animation(.easeInOut(duration: 0.18), value: viewModel.visibleToastForCurrentPage?.id).flxAny()
+        ]
+        if viewModel.permissionCenter.activePrePrompt != nil {
+            stageZ.append(FlxPermissionsUI.prePromptSheet(viewModel: viewModel, palette: palette, localeStore: localeStore))
         }
+        if viewModel.brainState.isShareModalPresented {
+            stageZ.append(FlxBrainShareUI.modalOverlay(viewModel: viewModel, localeStore: localeStore, palette: palette))
+        }
+
+        return flxHList(spacing: 0, [
+            leftSlimRail.flxFrame(width: isRailCollapsed ? 68 : 152).flxFlexFrame(maxHeight: .infinity).flxFillBg(palette.rail),
+            Rectangle().fill(palette.hairline).flxFrame(width: 0.5).flxFlexFrame(maxHeight: .infinity),
+            flxZList(alignment: .center, stageZ).flxFlexFrame(maxWidth: .infinity, maxHeight: .infinity)
+        ])
         .ignoresSafeArea(.container, edges: .top)
         .flxFlexFrame(minWidth: 780, minHeight: 520)
-        .sheet(isPresented: $viewModel.isAddSheetPresented) {
-            AddNodeSheetView(
-                viewModel: viewModel,
-                themeController: themeController,
-                localeStore: localeStore
-            )
+        .sheet(isPresented: $viewModel.isAddSheetPresented) { AddNodeSheetView(viewModel: viewModel, themeController: themeController, localeStore: localeStore) }
+        .sheet(isPresented: $viewModel.isSubManagerSheetPresented) { SubscriptionManagerSheetView(viewModel: viewModel, themeController: themeController, localeStore: localeStore) }
+        .sheet(isPresented: $viewModel.isAddRuleSheetPresented, onDismiss: { viewModel.pendingDroppedApp = nil; viewModel.editingRule = nil }) {
+            AddRuleSheetView(viewModel: viewModel, themeController: themeController, localeStore: localeStore)
         }
-        .sheet(isPresented: $viewModel.isSubManagerSheetPresented) {
-            SubscriptionManagerSheetView(
-                viewModel: viewModel,
-                themeController: themeController,
-                localeStore: localeStore
-            )
+        .sheet(isPresented: $viewModel.isPairSheetPresented, onDismiss: { viewModel.clearPairingCode() }) {
+            PairDeviceSheetView(viewModel: viewModel, themeController: themeController, localeStore: localeStore)
         }
-        .sheet(isPresented: $viewModel.isAddRuleSheetPresented, onDismiss: {
-            viewModel.pendingDroppedApp = nil
-            viewModel.editingRule = nil
-        }) {
-            AddRuleSheetView(
-                viewModel: viewModel,
-                themeController: themeController,
-                localeStore: localeStore
-            )
-        }
-        .sheet(isPresented: $viewModel.isPairSheetPresented, onDismiss: {
-            viewModel.clearPairingCode()
-        }) {
-            PairDeviceSheetView(
-                viewModel: viewModel,
-                themeController: themeController,
-                localeStore: localeStore
-            )
-        }
-        .sheet(isPresented: $viewModel.wave3031.isFeedbackSheetPresented) {
-            FeedbackSheetView(
-                viewModel: viewModel,
-                themeController: themeController,
-                localeStore: localeStore
-            )
-        }
-        .sheet(isPresented: $viewModel.wave3031.isGroupSheetPresented) {
-            OutboundGroupSheetView(
-                viewModel: viewModel,
-                themeController: themeController,
-                localeStore: localeStore
-            )
-        }
-        .sheet(isPresented: $viewModel.wave3031.isNewCircleSheetPresented) {
-            NewCircleSheetView(
-                viewModel: viewModel,
-                themeController: themeController,
-                localeStore: localeStore
-            )
-        }
-        .background {
-            if attachWindowZeroFouc {
-                WindowZeroFoucHelper(themeController: themeController)
-            }
-        }
+        .sheet(isPresented: $viewModel.wave3031.isFeedbackSheetPresented) { FeedbackSheetView(viewModel: viewModel, themeController: themeController, localeStore: localeStore) }
+        .sheet(isPresented: $viewModel.wave3031.isGroupSheetPresented) { OutboundGroupSheetView(viewModel: viewModel, themeController: themeController, localeStore: localeStore) }
+        .sheet(isPresented: $viewModel.wave3031.isNewCircleSheetPresented) { NewCircleSheetView(viewModel: viewModel, themeController: themeController, localeStore: localeStore) }
+        .background { if attachWindowZeroFouc { WindowZeroFoucHelper(themeController: themeController) } }
         .environment(\.layoutDirection, layoutDir)
         .preferredColorScheme(themeController.preference.preferredColorScheme)
         .tint(palette.accent)
         .flxOnAppear {
             localeStore.prewarmArchiveInBackground()
-            if autoStartPolling {
-                viewModel.startPolling()
-                Task { await viewModel.fetchPendingCrash() }
-            }
+            if autoStartPolling { viewModel.startPolling(); flxTask { await viewModel.fetchPendingCrash() } }
         }
-    }
     }
 
     // MARK: - Collapsible Left Rail
     private var leftSlimRail: AnyView {
-        FlxVStack(alignment: isRailCollapsed ? .center : .leading, spacing: 0) {
-            if isRailCollapsed {
-                FlxBrandMark(size: 24, isDark: palette.isDark)
-                    .flxPad(.top, 38)
-                    .flxPad(.bottom, 14)
-            } else {
-                FlxHStack(spacing: 7) {
-                    FlxBrandMark(size: 24, isDark: palette.isDark)
-                    flxText(localeStore.ui("app.title"), 13.5, .semibold, palette.textPrimary)
-                        .flxTrack(-0.25)
-                    Spacer(minLength: 0)
-                    railToggleButton
-                }
-                .flxPad(.top, 38)
-                .flxPad(.horizontal, 12)
-                .flxPad(.bottom, 14)
-            }
-
-            // Top 6 core pillars: Home / Nodes / Rules / Mesh / AI / Logs
+        let brandHdr: AnyView = isRailCollapsed
+            ? FlxBrandMark(size: 24, isDark: palette.isDark).flxPad(.top, 38).flxPad(.bottom, 14)
+            : flxHList(spacing: 7, [
+                FlxBrandMark(size: 24, isDark: palette.isDark).flxAny(),
+                flxText(localeStore.ui("app.title"), 13.5, .semibold, palette.textPrimary).flxTrack(-0.25),
+                flxSpacer(0), railToggleButton
+            ]).flxPad(.top, 38).flxPad(.horizontal, 12).flxPad(.bottom, 14)
+        var bottomItems: [AnyView] = []
+        if isRailCollapsed { bottomItems.append(railToggleButton.flxFrame(height: 32)) }
+        bottomItems.append(railNavButton(id: AppPage.settings.rawValue, title: localeStore.ui("nav.settings"), symbol: "gearshape", isSelected: viewModel.activePage == .settings, badgeDot: nil) {
+            viewModel.selectPage(.settings)
+        })
+        return flxVList(alignment: isRailCollapsed ? .center : .leading, spacing: 0, [
+            brandHdr,
             flxVList(spacing: 4, primaryPages.map { page in
                 railNavButton(
-                    id: page.rawValue,
-                    title: localeStore.ui(titleKey(for: page)),
-                    symbol: iconName(for: page),
+                    id: page.rawValue, title: localeStore.ui(titleKey(for: page)), symbol: iconName(for: page),
                     isSelected: viewModel.activePage == page,
-                    badgeDot: page == .ai && viewModel.totalActiveAiGovernanceCount > 0
-                        ? palette.statusAmber
-                        : (page == .home && viewModel.isProtectedActive ? palette.statusGreen : nil)
-                ) {
-                    viewModel.selectPage(page)
-                }
-            })
-            .flxPad(.horizontal, isRailCollapsed ? 8 : 10)
-
-            Spacer(minLength: 16)
-
-            // Bottom fixed: expand rail button (collapsed only) + Settings
-            FlxVStack(spacing: 4) {
-                if isRailCollapsed {
-                    railToggleButton
-                        .flxFrame(height: 32)
-                }
-                railNavButton(
-                    id: AppPage.settings.rawValue,
-                    title: localeStore.ui("nav.settings"),
-                    symbol: "gearshape",
-                    isSelected: viewModel.activePage == .settings,
-                    badgeDot: nil
-                ) {
-                    viewModel.selectPage(.settings)
-                }
-            }
-            .flxPad(.horizontal, isRailCollapsed ? 8 : 10)
-            .flxPad(.bottom, 14)
-        }
+                    badgeDot: page == .ai && viewModel.totalActiveAiGovernanceCount > 0 ? palette.statusAmber : (page == .home && viewModel.isProtectedActive ? palette.statusGreen : nil)
+                ) { viewModel.selectPage(page) }
+            }).flxPad(.horizontal, isRailCollapsed ? 8 : 10),
+            flxSpacer(16),
+            flxVList(spacing: 4, bottomItems).flxPad(.horizontal, isRailCollapsed ? 8 : 10).flxPad(.bottom, 14)
+        ])
     }
 
     private var railToggleButton: AnyView {
-        FlxBtn {
-            withAnimation(.easeInOut(duration: 0.16)) { isRailCollapsed.toggle() }
-        } label: {
+        _flxPlainBtn(
             flxIcon("sidebar.left", 13, .regular, hoveredItem == "rail_toggle" ? palette.textPrimary : palette.textSecondary)
-                .flxFrame(width: 26, height: 26)
-                .craftBg(hoveredItem == "rail_toggle" ? palette.rowHoverFill : .clear, radius: 6)
-        }
-        .flxHover { hovering in
-            hoveredItem = hovering ? "rail_toggle" : (hoveredItem == "rail_toggle" ? nil : hoveredItem)
-        }
+                .flxFrame(width: 26, height: 26).craftBg(hoveredItem == "rail_toggle" ? palette.rowHoverFill : .clear, radius: 6)
+        ) { withAnimation(.easeInOut(duration: 0.16)) { isRailCollapsed.toggle() } }
+        .flxHover { hoveredItem = $0 ? "rail_toggle" : (hoveredItem == "rail_toggle" ? nil : hoveredItem) }
     }
 
-    private func railNavButton(
-        id: String,
-        title: String,
-        symbol: String,
-        isSelected: Bool,
-        badgeDot: Color?,
-        action: @escaping () -> Void
-    ) -> AnyView {
+    private func railNavButton(id: String, title: String, symbol: String, isSelected: Bool, badgeDot: Color?, action: @escaping () -> Void) -> AnyView {
         let isHovered = hoveredItem == id
-        return FlxBtn(action: action) {
-            FlxHStack(spacing: 9) {
-                flxIcon(symbol, 13.5, isSelected ? .medium : .regular, isSelected ? palette.textPrimary : palette.textSecondary)
-                    .flxFrame(width: 18, alignment: .center)
-
-                if !isRailCollapsed {
-                    flxText(title, 13, isSelected ? .semibold : .regular, isSelected ? palette.textPrimary : palette.textSecondary)
-                        .flxLineLimit(1)
-
-                    Spacer(minLength: 4)
-
-                    if let badgeDot {
-                        CraftStatusDot(color: badgeDot, size: 6)
-                    }
-                }
-            }
-            .flxFlexFrame(maxWidth: .infinity, alignment: isRailCollapsed ? .center : .leading)
-            .flxPad(.horizontal, isRailCollapsed ? 0 : 10)
-            .flxFrame(height: 32)
-            .craftBg(isSelected ? palette.rowSelectedFill : (isHovered ? palette.rowHoverFill : .clear), radius: 8)
-            .flxShapeRR(8)
+        var items: [AnyView] = [flxIcon(symbol, 13.5, isSelected ? .medium : .regular, isSelected ? palette.textPrimary : palette.textSecondary).flxFrame(width: 18, alignment: .center)]
+        if !isRailCollapsed {
+            items.append(flxText(title, 13, isSelected ? .semibold : .regular, isSelected ? palette.textPrimary : palette.textSecondary).flxLineLimit(1))
+            items.append(flxSpacer(4))
+            if let badgeDot { items.append(CraftStatusDot(color: badgeDot, size: 6)) }
         }
-        .flxHelp(title)
-        .flxHover { hovering in
-            hoveredItem = hovering ? id : (hoveredItem == id ? nil : hoveredItem)
-        }
+        return _flxPlainBtn(
+            flxHList(spacing: 9, items)
+                .flxFlexFrame(maxWidth: .infinity, alignment: isRailCollapsed ? .center : .leading)
+                .flxPad(.horizontal, isRailCollapsed ? 0 : 10).flxFrame(height: 32)
+                .craftBg(isSelected ? palette.rowSelectedFill : (isHovered ? palette.rowHoverFill : .clear), radius: 8).flxShapeRR(8),
+            action: action
+        ).flxHelp(title).flxHover { hoveredItem = $0 ? id : (hoveredItem == id ? nil : hoveredItem) }
     }
 
     private var detailContent: AnyView {

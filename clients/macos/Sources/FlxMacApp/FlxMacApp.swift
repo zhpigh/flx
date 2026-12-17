@@ -249,6 +249,7 @@ struct FlxMacApp: App {
 
         let rpcClient = EmbeddedDaemonHolder.shared.bootstrapIfBundled()
         let prefsStore = SovereignPrefsStore()
+        let brainStore = SovereignBrainStore()
         let theme = ThemeController(
             systemAppearance: initialAppearance,
             initialPreference: prefsStore.hasLoadedFile ? prefsStore.current.themePreference : nil
@@ -266,10 +267,11 @@ struct FlxMacApp: App {
             transport: rpcClient,
             themeController: theme,
             localeStore: locales,
-            sovereignPrefsStore: prefsStore
+            sovereignPrefsStore: prefsStore,
+            sovereignBrainStore: brainStore
         )
         // Defer non-critical first-frame work (network wake observer, SMAppService status,
-        // 200-locale LZMA archive hydration, sovereign prefs hot sync) after first frame paints.
+        // 200-locale LZMA archive hydration, sovereign prefs/brain hot sync) after first frame paints.
         // Authoritative Dock icon sync + cold-start motion run in applicationDidFinishLaunching.
         Task { @MainActor [weak vm, weak locales] in
             locales?.prewarmArchiveInBackground()
@@ -277,6 +279,7 @@ struct FlxMacApp: App {
             vm?.syncLaunchAtLoginStatus()
             vm?.startPermissionCenter()
             vm?.startSovereignPrefsSync()
+            vm?.startSovereignBrainSync()
         }
         EmbeddedDaemonHolder.shared.registerTerminationCleanup { [weak vm] in
             if Thread.isMainThread {
@@ -284,12 +287,14 @@ struct FlxMacApp: App {
                     vm?.stopNetworkWakeObserver()
                     vm?.stopPermissionCenter()
                     vm?.stopSovereignPrefsSync()
+                    vm?.stopSovereignBrainSync()
                 }
             } else {
                 Task { @MainActor in
                     vm?.stopNetworkWakeObserver()
                     vm?.stopPermissionCenter()
                     vm?.stopSovereignPrefsSync()
+                    vm?.stopSovereignBrainSync()
                 }
             }
         }

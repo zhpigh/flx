@@ -13,8 +13,13 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 SRC = ROOT / "scripts" / "ui-copy-6locales.json"
+BRAND_BLOB = ROOT / "scripts" / "brand-icons-mono.lzma"
 OUT = ROOT / "Sources" / "FlxCopyBlob" / "FlxCopyBlob.c"
 LOCALES = ["en", "zh-Hans", "zh-Hant", "ja", "de", "ar"]
+
+
+def _format_c_bytes(data: bytes) -> list[str]:
+    return ["    " + ",".join(str(b) for b in data[i:i + 24]) + "," for i in range(0, len(data), 24)]
 
 
 def main() -> int:
@@ -43,12 +48,13 @@ def main() -> int:
     raw = json.dumps(packed, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
     compressed = lzma.compress(raw, preset=9)
 
-    rows = []
-    for i in range(0, len(compressed), 24):
-        rows.append("    " + ",".join(str(b) for b in compressed[i:i + 24]) + ",")
+    rows = _format_c_bytes(compressed)
+    brand_bytes = BRAND_BLOB.read_bytes() if BRAND_BLOB.is_file() else b""
+    brand_rows = _format_c_bytes(brand_bytes) if brand_bytes else ["    0,"]
     lines = [
         "// SPDX-License-Identifier: Apache-2.0",
-        "// Auto-generated from clients/macos/scripts/ui-copy-6locales.json via scripts/pack-ui-copy.py",
+        "// Auto-generated from ui-copy-6locales.json & brand-icons-mono.lzma via scripts/pack-ui-copy.py",
+        "// Brand vectors: verbatim upstream @lobehub/icons-static-svg@1.107.0 (MIT).",
         '#include "FlxCopyBlob.h"',
         "",
         "static const uint8_t kFlxUiCopyLzma[] = {",
@@ -57,10 +63,16 @@ def main() -> int:
         "const uint8_t *flx_ui_copy_lzma_ptr(void) { return kFlxUiCopyLzma; }",
         f"size_t flx_ui_copy_lzma_len(void) {{ return {len(compressed)}; }}",
         "",
+        "static const uint8_t kFlxBrandIconsLzma[] = {",
+        *brand_rows,
+        "};",
+        "const uint8_t *flx_brand_icons_lzma_ptr(void) { return kFlxBrandIconsLzma; }",
+        f"size_t flx_brand_icons_lzma_len(void) {{ return {len(brand_bytes)}; }}",
+        "",
     ]
     OUT.parent.mkdir(parents=True, exist_ok=True)
     OUT.write_text("\n".join(lines), encoding="utf-8")
-    print(f"Packed {len(keys)} keys x {len(LOCALES)} locales: {len(raw):,} B -> {len(compressed):,} B raw lzma C array")
+    print(f"Packed {len(keys)} keys x {len(LOCALES)} locales: {len(raw):,} B -> {len(compressed):,} B + {len(brand_bytes):,} B brands")
     return 0
 
 

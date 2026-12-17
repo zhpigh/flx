@@ -28,133 +28,64 @@ struct AddNodeSheetView: View {
     }
 
     var body: AnyView {
-        FlxVStack(alignment: .leading, spacing: 14) {
-            flxText(localeStore.ui("add.title"), 15, .semibold, palette.textPrimary)
-                .flxTrack(-0.2)
-
-            FlxZStack(alignment: .topLeading) {
-                TextEditor(text: $viewModel.addInputText)
-                    .flxSetFont(flxFont(12, .regular, .monospaced))
-                    .scrollContentBackground(.hidden)
-                    .flxPad(8)
-                    .flxFlexFrame(minHeight: 128, maxHeight: 168)
-                    .ltrTechnicalField()
-
-                if viewModel.addInputText.isEmpty {
-                    flxText(localeStore.ui(isDropTargeted ? "add.drop_qr_hint" : "add.placeholder"), 12, .regular, isDropTargeted ? palette.accent : palette.textTertiary)
-                        .flxPad(flxEdge(13, 10))
-                        .allowsHitTesting(false)
-                }
-            }
-            .craftBoxSurface(
-                fill: palette.cardSurface,
-                border: isDropTargeted ? palette.accent : palette.cardBorder,
-                radius: 8,
-                lineWidth: isDropTargeted ? 1.5 : 0.5
-            )
-            .onDrop(of: [.fileURL, .image, .png, .jpeg], isTargeted: $isDropTargeted) { providers in
-                handleImageDrop(providers)
-            }
-
-            if let qrText = qrFeedbackText, !qrText.isEmpty {
-                Label(qrText, systemImage: isQrFeedbackError ? "exclamationmark.circle.fill" : "qrcode.viewfinder")
-                    .flxSetFont(flxFont(12, .medium))
-                    .flxFg(isQrFeedbackError ? palette.statusRed : palette.statusGreen)
-            }
-
-            if let err = viewModel.lastAddError, !err.isEmpty {
-                Label(err, systemImage: "xmark.circle.fill")
-                    .flxSetFont(flxFont(12))
-                    .flxFg(palette.statusRed)
-                    .flxFixed(horizontal: false, vertical: true)
-            }
-
-            FlxHStack(spacing: 6) {
-                CraftBorderedButton(
-                    title: localeStore.ui("add.paste_clipboard"),
-                    systemImage: "doc.on.clipboard",
-                    height: 30,
-                    horizontalPadding: 10,
-                    palette: palette
-                ) {
-                    pasteFromClipboardOrQrImage()
-                }
-
-                CraftBorderedButton(
-                    title: localeStore.ui("add.choose_qr_image"),
-                    systemImage: "photo",
-                    height: 30,
-                    horizontalPadding: 10,
-                    palette: palette
-                ) {
-                    chooseQrImageFile()
-                }
-
-                if hasCamera {
-                    CraftBorderedButton(
-                        title: localeStore.ui("add.scan_camera"),
-                        systemImage: "qrcode.viewfinder",
-                        height: 30,
-                        horizontalPadding: 10,
-                        palette: palette
-                    ) {
-                        isCameraSheetPresented = true
-                    }
-                }
-
-                Spacer(minLength: 4)
-            }
-
-            FlxHStack(spacing: 8) {
-                Spacer()
-
-                CraftBorderedButton(
-                    title: localeStore.ui("add.cancel"),
-                    height: 32,
-                    horizontalPadding: 14,
-                    palette: palette
-                ) {
-                    dismiss()
-                }
-                .keyboardShortcut(.cancelAction)
-
-                let submitDisabled = viewModel.isAddingNodes
-                    || viewModel.addInputText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                CraftPrimaryButton(
-                    title: localeStore.ui(viewModel.isAddingNodes ? "add.adding" : "add.submit"),
-                    height: 32,
-                    horizontalPadding: 16,
-                    fontSize: 12.5,
-                    palette: palette,
-                    disabled: submitDisabled
-                ) {
-                    Task {
-                        await viewModel.submitAddInput()
-                        if viewModel.lastAddError == nil && !viewModel.isAddSheetPresented {
-                            dismiss()
-                        }
-                    }
-                }
-                .keyboardShortcut(.defaultAction)
-            }
+        var editorItems: [AnyView] = [
+            TextEditor(text: $viewModel.addInputText)
+                .flxSetFont(flxFont(12, .regular, .monospaced))
+                .scrollContentBackground(.hidden)
+                .flxPad(8)
+                .flxFlexFrame(minHeight: 128, maxHeight: 168)
+                .ltrTechnicalField()
+        ]
+        if viewModel.addInputText.isEmpty {
+            editorItems.append(AnyView(
+                flxText(localeStore.ui(isDropTargeted ? "add.drop_qr_hint" : "add.placeholder"), 12, .regular, isDropTargeted ? palette.accent : palette.textTertiary)
+                    .flxPad(flxEdge(13, 10)).allowsHitTesting(false)
+            ))
         }
-        .flxPad(20)
-        .flxFrame(width: 472)
-        .flxFillBg(palette.stage)
-        .sheet(isPresented: $isCameraSheetPresented) {
-            QrCameraCaptureView(
-                palette: palette,
-                localeStore: localeStore,
-                onDetected: { payload in
-                    isCameraSheetPresented = false
-                    applyDecodedQr(payload)
-                },
-                onCancel: {
-                    isCameraSheetPresented = false
-                }
-            )
+        var rows: [AnyView] = [
+            flxText(localeStore.ui("add.title"), 15, .semibold, palette.textPrimary).flxTrack(-0.2),
+            flxZList(alignment: .topLeading, editorItems)
+                .craftBoxSurface(fill: palette.cardSurface, border: isDropTargeted ? palette.accent : palette.cardBorder, radius: 8, lineWidth: isDropTargeted ? 1.5 : 0.5)
+                .onDrop(of: [.fileURL, .image, .png, .jpeg], isTargeted: $isDropTargeted) { handleImageDrop($0) }.flxAny()
+        ]
+        if let qrText = qrFeedbackText, !qrText.isEmpty {
+            rows.append(Label(qrText, systemImage: isQrFeedbackError ? "exclamationmark.circle.fill" : "qrcode.viewfinder")
+                .flxSetFont(flxFont(12, .medium)).flxFg(isQrFeedbackError ? palette.statusRed : palette.statusGreen))
         }
-        .flxAny()
+        if let err = viewModel.lastAddError, !err.isEmpty {
+            rows.append(Label(err, systemImage: "xmark.circle.fill")
+                .flxSetFont(flxFont(12)).flxFg(palette.statusRed).flxFixed(horizontal: false, vertical: true))
+        }
+        var tools: [AnyView] = [
+            CraftBorderedButton(title: localeStore.ui("add.paste_clipboard"), systemImage: "doc.on.clipboard", height: 30, horizontalPadding: 10, palette: palette) { pasteFromClipboardOrQrImage() },
+            CraftBorderedButton(title: localeStore.ui("add.choose_qr_image"), systemImage: "photo", height: 30, horizontalPadding: 10, palette: palette) { chooseQrImageFile() }
+        ]
+        if hasCamera {
+            tools.append(CraftBorderedButton(title: localeStore.ui("add.scan_camera"), systemImage: "qrcode.viewfinder", height: 30, horizontalPadding: 10, palette: palette) { isCameraSheetPresented = true })
+        }
+        tools.append(flxSpacer(4))
+        rows.append(flxHList(spacing: 6, tools))
+        let submitDisabled = viewModel.isAddingNodes || viewModel.addInputText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        rows.append(flxHList(spacing: 8, [
+            flxSpacer(),
+            AnyView(CraftBorderedButton(title: localeStore.ui("add.cancel"), height: 32, horizontalPadding: 14, palette: palette) { dismiss() }.keyboardShortcut(.cancelAction)),
+            AnyView(CraftPrimaryButton(title: localeStore.ui(viewModel.isAddingNodes ? "add.adding" : "add.submit"), height: 32, horizontalPadding: 16, fontSize: 12.5, palette: palette, disabled: submitDisabled) {
+                flxTask {
+                    await viewModel.submitAddInput()
+                    if viewModel.lastAddError == nil && !viewModel.isAddSheetPresented { dismiss() }
+                }
+            }.keyboardShortcut(.defaultAction))
+        ]))
+        return flxVList(alignment: .leading, spacing: 14, rows)
+            .flxPad(20).flxFrame(width: 472).flxFillBg(palette.stage)
+            .sheet(isPresented: $isCameraSheetPresented) {
+                QrCameraCaptureView(
+                    palette: palette, localeStore: localeStore,
+                    onDetected: { isCameraSheetPresented = false; applyDecodedQr($0) },
+                    onCancel: { isCameraSheetPresented = false }
+                )
+            }
+            .flxAny()
     }
 
     // MARK: - Smart Clipboard & QR Image Recognition

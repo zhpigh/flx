@@ -96,9 +96,15 @@ enum InstalledAppsScanner {
             }
         }
 
-        return results.sorted {
-            $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending
+        if results.count > 1 {
+            for i in 1..<results.count {
+                var j = i
+                while j > 0 && results[j].name.localizedCaseInsensitiveCompare(results[j - 1].name) == .orderedAscending {
+                    results.swapAt(j, j - 1); j -= 1
+                }
+            }
         }
+        return results
     }
 
     /// Resolve a cached crisp native macOS icon for a known `.app` path.

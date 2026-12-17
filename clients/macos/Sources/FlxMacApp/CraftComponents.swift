@@ -24,16 +24,10 @@ struct FlxBrandMark: View {
     @State private var motionProgress: Double = 0.0
 
     var body: AnyView {
-        flxErase {
         let theme: SolidTheme = isDark ? .dark : .light
-        Image(nsImage: FlxYoukunBrand.makeAnimatedApplicationIconImage(for: theme, pixelSize: 64, progress: motionProgress))
-            .resizable()
-            .interpolation(.high)
-            .frame(width: size, height: size)
-            .onTapGesture {
-                FlxYoukunMotion.runOnce(slot: 1) { p, _ in motionProgress = p }
-            }
-    }
+        return AnyView(Image(nsImage: FlxYoukunBrand.makeAnimatedApplicationIconImage(for: theme, pixelSize: 64, progress: motionProgress))
+            .resizable().interpolation(.high).frame(width: size, height: size)
+            .onTapGesture { FlxYoukunMotion.runOnce(slot: 1) { p, _ in motionProgress = p } })
     }
 }
 

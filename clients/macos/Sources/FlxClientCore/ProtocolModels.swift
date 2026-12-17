@@ -225,6 +225,22 @@ public struct RpcRequest: Codable, FlxTestEquatable {
         self.token = token
         self.locale = locale
     }
+
+    public func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: FlxKey.self)
+        try c.encode(jsonrpc, forKey: FlxKey("jsonrpc"))
+        try c.encode(id, forKey: FlxKey("id"))
+        try c.encode(method, forKey: FlxKey("method"))
+        try c.encode(params, forKey: FlxKey("params"))
+        try c.encodeIfPresent(token, forKey: FlxKey("token"))
+        try c.encodeIfPresent(locale, forKey: FlxKey("locale"))
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: FlxKey.self)
+        jsonrpc = try c.req("jsonrpc"); id = try c.req("id"); method = try c.req("method")
+        params = try c.req("params"); token = try c.opt("token"); locale = try c.opt("locale")
+    }
 }
 
 /// Dual-layer response envelope returned by `flx-daemon`.
@@ -294,6 +310,17 @@ public struct RpcResponse: FlxDecodeOnlyModel, FlxTestEquatable {
     public let jsonrpc: String
     public let id: JSONValue
     public let result: ResponseEnvelope
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: FlxKey.self)
+        jsonrpc = try c.req("jsonrpc"); id = try c.req("id"); result = try c.req("result")
+    }
+
+    #if !FLX_LEAN_RELEASE
+    public init(jsonrpc: String, id: JSONValue, result: ResponseEnvelope) {
+        self.jsonrpc = jsonrpc; self.id = id; self.result = result
+    }
+    #endif
 }
 
 /// Localized triplet returned inside diagnostic steps & advice.
@@ -301,6 +328,11 @@ public struct LocalizedTriplet: FlxDecodeOnlyModel, FlxTestEquatable {
     public let key: String
     public let params: [String: String]
     public let localized: String
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: FlxKey.self)
+        key = try c.req("key"); params = try c.req("params"); localized = try c.req("localized")
+    }
 
     public init(key: String, params: [String: String] = [:], localized: String) {
         self.key = key

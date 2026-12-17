@@ -3,103 +3,52 @@
 import FlxClientCore
 import SwiftUI
 
-/// Right `协作与安全` inspector panel for `AiGovernanceView` matching `mgo`'s AI console:
-/// 3 plain-language kernel guardrails + bottom red-bordered emergency takeover button.
+/// Right `协作与安全` inspector panel for `AiGovernanceView`.
 struct AiSafetyInspectorDrawer: View {
     let palette: FlxCraftPalette
     @ObservedObject var localeStore: GlobalLocaleStore
     let onToggleClose: () -> Void
     let onEmergencyTakeover: () -> Void
-
     @State private var isToggleHovered: Bool = false
     @State private var isEmergencyHovered: Bool = false
 
     var body: AnyView {
-        FlxVStack(alignment: .leading, spacing: 0) {
-            FlxHStack(alignment: .top) {
-                FlxVStack(alignment: .leading, spacing: 4) {
-                    flxText(localeStore.ui("ai.safety_title"), 13.5, .semibold, palette.textPrimary)
-                    flxText(localeStore.ui("ai.safety_subtitle"), 11.5, .regular, palette.textSecondary)
-                        .flxFixed(horizontal: false, vertical: true)
-                }
-
-                Spacer(minLength: 8)
-
-                FlxBtn(action: onToggleClose) {
-                    flxIcon("sidebar.right", 13, .regular, isToggleHovered ? palette.textPrimary : palette.textSecondary)
-                        .flxFrame(width: 26, height: 26)
-                        .craftBg(isToggleHovered ? palette.rowHoverFill : .clear, radius: 6)
-                }
-                .flxHelp(localeStore.ui("inspector.toggle_help"))
-                .flxHover { isToggleHovered = $0 }
-            }
-            .flxPad(.top, 16)
-            .flxPad(.horizontal, 16)
-            .flxPad(.bottom, 14)
-
-            flxDivider(palette.hairline)
-
-            FlxScroll(.vertical, showsIndicators: false) {
-                FlxVStack(alignment: .leading, spacing: 10) {
-                    guardrailCard(
-                        symbol: "checkmark.shield",
-                        title: localeStore.ui("ai.guard_pin"),
-                        desc: localeStore.ui("ai.guard_pin_desc")
-                    )
-                    guardrailCard(
-                        symbol: "clock.badge.checkmark",
-                        title: localeStore.ui("ai.guard_ttl"),
-                        desc: localeStore.ui("ai.guard_ttl_desc")
-                    )
-                    guardrailCard(
-                        symbol: "bolt.shield",
-                        title: localeStore.ui("ai.guard_preempt"),
-                        desc: localeStore.ui("ai.guard_preempt_desc")
-                    )
-                }
-                .flxPad(16)
-            }
-            .flxClip()
-
-            Spacer(minLength: 8)
-
-            FlxBtn(action: onEmergencyTakeover) {
-                FlxHStack(spacing: 6) {
-                    Image(systemName: "hand.raised.fill")
-                        .flxSetFont(flxFont(11.5))
-                    Text(localeStore.ui("ai.emergency_takeover"))
-                        .flxSetFont(flxFont(12, .medium))
-                        .flxLineLimit(1)
-                }
-                .flxFg(palette.statusRed)
-                .flxFlexFrame(maxWidth: .infinity)
-                .flxFrame(height: 34)
-                .craftBoxSurface(fill: palette.statusRed.opacity(isEmergencyHovered ? 0.14 : 0.08), border: palette.statusRed.opacity(0.42), radius: 8, lineWidth: 0.5)
-                .flxShapeRR(8)
-            }
-            .flxHover { isEmergencyHovered = $0 }
-            .flxPad(.horizontal, 16)
-            .flxPad(.bottom, 16)
-        }
+        let p = palette
+        return flxVList(alignment: .leading, spacing: 0, [
+            flxHList(alignment: .top, spacing: 8, [
+                flxVList(alignment: .leading, spacing: 4, [
+                    flxText(localeStore.ui("ai.safety_title"), 13.5, .semibold, p.textPrimary),
+                    flxText(localeStore.ui("ai.safety_subtitle"), 11.5, .regular, p.textSecondary).flxFixed(horizontal: false, vertical: true)
+                ]),
+                flxSpacer(8),
+                _flxPlainBtn(flxIcon("sidebar.right", 13, .regular, isToggleHovered ? p.textPrimary : p.textSecondary).flxFrame(width: 26, height: 26).craftBg(isToggleHovered ? p.rowHoverFill : .clear, radius: 6), action: onToggleClose)
+                    .flxHelp(localeStore.ui("inspector.toggle_help")).flxHover { isToggleHovered = $0 }
+            ]).flxPad(.top, 16).flxPad(.horizontal, 16).flxPad(.bottom, 14),
+            flxDivider(p.hairline),
+            flxScroll(.vertical, indicators: false, flxVList(alignment: .leading, spacing: 10, [
+                guardrailCard("checkmark.shield", "ai.guard_pin", "ai.guard_pin_desc"),
+                guardrailCard("clock.badge.checkmark", "ai.guard_ttl", "ai.guard_ttl_desc"),
+                guardrailCard("bolt.shield", "ai.guard_preempt", "ai.guard_preempt_desc")
+            ]).flxPad(16)).flxClip(),
+            flxSpacer(8),
+            _flxPlainBtn(flxHList(spacing: 6, [
+                flxIcon("hand.raised.fill", 11.5, .regular, p.statusRed),
+                flxText(localeStore.ui("ai.emergency_takeover"), 12, .medium, p.statusRed).flxLineLimit(1)
+            ]).flxFlexFrame(maxWidth: .infinity).flxFrame(height: 34)
+            .craftBoxSurface(fill: p.statusRed.opacity(isEmergencyHovered ? 0.14 : 0.08), border: p.statusRed.opacity(0.42), radius: 8, lineWidth: 0.5)
+            .flxShapeRR(8), action: onEmergencyTakeover)
+            .flxHover { isEmergencyHovered = $0 }.flxPad(.horizontal, 16).flxPad(.bottom, 16)
+        ])
     }
 
-    private func guardrailCard(symbol: String, title: String, desc: String) -> some View {
-        FlxHStack(alignment: .top, spacing: 10) {
-            FlxZStack {
-                flxRR(7)
-                    .fill(palette.badgeFill)
-                    .flxFrame(width: 26, height: 26)
-                flxIcon(symbol, 12, .medium, palette.accent)
-            }
-
-            FlxVStack(alignment: .leading, spacing: 3) {
-                flxText(title, 12, .semibold, palette.textPrimary)
-                flxText(desc, 11, .regular, palette.textSecondary)
-                    .flxFixed(horizontal: false, vertical: true)
-            }
-        }
-        .flxPad(12)
-        .flxFlexFrame(maxWidth: .infinity, alignment: .leading)
-        .craftElevatedCard(palette: palette, cornerRadius: 10)
+    @inline(never)
+    private func guardrailCard(_ symbol: String, _ titleKey: String, _ descKey: String) -> AnyView {
+        flxHList(alignment: .top, spacing: 10, [
+            flxZList([flxRR(7).fill(palette.badgeFill).flxFrame(width: 26, height: 26), flxIcon(symbol, 12, .medium, palette.accent)]),
+            flxVList(alignment: .leading, spacing: 3, [
+                flxText(localeStore.ui(titleKey), 12, .semibold, palette.textPrimary),
+                flxText(localeStore.ui(descKey), 11, .regular, palette.textSecondary).flxFixed(horizontal: false, vertical: true)
+            ])
+        ]).flxPad(12).flxFlexFrame(maxWidth: .infinity, alignment: .leading).craftElevatedCard(palette: palette, cornerRadius: 10)
     }
 }

@@ -72,78 +72,40 @@ struct SubscriptionGroupHeader: View {
     }
 
     var body: AnyView {
-        FlxVStack(alignment: .leading, spacing: 3) {
-            FlxHStack(spacing: 4) {
-                FlxBtn(action: onToggle) {
-                    FlxHStack(spacing: 5) {
-                        flxIcon(isCollapsed ? "chevron.right" : "chevron.down", 9, .semibold, isHeaderHovered ? palette.textSecondary : palette.textTertiary)
-                            .flxFrame(width: 10)
+        var btnItems: [AnyView] = [
+            flxIcon(isCollapsed ? "chevron.right" : "chevron.down", 9, .semibold, isHeaderHovered ? palette.textSecondary : palette.textTertiary).flxFrame(width: 10),
+            flxText(title, 11.5, containsActiveOutbound ? .semibold : .medium, containsActiveOutbound || isHeaderHovered ? palette.textPrimary : palette.textSecondary).flxLineLimit(1)
+        ]
+        if containsActiveOutbound { btnItems.append(CraftStatusDot(color: palette.statusGreen.opacity(0.9), size: 5)) }
+        btnItems.append(flxText("\(count)", 10.5, .regular, palette.textTertiary, .monospaced).ltrTechnicalField())
+        btnItems.append(flxSpacer(4))
 
-                        Text(title)
-                            .flxSetFont(flxFont(11.5, containsActiveOutbound ? .semibold : .medium))
-                            .flxFg(
-                                containsActiveOutbound || isHeaderHovered
-                                    ? palette.textPrimary
-                                    : palette.textSecondary
-                            )
-                            .flxLineLimit(1)
-
-                        if containsActiveOutbound {
-                            CraftStatusDot(color: palette.statusGreen.opacity(0.9), size: 5)
-                        }
-
-                        flxText("\(count)", 10.5, .regular, palette.textTertiary, .monospaced)
-                            .ltrTechnicalField()
-
-                        Spacer(minLength: 4)
-                    }
-                    .flxShapeRect()
-                }
-
-                Menu {
-                    groupMenuItems
-                } label: {
+        var rows: [AnyView] = [
+            flxHList(spacing: 4, [
+                _flxPlainBtn(flxHList(spacing: 5, btnItems).flxShapeRect(), action: onToggle),
+                Menu { groupMenuItems } label: {
                     flxIcon("ellipsis", 11, .medium, isMenuHovered ? palette.textPrimary : palette.textSecondary)
-                        .flxFrame(width: 22, height: 20)
-                        .craftBg(isMenuHovered ? palette.rowSelectedFill : .clear, radius: 5)
-                        .flxShapeRR(5)
+                        .flxFrame(width: 22, height: 20).craftBg(isMenuHovered ? palette.rowSelectedFill : .clear, radius: 5).flxShapeRR(5)
                 }
-                .flxBorderlessMenu(hiddenIndicator: true)
-                .fixedSize()
+                .flxBorderlessMenu(hiddenIndicator: true).flxFixed(horizontal: true, vertical: true)
                 .flxHelp(localeStore.ui("nodes.group_actions_help"))
-                .flxOpacity(isHeaderHovered || isMenuHovered ? 1 : 0)
-                .flxHover { isMenuHovered = $0 }
-            }
+                .flxOpacity(isHeaderHovered || isMenuHovered ? 1 : 0).flxHover { isMenuHovered = $0 }
+            ])
+        ]
+        var subs: [AnyView] = []
+        if let quota = quotaLine { subs.append(flxText(quota, 10, .regular, palette.textTertiary, .monospaced).flxLineLimit(1).ltrTechnicalField()) }
+        if let reset = resetLine { subs.append(flxText(reset, 10, .regular, palette.textTertiary).flxLineLimit(1)) }
+        if !subs.isEmpty { rows.append(flxVList(alignment: .leading, spacing: 2, subs).flxPad(.leading, 15)) }
 
-            subtitleLines
-        }
-        .flxPad(flxEdge(8, 6))
-        .craftBoxSurface(fill: headerFill, border: headerBorderColor, radius: 8, lineWidth: isDropTargeted ? 1.0 : 0.5)
-        .flxShapeRR(8)
-        .animation(.easeOut(duration: 0.12), value: isHeaderHovered)
-        .animation(.easeOut(duration: 0.12), value: isDropTargeted)
-        .flxHover { isHeaderHovered = $0 }
-        .contextMenu { groupMenuItems }
-        .flxAny()
-    }
-
-    @inline(never)
-    private var subtitleLines: AnyView {
-        guard quotaLine != nil || resetLine != nil else { return AnyView(EmptyView()) }
-        return AnyView(
-            FlxVStack(alignment: .leading, spacing: 2) {
-                if let quota = quotaLine {
-                    flxText(quota, 10, .regular, palette.textTertiary, .monospaced)
-                        .flxLineLimit(1)
-                        .ltrTechnicalField()
-                }
-                if let reset = resetLine {
-                    flxText(reset, 10, .regular, palette.textTertiary)
-                        .flxLineLimit(1)
-                }
-            }
-            .flxPad(.leading, 15)
-        )
+        return flxVList(alignment: .leading, spacing: 3, rows)
+            .flxPad(flxEdge(8, 6))
+            .craftBoxSurface(fill: headerFill, border: headerBorderColor, radius: 8, lineWidth: isDropTargeted ? 1.0 : 0.5)
+            .flxShapeRR(8)
+            .animation(.easeOut(duration: 0.12), value: isHeaderHovered)
+            .animation(.easeOut(duration: 0.12), value: isDropTargeted)
+            .flxHover { isHeaderHovered = $0 }
+            .contextMenu { groupMenuItems }
+            .flxAny()
     }
 
     @ViewBuilder
@@ -245,31 +207,41 @@ struct SubscriptionGroupDropDelegate: DropDelegate {
 
 extension View {
     /// Conditionally enables drag-and-drop reordering for real subscription group headers only.
-    @ViewBuilder
     func subscriptionGroupReorderable(
         enabled: Bool,
         group: String,
         draggingGroup: Binding<String?>,
         dropTargetGroup: Binding<String?>,
         onReorder: @escaping (String, String) -> Void
-    ) -> some View {
-        if enabled {
-            self
-                .onDrag {
-                    draggingGroup.wrappedValue = group
-                    return NSItemProvider(object: group as NSString)
-                }
-                .onDrop(
-                    of: [.plainText],
-                    delegate: SubscriptionGroupDropDelegate(
-                        targetGroup: group,
-                        draggingGroup: draggingGroup,
-                        dropTargetGroup: dropTargetGroup,
-                        onReorder: onReorder
-                    )
-                )
-        } else {
-            self
-        }
+    ) -> AnyView {
+        _flxReorderable(AnyView(self), enabled: enabled, group: group, draggingGroup: draggingGroup, dropTargetGroup: dropTargetGroup, onReorder: onReorder)
     }
+}
+
+@inline(never)
+private func _flxReorderable(
+    _ content: AnyView,
+    enabled: Bool,
+    group: String,
+    draggingGroup: Binding<String?>,
+    dropTargetGroup: Binding<String?>,
+    onReorder: @escaping (String, String) -> Void
+) -> AnyView {
+    guard enabled else { return content }
+    return AnyView(
+        content
+            .onDrag {
+                draggingGroup.wrappedValue = group
+                return NSItemProvider(object: group as NSString)
+            }
+            .onDrop(
+                of: [.plainText],
+                delegate: SubscriptionGroupDropDelegate(
+                    targetGroup: group,
+                    draggingGroup: draggingGroup,
+                    dropTargetGroup: dropTargetGroup,
+                    onReorder: onReorder
+                )
+            )
+    )
 }

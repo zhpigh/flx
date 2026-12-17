@@ -34,127 +34,82 @@ struct NodeListSectionView: View {
     }
 
     var body: AnyView {
-        FlxVStack(spacing: 0) {
-            headerBar
-            searchAndSortBar
-            Wave31NodeGroupViews.multiSelectBar(viewModel: viewModel, palette: palette, localeStore: localeStore)
-            nodeGroupsScrollView
-
-            flxDivider(palette.hairline)
-
-            footerStatusBar
-        }
-        .flxFillBg(palette.listColumn)
+        flxVList(spacing: 0, [
+            headerBar, searchAndSortBar,
+            Wave31NodeGroupViews.multiSelectBar(viewModel: viewModel, palette: palette, localeStore: localeStore),
+            nodeGroupsScrollView, flxDivider(palette.hairline), footerStatusBar
+        ]).flxFillBg(palette.listColumn)
     }
 
     private var headerBar: AnyView {
-        FlxHStack(spacing: 5) {
-            flxText(localeStore.ui("nav.nodes"), 12.5, .medium, palette.textSecondary)
-            flxText("·", 12.5, .medium, palette.textTertiary)
-            flxText("\(viewModel.routableUserNodes.count)", 12.5, .semibold, viewModel.routableUserNodes.isEmpty ? palette.textTertiary : palette.neutralMeta, .monospaced)
-            Spacer()
+        flxHList(spacing: 5, [
+            flxText(localeStore.ui("nav.nodes"), 12.5, .medium, palette.textSecondary),
+            flxText("·", 12.5, .medium, palette.textTertiary),
+            flxText("\(viewModel.routableUserNodes.count)", 12.5, .semibold, viewModel.routableUserNodes.isEmpty ? palette.textTertiary : palette.neutralMeta, .monospaced),
+            flxSpacer(),
             headerIconButton(symbol: "arrow.clockwise", help: localeStore.ui("help.speed_test"), disabled: viewModel.routableUserNodes.isEmpty || viewModel.isTestingLatency, isHovered: $isRefreshHovered) {
-                Task { await viewModel.testLatency() }
-            }
+                flxTask { await viewModel.testLatency() }
+            },
             headerIconButton(symbol: "rectangle.stack", help: localeStore.ui("subs.manage"), isHovered: $isSubsHovered) {
                 viewModel.isSubManagerSheetPresented = true
-            }
+            },
             Menu {
-                Button(action: openAddNodeSheet) {
-                    Label(localeStore.ui("add.title"), systemImage: "plus.circle")
-                }
-                Button {
-                    viewModel.openGroupSheet(preselectedNodes: Array(viewModel.wave3031.selectedNodeIdsForPool).sorted())
-                } label: {
+                Button(action: openAddNodeSheet) { Label(localeStore.ui("add.title"), systemImage: "plus.circle") }
+                Button { viewModel.openGroupSheet(preselectedNodes: flxSortStrings(Array(viewModel.wave3031.selectedNodeIdsForPool))) } label: {
                     Label(localeStore.ui("w31.new_group"), systemImage: "rectangle.3.group")
                 }
             } label: {
                 flxIcon("plus", 13.5, .medium, isAddHovered ? palette.textPrimary : palette.textSecondary)
-                    .flxFrame(width: 24, height: 24)
-                    .craftBg(isAddHovered ? palette.rowHoverFill : .clear, radius: 6)
+                    .flxFrame(width: 24, height: 24).craftBg(isAddHovered ? palette.rowHoverFill : .clear, radius: 6)
             }
-            .flxBorderlessMenu(hiddenIndicator: true)
-            .fixedSize()
-            .flxHelp(localeStore.ui("add.title"))
-            .flxHover { isAddHovered = $0 }
-        }
-        .flxPad(.top, 16).flxPad(.horizontal, 14).flxPad(.bottom, 10)
+            .flxBorderlessMenu(hiddenIndicator: true).flxFixed(horizontal: true, vertical: true)
+            .flxHelp(localeStore.ui("add.title")).flxHover { isAddHovered = $0 }
+        ]).flxPad(.top, 16).flxPad(.horizontal, 14).flxPad(.bottom, 10)
     }
 
     private var searchAndSortBar: AnyView {
-        FlxHStack(spacing: 6) {
-            FlxHStack(spacing: 6) {
-                flxIcon("magnifyingglass", 11.5, .regular, palette.textTertiary)
-                TextField(localeStore.ui("nodes.search_placeholder"), text: $viewModel.nodeSearchQuery)
-                    .flxPlainTextField().flxSetFont(flxFont(12)).flxFg(palette.textPrimary)
-                if !viewModel.nodeSearchQuery.isEmpty {
-                    FlxBtn { viewModel.nodeSearchQuery = "" } label: {
-                        flxIcon("xmark.circle.fill", 11, .regular, palette.textTertiary)
-                    }
-                }
-            }
-            .flxPad(.horizontal, 9).flxFrame(height: 30)
-            .craftBoxSurface(fill: palette.inputFill, border: palette.hairline, radius: 8)
-
+        var searchItems: [AnyView] = [
+            flxIcon("magnifyingglass", 11.5, .regular, palette.textTertiary),
+            TextField(localeStore.ui("nodes.search_placeholder"), text: $viewModel.nodeSearchQuery).flxPlainTextField().flxSetFont(flxFont(12)).flxFg(palette.textPrimary)
+        ]
+        if !viewModel.nodeSearchQuery.isEmpty {
+            searchItems.append(_flxPlainBtn(flxIcon("xmark.circle.fill", 11, .regular, palette.textTertiary)) { viewModel.nodeSearchQuery = "" })
+        }
+        let isLatencySort = sortMode == .fastestFirst
+        return flxHList(spacing: 6, [
+            flxHList(spacing: 6, searchItems).flxPad(.horizontal, 9).flxFrame(height: 30).craftBoxSurface(fill: palette.inputFill, border: palette.hairline, radius: 8),
             Menu {
                 ForEach(NodeListSortMode.allCases) { mode in
-                    Button {
-                        sortMode = mode
-                    } label: {
+                    Button { sortMode = mode } label: {
                         let title = localeStore.ui(mode == .defaultOrder ? "nodes.sort_default" : "nodes.sort_latency")
-                        if sortMode == mode {
-                            Label(title, systemImage: "checkmark")
-                        } else {
-                            Text(title)
-                        }
+                        if sortMode == mode { Label(title, systemImage: "checkmark") } else { Text(title) }
                     }
                 }
             } label: {
-                let isLatencySort = sortMode == .fastestFirst
                 flxIcon("arrow.up.arrow.down", 11, .medium, isLatencySort ? palette.accent : (isSortHovered ? palette.textPrimary : palette.textSecondary))
                     .flxFrame(width: 28, height: 30)
-                    .craftBoxSurface(
-                        fill: isLatencySort
-                            ? palette.accent.opacity(palette.isDark ? 0.14 : 0.09)
-                            : (isSortHovered ? palette.rowHoverFill : palette.inputFill),
-                        border: isLatencySort ? palette.accent.opacity(0.35) : palette.hairline,
-                        radius: 8
-                    )
+                    .craftBoxSurface(fill: isLatencySort ? palette.accent.opacity(palette.isDark ? 0.14 : 0.09) : (isSortHovered ? palette.rowHoverFill : palette.inputFill), border: isLatencySort ? palette.accent.opacity(0.35) : palette.hairline, radius: 8)
             }
-            .flxBorderlessMenu(hiddenIndicator: true)
-            .fixedSize()
-            .flxHelp(localeStore.ui("nodes.sort_help"))
-            .flxHover { isSortHovered = $0 }
-        }
-        .flxPad(.horizontal, 12).flxPad(.bottom, 8)
+            .flxBorderlessMenu(hiddenIndicator: true).flxFixed(horizontal: true, vertical: true)
+            .flxHelp(localeStore.ui("nodes.sort_help")).flxHover { isSortHovered = $0 }
+        ]).flxPad(.horizontal, 12).flxPad(.bottom, 8)
     }
 
     private var shouldShowAutoSelectRow: Bool {
         guard !viewModel.routableUserNodes.isEmpty else { return false }
         let query = viewModel.nodeSearchQuery.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        if query.isEmpty { return true }
-        return localeStore.ui("nodes.auto_select_title").lowercased().contains(query) || query.contains("auto")
+        return query.isEmpty || localeStore.ui("nodes.auto_select_title").lowercased().contains(query) || query.contains("auto")
     }
 
     private var nodeGroupsScrollView: AnyView {
-        FlxScroll(.vertical, showsIndicators: false) {
-            let groups = displayedGroups
-            if groups.isEmpty && !shouldShowAutoSelectRow {
-                FlxVStack(spacing: 6) {
-                    flxText(localeStore.ui("nodes.empty_title"), 12.5, .medium, palette.textSecondary)
-                    flxText(localeStore.ui("nodes.empty_hint"), 11, .regular, palette.textTertiary)
-                        .flxTextAlign(.center)
-                }
-                .flxFlexFrame(maxWidth: .infinity)
-                .flxPad(flxEdge(16, 36))
-            } else {
-                flxLazyVList(spacing: 2, buildNodeListRows(groups: groups))
-                    .flxPad(.top, 2)
-                    .flxPad(.horizontal, 8)
-                    .flxPad(.bottom, 12)
-            }
-        }
-        .flxClip()
+        let groups = displayedGroups
+        let inner: AnyView = (groups.isEmpty && !shouldShowAutoSelectRow)
+            ? flxVList(spacing: 6, [
+                flxText(localeStore.ui("nodes.empty_title"), 12.5, .medium, palette.textSecondary),
+                flxText(localeStore.ui("nodes.empty_hint"), 11, .regular, palette.textTertiary).flxTextAlign(.center)
+            ]).flxFlexFrame(maxWidth: .infinity).flxPad(flxEdge(16, 36))
+            : flxLazyVList(spacing: 2, buildNodeListRows(groups: groups)).flxPad(.top, 2).flxPad(.horizontal, 8).flxPad(.bottom, 12)
+        return flxScroll(.vertical, indicators: false, inner).flxClip()
     }
 
     private func buildNodeListRows(groups: [NodeGroupSection]) -> [AnyView] {
@@ -168,8 +123,8 @@ struct NodeListSectionView: View {
                 latencyDisplay: fastestNode.map { viewModel.latencyDisplay(for: $0) } ?? .untested,
                 palette: palette,
                 localeStore: localeStore,
-                onSelect: { Task { _ = await viewModel.selectAutoFastest() } },
-                onSpeedTest: { Task { await viewModel.testLatency() } }
+                onSelect: { flxTask { _ = await viewModel.selectAutoFastest() } },
+                onSpeedTest: { flxTask { await viewModel.testLatency() } }
             )))
             if !groups.isEmpty {
                 rows.append(flxDivider(palette.hairline).flxPad(flxEdge(8, 6)))
@@ -185,7 +140,7 @@ struct NodeListSectionView: View {
             let containsActive = activeNodeName.map { activeName in section.nodes.contains { $0.name == activeName } } ?? false
             let routableNames = section.nodes.map(\.name)
             let refreshAction: (() -> Void)? = section.isRealSubscription
-                ? { Task { await viewModel.refreshSingleSubscription(group: section.rawGroup) } }
+                ? { flxTask { await viewModel.refreshSingleSubscription(group: section.rawGroup) } }
                 : nil
             let infoSubtitle = PlaceholderNodeDetector.formatInfoBannerSummary(from: section.infoNodes, locale: localeStore.activeLocale)
             rows.append(AnyView(SubscriptionGroupHeader(
@@ -211,11 +166,11 @@ struct NodeListSectionView: View {
                 onRefreshSubscription: refreshAction,
                 onTestGroup: {
                     guard !routableNames.isEmpty else { return }
-                    Task { await viewModel.testLatency(names: routableNames) }
+                    flxTask { await viewModel.testLatency(names: routableNames) }
                 },
                 onManageSubscriptions: { viewModel.isSubManagerSheetPresented = true },
                 onAddNode: openAddNodeSheet,
-                onCleanTimedOut: { Task { _ = await viewModel.cleanTimedOutNodes() } },
+                onCleanTimedOut: { flxTask { _ = await viewModel.cleanTimedOutNodes() } },
                 onDeleteGroup: { confirmAndDeleteSection(section) }
             )
             .subscriptionGroupReorderable(
@@ -247,29 +202,29 @@ struct NodeListSectionView: View {
                         onSelect: {
                             viewModel.inspectedNodeName = node.name
                             onOpenInspectorForNode?()
-                            Task { await viewModel.selectNode(node.name) }
+                            flxTask { await viewModel.selectNode(node.name) }
                         },
                         onToggleMultiSelect: {
                             viewModel.toggleNodeMultiSelection(node.name)
                         },
                         onAddToGroup: { grp in
-                            Task { await viewModel.addNode(node.name, toGroup: grp) }
+                            flxTask { await viewModel.addNode(node.name, toGroup: grp) }
                         },
                         onCreateGroupWithNode: {
                             var pool = viewModel.wave3031.selectedNodeIdsForPool
                             pool.insert(node.name)
-                            viewModel.openGroupSheet(preselectedNodes: Array(pool).sorted())
+                            viewModel.openGroupSheet(preselectedNodes: flxSortStrings(Array(pool)))
                         },
                         onSetDefault: {
                             if nodePolicy == .ruleOnly { onOpenInspectorForNode?() }
-                            Task { await viewModel.selectNode(node.name) }
+                            flxTask { await viewModel.selectNode(node.name) }
                         },
-                        onTestLatency: { Task { await viewModel.testLatency(names: [node.name]) } },
+                        onTestLatency: { flxTask { await viewModel.testLatency(names: [node.name]) } },
                         onInspect: {
                             viewModel.inspectedNodeName = node.name
                             onOpenInspectorForNode?()
                         },
-                        onDelete: { Task { await viewModel.removeNode(name: node.name) } }
+                        onDelete: { flxTask { await viewModel.removeNode(name: node.name) } }
                     )))
                 }
             }
@@ -278,29 +233,12 @@ struct NodeListSectionView: View {
     }
 
     private var footerStatusBar: AnyView {
-        FlxHStack(spacing: 6) {
-            CraftStatusDot(
-                color: craftConnectionDotColor(
-                    phase: viewModel.connectionPhase,
-                    isSysProxyEnabled: viewModel.isSysProxyEnabled,
-                    palette: palette
-                ),
-                size: 6
-            )
-            Text(
-                localeStore.ui(
-                    viewModel.isProtectedActive ? "status.connected" : "status.disconnected"
-                )
-            )
-            .flxSetFont(flxFont(11.5))
-            .flxFg(palette.textSecondary)
-
-            Spacer()
-
+        flxHList(spacing: 6, [
+            CraftStatusDot(color: craftConnectionDotColor(phase: viewModel.connectionPhase, isSysProxyEnabled: viewModel.isSysProxyEnabled, palette: palette), size: 6),
+            flxText(localeStore.ui(viewModel.isProtectedActive ? "status.connected" : "status.disconnected"), 11.5, .regular, palette.textSecondary),
+            flxSpacer(),
             flxText(localeStore.ui("mode.\((viewModel.status?.mode ?? .rule).rawValue)"), 11.5, .regular, palette.textTertiary)
-        }
-        .flxPad(.horizontal, 14)
-        .flxFrame(height: 36)
+        ]).flxPad(.horizontal, 14).flxFrame(height: 36)
     }
 
     private var displayedGroups: [NodeGroupSection] {
@@ -309,8 +247,14 @@ struct NodeListSectionView: View {
         )
         guard sortMode == .fastestFirst else { return sections }
         return sections.map { section in
-            let sorted = section.nodes.sorted { lhs, rhs in
-                sortRank(lhs) < sortRank(rhs)
+            var sorted = section.nodes
+            if sorted.count > 1 {
+                for i in 1..<sorted.count {
+                    var j = i
+                    while j > 0 && sortRank(sorted[j]) < sortRank(sorted[j - 1]) {
+                        sorted.swapAt(j, j - 1); j -= 1
+                    }
+                }
             }
             return NodeGroupSection(
                 title: section.title,
@@ -337,7 +281,7 @@ struct NodeListSectionView: View {
             cancelTitle: localeStore.ui("add.cancel")
         ) {
             let rawGroup = section.rawGroup
-            Task { _ = await viewModel.removeSubscription(group: rawGroup, removeNodes: true) }
+            flxTask { _ = await viewModel.removeSubscription(group: rawGroup, removeNodes: true) }
         }
     }
 
@@ -348,22 +292,13 @@ struct NodeListSectionView: View {
         viewModel.isAddSheetPresented = true
     }
 
-    private func headerIconButton(
-        symbol: String,
-        symbolSize: CGFloat = 12,
-        help: String,
-        disabled: Bool = false,
-        isHovered: Binding<Bool>,
-        action: @escaping () -> Void
-    ) -> some View {
-        FlxBtn(action: action) {
+    @inline(never)
+    private func headerIconButton(symbol: String, symbolSize: CGFloat = 12, help: String, disabled: Bool = false, isHovered: Binding<Bool>, action: @escaping () -> Void) -> AnyView {
+        _flxPlainBtn(
             flxIcon(symbol, symbolSize, .medium, isHovered.wrappedValue ? palette.textPrimary : palette.textSecondary)
-                .flxFrame(width: 24, height: 24)
-                .craftBg(isHovered.wrappedValue ? palette.rowHoverFill : .clear, radius: 6)
-        }
-        .flxDisabled(disabled)
-        .flxHelp(help)
-        .flxHover { isHovered.wrappedValue = $0 }
+                .flxFrame(width: 24, height: 24).craftBg(isHovered.wrappedValue ? palette.rowHoverFill : .clear, radius: 6),
+            action: action
+        ).flxDisabled(disabled).flxHelp(help).flxHover { isHovered.wrappedValue = $0 }
     }
 
     private func sortRank(_ node: OutboundNode) -> UInt64 {

@@ -26,104 +26,55 @@ struct QrCameraCaptureView: View {
     @State private var captureFailed: Bool = false
 
     var body: AnyView {
-        FlxVStack(alignment: .leading, spacing: 14) {
-            FlxHStack {
-                flxText(localeStore.ui("add.qr_camera_title"), 14.5, .semibold, palette.textPrimary)
-                Spacer()
-                FlxBtn(action: onCancel) {
-                    flxIcon("xmark", 11, .semibold, palette.textSecondary)
-                        .flxFrame(width: 24, height: 24)
+        var rows: [AnyView] = [
+            flxHList(spacing: 8, [
+                flxText(localeStore.ui("add.qr_camera_title"), 14.5, .semibold, palette.textPrimary), flxSpacer(),
+                _flxPlainBtn(flxIcon("xmark", 11, .semibold, palette.textSecondary).flxFrame(width: 24, height: 24), action: onCancel)
+            ])
+        ]
+        if !hasCamera || captureFailed {
+            rows.append(fallbackNotice(icon: "video.slash", message: localeStore.ui("add.qr_camera_unavailable")))
+        } else if authState == .denied || authState == .restricted {
+            rows.append(flxVList(spacing: 10, [
+                fallbackNotice(icon: "lock.shield", message: localeStore.ui("add.qr_camera_denied")),
+                CraftBorderedButton(title: localeStore.ui("perm.open_settings"), systemImage: "gearshape", height: 28, horizontalPadding: 12, palette: palette) {
+                    if let url = FlxPermissionDeepLink.validatedURL(FlxPermissionKind.camera.primarySettingsDeepLink) { NSWorkspace.shared.open(url) }
                 }
-            }
-
-            if !hasCamera || captureFailed {
-                fallbackNotice(
-                    icon: "video.slash",
-                    message: localeStore.ui("add.qr_camera_unavailable")
-                )
-            } else if authState == .denied || authState == .restricted {
-                FlxVStack(spacing: 10) {
-                    fallbackNotice(icon: "lock.shield", message: localeStore.ui("add.qr_camera_denied"))
-                    CraftBorderedButton(
-                        title: localeStore.ui("perm.open_settings"),
-                        systemImage: "gearshape",
-                        height: 28,
-                        horizontalPadding: 12,
-                        palette: palette
-                    ) {
-                        if let url = FlxPermissionDeepLink.validatedURL(FlxPermissionKind.camera.primarySettingsDeepLink) {
-                            NSWorkspace.shared.open(url)
-                        }
-                    }
-                }
-            } else if authState == .authorized {
-                FlxZStack {
-                    CameraPreviewRepresentable(
-                        onDetected: onDetected,
-                        onCaptureError: { captureFailed = true }
-                    )
-                    .flxFrame(height: 240)
-                    .clipShape(flxRR(10))
-
-                    flxRR(10)
-                        .strokeBorder(palette.cardBorder, lineWidth: 0.75)
-                        .flxFrame(height: 240)
-
-                    flxRR(12)
-                        .strokeBorder(palette.accent.opacity(0.85), lineWidth: 1.5)
-                        .flxFrame(width: 156, height: 156)
-                }
-
-                flxText(localeStore.ui("add.qr_camera_hint"), 12, .regular, palette.textSecondary)
-            } else {
-                FlxPermissionsUI.explanationBlock(kind: .camera, palette: palette, localeStore: localeStore)
-            }
-
-            FlxHStack(spacing: 8) {
-                Spacer()
-                CraftBorderedButton(
-                    title: localeStore.ui(authState == .notDetermined ? "perm.preprompt.later" : "add.qr_close"),
-                    height: 30,
-                    horizontalPadding: 14,
-                    palette: palette,
-                    action: onCancel
-                )
-                .keyboardShortcut(.cancelAction)
-                if hasCamera && !captureFailed && authState == .notDetermined {
-                    CraftPrimaryButton(
-                        title: localeStore.ui("perm.preprompt.confirm"),
-                        height: 30,
-                        horizontalPadding: 14,
-                        fontSize: 12,
-                        palette: palette
-                    ) {
-                        AVCaptureDevice.requestAccess(for: .video) { granted in
-                            DispatchQueue.main.async { authState = granted ? .authorized : .denied }
-                        }
-                    }
-                }
-            }
+            ]))
+        } else if authState == .authorized {
+            rows.append(flxZList([
+                CameraPreviewRepresentable(onDetected: onDetected, onCaptureError: { captureFailed = true }).flxFrame(height: 240).clipShape(flxRR(10)).flxAny(),
+                flxRR(10).strokeBorder(palette.cardBorder, lineWidth: 0.75).flxFrame(height: 240),
+                flxRR(12).strokeBorder(palette.accent.opacity(0.85), lineWidth: 1.5).flxFrame(width: 156, height: 156)
+            ]))
+            rows.append(flxText(localeStore.ui("add.qr_camera_hint"), 12, .regular, palette.textSecondary))
+        } else {
+            rows.append(FlxPermissionsUI.explanationBlock(kind: .camera, palette: palette, localeStore: localeStore))
         }
-        .flxPad(18)
-        .flxFrame(width: 380)
-        .flxFillBg(palette.stage)
-        .flxOnAppear {
-            captureFailed = false
-            hasCamera = QrCameraAvailability.hasVideoCaptureDevice
-            authState = AVCaptureDevice.authorizationStatus(for: .video)
+        var foot: [AnyView] = [
+            flxSpacer(),
+            AnyView(CraftBorderedButton(title: localeStore.ui(authState == .notDetermined ? "perm.preprompt.later" : "add.qr_close"), height: 30, horizontalPadding: 14, palette: palette, action: onCancel).keyboardShortcut(.cancelAction))
+        ]
+        if hasCamera && !captureFailed && authState == .notDetermined {
+            foot.append(CraftPrimaryButton(title: localeStore.ui("perm.preprompt.confirm"), height: 30, horizontalPadding: 14, fontSize: 12, palette: palette) {
+                AVCaptureDevice.requestAccess(for: .video) { granted in DispatchQueue.main.async { authState = granted ? .authorized : .denied } }
+            })
         }
+        rows.append(flxHList(spacing: 8, foot))
+        return flxVList(alignment: .leading, spacing: 14, rows)
+            .flxPad(18).flxFrame(width: 380).flxFillBg(palette.stage)
+            .flxOnAppear {
+                captureFailed = false
+                hasCamera = QrCameraAvailability.hasVideoCaptureDevice
+                authState = AVCaptureDevice.authorizationStatus(for: .video)
+            }
     }
 
     private func fallbackNotice(icon: String, message: String) -> AnyView {
-        FlxVStack(spacing: 10) {
-            flxIcon(icon, 22, .light, palette.textSecondary)
-            flxText(message, 12, .regular, palette.textSecondary)
-                .flxTextAlign(.center)
-                .flxFixed(horizontal: false, vertical: true)
-        }
-        .flxFlexFrame(maxWidth: .infinity, minHeight: 140)
-        .flxPad(16)
-        .craftElevatedCard(palette: palette, cornerRadius: 10)
+        flxVList(spacing: 10, [
+            flxIcon(icon, 22, .light, palette.textSecondary),
+            flxText(message, 12, .regular, palette.textSecondary).flxTextAlign(.center).flxFixed(horizontal: false, vertical: true)
+        ]).flxFlexFrame(maxWidth: .infinity, minHeight: 140).flxPad(16).craftElevatedCard(palette: palette, cornerRadius: 10)
     }
 }
 

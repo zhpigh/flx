@@ -606,6 +606,102 @@
       "settings.coming_soon",
       "settings.feedback_section",
       "settings.product_section"
+    ],
+    "w48": [
+      "brain.account.active",
+      "brain.account.auto_switch",
+      "brain.account.cooldown",
+      "brain.account.standby",
+      "brain.cap.chat",
+      "brain.cap.fast",
+      "brain.cap.local",
+      "brain.cap.realtime",
+      "brain.cap.speech",
+      "brain.cap.vision_gui",
+      "brain.cloud.advanced_address",
+      "brain.cloud.budget_degrade",
+      "brain.cloud.budget_label",
+      "brain.cloud.budget_pause",
+      "brain.cloud.custom",
+      "brain.cloud.deprecated",
+      "brain.cloud.key_placeholder",
+      "brain.cloud.route_label",
+      "brain.cloud.search_placeholder",
+      "brain.cloud.sort_fastest",
+      "brain.cloud.speed_test",
+      "brain.cloud.switch_recommended",
+      "brain.cloud.test_fetch",
+      "brain.cloud.unconfigured",
+      "brain.empty.borrow_lease",
+      "brain.empty.install_local",
+      "brain.empty.subtitle",
+      "brain.empty.title",
+      "brain.external.empty",
+      "brain.guardrail.auto_allowed",
+      "brain.guardrail.auto_allowed.desc",
+      "brain.guardrail.confirm_local",
+      "brain.guardrail.confirm_local.desc",
+      "brain.guardrail.qa_only",
+      "brain.guardrail.qa_only.desc",
+      "brain.local.logged_in",
+      "brain.local.models_count",
+      "brain.local.models_title",
+      "brain.local.switch_account",
+      "brain.local.uninstalled_header",
+      "brain.nav.title",
+      "brain.primary.badge",
+      "brain.primary.ready_shared",
+      "brain.primary.set",
+      "brain.route.auto",
+      "brain.route.direct",
+      "brain.route.via_flx",
+      "brain.scene.collapsed",
+      "brain.scene.fast",
+      "brain.scene.fast.desc",
+      "brain.scene.follow_primary",
+      "brain.scene.offline",
+      "brain.scene.offline.desc",
+      "brain.scene.planning",
+      "brain.scene.planning.desc",
+      "brain.scene.realtime",
+      "brain.scene.realtime.desc",
+      "brain.scene.vision",
+      "brain.scene.vision.desc",
+      "brain.share.action",
+      "brain.share.confirm_sync",
+      "brain.share.expiry",
+      "brain.share.expiry_24h",
+      "brain.share.expiry_30d",
+      "brain.share.expiry_7d",
+      "brain.share.generate_code",
+      "brain.share.limit",
+      "brain.share.limit_value",
+      "brain.share.lost_device_placeholder",
+      "brain.share.my_devices",
+      "brain.share.my_devices.cloud",
+      "brain.share.my_devices.local",
+      "brain.share.next",
+      "brain.share.others",
+      "brain.share.others.cloud",
+      "brain.share.others.local",
+      "brain.share.remove_device",
+      "brain.share.revoke",
+      "brain.share.revoked_done",
+      "brain.share.step1",
+      "brain.share.step2",
+      "brain.share.sync_summary",
+      "brain.share.wearables",
+      "brain.share.wearables.desc",
+      "brain.speed.fmt",
+      "brain.tabs.cloud",
+      "brain.tabs.external",
+      "brain.tabs.local",
+      "brain.thinking.auto",
+      "brain.thinking.high",
+      "brain.thinking.label",
+      "brain.thinking.low",
+      "brain.thinking.medium",
+      "brain.thinking.off"
     ]
   },
   "entries": {
@@ -5304,6 +5400,758 @@
       "ja": "flx 専用設定",
       "de": "flx-Einstellungen",
       "ar": "إعدادات flx الخاصة"
+    },
+    "brain.nav.title": {
+      "en": "AI & Models",
+      "zh-Hans": "AI 与模型",
+      "zh-Hant": "AI 與模型",
+      "ja": "AI とモデル",
+      "de": "KI & Modelle",
+      "ar": "الذكاء الاصطناعي والنماذج"
+    },
+    "brain.tabs.local": {
+      "en": "Local Tools",
+      "zh-Hans": "本机工具",
+      "zh-Hant": "本機工具",
+      "ja": "ローカルツール",
+      "de": "Lokale Werkzeuge",
+      "ar": "أدوات محلية"
+    },
+    "brain.tabs.cloud": {
+      "en": "Cloud Models",
+      "zh-Hans": "云端模型",
+      "zh-Hant": "雲端模型",
+      "ja": "クラウドモデル",
+      "de": "Cloud-Modelle",
+      "ar": "نماذج سحابية"
+    },
+    "brain.tabs.external": {
+      "en": "External Assistants",
+      "zh-Hans": "外部助手",
+      "zh-Hant": "外部助手",
+      "ja": "外部アシスタント",
+      "de": "Externe Assistenten",
+      "ar": "مساعدون خارجيون"
+    },
+    "brain.primary.badge": {
+      "en": "Primary",
+      "zh-Hans": "当前主力",
+      "zh-Hant": "目前主力",
+      "ja": "メイン",
+      "de": "Primär",
+      "ar": "الأساسي"
+    },
+    "brain.primary.set": {
+      "en": "Set as Primary",
+      "zh-Hans": "设为主力",
+      "zh-Hant": "設為主力",
+      "ja": "メインに設定",
+      "de": "Als Primär wählen",
+      "ar": "تعيين كأساسي"
+    },
+    "brain.primary.ready_shared": {
+      "en": "Ready · Shared across all 6 apps",
+      "zh-Hans": "已就绪 · 全系 6 应用共享",
+      "zh-Hant": "已就緒 · 全系 6 應用共用",
+      "ja": "準備完了 · 全 6 アプリで共有",
+      "de": "Bereit · In allen 6 Apps geteilt",
+      "ar": "جاهز · مشترك عبر جميع التطبيقات الستة"
+    },
+    "brain.empty.title": {
+      "en": "Basic local features ready",
+      "zh-Hans": "基础本地能力已就绪",
+      "zh-Hant": "基礎本機能力已就緒",
+      "ja": "基本ローカル機能は利用可能",
+      "de": "Lokale Grundfunktionen bereit",
+      "ar": "القدرات المحلية الأساسية جاهزة"
+    },
+    "brain.empty.subtitle": {
+      "en": "Connect any local tool or cloud model to automatically match the best capability across all apps.",
+      "zh-Hans": "接入任意一个本机工具或云端模型，全系应用即可自动匹配最优能力。",
+      "zh-Hant": "接入任一本機工具或雲端模型，全系應用即可自動匹配最佳能力。",
+      "ja": "ローカルツールやクラウドモデルを1つ接続すると、全アプリで最適に連携します。",
+      "de": "Verbinde ein lokales Werkzeug oder Cloud-Modell für automatische Auswahl in allen Apps.",
+      "ar": "صِل أي أداة محلية أو نموذج سحابي لتفعيل التطابق التلقائي في جميع التطبيقات."
+    },
+    "brain.empty.install_local": {
+      "en": "Install Free Local Model",
+      "zh-Hans": "安装本地免费模型",
+      "zh-Hant": "安裝本機免費模型",
+      "ja": "無料ローカルモデルを導入",
+      "de": "Kostenloses lokales Modell",
+      "ar": "تثبيت نموذج محلي مجاني"
+    },
+    "brain.empty.borrow_lease": {
+      "en": "Scan Shared Pass",
+      "zh-Hans": "扫码借用朋友租约",
+      "zh-Hant": "掃碼借用朋友租約",
+      "ja": "共有パスをスキャン",
+      "de": "Geteilten Pass scannen",
+      "ar": "مسح تصريح مشترك"
+    },
+    "brain.account.auto_switch": {
+      "en": "Auto-switch on limit",
+      "zh-Hans": "额度不足自动切换",
+      "zh-Hant": "額度不足自動切換",
+      "ja": "上限時に自動切替",
+      "de": "Bei Limit automatisch wechseln",
+      "ar": "التبديل التلقائي عند الحد"
+    },
+    "brain.account.active": {
+      "en": "Active",
+      "zh-Hans": "活跃",
+      "zh-Hant": "活躍",
+      "ja": "使用中",
+      "de": "Aktiv",
+      "ar": "نشط"
+    },
+    "brain.account.standby": {
+      "en": "Standby",
+      "zh-Hans": "待命",
+      "zh-Hant": "待命",
+      "ja": "待機中",
+      "de": "Bereit",
+      "ar": "احتياطي"
+    },
+    "brain.account.cooldown": {
+      "en": "Resets at {time}",
+      "zh-Hans": "冷却至 {time}",
+      "zh-Hant": "冷卻至 {time}",
+      "ja": "{time} まで待機",
+      "de": "Pause bis {time}",
+      "ar": "تهدئة حتى {time}"
+    },
+    "brain.local.logged_in": {
+      "en": "Signed in",
+      "zh-Hans": "已登录",
+      "zh-Hant": "已登入",
+      "ja": "ログイン済み",
+      "de": "Angemeldet",
+      "ar": "تم تسجيل الدخول"
+    },
+    "brain.local.models_count": {
+      "en": "{count} local models · offline",
+      "zh-Hans": "{count} 个本机模型 · 零出网",
+      "zh-Hant": "{count} 個本機模型 · 零出網",
+      "ja": "{count} 個のローカルモデル · オフライン",
+      "de": "{count} lokale Modelle · offline",
+      "ar": "{count} نماذج محلية · بدون إنترنت"
+    },
+    "brain.local.models_title": {
+      "en": "Local Models",
+      "zh-Hans": "本机模型",
+      "zh-Hant": "本機模型",
+      "ja": "ローカルモデル",
+      "de": "Lokale Modelle",
+      "ar": "النماذج المحلية"
+    },
+    "brain.local.uninstalled_header": {
+      "en": "More local tools ({count} not installed)",
+      "zh-Hans": "更多本机工具（{count} 个未安装）",
+      "zh-Hant": "更多本機工具（{count} 個未安裝）",
+      "ja": "その他のローカルツール（未導入 {count} 件）",
+      "de": "Weitere lokale Werkzeuge ({count} nicht installiert)",
+      "ar": "أدوات محلية أخرى ({count} غير مثبتة)"
+    },
+    "brain.local.switch_account": {
+      "en": "Switch",
+      "zh-Hans": "切换",
+      "zh-Hant": "切換",
+      "ja": "切替",
+      "de": "Wechseln",
+      "ar": "تبديل"
+    },
+    "brain.cloud.key_placeholder": {
+      "en": "Enter access key (stored locally)",
+      "zh-Hans": "输入访问密钥（仅存本机）",
+      "zh-Hant": "輸入存取金鑰（僅存本機）",
+      "ja": "アクセスキーを入力（端末内保存）",
+      "de": "Zugriffsschlüssel eingeben (nur lokal)",
+      "ar": "أدخل مفتاح الوصول (يُحفظ محلياً فقط)"
+    },
+    "brain.cloud.test_fetch": {
+      "en": "Test & Fetch Models",
+      "zh-Hans": "测试并拉取模型",
+      "zh-Hant": "測試並拉取模型",
+      "ja": "接続テストして取得",
+      "de": "Testen & Modelle laden",
+      "ar": "اختبار وجلب النماذج"
+    },
+    "brain.cloud.speed_test": {
+      "en": "Test Selected Speed",
+      "zh-Hans": "测试所选速度",
+      "zh-Hant": "測試所選速度",
+      "ja": "選択モデルの速度計測",
+      "de": "Auswahl-Tempo testen",
+      "ar": "اختبار سرعة المحدد"
+    },
+    "brain.cloud.sort_fastest": {
+      "en": "Sort by Fastest",
+      "zh-Hans": "按最快排序",
+      "zh-Hant": "按最快排序",
+      "ja": "速い順に並べ替え",
+      "de": "Nach Tempo sortieren",
+      "ar": "ترتيب حسب الأسرع"
+    },
+    "brain.cloud.custom": {
+      "en": "Custom Compatible Service",
+      "zh-Hans": "自定义兼容接口",
+      "zh-Hant": "自訂相容介面",
+      "ja": "カスタム互換サービス",
+      "de": "Eigener kompatibler Dienst",
+      "ar": "واجهة متوافقة مخصصة"
+    },
+    "brain.cloud.unconfigured": {
+      "en": "Not configured",
+      "zh-Hans": "未配置",
+      "zh-Hant": "未設定",
+      "ja": "未設定",
+      "de": "Nicht eingerichtet",
+      "ar": "غير مهيأ"
+    },
+    "brain.cloud.advanced_address": {
+      "en": "Advanced: Custom Server Address",
+      "zh-Hans": "高级：自定义接口地址",
+      "zh-Hant": "進階：自訂介面位址",
+      "ja": "詳細：接続先アドレスを指定",
+      "de": "Erweitert: Eigene Serveradresse",
+      "ar": "متقدم: عنوان خادم مخصص"
+    },
+    "brain.cloud.search_placeholder": {
+      "en": "Search models...",
+      "zh-Hans": "搜索模型…",
+      "zh-Hant": "搜尋模型…",
+      "ja": "モデルを検索…",
+      "de": "Modelle suchen…",
+      "ar": "البحث عن النماذج…"
+    },
+    "brain.cloud.deprecated": {
+      "en": "Model retired",
+      "zh-Hans": "该模型已停止服务",
+      "zh-Hant": "該模型已停止服務",
+      "ja": "このモデルは終了しました",
+      "de": "Modell eingestellt",
+      "ar": "توقف هذا النموذج عن الخدمة"
+    },
+    "brain.cloud.switch_recommended": {
+      "en": "Switch to Recommended",
+      "zh-Hans": "切换至推荐新版",
+      "zh-Hant": "切換至推薦新版",
+      "ja": "推奨モデルに切替",
+      "de": "Zur Empfehlung wechseln",
+      "ar": "التبديل للإصدار الموصى به"
+    },
+    "brain.cloud.route_label": {
+      "en": "Network Connection",
+      "zh-Hans": "网络连接",
+      "zh-Hant": "網路連線",
+      "ja": "ネットワーク接続",
+      "de": "Netzwerkverbindung",
+      "ar": "اتصال الشبكة"
+    },
+    "brain.cloud.budget_label": {
+      "en": "Daily / Monthly Usage Limit",
+      "zh-Hans": "每日 / 每月用量上限",
+      "zh-Hant": "每日 / 每月用量上限",
+      "ja": "日次・月次の利用上限",
+      "de": "Tages- / Monatslimit",
+      "ar": "الحد اليومي / الشهري للاستخدام"
+    },
+    "brain.cloud.budget_degrade": {
+      "en": "Switch to Local",
+      "zh-Hans": "自动切本地模型",
+      "zh-Hant": "自動切本機模型",
+      "ja": "ローカルへ自動切替",
+      "de": "Auf Lokal wechseln",
+      "ar": "التحويل للمحلي تلقائياً"
+    },
+    "brain.cloud.budget_pause": {
+      "en": "Pause Calls",
+      "zh-Hans": "暂停调用",
+      "zh-Hant": "暫停呼叫",
+      "ja": "利用を一時停止",
+      "de": "Pausieren",
+      "ar": "إيقاف الاستدعاء"
+    },
+    "brain.route.auto": {
+      "en": "Follow flx Smart Routing",
+      "zh-Hans": "跟随 flx 智能分流",
+      "zh-Hant": "跟隨 flx 智慧分流",
+      "ja": "flx スマート経路に従う",
+      "de": "flx Smart-Routing",
+      "ar": "اتباع التوجيه الذكي من flx"
+    },
+    "brain.route.direct": {
+      "en": "Direct",
+      "zh-Hans": "直连",
+      "zh-Hant": "直連",
+      "ja": "直接接続",
+      "de": "Direkt",
+      "ar": "مباشر"
+    },
+    "brain.route.via_flx": {
+      "en": "Via flx",
+      "zh-Hans": "走 flx",
+      "zh-Hant": "走 flx",
+      "ja": "flx 経由",
+      "de": "Über flx",
+      "ar": "عبر flx"
+    },
+    "brain.thinking.label": {
+      "en": "Thinking Depth",
+      "zh-Hans": "思考深度",
+      "zh-Hant": "思考深度",
+      "ja": "思考の深さ",
+      "de": "Denktiefe",
+      "ar": "عمق التفكير"
+    },
+    "brain.thinking.auto": {
+      "en": "Auto",
+      "zh-Hans": "自动",
+      "zh-Hant": "自動",
+      "ja": "自動",
+      "de": "Auto",
+      "ar": "تلقائي"
+    },
+    "brain.thinking.off": {
+      "en": "Off",
+      "zh-Hans": "关闭",
+      "zh-Hant": "關閉",
+      "ja": "オフ",
+      "de": "Aus",
+      "ar": "إيقاف"
+    },
+    "brain.thinking.low": {
+      "en": "Low",
+      "zh-Hans": "低",
+      "zh-Hant": "低",
+      "ja": "低",
+      "de": "Niedrig",
+      "ar": "منخفض"
+    },
+    "brain.thinking.medium": {
+      "en": "Medium",
+      "zh-Hans": "中",
+      "zh-Hant": "中",
+      "ja": "中",
+      "de": "Mittel",
+      "ar": "متوسط"
+    },
+    "brain.thinking.high": {
+      "en": "High",
+      "zh-Hans": "高",
+      "zh-Hant": "高",
+      "ja": "高",
+      "de": "Hoch",
+      "ar": "مرتفع"
+    },
+    "brain.guardrail.qa_only": {
+      "en": "Q&A Only",
+      "zh-Hans": "仅问答",
+      "zh-Hant": "僅問答",
+      "ja": "質問応答のみ",
+      "de": "Nur Fragen",
+      "ar": "أسئلة وأجوبة فقط"
+    },
+    "brain.guardrail.confirm_local": {
+      "en": "Ask Before Acting",
+      "zh-Hans": "需本机确认",
+      "zh-Hant": "需本機確認",
+      "ja": "本機で確認",
+      "de": "Lokal bestätigen",
+      "ar": "تأكيد محلي مطلوب"
+    },
+    "brain.guardrail.auto_allowed": {
+      "en": "Auto Within Scope",
+      "zh-Hans": "授权自动",
+      "zh-Hant": "授權自動",
+      "ja": "範囲内で自動実行",
+      "de": "Im Rahmen automatisch",
+      "ar": "تلقائي ضمن النطاق"
+    },
+    "brain.guardrail.qa_only.desc": {
+      "en": "Text replies only. Cannot read local files or run actions.",
+      "zh-Hans": "只提供文字回复，不能读取本机文件或执行操作。",
+      "zh-Hant": "只提供文字回覆，不能讀取本機檔案或執行操作。",
+      "ja": "テキスト応答のみ。端末ファイル閲覧や操作はできません。",
+      "de": "Nur Textantworten. Kein Zugriff auf lokale Dateien oder Aktionen.",
+      "ar": "ردود نصية فقط دون قراءة الملفات المحلية أو تنفيذ إجراءات."
+    },
+    "brain.guardrail.confirm_local.desc": {
+      "en": "Always asks for your local confirmation before acting on this Mac.",
+      "zh-Hans": "每次操作本机前都会在本机弹窗征得你同意。",
+      "zh-Hant": "每次操作本機前都會在本機彈窗徵得你同意。",
+      "ja": "操作の前に毎回この端末上であなたの確認を求めます。",
+      "de": "Fragt vor jeder lokalen Aktion um deine Bestätigung auf diesem Mac.",
+      "ar": "يطلب موافقتك المحلية دائماً قبل تنفيذ أي إجراء على هذا الجهاز."
+    },
+    "brain.guardrail.auto_allowed.desc": {
+      "en": "Runs automatically within approved scope. Double-press Esc anytime to stop.",
+      "zh-Hans": "允许按已设范围自动执行，随时可双击 Esc 急停。",
+      "zh-Hant": "允許按已設範圍自動執行，隨時可雙擊 Esc 急停。",
+      "ja": "許可範囲内で自動実行します。Esc を 2 回押すといつでも緊急停止できます。",
+      "de": "Läuft im freigegebenen Rahmen automatisch. Doppeltes Esc stoppt sofort.",
+      "ar": "يعمل تلقائياً ضمن النطاق المعتمد. اضغط Esc مرتين للتوقف الفوري."
+    },
+    "brain.external.empty": {
+      "en": "No external assistants connected yet. External bots always default to Q&A Only.",
+      "zh-Hans": "暂未接入外部助手。接入后默认处于「仅问答」安全隔离状态。",
+      "zh-Hant": "暫未接入外部助手。接入後預設處於「僅問答」安全隔離狀態。",
+      "ja": "外部アシスタントはまだ接続されていません。初期状態は「質問応答のみ」です。",
+      "de": "Noch keine externen Assistenten verbunden. Standard ist stets „Nur Fragen“.",
+      "ar": "لا يوجد مساعدون خارجيون متصلون بعد. الوضع الافتراضي دائماً أسئلة وأجوبة فقط."
+    },
+    "brain.scene.collapsed": {
+      "en": "Scene Preferences (Follow Primary by default)",
+      "zh-Hans": "场景偏好（默认全部跟随主力）",
+      "zh-Hant": "場景偏好（預設全部跟隨主力）",
+      "ja": "シーン別の優先設定（初期設定はメインに従う）",
+      "de": "Szenario-Vorlieben (Standard: Primär folgen)",
+      "ar": "تفضيلات المشاهد (تتبع الأساسي افتراضياً)"
+    },
+    "brain.scene.follow_primary": {
+      "en": "Follow Primary (Auto)",
+      "zh-Hans": "跟随主力（自动匹配）",
+      "zh-Hant": "跟隨主力（自動匹配）",
+      "ja": "メインに従う（自動）",
+      "de": "Primär folgen (Auto)",
+      "ar": "اتباع الأساسي (تلقائي)"
+    },
+    "brain.scene.planning": {
+      "en": "Thinking & Planning",
+      "zh-Hans": "日常思考与规划",
+      "zh-Hant": "日常思考與規劃",
+      "ja": "思考と計画",
+      "de": "Denken & Planen",
+      "ar": "التفكير والتخطيط اليومي"
+    },
+    "brain.scene.planning.desc": {
+      "en": "Plan tasks, draft writing, and compose rules",
+      "zh-Hans": "规划任务、起草内容与写规则",
+      "zh-Hant": "規劃任務、起草內容與寫規則",
+      "ja": "タスク計画、下書き、ルール作成",
+      "de": "Aufgaben planen, Entwürfe und Regeln erstellen",
+      "ar": "تخطيط المهام وصياغة المحتوى وكتابة القواعد"
+    },
+    "brain.scene.realtime": {
+      "en": "Live Voice & Screen",
+      "zh-Hans": "实时语音与看屏",
+      "zh-Hant": "即時語音與看螢幕",
+      "ja": "リアルタイム音声・画面",
+      "de": "Live-Sprache & Bildschirm",
+      "ar": "الصوت المباشر ومشاركة الشاشة"
+    },
+    "brain.scene.realtime.desc": {
+      "en": "Talk live while viewing the screen together",
+      "zh-Hans": "边看屏幕边语音交流",
+      "zh-Hant": "邊看螢幕邊語音交流",
+      "ja": "画面を見ながら音声で対話",
+      "de": "Live sprechen während des Bildschirmblicks",
+      "ar": "التحدث بالصوت أثناء استعراض الشاشة معاً"
+    },
+    "brain.scene.fast": {
+      "en": "Fast Translation & Summary",
+      "zh-Hans": "极速翻译与摘要",
+      "zh-Hant": "極速翻譯與摘要",
+      "ja": "高速翻訳・要約",
+      "de": "Schnellübersetzung & Zusammenfassung",
+      "ar": "الترجمة السريعة والتلخيص"
+    },
+    "brain.scene.fast.desc": {
+      "en": "Quick translation, polishing, and long-read summaries",
+      "zh-Hans": "划词翻译、润色与长文速读",
+      "zh-Hant": "劃詞翻譯、潤飾與長文速讀",
+      "ja": "選択翻訳、推敲、長文の要約",
+      "de": "Schnelles Übersetzen, Glätten und Zusammenfassen",
+      "ar": "الترجمة الفورية والتحسين وتلخيص النصوص الطويلة"
+    },
+    "brain.scene.vision": {
+      "en": "Vision & Screen Precision",
+      "zh-Hans": "识图与精准定位",
+      "zh-Hant": "識圖與精準定位",
+      "ja": "画像認識・精密操作",
+      "de": "Bilderkennung & Präzision",
+      "ar": "التعرف على الصور وتحديد المواضع"
+    },
+    "brain.scene.vision.desc": {
+      "en": "Read images and pinpoint interface controls",
+      "zh-Hans": "看图识字与界面元素定位",
+      "zh-Hant": "看圖識字與介面元素定位",
+      "ja": "画像の読み取りと画面要素の特定",
+      "de": "Bilder lesen und Steuerelemente präzise finden",
+      "ar": "قراءة الصور وتحديد عناصر الواجهة بدقة"
+    },
+    "brain.scene.offline": {
+      "en": "Privacy & Offline Fallback",
+      "zh-Hans": "隐私与离线兜底",
+      "zh-Hant": "隱私與離線兜底",
+      "ja": "プライバシー・オフライン",
+      "de": "Datenschutz & Offline-Schutz",
+      "ar": "الخصوصية والاحتياطي دون اتصال"
+    },
+    "brain.scene.offline.desc": {
+      "en": "Password fields, private windows, and offline mode (local models only)",
+      "zh-Hans": "密码框、机密窗口与断网时强制使用（仅限本机模型）",
+      "zh-Hant": "密碼框、機密視窗與斷網時強制使用（僅限本機模型）",
+      "ja": "パスワード欄や機密ウィンドウ、オフライン時に強制使用（ローカル限定）",
+      "de": "Passwortfelder, vertrauliche Fenster & Offline-Modus (nur lokal)",
+      "ar": "حقول كلمات المرور والنوافذ السرية ووضع عدم الاتصال (محلي فقط)"
+    },
+    "brain.cap.chat": {
+      "en": "Thinking",
+      "zh-Hans": "思考",
+      "zh-Hant": "思考",
+      "ja": "思考",
+      "de": "Denken",
+      "ar": "تفكير"
+    },
+    "brain.cap.fast": {
+      "en": "Fast",
+      "zh-Hans": "极速",
+      "zh-Hant": "極速",
+      "ja": "高速",
+      "de": "Schnell",
+      "ar": "سريع"
+    },
+    "brain.cap.realtime": {
+      "en": "Live",
+      "zh-Hans": "实时音视频",
+      "zh-Hant": "即時音視訊",
+      "ja": "ライブ",
+      "de": "Live",
+      "ar": "مباشر"
+    },
+    "brain.cap.vision_gui": {
+      "en": "Vision",
+      "zh-Hans": "识图定位",
+      "zh-Hant": "識圖定位",
+      "ja": "視覚認識",
+      "de": "Vision",
+      "ar": "رؤية"
+    },
+    "brain.cap.speech": {
+      "en": "Voice",
+      "zh-Hans": "语音",
+      "zh-Hant": "語音",
+      "ja": "音声",
+      "de": "Sprache",
+      "ar": "صوت"
+    },
+    "brain.cap.local": {
+      "en": "On-Device",
+      "zh-Hans": "本机离线",
+      "zh-Hant": "本機離線",
+      "ja": "端末内",
+      "de": "Lokal",
+      "ar": "محلي"
+    },
+    "brain.share.action": {
+      "en": "Sync / Share",
+      "zh-Hans": "同步 / 分享",
+      "zh-Hant": "同步 / 分享",
+      "ja": "同期 / 共有",
+      "de": "Sync / Teilen",
+      "ar": "مزامنة / مشاركة"
+    },
+    "brain.share.step1": {
+      "en": "Step 1 · Choose target",
+      "zh-Hans": "第 1 步 · 选择目标对象",
+      "zh-Hant": "第 1 步 · 選擇目標對象",
+      "ja": "ステップ 1 · 対象を選択",
+      "de": "Schritt 1 · Ziel wählen",
+      "ar": "الخطوة 1 · اختر الهدف"
+    },
+    "brain.share.step2": {
+      "en": "Step 2 · Confirm scope & limits",
+      "zh-Hans": "第 2 步 · 确认权限与限额",
+      "zh-Hant": "第 2 步 · 確認權限與限額",
+      "ja": "ステップ 2 · 権限と上限を確認",
+      "de": "Schritt 2 · Rechte & Limit prüfen",
+      "ar": "الخطوة 2 · تأكيد الصلاحيات والحدود"
+    },
+    "brain.share.my_devices": {
+      "en": "My Primary Devices",
+      "zh-Hans": "我的主力设备",
+      "zh-Hant": "我的主力裝置",
+      "ja": "自分のメイン端末",
+      "de": "Meine Hauptgeräte",
+      "ar": "أجهزتي الرئيسية"
+    },
+    "brain.share.my_devices.local": {
+      "en": "Mac, phone, or tablet · Borrow this computer securely over private tunnel",
+      "zh-Hans": "电脑 / 手机 / 平板 · 通过安全通道远程借用本机算力",
+      "zh-Hant": "電腦 / 手機 / 平板 · 透過安全通道遠端借用本機算力",
+      "ja": "PC・スマホ・タブレット · 安全な経路で本機の能力を遠隔利用",
+      "de": "Mac, Handy, Tablet · Lokale Leistung sicher über privaten Kanal nutzen",
+      "ar": "حاسوب أو هاتف أو لوحي · استعارة قدرة هذا الجهاز عبر قناة آمنة"
+    },
+    "brain.share.my_devices.cloud": {
+      "en": "Mac, phone, or tablet · Secure sync so devices work even when this Mac is off",
+      "zh-Hans": "电脑 / 手机 / 平板 · 安全同步到目标设备，本机关机也能独立使用",
+      "zh-Hant": "電腦 / 手機 / 平板 · 安全同步到目標裝置，本機關機也能獨立使用",
+      "ja": "PC・スマホ・タブレット · 安全に同期し、本機オフでも単独利用可能",
+      "de": "Mac, Handy, Tablet · Sicher synchronisiert, auch wenn dieser Mac aus ist",
+      "ar": "حاسوب أو هاتف أو لوحي · مزامنة آمنة للعمل حتى عند إيقاف هذا الجهاز"
+    },
+    "brain.share.wearables": {
+      "en": "My Wearables & Accessories",
+      "zh-Hans": "我的穿戴与小设备",
+      "zh-Hant": "我的穿戴與小裝置",
+      "ja": "ウェアラブル・小型端末",
+      "de": "Wearables & Zubehör",
+      "ar": "أجهزتي القابلة للارتداء"
+    },
+    "brain.share.wearables.desc": {
+      "en": "Watch, glasses, earbuds, car · Zero-key borrowing so losing it never leaks keys",
+      "zh-Hans": "手表 / 眼镜 / 耳机 / 车机 · 零密钥借用，设备遗失不泄露任何密钥",
+      "zh-Hant": "手錶 / 眼鏡 / 耳機 / 車機 · 零金鑰借用，裝置遺失不洩露任何金鑰",
+      "ja": "時計・メガネ・イヤホン・車載 · 鍵を渡さず利用でき紛失時も安全",
+      "de": "Uhr, Brille, Kopfhörer, Auto · Schlüssellos, bei Verlust kein Schlüssel-Leak",
+      "ar": "ساعة أو نظارة أو سماعة أو سيارة · بدون مفاتيح لمنع أي تسرب عند الفقدان"
+    },
+    "brain.share.others": {
+      "en": "Share with Others",
+      "zh-Hans": "分享给他人",
+      "zh-Hant": "分享給他人",
+      "ja": "他の人に共有",
+      "de": "Mit anderen teilen",
+      "ar": "مشاركة مع الآخرين"
+    },
+    "brain.share.others.local": {
+      "en": "Family or friends · Answer-only sandbox (no access to your files or actions)",
+      "zh-Hans": "家人 / 朋友 / 协作者 · 纯问答沙盒（不接触本机文件）",
+      "zh-Hant": "家人 / 朋友 / 協作者 · 純問答沙盒（不接觸本機檔案）",
+      "ja": "家族・友人・協力者 · 質問応答専用サンドボックス（端末ファイル非接触）",
+      "de": "Familie / Freunde · Nur-Antwort-Sandbox ohne Dateizugriff",
+      "ar": "العائلة أو الأصدقاء · بيئة أسئلة فقط دون وصول لملفاتك"
+    },
+    "brain.share.others.cloud": {
+      "en": "Family or friends · Time- and quota-limited pass without revealing your key",
+      "zh-Hans": "家人 / 朋友 / 协作者 · 限时限额借用（对方不见密钥）",
+      "zh-Hant": "家人 / 朋友 / 協作者 · 限時限額借用（對方不見金鑰）",
+      "ja": "家族・友人・協力者 · 期限・回数制限付きで鍵を見せずに共有",
+      "de": "Familie / Freunde · Zeit- & Mengenlimit ohne Schlüsselweitergabe",
+      "ar": "العائلة أو الأصدقاء · استعارة محدودة الوقت والكمية دون كشف المفتاح"
+    },
+    "brain.share.expiry": {
+      "en": "Duration",
+      "zh-Hans": "有效期",
+      "zh-Hant": "有效期限",
+      "ja": "有効期限",
+      "de": "Gültigkeit",
+      "ar": "مدة الصلاحية"
+    },
+    "brain.share.expiry_24h": {
+      "en": "24 Hours",
+      "zh-Hans": "24 小时",
+      "zh-Hant": "24 小時",
+      "ja": "24 時間",
+      "de": "24 Stunden",
+      "ar": "24 ساعة"
+    },
+    "brain.share.expiry_7d": {
+      "en": "7 Days",
+      "zh-Hans": "7 天",
+      "zh-Hant": "7 天",
+      "ja": "7 日間",
+      "de": "7 Tage",
+      "ar": "7 أيام"
+    },
+    "brain.share.expiry_30d": {
+      "en": "30 Days",
+      "zh-Hans": "30 天",
+      "zh-Hant": "30 天",
+      "ja": "30 日間",
+      "de": "30 Tage",
+      "ar": "30 يوماً"
+    },
+    "brain.share.limit": {
+      "en": "Usage Limit",
+      "zh-Hans": "用量上限",
+      "zh-Hant": "用量上限",
+      "ja": "利用上限",
+      "de": "Nutzungslimit",
+      "ar": "حد الاستخدام"
+    },
+    "brain.share.limit_value": {
+      "en": "100 requests / day",
+      "zh-Hans": "100 次 / 天",
+      "zh-Hant": "100 次 / 天",
+      "ja": "100 回 / 日",
+      "de": "100 Anfragen / Tag",
+      "ar": "100 طلب / يوم"
+    },
+    "brain.share.next": {
+      "en": "Next",
+      "zh-Hans": "下一步",
+      "zh-Hant": "下一步",
+      "ja": "次へ",
+      "de": "Weiter",
+      "ar": "التالي"
+    },
+    "brain.share.confirm_sync": {
+      "en": "Confirm Sync",
+      "zh-Hans": "确认同步",
+      "zh-Hant": "確認同步",
+      "ja": "同期を確認",
+      "de": "Sync bestätigen",
+      "ar": "تأكيد المزامنة"
+    },
+    "brain.share.generate_code": {
+      "en": "Generate Share Pass",
+      "zh-Hans": "生成分享码",
+      "zh-Hant": "產生分享碼",
+      "ja": "共有パスを生成",
+      "de": "Freigabe-Code erstellen",
+      "ar": "إنشاء رمز المشاركة"
+    },
+    "brain.share.revoke": {
+      "en": "Revoke Now",
+      "zh-Hans": "立即撤销",
+      "zh-Hant": "立即撤銷",
+      "ja": "今すぐ取り消す",
+      "de": "Sofort widerrufen",
+      "ar": "إلغاء فوري"
+    },
+    "brain.share.remove_device": {
+      "en": "Remove Trusted Device",
+      "zh-Hans": "移除信任设备",
+      "zh-Hant": "移除信任裝置",
+      "ja": "信頼済み端末を削除",
+      "de": "Vertrauenswürdiges Gerät entfernen",
+      "ar": "إزالة جهاز موثوق"
+    },
+    "brain.share.sync_summary": {
+      "en": "Secure sync · {devices} devices · {leases} active passes",
+      "zh-Hans": "安全同步 · {devices} 台设备 · {leases} 条有效租约",
+      "zh-Hant": "安全同步 · {devices} 台裝置 · {leases} 條有效租約",
+      "ja": "安全同期 · {devices} 台の端末 · 有効パス {leases} 件",
+      "de": "Sicherer Sync · {devices} Geräte · {leases} aktive Pässe",
+      "ar": "مزامنة آمنة · {devices} أجهزة · {leases} تصاريح نشطة"
+    },
+    "brain.share.lost_device_placeholder": {
+      "en": "Lost device ID",
+      "zh-Hans": "输入遗失设备编号",
+      "zh-Hant": "輸入遺失裝置編號",
+      "ja": "紛失端末 ID を入力",
+      "de": "Geräte-ID bei Verlust",
+      "ar": "معرّف الجهاز المفقود"
+    },
+    "brain.share.revoked_done": {
+      "en": "Revoked immediately",
+      "zh-Hans": "已立即失效",
+      "zh-Hant": "已立即失效",
+      "ja": "即座に無効化しました",
+      "de": "Sofort widerrufen",
+      "ar": "تم الإلغاء فوراً"
+    },
+    "brain.speed.fmt": {
+      "en": "First token {ms} ms · {rate} tok/s",
+      "zh-Hans": "首字 {ms} ms · {rate} 字/秒",
+      "zh-Hant": "首字 {ms} ms · {rate} 字/秒",
+      "ja": "初回 {ms} ms · {rate} 字/秒",
+      "de": "Erstes Zeichen {ms} ms · {rate} Z/s",
+      "ar": "أول حرف {ms} مللي ث · {rate} رمز/ث"
     }
   }
 }

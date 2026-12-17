@@ -141,10 +141,12 @@ public final class AppViewModel: ObservableObject {
     @Published public var showFirewallClearedBanner: Bool = false
     @Published public var wave3031: Wave3031State = Wave3031State()
 
+    public let brainState: Wave48BrainState = Wave48BrainState()
     public let themeController: ThemeController
     public let localeStore: GlobalLocaleStore
     public let permissionCenter: FlxPermissionCenter
     public let sovereignPrefsStore: SovereignPrefsStore?
+    public let sovereignBrainStore: SovereignBrainStore?
     internal let nodeOverrideStore: NodeOverrideStore
     internal let autoRefreshStore: AutoRefreshPreferenceStore
     internal let launchAtLoginManager: LaunchAtLoginManaging
@@ -184,12 +186,14 @@ public final class AppViewModel: ObservableObject {
         launchAtLoginManager: LaunchAtLoginManaging = NativeLaunchAtLoginManager(),
         deferLaunchAtLoginSync: Bool = true,
         permissionCenter: FlxPermissionCenter? = nil,
-        sovereignPrefsStore: SovereignPrefsStore? = nil
+        sovereignPrefsStore: SovereignPrefsStore? = nil,
+        sovereignBrainStore: SovereignBrainStore? = nil
     ) {
         self.transport = transport
         self.themeController = themeController
         self.localeStore = localeStore ?? GlobalLocaleStore()
         self.sovereignPrefsStore = sovereignPrefsStore
+        self.sovereignBrainStore = sovereignBrainStore
         self.offlineGraceSeconds = offlineGraceSeconds
         self.toastAutoDismissSeconds = toastAutoDismissSeconds
         self.nowProvider = nowProvider
@@ -205,12 +209,14 @@ public final class AppViewModel: ObservableObject {
         self.autoRefreshSubscriptionsEnabled = refreshStore.loadAutoRefreshEnabled()
         if !deferLaunchAtLoginSync { self.launchAtLoginEnabled = (launchAtLoginManager.currentState() == .enabled) }
         if let savedGlobalMode = store.loadGlobalPreferredMode() { self.globalPreferredMode = savedGlobalMode }
+        if let b = sovereignBrainStore { self.brainState.config = b.current }
+        self.brainState.onChange = { [weak self] in self?.objectWillChange.send() }
         pc.onStateChange = { [weak self] in self?.objectWillChange.send() }
     }
 
     deinit {
         pollTask?.cancel(); toastDismissTask?.cancel(); firewallClearedTask?.cancel()
-        networkWakeObserver?.stop(); sovereignPrefsStore?.stopWatching()
+        networkWakeObserver?.stop(); sovereignPrefsStore?.stopWatching(); sovereignBrainStore?.stopWatching()
         if let token = appNapActivityToken { ProcessInfo.processInfo.endActivity(token) }
     }
 
@@ -358,12 +364,7 @@ public final class AppViewModel: ObservableObject {
         }
     }
 
-    // MARK: - Presentation Helpers (Zero Emoji)
-
-    public var isProtectedActive: Bool {
-        connectionPhase == .connected && isSysProxyEnabled
-    }
-
+    public var isProtectedActive: Bool { connectionPhase == .connected && isSysProxyEnabled }
     public var isAppNapActivityActive: Bool { appNapActivityToken != nil }
 
     public func syncAppNapActivity() {

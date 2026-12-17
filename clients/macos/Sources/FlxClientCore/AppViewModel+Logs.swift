@@ -2,6 +2,20 @@
 
 import Foundation
 
+@inline(never)
+public func flxSortStrings(_ items: [String], by before: (String, String) -> Bool = { $0 < $1 }) -> [String] {
+    var out = items
+    if out.count > 1 {
+        for i in 1..<out.count {
+            var j = i
+            while j > 0 && before(out[j], out[j - 1]) {
+                out.swapAt(j, j - 1); j -= 1
+            }
+        }
+    }
+    return out
+}
+
 /// Sanitized runtime log aggregation, filtering, copy export, and clear helpers on `AppViewModel`.
 @MainActor
 public extension AppViewModel {
@@ -111,8 +125,16 @@ public extension AppViewModel {
             )
         }
 
-        combined.sort { lhs, rhs in
-            lhs.timestampMs != rhs.timestampMs ? lhs.timestampMs > rhs.timestampMs : lhs.id > rhs.id
+        if combined.count > 1 {
+            for i in 1..<combined.count {
+                var j = i
+                while j > 0 {
+                    let a = combined[j], b = combined[j - 1]
+                    if a.timestampMs != b.timestampMs ? a.timestampMs > b.timestampMs : a.id > b.id {
+                        combined.swapAt(j, j - 1); j -= 1
+                    } else { break }
+                }
+            }
         }
 
         let trimmed = searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()

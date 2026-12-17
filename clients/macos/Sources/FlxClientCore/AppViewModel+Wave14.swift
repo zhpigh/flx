@@ -156,33 +156,18 @@ public extension AppViewModel {
 
         guard status?.selectedOutbound == nodeName else { return }
 
-        switch policy {
-        case .forceGlobal:
+        if policy == .ruleOnly, let fallback = userNodes.first(where: {
+            $0.name != nodeName && !$0.isInfoPlaceholder && overridePolicy(for: $0.name) != .ruleOnly
+        }) {
+            await selectNodeRespectingOverride(fallback.name, preserveInspectedNode: true)
+            return
+        }
+        if policy == .forceGlobal || isModeOverriddenByNode {
             let prev = isReconcilingModeOverride
             isReconcilingModeOverride = true
             defer { isReconcilingModeOverride = prev }
-            _ = await applyForceGlobalOverride(locale: locale)
+            _ = policy == .forceGlobal ? await applyForceGlobalOverride(locale: locale) : await restoreGlobalPreferredMode(locale: locale)
             await refreshIfChanged(force: true)
-        case .followGlobal:
-            if isModeOverriddenByNode {
-                let prev = isReconcilingModeOverride
-                isReconcilingModeOverride = true
-                defer { isReconcilingModeOverride = prev }
-                _ = await restoreGlobalPreferredMode(locale: locale)
-                await refreshIfChanged(force: true)
-            }
-        case .ruleOnly:
-            if let fallback = userNodes.first(where: {
-                $0.name != nodeName && !$0.isInfoPlaceholder && overridePolicy(for: $0.name) != .ruleOnly
-            }) {
-                await selectNodeRespectingOverride(fallback.name, preserveInspectedNode: true)
-            } else if isModeOverriddenByNode {
-                let prev = isReconcilingModeOverride
-                isReconcilingModeOverride = true
-                defer { isReconcilingModeOverride = prev }
-                _ = await restoreGlobalPreferredMode(locale: locale)
-                await refreshIfChanged(force: true)
-            }
         }
     }
 

@@ -141,6 +141,11 @@ public struct ProxyEndpoint: Decodable, FlxTestEquatable {
 
     public var addressText: String { "\(host):\(port)" }
 
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: FlxKey.self)
+        host = try c.req("host"); port = try c.req("port"); bypass = try c.req("bypass")
+    }
+
     public init(host: String, port: UInt16, bypass: [String] = []) {
         self.host = host
         self.port = port

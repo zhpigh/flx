@@ -239,7 +239,7 @@ public final class GlobalLocaleStore: ObservableObject {
                 loaded.append(entry.code)
             }
         }
-        return loaded.sorted()
+        return flxSortStrings(loaded)
     }
 
     public func registerPack(code: String, dictionary: [String: String]) {

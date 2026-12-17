@@ -6,114 +6,16 @@ import SwiftUI
 // Collapses hundreds of distinct `ModifiedContent<ConcreteTupleView, Modifier>` generic
 // specializations into a single shared implementation per modifier with 100% identical rendering.
 
-enum FlxSlot {
-    case empty
-    case one(AnyView)
-    case many([FlxSlot])
-}
-
 @inline(never)
-private func _flxAppendSlots(_ slots: [FlxSlot], into out: inout [AnyView?]) {
-    for slot in slots {
-        switch slot {
-        case .empty:
-            out.append(nil)
-        case .one(let view):
-            out.append(view)
-        case .many(let nested):
-            _flxAppendSlots(nested, into: &out)
-        }
-    }
-}
-
-@inline(never)
-private func _flxFlatten(_ root: FlxSlot) -> [AnyView?] {
-    switch root {
-    case .empty:
-        return [nil]
-    case .one(let view):
-        return [view]
-    case .many(let slots):
-        var out: [AnyView?] = []
-        out.reserveCapacity(slots.count)
-        _flxAppendSlots(slots, into: &out)
-        return out
-    }
-}
-
-@resultBuilder
-enum FlxAnyViewBuilder {
-    static func buildBlock() -> FlxSlot { .empty }
-    static func buildBlock(_ s: FlxSlot) -> FlxSlot { s }
-    @inline(never) static func buildBlock(_ parts: FlxSlot...) -> FlxSlot { .many(parts) }
-    static func buildExpression<V: View>(_ v: V) -> FlxSlot { .one(AnyView(v)) }
-    static func buildExpression(_ v: AnyView) -> FlxSlot { .one(v) }
-    @inline(never) static func buildExpression(_ v: Text) -> FlxSlot { .one(AnyView(v)) }
-    @inline(never) static func buildExpression(_ v: Spacer) -> FlxSlot { .one(AnyView(v)) }
-    @inline(never) static func buildExpression(_ v: Color) -> FlxSlot { .one(AnyView(v)) }
-    @inline(never) static func buildExpression(_ v: CraftBorderedButton) -> FlxSlot { .one(AnyView(v)) }
-    @inline(never) static func buildExpression(_ v: CraftPrimaryButton) -> FlxSlot { .one(AnyView(v)) }
-    static func buildOptional(_ part: FlxSlot?) -> FlxSlot { part ?? .empty }
-    static func buildEither(first: FlxSlot) -> FlxSlot { first }
-    static func buildEither(second: FlxSlot) -> FlxSlot { second }
-    static func buildArray(_ parts: [FlxSlot]) -> FlxSlot { .many(parts) }
-    static func buildLimitedAvailability(_ part: FlxSlot) -> FlxSlot { part }
-}
-
-@inline(never)
-func _flxVStack(_ alignment: HorizontalAlignment, _ spacing: CGFloat?, _ root: FlxSlot) -> AnyView {
-    let items = _flxFlatten(root)
-    return AnyView(VStack(alignment: alignment, spacing: spacing) {
-        ForEach(0..<items.count, id: \.self) { idx in
-            if let item = items[idx] { item }
-        }
+func flxZList(alignment: Alignment = .center, _ items: [AnyView]) -> AnyView {
+    AnyView(ZStack(alignment: alignment) {
+        ForEach(0..<items.count, id: \.self) { idx in items[idx] }
     })
 }
 
 @inline(never)
-func _flxHStack(_ alignment: VerticalAlignment, _ spacing: CGFloat?, _ root: FlxSlot) -> AnyView {
-    let items = _flxFlatten(root)
-    return AnyView(HStack(alignment: alignment, spacing: spacing) {
-        ForEach(0..<items.count, id: \.self) { idx in
-            if let item = items[idx] { item }
-        }
-    })
-}
-
-@inline(never)
-func _flxZStack(_ alignment: Alignment, _ root: FlxSlot) -> AnyView {
-    let items = _flxFlatten(root)
-    return AnyView(ZStack(alignment: alignment) {
-        ForEach(0..<items.count, id: \.self) { idx in
-            if let item = items[idx] { item }
-        }
-    })
-}
-
-@inline(__always)
-func FlxVStack(
-    alignment: HorizontalAlignment = .center,
-    spacing: CGFloat? = nil,
-    @FlxAnyViewBuilder content: () -> FlxSlot
-) -> AnyView {
-    _flxVStack(alignment, spacing, content())
-}
-
-@inline(__always)
-func FlxHStack(
-    alignment: VerticalAlignment = .center,
-    spacing: CGFloat? = nil,
-    @FlxAnyViewBuilder content: () -> FlxSlot
-) -> AnyView {
-    _flxHStack(alignment, spacing, content())
-}
-
-@inline(__always)
-func FlxZStack(
-    alignment: Alignment = .center,
-    @FlxAnyViewBuilder content: () -> FlxSlot
-) -> AnyView {
-    _flxZStack(alignment, content())
+func flxSpacer(_ minLength: CGFloat? = nil) -> AnyView {
+    AnyView(Spacer(minLength: minLength))
 }
 
 @inline(never)
@@ -231,11 +133,6 @@ func _flxTextAlign(_ v: AnyView, _ align: TextAlignment) -> AnyView {
     AnyView(v.multilineTextAlignment(align))
 }
 
-@inline(__always)
-func flxErase<V: View>(@ViewBuilder _ content: () -> V) -> AnyView {
-    AnyView(content())
-}
-
 @inline(never)
 func _flxTrack(_ v: AnyView, _ tracking: CGFloat) -> AnyView {
     AnyView(v.tracking(tracking))
@@ -244,34 +141,6 @@ func _flxTrack(_ v: AnyView, _ tracking: CGFloat) -> AnyView {
 @inline(never)
 func _flxPlainBtn(_ label: AnyView, action: @escaping () -> Void) -> AnyView {
     AnyView(Button(action: action) { label }.buttonStyle(.plain))
-}
-
-@inline(never)
-private func _flxSlotToView(_ root: FlxSlot) -> AnyView {
-    let items = _flxFlatten(root)
-    if items.count == 1 { return items[0] ?? AnyView(EmptyView()) }
-    return AnyView(VStack(spacing: 0) {
-        ForEach(0..<items.count, id: \.self) { idx in
-            if let v = items[idx] { v }
-        }
-    })
-}
-
-@inline(__always)
-func FlxBtn(
-    action: @escaping () -> Void,
-    @FlxAnyViewBuilder label: () -> FlxSlot
-) -> AnyView {
-    _flxPlainBtn(_flxSlotToView(label()), action: action)
-}
-
-@inline(__always)
-func FlxScroll(
-    _ axes: Axis.Set = .vertical,
-    showsIndicators: Bool = false,
-    @FlxAnyViewBuilder content: () -> FlxSlot
-) -> AnyView {
-    flxScroll(axes, indicators: showsIndicators, _flxSlotToView(content()))
 }
 
 @inline(never)
@@ -309,6 +178,11 @@ func _flxFont(_ v: AnyView, _ font: Font) -> AnyView {
 @inline(never)
 func _flxFg(_ v: AnyView, _ color: Color) -> AnyView {
     AnyView(v.foregroundColor(color))
+}
+
+@MainActor @inline(never)
+func flxTask(_ op: @escaping @MainActor () async -> Void) {
+    Task { await op() }
 }
 
 @inline(never)
