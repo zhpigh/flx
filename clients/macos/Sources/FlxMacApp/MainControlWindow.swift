@@ -61,13 +61,14 @@ struct MainControlWindow: View {
                 .flxFrame(width: 0.5)
                 .flxFlexFrame(maxHeight: .infinity)
 
-            FlxVStack(spacing: 0) {
-                Wave30CrashBanner.view(viewModel: viewModel, palette: palette, localeStore: localeStore)
-                detailContent
-                    .flxFlexFrame(maxWidth: .infinity, maxHeight: .infinity)
-            }
-            .flxFlexFrame(maxWidth: .infinity, maxHeight: .infinity)
-            .flxFillBg(palette.stage)
+            FlxZStack(alignment: .center) {
+                FlxVStack(spacing: 0) {
+                    Wave30CrashBanner.view(viewModel: viewModel, palette: palette, localeStore: localeStore)
+                    detailContent
+                        .flxFlexFrame(maxWidth: .infinity, maxHeight: .infinity)
+                }
+                .flxFlexFrame(maxWidth: .infinity, maxHeight: .infinity)
+                .flxFillBg(palette.stage)
                 .overlay(alignment: .top) {
                     if let toast = viewModel.visibleToastForCurrentPage {
                         PageToastBannerView(toast: toast, palette: palette) {
@@ -79,6 +80,16 @@ struct MainControlWindow: View {
                     }
                 }
                 .animation(.easeInOut(duration: 0.18), value: viewModel.visibleToastForCurrentPage?.id)
+
+                if viewModel.permissionCenter.activePrePrompt != nil {
+                    FlxPermissionsUI.prePromptSheet(
+                        viewModel: viewModel,
+                        palette: palette,
+                        localeStore: localeStore
+                    )
+                }
+            }
+            .flxFlexFrame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .ignoresSafeArea(.container, edges: .top)
         .flxFlexFrame(minWidth: 780, minHeight: 520)

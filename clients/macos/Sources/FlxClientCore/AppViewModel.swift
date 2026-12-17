@@ -143,6 +143,7 @@ public final class AppViewModel: ObservableObject {
 
     public let themeController: ThemeController
     public let localeStore: GlobalLocaleStore
+    public let permissionCenter: FlxPermissionCenter
     internal let nodeOverrideStore: NodeOverrideStore
     internal let autoRefreshStore: AutoRefreshPreferenceStore
     internal let launchAtLoginManager: LaunchAtLoginManaging
@@ -180,7 +181,8 @@ public final class AppViewModel: ObservableObject {
         nowProvider: @escaping () -> Date = Date.init,
         nodeOverrideDefaults: UserDefaults = .standard,
         launchAtLoginManager: LaunchAtLoginManaging = NativeLaunchAtLoginManager(),
-        deferLaunchAtLoginSync: Bool = true
+        deferLaunchAtLoginSync: Bool = true,
+        permissionCenter: FlxPermissionCenter? = nil
     ) {
         self.transport = transport
         self.themeController = themeController
@@ -193,15 +195,14 @@ public final class AppViewModel: ObservableObject {
         let refreshStore = AutoRefreshPreferenceStore(defaults: nodeOverrideDefaults)
         self.autoRefreshStore = refreshStore
         self.launchAtLoginManager = launchAtLoginManager
+        let pc = permissionCenter ?? FlxPermissionCenter(defaults: nodeOverrideDefaults)
+        self.permissionCenter = pc
         self.nodeOverridePolicies = store.loadPolicies()
         self.subscriptionGroupOrder = store.loadSubscriptionGroupOrder()
         self.autoRefreshSubscriptionsEnabled = refreshStore.loadAutoRefreshEnabled()
-        if !deferLaunchAtLoginSync {
-            self.launchAtLoginEnabled = (launchAtLoginManager.currentState() == .enabled)
-        }
-        if let savedGlobalMode = store.loadGlobalPreferredMode() {
-            self.globalPreferredMode = savedGlobalMode
-        }
+        if !deferLaunchAtLoginSync { self.launchAtLoginEnabled = (launchAtLoginManager.currentState() == .enabled) }
+        if let savedGlobalMode = store.loadGlobalPreferredMode() { self.globalPreferredMode = savedGlobalMode }
+        pc.onStateChange = { [weak self] in self?.objectWillChange.send() }
     }
 
     deinit {

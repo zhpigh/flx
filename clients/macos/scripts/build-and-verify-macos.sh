@@ -814,5 +814,7 @@ print(
 )
 PY
 
+python3 -O "$SCRIPT_DIR/check-sovereign-permissions.py" --selftest --check --macos-dir "$MACOS_DIR"
+
 echo ""
 echo "ALL WAVE 10D FLAGSHIP CRAFT MACOS VERIFICATION GATES PASSED."

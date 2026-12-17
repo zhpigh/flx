@@ -74,6 +74,11 @@ struct SettingsView: View {
                 }
 
                 generalCard
+                FlxPermissionsUI.settingsSection(
+                    viewModel: viewModel,
+                    localeStore: localeStore,
+                    palette: palette
+                )
                 advancedCard
             }
             .flxFlexFrame(maxWidth: 660, alignment: .leading)
@@ -83,7 +88,7 @@ struct SettingsView: View {
         .flxFillBg(palette.stage)
         .flxOnAppear {
             localeStore.ensureFullArchiveLoaded()
-            viewModel.syncLaunchAtLoginStatus()
+            viewModel.refreshPermissions()
         }
     }
 
@@ -196,8 +201,10 @@ struct SettingsView: View {
                     activeColor: palette.accent,
                     palette: palette
                 ) { next in
-                    viewModel.setLaunchAtLogin(next)
-                    if viewModel.launchAtLoginStatusMessage == nil { flashSavedBadge() }
+                    viewModel.requestLaunchAtLoginFromUI(next)
+                    if viewModel.launchAtLoginStatusMessage == nil && viewModel.permissionCenter.activePrePrompt == nil {
+                        flashSavedBadge()
+                    }
                 }
             }
             if let statusMsg = viewModel.launchAtLoginStatusMessage, !statusMsg.isEmpty {

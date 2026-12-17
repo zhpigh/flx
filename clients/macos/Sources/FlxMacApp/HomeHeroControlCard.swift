@@ -52,7 +52,7 @@ struct HomeHeroControlCard: View {
                     palette: palette,
                     disabled: viewModel.isTogglingSysProxy || viewModel.connectionPhase == .offline
                 ) { next in
-                    Task { await viewModel.setMasterSwitch(next) }
+                    viewModel.requestMasterSwitchFromUI(next)
                 }
                 .flxHelp(localeStore.ui("help.master_switch"))
             }

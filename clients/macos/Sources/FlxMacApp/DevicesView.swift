@@ -367,10 +367,12 @@ struct DevicesView: View {
     }
 
     private func openPairSheet(joinMode: Bool) {
-        viewModel.pairSheetInitialJoinMode = joinMode
-        viewModel.lastPairInspectResult = nil
-        viewModel.pairJoinError = nil
-        viewModel.isPairSheetPresented = true
-        if !joinMode { Task { await viewModel.createPairingCode() } }
+        viewModel.requestLocalNetworkActionFromUI {
+            viewModel.pairSheetInitialJoinMode = joinMode
+            viewModel.lastPairInspectResult = nil
+            viewModel.pairJoinError = nil
+            viewModel.isPairSheetPresented = true
+            if !joinMode { Task { await viewModel.createPairingCode() } }
+        }
     }
 }

@@ -158,7 +158,10 @@ struct MenuBarPopoverView: View {
                     compact: true,
                     disabled: viewModel.isTogglingSysProxy || viewModel.connectionPhase == .offline
                 ) { next in
-                    Task { await viewModel.setMasterSwitch(next) }
+                    viewModel.requestMasterSwitchFromUI(next)
+                    if viewModel.permissionCenter.activePrePrompt != nil {
+                        openMainWindow()
+                    }
                 }
                 .flxHelp(localeStore.ui("help.master_switch"))
             }

@@ -54,7 +54,7 @@ struct DevicesFirewallBannerCard: View {
                 }
 
                 FlxHStack(spacing: 8) {
-                    if let rawLink = diag.settingsDeepLink, let url = URL(string: rawLink) {
+                    if let rawLink = diag.settingsDeepLink, FlxPermissionDeepLink.isAllowed(rawLink) {
                         CraftBorderedButton(
                             title: localeStore.ui("fw.open_settings"),
                             systemImage: "gearshape",
@@ -62,7 +62,7 @@ struct DevicesFirewallBannerCard: View {
                             horizontalPadding: 10,
                             palette: palette
                         ) {
-                            NSWorkspace.shared.open(url)
+                            _ = viewModel.permissionCenter.openValidatedDeepLink(rawLink)
                         }
                     }
 
@@ -183,7 +183,8 @@ struct DevicesSelectedDeviceCard: View {
                     palette: palette,
                     disabled: viewModel.isUpdatingLiquidPolicy
                 ) { next in
-                    Task { await viewModel.setShareEgressPolicy(next ? .auto : .off) }
+                    let apply: @MainActor () -> Void = { Task { await viewModel.setShareEgressPolicy(next ? .auto : .off) } }
+                    if next { viewModel.requestLocalNetworkActionFromUI(apply) } else { apply() }
                 }
                 .flxHelp(localeStore.ui("help.share_egress"))
             }

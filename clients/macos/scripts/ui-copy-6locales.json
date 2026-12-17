@@ -571,6 +571,33 @@
       "w31.vpn_share_mode.full_sub_sync",
       "w31.vpn_share_safe_hint",
       "w31.vpn_share_title"
+    ],
+    "w44": [
+      "perm.camera.desc",
+      "perm.camera.privacy",
+      "perm.camera.title",
+      "perm.launch_at_login.desc",
+      "perm.launch_at_login.privacy",
+      "perm.launch_at_login.title",
+      "perm.local_network.desc",
+      "perm.local_network.privacy",
+      "perm.local_network.title",
+      "perm.network_takeover.desc",
+      "perm.network_takeover.privacy",
+      "perm.network_takeover.title",
+      "perm.notifications.desc",
+      "perm.notifications.privacy",
+      "perm.notifications.title",
+      "perm.open_settings",
+      "perm.preprompt.confirm",
+      "perm.preprompt.later",
+      "perm.preprompt.optional_note",
+      "perm.recheck",
+      "perm.section_hint",
+      "perm.section_title",
+      "perm.status.enabled",
+      "perm.status.not_enabled",
+      "perm.status.optional"
     ]
   },
   "entries": {
@@ -1158,6 +1185,22 @@
       "de": "Geräteaktionen",
       "ar": "إجراءات الجهاز"
     },
+    "devices.approve_trust": {
+      "en": "Approve & Trust",
+      "zh-Hans": "同意并永久信任",
+      "zh-Hant": "同意並永久信任",
+      "ja": "承認して信頼",
+      "de": "Zustimmen & vertrauen",
+      "ar": "موافقة وثقة دائمة"
+    },
+    "devices.approved_toast": {
+      "en": "Trusted \"{device}\"",
+      "zh-Hans": "已永久信任「{device}」",
+      "zh-Hant": "已永久信任「{device}」",
+      "ja": "「{device}」を信頼しました",
+      "de": "\"{device}\" dauerhaft vertraut",
+      "ar": "تم الوثوق بـ \"{device}\""
+    },
     "devices.borrowed_toast": {
       "en": "Prioritized path via {device}",
       "zh-Hans": "已优先经「{device}」借道转发",
@@ -1182,6 +1225,14 @@
       "de": "Über dieses Gerät leiten",
       "ar": "التوجيه عبر هذا الجهاز"
     },
+    "devices.ctx_forget": {
+      "en": "Forget Device...",
+      "zh-Hans": "忘记设备…",
+      "zh-Hant": "忘記裝置…",
+      "ja": "デバイスを削除…",
+      "de": "Gerät entfernen...",
+      "ar": "نسيان الجهاز..."
+    },
     "devices.ctx_probe_path": {
       "en": "Test Speed & Path",
       "zh-Hans": "测速与路径检测",
@@ -1197,6 +1248,30 @@
       "ja": "状態を更新",
       "de": "Status aktualisieren",
       "ar": "تحديث الحالة"
+    },
+    "devices.disconnect": {
+      "en": "Disconnect",
+      "zh-Hans": "断开",
+      "zh-Hant": "中斷連線",
+      "ja": "切断",
+      "de": "Trennen",
+      "ar": "قطع الاتصال"
+    },
+    "devices.disconnected": {
+      "en": "Disconnected",
+      "zh-Hans": "已断开",
+      "zh-Hant": "已中斷",
+      "ja": "切断済み",
+      "de": "Getrennt",
+      "ar": "غير متصل"
+    },
+    "devices.disconnected_toast": {
+      "en": "Disconnected \"{device}\" (trust kept)",
+      "zh-Hans": "已断开「{device}」（信任保留）",
+      "zh-Hant": "已中斷「{device}」（信任保留）",
+      "ja": "「{device}」を切断しました（信頼維持）",
+      "de": "\"{device}\" getrennt (Vertrauen bleibt)",
+      "ar": "تم قطع الاتصال بـ \"{device}\" مع حفظ الثقة"
     },
     "devices.empty_hint": {
       "en": "Pair your phone, computer, or router. As long as one device is online, all of them stay connected.",
@@ -1221,6 +1296,38 @@
       "ja": "コード入力",
       "de": "Code eingeben",
       "ar": "إدخال رمز"
+    },
+    "devices.forget_confirm_body": {
+      "en": "This removes permanent trust for \"{device}\" and revokes its shared subscriptions. Re-pairing will require approval.",
+      "zh-Hans": "将移除「{device}」的永久信任并撤回对其的订阅共享，下次连接需重新配对审批。",
+      "zh-Hant": "將移除「{device}」的永久信任並撤回對其的訂閱共享，下次連線需重新配對審核。",
+      "ja": "「{device}」の信頼と共有済み購読を解除します。次回は再承認が必要です。",
+      "de": "Entfernt dauerhaftes Vertrauen für \"{device}\" und widerruft geteilte Abos.",
+      "ar": "سيزيل الثقة الدائمة عن \"{device}\" ويلغي الاشتراكات المشتركة."
+    },
+    "devices.forget_confirm_btn": {
+      "en": "Forget Device",
+      "zh-Hans": "忘记设备",
+      "zh-Hant": "忘記裝置",
+      "ja": "削除",
+      "de": "Entfernen",
+      "ar": "نسيان"
+    },
+    "devices.forget_confirm_title": {
+      "en": "Forget This Device?",
+      "zh-Hans": "确认忘记此设备？",
+      "zh-Hant": "確認忘記此裝置？",
+      "ja": "このデバイスを削除しますか？",
+      "de": "Dieses Gerät entfernen?",
+      "ar": "هل تريد نسيان هذا الجهاز؟"
+    },
+    "devices.forgotten_toast": {
+      "en": "Forgot \"{device}\"",
+      "zh-Hans": "已忘记设备「{device}」",
+      "zh-Hant": "已忘記裝置「{device}」",
+      "ja": "「{device}」を削除しました",
+      "de": "\"{device}\" entfernt",
+      "ar": "تم نسيان \"{device}\""
     },
     "devices.offline": {
       "en": "Offline",
@@ -1286,6 +1393,38 @@
       "de": "Verschlüsseltes Relay",
       "ar": "مرحل مشفر"
     },
+    "devices.pending_title": {
+      "en": "Pending Pairing Requests",
+      "zh-Hans": "待审批的配对请求",
+      "zh-Hant": "待審核的配對請求",
+      "ja": "承認待ちのペアリング",
+      "de": "Ausstehende Kopplungsanfragen",
+      "ar": "طلبات الاقتران المعلقة"
+    },
+    "devices.reconnect": {
+      "en": "Reconnect",
+      "zh-Hans": "重新连接",
+      "zh-Hant": "重新連線",
+      "ja": "再接続",
+      "de": "Neu verbinden",
+      "ar": "إعادة الاتصال"
+    },
+    "devices.reconnected_toast": {
+      "en": "Reconnected \"{device}\"",
+      "zh-Hans": "已重新连接「{device}」",
+      "zh-Hant": "已重新連線「{device}」",
+      "ja": "「{device}」に再接続しました",
+      "de": "Mit \"{device}\" neu verbunden",
+      "ar": "تمت إعادة الاتصال بـ \"{device}\""
+    },
+    "devices.reject": {
+      "en": "Decline",
+      "zh-Hans": "拒绝",
+      "zh-Hant": "拒絕",
+      "ja": "拒否",
+      "de": "Ablehnen",
+      "ar": "رفض"
+    },
     "devices.share_hint": {
       "en": "When another paired device loses internet, it can seamlessly use this connection.",
       "zh-Hans": "其他已配对设备无法直接联网时，将自动借用本机网络。",
@@ -1309,6 +1448,14 @@
       "ja": "マイデバイス",
       "de": "Meine Geraete",
       "ar": "أجهزتي"
+    },
+    "devices.trust_retained": {
+      "en": "Trusted · One click to reconnect",
+      "zh-Hans": "信任保留 · 点击即可重连",
+      "zh-Hant": "信任保留 · 點擊即可重連",
+      "ja": "信頼維持 · ワンクリックで再接続",
+      "de": "Vertraut · Ein Klick zum Verbinden",
+      "ar": "موثوق · نقرة واحدة لإعادة الاتصال"
     },
     "err.daemon_unreachable": {
       "en": "Local flx service is currently unreachable.",
@@ -1389,6 +1536,238 @@
       "ja": "安全保護により購読ホスト {host} をブロックしました（非公開または予約アドレス）。",
       "de": "Abo-Host {host} blockiert (private oder reservierte Adresse).",
       "ar": "تم حظر مضيف الاشتراك {host} لأنه يشير إلى عنوان خاص أو محجوز."
+    },
+    "fb.consent_label": {
+      "en": "I reviewed the sanitized plaintext above and agree to send it.",
+      "zh-Hans": "我已核对上方脱敏明文内容，同意发送",
+      "zh-Hant": "我已核對上方脫敏明文內容，同意傳送",
+      "ja": "上記の匿名化内容を確認し、送信に同意します",
+      "de": "Ich habe den bereinigten Text geprüft und stimme dem Senden zu.",
+      "ar": "راجعت النص المنقح أعلاه وأوافق على إرساله."
+    },
+    "fb.contact_placeholder": {
+      "en": "Optional contact (leave blank to stay anonymous)",
+      "zh-Hans": "可选联系方式（留空即完全匿名）",
+      "zh-Hant": "可選聯絡方式（留空即完全匿名）",
+      "ja": "任意の連絡先（空欄で完全匿名）",
+      "de": "Optionaler Kontakt (leer lassen für volle Anonymität)",
+      "ar": "وسيلة تواصل اختيارية (اتركه فارغاً للبقاء مجهولاً)"
+    },
+    "fb.copied_toast": {
+      "en": "Copied sanitized diagnostic bundle.",
+      "zh-Hans": "已复制脱敏诊断包。",
+      "zh-Hant": "已複製脫敏診斷包。",
+      "ja": "匿名化済みの診断パックをコピーしました。",
+      "de": "Bereinigtes Diagnosepaket kopiert.",
+      "ar": "تم نسخ حزمة التشخيص المنقحة."
+    },
+    "fb.copy_bundle": {
+      "en": "Copy Bundle",
+      "zh-Hans": "复制诊断包",
+      "zh-Hant": "複製診斷包",
+      "ja": "診断パックをコピー",
+      "de": "Paket kopieren",
+      "ar": "نسخ الحزمة"
+    },
+    "fb.crash_banner": {
+      "en": "Last session exited unexpectedly. A sanitized summary is saved locally.",
+      "zh-Hans": "上次运行意外退出，已在本地生成脱敏摘要。",
+      "zh-Hant": "上次執行意外結束，已在本機產生脫敏摘要。",
+      "ja": "前回のセッションが予期せず終了しました。匿名化済みの要約があります。",
+      "de": "Letzte Sitzung unerwartet beendet. Bereinigte Zusammenfassung lokal bereit.",
+      "ar": "توقفت الجلسة السابقة بشكل غير متوقع. يتوفر ملخص منقح محلياً."
+    },
+    "fb.crash_dismiss": {
+      "en": "Dismiss",
+      "zh-Hans": "忽略",
+      "zh-Hant": "忽略",
+      "ja": "無視",
+      "de": "Verwerfen",
+      "ar": "تجاهل"
+    },
+    "fb.crash_review": {
+      "en": "Review & Send",
+      "zh-Hans": "查看并发送",
+      "zh-Hant": "檢視並傳送",
+      "ja": "確認して送信",
+      "de": "Prüfen & Senden",
+      "ar": "مراجعة وإرسال"
+    },
+    "fb.err_consent": {
+      "en": "Please review the preview and check the consent box first.",
+      "zh-Hans": "请先核对脱敏预览并勾选同意后再发送。",
+      "zh-Hant": "請先核對脫敏預覽並勾選同意後再傳送。",
+      "ja": "プレビューを確認し、送信同意にチェックを入れてください。",
+      "de": "Bitte Vorschau prüfen und Zustimmung ankreuzen.",
+      "ar": "يرجى مراجعة المعاينة وتحديد مربع الموافقة أولاً."
+    },
+    "fb.err_empty": {
+      "en": "Please enter a brief description first.",
+      "zh-Hans": "请先填写简要说明。",
+      "zh-Hant": "請先填寫簡要說明。",
+      "ja": "先に概要を入力してください。",
+      "de": "Bitte zuerst eine kurze Beschreibung eingeben.",
+      "ar": "يرجى كتابة وصف موجز أولاً."
+    },
+    "fb.include_env": {
+      "en": "Include sanitized version & OS summary",
+      "zh-Hans": "附带脱敏版本与系统环境摘要",
+      "zh-Hant": "附帶脫敏版本與系統環境摘要",
+      "ja": "匿名化されたバージョン・OS情報を含める",
+      "de": "Bereinigte Versions- und Systemdaten anhängen",
+      "ar": "تضمين ملخص منقح للإصدار والنظام"
+    },
+    "fb.kind.bug": {
+      "en": "Bug",
+      "zh-Hans": "问题反馈",
+      "zh-Hant": "問題回報",
+      "ja": "不具合",
+      "de": "Problem",
+      "ar": "خلل"
+    },
+    "fb.kind.feature": {
+      "en": "Idea",
+      "zh-Hans": "功能建议",
+      "zh-Hant": "功能建議",
+      "ja": "機能提案",
+      "de": "Vorschlag",
+      "ar": "اقتراح"
+    },
+    "fb.kind.friction": {
+      "en": "Friction",
+      "zh-Hans": "体验改进",
+      "zh-Hant": "體驗改進",
+      "ja": "使いにくさ",
+      "de": "Hürde",
+      "ar": "صعوبة استخدام"
+    },
+    "fb.open_github": {
+      "en": "Pre-filled GitHub",
+      "zh-Hans": "预填 GitHub",
+      "zh-Hant": "預填 GitHub",
+      "ja": "GitHubで開く",
+      "de": "GitHub vorausfüllen",
+      "ar": "فتح GitHub مملوءاً"
+    },
+    "fb.preview_empty": {
+      "en": "Write a brief summary above, then generate the sanitized preview.",
+      "zh-Hans": "填写简要说明后点击「生成脱敏预览」，即可查看即将发送的完整明文。",
+      "zh-Hant": "填寫簡要說明後點擊「產生脫敏預覽」，即可檢視即將傳送的完整明文。",
+      "ja": "概要を入力してプレビューを作成すると、送信前の全文を確認できます。",
+      "de": "Geben Sie oben eine kurze Beschreibung ein und laden Sie die Vorschau.",
+      "ar": "اكتب ملخصاً أعلاه ثم أنشئ المعاينة لمراجعة النص قبل الإرسال."
+    },
+    "fb.preview_refresh": {
+      "en": "Generate Preview",
+      "zh-Hans": "生成脱敏预览",
+      "zh-Hant": "產生脫敏預覽",
+      "ja": "プレビュー作成",
+      "de": "Vorschau laden",
+      "ar": "إنشاء معاينة"
+    },
+    "fb.preview_title": {
+      "en": "Sanitized Plaintext Preview (Before Sending)",
+      "zh-Hans": "发送前完整脱敏明文预览",
+      "zh-Hant": "傳送前完整脫敏明文預覽",
+      "ja": "送信前の完全な匿名化プレビュー",
+      "de": "Vollständige bereinigte Klartext-Vorschau",
+      "ar": "معاينة النص المنقح الكامل قبل الإرسال"
+    },
+    "fb.preview_verified": {
+      "en": "Verified · {count} sensitive items stripped",
+      "zh-Hans": "已校验 · 已自动剔除 {count} 项敏感信息",
+      "zh-Hant": "已校驗 · 已自動剔除 {count} 項敏感資訊",
+      "ja": "検証済み・機密情報 {count} 件を除去済み",
+      "de": "Geprüft · {count} sensible Einträge entfernt",
+      "ar": "تم التحقق · أُزيل {count} عنصراً حساساً"
+    },
+    "fb.send_anonymous": {
+      "en": "Send Anonymously",
+      "zh-Hans": "免登录一键匿名提交",
+      "zh-Hant": "免登入一鍵匿名提交",
+      "ja": "ログイン不要で匿名送信",
+      "de": "Anonym senden",
+      "ar": "إرسال مجهول بنقرة واحدة"
+    },
+    "fb.send_email": {
+      "en": "Email",
+      "zh-Hans": "邮件发送",
+      "zh-Hant": "郵件傳送",
+      "ja": "メール",
+      "de": "E-Mail",
+      "ar": "بريد إلكتروني"
+    },
+    "fb.sent_toast": {
+      "en": "Feedback submitted. Thank you.",
+      "zh-Hans": "反馈已提交，感谢你的帮助。",
+      "zh-Hant": "回饋已提交，感謝您的幫助。",
+      "ja": "フィードバックを送信しました。ありがとうございます。",
+      "de": "Feedback gesendet. Vielen Dank.",
+      "ar": "تم إرسال الملاحظة. شكراً لك."
+    },
+    "fb.subtitle": {
+      "en": "Review every sanitized line before anything leaves your device.",
+      "zh-Hans": "所有内容先在本地脱敏并明文展示，经你勾选确认后才会发送。",
+      "zh-Hant": "所有內容先在本機脫敏並明文顯示，經您勾選確認後才會傳送。",
+      "ja": "送信前に機密情報を自動除去し、確認いただいた内容のみ送信します。",
+      "de": "Prüfen Sie den vollständig bereinigten Klartext vor dem Senden.",
+      "ar": "راجع كل سطر منقح بوضوح قبل مغادرة أي بيانات لجهازك."
+    },
+    "fb.summary_placeholder": {
+      "en": "Describe what happened or what felt confusing...",
+      "zh-Hans": "描述遇到的问题或让你困扰的地方…",
+      "zh-Hant": "描述遇到的問題或讓您困擾的地方…",
+      "ja": "発生した状況や分かりにくかった点をご記入ください…",
+      "de": "Beschreiben Sie kurz, was passiert oder unklar ist...",
+      "ar": "صف ما حدث أو ما كان غير واضح..."
+    },
+    "fb.title": {
+      "en": "Send Feedback",
+      "zh-Hans": "问题反馈",
+      "zh-Hant": "問題回饋",
+      "ja": "フィードバックを送る",
+      "de": "Feedback senden",
+      "ar": "إرسال ملاحظات"
+    },
+    "fw.blocked_title": {
+      "en": "macOS Firewall May Be Blocking Connections",
+      "zh-Hans": "系统防火墙可能拦截了设备直连",
+      "zh-Hant": "系統防火牆可能攔截了裝置直連",
+      "ja": "ファイアウォールが接続を制限しています",
+      "de": "Firewall blockiert möglicherweise Verbindungen",
+      "ar": "قد يحظر جدار الحماية الاتصالات"
+    },
+    "fw.cleared_title": {
+      "en": "Firewall Clear · Devices Can Connect",
+      "zh-Hans": "防火墙已放行，设备可正常互通",
+      "zh-Hant": "防火牆已放行，裝置可正常互通",
+      "ja": "ファイアウォール許可済み・接続可能",
+      "de": "Firewall frei · Geräte können verbinden",
+      "ar": "جدار الحماية مفتوح · الأجهزة جاهزة للاتصال"
+    },
+    "fw.open_settings": {
+      "en": "Open System Settings",
+      "zh-Hans": "打开系统设置",
+      "zh-Hant": "開啟系統設定",
+      "ja": "システム設定を開く",
+      "de": "Systemeinstellungen öffnen",
+      "ar": "فتح إعدادات النظام"
+    },
+    "fw.recheck": {
+      "en": "Check Again",
+      "zh-Hans": "重新检测",
+      "zh-Hant": "重新偵測",
+      "ja": "再チェック",
+      "de": "Erneut prüfen",
+      "ar": "إعادة الفحص"
+    },
+    "fw.rechecking": {
+      "en": "Checking...",
+      "zh-Hans": "检测中…",
+      "zh-Hant": "偵測中…",
+      "ja": "確認中…",
+      "de": "Prüfe...",
+      "ar": "جارٍ الفحص..."
     },
     "help.group_test": {
       "en": "Test latency for all nodes in this group.",
@@ -2582,6 +2961,14 @@
       "de": "Zeitlimit",
       "ar": "انتهت المهلة"
     },
+    "pair.advanced_relay": {
+      "en": "Advanced: Custom Relay",
+      "zh-Hans": "高级：自定义中继",
+      "zh-Hant": "進階：自訂中繼",
+      "ja": "詳細: カスタム中継",
+      "de": "Erweitert: Eigenes Relay",
+      "ar": "متقدم: وسيط مخصص"
+    },
     "pair.clipboard_empty": {
       "en": "Clipboard does not contain text",
       "zh-Hans": "剪贴板暂无可用文本",
@@ -2605,6 +2992,14 @@
       "ja": "ペアリングコードをコピー",
       "de": "Kopplungscode kopieren",
       "ar": "نسخ رمز الاقتران"
+    },
+    "pair.copy_link": {
+      "en": "Copy Link",
+      "zh-Hans": "复制链接",
+      "zh-Hant": "複製連結",
+      "ja": "リンクをコピー",
+      "de": "Link kopieren",
+      "ar": "نسخ الرابط"
     },
     "pair.copy_short": {
       "en": "Copy Code",
@@ -2670,6 +3065,14 @@
       "de": "Kopplungslink bestätigt · Noch {secs} s gültig",
       "ar": "تم التحقق من الرابط · صالح لـ {secs} ث"
     },
+    "pair.join_verified_permanent": {
+      "en": "Permanent pairing code verified · Awaiting approval",
+      "zh-Hans": "永久配对凭证校验通过 · 等待对方同意",
+      "zh-Hant": "永久配對憑證驗證通過 · 等待對方同意",
+      "ja": "無期限ペアリングコードを確認しました · 承認待ち",
+      "de": "Dauerhafter Kopplungscode geprüft · Wartet auf Freigabe",
+      "ar": "تم التحقق من رمز الاقتران الدائم · بانتظار الموافقة"
+    },
     "pair.joining": {
       "en": "Verifying...",
       "zh-Hans": "校验配对中…",
@@ -2718,6 +3121,14 @@
       "de": "Einfügen",
       "ar": "لصق"
     },
+    "pair.permanent_hint": {
+      "en": "Permanent code · First-time pairing requires your approval",
+      "zh-Hans": "永久有效 · 首次连接需你手动同意",
+      "zh-Hant": "永久有效 · 首次連線需你手動同意",
+      "ja": "無期限 · 初回接続は承認が必要です",
+      "de": "Dauerhaft gültig · Erstverbindung erfordert Zustimmung",
+      "ar": "صالح دائمًا · يتطلب الاقتران الأول موافقتك"
+    },
     "pair.regenerate": {
       "en": "Regenerate",
       "zh-Hans": "重新生成",
@@ -2725,6 +3136,14 @@
       "ja": "再生成",
       "de": "Neu erzeugen",
       "ar": "إعادة إنشاء"
+    },
+    "pair.regenerated_toast": {
+      "en": "Regenerated pairing code (trusted devices kept)",
+      "zh-Hans": "已重新生成本机配对凭证（已信任设备不受影响）",
+      "zh-Hant": "已重新產生本機配對憑證（已信任裝置不受影響）",
+      "ja": "ペアリングコードを再生成しました（信頼済み端末は維持）",
+      "de": "Kopplungscode neu erstellt (vertraute Geräte bleiben)",
+      "ar": "تم تجديد رمز الاقتران مع الإبقاء على الأجهزة الموثوقة"
     },
     "pair.scan_hint": {
       "en": "Scan this QR code on another device running flx",
@@ -2741,6 +3160,206 @@
       "ja": "ショートコード",
       "de": "Kurzcode",
       "ar": "الرمز المختصر"
+    },
+    "perm.camera.desc": {
+      "en": "Scans QR codes to import subscriptions or pair devices without typing.",
+      "zh-Hans": "通过摄像头识别二维码，快速导入订阅或完成设备配对。",
+      "zh-Hant": "透過鏡頭辨識 QR 碼，快速匯入訂閱或完成裝置配對。",
+      "ja": "QR コードを読み取り、手入力なしでサブスクリプション追加やペアリングができます。",
+      "de": "Scannt QR-Codes zum schnellen Importieren oder Koppeln ohne Abtippen.",
+      "ar": "يمسح رموز QR لاستيراد الاشتراكات أو إقران الأجهزة دون كتابة."
+    },
+    "perm.camera.privacy": {
+      "en": "Processed strictly on-device only while scanning; photos and video are never saved or uploaded.",
+      "zh-Hans": "仅在扫码瞬间于本机识别，绝不保存或上传任何画面。",
+      "zh-Hant": "僅在掃碼瞬間於本機辨識，絕不儲存或上傳任何畫面。",
+      "ja": "読み取り中のみ端末内で処理し、映像を保存・送信することは一切ありません。",
+      "de": "Wird nur beim Scannen lokal ausgewertet; nichts wird gespeichert oder gesendet.",
+      "ar": "تتم المعالجة محليًا لحظة المسح فقط، ولا يتم حفظ أو رفع أي صور أو فيديو."
+    },
+    "perm.camera.title": {
+      "en": "Camera QR Scan",
+      "zh-Hans": "相机扫码导入",
+      "zh-Hant": "相機掃碼匯入",
+      "ja": "カメラ QR スキャン",
+      "de": "Kamera-QR-Scan",
+      "ar": "مسح رمز QR بالكاميرا"
+    },
+    "perm.launch_at_login.desc": {
+      "en": "Starts flx quietly in the background when you sign in to your Mac.",
+      "zh-Hans": "登录 Mac 时在后台静默启动 flx，无需每次手动打开。",
+      "zh-Hant": "登入 Mac 時在背景靜默啟動 flx，無需每次手動開啟。",
+      "ja": "Mac にログインした際、バックグラウンドで静かに flx を起動します。",
+      "de": "Startet flx beim Anmelden leise im Hintergrund.",
+      "ar": "يشغّل flx بهدوء في الخلفية عند تسجيل الدخول إلى جهاز Mac."
+    },
+    "perm.launch_at_login.privacy": {
+      "en": "Only restores your local protection preference; never reads account credentials.",
+      "zh-Hans": "仅用于恢复本机连接保护偏好，绝不读取账户或个人资料。",
+      "zh-Hant": "僅用於恢復本機連線保護偏好，絕不讀取帳戶或個人資料。",
+      "ja": "保護設定の復元にのみ使用し、アカウント情報は一切読み取りません。",
+      "de": "Stellt nur deine lokale Schutzeinstellung wieder her; keine Kontodaten werden gelesen.",
+      "ar": "يُستخدم لاستعادة تفضيلات الحماية المحلية فقط ولا يقرأ أي بيانات حساب."
+    },
+    "perm.launch_at_login.title": {
+      "en": "Launch at Login",
+      "zh-Hans": "开机自动启动",
+      "zh-Hant": "開機自動啟動",
+      "ja": "ログイン時に起動",
+      "de": "Beim Anmelden starten",
+      "ar": "التشغيل عند تسجيل الدخول"
+    },
+    "perm.local_network.desc": {
+      "en": "Finds and links your own devices on the same Wi-Fi for fast direct sharing.",
+      "zh-Hans": "在同一局域网内发现并直连你信任的自有设备，实现高速畅联。",
+      "zh-Hant": "在同一區域網路內發現並直連你信任的自有裝置，實現高速暢聯。",
+      "ja": "同じ Wi-Fi 上の信頼済み端末を検出し、高速な直接連携を行います。",
+      "de": "Findet und verbindet deine vertrauenswürdigen Geräte im selben WLAN direkt.",
+      "ar": "يكتشف أجهزتك الموثوقة على نفس شبكة Wi-Fi ويربطها مباشرة وبسرعة."
+    },
+    "perm.local_network.privacy": {
+      "en": "Connects only to devices you pair and approve; never scans or shares with strangers.",
+      "zh-Hans": "仅连接你主动配对并信任的设备，绝不扫描或共享给无关设备。",
+      "zh-Hant": "僅連接你主動配對並信任的裝置，絕不掃描或共享給無關裝置。",
+      "ja": "ペアリングして許可した端末にのみ接続し、無関係な機器へは共有しません。",
+      "de": "Verbindet nur gekoppelte, freigegebene Geräte; keine Weitergabe an Fremde.",
+      "ar": "يتصل فقط بالأجهزة التي تقرنها وتوافق عليها ولا يشارك البيانات مع الغرباء."
+    },
+    "perm.local_network.title": {
+      "en": "Local Network & Mesh",
+      "zh-Hans": "局域网畅联互连",
+      "zh-Hant": "區域網路暢聯互連",
+      "ja": "ローカルネットワーク連携",
+      "de": "Lokales Netzwerk & Verbund",
+      "ar": "الشبكة المحلية والربط المباشر"
+    },
+    "perm.network_takeover.desc": {
+      "en": "Routes your chosen apps and web traffic smoothly once protection is turned on.",
+      "zh-Hans": "开启连接保护后，自动为你选择的应用和网页提供顺畅网络通道。",
+      "zh-Hant": "開啟連線保護後，自動為你選擇的應用與網頁提供順暢網路通道。",
+      "ja": "保護をオンにすると、選んだアプリや通信を自動で安全に中継します。",
+      "de": "Leitet gewählte Apps und Webverkehr nahtlos weiter, sobald der Schutz aktiv ist.",
+      "ar": "يوجّه حركة التطبيقات والمواقع التي تختارها بسلاسة عند تفعيل الحماية."
+    },
+    "perm.network_takeover.privacy": {
+      "en": "Traffic is routed locally on your Mac; browsing history is never recorded or uploaded.",
+      "zh-Hans": "仅在本机转发你选择的流量，绝不记录或上传任何浏览内容。",
+      "zh-Hant": "僅在本機轉發你選擇的流量，絕不記錄或上傳任何瀏覽內容。",
+      "ja": "通信は Mac 上でローカル処理され、閲覧履歴を記録・送信しません。",
+      "de": "Der Datenverkehr wird lokal auf deinem Mac verarbeitet; nichts wird protokolliert oder hochgeladen.",
+      "ar": "تُعالج الحركة محليًا على جهازك فقط، ولا يتم تسجيل أو رفع سجل التصفح أبدًا."
+    },
+    "perm.network_takeover.title": {
+      "en": "Network Protection",
+      "zh-Hans": "网络流量接管",
+      "zh-Hant": "網路流量接管",
+      "ja": "ネットワーク保護",
+      "de": "Netzwerkschutz",
+      "ar": "حماية الشبكة"
+    },
+    "perm.notifications.desc": {
+      "en": "Lets you know when a trusted device asks to pair or when a route recovers.",
+      "zh-Hans": "当信任设备请求配对或网络自动恢复时，向你发送轻柔提醒。",
+      "zh-Hant": "當信任裝置請求配對或網路自動恢復時，向你發送輕柔提醒。",
+      "ja": "端末のペアリング要求や接続の自動回復時に控えめに通知します。",
+      "de": "Informiert dich dezent bei Kopplungsanfragen oder automatischer Wiederherstellung.",
+      "ar": "يُعلمك بلطف عند طلب اقتران جهاز موثوق أو عند تعافي الاتصال تلقائيًا."
+    },
+    "perm.notifications.privacy": {
+      "en": "All alerts are generated locally on your Mac with zero push servers.",
+      "zh-Hans": "所有提醒均在本机生成，不经过任何外部推送服务器。",
+      "zh-Hant": "所有提醒均在本機產生，不經過任何外部推播伺服器。",
+      "ja": "すべての通知は Mac 内で生成され、外部サーバーを経由しません。",
+      "de": "Alle Hinweise werden rein lokal auf deinem Mac erzeugt.",
+      "ar": "تُنشأ جميع التنبيهات محليًا على جهازك دون أي خوادم إرسال خارجية."
+    },
+    "perm.notifications.title": {
+      "en": "Status Notifications",
+      "zh-Hans": "连接状态提醒",
+      "zh-Hant": "連線狀態提醒",
+      "ja": "ステータス通知",
+      "de": "Statusmeldungen",
+      "ar": "إشعارات الحالة"
+    },
+    "perm.open_settings": {
+      "en": "Open Settings",
+      "zh-Hans": "前往设置",
+      "zh-Hant": "前往設定",
+      "ja": "設定を開く",
+      "de": "Einstellungen",
+      "ar": "فتح الإعدادات"
+    },
+    "perm.preprompt.confirm": {
+      "en": "Enable Now",
+      "zh-Hans": "前往开启",
+      "zh-Hant": "前往開啟",
+      "ja": "設定へ進む",
+      "de": "Jetzt aktivieren",
+      "ar": "تفعيل الآن"
+    },
+    "perm.preprompt.later": {
+      "en": "Not Now",
+      "zh-Hans": "暂不开启",
+      "zh-Hant": "暫不開啟",
+      "ja": "今はしない",
+      "de": "Später",
+      "ar": "ليس الآن"
+    },
+    "perm.preprompt.optional_note": {
+      "en": "You can keep using other features without turning this on.",
+      "zh-Hans": "暂不开启也不影响继续使用其他功能。",
+      "zh-Hant": "暫不開啟也不影響繼續使用其他功能。",
+      "ja": "オフのままでも他の機能はそのまま利用できます。",
+      "de": "Andere Funktionen bleiben auch ohne Aktivierung nutzbar.",
+      "ar": "يمكنك مواصلة استخدام الميزات الأخرى دون تفعيل هذا الإذن."
+    },
+    "perm.recheck": {
+      "en": "Recheck",
+      "zh-Hans": "重新检查",
+      "zh-Hant": "重新檢查",
+      "ja": "再確認",
+      "de": "Neu prüfen",
+      "ar": "إعادة الفحص"
+    },
+    "perm.section_hint": {
+      "en": "Check and manage macOS permissions used by flx",
+      "zh-Hans": "随时查看并按需开启 flx 所需的系统能力",
+      "zh-Hant": "隨時查看並按需開啟 flx 所需的系統能力",
+      "ja": "flx が必要な macOS 権限を確認・管理します",
+      "de": "Von flx genutzte macOS-Berechtigungen prüfen und verwalten",
+      "ar": "مراجعة وإدارة أذونات macOS التي يستخدمها flx"
+    },
+    "perm.section_title": {
+      "en": "Permissions",
+      "zh-Hans": "系统权限",
+      "zh-Hant": "系統權限",
+      "ja": "システム権限",
+      "de": "Systemberechtigungen",
+      "ar": "أذونات النظام"
+    },
+    "perm.status.enabled": {
+      "en": "Enabled",
+      "zh-Hans": "已开启",
+      "zh-Hant": "已開啟",
+      "ja": "許可済み",
+      "de": "Aktiviert",
+      "ar": "مفعّل"
+    },
+    "perm.status.not_enabled": {
+      "en": "Not Enabled",
+      "zh-Hans": "未开启",
+      "zh-Hant": "未開啟",
+      "ja": "未許可",
+      "de": "Nicht aktiviert",
+      "ar": "غير مفعّل"
+    },
+    "perm.status.optional": {
+      "en": "Optional",
+      "zh-Hans": "可选",
+      "zh-Hant": "可選",
+      "ja": "任意",
+      "de": "Optional",
+      "ar": "اختياري"
     },
     "prefs.language": {
       "en": "Language",
@@ -3726,6 +4345,62 @@
       "de": "Aktualisiert gespeicherte Abos im Leerlauf leise nach Zeitplan.",
       "ar": "تحديث الاشتراكات بصمت وفق الجدول عند الخمول دون إزعاج."
     },
+    "settings.dns_health": {
+      "en": "Smart DNS",
+      "zh-Hans": "智能 DNS 守护",
+      "zh-Hant": "智慧 DNS 守護",
+      "ja": "スマートDNS",
+      "de": "Smart-DNS",
+      "ar": "DNS الذكي"
+    },
+    "settings.dns_health.fallback": {
+      "en": "Clean Fallback",
+      "zh-Hans": "已切换安全回退",
+      "zh-Hant": "已切換安全回退",
+      "ja": "安全フォールバック",
+      "de": "Sicherer Fallback",
+      "ar": "احتياطي آمن"
+    },
+    "settings.dns_health.healthy": {
+      "en": "Normal",
+      "zh-Hans": "正常",
+      "zh-Hant": "正常",
+      "ja": "正常",
+      "de": "Normal",
+      "ar": "سليم"
+    },
+    "settings.dns_health.recovering": {
+      "en": "Recovering",
+      "zh-Hans": "正在恢复主解析",
+      "zh-Hant": "正在恢復主解析",
+      "ja": "回復確認中",
+      "de": "Wird wiederhergestellt",
+      "ar": "جارٍ الاستعادة"
+    },
+    "settings.feedback": {
+      "en": "About & Feedback",
+      "zh-Hans": "关于与问题反馈",
+      "zh-Hant": "關於與問題回饋",
+      "ja": "このアプリとフィードバック",
+      "de": "Über & Feedback",
+      "ar": "حول التطبيق والملاحظات"
+    },
+    "settings.feedback_hint": {
+      "en": "Preview before sending, sensitive info hidden · zero silent reports",
+      "zh-Hans": "发送前可预览，敏感信息已隐去 · 零静默上报",
+      "zh-Hant": "傳送前可預覽，敏感資訊已隱去 · 零靜默上報",
+      "ja": "送信前にプレビュー可能（機密情報は非表示）・無断送信なし",
+      "de": "Vorschau vor dem Senden, sensible Daten verborgen · kein stilles Senden",
+      "ar": "معاينة قبل الإرسال مع إخفاء البيانات الحساسة · بلا تقارير صامتة"
+    },
+    "settings.feedback_open": {
+      "en": "Feedback",
+      "zh-Hans": "问题反馈",
+      "zh-Hant": "問題回饋",
+      "ja": "フィードバック",
+      "de": "Feedback",
+      "ar": "إرسال ملاحظة"
+    },
     "settings.general": {
       "en": "General",
       "zh-Hans": "通用",
@@ -3813,6 +4488,22 @@
       "ja": "ネットワーク",
       "de": "Netzwerk",
       "ar": "الشبكة"
+    },
+    "settings.node_health": {
+      "en": "Node Health",
+      "zh-Hans": "节点健康状态",
+      "zh-Hant": "節點健康狀態",
+      "ja": "ノード状態",
+      "de": "Knotenzustand",
+      "ar": "حالة العقد"
+    },
+    "settings.node_health_summary": {
+      "en": "{healthy} ready · {quarantined} paused",
+      "zh-Hans": "{healthy} 可用 · {quarantined} 已隔离",
+      "zh-Hant": "{healthy} 可用 · {quarantined} 已隔離",
+      "ja": "{healthy} 利用可 · {quarantined} 隔離中",
+      "de": "{healthy} bereit · {quarantined} pausiert",
+      "ar": "{healthy} جاهز · {quarantined} متوقف"
     },
     "settings.sysproxy_off": {
       "en": "Off",
@@ -4086,6 +4777,126 @@
       "de": "Abonnement {group} entfernt ({count} Knoten geloescht)",
       "ar": "تم حذف الاشتراك {group} وإزالة {count} عقدة"
     },
+    "subs.share_approved_toast": {
+      "en": "Approved sharing \"{group}\"",
+      "zh-Hans": "已批准「{group}」共享",
+      "zh-Hant": "已核准「{group}」共享",
+      "ja": "「{group}」の共有を承認しました",
+      "de": "Freigabe für \"{group}\" genehmigt",
+      "ar": "تمت الموافقة على مشاركة \"{group}\""
+    },
+    "subs.share_badge_full": {
+      "en": "Full Sync",
+      "zh-Hans": "完整同步",
+      "zh-Hant": "完整同步",
+      "ja": "完全同期",
+      "de": "Vollständig",
+      "ar": "مزامنة كاملة"
+    },
+    "subs.share_badge_nodes_only": {
+      "en": "Nodes Only",
+      "zh-Hans": "仅共享节点",
+      "zh-Hant": "僅共享節點",
+      "ja": "ノードのみ",
+      "de": "Nur Knoten",
+      "ar": "العقد فقط"
+    },
+    "subs.share_grants_section": {
+      "en": "Active Shared Subscriptions",
+      "zh-Hans": "已共享的订阅",
+      "zh-Hant": "已共享的訂閱",
+      "ja": "共有中の購読",
+      "de": "Aktiv geteilte Abos",
+      "ar": "الاشتراكات المشتركة النشطة"
+    },
+    "subs.share_mode_full": {
+      "en": "Full Sync",
+      "zh-Hans": "完整同步",
+      "zh-Hant": "完整同步",
+      "ja": "完全同期",
+      "de": "Vollständig",
+      "ar": "مزامنة كاملة"
+    },
+    "subs.share_mode_nodes_only": {
+      "en": "Nodes Only (Hide Link)",
+      "zh-Hans": "仅共享节点（隐藏原链接）",
+      "zh-Hant": "僅共享節點（隱藏原連結）",
+      "ja": "ノードのみ共有（リンク非公開）",
+      "de": "Nur Knoten (Link verbergen)",
+      "ar": "العقد فقط (إخفاء الرابط)"
+    },
+    "subs.share_peer_hint": {
+      "en": "Only group summaries are shown; original links stay private.",
+      "zh-Hans": "仅展示分组摘要，绝不暴露原始订阅链接。",
+      "zh-Hant": "僅展示分組摘要，絕不暴露原始訂閱連結。",
+      "ja": "グループ概要のみ表示し、元のリンクは秘匿されます。",
+      "de": "Nur Gruppenzusammenfassungen sichtbar; Original-Links bleiben privat.",
+      "ar": "تظهر ملخصات المجموعات فقط دون كشف الروابط الأصلية."
+    },
+    "subs.share_peer_section": {
+      "en": "Subscriptions on Paired Devices",
+      "zh-Hans": "畅联设备上的订阅",
+      "zh-Hant": "暢聯裝置上的訂閱",
+      "ja": "ペア端末の購読",
+      "de": "Abos auf gekoppelten Geräten",
+      "ar": "الاشتراكات على الأجهزة المقترنة"
+    },
+    "subs.share_pending_section": {
+      "en": "Incoming Share Requests",
+      "zh-Hans": "收到的共享申请",
+      "zh-Hant": "收到的共享申請",
+      "ja": "受信した共有リクエスト",
+      "de": "Eingehende Freigabeanfragen",
+      "ar": "طلبات المشاركة الواردة"
+    },
+    "subs.share_rejected_toast": {
+      "en": "Declined sharing \"{group}\"",
+      "zh-Hans": "已拒绝「{group}」共享申请",
+      "zh-Hant": "已拒絕「{group}」共享申請",
+      "ja": "「{group}」の共有を拒否しました",
+      "de": "Freigabe für \"{group}\" abgelehnt",
+      "ar": "تم رفض مشاركة \"{group}\""
+    },
+    "subs.share_request_btn": {
+      "en": "Request Sync",
+      "zh-Hans": "申请同步",
+      "zh-Hant": "申請同步",
+      "ja": "同期を申請",
+      "de": "Sync anfragen",
+      "ar": "طلب المزامنة"
+    },
+    "subs.share_requested_toast": {
+      "en": "Requested sync for \"{group}\"",
+      "zh-Hans": "已发送「{group}」同步申请",
+      "zh-Hant": "已送出「{group}」同步申請",
+      "ja": "「{group}」の同期を申請しました",
+      "de": "Sync für \"{group}\" angefragt",
+      "ar": "تم إرسال طلب مزامنة \"{group}\""
+    },
+    "subs.share_revoke_btn": {
+      "en": "Revoke",
+      "zh-Hans": "撤回共享",
+      "zh-Hant": "撤回共享",
+      "ja": "取り消し",
+      "de": "Widerrufen",
+      "ar": "إلغاء المشاركة"
+    },
+    "subs.share_revoked_toast": {
+      "en": "Revoked share and cleared delivered nodes",
+      "zh-Hans": "已撤回订阅共享并清理下发节点",
+      "zh-Hant": "已撤回訂閱共享並清理下發節點",
+      "ja": "共有を取り消し配信ノードを削除しました",
+      "de": "Freigabe widerrufen und Knoten entfernt",
+      "ar": "تم إلغاء المشاركة ومسح العقد المرسلة"
+    },
+    "subs.share_synced_toast": {
+      "en": "Synced \"{group}\"",
+      "zh-Hans": "已自动同步「{group}」",
+      "zh-Hant": "已自動同步「{group}」",
+      "ja": "「{group}」を同期しました",
+      "de": "\"{group}\" synchronisiert",
+      "ar": "تمت مزامنة \"{group}\""
+    },
     "subs.timeout_cleaned": {
       "en": "Removed {count} timed-out node(s)",
       "zh-Hans": "已清理 {count} 个超时节点",
@@ -4118,605 +4929,69 @@
       "de": "Bestaetigen",
       "ar": "تأكيد"
     },
-    "pair.advanced_relay": {
-      "en": "Advanced: Custom Relay",
-      "zh-Hans": "高级：自定义中继",
-      "zh-Hant": "進階：自訂中繼",
-      "ja": "詳細: カスタム中継",
-      "de": "Erweitert: Eigenes Relay",
-      "ar": "متقدم: وسيط مخصص"
-    },
-    "pair.copy_link": {
-      "en": "Copy Link",
-      "zh-Hans": "复制链接",
-      "zh-Hant": "複製連結",
-      "ja": "リンクをコピー",
-      "de": "Link kopieren",
-      "ar": "نسخ الرابط"
-    },
-    "pair.permanent_hint": {
-      "en": "Permanent code · First-time pairing requires your approval",
-      "zh-Hans": "永久有效 · 首次连接需你手动同意",
-      "zh-Hant": "永久有效 · 首次連線需你手動同意",
-      "ja": "無期限 · 初回接続は承認が必要です",
-      "de": "Dauerhaft gültig · Erstverbindung erfordert Zustimmung",
-      "ar": "صالح دائمًا · يتطلب الاقتران الأول موافقتك"
-    },
-    "pair.regenerated_toast": {
-      "en": "Regenerated pairing code (trusted devices kept)",
-      "zh-Hans": "已重新生成本机配对凭证（已信任设备不受影响）",
-      "zh-Hant": "已重新產生本機配對憑證（已信任裝置不受影響）",
-      "ja": "ペアリングコードを再生成しました（信頼済み端末は維持）",
-      "de": "Kopplungscode neu erstellt (vertraute Geräte bleiben)",
-      "ar": "تم تجديد رمز الاقتران مع الإبقاء على الأجهزة الموثوقة"
-    },
-    "pair.join_verified_permanent": {
-      "en": "Permanent pairing code verified · Awaiting approval",
-      "zh-Hans": "永久配对凭证校验通过 · 等待对方同意",
-      "zh-Hant": "永久配對憑證驗證通過 · 等待對方同意",
-      "ja": "無期限ペアリングコードを確認しました · 承認待ち",
-      "de": "Dauerhafter Kopplungscode geprüft · Wartet auf Freigabe",
-      "ar": "تم التحقق من رمز الاقتران الدائم · بانتظار الموافقة"
-    },
-    "devices.pending_title": {
-      "en": "Pending Pairing Requests",
-      "zh-Hans": "待审批的配对请求",
-      "zh-Hant": "待審核的配對請求",
-      "ja": "承認待ちのペアリング",
-      "de": "Ausstehende Kopplungsanfragen",
-      "ar": "طلبات الاقتران المعلقة"
-    },
-    "devices.approve_trust": {
-      "en": "Approve & Trust",
-      "zh-Hans": "同意并永久信任",
-      "zh-Hant": "同意並永久信任",
-      "ja": "承認して信頼",
-      "de": "Zustimmen & vertrauen",
-      "ar": "موافقة وثقة دائمة"
-    },
-    "devices.reject": {
-      "en": "Decline",
-      "zh-Hans": "拒绝",
-      "zh-Hant": "拒絕",
-      "ja": "拒否",
-      "de": "Ablehnen",
-      "ar": "رفض"
-    },
-    "devices.disconnect": {
-      "en": "Disconnect",
-      "zh-Hans": "断开",
-      "zh-Hant": "中斷連線",
-      "ja": "切断",
-      "de": "Trennen",
-      "ar": "قطع الاتصال"
-    },
-    "devices.reconnect": {
-      "en": "Reconnect",
-      "zh-Hans": "重新连接",
-      "zh-Hant": "重新連線",
-      "ja": "再接続",
-      "de": "Neu verbinden",
-      "ar": "إعادة الاتصال"
-    },
-    "devices.disconnected": {
-      "en": "Disconnected",
-      "zh-Hans": "已断开",
-      "zh-Hant": "已中斷",
-      "ja": "切断済み",
-      "de": "Getrennt",
-      "ar": "غير متصل"
-    },
-    "devices.trust_retained": {
-      "en": "Trusted · One click to reconnect",
-      "zh-Hans": "信任保留 · 点击即可重连",
-      "zh-Hant": "信任保留 · 點擊即可重連",
-      "ja": "信頼維持 · ワンクリックで再接続",
-      "de": "Vertraut · Ein Klick zum Verbinden",
-      "ar": "موثوق · نقرة واحدة لإعادة الاتصال"
-    },
-    "devices.ctx_forget": {
-      "en": "Forget Device...",
-      "zh-Hans": "忘记设备…",
-      "zh-Hant": "忘記裝置…",
-      "ja": "デバイスを削除…",
-      "de": "Gerät entfernen...",
-      "ar": "نسيان الجهاز..."
-    },
-    "devices.forget_confirm_title": {
-      "en": "Forget This Device?",
-      "zh-Hans": "确认忘记此设备？",
-      "zh-Hant": "確認忘記此裝置？",
-      "ja": "このデバイスを削除しますか？",
-      "de": "Dieses Gerät entfernen?",
-      "ar": "هل تريد نسيان هذا الجهاز؟"
-    },
-    "devices.forget_confirm_body": {
-      "en": "This removes permanent trust for \"{device}\" and revokes its shared subscriptions. Re-pairing will require approval.",
-      "zh-Hans": "将移除「{device}」的永久信任并撤回对其的订阅共享，下次连接需重新配对审批。",
-      "zh-Hant": "將移除「{device}」的永久信任並撤回對其的訂閱共享，下次連線需重新配對審核。",
-      "ja": "「{device}」の信頼と共有済み購読を解除します。次回は再承認が必要です。",
-      "de": "Entfernt dauerhaftes Vertrauen für \"{device}\" und widerruft geteilte Abos.",
-      "ar": "سيزيل الثقة الدائمة عن \"{device}\" ويلغي الاشتراكات المشتركة."
-    },
-    "devices.forget_confirm_btn": {
-      "en": "Forget Device",
-      "zh-Hans": "忘记设备",
-      "zh-Hant": "忘記裝置",
-      "ja": "削除",
-      "de": "Entfernen",
-      "ar": "نسيان"
-    },
-    "devices.approved_toast": {
-      "en": "Trusted \"{device}\"",
-      "zh-Hans": "已永久信任「{device}」",
-      "zh-Hant": "已永久信任「{device}」",
-      "ja": "「{device}」を信頼しました",
-      "de": "\"{device}\" dauerhaft vertraut",
-      "ar": "تم الوثوق بـ \"{device}\""
-    },
-    "devices.disconnected_toast": {
-      "en": "Disconnected \"{device}\" (trust kept)",
-      "zh-Hans": "已断开「{device}」（信任保留）",
-      "zh-Hant": "已中斷「{device}」（信任保留）",
-      "ja": "「{device}」を切断しました（信頼維持）",
-      "de": "\"{device}\" getrennt (Vertrauen bleibt)",
-      "ar": "تم قطع الاتصال بـ \"{device}\" مع حفظ الثقة"
-    },
-    "devices.reconnected_toast": {
-      "en": "Reconnected \"{device}\"",
-      "zh-Hans": "已重新连接「{device}」",
-      "zh-Hant": "已重新連線「{device}」",
-      "ja": "「{device}」に再接続しました",
-      "de": "Mit \"{device}\" neu verbunden",
-      "ar": "تمت إعادة الاتصال بـ \"{device}\""
-    },
-    "devices.forgotten_toast": {
-      "en": "Forgot \"{device}\"",
-      "zh-Hans": "已忘记设备「{device}」",
-      "zh-Hant": "已忘記裝置「{device}」",
-      "ja": "「{device}」を削除しました",
-      "de": "\"{device}\" entfernt",
-      "ar": "تم نسيان \"{device}\""
-    },
-    "fw.blocked_title": {
-      "en": "macOS Firewall May Be Blocking Connections",
-      "zh-Hans": "系统防火墙可能拦截了设备直连",
-      "zh-Hant": "系統防火牆可能攔截了裝置直連",
-      "ja": "ファイアウォールが接続を制限しています",
-      "de": "Firewall blockiert möglicherweise Verbindungen",
-      "ar": "قد يحظر جدار الحماية الاتصالات"
-    },
-    "fw.open_settings": {
-      "en": "Open System Settings",
-      "zh-Hans": "打开系统设置",
-      "zh-Hant": "開啟系統設定",
-      "ja": "システム設定を開く",
-      "de": "Systemeinstellungen öffnen",
-      "ar": "فتح إعدادات النظام"
-    },
-    "fw.recheck": {
-      "en": "Check Again",
-      "zh-Hans": "重新检测",
-      "zh-Hant": "重新偵測",
-      "ja": "再チェック",
-      "de": "Erneut prüfen",
-      "ar": "إعادة الفحص"
-    },
-    "fw.rechecking": {
-      "en": "Checking...",
-      "zh-Hans": "检测中…",
-      "zh-Hant": "偵測中…",
-      "ja": "確認中…",
-      "de": "Prüfe...",
-      "ar": "جارٍ الفحص..."
-    },
-    "fw.cleared_title": {
-      "en": "Firewall Clear · Devices Can Connect",
-      "zh-Hans": "防火墙已放行，设备可正常互通",
-      "zh-Hant": "防火牆已放行，裝置可正常互通",
-      "ja": "ファイアウォール許可済み・接続可能",
-      "de": "Firewall frei · Geräte können verbinden",
-      "ar": "جدار الحماية مفتوح · الأجهزة جاهزة للاتصال"
-    },
-    "subs.share_peer_section": {
-      "en": "Subscriptions on Paired Devices",
-      "zh-Hans": "畅联设备上的订阅",
-      "zh-Hant": "暢聯裝置上的訂閱",
-      "ja": "ペア端末の購読",
-      "de": "Abos auf gekoppelten Geräten",
-      "ar": "الاشتراكات على الأجهزة المقترنة"
-    },
-    "subs.share_peer_hint": {
-      "en": "Only group summaries are shown; original links stay private.",
-      "zh-Hans": "仅展示分组摘要，绝不暴露原始订阅链接。",
-      "zh-Hant": "僅展示分組摘要，絕不暴露原始訂閱連結。",
-      "ja": "グループ概要のみ表示し、元のリンクは秘匿されます。",
-      "de": "Nur Gruppenzusammenfassungen sichtbar; Original-Links bleiben privat.",
-      "ar": "تظهر ملخصات المجموعات فقط دون كشف الروابط الأصلية."
-    },
-    "subs.share_request_btn": {
-      "en": "Request Sync",
-      "zh-Hans": "申请同步",
-      "zh-Hant": "申請同步",
-      "ja": "同期を申請",
-      "de": "Sync anfragen",
-      "ar": "طلب المزامنة"
-    },
-    "subs.share_pending_section": {
-      "en": "Incoming Share Requests",
-      "zh-Hans": "收到的共享申请",
-      "zh-Hant": "收到的共享申請",
-      "ja": "受信した共有リクエスト",
-      "de": "Eingehende Freigabeanfragen",
-      "ar": "طلبات المشاركة الواردة"
-    },
-    "subs.share_mode_nodes_only": {
-      "en": "Nodes Only (Hide Link)",
-      "zh-Hans": "仅共享节点（隐藏原链接）",
-      "zh-Hant": "僅共享節點（隱藏原連結）",
-      "ja": "ノードのみ共有（リンク非公開）",
-      "de": "Nur Knoten (Link verbergen)",
-      "ar": "العقد فقط (إخفاء الرابط)"
-    },
-    "subs.share_mode_full": {
-      "en": "Full Sync",
-      "zh-Hans": "完整同步",
-      "zh-Hant": "完整同步",
-      "ja": "完全同期",
-      "de": "Vollständig",
-      "ar": "مزامنة كاملة"
-    },
-    "subs.share_grants_section": {
-      "en": "Active Shared Subscriptions",
-      "zh-Hans": "已共享的订阅",
-      "zh-Hant": "已共享的訂閱",
-      "ja": "共有中の購読",
-      "de": "Aktiv geteilte Abos",
-      "ar": "الاشتراكات المشتركة النشطة"
-    },
-    "subs.share_revoke_btn": {
-      "en": "Revoke",
-      "zh-Hans": "撤回共享",
-      "zh-Hant": "撤回共享",
-      "ja": "取り消し",
-      "de": "Widerrufen",
-      "ar": "إلغاء المشاركة"
-    },
-    "subs.share_badge_nodes_only": {
-      "en": "Nodes Only",
-      "zh-Hans": "仅共享节点",
-      "zh-Hant": "僅共享節點",
-      "ja": "ノードのみ",
-      "de": "Nur Knoten",
-      "ar": "العقد فقط"
-    },
-    "subs.share_badge_full": {
-      "en": "Full Sync",
-      "zh-Hans": "完整同步",
-      "zh-Hant": "完整同步",
-      "ja": "完全同期",
-      "de": "Vollständig",
-      "ar": "مزامنة كاملة"
-    },
-    "subs.share_requested_toast": {
-      "en": "Requested sync for \"{group}\"",
-      "zh-Hans": "已发送「{group}」同步申请",
-      "zh-Hant": "已送出「{group}」同步申請",
-      "ja": "「{group}」の同期を申請しました",
-      "de": "Sync für \"{group}\" angefragt",
-      "ar": "تم إرسال طلب مزامنة \"{group}\""
-    },
-    "subs.share_synced_toast": {
-      "en": "Synced \"{group}\"",
-      "zh-Hans": "已自动同步「{group}」",
-      "zh-Hant": "已自動同步「{group}」",
-      "ja": "「{group}」を同期しました",
-      "de": "\"{group}\" synchronisiert",
-      "ar": "تمت مزامنة \"{group}\""
-    },
-    "subs.share_approved_toast": {
-      "en": "Approved sharing \"{group}\"",
-      "zh-Hans": "已批准「{group}」共享",
-      "zh-Hant": "已核准「{group}」共享",
-      "ja": "「{group}」の共有を承認しました",
-      "de": "Freigabe für \"{group}\" genehmigt",
-      "ar": "تمت الموافقة على مشاركة \"{group}\""
-    },
-    "subs.share_rejected_toast": {
-      "en": "Declined sharing \"{group}\"",
-      "zh-Hans": "已拒绝「{group}」共享申请",
-      "zh-Hant": "已拒絕「{group}」共享申請",
-      "ja": "「{group}」の共有を拒否しました",
-      "de": "Freigabe für \"{group}\" abgelehnt",
-      "ar": "تم رفض مشاركة \"{group}\""
-    },
-    "subs.share_revoked_toast": {
-      "en": "Revoked share and cleared delivered nodes",
-      "zh-Hans": "已撤回订阅共享并清理下发节点",
-      "zh-Hant": "已撤回訂閱共享並清理下發節點",
-      "ja": "共有を取り消し配信ノードを削除しました",
-      "de": "Freigabe widerrufen und Knoten entfernt",
-      "ar": "تم إلغاء المشاركة ومسح العقد المرسلة"
-    },
-    "settings.dns_health": {
-      "en": "Smart DNS",
-      "zh-Hans": "智能 DNS 守护",
-      "zh-Hant": "智慧 DNS 守護",
-      "ja": "スマートDNS",
-      "de": "Smart-DNS",
-      "ar": "DNS الذكي"
-    },
-    "settings.dns_health.healthy": {
-      "en": "Normal",
-      "zh-Hans": "正常",
-      "zh-Hant": "正常",
-      "ja": "正常",
-      "de": "Normal",
-      "ar": "سليم"
-    },
-    "settings.dns_health.fallback": {
-      "en": "Clean Fallback",
-      "zh-Hans": "已切换安全回退",
-      "zh-Hant": "已切換安全回退",
-      "ja": "安全フォールバック",
-      "de": "Sicherer Fallback",
-      "ar": "احتياطي آمن"
-    },
-    "settings.dns_health.recovering": {
-      "en": "Recovering",
-      "zh-Hans": "正在恢复主解析",
-      "zh-Hant": "正在恢復主解析",
-      "ja": "回復確認中",
-      "de": "Wird wiederhergestellt",
-      "ar": "جارٍ الاستعادة"
-    },
-    "settings.node_health": {
-      "en": "Node Health",
-      "zh-Hans": "节点健康状态",
-      "zh-Hant": "節點健康狀態",
-      "ja": "ノード状態",
-      "de": "Knotenzustand",
-      "ar": "حالة العقد"
-    },
-    "settings.node_health_summary": {
-      "en": "{healthy} ready · {quarantined} paused",
-      "zh-Hans": "{healthy} 可用 · {quarantined} 已隔离",
-      "zh-Hant": "{healthy} 可用 · {quarantined} 已隔離",
-      "ja": "{healthy} 利用可 · {quarantined} 隔離中",
-      "de": "{healthy} bereit · {quarantined} pausiert",
-      "ar": "{healthy} جاهز · {quarantined} متوقف"
-    },
-    "settings.feedback": {
-      "en": "About & Feedback",
-      "zh-Hans": "关于与问题反馈",
-      "zh-Hant": "關於與問題回饋",
-      "ja": "このアプリとフィードバック",
-      "de": "Über & Feedback",
-      "ar": "حول التطبيق والملاحظات"
-    },
-    "settings.feedback_hint": {
-      "en": "Preview before sending, sensitive info hidden · zero silent reports",
-      "zh-Hans": "发送前可预览，敏感信息已隐去 · 零静默上报",
-      "zh-Hant": "傳送前可預覽，敏感資訊已隱去 · 零靜默上報",
-      "ja": "送信前にプレビュー可能（機密情報は非表示）・無断送信なし",
-      "de": "Vorschau vor dem Senden, sensible Daten verborgen · kein stilles Senden",
-      "ar": "معاينة قبل الإرسال مع إخفاء البيانات الحساسة · بلا تقارير صامتة"
-    },
-    "settings.feedback_open": {
-      "en": "Feedback",
-      "zh-Hans": "问题反馈",
-      "zh-Hant": "問題回饋",
-      "ja": "フィードバック",
-      "de": "Feedback",
-      "ar": "إرسال ملاحظة"
-    },
-    "fb.title": {
-      "en": "Send Feedback",
-      "zh-Hans": "问题反馈",
-      "zh-Hant": "問題回饋",
-      "ja": "フィードバックを送る",
-      "de": "Feedback senden",
-      "ar": "إرسال ملاحظات"
-    },
-    "fb.subtitle": {
-      "en": "Review every sanitized line before anything leaves your device.",
-      "zh-Hans": "所有内容先在本地脱敏并明文展示，经你勾选确认后才会发送。",
-      "zh-Hant": "所有內容先在本機脫敏並明文顯示，經您勾選確認後才會傳送。",
-      "ja": "送信前に機密情報を自動除去し、確認いただいた内容のみ送信します。",
-      "de": "Prüfen Sie den vollständig bereinigten Klartext vor dem Senden.",
-      "ar": "راجع كل سطر منقح بوضوح قبل مغادرة أي بيانات لجهازك."
-    },
-    "fb.crash_banner": {
-      "en": "Last session exited unexpectedly. A sanitized summary is saved locally.",
-      "zh-Hans": "上次运行意外退出，已在本地生成脱敏摘要。",
-      "zh-Hant": "上次執行意外結束，已在本機產生脫敏摘要。",
-      "ja": "前回のセッションが予期せず終了しました。匿名化済みの要約があります。",
-      "de": "Letzte Sitzung unerwartet beendet. Bereinigte Zusammenfassung lokal bereit.",
-      "ar": "توقفت الجلسة السابقة بشكل غير متوقع. يتوفر ملخص منقح محلياً."
-    },
-    "fb.crash_review": {
-      "en": "Review & Send",
-      "zh-Hans": "查看并发送",
-      "zh-Hant": "檢視並傳送",
-      "ja": "確認して送信",
-      "de": "Prüfen & Senden",
-      "ar": "مراجعة وإرسال"
-    },
-    "fb.crash_dismiss": {
-      "en": "Dismiss",
-      "zh-Hans": "忽略",
-      "zh-Hant": "忽略",
-      "ja": "無視",
-      "de": "Verwerfen",
-      "ar": "تجاهل"
-    },
-    "fb.kind.bug": {
-      "en": "Bug",
-      "zh-Hans": "问题反馈",
-      "zh-Hant": "問題回報",
-      "ja": "不具合",
-      "de": "Problem",
-      "ar": "خلل"
-    },
-    "fb.kind.feature": {
-      "en": "Idea",
-      "zh-Hans": "功能建议",
-      "zh-Hant": "功能建議",
-      "ja": "機能提案",
-      "de": "Vorschlag",
-      "ar": "اقتراح"
-    },
-    "fb.kind.friction": {
-      "en": "Friction",
-      "zh-Hans": "体验改进",
-      "zh-Hant": "體驗改進",
-      "ja": "使いにくさ",
-      "de": "Hürde",
-      "ar": "صعوبة استخدام"
-    },
-    "fb.summary_placeholder": {
-      "en": "Describe what happened or what felt confusing...",
-      "zh-Hans": "描述遇到的问题或让你困扰的地方…",
-      "zh-Hant": "描述遇到的問題或讓您困擾的地方…",
-      "ja": "発生した状況や分かりにくかった点をご記入ください…",
-      "de": "Beschreiben Sie kurz, was passiert oder unklar ist...",
-      "ar": "صف ما حدث أو ما كان غير واضح..."
-    },
-    "fb.contact_placeholder": {
-      "en": "Optional contact (leave blank to stay anonymous)",
-      "zh-Hans": "可选联系方式（留空即完全匿名）",
-      "zh-Hant": "可選聯絡方式（留空即完全匿名）",
-      "ja": "任意の連絡先（空欄で完全匿名）",
-      "de": "Optionaler Kontakt (leer lassen für volle Anonymität)",
-      "ar": "وسيلة تواصل اختيارية (اتركه فارغاً للبقاء مجهولاً)"
-    },
-    "fb.include_env": {
-      "en": "Include sanitized version & OS summary",
-      "zh-Hans": "附带脱敏版本与系统环境摘要",
-      "zh-Hant": "附帶脫敏版本與系統環境摘要",
-      "ja": "匿名化されたバージョン・OS情報を含める",
-      "de": "Bereinigte Versions- und Systemdaten anhängen",
-      "ar": "تضمين ملخص منقح للإصدار والنظام"
-    },
-    "fb.preview_title": {
-      "en": "Sanitized Plaintext Preview (Before Sending)",
-      "zh-Hans": "发送前完整脱敏明文预览",
-      "zh-Hant": "傳送前完整脫敏明文預覽",
-      "ja": "送信前の完全な匿名化プレビュー",
-      "de": "Vollständige bereinigte Klartext-Vorschau",
-      "ar": "معاينة النص المنقح الكامل قبل الإرسال"
-    },
-    "fb.preview_refresh": {
-      "en": "Generate Preview",
-      "zh-Hans": "生成脱敏预览",
-      "zh-Hant": "產生脫敏預覽",
-      "ja": "プレビュー作成",
-      "de": "Vorschau laden",
-      "ar": "إنشاء معاينة"
-    },
-    "fb.preview_verified": {
-      "en": "Verified · {count} sensitive items stripped",
-      "zh-Hans": "已校验 · 已自动剔除 {count} 项敏感信息",
-      "zh-Hant": "已校驗 · 已自動剔除 {count} 項敏感資訊",
-      "ja": "検証済み・機密情報 {count} 件を除去済み",
-      "de": "Geprüft · {count} sensible Einträge entfernt",
-      "ar": "تم التحقق · أُزيل {count} عنصراً حساساً"
-    },
-    "fb.preview_empty": {
-      "en": "Write a brief summary above, then generate the sanitized preview.",
-      "zh-Hans": "填写简要说明后点击「生成脱敏预览」，即可查看即将发送的完整明文。",
-      "zh-Hant": "填寫簡要說明後點擊「產生脫敏預覽」，即可檢視即將傳送的完整明文。",
-      "ja": "概要を入力してプレビューを作成すると、送信前の全文を確認できます。",
-      "de": "Geben Sie oben eine kurze Beschreibung ein und laden Sie die Vorschau.",
-      "ar": "اكتب ملخصاً أعلاه ثم أنشئ المعاينة لمراجعة النص قبل الإرسال."
-    },
-    "fb.consent_label": {
-      "en": "I reviewed the sanitized plaintext above and agree to send it.",
-      "zh-Hans": "我已核对上方脱敏明文内容，同意发送",
-      "zh-Hant": "我已核對上方脫敏明文內容，同意傳送",
-      "ja": "上記の匿名化内容を確認し、送信に同意します",
-      "de": "Ich habe den bereinigten Text geprüft und stimme dem Senden zu.",
-      "ar": "راجعت النص المنقح أعلاه وأوافق على إرساله."
-    },
-    "fb.send_anonymous": {
-      "en": "Send Anonymously",
-      "zh-Hans": "免登录一键匿名提交",
-      "zh-Hant": "免登入一鍵匿名提交",
-      "ja": "ログイン不要で匿名送信",
-      "de": "Anonym senden",
-      "ar": "إرسال مجهول بنقرة واحدة"
-    },
-    "fb.open_github": {
-      "en": "Pre-filled GitHub",
-      "zh-Hans": "预填 GitHub",
-      "zh-Hant": "預填 GitHub",
-      "ja": "GitHubで開く",
-      "de": "GitHub vorausfüllen",
-      "ar": "فتح GitHub مملوءاً"
-    },
-    "fb.send_email": {
-      "en": "Email",
-      "zh-Hans": "邮件发送",
-      "zh-Hant": "郵件傳送",
-      "ja": "メール",
-      "de": "E-Mail",
-      "ar": "بريد إلكتروني"
-    },
-    "fb.copy_bundle": {
-      "en": "Copy Bundle",
-      "zh-Hans": "复制诊断包",
-      "zh-Hant": "複製診斷包",
-      "ja": "診断パックをコピー",
-      "de": "Paket kopieren",
-      "ar": "نسخ الحزمة"
-    },
-    "fb.copied_toast": {
-      "en": "Copied sanitized diagnostic bundle.",
-      "zh-Hans": "已复制脱敏诊断包。",
-      "zh-Hant": "已複製脫敏診斷包。",
-      "ja": "匿名化済みの診断パックをコピーしました。",
-      "de": "Bereinigtes Diagnosepaket kopiert.",
-      "ar": "تم نسخ حزمة التشخيص المنقحة."
-    },
-    "fb.sent_toast": {
-      "en": "Feedback submitted. Thank you.",
-      "zh-Hans": "反馈已提交，感谢你的帮助。",
-      "zh-Hant": "回饋已提交，感謝您的幫助。",
-      "ja": "フィードバックを送信しました。ありがとうございます。",
-      "de": "Feedback gesendet. Vielen Dank.",
-      "ar": "تم إرسال الملاحظة. شكراً لك."
-    },
-    "fb.err_empty": {
-      "en": "Please enter a brief description first.",
-      "zh-Hans": "请先填写简要说明。",
-      "zh-Hant": "請先填寫簡要說明。",
-      "ja": "先に概要を入力してください。",
-      "de": "Bitte zuerst eine kurze Beschreibung eingeben.",
-      "ar": "يرجى كتابة وصف موجز أولاً."
-    },
-    "fb.err_consent": {
-      "en": "Please review the preview and check the consent box first.",
-      "zh-Hans": "请先核对脱敏预览并勾选同意后再发送。",
-      "zh-Hant": "請先核對脫敏預覽並勾選同意後再傳送。",
-      "ja": "プレビューを確認し、送信同意にチェックを入れてください。",
-      "de": "Bitte Vorschau prüfen und Zustimmung ankreuzen.",
-      "ar": "يرجى مراجعة المعاينة وتحديد مربع الموافقة أولاً."
-    },
-    "w31.groups_title": {
-      "en": "Custom Exit Groups",
-      "zh-Hans": "自定义出口组",
-      "zh-Hant": "自訂出口組",
-      "ja": "カスタム出口グループ",
-      "de": "Eigene Ausgangsgruppen",
-      "ar": "مجموعات الخروج المخصصة"
-    },
-    "w31.new_group": {
-      "en": "New Exit Group",
-      "zh-Hans": "新建出口组",
-      "zh-Hant": "新增出口組",
-      "ja": "出口グループを作成",
-      "de": "Neue Ausgangsgruppe",
-      "ar": "مجموعة خروج جديدة"
+    "w31.add_to_group": {
+      "en": "Add to Exit Group",
+      "zh-Hans": "加入出口组",
+      "zh-Hant": "加入出口組",
+      "ja": "出口グループに追加",
+      "de": "Zu Ausgangsgruppe hinzufügen",
+      "ar": "إضافة إلى مجموعة خروج"
+    },
+    "w31.circle_created_toast": {
+      "en": "Created isolated circle \"{name}\".",
+      "zh-Hans": "已创建隔离圈子「{name}」。",
+      "zh-Hant": "已建立隔離圈子「{name}」。",
+      "ja": "隔離サークル「{name}」を作成しました。",
+      "de": "Isolierten Kreis „{name}“ erstellt.",
+      "ar": "تم إنشاء الدائرة المعزولة «{name}»."
+    },
+    "w31.circle_isolation_hint": {
+      "en": "Circles are completely isolated. Devices here cannot see or reach your other circles.",
+      "zh-Hans": "各圈子完全隔离，此圈设备看不见也无法访问你其他圈子的设备。",
+      "zh-Hant": "各圈子完全隔離，此圈裝置看不見也無法存取您其他圈子的裝置。",
+      "ja": "各サークルは完全に隔離されており、他のサークルの端末からは見えません。",
+      "de": "Kreise sind strikt isoliert. Geräte hier sehen Ihre anderen Kreise nicht.",
+      "ar": "كل دائرة معزولة تماماً؛ لا يمكن لأجهزة هذه الدائرة رؤية دوائرك الأخرى."
+    },
+    "w31.circle_name_placeholder": {
+      "en": "e.g. Family, Work Team",
+      "zh-Hans": "如：家人圈、公司协作",
+      "zh-Hant": "例如：家人圈、公司協作",
+      "ja": "例：家族、仕事チーム",
+      "de": "z. B. Familie, Arbeitsteam",
+      "ar": "مثال: العائلة، فريق العمل"
+    },
+    "w31.circle_personal": {
+      "en": "My Devices",
+      "zh-Hans": "我的设备",
+      "zh-Hant": "我的裝置",
+      "ja": "自分のデバイス",
+      "de": "Meine Geräte",
+      "ar": "أجهزتي"
+    },
+    "w31.clear_pool": {
+      "en": "Clear",
+      "zh-Hans": "清除",
+      "zh-Hant": "清除",
+      "ja": "解除",
+      "de": "Leeren",
+      "ar": "مسح"
+    },
+    "w31.create_from_pool": {
+      "en": "Create Group",
+      "zh-Hans": "建为出口组",
+      "zh-Hant": "建為出口組",
+      "ja": "グループ化",
+      "de": "Gruppe erstellen",
+      "ar": "إنشاء مجموعة"
+    },
+    "w31.default_shared_group": {
+      "en": "Default Shared Exit",
+      "zh-Hans": "默认共享出口",
+      "zh-Hant": "預設共享出口",
+      "ja": "既定の共有出口",
+      "de": "Standard-Freigabeausgang",
+      "ar": "المخرج المشترك الافتراضي"
     },
     "w31.edit_group": {
       "en": "Edit Exit Group",
@@ -4726,13 +5001,13 @@
       "de": "Ausgangsgruppe bearbeiten",
       "ar": "تعديل مجموعة الخروج"
     },
-    "w31.add_to_group": {
-      "en": "Add to Exit Group",
-      "zh-Hans": "加入出口组",
-      "zh-Hant": "加入出口組",
-      "ja": "出口グループに追加",
-      "de": "Zu Ausgangsgruppe hinzufügen",
-      "ar": "إضافة إلى مجموعة خروج"
+    "w31.group_delete": {
+      "en": "Delete Group",
+      "zh-Hans": "删除出口组",
+      "zh-Hant": "刪除出口組",
+      "ja": "グループを削除",
+      "de": "Gruppe löschen",
+      "ar": "حذف المجموعة"
     },
     "w31.group_name_label": {
       "en": "Name",
@@ -4758,86 +5033,6 @@
       "de": "Knoten in dieser Gruppe",
       "ar": "العقد داخل هذه المجموعة"
     },
-    "w31.pool_lock_hint": {
-      "en": "Selects only within the {count} chosen nodes and never drifts elsewhere.",
-      "zh-Hans": "仅在选中的 {count} 个节点内优选，不会漂移到其他节点",
-      "zh-Hant": "僅在選取的 {count} 個節點內優選，不會漂移到其他節點",
-      "ja": "選択した {count} 件のノード内のみで最適化し、他へ移りません",
-      "de": "Wählt nur aus den {count} gewählten Knoten, ohne abzudriften",
-      "ar": "يختار ضمن {count} عقدة محددة فقط دون الانجراف لغيرها"
-    },
-    "w31.strategy_label": {
-      "en": "Routing Method",
-      "zh-Hans": "选路方式",
-      "zh-Hant": "選路方式",
-      "ja": "選択方式",
-      "de": "Auswahlmodus",
-      "ar": "طريقة الاختيار"
-    },
-    "w31.strategy.fastest": {
-      "en": "Fastest",
-      "zh-Hans": "最快优先",
-      "zh-Hant": "最快優先",
-      "ja": "最速優先",
-      "de": "Schnellster",
-      "ar": "الأسرع"
-    },
-    "w31.strategy.failover": {
-      "en": "Failover",
-      "zh-Hans": "顺序故障切换",
-      "zh-Hant": "順序故障切換",
-      "ja": "順番切替",
-      "de": "Ausfallsicherung",
-      "ar": "تبديل تلقائي"
-    },
-    "w31.strategy.load_balance": {
-      "en": "Balance",
-      "zh-Hans": "负载均衡",
-      "zh-Hant": "負載均衡",
-      "ja": "負荷分散",
-      "de": "Lastverteilung",
-      "ar": "توزيع الحمل"
-    },
-    "w31.outage_label": {
-      "en": "When All Nodes Fail",
-      "zh-Hans": "组内节点全不可用时",
-      "zh-Hant": "組內節點全不可用時",
-      "ja": "全ノード利用不可時",
-      "de": "Wenn alle Knoten ausfallen",
-      "ar": "عند تعطل جميع العقد"
-    },
-    "w31.outage.strict_hold": {
-      "en": "Prevent IP Exposure",
-      "zh-Hans": "防止 IP 暴露",
-      "zh-Hant": "防止 IP 暴露",
-      "ja": "IP露出を防止",
-      "de": "IP-Offenlegung verhindern",
-      "ar": "منع كشف عنوان IP"
-    },
-    "w31.outage.fallback_default": {
-      "en": "Fallback Default",
-      "zh-Hans": "切回默认出口",
-      "zh-Hant": "切回預設出口",
-      "ja": "既定出口へ切替",
-      "de": "Standard nutzen",
-      "ar": "العودة للمخرج الافتراضي"
-    },
-    "w31.strict_hold_alert": {
-      "en": "\"{name}\" nodes unavailable. Protected against IP leak.",
-      "zh-Hans": "「{name}」内节点暂不可用，已防串 IP 保护，可点此临时切回默认出口",
-      "zh-Hant": "「{name}」內節點暫不可用，已防串 IP 保護，可點此暫時切回預設出口",
-      "ja": "「{name}」のノードが利用不可です。IP保護中のため既定出口へ一時切替できます",
-      "de": "Knoten in „{name}“ nicht erreichbar. IP-Schutz aktiv; Wechsel auf Standard möglich.",
-      "ar": "عقد «{name}» غير متاحة. الحماية من تسرب IP نشطة."
-    },
-    "w31.switch_default_temp": {
-      "en": "Use Default Exit",
-      "zh-Hans": "临时切回默认出口",
-      "zh-Hant": "暫時切回預設出口",
-      "ja": "既定出口へ一時切替",
-      "de": "Standard nutzen",
-      "ar": "استخدام المخرج الافتراضي"
-    },
     "w31.group_paused_hint": {
       "en": "Paused · rules and pool preserved",
       "zh-Hans": "已暂停，编排与规则已保留",
@@ -4862,53 +5057,37 @@
       "de": "Ausgangsgruppe „{name}“ ({count} Knoten) gespeichert.",
       "ar": "تم حفظ مجموعة الخروج «{name}» ({count} عقد)."
     },
-    "w31.group_delete": {
-      "en": "Delete Group",
-      "zh-Hans": "删除出口组",
-      "zh-Hant": "刪除出口組",
-      "ja": "グループを削除",
-      "de": "Gruppe löschen",
-      "ar": "حذف المجموعة"
+    "w31.groups_title": {
+      "en": "Custom Exit Groups",
+      "zh-Hans": "自定义出口组",
+      "zh-Hant": "自訂出口組",
+      "ja": "カスタム出口グループ",
+      "de": "Eigene Ausgangsgruppen",
+      "ar": "مجموعات الخروج المخصصة"
     },
-    "w31.pool_selected_bar": {
-      "en": "{count} selected · constrained to chosen pool",
-      "zh-Hans": "已选 {count} 个节点 · 仅在选中节点内优选",
-      "zh-Hant": "已選 {count} 個節點 · 僅在選取節點內優選",
-      "ja": "{count} 件選択中・選択範囲内で最適化",
-      "de": "{count} gewählt · auf Auswahl begrenzt",
-      "ar": "تم تحديد {count} · محصور ضمن المختار"
+    "w31.home_capsule_borrowed": {
+      "en": "{name} borrowing exit",
+      "zh-Hans": "{name}借道中",
+      "zh-Hant": "{name}借道中",
+      "ja": "{name}が出口利用中",
+      "de": "{name} nutzt Ausgang",
+      "ar": "{name} يستعير المخرج"
     },
-    "w31.create_from_pool": {
-      "en": "Create Group",
-      "zh-Hans": "建为出口组",
-      "zh-Hant": "建為出口組",
-      "ja": "グループ化",
-      "de": "Gruppe erstellen",
-      "ar": "إنشاء مجموعة"
+    "w31.home_capsule_groups": {
+      "en": "{count} exit groups active",
+      "zh-Hans": "{count} 个出口组并发中",
+      "zh-Hant": "{count} 個出口組併發中",
+      "ja": "{count} 個の出口グループ稼働中",
+      "de": "{count} Ausgangsgruppen aktiv",
+      "ar": "{count} مجموعات خروج نشطة"
     },
-    "w31.clear_pool": {
-      "en": "Clear",
-      "zh-Hans": "清除",
-      "zh-Hant": "清除",
-      "ja": "解除",
-      "de": "Leeren",
-      "ar": "مسح"
-    },
-    "w31.save": {
-      "en": "Save",
-      "zh-Hans": "保存",
-      "zh-Hant": "儲存",
-      "ja": "保存",
-      "de": "Speichern",
-      "ar": "حفظ"
-    },
-    "w31.default_shared_group": {
-      "en": "Default Shared Exit",
-      "zh-Hans": "默认共享出口",
-      "zh-Hant": "預設共享出口",
-      "ja": "既定の共有出口",
-      "de": "Standard-Freigabeausgang",
-      "ar": "المخرج المشترك الافتراضي"
+    "w31.home_capsule_more": {
+      "en": "+{count} circles borrowing",
+      "zh-Hans": "等 {count} 个圈子借道中",
+      "zh-Hant": "等 {count} 個圈子借道中",
+      "ja": "ほか {count} サークル利用中",
+      "de": "+{count} Kreise aktiv",
+      "ar": "+{count} دوائر مستعيرة"
     },
     "w31.new_circle": {
       "en": "New Circle",
@@ -4918,45 +5097,109 @@
       "de": "Neuer Kreis",
       "ar": "دائرة جديدة"
     },
-    "w31.circle_name_placeholder": {
-      "en": "e.g. Family, Work Team",
-      "zh-Hans": "如：家人圈、公司协作",
-      "zh-Hant": "例如：家人圈、公司協作",
-      "ja": "例：家族、仕事チーム",
-      "de": "z. B. Familie, Arbeitsteam",
-      "ar": "مثال: العائلة، فريق العمل"
+    "w31.new_group": {
+      "en": "New Exit Group",
+      "zh-Hans": "新建出口组",
+      "zh-Hant": "新增出口組",
+      "ja": "出口グループを作成",
+      "de": "Neue Ausgangsgruppe",
+      "ar": "مجموعة خروج جديدة"
     },
-    "w31.circle_personal": {
-      "en": "My Devices",
-      "zh-Hans": "我的设备",
-      "zh-Hant": "我的裝置",
-      "ja": "自分のデバイス",
-      "de": "Meine Geräte",
-      "ar": "أجهزتي"
+    "w31.outage.fallback_default": {
+      "en": "Fallback Default",
+      "zh-Hans": "切回默认出口",
+      "zh-Hant": "切回預設出口",
+      "ja": "既定出口へ切替",
+      "de": "Standard nutzen",
+      "ar": "العودة للمخرج الافتراضي"
     },
-    "w31.circle_isolation_hint": {
-      "en": "Circles are completely isolated. Devices here cannot see or reach your other circles.",
-      "zh-Hans": "各圈子完全隔离，此圈设备看不见也无法访问你其他圈子的设备。",
-      "zh-Hant": "各圈子完全隔離，此圈裝置看不見也無法存取您其他圈子的裝置。",
-      "ja": "各サークルは完全に隔離されており、他のサークルの端末からは見えません。",
-      "de": "Kreise sind strikt isoliert. Geräte hier sehen Ihre anderen Kreise nicht.",
-      "ar": "كل دائرة معزولة تماماً؛ لا يمكن لأجهزة هذه الدائرة رؤية دوائرك الأخرى."
+    "w31.outage.strict_hold": {
+      "en": "Prevent IP Exposure",
+      "zh-Hans": "防止 IP 暴露",
+      "zh-Hant": "防止 IP 暴露",
+      "ja": "IP露出を防止",
+      "de": "IP-Offenlegung verhindern",
+      "ar": "منع كشف عنوان IP"
     },
-    "w31.circle_created_toast": {
-      "en": "Created isolated circle \"{name}\".",
-      "zh-Hans": "已创建隔离圈子「{name}」。",
-      "zh-Hant": "已建立隔離圈子「{name}」。",
-      "ja": "隔離サークル「{name}」を作成しました。",
-      "de": "Isolierten Kreis „{name}“ erstellt.",
-      "ar": "تم إنشاء الدائرة المعزولة «{name}»."
+    "w31.outage_label": {
+      "en": "When All Nodes Fail",
+      "zh-Hans": "组内节点全不可用时",
+      "zh-Hant": "組內節點全不可用時",
+      "ja": "全ノード利用不可時",
+      "de": "Wenn alle Knoten ausfallen",
+      "ar": "عند تعطل جميع العقد"
     },
-    "w31.vpn_share_title": {
-      "en": "Share My VPN with This Circle",
-      "zh-Hans": "向此圈子共享我的 VPN",
-      "zh-Hant": "向此圈子共享我的 VPN",
-      "ja": "このサークルに自分のVPNを共有",
-      "de": "Mein VPN für diesen Kreis freigeben",
-      "ar": "مشاركة VPN الخاص بي مع هذه الدائرة"
+    "w31.pool_lock_hint": {
+      "en": "Selects only within the {count} chosen nodes and never drifts elsewhere.",
+      "zh-Hans": "仅在选中的 {count} 个节点内优选，不会漂移到其他节点",
+      "zh-Hant": "僅在選取的 {count} 個節點內優選，不會漂移到其他節點",
+      "ja": "選択した {count} 件のノード内のみで最適化し、他へ移りません",
+      "de": "Wählt nur aus den {count} gewählten Knoten, ohne abzudriften",
+      "ar": "يختار ضمن {count} عقدة محددة فقط دون الانجراف لغيرها"
+    },
+    "w31.pool_selected_bar": {
+      "en": "{count} selected · constrained to chosen pool",
+      "zh-Hans": "已选 {count} 个节点 · 仅在选中节点内优选",
+      "zh-Hant": "已選 {count} 個節點 · 僅在選取節點內優選",
+      "ja": "{count} 件選択中・選択範囲内で最適化",
+      "de": "{count} gewählt · auf Auswahl begrenzt",
+      "ar": "تم تحديد {count} · محصور ضمن المختار"
+    },
+    "w31.save": {
+      "en": "Save",
+      "zh-Hans": "保存",
+      "zh-Hant": "儲存",
+      "ja": "保存",
+      "de": "Speichern",
+      "ar": "حفظ"
+    },
+    "w31.strategy.failover": {
+      "en": "Failover",
+      "zh-Hans": "顺序故障切换",
+      "zh-Hant": "順序故障切換",
+      "ja": "順番切替",
+      "de": "Ausfallsicherung",
+      "ar": "تبديل تلقائي"
+    },
+    "w31.strategy.fastest": {
+      "en": "Fastest",
+      "zh-Hans": "最快优先",
+      "zh-Hant": "最快優先",
+      "ja": "最速優先",
+      "de": "Schnellster",
+      "ar": "الأسرع"
+    },
+    "w31.strategy.load_balance": {
+      "en": "Balance",
+      "zh-Hans": "负载均衡",
+      "zh-Hant": "負載均衡",
+      "ja": "負荷分散",
+      "de": "Lastverteilung",
+      "ar": "توزيع الحمل"
+    },
+    "w31.strategy_label": {
+      "en": "Routing Method",
+      "zh-Hans": "选路方式",
+      "zh-Hant": "選路方式",
+      "ja": "選択方式",
+      "de": "Auswahlmodus",
+      "ar": "طريقة الاختيار"
+    },
+    "w31.strict_hold_alert": {
+      "en": "\"{name}\" nodes unavailable. Protected against IP leak.",
+      "zh-Hans": "「{name}」内节点暂不可用，已防串 IP 保护，可点此临时切回默认出口",
+      "zh-Hant": "「{name}」內節點暫不可用，已防串 IP 保護，可點此暫時切回預設出口",
+      "ja": "「{name}」のノードが利用不可です。IP保護中のため既定出口へ一時切替できます",
+      "de": "Knoten in „{name}“ nicht erreichbar. IP-Schutz aktiv; Wechsel auf Standard möglich.",
+      "ar": "عقد «{name}» غير متاحة. الحماية من تسرب IP نشطة."
+    },
+    "w31.switch_default_temp": {
+      "en": "Use Default Exit",
+      "zh-Hans": "临时切回默认出口",
+      "zh-Hant": "暫時切回預設出口",
+      "ja": "既定出口へ一時切替",
+      "de": "Standard nutzen",
+      "ar": "استخدام المخرج الافتراضي"
     },
     "w31.vpn_share_active_status": {
       "en": "Sharing with {name}",
@@ -4965,6 +5208,14 @@
       "ja": "{name} に共有中",
       "de": "Freigabe aktiv für {name}",
       "ar": "تتم المشاركة مع {name}"
+    },
+    "w31.vpn_share_group": {
+      "en": "Exit Group",
+      "zh-Hans": "绑定出口组",
+      "zh-Hant": "綁定出口組",
+      "ja": "出口グループ",
+      "de": "Ausgangsgruppe",
+      "ar": "مجموعة الخروج"
     },
     "w31.vpn_share_mode.exit_only": {
       "en": "Shared Access Only (Recommended)",
@@ -4982,14 +5233,6 @@
       "de": "Abos synchronisieren",
       "ar": "مزامنة الاشتراكات"
     },
-    "w31.vpn_share_group": {
-      "en": "Exit Group",
-      "zh-Hans": "绑定出口组",
-      "zh-Hant": "綁定出口組",
-      "ja": "出口グループ",
-      "de": "Ausgangsgruppe",
-      "ar": "مجموعة الخروج"
-    },
     "w31.vpn_share_safe_hint": {
       "en": "Shares network exit only—never exposes subscription links or keys. Stops immediately when off.",
       "zh-Hans": "仅共享网络出口，不会泄露订阅链接与密钥，关闭即刻停止。",
@@ -4998,29 +5241,13 @@
       "de": "Teilt nur den Ausgang – keine Abo-Links oder Schlüssel. Stoppt sofort beim Ausschalten.",
       "ar": "يشارك مخرج الشبكة فقط دون كشف الروابط أو المفاتيح، ويتوقف فوراً عند الإيقاف."
     },
-    "w31.home_capsule_groups": {
-      "en": "{count} exit groups active",
-      "zh-Hans": "{count} 个出口组并发中",
-      "zh-Hant": "{count} 個出口組併發中",
-      "ja": "{count} 個の出口グループ稼働中",
-      "de": "{count} Ausgangsgruppen aktiv",
-      "ar": "{count} مجموعات خروج نشطة"
-    },
-    "w31.home_capsule_borrowed": {
-      "en": "{name} borrowing exit",
-      "zh-Hans": "{name}借道中",
-      "zh-Hant": "{name}借道中",
-      "ja": "{name}が出口利用中",
-      "de": "{name} nutzt Ausgang",
-      "ar": "{name} يستعير المخرج"
-    },
-    "w31.home_capsule_more": {
-      "en": "+{count} circles borrowing",
-      "zh-Hans": "等 {count} 个圈子借道中",
-      "zh-Hant": "等 {count} 個圈子借道中",
-      "ja": "ほか {count} サークル利用中",
-      "de": "+{count} Kreise aktiv",
-      "ar": "+{count} دوائر مستعيرة"
+    "w31.vpn_share_title": {
+      "en": "Share My VPN with This Circle",
+      "zh-Hans": "向此圈子共享我的 VPN",
+      "zh-Hant": "向此圈子共享我的 VPN",
+      "ja": "このサークルに自分のVPNを共有",
+      "de": "Mein VPN für diesen Kreis freigeben",
+      "ar": "مشاركة VPN الخاص بي مع هذه الدائرة"
     }
   }
 }

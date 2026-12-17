@@ -267,15 +267,18 @@ struct FlxMacApp: App {
             locales?.prewarmArchiveInBackground()
             vm?.startNetworkWakeObserver()
             vm?.syncLaunchAtLoginStatus()
+            vm?.startPermissionCenter()
         }
         EmbeddedDaemonHolder.shared.registerTerminationCleanup { [weak vm] in
             if Thread.isMainThread {
                 MainActor.assumeIsolated {
                     vm?.stopNetworkWakeObserver()
+                    vm?.stopPermissionCenter()
                 }
             } else {
                 Task { @MainActor in
                     vm?.stopNetworkWakeObserver()
+                    vm?.stopPermissionCenter()
                 }
             }
         }
