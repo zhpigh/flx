@@ -258,7 +258,7 @@ struct FlxMainPage {
         .layoutWeight(1)
         .alignItems(HorizontalAlign.Start)
       } else if (this.activeTab === 'nodes') {
-        FlxNodesPanel({ palette: palette, copy: copy, selectedOutbound: $selectedOutbound, nodes: $nodes, policies: $policies, outboundGroups: $outboundGroups })
+        FlxNodesPanel({ palette: palette, copy: copy, selectedOutbound: $selectedOutbound, nodes: $nodes, policies: $policies, outboundGroups: $outboundGroups, circles: $circles })
           .layoutWeight(1)
       } else if (this.activeTab === 'rules') {
         FlxRulesPanel({ palette: palette, rules: $rules, policies: $policies })
@@ -272,7 +272,8 @@ struct FlxMainPage {
           subSummaries: $subSummaries,
           shareRequests: $shareRequests,
           circles: $circles,
-          selectedCircleId: $selectedCircleId
+          selectedCircleId: $selectedCircleId,
+          outboundGroups: this.outboundGroups
         })
           .layoutWeight(1)
       }

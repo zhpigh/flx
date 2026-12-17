@@ -10,9 +10,11 @@ import android.content.Intent;
 import android.net.Uri;
 import android.os.Handler;
 import android.widget.Toast;
+import dev.flx.android.ffi.FlxFfiBridge;
 import dev.flx.android.model.FlxFeedbackSanitizer;
 import dev.flx.android.model.FlxFeedbackSanitizer.FeedbackPreview;
 import dev.flx.android.model.FlxFeedbackSanitizer.SubmitDecision;
+import dev.flx.android.model.FlxJsonLite;
 import dev.flx.android.model.FlxNode;
 import dev.flx.android.model.FlxStateStore;
 import dev.flx.android.model.FlxWave3031Models;
@@ -146,6 +148,14 @@ public final class FlxWave3031Controller {
                 feedbackConsented = false;
                 onStateChanged.run();
             }
+            @Override public void onSummaryChanged(String summary) {
+                feedbackDraftSummary = summary == null ? "" : summary;
+                if (feedbackPreview != null || feedbackConsented) {
+                    feedbackPreview = null;
+                    feedbackConsented = false;
+                    onStateChanged.run();
+                }
+            }
             @Override public void onGeneratePreview(String summary) {
                 feedbackDraftSummary = summary;
                 feedbackConsented = false;
@@ -154,14 +164,34 @@ public final class FlxWave3031Controller {
                     onStateChanged.run();
                     return;
                 }
-                List<String> knownHosts = new ArrayList<>();
-                for (FlxNode n : stateStore.getNodes()) {
-                    if (n.server != null && !n.server.isEmpty()) knownHosts.add(n.server);
+                List<String> knownHosts = collectKnownHosts();
+                if (FlxFfiBridge.isNativeAvailable()) {
+                    long eng = FlxFfiBridge.createEngineOrFallback("{}");
+                    if (eng != 0L) {
+                        try {
+                            String rpcReq = "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"feedback.preview\",\"params\":{\"actor_kind\":\"human\",\"actor_id\":\"android-ui\",\"trust\":\"trusted_user\",\"kind\":\""
+                                + FlxJsonLite.escapeJsonString(feedbackKind)
+                                + "\",\"summary\":\"" + FlxJsonLite.escapeJsonString(summary) + "\"}}";
+                            String rpcResp = FlxFfiBridge.handleRpcOrFallback(eng, rpcReq, null, "rule", "auto:fastest");
+                            if (rpcResp != null && rpcResp.contains("\"ok\":true") && rpcResp.contains("\"redaction_verified\":true")) {
+                                feedbackPreview = FlxFeedbackSanitizer.buildPreview(
+                                    feedbackKind, summary, stateStore.getLocaleId(), stateStore.getThemeId(), knownHosts
+                                );
+                                feedbackStatusNote = "FFI PREVIEW READY (" + feedbackPreview.id + ")";
+                                onStateChanged.run();
+                                return;
+                            }
+                        } finally {
+                            FlxFfiBridge.stopAndDestroyOrFallback(eng);
+                        }
+                    }
                 }
                 feedbackPreview = FlxFeedbackSanitizer.buildPreview(
                     feedbackKind, summary, stateStore.getLocaleId(), stateStore.getThemeId(), knownHosts
                 );
-                feedbackStatusNote = "PREVIEW READY (" + feedbackPreview.id + ")";
+                feedbackStatusNote = feedbackPreview.redaction.verified
+                    ? ("PREVIEW READY (" + feedbackPreview.id + ")")
+                    : ("REDACTION BLOCKED: " + feedbackPreview.redaction.verificationError);
                 onStateChanged.run();
             }
             @Override public void onSetConsent(boolean consented) {
@@ -178,20 +208,53 @@ public final class FlxWave3031Controller {
                     return;
                 }
                 final FeedbackPreview snap = feedbackPreview;
+                final List<String> knownHosts = collectKnownHosts();
+                // Fail-closed re-verification before any network I/O
+                String verifyErr = FlxFeedbackSanitizer.verifyClean(snap.jsonPlaintext, knownHosts);
+                if (!snap.redaction.verified || verifyErr != null) {
+                    feedbackStatusNote = "INVALID_ARGUMENT:RedactionVerificationFailed";
+                    onStateChanged.run();
+                    return;
+                }
                 io.submit(() -> {
-                    String note;
-                    try {
-                        HttpURLConnection conn = (HttpURLConnection) new URL(snap.relayEndpoint).openConnection();
-                        conn.setRequestMethod("POST");
-                        conn.setConnectTimeout(4000);
-                        conn.setReadTimeout(4000);
-                        conn.setDoOutput(true);
-                        conn.setRequestProperty("Content-Type", "application/json");
-                        byte[] body = snap.jsonPlaintext.getBytes(StandardCharsets.UTF_8);
-                        try (OutputStream os = conn.getOutputStream()) { os.write(body); }
-                        note = "RELAY HTTP " + conn.getResponseCode() + " (" + snap.id + ")";
-                    } catch (Exception e) {
-                        note = "RELAY OFFLINE (" + snap.id + ")";
+                    String note = null;
+                    if (FlxFfiBridge.isNativeAvailable()) {
+                        long eng = FlxFfiBridge.createEngineOrFallback("{}");
+                        if (eng != 0L) {
+                            try {
+                                String rpcReq = "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"feedback.submit\",\"params\":{\"actor_kind\":\"human\",\"actor_id\":\"android-ui\",\"trust\":\"trusted_user\",\"channel\":\"anonymous-relay\",\"user_consented\":true,\"kind\":\""
+                                    + FlxJsonLite.escapeJsonString(snap.kind)
+                                    + "\",\"summary\":\"" + FlxJsonLite.escapeJsonString(snap.sanitizedSummary) + "\"}}";
+                                String rpcResp = FlxFfiBridge.handleRpcOrFallback(eng, rpcReq, null, "rule", "auto:fastest");
+                                if (rpcResp != null && rpcResp.contains("\"ok\":true")) {
+                                    note = "FFI RELAY OK (" + snap.id + ")";
+                                } else {
+                                    note = "FFI RELAY REJECTED (" + snap.id + ")";
+                                }
+                            } finally {
+                                FlxFfiBridge.stopAndDestroyOrFallback(eng);
+                            }
+                        }
+                    }
+                    if (note == null) {
+                        // Offline fallback path: only POST when independent verifyClean succeeded
+                        if (FlxFeedbackSanitizer.verifyClean(snap.jsonPlaintext, knownHosts) != null) {
+                            note = "BLOCKED BY VERIFY_CLEAN (" + snap.id + ")";
+                        } else {
+                            try {
+                                HttpURLConnection conn = (HttpURLConnection) new URL(snap.relayEndpoint).openConnection();
+                                conn.setRequestMethod("POST");
+                                conn.setConnectTimeout(4000);
+                                conn.setReadTimeout(4000);
+                                conn.setDoOutput(true);
+                                conn.setRequestProperty("Content-Type", "application/json");
+                                byte[] body = snap.jsonPlaintext.getBytes(StandardCharsets.UTF_8);
+                                try (OutputStream os = conn.getOutputStream()) { os.write(body); }
+                                note = "RELAY HTTP " + conn.getResponseCode() + " (" + snap.id + ")";
+                            } catch (Exception e) {
+                                note = "RELAY OFFLINE (" + snap.id + ")";
+                            }
+                        }
                     }
                     final String finalNote = note;
                     main.post(() -> { feedbackStatusNote = finalNote; onStateChanged.run(); });
@@ -206,11 +269,17 @@ public final class FlxWave3031Controller {
                     onStateChanged.run();
                     return;
                 }
+                String url = feedbackPreview.githubIssueUrl;
+                if (url == null || !url.startsWith("https://github.com/") || containsControlChar(url)) {
+                    feedbackStatusNote = "INVALID_ARGUMENT:UnsafeUrl";
+                    onStateChanged.run();
+                    return;
+                }
                 try {
-                    activity.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(feedbackPreview.githubIssueUrl)));
+                    activity.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
                     feedbackStatusNote = "GITHUB OPENED (" + feedbackPreview.id + ")";
                 } catch (Exception e) {
-                    copyBundle(feedbackPreview.githubIssueUrl, "GITHUB URL COPIED");
+                    copyBundle(url, "GITHUB URL COPIED");
                 }
                 onStateChanged.run();
             }
@@ -227,6 +296,22 @@ public final class FlxWave3031Controller {
                 onStateChanged.run();
             }
         };
+    }
+
+    private List<String> collectKnownHosts() {
+        List<String> knownHosts = new ArrayList<>();
+        for (FlxNode n : stateStore.getNodes()) {
+            if (n.server != null && !n.server.isEmpty()) knownHosts.add(n.server);
+        }
+        return knownHosts;
+    }
+
+    private static boolean containsControlChar(String s) {
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            if (c < 0x20 || c == 0x7F) return true;
+        }
+        return false;
     }
 
     private void copyBundle(String text, String note) {

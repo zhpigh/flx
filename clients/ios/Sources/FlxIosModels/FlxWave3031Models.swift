@@ -90,6 +90,43 @@ public enum FlxSovereignFeedbackSanitizer {
     public static let maxGithubUrlLen = 2000
     public static let maxMailtoUrlLen = 1800
 
+    public static func sanitizeText(
+        _ input: String,
+        knownHosts: [String] = [],
+        maxChars: Int = maxSummaryChars
+    ) -> (text: String, report: FlxRedactionSummary) {
+        var urls = 0
+        var secrets = 0
+        var paths = 0
+        var ips = 0
+        let scanCap = min(FlxFeedbackSanitizerCore.maxSanitizeInputChars, max(512, maxChars * 4))
+        var text = FlxFeedbackSanitizerCore.stripControlCharsBounded(input, maxChars: scanCap)
+        text = FlxFeedbackSanitizerCore.redactPemBlocks(text, secrets: &secrets)
+        text = FlxFeedbackSanitizerCore.redactUrlsAndProxyUris(text, urls: &urls)
+        text = FlxFeedbackSanitizerCore.redactKnownTerms(text, terms: knownHosts, urls: &urls, ips: &ips)
+        text = FlxFeedbackSanitizerCore.redactAuthHeaders(text, secrets: &secrets)
+        text = FlxFeedbackSanitizerCore.redactSensitiveKv(
+            text, keys: FlxFeedbackSanitizerCore.sensitiveKvKeys, tag: "[REDACTED_SECRET]", counter: &secrets
+        )
+        text = FlxFeedbackSanitizerCore.redactSensitiveKv(
+            text, keys: FlxFeedbackSanitizerCore.nodeHostKvKeys, tag: "[REDACTED_NODE_HOST]", counter: &ips
+        )
+        text = FlxFeedbackSanitizerCore.redactPaths(text, paths: &paths)
+        text = FlxFeedbackSanitizerTokens.redactTokensIpsAndHosts(text, secrets: &secrets, ips: &ips)
+        if text.count > maxChars {
+            text = String(text.prefix(maxChars))
+        }
+        let clean = FlxFeedbackSanitizerTokens.verifyClean(text, knownTerms: knownHosts) == nil
+        let report = FlxRedactionSummary(
+            urlsStripped: urls, secretsStripped: secrets, pathsStripped: paths, ipsStripped: ips, verified: clean
+        )
+        return (text, report)
+    }
+
+    public static func verifyClean(_ serialized: String, knownHosts: [String] = []) -> String? {
+        FlxFeedbackSanitizerTokens.verifyClean(serialized, knownTerms: knownHosts)
+    }
+
     public static func buildPreview(
         kind: FlxFeedbackKind,
         rawSummary: String,
@@ -100,58 +137,43 @@ public enum FlxSovereignFeedbackSanitizer {
         let trimmed = rawSummary.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return nil }
 
-        var urls = 0
-        var secrets = 0
-        var paths = 0
-        var ips = 0
-
-        var text = trimmed
-        let pemPat = "-----BEGIN [A-Za-z0-9 ]*PRIVATE KEY-----[\\s\\S]*?-----END [A-Za-z0-9 ]*PRIVATE KEY-----"
-        text = replace(text, pattern: pemPat, with: "[REDACTED_PRIVATE_KEY]", caseInsensitive: true, counter: &secrets)
-        let proxyPat = "\\b(?:vless|vmess|trojan|ss|ssr|hysteria2|hy2|tuic|anytls|flx|socks5h?|ssh|tls)://\\S+"
-        text = replace(text, pattern: proxyPat, with: "[REDACTED_PROXY_URI]", caseInsensitive: true, counter: &urls)
-        text = replace(text, pattern: "https?://\\S+", with: "[REDACTED_SUB_URL]", caseInsensitive: true, counter: &urls)
-        text = replace(text, pattern: "\\bBearer\\s+[A-Za-z0-9._~+/=-]{8,}", with: "[REDACTED_AUTH]", caseInsensitive: true, counter: &secrets)
-        text = replaceGroup1(text, pattern: "(\\b(?:password|passwd|secret|api_key|apikey)\\s*=\\s*)\\S+", tail: "[REDACTED_SECRET]", caseInsensitive: true, counter: &secrets)
-        text = replace(text, pattern: "\\b(?:ghp_[A-Za-z0-9]{12,}|sk-[A-Za-z0-9]{16,})\\b", with: "[REDACTED_TOKEN]", caseInsensitive: false, counter: &secrets)
-        text = replace(text, pattern: "\\b[A-Za-z0-9+/]{43}=", with: "[REDACTED_WG_KEY]", caseInsensitive: false, counter: &secrets)
-        text = replace(text, pattern: "\\b[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\\b", with: "[REDACTED_UUID]", caseInsensitive: false, counter: &secrets)
-        text = replaceGroup1(text, pattern: "(/(?:Users|home)/)[^/\\s\"']+", tail: "[REDACTED_USER]", caseInsensitive: false, counter: &paths)
-        text = replaceGroup1(text, pattern: "([A-Za-z]:\\\\Users\\\\)[^\\\\\\s\"']+", tail: "[REDACTED_USER]", caseInsensitive: false, counter: &paths)
-        text = replace(text, pattern: "\\b(?:(?:25[0-5]|2[0-4]\\d|[01]?\\d\\d?)\\.){3}(?:25[0-5]|2[0-4]\\d|[01]?\\d\\d?)(?::\\d{1,5})?\\b", with: "[REDACTED_IP]", caseInsensitive: false, counter: &ips)
-
-        for host in knownHosts where host.count >= 4 {
-            if text.contains(host) {
-                text = text.replacingOccurrences(of: host, with: "[REDACTED_NODE_HOST]")
-                ips += 1
-            }
-        }
-        if text.count > maxSummaryChars {
-            text = String(text.prefix(maxSummaryChars))
-        }
+        let (text, sumReport) = sanitizeText(trimmed, knownHosts: knownHosts, maxChars: maxSummaryChars)
+        guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
+        let (cleanLocale, locReport) = sanitizeText(locale, knownHosts: knownHosts, maxChars: 32)
+        let (cleanTheme, thmReport) = sanitizeText(theme, knownHosts: knownHosts, maxChars: 32)
 
         let fid = deterministicId(seed: "\(kind.rawValue):\(text)")
-        let report = FlxRedactionSummary(
-            urlsStripped: urls, secretsStripped: secrets, pathsStripped: paths, ipsStripped: ips, verified: true
-        )
-        let payloadObj: [String: Any] = [
+        let basePayload: [String: Any] = [
             "schema": schemaVersion,
             "id": fid,
             "source": "in_app",
             "product": "flx",
             "kind": kind.rawValue,
             "summary": text,
-            "env": ["app_version": "0.1.0", "os": "ios", "locale": locale, "theme": theme],
-            "redaction_verified": true
+            "env": ["app_version": "0.1.0", "os": "ios", "locale": cleanLocale, "theme": cleanTheme],
+            "redaction_verified": false
         ]
-        let jsonData = (try? JSONSerialization.data(withJSONObject: payloadObj, options: [.sortedKeys])) ?? Data()
+        let verifyData = (try? JSONSerialization.data(withJSONObject: basePayload, options: [.sortedKeys])) ?? Data()
+        let verifyText = String(data: verifyData, encoding: .utf8) ?? "{}"
+        let verified = verifyClean(verifyText, knownHosts: knownHosts) == nil
+
+        let report = FlxRedactionSummary(
+            urlsStripped: sumReport.urlsStripped + locReport.urlsStripped + thmReport.urlsStripped,
+            secretsStripped: sumReport.secretsStripped + locReport.secretsStripped + thmReport.secretsStripped,
+            pathsStripped: sumReport.pathsStripped + locReport.pathsStripped + thmReport.pathsStripped,
+            ipsStripped: sumReport.ipsStripped + locReport.ipsStripped + thmReport.ipsStripped,
+            verified: verified
+        )
+        var finalPayload = basePayload
+        finalPayload["redaction_verified"] = verified
+        let jsonData = (try? JSONSerialization.data(withJSONObject: finalPayload, options: [.sortedKeys])) ?? Data()
         let jsonText = String(data: jsonData, encoding: .utf8) ?? "{}"
         let md = """
         ## [flx][\(kind.rawValue)] \(text)
 
         - Schema: `\(schemaVersion)`
         - ID: `\(fid)`
-        - Redaction Verified: `true`
+        - Redaction Verified: `\(verified)`
 
         ### Sanitized Payload (`\(schemaVersion)`)
         ```json
@@ -189,41 +211,13 @@ public enum FlxSovereignFeedbackSanitizer {
         preview: FlxFeedbackPreview?
     ) -> FlxFeedbackSubmitGateResult {
         guard userConsented else { return .denied(code: "UNAUTHORIZED:ConsentRequired") }
-        guard let preview, preview.redaction.verified else { return .denied(code: "INVALID_ARGUMENT:PreviewRequired") }
+        guard let preview, preview.redaction.verified, verifyClean(preview.jsonPlaintext) == nil else {
+            return .denied(code: "INVALID_ARGUMENT:RedactionVerificationFailed")
+        }
         if channel == .anonymousRelay && !preview.relayWithinLimit {
             return .denied(code: "INVALID_ARGUMENT:PayloadTooLarge")
         }
         return .allowed(channel: channel)
-    }
-
-    private static func replace(
-        _ src: String, pattern: String, with repl: String, caseInsensitive: Bool, counter: inout Int
-    ) -> String {
-        let opts: NSRegularExpression.Options = caseInsensitive ? [.caseInsensitive] : []
-        guard let re = try? NSRegularExpression(pattern: pattern, options: opts) else { return src }
-        let ns = src as NSString
-        let matches = re.matches(in: src, range: NSRange(location: 0, length: ns.length))
-        guard !matches.isEmpty else { return src }
-        counter += matches.count
-        return re.stringByReplacingMatches(
-            in: src, range: NSRange(location: 0, length: ns.length),
-            withTemplate: NSRegularExpression.escapedTemplate(for: repl)
-        )
-    }
-
-    private static func replaceGroup1(
-        _ src: String, pattern: String, tail: String, caseInsensitive: Bool, counter: inout Int
-    ) -> String {
-        let opts: NSRegularExpression.Options = caseInsensitive ? [.caseInsensitive] : []
-        guard let re = try? NSRegularExpression(pattern: pattern, options: opts) else { return src }
-        let ns = src as NSString
-        let matches = re.matches(in: src, range: NSRange(location: 0, length: ns.length))
-        guard !matches.isEmpty else { return src }
-        counter += matches.count
-        let escapedTail = NSRegularExpression.escapedTemplate(for: tail)
-        return re.stringByReplacingMatches(
-            in: src, range: NSRange(location: 0, length: ns.length), withTemplate: "$1\(escapedTail)"
-        )
     }
 
     private static func deterministicId(seed: String) -> String {

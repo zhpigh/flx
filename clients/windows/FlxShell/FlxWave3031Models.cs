@@ -4,7 +4,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
-using System.Text.RegularExpressions;
+using System.Text.Json;
 
 namespace Flx.Windows.Shell
 {
@@ -218,43 +218,42 @@ namespace Flx.Windows.Shell
             string trimmed = (rawSummary ?? string.Empty).Trim();
             if (trimmed.Length == 0) return null;
 
-            int urls = 0, secrets = 0, paths = 0, ips = 0;
-            string text = trimmed;
-            text = ReplaceCount(text, @"-----BEGIN [A-Za-z0-9 ]*PRIVATE KEY-----[\s\S]*?-----END [A-Za-z0-9 ]*PRIVATE KEY-----", "[REDACTED_PRIVATE_KEY]", RegexOptions.IgnoreCase, ref secrets);
-            text = ReplaceCount(text, @"\b(?:vless|vmess|trojan|ss|ssr|hysteria2|hy2|tuic|anytls|flx|socks5h?|ssh|tls)://\S+", "[REDACTED_PROXY_URI]", RegexOptions.IgnoreCase, ref urls);
-            text = ReplaceCount(text, @"https?://\S+", "[REDACTED_SUB_URL]", RegexOptions.IgnoreCase, ref urls);
-            text = ReplaceCount(text, @"\bBearer\s+[A-Za-z0-9._~+/=-]{8,}", "[REDACTED_AUTH]", RegexOptions.IgnoreCase, ref secrets);
-            text = ReplaceCount(text, @"(\b(?:password|passwd|secret|api_key|apikey)\s*=\s*)\S+", "$1[REDACTED_SECRET]", RegexOptions.IgnoreCase, ref secrets);
-            text = ReplaceCount(text, @"\b(?:ghp_[A-Za-z0-9]{12,}|sk-[A-Za-z0-9]{16,})\b", "[REDACTED_TOKEN]", RegexOptions.None, ref secrets);
-            text = ReplaceCount(text, @"\b[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\b", "[REDACTED_UUID]", RegexOptions.None, ref secrets);
-            text = ReplaceCount(text, @"(/(?:Users|home)/)[^/\s""']+", "$1[REDACTED_USER]", RegexOptions.None, ref paths);
-            text = ReplaceCount(text, @"([A-Za-z]:\\Users\\)[^\\\s""']+", "$1[REDACTED_USER]", RegexOptions.None, ref paths);
-            text = ReplaceCount(text, @"\b(?:(?:25[0-5]|2[0-4]\d|[01]?\d\d?)\.){3}(?:25[0-5]|2[0-4]\d|[01]?\d\d?)(?::\d{1,5})?\b", "[REDACTED_IP]", RegexOptions.None, ref ips);
-
-            if (knownHosts != null)
-            {
-                foreach (string host in knownHosts)
-                {
-                    if (!string.IsNullOrEmpty(host) && host.Length >= 4 && text.Contains(host, StringComparison.Ordinal))
-                    {
-                        text = text.Replace(host, "[REDACTED_NODE_HOST]", StringComparison.Ordinal);
-                        ips++;
-                    }
-                }
-            }
-            if (text.Length > MaxSummaryChars) text = text[..MaxSummaryChars];
+            (string text, FeedbackRedactionSummary sumReport) = FlxFeedbackSanitizer.SanitizeText(
+                trimmed, knownHosts, MaxSummaryChars
+            );
+            if (string.IsNullOrWhiteSpace(text)) return null;
 
             string kindWire = ToWire(kind);
             string id = $"fb_{ComputeFnv64(kindWire + ":" + text):x16}";
-            var report = new FeedbackRedactionSummary(urls, secrets, paths, ips, true);
-            string escaped = text.Replace("\\", "\\\\").Replace("\"", "\\\"");
-            string json = $"{{\"schema\":\"{FeedbackSchemaVersion}\",\"id\":\"{id}\",\"source\":\"in_app\",\"product\":\"flx\",\"kind\":\"{kindWire}\",\"summary\":\"{escaped}\",\"redaction_verified\":true}}";
-            string md = $"## [flx][{kindWire}] {text}\n\n- Schema: `{FeedbackSchemaVersion}`\n- ID: `{id}`\n- Redaction Verified: `true`\n";
+            var unverifiedObj = new Dictionary<string, object?>
+            {
+                ["schema"] = FeedbackSchemaVersion,
+                ["id"] = id,
+                ["source"] = "in_app",
+                ["product"] = "flx",
+                ["kind"] = kindWire,
+                ["summary"] = text,
+                ["redaction_verified"] = false
+            };
+            string verifyJson = JsonSerializer.Serialize(unverifiedObj);
+            bool verified = FlxFeedbackSanitizer.VerifyClean(verifyJson, knownHosts) is null;
+
+            var report = new FeedbackRedactionSummary(
+                sumReport.UrlsStripped, sumReport.SecretsStripped, sumReport.PathsStripped, sumReport.IpsStripped, verified
+            );
+            unverifiedObj["redaction_verified"] = verified;
+            string json = JsonSerializer.Serialize(unverifiedObj);
+            string md = $"## [flx][{kindWire}] {text}\n\n- Schema: `{FeedbackSchemaVersion}`\n- ID: `{id}`\n- Redaction Verified: `{(verified ? "true" : "false")}`\n";
             int bytes = Encoding.UTF8.GetByteCount(json);
-            string ghUrl = $"https://github.com/{DefaultGithubRepo}/issues/new?labels={kindWire}&title={Uri.EscapeDataString($"[flx][{kindWire}] {text[..Math.Min(text.Length, 80)]}")}&body={Uri.EscapeDataString(md)}";
-            if (ghUrl.Length > MaxGithubUrlLen) ghUrl = ghUrl[..MaxGithubUrlLen];
-            string mailUrl = $"mailto:{DefaultFeedbackEmail}?subject={Uri.EscapeDataString($"[flx][{kindWire}][{id}]")}&body={Uri.EscapeDataString(md)}";
-            if (mailUrl.Length > MaxMailtoUrlLen) mailUrl = mailUrl[..MaxMailtoUrlLen];
+            string titleSnippet = FlxFeedbackSanitizer.TruncateRunes(text, 80);
+            string ghUrl = FlxFeedbackSanitizer.TrimTrailingIncompletePercent(
+                $"https://github.com/{DefaultGithubRepo}/issues/new?labels={kindWire}&title={Uri.EscapeDataString($"[flx][{kindWire}] {titleSnippet}")}&body={Uri.EscapeDataString(md)}",
+                MaxGithubUrlLen
+            );
+            string mailUrl = FlxFeedbackSanitizer.TrimTrailingIncompletePercent(
+                $"mailto:{DefaultFeedbackEmail}?subject={Uri.EscapeDataString($"[flx][{kindWire}][{id}]")}&body={Uri.EscapeDataString(md)}",
+                MaxMailtoUrlLen
+            );
 
             return new FeedbackPreviewRecord(
                 id, FeedbackSchemaVersion, kind, text, json, md, report,
@@ -263,16 +262,11 @@ namespace Flx.Windows.Shell
         }
 
         public static bool CanSubmitFeedback(bool userConsented, FeedbackChannel channel, FeedbackPreviewRecord? preview) =>
-            userConsented && preview != null && preview.Redaction.Verified
+            userConsented
+            && preview != null
+            && preview.Redaction.Verified
+            && FlxFeedbackSanitizer.VerifyClean(preview.JsonPlaintext) is null
             && (channel != FeedbackChannel.AnonymousRelay || preview.RelayWithinLimit);
-
-        private static string ReplaceCount(string input, string pattern, string replacement, RegexOptions opts, ref int count)
-        {
-            var matches = Regex.Matches(input, pattern, opts);
-            if (matches.Count == 0) return input;
-            count += matches.Count;
-            return Regex.Replace(input, pattern, replacement, opts);
-        }
 
         private static ulong ComputeFnv64(string text)
         {

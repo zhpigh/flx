@@ -209,17 +209,24 @@ class FlxLinuxRpcClient:
 
     def circle_add_bridge(
         self,
-        source_circle_id: str,
-        target_circle_id: str,
-        allowed_ports: Sequence[int],
+        src_circle: str,
+        src_peer: str,
+        dst_circle: str,
+        dst_peer: str,
+        dst_port: int,
         locale: Optional[str] = None,
     ) -> Dict[str, Any]:
+        port = int(dst_port)
+        if port < 0 or port > 65535:
+            raise ValueError(f"dst_port out of u16 range: {port}")
         return self.call(
             "circle.add_bridge",
             self._human_params({
-                "source_circle_id": source_circle_id,
-                "target_circle_id": target_circle_id,
-                "allowed_ports": [int(p) for p in allowed_ports],
+                "src_circle": src_circle,
+                "src_peer": src_peer,
+                "dst_circle": dst_circle,
+                "dst_peer": dst_peer,
+                "dst_port": port,
             }),
             locale,
         )

@@ -5,11 +5,11 @@
 from __future__ import annotations
 
 import json
-import re
 import urllib.parse
 from dataclasses import dataclass
 from typing import Dict, List, Optional, Sequence, Tuple
 
+from flx_feedback_sanitizer import sanitize_text, verify_clean
 from flx_wave18_models import OutboundNode
 
 FEEDBACK_SCHEMA_VERSION = "sovereign.feedback.v1"
@@ -27,26 +27,6 @@ OUTAGE_POLICIES: Tuple[str, ...] = ("strict_hold", "fallback_default")
 FEEDBACK_KINDS: Tuple[str, ...] = ("bug", "feature", "friction", "crash")
 FEEDBACK_CHANNELS: Tuple[str, ...] = ("anonymous-relay", "github-url", "mailto", "local-bundle", "dry-run")
 STRICT_HOLD_REJECT_OUTBOUND = "reject:strict_hold"
-
-_PEM_RE = re.compile(
-    r"-----BEGIN [A-Za-z0-9 ]*PRIVATE KEY-----[\s\S]*?-----END [A-Za-z0-9 ]*PRIVATE KEY-----",
-    re.IGNORECASE,
-)
-_PROXY_URI_RE = re.compile(
-    r"\b(?:vless|vmess|trojan|ss|ssr|hysteria2|hy2|tuic|anytls|flx|socks5h?|ssh|tls)://\S+",
-    re.IGNORECASE,
-)
-_HTTP_URL_RE = re.compile(r"https?://\S+", re.IGNORECASE)
-_BEARER_RE = re.compile(r"\bBearer\s+[A-Za-z0-9._~+/=-]{8,}", re.IGNORECASE)
-_KV_SECRET_RE = re.compile(r"(\b(?:password|passwd|secret|api_key|apikey)\s*=\s*)\S+", re.IGNORECASE)
-_TOKEN_RE = re.compile(r"\b(?:ghp_[A-Za-z0-9]{12,}|sk-[A-Za-z0-9]{16,})\b")
-_WG_KEY_RE = re.compile(r"\b[A-Za-z0-9+/]{43}=")
-_UUID_RE = re.compile(r"\b[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\b")
-_UNIX_USER_PATH_RE = re.compile(r"(/(?:Users|home)/)[^/\s\"']+")
-_WIN_USER_PATH_RE = re.compile(r"([A-Za-z]:\\Users\\)[^\\\s\"']+")
-_IPV4_PORT_RE = re.compile(
-    r"\b(?:(?:25[0-5]|2[0-4]\d|[01]?\d\d?)\.){3}(?:25[0-5]|2[0-4]\d|[01]?\d\d?)(?::\d{1,5})?\b"
-)
 
 
 @dataclass(frozen=True)
@@ -206,43 +186,13 @@ def build_feedback_preview(
     if not trimmed:
         return None
     norm_kind = kind if kind in FEEDBACK_KINDS else "bug"
-    urls = 0
-    secrets = 0
-    paths = 0
-    ips = 0
-    text = trimmed
-
-    text, n = _PEM_RE.subn("[REDACTED_PRIVATE_KEY]", text)
-    secrets += n
-    text, n = _PROXY_URI_RE.subn("[REDACTED_PROXY_URI]", text)
-    urls += n
-    text, n = _HTTP_URL_RE.subn("[REDACTED_SUB_URL]", text)
-    urls += n
-    text, n = _BEARER_RE.subn("[REDACTED_AUTH]", text)
-    secrets += n
-    text, n = _KV_SECRET_RE.subn(r"\1[REDACTED_SECRET]", text)
-    secrets += n
-    text, n = _TOKEN_RE.subn("[REDACTED_TOKEN]", text)
-    secrets += n
-    text, n = _WG_KEY_RE.subn("[REDACTED_WG_KEY]", text)
-    secrets += n
-    text, n = _UUID_RE.subn("[REDACTED_UUID]", text)
-    secrets += n
-    text, n = _UNIX_USER_PATH_RE.subn(r"\1[REDACTED_USER]", text)
-    paths += n
-    text, n = _WIN_USER_PATH_RE.subn(r"\1[REDACTED_USER]", text)
-    paths += n
-    text, n = _IPV4_PORT_RE.subn("[REDACTED_IP]", text)
-    ips += n
-    for host in known_hosts:
-        if host and len(host) >= 4 and host in text:
-            text = text.replace(host, "[REDACTED_NODE_HOST]")
-            ips += 1
-    if len(text) > MAX_SUMMARY_CHARS:
-        text = text[:MAX_SUMMARY_CHARS]
+    text, sum_cnt, _ = sanitize_text(trimmed, known_hosts=known_hosts, max_chars=MAX_SUMMARY_CHARS)
+    if not text.strip():
+        return None
+    clean_locale, loc_cnt, _ = sanitize_text(locale or "en", known_hosts=known_hosts, max_chars=32)
+    clean_theme, thm_cnt, _ = sanitize_text(theme or "system", known_hosts=known_hosts, max_chars=32)
 
     fid = f"fb_{_fnv64(norm_kind + ':' + text):016x}"
-    report = FeedbackRedactionReport(urls, secrets, paths, ips, True)
     payload = {
         "schema": FEEDBACK_SCHEMA_VERSION,
         "id": fid,
@@ -250,15 +200,26 @@ def build_feedback_preview(
         "product": "flx",
         "kind": norm_kind,
         "summary": text,
-        "env": {"app_version": "0.1.0", "os": "linux", "locale": locale, "theme": theme},
-        "redaction_verified": True,
+        "env": {"app_version": "0.1.0", "os": "linux", "locale": clean_locale, "theme": clean_theme},
+        "redaction_verified": False,
     }
+    verify_json = json.dumps(payload, ensure_ascii=False, separators=(",", ":"), sort_keys=True)
+    verified = verify_clean(verify_json, known_hosts=known_hosts) is None
+
+    report = FeedbackRedactionReport(
+        sum_cnt["urls"] + loc_cnt["urls"] + thm_cnt["urls"],
+        sum_cnt["secrets"] + loc_cnt["secrets"] + thm_cnt["secrets"],
+        sum_cnt["paths"] + loc_cnt["paths"] + thm_cnt["paths"],
+        sum_cnt["ips"] + loc_cnt["ips"] + thm_cnt["ips"],
+        verified,
+    )
+    payload["redaction_verified"] = verified
     json_text = json.dumps(payload, ensure_ascii=False, separators=(",", ":"), sort_keys=True)
     md = (
         f"## [flx][{norm_kind}] {text}\n\n"
         f"- Schema: `{FEEDBACK_SCHEMA_VERSION}`\n"
         f"- ID: `{fid}`\n"
-        f"- Redaction Verified: `true`\n\n"
+        f"- Redaction Verified: `{'true' if verified else 'false'}`\n\n"
         f"### Sanitized Payload (`{FEEDBACK_SCHEMA_VERSION}`)\n```json\n{json_text}\n```\n"
     )
     relay_bytes = len(json_text.encode("utf-8"))
@@ -289,8 +250,8 @@ def build_feedback_preview(
 def check_feedback_consent_gate(user_consented: bool, channel: str, preview: Optional[FeedbackPreview]) -> Tuple[bool, str]:
     if not user_consented:
         return False, "UNAUTHORIZED:ConsentRequired"
-    if preview is None or not preview.redaction.verified:
-        return False, "INVALID_ARGUMENT:PreviewRequired"
+    if preview is None or not preview.redaction.verified or verify_clean(preview.json_plaintext) is not None:
+        return False, "INVALID_ARGUMENT:RedactionVerificationFailed"
     if channel == "anonymous-relay" and not preview.relay_within_limit:
         return False, "INVALID_ARGUMENT:PayloadTooLarge"
     return True, "OK"

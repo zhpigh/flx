@@ -12,7 +12,10 @@ import {
   FlxVpnShareMode,
   buildFeedbackPreview,
   canSubmitFeedback,
+  clearCirclesForDeletedGroup,
   createIsolatedCircle,
+  makeSafeSlug,
+  resolveVpnShareTargetGroup,
   shouldShowCircleSwitcher
 } from '../model/FlxWave3031Models';
 
@@ -27,6 +30,7 @@ import {
 export struct FlxCirclesSection {
   @Prop palette: FlxHarmonyPalette;
   @Prop copy: HarmonyCopyBundle;
+  @Prop groups: FlxOutboundGroup[] = [];
   @Link circles: FlxCircle[];
   @Link selectedCircleId: string;
   @State showAdvancedNew: boolean = false;
@@ -69,8 +73,18 @@ export struct FlxCirclesSection {
           .backgroundColor(this.palette.bgRaised)
           .onClick(() => {
             const nextMode = this.nextVpnShareMode(active.vpnShareMode);
+            if (nextMode === 'disabled') {
+              this.circles = this.circles.map((c) =>
+                c.circleId === active.circleId ? { ...c, vpnShareMode: 'disabled', vpnShareTargetGroupId: '' } : c
+              );
+              return;
+            }
+            const targetGid = resolveVpnShareTargetGroup(this.groups, active.vpnShareTargetGroupId);
+            if (targetGid === null) {
+              return;
+            }
             this.circles = this.circles.map((c) =>
-              c.circleId === active.circleId ? { ...c, vpnShareMode: nextMode } : c
+              c.circleId === active.circleId ? { ...c, vpnShareMode: nextMode, vpnShareTargetGroupId: targetGid } : c
             );
           })
       }.width('100%')
@@ -94,7 +108,8 @@ export struct FlxCirclesSection {
           .fontColor(this.palette.accentContrast)
           .onClick(() => {
             const label = this.newCircleName.trim() || `Circle ${this.circles.length + 1}`;
-            const slug = label.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || `c-${this.circles.length + 1}`;
+            const existing = new Set<string>(this.circles.map((c) => c.circleId));
+            const slug = makeSafeSlug(label, 'circle', existing);
             const created = createIsolatedCircle(slug, label, this.circles.length + 1);
             this.circles = [...this.circles, created];
             this.selectedCircleId = created.circleId;
@@ -117,10 +132,16 @@ export struct FlxOutboundGroupsSection {
   @Prop copy: HarmonyCopyBundle;
   @Prop nodes: FlxOutboundNode[];
   @Link groups: FlxOutboundGroup[];
+  @Link circles: FlxCircle[];
   @State showBuilder: boolean = false;
   @State draftName: string = '';
   @State draftNodes: string[] = [];
   @State draftStrictHold: boolean = true;
+
+  private removeGroup(groupId: string): void {
+    this.groups = this.groups.filter((item) => item.groupId !== groupId);
+    this.circles = clearCirclesForDeletedGroup(this.circles, groupId);
+  }
 
   build() {
     Column({ space: 8 }) {
@@ -150,6 +171,9 @@ export struct FlxOutboundGroupsSection {
           })
           Button(g.enabled ? 'ON' : 'OFF').height(36).onClick(() => {
             this.groups = this.groups.map((item) => item.groupId === g.groupId ? { ...item, enabled: !item.enabled } : item);
+          })
+          Button('Remove').height(36).onClick(() => {
+            this.removeGroup(g.groupId);
           })
         }.width('100%').padding(8).backgroundColor(this.palette.bgElevated).borderRadius(8)
       })
@@ -184,8 +208,9 @@ export struct FlxOutboundGroupsSection {
           .onClick(() => {
             if (this.draftNodes.length === 0) return;
             const name = this.draftName.trim() || `Pool ${this.groups.length + 1}`;
+            const existingIds = new Set<string>(this.groups.map((g) => g.groupId));
             this.groups = [...this.groups, {
-              groupId: `grp-${this.groups.length + 1}`,
+              groupId: makeSafeSlug(name, 'grp', existingIds),
               name: name,
               kind: 'named',
               enabled: true,
@@ -243,7 +268,13 @@ export struct FlxFeedbackSection {
           .fontSize(16)
           .backgroundColor(this.palette.bgElevated)
           .fontColor(this.palette.textPrimary)
-          .onChange((v: string) => { this.summary = v; })
+          .onChange((v: string) => {
+            if (v !== this.summary) {
+              this.summary = v;
+              this.preview = null;
+              this.userConsented = false;
+            }
+          })
         Button(this.copy.feedbackPreviewBtn)
           .width('100%')
           .height(44)
@@ -252,7 +283,9 @@ export struct FlxFeedbackSection {
           .onClick(() => {
             this.userConsented = false;
             this.preview = buildFeedbackPreview(this.kind, this.summary, this.locale, this.knownHosts);
-            this.statusNote = this.preview ? `VERIFIED (${this.preview.id})` : 'EmptySummary';
+            this.statusNote = this.preview
+              ? (this.preview.redaction.verified ? `VERIFIED (${this.preview.id})` : 'REDACTION_VERIFICATION_FAILED')
+              : 'EmptySummary';
           })
 
         if (this.preview !== null) {
@@ -262,13 +295,13 @@ export struct FlxFeedbackSection {
             .backgroundColor(Color.Transparent)
             .fontColor(this.palette.textPrimary)
             .onClick(() => { this.userConsented = !this.userConsented; })
-          Button(this.copy.feedbackRouteRelay).width('100%').height(44).enabled(this.userConsented)
+          Button(this.copy.feedbackRouteRelay).width('100%').height(44).enabled(this.userConsented && this.preview.redaction.verified)
             .backgroundColor(this.palette.accent).fontColor(this.palette.accentContrast)
             .onClick(() => { this.trySubmit('anonymous-relay'); })
-          Button(this.copy.feedbackRouteGithub).width('100%').height(44).enabled(this.userConsented)
+          Button(this.copy.feedbackRouteGithub).width('100%').height(44).enabled(this.userConsented && this.preview.redaction.verified)
             .backgroundColor(this.palette.bgRaised).fontColor(this.palette.textPrimary)
             .onClick(() => { this.trySubmit('github-url'); })
-          Button(this.copy.feedbackRouteMail).width('100%').height(44).enabled(this.userConsented)
+          Button(this.copy.feedbackRouteMail).width('100%').height(44).enabled(this.userConsented && this.preview.redaction.verified)
             .backgroundColor(this.palette.bgRaised).fontColor(this.palette.textPrimary)
             .onClick(() => { this.trySubmit('mailto'); })
         }

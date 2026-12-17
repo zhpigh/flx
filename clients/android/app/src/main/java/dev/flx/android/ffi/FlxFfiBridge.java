@@ -2,7 +2,9 @@
 
 package dev.flx.android.ffi;
 
+import dev.flx.android.model.FlxJsonLite;
 import dev.flx.android.vpn.FlxRoutingEngine;
+import java.util.Map;
 
 /**
  * Pure-Java JNI bridge probe & dynamic loader for `libflx_ffi.so` / `libflx_jni.so`.
@@ -166,21 +168,35 @@ public final class FlxFfiBridge {
             : FlxRoutingEngine.MODE_RULE;
         String safeNode = (activeNode == null || activeNode.isEmpty()) ? "auto:fastest" : activeNode;
         boolean routerReady = fallbackRouter != null;
-        String req = rpcRequestJson == null ? "" : rpcRequestJson;
-        if (req.contains("\"circle.list\"")) {
+        Map<String, Object> reqObj = FlxJsonLite.parseJsonObject(rpcRequestJson);
+        if (reqObj == null) {
+            return "{\"ok\":false,\"code\":\"INVALID_ARGUMENT\",\"facts\":{\"error\":\"InvalidJson\"}}";
+        }
+        Object methodRaw = reqObj.get("method");
+        String method = (methodRaw instanceof String) ? ((String) methodRaw).trim() : "";
+        if ("circle.list".equals(method)) {
             return "{\"ok\":true,\"code\":\"OK\",\"facts\":{\"circles\":[{\"circle_id\":\"personal\",\"isolation_policy\":\"hard_isolated\",\"vpn_share_policy\":{\"mode\":\"disabled\"}}]}}";
         }
-        if (req.contains("\"group.list\"") || req.contains("\"route.active_exits\"")) {
+        if ("group.list".equals(method) || "route.active_exits".equals(method)) {
             return "{\"ok\":true,\"code\":\"OK\",\"facts\":{\"groups\":[],\"active_group_count\":0,\"borrowed_circle_count\":0,\"capsule_visible\":false}}";
         }
-        if (req.contains("\"feedback.submit\"") && req.contains("\"user_consented\":false")) {
-            return "{\"ok\":false,\"code\":\"UNAUTHORIZED\",\"facts\":{\"error\":\"ConsentRequired\",\"outbound_sent\":false}}";
+        if ("feedback.submit".equals(method)) {
+            Object paramsObj = reqObj.get("params");
+            boolean consented = false;
+            if (paramsObj instanceof Map<?, ?>) {
+                Object rawConsent = ((Map<?, ?>) paramsObj).get("user_consented");
+                consented = Boolean.TRUE.equals(rawConsent);
+            }
+            if (!consented) {
+                return "{\"ok\":false,\"code\":\"UNAUTHORIZED\",\"facts\":{\"error\":\"ConsentRequired\",\"outbound_sent\":false}}";
+            }
+            return "{\"ok\":true,\"code\":\"OK\",\"facts\":{\"backend\":\"" + p.backend + "\",\"outbound_sent\":false}}";
         }
         return "{\"ok\":true,\"code\":\"OK\",\"facts\":{\"backend\":\"" + p.backend
             + "\",\"native_loaded\":" + p.nativeLoaded
             + ",\"router_ready\":" + routerReady
             + ",\"mode\":\"" + safeMode
-            + "\",\"outbound\":\"" + escapeJson(safeNode) + "\"}}";
+            + "\",\"outbound\":\"" + FlxJsonLite.escapeJsonString(safeNode) + "\"}}";
     }
 
     public static void releaseNativeStringIfAvailable(long ptr) {

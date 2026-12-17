@@ -67,6 +67,193 @@
     return (leftCount + rightCount) < 8;
   }
 
+  function isValidRfc1123Hostname(host) {
+    if (!host || host.length < 3 || host.length > 253) return false;
+    if (host.indexOf('.') === -1) return false;
+    var labels = host.split('.');
+    if (labels.length < 2) return false;
+    var i;
+    for (i = 0; i < labels.length; i += 1) {
+      var lbl = labels[i];
+      if (!lbl || lbl.length > 63) return false;
+      if (!/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(lbl)) return false;
+    }
+    var tld = labels[labels.length - 1];
+    if (tld.length < 2) return false;
+    if (!/^(?:[a-z]{2,63}|xn--[a-z0-9-]{2,59})$/.test(tld)) return false;
+    return true;
+  }
+
+  function validateBindableSiteTarget(raw) {
+    if (raw === undefined || raw === null) {
+      return { ok: false, reason: 'empty_target', error: 'Site target must not be empty.' };
+    }
+    var rawStr = String(raw);
+    if (/[\x00-\x1f\x7f]/.test(rawStr)) {
+      return { ok: false, reason: 'control_char', error: 'Site target contains control characters.' };
+    }
+    var trimmed = rawStr.trim();
+    if (!trimmed || /\s/.test(trimmed)) {
+      return { ok: false, reason: 'whitespace', error: 'Site target must not be empty or contain whitespace.' };
+    }
+    var directCidr = parseDirectCidr(trimmed);
+    if (directCidr) {
+      return {
+        ok: true,
+        kind: 'ip_cidr',
+        canonicalTarget: directCidr.cidr,
+        binding: 'ip_cidr:' + directCidr.cidr,
+        condition: { type: 'ip_cidr', cidr: directCidr.cidr }
+      };
+    }
+    var host = '';
+    var schemeIdx = trimmed.indexOf('://');
+    if (schemeIdx !== -1) {
+      var scheme = trimmed.slice(0, schemeIdx).toLowerCase();
+      if (scheme !== 'http' && scheme !== 'https') {
+        return { ok: false, reason: 'disallowed_scheme', error: 'Only http:// and https:// URLs or valid host/IP targets are allowed.' };
+      }
+      var afterScheme = trimmed.slice(schemeIdx + 3);
+      var cutIdx = afterScheme.search(/[/?#]/);
+      var authority = cutIdx !== -1 ? afterScheme.slice(0, cutIdx) : afterScheme;
+      var atIdx = authority.lastIndexOf('@');
+      if (atIdx !== -1) authority = authority.slice(atIdx + 1);
+      if (!authority) {
+        return { ok: false, reason: 'empty_host', error: 'URL is missing a host.' };
+      }
+      if (authority.charAt(0) === '[') {
+        var closeBracket = authority.indexOf(']');
+        if (closeBracket === -1) {
+          return { ok: false, reason: 'invalid_ipv6', error: 'Unclosed IPv6 bracket.' };
+        }
+        var restPort = authority.slice(closeBracket + 1);
+        if (restPort) {
+          if (restPort.charAt(0) !== ':' || !/^[0-9]{1,5}$/.test(restPort.slice(1))) {
+            return { ok: false, reason: 'invalid_port', error: 'Invalid port in URL.' };
+          }
+          var p6 = parseInt(restPort.slice(1), 10);
+          if (p6 < 1 || p6 > 65535) {
+            return { ok: false, reason: 'invalid_port', error: 'Port out of range.' };
+          }
+        }
+        host = authority.slice(1, closeBracket).toLowerCase();
+      } else {
+        var cIdx = authority.indexOf(':');
+        if (cIdx !== -1) {
+          if (cIdx !== authority.lastIndexOf(':')) {
+            return { ok: false, reason: 'invalid_host', error: 'Unbracketed IPv6 in URL.' };
+          }
+          var pStr = authority.slice(cIdx + 1);
+          if (!/^[0-9]{1,5}$/.test(pStr)) {
+            return { ok: false, reason: 'invalid_port', error: 'Invalid port in URL.' };
+          }
+          var p4 = parseInt(pStr, 10);
+          if (p4 < 1 || p4 > 65535) {
+            return { ok: false, reason: 'invalid_port', error: 'Port out of range.' };
+          }
+          host = authority.slice(0, cIdx).toLowerCase();
+        } else {
+          host = authority.toLowerCase();
+        }
+      }
+    } else if (isValidIpv6(trimmed)) {
+      host = trimmed.toLowerCase();
+    } else if (trimmed.charAt(0) === '[') {
+      var cb = trimmed.indexOf(']');
+      if (cb === -1) {
+        return { ok: false, reason: 'invalid_ipv6', error: 'Unclosed IPv6 bracket.' };
+      }
+      var innerV6 = trimmed.slice(1, cb).toLowerCase();
+      var tailV6 = trimmed.slice(cb + 1);
+      if (tailV6) {
+        if (tailV6.charAt(0) !== ':' || !/^[0-9]{1,5}$/.test(tailV6.slice(1))) {
+          return { ok: false, reason: 'invalid_port', error: 'Invalid IPv6 port.' };
+        }
+        var pv6 = parseInt(tailV6.slice(1), 10);
+        if (pv6 < 1 || pv6 > 65535) {
+          return { ok: false, reason: 'invalid_port', error: 'Port out of range.' };
+        }
+      }
+      if (!isValidIpv6(innerV6)) {
+        return { ok: false, reason: 'invalid_ipv6', error: 'Invalid IPv6 address.' };
+      }
+      host = innerV6;
+    } else if (trimmed.indexOf(':') !== -1) {
+      var singleColon = trimmed.indexOf(':');
+      if (singleColon !== trimmed.lastIndexOf(':')) {
+        return { ok: false, reason: 'invalid_scheme_or_host', error: 'Invalid host or unsupported URI scheme.' };
+      }
+      var lhs = trimmed.slice(0, singleColon);
+      var rhs = trimmed.slice(singleColon + 1);
+      if (!lhs || lhs.search(/[/?#@]/) !== -1 || !/^[0-9]{1,5}$/.test(rhs)) {
+        return { ok: false, reason: 'disallowed_scheme', error: 'Unsupported scheme or invalid host:port target.' };
+      }
+      var portNum = parseInt(rhs, 10);
+      if (portNum < 1 || portNum > 65535) {
+        return { ok: false, reason: 'invalid_port', error: 'Port out of range.' };
+      }
+      host = lhs.toLowerCase();
+    } else {
+      if (trimmed.search(/[/?#@]/) !== -1) {
+        return { ok: false, reason: 'invalid_host', error: 'Raw hostname must not contain path, query, or userinfo.' };
+      }
+      host = trimmed.toLowerCase();
+    }
+
+    if (host.indexOf('*.') === 0) host = host.slice(2);
+    while (host.charAt(0) === '.') host = host.slice(1);
+    while (host.length > 0 && host.charAt(host.length - 1) === '.') host = host.slice(0, -1);
+
+    if (isValidIpv4(host)) {
+      return {
+        ok: true,
+        kind: 'ip_cidr',
+        canonicalTarget: host + '/32',
+        binding: 'ip_cidr:' + host + '/32',
+        condition: { type: 'ip_cidr', cidr: host + '/32' }
+      };
+    }
+    if (isValidIpv6(host)) {
+      return {
+        ok: true,
+        kind: 'ip_cidr',
+        canonicalTarget: host + '/128',
+        binding: 'ip_cidr:' + host + '/128',
+        condition: { type: 'ip_cidr', cidr: host + '/128' }
+      };
+    }
+    if (isValidRfc1123Hostname(host)) {
+      return {
+        ok: true,
+        kind: 'domain_suffix',
+        canonicalTarget: host,
+        binding: 'domain:' + host,
+        condition: { type: 'domain_suffix', domain: host }
+      };
+    }
+    return {
+      ok: false,
+      reason: 'invalid_host',
+      error: 'Site target must be a valid IP/CIDR or RFC-1123 domain containing at least one dot.'
+    };
+  }
+
+  function makeLocalErrorEnvelope(code, stepId, field, message, locale) {
+    return {
+      ok: false,
+      code: code,
+      step_id: stepId,
+      retryable: false,
+      facts: field ? { field: field } : {},
+      active_locale: locale || 'en',
+      message_key: code === 'NOT_FOUND' ? 'err.not_found' : 'err.invalid_argument',
+      params: field ? { field: field } : {},
+      message: message,
+      next_action: null,
+      diagnostic: message
+    };
+  }
+
   function extractCanonicalHost(raw) {
     var s = String(raw === undefined || raw === null ? '' : raw).trim();
     if (!s) return '';
@@ -567,9 +754,13 @@
     }
 
     function setDomainRule(domain, outbound, opts, locale) {
+      var validated = validateBindableSiteTarget(domain);
+      if (!validated.ok) {
+        return Promise.resolve(makeLocalErrorEnvelope('INVALID_ARGUMENT', 'rules.set', 'domain', validated.error, locale || config.locale));
+      }
       var o = opts || {};
       return setRule(
-        buildRuleCondition(domain),
+        validated.condition,
         outbound,
         Object.assign({ reason: 'browser extension quick site rule' }, o),
         locale
@@ -697,15 +888,61 @@
       }, locale);
     }
 
+    function upsertGroup(spec, locale) {
+      var s = spec || {};
+      return call('group.upsert', {
+        group_id: String(s.group_id || '').trim(),
+        name: String(s.name || '').trim(),
+        enabled: s.enabled !== false,
+        node_ids: Array.isArray(s.node_ids) ? s.node_ids.map(String) : [],
+        strategy: String(s.strategy || 'fastest'),
+        outage_policy: String(s.outage_policy || 'strict_hold'),
+        bindings: Array.isArray(s.bindings) ? s.bindings.map(String) : [],
+        actor_kind: 'human',
+        actor_id: 'browser-ext',
+        trust: 'trusted_user'
+      }, locale);
+    }
+
     function bindSiteToGroup(domain, groupId, opts, locale) {
+      var loc = locale || config.locale;
+      var validated = validateBindableSiteTarget(domain);
+      if (!validated.ok) {
+        return Promise.resolve(makeLocalErrorEnvelope('INVALID_ARGUMENT', 'group.upsert', 'domain', validated.error, loc));
+      }
       var gid = String(groupId || '').trim();
+      if (!gid || /[\x00-\x1f\x7f\s]/.test(gid)) {
+        return Promise.resolve(makeLocalErrorEnvelope('INVALID_ARGUMENT', 'group.upsert', 'group_id', 'Invalid outbound group identifier.', loc));
+      }
       var o = opts || {};
-      return setDomainRule(
-        domain,
-        'group:' + gid,
-        Object.assign({ reason: 'browser extension bind site to outbound group' }, o),
-        locale
-      );
+      var resolveGroup = (o.group && o.group.group_id === gid)
+        ? Promise.resolve(o.group)
+        : listGroups(loc).then(function (env) {
+          if (!env || !env.ok || !env.facts || !Array.isArray(env.facts.groups)) return null;
+          var i;
+          for (i = 0; i < env.facts.groups.length; i += 1) {
+            if (env.facts.groups[i].group_id === gid) return env.facts.groups[i];
+          }
+          return null;
+        });
+      return resolveGroup.then(function (grp) {
+        if (!grp) {
+          return makeLocalErrorEnvelope('NOT_FOUND', 'group.upsert', 'group_id', 'Outbound group not found: ' + gid, loc);
+        }
+        var nextBindings = Array.isArray(grp.bindings) ? grp.bindings.slice() : [];
+        if (nextBindings.indexOf(validated.binding) === -1) {
+          nextBindings.push(validated.binding);
+        }
+        return upsertGroup({
+          group_id: grp.group_id,
+          name: grp.name || grp.group_id,
+          enabled: grp.enabled !== false,
+          node_ids: Array.isArray(grp.node_ids) ? grp.node_ids.slice() : [],
+          strategy: grp.strategy || 'fastest',
+          outage_policy: grp.outage_policy || 'strict_hold',
+          bindings: nextBindings
+        }, loc);
+      });
     }
 
     return {
@@ -746,6 +983,7 @@
       removeSubscription: removeSubscription,
       listGroups: listGroups,
       getActiveExits: getActiveExits,
+      upsertGroup: upsertGroup,
       toggleGroup: toggleGroup,
       bindSiteToGroup: bindSiteToGroup,
       getMode: function () { return mode; },
@@ -767,6 +1005,7 @@
     DEFAULT_RELAY_URL: DEFAULT_RELAY_URL,
     isValidIpv4: isValidIpv4,
     isValidIpv6: isValidIpv6,
+    validateBindableSiteTarget: validateBindableSiteTarget,
     extractCanonicalHost: extractCanonicalHost,
     buildRuleCondition: buildRuleCondition,
     buildApiEndpointCondition: buildApiEndpointCondition,

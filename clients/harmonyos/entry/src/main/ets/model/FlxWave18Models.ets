@@ -91,6 +91,7 @@ export interface FlxMeshPeer {
   lifecycleState: FlxMeshDeviceState;
   ownership: FlxDeviceOwnership;
   sharesEgress: boolean;
+  circleId?: string;
 }
 
 export interface FlxSubscriptionSummary {

@@ -49,17 +49,21 @@ public extension FlxIosRpcBuilder {
     }
 
     static func circleAddBridge(
-        sourceCircleId: String,
-        targetCircleId: String,
-        allowedPorts: [Int],
+        srcCircle: String,
+        srcPeer: String,
+        dstCircle: String,
+        dstPeer: String,
+        dstPort: UInt16,
         locale: String? = nil
     ) -> String {
         requestJson(
             method: "circle.add_bridge",
             params: w31Human([
-                "source_circle_id": sourceCircleId,
-                "target_circle_id": targetCircleId,
-                "allowed_ports": allowedPorts
+                "src_circle": srcCircle,
+                "src_peer": srcPeer,
+                "dst_circle": dstCircle,
+                "dst_peer": dstPeer,
+                "dst_port": Int(dstPort)
             ]),
             locale: locale
         )
@@ -183,8 +187,22 @@ public final class FlxIosWave3031Store: ObservableObject {
     @Published public var circles: [FlxCircle] = [.defaultPersonal]
     @Published public var selectedCircleId: String = "personal"
     @Published public var outboundGroups: [FlxOutboundGroup] = []
-    @Published public var feedbackKind: FlxFeedbackKind = .bug
-    @Published public var feedbackSummary: String = ""
+    @Published public var feedbackKind: FlxFeedbackKind = .bug {
+        didSet {
+            if feedbackKind != oldValue {
+                feedbackPreview = nil
+                feedbackUserConsented = false
+            }
+        }
+    }
+    @Published public var feedbackSummary: String = "" {
+        didSet {
+            if feedbackSummary != oldValue {
+                feedbackPreview = nil
+                feedbackUserConsented = false
+            }
+        }
+    }
     @Published public var feedbackPreview: FlxFeedbackPreview?
     @Published public var feedbackUserConsented: Bool = false
     @Published public var lastFeedbackStatus: String = ""
@@ -215,10 +233,22 @@ public final class FlxIosWave3031Store: ObservableObject {
         return item
     }
 
-    public func setCircleVpnShare(circleId: String, mode: FlxVpnShareMode, targetGroupId: String? = nil) {
-        guard let idx = circles.firstIndex(where: { $0.circleId == circleId }) else { return }
+    @discardableResult
+    public func setCircleVpnShare(circleId: String, mode: FlxVpnShareMode, targetGroupId: String? = nil) -> Bool {
+        guard let idx = circles.firstIndex(where: { $0.circleId == circleId }) else { return false }
+        if mode == .disabled {
+            circles[idx].vpnShareMode = .disabled
+            circles[idx].vpnShareTargetGroupId = nil
+            return true
+        }
+        let resolvedGid = (targetGroupId?.isEmpty == false ? targetGroupId : nil)
+            ?? outboundGroups.first?.groupId
+        guard let gid = resolvedGid, outboundGroups.contains(where: { $0.groupId == gid }) else {
+            return false
+        }
         circles[idx].vpnShareMode = mode
-        circles[idx].vpnShareTargetGroupId = targetGroupId
+        circles[idx].vpnShareTargetGroupId = gid
+        return true
     }
 
     @discardableResult
@@ -250,6 +280,10 @@ public final class FlxIosWave3031Store: ObservableObject {
 
     public func deleteGroup(groupId: String) {
         outboundGroups.removeAll { $0.groupId == groupId }
+        for idx in circles.indices where circles[idx].vpnShareTargetGroupId == groupId {
+            circles[idx].vpnShareMode = .disabled
+            circles[idx].vpnShareTargetGroupId = nil
+        }
     }
 
     @discardableResult
@@ -276,6 +310,11 @@ public final class FlxIosWave3031Store: ObservableObject {
         return gate
     }
 
+    private static let reservedSlugs: Set<String> = [
+        "localhost", "local", "flx", "mesh", "default", "all", "any",
+        "system", "admin", "root", "direct", "reject"
+    ]
+
     private func makeSlug(_ raw: String, prefix: String, existing: Set<String>) -> String {
         let allowed = raw.lowercased().map { ch -> Character in
             (ch >= "a" && ch <= "z") || (ch >= "0" && ch <= "9") ? ch : "-"
@@ -283,11 +322,16 @@ public final class FlxIosWave3031Store: ObservableObject {
         let collapsed = String(allowed)
             .split(separator: "-")
             .joined(separator: "-")
-        var base = collapsed.isEmpty ? "\(prefix)-\(circles.count + outboundGroups.count + 1)" : String(collapsed.prefix(26))
+        var base = (collapsed.isEmpty || Self.reservedSlugs.contains(collapsed))
+            ? "\(prefix)-\(circles.count + outboundGroups.count + 1)"
+            : String(collapsed.prefix(26))
         while base.hasSuffix("-") { base.removeLast() }
+        if base.isEmpty || Self.reservedSlugs.contains(base) {
+            base = "\(prefix)-\(circles.count + outboundGroups.count + 1)"
+        }
         var candidate = base
         var n = 2
-        while existing.contains(candidate) {
+        while existing.contains(candidate) || Self.reservedSlugs.contains(candidate) {
             candidate = "\(String(base.prefix(24)))-\(n)"
             n += 1
         }

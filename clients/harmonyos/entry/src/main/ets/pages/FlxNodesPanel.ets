@@ -11,7 +11,7 @@ import {
   resolveAutoFastest
 } from '../model/FlxWave18Models';
 import { HarmonyCopyBundle } from '../i18n/FlxHarmonyI18n';
-import { FlxOutboundGroup } from '../model/FlxWave3031Models';
+import { FlxCircle, FlxOutboundGroup } from '../model/FlxWave3031Models';
 import { FlxOutboundGroupsSection } from './FlxWave3031Panels';
 
 /**
@@ -28,6 +28,7 @@ export struct FlxNodesPanel {
   @Link nodes: FlxOutboundNode[];
   @Link policies: Record<string, FlxNodePolicy>;
   @Link outboundGroups: FlxOutboundGroup[];
+  @Link circles: FlxCircle[];
   @State sortMode: FlxNodeSortMode = 'default';
   @State filterScope: FlxNodeFilterScope = 'all';
   @State query: string = '';
@@ -119,7 +120,8 @@ export struct FlxNodesPanel {
         palette: this.palette,
         copy: this.copy,
         nodes: this.nodes,
-        groups: $outboundGroups
+        groups: $outboundGroups,
+        circles: $circles
       })
 
       List({ space: 8 }) {

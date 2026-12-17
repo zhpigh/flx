@@ -4,6 +4,8 @@ package dev.flx.android.ui;
 
 import android.content.Context;
 import android.graphics.Typeface;
+import android.text.Editable;
+import android.text.TextWatcher;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.CheckBox;
@@ -47,6 +49,7 @@ public final class FlxWave3031Views {
     public interface FeedbackCallbacks {
         void onToggleFeedbackPanel();
         void onSelectKind(String kind);
+        void onSummaryChanged(String summary);
         void onGeneratePreview(String summary);
         void onSetConsent(boolean consented);
         void onSubmitAnonymousRelay();
@@ -302,6 +305,17 @@ public final class FlxWave3031Views {
         inLp.topMargin = FlxUiKit.dp(ctx, 10);
         inLp.bottomMargin = FlxUiKit.dp(ctx, 10);
         input.setLayoutParams(inLp);
+        final String initialSummary = draftSummary == null ? "" : draftSummary;
+        input.addTextChangedListener(new TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s0, int st, int c, int a) { }
+            @Override public void onTextChanged(CharSequence s0, int st, int b, int c) { }
+            @Override public void afterTextChanged(Editable e) {
+                String next = e == null ? "" : e.toString();
+                if (!next.equals(initialSummary)) {
+                    cb.onSummaryChanged(next);
+                }
+            }
+        });
         card.addView(input);
 
         card.addView(FlxUiKit.secondaryButton(ctx, p, s.t("w30.generate_preview"), v ->
@@ -340,9 +354,10 @@ public final class FlxWave3031Views {
             routes.add(relayBtn);
             routes.add(ghBtn);
             routes.add(mailBtn);
+            boolean canSubmit = userConsented && preview.redaction.verified;
             for (View r : routes) {
-                r.setEnabled(userConsented);
-                r.setAlpha(userConsented ? 1.0f : 0.45f);
+                r.setEnabled(canSubmit);
+                r.setAlpha(canSubmit ? 1.0f : 0.45f);
                 LinearLayout.LayoutParams rl = new LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
                 );

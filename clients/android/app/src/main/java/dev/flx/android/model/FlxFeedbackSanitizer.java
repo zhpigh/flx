@@ -6,13 +6,11 @@ import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Locale;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
 /**
- * Wave 30 Sovereign Feedback sanitizer and three-route preview builder (`sovereign.feedback.v1`).
- * Enforces zero silent reporting:
- * 1. Mandatory local redaction preview before any submission.
+ * Wave 30/35 Sovereign Feedback sanitizer and three-route preview builder (`sovereign.feedback.v1`).
+ * Enforces zero silent reporting and Wave 35 fail-closed redaction parity:
+ * 1. Mandatory local redaction + post-serialization `verifyClean` before any submission.
  * 2. Explicit `userConsented == true` gate (fails closed with `ConsentRequired` if false).
  * 3. Deterministic three routes: `anonymous-relay`, `github-url`, and `mailto` / copy bundle.
  */
@@ -31,31 +29,6 @@ public final class FlxFeedbackSanitizer {
     public static final String CHANNEL_MAILTO = "mailto";
     public static final String CHANNEL_LOCAL_BUNDLE = "local-bundle";
 
-    private static final Pattern PEM_RE = Pattern.compile(
-        "-----BEGIN [A-Za-z0-9 ]*PRIVATE KEY-----[\\s\\S]*?-----END [A-Za-z0-9 ]*PRIVATE KEY-----",
-        Pattern.CASE_INSENSITIVE
-    );
-    private static final Pattern PROXY_URI_RE = Pattern.compile(
-        "\\b(?:vless|vmess|trojan|ss|ssr|hysteria2|hy2|tuic|anytls|flx|socks5h?|ssh|tls)://\\S+",
-        Pattern.CASE_INSENSITIVE
-    );
-    private static final Pattern HTTP_URL_RE = Pattern.compile("https?://\\S+", Pattern.CASE_INSENSITIVE);
-    private static final Pattern BEARER_RE = Pattern.compile("\\bBearer\\s+[A-Za-z0-9._~+/=-]{8,}", Pattern.CASE_INSENSITIVE);
-    private static final Pattern KV_SECRET_RE = Pattern.compile(
-        "(\\b(?:password|passwd|secret|api_key|apikey)\\s*=\\s*)\\S+",
-        Pattern.CASE_INSENSITIVE
-    );
-    private static final Pattern TOKEN_RE = Pattern.compile("\\b(?:ghp_[A-Za-z0-9]{12,}|sk-[A-Za-z0-9]{16,})\\b");
-    private static final Pattern WG_KEY_RE = Pattern.compile("\\b[A-Za-z0-9+/]{43}=");
-    private static final Pattern UUID_RE = Pattern.compile(
-        "\\b[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\\b"
-    );
-    private static final Pattern UNIX_USER_PATH_RE = Pattern.compile("(/(?:Users|home)/)[^/\\s\"']+");
-    private static final Pattern WIN_USER_PATH_RE = Pattern.compile("([A-Za-z]:\\\\Users\\\\)[^\\\\\\s\"']+");
-    private static final Pattern IPV4_PORT_RE = Pattern.compile(
-        "\\b(?:(?:25[0-5]|2[0-4]\\d|[01]?\\d\\d?)\\.){3}(?:25[0-5]|2[0-4]\\d|[01]?\\d\\d?)(?::\\d{1,5})?\\b"
-    );
-
     private FlxFeedbackSanitizer() { }
 
     public static final class RedactionReport {
@@ -65,14 +38,20 @@ public final class FlxFeedbackSanitizer {
         public final int ipsStripped;
         public final int totalRedactions;
         public final boolean verified;
+        public final String verificationError;
 
         public RedactionReport(int urls, int secrets, int paths, int ips, boolean verified) {
+            this(urls, secrets, paths, ips, verified, null);
+        }
+
+        public RedactionReport(int urls, int secrets, int paths, int ips, boolean verified, String verificationError) {
             this.urlsStripped = urls;
             this.secretsStripped = secrets;
             this.pathsStripped = paths;
             this.ipsStripped = ips;
             this.totalRedactions = urls + secrets + paths + ips;
             this.verified = verified;
+            this.verificationError = verificationError;
         }
     }
 
@@ -127,6 +106,45 @@ public final class FlxFeedbackSanitizer {
         }
     }
 
+    public static final class SanitizeResult {
+        public final String text;
+        public final RedactionReport report;
+
+        public SanitizeResult(String text, RedactionReport report) {
+            this.text = text;
+            this.report = report;
+        }
+    }
+
+    public static SanitizeResult sanitizeText(String input, List<String> knownHostTerms, int maxChars) {
+        int[] counters = new int[4]; // 0=urls, 1=secrets, 2=paths, 3=ips
+        int scanCap = Math.min(FlxFeedbackSanitizerCore.MAX_SANITIZE_INPUT_CHARS, Math.max(512, maxChars * 4));
+        String s = FlxFeedbackSanitizerCore.stripControlCharsBounded(input, scanCap);
+        s = FlxFeedbackSanitizerCore.redactPemBlocks(s, counters);
+        s = FlxFeedbackSanitizerCore.redactUrlsAndProxyUris(s, counters);
+        s = FlxFeedbackSanitizerCore.redactKnownTerms(s, knownHostTerms, counters);
+        s = FlxFeedbackSanitizerKv.redactAuthHeaders(s, counters);
+        s = FlxFeedbackSanitizerKv.redactSensitiveKv(
+            s, FlxFeedbackSanitizerKv.SENSITIVE_KV_KEYS, "[REDACTED_SECRET]", true, counters
+        );
+        s = FlxFeedbackSanitizerKv.redactSensitiveKv(
+            s, FlxFeedbackSanitizerKv.NODE_HOST_KV_KEYS, "[REDACTED_NODE_HOST]", false, counters
+        );
+        s = FlxFeedbackSanitizerKv.redactPaths(s, counters);
+        s = FlxFeedbackSanitizerTokens.redactTokensIpsAndHosts(s, counters);
+        s = FlxFeedbackSanitizerCore.truncateCodePoints(s, maxChars);
+        String verifyErr = FlxFeedbackSanitizerTokens.verifyClean(s, knownHostTerms);
+        RedactionReport report = new RedactionReport(
+            counters[0], counters[1], counters[2], counters[3], verifyErr == null, verifyErr
+        );
+        return new SanitizeResult(s, report);
+    }
+
+    /** Independent post-serialization fail-closed verifier. Returns null if clean, or failure reason. */
+    public static String verifyClean(String serialized, List<String> knownHostTerms) {
+        return FlxFeedbackSanitizerTokens.verifyClean(serialized, knownHostTerms);
+    }
+
     public static FeedbackPreview buildPreview(
         String kindRaw,
         String rawSummary,
@@ -139,37 +157,48 @@ public final class FlxFeedbackSanitizer {
         if (trimmed.isEmpty()) {
             throw new IllegalArgumentException("EmptySummary");
         }
-        int[] counters = new int[4]; // 0=urls, 1=secrets, 2=paths, 3=ips
-        String clean = sanitizeText(trimmed, knownHostTerms, counters);
-        clean = truncateChars(clean, MAX_SUMMARY_CHARS);
+        SanitizeResult sumRes = sanitizeText(trimmed, knownHostTerms, MAX_SUMMARY_CHARS);
+        String clean = sumRes.text;
+        if (clean.trim().isEmpty()) {
+            throw new IllegalArgumentException("EmptySummary");
+        }
+        SanitizeResult locRes = sanitizeText(locale == null ? "en" : locale, knownHostTerms, 32);
+        SanitizeResult thmRes = sanitizeText(theme == null ? "system" : theme, knownHostTerms, 32);
 
         String id = makeDeterministicId(kind, clean);
-        RedactionReport report = new RedactionReport(counters[0], counters[1], counters[2], counters[3], true);
-        String json = "{\"schema\":\"" + SCHEMA_VERSION + "\",\"id\":\"" + id
-            + "\",\"source\":\"in_app\",\"product\":\"flx\",\"kind\":\"" + kind
-            + "\",\"summary\":\"" + escapeJson(clean)
-            + "\",\"env\":{\"app_version\":\"0.1.0\",\"os\":\"android\",\"locale\":\""
-            + escapeJson(locale == null ? "en" : locale)
-            + "\",\"theme\":\"" + escapeJson(theme == null ? "system" : theme)
-            + "\"},\"redaction_verified\":true}";
+        String verifyJson = buildPayloadJson(id, kind, clean, locRes.text, thmRes.text, false);
+        String verifyErr = verifyClean(verifyJson, knownHostTerms);
+        boolean verified = (verifyErr == null);
+
+        RedactionReport report = new RedactionReport(
+            sumRes.report.urlsStripped + locRes.report.urlsStripped + thmRes.report.urlsStripped,
+            sumRes.report.secretsStripped + locRes.report.secretsStripped + thmRes.report.secretsStripped,
+            sumRes.report.pathsStripped + locRes.report.pathsStripped + thmRes.report.pathsStripped,
+            sumRes.report.ipsStripped + locRes.report.ipsStripped + thmRes.report.ipsStripped,
+            verified,
+            verifyErr
+        );
+        String json = buildPayloadJson(id, kind, clean, locRes.text, thmRes.text, verified);
 
         String md = "## [flx][" + kind + "] " + clean + "\n\n"
             + "- Schema: `" + SCHEMA_VERSION + "`\n"
             + "- ID: `" + id + "`\n"
-            + "- Redaction Verified: `true`\n"
+            + "- Redaction Verified: `" + verified + "`\n"
             + "- Redactions: " + report.totalRedactions + "\n\n"
             + "### Sanitized Payload (`" + SCHEMA_VERSION + "`)\n```json\n" + json + "\n```\n";
 
         int relayBytes = json.getBytes(StandardCharsets.UTF_8).length;
         String ghUrl = buildCappedUrl(
             "https://github.com/" + DEFAULT_GITHUB_REPO + "/issues/new?labels=" + encode(kind)
-                + "&title=" + encode("[flx][" + kind + "] " + truncateChars(clean, 80)) + "&body=",
+                + "&title=" + encode("[flx][" + kind + "] " + FlxFeedbackSanitizerCore.truncateCodePoints(clean, 80))
+                + "&body=",
             md,
             MAX_GITHUB_URL_LEN
         );
         String mailUrl = buildCappedUrl(
             "mailto:" + DEFAULT_FEEDBACK_EMAIL + "?subject="
-                + encode("[flx][" + kind + "][" + id + "] " + truncateChars(clean, 60)) + "&body=",
+                + encode("[flx][" + kind + "][" + id + "] " + FlxFeedbackSanitizerCore.truncateCodePoints(clean, 60))
+                + "&body=",
             md,
             MAX_MAILTO_URL_LEN
         );
@@ -181,7 +210,10 @@ public final class FlxFeedbackSanitizer {
             return new SubmitDecision(false, "UNAUTHORIZED:ConsentRequired", channel);
         }
         if (preview == null || !preview.redaction.verified) {
-            return new SubmitDecision(false, "INVALID_ARGUMENT:PreviewRequired", channel);
+            return new SubmitDecision(false, "INVALID_ARGUMENT:RedactionVerificationFailed", channel);
+        }
+        if (verifyClean(preview.jsonPlaintext, null) != null) {
+            return new SubmitDecision(false, "INVALID_ARGUMENT:RedactionVerificationFailed", channel);
         }
         if (CHANNEL_ANONYMOUS_RELAY.equals(channel) && !preview.relayWithinLimit) {
             return new SubmitDecision(false, "INVALID_ARGUMENT:PayloadTooLarge", channel);
@@ -189,50 +221,23 @@ public final class FlxFeedbackSanitizer {
         return new SubmitDecision(true, "OK", channel);
     }
 
-    private static String sanitizeText(String input, List<String> knownHosts, int[] counters) {
-        String s = input;
-        s = replaceCount(PEM_RE, s, "[REDACTED_PRIVATE_KEY]", counters, 1);
-        s = replaceCount(PROXY_URI_RE, s, "[REDACTED_PROXY_URI]", counters, 0);
-        s = replaceCount(HTTP_URL_RE, s, "[REDACTED_SUB_URL]", counters, 0);
-        s = replaceCount(BEARER_RE, s, "[REDACTED_AUTH]", counters, 1);
-        s = replaceGroup1Count(KV_SECRET_RE, s, "[REDACTED_SECRET]", counters, 1);
-        s = replaceCount(TOKEN_RE, s, "[REDACTED_TOKEN]", counters, 1);
-        s = replaceCount(WG_KEY_RE, s, "[REDACTED_WG_KEY]", counters, 1);
-        s = replaceCount(UUID_RE, s, "[REDACTED_UUID]", counters, 1);
-        s = replaceGroup1Count(UNIX_USER_PATH_RE, s, "[REDACTED_USER]", counters, 2);
-        s = replaceGroup1Count(WIN_USER_PATH_RE, s, "[REDACTED_USER]", counters, 2);
-        s = replaceCount(IPV4_PORT_RE, s, "[REDACTED_IP]", counters, 3);
-        if (knownHosts != null) {
-            for (String host : knownHosts) {
-                if (host != null && host.length() >= 4 && s.contains(host)) {
-                    s = s.replace(host, "[REDACTED_NODE_HOST]");
-                    counters[3]++;
-                }
-            }
-        }
-        return s;
-    }
-
-    private static String replaceCount(Pattern pat, String src, String repl, int[] counters, int idx) {
-        Matcher m = pat.matcher(src);
-        StringBuffer sb = new StringBuffer();
-        while (m.find()) {
-            counters[idx]++;
-            m.appendReplacement(sb, Matcher.quoteReplacement(repl));
-        }
-        m.appendTail(sb);
-        return sb.toString();
-    }
-
-    private static String replaceGroup1Count(Pattern pat, String src, String tailRepl, int[] counters, int idx) {
-        Matcher m = pat.matcher(src);
-        StringBuffer sb = new StringBuffer();
-        while (m.find()) {
-            counters[idx]++;
-            m.appendReplacement(sb, Matcher.quoteReplacement(m.group(1) + tailRepl));
-        }
-        m.appendTail(sb);
-        return sb.toString();
+    private static String buildPayloadJson(
+        String id,
+        String kind,
+        String cleanSummary,
+        String cleanLocale,
+        String cleanTheme,
+        boolean verified
+    ) {
+        return "{\"schema\":\"" + SCHEMA_VERSION
+            + "\",\"id\":\"" + FlxJsonLite.escapeJsonString(id)
+            + "\",\"source\":\"in_app\",\"product\":\"flx\",\"kind\":\""
+            + FlxJsonLite.escapeJsonString(kind)
+            + "\",\"summary\":\"" + FlxJsonLite.escapeJsonString(cleanSummary)
+            + "\",\"env\":{\"app_version\":\"0.1.0\",\"os\":\"android\",\"locale\":\""
+            + FlxJsonLite.escapeJsonString(cleanLocale)
+            + "\",\"theme\":\"" + FlxJsonLite.escapeJsonString(cleanTheme)
+            + "\"},\"redaction_verified\":" + verified + "}";
     }
 
     private static String normalizeKind(String raw) {
@@ -241,11 +246,6 @@ public final class FlxFeedbackSanitizer {
         if ("friction".equals(k)) return "friction";
         if ("crash".equals(k)) return "crash";
         return "bug";
-    }
-
-    private static String truncateChars(String s, int maxChars) {
-        if (s.length() <= maxChars) return s;
-        return s.substring(0, maxChars);
     }
 
     private static String makeDeterministicId(String kind, String clean) {
@@ -277,9 +277,5 @@ public final class FlxFeedbackSanitizer {
         } catch (Exception e) {
             return "";
         }
-    }
-
-    private static String escapeJson(String s) {
-        return s.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n").replace("\r", "");
     }
 }

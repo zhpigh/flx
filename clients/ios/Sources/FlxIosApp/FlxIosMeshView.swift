@@ -95,13 +95,29 @@ public struct FlxIosMeshView: View {
         .clipShape(RoundedRectangle(cornerRadius: 12))
     }
 
+    private var visiblePeers: [FlxMeshPeer] {
+        let activeCircleId = wave3031Store.selectedCircleId
+        return viewModel.peers.filter { $0.circleId == activeCircleId }
+    }
+
     private var pairedDevicesCard: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("Paired Devices (\(viewModel.peers.count))")
+        let peers = visiblePeers
+        return VStack(alignment: .leading, spacing: 10) {
+            Text("Paired Devices (\(peers.count)) · \(wave3031Store.selectedCircle.displayName)")
                 .font(.system(size: 16, weight: .semibold))
                 .foregroundColor(palette.textPrimary.color)
 
-            ForEach(viewModel.peers) { peer in
+            if peers.isEmpty {
+                Text("No paired devices in \(wave3031Store.selectedCircle.displayName) (\(wave3031Store.selectedCircle.isolationPolicy)).")
+                    .font(.system(size: 12))
+                    .foregroundColor(palette.textSecondary.color)
+                    .padding(12)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(palette.bgSubtle.color)
+                    .clipShape(RoundedRectangle(cornerRadius: 10))
+            }
+
+            ForEach(peers) { peer in
                 VStack(alignment: .leading, spacing: 8) {
                     HStack {
                         VStack(alignment: .leading, spacing: 2) {

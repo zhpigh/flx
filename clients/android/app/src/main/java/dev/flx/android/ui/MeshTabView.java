@@ -102,8 +102,12 @@ public final class MeshTabView {
         );
         pairCard.addView(probeBtn);
 
-        String peerName = store.getPeerName();
-        String peerTag = store.getPeerTag();
+        dev.flx.android.model.FlxWave3031Models.CircleItem activeCircle =
+            w31 != null ? w31.getStore().getSelectedCircle() : null;
+        boolean isPersonalCircle = activeCircle == null || activeCircle.isPersonal();
+
+        String peerName = isPersonalCircle ? store.getPeerName() : "";
+        String peerTag = isPersonalCircle ? store.getPeerTag() : "";
         if (!peerName.isEmpty() || !peerTag.isEmpty()) {
             TextView pairedLine = FlxUiKit.label(
                 ctx, p, "PEER  " + peerName + (peerTag.isEmpty() ? "" : ("  [" + peerTag + "]")), 12, false
@@ -115,6 +119,17 @@ public final class MeshTabView {
             plLp.topMargin = FlxUiKit.dp(ctx, 10);
             pairedLine.setLayoutParams(plLp);
             pairCard.addView(pairedLine);
+        } else if (!isPersonalCircle) {
+            TextView isoLine = FlxUiKit.label(
+                ctx, p, "CIRCLE [" + activeCircle.circleId + "]  " + activeCircle.peerCount + " PEERS (HARD_ISOLATED)", 12, true
+            );
+            isoLine.setTypeface(Typeface.MONOSPACE);
+            LinearLayout.LayoutParams ilLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+            );
+            ilLp.topMargin = FlxUiKit.dp(ctx, 10);
+            isoLine.setLayoutParams(ilLp);
+            pairCard.addView(isoLine);
         }
         root.addView(pairCard);
 

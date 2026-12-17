@@ -1322,11 +1322,20 @@ function startTestServer() {
           result = makeEnv(loc, false, 'NOT_FOUND', 'circle.set_vpn_share', {}, 'err.not_found', {}, 'Circle not found');
         } else {
           const mode = String(p.mode || 'disabled');
-          c.vpn_share_policy = mode === 'disabled'
-            ? { mode: 'disabled', target_group_id: null }
-            : { mode, target_group_id: p.target_group_id || (daemonState.outbound_groups[0] ? daemonState.outbound_groups[0].group_id : null) };
-          daemonState.state_version += 1;
-          result = makeEnv(loc, true, 'OK', 'circle.set_vpn_share', { state_version: daemonState.state_version, circle: c }, 'status.connected', {}, 'Updated VPN share.');
+          if (mode !== 'disabled') {
+            const gid = String(p.target_group_id || '').trim();
+            if (!gid || !daemonState.outbound_groups.some((g) => g.group_id === gid)) {
+              result = makeEnv(loc, false, 'INVALID_ARGUMENT', 'circle.set_vpn_share', { field: 'target_group_id' }, 'err.invalid_argument', { field: 'target_group_id' }, 'target_group_id must reference an existing group');
+            } else {
+              c.vpn_share_policy = { mode, target_group_id: gid };
+              daemonState.state_version += 1;
+              result = makeEnv(loc, true, 'OK', 'circle.set_vpn_share', { state_version: daemonState.state_version, circle: c }, 'status.connected', {}, 'Updated VPN share.');
+            }
+          } else {
+            c.vpn_share_policy = { mode: 'disabled', target_group_id: null };
+            daemonState.state_version += 1;
+            result = makeEnv(loc, true, 'OK', 'circle.set_vpn_share', { state_version: daemonState.state_version, circle: c }, 'status.connected', {}, 'Updated VPN share.');
+          }
         }
       }
     } else if (m === 'group.list') {
@@ -1364,8 +1373,15 @@ function startTestServer() {
       const gid = String(p.group_id || '');
       const prev = daemonState.outbound_groups.find((g) => g.group_id === gid);
       daemonState.outbound_groups = daemonState.outbound_groups.filter((g) => g.group_id !== gid);
+      const cleared = [];
+      for (const c of daemonState.circles) {
+        if (c.vpn_share_policy && c.vpn_share_policy.target_group_id === gid) {
+          c.vpn_share_policy = { mode: 'disabled', target_group_id: null };
+          cleared.push(c.circle_id);
+        }
+      }
       daemonState.state_version += 1;
-      result = makeEnv(loc, true, 'OK', 'group.delete', { state_version: daemonState.state_version, deleted_group: prev || null, removed_bindings: 0, cleared_vpn_share_circles: [] }, 'status.connected', {}, 'Deleted group.');
+      result = makeEnv(loc, true, 'OK', 'group.delete', { state_version: daemonState.state_version, deleted_group: prev || null, removed_bindings: 0, cleared_vpn_share_circles: cleared }, 'status.connected', {}, 'Deleted group.');
     } else if (m === 'route.active_exits') {
       const activeGroups = daemonState.outbound_groups.filter((g) => g.enabled).map((g) => ({
         group_id: g.group_id, name: g.name, kind: g.kind, strategy: g.strategy, outage_policy: g.outage_policy,
@@ -2147,17 +2163,25 @@ async function main() {
       window.__FLX_ROUTER_TEST_API__.setTab('lan');
       const hasQrSvg = Boolean(document.querySelector('.flx-qr-svg path'));
 
-      /* Wave 36: Progressive disclosure (1 circle hidden) -> Multi-circle hard isolation & VPN Share -> Outbound Group + Active Exits Capsule -> Settings + Sovereign Feedback Consent Gate */
+      /* Wave 36 & Wave 38: Progressive disclosure (1 circle hidden) -> Multi-circle hard isolation & circle.peers -> VPN Share referential integrity -> Outbound Group + Active Exits Capsule -> Settings + Sovereign Feedback Consent/Preview/URL Gate */
       window.__FLX_ROUTER_TEST_API__.setTab('mesh');
       const singleCircleHidden = !document.querySelector('[data-role="circle-switcher"]');
       const famCreateEnv = await window.__FLX_ROUTER_TEST_API__.createCircle('家人圈', 'family');
       const multiCircleVisible = Boolean(document.querySelector('[data-role="circle-switcher"]')) && Boolean(document.querySelector('[data-role="circle-isolation-hint"]'));
       const isolatedEmptyPeers = document.querySelectorAll('[data-role="mesh-peer-row"]').length === 0;
+      const missingGroupVpnEnv = await window.__FLX_ROUTER_TEST_API__.setCircleVpnShare('family', 'exit_only', 'nonexistent-grp');
       const grpSaveEnv = await window.__FLX_ROUTER_TEST_API__.saveOutboundGroup({
         group_id: 'ai-line', name: 'AI 专线', node_ids: ['jp-tokyo-01', 'us-sanjose-01'], strategy: 'fastest', outage_policy: 'strict_hold'
       });
       const vpnShareEnv = await window.__FLX_ROUTER_TEST_API__.setCircleVpnShare('family', 'exit_only', 'ai-line');
       const vpnCardOk = Boolean(document.querySelector('[data-role="circle-vpn-share-card"]')) && Boolean(document.querySelector('[data-role="vpn-share-status"]'));
+
+      /* Wave 38 P1-4: CircleView.peers read directly without facts.circle_peers */
+      const circlesWithPeers = window.__FLX_ROUTER_TEST_API__.getState().circles.map((c) => c.circle_id === 'family'
+        ? Object.assign({}, c, { peers: [{ peer_id: 'fam-native-1', device_slug: 'mom-ipad', fqdn: 'mom-ipad.family.flx.mesh', virtual_ip: '100.64.2.14', online: true }] })
+        : c);
+      window.__FLX_ROUTER_TEST_API__.setCirclesFixture(circlesWithPeers, {}, 'family');
+      const circleViewPeersRendered = document.querySelectorAll('[data-role="mesh-peer-row"]').length === 1 && (document.body.innerText || '').includes('mom-ipad');
 
       window.__FLX_ROUTER_TEST_API__.setTab('overview');
       const capsuleEl = document.querySelector('[data-role="active-exits-capsule"]');
@@ -2169,6 +2193,10 @@ async function main() {
       const advCollapsedDefault = window.__FLX_ROUTER_TEST_API__.getState().showAdvanced === false;
       const hasFbEntry = Boolean(document.querySelector('[data-role="settings-feedback-row"]'));
       window.__FLX_ROUTER_TEST_API__.openFeedbackDrawer();
+      /* Wave 38 P1-1: Submit MUST remain disabled without reviewed preview even when consent is toggled */
+      window.__FLX_ROUTER_TEST_API__.setFeedbackConsent(true);
+      const submitDisabledWithoutPreview = Boolean((document.querySelector('[data-action="submit-fb"][data-channel="anonymous-relay"]') || {}).disabled);
+      window.__FLX_ROUTER_TEST_API__.setFeedbackConsent(false);
       const sampleHome = ['/', 'Us', 'ers', '/alice/secret.yaml'].join('');
       const pvEnv = await window.__FLX_ROUTER_TEST_API__.loadFeedbackPreview({ kind: 'bug', summary: 'Timeout at https://sub.secret.example/sub?token=abc123 from ' + sampleHome });
       const pvText = (document.querySelector('[data-role="fb-preview-text"]') || {}).textContent || '';
@@ -2176,20 +2204,40 @@ async function main() {
       const submitDisabledBeforeConsent = Boolean((document.querySelector('[data-action="submit-fb"][data-channel="anonymous-relay"]') || {}).disabled);
       const noConsentRejectEnv = await window.__FLX_ROUTER_TEST_API__.submitFeedback('anonymous-relay', false);
       window.__FLX_ROUTER_TEST_API__.setFeedbackConsent(true);
+      /* Wave 38 P1-1: Editing summary MUST clear preview and reset consent */
+      const sumTa = document.getElementById('router-fb-summary');
+      sumTa.value = 'Edited summary after consent';
+      sumTa.dispatchEvent(new Event('input', { bubbles: true }));
+      const editResetOk = window.__FLX_ROUTER_TEST_API__.getState().fbPreview === null
+        && window.__FLX_ROUTER_TEST_API__.getState().fbConsent === false
+        && Boolean((document.querySelector('[data-action="submit-fb"][data-channel="anonymous-relay"]') || {}).disabled);
+      /* Wave 38 P1-1: URL allowlist rejects javascript:/data:/evil origin/CRLF */
+      const urlGuardOk = window.__FLX_ROUTER_TEST_API__.isSafeFeedbackOpenUrl('github-url', 'https://github.com/flx-network/flx/issues/new')
+        && !window.__FLX_ROUTER_TEST_API__.isSafeFeedbackOpenUrl('github-url', 'https://evil.example/phish')
+        && !window.__FLX_ROUTER_TEST_API__.isSafeFeedbackOpenUrl('github-url', 'javascript:alert(1)')
+        && window.__FLX_ROUTER_TEST_API__.isSafeFeedbackOpenUrl('mailto', 'mailto:feedback@flx.network?subject=test')
+        && !window.__FLX_ROUTER_TEST_API__.isSafeFeedbackOpenUrl('mailto', 'mailto:feedback@flx.network\\r\\nbcc=evil@example.com')
+        && !window.__FLX_ROUTER_TEST_API__.isSafeFeedbackOpenUrl('mailto', 'data:text/html,xss');
+      await window.__FLX_ROUTER_TEST_API__.loadFeedbackPreview({ kind: 'bug', summary: 'Timeout at https://sub.secret.example/sub?token=abc123 from ' + sampleHome });
+      window.__FLX_ROUTER_TEST_API__.setFeedbackConsent(true);
       const relayOkEnv = await window.__FLX_ROUTER_TEST_API__.submitFeedback('anonymous-relay', true);
       const ghOkEnv = await window.__FLX_ROUTER_TEST_API__.submitFeedback('github-url', true);
       const mailOkEnv = await window.__FLX_ROUTER_TEST_API__.submitFeedback('mailto', true);
       const bundleOkEnv = await window.__FLX_ROUTER_TEST_API__.copyFeedbackBundle();
       window.__FLX_ROUTER_TEST_API__.closePopover();
       await window.__FLX_ROUTER_TEST_API__.deleteOutboundGroup('ai-line');
+      const famAfterDel = window.__FLX_ROUTER_TEST_API__.getState().circles.find((c) => c.circle_id === 'family');
+      const vpnClearedOnGroupDel = Boolean(famAfterDel && famAfterDel.vpn_share_policy && famAfterDel.vpn_share_policy.mode === 'disabled');
       window.__FLX_ROUTER_TEST_API__.selectCircle('personal');
       const wave36Ok = Boolean(
         singleCircleHidden && famCreateEnv && famCreateEnv.ok && multiCircleVisible && isolatedEmptyPeers
-        && grpSaveEnv && grpSaveEnv.ok && vpnShareEnv && vpnShareEnv.ok && vpnCardOk
+        && missingGroupVpnEnv && !missingGroupVpnEnv.ok && missingGroupVpnEnv.code === 'INVALID_ARGUMENT'
+        && grpSaveEnv && grpSaveEnv.ok && vpnShareEnv && vpnShareEnv.ok && vpnCardOk && circleViewPeersRendered
         && capsuleOk && capsuleNavToNodes && advCollapsedDefault && hasFbEntry
-        && pvRedactedOk && submitDisabledBeforeConsent
+        && submitDisabledWithoutPreview && pvRedactedOk && submitDisabledBeforeConsent && editResetOk && urlGuardOk
         && noConsentRejectEnv && !noConsentRejectEnv.ok && noConsentRejectEnv.code === 'UNAUTHORIZED'
         && relayOkEnv && relayOkEnv.ok && ghOkEnv && ghOkEnv.ok && mailOkEnv && mailOkEnv.ok && bundleOkEnv && bundleOkEnv.ok
+        && vpnClearedOnGroupDel
       );
 
       return {

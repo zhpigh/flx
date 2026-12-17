@@ -1188,8 +1188,7 @@
           rpc.listMeshPeers(loc),
           rpc.getLiquidStatus(loc),
           rpc.probeLiquidRoute(state.activeTabHost || 'github.com', 'ControlTunnel', loc),
-          rpc.listGroups(loc).catch(function () { return null; }),
-          rpc.getActiveExits(loc).catch(function () { return null; })
+          rpc.listGroups(loc).catch(function () { return null; })
         ]).then(function (results) {
           var nodesEnv = results[0];
           var leasesEnv = results[1];
@@ -1271,7 +1270,26 @@
       if (state.connectionMode === 'lite') {
         return Promise.resolve(null);
       }
-      var host = String(customHost || state.activeTabHost || 'github.com').trim();
+      var host = String(customHost !== undefined && customHost !== null ? customHost : (state.activeTabHost || 'github.com'));
+      var validated = RpcMod.validateBindableSiteTarget(host);
+      if (!validated.ok) {
+        var invEnv = {
+          ok: false,
+          code: 'INVALID_ARGUMENT',
+          step_id: 'rules.set',
+          retryable: false,
+          facts: { field: 'domain', reason: validated.reason },
+          active_locale: activeLocale(),
+          message_key: 'err.invalid_argument',
+          params: { field: 'domain' },
+          message: validated.error,
+          next_action: null,
+          diagnostic: validated.error
+        };
+        state.lastEnvelope = redactEnvelopeForState(invEnv);
+        renderAll();
+        return Promise.resolve(invEnv);
+      }
       var targetOutbound = String(outbound || 'direct').trim();
       return rpc.setDomainRule(host, targetOutbound, {
         reason: 'browser extension 1s quick rule'
@@ -1324,12 +1342,50 @@
       if (state.connectionMode === 'lite') return Promise.resolve(null);
       var gid = String(groupId || '').trim();
       if (!gid) return Promise.resolve(null);
-      var host = String(customHost || state.activeTabHost || 'github.com').trim();
-      return rpc.bindSiteToGroup(host, gid, {}, activeLocale()).then(function (env) {
+      var host = String(customHost !== undefined && customHost !== null ? customHost : (state.activeTabHost || 'github.com'));
+      var validated = RpcMod.validateBindableSiteTarget(host);
+      if (!validated.ok) {
+        var invEnv = {
+          ok: false,
+          code: 'INVALID_ARGUMENT',
+          step_id: 'group.upsert',
+          retryable: false,
+          facts: { field: 'domain', reason: validated.reason },
+          active_locale: activeLocale(),
+          message_key: 'err.invalid_argument',
+          params: { field: 'domain' },
+          message: validated.error,
+          next_action: null,
+          diagnostic: validated.error
+        };
+        state.lastEnvelope = redactEnvelopeForState(invEnv);
+        renderAll();
+        return Promise.resolve(invEnv);
+      }
+      var targetGrp = null;
+      var i;
+      for (i = 0; i < state.outboundGroups.length; i += 1) {
+        if (state.outboundGroups[i].group_id === gid) { targetGrp = state.outboundGroups[i]; break; }
+      }
+      return rpc.bindSiteToGroup(host, gid, targetGrp ? { group: targetGrp } : {}, activeLocale()).then(function (env) {
         state.lastEnvelope = redactEnvelopeForState(env);
         if (env.ok) {
+          if (env.facts && env.facts.group) {
+            var updated = env.facts.group;
+            var replaced = false;
+            var j;
+            for (j = 0; j < state.outboundGroups.length; j += 1) {
+              if (state.outboundGroups[j].group_id === updated.group_id) {
+                state.outboundGroups[j] = updated;
+                replaced = true;
+                break;
+              }
+            }
+            if (!replaced) state.outboundGroups.push(updated);
+          }
           state.siteRuleTarget = 'group:' + gid;
-          return testActiveSiteRule(host).then(function () { return env; });
+          renderAll();
+          return env;
         }
         renderAll();
         return env;

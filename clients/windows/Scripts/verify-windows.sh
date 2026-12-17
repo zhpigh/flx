@@ -15,6 +15,9 @@ required_files=(
     "FlxShell/FlxThemeTokens.cs"
     "FlxShell/FlxWave18Models.cs"
     "FlxShell/FlxWave3031Models.cs"
+    "FlxShell/FlxFeedbackSanitizer.cs"
+    "FlxShell/FlxFeedbackSanitizerKv.cs"
+    "FlxShell/FlxFeedbackSanitizerTokens.cs"
     "FlxShell/FlxRpcClient.cs"
     "FlxShell/FlxRpcClientWave3031.cs"
     "FlxShell/FlxWindowsViews.cs"
@@ -92,16 +95,43 @@ check_ps1_balance(
     ("Set-StrictMode", "MakeAppx.exe", "ISCC.exe", "Get-FileHash", "SHA256", "SHA256SUMS.txt", "CheckOnly"),
 )
 
-# 4. Validate Wave 30 + Wave 31 C# contract parity & zero silent reporting
+# 4. Validate Wave 30 + Wave 31 + Wave 38 C# contract parity, AddBridgeDto, System.Text.Json & feedback vectors
+import json as _json
 cs_blob = "\n".join(p.read_text(encoding="utf-8") for p in sorted((win_dir / "FlxShell").glob("*.cs")))
 for tok in (
     "circle.list", "circle.create", "circle.toggle", "circle.set_vpn_share", "circle.add_bridge",
+    "src_circle", "src_peer", "dst_circle", "dst_peer", "dst_port",
     "group.list", "group.upsert", "group.toggle", "group.delete", "group.select_pool",
     "route.active_exits", "strict_hold", "exit_only", "hard_isolated",
     "feedback.preview", "feedback.submit", "feedback.crash_pending", "feedback.crash_dismiss",
     "sovereign.feedback.v1", "user_consented", "anonymous-relay", "github-url", "mailto",
+    "JsonSerializer.Serialize", "VerifyClean", "TrimTrailingIncompletePercent",
+    "IsWgBase64Key", "IsJwtToken", "IsNonLoopbackIpv6", "IsNonLoopbackHostPort", "IsBareNonLoopbackHostname",
+    "github_pat_", "AKIA", "xoxb-", "xoxp-", "%3a", "%2f", "-----begin ",
 ):
-    require(tok in cs_blob, f"Missing Wave 30/31 contract token in Windows FlxShell: {tok}")
+    require(tok in cs_blob, f"Missing Wave 30/31/38 contract token in Windows FlxShell: {tok}")
+
+rpc_cs = (win_dir / "FlxShell/FlxRpcClientWave3031.cs").read_text(encoding="utf-8")
+for stale in ("source_circle_id", "target_circle_id", "allowed_ports"):
+    require(stale not in rpc_cs, f"Stale circle.add_bridge field {stale} still present in FlxRpcClientWave3031.cs")
+
+# Cross-check authoritative contracts/feedback-contract-vectors.json constants & vector schema
+repo_root = win_dir.parent.parent
+vec_path = repo_root / "contracts/feedback-contract-vectors.json"
+require(vec_path.is_file(), f"Missing {vec_path}")
+vecs = _json.loads(vec_path.read_text(encoding="utf-8"))
+require(len(vecs.get("redaction_vectors", [])) >= 4, "Expected >= 4 redaction_vectors")
+require(len(vecs.get("utf8_cjk_vectors", [])) >= 2, "Expected >= 2 utf8_cjk_vectors")
+consts = vecs["constants"]
+models_cs = (win_dir / "FlxShell/FlxWave3031Models.cs").read_text(encoding="utf-8")
+require(str(consts["max_anonymous_payload_bytes"]) in models_cs, "Windows MaxAnonymousPayloadBytes drift")
+require(str(consts["max_summary_chars"]) in models_cs, "Windows MaxSummaryChars drift")
+require(str(consts["max_github_url_len"]) in models_cs, "Windows MaxGithubUrlLen drift")
+require(str(consts["max_mailto_url_len"]) in models_cs, "Windows MaxMailtoUrlLen drift")
+# Ensure all C# files have balanced braces
+for cs_file in sorted((win_dir / "FlxShell").glob("*.cs")):
+    src = cs_file.read_text(encoding="utf-8")
+    require("redaction_verified\":true" not in src, f"Hardcoded redaction_verified:true found in {cs_file.name}")
 PY
 
 if command -v pwsh >/dev/null 2>&1; then

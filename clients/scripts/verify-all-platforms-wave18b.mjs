@@ -14,9 +14,11 @@
  */
 
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
+import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -165,7 +167,95 @@ function cleanupBuildDirs() {
   }
 }
 
-function main() {
+async function verifyHarmonyOsRuntimeVectors() {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'flx-ohos-w38-'));
+  try {
+    const srcDir = path.join(REPO_ROOT, 'clients/harmonyos/entry/src/main/ets/model');
+    const files = [
+      'FlxWave18Models.ets',
+      'FlxFeedbackSanitizerCore.ets',
+      'FlxFeedbackSanitizerKv.ets',
+      'FlxFeedbackSanitizerTokens.ets',
+      'FlxWave3031Models.ets'
+    ];
+    for (const f of files) {
+      let code = fs.readFileSync(path.join(srcDir, f), 'utf8');
+      code = code.replace(/(from\s+['"]\.\/[A-Za-z0-9_]+)(['"])/g, '$1.ts$2');
+      fs.writeFileSync(path.join(tmpDir, f.replace(/\.ets$/, '.ts')), code, 'utf8');
+    }
+    const mod = await import(pathToFileURL(path.join(tmpDir, 'FlxWave3031Models.ts')).href);
+    const vecs = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, 'contracts/feedback-contract-vectors.json'), 'utf8'));
+
+    for (const v of vecs.redaction_vectors) {
+      const sr = mod.sanitizeFeedbackText(v.raw_input, v.known_terms, v.max_chars);
+      assert.equal(sr.text, v.expected_sanitized, `HarmonyOS vector ${v.name} mismatch`);
+      assert.equal(sr.report.verified, true, `HarmonyOS vector ${v.name} must verify clean`);
+      assert.ok(sr.report.totalRedactions >= v.expected_min_redactions, `HarmonyOS vector ${v.name} redaction count`);
+      const pv = mod.buildFeedbackPreview('bug', v.raw_input, 'zh-Hans', v.known_terms);
+      assert.ok(pv && pv.redaction.verified, `HarmonyOS preview ${v.name} verifyClean failed`);
+      for (const bad of v.forbidden_substrings) {
+        assert.ok(!pv.jsonPlaintext.includes(bad) && !pv.markdownBundle.includes(bad), `HarmonyOS ${v.name} leaked ${bad}`);
+      }
+    }
+
+    for (const v of vecs.utf8_cjk_vectors) {
+      if (v.summary) {
+        const pv = mod.buildFeedbackPreview('bug', v.summary, 'zh-Hans', v.known_terms);
+        assert.ok(pv && pv.redaction.verified, `HarmonyOS CJK ${v.name} failed`);
+        assert.equal(pv.relayBytes, Buffer.byteLength(pv.jsonPlaintext, 'utf8'), 'HarmonyOS P1-5 relayBytes must count real UTF-8 bytes');
+        for (const req of v.expected_contains) assert.ok(pv.sanitizedSummary.includes(req), `HarmonyOS ${v.name} missing ${req}`);
+        for (const bad of v.forbidden_substrings) assert.ok(!pv.jsonPlaintext.includes(bad), `HarmonyOS ${v.name} leaked ${bad}`);
+      } else if (v.repeat_phrase) {
+        const pv = mod.buildFeedbackPreview('bug', v.repeat_phrase.repeat(v.repeat_count), 'zh-Hans', v.known_terms);
+        assert.ok(pv && pv.redaction.verified, `HarmonyOS CJK overlong ${v.name} failed`);
+        assert.equal(pv.relayBytes, Buffer.byteLength(pv.jsonPlaintext, 'utf8'), 'HarmonyOS overlong CJK UTF-8 byte count mismatch');
+        assert.ok(Array.from(pv.sanitizedSummary).length <= v.expected_max_summary_chars);
+        assert.ok(pv.githubIssueUrl.length <= v.expected_github_url_max_len && !pv.githubIssueUrl.endsWith('%'));
+        assert.ok(pv.mailtoUrl.length <= v.expected_mailto_url_max_len && !pv.mailtoUrl.endsWith('%'));
+      }
+    }
+
+    // Wave 35 extended secrets + fail-closed verifyClean + P2-1/P2-2/P2-3 checks
+    const extra = 'wireguard://k@1.2.3.4:51820 https%3A%2F%2Fsub.evil.example%2Fsub%3Ftoken%3Ds9 '
+      + 'AKIAIOSFODNN7EXAMPLE xoxb-1234567890-abcdef github_pat_1234567890abcdef '
+      + 'eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJ1c2VyIn0.sig_secret_99 Basic dXNlcjpwYXNz '
+      + '+AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA= AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA '
+      + '2001:db8::42 /users/MixedUser/cfg -----begin rsa key-----\nUNCLOSED';
+    const exPv = mod.buildFeedbackPreview('bug', extra, 'en', []);
+    assert.ok(exPv && exPv.redaction.verified, 'HarmonyOS Wave 35 extended preview must verify clean');
+    for (const bad of ['wireguard://', 'sub.evil.example', 'AKIAIOSFODNN7EXAMPLE', 'xoxb-1234567890', 'github_pat_1234567890', 'sig_secret_99', 'dXNlcjpwYXNz', '+AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=', 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA', '2001:db8::42', 'MixedUser', 'UNCLOSED']) {
+      assert.ok(!exPv.jsonPlaintext.includes(bad), `HarmonyOS leaked ${bad}`);
+    }
+    for (const unclean of [
+      '{"summary":"https://evil.example/x"}',
+      '{"summary":"https%3A%2F%2Fevil.example%2Fx"}',
+      '{"summary":"-----BEGIN ' + 'OPENSSH PRIVATE KEY-----"}',
+      '{"summary":"password=secret123"}',
+      '{"summary":"203.0.113.9"}',
+      '{"summary":"+AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="}'
+    ]) {
+      assert.notEqual(mod.verifyClean(unclean), null, `HarmonyOS verifyClean failed open on ${unclean}`);
+    }
+    // P2-3: same-length summaries MUST produce distinct FNV-64 feedback IDs
+    const pvA = mod.buildFeedbackPreview('bug', 'Alpha issue one', 'en', []);
+    const pvB = mod.buildFeedbackPreview('bug', 'Bravo issue two', 'en', []);
+    assert.notEqual(pvA.id, pvB.id, 'HarmonyOS P2-3 feedback ID must hash content, not length');
+    // P2-2: reserved slugs rejected
+    assert.notEqual(mod.makeSafeSlug('localhost', 'circle', new Set()), 'localhost');
+    assert.notEqual(mod.makeSafeSlug('direct', 'grp', new Set()), 'direct');
+    // P2-1: VPN share requires existing group & group delete clears bound circles
+    assert.equal(mod.resolveVpnShareTargetGroup([], 'missing'), null);
+    const c1 = Object.assign(mod.createIsolatedCircle('family', 'Family', 2), { vpnShareMode: 'exit_only', vpnShareTargetGroupId: 'ai-line' });
+    const cleared = mod.clearCirclesForDeletedGroup([c1], 'ai-line');
+    assert.equal(cleared[0].vpnShareMode, 'disabled');
+    assert.equal(cleared[0].vpnShareTargetGroupId, '');
+    console.log('PASS HarmonyOS runtime contract vector verification (redaction_vectors + utf8_cjk_vectors + Wave 35/38)');
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+}
+
+async function main() {
   const errors = [];
   const contract = JSON.parse(fs.readFileSync(CONTRACT_PATH, 'utf8'));
 
@@ -249,6 +339,11 @@ function main() {
       'circle.toggle',
       'circle.set_vpn_share',
       'circle.add_bridge',
+      'src_circle',
+      'src_peer',
+      'dst_circle',
+      'dst_peer',
+      'dst_port',
       'group.list',
       'group.upsert',
       'group.toggle',
@@ -273,6 +368,18 @@ function main() {
     ]) {
       if (!blob.includes(token)) {
         errors.push(`[ContractParity] ${root} missing required Wave 18B contract token: ${token}`);
+      }
+    }
+    const nonTestBlob = walkPlatformFiles(root)
+      .filter((f) => {
+        const rel = path.relative(REPO_ROOT, f);
+        return !rel.includes('/Tests/') && !rel.includes('/scripts/') && !rel.includes('/Scripts/');
+      })
+      .map((f) => fs.readFileSync(f, 'utf8'))
+      .join('\n');
+    for (const stale of ['source_circle_id', 'target_circle_id', 'allowed_ports']) {
+      if (nonTestBlob.includes(stale)) {
+        errors.push(`[AddBridgeDrift] ${root} still contains stale key: ${stale}`);
       }
     }
   }
@@ -305,6 +412,9 @@ function main() {
     console.log('--- Running Linux/FreeBSD verification ---');
     runCommand('bash', ['clients/linux/scripts/verify-linux.sh']);
 
+    console.log('--- Running HarmonyOS runtime feedback-contract-vectors verification ---');
+    await verifyHarmonyOsRuntimeVectors();
+
     console.log('--- Running packaging/scripts/verify-platform-shells.py --check --selftest ---');
     runCommand('python3', ['packaging/scripts/verify-platform-shells.py', '--check', '--selftest']);
 
@@ -329,4 +439,7 @@ function main() {
   console.log('PASS ALL WAVE 18B 6-PLATFORM GATES (Windows / Linux / iOS / HarmonyOS / TV / Watch)');
 }
 
-main();
+main().catch((err) => {
+  console.error(err);
+  process.exit(1);
+});

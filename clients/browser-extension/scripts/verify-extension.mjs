@@ -947,6 +947,35 @@ function startTestServer() {
       result = makeEnv(loc, true, 'OK', 'sub.remove', { group, remove_nodes: removeNodes, removed_subscription: hadSub, removed_nodes_count: hadSub ? 1 : 0, remaining_nodes_count: daemonState.nodes.length, selected_outbound: daemonState.selected_outbound, switched_outbound: false, state_version: daemonState.state_version }, 'audit.sub_removed', { group: group || 'ungrouped', count: hadSub ? '1' : '0' }, `Removed ${group || 'ungrouped'}`);
     } else if (m === 'group.list') {
       result = makeEnv(loc, true, 'OK', 'group.list', { state_version: daemonState.state_version, groups: daemonState.outbound_groups.slice(), bindings: [] }, 'status.connected', {}, 'ok');
+    } else if (m === 'group.upsert') {
+      if (p.trust === 'untrusted_external' || p.actor_kind !== 'human') {
+        result = makeEnv(loc, false, 'UNAUTHORIZED', 'group.upsert', {}, 'err.unauthorized', {}, 'Human only');
+      } else {
+        const gid = String(p.group_id || '').trim();
+        const name = String(p.name || '').trim();
+        const nodeIds = Array.isArray(p.node_ids) ? p.node_ids.map(String).filter(Boolean) : [];
+        const bindings = Array.isArray(p.bindings) ? p.bindings.map(String).filter(Boolean) : [];
+        if (!gid || !name || nodeIds.length === 0) {
+          result = makeEnv(loc, false, 'INVALID_ARGUMENT', 'group.upsert', { field: 'group_id' }, 'err.invalid_argument', { field: 'group_id' }, 'Invalid group spec');
+        } else {
+          const updated = {
+            group_id: gid,
+            name,
+            kind: 'named',
+            enabled: p.enabled !== false,
+            node_ids: nodeIds,
+            strategy: String(p.strategy || 'fastest'),
+            outage_policy: String(p.outage_policy || 'strict_hold'),
+            bindings,
+            updated_at_ms: Date.now()
+          };
+          const idx = daemonState.outbound_groups.findIndex((g) => g.group_id === gid);
+          if (idx >= 0) daemonState.outbound_groups[idx] = updated;
+          else daemonState.outbound_groups.push(updated);
+          daemonState.state_version += 1;
+          result = makeEnv(loc, true, 'OK', 'group.upsert', { state_version: daemonState.state_version, group: updated }, 'status.connected', {}, 'Upserted group.');
+        }
+      }
     } else if (m === 'group.toggle') {
       const gid = String(p.group_id || '');
       const grp = daemonState.outbound_groups.find((g) => g.group_id === gid);
@@ -1462,22 +1491,34 @@ async function runGate3UnitTests(rpcUrl) {
   assert.equal(recoverTaintReject.ok, false);
   assert.equal(recoverTaintReject.code, CONTRACT_VECTORS.rpc_methods['network.recover'].taint_expected_code);
 
-  /* Wave 36: Custom outbound groups list, toggle & 1-click site-to-group binding */
+  /* Wave 36 & Wave 38: Custom outbound groups list, toggle & Wave 31 group.upsert bindings + P0-3 negative controls */
   const grpListEnv = await goodClient.listGroups('en');
   assert.equal(grpListEnv.ok, true);
   assert.equal(grpListEnv.facts.groups.length, 2);
   const activeExitsEnv = await goodClient.getActiveExits('en');
   assert.equal(activeExitsEnv.ok, true);
   assert.equal(activeExitsEnv.facts.active_exit_summary.active_group_count, 2);
-  const bindGrpEnv = await goodClient.bindSiteToGroup('anthropic.com', 'ai-line', { id: 'rule-ext-grp-bind' }, 'en');
+  const bindGrpEnv = await goodClient.bindSiteToGroup('anthropic.com', 'ai-line', {}, 'en');
   assert.equal(bindGrpEnv.ok, true);
-  assert.equal(bindGrpEnv.facts.rule.outbound, 'group:ai-line');
+  assert.equal(bindGrpEnv.step_id, 'group.upsert');
+  assert.equal(bindGrpEnv.facts.group.group_id, 'ai-line');
+  assert.ok(bindGrpEnv.facts.group.bindings.includes('domain:anthropic.com'));
+  const rulesAfterBind = await goodClient.listRules('en');
+  assert.ok(!rulesAfterBind.facts.rules.some((r) => String(r.outbound || '').startsWith('group:')), 'must never write dangling group:<id> outbound to rules.set');
+  for (const badTarget of ['chrome://settings', 'file:///etc/passwd', 'javascript:alert(1)', 'about:blank', 'evil.com\r\n', 'evil.com\x00', 'singlelabel', 'ftp://files.example.com']) {
+    const badBind = await goodClient.bindSiteToGroup(badTarget, 'ai-line', {}, 'en');
+    assert.equal(badBind.ok, false, `bindSiteToGroup must reject ${JSON.stringify(badTarget)}`);
+    assert.equal(badBind.code, 'INVALID_ARGUMENT');
+    const badRule = await goodClient.setDomainRule(badTarget, 'direct', {}, 'en');
+    assert.equal(badRule.ok, false, `setDomainRule must reject ${JSON.stringify(badTarget)}`);
+    assert.equal(badRule.code, 'INVALID_ARGUMENT');
+  }
   const toggleGrpEnv = await goodClient.toggleGroup('jp-media', false, 'en');
   assert.equal(toggleGrpEnv.ok, true);
   assert.equal(toggleGrpEnv.facts.group.enabled, false);
   await goodClient.toggleGroup('jp-media', true, 'en');
 
-  return { passed: true, assertionsPassed: 106, contractVectorSchema: CONTRACT_VECTORS.$schema_version };
+  return { passed: true, assertionsPassed: 128, contractVectorSchema: CONTRACT_VECTORS.$schema_version };
 }
 
 /* ==========================================================================
@@ -1757,11 +1798,19 @@ async function main() {
       const grpRowsCount = document.querySelectorAll('[data-role="ext-group-row"]').length;
       const grpPopoverOverflow = document.documentElement.scrollWidth !== document.documentElement.clientWidth || document.documentElement.scrollHeight > document.documentElement.clientHeight;
       const bindSiteEnv = await window.__FLX_EXT_TEST_API__.bindActiveSiteToGroup('ai-line');
+      const badChromeBind = await window.__FLX_EXT_TEST_API__.bindActiveSiteToGroup('ai-line', 'chrome://settings');
+      const badFileBind = await window.__FLX_EXT_TEST_API__.bindActiveSiteToGroup('ai-line', 'file:///etc/passwd');
+      const badJsRule = await window.__FLX_EXT_TEST_API__.setQuickSiteRule('direct', 'javascript:alert(1)');
       const switchGrpEnv = await window.__FLX_EXT_TEST_API__.selectOutboundGroup('ai-line');
       const activeGroupChip = document.querySelector('[data-action="open-exit"][data-active-group="ai-line"]');
       const wave36GroupsUiOk = Boolean(
         segEqualWidth && grpRowsCount === 2 && !grpPopoverOverflow && hasSiteRuleGroups
-        && bindSiteEnv && bindSiteEnv.ok && bindSiteEnv.facts.rule.outbound === 'group:ai-line'
+        && bindSiteEnv && bindSiteEnv.ok && bindSiteEnv.step_id === 'group.upsert'
+        && bindSiteEnv.facts && bindSiteEnv.facts.group && Array.isArray(bindSiteEnv.facts.group.bindings)
+        && bindSiteEnv.facts.group.bindings.includes('domain:github.com')
+        && badChromeBind && !badChromeBind.ok && badChromeBind.code === 'INVALID_ARGUMENT'
+        && badFileBind && !badFileBind.ok && badFileBind.code === 'INVALID_ARGUMENT'
+        && badJsRule && !badJsRule.ok && badJsRule.code === 'INVALID_ARGUMENT'
         && switchGrpEnv && switchGrpEnv.ok && activeGroupChip
       );
       await window.__FLX_EXT_TEST_API__.selectOutboundGroup('');

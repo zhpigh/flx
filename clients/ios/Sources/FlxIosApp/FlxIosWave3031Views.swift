@@ -276,6 +276,10 @@ public struct FlxIosFeedbackSheetView: View {
                     .padding(10)
                     .background(palette.bgSubtle.color)
                     .clipShape(RoundedRectangle(cornerRadius: 10))
+                    .onChange(of: store.feedbackSummary) { _, _ in
+                        store.feedbackPreview = nil
+                        store.feedbackUserConsented = false
+                    }
 
                 Button("Generate Sanitized Preview") {
                     store.generateFeedbackPreview(knownHosts: knownHosts)
@@ -299,10 +303,11 @@ public struct FlxIosFeedbackSheetView: View {
                     Toggle("I reviewed the sanitized preview and consent to submit", isOn: $store.feedbackUserConsented)
                         .font(.system(size: 13))
 
+                    let canSubmit = store.feedbackUserConsented && preview.redaction.verified
                     Button("1. Send via Anonymous Relay") {
                         _ = store.submitFeedback(channel: .anonymousRelay)
                     }
-                    .disabled(!store.feedbackUserConsented)
+                    .disabled(!canSubmit)
                     .frame(maxWidth: .infinity, minHeight: FlxMobileMetrics.minTouchTargetPt)
                     .background(palette.accent.color)
                     .foregroundColor(palette.accentContrast.color)
@@ -311,7 +316,7 @@ public struct FlxIosFeedbackSheetView: View {
                     Button("2. Open GitHub Issue") {
                         _ = store.submitFeedback(channel: .githubUrl)
                     }
-                    .disabled(!store.feedbackUserConsented)
+                    .disabled(!canSubmit)
                     .frame(maxWidth: .infinity, minHeight: FlxMobileMetrics.minTouchTargetPt)
                     .background(palette.bgRaised.color)
                     .foregroundColor(palette.textPrimary.color)
@@ -320,7 +325,7 @@ public struct FlxIosFeedbackSheetView: View {
                     Button("3. Copy Email / Markdown Bundle") {
                         _ = store.submitFeedback(channel: .mailto)
                     }
-                    .disabled(!store.feedbackUserConsented)
+                    .disabled(!canSubmit)
                     .frame(maxWidth: .infinity, minHeight: FlxMobileMetrics.minTouchTargetPt)
                     .background(palette.bgRaised.color)
                     .foregroundColor(palette.textPrimary.color)

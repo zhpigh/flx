@@ -543,13 +543,27 @@ return (c && c.vpn_share_policy && c.vpn_share_policy.mode) ? c.vpn_share_policy
 function getCircleVpnGroup(c) {
 return (c && c.vpn_share_policy && c.vpn_share_policy.target_group_id) ? c.vpn_share_policy.target_group_id : '';
 }
-function getVisibleCirclePeers() {
-var c = getActiveCircle();
-var cid = c ? c.circle_id : 'personal';
-if (isSafeMapKey(cid) && Array.isArray(state.circlePeersByCircleId[cid])) {
-return state.circlePeersByCircleId[cid];
+function normPeer(p) {
+return (!p || typeof p !== 'object') ? null : (p.identity ? p : { identity: { node_id: p.peer_id || '', hostname: p.device_slug || p.fqdn || p.peer_id || 'peer', virtual_ip: p.virtual_ip || '', pubkey_fingerprint: p.fqdn || p.peer_id || '' }, link_truth: p.online ? 'direct_verified' : 'pending_verify', last_rtt_ms: null, endpoints: [] });
 }
+function getVisibleCirclePeers() {
+var c = getActiveCircle(), cid = c ? c.circle_id : 'personal', cp = isSafeMapKey(cid) ? state.circlePeersByCircleId[cid] : null;
+if (c && Array.isArray(c.peers) && c.peers.length > 0) return c.peers.map(normPeer).filter(Boolean);
+if (Array.isArray(cp) && (cp.length > 0 || cid !== 'personal')) return cp;
 return cid === 'personal' ? (Array.isArray(state.meshPeers) ? state.meshPeers : []) : [];
+}
+function isSafeFeedbackOpenUrl(ch, u) {
+return typeof u === 'string' && !/[\x00-\x1f\x7f]/.test(u) && (ch === 'github-url' ? /^https:\/\/github\.com\//.test(u) : (ch === 'mailto' && /^mailto:[^\r\n]+$/i.test(u)));
+}
+function resetFbPv(dom) {
+state.fbPreview = null; state.fbConsent = false; state.fbNotice = '';
+if (!dom || !popoverEl) return;
+var hasS = state.fbSummary.trim().length > 0, pBtn = popoverEl.querySelector('[data-action="refresh-fb-preview"]'), bs = popoverEl.querySelectorAll('[data-action="submit-fb"],[data-action="copy-fb-bundle"]'), i;
+if (pBtn) pBtn.disabled = !hasS || state.fbBusy;
+for (i = 0; i < bs.length; i += 1) bs[i].disabled = true;
+var cb = popoverEl.querySelector('[data-role="fb-consent-check"]');
+if (cb) { cb.setAttribute('aria-pressed', 'false'); var bx = cb.querySelector('.mono-box'); if (bx) { bx.classList.remove('is-checked'); bx.innerHTML = ''; } }
+var bg = popoverEl.querySelector('[data-role="fb-redaction-verified"]'); if (bg && bg.parentNode) bg.parentNode.removeChild(bg);
 }
 function monoCheckBtn(action, checked, label, extraAttr) {
 return '<button type="button" class="mono-check" data-action="' + action + '"' + (extraAttr || '') + ' aria-pressed="' + (checked ? 'true' : 'false') + '"><span class="mono-box' + (checked ? ' is-checked' : '') + '">' + (checked ? iconSvg('check', 11) : '') + '</span><span>' + esc(label) + '</span></button>';
@@ -598,7 +612,7 @@ aiRowHtml = hRow(
 tr('row.leases'),
 '<span' + proxyAddrTitle + '>' + esc(actorLabel) + ' · ' + esc(tr('leases.statusActive')) + '</span>',
 '',
-bOpen('btn-amber','preempt')+'>' + esc(tr('leases.preemptShort')) + '</button><button type="button" class="btn-subtle" data-action="go-tab" data-tab="leases">' + esc(tr('row.inspect')) + '</button>',
+bOpen('btn-amber','preempt')+'>' + esc(tr('leases.preemptShort')) + '</button>' + sBtn('go-tab', esc(tr('row.inspect')), ' data-tab="leases"'),
 'ai-lease-active'
 );
 }
@@ -617,7 +631,7 @@ var exitCapsuleHtml = showExitCapsule
 ? '<button type="button" class="exit-capsule" data-role="active-exits-capsule" data-action="go-tab" data-tab="nodes"><span class="status-dot is-connected" aria-hidden="true"></span><span>' + esc(tr('grp.capsule', { count: Math.max(activeGrpCount, 1) }) + (borrowedCount > 0 ? tr('grp.borrowed', { count: borrowedCount }) : '')) + '</span>' + iconSvg('chevronRight', 13) + '</button>'
 : '';
 return (
-'<section class="primary-stage"><div class="status-eyebrow"><span class="status-dot' + (state.enabled ? ' is-connected' : '') + '" aria-hidden="true"></span><span>' + esc(state.enabled ? tr('status.connected') : tr('status.standby')) + '</span><span>·</span>' + tech('mono', protoLabel) + '<span>·</span><span class="mono tabular-nums tech-ltr" data-tech-field="1" dir="ltr">0.0%</span></div><div class="hero-block"><div class="status-ring' + (state.enabled ? ' is-on' : '') + '">' + iconSvg('power', 20) + '</div><div class="hero-copy"><div class="hero-title-row"><h1 class="hero-title">' + esc(nodeCity(node)) + '</h1>' + tech('iso-pill', node.iso) + '</div><div class="hero-metrics">' + tech('mono tabular-nums', node.rttMs + ' ms') + '<span>·</span>' + tech('mono tabular-nums', state.throughputMbps) + '<span>·</span><span class="mono tabular-nums tech-ltr" data-tech-field="1" dir="ltr">v' + esc(state.stateVersion) + '</span></div></div></div>' + exitCapsuleHtml + '<div class="controls-bar"><button type="button" class="primary-cta' + (state.enabled ? '' : ' is-standby') + '" data-action="toggle-power">' + iconSvg('power', 16) + '<span>' + esc(state.enabled ? tr('cta.disconnect') : tr('cta.connect')) + '</span></button><div class="mode-seg" role="group">' + segHtml + '</div><button type="button" class="btn-subtle" data-action="quick-heal">' + iconSvg('heal', 15) + '<span>' + esc(tr('heal.btn')) + '</span></button><button type="button" class="btn-subtle" data-action="hot-recover">' + iconSvg('refresh', 15) + '<span>' + esc(tr('recover.btn')) + '</span></button></div></section><section class="hairline-list">' + hRow(tech('iso-pill', node.iso), tr('row.exit'), '<span>' + esc(nodeCity(node)) + '</span>' + tech('pill-neutral mono tabular-nums', node.rttMs + ' ms') + tech('pill-neutral mono', protoLabel), '', bOpen('btn-subtle','go-tab')+' data-tab="nodes">' + esc(tr('row.switch')) + '</button>') + aiRowHtml + hRow('<span class="status-dot' + toneToDotClass(meshTone) + '" aria-hidden="true"></span>', tr('mesh.rowLabel'), truthPill(meshTone, 'data-mesh-truth', meshTruth, tr('mesh.truth.' + meshTruth)) + '<span class="row-sub">' + esc(tr('mesh.peersCount', { count: meshPeerCount })) + '</span>' + (meshVip ? tech('pill-neutral mono', meshVip) : ''), '', bOpen('btn-subtle','go-tab')+' data-tab="mesh">' + esc(tr('mesh.open')) + '</button>', 'overview-mesh-row') + '<div class="hairline-row"><div class="row-lead"><span class="row-lead-icon" aria-hidden="true">' + iconSvg('route', 16) + '</span><div class="row-body"><span class="row-kicker">' + esc(tr('row.routeVerdict')) + '</span><div class="row-main" data-role="envelope-verdict">' + esc(latestVerdictText()) + '</div>' + (actionSub ? '<div class="row-sub">' + esc(actionSub) + '</div>' : '') + '</div></div><div class="row-actions"><button type="button" class="btn-subtle" data-action="go-tab" data-tab="route">' + esc(tr('row.diagnoseUrl')) + '</button></div></div>' + hRow(iconSvg('lan', 16), tr('row.lanPush'), tech('mono', state.lanGatewayIp + ':7890'), '', bOpen('btn-subtle','go-tab')+' data-tab="lan">' + esc(tr('row.openLan')) + '</button>') + '</section>'
+'<section class="primary-stage"><div class="status-eyebrow"><span class="status-dot' + (state.enabled ? ' is-connected' : '') + '" aria-hidden="true"></span><span>' + esc(state.enabled ? tr('status.connected') : tr('status.standby')) + '</span><span>·</span>' + tech('mono', protoLabel) + '<span>·</span>' + tech('mono tabular-nums', '0.0%') + '</div><div class="hero-block"><div class="status-ring' + (state.enabled ? ' is-on' : '') + '">' + iconSvg('power', 20) + '</div><div class="hero-copy"><div class="hero-title-row"><h1 class="hero-title">' + esc(nodeCity(node)) + '</h1>' + tech('iso-pill', node.iso) + '</div><div class="hero-metrics">' + tech('mono tabular-nums', node.rttMs + ' ms') + '<span>·</span>' + tech('mono tabular-nums', state.throughputMbps) + '<span>·</span>' + tech('mono tabular-nums', 'v' + state.stateVersion) + '</div></div></div>' + exitCapsuleHtml + '<div class="controls-bar">' + bOpen('primary-cta' + (state.enabled ? '' : ' is-standby'), 'toggle-power') + '>' + iconSvg('power', 16) + '<span>' + esc(state.enabled ? tr('cta.disconnect') : tr('cta.connect')) + '</span></button><div class="mode-seg" role="group">' + segHtml + '</div>' + sBtn('quick-heal', iconSvg('heal', 15) + '<span>' + esc(tr('heal.btn')) + '</span>') + sBtn('hot-recover', iconSvg('refresh', 15) + '<span>' + esc(tr('recover.btn')) + '</span>') + '</div></section><section class="hairline-list">' + hRow(tech('iso-pill', node.iso), tr('row.exit'), '<span>' + esc(nodeCity(node)) + '</span>' + tech('pill-neutral mono tabular-nums', node.rttMs + ' ms') + tech('pill-neutral mono', protoLabel), '', sBtn('go-tab', esc(tr('row.switch')), ' data-tab="nodes"')) + aiRowHtml + hRow('<span class="status-dot' + toneToDotClass(meshTone) + '" aria-hidden="true"></span>', tr('mesh.rowLabel'), truthPill(meshTone, 'data-mesh-truth', meshTruth, tr('mesh.truth.' + meshTruth)) + '<span class="row-sub">' + esc(tr('mesh.peersCount', { count: meshPeerCount })) + '</span>' + (meshVip ? tech('pill-neutral mono', meshVip) : ''), '', sBtn('go-tab', esc(tr('mesh.open')), ' data-tab="mesh"'), 'overview-mesh-row') + '<div class="hairline-row"><div class="row-lead"><span class="row-lead-icon" aria-hidden="true">' + iconSvg('route', 16) + '</span><div class="row-body"><span class="row-kicker">' + esc(tr('row.routeVerdict')) + '</span><div class="row-main" data-role="envelope-verdict">' + esc(latestVerdictText()) + '</div>' + (actionSub ? '<div class="row-sub">' + esc(actionSub) + '</div>' : '') + '</div></div><div class="row-actions">' + sBtn('go-tab', esc(tr('row.diagnoseUrl')), ' data-tab="route"') + '</div></div>' + hRow(iconSvg('lan', 16), tr('row.lanPush'), tech('mono', state.lanGatewayIp + ':7890'), '', sBtn('go-tab', esc(tr('row.openLan')), ' data-tab="lan"')) + '</section>'
 );
 }
 function buildNodeRows() {
@@ -1102,14 +1116,14 @@ vpnCardHtml =
 '<div class="vpn-card" data-role="circle-vpn-share-card" data-circle-id="' + esc(activeCircle.circle_id) + '"><div class="vpn-card-head"><div class="vpn-card-copy"><span class="vpn-card-title">' + esc(tr('circle.vpnTitle')) + '</span><span class="vpn-card-sub">' + esc(tr('circle.vpnSub')) + '</span></div><button type="button" class="toggle-switch' + (vpnOn ? ' is-on' : '') + '" data-action="toggle-circle-vpn" aria-pressed="' + (vpnOn ? 'true' : 'false') + '"><span class="toggle-thumb"></span></button></div>' + vpnExtra + '</div>';
 }
 return (
-fwBannerHtml + pendingHtml + '<div class="section-head"><h1 class="section-title">' + esc(tr('liquid.title')) + '</h1>' + truthPill(lqTone, 'data-liquid-status-truth', lqTruth, tr('liquid.truth.' + lqTruth), 'liquid-status-truth') + '</div>' + circleIsoHtml + '<div class="section-head"><div class="row-lead">' + circleHeadLeft + '<span class="section-hint">' + esc(tr('mesh.peersCount', { count: peers.length })) + '</span></div><button type="button" class="btn-subtle" data-action="open-new-circle">' + iconSvg('plus', 14) + '<span>' + esc(tr('circle.new')) + '</span></button></div><div class="hairline-list" data-role="circle-peers-list">' + peersHtml + '</div>' + vpnCardHtml + '<div class="hairline-list">' + hRow(
+fwBannerHtml + pendingHtml + '<div class="section-head"><h1 class="section-title">' + esc(tr('liquid.title')) + '</h1>' + truthPill(lqTone, 'data-liquid-status-truth', lqTruth, tr('liquid.truth.' + lqTruth), 'liquid-status-truth') + '</div>' + circleIsoHtml + '<div class="section-head"><div class="row-lead">' + circleHeadLeft + '<span class="section-hint">' + esc(tr('mesh.peersCount', { count: peers.length })) + '</span></div>' + sBtn('open-new-circle', iconSvg('plus', 14) + '<span>' + esc(tr('circle.new')) + '</span>') + '</div><div class="hairline-list" data-role="circle-peers-list">' + peersHtml + '</div>' + vpnCardHtml + '<div class="hairline-list">' + hRow(
 '<span class="status-dot' + toneToDotClass(lqTone) + '" aria-hidden="true"></span>',
 tr('liquid.shareLabel'),
 '<span>' + esc(tr('liquid.egressSummary', { verified: lq.verified_egress_count || 0, paired: lq.paired_nodes_count || 0 })) + '</span>' + tech('pill-neutral mono', lq.local_node_id || 'local'),
 '',
 '<div class="mode-seg mode-seg-sm" role="group">' + shareSegHtml + '</div>',
 'liquid-policy-row'
-) + '</div><div class="inline-form"><label class="field-group"><span class="field-label">' + esc(tr('liquid.probeTarget')) + '</span><input type="text" class="text-input mono tech-ltr" data-tech-field="1" dir="ltr" id="router-liquid-target" value="' + esc(state.liquidTarget) + '" placeholder="github.com"></label><div class="qos-group" role="group">' + qosHtml + '</div><button type="button" class="btn-subtle" data-action="run-liquid-route">' + esc(tr('liquid.probeBtn')) + '</button></div>' + decisionHtml + '<div class="sub-divider"><div class="section-head"><h2 class="section-title">' + esc(tr('pair.title')) + '</h2><button type="button" class="btn-subtle" data-action="create-pair">' + iconSvg('qr', 14) + '<span>' + esc(tr('pair.generate')) + '</span></button></div>' + pairBodyHtml + '</div><div class="sub-divider"><div class="section-head"><h2 class="section-title">' + esc(tr('mesh.title')) + '</h2>' + truthPill(overallTone, 'data-mesh-truth', overallTruth, tr('mesh.truth.' + overallTruth), 'mesh-overall-truth') + '</div><div class="section-hint">' + esc(tr('mesh.subtitle')) + '</div><div class="hairline-list">' + hRow('', tr('mesh.identity'), tech('mono', ms.local_pubkey_fingerprint || 'ed25519:pending'), tech('mono', ms.local_node_id || '')) + hRow('', tr('mesh.magicDns'), tech('mono', ms.magic_dns_suffix || 'flx-default.flx.mesh') + tech('pill-neutral mono', ms.local_virtual_ip || '100.64.0.2') + tech('pill-neutral mono', ms.active_interface || 'en0')) + '</div><div class="section-head"><h2 class="section-title">' + esc(tr('mesh.controlsTitle')) + '</h2></div><div class="hairline-list">' + hRow('', tr('mesh.subnetRouter'), subnetPills, '', '<button type="button" class="toggle-switch' + (state.subnetRouterEnabled ? ' is-on' : '') + '" data-action="toggle-subnet" aria-pressed="' + (state.subnetRouterEnabled ? 'true' : 'false') + '"><span class="toggle-thumb"></span></button>') + hRow('', tr('mesh.exitNode'), exitMetaHtml, '', '<button type="button" class="toggle-switch' + (state.exitNodeEnabled ? ' is-on' : '') + '" data-action="toggle-exit-node" aria-pressed="' + (state.exitNodeEnabled ? 'true' : 'false') + '"><span class="toggle-thumb"></span></button>') + '</div><div class="section-head"><h2 class="section-title">' + esc(tr('mesh.aclTitle')) + '</h2></div><div class="section-hint">' + esc(tr('mesh.aclSubtitle')) + '</div><div class="hairline-list">' + aclRowsHtml + '</div><div class="inline-form"><label class="field-group field-compact"><span class="field-label">' + esc(tr('mesh.aclPort')) + '</span><input type="text" class="text-input mono tech-ltr" data-tech-field="1" dir="ltr" id="router-mesh-port" value="' + esc(state.exposePort) + '" placeholder="17322"></label><label class="field-group"><span class="field-label">' + esc(tr('mesh.aclLabel')) + '</span><input type="text" class="text-input" id="router-mesh-label" value="' + esc(state.exposeLabel) + '" placeholder="mgo-agent"></label><label class="field-group"><span class="field-label">' + esc(tr('mesh.aclPeers')) + '</span><input type="text" class="text-input mono tech-ltr" data-tech-field="1" dir="ltr" id="router-mesh-peers" value="' + esc(state.exposePeers) + '" placeholder="flx://peer/..."></label><button type="button" class="btn-subtle" data-action="expose-port">' + esc(tr('mesh.aclExposeBtn')) + '</button></div>' + highRiskHtml + exposeNoticeHtml + '</div>'
+) + '</div><div class="inline-form"><label class="field-group"><span class="field-label">' + esc(tr('liquid.probeTarget')) + '</span><input type="text" class="text-input mono tech-ltr" data-tech-field="1" dir="ltr" id="router-liquid-target" value="' + esc(state.liquidTarget) + '" placeholder="github.com"></label><div class="qos-group" role="group">' + qosHtml + '</div>' + sBtn('run-liquid-route', esc(tr('liquid.probeBtn'))) + '</div>' + decisionHtml + '<div class="sub-divider"><div class="section-head"><h2 class="section-title">' + esc(tr('pair.title')) + '</h2>' + sBtn('create-pair', iconSvg('qr', 14) + '<span>' + esc(tr('pair.generate')) + '</span>') + '</div>' + pairBodyHtml + '</div><div class="sub-divider"><div class="section-head"><h2 class="section-title">' + esc(tr('mesh.title')) + '</h2>' + truthPill(overallTone, 'data-mesh-truth', overallTruth, tr('mesh.truth.' + overallTruth), 'mesh-overall-truth') + '</div><div class="section-hint">' + esc(tr('mesh.subtitle')) + '</div><div class="hairline-list">' + hRow('', tr('mesh.identity'), tech('mono', ms.local_pubkey_fingerprint || 'ed25519:pending'), tech('mono', ms.local_node_id || '')) + hRow('', tr('mesh.magicDns'), tech('mono', ms.magic_dns_suffix || 'flx-default.flx.mesh') + tech('pill-neutral mono', ms.local_virtual_ip || '100.64.0.2') + tech('pill-neutral mono', ms.active_interface || 'en0')) + '</div><div class="section-head"><h2 class="section-title">' + esc(tr('mesh.controlsTitle')) + '</h2></div><div class="hairline-list">' + hRow('', tr('mesh.subnetRouter'), subnetPills, '', bOpen('toggle-switch' + (state.subnetRouterEnabled ? ' is-on' : ''), 'toggle-subnet') + ' aria-pressed="' + (state.subnetRouterEnabled ? 'true' : 'false') + '"><span class="toggle-thumb"></span></button>') + hRow('', tr('mesh.exitNode'), exitMetaHtml, '', bOpen('toggle-switch' + (state.exitNodeEnabled ? ' is-on' : ''), 'toggle-exit-node') + ' aria-pressed="' + (state.exitNodeEnabled ? 'true' : 'false') + '"><span class="toggle-thumb"></span></button>') + '</div><div class="section-head"><h2 class="section-title">' + esc(tr('mesh.aclTitle')) + '</h2></div><div class="section-hint">' + esc(tr('mesh.aclSubtitle')) + '</div><div class="hairline-list">' + aclRowsHtml + '</div><div class="inline-form"><label class="field-group field-compact"><span class="field-label">' + esc(tr('mesh.aclPort')) + '</span><input type="text" class="text-input mono tech-ltr" data-tech-field="1" dir="ltr" id="router-mesh-port" value="' + esc(state.exposePort) + '" placeholder="17322"></label><label class="field-group"><span class="field-label">' + esc(tr('mesh.aclLabel')) + '</span><input type="text" class="text-input" id="router-mesh-label" value="' + esc(state.exposeLabel) + '" placeholder="mgo-agent"></label><label class="field-group"><span class="field-label">' + esc(tr('mesh.aclPeers')) + '</span><input type="text" class="text-input mono tech-ltr" data-tech-field="1" dir="ltr" id="router-mesh-peers" value="' + esc(state.exposePeers) + '" placeholder="flx://peer/..."></label>' + sBtn('expose-port', esc(tr('mesh.aclExposeBtn'))) + '</div>' + highRiskHtml + exposeNoticeHtml + '</div>'
 );
 }
 function renderLeases() {
@@ -1169,11 +1183,11 @@ var pairUri = 'flx://pair?gw=' + ip + '&http=7890&socks=7891';
 var qrSvg = QrMod.renderQrSvg(pairUri, 148);
 function endpointRow(key, label, value) {
 return (
-'<div class="hairline-row"><div class="row-body"><span class="row-kicker">' + esc(label) + '</span>' + tech('row-main mono', value) + '</div><button type="button" class="btn-subtle" data-action="copy-text" data-copy-key="' + key + '" data-copy-val="' + esc(value) + '">' + esc(state.copiedKey === key ? tr('lan.copied') : tr('lan.copy')) + '</button></div>'
+'<div class="hairline-row"><div class="row-body"><span class="row-kicker">' + esc(label) + '</span>' + tech('row-main mono', value) + '</div>' + sBtn('copy-text', esc(state.copiedKey === key ? tr('lan.copied') : tr('lan.copy')), ' data-copy-key="' + key + '" data-copy-val="' + esc(value) + '"') + '</div>'
 );
 }
 return (
-'<div class="section-head"><h1 class="section-title">' + esc(tr('lan.title')) + '</h1></div><div class="section-hint">' + esc(tr('lan.subtitle')) + '</div><div class="lan-grid"><div class="lan-qr-box"><div class="lan-qr-surface">' + qrSvg + '</div><span class="row-sub">' + esc(tr('lan.scanHint')) + '</span></div><div class="lan-endpoints hairline-list"><div class="hairline-row"><span class="row-main">' + esc(tr('lan.allowLan')) + '</span><button type="button" class="toggle-switch' + (state.allowLan ? ' is-on' : '') + '" data-action="toggle-lan" aria-pressed="' + (state.allowLan ? 'true' : 'false') + '"><span class="toggle-thumb"></span></button></div>' + endpointRow('http', tr('lan.httpProxy'), httpUrl) + endpointRow('socks', tr('lan.socksProxy'), socksUrl) + endpointRow('pac', tr('lan.pacUrl'), pacUrl) + endpointRow('pair', tr('lan.pairUri'), pairUri) + '</div></div>'
+'<div class="section-head"><h1 class="section-title">' + esc(tr('lan.title')) + '</h1></div><div class="section-hint">' + esc(tr('lan.subtitle')) + '</div><div class="lan-grid"><div class="lan-qr-box"><div class="lan-qr-surface">' + qrSvg + '</div><span class="row-sub">' + esc(tr('lan.scanHint')) + '</span></div><div class="lan-endpoints hairline-list"><div class="hairline-row"><span class="row-main">' + esc(tr('lan.allowLan')) + '</span>' + bOpen('toggle-switch' + (state.allowLan ? ' is-on' : ''), 'toggle-lan') + ' aria-pressed="' + (state.allowLan ? 'true' : 'false') + '"><span class="toggle-thumb"></span></button></div>' + endpointRow('http', tr('lan.httpProxy'), httpUrl) + endpointRow('socks', tr('lan.socksProxy'), socksUrl) + endpointRow('pac', tr('lan.pacUrl'), pacUrl) + endpointRow('pair', tr('lan.pairUri'), pairUri) + '</div></div>'
 );
 }
 function renderSettings() {
@@ -1206,7 +1220,7 @@ else if (state.tab === 'lan') contentHtml = renderLan();
 else if (state.tab === 'settings') contentHtml = renderSettings();
 else contentHtml = renderOverview();
 appEl.innerHTML =
-'<nav class="router-nav" aria-label="Primary"><button type="button" class="nav-brand flx-brand-trigger" data-action="play-brand-motion" aria-label="flx">' + iconSvg('brand', 24) + '<span class="nav-brand-label">flx</span></button><div class="nav-items">' + navBtns + '</div><div class="nav-utilities"><button type="button" class="util-btn' + (state.tab === 'settings' ? ' is-active' : '') + '" data-action="go-tab" data-tab="settings" aria-label="' + esc(tr('nav.settings')) + '">' + iconSvg('settings', 17) + '</button><button type="button" class="util-btn" data-action="open-lang" aria-label="' + esc(tr('lang.label')) + '">' + iconSvg('languages', 17) + '</button><button type="button" class="util-btn" data-action="open-theme" aria-label="' + esc(tr('theme.label')) + '">' + iconSvg(resolveColorScheme(resolveTheme()) === 'dark' ? 'moon' : 'sun', 17) + '</button></div></nav><main class="router-main"><div class="router-core" id="flx-router-core">' + contentHtml + '</div></main>';
+'<nav class="router-nav" aria-label="Primary">' + bOpen('nav-brand flx-brand-trigger', 'play-brand-motion') + ' aria-label="flx">' + iconSvg('brand', 24) + '<span class="nav-brand-label">flx</span></button><div class="nav-items">' + navBtns + '</div><div class="nav-utilities">' + bOpen('util-btn' + (state.tab === 'settings' ? ' is-active' : ''), 'go-tab') + ' data-tab="settings" aria-label="' + esc(tr('nav.settings')) + '">' + iconSvg('settings', 17) + '</button>' + bOpen('util-btn', 'open-lang') + ' aria-label="' + esc(tr('lang.label')) + '">' + iconSvg('languages', 17) + '</button>' + bOpen('util-btn', 'open-theme') + ' aria-label="' + esc(tr('theme.label')) + '">' + iconSvg(resolveColorScheme(resolveTheme()) === 'dark' ? 'moon' : 'sun', 17) + '</button></div></nav><main class="router-main"><div class="router-core" id="flx-router-core">' + contentHtml + '</div></main>';
 return true;
 }
 function renderPopover() {
@@ -1296,15 +1310,14 @@ bodyHtml =
 { id: 'strict_hold', label: tr('grp.out.strict_hold') },
 { id: 'fallback_default', label: tr('grp.out.fallback_default') }
 ], gd.outage_policy) + '</div></div>';
-footHtml =
-'<div class="modal-foot">' + (!gd.isNew ? sBtn('delete-draft-group', esc(tr('subs.delete'))) : '<span></span>') + '<div class="modal-foot-end"><button type="button" class="btn-subtle" data-action="close-popover">' + esc(tr('pair.dismiss')) + '</button><button type="button" class="btn-primary-sm" data-action="save-draft-group"' + (canSaveGrp ? '' : ' disabled') + '>' + esc(tr('grp.save')) + '</button></div></div>';
+footHtml = '<div class="modal-foot">' + (!gd.isNew ? sBtn('delete-draft-group', esc(tr('subs.delete'))) : '<span></span>') + '<div class="modal-foot-end">' + sBtn('close-popover', esc(tr('pair.dismiss'))) + bOpen('btn-primary-sm', 'save-draft-group') + (canSaveGrp ? '' : ' disabled') + '>' + esc(tr('grp.save')) + '</button></div></div>';
 } else if (state.activePopover === 'feedback') {
 isModal = true;
 title = tr('fb.title');
 var hasSum = state.fbSummary.trim().length > 0;
-var canSubFb = Boolean(state.fbConsent && hasSum && !state.fbBusy);
 var pv = state.fbPreview;
 var pvVerified = Boolean(pv && pv.redaction_report && pv.redaction_report.verified);
+var canSubFb = Boolean(state.fbConsent && hasSum && pvVerified && !state.fbBusy);
 var pvCount = (pv && pv.redaction_report && typeof pv.redaction_report.total_redactions === 'number') ? pv.redaction_report.total_redactions : 0;
 var pvText = pv ? (pv.json_plaintext || pv.markdown_bundle || '') : '';
 bodyHtml =
@@ -1313,8 +1326,7 @@ bodyHtml =
 { id: 'feature', label: tr('fb.kind.feature') },
 { id: 'friction', label: tr('fb.kind.friction') }
 ], state.fbKind) + '<textarea class="text-area" id="router-fb-summary" placeholder="' + esc(tr('fb.summaryPh')) + '">' + esc(state.fbSummary) + '</textarea><input type="text" class="text-input" id="router-fb-contact" value="' + esc(state.fbContact) + '" placeholder="' + esc(tr('fb.contactPh')) + '" autocomplete="off"><div class="vpn-card-row">' + monoCheckBtn('toggle-fb-env', state.fbIncludeEnv, tr('fb.includeEnv')) + bOpen('btn-subtle','refresh-fb-preview') + (!hasSum || state.fbBusy ? ' disabled' : '') + '>' + esc(tr('fb.previewBtn')) + '</button></div><div class="fb-preview-card" data-role="fb-preview-card"><button type="button" class="fb-preview-head" data-action="toggle-fb-preview"><span>' + esc(tr('fb.previewTitle')) + '</span>' + (pvVerified ? '<span class="pill-success" data-role="fb-redaction-verified">' + esc(tr('fb.previewOk', { count: pvCount })) + '</span>' : iconSvg(state.fbPreviewOpen ? 'chevronDown' : 'chevronRight', 14)) + '</button>' + (state.fbPreviewOpen ? '<pre class="fb-preview-pre tech-ltr" data-role="fb-preview-text" data-tech-field="1" dir="ltr">' + esc(pvText || tr('fb.previewEmpty')) + '</pre>' : '') + '</div>' + monoCheckBtn('toggle-fb-consent', state.fbConsent, tr('fb.consent'), ' data-role="fb-consent-check"') + (state.fbError ? '<div class="amber-strip" data-role="fb-error"><span>' + esc(state.fbError) + '</span></div>' : '') + (state.fbNotice ? '<div class="vpn-status-line" data-role="fb-notice"><span class="status-dot is-connected" aria-hidden="true"></span><span>' + esc(state.fbNotice) + '</span></div>' : '') + '</div>';
-footHtml =
-'<div class="modal-foot"><button type="button" class="btn-subtle" data-action="copy-fb-bundle"' + (canSubFb ? '' : ' disabled') + '>' + esc(tr('fb.copyBtn')) + '</button><button type="button" class="btn-subtle" data-action="submit-fb" data-channel="mailto"' + (canSubFb ? '' : ' disabled') + '>' + esc(tr('fb.emailBtn')) + '</button><button type="button" class="btn-subtle" data-action="submit-fb" data-channel="github-url"' + (canSubFb ? '' : ' disabled') + '>' + esc(tr('fb.githubBtn')) + '</button><div class="modal-foot-end"><button type="button" class="btn-primary-sm" data-action="submit-fb" data-channel="anonymous-relay"' + (canSubFb ? '' : ' disabled') + '>' + esc(tr('fb.relayBtn')) + '</button></div></div>';
+footHtml = '<div class="modal-foot">' + sBtn('copy-fb-bundle', esc(tr('fb.copyBtn')), canSubFb ? '' : ' disabled') + sBtn('submit-fb', esc(tr('fb.emailBtn')), ' data-channel="mailto"' + (canSubFb ? '' : ' disabled')) + sBtn('submit-fb', esc(tr('fb.githubBtn')), ' data-channel="github-url"' + (canSubFb ? '' : ' disabled')) + '<div class="modal-foot-end">' + bOpen('btn-primary-sm', 'submit-fb') + ' data-channel="anonymous-relay"' + (canSubFb ? '' : ' disabled') + '>' + esc(tr('fb.relayBtn')) + '</button></div></div>';
 }
 popoverEl.innerHTML =
 '<div class="popover-panel' + (isModal ? ' is-modal' : '') + '" role="dialog" aria-label="' + esc(title) + '"><div class="popover-head"><span class="popover-title">' + esc(title) + '</span><button type="button" class="util-btn" data-action="close-popover" aria-label="Close">' + iconSvg('close', 15) + '</button></div>' + searchHtml + (isModal || state.activePopover === 'new-circle' ? bodyHtml : '<div class="popover-body">' + bodyHtml + '</div>') + footHtml + '</div>';
@@ -1394,158 +1406,108 @@ return res;
 }
 function refreshCirclesAndGroups() {
 var loc = activeLocale();
-return Promise.all([
-rpc.call('circle.list', {}, loc).catch(function () { return null; }),
-rpc.call('group.list', {}, loc).catch(function () { return null; }),
-rpc.call('route.active_exits', {}, loc).catch(function () { return null; })
-]).then(function (r) {
+return Promise.all([rpc.call('circle.list', {}, loc).catch(function () { return null; }), rpc.call('group.list', {}, loc).catch(function () { return null; }), rpc.call('route.active_exits', {}, loc).catch(function () { return null; })]).then(function (r) {
 if (r[0] && r[0].ok && r[0].facts && Array.isArray(r[0].facts.circles) && r[0].facts.circles.length > 0) {
 state.circles = r[0].facts.circles;
-if (r[0].facts.circle_peers && typeof r[0].facts.circle_peers === 'object') {
-state.circlePeersByCircleId = toSafeMap(r[0].facts.circle_peers);
+if (r[0].facts.circle_peers && typeof r[0].facts.circle_peers === 'object') state.circlePeersByCircleId = toSafeMap(r[0].facts.circle_peers);
 }
-}
-if (r[1] && r[1].ok && r[1].facts && Array.isArray(r[1].facts.groups)) {
-state.outboundGroups = r[1].facts.groups;
-}
-if (r[2] && r[2].ok && r[2].facts && r[2].facts.active_exit_summary) {
-state.activeExits = r[2].facts.active_exit_summary;
-}
-renderApp();
-renderPopover();
+if (r[1] && r[1].ok && r[1].facts && Array.isArray(r[1].facts.groups)) state.outboundGroups = r[1].facts.groups;
+if (r[2] && r[2].ok && r[2].facts && r[2].facts.active_exit_summary) state.activeExits = r[2].facts.active_exit_summary;
+renderApp(); renderPopover();
 return { circlesEnv: r[0], groupsEnv: r[1], exitsEnv: r[2] };
 });
 }
-function hCall(method, extra) {
-return rpc.call(method, Object.assign({ actor_kind: 'human', actor_id: 'router-ui', trust: 'trusted_user' }, extra || {}), activeLocale());
-}
-function createCircle(displayName, explicitId) {
-var name = String(displayName || '').trim();
-if (!name) return Promise.resolve(null);
-var cid = explicitId || makeSlug(name, 'circle', state.circles.map(function (c) { return c.circle_id; }));
-return hCall('circle.create', { circle_id: cid, display_name: name }).then(function (env) {
+function hCall(m, ex) { return rpc.call(m, Object.assign({ actor_kind: 'human', actor_id: 'router-ui', trust: 'trusted_user' }, ex || {}), activeLocale()); }
+function createCircle(dn, eid) {
+var n = String(dn || '').trim();
+if (!n) return Promise.resolve(null);
+var cid = eid || makeSlug(n, 'circle', state.circles.map(function (c) { return c.circle_id; }));
+return hCall('circle.create', { circle_id: cid, display_name: n }).then(function (env) {
 state.lastEnvelope = env;
-if (env.ok) {
-state.selectedCircleId = (env.facts && env.facts.circle && env.facts.circle.circle_id) ? env.facts.circle.circle_id : cid;
-state.newCircleName = '';
-state.activePopover = null;
-return refreshCirclesAndGroups().then(function () { return env; });
-}
-renderPopover();
-return env;
+if (env.ok) { state.selectedCircleId = (env.facts && env.facts.circle && env.facts.circle.circle_id) ? env.facts.circle.circle_id : cid; state.newCircleName = ''; state.activePopover = null; return refreshCirclesAndGroups().then(function () { return env; }); }
+renderPopover(); return env;
 });
 }
-function setCircleVpnShare(circleId, mode, targetGroupId) {
-var req = { circle_id: String(circleId || state.selectedCircleId || 'personal'), mode: String(mode || 'disabled') };
-var gid = targetGroupId || (state.outboundGroups[0] ? state.outboundGroups[0].group_id : '');
-if (req.mode !== 'disabled' && gid) req.target_group_id = gid;
-return hCall('circle.set_vpn_share', req).then(function (env) {
-state.lastEnvelope = env;
-return refreshCirclesAndGroups().then(function () { return env; });
-});
+function setCircleVpnShare(cid, mode, tgid) {
+var m = String(mode || 'disabled'), req = { circle_id: String(cid || state.selectedCircleId || 'personal'), mode: m };
+var gid = tgid !== undefined ? String(tgid || '').trim() : (state.outboundGroups[0] ? state.outboundGroups[0].group_id : '');
+if (m !== 'disabled') {
+if (!gid || !state.outboundGroups.some(function (g) { return g.group_id === gid; })) {
+var err = { ok: false, code: 'INVALID_ARGUMENT', step_id: 'circle.set_vpn_share', facts: { field: 'target_group_id' }, message: 'Invalid target_group_id' };
+state.lastEnvelope = err; renderApp(); return Promise.resolve(err);
+}
+req.target_group_id = gid;
+}
+return hCall('circle.set_vpn_share', req).then(function (env) { state.lastEnvelope = env; return refreshCirclesAndGroups().then(function () { return env; }); });
 }
 function saveOutboundGroup(spec) {
 if (!spec) return Promise.resolve(null);
-var name = String(spec.name || '').trim();
-var nodes = Array.isArray(spec.node_ids) ? spec.node_ids.filter(Boolean) : [];
-if (!name || nodes.length === 0) return Promise.resolve(null);
-var gid = spec.group_id || makeSlug(name, 'grp', state.outboundGroups.map(function (g) { return g.group_id; }));
-return hCall('group.upsert', {
-group_id: gid, name: name, enabled: spec.enabled !== false, node_ids: nodes,
-strategy: spec.strategy || 'fastest', outage_policy: spec.outage_policy || 'strict_hold',
-bindings: Array.isArray(spec.bindings) ? spec.bindings : []
-}).then(function (env) {
+var n = String(spec.name || '').trim(), nodes = Array.isArray(spec.node_ids) ? spec.node_ids.filter(Boolean) : [];
+if (!n || nodes.length === 0) return Promise.resolve(null);
+var gid = spec.group_id || makeSlug(n, 'grp', state.outboundGroups.map(function (g) { return g.group_id; }));
+return hCall('group.upsert', { group_id: gid, name: n, enabled: spec.enabled !== false, node_ids: nodes, strategy: spec.strategy || 'fastest', outage_policy: spec.outage_policy || 'strict_hold', bindings: Array.isArray(spec.bindings) ? spec.bindings : [] }).then(function (env) {
 state.lastEnvelope = env;
-if (env.ok) {
-state.groupDraft = null;
-state.activePopover = null;
-return refreshCirclesAndGroups().then(function () { return env; });
-}
-renderPopover();
-return env;
+if (env.ok) { state.groupDraft = null; state.activePopover = null; return refreshCirclesAndGroups().then(function () { return env; }); }
+renderPopover(); return env;
 });
 }
-function toggleOutboundGroup(groupId, enabled) {
-return hCall('group.toggle', { group_id: String(groupId || ''), enabled: Boolean(enabled) }).then(function (env) {
-state.lastEnvelope = env;
-return refreshCirclesAndGroups().then(function () { return env; });
-});
+function toggleOutboundGroup(gid, en) {
+return hCall('group.toggle', { group_id: String(gid || ''), enabled: Boolean(en) }).then(function (env) { state.lastEnvelope = env; return refreshCirclesAndGroups().then(function () { return env; }); });
 }
 function deleteOutboundGroup(groupId) {
-return hCall('group.delete', { group_id: String(groupId || '') }).then(function (env) {
+var gid = String(groupId || '');
+return hCall('group.delete', { group_id: gid }).then(function (env) {
 state.lastEnvelope = env;
 if (env.ok) {
-state.groupDraft = null;
-state.activePopover = null;
-return refreshCirclesAndGroups().then(function () { return env; });
+var ci;
+for (ci = 0; ci < state.circles.length; ci += 1) {
+var pol = state.circles[ci].vpn_share_policy;
+if (pol && pol.target_group_id === gid) state.circles[ci].vpn_share_policy = { mode: 'disabled', target_group_id: null };
 }
-renderPopover();
-return env;
+state.groupDraft = null; state.activePopover = null; return refreshCirclesAndGroups().then(function () { return env; });
+}
+renderPopover(); return env;
 });
 }
 function loadFeedbackPreview(opts) {
-var o = opts || {};
-var summary = String(o.summary !== undefined ? o.summary : state.fbSummary).trim();
-if (!summary) return Promise.resolve(null);
-state.fbSummary = summary;
+var o = opts || {}, s = String(o.summary !== undefined ? o.summary : state.fbSummary).trim();
+if (!s) return Promise.resolve(null);
+state.fbSummary = s;
 if (o.kind) state.fbKind = o.kind;
 if (o.contact !== undefined) state.fbContact = String(o.contact);
 if (o.includeEnv !== undefined) state.fbIncludeEnv = Boolean(o.includeEnv);
-state.fbBusy = true;
-state.fbError = '';
-renderPopover();
-var req = { kind: state.fbKind, summary: summary, include_env: state.fbIncludeEnv };
+state.fbBusy = true; state.fbError = ''; renderPopover();
+var req = { kind: state.fbKind, summary: s, include_env: state.fbIncludeEnv };
 if (state.fbContact.trim()) req.contact_optional = state.fbContact.trim();
 return hCall('feedback.preview', req).then(function (env) {
-state.fbBusy = false;
-state.lastEnvelope = env;
-if (env.ok && env.facts && env.facts.preview) {
-state.fbPreview = env.facts.preview;
-state.fbPreviewOpen = true;
-} else {
-state.fbError = env.diagnostic || I18n.renderEnvelopeMessage(env, state.localePref) || env.code;
-}
-renderPopover();
-return env;
+state.fbBusy = false; state.lastEnvelope = env;
+if (env.ok && env.facts && env.facts.preview) { state.fbPreview = env.facts.preview; state.fbPreviewOpen = true; }
+else { state.fbError = env.diagnostic || I18n.renderEnvelopeMessage(env, state.localePref) || env.code; }
+renderPopover(); return env;
 });
 }
-function submitFeedback(channel, explicitConsent) {
-var consented = explicitConsent !== undefined ? Boolean(explicitConsent) : Boolean(state.fbConsent);
-var summary = state.fbSummary.trim();
-if (!summary) return Promise.resolve(null);
-state.fbBusy = true;
-state.fbError = '';
-state.fbNotice = '';
-renderPopover();
-var req = { channel: String(channel || 'anonymous-relay'), user_consented: consented, from_pending_crash: false, kind: state.fbKind, summary: summary, include_env: state.fbIncludeEnv };
+function submitFeedback(ch, expC) {
+var consented = expC !== undefined ? Boolean(expC) : Boolean(state.fbConsent), s = state.fbSummary.trim();
+if (!s) return Promise.resolve(null);
+state.fbBusy = true; state.fbError = ''; state.fbNotice = ''; renderPopover();
+var req = { channel: String(ch || 'anonymous-relay'), user_consented: consented, from_pending_crash: false, kind: state.fbKind, summary: s, include_env: state.fbIncludeEnv };
 if (state.fbContact.trim()) req.contact_optional = state.fbContact.trim();
 return hCall('feedback.submit', req).then(function (env) {
-state.fbBusy = false;
-state.lastEnvelope = env;
+state.fbBusy = false; state.lastEnvelope = env;
 if (env.ok && env.facts) {
 state.fbNotice = tr('fb.sentOk', { id: env.facts.feedback_id || 'ok' });
-var openUrl = channel === 'github-url' ? (env.facts.github && env.facts.github.issue_url) : (channel === 'mailto' ? (env.facts.mailto && env.facts.mailto.mailto_url) : '');
-if (openUrl && root.open) { try { root.open(openUrl, '_blank', 'noopener'); } catch (e) {} }
-} else {
-state.fbError = env.diagnostic || I18n.renderEnvelopeMessage(env, state.localePref) || env.code;
-}
-renderPopover();
-return env;
+var u = ch === 'github-url' ? (env.facts.github && env.facts.github.issue_url) : (ch === 'mailto' ? (env.facts.mailto && env.facts.mailto.mailto_url) : '');
+if (isSafeFeedbackOpenUrl(ch, u) && root.open) { try { root.open(u, '_blank', 'noopener,noreferrer'); } catch (e) {} }
+} else { state.fbError = env.diagnostic || I18n.renderEnvelopeMessage(env, state.localePref) || env.code; }
+renderPopover(); return env;
 });
 }
 function copyFeedbackBundle() {
-if (!state.fbConsent || !state.fbSummary.trim()) return Promise.resolve(null);
-var runCopy = function (pv) {
-var txt = (pv && (pv.markdown_bundle || pv.json_plaintext)) || '';
-if (txt && root.navigator && root.navigator.clipboard && root.navigator.clipboard.writeText) {
-root.navigator.clipboard.writeText(txt).catch(function () {});
-}
-return submitFeedback('local-bundle', true).then(function (env) {
-if (env && env.ok) { state.fbNotice = tr('fb.copiedOk'); renderPopover(); }
-return env;
-});
-};
-return state.fbPreview ? runCopy(state.fbPreview) : loadFeedbackPreview().then(function () { return runCopy(state.fbPreview); });
+var pvOk = Boolean(state.fbPreview && state.fbPreview.redaction_report && state.fbPreview.redaction_report.verified);
+if (!state.fbConsent || !state.fbSummary.trim() || !pvOk) return Promise.resolve(null);
+var txt = (state.fbPreview.markdown_bundle || state.fbPreview.json_plaintext) || '';
+if (txt && root.navigator && root.navigator.clipboard && root.navigator.clipboard.writeText) root.navigator.clipboard.writeText(txt).catch(function () {});
+return submitFeedback('local-bundle', true).then(function (env) { if (env && env.ok) { state.fbNotice = tr('fb.copiedOk'); renderPopover(); } return env; });
 }
 function sync(forceFull) {
 return rpc.syncIncremental(Boolean(forceFull), activeLocale()).then(applySyncResult);
@@ -2533,11 +2495,9 @@ saveOutboundGroup(state.groupDraft);
 } else if (act === 'delete-draft-group' && state.groupDraft && !state.groupDraft.isNew) {
 deleteOutboundGroup(state.groupDraft.group_id);
 } else if (act === 'set-fb-kind') {
-state.fbKind = btn.getAttribute('data-fb-kind') || 'bug';
-renderPopover();
+state.fbKind = btn.getAttribute('data-fb-kind') || 'bug'; resetFbPv(); renderPopover();
 } else if (act === 'toggle-fb-env') {
-state.fbIncludeEnv = !state.fbIncludeEnv;
-renderPopover();
+state.fbIncludeEnv = !state.fbIncludeEnv; resetFbPv(); renderPopover();
 } else if (act === 'refresh-fb-preview') {
 var fSumEl = $id('router-fb-summary');
 var fConEl = $id('router-fb-contact');
@@ -2572,15 +2532,9 @@ state.groupDraft.name = tgt.value;
 var sBtn = popoverEl.querySelector('[data-action="save-draft-group"]');
 if (sBtn) sBtn.disabled = !(state.groupDraft.name.trim().length > 0 && state.groupDraft.node_ids.length > 0);
 } else if (tgt.id === 'router-fb-summary') {
-state.fbSummary = tgt.value;
-var hasS = state.fbSummary.trim().length > 0;
-var pBtn = popoverEl.querySelector('[data-action="refresh-fb-preview"]');
-if (pBtn) pBtn.disabled = !hasS || state.fbBusy;
-var subBtns = popoverEl.querySelectorAll('[data-action="submit-fb"],[data-action="copy-fb-bundle"]');
-var bi;
-for (bi = 0; bi < subBtns.length; bi += 1) subBtns[bi].disabled = !(state.fbConsent && hasS && !state.fbBusy);
+state.fbSummary = tgt.value; resetFbPv(1);
 } else if (tgt.id === 'router-fb-contact') {
-state.fbContact = tgt.value;
+state.fbContact = tgt.value; resetFbPv(1);
 }
 });
 popoverEl.addEventListener('keydown', function (e) {
@@ -2709,6 +2663,7 @@ renderPopover();
 loadFeedbackPreview: loadFeedbackPreview,
 submitFeedback: submitFeedback,
 copyFeedbackBundle: copyFeedbackBundle,
+isSafeFeedbackOpenUrl: isSafeFeedbackOpenUrl,
 setHealReport: function (report, env) {
 state.healReport = report || null;
 if (env) state.healEnvelope = RpcMod.parseEnvelope(env);

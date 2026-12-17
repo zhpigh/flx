@@ -14,13 +14,17 @@ bash -n "${LINUX_DIR}/scripts/verify-linux.sh"
 sh -n "${LINUX_DIR}/freebsd/flx_daemon.rc"
 
 export PYTHONDONTWRITEBYTECODE=1
-python3 - <<'PY' "${LINUX_DIR}/gtk4/flx_wave18_models.py" "${LINUX_DIR}/gtk4/flx_wave3031_models.py" "${LINUX_DIR}/gtk4/flx_rpc_client.py" "${LINUX_DIR}/gtk4/flx_panel.py"
+python3 -O - <<'PY' "${LINUX_DIR}/gtk4/flx_wave18_models.py" "${LINUX_DIR}/gtk4/flx_feedback_sanitizer.py" "${LINUX_DIR}/gtk4/flx_feedback_sanitizer_kv.py" "${LINUX_DIR}/gtk4/flx_feedback_sanitizer_tokens.py" "${LINUX_DIR}/gtk4/flx_wave3031_models.py" "${LINUX_DIR}/gtk4/flx_rpc_client.py" "${LINUX_DIR}/gtk4/flx_panel.py"
 import ast, pathlib, sys
 for p in sys.argv[1:]:
     ast.parse(pathlib.Path(p).read_text(encoding="utf-8"), filename=p)
 PY
 
-PYTHONPATH="${LINUX_DIR}/gtk4" python3 - <<'PY'
+PYTHONPATH="${LINUX_DIR}/gtk4" python3 -O - "${LINUX_DIR}" <<'PY'
+import json, pathlib, sys
+linux_dir = pathlib.Path(sys.argv[1])
+repo_root = linux_dir.parent.parent
+from flx_feedback_sanitizer import sanitize_text, verify_clean
 from flx_wave18_models import (
     AUTO_FASTEST_OUTBOUND,
     LinuxFirewallGuide,
@@ -101,18 +105,61 @@ require(fb_grp.resolve_exit(offline, "US-RuleOnly") == "US-RuleOnly", "fallback_
 require(not ActiveExitSummary.compute([], [personal]).capsule_visible, "empty active exits must hide capsule")
 require(ActiveExitSummary.compute([grp], [personal]).capsule_visible, "active group must reveal capsule")
 
-# Wave 30: sovereign.feedback.v1 redaction + 3-route URLs + consent fail-closed
-sample_tok = "ghp_" + "1234567890abcdefghij"
-sample_path = "/Users/" + "alice_dev/docs/cfg"
-sample_pem = "-----BEGIN " + "PRIVATE KEY-----\nMIIEvAIBADAN\n-----END " + "PRIVATE KEY-----"
-raw_fb = f"Failed https://sub.secret.example/s?t=1 vless://550e8400-e29b-41d4-a716-446655440000@hk.private.net:443 Bearer eyJhbGciOiJIUzI1NiJ9.p.s password=TopSecret42 {sample_tok} 203.0.113.42 {sample_path} {sample_pem} 中文脱敏"
-prev = build_feedback_preview("bug", raw_fb, locale="zh-Hans", known_hosts=("hk.private.net",))
-require(prev is not None and prev.schema_version == FEEDBACK_SCHEMA_VERSION, "feedback preview schema mismatch")
-require(prev.redaction.verified and prev.redaction.total_redactions >= 7, "feedback redaction count mismatch")
-for leaked in ("sub.secret.example", "vless://", "TopSecret42", sample_tok, "203.0.113.42", "alice_dev", "hk.private.net", "MIIEvAIBADAN"):
+# Wave 30 & Wave 38: authoritative contracts/feedback-contract-vectors.json assertions
+vec_data = json.loads((repo_root / "contracts/feedback-contract-vectors.json").read_text(encoding="utf-8"))
+for v in vec_data["redaction_vectors"]:
+    clean, cnt, verr = sanitize_text(v["raw_input"], known_hosts=v["known_terms"], max_chars=v["max_chars"])
+    require(clean == v["expected_sanitized"], f"Vector {v['name']} mismatch: got={clean!r} exp={v['expected_sanitized']!r}")
+    require(verr is None, f"Vector {v['name']} verify_clean failed: {verr}")
+    require(sum(cnt.values()) >= v["expected_min_redactions"], f"Vector {v['name']} min redactions failed")
+    pv = build_feedback_preview("bug", v["raw_input"], locale="zh-Hans", known_hosts=v["known_terms"])
+    require(pv is not None and pv.redaction.verified and pv.schema_version == FEEDBACK_SCHEMA_VERSION, f"Vector {v['name']} preview failed")
+    for bad in v["forbidden_substrings"]:
+        require(bad not in pv.json_plaintext and bad not in pv.markdown_bundle, f"Vector {v['name']} leaked {bad}")
+
+for v in vec_data["utf8_cjk_vectors"]:
+    if "summary" in v:
+        pv = build_feedback_preview("bug", v["summary"], locale="zh-Hans", known_hosts=v["known_terms"])
+        require(pv is not None and pv.redaction.verified, f"CJK vector {v['name']} failed")
+        for req_s in v["expected_contains"]:
+            require(req_s in pv.sanitized_summary, f"CJK vector {v['name']} missing {req_s}")
+        for bad in v["forbidden_substrings"]:
+            require(bad not in pv.json_plaintext and bad not in pv.markdown_bundle, f"CJK vector {v['name']} leaked {bad}")
+    elif "repeat_phrase" in v:
+        pv = build_feedback_preview("bug", v["repeat_phrase"] * v["repeat_count"], locale="zh-Hans", known_hosts=v["known_terms"])
+        require(pv is not None and pv.redaction.verified, f"CJK overlong {v['name']} failed")
+        require(len(pv.sanitized_summary) <= v["expected_max_summary_chars"], "CJK summary cap exceeded")
+        require(len(pv.github_issue_url) <= v["expected_github_url_max_len"] and not pv.github_issue_url.endswith("%"), "GitHub URL cap/escape invalid")
+        require(len(pv.mailto_url) <= v["expected_mailto_url_max_len"] and not pv.mailto_url.endswith("%"), "Mailto URL cap/escape invalid")
+
+# Wave 35 extended secrets & fail-closed verify_clean negative controls
+extra_raw = (
+    "wireguard://k@1.2.3.4:51820 https%3A%2F%2Fsub.evil.example%2Fsub%3Ftoken%3Ds9 "
+    "AKIAIOSFODNN7EXAMPLE xoxb-1234567890-abcdef github_pat_1234567890abcdef "
+    "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJ1c2VyIn0.sig_secret_99 Basic dXNlcjpwYXNz "
+    "+AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA= AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA "
+    "2001:db8::42 /users/MixedUser/cfg -----begin rsa key-----\nUNCLOSED"
+)
+prev = build_feedback_preview("bug", extra_raw, locale="zh-Hans", known_hosts=("hk.private.net",))
+require(prev is not None and prev.redaction.verified, "Wave 35 extended preview must verify clean")
+for leaked in (
+    "wireguard://", "sub.evil.example", "AKIAIOSFODNN7EXAMPLE", "xoxb-1234567890",
+    "github_pat_1234567890", "sig_secret_99", "dXNlcjpwYXNz",
+    "+AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=", "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+    "2001:db8::42", "MixedUser", "UNCLOSED",
+):
     require(leaked not in prev.json_plaintext and leaked not in prev.markdown_bundle, f"leaked {leaked}")
-require("中文脱敏" in prev.sanitized_summary, "CJK text must survive redaction")
-require(len(prev.github_issue_url) <= MAX_GITHUB_URL_LEN and len(prev.mailto_url) <= MAX_MAILTO_URL_LEN, "URL cap exceeded")
+for unclean in (
+    '{"summary":"https://evil.example/x"}',
+    '{"summary":"https%3A%2F%2Fevil.example%2Fx"}',
+    '{"summary":"-----BEGIN ' + 'OPENSSH PRIVATE KEY-----"}',
+    '{"summary":"password=secret123"}',
+    '{"summary":"203.0.113.9"}',
+    '{"summary":"+AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="}',
+    '{"summary":"AKIAIOSFODNN7EXAMPLE"}',
+):
+    require(verify_clean(unclean) is not None, f"verify_clean failed open on {unclean}")
+
 ok_no, code_no = check_feedback_consent_gate(False, "anonymous-relay", prev)
 require((not ok_no) and "ConsentRequired" in code_no, "user_consented=False must fail closed")
 ok_yes, _ = check_feedback_consent_gate(True, "anonymous-relay", prev)
@@ -123,7 +170,21 @@ require(flx_panel.build_circle_switcher_model([personal], "personal")["visible"]
 client = FlxLinuxRpcClient()
 for m in ("circle.list", "circle.set_vpn_share", "group.upsert", "route.active_exits", "feedback.preview", "feedback.submit"):
     require(client.build_request(m, {})["method"] == m, f"RPC method mismatch: {m}")
-print("PASS clients/linux Python unit assertions (Wave 18B + Wave 30 + Wave 31)")
+# P0-2: circle.add_bridge exact AddBridgeDto contract
+captured_bridge = {}
+def _capture_call(method, params, locale=None):
+    captured_bridge["method"] = method
+    captured_bridge["params"] = params
+    return {"ok": True, "code": "OK"}
+client.call = _capture_call  # type: ignore[method-assign]
+client.circle_add_bridge("personal", "mac-01", "family", "nas-01", 443)
+require(captured_bridge["method"] == "circle.add_bridge", "circle_add_bridge method mismatch")
+bp = captured_bridge["params"]
+for req_k, exp_v in (("src_circle", "personal"), ("src_peer", "mac-01"), ("dst_circle", "family"), ("dst_peer", "nas-01"), ("dst_port", 443)):
+    require(bp.get(req_k) == exp_v, f"circle_add_bridge {req_k} mismatch: {bp}")
+for bad_k in ("source_circle_id", "target_circle_id", "allowed_ports"):
+    require(bad_k not in bp, f"stale key {bad_k} in circle_add_bridge")
+print("PASS clients/linux Python unit assertions (Wave 18B + Wave 30 + Wave 31 + Wave 38)")
 PY
 
 bash "${LINUX_DIR}/scripts/build-linux-packages.sh" --check-only

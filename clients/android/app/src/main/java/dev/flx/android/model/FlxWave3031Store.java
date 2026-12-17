@@ -93,9 +93,17 @@ public final class FlxWave3031Store {
         return created;
     }
 
-    public void cycleCircleVpnShare(String circleId) {
+    public boolean cycleCircleVpnShare(String circleId) {
+        List<OutboundGroup> groups = getOutboundGroups();
+        Set<String> validGroupIds = new HashSet<>();
+        String fallbackGroupId = "";
+        for (OutboundGroup g : groups) {
+            validGroupIds.add(g.groupId);
+            if (fallbackGroupId.isEmpty()) fallbackGroupId = g.groupId;
+        }
         List<CircleItem> all = getCircles();
         List<CircleItem> updated = new ArrayList<>();
+        boolean changed = false;
         for (CircleItem c : all) {
             if (c.circleId.equals(circleId)) {
                 String nextMode;
@@ -106,12 +114,27 @@ public final class FlxWave3031Store {
                 } else {
                     nextMode = FlxWave3031Models.VPN_SHARE_DISABLED;
                 }
-                updated.add(c.withVpnShare(nextMode, c.vpnShareTargetGroupId));
+                if (FlxWave3031Models.VPN_SHARE_DISABLED.equals(nextMode)) {
+                    updated.add(c.withVpnShare(FlxWave3031Models.VPN_SHARE_DISABLED, ""));
+                    changed = true;
+                } else {
+                    String targetGid = validGroupIds.contains(c.vpnShareTargetGroupId)
+                        ? c.vpnShareTargetGroupId
+                        : fallbackGroupId;
+                    if (targetGid.isEmpty()) {
+                        // Fail-closed: cannot enable exit_only/full_sub_sync without an existing target_group_id
+                        updated.add(c.withVpnShare(FlxWave3031Models.VPN_SHARE_DISABLED, ""));
+                    } else {
+                        updated.add(c.withVpnShare(nextMode, targetGid));
+                        changed = true;
+                    }
+                }
             } else {
                 updated.add(c);
             }
         }
         saveCircles(updated);
+        return changed;
     }
 
     public List<OutboundGroup> getOutboundGroups() {
@@ -187,6 +210,21 @@ public final class FlxWave3031Store {
         List<OutboundGroup> all = getOutboundGroups();
         all.removeIf(g -> g.groupId.equals(groupId));
         saveOutboundGroups(all);
+        // Referential integrity: clear VPN share on any circle bound to the deleted group
+        List<CircleItem> circles = getCircles();
+        List<CircleItem> nextCircles = new ArrayList<>(circles.size());
+        boolean modified = false;
+        for (CircleItem c : circles) {
+            if (groupId != null && groupId.equals(c.vpnShareTargetGroupId)) {
+                nextCircles.add(c.withVpnShare(FlxWave3031Models.VPN_SHARE_DISABLED, ""));
+                modified = true;
+            } else {
+                nextCircles.add(c);
+            }
+        }
+        if (modified) {
+            saveCircles(nextCircles);
+        }
     }
 
     public ActiveExitSummary getActiveExitSummary() {

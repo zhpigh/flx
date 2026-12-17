@@ -11,7 +11,7 @@ import {
   formatShortPairCode
 } from '../model/FlxWave18Models';
 import { HarmonyCopyBundle } from '../i18n/FlxHarmonyI18n';
-import { FlxCircle } from '../model/FlxWave3031Models';
+import { FlxCircle, FlxOutboundGroup } from '../model/FlxWave3031Models';
 import { FlxCirclesSection } from './FlxWave3031Panels';
 
 /**
@@ -32,6 +32,7 @@ export struct FlxMeshPanel {
   @Link shareRequests: FlxSubShareRequest[];
   @Link circles: FlxCircle[];
   @Link selectedCircleId: string;
+  @Prop outboundGroups: FlxOutboundGroup[] = [];
   @State customRelayUrl: string = '';
   @State lastRetestStatus: string = 'Not tested';
 
@@ -40,13 +41,19 @@ export struct FlxMeshPanel {
     this.lastRetestStatus = `Decision sent: ${decision}`;
   }
 
+  private visibleCirclePeers(): FlxMeshPeer[] {
+    return this.peers.filter((p) => (p.circleId ?? 'personal') === this.selectedCircleId);
+  }
+
   build() {
+    const visiblePeers = this.visibleCirclePeers();
     Scroll() {
       Column({ space: 16 }) {
         // Multi-Circle Hard Isolation (single-circle auto-hide + per-circle VPN share)
         FlxCirclesSection({
           palette: this.palette,
           copy: this.copy,
+          groups: this.outboundGroups,
           circles: $circles,
           selectedCircleId: $selectedCircleId
         })
@@ -116,9 +123,18 @@ export struct FlxMeshPanel {
         .borderRadius(12)
         .alignItems(HorizontalAlign.Start)
 
-        // 3-State Device Lifecycle
+        // 3-State Device Lifecycle (strictly isolated by selectedCircleId)
         Column({ space: 8 }) {
-          ForEach(this.peers, (peer: FlxMeshPeer) => {
+          if (visiblePeers.length === 0) {
+            Text(`0 peers in circle '${this.selectedCircleId}' (hard_isolated)`)
+              .fontSize(12)
+              .fontColor(this.palette.textSecondary)
+              .padding(12)
+              .width('100%')
+              .backgroundColor(this.palette.bgSubtle)
+              .borderRadius(10)
+          }
+          ForEach(visiblePeers, (peer: FlxMeshPeer) => {
             Column({ space: 8 }) {
               Row() {
                 Text(`${peer.displayName} (${peer.lifecycleState})`)

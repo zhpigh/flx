@@ -180,11 +180,21 @@ export class FlxHarmonyRpcClient {
     return this.call('circle.set_vpn_share', this.humanParams(extra), locale);
   }
 
-  circleAddBridge(sourceCircleId: string, targetCircleId: string, allowedPorts: number[], locale?: string): string {
+  circleAddBridge(
+    srcCircle: string,
+    srcPeer: string,
+    dstCircle: string,
+    dstPeer: string,
+    dstPort: number,
+    locale?: string
+  ): string {
+    const port = Math.max(0, Math.min(65535, Math.trunc(dstPort)));
     return this.call('circle.add_bridge', this.humanParams({
-      source_circle_id: sourceCircleId,
-      target_circle_id: targetCircleId,
-      allowed_ports: allowedPorts
+      src_circle: srcCircle,
+      src_peer: srcPeer,
+      dst_circle: dstCircle,
+      dst_peer: dstPeer,
+      dst_port: port
     }), locale);
   }
 

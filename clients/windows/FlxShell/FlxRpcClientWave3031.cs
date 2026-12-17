@@ -67,16 +67,20 @@ namespace Flx.Windows.Shell
         }
 
         public Task<string> AddCircleBridgeAsync(
-            string sourceCircleId,
-            string targetCircleId,
-            IReadOnlyList<int> allowedPorts,
+            string srcCircle,
+            string srcPeer,
+            string dstCircle,
+            string dstPeer,
+            ushort dstPort,
             string? locale = null,
             CancellationToken ct = default
         ) => CallAsync("circle.add_bridge", HumanWave31Params(new()
         {
-            ["source_circle_id"] = sourceCircleId,
-            ["target_circle_id"] = targetCircleId,
-            ["allowed_ports"] = allowedPorts
+            ["src_circle"] = srcCircle,
+            ["src_peer"] = srcPeer,
+            ["dst_circle"] = dstCircle,
+            ["dst_peer"] = dstPeer,
+            ["dst_port"] = dstPort
         }), locale, ct);
 
         // MARK: Wave 31 Custom Outbound Groups & Concurrent Active Exits

@@ -66,6 +66,7 @@ public struct FlxMeshPeer: Codable, Equatable, Sendable, Identifiable {
     public var lifecycleState: FlxMeshDeviceState
     public let ownership: FlxDeviceOwnership
     public var sharesEgress: Bool
+    public let circleId: String
 
     public init(
         id: String,
@@ -75,7 +76,8 @@ public struct FlxMeshPeer: Codable, Equatable, Sendable, Identifiable {
         rttMs: Int?,
         lifecycleState: FlxMeshDeviceState,
         ownership: FlxDeviceOwnership,
-        sharesEgress: Bool = true
+        sharesEgress: Bool = true,
+        circleId: String = "personal"
     ) {
         self.id = id
         self.displayName = displayName
@@ -85,6 +87,7 @@ public struct FlxMeshPeer: Codable, Equatable, Sendable, Identifiable {
         self.lifecycleState = lifecycleState
         self.ownership = ownership
         self.sharesEgress = sharesEgress
+        self.circleId = circleId
     }
 }
 
