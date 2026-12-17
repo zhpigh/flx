@@ -136,6 +136,10 @@ pub enum Commands {
         method: &'static str,
         params: serde_json::Value,
     },
+    Config {
+        method: &'static str,
+        params: serde_json::Value,
+    },
     Feedback {
         action: Box<FeedbackCommands>,
     },

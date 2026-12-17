@@ -1,6 +1,7 @@
 mod args;
 mod args_parse;
 mod args_parse_brain;
+mod args_parse_config;
 mod args_parse_feedback;
 mod args_parse_sub;
 mod cmd_feedback;
@@ -322,7 +323,9 @@ fn build_client_rpc(cmd: Commands) -> (&'static str, Value) {
         Commands::Sysproxy { action } => build_sysproxy_rpc(action),
         Commands::Liquid { action } => build_liquid_rpc(action),
         Commands::Route { action } => build_route_rpc(action),
-        Commands::Brain { method, params } => (method, params),
+        Commands::Brain { method, params } | Commands::Config { method, params } => {
+            (method, params)
+        }
         Commands::Feedback { .. }
         | Commands::Daemon(_)
         | Commands::Mcp { .. }

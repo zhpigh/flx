@@ -21,6 +21,7 @@ use flx_proto::{EwmaConfig, EwmaFailoverGroup, build_proto_outbound};
 use tokio::sync::RwLock;
 
 use crate::feedback_state::FeedbackRuntime;
+use crate::iceberg_state::IcebergRuntimeState;
 use crate::transfer_runtime::TransferRuntime;
 use crate::wave18_state::Wave18State;
 
@@ -61,6 +62,7 @@ pub struct DaemonRuntime {
     pub wave31: Arc<crate::handlers_wave31_circle_group::Wave31State>,
     pub brain: Arc<crate::handlers_wave46_brain::BrainRuntimeState>,
     pub feedback: Arc<FeedbackRuntime>,
+    pub iceberg: Arc<IcebergRuntimeState>,
     allow_loopback_sub_fetch: Arc<AtomicBool>,
     sysproxy_dry_run: Arc<AtomicBool>,
 }
@@ -74,6 +76,8 @@ impl DaemonRuntime {
             ("local".to_string(), mesh_snap.local_virtual_ip),
             (mesh_snap.local_node_id, mesh_snap.local_virtual_ip),
         ]);
+        let kill_switch = KillSwitch::new(true, true);
+        let iceberg = Arc::new(IcebergRuntimeState::new(kill_switch.clone()));
         Self {
             cp,
             mixed: Arc::new(RwLock::new(None)),
@@ -81,7 +85,7 @@ impl DaemonRuntime {
                 EwmaConfig::default(),
                 Vec::new(),
             ))),
-            kill_switch: KillSwitch::new(true, true),
+            kill_switch,
             scene: Arc::new(RwLock::new(SceneManager::default())),
             mesh: Arc::new(RwLock::new(mesh)),
             heal: Arc::new(RwLock::new(SelfHealEngine::default())),
@@ -103,6 +107,7 @@ impl DaemonRuntime {
             wave31: Arc::new(crate::handlers_wave31_circle_group::Wave31State::default()),
             brain: Arc::new(crate::handlers_wave46_brain::BrainRuntimeState::default()),
             feedback: Arc::new(FeedbackRuntime::default()),
+            iceberg,
             allow_loopback_sub_fetch: Arc::new(AtomicBool::new(false)),
             sysproxy_dry_run: Arc::new(AtomicBool::new(false)),
         }
@@ -330,6 +335,7 @@ impl DaemonRuntime {
             MixedInboundHandle::start(bind_addr, initial, self.kill_switch.clone()).await?;
         let listen = handle.listen_addr;
         *self.mixed.write().await = Some(handle);
+        self.iceberg.set_active_mixed_port(listen.port());
         Ok(listen)
     }
 
@@ -358,11 +364,9 @@ impl DaemonRuntime {
         None
     }
 
-    /// Return Mixed inbound runtime status if running.
     pub async fn mixed_status(&self) -> Option<MixedInboundStatus> {
         self.mixed.read().await.as_ref().map(|h| h.status())
     }
-    /// Return real-time upload/download throughput and active connection count from Mixed inbound.
     pub async fn traffic_stats(&self) -> TrafficStats {
         self.mixed
             .read()
@@ -371,7 +375,6 @@ impl DaemonRuntime {
             .map(|h| h.traffic().stats())
             .unwrap_or_default()
     }
-    /// Return bounded active/recent connection list from Mixed inbound.
     pub async fn list_connections(&self) -> Vec<TrafficConnectionRecord> {
         self.mixed
             .read()
@@ -380,18 +383,17 @@ impl DaemonRuntime {
             .map(|h| h.traffic().list_connections())
             .unwrap_or_default()
     }
-    /// Gracefully stop the Mixed inbound if active.
     pub async fn shutdown_mixed(&self) {
         if let Some(h) = self.mixed.write().await.take() {
             h.shutdown().await;
         }
+        self.iceberg.set_active_mixed_port(0);
     }
 }
 
 pub(crate) fn build_outbound_map(nodes: &[OutboundNode]) -> HashMap<String, Arc<dyn Outbound>> {
-    let mut map = HashMap::with_capacity(nodes.len());
-    for node in nodes {
-        map.insert(node.name.clone(), build_proto_outbound(node));
-    }
-    map
+    nodes
+        .iter()
+        .map(|n| (n.name.clone(), build_proto_outbound(n)))
+        .collect()
 }

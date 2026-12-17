@@ -8,6 +8,7 @@ pub mod dns;
 pub mod feedback;
 pub mod future;
 pub mod host;
+pub mod iceberg;
 pub mod isolated_proxy;
 pub mod json_compact;
 pub mod outbound;

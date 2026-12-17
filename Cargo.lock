@@ -405,6 +405,7 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2",
+ "sovereign-config-core",
  "thiserror",
  "tokio",
  "zeroize",
@@ -1166,6 +1167,42 @@ checksum = "6c82ecb6d3ec0fdcb95f7888314ae961077031c05fb6977ed0f27dab5433f17b"
 dependencies = [
  "libc",
  "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "sovereign-brain-core"
+version = "0.1.0"
+dependencies = [
+ "libc",
+ "serde",
+ "serde_json",
+ "sha2",
+ "sovereign-proto",
+ "thiserror",
+]
+
+[[package]]
+name = "sovereign-config-core"
+version = "0.1.0"
+dependencies = [
+ "hex",
+ "serde",
+ "serde_json",
+ "sha2",
+ "sovereign-brain-core",
+ "sovereign-proto",
+ "thiserror",
+]
+
+[[package]]
+name = "sovereign-proto"
+version = "0.1.0"
+dependencies = [
+ "hex",
+ "serde",
+ "serde_json",
+ "sha2",
+ "thiserror",
 ]
 
 [[package]]

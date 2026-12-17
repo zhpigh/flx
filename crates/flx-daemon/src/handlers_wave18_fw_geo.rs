@@ -135,6 +135,15 @@ pub(crate) fn try_route_wave18_rpc<'a>(
                         p,
                     )
                 })
+                .or_else(|| {
+                    crate::handlers_wave54_config::try_route_wave54_config_rpc(
+                        rt,
+                        catalog,
+                        locale_pref,
+                        other,
+                        p,
+                    )
+                })
         }
     }
 }

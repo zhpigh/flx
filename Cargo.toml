@@ -30,6 +30,7 @@ flx-capture = { path = "crates/flx-capture" }
 flx-heal = { path = "crates/flx-heal" }
 flx-daemon = { path = "crates/flx-daemon" }
 flx-ffi = { path = "crates/flx-ffi" }
+sovereign-config-core = { path = "/Users/zhanping/Projects/jvs/crates/sovereign-config-core" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 thiserror = "2"

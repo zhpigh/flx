@@ -160,6 +160,11 @@ pub async fn start_daemon_with_limits(
         }
     }
     let runtime = DaemonRuntime::new(cp.clone());
+    if config.confirm_window < Duration::from_secs(5) {
+        runtime.iceberg.set_deadman_override_ms(
+            u64::try_from(config.confirm_window.as_millis()).unwrap_or(250),
+        );
+    }
     if let Some(ref profile_path) = config.profile_path {
         let base_dir = profile_path.parent().filter(|p| !p.as_os_str().is_empty());
         let subs_path = base_dir

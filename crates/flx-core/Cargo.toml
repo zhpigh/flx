@@ -11,6 +11,7 @@ workspace = true
 
 [dependencies]
 flx-i18n.workspace = true
+sovereign-config-core.workspace = true
 blake3.workspace = true
 constant_time_eq.workspace = true
 serde.workspace = true

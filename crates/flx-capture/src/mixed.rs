@@ -111,6 +111,32 @@ impl MixedInboundHandle {
             ));
         }
         let listener = TcpListener::bind(bind_addr).await?;
+        Self::start_with_listener(listener, initial_state, kill_switch)
+    }
+
+    /// Start from a pre-bound loopback `std::net::TcpListener` for atomic zero-race `Rebind`.
+    pub fn start_from_std(
+        std_listener: std::net::TcpListener,
+        initial_state: MixedRoutingState,
+        kill_switch: KillSwitch,
+    ) -> std::io::Result<Self> {
+        let local = std_listener.local_addr()?;
+        if !local.ip().is_loopback() {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::PermissionDenied,
+                format!("mixed inbound refuses non-loopback bind address {local}"),
+            ));
+        }
+        std_listener.set_nonblocking(true)?;
+        let listener = TcpListener::from_std(std_listener)?;
+        Self::start_with_listener(listener, initial_state, kill_switch)
+    }
+
+    fn start_with_listener(
+        listener: TcpListener,
+        initial_state: MixedRoutingState,
+        kill_switch: KillSwitch,
+    ) -> std::io::Result<Self> {
         let listen_addr = listener.local_addr()?;
         let state = Arc::new(RwLock::new(initial_state));
         let tracker = ConnectionTracker::new();

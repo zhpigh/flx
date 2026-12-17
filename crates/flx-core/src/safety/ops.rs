@@ -313,4 +313,68 @@ impl ControlPlane {
     pub async fn catalog(&self) -> LocaleCatalog {
         self.inner.read().await.catalog.clone()
     }
+
+    /// Project a committed `sovereign.dual-iceberg.v1` snapshot onto the live in-memory profile
+    /// and bump `state_version` when any core routing/safety/appearance field changed.
+    #[inline(never)]
+    pub async fn sync_from_iceberg_snapshot(&self, snap: &crate::iceberg::ConfigSnapshot) -> u64 {
+        use crate::config::{RoutingMode, ThemeMode};
+        use crate::iceberg::{
+            KEY_EXIT_OUTBOUND, KEY_FAKE_IP, KEY_KILL_SWITCH, KEY_LANGUAGE, KEY_MODE, KEY_SNIFFING,
+            KEY_THEME,
+        };
+        let mut st = self.inner.write().await;
+        let mut changed = false;
+        if let Some(m) = snap
+            .get_str(KEY_MODE)
+            .and_then(|s| RoutingMode::parse(s).ok())
+            && st.profile.mode != m
+        {
+            st.profile.mode = m;
+            changed = true;
+        }
+        if let Some(ob) = snap.get_str(KEY_EXIT_OUTBOUND)
+            && st.profile.selected_outbound != ob
+        {
+            st.profile.selected_outbound = ob.to_string();
+            changed = true;
+        }
+        if let Some(t) = snap
+            .get_str(KEY_THEME)
+            .and_then(|s| ThemeMode::parse(s).ok())
+            && st.profile.theme != t
+        {
+            st.profile.theme = t;
+            changed = true;
+        }
+        if let Some(l) = snap.get_str(KEY_LANGUAGE)
+            && st.profile.locale != l
+        {
+            let _ = st.profile.set_locale(l);
+            changed = true;
+        }
+        if let Some(v) = snap.get_bool(KEY_FAKE_IP)
+            && st.profile.fake_ip != v
+        {
+            st.profile.fake_ip = v;
+            changed = true;
+        }
+        if let Some(v) = snap.get_bool(KEY_SNIFFING)
+            && st.profile.sniffing != v
+        {
+            st.profile.sniffing = v;
+            changed = true;
+        }
+        if let Some(v) = snap.get_bool(KEY_KILL_SWITCH)
+            && st.profile.kill_switch != v
+        {
+            st.profile.kill_switch = v;
+            changed = true;
+        }
+        if changed {
+            bump_version(&mut st)
+        } else {
+            st.state_version
+        }
+    }
 }

@@ -31,11 +31,13 @@ mod handlers_wave31_group;
 mod handlers_wave39_ladder;
 pub mod handlers_wave46_brain;
 mod handlers_wave5;
+mod handlers_wave54_config;
 mod handlers_wave6;
 mod handlers_wave8;
 mod handlers_web_share;
 mod handlers_wifi_guard;
 pub mod http_fetch;
+pub mod iceberg_state;
 pub mod latency;
 pub mod link_core;
 pub mod protocol;
@@ -64,6 +66,7 @@ pub use handlers_wave13::PrivacyPostureSnapshot;
 pub use handlers_wave31_circle_group::Wave31State;
 pub use handlers_wave46_brain::BrainRuntimeState;
 pub use http_fetch::{FetchedHttpBytes, fetch_bytes_hardened};
+pub use iceberg_state::{IcebergRuntimeState, TunWorkerState, sync_iceberg_to_runtime};
 pub use latency::{
     MAX_LATENCY_CONCURRENCY, NodeLatencyResult, probe_nodes_latency,
     probe_nodes_latency_with_resolver, probe_nodes_latency_with_transport,
