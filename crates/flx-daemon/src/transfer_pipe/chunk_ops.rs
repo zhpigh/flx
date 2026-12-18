@@ -10,13 +10,13 @@ use crate::handlers_wave8::now_unix_ms;
 
 use super::codec::{
     ChunkMacFields, clamp_expires_at_ms, compute_chunk_mac_input, compute_missing_ranges,
-    sha256_hex,
 };
 use super::fs_io::PreparedDestPaths;
 use super::offer_ops::{require_enabled_circle, require_online_circle_peer};
 use super::state::TransferPipeInner;
 use super::types::{PipeTransferState, TransferChunkInput, TransferChunkReceipt};
 
+#[derive(Debug)]
 pub(super) enum ChunkPlan {
     Duplicate(TransferChunkReceipt),
     Write(PathBuf),
@@ -44,6 +44,7 @@ pub(super) fn reserve_chunk_under_lock(
     local_peer_id: &str,
     owner_filter: Option<&str>,
     input: &TransferChunkInput,
+    observed_sha: &str,
     now_ms: u64,
 ) -> Result<ChunkPlan, GuardrailError> {
     let Some(s) = st.active.get(&input.transfer_id) else {
@@ -120,7 +121,6 @@ pub(super) fn reserve_chunk_under_lock(
             &format!("chunk length {} != expected {exp_len}", input.data.len()),
         ));
     }
-    let observed_sha = sha256_hex(&input.data);
     if !constant_time_eq(observed_sha.as_bytes(), input.chunk_sha256.as_bytes()) {
         return Err(GuardrailError::invalid_argument(
             "chunk_sha256",

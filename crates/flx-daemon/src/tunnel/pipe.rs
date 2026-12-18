@@ -4,7 +4,7 @@
 use std::io;
 use std::pin::Pin;
 use std::sync::Arc;
-use std::sync::atomic::Ordering;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::task::{Context, Poll};
 use std::time::Duration;
 
@@ -16,11 +16,10 @@ use tokio::task::{JoinHandle, JoinSet};
 
 use crate::conn_tracker::{ConnOpenSpec, LiveConnGuard, sanitize_conn_host_lossy};
 use crate::runtime::DaemonRuntime;
-use crate::tunnel::dial::dial_tunnel_upstream;
+use crate::tunnel::chain::{DialTunnelSpec, dial_tunnel_upstream};
 use crate::tunnel::guard::ValidatedTunnelTarget;
-use crate::tunnel::{
-    ActiveTunnelEntry, MAX_CONNS_PER_TUNNEL, TunnelStats, TunnelVia, unix_now_secs,
-};
+use crate::tunnel::hops::ValidatedHop;
+use crate::tunnel::{ActiveTunnelEntry, MAX_CONNS_PER_TUNNEL, TunnelStats, TunnelVia, unix_now_ms};
 
 pub(crate) struct TunnelLoopArgs {
     pub(crate) tunnel_id: String,
@@ -30,8 +29,12 @@ pub(crate) struct TunnelLoopArgs {
     pub(crate) rt: DaemonRuntime,
     pub(crate) via: TunnelVia,
     pub(crate) target: ValidatedTunnelTarget,
+    pub(crate) hops: Vec<ValidatedHop>,
     pub(crate) allow_loopback: bool,
+    pub(crate) allow_loopback_hops: bool,
+    pub(crate) enable_keepalive: bool,
     pub(crate) stats: Arc<TunnelStats>,
+    pub(crate) idle_reaped: Arc<AtomicU64>,
     pub(crate) shutdown_tx: watch::Sender<bool>,
     pub(crate) shutdown_rx: watch::Receiver<bool>,
     pub(crate) daemon_rx: Option<watch::Receiver<bool>>,
@@ -43,9 +46,12 @@ pub(crate) fn spawn_tunnel_loop(mut args: TunnelLoopArgs) -> JoinHandle<()> {
         let mut conns = JoinSet::new();
         let sleep = tokio::time::sleep(args.ttl);
         tokio::pin!(sleep);
-        let mut idle_tick = args
-            .max_idle_secs
-            .map(|s| tokio::time::interval(Duration::from_secs(s.clamp(1, 5))));
+        let mut idle_tick = args.max_idle_secs.map(|s| {
+            let period_ms = (s.saturating_mul(1000) / 4).clamp(100, 1000);
+            tokio::time::interval(Duration::from_millis(period_ms))
+        });
+        let hops_shared = Arc::new(args.hops);
+        let mut idle_expired = false;
         loop {
             while conns.try_join_next().is_some() {}
             tokio::select! {
@@ -56,10 +62,12 @@ pub(crate) fn spawn_tunnel_loop(mut args: TunnelLoopArgs) -> JoinHandle<()> {
                 _ = wait_idle_tick(&mut idle_tick) => {
                     if let Some(max_idle) = args.max_idle_secs
                         && args.stats.active_conns.load(Ordering::Acquire) == 0
-                        && unix_now_secs().saturating_sub(
-                            args.stats.last_activity_secs.load(Ordering::Relaxed)
-                        ) >= max_idle
+                        && unix_now_ms().saturating_sub(
+                            args.stats.last_activity_ms.load(Ordering::Acquire)
+                        ) >= max_idle.saturating_mul(1000)
                     {
+                        args.stats.idle_expired_flag.store(true, Ordering::Release);
+                        idle_expired = true;
                         break;
                     }
                 }
@@ -77,11 +85,28 @@ pub(crate) fn spawn_tunnel_loop(mut args: TunnelLoopArgs) -> JoinHandle<()> {
                     let rt_c = args.rt.clone();
                     let via_c = args.via.clone();
                     let target_c = args.target.clone();
+                    let hops_c = Arc::clone(&hops_shared);
                     let stats_c = Arc::clone(&args.stats);
                     let allow_lb = args.allow_loopback;
+                    let allow_lb_hops = args.allow_loopback_hops;
+                    let keepalive = args.enable_keepalive;
                     conns.spawn(async move {
                         let _guard = guard;
-                        run_forwarded_conn(stream, rt_c, via_c, target_c, allow_lb, stats_c, conn_rx).await;
+                        run_forwarded_conn(
+                            stream,
+                            ForwardConnArgs {
+                                rt: rt_c,
+                                via: via_c,
+                                target: target_c,
+                                hops: hops_c,
+                                allow_loopback: allow_lb,
+                                allow_loopback_hops: allow_lb_hops,
+                                enable_keepalive: keepalive,
+                                stats: stats_c,
+                            },
+                            conn_rx,
+                        )
+                        .await;
                     });
                 }
             }
@@ -96,7 +121,9 @@ pub(crate) fn spawn_tunnel_loop(mut args: TunnelLoopArgs) -> JoinHandle<()> {
             conns.abort_all();
             while conns.join_next().await.is_some() {}
         }
-        args.entries.write().await.remove(&args.tunnel_id);
+        if args.entries.write().await.remove(&args.tunnel_id).is_some() && idle_expired {
+            args.idle_reaped.fetch_add(1, Ordering::Relaxed);
+        }
     })
 }
 
@@ -144,39 +171,48 @@ impl ActiveConnGuard {
 
 impl Drop for ActiveConnGuard {
     fn drop(&mut self) {
+        self.0.touch_activity();
         self.0.active_conns.fetch_sub(1, Ordering::AcqRel);
     }
 }
 
-async fn run_forwarded_conn(
-    client: TcpStream,
+struct ForwardConnArgs {
     rt: DaemonRuntime,
     via: TunnelVia,
     target: ValidatedTunnelTarget,
+    hops: Arc<Vec<ValidatedHop>>,
     allow_loopback: bool,
+    allow_loopback_hops: bool,
+    enable_keepalive: bool,
     stats: Arc<TunnelStats>,
+}
+
+async fn run_forwarded_conn(
+    client: TcpStream,
+    args: ForwardConnArgs,
     mut shutdown_rx: watch::Receiver<bool>,
 ) {
     if *shutdown_rx.borrow() {
         return;
     }
-    let (rule_type, group, circle_id) = match &via {
+    let (rule_type, group, circle_id) = match &args.via {
         TunnelVia::Direct => ("DIRECT", None, None),
         TunnelVia::Group(g) => ("TUNNEL", Some(g.clone()), None),
         TunnelVia::Circle(c) => ("TUNNEL", None, Some(c.clone())),
         TunnelVia::Auto | TunnelVia::Outbound(_) => ("TUNNEL", None, None),
     };
-    let host = sanitize_conn_host_lossy(&target.host);
+    let host = sanitize_conn_host_lossy(&args.target.host);
     let conn_guard = (!host.is_empty()).then(|| {
-        rt.conn_tracker
+        args.rt
+            .conn_tracker
             .try_register(ConnOpenSpec {
                 network: "tcp".to_string(),
                 host,
-                port: target.port,
+                port: args.target.port,
                 rule_type: rule_type.to_string(),
-                rule_payload: via.label(),
+                rule_payload: args.via.label(),
                 group,
-                outbound: via.label(),
+                outbound: args.via.label(),
                 circle_id,
             })
             .ok()
@@ -184,13 +220,20 @@ async fn run_forwarded_conn(
     let conn_guard = conn_guard.flatten();
     let mut conn_cancel = conn_guard.as_ref().map(LiveConnGuard::cancel_rx);
     let pipe = async {
-        let Ok(mut upstream) = dial_tunnel_upstream(&rt, &via, &target, allow_loopback).await
-        else {
+        let spec = DialTunnelSpec {
+            via: &args.via,
+            target: &args.target,
+            hops: &args.hops,
+            allow_loopback: args.allow_loopback,
+            allow_loopback_hops: args.allow_loopback_hops,
+            enable_keepalive: args.enable_keepalive,
+        };
+        let Ok(mut upstream) = dial_tunnel_upstream(&args.rt, &spec).await else {
             return;
         };
         let mut counted_client = CountingStream {
             inner: client,
-            stats,
+            stats: args.stats,
             conn_guard: conn_guard.as_ref(),
         };
         let _ = copy_bidirectional(&mut counted_client, &mut upstream).await;

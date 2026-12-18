@@ -8,7 +8,7 @@ use super::guard::{
     contains_control_or_invisible, parse_target_host_port, validate_separate_host_port,
 };
 use super::hops::{
-    parse_via_hops_json, resolve_keepalive_secs, resolve_max_idle_secs, validate_reuse_key,
+    parse_via_hops_json, resolve_keepalive_secs, resolve_max_idle_secs_with_min, validate_reuse_key,
 };
 use super::{DEFAULT_TUNNEL_TTL_SECS, MAX_TUNNEL_TTL_SECS, TunnelOpenRequest, TunnelVia};
 
@@ -97,6 +97,7 @@ pub(crate) fn parse_open_request(
     p: &Value,
     default_owner_app: &str,
     ctx_qos: Option<QosClass>,
+    min_max_idle_secs: u64,
 ) -> Result<(TunnelOpenRequest, String), GuardrailError> {
     let obj = JsonObj::from_value(p, false)?;
     obj.deny_unknown(OPEN_KEYS, RPC_META_KEYS)?;
@@ -158,7 +159,11 @@ pub(crate) fn parse_open_request(
 
     let qos_class = ctx_qos.unwrap_or(QosClass::ControlTunnel);
     let keepalive_secs = resolve_keepalive_secs(obj.opt_u64("keepalive_secs")?, qos_class)?;
-    let max_idle_secs = resolve_max_idle_secs(obj.opt_u64("max_idle_secs")?, qos_class)?;
+    let max_idle_secs = resolve_max_idle_secs_with_min(
+        obj.opt_u64("max_idle_secs")?,
+        qos_class,
+        min_max_idle_secs,
+    )?;
     let reuse_key = match obj.opt_str("reuse_key")? {
         Some(raw) => Some(validate_reuse_key(&raw)?),
         None => None,

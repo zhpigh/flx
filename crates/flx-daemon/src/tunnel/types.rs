@@ -117,5 +117,7 @@ pub struct TunnelInfo {
     pub active_conns: u64,
     pub bytes_tx: u64,
     pub bytes_rx: u64,
+    #[serde(default)]
+    pub last_activity_ms: u64,
     pub expires_at: u64,
 }

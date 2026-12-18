@@ -75,7 +75,12 @@ async fn handle_tunnel_open(
         Err(env) => return *env,
     };
 
-    let (req, reason) = match parse_open_request(p, ctx.client_plane.as_str(), ctx.qos_class) {
+    let (req, reason) = match parse_open_request(
+        p,
+        ctx.client_plane.as_str(),
+        ctx.qos_class,
+        rt.tunnels.min_max_idle_secs(),
+    ) {
         Ok(v) => v,
         Err(err) => return err_env(cat, loc, step, err),
     };
@@ -129,6 +134,7 @@ async fn handle_tunnel_open(
             "reuse_key": info.reuse_key,
             "via_hops": jval(&info.via_hops),
             "reused": info.reused,
+            "last_activity_ms": info.last_activity_ms,
             "expires_at": info.expires_at,
             "tunnel": jval(&info),
         }),
@@ -212,12 +218,18 @@ async fn handle_tunnel_list(
     if let Some(ref owner) = owner_filter {
         tunnels.retain(|t| t.owner_app == *owner);
     }
+    let idle_reaped = rt.tunnels.idle_reaped_count();
     let sv = rt.cp.status().await.state_version;
     ok_connected(
         cat,
         loc,
         step,
         sv,
-        json!({ "state_version": sv, "count": tunnels.len(), "tunnels": jval(&tunnels) }),
+        json!({
+            "state_version": sv,
+            "count": tunnels.len(),
+            "idle_reaped": idle_reaped,
+            "tunnels": jval(&tunnels),
+        }),
     )
 }

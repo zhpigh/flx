@@ -218,15 +218,35 @@ impl TransferPipeManager {
         circles: &RwLock<CircleManager>,
         local_peer_id: &str,
         owner_filter: Option<&str>,
-        input: TransferChunkInput,
+        mut input: TransferChunkInput,
     ) -> Result<TransferChunkReceipt, GuardrailError> {
+        let (data_back, observed_sha) = if input.data.len() >= 16 * 1024 {
+            let raw = std::mem::take(&mut input.data);
+            tokio::task::spawn_blocking(move || {
+                let sha = sha256_hex(&raw);
+                (raw, sha)
+            })
+            .await
+            .map_err(|e| GuardrailError::conflict(&format!("chunk hash task failed: {e}")))?
+        } else {
+            let sha = sha256_hex(&input.data);
+            (std::mem::take(&mut input.data), sha)
+        };
+        input.data = data_back;
         let now_ms = now_unix_ms();
         let (plan, stale) = {
             let c = circles.read().await;
             let mut st = self.inner.lock().await;
             let stale = st.purge_expired(now_ms);
-            let res =
-                reserve_chunk_under_lock(&mut st, &c, local_peer_id, owner_filter, &input, now_ms);
+            let res = reserve_chunk_under_lock(
+                &mut st,
+                &c,
+                local_peer_id,
+                owner_filter,
+                &input,
+                &observed_sha,
+                now_ms,
+            );
             (res, stale)
         };
         unlink_all(&stale);

@@ -233,3 +233,140 @@ impl TransferPipeInner {
         )
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use flx_core::Actor;
+    use flx_i18n::ResponseCode;
+    use flx_mesh::CircleManager;
+
+    use super::*;
+    use crate::handlers_wave8::now_unix_ms;
+    use crate::transfer_pipe::chunk_ops::{ChunkPlan, reserve_chunk_under_lock};
+    use crate::transfer_pipe::codec::{ChunkMacFields, sha256_hex, sign_chunk_mac};
+    use crate::transfer_pipe::types::{
+        MAX_CONCURRENT_CHUNKS_PER_SESSION, OBJECT_STREAM_MAX_INFLIGHT_CHUNKS, TransferChunkInput,
+        max_inflight_chunks_for_qos,
+    };
+
+    fn make_chunk_input(
+        circles: &CircleManager,
+        idx: u32,
+        data: Vec<u8>,
+        csha: &str,
+        exp: u64,
+    ) -> TransferChunkInput {
+        let offset = u64::from(idx) * (data.len() as u64);
+        let fields = ChunkMacFields {
+            circle_id: "personal",
+            transfer_id: "xfer-cap",
+            sender_peer_id: "peer-local",
+            chunk_index: idx,
+            offset,
+            len: data.len() as u32,
+            chunk_sha256: csha,
+            expires_at_ms: exp,
+        };
+        let mac = sign_chunk_mac(circles, &fields).unwrap();
+        TransferChunkInput {
+            transfer_id: "xfer-cap".into(),
+            chunk_index: idx,
+            offset,
+            data,
+            chunk_sha256: csha.to_string(),
+            circle_mac: mac,
+            sender_peer_id: Some("peer-local".into()),
+            expires_at_ms: Some(exp),
+        }
+    }
+
+    fn seed_session(qos: QosClass, cap: usize, now_ms: u64, exp: u64) -> PipeSession {
+        let total = (cap + 2) as u32;
+        let dest = PreparedDestPaths {
+            raw_dest_dir: PathBuf::from("/tmp"),
+            canon_dest_dir: PathBuf::from("/tmp"),
+            part_path: PathBuf::from("/tmp/.flx-part.xfer-cap.1"),
+            final_path: PathBuf::from("/tmp/cap.bin"),
+        };
+        PipeSession {
+            transfer_id: "xfer-cap".into(),
+            circle_id: "personal".into(),
+            peer_id: "peer-recv".into(),
+            sender_peer_id: "peer-local".into(),
+            owner_actor: "owner".into(),
+            file_name: "cap.bin".into(),
+            total_bytes: u64::from(total) * 64,
+            chunk_size: 64,
+            total_chunks: total,
+            qos_class: qos,
+            max_inflight_chunks: cap,
+            file_sha256: sha256_hex(b"meta"),
+            bitmap: ChunkBitmap::empty(total).unwrap(),
+            received_bytes: 0,
+            state: PipeTransferState::Active,
+            overwrite: false,
+            created_at_ms: now_ms,
+            updated_at_ms: now_ms,
+            expires_at_ms: exp,
+            offer_mac: [0u8; 32],
+            dest: Some(dest),
+            in_flight_chunks: BTreeSet::new(),
+            accepting: false,
+            finalizing: false,
+            error_reason: None,
+        }
+    }
+
+    fn assert_inflight_cap(qos: QosClass, expected_cap: usize) {
+        assert_eq!(max_inflight_chunks_for_qos(qos), expected_cap);
+        let mut circles = CircleManager::default();
+        circles
+            .add_peer(
+                "personal",
+                "peer-recv",
+                "mac",
+                &Actor::Human("owner".into()),
+            )
+            .unwrap();
+        let now_ms = now_unix_ms();
+        let exp = now_ms + 60_000;
+        let mut st = TransferPipeInner::default();
+        st.active.insert(
+            "xfer-cap".into(),
+            seed_session(qos, expected_cap, now_ms, exp),
+        );
+        let data = vec![0x5Au8; 64];
+        let csha = sha256_hex(&data);
+        for idx in 0..expected_cap as u32 {
+            let input = make_chunk_input(&circles, idx, data.clone(), &csha, exp);
+            let res = reserve_chunk_under_lock(
+                &mut st,
+                &circles,
+                "peer-local",
+                None,
+                &input,
+                &csha,
+                now_ms,
+            );
+            assert!(matches!(res, Ok(ChunkPlan::Write(_))), "idx={idx} {res:?}");
+        }
+        let overflow = make_chunk_input(&circles, expected_cap as u32, data, &csha, exp);
+        let err = reserve_chunk_under_lock(
+            &mut st,
+            &circles,
+            "peer-local",
+            None,
+            &overflow,
+            &csha,
+            now_ms,
+        )
+        .unwrap_err();
+        assert_eq!(err.code, ResponseCode::Conflict);
+    }
+
+    #[test]
+    fn object_stream_allows_16_inflight_while_bulk_caps_at_8() {
+        assert_inflight_cap(QosClass::ObjectStream, OBJECT_STREAM_MAX_INFLIGHT_CHUNKS);
+        assert_inflight_cap(QosClass::Bulk, MAX_CONCURRENT_CHUNKS_PER_SESSION);
+    }
+}

@@ -9,7 +9,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use flx_capture::KillSwitchDecision;
-use flx_core::outbound::{BoxedStream, DirectOutbound};
+use flx_core::outbound::BoxedStream;
 use flx_core::{
     GroupSelectionOutcome, GuardrailError, MAX_AUTO_FAILOVER_HOPS, Outbound, PolicyTarget,
     RouteQuery, TargetAddr, build_region_member_groups,
@@ -20,9 +20,10 @@ use flx_proto::{BootstrapResolver, build_proto_outbound};
 use crate::http_fetch::resolve_subscription_ips_with_resolver;
 use crate::runtime::DaemonRuntime;
 use crate::tunnel::TunnelVia;
+use crate::tunnel::chain::connect_tcp_boxed_with_keepalive;
 use crate::tunnel::guard::ValidatedTunnelTarget;
 
-const DIAL_TIMEOUT: Duration = Duration::from_secs(15);
+pub(crate) const DIAL_TIMEOUT: Duration = Duration::from_secs(15);
 
 /// Validate that the requested routing policy is resolvable and not blocked by `StrictHold`.
 pub(crate) async fn validate_tunnel_route(
@@ -110,53 +111,80 @@ async fn validate_group_selectable(rt: &DaemonRuntime, gid: &str) -> Result<(), 
     }
 }
 
-/// Dial an upstream bidirectional byte stream for a validated tunnel target.
-pub(crate) async fn dial_tunnel_upstream(
+pub(crate) fn check_kill_switch(
+    rt: &DaemonRuntime,
+    target: &ValidatedTunnelTarget,
+    allow_loopback: bool,
+) -> std::io::Result<()> {
+    if allow_loopback {
+        return Ok(());
+    }
+    let query = RouteQuery::new(
+        target.dial_ip.is_none().then(|| target.host.clone()),
+        target.dial_ip,
+    )
+    .with_endpoint(Some(target.port), None);
+    if let KillSwitchDecision::Block { reason } = rt.kill_switch.check_query(&query) {
+        return Err(Error::new(
+            ErrorKind::PermissionDenied,
+            format!("kill switch blocked tunnel dial: {reason}"),
+        ));
+    }
+    Ok(())
+}
+
+pub(crate) async fn dial_single_endpoint(
     rt: &DaemonRuntime,
     via: &TunnelVia,
     target: &ValidatedTunnelTarget,
     allow_loopback: bool,
+    enable_keepalive: bool,
 ) -> std::io::Result<BoxedStream> {
     let query = RouteQuery::new(
         target.dial_ip.is_none().then(|| target.host.clone()),
         target.dial_ip,
     )
     .with_endpoint(Some(target.port), None);
-    if !allow_loopback
-        && let KillSwitchDecision::Block { reason } = rt.kill_switch.check_query(&query)
-    {
-        return Err(Error::new(
-            ErrorKind::PermissionDenied,
-            format!("kill switch blocked tunnel dial: {reason}"),
-        ));
-    }
-
     match via {
-        TunnelVia::Direct => dial_direct_ssrf_safe(target, allow_loopback).await,
+        TunnelVia::Direct => dial_direct_ssrf_safe(target, allow_loopback, enable_keepalive).await,
         TunnelVia::Group(gid) => dial_via_group(rt, gid, target).await,
-        TunnelVia::Outbound(name) => dial_via_policy_name(rt, name, target, allow_loopback).await,
+        TunnelVia::Outbound(name) => {
+            dial_via_policy_name(rt, name, target, allow_loopback, enable_keepalive).await
+        }
         TunnelVia::Auto => {
             let snap = rt.cp.routing_snapshot().await;
             let decision = snap
                 .engine
                 .resolve(snap.mode, &snap.selected_outbound, &query);
-            dial_via_policy_name(rt, &decision.outbound, target, allow_loopback).await
+            dial_via_policy_name(
+                rt,
+                &decision.outbound,
+                target,
+                allow_loopback,
+                enable_keepalive,
+            )
+            .await
         }
-        TunnelVia::Circle(cid) => dial_via_circle(rt, cid, target, allow_loopback).await,
+        TunnelVia::Circle(cid) => {
+            dial_via_circle(rt, cid, target, allow_loopback, enable_keepalive).await
+        }
     }
 }
 
 async fn dial_direct_ssrf_safe(
     target: &ValidatedTunnelTarget,
     allow_loopback: bool,
+    enable_keepalive: bool,
 ) -> std::io::Result<BoxedStream> {
-    let direct = DirectOutbound::new("direct");
     if let Some(ip) = target.dial_ip {
-        let addr = TargetAddr::Socket(SocketAddr::new(ip, target.port));
-        return tokio::time::timeout(DIAL_TIMEOUT, direct.connect(&addr))
-            .await
-            .map_err(|_| Error::new(ErrorKind::TimedOut, "direct tunnel dial timed out"))?
-            .map_err(|e| Error::other(e.to_string()));
+        let addr = SocketAddr::new(ip, target.port);
+        return connect_tcp_boxed_with_keepalive(
+            addr,
+            enable_keepalive,
+            DIAL_TIMEOUT,
+            "direct tunnel dial timed out",
+        )
+        .await;
     }
     let resolver = BootstrapResolver::global();
     let ips = resolve_subscription_ips_with_resolver(
@@ -174,11 +202,17 @@ async fn dial_direct_ssrf_safe(
     })?;
     let mut last_err = None;
     for ip in ips {
-        let addr = TargetAddr::Socket(SocketAddr::new(ip, target.port));
-        match tokio::time::timeout(DIAL_TIMEOUT, direct.connect(&addr)).await {
-            Ok(Ok(stream)) => return Ok(stream),
-            Ok(Err(err)) => last_err = Some(Error::other(err.to_string())),
-            Err(_) => last_err = Some(Error::new(ErrorKind::TimedOut, "direct dial timed out")),
+        let addr = SocketAddr::new(ip, target.port);
+        match connect_tcp_boxed_with_keepalive(
+            addr,
+            enable_keepalive,
+            DIAL_TIMEOUT,
+            "direct dial timed out",
+        )
+        .await
+        {
+            Ok(stream) => return Ok(stream),
+            Err(err) => last_err = Some(err),
         }
     }
     Err(last_err.unwrap_or_else(|| Error::new(ErrorKind::AddrNotAvailable, "no routable IP")))
@@ -189,12 +223,15 @@ async fn dial_via_policy_name(
     name: &str,
     target: &ValidatedTunnelTarget,
     allow_loopback: bool,
+    enable_keepalive: bool,
 ) -> std::io::Result<BoxedStream> {
     if rt.wave31.groups.read().await.get_group(name).is_some() {
         return dial_via_group(rt, name, target).await;
     }
     match PolicyTarget::parse(name) {
-        Ok(PolicyTarget::Direct) => dial_direct_ssrf_safe(target, allow_loopback).await,
+        Ok(PolicyTarget::Direct) => {
+            dial_direct_ssrf_safe(target, allow_loopback, enable_keepalive).await
+        }
         Ok(PolicyTarget::Reject) => Err(Error::new(
             ErrorKind::PermissionDenied,
             "connection rejected by outbound policy",
@@ -292,6 +329,7 @@ async fn dial_via_circle(
     cid: &str,
     target: &ValidatedTunnelTarget,
     allow_loopback: bool,
+    enable_keepalive: bool,
 ) -> std::io::Result<BoxedStream> {
     let circle = rt
         .wave31
@@ -317,17 +355,19 @@ async fn dial_via_circle(
                 "circle peer offline, revoked, or not found",
             ));
         };
-        let addr = TargetAddr::Socket(SocketAddr::new(
-            std::net::IpAddr::V4(peer.virtual_ip),
-            target.port,
-        ));
-        return tokio::time::timeout(DIAL_TIMEOUT, DirectOutbound::new("circle").connect(&addr))
-            .await
-            .map_err(|_| Error::new(ErrorKind::TimedOut, "circle peer dial timed out"))?
-            .map_err(|e| Error::other(e.to_string()));
+        let addr = SocketAddr::new(std::net::IpAddr::V4(peer.virtual_ip), target.port);
+        return connect_tcp_boxed_with_keepalive(
+            addr,
+            enable_keepalive,
+            DIAL_TIMEOUT,
+            "circle peer dial timed out",
+        )
+        .await;
     }
     match circle.vpn_share_policy {
-        VpnSharePolicy::Disabled => dial_direct_ssrf_safe(target, allow_loopback).await,
+        VpnSharePolicy::Disabled => {
+            dial_direct_ssrf_safe(target, allow_loopback, enable_keepalive).await
+        }
         VpnSharePolicy::ExitOnly { target_group_id }
         | VpnSharePolicy::FullSubSync { target_group_id } => {
             dial_via_group(rt, &target_group_id, target).await

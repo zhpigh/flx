@@ -55,19 +55,46 @@ pub fn resolve_keepalive_secs(
     }
 }
 
+/// Transport tunnel protocol spoken by an intermediate jump hop in `via_hops`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum HopProtocol {
+    /// Plain `host:port` hop: try HTTP CONNECT first, falling back to RFC 1928 SOCKS5 on mismatch.
+    Auto,
+    /// Explicit `socks5://host:port` RFC 1928 hop.
+    Socks5,
+    /// Explicit `http://host:port` HTTP CONNECT hop.
+    HttpConnect,
+}
+
+/// Validated intermediate jump hop ready for chained outbound dialing.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ValidatedHop {
+    pub target: ValidatedTunnelTarget,
+    pub protocol: HopProtocol,
+}
+
 /// Validate optional `max_idle_secs` (`30..=86400`; defaults to `Some(3600)` for `database_long_lived`).
 pub fn resolve_max_idle_secs(
     raw: Option<u64>,
     qos_class: QosClass,
 ) -> Result<Option<u64>, GuardrailError> {
+    resolve_max_idle_secs_with_min(raw, qos_class, MIN_TUNNEL_MAX_IDLE_SECS)
+}
+
+/// Validate optional `max_idle_secs` using an explicit lower bound (production always uses
+/// `MIN_TUNNEL_MAX_IDLE_SECS`; test-only harnesses may lower the floor via `TunnelManager`).
+pub(crate) fn resolve_max_idle_secs_with_min(
+    raw: Option<u64>,
+    qos_class: QosClass,
+    min_secs: u64,
+) -> Result<Option<u64>, GuardrailError> {
+    let floor = min_secs.clamp(1, MIN_TUNNEL_MAX_IDLE_SECS);
     match raw {
         Some(secs) => {
-            if !(MIN_TUNNEL_MAX_IDLE_SECS..=MAX_TUNNEL_MAX_IDLE_SECS).contains(&secs) {
+            if !(floor..=MAX_TUNNEL_MAX_IDLE_SECS).contains(&secs) {
                 return Err(GuardrailError::invalid_argument(
                     "max_idle_secs",
-                    &format!(
-                        "max_idle_secs must be {MIN_TUNNEL_MAX_IDLE_SECS}..={MAX_TUNNEL_MAX_IDLE_SECS}"
-                    ),
+                    &format!("max_idle_secs must be {floor}..={MAX_TUNNEL_MAX_IDLE_SECS}"),
                 ));
             }
             Ok(Some(secs))
@@ -150,15 +177,36 @@ pub fn format_hop_label(host: &str, port: u16) -> String {
     }
 }
 
+fn split_hop_scheme(raw: &str) -> (HopProtocol, &str) {
+    if let Some(rest) = raw.strip_prefix("socks5://") {
+        (HopProtocol::Socks5, rest)
+    } else if let Some(rest) = raw.strip_prefix("http://") {
+        (HopProtocol::HttpConnect, rest)
+    } else {
+        (HopProtocol::Auto, raw)
+    }
+}
+
+fn format_validated_hop_label(protocol: HopProtocol, host: &str, port: u16) -> String {
+    let base = format_hop_label(host, port);
+    match protocol {
+        HopProtocol::Auto => base,
+        HopProtocol::Socks5 => format!("socks5://{base}"),
+        HopProtocol::HttpConnect => format!("http://{base}"),
+    }
+}
+
 /// Validate every jump hop in `raw_hops` with full SSRF / non-canonical IPv4 / NAT64 / `.local` /
-/// cross-circle `*.flx` / `peer.online` / loop checks. Loopback jump hops are always rejected.
+/// cross-circle `*.flx` / `peer.online` / loop checks. Loopback jump hops are always rejected
+/// unless explicitly permitted by a test-only `TunnelManager` toggle (`allow_loopback_hops`).
 pub(crate) async fn validate_tunnel_hops(
     rt: &DaemonRuntime,
     raw_hops: &[String],
     target_host: &str,
     target_port: u16,
     via: &TunnelVia,
-) -> Result<(Vec<ValidatedTunnelTarget>, Vec<String>), GuardrailError> {
+    allow_loopback_hops: bool,
+) -> Result<(Vec<ValidatedHop>, Vec<String>), GuardrailError> {
     if raw_hops.len() > MAX_TUNNEL_HOPS {
         return Err(GuardrailError::invalid_argument(
             "via_hops",
@@ -177,7 +225,8 @@ pub(crate) async fn validate_tunnel_hops(
                 "via_hops entry must be a non-empty host:port without control characters",
             ));
         }
-        let (hop_host, hop_port) = parse_target_host_port(raw).map_err(|e| {
+        let (protocol, host_port_part) = split_hop_scheme(raw.trim());
+        let (hop_host, hop_port) = parse_target_host_port(host_port_part).map_err(|e| {
             GuardrailError::invalid_argument(
                 "via_hops",
                 &format!(
@@ -199,10 +248,18 @@ pub(crate) async fn validate_tunnel_hops(
                 "via_hops cannot loop back to the final target endpoint",
             ));
         }
-        // Fail-closed: jump hops NEVER permit loopback targets even in local echo tests.
-        let hop_target = validate_tunnel_target(rt, &hop_host, hop_port, via, false).await?;
-        labels.push(format_hop_label(&hop_target.host, hop_target.port));
-        validated.push(hop_target);
+        // Fail-closed: production never permits loopback jump hops (`allow_loopback_hops == false`).
+        let hop_target =
+            validate_tunnel_target(rt, &hop_host, hop_port, via, allow_loopback_hops).await?;
+        labels.push(format_validated_hop_label(
+            protocol,
+            &hop_target.host,
+            hop_target.port,
+        ));
+        validated.push(ValidatedHop {
+            target: hop_target,
+            protocol,
+        });
     }
     Ok((validated, labels))
 }
