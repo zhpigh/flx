@@ -144,6 +144,43 @@ public extension AppViewModel {
         return nil
     }
 
+    /// 1-step feedback submit: runs local + daemon redaction and submits with `userConsented: true`.
+    @discardableResult
+    func submitFeedbackOneStep(
+        channel: FeedbackChannel = .anonymousRelay, kind: FeedbackKind, summary: String,
+        reproSteps: [String] = [], includeEnv: Bool = true, contactOptional: String? = nil
+    ) async -> FeedbackSubmitOutcome? {
+        let fromCrash = wave3031.feedbackFromPendingCrash
+        let trimmed = summary.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !fromCrash && trimmed.isEmpty { wave3031.feedbackError = localeStore.ui("fb.err_empty"); return nil }
+        let safeSummary = fromCrash ? trimmed : Self.sanitizeFeedbackText(trimmed)
+        if !fromCrash && wave3031.feedbackPreview == nil {
+            _ = await loadFeedbackPreview(kind: kind, summary: safeSummary, reproSteps: reproSteps, includeEnv: includeEnv, contactOptional: contactOptional)
+            if wave3031.feedbackPreview == nil { wave3031.feedbackError = nil }
+        }
+        return await submitFeedback(
+            channel: channel, userConsented: true, kind: kind, summary: safeSummary,
+            reproSteps: reproSteps, includeEnv: includeEnv, contactOptional: contactOptional
+        )
+    }
+
+    /// Client-side defense-in-depth redaction stripping URLs, tokens, secrets, and home paths.
+    nonisolated static func sanitizeFeedbackText(_ raw: String) -> String {
+        var text = raw
+        let rules: [(String, String)] = [
+            (#"(?i)\b(?:https?|vless|vmess|trojan|ss|ssr|hy2|hysteria2|tuic|anytls|flx)://[^\s]+"#, "[REDACTED_URL]"),
+            (#"(?i)\b(?:token|password|passwd|secret|api_key|apikey|key)=[^\s&]+"#, "[REDACTED_SECRET]"),
+            (#"\b(?:sk-[A-Za-z0-9]{16,}|ghp_[A-Za-z0-9]{16,})"#, "[REDACTED_KEY]"),
+            (#"/(?:Users|home)/[A-Za-z0-9._-]+(?:/[^\s]*)?"#, "[REDACTED_PATH]")
+        ]
+        for (pattern, repl) in rules {
+            if let rx = try? NSRegularExpression(pattern: pattern) {
+                text = rx.stringByReplacingMatches(in: text, range: NSRange(text.startIndex..., in: text), withTemplate: repl)
+            }
+        }
+        return text
+    }
+
     // MARK: - Wave 31B: Custom Outbound Groups & Multi-Select Pool
 
     func fetchOutboundGroups() async {

@@ -19,47 +19,23 @@ enum FlxAppEntry {
             }
         }
         #if FLX_INCLUDE_EVIDENCE
-        if let idx = args.firstIndex(of: "--render-evidence"), idx + 1 < args.count {
-            let outputDir = URL(fileURLWithPath: args[idx + 1], isDirectory: true)
-            MainActor.assumeIsolated {
-                let app = NSApplication.shared
-                app.setActivationPolicy(.prohibited)
-                do {
-                    try EvidenceScreenshotExporter.renderAll(to: outputDir)
-                    try EvidenceScreenshotExporter.renderWave31(to: outputDir.appendingPathComponent("wave31", isDirectory: true))
-                    try EvidenceMotionExporter.renderAll(to: outputDir.appendingPathComponent("motion", isDirectory: true))
-                    Darwin.exit(0)
-                } catch {
-                    fputs("ERROR rendering 2x screenshots: \(error)\n", stderr)
-                    Darwin.exit(1)
-                }
-            }
-        }
-        if let idx = args.firstIndex(of: "--render-evidence-wave16b"), idx + 1 < args.count {
-            let outputDir = URL(fileURLWithPath: args[idx + 1], isDirectory: true)
-            MainActor.assumeIsolated {
-                let app = NSApplication.shared
-                app.setActivationPolicy(.prohibited)
-                do {
-                    try EvidenceScreenshotExporter.renderWave16B(to: outputDir)
-                    Darwin.exit(0)
-                } catch {
-                    fputs("ERROR rendering Wave 16B screenshots: \(error)\n", stderr)
-                    Darwin.exit(1)
-                }
-            }
-        }
-        if let idx = args.firstIndex(of: "--render-evidence-wave67"), idx + 1 < args.count {
-            let outputDir = URL(fileURLWithPath: args[idx + 1], isDirectory: true)
-            MainActor.assumeIsolated {
-                let app = NSApplication.shared
-                app.setActivationPolicy(.prohibited)
-                do {
-                    try EvidenceScreenshotExporter.renderWave67(to: outputDir)
-                    Darwin.exit(0)
-                } catch {
-                    fputs("ERROR rendering Wave 67 screenshots: \(error)\n", stderr)
-                    Darwin.exit(1)
+        let evidenceJobs: [(String, @MainActor (URL) throws -> Void)] = [
+            ("--render-evidence", { dir in
+                try EvidenceScreenshotExporter.renderAll(to: dir)
+                try EvidenceScreenshotExporter.renderWave31(to: dir.appendingPathComponent("wave31", isDirectory: true))
+                try EvidenceMotionExporter.renderAll(to: dir.appendingPathComponent("motion", isDirectory: true))
+            }),
+            ("--render-evidence-wave16b", EvidenceScreenshotExporter.renderWave16B),
+            ("--render-evidence-wave67", EvidenceScreenshotExporter.renderWave67),
+            ("--render-evidence-wave68", EvidenceScreenshotExporter.renderWave68)
+        ]
+        for (flag, render) in evidenceJobs {
+            if let idx = args.firstIndex(of: flag), idx + 1 < args.count {
+                let outputDir = URL(fileURLWithPath: args[idx + 1], isDirectory: true)
+                MainActor.assumeIsolated {
+                    NSApplication.shared.setActivationPolicy(.prohibited)
+                    do { try render(outputDir); Darwin.exit(0) }
+                    catch { fputs("ERROR rendering \(flag): \(error)\n", stderr); Darwin.exit(1) }
                 }
             }
         }
@@ -331,6 +307,15 @@ struct FlxMacApp: App {
         .windowStyle(.hiddenTitleBar)
         .defaultSize(width: 920, height: 620)
         .commands {
+            CommandGroup(replacing: .appSettings) {
+                Button(localeStore.ui("nav.settings")) {
+                    viewModel.openSettings(section: viewModel.activeSettingsSection)
+                    openWindow(id: "settings")
+                    NSApp.activate(ignoringOtherApps: true)
+                }
+                .keyboardShortcut(",", modifiers: [.command])
+            }
+
             CommandMenu("flx") {
                 Button(localeStore.ui("iceberg.cmdk.menu_title")) {
                     viewModel.toggleCommandPalette()
@@ -353,6 +338,20 @@ struct FlxMacApp: App {
                 .keyboardShortcut("l", modifiers: [.command, .shift])
             }
         }
+
+        Window(localeStore.ui("settings.title"), id: "settings") {
+            SettingsWindowContent(
+                viewModel: viewModel,
+                themeController: themeController,
+                localeStore: localeStore,
+                openMainWindow: {
+                    openWindow(id: "main")
+                    NSApp.activate(ignoringOtherApps: true)
+                }
+            )
+        }
+        .windowStyle(.hiddenTitleBar)
+        .defaultSize(width: 780, height: 560)
 
         MenuBarExtra {
             MenuBarPopoverView(

@@ -13,6 +13,12 @@ public enum FlxPermissionKind: Int, CaseIterable, Sendable {
     private static let primaryIdx = [0, 2, 6, 7, 3]
     private static let fallbackIdx = [1, 4, 4, 8, 4]
 
+    /// Real macOS system permissions displayed in Settings -> System Permissions
+    /// (Launch at Login is owned by Settings -> General).
+    public static let systemPermissionKinds: [FlxPermissionKind] = [
+        .networkTakeover, .localNetworkMesh, .notifications, .camera
+    ]
+
     public var key: String { Self.keys[rawValue] }
     public init?(key: String) { guard let idx = Self.keys.firstIndex(of: key) else { return nil }; self.init(rawValue: idx) }
     fileprivate var bitMask: UInt8 { 1 << UInt8(rawValue) }
@@ -123,6 +129,23 @@ public final class FlxPermissionCenter {
     public func updateProbe(_ nextProbe: @escaping FlxPermissionProbe) { probe = nextProbe }
     public func status(for kind: FlxPermissionKind) -> FlxPermissionStatus {
         FlxPermissionStatus(rawValue: UInt8((packedStatuses >> (kind.rawValue * 2)) & 0x3)) ?? .optional
+    }
+
+    /// System permissions sorted with unenabled items pinned to the top (`.notEnabled` -> `.optional` -> `.enabled`).
+    public func orderedSystemPermissionKinds() -> [FlxPermissionKind] {
+        FlxPermissionKind.systemPermissionKinds.enumerated().sorted { lhs, rhs in
+            let lRank = permissionSortRank(status(for: lhs.element))
+            let rRank = permissionSortRank(status(for: rhs.element))
+            return lRank != rRank ? lRank < rRank : lhs.offset < rhs.offset
+        }.map(\.element)
+    }
+
+    private func permissionSortRank(_ status: FlxPermissionStatus) -> Int {
+        switch status {
+        case .notEnabled: return 0
+        case .optional: return 1
+        case .enabled: return 2
+        }
     }
     public func isAcknowledged(_ kind: FlxPermissionKind) -> Bool { (acknowledgedMask & kind.bitMask) != 0 }
     public func wasDismissedThisSession(_ kind: FlxPermissionKind) -> Bool { (dismissedMask & kind.bitMask) != 0 }

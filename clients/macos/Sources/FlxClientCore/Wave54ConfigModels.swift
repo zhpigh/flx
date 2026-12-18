@@ -323,6 +323,9 @@ public final class Wave54ConfigState: @unchecked Sendable {
     public var overrides: [String: IcebergOverrideMeta] = [:]
     public var auditEntries: [IcebergAuditEntry] = []
     public var activeSettingsSection: SettingsSection = .general
+    public var isSettingsWindowPresented: Bool = false
+    public var settingsWindowOpenNonce: UInt64 = 0
+    public var onOpenSettingsWindow: (@MainActor () -> Void)? = nil
 
     public var isCommandPalettePresented: Bool = false
     public var paletteQuery: String = ""
@@ -363,12 +366,8 @@ public final class Wave54ConfigState: @unchecked Sendable {
 
     public var hasCustomizedOverrides: Bool { !overrides.isEmpty }
     public var customizedCount: Int { overrides.count }
-    public var visibleSettingsSections: [SettingsSection] {
-        hasCustomizedOverrides ? SettingsSection.allCases : SettingsSection.allCases.filter { $0 != .customized }
-    }
-    public func reconcileActiveSettingsSection() {
-        if activeSettingsSection == .customized && !hasCustomizedOverrides { activeSettingsSection = .general }
-    }
+    public var visibleSettingsSections: [SettingsSection] { SettingsSection.allCases }
+    public func reconcileActiveSettingsSection() {}
     public init() {}
     deinit {
         deadManTimerTask?.cancel(); undoToastTimerTask?.cancel()

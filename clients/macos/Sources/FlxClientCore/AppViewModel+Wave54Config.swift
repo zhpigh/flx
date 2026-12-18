@@ -94,7 +94,10 @@ public extension AppViewModel {
     }
 
     func icebergEffectiveValue(for key: String) -> JSONValue {
-        icebergState.effective[key] ?? icebergState.specs.first(where: { $0.key == key })?.defaultValue ?? .null
+        if key == "inbound.mixed_port", let livePort = resolvedLiveListenPort {
+            return .int(Int64(livePort))
+        }
+        return icebergState.effective[key] ?? icebergState.specs.first(where: { $0.key == key })?.defaultValue ?? .null
     }
 
     func formatIcebergValue(_ val: JSONValue, spec: IcebergCapabilitySpec? = nil) -> String {
@@ -108,24 +111,21 @@ public extension AppViewModel {
             let next: ThemePreference = themeController.resolvedTheme == .dark ? .light : .dark
             Task { await self.setThemePreference(next) }
             flashIcebergApplied(actionId)
+        case "action.sync_prefs_other_apps":
+            let synced = syncPrefsToOtherApps(); closeCommandPalette()
+            showToast(icebergState.prefsSyncNotice ?? localeStore.ui("iceberg.prefs.sync_none"), tone: synced.isEmpty ? .info : .success, page: activePage, logToRuntime: false)
         case "action.open_audit":
-            closeCommandPalette()
-            openSettings(section: .advanced, showAuditLog: true)
+            closeCommandPalette(); openSettings(section: .activityLog)
         case "action.open_settings":
-            closeCommandPalette()
-            openSettings(section: .general)
+            closeCommandPalette(); openSettings(section: .general)
         case "action.reset_all":
-            closeCommandPalette()
-            Task { await self.requestIcebergResetAll() }
+            closeCommandPalette(); Task { await self.requestIcebergResetAll() }
         case "action.open_live_connections":
-            closeCommandPalette()
-            openLiveConnectionsSheet(confirmCloseAll: false)
+            closeCommandPalette(); openLiveConnectionsSheet(confirmCloseAll: false)
         case "action.close_all_connections":
-            closeCommandPalette()
-            openLiveConnectionsSheet(confirmCloseAll: true)
+            closeCommandPalette(); openLiveConnectionsSheet(confirmCloseAll: true)
         case "action.roam_network":
-            closeCommandPalette()
-            Task { _ = await self.triggerManualRoam() }
+            closeCommandPalette(); Task { _ = await self.triggerManualRoam() }
         default: break
         }
     }
@@ -176,7 +176,7 @@ public extension AppViewModel {
             st.activeConfirmPrompt = nil; st.r3CooldownTask?.cancel(); st.r3CooldownTask = nil
             await refreshIcebergConfig()
             handleIcebergSuccess(action: action, env: env)
-            if st.isAuditPanelExpanded { await refreshIcebergAudit() }
+            if st.isAuditPanelExpanded || st.activeSettingsSection == .activityLog { await refreshIcebergAudit() }
             return
         }
         if env.code == .approvalRequired, confirmToken == nil {

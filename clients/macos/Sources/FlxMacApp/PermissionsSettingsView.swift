@@ -10,9 +10,10 @@ enum FlxPermissionsUI {
     @inline(never)
     static func settingsSection(viewModel: AppViewModel, localeStore: GlobalLocaleStore, palette: FlxCraftPalette) -> AnyView {
         let center = viewModel.permissionCenter
+        let orderedKinds = center.orderedSystemPermissionKinds()
         var rows: [AnyView] = []
-        for idx in 0..<FlxPermissionKind.allCases.count {
-            let kind = FlxPermissionKind.allCases[idx]
+        for idx in 0..<orderedKinds.count {
+            let kind = orderedKinds[idx]
             if idx > 0 { rows.append(flxDivider(palette.hairline).flxPad(.horizontal, 16)) }
             let status = center.status(for: kind)
             let ink = status == .enabled ? palette.textPrimary : (status == .notEnabled ? palette.textSecondary : palette.textTertiary)

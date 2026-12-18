@@ -51,7 +51,10 @@ func brainInputField(_ placeholder: String, text: Binding<String>, secure: Bool 
         .craftCapsuleSurface(fill: p.badgeFill, border: p.badgeBorder, lineWidth: 0.5)
 }
 
-/// Zero-struct `@MainActor` builder for six-app unified `Settings -> AI & Models` (`sovereign.brain.v1`).
+/// Slimmed `@MainActor` builder for `Settings -> AI & Models` (`sovereign.brain.v1`):
+/// - Defaults to showing ONLY ready/configured models & local tools (zero "unconfigured/not installed" noise)
+/// - Collapses all unconfigured providers/tools into a clean `+ Add Model` drawer
+/// - Includes bottom `External Capabilities (MCP / CLI)` card with 1-click copy and on-demand JSON viewer.
 @MainActor
 enum FlxBrainSettingsUI {
     static let cloudPresets: [(String, String, String)] = [
@@ -75,41 +78,30 @@ enum FlxBrainSettingsUI {
     static func settingsSection(viewModel: AppViewModel, localeStore: GlobalLocaleStore, palette: FlxCraftPalette) -> AnyView {
         let st = viewModel.brainState
         let cfg = st.config
-        let headerSub: String
-        if !cfg.isColdStart, let primary = cfg.primaryEndpoint {
-            headerSub = "\(primary.displayName) · \(localeStore.ui("brain.thinking.\(cfg.reasoningEffort.rawValue)"))"
-        } else {
-            headerSub = localeStore.ui("brain.empty.title")
+        var modelParts: [AnyView] = [topSummaryCard(vm: viewModel, loc: localeStore, p: palette)]
+
+        if !cfg.isColdStart {
+            if cfg.primaryEndpoint?.supportsReasoning ?? true {
+                let all = BrainReasoningEffort.all
+                modelParts.append(_bh(10, [
+                    flxText(localeStore.ui("brain.thinking.label"), 12, .medium, palette.textPrimary), flxSpacer(8),
+                    flxSegmented(labels: all.map { localeStore.ui("brain.thinking.\($0.rawValue)") }, selected: all.firstIndex(of: cfg.reasoningEffort) ?? 0, palette: palette, compact: true) {
+                        viewModel.setBrainReasoningEffort(all[$0])
+                    }
+                ]).flxPad(.horizontal, 2))
+            }
+            modelParts.append(configuredEndpointsBlock(vm: viewModel, loc: localeStore, p: palette))
+            modelParts.append(scenePreferencesBlock(vm: viewModel, loc: localeStore, p: palette))
         }
 
-        var parts: [AnyView] = [topSummaryCard(vm: viewModel, loc: localeStore, p: palette)]
-        if cfg.isColdStart || (cfg.primaryEndpoint?.supportsReasoning ?? true) {
-            let all = BrainReasoningEffort.all
-            var effortLabels: [String] = []
-            for e in all { effortLabels.append(localeStore.ui("brain.thinking.\(e.rawValue)")) }
-            parts.append(_bh(10, [
-                flxText(localeStore.ui("brain.thinking.label"), 12, .medium, palette.textPrimary), flxSpacer(8),
-                flxSegmented(labels: effortLabels, selected: all.firstIndex(of: cfg.reasoningEffort) ?? 0, palette: palette, compact: true) {
-                    viewModel.setBrainReasoningEffort(all[$0])
-                }
-            ]).flxPad(.horizontal, 2))
+        modelParts.append(addModelActionRow(vm: viewModel, loc: localeStore, p: palette))
+        if st.addModelExpanded {
+            modelParts.append(addModelDrawer(vm: viewModel, loc: localeStore, p: palette))
         }
-        parts.append(flxSegmented(
-            labels: [localeStore.ui("brain.tabs.local"), localeStore.ui("brain.tabs.cloud"), localeStore.ui("brain.tabs.external")],
-            selected: st.activeTab, palette: palette, equalWidth: true
-        ) { viewModel.brainState.activeTab = $0; viewModel.brainState.notifyChange() })
-        parts.append(st.activeTab == 0 ? localToolsTab(vm: viewModel, loc: localeStore, p: palette)
-            : (st.activeTab == 1 ? cloudModelsTab(vm: viewModel, loc: localeStore, p: palette) : externalAssistantsTab(vm: viewModel, loc: localeStore, p: palette)))
-        parts.append(scenePreferencesBlock(vm: viewModel, loc: localeStore, p: palette))
 
-        return _bv(10, [
-            _bh(8, [
-                flxIcon("sparkles", 12, .medium, palette.textSecondary),
-                flxText(localeStore.ui("brain.nav.title"), 11.5, .medium, palette.textSecondary),
-                flxSpacer(),
-                flxText(headerSub, 11, .regular, palette.textTertiary).flxLineLimit(1)
-            ]).flxPad(.horizontal, 4),
-            _bv(12, parts).flxPad(14).craftElevatedCard(palette: palette, cornerRadius: 12)
+        return _bv(14, [
+            _bv(12, modelParts).flxPad(14).craftElevatedCard(palette: palette, cornerRadius: 12),
+            externalCapabilitiesCard(vm: viewModel, loc: localeStore, p: palette)
         ])
     }
 
@@ -117,13 +109,9 @@ enum FlxBrainSettingsUI {
     private static func topSummaryCard(vm: AppViewModel, loc: GlobalLocaleStore, p: FlxCraftPalette) -> AnyView {
         let cfg = vm.brainState.config
         if cfg.isColdStart {
-            return brainBox(_bv(10, [
-                flxText(loc.ui("brain.empty.title"), 13.5, .semibold, p.textPrimary),
-                flxText(loc.ui("brain.empty.subtitle"), 11.5, .regular, p.textSecondary).flxFixed(horizontal: false, vertical: true),
-                _bh(8, [
-                    CraftPrimaryButton(title: loc.ui("brain.empty.install_local"), height: 30, horizontalPadding: 12, fontSize: 12, palette: p) { vm.brainState.activeTab = 0; vm.reloadBrainConfig() },
-                    CraftBorderedButton(title: loc.ui("brain.empty.borrow_lease"), height: 30, horizontalPadding: 12, palette: p) { vm.openBrainShareModal() }
-                ])
+            return brainBox(_bv(6, [
+                flxText(loc.ui("brain.empty.calm_title"), 13.5, .semibold, p.textPrimary),
+                flxText(loc.ui("brain.empty.calm_subtitle"), 12, .regular, p.textSecondary).flxFixed(horizontal: false, vertical: true)
             ]).flxFlexFrame(maxWidth: .infinity, alignment: .leading), p, pad: 14)
         }
         let pri = cfg.primaryEndpoint
@@ -139,21 +127,137 @@ enum FlxBrainSettingsUI {
     }
 
     @inline(never)
+    private static func configuredEndpointsBlock(vm: AppViewModel, loc: GlobalLocaleStore, p: FlxCraftPalette) -> AnyView {
+        let cfg = vm.brainState.config
+        var rows: [AnyView] = []
+        for ep in cfg.readyLocalTools { rows.append(localToolRow(ep, vm: vm, loc: loc, p: p)) }
+        for ep in cfg.cloudEndpoints {
+            let isPri = cfg.primaryEndpoint?.id == ep.id
+            let maskBadge = ep.accountSlots.first(where: { !$0.label.isEmpty })?.label ?? "••••"
+            let priAction: AnyView = isPri ? _bPill(loc.ui("brain.primary.badge"), p, h: 22)
+                : CraftBorderedButton(title: loc.ui("brain.primary.set"), height: 26, horizontalPadding: 9, palette: p) { vm.setBrainPrimary(ep.id) }
+            rows.append(_bSurf(_bh(10, [
+                brainBrandBadge(ep.brandIconId, fallbackSymbol: "globe", palette: p),
+                _bv(2, [
+                    flxText(ep.displayName, 13, .medium, p.textPrimary).flxLineLimit(1),
+                    _bh(5, [CraftStatusDot(color: p.statusGreen, size: 5.5), flxText(maskBadge, 11, .regular, p.textSecondary, .monospaced).flxLineLimit(1)])
+                ]),
+                flxSpacer(6), priAction
+            ]).flxPad(flxEdge(12, 10)), p))
+        }
+        if !cfg.externalAssistants.isEmpty {
+            rows.append(externalAssistantsTab(vm: vm, loc: loc, p: p))
+        }
+        return _bv(8, rows)
+    }
+
+    @inline(never)
+    private static func addModelActionRow(vm: AppViewModel, loc: GlobalLocaleStore, p: FlxCraftPalette) -> AnyView {
+        let open = vm.brainState.addModelExpanded
+        return _bh(8, [
+            CraftBorderedButton(
+                title: loc.ui(open ? "brain.add_model_close" : "brain.add_model_btn"),
+                height: 28,
+                horizontalPadding: 11,
+                palette: p
+            ) {
+                vm.brainState.addModelExpanded.toggle(); vm.brainState.notifyChange()
+            },
+            CraftBorderedButton(title: loc.ui("brain.empty.borrow_lease"), height: 28, horizontalPadding: 11, palette: p) {
+                vm.openBrainShareModal()
+            },
+            flxSpacer()
+        ])
+    }
+
+    @inline(never)
+    private static func addModelDrawer(vm: AppViewModel, loc: GlobalLocaleStore, p: FlxCraftPalette) -> AnyView {
+        let st = vm.brainState
+        return _bv(10, [
+            flxDivider(p.hairline),
+            flxSegmented(
+                labels: [loc.ui("brain.tabs.local"), loc.ui("brain.tabs.cloud"), loc.ui("brain.tabs.external")],
+                selected: st.activeTab, palette: p, equalWidth: true
+            ) { vm.brainState.activeTab = $0; vm.brainState.notifyChange() },
+            st.activeTab == 0 ? localToolsTab(vm: vm, loc: loc, p: p)
+                : (st.activeTab == 1 ? cloudModelsTab(vm: vm, loc: loc, p: p) : externalAssistantsTab(vm: vm, loc: loc, p: p))
+        ])
+    }
+
+    /// Bottom card: `External Capabilities (MCP / CLI)` — ready badge + plain-language description +
+    /// 1-click `Copy MCP Config` & `Copy CLI Commands` + on-demand `View` JSON toggle.
+    @inline(never)
+    private static func externalCapabilitiesCard(vm: AppViewModel, loc: GlobalLocaleStore, p: FlxCraftPalette) -> AnyView {
+        let st = vm.brainState
+        var rows: [AnyView] = [
+            _bh(8, [
+                brainBrandBadge("mcp", fallbackSymbol: "terminal", boxSize: 28, iconSize: 16, palette: p),
+                flxText(loc.ui("brain.expose.title"), 13.5, .semibold, p.textPrimary).flxLineLimit(1),
+                flxSpacer(6),
+                _bh(5, [
+                    CraftStatusDot(color: p.statusGreen, size: 5.5),
+                    flxText(loc.ui("brain.expose.ready"), 11, .medium, p.textSecondary)
+                ]).flxPad(.horizontal, 8).flxFrame(height: 22).craftCapsuleSurface(fill: p.badgeFill, border: p.badgeBorder, lineWidth: 0.5)
+            ]),
+            flxText(loc.ui("brain.expose.desc"), 12, .regular, p.textSecondary).flxFixed(horizontal: false, vertical: true),
+            _bh(8, [
+                CraftPrimaryButton(
+                    title: loc.ui(st.mcpCopiedNotice ? "brain.expose.copied" : "brain.expose.copy_mcp"),
+                    systemImage: st.mcpCopiedNotice ? "checkmark" : "doc.on.doc",
+                    height: 28, horizontalPadding: 11, fontSize: 11.5, palette: p
+                ) { copyExposeText(SovereignBrainConfig.mcpServerConfigJson, isMcp: true, vm: vm) },
+                CraftBorderedButton(
+                    title: loc.ui(st.cliCopiedNotice ? "brain.expose.copied" : "brain.expose.copy_cli"),
+                    systemImage: st.cliCopiedNotice ? "checkmark" : "terminal",
+                    height: 28, horizontalPadding: 11, palette: p
+                ) { copyExposeText(SovereignBrainConfig.cliQuickCommands, isMcp: false, vm: vm) },
+                flxSpacer(6),
+                _flxPlainBtn(
+                    flxText(loc.ui(st.exposeJsonExpanded ? "brain.expose.hide_json" : "brain.expose.view_json"), 11.5, .medium, p.textSecondary)
+                        .flxPad(.horizontal, 6).flxFrame(height: 24)
+                ) {
+                    st.exposeJsonExpanded.toggle(); st.notifyChange()
+                }
+            ])
+        ]
+        if st.exposeJsonExpanded {
+            rows.append(
+                flxText(SovereignBrainConfig.mcpServerConfigJson, 11, .regular, p.textSecondary, .monospaced)
+                    .flxFixed(horizontal: false, vertical: true)
+                    .flxFlexFrame(maxWidth: .infinity, alignment: .leading)
+                    .ltrTechnicalField().flxPad(10)
+                    .craftBoxSurface(fill: p.cardSecondary, border: p.hairline, radius: 8, lineWidth: 0.5)
+            )
+        }
+        return _bv(10, rows).flxPad(14).craftElevatedCard(palette: p, cornerRadius: 12)
+    }
+
+    private static func copyExposeText(_ text: String, isMcp: Bool, vm: AppViewModel) {
+        let st = vm.brainState
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(text, forType: .string)
+        if isMcp { st.mcpCopiedNotice = true } else { st.cliCopiedNotice = true }
+        st.notifyChange()
+        flxTask {
+            try? await Task.sleep(nanoseconds: 1_800_000_000)
+            if isMcp { st.mcpCopiedNotice = false } else { st.cliCopiedNotice = false }
+            st.notifyChange()
+        }
+    }
+
+    @inline(never)
     private static func localToolsTab(vm: AppViewModel, loc: GlobalLocaleStore, p: FlxCraftPalette) -> AnyView {
         let ready = vm.brainState.config.readyLocalTools
         var readyBrands: Set<String> = []
-        var readyRows: [AnyView] = []
         var localModels: [BrainModelEntry] = []
         for ep in ready {
             readyBrands.insert(ep.brandIconId ?? ep.provider.lowercased())
-            readyRows.append(localToolRow(ep, vm: vm, loc: loc, p: p))
             if ep.isLocalOfflineCapable { localModels.append(contentsOf: ep.models) }
         }
         var uninstalled: [(String, String)] = []
         for t in knownLocalTools where !readyBrands.contains(t.1) { uninstalled.append(t) }
 
         var blocks: [AnyView] = []
-        if !readyRows.isEmpty { blocks.append(_bv(6, readyRows)) }
         if !localModels.isEmpty {
             var mRows: [AnyView] = []
             for m in localModels.prefix(4) {
@@ -164,17 +268,18 @@ enum FlxBrainSettingsUI {
                 _bSurf(flxVList(spacing: 0, mRows), p, 9)
             ]))
         }
-        let open = vm.brainState.uninstalledExpanded
-        let hdr = brainDisclosureHeader(loc.ui("brain.local.uninstalled_header", params: ["count": "\(uninstalled.count)"]), open: open, padH: 10, padV: 8, p) {
-            vm.brainState.uninstalledExpanded.toggle(); vm.brainState.notifyChange()
+        var uRows: [AnyView] = [
+            _bh(8, [
+                flxText(loc.ui("brain.local.uninstalled_header", params: ["count": "\(uninstalled.count)"]), 11.5, .medium, p.textSecondary),
+                flxSpacer(),
+                _flxPlainBtn(flxIcon("arrow.clockwise", 11, .regular, p.textSecondary)) { vm.reloadBrainConfig() }
+            ]).flxPad(flxEdge(10, 8)),
+            flxDivider(p.hairline).flxPad(.horizontal, 10)
+        ]
+        for t in uninstalled {
+            uRows.append(_bh(10, [brainBrandBadge(t.1, fallbackSymbol: "terminal", boxSize: 24, iconSize: 15, palette: p).flxOpacity(0.55), flxText(t.0, 12, .medium, p.textSecondary), flxSpacer()]).flxPad(flxEdge(10, 5)))
         }
-        if open {
-            var uRows: [AnyView] = [hdr, flxDivider(p.hairline).flxPad(.horizontal, 10)]
-            for t in uninstalled {
-                uRows.append(_bh(10, [brainBrandBadge(t.1, fallbackSymbol: "terminal", boxSize: 24, iconSize: 15, palette: p).flxOpacity(0.55), flxText(t.0, 12, .medium, p.textSecondary), flxSpacer()]).flxPad(flxEdge(10, 5)))
-            }
-            blocks.append(_bSurf(_bv(2, uRows).flxPad(.bottom, 6), p, 9))
-        } else { blocks.append(_bSurf(hdr, p, 9)) }
+        blocks.append(_bSurf(_bv(2, uRows).flxPad(.bottom, 6), p, 9))
         return _bv(10, blocks)
     }
 

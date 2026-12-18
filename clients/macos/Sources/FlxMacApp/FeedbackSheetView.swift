@@ -29,8 +29,8 @@ enum Wave30CrashBanner {
     }
 }
 
-/// Shared `sovereign.feedback.v1` form used both inline in `Settings -> Feedback`
-/// and inside the crash-banner `FeedbackSheetView` modal (zero duplicated logic).
+/// 1-step direct feedback form (`Bug / Suggestion / Other` -> 1-sentence description -> `Send Feedback`).
+/// Diagnostics checkbox defaults ON with on-demand `View` preview disclosure; automatic local + daemon redaction runs on send.
 struct FeedbackFormView: View {
     @ObservedObject var viewModel: AppViewModel
     @ObservedObject var themeController: ThemeController
@@ -41,30 +41,31 @@ struct FeedbackFormView: View {
     @State private var summary: String = ""
     @State private var contact: String = ""
     @State private var includeEnv: Bool = true
-    @State private var isPreviewExpanded: Bool = true
-    @State private var userConsented: Bool = false
+    @State private var isPreviewExpanded: Bool = false
 
     private var palette: FlxCraftPalette { FlxCraftPalette.resolve(themeController.resolvedTheme) }
     private var fromCrash: Bool { !embeddedInSettings && viewModel.wave3031.feedbackFromPendingCrash }
     private var preview: FeedbackPreviewData? { viewModel.wave3031.feedbackPreview }
     private var isBusy: Bool { viewModel.wave3031.isLoadingFeedbackPreview || viewModel.wave3031.isSubmittingFeedback }
     private var canSubmit: Bool {
-        guard userConsented, !isBusy else { return false }
+        guard !isBusy else { return false }
         return fromCrash ? (viewModel.wave3031.pendingCrashNotice != nil) : !summary.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
     var body: AnyView {
         var rows: [AnyView] = [
-            (fromCrash ? viewModel.wave3031.pendingCrashNotice.map { crashContextCard($0) } : nil) ?? composeSection,
-            sanitizedPreviewSection,
-            monochromeCheckButton(isChecked: userConsented, label: localeStore.ui("fb.consent_label")) { userConsented.toggle() }
+            (fromCrash ? viewModel.wave3031.pendingCrashNotice.map { crashContextCard($0) } : nil) ?? composeSection
         ]
+        if isPreviewExpanded && (includeEnv || fromCrash) {
+            rows.append(sanitizedPreviewBlock)
+        }
         if let err = viewModel.wave3031.feedbackError, !err.isEmpty {
             rows.append(flxText(err, 11.5, .medium, palette.statusRed).flxFixed(horizontal: false, vertical: true))
         }
         if embeddedInSettings {
+            rows.append(primarySendRow)
             rows.append(flxDivider(palette.hairline))
-            rows.append(submitActionsRow)
+            rows.append(subtleSecondaryLinksRow)
             return flxVList(alignment: .leading, spacing: 12, rows)
                 .flxPad(16).craftElevatedCard(palette: palette, cornerRadius: 12)
         }
@@ -72,9 +73,9 @@ struct FeedbackFormView: View {
             headerRow,
             flxScroll(.vertical, indicators: false, flxVList(alignment: .leading, spacing: 12, rows)).flxClip(),
             flxDivider(palette.hairline),
-            submitActionsRow
+            flxHList(spacing: 12, [subtleSecondaryLinksRow, flxSpacer(8), primarySendButton])
         ])
-        .flxPad(20).flxFrame(width: 540, height: 530).flxFillBg(palette.cardSurface)
+        .flxPad(20).flxFrame(width: 520, height: 420).flxFillBg(palette.cardSurface)
         .preferredColorScheme(themeController.preference.preferredColorScheme)
         .flxOnAppear {
             if fromCrash, preview == nil {
@@ -114,71 +115,86 @@ struct FeedbackFormView: View {
     private var composeSection: AnyView {
         let all = FeedbackKind.allCases
         let idx = all.firstIndex(of: kind) ?? 0
+        var diagRow: [AnyView] = [
+            monochromeCheckButton(isChecked: includeEnv, label: localeStore.ui("fb.include_env")) {
+                includeEnv.toggle()
+                if !includeEnv { isPreviewExpanded = false }
+            }
+        ]
+        if includeEnv {
+            diagRow.append(_flxPlainBtn(
+                flxText(localeStore.ui(isPreviewExpanded ? "fb.hide_diagnostics" : "fb.view_diagnostics"), 11.5, .medium, palette.textSecondary)
+                    .flxPad(.horizontal, 6).flxFrame(height: 22)
+            ) {
+                toggleDiagnosticsPreview()
+            })
+        }
+        diagRow.append(flxSpacer(4))
         return flxVList(alignment: .leading, spacing: 10, [
             flxSegmented(labels: all.map { localeStore.ui("fb.kind.\($0.rawValue)") }, selected: idx, palette: palette, equalWidth: true) { kind = all[$0] },
-            AnyView(TextField(localeStore.ui("fb.summary_placeholder"), text: $summary, axis: .vertical).lineLimit(3...5))
+            AnyView(TextField(localeStore.ui("fb.summary_placeholder"), text: $summary, axis: .vertical).lineLimit(3...6))
                 .flxPlainTextField().flxSetFont(flxFont(12.5)).flxFg(palette.textPrimary)
                 .flxPad(10).craftBoxSurface(fill: palette.inputFill, border: palette.cardBorder, radius: 8),
             TextField(localeStore.ui("fb.contact_placeholder"), text: $contact)
                 .flxPlainTextField().flxSetFont(flxFont(12)).flxFg(palette.textPrimary)
                 .flxPad(flxEdge(10, 7)).craftBoxSurface(fill: palette.inputFill, border: palette.hairline, radius: 8),
-            flxHList(spacing: 8, [
-                monochromeCheckButton(isChecked: includeEnv, label: localeStore.ui("fb.include_env")) { includeEnv.toggle() },
-                flxSpacer(6),
-                CraftBorderedButton(
-                    title: localeStore.ui("fb.preview_refresh"), systemImage: "eye", height: 26, horizontalPadding: 10, palette: palette,
-                    disabled: isBusy || summary.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                ) { flxTask { await refreshPreview() } }
-            ])
+            flxHList(alignment: .center, spacing: 6, diagRow)
         ])
     }
 
-    private var sanitizedPreviewSection: AnyView {
+    private var sanitizedPreviewBlock: AnyView {
         var hdrItems: [AnyView] = [
-            flxIcon(isPreviewExpanded ? "chevron.down" : "chevron.right", 10, .semibold, palette.textSecondary).flxFrame(width: 12),
-            flxText(localeStore.ui("fb.preview_title"), 12, .semibold, palette.textPrimary),
+            flxText(localeStore.ui("fb.preview_title"), 11.5, .medium, palette.textSecondary),
             flxSpacer(6)
         ]
         if let pv = preview, pv.redaction.verified {
             hdrItems.append(flxHList(spacing: 4, [
-                CraftStatusDot(color: palette.statusGreen, size: 5.5),
+                CraftStatusDot(color: palette.statusGreen, size: 5),
                 flxText(localeStore.ui("fb.preview_verified", params: ["count": "\(pv.redaction.totalRedactions)"]), 10.5, .medium, palette.statusGreen).flxLineLimit(1)
             ]))
         }
-        var rows: [AnyView] = [
-            _flxPlainBtn(flxHList(spacing: 7, hdrItems).flxPad(flxEdge(11, 9)).flxShapeRect()) {
-                withAnimation(.easeInOut(duration: 0.14)) { isPreviewExpanded.toggle() }
-            }
-        ]
-        if isPreviewExpanded {
-            rows.append(flxDivider(palette.hairline))
-            if let pv = preview {
-                rows.append(flxScroll(.vertical, indicators: true,
-                    flxText(pv.jsonPlaintext.isEmpty ? pv.markdownBundle : pv.jsonPlaintext, 10.5, .regular, palette.textSecondary, .monospaced)
-                        .flxFixed(horizontal: false, vertical: true).flxFlexFrame(maxWidth: .infinity, alignment: .leading).ltrTechnicalField().flxPad(10)
-                ).flxFrame(height: 124))
-            } else {
-                rows.append(flxText(localeStore.ui("fb.preview_empty"), 11.5, .regular, palette.textTertiary).flxFixed(horizontal: false, vertical: true).flxPad(11))
-            }
+        var rows: [AnyView] = [flxHList(spacing: 6, hdrItems).flxPad(flxEdge(11, 8)), flxDivider(palette.hairline)]
+        if let pv = preview {
+            rows.append(flxScroll(.vertical, indicators: true,
+                flxText(pv.jsonPlaintext.isEmpty ? pv.markdownBundle : pv.jsonPlaintext, 10.5, .regular, palette.textSecondary, .monospaced)
+                    .flxFixed(horizontal: false, vertical: true).flxFlexFrame(maxWidth: .infinity, alignment: .leading).ltrTechnicalField().flxPad(10)
+            ).flxFrame(height: 112))
+        } else {
+            let safeDraft = AppViewModel.sanitizeFeedbackText(summary.trimmingCharacters(in: .whitespacesAndNewlines))
+            let previewText = safeDraft.isEmpty ? localeStore.ui("fb.preview_empty") : safeDraft
+            rows.append(flxText(previewText, 11, .regular, palette.textTertiary, .monospaced)
+                .flxFixed(horizontal: false, vertical: true).flxPad(10))
         }
-        return flxVList(alignment: .leading, spacing: 0, rows).flxClip().craftBoxSurface(fill: palette.inputFill, border: palette.cardBorder, radius: 9)
+        return flxVList(alignment: .leading, spacing: 0, rows).flxClip()
+            .craftBoxSurface(fill: palette.cardSecondary, border: palette.hairline, radius: 9)
     }
 
-    private var submitActionsRow: AnyView {
-        flxHList(spacing: 8, [
-            CraftBorderedButton(title: localeStore.ui("fb.copy_bundle"), systemImage: "doc.on.doc", height: 30, horizontalPadding: 10, palette: palette, disabled: !canSubmit) {
-                flxTask { await copyDiagnosticBundle() }
-            },
-            CraftBorderedButton(title: localeStore.ui("fb.send_email"), systemImage: "envelope", height: 30, horizontalPadding: 10, palette: palette, disabled: !canSubmit) {
-                flxTask { await submitVia(.mailto) }
-            },
-            CraftBorderedButton(title: localeStore.ui("fb.open_github"), systemImage: "arrow.up.right.square", height: 30, horizontalPadding: 10, palette: palette, disabled: !canSubmit) {
-                flxTask { await submitVia(.githubUrl) }
-            },
-            flxSpacer(4),
-            CraftPrimaryButton(title: localeStore.ui("fb.send_anonymous"), height: 30, horizontalPadding: 12, fontSize: 12, palette: palette, disabled: !canSubmit) {
-                flxTask { await submitVia(.anonymousRelay) }
-            }
+    private var primarySendButton: AnyView {
+        CraftPrimaryButton(title: localeStore.ui("fb.send_now"), height: 32, horizontalPadding: 16, fontSize: 12.5, palette: palette, disabled: !canSubmit) {
+            flxTask { await submitVia(.anonymousRelay) }
+        }
+    }
+
+    private var primarySendRow: AnyView {
+        flxHList(spacing: 8, [flxSpacer(), primarySendButton])
+    }
+
+    private var subtleSecondaryLinksRow: AnyView {
+        let enabled = canSubmit
+        func subtleLink(_ key: String, action: @escaping () -> Void) -> AnyView {
+            _flxPlainBtn(
+                flxText(localeStore.ui(key), 11.5, .regular, palette.textTertiary)
+                    .flxOpacity(enabled ? 1.0 : 0.45),
+                action: action
+            ).flxDisabled(!enabled)
+        }
+        return flxHList(spacing: 12, [
+            subtleLink("fb.link_copy") { flxTask { await copyDiagnosticBundle() } },
+            flxText("·", 11, .regular, palette.textTertiary.opacity(0.6)),
+            subtleLink("fb.link_email") { flxTask { await submitVia(.mailto) } },
+            flxText("·", 11, .regular, palette.textTertiary.opacity(0.6)),
+            subtleLink("fb.link_github") { flxTask { await submitVia(.githubUrl) } },
+            flxSpacer()
         ])
     }
 
@@ -197,26 +213,36 @@ struct FeedbackFormView: View {
         )
     }
 
-    private func refreshPreview() async {
-        _ = await viewModel.loadFeedbackPreview(kind: kind, summary: summary, includeEnv: includeEnv, contactOptional: contact)
+    private func toggleDiagnosticsPreview() {
+        withAnimation(.easeInOut(duration: 0.14)) { isPreviewExpanded.toggle() }
+        if isPreviewExpanded && !fromCrash {
+            let trimmed = summary.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !trimmed.isEmpty {
+                flxTask { _ = await viewModel.loadFeedbackPreview(kind: kind, summary: AppViewModel.sanitizeFeedbackText(trimmed), includeEnv: includeEnv, contactOptional: contact) }
+            }
+        }
     }
 
     private func copyDiagnosticBundle() async {
+        let safeSummary = AppViewModel.sanitizeFeedbackText(summary.trimmingCharacters(in: .whitespacesAndNewlines))
         var pv = preview
-        if pv == nil && !fromCrash { pv = await viewModel.loadFeedbackPreview(kind: kind, summary: summary, includeEnv: includeEnv, contactOptional: contact) }
-        guard let pv else { return }
+        if pv == nil && !fromCrash && !safeSummary.isEmpty {
+            pv = await viewModel.loadFeedbackPreview(kind: kind, summary: safeSummary, includeEnv: includeEnv, contactOptional: contact)
+        }
+        let text = pv.map { $0.markdownBundle.isEmpty ? $0.jsonPlaintext : $0.markdownBundle } ?? safeSummary
+        guard !text.isEmpty else { return }
         NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(pv.markdownBundle.isEmpty ? pv.jsonPlaintext : pv.markdownBundle, forType: .string)
-        _ = await viewModel.submitFeedback(channel: .localBundle, userConsented: userConsented, kind: kind, summary: summary, includeEnv: includeEnv, contactOptional: contact)
+        NSPasteboard.general.setString(text, forType: .string)
+        _ = await viewModel.submitFeedbackOneStep(channel: .localBundle, kind: kind, summary: safeSummary, includeEnv: includeEnv, contactOptional: contact)
         viewModel.showToast(localeStore.ui("fb.copied_toast"), tone: .success, page: viewModel.activePage, logToRuntime: false)
     }
 
     private func submitVia(_ channel: FeedbackChannel) async {
-        guard let outcome = await viewModel.submitFeedback(channel: channel, userConsented: userConsented, kind: kind, summary: summary, includeEnv: includeEnv, contactOptional: contact) else { return }
+        guard let outcome = await viewModel.submitFeedbackOneStep(channel: channel, kind: kind, summary: summary, includeEnv: includeEnv, contactOptional: contact) else { return }
         if channel == .githubUrl, let raw = outcome.githubIssueUrl, let url = URL(string: raw) { NSWorkspace.shared.open(url) }
         else if channel == .mailto, let raw = outcome.mailtoUrl, let url = URL(string: raw) { NSWorkspace.shared.open(url) }
         if embeddedInSettings {
-            summary = ""; userConsented = false; viewModel.wave3031.feedbackPreview = nil
+            summary = ""; isPreviewExpanded = false; viewModel.wave3031.feedbackPreview = nil
         } else {
             viewModel.wave3031.isFeedbackSheetPresented = false
         }

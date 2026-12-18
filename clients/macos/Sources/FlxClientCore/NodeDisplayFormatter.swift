@@ -4,13 +4,12 @@ import Foundation
 
 public extension AppPage {
     /// Clean, non-duplicated primary left-rail destinations for `MainControlWindow`.
-    /// AI configuration lives exclusively in Settings -> AI & Models; operational logs live in
-    /// Settings -> Advanced -> Activity Log; live traffic streams live in the Live Connections sheet.
+    /// Settings opens in a standard standalone macOS Settings window (`⌘,`).
     static let sidebarPrimaryPages: [AppPage] = [.home, .connect, .rules, .devices]
 }
 
-/// Humanizes raw outbound node names so users never see raw `https://...` or masked `a*******9.com` URLs
-/// as their active exit label on Home, Nodes, Menu Bar, or Settings.
+/// Humanizes raw outbound node names so users never see raw URLs, masked hosts,
+/// `@shadowsockskeys` / email garbage, random UUIDs, or dry `Node #1` placeholders.
 public enum NodeDisplayFormatter {
     private static let urlSchemes: [String] = [
         "https://", "http://", "vless://", "vmess://", "trojan://",
@@ -18,9 +17,13 @@ public enum NodeDisplayFormatter {
         "tuic://", "anytls://", "socks5://", "socks://", "wg://", "wireguard://", "flx://"
     ]
 
+    private static let genericPlaceholderPrefixes: [String] = [
+        "节点", "節點", "node", "server", "proxy"
+    ]
+
     private static let wrapperChars = CharacterSet(charactersIn: "()[]{}（）【】<>\"'`,;:")
     private static let trimEdgeChars = CharacterSet.whitespacesAndNewlines
-        .union(CharacterSet(charactersIn: "-–—·|:/()[]（）【】"))
+        .union(CharacterSet(charactersIn: "-–—·|:/()[]（）【】_"))
 
     /// Returns true if `raw` contains an HTTP/proxy URL, `[REDACTED]` marker, or masked domain (`a*******9.com`).
     public static func containsUrlOrMaskedHost(_ raw: String) -> Bool {
@@ -36,6 +39,17 @@ public enum NodeDisplayFormatter {
                 return true
             }
         }
+        return false
+    }
+
+    /// Returns true if `raw` is noisy (URL, masked host, `@handle`/email, generic `节点 #1`, or random ID).
+    public static func containsNoiseOrPlaceholder(_ raw: String) -> Bool {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return true }
+        if containsUrlOrMaskedHost(trimmed) { return true }
+        if trimmed.contains("@") { return true }
+        if isGenericNodePlaceholder(trimmed) { return true }
+        if isPureNumeric(trimmed) || isRandomIdToken(trimmed) { return true }
         return false
     }
 
@@ -61,9 +75,9 @@ public enum NodeDisplayFormatter {
     }
 
     /// Produces a clean, human-readable label for any outbound node.
-    /// - Clean non-URL names are returned verbatim.
-    /// - Raw or masked URLs (e.g. `https://a*******9.com #1`) are completely stripped and replaced with
-    ///   either the clean descriptive remainder, the clean subscription alias, or a localized `Node #N` / protocol label.
+    /// - Clean region/route names (e.g. `日本东京 01`, `SG-Direct-02`) are preserved.
+    /// - Raw/masked URLs, `11@shadowsockskeys`, `@gmail.com`, UUIDs, and dry `节点 #1` are cleaned
+    ///   or replaced with friendly localized `Preferred Route 1` / `Backup Route 2` labels.
     @MainActor
     public static func humanizedNodeLabel(
         rawName: String,
@@ -77,14 +91,14 @@ public enum NodeDisplayFormatter {
         if lower == "direct" {
             return localeStore.ui("mode.direct")
         }
-        if !trimmed.isEmpty && !containsUrlOrMaskedHost(trimmed) {
+        if !trimmed.isEmpty && !containsNoiseOrPlaceholder(trimmed) {
             return trimmed
         }
 
-        let explicitIndex = extractTrailingIndex(from: trimmed)
-        let cleaned = stripUrlsAndMaskedTokens(from: trimmed)
-        if !cleaned.isEmpty {
-            if let num = explicitIndex, !cleaned.contains("#\(num)") {
+        let explicitIndex = extractTrailingIndex(from: trimmed) ?? extractPlaceholderIndex(from: trimmed)
+        let cleaned = isGenericNodePlaceholder(trimmed) ? "" : stripNoisyTokens(from: trimmed)
+        if !cleaned.isEmpty && !isPureNumeric(cleaned) && !isGenericNodePlaceholder(cleaned) {
+            if let num = explicitIndex, !cleaned.contains("#\(num)") && !cleaned.hasSuffix(" \(num)") {
                 return "\(cleaned) #\(num)"
             }
             return cleaned
@@ -93,21 +107,22 @@ public enum NodeDisplayFormatter {
         let resolvedIndex = explicitIndex ?? fallbackIndex
         if let rawGroup = group?.trimmingCharacters(in: .whitespacesAndNewlines),
            !rawGroup.isEmpty,
-           !containsUrlOrMaskedHost(rawGroup) {
-            if let idx = resolvedIndex {
+           !containsNoiseOrPlaceholder(rawGroup) {
+            if let idx = resolvedIndex, idx > 0 {
                 return "\(rawGroup) #\(idx)"
             }
             return rawGroup
         }
 
-        if let idx = resolvedIndex {
-            return localeStore.ui("home.node_fallback_numbered", params: ["index": "\(idx)"])
+        if let idx = resolvedIndex, idx > 0 {
+            let key = idx == 1 ? "home.route_preferred_numbered" : "home.route_backup_numbered"
+            return localeStore.ui(key, params: ["index": "\(idx)"])
         }
 
         if let proto = cleanProtocolBadge(protocolName) {
-            return "\(proto) \(localeStore.ui("home.node_fallback_generic"))"
+            return "\(proto) \(localeStore.ui("home.route_generic"))"
         }
-        return localeStore.ui("home.node_fallback_generic")
+        return localeStore.ui("home.route_generic")
     }
 
     @MainActor
@@ -142,21 +157,68 @@ public enum NodeDisplayFormatter {
         return false
     }
 
-    private static func stripUrlsAndMaskedTokens(from raw: String) -> String {
+    private static func stripNoisyTokens(from raw: String) -> String {
         var kept: [String] = []
         for piece in raw.split(whereSeparator: \.isWhitespace) {
             let token = String(piece)
             let stripped = token.trimmingCharacters(in: wrapperChars)
             let lower = stripped.lowercased()
-            if stripped.isEmpty || isMaskedOrUrlToken(lower) {
+            if stripped.isEmpty || isMaskedOrUrlToken(lower) || isPureIndexToken(stripped) || isRandomIdToken(stripped) {
                 continue
             }
-            if isPureIndexToken(stripped) {
+            if let atIdx = stripped.firstIndex(of: "@") {
+                let prefix = String(stripped[..<atIdx]).trimmingCharacters(in: trimEdgeChars)
+                let suffix = String(stripped[stripped.index(after: atIdx)...])
+                // Drop email addresses (`user@gmail.com`) and meaningless numeric/random prefixes (`11@shadowsockskeys`)
+                if suffix.contains(".") || prefix.isEmpty || isPureNumeric(prefix) || isRandomIdToken(prefix) || isGenericNodePlaceholder(prefix) {
+                    continue
+                }
+                kept.append(prefix)
                 continue
             }
             kept.append(token)
         }
         return kept.joined(separator: " ").trimmingCharacters(in: trimEdgeChars)
+    }
+
+    private static func isGenericNodePlaceholder(_ raw: String) -> Bool {
+        let lower = raw.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        for prefix in genericPlaceholderPrefixes where lower.hasPrefix(prefix) {
+            let tail = String(lower.dropFirst(prefix.count))
+                .trimmingCharacters(in: CharacterSet.whitespacesAndNewlines.union(CharacterSet(charactersIn: "#-_:")))
+            if tail.isEmpty || tail.allSatisfy({ $0.isASCII && $0.isNumber }) {
+                return true
+            }
+        }
+        return false
+    }
+
+    private static func extractPlaceholderIndex(from raw: String) -> Int? {
+        guard isGenericNodePlaceholder(raw) else { return nil }
+        let digits = raw.filter { $0.isASCII && $0.isNumber }
+        guard let val = Int(digits), val > 0 else { return nil }
+        return val
+    }
+
+    private static func isPureNumeric(_ token: String) -> Bool {
+        let s = token.trimmingCharacters(in: trimEdgeChars)
+        return !s.isEmpty && s.allSatisfy { $0.isASCII && $0.isNumber }
+    }
+
+    private static func isRandomIdToken(_ token: String) -> Bool {
+        let s = token.trimmingCharacters(in: wrapperChars)
+        guard s.count >= 16, s.allSatisfy({ $0.isASCII }) else { return false }
+        let hexChars = CharacterSet(charactersIn: "0123456789abcdefABCDEF-")
+        if s.unicodeScalars.allSatisfy({ hexChars.contains($0) }) {
+            return true
+        }
+        // Long unspaced mixed alphanumeric hash without common separators
+        if s.count >= 24 && s.allSatisfy({ $0.isLetter || $0.isNumber }) {
+            let hasDigit = s.contains(where: \.isNumber)
+            let hasLetter = s.contains(where: \.isLetter)
+            return hasDigit && hasLetter
+        }
+        return false
     }
 
     private static func isPureIndexToken(_ token: String) -> Bool {
@@ -181,7 +243,7 @@ public enum NodeDisplayFormatter {
 
 @MainActor
 public extension AppViewModel {
-    /// Human-friendly display label for a node (never exposes raw/masked `https://` URLs).
+    /// Human-friendly display label for a node (never exposes raw/masked URLs or `@` garbage).
     func humanizedNodeLabel(_ node: OutboundNode) -> String {
         let idx = routableUserNodes.firstIndex(where: { $0.name == node.name }).map { $0 + 1 }
         return NodeDisplayFormatter.humanizedNodeLabel(

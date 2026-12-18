@@ -4,6 +4,7 @@
 import AppKit
 import FlxClientCore
 import Foundation
+import SwiftUI
 
 /// Wave 31B offscreen 2x Retina evidence fixtures and exporter:
 /// - Multi-circle switcher in left device header + isolated family devices + VPN Share (light & dark)
@@ -293,6 +294,79 @@ extension EvidenceScreenshotExporter {
             locale: "zh-Hans",
             configure: EvidenceFixtures.configureHome
         )
+    }
+
+    static func renderSettingsWindow(
+        filename: String,
+        to outputDir: URL,
+        theme: ThemePreference,
+        locale: String = "zh-Hans",
+        section: SettingsSection,
+        configure: (AppViewModel) -> Void = { _ in }
+    ) throws {
+        try autoreleasepool {
+            let (vm, tc, ls) = EvidenceFixtures.makeBaseViewModel(theme: theme, locale: locale)
+            vm.status = StatusSnapshot(
+                stateVersion: 14, mode: .rule, selectedOutbound: "auto:fastest",
+                theme: theme, effectiveTheme: tc.resolvedTheme, locale: locale, activeLocale: ls.activeLocale,
+                fakeIp: true, sniffing: true, killSwitch: true, nodeCount: vm.nodes.count,
+                activeLeases: 0, activeIsolatedProxies: 0, mixedListen: "127.0.0.1:50528",
+                sysproxyEnabled: true, lastRttMs: 28
+            )
+            vm.selectSettingsSection(section)
+            configure(vm)
+
+            let targetAppearance = tc.resolvedTheme.nsAppearance
+            let palette = FlxCraftPalette.resolve(tc.resolvedTheme)
+            NSApp.appearance = targetAppearance
+
+            let rootView = SettingsWindowContent(
+                viewModel: vm,
+                themeController: tc,
+                localeStore: ls,
+                attachWindowZeroFouc: false
+            )
+            .environment(\.controlActiveState, .key)
+            .frame(width: 780, height: 560)
+
+            let controller = NSHostingController(rootView: rootView)
+            let window = ActiveOffscreenWindow(contentViewController: controller)
+            window.styleMask = [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView]
+            window.titlebarAppearsTransparent = true
+            window.titleVisibility = .hidden
+            window.title = ls.ui("settings.title")
+            window.appearance = targetAppearance
+            window.backgroundColor = palette.stageNSColor
+            window.isReleasedWhenClosed = false
+            window.setContentSize(NSSize(width: 780, height: 560))
+            window.setFrameOrigin(NSPoint(x: -16_000, y: -16_000))
+            window.orderBack(nil)
+
+            pumpRunLoop(seconds: 0.30)
+            clearTextFieldChromeAndFocus(in: window)
+            window.layoutIfNeeded()
+            window.displayIfNeeded()
+
+            guard let captureTarget = window.contentView?.superview ?? window.contentView else {
+                window.close()
+                throw makeError(1, "Missing Settings NSWindow view hierarchy for \(filename)")
+            }
+            let baseImage = try captureViewAt2x(captureTarget, appearance: targetAppearance)
+            let finalImage = try flattenWindowCorners(baseImage, isDark: tc.resolvedTheme == .dark)
+            window.orderOut(nil)
+            window.close()
+            try EvidencePngEncoder.writeIndexedPNG(cgImage: finalImage, to: outputDir.appendingPathComponent(filename))
+        }
+    }
+
+    static func renderWave68(to outputDir: URL) throws {
+        try FileManager.default.createDirectory(at: outputDir, withIntermediateDirectories: true)
+        try renderMainWindow(filename: "home-light-2x.png", to: outputDir, theme: .light, locale: "zh-Hans", configure: EvidenceFixtures.configureHome)
+        try renderSettingsWindow(filename: "settings-general-light-2x.png", to: outputDir, theme: .light, section: .general)
+        try renderSettingsWindow(filename: "settings-general-dark-2x.png", to: outputDir, theme: .dark, section: .general)
+        try renderSettingsWindow(filename: "settings-feedback-light-2x.png", to: outputDir, theme: .light, section: .feedback)
+        try renderSettingsWindow(filename: "settings-advanced-light-2x.png", to: outputDir, theme: .light, section: .advanced)
+        try renderSettingsWindow(filename: "settings-ai-light-2x.png", to: outputDir, theme: .light, section: .aiModels)
     }
 }
 #endif

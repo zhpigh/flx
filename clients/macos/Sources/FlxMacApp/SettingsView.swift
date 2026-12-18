@@ -1,10 +1,92 @@
 // SPDX-License-Identifier: Apache-2.0
 
+import AppKit
 import FlxClientCore
 import SwiftUI
 
-/// Page 4 (`Settings`): Six-app unified left 7-section fixed sidebar + right scrollable content
-/// (`sovereign.dual-iceberg.v1` §1.1, Strategy B pure monochrome, zero system-blue controls).
+/// Standard standalone macOS Settings window (`780 × 560`, `⌘,` open, `Esc` close).
+/// Strictly inherits live light/dark appearance (zero dark-mode white popups) and mounts
+/// Settings-scoped overlays (`⌘K`, R2/R3 confirm, Dead-Man banner, Undo toast, Pre-Prompt, Brain Share).
+struct SettingsWindowContent: View {
+    @Environment(\.dismissWindow) private var dismissWindow
+    @ObservedObject var viewModel: AppViewModel
+    @ObservedObject var themeController: ThemeController
+    @ObservedObject var localeStore: GlobalLocaleStore
+    var openMainWindow: (() -> Void)? = nil
+    var attachWindowZeroFouc: Bool = true
+
+    private var palette: FlxCraftPalette { FlxCraftPalette.resolve(themeController.resolvedTheme) }
+
+    var body: AnyView {
+        let p = palette
+        let layoutDir: LayoutDirection = localeStore.direction == .rtl ? .rightToLeft : .leftToRight
+        var layers: [AnyView] = [
+            AnyView(SettingsView(
+                viewModel: viewModel,
+                themeController: themeController,
+                localeStore: localeStore,
+                openMainWindow: openMainWindow
+            ))
+            .overlay(alignment: .top) {
+                flxVList(spacing: 8, [
+                    IcebergSettingsUI.deadManBannerOverlay(viewModel: viewModel, localeStore: localeStore, palette: p),
+                    viewModel.activeToast.map { toast in
+                        PageToastBannerView(toast: toast, palette: p) { viewModel.dismissToast() }
+                            .flxPad(.top, 12).flxPad(.horizontal, 20).flxAny()
+                    } ?? AnyView(EmptyView())
+                ])
+            }
+            .overlay(alignment: .bottomTrailing) {
+                IcebergSettingsUI.undoToastOverlay(viewModel: viewModel, localeStore: localeStore, palette: p)
+            }
+            .flxAny()
+        ]
+        if viewModel.icebergState.isCommandPalettePresented {
+            layers.append(AnyView(IcebergCommandPaletteView(viewModel: viewModel, localeStore: localeStore, palette: p)))
+        }
+        if viewModel.icebergState.activeConfirmPrompt != nil {
+            layers.append(IcebergSettingsUI.confirmModalOverlay(viewModel: viewModel, localeStore: localeStore, palette: p))
+        }
+        if viewModel.permissionCenter.activePrePrompt != nil {
+            layers.append(FlxPermissionsUI.prePromptSheet(viewModel: viewModel, palette: p, localeStore: localeStore))
+        }
+        if viewModel.brainState.isShareModalPresented {
+            layers.append(FlxBrainShareUI.modalOverlay(viewModel: viewModel, localeStore: localeStore, palette: p))
+        }
+        let escCloser = AnyView(
+            Button("") { handleEscapeKey() }
+                .keyboardShortcut(.escape, modifiers: [])
+                .opacity(0).frame(width: 0, height: 0)
+        )
+        layers.append(escCloser)
+
+        return flxZList(alignment: .center, layers)
+            .ignoresSafeArea(.container, edges: .top)
+            .flxFlexFrame(minWidth: 720, minHeight: 500)
+            .flxFillBg(p.stage)
+            .background { if attachWindowZeroFouc { WindowZeroFoucHelper(themeController: themeController) } }
+            .environment(\.layoutDirection, layoutDir)
+            .preferredColorScheme(themeController.preference.preferredColorScheme)
+            .tint(p.accent)
+            .flxOnAppear {
+                viewModel.icebergState.isSettingsWindowPresented = true
+                viewModel.icebergState.notifyChange()
+            }
+            .onDisappear { viewModel.closeSettingsWindow() }
+            .flxAny()
+    }
+
+    private func handleEscapeKey() {
+        if viewModel.icebergState.isCommandPalettePresented { viewModel.closeCommandPalette() }
+        else if viewModel.icebergState.activeConfirmPrompt != nil { viewModel.cancelIcebergModal() }
+        else if viewModel.brainState.isShareModalPresented { viewModel.dismissBrainShareModal() }
+        else if viewModel.permissionCenter.activePrePrompt != nil { viewModel.permissionCenter.dismissPrePrompt() }
+        else { viewModel.closeSettingsWindow(); dismissWindow(id: "settings") }
+    }
+}
+
+/// Single-level 8-section macOS Settings content view (`Strategy B` pure monochrome,
+/// zero nested sidebars, zero duplicate Advanced panels, single listen-port truth source).
 struct SettingsView: View {
     private static let priorityLanguageOrder: [String] = ["zh-Hans", "zh-Hant", "en", "ja", "ko", "de", "fr", "es"]
     private static let sidebarWidth: CGFloat = 196
@@ -12,16 +94,14 @@ struct SettingsView: View {
     @ObservedObject var viewModel: AppViewModel
     @ObservedObject var themeController: ThemeController
     @ObservedObject var localeStore: GlobalLocaleStore
+    var openMainWindow: (() -> Void)? = nil
 
     @State private var showSavedIndicator: Bool = false
     @State private var isLanguageMenuHovered: Bool = false
     @State private var hoveredSidebarId: String? = nil
 
     private var palette: FlxCraftPalette { FlxCraftPalette.resolve(themeController.resolvedTheme) }
-    private var activeSection: SettingsSection {
-        let sec = viewModel.activeSettingsSection
-        return (sec == .customized && !viewModel.icebergState.hasCustomizedOverrides) ? .general : sec
-    }
+    private var activeSection: SettingsSection { viewModel.activeSettingsSection }
     private var followSystemLabel: String {
         localeStore.ui("prefs.language.follow_system", params: ["lang": localeStore.detectedSystemEndonym])
     }
@@ -52,9 +132,9 @@ struct SettingsView: View {
         .flxFlexFrame(maxWidth: .infinity, maxHeight: .infinity).flxFillBg(p.stage)
         .flxOnAppear {
             localeStore.ensureFullArchiveLoaded()
-            viewModel.icebergState.reconcileActiveSettingsSection()
             viewModel.refreshPermissions()
             flxTask { await viewModel.refreshIcebergConfig() }
+            if activeSection == .activityLog { flxTask { await viewModel.refreshIcebergAudit() } }
         }
     }
 
@@ -70,35 +150,36 @@ struct SettingsView: View {
         }
         return flxScroll(.vertical, indicators: false,
             flxVList(alignment: .leading, spacing: 18, [flxHList(alignment: .center, spacing: 8, hdr), activeSectionContent(p)])
-                .flxFlexFrame(maxWidth: 660, alignment: .leading)
+                .flxFlexFrame(maxWidth: 640, alignment: .leading)
                 .flxPad(EdgeInsets(top: 34, leading: 28, bottom: 28, trailing: 28))
                 .flxFlexFrame(maxWidth: .infinity, alignment: .leading)
         ).flxFlexFrame(maxWidth: .infinity, maxHeight: .infinity).flxFillBg(p.stage)
     }
 
-    /// Strict 7-section dispatch in exact `sovereign.dual-iceberg.v1` order.
+    /// Clean 8-section natural business dispatch.
     private func activeSectionContent(_ p: FlxCraftPalette) -> AnyView {
         switch activeSection {
         case .general: return generalCard
+        case .proxyRouting:
+            return SettingsExtraSectionsUI.proxyRoutingSection(
+                viewModel: viewModel, localeStore: localeStore, palette: p, openMainWindow: openMainWindow, onSaved: flashSavedBadge
+            )
+        case .mesh:
+            return SettingsExtraSectionsUI.meshSection(
+                viewModel: viewModel, localeStore: localeStore, palette: p, openMainWindow: openMainWindow, onSaved: flashSavedBadge
+            )
         case .aiModels: return aiModelsCard
         case .permissions: return FlxPermissionsUI.settingsSection(viewModel: viewModel, localeStore: localeStore, palette: p)
+        case .activityLog: return IcebergSettingsUI.auditLogPanel(viewModel: viewModel, localeStore: localeStore, palette: p)
         case .feedback: return feedbackCard
-        case .product: return productSettingsCard
-        case .customized: return IcebergSettingsUI.customizedSection(viewModel: viewModel, localeStore: localeStore, palette: p) ?? generalCard
         case .advanced: return advancedCard
         }
     }
 
-    // MARK: - Left Fixed 7-Section Sidebar (Strategy B Pure Monochrome)
+    // MARK: - Single-Level 8-Section Sidebar (Strategy B Pure Monochrome)
 
     private func settingsSidebar(_ p: FlxCraftPalette) -> AnyView {
-        var navRows: [AnyView] = []
-        for section in viewModel.visibleSettingsSections {
-            navRows.append(sidebarItemButton(section, palette: p))
-            if section == .advanced && viewModel.advancedExpanded {
-                navRows.append(contentsOf: advancedSidebarSubItems(p))
-            }
-        }
+        let navRows = viewModel.visibleSettingsSections.map { sidebarItemButton($0, palette: p) }
         return flxVList(alignment: .leading, spacing: 0, [
             flxText(localeStore.ui("settings.title"), 14, .semibold, p.textPrimary).flxTrack(-0.2)
                 .flxPad(EdgeInsets(top: 38, leading: 16, bottom: 12, trailing: 16)),
@@ -111,7 +192,7 @@ struct SettingsView: View {
     }
 
     private func sidebarItemButton(_ section: SettingsSection, palette p: FlxCraftPalette) -> AnyView {
-        let isSelected = activeSection == section && !(section == .advanced && viewModel.icebergState.isAuditPanelExpanded)
+        let isSelected = activeSection == section
         let isHovered = hoveredSidebarId == section.rawValue
         let fg: Color = isSelected ? p.chipActiveText : (isHovered ? p.textPrimary : p.textSecondary)
         var row: [AnyView] = [
@@ -119,45 +200,21 @@ struct SettingsView: View {
             flxText(localeStore.ui(section.titleKey), 12.5, isSelected ? .semibold : .medium, fg).flxLineLimit(1),
             flxSpacer(4)
         ]
-        if section == .customized {
+        if section == .advanced && viewModel.icebergState.customizedCount > 0 {
             row.append(
                 flxText("\(viewModel.icebergState.customizedCount)", 10.5, .semibold, isSelected ? p.chipActiveText : p.textSecondary, .monospaced)
                     .flxPad(.horizontal, 6).flxFrame(height: 18)
                     .craftCapsuleSurface(fill: isSelected ? p.chipActiveText.opacity(0.18) : p.badgeFill, border: isSelected ? p.chipActiveText.opacity(0.26) : p.badgeBorder, lineWidth: 0.5)
             )
-        } else if section == .advanced {
-            row.append(flxIcon(viewModel.advancedExpanded ? "chevron.down" : "chevron.right", 9.5, .semibold, fg))
         }
         return _flxPlainBtn(
             flxHList(spacing: 8, row).flxFlexFrame(maxWidth: .infinity, alignment: .leading)
                 .flxPad(.horizontal, 10).flxFrame(height: 34)
                 .craftBg(isSelected ? p.chipActiveFill : (isHovered ? p.rowHoverFill : .clear), radius: 8).flxShapeRR(8)
         ) {
-            if section == .advanced { viewModel.toggleAdvancedSidebarSection() }
-            else { viewModel.selectSettingsSection(section) }
+            viewModel.selectSettingsSection(section)
         }
         .flxHover { hoveredSidebarId = $0 ? section.rawValue : (hoveredSidebarId == section.rawValue ? nil : hoveredSidebarId) }
-    }
-
-    private func advancedSidebarSubItems(_ p: FlxCraftPalette) -> [AnyView] {
-        let st = viewModel.icebergState
-        var subs: [(String, String, Bool, () -> Void)] = [
-            ("adv.open_cfg", localeStore.ui("iceberg.adv.open_config"), false, { IcebergSettingsUI.revealConfigFile(viewModel: viewModel, localeStore: localeStore) }),
-            ("adv.audit_log", localeStore.ui("iceberg.adv.audit_log"), activeSection == .advanced && st.isAuditPanelExpanded, { viewModel.openSettings(section: .advanced, showAuditLog: true) }),
-            ("adv.copy_cli", localeStore.ui(st.cliCopiedNotice ? "iceberg.adv.copied" : "iceberg.adv.copy_cli"), false, { IcebergSettingsUI.copyCliCommands(viewModel: viewModel) })
-        ]
-        if st.hasCustomizedOverrides {
-            subs.append(("adv.reset_all", localeStore.ui("iceberg.l2.reset_all"), false, { flxTask { await viewModel.requestIcebergResetAll() } }))
-        }
-        return subs.map { id, title, sel, act in
-            let hov = hoveredSidebarId == id
-            return _flxPlainBtn(
-                flxHList(spacing: 6, [flxText(title, 11.5, sel ? .semibold : .regular, (sel || hov) ? p.textPrimary : p.textSecondary).flxLineLimit(1), flxSpacer(0)])
-                    .flxPad(.horizontal, 10).flxFrame(height: 27)
-                    .craftBg(sel ? p.rowSelectedFill : (hov ? p.rowHoverFill : .clear), radius: 6).flxShapeRR(6).flxPad(.leading, 14),
-                action: act
-            ).flxHover { hoveredSidebarId = $0 ? id : (hoveredSidebarId == id ? nil : hoveredSidebarId) }
-        }
     }
 
     // MARK: - Section Cards
@@ -175,13 +232,11 @@ struct SettingsView: View {
         return flxVList(alignment: .leading, spacing: 8, [flxText(localeStore.ui(titleKey), 11.5, .medium, p.textSecondary).flxPad(.leading, 4), card])
     }
 
-    private var generalCard: AnyView { sectionCard([themeRow, languageRow, syncOthersRow]) }
+    /// General strictly contains 3 items: Appearance, Language, Launch at Login (`Sync to Other Apps` lives in `⌘K`).
+    private var generalCard: AnyView { sectionCard([themeRow, languageRow, launchAtLoginRow]) }
     private var aiModelsCard: AnyView { FlxBrainSettingsUI.settingsSection(viewModel: viewModel, localeStore: localeStore, palette: palette) }
     private var feedbackCard: AnyView {
         AnyView(FeedbackFormView(viewModel: viewModel, themeController: themeController, localeStore: localeStore, embeddedInSettings: true))
-    }
-    private var productSettingsCard: AnyView {
-        sectionCard([routingModeRow, activeNodeRow, liveConnectionsRow, launchAtLoginRow, autoRefreshRow])
     }
 
     @inline(never)
@@ -227,57 +282,6 @@ struct SettingsView: View {
         return labeledRow(icon: "globe", titleKey: "prefs.language", trailing: picker).flxPad(.horizontal, 16).flxFrame(height: 48)
     }
 
-    private var syncOthersRow: AnyView {
-        let p = palette, st = viewModel.icebergState
-        var rows: [AnyView] = [flxHList(alignment: .center, spacing: 10, [
-            flxIcon("arrow.triangle.2.circlepath.circle", 13.5, .regular, p.textSecondary).flxFrame(width: 18),
-            flxText(localeStore.ui("iceberg.prefs.sync_others"), 12.5, .regular, p.textSecondary),
-            flxSpacer(),
-            CraftBorderedButton(title: localeStore.ui("iceberg.prefs.sync_others"), height: 26, horizontalPadding: 10, palette: p) {
-                st.prefsSyncConfirmVisible.toggle(); st.prefsSyncNotice = nil; st.notifyChange()
-            }
-        ])]
-        if st.prefsSyncConfirmVisible {
-            rows.append(flxHList(spacing: 8, [
-                flxText(localeStore.ui("iceberg.prefs.sync_confirm"), 11.5, .regular, p.textSecondary).flxFixed(horizontal: false, vertical: true),
-                flxSpacer(),
-                CraftBorderedButton(title: localeStore.ui("iceberg.confirm.cancel"), height: 24, horizontalPadding: 9, palette: p) { st.prefsSyncConfirmVisible = false; st.notifyChange() },
-                CraftBorderedButton(title: localeStore.ui("iceberg.confirm.apply"), height: 24, horizontalPadding: 9, palette: p) { _ = viewModel.syncPrefsToOtherApps() }
-            ]).flxPad(.leading, 26))
-        } else if let note = st.prefsSyncNotice, !note.isEmpty {
-            rows.append(flxText(note, 11, .regular, p.textSecondary).flxPad(.leading, 26))
-        }
-        return flxVList(alignment: .leading, spacing: 8, rows).flxPad(flxEdge(16, 11))
-    }
-
-    private var routingModeRow: AnyView {
-        let modes = RoutingMode.allCases
-        let curStr = viewModel.icebergEffectiveValue(for: "routing.mode").stringValue ?? viewModel.globalPreferredMode.rawValue
-        return labeledRow(
-            icon: "arrow.triangle.branch", titleKey: "flx.cfg.routing.mode.label",
-            trailing: flxSegmented(labels: modes.map { localeStore.ui("mode.\($0.rawValue)") }, selected: modes.firstIndex(where: { $0.rawValue == curStr }) ?? 0, palette: palette) { sel in
-                flxTask { await viewModel.requestIcebergSet(key: "routing.mode", value: .string(modes[sel].rawValue), reason: "settings routing mode"); flashSavedBadge() }
-            }
-        ).flxPad(.horizontal, 16).flxFrame(height: 50)
-    }
-
-    private var activeNodeRow: AnyView {
-        let p = palette
-        let activeName = viewModel.routableUserNodes.isEmpty
-            ? localeStore.ui("iceberg.val.auto")
-            : viewModel.defaultExitDisplayName()
-        return labeledRow(icon: "globe", titleKey: "flx.cfg.routing.exit_outbound.label", trailing: flxHList(spacing: 8, [
-            flxText(activeName, 12, .medium, p.textSecondary).flxLineLimit(1),
-            CraftBorderedButton(title: localeStore.ui("nav.nodes"), height: 26, horizontalPadding: 10, palette: p) { viewModel.selectPage(.connect) }
-        ])).flxPad(.horizontal, 16).flxFrame(height: 48)
-    }
-
-    private var liveConnectionsRow: AnyView {
-        labeledRow(icon: "arrow.left.arrow.right", titleKey: "liveconn.open_entry", trailing: CraftBorderedButton(
-            title: localeStore.ui("liveconn.open_entry"), height: 26, horizontalPadding: 10, palette: palette
-        ) { viewModel.openLiveConnectionsSheet() }).flxPad(.horizontal, 16).flxFrame(height: 48)
-    }
-
     private var launchAtLoginRow: AnyView {
         let p = palette
         var items: [AnyView] = [labeledRow(
@@ -293,15 +297,7 @@ struct SettingsView: View {
         return flxVList(alignment: .leading, spacing: 4, items).flxPad(flxEdge(16, 11))
     }
 
-    private var autoRefreshRow: AnyView {
-        labeledRow(
-            icon: "arrow.triangle.2.circlepath", titleKey: "settings.auto_refresh_subs", hintKey: "settings.auto_refresh_subs_hint",
-            trailing: CraftToggleSwitch(isOn: viewModel.autoRefreshSubscriptionsEnabled, activeColor: palette.accent, palette: palette) { next in
-                viewModel.setAutoRefreshSubscriptions(next); flashSavedBadge()
-            }
-        ).flxPad(flxEdge(16, 11))
-    }
-
+    /// Low-frequency Advanced page: zero left/right duplication, zero conflicting ports.
     private var advancedCard: AnyView {
         let p = palette, dnsState = viewModel.status?.dnsHealth?.state
         let dnsDot = (dnsState == "fallback_bootstrap" || dnsState == "probing_recovery") ? p.statusAmber : p.statusGreen
@@ -309,22 +305,21 @@ struct SettingsView: View {
         func advRow(_ key: String, _ right: AnyView) -> AnyView {
             flxHList(spacing: 8, [flxText(localeStore.ui(key), 12.5, .medium, p.textPrimary), flxSpacer(), right]).flxFrame(height: 42)
         }
-        var rows: [AnyView] = [
-            advRow("settings.sysproxy_state", flxHList(spacing: 6, [
-                CraftStatusDot(color: viewModel.isSysProxyEnabled ? p.statusGreen : p.textTertiary, size: 6),
-                flxText(localeStore.ui(viewModel.isSysProxyEnabled ? "settings.sysproxy_on" : "settings.sysproxy_off"), 12, .regular, p.textSecondary)
-            ])),
-            flxDivider(p.hairline),
-            advRow("settings.local_proxy", flxText(viewModel.status?.mixedListen ?? "—", 12, .regular, p.textSecondary, .monospaced).ltrTechnicalField()),
-            flxDivider(p.hairline),
+        var blocks: [AnyView] = []
+        if let customized = IcebergSettingsUI.customizedSection(viewModel: viewModel, localeStore: localeStore, palette: p) {
+            blocks.append(customized)
+        }
+        var diagRows: [AnyView] = [
             advRow("settings.dns_health", flxHList(spacing: 6, [CraftStatusDot(color: dnsDot, size: 6), flxText(dnsLbl, 12, .regular, p.textSecondary)]))
         ]
         if let healthy = viewModel.status?.healthyCount, let quarantined = viewModel.status?.quarantinedCount, (healthy + quarantined) > 0 {
-            rows.append(flxDivider(p.hairline))
-            rows.append(advRow("settings.node_health", flxText(localeStore.ui("settings.node_health_summary", params: ["healthy": "\(healthy)", "quarantined": "\(quarantined)"]), 12, .regular, p.textSecondary)))
+            diagRows.append(flxDivider(p.hairline))
+            diagRows.append(advRow("settings.node_health", flxText(localeStore.ui("settings.node_health_summary", params: ["healthy": "\(healthy)", "quarantined": "\(quarantined)"]), 12, .regular, p.textSecondary)))
         }
-        rows.append(contentsOf: IcebergSettingsUI.advancedIcebergRows(viewModel: viewModel, localeStore: localeStore, palette: p))
-        let l3Rows: [AnyView] = viewModel.icebergState.specs.filter { $0.tier == .L3 }.map { spec in
+        diagRows.append(contentsOf: IcebergSettingsUI.advancedIcebergRows(viewModel: viewModel, localeStore: localeStore, palette: p))
+        blocks.append(flxVList(spacing: 0, diagRows).flxPad(flxEdge(16, 6)).craftElevatedCard(palette: p, cornerRadius: 12))
+
+        let l3Rows: [AnyView] = viewModel.advancedOnlyL3Specs.map { spec in
             let curVal = viewModel.icebergEffectiveValue(for: spec.key)
             let trailing: AnyView = spec.valueType == .bool
                 ? CraftToggleSwitch(isOn: curVal.boolValue ?? false, activeColor: p.accent, palette: p, compact: true) { next in
@@ -343,10 +338,10 @@ struct SettingsView: View {
                 ]), flxSpacer(8), trailing
             ]).flxPad(flxEdge(16, 10))
         }
-        return flxVList(alignment: .leading, spacing: 16, [
-            flxVList(spacing: 0, rows).flxPad(flxEdge(16, 6)).craftElevatedCard(palette: p, cornerRadius: 12),
-            sectionCard(titleKey: "iceberg.adv.more_options", l3Rows)
-        ])
+        if !l3Rows.isEmpty {
+            blocks.append(sectionCard(titleKey: "iceberg.adv.more_options", l3Rows))
+        }
+        return flxVList(alignment: .leading, spacing: 16, blocks)
     }
 
     private var languageChoices: [GlobalLocaleEntry] {

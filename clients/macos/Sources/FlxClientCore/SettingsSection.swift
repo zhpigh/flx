@@ -2,16 +2,17 @@
 
 import Foundation
 
-/// Six-app unified 7-section fixed settings sidebar (`sovereign.dual-iceberg.v1` §1.1):
-/// 1. General -> 2. AI & Models -> 3. Permissions -> 4. Feedback -> 5. Network & Routing
-/// -> 6. Customized (shown ONLY when `customizedCount > 0`) -> 7. Advanced (default collapsed).
+/// Standard macOS standalone Settings window 8-section single-level navigation:
+/// 1. General -> 2. Proxy & Routing -> 3. Mesh Network -> 4. AI & Models
+/// -> 5. System Permissions -> 6. Activity Log -> 7. Feedback -> 8. Advanced.
 public enum SettingsSection: String, CaseIterable, Identifiable, Equatable, Sendable {
     case general
+    case proxyRouting
+    case mesh
     case aiModels
     case permissions
+    case activityLog
     case feedback
-    case product
-    case customized
     case advanced
 
     public var id: String { rawValue }
@@ -19,11 +20,12 @@ public enum SettingsSection: String, CaseIterable, Identifiable, Equatable, Send
     public var titleKey: String {
         switch self {
         case .general: return "iceberg.nav.general"
+        case .proxyRouting: return "settings.nav.proxy_routing"
+        case .mesh: return "settings.nav.mesh"
         case .aiModels: return "iceberg.nav.brain"
         case .permissions: return "iceberg.nav.permissions"
+        case .activityLog: return "settings.nav.activity_log"
         case .feedback: return "iceberg.nav.feedback"
-        case .product: return "settings.product_section"
-        case .customized: return "iceberg.nav.customized"
         case .advanced: return "iceberg.nav.advanced"
         }
     }
@@ -31,21 +33,22 @@ public enum SettingsSection: String, CaseIterable, Identifiable, Equatable, Send
     public var symbolName: String {
         switch self {
         case .general: return "gearshape"
+        case .proxyRouting: return "arrow.triangle.branch"
+        case .mesh: return "laptopcomputer.and.iphone"
         case .aiModels: return "sparkles"
         case .permissions: return "shield"
+        case .activityLog: return "clock.arrow.circlepath"
         case .feedback: return "bubble.left"
-        case .product: return "arrow.triangle.branch"
-        case .customized: return "slider.horizontal.3"
         case .advanced: return "wrench"
         }
     }
 }
 
-/// Settings sidebar navigation & external deep-link helpers on `AppViewModel`.
+/// Standalone Settings window navigation & external deep-link helpers on `AppViewModel`.
 @MainActor
 public extension AppViewModel {
     var visibleSettingsSections: [SettingsSection] {
-        icebergState.visibleSettingsSections
+        SettingsSection.allCases
     }
 
     var activeSettingsSection: SettingsSection {
@@ -53,18 +56,24 @@ public extension AppViewModel {
     }
 
     func selectSettingsSection(_ section: SettingsSection) {
-        let target: SettingsSection = (section == .customized && !icebergState.hasCustomizedOverrides) ? .general : section
-        icebergState.activeSettingsSection = target
-        if target == .advanced {
+        icebergState.activeSettingsSection = section
+        icebergState.isAuditPanelExpanded = (section == .activityLog)
+        if section == .advanced {
             setAdvancedExpanded(true)
-        } else if target == .permissions {
+        } else if section == .permissions {
             refreshPermissions()
+        } else if section == .activityLog {
+            Task { await self.refreshIcebergAudit() }
+        } else if section == .mesh {
+            Task {
+                await self.fetchDevicesCollections()
+                await self.fetchCircles()
+            }
         }
         icebergState.notifyChange()
     }
 
-    /// Sidebar click handler for the collapsible `Advanced` section (`sovereign.dual-iceberg.v1` §1.1):
-    /// clicking when inactive activates & expands it; clicking again collapses/expands its sub-items.
+    /// Backwards-compatible helper for toggling `advancedExpanded` flag.
     func toggleAdvancedSidebarSection() {
         icebergState.isAuditPanelExpanded = false
         if icebergState.activeSettingsSection == .advanced {
@@ -76,14 +85,54 @@ public extension AppViewModel {
         icebergState.notifyChange()
     }
 
-    /// Deep-link directly from any page, menu, or `⌘K` palette into a specific Settings sidebar section.
-    func openSettings(section: SettingsSection, showAuditLog: Bool = false) {
-        selectPage(.settings)
-        selectSettingsSection(section)
-        if section == .advanced && showAuditLog {
-            icebergState.isAuditPanelExpanded = true
-            icebergState.notifyChange()
-            Task { await self.refreshIcebergAudit() }
+    /// Open and focus the standalone macOS Settings window directly at `section`
+    /// without mutating the main window's active primary page.
+    func openSettings(section: SettingsSection = .general, showAuditLog: Bool = false) {
+        let target: SettingsSection = showAuditLog ? .activityLog : section
+        icebergState.isSettingsWindowPresented = true
+        icebergState.settingsWindowOpenNonce &+= 1
+        selectSettingsSection(target)
+        icebergState.onOpenSettingsWindow?()
+    }
+
+    func closeSettingsWindow() {
+        icebergState.isSettingsWindowPresented = false
+        icebergState.notifyChange()
+    }
+
+    /// Single source of truth for the daemon's real active mixed proxy listen port.
+    /// Returns `nil` when no live daemon `mixed_listen` address is present.
+    var resolvedLiveListenPort: Int? {
+        guard let raw = status?.mixedListen?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !raw.isEmpty,
+              let colonIdx = raw.lastIndex(of: ":") else {
+            return nil
         }
+        let portStr = String(raw[raw.index(after: colonIdx)...])
+        guard let port = Int(portStr), port > 0 && port <= 65535 else { return nil }
+        return port
+    }
+
+    /// Single source of truth for displaying the active local proxy listen address.
+    /// Prefers the live daemon `status.mixedListen` (e.g. `127.0.0.1:50528`); never
+    /// shows a conflicting hardcoded `7890` alongside a live ephemeral listen port.
+    var resolvedListenAddress: String {
+        if let raw = status?.mixedListen?.trimmingCharacters(in: .whitespacesAndNewlines), !raw.isEmpty {
+            return raw
+        }
+        if let overridePort = icebergState.overrides["inbound.mixed_port"]?.value.uint64Value,
+           overridePort > 0 && overridePort <= 65535 {
+            return "127.0.0.1:\(overridePort)"
+        }
+        if let effPort = icebergState.effective["inbound.mixed_port"]?.uint64Value,
+           effPort > 0 && effPort <= 65535 {
+            return "127.0.0.1:\(effPort)"
+        }
+        return "—"
+    }
+
+    /// Low-frequency L3 specs displayed in Settings -> Advanced (excludes specs owned by Proxy & Routing).
+    var advancedOnlyL3Specs: [IcebergCapabilitySpec] {
+        icebergState.specs.filter { $0.tier == .L3 && !IcebergBuiltinSchema.proxyRoutingSpecKeys.contains($0.key) }
     }
 }

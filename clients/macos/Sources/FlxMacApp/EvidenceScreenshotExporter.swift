@@ -196,14 +196,14 @@ enum EvidenceScreenshotExporter {
         }
     }
 
-    private static func pumpRunLoop(seconds: TimeInterval) {
+    static func pumpRunLoop(seconds: TimeInterval) {
         let deadline = Date().addingTimeInterval(seconds)
         while Date() < deadline {
             RunLoop.main.run(mode: .default, before: Date().addingTimeInterval(0.02))
         }
     }
 
-    private static func captureViewAt2x(_ view: NSView, appearance: NSAppearance?) throws -> CGImage {
+    static func captureViewAt2x(_ view: NSView, appearance: NSAppearance?) throws -> CGImage {
         view.layoutSubtreeIfNeeded()
         let bounds = view.bounds
         let scale: CGFloat = 2.0
@@ -237,7 +237,7 @@ enum EvidenceScreenshotExporter {
         return cgImage
     }
 
-    private static func flattenWindowCorners(_ image: CGImage, isDark: Bool) throws -> CGImage {
+    static func flattenWindowCorners(_ image: CGImage, isDark: Bool) throws -> CGImage {
         let ctx = try makeRGBAContext(width: image.width, height: image.height)
         let bg = isDark
             ? CGColor(srgbRed: 10 / 255, green: 10 / 255, blue: 10 / 255, alpha: 1.0)
@@ -381,12 +381,12 @@ enum EvidenceScreenshotExporter {
         return image
     }
 
-    private static func makeError(_ code: Int, _ message: String) -> NSError {
+    static func makeError(_ code: Int, _ message: String) -> NSError {
         NSError(domain: "EvidenceScreenshotExporter", code: code, userInfo: [NSLocalizedDescriptionKey: message])
     }
 }
 
-private final class ActiveOffscreenWindow: NSWindow {
+final class ActiveOffscreenWindow: NSWindow {
     override var canBecomeKey: Bool { true }
     override var canBecomeMain: Bool { true }
     override var isKeyWindow: Bool { true }

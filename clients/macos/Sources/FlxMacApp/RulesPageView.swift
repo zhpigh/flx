@@ -72,6 +72,9 @@ struct RulesPageView: View {
                 flxText(localeStore.ui("rules.page_subtitle"), 12, .regular, palette.textSecondary).flxLineLimit(1)
             ]),
             flxSpacer(8),
+            CraftBorderedButton(title: localeStore.ui("brain.ondemand.ask_rule"), systemImage: "sparkles", height: 30, horizontalPadding: 11, palette: palette) {
+                if viewModel.requestOnDemandAiFeature() { viewModel.openCommandPalette() }
+            },
             CraftPrimaryButton(title: localeStore.ui("rules.add_btn"), systemImage: "plus", height: 30, horizontalPadding: 12, fontSize: 12, palette: palette) {
                 viewModel.openAddRuleSheet()
             }

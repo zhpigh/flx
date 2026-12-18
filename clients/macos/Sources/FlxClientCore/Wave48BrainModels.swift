@@ -163,6 +163,19 @@ public struct SovereignBrainConfig: Sendable {
         self.endpoints = endpoints; self.updatedAtEpochMs = updatedAtEpochMs
     }
 
+    public static let mcpServerConfigJson: String = """
+    {
+      "mcpServers": {
+        "flx": {
+          "command": "flxctl",
+          "args": ["mcp"]
+        }
+      }
+    }
+    """
+
+    public static let cliQuickCommands: String = "flxctl status\nflxctl nodes list\nflxctl config get"
+
     public var readyLocalTools: [BrainEndpointEntry] { endpoints.filter { $0.isReadyLocal } }
     public var cloudEndpoints: [BrainEndpointEntry] { endpoints.filter { $0.kind == .cloudApi } }
     public var externalAssistants: [BrainEndpointEntry] { endpoints.filter { $0.kind == .externalAgent } }
@@ -268,6 +281,11 @@ public final class Wave48BrainState: @unchecked Sendable, CustomDebugStringConve
     public var shareNotice: String?
     public var cloudNotice: String?
     public var activeTab: Int = 0
+    public var addModelExpanded: Bool = false
+    public var exposeJsonExpanded: Bool = false
+    public var mcpCopiedNotice: Bool = false
+    public var cliCopiedNotice: Bool = false
+    public var aiRequiredNoticeVisible: Bool = false
     public var expandedToolId: String? = nil
     public var uninstalledExpanded: Bool = false
     public var activeCloudProvider: String = "gemini"

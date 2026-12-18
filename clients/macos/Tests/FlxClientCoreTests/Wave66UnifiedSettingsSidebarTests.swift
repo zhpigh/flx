@@ -71,60 +71,53 @@ final class Wave66UnifiedSettingsSidebarTests: XCTestCase {
         return st.st_mode & 0o777
     }
 
-    // 1. Exact 7-section fixed sidebar order, L2 Customized auto-hide at 0 & show at >0, auto-fallback to General on reset to 0
+    // 1. Exact 8-section standalone Settings sidebar order & customized override badge tracking
     @MainActor
     func testSevenSectionOrderCustomizedVisibilityAndZeroFallbackToGeneral() async {
         XCTAssertEqual(
             SettingsSection.allCases,
-            [.general, .aiModels, .permissions, .feedback, .product, .customized, .advanced],
-            "Settings sidebar must enforce the 6-app unified 7-section order"
+            [.general, .proxyRouting, .mesh, .aiModels, .permissions, .activityLog, .feedback, .advanced],
+            "Standalone Settings sidebar must enforce the natural 8-section order"
         )
 
         let transport = Wave66SidebarTransport()
         let vm = AppViewModel(transport: transport, nodeOverrideDefaults: makeIsolatedDefaults())
 
-        // Cold start: 0 overrides -> Customized is hidden, Advanced starts collapsed, active section is General
+        // Cold start: 0 overrides -> Advanced starts collapsed, active section is General
         XCTAssertEqual(vm.activeSettingsSection, .general)
         XCTAssertFalse(vm.advancedExpanded)
         XCTAssertEqual(vm.icebergState.customizedCount, 0)
         XCTAssertEqual(
             vm.visibleSettingsSections,
-            [.general, .aiModels, .permissions, .feedback, .product, .advanced],
-            "Customized must be completely hidden when customizedCount == 0"
+            [.general, .proxyRouting, .mesh, .aiModels, .permissions, .activityLog, .feedback, .advanced]
         )
 
-        // Attempting to select .customized while count == 0 safely falls back to .general
-        vm.selectSettingsSection(.customized)
-        XCTAssertEqual(vm.activeSettingsSection, .general)
-
-        // When overrides > 0, Customized appears in slot 6 right before Advanced and can be selected
+        // When overrides > 0, customizedCount tracks overrides cleanly inside Advanced without duplicating sidebar rows
         await transport.setOverrides([
             "routing.mode": IcebergOverrideMeta(value: .string("global"), updatedBy: "human:macos", reason: "test", updatedAtMs: 1_797_600_000_000, txId: "tx-1")
         ])
         await vm.refreshIcebergConfig()
         XCTAssertEqual(vm.icebergState.customizedCount, 1)
-        XCTAssertEqual(
-            vm.visibleSettingsSections,
-            [.general, .aiModels, .permissions, .feedback, .product, .customized, .advanced]
-        )
+        XCTAssertEqual(vm.visibleSettingsSections, SettingsSection.allCases)
 
-        vm.selectSettingsSection(.customized)
-        XCTAssertEqual(vm.activeSettingsSection, .customized)
+        vm.selectSettingsSection(.advanced)
+        XCTAssertEqual(vm.activeSettingsSection, .advanced)
 
-        // Resetting last override to 0 automatically hides Customized and returns active section to General (zero empty page)
+        // Resetting last override returns customizedCount to 0 cleanly
         await vm.requestIcebergReset(key: "routing.mode")
         XCTAssertEqual(vm.icebergState.customizedCount, 0)
-        XCTAssertFalse(vm.visibleSettingsSections.contains(.customized))
-        XCTAssertEqual(vm.activeSettingsSection, .general, "Resetting to 0 overrides must fall back to General")
+        XCTAssertFalse(vm.icebergState.hasCustomizedOverrides)
     }
 
-    // 2. External deep links & collapsible Advanced sidebar interaction
+    // 2. External deep links open standalone Settings window without mutating main window activePage
     @MainActor
     func testExternalDeepLinksAndAdvancedSidebarCollapseToggle() {
         let vm = AppViewModel(transport: Wave66SidebarTransport(), nodeOverrideDefaults: makeIsolatedDefaults())
+        XCTAssertEqual(vm.activePage, .home)
 
         vm.openSettings(section: .aiModels)
-        XCTAssertEqual(vm.activePage, .settings)
+        XCTAssertEqual(vm.activePage, .home, "Standalone Settings window must not mutate main window page")
+        XCTAssertTrue(vm.icebergState.isSettingsWindowPresented)
         XCTAssertEqual(vm.activeSettingsSection, .aiModels)
 
         vm.openSettings(section: .permissions)
@@ -141,11 +134,10 @@ final class Wave66UnifiedSettingsSidebarTests: XCTestCase {
         vm.toggleAdvancedSidebarSection()
         XCTAssertFalse(vm.advancedExpanded)
 
-        // Deep-link directly to Activity Log inside Advanced
+        // Deep-link directly to Activity Log routes to standalone top-level .activityLog
         vm.openSettings(section: .advanced, showAuditLog: true)
-        XCTAssertEqual(vm.activePage, .settings)
-        XCTAssertEqual(vm.activeSettingsSection, .advanced)
-        XCTAssertTrue(vm.advancedExpanded)
+        XCTAssertEqual(vm.activePage, .home)
+        XCTAssertEqual(vm.activeSettingsSection, .activityLog)
         XCTAssertTrue(vm.icebergState.isAuditPanelExpanded)
     }
 

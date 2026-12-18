@@ -263,7 +263,7 @@ final class Wave45SovereignPrefsTests: XCTestCase {
                 XCTAssertFalse(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             }
         }
-        XCTAssertEqual(UiCopyCatalog.translate(key: "prefs.theme.system", chain: ["zh-Hans"]), "跟随系统")
+        XCTAssertEqual(UiCopyCatalog.translate(key: "prefs.theme.system", chain: ["zh-Hans"]), "系统")
         XCTAssertEqual(UiCopyCatalog.translate(key: "prefs.theme.light", chain: ["zh-Hans"]), "浅色")
         XCTAssertEqual(UiCopyCatalog.translate(key: "prefs.theme.dark", chain: ["zh-Hans"]), "深色")
 
@@ -274,11 +274,12 @@ final class Wave45SovereignPrefsTests: XCTestCase {
         let settingsSrc = try String(contentsOf: macosRoot.appendingPathComponent("Sources/FlxMacApp/SettingsView.swift"), encoding: .utf8)
         let markers = [
             "generalCard",
+            "SettingsExtraSectionsUI.proxyRoutingSection(",
+            "SettingsExtraSectionsUI.meshSection(",
             "aiModelsCard",
             "FlxPermissionsUI.settingsSection(",
+            "IcebergSettingsUI.auditLogPanel(",
             "feedbackCard",
-            "productSettingsCard",
-            "IcebergSettingsUI.customizedSection(",
             "advancedCard",
             "IcebergSettingsUI.cmdKFooter("
         ]

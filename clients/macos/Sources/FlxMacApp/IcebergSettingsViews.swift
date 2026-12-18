@@ -125,22 +125,8 @@ enum IcebergSettingsUI {
             flxDivider(p.hairline),
             advActionRow(icon: "doc.text", title: localeStore.ui("iceberg.adv.open_config"), trailing: CraftBorderedButton(
                 title: localeStore.ui("iceberg.adv.open_config"), height: 26, horizontalPadding: 10, palette: p
-            ) { revealConfigFile(viewModel: viewModel, localeStore: localeStore) }, p: p),
-            flxDivider(p.hairline),
-            advActionRow(icon: "terminal", title: localeStore.ui("iceberg.adv.copy_cli"), trailing: CraftBorderedButton(
-                title: localeStore.ui(st.cliCopiedNotice ? "iceberg.adv.copied" : "iceberg.adv.copy_cli"), height: 26, horizontalPadding: 10, palette: p
-            ) { copyCliCommands(viewModel: viewModel) }, p: p),
-            flxDivider(p.hairline),
-            advActionRow(icon: "clock.arrow.circlepath", title: localeStore.ui("iceberg.adv.audit_log"), trailing: CraftBorderedButton(
-                title: localeStore.ui(st.isAuditPanelExpanded ? "iceberg.val.back" : "iceberg.adv.audit_log"), height: 26, horizontalPadding: 10, palette: p
-            ) {
-                st.isAuditPanelExpanded.toggle(); st.notifyChange()
-                if st.isAuditPanelExpanded { flxTask { await viewModel.refreshIcebergAudit() } }
-            }, p: p)
+            ) { revealConfigFile(viewModel: viewModel, localeStore: localeStore) }, p: p)
         ]
-        if st.isAuditPanelExpanded {
-            rows.append(auditLogPanel(viewModel: viewModel, localeStore: localeStore, palette: p))
-        }
         if st.hasCustomizedOverrides {
             rows.append(flxDivider(p.hairline))
             rows.append(advActionRow(icon: "arrow.counterclockwise", title: localeStore.ui("iceberg.l2.reset_all"), trailing: CraftBorderedButton(
@@ -205,8 +191,7 @@ enum IcebergSettingsUI {
             items.append(flxVList(spacing: 6, rows))
         }
         return flxVList(alignment: .leading, spacing: 10, items)
-            .flxPad(12).craftBoxSurface(fill: p.cardSecondary, border: p.hairline, radius: 10, lineWidth: 0.5)
-            .flxPad(.vertical, 8)
+            .flxPad(14).craftElevatedCard(palette: p, cornerRadius: 12)
     }
 
     @inline(never)

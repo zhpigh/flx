@@ -895,6 +895,45 @@
       "home.summary_mesh_empty",
       "home.summary_mesh_online",
       "home.summary_mesh_title"
+    ],
+    "w68": [
+      "brain.add_model_btn",
+      "brain.add_model_close",
+      "brain.empty.calm_subtitle",
+      "brain.empty.calm_title",
+      "brain.expose.copied",
+      "brain.expose.copy_cli",
+      "brain.expose.copy_mcp",
+      "brain.expose.desc",
+      "brain.expose.hide_json",
+      "brain.expose.ready",
+      "brain.expose.title",
+      "brain.expose.view_json",
+      "brain.ondemand.ask_rule",
+      "brain.ondemand.go_config",
+      "brain.ondemand.notice",
+      "fb.hide_diagnostics",
+      "fb.link_copy",
+      "fb.link_email",
+      "fb.link_github",
+      "fb.send_now",
+      "fb.view_diagnostics",
+      "home.route_backup_numbered",
+      "home.route_generic",
+      "home.route_preferred_numbered",
+      "iceberg.action.sync_others",
+      "settings.mesh.circles_summary",
+      "settings.mesh.circles_title",
+      "settings.mesh.egress_share",
+      "settings.mesh.manage_devices",
+      "settings.mesh.peers_summary",
+      "settings.mesh.status_title",
+      "settings.nav.activity_log",
+      "settings.nav.mesh",
+      "settings.nav.proxy_routing",
+      "settings.proxy.copy_addr",
+      "settings.proxy.section_control",
+      "settings.proxy.section_routing"
     ]
   },
   "entries": {
@@ -1907,36 +1946,36 @@
       "ar": "يرجى كتابة وصف موجز أولاً."
     },
     "fb.include_env": {
-      "en": "Include sanitized version & OS summary",
-      "zh-Hans": "附带脱敏版本与系统环境摘要",
-      "zh-Hant": "附帶脫敏版本與系統環境摘要",
-      "ja": "匿名化されたバージョン・OS情報を含める",
-      "de": "Bereinigte Versions- und Systemdaten anhängen",
-      "ar": "تضمين ملخص منقح للإصدار والنظام"
+      "en": "Include sanitized diagnostics",
+      "zh-Hans": "附带脱敏诊断",
+      "zh-Hant": "附帶脫敏診斷",
+      "ja": "匿名化診断を添付",
+      "de": "Bereinigte Diagnose beifügen",
+      "ar": "إرفاق تشخيص مُنقّى"
     },
     "fb.kind.bug": {
       "en": "Bug",
-      "zh-Hans": "问题反馈",
-      "zh-Hant": "問題回報",
+      "zh-Hans": "故障",
+      "zh-Hant": "故障",
       "ja": "不具合",
-      "de": "Problem",
-      "ar": "خلل"
+      "de": "Fehler",
+      "ar": "مشكلة"
     },
     "fb.kind.feature": {
-      "en": "Idea",
-      "zh-Hans": "功能建议",
-      "zh-Hant": "功能建議",
-      "ja": "機能提案",
+      "en": "Suggestion",
+      "zh-Hans": "建议",
+      "zh-Hant": "建議",
+      "ja": "提案",
       "de": "Vorschlag",
       "ar": "اقتراح"
     },
     "fb.kind.friction": {
-      "en": "Friction",
-      "zh-Hans": "体验改进",
-      "zh-Hant": "體驗改進",
-      "ja": "使いにくさ",
-      "de": "Hürde",
-      "ar": "صعوبة استخدام"
+      "en": "Other",
+      "zh-Hans": "其他",
+      "zh-Hant": "其他",
+      "ja": "その他",
+      "de": "Sonstiges",
+      "ar": "أخرى"
     },
     "fb.open_github": {
       "en": "Pre-filled GitHub",
@@ -3716,8 +3755,8 @@
     },
     "prefs.theme.system": {
       "en": "System",
-      "zh-Hans": "跟随系统",
-      "zh-Hant": "跟隨系統",
+      "zh-Hans": "系统",
+      "zh-Hant": "系統",
       "ja": "システム",
       "de": "System",
       "ar": "النظام"
@@ -7841,6 +7880,302 @@
       "ja": "オンライン端末なし",
       "de": "Keine Geräte online",
       "ar": "لا توجد أجهزة متصلة"
+    },
+    "settings.nav.proxy_routing": {
+      "en": "Proxy & Routing",
+      "zh-Hans": "代理与分流",
+      "zh-Hant": "代理與分流",
+      "ja": "プロキシと経路",
+      "de": "Proxy & Routing",
+      "ar": "الوكيل والتوجيه"
+    },
+    "settings.nav.mesh": {
+      "en": "Mesh Network",
+      "zh-Hans": "畅联组网",
+      "zh-Hant": "暢聯組網",
+      "ja": "メッシュ接続",
+      "de": "Mesh-Netzwerk",
+      "ar": "شبكة الترابط"
+    },
+    "settings.nav.activity_log": {
+      "en": "Activity Log",
+      "zh-Hans": "操作日志",
+      "zh-Hant": "操作日誌",
+      "ja": "操作ログ",
+      "de": "Aktivitätsprotokoll",
+      "ar": "سجل الأنشطة"
+    },
+    "settings.proxy.section_control": {
+      "en": "Proxy & Takeover",
+      "zh-Hans": "代理与接管",
+      "zh-Hant": "代理與接管",
+      "ja": "プロキシと引き継ぎ",
+      "de": "Proxy & Übernahme",
+      "ar": "الوكيل والاستلام"
+    },
+    "settings.proxy.section_routing": {
+      "en": "Routing & Switching",
+      "zh-Hans": "分流与出口",
+      "zh-Hant": "分流與出口",
+      "ja": "経路と出口",
+      "de": "Routing & Ausgang",
+      "ar": "التوجيه والمخرج"
+    },
+    "settings.proxy.copy_addr": {
+      "en": "Copy",
+      "zh-Hans": "复制",
+      "zh-Hant": "複製",
+      "ja": "コピー",
+      "de": "Kopieren",
+      "ar": "نسخ"
+    },
+    "settings.mesh.status_title": {
+      "en": "Local Mesh Status",
+      "zh-Hans": "本机畅联状态",
+      "zh-Hant": "本機暢聯狀態",
+      "ja": "ローカルメッシュ状態",
+      "de": "Lokaler Mesh-Status",
+      "ar": "حالة الشبكة المحلية"
+    },
+    "settings.mesh.circles_title": {
+      "en": "Circles",
+      "zh-Hans": "多圈子",
+      "zh-Hant": "多圈子",
+      "ja": "サークル",
+      "de": "Kreise",
+      "ar": "الدوائر"
+    },
+    "settings.mesh.manage_devices": {
+      "en": "Open Mesh",
+      "zh-Hans": "查看设备",
+      "zh-Hant": "查看裝置",
+      "ja": "デバイスを見る",
+      "de": "Geräte öffnen",
+      "ar": "عرض الأجهزة"
+    },
+    "settings.mesh.circles_summary": {
+      "en": "{count} circle(s) · Active: {name}",
+      "zh-Hans": "共 {count} 个圈子 · 当前：{name}",
+      "zh-Hant": "共 {count} 個圈子 · 目前：{name}",
+      "ja": "{count} サークル · 現在: {name}",
+      "de": "{count} Kreis(e) · Aktiv: {name}",
+      "ar": "{count} دائرة · الحالية: {name}"
+    },
+    "settings.mesh.peers_summary": {
+      "en": "{online} online / {total} paired",
+      "zh-Hans": "{online} 台在线 / 共 {total} 台已配对",
+      "zh-Hant": "{online} 台在線 / 共 {total} 台已配對",
+      "ja": "{online} オンライン / {total} ペア済み",
+      "de": "{online} online / {total} gekoppelt",
+      "ar": "{online} متصل / {total} مقترن"
+    },
+    "settings.mesh.egress_share": {
+      "en": "Exit Sharing",
+      "zh-Hans": "共享出口策略",
+      "zh-Hant": "共享出口策略",
+      "ja": "出口共有",
+      "de": "Ausgangsfreigabe",
+      "ar": "مشاركة المخرج"
+    },
+    "fb.send_now": {
+      "en": "Send Feedback",
+      "zh-Hans": "发送反馈",
+      "zh-Hant": "發送回饋",
+      "ja": "フィードバックを送信",
+      "de": "Feedback senden",
+      "ar": "إرسال الملاحظات"
+    },
+    "fb.view_diagnostics": {
+      "en": "View",
+      "zh-Hans": "查看",
+      "zh-Hant": "查看",
+      "ja": "表示",
+      "de": "Ansehen",
+      "ar": "عرض"
+    },
+    "fb.hide_diagnostics": {
+      "en": "Hide",
+      "zh-Hans": "收起",
+      "zh-Hant": "收起",
+      "ja": "閉じる",
+      "de": "Ausblenden",
+      "ar": "إخفاء"
+    },
+    "fb.link_github": {
+      "en": "GitHub",
+      "zh-Hans": "GitHub",
+      "zh-Hant": "GitHub",
+      "ja": "GitHub",
+      "de": "GitHub",
+      "ar": "GitHub"
+    },
+    "fb.link_email": {
+      "en": "Email",
+      "zh-Hans": "邮件",
+      "zh-Hant": "郵件",
+      "ja": "メール",
+      "de": "E-Mail",
+      "ar": "البريد"
+    },
+    "fb.link_copy": {
+      "en": "Copy Bundle",
+      "zh-Hans": "复制诊断包",
+      "zh-Hant": "複製診斷包",
+      "ja": "診断をコピー",
+      "de": "Paket kopieren",
+      "ar": "نسخ الحزمة"
+    },
+    "brain.add_model_btn": {
+      "en": "+ Add Model",
+      "zh-Hans": "+ 添加模型",
+      "zh-Hant": "+ 新增模型",
+      "ja": "+ モデルを追加",
+      "de": "+ Modell hinzufügen",
+      "ar": "+ إضافة نموذج"
+    },
+    "brain.add_model_close": {
+      "en": "Done",
+      "zh-Hans": "收起",
+      "zh-Hant": "收起",
+      "ja": "閉じる",
+      "de": "Fertig",
+      "ar": "تم"
+    },
+    "brain.empty.calm_title": {
+      "en": "No AI model configured",
+      "zh-Hans": "暂未配置 AI 模型",
+      "zh-Hant": "尚未設定 AI 模型",
+      "ja": "AI モデル未設定",
+      "de": "Kein KI-Modell eingerichtet",
+      "ar": "لم يتم إعداد نموذج ذكاء اصطناعي"
+    },
+    "brain.empty.calm_subtitle": {
+      "en": "flx works smoothly without AI. Add a local tool or cloud model anytime when you want smart assistance.",
+      "zh-Hans": "不配 AI 也能流畅使用 flx 全部代理与组网功能；需要智能排障或自然语言规则时，随时可点下方添加。",
+      "zh-Hant": "不配 AI 也能流暢使用 flx 全部代理與組網功能；需要智慧排障或自然語言規則時，隨時可點下方新增。",
+      "ja": "AI なしでも flx の全機能を快適に利用できます。必要なときにローカルやクラウドモデルを追加してください。",
+      "de": "flx funktioniert auch ohne KI vollständig. Fügen Sie bei Bedarf jederzeit ein lokales oder Cloud-Modell hinzu.",
+      "ar": "يعمل flx بسلاسة دون ذكاء اصطناعي. أضف نموذجاً محلياً أو سحابياً وقتما تشاء."
+    },
+    "brain.expose.title": {
+      "en": "External Capabilities (MCP / CLI)",
+      "zh-Hans": "对外开放能力（MCP / CLI）",
+      "zh-Hant": "對外開放能力（MCP / CLI）",
+      "ja": "外部連携（MCP / CLI）",
+      "de": "Externe Schnittstellen (MCP / CLI)",
+      "ar": "القدرات الخارجية (MCP / CLI)"
+    },
+    "brain.expose.ready": {
+      "en": "Ready",
+      "zh-Hans": "已就绪",
+      "zh-Hant": "已就緒",
+      "ja": "準備完了",
+      "de": "Bereit",
+      "ar": "جاهز"
+    },
+    "brain.expose.desc": {
+      "en": "Connect flx to any AI assistant or terminal script to inspect status, switch routes, or run safe diagnostics.",
+      "zh-Hans": "可将 flx 接入任意 AI 助手或终端脚本，安全查看状态、切换线路或进行排障。",
+      "zh-Hant": "可將 flx 接入任意 AI 助手或終端腳本，安全查看狀態、切換線路或進行排障。",
+      "ja": "flx を任意の AI アシスタントや端末スクリプトと連携し、状態確認や経路切替を安全に行えます。",
+      "de": "Verbinden Sie flx mit beliebigen KI-Assistenten oder Skripten für Statusabfragen und sichere Diagnosen.",
+      "ar": "اربط flx بأي مساعد ذكاء اصطناعي أو سطر أوامر لفحص الحالة وتبديل المسارات بأمان."
+    },
+    "brain.expose.copy_mcp": {
+      "en": "Copy MCP Config",
+      "zh-Hans": "复制 MCP 配置",
+      "zh-Hant": "複製 MCP 設定",
+      "ja": "MCP 設定をコピー",
+      "de": "MCP-Konfig kopieren",
+      "ar": "نسخ إعداد MCP"
+    },
+    "brain.expose.copy_cli": {
+      "en": "Copy CLI Commands",
+      "zh-Hans": "复制 CLI 命令",
+      "zh-Hant": "複製 CLI 命令",
+      "ja": "CLI コマンドをコピー",
+      "de": "CLI-Befehle kopieren",
+      "ar": "نسخ أوامر CLI"
+    },
+    "brain.expose.view_json": {
+      "en": "View",
+      "zh-Hans": "查看",
+      "zh-Hant": "查看",
+      "ja": "表示",
+      "de": "Ansehen",
+      "ar": "عرض"
+    },
+    "brain.expose.hide_json": {
+      "en": "Hide",
+      "zh-Hans": "收起",
+      "zh-Hant": "收起",
+      "ja": "閉じる",
+      "de": "Ausblenden",
+      "ar": "إخفاء"
+    },
+    "brain.expose.copied": {
+      "en": "Copied",
+      "zh-Hans": "已复制",
+      "zh-Hant": "已複製",
+      "ja": "コピー済み",
+      "de": "Kopiert",
+      "ar": "تم النسخ"
+    },
+    "brain.ondemand.notice": {
+      "en": "Configure an AI model first to use smart assistance.",
+      "zh-Hans": "该功能需要先配置一个可用 AI 模型，平时不会打扰你的正常使用。",
+      "zh-Hant": "此功能需要先設定一個可用 AI 模型，平時不會打擾你的正常使用。",
+      "ja": "この機能を使うには AI モデルの設定が必要です。",
+      "de": "Für diese Funktion bitte zuerst ein KI-Modell einrichten.",
+      "ar": "يرجى إعداد نموذج ذكاء اصطناعي أولاً لاستخدام هذه الميزة."
+    },
+    "brain.ondemand.go_config": {
+      "en": "Open AI & Models",
+      "zh-Hans": "前往 AI 与模型配置",
+      "zh-Hant": "前往 AI 與模型設定",
+      "ja": "AI とモデル設定へ",
+      "de": "KI & Modelle öffnen",
+      "ar": "فتح الذكاء الاصطناعي والنماذج"
+    },
+    "brain.ondemand.ask_rule": {
+      "en": "AI Helper",
+      "zh-Hans": "智能协助",
+      "zh-Hant": "智慧協助",
+      "ja": "AI 補助",
+      "de": "KI-Hilfe",
+      "ar": "مساعدة ذكية"
+    },
+    "iceberg.action.sync_others": {
+      "en": "Sync Appearance & Language to Other Apps",
+      "zh-Hans": "同步外观与语言到其他软件",
+      "zh-Hant": "同步外觀與語言到其他軟體",
+      "ja": "外観と言語を他アプリへ同期",
+      "de": "Darstellung & Sprache synchronisieren",
+      "ar": "مزامنة المظهر واللغة مع التطبيقات الأخرى"
+    },
+    "home.route_preferred_numbered": {
+      "en": "Preferred Route {index}",
+      "zh-Hans": "优选线路 {index}",
+      "zh-Hant": "優選線路 {index}",
+      "ja": "優先ルート {index}",
+      "de": "Bevorzugte Route {index}",
+      "ar": "مسار مفضّل {index}"
+    },
+    "home.route_backup_numbered": {
+      "en": "Backup Route {index}",
+      "zh-Hans": "备用线路 {index}",
+      "zh-Hant": "備用線路 {index}",
+      "ja": "予備ルート {index}",
+      "de": "Ersatzroute {index}",
+      "ar": "مسار احتياطي {index}"
+    },
+    "home.route_generic": {
+      "en": "Preferred Route",
+      "zh-Hans": "优选线路",
+      "zh-Hant": "優選線路",
+      "ja": "優先ルート",
+      "de": "Bevorzugte Route",
+      "ar": "مسار مفضّل"
     }
   }
 }

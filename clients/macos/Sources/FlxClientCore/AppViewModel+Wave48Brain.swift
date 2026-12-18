@@ -83,6 +83,29 @@ public extension AppViewModel {
         brainState.isShareModalPresented = false; brainState.shareError = nil; brainState.notifyChange()
     }
 
+    /// Gate for on-demand AI features (e.g. smart troubleshooting / natural-language rules).
+    /// Zero noise normally; surfaces a gentle notice with a direct link to Settings -> AI & Models
+    /// only when the user explicitly clicks an AI feature while no model is configured.
+    @discardableResult
+    func requestOnDemandAiFeature() -> Bool {
+        if !brainState.config.isColdStart {
+            if brainState.aiRequiredNoticeVisible {
+                brainState.aiRequiredNoticeVisible = false
+                brainState.notifyChange()
+            }
+            return true
+        }
+        brainState.aiRequiredNoticeVisible = true
+        brainState.notifyChange()
+        return false
+    }
+
+    func dismissOnDemandAiNotice() {
+        guard brainState.aiRequiredNoticeVisible else { return }
+        brainState.aiRequiredNoticeVisible = false
+        brainState.notifyChange()
+    }
+
     @inline(never)
     private func _execBrainRpc(_ method: String, _ extra: [String: JSONValue] = [:], mutating: Bool = false) async -> ResponseEnvelope {
         if mutating { brainState.isMutatingShare = true; brainState.shareError = nil; brainState.shareNotice = nil; brainState.notifyChange() }

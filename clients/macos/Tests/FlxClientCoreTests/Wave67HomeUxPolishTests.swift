@@ -52,7 +52,7 @@ final class Wave67HomeUxPolishTests: XCTestCase {
         XCTAssertTrue(mainWindowSrc.contains("private let primaryPages: [AppPage] = AppPage.sidebarPrimaryPages"))
         XCTAssertFalse(mainWindowSrc.contains("[.home, .connect, .rules, .devices, .ai, .logs]"))
         XCTAssertTrue(mainWindowSrc.contains("viewModel.openLiveConnectionsSheet()"))
-        XCTAssertTrue(mainWindowSrc.contains("viewModel.selectPage(.settings)"))
+        XCTAssertTrue(mainWindowSrc.contains("viewModel.openSettings(section: viewModel.activeSettingsSection)"))
 
         let homeSrc = try String(
             contentsOf: macosRoot.appendingPathComponent("Sources/FlxMacApp/HomeOverviewView.swift"),
@@ -72,7 +72,7 @@ final class Wave67HomeUxPolishTests: XCTestCase {
         let zh = makeLocaleStore("zh-Hans")
         let en = makeLocaleStore("en")
 
-        // Masked URL with ugly URL-like group -> clean numbered node fallback
+        // Masked URL with ugly URL-like group -> friendly numbered route fallback
         let maskedZh = NodeDisplayFormatter.humanizedNodeLabel(
             rawName: "https://a*******9.com #1",
             group: "https://a*******9.com",
@@ -80,7 +80,7 @@ final class Wave67HomeUxPolishTests: XCTestCase {
             fallbackIndex: 1,
             localeStore: zh
         )
-        XCTAssertEqual(maskedZh, "节点 #1")
+        XCTAssertEqual(maskedZh, "优选线路 1")
         XCTAssertFalse(maskedZh.contains("https://"))
         XCTAssertFalse(maskedZh.contains("*"))
 
@@ -91,7 +91,7 @@ final class Wave67HomeUxPolishTests: XCTestCase {
             fallbackIndex: 1,
             localeStore: en
         )
-        XCTAssertEqual(maskedEn, "Node #1")
+        XCTAssertEqual(maskedEn, "Preferred Route 1")
 
         // Masked URL with clean subscription alias -> uses alias + index
         let aliased = NodeDisplayFormatter.humanizedNodeLabel(
@@ -106,20 +106,20 @@ final class Wave67HomeUxPolishTests: XCTestCase {
         // Bare masked domain and http subscription URL
         XCTAssertEqual(
             NodeDisplayFormatter.humanizedNodeLabel(rawName: "a*******9.com #3", localeStore: zh),
-            "节点 #3"
+            "备用线路 3"
         )
         XCTAssertEqual(
             NodeDisplayFormatter.humanizedNodeLabel(rawName: "http://sub.example.com/api/v1?token=secret #4", localeStore: zh),
-            "节点 #4"
+            "备用线路 4"
         )
 
-        // Proxy URI without index falls back to protocol + generic proxy node label
+        // Proxy URI without index falls back to protocol + generic route label
         let vlessOnly = NodeDisplayFormatter.humanizedNodeLabel(
             rawName: "vless://550e8400-e29b-41d4-a716-446655440000@edge.example.com:443",
             protocolName: "vless",
             localeStore: en
         )
-        XCTAssertEqual(vlessOnly, "VLESS Proxy Node")
+        XCTAssertEqual(vlessOnly, "VLESS Preferred Route")
         XCTAssertFalse(vlessOnly.contains("vless://"))
 
         // Hybrid label keeps descriptive human text and strips embedded URL
@@ -167,7 +167,7 @@ final class Wave67HomeUxPolishTests: XCTestCase {
         )
 
         let autoLabel = vm.defaultExitDisplayName()
-        XCTAssertEqual(autoLabel, "自动选择（节点 #1）")
+        XCTAssertEqual(autoLabel, "自动选择（优选线路 1）")
         XCTAssertFalse(autoLabel.contains("https://"))
         XCTAssertFalse(autoLabel.contains("***"))
         XCTAssertEqual(vm.latencyDisplay(for: uglyNode), .measured(42))
@@ -179,8 +179,8 @@ final class Wave67HomeUxPolishTests: XCTestCase {
             fakeIp: true, sniffing: true, killSwitch: false, nodeCount: 2,
             activeLeases: 0, activeIsolatedProxies: 0, sysproxyEnabled: true, lastRttMs: 42
         )
-        XCTAssertEqual(vm.defaultExitDisplayName(), "节点 #1")
-        XCTAssertEqual(vm.autoSelectRowSubtitle(), "当前: 节点 #1")
+        XCTAssertEqual(vm.defaultExitDisplayName(), "优选线路 1")
+        XCTAssertEqual(vm.autoSelectRowSubtitle(), "当前: 优选线路 1")
     }
 
     // 4. Home quick-switch picks Top 4 lowest-latency routable nodes and keeps active concrete exit visible

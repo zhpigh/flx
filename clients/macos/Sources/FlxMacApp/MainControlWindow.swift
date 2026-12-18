@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
+import AppKit
 import FlxClientCore
 import SwiftUI
 
@@ -9,6 +10,7 @@ import SwiftUI
 /// - Resizable middle list column (`220...340 pt`) with `0.5 pt` hairline + `6 pt` drag hot-zone
 /// - Clean right detail stage following exact `lux-ui-design` obsidian charcoal tokens and Strategy B monochrome accent
 struct MainControlWindow: View {
+    @Environment(\.openWindow) private var openWindow
     @ObservedObject var viewModel: AppViewModel
     @ObservedObject var themeController: ThemeController
     @ObservedObject var localeStore: GlobalLocaleStore
@@ -60,6 +62,7 @@ struct MainControlWindow: View {
         var stageZ: [AnyView] = [
             flxVList(spacing: 0, [
                 Wave30CrashBanner.view(viewModel: viewModel, palette: palette, localeStore: localeStore),
+                onDemandAiBanner,
                 detailContent.flxFlexFrame(maxWidth: .infinity, maxHeight: .infinity)
             ])
             .flxFlexFrame(maxWidth: .infinity, maxHeight: .infinity).flxFillBg(palette.stage)
@@ -117,6 +120,10 @@ struct MainControlWindow: View {
         .preferredColorScheme(themeController.preference.preferredColorScheme)
         .tint(palette.accent)
         .flxOnAppear {
+            viewModel.icebergState.onOpenSettingsWindow = {
+                openWindow(id: "settings")
+                NSApp.activate(ignoringOtherApps: true)
+            }
             localeStore.prewarmArchiveInBackground()
             if autoStartPolling { viewModel.startPolling(); flxTask { await viewModel.fetchPendingCrash() } }
         }
@@ -150,10 +157,10 @@ struct MainControlWindow: View {
             id: AppPage.settings.rawValue,
             title: localeStore.ui("nav.settings"),
             symbol: "gearshape",
-            isSelected: viewModel.activePage == .settings,
+            isSelected: viewModel.icebergState.isSettingsWindowPresented,
             badgeDot: viewModel.totalActiveAiGovernanceCount > 0 ? palette.statusAmber : nil
         ) {
-            viewModel.selectPage(.settings)
+            viewModel.openSettings(section: viewModel.activeSettingsSection)
         })
         return flxVList(alignment: isRailCollapsed ? .center : .leading, spacing: 0, [
             brandHdr,
@@ -217,8 +224,27 @@ struct MainControlWindow: View {
         case .logs:
             return AnyView(LogsView(viewModel: viewModel, themeController: themeController, localeStore: localeStore))
         case .settings:
-            return AnyView(SettingsView(viewModel: viewModel, themeController: themeController, localeStore: localeStore))
+            return AnyView(HomeOverviewView(viewModel: viewModel, themeController: themeController, localeStore: localeStore))
         }
+    }
+
+    private var onDemandAiBanner: AnyView {
+        guard viewModel.brainState.aiRequiredNoticeVisible else { return AnyView(EmptyView()) }
+        return flxHList(spacing: 8, [
+            flxIcon("sparkles", 12, .medium, palette.textSecondary),
+            flxText(localeStore.ui("brain.ondemand.notice"), 12, .medium, palette.textPrimary).flxLineLimit(1, trunc: .tail),
+            flxSpacer(6),
+            CraftPrimaryButton(title: localeStore.ui("brain.ondemand.go_config"), height: 24, horizontalPadding: 10, fontSize: 11.5, palette: palette) {
+                viewModel.dismissOnDemandAiNotice()
+                viewModel.openSettings(section: .aiModels)
+            },
+            _flxPlainBtn(flxIcon("xmark", 10, .medium, palette.textSecondary).flxFrame(width: 22, height: 22)) {
+                viewModel.dismissOnDemandAiNotice()
+            }
+        ])
+        .flxPad(.horizontal, 14).flxFrame(height: 36)
+        .craftElevatedCard(palette: palette, cornerRadius: 10)
+        .flxPad(.top, 10).flxPad(.horizontal, 20)
     }
 
     private func iconName(for page: AppPage) -> String {

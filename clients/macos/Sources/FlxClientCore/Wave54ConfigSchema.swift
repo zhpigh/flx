@@ -38,6 +38,14 @@ public enum IcebergBuiltinSchema {
         return out
     }
 
+    public static let proxyRoutingSpecKeys: Set<String> = [
+        "inbound.mixed_port",
+        "capture.tun_enabled",
+        "routing.sniffing",
+        "routing.strict_hold",
+        "dns.fake_ip"
+    ]
+
     public static let quickActions: [IcebergPaletteEntry] = [
         IcebergPaletteEntry(
             id: "action.cycle_theme",
@@ -45,8 +53,13 @@ public enum IcebergBuiltinSchema {
             keywords: ["theme", "dark", "light", "appearance", "深色", "浅色", "外观", "主题"]
         ),
         IcebergPaletteEntry(
+            id: "action.sync_prefs_other_apps",
+            kind: .quickAction(id: "action.sync_prefs_other_apps", icon: "arrow.triangle.2.circlepath.circle", titleKey: "iceberg.action.sync_others", subtitleKey: "iceberg.nav.general"),
+            keywords: ["sync", "other", "apps", "appearance", "language", "同步", "其他软件", "外观", "语言"]
+        ),
+        IcebergPaletteEntry(
             id: "action.open_audit",
-            kind: .quickAction(id: "action.open_audit", icon: "clock.arrow.circlepath", titleKey: "iceberg.adv.audit_log", subtitleKey: "iceberg.nav.advanced"),
+            kind: .quickAction(id: "action.open_audit", icon: "clock.arrow.circlepath", titleKey: "iceberg.adv.audit_log", subtitleKey: "settings.nav.activity_log"),
             keywords: ["audit", "log", "history", "time machine", "操作日志", "历史", "时间机器", "撤销"]
         ),
         IcebergPaletteEntry(
