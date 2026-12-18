@@ -1,6 +1,7 @@
 mod args;
 mod args_parse;
 mod args_parse_brain;
+mod args_parse_capture;
 mod args_parse_config;
 mod args_parse_conn;
 mod args_parse_dns;
@@ -347,7 +348,8 @@ fn build_client_rpc(cmd: Commands) -> (&'static str, Value) {
         | Commands::SubSchedule { method, params }
         | Commands::Failover { method, params }
         | Commands::Circle { method, params }
-        | Commands::L1 { method, params } => (method, params),
+        | Commands::L1 { method, params }
+        | Commands::Capture { method, params } => (method, params),
         Commands::Feedback { .. }
         | Commands::Sync(_)
         | Commands::Stream(_)

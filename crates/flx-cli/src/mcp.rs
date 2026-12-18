@@ -242,6 +242,10 @@ fn resolve_mcp_tool_rpc(
         "flx_feedback_crash_dismiss" => ("feedback.crash_dismiss", with_ai_actor(args)),
         "flx_feedback_report_friction" => ("feedback.report_friction", with_ai_actor(args)),
         "flx_l1_observability" => ("l1.observability", json!({})),
+        "flx_capture_waterfall" => ("capture.waterfall", args.clone()),
+        "flx_capture_rewrite_list" => ("capture.rewrite_list", json!({})),
+        "flx_capture_replay" => ("capture.replay", with_ai_actor(args)),
+        "flx_capture_export_har" => ("capture.export_har", args.clone()),
         other => return Err(Box::new(invalid_tool_arg("tool", other, loc))),
     };
     Ok(pair)

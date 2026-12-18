@@ -1,5 +1,8 @@
 //! Local 0600 Unix Domain Socket control plane with capability token auth and JSON-RPC 2.0.
 
+mod capture_http;
+pub mod capture_proxy;
+pub mod capture_replay;
 pub mod client;
 pub mod conn_tracker;
 pub mod feedback_relay;
@@ -52,6 +55,7 @@ mod handlers_wave81_mesh_path;
 pub mod handlers_wave81_mesh_path_state;
 mod handlers_wave81_mesh_probe;
 mod handlers_wave83_l1;
+mod handlers_wave84_capture;
 mod handlers_web_share;
 mod handlers_wifi_guard;
 pub mod http_fetch;
@@ -80,6 +84,10 @@ pub mod web_share;
 mod web_share_http;
 pub mod web_share_ui;
 
+pub use capture_proxy::CaptureProxyHandle;
+pub use capture_replay::{
+    DEFAULT_REPLAY_TIMEOUT_MS, MAX_REPLAY_TIMEOUT_MS, MIN_REPLAY_TIMEOUT_MS, ReplayResult,
+};
 pub use client::DaemonClient;
 pub use conn_tracker::{
     ConnListFilter, ConnListPage, ConnOpenSpec, ConnRecord, ConnState, ConnStateFilter,

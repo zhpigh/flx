@@ -67,7 +67,7 @@ pub(crate) fn try_route_wave83_l1_rpc<'a>(
     match method {
         "l1.observability" => Some(Box::pin(handle_l1_observability(rt, cat, loc, p))),
         "daemon.stop" => Some(Box::pin(handle_daemon_stop(rt, cat, loc, p))),
-        _ => None,
+        _ => crate::handlers_wave84_capture::try_route_wave84_capture_rpc(rt, cat, loc, method, p),
     }
 }
 

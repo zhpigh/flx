@@ -339,6 +339,7 @@ async fn start_daemon_inner(
         drop(listener);
         let _ = rt_clone.restore_sysproxy();
         let _ = rt_clone.dns.flush_cache();
+        rt_clone.shutdown_capture_proxy().await;
         rt_clone.shutdown_mixed().await;
         rt_clone.tunnels.shutdown_all().await;
         rt_clone.conn_tracker.close_all();

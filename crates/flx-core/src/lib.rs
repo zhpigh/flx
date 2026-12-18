@@ -1,6 +1,7 @@
 //! Pure, GUI-free single-core engine for `flx` (Apache-2.0).
 
 pub mod brain;
+pub mod capture;
 pub mod compact;
 pub mod config;
 pub mod diagnose;
@@ -35,6 +36,18 @@ pub use brain::{
     MAX_BRAIN_DEVICES, MAX_BRAIN_LEASE_CALLS, MAX_BRAIN_LEASE_TTL_SECS, MAX_BRAIN_LEASES,
     MAX_BRAIN_RATE_LIMIT_PER_MIN, MAX_BRAIN_SYNC_ENTRIES, MAX_BRAIN_TARGET_LEN, UpstreamSecretSlot,
     WearableRelayPlan, validate_allowed_targets, validate_bot_target,
+};
+pub use capture::{
+    BypassReason, CAPTURE_REDACTED, CaptureEngine, CapturePolicySnapshot, CaptureRecordInput,
+    DEFAULT_WATERFALL_CAPACITY, DEFAULT_WATERFALL_LIST_LIMIT, HeaderPair,
+    MAX_CUSTOM_BYPASS_DOMAINS, MAX_HEADER_NAME_LEN, MAX_HEADER_VALUE_LEN, MAX_HEADERS_PER_MESSAGE,
+    MAX_MOCK_BODY_BYTES, MAX_REPLAY_BODY_BYTES, MAX_REWRITE_RULES, MAX_WATERFALL_CAPACITY,
+    MAX_WATERFALL_LIST_LIMIT, MockResponseSpec, ReplaySource, RewriteOutcome, RewriteRule,
+    WaterfallEntry, WaterfallPage, WaterfallQuery, WaterfallTimings, apply_header_mutations,
+    check_sensitive_bypass, evaluate_request_rewrites, export_har_1_2, format_unix_ms_iso8601,
+    is_sensitive_header_name, is_sensitive_query_key, looks_like_secret_value, measured_stage_ms,
+    redact_header_value, redact_headers, redact_url, validate_header_name, validate_header_pair,
+    validate_rewrite_rules,
 };
 pub use compact::{
     compact_sort, compact_sort_by, compact_sort_by_key, spawn_boxed, to_compact_json_string,

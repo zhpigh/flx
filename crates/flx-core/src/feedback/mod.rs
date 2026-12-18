@@ -11,7 +11,7 @@ pub mod fs_guard;
 pub mod sanitizer;
 mod sanitizer_kv;
 mod sanitizer_paths;
-mod sanitizer_tokens;
+pub(crate) mod sanitizer_tokens;
 mod sanitizer_uri;
 pub mod schema;
 pub mod sovereign_bridge;

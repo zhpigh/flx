@@ -32,10 +32,14 @@ const MCP_TOOLS_JSON: &str = concat!(
     r#"{"name":"flx_feedback_crash_pending","description":"Check pending crash notice.","inputSchema":{"type":"object","properties":{"locale":{"type":"string"}}}},"#,
     r#"{"name":"flx_feedback_crash_dismiss","description":"Dismiss pending crash notice.","inputSchema":{"type":"object","properties":{"locale":{"type":"string"}}}},"#,
     r#"{"name":"flx_feedback_report_friction","description":"Record or list friction signals.","inputSchema":{"type":"object","properties":{"tool_or_cmd":{"type":"string"},"summary":{"type":"string"},"category":{"type":"string","enum":["route_failure","timeout","retry_burst","unexpected_error","human_preempted","capability_gap","other"]},"error_code":{"type":"string"},"latency_ms":{"type":"integer"},"retry_count":{"type":"integer"},"param_skeleton":{"type":"array","items":{"type":"string"}},"list_only":{"type":"boolean","default":false},"locale":{"type":"string"}}}},"#,
-    r#"{"name":"flx_l1_observability","description":"Read live L1 tunnel, connection, split-DNS, and EWMA failover observability.","inputSchema":{"type":"object","properties":{"locale":{"type":"string"}}}}]"#,
+    r#"{"name":"flx_l1_observability","description":"Read live L1 tunnel, connection, split-DNS, and EWMA failover observability.","inputSchema":{"type":"object","properties":{"locale":{"type":"string"}}}},"#,
+    r#"{"name":"flx_capture_waterfall","description":"Query captured HTTP/HTTPS waterfall timings and privacy bypass state.","inputSchema":{"type":"object","properties":{"limit":{"type":"integer","minimum":1,"maximum":500,"default":50},"offset":{"type":"integer","minimum":0,"default":0},"host":{"type":"string"},"method":{"type":"string"},"status":{"type":"integer","minimum":100,"maximum":599},"only_rewritten":{"type":"boolean"},"only_bypassed":{"type":"boolean"},"locale":{"type":"string"}}}},"#,
+    r#"{"name":"flx_capture_rewrite_list","description":"List active HTTP rewrite/mock rules and fail-closed privacy bypass posture.","inputSchema":{"type":"object","properties":{"locale":{"type":"string"}}}},"#,
+    r#"{"name":"flx_capture_replay","description":"Replay a captured request under strict SSRF guards and return real timings.","inputSchema":{"type":"object","required":["entry_id"],"properties":{"entry_id":{"type":"string"},"timeout_ms":{"type":"integer","minimum":500,"maximum":30000,"default":5000},"reason":{"type":"string"},"locale":{"type":"string"}}}},"#,
+    r#"{"name":"flx_capture_export_har","description":"Export strictly redacted HAR 1.2 JSON (secrets/cookies/tokens replaced with [REDACTED]).","inputSchema":{"type":"object","properties":{"limit":{"type":"integer","minimum":1,"maximum":500,"default":200},"host":{"type":"string"},"entry_ids":{"type":"array","items":{"type":"string"}},"locale":{"type":"string"}}}}]"#,
 );
 
-/// Static JSON Schema definitions for the 22 native MCP tools exposed by `flxctl mcp`.
+/// Static JSON Schema definitions for the 26 native MCP tools exposed by `flxctl mcp`.
 pub fn mcp_tool_definitions() -> Value {
     let mut tools: Value =
         serde_json::from_str(MCP_TOOLS_JSON).expect("valid static MCP tool definitions JSON");

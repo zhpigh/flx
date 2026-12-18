@@ -509,6 +509,32 @@ Read-only, zero-secret-leakage telemetry endpoint over the shared `0600` `flx.so
 
 ---
 
+## 6.12 Real-Time Capture Waterfall, Rewrite/Mock, SSRF-Guarded Replay & Redacted HAR 1.2 (`capture.*`)
+
+Unified HTTP/HTTPS observability & rewrite control plane over the `0600` `flx.sock` UDS (strict `deny_unknown`, fail-closed `untrusted_external` rejection, mandatory sensitive-domain fail-closed bypass, and zero-mock real stage timings):
+
+- **Fail-Closed Sensitive Privacy Bypass (Non-Negotiable)**:
+  - Banking/payment/finance domains, Apple/iCloud system domains, OAuth/SSO identity providers, password vaults, loopback/private/RFC1918/link-local/Fake-IP/non-global IPs, `.local`/`.internal` hosts, and malformed hosts are **ALWAYS** bypassed (`decrypted: false`, `rewritten: false`, `mocked: false`, `bypassed_reason != null`).
+  - Built-in sensitive bypass cannot be disabled; optional `custom_bypass_domains` only extends bypass coverage.
+- **Honest Stage Timings**: `dns_ms`, `connect_ms`, `tls_ms`, `ttfb_ms`, `total_ms` report real measured `>= 1 ms` durations or `null` when a stage did not execute (never fake `0 ms`).
+- **RPC Methods**:
+  1. **`capture.waterfall`** (`{ "limit"?, "offset"?, "host"?, "method"?, "status"?, "only_rewritten"?, "only_bypassed"? }`): paginated newest-first waterfall query + current `capture_enabled`, `https_decrypt_enabled`, `privacy_bypass_enabled`, `rewrite_rule_count`, and `proxy_listen_addr`. All URLs and headers are redacted.
+  2. **`capture.rewrite_set`** (Human-only audited mutation; `{ "rules"?, "capture_enabled"?, "https_decrypt_enabled"?, "custom_bypass_domains"?, "reason"? }`): installs validated `RewriteRule`s (host/path/method matching, request/response header add/replace/remove, URL rewrite, and local `mock_response` `status`/`headers`/`body`), rejecting CRLF injection and AI/untrusted actors.
+  3. **`capture.rewrite_list`** (`{}`): read-only view of active rewrite/mock rules and privacy bypass posture.
+  4. **`capture.replay`** (`{ "entry_id", "timeout_ms"? (500..=30000), "reason"? }`): replays a captured non-sensitive request reusing production SSRF guards (`127.0.0.1`/private/link-local/CGNAT/Fake-IP/NAT64 rejected in production; loopback allowed only under test-only `DaemonRuntime::with_loopback_sub_fetch_allowed()`), returning real `status`, `dns_ms`/`connect_ms`/`tls_ms`/`ttfb_ms`/`total_ms`, and `replay_entry_id`.
+  5. **`capture.export_har`** (`{ "limit"?, "host"?, "entry_ids"? }`): exports standards-compliant HAR 1.2 (`log.version == "1.2"`, `log.creator.name == "flx"`) with mandatory defense-in-depth redaction replacing `Authorization`, `Proxy-Authorization`, `Cookie`, `Set-Cookie`, `X-Api-Key`, `Token`, and sensitive query/fragment parameters with `[REDACTED]`.
+- **CLI & MCP (Human-AI Parity)**:
+  ```bash
+  flxctl --json capture waterfall [--limit 50] [--host <h>] [--only-rewritten] [--only-bypassed]
+  flxctl --json capture rewrite list
+  flxctl --json capture rewrite set --rules-json '<json>' [--https-decrypt true|false]
+  flxctl --json capture replay <entry_id> [--timeout-ms 5000]
+  flxctl --json capture export-har [--limit 200] [--host <h>]
+  # MCP tools (read-only/safe): flx_capture_waterfall, flx_capture_rewrite_list, flx_capture_replay, flx_capture_export_har
+  ```
+
+---
+
 ## 7. Security & Taint Guardrails (Non-Negotiable)
 
 - **Actor Separation**: `actor_kind: "ai"` + `actor_id: "<id>"` is subject to Anti-Self-Lockout pins, 2PC dead-man's switch, ephemeral TTL overlays, and human preemption. Outbound feedback relay (`anonymous-relay`), local bundle export (`local-bundle`), and circle creation/mutation strictly require `Actor::Human`.

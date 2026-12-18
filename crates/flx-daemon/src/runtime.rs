@@ -12,8 +12,8 @@ use flx_capture::{
 #[path = "runtime_sysproxy.rs"]
 mod sysproxy_ops;
 use flx_core::{
-    AdaptiveNodeScorer, AtomicRuleSet, ControlPlane, EwmaAutoFailoverEngine, Outbound,
-    OutboundNode, ProbeLatency, ProtocolLadder, RoutingMode, RuleSet, SubscriptionMeta,
+    AdaptiveNodeScorer, AtomicRuleSet, CaptureEngine, ControlPlane, EwmaAutoFailoverEngine,
+    Outbound, OutboundNode, ProbeLatency, ProtocolLadder, RoutingMode, RuleSet, SubscriptionMeta,
     UnifiedDnsEngine, WifiGuardPolicy, build_region_member_groups,
 };
 use flx_heal::SelfHealEngine;
@@ -22,6 +22,7 @@ use flx_proto::{EwmaConfig, EwmaFailoverGroup, build_proto_outbound};
 pub(crate) use sysproxy_ops::audit_backup_recovery;
 use tokio::sync::RwLock;
 
+use crate::capture_proxy::CaptureProxyHandle;
 use crate::conn_tracker::ConnTracker;
 use crate::feedback_state::FeedbackRuntime;
 use crate::iceberg_state::IcebergRuntimeState;
@@ -90,6 +91,8 @@ pub struct DaemonRuntime {
     pub brain: Arc<crate::handlers_wave46_brain::BrainRuntimeState>,
     pub feedback: Arc<FeedbackRuntime>,
     pub iceberg: Arc<IcebergRuntimeState>,
+    pub capture: Arc<RwLock<CaptureEngine>>,
+    pub capture_proxy: Arc<RwLock<Option<CaptureProxyHandle>>>,
     allow_loopback_sub_fetch: Arc<AtomicBool>,
     sysproxy_dry_run: Arc<AtomicBool>,
     pub(crate) sysproxy_driver_override: Arc<Mutex<Option<Arc<dyn flx_capture::SysProxyDriver>>>>,
@@ -158,6 +161,8 @@ impl DaemonRuntime {
             brain: Arc::new(crate::handlers_wave46_brain::BrainRuntimeState::default()),
             feedback: Arc::new(FeedbackRuntime::default()),
             iceberg,
+            capture: Arc::new(RwLock::new(CaptureEngine::default())),
+            capture_proxy: Arc::new(RwLock::new(None)),
             allow_loopback_sub_fetch: Arc::new(AtomicBool::new(false)),
             sysproxy_dry_run: Arc::new(AtomicBool::new(false)),
             sysproxy_driver_override: Arc::new(Mutex::new(None)),
@@ -169,6 +174,10 @@ impl DaemonRuntime {
     pub fn set_allow_loopback_sub_fetch_for_test(&self, allow: bool) {
         self.allow_loopback_sub_fetch
             .store(allow, Ordering::Relaxed);
+    }
+    pub fn with_loopback_sub_fetch_allowed(&self) -> &Self {
+        self.set_allow_loopback_sub_fetch_for_test(true);
+        self
     }
     pub fn allow_loopback_sub_fetch(&self) -> bool {
         self.allow_loopback_sub_fetch.load(Ordering::Relaxed)
@@ -319,6 +328,20 @@ impl DaemonRuntime {
             h.shutdown().await;
         }
         self.iceberg.set_active_mixed_port(0);
+    }
+
+    /// Start the optional loopback HTTP/HTTPS capture & rewrite proxy.
+    pub async fn start_capture_proxy(&self, bind_addr: SocketAddr) -> std::io::Result<SocketAddr> {
+        let handle = CaptureProxyHandle::start(bind_addr, Arc::clone(&self.capture)).await?;
+        let listen = handle.listen_addr;
+        *self.capture_proxy.write().await = Some(handle);
+        Ok(listen)
+    }
+
+    pub async fn shutdown_capture_proxy(&self) {
+        if let Some(h) = self.capture_proxy.write().await.take() {
+            h.shutdown().await;
+        }
     }
 }
 
