@@ -37,6 +37,7 @@ pub(crate) async fn execute_transfer_cmd(
             ttl_secs,
             expires_at_ms,
             circle_mac,
+            qos_class,
             actor,
             actor_id,
         } => {
@@ -64,6 +65,7 @@ pub(crate) async fn execute_transfer_cmd(
                 pairs.push(("expires_at_ms", Value::from(exp)));
             }
             push_opt_str(&mut pairs, "circle_mac", circle_mac);
+            push_opt_str(&mut pairs, "qos_class", qos_class);
             client
                 .call("transfer.offer", flx_core::json_obj(&mut pairs))
                 .await

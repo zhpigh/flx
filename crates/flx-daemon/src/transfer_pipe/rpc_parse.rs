@@ -2,7 +2,7 @@
 //! for `transfer.offer` (Wave 63 pipe), `transfer.accept`, `transfer.chunk`,
 //! `transfer.status`, `transfer.list`, and `transfer.cancel`.
 
-use flx_core::{GuardrailError, JsonObj, is_valid_identifier_slug};
+use flx_core::{GuardrailError, JsonObj, QosClass, is_valid_identifier_slug};
 use flx_mesh::PERSONAL_CIRCLE_ID;
 use serde_json::Value;
 
@@ -149,6 +149,19 @@ pub(crate) fn parse_pipe_offer(p: &Value) -> Result<TransferOfferInput, Guardrai
         Some(raw) => Some(decode_mac_hex(&raw, "circle_mac")?),
         None => None,
     };
+    let qos_class = match obj.opt_str("qos_class")? {
+        Some(raw) => {
+            if contains_control_or_invisible(&raw) {
+                return Err(GuardrailError::invalid_argument(
+                    "qos_class",
+                    "qos_class contains forbidden control or invisible characters",
+                ));
+            }
+            QosClass::parse(&raw)
+                .ok_or_else(|| GuardrailError::invalid_argument("qos_class", &raw))?
+        }
+        None => QosClass::Bulk,
+    };
 
     Ok(TransferOfferInput {
         transfer_id,
@@ -163,6 +176,7 @@ pub(crate) fn parse_pipe_offer(p: &Value) -> Result<TransferOfferInput, Guardrai
         ttl_secs,
         expires_at_ms,
         circle_mac,
+        qos_class,
     })
 }
 

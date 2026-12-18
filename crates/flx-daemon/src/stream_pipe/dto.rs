@@ -6,6 +6,7 @@ use std::fmt;
 
 use serde::Serialize;
 
+use super::abr::{LaneDeliveryModes, StreamAbrSnapshot, StreamActivePath, StreamTransportMode};
 use super::types::{LaneDepths, OpaqueStreamPayload, StreamDirection, StreamLane, StreamState};
 
 /// Validated input for `stream.open`.
@@ -18,6 +19,7 @@ pub struct StreamOpenInput {
     pub ttl_secs: u64,
     pub expires_at_ms: Option<u64>,
     pub require_online: bool,
+    pub transport_mode: StreamTransportMode,
 }
 
 /// Validated input for `stream.send` (redacted `Debug`).
@@ -150,6 +152,13 @@ pub struct StreamSessionView {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub owner_app: Option<String>,
     pub state: StreamState,
+    pub transport_mode: StreamTransportMode,
+    pub lane_delivery: LaneDeliveryModes,
+    pub active_path: StreamActivePath,
+    pub path_switches: u64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub last_path_switch_ms: Option<u64>,
+    pub abr: StreamAbrSnapshot,
     pub require_online: bool,
     pub created_at_ms: u64,
     pub updated_at_ms: u64,

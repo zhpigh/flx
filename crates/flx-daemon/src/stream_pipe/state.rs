@@ -215,4 +215,28 @@ impl StreamPipeInner {
             streams,
         }
     }
+
+    pub(super) fn classify_inactive(
+        &self,
+        stream_id: &str,
+        owner_filter: Option<&str>,
+        step: &str,
+    ) -> GuardrailError {
+        if let Some(h) = self
+            .history
+            .iter()
+            .rev()
+            .find(|h| h.stream_id == stream_id && h.visible_to(owner_filter))
+        {
+            if h.state == StreamState::Revoked {
+                return GuardrailError::unauthorized(step, "stream peer was revoked");
+            }
+            return GuardrailError::conflict(&format!(
+                "stream '{}' is {}",
+                stream_id,
+                h.state.as_str()
+            ));
+        }
+        GuardrailError::not_found(stream_id)
+    }
 }

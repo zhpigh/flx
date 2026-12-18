@@ -4,6 +4,7 @@
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::path::PathBuf;
 
+use flx_core::QosClass;
 use flx_mesh::{ChunkBitmap, encode_hex};
 
 use super::codec::compute_missing_ranges;
@@ -21,6 +22,8 @@ pub(super) struct PipeSession {
     pub(super) total_bytes: u64,
     pub(super) chunk_size: u32,
     pub(super) total_chunks: u32,
+    pub(super) qos_class: QosClass,
+    pub(super) max_inflight_chunks: usize,
     pub(super) file_sha256: String,
     pub(super) bitmap: ChunkBitmap,
     pub(super) received_bytes: u64,
@@ -59,6 +62,8 @@ impl PipeSession {
             total_bytes: self.total_bytes,
             chunk_size: self.chunk_size,
             total_chunks: self.total_chunks,
+            qos_class: self.qos_class,
+            max_inflight_chunks: self.max_inflight_chunks,
             received_chunks: self.bitmap.completed_count(),
             received_bytes: self.received_bytes,
             progress_bps: self.progress_bps(),

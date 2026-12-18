@@ -20,7 +20,7 @@ use super::fs_io::{self, inspect_source_file};
 use super::state::{PipeSession, TransferPipeInner};
 use super::types::{
     MAX_ACTIVE_TRANSFERS, PipeTransferState, TransferAcceptInput, TransferOfferInput,
-    TransferSessionView,
+    TransferSessionView, max_inflight_chunks_for_qos,
 };
 
 pub(super) fn unlink_all(paths: &[PathBuf]) {
@@ -160,6 +160,8 @@ pub(super) async fn build_verified_offer_session(
             total_bytes,
             chunk_size: input.chunk_size,
             total_chunks,
+            qos_class: input.qos_class,
+            max_inflight_chunks: max_inflight_chunks_for_qos(input.qos_class),
             file_sha256,
             bitmap,
             received_bytes: 0,

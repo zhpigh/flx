@@ -5,6 +5,7 @@
 //! lanes, mandatory domain-separated `CircleManager` MAC verification, real `local_peer_id`
 //! signing, peer revocation cascade, and zero payload parsing or logging.
 
+pub mod abr;
 pub mod codec;
 pub mod dto;
 pub(crate) mod rpc_parse;
@@ -22,6 +23,13 @@ use tokio::sync::RwLock;
 use crate::handlers_wave8::now_unix_ms;
 use crate::sync_pipe::validate_peer_id;
 
+pub use abr::{
+    CongestionState, DEFAULT_BITRATE_KBPS, DEFAULT_FEEDBACK_WINDOW_MS, LAN_DIRECT_MAX_RTT_MS,
+    LaneDeliveryModes, MAX_BITRATE_KBPS, MAX_FEC_REDUNDANCY_BPS, MAX_FEEDBACK_ACKED_BYTES,
+    MAX_FEEDBACK_JITTER_MS, MAX_FEEDBACK_RTT_MS, MAX_FEEDBACK_WINDOW_MS, MAX_LOSS_RATE_BPS,
+    MIN_BITRATE_KBPS, StreamAbrSnapshot, StreamActivePath, StreamFeedbackInput,
+    StreamFeedbackReceipt, StreamPathState, StreamTransportMode,
+};
 pub use codec::{
     StreamFrameMacFields, clamp_frame_deadline_ms, clamp_stream_expires_at_ms,
     compute_stream_frame_mac_input, generate_stream_id, sign_stream_frame_mac,
@@ -49,7 +57,7 @@ pub use types::{
 /// Single-stream or global status response from `StreamPipeManager::status`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum StreamStatusResult {
-    Single(StreamSessionView),
+    Single(Box<StreamSessionView>),
     Global(StreamGlobalStatus),
 }
 
@@ -153,6 +161,9 @@ impl StreamPipeManager {
             local_peer_id: local_id,
             owner_actor: owner_actor.to_string(),
             owner_app: input.owner_app,
+            transport_mode: input.transport_mode,
+            path: StreamPathState::default(),
+            abr: StreamAbrSnapshot::default(),
             require_online: input.require_online,
             state: StreamState::Open,
             created_at_ms: now_ms,
@@ -197,12 +208,7 @@ impl StreamPipeManager {
             let mut st = self.inner.write().await;
             st.purge_expired_streams(now_ms);
             let Some(s) = st.active.get(&input.stream_id) else {
-                return Err(classify_inactive(
-                    &st,
-                    &input.stream_id,
-                    owner_filter,
-                    "stream.send",
-                ));
+                return Err(st.classify_inactive(&input.stream_id, owner_filter, "stream.send"));
             };
             if !s.visible_to(owner_filter) {
                 return Err(GuardrailError::not_found(&input.stream_id));
@@ -288,17 +294,38 @@ impl StreamPipeManager {
         let mut st = self.inner.write().await;
         st.purge_expired_streams(now_ms);
         let Some(s) = st.active.get_mut(&query.stream_id) else {
-            return Err(classify_inactive(
-                &st,
-                &query.stream_id,
-                owner_filter,
-                "stream.recv",
-            ));
+            return Err(st.classify_inactive(&query.stream_id, owner_filter, "stream.recv"));
         };
         if !s.visible_to(owner_filter) {
             return Err(GuardrailError::not_found(&query.stream_id));
         }
         Ok(s.dequeue_frames(query.lane, query.limit, now_ms))
+    }
+
+    /// Apply link probe feedback to recompute integer ABR & smoothly switch active path
+    /// without dropping stream identity or reliable control lane frames.
+    pub async fn feedback(
+        &self,
+        owner_filter: Option<&str>,
+        input: StreamFeedbackInput,
+    ) -> Result<StreamFeedbackReceipt, GuardrailError> {
+        let now_ms = now_unix_ms();
+        let mut st = self.inner.write().await;
+        st.purge_expired_streams(now_ms);
+        let Some(s) = st.active.get(&input.stream_id) else {
+            return Err(st.classify_inactive(&input.stream_id, owner_filter, "stream.feedback"));
+        };
+        if !s.visible_to(owner_filter) {
+            return Err(GuardrailError::not_found(&input.stream_id));
+        }
+        if st.revoked_peers.contains(&s.peer_id) || st.revoked_peers.contains(&s.local_peer_id) {
+            return Err(GuardrailError::unauthorized(
+                "stream.feedback",
+                "stream peer is revoked",
+            ));
+        }
+        let s = st.active.get_mut(&input.stream_id).expect("active stream");
+        Ok(s.apply_feedback(&input, now_ms))
     }
 
     /// Idempotently close a stream and clear all 4 lane buffers.
@@ -325,7 +352,7 @@ impl StreamPipeManager {
             let view = st
                 .find_view_mut(sid, owner_filter, now_ms)
                 .ok_or_else(|| GuardrailError::not_found(sid))?;
-            return Ok(StreamStatusResult::Single(view));
+            return Ok(StreamStatusResult::Single(Box::new(view)));
         }
         Ok(StreamStatusResult::Global(st.global_status(
             owner_filter,
@@ -334,28 +361,4 @@ impl StreamPipeManager {
             now_ms,
         )))
     }
-}
-
-fn classify_inactive(
-    st: &StreamPipeInner,
-    stream_id: &str,
-    owner_filter: Option<&str>,
-    step: &str,
-) -> GuardrailError {
-    if let Some(h) = st
-        .history
-        .iter()
-        .rev()
-        .find(|h| h.stream_id == stream_id && h.visible_to(owner_filter))
-    {
-        if h.state == StreamState::Revoked {
-            return GuardrailError::unauthorized(step, "stream peer was revoked");
-        }
-        return GuardrailError::conflict(&format!(
-            "stream '{}' is {}",
-            stream_id,
-            h.state.as_str()
-        ));
-    }
-    GuardrailError::not_found(stream_id)
 }

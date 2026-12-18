@@ -72,7 +72,7 @@ impl QosClass {
             "Signaling" => return Some(Self::Signaling),
             "RealtimeAv" => return Some(Self::RealtimeAv),
             "SpatialSensor" => return Some(Self::SpatialSensor),
-            "ControlTunnel" => return Some(Self::ControlTunnel),
+            "ControlTunnel" | "Interactive" => return Some(Self::ControlTunnel),
             "DatabaseLongLived" => return Some(Self::DatabaseLongLived),
             "ObjectStream" => return Some(Self::ObjectStream),
             "Bulk" => return Some(Self::Bulk),
@@ -82,12 +82,22 @@ impl QosClass {
             "signaling" => Some(Self::Signaling),
             "realtime_av" | "realtime-av" => Some(Self::RealtimeAv),
             "spatial_sensor" | "spatial-sensor" => Some(Self::SpatialSensor),
-            "control_tunnel" | "control-tunnel" => Some(Self::ControlTunnel),
+            "control_tunnel" | "control-tunnel" | "interactive" => Some(Self::ControlTunnel),
             "database_long_lived" | "database-long-lived" => Some(Self::DatabaseLongLived),
             "object_stream" | "object-stream" => Some(Self::ObjectStream),
             "bulk" => Some(Self::Bulk),
             _ => None,
         }
+    }
+
+    /// Returns `true` for long-lived low-jitter keepalive-priority flows (DB/Redis/SSH/SFTP).
+    pub const fn is_low_jitter_keepalive(self) -> bool {
+        matches!(self, Self::DatabaseLongLived)
+    }
+
+    /// Returns `true` for high-throughput streaming object transfers (OSS/SFTP chunks).
+    pub const fn is_high_throughput_object(self) -> bool {
+        matches!(self, Self::ObjectStream)
     }
 }
 

@@ -339,6 +339,8 @@ fn session_view_facts(sv: u64, v: &TransferSessionView) -> Value {
         "total_bytes": v.total_bytes,
         "chunk_size": v.chunk_size,
         "total_chunks": v.total_chunks,
+        "qos_class": v.qos_class,
+        "max_inflight_chunks": v.max_inflight_chunks,
         "received_chunks": v.received_chunks,
         "received_bytes": v.received_bytes,
         "progress_bps": v.progress_bps,

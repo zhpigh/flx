@@ -42,9 +42,10 @@ pub use types::{
     MAX_ACTIVE_TRANSFERS, MAX_CHUNKS_PER_TRANSFER, MAX_CONCURRENT_CHUNKS_PER_SESSION,
     MAX_HISTORY_TRANSFERS, MAX_PIPE_CHUNK_B64_LEN, MAX_PIPE_CHUNK_BYTES, MAX_TRANSFER_FILE_BYTES,
     MAX_TRANSFER_LIST_LIMIT, MAX_TRANSFER_TTL_SECS, MIN_PIPE_CHUNK_BYTES, MissingChunkRange,
-    PipeTransferState, SCHEMA_SOVEREIGN_TRANSFER_V1, TransferAcceptInput, TransferAcceptReceipt,
-    TransferCancelReceipt, TransferChunkInput, TransferChunkReceipt, TransferListFilter,
-    TransferListPage, TransferOfferInput, TransferSessionView,
+    OBJECT_STREAM_MAX_INFLIGHT_CHUNKS, PipeTransferState, SCHEMA_SOVEREIGN_TRANSFER_V1,
+    TransferAcceptInput, TransferAcceptReceipt, TransferCancelReceipt, TransferChunkInput,
+    TransferChunkReceipt, TransferListFilter, TransferListPage, TransferOfferInput,
+    TransferSessionView, max_inflight_chunks_for_qos,
 };
 
 /// Bounded, circle-isolated resumable chunked byte-stream transfer manager.

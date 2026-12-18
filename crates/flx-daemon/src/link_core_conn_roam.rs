@@ -36,6 +36,21 @@ pub struct NetworkRoamParams {
     pub probe_timeout_ms: Option<u64>,
 }
 
+/// Typed extended parameters for `tunnel.open` via [`LinkCoreClient`] (Wave 71 QoS/keepalive/hops).
+#[derive(Debug, Clone, Default)]
+pub struct TunnelOpenParams {
+    pub target_host: String,
+    pub target_port: u16,
+    pub via: Option<String>,
+    pub ttl_secs: Option<u64>,
+    pub owner_app: Option<String>,
+    pub qos_class: Option<String>,
+    pub keepalive_secs: Option<u64>,
+    pub max_idle_secs: Option<u64>,
+    pub reuse_key: Option<String>,
+    pub via_hops: Vec<String>,
+}
+
 impl LinkCoreClient {
     /// List live and/or historical connections (`conn.list`).
     pub async fn conn_list(&self, req: &ConnListParams) -> ResponseEnvelope {
@@ -153,6 +168,41 @@ impl LinkCoreClient {
             .await
     }
 
+    /// Open (or reuse via `reuse_key`) a transparent TCP tunnel with QoS/keepalive/multi-hop options.
+    pub async fn open_tunnel_with(&self, req: &TunnelOpenParams) -> ResponseEnvelope {
+        let mut pairs: Vec<(&str, Value)> = vec![
+            ("target_host", Value::String(req.target_host.clone())),
+            ("target_port", Value::from(req.target_port)),
+        ];
+        if let Some(ref v) = req.via {
+            pairs.push(("via", Value::String(v.clone())));
+        }
+        if let Some(ttl) = req.ttl_secs {
+            pairs.push(("ttl_secs", Value::from(ttl)));
+        }
+        if let Some(ref app) = req.owner_app {
+            pairs.push(("owner_app", Value::String(app.clone())));
+        }
+        if let Some(ref qos) = req.qos_class {
+            pairs.push(("qos_class", Value::String(qos.clone())));
+        }
+        if let Some(ka) = req.keepalive_secs {
+            pairs.push(("keepalive_secs", Value::from(ka)));
+        }
+        if let Some(idle) = req.max_idle_secs {
+            pairs.push(("max_idle_secs", Value::from(idle)));
+        }
+        if let Some(ref rk) = req.reuse_key {
+            pairs.push(("reuse_key", Value::String(rk.clone())));
+        }
+        if !req.via_hops.is_empty() {
+            let hops: Vec<Value> = req.via_hops.iter().cloned().map(Value::String).collect();
+            pairs.push(("via_hops", Value::Array(hops)));
+        }
+        self.call("tunnel.open", flx_core::json_obj(&mut pairs))
+            .await
+    }
+
     /// Close an active transparent TCP forwarding tunnel (`tunnel.close`).
     pub async fn close_tunnel(&self, tunnel_id: &str) -> ResponseEnvelope {
         self.call("tunnel.close", json!({ "tunnel_id": tunnel_id }))
@@ -201,6 +251,11 @@ pub async fn open_tunnel(
     client
         .open_tunnel(target_host, target_port, via, ttl_secs, owner_app)
         .await
+}
+
+/// Open a transparent TCP tunnel with extended QoS/keepalive/multi-hop options.
+pub async fn open_tunnel_with(client: &LinkCoreClient, req: &TunnelOpenParams) -> ResponseEnvelope {
+    client.open_tunnel_with(req).await
 }
 
 /// Close an active transparent TCP forwarding tunnel via a live `LinkCoreClient`.

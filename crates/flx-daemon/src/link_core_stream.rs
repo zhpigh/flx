@@ -19,6 +19,21 @@ pub struct StreamOpenParams {
     pub ttl_secs: Option<u64>,
     pub expires_at_ms: Option<u64>,
     pub require_online: Option<bool>,
+    pub transport_mode: Option<String>,
+}
+
+/// Typed parameters for `stream.feedback` via [`LinkCoreClient`].
+#[derive(Debug, Clone, Default)]
+pub struct StreamFeedbackParams {
+    pub stream_id: String,
+    pub rtt_ms: u32,
+    pub jitter_ms: Option<u32>,
+    pub loss_rate_bps: u16,
+    pub acked_bytes: Option<u64>,
+    pub window_ms: Option<u32>,
+    pub probed_path: Option<String>,
+    pub lan_available: Option<bool>,
+    pub p2p_available: Option<bool>,
 }
 
 /// Typed parameters for `stream.send` via [`LinkCoreClient`] (redacted `Debug`).
@@ -89,7 +104,39 @@ impl LinkCoreClient {
         if let Some(req_on) = req.require_online {
             pairs.push(("require_online", Value::Bool(req_on)));
         }
+        if let Some(ref mode) = req.transport_mode {
+            pairs.push(("transport_mode", Value::String(mode.clone())));
+        }
         self.call("stream.open", flx_core::json_obj(&mut pairs))
+            .await
+    }
+
+    /// Submit link quality probe metrics to update integer ABR & active path (`stream.feedback`).
+    pub async fn stream_feedback(&self, req: &StreamFeedbackParams) -> ResponseEnvelope {
+        let mut pairs: Vec<(&str, Value)> = vec![
+            ("stream_id", Value::String(req.stream_id.clone())),
+            ("rtt_ms", Value::from(req.rtt_ms)),
+            ("loss_rate_bps", Value::from(req.loss_rate_bps)),
+        ];
+        if let Some(jit) = req.jitter_ms {
+            pairs.push(("jitter_ms", Value::from(jit)));
+        }
+        if let Some(acked) = req.acked_bytes {
+            pairs.push(("acked_bytes", Value::from(acked)));
+        }
+        if let Some(win) = req.window_ms {
+            pairs.push(("window_ms", Value::from(win)));
+        }
+        if let Some(ref path) = req.probed_path {
+            pairs.push(("probed_path", Value::String(path.clone())));
+        }
+        if let Some(lan) = req.lan_available {
+            pairs.push(("lan_available", Value::Bool(lan)));
+        }
+        if let Some(p2p) = req.p2p_available {
+            pairs.push(("p2p_available", Value::Bool(p2p)));
+        }
+        self.call("stream.feedback", flx_core::json_obj(&mut pairs))
             .await
     }
 
@@ -193,4 +240,12 @@ pub async fn stream_close(
 /// Query single-stream or global 4-lane telemetry via a live `LinkCoreClient`.
 pub async fn stream_status(client: &LinkCoreClient, req: &StreamStatusParams) -> ResponseEnvelope {
     client.stream_status(req).await
+}
+
+/// Report link probe telemetry for ABR & path switching via a live `LinkCoreClient`.
+pub async fn stream_feedback(
+    client: &LinkCoreClient,
+    req: &StreamFeedbackParams,
+) -> ResponseEnvelope {
+    client.stream_feedback(req).await
 }

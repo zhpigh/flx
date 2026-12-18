@@ -25,6 +25,7 @@ pub struct TransferOfferParams {
     pub ttl_secs: Option<u64>,
     pub expires_at_ms: Option<u64>,
     pub circle_mac: Option<String>,
+    pub qos_class: Option<String>,
 }
 
 /// Typed parameters for `transfer.accept` via [`LinkCoreClient`].
@@ -107,6 +108,9 @@ impl LinkCoreClient {
         }
         if let Some(ref mac) = req.circle_mac {
             pairs.push(("circle_mac", Value::String(mac.clone())));
+        }
+        if let Some(ref qos) = req.qos_class {
+            pairs.push(("qos_class", Value::String(qos.clone())));
         }
         self.call("transfer.offer", flx_core::json_obj(&mut pairs))
             .await

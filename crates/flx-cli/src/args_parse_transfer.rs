@@ -37,6 +37,7 @@ pub enum TransferCommands {
         ttl_secs: Option<u64>,
         expires_at_ms: Option<u64>,
         circle_mac: Option<String>,
+        qos_class: Option<String>,
         actor: String,
         actor_id: String,
     },
@@ -102,8 +103,8 @@ fn parse_offer(rest: &[String]) -> Result<Commands, CliParseError> {
         (None, None, None, None);
     let (mut source_path, mut file_name, mut total_bytes, mut chunk_size) =
         (None, None, None, None);
-    let (mut file_sha256, mut ttl_secs, mut expires_at_ms, mut circle_mac) =
-        (None, None, None, None);
+    let (mut file_sha256, mut ttl_secs, mut expires_at_ms, mut circle_mac, mut qos_class) =
+        (None, None, None, None, None);
     let (mut actor, mut actor_id) = ("human".to_string(), "cli".to_string());
 
     while let Some(tok) = cur.next_token() {
@@ -125,6 +126,7 @@ fn parse_offer(rest: &[String]) -> Result<Commands, CliParseError> {
             "--ttl" | "--ttl-secs" => ttl_secs = Some(cur.take_num::<u64>(f, v)?),
             "--expires-at-ms" => expires_at_ms = Some(cur.take_num::<u64>(f, v)?),
             "--circle-mac" => circle_mac = Some(cur.take_val(f, v)?),
+            "--qos" | "--qos-class" => qos_class = Some(cur.take_val(f, v)?),
             "--actor" => actor = cur.take_val(f, v)?,
             "--actor-id" => actor_id = cur.take_val(f, v)?,
             _ => return Err(unexpected_flag(tok)),
@@ -149,6 +151,7 @@ fn parse_offer(rest: &[String]) -> Result<Commands, CliParseError> {
         ttl_secs,
         expires_at_ms,
         circle_mac,
+        qos_class,
         actor,
         actor_id,
     })))

@@ -1,5 +1,5 @@
-//! Compact CLI parser for `flxctl stream open|send|recv|close|status`
-//! (Wave 65 `sovereign.stream.v1` 4-lane low-latency real-time stream pipe).
+//! Compact CLI parser for `flxctl stream open|send|recv|close|status|feedback`
+//! (Wave 65 / Wave 71 `sovereign.stream.v1` 4-lane low-latency real-time stream pipe).
 
 use std::fmt;
 
@@ -32,6 +32,7 @@ pub enum StreamCommands {
         ttl_secs: Option<u64>,
         expires_at_ms: Option<u64>,
         require_online: Option<bool>,
+        transport_mode: Option<String>,
         actor: String,
         actor_id: String,
     },
@@ -65,13 +66,37 @@ pub enum StreamCommands {
         circle_id: Option<String>,
         limit: Option<u64>,
     },
+    Feedback {
+        stream_id: String,
+        rtt_ms: u32,
+        jitter_ms: Option<u32>,
+        loss_rate_bps: u16,
+        acked_bytes: Option<u64>,
+        window_ms: Option<u32>,
+        probed_path: Option<String>,
+        lan_available: Option<bool>,
+        p2p_available: Option<bool>,
+        actor: String,
+        actor_id: String,
+    },
+}
+
+fn resolve_stream_id(
+    stream_id: Option<String>,
+    pos: &mut Vec<String>,
+) -> Result<String, CliParseError> {
+    let sid = stream_id
+        .or_else(|| (!pos.is_empty()).then(|| pos.remove(0)))
+        .ok_or_else(|| CliParseError::err("error: missing required --id <stream_id>"))?;
+    no_extra_pos(pos)?;
+    Ok(sid)
 }
 
 #[inline(never)]
 pub(crate) fn parse_stream_command(args: &[String]) -> Result<Commands, CliParseError> {
     let Some((sub, rest)) = args.split_first() else {
         return Err(CliParseError::err(
-            "error: missing subcommand for 'stream' (open|send|recv|close|status)",
+            "error: missing subcommand for 'stream' (open|send|recv|close|status|feedback)",
         ));
     };
     match sub.as_str() {
@@ -80,6 +105,7 @@ pub(crate) fn parse_stream_command(args: &[String]) -> Result<Commands, CliParse
         "recv" => parse_recv(rest),
         "close" => parse_close(rest),
         "status" => parse_status(rest),
+        "feedback" => parse_feedback(rest),
         other => Err(unexpected_flag(other)),
     }
 }
@@ -88,7 +114,8 @@ fn parse_open(rest: &[String]) -> Result<Commands, CliParseError> {
     let mut cur = Cursor::new(rest);
     let mut pos: Vec<String> = Vec::new();
     let (mut peer_id, mut circle_id, mut stream_id, mut owner_app) = (None, None, None, None);
-    let (mut ttl_secs, mut expires_at_ms, mut require_online) = (None, None, None);
+    let (mut ttl_secs, mut expires_at_ms, mut require_online, mut transport_mode) =
+        (None, None, None, None);
     let (mut actor, mut actor_id) = ("human".to_string(), "cli".to_string());
 
     while let Some(tok) = cur.next_token() {
@@ -110,6 +137,7 @@ fn parse_open(rest: &[String]) -> Result<Commands, CliParseError> {
                     None => true,
                 });
             }
+            "--transport-mode" => transport_mode = Some(cur.take_val(f, v)?),
             "--actor" => actor = cur.take_val(f, v)?,
             "--actor-id" => actor_id = cur.take_val(f, v)?,
             _ => return Err(unexpected_flag(tok)),
@@ -129,6 +157,7 @@ fn parse_open(rest: &[String]) -> Result<Commands, CliParseError> {
         ttl_secs,
         expires_at_ms,
         require_online,
+        transport_mode,
         actor,
         actor_id,
     })))
@@ -177,16 +206,7 @@ fn parse_send(rest: &[String]) -> Result<Commands, CliParseError> {
             _ => return Err(unexpected_flag(tok)),
         }
     }
-    let stream_id = match stream_id {
-        Some(s) => s,
-        None if !pos.is_empty() => pos.remove(0),
-        None => {
-            return Err(CliParseError::err(
-                "error: missing required --id <stream_id>",
-            ));
-        }
-    };
-    no_extra_pos(&pos)?;
+    let stream_id = resolve_stream_id(stream_id, &mut pos)?;
     let Some(lane) = lane else {
         return Err(CliParseError::err("error: missing required --lane <lane>"));
     };
@@ -247,16 +267,7 @@ fn parse_recv(rest: &[String]) -> Result<Commands, CliParseError> {
             _ => return Err(unexpected_flag(tok)),
         }
     }
-    let stream_id = match stream_id {
-        Some(s) => s,
-        None if !pos.is_empty() => pos.remove(0),
-        None => {
-            return Err(CliParseError::err(
-                "error: missing required --id <stream_id>",
-            ));
-        }
-    };
-    no_extra_pos(&pos)?;
+    let stream_id = resolve_stream_id(stream_id, &mut pos)?;
     Ok(Commands::Stream(Box::new(StreamCommands::Recv {
         stream_id,
         lane,
@@ -284,16 +295,7 @@ fn parse_close(rest: &[String]) -> Result<Commands, CliParseError> {
             _ => return Err(unexpected_flag(tok)),
         }
     }
-    let stream_id = match stream_id {
-        Some(s) => s,
-        None if !pos.is_empty() => pos.remove(0),
-        None => {
-            return Err(CliParseError::err(
-                "error: missing required --id <stream_id>",
-            ));
-        }
-    };
-    no_extra_pos(&pos)?;
+    let stream_id = resolve_stream_id(stream_id, &mut pos)?;
     Ok(Commands::Stream(Box::new(StreamCommands::Close {
         stream_id,
         reason,
@@ -328,5 +330,53 @@ fn parse_status(rest: &[String]) -> Result<Commands, CliParseError> {
         stream_id,
         circle_id,
         limit,
+    })))
+}
+
+fn parse_feedback(rest: &[String]) -> Result<Commands, CliParseError> {
+    let mut cur = Cursor::new(rest);
+    let mut pos: Vec<String> = Vec::new();
+    let (mut stream_id, mut rtt_ms, mut jitter_ms, mut loss_rate_bps) = (None, None, None, None);
+    let (mut acked_bytes, mut window_ms, mut probed_path) = (None, None, None);
+    let (mut lan_available, mut p2p_available) = (None, None);
+    let (mut actor, mut actor_id) = ("human".to_string(), "cli".to_string());
+    while let Some(tok) = cur.next_token() {
+        if !tok.starts_with("--") {
+            pos.push(tok.to_string());
+            continue;
+        }
+        let (f, v) = split_flag(tok);
+        match f {
+            "--id" | "--stream-id" => stream_id = Some(cur.take_val(f, v)?),
+            "--rtt-ms" => rtt_ms = Some(cur.take_num::<u32>(f, v)?),
+            "--jitter-ms" => jitter_ms = Some(cur.take_num::<u32>(f, v)?),
+            "--loss-rate-bps" => loss_rate_bps = Some(cur.take_num::<u16>(f, v)?),
+            "--acked-bytes" => acked_bytes = Some(cur.take_num::<u64>(f, v)?),
+            "--window-ms" => window_ms = Some(cur.take_num::<u32>(f, v)?),
+            "--probed-path" | "--path" => probed_path = Some(cur.take_val(f, v)?),
+            "--lan-available" => lan_available = Some(cur.take_bool(f, v)?),
+            "--p2p-available" => p2p_available = Some(cur.take_bool(f, v)?),
+            "--actor" => actor = cur.take_val(f, v)?,
+            "--actor-id" => actor_id = cur.take_val(f, v)?,
+            _ => return Err(unexpected_flag(tok)),
+        }
+    }
+    let stream_id = resolve_stream_id(stream_id, &mut pos)?;
+    let rtt_ms =
+        rtt_ms.ok_or_else(|| CliParseError::err("error: missing required --rtt-ms <u32>"))?;
+    let loss_rate_bps = loss_rate_bps
+        .ok_or_else(|| CliParseError::err("error: missing required --loss-rate-bps <0..=10000>"))?;
+    Ok(Commands::Stream(Box::new(StreamCommands::Feedback {
+        stream_id,
+        rtt_ms,
+        jitter_ms,
+        loss_rate_bps,
+        acked_bytes,
+        window_ms,
+        probed_path,
+        lan_available,
+        p2p_available,
+        actor,
+        actor_id,
     })))
 }

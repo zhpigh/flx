@@ -45,18 +45,20 @@ pub use crate::sync_pipe::{
 pub use crate::transfer_pipe::{
     DEFAULT_PIPE_CHUNK_BYTES, DEFAULT_TRANSFER_TTL_SECS, MAX_ACTIVE_TRANSFERS,
     MAX_HISTORY_TRANSFERS, MAX_PIPE_CHUNK_BYTES, MAX_TRANSFER_FILE_BYTES, MAX_TRANSFER_TTL_SECS,
+    OBJECT_STREAM_MAX_INFLIGHT_CHUNKS,
 };
 pub use crate::tunnel::{
-    DEFAULT_TUNNEL_TTL_SECS, MAX_TUNNEL_TTL_SECS, MAX_TUNNELS, TunnelInfo, TunnelVia,
+    DEFAULT_DB_KEEPALIVE_SECS, DEFAULT_DB_MAX_IDLE_SECS, DEFAULT_TUNNEL_TTL_SECS, MAX_TUNNEL_HOPS,
+    MAX_TUNNEL_TTL_SECS, MAX_TUNNELS, TunnelInfo, TunnelVia,
 };
 pub use conn_roam_facade::{
-    ConnCloseAllParams, ConnListParams, NetworkRoamParams, close_tunnel, conn_close,
-    conn_close_all, conn_list, conn_stats, list_tunnels, network_roam, network_roam_status,
-    open_tunnel,
+    ConnCloseAllParams, ConnListParams, NetworkRoamParams, TunnelOpenParams, close_tunnel,
+    conn_close, conn_close_all, conn_list, conn_stats, list_tunnels, network_roam,
+    network_roam_status, open_tunnel, open_tunnel_with,
 };
 pub use stream_facade::{
-    StreamOpenParams, StreamRecvParams, StreamSendParams, StreamStatusParams, stream_close,
-    stream_open, stream_recv, stream_send, stream_status,
+    StreamFeedbackParams, StreamOpenParams, StreamRecvParams, StreamSendParams, StreamStatusParams,
+    stream_close, stream_feedback, stream_open, stream_recv, stream_send, stream_status,
 };
 pub use sync_facade::{
     SyncAckParams, SyncRecvParams, SyncSendParams, sync_ack, sync_recv, sync_send, sync_status,

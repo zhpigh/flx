@@ -1,20 +1,23 @@
-//! Generic transparent TCP forwarding pipe engine (`flx-link-core` Wave 55).
+//! Generic transparent TCP forwarding pipe engine (`flx-link-core` Wave 55 / Wave 71).
 //!
 //! Pure byte-stream transport only (`tokio::io::copy_bidirectional`, zero L7 protocol parsing,
-//! zero `unsafe`). Strictly binds `127.0.0.1:0`, enforces SSRF / circle / `StrictHold` / TTL /
-//! `MAX_TUNNELS` limits, and tears down all listeners and active connections on `close`, TTL
+//! zero `unsafe`). Strictly binds `127.0.0.1:0`, enforces SSRF / multi-hop / circle /
+//! `StrictHold` / TTL / `max_idle_secs` / `MAX_TUNNELS` limits, supports `reuse_key` handle
+//! deduplication, and tears down all listeners and active connections on `close`, TTL/idle
 //! expiration, or daemon `shutdown_rx`.
 
 pub mod dial;
 pub mod guard;
+pub mod hops;
 mod pipe;
+pub(crate) mod rpc_parse;
+pub mod types;
 
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use flx_core::{GuardrailError, VecMap};
-use serde::{Deserialize, Serialize};
+use flx_core::{GuardrailError, QosClass, VecMap};
 use tokio::net::TcpListener;
 use tokio::sync::{RwLock, watch};
 use tokio::task::JoinHandle;
@@ -22,118 +25,43 @@ use tokio::task::JoinHandle;
 use crate::runtime::DaemonRuntime;
 use crate::tunnel::dial::validate_tunnel_route;
 use crate::tunnel::guard::validate_tunnel_target;
+use crate::tunnel::hops::{
+    resolve_keepalive_secs, resolve_max_idle_secs, validate_reuse_key, validate_tunnel_hops,
+};
 use crate::tunnel::pipe::{TunnelLoopArgs, spawn_tunnel_loop};
 
-/// Maximum concurrent transparent TCP tunnels per daemon instance.
-pub const MAX_TUNNELS: usize = 64;
-/// Default tunnel TTL in seconds (1 hour).
-pub const DEFAULT_TUNNEL_TTL_SECS: u64 = 3_600;
-/// Hard upper bound for tunnel TTL in seconds (24 hours).
-pub const MAX_TUNNEL_TTL_SECS: u64 = 86_400;
-/// Maximum concurrent forwarded TCP connections per tunnel.
-pub const MAX_CONNS_PER_TUNNEL: usize = 256;
-
-/// Routing decision mode for a transparent TCP tunnel.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum TunnelVia {
-    Direct,
-    Auto,
-    Outbound(String),
-    Group(String),
-    Circle(String),
-}
-
-impl TunnelVia {
-    /// Canonical string representation surfaced in `tunnel.open` / `tunnel.list`.
-    pub fn label(&self) -> String {
-        match self {
-            Self::Direct => "direct".to_string(),
-            Self::Auto => "auto".to_string(),
-            Self::Outbound(name) => name.clone(),
-            Self::Group(gid) => format!("group:{gid}"),
-            Self::Circle(cid) => format!("circle:{cid}"),
-        }
-    }
-
-    /// Parse a trimmed `--via` / `via` selector string.
-    pub fn parse_selector(raw: &str) -> Result<Self, GuardrailError> {
-        let s = raw.trim();
-        if s.is_empty() || s.len() > 128 || s.chars().any(char::is_control) {
-            return Err(GuardrailError::invalid_argument(
-                "via",
-                "via must be a safe non-empty route selector",
-            ));
-        }
-        if s.eq_ignore_ascii_case("direct") {
-            return Ok(Self::Direct);
-        }
-        if s.eq_ignore_ascii_case("auto") {
-            return Ok(Self::Auto);
-        }
-        if let Some(cid) = s.strip_prefix("circle:") {
-            let cid = cid.trim();
-            if cid.is_empty() {
-                return Err(GuardrailError::invalid_argument(
-                    "via",
-                    "circle selector requires non-empty circle_id",
-                ));
-            }
-            return Ok(Self::Circle(cid.to_string()));
-        }
-        if let Some(gid) = s.strip_prefix("group:") {
-            let gid = gid.trim();
-            if gid.is_empty() {
-                return Err(GuardrailError::invalid_argument(
-                    "via",
-                    "group selector requires non-empty group_id",
-                ));
-            }
-            return Ok(Self::Group(gid.to_string()));
-        }
-        if let Some(name) = s.strip_prefix("outbound:") {
-            let name = name.trim();
-            if name.is_empty() {
-                return Err(GuardrailError::invalid_argument(
-                    "via",
-                    "outbound selector requires non-empty name",
-                ));
-            }
-            return Ok(Self::Outbound(name.to_string()));
-        }
-        Ok(Self::Outbound(s.to_string()))
-    }
-}
-
-/// Request specification to open a local transparent TCP forwarding tunnel.
-#[derive(Debug, Clone)]
-pub struct TunnelOpenRequest {
-    pub target_host: String,
-    pub target_port: u16,
-    pub via: TunnelVia,
-    pub ttl_secs: u64,
-    pub owner_app: String,
-}
-
-/// Public snapshot of an active transparent TCP tunnel.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct TunnelInfo {
-    pub tunnel_id: String,
-    pub target_host: String,
-    pub target_port: u16,
-    pub listen_addr: String,
-    pub owner_app: String,
-    pub via: String,
-    pub active_conns: u64,
-    pub bytes_tx: u64,
-    pub bytes_rx: u64,
-    pub expires_at: u64,
-}
+pub use hops::{
+    DEFAULT_DB_KEEPALIVE_SECS, DEFAULT_DB_MAX_IDLE_SECS, MAX_TUNNEL_HOPS,
+    MAX_TUNNEL_KEEPALIVE_SECS, MAX_TUNNEL_MAX_IDLE_SECS, MIN_TUNNEL_KEEPALIVE_SECS,
+    MIN_TUNNEL_MAX_IDLE_SECS,
+};
+pub use types::{
+    DEFAULT_TUNNEL_TTL_SECS, MAX_CONNS_PER_TUNNEL, MAX_TUNNEL_TTL_SECS, MAX_TUNNELS, TunnelInfo,
+    TunnelOpenRequest, TunnelVia,
+};
 
 #[derive(Debug, Default)]
 pub(crate) struct TunnelStats {
     pub(crate) active_conns: AtomicU64,
     pub(crate) bytes_tx: AtomicU64,
     pub(crate) bytes_rx: AtomicU64,
+    pub(crate) last_activity_secs: AtomicU64,
+}
+
+impl TunnelStats {
+    fn new_now(now_secs: u64) -> Self {
+        Self {
+            active_conns: AtomicU64::new(0),
+            bytes_tx: AtomicU64::new(0),
+            bytes_rx: AtomicU64::new(0),
+            last_activity_secs: AtomicU64::new(now_secs),
+        }
+    }
+
+    pub(crate) fn touch_activity(&self) {
+        self.last_activity_secs
+            .store(unix_now_secs(), Ordering::Relaxed);
+    }
 }
 
 #[derive(Debug)]
@@ -144,6 +72,12 @@ pub(crate) struct ActiveTunnelEntry {
     listen_addr: String,
     owner_app: String,
     via_label: String,
+    qos_class: QosClass,
+    keepalive_secs: Option<u64>,
+    max_idle_secs: Option<u64>,
+    reuse_key: Option<String>,
+    via_hops: Vec<String>,
+    reused: bool,
     expires_at: u64,
     stats: Arc<TunnelStats>,
     shutdown_tx: Option<watch::Sender<bool>>,
@@ -159,11 +93,31 @@ impl ActiveTunnelEntry {
             listen_addr: self.listen_addr.clone(),
             owner_app: self.owner_app.clone(),
             via: self.via_label.clone(),
+            qos_class: self.qos_class,
+            keepalive_secs: self.keepalive_secs,
+            max_idle_secs: self.max_idle_secs,
+            reuse_key: self.reuse_key.clone(),
+            via_hops: self.via_hops.clone(),
+            reused: self.reused,
             active_conns: self.stats.active_conns.load(Ordering::Relaxed),
             bytes_tx: self.stats.bytes_tx.load(Ordering::Relaxed),
             bytes_rx: self.stats.bytes_rx.load(Ordering::Relaxed),
             expires_at: self.expires_at,
         }
+    }
+
+    fn matches_reuse_spec(
+        &self,
+        req: &TunnelOpenRequest,
+        via_label: &str,
+        hop_labels: &[String],
+    ) -> bool {
+        self.target_host == req.target_host
+            && self.target_port == req.target_port
+            && self.via_label == via_label
+            && self.owner_app == req.owner_app
+            && self.qos_class == req.qos_class
+            && self.via_hops == hop_labels
     }
 }
 
@@ -199,7 +153,7 @@ impl TunnelManager {
         }
     }
 
-    /// Open a new transparent TCP tunnel bound strictly to `127.0.0.1:0`.
+    /// Open (or reuse via `reuse_key`) a transparent TCP tunnel bound strictly to `127.0.0.1:0`.
     pub async fn open(
         &self,
         rt: &DaemonRuntime,
@@ -211,6 +165,12 @@ impl TunnelManager {
                 &format!("ttl_secs must be 1..={MAX_TUNNEL_TTL_SECS}"),
             ));
         }
+        let keepalive_secs = resolve_keepalive_secs(req.keepalive_secs, req.qos_class)?;
+        let max_idle_secs = resolve_max_idle_secs(req.max_idle_secs, req.qos_class)?;
+        let reuse_key = match req.reuse_key.as_deref() {
+            Some(raw) => Some(validate_reuse_key(raw)?),
+            None => None,
+        };
         let allow_loopback = self.allow_loopback();
         let validated = validate_tunnel_target(
             rt,
@@ -220,7 +180,23 @@ impl TunnelManager {
             allow_loopback,
         )
         .await?;
+        let (_validated_hops, hop_labels) = validate_tunnel_hops(
+            rt,
+            &req.via_hops,
+            &req.target_host,
+            req.target_port,
+            &req.via,
+        )
+        .await?;
         validate_tunnel_route(rt, &req.via, &validated).await?;
+
+        let via_label = req.via.label();
+        if let Some(ref rk) = reuse_key {
+            let mut guard = self.entries.write().await;
+            if let Some(info) = try_reuse_existing(&mut guard, rk, &req, &via_label, &hop_labels)? {
+                return Ok(info);
+            }
+        }
 
         if self.entries.read().await.len() >= MAX_TUNNELS {
             return Err(GuardrailError::conflict(&format!(
@@ -239,14 +215,21 @@ impl TunnelManager {
             return Err(GuardrailError::conflict("refusing non-loopback listener"));
         }
 
+        let now_secs = unix_now_secs();
         let tunnel_id = self.next_tunnel_id();
-        let expires_at = unix_now_secs().saturating_add(req.ttl_secs);
+        let expires_at = now_secs.saturating_add(req.ttl_secs);
         let ttl = Duration::from_secs(req.ttl_secs);
-        let stats = Arc::new(TunnelStats::default());
+        let stats = Arc::new(TunnelStats::new_now(now_secs));
         let (shutdown_tx, shutdown_rx) = watch::channel(false);
         let daemon_rx = self.daemon_shutdown_rx.lock().ok().and_then(|g| g.clone());
 
         let mut guard = self.entries.write().await;
+        if let Some(ref rk) = reuse_key
+            && let Some(info) = try_reuse_existing(&mut guard, rk, &req, &via_label, &hop_labels)?
+        {
+            drop(listener);
+            return Ok(info);
+        }
         if guard.len() >= MAX_TUNNELS {
             drop(listener);
             return Err(GuardrailError::conflict(&format!(
@@ -258,6 +241,7 @@ impl TunnelManager {
             tunnel_id: tunnel_id.clone(),
             listener,
             ttl,
+            max_idle_secs,
             rt: rt.clone(),
             via: req.via.clone(),
             target: validated,
@@ -275,7 +259,13 @@ impl TunnelManager {
             target_port: req.target_port,
             listen_addr: local_addr.to_string(),
             owner_app: req.owner_app,
-            via_label: req.via.label(),
+            via_label,
+            qos_class: req.qos_class,
+            keepalive_secs,
+            max_idle_secs,
+            reuse_key,
+            via_hops: hop_labels,
+            reused: false,
             expires_at,
             stats,
             shutdown_tx: Some(shutdown_tx),
@@ -365,7 +355,33 @@ impl TunnelManager {
     }
 }
 
-fn unix_now_secs() -> u64 {
+fn try_reuse_existing(
+    entries: &mut VecMap<String, ActiveTunnelEntry>,
+    reuse_key: &str,
+    req: &TunnelOpenRequest,
+    via_label: &str,
+    hop_labels: &[String],
+) -> Result<Option<TunnelInfo>, GuardrailError> {
+    let now = unix_now_secs();
+    for entry in entries.values_mut() {
+        if entry.reuse_key.as_deref() != Some(reuse_key) || entry.expires_at <= now {
+            continue;
+        }
+        if !entry.matches_reuse_spec(req, via_label, hop_labels) {
+            return Err(GuardrailError::conflict(
+                "reuse_key is already bound to a different tunnel specification",
+            ));
+        }
+        entry.reused = true;
+        entry.stats.touch_activity();
+        let mut info = entry.snapshot();
+        info.reused = true;
+        return Ok(Some(info));
+    }
+    Ok(None)
+}
+
+pub(crate) fn unix_now_secs() -> u64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_secs())

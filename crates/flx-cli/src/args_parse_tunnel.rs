@@ -21,6 +21,7 @@ pub(crate) fn parse_tunnel_command(args: &[String]) -> Result<Commands, CliParse
             let mut has_target = false;
             let mut has_actor = false;
             let mut has_actor_id = false;
+            let mut via_hops: Vec<Value> = Vec::new();
             while let Some(tok) = cur.next_token() {
                 if !tok.starts_with("--") {
                     pos.push(tok.to_string());
@@ -37,6 +38,21 @@ pub(crate) fn parse_tunnel_command(args: &[String]) -> Result<Commands, CliParse
                     }
                     "--via" => {
                         pairs.push(("via", Value::String(cur.take_val(f, v)?)));
+                    }
+                    "--qos" | "--qos-class" => {
+                        pairs.push(("qos_class", Value::String(cur.take_val(f, v)?)));
+                    }
+                    "--keepalive-secs" => {
+                        pairs.push(("keepalive_secs", Value::from(cur.take_num::<u64>(f, v)?)));
+                    }
+                    "--max-idle-secs" => {
+                        pairs.push(("max_idle_secs", Value::from(cur.take_num::<u64>(f, v)?)));
+                    }
+                    "--reuse-key" => {
+                        pairs.push(("reuse_key", Value::String(cur.take_val(f, v)?)));
+                    }
+                    "--via-hop" => {
+                        via_hops.push(Value::String(cur.take_val(f, v)?));
                     }
                     "--app" | "--owner-app" => {
                         pairs.push(("owner_app", Value::String(cur.take_val(f, v)?)));
@@ -65,6 +81,9 @@ pub(crate) fn parse_tunnel_command(args: &[String]) -> Result<Commands, CliParse
                 }
             }
             no_extra_pos(&pos)?;
+            if !via_hops.is_empty() {
+                pairs.push(("via_hops", Value::Array(via_hops)));
+            }
             if !has_actor {
                 pairs.push(("actor_kind", Value::String("human".to_string())));
             }

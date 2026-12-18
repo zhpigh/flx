@@ -3,6 +3,7 @@
 
 use std::fmt;
 
+use flx_core::QosClass;
 use serde::Serialize;
 
 /// Authoritative transfer pipe schema identifier (re-exported from `flx_mesh`).
@@ -24,8 +25,18 @@ pub const MAX_PIPE_CHUNK_BYTES: u32 = 512 * 1024;
 pub const MAX_PIPE_CHUNK_B64_LEN: usize = (MAX_PIPE_CHUNK_BYTES as usize).div_ceil(3) * 4;
 /// Hard maximum number of chunks per transfer (bounds `ChunkBitmap` memory to <= 2 KiB).
 pub const MAX_CHUNKS_PER_TRANSFER: u32 = 16_384;
-/// Maximum simultaneous in-flight chunk disk writes per session.
+/// Maximum simultaneous in-flight chunk disk writes per session (default `bulk` window).
 pub const MAX_CONCURRENT_CHUNKS_PER_SESSION: usize = 8;
+/// Bounded high-throughput in-flight chunk window for `QosClass::ObjectStream` (`sen` OSS/SFTP).
+pub const OBJECT_STREAM_MAX_INFLIGHT_CHUNKS: usize = 16;
+
+/// Compute bounded concurrent in-flight chunk window for a transfer's QoS class.
+pub const fn max_inflight_chunks_for_qos(qos: QosClass) -> usize {
+    match qos {
+        QosClass::ObjectStream => OBJECT_STREAM_MAX_INFLIGHT_CHUNKS,
+        _ => MAX_CONCURRENT_CHUNKS_PER_SESSION,
+    }
+}
 /// Default transfer TTL in seconds (1 hour).
 pub const DEFAULT_TRANSFER_TTL_SECS: u64 = 3600;
 /// Hard upper bound on transfer TTL in seconds (24 hours).
@@ -102,6 +113,7 @@ pub struct TransferOfferInput {
     pub ttl_secs: u64,
     pub expires_at_ms: Option<u64>,
     pub circle_mac: Option<[u8; 32]>,
+    pub qos_class: QosClass,
 }
 
 /// Validated input for `transfer.accept`.
@@ -160,6 +172,8 @@ pub struct TransferSessionView {
     pub total_bytes: u64,
     pub chunk_size: u32,
     pub total_chunks: u32,
+    pub qos_class: QosClass,
+    pub max_inflight_chunks: usize,
     pub received_chunks: u32,
     pub received_bytes: u64,
     pub progress_bps: u32,

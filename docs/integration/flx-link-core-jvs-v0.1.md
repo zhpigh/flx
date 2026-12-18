@@ -101,9 +101,9 @@ flxctl mcp
 ## 6.1 Generic Transparent TCP Tunnel Pipe (`tunnel.*`)
 
 Pure byte-stream local `127.0.0.1:0` forwarder (zero L7 parsing, SSRF-guarded, `MAX_TUNNELS = 64`, TTL `1..=86400s`, default `3600s`; `untrusted_external` rejected fail-closed):
-- **RPC**: `tunnel.open` (`target` or `target_host`+`target_port`, optional `via` / `via_outbound` / `via_circle` / `ttl_secs` / `owner_app`) -> returns `tunnel_id`, `listen_addr`, `expires_at`; `tunnel.list` -> returns active tunnels with `active_conns`, `bytes_tx`, `bytes_rx`; `tunnel.close` (`tunnel_id`) -> stops listener and drains active connections.
-- **Rust SDK (`flx_daemon::link_core`)**: `open_tunnel(&client, host, port, via, ttl_secs, owner_app)`, `list_tunnels(&client)`, `close_tunnel(&client, tunnel_id)` (or methods on `LinkCoreClient`).
-- **CLI**: `flxctl --json tunnel open --target host:port [--ttl 3600] [--via direct|...] [--app mgo]`, `flxctl --json tunnel list`, `flxctl --json tunnel close --id <id>`.
+- **RPC**: `tunnel.open` (`target` or `target_host`+`target_port`, optional `via` / `via_outbound` / `via_circle` / `ttl_secs` / `owner_app` / `qos_class` (`database_long_lived` | `object_stream` | `control_tunnel` | `interactive` | `bulk`, default `control_tunnel`) / `keepalive_secs` (`5..=300`, `database_long_lived` default `30`) / `max_idle_secs` (`30..=86400`, `database_long_lived` default `3600`) / `reuse_key` (healthy handle dedup slug) / `via_hops` (bounded jump chain, max `MAX_TUNNEL_HOPS = 4`, every hop validated against full SSRF/non-canonical IPv4/NAT64/`.local`/cross-circle `*.flx`/`peer.online`/cycle rules with loopback hops forbidden)) -> returns `tunnel_id`, `listen_addr`, `qos_class`, `keepalive_secs`, `max_idle_secs`, `via_hops`, `reused`, `expires_at`; `tunnel.list` -> returns active tunnels with `qos_class`, `keepalive_secs`, `via_hops`, `reused`, `active_conns`, `bytes_tx`, `bytes_rx`; `tunnel.close` (`tunnel_id`) -> stops listener and drains active connections.
+- **Rust SDK (`flx_daemon::link_core`)**: `open_tunnel(&client, host, port, via, ttl_secs, owner_app)`, `open_tunnel_with(&client, &TunnelOpenParams { .. })`, `list_tunnels(&client)`, `close_tunnel(&client, tunnel_id)` (or methods on `LinkCoreClient`).
+- **CLI**: `flxctl --json tunnel open --target host:port [--ttl 3600] [--via direct|...] [--qos database_long_lived] [--keepalive-secs 30] [--max-idle-secs 3600] [--reuse-key db-prod] [--via-hop hop1:22 --via-hop hop2:22] [--app sen]`, `flxctl --json tunnel list`, `flxctl --json tunnel close --id <id>`.
 
 ---
 
@@ -329,17 +329,17 @@ Pure L1 generic byte-stream chunked transfer pipe with out-of-order concurrent w
 |---|---|
 | `MAX_ACTIVE_TRANSFERS` / `MAX_HISTORY_TRANSFERS` | `32` active (`offered`/`active`), `128` terminal history ring (`completed`/`canceled`/`failed`/`expired`) |
 | `MAX_TRANSFER_FILE_BYTES` | `1 GiB` (`1_073_741_824` bytes); `total_bytes >= 1` |
-| `chunk_size` / `MAX_CHUNKS_PER_TRANSFER` | `64 B..=512 KiB` (default `256 KiB`), max `16_384` chunks per transfer, max `8` concurrent in-flight chunks per session |
+| `chunk_size` / `MAX_CHUNKS_PER_TRANSFER` | `64 B..=512 KiB` (default `256 KiB`), max `16_384` chunks per transfer, bounded concurrent in-flight chunks per session (`8` default `bulk`, `16` for `qos_class = object_stream`) |
 | `ttl_secs` / `expires_at_ms` | Default `3600s`, range `1..=86_400s`; inbound `expires_at_ms` clamped to `now_ms + 86_400_000` |
 | Path & Temp File Safety | Sender `source_path` opened with `O_NOFOLLOW \| O_NONBLOCK` + regular-file `fstat`; receiver `dest_dir` must be an existing non-symlink directory; remote `file_name` restricted to a single safe basename (rejects `/`, `\`, `..`, `.`, NUL/control/BiDi, `:`, Windows reserved names, `.flx-part.*`); `.flx-part.<transfer_id>.<pid>` created `0600` + `O_NOFOLLOW`; atomic no-clobber publication unless `overwrite: true`; `.flx-part.*` cleaned on cancel/failure/expiry/revocation |
 | Circle Auth & MAC | `0600` UDS token, `deny_unknown`, `untrusted_external` rejected (`UNAUTHORIZED`), `CircleManager` hard isolation, `peer.online` check, `revoke_peer`/`mesh.forget` cancels active sessions & unlinks `.flx-part.*`, mandatory domain-separated `circle_mac` signed with real `local_peer_id` binding `(circle_id, transfer_id, sender_peer_id, chunk_index, offset, len, chunk_sha256, expires_at_ms)` |
 
 ### RPC Contract (`facts` inside `ResponseEnvelope`)
 
-1. **`transfer.offer`** (pipe mode): `{ "peer_id", "circle_id"?, "source_path"? | ("file_name", "total_bytes", "file_sha256"), "chunk_size"?, "ttl_secs"?, "expires_at_ms"?, "transfer_id"?, "sender_peer_id"?, "circle_mac"? }` -> returns `transfer_id`, `circle_id`, `peer_id`, `sender_peer_id`, `file_name`, `total_bytes`, `chunk_size`, `total_chunks`, `file_sha256`, `state: "offered"`, `expires_at_ms`, `circle_mac`, `chunk_bitmap`, `missing_ranges`.
+1. **`transfer.offer`** (pipe mode): `{ "peer_id", "circle_id"?, "source_path"? | ("file_name", "total_bytes", "file_sha256"), "chunk_size"?, "qos_class"? ("bulk" default | "object_stream" | ...), "ttl_secs"?, "expires_at_ms"?, "transfer_id"?, "sender_peer_id"?, "circle_mac"? }` -> returns `transfer_id`, `circle_id`, `peer_id`, `sender_peer_id`, `file_name`, `total_bytes`, `chunk_size`, `total_chunks`, `qos_class`, `max_inflight_chunks` (`8` default, `16` for `object_stream`), `file_sha256`, `state: "offered"`, `expires_at_ms`, `circle_mac`, `chunk_bitmap`, `missing_ranges`.
 2. **`transfer.accept`**: `{ "transfer_id", "dest_dir", "overwrite"?, "circle_mac"? }` -> verifies offer `circle_mac` & `dest_dir`, creates `0600` `.flx-part.<transfer_id>.<pid>` (or idempotently resumes an active transfer with `resumed: true`), returns `state: "active"`, `chunk_bitmap`, `missing_ranges`.
 3. **`transfer.chunk`**: `{ "transfer_id", "chunk_index", "offset", "data_b64", "chunk_sha256", "circle_mac", "sender_peer_id"?, "expires_at_ms"? }` -> mandatory `circle_mac` + offset/len/SHA-256 checks, writes at `offset`; unique final-chunk winner verifies whole-file SHA-256 and atomically publishes `file_name`, returning `completed: true` & `state: "completed"`.
-4. **`transfer.status`**: `{ "transfer_id": "<id>" }` returns single-session progress (`received_chunks`, `total_chunks`, `received_bytes`, `progress_bps`, `missing_ranges`, `state`, `expires_at_ms`, `chunk_bitmap`); `{}` preserves the Wave 15A summary plus `pipe_active_count` / `pipe_history_count`.
+4. **`transfer.status`**: `{ "transfer_id": "<id>" }` returns single-session progress (`qos_class`, `max_inflight_chunks`, `received_chunks`, `total_chunks`, `received_bytes`, `progress_bps`, `missing_ranges`, `state`, `expires_at_ms`, `chunk_bitmap`); `{}` preserves the Wave 15A summary plus `pipe_active_count` / `pipe_history_count`.
 5. **`transfer.list`**: optional `{ "state": "all"|"offered"|"active"|"completed"|"canceled"|"failed"|"expired", "circle_id", "limit" (1..=128, default 32) }` -> bounded `.take(limit + 1)` under mutex returning `count`, `has_more`, `active_count`, `history_count`, `transfers[]`.
 6. **`transfer.cancel`**: `{ "transfer_id", "reason"? }` -> idempotently cancels transfer and unlinks `.flx-part.*` without awaiting external I/O, returning `state`, `already_terminal`, `part_removed`.
 
@@ -348,7 +348,7 @@ Pure L1 generic byte-stream chunked transfer pipe with out-of-order concurrent w
 - **Rust SDK (`flx_daemon::link_core`)**: `transfer_offer`, `transfer_accept`, `transfer_chunk`, `transfer_status`, `transfer_list`, `transfer_cancel` (plus methods on `LinkCoreClient`).
 - **CLI**:
   ```bash
-  flxctl --json transfer offer --peer peer-mac --source-path ./archive.bin [--circle personal] [--chunk-size 262144] [--ttl 3600]
+  flxctl --json transfer offer --peer peer-mac --source-path ./archive.bin [--circle personal] [--chunk-size 262144] [--qos object_stream] [--ttl 3600]
   flxctl --json transfer accept --id <transfer_id> --dest-dir ./downloads [--overwrite]
   flxctl --json transfer chunk --id <transfer_id> --index 0 --offset 0 --data-file ./c0.bin --raw --circle-mac <64-hex>
   flxctl --json transfer status --id <transfer_id>
@@ -376,21 +376,23 @@ Pure L1 four-lane QoS byte-frame stream pipe reusing `flx_mesh::QosLane` / `Four
 
 ### RPC Contract (`facts` inside `ResponseEnvelope`)
 
-1. **`stream.open`**: `{ "peer_id", "circle_id"?, "stream_id"?, "owner_app"?, "ttl_secs"?, "expires_at_ms"?, "require_online"? }` -> returns `stream_id`, `circle_id`, `peer_id`, `local_peer_id`, `owner_app`, `state: "open"`, `expires_at_ms`, `lanes`, `lane_depths`.
+1. **`stream.open`**: `{ "peer_id", "circle_id"?, "stream_id"?, "owner_app"?, "transport_mode"? ("datagram_hybrid" default | "reliable_only"), "ttl_secs"?, "expires_at_ms"?, "require_online"? }` -> returns `stream_id`, `circle_id`, `peer_id`, `local_peer_id`, `owner_app`, `state: "open"`, `transport_mode`, `lane_delivery` (`realtime_av`/`spatial_sensor`: `unreliable_datagram` under `datagram_hybrid`; `signaling`/`control_tunnel`: `reliable_ordered`), `active_path` (`lan_direct` | `p2p_punch` | `relay_fallback`), `path_switches`, `abr`, `expires_at_ms`, `lanes`, `lane_depths`.
 2. **`stream.send`**: `{ "stream_id", "lane", "seq", "payload_b64", "circle_mac"?, "sender_peer_id"?, "max_age_ms"?, "expires_at_ms"?, "direction"? ("outbound"|"inbound") }` -> `outbound` signs with real `local_peer_id` and returns `circle_mac`; `inbound` enforces mandatory `circle_mac` and binds `sender_peer_id == stream.peer_id`.
 3. **`stream.recv`**: `{ "stream_id", "lane"?, "limit"? (1..=64, default 16) }` -> returns `count`, `frames[]`, `lane_depths`, `dropped_expired`, `dropped_overflow`, `dropped_stale`, `anti_starvation_grants`, `has_more`.
-4. **`stream.close`**: `{ "stream_id", "reason"? }` -> idempotently closes the stream and clears all 4 lane buffers, returning `state`, `already_closed`, `cleared_frames`, `reason`.
-5. **`stream.status`**: `{ "stream_id"?, "circle_id"?, "limit"? (1..=64, default 32) }` -> single-stream telemetry or bounded global 4-lane depths, sent/received/dequeued/dropped counters, and `active_streams` (`.take(limit + 1)` under lock).
+4. **`stream.feedback`**: `{ "stream_id", "rtt_ms" (0..=60000), "loss_rate_bps" (0..=10000), "jitter_ms"?, "acked_bytes"?, "window_ms"? (1..=60000), "probed_path"? ("lan_direct"|"p2p_punch"|"relay_fallback"), "lan_available"?, "p2p_available"? }` -> updates the pure-integer EWMA ABR estimator (`estimated_bandwidth_kbps`, AIMD `recommended_bitrate_kbps`, `congestion_state`: `healthy`|`degraded`|`congested`, `fec_redundancy_bps`) and smoothly switches `active_path` (`lan_direct` preferred when RTT `< 15ms`, falling back to `p2p_punch` or `relay_fallback`) without dropping `stream_id` or queued reliable control frames.
+5. **`stream.close`**: `{ "stream_id", "reason"? }` -> idempotently closes the stream and clears all 4 lane buffers, returning `state`, `already_closed`, `cleared_frames`, `reason`.
+6. **`stream.status`**: `{ "stream_id"?, "circle_id"?, "limit"? (1..=64, default 32) }` -> single-stream telemetry (including `transport_mode`, `lane_delivery`, `active_path`, `path_switches`, `last_path_switch_ms`, `abr`) or bounded global 4-lane depths, sent/received/dequeued/dropped counters, and `active_streams` (`.take(limit + 1)` under lock).
 
 ### Rust SDK & CLI
 
-- **Rust SDK (`flx_daemon::link_core`)**: `stream_open`, `stream_send`, `stream_recv`, `stream_close`, `stream_status` (plus methods on `LinkCoreClient`).
+- **Rust SDK (`flx_daemon::link_core`)**: `stream_open`, `stream_send`, `stream_recv`, `stream_feedback`, `stream_close`, `stream_status` (plus methods on `LinkCoreClient`).
 - **CLI** (reuses `O_NOFOLLOW | O_NONBLOCK` bounded file/stdin readers):
   ```bash
-  flxctl --json stream open --peer peer-mac [--circle personal] [--owner-app sen] [--ttl 3600]
+  flxctl --json stream open --peer peer-mac [--circle personal] [--owner-app mgo] [--transport-mode datagram_hybrid] [--ttl 3600]
   flxctl --json stream send --id <stream_id> --lane signaling --seq 1 --payload-file ./frame.bin --raw
   cat ./av.bin | flxctl --json stream send --id <stream_id> --lane realtime_av --seq 2 --stdin --raw --max-age-ms 500
   flxctl --json stream recv --id <stream_id> [--lane realtime_av] [--limit 16]
+  flxctl --json stream feedback --id <stream_id> --rtt-ms 8 --jitter-ms 1 --loss-rate-bps 0 --acked-bytes 5000000 --window-ms 1000 --probed-path lan_direct
   flxctl --json stream status [--id <stream_id>]
   flxctl --json stream close --id <stream_id> --reason "session_end"
   ```

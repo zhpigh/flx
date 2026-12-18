@@ -18,12 +18,15 @@ use crate::conn_tracker::{ConnOpenSpec, LiveConnGuard, sanitize_conn_host_lossy}
 use crate::runtime::DaemonRuntime;
 use crate::tunnel::dial::dial_tunnel_upstream;
 use crate::tunnel::guard::ValidatedTunnelTarget;
-use crate::tunnel::{ActiveTunnelEntry, MAX_CONNS_PER_TUNNEL, TunnelStats, TunnelVia};
+use crate::tunnel::{
+    ActiveTunnelEntry, MAX_CONNS_PER_TUNNEL, TunnelStats, TunnelVia, unix_now_secs,
+};
 
 pub(crate) struct TunnelLoopArgs {
     pub(crate) tunnel_id: String,
     pub(crate) listener: TcpListener,
     pub(crate) ttl: Duration,
+    pub(crate) max_idle_secs: Option<u64>,
     pub(crate) rt: DaemonRuntime,
     pub(crate) via: TunnelVia,
     pub(crate) target: ValidatedTunnelTarget,
@@ -40,6 +43,9 @@ pub(crate) fn spawn_tunnel_loop(mut args: TunnelLoopArgs) -> JoinHandle<()> {
         let mut conns = JoinSet::new();
         let sleep = tokio::time::sleep(args.ttl);
         tokio::pin!(sleep);
+        let mut idle_tick = args
+            .max_idle_secs
+            .map(|s| tokio::time::interval(Duration::from_secs(s.clamp(1, 5))));
         loop {
             while conns.try_join_next().is_some() {}
             tokio::select! {
@@ -47,9 +53,20 @@ pub(crate) fn spawn_tunnel_loop(mut args: TunnelLoopArgs) -> JoinHandle<()> {
                 _ = &mut sleep => break,
                 _ = wait_shutdown(&mut args.shutdown_rx) => break,
                 _ = wait_opt_shutdown(&mut args.daemon_rx) => break,
+                _ = wait_idle_tick(&mut idle_tick) => {
+                    if let Some(max_idle) = args.max_idle_secs
+                        && args.stats.active_conns.load(Ordering::Acquire) == 0
+                        && unix_now_secs().saturating_sub(
+                            args.stats.last_activity_secs.load(Ordering::Relaxed)
+                        ) >= max_idle
+                    {
+                        break;
+                    }
+                }
                 accepted = args.listener.accept() => {
                     let Ok((stream, _peer)) = accepted else { break };
                     let _ = stream.set_nodelay(true);
+                    args.stats.touch_activity();
                     let Some(guard) =
                         ActiveConnGuard::try_enter(Arc::clone(&args.stats), MAX_CONNS_PER_TUNNEL)
                     else {
@@ -97,6 +114,15 @@ async fn wait_shutdown(rx: &mut watch::Receiver<bool>) {
 async fn wait_opt_shutdown(rx: &mut Option<watch::Receiver<bool>>) {
     match rx {
         Some(r) => wait_shutdown(r).await,
+        None => std::future::pending().await,
+    }
+}
+
+async fn wait_idle_tick(tick: &mut Option<tokio::time::Interval>) {
+    match tick {
+        Some(t) => {
+            t.tick().await;
+        }
         None => std::future::pending().await,
     }
 }
@@ -195,6 +221,7 @@ impl AsyncRead for CountingStream<'_> {
             let delta = buf.filled().len().saturating_sub(before) as u64;
             if delta > 0 {
                 self.stats.bytes_tx.fetch_add(delta, Ordering::Relaxed);
+                self.stats.touch_activity();
                 if let Some(g) = self.conn_guard {
                     g.add_bytes(delta, 0);
                 }
@@ -216,6 +243,7 @@ impl AsyncWrite for CountingStream<'_> {
         {
             let delta = *n as u64;
             self.stats.bytes_rx.fetch_add(delta, Ordering::Relaxed);
+            self.stats.touch_activity();
             if let Some(g) = self.conn_guard {
                 g.add_bytes(0, delta);
             }

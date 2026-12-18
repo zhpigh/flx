@@ -6,6 +6,10 @@ use std::fmt;
 use flx_core::GuardrailError;
 use flx_mesh::encode_hex;
 
+use super::abr::{
+    StreamAbrSnapshot, StreamFeedbackInput, StreamFeedbackReceipt, StreamPathState,
+    StreamTransportMode,
+};
 use super::dto::{StreamFrameView, StreamRecvPage, StreamSessionView};
 use super::types::{
     LaneDepths, MAX_FRAMES_PER_LANE, OpaqueStreamPayload, StreamDirection, StreamLane, StreamState,
@@ -65,6 +69,9 @@ pub(super) struct StreamSession {
     pub(super) local_peer_id: String,
     pub(super) owner_actor: String,
     pub(super) owner_app: Option<String>,
+    pub(super) transport_mode: StreamTransportMode,
+    pub(super) path: StreamPathState,
+    pub(super) abr: StreamAbrSnapshot,
     pub(super) require_online: bool,
     pub(super) state: StreamState,
     pub(super) created_at_ms: u64,
@@ -136,7 +143,7 @@ impl StreamSession {
         self.purge_expired_frames(now_ms);
         let lane = frame.lane;
         let idx = lane.index();
-        if lane.is_drop_oldest() {
+        if self.transport_mode.is_unreliable_lane(lane) {
             while self.lanes[idx].len() >= MAX_FRAMES_PER_LANE {
                 let _ = self.lanes[idx].pop_front();
                 self.dropped_overflow = self.dropped_overflow.saturating_add(1);
@@ -275,6 +282,31 @@ impl StreamSession {
         }
     }
 
+    /// Apply a link quality probe to update pure-integer EWMA ABR and smoothly switch paths
+    /// without dropping stream identity or queued reliable control frames.
+    pub(super) fn apply_feedback(
+        &mut self,
+        input: &StreamFeedbackInput,
+        now_ms: u64,
+    ) -> StreamFeedbackReceipt {
+        self.purge_expired_frames(now_ms);
+        self.abr.apply_feedback(input, now_ms);
+        let (previous_path, path_switched) = self.path.evaluate_and_switch(input, now_ms);
+        self.updated_at_ms = now_ms;
+        StreamFeedbackReceipt {
+            stream_id: self.stream_id.clone(),
+            circle_id: self.circle_id.clone(),
+            transport_mode: self.transport_mode,
+            previous_path,
+            active_path: self.path.active_path,
+            path_switched,
+            path_switches: self.path.path_switches,
+            last_path_switch_ms: self.path.last_path_switch_ms,
+            abr: self.abr,
+            lane_depths: self.lane_depths(),
+        }
+    }
+
     pub(super) fn to_view(&self) -> StreamSessionView {
         StreamSessionView {
             stream_id: self.stream_id.clone(),
@@ -283,6 +315,12 @@ impl StreamSession {
             local_peer_id: self.local_peer_id.clone(),
             owner_app: self.owner_app.clone(),
             state: self.state,
+            transport_mode: self.transport_mode,
+            lane_delivery: self.transport_mode.lane_delivery(),
+            active_path: self.path.active_path,
+            path_switches: self.path.path_switches,
+            last_path_switch_ms: self.path.last_path_switch_ms,
+            abr: self.abr,
             require_online: self.require_online,
             created_at_ms: self.created_at_ms,
             updated_at_ms: self.updated_at_ms,

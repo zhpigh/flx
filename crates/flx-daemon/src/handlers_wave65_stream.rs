@@ -16,8 +16,8 @@ use crate::handlers::err_env;
 use crate::handlers_util::{ok_connected, parse_trusted_ctx};
 use crate::runtime::DaemonRuntime;
 use crate::stream_pipe::rpc_parse::{
-    parse_stream_close, parse_stream_open, parse_stream_recv, parse_stream_send,
-    parse_stream_status,
+    parse_stream_close, parse_stream_feedback, parse_stream_open, parse_stream_recv,
+    parse_stream_send, parse_stream_status,
 };
 use crate::stream_pipe::{
     SCHEMA_SOVEREIGN_STREAM_V1, StreamLane, StreamSessionView, StreamStatusResult,
@@ -40,6 +40,7 @@ pub(crate) fn try_route_wave65_stream_rpc<'a>(
         "stream.recv" => Some(Box::pin(handle_stream_recv(rt, cat, loc, p))),
         "stream.close" => Some(Box::pin(handle_stream_close(rt, cat, loc, p))),
         "stream.status" => Some(Box::pin(handle_stream_status(rt, cat, loc, p))),
+        "stream.feedback" => Some(Box::pin(handle_stream_feedback(rt, cat, loc, p))),
         _ => crate::handlers_wave66_sovereign::try_route_wave66_sovereign_rpc(
             rt, cat, loc, method, p,
         ),
@@ -311,6 +312,49 @@ async fn handle_stream_status(
     }
 }
 
+async fn handle_stream_feedback(
+    rt: &DaemonRuntime,
+    cat: &LocaleCatalog,
+    loc: &str,
+    p: &Value,
+) -> ResponseEnvelope {
+    let step = "stream.feedback";
+    let (actor, _) = match guard_trusted(rt, cat, loc, step, p).await {
+        Ok(v) => v,
+        Err(env) => return *env,
+    };
+    let input = match parse_stream_feedback(p) {
+        Ok(v) => v,
+        Err(err) => return err_env(cat, loc, step, err),
+    };
+    let owner = owner_filter(&actor);
+    let receipt = match rt.stream_pipe.feedback(owner.as_deref(), input).await {
+        Ok(v) => v,
+        Err(err) => return err_env(cat, loc, step, err),
+    };
+    let sv = rt.cp.status().await.state_version;
+    ok_connected(
+        cat,
+        loc,
+        step,
+        sv,
+        json!({
+            "state_version": sv,
+            "schema_version": SCHEMA_SOVEREIGN_STREAM_V1,
+            "stream_id": receipt.stream_id,
+            "circle_id": receipt.circle_id,
+            "transport_mode": receipt.transport_mode,
+            "previous_path": receipt.previous_path,
+            "active_path": receipt.active_path,
+            "path_switched": receipt.path_switched,
+            "path_switches": receipt.path_switches,
+            "last_path_switch_ms": receipt.last_path_switch_ms,
+            "abr": jval(&receipt.abr),
+            "lane_depths": jval(&receipt.lane_depths),
+        }),
+    )
+}
+
 fn session_view_facts(sv: u64, v: &StreamSessionView) -> Value {
     json!({
         "state_version": sv,
@@ -321,6 +365,12 @@ fn session_view_facts(sv: u64, v: &StreamSessionView) -> Value {
         "local_peer_id": v.local_peer_id,
         "owner_app": v.owner_app,
         "state": v.state,
+        "transport_mode": v.transport_mode,
+        "lane_delivery": jval(&v.lane_delivery),
+        "active_path": v.active_path,
+        "path_switches": v.path_switches,
+        "last_path_switch_ms": v.last_path_switch_ms,
+        "abr": jval(&v.abr),
         "require_online": v.require_online,
         "created_at_ms": v.created_at_ms,
         "updated_at_ms": v.updated_at_ms,

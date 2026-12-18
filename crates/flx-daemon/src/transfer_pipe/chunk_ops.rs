@@ -15,9 +15,7 @@ use super::codec::{
 use super::fs_io::PreparedDestPaths;
 use super::offer_ops::{require_enabled_circle, require_online_circle_peer};
 use super::state::TransferPipeInner;
-use super::types::{
-    MAX_CONCURRENT_CHUNKS_PER_SESSION, PipeTransferState, TransferChunkInput, TransferChunkReceipt,
-};
+use super::types::{PipeTransferState, TransferChunkInput, TransferChunkReceipt};
 
 pub(super) enum ChunkPlan {
     Duplicate(TransferChunkReceipt),
@@ -153,7 +151,7 @@ pub(super) fn reserve_chunk_under_lock(
     if s.in_flight_chunks.contains(&input.chunk_index) {
         return Err(GuardrailError::conflict("chunk is already in flight"));
     }
-    if s.in_flight_chunks.len() >= MAX_CONCURRENT_CHUNKS_PER_SESSION {
+    if s.in_flight_chunks.len() >= s.max_inflight_chunks {
         return Err(GuardrailError::conflict(
             "maximum concurrent chunks in flight reached",
         ));
