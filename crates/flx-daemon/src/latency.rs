@@ -1,11 +1,16 @@
 //! Concurrent TCP latency prober backed by `BootstrapResolver` and bounded by a Semaphore (<= 16).
 
 use std::io::ErrorKind;
+use std::net::IpAddr;
 use std::sync::Arc;
 use std::time::Duration;
 
+use flx_core::subscription::guard::is_strict_loopback_ip;
 use flx_core::vec_map::VecMap;
-use flx_core::{OutboundError, OutboundNode, OutboundProtocol, Transport};
+use flx_core::{
+    NodeProbeResult, OutboundError, OutboundNode, OutboundProtocol, ProbeLatency, TcpLatencyProber,
+    TcpLatencyProberConfig, Transport,
+};
 use flx_proto::{BootstrapResolver, is_public_domain};
 use serde::Serialize;
 use tokio::sync::Semaphore;
@@ -19,6 +24,7 @@ pub struct NodeLatencyResult {
     pub port: u16,
     pub reachable: bool,
     pub rtt_ms: Option<u64>,
+    pub latency: ProbeLatency,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
 }
@@ -151,6 +157,7 @@ fn short_circuit_builtin(node: &OutboundNode) -> Option<NodeLatencyResult> {
             port: 0,
             reachable: true,
             rtt_ms: Some(0),
+            latency: ProbeLatency::Untested,
             error: None,
         });
     }
@@ -165,6 +172,7 @@ fn short_circuit_builtin(node: &OutboundNode) -> Option<NodeLatencyResult> {
             port: node.port,
             reachable: false,
             rtt_ms: None,
+            latency: ProbeLatency::Untested,
             error: Some("non-dialable outbound".to_string()),
         });
     }
@@ -173,23 +181,157 @@ fn short_circuit_builtin(node: &OutboundNode) -> Option<NodeLatencyResult> {
 
 fn outcome_to_result(node: OutboundNode, outcome: Result<Duration, String>) -> NodeLatencyResult {
     match outcome {
-        Ok(rtt) => NodeLatencyResult {
-            name: node.name,
-            host: node.server,
+        Ok(rtt) => {
+            let latency = ProbeLatency::from_elapsed(rtt);
+            NodeLatencyResult {
+                name: node.name,
+                host: node.server,
+                port: node.port,
+                reachable: true,
+                rtt_ms: latency.millis().map(u64::from),
+                latency,
+                error: None,
+            }
+        }
+        Err(err_msg) => {
+            let latency = if err_msg == "timeout" {
+                ProbeLatency::Timeout
+            } else {
+                ProbeLatency::Unreachable
+            };
+            NodeLatencyResult {
+                name: node.name,
+                host: node.server,
+                port: node.port,
+                reachable: false,
+                rtt_ms: None,
+                latency,
+                error: Some(err_msg),
+            }
+        }
+    }
+}
+
+fn is_strict_loopback_literal(server: &str) -> bool {
+    let trimmed = server.trim();
+    let unbracketed = trimmed
+        .strip_prefix('[')
+        .and_then(|s| s.strip_suffix(']'))
+        .unwrap_or(trimmed);
+    unbracketed
+        .parse::<IpAddr>()
+        .is_ok_and(is_strict_loopback_ip)
+}
+
+fn core_probe_to_result(node: &OutboundNode, res: &NodeProbeResult) -> NodeLatencyResult {
+    match res.latency {
+        ProbeLatency::ReachableMs(ms) => NodeLatencyResult {
+            name: node.name.clone(),
+            host: node.server.clone(),
             port: node.port,
             reachable: true,
-            rtt_ms: Some(rtt.as_millis() as u64),
+            rtt_ms: Some(u64::from(ms.get())),
+            latency: res.latency,
             error: None,
         },
-        Err(err_msg) => NodeLatencyResult {
-            name: node.name,
-            host: node.server,
+        ProbeLatency::Timeout => NodeLatencyResult {
+            name: node.name.clone(),
+            host: node.server.clone(),
             port: node.port,
             reachable: false,
             rtt_ms: None,
-            error: Some(err_msg),
+            latency: ProbeLatency::Timeout,
+            error: Some("timeout".to_string()),
+        },
+        ProbeLatency::Unreachable => NodeLatencyResult {
+            name: node.name.clone(),
+            host: node.server.clone(),
+            port: node.port,
+            reachable: false,
+            rtt_ms: None,
+            latency: ProbeLatency::Unreachable,
+            error: Some("unreachable".to_string()),
+        },
+        ProbeLatency::Untested => NodeLatencyResult {
+            name: node.name.clone(),
+            host: node.server.clone(),
+            port: node.port,
+            reachable: false,
+            rtt_ms: None,
+            latency: ProbeLatency::Untested,
+            error: res
+                .skip_reason
+                .clone()
+                .or_else(|| Some("untested".to_string())),
         },
     }
+}
+
+/// Probe `targets` concurrently via Wave 79A's `flx_core::TcpLatencyProber` (`NonZeroU32` >= 1 ms
+/// ceiling, bounded Semaphore concurrency, strict SSRF host/DNS guards).
+///
+/// Direct literal loopback nodes (`127.0.0.0/8` / `::1`) use `with_loopback_allowed_for_test()`
+/// without DNS lookups so local test proxies work while all domains & private/metadata IPs stay
+/// strictly SSRF-guarded.
+pub async fn probe_nodes_latency_core(
+    targets: Vec<OutboundNode>,
+    timeout_ms: u64,
+) -> (Vec<NodeLatencyResult>, Vec<NodeProbeResult>) {
+    let mut slots: Vec<Option<NodeLatencyResult>> = vec![None; targets.len()];
+    let mut external_idx = Vec::new();
+    let mut external_nodes = Vec::new();
+    let mut loopback_idx = Vec::new();
+    let mut loopback_nodes = Vec::new();
+
+    for (idx, node) in targets.iter().enumerate() {
+        if let Some(res) = short_circuit_builtin(node) {
+            slots[idx] = Some(res);
+        } else if is_strict_loopback_literal(&node.server) {
+            loopback_idx.push(idx);
+            loopback_nodes.push(node.clone());
+        } else {
+            external_idx.push(idx);
+            external_nodes.push(node.clone());
+        }
+    }
+
+    let base_cfg = TcpLatencyProberConfig {
+        max_concurrency: MAX_LATENCY_CONCURRENCY,
+        timeout: Duration::from_millis(timeout_ms),
+        allow_loopback_for_test: false,
+    };
+    let ext_prober = TcpLatencyProber::new(base_cfg);
+    let lb_prober = TcpLatencyProber::new(base_cfg.with_loopback_allowed_for_test());
+
+    let (ext_res, lb_res) = tokio::join!(
+        async {
+            if external_nodes.is_empty() {
+                Vec::new()
+            } else {
+                ext_prober.probe_nodes(&external_nodes).await
+            }
+        },
+        async {
+            if loopback_nodes.is_empty() {
+                Vec::new()
+            } else {
+                lb_prober.probe_nodes(&loopback_nodes).await
+            }
+        }
+    );
+
+    let mut core_results = Vec::with_capacity(ext_res.len() + lb_res.len());
+    for (idx, probe) in external_idx.into_iter().zip(ext_res) {
+        slots[idx] = Some(core_probe_to_result(&targets[idx], &probe));
+        core_results.push(probe);
+    }
+    for (idx, probe) in loopback_idx.into_iter().zip(lb_res) {
+        slots[idx] = Some(core_probe_to_result(&targets[idx], &probe));
+        core_results.push(probe);
+    }
+
+    let results = slots.into_iter().flatten().collect();
+    (results, core_results)
 }
 
 async fn probe_single_node_tcp(

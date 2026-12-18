@@ -3,7 +3,7 @@ use std::time::Duration;
 
 use flx_core::cjson as json;
 use flx_core::config::import::import_with_report;
-use flx_core::{ControlPlane, RoutingMode, RuleExpr, format_legacy_warning_diagnostic};
+use flx_core::{ControlPlane, RuleExpr, format_legacy_warning_diagnostic};
 use flx_i18n::{EnvelopeInput, LocaleCatalog, MessageKey, ResponseCode, ResponseEnvelope, params};
 use serde_json::Value;
 
@@ -37,6 +37,14 @@ pub(crate) async fn handle_nodes_import(
             let diag = format_legacy_warning_diagnostic(&report.legacy_warnings);
             let format = report.format.clone();
             let legacy_warnings = report.legacy_warnings;
+            let skipped_count = report.skipped_nodes;
+            let warnings: Vec<String> = report
+                .import_warnings
+                .iter()
+                .map(|w| w.summary_line())
+                .collect();
+            let warning_count = warnings.len();
+            let structured_warnings = report.import_warnings;
             let rules_imported = report.rules.len();
             let proxy_groups_imported = report.proxy_groups.len();
             match cp
@@ -55,6 +63,10 @@ pub(crate) async fn handle_nodes_import(
                             "state_version": state_version,
                             "format": format,
                             "imported": imported,
+                            "skipped_count": skipped_count,
+                            "warning_count": warning_count,
+                            "warnings": warnings,
+                            "structured_warnings": structured_warnings,
                             "names": names,
                             "rules_imported": rules_imported,
                             "proxy_groups_imported": proxy_groups_imported,
@@ -109,47 +121,6 @@ pub(crate) async fn handle_diagnose(
             report.advice.params,
         ),
         Err(err) => err_env(catalog, locale_pref, "diagnose", err),
-    }
-}
-
-pub(crate) async fn handle_mode_set(
-    cp: &ControlPlane,
-    catalog: &LocaleCatalog,
-    locale_pref: &str,
-    p: &Value,
-) -> ResponseEnvelope {
-    let Some(mode_raw) = crate::handlers_util::param_str(p, "mode") else {
-        return crate::handlers_util::invalid_arg_env(
-            catalog,
-            locale_pref,
-            "mode.set",
-            "mode",
-            "missing mode",
-        );
-    };
-    let Ok(mode) = RoutingMode::parse(mode_raw) else {
-        return crate::handlers_util::invalid_arg_env(
-            catalog,
-            locale_pref,
-            "mode.set",
-            "mode",
-            mode_raw,
-        );
-    };
-    let actor = parse_actor(p);
-    let ctx = match parse_plane_context(p) {
-        Ok(c) => c,
-        Err(err) => return err_env(catalog, locale_pref, "mode.set", err),
-    };
-    let reason = crate::handlers_util::param_str(p, "reason").unwrap_or("mode switch");
-    match cp
-        .propose_mode_switch_with_context(&actor, mode, reason, &ctx)
-        .await
-    {
-        Ok(outcome) => {
-            outcome_to_envelope(catalog, locale_pref, "mode.set", outcome, mode.as_str())
-        }
-        Err(err) => err_env(catalog, locale_pref, "mode.set", err),
     }
 }
 

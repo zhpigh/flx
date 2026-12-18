@@ -1,8 +1,9 @@
+use std::num::NonZeroU32;
 use std::time::Duration;
 
 use flx_capture::{InterfaceKind, NetworkContext};
 use flx_core::cjson as json;
-use flx_core::{ChangeOutcome, OutboundProtocol};
+use flx_core::{ChangeOutcome, OutboundProtocol, ProbeLatency};
 use flx_i18n::{EnvelopeInput, LocaleCatalog, MessageKey, ResponseCode, ResponseEnvelope, params};
 use flx_proto::{probe_tcp_and_record, protocol_capabilities};
 use serde_json::Value;
@@ -94,12 +95,44 @@ pub(crate) async fn handle_ewma_probe(
         }
     }
 
+    let mut observed: Vec<(String, ProbeLatency)> = Vec::with_capacity(targets.len());
     let mut guard = rt.ewma.write().await;
     for (name, host, port) in targets {
-        let _ = probe_tcp_and_record(&mut guard, &name, &host, port, probe_timeout).await;
+        let lat = match probe_tcp_and_record(&mut guard, &name, &host, port, probe_timeout).await {
+            Some(ms) => {
+                let ceil = (ms.ceil() as u64).clamp(1, u32::MAX as u64) as u32;
+                ProbeLatency::ReachableMs(NonZeroU32::new(ceil).unwrap_or(NonZeroU32::MIN))
+            }
+            None => ProbeLatency::Unreachable,
+        };
+        observed.push((name, lat));
     }
     let snap = guard.snapshot();
     drop(guard);
+
+    {
+        let mut cache = rt.latency_cache.write().await;
+        let mut status_cache = rt.probe_status_cache.write().await;
+        let mut failed = rt.failed_nodes.write().await;
+        for (name, lat) in observed {
+            match lat {
+                ProbeLatency::ReachableMs(ms) => {
+                    let rtt = u64::from(ms.get());
+                    cache.insert(name.clone(), rtt);
+                    status_cache.insert(name.clone(), ProbeLatency::ReachableMs(ms));
+                    failed.remove(&name);
+                    rt.adaptive_scorer.record_success(&name, rtt);
+                }
+                ProbeLatency::Timeout | ProbeLatency::Unreachable => {
+                    cache.remove(&name);
+                    status_cache.insert(name.clone(), lat);
+                    failed.insert(name.clone());
+                    rt.adaptive_scorer.record_failure(&name);
+                }
+                ProbeLatency::Untested => {}
+            }
+        }
+    }
 
     let st = rt.cp.status().await;
     ok_connected(

@@ -4,8 +4,8 @@ use std::pin::Pin;
 
 use flx_core::cjson as json;
 use flx_core::{
-    Actor, ChangeOutcome, ClientPlane, ControlPlane, GuardrailError, PlaneContext, QosClass,
-    TrustLevel,
+    Actor, ChangeOutcome, ClientPlane, ControlPlane, GuardrailError, PlaneContext, ProbeLatency,
+    QosClass, TrustLevel,
 };
 use flx_i18n::{EnvelopeInput, LocaleCatalog, MessageKey, ResponseCode, ResponseEnvelope, params};
 use serde_json::Value;
@@ -83,47 +83,32 @@ pub(crate) fn parse_actor(p: &Value) -> Actor {
     }
 }
 
+fn parse_plane_field<T>(
+    p: &Value,
+    key: &'static str,
+    default: T,
+    parse: fn(&str) -> Option<T>,
+) -> Result<T, GuardrailError> {
+    match p.get(key) {
+        None | Some(Value::Null) => Ok(default),
+        Some(Value::String(raw)) => {
+            parse(raw).ok_or_else(|| GuardrailError::invalid_argument(key, raw))
+        }
+        Some(_) => Err(GuardrailError::invalid_argument(
+            key,
+            &format!("{key} must be a string"),
+        )),
+    }
+}
+
 /// Fail-closed parser for optional five-plane metadata (`client_plane`, `qos_class`, `trust`).
 /// Any non-string type (number/bool/object/array) or unknown variant is strictly rejected with
 /// `InvalidArgument` — NEVER silently downgraded to `TrustedUser`.
 #[inline(never)]
 pub(crate) fn parse_plane_context(p: &Value) -> Result<PlaneContext, GuardrailError> {
-    let client_plane = match p.get("client_plane") {
-        None | Some(Value::Null) => ClientPlane::User,
-        Some(Value::String(raw)) => ClientPlane::parse(raw)
-            .ok_or_else(|| GuardrailError::invalid_argument("client_plane", raw))?,
-        Some(_) => {
-            return Err(GuardrailError::invalid_argument(
-                "client_plane",
-                "client_plane must be a string",
-            ));
-        }
-    };
-    let qos_class = match p.get("qos_class") {
-        None | Some(Value::Null) => None,
-        Some(Value::String(raw)) => Some(
-            QosClass::parse(raw)
-                .ok_or_else(|| GuardrailError::invalid_argument("qos_class", raw))?,
-        ),
-        Some(_) => {
-            return Err(GuardrailError::invalid_argument(
-                "qos_class",
-                "qos_class must be a string",
-            ));
-        }
-    };
-    let trust = match p.get("trust") {
-        None | Some(Value::Null) => TrustLevel::TrustedUser,
-        Some(Value::String(raw)) => {
-            TrustLevel::parse(raw).ok_or_else(|| GuardrailError::invalid_argument("trust", raw))?
-        }
-        Some(_) => {
-            return Err(GuardrailError::invalid_argument(
-                "trust",
-                "trust must be a string",
-            ));
-        }
-    };
+    let client_plane = parse_plane_field(p, "client_plane", ClientPlane::User, ClientPlane::parse)?;
+    let qos_class = parse_plane_field(p, "qos_class", None, |s| QosClass::parse(s).map(Some))?;
+    let trust = parse_plane_field(p, "trust", TrustLevel::TrustedUser, TrustLevel::parse)?;
     Ok(PlaneContext::new(client_plane, qos_class, trust))
 }
 
@@ -333,11 +318,20 @@ pub(crate) async fn handle_nodes_list(
 ) -> ResponseEnvelope {
     let mut nodes = rt.cp.list_nodes().await;
     let cache = rt.latency_cache.read().await;
+    let probe_cache = rt.probe_status_cache.read().await;
+    let mut redacted = Vec::with_capacity(nodes.len());
     for node in &mut nodes {
-        node.last_rtt_ms = cache.get(&node.name).copied();
+        node.last_rtt_ms = cache.get(&node.name).copied().filter(|&ms| ms >= 1);
+        let mut view = flx_core::jval(&node.to_redacted_view());
+        if let Some(obj) = view.as_object_mut() {
+            let status = probe_cache
+                .get(&node.name)
+                .copied()
+                .unwrap_or(ProbeLatency::Untested);
+            obj.insert("probe_latency".into(), flx_core::jval(&status));
+        }
+        redacted.push(view);
     }
-    // P1-3: Never emit plaintext proxy credentials (password/uuid/token/key) over RPC or MCP.
-    let redacted: Vec<_> = nodes.iter().map(|n| n.to_redacted_view()).collect();
     ok_connected(
         catalog,
         locale_pref,

@@ -8,10 +8,10 @@ use flx_i18n::{EnvelopeInput, LocaleCatalog, MessageKey, ResponseCode, ResponseE
 use serde_json::Value;
 
 use crate::handlers_intent::handle_intent_connect;
+use crate::handlers_mode::handle_mode_set;
 use crate::handlers_ops::{
     handle_diagnose, handle_isolated_proxy_create, handle_isolated_proxy_revoke, handle_lease_add,
-    handle_lease_revoke, handle_mode_set, handle_node_select, handle_nodes_import,
-    parse_plane_context,
+    handle_lease_revoke, handle_node_select, handle_nodes_import, parse_plane_context,
 };
 use crate::handlers_pair::{handle_pair_create, handle_pair_inspect};
 use crate::handlers_sub::{handle_sub_fetch, handle_sub_list, handle_sub_refresh};
@@ -134,7 +134,7 @@ fn route_rpc<'a>(
         "sub.refresh" => Box::pin(handle_sub_refresh(rt, catalog, locale_pref, p)),
         "sub.remove" => Box::pin(handle_sub_remove(rt, catalog, locale_pref, p)),
         "diagnose" => Box::pin(handle_diagnose(cp, catalog, locale_pref, p)),
-        "mode.set" => Box::pin(handle_mode_set(cp, catalog, locale_pref, p)),
+        "mode.set" => Box::pin(handle_mode_set(rt, catalog, locale_pref, p)),
         "node.select" => Box::pin(handle_node_select(cp, catalog, locale_pref, p)),
         "tx.confirm" => Box::pin(handle_tx_confirm(cp, catalog, locale_pref, p)),
         "rollback" => Box::pin(handle_rollback(cp, catalog, locale_pref, p)),

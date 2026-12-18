@@ -5,20 +5,21 @@
 //! - `traffic.stats` & `connections.list` (real-time throughput & bounded connection ring buffer)
 
 use std::collections::HashSet;
+use std::time::Instant;
 
 use flx_core::cjson as json;
 use flx_core::{
-    OutboundProtocol, is_hard_info_placeholder_node, is_info_placeholder_node,
+    MAX_PROBE_TIMEOUT_MS, MIN_PROBE_TIMEOUT_MS, OutboundProtocol, ProbeLatency,
+    apply_probe_results_to_scorer, is_hard_info_placeholder_node, is_info_placeholder_node,
     is_reserved_outbound_name,
 };
 use flx_i18n::{LocaleCatalog, ResponseEnvelope};
-use flx_proto::BootstrapResolver;
 use serde_json::Value;
 
 use crate::handlers::{err_env, parse_actor};
 use crate::handlers_ops::parse_plane_context;
 use crate::handlers_util::ok_connected;
-use crate::latency::probe_nodes_latency_with_resolver;
+use crate::latency::probe_nodes_latency_core;
 use crate::runtime::DaemonRuntime;
 
 pub(crate) async fn handle_nodes_remove(
@@ -50,6 +51,7 @@ pub(crate) async fn handle_nodes_remove(
     {
         Ok((state_version, fell_back_to_direct, selected_outbound)) => {
             rt.latency_cache.write().await.remove(name.trim());
+            rt.probe_status_cache.write().await.remove(name.trim());
             rt.failed_nodes.write().await.remove(name.trim());
             rt.adaptive_scorer.remove_node(name.trim());
             ok_connected(
@@ -80,7 +82,7 @@ pub(crate) async fn handle_nodes_test_latency(
         .get("timeout_ms")
         .and_then(Value::as_u64)
         .unwrap_or(2500)
-        .clamp(200, 5000);
+        .clamp(MIN_PROBE_TIMEOUT_MS, MAX_PROBE_TIMEOUT_MS);
 
     let filter: Option<HashSet<String>> = match p.get("names") {
         None | Some(Value::Null) => None,
@@ -156,27 +158,45 @@ pub(crate) async fn handle_nodes_test_latency(
             .collect(),
     };
 
-    let results =
-        probe_nodes_latency_with_resolver(targets, timeout_ms, BootstrapResolver::global()).await;
+    let (results, core_results) = probe_nodes_latency_core(targets, timeout_ms).await;
+    apply_probe_results_to_scorer(&core_results, &rt.adaptive_scorer);
 
     {
         let mut cache = rt.latency_cache.write().await;
+        let mut status_cache = rt.probe_status_cache.write().await;
         let mut failed = rt.failed_nodes.write().await;
+        let mut ewma = rt.ewma.write().await;
+        let now = Instant::now();
         for r in &results {
             if hard_info_names.contains(&r.name)
-                || (has_real_proxy && info_node_names.contains(&r.name))
+                || (filter.is_none() && has_real_proxy && info_node_names.contains(&r.name))
             {
                 cache.remove(&r.name);
+                status_cache.remove(&r.name);
                 continue;
             }
-            if let Some(rtt) = r.rtt_ms {
-                cache.insert(r.name.clone(), rtt);
-                failed.remove(&r.name);
-                rt.adaptive_scorer.record_success(&r.name, rtt);
-            } else {
+            if is_reserved_outbound_name(&r.name) {
                 cache.remove(&r.name);
-                failed.insert(r.name.clone());
-                rt.adaptive_scorer.record_failure(&r.name);
+                status_cache.remove(&r.name);
+                continue;
+            }
+            let _ = ewma.record_probe_latency(&r.name, r.latency, now);
+            match r.latency {
+                ProbeLatency::ReachableMs(ms) => {
+                    let rtt = u64::from(ms.get());
+                    cache.insert(r.name.clone(), rtt);
+                    status_cache.insert(r.name.clone(), ProbeLatency::ReachableMs(ms));
+                    failed.remove(&r.name);
+                }
+                ProbeLatency::Timeout | ProbeLatency::Unreachable => {
+                    cache.remove(&r.name);
+                    status_cache.insert(r.name.clone(), r.latency);
+                    failed.insert(r.name.clone());
+                }
+                ProbeLatency::Untested => {
+                    cache.remove(&r.name);
+                    status_cache.insert(r.name.clone(), ProbeLatency::Untested);
+                }
             }
         }
     }
@@ -186,7 +206,7 @@ pub(crate) async fn handle_nodes_test_latency(
         .iter()
         .filter(|r| {
             r.reachable
-                && r.rtt_ms.is_some()
+                && r.rtt_ms.is_some_and(|ms| ms >= 1)
                 && !is_reserved_outbound_name(&r.name)
                 && !info_node_names.contains(&r.name)
                 && !non_dialable_names.contains(&r.name)
@@ -196,7 +216,23 @@ pub(crate) async fn handle_nodes_test_latency(
 
     let tested_count = results.len();
     let reachable_count = results.iter().filter(|r| r.reachable).count();
-    let ver = rt.cp.status().await.state_version;
+    let timeout_count = results
+        .iter()
+        .filter(|r| matches!(r.latency, ProbeLatency::Timeout))
+        .count();
+    let unreachable_count = results
+        .iter()
+        .filter(|r| matches!(r.latency, ProbeLatency::Unreachable))
+        .count();
+    let status_snap = rt.cp.status().await;
+    let ver = status_snap.state_version;
+    let selected_outbound_latency = rt
+        .probe_status_cache
+        .read()
+        .await
+        .get(&status_snap.selected_outbound)
+        .copied()
+        .unwrap_or(ProbeLatency::Untested);
     ok_connected(
         catalog,
         locale_pref,
@@ -207,8 +243,11 @@ pub(crate) async fn handle_nodes_test_latency(
             "results": results,
             "tested_count": tested_count,
             "reachable_count": reachable_count,
+            "timeout_count": timeout_count,
+            "unreachable_count": unreachable_count,
             "skipped_info_count": skipped_info_count,
             "recommended_outbound": recommended_outbound,
+            "selected_outbound_latency": selected_outbound_latency,
         }),
     )
 }

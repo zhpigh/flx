@@ -3,7 +3,7 @@ use std::time::Duration;
 
 use flx_capture::{OsSysProxyDriver, ProxySnapshotFile, probe_tun_capability};
 use flx_core::cjson as json;
-use flx_core::{GuardrailError, OutboundProtocol, filter_routable_proxy_nodes};
+use flx_core::{GuardrailError, OutboundProtocol, ProbeLatency, filter_routable_proxy_nodes};
 use flx_heal::{EscalationCandidate, EscalationTier};
 use flx_i18n::{GLOBAL_LOCALE_REGISTRY, LocaleCatalog, MessageKey, ResponseEnvelope, params};
 use flx_proto::BootstrapResolver;
@@ -26,7 +26,15 @@ pub(crate) async fn handle_status(
         .read()
         .await
         .get(&status_snapshot.selected_outbound)
-        .copied();
+        .copied()
+        .filter(|&ms| ms >= 1);
+    let selected_outbound_latency = rt
+        .probe_status_cache
+        .read()
+        .await
+        .get(&status_snapshot.selected_outbound)
+        .copied()
+        .unwrap_or(ProbeLatency::Untested);
     let sysproxy_enabled = rt
         .sysproxy
         .lock()
@@ -63,6 +71,10 @@ pub(crate) async fn handle_status(
         obj.insert("tun_capability".into(), json!(tun_cap));
         obj.insert("sysproxy_enabled".into(), json!(sysproxy_enabled));
         obj.insert("last_rtt_ms".into(), json!(last_rtt_ms));
+        obj.insert(
+            "selected_outbound_latency".into(),
+            json!(selected_outbound_latency),
+        );
         obj.insert(
             "quarantined_count".into(),
             json!(sub_health.quarantined_count),

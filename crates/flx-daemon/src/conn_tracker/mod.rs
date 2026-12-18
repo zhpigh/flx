@@ -8,6 +8,7 @@
 
 mod entry;
 pub(crate) mod rpc_parse;
+mod selective;
 pub mod types;
 
 use std::collections::BTreeMap;

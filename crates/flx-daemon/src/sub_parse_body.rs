@@ -8,9 +8,12 @@ use flx_core::subscription::guard::{
     MAX_SUBSCRIPTION_NODES, MAX_SUBSCRIPTION_PAYLOAD_BYTES, MAX_SUBSCRIPTION_RULES,
     SubscriptionInfoMetadata, has_control_char, validate_and_sanitize_node_with_loopback,
 };
+use flx_core::subscription::warnings::{
+    ImportWarning, ImportWarningCode, MAX_IMPORT_WARNINGS, classify_node_error, push_import_warning,
+};
 use flx_core::{
     GuardrailError, OutboundNode, is_hard_info_placeholder_node, is_info_placeholder_name,
-    is_reserved_outbound_name,
+    is_reserved_outbound_name, normalize_protocol_node,
 };
 
 #[derive(Debug, Clone)]
@@ -22,6 +25,18 @@ pub(crate) struct ParsedSubscription {
     pub filtered_info_count: usize,
     pub info_metadata: SubscriptionInfoMetadata,
     pub warnings: Vec<String>,
+    pub structured_warnings: Vec<ImportWarning>,
+}
+
+fn record_sanitized_warning(
+    warnings: &mut Vec<String>,
+    structured: &mut Vec<ImportWarning>,
+    warning: ImportWarning,
+) {
+    if warnings.len() < MAX_IMPORT_WARNINGS {
+        warnings.push(warning.summary_line());
+    }
+    push_import_warning(structured, warning);
 }
 
 /// Backward-compatible subscription body parser supporting all 5 formats (Sing-box JSON,
@@ -91,21 +106,33 @@ pub(crate) fn parse_subscription_body_with_opts(
     };
 
     let mut accepted = Vec::with_capacity(parsed.nodes.len());
-    for mut node in parsed.nodes {
+    for (idx, mut node) in parsed.nodes.into_iter().enumerate() {
         if has_control_char(&node.name) || has_control_char(&node.server) {
-            return Err(GuardrailError::invalid_argument(
-                "url",
-                "subscription node contains forbidden control characters",
-            ));
+            parsed.skipped_count += 1;
+            record_sanitized_warning(
+                &mut parsed.warnings,
+                &mut parsed.structured_warnings,
+                ImportWarning::sanitized(
+                    ImportWarningCode::ControlCharRejected,
+                    idx,
+                    None,
+                    "node name or server contains forbidden control characters",
+                ),
+            );
+            continue;
         }
         if is_reserved_outbound_name(&node.name) {
             parsed.skipped_count += 1;
-            if parsed.warnings.len() < 16 {
-                parsed.warnings.push(format!(
-                    "skipped reserved built-in outbound name '{}'",
-                    node.name
-                ));
-            }
+            record_sanitized_warning(
+                &mut parsed.warnings,
+                &mut parsed.structured_warnings,
+                ImportWarning::sanitized(
+                    ImportWarningCode::ReservedOutboundName,
+                    idx,
+                    Some(&node.name),
+                    "skipped reserved built-in outbound name",
+                ),
+            );
             continue;
         }
         let is_info = is_info_placeholder_name(&node.name) || is_hard_info_placeholder_node(&node);
@@ -116,8 +143,19 @@ pub(crate) fn parse_subscription_body_with_opts(
                 continue;
             }
         }
-        validate_and_sanitize_node_with_loopback(&mut node, true, allow_strict_loopback)
-            .map_err(|e| GuardrailError::invalid_argument("url", &e.to_string()))?;
+        if let Err(err) =
+            validate_and_sanitize_node_with_loopback(&mut node, true, allow_strict_loopback)
+        {
+            parsed.skipped_count += 1;
+            let (code, reason) = classify_node_error(&err);
+            record_sanitized_warning(
+                &mut parsed.warnings,
+                &mut parsed.structured_warnings,
+                ImportWarning::sanitized(code, idx, Some(&node.name), reason),
+            );
+            continue;
+        }
+        normalize_protocol_node(&mut node);
         node.group = Some(group.to_string());
         node.last_rtt_ms = None;
         accepted.push(node);
@@ -150,29 +188,46 @@ fn parse_uri_lines_tolerant(
     let mut nodes = Vec::new();
     let mut skipped_count = 0usize;
     let mut warnings = Vec::new();
+    let mut structured_warnings = Vec::new();
+    let mut seen = 0usize;
 
-    for (idx, line) in text.lines().enumerate() {
+    for line in text.lines() {
         let l = line.trim();
         if l.is_empty() || l.starts_with('#') {
             continue;
         }
+        let idx = seen;
+        seen += 1;
+        if seen > MAX_SUBSCRIPTION_NODES {
+            return Err(GuardrailError::invalid_argument(
+                "url",
+                &format!("subscription node count exceeds maximum {MAX_SUBSCRIPTION_NODES}"),
+            ));
+        }
+        if has_control_char(l) {
+            skipped_count += 1;
+            record_sanitized_warning(
+                &mut warnings,
+                &mut structured_warnings,
+                ImportWarning::sanitized(
+                    ImportWarningCode::ControlCharRejected,
+                    idx,
+                    None,
+                    "URI line contains forbidden control characters",
+                ),
+            );
+            continue;
+        }
         match parse_share_uri(l) {
-            Ok(node) => {
-                if nodes.len() >= MAX_SUBSCRIPTION_NODES {
-                    return Err(GuardrailError::invalid_argument(
-                        "url",
-                        &format!(
-                            "subscription node count exceeds maximum {MAX_SUBSCRIPTION_NODES}"
-                        ),
-                    ));
-                }
-                nodes.push(node);
-            }
+            Ok(node) => nodes.push(node),
             Err(err) => {
                 skipped_count += 1;
-                if warnings.len() < 16 {
-                    warnings.push(format!("line {}: skipped ({err})", idx + 1));
-                }
+                let (code, reason) = classify_node_error(&err);
+                record_sanitized_warning(
+                    &mut warnings,
+                    &mut structured_warnings,
+                    ImportWarning::sanitized(code, idx, None, reason),
+                );
             }
         }
     }
@@ -185,6 +240,7 @@ fn parse_uri_lines_tolerant(
         filtered_info_count: 0,
         info_metadata: SubscriptionInfoMetadata::default(),
         warnings,
+        structured_warnings,
     })
 }
 
@@ -203,11 +259,23 @@ fn parse_via_universal_importer(text: &str) -> Result<ParsedSubscription, Guardr
             &format!("subscription rule count exceeds maximum {MAX_SUBSCRIPTION_RULES}"),
         ));
     }
-    let warnings: Vec<String> = report
-        .legacy_warnings
-        .iter()
-        .map(|w| format!("{}: {}", w.node_name, w.code))
-        .collect();
+    let mut warnings = Vec::new();
+    let mut structured_warnings = Vec::new();
+    for w in report.import_warnings {
+        record_sanitized_warning(&mut warnings, &mut structured_warnings, w);
+    }
+    for (idx, lw) in report.legacy_warnings.iter().enumerate() {
+        record_sanitized_warning(
+            &mut warnings,
+            &mut structured_warnings,
+            ImportWarning::sanitized(
+                ImportWarningCode::LegacyWeakCrypto,
+                idx,
+                Some(&lw.node_name),
+                &lw.code,
+            ),
+        );
+    }
     let info_metadata = SubscriptionInfoMetadata {
         bytes_used: report
             .general
@@ -223,9 +291,10 @@ fn parse_via_universal_importer(text: &str) -> Result<ParsedSubscription, Guardr
         format: report.format,
         nodes: report.nodes,
         rules_count: report.rules.len(),
-        skipped_count: 0,
+        skipped_count: report.skipped_nodes,
         filtered_info_count: 0,
         info_metadata,
         warnings,
+        structured_warnings,
     })
 }

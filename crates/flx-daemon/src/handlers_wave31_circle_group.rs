@@ -10,7 +10,7 @@ use std::pin::Pin;
 use flx_core::cjson as json;
 use flx_core::{GuardrailError, MultiExitPlanner, OutboundGroupStore, is_valid_identifier_slug};
 use flx_i18n::{LocaleCatalog, ResponseEnvelope};
-use flx_mesh::{BridgeRule, CircleManager, VpnSharePolicy};
+use flx_mesh::{BridgeRule, CircleExitFailover, CircleManager, VpnSharePolicy};
 use serde_json::Value;
 use tokio::sync::RwLock;
 
@@ -26,6 +26,7 @@ use crate::handlers_wave31_group::{
     handle_group_upsert, handle_route_active_exits,
 };
 use crate::handlers_wave39_ladder::handle_route_ladder_status;
+use crate::handlers_wave79_exit_failover::handle_circle_exit_failover;
 use crate::runtime::DaemonRuntime;
 
 type BoxRpcFuture<'a> = Pin<Box<dyn Future<Output = ResponseEnvelope> + Send + 'a>>;
@@ -34,6 +35,7 @@ type BoxRpcFuture<'a> = Pin<Box<dyn Future<Output = ResponseEnvelope> + Send + '
 #[derive(Debug, Default)]
 pub struct Wave31State {
     pub circles: RwLock<CircleManager>,
+    pub exit_failover: RwLock<CircleExitFailover>,
     pub groups: RwLock<OutboundGroupStore>,
     pub planner: RwLock<MultiExitPlanner>,
 }
@@ -52,6 +54,7 @@ pub(crate) fn try_route_wave31_rpc<'a>(
         "circle.toggle" => Some(Box::pin(handle_circle_toggle(rt, cat, loc, p))),
         "circle.set_vpn_share" => Some(Box::pin(handle_circle_set_vpn_share(rt, cat, loc, p))),
         "circle.add_bridge" => Some(Box::pin(handle_circle_add_bridge(rt, cat, loc, p))),
+        "circle.exit_failover" => Some(Box::pin(handle_circle_exit_failover(rt, cat, loc, p))),
         "group.list" => Some(Box::pin(handle_group_list(rt, cat, loc, p))),
         "group.upsert" => Some(Box::pin(handle_group_upsert(rt, cat, loc, p))),
         "group.toggle" => Some(Box::pin(handle_group_toggle(rt, cat, loc, p))),

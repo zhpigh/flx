@@ -6,7 +6,6 @@
 //! - `sub.refresh` is strictly Human-only and preserves all independent `rules.json` user rules.
 
 use std::path::PathBuf;
-use std::time::{SystemTime, UNIX_EPOCH};
 
 use flx_core::cjson as json;
 use flx_core::{
@@ -20,16 +19,10 @@ use serde_json::Value;
 use crate::handlers::{err_env, ok_env, parse_actor};
 use crate::handlers_ops::parse_plane_context;
 use crate::handlers_util::ok_connected;
+use crate::handlers_wave18_pair::now_unix_secs;
 use crate::runtime::DaemonRuntime;
 use crate::sub_fetch::{fetch_subscription_body, validate_sub_url};
 use crate::sub_parse::parse_subscription_body_with_opts;
-
-fn unix_now_secs() -> u64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|d| d.as_secs())
-        .unwrap_or(0)
-}
 
 pub(crate) fn is_strict_human(actor: &flx_core::Actor, p: &Value) -> bool {
     let explicit_non_human = p
@@ -116,7 +109,7 @@ fn prepare_and_save_subs(
         fetch_url,
         node_count,
         userinfo,
-        unix_now_secs(),
+        now_unix_secs(),
         auto_refresh_secs.unwrap_or(existing_auto),
     )?;
     let view = entry.to_view();
@@ -229,7 +222,9 @@ async fn run_sub_fetch(
             "rules_count": parsed.rules_count,
             "total_nodes": total_nodes,
             "info_metadata": parsed.info_metadata,
+            "warning_count": parsed.warnings.len(),
             "warnings": parsed.warnings,
+            "structured_warnings": parsed.structured_warnings,
             "subscription": sub_view,
             "state_version": state_version,
         }),
@@ -390,7 +385,9 @@ async fn run_sub_refresh(
             "rules_count": parsed.rules_count,
             "total_nodes": total_nodes,
             "info_metadata": parsed.info_metadata,
+            "warning_count": parsed.warnings.len(),
             "warnings": parsed.warnings,
+            "structured_warnings": parsed.structured_warnings,
             "subscription": view,
             "state_version": state_version,
         }),

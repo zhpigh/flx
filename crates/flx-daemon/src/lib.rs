@@ -9,6 +9,7 @@ pub mod handlers;
 mod handlers_feedback;
 mod handlers_feedback_aux;
 mod handlers_intent;
+mod handlers_mode;
 mod handlers_ops;
 mod handlers_pair;
 mod handlers_rules_test;
@@ -44,6 +45,7 @@ mod handlers_wave73_dns;
 mod handlers_wave73_dns_eval;
 mod handlers_wave73_stream;
 mod handlers_wave74_ops;
+mod handlers_wave79_exit_failover;
 mod handlers_wave8;
 mod handlers_web_share;
 mod handlers_wifi_guard;
@@ -91,7 +93,7 @@ pub use handlers_wave46_brain::BrainRuntimeState;
 pub use http_fetch::{FetchedHttpBytes, fetch_bytes_hardened};
 pub use iceberg_state::{IcebergRuntimeState, TunWorkerState, sync_iceberg_to_runtime};
 pub use latency::{
-    MAX_LATENCY_CONCURRENCY, NodeLatencyResult, probe_nodes_latency,
+    MAX_LATENCY_CONCURRENCY, NodeLatencyResult, probe_nodes_latency, probe_nodes_latency_core,
     probe_nodes_latency_with_resolver, probe_nodes_latency_with_transport,
 };
 pub use protocol::{CapabilityToken, RpcRequest, RpcResponse};
@@ -103,7 +105,7 @@ pub use roam::{
     DEFAULT_PROBE_TIMEOUT_MS, DEFAULT_ROAM_DEBOUNCE_MS, MAX_PROBE_TIMEOUT_MS, MIN_PROBE_TIMEOUT_MS,
     RoamCoordinator, RoamReason, RoamReport, RoamRequest, RoamStatusSnapshot,
 };
-pub use runtime::DaemonRuntime;
+pub use runtime::{DaemonRuntime, SelectiveDisconnectReport};
 pub use server::{DaemonConfig, DaemonError, DaemonHandle, start_daemon, start_daemon_with_limits};
 pub use server_ipc_win::{
     WINDOWS_DEFAULT_PIPE_PATH, is_windows_named_pipe_path, windows_pipe_name_for_path,

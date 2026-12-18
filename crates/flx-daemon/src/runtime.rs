@@ -12,9 +12,9 @@ use flx_capture::{
 #[path = "runtime_sysproxy.rs"]
 mod sysproxy_ops;
 use flx_core::{
-    AdaptiveNodeScorer, ControlPlane, EwmaAutoFailoverEngine, Outbound, OutboundNode,
-    ProtocolLadder, SubscriptionMeta, UnifiedDnsEngine, WifiGuardPolicy,
-    build_region_member_groups,
+    AdaptiveNodeScorer, AtomicRuleSet, ControlPlane, EwmaAutoFailoverEngine, Outbound,
+    OutboundNode, ProbeLatency, ProtocolLadder, RoutingMode, RuleSet, SubscriptionMeta,
+    UnifiedDnsEngine, WifiGuardPolicy, build_region_member_groups,
 };
 use flx_heal::SelfHealEngine;
 use flx_mesh::MeshEngine;
@@ -43,6 +43,14 @@ pub struct SysProxyApplyOutcome {
     pub dry_run: bool,
 }
 
+/// Summary of selective active-connection invalidation after a mode or rule change.
+#[derive(Debug, Clone, Default, serde::Serialize)]
+pub struct SelectiveDisconnectReport {
+    pub closed_affected_conns: usize,
+    pub preserved_conns: usize,
+    pub closed_conn_ids: Vec<String>,
+}
+
 /// Shared daemon runtime bundling `ControlPlane` with capture, EWMA, Kill Switch, Scene,
 /// SysProxy lifecycle, latency cache, Mesh, and Heal state.
 #[derive(Debug, Clone)]
@@ -57,7 +65,9 @@ pub struct DaemonRuntime {
     pub sysproxy: Arc<Mutex<Option<SysProxyManager>>>,
     pub sysproxy_snapshot_path: Arc<Mutex<PathBuf>>,
     pub latency_cache: Arc<RwLock<HashMap<String, u64>>>,
+    pub probe_status_cache: Arc<RwLock<HashMap<String, ProbeLatency>>>,
     pub failed_nodes: Arc<RwLock<HashSet<String>>>,
+    pub active_ruleset: AtomicRuleSet,
     pub adaptive_scorer: Arc<AdaptiveNodeScorer>,
     pub failover: Arc<EwmaAutoFailoverEngine>,
     pub protocol_ladder: Arc<ProtocolLadder>,
@@ -114,7 +124,15 @@ impl DaemonRuntime {
                 std::env::temp_dir().join("flx-sysproxy-snapshot.json"),
             )),
             latency_cache: Arc::new(RwLock::new(HashMap::new())),
+            probe_status_cache: Arc::new(RwLock::new(HashMap::new())),
             failed_nodes: Arc::new(RwLock::new(HashSet::new())),
+            active_ruleset: AtomicRuleSet::new(RuleSet::from_rules(
+                &[],
+                "direct",
+                RoutingMode::Rule,
+                "direct",
+                0,
+            )),
             adaptive_scorer: Arc::new(AdaptiveNodeScorer::new()),
             failover: Arc::new(EwmaAutoFailoverEngine::default()),
             protocol_ladder: Arc::new(ProtocolLadder::new()),
@@ -194,6 +212,35 @@ impl DaemonRuntime {
         *self.mixed.write().await = Some(handle);
         self.iceberg.set_active_mixed_port(listen.port());
         Ok(listen)
+    }
+
+    /// Snapshot the current compiled `RuleSet` from authoritative `ControlPlane` state.
+    pub async fn current_ruleset(&self) -> RuleSet {
+        let snap = self.cp.routing_snapshot().await;
+        RuleSet::new(
+            snap.engine,
+            snap.mode,
+            snap.selected_outbound,
+            snap.state_version,
+        )
+    }
+
+    /// Compare `old_ruleset` against the latest `ControlPlane` routing snapshot and selectively
+    /// close ONLY active `conn_tracker` connections whose routing decision actually changed.
+    pub async fn reconcile_selective_disconnect(
+        &self,
+        old_ruleset: &RuleSet,
+    ) -> SelectiveDisconnectReport {
+        let new_ruleset = self.current_ruleset().await;
+        let (diff, closed) = self
+            .conn_tracker
+            .reconcile_route_diff(old_ruleset, &new_ruleset);
+        let _ = self.active_ruleset.swap_and_diff(new_ruleset, &[]);
+        SelectiveDisconnectReport {
+            closed_affected_conns: closed.len(),
+            preserved_conns: diff.preserved_count(),
+            closed_conn_ids: closed,
+        }
     }
 
     /// Reconcile the live Mixed inbound against the latest `ControlPlane` routing snapshot,

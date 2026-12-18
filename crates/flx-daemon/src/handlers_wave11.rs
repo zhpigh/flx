@@ -17,6 +17,7 @@ use flx_i18n::{LocaleCatalog, ResponseEnvelope};
 use serde_json::Value;
 
 use crate::handlers::err_env;
+use crate::handlers_mode::attach_selective_disconnect_facts;
 pub(crate) use crate::handlers_rules_test::handle_rules_test;
 use crate::handlers_util::{ok_connected, parse_strict_human_ctx};
 use crate::handlers_wave16::{
@@ -193,8 +194,9 @@ pub(crate) async fn handle_rules_set(
         "upsert".to_string()
     };
     let reason = dto.reason.as_deref().unwrap_or("rules.set");
+    let old_ruleset = rt.current_ruleset().await;
 
-    match inferred_action.as_str() {
+    let mut env = match inferred_action.as_str() {
         "upsert" | "add" | "update" => {
             let Some(cond_dto) = dto.condition else {
                 return crate::handlers_util::invalid_arg_env(
@@ -347,5 +349,10 @@ pub(crate) async fn handle_rules_set(
                 ),
             ),
         ),
+    };
+    if env.ok {
+        let report = rt.reconcile_selective_disconnect(&old_ruleset).await;
+        attach_selective_disconnect_facts(&mut env, &report);
     }
+    env
 }

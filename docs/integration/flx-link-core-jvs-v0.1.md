@@ -55,7 +55,7 @@ Send `status` with `{}`:
 | **`sovereign.transfer.v1`** | `contracts/transfer-contract-vectors.json` & `crates/flx-daemon/src/transfer_pipe/` | `transfer::*` (`SovereignTransferServer`, `TransferManifest`, `ChunkBitmap`, `TransferPartReceiver`, `TransferQosArbiter`, `compute_blake3_root`, `send_sandbox_file`) & `flx_daemon::link_core::{transfer_offer, transfer_accept, transfer_chunk, transfer_status, transfer_list, transfer_cancel}` | `transfer.offer`, `transfer.accept`, `transfer.chunk`, `transfer.resume`, `transfer.web_share`, `transfer.status`, `transfer.list`, `transfer.cancel` |
 | **`sovereign.sync.v1`** | `crates/flx-daemon/src/sync_pipe/` | `flx_daemon::link_core::{sync_send, sync_recv, sync_ack, sync_status}` (over `CircleManager`, `OriSyncChannel`, `ReplayWindow`) | `sync.send`, `sync.recv`, `sync.ack`, `sync.status` |
 | **`ori.crdt.sync.v1`** | `contracts/ori-crdt-sync-vectors.json` | `crdt_sync::*` (`OriSyncChannel`, `OriSyncFrame`, `OriSyncKey`, `OriCrdtStore`, `OriCrdtDelta`, `HlcClock`, `VaultCiphertext`) | Embedded E2EE wire frames over `flx` encrypted relay / P2P channel (zero relay plaintext) |
-| **`CircleManager` Multi-Circle Isolation** | `crates/flx-mesh/src/circle/` | `circle::*` (`CircleManager`, `CircleRootKey`, `IsolationPolicy`, `VpnSharePolicy`, `BridgeRule`, `PERSONAL_CIRCLE_ID`) | `circle.list`, `circle.create`, `circle.toggle`, `circle.set_vpn_share`, `circle.add_bridge`, `group.list`, `group.upsert`, `group.toggle`, `group.delete`, `group.select_pool`, `route.active_exits` |
+| **`CircleManager` Multi-Circle Isolation** | `crates/flx-mesh/src/circle/` | `circle::*` (`CircleManager`, `CircleExitFailover`, `CircleRootKey`, `IsolationPolicy`, `VpnSharePolicy`, `BridgeRule`, `PERSONAL_CIRCLE_ID`) | `circle.list`, `circle.create`, `circle.toggle`, `circle.set_vpn_share`, `circle.add_bridge`, `circle.exit_failover`, `group.list`, `group.upsert`, `group.toggle`, `group.delete`, `group.select_pool`, `route.active_exits` |
 | **`sovereign.feedback.v1`** | `contracts/feedback-contract-vectors.json` | `flx_core::feedback::*` (`FeedbackSanitizer`, `build_feedback_preview`, `validate_submit_gate`, `write_local_bundle`, `CrashNoticeStore`, `FrictionRing`) | `feedback.preview`, `feedback.submit`, `feedback.crash_pending`, `feedback.crash_dismiss`, `feedback.report_friction` |
 
 ---
@@ -447,6 +447,23 @@ Pure L1 bounded subscription scheduler (`SubScheduler`, `MAX_SCHEDULED_SUBS = 64
   flxctl --json failover status [<group>]
   flxctl --json failover evaluate [<group>] [--consecutive-failures 3] [--now-ms <ms>] [--strict-hold]
   ```
+
+---
+
+## 6.9 Per-Circle Hard-Isolated Exit Node Auto-Failover (`circle.exit_failover`)
+
+Backed by `flx_mesh::CircleExitFailover` and live `CircleManager` membership truth. Enforces `0600` UDS capability token authentication, strict `deny_unknown_fields`, fail-closed `untrusted_external` rejection (`UNAUTHORIZED`), Human-only mutation for `register` / `revoke`, permanent disqualification of revoked peers, and hard per-`circle_id` isolation (`circle_isolated: true`; exit nodes in another circle such as `work` are structurally unreachable from `personal`).
+
+- **Request `params`** (`deny_unknown` enforced):
+  - `action`: optional `"resolve"` (default) | `"register"` | `"revoke"` | `"set_health"` | `"status"`
+  - `circle_id`: target circle slug (required except optional on `status`)
+  - `requester_peer_id`: online requester peer inside `circle_id` (required for `resolve`; optional on `revoke`/`set_health` to immediately re-resolve)
+  - `peer_id`: exit candidate peer inside `circle_id` (required for `register`, `revoke`, `set_health`)
+  - `mode` / `target_group_id` / `priority` (optional on `register`; inherits circle's `vpn_share_policy` when omitted)
+  - `healthy` / `rtt_ms` (for `set_health`)
+- **Response `facts`** (`code == "OK"`):
+  - `selected_exit_peer_id` (`string | null`), `verdict` (`"selected"` | `"no_available_exit"`), `failover_occurred` (`bool`), `previous_exit_peer_id` (`string | null`), `failover_reason` (`null` | `"peer_offline_or_removed"` | `"exit_revoked"` | `"exit_unhealthy"` | `"policy_incompatible"` | `ExitDenyReason`), `circle_isolated: true`, `recent_events`.
+- **Error codes**: `INVALID_ARGUMENT` (unknown JSON field, invalid `action`/`circle_id`/`peer_id`/`mode`), `UNAUTHORIZED` (`untrusted_external`, non-Human `register`/`revoke`), `NOT_FOUND` (missing circle or peer).
 
 ---
 
