@@ -26,6 +26,7 @@ declare module 'libflx_ohos_napi.so' {
     engineHandle: bigint,
     rpcRequestJson: string
   ): string;
+  export function flx_ffi_l1_summary_json(): string;
   export function flx_string_free(nativePtr: bigint): void;
   export function flx_json_buffer_free(nativePtr: bigint): void;
 }
@@ -50,6 +51,7 @@ declare module 'libflx_ffi.so' {
     engineHandle: bigint,
     rpcRequestJson: string
   ): string;
+  export function flx_ffi_l1_summary_json(): string;
   export function flx_string_free(nativePtr: bigint): void;
   export function flx_json_buffer_free(nativePtr: bigint): void;
 }

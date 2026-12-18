@@ -37,6 +37,7 @@ object FlxNativeBridge {
         rpcRequestJson: String
     ): String
 
+    external fun flx_ffi_l1_summary_json(): String
     external fun flx_string_free(nativePtr: Long)
     external fun flx_json_buffer_free(nativePtr: Long)
 }

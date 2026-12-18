@@ -4,10 +4,13 @@
 //! validates NULL pointers and UTF-8 strings safely, and documents every `unsafe` block.
 
 mod engine;
+mod l1_summary;
 
+use std::collections::HashSet;
 use std::ffi::{CString, c_char, c_void};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::ptr;
+use std::sync::{Mutex, OnceLock};
 
 /// Hard upper bound (1 MiB) for scanning incoming C strings across the FFI boundary.
 pub const MAX_FFI_CSTR_BYTES: usize = 1024 * 1024;
@@ -21,6 +24,8 @@ pub use crate::engine::{
     FLX_ERR_UNAUTHORIZED, FLX_FFI_ABI_MAJOR, FLX_FFI_ABI_MINOR, FLX_FFI_ABI_PACKED,
     FLX_FFI_ABI_PATCH, FLX_OK, FlxEngine, ProtectFn,
 };
+use crate::l1_summary::build_l1_summary_json;
+pub use crate::l1_summary::{FFI_L1_SUMMARY_SCHEMA_V1, SCHEMA_SOVEREIGN_TUNNEL_V1};
 
 /// Cross-platform tunnel handle matching `typedef intptr_t flx_tun_handle_t;`.
 pub type FlxTunHandle = isize;
@@ -37,7 +42,12 @@ pub struct FlxJsonBuffer {
     pub status_code: i32,
 }
 
-fn alloc_json_buffer(status_code: i32, payload: String) -> FlxJsonBuffer {
+fn live_ffi_strings() -> &'static Mutex<HashSet<usize>> {
+    static LIVE_STRINGS: OnceLock<Mutex<HashSet<usize>>> = OnceLock::new();
+    LIVE_STRINGS.get_or_init(|| Mutex::new(HashSet::new()))
+}
+
+fn alloc_c_string(payload: String) -> Option<(*mut c_char, usize)> {
     // Strip interior NUL bytes defensively so CString conversion never fails on UTF-8 JSON.
     let sanitized = if payload.as_bytes().contains(&0) {
         payload.replace('\0', "")
@@ -45,13 +55,23 @@ fn alloc_json_buffer(status_code: i32, payload: String) -> FlxJsonBuffer {
         payload
     };
     let len = sanitized.len();
-    match CString::new(sanitized) {
-        Ok(cs) => FlxJsonBuffer {
-            data: cs.into_raw(),
+    let cs = CString::new(sanitized).ok()?;
+    let raw = cs.into_raw();
+    let mut guard = live_ffi_strings()
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    guard.insert(raw as usize);
+    Some((raw, len))
+}
+
+fn alloc_json_buffer(status_code: i32, payload: String) -> FlxJsonBuffer {
+    match alloc_c_string(payload) {
+        Some((data, len)) => FlxJsonBuffer {
+            data,
             len,
             status_code,
         },
-        Err(_) => FlxJsonBuffer {
+        None => FlxJsonBuffer {
             data: ptr::null_mut(),
             len: 0,
             status_code: FLX_ERR_OUT_OF_MEMORY,
@@ -305,19 +325,42 @@ pub unsafe extern "C" fn flx_engine_handle_rpc(
     })
 }
 
+/// Returns a heap-allocated NUL-terminated UTF-8 JSON summary describing L1 transport
+/// capabilities (`protocol_ladder`, `pq_hybrid`, `l1_pipes`, `routing_modes`).
+///
+/// Caller MUST release the returned pointer via `flx_string_free`.
+#[unsafe(no_mangle)]
+pub extern "C" fn flx_ffi_l1_summary_json() -> *mut c_char {
+    catch_unwind(|| {
+        alloc_c_string(build_l1_summary_json())
+            .map(|(ptr, _)| ptr)
+            .unwrap_or(ptr::null_mut())
+    })
+    .unwrap_or(ptr::null_mut())
+}
+
 /// Releases a NUL-terminated UTF-8 string allocated by `flx_ffi`.
-/// Passing NULL is a safe no-op.
+/// Passing NULL or an already-freed pointer is a safe no-op.
 ///
 /// # Safety
-/// `ptr` must be NULL or a pointer previously returned by `flx_ffi` and not yet freed.
+/// `ptr` must be NULL or a pointer previously returned by `flx_ffi`.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn flx_string_free(ptr: *mut c_char) {
     let _ = catch_unwind(AssertUnwindSafe(|| {
         if ptr.is_null() {
             return;
         }
-        // SAFETY: `ptr` was produced by `CString::into_raw` inside `flx_ffi` and has not been
-        // freed yet (caller contract in `flx_core.h`).
+        let owned = {
+            let mut guard = live_ffi_strings()
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            guard.remove(&(ptr as usize))
+        };
+        if !owned {
+            return;
+        }
+        // SAFETY: `ptr` was recorded by `alloc_c_string` from `CString::into_raw` and atomically
+        // removed from `LIVE_STRINGS` above, guaranteeing exclusive single-free ownership.
         unsafe {
             drop(CString::from_raw(ptr));
         }

@@ -67,11 +67,73 @@ static void assert_contains(const char *haystack, const char *needle, const char
     }
 }
 
+static void assert_valid_utf8(const char *s, const char *label) {
+    assert(s != NULL);
+    const unsigned char *p = (const unsigned char *)s;
+    while (*p != 0) {
+        if (*p < 0x80u) {
+            p += 1;
+        } else if ((*p & 0xE0u) == 0xC0u) {
+            if (*p < 0xC2u || (p[1] & 0xC0u) != 0x80u) {
+                fprintf(stderr, "FAIL [%s]: invalid 2-byte UTF-8 sequence\n", label);
+                exit(1);
+            }
+            p += 2;
+        } else if ((*p & 0xF0u) == 0xE0u) {
+            if ((p[1] & 0xC0u) != 0x80u || (p[2] & 0xC0u) != 0x80u) {
+                fprintf(stderr, "FAIL [%s]: invalid 3-byte UTF-8 sequence\n", label);
+                exit(1);
+            }
+            p += 3;
+        } else if ((*p & 0xF8u) == 0xF0u && *p <= 0xF4u) {
+            if ((p[1] & 0xC0u) != 0x80u || (p[2] & 0xC0u) != 0x80u || (p[3] & 0xC0u) != 0x80u) {
+                fprintf(stderr, "FAIL [%s]: invalid 4-byte UTF-8 sequence\n", label);
+                exit(1);
+            }
+            p += 4;
+        } else {
+            fprintf(stderr, "FAIL [%s]: invalid UTF-8 lead byte 0x%02x\n", label, *p);
+            exit(1);
+        }
+    }
+}
+
 int main(void) {
     /* 1. Semantic ABI version verification */
     uint32_t ver = flx_abi_version();
     assert(ver == FLX_FFI_ABI_PACKED);
     assert((ver >> 16) == FLX_FFI_ABI_MAJOR);
+
+    /* 1b. Read-only L1 summary C ABI: valid UTF-8 JSON, key fields, NULL & double-free safety */
+    char *l1_json = flx_ffi_l1_summary_json();
+    assert(l1_json != NULL);
+    size_t l1_len = strlen(l1_json);
+    assert(l1_len > 2u && l1_json[0] == '{' && l1_json[l1_len - 1u] == '}');
+    assert_valid_utf8(l1_json, "l1_summary.utf8");
+    assert_contains(l1_json, "\"schema\":\"flx.ffi.l1_summary.v1\"", "l1_summary.schema");
+    assert_contains(l1_json, "\"protocol_ladder\"", "l1_summary.protocol_ladder");
+    assert_contains(l1_json, "\"default_tier\":\"quic_high_throughput\"", "l1_summary.default_tier");
+    assert_contains(l1_json, "\"stealth_tcp_utls\"", "l1_summary.stealth_tier");
+    assert_contains(l1_json, "\"covert_tunnel\"", "l1_summary.covert_tier");
+    assert_contains(l1_json, "\"fallback\"", "l1_summary.fallback_tier");
+    assert_contains(l1_json, "\"pq_hybrid\"", "l1_summary.pq_hybrid");
+    assert_contains(l1_json, "\"label\":\"X25519+ML-KEM-768\"", "l1_summary.pq_label");
+    assert_contains(l1_json, "\"suite\":\"hybrid_x25519_ml_kem_768\"", "l1_summary.pq_suite");
+    assert_contains(l1_json, "\"l1_pipes\"", "l1_summary.l1_pipes");
+    assert_contains(l1_json, "\"sovereign.stream.v1\"", "l1_summary.pipe_stream");
+    assert_contains(l1_json, "\"sovereign.transfer.v1\"", "l1_summary.pipe_transfer");
+    assert_contains(l1_json, "\"sovereign.sync.v1\"", "l1_summary.pipe_sync");
+    assert_contains(l1_json, "\"sovereign.tunnel.v1\"", "l1_summary.pipe_tunnel");
+    assert_contains(l1_json, "\"routing_modes\":[\"rule\",\"global\",\"direct\"]", "l1_summary.routing_modes");
+
+    /* Verify repeated call determinism + safe double-free boundary guard */
+    char *l1_json_2 = flx_ffi_l1_summary_json();
+    assert(l1_json_2 != NULL);
+    assert(strcmp(l1_json, l1_json_2) == 0);
+    flx_string_free(l1_json);
+    flx_string_free(l1_json); /* guarded double-free no-op */
+    flx_string_free(l1_json_2);
+    flx_string_free(l1_json_2); /* guarded double-free no-op */
 
     /* 2. Negative controls: NULL handles and malformed inputs MUST NOT crash */
     flx_engine_destroy(NULL);
@@ -198,7 +260,7 @@ int main(void) {
     close(pipe_fds[1]);
 
     flx_engine_destroy(engine);
-    printf("PASS flx-ffi C11 real link & execution harness (ABI 0x%08x, status/mode.set/6-theme/taint/protect/tunnel/free clean)\n", ver);
+    printf("PASS flx-ffi C11 real link & execution harness (ABI 0x%08x, l1_summary/status/mode.set/6-theme/taint/protect/tunnel/free clean)\n", ver);
     return 0;
 }
 C_EOF

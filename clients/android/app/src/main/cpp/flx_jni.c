@@ -215,6 +215,15 @@ Java_dev_flx_android_ffi_FlxNativeBridge_flx_1engine_1handle_1rpc(
     return result;
 }
 
+JNIEXPORT jstring JNICALL
+Java_dev_flx_android_ffi_FlxNativeBridge_flx_1ffi_1l1_1summary_1json(JNIEnv *env, jobject thiz) {
+    (void)thiz;
+    char *raw = flx_ffi_l1_summary_json();
+    jstring result = (*env)->NewStringUTF(env, raw != NULL ? raw : "{}");
+    flx_string_free(raw);
+    return result;
+}
+
 JNIEXPORT void JNICALL
 Java_dev_flx_android_ffi_FlxNativeBridge_flx_1string_1free(JNIEnv *env, jobject thiz, jlong ptr) {
     (void)env;

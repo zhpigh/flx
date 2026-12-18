@@ -162,6 +162,14 @@ public final class FlxCoreFfiEngine {
         flx_abi_version()
     }
 
+    public static func l1SummaryJson() -> String? {
+        guard let ptr = flx_ffi_l1_summary_json() else {
+            return nil
+        }
+        defer { flx_string_free(ptr) }
+        return String(cString: ptr)
+    }
+
     public static func freeCString(_ ptr: UnsafeMutablePointer<CChar>?) {
         flx_string_free(ptr)
     }

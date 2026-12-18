@@ -288,7 +288,7 @@ function startTestServer() {
       'zh-Hans': { rule: '规则', global: '全局', direct: '直连' },
       de: { rule: 'Regeln', global: 'Global', direct: 'Direkt' },
       ar: { rule: '\u0642\u0648\u0627\u0639\u062f', global: '\u0634\u0627\u0645\u0644', direct: '\u0645\u0628\u0627\u0634\u0631' },
-      en: { rule: 'Rule', global: 'Global', direct: 'Direct' }
+      en: { rule: 'Rules', global: 'Global', direct: 'Direct' }
     };
     const table = names[loc] || names.en;
     return table[mode] || mode;
@@ -1625,6 +1625,16 @@ function runGate2Static() {
     }
   }
 
+  const forbiddenModeRe = /分流模式|智能分流|全局代理/;
+  for (const file of [path.join(PUBLIC_DIR, 'i18n.js'), path.join(PUBLIC_DIR, 'index.html'), path.join(PUBLIC_DIR, 'app.js')]) {
+    const lines = fs.readFileSync(file, 'utf8').split('\n');
+    for (let i = 0; i < lines.length; i += 1) {
+      if (forbiddenModeRe.test(lines[i])) {
+        brandViolations.push({ file: path.relative(WEBUI_DIR, file), line: i + 1, snippet: `legacy mode wording: ${lines[i].trim()}` });
+      }
+    }
+  }
+
   return {
     passed: emojiViolations.length === 0 && jsViolations.length === 0 && cssViolations.length === 0 && cdnViolations.length === 0 && brandViolations.length === 0,
     filesScanned: allFiles.length,
@@ -1840,6 +1850,7 @@ async function main() {
 
     /* Gate 3 — Multi-Viewport (800x640 & 1280x800) & Multi-Language Matrix, Core Net Width >= 520px, Tri-State Atomic Theme & Language Popover */
     const viewports = [
+      { label: 'mobile-375', width: 375, height: 812 },
       { label: 'router-800', width: 800, height: 640 },
       { label: 'desktop-1280', width: 1280, height: 800 }
     ];
@@ -2187,6 +2198,40 @@ async function main() {
       const circleViewPeersRendered = document.querySelectorAll('[data-role="mesh-peer-row"]').length === 1 && (document.body.innerText || '').includes('mom-ipad');
 
       window.__FLX_ROUTER_TEST_API__.setTab('overview');
+      /* Wave 82B: Routing Rules 3-way control (Rules / Global / Direct) + L1 Transport Summary graceful degradation & populated states */
+      const rrCtrl = document.querySelector('[data-role="routing-rules-control"]');
+      const rrTextEn = rrCtrl ? (rrCtrl.innerText || '') : '';
+      const rrModes = Array.from(document.querySelectorAll('[data-action="set-mode"]')).map((b) => b.getAttribute('data-mode'));
+      const wave82bRoutingEnOk = Boolean(
+        rrCtrl && rrTextEn.includes('Routing Rules') && rrTextEn.includes('Rules')
+        && rrTextEn.includes('Global') && rrTextEn.includes('Direct')
+        && JSON.stringify(rrModes) === JSON.stringify(['rule', 'global', 'direct'])
+      );
+      window.__FLX_ROUTER_TEST_API__.setL1Summary(null);
+      const l1DegradedEl = document.querySelector('[data-role="l1-transport-summary"]');
+      const l1DegradedText = l1DegradedEl ? (l1DegradedEl.innerText || '') : '';
+      const l1DegradedPipesUnknown = Array.from(document.querySelectorAll('[data-l1-pipe]')).every((el) => el.getAttribute('data-pipe-state') === 'unknown');
+      const wave82bDegradedOk = Boolean(l1DegradedEl && l1DegradedText.includes('—') && l1DegradedPipesUnknown);
+      window.__FLX_ROUTER_TEST_API__.setL1Summary({
+        protocol_ladder: { active_tier: 'quic_high_throughput' },
+        pq_hybrid: { enabled: true, label: 'X25519+ML-KEM-768' },
+        split_dns: { cache_hits: 42, cache_entries: 128 },
+        l1_pipes: { stream: { ready: true }, transfer: { ready: true }, sync: { ready: true }, tunnel: { ready: false } }
+      });
+      const l1PopEl = document.querySelector('[data-role="l1-transport-summary"]');
+      const l1PopText = l1PopEl ? (l1PopEl.innerText || '') : '';
+      const l1PipeNames = Array.from(document.querySelectorAll('[data-l1-pipe]')).map((el) => el.getAttribute('data-l1-pipe'));
+      const l1NoGarishColor = Boolean(l1PopEl && !l1PopEl.querySelector('.pill-success,.pill-accent,.is-connected'));
+      const wave82bPopulatedOk = Boolean(
+        l1PopEl && l1PopText.includes('QUIC') && l1PopText.includes('X25519+ML-KEM-768')
+        && l1PopText.includes('42 / 128') && l1NoGarishColor
+        && JSON.stringify(l1PipeNames) === JSON.stringify(['stream', 'transfer', 'sync', 'tunnel'])
+        && document.querySelector('[data-l1-pipe="stream"]').getAttribute('data-pipe-state') === 'ready'
+        && document.querySelector('[data-l1-pipe="tunnel"]').getAttribute('data-pipe-state') === 'idle'
+      );
+      window.__FLX_ROUTER_TEST_API__.setL1Summary(null);
+      const wave82bOk = Boolean(wave82bRoutingEnOk && wave82bDegradedOk && wave82bPopulatedOk);
+
       const capsuleEl = document.querySelector('[data-role="active-exits-capsule"]');
       const capsuleOk = Boolean(capsuleEl);
       if (capsuleEl) capsuleEl.click();
@@ -2267,7 +2312,8 @@ async function main() {
         oversizedRejected,
         emptyNodesClean,
         hasQrSvg,
-        wave36Ok
+        wave36Ok,
+        wave82bOk
       };
     })()`);
 
@@ -2282,9 +2328,11 @@ async function main() {
     const redundantCircles = (rpcCheck.afterQuiet['circle.list'] || 0) - (rpcCheck.before['circle.list'] || 0);
     const redundantGroups = (rpcCheck.afterQuiet['group.list'] || 0) - (rpcCheck.before['group.list'] || 0);
     const redundantExits = (rpcCheck.afterQuiet['route.active_exits'] || 0) - (rpcCheck.before['route.active_exits'] || 0);
+    const redundantLadder = (rpcCheck.afterQuiet['route.ladder_status'] || 0) - (rpcCheck.before['route.ladder_status'] || 0);
+    const redundantDnsStats = (rpcCheck.afterQuiet['dns.stats'] || 0) - (rpcCheck.before['dns.stats'] || 0);
     const rpcFailures = [];
-    if (redundantNodes !== 0 || redundantLeases !== 0 || redundantProxies !== 0 || redundantAudit !== 0 || redundantMeshStatus !== 0 || redundantMeshPeers !== 0 || redundantLiquidStatus !== 0 || redundantRulesList !== 0 || redundantCircles !== 0 || redundantGroups !== 0 || redundantExits !== 0) {
-      rpcFailures.push(`Redundant full fetches during quiet state_version polling: nodes=${redundantNodes}, leases=${redundantLeases}, proxies=${redundantProxies}, audit=${redundantAudit}, meshStatus=${redundantMeshStatus}, meshPeers=${redundantMeshPeers}, liquidStatus=${redundantLiquidStatus}, rulesList=${redundantRulesList}, circles=${redundantCircles}, groups=${redundantGroups}, exits=${redundantExits}`);
+    if (redundantNodes !== 0 || redundantLeases !== 0 || redundantProxies !== 0 || redundantAudit !== 0 || redundantMeshStatus !== 0 || redundantMeshPeers !== 0 || redundantLiquidStatus !== 0 || redundantRulesList !== 0 || redundantCircles !== 0 || redundantGroups !== 0 || redundantExits !== 0 || redundantLadder !== 0 || redundantDnsStats !== 0) {
+      rpcFailures.push(`Redundant full fetches during quiet state_version polling: nodes=${redundantNodes}, leases=${redundantLeases}, proxies=${redundantProxies}, audit=${redundantAudit}, meshStatus=${redundantMeshStatus}, meshPeers=${redundantMeshPeers}, liquidStatus=${redundantLiquidStatus}, rulesList=${redundantRulesList}, circles=${redundantCircles}, groups=${redundantGroups}, exits=${redundantExits}, ladder=${redundantLadder}, dnsStats=${redundantDnsStats}`);
     }
     if (!rpcCheck.diagOk) rpcFailures.push('Single-URL diagnose RPC failed or did not return 4 stages');
     if (!rpcCheck.ruleTestUiOk) rpcFailures.push('Wave 11A rules.test UI verdict verification failed');
@@ -2308,6 +2356,7 @@ async function main() {
     if (!rpcCheck.emptyNodesClean) rpcFailures.push('Wave 15B P1-2 clearing all user nodes did not empty state.nodes');
     if (!rpcCheck.hasQrSvg) rpcFailures.push('LAN Push pure-SVG QR failed to render');
     if (!rpcCheck.wave36Ok) rpcFailures.push('Wave 36 multi-circle / outbound group / feedback drawer verification failed');
+    if (!rpcCheck.wave82bOk) rpcFailures.push('Wave 82B routing rules (Rules/Global/Direct) or L1 transport summary verification failed');
     // Reset circles & groups to clean default state after Gate 4
     srv.daemonState.circles = srv.daemonState.circles.filter((c) => c.circle_id === 'personal');
     srv.daemonState.circles[0].vpn_share_policy = { mode: 'disabled', target_group_id: null };
@@ -2362,9 +2411,11 @@ async function main() {
       });
       const text = document.getElementById('flx-router-app').innerText || '';
       const enSentences = text.match(/\\b[A-Z][a-z]{2,}\\s+[a-z]{2,}\\s+[a-z]{2,}\\b/g) || [];
-      return { verbatim: text.includes(sentinel), enSentences };
+      const zhRoutingOk = text.includes('分流规则') && text.includes('规则') && text.includes('全局') && text.includes('直连')
+        && !text.includes('分流模式') && !text.includes('智能分流') && !text.includes('全局代理');
+      return { verbatim: text.includes(sentinel), enSentences, zhRoutingOk };
     })()`);
-    if (!zhProbe.verbatim || zhProbe.enSentences.length !== 0) i18nFailures.push(`zh-Hans probe failed: ${JSON.stringify(zhProbe)}`);
+    if (!zhProbe.verbatim || zhProbe.enSentences.length !== 0 || !zhProbe.zhRoutingOk) i18nFailures.push(`zh-Hans probe failed: ${JSON.stringify(zhProbe)}`);
     const g5 = { passed: i18nFailures.length === 0, enCjkCount: enProbe.cjkCount, failures: i18nFailures };
 
     /* Gate 6 — Three-Layer Zero-Flicker Gate (MutationObserver=0, 0 running animations, 3s Idle Diff=0.0000%) */

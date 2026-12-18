@@ -1,112 +1,32 @@
-(function (root) {
+(function(root){
 'use strict';
-function parseEnvelope(raw) {
-var env = (raw && raw.result && typeof raw.result === 'object') ? raw.result : (raw || {});
-return {
-ok: Boolean(env.ok),
-code: typeof env.code === 'string' ? env.code : (env.ok ? 'OK' : 'INTERNAL_ERROR'),
-step_id: typeof env.step_id === 'string' ? env.step_id : null,
-retryable: Boolean(env.retryable),
-facts: env.facts && typeof env.facts === 'object' ? env.facts : {},
-active_locale: typeof env.active_locale === 'string' ? env.active_locale : 'en',
-direction: env.direction === 'rtl' ? 'rtl' : 'ltr',
-message_key: typeof env.message_key === 'string' ? env.message_key : '',
-params: env.params && typeof env.params === 'object' ? env.params : {},
-message: env.message !== undefined ? env.message : '',
-next_action: env.next_action !== undefined ? env.next_action : null,
-diagnostic: env.diagnostic !== undefined ? env.diagnostic : null
-};
+function parseEnvelope(raw){
+var e=(raw&&raw.result&&typeof raw.result==='object')?raw.result:(raw||{});
+return{ok:Boolean(e.ok),code:typeof e.code==='string'?e.code:(e.ok?'OK':'INTERNAL_ERROR'),step_id:typeof e.step_id==='string'?e.step_id:null,retryable:Boolean(e.retryable),facts:e.facts&&typeof e.facts==='object'?e.facts:{},active_locale:typeof e.active_locale==='string'?e.active_locale:'en',direction:e.direction==='rtl'?'rtl':'ltr',message_key:typeof e.message_key==='string'?e.message_key:'',params:e.params&&typeof e.params==='object'?e.params:{},message:e.message!==undefined?e.message:'',next_action:e.next_action!==undefined?e.next_action:null,diagnostic:e.diagnostic!==undefined?e.diagnostic:null};
 }
-function createRouterRpc(options) {
-var opts = options || {};
-var rpcUrl = opts.rpcUrl || '/rpc';
-var token = opts.token || '';
-var locale = opts.locale || 'system';
-var nextId = 1;
-var lastSyncedVersion = -1;
-var callCounts = {};
-function bumpCount(method) {
-callCounts[method] = (callCounts[method] || 0) + 1;
+function createRouterRpc(o){
+o=o||{};
+var u=o.rpcUrl||'/rpc',tk=o.token||'',loc=o.locale||'system',nid=1,lsv=-1,cc={};
+function call(m,p,ol){
+cc[m]=(cc[m]||0)+1;
+var req={jsonrpc:'2.0',id:nid++,method:m,params:p||{},locale:ol||loc},hd={'Content-Type':'application/json'};
+if(tk){req.token=tk;hd['X-Flx-Token']=tk;}
+return fetch(u,{method:'POST',headers:hd,body:JSON.stringify(req)}).then(function(r){return r.json();}).then(parseEnvelope);
 }
-function call(method, params, overrideLocale) {
-bumpCount(method);
-var req = {
-jsonrpc: '2.0',
-id: nextId,
-method: method,
-params: params || {},
-locale: overrideLocale || locale
-};
-nextId += 1;
-if (token) req.token = token;
-var headers = { 'Content-Type': 'application/json' };
-if (token) headers['X-Flx-Token'] = token;
-return fetch(rpcUrl, {
-method: 'POST',
-headers: headers,
-body: JSON.stringify(req)
-}).then(function (resp) {
-return resp.json();
-}).then(function (json) {
-return parseEnvelope(json);
-});
-}
-function syncIncremental(forceFull, overrideLocale) {
-var loc = overrideLocale || locale;
-return call('status', {}, loc).then(function (statusEnv) {
-if (!statusEnv.ok) {
-return { changed: false, statusEnv: statusEnv };
-}
-var sv = typeof statusEnv.facts.state_version === 'number' ? statusEnv.facts.state_version : 0;
-if (!forceFull && lastSyncedVersion >= 0 && sv <= lastSyncedVersion) {
-return { changed: false, stateVersion: sv, statusEnv: statusEnv };
-}
-return Promise.all([
-call('nodes.list', {}, loc),
-call('lease.list', {}, loc),
-call('isolated_proxy.list', {}, loc),
-call('audit.list', {}, loc),
-call('mesh.status', {}, loc).catch(function () { return null; }),
-call('mesh.peers', {}, loc).catch(function () { return null; }),
-call('liquid.status', {}, loc).catch(function () { return null; }),
-call('rules.list', {}, loc).catch(function () { return null; }),
-call('sub.list', {}, loc).catch(function () { return null; }),
-call('circle.list', {}, loc).catch(function () { return null; }),
-call('group.list', {}, loc).catch(function () { return null; }),
-call('route.active_exits', {}, loc).catch(function () { return null; })
-]).then(function (res) {
-lastSyncedVersion = sv;
-return {
-changed: true,
-stateVersion: sv,
-statusEnv: statusEnv,
-nodesEnv: res[0],
-leasesEnv: res[1],
-proxiesEnv: res[2],
-auditEnv: res[3],
-meshStatusEnv: res[4],
-meshPeersEnv: res[5],
-liquidStatusEnv: res[6],
-rulesEnv: res[7],
-subsEnv: res[8],
-circlesEnv: res[9],
-groupsEnv: res[10],
-activeExitsEnv: res[11]
-};
+function opt(m,l){return call(m,{},l).catch(function(){return null;});}
+function syncIncremental(ff,ol){
+var l=ol||loc;
+return call('status',{},l).then(function(se){
+if(!se.ok)return{changed:false,statusEnv:se};
+var sv=typeof se.facts.state_version==='number'?se.facts.state_version:0;
+if(!ff&&lsv>=0&&sv<=lsv)return{changed:false,stateVersion:sv,statusEnv:se};
+return Promise.all([call('nodes.list',{},l),call('lease.list',{},l),call('isolated_proxy.list',{},l),call('audit.list',{},l),opt('mesh.status',l),opt('mesh.peers',l),opt('liquid.status',l),opt('rules.list',l),opt('sub.list',l),opt('circle.list',l),opt('group.list',l),opt('route.active_exits',l),opt('route.ladder_status',l),opt('dns.stats',l)]).then(function(r){
+lsv=sv;
+return{changed:true,stateVersion:sv,statusEnv:se,nodesEnv:r[0],leasesEnv:r[1],proxiesEnv:r[2],auditEnv:r[3],meshStatusEnv:r[4],meshPeersEnv:r[5],liquidStatusEnv:r[6],rulesEnv:r[7],subsEnv:r[8],circlesEnv:r[9],groupsEnv:r[10],activeExitsEnv:r[11],ladderEnv:r[12],dnsStatsEnv:r[13]};
 });
 });
 }
-return {
-setLocale: function (loc) { locale = loc || 'system'; },
-call: call,
-syncIncremental: syncIncremental,
-getLastSyncedVersion: function () { return lastSyncedVersion; },
-getCallCounts: function () { return Object.assign({}, callCounts); },
-parseEnvelope: parseEnvelope
-};
+return{setLocale:function(l){loc=l||'system';},call:call,syncIncremental:syncIncremental,getLastSyncedVersion:function(){return lsv;},getCallCounts:function(){return Object.assign({},cc);},parseEnvelope:parseEnvelope};
 }
-root.FlxRouterRpc = {
-createRouterRpc: createRouterRpc,
-parseEnvelope: parseEnvelope
-};
+root.FlxRouterRpc={createRouterRpc:createRouterRpc,parseEnvelope:parseEnvelope};
 })(window);

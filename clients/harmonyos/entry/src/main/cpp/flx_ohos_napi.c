@@ -320,6 +320,15 @@ static napi_value napi_flx_engine_handle_rpc(napi_env env, napi_callback_info in
     return out;
 }
 
+static napi_value napi_flx_ffi_l1_summary_json(napi_env env, napi_callback_info info) {
+    (void)info;
+    char *raw = flx_ffi_l1_summary_json();
+    napi_value out = NULL;
+    napi_create_string_utf8(env, raw != NULL ? raw : "{}", NAPI_AUTO_LENGTH, &out);
+    flx_string_free(raw);
+    return out;
+}
+
 static napi_value napi_flx_string_free(napi_env env, napi_callback_info info) {
     size_t argc = 1;
     napi_value args[1] = { NULL };
@@ -352,6 +361,7 @@ static napi_value flx_ohos_napi_init(napi_env env, napi_value exports) {
         { "flx_tunnel_start_with_fd", NULL, napi_flx_tunnel_start_with_fd, NULL, NULL, NULL, napi_default, NULL },
         { "flx_tunnel_stop", NULL, napi_flx_tunnel_stop, NULL, NULL, NULL, napi_default, NULL },
         { "flx_engine_handle_rpc", NULL, napi_flx_engine_handle_rpc, NULL, NULL, NULL, napi_default, NULL },
+        { "flx_ffi_l1_summary_json", NULL, napi_flx_ffi_l1_summary_json, NULL, NULL, NULL, napi_default, NULL },
         { "flx_string_free", NULL, napi_flx_string_free, NULL, NULL, NULL, napi_default, NULL },
         { "flx_json_buffer_free", NULL, napi_flx_json_buffer_free, NULL, NULL, NULL, napi_default, NULL }
     };

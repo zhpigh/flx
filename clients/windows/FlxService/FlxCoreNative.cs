@@ -63,6 +63,9 @@ namespace Flx.Windows.Service
         );
 
         [DllImport(FlxCoreDll, CallingConvention = CallingConvention.Cdecl)]
+        public static extern IntPtr flx_ffi_l1_summary_json();
+
+        [DllImport(FlxCoreDll, CallingConvention = CallingConvention.Cdecl)]
         public static extern void flx_string_free(IntPtr ptr);
 
         [DllImport(FlxCoreDll, CallingConvention = CallingConvention.Cdecl)]
@@ -94,6 +97,21 @@ namespace Flx.Windows.Service
             finally
             {
                 flx_json_buffer_free(buf);
+            }
+        }
+        /// <summary>Returns the read-only L1 transport capability JSON summary.</summary>
+        public static string GetL1SummaryJson()
+        {
+            IntPtr ptr = flx_ffi_l1_summary_json();
+            try
+            {
+                return ptr != IntPtr.Zero
+                    ? (Marshal.PtrToStringUTF8(ptr) ?? "{}")
+                    : "{}";
+            }
+            finally
+            {
+                flx_string_free(ptr);
             }
         }
     }
