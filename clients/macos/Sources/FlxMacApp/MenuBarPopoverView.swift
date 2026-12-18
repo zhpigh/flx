@@ -123,7 +123,7 @@ private struct MenuBarNodeRow: View {
         _flxPlainBtn(
             flxHList(alignment: .center, spacing: 8, [
                 SignalStrengthBars(display: latencyDisplay, palette: palette, compact: true).flxFrame(width: 12),
-                flxText(node.name, 12.5, isSelected ? .semibold : .regular, palette.textPrimary).flxLineLimit(1),
+                flxText(NodeDisplayFormatter.humanizedNodeLabel(for: node, localeStore: localeStore), 12.5, isSelected ? .semibold : .regular, palette.textPrimary).flxLineLimit(1),
                 flxSpacer(6),
                 flxText(latencyText(for: latencyDisplay, localeStore: localeStore), 11.5, .regular, craftLatencyColor(for: latencyDisplay, palette: palette), .monospaced).ltrTechnicalField(),
                 flxIcon("checkmark", 10, .semibold, palette.accent).flxOpacity(isSelected ? 1.0 : 0.0).flxFrame(width: 12)

@@ -3,26 +3,32 @@
 import FlxClientCore
 import SwiftUI
 
-/// Page 0 (`Home`): Minimalist 3-tier executive overview.
+/// Page 0 (`Home`): Executive overview with Hero control card, Top 4 quick-switch nodes,
+/// 3-state routing mode card with plain-language status, and Live Connections + Mesh summary strip.
 struct HomeOverviewView: View {
     @ObservedObject var viewModel: AppViewModel
     @ObservedObject var themeController: ThemeController
     @ObservedObject var localeStore: GlobalLocaleStore
 
-    @State private var hoveredPill: String?
-    @State private var hoveredConnId: String?
-    @State private var isRefreshHovered: Bool = false
+    @State private var hoveredTileId: String?
 
     private var palette: FlxCraftPalette { FlxCraftPalette.resolve(themeController.resolvedTheme) }
+    private var currentMode: RoutingMode { viewModel.status?.mode ?? .rule }
 
     var body: AnyView {
-        var items: [AnyView] = [AnyView(HomeHeroControlCard(viewModel: viewModel, palette: palette, localeStore: localeStore))]
+        var items: [AnyView] = [
+            AnyView(HomeHeroControlCard(viewModel: viewModel, palette: palette, localeStore: localeStore))
+        ]
         if viewModel.status?.pendingTx != nil { items.append(alertStrip) }
-        items.append(summaryPillsRow)
-        items.append(liveConnectionsCard)
+        if viewModel.totalActiveAiGovernanceCount > 0 { items.append(aiActiveNoticeStrip) }
+        items.append(quickNodesCard)
+        items.append(routingModeCard)
+        items.append(liveAndMeshSummaryCard)
+        if let fb = activeInlineFeedback { items.append(inlineFeedbackRow(fb)) }
 
         return flxScroll(.vertical, indicators: false,
-            flxVList(alignment: .leading, spacing: 14, items).flxPad(.top, 38).flxPad(.horizontal, 24).flxPad(.bottom, 24)
+            flxVList(alignment: .leading, spacing: 12, items)
+                .flxPad(.top, 34).flxPad(.horizontal, 24).flxPad(.bottom, 20)
         )
         .flxClip().flxFlexFrame(maxWidth: .infinity, maxHeight: .infinity).flxFillBg(palette.stage)
         .flxOnAppear {
@@ -33,6 +39,8 @@ struct HomeOverviewView: View {
             flxTask { await viewModel.fetchActiveExits() }
         }
     }
+
+    // MARK: - Banners
 
     private var alertStrip: AnyView {
         flxHList(spacing: 8, [
@@ -48,93 +56,293 @@ struct HomeOverviewView: View {
         ]).flxPad(.horizontal, 14).flxFrame(height: 38).craftElevatedCard(palette: palette, cornerRadius: 10)
     }
 
-    private var summaryPillsRow: AnyView {
-        let enabledRules = viewModel.userRules.filter(\.enabled).count
-        let onlinePeers = viewModel.meshPeers.filter { $0.linkTruth.isVerified }.count
-        let aiCount = viewModel.totalActiveAiGovernanceCount
-        var pills: [AnyView] = [
-            summaryPill(id: "rules", symbol: "line.3.horizontal.decrease.circle", title: localeStore.ui("home.pill_rules", params: ["count": "\(enabledRules)"]), dotColor: enabledRules > 0 ? palette.accent : nil) { viewModel.selectPage(.rules) },
-            summaryPill(id: "mesh", symbol: "laptopcomputer.and.iphone", title: localeStore.ui("home.pill_mesh", params: ["count": "\(onlinePeers)"]), dotColor: onlinePeers > 0 ? palette.statusGreen : nil) { viewModel.selectPage(.devices) }
-        ]
-        if aiCount > 0 {
-            pills.append(summaryPill(id: "ai", symbol: "sparkles", title: localeStore.ui("home.pill_ai_active", params: ["count": "\(aiCount)"]), dotColor: palette.statusAmber) { viewModel.selectPage(.ai) })
-        }
-        pills.append(flxSpacer(0))
-        return flxHList(spacing: 8, pills).flxPad(.horizontal, 2)
-    }
-
-    private func summaryPill(id: String, symbol: String, title: String, dotColor: Color?, action: @escaping () -> Void) -> AnyView {
-        let isHovered = hoveredPill == id
-        var items: [AnyView] = [flxIcon(symbol, 11.5, .regular, isHovered ? palette.textPrimary : palette.textSecondary)]
-        if let dotColor { items.append(CraftStatusDot(color: dotColor, size: 5.5)) }
-        items.append(flxText(title, 12, .medium, palette.textPrimary).flxLineLimit(1).flxFixed(horizontal: true, vertical: false))
-        items.append(flxIcon("chevron.right", 9, .semibold, palette.textTertiary))
+    private var aiActiveNoticeStrip: AnyView {
+        let count = viewModel.totalActiveAiGovernanceCount
+        let isHovered = hoveredTileId == "__ai_notice"
         return _flxPlainBtn(
-            flxHList(spacing: 6, items)
-                .flxPad(.horizontal, 14).flxFrame(height: 32)
-                .craftCapsuleSurface(fill: isHovered ? palette.rowHoverFill : palette.cardSurface, border: palette.cardBorder, lineWidth: 0.5)
-                .flxPad(.horizontal, 2).contentShape(Capsule()).flxAny(),
-            action: action
-        ).flxHover { hovering in hoveredPill = hovering ? id : (hoveredPill == id ? nil : hoveredPill) }
+            flxHList(spacing: 8, [
+                flxIcon("sparkles", 12, .medium, palette.textSecondary),
+                CraftStatusDot(color: palette.statusAmber, size: 5.5),
+                flxText(localeStore.ui("home.pill_ai_active", params: ["count": "\(count)"]), 12, .medium, palette.textPrimary),
+                flxSpacer(),
+                flxIcon("chevron.right", 9.5, .semibold, palette.textTertiary)
+            ])
+            .flxPad(.horizontal, 14).flxFrame(height: 36)
+            .craftBoxSurface(fill: isHovered ? palette.rowHoverFill : palette.cardSurface, border: palette.cardBorder, radius: 10, lineWidth: 0.5)
+        ) {
+            viewModel.openSettings(section: .aiModels)
+        }.flxHover { setHover("__ai_notice", $0) }
     }
 
-    private var liveConnectionsCard: AnyView {
-        let header = flxHList(spacing: 8, [
-            flxIcon("arrow.left.arrow.right", 11.5, .medium, palette.textSecondary),
-            flxText(localeStore.ui("connect.tab_connections"), 13, .semibold, palette.textPrimary),
-            flxText("\(viewModel.recentConnections.count)", 11, .regular, palette.textTertiary, .monospaced).ltrTechnicalField(),
-            flxSpacer(8),
-            CraftBorderedButton(
-                title: localeStore.ui(viewModel.isTestingLatency ? "action.testing" : "action.test_all_speed"),
-                systemImage: viewModel.isTestingLatency ? "hourglass" : "speedometer",
-                height: 26, horizontalPadding: 9, palette: palette,
-                disabled: viewModel.userNodes.isEmpty || viewModel.isTestingLatency
-            ) { flxTask { await viewModel.testLatency() } },
-            CraftBorderedButton(
-                title: localeStore.ui(viewModel.isRecoveringNetwork ? "recover.running" : "connect.tab_heal"),
-                systemImage: "stethoscope", height: 26, horizontalPadding: 9, palette: palette,
-                disabled: viewModel.isRecoveringNetwork
-            ) { flxTask { await viewModel.recoverNetwork(reason: .manual) } },
-            _flxPlainBtn(
-                flxIcon("arrow.clockwise", 11.5, .regular, isRefreshHovered ? palette.textPrimary : palette.textSecondary)
-                    .flxFrame(width: 24, height: 24).craftBg(isRefreshHovered ? palette.rowHoverFill : .clear, radius: 6)
-            ) { flxTask { await viewModel.fetchConnections() } }.flxHover { isRefreshHovered = $0 }
-        ]).flxPad(.horizontal, 16).flxFrame(height: 44)
+    // MARK: - Card 1: Quick-Switch Top Nodes
 
-        var bodyRows: [AnyView] = []
-        if let fb = activeInlineFeedback {
-            bodyRows.append(flxHList(spacing: 6, [
-                CraftStatusDot(color: fb.isError ? palette.statusRed : palette.statusGreen, size: 5.5),
-                flxText(fb.text, 11.5, .medium, fb.isError ? palette.statusRed : palette.textPrimary).flxLineLimit(1),
-                flxSpacer()
-            ]).flxPad(.horizontal, 10).flxFrame(height: 26).craftBg(palette.inputFill, radius: 7))
+    private var quickNodesCard: AnyView {
+        let p = palette
+        let quickNodes = viewModel.homeQuickSwitchNodes
+        let isAuto = viewModel.isAutoSelectOutbound
+        let isAllHovered = hoveredTileId == "__all_nodes"
+        let isAutoHovered = hoveredTileId == "__auto_select"
+
+        var headerItems: [AnyView] = [
+            flxIcon("bolt.fill", 11.5, .medium, p.textSecondary),
+            flxText(localeStore.ui("home.quick_nodes_title"), 13, .semibold, p.textPrimary),
+            flxSpacer(8)
+        ]
+        if !quickNodes.isEmpty {
+            headerItems.append(_flxPlainBtn(
+                flxHList(spacing: 4, [
+                    flxText(localeStore.ui("nodes.auto_select_title"), 11, isAuto ? .semibold : .medium, isAuto ? p.chipActiveText : (isAutoHovered ? p.textPrimary : p.textSecondary))
+                ])
+                .flxPad(.horizontal, 9).flxFrame(height: 22)
+                .craftCapsuleSurface(
+                    fill: isAuto ? p.chipActiveFill : (isAutoHovered ? p.rowSelectedFill : p.cardSecondary),
+                    border: isAuto ? .clear : p.hairline,
+                    lineWidth: 0.5
+                )
+            ) {
+                if !isAuto { flxTask { _ = await viewModel.selectAutoFastest() } }
+            }.flxHover { setHover("__auto_select", $0) })
         }
-        if viewModel.recentConnections.isEmpty {
-            bodyRows.append(flxHList(spacing: 8, [
-                flxIcon("arrow.left.arrow.right", 12, .regular, palette.textTertiary),
-                flxText(localeStore.ui("connect.connections_empty"), 12.5, .regular, palette.textSecondary),
-                flxSpacer()
-            ]).flxPad(.vertical, 14))
+        headerItems.append(_flxPlainBtn(
+            flxHList(spacing: 4, [
+                flxText(localeStore.ui("home.quick_nodes_all"), 11.5, .medium, isAllHovered ? p.textPrimary : p.textSecondary),
+                flxIcon("chevron.right", 9, .semibold, p.textTertiary)
+            ])
+            .flxPad(.horizontal, 7).flxFrame(height: 24)
+            .craftBg(isAllHovered ? p.rowHoverFill : .clear, radius: 6)
+        ) {
+            viewModel.selectPage(.connect)
+        }.flxHover { setHover("__all_nodes", $0) })
+
+        let bodyContent: AnyView
+        if quickNodes.isEmpty {
+            bodyContent = flxHList(alignment: .center, spacing: 12, [
+                flxIcon("globe", 14, .regular, p.textTertiary),
+                flxText(localeStore.ui("home.quick_nodes_empty_hint"), 12, .regular, p.textSecondary)
+                    .flxLineLimit(2).flxFixed(horizontal: false, vertical: true),
+                flxSpacer(8),
+                CraftPrimaryButton(
+                    title: localeStore.ui("home.exit_import_cta"),
+                    systemImage: "plus",
+                    height: 30,
+                    horizontalPadding: 12,
+                    fontSize: 12,
+                    palette: p
+                ) {
+                    viewModel.lastAddError = nil
+                    viewModel.isAddSheetPresented = true
+                }
+            ]).flxPad(.vertical, 6)
         } else {
-            var connRows: [AnyView] = []
-            for (idx, conn) in viewModel.recentConnections.prefix(6).enumerated() {
-                if idx > 0 { connRows.append(flxDivider(palette.hairline)) }
-                connRows.append(LiveConnectionRow(
-                    conn: conn, isHovered: hoveredConnId == conn.id, palette: palette, localeStore: localeStore,
-                    onHoverChanged: { hovering in hoveredConnId = hovering ? conn.id : (hoveredConnId == conn.id ? nil : hoveredConnId) },
-                    onQuickRule: { target, outbound in Task { await viewModel.createQuickDomainRule(fromTarget: target, outbound: outbound) } }
-                ))
+            var rows: [AnyView] = []
+            var idx = 0
+            while idx < quickNodes.count {
+                let left = quickNodeTile(quickNodes[idx])
+                let right: AnyView = (idx + 1 < quickNodes.count)
+                    ? quickNodeTile(quickNodes[idx + 1])
+                    : AnyView(Color.clear).flxFlexFrame(maxWidth: .infinity).flxFrame(height: 44)
+                rows.append(flxHList(spacing: 8, [left, right]))
+                idx += 2
             }
-            bodyRows.append(flxVList(spacing: 0, connRows))
+            bodyContent = flxVList(spacing: 8, rows)
         }
-        return flxVList(spacing: 0, [
-            header, flxDivider(palette.hairline), flxVList(alignment: .leading, spacing: 8, bodyRows).flxPad(flxEdge(14, 10))
-        ]).flxClip().craftElevatedCard(palette: palette, cornerRadius: 12)
+
+        return flxVList(alignment: .leading, spacing: 10, [
+            flxHList(alignment: .center, spacing: 7, headerItems),
+            bodyContent
+        ]).flxPad(flxEdge(16, 14)).flxClip().craftElevatedCard(palette: p, cornerRadius: 12)
+    }
+
+    @inline(never)
+    private func quickNodeTile(_ node: OutboundNode) -> AnyView {
+        let p = palette
+        let tileId = "node:\(node.name)"
+        let isSelected = isQuickNodeSelected(node)
+        let isHovered = hoveredTileId == tileId
+        let lat = viewModel.latencyDisplay(for: node)
+        let fgPrimary = isSelected ? p.chipActiveText : p.textPrimary
+        let latText = quickLatencyLabel(for: lat)
+        let latColor = isSelected ? p.chipActiveText.opacity(0.84) : craftLatencyColor(for: lat, palette: p)
+        let leadIcon: AnyView = isSelected
+            ? flxIcon("checkmark", 10.5, .bold, p.chipActiveText).flxFrame(width: 14, alignment: .center)
+            : SignalStrengthBars(display: lat, palette: p, compact: true).flxFrame(width: 14, alignment: .center)
+
+        return _flxPlainBtn(
+            flxHList(alignment: .center, spacing: 8, [
+                leadIcon,
+                flxText(viewModel.humanizedNodeLabel(node), 12.5, isSelected ? .semibold : .medium, fgPrimary)
+                    .flxLineLimit(1, trunc: .tail),
+                flxSpacer(4),
+                flxText(latText, 11.5, .regular, latColor, .monospaced)
+                    .flxLineLimit(1).flxFixed(horizontal: true, vertical: false).ltrTechnicalField()
+            ])
+            .flxPad(.horizontal, 12).flxFrame(height: 44)
+            .flxFlexFrame(maxWidth: .infinity)
+            .craftBoxSurface(
+                fill: isSelected ? p.chipActiveFill : (isHovered ? p.rowSelectedFill : p.cardSecondary),
+                border: isSelected ? .clear : p.hairline,
+                radius: 9,
+                lineWidth: 0.5
+            )
+            .flxShapeRR(9)
+        ) {
+            flxTask { await viewModel.selectNode(node.name) }
+        }.flxHover { setHover(tileId, $0) }
+    }
+
+    private func isQuickNodeSelected(_ node: OutboundNode) -> Bool {
+        if viewModel.isAutoSelectOutbound {
+            return viewModel.autoSelectFastestNode?.name == node.name
+        }
+        return viewModel.status?.selectedOutbound == node.name
+    }
+
+    private func quickLatencyLabel(for display: NodeLatencyDisplay) -> String {
+        switch display {
+        case .measured(let ms): return "\(ms) ms"
+        case .timeout: return localeStore.ui("nodes.timeout")
+        case .untested: return viewModel.connectionPhase == .connected ? localeStore.ui("home.exit_ready") : "—"
+        }
+    }
+
+    // MARK: - Card 2: Routing Mode & Plain-Language Explanation
+
+    private var routingModeCard: AnyView {
+        let p = palette
+        let modes = RoutingMode.allCases
+        let selectedIdx = modes.firstIndex(of: currentMode) ?? 0
+        let enabledRules = viewModel.userRules.filter(\.enabled).count
+        let isRulesHovered = hoveredTileId == "__rules_link"
+
+        var topItems: [AnyView] = [
+            flxIcon("arrow.triangle.branch", 12, .medium, p.textSecondary),
+            flxText(localeStore.ui("home.mode_card_title"), 13, .semibold, p.textPrimary)
+        ]
+        topItems.append(_flxPlainBtn(
+            flxHList(spacing: 4, [
+                flxText(localeStore.ui("home.pill_rules", params: ["count": "\(enabledRules)"]), 11, .medium, isRulesHovered ? p.textPrimary : p.textSecondary),
+                flxIcon("chevron.right", 8.5, .semibold, p.textTertiary)
+            ])
+            .flxPad(.horizontal, 8).flxFrame(height: 22)
+            .craftCapsuleSurface(fill: isRulesHovered ? p.rowSelectedFill : p.cardSecondary, border: p.hairline, lineWidth: 0.5)
+        ) {
+            viewModel.selectPage(.rules)
+        }.flxHover { setHover("__rules_link", $0) })
+        topItems.append(flxSpacer(8))
+        topItems.append(flxSegmented(
+            labels: modes.map { localeStore.ui("home.mode.\($0.rawValue)") },
+            selected: selectedIdx,
+            helps: modes.map { localeStore.ui("help.mode_global.\($0.rawValue)") },
+            palette: p
+        ) { idx in
+            flxTask { await viewModel.setMode(modes[idx]) }
+        })
+
+        return flxVList(alignment: .leading, spacing: 8, [
+            flxHList(alignment: .center, spacing: 8, topItems),
+            flxText(localeStore.ui("home.mode_desc.\(currentMode.rawValue)"), 12, .regular, p.textSecondary)
+                .flxLineLimit(2).flxFixed(horizontal: false, vertical: true)
+        ]).flxPad(flxEdge(16, 14)).flxClip().craftElevatedCard(palette: p, cornerRadius: 12)
+    }
+
+    // MARK: - Card 3: Live Connections & Mesh Summary Strip
+
+    private var liveAndMeshSummaryCard: AnyView {
+        let p = palette
+        let stats = viewModel.liveConnState.stats
+        let activeConns = max(
+            stats?.activeCount ?? viewModel.liveConnState.activeCount,
+            max(Int(viewModel.trafficStats.activeConnections), viewModel.recentConnections.filter(\.active).count)
+        )
+        let statsUp = stats?.totalUploadBytes ?? 0
+        let statsDown = stats?.totalDownloadBytes ?? 0
+        let totalUp = (statsUp + statsDown) > 0 ? statsUp : viewModel.trafficStats.totalUpBytes
+        let totalDown = (statsUp + statsDown) > 0 ? statsDown : viewModel.trafficStats.totalDownBytes
+        let onlinePeers = viewModel.meshPeers.filter { $0.linkTruth.isVerified }.count
+        let isConnHovered = hoveredTileId == "__live_conn"
+        let isMeshHovered = hoveredTileId == "__mesh_summary"
+
+        let connSegment = _flxPlainBtn(
+            flxVList(alignment: .leading, spacing: 4, [
+                flxHList(spacing: 6, [
+                    flxIcon("arrow.left.arrow.right", 11.5, .medium, p.textSecondary),
+                    flxText(localeStore.ui("liveconn.open_entry"), 12.5, .semibold, p.textPrimary).flxLineLimit(1),
+                    flxText(localeStore.ui("home.summary_active_conns", params: ["count": "\(activeConns)"]), 11, .medium, p.textSecondary, .monospaced).flxLineLimit(1),
+                    flxSpacer(4),
+                    flxIcon("chevron.right", 9, .semibold, p.textTertiary)
+                ]),
+                flxText("↑ \(TrafficFormatter.formatBytes(totalUp)) · ↓ \(TrafficFormatter.formatBytes(totalDown))", 11.5, .regular, p.textTertiary, .monospaced)
+                    .flxLineLimit(1).ltrTechnicalField()
+            ])
+            .flxPad(flxEdge(14, 12))
+            .flxFlexFrame(maxWidth: .infinity, alignment: .leading)
+            .craftBg(isConnHovered ? p.rowHoverFill : .clear, radius: 10)
+            .flxShapeRR(10)
+        ) {
+            viewModel.openLiveConnectionsSheet()
+        }.flxHover { setHover("__live_conn", $0) }
+
+        var meshTop: [AnyView] = [
+            flxIcon("laptopcomputer.and.iphone", 11.5, .medium, p.textSecondary),
+            flxText(localeStore.ui("home.summary_mesh_title"), 12.5, .semibold, p.textPrimary).flxLineLimit(1)
+        ]
+        if onlinePeers > 0 { meshTop.append(CraftStatusDot(color: p.statusGreen, size: 5.5)) }
+        meshTop.append(flxSpacer(4))
+        meshTop.append(flxIcon("chevron.right", 9, .semibold, p.textTertiary))
+
+        let meshSub = onlinePeers > 0
+            ? localeStore.ui("home.summary_mesh_online", params: ["count": "\(onlinePeers)"])
+            : localeStore.ui("home.summary_mesh_empty")
+
+        let meshSegment = _flxPlainBtn(
+            flxVList(alignment: .leading, spacing: 4, [
+                flxHList(spacing: 6, meshTop),
+                flxText(meshSub, 11.5, .regular, p.textTertiary).flxLineLimit(1)
+            ])
+            .flxPad(flxEdge(14, 12))
+            .flxFlexFrame(maxWidth: .infinity, alignment: .leading)
+            .craftBg(isMeshHovered ? p.rowHoverFill : .clear, radius: 10)
+            .flxShapeRR(10)
+        ) {
+            viewModel.selectPage(.devices)
+        }.flxHover { setHover("__mesh_summary", $0) }
+
+        let roamAction = CraftBorderedButton(
+            title: localeStore.ui(viewModel.liveConnState.isRoaming ? "liveconn.action_roaming" : "liveconn.action_roam"),
+            systemImage: "arrow.clockwise",
+            height: 30,
+            horizontalPadding: 11,
+            palette: p,
+            disabled: viewModel.liveConnState.isRoaming || viewModel.connectionPhase == .offline
+        ) {
+            flxTask { _ = await viewModel.triggerManualRoam() }
+        }.flxPad(.horizontal, 14)
+
+        return flxHList(alignment: .center, spacing: 0, [
+            connSegment,
+            Rectangle().fill(p.hairline).flxFrame(width: 0.5, height: 34),
+            meshSegment,
+            Rectangle().fill(p.hairline).flxFrame(width: 0.5, height: 34),
+            roamAction
+        ]).flxPad(.vertical, 2).flxClip().craftElevatedCard(palette: p, cornerRadius: 12)
+    }
+
+    private func inlineFeedbackRow(_ fb: (text: String, isError: Bool)) -> AnyView {
+        flxHList(spacing: 6, [
+            CraftStatusDot(color: fb.isError ? palette.statusRed : palette.statusGreen, size: 5.5),
+            flxText(fb.text, 11.5, .medium, fb.isError ? palette.statusRed : palette.textPrimary).flxLineLimit(1),
+            flxSpacer()
+        ]).flxPad(.horizontal, 12).flxFrame(height: 28).craftBoxSurface(fill: palette.cardSecondary, border: palette.hairline, radius: 8, lineWidth: 0.5)
     }
 
     private var activeInlineFeedback: (text: String, isError: Bool)? {
+        if let msg = viewModel.liveConnState.statusBanner, !msg.isEmpty { return (msg, viewModel.liveConnState.isStatusBannerError) }
         if let msg = viewModel.ruleFeedbackMessage, !msg.isEmpty { return (msg, viewModel.isRuleFeedbackError) }
         if let msg = viewModel.networkRecoverStatusMessage, !msg.isEmpty { return (msg, viewModel.isNetworkRecoverError) }
         return nil
+    }
+
+    private func setHover(_ id: String, _ hovering: Bool) {
+        hoveredTileId = hovering ? id : (hoveredTileId == id ? nil : hoveredTileId)
     }
 }

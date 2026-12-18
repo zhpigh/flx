@@ -875,6 +875,26 @@
       "liveconn.tab_active",
       "liveconn.tab_history",
       "liveconn.title"
+    ],
+    "w67": [
+      "home.exit_import_cta",
+      "home.exit_ready",
+      "home.mode.direct",
+      "home.mode.global",
+      "home.mode.rule",
+      "home.mode_card_title",
+      "home.mode_desc.direct",
+      "home.mode_desc.global",
+      "home.mode_desc.rule",
+      "home.node_fallback_generic",
+      "home.node_fallback_numbered",
+      "home.quick_nodes_all",
+      "home.quick_nodes_empty_hint",
+      "home.quick_nodes_title",
+      "home.summary_active_conns",
+      "home.summary_mesh_empty",
+      "home.summary_mesh_online",
+      "home.summary_mesh_title"
     ]
   },
   "entries": {
@@ -7677,6 +7697,150 @@
       "ja": "その他の詳細設定",
       "de": "Weitere erweiterte Optionen",
       "ar": "خيارات متقدمة إضافية"
+    },
+    "home.node_fallback_numbered": {
+      "en": "Node #{index}",
+      "zh-Hans": "节点 #{index}",
+      "zh-Hant": "節點 #{index}",
+      "ja": "ノード #{index}",
+      "de": "Knoten #{index}",
+      "ar": "العقدة #{index}"
+    },
+    "home.node_fallback_generic": {
+      "en": "Proxy Node",
+      "zh-Hans": "代理节点",
+      "zh-Hant": "代理節點",
+      "ja": "プロキシノード",
+      "de": "Proxy-Knoten",
+      "ar": "عقدة الوكيل"
+    },
+    "home.exit_ready": {
+      "en": "Ready",
+      "zh-Hans": "就绪",
+      "zh-Hant": "就緒",
+      "ja": "準備完了",
+      "de": "Bereit",
+      "ar": "جاهز"
+    },
+    "home.exit_import_cta": {
+      "en": "Import Subscription / Add Node",
+      "zh-Hans": "导入订阅 / 添加节点",
+      "zh-Hant": "匯入訂閱 / 新增節點",
+      "ja": "購読をインポート / ノードを追加",
+      "de": "Abo importieren / Knoten hinzufügen",
+      "ar": "استيراد اشتراك / إضافة عقدة"
+    },
+    "home.quick_nodes_title": {
+      "en": "Quick Nodes",
+      "zh-Hans": "常用节点",
+      "zh-Hant": "常用節點",
+      "ja": "よく使うノード",
+      "de": "Schnellwahl-Knoten",
+      "ar": "العقد السريعة"
+    },
+    "home.quick_nodes_all": {
+      "en": "All Nodes",
+      "zh-Hans": "全部节点",
+      "zh-Hant": "全部節點",
+      "ja": "すべてのノード",
+      "de": "Alle Knoten",
+      "ar": "كل العقد"
+    },
+    "home.quick_nodes_empty_hint": {
+      "en": "Import a subscription or add a node to switch fastest exits here in one click.",
+      "zh-Hans": "导入订阅或添加节点后，可在此一键切换低延迟常用节点。",
+      "zh-Hant": "匯入訂閱或新增節點後，可在此一鍵切換低延遲常用節點。",
+      "ja": "購読のインポートやノード追加後に、低遅延ノードをワンクリックで切り替えられます。",
+      "de": "Importiere ein Abo oder füge einen Knoten hinzu, um hier schnell zu wechseln.",
+      "ar": "استورد اشتراكًا أو أضف عقدة للتبديل السريع بين أسرع المخارج من هنا."
+    },
+    "home.mode_card_title": {
+      "en": "Routing Mode",
+      "zh-Hans": "分流模式",
+      "zh-Hant": "分流模式",
+      "ja": "ルーティングモード",
+      "de": "Routing-Modus",
+      "ar": "وضع التوجيه"
+    },
+    "home.mode.rule": {
+      "en": "Smart Split",
+      "zh-Hans": "智能分流",
+      "zh-Hant": "智慧分流",
+      "ja": "スマート振分",
+      "de": "Smart-Split",
+      "ar": "توجيه ذكي"
+    },
+    "home.mode.global": {
+      "en": "Global Proxy",
+      "zh-Hans": "全局代理",
+      "zh-Hant": "全域代理",
+      "ja": "グローバル",
+      "de": "Globaler Proxy",
+      "ar": "وكيل شامل"
+    },
+    "home.mode.direct": {
+      "en": "Direct",
+      "zh-Hans": "直连",
+      "zh-Hant": "直連",
+      "ja": "直接接続",
+      "de": "Direkt",
+      "ar": "مباشر"
+    },
+    "home.mode_desc.rule": {
+      "en": "Domestic sites connect directly; overseas traffic uses the fastest node automatically.",
+      "zh-Hans": "国内直连，海外自动走最优节点",
+      "zh-Hant": "本地直連，海外自動走最優節點",
+      "ja": "国内サイトは直接接続し、海外通信は最適なノードへ自動で振り分けます。",
+      "de": "Inländische Ziele direkt, internationale automatisch über den schnellsten Knoten.",
+      "ar": "تتصل المواقع المحلية مباشرة، وتمر حركة المرور الخارجية عبر أسرع عقدة تلقائيًا."
+    },
+    "home.mode_desc.global": {
+      "en": "All network traffic routes through your current default exit node.",
+      "zh-Hans": "本机全部流量均通过当前默认出口节点转发",
+      "zh-Hant": "本機全部流量皆透過目前預設出口節點轉發",
+      "ja": "すべての通信が現在のデフォルト出口ノードを経由します。",
+      "de": "Der gesamte Datenverkehr läuft über den aktuellen Standard-Ausgangsknoten.",
+      "ar": "يتم توجيه جميع حركة الشبكة عبر عقدة الخروج الافتراضية الحالية."
+    },
+    "home.mode_desc.direct": {
+      "en": "Proxy forwarding paused; all traffic connects directly over your local network.",
+      "zh-Hans": "暂停代理转发，全部流量直接通过本机网络访问",
+      "zh-Hant": "暫停代理轉發，全部流量直接透過本機網路連線",
+      "ja": "プロキシ転送を一時停止し、すべての通信を直接接続します。",
+      "de": "Proxy pausiert; der gesamte Datenverkehr nutzt direkt das lokale Netzwerk.",
+      "ar": "تم إيقاف التوجيه عبر الوكيل مؤقتًا؛ تتصل كل حركة المرور مباشرة عبر شبكتك المحلية."
+    },
+    "home.summary_active_conns": {
+      "en": "{count} active",
+      "zh-Hans": "{count} 条活跃",
+      "zh-Hant": "{count} 條活躍",
+      "ja": "{count} 件アクティブ",
+      "de": "{count} aktiv",
+      "ar": "{count} نشط"
+    },
+    "home.summary_mesh_title": {
+      "en": "Mesh Devices",
+      "zh-Hans": "畅联组网",
+      "zh-Hant": "暢聯組網",
+      "ja": "メッシュデバイス",
+      "de": "Mesh-Geräte",
+      "ar": "أجهزة الشبكة"
+    },
+    "home.summary_mesh_online": {
+      "en": "{count} online",
+      "zh-Hans": "{count} 台在线",
+      "zh-Hant": "{count} 台在線",
+      "ja": "{count} 台オンライン",
+      "de": "{count} online",
+      "ar": "{count} متصل"
+    },
+    "home.summary_mesh_empty": {
+      "en": "No devices online",
+      "zh-Hans": "暂无在线设备",
+      "zh-Hant": "尚無在線裝置",
+      "ja": "オンライン端末なし",
+      "de": "Keine Geräte online",
+      "ar": "لا توجد أجهزة متصلة"
     }
   }
 }

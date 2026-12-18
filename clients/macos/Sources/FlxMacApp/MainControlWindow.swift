@@ -5,7 +5,7 @@ import SwiftUI
 
 /// Family-aligned 3-column macOS workbench (`920 × 620`, min `780 × 520`):
 /// - Collapsible left navigation rail (`152 pt` expanded / `68 pt` icon-only collapsed)
-///   with 6 core pillars (`Home` / `Nodes` / `Rules` / `Mesh` / `AI` / `Logs`) and bottom `Settings`
+///   with 4 focused core pillars (`Home` / `Nodes` / `Rules` / `Mesh`) and bottom `Live Connections` + `Settings`
 /// - Resizable middle list column (`220...340 pt`) with `0.5 pt` hairline + `6 pt` drag hot-zone
 /// - Clean right detail stage following exact `lux-ui-design` obsidian charcoal tokens and Strategy B monochrome accent
 struct MainControlWindow: View {
@@ -44,7 +44,7 @@ struct MainControlWindow: View {
         FlxCraftPalette.resolve(themeController.resolvedTheme)
     }
 
-    private let primaryPages: [AppPage] = [.home, .connect, .rules, .devices, .ai, .logs]
+    private let primaryPages: [AppPage] = AppPage.sidebarPrimaryPages
 
     private var liveConnectionsPresented: Binding<Bool> {
         Binding(
@@ -131,9 +131,28 @@ struct MainControlWindow: View {
                 flxText(localeStore.ui("app.title"), 13.5, .semibold, palette.textPrimary).flxTrack(-0.25),
                 flxSpacer(0), railToggleButton
             ]).flxPad(.top, 38).flxPad(.horizontal, 12).flxPad(.bottom, 14)
+        let activeConnCount = max(
+            viewModel.liveConnState.stats?.activeCount ?? viewModel.liveConnState.activeCount,
+            max(Int(viewModel.trafficStats.activeConnections), viewModel.recentConnections.filter(\.active).count)
+        )
         var bottomItems: [AnyView] = []
         if isRailCollapsed { bottomItems.append(railToggleButton.flxFrame(height: 32)) }
-        bottomItems.append(railNavButton(id: AppPage.settings.rawValue, title: localeStore.ui("nav.settings"), symbol: "gearshape", isSelected: viewModel.activePage == .settings, badgeDot: nil) {
+        bottomItems.append(railNavButton(
+            id: "live_connections",
+            title: localeStore.ui("liveconn.open_entry"),
+            symbol: "arrow.left.arrow.right",
+            isSelected: viewModel.liveConnState.isSheetPresented,
+            badgeDot: activeConnCount > 0 ? palette.statusGreen : nil
+        ) {
+            viewModel.openLiveConnectionsSheet()
+        })
+        bottomItems.append(railNavButton(
+            id: AppPage.settings.rawValue,
+            title: localeStore.ui("nav.settings"),
+            symbol: "gearshape",
+            isSelected: viewModel.activePage == .settings,
+            badgeDot: viewModel.totalActiveAiGovernanceCount > 0 ? palette.statusAmber : nil
+        ) {
             viewModel.selectPage(.settings)
         })
         return flxVList(alignment: isRailCollapsed ? .center : .leading, spacing: 0, [
@@ -142,7 +161,7 @@ struct MainControlWindow: View {
                 railNavButton(
                     id: page.rawValue, title: localeStore.ui(titleKey(for: page)), symbol: iconName(for: page),
                     isSelected: viewModel.activePage == page,
-                    badgeDot: page == .ai && viewModel.totalActiveAiGovernanceCount > 0 ? palette.statusAmber : (page == .home && viewModel.isProtectedActive ? palette.statusGreen : nil)
+                    badgeDot: page == .home && viewModel.isProtectedActive ? palette.statusGreen : nil
                 ) { viewModel.selectPage(page) }
             }).flxPad(.horizontal, isRailCollapsed ? 8 : 10),
             flxSpacer(16),

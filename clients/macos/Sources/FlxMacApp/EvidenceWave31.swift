@@ -276,5 +276,23 @@ extension EvidenceScreenshotExporter {
             configure: EvidenceWave31Fixtures.configureOutboundGroupCreateSheet
         )
     }
+
+    static func renderWave67(to outputDir: URL) throws {
+        try FileManager.default.createDirectory(at: outputDir, withIntermediateDirectories: true)
+        try renderMainWindow(
+            filename: "home-light-2x.png",
+            to: outputDir,
+            theme: .light,
+            locale: "zh-Hans",
+            configure: EvidenceFixtures.configureHome
+        )
+        try renderMainWindow(
+            filename: "home-dark-2x.png",
+            to: outputDir,
+            theme: .dark,
+            locale: "zh-Hans",
+            configure: EvidenceFixtures.configureHome
+        )
+    }
 }
 #endif

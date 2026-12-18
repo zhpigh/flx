@@ -263,7 +263,9 @@ struct SettingsView: View {
 
     private var activeNodeRow: AnyView {
         let p = palette
-        let activeName = viewModel.activeOutboundNode?.name ?? viewModel.status?.selectedOutbound ?? localeStore.ui("iceberg.val.auto")
+        let activeName = viewModel.routableUserNodes.isEmpty
+            ? localeStore.ui("iceberg.val.auto")
+            : viewModel.defaultExitDisplayName()
         return labeledRow(icon: "globe", titleKey: "flx.cfg.routing.exit_outbound.label", trailing: flxHList(spacing: 8, [
             flxText(activeName, 12, .medium, p.textSecondary).flxLineLimit(1),
             CraftBorderedButton(title: localeStore.ui("nav.nodes"), height: 26, horizontalPadding: 10, palette: p) { viewModel.selectPage(.connect) }

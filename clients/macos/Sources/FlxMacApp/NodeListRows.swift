@@ -99,7 +99,7 @@ struct MasterNodeRow: View {
             _flxPlainBtn(flxHList(alignment: .center, spacing: 10, [
                 iconPart,
                 flxVList(alignment: .leading, spacing: 2, [
-                    flxText(node.name, 13, isSelected ? .semibold : .medium, palette.textPrimary).flxLineLimit(1),
+                    flxText(NodeDisplayFormatter.humanizedNodeLabel(for: node, localeStore: localeStore), 13, isSelected ? .semibold : .medium, palette.textPrimary).flxLineLimit(1),
                     flxHList(spacing: 5, subItems)
                 ]),
                 flxSpacer(4),

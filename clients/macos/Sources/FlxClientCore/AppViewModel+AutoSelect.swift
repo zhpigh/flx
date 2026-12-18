@@ -51,16 +51,16 @@ public extension AppViewModel {
     }
 
     /// Human-friendly default exit title used on Home & Nodes headers:
-    /// shows `Auto Select (<Fastest Node>)` when in auto mode, or the concrete node name otherwise.
+    /// shows `Auto Select (<Fastest Node>)` when in auto mode, or the concrete humanized node name otherwise.
     func defaultExitDisplayName() -> String {
         if isAutoSelectOutbound {
             if let fastest = autoSelectFastestNode {
-                return localeStore.ui("nodes.auto_select_display", params: ["node": fastest.name])
+                return localeStore.ui("nodes.auto_select_display", params: ["node": humanizedNodeLabel(fastest)])
             }
             return localeStore.ui("nodes.auto_select_title")
         }
         if let selected = status?.selectedOutbound, !selected.isEmpty {
-            return selected.lowercased() == "direct" ? localeStore.ui("mode.direct") : selected
+            return selected.lowercased() == "direct" ? localeStore.ui("mode.direct") : humanizedNodeLabel(forOutboundName: selected)
         }
         return localeStore.ui("mode.direct")
     }
@@ -70,7 +70,7 @@ public extension AppViewModel {
         guard let fastest = autoSelectFastestNode else {
             return localeStore.ui("nodes.auto_select_sub_empty")
         }
-        return localeStore.ui("nodes.auto_select_sub_current", params: ["node": fastest.name])
+        return localeStore.ui("nodes.auto_select_sub_current", params: ["node": humanizedNodeLabel(fastest)])
     }
 
     /// Switch the default exit to native kernel `auto:fastest` (with graceful client fallback

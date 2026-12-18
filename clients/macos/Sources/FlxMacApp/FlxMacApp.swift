@@ -49,6 +49,20 @@ enum FlxAppEntry {
                 }
             }
         }
+        if let idx = args.firstIndex(of: "--render-evidence-wave67"), idx + 1 < args.count {
+            let outputDir = URL(fileURLWithPath: args[idx + 1], isDirectory: true)
+            MainActor.assumeIsolated {
+                let app = NSApplication.shared
+                app.setActivationPolicy(.prohibited)
+                do {
+                    try EvidenceScreenshotExporter.renderWave67(to: outputDir)
+                    Darwin.exit(0)
+                } catch {
+                    fputs("ERROR rendering Wave 67 screenshots: \(error)\n", stderr)
+                    Darwin.exit(1)
+                }
+            }
+        }
         #endif
         FlxMacApp.main()
     }
