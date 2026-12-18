@@ -100,6 +100,8 @@ async fn dispatch_rpc_with_runtime_inner(rt: &DaemonRuntime, req: &RpcRequest) -
             | "nodes.remove"
             | "sub.fetch"
             | "sub.refresh"
+            | "sub.schedule_tick"
+            | "health.evaluate_failover"
             | "sub.remove"
             | "intent.connect"
             | "rules.set"

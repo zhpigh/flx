@@ -12,8 +12,9 @@ use flx_capture::{
 #[path = "runtime_sysproxy.rs"]
 mod sysproxy_ops;
 use flx_core::{
-    AdaptiveNodeScorer, ControlPlane, Outbound, OutboundNode, ProtocolLadder, SubscriptionMeta,
-    UnifiedDnsEngine, WifiGuardPolicy, build_region_member_groups,
+    AdaptiveNodeScorer, ControlPlane, EwmaAutoFailoverEngine, Outbound, OutboundNode,
+    ProtocolLadder, SubscriptionMeta, UnifiedDnsEngine, WifiGuardPolicy,
+    build_region_member_groups,
 };
 use flx_heal::SelfHealEngine;
 use flx_mesh::MeshEngine;
@@ -25,6 +26,7 @@ use crate::feedback_state::FeedbackRuntime;
 use crate::iceberg_state::IcebergRuntimeState;
 use crate::roam::RoamCoordinator;
 use crate::stream_pipe::StreamPipeManager;
+use crate::sub_scheduler::SubScheduler;
 use crate::sync_pipe::SyncPipeManager;
 use crate::transfer_pipe::TransferPipeManager;
 use crate::transfer_runtime::TransferRuntime;
@@ -57,10 +59,12 @@ pub struct DaemonRuntime {
     pub latency_cache: Arc<RwLock<HashMap<String, u64>>>,
     pub failed_nodes: Arc<RwLock<HashSet<String>>>,
     pub adaptive_scorer: Arc<AdaptiveNodeScorer>,
+    pub failover: Arc<EwmaAutoFailoverEngine>,
     pub protocol_ladder: Arc<ProtocolLadder>,
     pub dns: Arc<UnifiedDnsEngine>,
     pub subscriptions: Arc<RwLock<Vec<SubscriptionMeta>>>,
     pub subscriptions_path: Arc<Mutex<Option<PathBuf>>>,
+    pub sub_scheduler: Arc<SubScheduler>,
     pub wifi_guard: Arc<RwLock<WifiGuardPolicy>>,
     pub wifi_guard_path: Arc<Mutex<Option<PathBuf>>>,
     pub transfer: Arc<TransferRuntime>,
@@ -112,10 +116,12 @@ impl DaemonRuntime {
             latency_cache: Arc::new(RwLock::new(HashMap::new())),
             failed_nodes: Arc::new(RwLock::new(HashSet::new())),
             adaptive_scorer: Arc::new(AdaptiveNodeScorer::new()),
+            failover: Arc::new(EwmaAutoFailoverEngine::default()),
             protocol_ladder: Arc::new(ProtocolLadder::new()),
             dns,
             subscriptions: Arc::new(RwLock::new(Vec::new())),
             subscriptions_path: Arc::new(Mutex::new(None)),
+            sub_scheduler: Arc::new(SubScheduler::new()),
             wifi_guard: Arc::new(RwLock::new(WifiGuardPolicy::default())),
             wifi_guard_path: Arc::new(Mutex::new(None)),
             transfer: Arc::new(TransferRuntime::default()),

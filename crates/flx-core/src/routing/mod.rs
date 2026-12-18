@@ -8,6 +8,7 @@ mod conflict_diag_rules;
 mod conflict_diag_targets;
 pub mod endpoint;
 pub mod engine;
+pub mod failover;
 pub mod geo_update;
 pub mod geosite;
 mod geosite_io;
@@ -64,6 +65,13 @@ pub use endpoint::{
     validate_path_prefix, validate_process_name, validate_target_host,
 };
 pub use engine::{RoutingEngine, compute_invalidated_connections};
+pub use failover::{
+    DEFAULT_FAILOVER_COOLDOWN_MS, DEFAULT_FAILOVER_FAILURE_THRESHOLD, DEFAULT_FAILOVER_GROUP,
+    EwmaAutoFailoverEngine, FailoverConfig, FailoverEvalInput, FailoverEvalOutcome,
+    FailoverNodeMetric, FailoverStatusView, FailoverSwitchRecord, GroupFailoverStatusView,
+    MAX_FAILOVER_COOLDOWN_MS, MAX_FAILOVER_FAILURE_THRESHOLD, MAX_FAILOVER_GROUPS,
+    MIN_FAILOVER_COOLDOWN_MS, MIN_FAILOVER_FAILURE_THRESHOLD,
+};
 pub use geo_update::{
     DEFAULT_GEO_UPDATE_INTERVAL_SECS, GeoAutoUpdateConfig, GeoAutoUpdatePolicy,
     GeoAutoUpdateReport, GeoUpdateOutcome, MAX_GEO_UPDATE_INTERVAL_SECS,

@@ -248,6 +248,9 @@ pub async fn start_daemon_with_limits(
     rt_clone.tunnels.attach_daemon_shutdown(shutdown_rx.clone());
     let join = flx_core::spawn_boxed(async move {
         let mut accept_backoff_ms: u64 = 0;
+        let mut sub_sched_interval = tokio::time::interval(Duration::from_secs(60));
+        sub_sched_interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+        sub_sched_interval.tick().await;
         loop {
             tokio::select! {
                 biased;
@@ -255,6 +258,12 @@ pub async fn start_daemon_with_limits(
                     if *shutdown_rx.borrow() {
                         break;
                     }
+                }
+                _ = sub_sched_interval.tick() => {
+                    let rt_sched = rt_clone.clone();
+                    flx_core::spawn_boxed(async move {
+                        crate::sub_scheduler::runner::run_background_due_refreshes(&rt_sched).await;
+                    });
                 }
                 changed = version_rx.changed() => {
                     if changed.is_ok() {

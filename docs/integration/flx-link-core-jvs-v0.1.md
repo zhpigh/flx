@@ -421,6 +421,35 @@ Reuses `flx_core::dns::{UnifiedDnsEngine, DnsHealthWatchdog}` (bounded `MAX_DNS_
 
 ---
 
+## 6.8 Silent Subscription Auto-Refresh Scheduler & EWMA Auto-Failover (`sub.schedule_*` / `health.*failover*`)
+
+Pure L1 bounded subscription scheduler (`SubScheduler`, `MAX_SCHEDULED_SUBS = 64`) and EWMA dead-node auto-failover engine (`EwmaAutoFailoverEngine`, `MAX_FAILOVER_GROUPS = 64`). All RPCs enforce `0600` UDS auth, `deny_unknown`, strict trim, `untrusted_external` rejection (`UNAUTHORIZED`), zero raw subscription URL/token leakage, full `http_fetch`/`sub_fetch` SSRF defense, and `StrictHold` exit-pool boundaries.
+
+### Subscription Silent Auto-Refresh (`sub.schedule_*`)
+
+1. **`sub.schedule_set`** (Human-only): `{ "sub_id", "enabled"?, "interval_secs"? }` (`interval_secs` in `900..=604_800`, default `43_200` / 12h; rejects missing subscription with `NOT_FOUND`).
+2. **`sub.schedule_status`** (Read-only): `{ "sub_id"? }` -> returns global or per-subscription `enabled`, `interval_secs`, `next_run_at_ms`, `last_attempt_at_ms`, `last_success_at_ms`, `last_error_code` (fixed machine code only, zero URL/token), `consecutive_failures`, `backoff_secs` (`min(300 * 2^(fail-1), 21_600)`, capped at 6h), `total_refreshes`, `total_preserved_on_error`.
+3. **`sub.schedule_tick`** (Human-only): `{ "sub_id"?, "now_ms"?, "force"? }` -> executes due/forced silent refreshes without holding locks across network I/O. On empty/malformed/HTTP-error/timeout/SSRF responses, **100% preserves existing valid nodes and active outbound** while incrementing `consecutive_failures` and exponential backoff; on success, atomically swaps nodes, resets backoff, and advances `next_run_at_ms`.
+
+### EWMA Dead-Node Auto-Failover (`health.failover_status` / `health.evaluate_failover`)
+
+1. **`health.failover_status`** (Read-only): `{ "group"? }` -> returns `config` (`failure_threshold` `1..=10` default `3`, `cooldown_ms` `1_000..=300_000` default `30_000`), `total_switches`, `suppressed_flaps`, `pool_exhausted_count`, and per-group `last_switch` records.
+2. **`health.evaluate_failover`**: `{ "group"?, "consecutive_failures"?, "now_ms"?, "strict_hold"?, "failure_threshold"?, "cooldown_ms"? }` -> when the active outbound hits `failure_threshold` (or is unhealthy/quarantined), selects the lowest-EWMA **dialable** healthy node strictly within the same group/pool (skipping non-dialable protocols & placeholders), suppresses rapid flapping within `cooldown_ms` (`suppressed_by_cooldown: true`), and under `StrictHold` fails safe with `pool_exhausted: true` without escaping the locked pool. Returns `switched`, `previous_outbound`, `selected_outbound`, `suppressed_by_cooldown`, `strict_hold_preserved`, `pool_exhausted`, `reason`, `last_switch`.
+
+### Rust SDK & CLI
+
+- **Rust SDK (`flx_daemon::link_core`)**: `sub_schedule_set`, `sub_schedule_status`, `sub_schedule_tick`, `health_failover_status`, `health_evaluate_failover` (plus methods on `LinkCoreClient`).
+- **CLI**:
+  ```bash
+  flxctl --json sub-schedule set <sub_id> [--enabled true|false] [--interval-secs 43200]
+  flxctl --json sub-schedule status [<sub_id>]
+  flxctl --json sub-schedule tick [<sub_id>] [--now-ms <ms>] [--force]
+  flxctl --json failover status [<group>]
+  flxctl --json failover evaluate [<group>] [--consecutive-failures 3] [--now-ms <ms>] [--strict-hold]
+  ```
+
+---
+
 ## 7. Security & Taint Guardrails (Non-Negotiable)
 
 - **Actor Separation**: `actor_kind: "ai"` + `actor_id: "<id>"` is subject to Anti-Self-Lockout pins, 2PC dead-man's switch, ephemeral TTL overlays, and human preemption. Outbound feedback relay (`anonymous-relay`), local bundle export (`local-bundle`), and circle creation/mutation strictly require `Actor::Human`.

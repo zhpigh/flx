@@ -43,6 +43,7 @@ mod handlers_wave66_sovereign;
 mod handlers_wave73_dns;
 mod handlers_wave73_dns_eval;
 mod handlers_wave73_stream;
+mod handlers_wave74_ops;
 mod handlers_wave8;
 mod handlers_web_share;
 mod handlers_wifi_guard;
@@ -62,6 +63,7 @@ mod server_uds_paths;
 pub mod stream_pipe;
 mod sub_fetch;
 mod sub_parse;
+pub mod sub_scheduler;
 pub mod sync_pipe;
 pub mod transfer_pipe;
 pub mod transfer_runtime;
@@ -136,6 +138,12 @@ pub use stream_pipe::{
     validate_owner_app, validate_stream_id, validate_stream_ttl, verify_stream_frame_mac,
 };
 pub use sub_fetch::resolve_subscription_ips_with_resolver;
+pub use sub_scheduler::{
+    DEFAULT_SUB_SCHEDULE_INTERVAL_SECS, MAX_SCHEDULED_SUBS, MAX_SUB_SCHEDULE_INTERVAL_SECS,
+    MIN_SUB_SCHEDULE_INTERVAL_SECS, SUB_BACKOFF_BASE_SECS, SUB_BACKOFF_MAX_SECS, SubScheduleView,
+    SubScheduler, SubSchedulerStatusView, SubTickItemOutcome, SubTickItemResult, SubTickReport,
+    compute_backoff_secs,
+};
 pub use sync_pipe::{
     DEFAULT_RECV_LIMIT, DEFAULT_SYNC_TTL_SECS, EnvelopeMacFields, MAX_PENDING_PER_TOPIC,
     MAX_RECV_LIMIT, MAX_SYNC_B64_LEN, MAX_SYNC_PAYLOAD_BYTES, MAX_SYNC_TTL_SECS, MAX_TOPICS,

@@ -41,7 +41,7 @@ pub(crate) fn try_route_wave65_stream_rpc<'a>(
         "stream.close" => Some(Box::pin(handle_stream_close(rt, cat, loc, p))),
         "stream.status" => Some(Box::pin(handle_stream_status(rt, cat, loc, p))),
         "stream.feedback" => Some(Box::pin(handle_stream_feedback(rt, cat, loc, p))),
-        _ => crate::handlers_wave73_stream::try_route_wave73_stream_rpc(rt, cat, loc, method, p),
+        _ => crate::handlers_wave74_ops::try_route_wave74_ops_rpc(rt, cat, loc, method, p),
     }
 }
 

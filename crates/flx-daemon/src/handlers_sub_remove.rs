@@ -152,6 +152,9 @@ async fn run_sub_remove(
 
     *sub_guard = next_subs;
     drop(sub_guard);
+    if had_sub_meta {
+        rt.sub_scheduler.remove_schedule(&raw_group);
+    }
 
     if !removal.removed_names.is_empty() {
         let mut cache = rt.latency_cache.write().await;
