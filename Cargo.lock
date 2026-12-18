@@ -1171,7 +1171,7 @@ dependencies = [
 
 [[package]]
 name = "sovereign-brain-core"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "libc",
  "serde",
@@ -1183,7 +1183,7 @@ dependencies = [
 
 [[package]]
 name = "sovereign-config-core"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "hex",
  "serde",
@@ -1196,7 +1196,7 @@ dependencies = [
 
 [[package]]
 name = "sovereign-proto"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "hex",
  "serde",
