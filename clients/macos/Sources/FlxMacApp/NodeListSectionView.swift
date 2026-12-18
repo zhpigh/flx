@@ -4,28 +4,26 @@ import FlxClientCore
 import SwiftUI
 
 enum NodeListSortMode: String, CaseIterable, Identifiable {
-    case defaultOrder
-    case fastestFirst
+    case healthFirst
+    case originalOrder
 
     var id: String { rawValue }
 }
 
 /// Middle master node list column (`220...340 pt`):
-/// - Top header: `Nodes · N` + speed-test, subscriptions/cleanup manager, and `+` add buttons
-/// - Compact search bar with inline single-dimension sort menu (`Default Order` / `Fastest First`)
-/// - Pinned top "Auto Select (Fastest)" row + collapsible subscription group headers
+/// - Clean top header: `Nodes · N` + `+` add menu (no duplicate unlabeled refresh/stack icons)
+/// - Compact search bar + sort toggle (defaults to Healthy First: low-latency -> untested -> timed-out bottom)
+/// - Pinned "Auto Select" row + collapsible subscription groups (no duplicate bottom status footer)
 struct NodeListSectionView: View {
     @ObservedObject var viewModel: AppViewModel
     @ObservedObject var themeController: ThemeController
     @ObservedObject var localeStore: GlobalLocaleStore
-    var onOpenInspectorForNode: (() -> Void)? = nil
+    var onOpenRulesForNode: (() -> Void)? = nil
 
-    @State private var sortMode: NodeListSortMode = .defaultOrder
+    @State private var sortMode: NodeListSortMode = .healthFirst
     @State private var collapsedGroups: Set<String> = []
     @State private var draggingSubscriptionGroup: String?
     @State private var dropTargetGroup: String?
-    @State private var isRefreshHovered: Bool = false
-    @State private var isSubsHovered: Bool = false
     @State private var isAddHovered: Bool = false
     @State private var isSortHovered: Bool = false
 
@@ -35,9 +33,10 @@ struct NodeListSectionView: View {
 
     var body: AnyView {
         flxVList(spacing: 0, [
-            headerBar, searchAndSortBar,
+            headerBar,
+            searchAndSortBar,
             Wave31NodeGroupViews.multiSelectBar(viewModel: viewModel, palette: palette, localeStore: localeStore),
-            nodeGroupsScrollView, flxDivider(palette.hairline), footerStatusBar
+            nodeGroupsScrollView
         ]).flxFillBg(palette.listColumn)
     }
 
@@ -45,17 +44,19 @@ struct NodeListSectionView: View {
         flxHList(spacing: 5, [
             flxText(localeStore.ui("nav.nodes"), 12.5, .medium, palette.textSecondary),
             flxText("·", 12.5, .medium, palette.textTertiary),
-            flxText("\(viewModel.routableUserNodes.count)", 12.5, .semibold, viewModel.routableUserNodes.isEmpty ? palette.textTertiary : palette.neutralMeta, .monospaced),
+            flxNumericText(
+                "\(viewModel.routableUserNodes.count)",
+                12.5, .semibold,
+                viewModel.routableUserNodes.isEmpty ? palette.textTertiary : palette.neutralMeta
+            ),
             flxSpacer(),
-            headerIconButton(symbol: "arrow.clockwise", help: localeStore.ui("help.speed_test"), disabled: viewModel.routableUserNodes.isEmpty || viewModel.isTestingLatency, isHovered: $isRefreshHovered) {
-                flxTask { await viewModel.testLatency() }
-            },
-            headerIconButton(symbol: "rectangle.stack", help: localeStore.ui("subs.manage"), isHovered: $isSubsHovered) {
-                viewModel.isSubManagerSheetPresented = true
-            },
             Menu {
                 Button(action: openAddNodeSheet) { Label(localeStore.ui("add.title"), systemImage: "plus.circle") }
-                Button { viewModel.openGroupSheet(preselectedNodes: flxSortStrings(Array(viewModel.wave3031.selectedNodeIdsForPool))) } label: {
+                Button {
+                    viewModel.openGroupSheet(
+                        preselectedNodes: flxSortStrings(Array(viewModel.wave3031.selectedNodeIdsForPool))
+                    )
+                } label: {
                     Label(localeStore.ui("w31.new_group"), systemImage: "rectangle.3.group")
                 }
             } label: {
@@ -70,25 +71,37 @@ struct NodeListSectionView: View {
     private var searchAndSortBar: AnyView {
         var searchItems: [AnyView] = [
             flxIcon("magnifyingglass", 11.5, .regular, palette.textTertiary),
-            TextField(localeStore.ui("nodes.search_placeholder"), text: $viewModel.nodeSearchQuery).flxPlainTextField().flxSetFont(flxFont(12)).flxFg(palette.textPrimary)
+            TextField(localeStore.ui("nodes.search_placeholder"), text: $viewModel.nodeSearchQuery)
+                .flxPlainTextField().flxSetFont(flxFont(12)).flxFg(palette.textPrimary)
         ]
         if !viewModel.nodeSearchQuery.isEmpty {
-            searchItems.append(_flxPlainBtn(flxIcon("xmark.circle.fill", 11, .regular, palette.textTertiary)) { viewModel.nodeSearchQuery = "" })
+            searchItems.append(_flxPlainBtn(flxIcon("xmark.circle.fill", 11, .regular, palette.textTertiary)) {
+                viewModel.nodeSearchQuery = ""
+            })
         }
-        let isLatencySort = sortMode == .fastestFirst
+        let isOriginalSort = (sortMode == .originalOrder)
         return flxHList(spacing: 6, [
-            flxHList(spacing: 6, searchItems).flxPad(.horizontal, 9).flxFrame(height: 30).craftBoxSurface(fill: palette.inputFill, border: palette.hairline, radius: 8),
+            flxHList(spacing: 6, searchItems)
+                .flxPad(.horizontal, 9).flxFrame(height: 30)
+                .craftBoxSurface(fill: palette.inputFill, border: palette.hairline, radius: 8),
             Menu {
                 ForEach(NodeListSortMode.allCases) { mode in
                     Button { sortMode = mode } label: {
-                        let title = localeStore.ui(mode == .defaultOrder ? "nodes.sort_default" : "nodes.sort_latency")
+                        let title = localeStore.ui(mode == .healthFirst ? "nodes.sort_health" : "nodes.sort_original")
                         if sortMode == mode { Label(title, systemImage: "checkmark") } else { Text(title) }
                     }
                 }
             } label: {
-                flxIcon("arrow.up.arrow.down", 11, .medium, isLatencySort ? palette.accent : (isSortHovered ? palette.textPrimary : palette.textSecondary))
-                    .flxFrame(width: 28, height: 30)
-                    .craftBoxSurface(fill: isLatencySort ? palette.accent.opacity(palette.isDark ? 0.14 : 0.09) : (isSortHovered ? palette.rowHoverFill : palette.inputFill), border: isLatencySort ? palette.accent.opacity(0.35) : palette.hairline, radius: 8)
+                flxIcon(
+                    "arrow.up.arrow.down", 11, .medium,
+                    isOriginalSort ? palette.textPrimary : (isSortHovered ? palette.textPrimary : palette.textSecondary)
+                )
+                .flxFrame(width: 28, height: 30)
+                .craftBoxSurface(
+                    fill: isSortHovered ? palette.rowHoverFill : palette.inputFill,
+                    border: palette.hairline,
+                    radius: 8
+                )
             }
             .flxBorderlessMenu(hiddenIndicator: true).flxFixed(horizontal: true, vertical: true)
             .flxHelp(localeStore.ui("nodes.sort_help")).flxHover { isSortHovered = $0 }
@@ -108,7 +121,7 @@ struct NodeListSectionView: View {
                 flxText(localeStore.ui("nodes.empty_title"), 12.5, .medium, palette.textSecondary),
                 flxText(localeStore.ui("nodes.empty_hint"), 11, .regular, palette.textTertiary).flxTextAlign(.center)
             ]).flxFlexFrame(maxWidth: .infinity).flxPad(flxEdge(16, 36))
-            : flxLazyVList(spacing: 2, buildNodeListRows(groups: groups)).flxPad(.top, 2).flxPad(.horizontal, 8).flxPad(.bottom, 12)
+            : flxLazyVList(spacing: 2, buildNodeListRows(groups: groups)).flxPad(.top, 2).flxPad(.horizontal, 8).flxPad(.bottom, 16)
         return flxScroll(.vertical, indicators: false, inner).flxClip()
     }
 
@@ -116,14 +129,18 @@ struct NodeListSectionView: View {
         var rows: [AnyView] = []
         if shouldShowAutoSelectRow {
             let fastestNode = viewModel.autoSelectFastestNode
+            let autoSelected = viewModel.isAutoSelectOutbound && viewModel.inspectedNodeName == nil
             rows.append(AnyView(AutoSelectNodeRow(
-                isSelected: viewModel.isAutoSelectOutbound,
+                isSelected: autoSelected,
                 isActiveConnected: viewModel.isProtectedActive && viewModel.isAutoSelectOutbound,
                 subtitle: viewModel.autoSelectRowSubtitle(),
                 latencyDisplay: fastestNode.map { viewModel.latencyDisplay(for: $0) } ?? .untested,
                 palette: palette,
                 localeStore: localeStore,
-                onSelect: { flxTask { _ = await viewModel.selectAutoFastest() } },
+                onSelect: {
+                    viewModel.inspectedNodeName = nil
+                    flxTask { _ = await viewModel.selectAutoFastest() }
+                },
                 onSpeedTest: { flxTask { await viewModel.testLatency() } }
             )))
             if !groups.isEmpty {
@@ -142,12 +159,11 @@ struct NodeListSectionView: View {
             let refreshAction: (() -> Void)? = section.isRealSubscription
                 ? { flxTask { await viewModel.refreshSingleSubscription(group: section.rawGroup) } }
                 : nil
-            let infoSubtitle = PlaceholderNodeDetector.formatInfoBannerSummary(from: section.infoNodes, locale: localeStore.activeLocale)
             rows.append(AnyView(SubscriptionGroupHeader(
                 title: section.title,
                 count: section.nodes.count,
                 subscription: section.subscription,
-                infoBannerSubtitle: infoSubtitle,
+                infoNodes: section.infoNodes,
                 isManualGroup: section.isManualGroup,
                 isRealSubscription: section.isRealSubscription,
                 isCollapsed: isCollapsed,
@@ -187,9 +203,11 @@ struct NodeListSectionView: View {
                 for node in section.nodes {
                     let nodePolicy = viewModel.overridePolicy(for: node.name)
                     let isDefaultExit = !viewModel.isAutoSelectOutbound && viewModel.status?.selectedOutbound == node.name
+                    let isRowSelected = (viewModel.inspectedNodeName == node.name)
+                        || (viewModel.inspectedNodeName == nil && isDefaultExit)
                     rows.append(AnyView(MasterNodeRow(
                         node: node,
-                        isSelected: isDefaultExit || viewModel.inspectedNodeName == node.name,
+                        isSelected: isRowSelected,
                         isMultiSelected: viewModel.wave3031.selectedNodeIdsForPool.contains(node.name),
                         isDefaultExit: isDefaultExit,
                         isActiveConnected: viewModel.isProtectedActive && (activeNodeName == node.name),
@@ -199,30 +217,23 @@ struct NodeListSectionView: View {
                         customGroups: viewModel.wave3031.outboundGroups,
                         palette: palette,
                         localeStore: localeStore,
-                        onSelect: {
-                            viewModel.inspectedNodeName = node.name
-                            onOpenInspectorForNode?()
-                            flxTask { await viewModel.selectNode(node.name) }
-                        },
-                        onToggleMultiSelect: {
-                            viewModel.toggleNodeMultiSelection(node.name)
-                        },
-                        onAddToGroup: { grp in
-                            flxTask { await viewModel.addNode(node.name, toGroup: grp) }
-                        },
+                        onSelect: { viewModel.inspectedNodeName = node.name },
+                        onToggleMultiSelect: { viewModel.toggleNodeMultiSelection(node.name) },
+                        onAddToGroup: { grp in flxTask { await viewModel.addNode(node.name, toGroup: grp) } },
                         onCreateGroupWithNode: {
                             var pool = viewModel.wave3031.selectedNodeIdsForPool
                             pool.insert(node.name)
                             viewModel.openGroupSheet(preselectedNodes: flxSortStrings(Array(pool)))
                         },
                         onSetDefault: {
-                            if nodePolicy == .ruleOnly { onOpenInspectorForNode?() }
+                            viewModel.inspectedNodeName = node.name
+                            if nodePolicy == .ruleOnly { onOpenRulesForNode?() }
                             flxTask { await viewModel.selectNode(node.name) }
                         },
                         onTestLatency: { flxTask { await viewModel.testLatency(names: [node.name]) } },
                         onInspect: {
                             viewModel.inspectedNodeName = node.name
-                            onOpenInspectorForNode?()
+                            onOpenRulesForNode?()
                         },
                         onDelete: { flxTask { await viewModel.removeNode(name: node.name) } }
                     )))
@@ -232,47 +243,23 @@ struct NodeListSectionView: View {
         return rows
     }
 
-    private var footerStatusBar: AnyView {
-        flxHList(spacing: 6, [
-            CraftStatusDot(color: craftConnectionDotColor(phase: viewModel.connectionPhase, isSysProxyEnabled: viewModel.isSysProxyEnabled, palette: palette), size: 6),
-            flxText(localeStore.ui(viewModel.isProtectedActive ? "status.connected" : "status.disconnected"), 11.5, .regular, palette.textSecondary),
-            flxSpacer(),
-            flxText(localeStore.ui("mode.\((viewModel.status?.mode ?? .rule).rawValue)"), 11.5, .regular, palette.textTertiary)
-        ]).flxPad(.horizontal, 14).flxFrame(height: 36)
-    }
-
     private var displayedGroups: [NodeGroupSection] {
-        let sections = viewModel.groupedUserNodes(
-            defaultGroupTitle: localeStore.ui("nodes.default_group")
+        viewModel.groupedUserNodes(
+            defaultGroupTitle: localeStore.ui("nodes.default_group"),
+            preserveOriginalOrder: sortMode == .originalOrder
         )
-        guard sortMode == .fastestFirst else { return sections }
-        return sections.map { section in
-            var sorted = section.nodes
-            if sorted.count > 1 {
-                for i in 1..<sorted.count {
-                    var j = i
-                    while j > 0 && sortRank(sorted[j]) < sortRank(sorted[j - 1]) {
-                        sorted.swapAt(j, j - 1); j -= 1
-                    }
-                }
-            }
-            return NodeGroupSection(
-                title: section.title,
-                rawGroup: section.rawGroup,
-                nodes: sorted,
-                infoNodes: section.infoNodes,
-                subscription: section.subscription
-            )
-        }
     }
 
     private func confirmAndDeleteSection(_ section: NodeGroupSection) {
+        let displayTitle = section.isManualGroup
+            ? section.title
+            : NodeDisplayFormatter.humanizedSubscriptionTitle(section.title, localeStore: localeStore)
         let title = localeStore.ui(
             section.isManualGroup ? "subs.clear_manual_confirm_title" : "subs.delete_confirm_title"
         )
         let message = section.isManualGroup
             ? localeStore.ui("subs.clear_manual_confirm_body", params: ["count": "\(section.nodes.count)"])
-            : localeStore.ui("subs.delete_confirm_body", params: ["group": section.title, "count": "\(section.nodes.count)"])
+            : localeStore.ui("subs.delete_confirm_body", params: ["group": displayTitle, "count": "\(section.nodes.count)"])
         let confirmTitle = localeStore.ui(section.isManualGroup ? "subs.clear_manual" : "subs.delete")
         if CraftConfirmDialog.confirmDestructive(
             title: title,
@@ -290,22 +277,5 @@ struct NodeListSectionView: View {
         viewModel.lastSubFetchResult = nil
         viewModel.lastImportResult = nil
         viewModel.isAddSheetPresented = true
-    }
-
-    @inline(never)
-    private func headerIconButton(symbol: String, symbolSize: CGFloat = 12, help: String, disabled: Bool = false, isHovered: Binding<Bool>, action: @escaping () -> Void) -> AnyView {
-        _flxPlainBtn(
-            flxIcon(symbol, symbolSize, .medium, isHovered.wrappedValue ? palette.textPrimary : palette.textSecondary)
-                .flxFrame(width: 24, height: 24).craftBg(isHovered.wrappedValue ? palette.rowHoverFill : .clear, radius: 6),
-            action: action
-        ).flxDisabled(disabled).flxHelp(help).flxHover { isHovered.wrappedValue = $0 }
-    }
-
-    private func sortRank(_ node: OutboundNode) -> UInt64 {
-        switch viewModel.latencyDisplay(for: node) {
-        case .measured(let ms): return ms
-        case .untested: return UInt64.max - 2
-        case .timeout: return UInt64.max - 1
-        }
     }
 }

@@ -3,7 +3,8 @@
 import FlxClientCore
 import SwiftUI
 
-/// Tier 1 Hero Control Card for `HomeOverviewView`.
+/// Card 1 of `HomeOverviewView`: sole visual focus for connection status, master switch,
+/// current default exit + latency, and connected-only live throughput.
 struct HomeHeroControlCard: View {
     @ObservedObject var viewModel: AppViewModel
     let palette: FlxCraftPalette
@@ -15,7 +16,11 @@ struct HomeHeroControlCard: View {
         let p = palette
         let isConnected = viewModel.isProtectedActive
         let activeNode = viewModel.effectiveDefaultExitNode
-        let dotColor = craftConnectionDotColor(phase: viewModel.connectionPhase, isSysProxyEnabled: viewModel.isSysProxyEnabled, palette: p)
+        let dotColor = craftConnectionDotColor(
+            phase: viewModel.connectionPhase,
+            isSysProxyEnabled: viewModel.isSysProxyEnabled,
+            palette: p
+        )
         let headline = isConnected ? localeStore.ui("status.connected")
             : (viewModel.connectionPhase == .offline ? localeStore.ui("status.offline")
                 : (viewModel.connectionPhase == .connected ? localeStore.ui("status.disconnected") : localeStore.ui("status.reconnecting")))
@@ -41,29 +46,50 @@ struct HomeHeroControlCard: View {
         var exitRowItems: [AnyView] = [defaultExitControl(activeNode: activeNode), flxSpacer(8)]
         if !viewModel.routableUserNodes.isEmpty {
             exitRowItems.append(CraftBorderedButton(
-                title: localeStore.ui(viewModel.isTestingLatency ? "action.testing" : "action.test_all_speed"),
+                title: localeStore.ui(viewModel.isTestingLatency ? "action.testing" : "action.speed_test"),
                 systemImage: viewModel.isTestingLatency ? "hourglass" : "speedometer",
-                height: 28, horizontalPadding: 12, palette: p,
+                height: 28,
+                horizontalPadding: 12,
+                palette: p,
                 disabled: viewModel.isTestingLatency || viewModel.connectionPhase == .offline
             ) {
                 flxTask { await viewModel.testLatency() }
             }.flxHelp(localeStore.ui("help.speed_test")))
         }
 
-        let hasLive = TrafficFormatter.hasLiveSparklineSignal(samples: viewModel.trafficHistory, isActive: isConnected)
-        var trafficRows: [AnyView] = [
-            flxHList(alignment: .firstTextBaseline, spacing: 10, [
-                flxText(TrafficFormatter.formatSpeed(viewModel.trafficStats.downBps), 19, .semibold, isConnected ? p.textPrimary : p.textTertiary, .monospaced)
-                    .flxTrack(-0.35).flxLineLimit(1).flxFixed(horizontal: true, vertical: false).ltrTechnicalField(),
-                flxText("↑ \(TrafficFormatter.formatSpeed(viewModel.trafficStats.upBps))", 11.5, .medium, isConnected ? p.textSecondary : p.textTertiary, .monospaced)
-                    .flxLineLimit(1).flxFixed(horizontal: true, vertical: false).ltrTechnicalField(),
-                flxSpacer(6),
-                flxText("↑ \(TrafficFormatter.formatBytes(viewModel.trafficStats.totalUpBytes)) · ↓ \(TrafficFormatter.formatBytes(viewModel.trafficStats.totalDownBytes))", 11, .regular, p.textSecondary, .monospaced)
+        let bottomSection: AnyView
+        if isConnected {
+            let hasLive = TrafficFormatter.hasLiveSparklineSignal(samples: viewModel.trafficHistory, isActive: isConnected)
+            var trafficRows: [AnyView] = [
+                flxHList(alignment: .firstTextBaseline, spacing: 12, [
+                    flxNumericText("↓ \(TrafficFormatter.formatSpeed(viewModel.trafficStats.downBps))", 18, .semibold, p.textPrimary)
+                        .flxTrack(-0.3).flxLineLimit(1).flxFixed(horizontal: true, vertical: false).ltrTechnicalField(),
+                    flxNumericText("↑ \(TrafficFormatter.formatSpeed(viewModel.trafficStats.upBps))", 12, .medium, p.textSecondary)
+                        .flxLineLimit(1).flxFixed(horizontal: true, vertical: false).ltrTechnicalField(),
+                    flxSpacer(6),
+                    flxNumericText(
+                        "↓ \(TrafficFormatter.formatBytes(viewModel.trafficStats.totalDownBytes)) · ↑ \(TrafficFormatter.formatBytes(viewModel.trafficStats.totalUpBytes))",
+                        11.5, .regular, p.textSecondary
+                    )
                     .flxLineLimit(1).ltrTechnicalField()
-            ])
-        ]
-        if hasLive {
-            trafficRows.append(AnyView(SpeedSparklineView(samples: viewModel.trafficHistory, isActive: isConnected, palette: p).flxFrame(height: 32).transition(.opacity)))
+                ])
+            ]
+            if hasLive {
+                trafficRows.append(
+                    AnyView(
+                        SpeedSparklineView(samples: viewModel.trafficHistory, isActive: isConnected, palette: p)
+                            .flxFrame(height: 30)
+                            .transition(.opacity)
+                    )
+                )
+            }
+            bottomSection = AnyView(
+                flxVList(alignment: .leading, spacing: 8, trafficRows)
+                    .animation(.easeInOut(duration: 0.18), value: hasLive)
+            )
+        } else {
+            bottomSection = flxText(localeStore.ui("home.disconnected_ready_hint"), 12.5, .regular, p.textSecondary)
+                .flxLineLimit(1)
         }
 
         var cardItems: [AnyView] = [flxHList(alignment: .center, spacing: 8, topRow)]
@@ -71,14 +97,21 @@ struct HomeHeroControlCard: View {
             cardItems.append(masterSwitchInlineHintBar(hint, palette: p))
         }
         cardItems.append(flxHList(alignment: .center, spacing: 8, exitRowItems))
-        cardItems.append(Wave31NodeGroupViews.homeConcurrentCapsule(viewModel: viewModel, palette: p, localeStore: localeStore, isExpanded: isConcurrentExpanded) {
-            withAnimation(.easeInOut(duration: 0.15)) { isConcurrentExpanded.toggle() }
-        })
+        cardItems.append(
+            Wave31NodeGroupViews.homeConcurrentCapsule(
+                viewModel: viewModel,
+                palette: p,
+                localeStore: localeStore,
+                isExpanded: isConcurrentExpanded
+            ) {
+                withAnimation(.easeInOut(duration: 0.15)) { isConcurrentExpanded.toggle() }
+            }
+        )
         cardItems.append(flxDivider(p.hairline))
-        cardItems.append(AnyView(flxVList(alignment: .leading, spacing: 7, trafficRows).animation(.easeInOut(duration: 0.18), value: hasLive)))
+        cardItems.append(bottomSection)
 
         return flxVList(alignment: .leading, spacing: 14, cardItems)
-            .flxPad(flxEdge(18, 16)).flxClip().craftElevatedCard(palette: p, cornerRadius: 12)
+            .flxPad(flxEdge(20, 18)).flxClip().craftElevatedCard(palette: p, cornerRadius: 12)
     }
 
     @inline(never)
@@ -118,26 +151,37 @@ struct HomeHeroControlCard: View {
             }
         }
 
+        let exitLabel = viewModel.homeExitDisplayName()
         var items: [AnyView] = [
-            flxText(localeStore.ui("connect.default_egress", params: ["node": viewModel.defaultExitDisplayName()]), 12, .medium, palette.textPrimary)
+            flxIcon("globe", 12, .regular, palette.textSecondary),
+            flxText(exitLabel, 13, .medium, palette.textPrimary)
                 .flxLineLimit(1, trunc: .tail)
         ]
         if let activeNode, !activeNode.isBuiltin {
             let lat = resolvedLatency(for: activeNode)
-            let readout = exitHealthLabel(for: lat)
-            let color = exitHealthColor(for: lat)
             items.append(flxText("·", 12, .regular, palette.textTertiary))
-            items.append(flxText(readout, 11.5, .regular, color, .monospaced)
-                .flxLineLimit(1).flxFixed(horizontal: true, vertical: false).ltrTechnicalField())
+            items.append(
+                flxNumericText(
+                    latencyText(for: lat, localeStore: localeStore),
+                    12, .medium,
+                    craftLatencyColor(for: lat, palette: palette)
+                )
+                .flxLineLimit(1).flxFixed(horizontal: true, vertical: false).ltrTechnicalField()
+            )
         }
         items.append(flxIcon("chevron.right", 9.5, .semibold, palette.textTertiary))
 
         return _flxPlainBtn(
-            flxHList(spacing: 6, items).flxPad(.horizontal, 12).flxFrame(height: 28)
-                .craftBg(isExitHovered ? palette.rowHoverFill : palette.cardSecondary, radius: 8).flxShapeRR(8)
+            flxHList(spacing: 6, items)
+                .flxPad(.horizontal, 10).flxFrame(height: 30)
+                .craftBg(isExitHovered ? palette.rowHoverFill : palette.cardSecondary, radius: 8)
+                .flxShapeRR(8)
         ) {
             viewModel.selectPage(.connect)
-        }.flxA11yLabel(viewModel.defaultExitDisplayName()).flxHelp(localeStore.ui("home.switch_node_help")).flxHover { isExitHovered = $0 }
+        }
+        .flxA11yLabel(exitLabel)
+        .flxHelp(localeStore.ui("home.switch_node_help"))
+        .flxHover { isExitHovered = $0 }
     }
 
     private func resolvedLatency(for node: OutboundNode) -> NodeLatencyDisplay {
@@ -146,20 +190,5 @@ struct HomeHeroControlCard: View {
             return .measured(fallbackRtt)
         }
         return base
-    }
-
-    private func exitHealthLabel(for display: NodeLatencyDisplay) -> String {
-        switch display {
-        case .measured(let ms): return "\(ms) ms"
-        case .timeout: return localeStore.ui("nodes.timeout")
-        case .untested: return viewModel.connectionPhase == .connected ? localeStore.ui("home.exit_ready") : "—"
-        }
-    }
-
-    private func exitHealthColor(for display: NodeLatencyDisplay) -> Color {
-        switch display {
-        case .measured, .timeout: return craftLatencyColor(for: display, palette: palette)
-        case .untested: return palette.textSecondary
-        }
     }
 }

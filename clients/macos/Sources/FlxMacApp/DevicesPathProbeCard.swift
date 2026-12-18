@@ -17,8 +17,9 @@ func DevicesPathProbeCard(viewModel: AppViewModel, selectedPeer: MeshPeerRecord?
         }
     }
     let summary: String
-    if let d = viewModel.lastLiquidDecision { summary = "\(kindLabel(d.selectedKind)) · \(d.estimatedRttMs) ms" }
-    else if let peer = selectedPeer, let rtt = peer.lastRttMs, peer.linkTruth.isVerified {
+    if let d = viewModel.lastLiquidDecision {
+        summary = d.estimatedRttMs > 0 ? "\(kindLabel(d.selectedKind)) · \(d.estimatedRttMs) ms" : kindLabel(d.selectedKind)
+    } else if let peer = selectedPeer, let rtt = peer.lastRttMs, rtt > 0, peer.linkTruth.isVerified {
         summary = "\(localeStore.ui(peer.linkTruth == .directVerified ? "mesh.kind_direct" : "mesh.kind_peer")) · \(rtt) ms"
     } else { summary = localeStore.ui("mesh.kind_direct") }
 
@@ -39,14 +40,15 @@ func DevicesPathProbeCard(viewModel: AppViewModel, selectedPeer: MeshPeerRecord?
     ]
     if let d = viewModel.lastLiquidDecision {
         rows.append(flxDivider(palette.hairline))
-        rows.append(flxHList(spacing: 10, [
-            CraftStatusDot(color: d.endStateTruth.isVerified ? palette.statusGreen : palette.statusAmber, size: 6),
-            flxText(d.target, 12, .medium, palette.textPrimary, .monospaced).ltrTechnicalField(),
-            flxText("·", 12, .regular, palette.textTertiary),
-            flxText(kindLabel(d.selectedKind), 12, .regular, palette.textSecondary),
-            flxSpacer(),
-            flxText("\(d.estimatedRttMs) ms", 12, .medium, craftLatencyColor(for: .measured(UInt64(d.estimatedRttMs)), palette: palette), .monospaced).ltrTechnicalField()
-        ]))
+            let probeDisplay: NodeLatencyDisplay = d.estimatedRttMs > 0 ? .measured(UInt64(d.estimatedRttMs)) : .untested
+            rows.append(flxHList(spacing: 10, [
+                CraftStatusDot(color: d.endStateTruth.isVerified ? palette.statusGreen : palette.statusAmber, size: 6),
+                flxText(d.target, 12, .medium, palette.textPrimary).ltrTechnicalField(),
+                flxText("·", 12, .regular, palette.textTertiary),
+                flxText(kindLabel(d.selectedKind), 12, .regular, palette.textSecondary),
+                flxSpacer(),
+                flxNumericText(latencyText(for: probeDisplay, localeStore: localeStore), 12, .medium, craftLatencyColor(for: probeDisplay, palette: palette)).ltrTechnicalField()
+            ]))
     }
     return flxVList(alignment: .leading, spacing: 12, rows).flxPad(16).craftElevatedCard(palette: palette, cornerRadius: 12)
 }

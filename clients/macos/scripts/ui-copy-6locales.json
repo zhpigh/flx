@@ -970,6 +970,26 @@
       "rules.recommended_applied",
       "sidebar.collapse",
       "sidebar.expand"
+    ],
+    "w77": [
+      "home.disconnected_ready_hint",
+      "home.mesh_online_devices",
+      "home.mode.direct",
+      "home.mode.global",
+      "home.mode.rule",
+      "home.mode_card_title",
+      "home.mode_desc_rule_count",
+      "nodes.copied_toast",
+      "nodes.copy_link",
+      "nodes.current_exit_badge",
+      "nodes.network_check_title",
+      "nodes.reset_days_compact",
+      "nodes.set_as_exit",
+      "nodes.sort_health",
+      "nodes.sort_original",
+      "nodes.sub_fallback_title",
+      "nodes.sub_used_quota",
+      "nodes.subs_overview_title"
     ]
   },
   "entries": {
@@ -7822,34 +7842,34 @@
       "ar": "استورد اشتراكًا أو أضف عقدة للتبديل السريع بين أسرع المخارج من هنا."
     },
     "home.mode_card_title": {
-      "en": "Routing Mode",
-      "zh-Hans": "分流模式",
-      "zh-Hant": "分流模式",
-      "ja": "ルーティングモード",
-      "de": "Routing-Modus",
-      "ar": "وضع التوجيه"
+      "en": "Routing Rules",
+      "zh-Hans": "分流规则",
+      "zh-Hant": "分流規則",
+      "ja": "ルーティングルール",
+      "de": "Routing-Regeln",
+      "ar": "قواعد التوجيه"
     },
     "home.mode.rule": {
-      "en": "Smart Split",
-      "zh-Hans": "智能分流",
-      "zh-Hant": "智慧分流",
-      "ja": "スマート振分",
-      "de": "Smart-Split",
-      "ar": "توجيه ذكي"
+      "en": "Rules",
+      "zh-Hans": "规则",
+      "zh-Hant": "規則",
+      "ja": "ルール",
+      "de": "Regeln",
+      "ar": "القواعد"
     },
     "home.mode.global": {
-      "en": "Global Proxy",
-      "zh-Hans": "全局代理",
-      "zh-Hant": "全域代理",
+      "en": "Global",
+      "zh-Hans": "全局",
+      "zh-Hant": "全局",
       "ja": "グローバル",
-      "de": "Globaler Proxy",
-      "ar": "وكيل شامل"
+      "de": "Global",
+      "ar": "شامل"
     },
     "home.mode.direct": {
       "en": "Direct",
       "zh-Hans": "直连",
       "zh-Hant": "直連",
-      "ja": "直接接続",
+      "ja": "直接",
       "de": "Direkt",
       "ar": "مباشر"
     },
@@ -8484,6 +8504,118 @@
       "ja": "ロシア",
       "de": "Russland",
       "ar": "روسيا"
+    },
+    "home.disconnected_ready_hint": {
+      "en": "Turn on the switch to connect automatically by rules",
+      "zh-Hans": "开启开关即可按规则自动接入网络",
+      "zh-Hant": "開啟開關即可依規則自動接入網路",
+      "ja": "スイッチをオンにするとルールに従って自動接続します",
+      "de": "Schalter aktivieren, um automatisch nach Regeln zu verbinden",
+      "ar": "فعّل المفتاح للاتصال تلقائيًا وفق القواعد"
+    },
+    "home.mode_desc_rule_count": {
+      "en": "Auto split by rules · {count} custom rules",
+      "zh-Hans": "按规则自动分流 · {count} 条自定义规则",
+      "zh-Hant": "依規則自動分流 · {count} 條自訂規則",
+      "ja": "ルールで自動振分 · カスタムルール {count} 件",
+      "de": "Automatisches Split-Routing · {count} eigene Regeln",
+      "ar": "توجيه تلقائي بالقواعد · {count} قواعد مخصصة"
+    },
+    "home.mesh_online_devices": {
+      "en": "{count} devices online",
+      "zh-Hans": "{count} 台设备在线",
+      "zh-Hant": "{count} 台裝置在線",
+      "ja": "{count} 台のデバイスがオンライン",
+      "de": "{count} Geräte online",
+      "ar": "{count} أجهزة متصلة"
+    },
+    "nodes.current_exit_badge": {
+      "en": "Active Exit",
+      "zh-Hans": "当前出口",
+      "zh-Hant": "目前出口",
+      "ja": "現在の出口",
+      "de": "Aktiver Ausgang",
+      "ar": "المخرج الحالي"
+    },
+    "nodes.set_as_exit": {
+      "en": "Use as Exit",
+      "zh-Hans": "设为当前出口",
+      "zh-Hant": "設為目前出口",
+      "ja": "出口に設定",
+      "de": "Als Ausgang nutzen",
+      "ar": "تعيين كمخرج"
+    },
+    "nodes.copy_link": {
+      "en": "Copy Address",
+      "zh-Hans": "复制地址",
+      "zh-Hant": "複製位址",
+      "ja": "アドレスをコピー",
+      "de": "Adresse kopieren",
+      "ar": "نسخ العنوان"
+    },
+    "nodes.copied_toast": {
+      "en": "Node address copied",
+      "zh-Hans": "已复制节点地址",
+      "zh-Hant": "已複製節點位址",
+      "ja": "ノードアドレスをコピーしました",
+      "de": "Knotenadresse kopiert",
+      "ar": "تم نسخ عنوان العقدة"
+    },
+    "nodes.network_check_title": {
+      "en": "Network Check & Recovery",
+      "zh-Hans": "网络自检与恢复",
+      "zh-Hant": "網路自檢與恢復",
+      "ja": "ネットワーク診断と復旧",
+      "de": "Netzwerkprüfung & Wiederherstellung",
+      "ar": "فحص الشبكة والاستعادة"
+    },
+    "nodes.subs_overview_title": {
+      "en": "Subscriptions",
+      "zh-Hans": "订阅概览",
+      "zh-Hant": "訂閱概覽",
+      "ja": "購読の概要",
+      "de": "Abonnements",
+      "ar": "الاشتراكات"
+    },
+    "nodes.sub_used_quota": {
+      "en": "Used {used} / {total}",
+      "zh-Hans": "已用 {used} / {total}",
+      "zh-Hant": "已用 {used} / {total}",
+      "ja": "使用済み {used} / {total}",
+      "de": "Verbraucht {used} / {total}",
+      "ar": "المستخدم {used} / {total}"
+    },
+    "nodes.sub_fallback_title": {
+      "en": "Subscription",
+      "zh-Hans": "订阅节点",
+      "zh-Hant": "訂閱節點",
+      "ja": "購読ノード",
+      "de": "Abonnement",
+      "ar": "اشتراك"
+    },
+    "nodes.sort_health": {
+      "en": "Healthy First",
+      "zh-Hans": "健康优先",
+      "zh-Hant": "健康優先",
+      "ja": "安定・低遅延優先",
+      "de": "Gesunde zuerst",
+      "ar": "الأفضل أولاً"
+    },
+    "nodes.sort_original": {
+      "en": "Original Order",
+      "zh-Hans": "原始顺序",
+      "zh-Hant": "原始順序",
+      "ja": "元の順序",
+      "de": "Originalreihenfolge",
+      "ar": "الترتيب الأصلي"
+    },
+    "nodes.reset_days_compact": {
+      "en": "Resets in {days}d",
+      "zh-Hans": "{days} 天后重置",
+      "zh-Hant": "{days} 天後重置",
+      "ja": "あと {days} 日でリセット",
+      "de": "Reset in {days} T.",
+      "ar": "إعادة التعيين خلال {days} يوم"
     }
   }
 }

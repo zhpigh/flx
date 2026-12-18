@@ -59,7 +59,7 @@ public extension AppViewModel {
     ///   (falling back to `subscriptions` order then first-seen order so `sub.refresh` never jumps groups).
     /// - Manual/ungrouped nodes (`rawGroup == ""`) are always pinned last.
     /// - Airport informational placeholder nodes are demoted to the bottom of each group.
-    func groupedUserNodes(defaultGroupTitle: String) -> [NodeGroupSection] {
+    func groupedUserNodes(defaultGroupTitle: String, preserveOriginalOrder: Bool = false) -> [NodeGroupSection] {
         let query = nodeSearchQuery.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         let filtered: [OutboundNode]
         if query.isEmpty {
@@ -118,7 +118,8 @@ public extension AppViewModel {
 
         return sortedKeys.compactMap { rawKey in
             guard let items = buckets[rawKey], !items.isEmpty else { return nil }
-            let realNodes = items.filter { !$0.isInfoPlaceholder }
+            let rawReal = items.filter { !$0.isInfoPlaceholder }
+            let realNodes = preserveOriginalOrder ? rawReal : sortNodesHealthFirst(rawReal)
             let infoNodes = items.filter { $0.isInfoPlaceholder }
             let title = rawKey.isEmpty ? defaultGroupTitle : rawKey
             return NodeGroupSection(
@@ -138,8 +139,9 @@ public extension AppViewModel {
     }
 
     /// Resolved latency display for a node.
+    /// Zero or negative values are strictly treated as `.untested` (never fake green `0 ms`).
     func latencyDisplay(for node: OutboundNode) -> NodeLatencyDisplay {
-        if let rtt = latencyByNode[node.name] ?? node.lastRttMs {
+        if let rtt = latencyByNode[node.name] ?? node.lastRttMs, rtt > 0 {
             return .measured(rtt)
         }
         if latencyFailedNodes.contains(node.name) {
@@ -231,15 +233,18 @@ public extension AppViewModel {
         lastEnvelope = env
         if env.ok, let response = env.facts.decode(NodesLatencyResponse.self) {
             for item in response.results {
-                if item.reachable, let rtt = item.rttMs {
+                if item.reachable, let rtt = item.rttMs, rtt > 0 {
                     latencyByNode[item.name] = rtt
+                    latencyFailedNodes.remove(item.name)
+                } else if item.reachable {
+                    latencyByNode.removeValue(forKey: item.name)
                     latencyFailedNodes.remove(item.name)
                 } else {
                     latencyByNode.removeValue(forKey: item.name)
                     latencyFailedNodes.insert(item.name)
                 }
             }
-            let minRtt = response.results.compactMap(\.rttMs).min()
+            let minRtt = response.results.compactMap(\.rttMs).filter { $0 > 0 }.min()
             let detail = minRtt.map { "\($0) ms" }
             appendRuntimeLog(
                 category: response.reachableCount > 0 ? .connection : .warning,

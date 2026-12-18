@@ -70,6 +70,7 @@ final class FlxCraftPalette {
     let statusGreen: Color
     let statusAmber: Color
     let statusRed: Color
+    let timeoutText: Color
     let chartStroke: Color
     let popoverSurface: Color
 
@@ -83,7 +84,7 @@ final class FlxCraftPalette {
         badgeFill: Color, badgeBorder: Color, trackFill: Color, thumbFill: Color,
         textPrimary: Color, textSecondary: Color, textTertiary: Color, neutralMeta: Color,
         accent: Color, accentHover: Color, textOnAccent: Color,
-        statusGreen: Color, statusAmber: Color, statusRed: Color,
+        statusGreen: Color, statusAmber: Color, statusRed: Color, timeoutText: Color,
         chartStroke: Color, popoverSurface: Color
     ) {
         self.isDark = isDark; self.rail = rail; self.listColumn = listColumn; self.stage = stage
@@ -98,7 +99,7 @@ final class FlxCraftPalette {
         self.textPrimary = textPrimary; self.textSecondary = textSecondary; self.textTertiary = textTertiary
         self.neutralMeta = neutralMeta; self.accent = accent; self.accentHover = accentHover
         self.textOnAccent = textOnAccent; self.statusGreen = statusGreen; self.statusAmber = statusAmber
-        self.statusRed = statusRed; self.chartStroke = chartStroke; self.popoverSurface = popoverSurface
+        self.statusRed = statusRed; self.timeoutText = timeoutText; self.chartStroke = chartStroke; self.popoverSurface = popoverSurface
     }
 
     static let dark = FlxCraftPalette(
@@ -135,6 +136,7 @@ final class FlxCraftPalette {
         statusGreen: Color(hex: 0x22C55E),
         statusAmber: Color(hex: 0xF59E0B),
         statusRed: Color(hex: 0xF87171),
+        timeoutText: Color(hex: 0xA88484),
         chartStroke: Color(hex: 0x8A8A8A),
         popoverSurface: Color(hex: 0x212121)
     )
@@ -173,6 +175,7 @@ final class FlxCraftPalette {
         statusGreen: Color(hex: 0x16A34A),
         statusAmber: Color(hex: 0xD97706),
         statusRed: Color(hex: 0xDC2626),
+        timeoutText: Color(hex: 0x8F6D6D),
         chartStroke: Color(hex: 0x525252),
         popoverSurface: Color(hex: 0xFFFFFF)
     )
@@ -333,10 +336,12 @@ func craftConnectionDotColor(
     }
 }
 
-/// Muted 3-tier latency semantics (`< 80 ms` emerald, `< 220 ms` amber, `>= 220 ms` / timeout red).
+/// Muted 3-tier latency semantics (`> 0 && < 80 ms` emerald, `< 220 ms` amber, `>= 220 ms` red;
+/// `timeout` uses restrained low-saturation warm gray-rose; `untested` or `<= 0` strictly neutral gray).
 func craftLatencyColor(for display: NodeLatencyDisplay, palette: FlxCraftPalette) -> Color {
     switch display {
     case .measured(let ms):
+        guard ms > 0 else { return palette.textTertiary }
         if ms < 80 {
             return palette.statusGreen
         } else if ms < 220 {
@@ -345,7 +350,7 @@ func craftLatencyColor(for display: NodeLatencyDisplay, palette: FlxCraftPalette
             return palette.statusRed
         }
     case .timeout:
-        return palette.statusRed
+        return palette.timeoutText
     case .untested:
         return palette.textTertiary
     }
@@ -355,7 +360,7 @@ func craftLatencyColor(for display: NodeLatencyDisplay, palette: FlxCraftPalette
 func latencyText(for display: NodeLatencyDisplay, localeStore: GlobalLocaleStore) -> String {
     switch display {
     case .measured(let ms):
-        return "\(ms) ms"
+        return ms > 0 ? "\(ms) ms" : "—"
     case .timeout:
         return localeStore.ui("nodes.timeout")
     case .untested:

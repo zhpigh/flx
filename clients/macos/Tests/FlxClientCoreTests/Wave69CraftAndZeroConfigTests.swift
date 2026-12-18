@@ -159,9 +159,8 @@ final class Wave69CraftAndZeroConfigTests: XCTestCase {
         XCTAssertFalse(settingsSrc.contains("p.chipActiveFill"), "Settings sidebar must not use glaring chipActiveFill")
 
         let homeSrc = try String(contentsOf: root.appendingPathComponent("Sources/FlxMacApp/HomeOverviewView.swift"), encoding: .utf8)
-        XCTAssertTrue(homeSrc.contains("p.tileSelectedFill"))
-        XCTAssertTrue(homeSrc.contains("p.tileSelectedBorder"))
-        XCTAssertFalse(homeSrc.contains("p.chipActiveFill"), "Home quick-node tiles must not invert to glaring chipActiveFill")
+        XCTAssertTrue(homeSrc.contains("craftElevatedCard(palette: p, cornerRadius: 12)"))
+        XCTAssertFalse(homeSrc.contains("p.chipActiveFill"), "Home must not invert to glaring chipActiveFill")
 
         let mainSrc = try String(contentsOf: root.appendingPathComponent("Sources/FlxMacApp/MainControlWindow.swift"), encoding: .utf8)
         XCTAssertFalse(mainSrc.contains("bottomItems.append(railToggleButton"), "Sidebar toggle must NEVER jump to bottom when collapsed")
@@ -185,7 +184,7 @@ final class Wave69CraftAndZeroConfigTests: XCTestCase {
 
         // Raw <digits>@<provider> without flag
         XCTAssertEqual(NodeDisplayFormatter.humanizedNodeLabel(rawName: "12@exclavevpn", fallbackIndex: 1, localeStore: zh), "优选线路 1")
-        XCTAssertEqual(NodeDisplayFormatter.humanizedNodeLabel(rawName: "12@exclavevpn", fallbackIndex: 2, localeStore: zh), "备用线路 2")
+        XCTAssertEqual(NodeDisplayFormatter.humanizedNodeLabel(rawName: "12@exclavevpn", fallbackIndex: 2, localeStore: zh), "优选线路 2")
         XCTAssertEqual(NodeDisplayFormatter.humanizedNodeLabel(rawName: "12@exclavevpn", fallbackIndex: 1, localeStore: en), "Preferred Route 1")
         XCTAssertEqual(NodeDisplayFormatter.humanizedNodeLabel(rawName: "12@exclavevpn", protocolName: "vless", localeStore: zh), "VLESS 优选线路")
 

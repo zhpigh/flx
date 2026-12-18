@@ -23,10 +23,10 @@ public extension AppViewModel {
         let healthy = eligible.filter { !latencyFailedNodes.contains($0.name) }
         let pool = healthy.isEmpty ? eligible : healthy
 
-        // Prefer lowest measured RTT among healthy eligible nodes
+        // Prefer lowest measured positive RTT among healthy eligible nodes
         let measuredBest = pool
             .compactMap { node -> (OutboundNode, UInt64)? in
-                guard let rtt = latencyByNode[node.name] ?? node.lastRttMs else { return nil }
+                guard let rtt = latencyByNode[node.name] ?? node.lastRttMs, rtt > 0 else { return nil }
                 return (node, rtt)
             }
             .min { lhs, rhs in lhs.1 < rhs.1 }
@@ -65,12 +65,52 @@ public extension AppViewModel {
         return localeStore.ui("mode.direct")
     }
 
+    /// Clean Home exit label: `Auto Select · <Fastest Node>` in auto mode, or the concrete humanized node name.
+    func homeExitDisplayName() -> String {
+        if isAutoSelectOutbound {
+            if let fastest = autoSelectFastestNode {
+                return "\(localeStore.ui("nodes.auto_select_title")) · \(humanizedNodeLabel(fastest))"
+            }
+            return localeStore.ui("nodes.auto_select_title")
+        }
+        if let selected = status?.selectedOutbound, !selected.isEmpty {
+            return selected.lowercased() == "direct" ? localeStore.ui("mode.direct") : humanizedNodeLabel(forOutboundName: selected)
+        }
+        return localeStore.ui("mode.direct")
+    }
+
     /// Subtitle for the pinned top "Auto Select" row in `NodeListSectionView`.
     func autoSelectRowSubtitle() -> String {
         guard let fastest = autoSelectFastestNode else {
             return localeStore.ui("nodes.auto_select_sub_empty")
         }
         return localeStore.ui("nodes.auto_select_sub_current", params: ["node": humanizedNodeLabel(fastest)])
+    }
+
+    /// Stable health-first node ordering:
+    /// 1) Healthy measured nodes (`rtt > 0 ms`) ascending by latency
+    /// 2) Untested nodes in original order
+    /// 3) Timed-out / unreachable nodes sunk to the bottom in original order
+    func sortNodesHealthFirst(_ list: [OutboundNode]) -> [OutboundNode] {
+        guard list.count > 1 else { return list }
+        var ranked: [(offset: Int, tier: Int, rtt: UInt64, node: OutboundNode)] = []
+        ranked.reserveCapacity(list.count)
+        for (offset, node) in list.enumerated() {
+            switch latencyDisplay(for: node) {
+            case .measured(let ms) where ms > 0:
+                ranked.append((offset, 0, ms, node))
+            case .untested, .measured:
+                ranked.append((offset, 1, UInt64.max, node))
+            case .timeout:
+                ranked.append((offset, 2, UInt64.max, node))
+            }
+        }
+        ranked.sort { lhs, rhs in
+            if lhs.tier != rhs.tier { return lhs.tier < rhs.tier }
+            if lhs.rtt != rhs.rtt { return lhs.rtt < rhs.rtt }
+            return lhs.offset < rhs.offset
+        }
+        return ranked.map(\.node)
     }
 
     /// Switch the default exit to native kernel `auto:fastest` (with graceful client fallback
@@ -197,7 +237,7 @@ public extension AppViewModel {
                 nodes = decoded
                 reconcileSubscriptionGroupOrder()
                 for node in decoded {
-                    if let rtt = node.lastRttMs {
+                    if let rtt = node.lastRttMs, rtt > 0 {
                         latencyByNode[node.name] = rtt
                         latencyFailedNodes.remove(node.name)
                     }

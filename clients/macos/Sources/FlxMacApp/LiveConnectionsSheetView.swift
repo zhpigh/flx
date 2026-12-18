@@ -49,7 +49,7 @@ struct LiveConnectionsSheetView: View {
             .onAppear {
                 viewModel.setLiveConnWindowActive(NSApp?.isActive ?? true)
                 viewModel.startLiveConnPolling()
-                flxTask { await viewModel.refreshLiveConnectionsSnapshot() }
+                flxTask { await viewModel.refreshLiveConnectionsSnapshot(silent: true) }
             }
             .onDisappear { viewModel.stopLiveConnPolling() }
             .onReceive(NotificationCenter.default.publisher(for: NSApplication.didResignActiveNotification)) { _ in
@@ -71,7 +71,7 @@ struct LiveConnectionsSheetView: View {
         return flxHList(alignment: .center, spacing: 8, [
             CraftStatusDot(color: dotColor, size: 7),
             flxText(localeStore.ui("liveconn.title"), 17.5, .semibold, p.textPrimary).flxTrack(-0.3),
-            flxText("\(st.activeCount)", 11.5, .medium, p.textSecondary, .monospaced)
+            flxNumericText("\(st.activeCount)", 11.5, .medium, p.textSecondary)
                 .flxPad(.horizontal, 7).flxFrame(height: 20)
                 .craftCapsuleSurface(fill: p.badgeFill, border: p.badgeBorder, lineWidth: 0.5)
                 .ltrTechnicalField(),
@@ -131,7 +131,7 @@ struct LiveConnectionsSheetView: View {
     }
 
     private func metricBlock(label: String, value: String, mono: Bool, p: FlxCraftPalette) -> AnyView {
-        let valueView = flxText(value, 12.5, .semibold, p.textPrimary, mono ? .monospaced : .default)
+        let valueView = (mono ? flxNumericText(value, 12.5, .semibold, p.textPrimary) : flxText(value, 12.5, .semibold, p.textPrimary))
             .flxLineLimit(1)
         return flxVList(alignment: .leading, spacing: 2, [
             flxText(label, 10.5, .regular, p.textTertiary).flxLineLimit(1),
@@ -292,9 +292,9 @@ struct LiveConnectionsSheetView: View {
                 .ltrTechnicalField(),
             CraftProtocolBadge(label: conn.protocolBadge, palette: p),
             flxSpacer(8),
-            flxText(
+            flxNumericText(
                 "↑ \(LiveConnFormatter.formatBytes(conn.uploadBytes))  ↓ \(LiveConnFormatter.formatBytes(conn.downloadBytes))  ·  \(LiveConnFormatter.formatDuration(conn.durationMs))",
-                11, .regular, p.textSecondary, .monospaced
+                11, .regular, p.textSecondary
             ).flxLineLimit(1).flxFixed(horizontal: true, vertical: false).ltrTechnicalField()
         ]
 

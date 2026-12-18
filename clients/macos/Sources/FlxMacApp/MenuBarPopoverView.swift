@@ -85,8 +85,8 @@ struct MenuBarPopoverView: View {
                 flxVList(alignment: .leading, spacing: 2, [
                     flxText(currentNodeTitle, 13.5, .semibold, palette.textPrimary).flxTrack(-0.2).flxLineLimit(1),
                     flxHList(spacing: 8, [
-                        flxText("↑ \(TrafficFormatter.formatSpeed(viewModel.trafficStats.upBps))", 10.5, .regular, palette.textSecondary, .monospaced),
-                        flxText("↓ \(TrafficFormatter.formatSpeed(viewModel.trafficStats.downBps))", 10.5, .regular, palette.textSecondary, .monospaced)
+                        flxNumericText("↑ \(TrafficFormatter.formatSpeed(viewModel.trafficStats.upBps))", 10.5, .regular, palette.textSecondary),
+                        flxNumericText("↓ \(TrafficFormatter.formatSpeed(viewModel.trafficStats.downBps))", 10.5, .regular, palette.textSecondary)
                     ]).ltrTechnicalField()
                 ]),
                 flxSpacer(4),
@@ -125,7 +125,7 @@ private struct MenuBarNodeRow: View {
                 SignalStrengthBars(display: latencyDisplay, palette: palette, compact: true).flxFrame(width: 12),
                 flxText(NodeDisplayFormatter.humanizedNodeLabel(for: node, localeStore: localeStore), 12.5, isSelected ? .semibold : .regular, palette.textPrimary).flxLineLimit(1),
                 flxSpacer(6),
-                flxText(latencyText(for: latencyDisplay, localeStore: localeStore), 11.5, .regular, craftLatencyColor(for: latencyDisplay, palette: palette), .monospaced).ltrTechnicalField(),
+                flxNumericText(latencyText(for: latencyDisplay, localeStore: localeStore), 11.5, .regular, craftLatencyColor(for: latencyDisplay, palette: palette)).ltrTechnicalField(),
                 flxIcon("checkmark", 10, .semibold, palette.accent).flxOpacity(isSelected ? 1.0 : 0.0).flxFrame(width: 12)
             ])
             .flxPad(.horizontal, 8).flxFrame(height: 32)

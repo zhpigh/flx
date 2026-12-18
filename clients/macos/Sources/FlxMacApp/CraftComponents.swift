@@ -42,7 +42,7 @@ func CraftStatusDot(color: Color, size: CGFloat = 6) -> AnyView {
 func SignalStrengthBars(display: NodeLatencyDisplay, palette: FlxCraftPalette, compact: Bool = false) -> AnyView {
     let activeBars: Int
     switch display {
-    case .measured(let ms): activeBars = ms < 80 ? 3 : (ms < 220 ? 2 : 1)
+    case .measured(let ms): activeBars = ms == 0 ? 0 : (ms < 80 ? 3 : (ms < 220 ? 2 : 1))
     case .timeout: activeBars = 1
     case .untested: activeBars = 0
     }
@@ -169,6 +169,22 @@ func flxText(
         .font(.system(size: size, weight: weight, design: design))
         .foregroundColor(color)
     return design == .monospaced ? AnyView(base.monospacedDigit()) : AnyView(base)
+}
+
+/// System sans-serif text with tabular `.monospacedDigit()` alignment (no slashed monospaced `0`).
+@inline(never)
+func flxNumericText(
+    _ text: String,
+    _ size: CGFloat,
+    _ weight: Font.Weight = .regular,
+    _ color: Color
+) -> AnyView {
+    AnyView(
+        Text(text)
+            .font(.system(size: size, weight: weight, design: .default))
+            .monospacedDigit()
+            .foregroundColor(color)
+    )
 }
 
 @inline(never)

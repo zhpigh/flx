@@ -4,15 +4,67 @@ import FlxClientCore
 import SwiftUI
 import UniformTypeIdentifiers
 
+/// Formats a compact single-line subscription quota + reset summary such as
+/// `"已用 5.89 / 200 GB · 31 天后重置"` using system sans-serif tabular digits.
+@MainActor
+func formatCompactSubscriptionMeta(
+    subscription: SubscriptionMetaView?,
+    infoNodes: [OutboundNode],
+    localeStore: GlobalLocaleStore
+) -> String? {
+    var parts: [String] = []
+    if let sub = subscription, let total = sub.totalBytes, total > 0 {
+        let usedStr = stripTrailingZeroDecimals(TrafficFormatter.formatBytes(sub.usedBytes ?? 0))
+        let totalStr = stripTrailingZeroDecimals(TrafficFormatter.formatBytes(total))
+        let usedUnit = usedStr.split(separator: " ").last.map(String.init)
+        let totalUnit = totalStr.split(separator: " ").last.map(String.init)
+        let compactUsed: String
+        if let u = usedUnit, u == totalUnit, usedStr.hasSuffix(" \(u)") {
+            compactUsed = String(usedStr.dropLast(u.count + 1))
+        } else {
+            compactUsed = usedStr
+        }
+        parts.append(localeStore.ui("nodes.sub_used_quota", params: ["used": compactUsed, "total": totalStr]))
+    }
+    if let days = infoNodes.compactMap({ PlaceholderNodeDetector.parseResetDays(from: $0.name) }).first {
+        parts.append(localeStore.ui("nodes.reset_days_compact", params: ["days": "\(days)"]))
+    } else if let expiry = subscription?.formattedExpiryDate {
+        parts.append(expiry)
+    }
+    return parts.isEmpty ? nil : parts.joined(separator: " · ")
+}
+
+private func stripTrailingZeroDecimals(_ raw: String) -> String {
+    raw.replacingOccurrences(of: ".00 ", with: " ").replacingOccurrences(of: ".0 ", with: " ")
+}
+
+/// Ultra-thin (`2.5 pt`) pure-neutral monochrome quota progress bar (zero chromatic tint).
+@inline(never)
+func CraftThinProgressBar(ratio: Double, palette: FlxCraftPalette) -> AnyView {
+    let clamped = min(1.0, max(0.0, ratio))
+    return AnyView(
+        GeometryReader { geo in
+            ZStack(alignment: .leading) {
+                Capsule()
+                    .fill(palette.isDark ? Color.white.opacity(0.09) : Color.black.opacity(0.08))
+                Capsule()
+                    .fill(palette.textSecondary.opacity(palette.isDark ? 0.72 : 0.65))
+                    .frame(width: max(clamped > 0 ? 3 : 0, geo.size.width * CGFloat(clamped)))
+            }
+        }
+        .frame(height: 2.5)
+    )
+}
+
 /// Collapsible subscription/node group header:
-/// - Clean default appearance (zero exposed trash buttons); reveals subtle hover highlight box + `···` menu.
-/// - Full native `.contextMenu` with group-specific actions (real subscription vs manual import).
-/// - Soft active indicator when the group contains the current default exit, plus drag-target highlight.
+/// - Humanizes bare-domain subscription titles (`resourcemap.lol` -> `Resourcemap`)
+/// - Compact 1-line quota/reset readout + ultra-thin monochrome progress bar
+/// - Clean hover `···` menu + native `.contextMenu`
 struct SubscriptionGroupHeader: View {
     let title: String
     let count: Int
     let subscription: SubscriptionMetaView?
-    var infoBannerSubtitle: String? = nil
+    var infoNodes: [OutboundNode] = []
     let isManualGroup: Bool
     let isRealSubscription: Bool
     let isCollapsed: Bool
@@ -34,50 +86,35 @@ struct SubscriptionGroupHeader: View {
     @State private var isHeaderHovered: Bool = false
     @State private var isMenuHovered: Bool = false
 
-    private var quotaLine: String? {
-        subscription?.formattedQuota
+    private var displayTitle: String {
+        isManualGroup ? title : NodeDisplayFormatter.humanizedSubscriptionTitle(title, localeStore: localeStore)
     }
 
-    private var resetLine: String? {
-        if let info = infoBannerSubtitle, !info.isEmpty {
-            return info
-        }
-        return subscription?.formattedExpiryDate
+    private var compactMetaLine: String? {
+        formatCompactSubscriptionMeta(subscription: subscription, infoNodes: infoNodes, localeStore: localeStore)
     }
 
     private var headerFill: Color {
-        if isDropTargeted {
-            return palette.accent.opacity(palette.isDark ? 0.14 : 0.10)
-        }
-        if isHeaderHovered {
-            return palette.rowHoverFill
-        }
-        if containsActiveOutbound && isCollapsed {
-            return palette.accent.opacity(palette.isDark ? 0.08 : 0.055)
-        }
+        if isDropTargeted { return palette.accent.opacity(palette.isDark ? 0.14 : 0.10) }
+        if isHeaderHovered { return palette.rowHoverFill }
+        if containsActiveOutbound && isCollapsed { return palette.accent.opacity(palette.isDark ? 0.08 : 0.055) }
         return .clear
     }
 
     private var headerBorderColor: Color {
-        if isDropTargeted {
-            return palette.accent.opacity(0.65)
-        }
-        if isHeaderHovered {
-            return palette.cardBorder
-        }
-        if containsActiveOutbound && isCollapsed {
-            return palette.accent.opacity(0.28)
-        }
+        if isDropTargeted { return palette.accent.opacity(0.65) }
+        if isHeaderHovered { return palette.cardBorder }
+        if containsActiveOutbound && isCollapsed { return palette.accent.opacity(0.28) }
         return .clear
     }
 
     var body: AnyView {
         var btnItems: [AnyView] = [
             flxIcon(isCollapsed ? "chevron.right" : "chevron.down", 9, .semibold, isHeaderHovered ? palette.textSecondary : palette.textTertiary).flxFrame(width: 10),
-            flxText(title, 11.5, containsActiveOutbound ? .semibold : .medium, containsActiveOutbound || isHeaderHovered ? palette.textPrimary : palette.textSecondary).flxLineLimit(1)
+            flxText(displayTitle, 11.5, containsActiveOutbound ? .semibold : .medium, containsActiveOutbound || isHeaderHovered ? palette.textPrimary : palette.textSecondary).flxLineLimit(1)
         ]
         if containsActiveOutbound { btnItems.append(CraftStatusDot(color: palette.statusGreen.opacity(0.9), size: 5)) }
-        btnItems.append(flxText("\(count)", 10.5, .regular, palette.textTertiary, .monospaced).ltrTechnicalField())
+        btnItems.append(flxNumericText("\(count)", 10.5, .regular, palette.textTertiary).ltrTechnicalField())
         btnItems.append(flxSpacer(4))
 
         var rows: [AnyView] = [
@@ -92,10 +129,19 @@ struct SubscriptionGroupHeader: View {
                 .flxOpacity(isHeaderHovered || isMenuHovered ? 1 : 0).flxHover { isMenuHovered = $0 }
             ])
         ]
-        var subs: [AnyView] = []
-        if let quota = quotaLine { subs.append(flxText(quota, 10, .regular, palette.textTertiary, .monospaced).flxLineLimit(1).ltrTechnicalField()) }
-        if let reset = resetLine { subs.append(flxText(reset, 10, .regular, palette.textTertiary).flxLineLimit(1)) }
-        if !subs.isEmpty { rows.append(flxVList(alignment: .leading, spacing: 2, subs).flxPad(.leading, 15)) }
+        if let meta = compactMetaLine {
+            rows.append(
+                flxNumericText(meta, 10, .regular, palette.textTertiary)
+                    .flxLineLimit(1, trunc: .tail)
+                    .flxPad(.leading, 15)
+            )
+        }
+        if let ratio = subscription?.usageRatio {
+            rows.append(
+                CraftThinProgressBar(ratio: ratio, palette: palette)
+                    .flxPad(.leading, 15).flxPad(.trailing, 6).flxPad(.top, 2)
+            )
+        }
 
         return flxVList(alignment: .leading, spacing: 3, rows)
             .flxPad(flxEdge(8, 6))
@@ -149,29 +195,20 @@ struct SubscriptionGroupDropDelegate: DropDelegate {
     let onReorder: (String, String) -> Void
 
     func validateDrop(info: DropInfo) -> Bool {
-        if let draggingGroup {
-            return draggingGroup != targetGroup
-        }
+        if let draggingGroup { return draggingGroup != targetGroup }
         return info.hasItemsConforming(to: [.plainText])
     }
 
     func dropEntered(info: DropInfo) {
-        if draggingGroup != targetGroup {
-            dropTargetGroup = targetGroup
-        }
+        if draggingGroup != targetGroup { dropTargetGroup = targetGroup }
     }
 
     func dropUpdated(info: DropInfo) -> DropProposal? {
-        guard draggingGroup != targetGroup else {
-            return DropProposal(operation: .cancel)
-        }
-        return DropProposal(operation: .move)
+        draggingGroup == targetGroup ? DropProposal(operation: .cancel) : DropProposal(operation: .move)
     }
 
     func dropExited(info: DropInfo) {
-        if dropTargetGroup == targetGroup {
-            dropTargetGroup = nil
-        }
+        if dropTargetGroup == targetGroup { dropTargetGroup = nil }
     }
 
     func performDrop(info: DropInfo) -> Bool {
@@ -182,31 +219,19 @@ struct SubscriptionGroupDropDelegate: DropDelegate {
             onReorder(source, targetGroup)
             return true
         }
-        guard let provider = info.itemProviders(for: [.plainText]).first else {
-            return false
-        }
+        guard let provider = info.itemProviders(for: [.plainText]).first else { return false }
         let target = targetGroup
         let reorder = onReorder
         provider.loadItem(forTypeIdentifier: UTType.plainText.identifier, options: nil) { item, _ in
-            let text: String?
-            if let data = item as? Data {
-                text = String(data: data, encoding: .utf8)
-            } else if let str = item as? String {
-                text = str
-            } else {
-                text = nil
-            }
+            let text: String? = (item as? Data).flatMap { String(data: $0, encoding: .utf8) } ?? (item as? String)
             guard let source = text, !source.isEmpty, source != target else { return }
-            DispatchQueue.main.async {
-                reorder(source, target)
-            }
+            DispatchQueue.main.async { reorder(source, target) }
         }
         return true
     }
 }
 
 extension View {
-    /// Conditionally enables drag-and-drop reordering for real subscription group headers only.
     func subscriptionGroupReorderable(
         enabled: Bool,
         group: String,

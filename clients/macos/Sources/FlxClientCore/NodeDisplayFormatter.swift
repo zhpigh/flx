@@ -42,13 +42,16 @@ public enum NodeDisplayFormatter {
         return false
     }
 
-    /// Returns true if `raw` is noisy (URL, masked host, `@handle`/email, generic `节点 #1`, lone/numeric flag, or random ID).
+    /// Returns true if `raw` is noisy (URL, masked host, bare/bracketed domain, protocol prefix,
+    /// `@handle`/email, emoji/flag, ISO-2 code+digits, generic `节点 #1`, or random ID).
     public static func containsNoiseOrPlaceholder(_ raw: String) -> Bool {
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return true }
         if containsUrlOrMaskedHost(trimmed) { return true }
         if trimmed.contains("@") { return true }
-        if containsRegionalIndicatorFlag(trimmed) { return true }
+        if containsRegionalIndicatorFlag(trimmed) || containsDecorativeEmoji(trimmed) { return true }
+        if containsBracketedOrBrokenDomain(trimmed) || containsProtocolPrefix(trimmed) { return true }
+        if extractIsoRegionAndIndex(from: trimmed) != nil { return true }
         if isGenericNodePlaceholder(trimmed) { return true }
         if isPureNumeric(trimmed) || isRandomIdToken(trimmed) { return true }
         return false
@@ -97,9 +100,18 @@ public enum NodeDisplayFormatter {
         }
 
         let flagRegion = extractFlagRegionCode(from: trimmed)
-        let strippedFlags = stripRegionalIndicatorFlags(from: trimmed)
+        let strippedFlags = stripAllFlagsAndDecorativeEmojis(from: trimmed)
         let explicitIndex = extractTrailingIndex(from: strippedFlags) ?? extractPlaceholderIndex(from: strippedFlags)
         let cleaned = isGenericNodePlaceholder(strippedFlags) ? "" : stripNoisyTokens(from: strippedFlags)
+
+        if let iso = extractIsoRegionAndIndex(from: cleaned),
+           let regionName = localizedRegionName(for: iso.code, localeStore: localeStore) {
+            if let num = iso.index ?? explicitIndex, num > 0 {
+                return "\(regionName) \(num)"
+            }
+            return regionName
+        }
+
         if !cleaned.isEmpty && !isPureNumeric(cleaned) && !isGenericNodePlaceholder(cleaned) {
             if let num = explicitIndex, !cleaned.contains("#\(num)") && !cleaned.hasSuffix(" \(num)") {
                 return "\(cleaned) #\(num)"
@@ -129,8 +141,7 @@ public enum NodeDisplayFormatter {
         }
 
         if let idx = resolvedIndex, idx > 0 {
-            let key = idx == 1 ? "home.route_preferred_numbered" : "home.route_backup_numbered"
-            return localeStore.ui(key, params: ["index": "\(idx)"])
+            return localeStore.ui("home.route_preferred_numbered", params: ["index": "\(idx)"])
         }
 
         if let proto = cleanProtocolBadge(protocolName) {
@@ -177,7 +188,11 @@ public enum NodeDisplayFormatter {
             let token = String(piece)
             let stripped = token.trimmingCharacters(in: wrapperChars)
             let lower = stripped.lowercased()
-            if stripped.isEmpty || isMaskedOrUrlToken(lower) || isPureIndexToken(stripped) || isRandomIdToken(stripped) {
+            if stripped.isEmpty
+                || isMaskedOrUrlToken(lower)
+                || isBareDomainToken(token)
+                || isPureIndexToken(stripped)
+                || isRandomIdToken(stripped) {
                 continue
             }
             if let atIdx = stripped.firstIndex(of: "@") {
@@ -187,10 +202,17 @@ public enum NodeDisplayFormatter {
                 if suffix.contains(".") || prefix.isEmpty || isPureNumeric(prefix) || isRandomIdToken(prefix) || isGenericNodePlaceholder(prefix) {
                     continue
                 }
-                kept.append(prefix)
+                let cleanedPrefix = stripProtocolPrefix(from: prefix).trimmingCharacters(in: trimEdgeChars)
+                if !cleanedPrefix.isEmpty { kept.append(cleanedPrefix) }
                 continue
             }
-            kept.append(token)
+            let withoutProto = stripProtocolPrefix(from: stripped)
+                .trimmingCharacters(in: CharacterSet(charactersIn: "[]（）【】"))
+                .trimmingCharacters(in: trimEdgeChars)
+            if withoutProto.isEmpty || isPureIndexToken(withoutProto) || isBareDomainToken(withoutProto) {
+                continue
+            }
+            kept.append(withoutProto)
         }
         return kept.joined(separator: " ").trimmingCharacters(in: trimEdgeChars)
     }
@@ -257,21 +279,6 @@ public enum NodeDisplayFormatter {
 
     private static func containsRegionalIndicatorFlag(_ raw: String) -> Bool { extractFlagRegionCode(from: raw) != nil }
 
-    private static func stripRegionalIndicatorFlags(from raw: String) -> String {
-        var out = String.UnicodeScalarView()
-        let scalars = Array(raw.unicodeScalars)
-        var i = 0
-        while i < scalars.count {
-            if i + 1 < scalars.count, (0x1F1E6...0x1F1FF).contains(scalars[i].value),
-               (0x1F1E6...0x1F1FF).contains(scalars[i + 1].value) {
-                if let last = out.last, last != " " { out.append(" ") }
-                i += 2; continue
-            }
-            out.append(scalars[i]); i += 1
-        }
-        return String(out).trimmingCharacters(in: .whitespacesAndNewlines)
-    }
-
     @MainActor
     private static func localizedRegionName(for code: String, localeStore: GlobalLocaleStore) -> String? {
         let key = "region.\(code.lowercased())"
@@ -337,7 +344,7 @@ public extension AppViewModel {
         var indexed: [(offset: Int, node: OutboundNode, tier: Int, rtt: UInt64)] = []
         indexed.reserveCapacity(eligible.count)
         for (idx, node) in eligible.enumerated() {
-            if let rtt = latencyByNode[node.name] ?? node.lastRttMs, !latencyFailedNodes.contains(node.name) {
+            if let rtt = latencyByNode[node.name] ?? node.lastRttMs, rtt > 0, !latencyFailedNodes.contains(node.name) {
                 indexed.append((idx, node, 0, rtt))
             } else if latencyFailedNodes.contains(node.name) {
                 indexed.append((idx, node, 2, UInt64.max))

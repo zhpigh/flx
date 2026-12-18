@@ -94,7 +94,7 @@ struct DevicesView: View {
             flxHList(spacing: 6, [
                 viewModel.shouldShowCircleSwitcher ? circleDropdownSwitcher : flxText(localeStore.ui("devices.paired_section"), 12.5, .medium, palette.textSecondary),
                 flxText("·", 12.5, .medium, palette.textTertiary),
-                flxText("\(devices.count)", 12.5, .semibold, devices.isEmpty ? palette.textTertiary : palette.neutralMeta, .monospaced),
+                flxNumericText("\(devices.count)", 12.5, .semibold, devices.isEmpty ? palette.textTertiary : palette.neutralMeta),
                 flxSpacer(),
                 _flxPlainBtn(flxIcon("person.2.badge.plus", 12.5, .medium, isNewCircleHovered ? palette.textPrimary : palette.textSecondary).flxFrame(width: 26, height: 26).craftBg(isNewCircleHovered ? palette.rowHoverFill : .clear, radius: 6)) {
                     viewModel.wave3031.isNewCircleSheetPresented = true
@@ -131,7 +131,7 @@ struct DevicesView: View {
     }
 
     private func deviceListRow(_ device: UnifiedMeshDevice, isSelected: Bool) -> AnyView {
-        let latDisplay: NodeLatencyDisplay = device.lastRttMs.map { .measured(UInt64($0)) } ?? .untested
+        let latDisplay: NodeLatencyDisplay = device.lastRttMs.flatMap { $0 > 0 ? .measured(UInt64($0)) : nil } ?? .untested
         let isHovered = hoveredPeerId == device.id
         let isMenuHovered = hoveredMenuPeerId == device.id
         var inner: [AnyView] = [
@@ -149,7 +149,7 @@ struct DevicesView: View {
             flxSpacer(4)
         ]
         if device.isConnected {
-            inner.append(flxText(latencyText(for: latDisplay, localeStore: localeStore), 11.5, .regular, craftLatencyColor(for: latDisplay, palette: palette), .monospaced).ltrTechnicalField())
+            inner.append(flxNumericText(latencyText(for: latDisplay, localeStore: localeStore), 11.5, .regular, craftLatencyColor(for: latDisplay, palette: palette)).ltrTechnicalField())
         }
         var outer: [AnyView] = [_flxPlainBtn(flxHList(alignment: .center, spacing: 10, inner).flxShapeRect()) { selectedPeerId = device.id }]
         if isHovered || isMenuHovered {

@@ -62,8 +62,9 @@ final class Wave67HomeUxPolishTests: XCTestCase {
         XCTAssertFalse(homeSrc.contains("selectPage(.logs)"), "Home must never jump to removed .logs page")
         XCTAssertTrue(homeSrc.contains("openSettings(section: .aiModels)"))
         XCTAssertTrue(homeSrc.contains("RoutingMode.allCases"))
-        XCTAssertTrue(homeSrc.contains("triggerManualRoam()"))
-        XCTAssertTrue(homeSrc.contains("openLiveConnectionsSheet()"))
+        XCTAssertFalse(homeSrc.contains("triggerManualRoam()"), "Wave 77 removed standalone Refresh Network button from Home")
+        XCTAssertFalse(homeSrc.contains("openLiveConnectionsSheet()"), "Wave 77 removed duplicate Live Connections strip from Home")
+        XCTAssertFalse(homeSrc.contains("quickNodesCard"), "Wave 77 removed Quick Nodes grid from Home")
     }
 
     // 2. humanizedNodeLabel strips raw/masked URLs while preserving clean names, aliases, and indices
@@ -106,11 +107,11 @@ final class Wave67HomeUxPolishTests: XCTestCase {
         // Bare masked domain and http subscription URL
         XCTAssertEqual(
             NodeDisplayFormatter.humanizedNodeLabel(rawName: "a*******9.com #3", localeStore: zh),
-            "备用线路 3"
+            "优选线路 3"
         )
         XCTAssertEqual(
             NodeDisplayFormatter.humanizedNodeLabel(rawName: "http://sub.example.com/api/v1?token=secret #4", localeStore: zh),
-            "备用线路 4"
+            "优选线路 4"
         )
 
         // Proxy URI without index falls back to protocol + generic route label

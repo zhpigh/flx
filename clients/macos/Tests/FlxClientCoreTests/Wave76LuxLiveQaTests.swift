@@ -44,9 +44,8 @@ final class Wave76LuxLiveQaTests: XCTestCase {
         XCTAssertTrue(darkBlock.contains("textSecondary: Color(hex: 0xA3A3A3)"), "Dark secondary ink must be lifted and crisp")
 
         let homeSrc = try String(contentsOf: root.appendingPathComponent("Sources/FlxMacApp/HomeOverviewView.swift"), encoding: .utf8)
-        XCTAssertTrue(homeSrc.contains("Color(hex: 0x151515)"), "Quick-node tiles must use micro-luminance elevated surface")
-        XCTAssertTrue(homeSrc.contains("p.tileSelectedFill"))
-        XCTAssertTrue(homeSrc.contains("p.tileSelectedBorder"))
+        XCTAssertTrue(homeSrc.contains("craftElevatedCard(palette: p, cornerRadius: 12)"), "Wave 77 Home uses unified 12pt elevated cards")
+        XCTAssertFalse(homeSrc.contains("quickNodesCard"), "Wave 77 Home removed Quick Nodes block")
     }
 
     // 2. P1 #2: Strategy B switch ON (#EFEFEF/#0A0A0A) + dark OFF soft gray knob (#9A9A9A), zero hollow app square, zero .app suffix
