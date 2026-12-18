@@ -148,6 +148,11 @@ impl ControlPlane {
         self.inner.write().await.geo_pack = snap;
     }
 
+    /// Lightweight read-only snapshot of the monotonic `state_version` counter (zero clones).
+    pub async fn state_version(&self) -> u64 {
+        self.inner.read().await.state_version
+    }
+
     pub async fn status(&self) -> StatusView {
         let mut st = self.inner.write().await;
         prune_expired_leases(&mut st);

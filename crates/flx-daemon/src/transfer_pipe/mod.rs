@@ -168,7 +168,7 @@ impl TransferPipeManager {
         let overwrite = input.overwrite;
         let create_part = existing_canon.is_none();
         let prepared = flatten_io_join(
-            tokio::task::spawn_blocking(move || {
+            flx_core::spawn_blocking_boxed(move || {
                 fs_io::prepare_dest_storage(&dest_dir, &tid, &file_name, overwrite, create_part)
             })
             .await,
@@ -259,7 +259,7 @@ impl TransferPipeManager {
         let data = input.data;
         let chunk_bytes = data.len();
         let write_res = flatten_io_join(
-            tokio::task::spawn_blocking(move || {
+            flx_core::spawn_blocking_boxed(move || {
                 fs_io::write_chunk_to_part(&part_path, offset, &data)
             })
             .await,
@@ -294,7 +294,7 @@ impl TransferPipeManager {
             job.overwrite,
         );
         let fin_res = flatten_io_join(
-            tokio::task::spawn_blocking(move || {
+            flx_core::spawn_blocking_boxed(move || {
                 fs_io::finalize_part_file(&dest, expected_bytes, &expected_sha, overwrite)
             })
             .await,

@@ -184,7 +184,7 @@ pub(crate) async fn build_offer_manifest(
             .map_err(|e| GuardrailError::invalid_argument(e.error_code(), &e.to_string()))?;
         let qos = ctx.qos_class.unwrap_or(QosClass::Bulk);
         let rel_owned = rel.to_string();
-        let (m, _) = tokio::task::spawn_blocking(move || {
+        let (m, _) = flx_core::spawn_blocking_boxed(move || {
             build_manifest_from_sandbox_file(&root, &rel_owned, &tid, csize, carrier, qos)
         })
         .await

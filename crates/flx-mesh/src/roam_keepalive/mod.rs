@@ -12,11 +12,25 @@
 mod driver;
 mod driver_rx;
 mod driver_tick;
+mod dtn_queue;
+mod multipath_dtn;
+mod multipath_dtn_driver;
+mod multipath_dtn_peer;
 mod peer;
 mod session;
 mod types;
 mod wire;
 
+pub use dtn_queue::{
+    DEFAULT_DTN_MAX_BYTES, DEFAULT_DTN_MAX_FRAMES, DtnEnqueueOutcome, DtnOutageQueue, DtnPriority,
+    DtnQueueConfig, DtnQueueStats, DtnQueuedFrame,
+};
+pub use multipath_dtn::{
+    CandidatePathKind, CandidatePathSpec, MultipathDeliveredFrame, MultipathDtnConfig,
+    MultipathDtnTelemetry, PathHealthSnapshot,
+};
+pub use multipath_dtn_driver::MultipathDtnSession;
+pub use multipath_dtn_peer::MultipathDtnPeer;
 pub use peer::RoamUdpPeer;
 pub use session::{RoamKeepaliveSession, bind_ephemeral_loopback_udp};
 pub use types::{

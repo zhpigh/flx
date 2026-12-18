@@ -8,12 +8,12 @@ use std::future::Future;
 use std::pin::Pin;
 
 use flx_core::cjson as json;
-use flx_core::{Actor, PlaneContext, jval};
+use flx_core::{Actor, jval};
 use flx_i18n::{LocaleCatalog, ResponseEnvelope};
 use serde_json::Value;
 
 use crate::handlers::err_env;
-use crate::handlers_util::{ok_connected, parse_trusted_ctx};
+use crate::handlers_util::ok_connected;
 use crate::runtime::DaemonRuntime;
 use crate::stream_pipe::rpc_parse::{
     parse_stream_close, parse_stream_feedback, parse_stream_open, parse_stream_recv,
@@ -22,7 +22,6 @@ use crate::stream_pipe::rpc_parse::{
 use crate::stream_pipe::{
     SCHEMA_SOVEREIGN_STREAM_V1, StreamLane, StreamSessionView, StreamStatusResult,
 };
-use crate::sync_pipe::rpc_parse::validate_actor_kind;
 
 type BoxRpcFuture<'a> = Pin<Box<dyn Future<Output = ResponseEnvelope> + Send + 'a>>;
 
@@ -49,20 +48,20 @@ fn owner_filter(actor: &Actor) -> Option<String> {
     (!actor.is_human()).then(|| actor.actor_id())
 }
 
-async fn guard_trusted(
-    rt: &DaemonRuntime,
-    cat: &LocaleCatalog,
-    loc: &str,
+fn guard_trusted<'a>(
+    rt: &'a DaemonRuntime,
+    cat: &'a LocaleCatalog,
+    loc: &'a str,
     step: &'static str,
-    p: &Value,
-) -> Result<(Actor, PlaneContext), Box<ResponseEnvelope>> {
-    if let Err(err) = validate_actor_kind(p) {
-        return Err(Box::new(err_env(cat, loc, step, err)));
-    }
-    let deny = "untrusted_external cannot access real-time stream pipe";
-    parse_trusted_ctx(rt, cat, loc, p, (step, step), deny)
-        .await
-        .map_err(Box::new)
+    p: &'a Value,
+) -> crate::runtime_helpers::BoxGuardFut<'a> {
+    rt.guard_trusted(
+        cat,
+        loc,
+        step,
+        p,
+        "untrusted_external cannot access real-time stream pipe",
+    )
 }
 
 async fn handle_stream_open(
@@ -98,8 +97,7 @@ async fn handle_stream_open(
         view.owner_app.as_deref().unwrap_or("-")
     );
     match rt
-        .cp
-        .record_audited_mutation(&actor, "stream_open", step, detail, &ctx)
+        .audit_mutation(&actor, "stream_open", step, detail, &ctx)
         .await
     {
         Ok(sv) => ok_connected(cat, loc, step, sv, session_view_facts(sv, &view)),
@@ -132,7 +130,7 @@ async fn handle_stream_send(
         Ok(v) => v,
         Err(err) => return err_env(cat, loc, step, err),
     };
-    let sv = rt.cp.status().await.state_version;
+    let sv = rt.state_version().await;
     ok_connected(
         cat,
         loc,
@@ -152,7 +150,7 @@ async fn handle_stream_send(
             "circle_mac": receipt.circle_mac,
             "expires_at_ms": receipt.expires_at_ms,
             "lane_depth": receipt.lane_depth,
-            "lane_depths": jval(&receipt.lane_depths),
+            "lane_depths": &receipt.lane_depths,
             "dropped_overflow": receipt.dropped_overflow,
             "dropped_stale": receipt.dropped_stale,
             "dropped_expired": receipt.dropped_expired,
@@ -180,7 +178,7 @@ async fn handle_stream_recv(
         Ok(v) => v,
         Err(err) => return err_env(cat, loc, step, err),
     };
-    let sv = rt.cp.status().await.state_version;
+    let sv = rt.state_version().await;
     ok_connected(
         cat,
         loc,
@@ -192,8 +190,8 @@ async fn handle_stream_recv(
             "stream_id": page.stream_id,
             "circle_id": page.circle_id,
             "count": page.frames.len(),
-            "frames": jval(&page.frames),
-            "lane_depths": jval(&page.lane_depths),
+            "frames": &page.frames,
+            "lane_depths": &page.lane_depths,
             "dropped_expired": page.dropped_expired,
             "dropped_overflow": page.dropped_overflow,
             "dropped_stale": page.dropped_stale,
@@ -235,8 +233,7 @@ async fn handle_stream_close(
         receipt.cleared_frames
     );
     match rt
-        .cp
-        .record_audited_mutation(&actor, "stream_close", step, detail, &ctx)
+        .audit_mutation(&actor, "stream_close", step, detail, &ctx)
         .await
     {
         Ok(sv) => ok_connected(
@@ -278,7 +275,7 @@ async fn handle_stream_status(
         Ok(v) => v,
         Err(err) => return err_env(cat, loc, step, err),
     };
-    let sv = rt.cp.status().await.state_version;
+    let sv = rt.state_version().await;
     match result {
         StreamStatusResult::Single(view) => {
             ok_connected(cat, loc, step, sv, session_view_facts(sv, &view))
@@ -295,7 +292,7 @@ async fn handle_stream_status(
                 "history_streams": snap.history_streams,
                 "revoked_peers_count": snap.revoked_peers_count,
                 "lanes": jval(&StreamLane::NAMES),
-                "lane_depths": jval(&snap.lane_depths),
+                "lane_depths": &snap.lane_depths,
                 "total_sent_frames": snap.total_sent_frames,
                 "total_received_frames": snap.total_received_frames,
                 "total_dequeued_frames": snap.total_dequeued_frames,
@@ -304,7 +301,7 @@ async fn handle_stream_status(
                 "total_dropped_stale": snap.total_dropped_stale,
                 "count": snap.streams.len(),
                 "has_more": snap.has_more,
-                "streams": jval(&snap.streams),
+                "streams": &snap.streams,
             }),
         ),
     }
@@ -330,7 +327,7 @@ async fn handle_stream_feedback(
         Ok(v) => v,
         Err(err) => return err_env(cat, loc, step, err),
     };
-    let sv = rt.cp.status().await.state_version;
+    let sv = rt.state_version().await;
     ok_connected(
         cat,
         loc,
@@ -347,8 +344,8 @@ async fn handle_stream_feedback(
             "path_switched": receipt.path_switched,
             "path_switches": receipt.path_switches,
             "last_path_switch_ms": receipt.last_path_switch_ms,
-            "abr": jval(&receipt.abr),
-            "lane_depths": jval(&receipt.lane_depths),
+            "abr": &receipt.abr,
+            "lane_depths": &receipt.lane_depths,
         }),
     )
 }
@@ -365,18 +362,18 @@ fn session_view_facts(sv: u64, v: &StreamSessionView) -> Value {
         "state": v.state,
         "transport_mode": v.transport_mode,
         "fec_enabled": v.fec_enabled,
-        "lane_delivery": jval(&v.lane_delivery),
+        "lane_delivery": &v.lane_delivery,
         "active_path": v.active_path,
         "path_switches": v.path_switches,
         "last_path_switch_ms": v.last_path_switch_ms,
-        "abr": jval(&v.abr),
+        "abr": &v.abr,
         "require_online": v.require_online,
         "created_at_ms": v.created_at_ms,
         "updated_at_ms": v.updated_at_ms,
         "expires_at_ms": v.expires_at_ms,
         "roam_epoch": v.roam_epoch,
         "lanes": jval(&StreamLane::NAMES),
-        "lane_depths": jval(&v.lane_depths),
+        "lane_depths": &v.lane_depths,
         "sent_frames": v.sent_frames,
         "received_frames": v.received_frames,
         "dequeued_frames": v.dequeued_frames,

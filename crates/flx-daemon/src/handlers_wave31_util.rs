@@ -55,11 +55,7 @@ pub(crate) async fn audit_and_ok(
     detail: String,
     mut facts: Value,
 ) -> ResponseEnvelope {
-    match rt
-        .cp
-        .record_audited_mutation(actor, action, step_id, detail, ctx)
-        .await
-    {
+    match rt.audit_mutation(actor, action, step_id, detail, ctx).await {
         Ok(sv) => {
             if let Some(obj) = facts.as_object_mut() {
                 obj.insert("state_version".to_string(), Value::from(sv));

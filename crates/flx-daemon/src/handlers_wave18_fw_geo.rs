@@ -209,7 +209,7 @@ pub(crate) async fn handle_firewall_diagnose(
     if let Ok(mut g) = rt.wave18.last_firewall_status.lock() {
         *g = Some(diag.status);
     }
-    let state_version = rt.cp.status().await.state_version;
+    let state_version = rt.state_version().await;
     ok_connected(
         catalog,
         locale_pref,
@@ -248,7 +248,7 @@ pub(crate) async fn handle_firewall_recheck(
         .ok()
         .and_then(|mut g| g.replace(diag.status));
     let status_changed = previous_status.is_some_and(|prev| prev != diag.status);
-    let state_version = rt.cp.status().await.state_version;
+    let state_version = rt.state_version().await;
     ok_connected(
         catalog,
         locale_pref,
@@ -311,7 +311,7 @@ pub(crate) async fn handle_rules_geosite_status(
             );
         }
     };
-    let state_version = rt.cp.status().await.state_version;
+    let state_version = rt.state_version().await;
     ok_connected(
         catalog,
         locale_pref,
@@ -382,7 +382,7 @@ pub(crate) async fn handle_rules_geosite_update(
         &resolver,
     )
     .await;
-    let state_version = rt.cp.status().await.state_version;
+    let state_version = rt.state_version().await;
     ok_connected(
         catalog,
         locale_pref,

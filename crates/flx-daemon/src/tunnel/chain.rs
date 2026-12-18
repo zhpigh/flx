@@ -6,7 +6,7 @@
 //! intermediate proxies never re-resolve domains to private/loopback/metadata addresses.
 //! After hop tunnel setup completes, zero L7 protocol parsing is performed on `BoxedStream`.
 
-use std::collections::BTreeSet;
+use flx_core::VecSet;
 use std::io::{Error, ErrorKind};
 use std::net::SocketAddr;
 use std::time::Duration;
@@ -170,7 +170,7 @@ fn verify_no_pinned_loop(
     target: &ValidatedTunnelTarget,
 ) -> std::io::Result<()> {
     let target_ip = target.dial_ip.map(canonical_ip);
-    let mut seen_ips = BTreeSet::new();
+    let mut seen_ips = VecSet::new();
     for hop in hops {
         if let Some(ip) = hop.target.dial_ip.map(canonical_ip) {
             if !seen_ips.insert(ip) {

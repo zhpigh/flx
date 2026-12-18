@@ -103,7 +103,7 @@ impl RoamDriver {
     pub(super) fn snapshot(&self) -> RoamKeepaliveTelemetry {
         let tel = self.engine.telemetry();
         let mut sorted = self.direct_rtts_us.clone();
-        sorted.sort_unstable();
+        flx_core::compact_sort(&mut sorted);
         RoamKeepaliveTelemetry {
             active_path: tel.active_path,
             migration_epoch: self.migration_epoch,

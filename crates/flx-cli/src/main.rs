@@ -15,11 +15,11 @@ mod args_parse_transfer;
 mod args_parse_tunnel;
 mod args_parse_wave74;
 mod args_parse_wave81;
+mod args_table;
 mod cmd_feedback;
 mod cmd_stream;
 mod cmd_sync;
 mod cmd_transfer;
-mod cmd_wave5;
 mod cmd_wave7;
 mod mcp;
 mod mcp_schema;
@@ -38,8 +38,7 @@ use flx_daemon::{DaemonClient, DaemonConfig, start_daemon};
 use flx_i18n::{ResponseCode, ResponseEnvelope};
 use serde_json::Value;
 
-use crate::args::{Cli, Commands, IsolatedProxyCommands, LeaseCommands};
-use crate::cmd_wave5::*;
+use crate::args::{Cli, Commands, SysproxyCommands};
 use crate::offline::try_handle_offline_cmd;
 
 /// Exit codes:
@@ -211,6 +210,7 @@ pub(crate) async fn wait_for_shutdown_signal() {
     let _ = tokio::signal::ctrl_c().await;
 }
 
+#[inline(never)]
 async fn execute_client_cmd(
     client: &DaemonClient,
     cmd: Commands,
@@ -234,7 +234,7 @@ async fn execute_client_cmd(
 fn build_client_rpc(cmd: Commands) -> (&'static str, Value) {
     match cmd {
         Commands::Status { .. } => ("status", json!({})),
-        Commands::Nodes => ("nodes.list", json!({})),
+        Commands::Protocols { .. } => ("protocols.list", json!({})),
         Commands::Import { source } => {
             let payload = if Path::new(&source).is_file() {
                 fs::read_to_string(&source).unwrap_or(source)
@@ -246,110 +246,18 @@ fn build_client_rpc(cmd: Commands) -> (&'static str, Value) {
                 json!({ "payload": payload, "actor_kind": "human", "actor_id": "cli" }),
             )
         }
-        Commands::Diagnose { url, timeout_ms } => {
-            ("diagnose", json!({ "url": url, "timeout_ms": timeout_ms }))
-        }
-        Commands::Mode {
-            mode,
-            actor,
-            reason,
-        } => (
-            "mode.set",
-            json!({ "mode": mode, "actor_kind": actor, "actor_id": "cli", "reason": reason }),
-        ),
-        Commands::Confirm { tx_id, actor } => (
-            "tx.confirm",
-            json!({ "tx_id": tx_id, "actor_kind": actor, "actor_id": "cli" }),
-        ),
-        Commands::Rollback {
-            snapshot_id,
-            reason,
-        } => (
-            "rollback",
-            json!({ "snapshot_id": snapshot_id, "actor_kind": "human", "actor_id": "cli", "reason": reason }),
-        ),
-        Commands::Lease { action } => match action {
-            LeaseCommands::List => ("lease.list", json!({})),
-            LeaseCommands::Revoke { lease_id } => (
-                "lease.revoke",
-                json!({ "lease_id": lease_id, "actor_kind": "human", "actor_id": "cli" }),
-            ),
-        },
-        Commands::IsolatedProxy { action } => match *action {
-            IsolatedProxyCommands::Create {
-                outbound,
-                ttl,
-                reason,
-                actor,
-            } => (
-                "isolated_proxy.create",
+        Commands::Sysproxy { action } => match action {
+            SysproxyCommands::Status { .. } => ("sysproxy.status", json!({})),
+            SysproxyCommands::Restore { .. } => (
+                "sysproxy.restore",
                 json!({
-                    "outbound": outbound,
-                    "ttl_secs": ttl,
-                    "reason": reason,
-                    "actor_kind": actor,
-                    "actor_id": "cli"
+                    "actor_kind": "human",
+                    "actor_id": "cli",
+                    "reason": "cli sysproxy restore"
                 }),
             ),
-            IsolatedProxyCommands::List => ("isolated_proxy.list", json!({})),
-            IsolatedProxyCommands::Revoke { proxy_id } => (
-                "isolated_proxy.revoke",
-                json!({ "proxy_id": proxy_id, "actor_kind": "human", "actor_id": "cli" }),
-            ),
         },
-        Commands::Audit => ("audit.list", json!({})),
-        Commands::Theme { value } => (
-            "preferences.set",
-            json!({ "theme": value, "actor_kind": "human", "actor_id": "cli" }),
-        ),
-        Commands::Locale { value } => (
-            "preferences.set",
-            json!({ "locale": value, "actor_kind": "human", "actor_id": "cli" }),
-        ),
-        Commands::Protocols { .. } => ("protocols.list", json!({})),
-        Commands::Ewma { probe } => (if probe { "ewma.probe" } else { "ewma.status" }, json!({})),
-        Commands::Inbound => ("inbound.status", json!({})),
-        Commands::Killswitch { armed, healthy } => {
-            if armed.is_some() || healthy.is_some() {
-                (
-                    "killswitch.set",
-                    json!({ "armed": armed, "tunnel_healthy": healthy }),
-                )
-            } else {
-                ("killswitch.status", json!({}))
-            }
-        }
-        Commands::Scene { ssid, interface } => {
-            if ssid.is_some() || interface.is_some() {
-                (
-                    "scene.evaluate",
-                    json!({ "ssid": ssid, "interface": interface, "apply": true }),
-                )
-            } else {
-                ("scene.status", json!({}))
-            }
-        }
-        Commands::Heal {
-            target,
-            timeout_ms,
-            min_kbps,
-        } => build_heal_rpc(target, timeout_ms, min_kbps),
-        Commands::Mesh { action } => build_mesh_rpc(*action),
-        Commands::Intent { action } => build_intent_rpc(*action),
-        Commands::Sysproxy { action } => build_sysproxy_rpc(action),
-        Commands::Liquid { action } => build_liquid_rpc(action),
-        Commands::Route { action } => build_route_rpc(action),
-        Commands::Brain { method, params }
-        | Commands::Config { method, params }
-        | Commands::Tunnel { method, params }
-        | Commands::Conn { method, params }
-        | Commands::Roam { method, params }
-        | Commands::Dns { method, params }
-        | Commands::SubSchedule { method, params }
-        | Commands::Failover { method, params }
-        | Commands::Circle { method, params }
-        | Commands::L1 { method, params }
-        | Commands::Capture { method, params } => (method, params),
+        Commands::Rpc { method, params } => (method, params),
         Commands::Feedback { .. }
         | Commands::Sync(_)
         | Commands::Stream(_)

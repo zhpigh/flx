@@ -70,7 +70,7 @@ type BoxRpcFuture<'a> = Pin<Box<dyn Future<Output = ResponseEnvelope> + Send + '
 
 #[inline(never)]
 async fn dispatch_rpc_with_runtime_inner(rt: &DaemonRuntime, req: &RpcRequest) -> ResponseEnvelope {
-    let status_snapshot = rt.cp.status().await;
+    let status_snapshot = rt.cp_status().await;
     let locale_pref = req
         .locale
         .as_deref()

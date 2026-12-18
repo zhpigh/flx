@@ -211,10 +211,14 @@ pub use relay_pool::{
 };
 pub use replay::{REPLAY_WINDOW_BITS, ReplayError, ReplayWindow, ReplayWindowTable};
 pub use roam_keepalive::{
-    MAX_ROAM_PAYLOAD_BYTES, ROAM_WIRE_HEADER_LEN, ROAM_WIRE_MAC_LEN, ROAM_WIRE_MAGIC,
-    ROAM_WIRE_VERSION, RoamControlReceipt, RoamError, RoamFrameKind, RoamKeepaliveConfig,
-    RoamKeepaliveSession, RoamKeepaliveTelemetry, RoamPathSlot, RoamPeerTelemetry, RoamUdpPeer,
-    RoamWireFrame, bind_ephemeral_loopback_udp, derive_roam_circle_tag,
+    CandidatePathKind, CandidatePathSpec, DEFAULT_DTN_MAX_BYTES, DEFAULT_DTN_MAX_FRAMES,
+    DtnEnqueueOutcome, DtnOutageQueue, DtnPriority, DtnQueueConfig, DtnQueueStats, DtnQueuedFrame,
+    MAX_ROAM_PAYLOAD_BYTES, MultipathDeliveredFrame, MultipathDtnConfig, MultipathDtnPeer,
+    MultipathDtnSession, MultipathDtnTelemetry, PathHealthSnapshot, ROAM_WIRE_HEADER_LEN,
+    ROAM_WIRE_MAC_LEN, ROAM_WIRE_MAGIC, ROAM_WIRE_VERSION, RoamControlReceipt, RoamError,
+    RoamFrameKind, RoamKeepaliveConfig, RoamKeepaliveSession, RoamKeepaliveTelemetry, RoamPathSlot,
+    RoamPeerTelemetry, RoamUdpPeer, RoamWireFrame, bind_ephemeral_loopback_udp,
+    derive_roam_circle_tag,
 };
 pub use roaming::{LinkSwitchDebouncer, LinkSwitchEvent, UdpQosMonitor, probe_direct_disco};
 pub use sovereign::{

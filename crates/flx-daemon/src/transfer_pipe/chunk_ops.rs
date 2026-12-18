@@ -20,7 +20,7 @@ use super::types::{PipeTransferState, TransferChunkInput, TransferChunkReceipt};
 
 pub(super) async fn hash_chunk_payload(data: Vec<u8>) -> Result<(Vec<u8>, String), GuardrailError> {
     if data.len() >= 16 * 1024 {
-        tokio::task::spawn_blocking(move || {
+        flx_core::spawn_blocking_boxed(move || {
             let sha = super::codec::sha256_hex(&data);
             (data, sha)
         })

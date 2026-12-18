@@ -2,7 +2,7 @@
 //! auto-upgrade and millisecond-level relay fallback session with zero-drop, zero-reorder
 //! reliable control frames.
 
-use std::collections::BTreeMap;
+use flx_core::VecMap;
 use std::io;
 use std::net::SocketAddr;
 use std::time::{Duration, Instant};
@@ -53,8 +53,8 @@ struct UpgradeDriver {
     probe_replay: ReplayWindow,
     pending_probe: Option<PendingProbe>,
     last_probe_sent: Instant,
-    ack_waiters: BTreeMap<u64, oneshot::Sender<Result<ControlSendReceipt, PathProbeError>>>,
-    inflight_last_sent: BTreeMap<u64, Instant>,
+    ack_waiters: VecMap<u64, oneshot::Sender<Result<ControlSendReceipt, PathProbeError>>>,
+    inflight_last_sent: VecMap<u64, Instant>,
     direct_rtts_us: Vec<u64>,
     direct_loss_start: Option<Instant>,
     last_fallback_ms: Option<u64>,
@@ -228,7 +228,7 @@ impl UpgradeDriver {
     fn snapshot(&self) -> DirectUpgradeTelemetry {
         let tel = self.engine.telemetry();
         let mut sorted = self.direct_rtts_us.clone();
-        sorted.sort_unstable();
+        flx_core::compact_sort(&mut sorted);
         DirectUpgradeTelemetry {
             active_path: tel.active_path,
             path_epoch: tel.path_epoch,
@@ -334,8 +334,8 @@ impl RelayDirectUpgradeSession {
             probe_replay: ReplayWindow::new(),
             pending_probe: None,
             last_probe_sent: origin.checked_sub(cfg.probe_interval).unwrap_or(origin),
-            ack_waiters: BTreeMap::new(),
-            inflight_last_sent: BTreeMap::new(),
+            ack_waiters: VecMap::new(),
+            inflight_last_sent: VecMap::new(),
             direct_rtts_us: Vec::with_capacity(MAX_DIRECT_RTT_SAMPLES),
             direct_loss_start: None,
             last_fallback_ms: None,

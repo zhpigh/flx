@@ -261,3 +261,122 @@ impl<'de, K: Ord + serde::Deserialize<'de>, V: serde::Deserialize<'de>> serde::D
         deserializer.deserialize_map(MapVisitor(std::marker::PhantomData))
     }
 }
+
+/// Compact sorted `Vec<K>` set preserving `BTreeSet` deterministic sorted order & `O(log n)` lookup
+/// without `alloc::collections::btree` monomorphization bloat.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct VecSet<K> {
+    items: Vec<K>,
+}
+
+impl<K> Default for VecSet<K> {
+    fn default() -> Self {
+        Self { items: Vec::new() }
+    }
+}
+
+impl<K> VecSet<K> {
+    pub const fn new() -> Self {
+        Self { items: Vec::new() }
+    }
+    pub fn len(&self) -> usize {
+        self.items.len()
+    }
+    pub fn is_empty(&self) -> bool {
+        self.items.is_empty()
+    }
+    pub fn clear(&mut self) {
+        self.items.clear();
+    }
+    pub fn iter(&self) -> std::slice::Iter<'_, K> {
+        self.items.iter()
+    }
+    pub fn retain<F: FnMut(&K) -> bool>(&mut self, f: F) {
+        self.items.retain(f);
+    }
+    pub fn pop_first(&mut self) -> Option<K> {
+        if self.items.is_empty() {
+            None
+        } else {
+            Some(self.items.remove(0))
+        }
+    }
+}
+
+impl<K: Ord> VecSet<K> {
+    fn find_idx<Q: Ord + ?Sized>(&self, value: &Q) -> Result<usize, usize>
+    where
+        K: Borrow<Q>,
+    {
+        let mut lo = 0usize;
+        let mut hi = self.items.len();
+        while lo < hi {
+            let mid = lo + (hi - lo) / 2;
+            match self.items[mid].borrow().cmp(value) {
+                Ordering::Less => lo = mid + 1,
+                Ordering::Greater => hi = mid,
+                Ordering::Equal => return Ok(mid),
+            }
+        }
+        Err(lo)
+    }
+    pub fn contains<Q: Ord + ?Sized>(&self, value: &Q) -> bool
+    where
+        K: Borrow<Q>,
+    {
+        self.find_idx(value).is_ok()
+    }
+    pub fn insert(&mut self, value: K) -> bool {
+        match self.find_idx(&value) {
+            Ok(_) => false,
+            Err(i) => {
+                self.items.insert(i, value);
+                true
+            }
+        }
+    }
+    pub fn remove<Q: Ord + ?Sized>(&mut self, value: &Q) -> bool
+    where
+        K: Borrow<Q>,
+    {
+        match self.find_idx(value) {
+            Ok(i) => {
+                self.items.remove(i);
+                true
+            }
+            Err(_) => false,
+        }
+    }
+}
+
+impl<K> IntoIterator for VecSet<K> {
+    type Item = K;
+    type IntoIter = std::vec::IntoIter<K>;
+    fn into_iter(self) -> Self::IntoIter {
+        self.items.into_iter()
+    }
+}
+
+impl<'a, K> IntoIterator for &'a VecSet<K> {
+    type Item = &'a K;
+    type IntoIter = std::slice::Iter<'a, K>;
+    fn into_iter(self) -> Self::IntoIter {
+        self.items.iter()
+    }
+}
+
+impl<K: Ord> FromIterator<K> for VecSet<K> {
+    fn from_iter<I: IntoIterator<Item = K>>(iter: I) -> Self {
+        let mut out = Self::new();
+        for item in iter {
+            out.insert(item);
+        }
+        out
+    }
+}
+
+impl<K: serde::Serialize> serde::Serialize for VecSet<K> {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        self.items.serialize(serializer)
+    }
+}

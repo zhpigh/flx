@@ -2,7 +2,7 @@
 //! (`UdpControlPeer`) handling both `FLXP` UDP hole-punch probes and ordered reliable
 //! `FLXC` control frames on a single `tokio::net::UdpSocket`.
 
-use std::collections::BTreeMap;
+use flx_core::VecMap;
 use std::io;
 use std::net::SocketAddr;
 use std::sync::Arc;
@@ -144,7 +144,7 @@ pub struct DeliveredControlFrame {
 #[derive(Debug)]
 struct OrderedControlState {
     next_expected_seq: u64,
-    reorder_buf: BTreeMap<u64, DeliveredControlFrame>,
+    reorder_buf: VecMap<u64, DeliveredControlFrame>,
     delivered: Vec<DeliveredControlFrame>,
     duplicates_ignored: u64,
 }
@@ -153,7 +153,7 @@ impl OrderedControlState {
     fn new() -> Self {
         Self {
             next_expected_seq: 1,
-            reorder_buf: BTreeMap::new(),
+            reorder_buf: VecMap::new(),
             delivered: Vec::new(),
             duplicates_ignored: 0,
         }
@@ -216,7 +216,7 @@ impl UdpControlPeer {
 
         let task = flx_core::spawn_boxed(async move {
             let mut buf = [0u8; 2048];
-            let mut probe_peers: BTreeMap<SocketAddr, (ReplayWindow, u64)> = BTreeMap::new();
+            let mut probe_peers: VecMap<SocketAddr, (ReplayWindow, u64)> = VecMap::new();
             let mut tick: u64 = 0;
 
             while let Ok((n, src)) = sock.recv_from(&mut buf).await {

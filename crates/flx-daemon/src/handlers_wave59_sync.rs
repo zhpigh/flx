@@ -8,16 +8,15 @@ use std::future::Future;
 use std::pin::Pin;
 
 use flx_core::cjson as json;
-use flx_core::jval;
 use flx_i18n::{LocaleCatalog, ResponseEnvelope};
 use serde_json::Value;
 
 use crate::handlers::err_env;
-use crate::handlers_util::{ok_connected, parse_trusted_ctx};
+use crate::handlers_util::ok_connected;
 use crate::runtime::DaemonRuntime;
 use crate::sync_pipe::SCHEMA_SOVEREIGN_SYNC_V1;
 use crate::sync_pipe::rpc_parse::{
-    parse_ack_input, parse_recv_query, parse_send_input, parse_status_filter, validate_actor_kind,
+    parse_ack_input, parse_recv_query, parse_send_input, parse_status_filter,
 };
 
 type BoxRpcFuture<'a> = Pin<Box<dyn Future<Output = ResponseEnvelope> + Send + 'a>>;
@@ -39,20 +38,15 @@ pub(crate) fn try_route_wave59_sync_rpc<'a>(
     }
 }
 
-async fn guard_trusted_call(
-    rt: &DaemonRuntime,
-    cat: &LocaleCatalog,
-    loc: &str,
+fn guard_trusted_call<'a>(
+    rt: &'a DaemonRuntime,
+    cat: &'a LocaleCatalog,
+    loc: &'a str,
     step: &'static str,
-    p: &Value,
+    p: &'a Value,
     deny_detail: &'static str,
-) -> Result<(flx_core::Actor, flx_core::PlaneContext), Box<ResponseEnvelope>> {
-    if let Err(err) = validate_actor_kind(p) {
-        return Err(Box::new(err_env(cat, loc, step, err)));
-    }
-    parse_trusted_ctx(rt, cat, loc, p, (step, step), deny_detail)
-        .await
-        .map_err(Box::new)
+) -> crate::runtime_helpers::BoxGuardFut<'a> {
+    rt.guard_trusted(cat, loc, step, p, deny_detail)
 }
 
 async fn handle_sync_send(
@@ -101,8 +95,7 @@ async fn handle_sync_send(
         receipt.deduplicated
     );
     let sv = match rt
-        .cp
-        .record_audited_mutation(&actor, "sync_send", step, detail, &ctx)
+        .audit_mutation(&actor, "sync_send", step, detail, &ctx)
         .await
     {
         Ok(sv) => sv,
@@ -160,7 +153,7 @@ async fn handle_sync_recv(
             Err(err) => return err_env(cat, loc, step, err),
         }
     };
-    let sv = rt.cp.status().await.state_version;
+    let sv = rt.state_version().await;
     ok_connected(
         cat,
         loc,
@@ -172,7 +165,7 @@ async fn handle_sync_recv(
             "topic": page.topic,
             "circle_id": page.circle_id,
             "count": page.envelopes.len(),
-            "envelopes": jval(&page.envelopes),
+            "envelopes": &page.envelopes,
             "next_cursor": page.next_cursor,
             "has_more": page.has_more,
         }),
@@ -217,8 +210,7 @@ async fn handle_sync_ack(
         receipt.topic, receipt.circle_id, receipt.acked_count, receipt.remaining_inbox
     );
     let sv = match rt
-        .cp
-        .record_audited_mutation(&actor, "sync_ack", step, detail, &ctx)
+        .audit_mutation(&actor, "sync_ack", step, detail, &ctx)
         .await
     {
         Ok(sv) => sv,
@@ -270,7 +262,7 @@ async fn handle_sync_status(
             .status(&circles, topic_filter.as_deref(), circle_filter.as_deref())
             .await
     };
-    let sv = rt.cp.status().await.state_version;
+    let sv = rt.state_version().await;
     ok_connected(
         cat,
         loc,
@@ -288,7 +280,7 @@ async fn handle_sync_status(
             "total_dropped": snap.total_dropped,
             "total_expired": snap.total_expired,
             "total_dedup": snap.total_dedup,
-            "topics": jval(&snap.topics),
+            "topics": &snap.topics,
         }),
     )
 }

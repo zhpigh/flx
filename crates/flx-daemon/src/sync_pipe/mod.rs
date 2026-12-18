@@ -9,9 +9,8 @@ mod ingest;
 pub(crate) mod rpc_parse;
 pub mod types;
 
-use std::collections::BTreeSet;
-
 use flx_core::GuardrailError;
+use flx_core::VecSet;
 use flx_mesh::CircleManager;
 use tokio::sync::RwLock;
 
@@ -292,7 +291,7 @@ impl SyncPipeManager {
             });
         };
         bucket.purge_expired(now_ms);
-        let id_set: BTreeSet<&str> = input.msg_ids.iter().map(String::as_str).collect();
+        let id_set: VecSet<&str> = input.msg_ids.iter().map(String::as_str).collect();
         let before = bucket.inbox.len();
         bucket.inbox.retain(|e| {
             let by_seq = input.up_to_seq.is_some_and(|u| e.seq <= u);
@@ -321,7 +320,7 @@ impl SyncPipeManager {
             bucket.purge_expired(now_ms);
         }
 
-        let mut active_peer_set = BTreeSet::new();
+        let mut active_peer_set = VecSet::new();
         for c in circles.list_circles() {
             if !c.enabled || circle_filter.is_some_and(|cf| cf != c.circle_id) {
                 continue;

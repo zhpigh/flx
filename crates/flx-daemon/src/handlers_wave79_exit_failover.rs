@@ -84,7 +84,7 @@ async fn handle_resolve(
             .collect();
         (verdict, events)
     };
-    let sv = rt.cp.status().await.state_version;
+    let sv = rt.state_version().await;
     ok_connected(
         cat,
         loc,
@@ -150,7 +150,7 @@ async fn handle_register(
             "action": "register",
             "circle_id": cand.circle_id,
             "circle_isolated": true,
-            "candidate": jval(&cand),
+            "candidate": &cand,
         }),
     )
     .await
@@ -334,7 +334,7 @@ async fn handle_status(
             .collect();
         (active, events)
     };
-    let sv = rt.cp.status().await.state_version;
+    let sv = rt.state_version().await;
     ok_connected(
         cat,
         loc,
@@ -346,7 +346,7 @@ async fn handle_status(
             "circle_id": circle_filter,
             "circle_isolated": true,
             "selected_exit_peer_id": active_exit,
-            "events": jval(&events),
+            "events": &events,
         }),
     )
 }

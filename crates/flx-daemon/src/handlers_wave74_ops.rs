@@ -12,17 +12,16 @@ use std::future::Future;
 use std::pin::Pin;
 
 use flx_core::cjson as json;
-use flx_core::{Actor, GuardrailError, JsonObj, PendingTransaction, PlaneContext, jval};
+use flx_core::{GuardrailError, JsonObj, PendingTransaction};
 use flx_i18n::{EnvelopeInput, LocaleCatalog, MessageKey, ResponseCode, ResponseEnvelope, params};
 use serde_json::Value;
 
 use crate::handlers::err_env;
 use crate::handlers_sub::is_strict_human;
-use crate::handlers_util::{ok_connected, parse_trusted_ctx};
+use crate::handlers_util::ok_connected;
 use crate::runtime::DaemonRuntime;
 use crate::sub_scheduler::runner::run_scheduled_refresh_tick;
 use crate::sub_scheduler::{unix_now_ms, validate_interval_secs, validate_sub_id};
-use crate::sync_pipe::rpc_parse::validate_actor_kind;
 use crate::tunnel::guard::contains_control_or_invisible;
 
 pub(crate) fn validate_group_label(raw: &str) -> Result<String, GuardrailError> {
@@ -103,20 +102,15 @@ pub(crate) fn approval_required_env(
     )
 }
 
-pub(crate) async fn guard_trusted(
-    rt: &DaemonRuntime,
-    cat: &LocaleCatalog,
-    loc: &str,
+pub(crate) fn guard_trusted<'a>(
+    rt: &'a DaemonRuntime,
+    cat: &'a LocaleCatalog,
+    loc: &'a str,
     step: &'static str,
     deny: &'static str,
-    p: &Value,
-) -> Result<(Actor, PlaneContext), Box<ResponseEnvelope>> {
-    if let Err(err) = validate_actor_kind(p) {
-        return Err(Box::new(err_env(cat, loc, step, err)));
-    }
-    parse_trusted_ctx(rt, cat, loc, p, (step, step), deny)
-        .await
-        .map_err(Box::new)
+    p: &'a Value,
+) -> crate::runtime_helpers::BoxGuardFut<'a> {
+    rt.guard_trusted(cat, loc, step, p, deny)
 }
 
 async fn handle_sub_schedule_set(
@@ -185,8 +179,7 @@ async fn handle_sub_schedule_set(
         view.sub_id, view.enabled, view.interval_secs
     );
     match rt
-        .cp
-        .record_audited_mutation(&actor, "sub_schedule_set", step, detail, &ctx)
+        .audit_mutation(&actor, "sub_schedule_set", step, detail, &ctx)
         .await
     {
         Ok(sv) => ok_connected(
@@ -202,7 +195,7 @@ async fn handle_sub_schedule_set(
                 "next_run_at_ms": view.next_run_at_ms,
                 "consecutive_failures": view.consecutive_failures,
                 "backoff_secs": view.backoff_secs,
-                "schedule": jval(&view),
+                "schedule": &view,
             }),
         ),
         Err(err) => err_env(cat, loc, step, err),
@@ -240,7 +233,7 @@ async fn handle_sub_schedule_status(
         Err(err) => return err_env(cat, loc, step, err),
     };
 
-    let sv = rt.cp.status().await.state_version;
+    let sv = rt.state_version().await;
     if let Some(sid) = sub_id {
         let Some(view) = rt.sub_scheduler.get_schedule(&sid) else {
             return err_env(cat, loc, step, GuardrailError::not_found(&sid));
@@ -263,7 +256,7 @@ async fn handle_sub_schedule_status(
                 "backoff_secs": view.backoff_secs,
                 "total_refreshes": view.total_refreshes,
                 "total_preserved_on_error": view.total_preserved_on_error,
-                "schedule": jval(&view),
+                "schedule": &view,
             }),
         );
     }
@@ -281,7 +274,7 @@ async fn handle_sub_schedule_status(
             "enabled_count": all.enabled_count,
             "total_refreshes": all.total_refreshes,
             "total_preserved_on_error": all.total_preserved_on_error,
-            "schedules": jval(&all.schedules),
+            "schedules": &all.schedules,
         }),
     )
 }
@@ -343,7 +336,7 @@ async fn handle_sub_schedule_tick(
         Ok(r) => r,
         Err(err) => return err_env(cat, loc, step, err),
     };
-    let sv = rt.cp.status().await.state_version;
+    let sv = rt.state_version().await;
     ok_connected(
         cat,
         loc,
@@ -356,7 +349,7 @@ async fn handle_sub_schedule_tick(
             "refreshed_count": report.refreshed_count,
             "preserved_on_error_count": report.preserved_on_error_count,
             "skipped_count": report.skipped_count,
-            "results": jval(&report.results),
+            "results": &report.results,
         }),
     )
 }

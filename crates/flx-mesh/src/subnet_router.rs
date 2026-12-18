@@ -1,7 +1,7 @@
 //! Tailscale-parity Subnet Router with fail-closed approval guard, routing-loop
 //! prevention, and strict Longest-Prefix Match (LPM) resolution.
 
-use std::collections::BTreeSet;
+use flx_core::VecSet;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 
 use flx_core::routing::trie::IpCidr;
@@ -72,7 +72,7 @@ pub struct SubnetRouteDecision {
 pub struct SubnetRouteGuard {
     local_peer_id: String,
     local_subnets: Vec<IpCidr>,
-    trusted_peers: BTreeSet<String>,
+    trusted_peers: VecSet<String>,
     routes: Vec<(IpCidr, AdvertisedSubnetRoute)>,
 }
 
@@ -87,7 +87,7 @@ impl SubnetRouteGuard {
         Self {
             local_peer_id: local_peer_id.into(),
             local_subnets: Vec::new(),
-            trusted_peers: BTreeSet::new(),
+            trusted_peers: VecSet::new(),
             routes: Vec::new(),
         }
     }

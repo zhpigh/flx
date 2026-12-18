@@ -141,7 +141,7 @@ pub(crate) async fn classify_split_route(
             ip,
         );
     }
-    let mode = rt.cp.status().await.mode;
+    let mode = rt.cp_status().await.mode;
     let (up_route, matched_pack) = rt.dns.classify_domain_for_mode(canonical, mode);
     let upstreams = rt.dns.effective_upstreams(up_route);
     let (route, reason) = match up_route {

@@ -234,7 +234,7 @@ pub(crate) async fn finalize_session_in_table(
             .ok_or_else(|| TransferError::NotFound(tid.to_string()))?
     };
     let tid_owned = tid.to_string();
-    tokio::task::spawn_blocking(move || {
+    flx_core::spawn_blocking_boxed(move || {
         let skipped = sess.receiver.skipped_zero_bytes();
         let root = sess.receiver.manifest().blake3_root.clone();
         let rel = sess.receiver.manifest().files[0].rel_path.clone();

@@ -88,7 +88,7 @@ async fn handle_sovereign_read(
     if let Some(env) = check_trusted_read(rt, cat, loc, step, p).await {
         return env;
     }
-    let sv = rt.cp.status().await.state_version;
+    let sv = rt.state_version().await;
     let res = match op {
         0 => eval_permissions_spec(loc, sv, p),
         1 => eval_permissions_deeplink(sv, p),
@@ -120,7 +120,7 @@ fn eval_permissions_spec(loc: &str, sv: u64, p: &Value) -> Result<Value, Guardra
         "state_version": sv,
         "protocol": PERMISSIONS_PROTOCOL,
         "count": specs.len(),
-        "permissions": jval(&specs),
+        "permissions": &specs,
         "silent_preflight_specs": jval(&silent_preflight_specs()),
     }))
 }
@@ -171,7 +171,7 @@ fn eval_permissions_evaluate(loc: &str, sv: u64, p: &Value) -> Result<Value, Gua
     Ok(json!({
         "state_version": sv,
         "protocol": PERMISSIONS_PROTOCOL,
-        "decision": jval(&decision),
+        "decision": &decision,
     }))
 }
 
@@ -182,7 +182,7 @@ fn eval_brain_presets(sv: u64, p: &Value) -> Result<Value, GuardrailError> {
         "state_version": sv,
         "schema": flx_core::BRAIN_SCHEMA_V1,
         "count": presets.len(),
-        "presets": jval(&presets),
+        "presets": &presets,
     }))
 }
 
@@ -195,13 +195,13 @@ async fn eval_brain_scan(sv: u64, p: &Value) -> Result<Value, GuardrailError> {
         probe_timeout: Duration::from_millis(timeout_ms),
         ..ScanOptions::default()
     };
-    let report = tokio::task::spawn_blocking(move || LocalScanner::scan_with_options(&opts))
+    let report = flx_core::spawn_blocking_boxed(move || LocalScanner::scan_with_options(&opts))
         .await
         .map_err(|e| GuardrailError::conflict(&format!("brain.scan task failed: {e}")))?;
     Ok(json!({
         "state_version": sv,
         "schema": flx_core::BRAIN_SCHEMA_V1,
-        "report": jval(&report),
+        "report": &report,
     }))
 }
 
@@ -220,7 +220,7 @@ fn eval_brain_shared_status(
         .map_err(|e| GuardrailError::invalid_argument("brain_store", &e.to_string()))?;
     Ok(json!({
         "state_version": sv,
-        "shared_brain": jval(&summary),
+        "shared_brain": &summary,
     }))
 }
 
@@ -235,7 +235,7 @@ fn eval_feedback_rsi_queue(
         "state_version": sv,
         "schema": RSI_FEEDBACK_SCHEMA,
         "count": entries.len(),
-        "entries": jval(&entries),
+        "entries": &entries,
     }))
 }
 

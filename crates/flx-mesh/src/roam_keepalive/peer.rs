@@ -2,7 +2,7 @@
 //! monotonic `migration_epoch` 3-way challenge/confirm handshakes, zero-leakage cross-circle
 //! isolation, and zero-drop/zero-reorder reliable control delivery.
 
-use std::collections::BTreeMap;
+use flx_core::VecMap;
 use std::io;
 use std::net::SocketAddr;
 use std::sync::Arc;
@@ -46,10 +46,10 @@ struct PeerState {
     last_confirmed: [Option<ConfirmedBinding>; 2],
     max_epoch: u64,
     tick: u64,
-    pending_challenges: BTreeMap<(SocketAddr, u8, u64), PendingChallenge>,
+    pending_challenges: VecMap<(SocketAddr, u8, u64), PendingChallenge>,
     probe_replay: [ReplayWindow; 2],
     next_expected_seq: u64,
-    reorder_buf: BTreeMap<u64, DeliveredControlFrame>,
+    reorder_buf: VecMap<u64, DeliveredControlFrame>,
     delivered: Vec<DeliveredControlFrame>,
     duplicates_ignored: u64,
     migrations_accepted: u64,
@@ -70,10 +70,10 @@ impl PeerState {
             last_confirmed: [None, None],
             max_epoch: 0,
             tick: 0,
-            pending_challenges: BTreeMap::new(),
+            pending_challenges: VecMap::new(),
             probe_replay: [ReplayWindow::new(), ReplayWindow::new()],
             next_expected_seq: 1,
-            reorder_buf: BTreeMap::new(),
+            reorder_buf: VecMap::new(),
             delivered: Vec::new(),
             duplicates_ignored: 0,
             migrations_accepted: 0,

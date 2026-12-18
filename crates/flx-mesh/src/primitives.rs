@@ -203,7 +203,7 @@ pub async fn connect_authenticated_mesh_port(
         qos_class,
         signature_hex: crate::identity::encode_hex(&sig),
     };
-    let payload = serde_json::to_vec(&frame)
+    let payload = flx_core::to_compact_json_vec(&frame)
         .map_err(|e| Error::new(ErrorKind::InvalidData, e.to_string()))?;
     stream
         .write_all(&(payload.len() as u16).to_be_bytes())

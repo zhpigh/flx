@@ -1,8 +1,8 @@
 //! Entry-level LWW-Element-Set CRDT store for `ori` (`clipboard_history`, `personal_lexicon`,
 //! `sovereign_vault`) with mandatory vault E2EE + `zeroize` scrubbing and 0ms human preemption.
 
+use flx_core::VecMap;
 use std::cmp::Ordering;
-use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
@@ -119,7 +119,7 @@ pub struct OriStoreSnapshot {
 pub struct OriCrdtStore {
     owner_actor: String,
     clock: HlcClock,
-    entries: BTreeMap<(OriNamespace, String), OriCrdtEntry>,
+    entries: VecMap<(OriNamespace, String), OriCrdtEntry>,
     ai_paused: bool,
     pause_generation: u64,
     human_preemptions: u64,
@@ -140,7 +140,7 @@ impl OriCrdtStore {
         Ok(Self {
             owner_actor,
             clock: HlcClock::new(node_id, initial_ms)?,
-            entries: BTreeMap::new(),
+            entries: VecMap::new(),
             ai_paused: false,
             pause_generation: 0,
             human_preemptions: 0,

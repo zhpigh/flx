@@ -7,7 +7,7 @@ mod util;
 use std::time::Instant;
 
 use flx_core::cjson as json;
-use flx_core::{DEFAULT_FAILOVER_GROUP, FailoverEvalInput, GuardrailError, JsonObj, jval};
+use flx_core::{DEFAULT_FAILOVER_GROUP, FailoverEvalInput, GuardrailError, JsonObj};
 use flx_i18n::{LocaleCatalog, ResponseEnvelope};
 use serde_json::Value;
 
@@ -70,7 +70,7 @@ pub(crate) async fn handle_failover_status(
 
     let snap = rt.failover.status_snapshot(group.as_deref());
     let group_status = group.as_deref().and_then(|_| snap.groups.first().cloned());
-    let sv = rt.cp.status().await.state_version;
+    let sv = rt.state_version().await;
     ok_connected(
         cat,
         loc,
@@ -78,12 +78,12 @@ pub(crate) async fn handle_failover_status(
         sv,
         json!({
             "state_version": sv,
-            "config": jval(&snap.config),
+            "config": &snap.config,
             "total_switches": snap.total_switches,
             "suppressed_flaps": snap.suppressed_flaps,
             "pool_exhausted_count": snap.pool_exhausted_count,
-            "groups": jval(&snap.groups),
-            "group_status": jval(&group_status),
+            "groups": &snap.groups,
+            "group_status": &group_status,
         }),
     )
 }
@@ -114,7 +114,7 @@ pub(crate) async fn handle_evaluate_failover(
         Err(err) => return err_env(cat, loc, step, err),
     };
 
-    let status = rt.cp.status().await;
+    let status = rt.cp_status().await;
     if !actor.is_human() && status.pending_tx.is_some() {
         return err_env(
             cat,
@@ -123,7 +123,7 @@ pub(crate) async fn handle_evaluate_failover(
             GuardrailError::conflict("pending 2PC transaction already active"),
         );
     }
-    let nodes = rt.cp.list_nodes().await;
+    let nodes = rt.list_nodes().await;
     let (eff_group, pool_ids, strict_hold) = match resolve_failover_pool(
         rt,
         parsed.group.as_deref(),
@@ -196,7 +196,7 @@ pub(crate) async fn handle_evaluate_failover(
                         json!({
                             "state_version": state_version,
                             "committed": false,
-                            "pending_tx": jval(&tx),
+                            "pending_tx": &tx,
                             "group": preview.group,
                             "switched": false,
                             "previous_outbound": preview.previous_outbound,
@@ -211,7 +211,7 @@ pub(crate) async fn handle_evaluate_failover(
                             "suppressed_flaps": snap.suppressed_flaps,
                             "failure_threshold": preview.failure_threshold,
                             "cooldown_ms": preview.cooldown_ms,
-                            "last_switch": jval(&cur_last),
+                            "last_switch": &cur_last,
                         }),
                     );
                 }
@@ -234,8 +234,7 @@ pub(crate) async fn handle_evaluate_failover(
                 preview.group, preview.previous_outbound, preview.selected_outbound, strict_hold
             );
             match rt
-                .cp
-                .record_audited_mutation(&actor, "health_failover", &reason, detail, &ctx)
+                .audit_mutation(&actor, "health_failover", &reason, detail, &ctx)
                 .await
             {
                 Ok(next_sv) => {
@@ -272,7 +271,7 @@ pub(crate) async fn handle_evaluate_failover(
             "suppressed_flaps": outcome.suppressed_flaps,
             "failure_threshold": outcome.failure_threshold,
             "cooldown_ms": outcome.cooldown_ms,
-            "last_switch": jval(&outcome.last_switch),
+            "last_switch": &outcome.last_switch,
         }),
     )
 }

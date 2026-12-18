@@ -258,7 +258,10 @@ impl RoutingEngine {
         // Layer 2 (User Rules in priority order) -> Layer 3 (builtin sensitive_direct / china_direct).
         let mut suppressed_pinned_rule = pinned_shielded_node_policy;
         for rule in &self.rules {
-            if query_pinned && (rule.is_ai_overlay || rule.outbound.eq_ignore_ascii_case("reject"))
+            if query_pinned
+                && (rule.is_ai_overlay
+                    || rule.outbound.eq_ignore_ascii_case("reject")
+                    || rule.outbound.eq_ignore_ascii_case("block"))
             {
                 if rule.expr.matches_with_geo(query, Some(&self.geo_pack)) {
                     suppressed_pinned_rule = true;
@@ -290,7 +293,9 @@ impl RoutingEngine {
         }
 
         if suppressed_pinned_rule {
-            let safe_outbound = if self.default_outbound.eq_ignore_ascii_case("reject") {
+            let safe_outbound = if self.default_outbound.eq_ignore_ascii_case("reject")
+                || self.default_outbound.eq_ignore_ascii_case("block")
+            {
                 "direct".to_string()
             } else {
                 self.default_outbound.clone()

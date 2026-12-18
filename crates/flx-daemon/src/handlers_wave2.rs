@@ -18,15 +18,15 @@ pub(crate) async fn handle_protocols_list(
     catalog: &LocaleCatalog,
     locale_pref: &str,
 ) -> ResponseEnvelope {
-    let st = rt.cp.status().await;
+    let sv = rt.state_version().await;
     let caps = protocol_capabilities();
     ok_connected(
         catalog,
         locale_pref,
         "protocols.list",
-        st.state_version,
+        sv,
         json!({
-            "state_version": st.state_version,
+            "state_version": sv,
             "protocols": caps.protocols,
             "protocol_status": caps.protocol_status,
             "dialable_protocols": caps.dialable_protocols,
@@ -43,15 +43,15 @@ pub(crate) async fn handle_ewma_status(
     catalog: &LocaleCatalog,
     locale_pref: &str,
 ) -> ResponseEnvelope {
-    let st = rt.cp.status().await;
+    let sv = rt.state_version().await;
     let snap = rt.ewma.read().await.snapshot();
     ok_connected(
         catalog,
         locale_pref,
         "ewma.status",
-        st.state_version,
+        sv,
         json!({
-            "state_version": st.state_version,
+            "state_version": sv,
             "active_node": snap.active_node,
             "switch_count": snap.switch_count,
             "nodes": snap.nodes,
@@ -82,7 +82,7 @@ pub(crate) async fn handle_ewma_probe(
             }
         }
     } else {
-        for node in rt.cp.list_nodes().await {
+        for node in rt.list_nodes().await {
             if !matches!(
                 node.protocol,
                 OutboundProtocol::Direct | OutboundProtocol::Reject
@@ -134,14 +134,14 @@ pub(crate) async fn handle_ewma_probe(
         }
     }
 
-    let st = rt.cp.status().await;
+    let sv = rt.state_version().await;
     ok_connected(
         catalog,
         locale_pref,
         "ewma.probe",
-        st.state_version,
+        sv,
         json!({
-            "state_version": st.state_version,
+            "state_version": sv,
             "active_node": snap.active_node,
             "switch_count": snap.switch_count,
             "nodes": snap.nodes,
@@ -154,11 +154,11 @@ pub(crate) async fn handle_inbound_status(
     catalog: &LocaleCatalog,
     locale_pref: &str,
 ) -> ResponseEnvelope {
-    let st = rt.cp.status().await;
+    let sv = rt.state_version().await;
     let tun_cap = flx_capture::probe_tun_capability();
     let facts = match rt.mixed_status().await {
         Some(ms) => json!({
-            "state_version": st.state_version,
+            "state_version": sv,
             "active": true,
             "listen_addr": ms.listen_addr,
             "active_connections": ms.active_connections,
@@ -167,7 +167,7 @@ pub(crate) async fn handle_inbound_status(
             "tun_capability": tun_cap,
         }),
         None => json!({
-            "state_version": st.state_version,
+            "state_version": sv,
             "active": false,
             "listen_addr": Value::Null,
             "active_connections": 0usize,
@@ -175,13 +175,7 @@ pub(crate) async fn handle_inbound_status(
             "tun_capability": tun_cap,
         }),
     };
-    ok_connected(
-        catalog,
-        locale_pref,
-        "inbound.status",
-        st.state_version,
-        facts,
-    )
+    ok_connected(catalog, locale_pref, "inbound.status", sv, facts)
 }
 
 pub(crate) async fn handle_killswitch_status(
@@ -189,15 +183,15 @@ pub(crate) async fn handle_killswitch_status(
     catalog: &LocaleCatalog,
     locale_pref: &str,
 ) -> ResponseEnvelope {
-    let st = rt.cp.status().await;
+    let sv = rt.state_version().await;
     let ks = rt.kill_switch.status();
     ok_connected(
         catalog,
         locale_pref,
         "killswitch.status",
-        st.state_version,
+        sv,
         json!({
-            "state_version": st.state_version,
+            "state_version": sv,
             "kill_switch": ks,
         }),
     )
@@ -239,15 +233,15 @@ pub(crate) async fn handle_scene_status(
     catalog: &LocaleCatalog,
     locale_pref: &str,
 ) -> ResponseEnvelope {
-    let st = rt.cp.status().await;
+    let sv = rt.state_version().await;
     let scene = rt.scene.read().await.status();
     ok_connected(
         catalog,
         locale_pref,
         "scene.status",
-        st.state_version,
+        sv,
         json!({
-            "state_version": st.state_version,
+            "state_version": sv,
             "scene": scene,
         }),
     )
@@ -331,15 +325,15 @@ pub(crate) async fn handle_scene_evaluate(
         *rt.scene.write().await = preview_scene;
     }
 
-    let st = rt.cp.status().await;
+    let sv = rt.state_version().await;
     let scene = rt.scene.read().await.status();
     ok_connected(
         catalog,
         locale_pref,
         "scene.evaluate",
-        st.state_version,
+        sv,
         json!({
-            "state_version": st.state_version,
+            "state_version": sv,
             "committed": true,
             "transition": transition,
             "scene": scene,

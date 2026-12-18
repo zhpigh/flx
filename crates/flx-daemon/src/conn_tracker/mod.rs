@@ -11,7 +11,7 @@ pub(crate) mod rpc_parse;
 mod selective;
 pub mod types;
 
-use std::collections::BTreeMap;
+use flx_core::VecMap;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
@@ -278,10 +278,10 @@ impl ConnTracker {
                 total_closed: 0,
                 total_upload_bytes: 0,
                 total_download_bytes: 0,
-                by_outbound: BTreeMap::new(),
+                by_outbound: VecMap::new(),
             };
         };
-        let mut by_outbound: BTreeMap<String, OutboundConnStats> = BTreeMap::new();
+        let mut by_outbound: VecMap<String, OutboundConnStats> = VecMap::new();
         for e in st.active.values() {
             let agg = by_outbound.entry(e.outbound.clone()).or_default();
             agg.active_count += 1;

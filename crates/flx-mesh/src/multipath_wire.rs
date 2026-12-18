@@ -1,7 +1,7 @@
 //! Wire framing, path metadata types, error codes, and deduplicating ordered receiver
 //! for `MultipathSession` zero-drop failover.
 
-use std::collections::BTreeMap;
+use flx_core::VecMap;
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
@@ -268,7 +268,7 @@ pub struct MultipathReceiver {
     session_id: [u8; 16],
     expected_seq: u64,
     max_path_epoch: u32,
-    reorder_buf: BTreeMap<u64, Vec<u8>>,
+    reorder_buf: VecMap<u64, Vec<u8>>,
     reorder_bytes: usize,
     duplicates_ignored: u64,
     delivered_count: u64,
@@ -280,7 +280,7 @@ impl MultipathReceiver {
             session_id,
             expected_seq: 0,
             max_path_epoch: 0,
-            reorder_buf: BTreeMap::new(),
+            reorder_buf: VecMap::new(),
             reorder_bytes: 0,
             duplicates_ignored: 0,
             delivered_count: 0,

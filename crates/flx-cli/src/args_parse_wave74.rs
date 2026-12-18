@@ -2,10 +2,44 @@
 //! - `flxctl sub-schedule set|status|tick`
 //! - `flxctl failover status|evaluate`
 
-use serde_json::Value;
-
 use crate::args::{CliParseError, Commands};
-use crate::args_parse::{Cursor, no_extra_pos, split_flag, unexpected_flag};
+use crate::args_parse::unexpected_flag;
+use crate::args_table::{FlagKind, FlagSpec, TableOpts, parse_rpc_table};
+
+const SUB_SET_SPECS: &[FlagSpec] = &[
+    FlagSpec::new("--sub-id", "sub_id", FlagKind::Str),
+    FlagSpec::new("--id", "sub_id", FlagKind::Str),
+    FlagSpec::new("--enabled", "enabled", FlagKind::Bool),
+    FlagSpec::new("--interval-secs", "interval_secs", FlagKind::U64),
+    FlagSpec::new("--interval", "interval_secs", FlagKind::U64),
+];
+
+const SUB_STATUS_SPECS: &[FlagSpec] = &[
+    FlagSpec::new("--sub-id", "sub_id", FlagKind::Str),
+    FlagSpec::new("--id", "sub_id", FlagKind::Str),
+];
+
+const SUB_TICK_SPECS: &[FlagSpec] = &[
+    FlagSpec::new("--sub-id", "sub_id", FlagKind::Str),
+    FlagSpec::new("--id", "sub_id", FlagKind::Str),
+    FlagSpec::new("--now-ms", "now_ms", FlagKind::U64),
+    FlagSpec::new("--force", "force", FlagKind::BoolOptTrue),
+];
+
+const FO_STATUS_SPECS: &[FlagSpec] = &[FlagSpec::new("--group", "group", FlagKind::Str)];
+
+const FO_EVAL_SPECS: &[FlagSpec] = &[
+    FlagSpec::new("--group", "group", FlagKind::Str),
+    FlagSpec::new(
+        "--consecutive-failures",
+        "consecutive_failures",
+        FlagKind::U32,
+    ),
+    FlagSpec::new("--now-ms", "now_ms", FlagKind::U64),
+    FlagSpec::new("--strict-hold", "strict_hold", FlagKind::BoolOptTrue),
+    FlagSpec::new("--failure-threshold", "failure_threshold", FlagKind::U32),
+    FlagSpec::new("--cooldown-ms", "cooldown_ms", FlagKind::U64),
+];
 
 #[inline(never)]
 pub(crate) fn parse_sub_schedule_command(args: &[String]) -> Result<Commands, CliParseError> {
@@ -15,9 +49,36 @@ pub(crate) fn parse_sub_schedule_command(args: &[String]) -> Result<Commands, Cl
         ));
     };
     match sub.as_str() {
-        "set" => parse_sub_schedule_set(rest),
-        "status" => parse_sub_schedule_status(rest),
-        "tick" => parse_sub_schedule_tick(rest),
+        "set" => parse_rpc_table(
+            "sub.schedule_set",
+            rest,
+            SUB_SET_SPECS,
+            TableOpts {
+                pos_key: Some("sub_id"),
+                req_pos: true,
+                req_keys: &[],
+                default_actor: true,
+            },
+        ),
+        "status" => parse_rpc_table(
+            "sub.schedule_status",
+            rest,
+            SUB_STATUS_SPECS,
+            TableOpts {
+                pos_key: Some("sub_id"),
+                ..TableOpts::EMPTY
+            },
+        ),
+        "tick" => parse_rpc_table(
+            "sub.schedule_tick",
+            rest,
+            SUB_TICK_SPECS,
+            TableOpts {
+                pos_key: Some("sub_id"),
+                default_actor: true,
+                ..TableOpts::EMPTY
+            },
+        ),
         other => Err(unexpected_flag(other)),
     }
 }
@@ -30,222 +91,27 @@ pub(crate) fn parse_failover_command(args: &[String]) -> Result<Commands, CliPar
         ));
     };
     match sub.as_str() {
-        "status" => parse_failover_status(rest),
-        "evaluate" => parse_failover_evaluate(rest),
+        "status" => parse_rpc_table(
+            "health.failover_status",
+            rest,
+            FO_STATUS_SPECS,
+            TableOpts {
+                pos_key: Some("group"),
+                ..TableOpts::EMPTY
+            },
+        ),
+        "evaluate" => parse_rpc_table(
+            "health.evaluate_failover",
+            rest,
+            FO_EVAL_SPECS,
+            TableOpts {
+                pos_key: Some("group"),
+                default_actor: true,
+                ..TableOpts::EMPTY
+            },
+        ),
         other => Err(unexpected_flag(other)),
     }
-}
-
-fn parse_sub_schedule_set(rest: &[String]) -> Result<Commands, CliParseError> {
-    let mut cur = Cursor::new(rest);
-    let mut pos: Vec<String> = Vec::new();
-    let (mut sub_id, mut enabled, mut interval_secs) = (None, None, None);
-    let (mut actor, mut actor_id) = ("human".to_string(), "cli".to_string());
-
-    while let Some(tok) = cur.next_token() {
-        if !tok.starts_with("--") {
-            pos.push(tok.to_string());
-            continue;
-        }
-        let (f, v) = split_flag(tok);
-        match f {
-            "--sub-id" | "--id" => sub_id = Some(cur.take_val(f, v)?),
-            "--enabled" => enabled = Some(cur.take_bool(f, v)?),
-            "--interval-secs" | "--interval" => interval_secs = Some(cur.take_num::<u64>(f, v)?),
-            "--actor" => actor = cur.take_val(f, v)?,
-            "--actor-id" => actor_id = cur.take_val(f, v)?,
-            _ => return Err(unexpected_flag(tok)),
-        }
-    }
-    let sub_id = sub_id
-        .or_else(|| (!pos.is_empty()).then(|| pos.remove(0)))
-        .ok_or_else(|| CliParseError::err("error: missing required --sub-id <sub_id>"))?;
-    no_extra_pos(&pos)?;
-    let mut pairs: Vec<(&str, Value)> = vec![
-        ("sub_id", Value::String(sub_id)),
-        ("actor_kind", Value::String(actor)),
-        ("actor_id", Value::String(actor_id)),
-    ];
-    if let Some(en) = enabled {
-        pairs.push(("enabled", Value::Bool(en)));
-    }
-    if let Some(iv) = interval_secs {
-        pairs.push(("interval_secs", Value::from(iv)));
-    }
-    Ok(Commands::SubSchedule {
-        method: "sub.schedule_set",
-        params: flx_core::json_obj(&mut pairs),
-    })
-}
-
-fn parse_sub_schedule_status(rest: &[String]) -> Result<Commands, CliParseError> {
-    let mut cur = Cursor::new(rest);
-    let mut pos: Vec<String> = Vec::new();
-    let mut sub_id = None;
-    while let Some(tok) = cur.next_token() {
-        if !tok.starts_with("--") {
-            pos.push(tok.to_string());
-            continue;
-        }
-        let (f, v) = split_flag(tok);
-        match f {
-            "--sub-id" | "--id" => sub_id = Some(cur.take_val(f, v)?),
-            _ => return Err(unexpected_flag(tok)),
-        }
-    }
-    if sub_id.is_none() && !pos.is_empty() {
-        sub_id = Some(pos.remove(0));
-    }
-    no_extra_pos(&pos)?;
-    let params = match sub_id {
-        Some(id) => flx_core::json_obj(&mut [("sub_id", Value::String(id))]),
-        None => flx_core::json_empty_obj(),
-    };
-    Ok(Commands::SubSchedule {
-        method: "sub.schedule_status",
-        params,
-    })
-}
-
-fn parse_sub_schedule_tick(rest: &[String]) -> Result<Commands, CliParseError> {
-    let mut cur = Cursor::new(rest);
-    let mut pos: Vec<String> = Vec::new();
-    let (mut sub_id, mut now_ms, mut force) = (None, None, false);
-    let (mut actor, mut actor_id) = ("human".to_string(), "cli".to_string());
-
-    while let Some(tok) = cur.next_token() {
-        if !tok.starts_with("--") {
-            pos.push(tok.to_string());
-            continue;
-        }
-        let (f, v) = split_flag(tok);
-        match f {
-            "--sub-id" | "--id" => sub_id = Some(cur.take_val(f, v)?),
-            "--now-ms" => now_ms = Some(cur.take_num::<u64>(f, v)?),
-            "--force" => {
-                force = match v {
-                    Some(_) => cur.take_bool(f, v)?,
-                    None => true,
-                };
-            }
-            "--actor" => actor = cur.take_val(f, v)?,
-            "--actor-id" => actor_id = cur.take_val(f, v)?,
-            _ => return Err(unexpected_flag(tok)),
-        }
-    }
-    if sub_id.is_none() && !pos.is_empty() {
-        sub_id = Some(pos.remove(0));
-    }
-    no_extra_pos(&pos)?;
-    let mut pairs: Vec<(&str, Value)> = vec![
-        ("actor_kind", Value::String(actor)),
-        ("actor_id", Value::String(actor_id)),
-    ];
-    if let Some(id) = sub_id {
-        pairs.push(("sub_id", Value::String(id)));
-    }
-    if let Some(now) = now_ms {
-        pairs.push(("now_ms", Value::from(now)));
-    }
-    if force {
-        pairs.push(("force", Value::Bool(true)));
-    }
-    Ok(Commands::SubSchedule {
-        method: "sub.schedule_tick",
-        params: flx_core::json_obj(&mut pairs),
-    })
-}
-
-fn parse_failover_status(rest: &[String]) -> Result<Commands, CliParseError> {
-    let mut cur = Cursor::new(rest);
-    let mut pos: Vec<String> = Vec::new();
-    let mut group = None;
-    while let Some(tok) = cur.next_token() {
-        if !tok.starts_with("--") {
-            pos.push(tok.to_string());
-            continue;
-        }
-        let (f, v) = split_flag(tok);
-        match f {
-            "--group" => group = Some(cur.take_val(f, v)?),
-            _ => return Err(unexpected_flag(tok)),
-        }
-    }
-    if group.is_none() && !pos.is_empty() {
-        group = Some(pos.remove(0));
-    }
-    no_extra_pos(&pos)?;
-    let params = match group {
-        Some(g) => flx_core::json_obj(&mut [("group", Value::String(g))]),
-        None => flx_core::json_empty_obj(),
-    };
-    Ok(Commands::Failover {
-        method: "health.failover_status",
-        params,
-    })
-}
-
-fn parse_failover_evaluate(rest: &[String]) -> Result<Commands, CliParseError> {
-    let mut cur = Cursor::new(rest);
-    let mut pos: Vec<String> = Vec::new();
-    let (mut group, mut consecutive_failures, mut now_ms, mut strict_hold) =
-        (None, None, None, None);
-    let (mut failure_threshold, mut cooldown_ms) = (None, None);
-    let (mut actor, mut actor_id) = ("human".to_string(), "cli".to_string());
-
-    while let Some(tok) = cur.next_token() {
-        if !tok.starts_with("--") {
-            pos.push(tok.to_string());
-            continue;
-        }
-        let (f, v) = split_flag(tok);
-        match f {
-            "--group" => group = Some(cur.take_val(f, v)?),
-            "--consecutive-failures" => consecutive_failures = Some(cur.take_num::<u32>(f, v)?),
-            "--now-ms" => now_ms = Some(cur.take_num::<u64>(f, v)?),
-            "--strict-hold" => {
-                strict_hold = Some(match v {
-                    Some(_) => cur.take_bool(f, v)?,
-                    None => true,
-                });
-            }
-            "--failure-threshold" => failure_threshold = Some(cur.take_num::<u32>(f, v)?),
-            "--cooldown-ms" => cooldown_ms = Some(cur.take_num::<u64>(f, v)?),
-            "--actor" => actor = cur.take_val(f, v)?,
-            "--actor-id" => actor_id = cur.take_val(f, v)?,
-            _ => return Err(unexpected_flag(tok)),
-        }
-    }
-    if group.is_none() && !pos.is_empty() {
-        group = Some(pos.remove(0));
-    }
-    no_extra_pos(&pos)?;
-    let mut pairs: Vec<(&str, Value)> = vec![
-        ("actor_kind", Value::String(actor)),
-        ("actor_id", Value::String(actor_id)),
-    ];
-    if let Some(g) = group {
-        pairs.push(("group", Value::String(g)));
-    }
-    if let Some(cf) = consecutive_failures {
-        pairs.push(("consecutive_failures", Value::from(cf)));
-    }
-    if let Some(now) = now_ms {
-        pairs.push(("now_ms", Value::from(now)));
-    }
-    if let Some(sh) = strict_hold {
-        pairs.push(("strict_hold", Value::Bool(sh)));
-    }
-    if let Some(ft) = failure_threshold {
-        pairs.push(("failure_threshold", Value::from(ft)));
-    }
-    if let Some(cd) = cooldown_ms {
-        pairs.push(("cooldown_ms", Value::from(cd)));
-    }
-    Ok(Commands::Failover {
-        method: "health.evaluate_failover",
-        params: flx_core::json_obj(&mut pairs),
-    })
 }
 
 #[cfg(test)]
@@ -258,7 +124,7 @@ mod tests {
 
     #[test]
     fn parses_sub_schedule_and_failover_cli_commands() {
-        let Commands::SubSchedule { method, params } = parse_sub_schedule_command(&ss(&[
+        let Commands::Rpc { method, params } = parse_sub_schedule_command(&ss(&[
             "set",
             "my-sub",
             "--enabled",
@@ -267,24 +133,24 @@ mod tests {
             "3600",
         ]))
         .unwrap() else {
-            panic!("expected SubSchedule");
+            panic!("expected Rpc");
         };
         assert_eq!(method, "sub.schedule_set");
         assert_eq!(params["sub_id"], "my-sub");
         assert_eq!(params["enabled"], true);
         assert_eq!(params["interval_secs"], 3600);
 
-        let Commands::SubSchedule { method, params } = parse_sub_schedule_command(&ss(&[
+        let Commands::Rpc { method, params } = parse_sub_schedule_command(&ss(&[
             "tick", "--sub-id", "my-sub", "--now-ms", "9999", "--force",
         ]))
         .unwrap() else {
-            panic!("expected SubSchedule");
+            panic!("expected Rpc");
         };
         assert_eq!(method, "sub.schedule_tick");
         assert_eq!(params["force"], true);
         assert_eq!(params["now_ms"], 9999);
 
-        let Commands::Failover { method, params } = parse_failover_command(&ss(&[
+        let Commands::Rpc { method, params } = parse_failover_command(&ss(&[
             "evaluate",
             "pool-hk",
             "--consecutive-failures",
@@ -292,7 +158,7 @@ mod tests {
             "--strict-hold",
         ]))
         .unwrap() else {
-            panic!("expected Failover");
+            panic!("expected Rpc");
         };
         assert_eq!(method, "health.evaluate_failover");
         assert_eq!(params["group"], "pool-hk");

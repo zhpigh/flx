@@ -2,6 +2,32 @@
 
 use crate::args::{CliParseError, Commands, SyncCiphertextSource, SyncCommands};
 use crate::args_parse::{Cursor, no_extra_pos, split_flag, unexpected_flag};
+use crate::args_table::{FlagKind, FlagSpec, TableOpts, parse_rpc_table, parse_table_value};
+
+const RECV_SPECS: &[FlagSpec] = &[
+    FlagSpec::new("--topic", "topic", FlagKind::Str),
+    FlagSpec::new("--circle", "circle_id", FlagKind::Str),
+    FlagSpec::new("--circle-id", "circle_id", FlagKind::Str),
+    FlagSpec::new("--cursor", "cursor", FlagKind::U64),
+    FlagSpec::new("--limit", "limit", FlagKind::U64),
+    FlagSpec::new("--peer", "peer_id", FlagKind::Str),
+    FlagSpec::new("--peer-id", "peer_id", FlagKind::Str),
+];
+
+const ACK_SPECS: &[FlagSpec] = &[
+    FlagSpec::new("--topic", "topic", FlagKind::Str),
+    FlagSpec::new("--circle", "circle_id", FlagKind::Str),
+    FlagSpec::new("--circle-id", "circle_id", FlagKind::Str),
+    FlagSpec::new("--up-to-seq", "up_to_seq", FlagKind::U64),
+    FlagSpec::new("--msg-id", "msg_ids", FlagKind::StrList),
+    FlagSpec::new("--msg-ids", "msg_ids", FlagKind::CsvList),
+];
+
+const STATUS_SPECS: &[FlagSpec] = &[
+    FlagSpec::new("--topic", "topic", FlagKind::Str),
+    FlagSpec::new("--circle", "circle_id", FlagKind::Str),
+    FlagSpec::new("--circle-id", "circle_id", FlagKind::Str),
+];
 
 #[inline(never)]
 pub(crate) fn parse_sync_command(args: &[String]) -> Result<Commands, CliParseError> {
@@ -12,9 +38,46 @@ pub(crate) fn parse_sync_command(args: &[String]) -> Result<Commands, CliParseEr
     };
     match sub.as_str() {
         "send" => parse_sync_send(rest),
-        "recv" => parse_sync_recv(rest),
-        "ack" => parse_sync_ack(rest),
-        "status" => parse_sync_status(rest),
+        "recv" => parse_rpc_table(
+            "sync.recv",
+            rest,
+            RECV_SPECS,
+            TableOpts {
+                pos_key: Some("topic"),
+                req_pos: true,
+                ..TableOpts::EMPTY
+            },
+        ),
+        "ack" => {
+            let params = parse_table_value(
+                rest,
+                ACK_SPECS,
+                TableOpts {
+                    pos_key: Some("topic"),
+                    req_pos: true,
+                    req_keys: &[],
+                    default_actor: true,
+                },
+            )?;
+            if params.get("up_to_seq").is_none() && params.get("msg_ids").is_none() {
+                return Err(CliParseError::err(
+                    "error: sync ack requires --up-to-seq <n> and/or --msg-id <id>",
+                ));
+            }
+            Ok(Commands::Rpc {
+                method: "sync.ack",
+                params,
+            })
+        }
+        "status" => parse_rpc_table(
+            "sync.status",
+            rest,
+            STATUS_SPECS,
+            TableOpts {
+                pos_key: Some("topic"),
+                ..TableOpts::EMPTY
+            },
+        ),
         other => Err(unexpected_flag(other)),
     }
 }
@@ -22,18 +85,10 @@ pub(crate) fn parse_sync_command(args: &[String]) -> Result<Commands, CliParseEr
 fn parse_sync_send(rest: &[String]) -> Result<Commands, CliParseError> {
     let mut cur = Cursor::new(rest);
     let mut pos: Vec<String> = Vec::new();
-    let mut topic: Option<String> = None;
-    let mut circle_id: Option<String> = None;
-    let mut target_peer_id: Option<String> = None;
-    let mut msg_id: Option<String> = None;
-    let mut ttl_sec: Option<u64> = None;
-    let mut require_online = false;
-    let mut raw_bytes = false;
-    let mut file_src: Option<String> = None;
-    let mut use_stdin = false;
-    let mut inline_b64: Option<String> = None;
-    let mut actor = "human".to_string();
-    let mut actor_id = "cli".to_string();
+    let (mut topic, mut circle_id, mut target_peer_id, mut msg_id) = (None, None, None, None);
+    let (mut ttl_sec, mut require_online, mut raw_bytes) = (None, false, false);
+    let (mut file_src, mut use_stdin, mut inline_b64) = (None, false, None);
+    let (mut actor, mut actor_id) = ("human".to_string(), "cli".to_string());
 
     while let Some(tok) = cur.next_token() {
         if !tok.starts_with("--") {
@@ -74,17 +129,12 @@ fn parse_sync_send(rest: &[String]) -> Result<Commands, CliParseError> {
             _ => return Err(unexpected_flag(tok)),
         }
     }
-
-    let topic = match topic {
-        Some(t) => t,
-        None if !pos.is_empty() => pos.remove(0),
-        None => return Err(CliParseError::err("error: missing required --topic <slug>")),
-    };
+    let topic = topic
+        .or_else(|| (!pos.is_empty()).then(|| pos.remove(0)))
+        .ok_or_else(|| CliParseError::err("error: missing required --topic <slug>"))?;
     no_extra_pos(&pos)?;
-    let Some(msg_id) = msg_id else {
-        return Err(CliParseError::err("error: missing required --msg-id <id>"));
-    };
-
+    let msg_id =
+        msg_id.ok_or_else(|| CliParseError::err("error: missing required --msg-id <id>"))?;
     let src_count = usize::from(file_src.is_some())
         + usize::from(use_stdin)
         + usize::from(inline_b64.is_some());
@@ -105,7 +155,6 @@ fn parse_sync_send(rest: &[String]) -> Result<Commands, CliParseError> {
     } else {
         SyncCiphertextSource::Stdin
     };
-
     Ok(Commands::Sync(Box::new(SyncCommands::Send {
         topic,
         circle_id,
@@ -117,128 +166,5 @@ fn parse_sync_send(rest: &[String]) -> Result<Commands, CliParseError> {
         require_online,
         actor,
         actor_id,
-    })))
-}
-
-fn parse_sync_recv(rest: &[String]) -> Result<Commands, CliParseError> {
-    let mut cur = Cursor::new(rest);
-    let mut pos: Vec<String> = Vec::new();
-    let mut topic: Option<String> = None;
-    let mut circle_id: Option<String> = None;
-    let mut cursor: Option<u64> = None;
-    let mut limit: Option<u64> = None;
-    let mut peer_id: Option<String> = None;
-
-    while let Some(tok) = cur.next_token() {
-        if !tok.starts_with("--") {
-            pos.push(tok.to_string());
-            continue;
-        }
-        let (f, v) = split_flag(tok);
-        match f {
-            "--topic" => topic = Some(cur.take_val(f, v)?),
-            "--circle" | "--circle-id" => circle_id = Some(cur.take_val(f, v)?),
-            "--cursor" => cursor = Some(cur.take_num::<u64>(f, v)?),
-            "--limit" => limit = Some(cur.take_num::<u64>(f, v)?),
-            "--peer" | "--peer-id" => peer_id = Some(cur.take_val(f, v)?),
-            _ => return Err(unexpected_flag(tok)),
-        }
-    }
-    let topic = match topic {
-        Some(t) => t,
-        None if !pos.is_empty() => pos.remove(0),
-        None => return Err(CliParseError::err("error: missing required --topic <slug>")),
-    };
-    no_extra_pos(&pos)?;
-    Ok(Commands::Sync(Box::new(SyncCommands::Recv {
-        topic,
-        circle_id,
-        cursor,
-        limit,
-        peer_id,
-    })))
-}
-
-fn parse_sync_ack(rest: &[String]) -> Result<Commands, CliParseError> {
-    let mut cur = Cursor::new(rest);
-    let mut pos: Vec<String> = Vec::new();
-    let mut topic: Option<String> = None;
-    let mut circle_id: Option<String> = None;
-    let mut up_to_seq: Option<u64> = None;
-    let mut msg_ids: Vec<String> = Vec::new();
-    let mut actor = "human".to_string();
-    let mut actor_id = "cli".to_string();
-
-    while let Some(tok) = cur.next_token() {
-        if !tok.starts_with("--") {
-            pos.push(tok.to_string());
-            continue;
-        }
-        let (f, v) = split_flag(tok);
-        match f {
-            "--topic" => topic = Some(cur.take_val(f, v)?),
-            "--circle" | "--circle-id" => circle_id = Some(cur.take_val(f, v)?),
-            "--up-to-seq" => up_to_seq = Some(cur.take_num::<u64>(f, v)?),
-            "--msg-id" => msg_ids.push(cur.take_val(f, v)?),
-            "--msg-ids" => {
-                let raw = cur.take_val(f, v)?;
-                for part in raw.split(',') {
-                    let trimmed = part.trim();
-                    if !trimmed.is_empty() {
-                        msg_ids.push(trimmed.to_string());
-                    }
-                }
-            }
-            "--actor" => actor = cur.take_val(f, v)?,
-            "--actor-id" => actor_id = cur.take_val(f, v)?,
-            _ => return Err(unexpected_flag(tok)),
-        }
-    }
-    let topic = match topic {
-        Some(t) => t,
-        None if !pos.is_empty() => pos.remove(0),
-        None => return Err(CliParseError::err("error: missing required --topic <slug>")),
-    };
-    no_extra_pos(&pos)?;
-    if up_to_seq.is_none() && msg_ids.is_empty() {
-        return Err(CliParseError::err(
-            "error: sync ack requires --up-to-seq <n> and/or --msg-id <id>",
-        ));
-    }
-    Ok(Commands::Sync(Box::new(SyncCommands::Ack {
-        topic,
-        circle_id,
-        up_to_seq,
-        msg_ids,
-        actor,
-        actor_id,
-    })))
-}
-
-fn parse_sync_status(rest: &[String]) -> Result<Commands, CliParseError> {
-    let mut cur = Cursor::new(rest);
-    let mut pos: Vec<String> = Vec::new();
-    let mut topic: Option<String> = None;
-    let mut circle_id: Option<String> = None;
-
-    while let Some(tok) = cur.next_token() {
-        if !tok.starts_with("--") {
-            pos.push(tok.to_string());
-            continue;
-        }
-        let (f, v) = split_flag(tok);
-        match f {
-            "--topic" => topic = Some(cur.take_val(f, v)?),
-            "--circle" | "--circle-id" => circle_id = Some(cur.take_val(f, v)?),
-            _ => return Err(unexpected_flag(tok)),
-        }
-    }
-    if topic.is_none() && !pos.is_empty() {
-        topic = Some(pos.remove(0));
-    }
-    no_extra_pos(&pos)?;
-    Ok(Commands::Sync(Box::new(SyncCommands::Status {
-        topic,
-        circle_id,
     })))
 }

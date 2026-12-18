@@ -161,5 +161,5 @@ pub(crate) fn parse_config_command(args: &[String]) -> Result<Commands, CliParse
     } else {
         flx_core::json_obj(&mut pairs)
     };
-    Ok(Commands::Config { method, params })
+    Ok(Commands::Rpc { method, params })
 }

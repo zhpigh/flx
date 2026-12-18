@@ -181,7 +181,7 @@ pub(crate) fn build_verdict_facts(
                 "failover_occurred": failover_occurred,
                 "previous_exit_peer_id": previous_exit_peer_id,
                 "failover_reason": failover_reason,
-                "recent_events": jval(&events),
+                "recent_events": &events,
             })
         }
         CircleExitVerdict::NoAvailableExit {
@@ -199,7 +199,7 @@ pub(crate) fn build_verdict_facts(
             "failover_reason": jval(reason),
             "deny_reason": jval(reason),
             "cleared_previous_exit": cleared_previous_exit,
-            "recent_events": jval(&events),
+            "recent_events": &events,
         }),
     }
 }

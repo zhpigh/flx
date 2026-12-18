@@ -1,6 +1,7 @@
 //! Wire frame format, error taxonomy, and fail-closed 96-bit nonce counter for `StreamRatchet`.
 
-use std::collections::{BTreeMap, VecDeque};
+use flx_core::VecMap;
+use std::collections::VecDeque;
 
 use flx_core::CryptoSuiteId;
 use serde::Serialize;
@@ -251,7 +252,7 @@ pub(crate) fn map_replay_err(err: ReplayError) -> RatchetError {
 #[derive(Debug)]
 pub struct SkippedKeyCache {
     max_entries: usize,
-    keys: BTreeMap<(u32, u32), SecretKey32>,
+    keys: VecMap<(u32, u32), SecretKey32>,
     order: VecDeque<(u32, u32)>,
 }
 
@@ -259,7 +260,7 @@ impl SkippedKeyCache {
     pub fn new(max_entries: usize) -> Self {
         Self {
             max_entries: max_entries.max(1),
-            keys: BTreeMap::new(),
+            keys: VecMap::new(),
             order: VecDeque::new(),
         }
     }

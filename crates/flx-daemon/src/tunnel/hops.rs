@@ -5,7 +5,7 @@
 //! `.local` / cross-circle `*.flx` / `peer.online` validation as the final tunnel target, with
 //! loopback hops unconditionally blocked and cycles/duplicates rejected fail-closed.
 
-use std::collections::BTreeSet;
+use flx_core::VecSet;
 use std::net::IpAddr;
 
 use flx_core::{GuardrailError, QosClass, is_valid_identifier_slug};
@@ -236,8 +236,8 @@ pub(crate) async fn validate_tunnel_hops(
     }
     let mut validated = Vec::with_capacity(raw_hops.len());
     let mut labels = Vec::with_capacity(raw_hops.len());
-    let mut seen_hosts = BTreeSet::new();
-    let mut seen_ips = BTreeSet::new();
+    let mut seen_hosts = VecSet::new();
+    let mut seen_ips = VecSet::new();
     let target_key = canonical_host_key(&target.host);
     let target_ip = target.dial_ip.map(canonical_ip);
 

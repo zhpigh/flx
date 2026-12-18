@@ -9,16 +9,14 @@ use std::future::Future;
 use std::pin::Pin;
 
 use flx_core::cjson as json;
-use flx_core::jval;
 use flx_i18n::{LocaleCatalog, ResponseEnvelope};
 use serde_json::Value;
 
 use crate::conn_tracker::rpc_parse::{
-    parse_conn_close, parse_conn_close_all, parse_conn_list, parse_empty_params,
-    parse_network_roam, validate_actor_kind,
+    parse_conn_close, parse_conn_close_all, parse_conn_list, parse_empty_params, parse_network_roam,
 };
 use crate::handlers::err_env;
-use crate::handlers_util::{ok_connected, parse_trusted_ctx};
+use crate::handlers_util::ok_connected;
 use crate::runtime::DaemonRuntime;
 
 type BoxRpcFuture<'a> = Pin<Box<dyn Future<Output = ResponseEnvelope> + Send + 'a>>;
@@ -42,20 +40,15 @@ pub(crate) fn try_route_wave60_rpc<'a>(
     }
 }
 
-async fn guard_trusted_call(
-    rt: &DaemonRuntime,
-    cat: &LocaleCatalog,
-    loc: &str,
+fn guard_trusted_call<'a>(
+    rt: &'a DaemonRuntime,
+    cat: &'a LocaleCatalog,
+    loc: &'a str,
     step: &'static str,
-    p: &Value,
+    p: &'a Value,
     deny_detail: &'static str,
-) -> Result<(flx_core::Actor, flx_core::PlaneContext), Box<ResponseEnvelope>> {
-    if let Err(err) = validate_actor_kind(p) {
-        return Err(Box::new(err_env(cat, loc, step, err)));
-    }
-    parse_trusted_ctx(rt, cat, loc, p, (step, step), deny_detail)
-        .await
-        .map_err(Box::new)
+) -> crate::runtime_helpers::BoxGuardFut<'a> {
+    rt.guard_trusted(cat, loc, step, p, deny_detail)
 }
 
 async fn handle_conn_list(
@@ -82,7 +75,7 @@ async fn handle_conn_list(
         Err(err) => return err_env(cat, loc, step, err),
     };
     let page = rt.conn_tracker.list(&filter);
-    let sv = rt.cp.status().await.state_version;
+    let sv = rt.state_version().await;
     ok_connected(
         cat,
         loc,
@@ -95,7 +88,7 @@ async fn handle_conn_list(
             "total_matched": page.total_matched,
             "active_count": page.active_count,
             "closed_history_count": page.closed_history_count,
-            "connections": jval(&page.connections),
+            "connections": &page.connections,
         }),
     )
 }
@@ -127,8 +120,7 @@ async fn handle_conn_close(
     let closed = rt.conn_tracker.close(&id);
     let detail = format!("id={id},closed={closed}");
     let sv = match rt
-        .cp
-        .record_audited_mutation(&actor, "conn_close", &reason, detail, &ctx)
+        .audit_mutation(&actor, "conn_close", &reason, detail, &ctx)
         .await
     {
         Ok(sv) => sv,
@@ -186,8 +178,7 @@ async fn handle_conn_close_all(
         input.rule_type.as_deref().unwrap_or("*"),
     );
     let sv = match rt
-        .cp
-        .record_audited_mutation(&actor, "conn_close_all", &input.reason, detail, &ctx)
+        .audit_mutation(&actor, "conn_close_all", &input.reason, detail, &ctx)
         .await
     {
         Ok(sv) => sv,
@@ -233,7 +224,7 @@ async fn handle_conn_stats(
         return err_env(cat, loc, step, err);
     }
     let stats = rt.conn_tracker.stats();
-    let sv = rt.cp.status().await.state_version;
+    let sv = rt.state_version().await;
     ok_connected(
         cat,
         loc,
@@ -249,7 +240,7 @@ async fn handle_conn_stats(
             "total_closed": stats.total_closed,
             "total_upload_bytes": stats.total_upload_bytes,
             "total_download_bytes": stats.total_download_bytes,
-            "by_outbound": jval(&stats.by_outbound),
+            "by_outbound": &stats.by_outbound,
         }),
     )
 }
@@ -294,8 +285,7 @@ async fn handle_network_roam(
         report.ladder_reset
     );
     let sv = match rt
-        .cp
-        .record_audited_mutation(&actor, "network_roam", report.reason.as_str(), detail, &ctx)
+        .audit_mutation(&actor, "network_roam", report.reason.as_str(), detail, &ctx)
         .await
     {
         Ok(sv) => sv,
@@ -352,7 +342,7 @@ async fn handle_network_roam_status(
         return err_env(cat, loc, step, err);
     }
     let status = rt.roam.status();
-    let sv = rt.cp.status().await.state_version;
+    let sv = rt.state_version().await;
     ok_connected(
         cat,
         loc,
@@ -374,7 +364,7 @@ async fn handle_network_roam_status(
             "skipped_revoked_peers": status.skipped_revoked_peers,
             "ladder_reset": status.ladder_reset,
             "ladder_scopes_refreshed": status.ladder_scopes_refreshed,
-            "circle_probe_timestamps_ms": jval(&status.circle_probe_timestamps_ms),
+            "circle_probe_timestamps_ms": &status.circle_probe_timestamps_ms,
         }),
     )
 }

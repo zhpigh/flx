@@ -248,7 +248,7 @@ impl PathSwitchEngine {
     pub fn telemetry(&self) -> PathSwitchTelemetry {
         let active = &self.tiers[self.active_path.index()];
         let mut rtts: Vec<u64> = active.rtt_window_us.iter().copied().collect();
-        rtts.sort_unstable();
+        flx_core::compact_sort(&mut rtts);
         let p50_rtt_us = percentile_u64(&rtts, 50);
         let p99_rtt_us = percentile_u64(&rtts, 99);
         let total = active.outcome_window.len() as u64;

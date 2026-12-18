@@ -73,7 +73,7 @@ pub(crate) async fn handle_network_recover(
     let _ = rt.reconcile_mixed_routing().await;
 
     // Recompute dry-run anti-loop utun egress route plan after wake / NIC switch (never mutates host OS).
-    let nodes = rt.cp.list_nodes().await;
+    let nodes = rt.list_nodes().await;
     let resolver = BootstrapResolver::global();
     let mut proxy_ips: Vec<IpAddr> = Vec::new();
     for node in filter_routable_proxy_nodes(&nodes) {
@@ -88,7 +88,7 @@ pub(crate) async fn handle_network_recover(
             proxy_server_ips: proxy_ips,
             ..TunRoutePlannerInput::default()
         },
-        rt.cp.status().await.state_version,
+        rt.state_version().await,
     );
 
     let report = NetworkRecoverReport {
@@ -108,8 +108,7 @@ pub(crate) async fn handle_network_recover(
         report.cleared_failed_nodes
     );
     match rt
-        .cp
-        .record_audited_mutation(&actor, "network_recover", reason, detail, &ctx)
+        .audit_mutation(&actor, "network_recover", reason, detail, &ctx)
         .await
     {
         Ok(state_version) => ok_connected(

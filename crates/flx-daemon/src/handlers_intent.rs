@@ -94,14 +94,14 @@ pub(crate) async fn handle_intent_connect(
 
     match plan.strategy {
         IntentChannelStrategy::DirectPinnedBypass => {
-            let st = rt.cp.status().await;
+            let sv = rt.state_version().await;
             ok_connected(
                 catalog,
                 locale_pref,
                 "intent.connect",
-                st.state_version,
+                sv,
                 json!({
-                    "state_version": st.state_version,
+                    "state_version": sv,
                     "plan": plan,
                 }),
             )

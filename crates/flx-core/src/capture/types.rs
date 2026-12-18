@@ -182,6 +182,92 @@ const fn default_true() -> bool {
     true
 }
 
+impl RewriteRule {
+    /// Strictly parse a JSON array of [`RewriteRule`] objects via [`crate::JsonObj`] with
+    /// `deny_unknown`, avoiding `serde_json::from_value` `Value` deserializer monomorphization.
+    #[inline(never)]
+    pub fn parse_list_from_value(
+        val: &serde_json::Value,
+    ) -> Result<Vec<Self>, crate::safety::GuardrailError> {
+        let Some(arr) = val.as_array() else {
+            return Err(crate::safety::GuardrailError::invalid_argument(
+                "rules",
+                "rules must be a JSON array",
+            ));
+        };
+        let mut out = Vec::with_capacity(arr.len());
+        for item in arr {
+            out.push(Self::parse_from_value(item)?);
+        }
+        Ok(out)
+    }
+
+    #[inline(never)]
+    fn parse_from_value(val: &serde_json::Value) -> Result<Self, crate::safety::GuardrailError> {
+        const RULE_KEYS: &[&str] = &[
+            "id",
+            "enabled",
+            "host",
+            "path_prefix",
+            "method",
+            "set_request_headers",
+            "remove_request_headers",
+            "set_response_headers",
+            "remove_response_headers",
+            "rewrite_url",
+            "mock_response",
+        ];
+        let o = crate::JsonObj::from_value(val, false)?;
+        o.deny_unknown(RULE_KEYS, &[])?;
+        let mock_response = match o.get("mock_response") {
+            None | Some(serde_json::Value::Null) => None,
+            Some(mv) => {
+                let mo = crate::JsonObj::from_value(mv, false)?;
+                mo.deny_unknown(&["status", "headers", "body"], &[])?;
+                Some(MockResponseSpec {
+                    status: mo.req_u16("status")?,
+                    headers: parse_header_pair_vec(&mo, "headers")?,
+                    body: mo.opt_str("body")?.unwrap_or_default(),
+                })
+            }
+        };
+        Ok(Self {
+            id: o.req_str("id")?,
+            enabled: o.opt_bool("enabled")?.unwrap_or(true),
+            host: o.req_str("host")?,
+            path_prefix: o.opt_str("path_prefix")?,
+            method: o.opt_str("method")?,
+            set_request_headers: parse_header_pair_vec(&o, "set_request_headers")?,
+            remove_request_headers: o.opt_str_vec("remove_request_headers")?.unwrap_or_default(),
+            set_response_headers: parse_header_pair_vec(&o, "set_response_headers")?,
+            remove_response_headers: o
+                .opt_str_vec("remove_response_headers")?
+                .unwrap_or_default(),
+            rewrite_url: o.opt_str("rewrite_url")?,
+            mock_response,
+        })
+    }
+}
+
+fn parse_header_pair_vec(
+    o: &crate::JsonObj<'_>,
+    key: &str,
+) -> Result<Vec<HeaderPair>, crate::safety::GuardrailError> {
+    let Some(arr) = o.opt_array(key)? else {
+        return Ok(Vec::new());
+    };
+    let mut out = Vec::with_capacity(arr.len());
+    for item in arr {
+        let ho = crate::JsonObj::from_value(item, false)?;
+        ho.deny_unknown(&["name", "value"], &[])?;
+        out.push(HeaderPair {
+            name: ho.req_str("name")?,
+            value: ho.req_str("value")?,
+        });
+    }
+    Ok(out)
+}
+
 /// Outcome of evaluating rewrite & mock rules on an incoming request.
 #[derive(Debug, Clone)]
 pub struct RewriteOutcome {

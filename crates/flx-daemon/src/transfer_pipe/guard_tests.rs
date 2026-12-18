@@ -2,11 +2,10 @@
 //! Verifies `in_flight_chunks` slots are 100% released when `spawn_blocking` returns `JoinError`
 //! (e.g. task panic/cancellation) or when the enclosing future is dropped mid-flight.
 
-use std::collections::BTreeSet;
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use flx_core::{Actor, GuardrailError, QosClass};
+use flx_core::{Actor, GuardrailError, QosClass, VecSet};
 use flx_i18n::ResponseCode;
 use flx_mesh::{ChunkBitmap, CircleManager};
 use tokio::sync::Mutex;
@@ -71,7 +70,7 @@ fn setup_single_slot_session() -> (
             expires_at_ms: exp,
             offer_mac: [0u8; 32],
             dest: Some(dest),
-            in_flight_chunks: BTreeSet::new(),
+            in_flight_chunks: VecSet::new(),
             accepting: false,
             finalizing: false,
             error_reason: None,
@@ -168,7 +167,13 @@ async fn p2_3_inflight_chunk_slot_released_on_join_error_and_future_drop_guard()
         let (post, _) = commit_chunk_under_lock(&mut st, "xfer-guard", 0, 0, 64, write_res);
         guard.disarm();
         assert_eq!(post.err().unwrap().code, ResponseCode::Conflict);
-        assert!(st.active["xfer-guard"].in_flight_chunks.is_empty());
+        assert!(
+            st.active
+                .get("xfer-guard")
+                .unwrap()
+                .in_flight_chunks
+                .is_empty()
+        );
     }
 
     // 2. Reserve chunk 0 again and drop InFlightChunkGuard WITHOUT disarming (simulating early
@@ -193,7 +198,13 @@ async fn p2_3_inflight_chunk_slot_released_on_join_error_and_future_drop_guard()
     }
     {
         let mut st = inner.lock().await;
-        assert!(st.active["xfer-guard"].in_flight_chunks.is_empty());
+        assert!(
+            st.active
+                .get("xfer-guard")
+                .unwrap()
+                .in_flight_chunks
+                .is_empty()
+        );
         assert!(matches!(
             reserve_chunk_under_lock(
                 &mut st,
@@ -215,7 +226,12 @@ async fn p2_3_inflight_chunk_slot_released_on_join_error_and_future_drop_guard()
         drop(_drop_guard);
     }
     for _ in 0..20 {
-        if inner.lock().await.active["xfer-guard"]
+        if inner
+            .lock()
+            .await
+            .active
+            .get("xfer-guard")
+            .unwrap()
             .in_flight_chunks
             .is_empty()
         {
@@ -224,7 +240,12 @@ async fn p2_3_inflight_chunk_slot_released_on_join_error_and_future_drop_guard()
         tokio::task::yield_now().await;
     }
     assert!(
-        inner.lock().await.active["xfer-guard"]
+        inner
+            .lock()
+            .await
+            .active
+            .get("xfer-guard")
+            .unwrap()
             .in_flight_chunks
             .is_empty(),
         "contended drop guard must release in_flight_chunks asynchronously"

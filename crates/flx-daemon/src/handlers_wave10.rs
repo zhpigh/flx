@@ -113,7 +113,7 @@ pub(crate) async fn handle_nodes_test_latency(
         }
     };
 
-    let all_nodes = rt.cp.list_nodes().await;
+    let all_nodes = rt.list_nodes().await;
     let info_node_names: HashSet<String> = all_nodes
         .iter()
         .filter(|n| is_info_placeholder_node(n))
@@ -226,7 +226,7 @@ pub(crate) async fn handle_nodes_test_latency(
         .iter()
         .filter(|r| matches!(r.latency, ProbeLatency::Unreachable))
         .count();
-    let status_snap = rt.cp.status().await;
+    let status_snap = rt.cp_status().await;
     let ver = status_snap.state_version;
     let selected_outbound_latency = rt
         .probe_status_cache
@@ -306,8 +306,7 @@ pub(crate) async fn handle_sysproxy_apply(
         outcome.enabled, outcome.snapshot_exists, outcome.dry_run
     );
     match rt
-        .cp
-        .record_audited_mutation(&actor, "sysproxy_apply", reason, detail, &ctx)
+        .audit_mutation(&actor, "sysproxy_apply", reason, detail, &ctx)
         .await
     {
         Ok(state_version) => ok_connected(
@@ -333,7 +332,7 @@ pub(crate) async fn handle_traffic_stats(
     catalog: &LocaleCatalog,
     locale_pref: &str,
 ) -> ResponseEnvelope {
-    let ver = rt.cp.status().await.state_version;
+    let ver = rt.state_version().await;
     let stats = rt.traffic_stats().await;
     ok_connected(
         catalog,
@@ -356,7 +355,7 @@ pub(crate) async fn handle_connections_list(
     catalog: &LocaleCatalog,
     locale_pref: &str,
 ) -> ResponseEnvelope {
-    let ver = rt.cp.status().await.state_version;
+    let ver = rt.state_version().await;
     let connections = rt.list_connections().await;
     let active_connections = connections.iter().filter(|c| c.active).count();
     ok_connected(

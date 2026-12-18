@@ -316,7 +316,7 @@ pub(crate) async fn handle_nodes_list(
     locale_pref: &str,
     state_version: u64,
 ) -> ResponseEnvelope {
-    let mut nodes = rt.cp.list_nodes().await;
+    let mut nodes = rt.list_nodes().await;
     let cache = rt.latency_cache.read().await;
     let probe_cache = rt.probe_status_cache.read().await;
     let mut redacted = Vec::with_capacity(nodes.len());

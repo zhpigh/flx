@@ -1,8 +1,11 @@
-use crate::args::{
-    CliParseError, Commands, IntentCommands, IsolatedProxyCommands, LeaseCommands, LiquidCommands,
-    MeshCommands, PairCommands, RelayArgs, RouteCommands, SysproxyCommands,
-};
+use flx_core::cjson as json;
+
+use crate::args::{CliParseError, Commands, PairCommands, RelayArgs, SysproxyCommands};
 use crate::args_parse::{Cursor, no_extra_pos, req_pos, split_flag, unexpected_flag};
+use crate::args_table::{
+    DefaultVal, FlagKind, FlagSpec, TableOpts, parse_empty_rpc, parse_rpc_table,
+    parse_rpc_table_defaults,
+};
 
 pub(crate) fn parse_nested_command(
     group: &str,
@@ -16,54 +19,50 @@ pub(crate) fn parse_nested_command(
     let mut cur = Cursor::new(rest);
     let mut pos: Vec<String> = Vec::new();
     match (group, sub.as_str()) {
-        ("lease", "list") => Ok(Commands::Lease {
-            action: LeaseCommands::List,
+        ("lease", "list") => Ok(Commands::Rpc {
+            method: "lease.list",
+            params: json!({}),
         }),
-        ("lease", "revoke") => Ok(Commands::Lease {
-            action: LeaseCommands::Revoke {
-                lease_id: req_pos(&mut rest.to_vec(), "lease_id")?,
-            },
-        }),
-        ("isolated-proxy", "list") => Ok(Commands::IsolatedProxy {
-            action: Box::new(IsolatedProxyCommands::List),
-        }),
-        ("isolated-proxy", "revoke") => Ok(Commands::IsolatedProxy {
-            action: Box::new(IsolatedProxyCommands::Revoke {
-                proxy_id: req_pos(&mut rest.to_vec(), "proxy_id")?,
+        ("lease", "revoke") => Ok(Commands::Rpc {
+            method: "lease.revoke",
+            params: json!({
+                "lease_id": req_pos(&mut rest.to_vec(), "lease_id")?,
+                "actor_kind": "human",
+                "actor_id": "cli"
             }),
         }),
-        ("isolated-proxy", "create") => {
-            let (mut outbound, mut ttl, mut reason, mut actor) = (
-                "direct".to_string(),
-                120u64,
-                "cli isolated proxy".to_string(),
-                "ai".to_string(),
-            );
-            while let Some(tok) = cur.next_token() {
-                let (f, v) = split_flag(tok);
-                match f {
-                    "--outbound" => outbound = cur.take_val(f, v)?,
-                    "--ttl" => ttl = cur.take_num(f, v)?,
-                    "--reason" => reason = cur.take_val(f, v)?,
-                    "--actor" => actor = cur.take_val(f, v)?,
-                    _ => return Err(unexpected_flag(tok)),
-                }
-            }
-            Ok(Commands::IsolatedProxy {
-                action: Box::new(IsolatedProxyCommands::Create {
-                    outbound,
-                    ttl,
-                    reason,
-                    actor,
-                }),
-            })
-        }
-        ("mesh", "status") => Ok(Commands::Mesh {
-            action: Box::new(MeshCommands::Status),
+        ("isolated-proxy", "list") => Ok(Commands::Rpc {
+            method: "isolated_proxy.list",
+            params: json!({}),
         }),
-        ("mesh", "peers") => Ok(Commands::Mesh {
-            action: Box::new(MeshCommands::Peers),
+        ("isolated-proxy", "revoke") => Ok(Commands::Rpc {
+            method: "isolated_proxy.revoke",
+            params: json!({
+                "proxy_id": req_pos(&mut rest.to_vec(), "proxy_id")?,
+                "actor_kind": "human",
+                "actor_id": "cli"
+            }),
         }),
+        ("isolated-proxy", "create") => parse_rpc_table_defaults(
+            "isolated_proxy.create",
+            rest,
+            &[
+                FlagSpec::new("--outbound", "outbound", FlagKind::Str),
+                FlagSpec::new("--ttl", "ttl_secs", FlagKind::U64),
+                FlagSpec::new("--reason", "reason", FlagKind::Str),
+                FlagSpec::new("--actor", "actor_kind", FlagKind::Str),
+            ],
+            TableOpts::EMPTY,
+            &[
+                ("outbound", DefaultVal::Str("direct")),
+                ("ttl_secs", DefaultVal::U64(120)),
+                ("reason", DefaultVal::Str("cli isolated proxy")),
+                ("actor_kind", DefaultVal::Str("ai")),
+                ("actor_id", DefaultVal::Str("cli")),
+            ],
+        ),
+        ("mesh", "status") => parse_empty_rpc("mesh.status", rest),
+        ("mesh", "peers") => parse_empty_rpc("mesh.peers", rest),
         ("mesh", "path-status" | "path-probe") => {
             crate::args_parse_wave81::parse_mesh_path_subcommand(sub, rest)
         }
@@ -93,53 +92,43 @@ pub(crate) fn parse_nested_command(
             let port = port_str
                 .parse::<u16>()
                 .map_err(|_| CliParseError::err(format!("error: invalid port '{port_str}'")))?;
-            Ok(Commands::Mesh {
-                action: Box::new(MeshCommands::Expose {
-                    port,
-                    allowed_peers,
-                    label,
-                    actor,
-                    allow_high_risk,
+            Ok(Commands::Rpc {
+                method: "mesh.expose",
+                params: json!({
+                    "port": port,
+                    "allowed_peers": allowed_peers,
+                    "label": label,
+                    "allow_high_risk": allow_high_risk,
+                    "actor_kind": actor,
+                    "actor_id": "cli",
+                    "reason": "cli mesh expose"
                 }),
             })
         }
-        ("intent", "connect") => {
-            let (mut region, mut capability, mut qos, mut max_latency_ms) =
-                (None, None, None, None);
-            let (mut ttl, mut actor, mut reason) =
-                (120u64, "ai".to_string(), "cli intent connect".to_string());
-            while let Some(tok) = cur.next_token() {
-                if tok.starts_with("--") {
-                    let (f, v) = split_flag(tok);
-                    match f {
-                        "--region" => region = Some(cur.take_val(f, v)?),
-                        "--capability" => capability = Some(cur.take_val(f, v)?),
-                        "--qos" => qos = Some(cur.take_val(f, v)?),
-                        "--max-latency-ms" => max_latency_ms = Some(cur.take_num(f, v)?),
-                        "--ttl" => ttl = cur.take_num(f, v)?,
-                        "--actor" => actor = cur.take_val(f, v)?,
-                        "--reason" => reason = cur.take_val(f, v)?,
-                        _ => return Err(unexpected_flag(tok)),
-                    }
-                } else {
-                    pos.push(tok.to_string());
-                }
-            }
-            let target = req_pos(&mut pos, "target")?;
-            no_extra_pos(&pos)?;
-            Ok(Commands::Intent {
-                action: Box::new(IntentCommands::Connect {
-                    target,
-                    region,
-                    capability,
-                    qos,
-                    max_latency_ms,
-                    ttl,
-                    actor,
-                    reason,
-                }),
-            })
-        }
+        ("intent", "connect") => parse_rpc_table_defaults(
+            "intent.connect",
+            rest,
+            &[
+                FlagSpec::new("--region", "preferred_region", FlagKind::Str),
+                FlagSpec::new("--capability", "capability", FlagKind::Str),
+                FlagSpec::new("--qos", "qos_class", FlagKind::Str),
+                FlagSpec::new("--max-latency-ms", "max_latency_ms", FlagKind::U32),
+                FlagSpec::new("--ttl", "ttl_secs", FlagKind::U64),
+                FlagSpec::new("--actor", "actor_kind", FlagKind::Str),
+                FlagSpec::new("--reason", "reason", FlagKind::Str),
+            ],
+            TableOpts {
+                pos_key: Some("target"),
+                req_pos: true,
+                ..TableOpts::EMPTY
+            },
+            &[
+                ("ttl_secs", DefaultVal::U64(120)),
+                ("actor_kind", DefaultVal::Str("ai")),
+                ("actor_id", DefaultVal::Str("cli")),
+                ("reason", DefaultVal::Str("cli intent connect")),
+            ],
+        ),
         ("sysproxy", "status") | ("sysproxy", "restore") => {
             let (mut offline, mut snapshot) = (false, None);
             while let Some(tok) = cur.next_token() {
@@ -172,49 +161,35 @@ pub(crate) fn parse_nested_command(
                 action: PairCommands::Create { relay, ttl_secs },
             })
         }
-        ("pair", "inspect") => {
-            let uri = req_pos(&mut rest.to_vec(), "uri")?;
-            Ok(Commands::Pair {
-                action: PairCommands::Inspect { uri },
-            })
-        }
-        ("liquid", "status") => Ok(Commands::Liquid {
-            action: LiquidCommands::Status,
+        ("pair", "inspect") => Ok(Commands::Pair {
+            action: PairCommands::Inspect {
+                uri: req_pos(&mut rest.to_vec(), "uri")?,
+            },
         }),
-        ("liquid", "route") => {
-            let mut qos = None;
-            while let Some(tok) = cur.next_token() {
-                if tok.starts_with("--") {
-                    let (f, v) = split_flag(tok);
-                    if f == "--qos" {
-                        qos = Some(cur.take_val(f, v)?);
-                    } else {
-                        return Err(unexpected_flag(tok));
-                    }
-                } else {
-                    pos.push(tok.to_string());
-                }
-            }
-            let target = req_pos(&mut pos, "target")?;
-            no_extra_pos(&pos)?;
-            Ok(Commands::Liquid {
-                action: LiquidCommands::Route { target, qos },
-            })
-        }
-        ("route", "ladder-status") | ("route", "ladder") => {
-            let (mut group_id, mut scope) = (None, None);
-            while let Some(tok) = cur.next_token() {
-                let (f, v) = split_flag(tok);
-                match f {
-                    "--group" | "--group-id" => group_id = Some(cur.take_val(f, v)?),
-                    "--scope" => scope = Some(cur.take_val(f, v)?),
-                    _ => return Err(unexpected_flag(tok)),
-                }
-            }
-            Ok(Commands::Route {
-                action: RouteCommands::LadderStatus { group_id, scope },
-            })
-        }
+        ("liquid", "status") => Ok(Commands::Rpc {
+            method: "liquid.status",
+            params: json!({}),
+        }),
+        ("liquid", "route") => parse_rpc_table(
+            "liquid.route",
+            rest,
+            &[FlagSpec::new("--qos", "qos_class", FlagKind::Str)],
+            TableOpts {
+                pos_key: Some("target"),
+                req_pos: true,
+                ..TableOpts::EMPTY
+            },
+        ),
+        ("route", "ladder-status") | ("route", "ladder") => parse_rpc_table(
+            "route.ladder_status",
+            rest,
+            &[
+                FlagSpec::new("--group", "group_id", FlagKind::Str),
+                FlagSpec::new("--group-id", "group_id", FlagKind::Str),
+                FlagSpec::new("--scope", "scope", FlagKind::Str),
+            ],
+            TableOpts::EMPTY,
+        ),
         _ => Err(CliParseError::err(format!(
             "error: unrecognized subcommand '{group} {sub}'"
         ))),
@@ -223,7 +198,6 @@ pub(crate) fn parse_nested_command(
 
 pub(crate) fn parse_misc_command(name: &str, args: &[String]) -> Result<Commands, CliParseError> {
     let mut cur = Cursor::new(args);
-    let mut pos = Vec::new();
     match name {
         "killswitch" => {
             let (mut armed, mut healthy) = (None, None);
@@ -234,7 +208,17 @@ pub(crate) fn parse_misc_command(name: &str, args: &[String]) -> Result<Commands
                     _ => return Err(unexpected_flag(tok)),
                 }
             }
-            Ok(Commands::Killswitch { armed, healthy })
+            Ok(if armed.is_some() || healthy.is_some() {
+                Commands::Rpc {
+                    method: "killswitch.set",
+                    params: json!({ "armed": armed, "tunnel_healthy": healthy }),
+                }
+            } else {
+                Commands::Rpc {
+                    method: "killswitch.status",
+                    params: json!({}),
+                }
+            })
         }
         "scene" => {
             let (mut ssid, mut interface) = (None, None);
@@ -245,26 +229,37 @@ pub(crate) fn parse_misc_command(name: &str, args: &[String]) -> Result<Commands
                     _ => return Err(unexpected_flag(tok)),
                 }
             }
-            Ok(Commands::Scene { ssid, interface })
-        }
-        "heal" => {
-            let (mut timeout_ms, mut min_kbps) = (1500u64, 100u32);
-            while let Some(tok) = cur.next_token() {
-                match split_flag(tok) {
-                    ("--timeout-ms", v) => timeout_ms = cur.take_num("--timeout-ms", v)?,
-                    ("--min-kbps", v) => min_kbps = cur.take_num("--min-kbps", v)?,
-                    _ if tok.starts_with("--") => return Err(unexpected_flag(tok)),
-                    _ => pos.push(tok.to_string()),
+            Ok(if ssid.is_some() || interface.is_some() {
+                Commands::Rpc {
+                    method: "scene.evaluate",
+                    params: json!({ "ssid": ssid, "interface": interface, "apply": true }),
                 }
-            }
-            let target = req_pos(&mut pos, "target")?;
-            no_extra_pos(&pos)?;
-            Ok(Commands::Heal {
-                target,
-                timeout_ms,
-                min_kbps,
+            } else {
+                Commands::Rpc {
+                    method: "scene.status",
+                    params: json!({}),
+                }
             })
         }
+        "heal" => parse_rpc_table_defaults(
+            "heal.run",
+            args,
+            &[
+                FlagSpec::new("--timeout-ms", "timeout_ms", FlagKind::U64),
+                FlagSpec::new("--min-kbps", "min_throughput_kbps", FlagKind::U32),
+            ],
+            TableOpts {
+                pos_key: Some("target"),
+                req_pos: true,
+                ..TableOpts::EMPTY
+            },
+            &[
+                ("timeout_ms", DefaultVal::U64(1500)),
+                ("min_throughput_kbps", DefaultVal::U64(100)),
+                ("actor_kind", DefaultVal::Str("human")),
+                ("actor_id", DefaultVal::Str("cli")),
+            ],
+        ),
         "relay" => {
             let (mut listen, mut max_peers, mut idle_timeout_secs, mut resume_grace_secs) =
                 ("127.0.0.1:0".to_string(), 1024usize, 60u64, 30u64);

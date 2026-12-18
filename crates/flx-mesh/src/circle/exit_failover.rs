@@ -7,7 +7,8 @@
 //!   `personal`, even when all `personal` exits are offline or revoked (fail-closed).
 //! - Revoked exit devices are permanently disqualified from selection even if still online.
 
-use std::collections::{BTreeMap, VecDeque};
+use flx_core::VecMap;
+use std::collections::VecDeque;
 use std::net::Ipv4Addr;
 
 use flx_core::{Actor, is_valid_identifier_slug, is_valid_peer_id};
@@ -24,8 +25,8 @@ pub const MAX_EXIT_FAILOVER_EVENTS: usize = 256;
 /// Stateful per-circle Exit Node failover coordinator backed by live [`CircleManager`] truth.
 #[derive(Debug, Clone, Default)]
 pub struct CircleExitFailover {
-    exits_by_circle: BTreeMap<String, BTreeMap<String, CircleExitCandidate>>,
-    active_by_circle: BTreeMap<String, String>,
+    exits_by_circle: VecMap<String, VecMap<String, CircleExitCandidate>>,
+    active_by_circle: VecMap<String, String>,
     events: VecDeque<ExitFailoverEvent>,
 }
 
@@ -139,7 +140,7 @@ impl CircleExitFailover {
             return self.fail_closed(circle_id, ExitDenyReason::RequesterNotAuthorized);
         }
 
-        let online: BTreeMap<&str, Ipv4Addr> = circle
+        let online: VecMap<&str, Ipv4Addr> = circle
             .peers
             .iter()
             .filter(|p| p.online)
@@ -198,7 +199,7 @@ impl CircleExitFailover {
             .values()
             .filter_map(|c| eligible(c).map(|vip| (c, vip)))
             .collect();
-        ranked.sort_by(|(a, _), (b, _)| {
+        flx_core::compact_sort_by(&mut ranked, |(a, _), (b, _)| {
             a.priority
                 .cmp(&b.priority)
                 .then_with(|| a.rtt_ms.cmp(&b.rtt_ms))
@@ -288,7 +289,7 @@ fn peer_not_found(circle_id: &str, peer_id: &str) -> CircleError {
 
 fn diagnose(
     cand: &CircleExitCandidate,
-    online: &BTreeMap<&str, Ipv4Addr>,
+    online: &VecMap<&str, Ipv4Addr>,
     group: &str,
 ) -> ExitFailoverReason {
     if cand.revoked {

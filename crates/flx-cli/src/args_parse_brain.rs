@@ -153,5 +153,5 @@ pub(crate) fn parse_brain_command(args: &[String]) -> Result<Commands, CliParseE
     } else {
         flx_core::json_obj(&mut pairs)
     };
-    Ok(Commands::Brain { method, params })
+    Ok(Commands::Rpc { method, params })
 }

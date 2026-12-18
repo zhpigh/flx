@@ -98,7 +98,7 @@ pub(crate) async fn handle_wifi_guard(
     }
 
     if action == "status" && !has_config && !has_eval {
-        let state_version = rt.cp.status().await.state_version;
+        let state_version = rt.state_version().await;
         let policy = rt.wifi_guard.read().await.to_view();
         return ok_env(
             catalog,
@@ -152,7 +152,7 @@ pub(crate) async fn handle_wifi_guard(
 
     // RSI #10: `dry_run: true` evaluates purely against a cloned candidate with ZERO state mutation.
     if dry_run {
-        let status = rt.cp.status().await;
+        let status = rt.cp_status().await;
         let live_policy = rt.wifi_guard.read().await.clone();
         let mut candidate = live_policy.clone();
         candidate.update_config(dto.enabled, validated_ssids, validated_action);
@@ -209,8 +209,7 @@ pub(crate) async fn handle_wifi_guard(
         );
         drop(guard);
         if let Err(err) = rt
-            .cp
-            .record_audited_mutation(&actor, "wifi_guard_config", reason, detail, &ctx)
+            .audit_mutation(&actor, "wifi_guard_config", reason, detail, &ctx)
             .await
         {
             return err_env(catalog, locale_pref, "wifi.guard", err);
@@ -218,7 +217,7 @@ pub(crate) async fn handle_wifi_guard(
     }
 
     let evaluation = if has_eval || action == "evaluate" {
-        let status = rt.cp.status().await;
+        let status = rt.cp_status().await;
         let (mut eval, tr) = {
             let guard = rt.wifi_guard.read().await;
             guard.evaluate(
@@ -255,7 +254,7 @@ pub(crate) async fn handle_wifi_guard(
             switched = true;
         }
         rt.wifi_guard.write().await.commit_transition(tr);
-        let after = rt.cp.status().await;
+        let after = rt.cp_status().await;
         eval.applied = switched;
         eval.effective_outbound = after.selected_outbound;
         eval.effective_mode = after.mode.as_str().to_string();
@@ -268,8 +267,7 @@ pub(crate) async fn handle_wifi_guard(
             eval.effective_mode
         );
         if let Err(err) = rt
-            .cp
-            .record_audited_mutation(&actor, "wifi_guard_evaluate", reason, detail, &ctx)
+            .audit_mutation(&actor, "wifi_guard_evaluate", reason, detail, &ctx)
             .await
         {
             return err_env(catalog, locale_pref, "wifi.guard", err);
@@ -279,7 +277,7 @@ pub(crate) async fn handle_wifi_guard(
         Value::Null
     };
 
-    let state_version = rt.cp.status().await.state_version;
+    let state_version = rt.state_version().await;
     let policy = rt.wifi_guard.read().await.to_view();
     ok_env(
         catalog,

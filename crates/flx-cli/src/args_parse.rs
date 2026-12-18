@@ -1,7 +1,12 @@
 use std::str::FromStr;
 
+use flx_core::cjson as json;
+
 use crate::args::{Cli, CliParseError, Commands, DaemonArgs};
 use crate::args_parse_sub::{parse_misc_command, parse_nested_command};
+use crate::args_table::{
+    DefaultVal, FlagKind, FlagSpec, TableOpts, parse_empty_rpc, parse_rpc_table_defaults,
+};
 
 const HELP_TEXT: &str = "flxctl — flx Apache-2.0 single-core VPN & AI-safe network control plane\n\
 Usage: flxctl [OPTIONS] <COMMAND>\n\
@@ -223,19 +228,15 @@ fn parse_command(name: &str, args: &[String]) -> Result<Commands, CliParseError>
             Ok(match name {
                 "status" => Commands::Status { offline: flag },
                 "protocols" => Commands::Protocols { offline: flag },
-                _ => Commands::Ewma { probe: flag },
+                _ => Commands::Rpc {
+                    method: if flag { "ewma.probe" } else { "ewma.status" },
+                    params: json!({}),
+                },
             })
         }
-        "nodes" | "audit" | "inbound" => {
-            if let Some(tok) = cur.next_token() {
-                return Err(unexpected_flag(tok));
-            }
-            Ok(match name {
-                "nodes" => Commands::Nodes,
-                "audit" => Commands::Audit,
-                _ => Commands::Inbound,
-            })
-        }
+        "nodes" => parse_empty_rpc("nodes.list", args),
+        "audit" => parse_empty_rpc("audit.list", args),
+        "inbound" => parse_empty_rpc("inbound.status", args),
         "import" | "theme" | "locale" => {
             for tok in args {
                 if tok != "--" {
@@ -246,95 +247,73 @@ fn parse_command(name: &str, args: &[String]) -> Result<Commands, CliParseError>
             no_extra_pos(&pos)?;
             Ok(match name {
                 "import" => Commands::Import { source: val },
-                "theme" => Commands::Theme { value: val },
-                _ => Commands::Locale { value: val },
+                "theme" => Commands::Rpc {
+                    method: "preferences.set",
+                    params: json!({ "theme": val, "actor_kind": "human", "actor_id": "cli" }),
+                },
+                _ => Commands::Rpc {
+                    method: "preferences.set",
+                    params: json!({ "locale": val, "actor_kind": "human", "actor_id": "cli" }),
+                },
             })
         }
-        "diagnose" => {
-            let mut timeout_ms = 2000u64;
-            while let Some(tok) = cur.next_token() {
-                if tok == "--" {
-                    cur.positional_only = true;
-                } else if !cur.positional_only && tok.starts_with("--") {
-                    let (f, v) = split_flag(tok);
-                    if f == "--timeout-ms" {
-                        timeout_ms = cur.take_num(f, v)?;
-                    } else {
-                        return Err(unexpected_flag(tok));
-                    }
-                } else {
-                    pos.push(tok.to_string());
-                }
-            }
-            let url = req_pos(&mut pos, "url")?;
-            no_extra_pos(&pos)?;
-            Ok(Commands::Diagnose { url, timeout_ms })
-        }
-        "mode" => {
-            let (mut actor, mut reason) = ("human".to_string(), "cli mode switch".to_string());
-            while let Some(tok) = cur.next_token() {
-                if tok.starts_with("--") {
-                    let (f, v) = split_flag(tok);
-                    match f {
-                        "--actor" => actor = cur.take_val(f, v)?,
-                        "--reason" => reason = cur.take_val(f, v)?,
-                        _ => return Err(unexpected_flag(tok)),
-                    }
-                } else {
-                    pos.push(tok.to_string());
-                }
-            }
-            let mode = req_pos(&mut pos, "mode")?;
-            no_extra_pos(&pos)?;
-            Ok(Commands::Mode {
-                mode,
-                actor,
-                reason,
-            })
-        }
-        "confirm" => {
-            let mut actor = "ai".to_string();
-            while let Some(tok) = cur.next_token() {
-                if tok.starts_with("--") {
-                    let (f, v) = split_flag(tok);
-                    if f == "--actor" {
-                        actor = cur.take_val(f, v)?;
-                    } else {
-                        return Err(unexpected_flag(tok));
-                    }
-                } else {
-                    pos.push(tok.to_string());
-                }
-            }
-            let tx_id = req_pos(&mut pos, "tx_id")?;
-            no_extra_pos(&pos)?;
-            Ok(Commands::Confirm { tx_id, actor })
-        }
-        "rollback" => {
-            let mut reason = "cli rollback".to_string();
-            while let Some(tok) = cur.next_token() {
-                if tok.starts_with("--") {
-                    let (f, v) = split_flag(tok);
-                    if f == "--reason" {
-                        reason = cur.take_val(f, v)?;
-                    } else {
-                        return Err(unexpected_flag(tok));
-                    }
-                } else {
-                    pos.push(tok.to_string());
-                }
-            }
-            let snapshot_id = if pos.is_empty() {
-                None
-            } else {
-                Some(pos.remove(0))
-            };
-            no_extra_pos(&pos)?;
-            Ok(Commands::Rollback {
-                snapshot_id,
-                reason,
-            })
-        }
+        "diagnose" => parse_rpc_table_defaults(
+            "diagnose",
+            args,
+            &[FlagSpec::new("--timeout-ms", "timeout_ms", FlagKind::U64)],
+            TableOpts {
+                pos_key: Some("url"),
+                req_pos: true,
+                ..TableOpts::EMPTY
+            },
+            &[("timeout_ms", DefaultVal::U64(2000))],
+        ),
+        "mode" => parse_rpc_table_defaults(
+            "mode.set",
+            args,
+            &[
+                FlagSpec::new("--actor", "actor_kind", FlagKind::Str),
+                FlagSpec::new("--reason", "reason", FlagKind::Str),
+            ],
+            TableOpts {
+                pos_key: Some("mode"),
+                req_pos: true,
+                ..TableOpts::EMPTY
+            },
+            &[
+                ("actor_kind", DefaultVal::Str("human")),
+                ("actor_id", DefaultVal::Str("cli")),
+                ("reason", DefaultVal::Str("cli mode switch")),
+            ],
+        ),
+        "confirm" => parse_rpc_table_defaults(
+            "tx.confirm",
+            args,
+            &[FlagSpec::new("--actor", "actor_kind", FlagKind::Str)],
+            TableOpts {
+                pos_key: Some("tx_id"),
+                req_pos: true,
+                ..TableOpts::EMPTY
+            },
+            &[
+                ("actor_kind", DefaultVal::Str("ai")),
+                ("actor_id", DefaultVal::Str("cli")),
+            ],
+        ),
+        "rollback" => parse_rpc_table_defaults(
+            "rollback",
+            args,
+            &[FlagSpec::new("--reason", "reason", FlagKind::Str)],
+            TableOpts {
+                pos_key: Some("snapshot_id"),
+                ..TableOpts::EMPTY
+            },
+            &[
+                ("actor_kind", DefaultVal::Str("human")),
+                ("actor_id", DefaultVal::Str("cli")),
+                ("reason", DefaultVal::Str("cli rollback")),
+            ],
+        ),
         "killswitch" | "scene" | "heal" | "relay" | "mcp" => parse_misc_command(name, args),
         "lease" | "isolated-proxy" | "mesh" | "intent" | "sysproxy" | "pair" | "liquid"
         | "route" => parse_nested_command(name, args),

@@ -171,15 +171,15 @@ pub(crate) async fn handle_heal_run(
         }
     }
 
-    let st = rt.cp.status().await;
+    let sv = rt.state_version().await;
 
     ok_connected(
         catalog,
         locale_pref,
         "heal.run",
-        st.state_version,
+        sv,
         json!({
-            "state_version": st.state_version,
+            "state_version": sv,
             "report": report,
         }),
     )
@@ -194,8 +194,8 @@ pub(crate) async fn handle_heal_status(
     if let Err(err) = parse_plane_context(p) {
         return err_env(catalog, locale_pref, "heal.status", err);
     }
-    let st = rt.cp.status().await;
-    let nodes = rt.cp.list_nodes().await;
+    let sv = rt.state_version().await;
+    let nodes = rt.list_nodes().await;
     let subscription_health = rt
         .adaptive_scorer
         .summarize_subscription_health_with_registry(&nodes, &rt.cp.dialer_registry());
@@ -205,9 +205,9 @@ pub(crate) async fn handle_heal_status(
         catalog,
         locale_pref,
         "heal.status",
-        st.state_version,
+        sv,
         json!({
-            "state_version": st.state_version,
+            "state_version": sv,
             "dns_health": dns_health,
             "quarantined_count": subscription_health.quarantined_count,
             "circuit_open_count": subscription_health.circuit_open_count,
@@ -224,15 +224,15 @@ pub(crate) async fn handle_mesh_status(
     catalog: &LocaleCatalog,
     locale_pref: &str,
 ) -> ResponseEnvelope {
-    let st = rt.cp.status().await;
+    let sv = rt.state_version().await;
     let mesh = rt.mesh.read().await.status_snapshot();
     ok_connected(
         catalog,
         locale_pref,
         "mesh.status",
-        st.state_version,
+        sv,
         json!({
-            "state_version": st.state_version,
+            "state_version": sv,
             "mesh": mesh,
         }),
     )
@@ -243,7 +243,7 @@ pub(crate) async fn handle_mesh_peers(
     catalog: &LocaleCatalog,
     locale_pref: &str,
 ) -> ResponseEnvelope {
-    let st = rt.cp.status().await;
+    let sv = rt.state_version().await;
     let (peers, trusted_peers, pending_pair_count) = {
         let mesh = rt.mesh.read().await;
         (
@@ -256,9 +256,9 @@ pub(crate) async fn handle_mesh_peers(
         catalog,
         locale_pref,
         "mesh.peers",
-        st.state_version,
+        sv,
         json!({
-            "state_version": st.state_version,
+            "state_version": sv,
             "peers": peers,
             "trusted_peers": trusted_peers,
             "pending_pair_count": pending_pair_count,
@@ -370,8 +370,7 @@ pub(crate) async fn handle_mesh_expose(
     };
 
     match rt
-        .cp
-        .record_audited_mutation(
+        .audit_mutation(
             &actor,
             "mesh_expose",
             reason,

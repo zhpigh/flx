@@ -1,7 +1,7 @@
 //! Concurrent multi-STUN probing, fine-grained NAT classification (Full-Cone / Restricted /
 //! Port-Restricted / Symmetric), and Symmetric NAT Birthday-Paradox UDP hole punching.
 
-use std::collections::BTreeSet;
+use flx_core::VecSet;
 use std::io::{Error, ErrorKind};
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::time::{Duration, Instant};
@@ -305,7 +305,7 @@ pub fn classify_detailed_nat(
     if observations.is_empty() {
         return (DetailedNatType::UdpBlocked, NatStridePattern::Fixed);
     }
-    let unique_mapped: BTreeSet<SocketAddr> = observations.iter().map(|o| o.mapped_addr).collect();
+    let unique_mapped: VecSet<SocketAddr> = observations.iter().map(|o| o.mapped_addr).collect();
     if unique_mapped.len() >= 2 {
         let stride = infer_port_stride(observations);
         return (DetailedNatType::Symmetric, stride);

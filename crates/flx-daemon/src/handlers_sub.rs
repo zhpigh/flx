@@ -209,8 +209,7 @@ async fn run_sub_fetch(
         validated.host, group, imported_count, parsed.skipped_count, total_nodes
     );
     let state_version = rt
-        .cp
-        .record_audited_mutation(&actor, "sub_fetch", &audit_reason, audit_detail, &ctx)
+        .audit_mutation(&actor, "sub_fetch", &audit_reason, audit_detail, &ctx)
         .await?;
     Ok(ok_env(
         catalog,
@@ -245,7 +244,7 @@ pub(crate) async fn handle_sub_list(
     if let Err(err) = parse_plane_context(p) {
         return err_env(catalog, locale_pref, "sub.list", err);
     }
-    let state_version = rt.cp.status().await.state_version;
+    let state_version = rt.state_version().await;
     let views: Vec<SubscriptionMetaView> = rt
         .subscriptions
         .read()
@@ -253,7 +252,7 @@ pub(crate) async fn handle_sub_list(
         .iter()
         .map(SubscriptionMeta::to_view)
         .collect();
-    let nodes = rt.cp.list_nodes().await;
+    let nodes = rt.list_nodes().await;
     let health_summary = rt
         .adaptive_scorer
         .summarize_subscription_health_with_registry(&nodes, &rt.cp.dialer_registry());
@@ -371,8 +370,7 @@ async fn run_sub_refresh(
         view.url_host, group, imported_count, removed_count, parsed.skipped_count, total_nodes
     );
     let state_version = rt
-        .cp
-        .record_audited_mutation(&actor, "sub_refresh", &audit_reason, audit_detail, &ctx)
+        .audit_mutation(&actor, "sub_refresh", &audit_reason, audit_detail, &ctx)
         .await?;
     Ok(ok_env(
         catalog,

@@ -89,7 +89,7 @@ async fn handle_feedback_preview(
         Ok(ep) => ep,
         Err(err) => return err_env(catalog, locale_pref, "feedback.preview", err),
     };
-    let status = rt.cp.status().await;
+    let status = rt.cp_status().await;
     let draft =
         match build_draft_from_params(rt, p, &status.active_locale, status.theme.as_str()).await {
             Ok(d) => d,
@@ -203,7 +203,7 @@ async fn handle_feedback_submit(
         Err(err) => return err_env(catalog, locale_pref, "feedback.submit", err),
     };
 
-    let status = rt.cp.status().await;
+    let status = rt.cp_status().await;
     let from_pending_crash = p
         .get("from_pending_crash")
         .and_then(Value::as_bool)

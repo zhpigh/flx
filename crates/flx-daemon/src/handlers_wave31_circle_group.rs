@@ -83,7 +83,7 @@ async fn handle_circle_list(
     if let Err(err) = parse_strict_params::<EmptyDto>(p, true) {
         return err_env(cat, loc, "circle.list", err);
     }
-    let sv = rt.cp.status().await.state_version;
+    let sv = rt.state_version().await;
     let mgr = rt.wave31.circles.read().await;
     ok_connected(
         cat,

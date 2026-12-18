@@ -5,7 +5,7 @@
 //! while strictly rejecting duplicate keys at every nesting depth (including out-of-order
 //! `"value"`-before-`"type"` payloads).
 
-use std::collections::BTreeSet;
+use crate::VecSet;
 use std::fmt;
 
 use serde::de::{self, Deserialize, Deserializer, MapAccess, SeqAccess, Visitor};
@@ -64,7 +64,7 @@ impl<'de> Deserialize<'de> for StrictVal {
                 Ok(StrictVal::Seq(out))
             }
             fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<StrictVal, A::Error> {
-                let mut seen = BTreeSet::new();
+                let mut seen = VecSet::new();
                 let mut out = Vec::new();
                 while let Some(k) = map.next_key::<String>()? {
                     if !seen.insert(k.clone()) {
@@ -257,7 +257,7 @@ impl<'de> Deserialize<'de> for RuleExpr {
                 f.write_str("tagged RuleExpr object with `type` and `value`")
             }
             fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<RuleExpr, A::Error> {
-                let mut seen = BTreeSet::new();
+                let mut seen = VecSet::new();
                 let mut tag: Option<String> = None;
                 let mut direct: Option<RuleExpr> = None;
                 let mut buffered: Option<StrictVal> = None;
@@ -323,7 +323,7 @@ impl<'de> Deserialize<'de> for UserRuleCondition {
                 self,
                 mut map: A,
             ) -> Result<UserRuleCondition, A::Error> {
-                let mut seen = BTreeSet::new();
+                let mut seen = VecSet::new();
                 let mut tag: Option<String> = None;
                 let mut id: Option<String> = None;
                 let mut name_or_bundle: Option<String> = None;

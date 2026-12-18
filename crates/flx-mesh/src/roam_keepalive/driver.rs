@@ -1,6 +1,6 @@
 //! Async background event-loop driver state & command/timer dispatch for `RoamKeepaliveSession`.
 
-use std::collections::BTreeMap;
+use flx_core::VecMap;
 use std::net::SocketAddr;
 use std::time::{Duration, Instant};
 
@@ -105,9 +105,9 @@ pub(super) struct RoamDriver {
     pub probe_replay: ReplayWindow,
     pub pending_probe: Option<PendingProbe>,
     pub last_probe_sent: Instant,
-    pub ack_waiters: BTreeMap<u64, oneshot::Sender<Result<RoamControlReceipt, RoamError>>>,
-    pub inflight_last_sent: BTreeMap<u64, Instant>,
-    pub inflight_deadlines: BTreeMap<u64, Instant>,
+    pub ack_waiters: VecMap<u64, oneshot::Sender<Result<RoamControlReceipt, RoamError>>>,
+    pub inflight_last_sent: VecMap<u64, Instant>,
+    pub inflight_deadlines: VecMap<u64, Instant>,
     pub direct_rtts_us: Vec<u64>,
     pub roam_count: u64,
     pub last_handoff_ms: Option<u64>,
@@ -161,9 +161,9 @@ impl RoamDriver {
             last_probe_sent: origin
                 .checked_sub(init.cfg.probe_interval)
                 .unwrap_or(origin),
-            ack_waiters: BTreeMap::new(),
-            inflight_last_sent: BTreeMap::new(),
-            inflight_deadlines: BTreeMap::new(),
+            ack_waiters: VecMap::new(),
+            inflight_last_sent: VecMap::new(),
+            inflight_deadlines: VecMap::new(),
             direct_rtts_us: Vec::with_capacity(MAX_DIRECT_RTT_SAMPLES),
             roam_count: 0,
             last_handoff_ms: None,

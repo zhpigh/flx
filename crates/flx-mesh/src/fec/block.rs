@@ -5,8 +5,7 @@
 //! 100% of the original bytes with zero retransmission; losing > `m` shards returns a clean
 //! recoverable error (`FecError::InsufficientShards`) and never emits corrupted bytes.
 
-use std::collections::BTreeMap;
-
+use flx_core::VecMap;
 use serde::Serialize;
 use thiserror::Error;
 
@@ -191,7 +190,7 @@ struct PendingFecBlock {
     original_len: u32,
     shard_len: usize,
     checksum_prefix: [u8; 8],
-    shards: BTreeMap<u8, Vec<u8>>,
+    shards: VecMap<u8, Vec<u8>>,
     last_tick: u64,
 }
 
@@ -201,7 +200,7 @@ pub struct FecBlockDecoder {
     max_inflight_blocks: usize,
     max_block_bytes: usize,
     tick: u64,
-    blocks: BTreeMap<u64, PendingFecBlock>,
+    blocks: VecMap<u64, PendingFecBlock>,
     decoded_blocks: u64,
     evicted_incomplete_blocks: u64,
 }
@@ -218,7 +217,7 @@ impl FecBlockDecoder {
             max_inflight_blocks: max_inflight_blocks.max(1),
             max_block_bytes: max_block_bytes.max(1),
             tick: 0,
-            blocks: BTreeMap::new(),
+            blocks: VecMap::new(),
             decoded_blocks: 0,
             evicted_incomplete_blocks: 0,
         }
@@ -295,7 +294,7 @@ impl FecBlockDecoder {
                 original_len: shard.original_len,
                 shard_len,
                 checksum_prefix: shard.checksum_prefix,
-                shards: BTreeMap::new(),
+                shards: VecMap::new(),
                 last_tick: now_tick,
             });
 

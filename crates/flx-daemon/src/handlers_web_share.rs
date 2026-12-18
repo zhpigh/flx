@@ -54,46 +54,45 @@ pub(crate) async fn handle_transfer_web_share(
 
     match action.as_str() {
         "status" => {
-            let st = rt.cp.status().await;
+            let sv = rt.state_version().await;
             let view = rt.transfer.web_share_status().await;
             ok_env(
                 catalog,
                 locale_pref,
                 "transfer.web_share",
                 json!({
-                    "state_version": st.state_version,
+                    "state_version": sv,
                     "action": "status",
                     "dry_run": dry_run,
                     "web_share": view,
                 }),
                 MessageKey::StatusConnected,
-                params(&[("version", &st.state_version.to_string())]),
+                params(&[("version", &sv.to_string())]),
             )
         }
         "stop" => {
             if dry_run {
-                let st = rt.cp.status().await;
+                let sv = rt.state_version().await;
                 let view = rt.transfer.web_share_status().await;
                 return ok_env(
                     catalog,
                     locale_pref,
                     "transfer.web_share",
                     json!({
-                        "state_version": st.state_version,
+                        "state_version": sv,
                         "action": "stop",
                         "dry_run": true,
                         "web_share": view,
                     }),
                     MessageKey::StatusConnected,
-                    params(&[("version", &st.state_version.to_string())]),
+                    params(&[("version", &sv.to_string())]),
                 );
             }
             if let Some(mut h) = rt.transfer.web_share.write().await.take() {
                 h.stop("human_stopped").await;
             }
             let ver = rt
-                .cp
-                .record_audited_mutation(
+                .audit_mutation(
                     &actor,
                     "web_share_stop",
                     "transfer.web_share",
@@ -156,14 +155,14 @@ pub(crate) async fn handle_transfer_web_share(
 
             // RSI #10: dry_run NEVER binds a port, NEVER rotates/burns an active one-time PIN!
             if dry_run {
-                let st = rt.cp.status().await;
+                let sv = rt.state_version().await;
                 let current = rt.transfer.web_share_status().await;
                 return ok_env(
                     catalog,
                     locale_pref,
                     "transfer.web_share",
                     json!({
-                        "state_version": st.state_version,
+                        "state_version": sv,
                         "action": "start",
                         "dry_run": true,
                         "mode": mode,
@@ -175,7 +174,7 @@ pub(crate) async fn handle_transfer_web_share(
                         "zero_audit_plaintext": true,
                     }),
                     MessageKey::StatusConnected,
-                    params(&[("version", &st.state_version.to_string())]),
+                    params(&[("version", &sv.to_string())]),
                 );
             }
 
@@ -206,8 +205,7 @@ pub(crate) async fn handle_transfer_web_share(
                 created.idle_timeout_secs
             );
             match rt
-                .cp
-                .record_audited_mutation(
+                .audit_mutation(
                     &actor,
                     "web_share_start",
                     "transfer.web_share",

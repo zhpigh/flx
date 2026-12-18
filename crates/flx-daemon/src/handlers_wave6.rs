@@ -18,7 +18,7 @@ pub(crate) async fn handle_status(
     catalog: &LocaleCatalog,
     locale_pref: &str,
 ) -> ResponseEnvelope {
-    let status_snapshot = rt.cp.status().await;
+    let status_snapshot = rt.cp_status().await;
     let mixed_listen = rt.mixed_status().await.map(|m| m.listen_addr);
     let tun_cap = probe_tun_capability();
     let last_rtt_ms = rt
@@ -41,7 +41,7 @@ pub(crate) async fn handle_status(
         .ok()
         .and_then(|g| g.as_ref().map(|m| m.is_active()))
         .unwrap_or(false);
-    let nodes = rt.cp.list_nodes().await;
+    let nodes = rt.list_nodes().await;
     let reg = rt.cp.dialer_registry();
     let sub_health = rt
         .adaptive_scorer
@@ -100,7 +100,7 @@ pub(crate) async fn handle_sysproxy_status(
     catalog: &LocaleCatalog,
     locale_pref: &str,
 ) -> ResponseEnvelope {
-    let st = rt.cp.status().await;
+    let sv = rt.state_version().await;
     let probe = OsSysProxyDriver::default().probe_live();
     let snap_path = rt.sysproxy_snapshot_path();
     let snap_file = ProxySnapshotFile::new(&snap_path);
@@ -121,9 +121,9 @@ pub(crate) async fn handle_sysproxy_status(
         catalog,
         locale_pref,
         "sysproxy.status",
-        st.state_version,
+        sv,
         json!({
-            "state_version": st.state_version,
+            "state_version": sv,
             "managed_active": managed_active,
             "probe_ok": probe_ok,
             "probe": probe_val,
@@ -166,8 +166,7 @@ pub(crate) async fn handle_sysproxy_restore(
                 .flatten()
                 .is_some();
             match rt
-                .cp
-                .record_audited_mutation(
+                .audit_mutation(
                     &actor,
                     "sysproxy_restore",
                     reason,
@@ -304,8 +303,8 @@ pub(crate) async fn build_default_heal_candidates(
         out.push(EscalationCandidate::direct("direct-resolved", sa));
     }
 
-    let nodes = rt.cp.list_nodes().await;
-    let selected = rt.cp.status().await.selected_outbound;
+    let nodes = rt.list_nodes().await;
+    let selected = rt.cp_status().await.selected_outbound;
     let latency_cache = rt.latency_cache.read().await.clone();
     let resolver = BootstrapResolver::global();
 

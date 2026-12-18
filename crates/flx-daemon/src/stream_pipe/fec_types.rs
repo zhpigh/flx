@@ -1,7 +1,7 @@
 //! Wave 73 FEC DTOs, bounded reassembly state (`MAX_FEC_BLOCKS = 16`), domain-separated
 //! `CircleManager` MAC framing, and length-prefixed equal-shard packing for `sovereign.stream.v1`.
 
-use std::collections::{BTreeMap, BTreeSet};
+use flx_core::{VecMap, VecSet};
 use std::fmt;
 
 use flx_core::GuardrailError;
@@ -37,7 +37,7 @@ pub(super) struct PendingFecBlock {
     pub(super) shard_len: usize,
     pub(super) created_at_ms: u64,
     pub(super) expires_at_ms: u64,
-    pub(super) shards: BTreeMap<usize, Vec<u8>>,
+    pub(super) shards: VecMap<usize, Vec<u8>>,
 }
 
 impl fmt::Debug for PendingFecBlock {
@@ -57,7 +57,7 @@ impl fmt::Debug for PendingFecBlock {
 #[derive(Debug, Clone)]
 pub(super) struct StreamFecState {
     next_block_id: u64,
-    pub(super) inflight: BTreeMap<FecBlockKey, PendingFecBlock>,
+    pub(super) inflight: VecMap<FecBlockKey, PendingFecBlock>,
     pub(super) blocks_encoded: u64,
     pub(super) blocks_recovered: u64,
     pub(super) shards_recovered: u64,
@@ -68,7 +68,7 @@ impl Default for StreamFecState {
     fn default() -> Self {
         Self {
             next_block_id: 1,
-            inflight: BTreeMap::new(),
+            inflight: VecMap::new(),
             blocks_encoded: 0,
             blocks_recovered: 0,
             shards_recovered: 0,
@@ -332,7 +332,7 @@ pub(super) fn validate_recover_shards(
     input: &StreamFecRecoverInput,
     total: usize,
 ) -> Result<usize, GuardrailError> {
-    let mut seen = BTreeSet::new();
+    let mut seen = VecSet::new();
     let mut req_len: Option<usize> = None;
     for sh in &input.shards {
         if sh.shard_index >= total || !seen.insert(sh.shard_index) {

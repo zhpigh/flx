@@ -108,7 +108,8 @@ impl OriSyncFrame {
             return Err(OriSyncError::CrossTenantViolation);
         }
         let plaintext = Zeroizing::new(
-            serde_json::to_vec(delta).map_err(|e| OriSyncError::MalformedFrame(e.to_string()))?,
+            flx_core::to_compact_json_vec(delta)
+                .map_err(|e| OriSyncError::MalformedFrame(e.to_string()))?,
         );
         if plaintext.len() > MAX_ORI_SYNC_FRAME_BYTES {
             return Err(OriSyncError::PayloadTooLarge);

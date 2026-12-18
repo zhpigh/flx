@@ -29,18 +29,18 @@ pub(crate) async fn handle_liquid_status(
     catalog: &LocaleCatalog,
     locale_pref: &str,
 ) -> ResponseEnvelope {
-    let st = rt.cp.status().await;
+    let sv = rt.state_version().await;
     let snap = rt.mesh.write().await.liquid.status_snapshot(now_unix_ms());
     ok_env(
         catalog,
         locale_pref,
         "liquid.status",
         json!({
-            "state_version": st.state_version,
+            "state_version": sv,
             "liquid": snap,
         }),
         MessageKey::StatusConnected,
-        params(&[("version", &st.state_version.to_string())]),
+        params(&[("version", &sv.to_string())]),
     )
 }
 
@@ -88,7 +88,7 @@ pub(crate) async fn handle_liquid_route(
     };
 
     let now_ms = now_unix_ms();
-    let nodes = rt.cp.list_nodes().await;
+    let nodes = rt.list_nodes().await;
     let pins = rt.cp.pins().await;
     let decision = {
         let mut mesh = rt.mesh.write().await;
@@ -120,17 +120,17 @@ pub(crate) async fn handle_liquid_route(
         }
     };
 
-    let st = rt.cp.status().await;
+    let sv = rt.state_version().await;
     ok_env(
         catalog,
         locale_pref,
         "liquid.route",
         json!({
-            "state_version": st.state_version,
+            "state_version": sv,
             "decision": decision,
         }),
         MessageKey::StatusConnected,
-        params(&[("version", &st.state_version.to_string())]),
+        params(&[("version", &sv.to_string())]),
     )
 }
 
@@ -292,8 +292,7 @@ pub(crate) async fn handle_liquid_policy(
     };
 
     match rt
-        .cp
-        .record_audited_mutation(
+        .audit_mutation(
             &actor,
             "liquid_policy",
             reason,

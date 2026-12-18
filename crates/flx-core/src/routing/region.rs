@@ -32,7 +32,7 @@ impl PolicyTarget {
         if trimmed.eq_ignore_ascii_case("direct") {
             return Ok(Self::Direct);
         }
-        if trimmed.eq_ignore_ascii_case("reject") {
+        if trimmed.eq_ignore_ascii_case("reject") || trimmed.eq_ignore_ascii_case("block") {
             return Ok(Self::Reject);
         }
         if let Some(rest) = trimmed

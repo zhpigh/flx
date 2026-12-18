@@ -83,20 +83,20 @@ pub(crate) async fn handle_transfer_offer(
         skip,
     );
     if dry_run {
-        let st = rt.cp.status().await;
+        let sv = rt.state_version().await;
         return ok_env(
             catalog,
             locale_pref,
             "transfer.offer",
             json!({
-                "state_version": st.state_version,
+                "state_version": sv,
                 "dry_run": true,
                 "transfer_id": manifest.transfer_id,
                 "manifest": manifest,
                 "resume_plan": plan,
             }),
             MessageKey::StatusConnected,
-            params(&[("version", &st.state_version.to_string())]),
+            params(&[("version", &sv.to_string())]),
         );
     }
 
@@ -143,8 +143,7 @@ pub(crate) async fn handle_transfer_offer(
         manifest.chunk_count
     );
     match rt
-        .cp
-        .record_audited_mutation(&actor, "transfer_offer", "transfer.offer", detail, &ctx)
+        .audit_mutation(&actor, "transfer_offer", "transfer.offer", detail, &ctx)
         .await
     {
         Ok(ver) => ok_env(
@@ -275,19 +274,19 @@ pub(crate) async fn handle_transfer_resume(
     let plan = build_resume_plan(&tracked.manifest, merged_bm.clone(), eff_carrier, skip_zero);
     if dry_run {
         drop(sessions);
-        let st = rt.cp.status().await;
+        let sv = rt.state_version().await;
         return ok_env(
             catalog,
             locale_pref,
             "transfer.resume",
             json!({
-                "state_version": st.state_version,
+                "state_version": sv,
                 "dry_run": true,
                 "transfer_id": tid,
                 "resume_plan": plan,
             }),
             MessageKey::StatusConnected,
-            params(&[("version", &st.state_version.to_string())]),
+            params(&[("version", &sv.to_string())]),
         );
     }
 
@@ -309,8 +308,7 @@ pub(crate) async fn handle_transfer_resume(
         plan.missing_chunks.len()
     );
     match rt
-        .cp
-        .record_audited_mutation(&actor, "transfer_resume", "transfer.resume", detail, &ctx)
+        .audit_mutation(&actor, "transfer_resume", "transfer.resume", detail, &ctx)
         .await
     {
         Ok(ver) => ok_env(
@@ -363,7 +361,7 @@ pub(crate) async fn handle_transfer_status(
     if let Some(tid) = transfer_id {
         return handle_transfer_single_status(rt, catalog, locale_pref, &actor, &tid).await;
     }
-    let st = rt.cp.status().await;
+    let sv = rt.state_version().await;
     let owner_filter = (!actor.is_human()).then(|| actor.actor_id());
     let transfers = rt
         .transfer
@@ -376,7 +374,7 @@ pub(crate) async fn handle_transfer_status(
         locale_pref,
         "transfer.status",
         json!({
-            "state_version": st.state_version,
+            "state_version": sv,
             "schema_version": SOVEREIGN_TRANSFER_SCHEMA_V1,
             "sandbox_configured": rt.transfer.sandbox_root().is_some(),
             "transfers_count": transfers.len(),
@@ -387,6 +385,6 @@ pub(crate) async fn handle_transfer_status(
             "pipe_history_count": pipe_history_count,
         }),
         MessageKey::StatusConnected,
-        params(&[("version", &st.state_version.to_string())]),
+        params(&[("version", &sv.to_string())]),
     )
 }

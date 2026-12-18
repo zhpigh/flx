@@ -3,7 +3,7 @@
 //! triggers millisecond failover when primary loss or timeout exceeds `150ms`, and preserves
 //! exact `session_id` and monotonic `seq` continuity with zero-reconnect retransmission.
 
-use std::collections::BTreeMap;
+use flx_core::VecMap;
 use std::net::SocketAddr;
 use std::time::Instant;
 
@@ -48,8 +48,8 @@ pub struct MultipathSession {
     path_epoch: u32,
     next_seq: u64,
     active_path_id: u16,
-    paths: BTreeMap<u16, MultipathLeg>,
-    inflight: BTreeMap<u64, InflightEntry>,
+    paths: VecMap<u16, MultipathLeg>,
+    inflight: VecMap<u64, InflightEntry>,
     failovers: Vec<FailoverEvent>,
 }
 
@@ -64,7 +64,7 @@ impl MultipathSession {
             return Err(MultipathError::NoHealthyPath);
         }
         let active_path_id = initial_paths[0].0;
-        let mut paths = BTreeMap::new();
+        let mut paths = VecMap::new();
         for (idx, (path_id, label, kind, remote_addr)) in initial_paths.into_iter().enumerate() {
             paths.insert(
                 path_id,
@@ -94,7 +94,7 @@ impl MultipathSession {
             next_seq: 0,
             active_path_id,
             paths,
-            inflight: BTreeMap::new(),
+            inflight: VecMap::new(),
             failovers: Vec::new(),
         })
     }
@@ -162,10 +162,8 @@ impl MultipathSession {
         if leg.oldest_unacked_at.is_none() {
             leg.oldest_unacked_at = Some(now);
         }
-        if self.inflight.len() >= self.config.max_inflight_window
-            && let Some(oldest_seq) = self.inflight.keys().next().copied()
-        {
-            self.inflight.remove(&oldest_seq);
+        if self.inflight.len() >= self.config.max_inflight_window {
+            self.inflight.pop_first();
         }
         self.inflight.insert(
             seq,

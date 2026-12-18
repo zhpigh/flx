@@ -5,6 +5,7 @@ use std::fmt;
 
 use crate::args::{CliParseError, Commands};
 use crate::args_parse::{Cursor, no_extra_pos, split_flag, unexpected_flag};
+use crate::args_table::{FlagKind, FlagSpec, TableOpts, parse_rpc_table, parse_table_value};
 
 pub enum TransferDataSource {
     File(String),
@@ -24,31 +25,6 @@ impl fmt::Debug for TransferDataSource {
 
 #[derive(Debug)]
 pub enum TransferCommands {
-    Offer {
-        transfer_id: Option<String>,
-        circle_id: Option<String>,
-        peer_id: String,
-        sender_peer_id: Option<String>,
-        source_path: Option<String>,
-        file_name: Option<String>,
-        total_bytes: Option<u64>,
-        chunk_size: Option<u32>,
-        file_sha256: Option<String>,
-        ttl_secs: Option<u64>,
-        expires_at_ms: Option<u64>,
-        circle_mac: Option<String>,
-        qos_class: Option<String>,
-        actor: String,
-        actor_id: String,
-    },
-    Accept {
-        transfer_id: String,
-        dest_dir: String,
-        overwrite: bool,
-        circle_mac: Option<String>,
-        actor: String,
-        actor_id: String,
-    },
     Chunk {
         transfer_id: String,
         chunk_index: u32,
@@ -62,21 +38,60 @@ pub enum TransferCommands {
         actor: String,
         actor_id: String,
     },
-    Status {
-        transfer_id: Option<String>,
-    },
-    List {
-        state: Option<String>,
-        circle_id: Option<String>,
-        limit: Option<u64>,
-    },
-    Cancel {
-        transfer_id: String,
-        reason: Option<String>,
-        actor: String,
-        actor_id: String,
-    },
 }
+
+const OFFER_SPECS: &[FlagSpec] = &[
+    FlagSpec::new("--id", "transfer_id", FlagKind::Str),
+    FlagSpec::new("--transfer-id", "transfer_id", FlagKind::Str),
+    FlagSpec::new("--circle", "circle_id", FlagKind::Str),
+    FlagSpec::new("--circle-id", "circle_id", FlagKind::Str),
+    FlagSpec::new("--peer", "peer_id", FlagKind::Str),
+    FlagSpec::new("--peer-id", "peer_id", FlagKind::Str),
+    FlagSpec::new("--sender-peer", "sender_peer_id", FlagKind::Str),
+    FlagSpec::new("--sender-peer-id", "sender_peer_id", FlagKind::Str),
+    FlagSpec::new("--source", "source_path", FlagKind::Str),
+    FlagSpec::new("--source-path", "source_path", FlagKind::Str),
+    FlagSpec::new("--file-name", "file_name", FlagKind::Str),
+    FlagSpec::new("--name", "file_name", FlagKind::Str),
+    FlagSpec::new("--total-bytes", "total_bytes", FlagKind::U64),
+    FlagSpec::new("--size", "total_bytes", FlagKind::U64),
+    FlagSpec::new("--chunk-size", "chunk_size", FlagKind::U32),
+    FlagSpec::new("--sha256", "file_sha256", FlagKind::Str),
+    FlagSpec::new("--file-sha256", "file_sha256", FlagKind::Str),
+    FlagSpec::new("--ttl", "ttl_secs", FlagKind::U64),
+    FlagSpec::new("--ttl-secs", "ttl_secs", FlagKind::U64),
+    FlagSpec::new("--expires-at-ms", "expires_at_ms", FlagKind::U64),
+    FlagSpec::new("--circle-mac", "circle_mac", FlagKind::Str),
+    FlagSpec::new("--qos", "qos_class", FlagKind::Str),
+    FlagSpec::new("--qos-class", "qos_class", FlagKind::Str),
+];
+
+const ACCEPT_SPECS: &[FlagSpec] = &[
+    FlagSpec::new("--id", "transfer_id", FlagKind::Str),
+    FlagSpec::new("--transfer-id", "transfer_id", FlagKind::Str),
+    FlagSpec::new("--dest-dir", "dest_dir", FlagKind::Str),
+    FlagSpec::new("--dest", "dest_dir", FlagKind::Str),
+    FlagSpec::new("--overwrite", "overwrite", FlagKind::BoolOptTrue),
+    FlagSpec::new("--circle-mac", "circle_mac", FlagKind::Str),
+];
+
+const STATUS_SPECS: &[FlagSpec] = &[
+    FlagSpec::new("--id", "transfer_id", FlagKind::Str),
+    FlagSpec::new("--transfer-id", "transfer_id", FlagKind::Str),
+];
+
+const LIST_SPECS: &[FlagSpec] = &[
+    FlagSpec::new("--state", "state", FlagKind::Str),
+    FlagSpec::new("--circle", "circle_id", FlagKind::Str),
+    FlagSpec::new("--circle-id", "circle_id", FlagKind::Str),
+    FlagSpec::new("--limit", "limit", FlagKind::U64),
+];
+
+const CANCEL_SPECS: &[FlagSpec] = &[
+    FlagSpec::new("--id", "transfer_id", FlagKind::Str),
+    FlagSpec::new("--transfer-id", "transfer_id", FlagKind::Str),
+    FlagSpec::new("--reason", "reason", FlagKind::Str),
+];
 
 #[inline(never)]
 pub(crate) fn parse_transfer_command(args: &[String]) -> Result<Commands, CliParseError> {
@@ -86,123 +101,61 @@ pub(crate) fn parse_transfer_command(args: &[String]) -> Result<Commands, CliPar
         ));
     };
     match sub.as_str() {
-        "offer" => parse_offer(rest),
-        "accept" => parse_accept(rest),
+        "offer" => parse_rpc_table(
+            "transfer.offer",
+            rest,
+            OFFER_SPECS,
+            TableOpts {
+                pos_key: None,
+                req_pos: false,
+                req_keys: &["peer_id"],
+                default_actor: true,
+            },
+        ),
+        "accept" => {
+            let mut params = parse_table_value(
+                rest,
+                ACCEPT_SPECS,
+                TableOpts {
+                    pos_key: Some("transfer_id"),
+                    req_pos: true,
+                    req_keys: &["dest_dir"],
+                    default_actor: true,
+                },
+            )?;
+            if let Some(m) = params.as_object_mut() {
+                m.entry("overwrite".to_string())
+                    .or_insert(serde_json::Value::Bool(false));
+            }
+            Ok(Commands::Rpc {
+                method: "transfer.accept",
+                params,
+            })
+        }
         "chunk" => parse_chunk(rest),
-        "status" => parse_status(rest),
-        "list" => parse_list(rest),
-        "cancel" => parse_cancel(rest),
+        "status" => parse_rpc_table(
+            "transfer.status",
+            rest,
+            STATUS_SPECS,
+            TableOpts {
+                pos_key: Some("transfer_id"),
+                ..TableOpts::EMPTY
+            },
+        ),
+        "list" => parse_rpc_table("transfer.list", rest, LIST_SPECS, TableOpts::EMPTY),
+        "cancel" => parse_rpc_table(
+            "transfer.cancel",
+            rest,
+            CANCEL_SPECS,
+            TableOpts {
+                pos_key: Some("transfer_id"),
+                req_pos: true,
+                req_keys: &[],
+                default_actor: true,
+            },
+        ),
         other => Err(unexpected_flag(other)),
     }
-}
-
-fn parse_offer(rest: &[String]) -> Result<Commands, CliParseError> {
-    let mut cur = Cursor::new(rest);
-    let mut pos: Vec<String> = Vec::new();
-    let (mut transfer_id, mut circle_id, mut peer_id, mut sender_peer_id) =
-        (None, None, None, None);
-    let (mut source_path, mut file_name, mut total_bytes, mut chunk_size) =
-        (None, None, None, None);
-    let (mut file_sha256, mut ttl_secs, mut expires_at_ms, mut circle_mac, mut qos_class) =
-        (None, None, None, None, None);
-    let (mut actor, mut actor_id) = ("human".to_string(), "cli".to_string());
-
-    while let Some(tok) = cur.next_token() {
-        if !tok.starts_with("--") {
-            pos.push(tok.to_string());
-            continue;
-        }
-        let (f, v) = split_flag(tok);
-        match f {
-            "--id" | "--transfer-id" => transfer_id = Some(cur.take_val(f, v)?),
-            "--circle" | "--circle-id" => circle_id = Some(cur.take_val(f, v)?),
-            "--peer" | "--peer-id" => peer_id = Some(cur.take_val(f, v)?),
-            "--sender-peer" | "--sender-peer-id" => sender_peer_id = Some(cur.take_val(f, v)?),
-            "--source" | "--source-path" => source_path = Some(cur.take_val(f, v)?),
-            "--file-name" | "--name" => file_name = Some(cur.take_val(f, v)?),
-            "--total-bytes" | "--size" => total_bytes = Some(cur.take_num::<u64>(f, v)?),
-            "--chunk-size" => chunk_size = Some(cur.take_num::<u32>(f, v)?),
-            "--sha256" | "--file-sha256" => file_sha256 = Some(cur.take_val(f, v)?),
-            "--ttl" | "--ttl-secs" => ttl_secs = Some(cur.take_num::<u64>(f, v)?),
-            "--expires-at-ms" => expires_at_ms = Some(cur.take_num::<u64>(f, v)?),
-            "--circle-mac" => circle_mac = Some(cur.take_val(f, v)?),
-            "--qos" | "--qos-class" => qos_class = Some(cur.take_val(f, v)?),
-            "--actor" => actor = cur.take_val(f, v)?,
-            "--actor-id" => actor_id = cur.take_val(f, v)?,
-            _ => return Err(unexpected_flag(tok)),
-        }
-    }
-    no_extra_pos(&pos)?;
-    let Some(peer_id) = peer_id else {
-        return Err(CliParseError::err(
-            "error: missing required --peer <peer_id>",
-        ));
-    };
-    Ok(Commands::Transfer(Box::new(TransferCommands::Offer {
-        transfer_id,
-        circle_id,
-        peer_id,
-        sender_peer_id,
-        source_path,
-        file_name,
-        total_bytes,
-        chunk_size,
-        file_sha256,
-        ttl_secs,
-        expires_at_ms,
-        circle_mac,
-        qos_class,
-        actor,
-        actor_id,
-    })))
-}
-
-fn parse_accept(rest: &[String]) -> Result<Commands, CliParseError> {
-    let mut cur = Cursor::new(rest);
-    let mut pos: Vec<String> = Vec::new();
-    let (mut transfer_id, mut dest_dir, mut overwrite, mut circle_mac) = (None, None, false, None);
-    let (mut actor, mut actor_id) = ("human".to_string(), "cli".to_string());
-
-    while let Some(tok) = cur.next_token() {
-        if !tok.starts_with("--") {
-            pos.push(tok.to_string());
-            continue;
-        }
-        let (f, v) = split_flag(tok);
-        match f {
-            "--id" | "--transfer-id" => transfer_id = Some(cur.take_val(f, v)?),
-            "--dest-dir" | "--dest" => dest_dir = Some(cur.take_val(f, v)?),
-            "--overwrite" => {
-                overwrite = match v {
-                    Some(_) => cur.take_bool(f, v)?,
-                    None => true,
-                };
-            }
-            "--circle-mac" => circle_mac = Some(cur.take_val(f, v)?),
-            "--actor" => actor = cur.take_val(f, v)?,
-            "--actor-id" => actor_id = cur.take_val(f, v)?,
-            _ => return Err(unexpected_flag(tok)),
-        }
-    }
-    let transfer_id = match transfer_id {
-        Some(id) => id,
-        None if !pos.is_empty() => pos.remove(0),
-        None => return Err(CliParseError::err("error: missing required --id <id>")),
-    };
-    no_extra_pos(&pos)?;
-    let Some(dest_dir) = dest_dir else {
-        return Err(CliParseError::err(
-            "error: missing required --dest-dir <path>",
-        ));
-    };
-    Ok(Commands::Transfer(Box::new(TransferCommands::Accept {
-        transfer_id,
-        dest_dir,
-        overwrite,
-        circle_mac,
-        actor,
-        actor_id,
-    })))
 }
 
 fn parse_chunk(rest: &[String]) -> Result<Commands, CliParseError> {
@@ -248,20 +201,14 @@ fn parse_chunk(rest: &[String]) -> Result<Commands, CliParseError> {
         }
     }
     no_extra_pos(&pos)?;
-    let Some(transfer_id) = transfer_id else {
-        return Err(CliParseError::err("error: missing required --id <id>"));
-    };
-    let Some(chunk_index) = chunk_index else {
-        return Err(CliParseError::err("error: missing required --index <n>"));
-    };
-    let Some(offset) = offset else {
-        return Err(CliParseError::err("error: missing required --offset <n>"));
-    };
-    let Some(circle_mac) = circle_mac else {
-        return Err(CliParseError::err(
-            "error: missing required --circle-mac <64-hex>",
-        ));
-    };
+    let transfer_id =
+        transfer_id.ok_or_else(|| CliParseError::err("error: missing required --id <id>"))?;
+    let chunk_index =
+        chunk_index.ok_or_else(|| CliParseError::err("error: missing required --index <n>"))?;
+    let offset =
+        offset.ok_or_else(|| CliParseError::err("error: missing required --offset <n>"))?;
+    let circle_mac = circle_mac
+        .ok_or_else(|| CliParseError::err("error: missing required --circle-mac <64-hex>"))?;
     let src_count = usize::from(file_src.is_some())
         + usize::from(use_stdin)
         + usize::from(inline_b64.is_some());
@@ -292,88 +239,6 @@ fn parse_chunk(rest: &[String]) -> Result<Commands, CliParseError> {
         circle_mac,
         sender_peer_id,
         expires_at_ms,
-        actor,
-        actor_id,
-    })))
-}
-
-fn parse_status(rest: &[String]) -> Result<Commands, CliParseError> {
-    let mut cur = Cursor::new(rest);
-    let mut pos: Vec<String> = Vec::new();
-    let mut transfer_id = None;
-    while let Some(tok) = cur.next_token() {
-        if !tok.starts_with("--") {
-            pos.push(tok.to_string());
-            continue;
-        }
-        let (f, v) = split_flag(tok);
-        match f {
-            "--id" | "--transfer-id" => transfer_id = Some(cur.take_val(f, v)?),
-            _ => return Err(unexpected_flag(tok)),
-        }
-    }
-    if transfer_id.is_none() && !pos.is_empty() {
-        transfer_id = Some(pos.remove(0));
-    }
-    no_extra_pos(&pos)?;
-    Ok(Commands::Transfer(Box::new(TransferCommands::Status {
-        transfer_id,
-    })))
-}
-
-fn parse_list(rest: &[String]) -> Result<Commands, CliParseError> {
-    let mut cur = Cursor::new(rest);
-    let mut pos: Vec<String> = Vec::new();
-    let (mut state, mut circle_id, mut limit) = (None, None, None);
-    while let Some(tok) = cur.next_token() {
-        if !tok.starts_with("--") {
-            pos.push(tok.to_string());
-            continue;
-        }
-        let (f, v) = split_flag(tok);
-        match f {
-            "--state" => state = Some(cur.take_val(f, v)?),
-            "--circle" | "--circle-id" => circle_id = Some(cur.take_val(f, v)?),
-            "--limit" => limit = Some(cur.take_num::<u64>(f, v)?),
-            _ => return Err(unexpected_flag(tok)),
-        }
-    }
-    no_extra_pos(&pos)?;
-    Ok(Commands::Transfer(Box::new(TransferCommands::List {
-        state,
-        circle_id,
-        limit,
-    })))
-}
-
-fn parse_cancel(rest: &[String]) -> Result<Commands, CliParseError> {
-    let mut cur = Cursor::new(rest);
-    let mut pos: Vec<String> = Vec::new();
-    let (mut transfer_id, mut reason) = (None, None);
-    let (mut actor, mut actor_id) = ("human".to_string(), "cli".to_string());
-    while let Some(tok) = cur.next_token() {
-        if !tok.starts_with("--") {
-            pos.push(tok.to_string());
-            continue;
-        }
-        let (f, v) = split_flag(tok);
-        match f {
-            "--id" | "--transfer-id" => transfer_id = Some(cur.take_val(f, v)?),
-            "--reason" => reason = Some(cur.take_val(f, v)?),
-            "--actor" => actor = cur.take_val(f, v)?,
-            "--actor-id" => actor_id = cur.take_val(f, v)?,
-            _ => return Err(unexpected_flag(tok)),
-        }
-    }
-    let transfer_id = match transfer_id {
-        Some(id) => id,
-        None if !pos.is_empty() => pos.remove(0),
-        None => return Err(CliParseError::err("error: missing required --id <id>")),
-    };
-    no_extra_pos(&pos)?;
-    Ok(Commands::Transfer(Box::new(TransferCommands::Cancel {
-        transfer_id,
-        reason,
         actor,
         actor_id,
     })))

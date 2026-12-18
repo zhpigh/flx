@@ -101,8 +101,8 @@ pub(crate) async fn handle_route_ladder_status(
     let eff_scope = scope_opt
         .or_else(|| group_id.clone())
         .unwrap_or_else(|| DEFAULT_LADDER_SCOPE.to_string());
-    let status = rt.cp.status().await;
-    let nodes = rt.cp.list_nodes().await;
+    let status = rt.cp_status().await;
+    let nodes = rt.list_nodes().await;
     let pool_ids = group_opt.as_ref().map(|g| g.node_ids.as_slice());
     let outage_policy = group_opt.as_ref().map(|g| g.outage_policy);
     let ladder_view = rt.protocol_ladder.status_snapshot_at(

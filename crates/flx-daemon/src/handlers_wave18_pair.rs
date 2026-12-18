@@ -83,8 +83,7 @@ pub(crate) async fn handle_pair_regenerate(
         view.pair_epoch, view.token_fingerprint_sha256, trusted_preserved_count
     );
     match rt
-        .cp
-        .record_audited_mutation(&actor, "pair_regenerate", "pair.regenerate", detail, &ctx)
+        .audit_mutation(&actor, "pair_regenerate", "pair.regenerate", detail, &ctx)
         .await
     {
         Ok(state_version) => ok_connected(
@@ -191,8 +190,7 @@ pub(crate) async fn handle_pair_request(
         req_view.request_id, req_view.pubkey_fingerprint, req_view.presented_code_kind
     );
     match rt
-        .cp
-        .record_audited_mutation(&actor, "pair_request", "pair.request", detail, &ctx)
+        .audit_mutation(&actor, "pair_request", "pair.request", detail, &ctx)
         .await
     {
         Ok(state_version) => ok_connected(
@@ -219,7 +217,7 @@ pub(crate) async fn handle_pair_pending(
     if let Err(err) = require_human_trusted(rt, "pair.pending", p).await {
         return err_env(catalog, locale_pref, "pair.pending", err);
     }
-    let state_version = rt.cp.status().await.state_version;
+    let state_version = rt.state_version().await;
     let pending = rt.mesh.read().await.sovereign.list_pending();
     ok_connected(
         catalog,
@@ -276,8 +274,7 @@ pub(crate) async fn handle_pair_approve(
         peer.pubkey_fingerprint, peer.is_own_device
     );
     match rt
-        .cp
-        .record_audited_mutation(&actor, "pair_approve", "pair.approve", detail, &ctx)
+        .audit_mutation(&actor, "pair_approve", "pair.approve", detail, &ctx)
         .await
     {
         Ok(state_version) => ok_connected(
@@ -332,8 +329,7 @@ pub(crate) async fn handle_pair_reject(
         rejected.request_id, rejected.pubkey_fingerprint
     );
     match rt
-        .cp
-        .record_audited_mutation(&actor, "pair_reject", "pair.reject", detail, &ctx)
+        .audit_mutation(&actor, "pair_reject", "pair.reject", detail, &ctx)
         .await
     {
         Ok(state_version) => ok_connected(

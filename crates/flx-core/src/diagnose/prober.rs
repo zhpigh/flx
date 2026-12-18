@@ -137,60 +137,66 @@ impl TcpLatencyProber {
     pub async fn probe_nodes(&self, nodes: &[OutboundNode]) -> Vec<NodeProbeResult> {
         let cfg = self.config;
         let sem = Arc::new(Semaphore::new(cfg.max_concurrency));
-        let mut handles = Vec::with_capacity(nodes.len());
+        let mut results: Vec<Option<NodeProbeResult>> = vec![None; nodes.len()];
+        let mut pending = Vec::new();
 
-        for node in nodes {
+        for (idx, node) in nodes.iter().enumerate() {
             let name = node.name.clone();
             if let Some(reason) = preflight_skip_reason(node, cfg.allow_loopback_for_test) {
-                handles.push(tokio::spawn(async move {
-                    NodeProbeResult {
-                        node_name: name,
-                        latency: ProbeLatency::Untested,
-                        skipped: true,
-                        skip_reason: Some(reason.to_string()),
-                    }
-                }));
+                results[idx] = Some(NodeProbeResult {
+                    node_name: name,
+                    latency: ProbeLatency::Untested,
+                    skipped: true,
+                    skip_reason: Some(reason.to_string()),
+                });
                 continue;
             }
             let server = node.server.trim().to_string();
             let port = node.port;
             let sem_clone = Arc::clone(&sem);
-            handles.push(tokio::spawn(async move {
-                let Ok(_permit) = sem_clone.acquire_owned().await else {
-                    return NodeProbeResult {
+            let (tx, rx) = tokio::sync::oneshot::channel();
+            crate::spawn_boxed(async move {
+                let res = match sem_clone.acquire_owned().await {
+                    Ok(_permit) => {
+                        let (latency, skip_reason) = probe_single_tcp(
+                            &server,
+                            port,
+                            cfg.timeout,
+                            cfg.allow_loopback_for_test,
+                        )
+                        .await;
+                        NodeProbeResult {
+                            node_name: name,
+                            latency,
+                            skipped: skip_reason.is_some(),
+                            skip_reason: skip_reason.map(String::from),
+                        }
+                    }
+                    Err(_) => NodeProbeResult {
                         node_name: name,
                         latency: ProbeLatency::Unreachable,
                         skipped: false,
                         skip_reason: None,
-                    };
+                    },
                 };
-                let (latency, skip_reason) =
-                    probe_single_tcp(&server, port, cfg.timeout, cfg.allow_loopback_for_test).await;
-                NodeProbeResult {
-                    node_name: name,
-                    latency,
-                    skipped: skip_reason.is_some(),
-                    skip_reason: skip_reason.map(String::from),
-                }
-            }));
+                let _ = tx.send(res);
+            });
+            pending.push((idx, rx));
         }
 
-        let mut results = Vec::with_capacity(handles.len());
-        for (idx, h) in handles.into_iter().enumerate() {
-            match h.await {
-                Ok(res) => results.push(res),
-                Err(_) => results.push(NodeProbeResult {
-                    node_name: nodes
-                        .get(idx)
-                        .map(|n| n.name.clone())
-                        .unwrap_or_else(|| format!("node-{idx}")),
-                    latency: ProbeLatency::Unreachable,
-                    skipped: false,
-                    skip_reason: None,
-                }),
-            }
+        for (idx, rx) in pending {
+            let res = rx.await.unwrap_or_else(|_| NodeProbeResult {
+                node_name: nodes
+                    .get(idx)
+                    .map(|n| n.name.clone())
+                    .unwrap_or_else(|| format!("node-{idx}")),
+                latency: ProbeLatency::Unreachable,
+                skipped: false,
+                skip_reason: None,
+            });
+            results[idx] = Some(res);
         }
-        results
+        results.into_iter().flatten().collect()
     }
 
     /// Probe `nodes` concurrently and feed all non-skipped results into `AdaptiveNodeScorer`

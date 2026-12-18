@@ -134,7 +134,7 @@ async fn handle_brain_read(
     if let Some(env) = check_trusted_read(rt, cat, loc, step, p).await {
         return env;
     }
-    let cp_status = rt.cp.status().await;
+    let cp_status = rt.cp_status().await;
     let sv = cp_status.state_version;
     let facts = match op {
         0 => {
@@ -142,7 +142,7 @@ async fn handle_brain_read(
                 Ok(q) => q,
                 Err(err) => return err_env(cat, loc, step, err),
             };
-            let nodes = rt.cp.list_nodes().await;
+            let nodes = rt.list_nodes().await;
             let groups = rt.wave31.groups.read().await;
             match BrainModelRouter::evaluate_at(
                 &query,

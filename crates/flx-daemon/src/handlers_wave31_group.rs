@@ -30,7 +30,7 @@ pub(crate) async fn handle_group_list(
     if let Err(err) = parse_strict_params::<EmptyDto>(p, true) {
         return err_env(catalog, locale_pref, "group.list", err);
     }
-    let sv = rt.cp.status().await.state_version;
+    let sv = rt.state_version().await;
     let groups = rt.wave31.groups.read().await.list_groups();
     let bindings = rt.wave31.planner.read().await.list_bindings();
     ok_connected(
@@ -249,8 +249,8 @@ pub(crate) async fn handle_route_active_exits(
     {
         return err_env(catalog, locale_pref, "route.active_exits", err);
     }
-    let status = rt.cp.status().await;
-    let nodes = rt.cp.list_nodes().await;
+    let status = rt.cp_status().await;
+    let nodes = rt.list_nodes().await;
     let latency_cache = rt.latency_cache.read().await.clone();
     let now = Instant::now();
     // Global lock order: circles -> groups -> planner.

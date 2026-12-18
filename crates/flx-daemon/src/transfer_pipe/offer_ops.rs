@@ -1,6 +1,6 @@
 //! Offer and accept state-transition helpers for `TransferPipeManager`.
 
-use std::collections::BTreeSet;
+use flx_core::VecSet;
 use std::path::PathBuf;
 
 use constant_time_eq::constant_time_eq;
@@ -172,7 +172,7 @@ pub(super) async fn build_verified_offer_session(
             expires_at_ms,
             offer_mac,
             dest: None,
-            in_flight_chunks: BTreeSet::new(),
+            in_flight_chunks: VecSet::new(),
             accepting: false,
             finalizing: false,
             error_reason: None,
@@ -231,7 +231,7 @@ async fn resolve_offer_metadata(
         ));
     };
     let src_owned = src.clone();
-    let inspected = tokio::task::spawn_blocking(move || inspect_source_file(&src_owned))
+    let inspected = flx_core::spawn_blocking_boxed(move || inspect_source_file(&src_owned))
         .await
         .map_err(|e| GuardrailError::conflict(&format!("source inspect task failed: {e}")))??;
     if let Some(tb) = input.total_bytes

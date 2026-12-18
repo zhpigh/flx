@@ -1,6 +1,7 @@
 //! Bounded stream table, expiry sweeper, revocation cascade, and `.take(limit + 1)` global status.
 
-use std::collections::{BTreeMap, BTreeSet, VecDeque};
+use flx_core::{VecMap, VecSet};
+use std::collections::VecDeque;
 
 use flx_core::GuardrailError;
 
@@ -10,9 +11,9 @@ use super::types::{LaneDepths, MAX_ACTIVE_STREAMS, MAX_HISTORY_STREAMS, StreamSt
 
 #[derive(Debug, Default)]
 pub(super) struct StreamPipeInner {
-    pub(super) active: BTreeMap<String, StreamSession>,
+    pub(super) active: VecMap<String, StreamSession>,
     pub(super) history: VecDeque<StreamSession>,
-    pub(super) revoked_peers: BTreeSet<String>,
+    pub(super) revoked_peers: VecSet<String>,
 }
 
 impl StreamPipeInner {

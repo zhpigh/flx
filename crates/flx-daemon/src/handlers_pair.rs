@@ -88,8 +88,7 @@ pub(crate) async fn handle_pair_create(
             perm.pair_epoch, perm.token_fingerprint_sha256, perm.routing_tag
         );
         return match rt
-            .cp
-            .record_audited_mutation(&actor, "pair_create", reason, audit_detail, &ctx)
+            .audit_mutation(&actor, "pair_create", reason, audit_detail, &ctx)
             .await
         {
             Ok(state_version) => ok_env(
@@ -167,8 +166,7 @@ pub(crate) async fn handle_pair_create(
         created.token_fingerprint_hex, created.routing_tag_hex, created.ttl_secs
     );
     match rt
-        .cp
-        .record_audited_mutation(&actor, "pair_create", reason, audit_detail, &ctx)
+        .audit_mutation(&actor, "pair_create", reason, audit_detail, &ctx)
         .await
     {
         Ok(state_version) => ok_env(
@@ -234,7 +232,7 @@ pub(crate) async fn handle_pair_inspect(
         );
     };
 
-    let st = rt.cp.status().await;
+    let sv = rt.state_version().await;
     if let Ok(perm) = parse_permanent_code(raw) {
         return match perm {
             ParsedPermanentCode::ShortCode(code) => {
@@ -248,7 +246,7 @@ pub(crate) async fn handle_pair_inspect(
                     locale_pref,
                     "pair.inspect",
                     json!({
-                        "state_version": st.state_version,
+                        "state_version": sv,
                         "valid": true,
                         "code_kind": "short_code",
                         "short_code": code,
@@ -259,7 +257,7 @@ pub(crate) async fn handle_pair_inspect(
                         "auth_domain_separated": true,
                     }),
                     MessageKey::StatusConnected,
-                    params(&[("version", &st.state_version.to_string())]),
+                    params(&[("version", &sv.to_string())]),
                 )
             }
             ParsedPermanentCode::Uri {
@@ -276,7 +274,7 @@ pub(crate) async fn handle_pair_inspect(
                 locale_pref,
                 "pair.inspect",
                 json!({
-                    "state_version": st.state_version,
+                    "state_version": sv,
                     "valid": true,
                     "code_kind": kind,
                     "relay_url": relay_url,
@@ -291,7 +289,7 @@ pub(crate) async fn handle_pair_inspect(
                     "auth_domain_separated": true,
                 }),
                 MessageKey::StatusConnected,
-                params(&[("version", &st.state_version.to_string())]),
+                params(&[("version", &sv.to_string())]),
             ),
         };
     }
@@ -303,7 +301,7 @@ pub(crate) async fn handle_pair_inspect(
             locale_pref,
             "pair.inspect",
             json!({
-                "state_version": st.state_version,
+                "state_version": sv,
                 "valid": true,
                 "relay_url": parsed.relay_url,
                 "pubkey_hex": parsed.pubkey_hex,
@@ -316,7 +314,7 @@ pub(crate) async fn handle_pair_inspect(
                 "auth_domain_separated": true,
             }),
             MessageKey::StatusConnected,
-            params(&[("version", &st.state_version.to_string())]),
+            params(&[("version", &sv.to_string())]),
         ),
         Err(err) => crate::handlers_util::invalid_arg_env(
             catalog,

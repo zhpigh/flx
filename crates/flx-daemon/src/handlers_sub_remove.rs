@@ -185,8 +185,7 @@ async fn run_sub_remove(
         removal.switched_outbound,
     );
     let state_version = rt
-        .cp
-        .record_audited_mutation(&actor, "sub_remove", &audit_reason, audit_detail, &ctx)
+        .audit_mutation(&actor, "sub_remove", &audit_reason, audit_detail, &ctx)
         .await?;
 
     Ok(ok_env(

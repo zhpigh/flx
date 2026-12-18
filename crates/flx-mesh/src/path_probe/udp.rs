@@ -1,7 +1,7 @@
 //! Real async UDP loopback/LAN probe responder & prober (`tokio::net::UdpSocket`,
 //! `127.0.0.1:0`) with CSPRNG 16-byte nonce verification and `ReplayWindow` anti-replay.
 
-use std::collections::BTreeMap;
+use flx_core::VecMap;
 use std::io;
 use std::net::SocketAddr;
 use std::sync::Arc;
@@ -68,7 +68,7 @@ impl UdpProbeResponder {
 
         let task = flx_core::spawn_boxed(async move {
             let mut buf = [0u8; 256];
-            let mut peers: BTreeMap<SocketAddr, (ReplayWindow, u64)> = BTreeMap::new();
+            let mut peers: VecMap<SocketAddr, (ReplayWindow, u64)> = VecMap::new();
             let mut tick: u64 = 0;
 
             while let Ok((n, src)) = sock.recv_from(&mut buf).await {
@@ -260,7 +260,7 @@ impl UdpPathProber {
         while remaining > 0 {
             let batch = remaining.min(inflight_cap);
             remaining -= batch;
-            let mut pending: BTreeMap<u64, ([u8; 16], u64, Instant)> = BTreeMap::new();
+            let mut pending: VecMap<u64, ([u8; 16], u64, Instant)> = VecMap::new();
             for _ in 0..batch {
                 let (pkt, started) = self.build_next_ping()?;
                 let wire = pkt.encode();
@@ -342,7 +342,7 @@ fn summarize_probe_stats(
     jitters: &[u64],
     spoofed_or_replayed_rejected: u64,
 ) -> UdpProbeStats {
-    rtts.sort_unstable();
+    flx_core::compact_sort(rtts);
     let received = rtts.len() as u64;
     let lost = sent.saturating_sub(received);
     let loss_rate_bps = lost

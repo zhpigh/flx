@@ -42,115 +42,44 @@ pub(crate) async fn execute_sync_cmd(
     cmd: SyncCommands,
     locale: Option<&str>,
 ) -> ResponseEnvelope {
-    match cmd {
-        SyncCommands::Send {
-            topic,
-            circle_id,
-            target_peer_id,
-            msg_id,
-            ciphertext_source,
-            raw_bytes,
-            ttl_sec,
-            require_online,
-            actor,
-            actor_id,
-        } => {
-            let ciphertext_b64 = match load_ciphertext_b64(&ciphertext_source, raw_bytes) {
-                Ok(v) => v,
-                Err(msg) => return local_invalid_arg("sync.send", "ciphertext_b64", &msg, locale),
-            };
-            let mut pairs: Vec<(&str, Value)> = vec![
-                ("topic", Value::String(topic)),
-                ("msg_id", Value::String(msg_id)),
-                ("ciphertext_b64", Value::String(ciphertext_b64)),
-                ("actor_kind", Value::String(actor)),
-                ("actor_id", Value::String(actor_id)),
-            ];
-            if let Some(cid) = circle_id {
-                pairs.push(("circle_id", Value::String(cid)));
-            }
-            if let Some(peer) = target_peer_id {
-                pairs.push(("target_peer_id", Value::String(peer)));
-            }
-            if let Some(ttl) = ttl_sec {
-                pairs.push(("ttl_sec", Value::from(ttl)));
-            }
-            if require_online {
-                pairs.push(("require_online", Value::Bool(true)));
-            }
-            client
-                .call("sync.send", flx_core::json_obj(&mut pairs))
-                .await
-        }
-        SyncCommands::Recv {
-            topic,
-            circle_id,
-            cursor,
-            limit,
-            peer_id,
-        } => {
-            let mut pairs: Vec<(&str, Value)> = vec![("topic", Value::String(topic))];
-            if let Some(cid) = circle_id {
-                pairs.push(("circle_id", Value::String(cid)));
-            }
-            if let Some(c) = cursor {
-                pairs.push(("cursor", Value::from(c)));
-            }
-            if let Some(l) = limit {
-                pairs.push(("limit", Value::from(l)));
-            }
-            if let Some(p) = peer_id {
-                pairs.push(("peer_id", Value::String(p)));
-            }
-            client
-                .call("sync.recv", flx_core::json_obj(&mut pairs))
-                .await
-        }
-        SyncCommands::Ack {
-            topic,
-            circle_id,
-            up_to_seq,
-            msg_ids,
-            actor,
-            actor_id,
-        } => {
-            let mut pairs: Vec<(&str, Value)> = vec![
-                ("topic", Value::String(topic)),
-                ("actor_kind", Value::String(actor)),
-                ("actor_id", Value::String(actor_id)),
-            ];
-            if let Some(cid) = circle_id {
-                pairs.push(("circle_id", Value::String(cid)));
-            }
-            if let Some(seq) = up_to_seq {
-                pairs.push(("up_to_seq", Value::from(seq)));
-            }
-            if !msg_ids.is_empty() {
-                pairs.push((
-                    "msg_ids",
-                    Value::Array(msg_ids.into_iter().map(Value::String).collect()),
-                ));
-            }
-            client
-                .call("sync.ack", flx_core::json_obj(&mut pairs))
-                .await
-        }
-        SyncCommands::Status { topic, circle_id } => {
-            let mut pairs: Vec<(&str, Value)> = Vec::new();
-            if let Some(t) = topic {
-                pairs.push(("topic", Value::String(t)));
-            }
-            if let Some(cid) = circle_id {
-                pairs.push(("circle_id", Value::String(cid)));
-            }
-            let params = if pairs.is_empty() {
-                flx_core::json_empty_obj()
-            } else {
-                flx_core::json_obj(&mut pairs)
-            };
-            client.call("sync.status", params).await
-        }
+    let SyncCommands::Send {
+        topic,
+        circle_id,
+        target_peer_id,
+        msg_id,
+        ciphertext_source,
+        raw_bytes,
+        ttl_sec,
+        require_online,
+        actor,
+        actor_id,
+    } = cmd;
+    let ciphertext_b64 = match load_ciphertext_b64(&ciphertext_source, raw_bytes) {
+        Ok(v) => v,
+        Err(msg) => return local_invalid_arg("sync.send", "ciphertext_b64", &msg, locale),
+    };
+    let mut pairs: Vec<(&str, Value)> = vec![
+        ("topic", Value::String(topic)),
+        ("msg_id", Value::String(msg_id)),
+        ("ciphertext_b64", Value::String(ciphertext_b64)),
+        ("actor_kind", Value::String(actor)),
+        ("actor_id", Value::String(actor_id)),
+    ];
+    if let Some(cid) = circle_id {
+        pairs.push(("circle_id", Value::String(cid)));
     }
+    if let Some(peer) = target_peer_id {
+        pairs.push(("target_peer_id", Value::String(peer)));
+    }
+    if let Some(ttl) = ttl_sec {
+        pairs.push(("ttl_sec", Value::from(ttl)));
+    }
+    if require_online {
+        pairs.push(("require_online", Value::Bool(true)));
+    }
+    client
+        .call("sync.send", flx_core::json_obj(&mut pairs))
+        .await
 }
 
 fn load_ciphertext_b64(src: &SyncCiphertextSource, raw_bytes: bool) -> Result<String, String> {

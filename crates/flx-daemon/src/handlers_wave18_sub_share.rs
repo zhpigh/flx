@@ -65,14 +65,14 @@ pub(crate) async fn handle_mesh_sub_summaries(
         Err(err) => return err_env(catalog, locale_pref, "mesh.sub_summaries", err),
     };
     let subs = rt.subscriptions.read().await.clone();
-    let nodes = rt.cp.list_nodes().await;
+    let nodes = rt.list_nodes().await;
     let summaries = rt.wave18.sub_share.read().await.build_summaries(
         &subs,
         &nodes,
         &peer.peer_id,
         peer.is_own_device,
     );
-    let state_version = rt.cp.status().await.state_version;
+    let state_version = rt.state_version().await;
     ok_connected(
         catalog,
         locale_pref,
@@ -136,7 +136,7 @@ pub(crate) async fn handle_mesh_sub_sync_request(
         };
         let auto_delivery = if peer.is_own_device && auto_sync_requested {
             let subs = rt.subscriptions.read().await.clone();
-            let nodes = rt.cp.list_nodes().await;
+            let nodes = rt.list_nodes().await;
             let seal_key = rt.mesh.read().await.sovereign.derive_sub_share_seal_key();
             match store.respond_request(
                 &req_view.request_id,
@@ -169,8 +169,7 @@ pub(crate) async fn handle_mesh_sub_sync_request(
         req_view.request_id, peer.pubkey_fingerprint, group, peer.is_own_device
     );
     match rt
-        .cp
-        .record_audited_mutation(
+        .audit_mutation(
             &actor,
             "mesh_sub_sync_request",
             "mesh.sub_sync_request",
@@ -229,7 +228,7 @@ pub(crate) async fn handle_mesh_sub_sync_respond(
     };
 
     let subs = rt.subscriptions.read().await.clone();
-    let nodes = rt.cp.list_nodes().await;
+    let nodes = rt.list_nodes().await;
     let seal_key = rt.mesh.read().await.sovereign.derive_sub_share_seal_key();
     let delivery = {
         let mut store = rt.wave18.sub_share.write().await;
@@ -264,8 +263,7 @@ pub(crate) async fn handle_mesh_sub_sync_respond(
         delivery.url_stripped
     );
     match rt
-        .cp
-        .record_audited_mutation(
+        .audit_mutation(
             &actor,
             "mesh_sub_sync_respond",
             "mesh.sub_sync_respond",
@@ -353,8 +351,7 @@ pub(crate) async fn handle_mesh_sub_sync_revoke(
         outcome.cleared_delivered_nodes_count
     );
     match rt
-        .cp
-        .record_audited_mutation(
+        .audit_mutation(
             &actor,
             "mesh_sub_sync_revoke",
             "mesh.sub_sync_revoke",

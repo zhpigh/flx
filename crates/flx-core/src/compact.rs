@@ -165,6 +165,28 @@ where
     spawn_erased(Box::pin(fut))
 }
 
+type ErasedBlockingFn = Box<dyn FnOnce() -> Box<dyn std::any::Any + Send> + Send>;
+
+#[inline(never)]
+fn spawn_blocking_erased(f: ErasedBlockingFn) -> JoinHandle<Box<dyn std::any::Any + Send>> {
+    tokio::task::spawn_blocking(f)
+}
+
+/// Run a blocking closure through a single monomorphized `tokio::task::spawn_blocking` harness.
+pub async fn spawn_blocking_boxed<T, F>(f: F) -> Result<T, tokio::task::JoinError>
+where
+    T: Send + 'static,
+    F: FnOnce() -> T + Send + 'static,
+{
+    let boxed = spawn_blocking_erased(Box::new(move || {
+        Box::new(f()) as Box<dyn std::any::Any + Send>
+    }))
+    .await?;
+    Ok(*boxed
+        .downcast::<T>()
+        .expect("spawn_blocking_boxed type mismatch"))
+}
+
 #[inline(never)]
 fn serialize_erased_vec(
     v: &dyn crate::json_compact::ErasedSerialize,

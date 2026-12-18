@@ -5,9 +5,8 @@
 //! domain-separated `CircleManager` MAC verification, `sender_peer_id` binding, `expires_at_ms`
 //! clamping, revocation cleanup, and zero payload logging.
 
-use std::collections::BTreeMap;
-
 use flx_core::GuardrailError;
+use flx_core::VecMap;
 use flx_mesh::{CircleManager, RealtimeFecCodec, RealtimeFecProfile, encode_hex};
 use tokio::sync::RwLock;
 
@@ -310,7 +309,7 @@ impl StreamPipeManager {
                     shard_len,
                     created_at_ms: now_ms,
                     expires_at_ms: clamped_exp,
-                    shards: BTreeMap::new(),
+                    shards: VecMap::new(),
                 },
             );
         }

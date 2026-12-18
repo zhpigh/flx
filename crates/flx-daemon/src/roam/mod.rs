@@ -5,7 +5,7 @@
 //! preservation during gentle `ProtocolLadder` refresh, revoked-peer skipping, and concurrency +
 //! debounce protection via an atomic epoch and execution lock.
 
-use std::collections::BTreeMap;
+use flx_core::VecMap;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
@@ -107,7 +107,7 @@ pub struct RoamStatusSnapshot {
     pub skipped_revoked_peers: usize,
     pub ladder_reset: bool,
     pub ladder_scopes_refreshed: usize,
-    pub circle_probe_timestamps_ms: BTreeMap<String, u64>,
+    pub circle_probe_timestamps_ms: VecMap<String, u64>,
 }
 
 #[derive(Debug, Default)]
@@ -124,7 +124,7 @@ struct RoamState {
     skipped_revoked_peers: usize,
     ladder_reset: bool,
     ladder_scopes_refreshed: usize,
-    circle_probe_timestamps_ms: BTreeMap<String, u64>,
+    circle_probe_timestamps_ms: VecMap<String, u64>,
 }
 
 struct InFlightGuard<'a>(&'a AtomicBool);

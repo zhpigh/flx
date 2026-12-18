@@ -1,7 +1,8 @@
 //! Bounded in-memory session state, expiration sweeper, and terminal history ring for
 //! the Wave 63 `sovereign.transfer.v1` chunked transfer pipe.
 
-use std::collections::{BTreeMap, BTreeSet, VecDeque};
+use flx_core::{VecMap, VecSet};
+use std::collections::VecDeque;
 use std::path::PathBuf;
 
 use flx_core::QosClass;
@@ -34,7 +35,7 @@ pub(super) struct PipeSession {
     pub(super) expires_at_ms: u64,
     pub(super) offer_mac: [u8; 32],
     pub(super) dest: Option<PreparedDestPaths>,
-    pub(super) in_flight_chunks: BTreeSet<u32>,
+    pub(super) in_flight_chunks: VecSet<u32>,
     pub(super) accepting: bool,
     pub(super) finalizing: bool,
     pub(super) error_reason: Option<String>,
@@ -87,9 +88,9 @@ impl PipeSession {
 
 #[derive(Debug, Default)]
 pub(super) struct TransferPipeInner {
-    pub(super) active: BTreeMap<String, PipeSession>,
+    pub(super) active: VecMap<String, PipeSession>,
     pub(super) history: VecDeque<PipeSession>,
-    pub(super) revoked_peers: BTreeSet<String>,
+    pub(super) revoked_peers: VecSet<String>,
 }
 
 impl TransferPipeInner {
@@ -310,7 +311,7 @@ mod tests {
             expires_at_ms: exp,
             offer_mac: [0u8; 32],
             dest: Some(dest),
-            in_flight_chunks: BTreeSet::new(),
+            in_flight_chunks: VecSet::new(),
             accepting: false,
             finalizing: false,
             error_reason: None,

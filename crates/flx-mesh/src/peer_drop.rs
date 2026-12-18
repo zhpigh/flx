@@ -74,7 +74,7 @@ pub async fn peer_drop_send<W: AsyncWrite + Unpin>(
         expected_sha256: whole_sha.clone(),
         salt,
     };
-    let hdr_bytes = serde_json::to_vec(&header)
+    let hdr_bytes = flx_core::to_compact_json_vec(&header)
         .map_err(|e| Error::new(ErrorKind::InvalidData, e.to_string()))?;
     if hdr_bytes.len() > 4096 {
         return Err(Error::new(

@@ -3,9 +3,8 @@
 //! Tracks real `RelayDirectUpgradeSession` / `UdpPathProber` upgrade & fallback transitions
 //! per `(circle_id, peer_id)` with hard circle isolation and peer revocation enforcement.
 
-use std::collections::{BTreeMap, BTreeSet};
-
 use flx_core::{GuardrailError, JsonObj, is_valid_peer_id};
+use flx_core::{VecMap, VecSet};
 use flx_mesh::{CircleView, PERSONAL_CIRCLE_ID, PathTier, validate_circle_slug};
 use serde::Serialize;
 use serde_json::Value;
@@ -228,8 +227,8 @@ pub(crate) struct ProbeStateUpdate {
 /// Bounded in-memory tracker for peer transport paths and revoked peer IDs.
 #[derive(Debug, Default)]
 pub struct MeshPathTracker {
-    records: BTreeMap<(String, String), PeerPathRecord>,
-    revoked_peers: BTreeSet<String>,
+    records: VecMap<(String, String), PeerPathRecord>,
+    revoked_peers: VecSet<String>,
 }
 
 impl MeshPathTracker {

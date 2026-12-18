@@ -9,12 +9,12 @@ use std::future::Future;
 use std::pin::Pin;
 
 use flx_core::cjson as json;
-use flx_core::{Actor, GuardrailError, PlaneContext, jval};
+use flx_core::{Actor, GuardrailError, PlaneContext};
 use flx_i18n::{LocaleCatalog, ResponseEnvelope};
 use serde_json::Value;
 
 use crate::handlers::err_env;
-use crate::handlers_util::{ok_connected, parse_trusted_ctx};
+use crate::handlers_util::ok_connected;
 use crate::runtime::DaemonRuntime;
 use crate::sync_pipe::rpc_parse::validate_actor_kind;
 use crate::transfer_pipe::rpc_parse::{
@@ -45,20 +45,20 @@ fn owner_filter(actor: &Actor) -> Option<String> {
     (!actor.is_human()).then(|| actor.actor_id())
 }
 
-async fn guard_trusted(
-    rt: &DaemonRuntime,
-    cat: &LocaleCatalog,
-    loc: &str,
+fn guard_trusted<'a>(
+    rt: &'a DaemonRuntime,
+    cat: &'a LocaleCatalog,
+    loc: &'a str,
     step: &'static str,
-    p: &Value,
-) -> Result<(Actor, PlaneContext), Box<ResponseEnvelope>> {
-    if let Err(err) = validate_actor_kind(p) {
-        return Err(Box::new(err_env(cat, loc, step, err)));
-    }
-    let deny = "untrusted_external cannot access transfer pipe";
-    parse_trusted_ctx(rt, cat, loc, p, (step, step), deny)
-        .await
-        .map_err(Box::new)
+    p: &'a Value,
+) -> crate::runtime_helpers::BoxGuardFut<'a> {
+    rt.guard_trusted(
+        cat,
+        loc,
+        step,
+        p,
+        "untrusted_external cannot access transfer pipe",
+    )
 }
 
 pub(crate) async fn handle_transfer_pipe_offer(
@@ -92,8 +92,7 @@ pub(crate) async fn handle_transfer_pipe_offer(
         view.transfer_id, view.circle_id, view.peer_id, view.total_bytes, view.total_chunks
     );
     match rt
-        .cp
-        .record_audited_mutation(actor, "transfer_pipe_offer", step, detail, ctx)
+        .audit_mutation(actor, "transfer_pipe_offer", step, detail, ctx)
         .await
     {
         Ok(sv) => ok_connected(cat, loc, step, sv, session_view_facts(sv, &view)),
@@ -130,8 +129,7 @@ async fn handle_transfer_accept(
         receipt.view.transfer_id, receipt.view.circle_id, receipt.resumed, receipt.view.overwrite
     );
     match rt
-        .cp
-        .record_audited_mutation(&actor, "transfer_accept", step, detail, &ctx)
+        .audit_mutation(&actor, "transfer_accept", step, detail, &ctx)
         .await
     {
         Ok(sv) => {
@@ -170,7 +168,7 @@ async fn handle_transfer_chunk(
         Ok(v) => v,
         Err(err) => return err_env(cat, loc, step, err),
     };
-    let sv = rt.cp.status().await.state_version;
+    let sv = rt.state_version().await;
     ok_connected(
         cat,
         loc,
@@ -191,7 +189,7 @@ async fn handle_transfer_chunk(
             "state": receipt.state,
             "completed": receipt.completed,
             "chunk_bitmap": receipt.chunk_bitmap,
-            "missing_ranges": jval(&receipt.missing_ranges),
+            "missing_ranges": &receipt.missing_ranges,
             "final_file_name": receipt.final_file_name,
         }),
     )
@@ -207,7 +205,7 @@ pub(crate) async fn handle_transfer_single_status(
     let step = "transfer.status";
     let owner = owner_filter(actor);
     if let Ok(view) = rt.transfer_pipe.status(transfer_id, owner.as_deref()).await {
-        let sv = rt.cp.status().await.state_version;
+        let sv = rt.state_version().await;
         return ok_connected(cat, loc, step, sv, session_view_facts(sv, &view));
     }
     let legacy = {
@@ -219,7 +217,7 @@ pub(crate) async fn handle_transfer_single_status(
     };
     match legacy {
         Some(view) => {
-            let sv = rt.cp.status().await.state_version;
+            let sv = rt.state_version().await;
             ok_connected(
                 cat,
                 loc,
@@ -228,7 +226,7 @@ pub(crate) async fn handle_transfer_single_status(
                 json!({
                     "state_version": sv,
                     "schema_version": SCHEMA_SOVEREIGN_TRANSFER_V1,
-                    "transfer": jval(&view),
+                    "transfer": &view,
                 }),
             )
         }
@@ -253,7 +251,7 @@ async fn handle_transfer_list(
     };
     let owner_filter = (!actor.is_human()).then(|| actor.actor_id());
     let page = rt.transfer_pipe.list(owner_filter.as_deref(), filter).await;
-    let sv = rt.cp.status().await.state_version;
+    let sv = rt.state_version().await;
     ok_connected(
         cat,
         loc,
@@ -268,7 +266,7 @@ async fn handle_transfer_list(
             "has_more": page.has_more,
             "active_count": page.active_count,
             "history_count": page.history_count,
-            "transfers": jval(&page.transfers),
+            "transfers": &page.transfers,
         }),
     )
 }
@@ -305,8 +303,7 @@ async fn handle_transfer_cancel(
         receipt.part_removed
     );
     match rt
-        .cp
-        .record_audited_mutation(&actor, "transfer_cancel", step, detail, &ctx)
+        .audit_mutation(&actor, "transfer_cancel", step, detail, &ctx)
         .await
     {
         Ok(sv) => ok_connected(
@@ -352,7 +349,7 @@ fn session_view_facts(sv: u64, v: &TransferSessionView) -> Value {
         "expires_at_ms": v.expires_at_ms,
         "circle_mac": v.circle_mac,
         "chunk_bitmap": v.chunk_bitmap,
-        "missing_ranges": jval(&v.missing_ranges),
+        "missing_ranges": &v.missing_ranges,
         "error_reason": v.error_reason,
     })
 }

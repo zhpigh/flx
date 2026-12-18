@@ -4,23 +4,21 @@
 //! 100% reuses `flx_core::dns::{UnifiedDnsEngine, DnsHealthWatchdog, normalize_dns_host}` and
 //! `flx_mesh::CircleManager` hard circle isolation for `.flx` MagicDNS.
 
-use std::collections::BTreeMap;
 use std::future::Future;
 use std::pin::Pin;
 
 use flx_core::cjson as json;
-use flx_core::{Actor, GuardrailError, JsonObj, PlaneContext, jval, normalize_dns_host};
+use flx_core::{GuardrailError, JsonObj, normalize_dns_host};
 use flx_i18n::{LocaleCatalog, ResponseEnvelope};
 use flx_mesh::{MAGIC_DNS_TLD, PERSONAL_CIRCLE_ID};
 use serde_json::Value;
 
 use crate::handlers::err_env;
-use crate::handlers_util::{ok_connected, parse_trusted_ctx};
+use crate::handlers_util::ok_connected;
 use crate::handlers_wave73_dns_eval::{
     classify_split_route, parse_answer_ips, sanitize_answer_ips,
 };
 use crate::runtime::DaemonRuntime;
-use crate::sync_pipe::rpc_parse::validate_actor_kind;
 use crate::sync_pipe::validate_circle_id;
 use crate::tunnel::guard::contains_control_or_invisible;
 
@@ -55,20 +53,20 @@ pub(crate) fn try_route_wave73_dns_rpc<'a>(
     }
 }
 
-async fn guard_dns_trusted(
-    rt: &DaemonRuntime,
-    cat: &LocaleCatalog,
-    loc: &str,
+fn guard_dns_trusted<'a>(
+    rt: &'a DaemonRuntime,
+    cat: &'a LocaleCatalog,
+    loc: &'a str,
     step: &'static str,
-    p: &Value,
-) -> Result<(Actor, PlaneContext), Box<ResponseEnvelope>> {
-    if let Err(err) = validate_actor_kind(p) {
-        return Err(Box::new(err_env(cat, loc, step, err)));
-    }
-    let deny = "untrusted_external cannot access split-DNS control plane";
-    parse_trusted_ctx(rt, cat, loc, p, (step, step), deny)
-        .await
-        .map_err(Box::new)
+    p: &'a Value,
+) -> crate::runtime_helpers::BoxGuardFut<'a> {
+    rt.guard_trusted(
+        cat,
+        loc,
+        step,
+        p,
+        "untrusted_external cannot access split-DNS control plane",
+    )
 }
 
 fn validate_strict_domain(raw: &str) -> Result<String, GuardrailError> {
@@ -107,18 +105,18 @@ async fn handle_dns_cache_stats(
     let (magic_dns_circles, magic_dns_suffixes) = {
         let circles = rt.wave31.circles.read().await;
         let mut names = Vec::new();
-        let mut suffixes = BTreeMap::new();
+        let mut suffixes = flx_core::VecMap::new();
         for view in circles.list_circles() {
             if view.enabled {
                 names.push(view.circle_id.clone());
                 suffixes.insert(view.circle_id, view.dns_suffix);
             }
         }
-        names.sort();
+        flx_core::compact_sort(&mut names);
         (names, suffixes)
     };
 
-    let sv = rt.cp.status().await.state_version;
+    let sv = rt.state_version().await;
     ok_connected(
         cat,
         loc,
@@ -133,8 +131,8 @@ async fn handle_dns_cache_stats(
             "flushes": stats.cache_flushes,
             "poison_blocked": poison_blocked,
             "expired_evicted": stats.cache_expired_evicted,
-            "magic_dns_circles": jval(&magic_dns_circles),
-            "magic_dns_suffixes": jval(&magic_dns_suffixes),
+            "magic_dns_circles": &magic_dns_circles,
+            "magic_dns_suffixes": &magic_dns_suffixes,
             "fake_ip_entries": stats.fake_ip_entries,
             "fake_ip_capacity": stats.fake_ip_capacity,
         }),
@@ -198,8 +196,7 @@ async fn handle_dns_flush_cache(
         circle_id.as_deref().unwrap_or("*")
     );
     match rt
-        .cp
-        .record_audited_mutation(&actor, "dns_flush_cache", step, detail, &ctx)
+        .audit_mutation(&actor, "dns_flush_cache", step, detail, &ctx)
         .await
     {
         Ok(sv) => ok_connected(
@@ -263,7 +260,7 @@ async fn handle_dns_explain_split(
     let (blocked_ips, sanitized_ips) = sanitize_answer_ips(rt, decision.route, answer_ips);
     let poisoned = !blocked_ips.is_empty();
 
-    let sv = rt.cp.status().await.state_version;
+    let sv = rt.state_version().await;
     ok_connected(
         cat,
         loc,
@@ -279,10 +276,10 @@ async fn handle_dns_explain_split(
             "magic_dns_allowed": decision.magic_dns_allowed,
             "resolved_ip": decision.resolved_ip,
             "matched_service_pack": decision.matched_service_pack,
-            "upstreams": jval(&decision.upstreams),
+            "upstreams": &decision.upstreams,
             "poisoned": poisoned,
-            "blocked_ips": jval(&blocked_ips),
-            "sanitized_ips": jval(&sanitized_ips),
+            "blocked_ips": &blocked_ips,
+            "sanitized_ips": &sanitized_ips,
             "poison_blocked_delta": blocked_ips.len(),
         }),
     )

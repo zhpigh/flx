@@ -8,17 +8,15 @@
 use std::future::Future;
 use std::pin::Pin;
 
+use flx_core::GuardrailError;
 use flx_core::cjson as json;
-use flx_core::{GuardrailError, jval};
 use flx_i18n::{LocaleCatalog, ResponseEnvelope};
 use serde_json::Value;
 
 use crate::handlers::err_env;
-use crate::handlers_util::{ok_connected, parse_trusted_ctx};
+use crate::handlers_util::ok_connected;
 use crate::runtime::DaemonRuntime;
-use crate::tunnel::rpc_parse::{
-    parse_close_request, parse_list_owner_app, parse_open_request, validate_actor_kind,
-};
+use crate::tunnel::rpc_parse::{parse_close_request, parse_list_owner_app, parse_open_request};
 
 type BoxRpcFuture<'a> = Pin<Box<dyn Future<Output = ResponseEnvelope> + Send + 'a>>;
 
@@ -38,20 +36,15 @@ pub(crate) fn try_route_wave55_tunnel_rpc<'a>(
     }
 }
 
-async fn guard_trusted_call(
-    rt: &DaemonRuntime,
-    cat: &LocaleCatalog,
-    loc: &str,
+fn guard_trusted_call<'a>(
+    rt: &'a DaemonRuntime,
+    cat: &'a LocaleCatalog,
+    loc: &'a str,
     step: &'static str,
-    p: &Value,
+    p: &'a Value,
     deny_detail: &'static str,
-) -> Result<(flx_core::Actor, flx_core::PlaneContext), Box<ResponseEnvelope>> {
-    if let Err(err) = validate_actor_kind(p) {
-        return Err(Box::new(err_env(cat, loc, step, err)));
-    }
-    parse_trusted_ctx(rt, cat, loc, p, (step, step), deny_detail)
-        .await
-        .map_err(Box::new)
+) -> crate::runtime_helpers::BoxGuardFut<'a> {
+    rt.guard_trusted(cat, loc, step, p, deny_detail)
 }
 
 async fn handle_tunnel_open(
@@ -102,8 +95,7 @@ async fn handle_tunnel_open(
         info.owner_app
     );
     let sv = match rt
-        .cp
-        .record_audited_mutation(&actor, "tunnel_open", &reason, detail, &ctx)
+        .audit_mutation(&actor, "tunnel_open", &reason, detail, &ctx)
         .await
     {
         Ok(sv) => sv,
@@ -132,11 +124,11 @@ async fn handle_tunnel_open(
             "keepalive_secs": info.keepalive_secs,
             "max_idle_secs": info.max_idle_secs,
             "reuse_key": info.reuse_key,
-            "via_hops": jval(&info.via_hops),
+            "via_hops": &info.via_hops,
             "reused": info.reused,
             "last_activity_ms": info.last_activity_ms,
             "expires_at": info.expires_at,
-            "tunnel": jval(&info),
+            "tunnel": &info,
         }),
     )
 }
@@ -172,8 +164,7 @@ async fn handle_tunnel_close(
 
     let detail = format!("tunnel_id={tunnel_id}");
     let sv = match rt
-        .cp
-        .record_audited_mutation(&actor, "tunnel_close", &reason, detail, &ctx)
+        .audit_mutation(&actor, "tunnel_close", &reason, detail, &ctx)
         .await
     {
         Ok(sv) => sv,
@@ -219,7 +210,7 @@ async fn handle_tunnel_list(
         tunnels.retain(|t| t.owner_app == *owner);
     }
     let idle_reaped = rt.tunnels.idle_reaped_count();
-    let sv = rt.cp.status().await.state_version;
+    let sv = rt.state_version().await;
     ok_connected(
         cat,
         loc,
@@ -229,7 +220,7 @@ async fn handle_tunnel_list(
             "state_version": sv,
             "count": tunnels.len(),
             "idle_reaped": idle_reaped,
-            "tunnels": jval(&tunnels),
+            "tunnels": &tunnels,
         }),
     )
 }

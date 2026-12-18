@@ -50,8 +50,8 @@ pub use capture::{
     validate_rewrite_rules,
 };
 pub use compact::{
-    compact_sort, compact_sort_by, compact_sort_by_key, spawn_boxed, to_compact_json_string,
-    to_compact_json_vec,
+    compact_sort, compact_sort_by, compact_sort_by_key, spawn_blocking_boxed, spawn_boxed,
+    to_compact_json_string, to_compact_json_vec,
 };
 pub use config::legacy::{
     ImportReport, LegacyWeakCryptoWarning, detect_legacy_warnings, format_legacy_warning_diagnostic,
@@ -207,7 +207,7 @@ pub use subscription::{
     unwrap_subscription_deeplink, unwrap_subscription_deeplink_syntax,
     unwrap_subscription_deeplink_with_loopback,
 };
-pub use vec_map::VecMap;
+pub use vec_map::{VecMap, VecSet};
 
 /// Parse UTF-8 JSON bytes strictly (RSI #21: recursively rejects duplicate object keys
 /// directly on the raw byte stream before typed or dynamic deserialization).

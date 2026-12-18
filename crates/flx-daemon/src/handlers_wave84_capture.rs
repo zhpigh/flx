@@ -7,7 +7,7 @@ use std::pin::Pin;
 use flx_core::cjson as json;
 use flx_core::{
     CapturePolicySnapshot, DEFAULT_WATERFALL_LIST_LIMIT, GuardrailError, JsonObj,
-    MAX_WATERFALL_LIST_LIMIT, RewriteRule, WaterfallQuery, is_valid_identifier_slug, jval,
+    MAX_WATERFALL_LIST_LIMIT, RewriteRule, WaterfallQuery, is_valid_identifier_slug,
 };
 use flx_i18n::{LocaleCatalog, ResponseEnvelope};
 use serde_json::Value;
@@ -15,9 +15,7 @@ use serde_json::Value;
 use crate::capture_replay::{DEFAULT_REPLAY_TIMEOUT_MS, execute_capture_replay};
 use crate::handlers::err_env;
 use crate::handlers_util::{ok_connected, parse_strict_human_ctx, parse_trusted_ctx};
-use crate::handlers_wave31_circle_group::dto::check_trusted_read;
 use crate::runtime::DaemonRuntime;
-use crate::sync_pipe::rpc_parse::validate_actor_kind;
 
 type BoxRpcFuture<'a> = Pin<Box<dyn Future<Output = ResponseEnvelope> + Send + 'a>>;
 
@@ -66,17 +64,14 @@ pub(crate) fn try_route_wave84_capture_rpc<'a>(
     }
 }
 
-async fn guard_read(
-    rt: &DaemonRuntime,
-    cat: &LocaleCatalog,
-    loc: &str,
+fn guard_read<'a>(
+    rt: &'a DaemonRuntime,
+    cat: &'a LocaleCatalog,
+    loc: &'a str,
     step: &'static str,
-    p: &Value,
-) -> Option<ResponseEnvelope> {
-    if let Err(err) = validate_actor_kind(p) {
-        return Some(err_env(cat, loc, step, err));
-    }
-    check_trusted_read(rt, cat, loc, step, p).await
+    p: &'a Value,
+) -> crate::runtime_helpers::BoxOptEnvFut<'a> {
+    rt.guard_trusted_read(cat, loc, step, p)
 }
 
 async fn handle_capture_waterfall(
@@ -93,7 +88,7 @@ async fn handle_capture_waterfall(
         Ok(q) => q,
         Err(err) => return err_env(cat, loc, STEP, err),
     };
-    let sv = rt.cp.status().await.state_version;
+    let sv = rt.state_version().await;
     let proxy_addr = rt
         .capture_proxy
         .read()
@@ -121,7 +116,7 @@ async fn handle_capture_waterfall(
             "offset": page.offset,
             "limit": page.limit,
             "has_more": page.has_more,
-            "entries": jval(&page.entries),
+            "entries": &page.entries,
         }),
     )
 }
@@ -191,8 +186,7 @@ async fn handle_capture_rewrite_set(
         policy.custom_bypass_domains.len()
     );
     let sv = match rt
-        .cp
-        .record_audited_mutation(&actor, "capture_rewrite_set", &reason, detail, &ctx)
+        .audit_mutation(&actor, "capture_rewrite_set", &reason, detail, &ctx)
         .await
     {
         Ok(v) => v,
@@ -215,7 +209,7 @@ async fn handle_capture_rewrite_list(
     {
         return err_env(cat, loc, STEP, err);
     }
-    let sv = rt.cp.status().await.state_version;
+    let sv = rt.state_version().await;
     let (policy, rules) = {
         let eng = rt.capture.read().await;
         (eng.policy_snapshot(), eng.list_rewrite_rules())
@@ -230,7 +224,7 @@ fn policy_rules_facts(sv: u64, policy: &CapturePolicySnapshot, rules: &[RewriteR
         "https_decrypt_enabled": policy.https_decrypt_enabled,
         "privacy_bypass_enabled": policy.privacy_bypass_enabled,
         "rule_count": rules.len(),
-        "rules": jval(&rules),
+        "rules": &rules,
         "custom_bypass_domains": policy.custom_bypass_domains,
     })
 }
@@ -283,7 +277,7 @@ async fn handle_capture_replay(
         Ok(r) => r,
         Err(err) => return err_env(cat, loc, STEP, err),
     };
-    let sv = rt.cp.status().await.state_version;
+    let sv = rt.state_version().await;
     let t = res.timings;
     let facts = json!({
         "state_version": sv, "source_entry_id": res.source_entry_id,
@@ -291,7 +285,7 @@ async fn handle_capture_replay(
         "host": res.host, "status": res.status, "bytes": res.bytes,
         "dns_ms": t.dns_ms, "connect_ms": t.connect_ms, "tls_ms": t.tls_ms,
         "ttfb_ms": t.ttfb_ms, "total_ms": t.total_ms,
-        "response_headers": jval(&res.response_headers),
+        "response_headers": &res.response_headers,
     });
     ok_connected(cat, loc, STEP, sv, facts)
 }
@@ -320,7 +314,7 @@ async fn handle_capture_export_har(
         (Ok(h), Ok(ids)) => (h, ids),
         (Err(err), _) | (_, Err(err)) => return err_env(cat, loc, STEP, err),
     };
-    let sv = rt.cp.status().await.state_version;
+    let sv = rt.state_version().await;
     let (har_json, entry_count) =
         rt.capture
             .read()
@@ -343,10 +337,7 @@ type RewriteSetFields = (
 fn parse_rewrite_set_fields(obj: &JsonObj<'_>) -> Result<RewriteSetFields, GuardrailError> {
     let rules = match obj.get("rules") {
         None | Some(Value::Null) => None,
-        Some(v) => Some(
-            serde_json::from_value::<Vec<RewriteRule>>(v.clone())
-                .map_err(|e| GuardrailError::invalid_argument("rules", &e.to_string()))?,
-        ),
+        Some(v) => Some(RewriteRule::parse_list_from_value(v)?),
     };
     Ok((
         rules,

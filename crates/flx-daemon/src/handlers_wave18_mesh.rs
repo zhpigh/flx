@@ -39,8 +39,7 @@ pub(crate) async fn handle_mesh_disconnect(
         }
     };
     match rt
-        .cp
-        .record_audited_mutation(
+        .audit_mutation(
             &actor,
             "mesh_disconnect",
             "mesh.disconnect",
@@ -93,8 +92,7 @@ pub(crate) async fn handle_mesh_reconnect(
         }
     };
     match rt
-        .cp
-        .record_audited_mutation(
+        .audit_mutation(
             &actor,
             "mesh_reconnect",
             "mesh.reconnect",
@@ -164,8 +162,7 @@ pub(crate) async fn handle_mesh_forget(
         }
     }
     match rt
-        .cp
-        .record_audited_mutation(
+        .audit_mutation(
             &actor,
             "mesh_forget",
             "mesh.forget",

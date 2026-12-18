@@ -1,9 +1,8 @@
 //! Pure-Rust zero-dependency GF(2^8) finite-field arithmetic and Gauss-Jordan matrix inversion
 //! over primitive polynomial `x^8 + x^4 + x^3 + x^2 + 1 = 0x11D` for Cauchy FEC erasure coding.
 
-use std::collections::BTreeMap;
-
 use super::block::FecError;
+use flx_core::VecMap;
 
 const GF_PRIM_POLY: u16 = 0x11D;
 
@@ -127,14 +126,14 @@ pub(crate) fn reconstruct_fec_block(
     shard_len: usize,
     orig_len: usize,
     checksum_prefix: [u8; 8],
-    shards: &BTreeMap<u8, Vec<u8>>,
+    shards: &VecMap<u8, Vec<u8>>,
 ) -> Result<Vec<u8>, FecError> {
     let k = data_shards as usize;
     let all_data_present = (0..data_shards).all(|i| shards.contains_key(&i));
     let mut out = Vec::with_capacity(k * shard_len);
     if all_data_present {
         for i in 0..data_shards {
-            out.extend_from_slice(&shards[&i]);
+            out.extend_from_slice(&shards.get(&i).expect("all data shards present")[..]);
         }
     } else {
         let selected: Vec<(u8, &[u8])> = shards

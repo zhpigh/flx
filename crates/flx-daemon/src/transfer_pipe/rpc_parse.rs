@@ -225,7 +225,7 @@ pub(crate) async fn parse_pipe_chunk(p: &Value) -> Result<TransferChunkInput, Gu
     };
     let expires_at_ms = obj.opt_u64("expires_at_ms")?;
     let data = if raw_b64.len() >= 16 * 1024 {
-        tokio::task::spawn_blocking(move || decode_chunk_b64(&raw_b64))
+        flx_core::spawn_blocking_boxed(move || decode_chunk_b64(&raw_b64))
             .await
             .map_err(|e| {
                 GuardrailError::conflict(&format!("chunk b64 decode task failed: {e}"))

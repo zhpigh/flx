@@ -308,7 +308,7 @@ async fn handle_offer_handshake(
 
     let root_owned = dest_root.to_path_buf();
     let actor_owned = owner_actor.clone();
-    let (receiver, plan) = tokio::task::spawn_blocking(move || match actor_owned.as_deref() {
+    let (receiver, plan) = flx_core::spawn_blocking_boxed(move || match actor_owned.as_deref() {
         Some(actor) => {
             TransferPartReceiver::prepare_for_actor(&root_owned, actor, manifest, hashes)
         }
@@ -354,7 +354,7 @@ async fn handle_slice(sessions: &SessionTable, payload: Vec<u8>) -> Option<(u32,
     let (sess_arc, _guard) = acquire_active_slice_session(sessions, tid)?;
     let mut sess_guard = sess_arc.inner.lock().await;
     let mut sess_opt = sess_guard.take()?;
-    let (returned, out) = tokio::task::spawn_blocking(move || {
+    let (returned, out) = flx_core::spawn_blocking_boxed(move || {
         sess_opt.last_activity = Instant::now();
         if !sess_opt.in_progress_hashers.contains_key(&chunk_idx)
             && sess_opt.in_progress_hashers.len() >= MAX_PARALLEL_LANES

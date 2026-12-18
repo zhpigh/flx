@@ -1,7 +1,7 @@
 //! Safe GeoIP/GeoSite rule-pack snapshot & hot-swap store with SHA-256 verification,
 //! pre-read `meta.len()` OOM guard, RSI #06 `Serialize`-only status views, and `0600` `.bak` persistence.
 
-use std::collections::BTreeSet;
+use crate::VecSet;
 use std::io::{Error, ErrorKind};
 use std::net::IpAddr;
 use std::path::{Path, PathBuf};
@@ -134,7 +134,7 @@ impl GeoPackSnapshot {
         }
 
         let mut cidrs = Vec::with_capacity(cidrs_in.len());
-        let mut tag_set = BTreeSet::new();
+        let mut tag_set = VecSet::new();
         for &(raw_cidr, raw_tag) in cidrs_in {
             let tag = validate_geo_tag(raw_tag)?;
             let parsed = parse_cidr(raw_cidr, &tag)?;

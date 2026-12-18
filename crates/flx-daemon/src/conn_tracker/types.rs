@@ -1,8 +1,7 @@
 //! Value types, bounds, and host sanitization helpers for `ConnTracker` (Wave 60).
 
-use std::collections::BTreeMap;
-
 use flx_core::GuardrailError;
+use flx_core::VecMap;
 use serde::Serialize;
 
 /// Hard cap on simultaneously tracked active connections (anti-OOM).
@@ -136,7 +135,7 @@ pub struct ConnStatsSnapshot {
     pub total_closed: u64,
     pub total_upload_bytes: u64,
     pub total_download_bytes: u64,
-    pub by_outbound: BTreeMap<String, OutboundConnStats>,
+    pub by_outbound: VecMap<String, OutboundConnStats>,
 }
 
 pub(crate) fn validate_network(raw: &str) -> Result<String, GuardrailError> {

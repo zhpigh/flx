@@ -18,7 +18,6 @@ use serde_json::Value;
 use crate::handlers::err_env;
 use crate::handlers_util::ok_connected;
 use crate::handlers_wave8::now_unix_ms;
-use crate::handlers_wave31_circle_group::dto::check_trusted_read;
 use crate::handlers_wave81_mesh_path_state::{
     PeerPathRecord, ProbeStateUpdate, find_peer_circle, mesh_upgrade_session_id,
     parse_probe_params, parse_status_params, path_tier_label,
@@ -27,7 +26,6 @@ use crate::handlers_wave81_mesh_probe::{
     execute_udp_upgrade_probe, resolve_and_validate_udp_target,
 };
 use crate::runtime::DaemonRuntime;
-use crate::sync_pipe::rpc_parse::validate_actor_kind;
 
 type BoxRpcFuture<'a> = Pin<Box<dyn Future<Output = ResponseEnvelope> + Send + 'a>>;
 
@@ -67,21 +65,18 @@ async fn exit_failover_summary(rt: &DaemonRuntime, circle: &CircleView) -> Value
         "vpn_share_mode": circle.vpn_share_policy.mode_str(),
         "selected_exit_peer_id": selected,
         "recent_failover_count": events.len(),
-        "latest_failover_event": jval(&latest),
+        "latest_failover_event": &latest,
     })
 }
 
-async fn guard_mesh_read(
-    rt: &DaemonRuntime,
-    cat: &LocaleCatalog,
-    loc: &str,
+fn guard_mesh_read<'a>(
+    rt: &'a DaemonRuntime,
+    cat: &'a LocaleCatalog,
+    loc: &'a str,
     step: &'static str,
-    p: &Value,
-) -> Option<ResponseEnvelope> {
-    if let Err(err) = validate_actor_kind(p) {
-        return Some(err_env(cat, loc, step, err));
-    }
-    check_trusted_read(rt, cat, loc, step, p).await
+    p: &'a Value,
+) -> crate::runtime_helpers::BoxOptEnvFut<'a> {
+    rt.guard_trusted_read(cat, loc, step, p)
 }
 
 async fn handle_mesh_path_status(
@@ -110,7 +105,7 @@ async fn handle_mesh_path_status(
     }
 
     let circles_snap = rt.wave31.circles.read().await.list_circles();
-    let sv = rt.cp.status().await.state_version;
+    let sv = rt.state_version().await;
 
     if let Some(pid) = params.peer_id {
         let target_circle = match find_peer_circle(&circles_snap, params.circle_id.as_deref(), &pid)
@@ -203,7 +198,7 @@ async fn handle_mesh_path_status(
             "circle_id": params.circle_id,
             "circle_isolated": true,
             "count": peers.len(),
-            "peers": jval(&peers),
+            "peers": &peers,
             "exit_failover": primary_exit,
             "circle_exits": circle_exits,
         }),
@@ -357,7 +352,7 @@ async fn handle_mesh_path_probe(
         .set_peer_truth(&params.peer_id, truth, outcome.p50_rtt_ms);
 
     let exit_summary = exit_failover_summary(rt, &circle).await;
-    let sv = rt.cp.status().await.state_version;
+    let sv = rt.state_version().await;
     ok_connected(
         cat,
         loc,

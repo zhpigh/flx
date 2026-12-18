@@ -61,7 +61,7 @@ pub(crate) async fn handle_feedback_crash_pending(
         Ok(ep) => ep,
         Err(err) => return err_env(catalog, locale_pref, step, err),
     };
-    let status = rt.cp.status().await;
+    let status = rt.cp_status().await;
     let load_res = rt
         .feedback
         .crash_store
@@ -112,7 +112,7 @@ pub(crate) async fn handle_feedback_crash_dismiss(
     {
         return *env;
     }
-    let status = rt.cp.status().await;
+    let status = rt.cp_status().await;
     let res = rt
         .feedback
         .crash_store
@@ -145,7 +145,7 @@ pub(crate) async fn handle_feedback_report_friction(
     {
         return *env;
     }
-    let status = rt.cp.status().await;
+    let status = rt.cp_status().await;
     let list_only = p.get("list_only").and_then(Value::as_bool).unwrap_or(false);
     if list_only {
         let Ok(ring) = rt.feedback.friction_ring.lock() else {

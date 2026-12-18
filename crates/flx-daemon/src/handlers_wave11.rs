@@ -113,13 +113,13 @@ pub(crate) async fn handle_rules_list(
     catalog: &LocaleCatalog,
     locale_pref: &str,
 ) -> ResponseEnvelope {
-    let status = rt.cp.status().await;
+    let sv = rt.state_version().await;
     let raw_rules = rt.cp.list_user_rules().await;
     let exe_map = rt.wave31.app_rule_executables.read().await;
     let rules = enrich_rule_views_json(&raw_rules, &exe_map);
     drop(exe_map);
     let node_policies = node_policy_views(rt).await;
-    let nodes = rt.cp.list_nodes().await;
+    let nodes = rt.list_nodes().await;
     let latency_cache = rt.latency_cache.read().await.clone();
     let failed_nodes = rt.failed_nodes.read().await.clone();
     let service_packs = list_service_pack_summaries();
@@ -130,9 +130,9 @@ pub(crate) async fn handle_rules_list(
         catalog,
         locale_pref,
         "rules.list",
-        status.state_version,
+        sv,
         json!({
-            "state_version": status.state_version,
+            "state_version": sv,
             "rules": rules,
             "node_policies": node_policies,
             "service_packs": service_packs,

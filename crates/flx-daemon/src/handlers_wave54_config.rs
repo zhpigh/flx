@@ -98,13 +98,13 @@ async fn handle_issue_token(
         .issue_local_confirm_token(ops_hash, risk, ttl_sec)
     {
         Ok(tok) => {
-            let sv = rt.cp.status().await.state_version;
+            let sv = rt.state_version().await;
             ok_connected(
                 cat,
                 loc,
                 step,
                 sv,
-                json!({ "state_version": sv, "confirm_token": jval(&tok) }),
+                json!({ "state_version": sv, "confirm_token": &tok }),
             )
         }
         Err(err) => cfg_err_env(cat, loc, step, err, None),
@@ -123,7 +123,7 @@ async fn handle_config_read(
         return env;
     }
     let eng = rt.iceberg.engine();
-    let sv = rt.cp.status().await.state_version;
+    let sv = rt.state_version().await;
     let facts = match op {
         0 => {
             let parsed = (|| -> Result<_, GuardrailError> {
@@ -161,7 +161,7 @@ async fn handle_config_read(
                 "total_specs": specs.len(),
                 "l1_count": l1,
                 "l3_count": l3,
-                "specs": jval(&specs),
+                "specs": &specs,
                 "search_hits": hits,
             })
         }
@@ -190,9 +190,9 @@ async fn handle_config_read(
                     "value": val,
                     "default": spec.default,
                     "is_modified": snap.is_modified(key),
-                    "tier": jval(&spec.tier),
-                    "apply_mode": jval(&spec.apply_mode),
-                    "risk_level": jval(&spec.risk_level),
+                    "tier": &spec.tier,
+                    "apply_mode": &spec.apply_mode,
+                    "risk_level": &spec.risk_level,
                     "confirm_window_sec": spec.confirm_window_sec,
                     "tun_state": jval(&rt.iceberg.tun_state()),
                     "mixed_listen": mixed_listen,
@@ -202,7 +202,7 @@ async fn handle_config_read(
                     "state_version": sv,
                     "version": snap.version,
                     "app_id": snap.app.as_str(),
-                    "effective": jval(&snap.effective),
+                    "effective": &snap.effective,
                     "overrides_count": snap.overrides.len(),
                     "pending_deadman": jval(&eng.bus().pending_deadman_switches()),
                     "tun_state": jval(&rt.iceberg.tun_state()),
@@ -218,7 +218,7 @@ async fn handle_config_read(
                 Err(err) => return err_env(cat, loc, step, err),
             };
             match eng.config_preview(&ops) {
-                Ok(batch) => json!({ "state_version": sv, "preview": jval(&batch) }),
+                Ok(batch) => json!({ "state_version": sv, "preview": &batch }),
                 Err(err) => return cfg_err_env(cat, loc, step, err, None),
             }
         }
@@ -231,7 +231,7 @@ async fn handle_config_read(
                 "state_version": sv,
                 "app_id": eng.scope().app_id().as_str(),
                 "count": overrides.len(),
-                "overrides": jval(&overrides),
+                "overrides": &overrides,
             })
         }
         _ => {
@@ -244,7 +244,7 @@ async fn handle_config_read(
                     "state_version": sv,
                     "app_id": eng.scope().app_id().as_str(),
                     "count": entries.len(),
-                    "entries": jval(&entries),
+                    "entries": &entries,
                 }),
                 Err(err) => return cfg_err_env(cat, loc, step, err, None),
             }
@@ -291,7 +291,7 @@ async fn handle_config_write(
                     Err(err) => return err_env(cat, loc, step, err),
                 };
             if ops.is_empty() {
-                let sv = rt.cp.status().await.state_version;
+                let sv = rt.state_version().await;
                 return ok_connected(
                     cat,
                     loc,
@@ -322,7 +322,7 @@ async fn handle_config_write(
                         sv,
                         json!({
                             "state_version": sv,
-                            "receipt": jval(&receipt),
+                            "receipt": &receipt,
                             "tun_state": jval(&rt.iceberg.tun_state()),
                             "mixed_listen": mixed_listen,
                         }),
@@ -332,7 +332,7 @@ async fn handle_config_write(
                     let preview = eng
                         .config_preview(&ops)
                         .ok()
-                        .map(|b| json!({ "preview": jval(&b) }));
+                        .map(|b| json!({ "preview": &b }));
                     cfg_err_env(cat, loc, step, err, preview)
                 }
             }
@@ -349,13 +349,13 @@ async fn handle_config_write(
             match eng.confirm_deadman(&tx_id) {
                 Ok(confirmed) => {
                     rt.iceberg.cancel_deadman_watchdog(&tx_id);
-                    let sv = rt.cp.status().await.state_version;
+                    let sv = rt.state_version().await;
                     ok_connected(
                         cat,
                         loc,
                         step,
                         sv,
-                        json!({ "state_version": sv, "confirmed": jval(&confirmed) }),
+                        json!({ "state_version": sv, "confirmed": &confirmed }),
                     )
                 }
                 Err(err) => cfg_err_env(cat, loc, step, err, None),
@@ -385,7 +385,7 @@ async fn handle_config_write(
                         loc,
                         step,
                         sv,
-                        json!({ "state_version": sv, "receipt": jval(&receipt) }),
+                        json!({ "state_version": sv, "receipt": &receipt }),
                     )
                 }
                 Err(err) => cfg_err_env(cat, loc, step, err, None),

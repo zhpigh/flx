@@ -2,7 +2,7 @@
 //! Cone-NAT node, that trusted node automatically forwards end-to-end encrypted
 //! ciphertext frames for dual-Symmetric NAT peers without ever holding decryption keys.
 
-use std::collections::{BTreeMap, VecDeque};
+use std::collections::VecDeque;
 use std::io::Error;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::sync::{Arc, Mutex};
@@ -71,9 +71,10 @@ impl PeerAssistedRelayNode {
     /// requiring MAC-authenticated registration before updating any peer endpoint.
     pub async fn start(
         config: PeerRelayConfig,
-        allowed_peers: BTreeMap<[u8; 8], [u8; 32]>,
+        allowed_peers: impl IntoIterator<Item = ([u8; 8], [u8; 32])>,
         mut shutdown_rx: watch::Receiver<bool>,
     ) -> Result<Self, Error> {
+        let allowed_peers: VecMap<[u8; 8], [u8; 32]> = allowed_peers.into_iter().collect();
         let sock = UdpSocket::bind(config.listen_addr).await?;
         let listen_addr = sock.local_addr()?;
         let state = Arc::new(Mutex::new(PeerRelayState::default()));

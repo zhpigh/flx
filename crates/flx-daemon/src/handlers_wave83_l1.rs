@@ -6,14 +6,13 @@
 //! - `l1.observability` is strictly read-only and redacted (zero raw hosts, URLs, tokens, paths, or ciphertext).
 //! - `daemon.stop` is strictly Human-only, atomically rolls back sysproxy + DNS before signalling shutdown.
 
-use std::collections::BTreeMap;
 use std::future::Future;
 use std::pin::Pin;
 use std::time::Duration;
 
 use flx_capture::ProxySnapshotFile;
 use flx_core::cjson as json;
-use flx_core::{JsonObj, jval};
+use flx_core::{JsonObj, VecMap};
 use flx_i18n::{LocaleCatalog, ResponseEnvelope};
 use serde::Serialize;
 use serde_json::Value;
@@ -89,7 +88,7 @@ async fn handle_l1_observability(
         return err_env(cat, loc, STEP, err);
     }
 
-    let status = rt.cp.status().await;
+    let status = rt.cp_status().await;
     let sv = status.state_version;
     let tunnels = rt.tunnels.list().await;
     let idle_reaped = rt.tunnels.idle_reaped_count();
@@ -97,8 +96,8 @@ async fn handle_l1_observability(
     let mut total_tunnel_conns: u64 = 0;
     let mut total_tunnel_tx: u64 = 0;
     let mut total_tunnel_rx: u64 = 0;
-    let mut by_qos: BTreeMap<&'static str, QosTunnelBucket> = BTreeMap::new();
-    let mut by_reuse: BTreeMap<String, ReuseKeyTunnelBucket> = BTreeMap::new();
+    let mut by_qos: VecMap<&'static str, QosTunnelBucket> = VecMap::new();
+    let mut by_reuse: VecMap<String, ReuseKeyTunnelBucket> = VecMap::new();
 
     for t in &tunnels {
         total_tunnel_conns = total_tunnel_conns.saturating_add(t.active_conns);
@@ -113,23 +112,25 @@ async fn handle_l1_observability(
         q.bytes_rx = q.bytes_rx.saturating_add(t.bytes_rx);
 
         if let Some(ref rk) = t.reuse_key {
-            by_reuse
-                .entry(rk.clone())
-                .and_modify(|b| {
-                    b.tunnel_count += 1;
-                    b.reused |= t.reused;
-                    b.active_conns = b.active_conns.saturating_add(t.active_conns);
-                    b.bytes_tx = b.bytes_tx.saturating_add(t.bytes_tx);
-                    b.bytes_rx = b.bytes_rx.saturating_add(t.bytes_rx);
-                })
-                .or_insert(ReuseKeyTunnelBucket {
-                    tunnel_count: 1,
-                    reused: t.reused,
-                    qos_class: qos_key,
-                    active_conns: t.active_conns,
-                    bytes_tx: t.bytes_tx,
-                    bytes_rx: t.bytes_rx,
-                });
+            if let Some(b) = by_reuse.get_mut(rk) {
+                b.tunnel_count += 1;
+                b.reused |= t.reused;
+                b.active_conns = b.active_conns.saturating_add(t.active_conns);
+                b.bytes_tx = b.bytes_tx.saturating_add(t.bytes_tx);
+                b.bytes_rx = b.bytes_rx.saturating_add(t.bytes_rx);
+            } else {
+                by_reuse.insert(
+                    rk.clone(),
+                    ReuseKeyTunnelBucket {
+                        tunnel_count: 1,
+                        reused: t.reused,
+                        qos_class: qos_key,
+                        active_conns: t.active_conns,
+                        bytes_tx: t.bytes_tx,
+                        bytes_rx: t.bytes_rx,
+                    },
+                );
+            }
         }
     }
 
@@ -221,8 +222,8 @@ async fn handle_l1_observability(
                 "total_active_conns": total_tunnel_conns,
                 "total_bytes_tx": total_tunnel_tx,
                 "total_bytes_rx": total_tunnel_rx,
-                "by_qos_class": jval(&by_qos),
-                "by_reuse_key": jval(&by_reuse),
+                "by_qos_class": by_qos,
+                "by_reuse_key": by_reuse,
             }),
             "connections": json!({
                 "active_count": total_active_conns,
@@ -304,8 +305,7 @@ async fn handle_daemon_stop(
         .is_some();
 
     let sv = match rt
-        .cp
-        .record_audited_mutation(
+        .audit_mutation(
             &actor,
             "daemon_stop",
             reason,

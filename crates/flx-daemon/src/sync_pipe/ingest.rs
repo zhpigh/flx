@@ -1,7 +1,8 @@
 //! Internal bounded queue storage and remote envelope ingestion (`ingest_remote_envelope`)
 //! for the Wave 59 `sovereign.sync.v1` encrypted sync payload pipe.
 
-use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};
+use flx_core::{VecMap, VecSet};
+use std::collections::{HashMap, VecDeque};
 
 use flx_core::GuardrailError;
 use flx_mesh::{CircleManager, OriSyncChannel, OriSyncKey, ReplayWindow};
@@ -22,7 +23,7 @@ pub(super) type ReplayKey = (String, String, String);
 #[derive(Debug)]
 pub(super) struct BoundedIdSet {
     order: VecDeque<String>,
-    set: BTreeSet<String>,
+    set: VecSet<String>,
     cap: usize,
 }
 
@@ -30,7 +31,7 @@ impl BoundedIdSet {
     pub(super) fn new(cap: usize) -> Self {
         Self {
             order: VecDeque::new(),
-            set: BTreeSet::new(),
+            set: VecSet::new(),
             cap: cap.max(1),
         }
     }
@@ -118,8 +119,8 @@ impl TopicBucket {
 pub(super) struct SyncPipeInner {
     pub(super) sync_epoch: u64,
     pub(super) ori_channel: OriSyncChannel,
-    pub(super) revoked_peers: BTreeSet<String>,
-    pub(super) topics: BTreeMap<TopicKey, TopicBucket>,
+    pub(super) revoked_peers: VecSet<String>,
+    pub(super) topics: VecMap<TopicKey, TopicBucket>,
     pub(super) replay_windows: HashMap<ReplayKey, ReplayWindow>,
     pub(super) global_dropped: u64,
     pub(super) global_expired: u64,
@@ -139,8 +140,8 @@ impl SyncPipeInner {
         Self {
             sync_epoch: 1,
             ori_channel,
-            revoked_peers: BTreeSet::new(),
-            topics: BTreeMap::new(),
+            revoked_peers: VecSet::new(),
+            topics: VecMap::new(),
             replay_windows: HashMap::new(),
             global_dropped: 0,
             global_expired: 0,

@@ -1,6 +1,6 @@
 //! Symmetric NAT Birthday-Paradox UDP port prediction & multi-socket spray hole punching.
 
-use std::collections::BTreeSet;
+use flx_core::VecSet;
 use std::io::{Error, ErrorKind};
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::sync::Arc;
@@ -51,8 +51,8 @@ pub fn generate_birthday_candidate_ports(
     let span = u32::from(high - low) + 1;
     let target_count = count.clamp(1, span as usize).min(512);
     let mut out = Vec::with_capacity(target_count);
-    let mut seen = BTreeSet::new();
-    let push_port = |p: u16, out: &mut Vec<u16>, seen: &mut BTreeSet<u16>| {
+    let mut seen = VecSet::new();
+    let push_port = |p: u16, out: &mut Vec<u16>, seen: &mut VecSet<u16>| {
         if p >= low && p <= high && seen.insert(p) {
             out.push(p);
         }

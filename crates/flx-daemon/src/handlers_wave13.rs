@@ -72,7 +72,7 @@ pub(crate) async fn handle_dns_resolve(
     };
 
     sync_mesh_dns_records(rt).await;
-    let status = rt.cp.status().await;
+    let status = rt.cp_status().await;
     let state_version = status.state_version;
     match rt.dns.resolve_for_mode(raw_domain, status.mode) {
         Ok(outcome) => ok_connected(
@@ -99,7 +99,7 @@ pub(crate) async fn handle_dns_stats(
         return err_env(catalog, locale_pref, "dns.stats", err);
     }
     sync_mesh_dns_records(rt).await;
-    let state_version = rt.cp.status().await.state_version;
+    let state_version = rt.state_version().await;
     let stats = rt.dns.stats();
     let watchdog = rt.dns.watchdog_snapshot();
     ok_connected(
@@ -138,7 +138,7 @@ pub(crate) async fn handle_privacy_posture(
     if let Err(err) = parse_plane_context(p) {
         return err_env(catalog, locale_pref, "privacy.posture", err);
     }
-    let state_version = rt.cp.status().await.state_version;
+    let state_version = rt.state_version().await;
     let dns_stats = rt.dns.stats();
     let wireguard_registered = global_dialer_registry().get("wireguard").is_some();
     let posture = PrivacyPostureSnapshot {

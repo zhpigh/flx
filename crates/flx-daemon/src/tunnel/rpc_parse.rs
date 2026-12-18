@@ -42,21 +42,6 @@ fn bad_arg(field: &str, detail: &str) -> GuardrailError {
     GuardrailError::invalid_argument(field, detail)
 }
 
-pub(crate) fn validate_actor_kind(p: &Value) -> Result<(), GuardrailError> {
-    match p.get("actor_kind") {
-        None | Some(Value::Null) => Ok(()),
-        Some(Value::String(raw)) => {
-            let trimmed = raw.trim();
-            if trimmed.eq_ignore_ascii_case("human") || trimmed.eq_ignore_ascii_case("ai") {
-                Ok(())
-            } else {
-                Err(bad_arg("actor_kind", "actor_kind must be human or ai"))
-            }
-        }
-        Some(_) => Err(bad_arg("actor_kind", "actor_kind must be a string")),
-    }
-}
-
 fn opt_trimmed_str(obj: &JsonObj<'_>, key: &str) -> Result<Option<String>, GuardrailError> {
     let Some(raw) = obj.opt_str(key)? else {
         return Ok(None);
