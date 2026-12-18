@@ -18,10 +18,8 @@ enum SettingsExtraSectionsUI {
     ) -> AnyView {
         let modes = RoutingMode.allCases
         let curMode = viewModel.icebergEffectiveValue(for: "routing.mode").stringValue ?? viewModel.globalPreferredMode.rawValue
-        let activeExit = viewModel.routableUserNodes.isEmpty
-            ? localeStore.ui("iceberg.val.auto")
-            : viewModel.defaultExitDisplayName()
         let listenAddr = viewModel.resolvedListenAddress
+        let _ = openMainWindow
 
         let controlCard = stackedCard(title: localeStore.ui("settings.proxy.section_control"), p: p, rows: [
             labeledRow(icon: "power.circle", title: localeStore.ui("settings.sysproxy_state"), p: p, trailing: flxHList(spacing: 8, [
@@ -50,17 +48,6 @@ enum SettingsExtraSectionsUI {
             ) { sel in
                 flxTask { await viewModel.requestIcebergSet(key: "routing.mode", value: .string(modes[sel].rawValue), reason: "settings routing mode"); onSaved() }
             }).flxPad(.horizontal, 16).flxFrame(height: 50),
-            labeledRow(icon: "globe", title: localeStore.ui("flx.cfg.routing.exit_outbound.label"), p: p, trailing: flxHList(spacing: 8, [
-                flxText(activeExit, 12, .medium, p.textSecondary).flxLineLimit(1),
-                CraftBorderedButton(title: localeStore.ui("nav.nodes"), height: 28, horizontalPadding: 12, palette: p) {
-                    viewModel.selectPage(.connect); openMainWindow?()
-                }
-            ])).flxPad(.horizontal, 16).flxFrame(height: 50),
-            labeledRow(icon: "arrow.left.arrow.right", title: localeStore.ui("liveconn.open_entry"), p: p, trailing: CraftBorderedButton(
-                title: localeStore.ui("liveconn.open_entry"), height: 28, horizontalPadding: 12, palette: p
-            ) {
-                viewModel.openLiveConnectionsSheet(); openMainWindow?()
-            }).flxPad(.horizontal, 16).flxFrame(height: 50),
             labeledRow(
                 icon: "arrow.triangle.2.circlepath",
                 title: localeStore.ui("settings.auto_refresh_subs"),
@@ -69,10 +56,7 @@ enum SettingsExtraSectionsUI {
                 trailing: CraftToggleSwitch(isOn: viewModel.autoRefreshSubscriptionsEnabled, activeColor: p.accent, palette: p, compact: true) { next in
                     viewModel.setAutoRefreshSubscriptions(next); onSaved()
                 }
-            ).flxPad(flxEdge(16, 11)),
-            specToggleRow(key: "routing.sniffing", icon: "magnifyingglass", vm: viewModel, loc: localeStore, p: p, onSaved: onSaved),
-            specToggleRow(key: "dns.fake_ip", icon: "globe.badge.chevron.backward", vm: viewModel, loc: localeStore, p: p, onSaved: onSaved),
-            specToggleRow(key: "routing.strict_hold", icon: "lock.shield", vm: viewModel, loc: localeStore, p: p, onSaved: onSaved)
+            ).flxPad(flxEdge(16, 11))
         ])
 
         return flxVList(alignment: .leading, spacing: 16, [controlCard, routingCard])
@@ -89,7 +73,11 @@ enum SettingsExtraSectionsUI {
         let liq = viewModel.liquidStatus
         let onlinePeers = viewModel.meshPeers.filter { $0.linkTruth.isVerified }.count
         let totalPeers = max(viewModel.meshPeers.count, liq?.pairedNodesCount ?? 0)
-        let localName = (liq?.localNodeId.isEmpty == false) ? (liq?.localNodeId ?? "flx") : Host.current().localizedName ?? "Mac"
+        let rawNodeId = (liq?.localNodeId ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        let isOpaqueId = rawNodeId.isEmpty
+            || rawNodeId.lowercased().hasPrefix("flx://")
+            || (rawNodeId.count >= 24 && rawNodeId.allSatisfy { $0.isHexDigit || $0 == "-" })
+        let localName = isOpaqueId ? (Host.current().localizedName ?? "Mac") : rawNodeId
         let sharePolicies = ShareEgressPolicy.allCases
         let curShare = liq?.shareEgress ?? .auto
 
@@ -122,34 +110,21 @@ enum SettingsExtraSectionsUI {
         ])
 
         let circles = viewModel.wave3031.circles
-        let activeCircle = viewModel.activeSelectedCircle
-        let circleSummary = localeStore.ui("settings.mesh.circles_summary", params: [
-            "count": "\(max(1, circles.count))",
-            "name": activeCircle?.displayName ?? localeStore.ui("nav.mesh")
-        ])
-        var circleRows: [AnyView] = [
-            labeledRow(
-                icon: "person.2",
-                title: localeStore.ui("settings.mesh.circles_title"),
-                hint: circleSummary,
-                p: p,
-                trailing: CraftBorderedButton(title: localeStore.ui("settings.mesh.manage_devices"), height: 28, horizontalPadding: 12, palette: p) {
-                    viewModel.selectPage(.devices); openMainWindow?()
-                }
-            ).flxPad(flxEdge(16, 12))
-        ]
-        if circles.count > 1 {
-            let pills = flxHList(spacing: 6, circles.map { c in
-                let sel = c.circleId == activeCircle?.circleId
-                return _flxPlainBtn(
-                    flxText(c.displayName, 11.5, sel ? .semibold : .medium, sel ? p.sidebarSelectedText : p.textSecondary)
-                        .flxPad(.horizontal, 10).flxFrame(height: 24)
-                        .craftBoxSurface(fill: sel ? p.tileSelectedFill : p.badgeFill, border: sel ? p.tileSelectedBorder : .clear, radius: 6, lineWidth: 0.5)
-                ) { viewModel.wave3031.selectedCircleId = c.circleId }
-            })
-            circleRows.append(flxHList(spacing: 8, [pills, flxSpacer()]).flxPad(flxEdge(16, 10)))
+        guard circles.count > 1 else {
+            return statusCard
         }
-        let circlesCard = stackedCard(title: localeStore.ui("settings.mesh.circles_title"), p: p, rows: circleRows)
+        let activeCircle = viewModel.activeSelectedCircle
+        let pills = flxHList(spacing: 6, circles.map { c in
+            let sel = c.circleId == activeCircle?.circleId
+            return _flxPlainBtn(
+                flxText(c.displayName, 11.5, sel ? .semibold : .medium, sel ? p.sidebarSelectedText : p.textSecondary)
+                    .flxPad(.horizontal, 10).flxFrame(height: 24)
+                    .craftBoxSurface(fill: sel ? p.tileSelectedFill : p.badgeFill, border: sel ? p.tileSelectedBorder : .clear, radius: 6, lineWidth: 0.5)
+            ) { viewModel.wave3031.selectedCircleId = c.circleId }
+        })
+        let circlesCard = stackedCard(title: localeStore.ui("settings.mesh.circles_title"), p: p, rows: [
+            flxHList(spacing: 8, [pills, flxSpacer()]).flxPad(flxEdge(16, 12))
+        ])
         return flxVList(alignment: .leading, spacing: 16, [statusCard, circlesCard])
     }
 

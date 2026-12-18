@@ -159,6 +159,67 @@ func DevicesSelectedDeviceCard(
     ]).flxPad(16).craftElevatedCard(palette: palette, cornerRadius: 12)
 }
 
+/// Centered single-focus zero-device empty state for `DevicesView` (Phase 2):
+/// eliminates empty left/right split desert; single solid-inverted primary CTA (`Scan QR to Pair`)
+/// + light text link (`Enter Pairing Code`).
+@MainActor @inline(never)
+func DevicesZeroEmptyStateView(
+    viewModel: AppViewModel,
+    palette: FlxCraftPalette,
+    localeStore: GlobalLocaleStore,
+    onOpenPair: @escaping (Bool) -> Void
+) -> AnyView {
+    var topBanners: [AnyView] = []
+    if let err = viewModel.liquidError, !err.isEmpty {
+        topBanners.append(
+            flxHList(spacing: 8, [
+                CraftStatusDot(color: palette.statusRed, size: 6),
+                flxText(err, 12, .medium, palette.textPrimary).flxLineLimit(1),
+                flxSpacer(6),
+                _flxPlainBtn(flxIcon("xmark", 10, .semibold, palette.textTertiary).flxFrame(width: 20, height: 20)) {
+                    viewModel.liquidError = nil
+                }
+            ]).flxPad(.horizontal, 14).flxFrame(height: 36).craftElevatedCard(palette: palette, cornerRadius: 10)
+        )
+    }
+    if viewModel.firewallDiagnosis?.status == .blocked || viewModel.showFirewallClearedBanner {
+        topBanners.append(DevicesFirewallBannerCard(viewModel: viewModel, palette: palette, localeStore: localeStore))
+    }
+    let centerGuide = flxVList(spacing: 14, [
+        flxIcon("laptopcomputer.and.iphone", 20, .light, palette.textSecondary)
+            .flxFrame(width: 48, height: 48)
+            .craftBoxSurface(fill: palette.cardSurface, border: palette.cardBorder, radius: 12),
+        flxVList(spacing: 4, [
+            flxText(localeStore.ui("devices.empty_title"), 16, .semibold, palette.textPrimary),
+            flxText(localeStore.ui("devices.empty_hint"), 12.5, .regular, palette.textSecondary)
+                .flxTextAlign(.center).flxFlexFrame(maxWidth: 340)
+        ]),
+        flxVList(spacing: 10, [
+            CraftPrimaryButton(
+                title: localeStore.ui("devices.pair_scan_cta"),
+                systemImage: "qrcode",
+                height: 32,
+                horizontalPadding: 16,
+                fontSize: 12.5,
+                palette: palette
+            ) { onOpenPair(false) },
+            _flxPlainBtn(
+                flxText(localeStore.ui("devices.enter_code_btn"), 12, .medium, palette.textSecondary)
+                    .flxPad(.horizontal, 8).flxFrame(height: 24)
+            ) { onOpenPair(true) }
+        ]).flxPad(.top, 2)
+    ])
+    .flxFlexFrame(maxWidth: .infinity, maxHeight: .infinity)
+
+    if topBanners.isEmpty {
+        return centerGuide.flxFillBg(palette.stage)
+    }
+    return flxVList(alignment: .leading, spacing: 12, [
+        flxVList(alignment: .leading, spacing: 10, topBanners).flxPad(.top, 38).flxPad(.horizontal, 24),
+        centerGuide
+    ]).flxFlexFrame(maxWidth: .infinity, maxHeight: .infinity).flxFillBg(palette.stage)
+}
+
 enum DevicesDisplayHelper {
     static func symbol(for hostname: String) -> String {
         let lower = hostname.lowercased()

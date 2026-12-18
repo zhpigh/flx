@@ -16,6 +16,7 @@ SRC = ROOT / "scripts" / "ui-copy-6locales.json"
 BRAND_BLOB = ROOT / "scripts" / "brand-icons-mono.lzma"
 OUT = ROOT / "Sources" / "FlxCopyBlob" / "FlxCopyBlob.c"
 LOCALES = ["en", "zh-Hans", "zh-Hant", "ja", "de", "ar"]
+EXTENDED_LOCALES = ["ko", "fr", "es", "pt", "ru", "hi"]
 
 
 def _format_c_bytes(data: bytes) -> list[str]:
@@ -36,6 +37,11 @@ def main() -> int:
                 return 1
 
     key_idx = {k: i for i, k in enumerate(keys)}
+    tables = {loc: [entries[k][loc] for k in keys] for loc in LOCALES}
+    for loc in EXTENDED_LOCALES:
+        vals = [entries[k].get(loc, "") if isinstance(entries[k].get(loc), str) else "" for k in keys]
+        if any(vals):
+            tables[loc] = vals
     packed = {
         "k": keys,
         "w": {
@@ -43,7 +49,7 @@ def main() -> int:
             for w, ks in waves.items()
             if w != "base"
         },
-        "t": {loc: [entries[k][loc] for k in keys] for loc in LOCALES},
+        "t": tables,
     }
     raw = json.dumps(packed, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
     compressed = lzma.compress(raw, preset=9)
@@ -72,7 +78,7 @@ def main() -> int:
     ]
     OUT.parent.mkdir(parents=True, exist_ok=True)
     OUT.write_text("\n".join(lines), encoding="utf-8")
-    print(f"Packed {len(keys)} keys x {len(LOCALES)} locales: {len(raw):,} B -> {len(compressed):,} B + {len(brand_bytes):,} B brands")
+    print(f"Packed {len(keys)} keys x {len(tables)} locales: {len(raw):,} B -> {len(compressed):,} B + {len(brand_bytes):,} B brands")
     return 0
 
 

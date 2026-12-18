@@ -990,6 +990,25 @@
       "nodes.sub_fallback_title",
       "nodes.sub_used_quota",
       "nodes.subs_overview_title"
+    ],
+    "w78": [
+      "brain.add_modal_title",
+      "brain.provider.doubao",
+      "brain.scan_local_tools",
+      "devices.pair_scan_cta",
+      "iceberg.adv.config_file_label",
+      "iceberg.adv.reset_defaults_label",
+      "iceberg.adv.reveal_in_finder",
+      "liquid.share.always",
+      "liquid.share.auto",
+      "liquid.share.off",
+      "liveconn.rule_type.app",
+      "liveconn.rule_type.default",
+      "liveconn.rule_type.domain",
+      "liveconn.rule_type.ip",
+      "liveconn.rule_type.rule",
+      "liveconn.rule_type.service_pack",
+      "liveconn.view_btn"
     ]
   },
   "entries": {
@@ -1023,7 +1042,13 @@
       "zh-Hant": "測速",
       "ja": "速度計測",
       "de": "Tempo testen",
-      "ar": "فحص السرعة"
+      "ar": "فحص السرعة",
+      "ko": "속도 측정",
+      "fr": "Tester la vitesse",
+      "es": "Probar velocidad",
+      "pt": "Testar velocidade",
+      "ru": "Тест скорости",
+      "hi": "स्पीड टेस्ट"
     },
     "action.test_all_speed": {
       "en": "Test All",
@@ -1055,7 +1080,13 @@
       "zh-Hant": "取消",
       "ja": "キャンセル",
       "de": "Abbrechen",
-      "ar": "إلغاء"
+      "ar": "إلغاء",
+      "ko": "취소",
+      "fr": "Annuler",
+      "es": "Cancelar",
+      "pt": "Cancelar",
+      "ru": "Отмена",
+      "hi": "रद्द करें"
     },
     "add.choose_qr_image": {
       "en": "QR Image",
@@ -1375,7 +1406,13 @@
       "zh-Hant": "flx",
       "ja": "flx",
       "de": "flx",
-      "ar": "flx"
+      "ar": "flx",
+      "ko": "flx",
+      "fr": "flx",
+      "es": "flx",
+      "pt": "flx",
+      "ru": "flx",
+      "hi": "flx"
     },
     "connect.active_conns_count": {
       "en": "{count} active connections",
@@ -1679,7 +1716,13 @@
       "zh-Hant": "尚無已配對裝置",
       "ja": "ペアリング済みデバイスなし",
       "de": "Keine gekoppelten Geraete",
-      "ar": "لا توجد أجهزة مقترنة"
+      "ar": "لا توجد أجهزة مقترنة",
+      "ko": "페어링된 기기 없음",
+      "fr": "Aucun appareil jumelé",
+      "es": "Sin dispositivos vinculados",
+      "pt": "Nenhum dispositivo pareado",
+      "ru": "Нет сопряжённых устройств",
+      "hi": "कोई पेयर्ड डिवाइस नहीं"
     },
     "devices.enter_code_btn": {
       "en": "Enter Code",
@@ -1687,7 +1730,13 @@
       "zh-Hant": "輸入配對碼",
       "ja": "コード入力",
       "de": "Code eingeben",
-      "ar": "إدخال رمز"
+      "ar": "إدخال رمز",
+      "ko": "페어링 코드 입력",
+      "fr": "Saisir le code",
+      "es": "Ingresar código",
+      "pt": "Inserir código",
+      "ru": "Ввести код",
+      "hi": "पेयरिंग कोड दर्ज करें"
     },
     "devices.forget_confirm_body": {
       "en": "This removes permanent trust for \"{device}\" and revokes its shared subscriptions. Re-pairing will require approval.",
@@ -2943,7 +2992,13 @@
       "zh-Hant": "開啟主視窗",
       "ja": "ウィンドウを開く",
       "de": "Fenster oeffnen",
-      "ar": "فتح النافذة"
+      "ar": "فتح النافذة",
+      "ko": "창 열기",
+      "fr": "Ouvrir la fenêtre",
+      "es": "Abrir ventana",
+      "pt": "Abrir janela",
+      "ru": "Открыть окно",
+      "hi": "विंडो खोलें"
     },
     "menubar.quit": {
       "en": "Quit",
@@ -2951,7 +3006,13 @@
       "zh-Hant": "結束",
       "ja": "終了",
       "de": "Beenden",
-      "ar": "إنهاء"
+      "ar": "إنهاء",
+      "ko": "종료",
+      "fr": "Quitter",
+      "es": "Salir",
+      "pt": "Sair",
+      "ru": "Выход",
+      "hi": "बंद करें"
     },
     "mesh.kind_cascade": {
       "en": "Multi-Hop Relay",
@@ -3031,7 +3092,13 @@
       "zh-Hant": "直連",
       "ja": "ダイレクト",
       "de": "Direkt",
-      "ar": "مباشر"
+      "ar": "مباشر",
+      "ko": "직접 연결",
+      "fr": "Direct",
+      "es": "Directo",
+      "pt": "Direto",
+      "ru": "Напрямую",
+      "hi": "डायरेक्ट"
     },
     "mode.global": {
       "en": "Global",
@@ -3039,7 +3106,13 @@
       "zh-Hant": "全域",
       "ja": "グローバル",
       "de": "Global",
-      "ar": "شامل"
+      "ar": "شامل",
+      "ko": "전체",
+      "fr": "Global",
+      "es": "Global",
+      "pt": "Global",
+      "ru": "Глобальный",
+      "hi": "ग्लोबल"
     },
     "mode.rule": {
       "en": "Rule",
@@ -3047,7 +3120,13 @@
       "zh-Hant": "規則",
       "ja": "ルール",
       "de": "Regel",
-      "ar": "قواعد"
+      "ar": "قواعد",
+      "ko": "규칙",
+      "fr": "Règles",
+      "es": "Reglas",
+      "pt": "Regras",
+      "ru": "Правила",
+      "hi": "नियम"
     },
     "mode.summary.direct": {
       "en": "Direct · No proxy",
@@ -3103,7 +3182,13 @@
       "zh-Hant": "首頁",
       "ja": "ホーム",
       "de": "Start",
-      "ar": "الرئيسية"
+      "ar": "الرئيسية",
+      "ko": "홈",
+      "fr": "Accueil",
+      "es": "Inicio",
+      "pt": "Início",
+      "ru": "Главная",
+      "hi": "होम"
     },
     "nav.logs": {
       "en": "Logs",
@@ -3119,7 +3204,13 @@
       "zh-Hant": "暢聯",
       "ja": "メッシュ",
       "de": "Mesh",
-      "ar": "الشبكة"
+      "ar": "الشبكة",
+      "ko": "메시",
+      "fr": "Maillage",
+      "es": "Malla",
+      "pt": "Malha",
+      "ru": "Сеть",
+      "hi": "मेश"
     },
     "nav.nodes": {
       "en": "Nodes",
@@ -3127,7 +3218,13 @@
       "zh-Hant": "節點",
       "ja": "ノード",
       "de": "Knoten",
-      "ar": "العقد"
+      "ar": "العقد",
+      "ko": "노드",
+      "fr": "Nœuds",
+      "es": "Nodos",
+      "pt": "Nós",
+      "ru": "Узлы",
+      "hi": "नोड्स"
     },
     "nav.rules": {
       "en": "Rules",
@@ -3135,7 +3232,13 @@
       "zh-Hant": "規則",
       "ja": "ルール",
       "de": "Regeln",
-      "ar": "القواعد"
+      "ar": "القواعد",
+      "ko": "규칙",
+      "fr": "Règles",
+      "es": "Reglas",
+      "pt": "Regras",
+      "ru": "Правила",
+      "hi": "नियम"
     },
     "nav.settings": {
       "en": "Settings",
@@ -3143,7 +3246,13 @@
       "zh-Hant": "設定",
       "ja": "設定",
       "de": "Einstellungen",
-      "ar": "الإعدادات"
+      "ar": "الإعدادات",
+      "ko": "설정",
+      "fr": "Réglages",
+      "es": "Ajustes",
+      "pt": "Configurações",
+      "ru": "Настройки",
+      "hi": "सेटिंग्स"
     },
     "nodes.auto_select_badge": {
       "en": "Fastest",
@@ -3183,7 +3292,13 @@
       "zh-Hant": "自動選擇",
       "ja": "自動選択",
       "de": "Automatisch",
-      "ar": "اختيار تلقائي"
+      "ar": "اختيار تلقائي",
+      "ko": "자동 선택",
+      "fr": "Sélection auto",
+      "es": "Selección automática",
+      "pt": "Seleção automática",
+      "ru": "Автовыбор",
+      "hi": "ऑटो चुनें"
     },
     "nodes.ctx_add_node": {
       "en": "Add Node",
@@ -3663,7 +3778,8 @@
       "zh-Hant": "所有提醒均在本機產生，不經過任何外部推播伺服器。",
       "ja": "すべての通知は Mac 内で生成され、外部サーバーを経由しません。",
       "de": "Alle Hinweise werden rein lokal auf deinem Mac erzeugt.",
-      "ar": "تُنشأ جميع التنبيهات محليًا على جهازك دون أي خوادم إرسال خارجية."
+      "ar": "تُنشأ جميع التنبيهات محليًا على جهازك دون أي خوادم إرسال خارجية.",
+      "ko": "알림은 기기 내에서만 생성되며 민감한 정보는 자동으로 가려집니다."
     },
     "perm.notifications.title": {
       "en": "Status Notifications",
@@ -3671,7 +3787,13 @@
       "zh-Hant": "連線狀態提醒",
       "ja": "ステータス通知",
       "de": "Statusmeldungen",
-      "ar": "إشعارات الحالة"
+      "ar": "إشعارات الحالة",
+      "ko": "알림",
+      "fr": "Notifications",
+      "es": "Notificaciones",
+      "pt": "Notificações",
+      "ru": "Уведомления",
+      "hi": "सूचनाएं"
     },
     "perm.open_settings": {
       "en": "Open Settings",
@@ -3759,15 +3881,27 @@
       "zh-Hant": "語言",
       "ja": "言語",
       "de": "Sprache",
-      "ar": "اللغة"
+      "ar": "اللغة",
+      "ko": "언어",
+      "fr": "Langue",
+      "es": "Idioma",
+      "pt": "Idioma",
+      "ru": "Язык",
+      "hi": "भाषा"
     },
     "prefs.language.follow_system": {
-      "en": "Follow System ({lang})",
-      "zh-Hans": "跟随系统（{lang}）",
-      "zh-Hant": "跟隨系統（{lang}）",
-      "ja": "システムに従う ({lang})",
-      "de": "System folgen ({lang})",
-      "ar": "اتّباع النظام ({lang})"
+      "en": "System",
+      "zh-Hans": "系统",
+      "zh-Hant": "系統",
+      "ja": "システム",
+      "de": "System",
+      "ar": "النظام",
+      "ko": "시스템",
+      "fr": "Système",
+      "es": "Sistema",
+      "pt": "Sistema",
+      "ru": "Система",
+      "hi": "सिस्टम"
     },
     "prefs.language.no_match": {
       "en": "No matching language",
@@ -3778,12 +3912,18 @@
       "ar": "لا توجد لغة مطابقة"
     },
     "prefs.language.search": {
-      "en": "Search 200 languages...",
-      "zh-Hans": "搜索全球 200 种语言...",
-      "zh-Hant": "搜尋全球 200 種語言...",
-      "ja": "200言語を検索...",
-      "de": "200 Sprachen durchsuchen...",
-      "ar": "ابحث في 200 لغة..."
+      "en": "Search languages...",
+      "zh-Hans": "搜索语言...",
+      "zh-Hant": "搜尋語言...",
+      "ja": "言語を検索...",
+      "de": "Sprachen suchen...",
+      "ar": "البحث في اللغات...",
+      "ko": "언어 검색...",
+      "fr": "Rechercher une langue...",
+      "es": "Buscar idiomas...",
+      "pt": "Pesquisar idiomas...",
+      "ru": "Поиск языков...",
+      "hi": "भाषाएँ खोजें..."
     },
     "prefs.theme": {
       "en": "Appearance",
@@ -3791,7 +3931,13 @@
       "zh-Hant": "外觀",
       "ja": "外観",
       "de": "Erscheinungsbild",
-      "ar": "المظهر"
+      "ar": "المظهر",
+      "ko": "외관",
+      "fr": "Apparence",
+      "es": "Apariencia",
+      "pt": "Aparência",
+      "ru": "Оформление",
+      "hi": "रूप"
     },
     "prefs.theme.dark": {
       "en": "Dark",
@@ -3799,7 +3945,13 @@
       "zh-Hant": "深色",
       "ja": "ダーク",
       "de": "Dunkel",
-      "ar": "داكن"
+      "ar": "داكن",
+      "ko": "다크",
+      "fr": "Sombre",
+      "es": "Oscuro",
+      "pt": "Escuro",
+      "ru": "Тёмная",
+      "hi": "डार्क"
     },
     "prefs.theme.light": {
       "en": "Light",
@@ -3807,7 +3959,13 @@
       "zh-Hant": "淺色",
       "ja": "ライト",
       "de": "Hell",
-      "ar": "فاتح"
+      "ar": "فاتح",
+      "ko": "라이트",
+      "fr": "Clair",
+      "es": "Claro",
+      "pt": "Claro",
+      "ru": "Светлая",
+      "hi": "लाइट"
     },
     "prefs.theme.system": {
       "en": "System",
@@ -3815,7 +3973,13 @@
       "zh-Hant": "系統",
       "ja": "システム",
       "de": "System",
-      "ar": "النظام"
+      "ar": "النظام",
+      "ko": "시스템",
+      "fr": "Système",
+      "es": "Sistema",
+      "pt": "Sistema",
+      "ru": "Система",
+      "hi": "सिस्टम"
     },
     "recover.btn": {
       "en": "Hot Recover",
@@ -4311,7 +4475,13 @@
       "zh-Hant": "分流規則",
       "ja": "振り分けルール",
       "de": "Routing-Regeln",
-      "ar": "قواعد التوجيه"
+      "ar": "قواعد التوجيه",
+      "ko": "라우팅 규칙",
+      "fr": "Règles de routage",
+      "es": "Reglas de enrutamiento",
+      "pt": "Regras de roteamento",
+      "ru": "Правила маршрутизации",
+      "hi": "रूटिंग नियम"
     },
     "rules.region.AU": {
       "en": "Australia",
@@ -4839,7 +5009,13 @@
       "zh-Hant": "開機自動啟動",
       "ja": "ログイン時に自動起動",
       "de": "Bei Anmeldung starten",
-      "ar": "التشغيل عند تسجيل الدخول"
+      "ar": "التشغيل عند تسجيل الدخول",
+      "ko": "로그인 시 자동 실행",
+      "fr": "Ouvrir à la session",
+      "es": "Iniciar al arrancar",
+      "pt": "Iniciar com o sistema",
+      "ru": "Запуск при входе",
+      "hi": "लॉगिन पर शुरू करें"
     },
     "settings.launch_at_login_approval": {
       "en": "Approve flx in System Settings → Login Items to finish setup.",
@@ -4863,7 +5039,13 @@
       "zh-Hant": "登入電腦時於選單列靜默啟動 flx。",
       "ja": "サインイン時にメニューバーで静かに flx を起動します。",
       "de": "Startet flx beim Anmelden unauffällig in der Menüleiste.",
-      "ar": "تشغيل flx بهدوء في شريط القوائم عند بدء الجلسة."
+      "ar": "تشغيل flx بهدوء في شريط القوائم عند بدء الجلسة.",
+      "ko": "Mac을 켤 때 백그라운드에서 flx 실행",
+      "fr": "Démarrer flx discrètement au démarrage",
+      "es": "Iniciar flx en segundo plano al encender tu Mac",
+      "pt": "Iniciar o flx em segundo plano ao ligar o Mac",
+      "ru": "Запускать flx в фоне при включении Mac",
+      "hi": "Mac चालू होने पर flx को बैकग्राउंड में चलाएँ"
     },
     "settings.local_proxy": {
       "en": "Local Proxy",
@@ -4927,7 +5109,13 @@
       "zh-Hant": "設定",
       "ja": "設定",
       "de": "Einstellungen",
-      "ar": "الإعدادات"
+      "ar": "الإعدادات",
+      "ko": "설정",
+      "fr": "Réglages",
+      "es": "Ajustes",
+      "pt": "Configurações",
+      "ru": "Настройки",
+      "hi": "सेटिंग्स"
     },
     "status.connected": {
       "en": "Connected",
@@ -4935,7 +5123,13 @@
       "zh-Hant": "已連線",
       "ja": "接続済み",
       "de": "Verbunden",
-      "ar": "متصل"
+      "ar": "متصل",
+      "ko": "연결됨",
+      "fr": "Connecté",
+      "es": "Conectado",
+      "pt": "Conectado",
+      "ru": "Подключено",
+      "hi": "कनेक्टेड"
     },
     "status.disconnected": {
       "en": "Not Connected",
@@ -4943,7 +5137,13 @@
       "zh-Hant": "未連線",
       "ja": "未接続",
       "de": "Getrennt",
-      "ar": "غير متصل"
+      "ar": "غير متصل",
+      "ko": "연결 안 됨",
+      "fr": "Déconnecté",
+      "es": "Desconectado",
+      "pt": "Desconectado",
+      "ru": "Отключено",
+      "hi": "डिस्कनेक्टेड"
     },
     "status.offline": {
       "en": "Service Offline",
@@ -4951,7 +5151,13 @@
       "zh-Hant": "服務未啟動",
       "ja": "サービス停止中",
       "de": "Dienst offline",
-      "ar": "الخدمة متوقفة"
+      "ar": "الخدمة متوقفة",
+      "ko": "오프라인",
+      "fr": "Hors ligne",
+      "es": "Sin conexión",
+      "pt": "Offline",
+      "ru": "Не в сети",
+      "hi": "ऑफ़लाइन"
     },
     "status.reconnecting": {
       "en": "Connecting...",
@@ -4959,7 +5165,13 @@
       "zh-Hant": "連線中...",
       "ja": "接続中...",
       "de": "Verbinde...",
-      "ar": "جارٍ الاتصال..."
+      "ar": "جارٍ الاتصال...",
+      "ko": "다시 연결 중…",
+      "fr": "Reconnexion…",
+      "es": "Reconectando…",
+      "pt": "Reconectando…",
+      "ru": "Переподключение…",
+      "hi": "पुनः कनेक्ट हो रहा है…"
     },
     "subs.clean_short": {
       "en": "Clean",
@@ -5679,7 +5891,13 @@
       "zh-Hant": "AI 與模型",
       "ja": "AI とモデル",
       "de": "KI & Modelle",
-      "ar": "الذكاء الاصطناعي والنماذج"
+      "ar": "الذكاء الاصطناعي والنماذج",
+      "ko": "AI 및 모델",
+      "fr": "IA et modèles",
+      "es": "IA y modelos",
+      "pt": "IA e modelos",
+      "ru": "ИИ и модели",
+      "hi": "AI और मॉडल"
     },
     "brain.tabs.local": {
       "en": "Local Tools",
@@ -5687,7 +5905,13 @@
       "zh-Hant": "本機工具",
       "ja": "ローカルツール",
       "de": "Lokale Werkzeuge",
-      "ar": "أدوات محلية"
+      "ar": "أدوات محلية",
+      "ko": "로컬 도구",
+      "fr": "Outils locaux",
+      "es": "Herramientas locales",
+      "pt": "Ferramentas locais",
+      "ru": "Локальные инструменты",
+      "hi": "स्थानीय टूल"
     },
     "brain.tabs.cloud": {
       "en": "Cloud Models",
@@ -5695,7 +5919,13 @@
       "zh-Hant": "雲端模型",
       "ja": "クラウドモデル",
       "de": "Cloud-Modelle",
-      "ar": "نماذج سحابية"
+      "ar": "نماذج سحابية",
+      "ko": "클라우드 모델",
+      "fr": "Modèles cloud",
+      "es": "Modelos en la nube",
+      "pt": "Modelos na nuvem",
+      "ru": "Облачные модели",
+      "hi": "क्लाउड मॉडल"
     },
     "brain.tabs.external": {
       "en": "External Assistants",
@@ -5703,7 +5933,13 @@
       "zh-Hant": "外部助手",
       "ja": "外部アシスタント",
       "de": "Externe Assistenten",
-      "ar": "مساعدون خارجيون"
+      "ar": "مساعدون خارجيون",
+      "ko": "외부 어시스턴트",
+      "fr": "Assistants externes",
+      "es": "Asistentes externos",
+      "pt": "Assistentes externos",
+      "ru": "Внешние ассистенты",
+      "hi": "बाहरी सहायक"
     },
     "brain.primary.badge": {
       "en": "Primary",
@@ -5711,7 +5947,13 @@
       "zh-Hant": "目前主力",
       "ja": "メイン",
       "de": "Primär",
-      "ar": "الأساسي"
+      "ar": "الأساسي",
+      "ko": "현재 메인",
+      "fr": "Principal",
+      "es": "Principal",
+      "pt": "Principal",
+      "ru": "Основной",
+      "hi": "प्राइमरी"
     },
     "brain.primary.set": {
       "en": "Set as Primary",
@@ -5719,7 +5961,13 @@
       "zh-Hant": "設為主力",
       "ja": "メインに設定",
       "de": "Als Primär wählen",
-      "ar": "تعيين كأساسي"
+      "ar": "تعيين كأساسي",
+      "ko": "메인으로 설정",
+      "fr": "Définir principal",
+      "es": "Fijar principal",
+      "pt": "Definir principal",
+      "ru": "Сделать основным",
+      "hi": "प्राइमरी सेट करें"
     },
     "brain.primary.ready_shared": {
       "en": "Ready",
@@ -5735,7 +5983,8 @@
       "zh-Hant": "基礎本機能力已就緒",
       "ja": "基本ローカル機能は利用可能",
       "de": "Lokale Grundfunktionen bereit",
-      "ar": "القدرات المحلية الأساسية جاهزة"
+      "ar": "القدرات المحلية الأساسية جاهزة",
+      "ko": "기본 로컬 기능 준비됨"
     },
     "brain.empty.subtitle": {
       "en": "Connect any local tool or cloud model to automatically match the right capability.",
@@ -5751,7 +6000,8 @@
       "zh-Hant": "安裝本機免費模型",
       "ja": "無料ローカルモデルを導入",
       "de": "Kostenloses lokales Modell",
-      "ar": "تثبيت نموذج محلي مجاني"
+      "ar": "تثبيت نموذج محلي مجاني",
+      "ko": "무료 로컬 모델 설치"
     },
     "brain.empty.borrow_lease": {
       "en": "Scan Shared Pass",
@@ -5759,7 +6009,8 @@
       "zh-Hant": "掃碼借用朋友租約",
       "ja": "共有パスをスキャン",
       "de": "Geteilten Pass scannen",
-      "ar": "مسح تصريح مشترك"
+      "ar": "مسح تصريح مشترك",
+      "ko": "공유 패스 스캔"
     },
     "brain.account.auto_switch": {
       "en": "Auto-switch on limit",
@@ -5767,7 +6018,8 @@
       "zh-Hant": "額度不足自動切換",
       "ja": "上限時に自動切替",
       "de": "Bei Limit automatisch wechseln",
-      "ar": "التبديل التلقائي عند الحد"
+      "ar": "التبديل التلقائي عند الحد",
+      "ko": "한도 도달 시 자동 전환"
     },
     "brain.account.active": {
       "en": "Active",
@@ -5775,7 +6027,13 @@
       "zh-Hant": "活躍",
       "ja": "使用中",
       "de": "Aktiv",
-      "ar": "نشط"
+      "ar": "نشط",
+      "ko": "활성",
+      "fr": "Actif",
+      "es": "Activo",
+      "pt": "Ativo",
+      "ru": "Активен",
+      "hi": "सक्रिय"
     },
     "brain.account.standby": {
       "en": "Standby",
@@ -5783,7 +6041,13 @@
       "zh-Hant": "待命",
       "ja": "待機中",
       "de": "Bereit",
-      "ar": "احتياطي"
+      "ar": "احتياطي",
+      "ko": "대기",
+      "fr": "En veille",
+      "es": "En espera",
+      "pt": "Em espera",
+      "ru": "В резерве",
+      "hi": "स्टैंडबाय"
     },
     "brain.account.cooldown": {
       "en": "Resets at {time}",
@@ -5791,7 +6055,8 @@
       "zh-Hant": "冷卻至 {time}",
       "ja": "{time} まで待機",
       "de": "Pause bis {time}",
-      "ar": "تهدئة حتى {time}"
+      "ar": "تهدئة حتى {time}",
+      "ko": "{time}까지 대기"
     },
     "brain.local.logged_in": {
       "en": "Signed in",
@@ -5799,7 +6064,13 @@
       "zh-Hant": "已登入",
       "ja": "ログイン済み",
       "de": "Angemeldet",
-      "ar": "تم تسجيل الدخول"
+      "ar": "تم تسجيل الدخول",
+      "ko": "로그인됨",
+      "fr": "Connecté",
+      "es": "Conectado",
+      "pt": "Conectado",
+      "ru": "Вход выполнен",
+      "hi": "लॉग इन"
     },
     "brain.local.models_count": {
       "en": "{count} local models · offline",
@@ -5839,7 +6110,8 @@
       "zh-Hant": "輸入存取金鑰（僅存本機）",
       "ja": "アクセスキーを入力（端末内保存）",
       "de": "Zugriffsschlüssel eingeben (nur lokal)",
-      "ar": "أدخل مفتاح الوصول (يُحفظ محلياً فقط)"
+      "ar": "أدخل مفتاح الوصول (يُحفظ محلياً فقط)",
+      "ko": "액세스 키 입력 (기기 내 저장)"
     },
     "brain.cloud.test_fetch": {
       "en": "Test & Fetch Models",
@@ -5847,7 +6119,8 @@
       "zh-Hant": "測試並拉取模型",
       "ja": "接続テストして取得",
       "de": "Testen & Modelle laden",
-      "ar": "اختبار وجلب النماذج"
+      "ar": "اختبار وجلب النماذج",
+      "ko": "테스트 및 모델 불러오기"
     },
     "brain.cloud.model_or_endpoint_required": {
       "en": "Select a model or enter a server address first",
@@ -5863,7 +6136,8 @@
       "zh-Hant": "測試所選速度",
       "ja": "選択モデルの速度計測",
       "de": "Auswahl-Tempo testen",
-      "ar": "اختبار سرعة المحدد"
+      "ar": "اختبار سرعة المحدد",
+      "ko": "선택 모델 속도 측정"
     },
     "brain.cloud.sort_fastest": {
       "en": "Sort by Fastest",
@@ -5871,7 +6145,8 @@
       "zh-Hant": "按最快排序",
       "ja": "速い順に並べ替え",
       "de": "Nach Tempo sortieren",
-      "ar": "ترتيب حسب الأسرع"
+      "ar": "ترتيب حسب الأسرع",
+      "ko": "빠른 순 정렬"
     },
     "brain.cloud.custom": {
       "en": "Custom Compatible Service",
@@ -5879,7 +6154,8 @@
       "zh-Hant": "自訂相容介面",
       "ja": "カスタム互換サービス",
       "de": "Eigener kompatibler Dienst",
-      "ar": "واجهة متوافقة مخصصة"
+      "ar": "واجهة متوافقة مخصصة",
+      "ko": "사용자 지정 호환 API"
     },
     "brain.cloud.unconfigured": {
       "en": "Not configured",
@@ -5911,7 +6187,8 @@
       "zh-Hant": "該模型已停止服務",
       "ja": "このモデルは終了しました",
       "de": "Modell eingestellt",
-      "ar": "توقف هذا النموذج عن الخدمة"
+      "ar": "توقف هذا النموذج عن الخدمة",
+      "ko": "서비스가 종료된 모델"
     },
     "brain.cloud.switch_recommended": {
       "en": "Switch to Recommended",
@@ -5919,7 +6196,8 @@
       "zh-Hant": "切換至推薦新版",
       "ja": "推奨モデルに切替",
       "de": "Zur Empfehlung wechseln",
-      "ar": "التبديل للإصدار الموصى به"
+      "ar": "التبديل للإصدار الموصى به",
+      "ko": "추천 모델로 전환"
     },
     "brain.cloud.route_label": {
       "en": "Network Connection",
@@ -5959,7 +6237,8 @@
       "zh-Hant": "跟隨 flx 智慧分流",
       "ja": "flx スマート経路に従う",
       "de": "flx Smart-Routing",
-      "ar": "اتباع التوجيه الذكي من flx"
+      "ar": "اتباع التوجيه الذكي من flx",
+      "ko": "flx 스마트 경로 따르기"
     },
     "brain.route.direct": {
       "en": "Direct",
@@ -5967,7 +6246,8 @@
       "zh-Hant": "直連",
       "ja": "直接接続",
       "de": "Direkt",
-      "ar": "مباشر"
+      "ar": "مباشر",
+      "ko": "직접 연결"
     },
     "brain.route.via_flx": {
       "en": "Via flx",
@@ -5975,7 +6255,8 @@
       "zh-Hant": "走 flx",
       "ja": "flx 経由",
       "de": "Über flx",
-      "ar": "عبر flx"
+      "ar": "عبر flx",
+      "ko": "flx 경유"
     },
     "brain.thinking.label": {
       "en": "Thinking Depth",
@@ -5983,7 +6264,13 @@
       "zh-Hant": "思考深度",
       "ja": "思考の深さ",
       "de": "Denktiefe",
-      "ar": "عمق التفكير"
+      "ar": "عمق التفكير",
+      "ko": "사고 깊이",
+      "fr": "Profondeur de réflexion",
+      "es": "Profundidad de análisis",
+      "pt": "Profundidade de análise",
+      "ru": "Глубина размышления",
+      "hi": "विचार गहराई"
     },
     "brain.thinking.auto": {
       "en": "Auto",
@@ -5991,7 +6278,13 @@
       "zh-Hant": "自動",
       "ja": "自動",
       "de": "Auto",
-      "ar": "تلقائي"
+      "ar": "تلقائي",
+      "ko": "자동",
+      "fr": "Auto",
+      "es": "Automático",
+      "pt": "Automático",
+      "ru": "Авто",
+      "hi": "स्वतः"
     },
     "brain.thinking.off": {
       "en": "Off",
@@ -5999,7 +6292,13 @@
       "zh-Hant": "關閉",
       "ja": "オフ",
       "de": "Aus",
-      "ar": "إيقاف"
+      "ar": "إيقاف",
+      "ko": "끄기",
+      "fr": "Désactivé",
+      "es": "Desactivado",
+      "pt": "Desativado",
+      "ru": "Выкл.",
+      "hi": "बंद"
     },
     "brain.thinking.low": {
       "en": "Low",
@@ -6007,7 +6306,13 @@
       "zh-Hant": "低",
       "ja": "低",
       "de": "Niedrig",
-      "ar": "منخفض"
+      "ar": "منخفض",
+      "ko": "낮음",
+      "fr": "Faible",
+      "es": "Baja",
+      "pt": "Baixa",
+      "ru": "Низкая",
+      "hi": "कम"
     },
     "brain.thinking.medium": {
       "en": "Medium",
@@ -6015,7 +6320,13 @@
       "zh-Hant": "中",
       "ja": "中",
       "de": "Mittel",
-      "ar": "متوسط"
+      "ar": "متوسط",
+      "ko": "보통",
+      "fr": "Moyenne",
+      "es": "Media",
+      "pt": "Média",
+      "ru": "Средняя",
+      "hi": "मध्यम"
     },
     "brain.thinking.high": {
       "en": "High",
@@ -6023,7 +6334,13 @@
       "zh-Hant": "高",
       "ja": "高",
       "de": "Hoch",
-      "ar": "مرتفع"
+      "ar": "مرتفع",
+      "ko": "높음",
+      "fr": "Élevée",
+      "es": "Alta",
+      "pt": "Alta",
+      "ru": "Высокая",
+      "hi": "उच्च"
     },
     "brain.guardrail.qa_only": {
       "en": "Q&A Only",
@@ -6031,7 +6348,13 @@
       "zh-Hant": "僅問答",
       "ja": "質問応答のみ",
       "de": "Nur Fragen",
-      "ar": "أسئلة وأجوبة فقط"
+      "ar": "أسئلة وأجوبة فقط",
+      "ko": "질의응답만",
+      "fr": "Questions uniquement",
+      "es": "Solo preguntas",
+      "pt": "Somente perguntas",
+      "ru": "Только ответы",
+      "hi": "केवल प्रश्न-उत्तर"
     },
     "brain.guardrail.confirm_local": {
       "en": "Ask Before Acting",
@@ -6039,7 +6362,13 @@
       "zh-Hant": "需本機確認",
       "ja": "本機で確認",
       "de": "Lokal bestätigen",
-      "ar": "تأكيد محلي مطلوب"
+      "ar": "تأكيد محلي مطلوب",
+      "ko": "기기에서 확인",
+      "fr": "Confirmer avant action",
+      "es": "Pedir confirmación",
+      "pt": "Pedir confirmação",
+      "ru": "Подтверждать локально",
+      "hi": "कार्रवाई से पहले पूछें"
     },
     "brain.guardrail.auto_allowed": {
       "en": "Auto Within Scope",
@@ -6047,7 +6376,13 @@
       "zh-Hant": "授權自動",
       "ja": "範囲内で自動実行",
       "de": "Im Rahmen automatisch",
-      "ar": "تلقائي ضمن النطاق"
+      "ar": "تلقائي ضمن النطاق",
+      "ko": "허용 범위 내 자동",
+      "fr": "Auto dans le périmètre",
+      "es": "Auto dentro del alcance",
+      "pt": "Auto no escopo",
+      "ru": "Авто в пределах прав",
+      "hi": "अनुमत सीमा में स्वतः"
     },
     "brain.guardrail.qa_only.desc": {
       "en": "Text replies only. Cannot read local files or run actions.",
@@ -6095,7 +6430,8 @@
       "zh-Hant": "跟隨主力（自動匹配）",
       "ja": "メインに従う（自動）",
       "de": "Primär folgen (Auto)",
-      "ar": "اتباع الأساسي (تلقائي)"
+      "ar": "اتباع الأساسي (تلقائي)",
+      "ko": "기본 따르기 (자동)"
     },
     "brain.scene.planning": {
       "en": "Thinking & Planning",
@@ -6103,7 +6439,8 @@
       "zh-Hant": "日常思考與規劃",
       "ja": "思考と計画",
       "de": "Denken & Planen",
-      "ar": "التفكير والتخطيط اليومي"
+      "ar": "التفكير والتخطيط اليومي",
+      "ko": "일상 사고 및 계획"
     },
     "brain.scene.planning.desc": {
       "en": "Plan tasks, draft writing, and compose rules",
@@ -6119,7 +6456,8 @@
       "zh-Hant": "即時語音與看螢幕",
       "ja": "リアルタイム音声・画面",
       "de": "Live-Sprache & Bildschirm",
-      "ar": "الصوت المباشر ومشاركة الشاشة"
+      "ar": "الصوت المباشر ومشاركة الشاشة",
+      "ko": "실시간 음성 및 화면"
     },
     "brain.scene.realtime.desc": {
       "en": "Talk live while viewing the screen together",
@@ -6135,7 +6473,8 @@
       "zh-Hant": "極速翻譯與摘要",
       "ja": "高速翻訳・要約",
       "de": "Schnellübersetzung & Zusammenfassung",
-      "ar": "الترجمة السريعة والتلخيص"
+      "ar": "الترجمة السريعة والتلخيص",
+      "ko": "빠른 번역 및 요약"
     },
     "brain.scene.fast.desc": {
       "en": "Quick translation, polishing, and long-read summaries",
@@ -6151,7 +6490,8 @@
       "zh-Hant": "識圖與精準定位",
       "ja": "画像認識・精密操作",
       "de": "Bilderkennung & Präzision",
-      "ar": "التعرف على الصور وتحديد المواضع"
+      "ar": "التعرف على الصور وتحديد المواضع",
+      "ko": "이미지 인식 및 정밀 위치"
     },
     "brain.scene.vision.desc": {
       "en": "Read images and pinpoint interface controls",
@@ -6167,7 +6507,8 @@
       "zh-Hant": "隱私與離線兜底",
       "ja": "プライバシー・オフライン",
       "de": "Datenschutz & Offline-Schutz",
-      "ar": "الخصوصية والاحتياطي دون اتصال"
+      "ar": "الخصوصية والاحتياطي دون اتصال",
+      "ko": "개인정보 및 오프라인 보호"
     },
     "brain.scene.offline.desc": {
       "en": "Password fields, private windows, and offline mode (local models only)",
@@ -6231,7 +6572,13 @@
       "zh-Hant": "同步 / 分享",
       "ja": "同期 / 共有",
       "de": "Sync / Teilen",
-      "ar": "مزامنة / مشاركة"
+      "ar": "مزامنة / مشاركة",
+      "ko": "동기화 / 공유",
+      "fr": "Synchroniser / Partager",
+      "es": "Sincronizar / Compartir",
+      "pt": "Sincronizar / Compartilhar",
+      "ru": "Синхронизация / Доступ",
+      "hi": "सिंक / शेयर"
     },
     "brain.share.step1": {
       "en": "Step 1 · Choose target",
@@ -6255,7 +6602,8 @@
       "zh-Hant": "我的主力裝置",
       "ja": "自分のメイン端末",
       "de": "Meine Hauptgeräte",
-      "ar": "أجهزتي الرئيسية"
+      "ar": "أجهزتي الرئيسية",
+      "ko": "내 주 기기"
     },
     "brain.share.my_devices.local": {
       "en": "Mac, phone, or tablet · Borrow this computer securely over private tunnel",
@@ -6279,7 +6627,8 @@
       "zh-Hant": "我的穿戴與小裝置",
       "ja": "ウェアラブル・小型端末",
       "de": "Wearables & Zubehör",
-      "ar": "أجهزتي القابلة للارتداء"
+      "ar": "أجهزتي القابلة للارتداء",
+      "ko": "웨어러블 및 소형 기기"
     },
     "brain.share.wearables.desc": {
       "en": "Watch, glasses, earbuds, car · Zero-key borrowing so losing it never leaks keys",
@@ -6295,7 +6644,8 @@
       "zh-Hant": "分享給他人",
       "ja": "他の人に共有",
       "de": "Mit anderen teilen",
-      "ar": "مشاركة مع الآخرين"
+      "ar": "مشاركة مع الآخرين",
+      "ko": "다른 사람과 공유"
     },
     "brain.share.others.local": {
       "en": "Family or friends · Answer-only sandbox (no access to your files or actions)",
@@ -6423,7 +6773,13 @@
       "zh-Hant": "立即撤銷",
       "ja": "今すぐ取り消す",
       "de": "Sofort widerrufen",
-      "ar": "إلغاء فوري"
+      "ar": "إلغاء فوري",
+      "ko": "즉시 철회",
+      "fr": "Révoquer maintenant",
+      "es": "Revocar ahora",
+      "pt": "Revogar agora",
+      "ru": "Отозвать сейчас",
+      "hi": "अभी निरस्त करें"
     },
     "brain.share.remove_device": {
       "en": "Remove Trusted Device",
@@ -6431,7 +6787,8 @@
       "zh-Hant": "移除信任裝置",
       "ja": "信頼済み端末を削除",
       "de": "Vertrauenswürdiges Gerät entfernen",
-      "ar": "إزالة جهاز موثوق"
+      "ar": "إزالة جهاز موثوق",
+      "ko": "신뢰 기기 제거"
     },
     "brain.share.sync_summary": {
       "en": "Secure sync · {devices} devices · {leases} active passes",
@@ -6471,7 +6828,13 @@
       "zh-Hant": "找不到想要的設定？按 {shortcut} 搜尋，或直接告訴 AI",
       "ja": "お探しの設定は {shortcut} で検索、または AI に依頼",
       "de": "Einstellung nicht gefunden? {shortcut} drücken oder AI fragen",
-      "ar": "لم تجد الإعداد؟ اضغط {shortcut} للبحث أو اطلب من AI"
+      "ar": "لم تجد الإعداد؟ اضغط {shortcut} للبحث أو اطلب من AI",
+      "ko": "더 많은 설정 검색",
+      "fr": "Rechercher d'autres réglages",
+      "es": "Buscar más ajustes",
+      "pt": "Buscar mais configurações",
+      "ru": "Поиск других настроек",
+      "hi": "और सेटिंग्स खोजें"
     },
     "iceberg.prefs.sync_others": {
       "en": "Apply to Other Apps",
@@ -6479,7 +6842,13 @@
       "zh-Hant": "同步到其他軟體",
       "ja": "他のアプリにも適用",
       "de": "Auf andere Apps anwenden",
-      "ar": "تطبيق على التطبيقات الأخرى"
+      "ar": "تطبيق على التطبيقات الأخرى",
+      "ko": "다른 앱에도 적용",
+      "fr": "Appliquer aux autres apps",
+      "es": "Aplicar a otras apps",
+      "pt": "Aplicar a outros apps",
+      "ru": "Применить к другим приложениям",
+      "hi": "अन्य ऐप्स पर लागू करें"
     },
     "iceberg.prefs.sync_confirm": {
       "en": "Apply current language and appearance to other installed apps once?",
@@ -6511,7 +6880,13 @@
       "zh-Hant": "已生效",
       "ja": "適用済み",
       "de": "Angewendet",
-      "ar": "تم التطبيق"
+      "ar": "تم التطبيق",
+      "ko": "적용됨",
+      "fr": "Appliqué",
+      "es": "Aplicado",
+      "pt": "Aplicado",
+      "ru": "Применено",
+      "hi": "लागू हो गया"
     },
     "iceberg.l2.subtitle": {
       "en": "Settings changed from recommended defaults",
@@ -6519,7 +6894,8 @@
       "zh-Hant": "以下設定與預設推薦不同，可隨時微調或恢復",
       "ja": "推奨デフォルトから変更された項目",
       "de": "Von den empfohlenen Standardwerten abweichende Einstellungen",
-      "ar": "إعدادات تختلف عن القيم الافتراضية الموصى بها"
+      "ar": "إعدادات تختلف عن القيم الافتراضية الموصى بها",
+      "ko": "기본 권장값과 다른 설정"
     },
     "iceberg.l2.reset_one": {
       "en": "Reset",
@@ -6527,7 +6903,13 @@
       "zh-Hant": "恢復預設",
       "ja": "デフォルトに戻す",
       "de": "Zurücksetzen",
-      "ar": "استعادة الافتراضي"
+      "ar": "استعادة الافتراضي",
+      "ko": "기본값 복원",
+      "fr": "Réinitialiser",
+      "es": "Restablecer",
+      "pt": "Redefinir",
+      "ru": "Сбросить",
+      "hi": "डिफ़ॉल्ट करें"
     },
     "iceberg.l2.reset_all": {
       "en": "Reset All",
@@ -6535,7 +6917,13 @@
       "zh-Hant": "全部恢復預設",
       "ja": "すべて初期値に戻す",
       "de": "Alle zurücksetzen",
-      "ar": "إعادة تعيين الكل"
+      "ar": "إعادة تعيين الكل",
+      "ko": "기본값 복원",
+      "fr": "Rétablir par défaut",
+      "es": "Restaurar valores",
+      "pt": "Restaurar padrões",
+      "ru": "Сбросить настройки",
+      "hi": "डिफ़ॉल्ट रीस्टोर करें"
     },
     "iceberg.l2.adjust": {
       "en": "Adjust",
@@ -6543,7 +6931,8 @@
       "zh-Hant": "微調",
       "ja": "調整",
       "de": "Anpassen",
-      "ar": "تعديل"
+      "ar": "تعديل",
+      "ko": "조정"
     },
     "iceberg.l2.current_vs_default": {
       "en": "Current: {current} · Default: {default}",
@@ -6567,7 +6956,13 @@
       "zh-Hant": "人",
       "ja": "あなた",
       "de": "Du",
-      "ar": "أنت"
+      "ar": "أنت",
+      "ko": "나",
+      "fr": "Vous",
+      "es": "Tú",
+      "pt": "Você",
+      "ru": "Вы",
+      "hi": "आप"
     },
     "iceberg.actor.ai": {
       "en": "AI",
@@ -6575,7 +6970,13 @@
       "zh-Hant": "AI",
       "ja": "AI",
       "de": "AI",
-      "ar": "AI"
+      "ar": "AI",
+      "ko": "AI",
+      "fr": "IA",
+      "es": "IA",
+      "pt": "IA",
+      "ru": "ИИ",
+      "hi": "AI"
     },
     "iceberg.actor.system": {
       "en": "System",
@@ -6583,7 +6984,13 @@
       "zh-Hant": "系統",
       "ja": "システム",
       "de": "System",
-      "ar": "النظام"
+      "ar": "النظام",
+      "ko": "시스템",
+      "fr": "Système",
+      "es": "Sistema",
+      "pt": "Sistema",
+      "ru": "Система",
+      "hi": "सिस्टम"
     },
     "iceberg.actor.by_human": {
       "en": "Changed by you",
@@ -6655,7 +7062,13 @@
       "zh-Hant": "搜尋設定與操作，或直接告訴 AI…",
       "ja": "設定・操作を検索、または AI に指示…",
       "de": "Einstellungen & Aktionen suchen oder AI fragen…",
-      "ar": "ابحث في الإعدادات والإجراءات أو اطلب من AI…"
+      "ar": "ابحث في الإعدادات والإجراءات أو اطلب من AI…",
+      "ko": "설정·작업 검색 또는 AI에게 요청…",
+      "fr": "Rechercher réglages et actions, ou demander à l'IA…",
+      "es": "Buscar ajustes y acciones, o preguntar a la IA…",
+      "pt": "Pesquisar ajustes e ações, ou pedir à IA…",
+      "ru": "Поиск настроек и действий или запрос к ИИ…",
+      "hi": "सेटिंग्स और क्रियाएं खोजें, या AI से पूछें…"
     },
     "iceberg.cmdk.recent": {
       "en": "Recent",
@@ -6663,7 +7076,13 @@
       "zh-Hant": "最近使用",
       "ja": "最近使用",
       "de": "Zuletzt verwendet",
-      "ar": "الأخيرة"
+      "ar": "الأخيرة",
+      "ko": "최근 사용",
+      "fr": "Récents",
+      "es": "Recientes",
+      "pt": "Recentes",
+      "ru": "Недавние",
+      "hi": "हाल के"
     },
     "iceberg.cmdk.suggested": {
       "en": "Suggested",
@@ -6671,7 +7090,13 @@
       "zh-Hant": "常用建議",
       "ja": "おすすめ",
       "de": "Vorschläge",
-      "ar": "مقترحات"
+      "ar": "مقترحات",
+      "ko": "추천 작업",
+      "fr": "Suggestions",
+      "es": "Sugerencias",
+      "pt": "Sugestões",
+      "ru": "Рекомендуемые",
+      "hi": "सुझाए गए"
     },
     "iceberg.cmdk.results": {
       "en": "Settings & Actions",
@@ -6687,7 +7112,13 @@
       "zh-Hant": "讓 AI 執行：「{query}」",
       "ja": "AI に実行させる：「{query}」",
       "de": "AI ausführen lassen: „{query}“",
-      "ar": "اطلب من AI: «{query}»"
+      "ar": "اطلب من AI: «{query}»",
+      "ko": "✦ AI에게 실행 요청: \"{query}\"",
+      "fr": "✦ Demander à l'IA : « {query} »",
+      "es": "✦ Pedir a la IA: «{query}»",
+      "pt": "✦ Pedir à IA: \"{query}\"",
+      "ru": "✦ Попросить ИИ: «{query}»",
+      "hi": "✦ AI से करवाएं: \"{query}\""
     },
     "iceberg.cmdk.no_model": {
       "en": "No model configured yet",
@@ -6695,7 +7126,8 @@
       "zh-Hant": "尚未設定可用模型",
       "ja": "モデルが未設定です",
       "de": "Noch kein Modell eingerichtet",
-      "ar": "لم يتم إعداد نموذج بعد"
+      "ar": "لم يتم إعداد نموذج بعد",
+      "ko": "설정된 모델이 없습니다"
     },
     "iceberg.cmdk.go_brain": {
       "en": "Open AI & Models",
@@ -6703,7 +7135,8 @@
       "zh-Hant": "前往 AI 與模型",
       "ja": "AI とモデルを開く",
       "de": "AI & Modelle öffnen",
-      "ar": "فتح AI والنماذج"
+      "ar": "فتح AI والنماذج",
+      "ko": "AI 및 모델 열기"
     },
     "iceberg.cmdk.ai_local_hint": {
       "en": "Select a matching setting above to apply immediately.",
@@ -6743,7 +7176,13 @@
       "zh-Hant": "確認套用這 {count} 項修改？",
       "ja": "{count} 件の変更を適用しますか？",
       "de": "{count} Änderung(en) anwenden?",
-      "ar": "هل تريد تطبيق {count} تغييرات؟"
+      "ar": "هل تريد تطبيق {count} تغييرات؟",
+      "ko": "{count}개 변경 사항을 적용할까요?",
+      "fr": "Appliquer ces {count} modifications ?",
+      "es": "¿Aplicar estos {count} cambios?",
+      "pt": "Aplicar estas {count} alterações?",
+      "ru": "Применить эти изменения ({count})?",
+      "hi": "क्या ये {count} बदलाव लागू करें?"
     },
     "iceberg.confirm.apply": {
       "en": "Apply Changes",
@@ -6751,7 +7190,13 @@
       "zh-Hant": "確認修改",
       "ja": "変更を適用",
       "de": "Änderungen anwenden",
-      "ar": "تأكيد التعديل"
+      "ar": "تأكيد التعديل",
+      "ko": "변경 적용",
+      "fr": "Appliquer",
+      "es": "Aplicar cambios",
+      "pt": "Aplicar alterações",
+      "ru": "Применить",
+      "hi": "बदलाव लागू करें"
     },
     "iceberg.confirm.cancel": {
       "en": "Cancel",
@@ -6759,7 +7204,13 @@
       "zh-Hant": "取消",
       "ja": "キャンセル",
       "de": "Abbrechen",
-      "ar": "إلغاء"
+      "ar": "إلغاء",
+      "ko": "취소",
+      "fr": "Annuler",
+      "es": "Cancelar",
+      "pt": "Cancelar",
+      "ru": "Отмена",
+      "hi": "रद्द करें"
     },
     "iceberg.confirm.by_human": {
       "en": "Your action",
@@ -6831,7 +7282,8 @@
       "zh-Hant": "新設定已生效，若一切正常請確認",
       "ja": "新しい設定を適用しました。問題なければ確認してください",
       "de": "Neue Einstellungen aktiv — zum Behalten bestätigen",
-      "ar": "تم تفعيل الإعدادات الجديدة — يرجى التأكيد للإبقاء عليها"
+      "ar": "تم تفعيل الإعدادات الجديدة — يرجى التأكيد للإبقاء عليها",
+      "ko": "새 설정이 적용되었습니다"
     },
     "iceberg.rollback.countdown": {
       "en": "Reverts automatically in {sec}s",
@@ -6839,7 +7291,8 @@
       "zh-Hant": "{sec} 秒後未確認將自動恢復原設定",
       "ja": "{sec} 秒後に自動で元に戻ります",
       "de": "Automatische Wiederherstellung in {sec}s",
-      "ar": "تتم الاستعادة تلقائياً خلال {sec} ثانية"
+      "ar": "تتم الاستعادة تلقائياً خلال {sec} ثانية",
+      "ko": "{sec}초 후 자동으로 복원됩니다"
     },
     "iceberg.rollback.keep": {
       "en": "Keep Changes",
@@ -6847,7 +7300,8 @@
       "zh-Hant": "保留新設定",
       "ja": "このまま維持",
       "de": "Behalten",
-      "ar": "الإبقاء على الجديد"
+      "ar": "الإبقاء على الجديد",
+      "ko": "새 설정 유지"
     },
     "iceberg.rollback.revert": {
       "en": "Revert Now",
@@ -6855,7 +7309,8 @@
       "zh-Hant": "立即恢復",
       "ja": "今すぐ戻す",
       "de": "Sofort zurücksetzen",
-      "ar": "الاستعادة فوراً"
+      "ar": "الاستعادة فوراً",
+      "ko": "즉시 복원"
     },
     "iceberg.rollback.auto_reverted": {
       "en": "No confirmation received — previous settings restored.",
@@ -6871,7 +7326,8 @@
       "zh-Hant": "AI 已修改「{summary}」",
       "ja": "AI が「{summary}」を変更しました",
       "de": "AI hat „{summary}“ geändert",
-      "ar": "عدّل AI «{summary}»"
+      "ar": "عدّل AI «{summary}»",
+      "ko": "AI가 \"{summary}\"을(를) 변경했습니다"
     },
     "iceberg.toast.undo": {
       "en": "Undo",
@@ -6879,7 +7335,8 @@
       "zh-Hant": "撤銷",
       "ja": "元に戻す",
       "de": "Rückgängig",
-      "ar": "تراجع"
+      "ar": "تراجع",
+      "ko": "실행 취소"
     },
     "iceberg.adv.open_config": {
       "en": "Open Config File",
@@ -6887,7 +7344,13 @@
       "zh-Hant": "開啟設定檔",
       "ja": "設定ファイルを開く",
       "de": "Konfigurationsdatei öffnen",
-      "ar": "فتح ملف الإعدادات"
+      "ar": "فتح ملف الإعدادات",
+      "ko": "설정 파일 열기",
+      "fr": "Ouvrir le fichier de configuration",
+      "es": "Abrir archivo de configuración",
+      "pt": "Abrir arquivo de configuração",
+      "ru": "Открыть файл конфигурации",
+      "hi": "कॉन्फ़िग फ़ाइल खोलें"
     },
     "iceberg.adv.audit_log": {
       "en": "Activity Log & Time Machine",
@@ -6895,7 +7358,13 @@
       "zh-Hant": "操作日誌與時間機器",
       "ja": "操作履歴とタイムマシン",
       "de": "Aktivitätsprotokoll & Zeitmaschine",
-      "ar": "سجل العمليات وآلة الزمن"
+      "ar": "سجل العمليات وآلة الزمن",
+      "ko": "활동 로그",
+      "fr": "Journal d'activité",
+      "es": "Registro de actividad",
+      "pt": "Registro de atividades",
+      "ru": "Журнал действий",
+      "hi": "गतिविधि लॉग"
     },
     "iceberg.adv.copy_cli": {
       "en": "Copy CLI & MCP Commands",
@@ -6903,7 +7372,13 @@
       "zh-Hant": "複製 CLI 與 MCP 指令",
       "ja": "CLI / MCP コマンドをコピー",
       "de": "CLI- & MCP-Befehle kopieren",
-      "ar": "نسخ أوامر CLI وMCP"
+      "ar": "نسخ أوامر CLI وMCP",
+      "ko": "CLI 및 MCP 명령 복사",
+      "fr": "Copier les commandes CLI et MCP",
+      "es": "Copiar comandos CLI y MCP",
+      "pt": "Copiar comandos CLI e MCP",
+      "ru": "Копировать команды CLI и MCP",
+      "hi": "CLI और MCP कमांड कॉपी करें"
     },
     "iceberg.adv.copied": {
       "en": "Copied",
@@ -6943,7 +7418,13 @@
       "zh-Hant": "全部",
       "ja": "すべて",
       "de": "Alle",
-      "ar": "الكل"
+      "ar": "الكل",
+      "ko": "전체",
+      "fr": "Tout",
+      "es": "Todo",
+      "pt": "Tudo",
+      "ru": "Все",
+      "hi": "सभी"
     },
     "iceberg.log.filter_ai": {
       "en": "AI Only",
@@ -6951,7 +7432,13 @@
       "zh-Hant": "僅 AI",
       "ja": "AI のみ",
       "de": "Nur AI",
-      "ar": "AI فقط"
+      "ar": "AI فقط",
+      "ko": "AI만",
+      "fr": "IA uniquement",
+      "es": "Solo IA",
+      "pt": "Somente IA",
+      "ru": "Только ИИ",
+      "hi": "केवल AI"
     },
     "iceberg.log.filter_human": {
       "en": "You Only",
@@ -6959,7 +7446,13 @@
       "zh-Hant": "僅人",
       "ja": "自分のみ",
       "de": "Nur Du",
-      "ar": "أنت فقط"
+      "ar": "أنت فقط",
+      "ko": "나만",
+      "fr": "Vous uniquement",
+      "es": "Solo tú",
+      "pt": "Somente você",
+      "ru": "Только вы",
+      "hi": "केवल आप"
     },
     "iceberg.log.filter_high": {
       "en": "High Impact",
@@ -6967,7 +7460,13 @@
       "zh-Hant": "僅高風險",
       "ja": "重要操作",
       "de": "Hohe Wirkung",
-      "ar": "تأثير عالٍ"
+      "ar": "تأثير عالٍ",
+      "ko": "고위험만",
+      "fr": "Impact élevé",
+      "es": "Alto impacto",
+      "pt": "Alto impacto",
+      "ru": "Высокий риск",
+      "hi": "उच्च प्रभाव"
     },
     "iceberg.log.filter_failed": {
       "en": "Failed",
@@ -6975,7 +7474,13 @@
       "zh-Hant": "僅失敗",
       "ja": "失敗のみ",
       "de": "Fehlgeschlagen",
-      "ar": "فاشلة"
+      "ar": "فاشلة",
+      "ko": "실패만",
+      "fr": "Échecs",
+      "es": "Fallidos",
+      "pt": "Falhas",
+      "ru": "Ошибки",
+      "hi": "विफल"
     },
     "iceberg.log.restore_here": {
       "en": "Restore to This Point",
@@ -6983,7 +7488,13 @@
       "zh-Hant": "恢復到此狀態",
       "ja": "この時点に戻す",
       "de": "Auf diesen Stand zurücksetzen",
-      "ar": "الاستعادة لهذه النقطة"
+      "ar": "الاستعادة لهذه النقطة",
+      "ko": "이 시점으로 복원",
+      "fr": "Restaurer ce point",
+      "es": "Restaurar a este punto",
+      "pt": "Restaurar este ponto",
+      "ru": "Восстановить этот момент",
+      "hi": "इस बिंदु पर पुनर्स्थापित करें"
     },
     "iceberg.log.export": {
       "en": "Export Sanitized Log",
@@ -6991,7 +7502,8 @@
       "zh-Hant": "匯出脫敏日誌",
       "ja": "マスク済み履歴を書き出す",
       "de": "Bereinigtes Protokoll kopieren",
-      "ar": "نسخ السجل المنقّى"
+      "ar": "نسخ السجل المنقّى",
+      "ko": "민감정보 제외 로그 내보내기"
     },
     "iceberg.log.exported": {
       "en": "Sanitized log copied",
@@ -7051,8 +7563,8 @@
     },
     "flx.cfg.general.theme.desc": {
       "en": "Light, dark, or follow system",
-      "zh-Hans": "浅色、深色或跟随系统自动切换",
-      "zh-Hant": "淺色、深色或跟隨系統自動切換",
+      "zh-Hans": "浅色、深色或按系统外观自动切换",
+      "zh-Hant": "淺色、深色或依系統外觀自動切換",
       "ja": "ライト・ダーク・システム連動",
       "de": "Hell, Dunkel oder System folgen",
       "ar": "فاتح أو داكن أو مطابق للنظام"
@@ -7127,7 +7639,13 @@
       "zh-Hant": "斷網防洩漏保護",
       "ja": "切断時リーク保護",
       "de": "Leckschutz bei Verbindungsabbruch",
-      "ar": "حماية منع التسرب عند الانقطاع"
+      "ar": "حماية منع التسرب عند الانقطاع",
+      "ko": "연결 끊김 유출 방지",
+      "fr": "Protection anti-fuite",
+      "es": "Protección antifugas",
+      "pt": "Proteção contra vazamento",
+      "ru": "Защита от утечек",
+      "hi": "डिसकनेक्ट लीक सुरक्षा"
     },
     "flx.cfg.safety.kill_switch.desc": {
       "en": "Pause plain traffic if the secure tunnel drops",
@@ -7135,7 +7653,13 @@
       "zh-Hant": "加密通道意外中斷時暫停明文流量以防洩漏",
       "ja": "保護経路の切断時に平文通信を一時停止",
       "de": "Stoppt ungeschützten Verkehr bei Abbruch",
-      "ar": "إيقاف الاتصال غير المشفر عند انقطاع النفق"
+      "ar": "إيقاف الاتصال غير المشفر عند انقطاع النفق",
+      "ko": "프록시 연결이 끊어지면 즉시 외부 트래픽을 차단합니다",
+      "fr": "Bloque le trafic si le tunnel est interrompu",
+      "es": "Bloquea el tráfico si se interrumpe la conexión",
+      "pt": "Bloqueia o tráfego se a conexão cair",
+      "ru": "Блокирует трафик при обрыве соединения",
+      "hi": "कनेक्शन टूटने पर ट्रैफ़िक सुरक्षित रूप से रोकता है"
     },
     "flx.cfg.dns.fake_ip.label": {
       "en": "Anti-Pollution Address Resolution",
@@ -7463,7 +7987,13 @@
       "zh-Hant": "完成",
       "ja": "閉じる",
       "de": "Fertig",
-      "ar": "تم"
+      "ar": "تم",
+      "ko": "닫기",
+      "fr": "Fermer",
+      "es": "Cerrar",
+      "pt": "Fechar",
+      "ru": "Закрыть",
+      "hi": "बंद करें"
     },
     "liveconn.closed_all_done": {
       "en": "Disconnected {count} active connections",
@@ -7631,7 +8161,13 @@
       "zh-Hant": "即時連線",
       "ja": "ライブ接続",
       "de": "Aktive Verbindungen",
-      "ar": "الاتصالات المباشرة"
+      "ar": "الاتصالات المباشرة",
+      "ko": "실시간 연결",
+      "fr": "Connexions actives",
+      "es": "Conexiones activas",
+      "pt": "Conexões ativas",
+      "ru": "Активные соединения",
+      "hi": "लाइव कनेक्शन"
     },
     "liveconn.refresh": {
       "en": "Refresh",
@@ -7735,7 +8271,13 @@
       "zh-Hant": "即時連線",
       "ja": "ライブ接続",
       "de": "Aktive Verbindungen",
-      "ar": "الاتصالات المباشرة"
+      "ar": "الاتصالات المباشرة",
+      "ko": "실시간 연결",
+      "fr": "Connexions actives",
+      "es": "Conexiones activas",
+      "pt": "Conexões ativas",
+      "ru": "Активные соединения",
+      "hi": "लाइव कनेक्शन"
     },
     "iceberg.nav.general": {
       "en": "General",
@@ -7743,7 +8285,13 @@
       "zh-Hant": "一般",
       "ja": "一般",
       "de": "Allgemein",
-      "ar": "عام"
+      "ar": "عام",
+      "ko": "일반",
+      "fr": "Général",
+      "es": "General",
+      "pt": "Geral",
+      "ru": "Основные",
+      "hi": "सामान्य"
     },
     "iceberg.nav.brain": {
       "en": "AI & Models",
@@ -7751,7 +8299,13 @@
       "zh-Hant": "AI 與模型",
       "ja": "AI とモデル",
       "de": "KI & Modelle",
-      "ar": "الذكاء الاصطناعي والنماذج"
+      "ar": "الذكاء الاصطناعي والنماذج",
+      "ko": "AI 및 모델",
+      "fr": "IA et modèles",
+      "es": "IA y modelos",
+      "pt": "IA e modelos",
+      "ru": "ИИ и модели",
+      "hi": "AI और मॉडल"
     },
     "iceberg.nav.permissions": {
       "en": "Permissions",
@@ -7759,7 +8313,13 @@
       "zh-Hant": "系統權限",
       "ja": "システム権限",
       "de": "Systemberechtigungen",
-      "ar": "أذونات النظام"
+      "ar": "أذونات النظام",
+      "ko": "시스템 권한",
+      "fr": "Autorisations",
+      "es": "Permisos",
+      "pt": "Permissões",
+      "ru": "Разрешения",
+      "hi": "सिस्टम अनुमतियाँ"
     },
     "iceberg.nav.feedback": {
       "en": "Feedback & Suggestions",
@@ -7767,7 +8327,13 @@
       "zh-Hant": "問題與建議",
       "ja": "フィードバック",
       "de": "Feedback & Vorschläge",
-      "ar": "الملاحظات والاقتراحات"
+      "ar": "الملاحظات والاقتراحات",
+      "ko": "피드백",
+      "fr": "Commentaires",
+      "es": "Comentarios",
+      "pt": "Feedback",
+      "ru": "Обратная связь",
+      "hi": "फ़ीडबैक"
     },
     "iceberg.nav.advanced": {
       "en": "Advanced",
@@ -7775,7 +8341,13 @@
       "zh-Hant": "進階",
       "ja": "詳細設定",
       "de": "Erweitert",
-      "ar": "متقدم"
+      "ar": "متقدم",
+      "ko": "고급",
+      "fr": "Avancé",
+      "es": "Avanzado",
+      "pt": "Avançado",
+      "ru": "Дополнительно",
+      "hi": "उन्नत"
     },
     "iceberg.adv.more_options": {
       "en": "More Advanced Options",
@@ -7847,7 +8419,13 @@
       "zh-Hant": "分流規則",
       "ja": "ルーティングルール",
       "de": "Routing-Regeln",
-      "ar": "قواعد التوجيه"
+      "ar": "قواعد التوجيه",
+      "ko": "라우팅 규칙",
+      "fr": "Règles de routage",
+      "es": "Reglas de enrutamiento",
+      "pt": "Regras de roteamento",
+      "ru": "Правила маршрутизации",
+      "hi": "रूटिंग नियम"
     },
     "home.mode.rule": {
       "en": "Rules",
@@ -7855,7 +8433,13 @@
       "zh-Hant": "規則",
       "ja": "ルール",
       "de": "Regeln",
-      "ar": "القواعد"
+      "ar": "القواعد",
+      "ko": "규칙",
+      "fr": "Règles",
+      "es": "Reglas",
+      "pt": "Regras",
+      "ru": "Правила",
+      "hi": "नियम"
     },
     "home.mode.global": {
       "en": "Global",
@@ -7863,7 +8447,13 @@
       "zh-Hant": "全局",
       "ja": "グローバル",
       "de": "Global",
-      "ar": "شامل"
+      "ar": "شامل",
+      "ko": "전체",
+      "fr": "Global",
+      "es": "Global",
+      "pt": "Global",
+      "ru": "Глобальный",
+      "hi": "ग्लोबल"
     },
     "home.mode.direct": {
       "en": "Direct",
@@ -7871,7 +8461,13 @@
       "zh-Hant": "直連",
       "ja": "直接",
       "de": "Direkt",
-      "ar": "مباشر"
+      "ar": "مباشر",
+      "ko": "직접",
+      "fr": "Direct",
+      "es": "Directo",
+      "pt": "Direto",
+      "ru": "Напрямую",
+      "hi": "डायरेक्ट"
     },
     "home.mode_desc.rule": {
       "en": "Domestic sites connect directly; overseas traffic uses the fastest node automatically.",
@@ -7935,7 +8531,13 @@
       "zh-Hant": "代理與分流",
       "ja": "プロキシと経路",
       "de": "Proxy & Routing",
-      "ar": "الوكيل والتوجيه"
+      "ar": "الوكيل والتوجيه",
+      "ko": "프록시 및 라우팅",
+      "fr": "Proxy et routage",
+      "es": "Proxy y enrutamiento",
+      "pt": "Proxy e roteamento",
+      "ru": "Прокси и маршруты",
+      "hi": "प्रॉक्सी और रूटिंग"
     },
     "settings.nav.mesh": {
       "en": "Mesh Network",
@@ -7943,7 +8545,13 @@
       "zh-Hant": "暢聯組網",
       "ja": "メッシュ接続",
       "de": "Mesh-Netzwerk",
-      "ar": "شبكة الترابط"
+      "ar": "شبكة الترابط",
+      "ko": "메시 네트워크",
+      "fr": "Réseau maillé",
+      "es": "Red de malla",
+      "pt": "Rede em malha",
+      "ru": "Mesh-сеть",
+      "hi": "मेश नेटवर्क"
     },
     "settings.nav.activity_log": {
       "en": "Activity Log",
@@ -7951,7 +8559,13 @@
       "zh-Hant": "操作日誌",
       "ja": "操作ログ",
       "de": "Aktivitätsprotokoll",
-      "ar": "سجل الأنشطة"
+      "ar": "سجل الأنشطة",
+      "ko": "활동 로그",
+      "fr": "Journal d'activité",
+      "es": "Registro de actividad",
+      "pt": "Registro de atividade",
+      "ru": "Журнал действий",
+      "hi": "गतिविधि लॉग"
     },
     "settings.proxy.section_control": {
       "en": "Proxy & Takeover",
@@ -8079,7 +8693,13 @@
       "zh-Hant": "+ 新增模型",
       "ja": "+ モデルを追加",
       "de": "+ Modell hinzufügen",
-      "ar": "+ إضافة نموذج"
+      "ar": "+ إضافة نموذج",
+      "ko": "+ 모델 추가",
+      "fr": "+ Ajouter un modèle",
+      "es": "+ Añadir modelo",
+      "pt": "+ Adicionar modelo",
+      "ru": "+ Добавить модель",
+      "hi": "+ मॉडल जोड़ें"
     },
     "brain.add_model_close": {
       "en": "Done",
@@ -8090,20 +8710,32 @@
       "ar": "تم"
     },
     "brain.empty.calm_title": {
-      "en": "No AI model configured",
-      "zh-Hans": "暂未配置 AI 模型",
-      "zh-Hant": "尚未設定 AI 模型",
-      "ja": "AI モデル未設定",
-      "de": "Kein KI-Modell eingerichtet",
-      "ar": "لم يتم إعداد نموذج ذكاء اصطناعي"
+      "en": "No AI Engine Connected",
+      "zh-Hans": "尚未连接 AI 引擎",
+      "zh-Hant": "尚未連接 AI 引擎",
+      "ja": "AI エンジン未接続",
+      "de": "Keine KI-Engine verbunden",
+      "ar": "لا يوجد محرك ذكاء اصطناعي متصل",
+      "ko": "연결된 AI 엔진 없음",
+      "fr": "Aucun moteur IA connecté",
+      "es": "Ningún motor de IA conectado",
+      "pt": "Nenhum motor de IA conectado",
+      "ru": "ИИ-движок не подключён",
+      "hi": "कोई AI इंजन कनेक्ट नहीं है"
     },
     "brain.empty.calm_subtitle": {
-      "en": "flx works smoothly without AI. Add a local tool or cloud model anytime when you want smart assistance.",
-      "zh-Hans": "不配 AI 也能流畅使用 flx 全部代理与组网功能；需要智能排障或自然语言规则时，随时可点下方添加。",
-      "zh-Hant": "不配 AI 也能流暢使用 flx 全部代理與組網功能；需要智慧排障或自然語言規則時，隨時可點下方新增。",
-      "ja": "AI なしでも flx の全機能を快適に利用できます。必要なときにローカルやクラウドモデルを追加してください。",
-      "de": "flx funktioniert auch ohne KI vollständig. Fügen Sie bei Bedarf jederzeit ein lokales oder Cloud-Modell hinzu.",
-      "ar": "يعمل flx بسلاسة دون ذكاء اصطناعي. أضف نموذجاً محلياً أو سحابياً وقتما تشاء."
+      "en": "Connect any local tool or cloud model to get started.",
+      "zh-Hans": "接入任意一个本机工具或云端模型即可开始使用。",
+      "zh-Hant": "接入任一本機工具或雲端模型即可開始使用。",
+      "ja": "ローカルツールまたはクラウドモデルを 1 つ接続すると利用できます。",
+      "de": "Verbinde ein lokales Tool oder Cloud-Modell, um zu starten.",
+      "ar": "صِل أي أداة محلية أو نموذج سحابي للبدء.",
+      "ko": "로컬 도구 또는 클라우드 모델을 하나 연결하여 시작하세요.",
+      "fr": "Connectez un outil local ou un modèle cloud pour commencer.",
+      "es": "Conecta cualquier herramienta local o modelo en la nube para empezar.",
+      "pt": "Conecte qualquer ferramenta local ou modelo na nuvem para começar.",
+      "ru": "Подключите локальный инструмент или облачную модель для начала работы.",
+      "hi": "शुरू करने के लिए कोई भी स्थानीय टूल या क्लाउड मॉडल कनेक्ट करें।"
     },
     "brain.expose.title": {
       "en": "External Capabilities (MCP / CLI)",
@@ -8111,7 +8743,13 @@
       "zh-Hant": "對外開放能力（MCP / CLI）",
       "ja": "外部連携（MCP / CLI）",
       "de": "Externe Schnittstellen (MCP / CLI)",
-      "ar": "القدرات الخارجية (MCP / CLI)"
+      "ar": "القدرات الخارجية (MCP / CLI)",
+      "ko": "외부 개방 기능 (MCP / CLI)",
+      "fr": "Capacités externes (MCP / CLI)",
+      "es": "Capacidades externas (MCP / CLI)",
+      "pt": "Recursos externos (MCP / CLI)",
+      "ru": "Внешний доступ (MCP / CLI)",
+      "hi": "बाहरी क्षमताएँ (MCP / CLI)"
     },
     "brain.expose.ready": {
       "en": "Ready",
@@ -8119,7 +8757,13 @@
       "zh-Hant": "已就緒",
       "ja": "準備完了",
       "de": "Bereit",
-      "ar": "جاهز"
+      "ar": "جاهز",
+      "ko": "준비됨",
+      "fr": "Prêt",
+      "es": "Listo",
+      "pt": "Pronto",
+      "ru": "Готово",
+      "hi": "तैयार"
     },
     "brain.expose.desc": {
       "en": "Connect flx to any AI assistant or terminal script to inspect status, switch routes, or run safe diagnostics.",
@@ -8127,7 +8771,13 @@
       "zh-Hant": "可將 flx 接入任意 AI 助手或終端腳本，安全查看狀態、切換線路或進行排障。",
       "ja": "flx を任意の AI アシスタントや端末スクリプトと連携し、状態確認や経路切替を安全に行えます。",
       "de": "Verbinden Sie flx mit beliebigen KI-Assistenten oder Skripten für Statusabfragen und sichere Diagnosen.",
-      "ar": "اربط flx بأي مساعد ذكاء اصطناعي أو سطر أوامر لفحص الحالة وتبديل المسارات بأمان."
+      "ar": "اربط flx بأي مساعد ذكاء اصطناعي أو سطر أوامر لفحص الحالة وتبديل المسارات بأمان.",
+      "ko": "Claude, Cursor 등 외부 어시스턴트가 안전하게 이 앱을 호출할 수 있습니다. 고위험 작업은 기기에서 확인합니다.",
+      "fr": "Permettez à Claude, Cursor ou d'autres assistants d'appeler cette app en sécurité, avec confirmation locale.",
+      "es": "Permite que Claude, Cursor u otros asistentes usen esta app de forma segura con confirmación local.",
+      "pt": "Permita que Claude, Cursor ou outros assistentes usem este app com segurança e confirmação local.",
+      "ru": "Позвольте Claude, Cursor и другим ассистентам безопасно вызывать приложение с локальным подтверждением.",
+      "hi": "Claude, Cursor या अन्य सहायकों को स्थानीय पुष्टि के साथ इस ऐप को सुरक्षित रूप से उपयोग करने दें।"
     },
     "brain.expose.copy_mcp": {
       "en": "Copy MCP Config",
@@ -8135,7 +8785,13 @@
       "zh-Hant": "複製 MCP 設定",
       "ja": "MCP 設定をコピー",
       "de": "MCP-Konfig kopieren",
-      "ar": "نسخ إعداد MCP"
+      "ar": "نسخ إعداد MCP",
+      "ko": "MCP 설정 복사",
+      "fr": "Copier config MCP",
+      "es": "Copiar config MCP",
+      "pt": "Copiar config MCP",
+      "ru": "Копировать MCP",
+      "hi": "MCP कॉन्फ़िग कॉपी करें"
     },
     "brain.expose.copy_cli": {
       "en": "Copy CLI Commands",
@@ -8143,23 +8799,41 @@
       "zh-Hant": "複製 CLI 命令",
       "ja": "CLI コマンドをコピー",
       "de": "CLI-Befehle kopieren",
-      "ar": "نسخ أوامر CLI"
+      "ar": "نسخ أوامر CLI",
+      "ko": "CLI 명령 복사",
+      "fr": "Copier commandes CLI",
+      "es": "Copiar comandos CLI",
+      "pt": "Copiar comandos CLI",
+      "ru": "Копировать CLI",
+      "hi": "CLI कमांड कॉपी करें"
     },
     "brain.expose.view_json": {
-      "en": "View",
-      "zh-Hans": "查看",
-      "zh-Hant": "查看",
-      "ja": "表示",
-      "de": "Ansehen",
-      "ar": "عرض"
+      "en": "View ▾",
+      "zh-Hans": "查看 ▾",
+      "zh-Hant": "檢視 ▾",
+      "ja": "表示 ▾",
+      "de": "Anzeigen ▾",
+      "ar": "عرض ▾",
+      "ko": "보기 ▾",
+      "fr": "Afficher ▾",
+      "es": "Ver ▾",
+      "pt": "Ver ▾",
+      "ru": "Показать ▾",
+      "hi": "देखें ▾"
     },
     "brain.expose.hide_json": {
-      "en": "Hide",
-      "zh-Hans": "收起",
-      "zh-Hant": "收起",
-      "ja": "閉じる",
-      "de": "Ausblenden",
-      "ar": "إخفاء"
+      "en": "Hide ▴",
+      "zh-Hans": "收起 ▴",
+      "zh-Hant": "收合 ▴",
+      "ja": "閉じる ▴",
+      "de": "Ausblenden ▴",
+      "ar": "إخفاء ▴",
+      "ko": "접기 ▴",
+      "fr": "Masquer ▴",
+      "es": "Ocultar ▴",
+      "pt": "Ocultar ▴",
+      "ru": "Скрыть ▴",
+      "hi": "छिपाएँ ▴"
     },
     "brain.expose.copied": {
       "en": "Copied",
@@ -8167,7 +8841,13 @@
       "zh-Hant": "已複製",
       "ja": "コピー済み",
       "de": "Kopiert",
-      "ar": "تم النسخ"
+      "ar": "تم النسخ",
+      "ko": "복사됨",
+      "fr": "Copié",
+      "es": "Copiado",
+      "pt": "Copiado",
+      "ru": "Скопировано",
+      "hi": "कॉपी हो गया"
     },
     "brain.ondemand.notice": {
       "en": "Configure an AI model first to use smart assistance.",
@@ -8287,7 +8967,13 @@
       "zh-Hant": "配對我的手機 / 電腦",
       "ja": "スマホ・PC をペアリング",
       "de": "Handy / Computer koppeln",
-      "ar": "اقتران هاتفي أو حاسوبي"
+      "ar": "اقتران هاتفي أو حاسوبي",
+      "ko": "기기를 연결해 네트워크 공유",
+      "fr": "Jumelez un appareil pour partager",
+      "es": "Vincula un dispositivo para compartir",
+      "pt": "Pareie um dispositivo para compartilhar",
+      "ru": "Подключите устройство для обмена",
+      "hi": "नेटवर्क साझा करने के लिए डिवाइस जोड़ें"
     },
     "rules.apply_recommended_btn": {
       "en": "Use Recommended Rules",
@@ -8511,7 +9197,13 @@
       "zh-Hant": "開啟開關即可依規則自動接入網路",
       "ja": "スイッチをオンにするとルールに従って自動接続します",
       "de": "Schalter aktivieren, um automatisch nach Regeln zu verbinden",
-      "ar": "فعّل المفتاح للاتصال تلقائيًا وفق القواعد"
+      "ar": "فعّل المفتاح للاتصال تلقائيًا وفق القواعد",
+      "ko": "스위치를 켜면 연결이 시작됩니다",
+      "fr": "Activez l'interrupteur pour vous connecter",
+      "es": "Activa el interruptor para conectarte",
+      "pt": "Ative o interruptor para conectar",
+      "ru": "Включите переключатель для подключения",
+      "hi": "कनेक्ट करने के लिए स्विच चालू करें"
     },
     "home.mode_desc_rule_count": {
       "en": "Auto split by rules · {count} custom rules",
@@ -8616,6 +9308,244 @@
       "ja": "あと {days} 日でリセット",
       "de": "Reset in {days} T.",
       "ar": "إعادة التعيين خلال {days} يوم"
+    },
+    "brain.scan_local_tools": {
+      "en": "Scan Local Tools",
+      "zh-Hans": "扫描本机工具",
+      "zh-Hant": "掃描本機工具",
+      "ja": "ローカルツールをスキャン",
+      "de": "Lokale Tools scannen",
+      "ar": "فحص الأدوات المحلية",
+      "ko": "로컬 도구 스캔",
+      "fr": "Analyser les outils locaux",
+      "es": "Escanear herramientas locales",
+      "pt": "Verificar ferramentas locais",
+      "ru": "Найти локальные инструменты",
+      "hi": "स्थानीय टूल स्कैन करें"
+    },
+    "brain.add_modal_title": {
+      "en": "Add Model",
+      "zh-Hans": "添加模型",
+      "zh-Hant": "新增模型",
+      "ja": "モデルを追加",
+      "de": "Modell hinzufügen",
+      "ar": "إضافة نموذج",
+      "ko": "모델 추가",
+      "fr": "Ajouter un modèle",
+      "es": "Añadir modelo",
+      "pt": "Adicionar modelo",
+      "ru": "Добавить модель",
+      "hi": "मॉडल जोड़ें"
+    },
+    "brain.provider.doubao": {
+      "en": "Doubao",
+      "zh-Hans": "豆包",
+      "zh-Hant": "豆包",
+      "ja": "Doubao",
+      "de": "Doubao",
+      "ar": "Doubao",
+      "ko": "Doubao",
+      "fr": "Doubao",
+      "es": "Doubao",
+      "pt": "Doubao",
+      "ru": "Doubao",
+      "hi": "Doubao"
+    },
+    "liveconn.rule_type.service_pack": {
+      "en": "Service Pack",
+      "zh-Hans": "服务包",
+      "zh-Hant": "服務包",
+      "ja": "サービスパック",
+      "de": "Dienstpaket",
+      "ar": "حزمة خدمة",
+      "ko": "서비스 팩",
+      "fr": "Pack de service",
+      "es": "Paquete de servicio",
+      "pt": "Pacote de serviço",
+      "ru": "Пакет сервисов",
+      "hi": "सेवा पैक"
+    },
+    "liveconn.rule_type.default": {
+      "en": "Default",
+      "zh-Hans": "默认",
+      "zh-Hant": "預設",
+      "ja": "デフォルト",
+      "de": "Standard",
+      "ar": "افتراضي",
+      "ko": "기본",
+      "fr": "Par défaut",
+      "es": "Predeterminado",
+      "pt": "Padrão",
+      "ru": "По умолчанию",
+      "hi": "डिफ़ॉल्ट"
+    },
+    "liveconn.rule_type.rule": {
+      "en": "Rule",
+      "zh-Hans": "规则",
+      "zh-Hant": "規則",
+      "ja": "ルール",
+      "de": "Regel",
+      "ar": "قاعدة",
+      "ko": "규칙",
+      "fr": "Règle",
+      "es": "Regla",
+      "pt": "Regra",
+      "ru": "Правило",
+      "hi": "नियम"
+    },
+    "liveconn.rule_type.domain": {
+      "en": "Domain",
+      "zh-Hans": "域名",
+      "zh-Hant": "網域",
+      "ja": "ドメイン",
+      "de": "Domain",
+      "ar": "نطاق",
+      "ko": "도메인",
+      "fr": "Domaine",
+      "es": "Dominio",
+      "pt": "Domínio",
+      "ru": "Домен",
+      "hi": "डोमेन"
+    },
+    "liveconn.rule_type.ip": {
+      "en": "IP Rule",
+      "zh-Hans": "IP 规则",
+      "zh-Hant": "IP 規則",
+      "ja": "IP ルール",
+      "de": "IP-Regel",
+      "ar": "قاعدة IP",
+      "ko": "IP 규칙",
+      "fr": "Règle IP",
+      "es": "Regla IP",
+      "pt": "Regra IP",
+      "ru": "IP-правило",
+      "hi": "IP नियम"
+    },
+    "liveconn.rule_type.app": {
+      "en": "App",
+      "zh-Hans": "应用",
+      "zh-Hant": "應用程式",
+      "ja": "アプリ",
+      "de": "App",
+      "ar": "تطبيق",
+      "ko": "앱",
+      "fr": "App",
+      "es": "App",
+      "pt": "App",
+      "ru": "Приложение",
+      "hi": "ऐप"
+    },
+    "liveconn.view_btn": {
+      "en": "View",
+      "zh-Hans": "查看",
+      "zh-Hant": "檢視",
+      "ja": "表示",
+      "de": "Anzeigen",
+      "ar": "عرض",
+      "ko": "보기",
+      "fr": "Afficher",
+      "es": "Ver",
+      "pt": "Ver",
+      "ru": "Открыть",
+      "hi": "देखें"
+    },
+    "iceberg.adv.config_file_label": {
+      "en": "Config File",
+      "zh-Hans": "配置文件",
+      "zh-Hant": "設定檔",
+      "ja": "設定ファイル",
+      "de": "Konfigurationsdatei",
+      "ar": "ملف الإعدادات",
+      "ko": "설정 파일",
+      "fr": "Fichier de configuration",
+      "es": "Archivo de configuración",
+      "pt": "Arquivo de configuração",
+      "ru": "Файл конфигурации",
+      "hi": "कॉन्फ़िग फ़ाइल"
+    },
+    "iceberg.adv.reveal_in_finder": {
+      "en": "Show in Finder",
+      "zh-Hans": "在访达中显示",
+      "zh-Hant": "在 Finder 中顯示",
+      "ja": "Finder で表示",
+      "de": "Im Finder anzeigen",
+      "ar": "إظهار في Finder",
+      "ko": "Finder에서 보기",
+      "fr": "Afficher dans le Finder",
+      "es": "Mostrar en el Finder",
+      "pt": "Mostrar no Finder",
+      "ru": "Показать в Finder",
+      "hi": "Finder में दिखाएँ"
+    },
+    "iceberg.adv.reset_defaults_label": {
+      "en": "Default Settings",
+      "zh-Hans": "默认设置",
+      "zh-Hant": "預設設定",
+      "ja": "デフォルト設定",
+      "de": "Standardeinstellungen",
+      "ar": "الإعدادات الافتراضية",
+      "ko": "기본 설정",
+      "fr": "Paramètres par défaut",
+      "es": "Ajustes predeterminados",
+      "pt": "Configurações padrão",
+      "ru": "Настройки по умолчанию",
+      "hi": "डिफ़ॉल्ट सेटिंग्स"
+    },
+    "devices.pair_scan_cta": {
+      "en": "Scan QR to Pair",
+      "zh-Hans": "扫码配对设备",
+      "zh-Hant": "掃碼配對裝置",
+      "ja": "QR をスキャンしてペアリング",
+      "de": "QR-Code zum Koppeln scannen",
+      "ar": "امسح QR للاقتران",
+      "ko": "QR 스캔으로 기기 페어링",
+      "fr": "Scanner le QR pour jumeler",
+      "es": "Escanear QR para vincular",
+      "pt": "Ler QR para parear",
+      "ru": "Сканировать QR для сопряжения",
+      "hi": "पेयर करने के लिए QR स्कैन करें"
+    },
+    "liquid.share.auto": {
+      "en": "Auto",
+      "zh-Hans": "自动",
+      "zh-Hant": "自動",
+      "ja": "自動",
+      "de": "Auto",
+      "ar": "تلقائي",
+      "ko": "자동",
+      "fr": "Auto",
+      "es": "Auto",
+      "pt": "Auto",
+      "ru": "Авто",
+      "hi": "ऑटो"
+    },
+    "liquid.share.always": {
+      "en": "Always",
+      "zh-Hans": "始终共享",
+      "zh-Hant": "始終共享",
+      "ja": "常に共有",
+      "de": "Immer",
+      "ar": "دائماً",
+      "ko": "항상 공유",
+      "fr": "Toujours",
+      "es": "Siempre",
+      "pt": "Sempre",
+      "ru": "Всегда",
+      "hi": "हमेशा"
+    },
+    "liquid.share.off": {
+      "en": "Off",
+      "zh-Hans": "关闭",
+      "zh-Hant": "關閉",
+      "ja": "オフ",
+      "de": "Aus",
+      "ar": "إيقاف",
+      "ko": "끔",
+      "fr": "Désactivé",
+      "es": "Desactivado",
+      "pt": "Desativado",
+      "ru": "Выкл.",
+      "hi": "बंद"
     }
   }
 }

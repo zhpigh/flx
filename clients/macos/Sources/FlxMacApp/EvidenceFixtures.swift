@@ -136,24 +136,8 @@ enum EvidenceFixtures {
 
     static func configureRulesPage(_ vm: AppViewModel) {
         vm.activePage = .rules
-        vm.lastRuleTestResult = RulesTestResult(
-            stateVersion: 15,
-            inputTarget: "https://api.openai.com:443/v1/responses",
-            canonicalHost: "api.openai.com",
-            port: 443,
-            path: "/v1/responses",
-            app: "Cursor",
-            mode: "rule",
-            matchedLayer: .userRule,
-            matchedRuleId: "rule-openai-api",
-            matchedRule: "rule-openai-api",
-            matchedSource: "user_rule:api_endpoint",
-            targetPolicy: "auto:US",
-            resolvedOutbound: "美国 硅谷 01",
-            failClosed: false,
-            failClosedReason: nil,
-            fallbackCandidates: ["美国 硅谷 01"]
-        )
+        vm.lastRuleTestResult = nil
+        vm.lastRuleTestError = nil
     }
 
     static func configureAddRuleModal(_ vm: AppViewModel) {

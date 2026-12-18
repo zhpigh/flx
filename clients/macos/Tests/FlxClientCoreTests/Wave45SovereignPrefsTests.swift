@@ -135,7 +135,7 @@ final class Wave45SovereignPrefsTests: XCTestCase {
         let raw = try Data(contentsOf: prefsURL)
         let parsed = try XCTUnwrap(try JSONSerialization.jsonObject(with: raw) as? [String: Any])
         XCTAssertEqual(parsed["schema"] as? String, "sovereign.prefs.v1")
-        XCTAssertEqual(parsed["language"] as? String, "zh-Hans")
+        XCTAssertEqual(parsed["language"] as? String, "zh-CN")
         XCTAssertEqual(parsed["theme"] as? String, "dark")
         XCTAssertEqual((parsed["updated_at_ms"] as? NSNumber)?.int64Value, 1_797_480_000_123)
         XCTAssertEqual(parsed["sibling_feature_flag"] as? Bool, true)
@@ -389,7 +389,7 @@ final class Wave45SovereignPrefsTests: XCTestCase {
         let doc = "{\"schema\":\"sovereign.app-config.v1\",\"app\":\"flx\",\"updated_at_ms\":1797480301000,\"values\":{\"general.language\":\"zh-CN\",\"general.theme\":\"dark\",\"routing.mode\":\"global\"}}\n"
         try Data(doc.utf8).write(to: flxCfg)
         let reloaded = store.reloadNow()
-        XCTAssertEqual(reloaded.theme, "dark"); XCTAssertEqual(reloaded.themePreference, .dark); XCTAssertEqual(reloaded.language, "zh-Hans")
+        XCTAssertEqual(reloaded.theme, "dark"); XCTAssertEqual(reloaded.themePreference, .dark); XCTAssertEqual(reloaded.language, "zh-CN")
         XCTAssertEqual(store.syncToOtherApps(appsDirectory: appsDir, currentAppId: "flx", nowMs: 1_797_480_302_000), ["ori"])
         let oriParsed = try XCTUnwrap(try JSONSerialization.jsonObject(with: Data(contentsOf: oriDir.appendingPathComponent("config.json"))) as? [String: Any])
         let oriVals = try XCTUnwrap(oriParsed["values"] as? [String: Any])

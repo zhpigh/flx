@@ -64,7 +64,7 @@ public struct ConnectLayoutMetrics: Equatable, Sendable {
         minMiddle: Double = 220,
         maxMiddle: Double = 340,
         minStage: Double = 360,
-        dividerWidth: Double = 6,
+        dividerWidth: Double = 0.5,
         inlineInspectorWidth: Double = 224
     ) -> ConnectLayoutMetrics {
         let placement: ConnectInspectorPlacement

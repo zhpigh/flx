@@ -342,7 +342,7 @@ final class Wave54IcebergUITests: XCTestCase {
     @MainActor
     func testWave56SchemaAlignmentAndFreshEffectiveAfterConfigSet() async {
         let langSpec = IcebergBuiltinSchema.flxSpecs.first { $0.key == "general.language" }
-        XCTAssertEqual(langSpec?.enumValues, ["system", "zh-CN", "zh-TW", "en", "ja", "ko"])
+        XCTAssertEqual(langSpec?.enumValues, SovereignLanguages.standardCodes)
 
         let transport = MockWave54Transport()
         let defaults = makeDefaults()

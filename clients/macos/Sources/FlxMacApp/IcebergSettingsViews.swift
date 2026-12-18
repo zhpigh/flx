@@ -54,29 +54,39 @@ enum IcebergSettingsUI {
     static func advancedIcebergRows(viewModel: AppViewModel, localeStore: GlobalLocaleStore, palette: FlxCraftPalette) -> [AnyView] {
         let p = palette
         let st = viewModel.icebergState
-        var rows: [AnyView] = [
-            flxDivider(p.hairline),
-            advActionRow(icon: "doc.text", title: localeStore.ui("iceberg.adv.open_config"), trailing: CraftBorderedButton(
-                title: localeStore.ui("iceberg.adv.open_config"), height: 28, horizontalPadding: 12, palette: p
-            ) { revealConfigFile(viewModel: viewModel, localeStore: localeStore) }, p: p)
+        return [
+            advActionRow(
+                icon: "doc.text",
+                title: localeStore.ui("iceberg.adv.config_file_label"),
+                trailing: CraftBorderedButton(
+                    title: localeStore.ui("iceberg.adv.reveal_in_finder"),
+                    height: 28, horizontalPadding: 12, palette: p
+                ) { revealConfigFile(viewModel: viewModel, localeStore: localeStore) },
+                p: p
+            ),
+            advActionRow(
+                icon: "arrow.counterclockwise",
+                title: localeStore.ui("iceberg.adv.reset_defaults_label"),
+                trailing: CraftBorderedButton(
+                    title: localeStore.ui("iceberg.l2.reset_all"),
+                    destructive: true, height: 28, horizontalPadding: 12, palette: p,
+                    disabled: !st.hasCustomizedOverrides
+                ) { flxTask { await viewModel.requestIcebergResetAll() } },
+                p: p
+            )
         ]
-        if st.hasCustomizedOverrides {
-            rows.append(flxDivider(p.hairline))
-            rows.append(advActionRow(icon: "arrow.counterclockwise", title: localeStore.ui("iceberg.l2.reset_all"), trailing: CraftBorderedButton(
-                title: localeStore.ui("iceberg.l2.reset_all"), destructive: true, height: 28, horizontalPadding: 12, palette: p
-            ) { flxTask { await viewModel.requestIcebergResetAll() } }, p: p))
-        }
-        return rows
     }
 
     @inline(never)
     private static func advActionRow(icon: String, title: String, trailing: AnyView, p: FlxCraftPalette) -> AnyView {
-        flxHList(spacing: 8, [
-            flxIcon(icon, 12.5, .regular, p.textSecondary).flxFrame(width: 16),
-            flxText(title, 12.5, .medium, p.textPrimary),
-            flxSpacer(),
+        flxHList(spacing: 12, [
+            flxHList(spacing: 8, [
+                flxIcon(icon, 13.5, .regular, p.textSecondary).flxFrame(width: 18),
+                flxText(title, 13, .medium, p.textPrimary)
+            ]),
+            flxSpacer(12),
             trailing
-        ]).flxFrame(height: 44)
+        ]).flxPad(.horizontal, 16).flxFrame(height: 50)
     }
 
     @inline(never)

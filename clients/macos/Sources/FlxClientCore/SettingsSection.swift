@@ -132,8 +132,8 @@ public extension AppViewModel {
         return "—"
     }
 
-    /// Low-frequency L3 specs displayed in Settings -> Advanced (excludes specs owned by Proxy & Routing).
+    /// Human-surfaced L3 specs in Settings -> Advanced (Wave 78: kill switch only; low-level engineer knobs live in `⌘K` / MCP).
     var advancedOnlyL3Specs: [IcebergCapabilitySpec] {
-        icebergState.specs.filter { $0.tier == .L3 && !IcebergBuiltinSchema.proxyRoutingSpecKeys.contains($0.key) }
+        icebergState.specs.filter { $0.key == "safety.kill_switch" }
     }
 }

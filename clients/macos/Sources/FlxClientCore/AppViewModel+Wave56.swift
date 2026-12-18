@@ -136,7 +136,7 @@ public extension AppViewModel {
             themeController.setPreference(nextTheme)
         }
         let nextLang = prefs.language
-        let langChanged = localeStore.preference.caseInsensitiveCompare(nextLang) != .orderedSame
+        let langChanged = localeStore.canonicalLanguageCode != SovereignLanguages.normalizeStandardCode(nextLang)
         if langChanged {
             localeStore.setPreference(nextLang)
         }

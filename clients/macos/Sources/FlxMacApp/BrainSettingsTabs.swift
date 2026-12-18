@@ -9,11 +9,12 @@ extension FlxBrainSettingsUI {
     static func cloudModelsTab(vm: AppViewModel, loc: GlobalLocaleStore, p: FlxCraftPalette) -> AnyView {
         let cfg = vm.brainState.config
         let activeProv = vm.brainState.activeCloudProvider
+        let presets = cloudPresets(loc: loc)
         var gridRows: [AnyView] = []
         for start in [0, 3] {
             var cells: [AnyView] = []
             for idx in start..<(start + 3) {
-                let pr = cloudPresets[idx]
+                let pr = presets[idx]
                 let epForTile = cfg.cloudEndpoints.first { $0.provider.lowercased() == pr.0 }
                 let maskBadge = epForTile?.accountSlots.first(where: { !$0.label.isEmpty })?.label
                 let configured = epForTile != nil
@@ -57,7 +58,7 @@ extension FlxBrainSettingsUI {
                 while j > 0 && (models[j].ttftMs ?? 1e9) < (models[j - 1].ttftMs ?? 1e9) { models.swapAt(j, j - 1); j -= 1 }
             }
         }
-        let presetName = cloudPresets.first(where: { $0.0 == st.activeCloudProvider })?.1 ?? loc.ui("brain.cloud.custom")
+        let presetName = cloudPresets(loc: loc).first(where: { $0.0 == st.activeCloudProvider })?.1 ?? loc.ui("brain.cloud.custom")
         var rows: [AnyView] = [
             _bh(8, [
                 brainInputField(loc.ui("brain.cloud.key_placeholder"), text: brainBind(vm, \.cloudKeyInput), secure: true, height: 30, palette: p),
@@ -175,38 +176,5 @@ extension FlxBrainSettingsUI {
             ]), p))
         }
         return flxVList(spacing: 8, cards)
-    }
-
-    @inline(never)
-    static func scenePreferencesBlock(vm: AppViewModel, loc: GlobalLocaleStore, p: FlxCraftPalette) -> AnyView {
-        let open = vm.brainState.sceneExpanded
-        let header = brainDisclosureHeader(loc.ui("brain.scene.collapsed"), open: open, padH: 12, padV: 9, p) {
-            vm.brainState.sceneExpanded.toggle(); vm.brainState.notifyChange()
-        }
-        guard open else { return _bSurf(header, p) }
-        let cfg = vm.brainState.config
-        var rows: [AnyView] = [header, flxDivider(p.hairline).flxPad(.horizontal, 12)]
-        for row in scenarioRows {
-            let curId = cfg.scenarioSlots[row.0]
-            var ids: [String?] = [nil]
-            var curLabel = loc.ui("brain.scene.follow_primary")
-            for ep in cfg.endpoints where !row.3 || ep.isLocalOfflineCapable {
-                ids.append(ep.id)
-                if ep.id == curId { curLabel = ep.displayName }
-            }
-            let btn = _flxPlainBtn(_bh(6, [
-                flxText(curLabel, 11, .regular, p.textPrimary).flxLineLimit(1),
-                flxIcon("chevron.up.chevron.down", 9, .medium, p.textSecondary)
-            ]).flxPad(.horizontal, 8).flxFrame(height: 26).craftBoxSurface(fill: p.inputFill, border: p.hairline, radius: 7, lineWidth: 0.5)) {
-                vm.setBrainScenarioSlot(row.0, endpointId: ids[((ids.firstIndex(where: { $0 == curId }) ?? 0) + 1) % ids.count])
-            }
-            rows.append(_bh(10, [
-                _bv(1, [
-                    flxText(loc.ui(row.1), 12, .medium, p.textPrimary),
-                    flxText(loc.ui(row.2), 10.5, .regular, p.textTertiary).flxFixed(horizontal: false, vertical: true)
-                ]), flxSpacer(8), btn
-            ]).flxPad(flxEdge(12, 6)))
-        }
-        return _bSurf(_bv(2, rows).flxPad(.bottom, 4), p)
     }
 }

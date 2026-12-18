@@ -23,18 +23,12 @@ public struct SovereignPrefs: Equatable, Sendable {
     public var themePreference: ThemePreference { ThemePreference.fromLegacyRawValue(theme) ?? .system }
 
     public static func normalizeLanguage(_ raw: String) -> String {
-        let trimmed = _flxTrim(raw)
-        if trimmed.isEmpty || trimmed.caseInsensitiveCompare("system") == .orderedSame { return "system" }
-        return BCP47Resolver.canonicalize(trimmed) ?? "system"
+        SovereignLanguages.normalizeStandardCode(raw)
     }
 
-    /// Maps normalized BCP-47 language codes to `sovereign-config-core` `general.language` enum tags.
+    /// Maps normalized language codes to canonical `sovereign-i18n-core` codes (`system`, `zh-CN`, `zh-TW`, `en`, `ja`, `ko`, `fr`, `de`, `es`, `pt`, `ru`, `ar`, `hi`).
     public static func icebergLanguageCode(_ raw: String) -> String {
-        switch normalizeLanguage(raw) {
-        case "zh-Hans", "zh": return "zh-CN"
-        case "zh-Hant": return "zh-TW"
-        case let other: return other
-        }
+        SovereignLanguages.normalizeStandardCode(raw)
     }
 
     public static func normalizeTheme(_ raw: String) -> String {

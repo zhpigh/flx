@@ -13,7 +13,7 @@ struct AutoSelectNodeRow: View {
     let subtitle: String
     let latencyDisplay: NodeLatencyDisplay
     let palette: FlxCraftPalette
-    let localeStore: GlobalLocaleStore
+    @ObservedObject var localeStore: GlobalLocaleStore
     let onSelect: () -> Void
     let onSpeedTest: () -> Void
 
@@ -76,7 +76,7 @@ struct MasterNodeRow: View {
     let latencyDisplay: NodeLatencyDisplay
     var customGroups: [OutboundGroupView] = []
     let palette: FlxCraftPalette
-    let localeStore: GlobalLocaleStore
+    @ObservedObject var localeStore: GlobalLocaleStore
     let onSelect: () -> Void
     var onToggleMultiSelect: () -> Void = {}
     var onAddToGroup: (OutboundGroupView) -> Void = { _ in }

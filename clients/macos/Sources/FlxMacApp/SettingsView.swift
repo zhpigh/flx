@@ -53,6 +53,9 @@ struct SettingsWindowContent: View {
         if viewModel.brainState.isShareModalPresented {
             layers.append(FlxBrainShareUI.modalOverlay(viewModel: viewModel, localeStore: localeStore, palette: p))
         }
+        if viewModel.brainState.addModelExpanded {
+            layers.append(FlxBrainSettingsUI.addModelModalOverlay(viewModel: viewModel, localeStore: localeStore, palette: p))
+        }
         let escCloser = AnyView(
             Button("") { handleEscapeKey() }
                 .keyboardShortcut(.escape, modifiers: [])
@@ -79,6 +82,7 @@ struct SettingsWindowContent: View {
     private func handleEscapeKey() {
         if viewModel.icebergState.isCommandPalettePresented { viewModel.closeCommandPalette() }
         else if viewModel.icebergState.activeConfirmPrompt != nil { viewModel.cancelIcebergModal() }
+        else if viewModel.brainState.addModelExpanded { viewModel.brainState.addModelExpanded = false; viewModel.brainState.notifyChange() }
         else if viewModel.brainState.isShareModalPresented { viewModel.dismissBrainShareModal() }
         else if viewModel.permissionCenter.activePrePrompt != nil { viewModel.permissionCenter.dismissPrePrompt() }
         else { viewModel.closeSettingsWindow(); dismissWindow(id: "settings") }
@@ -88,7 +92,6 @@ struct SettingsWindowContent: View {
 /// Single-level 8-section macOS Settings content view (`Strategy B` pure monochrome,
 /// zero nested sidebars, zero duplicate Advanced panels, single listen-port truth source).
 struct SettingsView: View {
-    private static let priorityLanguageOrder: [String] = ["zh-Hans", "zh-Hant", "en", "ja", "ko", "de", "fr", "es"]
     private static let sidebarWidth: CGFloat = 196
 
     @ObservedObject var viewModel: AppViewModel
@@ -102,21 +105,15 @@ struct SettingsView: View {
 
     private var palette: FlxCraftPalette { FlxCraftPalette.resolve(themeController.resolvedTheme) }
     private var activeSection: SettingsSection { viewModel.activeSettingsSection }
-    private var followSystemLabel: String {
-        localeStore.ui("prefs.language.follow_system", params: ["lang": localeStore.detectedSystemEndonym])
-    }
-    private var selectedLanguageLabel: String {
-        let pref = localeStore.preference
-        return pref.lowercased() == "system" ? followSystemLabel : (localeStore.entry(for: pref)?.endonym ?? pref)
-    }
 
     private func selectLocale(_ next: String) {
-        guard localeStore.preference.caseInsensitiveCompare(next) != .orderedSame else { return }
-        flxTask { await viewModel.setLocalePreference(next); flashSavedBadge() }
+        let nextCanon = SovereignLanguages.normalizeStandardCode(next)
+        guard localeStore.canonicalLanguageCode != nextCanon else { return }
+        flxTask { await viewModel.setLocalePreference(nextCanon); flashSavedBadge() }
     }
 
     private func langMenuItem(_ title: String, code: String) -> AnyView {
-        let selected = localeStore.preference.caseInsensitiveCompare(code) == .orderedSame
+        let selected = localeStore.canonicalLanguageCode == code
         return AnyView(Button { selectLocale(code) } label: {
             if selected { Label(title, systemImage: "checkmark") } else { Text(title) }
         })
@@ -182,7 +179,7 @@ struct SettingsView: View {
         let navRows = viewModel.visibleSettingsSections.map { sidebarItemButton($0, palette: p) }
         return flxVList(alignment: .leading, spacing: 0, [
             flxText(localeStore.ui("settings.title"), 14, .semibold, p.textPrimary).flxTrack(-0.2)
-                .flxPad(EdgeInsets(top: 34, leading: 16, bottom: 10, trailing: 16)),
+                .flxPad(EdgeInsets(top: 44, leading: 16, bottom: 10, trailing: 16)),
             flxScroll(.vertical, indicators: false, flxVList(alignment: .leading, spacing: 2, navRows).flxPad(.horizontal, 10))
                 .flxFlexFrame(maxWidth: .infinity, maxHeight: .infinity),
             flxDivider(p.hairline).flxPad(.horizontal, 14),
@@ -261,16 +258,21 @@ struct SettingsView: View {
 
     private var languageRow: AnyView {
         let p = palette
+        let options = localeStore.canonicalSelectorOptions
+        let systemOpt = options.first
+        let concreteOpts = Array(options.dropFirst())
         let picker = flxHList(spacing: 8, [
-            flxText(selectedLanguageLabel, 12.5, .medium, p.textPrimary).flxLineLimit(1, trunc: .tail),
+            flxText(localeStore.selectedLanguageDisplayLabel, 12.5, .medium, p.textPrimary).flxLineLimit(1, trunc: .tail),
             flxIcon("chevron.up.chevron.down", 10, .medium, p.textSecondary)
         ]).flxPad(.horizontal, 12).flxFrame(height: 28)
         .craftBoxSurface(fill: isLanguageMenuHovered ? p.rowHoverFill : p.inputFill, border: p.cardBorder, radius: 8, lineWidth: 0.5)
         .overlay {
             Menu {
-                langMenuItem(followSystemLabel, code: "system")
-                Divider()
-                ForEach(languageChoices) { entry in langMenuItem(entry.endonym, code: entry.code) }
+                if let sys = systemOpt {
+                    langMenuItem(sys.label, code: sys.code)
+                    Divider()
+                }
+                ForEach(concreteOpts) { opt in langMenuItem(opt.label, code: opt.code) }
             } label: { Color.clear }
             .menuStyle(.borderlessButton).menuIndicator(.hidden).flxFlexFrame(maxWidth: .infinity, maxHeight: .infinity)
         }.flxShapeRR(8).flxA11yLabel(localeStore.ui("prefs.language")).flxHover { isLanguageMenuHovered = $0 }
@@ -292,67 +294,46 @@ struct SettingsView: View {
         return flxVList(alignment: .leading, spacing: 4, items).flxPad(flxEdge(16, 12))
     }
 
-    /// Low-frequency Advanced page: zero left/right duplication, zero conflicting ports, zero L2 Customized concept.
+    /// Ultra-clean human Advanced page (Wave 78): strictly high-value human items only
+    /// (`Kill Switch`, `Live Connections`, `Config File · Show in Finder`, `Default Settings · Restore Defaults`).
+    /// Low-level engineer knobs remain 100% controllable via daemon, AI, `⌘K`, CLI, and MCP.
     private var advancedCard: AnyView {
-        let p = palette, dnsState = viewModel.status?.dnsHealth?.state
-        let dnsDot = (dnsState == "fallback_bootstrap" || dnsState == "probing_recovery") ? p.statusAmber : p.statusGreen
-        let dnsLbl = localeStore.ui(dnsState == "fallback_bootstrap" ? "settings.dns_health.fallback" : (dnsState == "probing_recovery" ? "settings.dns_health.recovering" : "settings.dns_health.healthy"))
-        func advRow(_ key: String, _ right: AnyView) -> AnyView {
-            flxHList(spacing: 8, [flxText(localeStore.ui(key), 12.5, .medium, p.textPrimary), flxSpacer(), right]).flxFrame(height: 44)
-        }
-        var blocks: [AnyView] = []
-        var diagRows: [AnyView] = [
-            advRow("settings.dns_health", flxHList(spacing: 6, [CraftStatusDot(color: dnsDot, size: 6), flxText(dnsLbl, 12, .regular, p.textSecondary)]))
-        ]
-        if let healthy = viewModel.status?.healthyCount, let quarantined = viewModel.status?.quarantinedCount, (healthy + quarantined) > 0 {
-            diagRows.append(flxDivider(p.hairline))
-            diagRows.append(advRow("settings.node_health", flxText(localeStore.ui("settings.node_health_summary", params: ["healthy": "\(healthy)", "quarantined": "\(quarantined)"]), 12, .regular, p.textSecondary).flxMonospacedDigit()))
-        }
-        diagRows.append(contentsOf: IcebergSettingsUI.advancedIcebergRows(viewModel: viewModel, localeStore: localeStore, palette: p))
-        blocks.append(flxVList(spacing: 0, diagRows).flxPad(flxEdge(16, 6)).craftElevatedCard(palette: p, cornerRadius: 12))
-
-        let l3Rows: [AnyView] = viewModel.advancedOnlyL3Specs.map { spec in
-            let curVal = viewModel.icebergEffectiveValue(for: spec.key)
-            let isOverridden = viewModel.icebergState.overrides[spec.key] != nil
-            var trailingItems: [AnyView] = []
-            if isOverridden {
-                trailingItems.append(CraftBorderedButton(title: localeStore.ui("iceberg.l2.reset_one"), height: 28, horizontalPadding: 12, palette: p) {
-                    flxTask { await viewModel.requestIcebergReset(key: spec.key); flashSavedBadge() }
-                })
-            }
-            trailingItems.append(spec.valueType == .bool
-                ? CraftToggleSwitch(isOn: curVal.boolValue ?? false, activeColor: p.accent, palette: p, compact: true, accessibilityLabel: localeStore.ui(spec.labelKey)) { next in
-                    flxTask { await viewModel.requestIcebergSet(key: spec.key, value: .bool(next), reason: "advanced toggle"); flashSavedBadge() }
+        let p = palette
+        let killOn = viewModel.icebergEffectiveValue(for: "safety.kill_switch").boolValue ?? true
+        var rows: [AnyView] = [
+            labeledRow(
+                icon: "lock.shield",
+                titleKey: "flx.cfg.safety.kill_switch.label",
+                hintKey: "flx.cfg.safety.kill_switch.desc",
+                trailing: CraftToggleSwitch(
+                    isOn: killOn,
+                    activeColor: p.accent,
+                    palette: p,
+                    compact: true,
+                    accessibilityLabel: localeStore.ui("flx.cfg.safety.kill_switch.label")
+                ) { next in
+                    flxTask {
+                        await viewModel.requestIcebergSet(key: "safety.kill_switch", value: .bool(next), reason: "advanced kill switch")
+                        flashSavedBadge()
+                    }
                 }
-                : CraftBorderedButton(title: viewModel.formatIcebergValue(curVal, spec: spec), height: 28, horizontalPadding: 12, palette: p) {
-                    viewModel.openCommandPalette()
-                    viewModel.icebergState.paletteExpandedKey = spec.key
-                    viewModel.icebergState.paletteEditBuffer = curVal.stringValue ?? (curVal.uint64Value.map(String.init) ?? "")
-                    viewModel.icebergState.notifyChange()
-                })
-            return flxHList(spacing: 8, [
-                flxVList(alignment: .leading, spacing: 2, [
-                    flxText(localeStore.ui(spec.labelKey), 12.5, .medium, p.textPrimary).flxLineLimit(1),
-                    flxText(localeStore.ui(spec.descKey), 11, .regular, p.textTertiary).flxLineLimit(1)
-                ]), flxSpacer(8), flxHList(spacing: 6, trailingItems)
-            ]).flxPad(flxEdge(16, 10))
-        }
-        if !l3Rows.isEmpty {
-            blocks.append(sectionCard(titleKey: "iceberg.adv.more_options", l3Rows))
-        }
-        return flxVList(alignment: .leading, spacing: 16, blocks)
-    }
-
-    private var languageChoices: [GlobalLocaleEntry] {
-        var bundled = localeStore.entries.filter { $0.packFile != nil }
-        let pref = localeStore.preference
-        if pref.lowercased() != "system",
-           !bundled.contains(where: { $0.code.caseInsensitiveCompare(pref) == .orderedSame }),
-           let selectedEntry = localeStore.entry(for: pref) { bundled.insert(selectedEntry, at: 0) }
-        func rank(_ code: String) -> Int {
-            Self.priorityLanguageOrder.firstIndex { $0.caseInsensitiveCompare(code) == .orderedSame } ?? Int.max
-        }
-        return bundled.sorted { let (ra, rb) = (rank($0.code), rank($1.code)); return ra != rb ? ra < rb : $0.code < $1.code }
+            ).flxPad(flxEdge(16, 12)),
+            labeledRow(
+                icon: "arrow.left.arrow.right",
+                titleKey: "liveconn.open_entry",
+                trailing: CraftBorderedButton(
+                    title: localeStore.ui("liveconn.view_btn"),
+                    height: 28,
+                    horizontalPadding: 12,
+                    palette: p
+                ) {
+                    viewModel.openLiveConnectionsSheet()
+                    openMainWindow?()
+                }
+            ).flxPad(.horizontal, 16).flxFrame(height: 50)
+        ]
+        rows.append(contentsOf: IcebergSettingsUI.advancedIcebergRows(viewModel: viewModel, localeStore: localeStore, palette: p))
+        return sectionCard(rows)
     }
 
     private func flashSavedBadge() {

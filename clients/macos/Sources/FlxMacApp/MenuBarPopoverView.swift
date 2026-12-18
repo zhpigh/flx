@@ -115,7 +115,7 @@ private struct MenuBarNodeRow: View {
     let isSelected: Bool
     let latencyDisplay: NodeLatencyDisplay
     let palette: FlxCraftPalette
-    let localeStore: GlobalLocaleStore
+    @ObservedObject var localeStore: GlobalLocaleStore
     let onSelect: () -> Void
     @State private var isHovered: Bool = false
 

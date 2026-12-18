@@ -74,7 +74,7 @@ struct SubscriptionGroupHeader: View {
     let hasRoutableNodes: Bool
     let hasTimedOutNodes: Bool
     let palette: FlxCraftPalette
-    let localeStore: GlobalLocaleStore
+    @ObservedObject var localeStore: GlobalLocaleStore
     let onToggle: () -> Void
     let onRefreshSubscription: (() -> Void)?
     let onTestGroup: () -> Void

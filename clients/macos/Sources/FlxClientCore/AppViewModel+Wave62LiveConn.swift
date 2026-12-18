@@ -108,15 +108,18 @@ public extension AppViewModel {
     }
 
     internal func setLiveConnBanner(_ message: String, isError: Bool) {
+        let trimmed = message.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        if isError && trimmed.caseInsensitiveCompare("ok") == .orderedSame { return }
         let st = liveConnState
         st.bannerClearTask?.cancel()
-        st.statusBanner = message
+        st.statusBanner = trimmed
         st.isStatusBannerError = isError
         st.notifyChange()
         guard !isError else { return }
         st.bannerClearTask = Task { [weak self] in
             try? await Task.sleep(nanoseconds: 4_000_000_000)
-            guard !Task.isCancelled, let self, self.liveConnState.statusBanner == message else { return }
+            guard !Task.isCancelled, let self, self.liveConnState.statusBanner == trimmed else { return }
             self.clearLiveConnBanner()
         }
     }
@@ -170,7 +173,11 @@ public extension AppViewModel {
         }
 
         guard listEnv.ok, let page = listEnv.facts.decode(LiveConnListPage.self) else {
-            setLiveConnBanner(localeStore.renderEnvelopeMessage(listEnv), isError: true)
+            if !listEnv.ok {
+                setLiveConnBanner(localeStore.renderEnvelopeMessage(listEnv), isError: true)
+            } else if !silent {
+                setLiveConnBanner(localeStore.ui("err.internal"), isError: true)
+            }
             return false
         }
 
@@ -217,7 +224,8 @@ public extension AppViewModel {
         let env = await transport.connClose(id: id, reason: "macos ui close", locale: localeStore.requestedLocale)
         lastEnvelope = env
         guard env.ok, let result = env.facts.decode(LiveConnCloseResult.self) else {
-            setLiveConnBanner(localeStore.renderEnvelopeMessage(env), isError: true)
+            let msg = env.ok ? localeStore.ui("err.internal") : localeStore.renderEnvelopeMessage(env)
+            setLiveConnBanner(msg, isError: true)
             return false
         }
 
@@ -258,7 +266,7 @@ public extension AppViewModel {
         )
         lastEnvelope = env
         guard env.ok, let result = env.facts.decode(LiveConnCloseAllResult.self) else {
-            let msg = localeStore.renderEnvelopeMessage(env)
+            let msg = env.ok ? localeStore.ui("err.internal") : localeStore.renderEnvelopeMessage(env)
             setLiveConnBanner(msg, isError: true)
             if !st.isSheetPresented { showToast(msg, tone: .error, logToRuntime: true) }
             return nil
@@ -298,7 +306,7 @@ public extension AppViewModel {
         )
         lastEnvelope = env
         guard env.ok, let report = env.facts.decode(NetworkRoamReport.self) else {
-            let msg = localeStore.renderEnvelopeMessage(env)
+            let msg = env.ok ? localeStore.ui("err.internal") : localeStore.renderEnvelopeMessage(env)
             setLiveConnBanner(msg, isError: true)
             if !st.isSheetPresented { showToast(msg, tone: .error, logToRuntime: true) }
             return nil

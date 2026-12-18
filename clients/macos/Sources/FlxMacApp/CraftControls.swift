@@ -229,8 +229,9 @@ private struct CraftButtonBody: View {
     }
 }
 
-/// Draggable `0.5 pt` vertical hairline divider with a `6 pt` transparent drag hot-zone
-/// and native macOS `resizeLeftRight` cursor for smooth middle-column resizing (`220...340 pt`).
+/// Draggable `0.5 pt` vertical hairline divider with `0 px` adjacent panel gap:
+/// the `8 pt` transparent drag hot-zone sits in a centered overlay (`.zIndex(10)`)
+/// so it NEVER pushes adjacent panels apart or exposes any background seam.
 struct CraftResizableSplitDivider: View {
     @Binding var width: CGFloat
     var minWidth: CGFloat = 220
@@ -242,31 +243,42 @@ struct CraftResizableSplitDivider: View {
     @State private var cursorPushed: Bool = false
 
     var body: AnyView {
-        flxZList([
-            Rectangle()
-                .fill(isHovering ? palette.accent.opacity(0.45) : palette.hairline)
-                .flxFrame(width: isHovering ? 1.5 : 0.5)
-        ])
-        .flxFrame(width: 6)
-        .flxFlexFrame(maxHeight: .infinity)
-        .flxShapeRect()
-        .flxHover { hovering in
-            isHovering = hovering
-            if hovering {
-                if !cursorPushed { NSCursor.resizeLeftRight.push(); cursorPushed = true }
-            } else if cursorPushed { NSCursor.pop(); cursorPushed = false }
-        }
-        .onDisappear {
-            isHovering = false
-            if cursorPushed { NSCursor.pop(); cursorPushed = false }
-        }
-        .gesture(
-            DragGesture(minimumDistance: 1, coordinateSpace: .global)
-                .onChanged { value in
-                    if dragStartWidth == nil { dragStartWidth = width }
-                    width = min(maxWidth, max(minWidth, (dragStartWidth ?? width) + value.translation.width))
+        Rectangle()
+            .fill(palette.hairline)
+            .flxFrame(width: 0.5)
+            .flxFlexFrame(maxHeight: .infinity)
+            .overlay {
+                ZStack {
+                    Color.clear
+                    if isHovering {
+                        Rectangle()
+                            .fill(palette.accent.opacity(0.45))
+                            .frame(width: 1.5)
+                    }
                 }
-                .onEnded { _ in dragStartWidth = nil }
-        ).flxAny()
+                .frame(width: 8)
+                .frame(maxHeight: .infinity)
+                .contentShape(Rectangle())
+                .onHover { hovering in
+                    isHovering = hovering
+                    if hovering {
+                        if !cursorPushed { NSCursor.resizeLeftRight.push(); cursorPushed = true }
+                    } else if cursorPushed { NSCursor.pop(); cursorPushed = false }
+                }
+                .gesture(
+                    DragGesture(minimumDistance: 1, coordinateSpace: .global)
+                        .onChanged { value in
+                            if dragStartWidth == nil { dragStartWidth = width }
+                            width = min(maxWidth, max(minWidth, (dragStartWidth ?? width) + value.translation.width))
+                        }
+                        .onEnded { _ in dragStartWidth = nil }
+                )
+            }
+            .zIndex(10)
+            .onDisappear {
+                isHovering = false
+                if cursorPushed { NSCursor.pop(); cursorPushed = false }
+            }
+            .flxAny()
     }
 }

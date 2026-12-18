@@ -91,8 +91,14 @@ public enum PlaceholderNodeDetector {
             if loc.hasPrefix("zh-hant") || loc.hasPrefix("zh-tw") || loc.hasPrefix("zh-hk") { return "\(days) 天後重置流量" }
             if loc.hasPrefix("zh") { return "\(days) 天后重置流量" }
             if loc.hasPrefix("ja") { return "あと \(days) 日でリセット" }
+            if loc.hasPrefix("ko") { return "\(days)일 후 초기화" }
+            if loc.hasPrefix("fr") { return "Réinitialisation dans \(days) j" }
             if loc.hasPrefix("de") { return "Reset in \(days) Tagen" }
+            if loc.hasPrefix("es") { return "Se reinicia en \(days) días" }
+            if loc.hasPrefix("pt") { return "Reinicia em \(days) dias" }
+            if loc.hasPrefix("ru") { return "Сброс через \(days) дн." }
             if loc.hasPrefix("ar") { return "إعادة التعيين خلال \(days) يومًا" }
+            if loc.hasPrefix("hi") { return "\(days) दिनों में रीसेट" }
             return "Resets in \(days) days"
         }
         return nil

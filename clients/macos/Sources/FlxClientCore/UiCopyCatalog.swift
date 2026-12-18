@@ -3,9 +3,10 @@
 import FlxCopyBlob
 import Foundation
 
-/// Human-friendly UI copy catalog (`en`, `zh-Hans`, `zh-Hant`, `ja`, `de`, `ar`).
-/// Loaded lazily once from the compressed `UiCopyCatalogBlob` payload (zero external deps,
-/// zero 6x duplicated key literals, zero emoji, zero competitor names).
+/// Human-friendly UI copy catalog covering all 12 concrete sovereign languages
+/// (`en`, `zh-Hans`, `zh-Hant`, `ja`, `ko`, `fr`, `de`, `es`, `pt`, `ru`, `ar`, `hi`).
+/// Loaded lazily once from the compressed `FlxCopyBlob` payload (zero external deps,
+/// zero duplicated key literals, zero emoji, zero competitor names).
 public enum UiCopyCatalog {
     private struct DecodedCatalog: Sendable {
         let tables: [String: [String: String]]
@@ -61,7 +62,10 @@ public enum UiCopyCatalog {
             dict.reserveCapacity(keys.count)
             let limit = min(keys.count, values.count)
             for idx in 0..<limit {
-                dict[keys[idx]] = values[idx]
+                let v = values[idx]
+                if !v.isEmpty {
+                    dict[keys[idx]] = v
+                }
             }
             tables[locale] = dict
         }
@@ -140,4 +144,8 @@ internal enum UiCopyCatalogWave69 {
 
 internal enum UiCopyCatalogWave77 {
     static var allEnglishKeys: Set<String> { UiCopyCatalog.waveKeys(for: "w77") }
+}
+
+internal enum UiCopyCatalogWave78 {
+    static var allEnglishKeys: Set<String> { UiCopyCatalog.waveKeys(for: "w78") }
 }

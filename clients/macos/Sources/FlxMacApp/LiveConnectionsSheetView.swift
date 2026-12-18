@@ -33,7 +33,9 @@ struct LiveConnectionsSheetView: View {
         if st.isConfirmingCloseAll {
             stack.append(confirmCloseAllCard(p))
         }
-        if let banner = st.statusBanner, !banner.isEmpty {
+        if let banner = st.statusBanner?.trimmingCharacters(in: .whitespacesAndNewlines),
+           !banner.isEmpty,
+           !(st.isStatusBannerError && banner.caseInsensitiveCompare("ok") == .orderedSame) {
             stack.append(inlineBanner(banner, isError: st.isStatusBannerError, p: p))
         }
         stack.append(filterToolbar(p))
@@ -280,9 +282,7 @@ struct LiveConnectionsSheetView: View {
             }
             return outboundLabel
         }()
-        let ruleText = conn.ruleType.uppercased() == "FINAL" && conn.rulePayload.isEmpty
-            ? localeStore.ui("liveconn.rule_default")
-            : conn.ruleDisplay
+        let ruleText = localizedRuleDisplay(for: conn)
 
         var topLine: [AnyView] = [
             CraftStatusDot(color: conn.state == .active ? p.statusGreen : p.textTertiary, size: 5.5),
@@ -361,5 +361,35 @@ struct LiveConnectionsSheetView: View {
         case "reject": return localeStore.ui("rules.target.reject")
         default: return raw
         }
+    }
+
+    private func localizedRuleDisplay(for conn: LiveConnRecord) -> String {
+        let rtRaw = conn.ruleType.trimmingCharacters(in: .whitespacesAndNewlines)
+        let rpRaw = conn.rulePayload.trimmingCharacters(in: .whitespacesAndNewlines)
+        let rtLower = rtRaw.lowercased()
+        let typeLabel: String
+        switch rtLower {
+        case "service_pack": typeLabel = localeStore.ui("liveconn.rule_type.service_pack")
+        case "default", "final": typeLabel = localeStore.ui("liveconn.rule_type.default")
+        case "rule", "user_rule": typeLabel = localeStore.ui("liveconn.rule_type.rule")
+        case "domain", "domain_suffix", "domain-suffix", "domain_keyword", "domain-keyword":
+            typeLabel = localeStore.ui("liveconn.rule_type.domain")
+        case "ip_cidr", "ip-cidr", "geoip": typeLabel = localeStore.ui("liveconn.rule_type.ip")
+        case "process", "app_process", "process_and_target": typeLabel = localeStore.ui("liveconn.rule_type.app")
+        case "node_policy": typeLabel = localeStore.ui("rules.layer.node_policy")
+        default: typeLabel = rtRaw
+        }
+        if rpRaw.isEmpty {
+            return (rtLower == "final" || rtLower == "default") ? localeStore.ui("liveconn.rule_default") : typeLabel
+        }
+        let payloadLabel: String
+        switch rpRaw.lowercased() {
+        case "direct": payloadLabel = localeStore.ui("mode.direct")
+        case "reject": payloadLabel = localeStore.ui("rules.target.reject")
+        case "global": payloadLabel = localeStore.ui("mode.global")
+        case "dns": payloadLabel = "DNS"
+        default: payloadLabel = rpRaw
+        }
+        return "\(typeLabel) · \(payloadLabel)"
     }
 }

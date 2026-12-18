@@ -4,11 +4,8 @@ import AppKit
 import FlxClientCore
 import SwiftUI
 
-/// Page 4 (`Mesh` / 畅联): 3-column master-detail workbench with Wave 18A sovereign lifecycle:
-/// - Middle column: paired devices (connected + disconnected retained in list), hover `···` & `.contextMenu`
-///   with Disconnect / Reconnect / Borrow Egress / Test Path and bottom-tucked Forget Device (zero exposed trash)
-/// - Right stage: zero-noise Firewall Diagnostic banner (only when blocked), Pending Pairing Approval card,
-///   selected device controls + Share Egress toggle + permanent Pairing sheet entry + Optimal Path probe card
+/// Page 4 (`Mesh` / 畅联): Centered single-focus empty state when 0 devices are paired,
+/// upgrading cleanly to a 2-column master-detail workbench with 0px splitter once devices exist.
 struct DevicesView: View {
     @ObservedObject var viewModel: AppViewModel
     @ObservedObject var themeController: ThemeController
@@ -52,6 +49,14 @@ struct DevicesView: View {
 
     @inline(never)
     private func devicesBody(detailWidth: CGFloat) -> AnyView {
+        if devices.isEmpty && viewModel.pendingPairRequests.isEmpty {
+            return DevicesZeroEmptyStateView(
+                viewModel: viewModel,
+                palette: palette,
+                localeStore: localeStore,
+                onOpenPair: openPairSheet
+            )
+        }
         let metrics = ConnectLayoutMetrics.solve(detailWidth: Double(detailWidth), requestedMiddleWidth: Double(middleColumnWidth), inspectorRequested: false)
         var stageCards: [AnyView] = [Wave31CircleViews.circleHeaderBar(viewModel: viewModel, palette: palette, localeStore: localeStore)]
         if let feedback = activeFeedbackMessage { stageCards.append(inlineFeedbackStrip(message: feedback)) }
@@ -61,7 +66,6 @@ struct DevicesView: View {
         if viewModel.shouldShowCircleSwitcher || viewModel.activeSelectedCircle?.isVpnShareEnabled == true {
             stageCards.append(Wave31CircleViews.circleVpnShareCard(viewModel: viewModel, palette: palette, localeStore: localeStore))
         }
-        stageCards.append(DevicesPathProbeCard(viewModel: viewModel, selectedPeer: selectedDevice?.meshRecord, palette: palette, localeStore: localeStore))
         return flxHList(spacing: 0, [
             middleDeviceColumn.flxFrame(width: CGFloat(metrics.effectiveMiddleWidth)).flxFlexFrame(maxHeight: .infinity).flxClip(),
             CraftResizableSplitDivider(width: $middleColumnWidth, minWidth: 220, maxWidth: CGFloat(metrics.maxMiddleWidth), palette: palette).flxAny(),

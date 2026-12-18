@@ -2,6 +2,96 @@
 
 import Foundation
 
+/// Canonical language option matching `sovereign-i18n-core` (`STANDARD_LANGUAGE_CODES` / `STANDARD_LANGUAGE_SPECS`).
+public struct SovereignLanguageOption: Identifiable, Equatable, Sendable {
+    public let code: String
+    public let label: String
+    public var id: String { code }
+}
+
+/// Unified 13-language canonical selector contract shared verbatim across all 6 sovereign apps
+/// (`ori`, `emo`, `flx`, `mgo`, `sen`, `jvs`). Order and count are strictly locked.
+public enum SovereignLanguages {
+    public static let standardCodes: [String] = [
+        "system", "zh-CN", "zh-TW", "en", "ja", "ko", "fr", "de", "es", "pt", "ru", "ar", "hi"
+    ]
+
+    public static let concreteSpecs: [(code: String, nativeName: String)] = [
+        ("zh-CN", "简体中文"),
+        ("zh-TW", "繁體中文"),
+        ("en", "English"),
+        ("ja", "日本語"),
+        ("ko", "한국어"),
+        ("fr", "Français"),
+        ("de", "Deutsch"),
+        ("es", "Español"),
+        ("pt", "Português"),
+        ("ru", "Русский"),
+        ("ar", "العربية"),
+        ("hi", "हिन्दी")
+    ]
+
+    public static func normalizeStandardCode(_ raw: String) -> String {
+        let stripped = raw.split(whereSeparator: { $0 == "." || $0 == "@" }).first
+            .map(String.init)?
+            .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        if stripped.isEmpty { return "system" }
+        let norm = stripped.lowercased().replacingOccurrences(of: "_", with: "-")
+        if norm == "system" || norm == "auto" { return "system" }
+        if norm == "zh-tw" || norm == "zh-hk" || norm == "zh-mo" || norm == "zh-hant"
+            || norm.hasPrefix("zh-hant-") || norm.hasPrefix("zh-tw-")
+            || norm.hasPrefix("zh-hk-") || norm.hasPrefix("zh-mo-") {
+            return "zh-TW"
+        }
+        if norm == "zh" || norm == "zh-cn" || norm == "zh-sg" || norm == "zh-hans"
+            || norm.hasPrefix("zh-hans-") || norm.hasPrefix("zh-cn-") || norm.hasPrefix("zh-sg-") {
+            return "zh-CN"
+        }
+        for prefix in ["en", "ja", "ko", "fr", "de", "es", "pt", "ru", "ar", "hi"] {
+            if norm == prefix || norm.hasPrefix("\(prefix)-") { return prefix }
+        }
+        return "system"
+    }
+
+    public static func normalizeConcreteCode(_ raw: String) -> String {
+        let code = normalizeStandardCode(raw)
+        return code == "system" ? "en" : code
+    }
+
+    public static func systemLabel(for activeCode: String) -> String {
+        switch normalizeConcreteCode(activeCode) {
+        case "zh-CN": return "系统"
+        case "zh-TW": return "系統"
+        case "en": return "System"
+        case "ja": return "システム"
+        case "ko": return "시스템"
+        case "fr": return "Système"
+        case "de": return "System"
+        case "es": return "Sistema"
+        case "pt": return "Sistema"
+        case "ru": return "Система"
+        case "ar": return "النظام"
+        case "hi": return "सिस्टम"
+        default: return "System"
+        }
+    }
+
+    public static func nativeSelfName(for code: String) -> String {
+        let canon = normalizeStandardCode(code)
+        if canon == "system" { return "系统" }
+        return concreteSpecs.first(where: { $0.code == canon })?.nativeName ?? code
+    }
+
+    public static func selectorOptions(activeCode: String) -> [SovereignLanguageOption] {
+        var out = [SovereignLanguageOption(code: "system", label: systemLabel(for: activeCode))]
+        out.reserveCapacity(13)
+        for spec in concreteSpecs {
+            out.append(SovereignLanguageOption(code: spec.code, label: spec.nativeName))
+        }
+        return out
+    }
+}
+
 /// Metadata for one entry in `locales/manifest.json` (200 global languages).
 public struct GlobalLocaleEntry: FlxDecodeOnlyModel, FlxTestEquatable, Identifiable {
     public let code: String

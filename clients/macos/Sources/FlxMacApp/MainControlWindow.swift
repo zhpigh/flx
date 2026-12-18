@@ -6,8 +6,8 @@ import SwiftUI
 
 /// Family-aligned 3-column macOS workbench (`920 × 620`, min `780 × 520`):
 /// - Collapsible left navigation rail (`152 pt` expanded / `68 pt` icon-only collapsed)
-///   with 4 focused core pillars (`Home` / `Nodes` / `Rules` / `Mesh`) and bottom `Live Connections` + `Settings`
-/// - Resizable middle list column (`220...340 pt`) with `0.5 pt` hairline + `6 pt` drag hot-zone
+///   with 4 focused core pillars (`Home` / `Nodes` / `Rules` / `Mesh`) and bottom `Settings`
+/// - Resizable middle list column (`220...340 pt`) with `0.5 pt` flush hairline + `8 pt` overlay drag hot-zone
 /// - Clean right detail stage following exact `lux-ui-design` obsidian charcoal tokens and Strategy B monochrome accent
 struct MainControlWindow: View {
     @Environment(\.openWindow) private var openWindow
@@ -135,19 +135,6 @@ struct MainControlWindow: View {
             .flxFlexFrame(maxWidth: .infinity, alignment: .leading)
             .flxPad(.top, 40).flxPad(.leading, 12).flxPad(.trailing, 8).flxPad(.bottom, 14)
         let bottomItems: [AnyView] = [
-            railNavButton(
-                id: "live_connections",
-                title: localeStore.ui("liveconn.open_entry"),
-                symbol: "arrow.left.arrow.right",
-                isSelected: viewModel.liveConnState.isSheetPresented,
-                badgeDot: nil
-            ) {
-                if viewModel.liveConnState.isSheetPresented {
-                    viewModel.closeLiveConnectionsSheet()
-                } else {
-                    viewModel.openLiveConnectionsSheet()
-                }
-            },
             railNavButton(
                 id: AppPage.settings.rawValue,
                 title: localeStore.ui("nav.settings"),

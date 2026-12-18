@@ -51,7 +51,7 @@ final class Wave67HomeUxPolishTests: XCTestCase {
         )
         XCTAssertTrue(mainWindowSrc.contains("private let primaryPages: [AppPage] = AppPage.sidebarPrimaryPages"))
         XCTAssertFalse(mainWindowSrc.contains("[.home, .connect, .rules, .devices, .ai, .logs]"))
-        XCTAssertTrue(mainWindowSrc.contains("viewModel.openLiveConnectionsSheet()"))
+        XCTAssertFalse(mainWindowSrc.contains("id: \"live_connections\""), "Wave 78 Phase 2 moved Live Connections to ⌘K and Settings -> Advanced")
         XCTAssertTrue(mainWindowSrc.contains("viewModel.openSettings(section: viewModel.activeSettingsSection)"))
 
         let homeSrc = try String(

@@ -41,7 +41,10 @@ public final class GlobalLocaleStore: ObservableObject {
         )
 
         if let initialPreference {
-            self.preference = SovereignPrefs.normalizeLanguage(initialPreference)
+            let trimmedInit = initialPreference.trimmingCharacters(in: .whitespacesAndNewlines)
+            self.preference = (trimmedInit.isEmpty || trimmedInit.lowercased() == "system")
+                ? "system"
+                : (BCP47Resolver.canonicalize(trimmedInit) ?? "system")
         } else if let saved = defaults.string(forKey: Self.storageKey),
                   !saved.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             self.preference = saved.lowercased() == "system"
@@ -125,6 +128,30 @@ public final class GlobalLocaleStore: ObservableObject {
     }
 
     public var direction: TextDirection { direction(for: requestedLocale) }
+
+    /// Canonical persisted code among the 13 locked sovereign language codes (`system`, `zh-CN`, `zh-TW`, `en`, `ja`, `ko`, `fr`, `de`, `es`, `pt`, `ru`, `ar`, `hi`).
+    public var canonicalLanguageCode: String {
+        SovereignLanguages.normalizeStandardCode(preference)
+    }
+
+    /// Active concrete canonical language code (`zh-CN`..`hi`) resolving `system` against OS locale.
+    public var activeCanonicalLanguageCode: String {
+        let code = canonicalLanguageCode
+        return code == "system" ? SovereignLanguages.normalizeConcreteCode(systemDetectedLocale) : code
+    }
+
+    /// Exact 13-item canonical language picker options (`sovereign-i18n-core` locked order).
+    public var canonicalSelectorOptions: [SovereignLanguageOption] {
+        SovereignLanguages.selectorOptions(activeCode: activeCanonicalLanguageCode)
+    }
+
+    /// Display label for the currently selected language in Settings -> General (never `"跟随系统"`).
+    public var selectedLanguageDisplayLabel: String {
+        let code = canonicalLanguageCode
+        return code == "system"
+            ? SovereignLanguages.systemLabel(for: activeCanonicalLanguageCode)
+            : SovereignLanguages.nativeSelfName(for: code)
+    }
 
     public func setPreference(_ raw: String) {
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
