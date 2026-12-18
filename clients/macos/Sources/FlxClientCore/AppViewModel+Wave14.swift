@@ -108,60 +108,45 @@ public extension AppViewModel {
         return false
     }
 
-    /// Update and persist a node's override policy to both backend `node_policies` (`rules.set`)
-    /// and local cache, preserving existing `allow_only` / `direct_bypass` lists.
-    func setNodeOverridePolicy(_ policy: NodeOverridePolicy, for nodeName: String) async {
-        if policy == .followGlobal {
-            nodeOverridePolicies.removeValue(forKey: nodeName)
-        } else {
-            nodeOverridePolicies[nodeName] = policy
-        }
+    @inline(never)
+    private func prepareNodeOverrideSync(_ policy: NodeOverridePolicy, for nodeName: String) -> NodePolicyInput {
+        if policy == .followGlobal { nodeOverridePolicies.removeValue(forKey: nodeName) }
+        else { nodeOverridePolicies[nodeName] = policy }
         nodeOverrideStore.savePolicies(nodeOverridePolicies)
         inspectedNodeName = nodeName
-
         let existing = nodePolicy(for: nodeName)
-        let allowOnly = existing?.allowOnly.map { $0.toConditionInput() } ?? []
-        let directBypass = existing?.directBypass.map { $0.toConditionInput() } ?? []
-        let policyInput = NodePolicyInput(
+        return NodePolicyInput(
             modeOverride: policy,
-            allowOnly: allowOnly,
-            directBypass: directBypass
+            allowOnly: existing?.allowOnly.map { $0.toConditionInput() } ?? [],
+            directBypass: existing?.directBypass.map { $0.toConditionInput() } ?? []
         )
-        let locale = localeStore.requestedLocale
-        let syncEnv: ResponseEnvelope
-        if policyInput.isEmpty {
-            syncEnv = await transport.deleteNodePolicy(nodeName: nodeName, locale: locale)
-        } else {
-            syncEnv = await transport.setNodePolicy(nodeName: nodeName, policy: policyInput, locale: locale)
-        }
+    }
+
+    @inline(never)
+    private func finalizeNodeOverrideSync(_ syncEnv: ResponseEnvelope, policy: NodeOverridePolicy, nodeName: String) -> (selected: Bool, fallback: String?) {
         if syncEnv.ok, let res = syncEnv.facts.decode(RulesSetResult.self) {
             userRules = res.rules
             applyBackendNodePolicies(res.nodePolicies)
         }
+        let policyKey: String = policy == .followGlobal ? "inspector.override_follow"
+            : (policy == .forceGlobal ? "inspector.override_force_global" : "inspector.override_rule_only")
+        appendRuntimeLog(category: .rule, source: .rule, summary: localeStore.ui("logs.ev_node_override", params: ["node": nodeName, "policy": localeStore.ui(policyKey)]))
+        guard status?.selectedOutbound == nodeName else { return (false, nil) }
+        let fb = policy == .ruleOnly ? userNodes.first(where: { $0.name != nodeName && !$0.isInfoPlaceholder && overridePolicy(for: $0.name) != .ruleOnly })?.name : nil
+        return (true, fb)
+    }
 
-        let policyKey: String
-        switch policy {
-        case .followGlobal: policyKey = "inspector.override_follow"
-        case .forceGlobal: policyKey = "inspector.override_force_global"
-        case .ruleOnly: policyKey = "inspector.override_rule_only"
-        }
-        appendRuntimeLog(
-            category: .rule,
-            source: .rule,
-            summary: localeStore.ui(
-                "logs.ev_node_override",
-                params: ["node": nodeName, "policy": localeStore.ui(policyKey)]
-            )
-        )
-
-        guard status?.selectedOutbound == nodeName else { return }
-
-        if policy == .ruleOnly, let fallback = userNodes.first(where: {
-            $0.name != nodeName && !$0.isInfoPlaceholder && overridePolicy(for: $0.name) != .ruleOnly
-        }) {
-            await selectNodeRespectingOverride(fallback.name, preserveInspectedNode: true)
-            return
-        }
+    /// Update and persist a node's override policy to both backend `node_policies` (`rules.set`)
+    /// and local cache, preserving existing `allow_only` / `direct_bypass` lists.
+    func setNodeOverridePolicy(_ policy: NodeOverridePolicy, for nodeName: String) async {
+        let policyInput = prepareNodeOverrideSync(policy, for: nodeName)
+        let locale = localeStore.requestedLocale
+        let syncEnv = policyInput.isEmpty
+            ? await transport.deleteNodePolicy(nodeName: nodeName, locale: locale)
+            : await transport.setNodePolicy(nodeName: nodeName, policy: policyInput, locale: locale)
+        let (selected, fallback) = finalizeNodeOverrideSync(syncEnv, policy: policy, nodeName: nodeName)
+        guard selected else { return }
+        if let fallback { await selectNodeRespectingOverride(fallback, preserveInspectedNode: true); return }
         if policy == .forceGlobal || isModeOverriddenByNode {
             let prev = isReconcilingModeOverride
             isReconcilingModeOverride = true

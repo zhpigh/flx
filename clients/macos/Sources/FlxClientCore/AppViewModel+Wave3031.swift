@@ -105,6 +105,26 @@ public extension AppViewModel {
         return nil
     }
 
+    @inline(never)
+    private func showW31Error(_ env: ResponseEnvelope, page: AppPage) {
+        showToast(env.diagnostic ?? localeStore.renderEnvelopeMessage(env), tone: .error, page: page, logToRuntime: true)
+    }
+
+    @inline(never)
+    private func finishFeedbackSubmit(_ env: ResponseEnvelope, fromCrash: Bool) -> FeedbackSubmitOutcome? {
+        lastEnvelope = env
+        if env.ok, let outcome = FeedbackSubmitOutcome(facts: env.facts) {
+            wave3031.lastFeedbackOutcome = outcome
+            if outcome.pendingCrashCleared || fromCrash {
+                wave3031.pendingCrashNotice = nil; wave3031.pendingCrashPreview = nil
+            }
+            showToast(localeStore.ui("fb.sent_toast"), tone: .success, page: activePage, logToRuntime: true)
+            return outcome
+        }
+        wave3031.feedbackError = env.diagnostic ?? localeStore.renderEnvelopeMessage(env)
+        return nil
+    }
+
     @discardableResult
     func submitFeedback(
         channel: FeedbackChannel,
@@ -115,12 +135,8 @@ public extension AppViewModel {
         includeEnv: Bool = true,
         contactOptional: String? = nil
     ) async -> FeedbackSubmitOutcome? {
-        guard userConsented else {
-            wave3031.feedbackError = localeStore.ui("fb.err_consent")
-            return nil
-        }
-        wave3031.isSubmittingFeedback = true
-        wave3031.feedbackError = nil
+        guard userConsented else { wave3031.feedbackError = localeStore.ui("fb.err_consent"); return nil }
+        wave3031.isSubmittingFeedback = true; wave3031.feedbackError = nil
         defer { wave3031.isSubmittingFeedback = false }
 
         let fromCrash = wave3031.feedbackFromPendingCrash
@@ -130,18 +146,7 @@ public extension AppViewModel {
             reproSteps: reproSteps, includeEnv: includeEnv, contactOptional: contactOptional,
             clearPendingCrash: fromCrash ? true : nil, locale: localeStore.requestedLocale
         )
-        lastEnvelope = env
-        if env.ok, let outcome = FeedbackSubmitOutcome(facts: env.facts) {
-            wave3031.lastFeedbackOutcome = outcome
-            if outcome.pendingCrashCleared || fromCrash {
-                wave3031.pendingCrashNotice = nil
-                wave3031.pendingCrashPreview = nil
-            }
-            showToast(localeStore.ui("fb.sent_toast"), tone: .success, page: activePage, logToRuntime: true)
-            return outcome
-        }
-        wave3031.feedbackError = env.diagnostic ?? localeStore.renderEnvelopeMessage(env)
-        return nil
+        return finishFeedbackSubmit(env, fromCrash: fromCrash)
     }
 
     /// 1-step feedback submit: runs local + daemon redaction and submits with `userConsented: true`.
@@ -234,10 +239,7 @@ public extension AppViewModel {
             locale: localeStore.requestedLocale
         )
         lastEnvelope = env
-        guard env.ok, let saved = OutboundGroupView(json: env.facts["group"]) else {
-            showToast(env.diagnostic ?? localeStore.renderEnvelopeMessage(env), tone: .error, page: .connect, logToRuntime: true)
-            return nil
-        }
+        guard env.ok, let saved = OutboundGroupView(json: env.facts["group"]) else { showW31Error(env, page: .connect); return nil }
         wave3031.selectedNodeIdsForPool.removeAll()
         wave3031.isGroupSheetPresented = false
         await fetchOutboundGroups()
@@ -261,10 +263,7 @@ public extension AppViewModel {
         defer { wave3031.isMutatingGroup = false }
         let env = await transport.groupToggle(groupId: groupId, enabled: enabled, locale: localeStore.requestedLocale)
         lastEnvelope = env
-        guard env.ok, let updated = OutboundGroupView(json: env.facts["group"]) else {
-            showToast(env.diagnostic ?? localeStore.renderEnvelopeMessage(env), tone: .error, page: .connect, logToRuntime: true)
-            return nil
-        }
+        guard env.ok, let updated = OutboundGroupView(json: env.facts["group"]) else { showW31Error(env, page: .connect); return nil }
         await fetchOutboundGroups()
         if !enabled {
             showToast(localeStore.ui("w31.group_paused_toast", params: ["name": updated.name]), tone: .info, page: .connect, logToRuntime: true)
@@ -278,10 +277,7 @@ public extension AppViewModel {
         defer { wave3031.isMutatingGroup = false }
         let env = await transport.groupDelete(groupId: groupId, locale: localeStore.requestedLocale)
         lastEnvelope = env
-        guard env.ok else {
-            showToast(env.diagnostic ?? localeStore.renderEnvelopeMessage(env), tone: .error, page: .connect, logToRuntime: true)
-            return false
-        }
+        guard env.ok else { showW31Error(env, page: .connect); return false }
         await fetchOutboundGroups()
         await fetchCircles()
         return true
@@ -320,15 +316,30 @@ public extension AppViewModel {
         let slug = circleId ?? Wave3031Slug.makeSlug(from: trimmed, prefix: "circle", existing: existing)
         let env = await transport.circleCreate(circleId: slug, displayName: trimmed, locale: localeStore.requestedLocale)
         lastEnvelope = env
-        guard env.ok, let created = CircleItemView(json: env.facts["circle"]) else {
-            showToast(env.diagnostic ?? localeStore.renderEnvelopeMessage(env), tone: .error, page: .devices, logToRuntime: true)
-            return nil
-        }
+        guard env.ok, let created = CircleItemView(json: env.facts["circle"]) else { showW31Error(env, page: .devices); return nil }
         wave3031.selectedCircleId = created.circleId
         wave3031.isNewCircleSheetPresented = false
         await fetchCircles()
         showToast(localeStore.ui("w31.circle_created_toast", params: ["name": created.displayName]), tone: .success, page: .devices, logToRuntime: true)
         return created
+    }
+
+    @inline(never)
+    private func resolveVpnShareGroup(circleId: String, mode: VpnShareMode, targetGroupId: String?) -> (prevEnabled: Bool, resolvedGroupId: String?, fallbackNodes: [String]) {
+        let prev = wave3031.circles.first { $0.circleId == circleId }
+        let gid = targetGroupId ?? prev?.vpnShareTargetGroupId ?? wave3031.outboundGroups.first(where: \.enabled)?.groupId ?? wave3031.outboundGroups.first?.groupId
+        let needsDefault = mode != .disabled && (gid == nil || gid?.isEmpty == true)
+        let nodes = needsDefault ? (routableUserNodes.isEmpty ? [status?.selectedOutbound ?? "direct"] : Array(routableUserNodes.prefix(3).map(\.name))) : []
+        return (prev?.isVpnShareEnabled == true, gid, nodes)
+    }
+
+    @inline(never)
+    private func finishCircleVpnShare(_ env: ResponseEnvelope, circleId: String, mode: VpnShareMode, prevEnabled: Bool) -> CircleItemView? {
+        lastEnvelope = env
+        guard env.ok, let updated = CircleItemView(json: env.facts["circle"]) else { showW31Error(env, page: .devices); return nil }
+        if mode != .disabled && !prevEnabled { wave3031.vpnShareNoticeCircleId = circleId }
+        else if mode == .disabled && wave3031.vpnShareNoticeCircleId == circleId { wave3031.vpnShareNoticeCircleId = nil }
+        return updated
     }
 
     @discardableResult
@@ -339,39 +350,21 @@ public extension AppViewModel {
     ) async -> CircleItemView? {
         wave3031.isMutatingCircle = true
         defer { wave3031.isMutatingCircle = false }
-        let prev = wave3031.circles.first { $0.circleId == circleId }
-        var resolvedGroupId = targetGroupId ?? prev?.vpnShareTargetGroupId ?? wave3031.outboundGroups.first(where: \.enabled)?.groupId ?? wave3031.outboundGroups.first?.groupId
-        if mode != .disabled && (resolvedGroupId == nil || resolvedGroupId?.isEmpty == true) {
-            let fallbackNodes = routableUserNodes.isEmpty ? [status?.selectedOutbound ?? "direct"] : Array(routableUserNodes.prefix(3).map(\.name))
-            let defaultGrpEnv = await transport.groupUpsert(
-                groupId: "default-shared-exit",
-                name: localeStore.ui("w31.default_shared_group"),
-                enabled: true,
-                nodeIds: fallbackNodes,
-                strategy: .fastest,
-                outagePolicy: .strictHold,
-                bindings: [],
-                locale: localeStore.requestedLocale
+        let prep = resolveVpnShareGroup(circleId: circleId, mode: mode, targetGroupId: targetGroupId)
+        var resolvedGroupId = prep.resolvedGroupId
+        if !prep.fallbackNodes.isEmpty {
+            let gEnv = await transport.groupUpsert(
+                groupId: "default-shared-exit", name: localeStore.ui("w31.default_shared_group"),
+                enabled: true, nodeIds: prep.fallbackNodes, strategy: .fastest,
+                outagePolicy: .strictHold, bindings: [], locale: localeStore.requestedLocale
             )
-            if defaultGrpEnv.ok, let g = OutboundGroupView(json: defaultGrpEnv.facts["group"]) {
-                resolvedGroupId = g.groupId
-            }
+            if gEnv.ok, let g = OutboundGroupView(json: gEnv.facts["group"]) { resolvedGroupId = g.groupId }
         }
         let env = await transport.circleSetVpnShare(
-            circleId: circleId, mode: mode,
-            targetGroupId: mode == .disabled ? nil : resolvedGroupId,
+            circleId: circleId, mode: mode, targetGroupId: mode == .disabled ? nil : resolvedGroupId,
             locale: localeStore.requestedLocale
         )
-        lastEnvelope = env
-        guard env.ok, let updated = CircleItemView(json: env.facts["circle"]) else {
-            showToast(env.diagnostic ?? localeStore.renderEnvelopeMessage(env), tone: .error, page: .devices, logToRuntime: true)
-            return nil
-        }
-        if mode != .disabled && prev?.isVpnShareEnabled != true {
-            wave3031.vpnShareNoticeCircleId = circleId
-        } else if mode == .disabled && wave3031.vpnShareNoticeCircleId == circleId {
-            wave3031.vpnShareNoticeCircleId = nil
-        }
+        guard let updated = finishCircleVpnShare(env, circleId: circleId, mode: mode, prevEnabled: prep.prevEnabled) else { return nil }
         await fetchCircles()
         return updated
     }

@@ -69,22 +69,26 @@ public typealias FlxPermissionProbe = @Sendable (FlxPermissionKind) -> FlxPermis
 public final class FlxPermissionCenter {
     public static let acknowledgedDefaultsKey = "flx.macos.perm_acknowledged.v1"
 
-    private var packedStatuses: UInt16 = 0x02AA
+    private struct State {
+        var packedStatuses: UInt16 = 0x02AA
+        let defaults: UserDefaults
+        let openURL: @Sendable (URL) -> Bool
+        var probe: FlxPermissionProbe
+        var hasInitialPreflight = false
+        var acknowledgedMask: UInt8 = 0
+        var dismissedMask: UInt8 = 0
+        var pendingConfirmAction: (@MainActor () -> Void)?
+        var pendingHotMount: (kind: FlxPermissionKind, action: @MainActor () -> Void)?
+        var activationObserver: NSObjectProtocol?
+        weak var observedCenter: NotificationCenter?
+    }
+
     public var activePrePrompt: FlxPermissionKind?
     public private(set) var hotMountCount: Int = 0
     public private(set) var lastHotMountedKind: FlxPermissionKind?
     public private(set) var isObservingActivation: Bool = false
 
-    private let defaults: UserDefaults
-    private let openURL: @Sendable (URL) -> Bool
-    private var probe: FlxPermissionProbe
-    private var hasInitialPreflight = false
-    private var acknowledgedMask: UInt8 = 0
-    private var dismissedMask: UInt8 = 0
-    private var pendingConfirmAction: (@MainActor () -> Void)?
-    private var pendingHotMount: (kind: FlxPermissionKind, action: @MainActor () -> Void)?
-    private var activationObserver: NSObjectProtocol?
-    private weak var observedCenter: NotificationCenter?
+    private var s: State
 
     public var onHotMount: (@MainActor (FlxPermissionKind) -> Void)?
     public var onDidBecomeActive: (@MainActor () -> Void)?
@@ -95,13 +99,14 @@ public final class FlxPermissionCenter {
         defaults: UserDefaults = .standard,
         openURL: @escaping @Sendable (URL) -> Bool = { NSWorkspace.shared.open($0) }
     ) {
-        self.probe = probe; self.defaults = defaults; self.openURL = openURL
+        var st = State(defaults: defaults, openURL: openURL, probe: probe)
         for raw in defaults.stringArray(forKey: Self.acknowledgedDefaultsKey) ?? [] {
-            if let k = FlxPermissionKind(key: raw) { acknowledgedMask |= k.bitMask }
+            if let k = FlxPermissionKind(key: raw) { st.acknowledgedMask |= k.bitMask }
         }
+        self.s = st
     }
 
-    deinit { if let obs = activationObserver { observedCenter?.removeObserver(obs) } }
+    deinit { if let obs = s.activationObserver { s.observedCenter?.removeObserver(obs) } }
 
     public nonisolated static func defaultReadOnlyProbe(_ kind: FlxPermissionKind) -> FlxPermissionStatus {
         probeLive(kind, sysProxyOn: false, localNet: .optional, loginManager: NativeLaunchAtLoginManager())
@@ -126,9 +131,9 @@ public final class FlxPermissionCenter {
         }
     }
 
-    public func updateProbe(_ nextProbe: @escaping FlxPermissionProbe) { probe = nextProbe }
+    public func updateProbe(_ nextProbe: @escaping FlxPermissionProbe) { s.probe = nextProbe }
     public func status(for kind: FlxPermissionKind) -> FlxPermissionStatus {
-        FlxPermissionStatus(rawValue: UInt8((packedStatuses >> (kind.rawValue * 2)) & 0x3)) ?? .optional
+        FlxPermissionStatus(rawValue: UInt8((s.packedStatuses >> (kind.rawValue * 2)) & 0x3)) ?? .optional
     }
 
     /// System permissions sorted with unenabled items pinned to the top (`.notEnabled` -> `.optional` -> `.enabled`).
@@ -147,26 +152,26 @@ public final class FlxPermissionCenter {
         case .enabled: return 2
         }
     }
-    public func isAcknowledged(_ kind: FlxPermissionKind) -> Bool { (acknowledgedMask & kind.bitMask) != 0 }
-    public func wasDismissedThisSession(_ kind: FlxPermissionKind) -> Bool { (dismissedMask & kind.bitMask) != 0 }
+    public func isAcknowledged(_ kind: FlxPermissionKind) -> Bool { (s.acknowledgedMask & kind.bitMask) != 0 }
+    public func wasDismissedThisSession(_ kind: FlxPermissionKind) -> Bool { (s.dismissedMask & kind.bitMask) != 0 }
 
     /// Pure read-only status refresh. Detects newly enabled capabilities and hot-mounts them automatically.
     public func preflight() {
         var newlyMask: UInt8 = 0
         for kind in FlxPermissionKind.allCases {
             let prev = status(for: kind)
-            let current = probe(kind)
+            let current = s.probe(kind)
             let shift = kind.rawValue * 2
-            packedStatuses = (packedStatuses & ~(UInt16(0x3) << shift)) | (UInt16(current.rawValue) << shift)
-            if hasInitialPreflight && prev != .enabled && current == .enabled { newlyMask |= kind.bitMask }
+            s.packedStatuses = (s.packedStatuses & ~(UInt16(0x3) << shift)) | (UInt16(current.rawValue) << shift)
+            if s.hasInitialPreflight && prev != .enabled && current == .enabled { newlyMask |= kind.bitMask }
         }
-        hasInitialPreflight = true
+        s.hasInitialPreflight = true
         for kind in FlxPermissionKind.allCases where (newlyMask & kind.bitMask) != 0 {
             hotMountCount += 1; lastHotMountedKind = kind
             onHotMount?(kind)
-            if pendingHotMount?.kind == kind {
-                let action = pendingHotMount?.action
-                pendingHotMount = nil
+            if s.pendingHotMount?.kind == kind {
+                let action = s.pendingHotMount?.action
+                s.pendingHotMount = nil
                 action?()
             }
         }
@@ -175,42 +180,42 @@ public final class FlxPermissionCenter {
 
     public func startObservingActivation(center: NotificationCenter = .default) {
         stopObservingActivation()
-        observedCenter = center; isObservingActivation = true
-        activationObserver = center.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
+        s.observedCenter = center; isObservingActivation = true
+        s.activationObserver = center.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.onDidBecomeActive?(); self?.preflight() }
         }
     }
 
     public func stopObservingActivation() {
-        if let obs = activationObserver { observedCenter?.removeObserver(obs) }
-        activationObserver = nil; observedCenter = nil; isObservingActivation = false
+        if let obs = s.activationObserver { s.observedCenter?.removeObserver(obs) }
+        s.activationObserver = nil; s.observedCenter = nil; isObservingActivation = false
     }
 
     @discardableResult
     public func requestAccessIfNeeded(for kind: FlxPermissionKind, requireEnabledStatus: Bool = false, onProceed: @escaping @MainActor () -> Void) -> Bool {
         let current = status(for: kind)
         if requireEnabledStatus ? (current == .enabled) : (current == .enabled || isAcknowledged(kind)) { onProceed(); return true }
-        activePrePrompt = kind; pendingConfirmAction = onProceed; onStateChange?()
+        activePrePrompt = kind; s.pendingConfirmAction = onProceed; onStateChange?()
         return false
     }
 
     public func confirmPrePrompt() {
         guard let kind = activePrePrompt else { return }
-        let action = pendingConfirmAction
-        activePrePrompt = nil; pendingConfirmAction = nil
-        dismissedMask &= ~kind.bitMask; acknowledgedMask |= kind.bitMask
-        defaults.set(FlxPermissionKind.allCases.filter(isAcknowledged).map(\.key), forKey: Self.acknowledgedDefaultsKey)
+        let action = s.pendingConfirmAction
+        activePrePrompt = nil; s.pendingConfirmAction = nil
+        s.dismissedMask &= ~kind.bitMask; s.acknowledgedMask |= kind.bitMask
+        s.defaults.set(FlxPermissionKind.allCases.filter(isAcknowledged).map(\.key), forKey: Self.acknowledgedDefaultsKey)
         onStateChange?(); action?()
     }
 
     public func dismissPrePrompt() {
         guard let kind = activePrePrompt else { return }
-        activePrePrompt = nil; pendingConfirmAction = nil
-        dismissedMask |= kind.bitMask; onStateChange?()
+        activePrePrompt = nil; s.pendingConfirmAction = nil
+        s.dismissedMask |= kind.bitMask; onStateChange?()
     }
 
     public func registerPendingHotMount(for kind: FlxPermissionKind, action: @escaping @MainActor () -> Void) {
-        pendingHotMount = (kind, action)
+        s.pendingHotMount = (kind, action)
     }
 
     @discardableResult
@@ -221,7 +226,7 @@ public final class FlxPermissionCenter {
     @discardableResult
     public func openValidatedDeepLink(_ raw: String) -> Bool {
         guard let url = FlxPermissionDeepLink.validatedURL(raw) else { return false }
-        return openURL(url)
+        return s.openURL(url)
     }
 }
 

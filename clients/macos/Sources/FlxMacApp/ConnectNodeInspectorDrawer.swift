@@ -27,9 +27,9 @@ struct ConnectNodeDetailCard: View {
 
     var body: AnyView {
         guard let node = targetNode else {
-            return flxVList(alignment: .leading, spacing: 6, [
-                flxText(localeStore.ui("nodes.empty_hint"), 12.5, .regular, palette.textSecondary)
-            ]).flxPad(18).craftElevatedCard(palette: palette, cornerRadius: 12)
+            return flxVL(6, [
+                flxUi(localeStore, "nodes.empty_hint", 12.5, .regular, palette.textSecondary)
+            ]).flxPad(18).craftElevatedCard(palette: palette)
         }
 
         let isAutoViewingWinner = viewModel.isAutoSelectOutbound && viewModel.inspectedNodeName == nil
@@ -50,19 +50,19 @@ struct ConnectNodeDetailCard: View {
             titleBadges.append(
                 flxHList(spacing: 4, [
                     CraftStatusDot(color: viewModel.isProtectedActive ? palette.statusGreen : palette.textSecondary, size: 5),
-                    flxText(localeStore.ui("nodes.current_exit_badge"), 10.5, .medium, palette.textSecondary)
+                    flxUi(localeStore, "nodes.current_exit_badge", 10.5, .medium, palette.textSecondary)
                 ])
-                .flxPad(.horizontal, 7).flxFrame(height: 20)
-                .craftBoxSurface(fill: palette.badgeFill, border: palette.badgeBorder, radius: 6, lineWidth: 0.5)
+                .flxPadH(7).flxFrame(height: 20)
+                .craftBoxSurface(fill: palette.badgeFill, border: palette.badgeBorder, radius: 6)
             )
         }
 
-        let headerRow = flxHList(alignment: .center, spacing: 8, [
-            flxHList(alignment: .center, spacing: 7, titleBadges),
+        let headerRow = flxHL(8, [
+            flxHL(7, titleBadges),
             flxSpacer(8),
             viewModel.isTestingLatency
-                ? flxText(localeStore.ui("action.testing"), 12, .medium, palette.textSecondary).flxLineLimit(1)
-                : flxHList(alignment: .center, spacing: 8, [
+                ? flxUi(localeStore, "action.testing", 12, .medium, palette.textSecondary).flxLineLimit(1)
+                : flxHL(8, [
                     SignalStrengthBars(display: latDisplay, palette: palette, compact: true),
                     flxNumericText(
                         latencyText(for: latDisplay, localeStore: localeStore),
@@ -135,7 +135,7 @@ struct ConnectNodeDetailCard: View {
             detailRows.append(flxDivider(palette.hairline))
             detailRows.append(
                 _flxPlainBtn(flxHList(spacing: 5, [
-                    flxText(localeStore.ui("settings.advanced"), 11.5, .medium, palette.textSecondary),
+                    flxUi(localeStore, "settings.advanced", 11.5, .medium, palette.textSecondary),
                     flxSpacer(),
                     flxIcon(showAdvancedDetails ? "chevron.up" : "chevron.down", 9.5, .semibold, palette.textTertiary)
                 ]).flxPad(.vertical, 8).flxShapeRect()) {
@@ -162,9 +162,9 @@ struct ConnectNodeDetailCard: View {
 
         var cardItems: [AnyView] = [
             headerRow,
-            flxHList(alignment: .center, spacing: 8, actionButtons),
+            flxHL(8, actionButtons),
             flxDivider(palette.hairline),
-            flxVList(alignment: .leading, spacing: 0, detailRows)
+            flxVL(0, detailRows)
         ]
 
         if !node.isBuiltin && !node.isInfoPlaceholder {
@@ -173,12 +173,12 @@ struct ConnectNodeDetailCard: View {
             let rulesBadgeCount = customRuleCount + (hasPolicyOverride ? 1 : 0)
             var rulesHdr: [AnyView] = [
                 flxIcon("slider.horizontal.3", 11.5, .medium, palette.textSecondary),
-                flxText(localeStore.ui("inspector.node_rules_entry"), 12.5, .medium, palette.textPrimary)
+                flxUi(localeStore, "inspector.node_rules_entry", 12.5, .medium, palette.textPrimary)
             ]
             if rulesBadgeCount > 0 {
                 rulesHdr.append(
                     flxNumericText("\(rulesBadgeCount)", 10.5, .medium, palette.textSecondary)
-                        .flxPad(.horizontal, 6).flxFrame(height: 18).craftCapsuleBg(palette.badgeFill)
+                        .flxPadH(6).flxFrame(height: 18).craftCapsuleBg(palette.badgeFill)
                 )
             }
             rulesHdr.append(flxSpacer())
@@ -186,7 +186,7 @@ struct ConnectNodeDetailCard: View {
 
             cardItems.append(flxDivider(palette.hairline))
             cardItems.append(
-                _flxPlainBtn(flxHList(alignment: .center, spacing: 7, rulesHdr).flxPad(.vertical, 2).flxShapeRect()) {
+                _flxPlainBtn(flxHL(7, rulesHdr).flxPad(.vertical, 2).flxShapeRect()) {
                     withAnimation(.easeInOut(duration: 0.15)) { isRulesExpanded.toggle() }
                 }
             )
@@ -203,15 +203,15 @@ struct ConnectNodeDetailCard: View {
             }
         }
 
-        return flxVList(alignment: .leading, spacing: 12, cardItems)
-            .flxPad(flxEdge(20, 18)).flxClip().craftElevatedCard(palette: palette, cornerRadius: 12)
+        return flxVL(12, cardItems)
+            .flxPad(20, 18).flxClip().craftElevatedCard(palette: palette)
     }
 
     @inline(never)
     private func nodeOverrideSection(for node: OutboundNode) -> AnyView {
         let currentPolicy = viewModel.overridePolicy(for: node.name)
-        return flxVList(alignment: .leading, spacing: 8, [
-            flxText(localeStore.ui("inspector.override_title"), 11.5, .semibold, palette.textSecondary),
+        return flxVL(8, [
+            flxUi(localeStore, "inspector.override_title", 11.5, .semibold, palette.textSecondary),
             flxVList(spacing: 2, NodeOverridePolicy.allCases.map { policy in
                 let isSelected = currentPolicy == policy
                 let isHovered = hoveredPolicy == policy
@@ -220,14 +220,14 @@ struct ConnectNodeDetailCard: View {
                     flxText(localeStore.ui(policyKey(policy, help: false)), 12, isSelected ? .semibold : .regular, isSelected ? palette.textPrimary : palette.textSecondary)
                         .flxLineLimit(2).flxTextAlign(.leading),
                     flxSpacer(2)
-                ]).flxPad(flxEdge(8, 6)).craftBg(isSelected ? palette.rowSelectedFill : (isHovered ? palette.rowHoverFill : .clear), radius: 6).flxShapeRR(6)) {
+                ]).flxPad(8, 6).craftBg(isSelected ? palette.rowSelectedFill : (isHovered ? palette.rowHoverFill : .clear), radius: 6).flxShapeRR(6)) {
                     flxTask { await viewModel.setNodeOverridePolicy(policy, for: node.name) }
                 }.flxHelp(localeStore.ui(policyKey(policy, help: true))).flxHover {
                     hoveredPolicy = $0 ? policy : (hoveredPolicy == policy ? nil : hoveredPolicy)
                 }
-            }).flxPad(5).craftBoxSurface(fill: palette.cardSecondary, border: palette.hairline, radius: 9, lineWidth: 0.5),
+            }).flxPad(5).craftBoxSurface(fill: palette.cardSecondary, border: palette.hairline, radius: 9),
             flxText(localeStore.ui(policyKey(currentPolicy, help: true)), 11, .regular, palette.textTertiary)
-                .flxFixed(horizontal: false, vertical: true)
+                .flxWrap()
         ])
     }
 
@@ -254,7 +254,7 @@ struct ConnectNodeDetailCard: View {
 
     @inline(never)
     private func detailRow(label: String, valueView: AnyView) -> AnyView {
-        flxHList(alignment: .center, spacing: 8, [
+        flxHL(8, [
             flxText(label, 12, .regular, palette.textSecondary).flxLineLimit(1),
             flxSpacer(6),
             valueView

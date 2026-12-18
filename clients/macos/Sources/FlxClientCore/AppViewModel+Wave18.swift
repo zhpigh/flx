@@ -107,16 +107,10 @@ public extension AppViewModel {
         }
     }
 
-    @discardableResult
-    func forgetTrustedPeer(peerId: String) async -> Bool {
-        isMutatingPeerLifecycle = true
-        defer { isMutatingPeerLifecycle = false }
-        let env = await transport.meshForget(peerId: peerId, locale: localeStore.requestedLocale)
+    @inline(never)
+    private func applyForgetTrustedPeer(_ env: ResponseEnvelope, peerId: String) -> Bool {
         lastEnvelope = env
-        guard env.ok else {
-            reportWave18Error(env, page: .devices, setLiquidError: true)
-            return false
-        }
+        guard env.ok else { reportWave18Error(env, page: .devices, setLiquidError: true); return false }
         let name = trustedPeers.first { $0.peerId == peerId }?.deviceName
             ?? meshPeers.first { $0.id == peerId }?.identity.hostname ?? peerId
         trustedPeers.removeAll { $0.peerId == peerId }
@@ -125,6 +119,15 @@ public extension AppViewModel {
         peerSubSummaries.removeAll { $0.peerId == peerId }
         liquidError = nil
         showToast(localeStore.ui("devices.forgotten_toast", params: ["device": name]), tone: .info, page: .devices, logToRuntime: true)
+        return true
+    }
+
+    @discardableResult
+    func forgetTrustedPeer(peerId: String) async -> Bool {
+        isMutatingPeerLifecycle = true
+        defer { isMutatingPeerLifecycle = false }
+        let env = await transport.meshForget(peerId: peerId, locale: localeStore.requestedLocale)
+        guard applyForgetTrustedPeer(env, peerId: peerId) else { return false }
         await fetchDevicesCollections()
         return true
     }
@@ -147,17 +150,11 @@ public extension AppViewModel {
         peerSubSummaries = items
     }
 
-    @discardableResult
-    func requestPeerSubscriptionSync(peerId: String, group: String, autoSync: Bool = false) async -> SubShareRequestView? {
-        isMutatingSubShare = true
-        defer { isMutatingSubShare = false }
-        let env = await transport.meshSubSyncRequest(
-            peerId: peerId, group: group, autoSync: autoSync, locale: localeStore.requestedLocale
-        )
+    @inline(never)
+    private func applyPeerSubSyncRequest(_ env: ResponseEnvelope, group: String) -> SubShareRequestView? {
         lastEnvelope = env
         guard env.ok, let req = env.facts["request"]?.decode(SubShareRequestView.self) else {
-            reportWave18Error(env, page: .connect, setLiquidError: false)
-            return nil
+            reportWave18Error(env, page: .connect, setLiquidError: false); return nil
         }
         if let grant = env.facts["delivery"]?.decode(SubShareDeliveryView.self)?.grant {
             upsertById(&activeSubShareGrants, item: grant)
@@ -167,6 +164,17 @@ public extension AppViewModel {
             upsertById(&incomingSubShareRequests, item: req)
             showToast(localeStore.ui("subs.share_requested_toast", params: ["group": group]), tone: .info, page: .connect, logToRuntime: true)
         }
+        return req
+    }
+
+    @discardableResult
+    func requestPeerSubscriptionSync(peerId: String, group: String, autoSync: Bool = false) async -> SubShareRequestView? {
+        isMutatingSubShare = true
+        defer { isMutatingSubShare = false }
+        let env = await transport.meshSubSyncRequest(
+            peerId: peerId, group: group, autoSync: autoSync, locale: localeStore.requestedLocale
+        )
+        guard let req = applyPeerSubSyncRequest(env, group: group) else { return nil }
         await fetchPeerSubscriptionSummaries()
         return req
     }

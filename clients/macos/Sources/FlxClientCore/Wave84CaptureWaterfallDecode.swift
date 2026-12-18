@@ -6,171 +6,120 @@ import Foundation
 public extension CaptureWaterfallSnapshot {
     /// Decode `capture.waterfall` facts with strict entry cap.
     /// Returns `nil` when `facts` has no recognized waterfall keys (legacy daemon degradation).
-    static func decode(
-        from facts: JSONValue,
-        maxEntries: Int = CaptureWaterfallSnapshot.maxRenderedEntries
-    ) -> CaptureWaterfallSnapshot? {
-        guard case .object(let root) = facts, !root.isEmpty else { return nil }
-        let entriesVal = root["entries"] ?? root["items"] ?? root["waterfall"] ?? root["requests"] ?? root["records"]
-        let rulesObj = root["rules"] ?? root["rewrite"] ?? root["stats"]
-        let hasKnownField = entriesVal != nil
-            || root["rewrite_rule_count"] != nil
-            || root["mock_rule_count"] != nil
-            || root["capture_enabled"] != nil
-        guard hasKnownField else { return nil }
-
-        let cap = max(1, maxEntries)
-        var rawItems: [JSONValue] = []
-        if case .array(let arr) = entriesVal {
-            rawItems = arr
-        }
-        let decodedEntries: [WaterfallEntry] = rawItems.prefix(cap).enumerated().compactMap { idx, item in
-            decodeEntry(item, fallbackIndex: idx)
-        }
-
-        let totalCount = extractInt(from: [root, rulesObj], keys: ["total_count", "total", "total_captured", "count"])
-            ?? rawItems.count
-        let rewriteCount = extractRuleCount(
-            root: root,
-            nested: rulesObj,
-            countKeys: ["rewrite_rule_count", "rewrite_rules_count", "active_rewrite_rules", "rewrite_count"],
-            arrayKeys: ["rewrite_rules"]
-        )
-        let mockCount = extractRuleCount(
-            root: root,
-            nested: rulesObj,
-            countKeys: ["mock_rule_count", "mock_rules_count", "active_mock_rules", "mock_count"],
-            arrayKeys: ["mock_rules"]
-        )
-        let enabled = root["capture_enabled"]?.boolValue ?? root["enabled"]?.boolValue ?? true
-        let bypassedCount = extractInt(from: [root, rulesObj], keys: ["bypassed_count", "privacy_bypassed_count"])
-        let stateVer = root["state_version"]?.uint64Value ?? 0
-
-        return CaptureWaterfallSnapshot(
-            entries: decodedEntries,
-            totalCapturedCount: max(totalCount, rawItems.count),
-            rewriteRuleCount: rewriteCount,
-            mockRuleCount: mockCount,
-            captureEnabled: enabled,
-            bypassedCount: bypassedCount,
-            stateVersion: stateVer,
-            maxEntries: cap
-        )
+    @inline(never)
+    private static func firstVal(_ d: [String: JSONValue], _ keys: String) -> JSONValue? {
+        for k in keys.split(separator: " ") { if let v = d[String(k)] { return v } }
+        return nil
     }
-
-    private static func decodeEntry(_ value: JSONValue, fallbackIndex: Int) -> WaterfallEntry? {
-        guard case .object(let obj) = value else { return nil }
-        let id = obj["id"]?.stringValue
-            ?? obj["request_id"]?.stringValue
-            ?? obj["entry_id"]?.stringValue
-            ?? "wf-\(fallbackIndex)"
-        let method = obj["method"]?.stringValue ?? obj["verb"]?.stringValue ?? "GET"
-        let rawUrl = obj["url"]?.stringValue
-        let host = obj["host"]?.stringValue ?? rawUrl ?? obj["authority"]?.stringValue ?? ""
-        let explicitPath = obj["path"]?.stringValue ?? obj["uri"]?.stringValue ?? ""
-        let path: String = {
-            if !explicitPath.isEmpty { return explicitPath }
-            if let rawUrl, !rawUrl.isEmpty {
-                return CapturePrivacyGuard.sanitizeHostAndPath(host: rawUrl, path: nil).path
-            }
-            return ""
-        }()
-        guard !host.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
-
-        let status = extractInt(from: [obj], keys: ["status_code", "status", "http_status"])
-        let timingsObj = obj["timings"] ?? obj["phases"] ?? obj["timing"]
-        let timings = WaterfallTimingPhases(
-            dnsMs: extractPositiveMs(from: [timingsObj, obj], keys: ["dns_ms", "dns"]),
-            connectMs: extractPositiveMs(from: [timingsObj, obj], keys: ["connect_ms", "connect", "tcp_ms"]),
-            tlsMs: extractPositiveMs(from: [timingsObj, obj], keys: ["tls_ms", "tls", "ssl_ms", "handshake_ms"]),
-            ttfbMs: extractPositiveMs(from: [timingsObj, obj], keys: ["ttfb_ms", "ttfb", "wait_ms", "first_byte_ms"]),
-            totalMs: extractPositiveMs(from: [timingsObj, obj], keys: ["total_ms", "total", "duration_ms", "elapsed_ms"])
-        )
-
-        let daemonBypassed = obj["privacy_bypassed"]?.boolValue
-            ?? obj["bypassed"]?.boolValue
-            ?? obj["sensitive_bypassed"]?.boolValue
-            ?? obj["mitm_bypassed"]?.boolValue
-            ?? obj["passthrough"]?.boolValue
-        let privacyReason = obj["privacy_reason"]?.stringValue
-            ?? obj["bypass_reason"]?.stringValue
-            ?? obj["bypassed_reason"]?.stringValue
-        let ruleName = obj["rewrite_rule"]?.stringValue
-            ?? obj["rule_name"]?.stringValue
-            ?? obj["mock_rule"]?.stringValue
-            ?? obj["matched_rule_id"]?.stringValue
-        let isMocked = obj["mocked"]?.boolValue ?? obj["is_mocked"]?.boolValue ?? (obj["mock_rule"] != nil)
-        let isRewritten = obj["rewritten"]?.boolValue ?? obj["is_rewritten"]?.boolValue ?? (obj["rewrite_rule"] != nil)
-        let replayable = obj["replayable"]?.boolValue ?? obj["can_replay"]?.boolValue ?? true
-        let startedAtMs = obj["started_at_ms"]?.uint64Value ?? obj["timestamp_ms"]?.uint64Value
-        let respBytes = obj["response_bytes"]?.uint64Value ?? obj["bytes"]?.uint64Value ?? obj["body_bytes"]?.uint64Value
-
-        return WaterfallEntry(
-            id: id,
-            method: method,
-            host: host,
-            path: path,
-            statusCode: status,
-            timings: timings,
-            privacyBypassed: daemonBypassed,
-            privacyReason: privacyReason,
-            rewriteRuleName: ruleName,
-            isMocked: isMocked,
-            isRewritten: isRewritten,
-            replayable: replayable,
-            startedAtMs: startedAtMs,
-            responseBytes: respBytes
-        )
+    @inline(never)
+    private static func firstStr(_ d: [String: JSONValue], _ keys: String) -> String? {
+        for k in keys.split(separator: " ") { if let s = d[String(k)]?.stringValue { return s } }
+        return nil
     }
-
-    private static func extractRuleCount(
-        root: [String: JSONValue],
-        nested: JSONValue?,
-        countKeys: [String],
-        arrayKeys: [String]
-    ) -> Int {
-        if let direct = extractInt(from: [root, nested], keys: countKeys) {
-            return max(0, direct)
-        }
-        for key in arrayKeys {
-            if case .array(let arr) = root[key] { return arr.count }
-            if let nested, case .array(let arr) = nested[key] { return arr.count }
-        }
-        return 0
+    @inline(never)
+    private static func firstBool(_ d: [String: JSONValue], _ keys: String) -> Bool? {
+        for k in keys.split(separator: " ") { if let b = d[String(k)]?.boolValue { return b } }
+        return nil
     }
-
-    private static func extractInt(from sources: [Any?], keys: [String]) -> Int? {
-        for source in sources {
-            for key in keys {
-                guard let val = lookupValue(in: source, key: key) else { continue }
+    @inline(never)
+    private static func firstU64(_ d: [String: JSONValue], _ keys: String) -> UInt64? {
+        for k in keys.split(separator: " ") { if let u = d[String(k)]?.uint64Value { return u } }
+        return nil
+    }
+    @inline(never)
+    private static func firstInt(_ a: [String: JSONValue], _ b: [String: JSONValue]?, _ keys: String) -> Int? {
+        for src in [a, b].compactMap({ $0 }) {
+            for k in keys.split(separator: " ") {
+                guard let val = src[String(k)] else { continue }
                 if case .int(let i) = val { return Int(i) }
                 if case .double(let d) = val, d.isFinite { return Int(d.rounded()) }
             }
         }
         return nil
     }
-
-    private static func extractPositiveMs(from sources: [Any?], keys: [String]) -> UInt64? {
-        for source in sources {
-            for key in keys {
-                guard let val = lookupValue(in: source, key: key) else { continue }
-                switch val {
-                case .int(let i) where i > 0:
-                    return UInt64(i)
-                case .double(let d) where d.isFinite && d > 0:
-                    return WaterfallTimingPhases.sanitizePositiveMs(d)
-                default:
-                    continue
-                }
+    @inline(never)
+    private static func firstMs(_ a: [String: JSONValue]?, _ b: [String: JSONValue], _ keys: String) -> UInt64? {
+        for src in [a, b].compactMap({ $0 }) {
+            for k in keys.split(separator: " ") {
+                guard let val = src[String(k)] else { continue }
+                if case .int(let i) = val, i > 0 { return UInt64(i) }
+                if case .double(let d) = val, d.isFinite && d > 0 { return WaterfallTimingPhases.sanitizePositiveMs(d) }
             }
         }
         return nil
     }
-
-    private static func lookupValue(in source: Any?, key: String) -> JSONValue? {
-        if let dict = source as? [String: JSONValue] { return dict[key] }
-        if let jv = source as? JSONValue, case .object(let dict) = jv { return dict[key] }
+    @inline(never)
+    private static func asDict(_ v: JSONValue?) -> [String: JSONValue]? {
+        if case .object(let d) = v { return d }
         return nil
+    }
+
+    static func decode(
+        from facts: JSONValue,
+        maxEntries: Int = CaptureWaterfallSnapshot.maxRenderedEntries
+    ) -> CaptureWaterfallSnapshot? {
+        guard case .object(let root) = facts, !root.isEmpty else { return nil }
+        let entriesVal = firstVal(root, "entries items waterfall requests records")
+        let rulesDict = asDict(firstVal(root, "rules rewrite stats"))
+        guard entriesVal != nil || root["rewrite_rule_count"] != nil || root["mock_rule_count"] != nil || root["capture_enabled"] != nil else { return nil }
+
+        let cap = max(1, maxEntries)
+        var rawItems: [JSONValue] = []
+        if case .array(let arr) = entriesVal { rawItems = arr }
+        let decodedEntries = rawItems.prefix(cap).enumerated().compactMap { decodeEntry($1, fallbackIndex: $0) }
+
+        let totalCount = firstInt(root, rulesDict, "total_count total total_captured count") ?? rawItems.count
+        let rewriteCount = extractRuleCount(root: root, nested: rulesDict, countKeys: "rewrite_rule_count rewrite_rules_count active_rewrite_rules rewrite_count", arrayKey: "rewrite_rules")
+        let mockCount = extractRuleCount(root: root, nested: rulesDict, countKeys: "mock_rule_count mock_rules_count active_mock_rules mock_count", arrayKey: "mock_rules")
+        let enabled = firstBool(root, "capture_enabled enabled") ?? true
+        let bypassedCount = firstInt(root, rulesDict, "bypassed_count privacy_bypassed_count")
+        let stateVer = root["state_version"]?.uint64Value ?? 0
+
+        return CaptureWaterfallSnapshot(
+            entries: decodedEntries, totalCapturedCount: max(totalCount, rawItems.count),
+            rewriteRuleCount: rewriteCount, mockRuleCount: mockCount, captureEnabled: enabled,
+            bypassedCount: bypassedCount, stateVersion: stateVer, maxEntries: cap
+        )
+    }
+
+    @inline(never)
+    private static func decodeEntry(_ value: JSONValue, fallbackIndex: Int) -> WaterfallEntry? {
+        guard case .object(let obj) = value else { return nil }
+        let id = firstStr(obj, "id request_id entry_id") ?? "wf-\(fallbackIndex)"
+        let method = firstStr(obj, "method verb") ?? "GET"
+        let rawUrl = obj["url"]?.stringValue
+        let host = firstStr(obj, "host url authority") ?? ""
+        let explicitPath = firstStr(obj, "path uri") ?? ""
+        let path: String = !explicitPath.isEmpty ? explicitPath : ((rawUrl?.isEmpty == false) ? CapturePrivacyGuard.sanitizeHostAndPath(host: rawUrl ?? "", path: nil).path : "")
+        guard !_flxTrim(host).isEmpty else { return nil }
+
+        let status = firstInt(obj, nil, "status_code status http_status")
+        let tDict = asDict(firstVal(obj, "timings phases timing"))
+        let timings = WaterfallTimingPhases(
+            dnsMs: firstMs(tDict, obj, "dns_ms dns"),
+            connectMs: firstMs(tDict, obj, "connect_ms connect tcp_ms"),
+            tlsMs: firstMs(tDict, obj, "tls_ms tls ssl_ms handshake_ms"),
+            ttfbMs: firstMs(tDict, obj, "ttfb_ms ttfb wait_ms first_byte_ms"),
+            totalMs: firstMs(tDict, obj, "total_ms total duration_ms elapsed_ms")
+        )
+        return WaterfallEntry(
+            id: id, method: method, host: host, path: path, statusCode: status, timings: timings,
+            privacyBypassed: firstBool(obj, "privacy_bypassed bypassed sensitive_bypassed mitm_bypassed passthrough"),
+            privacyReason: firstStr(obj, "privacy_reason bypass_reason bypassed_reason"),
+            rewriteRuleName: firstStr(obj, "rewrite_rule rule_name mock_rule matched_rule_id"),
+            isMocked: firstBool(obj, "mocked is_mocked") ?? (obj["mock_rule"] != nil),
+            isRewritten: firstBool(obj, "rewritten is_rewritten") ?? (obj["rewrite_rule"] != nil),
+            replayable: firstBool(obj, "replayable can_replay") ?? true,
+            startedAtMs: firstU64(obj, "started_at_ms timestamp_ms"),
+            responseBytes: firstU64(obj, "response_bytes bytes body_bytes")
+        )
+    }
+
+    private static func extractRuleCount(root: [String: JSONValue], nested: [String: JSONValue]?, countKeys: String, arrayKey: String) -> Int {
+        if let direct = firstInt(root, nested, countKeys) { return max(0, direct) }
+        if case .array(let arr) = root[arrayKey] { return arr.count }
+        if case .array(let arr) = nested?[arrayKey] { return arr.count }
+        return 0
     }
 }
 
@@ -210,12 +159,12 @@ public extension CaptureHarExportResult {
             if let s = root["content"]?.stringValue, !s.isEmpty { return s }
             if let s = root["payload"]?.stringValue, !s.isEmpty { return s }
             if let harObj = root["har"], case .object = harObj,
-               let data = try? JSONEncoder().encode(harObj),
+               let data = harObj.encodedJsonData(),
                let encoded = String(data: data, encoding: .utf8) {
                 return encoded
             }
             if root["log"] != nil,
-               let data = try? JSONEncoder().encode(facts),
+               let data = facts.encodedJsonData(),
                let encoded = String(data: data, encoding: .utf8) {
                 return encoded
             }

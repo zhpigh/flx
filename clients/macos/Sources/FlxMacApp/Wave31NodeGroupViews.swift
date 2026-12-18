@@ -13,12 +13,12 @@ enum Wave31NodeGroupViews {
         let outageIds = Set(viewModel.strictHoldOutageGroups.map(\.groupId))
         var rows: [AnyView] = [
             flxHList(spacing: 6, [
-                flxText(localeStore.ui("w31.groups_title"), 11, .semibold, palette.textSecondary),
+                flxUi(localeStore, "w31.groups_title", 11, .semibold, palette.textSecondary),
                 flxText("\(groups.count)", 10.5, .medium, palette.textTertiary, .monospaced).ltrTechnicalField(),
                 flxSpacer(),
                 _flxPlainBtn(flxIcon("plus", 10.5, .semibold, palette.textSecondary).flxFrame(width: 20, height: 20)) { viewModel.openGroupSheet() }
                     .flxHelp(localeStore.ui("w31.new_group"))
-            ]).flxPad(.horizontal, 8).flxPad(.top, 4).flxPad(.bottom, 2)
+            ]).flxPadH(8).flxPad(.top, 4).flxPad(.bottom, 2)
         ]
         for group in groups {
             let isOutage = group.enabled && outageIds.contains(group.groupId)
@@ -26,14 +26,14 @@ enum Wave31NodeGroupViews {
                 ? "\(localeStore.ui("w31.strategy.\(group.strategy.rawValue)")) · \(localeStore.ui("w31.pool_lock_hint", params: ["count": "\(group.nodeIds.count)"]))"
                 : localeStore.ui("w31.group_paused_hint")
             var items: [AnyView] = [
-                flxHList(alignment: .center, spacing: 8, [
-                    _flxPlainBtn(flxVList(alignment: .leading, spacing: 2, [
+                flxHL(8, [
+                    _flxPlainBtn(flxVL(2, [
                         flxHList(spacing: 5, [
                             CraftStatusDot(color: isOutage ? palette.statusAmber : (group.enabled ? palette.statusGreen : palette.textTertiary), size: 5.5),
                             flxText(group.name, 12.5, .semibold, group.enabled ? palette.textPrimary : palette.textSecondary).flxLineLimit(1)
                         ]),
                         flxText(subtitle, 10.5, .regular, palette.textTertiary).flxLineLimit(1, trunc: .tail)
-                    ]).flxFlexFrame(maxWidth: .infinity, alignment: .leading).flxShapeRect()) { viewModel.openGroupSheet(editing: group) },
+                    ]).flxFillWLead().flxShapeRect()) { viewModel.openGroupSheet(editing: group) },
                     CraftToggleSwitch(isOn: group.enabled, activeColor: palette.accent, palette: palette, compact: true, disabled: viewModel.wave3031.isMutatingGroup) { next in
                         flxTask { _ = await viewModel.toggleOutboundGroup(groupId: group.groupId, enabled: next) }
                     }
@@ -41,22 +41,22 @@ enum Wave31NodeGroupViews {
             ]
             if isOutage {
                 items.append(flxHList(spacing: 6, [
-                    flxText(localeStore.ui("w31.strict_hold_alert", params: ["name": group.name]), 10.5, .medium, palette.statusAmber).flxFixed(horizontal: false, vertical: true),
+                    flxText(localeStore.ui("w31.strict_hold_alert", params: ["name": group.name]), 10.5, .medium, palette.statusAmber).flxWrap(),
                     flxSpacer(4),
                     CraftBorderedButton(title: localeStore.ui("w31.switch_default_temp"), height: 22, horizontalPadding: 8, palette: palette) {
                         flxTask { await viewModel.temporarilyFallbackGroupToDefault(groupId: group.groupId) }
                     }
                 ]))
             }
-            rows.append(flxVList(alignment: .leading, spacing: 5, items)
-                .flxPad(flxEdge(9, 7))
+            rows.append(flxVL(5, items)
+                .flxPad(9, 7)
                 .craftBoxSurface(fill: palette.cardSurface, border: isOutage ? palette.statusAmber.opacity(0.45) : palette.hairline, radius: 8, lineWidth: 0.5)
-                .contextMenu {
-                    Button { viewModel.openGroupSheet(editing: group) } label: { Label(localeStore.ui("w31.edit_group"), systemImage: "pencil") }
-                    Button(role: .destructive) { flxTask { _ = await viewModel.deleteOutboundGroup(groupId: group.groupId) } } label: { Label(localeStore.ui("w31.group_delete"), systemImage: "trash") }
-                }.flxAny())
+                .flxContextMenu([
+                    .item(localeStore.ui("w31.edit_group"), icon: "pencil") { viewModel.openGroupSheet(editing: group) },
+                    .item(localeStore.ui("w31.group_delete"), icon: "trash", destructive: true) { flxTask { _ = await viewModel.deleteOutboundGroup(groupId: group.groupId) } }
+                ]))
         }
-        rows.append(flxDivider(palette.hairline).flxPad(flxEdge(8, 6)))
+        rows.append(flxDivider(palette.hairline).flxPad(8, 6))
         return rows
     }
 
@@ -71,20 +71,20 @@ enum Wave31NodeGroupViews {
             CraftPrimaryButton(title: localeStore.ui("w31.create_from_pool"), height: 22, horizontalPadding: 8, fontSize: 11, palette: palette) {
                 viewModel.openGroupSheet(preselectedNodes: flxSortStrings(Array(viewModel.wave3031.selectedNodeIdsForPool)))
             }
-        ]).flxPad(flxEdge(10, 6)).craftBoxSurface(fill: palette.cardSurface, border: palette.cardBorder, radius: 8, lineWidth: 0.5).flxPad(.horizontal, 10).flxPad(.bottom, 6)
+        ]).flxPad(10, 6).craftBoxSurface(fill: palette.cardSurface, border: palette.cardBorder, radius: 8).flxPadH(10).flxPad(.bottom, 6)
     }
 
     @MainActor @inline(never)
     static func strictHoldStageStrip(viewModel: AppViewModel, palette: FlxCraftPalette, localeStore: GlobalLocaleStore) -> AnyView {
         guard let first = viewModel.strictHoldOutageGroups.first else { return AnyView(EmptyView()) }
         return flxHList(spacing: 8, [
-            CraftStatusDot(color: palette.statusAmber, size: 6),
+            CraftStatusDot(color: palette.statusAmber),
             flxText(localeStore.ui("w31.strict_hold_alert", params: ["name": first.name]), 12, .medium, palette.textPrimary).flxLineLimit(2),
             flxSpacer(6),
             CraftBorderedButton(title: localeStore.ui("w31.switch_default_temp"), height: 26, horizontalPadding: 10, palette: palette) {
                 flxTask { await viewModel.temporarilyFallbackGroupToDefault(groupId: first.groupId) }
             }
-        ]).flxPad(.horizontal, 14).flxFrame(height: 40).craftElevatedCard(palette: palette, cornerRadius: 10)
+        ]).flxPadH(14).flxFrame(height: 40).craftElevatedCard(palette: palette, cornerRadius: 10)
     }
 
     @MainActor @inline(never)
@@ -103,11 +103,11 @@ enum Wave31NodeGroupViews {
                 flxText(parts.joined(separator: " · "), 11.5, .medium, palette.textPrimary).flxLineLimit(1, trunc: .tail),
                 flxSpacer(4),
                 flxIcon(isExpanded ? "chevron.down" : "chevron.right", 9, .semibold, palette.textTertiary)
-            ]).flxPad(.horizontal, 10).flxFrame(height: 26).craftCapsuleSurface(fill: palette.inputFill, border: palette.hairline, lineWidth: 0.5), action: onToggle)
+            ]).flxPadH(10).flxFrame(height: 26).craftCapsuleSurface(fill: palette.inputFill, border: palette.hairline, lineWidth: 0.5), action: onToggle)
         ]
         if isExpanded {
-            items.append(flxVList(alignment: .leading, spacing: 4, [
-                flxVList(alignment: .leading, spacing: 3, summary.activeGroups.map { g in
+            items.append(flxVL(4, [
+                flxVL(3, summary.activeGroups.map { g in
                     flxHList(spacing: 6, [
                         CraftStatusDot(color: g.healthyCount > 0 ? palette.statusGreen : palette.statusAmber, size: 5),
                         flxText(g.name, 11.5, .medium, palette.textPrimary),
@@ -115,15 +115,15 @@ enum Wave31NodeGroupViews {
                         flxSpacer()
                     ])
                 }),
-                flxVList(alignment: .leading, spacing: 3, summary.borrowedCircles.map { c in
+                flxVL(3, summary.borrowedCircles.map { c in
                     flxHList(spacing: 6, [
                         flxIcon("person.2", 10, .regular, palette.textSecondary),
                         flxText(localeStore.ui("w31.home_capsule_borrowed", params: ["name": c.displayName]), 11, .regular, palette.textSecondary),
                         flxSpacer()
                     ])
                 })
-            ]).flxPad(flxEdge(10, 7)).craftBoxSurface(fill: palette.inputFill, border: palette.hairline, radius: 8, lineWidth: 0.5))
+            ]).flxPad(10, 7).craftBoxSurface(fill: palette.inputFill, border: palette.hairline, radius: 8))
         }
-        return flxVList(alignment: .leading, spacing: 6, items)
+        return flxVL(6, items)
     }
 }

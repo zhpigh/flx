@@ -134,100 +134,83 @@ public extension AppViewModel {
         await performLiveConnRefresh(silent: silent, expectedGeneration: nil)
     }
 
-    private func performLiveConnRefresh(silent: Bool, expectedGeneration: UInt64?) async -> Bool {
+    @inline(never)
+    private func beginLiveConnRefresh(silent: Bool, expectedGeneration: UInt64?) -> (UInt64, LiveConnStateFilter)? {
         let st = liveConnState
         let generation: UInt64
         if let expected = expectedGeneration {
-            guard expected == st.liveConnRefreshGeneration && !Task.isCancelled else {
-                return false
-            }
+            guard expected == st.liveConnRefreshGeneration && !Task.isCancelled else { return nil }
             generation = expected
         } else {
-            st.refreshTask?.cancel()
-            st.refreshTask = nil
+            st.refreshTask?.cancel(); st.refreshTask = nil
             st.liveConnRefreshGeneration &+= 1
             generation = st.liveConnRefreshGeneration
         }
-        let requestedFilter = st.stateFilter
-        if !silent {
-            st.isLoading = true
-            st.notifyChange()
+        if !silent { st.isLoading = true; st.notifyChange() }
+        return (generation, st.stateFilter)
+    }
+
+    @inline(never)
+    private func isLiveConnGenCurrent(_ generation: UInt64) -> Bool {
+        generation == liveConnState.liveConnRefreshGeneration && !Task.isCancelled
+    }
+
+    @inline(never)
+    private func finishLiveConnLoading(_ generation: UInt64) {
+        let st = liveConnState
+        if generation == st.liveConnRefreshGeneration && st.isLoading { st.isLoading = false; st.notifyChange() }
+    }
+
+    @inline(never)
+    private func applyLiveConnList(_ env: ResponseEnvelope, silent: Bool) -> Bool {
+        lastEnvelope = env
+        if env.code == .daemonUnreachable {
+            handleDaemonUnreachable(env); stopLiveConnPolling()
+            if !silent { setLiveConnBanner(localeStore.renderEnvelopeMessage(env), isError: true) }
+            return false
         }
-        defer {
-            if generation == st.liveConnRefreshGeneration && st.isLoading {
-                st.isLoading = false
-                st.notifyChange()
-            }
+        guard env.ok, let page = env.facts.decode(LiveConnListPage.self) else {
+            if !env.ok { setLiveConnBanner(localeStore.renderEnvelopeMessage(env), isError: true) }
+            else if !silent { setLiveConnBanner(localeStore.ui("err.internal"), isError: true) }
+            return false
         }
+        let st = liveConnState
+        st.connections = page.connections; st.activeCount = page.activeCount; st.closedHistoryCount = page.closedHistoryCount
+        if page.activeCount == 0 { st.isConfirmingCloseAll = false }
+        return true
+    }
+
+    @inline(never)
+    private func applyLiveConnSecondary(stats: ResponseEnvelope, roam: ResponseEnvelope, obs: ResponseEnvelope) {
+        let st = liveConnState
+        if stats.ok, let s = stats.facts.decode(LiveConnStatsSnapshot.self) {
+            st.stats = s; st.activeCount = s.activeCount; st.closedHistoryCount = s.closedHistoryCount
+        }
+        if roam.ok, let r = roam.facts.decode(NetworkRoamStatusSnapshot.self) { st.roamStatus = r }
+        st.l1Observability = obs.ok ? L1ObservabilitySnapshot.decode(from: obs.facts) : nil
+    }
+
+    private func performLiveConnRefresh(silent: Bool, expectedGeneration: UInt64?) async -> Bool {
+        guard let (generation, requestedFilter) = beginLiveConnRefresh(silent: silent, expectedGeneration: expectedGeneration) else { return false }
+        defer { finishLiveConnLoading(generation) }
 
         let loc = localeStore.requestedLocale
         let listEnv = await transport.connList(state: requestedFilter, limit: 200, locale: loc)
-        guard generation == st.liveConnRefreshGeneration && !Task.isCancelled else {
-            return false
-        }
-        lastEnvelope = listEnv
-
-        if listEnv.code == .daemonUnreachable {
-            handleDaemonUnreachable(listEnv)
-            stopLiveConnPolling()
-            if !silent {
-                setLiveConnBanner(localeStore.renderEnvelopeMessage(listEnv), isError: true)
-            }
-            return false
-        }
-
-        guard listEnv.ok, let page = listEnv.facts.decode(LiveConnListPage.self) else {
-            if !listEnv.ok {
-                setLiveConnBanner(localeStore.renderEnvelopeMessage(listEnv), isError: true)
-            } else if !silent {
-                setLiveConnBanner(localeStore.ui("err.internal"), isError: true)
-            }
-            return false
-        }
-
-        st.connections = page.connections
-        st.activeCount = page.activeCount
-        st.closedHistoryCount = page.closedHistoryCount
-        if page.activeCount == 0 { st.isConfirmingCloseAll = false }
+        guard isLiveConnGenCurrent(generation), applyLiveConnList(listEnv, silent: silent) else { return false }
 
         let statsEnv = await transport.connStats(locale: loc)
-        guard generation == st.liveConnRefreshGeneration && !Task.isCancelled else {
-            return false
-        }
-        if statsEnv.ok, let decodedStats = statsEnv.facts.decode(LiveConnStatsSnapshot.self) {
-            st.stats = decodedStats
-            st.activeCount = decodedStats.activeCount
-            st.closedHistoryCount = decodedStats.closedHistoryCount
-        }
-
+        guard isLiveConnGenCurrent(generation) else { return false }
         let roamEnv = await transport.networkRoamStatus(locale: loc)
-        guard generation == st.liveConnRefreshGeneration && !Task.isCancelled else {
-            return false
-        }
-        if roamEnv.ok, let decodedRoam = roamEnv.facts.decode(NetworkRoamStatusSnapshot.self) {
-            st.roamStatus = decodedRoam
-        }
-
-        // Wave 83B: Optional on-demand L1 tunnel observability (gracefully degrades on older daemons).
+        guard isLiveConnGenCurrent(generation) else { return false }
         let obsEnv = await transport.l1Observability(locale: loc)
-        guard generation == st.liveConnRefreshGeneration && !Task.isCancelled else {
-            return false
-        }
-        if obsEnv.ok, let decodedObs = L1ObservabilitySnapshot.decode(from: obsEnv.facts) {
-            st.l1Observability = decodedObs
-        } else {
-            st.l1Observability = nil
-        }
+        guard isLiveConnGenCurrent(generation) else { return false }
+        applyLiveConnSecondary(stats: statsEnv, roam: roamEnv, obs: obsEnv)
 
-        // Wave 84C: Refresh capture waterfall on demand when Waterfall segment is active.
-        if st.activeTab == .waterfall {
+        if liveConnState.activeTab == .waterfall {
             _ = await refreshCaptureWaterfall(silent: true)
-            guard generation == st.liveConnRefreshGeneration && !Task.isCancelled else {
-                return false
-            }
+            guard isLiveConnGenCurrent(generation) else { return false }
         }
-
-        if st.isStatusBannerError { clearLiveConnBanner() } else { st.notifyChange() }
+        if liveConnState.isStatusBannerError { clearLiveConnBanner() } else { liveConnState.notifyChange() }
         return true
     }
 

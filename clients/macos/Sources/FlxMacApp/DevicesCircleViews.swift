@@ -14,20 +14,19 @@ struct NewCircleSheetView: View {
 
     var body: AnyView {
         let p = palette
-        return AnyView(flxVList(alignment: .leading, spacing: 14, [
+        return AnyView(flxVL(14, [
             flxHList(spacing: 8, [
-                flxText(localeStore.ui("w31.new_circle"), 17, .semibold, p.textPrimary).flxTrack(-0.25),
+                flxUi(localeStore, "w31.new_circle", 17, .semibold, p.textPrimary).flxTrack(-0.25),
                 flxSpacer(),
                 _flxPlainBtn(flxIcon("xmark", 11.5, .semibold, p.textSecondary).flxFrame(width: 26, height: 26).craftBg(p.inputFill, radius: 7)) {
                     viewModel.wave3031.isNewCircleSheetPresented = false
                 }
             ]),
-            TextField(localeStore.ui("w31.circle_name_placeholder"), text: $circleName)
-                .flxPlainTextField().flxSetFont(flxFont(13)).flxFg(p.textPrimary)
-                .flxPad(flxEdge(10, 8)).craftBoxSurface(fill: p.inputFill, border: p.cardBorder, radius: 8),
+            flxTextField(localeStore.ui("w31.circle_name_placeholder"), text: $circleName, size: 13, color: p.textPrimary)
+                .flxPad(10, 8).craftBoxSurface(fill: p.inputFill, border: p.cardBorder, radius: 8),
             flxHList(alignment: .top, spacing: 7, [
                 flxIcon("lock.shield", 12, .medium, p.statusGreen).flxPad(.top, 1),
-                flxText(localeStore.ui("w31.circle_isolation_hint"), 11.5, .regular, p.textSecondary).flxFixed(horizontal: false, vertical: true)
+                flxUi(localeStore, "w31.circle_isolation_hint", 11.5, .regular, p.textSecondary).flxWrap()
             ]).flxPad(10).craftBoxSurface(fill: p.inputFill, border: p.hairline, radius: 8),
             flxDivider(p.hairline),
             flxHList(spacing: 8, [
@@ -50,8 +49,8 @@ enum Wave31CircleViews {
         guard viewModel.wave3031.circles.count > 1 else { return AnyView(EmptyView()) }
         return flxHList(spacing: 6, [
             flxIcon("lock.shield", 11, .regular, palette.textTertiary),
-            flxText(localeStore.ui("w31.circle_isolation_hint"), 11.5, .regular, palette.textSecondary).flxFixed(horizontal: false, vertical: true)
-        ]).flxPad(.horizontal, 2)
+            flxUi(localeStore, "w31.circle_isolation_hint", 11.5, .regular, palette.textSecondary).flxWrap()
+        ]).flxPadH(2)
     }
 
     @MainActor @inline(never)
@@ -61,10 +60,10 @@ enum Wave31CircleViews {
         let groups = viewModel.wave3031.outboundGroups
         let boundLabel = groups.first { $0.groupId == circle.vpnShareTargetGroupId }?.name ?? localeStore.ui("w31.default_shared_group")
         var rows: [AnyView] = [
-            flxHList(alignment: .center, spacing: 12, [
-                flxVList(alignment: .leading, spacing: 2, [
-                    flxText(localeStore.ui("w31.vpn_share_title"), 13, .medium, palette.textPrimary),
-                    flxText(localeStore.ui("w31.vpn_share_safe_hint"), 11, .regular, palette.textSecondary).flxFixed(horizontal: false, vertical: true)
+            flxHL(12, [
+                flxVL(2, [
+                    flxUi(localeStore, "w31.vpn_share_title", 13, .medium, palette.textPrimary),
+                    flxUi(localeStore, "w31.vpn_share_safe_hint", 11, .regular, palette.textSecondary).flxWrap()
                 ]),
                 flxSpacer(8),
                 CraftToggleSwitch(isOn: isOn, activeColor: palette.accent, palette: palette, disabled: viewModel.wave3031.isMutatingCircle) { next in
@@ -80,28 +79,24 @@ enum Wave31CircleViews {
                 flxTask { _ = await viewModel.setCircleVpnShare(circleId: circle.circleId, mode: shareModes[idx], targetGroupId: circle.vpnShareTargetGroupId) }
             })
             if !groups.isEmpty {
-                let menuBtn = flxHList(spacing: 6, [
+                let gItems: [FlxMenuItem] = groups.map { grp in
+                    .item(grp.name, icon: grp.groupId == circle.vpnShareTargetGroupId ? "checkmark" : nil) {
+                        flxTask { _ = await viewModel.setCircleVpnShare(circleId: circle.circleId, mode: circle.vpnShareMode, targetGroupId: grp.groupId) }
+                    }
+                }
+                let menuBtn = flxMenu(gItems, label: flxHList(spacing: 6, [
                     flxText(boundLabel, 12, .medium, palette.textPrimary).flxLineLimit(1),
                     flxIcon("chevron.up.chevron.down", 9.5, .medium, palette.textSecondary)
-                ]).flxPad(.horizontal, 9).flxFrame(height: 26)
-                .craftBoxSurface(fill: palette.inputFill, border: palette.cardBorder, radius: 7, lineWidth: 0.5)
-                .overlay {
-                    Menu {
-                        ForEach(groups) { grp in
-                            Button { flxTask { _ = await viewModel.setCircleVpnShare(circleId: circle.circleId, mode: circle.vpnShareMode, targetGroupId: grp.groupId) } } label: {
-                                if grp.groupId == circle.vpnShareTargetGroupId { Label(grp.name, systemImage: "checkmark") } else { Text(grp.name) }
-                            }
-                        }
-                    } label: { Color.clear }.menuStyle(.borderlessButton).menuIndicator(.hidden).flxFlexFrame(maxWidth: .infinity, maxHeight: .infinity)
-                }.flxAny()
-                rows.append(flxHList(spacing: 8, [flxText(localeStore.ui("w31.vpn_share_group"), 12, .medium, palette.textSecondary), flxSpacer(), menuBtn]))
+                ]).flxPadH(9).flxFrame(height: 26)
+                .craftBoxSurface(fill: palette.inputFill, border: palette.cardBorder, radius: 7), fixed: true)
+                rows.append(flxHList(spacing: 8, [flxUi(localeStore, "w31.vpn_share_group", 12, .medium, palette.textSecondary), flxSpacer(), menuBtn]))
             }
             let circleName = circle.isPersonal ? localeStore.ui("w31.circle_personal") : circle.displayName
             rows.append(flxHList(spacing: 6, [
                 CraftStatusDot(color: palette.statusGreen, size: 5.5),
-                flxText(localeStore.ui("w31.vpn_share_active_status", params: ["name": circleName]), 11.5, .regular, palette.textSecondary).flxFixed(horizontal: false, vertical: true)
+                flxText(localeStore.ui("w31.vpn_share_active_status", params: ["name": circleName]), 11.5, .regular, palette.textSecondary).flxWrap()
             ]))
         }
-        return flxVList(alignment: .leading, spacing: 10, rows).flxPad(16).craftElevatedCard(palette: palette, cornerRadius: 12)
+        return flxVL(10, rows).flxPad(16).craftElevatedCard(palette: palette)
     }
 }

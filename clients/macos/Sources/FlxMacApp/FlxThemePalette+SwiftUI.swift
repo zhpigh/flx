@@ -38,43 +38,10 @@ extension ThemePreference {
 /// + pure neutral studio light palette (`#F7F7F7` rail, `#FAFAFA` list, `#FFFFFF` stage & cards, R=G=B, |B-R|==0).
 final class FlxCraftPalette {
     let isDark: Bool
-    let rail: Color
-    let listColumn: Color
-    let stage: Color
     let stageNSColor: NSColor
-    let cardSurface: Color
-    let cardSecondary: Color
-    let cardBorder: Color
-    let hairline: Color
-    let rowSelectedFill: Color
-    let rowHoverFill: Color
-    let inputFill: Color
-    let chipInactiveFill: Color
-    let chipActiveFill: Color
-    let chipActiveText: Color
-    let sidebarSelectedFill: Color
-    let sidebarSelectedText: Color
-    let tileSelectedFill: Color
-    let tileSelectedBorder: Color
-    let badgeFill: Color
-    let badgeBorder: Color
-    let trackFill: Color
-    let thumbFill: Color
-    let textPrimary: Color
-    let textSecondary: Color
-    let textTertiary: Color
-    let neutralMeta: Color
-    let accent: Color
-    let accentHover: Color
-    let textOnAccent: Color
-    let statusGreen: Color
-    let statusAmber: Color
-    let statusRed: Color
-    let timeoutText: Color
-    let chartStroke: Color
-    let popoverSurface: Color
+    private let c: [Color]
 
-    init(
+    private init(
         isDark: Bool, rail: Color, listColumn: Color, stage: Color, stageNSColor: NSColor,
         cardSurface: Color, cardSecondary: Color, cardBorder: Color, hairline: Color,
         rowSelectedFill: Color, rowHoverFill: Color, inputFill: Color,
@@ -87,20 +54,31 @@ final class FlxCraftPalette {
         statusGreen: Color, statusAmber: Color, statusRed: Color, timeoutText: Color,
         chartStroke: Color, popoverSurface: Color
     ) {
-        self.isDark = isDark; self.rail = rail; self.listColumn = listColumn; self.stage = stage
-        self.stageNSColor = stageNSColor; self.cardSurface = cardSurface; self.cardSecondary = cardSecondary
-        self.cardBorder = cardBorder; self.hairline = hairline; self.rowSelectedFill = rowSelectedFill
-        self.rowHoverFill = rowHoverFill; self.inputFill = inputFill; self.chipInactiveFill = chipInactiveFill
-        self.chipActiveFill = chipActiveFill; self.chipActiveText = chipActiveText
-        self.sidebarSelectedFill = sidebarSelectedFill; self.sidebarSelectedText = sidebarSelectedText
-        self.tileSelectedFill = tileSelectedFill; self.tileSelectedBorder = tileSelectedBorder
-        self.badgeFill = badgeFill
-        self.badgeBorder = badgeBorder; self.trackFill = trackFill; self.thumbFill = thumbFill
-        self.textPrimary = textPrimary; self.textSecondary = textSecondary; self.textTertiary = textTertiary
-        self.neutralMeta = neutralMeta; self.accent = accent; self.accentHover = accentHover
-        self.textOnAccent = textOnAccent; self.statusGreen = statusGreen; self.statusAmber = statusAmber
-        self.statusRed = statusRed; self.timeoutText = timeoutText; self.chartStroke = chartStroke; self.popoverSurface = popoverSurface
+        self.isDark = isDark
+        self.stageNSColor = stageNSColor
+        self.c = [
+            rail, listColumn, stage, cardSurface, cardSecondary, cardBorder, hairline,
+            rowSelectedFill, rowHoverFill, inputFill, chipInactiveFill, chipActiveFill, chipActiveText,
+            sidebarSelectedFill, sidebarSelectedText, tileSelectedFill, tileSelectedBorder,
+            badgeFill, badgeBorder, trackFill, thumbFill, textPrimary, textSecondary, textTertiary,
+            neutralMeta, accent, accentHover, textOnAccent, statusGreen, statusAmber, statusRed,
+            timeoutText, chartStroke, popoverSurface
+        ]
     }
+
+    @inline(never) private func _at(_ i: Int) -> Color { c[i] }
+    var rail: Color { _at(0) }; var listColumn: Color { _at(1) }; var stage: Color { _at(2) }
+    var cardSurface: Color { _at(3) }; var cardSecondary: Color { _at(4) }; var cardBorder: Color { _at(5) }
+    var hairline: Color { _at(6) }; var rowSelectedFill: Color { _at(7) }; var rowHoverFill: Color { _at(8) }
+    var inputFill: Color { _at(9) }; var chipInactiveFill: Color { _at(10) }; var chipActiveFill: Color { _at(11) }
+    var chipActiveText: Color { _at(12) }; var sidebarSelectedFill: Color { _at(13) }; var sidebarSelectedText: Color { _at(14) }
+    var tileSelectedFill: Color { _at(15) }; var tileSelectedBorder: Color { _at(16) }; var badgeFill: Color { _at(17) }
+    var badgeBorder: Color { _at(18) }; var trackFill: Color { _at(19) }; var thumbFill: Color { _at(20) }
+    var textPrimary: Color { _at(21) }; var textSecondary: Color { _at(22) }; var textTertiary: Color { _at(23) }
+    var neutralMeta: Color { _at(24) }; var accent: Color { _at(25) }; var accentHover: Color { _at(26) }
+    var textOnAccent: Color { _at(27) }; var statusGreen: Color { _at(28) }; var statusAmber: Color { _at(29) }
+    var statusRed: Color { _at(30) }; var timeoutText: Color { _at(31) }; var chartStroke: Color { _at(32) }
+    var popoverSurface: Color { _at(33) }
 
     static let dark = FlxCraftPalette(
         isDark: true,
@@ -270,12 +248,26 @@ internal func _flxCapsuleBg(_ content: AnyView, fill: Color) -> AnyView {
     AnyView(content.background(fill, in: Capsule()))
 }
 
+@inline(never)
+internal func _flxBox05(_ content: AnyView, fill: Color, border: Color, radius: CGFloat) -> AnyView {
+    _flxBoxSurface(content, fill: fill, border: border, radius: radius, lineWidth: 0.5)
+}
+
+@inline(never)
+internal func _flxCard12(_ content: AnyView, palette: FlxCraftPalette) -> AnyView {
+    _flxElevatedCard(content, palette: palette, cornerRadius: 12)
+}
+
 extension AnyView {
     @inline(__always) func ltrTechnicalField() -> AnyView { _flxLtrTechnical(self) }
-    @inline(__always) func craftElevatedCard(palette: FlxCraftPalette, cornerRadius: CGFloat = 12) -> AnyView {
+    @inline(__always) func craftElevatedCard(palette: FlxCraftPalette) -> AnyView { _flxCard12(self, palette: palette) }
+    @inline(__always) func craftElevatedCard(palette: FlxCraftPalette, cornerRadius: CGFloat) -> AnyView {
         _flxElevatedCard(self, palette: palette, cornerRadius: cornerRadius)
     }
-    @inline(__always) func craftBoxSurface(fill: Color, border: Color, radius: CGFloat = 8, lineWidth: CGFloat = 0.5) -> AnyView {
+    @inline(__always) func craftBoxSurface(fill: Color, border: Color, radius: CGFloat = 8) -> AnyView {
+        _flxBox05(self, fill: fill, border: border, radius: radius)
+    }
+    @inline(__always) func craftBoxSurface(fill: Color, border: Color, radius: CGFloat = 8, lineWidth: CGFloat) -> AnyView {
         _flxBoxSurface(self, fill: fill, border: border, radius: radius, lineWidth: lineWidth)
     }
     @inline(__always) func craftCapsuleSurface(fill: Color, border: Color, lineWidth: CGFloat = 0.5) -> AnyView {

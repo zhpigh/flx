@@ -20,15 +20,15 @@ func LiveConnEmptyStateCard(
             flxIcon(symbol, 18, .light, p.textSecondary)
         ]),
         flxVList(spacing: 4, [
-            flxText(localeStore.ui(titleKey), 14, .semibold, p.textPrimary),
-            flxText(localeStore.ui(hintKey), 12, .regular, p.textSecondary)
+            flxUi(localeStore, titleKey, 14, .semibold, p.textPrimary),
+            flxUi(localeStore, hintKey, 12, .regular, p.textSecondary)
                 .flxTextAlign(.center)
                 .flxFlexFrame(maxWidth: 380)
         ])
     ])
     .flxFlexFrame(maxWidth: .infinity)
-    .flxPad(flxEdge(20, 44))
-    .craftElevatedCard(palette: p, cornerRadius: 12)
+    .flxPad(20, 44)
+    .craftElevatedCard(palette: p)
 }
 
 /// Top single-layer action toolbar for the Wave 84 traffic waterfall:
@@ -56,9 +56,9 @@ func LiveConnWaterfallToolbar(
                 11.5, .medium, p.textSecondary
             ).flxLineLimit(1)
         ])
-        .flxPad(.horizontal, 10)
+        .flxPadH(10)
         .flxFrame(height: 28)
-        .craftBoxSurface(fill: p.badgeFill, border: p.badgeBorder, radius: 7, lineWidth: 0.5)
+        .craftBoxSurface(fill: p.badgeFill, border: p.badgeBorder, radius: 7)
     ]
 
     if let snap, snap.isTruncated {
@@ -75,8 +75,7 @@ func LiveConnWaterfallToolbar(
 
     var searchItems: [AnyView] = [
         flxIcon("magnifyingglass", 11.5, .regular, p.textTertiary),
-        TextField(localeStore.ui("liveconn.search_placeholder"), text: searchBinding)
-            .flxPlainTextField().flxSetFont(flxFont(12)).flxFg(p.textPrimary)
+        flxTextField(localeStore.ui("liveconn.search_placeholder"), text: searchBinding, color: p.textPrimary)
     ]
     if !st.searchQuery.isEmpty {
         searchItems.append(_flxPlainBtn(
@@ -87,7 +86,7 @@ func LiveConnWaterfallToolbar(
     let copyHarButton = _flxPlainBtn(
         flxIcon("doc.on.doc", 11.5, .regular, exportDisabled ? p.textTertiary : p.textSecondary)
             .flxFrame(width: 28, height: 28)
-            .craftBoxSurface(fill: p.cardSurface, border: p.cardBorder, radius: 8, lineWidth: 0.5)
+            .craftBoxSurface(fill: p.cardSurface, border: p.cardBorder, radius: 8)
             .flxShapeRR(8)
     ) {
         flxTask {
@@ -119,12 +118,12 @@ func LiveConnWaterfallToolbar(
     toolbarItems.append(flxSpacer(8))
     toolbarItems.append(
         flxHList(spacing: 6, searchItems)
-            .flxPad(.horizontal, 10).flxFrame(width: 190, height: 28)
-            .craftBoxSurface(fill: p.inputFill, border: p.hairline, radius: 7, lineWidth: 0.5)
+            .flxPadH(10).flxFrame(width: 190, height: 28)
+            .craftBoxSurface(fill: p.inputFill, border: p.hairline, radius: 7)
     )
     toolbarItems.append(copyHarButton)
     toolbarItems.append(exportHarButton)
-    return flxHList(alignment: .center, spacing: 8, toolbarItems)
+    return flxHL(8, toolbarItems)
 }
 
 @MainActor
@@ -202,8 +201,8 @@ func LiveConnWaterfallListSection(
             palette: p
         )))
     }
-    return flxScroll(.vertical, indicators: true, flxLazyVList(spacing: 0, rows).flxPad(flxEdge(12, 4)))
+    return flxScroll(.vertical, indicators: true, flxLazyVList(spacing: 0, rows).flxPad(12, 4))
         .flxClip()
-        .flxFlexFrame(maxWidth: .infinity, maxHeight: .infinity)
-        .craftElevatedCard(palette: p, cornerRadius: 12)
+        .flxFill()
+        .craftElevatedCard(palette: p)
 }

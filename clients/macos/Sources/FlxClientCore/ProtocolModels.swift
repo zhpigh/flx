@@ -64,9 +64,21 @@ public enum JSONValue: Codable, FlxTestEquatable {
         }
     }
 
+    @inline(never)
+    internal func encodedJsonData() -> Data? {
+        try? JSONEncoder().encode(self)
+    }
+
+    @inline(never)
+    private func _decodeAny(_ type: any Decodable.Type) -> Any? {
+        guard let data = encodedJsonData() else { return nil }
+        func open<U: Decodable>(_ t: U.Type) -> Any? { try? JSONDecoder().decode(t, from: data) }
+        return open(type)
+    }
+
+    @inline(__always)
     public func decode<T: Decodable>(_ type: T.Type) -> T? {
-        guard let data = try? JSONEncoder().encode(self) else { return nil }
-        return try? JSONDecoder().decode(type, from: data)
+        _decodeAny(type) as? T
     }
 
     public subscript(key: String) -> JSONValue? {
@@ -268,12 +280,13 @@ public struct ResponseEnvelope: FlxDecodeOnlyModel, FlxTestEquatable {
     #endif
 
     public init(from decoder: Decoder) throws {
-        let c = try decoder.container(keyedBy: FlxKey.self)
-        ok = try c.req("ok"); code = try c.req("code"); stepId = try c.opt("step_id")
-        retryable = try c.req("retryable"); facts = try c.req("facts")
-        activeLocale = try c.req("active_locale"); direction = try c.req("direction")
-        messageKey = try c.req("message_key"); params = try c.req("params")
-        message = try c.req("message"); nextAction = try c.opt("next_action"); diagnostic = try c.opt("diagnostic")
+        var d = try FlxDecodeBox(decoder)
+        ok = d.reqBool("ok"); code = d.req("code", .ok); stepId = d.optStr("step_id")
+        retryable = d.reqBool("retryable"); facts = d.reqJson("facts")
+        activeLocale = d.reqStr("active_locale"); direction = d.req("direction", .ltr)
+        messageKey = d.reqStr("message_key"); params = d.req("params", [:])
+        message = d.reqStr("message"); nextAction = d.optStr("next_action"); diagnostic = d.optStr("diagnostic")
+        try d.finish()
     }
 
     public init(

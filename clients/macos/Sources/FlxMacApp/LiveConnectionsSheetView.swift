@@ -48,8 +48,8 @@ struct LiveConnectionsSheetView: View {
             stack.append(listContainer(p))
         }
 
-        return flxVList(alignment: .leading, spacing: 12, stack)
-            .flxPad(.top, 36).flxPad(.horizontal, 24).flxPad(.bottom, 20)
+        return flxVL(12, stack)
+            .flxPad(.top, 36).flxPadH(24).flxPad(.bottom, 20)
             .flxFlexFrame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             .flxFillBg(p.stage)
             .environment(\.layoutDirection, layoutDir)
@@ -83,11 +83,11 @@ struct LiveConnectionsSheetView: View {
             localeStore.ui("liveconn.mode_connections"),
             localeStore.ui("liveconn.mode_waterfall")
         ]
-        return flxHList(alignment: .center, spacing: 8, [
+        return flxHL(8, [
             CraftStatusDot(color: dotColor, size: 7),
-            flxText(localeStore.ui("liveconn.title"), 17.5, .semibold, p.textPrimary).flxTrack(-0.3),
+            flxUi(localeStore, "liveconn.title", 17.5, .semibold, p.textPrimary).flxTrack(-0.3),
             flxNumericText("\(st.activeCount)", 11.5, .medium, p.textSecondary)
-                .flxPad(.horizontal, 7).flxFrame(height: 20)
+                .flxPadH(7).flxFrame(height: 20)
                 .craftCapsuleSurface(fill: p.badgeFill, border: p.badgeBorder, lineWidth: 0.5)
                 .ltrTechnicalField(),
             flxSpacer(8),
@@ -107,7 +107,7 @@ struct LiveConnectionsSheetView: View {
         let downBytes = st.stats?.totalDownloadBytes ?? st.connections.reduce(0) { $0 &+ $1.downloadBytes }
         let trafficText = "↑ \(LiveConnFormatter.formatBytes(upBytes))  ↓ \(LiveConnFormatter.formatBytes(downBytes))"
         let roamText = formattedRoamSummary()
-        return flxHList(alignment: .center, spacing: 14, [
+        return flxHL(14, [
             metricBlock(label: localeStore.ui("liveconn.metric_active"), value: "\(st.activeCount)", mono: true, p: p),
             Rectangle().fill(p.hairline).flxFrame(width: 0.5, height: 28),
             metricBlock(label: localeStore.ui("liveconn.metric_traffic"), value: trafficText, mono: true, p: p),
@@ -127,14 +127,14 @@ struct LiveConnectionsSheetView: View {
                 disabled: st.activeCount == 0 || st.isClosingAll || isOffline
             ) { st.isConfirmingCloseAll.toggle(); st.notifyChange() }
         ])
-        .flxPad(flxEdge(16, 12))
-        .craftElevatedCard(palette: p, cornerRadius: 12)
+        .flxPad(16, 12)
+        .craftElevatedCard(palette: p)
     }
 
     private func metricBlock(label: String, value: String, mono: Bool, p: FlxCraftPalette) -> AnyView {
         let valueView = (mono ? flxNumericText(value, 12.5, .semibold, p.textPrimary) : flxText(value, 12.5, .semibold, p.textPrimary))
             .flxLineLimit(1)
-        return flxVList(alignment: .leading, spacing: 2, [
+        return flxVL(2, [
             flxText(label, 10.5, .regular, p.textTertiary).flxLineLimit(1),
             mono ? valueView.ltrTechnicalField() : valueView
         ])
@@ -161,12 +161,12 @@ struct LiveConnectionsSheetView: View {
     // MARK: - Inline Confirmation & Feedback
 
     private func confirmCloseAllCard(_ p: FlxCraftPalette) -> AnyView {
-        flxHList(alignment: .center, spacing: 10, [
+        flxHL(10, [
             CraftStatusDot(color: p.statusAmber, size: 7),
             flxText(
                 localeStore.ui("liveconn.confirm_close_all_desc", params: ["count": "\(st.activeCount)"]),
                 12, .medium, p.textPrimary
-            ).flxFixed(horizontal: false, vertical: true),
+            ).flxWrap(),
             flxSpacer(8),
             CraftBorderedButton(
                 title: localeStore.ui("iceberg.confirm.cancel"),
@@ -181,21 +181,21 @@ struct LiveConnectionsSheetView: View {
                 disabled: st.isClosingAll
             ) { flxTask { _ = await viewModel.closeAllLiveConnections() } }
         ])
-        .flxPad(flxEdge(14, 10))
+        .flxPad(14, 10)
         .craftBoxSurface(fill: p.cardSurface, border: p.statusAmber.opacity(0.45), radius: 10, lineWidth: 0.75)
     }
 
     private func inlineBanner(_ text: String, isError: Bool, p: FlxCraftPalette) -> AnyView {
         flxHList(spacing: 8, [
-            CraftStatusDot(color: isError ? p.statusRed : p.statusGreen, size: 6),
+            CraftStatusDot(color: isError ? p.statusRed : p.statusGreen),
             flxText(text, 12, .medium, isError ? p.statusRed : p.textPrimary).flxLineLimit(2),
             flxSpacer(4),
             _flxPlainBtn(flxIcon("xmark", 10, .medium, p.textTertiary).flxFrame(width: 20, height: 20)) {
                 viewModel.clearLiveConnBanner()
             }
         ])
-        .flxPad(flxEdge(12, 8))
-        .craftBoxSurface(fill: p.inputFill, border: p.hairline, radius: 8, lineWidth: 0.5)
+        .flxPad(12, 8)
+        .craftBoxSurface(fill: p.inputFill, border: p.hairline, radius: 8)
     }
 
     // MARK: - Filter Toolbar
@@ -209,8 +209,7 @@ struct LiveConnectionsSheetView: View {
         ]
         var searchItems: [AnyView] = [
             flxIcon("magnifyingglass", 11.5, .regular, p.textTertiary),
-            TextField(localeStore.ui("liveconn.search_placeholder"), text: searchBinding)
-                .flxPlainTextField().flxSetFont(flxFont(12)).flxFg(p.textPrimary)
+            flxTextField(localeStore.ui("liveconn.search_placeholder"), text: searchBinding, color: p.textPrimary)
         ]
         if !st.searchQuery.isEmpty {
             searchItems.append(_flxPlainBtn(
@@ -224,8 +223,8 @@ struct LiveConnectionsSheetView: View {
             },
             flxSpacer(8),
             flxHList(spacing: 6, searchItems)
-                .flxPad(.horizontal, 10).flxFrame(width: 210, height: 28)
-                .craftBoxSurface(fill: p.inputFill, border: p.hairline, radius: 7, lineWidth: 0.5)
+                .flxPadH(10).flxFrame(width: 210, height: 28)
+                .craftBoxSurface(fill: p.inputFill, border: p.hairline, radius: 7)
         ])
     }
 
@@ -252,17 +251,17 @@ struct LiveConnectionsSheetView: View {
             if idx > 0 { rows.append(flxDivider(p.hairline)) }
             rows.append(connectionRow(conn, p: p))
         }
-        let scrollableCard = flxScroll(.vertical, indicators: true, flxLazyVList(spacing: 0, rows).flxPad(flxEdge(12, 4)))
+        let scrollableCard = flxScroll(.vertical, indicators: true, flxLazyVList(spacing: 0, rows).flxPad(12, 4))
             .flxClip()
-            .flxFlexFrame(maxWidth: .infinity, maxHeight: .infinity)
-            .craftElevatedCard(palette: p, cornerRadius: 12)
+            .flxFill()
+            .craftElevatedCard(palette: p)
         if items.count > 24 {
             return scrollableCard
         }
         let naturalCard = flxVList(spacing: 0, rows)
-            .flxPad(flxEdge(12, 4))
-            .flxFlexFrame(maxWidth: .infinity, alignment: .leading)
-            .craftElevatedCard(palette: p, cornerRadius: 12)
+            .flxPad(12, 4)
+            .flxFillWLead()
+            .craftElevatedCard(palette: p)
         return AnyView(
             ViewThatFits(in: .vertical) {
                 naturalCard
@@ -295,7 +294,7 @@ struct LiveConnectionsSheetView: View {
             flxNumericText(
                 "↑ \(LiveConnFormatter.formatBytes(conn.uploadBytes))  ↓ \(LiveConnFormatter.formatBytes(conn.downloadBytes))  ·  \(LiveConnFormatter.formatDuration(conn.durationMs))",
                 11, .regular, p.textSecondary
-            ).flxLineLimit(1).flxFixed(horizontal: true, vertical: false).ltrTechnicalField()
+            ).flxLineLimit(1).flxNoWrap().ltrTechnicalField()
         ]
 
         if conn.state == .active {
@@ -321,8 +320,8 @@ struct LiveConnectionsSheetView: View {
         if let cid = conn.circleId, !cid.isEmpty {
             metaItems.append(
                 flxText(localeStore.ui("liveconn.circle_badge", params: ["name": cid]), 10, .medium, p.textSecondary)
-                    .flxPad(.horizontal, 6).flxFrame(height: 17)
-                    .craftBoxSurface(fill: p.badgeFill, border: p.badgeBorder, radius: 5, lineWidth: 0.5)
+                    .flxPadH(6).flxFrame(height: 17)
+                    .craftBoxSurface(fill: p.badgeFill, border: p.badgeBorder, radius: 5)
             )
         }
         metaItems.append(flxSpacer(4))
@@ -331,11 +330,11 @@ struct LiveConnectionsSheetView: View {
             viewModel: viewModel, palette: p, localeStore: localeStore
         ))
 
-        return flxVList(alignment: .leading, spacing: 4, [
-            flxHList(alignment: .center, spacing: 8, topLine),
-            flxHList(alignment: .center, spacing: 6, metaItems).flxPad(.leading, 13.5)
+        return flxVL(4, [
+            flxHL(8, topLine),
+            flxHL(6, metaItems).flxPad(.leading, 13.5)
         ])
-        .flxPad(flxEdge(6, 9)).craftBg(isHovered ? p.rowHoverFill : .clear, radius: 7)
+        .flxPad(6, 9).craftBg(isHovered ? p.rowHoverFill : .clear, radius: 7)
         .flxHover { hovering in hoveredConnId = hovering ? conn.id : (hoveredConnId == conn.id ? nil : hoveredConnId) }
     }
 

@@ -247,96 +247,52 @@ public extension AppViewModel {
     }
 
     /// Smart unified add: normalizes whitespace, locally unwraps common subscription deep links,
+    @inline(never)
+    private func recordAddError(_ text: String) {
+        lastAddError = text
+        appendRuntimeLog(category: .warning, source: .system, summary: text)
+    }
+
+    @inline(never)
+    private func showImportSummaryToast(imported: Int, skipped: Int, warnings: Int) {
+        let effSkipped = SubscriptionImportHelper.effectiveSkippedCount(skippedCount: skipped, warningCount: warnings)
+        let summary = SubscriptionImportHelper.formatImportSummary(importedCount: imported, skippedCount: skipped, warningCount: warnings, localeStore: localeStore)
+        showToast(summary, tone: (imported == 0 && effSkipped > 0) ? .warning : .success, logToRuntime: false)
+    }
+
     /// routes single HTTP(S) URLs to `sub.fetch`, and routes share links/configs to `nodes.import`.
     /// Surfaces a restrained, desensitized import summary when invalid nodes are skipped.
     func submitAddInput(_ rawOverride: String? = nil) async {
         let prepared = SubscriptionImportHelper.prepareInput(rawOverride ?? addInputText)
         if case .empty = prepared { return }
-
-        isAddingNodes = true
-        lastAddError = nil
-        lastSubFetchResult = nil
-        lastImportResult = nil
+        isAddingNodes = true; lastAddError = nil; lastSubFetchResult = nil; lastImportResult = nil
         defer { isAddingNodes = false }
 
         let locale = localeStore.requestedLocale
         switch prepared {
-        case .empty:
-            return
+        case .empty: return
         case .invalidDeepLink:
-            let errText = localeStore.ui("add.deeplink_invalid")
-            lastAddError = errText
-            appendRuntimeLog(category: .warning, source: .system, summary: errText)
-            return
+            recordAddError(localeStore.ui("add.deeplink_invalid"))
         case .subscriptionUrl(let url, let groupHint, _):
             let env = await transport.subFetch(url: url, group: groupHint, locale: locale)
             lastEnvelope = env
-            if env.ok, let result = env.facts.decode(SubFetchResult.self) {
-                lastSubFetchResult = result
-                addInputText = ""
-                isAddSheetPresented = false
-                appendRuntimeLog(
-                    category: .connection,
-                    source: .system,
-                    summary: localeStore.ui(
-                        "logs.ev_sub_fetched",
-                        params: ["group": result.group, "count": "\(result.importedCount)"]
-                    )
-                )
-                await refreshIfChanged(force: true)
-                await refreshSubscriptionsList()
-                await selectFirstUserNodeIfDirect()
-                let skipped = SubscriptionImportHelper.effectiveSkippedCount(
-                    skippedCount: result.skippedCount,
-                    warningCount: result.warnings.count
-                )
-                let summary = SubscriptionImportHelper.formatImportSummary(
-                    importedCount: result.importedCount,
-                    skippedCount: result.skippedCount,
-                    warningCount: result.warnings.count,
-                    localeStore: localeStore
-                )
-                let tone: ToastTone = (result.importedCount == 0 && skipped > 0) ? .warning : .success
-                showToast(summary, tone: tone, logToRuntime: false)
-            } else {
-                let errText = SubscriptionImportHelper.redactSecrets(in: localeStore.renderEnvelopeMessage(env))
-                lastAddError = errText
-                appendRuntimeLog(category: .warning, source: .system, summary: errText)
+            guard env.ok, let res = env.facts.decode(SubFetchResult.self) else {
+                recordAddError(SubscriptionImportHelper.redactSecrets(in: localeStore.renderEnvelopeMessage(env))); return
             }
+            lastSubFetchResult = res; addInputText = ""; isAddSheetPresented = false
+            appendRuntimeLog(category: .connection, source: .system, summary: localeStore.ui("logs.ev_sub_fetched", params: ["group": res.group, "count": "\(res.importedCount)"]))
+            await refreshIfChanged(force: true); await refreshSubscriptionsList(); await selectFirstUserNodeIfDirect()
+            showImportSummaryToast(imported: res.importedCount, skipped: res.skippedCount, warnings: res.warnings.count)
         case .rawPayload(let payload, _):
             let env = await transport.importNodes(payload: payload, locale: locale)
             lastEnvelope = env
-            if env.ok, let result = env.facts.decode(NodesImportResult.self) {
-                lastImportResult = result
-                addInputText = ""
-                isAddSheetPresented = false
-                appendRuntimeLog(
-                    category: .connection,
-                    source: .system,
-                    summary: localeStore.ui(
-                        "logs.ev_nodes_imported",
-                        params: ["count": "\(result.imported)"]
-                    )
-                )
-                await refreshIfChanged(force: true)
-                await selectFirstUserNodeIfDirect()
-                let skipped = SubscriptionImportHelper.effectiveSkippedCount(
-                    skippedCount: result.skippedCount,
-                    warningCount: result.warnings.count
-                )
-                let summary = SubscriptionImportHelper.formatImportSummary(
-                    importedCount: result.imported,
-                    skippedCount: result.skippedCount,
-                    warningCount: result.warnings.count,
-                    localeStore: localeStore
-                )
-                let tone: ToastTone = (result.imported == 0 && skipped > 0) ? .warning : .success
-                showToast(summary, tone: tone, logToRuntime: false)
-            } else {
-                let errText = SubscriptionImportHelper.redactSecrets(in: localeStore.renderEnvelopeMessage(env))
-                lastAddError = errText
-                appendRuntimeLog(category: .warning, source: .system, summary: errText)
+            guard env.ok, let res = env.facts.decode(NodesImportResult.self) else {
+                recordAddError(SubscriptionImportHelper.redactSecrets(in: localeStore.renderEnvelopeMessage(env))); return
             }
+            lastImportResult = res; addInputText = ""; isAddSheetPresented = false
+            appendRuntimeLog(category: .connection, source: .system, summary: localeStore.ui("logs.ev_nodes_imported", params: ["count": "\(res.imported)"]))
+            await refreshIfChanged(force: true); await selectFirstUserNodeIfDirect()
+            showImportSummaryToast(imported: res.imported, skipped: res.skippedCount, warnings: res.warnings.count)
         }
     }
 

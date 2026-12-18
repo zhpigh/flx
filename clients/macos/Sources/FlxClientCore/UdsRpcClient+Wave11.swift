@@ -5,10 +5,12 @@ import Foundation
 /// Wave 11A zero-regex fine-grained routing JSON-RPC 2.0 wrappers matching
 /// `crates/flx-daemon/src/handlers_wave11.rs` and `contracts/rpc-contract-vectors.json`.
 public extension FlxRpcTransport {
+    @inline(__always)
     func listRules(locale: String? = nil) async -> ResponseEnvelope {
         await _flxCallEmpty(self, "rules.list", locale: locale)
     }
 
+    @inline(__always)
     func upsertRule(
         id: String? = nil,
         condition: UserRuleConditionInput,
@@ -32,6 +34,7 @@ public extension FlxRpcTransport {
         return await _flxCallActor(self, "rules.set", extra, actorKind: actorKind, actorId: actorId, trust: trust, reason: reason, locale: locale)
     }
 
+    @inline(__always)
     func deleteRule(
         id: String,
         actorKind: String = "human",
@@ -43,6 +46,7 @@ public extension FlxRpcTransport {
         await _flxCallActor(self, "rules.set", ["action": .string("delete"), "id": .string(id)], actorKind: actorKind, actorId: actorId, trust: trust, reason: reason, locale: locale)
     }
 
+    @inline(__always)
     func testRule(
         target: String,
         app: String? = nil,
@@ -70,6 +74,6 @@ public extension FlxRpcTransport {
         if let nodeName, !nodeName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             payload["node_name"] = .string(nodeName)
         }
-        return await call(method: "rules.test", params: .object(payload), locale: locale)
+        return await _flxCall(self, "rules.test", .object(payload), locale: locale)
     }
 }

@@ -19,29 +19,34 @@ import Network
 /// registration happens strictly inside `start()` when `enableSystemMonitors == true`,
 /// keeping headless unit tests and `.prohibited` benchmarks completely AppKit-free.
 public final class SystemNetworkWakeObserver: @unchecked Sendable {
+    private struct State {
+        let debounceSeconds: TimeInterval
+        let enableSystemMonitors: Bool
+        let onTrigger: @Sendable (NetworkRecoverReason) -> Void
+        var isStarted: Bool = false
+        var pathMonitor: NWPathMonitor?
+        var wakeObserverToken: NSObjectProtocol?
+        var lastPathSignature: String?
+        var pendingWorkItem: DispatchWorkItem?
+        var pendingReason: NetworkRecoverReason?
+        var pendingGeneration: UInt64 = 0
+    }
+
     private let stateLock = NSLock()
     private let monitorQueue = DispatchQueue(label: "dev.flx.macos.network-wake-monitor", qos: .utility)
     private let callbackQueue = DispatchQueue(label: "dev.flx.macos.network-wake-callback", qos: .utility)
-    private let debounceSeconds: TimeInterval
-    private let enableSystemMonitors: Bool
-    private let onTrigger: @Sendable (NetworkRecoverReason) -> Void
-
-    private var isStarted: Bool = false
-    private var pathMonitor: NWPathMonitor?
-    private var wakeObserverToken: NSObjectProtocol?
-    private var lastPathSignature: String?
-    private var pendingWorkItem: DispatchWorkItem?
-    private var pendingReason: NetworkRecoverReason?
-    private var pendingGeneration: UInt64 = 0
+    private var s: State
 
     public init(
         debounceSeconds: TimeInterval = 1.5,
         enableSystemMonitors: Bool = true,
         onTrigger: @escaping @Sendable (NetworkRecoverReason) -> Void
     ) {
-        self.debounceSeconds = max(0.01, debounceSeconds)
-        self.enableSystemMonitors = enableSystemMonitors
-        self.onTrigger = onTrigger
+        self.s = State(
+            debounceSeconds: max(0.01, debounceSeconds),
+            enableSystemMonitors: enableSystemMonitors,
+            onTrigger: onTrigger
+        )
     }
 
     deinit {
@@ -55,14 +60,14 @@ public final class SystemNetworkWakeObserver: @unchecked Sendable {
         var shouldRegisterWake = false
 
         stateLock.lock()
-        if !isStarted {
-            isStarted = true
-            if enableSystemMonitors {
+        if !s.isStarted {
+            s.isStarted = true
+            if s.enableSystemMonitors {
                 let monitor = NWPathMonitor()
                 monitor.pathUpdateHandler = { [weak self] path in
                     self?.handlePathUpdate(path)
                 }
-                pathMonitor = monitor
+                s.pathMonitor = monitor
                 monitorToStart = monitor
                 shouldRegisterWake = true
             }
@@ -80,8 +85,8 @@ public final class SystemNetworkWakeObserver: @unchecked Sendable {
             }
             var removeImmediately = false
             stateLock.lock()
-            if isStarted && wakeObserverToken == nil {
-                wakeObserverToken = token
+            if s.isStarted && s.wakeObserverToken == nil {
+                s.wakeObserverToken = token
             } else {
                 removeImmediately = true
             }
@@ -98,19 +103,19 @@ public final class SystemNetworkWakeObserver: @unchecked Sendable {
     /// Safe to invoke reentrantly from `onTrigger`, from `deinit`, or from any thread/queue.
     public func stop() {
         stateLock.lock()
-        let workToCancel = pendingWorkItem
-        pendingWorkItem = nil
-        pendingReason = nil
-        pendingGeneration &+= 1
-        lastPathSignature = nil
+        let workToCancel = s.pendingWorkItem
+        s.pendingWorkItem = nil
+        s.pendingReason = nil
+        s.pendingGeneration &+= 1
+        s.lastPathSignature = nil
 
-        let monitorToCancel = pathMonitor
-        pathMonitor = nil
+        let monitorToCancel = s.pathMonitor
+        s.pathMonitor = nil
 
-        let tokenToRemove = wakeObserverToken
-        wakeObserverToken = nil
+        let tokenToRemove = s.wakeObserverToken
+        s.wakeObserverToken = nil
 
-        isStarted = false
+        s.isStarted = false
         stateLock.unlock()
 
         workToCancel?.cancel()
@@ -142,15 +147,15 @@ public final class SystemNetworkWakeObserver: @unchecked Sendable {
         var shouldTrigger = false
 
         stateLock.lock()
-        if isStarted {
-            if let previous = lastPathSignature {
+        if s.isStarted {
+            if let previous = s.lastPathSignature {
                 if signature != previous {
-                    lastPathSignature = signature
+                    s.lastPathSignature = signature
                     shouldTrigger = (path.status == .satisfied)
                 }
             } else {
                 // Baseline snapshot on startup must not fire a spurious recovery.
-                lastPathSignature = signature
+                s.lastPathSignature = signature
             }
         }
         stateLock.unlock()
@@ -165,14 +170,14 @@ public final class SystemNetworkWakeObserver: @unchecked Sendable {
         var newWork: DispatchWorkItem?
 
         stateLock.lock()
-        if isStarted {
+        if s.isStarted {
             // Preserve `.wake` over `.networkChange` when a wake storm fires both events together.
-            if pendingReason != .wake {
-                pendingReason = reason
+            if s.pendingReason != .wake {
+                s.pendingReason = reason
             }
-            oldWork = pendingWorkItem
-            pendingGeneration &+= 1
-            let generation = pendingGeneration
+            oldWork = s.pendingWorkItem
+            s.pendingGeneration &+= 1
+            let generation = s.pendingGeneration
 
             let work = DispatchWorkItem { [weak self] in
                 guard let self else { return }
@@ -180,11 +185,11 @@ public final class SystemNetworkWakeObserver: @unchecked Sendable {
                 let callback: (@Sendable (NetworkRecoverReason) -> Void)?
 
                 self.stateLock.lock()
-                if self.isStarted && self.pendingGeneration == generation {
-                    firedReason = self.pendingReason ?? reason
-                    self.pendingReason = nil
-                    self.pendingWorkItem = nil
-                    callback = self.onTrigger
+                if self.s.isStarted && self.s.pendingGeneration == generation {
+                    firedReason = self.s.pendingReason ?? reason
+                    self.s.pendingReason = nil
+                    self.s.pendingWorkItem = nil
+                    callback = self.s.onTrigger
                 } else {
                     firedReason = nil
                     callback = nil
@@ -197,14 +202,14 @@ public final class SystemNetworkWakeObserver: @unchecked Sendable {
                     }
                 }
             }
-            pendingWorkItem = work
+            s.pendingWorkItem = work
             newWork = work
         }
         stateLock.unlock()
 
         oldWork?.cancel()
         if let newWork {
-            monitorQueue.asyncAfter(deadline: .now() + debounceSeconds, execute: newWork)
+            monitorQueue.asyncAfter(deadline: .now() + s.debounceSeconds, execute: newWork)
         }
     }
 

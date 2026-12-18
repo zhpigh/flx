@@ -17,15 +17,17 @@ public final class GlobalLocaleStore: ObservableObject {
     @Published public private(set) var entries: [GlobalLocaleEntry] = []
     @Published public private(set) var loadedPacks: [String: [String: String]] = [:]
 
-    private let explicitLocalesDir: URL?
-    private var resolvedLocalesDir: URL?
-    private var didDiscoverLocalesDir: Bool = false
-    private let defaults: UserDefaults
-    private var entryIndex: [String: GlobalLocaleEntry] = [:]
-    private var packedManifest: LocaleManifest?
-    private var packedTables: [String: [String: String]]?
-    private var archiveLoaded: Bool = false
-    private var prewarmTask: Task<Void, Never>?
+    private struct State {
+        let explicitLocalesDir: URL?
+        var resolvedLocalesDir: URL?
+        var didDiscoverLocalesDir: Bool = false
+        let defaults: UserDefaults
+        var entryIndex: [String: GlobalLocaleEntry] = [:]
+        var packedTables: [String: [String: String]]?
+        var archiveLoaded: Bool = false
+        var prewarmTask: Task<Void, Never>?
+    }
+    private var s: State
 
     public init(
         localesDirectory: URL? = nil,
@@ -34,8 +36,7 @@ public final class GlobalLocaleStore: ObservableObject {
         deferArchiveLoad: Bool = false,
         initialPreference: String? = nil
     ) {
-        self.defaults = defaults
-        self.explicitLocalesDir = localesDirectory
+        self.s = State(explicitLocalesDir: localesDirectory, defaults: defaults)
         self.systemDetectedLocale = BCP47Resolver.detectSystemLocale(
             preferredLanguages: preferredLanguages ?? Locale.preferredLanguages
         )
@@ -62,42 +63,41 @@ public final class GlobalLocaleStore: ObservableObject {
         }
     }
 
-    deinit { prewarmTask?.cancel() }
+    deinit { s.prewarmTask?.cancel() }
 
     private func currentLocalesDir() -> URL? {
-        if !didDiscoverLocalesDir {
-            didDiscoverLocalesDir = true
-            resolvedLocalesDir = explicitLocalesDir ?? Self.discoverLocalesDirectory()
+        if !s.didDiscoverLocalesDir {
+            s.didDiscoverLocalesDir = true
+            s.resolvedLocalesDir = s.explicitLocalesDir ?? Self.discoverLocalesDirectory()
         }
-        return resolvedLocalesDir
+        return s.resolvedLocalesDir
     }
 
     public func ensureFullArchiveLoaded() {
-        prewarmTask?.cancel()
-        prewarmTask = nil
-        guard !archiveLoaded else { return }
-        archiveLoaded = true
+        s.prewarmTask?.cancel()
+        s.prewarmTask = nil
+        guard !s.archiveLoaded else { return }
+        s.archiveLoaded = true
         loadManifest()
         _ = loadPackIfAvailable(code: "en")
         _ = ensureActivePacksLoaded()
     }
 
     public func prewarmArchiveInBackground() {
-        guard !archiveLoaded, prewarmTask == nil else { return }
-        let startDir = didDiscoverLocalesDir ? resolvedLocalesDir : explicitLocalesDir
-        prewarmTask = Task { @MainActor [weak self] in
+        guard !s.archiveLoaded, s.prewarmTask == nil else { return }
+        let startDir = s.didDiscoverLocalesDir ? s.resolvedLocalesDir : s.explicitLocalesDir
+        s.prewarmTask = Task { @MainActor [weak self] in
             let loaded = await Task.detached(priority: .utility) {
                 Self.loadDirectoryAndArchiveOffMain(explicitDir: startDir)
             }.value
             guard let self else { return }
-            self.prewarmTask = nil
-            guard !self.archiveLoaded, !Task.isCancelled else { return }
-            self.didDiscoverLocalesDir = true
-            self.resolvedLocalesDir = loaded.dir
-            self.archiveLoaded = true
+            self.s.prewarmTask = nil
+            guard !self.s.archiveLoaded, !Task.isCancelled else { return }
+            self.s.didDiscoverLocalesDir = true
+            self.s.resolvedLocalesDir = loaded.dir
+            self.s.archiveLoaded = true
             if let manifest = loaded.manifest {
-                self.packedManifest = loaded.tables != nil ? manifest : nil
-                self.packedTables = loaded.tables
+                self.s.packedTables = loaded.tables
                 self.entries = manifest.locales
                 self.rebuildIndex()
             }
@@ -108,9 +108,9 @@ public final class GlobalLocaleStore: ObservableObject {
 
     /// Await completion of any in-flight background archive hydration without cancelling it or blocking MainActor.
     public func waitForArchiveHydration() async {
-        if archiveLoaded { return }
-        if prewarmTask == nil { prewarmArchiveInBackground() }
-        await prewarmTask?.value
+        if s.archiveLoaded { return }
+        if s.prewarmTask == nil { prewarmArchiveInBackground() }
+        await s.prewarmTask?.value
     }
 
     public var requestedLocale: String {
@@ -120,9 +120,9 @@ public final class GlobalLocaleStore: ObservableObject {
     /// Strictly read-only resolved active locale (never mutates `@Published loadedPacks` during SwiftUI render).
     public var activeLocale: String {
         for tag in fallbackChain(for: requestedLocale) {
-            if loadedPacks[tag] != nil || packedTables?[tag] != nil { return tag }
-            if archiveLoaded, entryIndex[tag.lowercased()]?.packFile != nil { return tag }
-            if !archiveLoaded && Self.bundledPackCodes.contains(tag) { return tag }
+            if loadedPacks[tag] != nil || s.packedTables?[tag] != nil { return tag }
+            if s.archiveLoaded, s.entryIndex[tag.lowercased()]?.packFile != nil { return tag }
+            if !s.archiveLoaded && Self.bundledPackCodes.contains(tag) { return tag }
         }
         return "en"
     }
@@ -161,8 +161,8 @@ public final class GlobalLocaleStore: ObservableObject {
         else { return }
         guard preference != normalized else { return }
         preference = normalized
-        defaults.set(normalized, forKey: Self.storageKey)
-        if archiveLoaded {
+        s.defaults.set(normalized, forKey: Self.storageKey)
+        if s.archiveLoaded {
             _ = ensureActivePacksLoaded()
         } else {
             // Load loose single JSON if present (fast, zero LZMA), and hydrate archive off-main without cancelling prewarm.
@@ -173,23 +173,26 @@ public final class GlobalLocaleStore: ObservableObject {
 
     public func entry(for tag: String) -> GlobalLocaleEntry? {
         guard let canon = BCP47Resolver.canonicalize(tag) else { return nil }
-        if let exact = entryIndex[canon.lowercased()] { return exact }
+        if let exact = s.entryIndex[canon.lowercased()] { return exact }
         let primary = String(canon.split(separator: "-").first ?? "")
-        return entryIndex[primary.lowercased()]
+        return s.entryIndex[primary.lowercased()]
     }
 
     public var detectedSystemEndonym: String { entry(for: systemDetectedLocale)?.endonym ?? systemDetectedLocale }
 
-    public func searchLocales(query: String) -> [GlobalLocaleEntry] {
-        if !archiveLoaded {
-            if prewarmTask == nil, loadLooseManifestIfPresent() {
-                archiveLoaded = true
-                _ = loadPackIfAvailable(code: "en")
-                _ = ensureActivePacksLoaded()
-            } else {
-                prewarmArchiveInBackground()
-            }
+    private func ensureManifestLooseOrPrewarm() {
+        guard !s.archiveLoaded else { return }
+        if s.prewarmTask == nil, loadLooseManifestIfPresent() {
+            s.archiveLoaded = true
+            _ = loadPackIfAvailable(code: "en")
+            _ = ensureActivePacksLoaded()
+        } else {
+            prewarmArchiveInBackground()
         }
+    }
+
+    public func searchLocales(query: String) -> [GlobalLocaleEntry] {
+        ensureManifestLooseOrPrewarm()
         let needle = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         if needle.isEmpty { return entries }
         return entries.filter {
@@ -200,7 +203,7 @@ public final class GlobalLocaleStore: ObservableObject {
     }
 
     public func fallbackChain(for tag: String) -> [String] {
-        let manifestEntry = BCP47Resolver.canonicalize(tag).flatMap { entryIndex[$0.lowercased()] }
+        let manifestEntry = BCP47Resolver.canonicalize(tag).flatMap { s.entryIndex[$0.lowercased()] }
         return BCP47Resolver.fallbackChain(for: tag, manifestEntry: manifestEntry)
     }
 
@@ -213,26 +216,18 @@ public final class GlobalLocaleStore: ObservableObject {
         params: [String: String] = [:],
         locale overrideLocale: String? = nil
     ) -> String {
-        if !archiveLoaded {
-            if prewarmTask == nil, loadLooseManifestIfPresent() {
-                archiveLoaded = true
-                _ = loadPackIfAvailable(code: "en")
-                _ = ensureActivePacksLoaded()
-            } else {
-                prewarmArchiveInBackground()
-            }
-        }
+        ensureManifestLooseOrPrewarm()
         let target = overrideLocale ?? requestedLocale
         let chain = fallbackChain(for: target)
         for tag in chain {
-            if let template = loadedPacks[tag]?[key] ?? packedTables?[tag]?[key] {
+            if let template = loadedPacks[tag]?[key] ?? s.packedTables?[tag]?[key] {
                 return BCP47Resolver.interpolate(template, params: params)
             }
-            if archiveLoaded, loadPackIfAvailable(code: tag), let template = loadedPacks[tag]?[key] {
+            if s.archiveLoaded, loadPackIfAvailable(code: tag), let template = loadedPacks[tag]?[key] {
                 return BCP47Resolver.interpolate(template, params: params)
             }
         }
-        if let enTemplate = loadedPacks["en"]?[key] ?? packedTables?["en"]?[key] {
+        if let enTemplate = loadedPacks["en"]?[key] ?? s.packedTables?["en"]?[key] {
             return BCP47Resolver.interpolate(enTemplate, params: params)
         }
         return UiCopyCatalog.translate(key: key, chain: chain, params: params)
@@ -253,7 +248,13 @@ public final class GlobalLocaleStore: ObservableObject {
         return ui("err.internal")
     }
 
-    public func ui(_ key: String, params: [String: String] = [:]) -> String {
+    @inline(never)
+    public func ui(_ key: String) -> String {
+        UiCopyCatalog.translate(key: key, chain: fallbackChain(for: requestedLocale))
+    }
+
+    @inline(never)
+    public func ui(_ key: String, params: [String: String]) -> String {
         UiCopyCatalog.translate(key: key, chain: fallbackChain(for: requestedLocale), params: params)
     }
 
@@ -281,7 +282,7 @@ public final class GlobalLocaleStore: ObservableObject {
             return false
         }
         if loadedPacks[canon] != nil { return true }
-        if let packed = packedTables?[canon] {
+        if let packed = s.packedTables?[canon] {
             loadedPacks[canon] = packed
             return true
         }
@@ -330,8 +331,7 @@ public final class GlobalLocaleStore: ObservableObject {
     private func loadManifest() {
         let loaded = Self.loadDirectoryAndArchiveOffMain(explicitDir: currentLocalesDir())
         if let manifest = loaded.manifest {
-            packedManifest = loaded.tables != nil ? manifest : nil
-            packedTables = loaded.tables
+            s.packedTables = loaded.tables
             entries = manifest.locales
             rebuildIndex()
             return
@@ -341,6 +341,6 @@ public final class GlobalLocaleStore: ObservableObject {
     }
 
     private func rebuildIndex() {
-        entryIndex = Dictionary(uniqueKeysWithValues: entries.map { ($0.code.lowercased(), $0) })
+        s.entryIndex = Dictionary(uniqueKeysWithValues: entries.map { ($0.code.lowercased(), $0) })
     }
 }

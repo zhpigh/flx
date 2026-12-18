@@ -10,7 +10,7 @@ func AddRuleApiEndpointPanel(endpointInput: Binding<String>, parsed: ParsedApiEn
         flxHList(spacing: 4, [
             flxText(label, 10.5, .medium, palette.textTertiary),
             flxText(value, 11, .medium, palette.statusGreen, .monospaced).flxLineLimit(1, trunc: .tail).ltrTechnicalField()
-        ]).flxPad(.horizontal, 8).flxFrame(height: 24).craftBoxSurface(fill: palette.badgeFill, border: palette.badgeBorder, radius: 6)
+        ]).flxPadH(8).flxFrame(height: 24).craftBoxSurface(fill: palette.badgeFill, border: palette.badgeBorder, radius: 6)
     }
     let detail: AnyView
     if let parsed {
@@ -19,12 +19,11 @@ func AddRuleApiEndpointPanel(endpointInput: Binding<String>, parsed: ParsedApiEn
         if let path = parsed.pathPrefix { badges.append(tokenBadge(localeStore.ui("rules.api_path_label"), path)) }
         detail = flxHList(spacing: 6, badges)
     } else {
-        detail = flxText(localeStore.ui("rules.api_hint"), 11.5, .regular, palette.textSecondary).flxFixed(horizontal: false, vertical: true)
+        detail = flxUi(localeStore, "rules.api_hint", 11.5, .regular, palette.textSecondary).flxWrap()
     }
-    return flxVList(alignment: .leading, spacing: 10, [
-        TextField(localeStore.ui("rules.api_placeholder"), text: endpointInput)
-            .flxPlainTextField().flxSetFont(flxFont(12.5, .regular, .monospaced)).flxFg(palette.textPrimary)
-            .ltrTechnicalField().flxPad(.horizontal, 12).flxFrame(height: 36)
+    return flxVL(10, [
+        flxTextField(localeStore.ui("rules.api_placeholder"), text: endpointInput, size: 12.5, design: .monospaced, color: palette.textPrimary)
+            .ltrTechnicalField().flxPadH(12).flxFrame(height: 36)
             .craftBoxSurface(fill: palette.cardSurface, border: palette.cardBorder, radius: 8),
         detail
     ]).flxPad(.vertical, 4)
@@ -40,30 +39,23 @@ func AddRuleProcessTargetPanel(
     localeStore: GlobalLocaleStore
 ) -> AnyView {
     let procVal = processInput.wrappedValue
-    var appHdr: [AnyView] = [flxText(localeStore.ui("rules.combo_app_label"), 11, .medium, palette.textSecondary), flxSpacer()]
+    var appHdr: [AnyView] = [flxUi(localeStore, "rules.combo_app_label", 11, .medium, palette.textSecondary), flxSpacer()]
     if !installedApps.isEmpty {
-        appHdr.append(Menu {
-            ForEach(installedApps.prefix(24)) { app in
-                Button { processInput.wrappedValue = app.matchIdentifier } label: {
-                    if procVal == app.matchIdentifier { Label(app.name, systemImage: "checkmark") } else { Text(app.name) }
-                }
-            }
-        } label: {
-            flxHList(spacing: 4, [flxIcon("app", 10.5, .regular, palette.accent), flxText(localeStore.ui("rules.kind_app"), 11, .medium, palette.accent)])
-        }.flxBorderlessMenu().flxFixed(horizontal: true, vertical: true))
+        let aItems: [FlxMenuItem] = installedApps.prefix(24).map { app in
+            .item(app.name, icon: procVal == app.matchIdentifier ? "checkmark" : nil) { processInput.wrappedValue = app.matchIdentifier }
+        }
+        appHdr.append(flxMenu(aItems, label: flxHList(spacing: 4, [flxIcon("app", 10.5, .regular, palette.accent), flxUi(localeStore, "rules.kind_app", 11, .medium, palette.accent)]), hiddenIndicator: false, fixed: true))
     }
     var rows: [AnyView] = [
-        flxVList(alignment: .leading, spacing: 5, [
+        flxVL(5, [
             flxHList(spacing: 6, appHdr),
-            TextField(localeStore.ui("rules.combo_app_placeholder"), text: processInput)
-                .flxPlainTextField().flxSetFont(flxFont(12.5)).flxFg(palette.textPrimary)
-                .flxPad(.horizontal, 12).flxFrame(height: 34).craftBoxSurface(fill: palette.cardSurface, border: palette.cardBorder, radius: 8)
+            flxTextField(localeStore.ui("rules.combo_app_placeholder"), text: processInput, size: 12.5, color: palette.textPrimary)
+                .flxPadH(12).flxFrame(height: 34).craftBoxSurface(fill: palette.cardSurface, border: palette.cardBorder, radius: 8)
         ]),
-        flxVList(alignment: .leading, spacing: 5, [
-            flxText(localeStore.ui("rules.combo_target_label"), 11, .medium, palette.textSecondary),
-            TextField(localeStore.ui("rules.combo_target_placeholder"), text: targetInput)
-                .flxPlainTextField().flxSetFont(flxFont(12.5, .regular, .monospaced)).flxFg(palette.textPrimary)
-                .ltrTechnicalField().flxPad(.horizontal, 12).flxFrame(height: 34).craftBoxSurface(fill: palette.cardSurface, border: palette.cardBorder, radius: 8)
+        flxVL(5, [
+            flxUi(localeStore, "rules.combo_target_label", 11, .medium, palette.textSecondary),
+            flxTextField(localeStore.ui("rules.combo_target_placeholder"), text: targetInput, size: 12.5, design: .monospaced, color: palette.textPrimary)
+                .ltrTechnicalField().flxPadH(12).flxFrame(height: 34).craftBoxSurface(fill: palette.cardSurface, border: palette.cardBorder, radius: 8)
         ])
     ]
     let cleanProc = procVal.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -73,5 +65,5 @@ func AddRuleProcessTargetPanel(
             flxText(localeStore.ui("rules.combo_preview", params: ["process": cleanProc, "target": previewHost]), 11.5, .medium, palette.statusGreen).flxLineLimit(1, trunc: .tail)
         ]))
     }
-    return flxVList(alignment: .leading, spacing: 10, rows).flxPad(.vertical, 2)
+    return flxVL(10, rows).flxPad(.vertical, 2)
 }

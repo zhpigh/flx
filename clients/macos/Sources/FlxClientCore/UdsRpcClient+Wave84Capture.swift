@@ -58,39 +58,33 @@ public enum Wave84CaptureRpcParams {
 
 /// Wave 84 on-demand traffic waterfall, replay, and sanitized HAR export JSON-RPC 2.0 wrappers.
 public extension FlxRpcTransport {
+    @inline(__always)
     func captureWaterfall(
         query: String? = nil,
         limit: Int? = Wave84CaptureRpcParams.defaultLimit,
         locale: String? = nil
     ) async -> ResponseEnvelope {
-        await call(
-            method: "capture.waterfall",
-            params: Wave84CaptureRpcParams.waterfall(query: query, limit: limit),
-            locale: locale
+        await _flxCall(self, "capture.waterfall", Wave84CaptureRpcParams.waterfall(query: query, limit: limit), locale: locale
         )
     }
 
+    @inline(__always)
     func captureReplay(
         id: String,
         reason: String? = nil,
         locale: String? = nil
     ) async -> ResponseEnvelope {
-        await call(
-            method: "capture.replay",
-            params: Wave84CaptureRpcParams.replay(id: id, reason: reason),
-            locale: locale
+        await _flxCall(self, "capture.replay", Wave84CaptureRpcParams.replay(id: id, reason: reason), locale: locale
         )
     }
 
+    @inline(__always)
     func captureExportHar(
         query: String? = nil,
         limit: Int? = Wave84CaptureRpcParams.defaultLimit,
         locale: String? = nil
     ) async -> ResponseEnvelope {
-        await call(
-            method: "capture.export_har",
-            params: Wave84CaptureRpcParams.exportHar(query: query, limit: limit),
-            locale: locale
+        await _flxCall(self, "capture.export_har", Wave84CaptureRpcParams.exportHar(query: query, limit: limit), locale: locale
         )
     }
 }

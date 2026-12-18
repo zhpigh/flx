@@ -22,9 +22,9 @@ struct ConnectSubAndDiagCard: View {
         let p = palette
         var items: [AnyView] = [
             _flxPlainBtn(
-                flxHList(alignment: .center, spacing: 8, [
+                flxHL(8, [
                     flxIcon("stethoscope", 12, .medium, p.textSecondary),
-                    flxText(localeStore.ui("nodes.network_check_title"), 13, .semibold, p.textPrimary),
+                    flxUi(localeStore, "nodes.network_check_title", 13, .semibold, p.textPrimary),
                     flxSpacer(),
                     flxIcon(isDiagExpanded ? "chevron.up" : "chevron.down", 9.5, .semibold, p.textTertiary)
                 ]).flxShapeRect()
@@ -38,7 +38,7 @@ struct ConnectSubAndDiagCard: View {
             if let msg = viewModel.networkRecoverStatusMessage, !msg.isEmpty {
                 recSub = flxText(msg, 11.5, .regular, viewModel.isNetworkRecoverError ? p.statusRed : p.statusGreen).flxLineLimit(1)
             } else {
-                recSub = flxText(localeStore.ui("recover.hint"), 11.5, .regular, p.textSecondary).flxLineLimit(1)
+                recSub = flxUi(localeStore, "recover.hint", 11.5, .regular, p.textSecondary).flxLineLimit(1)
             }
 
             let healSub: AnyView
@@ -55,13 +55,13 @@ struct ConnectSubAndDiagCard: View {
                 }
                 healSub = flxNumericText(txt, 11.5, .regular, report.state.isVerifiedHealthy ? p.statusGreen : p.statusAmber)
             } else {
-                healSub = flxText(localeStore.ui("connect.rules_pin"), 11.5, .regular, p.textSecondary).flxLineLimit(1)
+                healSub = flxUi(localeStore, "connect.rules_pin", 11.5, .regular, p.textSecondary).flxLineLimit(1)
             }
 
             items.append(flxDivider(p.hairline))
             items.append(flxHList(spacing: 12, [
-                flxVList(alignment: .leading, spacing: 3, [
-                    flxText(localeStore.ui("recover.title"), 12.5, .medium, p.textPrimary),
+                flxVL(3, [
+                    flxUi(localeStore, "recover.title", 12.5, .medium, p.textPrimary),
                     recSub
                 ]),
                 flxSpacer(8),
@@ -78,8 +78,8 @@ struct ConnectSubAndDiagCard: View {
             ]))
             items.append(flxDivider(p.hairline))
             items.append(flxHList(spacing: 12, [
-                flxVList(alignment: .leading, spacing: 3, [
-                    flxText(localeStore.ui("settings.heal_btn"), 12.5, .medium, p.textPrimary),
+                flxVL(3, [
+                    flxUi(localeStore, "settings.heal_btn", 12.5, .medium, p.textPrimary),
                     healSub
                 ]),
                 flxSpacer(8),
@@ -96,7 +96,7 @@ struct ConnectSubAndDiagCard: View {
             ]))
         }
 
-        return flxVList(alignment: .leading, spacing: 10, items)
-            .flxPad(flxEdge(20, 15)).flxClip().craftElevatedCard(palette: p, cornerRadius: 12)
+        return flxVL(10, items)
+            .flxPad(20, 15).flxClip().craftElevatedCard(palette: p)
     }
 }

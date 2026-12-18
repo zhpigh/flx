@@ -5,6 +5,7 @@ import Foundation
 /// Wave 12A sleep-wake & network-change hot recovery JSON-RPC 2.0 wrapper matching
 /// `crates/flx-daemon/src/handlers_wave12.rs` and `contracts/rpc-contract-vectors.json`.
 public extension FlxRpcTransport {
+    @inline(__always)
     func recoverNetwork(
         reason: String = NetworkRecoverReason.manual.rawValue,
         actorKind: String = "human",

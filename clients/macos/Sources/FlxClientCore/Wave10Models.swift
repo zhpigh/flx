@@ -12,10 +12,11 @@ public struct SubFetchResult: Decodable, FlxTestEquatable {
     public let stateVersion: UInt64
 
     public init(from decoder: Decoder) throws {
-        let c = try decoder.container(keyedBy: FlxKey.self)
-        group = try c.req("group"); importedCount = try c.req("imported_count")
-        skippedCount = try c.req("skipped_count"); totalNodes = try c.req("total_nodes")
-        warnings = try c.req("warnings"); stateVersion = try c.req("state_version")
+        var d = try FlxDecodeBox(decoder)
+        group = d.reqStr("group"); importedCount = d.reqInt("imported_count")
+        skippedCount = d.reqInt("skipped_count"); totalNodes = d.reqInt("total_nodes")
+        warnings = d.reqArr("warnings"); stateVersion = d.reqU64("state_version")
+        try d.finish()
     }
 
     public init(
@@ -47,10 +48,11 @@ public struct NodeLatencyResult: Decodable, FlxTestEquatable, Identifiable {
     public var id: String { name }
 
     public init(from decoder: Decoder) throws {
-        let c = try decoder.container(keyedBy: FlxKey.self)
-        name = try c.req("name"); host = try c.req("host")
-        port = try c.req("port"); reachable = try c.req("reachable")
-        rttMs = try c.opt("rtt_ms"); error = try c.opt("error")
+        var d = try FlxDecodeBox(decoder)
+        name = d.reqStr("name"); host = d.reqStr("host")
+        port = d.reqU16("port"); reachable = d.reqBool("reachable")
+        rttMs = d.optU64("rtt_ms"); error = d.optStr("error")
+        try d.finish()
     }
 
     public init(
@@ -122,10 +124,11 @@ public struct SysProxyApplyResult: Decodable, FlxTestEquatable {
     public let dryRun: Bool
 
     public init(from decoder: Decoder) throws {
-        let c = try decoder.container(keyedBy: FlxKey.self)
-        stateVersion = try c.req("state_version"); sysproxyEnabled = try c.req("sysproxy_enabled")
-        mixedListen = try c.opt("mixed_listen"); activeServices = try c.req("active_services")
-        snapshotExists = try c.req("snapshot_exists"); dryRun = try c.req("dry_run")
+        var d = try FlxDecodeBox(decoder)
+        stateVersion = d.reqU64("state_version"); sysproxyEnabled = d.reqBool("sysproxy_enabled")
+        mixedListen = d.optStr("mixed_listen"); activeServices = d.reqArr("active_services")
+        snapshotExists = d.reqBool("snapshot_exists"); dryRun = d.reqBool("dry_run")
+        try d.finish()
     }
 
     public init(
@@ -155,10 +158,11 @@ public struct TrafficStats: Decodable, Equatable, Sendable {
     public let activeConnections: UInt64
 
     public init(from decoder: Decoder) throws {
-        let c = try decoder.container(keyedBy: FlxKey.self)
-        stateVersion = try c.opt("state_version"); upBps = try c.req("up_bps")
-        downBps = try c.req("down_bps"); totalUpBytes = try c.req("total_up_bytes")
-        totalDownBytes = try c.req("total_down_bytes"); activeConnections = try c.req("active_connections")
+        var d = try FlxDecodeBox(decoder)
+        stateVersion = d.optU64("state_version"); upBps = d.reqU64("up_bps")
+        downBps = d.reqU64("down_bps"); totalUpBytes = d.reqU64("total_up_bytes")
+        totalDownBytes = d.reqU64("total_down_bytes"); activeConnections = d.reqU64("active_connections")
+        try d.finish()
     }
 
     public static let zero = TrafficStats(

@@ -21,22 +21,14 @@ public struct BrainProbeOutcome: Sendable {
 
 /// Real HTTP & local CLI prober for `sovereign.brain.v1` (zero fake 0 ms, zero plaintext key logs).
 public enum BrainLiveNetworkClient {
-    public static func fetchModels(
-        provider: String,
-        baseUrl: String,
-        apiKey: String?,
-        allowLoopback: Bool = false,
-        session: URLSession = .shared
-    ) async -> (models: [BrainModelEntry], status: String, ttftMs: Double?, retryAfterSecs: Int?) {
+    @inline(never)
+    private static func buildModelsRequest(provider: String, baseUrl: String, apiKey: String?, allowLoopback: Bool) -> (URLRequest, String)? {
         guard BrainCloudModelParser.isSafeCloudUrl(baseUrl, allowLoopback: allowLoopback),
-              let url = BrainCloudModelParser.modelsFetchURL(provider: provider, baseUrl: baseUrl) else {
-            return ([], "unreachable", nil, nil)
-        }
+              let url = BrainCloudModelParser.modelsFetchURL(provider: provider, baseUrl: baseUrl) else { return nil }
         var req = URLRequest(url: url, timeoutInterval: 8.0)
         req.httpMethod = "GET"
         req.setValue("application/json", forHTTPHeaderField: "Accept")
-        let key = _flxTrim(apiKey)
-        let prov = _flxTrim(provider).lowercased()
+        let key = _flxTrim(apiKey), prov = _flxTrim(provider).lowercased()
         if !key.isEmpty {
             if prov == "gemini" || prov == "google" {
                 req.setValue(key, forHTTPHeaderField: "x-goog-api-key")
@@ -47,27 +39,36 @@ public enum BrainLiveNetworkClient {
                 req.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization")
             }
         }
+        return (req, prov)
+    }
+
+    @inline(never)
+    private static func finishModelsResponse(data: Data, resp: URLResponse, prov: String, startNanos: UInt64) -> (models: [BrainModelEntry], status: String, ttftMs: Double?, retryAfterSecs: Int?) {
+        let elapsedMs = max(1.0, Double(DispatchTime.now().uptimeNanoseconds - startNanos) / 1_000_000.0)
+        guard let http = resp as? HTTPURLResponse else { return ([], "unreachable", nil, nil) }
+        switch http.statusCode {
+        case 200...299: return (BrainCloudModelParser.parseModelsResponse(data: data, provider: prov), "available", elapsedMs, nil)
+        case 429: return ([], "rate_limited_429", elapsedMs, http.value(forHTTPHeaderField: "Retry-After").flatMap(Int.init))
+        case 401, 403: return ([], "unauthorized", elapsedMs, nil)
+        case 404: return ([], "deprecated_404", elapsedMs, nil)
+        default: return ([], "unreachable", elapsedMs, nil)
+        }
+    }
+
+    public static func fetchModels(
+        provider: String,
+        baseUrl: String,
+        apiKey: String?,
+        allowLoopback: Bool = false,
+        session: URLSession = .shared
+    ) async -> (models: [BrainModelEntry], status: String, ttftMs: Double?, retryAfterSecs: Int?) {
+        guard let (req, prov) = buildModelsRequest(provider: provider, baseUrl: baseUrl, apiKey: apiKey, allowLoopback: allowLoopback) else {
+            return ([], "unreachable", nil, nil)
+        }
         let start = DispatchTime.now().uptimeNanoseconds
         do {
             let (data, resp) = try await session.data(for: req)
-            let elapsedMs = max(1.0, Double(DispatchTime.now().uptimeNanoseconds - start) / 1_000_000.0)
-            guard let http = resp as? HTTPURLResponse else {
-                return ([], "unreachable", nil, nil)
-            }
-            let retryAfter = http.value(forHTTPHeaderField: "Retry-After").flatMap(Int.init)
-            switch http.statusCode {
-            case 200...299:
-                let parsed = BrainCloudModelParser.parseModelsResponse(data: data, provider: prov)
-                return (parsed, "available", elapsedMs, nil)
-            case 429:
-                return ([], "rate_limited_429", elapsedMs, retryAfter)
-            case 401, 403:
-                return ([], "unauthorized", elapsedMs, nil)
-            case 404:
-                return ([], "deprecated_404", elapsedMs, nil)
-            default:
-                return ([], "unreachable", elapsedMs, nil)
-            }
+            return finishModelsResponse(data: data, resp: resp, prov: prov, startNanos: start)
         } catch let err as URLError where err.code == .timedOut {
             return ([], "timeout", nil, nil)
         } catch {
@@ -141,41 +142,30 @@ public enum BrainLiveNetworkClient {
         return nil
     }
 
+    @inline(never)
+    private static func makeScannedLocalEntry(fields p: [String], baseUrl: String?, models: [BrainModelEntry]) -> BrainEndpointEntry {
+        BrainEndpointEntry(
+            id: p[0], displayName: p[1], kind: .localTool, provider: p[2], brandIconId: p[3],
+            enabled: true, baseUrl: baseUrl, selectedModelId: models.first?.id, models: models,
+            capabilities: p[4] == "1" ? ["chat", "local"] : ["chat"],
+            accountSlots: [BrainAccountSlot(slotId: "default", label: "Default", state: "active")],
+            installed: true, loggedIn: true
+        )
+    }
+
     public static func scanLocalTools(session: URLSession = .shared) async -> [BrainEndpointEntry] {
-        let specs: [(id: String, name: String, prov: String, icon: String, localOffline: Bool)] = [
-            ("local-antigravity", "Antigravity", "antigravity", "antigravity", false),
-            ("local-claudecode", "Claude", "claudecode", "claudecode", false),
-            ("local-codex", "Codex", "codex", "codex", false),
-            ("local-geminicli", "Gemini", "geminicli", "geminicli", false),
-            ("local-opencode", "OpenCode", "opencode", "opencode", false),
-            ("local-cursor", "Cursor", "cursor", "cursor", false),
-            ("local-ollama", "Ollama", "ollama", "ollama", true),
-            ("local-lmstudio", "LM Studio", "lmstudio", "lmstudio", true),
-            ("local-omlx", "Apple MLX", "omlx", "apple", true)
-        ]
+        let rows = "local-antigravity|Antigravity|antigravity|antigravity|0|;local-claudecode|Claude|claudecode|claudecode|0|;local-codex|Codex|codex|codex|0|;local-geminicli|Gemini|geminicli|geminicli|0|;local-opencode|OpenCode|opencode|opencode|0|;local-cursor|Cursor|cursor|cursor|0|;local-ollama|Ollama|ollama|ollama|1|http://127.0.0.1:11434;local-lmstudio|LM Studio|lmstudio|lmstudio|1|http://127.0.0.1:1234/v1;local-omlx|Apple MLX|omlx|apple|1|"
         var found: [BrainEndpointEntry] = []
-        for s in specs {
+        for row in rows.split(separator: ";") {
+            let p = row.split(separator: "|", omittingEmptySubsequences: false).map(String.init)
+            let prov = p[2], baseUrl: String? = p[5].isEmpty ? nil : p[5]
             var models: [BrainModelEntry] = []
-            var installed = findLocalBinary(for: s.prov) != nil
-            if s.prov == "ollama" {
-                let res = await fetchModels(provider: "ollama", baseUrl: "http://127.0.0.1:11434", apiKey: nil, allowLoopback: true, session: session)
-                if res.status == "available" { installed = true; models = res.models }
-            } else if s.prov == "lmstudio" {
-                let res = await fetchModels(provider: "lmstudio", baseUrl: "http://127.0.0.1:1234/v1", apiKey: nil, allowLoopback: true, session: session)
+            var installed = findLocalBinary(for: prov) != nil
+            if let url = baseUrl {
+                let res = await fetchModels(provider: prov, baseUrl: url, apiKey: nil, allowLoopback: true, session: session)
                 if res.status == "available" { installed = true; models = res.models }
             }
-            if installed {
-                found.append(BrainEndpointEntry(
-                    id: s.id, displayName: s.name, kind: .localTool, provider: s.prov,
-                    brandIconId: s.icon, enabled: true,
-                    baseUrl: s.prov == "ollama" ? "http://127.0.0.1:11434" : (s.prov == "lmstudio" ? "http://127.0.0.1:1234/v1" : nil),
-                    selectedModelId: models.first?.id,
-                    models: models,
-                    capabilities: s.localOffline ? ["chat", "local"] : ["chat"],
-                    accountSlots: [BrainAccountSlot(slotId: "default", label: "Default", state: "active")],
-                    installed: true, loggedIn: true
-                ))
-            }
+            if installed { found.append(makeScannedLocalEntry(fields: p, baseUrl: baseUrl, models: models)) }
         }
         return found
     }

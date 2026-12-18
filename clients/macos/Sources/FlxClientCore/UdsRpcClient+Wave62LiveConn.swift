@@ -112,6 +112,7 @@ public enum Wave62RpcParams {
 
 /// Wave 60/62 `conn.*` & `network.roam*` JSON-RPC 2.0 wrappers on `FlxRpcTransport`.
 public extension FlxRpcTransport {
+    @inline(__always)
     func connList(
         state: LiveConnStateFilter = .active,
         outbound: String? = nil,
@@ -121,32 +122,28 @@ public extension FlxRpcTransport {
         limit: Int? = 200,
         locale: String? = nil
     ) async -> ResponseEnvelope {
-        await call(
-            method: "conn.list",
-            params: Wave62RpcParams.connList(
+        await _flxCall(self, "conn.list", Wave62RpcParams.connList(
                 state: state,
                 outbound: outbound,
                 circleId: circleId,
                 ruleType: ruleType,
                 query: query,
                 limit: limit
-            ),
-            locale: locale
+            ), locale: locale
         )
     }
 
+    @inline(__always)
     func connClose(
         id: String,
         reason: String? = nil,
         locale: String? = nil
     ) async -> ResponseEnvelope {
-        await call(
-            method: "conn.close",
-            params: Wave62RpcParams.connClose(id: id, reason: reason),
-            locale: locale
+        await _flxCall(self, "conn.close", Wave62RpcParams.connClose(id: id, reason: reason), locale: locale
         )
     }
 
+    @inline(__always)
     func connCloseAll(
         outbound: String? = nil,
         circleId: String? = nil,
@@ -154,22 +151,21 @@ public extension FlxRpcTransport {
         reason: String? = nil,
         locale: String? = nil
     ) async -> ResponseEnvelope {
-        await call(
-            method: "conn.close_all",
-            params: Wave62RpcParams.connCloseAll(
+        await _flxCall(self, "conn.close_all", Wave62RpcParams.connCloseAll(
                 outbound: outbound,
                 circleId: circleId,
                 ruleType: ruleType,
                 reason: reason
-            ),
-            locale: locale
+            ), locale: locale
         )
     }
 
+    @inline(__always)
     func connStats(locale: String? = nil) async -> ResponseEnvelope {
-        await call(method: "conn.stats", params: Wave62RpcParams.connStats(), locale: locale)
+        await _flxCall(self, "conn.stats", Wave62RpcParams.connStats(), locale: locale)
     }
 
+    @inline(__always)
     func networkRoam(
         reason: NetworkRoamReason = .manual,
         circleId: String? = nil,
@@ -177,23 +173,18 @@ public extension FlxRpcTransport {
         probeTimeoutMs: UInt64? = nil,
         locale: String? = nil
     ) async -> ResponseEnvelope {
-        await call(
-            method: "network.roam",
-            params: Wave62RpcParams.networkRoam(
+        await _flxCall(self, "network.roam", Wave62RpcParams.networkRoam(
                 reason: reason,
                 circleId: circleId,
                 closeStaleConns: closeStaleConns,
                 probeTimeoutMs: probeTimeoutMs
-            ),
-            locale: locale
+            ), locale: locale
         )
     }
 
+    @inline(__always)
     func networkRoamStatus(locale: String? = nil) async -> ResponseEnvelope {
-        await call(
-            method: "network.roam_status",
-            params: Wave62RpcParams.networkRoamStatus(),
-            locale: locale
+        await _flxCall(self, "network.roam_status", Wave62RpcParams.networkRoamStatus(), locale: locale
         )
     }
 }

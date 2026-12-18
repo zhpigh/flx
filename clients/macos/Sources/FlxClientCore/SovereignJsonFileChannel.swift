@@ -32,20 +32,24 @@ internal final class SovereignJsonFileChannel: @unchecked Sendable {
     let tmpPrefix: String
     var directoryURL: URL { fileURL.deletingLastPathComponent() }
 
+    private struct WatchState {
+        var lastObservedFp: Fingerprint?
+        var lastSelfWriteFp: Fingerprint?
+        var writeSeq: UInt64 = 0
+        var onExternalRaw: (([String: Any]) -> Void)?
+        var isWatching: Bool = false
+        var ancestorSource: DispatchSourceFileSystemObject?
+        var dirSource: DispatchSourceFileSystemObject?
+        var fileSource: DispatchSourceFileSystemObject?
+        var watchedFileInode: UInt64 = 0
+        var watchedDirInode: UInt64 = 0
+        var pendingReload: DispatchWorkItem?
+    }
+
     private let lock = NSLock()
     private let watchQueue: DispatchQueue
     private let watchQueueKey = DispatchSpecificKey<UInt8>()
-    private var lastObservedFp: Fingerprint?
-    private var lastSelfWriteFp: Fingerprint?
-    private var writeSeq: UInt64 = 0
-    private var onExternalRaw: (([String: Any]) -> Void)?
-    private var isWatching: Bool = false
-    private var ancestorSource: DispatchSourceFileSystemObject?
-    private var dirSource: DispatchSourceFileSystemObject?
-    private var fileSource: DispatchSourceFileSystemObject?
-    private var watchedFileInode: UInt64 = 0
-    private var watchedDirInode: UInt64 = 0
-    private var pendingReload: DispatchWorkItem?
+    private var s = WatchState()
 
     init(fileURL: URL, queueLabel: String, tmpPrefix: String) {
         self.fileURL = fileURL
@@ -57,12 +61,12 @@ internal final class SovereignJsonFileChannel: @unchecked Sendable {
     deinit { stopWatching() }
 
     func setOnExternalRaw(_ handler: (([String: Any]) -> Void)?) {
-        lock.withLock { onExternalRaw = handler }
+        lock.withLock { s.onExternalRaw = handler }
     }
 
     func readNow() -> [String: Any]? {
         guard let loaded = Self.readSafe(at: fileURL) else { return nil }
-        lock.withLock { lastObservedFp = Fingerprint.compute(loaded.raw) }
+        lock.withLock { s.lastObservedFp = Fingerprint.compute(loaded.raw) }
         return loaded.dict
     }
 
@@ -89,35 +93,35 @@ internal final class SovereignJsonFileChannel: @unchecked Sendable {
         payload.append(0x0A)
         guard payload.count <= Self.maxFileBytes else { return false }
 
-        let seq: UInt64 = lock.withLock { writeSeq &+= 1; return writeSeq }
+        let seq: UInt64 = lock.withLock { s.writeSeq &+= 1; return s.writeSeq }
         let tmpURL = directoryURL.appendingPathComponent("\(tmpPrefix).tmp.\(getpid()).\(seq)")
         let fp = Fingerprint.compute(payload)
-        let prevSelfFp = lock.withLock { () -> Fingerprint? in let old = lastSelfWriteFp; lastSelfWriteFp = fp; return old }
+        let prevSelfFp = lock.withLock { () -> Fingerprint? in let old = s.lastSelfWriteFp; s.lastSelfWriteFp = fp; return old }
 
         guard Self.writeTempFile0600(payload, to: tmpURL), Darwin.rename(tmpURL.path, fileURL.path) == 0 else {
             _ = Darwin.unlink(tmpURL.path)
-            lock.withLock { lastSelfWriteFp = prevSelfFp }
+            lock.withLock { s.lastSelfWriteFp = prevSelfFp }
             return false
         }
-        let active = lock.withLock { () -> Bool in lastObservedFp = fp; return isWatching }
+        let active = lock.withLock { () -> Bool in s.lastObservedFp = fp; return s.isWatching }
         if active { watchQueue.async { [weak self] in self?.rearmWatchers() } }
         return true
     }
 
     func startWatching() {
         onWatchQueueSync {
-            let start = lock.withLock { () -> Bool in if isWatching { return false }; isWatching = true; return true }
+            let start = lock.withLock { () -> Bool in if s.isWatching { return false }; s.isWatching = true; return true }
             if start { rearmWatchers() }
         }
     }
 
     func stopWatching() {
         onWatchQueueSync {
-            lock.withLock { isWatching = false }
-            pendingReload?.cancel(); pendingReload = nil
-            fileSource?.cancel(); fileSource = nil; watchedFileInode = 0
-            dirSource?.cancel(); dirSource = nil; watchedDirInode = 0
-            ancestorSource?.cancel(); ancestorSource = nil
+            lock.withLock { s.isWatching = false }
+            s.pendingReload?.cancel(); s.pendingReload = nil
+            s.fileSource?.cancel(); s.fileSource = nil; s.watchedFileInode = 0
+            s.dirSource?.cancel(); s.dirSource = nil; s.watchedDirInode = 0
+            s.ancestorSource?.cancel(); s.ancestorSource = nil
         }
     }
 
@@ -128,29 +132,29 @@ internal final class SovereignJsonFileChannel: @unchecked Sendable {
     }
 
     private func rearmWatchers() {
-        guard lock.withLock({ isWatching }) else { return }
+        guard lock.withLock({ s.isWatching }) else { return }
         if let dirIno = Self.inode(directoryURL.path, type: S_IFDIR) {
-            if ancestorSource != nil { ancestorSource?.cancel(); ancestorSource = nil }
-            if dirSource == nil || watchedDirInode != dirIno {
-                dirSource?.cancel(); dirSource = nil; watchedDirInode = dirIno
-                dirSource = makeSource(directoryURL.path, flags: O_EVTONLY | O_NOFOLLOW | O_CLOEXEC, mask: [.write, .rename, .delete, .extend, .attrib])
+            if s.ancestorSource != nil { s.ancestorSource?.cancel(); s.ancestorSource = nil }
+            if s.dirSource == nil || s.watchedDirInode != dirIno {
+                s.dirSource?.cancel(); s.dirSource = nil; s.watchedDirInode = dirIno
+                s.dirSource = makeSource(directoryURL.path, flags: O_EVTONLY | O_NOFOLLOW | O_CLOEXEC, mask: [.write, .rename, .delete, .extend, .attrib])
             }
         } else {
-            dirSource?.cancel(); dirSource = nil; watchedDirInode = 0
-            fileSource?.cancel(); fileSource = nil; watchedFileInode = 0
+            s.dirSource?.cancel(); s.dirSource = nil; s.watchedDirInode = 0
+            s.fileSource?.cancel(); s.fileSource = nil; s.watchedFileInode = 0
             let parentPath = directoryURL.deletingLastPathComponent().path
-            if ancestorSource == nil, Self.inode(parentPath, type: S_IFDIR) != nil {
-                ancestorSource = makeSource(parentPath, flags: O_EVTONLY | O_NOFOLLOW | O_CLOEXEC, mask: [.write, .rename, .attrib])
+            if s.ancestorSource == nil, Self.inode(parentPath, type: S_IFDIR) != nil {
+                s.ancestorSource = makeSource(parentPath, flags: O_EVTONLY | O_NOFOLLOW | O_CLOEXEC, mask: [.write, .rename, .attrib])
             }
             return
         }
         if let fileIno = Self.inode(fileURL.path, type: S_IFREG) {
-            if fileSource == nil || watchedFileInode != fileIno {
-                fileSource?.cancel(); fileSource = nil; watchedFileInode = fileIno
-                fileSource = makeSource(fileURL.path, flags: O_EVTONLY | O_NOFOLLOW | O_CLOEXEC, mask: [.write, .rename, .delete, .extend, .attrib, .revoke])
+            if s.fileSource == nil || s.watchedFileInode != fileIno {
+                s.fileSource?.cancel(); s.fileSource = nil; s.watchedFileInode = fileIno
+                s.fileSource = makeSource(fileURL.path, flags: O_EVTONLY | O_NOFOLLOW | O_CLOEXEC, mask: [.write, .rename, .delete, .extend, .attrib, .revoke])
             }
-        } else if fileSource != nil {
-            fileSource?.cancel(); fileSource = nil; watchedFileInode = 0
+        } else if s.fileSource != nil {
+            s.fileSource?.cancel(); s.fileSource = nil; s.watchedFileInode = 0
         }
     }
 
@@ -165,9 +169,9 @@ internal final class SovereignJsonFileChannel: @unchecked Sendable {
     }
 
     private func scheduleReload() {
-        pendingReload?.cancel()
+        s.pendingReload?.cancel()
         let item = DispatchWorkItem { [weak self] in self?.handleWatchEvent() }
-        pendingReload = item
+        s.pendingReload = item
         watchQueue.asyncAfter(deadline: .now() + .milliseconds(15), execute: item)
     }
 
@@ -176,10 +180,10 @@ internal final class SovereignJsonFileChannel: @unchecked Sendable {
         guard let loaded = Self.readSafe(at: fileURL) else { return }
         let fp = Fingerprint.compute(loaded.raw)
         let cb: (([String: Any]) -> Void)? = lock.withLock {
-            if fp == lastSelfWriteFp { lastObservedFp = fp; return nil }
-            if fp == lastObservedFp { return nil }
-            lastObservedFp = fp; lastSelfWriteFp = nil
-            return onExternalRaw
+            if fp == s.lastSelfWriteFp { s.lastObservedFp = fp; return nil }
+            if fp == s.lastObservedFp { return nil }
+            s.lastObservedFp = fp; s.lastSelfWriteFp = nil
+            return s.onExternalRaw
         }
         cb?(loaded.dict)
     }

@@ -10,12 +10,12 @@ enum Wave30CrashBanner {
     static func view(viewModel: AppViewModel, palette: FlxCraftPalette, localeStore: GlobalLocaleStore) -> AnyView {
         guard let notice = viewModel.wave3031.pendingCrashNotice else { return AnyView(EmptyView()) }
         var items: [AnyView] = [
-            CraftStatusDot(color: palette.statusAmber, size: 6),
-            flxText(localeStore.ui("fb.crash_banner"), 12, .medium, palette.textPrimary).flxLineLimit(1, trunc: .tail)
+            CraftStatusDot(color: palette.statusAmber),
+            flxUi(localeStore, "fb.crash_banner", 12, .medium, palette.textPrimary).flxLineLimit(1, trunc: .tail)
         ]
         if !notice.errorCode.isEmpty {
             items.append(flxText(notice.errorCode, 10.5, .medium, palette.textSecondary, .monospaced)
-                .flxPad(.horizontal, 6).flxFrame(height: 18).craftCapsuleBg(palette.badgeFill).ltrTechnicalField())
+                .flxPadH(6).flxFrame(height: 18).craftCapsuleBg(palette.badgeFill).ltrTechnicalField())
         }
         items.append(flxSpacer(6))
         items.append(CraftBorderedButton(title: localeStore.ui("fb.crash_dismiss"), height: 24, horizontalPadding: 9, palette: palette) {
@@ -24,8 +24,8 @@ enum Wave30CrashBanner {
         items.append(CraftPrimaryButton(title: localeStore.ui("fb.crash_review"), height: 24, horizontalPadding: 10, fontSize: 11.5, palette: palette) {
             viewModel.openFeedbackSheet(fromPendingCrash: true)
         })
-        return flxHList(spacing: 8, items).flxPad(.horizontal, 14).flxFrame(height: 36)
-            .craftElevatedCard(palette: palette, cornerRadius: 10).flxPad(.top, 10).flxPad(.horizontal, 20)
+        return flxHList(spacing: 8, items).flxPadH(14).flxFrame(height: 36)
+            .craftElevatedCard(palette: palette, cornerRadius: 10).flxPad(.top, 10).flxPadH(20)
     }
 }
 
@@ -60,18 +60,18 @@ struct FeedbackFormView: View {
             rows.append(sanitizedPreviewBlock)
         }
         if let err = viewModel.wave3031.feedbackError, !err.isEmpty {
-            rows.append(flxText(err, 11.5, .medium, palette.statusRed).flxFixed(horizontal: false, vertical: true))
+            rows.append(flxText(err, 11.5, .medium, palette.statusRed).flxWrap())
         }
         if embeddedInSettings {
             rows.append(primarySendRow)
             rows.append(flxDivider(palette.hairline))
             rows.append(subtleSecondaryLinksRow)
-            return flxVList(alignment: .leading, spacing: 12, rows)
-                .flxPad(16).craftElevatedCard(palette: palette, cornerRadius: 12)
+            return flxVL(12, rows)
+                .flxPad(16).craftElevatedCard(palette: palette)
         }
-        return flxVList(alignment: .leading, spacing: 14, [
+        return flxVL(14, [
             headerRow,
-            flxScroll(.vertical, indicators: false, flxVList(alignment: .leading, spacing: 12, rows)).flxClip(),
+            flxScroll(.vertical, indicators: false, flxVL(12, rows)).flxClip(),
             flxDivider(palette.hairline),
             flxHList(spacing: 12, [subtleSecondaryLinksRow, flxSpacer(8), primarySendButton])
         ])
@@ -86,9 +86,9 @@ struct FeedbackFormView: View {
 
     private var headerRow: AnyView {
         flxHList(alignment: .top, spacing: 10, [
-            flxVList(alignment: .leading, spacing: 3, [
-                flxText(localeStore.ui("fb.title"), 17, .semibold, palette.textPrimary).flxTrack(-0.25),
-                flxText(localeStore.ui("fb.subtitle"), 12, .regular, palette.textSecondary).flxFixed(horizontal: false, vertical: true)
+            flxVL(3, [
+                flxUi(localeStore, "fb.title", 17, .semibold, palette.textPrimary).flxTrack(-0.25),
+                flxUi(localeStore, "fb.subtitle", 12, .regular, palette.textSecondary).flxWrap()
             ]),
             flxSpacer(8),
             _flxPlainBtn(flxIcon("xmark", 11.5, .semibold, palette.textSecondary).flxFrame(width: 26, height: 26).craftBg(palette.inputFill, radius: 7)) {
@@ -100,7 +100,7 @@ struct FeedbackFormView: View {
     private func crashContextCard(_ notice: CrashNoticeView) -> AnyView {
         var rows: [AnyView] = [
             flxHList(spacing: 6, [
-                CraftStatusDot(color: palette.statusAmber, size: 6),
+                CraftStatusDot(color: palette.statusAmber),
                 flxText("\(notice.module) · \(notice.errorCode)", 12.5, .semibold, palette.textPrimary, .monospaced).ltrTechnicalField(),
                 flxSpacer(),
                 flxText(notice.appVersion, 11, .regular, palette.textTertiary, .monospaced).ltrTechnicalField()
@@ -109,7 +109,7 @@ struct FeedbackFormView: View {
         if !notice.stackSummary.isEmpty {
             rows.append(flxText(notice.stackSummary, 11, .regular, palette.textSecondary, .monospaced).flxLineLimit(3).ltrTechnicalField())
         }
-        return flxVList(alignment: .leading, spacing: 5, rows).flxPad(12).craftBoxSurface(fill: palette.inputFill, border: palette.hairline, radius: 9)
+        return flxVL(5, rows).flxPad(12).craftBoxSurface(fill: palette.inputFill, border: palette.hairline, radius: 9)
     }
 
     private var composeSection: AnyView {
@@ -123,28 +123,27 @@ struct FeedbackFormView: View {
         ]
         if includeEnv {
             diagRow.append(_flxPlainBtn(
-                flxText(localeStore.ui(isPreviewExpanded ? "fb.hide_diagnostics" : "fb.view_diagnostics"), 11.5, .medium, palette.textSecondary)
-                    .flxPad(.horizontal, 6).flxFrame(height: 22)
+                flxUi(localeStore, isPreviewExpanded ? "fb.hide_diagnostics" : "fb.view_diagnostics", 11.5, .medium, palette.textSecondary)
+                    .flxPadH(6).flxFrame(height: 22)
             ) {
                 toggleDiagnosticsPreview()
             })
         }
         diagRow.append(flxSpacer(4))
-        return flxVList(alignment: .leading, spacing: 10, [
+        return flxVL(10, [
             flxSegmented(labels: all.map { localeStore.ui("fb.kind.\($0.rawValue)") }, selected: idx, palette: palette, equalWidth: true) { kind = all[$0] },
             AnyView(TextField(localeStore.ui("fb.summary_placeholder"), text: $summary, axis: .vertical).lineLimit(3...6))
                 .flxPlainTextField().flxSetFont(flxFont(12.5)).flxFg(palette.textPrimary)
                 .flxPad(10).craftBoxSurface(fill: palette.inputFill, border: palette.cardBorder, radius: 8),
-            TextField(localeStore.ui("fb.contact_placeholder"), text: $contact)
-                .flxPlainTextField().flxSetFont(flxFont(12)).flxFg(palette.textPrimary)
-                .flxPad(flxEdge(10, 7)).craftBoxSurface(fill: palette.inputFill, border: palette.hairline, radius: 8),
-            flxHList(alignment: .center, spacing: 6, diagRow)
+            flxTextField(localeStore.ui("fb.contact_placeholder"), text: $contact, color: palette.textPrimary)
+                .flxPad(10, 7).craftBoxSurface(fill: palette.inputFill, border: palette.hairline, radius: 8),
+            flxHL(6, diagRow)
         ])
     }
 
     private var sanitizedPreviewBlock: AnyView {
         var hdrItems: [AnyView] = [
-            flxText(localeStore.ui("fb.preview_title"), 11.5, .medium, palette.textSecondary),
+            flxUi(localeStore, "fb.preview_title", 11.5, .medium, palette.textSecondary),
             flxSpacer(6)
         ]
         if let pv = preview, pv.redaction.verified {
@@ -153,19 +152,19 @@ struct FeedbackFormView: View {
                 flxText(localeStore.ui("fb.preview_verified", params: ["count": "\(pv.redaction.totalRedactions)"]), 10.5, .medium, palette.statusGreen).flxLineLimit(1)
             ]))
         }
-        var rows: [AnyView] = [flxHList(spacing: 6, hdrItems).flxPad(flxEdge(11, 8)), flxDivider(palette.hairline)]
+        var rows: [AnyView] = [flxHList(spacing: 6, hdrItems).flxPad(11, 8), flxDivider(palette.hairline)]
         if let pv = preview {
             rows.append(flxScroll(.vertical, indicators: true,
                 flxText(pv.jsonPlaintext.isEmpty ? pv.markdownBundle : pv.jsonPlaintext, 10.5, .regular, palette.textSecondary, .monospaced)
-                    .flxFixed(horizontal: false, vertical: true).flxFlexFrame(maxWidth: .infinity, alignment: .leading).ltrTechnicalField().flxPad(10)
+                    .flxWrap().flxFillWLead().ltrTechnicalField().flxPad(10)
             ).flxFrame(height: 112))
         } else {
             let safeDraft = AppViewModel.sanitizeFeedbackText(summary.trimmingCharacters(in: .whitespacesAndNewlines))
             let previewText = safeDraft.isEmpty ? localeStore.ui("fb.preview_empty") : safeDraft
             rows.append(flxText(previewText, 11, .regular, palette.textTertiary, .monospaced)
-                .flxFixed(horizontal: false, vertical: true).flxPad(10))
+                .flxWrap().flxPad(10))
         }
-        return flxVList(alignment: .leading, spacing: 0, rows).flxClip()
+        return flxVL(0, rows).flxClip()
             .craftBg(palette.cardSecondary, radius: 8)
     }
 
@@ -183,7 +182,7 @@ struct FeedbackFormView: View {
         let enabled = canSubmit
         func subtleLink(_ key: String, action: @escaping () -> Void) -> AnyView {
             _flxPlainBtn(
-                flxText(localeStore.ui(key), 11.5, .regular, palette.textTertiary)
+                flxUi(localeStore, key, 11.5, .regular, palette.textTertiary)
                     .flxOpacity(enabled ? 1.0 : 0.45),
                 action: action
             ).flxDisabled(!enabled)
@@ -205,9 +204,9 @@ struct FeedbackFormView: View {
         ]
         if isChecked { boxItems.append(flxIcon("checkmark", 9, .bold, palette.textOnAccent)) }
         return _flxPlainBtn(
-            flxHList(alignment: .center, spacing: 8, [
+            flxHL(8, [
                 flxZList(boxItems),
-                flxText(label, 12, .medium, palette.textPrimary).flxFixed(horizontal: false, vertical: true)
+                flxText(label, 12, .medium, palette.textPrimary).flxWrap()
             ]).flxShapeRect(),
             action: action
         )

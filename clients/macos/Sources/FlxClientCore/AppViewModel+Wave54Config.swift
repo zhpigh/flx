@@ -10,53 +10,36 @@ public extension AppViewModel {
     // MARK: - Hydration (`config.schema`, `config.get`, `config.overrides`, `config.audit`)
 
     func refreshIcebergConfig() async {
-        let loc = localeStore.requestedLocale
-        let st = icebergState
+        let loc = localeStore.requestedLocale, st = icebergState
         let schemaEnv = await transport.configSchema(locale: loc)
         if schemaEnv.ok {
             if let p = schemaEnv.facts["config_path"]?.stringValue, !p.isEmpty { st.configPath = p }
             if let p = schemaEnv.facts["audit_path"]?.stringValue, !p.isEmpty { st.auditPath = p }
-            if let decoded = schemaEnv.facts["specs"]?.decode([IcebergCapabilitySpec].self), !decoded.isEmpty {
-                st.specs = decoded
-            }
+            if let decoded = schemaEnv.facts["specs"]?.decode([IcebergCapabilitySpec].self), !decoded.isEmpty { st.specs = decoded }
         }
         let getEnv = await transport.configGet(locale: loc)
         if getEnv.ok {
             if let eff = getEnv.facts["effective"]?.decode([String: JSONValue].self) { st.effective = eff }
-            if let pending = getEnv.facts["pending_deadman"]?.decode([IcebergPendingDeadMan].self), let first = pending.first {
-                activateIcebergDeadMan(first)
-            } else if st.activeDeadMan != nil {
-                clearIcebergDeadMan()
-            }
+            if let pending = getEnv.facts["pending_deadman"]?.decode([IcebergPendingDeadMan].self), let first = pending.first { activateIcebergDeadMan(first) }
+            else if st.activeDeadMan != nil { clearIcebergDeadMan() }
         }
         let ovEnv = await transport.configOverrides(locale: loc)
-        if ovEnv.ok, let decoded = ovEnv.facts["overrides"]?.decode([String: IcebergOverrideMeta].self) {
-            st.overrides = decoded
-        }
-        st.reconcileActiveSettingsSection()
-        st.notifyChange()
+        if ovEnv.ok, let decoded = ovEnv.facts["overrides"]?.decode([String: IcebergOverrideMeta].self) { st.overrides = decoded }
+        st.reconcileActiveSettingsSection(); st.notifyChange()
     }
 
     func refreshIcebergAudit() async {
         let st = icebergState
-        var actor: IcebergActorKind? = nil
-        var riskMin: IcebergRiskLevel? = nil
-        var status: IcebergAuditStatus? = nil
-        switch st.auditFilter {
-        case .all: break
-        case .ai: actor = .ai
-        case .human: actor = .human
-        case .highRisk: riskMin = .R2
-        case .failed: status = .failed
-        }
+        let actor: IcebergActorKind? = st.auditFilter == .ai ? .ai : (st.auditFilter == .human ? .human : nil)
+        let riskMin: IcebergRiskLevel? = st.auditFilter == .highRisk ? .R2 : nil
+        let status: IcebergAuditStatus? = st.auditFilter == .failed ? .failed : nil
         let env = await transport.configAudit(
             limit: 100, actorKind: actor, riskMin: riskMin, status: status,
             keyword: _flxTrim(st.auditSearchQuery).isEmpty ? nil : st.auditSearchQuery,
             locale: localeStore.requestedLocale
         )
         if env.ok, let decoded = env.facts["entries"]?.decode([IcebergAuditEntry].self) {
-            st.auditEntries = decoded
-            st.notifyChange()
+            st.auditEntries = decoded; st.notifyChange()
         }
     }
 
@@ -155,30 +138,33 @@ public extension AppViewModel {
         await executeIcebergAction(.rollback(txId: entry.id), confirmToken: nil)
     }
 
-    private func executeIcebergAction(_ action: IcebergPendingAction, confirmToken: String?) async {
-        let st = icebergState
-        st.isMutatingConfig = true; st.lastErrorBanner = nil; st.notifyChange()
-        let loc = localeStore.requestedLocale
-        let env: ResponseEnvelope
+    @inline(never)
+    private func buildIcebergActionRpc(_ action: IcebergPendingAction, confirmToken: String?) -> (String, [String: JSONValue], String?) {
+        var extra: [String: JSONValue] = [:]
+        if let tok = confirmToken, !_flxTrim(tok).isEmpty { extra["confirm_token"] = .string(_flxTrim(tok)) }
         switch action {
         case .set(let ops, let reason, let ttlSec):
-            env = await transport.configSetOps(ops: ops, reason: reason, ttlSec: ttlSec, confirmToken: confirmToken, locale: loc)
+            extra["ops"] = .array(ops.map(\.jsonValue))
+            if let ttlSec { extra["ttl_sec"] = .int(Int64(ttlSec)) }
+            return ("config.set", extra, reason)
         case .reset(let keys, let reason):
-            let single = (keys?.count == 1) ? keys?.first : nil
-            env = await transport.configReset(key: single, keys: single == nil ? keys : nil, reason: reason, confirmToken: confirmToken, locale: loc)
+            if let keys, keys.count == 1, let single = keys.first, !_flxTrim(single).isEmpty {
+                extra["key"] = .string(_flxTrim(single))
+            } else if let keys, !keys.isEmpty {
+                extra["keys"] = .array(keys.map(JSONValue.string))
+            }
+            return ("config.reset", extra, reason)
         case .undo(let txId):
-            env = await transport.configUndo(txId: txId, confirmToken: confirmToken, locale: loc)
+            extra["tx_id"] = .string(txId)
+            return ("config.undo", extra, nil)
         case .rollback(let txId):
-            env = await transport.configRollback(txId: txId, confirmToken: confirmToken, locale: loc)
+            extra["tx_id"] = .string(txId)
+            return ("config.rollback", extra, nil)
         }
-        st.isMutatingConfig = false
-        if env.ok {
-            st.activeConfirmPrompt = nil; st.r3CooldownTask?.cancel(); st.r3CooldownTask = nil
-            await refreshIcebergConfig()
-            handleIcebergSuccess(action: action, env: env)
-            if st.isAuditPanelExpanded || st.activeSettingsSection == .activityLog { await refreshIcebergAudit() }
-            return
-        }
+    }
+
+    @inline(never)
+    private func handleIcebergFailure(_ action: IcebergPendingAction, confirmToken: String?, env: ResponseEnvelope) {
         if env.code == .approvalRequired, confirmToken == nil {
             let risk = IcebergRiskLevel(rawValue: env.facts["risk"]?.stringValue ?? "R2") ?? .R2
             let opsHash = env.facts["ops_hash"]?.stringValue ?? ""
@@ -190,8 +176,24 @@ public extension AppViewModel {
             ))
             return
         }
-        st.lastErrorBanner = localeStore.renderEnvelopeMessage(env)
-        st.notifyChange()
+        icebergState.lastErrorBanner = localeStore.renderEnvelopeMessage(env)
+        icebergState.notifyChange()
+    }
+
+    private func executeIcebergAction(_ action: IcebergPendingAction, confirmToken: String?) async {
+        let st = icebergState
+        st.isMutatingConfig = true; st.lastErrorBanner = nil; st.notifyChange()
+        let (method, extra, reason) = buildIcebergActionRpc(action, confirmToken: confirmToken)
+        let env = await _flxCallTrusted(transport, method, extra, reason: reason, locale: localeStore.requestedLocale)
+        st.isMutatingConfig = false
+        if env.ok {
+            st.activeConfirmPrompt = nil; st.r3CooldownTask?.cancel(); st.r3CooldownTask = nil
+            await refreshIcebergConfig()
+            handleIcebergSuccess(action: action, env: env)
+            if st.isAuditPanelExpanded || st.activeSettingsSection == .activityLog { await refreshIcebergAudit() }
+        } else {
+            handleIcebergFailure(action, confirmToken: confirmToken, env: env)
+        }
     }
 
     private func handleIcebergSuccess(action: IcebergPendingAction, env: ResponseEnvelope) {

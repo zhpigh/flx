@@ -74,6 +74,7 @@ public struct L1ObservabilitySnapshot: FlxTestEquatable {
 
     /// Forward-compatible, fail-safe decoder over `ResponseEnvelope.facts`.
     /// Returns `nil` for empty or unrecognized legacy payloads so older daemons degrade silently.
+    @inline(never)
     public static func decode(from facts: JSONValue) -> L1ObservabilitySnapshot? {
         guard case .object(let root) = facts, !root.isEmpty else { return nil }
 

@@ -28,7 +28,7 @@ struct QrCameraCaptureView: View {
     var body: AnyView {
         var rows: [AnyView] = [
             flxHList(spacing: 8, [
-                flxText(localeStore.ui("add.qr_camera_title"), 14.5, .semibold, palette.textPrimary), flxSpacer(),
+                flxUi(localeStore, "add.qr_camera_title", 14.5, .semibold, palette.textPrimary), flxSpacer(),
                 _flxPlainBtn(flxIcon("xmark", 11, .semibold, palette.textSecondary).flxFrame(width: 24, height: 24), action: onCancel)
             ])
         ]
@@ -47,7 +47,7 @@ struct QrCameraCaptureView: View {
                 flxRR(10).strokeBorder(palette.cardBorder, lineWidth: 0.75).flxFrame(height: 240),
                 flxRR(12).strokeBorder(palette.accent.opacity(0.85), lineWidth: 1.5).flxFrame(width: 156, height: 156)
             ]))
-            rows.append(flxText(localeStore.ui("add.qr_camera_hint"), 12, .regular, palette.textSecondary))
+            rows.append(flxUi(localeStore, "add.qr_camera_hint", 12, .regular, palette.textSecondary))
         } else {
             rows.append(FlxPermissionsUI.explanationBlock(kind: .camera, palette: palette, localeStore: localeStore))
         }
@@ -61,7 +61,7 @@ struct QrCameraCaptureView: View {
             })
         }
         rows.append(flxHList(spacing: 8, foot))
-        return flxVList(alignment: .leading, spacing: 14, rows)
+        return flxVL(14, rows)
             .flxPad(18).flxFrame(width: 380).flxFillBg(palette.stage)
             .flxOnAppear {
                 captureFailed = false
@@ -73,7 +73,7 @@ struct QrCameraCaptureView: View {
     private func fallbackNotice(icon: String, message: String) -> AnyView {
         flxVList(spacing: 10, [
             flxIcon(icon, 22, .light, palette.textSecondary),
-            flxText(message, 12, .regular, palette.textSecondary).flxTextAlign(.center).flxFixed(horizontal: false, vertical: true)
+            flxText(message, 12, .regular, palette.textSecondary).flxTextAlign(.center).flxWrap()
         ]).flxFlexFrame(maxWidth: .infinity, minHeight: 140).flxPad(16).craftElevatedCard(palette: palette, cornerRadius: 10)
     }
 }

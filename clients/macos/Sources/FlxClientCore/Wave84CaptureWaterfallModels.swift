@@ -13,7 +13,7 @@ public enum LiveConnSheetTab: String, CaseIterable, Equatable, Sendable, Identif
 /// Measured timing breakdown for a captured request (DNS / Connect / TLS / TTFB / Total).
 /// Enforces the zero-fake-`0 ms` invariant: missing, zero, or non-applicable phases stay `nil`
 /// and are never rendered as fake green `0 ms`.
-public struct WaterfallTimingPhases: Equatable, Sendable {
+public struct WaterfallTimingPhases: FlxTestEquatable {
     public enum PhaseKind: String, CaseIterable, Equatable, Sendable {
         case dns
         case connect
@@ -21,7 +21,7 @@ public struct WaterfallTimingPhases: Equatable, Sendable {
         case ttfb
     }
 
-    public struct PhaseSegment: Equatable, Sendable {
+    public struct PhaseSegment: FlxTestEquatable {
         public let kind: PhaseKind
         public let durationMs: UInt64
         public let fraction: Double
@@ -104,7 +104,7 @@ public struct WaterfallTimingPhases: Equatable, Sendable {
 }
 
 /// Single captured traffic row in the Wave 84 live waterfall.
-public struct WaterfallEntry: Equatable, Identifiable, Sendable {
+public struct WaterfallEntry: Identifiable, FlxTestEquatable {
     public let id: String
     public let method: String
     public let host: String
@@ -180,7 +180,7 @@ public struct WaterfallEntry: Equatable, Identifiable, Sendable {
 }
 
 /// Bounded snapshot returned by `capture.waterfall`.
-public struct CaptureWaterfallSnapshot: Equatable, Sendable {
+public struct CaptureWaterfallSnapshot: FlxTestEquatable {
     /// Strict UI render cap preventing main-thread jank on high-volume capture sessions.
     public static let maxRenderedEntries: Int = 120
 
@@ -218,7 +218,7 @@ public struct CaptureWaterfallSnapshot: Equatable, Sendable {
 }
 
 /// Decoded result of `capture.replay`.
-public struct CaptureReplayResult: Equatable, Sendable {
+public struct CaptureReplayResult: FlxTestEquatable {
     public let sourceId: String
     public let replayedId: String?
     public let statusCode: Int?
@@ -237,7 +237,7 @@ public struct CaptureReplayResult: Equatable, Sendable {
 }
 
 /// Decoded and guaranteed-sanitized HAR payload returned by `capture.export_har`.
-public struct CaptureHarExportResult: Equatable, Sendable {
+public struct CaptureHarExportResult: FlxTestEquatable {
     public let harJson: String
     public let entryCount: Int
     public let redactedFieldCount: Int

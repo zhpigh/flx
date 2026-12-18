@@ -36,42 +36,31 @@ enum RuleVisuals {
 
 /// Reusable grouped Menu items for selecting `auto:<REGION>` / `auto:fastest` / `direct` / `reject` / concrete nodes.
 @MainActor @inline(never)
-func RuleOutboundMenuItems(
+func buildRuleOutboundMenuItems(
     viewModel: AppViewModel,
     localeStore: GlobalLocaleStore,
     currentTarget: String,
     showRttHint: Bool = false,
     onSelect: @escaping (String) -> Void
-) -> AnyView {
+) -> [FlxMenuItem] {
     let autoTargets = viewModel.availableAutoPolicyTargets.filter { $0.lowercased().hasPrefix("auto:") }
-    func menuButton(label: String, target: String) -> AnyView {
-        let selected = currentTarget.caseInsensitiveCompare(target) == .orderedSame
-        return AnyView(Button { onSelect(target) } label: {
-            if selected { Label(label, systemImage: "checkmark") } else { Text(label) }
-        })
+    func entry(_ label: String, _ target: String) -> FlxMenuItem {
+        .item(label, icon: currentTarget.caseInsensitiveCompare(target) == .orderedSame ? "checkmark" : nil) { onSelect(target) }
     }
-    return AnyView(Group {
-        Section(localeStore.ui("rules.target.section_auto")) {
-            ForEach(autoTargets, id: \.self) { target in
-                let label = showRttHint
-                    ? RuleVisuals.outboundMenuTitle(for: target, viewModel: viewModel, localeStore: localeStore)
-                    : RuleTargetFormatter.humanOutboundLabel(for: target, localeStore: localeStore)
-                menuButton(label: label, target: target)
-            }
-        }
-        Section(localeStore.ui("rules.target.section_builtin")) {
-            ForEach(["direct", "reject"], id: \.self) { target in
-                menuButton(label: RuleTargetFormatter.humanOutboundLabel(for: target, localeStore: localeStore), target: target)
-            }
-        }
-        if !viewModel.routableUserNodes.isEmpty {
-            Section(localeStore.ui("rules.target.section_nodes")) {
-                ForEach(viewModel.routableUserNodes) { node in
-                    menuButton(label: node.name, target: node.name)
-                }
-            }
-        }
-    })
+    var items: [FlxMenuItem] = autoTargets.map { target in
+        let label = showRttHint
+            ? RuleVisuals.outboundMenuTitle(for: target, viewModel: viewModel, localeStore: localeStore)
+            : RuleTargetFormatter.humanOutboundLabel(for: target, localeStore: localeStore)
+        return entry(label, target)
+    }
+    if !items.isEmpty { items.append(.divider) }
+    items.append(entry(RuleTargetFormatter.humanOutboundLabel(for: "direct", localeStore: localeStore), "direct"))
+    items.append(entry(RuleTargetFormatter.humanOutboundLabel(for: "reject", localeStore: localeStore), "reject"))
+    if !viewModel.routableUserNodes.isEmpty {
+        items.append(.divider)
+        for node in viewModel.routableUserNodes { items.append(entry(node.name, node.name)) }
+    }
+    return items
 }
 
 /// Crisp, Lux-compliant row for a single persistent four-layer routing rule:
@@ -92,67 +81,41 @@ struct RuleRowView: View {
     var body: AnyView {
         let title = RuleTargetFormatter.humanRuleTitle(for: rule, servicePacks: viewModel.servicePacks, localeStore: localeStore)
         let targetLabel = RuleTargetFormatter.humanOutboundLabel(for: rule.outbound, localeStore: localeStore)
+        let actionItems = buildRuleActionMenuItems()
+        let outItems = buildRuleOutboundMenuItems(viewModel: viewModel, localeStore: localeStore, currentTarget: rule.outbound, showRttHint: false) { nextOutbound in
+            flxTask { await viewModel.updateRuleOutbound(id: rule.id, outbound: nextOutbound) }
+        }
         return flxHList(spacing: 10, [
             flxIcon("line.3.horizontal", 10, .medium, palette.textTertiary).flxFrame(width: 12).flxOpacity(isHovered ? 0.85 : 0.22),
             leadingIcon.flxFrame(width: 22, height: 22),
-            flxVList(alignment: .leading, spacing: 2, [
+            flxVL(2, [
                 flxText(title, 12.5, .medium, rule.enabled ? palette.textPrimary : palette.textTertiary).flxLineLimit(1, trunc: .middle),
                 flxText(subtitleText, 11, .regular, palette.textSecondary).flxLineLimit(1)
             ]),
             flxSpacer(8),
-            Menu { ruleActionMenuItems } label: {
-                flxIcon("ellipsis", 11.5, .medium, isMenuHovered ? palette.textPrimary : palette.textSecondary)
-                    .flxFrame(width: 24, height: 24).craftBg(isMenuHovered ? palette.rowSelectedFill : .clear, radius: 6).flxShapeRR(6)
-            }
-            .flxBorderlessMenu(hiddenIndicator: true).flxFixed(horizontal: true, vertical: true)
+            flxMenu(actionItems, label: flxIcon("ellipsis", 11.5, .medium, isMenuHovered ? palette.textPrimary : palette.textSecondary)
+                .flxFrame(width: 24, height: 24).craftBg(isMenuHovered ? palette.rowSelectedFill : .clear, radius: 6).flxShapeRR(6), fixed: true)
             .flxHelp(localeStore.ui("rules.row_actions_help")).flxOpacity(isHovered || isMenuHovered ? 1 : 0).flxHover { isMenuHovered = $0 },
-            Menu {
-                RuleOutboundMenuItems(viewModel: viewModel, localeStore: localeStore, currentTarget: rule.outbound, showRttHint: false) { nextOutbound in
-                    flxTask { await viewModel.updateRuleOutbound(id: rule.id, outbound: nextOutbound) }
-                }
-            } label: { flxText(targetLabel, 11.5, .medium, capsuleTextColor).flxLineLimit(1) }
-            .flxBorderlessMenu().flxFixed(horizontal: true, vertical: true)
-            .flxPad(.horizontal, 9).flxFrame(height: 24).craftBoxSurface(fill: palette.badgeFill, border: palette.badgeBorder, radius: 12),
+            flxMenu(outItems, label: flxText(targetLabel, 11.5, .medium, capsuleTextColor).flxLineLimit(1), hiddenIndicator: false, fixed: true)
+                .flxPadH(9).flxFrame(height: 24).craftBoxSurface(fill: palette.badgeFill, border: palette.badgeBorder, radius: 12),
             CraftToggleSwitch(isOn: rule.enabled, activeColor: palette.accent, palette: palette, compact: true, disabled: viewModel.isMutatingRule, accessibilityLabel: title) { next in
                 flxTask { await viewModel.toggleRule(id: rule.id, enabled: next) }
             }
         ])
-        .flxPad(flxEdge(6, 8))
+        .flxPad(6, 8)
         .craftBoxSurface(fill: rowFill, border: isDropTargeted ? palette.accent.opacity(0.75) : .clear, radius: 7, lineWidth: isDropTargeted ? 1.0 : 0)
-        .flxShapeRR(7).flxHover { isHovered = $0 }.contextMenu { ruleActionMenuItems }.flxAny()
+        .flxShapeRR(7).flxHover { isHovered = $0 }.flxContextMenu(actionItems)
     }
 
-    @ViewBuilder
-    private var ruleActionMenuItems: some View {
-        Button {
-            viewModel.openEditRuleSheet(rule)
-        } label: {
-            Label(localeStore.ui("rules.ctx_edit"), systemImage: "pencil")
-        }
-        .flxDisabled(viewModel.isMutatingRule)
-
-        Button {
-            flxTask { await viewModel.moveRule(id: rule.id, by: -1) }
-        } label: {
-            Label(localeStore.ui("rules.ctx_move_up"), systemImage: "arrow.up")
-        }
-        .flxDisabled(isFirst || viewModel.isMutatingRule)
-
-        Button {
-            flxTask { await viewModel.moveRule(id: rule.id, by: 1) }
-        } label: {
-            Label(localeStore.ui("rules.ctx_move_down"), systemImage: "arrow.down")
-        }
-        .flxDisabled(isLast || viewModel.isMutatingRule)
-
-        Divider()
-
-        Button(role: .destructive) {
-            flxTask { await viewModel.deleteRule(id: rule.id) }
-        } label: {
-            Label(localeStore.ui("rules.ctx_delete"), systemImage: "trash")
-        }
-        .flxDisabled(viewModel.isMutatingRule)
+    private func buildRuleActionMenuItems() -> [FlxMenuItem] {
+        let mut = viewModel.isMutatingRule
+        return [
+            .item(localeStore.ui("rules.ctx_edit"), icon: "pencil", disabled: mut) { viewModel.openEditRuleSheet(rule) },
+            .item(localeStore.ui("rules.ctx_move_up"), icon: "arrow.up", disabled: isFirst || mut) { flxTask { await viewModel.moveRule(id: rule.id, by: -1) } },
+            .item(localeStore.ui("rules.ctx_move_down"), icon: "arrow.down", disabled: isLast || mut) { flxTask { await viewModel.moveRule(id: rule.id, by: 1) } },
+            .divider,
+            .item(localeStore.ui("rules.ctx_delete"), icon: "trash", destructive: true, disabled: mut) { flxTask { await viewModel.deleteRule(id: rule.id) } }
+        ]
     }
 
     private var rowFill: Color {

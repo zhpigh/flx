@@ -16,10 +16,10 @@ extension FlxBrainSettingsUI {
         if !clouds.isEmpty {
             var rows: [AnyView] = []
             for (idx, ep) in clouds.enumerated() {
-                if idx > 0 { rows.append(flxDivider(p.hairline).flxPad(.horizontal, 12)) }
+                if idx > 0 { rows.append(flxDivider(p.hairline).flxPadH(12)) }
                 rows.append(cloudEndpointLiveRow(ep, vm: vm, loc: loc, p: p))
             }
-            blocks.append(flxVList(spacing: 0, rows).craftElevatedCard(palette: p, cornerRadius: 12))
+            blocks.append(flxVList(spacing: 0, rows).craftElevatedCard(palette: p))
         }
 
         blocks.append(cloudPresetsQuickGrid(vm: vm, loc: loc, p: p))
@@ -29,18 +29,10 @@ extension FlxBrainSettingsUI {
 
     @inline(never)
     private static func cloudEndpointLiveRow(_ ep: BrainEndpointEntry, vm: AppViewModel, loc: GlobalLocaleStore, p: FlxCraftPalette) -> AnyView {
-        let cfg = vm.brainState.config
-        let isPri = cfg.primaryEndpoint?.id == ep.id
-        let expanded = vm.brainState.expandedToolId == ep.id
-        let isProbing = vm.brainState.probingEndpointIds.contains(ep.id)
         let selMod = ep.selectedModel
         let modelLabel = selMod?.displayName ?? ep.selectedModelId ?? loc.ui("brain.action.select_model")
         let maskHint = ep.accountSlots.first(where: { !$0.label.isEmpty })?.label
         let speedStr = BrainSpeedFormatter.formatSpeed(ttftMs: selMod?.ttftMs, tokPerSec: selMod?.tokPerSec, localeStore: loc)
-
-        var titleItems: [AnyView] = [flxText(ep.displayName, 13.5, .medium, ep.enabled ? p.textPrimary : p.textTertiary).flxLineLimit(1)]
-        if !ep.enabled { titleItems.append(_bPill(loc.ui("brain.action.disabled_badge"), p, h: 17)) }
-
         var subItems: [AnyView] = [flxText(modelLabel, 11, .regular, p.textSecondary).flxLineLimit(1)]
         if let mask = maskHint {
             subItems.append(flxText("·", 11, .regular, p.textTertiary))
@@ -48,38 +40,11 @@ extension FlxBrainSettingsUI {
         }
         subItems.append(flxText("·", 11, .regular, p.textTertiary))
         subItems.append(flxNumericText(speedStr, 11, .regular, p.textSecondary).flxLineLimit(1))
-
-        let priControl: AnyView = isPri
-            ? _bPill(loc.ui("brain.primary.badge"), p, h: 24)
-            : CraftBorderedButton(title: loc.ui("brain.primary.set"), height: 26, horizontalPadding: 9, palette: p, disabled: !ep.enabled) {
-                vm.setBrainPrimary(ep.id)
-            }
-
-        let header = _bh(8, [
-            brainBrandBadge(ep.brandIconId, fallbackSymbol: "globe", boxSize: 28, iconSize: 18, palette: p)
-                .flxOpacity(ep.enabled ? 1.0 : 0.45),
-            _bv(2, [_bh(6, titleItems), _bh(4, subItems)]),
-            flxSpacer(4),
-            priControl,
-            CraftBorderedButton(
-                title: loc.ui(isProbing ? "brain.action.probing" : "brain.action.probe"),
-                height: 26, horizontalPadding: 8, palette: p, disabled: isProbing || !ep.enabled
-            ) { flxTask { await vm.probeBrainEndpointSpeed(endpointId: ep.id) } },
-            brainEndpointMoreMenu(ep, isPrimary: isPri, vm: vm, loc: loc, p: p),
-            _flxPlainBtn(flxIcon(expanded ? "chevron.down" : "chevron.right", 10.5, .medium, p.textTertiary).flxFrame(width: 22, height: 26)) {
-                vm.brainState.expandedToolId = expanded ? nil : ep.id; vm.brainState.notifyChange()
-            }
-        ]).flxPad(flxEdge(12, 10))
-
-        var sections: [AnyView] = [header]
-        if vm.brainState.pendingDeleteEndpointId == ep.id {
-            sections.append(brainPendingDeleteBar(ep, vm: vm, loc: loc, p: p).flxPad(flxEdge(12, 6)))
-        }
-        if expanded {
-            sections.append(flxDivider(p.hairline).flxPad(.horizontal, 12))
-            sections.append(cloudExpandedDrawer(ep, vm: vm, loc: loc, p: p))
-        }
-        return _bv(0, sections)
+        return endpointLiveRowShell(
+            ep, title: ep.displayName, fallbackSymbol: "globe", subItems: subItems,
+            drawer: { cloudExpandedDrawer(ep, vm: vm, loc: loc, p: p) },
+            vm: vm, loc: loc, p: p
+        )
     }
 
     @inline(never)
@@ -110,21 +75,21 @@ extension FlxBrainSettingsUI {
         rows.append(accountSlotsSection(ep, isCloud: true, quotaFailover: st.config.quotaFailoverEnabled, vm: vm, loc: loc, p: p))
         rows.append(flxDivider(p.hairline))
         rows.append(_bh(8, [
-            flxText(loc.ui("brain.cloud.route_label"), 11.5, .medium, p.textSecondary),
+            flxUi(loc, "brain.cloud.route_label", 11.5, .medium, p.textSecondary),
             flxSpacer(4),
             flxSegmented(
                 labels: [loc.ui("brain.route.auto"), loc.ui("brain.route.direct"), loc.ui("brain.route.via_flx")],
                 selected: routeIdx, palette: p, compact: true
             ) { vm.setBrainNetworkRoute(BrainNetworkRoute.all[$0], endpointId: ep.id) }
         ]))
-        return _bv(8, rows).flxPad(flxEdge(14, 10)).craftBg(p.cardSecondary.opacity(0.6), radius: 0)
+        return _bv(8, rows).flxPad(14, 10).craftBg(p.cardSecondary.opacity(0.6), radius: 0)
     }
 
     @inline(never)
     private static func cloudModelRow(_ m: BrainModelEntry, selected: Bool, endpointId: String, vm: AppViewModel, loc: GlobalLocaleStore, p: FlxCraftPalette) -> AnyView {
         if m.deprecated {
             var items: [AnyView] = [
-                CraftStatusDot(color: p.statusAmber, size: 6),
+                CraftStatusDot(color: p.statusAmber),
                 flxText("\(m.displayName) · \(loc.ui("brain.cloud.deprecated"))", 11.5, .medium, p.textPrimary).flxLineLimit(1),
                 flxSpacer()
             ]
@@ -133,7 +98,7 @@ extension FlxBrainSettingsUI {
                     vm.selectBrainModel(endpointId: endpointId, modelId: rep)
                 })
             }
-            return _bh(8, items).flxPad(flxEdge(10, 6)).craftBoxSurface(fill: p.statusAmber.opacity(0.10), border: p.statusAmber.opacity(0.30), radius: 7, lineWidth: 0.5)
+            return _bh(8, items).flxPad(10, 6).craftBoxSurface(fill: p.statusAmber.opacity(0.10), border: p.statusAmber.opacity(0.30), radius: 7, lineWidth: 0.5)
         }
         let speedText = BrainSpeedFormatter.formatSpeed(ttftMs: m.ttftMs, tokPerSec: m.tokPerSec, localeStore: loc)
         let statusKey = BrainSpeedFormatter.statusCopyKey(for: m.benchStatus)
@@ -145,11 +110,11 @@ extension FlxBrainSettingsUI {
         items.append(flxSpacer(4))
         if let sk = statusKey {
             items.append(CraftStatusDot(color: brainBenchDotColor(m.benchStatus, palette: p), size: 5.5))
-            items.append(flxText(loc.ui(sk), 10.5, .regular, p.textSecondary).flxLineLimit(1))
+            items.append(flxUi(loc, sk, 10.5, .regular, p.textSecondary).flxLineLimit(1))
         }
         items.append(flxNumericText(speedText, 11, .regular, p.textSecondary).flxLineLimit(1))
         return _flxPlainBtn(
-            _bh(6, items).flxPad(flxEdge(8, 5)).craftBoxSurface(
+            _bh(6, items).flxPad(8, 5).craftBoxSurface(
                 fill: selected ? p.rowSelectedFill : .clear,
                 border: selected ? p.hairline : .clear,
                 radius: 7, lineWidth: 0.5
@@ -162,7 +127,7 @@ extension FlxBrainSettingsUI {
         let cfg = vm.brainState.config
         let presets = cloudPresets(loc: loc)
         var gridRows: [AnyView] = [
-            flxText(loc.ui("brain.cloud.presets_header"), 11.5, .medium, p.textSecondary)
+            flxUi(loc, "brain.cloud.presets_header", 11.5, .medium, p.textSecondary)
         ]
         for start in [0, 3] {
             var cells: [AnyView] = []
@@ -178,7 +143,7 @@ extension FlxBrainSettingsUI {
                         flxText(configured ? (maskBadge ?? loc.ui("brain.expose.ready")) : loc.ui("brain.cloud.unconfigured"), 10, .regular, p.textTertiary).flxLineLimit(1)
                     ]),
                     flxSpacer(0)
-                ]).flxPad(flxEdge(8, 8)).flxFlexFrame(maxWidth: .infinity, alignment: .leading).craftBoxSurface(
+                ]).flxPad(8, 8).flxFillWLead().craftBoxSurface(
                     fill: p.cardSecondary, border: p.hairline, radius: 8, lineWidth: 0.5
                 )) { vm.openAddBrainModal(provider: pr.0, category: 0) })
             }
@@ -187,10 +152,10 @@ extension FlxBrainSettingsUI {
         gridRows.append(_flxPlainBtn(_bSurf(_bh(8, [
             flxIcon("globe", 13, .regular, p.textSecondary),
             flxText("+ \(loc.ui("brain.cloud.custom"))", 12, .medium, p.textSecondary), flxSpacer()
-        ]).flxPad(flxEdge(10, 7)), p, 8)) {
+        ]).flxPad(10, 7), p, 8)) {
             vm.openAddBrainModal(provider: "custom_openai", category: 0)
         })
-        return _bv(8, gridRows).flxPad(12).craftElevatedCard(palette: p, cornerRadius: 12)
+        return _bv(8, gridRows).flxPad(12).craftElevatedCard(palette: p)
     }
 
     @inline(never)
@@ -200,13 +165,13 @@ extension FlxBrainSettingsUI {
         let routeIdx = route == .direct ? 1 : (route == .viaFlx ? 2 : 0)
         var rows: [AnyView] = [
             _bh(8, [
-                flxText(loc.ui("brain.cloud.route_label"), 12, .medium, p.textPrimary), flxSpacer(),
+                flxUi(loc, "brain.cloud.route_label", 12, .medium, p.textPrimary), flxSpacer(),
                 flxSegmented(labels: [loc.ui("brain.route.auto"), loc.ui("brain.route.direct"), loc.ui("brain.route.via_flx")], selected: routeIdx, palette: p, compact: true) {
                     vm.setBrainNetworkRoute(BrainNetworkRoute.all[$0])
                 }
             ]),
             _bh(8, [
-                flxText(loc.ui("brain.cloud.budget_label"), 12, .medium, p.textPrimary),
+                flxUi(loc, "brain.cloud.budget_label", 12, .medium, p.textPrimary),
                 CraftToggleSwitch(isOn: cfg.budgetEnabled, activeColor: p.accent, palette: p, compact: true) {
                     vm.setBrainBudget(enabled: $0, autoDegradeToLocal: cfg.budgetAutoDegradeToLocal)
                 },
@@ -220,9 +185,9 @@ extension FlxBrainSettingsUI {
             rows.append(_bh(6, [
                 CraftStatusDot(color: decision.blocked ? p.statusAmber : p.statusGreen, size: 5.5),
                 flxText(vm.formatBrainRouteDecision(decision), 11, .regular, decision.blocked ? p.statusAmber : p.textSecondary)
-                    .flxFixed(horizontal: false, vertical: true)
+                    .flxWrap()
             ]))
         }
-        return _bv(10, rows).flxPad(12).craftElevatedCard(palette: p, cornerRadius: 12)
+        return _bv(10, rows).flxPad(12).craftElevatedCard(palette: p)
     }
 }

@@ -18,8 +18,8 @@ func ConnectStatusCards(
     }
     if viewModel.status?.pendingTx != nil {
         outer.append(flxHList(spacing: 8, [
-            CraftStatusDot(color: palette.statusAmber, size: 6),
-            flxText(localeStore.ui("tx.banner"), 12.5, .medium, palette.textPrimary),
+            CraftStatusDot(color: palette.statusAmber),
+            flxUi(localeStore, "tx.banner", 12.5, .medium, palette.textPrimary),
             flxSpacer(),
             CraftBorderedButton(title: localeStore.ui("tx.cancel"), height: 26, horizontalPadding: 10, palette: palette) {
                 flxTask { await viewModel.rollbackPendingTransaction() }
@@ -27,17 +27,17 @@ func ConnectStatusCards(
             CraftPrimaryButton(title: localeStore.ui("tx.confirm"), height: 26, horizontalPadding: 10, fontSize: 12, palette: palette) {
                 flxTask { await viewModel.confirmPendingTransaction() }
             }
-        ]).flxPad(.horizontal, 14).flxFrame(height: 38).craftElevatedCard(palette: palette, cornerRadius: 12))
+        ]).flxPadH(14).flxFrame(height: 38).craftElevatedCard(palette: palette))
     } else if viewModel.totalActiveAiGovernanceCount > 0 {
         outer.append(flxHList(spacing: 8, [
-            CraftStatusDot(color: palette.statusAmber, size: 6),
-            flxText(localeStore.ui("ai.banner"), 12.5, .medium, palette.textPrimary),
+            CraftStatusDot(color: palette.statusAmber),
+            flxUi(localeStore, "ai.banner", 12.5, .medium, palette.textPrimary),
             flxSpacer(),
             CraftBorderedButton(title: localeStore.ui("ai.takeover"), height: 26, horizontalPadding: 10, palette: palette) {
                 flxTask { await viewModel.preemptAiLeases() }
             }
-        ]).flxPad(.horizontal, 14).flxFrame(height: 38).craftElevatedCard(palette: palette, cornerRadius: 12))
+        ]).flxPadH(14).flxFrame(height: 38).craftElevatedCard(palette: palette))
     }
     guard !outer.isEmpty else { return AnyView(EmptyView()) }
-    return flxVList(alignment: .leading, spacing: 10, outer)
+    return flxVL(10, outer)
 }

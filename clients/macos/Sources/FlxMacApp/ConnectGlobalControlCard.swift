@@ -12,7 +12,7 @@ func ConnectNodesActionBar(
     palette: FlxCraftPalette,
     localeStore: GlobalLocaleStore
 ) -> AnyView {
-    flxHList(alignment: .center, spacing: 8, [
+    flxHL(8, [
         CraftBorderedButton(
             title: localeStore.ui(viewModel.isTestingLatency ? "action.testing" : "action.test_all_speed"),
             systemImage: viewModel.isTestingLatency ? "hourglass" : "speedometer",

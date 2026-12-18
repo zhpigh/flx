@@ -4,20 +4,38 @@ import Foundation
 
 /// Thin `brain.*` UDS RPC forwarder + lossless `brains.json` dictionary codec.
 public extension FlxRpcTransport {
+    @inline(__always)
     func callBrainRpc(_ method: String, extra: [String: JSONValue] = [:], locale: String? = nil) async -> ResponseEnvelope {
         await _flxCallActor(self, method, extra, actorKind: "human", actorId: "macos", trust: "trusted_user", locale: locale)
     }
 }
 
 internal enum SovereignBrainCodec {
-    private static func str(_ d: NSDictionary, _ k: String) -> String? { d[k] as? String }
-    private static func bool(_ d: NSDictionary, _ k: String, _ def: Bool = false) -> Bool { (d[k] as? NSNumber)?.boolValue ?? def }
-    private static func int64(_ d: NSDictionary, _ k: String, _ def: Int64 = 0) -> Int64 { (d[k] as? NSNumber)?.int64Value ?? def }
-    private static func dbl(_ d: NSDictionary, _ k: String) -> Double? { (d[k] as? NSNumber)?.doubleValue }
-    private static func sub(_ d: NSDictionary, _ k: String) -> NSDictionary { (d[k] as? NSDictionary) ?? NSDictionary() }
-    private static func arr(_ d: NSDictionary, _ k: String) -> [NSDictionary] { (d[k] as? [NSDictionary]) ?? [] }
-    private static func put(_ d: NSMutableDictionary, _ k: String, _ v: Any?) { if let v { d[k] = v } }
+    @inline(never) private static func str(_ d: NSDictionary, _ k: String) -> String? { d.object(forKey: k as NSString) as? String }
+    @inline(never) private static func strArr(_ d: NSDictionary, _ k: String) -> [String] { (d.object(forKey: k as NSString) as? [String]) ?? [] }
+    @inline(never) private static func bool(_ d: NSDictionary, _ k: String, _ def: Bool = false) -> Bool { (d.object(forKey: k as NSString) as? NSNumber)?.boolValue ?? def }
+    @inline(never) private static func int64(_ d: NSDictionary, _ k: String, _ def: Int64 = 0) -> Int64 { (d.object(forKey: k as NSString) as? NSNumber)?.int64Value ?? def }
+    @inline(never) private static func dbl(_ d: NSDictionary, _ k: String) -> Double? { (d.object(forKey: k as NSString) as? NSNumber)?.doubleValue }
+    @inline(never) private static func sub(_ d: NSDictionary, _ k: String) -> NSDictionary { (d.object(forKey: k as NSString) as? NSDictionary) ?? NSDictionary() }
+    @inline(never) private static func arr(_ d: NSDictionary, _ k: String) -> [NSDictionary] { (d.object(forKey: k as NSString) as? [NSDictionary]) ?? [] }
+    @inline(never) private static func set(_ d: NSMutableDictionary, _ k: String, _ v: Any) { d.setObject(v, forKey: k as NSString) }
+    @inline(never) private static func put(_ d: NSMutableDictionary, _ k: String, _ v: Any?) { if let v { d.setObject(v, forKey: k as NSString) } }
+    @inline(never) private static func setOrDel(_ d: NSMutableDictionary, _ k: String, _ v: Any?) {
+        if let v { d.setObject(v, forKey: k as NSString) } else { d.removeObject(forKey: k as NSString) }
+    }
+    @inline(never) private static func setNonEmptyOrDel(_ d: NSMutableDictionary, _ k: String, _ v: String?) {
+        if let v, !v.isEmpty { d.setObject(v, forKey: k as NSString) } else { d.removeObject(forKey: k as NSString) }
+    }
+    @inline(never) private static func indexBy(_ list: [NSDictionary], _ k: String) -> [String: NSDictionary] {
+        var out: [String: NSDictionary] = [:]
+        for item in list { if let id = str(item, k) { out[id] = item } }
+        return out
+    }
+    @inline(never) private static func cloneOrNew(_ map: [String: NSDictionary], _ id: String) -> NSMutableDictionary {
+        map[id].map { NSMutableDictionary(dictionary: $0) } ?? NSMutableDictionary()
+    }
 
+    @inline(never)
     static func parseConfig(_ dict: [String: Any]) -> SovereignBrainConfig {
         let d = dict as NSDictionary
         let budget = sub(d, "budget")
@@ -27,7 +45,7 @@ internal enum SovereignBrainCodec {
                 guard let mid = str(m, "id"), !mid.isEmpty else { return nil }
                 let b = sub(m, "benchmark")
                 return BrainModelEntry(
-                    id: mid, displayName: str(m, "display_name") ?? mid, capabilities: (m["capabilities"] as? [String]) ?? [],
+                    id: mid, displayName: str(m, "display_name") ?? mid, capabilities: strArr(m, "capabilities"),
                     supportsReasoning: bool(m, "supports_reasoning"), deprecated: bool(m, "deprecated"),
                     suggestedReplacement: str(m, "suggested_replacement"), benchStatus: str(b, "status"),
                     ttftMs: dbl(b, "ttft_ms"), tokPerSec: dbl(b, "tok_per_sec")
@@ -39,7 +57,7 @@ internal enum SovereignBrainCodec {
                 return BrainAccountSlot(
                     slotId: sid, label: str(s, "label") ?? sid,
                     state: str(stObj, "state") ?? str(s, "status") ?? "active",
-                    cooldownUntilMs: (stObj["until_epoch_ms"] as? NSNumber)?.int64Value,
+                    cooldownUntilMs: (stObj.object(forKey: "until_epoch_ms" as NSString) as? NSNumber)?.int64Value,
                     vaultKeyRef: str(s, "vault_key_ref")
                 )
             }
@@ -49,7 +67,7 @@ internal enum SovereignBrainCodec {
                 provider: str(ep, "provider") ?? id, brandIconId: str(ep, "brand_icon_id"),
                 enabled: bool(ep, "enabled", true), baseUrl: str(ep, "base_url"),
                 selectedModelId: str(ep, "selected_model_id"), models: models,
-                capabilities: (ep["capabilities"] as? [String]) ?? [], accountSlots: accSlots,
+                capabilities: strArr(ep, "capabilities"), accountSlots: accSlots,
                 networkRoute: BrainNetworkRoute.parse(str(ep, "network_route")),
                 externalGuardrail: BrainExternalGuardrail.parse(str(ep, "external_guardrail")),
                 installed: bool(ep, "installed"), loggedIn: bool(ep, "logged_in")
@@ -68,82 +86,83 @@ internal enum SovereignBrainCodec {
         )
     }
 
+    @inline(never)
     static func mergeConfig(_ cfg: SovereignBrainConfig, into root: inout [String: Any]) {
         let m = NSMutableDictionary(dictionary: root)
-        m["schema"] = cfg.schema; m["revision"] = cfg.revision
-        if let p = cfg.primaryEndpointId { m["primary_endpoint_id"] = p } else { m.removeObject(forKey: "primary_endpoint_id") }
-        m["reasoning_effort"] = cfg.reasoningEffort.rawValue
-        m["quota_failover_enabled"] = cfg.quotaFailoverEnabled
-        m["updated_at_epoch_ms"] = cfg.updatedAtEpochMs
+        set(m, "schema", cfg.schema); set(m, "revision", cfg.revision)
+        setOrDel(m, "primary_endpoint_id", cfg.primaryEndpointId)
+        set(m, "reasoning_effort", cfg.reasoningEffort.rawValue)
+        set(m, "quota_failover_enabled", cfg.quotaFailoverEnabled)
+        set(m, "updated_at_epoch_ms", cfg.updatedAtEpochMs)
 
         let slots = NSMutableDictionary(dictionary: sub(m, "scenario_slots"))
         for k in ["daily_thinking", "realtime_live", "fast_translate", "vision_gui", "privacy_local"] {
-            if let v = cfg.scenarioSlots[k] { slots[k] = v } else { slots.removeObject(forKey: k) }
+            setOrDel(slots, k, cfg.scenarioSlots[k])
         }
-        m["scenario_slots"] = slots
+        set(m, "scenario_slots", slots)
 
         let budget = NSMutableDictionary(dictionary: sub(m, "budget"))
-        budget["enabled"] = cfg.budgetEnabled; budget["auto_degrade_to_local"] = cfg.budgetAutoDegradeToLocal
+        set(budget, "enabled", cfg.budgetEnabled); set(budget, "auto_degrade_to_local", cfg.budgetAutoDegradeToLocal)
         put(budget, "daily_usd_cap", cfg.budgetDailyUsdCap)
-        m["budget"] = budget
+        set(m, "budget", budget)
 
-        let existingById = Dictionary(uniqueKeysWithValues: arr(m, "endpoints").compactMap { e in str(e, "id").map { ($0, e) } })
-        m["endpoints"] = cfg.endpoints.map { ep -> NSMutableDictionary in
-            let obj = existingById[ep.id].map { NSMutableDictionary(dictionary: $0) } ?? NSMutableDictionary()
-            obj["id"] = ep.id; obj["display_name"] = ep.displayName; obj["kind"] = ep.effectiveKind.rawValue
-            obj["provider"] = ep.provider; obj["enabled"] = ep.enabled; obj["installed"] = ep.installed
-            obj["logged_in"] = ep.loggedIn; obj["network_route"] = ep.networkRoute.rawValue
-            if let bid = ep.brandIconId { obj["brand_icon_id"] = bid } else { obj.removeObject(forKey: "brand_icon_id") }
-            if let url = ep.baseUrl, !url.isEmpty { obj["base_url"] = url } else { obj.removeObject(forKey: "base_url") }
-            if let sel = ep.selectedModelId, !sel.isEmpty { obj["selected_model_id"] = sel } else { obj.removeObject(forKey: "selected_model_id") }
-            if ep.effectiveKind == .externalAgent { obj["external_guardrail"] = ep.externalGuardrail.rawValue }
-            obj["capabilities"] = ep.capabilities
-
-            let prevModels = Dictionary(uniqueKeysWithValues: arr(obj, "models").compactMap { mo in str(mo, "id").map { ($0, mo) } })
-            obj["models"] = ep.models.map { mod -> NSMutableDictionary in
-                let mo = prevModels[mod.id].map { NSMutableDictionary(dictionary: $0) } ?? NSMutableDictionary()
-                mo["id"] = mod.id; mo["display_name"] = mod.displayName
-                mo["capabilities"] = mod.capabilities; mo["supports_reasoning"] = mod.supportsReasoning
-                mo["deprecated"] = mod.deprecated
-                if let rep = mod.suggestedReplacement { mo["suggested_replacement"] = rep } else { mo.removeObject(forKey: "suggested_replacement") }
-                if mod.benchStatus != nil || mod.ttftMs != nil || mod.tokPerSec != nil {
-                    let b = NSMutableDictionary(dictionary: sub(mo, "benchmark"))
-                    put(b, "status", mod.benchStatus)
-                    if let ttft = mod.ttftMs { b["ttft_ms"] = ttft } else { b.removeObject(forKey: "ttft_ms") }
-                    if let tps = mod.tokPerSec { b["tok_per_sec"] = tps } else { b.removeObject(forKey: "tok_per_sec") }
-                    mo["benchmark"] = b
-                } else {
-                    mo.removeObject(forKey: "benchmark")
-                }
-                return mo
-            }
-
-            let prevSlots = Dictionary(uniqueKeysWithValues: arr(obj, "account_slots").compactMap { s in str(s, "slot_id").map { ($0, s) } })
-            obj["account_slots"] = ep.accountSlots.map { sl -> NSMutableDictionary in
-                let so = prevSlots[sl.slotId].map { NSMutableDictionary(dictionary: $0) } ?? NSMutableDictionary()
-                so["slot_id"] = sl.slotId; so["label"] = sl.label
-                if let vref = sl.vaultKeyRef { so["vault_key_ref"] = vref } else { so.removeObject(forKey: "vault_key_ref") }
-                let st = NSMutableDictionary(dictionary: sub(so, "status"))
-                st["state"] = sl.state
-                if let until = sl.cooldownUntilMs { st["until_epoch_ms"] = until } else { st.removeObject(forKey: "until_epoch_ms") }
-                so["status"] = st
-                return so
-            }
-            return obj
-        }
+        let existingById = indexBy(arr(m, "endpoints"), "id")
+        set(m, "endpoints", cfg.endpoints.map { mergeEndpoint($0, existingById: existingById) })
         stripPlaintextSecretsObj(m)
         if let converted = m as? [String: Any] { root = converted }
     }
 
+    @inline(never)
+    private static func mergeEndpoint(_ ep: BrainEndpointEntry, existingById: [String: NSDictionary]) -> NSMutableDictionary {
+        let obj = cloneOrNew(existingById, ep.id)
+        set(obj, "id", ep.id); set(obj, "display_name", ep.displayName); set(obj, "kind", ep.effectiveKind.rawValue)
+        set(obj, "provider", ep.provider); set(obj, "enabled", ep.enabled); set(obj, "installed", ep.installed)
+        set(obj, "logged_in", ep.loggedIn); set(obj, "network_route", ep.networkRoute.rawValue)
+        setOrDel(obj, "brand_icon_id", ep.brandIconId)
+        setNonEmptyOrDel(obj, "base_url", ep.baseUrl)
+        setNonEmptyOrDel(obj, "selected_model_id", ep.selectedModelId)
+        if ep.effectiveKind == .externalAgent { set(obj, "external_guardrail", ep.externalGuardrail.rawValue) }
+        set(obj, "capabilities", ep.capabilities)
+
+        let prevModels = indexBy(arr(obj, "models"), "id")
+        set(obj, "models", ep.models.map { mod -> NSMutableDictionary in
+            let mo = cloneOrNew(prevModels, mod.id)
+            set(mo, "id", mod.id); set(mo, "display_name", mod.displayName)
+            set(mo, "capabilities", mod.capabilities); set(mo, "supports_reasoning", mod.supportsReasoning)
+            set(mo, "deprecated", mod.deprecated)
+            setOrDel(mo, "suggested_replacement", mod.suggestedReplacement)
+            if mod.benchStatus != nil || mod.ttftMs != nil || mod.tokPerSec != nil {
+                let b = NSMutableDictionary(dictionary: sub(mo, "benchmark"))
+                put(b, "status", mod.benchStatus); setOrDel(b, "ttft_ms", mod.ttftMs); setOrDel(b, "tok_per_sec", mod.tokPerSec)
+                set(mo, "benchmark", b)
+            } else {
+                mo.removeObject(forKey: "benchmark" as NSString)
+            }
+            return mo
+        })
+
+        let prevSlots = indexBy(arr(obj, "account_slots"), "slot_id")
+        set(obj, "account_slots", ep.accountSlots.map { sl -> NSMutableDictionary in
+            let so = cloneOrNew(prevSlots, sl.slotId)
+            set(so, "slot_id", sl.slotId); set(so, "label", sl.label)
+            setOrDel(so, "vault_key_ref", sl.vaultKeyRef)
+            let st = NSMutableDictionary(dictionary: sub(so, "status"))
+            set(st, "state", sl.state); setOrDel(st, "until_epoch_ms", sl.cooldownUntilMs)
+            set(so, "status", st)
+            return so
+        })
+        return obj
+    }
+
     private static func stripPlaintextSecretsObj(_ m: NSMutableDictionary) {
-        for k in ["api_key", "apiKey", "secret", "token", "password", "raw_key"] { m.removeObject(forKey: k) }
+        for k in ["api_key", "apiKey", "secret", "token", "password", "raw_key"] { m.removeObject(forKey: k as NSString) }
         for case let k as String in Array(m.allKeys) {
-            if let s = m[k] as? NSDictionary {
-                let copy = NSMutableDictionary(dictionary: s); stripPlaintextSecretsObj(copy); m[k] = copy
-            } else if let list = m[k] as? [NSDictionary] {
-                m[k] = list.map { item -> NSMutableDictionary in
+            if let s = m.object(forKey: k as NSString) as? NSDictionary {
+                let copy = NSMutableDictionary(dictionary: s); stripPlaintextSecretsObj(copy); set(m, k, copy)
+            } else if let list = m.object(forKey: k as NSString) as? [NSDictionary] {
+                set(m, k, list.map { item -> NSMutableDictionary in
                     let copy = NSMutableDictionary(dictionary: item); stripPlaintextSecretsObj(copy); return copy
-                }
+                })
             }
         }
     }

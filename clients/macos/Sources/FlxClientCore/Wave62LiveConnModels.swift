@@ -9,12 +9,12 @@ public enum LiveConnStateFilter: String, CaseIterable, Equatable, Sendable, Iden
 }
 
 /// Lifecycle state of a tracked connection (`active` | `closed`), matching `ConnState`.
-public enum LiveConnState: String, Codable, Equatable, Sendable {
+public enum LiveConnState: String, FlxDecodeOnlyModel, Equatable, Sendable {
     case active, closed
 }
 
 /// Whitelisted roaming trigger reasons (`interface_change` | `wake` | `manual`), matching `RoamReason`.
-public enum NetworkRoamReason: String, Codable, Equatable, Sendable {
+public enum NetworkRoamReason: String, FlxDecodeOnlyModel, Equatable, Sendable {
     case interfaceChange = "interface_change"
     case wake
     case manual
@@ -39,15 +39,16 @@ public struct LiveConnRecord: FlxDecodeOnlyModel, Identifiable, FlxTestEquatable
     public let durationMs: UInt64
 
     public init(from decoder: Decoder) throws {
-        let c = try decoder.container(keyedBy: FlxKey.self)
-        id = try c.req("id"); network = try c.req("network")
-        host = try c.req("host"); port = try c.req("port")
-        ruleType = try c.req("rule_type"); rulePayload = try c.str("rule_payload")
-        group = try c.opt("group"); outbound = try c.req("outbound")
-        circleId = try c.opt("circle_id"); state = try c.req("state")
-        uploadBytes = try c.req("upload_bytes"); downloadBytes = try c.req("download_bytes")
-        startedAtMs = try c.req("started_at_ms"); closedAtMs = try c.opt("closed_at_ms")
-        durationMs = try c.req("duration_ms")
+        var d = try FlxDecodeBox(decoder)
+        id = d.reqStr("id"); network = d.reqStr("network")
+        host = d.reqStr("host"); port = d.reqU16("port")
+        ruleType = d.reqStr("rule_type"); rulePayload = d.str("rule_payload")
+        group = d.optStr("group"); outbound = d.reqStr("outbound")
+        circleId = d.optStr("circle_id"); state = d.req("state", .active)
+        uploadBytes = d.reqU64("upload_bytes"); downloadBytes = d.reqU64("download_bytes")
+        startedAtMs = d.reqU64("started_at_ms"); closedAtMs = d.optU64("closed_at_ms")
+        durationMs = d.reqU64("duration_ms")
+        try d.finish()
     }
 
     public init(
@@ -161,12 +162,13 @@ public struct LiveConnStatsSnapshot: FlxDecodeOnlyModel, FlxTestEquatable {
     public let byOutbound: [String: OutboundConnStats]
 
     public init(from decoder: Decoder) throws {
-        let c = try decoder.container(keyedBy: FlxKey.self)
-        stateVersion = try c.u64("state_version"); activeCount = try c.req("active_count")
-        closedHistoryCount = try c.req("closed_history_count"); maxActiveConns = try c.req("max_active_conns")
-        maxHistoryConns = try c.req("max_history_conns"); totalOpened = try c.req("total_opened")
-        totalClosed = try c.req("total_closed"); totalUploadBytes = try c.req("total_upload_bytes")
-        totalDownloadBytes = try c.req("total_download_bytes"); byOutbound = (try c.opt("by_outbound")) ?? [:]
+        var d = try FlxDecodeBox(decoder)
+        stateVersion = d.u64("state_version"); activeCount = d.reqInt("active_count")
+        closedHistoryCount = d.reqInt("closed_history_count"); maxActiveConns = d.reqInt("max_active_conns")
+        maxHistoryConns = d.reqInt("max_history_conns"); totalOpened = d.reqU64("total_opened")
+        totalClosed = d.reqU64("total_closed"); totalUploadBytes = d.reqU64("total_upload_bytes")
+        totalDownloadBytes = d.reqU64("total_download_bytes"); byOutbound = d.opt("by_outbound") ?? [:]
+        try d.finish()
     }
 }
 
@@ -192,16 +194,17 @@ public struct NetworkRoamReport: FlxDecodeOnlyModel, FlxTestEquatable {
     public let lastRoamAtMs: UInt64
 
     public init(from decoder: Decoder) throws {
-        let c = try decoder.container(keyedBy: FlxKey.self)
-        stateVersion = try c.u64("state_version"); debounced = try c.req("debounced")
-        roamEpoch = try c.req("roam_epoch"); roamCount = try c.req("roam_count")
-        reason = try c.req("reason"); circleId = try c.opt("circle_id")
-        closeStaleConns = try c.req("close_stale_conns"); probeTimeoutMs = try c.req("probe_timeout_ms")
-        closedConns = try c.req("closed_conns"); closedTunnels = try c.req("closed_tunnels")
-        refreshedCircles = try c.req("refreshed_circles"); refreshedPeers = try c.req("refreshed_peers")
-        skippedRevokedPeers = try c.req("skipped_revoked_peers"); ladderReset = try c.req("ladder_reset")
-        ladderScopesRefreshed = try c.req("ladder_scopes_refreshed"); clearedSessions = try c.req("cleared_sessions")
-        clearedDnsEntries = try c.req("cleared_dns_entries"); lastRoamAtMs = try c.req("last_roam_at_ms")
+        var d = try FlxDecodeBox(decoder)
+        stateVersion = d.u64("state_version"); debounced = d.reqBool("debounced")
+        roamEpoch = d.reqU64("roam_epoch"); roamCount = d.reqU64("roam_count")
+        reason = d.req("reason", .manual); circleId = d.optStr("circle_id")
+        closeStaleConns = d.reqBool("close_stale_conns"); probeTimeoutMs = d.reqU64("probe_timeout_ms")
+        closedConns = d.reqInt("closed_conns"); closedTunnels = d.reqInt("closed_tunnels")
+        refreshedCircles = d.reqArr("refreshed_circles"); refreshedPeers = d.reqInt("refreshed_peers")
+        skippedRevokedPeers = d.reqInt("skipped_revoked_peers"); ladderReset = d.reqBool("ladder_reset")
+        ladderScopesRefreshed = d.reqInt("ladder_scopes_refreshed"); clearedSessions = d.reqInt("cleared_sessions")
+        clearedDnsEntries = d.reqInt("cleared_dns_entries"); lastRoamAtMs = d.reqU64("last_roam_at_ms")
+        try d.finish()
     }
 }
 
@@ -225,16 +228,17 @@ public struct NetworkRoamStatusSnapshot: FlxDecodeOnlyModel, FlxTestEquatable {
     public let circleProbeTimestampsMs: [String: UInt64]
 
     public init(from decoder: Decoder) throws {
-        let c = try decoder.container(keyedBy: FlxKey.self)
-        stateVersion = try c.u64("state_version"); roamEpoch = try c.req("roam_epoch")
-        roamCount = try c.req("roam_count"); suppressedDebounces = try c.req("suppressed_debounces")
-        inFlight = try c.req("in_flight"); lastRoamAtMs = try c.opt("last_roam_at_ms")
-        lastReason = try c.opt("last_reason"); lastCircleId = try c.opt("last_circle_id")
-        closedConns = try c.req("closed_conns"); closedTunnels = try c.req("closed_tunnels")
-        refreshedCircles = try c.req("refreshed_circles"); refreshedPeers = try c.req("refreshed_peers")
-        skippedRevokedPeers = try c.req("skipped_revoked_peers"); ladderReset = try c.req("ladder_reset")
-        ladderScopesRefreshed = try c.req("ladder_scopes_refreshed")
-        circleProbeTimestampsMs = (try c.opt("circle_probe_timestamps_ms")) ?? [:]
+        var d = try FlxDecodeBox(decoder)
+        stateVersion = d.u64("state_version"); roamEpoch = d.reqU64("roam_epoch")
+        roamCount = d.reqU64("roam_count"); suppressedDebounces = d.reqU64("suppressed_debounces")
+        inFlight = d.reqBool("in_flight"); lastRoamAtMs = d.optU64("last_roam_at_ms")
+        lastReason = d.opt("last_reason"); lastCircleId = d.optStr("last_circle_id")
+        closedConns = d.reqInt("closed_conns"); closedTunnels = d.reqInt("closed_tunnels")
+        refreshedCircles = d.reqArr("refreshed_circles"); refreshedPeers = d.reqInt("refreshed_peers")
+        skippedRevokedPeers = d.reqInt("skipped_revoked_peers"); ladderReset = d.reqBool("ladder_reset")
+        ladderScopesRefreshed = d.reqInt("ladder_scopes_refreshed")
+        circleProbeTimestampsMs = d.opt("circle_probe_timestamps_ms") ?? [:]
+        try d.finish()
     }
 }
 

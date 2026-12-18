@@ -23,12 +23,12 @@ enum SettingsExtraSectionsUI {
 
         let controlCard = stackedCard(title: localeStore.ui("settings.proxy.section_control"), p: p, rows: [
             labeledRow(icon: "power.circle", title: localeStore.ui("settings.sysproxy_state"), p: p, trailing: flxHList(spacing: 8, [
-                CraftStatusDot(color: viewModel.isSysProxyEnabled ? p.statusGreen : p.textTertiary, size: 6),
-                flxText(localeStore.ui(viewModel.isSysProxyEnabled ? "settings.sysproxy_on" : "settings.sysproxy_off"), 12, .regular, p.textSecondary),
+                CraftStatusDot(color: viewModel.isSysProxyEnabled ? p.statusGreen : p.textTertiary),
+                flxUi(localeStore, viewModel.isSysProxyEnabled ? "settings.sysproxy_on" : "settings.sysproxy_off", 12, .regular, p.textSecondary),
                 CraftToggleSwitch(isOn: viewModel.isSysProxyEnabled, activeColor: p.accent, palette: p, compact: true, accessibilityLabel: localeStore.ui("settings.sysproxy_state")) { next in
                     viewModel.requestMasterSwitchFromUI(next); onSaved()
                 }
-            ])).flxPad(.horizontal, 16).flxFrame(height: 50),
+            ])).flxPadH(16).flxFrame(height: 50),
             labeledRow(icon: "network", title: localeStore.ui("settings.local_proxy"), p: p, trailing: flxHList(spacing: 8, [
                 flxText(listenAddr, 12, .medium, p.textPrimary, .monospaced).ltrTechnicalField(),
                 CraftBorderedButton(title: localeStore.ui("settings.proxy.copy_addr"), height: 28, horizontalPadding: 12, palette: p, disabled: listenAddr == "—") {
@@ -36,7 +36,7 @@ enum SettingsExtraSectionsUI {
                     NSPasteboard.general.setString(listenAddr, forType: .string)
                     onSaved()
                 }
-            ])).flxPad(.horizontal, 16).flxFrame(height: 50),
+            ])).flxPadH(16).flxFrame(height: 50),
             specToggleRow(key: "capture.tun_enabled", icon: "shield", vm: viewModel, loc: localeStore, p: p, onSaved: onSaved)
         ])
 
@@ -47,7 +47,7 @@ enum SettingsExtraSectionsUI {
                 palette: p
             ) { sel in
                 flxTask { await viewModel.requestIcebergSet(key: "routing.mode", value: .string(modes[sel].rawValue), reason: "settings routing mode"); onSaved() }
-            }).flxPad(.horizontal, 16).flxFrame(height: 50),
+            }).flxPadH(16).flxFrame(height: 50),
             labeledRow(
                 icon: "arrow.triangle.2.circlepath",
                 title: localeStore.ui("settings.auto_refresh_subs"),
@@ -56,10 +56,10 @@ enum SettingsExtraSectionsUI {
                 trailing: CraftToggleSwitch(isOn: viewModel.autoRefreshSubscriptionsEnabled, activeColor: p.accent, palette: p, compact: true) { next in
                     viewModel.setAutoRefreshSubscriptions(next); onSaved()
                 }
-            ).flxPad(flxEdge(16, 11))
+            ).flxPad(16, 11)
         ])
 
-        return flxVList(alignment: .leading, spacing: 16, [controlCard, routingCard])
+        return flxVL(16, [controlCard, routingCard])
     }
 
     @inline(never)
@@ -88,12 +88,12 @@ enum SettingsExtraSectionsUI {
                 hint: localeStore.ui("settings.mesh.peers_summary", params: ["online": "\(onlinePeers)", "total": "\(totalPeers)"]),
                 p: p,
                 trailing: flxHList(spacing: 8, [
-                    onlinePeers > 0 ? CraftStatusDot(color: p.statusGreen, size: 6) : AnyView(EmptyView()),
+                    onlinePeers > 0 ? CraftStatusDot(color: p.statusGreen) : AnyView(EmptyView()),
                     CraftBorderedButton(title: localeStore.ui("settings.mesh.manage_devices"), height: 28, horizontalPadding: 12, palette: p) {
                         viewModel.selectPage(.devices); openMainWindow?()
                     }
                 ])
-            ).flxPad(flxEdge(16, 12)),
+            ).flxPad(16, 12),
             labeledRow(
                 icon: "arrow.triangle.branch",
                 title: localeStore.ui("settings.mesh.egress_share"),
@@ -106,7 +106,7 @@ enum SettingsExtraSectionsUI {
                 ) { idx in
                     flxTask { await viewModel.setShareEgressPolicy(sharePolicies[idx]); onSaved() }
                 }
-            ).flxPad(.horizontal, 16).flxFrame(height: 48)
+            ).flxPadH(16).flxFrame(height: 48)
         ])
 
         let circles = viewModel.wave3031.circles
@@ -118,14 +118,14 @@ enum SettingsExtraSectionsUI {
             let sel = c.circleId == activeCircle?.circleId
             return _flxPlainBtn(
                 flxText(c.displayName, 11.5, sel ? .semibold : .medium, sel ? p.sidebarSelectedText : p.textSecondary)
-                    .flxPad(.horizontal, 10).flxFrame(height: 24)
-                    .craftBoxSurface(fill: sel ? p.tileSelectedFill : p.badgeFill, border: sel ? p.tileSelectedBorder : .clear, radius: 6, lineWidth: 0.5)
+                    .flxPadH(10).flxFrame(height: 24)
+                    .craftBoxSurface(fill: sel ? p.tileSelectedFill : p.badgeFill, border: sel ? p.tileSelectedBorder : .clear, radius: 6)
             ) { viewModel.wave3031.selectedCircleId = c.circleId }
         })
         let circlesCard = stackedCard(title: localeStore.ui("settings.mesh.circles_title"), p: p, rows: [
-            flxHList(spacing: 8, [pills, flxSpacer()]).flxPad(flxEdge(16, 12))
+            flxHList(spacing: 8, [pills, flxSpacer()]).flxPad(16, 12)
         ])
-        return flxVList(alignment: .leading, spacing: 16, [statusCard, circlesCard])
+        return flxVL(16, [statusCard, circlesCard])
     }
 
     @inline(never)
@@ -146,31 +146,31 @@ enum SettingsExtraSectionsUI {
             trailing: CraftToggleSwitch(isOn: val, activeColor: p.accent, palette: p, compact: true) { next in
                 flxTask { await vm.requestIcebergSet(key: key, value: .bool(next), reason: "settings proxy toggle"); onSaved() }
             }
-        ).flxPad(flxEdge(16, 10))
+        ).flxPad(16, 10)
     }
 
     @inline(never)
     private static func stackedCard(title: String, p: FlxCraftPalette, rows: [AnyView]) -> AnyView {
         var stacked: [AnyView] = []
         for idx in 0..<rows.count {
-            if idx > 0 { stacked.append(flxDivider(p.hairline).flxPad(.horizontal, 16)) }
+            if idx > 0 { stacked.append(flxDivider(p.hairline).flxPadH(16)) }
             stacked.append(rows[idx])
         }
-        return flxVList(alignment: .leading, spacing: 8, [
+        return flxVL(8, [
             flxText(title, 11.5, .medium, p.textSecondary).flxPad(.leading, 4),
-            flxVList(spacing: 0, stacked).craftElevatedCard(palette: p, cornerRadius: 12)
+            flxVList(spacing: 0, stacked).craftElevatedCard(palette: p)
         ])
     }
 
     @inline(never)
     private static func labeledRow(icon: String, title: String, hint: String? = nil, p: FlxCraftPalette, trailing: AnyView) -> AnyView {
         let textPart: AnyView = hint.map { h in
-            flxVList(alignment: .leading, spacing: 2, [
+            flxVL(2, [
                 flxText(title, 13, .medium, p.textPrimary).flxLineLimit(1),
                 flxText(h, 11, .regular, p.textTertiary).flxLineLimit(1)
             ])
         } ?? flxText(title, 13, .medium, p.textPrimary).flxLineLimit(1)
-        return flxHList(alignment: .center, spacing: 12, [
+        return flxHL(12, [
             flxHList(spacing: 8, [flxIcon(icon, 13.5, .regular, p.textSecondary).flxFrame(width: 18), textPart]),
             flxSpacer(12), trailing
         ])

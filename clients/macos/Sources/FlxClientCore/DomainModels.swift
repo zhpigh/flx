@@ -22,10 +22,11 @@ public struct PendingTransaction: FlxDecodeOnlyModel, FlxTestEquatable, Identifi
     #endif
 
     public init(from decoder: Decoder) throws {
-        let c = try decoder.container(keyedBy: FlxKey.self)
-        txId = try c.req("tx_id"); snapshotId = try c.req("snapshot_id"); actorId = try c.req("actor_id")
-        reason = try c.req("reason"); deadlineMs = try c.req("deadline_ms")
-        proposedMode = try c.req("proposed_mode"); proposedOutbound = try c.req("proposed_outbound")
+        var d = try FlxDecodeBox(decoder)
+        txId = d.reqStr("tx_id"); snapshotId = d.reqStr("snapshot_id"); actorId = d.reqStr("actor_id")
+        reason = d.reqStr("reason"); deadlineMs = d.reqU64("deadline_ms")
+        proposedMode = d.req("proposed_mode", .rule); proposedOutbound = d.reqStr("proposed_outbound")
+        try d.finish()
     }
 
     public init(
@@ -101,19 +102,20 @@ public struct StatusSnapshot: FlxDecodeOnlyModel, FlxTestEquatable {
     #endif
 
     public init(from decoder: Decoder) throws {
-        let c = try decoder.container(keyedBy: FlxKey.self)
-        stateVersion = try c.req("state_version"); mode = try c.req("mode")
-        selectedOutbound = try c.req("selected_outbound"); theme = try c.req("theme")
-        effectiveTheme = try c.req("effective_theme"); locale = try c.req("locale")
-        activeLocale = try c.req("active_locale"); fakeIp = try c.req("fake_ip")
-        sniffing = try c.req("sniffing"); killSwitch = try c.req("kill_switch")
-        nodeCount = try c.req("node_count"); activeLeases = try c.req("active_leases")
-        activeIsolatedProxies = try c.req("active_isolated_proxies"); pendingTx = try c.opt("pending_tx")
-        availableThemes = try c.opt("available_themes"); supportedLocalesCount = try c.opt("supported_locales_count")
-        mixedListen = try c.opt("mixed_listen"); tunCapability = try c.opt("tun_capability")
-        sysproxyEnabled = try c.opt("sysproxy_enabled"); lastRttMs = try c.opt("last_rtt_ms")
-        dnsHealth = try c.opt("dns_health"); quarantinedCount = try c.opt("quarantined_count")
-        healthyCount = try c.opt("healthy_count")
+        var d = try FlxDecodeBox(decoder)
+        stateVersion = d.reqU64("state_version"); mode = d.req("mode", .rule)
+        selectedOutbound = d.reqStr("selected_outbound"); theme = d.req("theme", .system)
+        effectiveTheme = d.req("effective_theme", .dark); locale = d.reqStr("locale")
+        activeLocale = d.reqStr("active_locale"); fakeIp = d.reqBool("fake_ip")
+        sniffing = d.reqBool("sniffing"); killSwitch = d.reqBool("kill_switch")
+        nodeCount = d.reqInt("node_count"); activeLeases = d.reqInt("active_leases")
+        activeIsolatedProxies = d.reqInt("active_isolated_proxies"); pendingTx = d.opt("pending_tx")
+        availableThemes = d.opt("available_themes"); supportedLocalesCount = d.optInt("supported_locales_count")
+        mixedListen = d.optStr("mixed_listen"); tunCapability = d.opt("tun_capability")
+        sysproxyEnabled = d.optBool("sysproxy_enabled"); lastRttMs = d.optU64("last_rtt_ms")
+        dnsHealth = d.opt("dns_health"); quarantinedCount = d.optInt("quarantined_count")
+        healthyCount = d.optInt("healthy_count")
+        try d.finish()
     }
 
     public init(
@@ -165,12 +167,13 @@ public struct OutboundNode: FlxDecodeOnlyModel, FlxTestEquatable, Identifiable {
     #endif
 
     public init(from decoder: Decoder) throws {
-        let c = try decoder.container(keyedBy: FlxKey.self)
-        name = try c.req("name"); protocolName = try c.req("protocol")
-        server = try c.str("server"); port = try c.opt("port") ?? 0
-        credentialRef = try c.opt("credential_ref"); transportOptions = try c.opt("transport_options")
-        group = try c.opt("group"); lastRttMs = try c.opt("last_rtt_ms")
-        isInfoNode = try c.flag("is_info_node")
+        var d = try FlxDecodeBox(decoder)
+        name = d.reqStr("name"); protocolName = d.reqStr("protocol")
+        server = d.str("server"); port = d.opt("port") ?? 0
+        credentialRef = d.optStr("credential_ref"); transportOptions = d.opt("transport_options")
+        group = d.optStr("group"); lastRttMs = d.optU64("last_rtt_ms")
+        isInfoNode = d.flag("is_info_node")
+        try d.finish()
     }
 
     public init(
@@ -326,12 +329,13 @@ public struct DiagnoseReport: FlxDecodeOnlyModel, FlxTestEquatable {
     #endif
 
     public init(from decoder: Decoder) throws {
-        let c = try decoder.container(keyedBy: FlxKey.self)
-        url = try c.req("url"); host = try c.req("host"); port = try c.req("port")
-        fakeIp = try c.opt("fake_ip"); matchedRule = try c.req("matched_rule")
-        selectedOutbound = try c.req("selected_outbound"); outboundProtocol = try c.req("outbound_protocol")
-        outcome = try c.req("outcome"); probeOk = try c.req("probe_ok"); latencyMs = try c.opt("latency_ms")
-        steps = try c.req("steps"); advice = try c.req("advice"); diagnostic = try c.opt("diagnostic")
+        var d = try FlxDecodeBox(decoder)
+        url = d.reqStr("url"); host = d.reqStr("host"); port = d.reqU16("port")
+        fakeIp = d.optStr("fake_ip"); matchedRule = d.reqStr("matched_rule")
+        selectedOutbound = d.reqStr("selected_outbound"); outboundProtocol = d.reqStr("outbound_protocol")
+        outcome = d.reqStr("outcome"); probeOk = d.reqBool("probe_ok"); latencyMs = d.optU64("latency_ms")
+        steps = d.req("steps", []); advice = d.req("advice", LocalizedTriplet(key: "", localized: "")); diagnostic = d.optStr("diagnostic")
+        try d.finish()
     }
 
     public init(
@@ -376,11 +380,12 @@ public struct AuditEntry: FlxDecodeOnlyModel, FlxTestEquatable, Identifiable {
 
 extension AuditEntry {
     public init(from decoder: Decoder) throws {
-        let c = try decoder.container(keyedBy: FlxKey.self)
-        seq = try c.req("seq"); stateVersion = try c.req("state_version")
-        timestampMs = try c.req("timestamp_ms"); stage = try c.req("stage"); code = try c.req("code")
-        elapsedMs = try c.req("elapsed_ms"); actorId = try c.req("actor_id"); reason = try c.req("reason")
-        snapshotId = try c.opt("snapshot_id"); before = try c.opt("before"); after = try c.opt("after")
-        messageKey = try c.req("message_key"); params = try c.req("params")
+        var d = try FlxDecodeBox(decoder)
+        seq = d.reqU64("seq"); stateVersion = d.reqU64("state_version")
+        timestampMs = d.reqU64("timestamp_ms"); stage = d.reqStr("stage"); code = d.req("code", .ok)
+        elapsedMs = d.reqU64("elapsed_ms"); actorId = d.reqStr("actor_id"); reason = d.reqStr("reason")
+        snapshotId = d.optStr("snapshot_id"); before = d.optStr("before"); after = d.optStr("after")
+        messageKey = d.reqStr("message_key"); params = d.req("params", [:])
+        try d.finish()
     }
 }

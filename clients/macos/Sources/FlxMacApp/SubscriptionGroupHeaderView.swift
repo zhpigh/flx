@@ -116,14 +116,13 @@ struct SubscriptionGroupHeader: View {
         btnItems.append(flxNumericText("\(count)", 10.5, .regular, palette.textTertiary).ltrTechnicalField())
         btnItems.append(flxSpacer(4))
 
+        let menuItems = buildGroupMenuItems()
         var rows: [AnyView] = [
             flxHList(spacing: 4, [
                 _flxPlainBtn(flxHList(spacing: 5, btnItems).flxShapeRect(), action: onToggle),
-                Menu { groupMenuItems } label: {
-                    flxIcon("ellipsis", 11, .medium, isMenuHovered ? palette.textPrimary : palette.textSecondary)
-                        .flxFrame(width: 22, height: 20).craftBg(isMenuHovered ? palette.rowSelectedFill : .clear, radius: 5).flxShapeRR(5)
-                }
-                .flxBorderlessMenu(hiddenIndicator: true).flxFixed(horizontal: true, vertical: true)
+                flxMenu(menuItems, label: flxIcon("ellipsis", 11, .medium, isMenuHovered ? palette.textPrimary : palette.textSecondary)
+                    .flxFrame(width: 22, height: 20).craftBg(isMenuHovered ? palette.rowSelectedFill : .clear, radius: 5).flxShapeRR(5),
+                    fixed: true)
                 .flxHelp(localeStore.ui("nodes.group_actions_help"))
                 .flxOpacity(isHeaderHovered || isMenuHovered ? 1 : 0).flxHover { isMenuHovered = $0 }
             ])
@@ -142,47 +141,31 @@ struct SubscriptionGroupHeader: View {
             )
         }
 
-        return flxVList(alignment: .leading, spacing: 3, rows)
-            .flxPad(flxEdge(8, 6))
+        return flxVL(3, rows)
+            .flxPad(8, 6)
             .craftBoxSurface(fill: headerFill, border: headerBorderColor, radius: 8, lineWidth: isDropTargeted ? 1.0 : 0.5)
             .flxShapeRR(8)
             .animation(.easeOut(duration: 0.12), value: isHeaderHovered)
             .animation(.easeOut(duration: 0.12), value: isDropTargeted)
             .flxHover { isHeaderHovered = $0 }
-            .contextMenu { groupMenuItems }
-            .flxAny()
+            .flxContextMenu(menuItems)
     }
 
-    @ViewBuilder
-    private var groupMenuItems: some View {
+    private func buildGroupMenuItems() -> [FlxMenuItem] {
+        var items: [FlxMenuItem] = []
         if isRealSubscription, let onRefreshSubscription {
-            Button(action: onRefreshSubscription) {
-                Label(localeStore.ui("subs.refresh_one"), systemImage: "arrow.clockwise")
-            }
-            .flxDisabled(isBusy)
+            items.append(.item(localeStore.ui("subs.refresh_one"), icon: "arrow.clockwise", disabled: isBusy, action: onRefreshSubscription))
         }
-        Button(action: onTestGroup) {
-            Label(localeStore.ui("nodes.ctx_test_group"), systemImage: "gauge.with.needle")
-        }
-        .flxDisabled(isBusy || !hasRoutableNodes)
+        items.append(.item(localeStore.ui("nodes.ctx_test_group"), icon: "gauge.with.needle", disabled: isBusy || !hasRoutableNodes, action: onTestGroup))
         if isManualGroup {
-            Button(action: onAddNode) {
-                Label(localeStore.ui("nodes.ctx_add_node"), systemImage: "plus")
-            }
-            Button(action: onCleanTimedOut) {
-                Label(localeStore.ui("subs.clean_timeout"), systemImage: "bolt.slash")
-            }
-            .flxDisabled(isBusy || !hasTimedOutNodes)
+            items.append(.item(localeStore.ui("nodes.ctx_add_node"), icon: "plus", action: onAddNode))
+            items.append(.item(localeStore.ui("subs.clean_timeout"), icon: "bolt.slash", disabled: isBusy || !hasTimedOutNodes, action: onCleanTimedOut))
         } else {
-            Button(action: onManageSubscriptions) {
-                Label(localeStore.ui("subs.manage"), systemImage: "rectangle.stack")
-            }
+            items.append(.item(localeStore.ui("subs.manage"), icon: "rectangle.stack", action: onManageSubscriptions))
         }
-        Divider()
-        Button(role: .destructive, action: onDeleteGroup) {
-            Label(localeStore.ui(isManualGroup ? "subs.clear_manual_menu" : "subs.delete_menu"), systemImage: "trash")
-        }
-        .flxDisabled(isBusy)
+        items.append(.divider)
+        items.append(.item(localeStore.ui(isManualGroup ? "subs.clear_manual_menu" : "subs.delete_menu"), icon: "trash", destructive: true, disabled: isBusy, action: onDeleteGroup))
+        return items
     }
 }
 

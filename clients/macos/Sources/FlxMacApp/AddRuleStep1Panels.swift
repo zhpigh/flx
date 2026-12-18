@@ -22,9 +22,9 @@ func AddRuleAppPickerPanel(
     let includeKids = includeChildProcesses.wrappedValue
     let contentView: AnyView
     if isScanningApps && installedApps.isEmpty {
-        contentView = flxText(localeStore.ui("rules.app_loading"), 12, .regular, palette.textSecondary).flxFlexFrame(maxWidth: .infinity, minHeight: 150)
+        contentView = flxUi(localeStore, "rules.app_loading", 12, .regular, palette.textSecondary).flxFlexFrame(maxWidth: .infinity, minHeight: 150)
     } else if filteredApps.isEmpty {
-        contentView = flxText(localeStore.ui("rules.app_empty"), 12, .regular, palette.textSecondary).flxFlexFrame(maxWidth: .infinity, minHeight: 150)
+        contentView = flxUi(localeStore, "rules.app_empty", 12, .regular, palette.textSecondary).flxFlexFrame(maxWidth: .infinity, minHeight: 150)
     } else {
         contentView = flxScroll(.vertical, indicators: true, flxLazyVList(spacing: 2, filteredApps.map { app in
             let isSelected = selectedApp.wrappedValue == app
@@ -32,11 +32,11 @@ func AddRuleAppPickerPanel(
             if let bundleId = app.bundleId { info.append(flxText(bundleId, 10.5, .regular, palette.textTertiary, .monospaced).flxLineLimit(1).ltrTechnicalField()) }
             var row: [AnyView] = [
                 Image(nsImage: InstalledAppsScanner.icon(forAppPath: app.appPath)).resizable().interpolation(.high).aspectRatio(contentMode: .fit).flxFrame(width: 18, height: 18),
-                flxVList(alignment: .leading, spacing: 1, info),
+                flxVL(1, info),
                 flxSpacer(8)
             ]
             if isSelected { row.append(flxIcon("checkmark", 11, .semibold, palette.accent)) }
-            return _flxPlainBtn(flxHList(spacing: 9, row).flxPad(flxEdge(8, 6)).craftBg(isSelected ? palette.rowSelectedFill : .clear, radius: 6).flxShapeRR(6)) {
+            return _flxPlainBtn(flxHList(spacing: 9, row).flxPad(8, 6).craftBg(isSelected ? palette.rowSelectedFill : .clear, radius: 6).flxShapeRR(6)) {
                 selectedApp.wrappedValue = app
             }
         }).flxPad(6)).flxFrame(height: 156)
@@ -48,13 +48,13 @@ func AddRuleAppPickerPanel(
     ]
     if includeKids { chkBox.append(flxIcon("checkmark", 8.5, .bold, palette.textOnAccent)) }
 
-    return flxVList(alignment: .leading, spacing: 8, [
+    return flxVL(8, [
         flxHList(spacing: 6, [
             flxIcon("magnifyingglass", 11.5, .regular, palette.textTertiary),
-            TextField(localeStore.ui("rules.app_search"), text: appSearchQuery).flxPlainTextField().flxSetFont(flxFont(12)).flxFg(palette.textPrimary)
-        ]).flxPad(.horizontal, 10).flxFrame(height: 28).craftBoxSurface(fill: palette.cardSurface, border: palette.cardBorder, radius: 7),
+            flxTextField(localeStore.ui("rules.app_search"), text: appSearchQuery, color: palette.textPrimary)
+        ]).flxPadH(10).flxFrame(height: 28).craftBoxSurface(fill: palette.cardSurface, border: palette.cardBorder, radius: 7),
         contentView.craftBoxSurface(fill: palette.cardSurface, border: palette.cardBorder, radius: 9),
-        _flxPlainBtn(flxHList(spacing: 7, [flxZList(chkBox), flxText(localeStore.ui("rules.app_include_children"), 12, .regular, palette.textSecondary)]).flxShapeRect()) {
+        _flxPlainBtn(flxHList(spacing: 7, [flxZList(chkBox), flxUi(localeStore, "rules.app_include_children", 12, .regular, palette.textSecondary)]).flxShapeRect()) {
             includeChildProcesses.wrappedValue.toggle()
         }
     ])
@@ -77,7 +77,7 @@ func AddRuleServicePackPanel(
         let desc = UiCopyCatalog.hasDirectTranslation(key: descKey, locale: "en") ? localeStore.ui(descKey) : pack.sampleDomains.joined(separator: ", ")
         var items: [AnyView] = [
             flxZList([flxRR(6).fill(palette.badgeFill).flxFrame(width: 24, height: 24), flxIcon(RuleVisuals.serviceSymbol(for: pack.id), 11.5, .medium, isSelected ? palette.accent : palette.textSecondary)]),
-            flxVList(alignment: .leading, spacing: 1, [
+            flxVL(1, [
                 flxText(title, 12.5, isSelected ? .semibold : .medium, palette.textPrimary).flxLineLimit(1),
                 flxText(desc, 11, .regular, palette.textSecondary).flxLineLimit(1)
             ]),
@@ -85,7 +85,7 @@ func AddRuleServicePackPanel(
             flxText(localeStore.ui("rules.pack_domains_count", params: ["count": "\(pack.domainCount)"]), 10.5, .regular, palette.textTertiary)
         ]
         if isSelected { items.append(flxIcon("checkmark", 11, .semibold, palette.accent)) }
-        return _flxPlainBtn(flxHList(spacing: 10, items).flxPad(flxEdge(8, 7)).craftBg(isSelected ? palette.rowSelectedFill : .clear, radius: 7).flxShapeRR(7)) { onSelectPack(pack) }
+        return _flxPlainBtn(flxHList(spacing: 10, items).flxPad(8, 7).craftBg(isSelected ? palette.rowSelectedFill : .clear, radius: 7).flxShapeRR(7)) { onSelectPack(pack) }
     }).flxPad(6)).flxFrame(height: 196).craftBoxSurface(fill: palette.cardSurface, border: palette.cardBorder, radius: 9)
 }
 
@@ -93,11 +93,10 @@ func AddRuleServicePackPanel(
 func AddRuleWebsitePanel(websiteInput: Binding<String>, parsedHost: String, palette: FlxCraftPalette, localeStore: GlobalLocaleStore) -> AnyView {
     let hint: AnyView = !parsedHost.isEmpty
         ? flxHList(spacing: 6, [CraftStatusDot(color: palette.statusGreen, size: 5.5), flxText(localeStore.ui("rules.website_preview", params: ["host": parsedHost]), 11.5, .medium, palette.statusGreen)])
-        : flxText(localeStore.ui("rules.website_hint"), 11.5, .regular, palette.textSecondary)
-    return flxVList(alignment: .leading, spacing: 8, [
-        TextField(localeStore.ui("rules.website_placeholder"), text: websiteInput)
-            .flxPlainTextField().flxSetFont(flxFont(12.5, .regular, .monospaced)).flxFg(palette.textPrimary)
-            .ltrTechnicalField().flxPad(.horizontal, 12).flxFrame(height: 36)
+        : flxUi(localeStore, "rules.website_hint", 11.5, .regular, palette.textSecondary)
+    return flxVL(8, [
+        flxTextField(localeStore.ui("rules.website_placeholder"), text: websiteInput, size: 12.5, design: .monospaced, color: palette.textPrimary)
+            .ltrTechnicalField().flxPadH(12).flxFrame(height: 36)
             .craftBoxSurface(fill: palette.cardSurface, border: palette.cardBorder, radius: 8),
         hint
     ]).flxPad(.vertical, 4)

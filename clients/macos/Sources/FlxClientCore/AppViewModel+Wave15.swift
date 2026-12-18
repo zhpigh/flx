@@ -218,6 +218,39 @@ public extension AppViewModel {
         }
     }
 
+    @inline(never)
+    private func collectSubRemovalAffected(_ trimmed: String) -> (Set<String>, Bool) {
+        let affected = Set(userNodes.filter { ($0.group?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "") == trimmed }.map(\.name))
+        let activeName = status?.selectedOutbound
+        return (affected, activeName.map { affected.contains($0) } ?? false)
+    }
+
+    @inline(never)
+    private func applySubRemovalCleanup(env: ResponseEnvelope, trimmed: String, affected: Set<String>) -> SubRemoveResult? {
+        lastEnvelope = env
+        guard env.ok, let res = env.facts.decode(SubRemoveResult.self) else {
+            showToast(localeStore.renderEnvelopeMessage(env), tone: .error, logToRuntime: true)
+            return nil
+        }
+        if !trimmed.isEmpty {
+            subscriptions.removeAll { $0.group == trimmed }
+            if subscriptionGroupOrder.contains(trimmed) {
+                subscriptionGroupOrder.removeAll { $0 == trimmed }
+                nodeOverrideStore.saveSubscriptionGroupOrder(subscriptionGroupOrder)
+            }
+        }
+        for name in affected {
+            latencyByNode.removeValue(forKey: name)
+            latencyFailedNodes.remove(name)
+            if nodeOverridePolicies.removeValue(forKey: name) != nil { nodeOverrideStore.savePolicies(nodeOverridePolicies) }
+            if inspectedNodeName == name { inspectedNodeName = nil }
+        }
+        let params: [String: String] = trimmed.isEmpty ? ["count": "\(res.removedNodesCount)"] : ["group": trimmed, "count": "\(res.removedNodesCount)"]
+        showToast(localeStore.ui(trimmed.isEmpty ? "subs.manual_cleared" : "subs.removed", params: params), tone: .success, logToRuntime: false)
+        appendRuntimeLog(category: .connection, source: .system, summary: localeStore.ui(trimmed.isEmpty ? "logs.ev_manual_cleared" : "logs.ev_sub_removed", params: params))
+        return res
+    }
+
     /// Remove a real subscription group (or clear manual ungrouped nodes when `group == ""`)
     /// via Wave 15B-Core `sub.remove`.
     @discardableResult
@@ -227,70 +260,19 @@ public extension AppViewModel {
         defer { isMutatingSubscription = false }
 
         let trimmed = group.trimmingCharacters(in: .whitespacesAndNewlines)
-        let affectedNames = Set(userNodes.filter {
-            ($0.group?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "") == trimmed
-        }.map(\.name))
-        let activeName = status?.selectedOutbound
-        let activeWasRemoved = activeName.map { affectedNames.contains($0) } ?? false
-
+        let (affectedNames, activeWasRemoved) = collectSubRemovalAffected(trimmed)
         let env = await transport.removeSubscription(
-            group: trimmed,
-            removeNodes: removeNodes,
+            group: trimmed, removeNodes: removeNodes,
             reason: trimmed.isEmpty ? "clear manual nodes" : "remove subscription \(trimmed)",
             locale: localeStore.requestedLocale
         )
-        lastEnvelope = env
-
-        guard env.ok, let res = env.facts.decode(SubRemoveResult.self) else {
-            let errText = localeStore.renderEnvelopeMessage(env)
-            showToast(errText, tone: .error, logToRuntime: true)
-            return nil
-        }
-
-        if !trimmed.isEmpty {
-            subscriptions.removeAll { $0.group == trimmed }
-            if subscriptionGroupOrder.contains(trimmed) {
-                subscriptionGroupOrder.removeAll { $0 == trimmed }
-                nodeOverrideStore.saveSubscriptionGroupOrder(subscriptionGroupOrder)
-            }
-        }
-        for name in affectedNames {
-            latencyByNode.removeValue(forKey: name)
-            latencyFailedNodes.remove(name)
-            if nodeOverridePolicies.removeValue(forKey: name) != nil {
-                nodeOverrideStore.savePolicies(nodeOverridePolicies)
-            }
-            if inspectedNodeName == name {
-                inspectedNodeName = nil
-            }
-        }
+        guard let res = applySubRemovalCleanup(env: env, trimmed: trimmed, affected: affectedNames) else { return nil }
         if activeWasRemoved && isModeOverriddenByNode {
             let prev = isReconcilingModeOverride
             isReconcilingModeOverride = true
             defer { isReconcilingModeOverride = prev }
             _ = await restoreGlobalPreferredMode(locale: localeStore.requestedLocale)
         }
-
-        let feedback: String
-        if trimmed.isEmpty {
-            feedback = localeStore.ui("subs.manual_cleared", params: ["count": "\(res.removedNodesCount)"])
-        } else {
-            feedback = localeStore.ui(
-                "subs.removed",
-                params: ["group": trimmed, "count": "\(res.removedNodesCount)"]
-            )
-        }
-        showToast(feedback, tone: .success, logToRuntime: false)
-        appendRuntimeLog(
-            category: .connection,
-            source: .system,
-            summary: trimmed.isEmpty
-                ? localeStore.ui("logs.ev_manual_cleared", params: ["count": "\(res.removedNodesCount)"])
-                : localeStore.ui(
-                    "logs.ev_sub_removed",
-                    params: ["group": trimmed, "count": "\(res.removedNodesCount)"]
-                )
-        )
         await refreshIfChanged(force: true)
         await refreshSubscriptionsList()
         return res

@@ -167,12 +167,13 @@ public struct LiquidStatusSnapshot: Decodable, FlxTestEquatable {
     public let endStateTruth: EgressTruth
 
     public init(from decoder: Decoder) throws {
-        let c = try decoder.container(keyedBy: FlxKey.self)
-        localNodeId = try c.req("local_node_id"); shareEgress = try c.req("share_egress")
-        pairedNodesCount = try c.req("paired_nodes_count"); verifiedEgressCount = try c.req("verified_egress_count")
-        activeEdgesCount = try c.req("active_edges_count"); activeRouteCacheCount = try c.req("active_route_cache_count")
-        activePinsCount = try c.req("active_pins_count"); hysteresisHolds = try c.req("hysteresis_holds")
-        routeSwitches = try c.req("route_switches"); endStateTruth = try c.req("end_state_truth")
+        var d = try FlxDecodeBox(decoder)
+        localNodeId = d.reqStr("local_node_id"); shareEgress = d.req("share_egress", .off)
+        pairedNodesCount = d.reqInt("paired_nodes_count"); verifiedEgressCount = d.reqInt("verified_egress_count")
+        activeEdgesCount = d.reqInt("active_edges_count"); activeRouteCacheCount = d.reqInt("active_route_cache_count")
+        activePinsCount = d.reqInt("active_pins_count"); hysteresisHolds = d.reqU64("hysteresis_holds")
+        routeSwitches = d.reqU64("route_switches"); endStateTruth = d.req("end_state_truth", .unreachable)
+        try d.finish()
     }
 
     public init(
@@ -211,11 +212,12 @@ public struct LiquidAlternative: Decodable, FlxTestEquatable {
     public let rejectedReason: String?
 
     public init(from decoder: Decoder) throws {
-        let c = try decoder.container(keyedBy: FlxKey.self)
-        kind = try c.req("kind"); hops = try c.req("hops")
-        score = try c.req("score"); estimatedRttMs = try c.req("estimated_rtt_ms")
-        estimatedJitterMs = try c.req("estimated_jitter_ms"); estimatedThroughputKbps = try c.req("estimated_throughput_kbps")
-        rejectedReason = try c.opt("rejected_reason")
+        var d = try FlxDecodeBox(decoder)
+        kind = d.req("kind", .localDirect); hops = d.reqArr("hops")
+        score = d.reqU64("score"); estimatedRttMs = d.reqU32("estimated_rtt_ms")
+        estimatedJitterMs = d.reqU32("estimated_jitter_ms"); estimatedThroughputKbps = d.reqU32("estimated_throughput_kbps")
+        rejectedReason = d.optStr("rejected_reason")
+        try d.finish()
     }
 
     public init(
@@ -251,12 +253,13 @@ public struct LiquidRouteDecision: Decodable, FlxTestEquatable {
     public let alternativesConsidered: [LiquidAlternative]
 
     public init(from decoder: Decoder) throws {
-        let c = try decoder.container(keyedBy: FlxKey.self)
-        target = try c.req("target"); qosClass = try c.req("qos_class")
-        selectedKind = try c.req("selected_kind"); hops = try c.req("hops")
-        estimatedRttMs = try c.req("estimated_rtt_ms"); estimatedJitterMs = try c.req("estimated_jitter_ms")
-        estimatedThroughputKbps = try c.req("estimated_throughput_kbps"); endStateTruth = try c.req("end_state_truth")
-        reasonCode = try c.req("reason_code"); alternativesConsidered = try c.req("alternatives_considered")
+        var d = try FlxDecodeBox(decoder)
+        target = d.reqStr("target"); qosClass = d.req("qos_class", .controlTunnel)
+        selectedKind = d.req("selected_kind", .localDirect); hops = d.reqArr("hops")
+        estimatedRttMs = d.reqU32("estimated_rtt_ms"); estimatedJitterMs = d.reqU32("estimated_jitter_ms")
+        estimatedThroughputKbps = d.reqU32("estimated_throughput_kbps"); endStateTruth = d.req("end_state_truth", .unreachable)
+        reasonCode = d.reqStr("reason_code"); alternativesConsidered = d.req("alternatives_considered", [])
+        try d.finish()
     }
 
     public init(
@@ -295,19 +298,17 @@ public struct PairCreateResult: Decodable, FlxTestEquatable, CustomDebugStringCo
     public let zeroAuditPlaintext, authDomainSeparated: Bool
 
     public init(from decoder: Decoder) throws {
-        let c = try decoder.container(keyedBy: FlxKey.self)
-        stateVersion = (try? c.u64("state_version")) ?? 0
-        uri = try c.req("uri")
-        pairLink = try? c.opt("pair_link"); qrPayload = try? c.opt("qr_payload")
-        shortCode = try? c.opt("short_code"); relayUrl = (try? c.str("relay_url")) ?? ""
-        pubkeyHex = (try? c.str("pubkey_hex")) ?? ""
-        pubkeyFingerprint = (try? c.str("pubkey_fingerprint")) ?? ""
-        tokenFingerprintSha256 = (try? c.str("token_fingerprint_sha256")) ?? ""
-        routingTag = (try? c.str("routing_tag")) ?? ""
-        pairEpoch = try? c.opt("pair_epoch"); neverExpires = try? c.opt("never_expires")
-        expiresAt = (try? c.u64("expires_at")) ?? 0; ttlSecs = (try? c.u64("ttl_secs")) ?? 0
-        zeroAuditPlaintext = (try? c.flag("zero_audit_plaintext", default: true)) ?? true
-        authDomainSeparated = (try? c.flag("auth_domain_separated", default: true)) ?? true
+        var d = try FlxDecodeBox(decoder)
+        stateVersion = d.u64("state_version"); uri = d.reqStr("uri")
+        pairLink = d.optStr("pair_link"); qrPayload = d.optStr("qr_payload")
+        shortCode = d.optStr("short_code"); relayUrl = d.str("relay_url")
+        pubkeyHex = d.str("pubkey_hex"); pubkeyFingerprint = d.str("pubkey_fingerprint")
+        tokenFingerprintSha256 = d.str("token_fingerprint_sha256"); routingTag = d.str("routing_tag")
+        pairEpoch = d.optU64("pair_epoch"); neverExpires = d.optBool("never_expires")
+        expiresAt = d.u64("expires_at"); ttlSecs = d.u64("ttl_secs")
+        zeroAuditPlaintext = d.flag("zero_audit_plaintext", true)
+        authDomainSeparated = d.flag("auth_domain_separated", true)
+        try d.finish()
     }
 
     public var effectivePairLink: String {
@@ -349,16 +350,13 @@ public struct PairInspectResult: Decodable, FlxTestEquatable {
     public let expiresAt: UInt64; public let expiresInSecs: UInt64; public let authDomainSeparated: Bool
 
     public init(from decoder: Decoder) throws {
-        let c = try decoder.container(keyedBy: FlxKey.self)
-        stateVersion = (try? c.u64("state_version")) ?? 0
-        valid = (try? c.flag("valid")) ?? false
-        codeKind = try? c.opt("code_kind"); shortCode = try? c.opt("short_code")
-        neverExpires = try? c.opt("never_expires"); relayUrl = (try? c.str("relay_url")) ?? ""
-        pubkeyHex = (try? c.str("pubkey_hex")) ?? ""
-        pubkeyFingerprint = (try? c.str("pubkey_fingerprint")) ?? ""
-        tokenFingerprintSha256 = (try? c.str("token_fingerprint_sha256")) ?? ""
-        routingTag = (try? c.str("routing_tag")) ?? ""
-        expiresAt = (try? c.u64("expires_at")) ?? 0; expiresInSecs = (try? c.u64("expires_in_secs")) ?? 0
-        authDomainSeparated = (try? c.flag("auth_domain_separated", default: true)) ?? true
+        let d = try FlxDecodeBox(decoder)
+        stateVersion = d.u64("state_version"); valid = d.flag("valid")
+        codeKind = d.optStr("code_kind"); shortCode = d.optStr("short_code")
+        neverExpires = d.optBool("never_expires"); relayUrl = d.str("relay_url")
+        pubkeyHex = d.str("pubkey_hex"); pubkeyFingerprint = d.str("pubkey_fingerprint")
+        tokenFingerprintSha256 = d.str("token_fingerprint_sha256"); routingTag = d.str("routing_tag")
+        expiresAt = d.u64("expires_at"); expiresInSecs = d.u64("expires_in_secs")
+        authDomainSeparated = d.flag("auth_domain_separated", true)
     }
 }

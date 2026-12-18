@@ -33,7 +33,10 @@ struct FlxBrandMark: View {
 
 /// Crisp 6pt flat status indicator dot (zero glow halo, zero infinite animation).
 @inline(never)
-func CraftStatusDot(color: Color, size: CGFloat = 6) -> AnyView {
+func CraftStatusDot(color: Color) -> AnyView { CraftStatusDot(color: color, size: 6) }
+
+@inline(never)
+func CraftStatusDot(color: Color, size: CGFloat) -> AnyView {
     AnyView(Circle().fill(color).frame(width: size, height: size))
 }
 
@@ -158,12 +161,17 @@ func flxRR(_ radius: CGFloat) -> RoundedRectangle {
 }
 
 @inline(never)
+func flxText(_ text: String, _ size: CGFloat, _ weight: Font.Weight, _ color: Color) -> AnyView {
+    AnyView(Text(text).font(.system(size: size, weight: weight, design: .default)).foregroundColor(color))
+}
+
+@inline(never)
 func flxText(
     _ text: String,
     _ size: CGFloat,
     _ weight: Font.Weight = .regular,
     _ color: Color,
-    _ design: Font.Design = .default
+    _ design: Font.Design
 ) -> AnyView {
     let base = Text(text)
         .font(.system(size: size, weight: weight, design: design))

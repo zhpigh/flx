@@ -30,7 +30,7 @@ for arg in "$@"; do
 done
 
 MAX_SINGLE_BINARY_BYTES=$((4 * 1024 * 1024))
-MAX_APP_BUNDLE_BYTES=6553600 # 6.250 MiB ratchet (6.25 * 1024 * 1024; Wave 84A+B+C calibrated, actual ~6.19 MiB; matches scripts/perf-ratchet.sh)
+MAX_APP_BUNDLE_BYTES=6291456 # 6.000 MiB permanent ratchet lock (6 * 1024 * 1024; Wave 85B locked, matches scripts/perf-ratchet.sh)
 MAX_EVIDENCE_TOTAL_BYTES=$((900 * 1024))
 MAX_SOURCE_LINES=400
 
@@ -82,7 +82,6 @@ SWIFT_LTO_FLAGS=(
     -gnone
     -file-prefix-map "$REPO_ROOT=."
     -lto=llvm-full
-    -cross-module-optimization
     -experimental-hermetic-seal-at-link
     -Xfrontend -internalize-at-link
     -Xfrontend -conditional-runtime-records
@@ -98,6 +97,13 @@ SWIFT_LTO_FLAGS=(
     -Xfrontend -sil-inline-threshold -Xfrontend 10
     -Xfrontend -sil-inline-caller-benefit-reduction-factor -Xfrontend 8
     -Xfrontend -disable-concrete-type-metadata-mangled-name-accessors
+    -Xfrontend -disable-force-load-symbols
+    -Xfrontend -disable-autolinking-runtime-compatibility-concurrency
+    -Xfrontend -disable-autolinking-runtime-compatibility-dynamic-replacements
+    -Xfrontend -disable-emit-generic-class-ro_t-list
+    -Xfrontend -disable-emit-type-malloc-for-coro-frame
+    -Xfrontend -enable-experimental-async-demotion
+    -Xfrontend -enable-callee-allocated-coro-abi
     -Xcc -fmodule-map-file="$LTO_STAGE/module.modulemap"
     -Xcc -I -Xcc "$MACOS_DIR/Sources/FlxCopyBlob/include"
 )
@@ -147,7 +153,7 @@ mkdir -p \
 cp "$MACAPP_BIN" "$APP_BUNDLE/Contents/MacOS/FlxMacApp"
 cp "$FLXCTL_BIN" "$APP_BUNDLE/Contents/Helpers/flxctl"
 chmod 755 "$APP_BUNDLE/Contents/MacOS/FlxMacApp" "$APP_BUNDLE/Contents/Helpers/flxctl"
-strip "$APP_BUNDLE/Contents/MacOS/FlxMacApp"
+strip -N "$APP_BUNDLE/Contents/MacOS/FlxMacApp"
 
 # Bundle 200-locale manifest and all 26 Tier-1/2 JSON language packs as lossless LZMA archive
 PACK_COUNT="$(python3 - "$REPO_ROOT/locales" "$APP_BUNDLE/Contents/Resources/locales/locales.lzma" <<'PY'
@@ -167,7 +173,15 @@ for src in sorted(src_dir.glob("*.json")):
 all_keys = sorted({k for d in packs.values() for k in d.keys()})
 table_packs = {loc: [d.get(k, "") for k in all_keys] for loc, d in packs.items()}
 raw = json.dumps({"manifest": manifest, "keys": all_keys, "packs": table_packs}, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
-dst_file.write_bytes(lzma.compress(raw, preset=9 | lzma.PRESET_EXTREME))
+dst_file.write_bytes(lzma.compress(
+    raw,
+    format=lzma.FORMAT_XZ,
+    filters=[{
+        "id": lzma.FILTER_LZMA2,
+        "preset": 9 | lzma.PRESET_EXTREME,
+        "lc": 2, "lp": 0, "pb": 0, "nice_len": 273, "mf": lzma.MF_BT4,
+    }],
+))
 print(len(packs))
 PY
 )"

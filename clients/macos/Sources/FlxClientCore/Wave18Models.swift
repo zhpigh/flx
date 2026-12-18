@@ -17,12 +17,13 @@ public struct PendingPairRequest: Decodable, FlxTestEquatable, Identifiable {
     public var id: String { requestId }
 
     public init(from decoder: Decoder) throws {
-        let c = try decoder.container(keyedBy: FlxKey.self)
-        requestId = try c.req("request_id"); peerId = try c.req("peer_id")
-        pubkeyHex = try c.req("pubkey_hex"); pubkeyFingerprint = try c.req("pubkey_fingerprint")
-        deviceName = try c.req("device_name"); presentedCodeKind = try c.req("presented_code_kind")
-        pairEpoch = try c.req("pair_epoch"); state = try c.req("state")
-        requestedAtUnix = try c.req("requested_at_unix")
+        var d = try FlxDecodeBox(decoder)
+        requestId = d.reqStr("request_id"); peerId = d.reqStr("peer_id")
+        pubkeyHex = d.reqStr("pubkey_hex"); pubkeyFingerprint = d.reqStr("pubkey_fingerprint")
+        deviceName = d.reqStr("device_name"); presentedCodeKind = d.reqStr("presented_code_kind")
+        pairEpoch = d.reqU64("pair_epoch"); state = d.req("state", .pendingApproval)
+        requestedAtUnix = d.reqU64("requested_at_unix")
+        try d.finish()
     }
 }
 
@@ -36,13 +37,14 @@ public struct TrustedPeerView: Decodable, FlxTestEquatable, Identifiable {
     public var id: String { peerId }
 
     public init(from decoder: Decoder) throws {
-        let c = try decoder.container(keyedBy: FlxKey.self)
-        peerId = try c.req("peer_id"); pubkeyHex = try c.req("pubkey_hex")
-        pubkeyFingerprint = try c.req("pubkey_fingerprint"); deviceName = try c.req("device_name")
-        virtualIp = try c.req("virtual_ip"); isOwnDevice = try c.req("is_own_device")
-        lifecycleState = try c.req("lifecycle_state"); egressAllowed = try c.req("egress_allowed")
-        trustedAtUnix = try c.req("trusted_at_unix"); lastConnectedUnix = try c.opt("last_connected_unix")
-        lastDisconnectedUnix = try c.opt("last_disconnected_unix")
+        var d = try FlxDecodeBox(decoder)
+        peerId = d.reqStr("peer_id"); pubkeyHex = d.reqStr("pubkey_hex")
+        pubkeyFingerprint = d.reqStr("pubkey_fingerprint"); deviceName = d.reqStr("device_name")
+        virtualIp = d.reqStr("virtual_ip"); isOwnDevice = d.reqBool("is_own_device")
+        lifecycleState = d.req("lifecycle_state", .disconnected); egressAllowed = d.reqBool("egress_allowed")
+        trustedAtUnix = d.reqU64("trusted_at_unix"); lastConnectedUnix = d.optU64("last_connected_unix")
+        lastDisconnectedUnix = d.optU64("last_disconnected_unix")
+        try d.finish()
     }
 
     public init(
@@ -131,12 +133,13 @@ public struct SubShareRequestView: Decodable, FlxTestEquatable, Identifiable {
     public var id: String { requestId }
 
     public init(from decoder: Decoder) throws {
-        let c = try decoder.container(keyedBy: FlxKey.self)
-        requestId = try c.req("request_id"); requesterPeerId = try c.req("requester_peer_id")
-        group = try c.req("group"); isOwnDevice = try c.req("is_own_device")
-        autoSyncEligible = try c.req("auto_sync_eligible"); state = try c.req("state")
-        mode = try c.opt("mode"); createdAtUnix = try c.req("created_at_unix")
-        updatedAtUnix = try c.req("updated_at_unix")
+        var d = try FlxDecodeBox(decoder)
+        requestId = d.reqStr("request_id"); requesterPeerId = d.reqStr("requester_peer_id")
+        group = d.reqStr("group"); isOwnDevice = d.reqBool("is_own_device")
+        autoSyncEligible = d.reqBool("auto_sync_eligible"); state = d.req("state", .pending)
+        mode = d.opt("mode"); createdAtUnix = d.reqU64("created_at_unix")
+        updatedAtUnix = d.reqU64("updated_at_unix")
+        try d.finish()
     }
 }
 
@@ -151,12 +154,13 @@ public struct SubShareGrantView: Decodable, FlxTestEquatable, Identifiable {
     public var id: String { grantId }
 
     public init(from decoder: Decoder) throws {
-        let c = try decoder.container(keyedBy: FlxKey.self)
-        grantId = try c.req("grant_id"); peerId = try c.req("peer_id")
-        group = try c.req("group"); mode = try c.req("mode")
-        isOwnDevice = try c.req("is_own_device"); deliveredNodeNames = try c.req("delivered_node_names")
-        deliveredNodeCount = try c.req("delivered_node_count"); urlStripped = try c.req("url_stripped")
-        subscriptionUrlIncluded = try c.req("subscription_url_included"); grantedAtUnix = try c.req("granted_at_unix")
+        var d = try FlxDecodeBox(decoder)
+        grantId = d.reqStr("grant_id"); peerId = d.reqStr("peer_id")
+        group = d.reqStr("group"); mode = d.req("mode", .nodesOnly)
+        isOwnDevice = d.reqBool("is_own_device"); deliveredNodeNames = d.reqArr("delivered_node_names")
+        deliveredNodeCount = d.reqInt("delivered_node_count"); urlStripped = d.reqBool("url_stripped")
+        subscriptionUrlIncluded = d.reqBool("subscription_url_included"); grantedAtUnix = d.reqU64("granted_at_unix")
+        try d.finish()
     }
 }
 
@@ -214,11 +218,12 @@ public struct FirewallDiagnosis: Decodable, FlxTestEquatable {
     public let guidanceSteps: [FirewallGuidanceStep]
 
     public init(from decoder: Decoder) throws {
-        let c = try decoder.container(keyedBy: FlxKey.self)
-        os = try c.req("os"); status = try c.req("status")
-        supportsOneClickFix = try c.req("supports_one_click_fix"); settingsDeepLink = try c.opt("settings_deep_link")
-        readOnlyProbe = try c.req("read_only_probe"); recheckCount = try c.req("recheck_count")
-        probeSource = try c.req("probe_source"); summaryKey = try c.req("summary_key")
-        summary = try c.req("summary"); guidanceSteps = try c.req("guidance_steps")
+        var d = try FlxDecodeBox(decoder)
+        os = d.reqStr("os"); status = d.req("status", .unknown)
+        supportsOneClickFix = d.reqBool("supports_one_click_fix"); settingsDeepLink = d.optStr("settings_deep_link")
+        readOnlyProbe = d.reqBool("read_only_probe"); recheckCount = d.reqU32("recheck_count")
+        probeSource = d.reqStr("probe_source"); summaryKey = d.reqStr("summary_key")
+        summary = d.reqStr("summary"); guidanceSteps = d.req("guidance_steps", [])
+        try d.finish()
     }
 }

@@ -16,13 +16,13 @@ func LiveConnTunnelSummaryStrip(
           let text = snapshot.formattedSummaryLine(localeStore: localeStore) else {
         return nil
     }
-    return flxHList(alignment: .center, spacing: 8, [
+    return flxHL(8, [
         flxIcon("point.3.connected.trianglepath.dotted", 11.5, .medium, p.textSecondary),
         flxNumericText(text, 11.5, .medium, p.textPrimary)
             .flxLineLimit(1, trunc: .tail)
             .ltrTechnicalField(),
         flxSpacer(4)
     ])
-    .flxPad(flxEdge(12, 7))
-    .craftBoxSurface(fill: p.cardSecondary, border: p.hairline, radius: 8, lineWidth: 0.5)
+    .flxPad(12, 7)
+    .craftBoxSurface(fill: p.cardSecondary, border: p.hairline, radius: 8)
 }

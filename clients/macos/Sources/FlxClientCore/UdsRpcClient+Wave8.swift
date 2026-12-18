@@ -5,18 +5,21 @@ import Foundation
 /// Wave 8 Liquid Mesh & One-Click Pairing (`flx://pair`) JSON-RPC 2.0 wrappers
 /// matching `contracts/rpc-contract-vectors.json` and `crates/flx-daemon/src/handlers_{wave8,pair}.rs`.
 public extension FlxRpcTransport {
+    @inline(__always)
     func liquidStatus(locale: String? = nil) async -> ResponseEnvelope {
         await _flxCallEmpty(self, "liquid.status", locale: locale)
     }
 
+    @inline(__always)
     func liquidRoute(
         target: String,
         qosClass: String = "ControlTunnel",
         locale: String? = nil
     ) async -> ResponseEnvelope {
-        await call(method: "liquid.route", params: .object(["target": .string(target), "qos_class": .string(qosClass)]), locale: locale)
+        await _flxCall(self, "liquid.route", .object(["target": .string(target), "qos_class": .string(qosClass)]), locale: locale)
     }
 
+    @inline(__always)
     func liquidPolicy(
         shareEgress: ShareEgressPolicy? = nil,
         pinTarget: String? = nil,
@@ -39,6 +42,7 @@ public extension FlxRpcTransport {
         return await _flxCallActor(self, "liquid.policy", extra, actorKind: actorKind, actorId: actorId, trust: trust, reason: reason, locale: locale)
     }
 
+    @inline(__always)
     func pairCreate(
         relayUrl: String? = nil,
         ttlSecs: UInt64? = nil,
@@ -56,7 +60,8 @@ public extension FlxRpcTransport {
         return await _flxCallActor(self, "pair.create", extra, actorKind: actorKind, actorId: actorId, trust: trust, reason: reason, locale: locale)
     }
 
+    @inline(__always)
     func pairInspect(uri: String, locale: String? = nil) async -> ResponseEnvelope {
-        await call(method: "pair.inspect", params: .object(["uri": .string(uri)]), locale: locale)
+        await _flxCall(self, "pair.inspect", .object(["uri": .string(uri)]), locale: locale)
     }
 }

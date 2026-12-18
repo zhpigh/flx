@@ -26,22 +26,22 @@ struct NodePolicyRulesSectionView: View {
         let totalCount = allowItems.count + bypassItems.count
         var hdr: [AnyView] = [
             flxIcon(isExpanded ? "chevron.down" : "chevron.right", 9.5, .medium, palette.textSecondary),
-            flxText(localeStore.ui("inspector.node_rules_title"), 11.5, .semibold, palette.textSecondary)
+            flxUi(localeStore, "inspector.node_rules_title", 11.5, .semibold, palette.textSecondary)
         ]
         if totalCount > 0 {
             hdr.append(flxText(localeStore.ui("inspector.node_rules_count", params: ["count": "\(totalCount)"]), 10, .medium, palette.accent, .monospaced)
-                .flxPad(.horizontal, 6).flxFrame(height: 16).craftCapsuleBg(palette.badgeFill))
+                .flxPadH(6).flxFrame(height: 16).craftCapsuleBg(palette.badgeFill))
         }
         hdr.append(flxSpacer(4))
         var cardItems: [AnyView] = [_flxPlainBtn(flxHList(spacing: 6, hdr).flxShapeRect()) { isExpanded.toggle() }]
         if isExpanded {
-            cardItems.append(flxVList(alignment: .leading, spacing: 12, [
+            cardItems.append(flxVL(12, [
                 policyListBlock(title: localeStore.ui("inspector.allow_only_title"), hint: localeStore.ui("inspector.allow_only_hint"), emptyText: localeStore.ui("inspector.allow_only_empty"), items: allowItems, inputText: $allowInput, isApp: $allowIsApp, isAllowOnly: true),
                 flxDivider(palette.hairline),
                 policyListBlock(title: localeStore.ui("inspector.direct_bypass_title"), hint: localeStore.ui("inspector.direct_bypass_hint"), emptyText: localeStore.ui("inspector.direct_bypass_empty"), items: bypassItems, inputText: $bypassInput, isApp: $bypassIsApp, isAllowOnly: false)
             ]).flxPad(.top, 8))
         }
-        return flxVList(alignment: .leading, spacing: 0, cardItems).flxPad(10).craftElevatedCard(palette: palette, cornerRadius: 10)
+        return flxVL(0, cardItems).flxPad(10).craftElevatedCard(palette: palette, cornerRadius: 10)
     }
 
     @inline(never)
@@ -54,17 +54,16 @@ struct NodePolicyRulesSectionView: View {
                     flxTask { _ = await viewModel.removeNodePolicyCondition(for: nodeName, at: idx, fromAllowOnly: isAllowOnly) }
                 }
             })
-        return flxVList(alignment: .leading, spacing: 6, [
+        return flxVL(6, [
             flxText(title, 11.5, .semibold, palette.textPrimary),
-            flxText(hint, 10.5, .regular, palette.textTertiary).flxFixed(horizontal: false, vertical: true),
+            flxText(hint, 10.5, .regular, palette.textTertiary).flxWrap(),
             listPart,
             flxHList(spacing: 4, [
-                _flxPlainBtn(flxText(localeStore.ui(isApp.wrappedValue ? "inspector.policy_kind_app" : "inspector.policy_kind_target"), 10, .medium, palette.textSecondary)
-                    .flxPad(.horizontal, 6).flxFrame(height: 24).craftBoxSurface(fill: palette.badgeFill, border: palette.badgeBorder, radius: 6)) { isApp.wrappedValue.toggle() },
-                AnyView(TextField(localeStore.ui(isApp.wrappedValue ? "inspector.policy_input_app" : "inspector.policy_input_domain"), text: inputText)
-                    .flxPlainTextField().flxSetFont(flxFont(11)).flxFg(palette.textPrimary)
-                    .flxPad(.horizontal, 7).flxFrame(height: 24).craftBoxSurface(fill: palette.inputFill, border: palette.hairline, radius: 6)
-                    .onSubmit { submitCondition(inputText: inputText, isApp: isApp.wrappedValue, isAllowOnly: isAllowOnly) }),
+                _flxPlainBtn(flxUi(localeStore, isApp.wrappedValue ? "inspector.policy_kind_app" : "inspector.policy_kind_target", 10, .medium, palette.textSecondary)
+                    .flxPadH(6).flxFrame(height: 24).craftBoxSurface(fill: palette.badgeFill, border: palette.badgeBorder, radius: 6)) { isApp.wrappedValue.toggle() },
+                flxTextField(localeStore.ui(isApp.wrappedValue ? "inspector.policy_input_app" : "inspector.policy_input_domain"), text: inputText, size: 11, color: palette.textPrimary) {
+                    submitCondition(inputText: inputText, isApp: isApp.wrappedValue, isAllowOnly: isAllowOnly)
+                }.flxPadH(7).flxFrame(height: 24).craftBoxSurface(fill: palette.inputFill, border: palette.hairline, radius: 6),
                 _flxPlainBtn(flxIcon("plus", 10.5, .semibold, canAdd ? palette.accent : palette.textTertiary)
                     .flxFrame(width: 24, height: 24).craftBoxSurface(fill: palette.inputFill, border: palette.hairline, radius: 6)) {
                     submitCondition(inputText: inputText, isApp: isApp.wrappedValue, isAllowOnly: isAllowOnly)
@@ -77,26 +76,21 @@ struct NodePolicyRulesSectionView: View {
     private func conditionRow(item: UserRuleConditionView, rowKey: String, onRemove: @escaping () -> Void) -> AnyView {
         let isHovered = hoveredRowKey == rowKey
         let isMenuHovered = hoveredMenuKey == rowKey
+        let rmMenu: [FlxMenuItem] = [.item(localeStore.ui("inspector.policy_remove"), icon: "trash", destructive: true, disabled: viewModel.isMutatingRule, action: onRemove)]
         return flxHList(spacing: 6, [
             flxIcon(symbolName(for: item.conditionType), 10, .medium, palette.textTertiary).flxFrame(width: 14),
             flxText(item.value, 11, .regular, palette.textPrimary, item.conditionType == "app_process" ? .default : .monospaced)
                 .flxLineLimit(1, trunc: .middle).flxHelp(item.value).ltrTechnicalField(),
             flxSpacer(4),
-            Menu {
-                Button(role: .destructive, action: onRemove) { Label(localeStore.ui("inspector.policy_remove"), systemImage: "trash") }.flxDisabled(viewModel.isMutatingRule)
-            } label: {
-                flxIcon("ellipsis", 10.5, .medium, isMenuHovered ? palette.textPrimary : palette.textSecondary)
-                    .flxFrame(width: 20, height: 18).craftBg(isMenuHovered ? palette.rowSelectedFill : .clear, radius: 4)
-            }
-            .flxBorderlessMenu(hiddenIndicator: true).flxFixed(horizontal: true, vertical: true)
+            flxMenu(rmMenu, label: flxIcon("ellipsis", 10.5, .medium, isMenuHovered ? palette.textPrimary : palette.textSecondary)
+                .flxFrame(width: 20, height: 18).craftBg(isMenuHovered ? palette.rowSelectedFill : .clear, radius: 4), fixed: true)
             .flxHelp(localeStore.ui("inspector.policy_actions_help"))
             .flxOpacity(isHovered || isMenuHovered ? 1 : 0)
             .flxHover { hoveredMenuKey = $0 ? rowKey : (hoveredMenuKey == rowKey ? nil : hoveredMenuKey) }
         ])
-        .flxPad(flxEdge(6, 4)).craftBg(isHovered ? palette.rowHoverFill : palette.inputFill.opacity(0.6), radius: 6).flxShapeRR(6)
+        .flxPad(6, 4).craftBg(isHovered ? palette.rowHoverFill : palette.inputFill.opacity(0.6), radius: 6).flxShapeRR(6)
         .flxHover { hoveredRowKey = $0 ? rowKey : (hoveredRowKey == rowKey ? nil : hoveredRowKey) }
-        .contextMenu { Button(role: .destructive, action: onRemove) { Label(localeStore.ui("inspector.policy_remove"), systemImage: "trash") }.flxDisabled(viewModel.isMutatingRule) }
-        .flxAny()
+        .flxContextMenu(rmMenu)
     }
 
     private func submitCondition(inputText: Binding<String>, isApp: Bool, isAllowOnly: Bool) {

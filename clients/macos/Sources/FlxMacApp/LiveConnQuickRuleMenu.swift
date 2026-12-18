@@ -22,54 +22,40 @@ func LiveConnQuickRuleMenuButton(
     }
     let customGroups = viewModel.wave3031.outboundGroups.filter(\.enabled)
 
-    return Menu {
-        Button {
+    var items: [FlxMenuItem] = [
+        .item(RuleTargetFormatter.humanOutboundLabel(for: "direct", localeStore: localeStore)) {
             flxTask { _ = await viewModel.createRuleFromLiveConnection(target: targetHostPort, outbound: "direct") }
-        } label: {
-            Text(RuleTargetFormatter.humanOutboundLabel(for: "direct", localeStore: localeStore))
-        }
-        Button {
+        },
+        .item(RuleTargetFormatter.humanOutboundLabel(for: "auto:fastest", localeStore: localeStore)) {
             flxTask { _ = await viewModel.createRuleFromLiveConnection(target: targetHostPort, outbound: "auto:fastest") }
-        } label: {
-            Text(RuleTargetFormatter.humanOutboundLabel(for: "auto:fastest", localeStore: localeStore))
         }
-        if !regionTargets.isEmpty {
-            Divider()
-            Section(localeStore.ui("rules.target.section_auto")) {
-                ForEach(regionTargets, id: \.self) { target in
-                    Button {
-                        flxTask { _ = await viewModel.createRuleFromLiveConnection(target: targetHostPort, outbound: target) }
-                    } label: {
-                        Text(RuleVisuals.outboundMenuTitle(for: target, viewModel: viewModel, localeStore: localeStore))
-                    }
-                }
-            }
+    ]
+    if !regionTargets.isEmpty {
+        items.append(.divider)
+        for target in regionTargets {
+            items.append(.item(RuleVisuals.outboundMenuTitle(for: target, viewModel: viewModel, localeStore: localeStore)) {
+                flxTask { _ = await viewModel.createRuleFromLiveConnection(target: targetHostPort, outbound: target) }
+            })
         }
-        if !customGroups.isEmpty {
-            Divider()
-            ForEach(customGroups) { grp in
-                Button {
-                    flxTask { _ = await viewModel.createRuleFromLiveConnection(target: targetHostPort, outbound: grp.groupId) }
-                } label: {
-                    Text(grp.name)
-                }
-            }
-        }
-    } label: {
-        flxHList(spacing: 3, [
-            flxIcon("line.3.horizontal.decrease", 9, .medium, isRowHovered ? palette.textPrimary : palette.textSecondary),
-            flxText(localeStore.ui("liveconn.set_as_rule"), 10.5, .medium, isRowHovered ? palette.textPrimary : palette.textSecondary).flxLineLimit(1)
-        ])
-        .flxPad(.horizontal, 7).flxFrame(height: 20)
-        .craftBoxSurface(
-            fill: isRowHovered ? palette.rowSelectedFill : palette.badgeFill,
-            border: palette.badgeBorder,
-            radius: 5,
-            lineWidth: 0.5
-        )
     }
-    .flxBorderlessMenu(hiddenIndicator: true)
-    .flxFixed(horizontal: true, vertical: true)
+    if !customGroups.isEmpty {
+        items.append(.divider)
+        for grp in customGroups {
+            items.append(.item(grp.name) {
+                flxTask { _ = await viewModel.createRuleFromLiveConnection(target: targetHostPort, outbound: grp.groupId) }
+            })
+        }
+    }
+
+    return flxMenu(items, label: flxHList(spacing: 3, [
+        flxIcon("line.3.horizontal.decrease", 9, .medium, isRowHovered ? palette.textPrimary : palette.textSecondary),
+        flxUi(localeStore, "liveconn.set_as_rule", 10.5, .medium, isRowHovered ? palette.textPrimary : palette.textSecondary).flxLineLimit(1)
+    ])
+    .flxPadH(7).flxFrame(height: 20)
+    .craftBoxSurface(
+        fill: isRowHovered ? palette.rowSelectedFill : palette.badgeFill,
+        border: palette.badgeBorder, radius: 5, lineWidth: 0.5
+    ), fixed: true)
     .flxDisabled(viewModel.isMutatingRule)
     .flxOpacity(isRowHovered ? 1.0 : 0.72)
     .flxHelp(localeStore.ui("liveconn.set_as_rule"))

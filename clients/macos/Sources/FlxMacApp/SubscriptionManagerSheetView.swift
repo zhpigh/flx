@@ -15,13 +15,13 @@ struct SubscriptionManagerSheetView: View {
     var body: AnyView {
         let p = palette
         let header = flxHList(spacing: 8, [
-            flxText(localeStore.ui("subs.manager_title"), 15, .semibold, p.textPrimary).flxTrack(-0.2),
+            flxUi(localeStore, "subs.manager_title", 15, .semibold, p.textPrimary).flxTrack(-0.2),
             flxSpacer(),
             CraftBorderedButton(title: localeStore.ui("action.add"), systemImage: "plus", height: 26, horizontalPadding: 10, palette: p) {
                 dismiss(); viewModel.lastAddError = nil; viewModel.isAddSheetPresented = true
             }
         ])
-        let scrollBody = flxScroll(.vertical, indicators: false, flxVList(alignment: .leading, spacing: 14, [
+        let scrollBody = flxScroll(.vertical, indicators: false, flxVL(14, [
             subscriptionsSection(p),
             maintenanceSection(p),
             SubscriptionShareSectionView(viewModel: viewModel, palette: p, localeStore: localeStore)
@@ -30,7 +30,7 @@ struct SubscriptionManagerSheetView: View {
             flxSpacer(),
             AnyView(CraftPrimaryButton(title: localeStore.ui("subs.close"), height: 30, horizontalPadding: 16, fontSize: 12.5, palette: p) { dismiss() }.keyboardShortcut(.cancelAction))
         ])
-        return flxVList(alignment: .leading, spacing: 14, [header, scrollBody, footer])
+        return flxVL(14, [header, scrollBody, footer])
             .flxPad(20).flxFrame(width: 484).flxFillBg(p.stage)
             .flxOnAppear {
                 flxTask {
@@ -43,23 +43,23 @@ struct SubscriptionManagerSheetView: View {
     @inline(never)
     private func subscriptionsSection(_ p: FlxCraftPalette) -> AnyView {
         let listCard: AnyView = viewModel.subscriptions.isEmpty
-            ? flxText(localeStore.ui("subs.empty"), 12, .regular, p.textSecondary).flxFlexFrame(maxWidth: .infinity, alignment: .leading).flxPad(14).craftElevatedCard(palette: p, cornerRadius: 10)
+            ? flxUi(localeStore, "subs.empty", 12, .regular, p.textSecondary).flxFillWLead().flxPad(14).craftElevatedCard(palette: p, cornerRadius: 10)
             : flxVList(spacing: 0, viewModel.subscriptions.enumerated().flatMap { idx, sub -> [AnyView] in
                 idx > 0 ? [flxDivider(p.hairline), subscriptionRow(sub, p)] : [subscriptionRow(sub, p)]
             }).craftElevatedCard(palette: p, cornerRadius: 10)
-        return flxVList(alignment: .leading, spacing: 8, [
-            flxText(localeStore.ui("subs.list_section"), 11.5, .semibold, p.textSecondary), listCard
+        return flxVL(8, [
+            flxUi(localeStore, "subs.list_section", 11.5, .semibold, p.textSecondary), listCard
         ])
     }
 
     @inline(never)
     private func subscriptionRow(_ sub: SubscriptionMetaView, _ p: FlxCraftPalette) -> AnyView {
-        var rows: [AnyView] = [flxHList(alignment: .center, spacing: 8, [
-            flxVList(alignment: .leading, spacing: 2, [
+        var rows: [AnyView] = [flxHL(8, [
+            flxVL(2, [
                 flxHList(spacing: 6, [
                     flxText(sub.group, 13, .semibold, p.textPrimary).flxLineLimit(1),
                     flxText(localeStore.ui("subs.node_count", params: ["count": "\(sub.nodeCount)"]), 10.5, .regular, p.textSecondary, .monospaced)
-                        .flxPad(.horizontal, 6).flxFrame(height: 18).craftCapsuleBg(p.badgeFill).ltrTechnicalField()
+                        .flxPadH(6).flxFrame(height: 18).craftCapsuleBg(p.badgeFill).ltrTechnicalField()
                 ]),
                 flxText(sub.urlHost, 11, .regular, p.textTertiary, .monospaced).flxLineLimit(1).ltrTechnicalField()
             ]),
@@ -90,9 +90,9 @@ struct SubscriptionManagerSheetView: View {
             meta.append(flxSpacer(4))
             if let exp = sub.formattedExpiryDate { meta.append(flxText(localeStore.ui("subs.expires", params: ["date": exp]), 11, .regular, p.textTertiary, .monospaced).ltrTechnicalField()) }
             qItems.append(flxHList(spacing: 8, meta))
-            rows.append(flxVList(alignment: .leading, spacing: 5, qItems))
+            rows.append(flxVL(5, qItems))
         }
-        return flxVList(alignment: .leading, spacing: 7, rows).flxPad(flxEdge(14, 11))
+        return flxVL(7, rows).flxPad(14, 11)
     }
 
     @inline(never)
@@ -101,16 +101,16 @@ struct SubscriptionManagerSheetView: View {
         let timeoutCount = viewModel.timedOutUserNodes.count
         func row(_ titleKey: String, count: Int, btnKey: String, img: String, destructive: Bool, disabled: Bool, onTap: @escaping () -> Void) -> AnyView {
             flxHList(spacing: 10, [
-                flxVList(alignment: .leading, spacing: 2, [
-                    flxText(localeStore.ui(titleKey), 12.5, .medium, p.textPrimary),
+                flxVL(2, [
+                    flxUi(localeStore, titleKey, 12.5, .medium, p.textPrimary),
                     flxText(localeStore.ui("subs.node_count", params: ["count": "\(count)"]), 11, .regular, p.textTertiary, .monospaced).ltrTechnicalField()
                 ]),
                 flxSpacer(),
                 CraftBorderedButton(title: localeStore.ui(btnKey), systemImage: img, destructive: destructive, height: 26, horizontalPadding: 10, palette: p, disabled: disabled, action: onTap)
-            ]).flxPad(flxEdge(14, 10))
+            ]).flxPad(14, 10)
         }
-        return flxVList(alignment: .leading, spacing: 8, [
-            flxText(localeStore.ui("subs.maintenance_section"), 11.5, .semibold, p.textSecondary),
+        return flxVL(8, [
+            flxUi(localeStore, "subs.maintenance_section", 11.5, .semibold, p.textSecondary),
             flxVList(spacing: 0, [
                 row("subs.clear_manual", count: manualCount, btnKey: "subs.clear_short", img: "trash", destructive: true, disabled: manualCount == 0 || viewModel.isMutatingSubscription) {
                     if CraftConfirmDialog.confirmDestructive(

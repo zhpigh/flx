@@ -33,113 +33,112 @@ public enum AppPage: String, CaseIterable, Identifiable, Sendable {
 public final class AppViewModel: ObservableObject {
     @Published public var connectionPhase: DaemonConnectionPhase = .connecting
     @Published public var activePage: AppPage = .home
-    @Published public var advancedExpanded: Bool = false
+    public var advancedExpanded: Bool = false { willSet { _notify() } }
+    public var status: StatusSnapshot? { willSet { _notify() } }
+    public var isSysProxyEnabled: Bool = false { willSet { _notify() } }
+    public var isTogglingSysProxy: Bool = false { willSet { _notify() } }
+    public var trafficStats: TrafficStats = .zero { willSet { _notify() } }
+    public var trafficHistory: [Double] = [] { willSet { _notify() } }
+    public var recentConnections: [TrafficConnectionRecord] = [] { willSet { _notify() } }
 
-    @Published public var status: StatusSnapshot?
-    @Published public var isSysProxyEnabled: Bool = false
-    @Published public var isTogglingSysProxy: Bool = false
-    @Published public var trafficStats: TrafficStats = .zero
-    @Published public var trafficHistory: [Double] = []
-    @Published public var recentConnections: [TrafficConnectionRecord] = []
+    public var nodes: [OutboundNode] = [] { willSet { _notify() } }
+    public var nodeSearchQuery: String = "" { willSet { _notify() } }
+    public var isTestingLatency: Bool = false { willSet { _notify() } }
+    public var latencyByNode: [String: UInt64] = [:] { willSet { _notify() } }
+    public var latencyFailedNodes: Set<String> = [] { willSet { _notify() } }
 
-    @Published public var nodes: [OutboundNode] = []
-    @Published public var nodeSearchQuery: String = ""
-    @Published public var isTestingLatency: Bool = false
-    @Published public var latencyByNode: [String: UInt64] = [:]
-    @Published public var latencyFailedNodes: Set<String> = []
+    public var leases: [TempRuleLease] = [] { willSet { _notify() } }
+    public var isolatedProxies: [IsolatedProxyInfo] = [] { willSet { _notify() } }
+    public var auditEntries: [AuditEntry] = [] { willSet { _notify() } }
 
-    @Published public var leases: [TempRuleLease] = []
-    @Published public var isolatedProxies: [IsolatedProxyInfo] = []
-    @Published public var auditEntries: [AuditEntry] = []
+    public var lastHealReport: HealReport? { willSet { _notify() } }
+    public var isHealing: Bool = false { willSet { _notify() } }
+    public var healTargetInput: String = "1.1.1.1:443" { willSet { _notify() } }
 
-    @Published public var lastHealReport: HealReport?
-    @Published public var isHealing: Bool = false
-    @Published public var healTargetInput: String = "1.1.1.1:443"
+    public var isRecoveringNetwork: Bool = false { willSet { _notify() } }
+    public var lastNetworkRecoverResult: NetworkRecoverResult? { willSet { _notify() } }
+    public var networkRecoverStatusMessage: String? { willSet { _notify() } }
+    public var isNetworkRecoverError: Bool = false { willSet { _notify() } }
 
-    @Published public var isRecoveringNetwork: Bool = false
-    @Published public var lastNetworkRecoverResult: NetworkRecoverResult?
-    @Published public var networkRecoverStatusMessage: String?
-    @Published public var isNetworkRecoverError: Bool = false
+    public var meshStatus: MeshStatusSnapshot? { willSet { _notify() } }
+    public var meshPeers: [MeshPeerRecord] = [] { willSet { _notify() } }
+    public var liquidStatus: LiquidStatusSnapshot? { willSet { _notify() } }
+    public var liquidProbeTarget: String = "" { willSet { _notify() } }
+    public var lastLiquidDecision: LiquidRouteDecision? { willSet { _notify() } }
+    public var isResolvingLiquidRoute: Bool = false { willSet { _notify() } }
+    public var isUpdatingLiquidPolicy: Bool = false { willSet { _notify() } }
+    public var liquidError: String? { willSet { _notify() } }
 
-    @Published public var meshStatus: MeshStatusSnapshot?
-    @Published public var meshPeers: [MeshPeerRecord] = []
-    @Published public var liquidStatus: LiquidStatusSnapshot?
-    @Published public var liquidProbeTarget: String = ""
-    @Published public var lastLiquidDecision: LiquidRouteDecision?
-    @Published public var isResolvingLiquidRoute: Bool = false
-    @Published public var isUpdatingLiquidPolicy: Bool = false
-    @Published public var liquidError: String?
+    public var isPairSheetPresented: Bool = false { willSet { _notify() } }
+    public var pairSheetInitialJoinMode: Bool = false { willSet { _notify() } }
+    public var activePairSession: PairCreateResult? { willSet { _notify() } }
+    public var isCreatingPair: Bool = false { willSet { _notify() } }
+    public var isJoiningPair: Bool = false { willSet { _notify() } }
+    public var lastPairInspectResult: PairInspectResult? { willSet { _notify() } }
+    public var pairJoinError: String? { willSet { _notify() } }
+    public var pairRelayInput: String = "" { willSet { _notify() } }
+    public var pairError: String? { willSet { _notify() } }
+    public var pairCopied: Bool = false { willSet { _notify() } }
 
-    @Published public var isPairSheetPresented: Bool = false
-    @Published public var pairSheetInitialJoinMode: Bool = false
-    @Published public var activePairSession: PairCreateResult?
-    @Published public var isCreatingPair: Bool = false
-    @Published public var isJoiningPair: Bool = false
-    @Published public var lastPairInspectResult: PairInspectResult?
-    @Published public var pairJoinError: String?
-    @Published public var pairRelayInput: String = ""
-    @Published public var pairError: String?
-    @Published public var pairCopied: Bool = false
+    public var sysProxyStatus: SysProxyStatusReport? { willSet { _notify() } }
+    public var isAddSheetPresented: Bool = false { willSet { _notify() } }
+    public var addInputText: String = "" { willSet { _notify() } }
+    public var isAddingNodes: Bool = false { willSet { _notify() } }
+    public var lastSubFetchResult: SubFetchResult? { willSet { _notify() } }
+    public var lastImportResult: NodesImportResult? { willSet { _notify() } }
+    public var lastAddError: String? { willSet { _notify() } }
 
-    @Published public var sysProxyStatus: SysProxyStatusReport?
-    @Published public var isAddSheetPresented: Bool = false
-    @Published public var addInputText: String = ""
-    @Published public var isAddingNodes: Bool = false
-    @Published public var lastSubFetchResult: SubFetchResult?
-    @Published public var lastImportResult: NodesImportResult?
-    @Published public var lastAddError: String?
+    public var userRules: [UserRuleView] = [] { willSet { _notify() } }
+    public var nodePolicies: [String: NodePolicyView] = [:] { willSet { _notify() } }
+    public var servicePacks: [ServicePackSummary] = [] { willSet { _notify() } }
+    public var regionGroups: [RegionGroupSummary] = [] { willSet { _notify() } }
+    public var isLoadingRules: Bool = false { willSet { _notify() } }
+    public var isMutatingRule: Bool = false { willSet { _notify() } }
+    public var ruleFeedbackMessage: String? { willSet { _notify() } }
+    public var isRuleFeedbackError: Bool = false { willSet { _notify() } }
+    public var lastRuleMutationError: String? { willSet { _notify() } }
+    public var isTestingRule: Bool = false { willSet { _notify() } }
+    public var lastRuleTestResult: RulesTestResult? { willSet { _notify() } }
+    public var lastRuleTestError: String? { willSet { _notify() } }
+    public var isAddRuleSheetPresented: Bool = false { willSet { _notify() } }
+    public var pendingDroppedApp: DroppedAppDraft? { willSet { _notify() } }
+    public var editingRule: UserRuleView? { willSet { _notify() } }
+    public var preferredConnectInspectorTab: String = "connections" { willSet { _notify() } }
 
-    @Published public var userRules: [UserRuleView] = []
-    @Published public var nodePolicies: [String: NodePolicyView] = [:]
-    @Published public var servicePacks: [ServicePackSummary] = []
-    @Published public var regionGroups: [RegionGroupSummary] = []
-    @Published public var isLoadingRules: Bool = false
-    @Published public var isMutatingRule: Bool = false
-    @Published public var ruleFeedbackMessage: String?
-    @Published public var isRuleFeedbackError: Bool = false
-    @Published public var lastRuleMutationError: String?
-    @Published public var isTestingRule: Bool = false
-    @Published public var lastRuleTestResult: RulesTestResult?
-    @Published public var lastRuleTestError: String?
-    @Published public var isAddRuleSheetPresented: Bool = false
-    @Published public var pendingDroppedApp: DroppedAppDraft?
-    @Published public var editingRule: UserRuleView?
-    @Published public var preferredConnectInspectorTab: String = "connections"
+    public var lastEnvelope: ResponseEnvelope? { willSet { _notify() } }
+    public var activeToast: PageToast? { willSet { _notify() } }
 
-    @Published public var lastEnvelope: ResponseEnvelope?
-    @Published public var activeToast: PageToast?
+    public var isRefreshingSubscriptions: Bool = false { willSet { _notify() } }
+    public var isMutatingSubscription: Bool = false { willSet { _notify() } }
+    public var isSubManagerSheetPresented: Bool = false { willSet { _notify() } }
+    public var subscriptions: [SubscriptionMetaView] = [] { willSet { _notify() } }
+    public var subscriptionGroupOrder: [String] = [] { willSet { _notify() } }
+    public var inspectedNodeName: String? { willSet { _notify() } }
+    public var globalPreferredMode: RoutingMode = .rule { willSet { _notify() } }
+    public var isModeOverriddenByNode: Bool = false { willSet { _notify() } }
+    public var nodeOverridePolicies: [String: NodeOverridePolicy] = [:] { willSet { _notify() } }
+    public var runtimeLogEvents: [RuntimeLogEntry] = [] { willSet { _notify() } }
+    public var logsClearedAtMs: UInt64 = 0 { willSet { _notify() } }
+    public var hiddenAuditSeqWatermark: UInt64 = 0 { willSet { _notify() } }
+    public var hiddenConnectionIdsOnClear: Set<String> = [] { willSet { _notify() } }
+    public var launchAtLoginEnabled: Bool = false { willSet { _notify() } }
+    public var launchAtLoginStatusMessage: String? { willSet { _notify() } }
+    public var autoRefreshSubscriptionsEnabled: Bool = true { willSet { _notify() } }
+    public var isClientAutoSelectActive: Bool = false { willSet { _notify() } }
 
-    // Wave 14C / 15B / 16B: Subscriptions, per-node policies, logs, launch-at-login & auto-refresh
-    @Published public var isRefreshingSubscriptions: Bool = false
-    @Published public var isMutatingSubscription: Bool = false
-    @Published public var isSubManagerSheetPresented: Bool = false
-    @Published public var subscriptions: [SubscriptionMetaView] = []
-    @Published public var subscriptionGroupOrder: [String] = []
-    @Published public var inspectedNodeName: String?
-    @Published public var globalPreferredMode: RoutingMode = .rule
-    @Published public var isModeOverriddenByNode: Bool = false
-    @Published public var nodeOverridePolicies: [String: NodeOverridePolicy] = [:]
-    @Published public var runtimeLogEvents: [RuntimeLogEntry] = []
-    @Published public var logsClearedAtMs: UInt64 = 0
-    @Published public var hiddenAuditSeqWatermark: UInt64 = 0
-    @Published public var hiddenConnectionIdsOnClear: Set<String> = []
-    @Published public var launchAtLoginEnabled: Bool = false
-    @Published public var launchAtLoginStatusMessage: String?
-    @Published public var autoRefreshSubscriptionsEnabled: Bool = true
-    @Published public var isClientAutoSelectActive: Bool = false
+    public var trustedPeers: [TrustedPeerView] = [] { willSet { _notify() } }
+    public var pendingPairRequests: [PendingPairRequest] = [] { willSet { _notify() } }
+    public var isMutatingPeerLifecycle: Bool = false { willSet { _notify() } }
+    public var peerSubSummaries: [PeerSubSummaryItem] = [] { willSet { _notify() } }
+    public var incomingSubShareRequests: [SubShareRequestView] = [] { willSet { _notify() } }
+    public var activeSubShareGrants: [SubShareGrantView] = [] { willSet { _notify() } }
+    public var isMutatingSubShare: Bool = false { willSet { _notify() } }
+    public var firewallDiagnosis: FirewallDiagnosis? { willSet { _notify() } }
+    public var isRecheckingFirewall: Bool = false { willSet { _notify() } }
+    public var showFirewallClearedBanner: Bool = false { willSet { _notify() } }
+    public var wave3031: Wave3031State = Wave3031State() { willSet { _notify() } }
 
-    // Wave 18A: Permanent pairing approvals, 3-state sovereign mesh, subscription sharing & firewall diagnose
-    @Published public var trustedPeers: [TrustedPeerView] = []
-    @Published public var pendingPairRequests: [PendingPairRequest] = []
-    @Published public var isMutatingPeerLifecycle: Bool = false
-    @Published public var peerSubSummaries: [PeerSubSummaryItem] = []
-    @Published public var incomingSubShareRequests: [SubShareRequestView] = []
-    @Published public var activeSubShareGrants: [SubShareGrantView] = []
-    @Published public var isMutatingSubShare: Bool = false
-    @Published public var firewallDiagnosis: FirewallDiagnosis?
-    @Published public var isRecheckingFirewall: Bool = false
-    @Published public var showFirewallClearedBanner: Bool = false
-    @Published public var wave3031: Wave3031State = Wave3031State()
+    @inline(never) internal func _notify() { objectWillChange.send() }
 
     public let brainState: Wave48BrainState = Wave48BrainState()
     public let icebergState: Wave54ConfigState = Wave54ConfigState()
@@ -161,16 +160,19 @@ public final class AppViewModel: ObservableObject {
     internal let toastAutoDismissSeconds: TimeInterval
     internal let nowProvider: () -> Date
     internal var offlineSince: Date?
-    private var pollTask: Task<Void, Never>?
+    private struct _Priv {
+        var pollTask: Task<Void, Never>?
+        var appNapActivityToken: NSObjectProtocol?
+        var hydratedDevicesVersion: UInt64 = 0
+        var hydratedAdvancedVersion: UInt64 = 0
+        var hydratedRulesVersion: UInt64 = 0
+        var hydratedLogsVersion: UInt64 = 0
+        var hydratedSubsVersion: UInt64 = 0
+    }
+    private var _p = _Priv()
     internal var toastDismissTask: Task<Void, Never>?
     internal var firewallClearedTask: Task<Void, Never>?
     internal var networkWakeObserver: SystemNetworkWakeObserver?
-    private var appNapActivityToken: NSObjectProtocol?
-    private var hydratedDevicesVersion: UInt64 = 0
-    private var hydratedAdvancedVersion: UInt64 = 0
-    private var hydratedRulesVersion: UInt64 = 0
-    private var hydratedLogsVersion: UInt64 = 0
-    private var hydratedSubsVersion: UInt64 = 0
     internal var isReconcilingModeOverride: Bool = false; internal var didMigrateLegacyNodeOverrides: Bool = false
     internal var subAutoRefreshFailedAt: [String: Date] = [:]; internal var isAutoRefreshingSub: Bool = false
     internal var didInitialSubFetchForAutoRefresh: Bool = false
@@ -219,15 +221,15 @@ public final class AppViewModel: ObservableObject {
     }
 
     deinit {
-        pollTask?.cancel(); toastDismissTask?.cancel(); firewallClearedTask?.cancel()
+        _p.pollTask?.cancel(); toastDismissTask?.cancel(); firewallClearedTask?.cancel()
         networkWakeObserver?.stop(); sovereignPrefsStore?.stopWatching(); sovereignBrainStore?.stopWatching()
-        if let token = appNapActivityToken { ProcessInfo.processInfo.endActivity(token) }
+        if let token = _p.appNapActivityToken { ProcessInfo.processInfo.endActivity(token) }
     }
 
     /// Start periodic background polling (0.8s interval for <1s external locale/state hot sync) without redundant UI mutations.
     public func startPolling(intervalNanoseconds: UInt64 = 800_000_000) {
-        pollTask?.cancel()
-        pollTask = Task { [weak self] in
+        _p.pollTask?.cancel()
+        _p.pollTask = Task { [weak self] in
             while !Task.isCancelled {
                 await self?.refreshIfChanged()
                 if let self, self.connectionPhase == .connected {
@@ -244,7 +246,7 @@ public final class AppViewModel: ObservableObject {
         }
     }
 
-    public func stopPolling() { pollTask?.cancel(); pollTask = nil }
+    public func stopPolling() { _p.pollTask?.cancel(); _p.pollTask = nil }
 
     /// Poll `status` and incrementally hydrate collections ONLY when `state_version` advances.
     /// Returns `true` if a state mutation triggered a UI refresh, `false` when skipped (0-flicker).
@@ -302,39 +304,39 @@ public final class AppViewModel: ObservableObject {
         let version = lastRenderedStateVersion
         switch activePage {
         case .connect:
-            if force || version == 0 || hydratedRulesVersion != version {
+            if force || version == 0 || _p.hydratedRulesVersion != version {
                 await refreshRules()
-                if version > 0 { hydratedRulesVersion = version }
+                if version > 0 { _p.hydratedRulesVersion = version }
             }
-            if force || version == 0 || hydratedSubsVersion != version {
+            if force || version == 0 || _p.hydratedSubsVersion != version {
                 await fetchOutboundGroups()
                 await refreshSubscriptionsList()
-                if version > 0 { hydratedSubsVersion = version }
+                if version > 0 { _p.hydratedSubsVersion = version }
             }
         case .rules:
-            if force || version == 0 || hydratedRulesVersion != version {
+            if force || version == 0 || _p.hydratedRulesVersion != version {
                 await refreshRules()
-                if version > 0 { hydratedRulesVersion = version }
+                if version > 0 { _p.hydratedRulesVersion = version }
             }
         case .devices:
-            if force || version == 0 || hydratedDevicesVersion != version {
+            if force || version == 0 || _p.hydratedDevicesVersion != version {
                 await fetchDevicesCollections()
-                if version > 0 { hydratedDevicesVersion = version }
+                if version > 0 { _p.hydratedDevicesVersion = version }
             }
         case .logs:
-            if force || version == 0 || hydratedLogsVersion != version {
+            if force || version == 0 || _p.hydratedLogsVersion != version {
                 await refreshLogs()
-                if version > 0 { hydratedLogsVersion = version }
+                if version > 0 { _p.hydratedLogsVersion = version }
             }
         case .ai:
-            if force || version == 0 || hydratedAdvancedVersion != version {
+            if force || version == 0 || _p.hydratedAdvancedVersion != version {
                 await fetchAdvancedCollections()
-                if version > 0 { hydratedAdvancedVersion = version }
+                if version > 0 { _p.hydratedAdvancedVersion = version }
             }
         case .settings where advancedExpanded:
-            if force || version == 0 || hydratedAdvancedVersion != version {
+            if force || version == 0 || _p.hydratedAdvancedVersion != version {
                 await fetchAdvancedCollections()
-                if version > 0 { hydratedAdvancedVersion = version }
+                if version > 0 { _p.hydratedAdvancedVersion = version }
             }
         default:
             break
@@ -359,16 +361,16 @@ public final class AppViewModel: ObservableObject {
     }
 
     public var isProtectedActive: Bool { connectionPhase == .connected && isSysProxyEnabled }
-    public var isAppNapActivityActive: Bool { appNapActivityToken != nil }
+    public var isAppNapActivityActive: Bool { _p.appNapActivityToken != nil }
 
     public func syncAppNapActivity() {
         if isProtectedActive {
-            if appNapActivityToken == nil {
-                appNapActivityToken = ProcessInfo.processInfo.beginActivity(options: .latencyCritical, reason: "flx active proxy forwarding")
+            if _p.appNapActivityToken == nil {
+                _p.appNapActivityToken = ProcessInfo.processInfo.beginActivity(options: .latencyCritical, reason: "flx active proxy forwarding")
             }
-        } else if let token = appNapActivityToken {
+        } else if let token = _p.appNapActivityToken {
             ProcessInfo.processInfo.endActivity(token)
-            appNapActivityToken = nil
+            _p.appNapActivityToken = nil
         }
     }
 

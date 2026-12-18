@@ -63,9 +63,9 @@ struct HomeHeroControlCard: View {
             var trafficRows: [AnyView] = [
                 flxHList(alignment: .firstTextBaseline, spacing: 12, [
                     flxNumericText("↓ \(TrafficFormatter.formatSpeed(viewModel.trafficStats.downBps))", 18, .semibold, p.textPrimary)
-                        .flxTrack(-0.3).flxLineLimit(1).flxFixed(horizontal: true, vertical: false).ltrTechnicalField(),
+                        .flxTrack(-0.3).flxLineLimit(1).flxNoWrap().ltrTechnicalField(),
                     flxNumericText("↑ \(TrafficFormatter.formatSpeed(viewModel.trafficStats.upBps))", 12, .medium, p.textSecondary)
-                        .flxLineLimit(1).flxFixed(horizontal: true, vertical: false).ltrTechnicalField(),
+                        .flxLineLimit(1).flxNoWrap().ltrTechnicalField(),
                     flxSpacer(6),
                     flxNumericText(
                         "↓ \(TrafficFormatter.formatBytes(viewModel.trafficStats.totalDownBytes)) · ↑ \(TrafficFormatter.formatBytes(viewModel.trafficStats.totalUpBytes))",
@@ -84,21 +84,21 @@ struct HomeHeroControlCard: View {
                 )
             }
             bottomSection = AnyView(
-                flxVList(alignment: .leading, spacing: 8, trafficRows)
+                flxVL(8, trafficRows)
                     .animation(.easeInOut(duration: 0.18), value: hasLive)
             )
         } else {
-            bottomSection = flxText(localeStore.ui("home.disconnected_ready_hint"), 12.5, .regular, p.textSecondary)
+            bottomSection = flxUi(localeStore, "home.disconnected_ready_hint", 12.5, .regular, p.textSecondary)
                 .flxLineLimit(1)
         }
 
-        var cardItems: [AnyView] = [flxHList(alignment: .center, spacing: 8, topRow)]
+        var cardItems: [AnyView] = [flxHL(8, topRow)]
         if let hint = viewModel.masterSwitchInlineHint {
             cardItems.append(masterSwitchInlineHintBar(hint, palette: p))
         } else if viewModel.allRoutableNodesTimedOut && !viewModel.isTestingLatency {
             cardItems.append(allTimedOutGuidanceBar(palette: p))
         }
-        cardItems.append(flxHList(alignment: .center, spacing: 8, exitRowItems))
+        cardItems.append(flxHL(8, exitRowItems))
         cardItems.append(
             Wave31NodeGroupViews.homeConcurrentCapsule(
                 viewModel: viewModel,
@@ -112,16 +112,16 @@ struct HomeHeroControlCard: View {
         cardItems.append(flxDivider(p.hairline))
         cardItems.append(bottomSection)
 
-        return flxVList(alignment: .leading, spacing: 14, cardItems)
-            .flxPad(flxEdge(20, 18)).flxClip().craftElevatedCard(palette: p, cornerRadius: 12)
+        return flxVL(14, cardItems)
+            .flxPad(20, 18).flxClip().craftElevatedCard(palette: p)
     }
 
     @inline(never)
     private func masterSwitchInlineHintBar(_ hint: MasterSwitchInlineHint, palette p: FlxCraftPalette) -> AnyView {
-        flxHList(alignment: .center, spacing: 8, [
+        flxHL(8, [
             flxIcon(hint == .missingNodes ? "globe" : "shield", 12, .medium, p.statusAmber),
-            flxText(localeStore.ui(hint.messageKey), 12, .medium, p.textPrimary)
-                .flxLineLimit(2).flxFixed(horizontal: false, vertical: true),
+            flxUi(localeStore, hint.messageKey, 12, .medium, p.textPrimary)
+                .flxLineLimit(2).flxWrap(),
             flxSpacer(6),
             CraftPrimaryButton(
                 title: localeStore.ui(hint.actionKey),
@@ -133,16 +133,16 @@ struct HomeHeroControlCard: View {
                 viewModel.dismissMasterSwitchInlineHint()
             }.flxA11yLabel(localeStore.ui("add.cancel"))
         ])
-        .flxPad(flxEdge(12, 8))
+        .flxPad(12, 8)
         .craftBg(p.cardSecondary, radius: 8)
     }
 
     @inline(never)
     private func allTimedOutGuidanceBar(palette p: FlxCraftPalette) -> AnyView {
-        flxHList(alignment: .center, spacing: 8, [
+        flxHL(8, [
             flxIcon("bolt.slash", 11.5, .medium, p.textSecondary),
-            flxText(localeStore.ui("nodes.all_timeout_hint"), 12, .regular, p.textSecondary)
-                .flxLineLimit(2).flxFixed(horizontal: false, vertical: true),
+            flxUi(localeStore, "nodes.all_timeout_hint", 12, .regular, p.textSecondary)
+                .flxLineLimit(2).flxWrap(),
             flxSpacer(6),
             CraftBorderedButton(
                 title: localeStore.ui("nodes.retest_cta"),
@@ -160,8 +160,8 @@ struct HomeHeroControlCard: View {
                 viewModel.isAddSheetPresented = true
             }
         ])
-        .flxPad(flxEdge(12, 8))
-        .craftBoxSurface(fill: p.cardSecondary, border: p.hairline, radius: 8, lineWidth: 0.5)
+        .flxPad(12, 8)
+        .craftBoxSurface(fill: p.cardSecondary, border: p.hairline, radius: 8)
     }
 
     @inline(never)
@@ -190,8 +190,8 @@ struct HomeHeroControlCard: View {
             items.append(flxText("·", 12, .regular, palette.textTertiary))
             if viewModel.isTestingLatency {
                 items.append(
-                    flxText(localeStore.ui("action.testing"), 12, .medium, palette.textSecondary)
-                        .flxLineLimit(1).flxFixed(horizontal: true, vertical: false)
+                    flxUi(localeStore, "action.testing", 12, .medium, palette.textSecondary)
+                        .flxLineLimit(1).flxNoWrap()
                 )
             } else {
                 let lat = resolvedLatency(for: activeNode)
@@ -201,7 +201,7 @@ struct HomeHeroControlCard: View {
                         12, .medium,
                         craftLatencyColor(for: lat, palette: palette)
                     )
-                    .flxLineLimit(1).flxFixed(horizontal: true, vertical: false).ltrTechnicalField()
+                    .flxLineLimit(1).flxNoWrap().ltrTechnicalField()
                 )
             }
         }
@@ -209,7 +209,7 @@ struct HomeHeroControlCard: View {
 
         return AnyView(_flxPlainBtn(
             flxHList(spacing: 6, items)
-                .flxPad(.horizontal, 10).flxFrame(height: 30)
+                .flxPadH(10).flxFrame(height: 30)
                 .craftBg(isExitHovered ? palette.rowHoverFill : palette.cardSecondary, radius: 8)
                 .flxShapeRR(8)
         ) {

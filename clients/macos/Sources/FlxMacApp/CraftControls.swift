@@ -95,8 +95,8 @@ private struct CraftSegmentedControlBody: View {
                     .flxSetFont(flxFont(compact ? 11.5 : 12, isSelected ? .semibold : .regular))
                     .flxFg(isSelected ? palette.textPrimary : (isHovered ? palette.textPrimary : palette.textSecondary))
                     .flxLineLimit(1)
-                    .flxFixed(horizontal: true, vertical: false)
-                    .flxPad(.horizontal, compact ? 8 : 11)
+                    .flxNoWrap()
+                    .flxPadH(compact ? 8 : 11)
                     .flxFlexFrame(maxWidth: equalWidth ? .infinity : nil)
                     .flxFrame(height: compact ? 22 : 24)
                     .background {
@@ -122,11 +122,22 @@ private struct CraftSegmentedControlBody: View {
             }
         })
         .flxPad(3)
-        .craftBoxSurface(fill: palette.trackFill, border: palette.hairline, radius: 8, lineWidth: 0.5)
+        .craftBoxSurface(fill: palette.trackFill, border: palette.hairline, radius: 8)
     }
 }
 
 /// Crisp light-bordered secondary button (`height: 28`, concentric `cornerRadius: 8`, `0.5 pt` border, `>= 12 pt` horizontal padding).
+@MainActor @inline(never)
+func CraftBorderedButton(
+    title: String,
+    height: CGFloat = 28,
+    horizontalPadding: CGFloat = 12,
+    palette: FlxCraftPalette,
+    action: @escaping () -> Void
+) -> AnyView {
+    CraftBorderedButton(title: title, systemImage: nil, destructive: false, height: height, horizontalPadding: horizontalPadding, palette: palette, disabled: false, action: action)
+}
+
 @MainActor @inline(never)
 func CraftBorderedButton(
     title: String,
@@ -193,15 +204,15 @@ private struct CraftButtonBody: View {
                 : .clear
             var items: [AnyView] = []
             if let systemImage { items.append(flxIcon(systemImage, fontSize - 1, .semibold, priFg)) }
-            items.append(flxText(title, fontSize, .medium, priFg).flxLineLimit(1).flxFixed(horizontal: true, vertical: false))
+            items.append(flxText(title, fontSize, .medium, priFg).flxLineLimit(1).flxNoWrap())
             if let badge = shortcutBadge {
                 items.append(flxText(badge, 10, .medium, priFg.opacity(0.82), .monospaced)
-                    .flxPad(.horizontal, 4.5).flxFrame(height: 16).craftBg(priFg.opacity(0.16), radius: 4).ltrTechnicalField())
+                    .flxPadH(4.5).flxFrame(height: 16).craftBg(priFg.opacity(0.16), radius: 4).ltrTechnicalField())
             }
             return _flxPlainBtn(
                 flxHList(spacing: 6, items)
-                    .flxPad(.horizontal, horizontalPadding).flxFrame(height: height)
-                    .craftBoxSurface(fill: priBg, border: priBorder, radius: 8, lineWidth: 0.5)
+                    .flxPadH(horizontalPadding).flxFrame(height: height)
+                    .craftBoxSurface(fill: priBg, border: priBorder, radius: 8)
                     .flxShapeRR(8),
                 action: action
             ).flxDisabled(disabled).flxA11yLabel(title).flxHover { isHovered = $0 }
@@ -218,11 +229,11 @@ private struct CraftButtonBody: View {
             : palette.cardBorder
         var items: [AnyView] = []
         if let systemImage { items.append(flxIcon(systemImage, 12, .regular, iconFg)) }
-        items.append(flxText(title, 12, .medium, fg).flxLineLimit(1).flxFixed(horizontal: true, vertical: false))
+        items.append(flxText(title, 12, .medium, fg).flxLineLimit(1).flxNoWrap())
         return _flxPlainBtn(
             flxHList(spacing: 6, items)
-                .flxPad(.horizontal, horizontalPadding).flxFrame(height: height)
-                .craftBoxSurface(fill: bg, border: borderColor, radius: 8, lineWidth: 0.5)
+                .flxPadH(horizontalPadding).flxFrame(height: height)
+                .craftBoxSurface(fill: bg, border: borderColor, radius: 8)
                 .flxShapeRR(8),
             action: action
         ).flxDisabled(disabled).flxA11yLabel(title).flxHover { isHovered = $0 }

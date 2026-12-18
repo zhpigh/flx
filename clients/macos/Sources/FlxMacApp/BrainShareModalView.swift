@@ -16,7 +16,7 @@ enum FlxBrainShareUI {
             _bh(8, [
                 _bv(2, [
                     flxText("\(localeStore.ui("brain.share.action")) · \(ep?.displayName ?? localeStore.ui("brain.nav.title"))", 15, .semibold, palette.textPrimary).flxTrack(-0.2),
-                    flxText(localeStore.ui(st.shareStep == 1 ? "brain.share.step1" : "brain.share.step2"), 11.5, .regular, palette.textSecondary)
+                    flxUi(localeStore, st.shareStep == 1 ? "brain.share.step1" : "brain.share.step2", 11.5, .regular, palette.textSecondary)
                 ]),
                 flxSpacer(),
                 _flxPlainBtn(flxIcon("xmark", 12, .medium, palette.textSecondary).flxFrame(width: 28, height: 28)) { viewModel.dismissBrainShareModal() }
@@ -24,13 +24,13 @@ enum FlxBrainShareUI {
         ]
         if let sync = st.syncStatus {
             parts.append(_bSurf(_bh(6, [
-                CraftStatusDot(color: palette.statusGreen, size: 6),
+                CraftStatusDot(color: palette.statusGreen),
                 flxText(localeStore.ui("brain.share.sync_summary", params: ["devices": "\(sync.activeDevices)", "leases": "\(sync.activeLeases)"]), 11, .regular, palette.textSecondary)
-            ]).flxPad(flxEdge(10, 6)).flxFlexFrame(maxWidth: .infinity, alignment: .leading), palette, 8))
+            ]).flxPad(10, 6).flxFillWLead(), palette, 8))
         }
         parts.append(st.shareStep == 1 ? step1Body(isCloud: isCloud, vm: viewModel, loc: localeStore, p: palette) : step2Body(isCloud: isCloud, vm: viewModel, loc: localeStore, p: palette))
-        if let err = st.shareError, !err.isEmpty { parts.append(flxText(err, 11, .regular, palette.statusRed).flxFixed(horizontal: false, vertical: true)) }
-        else if let note = st.shareNotice, !note.isEmpty { parts.append(flxText(note, 11, .regular, palette.statusGreen).flxFixed(horizontal: false, vertical: true)) }
+        if let err = st.shareError, !err.isEmpty { parts.append(flxText(err, 11, .regular, palette.statusRed).flxWrap()) }
+        else if let note = st.shareNotice, !note.isEmpty { parts.append(flxText(note, 11, .regular, palette.statusGreen).flxWrap()) }
         let primaryTitle = localeStore.ui(st.shareStep == 1 ? "brain.share.next" : (st.shareTarget == .others ? "brain.share.generate_code" : "brain.share.confirm_sync"))
         parts.append(_bh(8, [
             flxSpacer(),
@@ -41,7 +41,7 @@ enum FlxBrainShareUI {
             }
         ]))
         return flxZList(alignment: .center, [
-            Color.black.opacity(palette.isDark ? 0.38 : 0.12).flxFlexFrame(maxWidth: .infinity, maxHeight: .infinity),
+            Color.black.opacity(palette.isDark ? 0.38 : 0.12).flxFill(),
             _bv(14, parts).flxPad(20).flxFrame(width: 432).craftElevatedCard(palette: palette, cornerRadius: 16)
         ])
     }
@@ -58,11 +58,11 @@ enum FlxBrainShareUI {
             let sel = vm.brainState.shareTarget == item.0
             var row: [AnyView] = [
                 flxIcon(item.1, 14, .regular, p.textPrimary).flxFrame(width: 22).flxPad(.top, 2),
-                _bv(2, [flxText(loc.ui(item.2), 13, .medium, p.textPrimary), flxText(loc.ui(item.3), 11, .regular, p.textSecondary).flxFixed(horizontal: false, vertical: true)]),
+                _bv(2, [flxUi(loc, item.2, 13, .medium, p.textPrimary), flxUi(loc, item.3, 11, .regular, p.textSecondary).flxWrap()]),
                 flxSpacer(6)
             ]
             if sel { row.append(flxIcon("checkmark", 11, .semibold, p.textPrimary).flxPad(.top, 3)) }
-            cards.append(_flxPlainBtn(flxHList(alignment: .top, spacing: 10, row).flxPad(12).flxFlexFrame(maxWidth: .infinity, alignment: .leading).craftBoxSurface(
+            cards.append(_flxPlainBtn(flxHList(alignment: .top, spacing: 10, row).flxPad(12).flxFillWLead().craftBoxSurface(
                 fill: sel ? p.rowSelectedFill : p.cardSecondary, border: sel ? p.textSecondary.opacity(0.5) : p.hairline, radius: 10, lineWidth: sel ? 1.0 : 0.5
             )) { vm.brainState.shareTarget = item.0; vm.brainState.notifyChange() })
         }
@@ -75,12 +75,12 @@ enum FlxBrainShareUI {
         var rows: [AnyView] = []
         if st.shareTarget == .others {
             rows.append(_bv(6, [
-                flxText(loc.ui("brain.share.expiry"), 12, .medium, p.textPrimary),
+                flxUi(loc, "brain.share.expiry", 12, .medium, p.textPrimary),
                 flxSegmented(labels: [loc.ui("brain.share.expiry_1h"), loc.ui("brain.share.expiry_6h"), loc.ui("brain.share.expiry_24h")], selected: st.shareExpiryIndex, palette: p, equalWidth: true) {
                     vm.brainState.shareExpiryIndex = $0; vm.brainState.notifyChange()
                 }
             ]))
-            rows.append(_bh(8, [flxText(loc.ui("brain.share.limit"), 12, .medium, p.textPrimary), flxSpacer(), flxText(loc.ui("brain.share.limit_value"), 12, .medium, p.textSecondary, .monospaced)]))
+            rows.append(_bh(8, [flxUi(loc, "brain.share.limit", 12, .medium, p.textPrimary), flxSpacer(), flxText(loc.ui("brain.share.limit_value"), 12, .medium, p.textSecondary, .monospaced)]))
         } else if st.shareTarget == .wearables {
             rows.append(_bh(8, [
                 brainInputField(loc.ui("brain.share.wearable_id_placeholder"), text: brainBind(vm, \.wearableDeviceIdInput), mono: true, height: 26, palette: p),
@@ -89,7 +89,7 @@ enum FlxBrainShareUI {
         }
         let descKey = st.shareTarget == .others ? (isCloud ? "brain.share.others.cloud" : "brain.share.others.local")
             : (st.shareTarget == .wearables ? "brain.share.wearables.desc" : (isCloud ? "brain.share.my_devices.cloud" : "brain.share.my_devices.local"))
-        rows.append(flxText(loc.ui(descKey), 11.5, .regular, p.textSecondary).flxFixed(horizontal: false, vertical: true))
+        rows.append(flxUi(loc, descKey, 11.5, .regular, p.textSecondary).flxWrap())
         if let issued = st.lastIssuedLease {
             var passItems: [AnyView] = [
                 flxText(issued.redactedCodePreview, 12, .semibold, p.textPrimary, .monospaced).flxLineLimit(1), flxSpacer(),
@@ -102,7 +102,7 @@ enum FlxBrainShareUI {
                     flxTask { await vm.revokeBrainLease(issued.leaseId) }
                 })
             }
-            rows.append(_bh(8, passItems).flxPad(flxEdge(10, 8)).craftBoxSurface(fill: p.cardSurface, border: p.cardBorder, radius: 8, lineWidth: 0.5))
+            rows.append(_bh(8, passItems).flxPad(10, 8).craftBoxSurface(fill: p.cardSurface, border: p.cardBorder, radius: 8))
         }
         rows.append(_bh(8, [
             brainInputField(loc.ui("brain.share.lost_device_placeholder"), text: brainBind(vm, \.lostDeviceIdInput), mono: true, height: 26, palette: p),

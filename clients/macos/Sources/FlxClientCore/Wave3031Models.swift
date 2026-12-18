@@ -34,13 +34,14 @@ public struct RedactionSummary: FlxTestEquatable {
         self.totalRedactions = totalRedactions; self.verified = verified
     }
 
+    @inline(never)
     public init(json: JSONValue?) {
-        self.urlsStripped = json?["urls_and_subs_stripped"]?.w31Int ?? 0
-        self.secretsStripped = json?["secrets_and_keys_stripped"]?.w31Int ?? 0
-        self.pathsStripped = json?["paths_and_users_stripped"]?.w31Int ?? 0
-        self.ipsStripped = json?["ips_and_hosts_stripped"]?.w31Int ?? 0
-        self.totalRedactions = json?["total_redactions"]?.w31Int ?? 0
-        self.verified = json?["verified"]?.boolValue ?? false
+        self.urlsStripped = json.w31I("urls_and_subs_stripped")
+        self.secretsStripped = json.w31I("secrets_and_keys_stripped")
+        self.pathsStripped = json.w31I("paths_and_users_stripped")
+        self.ipsStripped = json.w31I("ips_and_hosts_stripped")
+        self.totalRedactions = json.w31I("total_redactions")
+        self.verified = json.w31B("verified")
     }
 }
 
@@ -51,21 +52,22 @@ public struct FeedbackPreviewData: FlxTestEquatable {
     public let relayWithinLimit: Bool
     public let githubIssueUrl, githubDiscussionUrl, mailtoUrl, mailtoRecipient: String
 
+    @inline(never)
     public init?(json: JSONValue?) {
         guard let json, let id = json["payload"]?["id"]?.stringValue, !id.isEmpty else { return nil }
         self.id = id
-        self.jsonPlaintext = json["json_plaintext"]?.stringValue ?? ""
-        self.markdownBundle = json["markdown_bundle"]?.stringValue ?? ""
+        self.jsonPlaintext = json.w31S("json_plaintext")
+        self.markdownBundle = json.w31S("markdown_bundle")
         self.redaction = RedactionSummary(json: json["redaction_report"])
-        let ch = json["channels"]; let relay = ch?["anonymous_relay"]
-        self.relayEndpoint = relay?["endpoint"]?.stringValue ?? ""
-        self.relayBytes = relay?["payload_bytes"]?.w31Int ?? 0
-        self.relayMaxBytes = relay?["max_bytes"]?.w31Int ?? 65_536
-        self.relayWithinLimit = relay?["within_limit"]?.boolValue ?? true
-        self.githubIssueUrl = ch?["github"]?["issue_url"]?.stringValue ?? ""
-        self.githubDiscussionUrl = ch?["github"]?["discussion_url"]?.stringValue ?? ""
-        self.mailtoUrl = ch?["mailto"]?["mailto_url"]?.stringValue ?? ""
-        self.mailtoRecipient = ch?["mailto"]?["recipient"]?.stringValue ?? ""
+        let ch = json["channels"], relay = ch?["anonymous_relay"], gh = ch?["github"], ml = ch?["mailto"]
+        self.relayEndpoint = relay.w31S("endpoint")
+        self.relayBytes = relay.w31I("payload_bytes")
+        self.relayMaxBytes = relay.w31I("max_bytes", 65_536)
+        self.relayWithinLimit = relay.w31B("within_limit", true)
+        self.githubIssueUrl = gh.w31S("issue_url")
+        self.githubDiscussionUrl = gh.w31S("discussion_url")
+        self.mailtoUrl = ml.w31S("mailto_url")
+        self.mailtoRecipient = ml.w31S("recipient")
     }
 }
 
@@ -75,17 +77,18 @@ public struct CrashNoticeView: FlxTestEquatable, Identifiable {
     public let createdUnixSecs: UInt64
     public let redactionVerified: Bool
 
+    @inline(never)
     public init?(json: JSONValue?) {
         guard let json, let id = json["id"]?.stringValue, !id.isEmpty else { return nil }
         self.id = id
-        self.appVersion = json["app_version"]?.stringValue ?? ""
-        self.os = json["os"]?.stringValue ?? ""
-        self.module = json["module"]?.stringValue ?? ""
-        self.errorCode = json["error_code"]?.stringValue ?? ""
+        self.appVersion = json.w31S("app_version")
+        self.os = json.w31S("os")
+        self.module = json.w31S("module")
+        self.errorCode = json.w31S("error_code")
         self.exitCode = json["exit_code"]?.w31Int
-        self.stackSummary = json["stack_summary"]?.stringValue ?? ""
+        self.stackSummary = json.w31S("stack_summary")
         self.createdUnixSecs = json["created_unix_secs"]?.uint64Value ?? 0
-        self.redactionVerified = json["redaction_verified"]?.boolValue ?? false
+        self.redactionVerified = json.w31B("redaction_verified")
     }
 
     public init(
@@ -104,16 +107,18 @@ public struct FeedbackSubmitOutcome: FlxTestEquatable {
     public let outboundSent, pendingCrashCleared: Bool
     public let githubIssueUrl, mailtoUrl, bundleJsonPath, bundleMarkdownPath: String?
 
+    @inline(never)
     public init?(facts: JSONValue) {
         guard let fid = facts["feedback_id"]?.stringValue, !fid.isEmpty else { return nil }
         self.feedbackId = fid
-        self.channel = facts["channel"]?.stringValue ?? ""
-        self.outboundSent = facts["outbound_sent"]?.boolValue ?? false
-        self.pendingCrashCleared = facts["pending_crash_cleared"]?.boolValue ?? false
+        self.channel = facts.w31S("channel")
+        self.outboundSent = facts.w31B("outbound_sent")
+        self.pendingCrashCleared = facts.w31B("pending_crash_cleared")
         self.githubIssueUrl = facts["github"]?["issue_url"]?.stringValue
         self.mailtoUrl = facts["mailto"]?["mailto_url"]?.stringValue
-        self.bundleJsonPath = facts["bundle_files"]?["json_path"]?.stringValue
-        self.bundleMarkdownPath = facts["bundle_files"]?["markdown_path"]?.stringValue
+        let bf = facts["bundle_files"]
+        self.bundleJsonPath = bf?["json_path"]?.stringValue
+        self.bundleMarkdownPath = bf?["markdown_path"]?.stringValue
     }
 }
 
@@ -153,15 +158,16 @@ public struct OutboundGroupView: FlxTestEquatable, Identifiable {
     public let updatedAtMs: UInt64
     public var id: String { groupId }
 
+    @inline(never)
     public init?(json: JSONValue?) {
         guard let json, let gid = json["group_id"]?.stringValue, !gid.isEmpty else { return nil }
         self.groupId = gid
-        self.name = json["name"]?.stringValue ?? gid
-        self.kind = json["kind"]?.stringValue ?? "named"
-        self.enabled = json["enabled"]?.boolValue ?? true
+        self.name = json.w31S("name", gid)
+        self.kind = json.w31S("kind", "named")
+        self.enabled = json.w31B("enabled", true)
         self.nodeIds = json["node_ids"]?.w31StringArray ?? []
-        self.strategy = OutboundGroupStrategy(rawValue: json["strategy"]?.stringValue ?? "") ?? .fastest
-        self.outagePolicy = OutagePolicy(rawValue: json["outage_policy"]?.stringValue ?? "") ?? .strictHold
+        self.strategy = OutboundGroupStrategy(rawValue: json.w31S("strategy")) ?? .fastest
+        self.outagePolicy = OutagePolicy(rawValue: json.w31S("outage_policy")) ?? .strictHold
         self.bindings = json["bindings"]?.w31StringArray ?? []
         self.updatedAtMs = json["updated_at_ms"]?.uint64Value ?? 0
     }
@@ -188,23 +194,24 @@ public struct CircleItemView: FlxTestEquatable, Identifiable {
     public var isPersonal: Bool { circleId == "personal" }
     public var isVpnShareEnabled: Bool { vpnShareMode != .disabled }
 
+    @inline(never)
     public init?(json: JSONValue?) {
         guard let json, let cid = json["circle_id"]?.stringValue, !cid.isEmpty else { return nil }
         self.circleId = cid
-        self.displayName = json["display_name"]?.stringValue ?? cid
-        self.ownerActor = json["owner_actor"]?.stringValue ?? ""
-        self.enabled = json["enabled"]?.boolValue ?? true
-        self.rootKeyId = json["root_key_id"]?.stringValue ?? ""
-        self.pairCodeId = json["pair_code_id"]?.stringValue ?? ""
-        self.subnetSlot = json["subnet_slot"]?.w31Int ?? 0
-        self.subnetCidr = json["subnet_cidr"]?.stringValue ?? ""
-        self.gatewayIp = json["gateway_ip"]?.stringValue ?? ""
-        self.dnsSuffix = json["dns_suffix"]?.stringValue ?? ""
-        self.isolationPolicy = json["isolation_policy"]?.stringValue ?? "hard_isolated"
+        self.displayName = json.w31S("display_name", cid)
+        self.ownerActor = json.w31S("owner_actor")
+        self.enabled = json.w31B("enabled", true)
+        self.rootKeyId = json.w31S("root_key_id")
+        self.pairCodeId = json.w31S("pair_code_id")
+        self.subnetSlot = json.w31I("subnet_slot")
+        self.subnetCidr = json.w31S("subnet_cidr")
+        self.gatewayIp = json.w31S("gateway_ip")
+        self.dnsSuffix = json.w31S("dns_suffix")
+        self.isolationPolicy = json.w31S("isolation_policy", "hard_isolated")
         let pol = json["vpn_share_policy"]
-        self.vpnShareMode = VpnShareMode(rawValue: pol?["mode"]?.stringValue ?? "") ?? .disabled
+        self.vpnShareMode = VpnShareMode(rawValue: pol.w31S("mode")) ?? .disabled
         self.vpnShareTargetGroupId = pol?["target_group_id"]?.stringValue
-        self.peerCount = json["peer_count"]?.w31Int ?? 0
+        self.peerCount = json.w31I("peer_count")
     }
 
     public init(
@@ -228,16 +235,17 @@ public struct ActiveExitGroupItem: FlxTestEquatable, Identifiable {
     public let poolSize, healthyCount, bindingCount: Int
     public var id: String { groupId }
 
+    @inline(never)
     public init?(json: JSONValue?) {
         guard let json, let gid = json["group_id"]?.stringValue, !gid.isEmpty else { return nil }
         self.groupId = gid
-        self.name = json["name"]?.stringValue ?? gid
-        self.kind = json["kind"]?.stringValue ?? "named"
-        self.strategy = OutboundGroupStrategy(rawValue: json["strategy"]?.stringValue ?? "") ?? .fastest
-        self.outagePolicy = OutagePolicy(rawValue: json["outage_policy"]?.stringValue ?? "") ?? .strictHold
-        self.poolSize = json["pool_size"]?.w31Int ?? 0
-        self.healthyCount = json["healthy_count"]?.w31Int ?? 0
-        self.bindingCount = json["binding_count"]?.w31Int ?? 0
+        self.name = json.w31S("name", gid)
+        self.kind = json.w31S("kind", "named")
+        self.strategy = OutboundGroupStrategy(rawValue: json.w31S("strategy")) ?? .fastest
+        self.outagePolicy = OutagePolicy(rawValue: json.w31S("outage_policy")) ?? .strictHold
+        self.poolSize = json.w31I("pool_size")
+        self.healthyCount = json.w31I("healthy_count")
+        self.bindingCount = json.w31I("binding_count")
     }
 
     public init(
@@ -255,13 +263,14 @@ public struct BorrowedCircleItem: FlxTestEquatable, Identifiable {
     public let exposesSubscriptionSecrets: Bool
     public var id: String { circleId }
 
+    @inline(never)
     public init?(json: JSONValue?) {
         guard let json, let cid = json["circle_id"]?.stringValue, !cid.isEmpty else { return nil }
         self.circleId = cid
-        self.displayName = json["display_name"]?.stringValue ?? cid
-        self.shareMode = json["share_mode"]?.stringValue ?? "exit_only"
-        self.targetGroupId = json["target_group_id"]?.stringValue ?? ""
-        self.exposesSubscriptionSecrets = json["exposes_subscription_secrets"]?.boolValue ?? false
+        self.displayName = json.w31S("display_name", cid)
+        self.shareMode = json.w31S("share_mode", "exit_only")
+        self.targetGroupId = json.w31S("target_group_id")
+        self.exposesSubscriptionSecrets = json.w31B("exposes_subscription_secrets")
     }
 
     public init(
@@ -291,11 +300,12 @@ public struct ActiveExitSummaryView: FlxTestEquatable {
         self.activeGroups = activeGroups; self.borrowedCircles = borrowedCircles
     }
 
+    @inline(never)
     public init(json: JSONValue?) {
-        self.activeGroupCount = json?["active_group_count"]?.w31Int ?? 0
-        self.borrowedCircleCount = json?["borrowed_circle_count"]?.w31Int ?? 0
-        self.ephemeralPoolActive = json?["ephemeral_pool_active"]?.boolValue ?? false
-        self.capsuleVisible = json?["capsule_visible"]?.boolValue ?? false
+        self.activeGroupCount = json.w31I("active_group_count")
+        self.borrowedCircleCount = json.w31I("borrowed_circle_count")
+        self.ephemeralPoolActive = json.w31B("ephemeral_pool_active")
+        self.capsuleVisible = json.w31B("capsule_visible")
         self.activeGroups = (json?["active_groups"]?.w31Array ?? []).compactMap(ActiveExitGroupItem.init(json:))
         self.borrowedCircles = (json?["borrowed_circles"]?.w31Array ?? []).compactMap(BorrowedCircleItem.init(json:))
     }
@@ -372,20 +382,15 @@ public enum Wave3031Slug {
 }
 
 internal extension JSONValue {
-    var w31Int: Int? {
-        switch self {
-        case .int(let i): return Int(i)
-        case .double(let d): return Int(d)
-        default: return nil
-        }
-    }
-
-    var w31Array: [JSONValue]? {
-        if case .array(let arr) = self { return arr }
-        return nil
-    }
-
-    var w31StringArray: [String] {
-        (w31Array ?? []).compactMap(\.stringValue)
-    }
+    var w31Int: Int? { if case .int(let i) = self { return Int(i) }; if case .double(let d) = self { return Int(d) }; return nil }
+    var w31Array: [JSONValue]? { if case .array(let arr) = self { return arr }; return nil }
+    var w31StringArray: [String] { (w31Array ?? []).compactMap(\.stringValue) }
+    @inline(never) func w31S(_ k: String, _ def: String = "") -> String { self[k]?.stringValue ?? def }
+    @inline(never) func w31B(_ k: String, _ def: Bool = false) -> Bool { self[k]?.boolValue ?? def }
+    @inline(never) func w31I(_ k: String, _ def: Int = 0) -> Int { self[k]?.w31Int ?? def }
+}
+internal extension Optional where Wrapped == JSONValue {
+    @inline(never) func w31S(_ k: String, _ def: String = "") -> String { self?[k]?.stringValue ?? def }
+    @inline(never) func w31B(_ k: String, _ def: Bool = false) -> Bool { self?[k]?.boolValue ?? def }
+    @inline(never) func w31I(_ k: String, _ def: Int = 0) -> Int { self?[k]?.w31Int ?? def }
 }

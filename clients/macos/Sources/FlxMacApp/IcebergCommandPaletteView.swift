@@ -50,37 +50,33 @@ struct IcebergCommandPaletteView: View {
         if let err = st.lastErrorBanner, !err.isEmpty {
             cardParts.append(flxDivider(p.hairline))
             cardParts.append(flxHList(spacing: 6, [
-                CraftStatusDot(color: p.statusAmber, size: 6),
+                CraftStatusDot(color: p.statusAmber),
                 flxText(err, 11.5, .regular, p.statusAmber).flxLineLimit(2),
                 flxSpacer()
-            ]).flxPad(flxEdge(16, 8)))
+            ]).flxPad(16, 8))
         }
         cardParts.append(flxDivider(p.hairline))
         cardParts.append(footerBar(p))
 
-        let panel = flxVList(alignment: .leading, spacing: 0, cardParts)
+        let panel = flxVL(0, cardParts)
             .flxFrame(width: 580)
             .flxFlexFrame(maxHeight: 480)
             .craftBoxSurface(fill: p.isDark ? Color(hex: 0x212121) : Color.white, border: p.cardBorder, radius: 16, lineWidth: 1)
-            .shadow(color: Color.black.opacity(p.isDark ? 0.45 : 0.14), radius: 24, x: 0, y: 12)
+            .flxShadow(color: Color.black.opacity(p.isDark ? 0.45 : 0.14), radius: 24, y: 12)
 
         return flxZList(alignment: .top, [
             _flxPlainBtn(
-                AnyView(Color.black.opacity(p.isDark ? 0.38 : 0.12)).flxFlexFrame(maxWidth: .infinity, maxHeight: .infinity)
+                AnyView(Color.black.opacity(p.isDark ? 0.38 : 0.12)).flxFill()
             ) { viewModel.closeCommandPalette() },
-            panel.flxPad(.top, 92).flxPad(.horizontal, 16)
+            panel.flxPad(.top, 92).flxPadH(16)
         ])
     }
 
     private func searchBar(_ p: FlxCraftPalette) -> AnyView {
         var row: [AnyView] = [
             flxIcon("magnifyingglass", 14.5, .regular, p.textSecondary),
-            AnyView(
-                TextField(localeStore.ui("iceberg.cmdk.placeholder"), text: queryBinding)
-                    .font(flxFont(14, .regular))
-                    .foregroundColor(p.textPrimary)
-                    .onSubmit { handleSubmit() }
-            ).flxPlainTextField().flxFlexFrame(maxWidth: .infinity)
+            flxTextField(localeStore.ui("iceberg.cmdk.placeholder"), text: queryBinding, size: 14, color: p.textPrimary, onSubmit: handleSubmit)
+                .flxFlexFrame(maxWidth: .infinity)
         ]
         if !st.paletteQuery.isEmpty {
             row.append(_flxPlainBtn(
@@ -91,10 +87,10 @@ struct IcebergCommandPaletteView: View {
         }
         row.append(_flxPlainBtn(
             flxText("Esc", 10.5, .medium, p.textSecondary, .monospaced)
-                .flxPad(.horizontal, 6).flxFrame(height: 20)
-                .craftBoxSurface(fill: p.badgeFill, border: p.badgeBorder, radius: 5, lineWidth: 0.5)
+                .flxPadH(6).flxFrame(height: 20)
+                .craftBoxSurface(fill: p.badgeFill, border: p.badgeBorder, radius: 5)
         ) { viewModel.closeCommandPalette() }.keyboardShortcut(.escape, modifiers: []).flxAny())
-        return flxHList(spacing: 10, row).flxPad(.horizontal, 16).flxFrame(height: 48)
+        return flxHList(spacing: 10, row).flxPadH(16).flxFrame(height: 48)
     }
 
     private func resultsBody(entries: [IcebergPaletteEntry], p: FlxCraftPalette) -> AnyView {
@@ -120,12 +116,12 @@ struct IcebergCommandPaletteView: View {
             rows.append(aiFallbackRow(query: q, p: p))
         }
         return flxScroll(.vertical, indicators: false,
-            flxVList(alignment: .leading, spacing: 2, rows).flxPad(flxEdge(10, 8))
+            flxVL(2, rows).flxPad(10, 8)
         ).flxFlexFrame(maxHeight: 356)
     }
 
     private func sectionLabel(_ key: String, _ p: FlxCraftPalette) -> AnyView {
-        flxText(localeStore.ui(key), 11, .medium, p.textTertiary).flxPad(.horizontal, 8).flxPad(.top, 6).flxPad(.bottom, 2)
+        flxUi(localeStore, key, 11, .medium, p.textTertiary).flxPadH(8).flxPad(.top, 6).flxPad(.bottom, 2)
     }
 
     private func entryRow(_ entry: IcebergPaletteEntry, p: FlxCraftPalette) -> AnyView {
@@ -137,19 +133,19 @@ struct IcebergCommandPaletteView: View {
             let isModified = st.overrides[spec.key] != nil
             var left: [AnyView] = [
                 flxIcon(iconForDomain(spec.domain), 13.5, .regular, p.textSecondary).flxFrame(width: 18),
-                flxVList(alignment: .leading, spacing: 1, [
+                flxVL(1, [
                     flxHList(spacing: 6, [
-                        flxText(localeStore.ui(spec.labelKey), 13, .medium, p.textPrimary).flxLineLimit(1),
+                        flxUi(localeStore, spec.labelKey, 13, .medium, p.textPrimary).flxLineLimit(1),
                         isModified ? CraftStatusDot(color: p.textSecondary, size: 4.5) : AnyView(EmptyView())
                     ]),
-                    flxText(localeStore.ui(spec.descKey), 11, .regular, p.textTertiary).flxLineLimit(1)
+                    flxUi(localeStore, spec.descKey, 11, .regular, p.textTertiary).flxLineLimit(1)
                 ])
             ]
             left.append(flxSpacer(8))
             if isApplied {
                 left.append(flxHList(spacing: 4, [
                     CraftStatusDot(color: p.statusGreen, size: 5.5),
-                    flxText(localeStore.ui("iceberg.status.applied"), 11, .medium, p.textSecondary)
+                    flxUi(localeStore, "iceberg.status.applied", 11, .medium, p.textSecondary)
                 ]))
             } else if spec.valueType == .bool {
                 left.append(CraftToggleSwitch(isOn: currentVal.boolValue ?? false, activeColor: p.accent, palette: p, compact: true) { next in
@@ -165,7 +161,7 @@ struct IcebergCommandPaletteView: View {
                 })
             }
             return _flxPlainBtn(
-                flxHList(spacing: 8, left).flxPad(.horizontal, 10).flxFrame(height: 44)
+                flxHList(spacing: 8, left).flxPadH(10).flxFrame(height: 44)
                     .craftBg(isHovered ? p.rowHoverFill : .clear, radius: 8).flxShapeRR(8)
             ) { activateSetting(spec) }
             .flxHover { hoveredId = $0 ? entry.id : (hoveredId == entry.id ? nil : hoveredId) }
@@ -173,13 +169,13 @@ struct IcebergCommandPaletteView: View {
         case .quickAction(let actionId, let icon, let titleKey, let subKey):
             let row = flxHList(spacing: 8, [
                 flxIcon(icon, 13.5, .regular, p.textSecondary).flxFrame(width: 18),
-                flxText(localeStore.ui(titleKey), 13, .medium, p.textPrimary).flxLineLimit(1),
-                flxText(localeStore.ui(subKey), 11, .regular, p.textTertiary).flxLineLimit(1),
+                flxUi(localeStore, titleKey, 13, .medium, p.textPrimary).flxLineLimit(1),
+                flxUi(localeStore, subKey, 11, .regular, p.textTertiary).flxLineLimit(1),
                 flxSpacer(),
                 isApplied
-                    ? flxText(localeStore.ui("iceberg.status.applied"), 11, .medium, p.statusGreen)
+                    ? flxUi(localeStore, "iceberg.status.applied", 11, .medium, p.statusGreen)
                     : flxIcon("return", 11, .regular, p.textTertiary)
-            ]).flxPad(.horizontal, 10).flxFrame(height: 44).craftBg(isHovered ? p.rowHoverFill : .clear, radius: 8).flxShapeRR(8)
+            ]).flxPadH(10).flxFrame(height: 44).craftBg(isHovered ? p.rowHoverFill : .clear, radius: 8).flxShapeRR(8)
             return _flxPlainBtn(row) { viewModel.runIcebergQuickAction(actionId) }
                 .flxHover { hoveredId = $0 ? entry.id : (hoveredId == entry.id ? nil : hoveredId) }
         }
@@ -191,10 +187,10 @@ struct IcebergCommandPaletteView: View {
             flxHList(spacing: 8, [
                 _flxPlainBtn(flxHList(spacing: 4, [
                     flxIcon("chevron.left", 11, .medium, p.textSecondary),
-                    flxText(localeStore.ui("iceberg.val.back"), 12, .medium, p.textSecondary)
+                    flxUi(localeStore, "iceberg.val.back", 12, .medium, p.textSecondary)
                 ])) { st.paletteExpandedKey = nil; st.notifyChange() },
                 flxSpacer(),
-                flxText(localeStore.ui(spec.labelKey), 13, .semibold, p.textPrimary),
+                flxUi(localeStore, spec.labelKey, 13, .semibold, p.textPrimary),
                 flxSpacer(),
                 st.overrides[spec.key] != nil
                     ? CraftBorderedButton(title: localeStore.ui("iceberg.l2.reset_one"), height: 24, horizontalPadding: 8, palette: p) {
@@ -202,7 +198,7 @@ struct IcebergCommandPaletteView: View {
                     }
                     : AnyView(EmptyView())
             ]),
-            flxText(localeStore.ui(spec.descKey), 11.5, .regular, p.textSecondary).flxFixed(horizontal: false, vertical: true)
+            flxUi(localeStore, spec.descKey, 11.5, .regular, p.textSecondary).flxWrap()
         ]
         if spec.valueType == .enum && !spec.enumValues.isEmpty {
             let curStr = cur.stringValue ?? ""
@@ -214,8 +210,8 @@ struct IcebergCommandPaletteView: View {
                         flxText(viewModel.formatIcebergValue(.string(v), spec: spec), 13, selected ? .semibold : .regular, p.textPrimary),
                         flxSpacer(),
                         selected ? flxIcon("checkmark", 11, .semibold, p.textPrimary) : AnyView(EmptyView())
-                    ]).flxPad(.horizontal, 12).flxFrame(height: 36)
-                        .craftBoxSurface(fill: selected ? p.rowSelectedFill : p.cardSecondary, border: p.hairline, radius: 8, lineWidth: 0.5)
+                    ]).flxPadH(12).flxFrame(height: 36)
+                        .craftBoxSurface(fill: selected ? p.rowSelectedFill : p.cardSecondary, border: p.hairline, radius: 8)
                 ) {
                     flxTask {
                         await viewModel.requestIcebergSet(key: spec.key, value: .string(v), reason: "command palette enum select")
@@ -226,17 +222,15 @@ struct IcebergCommandPaletteView: View {
             parts.append(flxVList(spacing: 6, opts))
         } else {
             parts.append(flxHList(spacing: 8, [
-                AnyView(TextField(viewModel.formatIcebergValue(spec.defaultValue, spec: spec), text: editBinding)
-                    .font(flxFont(13, .regular, .monospaced))
-                    .foregroundColor(p.textPrimary))
-                    .flxPlainTextField().flxPad(.horizontal, 10).flxFrame(height: 32)
-                    .craftBoxSurface(fill: p.inputFill, border: p.cardBorder, radius: 7, lineWidth: 0.5),
+                flxTextField(viewModel.formatIcebergValue(spec.defaultValue, spec: spec), text: editBinding, size: 13, design: .monospaced, color: p.textPrimary)
+                    .flxPadH(10).flxFrame(height: 32)
+                    .craftBoxSurface(fill: p.inputFill, border: p.cardBorder, radius: 7),
                 CraftPrimaryButton(title: localeStore.ui("iceberg.val.save"), height: 32, horizontalPadding: 14, fontSize: 12, palette: p) {
                     commitInlineEdit(spec: spec)
                 }
             ]))
         }
-        return flxVList(alignment: .leading, spacing: 12, parts).flxPad(16)
+        return flxVL(12, parts).flxPad(16)
     }
 
     private func aiFallbackRow(query: String, p: FlxCraftPalette) -> AnyView {
@@ -247,9 +241,9 @@ struct IcebergCommandPaletteView: View {
                     flxText(localeStore.ui("iceberg.cmdk.ask_ai", params: ["query": query]), 12.5, .medium, p.textPrimary).flxLineLimit(1),
                     flxSpacer(),
                     flxText("⌘↩", 10.5, .medium, p.textSecondary, .monospaced)
-                        .flxPad(.horizontal, 6).flxFrame(height: 20)
-                        .craftBoxSurface(fill: p.badgeFill, border: p.badgeBorder, radius: 5, lineWidth: 0.5)
-                ]).flxPad(.horizontal, 10).flxFrame(height: 44)
+                        .flxPadH(6).flxFrame(height: 20)
+                        .craftBoxSurface(fill: p.badgeFill, border: p.badgeBorder, radius: 5)
+                ]).flxPadH(10).flxFrame(height: 44)
                     .craftBg(hoveredId == "__ask_ai" ? p.rowHoverFill : .clear, radius: 8).flxShapeRR(8)
             ) { viewModel.triggerPaletteAskAi() }
             .flxHover { hoveredId = $0 ? "__ask_ai" : (hoveredId == "__ask_ai" ? nil : hoveredId) }
@@ -261,16 +255,16 @@ struct IcebergCommandPaletteView: View {
                     viewModel.closeCommandPalette(); viewModel.openSettings(section: .aiModels)
                 })
             }
-            block.append(flxHList(spacing: 8, noticeRow).flxPad(.horizontal, 12).flxPad(.vertical, 6))
+            block.append(flxHList(spacing: 8, noticeRow).flxPadH(12).flxPad(.vertical, 6))
         }
-        return flxVList(alignment: .leading, spacing: 2, block)
+        return flxVL(2, block)
     }
 
     private func footerBar(_ p: FlxCraftPalette) -> AnyView {
         flxHList(spacing: 8, [
-            flxText(localeStore.ui("iceberg.cmdk.footer_hint"), 11, .regular, p.textTertiary),
+            flxUi(localeStore, "iceberg.cmdk.footer_hint", 11, .regular, p.textTertiary),
             flxSpacer()
-        ]).flxPad(.horizontal, 16).flxFrame(height: 34)
+        ]).flxPadH(16).flxFrame(height: 34)
     }
 
     private func activateSetting(_ spec: IcebergCapabilitySpec) {

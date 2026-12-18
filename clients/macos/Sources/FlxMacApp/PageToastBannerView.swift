@@ -36,17 +36,17 @@ struct PageToastBannerView: View {
 
     var body: AnyView {
         flxHList(spacing: 8, [
-            CraftStatusDot(color: dotColor, size: 6),
-            flxText(toast.message, 12, .medium, palette.textPrimary).flxLineLimit(2).flxTextAlign(.leading).flxFixed(horizontal: false, vertical: true),
+            CraftStatusDot(color: dotColor),
+            flxText(toast.message, 12, .medium, palette.textPrimary).flxLineLimit(2).flxTextAlign(.leading).flxWrap(),
             _flxPlainBtn(
                 flxIcon("xmark", 10, .semibold, isCloseHovered ? palette.textPrimary : palette.textTertiary)
                     .flxFrame(width: 20, height: 20).craftBg(isCloseHovered ? palette.rowHoverFill : .clear, radius: 5),
                 action: onDismiss
             ).flxHover { isCloseHovered = $0 }
         ])
-        .flxPad(flxEdge(12, 8))
+        .flxPad(12, 8)
         .craftBoxSurface(fill: palette.cardSurface, border: palette.cardBorder, radius: 10, lineWidth: 0.75)
-        .shadow(color: Color.black.opacity(palette.isDark ? 0.36 : 0.08), radius: 12, x: 0, y: 4)
+        .flxShadow(color: Color.black.opacity(palette.isDark ? 0.36 : 0.08), radius: 12, y: 4)
         .flxFlexFrame(maxWidth: 420)
     }
 }

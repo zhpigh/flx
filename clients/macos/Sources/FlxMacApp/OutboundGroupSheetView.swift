@@ -23,20 +23,19 @@ struct OutboundGroupSheetView: View {
     var body: AnyView {
         let p = palette
         let header = flxHList(spacing: 6, [
-            flxText(localeStore.ui(editing == nil ? "w31.new_group" : "w31.edit_group"), 17, .semibold, p.textPrimary).flxTrack(-0.25),
+            flxUi(localeStore, editing == nil ? "w31.new_group" : "w31.edit_group", 17, .semibold, p.textPrimary).flxTrack(-0.25),
             flxSpacer(),
             flxText("Esc", 10, .medium, p.textTertiary, .monospaced)
-                .flxPad(.horizontal, 5.5).flxFrame(height: 20)
-                .craftBoxSurface(fill: p.inputFill, border: p.hairline, radius: 5, lineWidth: 0.5).ltrTechnicalField(),
+                .flxPadH(5.5).flxFrame(height: 20)
+                .craftBoxSurface(fill: p.inputFill, border: p.hairline, radius: 5).ltrTechnicalField(),
             _flxPlainBtn(flxIcon("xmark", 11.5, .semibold, p.textSecondary).flxFrame(width: 26, height: 26).craftBg(p.inputFill, radius: 7)) {
                 viewModel.wave3031.isGroupSheetPresented = false
             }.flxHelp(localeStore.ui("add.cancel"))
         ])
-        let nameField = flxVList(alignment: .leading, spacing: 6, [
-            flxText(localeStore.ui("w31.group_name_label"), 12, .medium, p.textSecondary),
-            TextField(localeStore.ui("w31.group_name_placeholder"), text: $name)
-                .flxPlainTextField().flxSetFont(flxFont(13)).flxFg(p.textPrimary)
-                .flxPad(flxEdge(10, 8)).craftBoxSurface(fill: p.inputFill, border: p.cardBorder, radius: 8)
+        let nameField = flxVL(6, [
+            flxUi(localeStore, "w31.group_name_label", 12, .medium, p.textSecondary),
+            flxTextField(localeStore.ui("w31.group_name_placeholder"), text: $name, size: 13, color: p.textPrimary)
+                .flxPad(10, 8).craftBoxSurface(fill: p.inputFill, border: p.cardBorder, radius: 8)
         ])
         let nodeRows = viewModel.routableUserNodes.map { node -> AnyView in
             let checked = selectedNodes.contains(node.name)
@@ -50,23 +49,21 @@ struct OutboundGroupSheetView: View {
                 flxText(node.name, 12.5, checked ? .semibold : .regular, p.textPrimary).flxLineLimit(1),
                 flxSpacer(4),
                 flxText(node.protocolShortBadge, 10, .regular, p.textTertiary.opacity(p.isDark ? 0.68 : 0.72), .monospaced).ltrTechnicalField()
-            ]).flxPad(flxEdge(9, 6)).craftBg(checked ? p.rowSelectedFill : .clear, radius: 7).flxShapeRR(7)) {
+            ]).flxPad(9, 6).craftBg(checked ? p.rowSelectedFill : .clear, radius: 7).flxShapeRR(7)) {
                 if checked { selectedNodes.remove(node.name) } else { selectedNodes.insert(node.name) }
             }
         }
         var nodeBlock: [AnyView] = [
-            flxText(localeStore.ui("w31.group_nodes_label"), 12, .medium, p.textSecondary),
-            flxScroll(.vertical, indicators: true, flxVList(alignment: .leading, spacing: 3, nodeRows).flxPad(6).flxPad(.bottom, 14))
+            flxUi(localeStore, "w31.group_nodes_label", 12, .medium, p.textSecondary),
+            flxScroll(.vertical, indicators: true, flxVL(3, nodeRows).flxPad(6).flxPad(.bottom, 14))
                 .flxFrame(height: 150)
-                .overlay(alignment: .bottom) {
-                    LinearGradient(colors: [.clear, p.inputFill.opacity(0.92)], startPoint: .top, endPoint: .bottom).frame(height: 24).allowsHitTesting(false)
-                }
+                .flxOverlay(alignment: .bottom, AnyView(LinearGradient(colors: [.clear, p.inputFill.opacity(0.92)], startPoint: .top, endPoint: .bottom).frame(height: 24).allowsHitTesting(false)))
                 .clipShape(flxRR(9)).craftBoxSurface(fill: p.inputFill, border: p.hairline, radius: 9)
         ]
         if !selectedNodes.isEmpty {
             nodeBlock.append(flxHList(spacing: 6, [
                 CraftStatusDot(color: p.statusGreen, size: 5.5),
-                flxText(localeStore.ui("w31.pool_lock_hint", params: ["count": "\(selectedNodes.count)"]), 11.5, .regular, p.textSecondary).flxFixed(horizontal: false, vertical: true)
+                flxText(localeStore.ui("w31.pool_lock_hint", params: ["count": "\(selectedNodes.count)"]), 11.5, .regular, p.textSecondary).flxWrap()
             ]))
         }
         let strats = OutboundGroupStrategy.allCases
@@ -92,14 +89,14 @@ struct OutboundGroupSheetView: View {
             }
         }.keyboardShortcut(.return, modifiers: .command)))
 
-        return AnyView(flxVList(alignment: .leading, spacing: 14, [
-            header, nameField, flxVList(alignment: .leading, spacing: 6, nodeBlock),
-            flxVList(alignment: .leading, spacing: 6, [
-                flxText(localeStore.ui("w31.strategy_label"), 12, .medium, p.textSecondary),
+        return AnyView(flxVL(14, [
+            header, nameField, flxVL(6, nodeBlock),
+            flxVL(6, [
+                flxUi(localeStore, "w31.strategy_label", 12, .medium, p.textSecondary),
                 flxSegmented(labels: strats.map { localeStore.ui("w31.strategy.\($0.rawValue)") }, selected: strats.firstIndex(of: strategy) ?? 0, palette: p, equalWidth: true) { strategy = strats[$0] }
             ]),
-            flxVList(alignment: .leading, spacing: 6, [
-                flxText(localeStore.ui("w31.outage_label"), 12, .medium, p.textSecondary),
+            flxVL(6, [
+                flxUi(localeStore, "w31.outage_label", 12, .medium, p.textSecondary),
                 flxSegmented(labels: policies.map { localeStore.ui("w31.outage.\($0.rawValue)") }, selected: policies.firstIndex(of: outagePolicy) ?? 0, palette: p, equalWidth: true) { outagePolicy = policies[$0] }
             ]),
             flxDivider(p.hairline),

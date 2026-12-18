@@ -3,21 +3,21 @@
 import Darwin
 import Foundation
 
-public enum IcebergTier: String, Codable, Equatable, Sendable { case L1, L2, L3 }
+public enum IcebergTier: String, FlxDecodeOnlyModel, Equatable, Sendable { case L1, L2, L3 }
 
-public enum IcebergRiskLevel: String, Codable, Equatable, Comparable, Sendable {
+public enum IcebergRiskLevel: String, FlxDecodeOnlyModel, Equatable, Comparable, Sendable {
     case R0, R1, R2, R3
     private var rank: Int { self == .R0 ? 0 : (self == .R1 ? 1 : (self == .R2 ? 2 : 3)) }
     public static func < (lhs: Self, rhs: Self) -> Bool { lhs.rank < rhs.rank }
 }
 
-public enum IcebergValueType: String, Codable, Equatable, Sendable {
+public enum IcebergValueType: String, FlxDecodeOnlyModel, Equatable, Sendable {
     case bool, int, float, string, `enum`, stringList = "string_list", json
 }
 
-public enum IcebergActorKind: String, Codable, Equatable, Sendable { case human, ai, system }
+public enum IcebergActorKind: String, FlxDecodeOnlyModel, Equatable, Sendable { case human, ai, system }
 
-public enum IcebergAuditStatus: String, Codable, Equatable, Sendable {
+public enum IcebergAuditStatus: String, FlxDecodeOnlyModel, Equatable, Sendable {
     case ok, denied, failed, rolledBack = "rolled_back"
 }
 
@@ -49,7 +49,7 @@ public struct IcebergConfigOp: FlxTestEquatable {
     }
 }
 
-public struct IcebergCapabilitySpec: FlxDecodeOnlyModel, Identifiable, FlxTestEquatable {
+public struct IcebergCapabilitySpec: Decodable, Identifiable, FlxTestEquatable {
     public var id: String { key }
     public let key: String
     public let domain: String
@@ -84,51 +84,38 @@ public struct IcebergCapabilitySpec: FlxDecodeOnlyModel, Identifiable, FlxTestEq
         self.descKey = descKey; self.keywords = keywords; self.sensitive = sensitive
     }
 
-    enum CodingKeys: String, CodingKey {
-        case key, domain, kind, tier, valueType = "value_type", enumValues = "enum_values"
-        case min, max, defaultValue = "default", defaultRationale = "default_rationale"
-        case applyMode = "apply_mode", restartReason = "restart_reason", riskLevel = "risk_level"
-        case confirmWindowSec = "confirm_window_sec", labelKey = "label_key", descKey = "desc_key"
-        case keywords, sensitive
-    }
-
     public init(from decoder: Decoder) throws {
-        let c = try decoder.container(keyedBy: CodingKeys.self)
-        key = try c.decode(String.self, forKey: .key)
-        domain = try c.decode(String.self, forKey: .domain)
-        kind = (try? c.decode(String.self, forKey: .kind)) ?? "config"
-        tier = try c.decode(IcebergTier.self, forKey: .tier)
-        valueType = try c.decode(IcebergValueType.self, forKey: .valueType)
-        enumValues = (try? c.decode([String].self, forKey: .enumValues)) ?? []
-        min = try? c.decode(Double.self, forKey: .min)
-        max = try? c.decode(Double.self, forKey: .max)
-        defaultValue = try c.decode(JSONValue.self, forKey: .defaultValue)
-        defaultRationale = (try? c.decode(String.self, forKey: .defaultRationale)) ?? ""
-        applyMode = (try? c.decode(String.self, forKey: .applyMode)) ?? "instant"
-        restartReason = try? c.decode(String.self, forKey: .restartReason)
-        riskLevel = try c.decode(IcebergRiskLevel.self, forKey: .riskLevel)
-        confirmWindowSec = (try? c.decode(UInt32.self, forKey: .confirmWindowSec)) ?? 0
-        labelKey = (try? c.decode(String.self, forKey: .labelKey)) ?? "flx.cfg.\(key).label"
-        descKey = (try? c.decode(String.self, forKey: .descKey)) ?? "flx.cfg.\(key).desc"
-        keywords = (try? c.decode([String].self, forKey: .keywords)) ?? []
-        sensitive = (try? c.decode(Bool.self, forKey: .sensitive)) ?? false
+        var d = try FlxDecodeBox(decoder)
+        key = d.reqStr("key"); domain = d.reqStr("domain"); kind = d.str("kind", "config")
+        tier = d.req("tier", .L3); valueType = d.req("value_type", .string); enumValues = d.arr("enum_values")
+        min = d.optDbl("min"); max = d.optDbl("max"); defaultValue = d.reqJson("default")
+        defaultRationale = d.str("default_rationale"); applyMode = d.str("apply_mode", "instant")
+        restartReason = d.optStr("restart_reason"); riskLevel = d.req("risk_level", .R0)
+        confirmWindowSec = d.u32("confirm_window_sec")
+        labelKey = d.optStr("label_key") ?? "flx.cfg.\(key).label"
+        descKey = d.optStr("desc_key") ?? "flx.cfg.\(key).desc"
+        keywords = d.arr("keywords"); sensitive = d.flag("sensitive")
+        try d.finish()
     }
 }
 
-public struct IcebergOverrideMeta: FlxDecodeOnlyModel, FlxTestEquatable {
+public struct IcebergOverrideMeta: Decodable, FlxTestEquatable {
     public let value: JSONValue
     public let updatedBy: String
     public let reason: String
     public let updatedAtMs: UInt64
     public let txId: String
 
-    enum CodingKeys: String, CodingKey {
-        case value, updatedBy = "updated_by", reason, updatedAtMs = "updated_at_ms", txId = "tx_id"
-    }
-
     public init(value: JSONValue, updatedBy: String, reason: String, updatedAtMs: UInt64, txId: String) {
         self.value = value; self.updatedBy = updatedBy; self.reason = reason
         self.updatedAtMs = updatedAtMs; self.txId = txId
+    }
+
+    public init(from decoder: Decoder) throws {
+        var d = try FlxDecodeBox(decoder)
+        value = d.reqJson("value"); updatedBy = d.reqStr("updated_by"); reason = d.reqStr("reason")
+        updatedAtMs = d.reqU64("updated_at_ms"); txId = d.reqStr("tx_id")
+        try d.finish()
     }
 
     public var actorKind: IcebergActorKind {
@@ -139,149 +126,146 @@ public struct IcebergOverrideMeta: FlxDecodeOnlyModel, FlxTestEquatable {
     }
 }
 
-public struct IcebergPendingDeadMan: Codable, Equatable, Sendable {
-    public let txId: String
-    public let deadlineMs: UInt64
-    public let confirmWindowSec: UInt32
-    public let keys: [String]
-    public let summary: String
-
-    enum CodingKeys: String, CodingKey {
-        case txId = "tx_id", deadlineMs = "deadline_ms", confirmWindowSec = "confirm_window_sec", keys, summary
-    }
+public struct IcebergPendingDeadMan: Decodable, FlxTestEquatable {
+    public let txId: String; public let deadlineMs: UInt64; public let confirmWindowSec: UInt32
+    public let keys: [String]; public let summary: String
 
     public init(txId: String, deadlineMs: UInt64, confirmWindowSec: UInt32, keys: [String], summary: String) {
         self.txId = txId; self.deadlineMs = deadlineMs; self.confirmWindowSec = confirmWindowSec
         self.keys = keys; self.summary = summary
     }
+
+    public init(from decoder: Decoder) throws {
+        var d = try FlxDecodeBox(decoder)
+        txId = d.reqStr("tx_id"); deadlineMs = d.reqU64("deadline_ms")
+        confirmWindowSec = d.reqU32("confirm_window_sec"); keys = d.reqArr("keys"); summary = d.reqStr("summary")
+        try d.finish()
+    }
 }
 
-public struct IcebergUndoToast: Codable, Equatable, Sendable {
-    public let txId: String
-    public let summary: String
-    public let createdAtMs: UInt64
-    public let expiresAtMs: UInt64
-
-    enum CodingKeys: String, CodingKey {
-        case txId = "tx_id", summary, createdAtMs = "created_at_ms", expiresAtMs = "expires_at_ms"
-    }
+public struct IcebergUndoToast: Decodable, FlxTestEquatable {
+    public let txId: String; public let summary: String; public let createdAtMs: UInt64; public let expiresAtMs: UInt64
 
     public init(txId: String, summary: String, createdAtMs: UInt64, expiresAtMs: UInt64) {
         self.txId = txId; self.summary = summary; self.createdAtMs = createdAtMs; self.expiresAtMs = expiresAtMs
     }
-}
 
-public struct IcebergApplyReceipt: Codable, Equatable, Sendable {
-    public let txId: String
-    public let traceId: String
-    public let version: UInt64
-    public let applyMode: String
-    public let highestRisk: IcebergRiskLevel
-    public let latencyMs: Double
-    public let changedKeys: [String]
-    public let deadman: IcebergPendingDeadMan?
-    public let undoToast: IcebergUndoToast?
-    public let ttlExpiresAtMs: UInt64?
-    public let summary: String
-
-    enum CodingKeys: String, CodingKey {
-        case txId = "tx_id", traceId = "trace_id", version, applyMode = "apply_mode"
-        case highestRisk = "highest_risk", latencyMs = "latency_ms", changedKeys = "changed_keys"
-        case deadman, undoToast = "undo_toast", ttlExpiresAtMs = "ttl_expires_at_ms", summary
+    public init(from decoder: Decoder) throws {
+        var d = try FlxDecodeBox(decoder)
+        txId = d.reqStr("tx_id"); summary = d.reqStr("summary")
+        createdAtMs = d.reqU64("created_at_ms"); expiresAtMs = d.reqU64("expires_at_ms")
+        try d.finish()
     }
 }
 
-public struct IcebergUndoReceipt: Codable, Equatable, Sendable {
-    public let undoTxId: String
-    public let targetTxId: String
-    public let restoredKeys: [String]
-    public let version: UInt64
-    public let latencyMs: Double
-    public let isTimeMachine: Bool
+public struct IcebergApplyReceipt: Decodable, FlxTestEquatable {
+    public let txId: String; public let traceId: String; public let version: UInt64
+    public let applyMode: String; public let highestRisk: IcebergRiskLevel; public let latencyMs: Double
+    public let changedKeys: [String]; public let deadman: IcebergPendingDeadMan?
+    public let undoToast: IcebergUndoToast?; public let ttlExpiresAtMs: UInt64?; public let summary: String
 
-    enum CodingKeys: String, CodingKey {
-        case undoTxId = "undo_tx_id", targetTxId = "target_tx_id", restoredKeys = "restored_keys"
-        case version, latencyMs = "latency_ms", isTimeMachine = "is_time_machine"
+    public init(from decoder: Decoder) throws {
+        var d = try FlxDecodeBox(decoder)
+        txId = d.reqStr("tx_id"); traceId = d.reqStr("trace_id"); version = d.reqU64("version")
+        applyMode = d.reqStr("apply_mode"); highestRisk = d.req("highest_risk", .R0); latencyMs = d.reqDbl("latency_ms")
+        changedKeys = d.reqArr("changed_keys"); deadman = d.opt("deadman"); undoToast = d.opt("undo_toast")
+        ttlExpiresAtMs = d.optU64("ttl_expires_at_ms"); summary = d.reqStr("summary")
+        try d.finish()
     }
 }
 
-public struct IcebergPreviewDiffItem: FlxDecodeOnlyModel, Identifiable, FlxTestEquatable {
+public struct IcebergUndoReceipt: Decodable, FlxTestEquatable {
+    public let undoTxId: String; public let targetTxId: String; public let restoredKeys: [String]
+    public let version: UInt64; public let latencyMs: Double; public let isTimeMachine: Bool
+
+    public init(from decoder: Decoder) throws {
+        var d = try FlxDecodeBox(decoder)
+        undoTxId = d.reqStr("undo_tx_id"); targetTxId = d.reqStr("target_tx_id"); restoredKeys = d.reqArr("restored_keys")
+        version = d.reqU64("version"); latencyMs = d.reqDbl("latency_ms"); isTimeMachine = d.reqBool("is_time_machine")
+        try d.finish()
+    }
+}
+
+public struct IcebergPreviewDiffItem: Decodable, Identifiable, FlxTestEquatable {
     public var id: String { key }
-    public let key: String
-    public let labelKey: String
-    public let kind: String
-    public let riskLevel: IcebergRiskLevel
-    public let highlighted: Bool
-    public let applyMode: String
-    public let confirmWindowSec: UInt32
-    public let before: JSONValue
-    public let after: JSONValue
-    public let reversible: Bool
-    public let summary: String
+    public let key: String; public let labelKey: String; public let kind: String
+    public let riskLevel: IcebergRiskLevel; public let highlighted: Bool; public let applyMode: String
+    public let confirmWindowSec: UInt32; public let before: JSONValue; public let after: JSONValue
+    public let reversible: Bool; public let summary: String
 
-    enum CodingKeys: String, CodingKey {
-        case key, labelKey = "label_key", kind, riskLevel = "risk_level", highlighted
-        case applyMode = "apply_mode", confirmWindowSec = "confirm_window_sec"
-        case before, after, reversible, summary
+    public init(from decoder: Decoder) throws {
+        var d = try FlxDecodeBox(decoder)
+        key = d.reqStr("key"); labelKey = d.reqStr("label_key"); kind = d.reqStr("kind")
+        riskLevel = d.req("risk_level", .R0); highlighted = d.reqBool("highlighted"); applyMode = d.reqStr("apply_mode")
+        confirmWindowSec = d.reqU32("confirm_window_sec"); before = d.reqJson("before"); after = d.reqJson("after")
+        reversible = d.reqBool("reversible"); summary = d.reqStr("summary")
+        try d.finish()
     }
 }
 
-public struct IcebergPreviewBatch: FlxDecodeOnlyModel, FlxTestEquatable {
-    public let app: String
-    public let opsHash: String
-    public let highestRisk: IcebergRiskLevel
-    public let effectiveApplyMode: String
-    public let requiresConfirmation: Bool
-    public let deadmanConfirmWindowSec: UInt32
-    public let reversible: Bool
-    public let highlightedCount: Int
-    public let humanSummary: String
-    public let items: [IcebergPreviewDiffItem]
+public struct IcebergPreviewBatch: Decodable, FlxTestEquatable {
+    public let app: String; public let opsHash: String; public let highestRisk: IcebergRiskLevel
+    public let effectiveApplyMode: String; public let requiresConfirmation: Bool
+    public let deadmanConfirmWindowSec: UInt32; public let reversible: Bool
+    public let highlightedCount: Int; public let humanSummary: String; public let items: [IcebergPreviewDiffItem]
 
-    enum CodingKeys: String, CodingKey {
-        case app, opsHash = "ops_hash", highestRisk = "highest_risk"
-        case effectiveApplyMode = "effective_apply_mode", requiresConfirmation = "requires_confirmation"
-        case deadmanConfirmWindowSec = "deadman_confirm_window_sec", reversible
-        case highlightedCount = "highlighted_count", humanSummary = "human_summary", items
+    public init(from decoder: Decoder) throws {
+        var d = try FlxDecodeBox(decoder)
+        app = d.reqStr("app"); opsHash = d.reqStr("ops_hash"); highestRisk = d.req("highest_risk", .R0)
+        effectiveApplyMode = d.reqStr("effective_apply_mode"); requiresConfirmation = d.reqBool("requires_confirmation")
+        deadmanConfirmWindowSec = d.reqU32("deadman_confirm_window_sec"); reversible = d.reqBool("reversible")
+        highlightedCount = d.reqInt("highlighted_count"); humanSummary = d.reqStr("human_summary"); items = d.req("items", [])
+        try d.finish()
     }
 }
 
-public struct IcebergConfirmToken: Codable, Equatable, Sendable {
-    public let token: String
-    public let opsHash: String
-    public let risk: IcebergRiskLevel
-    public let issuedAtMs: UInt64
-    public let expiresAtMs: UInt64
+public struct IcebergConfirmToken: Decodable, FlxTestEquatable {
+    public let token: String; public let opsHash: String; public let risk: IcebergRiskLevel
+    public let issuedAtMs: UInt64; public let expiresAtMs: UInt64
 
-    enum CodingKeys: String, CodingKey {
-        case token, opsHash = "ops_hash", risk, issuedAtMs = "issued_at_ms", expiresAtMs = "expires_at_ms"
+    public init(from decoder: Decoder) throws {
+        var d = try FlxDecodeBox(decoder)
+        token = d.reqStr("token"); opsHash = d.reqStr("ops_hash"); risk = d.req("risk", .R0)
+        issuedAtMs = d.reqU64("issued_at_ms"); expiresAtMs = d.reqU64("expires_at_ms")
+        try d.finish()
     }
 }
 
 public struct IcebergAuditEntry: FlxDecodeOnlyModel, Identifiable, FlxTestEquatable {
-    public let ts: UInt64
-    public let id: String
-    public let app: String
-    public let actorKind: IcebergActorKind
-    public let actorDetail: String
-    public let kind: String
-    public let action: String
-    public let summary: String
-    public let risk: IcebergRiskLevel
-    public let approval: String
-    public let before: JSONValue
-    public let after: JSONValue
-    public let status: IcebergAuditStatus
-    public let latencyMs: Double
-    public let reversible: Bool
-    public let traceId: String
-    public let restoreTo: String?
+    public let ts: UInt64; public let id: String; public let app: String
+    public let actorKind: IcebergActorKind; public let actorDetail: String; public let kind: String
+    public let action: String; public let summary: String; public let risk: IcebergRiskLevel
+    public let approval: String; public let before: JSONValue; public let after: JSONValue
+    public let status: IcebergAuditStatus; public let latencyMs: Double; public let reversible: Bool
+    public let traceId: String; public let restoreTo: String?
 
+    public init(from decoder: Decoder) throws {
+        var d = try FlxDecodeBox(decoder)
+        ts = d.reqU64("ts"); id = d.reqStr("id"); app = d.reqStr("app")
+        actorKind = d.req("actor_kind", .human); actorDetail = d.reqStr("actor_detail"); kind = d.reqStr("kind")
+        action = d.reqStr("action"); summary = d.reqStr("summary"); risk = d.req("risk", .R0)
+        approval = d.reqStr("approval"); before = d.reqJson("before"); after = d.reqJson("after")
+        status = d.req("status", .ok); latencyMs = d.reqDbl("latency_ms"); reversible = d.reqBool("reversible")
+        traceId = d.reqStr("trace_id"); restoreTo = d.optStr("restore_to")
+        try d.finish()
+    }
+    #if !FLX_LEAN_RELEASE
+    public init(
+        ts: UInt64, id: String, app: String, actorKind: IcebergActorKind, actorDetail: String, kind: String,
+        action: String, summary: String, risk: IcebergRiskLevel, approval: String, before: JSONValue, after: JSONValue,
+        status: IcebergAuditStatus, latencyMs: Double, reversible: Bool, traceId: String, restoreTo: String?
+    ) {
+        self.ts = ts; self.id = id; self.app = app; self.actorKind = actorKind; self.actorDetail = actorDetail
+        self.kind = kind; self.action = action; self.summary = summary; self.risk = risk; self.approval = approval
+        self.before = before; self.after = after; self.status = status; self.latencyMs = latencyMs
+        self.reversible = reversible; self.traceId = traceId; self.restoreTo = restoreTo
+    }
     enum CodingKeys: String, CodingKey {
         case ts, id, app, actorKind = "actor_kind", actorDetail = "actor_detail"
         case kind, action, summary, risk, approval, before, after, status
         case latencyMs = "latency_ms", reversible, traceId = "trace_id", restoreTo = "restore_to"
     }
+    #endif
 }
 
 public enum IcebergPendingAction: FlxTestEquatable {

@@ -27,19 +27,14 @@ struct SettingsWindowContent: View {
                 localeStore: localeStore,
                 openMainWindow: openMainWindow
             ))
-            .overlay(alignment: .top) {
-                flxVList(spacing: 8, [
-                    IcebergSettingsUI.deadManBannerOverlay(viewModel: viewModel, localeStore: localeStore, palette: p),
-                    viewModel.activeToast.map { toast in
-                        PageToastBannerView(toast: toast, palette: p) { viewModel.dismissToast() }
-                            .flxPad(.top, 12).flxPad(.horizontal, 20).flxAny()
-                    } ?? AnyView(EmptyView())
-                ])
-            }
-            .overlay(alignment: .bottomTrailing) {
-                IcebergSettingsUI.undoToastOverlay(viewModel: viewModel, localeStore: localeStore, palette: p)
-            }
-            .flxAny()
+            .flxOverlay(alignment: .top, flxVList(spacing: 8, [
+                IcebergSettingsUI.deadManBannerOverlay(viewModel: viewModel, localeStore: localeStore, palette: p),
+                viewModel.activeToast.map { toast in
+                    PageToastBannerView(toast: toast, palette: p) { viewModel.dismissToast() }
+                        .flxPad(.top, 12).flxPadH(20)
+                } ?? AnyView(EmptyView())
+            ]))
+            .flxOverlay(alignment: .bottomTrailing, IcebergSettingsUI.undoToastOverlay(viewModel: viewModel, localeStore: localeStore, palette: p))
         ]
         if viewModel.icebergState.isCommandPalettePresented {
             layers.append(AnyView(IcebergCommandPaletteView(viewModel: viewModel, localeStore: localeStore, palette: p)))
@@ -121,7 +116,7 @@ struct SettingsView: View {
             Rectangle().fill(p.hairline).flxFrame(width: 0.5).flxFlexFrame(maxHeight: .infinity),
             rightContentStage(p)
         ])
-        .flxFlexFrame(maxWidth: .infinity, maxHeight: .infinity).flxFillBg(p.stage)
+        .flxFill().flxFillBg(p.stage)
         .flxOnAppear {
             localeStore.ensureFullArchiveLoaded()
             viewModel.refreshPermissions()
@@ -133,19 +128,19 @@ struct SettingsView: View {
     // MARK: - Right Independent Scrollable Content Stage
 
     private func rightContentStage(_ p: FlxCraftPalette) -> AnyView {
-        var hdr: [AnyView] = [flxText(localeStore.ui(activeSection.titleKey), 20, .semibold, p.textPrimary).flxTrack(-0.3), flxSpacer()]
+        var hdr: [AnyView] = [flxUi(localeStore, activeSection.titleKey, 20, .semibold, p.textPrimary).flxTrack(-0.3), flxSpacer()]
         if showSavedIndicator {
             hdr.append(flxHList(spacing: 5, [
                 flxIcon("checkmark", 9.5, .semibold, p.textSecondary),
-                flxText(localeStore.ui("iceberg.status.applied"), 11.5, .medium, p.textSecondary)
-            ]).flxPad(.horizontal, 10).flxFrame(height: 24).craftCapsuleSurface(fill: p.cardSurface, border: p.cardBorder, lineWidth: 0.5))
+                flxUi(localeStore, "iceberg.status.applied", 11.5, .medium, p.textSecondary)
+            ]).flxPadH(10).flxFrame(height: 24).craftCapsuleSurface(fill: p.cardSurface, border: p.cardBorder, lineWidth: 0.5))
         }
         return flxScroll(.vertical, indicators: false,
-            flxVList(alignment: .leading, spacing: 18, [flxHList(alignment: .center, spacing: 8, hdr), activeSectionContent(p)])
+            flxVL(18, [flxHL(8, hdr), activeSectionContent(p)])
                 .flxFlexFrame(maxWidth: 620, alignment: .leading)
                 .flxPad(EdgeInsets(top: 36, leading: 24, bottom: 36, trailing: 24))
                 .flxFlexFrame(maxWidth: .infinity, alignment: .center)
-        ).flxFlexFrame(maxWidth: .infinity, maxHeight: .infinity).flxFillBg(p.stage)
+        ).flxFill().flxFillBg(p.stage)
     }
 
     /// Clean 8-section natural business dispatch.
@@ -174,12 +169,12 @@ struct SettingsView: View {
         let navRows = viewModel.visibleSettingsSections.map { sidebarItemButton($0, palette: p) }
         let effectiveWidth = localeStore.direction == .rtl ? Self.rtlSidebarWidth : Self.sidebarWidth
         let sidebarFill = p.isDark ? Color(hex: 0x0F0F0F) : p.listColumn
-        return flxVList(alignment: .leading, spacing: 0, [
-            flxText(localeStore.ui("settings.title"), 14, .semibold, p.textPrimary).flxTrack(-0.2)
+        return flxVL(0, [
+            flxUi(localeStore, "settings.title", 14, .semibold, p.textPrimary).flxTrack(-0.2)
                 .flxPad(EdgeInsets(top: 44, leading: 16, bottom: 10, trailing: 16)),
-            flxScroll(.vertical, indicators: false, flxVList(alignment: .leading, spacing: 2, navRows).flxPad(.horizontal, 8))
-                .flxFlexFrame(maxWidth: .infinity, maxHeight: .infinity),
-            flxDivider(p.hairline).flxPad(.horizontal, 14),
+            flxScroll(.vertical, indicators: false, flxVL(2, navRows).flxPadH(8))
+                .flxFill(),
+            flxDivider(p.hairline).flxPadH(14),
             IcebergSettingsUI.cmdKFooter(viewModel: viewModel, localeStore: localeStore, palette: p)
                 .flxPad(EdgeInsets(top: 6, leading: 8, bottom: 10, trailing: 8))
         ]).flxFrame(width: effectiveWidth).flxFlexFrame(maxHeight: .infinity).flxFillBg(sidebarFill)
@@ -196,8 +191,8 @@ struct SettingsView: View {
             flxSpacer(0)
         ]
         return _flxPlainBtn(
-            flxHList(spacing: 8, row).flxFlexFrame(maxWidth: .infinity, alignment: .leading)
-                .flxPad(.horizontal, 9).flxFrame(height: 32)
+            flxHList(spacing: 8, row).flxFillWLead()
+                .flxPadH(9).flxFrame(height: 32)
                 .craftBg(isSelected ? p.sidebarSelectedFill : (isHovered ? p.rowHoverFill : .clear), radius: 8).flxShapeRR(8)
         ) {
             viewModel.selectSettingsSection(section)
@@ -213,12 +208,12 @@ struct SettingsView: View {
         let p = palette
         var stacked: [AnyView] = []
         for idx in 0..<rows.count {
-            if idx > 0 { stacked.append(flxDivider(p.hairline).flxPad(.horizontal, 16)) }
+            if idx > 0 { stacked.append(flxDivider(p.hairline).flxPadH(16)) }
             stacked.append(rows[idx])
         }
-        let card = flxVList(spacing: 0, stacked).craftElevatedCard(palette: p, cornerRadius: 12)
+        let card = flxVList(spacing: 0, stacked).craftElevatedCard(palette: p)
         guard let titleKey else { return card }
-        return flxVList(alignment: .leading, spacing: 8, [flxText(localeStore.ui(titleKey), 11.5, .medium, p.textSecondary).flxPad(.leading, 4), card])
+        return flxVL(8, [flxUi(localeStore, titleKey, 11.5, .medium, p.textSecondary).flxPad(.leading, 4), card])
     }
 
     /// General strictly contains 3 items: Appearance, Language, Launch at Login (`Sync to Other Apps` lives in `⌘K`).
@@ -232,12 +227,12 @@ struct SettingsView: View {
     private func labeledRow(icon: String, titleKey: String, hintKey: String? = nil, trailing: AnyView) -> AnyView {
         let p = palette
         let textPart: AnyView = hintKey.map { hk in
-            flxVList(alignment: .leading, spacing: 2, [
-                flxText(localeStore.ui(titleKey), 13, .medium, p.textPrimary),
-                flxText(localeStore.ui(hk), 11, .regular, p.textTertiary).flxLineLimit(1)
+            flxVL(2, [
+                flxUi(localeStore, titleKey, 13, .medium, p.textPrimary),
+                flxUi(localeStore, hk, 11, .regular, p.textTertiary).flxLineLimit(1)
             ])
-        } ?? flxText(localeStore.ui(titleKey), 13, .medium, p.textPrimary)
-        return flxHList(alignment: .center, spacing: 12, [
+        } ?? flxUi(localeStore, titleKey, 13, .medium, p.textPrimary)
+        return flxHL(12, [
             flxHList(spacing: 8, [flxIcon(icon, 13.5, .regular, p.textSecondary).flxFrame(width: 18), textPart]),
             flxSpacer(12), trailing
         ])
@@ -250,7 +245,7 @@ struct SettingsView: View {
             trailing: flxSegmented(labels: all.map { localeStore.ui("prefs.theme.\($0.rawValue)") }, selected: all.firstIndex(of: themeController.preference) ?? 0, palette: palette) { sel in
                 flxTask { await viewModel.setThemePreference(all[sel]); flashSavedBadge() }
             }
-        ).flxPad(.horizontal, 16).flxFrame(height: 52)
+        ).flxPadH(16).flxFrame(height: 52)
     }
 
     private var languageRow: AnyView {
@@ -262,8 +257,8 @@ struct SettingsView: View {
         let picker = flxHList(spacing: 8, [
             flxText(selectedLabel, 12.5, .medium, p.textPrimary).flxLineLimit(1, trunc: .tail),
             flxIcon("chevron.up.chevron.down", 10, .medium, p.textSecondary)
-        ]).flxPad(.horizontal, 12).flxFrame(height: 28)
-        .craftBoxSurface(fill: isLanguageMenuHovered ? p.rowHoverFill : p.inputFill, border: p.cardBorder, radius: 8, lineWidth: 0.5)
+        ]).flxPadH(12).flxFrame(height: 28)
+        .craftBoxSurface(fill: isLanguageMenuHovered ? p.rowHoverFill : p.inputFill, border: p.cardBorder, radius: 8)
         .accessibilityHidden(true)
         .overlay {
             SilentLanguagePopUpButton(
@@ -272,11 +267,11 @@ struct SettingsView: View {
                 accessibilityTitle: a11yTitle,
                 onSelect: selectLocale
             )
-            .flxFlexFrame(maxWidth: .infinity, maxHeight: .infinity)
+            .flxFill()
         }
         .flxShapeRR(8)
         .flxHover { isLanguageMenuHovered = $0 }
-        return labeledRow(icon: "globe", titleKey: "prefs.language", trailing: picker).flxPad(.horizontal, 16).flxFrame(height: 52)
+        return labeledRow(icon: "globe", titleKey: "prefs.language", trailing: picker).flxPadH(16).flxFrame(height: 52)
     }
 
     private var launchAtLoginRow: AnyView {
@@ -289,9 +284,9 @@ struct SettingsView: View {
             }
         )]
         if let statusMsg = viewModel.launchAtLoginStatusMessage, !statusMsg.isEmpty {
-            items.append(flxText(statusMsg, 11, .regular, p.statusAmber).flxPad(.leading, 26).flxFixed(horizontal: false, vertical: true))
+            items.append(flxText(statusMsg, 11, .regular, p.statusAmber).flxPad(.leading, 26).flxWrap())
         }
-        return flxVList(alignment: .leading, spacing: 4, items).flxPad(flxEdge(16, 12))
+        return flxVL(4, items).flxPad(16, 12)
     }
 
     /// Ultra-clean human Advanced page (Wave 78): strictly high-value human items only
@@ -317,7 +312,7 @@ struct SettingsView: View {
                         flashSavedBadge()
                     }
                 }
-            ).flxPad(flxEdge(16, 12)),
+            ).flxPad(16, 12),
             labeledRow(
                 icon: "arrow.left.arrow.right",
                 titleKey: "liveconn.open_entry",
@@ -330,7 +325,7 @@ struct SettingsView: View {
                     viewModel.openLiveConnectionsSheet()
                     openMainWindow?()
                 }
-            ).flxPad(.horizontal, 16).flxFrame(height: 50)
+            ).flxPadH(16).flxFrame(height: 50)
         ]
         rows.append(contentsOf: IcebergSettingsUI.advancedIcebergRows(viewModel: viewModel, localeStore: localeStore, palette: p))
         return sectionCard(rows)

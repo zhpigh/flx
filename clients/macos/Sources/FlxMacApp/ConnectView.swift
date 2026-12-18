@@ -77,7 +77,7 @@ struct ConnectView: View {
         flxScroll(
             .vertical,
             indicators: false,
-            flxVList(alignment: .leading, spacing: 14, [
+            flxVL(14, [
                 ConnectNodesActionBar(viewModel: viewModel, palette: palette, localeStore: localeStore),
                 ConnectStatusCards(viewModel: viewModel, themeController: themeController, localeStore: localeStore),
                 ConnectNodeDetailCard(
@@ -91,10 +91,10 @@ struct ConnectView: View {
                     themeController: themeController,
                     localeStore: localeStore
                 ).flxAny()
-            ]).flxPad(.top, 38).flxPad(.horizontal, 22).flxPad(.bottom, 24)
+            ]).flxPad(.top, 38).flxPadH(22).flxPad(.bottom, 24)
         )
         .flxClip()
-        .flxFlexFrame(maxWidth: .infinity, maxHeight: .infinity)
+        .flxFill()
         .flxFillBg(palette.stage)
     }
 
@@ -104,8 +104,8 @@ struct ConnectView: View {
                 .flxFrame(width: 48, height: 48)
                 .craftBoxSurface(fill: palette.cardSurface, border: palette.cardBorder, radius: 12),
             flxVList(spacing: 4, [
-                flxText(localeStore.ui("nodes.empty_title"), 16, .semibold, palette.textPrimary),
-                flxText(localeStore.ui("nodes.empty_hint"), 12.5, .regular, palette.textSecondary)
+                flxUi(localeStore, "nodes.empty_title", 16, .semibold, palette.textPrimary),
+                flxUi(localeStore, "nodes.empty_hint", 12.5, .regular, palette.textSecondary)
                     .flxTextAlign(.center).flxFlexFrame(maxWidth: 320)
             ]),
             CraftPrimaryButton(
@@ -121,6 +121,6 @@ struct ConnectView: View {
                 viewModel.lastImportResult = nil
                 viewModel.isAddSheetPresented = true
             }.flxPad(.top, 2)
-        ]).flxFlexFrame(maxWidth: .infinity, maxHeight: .infinity).flxFillBg(palette.stage)
+        ]).flxFill().flxFillBg(palette.stage)
     }
 }

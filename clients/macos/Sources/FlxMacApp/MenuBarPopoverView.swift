@@ -30,7 +30,7 @@ struct MenuBarPopoverView: View {
             ) { idx in Task { await viewModel.setMode(modes[idx]) } }
         ]
         if viewModel.quickSwitchNodes.isEmpty {
-            parts.append(flxText(localeStore.ui("nodes.menubar_empty"), 12, .regular, palette.textSecondary).flxPad(flxEdge(4, 8)))
+            parts.append(flxUi(localeStore, "nodes.menubar_empty", 12, .regular, palette.textSecondary).flxPad(4, 8))
         } else {
             parts.append(flxVList(spacing: 2, viewModel.quickSwitchNodes.map { node in
                 AnyView(MenuBarNodeRow(
@@ -42,13 +42,13 @@ struct MenuBarPopoverView: View {
         }
         if viewModel.totalActiveAiGovernanceCount > 0 {
             parts.append(flxHList(spacing: 6, [
-                CraftStatusDot(color: palette.statusAmber, size: 6),
-                flxText(localeStore.ui("ai.banner"), 11.5, .medium, palette.statusAmber).flxLineLimit(1),
+                CraftStatusDot(color: palette.statusAmber),
+                flxUi(localeStore, "ai.banner", 11.5, .medium, palette.statusAmber).flxLineLimit(1),
                 flxSpacer(),
-                _flxPlainBtn(flxText(localeStore.ui("ai.takeover"), 11.5, .medium, palette.accent)) {
+                _flxPlainBtn(flxUi(localeStore, "ai.takeover", 11.5, .medium, palette.accent)) {
                     flxTask { await viewModel.preemptAiLeases() }
                 }
-            ]).flxPad(flxEdge(8, 6)).craftBg(palette.statusAmber.opacity(0.08), radius: 8))
+            ]).flxPad(8, 6).craftBg(palette.statusAmber.opacity(0.08), radius: 8))
         }
         parts.append(flxDivider(palette.hairline))
         parts.append(flxHList(spacing: 4, [
@@ -63,7 +63,7 @@ struct MenuBarPopoverView: View {
         ]))
 
         return AnyView(
-            flxVList(alignment: .leading, spacing: 12, parts)
+            flxVL(12, parts)
                 .flxPad(12).flxFrame(width: 288).flxFillBg(palette.popoverSurface)
                 .environment(\.layoutDirection, layoutDir)
                 .preferredColorScheme(themeController.preference.preferredColorScheme)
@@ -80,9 +80,9 @@ struct MenuBarPopoverView: View {
     private func compactHeroCard(isConnected: Bool) -> AnyView {
         let dotColor = craftConnectionDotColor(phase: viewModel.connectionPhase, isSysProxyEnabled: viewModel.isSysProxyEnabled, palette: palette)
         var rows: [AnyView] = [
-            flxHList(alignment: .center, spacing: 8, [
-                CraftStatusDot(color: dotColor, size: 6),
-                flxVList(alignment: .leading, spacing: 2, [
+            flxHL(8, [
+                CraftStatusDot(color: dotColor),
+                flxVL(2, [
                     flxText(currentNodeTitle, 13.5, .semibold, palette.textPrimary).flxTrack(-0.2).flxLineLimit(1),
                     flxHList(spacing: 8, [
                         flxNumericText("↑ \(TrafficFormatter.formatSpeed(viewModel.trafficStats.upBps))", 10.5, .regular, palette.textSecondary),
@@ -102,7 +102,7 @@ struct MenuBarPopoverView: View {
         if TrafficFormatter.hasLiveSparklineSignal(samples: viewModel.trafficHistory, isActive: isConnected) {
             rows.append(SpeedSparklineView(samples: viewModel.trafficHistory, isActive: isConnected, palette: palette).flxFrame(height: 24))
         }
-        return flxVList(alignment: .leading, spacing: 8, rows).flxPad(flxEdge(12, 10)).craftElevatedCard(palette: palette, cornerRadius: 12)
+        return flxVL(8, rows).flxPad(12, 10).craftElevatedCard(palette: palette)
     }
 
     private var currentNodeTitle: String {
@@ -121,14 +121,14 @@ private struct MenuBarNodeRow: View {
 
     var body: AnyView {
         _flxPlainBtn(
-            flxHList(alignment: .center, spacing: 8, [
+            flxHL(8, [
                 SignalStrengthBars(display: latencyDisplay, palette: palette, compact: true).flxFrame(width: 12),
                 flxText(NodeDisplayFormatter.humanizedNodeLabel(for: node, localeStore: localeStore), 12.5, isSelected ? .semibold : .regular, palette.textPrimary).flxLineLimit(1),
                 flxSpacer(6),
                 flxNumericText(latencyText(for: latencyDisplay, localeStore: localeStore), 11.5, .regular, craftLatencyColor(for: latencyDisplay, palette: palette)).ltrTechnicalField(),
                 flxIcon("checkmark", 10, .semibold, palette.accent).flxOpacity(isSelected ? 1.0 : 0.0).flxFrame(width: 12)
             ])
-            .flxPad(.horizontal, 8).flxFrame(height: 32)
+            .flxPadH(8).flxFrame(height: 32)
             .craftBg(isSelected ? palette.rowSelectedFill : (isHovered ? palette.rowHoverFill : .clear), radius: 8)
             .flxShapeRR(8),
             action: onSelect
@@ -147,7 +147,7 @@ private struct MenuBarFooterButton: View {
     var body: AnyView {
         _flxPlainBtn(
             flxText(title, 12, emphasized ? .medium : .regular, emphasized ? palette.textPrimary : (isHovered ? palette.textPrimary : palette.textSecondary))
-                .flxPad(.horizontal, 6).flxFrame(height: 24)
+                .flxPadH(6).flxFrame(height: 24)
                 .craftBg(isHovered && !disabled ? palette.rowHoverFill : .clear, radius: 6)
                 .flxOpacity(disabled ? 0.45 : 1.0),
             action: action

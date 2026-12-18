@@ -66,12 +66,13 @@ public struct ProbeAttemptRecord: Decodable, FlxTestEquatable, Identifiable {
     public var id: String { "\(tier.rawValue):\(candidate):\(protocolLabel)" }
 
     public init(from decoder: Decoder) throws {
-        let c = try decoder.container(keyedBy: FlxKey.self)
-        candidate = try c.req("candidate"); tier = try c.req("tier")
-        protocolLabel = try c.req("protocol_label"); ok = try c.req("ok")
-        rootCause = try c.req("root_cause"); rttMs = try c.opt("rtt_ms")
-        throughputKbps = try c.opt("throughput_kbps"); verifiedBytes = try c.req("verified_bytes")
-        detail = try c.req("detail")
+        var d = try FlxDecodeBox(decoder)
+        candidate = d.reqStr("candidate"); tier = d.req("tier", .direct)
+        protocolLabel = d.reqStr("protocol_label"); ok = d.reqBool("ok")
+        rootCause = d.reqStr("root_cause"); rttMs = d.opt("rtt_ms")
+        throughputKbps = d.opt("throughput_kbps"); verifiedBytes = d.reqInt("verified_bytes")
+        detail = d.reqStr("detail")
+        try d.finish()
     }
 
     public init(
@@ -116,15 +117,16 @@ public struct HealReport: Decodable, FlxTestEquatable {
     public let attempts: [ProbeAttemptRecord]
 
     public init(from decoder: Decoder) throws {
-        let c = try decoder.container(keyedBy: FlxKey.self)
-        target = try c.req("target"); state = try c.req("state")
-        detectedCauses = try c.req("detected_causes"); winningCandidate = try c.opt("winning_candidate")
-        winningTier = try c.opt("winning_tier"); winningProtocol = try c.opt("winning_protocol")
-        verifiedRttMs = try c.opt("verified_rtt_ms"); verifiedThroughputKbps = try c.opt("verified_throughput_kbps")
-        verifiedBidirectionalBytes = try c.req("verified_bidirectional_bytes"); effectiveMtu = try c.opt("effective_mtu")
-        effectiveMss = try c.opt("effective_mss"); captivePortalUrl = try c.opt("captive_portal_url")
-        captivePortalAllowedDomain = try c.opt("captive_portal_allowed_domain"); killSwitchKeptArmed = try c.req("kill_switch_kept_armed")
-        attempts = try c.req("attempts")
+        var d = try FlxDecodeBox(decoder)
+        target = d.reqStr("target"); state = d.req("state", .failed)
+        detectedCauses = d.reqArr("detected_causes"); winningCandidate = d.optStr("winning_candidate")
+        winningTier = d.opt("winning_tier"); winningProtocol = d.optStr("winning_protocol")
+        verifiedRttMs = d.opt("verified_rtt_ms"); verifiedThroughputKbps = d.opt("verified_throughput_kbps")
+        verifiedBidirectionalBytes = d.reqInt("verified_bidirectional_bytes"); effectiveMtu = d.opt("effective_mtu")
+        effectiveMss = d.opt("effective_mss"); captivePortalUrl = d.optStr("captive_portal_url")
+        captivePortalAllowedDomain = d.optStr("captive_portal_allowed_domain"); killSwitchKeptArmed = d.reqBool("kill_switch_kept_armed")
+        attempts = d.req("attempts", [])
+        try d.finish()
     }
 
     public init(
@@ -187,10 +189,11 @@ public struct PublicPeerIdentity: Decodable, FlxTestEquatable {
     public let virtualIp: String
 
     public init(from decoder: Decoder) throws {
-        let c = try decoder.container(keyedBy: FlxKey.self)
-        nodeId = try c.req("node_id"); pubkeyHex = try c.req("pubkey_hex")
-        pubkeyFingerprint = try c.req("pubkey_fingerprint"); hostname = try c.req("hostname")
-        virtualIp = try c.req("virtual_ip")
+        var d = try FlxDecodeBox(decoder)
+        nodeId = d.reqStr("node_id"); pubkeyHex = d.reqStr("pubkey_hex")
+        pubkeyFingerprint = d.reqStr("pubkey_fingerprint"); hostname = d.reqStr("hostname")
+        virtualIp = d.reqStr("virtual_ip")
+        try d.finish()
     }
 
     public init(
@@ -219,10 +222,11 @@ public struct MeshPeerRecord: Decodable, FlxTestEquatable, Identifiable {
     public var id: String { identity.nodeId }
 
     public init(from decoder: Decoder) throws {
-        let c = try decoder.container(keyedBy: FlxKey.self)
-        identity = try c.req("identity"); endpoints = try c.req("endpoints")
-        linkTruth = try c.req("link_truth"); lastRttMs = try c.opt("last_rtt_ms")
-        advertisedSubnets = try c.req("advertised_subnets")
+        var d = try FlxDecodeBox(decoder)
+        identity = d.req("identity", PublicPeerIdentity(nodeId: "", pubkeyHex: "", pubkeyFingerprint: "", hostname: "", virtualIp: ""))
+        endpoints = d.reqArr("endpoints"); linkTruth = d.req("link_truth", .offline)
+        lastRttMs = d.opt("last_rtt_ms"); advertisedSubnets = d.reqArr("advertised_subnets")
+        try d.finish()
     }
 
     public init(
@@ -333,13 +337,14 @@ public struct MeshStatusSnapshot: Decodable, FlxTestEquatable {
     public let exitNode: ExitNodeConfig?
 
     public init(from decoder: Decoder) throws {
-        let c = try decoder.container(keyedBy: FlxKey.self)
-        networkName = try c.req("network_name"); magicDnsSuffix = try c.req("magic_dns_suffix")
-        localNodeId = try c.req("local_node_id"); localPubkeyFingerprint = try c.req("local_pubkey_fingerprint")
-        localVirtualIp = try c.req("local_virtual_ip"); overallTruth = try c.req("overall_truth")
-        activeInterface = try c.req("active_interface"); suppressedLinkFlickers = try c.req("suppressed_link_flickers")
-        peerCount = try c.req("peer_count"); exposedPorts = try c.req("exposed_ports")
-        subnetRoutes = try c.req("subnet_routes"); exitNode = try c.opt("exit_node")
+        var d = try FlxDecodeBox(decoder)
+        networkName = d.reqStr("network_name"); magicDnsSuffix = d.reqStr("magic_dns_suffix")
+        localNodeId = d.reqStr("local_node_id"); localPubkeyFingerprint = d.reqStr("local_pubkey_fingerprint")
+        localVirtualIp = d.reqStr("local_virtual_ip"); overallTruth = d.req("overall_truth", .offline)
+        activeInterface = d.reqStr("active_interface"); suppressedLinkFlickers = d.reqU64("suppressed_link_flickers")
+        peerCount = d.reqInt("peer_count"); exposedPorts = d.req("exposed_ports", [])
+        subnetRoutes = d.req("subnet_routes", []); exitNode = d.opt("exit_node")
+        try d.finish()
     }
 
     public init(

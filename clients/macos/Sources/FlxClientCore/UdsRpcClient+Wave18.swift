@@ -5,6 +5,7 @@ import Foundation
 /// Wave 18A JSON-RPC 2.0 wrappers for permanent pairing, 3-state sovereign mesh lifecycle,
 /// sovereign subscription sharing, and read-only cross-OS firewall diagnosis.
 public extension FlxRpcTransport {
+    @inline(__always)
     private func callTrusted(
         _ method: String,
         extra: [String: JSONValue] = [:],
@@ -15,6 +16,7 @@ public extension FlxRpcTransport {
         await _flxCallActor(self, method, extra, actorKind: actorKind, actorId: actorId, trust: "trusted_user", locale: locale)
     }
 
+    @inline(__always)
     func pairRegenerate(
         relayUrl: String? = nil,
         actorKind: String = "human",
@@ -28,6 +30,7 @@ public extension FlxRpcTransport {
         return await callTrusted("pair.regenerate", extra: extra, actorKind: actorKind, actorId: actorId, locale: locale)
     }
 
+    @inline(__always)
     func pairRequest(
         code: String, peerPubkeyHex: String, deviceName: String, locale: String? = nil
     ) async -> ResponseEnvelope {
@@ -36,55 +39,67 @@ public extension FlxRpcTransport {
         ], locale: locale)
     }
 
+    @inline(__always)
     func pairPending(locale: String? = nil) async -> ResponseEnvelope {
         await callTrusted("pair.pending", locale: locale)
     }
 
+    @inline(__always)
     func pairApprove(requestId: String, isOwnDevice: Bool = false, locale: String? = nil) async -> ResponseEnvelope {
         await callTrusted("pair.approve", extra: ["request_id": .string(requestId), "is_own_device": .bool(isOwnDevice)], locale: locale)
     }
 
+    @inline(__always)
     func pairReject(requestId: String, locale: String? = nil) async -> ResponseEnvelope {
         await callTrusted("pair.reject", extra: ["request_id": .string(requestId)], locale: locale)
     }
 
+    @inline(__always)
     func meshDisconnect(peerId: String, locale: String? = nil) async -> ResponseEnvelope {
         await callTrusted("mesh.disconnect", extra: ["peer_id": .string(peerId)], locale: locale)
     }
 
+    @inline(__always)
     func meshReconnect(peerId: String, locale: String? = nil) async -> ResponseEnvelope {
         await callTrusted("mesh.reconnect", extra: ["peer_id": .string(peerId)], locale: locale)
     }
 
+    @inline(__always)
     func meshForget(peerId: String, locale: String? = nil) async -> ResponseEnvelope {
         await callTrusted("mesh.forget", extra: ["peer_id": .string(peerId)], locale: locale)
     }
 
+    @inline(__always)
     func meshSubSummaries(peerId: String, locale: String? = nil) async -> ResponseEnvelope {
-        await call(method: "mesh.sub_summaries", params: .object(["peer_id": .string(peerId)]), locale: locale)
+        await _flxCall(self, "mesh.sub_summaries", .object(["peer_id": .string(peerId)]), locale: locale)
     }
 
+    @inline(__always)
     func meshSubSyncRequest(peerId: String, group: String, autoSync: Bool = false, locale: String? = nil) async -> ResponseEnvelope {
         await callTrusted("mesh.sub_sync_request", extra: [
             "peer_id": .string(peerId), "group": .string(group), "auto_sync": .bool(autoSync)
         ], locale: locale)
     }
 
+    @inline(__always)
     func meshSubSyncRespond(requestId: String, mode: SubShareMode, locale: String? = nil) async -> ResponseEnvelope {
         await callTrusted("mesh.sub_sync_respond", extra: [
             "request_id": .string(requestId), "mode": .string(mode.rawValue)
         ], locale: locale)
     }
 
+    @inline(__always)
     func meshSubSyncRevoke(grantId: String, locale: String? = nil) async -> ResponseEnvelope {
         await callTrusted("mesh.sub_sync_revoke", extra: ["grant_id": .string(grantId)], locale: locale)
     }
 
+    @inline(__always)
     func firewallDiagnose(os: String = "macos", locale: String? = nil) async -> ResponseEnvelope {
-        await call(method: "firewall.diagnose", params: .object(["os": .string(os)]), locale: locale)
+        await _flxCall(self, "firewall.diagnose", .object(["os": .string(os)]), locale: locale)
     }
 
+    @inline(__always)
     func firewallRecheck(os: String = "macos", locale: String? = nil) async -> ResponseEnvelope {
-        await call(method: "firewall.recheck", params: .object(["os": .string(os)]), locale: locale)
+        await _flxCall(self, "firewall.recheck", .object(["os": .string(os)]), locale: locale)
     }
 }

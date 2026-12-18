@@ -38,12 +38,12 @@ struct AddNodeSheetView: View {
         ]
         if viewModel.addInputText.isEmpty {
             editorItems.append(AnyView(
-                flxText(localeStore.ui(isDropTargeted ? "add.drop_qr_hint" : "add.placeholder"), 12, .regular, isDropTargeted ? palette.accent : palette.textTertiary)
-                    .flxPad(flxEdge(13, 10)).allowsHitTesting(false)
+                flxUi(localeStore, isDropTargeted ? "add.drop_qr_hint" : "add.placeholder", 12, .regular, isDropTargeted ? palette.accent : palette.textTertiary)
+                    .flxPad(13, 10).allowsHitTesting(false)
             ))
         }
         var rows: [AnyView] = [
-            flxText(localeStore.ui("add.title"), 15, .semibold, palette.textPrimary).flxTrack(-0.2),
+            flxUi(localeStore, "add.title", 15, .semibold, palette.textPrimary).flxTrack(-0.2),
             flxZList(alignment: .topLeading, editorItems)
                 .craftBoxSurface(fill: palette.cardSurface, border: isDropTargeted ? palette.accent : palette.cardBorder, radius: 8, lineWidth: isDropTargeted ? 1.5 : 0.5)
                 .onDrop(of: [.fileURL, .image, .png, .jpeg], isTargeted: $isDropTargeted) { handleImageDrop($0) }.flxAny()
@@ -54,7 +54,7 @@ struct AddNodeSheetView: View {
         }
         if let err = viewModel.lastAddError, !err.isEmpty {
             rows.append(Label(err, systemImage: "xmark.circle.fill")
-                .flxSetFont(flxFont(12)).flxFg(palette.statusRed).flxFixed(horizontal: false, vertical: true))
+                .flxSetFont(flxFont(12)).flxFg(palette.statusRed).flxWrap())
         }
         var tools: [AnyView] = [
             CraftBorderedButton(title: localeStore.ui("add.paste_clipboard"), systemImage: "doc.on.clipboard", height: 30, horizontalPadding: 10, palette: palette) { pasteFromClipboardOrQrImage() },
@@ -76,16 +76,15 @@ struct AddNodeSheetView: View {
                 }
             }.keyboardShortcut(.defaultAction))
         ]))
-        return flxVList(alignment: .leading, spacing: 14, rows)
+        return flxVL(14, rows)
             .flxPad(20).flxFrame(width: 472).flxFillBg(palette.stage)
-            .sheet(isPresented: $isCameraSheetPresented) {
-                QrCameraCaptureView(
+            .flxSheet($isCameraSheetPresented) {
+                AnyView(QrCameraCaptureView(
                     palette: palette, localeStore: localeStore,
                     onDetected: { isCameraSheetPresented = false; applyDecodedQr($0) },
                     onCancel: { isCameraSheetPresented = false }
-                )
+                ))
             }
-            .flxAny()
     }
 
     // MARK: - Smart Clipboard & QR Image Recognition

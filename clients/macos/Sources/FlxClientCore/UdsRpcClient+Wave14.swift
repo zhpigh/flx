@@ -5,10 +5,12 @@ import Foundation
 /// Wave 14A/14C subscription management JSON-RPC 2.0 wrappers matching
 /// `crates/flx-daemon/src/handlers_sub.rs`.
 public extension FlxRpcTransport {
+    @inline(__always)
     func listSubscriptions(locale: String? = nil) async -> ResponseEnvelope {
         await _flxCallEmpty(self, "sub.list", locale: locale)
     }
 
+    @inline(__always)
     func refreshSubscription(
         group: String,
         timeoutSecs: UInt64 = 20,
@@ -20,6 +22,7 @@ public extension FlxRpcTransport {
         await _flxCallActor(self, "sub.refresh", ["group": .string(group), "timeout_secs": .int(Int64(timeoutSecs))], actorKind: actorKind, actorId: actorId, trust: trust, locale: locale)
     }
 
+    @inline(__always)
     func removeSubscription(
         group: String,
         removeNodes: Bool = true,

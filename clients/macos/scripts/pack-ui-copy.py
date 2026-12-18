@@ -42,19 +42,41 @@ def main() -> int:
         vals = [entries[k].get(loc, "") if isinstance(entries[k].get(loc), str) else "" for k in keys]
         if any(vals):
             tables[loc] = vals
-    packed = {
-        "k": keys,
-        "w": {
-            w: [key_idx[k] for k in sorted(ks) if k in key_idx]
-            for w, ks in waves.items()
-            if w != "base"
-        },
-        "t": tables,
-    }
-    raw = json.dumps(packed, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
-    compressed = lzma.compress(raw, preset=9)
+
+    # Compact lossless unit-separator UTF-8 table: keys\x1e loc\x1f val0\x1f val1 ... \x1e ...
+    for k in keys:
+        if "\x1e" in k or "\x1f" in k:
+            print(f"FAIL: control separator in key {k}", file=sys.stderr)
+            return 1
+    parts = ["\x1f".join(keys)]
+    for loc, vals in tables.items():
+        for v in vals:
+            if "\x1e" in v or "\x1f" in v:
+                print(f"FAIL: control separator in {loc} copy", file=sys.stderr)
+                return 1
+        parts.append(loc + "\x1f" + "\x1f".join(vals))
+    raw = "\x1e".join(parts).encode("utf-8")
+    lzma_filters = [{
+        "id": lzma.FILTER_LZMA2,
+        "preset": 9 | lzma.PRESET_EXTREME,
+        "lc": 2,
+        "lp": 0,
+        "pb": 0,
+        "nice_len": 273,
+        "mf": lzma.MF_BT4,
+    }]
+    compressed = lzma.compress(raw, format=lzma.FORMAT_XZ, filters=lzma_filters)
+
+    wave_lines = [
+        f"{w}\x1f" + ",".join(str(key_idx[k]) for k in sorted(ks) if k in key_idx)
+        for w, ks in sorted(waves.items())
+        if w != "base"
+    ]
+    waves_raw = "\x1e".join(wave_lines).encode("utf-8")
+    waves_compressed = lzma.compress(waves_raw, format=lzma.FORMAT_XZ, filters=lzma_filters)
 
     rows = _format_c_bytes(compressed)
+    wave_rows = _format_c_bytes(waves_compressed)
     brand_bytes = BRAND_BLOB.read_bytes() if BRAND_BLOB.is_file() else b""
     brand_rows = _format_c_bytes(brand_bytes) if brand_bytes else ["    0,"]
     lines = [
@@ -69,6 +91,12 @@ def main() -> int:
         "const uint8_t *flx_ui_copy_lzma_ptr(void) { return kFlxUiCopyLzma; }",
         f"size_t flx_ui_copy_lzma_len(void) {{ return {len(compressed)}; }}",
         "",
+        "static const uint8_t kFlxUiCopyWavesLzma[] = {",
+        *wave_rows,
+        "};",
+        "const uint8_t *flx_ui_copy_waves_lzma_ptr(void) { return kFlxUiCopyWavesLzma; }",
+        f"size_t flx_ui_copy_waves_lzma_len(void) {{ return {len(waves_compressed)}; }}",
+        "",
         "static const uint8_t kFlxBrandIconsLzma[] = {",
         *brand_rows,
         "};",
@@ -78,7 +106,7 @@ def main() -> int:
     ]
     OUT.parent.mkdir(parents=True, exist_ok=True)
     OUT.write_text("\n".join(lines), encoding="utf-8")
-    print(f"Packed {len(keys)} keys x {len(tables)} locales: {len(raw):,} B -> {len(compressed):,} B + {len(brand_bytes):,} B brands")
+    print(f"Packed {len(keys)} keys x {len(tables)} locales: {len(raw):,} B -> {len(compressed):,} B (+ {len(waves_compressed):,} B waves + {len(brand_bytes):,} B brands)")
     return 0
 
 

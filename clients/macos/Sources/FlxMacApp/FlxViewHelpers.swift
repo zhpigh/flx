@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
+import FlxClientCore
 import SwiftUI
 
 // Non-generic `@inline(never)` SwiftUI layout/modifier kernels operating on `AnyView`.
@@ -14,8 +15,32 @@ func flxZList(alignment: Alignment = .center, _ items: [AnyView]) -> AnyView {
 }
 
 @inline(never)
-func flxSpacer(_ minLength: CGFloat? = nil) -> AnyView {
-    AnyView(Spacer(minLength: minLength))
+func flxSpacer() -> AnyView { AnyView(Spacer()) }
+
+@inline(never)
+func flxSpacer(_ minLength: CGFloat) -> AnyView { AnyView(Spacer(minLength: minLength)) }
+
+@inline(never)
+func flxSpacer(_ minLength: CGFloat?) -> AnyView { AnyView(Spacer(minLength: minLength)) }
+
+@inline(never)
+func flxVL(_ spacing: CGFloat, _ items: [AnyView]) -> AnyView {
+    flxVList(alignment: .leading, spacing: spacing, items)
+}
+
+@inline(never)
+func flxHL(_ spacing: CGFloat, _ items: [AnyView]) -> AnyView {
+    flxHList(alignment: .center, spacing: spacing, items)
+}
+
+@MainActor @inline(never)
+func flxUi(_ loc: GlobalLocaleStore, _ key: String, _ size: CGFloat, _ weight: Font.Weight, _ color: Color) -> AnyView {
+    flxText(loc.ui(key), size, weight, color)
+}
+
+@inline(never)
+func flxVList(spacing: CGFloat, _ items: [AnyView]) -> AnyView {
+    flxVList(alignment: .center, spacing: spacing, items)
 }
 
 @inline(never)
@@ -27,6 +52,11 @@ func flxVList(
     AnyView(VStack(alignment: alignment, spacing: spacing) {
         ForEach(0..<items.count, id: \.self) { idx in items[idx] }
     })
+}
+
+@inline(never)
+func flxHList(spacing: CGFloat, _ items: [AnyView]) -> AnyView {
+    flxHList(alignment: .center, spacing: spacing, items)
 }
 
 @inline(never)
@@ -171,6 +201,34 @@ func _flxOnAppear(_ v: AnyView, _ perform: @escaping () -> Void) -> AnyView {
 }
 
 @inline(never)
+func _flxSheet(_ v: AnyView, isPresented: Binding<Bool>, onDismiss: (() -> Void)? = nil, _ content: @escaping () -> AnyView) -> AnyView {
+    AnyView(v.sheet(isPresented: isPresented, onDismiss: onDismiss, content: content))
+}
+
+@inline(never)
+func _flxOverlay(_ v: AnyView, alignment: Alignment = .center, _ overlay: AnyView) -> AnyView {
+    AnyView(v.overlay(alignment: alignment) { overlay })
+}
+
+@inline(never)
+func _flxShadow(_ v: AnyView, color: Color, radius: CGFloat, y: CGFloat) -> AnyView {
+    AnyView(v.shadow(color: color, radius: radius, x: 0, y: y))
+}
+
+@inline(never)
+func _flxTap(_ v: AnyView, _ perform: @escaping () -> Void) -> AnyView {
+    AnyView(v.onTapGesture(perform: perform))
+}
+
+@inline(never)
+func flxModalBackdrop(_ card: AnyView, isDark: Bool, onDismiss: @escaping () -> Void) -> AnyView {
+    flxZList(alignment: .center, [
+        _flxTap(Color.black.opacity(isDark ? 0.38 : 0.12).flxFill(), onDismiss),
+        card
+    ])
+}
+
+@inline(never)
 func _flxFont(_ v: AnyView, _ font: Font) -> AnyView {
     AnyView(v.font(font))
 }
@@ -212,7 +270,9 @@ func flxScroll(
 
 extension View {
     func flxPad(_ edges: Edge.Set = .all, _ length: CGFloat) -> AnyView { _flxPad(AnyView(self), edges, length) }
-    func flxPad(_ length: CGFloat) -> AnyView { _flxPad(AnyView(self), .all, length) }
+    func flxPad(_ length: CGFloat) -> AnyView { _flxPadAll(AnyView(self), length) }
+    func flxPadH(_ length: CGFloat) -> AnyView { _flxPadH(AnyView(self), length) }
+    func flxPad(_ h: CGFloat, _ v: CGFloat) -> AnyView { _flxPadHV(AnyView(self), h, v) }
     func flxPad(_ insets: EdgeInsets) -> AnyView { _flxPadInsets(AnyView(self), insets) }
     func flxFrame(width: CGFloat? = nil, height: CGFloat? = nil, alignment: Alignment = .center) -> AnyView {
         _flxFrame(AnyView(self), width, height, alignment)
@@ -220,8 +280,12 @@ extension View {
     func flxFlexFrame(minWidth: CGFloat? = nil, maxWidth: CGFloat? = nil, minHeight: CGFloat? = nil, maxHeight: CGFloat? = nil, alignment: Alignment = .center) -> AnyView {
         _flxFlexFrame(AnyView(self), minWidth, maxWidth, minHeight, maxHeight, alignment)
     }
+    func flxFillWLead() -> AnyView { _flxFillWLead(AnyView(self)) }
+    func flxFill() -> AnyView { _flxFill(AnyView(self)) }
     func flxLineLimit(_ limit: Int? = 1, trunc: Text.TruncationMode = .tail) -> AnyView { _flxLineLimit(AnyView(self), limit, trunc) }
     func flxFixed(horizontal: Bool = true, vertical: Bool = false) -> AnyView { _flxFixed(AnyView(self), horizontal, vertical) }
+    func flxWrap() -> AnyView { _flxWrap(AnyView(self)) }
+    func flxNoWrap() -> AnyView { _flxNoWrap(AnyView(self)) }
     func flxOpacity(_ alpha: Double) -> AnyView { _flxOpacity(AnyView(self), alpha) }
     func flxHelp(_ text: String) -> AnyView { _flxHelp(AnyView(self), text) }
     func flxHover(_ perform: @escaping (Bool) -> Void) -> AnyView { _flxHover(AnyView(self), perform) }
@@ -245,17 +309,41 @@ extension View {
     @inline(__always) func flxAny() -> AnyView { AnyView(self) }
 }
 
+@inline(never) func _flxPadAll(_ v: AnyView, _ len: CGFloat) -> AnyView { _flxPad(v, .all, len) }
+@inline(never) func _flxPadH(_ v: AnyView, _ len: CGFloat) -> AnyView { _flxPad(v, .horizontal, len) }
+@inline(never) func _flxPadHV(_ v: AnyView, _ h: CGFloat, _ vert: CGFloat) -> AnyView { _flxPadInsets(v, EdgeInsets(top: vert, leading: h, bottom: vert, trailing: h)) }
+@inline(never) func _flxH(_ v: AnyView, _ h: CGFloat) -> AnyView { _flxFrame(v, nil, h, .center) }
+@inline(never) func _flxW(_ v: AnyView, _ w: CGFloat) -> AnyView { _flxFrame(v, w, nil, .center) }
+@inline(never) func _flxWH(_ v: AnyView, _ w: CGFloat, _ h: CGFloat) -> AnyView { _flxFrame(v, w, h, .center) }
+@inline(never) func _flxMaxW(_ v: AnyView, _ maxW: CGFloat) -> AnyView { _flxFlexFrame(v, nil, maxW, nil, nil, .center) }
+@inline(never) func _flxFillWLead(_ v: AnyView) -> AnyView { _flxFlexFrame(v, nil, .infinity, nil, nil, .leading) }
+@inline(never) func _flxFill(_ v: AnyView) -> AnyView { _flxFlexFrame(v, nil, .infinity, nil, .infinity, .center) }
+@inline(never) func _flxLineN(_ v: AnyView, _ limit: Int) -> AnyView { _flxLineLimit(v, limit, .tail) }
+@inline(never) func _flxWrap(_ v: AnyView) -> AnyView { _flxFixed(v, false, true) }
+@inline(never) func _flxNoWrap(_ v: AnyView) -> AnyView { _flxFixed(v, true, false) }
+
 extension AnyView {
     @inline(__always) func flxPad(_ edges: Edge.Set = .all, _ length: CGFloat) -> AnyView { _flxPad(self, edges, length) }
-    @inline(__always) func flxPad(_ length: CGFloat) -> AnyView { _flxPad(self, .all, length) }
+    @inline(__always) func flxPad(_ length: CGFloat) -> AnyView { _flxPadAll(self, length) }
+    @inline(__always) func flxPadH(_ length: CGFloat) -> AnyView { _flxPadH(self, length) }
+    @inline(__always) func flxPad(_ h: CGFloat, _ v: CGFloat) -> AnyView { _flxPadHV(self, h, v) }
     @inline(__always) func flxPad(_ insets: EdgeInsets) -> AnyView { _flxPadInsets(self, insets) }
+    @inline(__always) func flxFrame(height: CGFloat) -> AnyView { _flxH(self, height) }
+    @inline(__always) func flxFrame(width: CGFloat) -> AnyView { _flxW(self, width) }
+    @inline(__always) func flxFrame(width: CGFloat, height: CGFloat) -> AnyView { _flxWH(self, width, height) }
     @inline(__always) func flxFrame(width: CGFloat? = nil, height: CGFloat? = nil, alignment: Alignment = .center) -> AnyView {
         _flxFrame(self, width, height, alignment)
     }
+    @inline(__always) func flxFlexFrame(maxWidth: CGFloat) -> AnyView { _flxMaxW(self, maxWidth) }
+    @inline(__always) func flxFillWLead() -> AnyView { _flxFillWLead(self) }
+    @inline(__always) func flxFill() -> AnyView { _flxFill(self) }
     @inline(__always) func flxFlexFrame(minWidth: CGFloat? = nil, maxWidth: CGFloat? = nil, minHeight: CGFloat? = nil, maxHeight: CGFloat? = nil, alignment: Alignment = .center) -> AnyView {
         _flxFlexFrame(self, minWidth, maxWidth, minHeight, maxHeight, alignment)
     }
+    @inline(__always) func flxLineLimit(_ limit: Int) -> AnyView { _flxLineN(self, limit) }
     @inline(__always) func flxLineLimit(_ limit: Int? = 1, trunc: Text.TruncationMode = .tail) -> AnyView { _flxLineLimit(self, limit, trunc) }
+    @inline(__always) func flxWrap() -> AnyView { _flxWrap(self) }
+    @inline(__always) func flxNoWrap() -> AnyView { _flxNoWrap(self) }
     @inline(__always) func flxFixed(horizontal: Bool = true, vertical: Bool = false) -> AnyView { _flxFixed(self, horizontal, vertical) }
     @inline(__always) func flxOpacity(_ alpha: Double) -> AnyView { _flxOpacity(self, alpha) }
     @inline(__always) func flxHelp(_ text: String) -> AnyView { _flxHelp(self, text) }
@@ -277,5 +365,11 @@ extension AnyView {
     @inline(__always) func flxMonospacedDigit() -> AnyView { _flxMonoDigit(self) }
     @inline(__always) func flxA11yLabel(_ label: String) -> AnyView { _flxA11yLabel(self, label) }
     @inline(__always) func flxA11yToggle(_ label: String, isOn: Bool) -> AnyView { _flxA11yToggle(self, label, isOn) }
+    @inline(__always) func flxSheet(_ isPresented: Binding<Bool>, onDismiss: (() -> Void)? = nil, _ content: @escaping () -> AnyView) -> AnyView {
+        _flxSheet(self, isPresented: isPresented, onDismiss: onDismiss, content)
+    }
+    @inline(__always) func flxOverlay(alignment: Alignment = .center, _ overlay: AnyView) -> AnyView { _flxOverlay(self, alignment: alignment, overlay) }
+    @inline(__always) func flxShadow(color: Color, radius: CGFloat, y: CGFloat) -> AnyView { _flxShadow(self, color: color, radius: radius, y: y) }
+    @inline(__always) func flxTap(_ perform: @escaping () -> Void) -> AnyView { _flxTap(self, perform) }
     @inline(__always) func flxAny() -> AnyView { self }
 }

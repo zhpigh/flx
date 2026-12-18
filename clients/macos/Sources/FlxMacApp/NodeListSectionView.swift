@@ -42,7 +42,7 @@ struct NodeListSectionView: View {
 
     private var headerBar: AnyView {
         flxHList(spacing: 5, [
-            flxText(localeStore.ui("nav.nodes"), 12.5, .medium, palette.textSecondary),
+            flxUi(localeStore, "nav.nodes", 12.5, .medium, palette.textSecondary),
             flxText("·", 12.5, .medium, palette.textTertiary),
             flxNumericText(
                 "\(viewModel.routableUserNodes.count)",
@@ -50,29 +50,24 @@ struct NodeListSectionView: View {
                 viewModel.routableUserNodes.isEmpty ? palette.textTertiary : palette.neutralMeta
             ),
             flxSpacer(),
-            Menu {
-                Button(action: openAddNodeSheet) { Label(localeStore.ui("add.title"), systemImage: "plus.circle") }
-                Button {
+            flxMenu([
+                .item(localeStore.ui("add.title"), icon: "plus.circle", action: openAddNodeSheet),
+                .item(localeStore.ui("w31.new_group"), icon: "rectangle.3.group") {
                     viewModel.openGroupSheet(
                         preselectedNodes: flxSortStrings(Array(viewModel.wave3031.selectedNodeIdsForPool))
                     )
-                } label: {
-                    Label(localeStore.ui("w31.new_group"), systemImage: "rectangle.3.group")
                 }
-            } label: {
-                flxIcon("plus", 13.5, .medium, isAddHovered ? palette.textPrimary : palette.textSecondary)
-                    .flxFrame(width: 24, height: 24).craftBg(isAddHovered ? palette.rowHoverFill : .clear, radius: 6)
-            }
-            .flxBorderlessMenu(hiddenIndicator: true).flxFixed(horizontal: true, vertical: true)
+            ], label: flxIcon("plus", 13.5, .medium, isAddHovered ? palette.textPrimary : palette.textSecondary)
+                .flxFrame(width: 24, height: 24).craftBg(isAddHovered ? palette.rowHoverFill : .clear, radius: 6),
+                fixed: true)
             .flxHelp(localeStore.ui("add.title")).flxHover { isAddHovered = $0 }
-        ]).flxPad(.top, 16).flxPad(.horizontal, 14).flxPad(.bottom, 10)
+        ]).flxPad(.top, 16).flxPadH(14).flxPad(.bottom, 10)
     }
 
     private var searchAndSortBar: AnyView {
         var searchItems: [AnyView] = [
             flxIcon("magnifyingglass", 11.5, .regular, palette.textTertiary),
-            TextField(localeStore.ui("nodes.search_placeholder"), text: $viewModel.nodeSearchQuery)
-                .flxPlainTextField().flxSetFont(flxFont(12)).flxFg(palette.textPrimary)
+            flxTextField(localeStore.ui("nodes.search_placeholder"), text: $viewModel.nodeSearchQuery, color: palette.textPrimary)
         ]
         if !viewModel.nodeSearchQuery.isEmpty {
             searchItems.append(_flxPlainBtn(flxIcon("xmark.circle.fill", 11, .regular, palette.textTertiary)) {
@@ -82,30 +77,22 @@ struct NodeListSectionView: View {
         let isOriginalSort = (sortMode == .originalOrder)
         return flxHList(spacing: 6, [
             flxHList(spacing: 6, searchItems)
-                .flxPad(.horizontal, 9).flxFrame(height: 30)
+                .flxPadH(9).flxFrame(height: 30)
                 .craftBoxSurface(fill: palette.inputFill, border: palette.hairline, radius: 8),
-            Menu {
-                ForEach(NodeListSortMode.allCases) { mode in
-                    Button { sortMode = mode } label: {
-                        let title = localeStore.ui(mode == .healthFirst ? "nodes.sort_health" : "nodes.sort_original")
-                        if sortMode == mode { Label(title, systemImage: "checkmark") } else { Text(title) }
-                    }
-                }
-            } label: {
-                flxIcon(
-                    "arrow.up.arrow.down", 11, .medium,
-                    isOriginalSort ? palette.textPrimary : (isSortHovered ? palette.textPrimary : palette.textSecondary)
-                )
-                .flxFrame(width: 28, height: 30)
-                .craftBoxSurface(
-                    fill: isSortHovered ? palette.rowHoverFill : palette.inputFill,
-                    border: palette.hairline,
-                    radius: 8
-                )
-            }
-            .flxBorderlessMenu(hiddenIndicator: true).flxFixed(horizontal: true, vertical: true)
+            flxMenu(NodeListSortMode.allCases.map { mode in
+                .item(
+                    localeStore.ui(mode == .healthFirst ? "nodes.sort_health" : "nodes.sort_original"),
+                    icon: sortMode == mode ? "checkmark" : nil
+                ) { sortMode = mode }
+            }, label: flxIcon(
+                "arrow.up.arrow.down", 11, .medium,
+                isOriginalSort ? palette.textPrimary : (isSortHovered ? palette.textPrimary : palette.textSecondary)
+            ).flxFrame(width: 28, height: 30).craftBoxSurface(
+                fill: isSortHovered ? palette.rowHoverFill : palette.inputFill,
+                border: palette.hairline, radius: 8
+            ), fixed: true)
             .flxHelp(localeStore.ui("nodes.sort_help")).flxHover { isSortHovered = $0 }
-        ]).flxPad(.horizontal, 12).flxPad(.bottom, 8)
+        ]).flxPadH(12).flxPad(.bottom, 8)
     }
 
     private var shouldShowAutoSelectRow: Bool {
@@ -118,8 +105,8 @@ struct NodeListSectionView: View {
         let groups = displayedGroups
         let isSearchEmpty = viewModel.nodeSearchQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         var emptyItems: [AnyView] = [
-            flxText(localeStore.ui("nodes.empty_title"), 12.5, .medium, palette.textSecondary),
-            flxText(localeStore.ui("nodes.empty_hint"), 11, .regular, palette.textTertiary).flxTextAlign(.center)
+            flxUi(localeStore, "nodes.empty_title", 12.5, .medium, palette.textSecondary),
+            flxUi(localeStore, "nodes.empty_hint", 11, .regular, palette.textTertiary).flxTextAlign(.center)
         ]
         if isSearchEmpty {
             emptyItems.append(
@@ -135,8 +122,8 @@ struct NodeListSectionView: View {
             )
         }
         let inner: AnyView = (groups.isEmpty && !shouldShowAutoSelectRow)
-            ? flxVList(spacing: 6, emptyItems).flxFlexFrame(maxWidth: .infinity).flxPad(flxEdge(16, 36))
-            : flxLazyVList(spacing: 2, buildNodeListRows(groups: groups)).flxPad(.top, 2).flxPad(.horizontal, 8).flxPad(.bottom, 16)
+            ? flxVList(spacing: 6, emptyItems).flxFlexFrame(maxWidth: .infinity).flxPad(16, 36)
+            : flxLazyVList(spacing: 2, buildNodeListRows(groups: groups)).flxPad(.top, 2).flxPadH(8).flxPad(.bottom, 16)
         return flxScroll(.vertical, indicators: false, inner).flxClip()
     }
 
@@ -163,14 +150,14 @@ struct NodeListSectionView: View {
                 rows.append(allTimedOutListRecoveryStrip)
             }
             if !groups.isEmpty {
-                rows.append(flxDivider(palette.hairline).flxPad(flxEdge(8, 6)))
+                rows.append(flxDivider(palette.hairline).flxPad(8, 6))
             }
         }
         rows.append(contentsOf: Wave31NodeGroupViews.customGroupsRows(viewModel: viewModel, palette: palette, localeStore: localeStore))
         let activeNodeName = viewModel.effectiveDefaultExitNode?.name ?? viewModel.status?.selectedOutbound
         for (index, section) in groups.enumerated() {
             if index > 0 {
-                rows.append(flxDivider(palette.hairline).flxPad(.horizontal, 8).flxPad(.top, 9).flxPad(.bottom, 5))
+                rows.append(flxDivider(palette.hairline).flxPadH(8).flxPad(.top, 9).flxPad(.bottom, 5))
             }
             let isCollapsed = collapsedGroups.contains(section.id)
             let containsActive = activeNodeName.map { activeName in section.nodes.contains { $0.name == activeName } } ?? false
@@ -293,9 +280,9 @@ struct NodeListSectionView: View {
     }
 
     private var allTimedOutListRecoveryStrip: AnyView {
-        flxVList(alignment: .leading, spacing: 6, [
-            flxText(localeStore.ui("nodes.all_timeout_hint"), 11, .regular, palette.textSecondary)
-                .flxLineLimit(2).flxFixed(horizontal: false, vertical: true),
+        flxVL(6, [
+            flxUi(localeStore, "nodes.all_timeout_hint", 11, .regular, palette.textSecondary)
+                .flxLineLimit(2).flxWrap(),
             flxHList(spacing: 6, [
                 CraftBorderedButton(
                     title: localeStore.ui("nodes.retest_cta"),
@@ -318,8 +305,8 @@ struct NodeListSectionView: View {
                 flxSpacer(2)
             ])
         ])
-        .flxPad(flxEdge(9, 8))
-        .craftBoxSurface(fill: palette.cardSecondary, border: palette.hairline, radius: 8, lineWidth: 0.5)
+        .flxPad(9, 8)
+        .craftBoxSurface(fill: palette.cardSecondary, border: palette.hairline, radius: 8)
         .flxPad(.vertical, 4)
     }
 

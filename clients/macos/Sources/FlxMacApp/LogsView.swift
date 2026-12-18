@@ -20,8 +20,8 @@ struct LogsView: View {
     private var filteredEntries: [RuntimeLogEntry] { viewModel.aggregatedLogs(filter: selectedFilter, searchQuery: searchQuery) }
 
     var body: AnyView {
-        flxVList(alignment: .leading, spacing: 14, [headerRow, filterAndSearchRow, logListContainer])
-            .flxPad(.top, 38).flxPad(.horizontal, 24).flxPad(.bottom, 20)
+        flxVL(14, [headerRow, filterAndSearchRow, logListContainer])
+            .flxPad(.top, 38).flxPadH(24).flxPad(.bottom, 20)
             .flxFlexFrame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             .flxFillBg(palette.stage)
             .flxOnAppear { flxTask { await viewModel.refreshLogs() } }
@@ -29,11 +29,11 @@ struct LogsView: View {
 
     private var headerRow: AnyView {
         let entries = filteredEntries
-        return flxHList(alignment: .center, spacing: 10, [
+        return flxHL(10, [
             flxHList(spacing: 8, [
-                flxText(localeStore.ui("logs.title"), 20, .semibold, palette.textPrimary).flxTrack(-0.35),
+                flxUi(localeStore, "logs.title", 20, .semibold, palette.textPrimary).flxTrack(-0.35),
                 flxText("\(entries.count)", 11.5, .medium, palette.textSecondary, .monospaced)
-                    .flxPad(.horizontal, 7).flxFrame(height: 20)
+                    .flxPadH(7).flxFrame(height: 20)
                     .craftCapsuleSurface(fill: palette.badgeFill, border: palette.badgeBorder, lineWidth: 0.5).ltrTechnicalField()
             ]),
             flxSpacer(8),
@@ -57,8 +57,7 @@ struct LogsView: View {
     private var filterAndSearchRow: AnyView {
         var searchItems: [AnyView] = [
             flxIcon("magnifyingglass", 11.5, .regular, palette.textTertiary),
-            TextField(localeStore.ui("logs.search_placeholder"), text: $searchQuery)
-                .flxPlainTextField().flxSetFont(flxFont(12)).flxFg(palette.textPrimary)
+            flxTextField(localeStore.ui("logs.search_placeholder"), text: $searchQuery, color: palette.textPrimary)
         ]
         if !searchQuery.isEmpty {
             searchItems.append(_flxPlainBtn(flxIcon("xmark.circle.fill", 11, .regular, palette.textTertiary)) { searchQuery = "" })
@@ -68,14 +67,14 @@ struct LogsView: View {
                 let active = selectedFilter == cat
                 return _flxPlainBtn(
                     flxText(localeStore.ui(filterTitleKey(for: cat)), 11.5, active ? .medium : .regular, active ? palette.chipActiveText : palette.textSecondary)
-                        .flxPad(.horizontal, 10).flxFrame(height: 26)
+                        .flxPadH(10).flxFrame(height: 26)
                         .craftCapsuleBg(active ? palette.chipActiveFill : palette.chipInactiveFill)
                 ) { selectedFilter = cat }
             }),
             flxSpacer(8),
             flxHList(spacing: 6, searchItems)
-                .flxPad(.horizontal, 9).flxFrame(width: 200, height: 28)
-                .craftBoxSurface(fill: palette.inputFill, border: palette.hairline, radius: 7, lineWidth: 0.5)
+                .flxPadH(9).flxFrame(width: 200, height: 28)
+                .craftBoxSurface(fill: palette.inputFill, border: palette.hairline, radius: 7)
         ])
     }
 
@@ -87,9 +86,9 @@ struct LogsView: View {
             if idx > 0 { rows.append(flxDivider(palette.hairline)) }
             rows.append(logRow(entry))
         }
-        return flxScroll(.vertical, indicators: true, flxLazyVList(spacing: 0, rows).flxPad(flxEdge(14, 4)))
-            .flxClip().flxFlexFrame(maxWidth: .infinity, maxHeight: .infinity)
-            .craftElevatedCard(palette: palette, cornerRadius: 12)
+        return flxScroll(.vertical, indicators: true, flxLazyVList(spacing: 0, rows).flxPad(14, 4))
+            .flxClip().flxFill()
+            .craftElevatedCard(palette: palette)
     }
 
     private func logRow(_ entry: RuntimeLogEntry) -> AnyView {
@@ -100,7 +99,7 @@ struct LogsView: View {
                 .flxFrame(width: 58, alignment: .leading).ltrTechnicalField(),
             CraftStatusDot(color: categoryDotColor(for: entry.category), size: 5.5),
             flxText(localeStore.ui(sourceBadgeKey(for: entry.source)), 10, .medium, palette.textSecondary)
-                .flxPad(.horizontal, 6).flxFrame(height: 18)
+                .flxPadH(6).flxFrame(height: 18)
                 .craftBoxSurface(fill: palette.badgeFill, border: palette.badgeBorder, radius: 5),
             AnyView(flxText(entry.summary, 12.5, .regular, palette.textPrimary).flxLineLimit(1, trunc: .tail).textSelection(.enabled)),
             flxSpacer(8)
@@ -115,11 +114,11 @@ struct LogsView: View {
                 }
             }.flxHelp(localeStore.ui("logs.detail_toggle")))
         }
-        var col: [AnyView] = [flxHList(alignment: .center, spacing: 10, line)]
+        var col: [AnyView] = [flxHL(10, line)]
         if isExpanded, let detail = entry.detail, !detail.isEmpty {
             col.append(AnyView(flxText(detail, 11, .regular, palette.textTertiary, .monospaced).flxPad(.leading, 74).textSelection(.enabled)).ltrTechnicalField())
         }
-        return flxVList(alignment: .leading, spacing: 6, col).flxPad(.vertical, 9)
+        return flxVL(6, col).flxPad(.vertical, 9)
     }
 
     private var emptyStateCard: AnyView {
@@ -129,10 +128,10 @@ struct LogsView: View {
                 flxIcon("waveform.path.ecg", 18, .light, palette.textSecondary)
             ]),
             flxVList(spacing: 4, [
-                flxText(localeStore.ui("logs.empty_title"), 14.5, .semibold, palette.textPrimary),
-                flxText(localeStore.ui("logs.empty_hint"), 12, .regular, palette.textSecondary).flxTextAlign(.center).flxFlexFrame(maxWidth: 360)
+                flxUi(localeStore, "logs.empty_title", 14.5, .semibold, palette.textPrimary),
+                flxUi(localeStore, "logs.empty_hint", 12, .regular, palette.textSecondary).flxTextAlign(.center).flxFlexFrame(maxWidth: 360)
             ])
-        ]).flxFlexFrame(maxWidth: .infinity, maxHeight: .infinity).craftElevatedCard(palette: palette, cornerRadius: 12)
+        ]).flxFill().craftElevatedCard(palette: palette)
     }
 
     private func copyFilteredLogs() {

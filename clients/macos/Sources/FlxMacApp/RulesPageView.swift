@@ -48,9 +48,9 @@ struct RulesPageView: View {
 
         return AnyView(
             flxScroll(.vertical, indicators: false,
-                flxVList(alignment: .leading, spacing: 14, items).flxPad(.top, 38).flxPad(.horizontal, 24).flxPad(.bottom, 24)
+                flxVL(14, items).flxPad(.top, 38).flxPadH(24).flxPad(.bottom, 24)
             )
-            .flxClip().flxFlexFrame(maxWidth: .infinity, maxHeight: .infinity).flxFillBg(palette.stage)
+            .flxClip().flxFill().flxFillBg(palette.stage)
             .overlay {
                 if isDropTargeted {
                     flxRR(12).strokeBorder(palette.accent.opacity(0.65), style: StrokeStyle(lineWidth: 1.5, dash: [6, 4]))
@@ -66,10 +66,10 @@ struct RulesPageView: View {
     }
 
     private var pageHeader: AnyView {
-        flxHList(alignment: .center, spacing: 12, [
-            flxVList(alignment: .leading, spacing: 3, [
-                flxText(localeStore.ui("rules.page_title"), 20, .semibold, palette.textPrimary).flxTrack(-0.35),
-                flxText(localeStore.ui("rules.page_subtitle"), 12, .regular, palette.textSecondary).flxLineLimit(1)
+        flxHL(12, [
+            flxVL(3, [
+                flxUi(localeStore, "rules.page_title", 20, .semibold, palette.textPrimary).flxTrack(-0.35),
+                flxUi(localeStore, "rules.page_subtitle", 12, .regular, palette.textSecondary).flxLineLimit(1)
             ]),
             flxSpacer(8),
             CraftBorderedButton(title: localeStore.ui("brain.ondemand.ask_rule"), systemImage: "sparkles", height: 32, horizontalPadding: 12, palette: palette) {
@@ -97,7 +97,7 @@ struct RulesPageView: View {
                 })
             ))
         }
-        return flxVList(spacing: 0, rows).flxPad(flxEdge(6, 6)).craftElevatedCard(palette: palette, cornerRadius: 12)
+        return flxVList(spacing: 0, rows).flxPad(6, 6).craftElevatedCard(palette: palette)
     }
 
     private var emptyRulesCard: AnyView {
@@ -107,8 +107,8 @@ struct RulesPageView: View {
                 flxIcon("line.3.horizontal.decrease.circle", 19, .light, palette.textSecondary)
             ]),
             flxVList(spacing: 4, [
-                flxText(localeStore.ui("rules.empty_title"), 14.5, .semibold, palette.textPrimary),
-                flxText(localeStore.ui("rules.empty_hint"), 12, .regular, palette.textSecondary).flxTextAlign(.center).flxFlexFrame(maxWidth: 360)
+                flxUi(localeStore, "rules.empty_title", 14.5, .semibold, palette.textPrimary),
+                flxUi(localeStore, "rules.empty_hint", 12, .regular, palette.textSecondary).flxTextAlign(.center).flxFlexFrame(maxWidth: 360)
             ]),
             flxHList(spacing: 10, [
                 CraftPrimaryButton(
@@ -126,21 +126,21 @@ struct RulesPageView: View {
                     viewModel.openAddRuleSheet()
                 }
             ])
-        ]).flxFlexFrame(maxWidth: .infinity).flxPad(flxEdge(20, 44)).craftElevatedCard(palette: palette, cornerRadius: 12)
+        ]).flxFlexFrame(maxWidth: .infinity).flxPad(20, 44).craftElevatedCard(palette: palette)
     }
 
     private var dropActiveBanner: AnyView {
         flxHList(spacing: 8, [
             flxIcon("arrow.down.app", 12.5, .medium, palette.accent),
-            flxText(localeStore.ui("rules.drop_active"), 12, .medium, palette.textPrimary),
+            flxUi(localeStore, "rules.drop_active", 12, .medium, palette.textPrimary),
             flxSpacer()
-        ]).flxPad(flxEdge(12, 9)).craftBg(palette.accent.opacity(palette.isDark ? 0.14 : 0.08), radius: 9)
+        ]).flxPad(12, 9).craftBg(palette.accent.opacity(palette.isDark ? 0.14 : 0.08), radius: 9)
     }
 
     private var dropHintFooter: AnyView {
         flxHList(spacing: 6, [
             flxIcon("arrow.up.arrow.down", 10, .regular, palette.textTertiary),
-            flxText(localeStore.ui("rules.drag_hint"), 11, .regular, palette.textTertiary),
+            flxUi(localeStore, "rules.drag_hint", 11, .regular, palette.textTertiary),
             flxSpacer()
         ]).flxPad(.leading, 4)
     }
@@ -150,7 +150,7 @@ struct RulesPageView: View {
             CraftStatusDot(color: isError ? palette.statusRed : palette.statusGreen, size: 5.5),
             flxText(message, 11.5, .medium, isError ? palette.statusRed : palette.textPrimary).flxLineLimit(1),
             flxSpacer()
-        ]).flxPad(.horizontal, 12).flxFrame(height: 30).craftElevatedCard(palette: palette, cornerRadius: 8)
+        ]).flxPadH(12).flxFrame(height: 30).craftElevatedCard(palette: palette, cornerRadius: 8)
     }
 
     private func runInlineTest() {

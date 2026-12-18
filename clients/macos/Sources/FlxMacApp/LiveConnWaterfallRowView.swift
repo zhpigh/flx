@@ -33,8 +33,8 @@ struct LiveConnWaterfallRow: View {
                 .flxHelp(entry.displayHostPath)
                 .ltrTechnicalField(),
             flxNumericText(entry.formattedStatusCode, 11, .semibold, statusColor)
-                .flxPad(.horizontal, 6).flxFrame(height: 19)
-                .craftBoxSurface(fill: p.badgeFill, border: p.badgeBorder, radius: 5, lineWidth: 0.5)
+                .flxPadH(6).flxFrame(height: 19)
+                .craftBoxSurface(fill: p.badgeFill, border: p.badgeBorder, radius: 5)
                 .ltrTechnicalField(),
             flxSpacer(8),
             waterfallTimingBar(p),
@@ -69,10 +69,10 @@ struct LiveConnWaterfallRow: View {
             metaItems.append(
                 flxHList(spacing: 4, [
                     flxIcon("lock.shield", 9.5, .medium, p.textSecondary),
-                    flxText(localeStore.ui("waterfall.privacy_bypassed"), 10.5, .medium, p.textSecondary)
+                    flxUi(localeStore, "waterfall.privacy_bypassed", 10.5, .medium, p.textSecondary)
                 ])
-                .flxPad(.horizontal, 6).flxFrame(height: 18)
-                .craftBoxSurface(fill: p.badgeFill, border: p.badgeBorder, radius: 5, lineWidth: 0.5)
+                .flxPadH(6).flxFrame(height: 18)
+                .craftBoxSurface(fill: p.badgeFill, border: p.badgeBorder, radius: 5)
                 .flxHelp(localeStore.ui("waterfall.privacy_bypassed_hint"))
             )
         }
@@ -106,13 +106,13 @@ struct LiveConnWaterfallRow: View {
             )
         }
 
-        var lines: [AnyView] = [flxHList(alignment: .center, spacing: 8, topLine)]
+        var lines: [AnyView] = [flxHL(8, topLine)]
         if metaItems.count > 1 {
-            lines.append(flxHList(alignment: .center, spacing: 6, metaItems))
+            lines.append(flxHL(6, metaItems))
         }
 
-        return flxVList(alignment: .leading, spacing: 5, lines)
-            .flxPad(flxEdge(6, 9))
+        return flxVL(5, lines)
+            .flxPad(6, 9)
             .craftBg(isHovered ? p.rowHoverFill : .clear, radius: 7)
             .flxHover { hovering in isHovered = hovering }
     }
@@ -120,8 +120,8 @@ struct LiveConnWaterfallRow: View {
     private func neutralRulePill(_ label: String, p: FlxCraftPalette) -> AnyView {
         flxText(label, 10.5, .medium, p.textSecondary)
             .flxLineLimit(1, trunc: .tail)
-            .flxPad(.horizontal, 6).flxFrame(height: 18)
-            .craftBoxSurface(fill: p.badgeFill, border: p.badgeBorder, radius: 5, lineWidth: 0.5)
+            .flxPadH(6).flxFrame(height: 18)
+            .craftBoxSurface(fill: p.badgeFill, border: p.badgeBorder, radius: 5)
     }
 
     /// Minimal monochrome proportional timing bar (DNS / Connect / TLS / TTFB).
@@ -149,9 +149,9 @@ struct LiveConnWaterfallRow: View {
 
         return flxZList(alignment: .leading, [
             AnyView(flxRR(3).fill(p.trackFill)).flxFrame(width: trackWidth, height: 6),
-            flxHList(alignment: .center, spacing: 0, segViews)
+            flxHL(0, segViews)
                 .flxClip()
-                .flxPad(.horizontal, 1)
+                .flxPadH(1)
                 .flxFrame(width: trackWidth, height: 6, alignment: .leading)
         ])
         .overlay { flxRR(3).strokeBorder(p.hairline, lineWidth: 0.5) }

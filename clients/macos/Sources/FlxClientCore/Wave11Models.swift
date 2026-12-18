@@ -57,13 +57,14 @@ public struct UserRuleView: Decodable, FlxTestEquatable, Identifiable {
     public let note: String?
 
     public init(from decoder: Decoder) throws {
-        let c = try decoder.container(keyedBy: FlxKey.self)
-        id = try c.req("id"); enabled = try c.req("enabled")
-        host = try c.opt("host"); port = try c.opt("port")
-        process = try c.opt("process"); outbound = try c.req("outbound")
-        note = try c.opt("note"); conditionType = try c.req("condition_type")
-        conditionValue = try c.req("condition_value"); includeChildren = try c.opt("include_children")
-        pathPrefix = try c.opt("path_prefix"); targetHost = try c.opt("target_host")
+        var d = try FlxDecodeBox(decoder)
+        id = d.reqStr("id"); enabled = d.reqBool("enabled")
+        host = d.optStr("host"); port = d.opt("port")
+        process = d.optStr("process"); outbound = d.reqStr("outbound")
+        note = d.optStr("note"); conditionType = d.reqStr("condition_type")
+        conditionValue = d.reqStr("condition_value"); includeChildren = d.optBool("include_children")
+        pathPrefix = d.optStr("path_prefix"); targetHost = d.optStr("target_host")
+        try d.finish()
     }
 
     public init(
@@ -126,10 +127,11 @@ public struct ServicePackSummary: Decodable, FlxTestEquatable, Identifiable {
     public let sampleDomains: [String]
 
     public init(from decoder: Decoder) throws {
-        let c = try decoder.container(keyedBy: FlxKey.self)
-        id = try c.req("id"); displayName = try c.req("display_name")
-        category = try c.req("category"); recommendedTarget = try c.req("recommended_target")
-        domainCount = try c.req("domain_count"); sampleDomains = try c.req("sample_domains")
+        var d = try FlxDecodeBox(decoder)
+        id = d.reqStr("id"); displayName = d.reqStr("display_name")
+        category = d.reqStr("category"); recommendedTarget = d.reqStr("recommended_target")
+        domainCount = d.reqInt("domain_count"); sampleDomains = d.reqArr("sample_domains")
+        try d.finish()
     }
 
     public init(
@@ -162,11 +164,12 @@ public struct RegionGroupSummary: Decodable, FlxTestEquatable, Identifiable {
     public var id: String { target }
 
     public init(from decoder: Decoder) throws {
-        let c = try decoder.container(keyedBy: FlxKey.self)
-        target = try c.req("target"); region = try c.req("region")
-        nodeCount = try c.req("node_count"); reachableCount = try c.req("reachable_count")
-        fastestNode = try c.opt("fastest_node"); fastestRttMs = try c.opt("fastest_rtt_ms")
-        candidates = try c.req("candidates")
+        var d = try FlxDecodeBox(decoder)
+        target = d.reqStr("target"); region = d.reqStr("region")
+        nodeCount = d.reqInt("node_count"); reachableCount = d.reqInt("reachable_count")
+        fastestNode = d.optStr("fastest_node"); fastestRttMs = d.optU64("fastest_rtt_ms")
+        candidates = d.reqArr("candidates")
+        try d.finish()
     }
 
     public init(
@@ -221,13 +224,14 @@ public struct RulesSetResult: Decodable, FlxTestEquatable {
     public let nodePolicies: [String: NodePolicyView]
 
     public init(from decoder: Decoder) throws {
-        let c = try decoder.container(keyedBy: FlxKey.self)
-        self.stateVersion = try c.req("state_version"); self.action = try c.req("action")
-        self.ruleId = try c.opt("rule_id"); self.rule = try c.opt("rule")
-        self.order = try c.opt("order"); self.nodeName = try c.opt("node_name")
-        self.nodePolicy = try c.opt("node_policy"); self.rulesCount = try c.int("rules_count")
-        self.persisted = try c.flag("persisted"); self.rules = try c.opt("rules") ?? []
-        self.nodePolicies = try c.opt("node_policies") ?? [:]
+        var d = try FlxDecodeBox(decoder)
+        self.stateVersion = d.reqU64("state_version"); self.action = d.reqStr("action")
+        self.ruleId = d.optStr("rule_id"); self.rule = d.opt("rule")
+        self.order = d.opt("order"); self.nodeName = d.optStr("node_name")
+        self.nodePolicy = d.opt("node_policy"); self.rulesCount = d.int("rules_count")
+        self.persisted = d.flag("persisted"); self.rules = d.opt("rules") ?? []
+        self.nodePolicies = d.opt("node_policies") ?? [:]
+        try d.finish()
     }
 }
 
@@ -251,15 +255,16 @@ public struct RulesTestResult: Decodable, FlxTestEquatable {
     public let fallbackCandidates: [String]
 
     public init(from decoder: Decoder) throws {
-        let c = try decoder.container(keyedBy: FlxKey.self)
-        stateVersion = try c.req("state_version"); inputTarget = try c.req("input_target")
-        canonicalHost = try c.req("canonical_host"); port = try c.opt("port")
-        path = try c.opt("path"); app = try c.opt("app")
-        mode = try c.req("mode"); matchedLayer = try c.opt("matched_layer")
-        matchedRuleId = try c.opt("matched_rule_id"); matchedRule = try c.req("matched_rule")
-        matchedSource = try c.opt("matched_source"); targetPolicy = try c.req("target_policy")
-        resolvedOutbound = try c.opt("resolved_outbound"); failClosed = try c.req("fail_closed")
-        failClosedReason = try c.opt("fail_closed_reason"); fallbackCandidates = try c.req("fallback_candidates")
+        var d = try FlxDecodeBox(decoder)
+        stateVersion = d.reqU64("state_version"); inputTarget = d.reqStr("input_target")
+        canonicalHost = d.reqStr("canonical_host"); port = d.opt("port")
+        path = d.optStr("path"); app = d.optStr("app")
+        mode = d.reqStr("mode"); matchedLayer = d.opt("matched_layer")
+        matchedRuleId = d.optStr("matched_rule_id"); matchedRule = d.reqStr("matched_rule")
+        matchedSource = d.optStr("matched_source"); targetPolicy = d.reqStr("target_policy")
+        resolvedOutbound = d.optStr("resolved_outbound"); failClosed = d.reqBool("fail_closed")
+        failClosedReason = d.optStr("fail_closed_reason"); fallbackCandidates = d.reqArr("fallback_candidates")
+        try d.finish()
     }
 
     public init(
