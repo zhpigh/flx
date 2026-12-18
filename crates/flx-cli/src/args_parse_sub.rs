@@ -64,6 +64,9 @@ pub(crate) fn parse_nested_command(
         ("mesh", "peers") => Ok(Commands::Mesh {
             action: Box::new(MeshCommands::Peers),
         }),
+        ("mesh", "path-status" | "path-probe") => {
+            crate::args_parse_wave81::parse_mesh_path_subcommand(sub, rest)
+        }
         ("mesh", "expose") => {
             let (mut allowed_peers, mut label, mut actor, mut allow_high_risk) = (
                 Vec::new(),

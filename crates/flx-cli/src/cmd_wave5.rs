@@ -42,6 +42,38 @@ pub(crate) fn build_mesh_rpc(action: MeshCommands) -> (&'static str, Value) {
                 "reason": "cli mesh expose"
             }),
         ),
+        MeshCommands::PathStatus { peer_id, circle_id } => {
+            let mut pairs: Vec<(&str, Value)> = Vec::with_capacity(2);
+            if let Some(pid) = peer_id {
+                pairs.push(("peer_id", Value::String(pid)));
+            }
+            if let Some(cid) = circle_id {
+                pairs.push(("circle_id", Value::String(cid)));
+            }
+            ("mesh.path_status", flx_core::json_obj(&mut pairs))
+        }
+        MeshCommands::PathProbe {
+            peer_id,
+            circle_id,
+            direct_addr,
+            relay_addr,
+            probe_rounds,
+        } => {
+            let mut pairs: Vec<(&str, Value)> = vec![("peer_id", Value::String(peer_id))];
+            if let Some(cid) = circle_id {
+                pairs.push(("circle_id", Value::String(cid)));
+            }
+            if let Some(addr) = direct_addr {
+                pairs.push(("direct_addr", Value::String(addr)));
+            }
+            if let Some(addr) = relay_addr {
+                pairs.push(("relay_addr", Value::String(addr)));
+            }
+            if let Some(rounds) = probe_rounds {
+                pairs.push(("probe_rounds", Value::from(rounds)));
+            }
+            ("mesh.path_probe", flx_core::json_obj(&mut pairs))
+        }
     }
 }
 

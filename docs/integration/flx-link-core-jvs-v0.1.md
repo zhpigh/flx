@@ -51,7 +51,7 @@ Send `status` with `{}`:
 
 | Capability / Schema | Authoritative Vector SSOT | Compile-Time Module (`flx_mesh::link_core`) | Live UDS RPC Methods |
 |---|---|---|---|
-| **Zero-Trust Channel / Mesh / Liquid** | `contracts/rpc-contract-vectors.json` | `identity::*`, `channel::*` (`PeerIdentity`, `ZeroConfigConnector`, `DerpRelayClient`, `MeshRelayServer`, `HybridPqHandshake`, `StreamRatchet`, `MultipathSession`, `FourLaneQosScheduler`, `PortExposureAcl`) | `status`, `mesh.status`, `mesh.peers`, `mesh.expose`, `mesh.disconnect`, `mesh.reconnect`, `mesh.forget`, `liquid.status`, `liquid.route`, `liquid.policy`, `pair.create`, `pair.inspect`, `pair.request`, `pair.pending`, `pair.approve`, `pair.reject`, `intent.connect`, `heal.run` |
+| **Zero-Trust Channel / Mesh / Liquid** | `contracts/rpc-contract-vectors.json` | `identity::*`, `channel::*` (`PeerIdentity`, `ZeroConfigConnector`, `DerpRelayClient`, `MeshRelayServer`, `HybridPqHandshake`, `StreamRatchet`, `MultipathSession`, `FourLaneQosScheduler`, `PortExposureAcl`) | `status`, `mesh.status`, `mesh.peers`, `mesh.expose`, `mesh.disconnect`, `mesh.reconnect`, `mesh.forget`, `mesh.path_status`, `mesh.path_probe`, `liquid.status`, `liquid.route`, `liquid.policy`, `pair.create`, `pair.inspect`, `pair.request`, `pair.pending`, `pair.approve`, `pair.reject`, `intent.connect`, `heal.run` |
 | **`sovereign.transfer.v1`** | `contracts/transfer-contract-vectors.json` & `crates/flx-daemon/src/transfer_pipe/` | `transfer::*` (`SovereignTransferServer`, `TransferManifest`, `ChunkBitmap`, `TransferPartReceiver`, `TransferQosArbiter`, `compute_blake3_root`, `send_sandbox_file`) & `flx_daemon::link_core::{transfer_offer, transfer_accept, transfer_chunk, transfer_status, transfer_list, transfer_cancel}` | `transfer.offer`, `transfer.accept`, `transfer.chunk`, `transfer.resume`, `transfer.web_share`, `transfer.status`, `transfer.list`, `transfer.cancel` |
 | **`sovereign.sync.v1`** | `crates/flx-daemon/src/sync_pipe/` | `flx_daemon::link_core::{sync_send, sync_recv, sync_ack, sync_status}` (over `CircleManager`, `OriSyncChannel`, `ReplayWindow`) | `sync.send`, `sync.recv`, `sync.ack`, `sync.status` |
 | **`ori.crdt.sync.v1`** | `contracts/ori-crdt-sync-vectors.json` | `crdt_sync::*` (`OriSyncChannel`, `OriSyncFrame`, `OriSyncKey`, `OriCrdtStore`, `OriCrdtDelta`, `HlcClock`, `VaultCiphertext`) | Embedded E2EE wire frames over `flx` encrypted relay / P2P channel (zero relay plaintext) |
@@ -464,6 +464,28 @@ Backed by `flx_mesh::CircleExitFailover` and live `CircleManager` membership tru
 - **Response `facts`** (`code == "OK"`):
   - `selected_exit_peer_id` (`string | null`), `verdict` (`"selected"` | `"no_available_exit"`), `failover_occurred` (`bool`), `previous_exit_peer_id` (`string | null`), `failover_reason` (`null` | `"peer_offline_or_removed"` | `"exit_revoked"` | `"exit_unhealthy"` | `"policy_incompatible"` | `ExitDenyReason`), `circle_isolated: true`, `recent_events`.
 - **Error codes**: `INVALID_ARGUMENT` (unknown JSON field, invalid `action`/`circle_id`/`peer_id`/`mode`), `UNAUTHORIZED` (`untrusted_external`, non-Human `register`/`revoke`), `NOT_FOUND` (missing circle or peer).
+- **CLI**: `flxctl --json circle exit-failover --circle <id> [--requester <id>]` (defaults to `resolve` when `--requester` is given, or `status` otherwise).
+
+---
+
+## 6.10 P2P Relay-to-Direct Auto-Upgrade (`mesh.path_*`) & Five-Dimensional Routing Enhancements (`rules.*`)
+
+### Mesh Path Status & Real UDP Auto-Upgrade Probe (`mesh.path_status` / `mesh.path_probe`)
+
+Backed by `flx_mesh::RelayDirectUpgradeSession`, `UdpPathProber`, `PathSwitchEngine`, and `CircleExitFailover` (`0600` UDS auth, strict `deny_unknown`, fail-closed `untrusted_external` rejection, per-circle hard isolation, and immediate revocation blocking after `mesh.forget` / `brain.device.revoke`):
+
+1. **`mesh.path_status`** (`{ "peer_id"?, "circle_id"? }`): returns current per-peer transport path state (`active_path`: `"direct"` | `"relay"` | `"probing"`, `path_tier`, `rtt_ms`, `p50_rtt_ms`, `p99_rtt_ms`, `upgrade_count`, `fallback_count`, `control_frames_delivered`, `zero_control_loss`, `last_switch_ms`) together with the circle's `exit_failover` summary (`selected_exit_peer_id`, `vpn_share_mode`, `recent_failover_count`, `latest_failover_event`, `circle_isolated: true`).
+2. **`mesh.path_probe`** (`{ "peer_id", "circle_id"?, "direct_addr"?, "relay_addr"?, "probe_rounds"? (1..=16, default 4) }`): validates `direct_addr` / `relay_addr` against full SSRF guards (production strictly blocks loopback, RFC1918 private, CGNAT, link-local, Fake-IP, NAT64, non-global IPv6, and `.local`; loopback `127.0.0.1` is permitted ONLY under explicit test-mode `allow_loopback_sub_fetch()`), executes real async UDP hole-punching & Relay→Direct upgrade evaluation with zero locks held across I/O, and returns updated `active_path`, measured `p50_rtt_ms`/`p99_rtt_ms` (`>= 1 ms` when reachable, `null` when unreachable), `upgraded: bool`, `zero_control_loss: true`, and `exit_failover`.
+- **CLI**:
+  ```bash
+  flxctl --json mesh path-status [--peer <id>] [--circle <id>]
+  flxctl --json mesh path-probe --peer <id> [--circle <id>] [--direct-addr <host:port>] [--relay-addr <host:port>] [--probe-rounds 4]
+  ```
+
+### Five-Dimensional Zero-Regex Routing Enhancements (`rules.test` / `rules.set` / `rules.list`)
+
+1. **`rules.test`**: accepts full URLs (e.g. `https://api.github.com/repos/a/b?k=v`, `http://example.org:8080/path`, `github.com`), rejects control/invisible characters, strips credentials and query/fragment parameters before logging or echoing `input_target`, enforces `deny_unknown` + `untrusted_external` rejection, and returns `normalized_host`, `matched_rule`, `target_outbound`, and `dns_split_route` (`magic_dns` | `cn_direct_dns` | `overseas_encrypted_dns` | `local_bypass`, reusing Wave 73 `dns.explain_split`) alongside all legacy fields.
+2. **`rules.set` / `rules.list` (`app_process` process-tree inheritance)**: enforces `deny_unknown` on top-level and condition payloads while supporting both legacy `include_children` and Wave 81A `include_child_processes: bool` (default `true`) plus optional `executable_name`, emitting all three on `app_process` views for 100% backward compatibility with existing macOS clients.
 
 ---
 

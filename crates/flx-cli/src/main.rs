@@ -13,6 +13,7 @@ mod args_parse_sync;
 mod args_parse_transfer;
 mod args_parse_tunnel;
 mod args_parse_wave74;
+mod args_parse_wave81;
 mod cmd_feedback;
 mod cmd_stream;
 mod cmd_sync;
@@ -344,7 +345,8 @@ fn build_client_rpc(cmd: Commands) -> (&'static str, Value) {
         | Commands::Roam { method, params }
         | Commands::Dns { method, params }
         | Commands::SubSchedule { method, params }
-        | Commands::Failover { method, params } => (method, params),
+        | Commands::Failover { method, params }
+        | Commands::Circle { method, params } => (method, params),
         Commands::Feedback { .. }
         | Commands::Sync(_)
         | Commands::Stream(_)

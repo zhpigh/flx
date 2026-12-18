@@ -8,7 +8,7 @@ Usage: flxctl [OPTIONS] <COMMAND>\n\
 Global options: --json, --socket <PATH>, --token-file <PATH>, --token <TOK>, --locale <TAG>, -V/--version, -h/--help\n\
 Commands: daemon, status, nodes, import, diagnose, mode, confirm, rollback, lease, isolated-proxy,\n\
           audit, theme, locale, protocols, ewma, inbound, killswitch, scene, heal, mesh, intent,\n\
-          sysproxy, relay, pair, liquid, route, brain, config, tunnel, conn, roam, network, dns, sub-schedule, failover, sync, stream, transfer, feedback, mcp";
+          sysproxy, relay, pair, liquid, route, brain, config, tunnel, conn, roam, network, dns, sub-schedule, failover, circle, sync, stream, transfer, feedback, mcp";
 
 pub(crate) struct Cursor<'a> {
     args: &'a [String],
@@ -347,6 +347,7 @@ fn parse_command(name: &str, args: &[String]) -> Result<Commands, CliParseError>
         "dns" => crate::args_parse_dns::parse_dns_command(args),
         "sub-schedule" => crate::args_parse_wave74::parse_sub_schedule_command(args),
         "failover" => crate::args_parse_wave74::parse_failover_command(args),
+        "circle" => crate::args_parse_wave81::parse_circle_command(args),
         "sync" => crate::args_parse_sync::parse_sync_command(args),
         "stream" => crate::args_parse_stream::parse_stream_command(args),
         "transfer" => crate::args_parse_transfer::parse_transfer_command(args),

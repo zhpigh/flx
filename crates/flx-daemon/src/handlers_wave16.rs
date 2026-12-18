@@ -10,6 +10,7 @@ use flx_i18n::{LocaleCatalog, ResponseEnvelope};
 use serde_json::{Map, Value};
 
 use crate::handlers::err_env;
+use crate::handlers_rules_app::{enrich_rule_view_json, enrich_rule_views_json};
 use crate::handlers_util::{BoxEnvFut, ok_connected};
 use crate::runtime::DaemonRuntime;
 
@@ -34,13 +35,10 @@ pub(crate) fn rules_set_ok<'a>(
     extra: Vec<(&'static str, Value)>,
 ) -> BoxEnvFut<'a> {
     Box::pin(async move {
-        let rules: Vec<_> = rt
-            .cp
-            .list_user_rules()
-            .await
-            .into_iter()
-            .map(|r| r.to_view())
-            .collect();
+        let raw_rules = rt.cp.list_user_rules().await;
+        let exe_map = rt.wave31.app_rule_executables.read().await;
+        let rules = enrich_rule_views_json(&raw_rules, &exe_map);
+        drop(exe_map);
         let node_policies = node_policy_views(rt).await;
         let mut val = json!({
             "state_version": state_version,
@@ -98,6 +96,10 @@ pub(crate) async fn handle_rules_toggle(
         .await
     {
         Ok((state_version, rule, persisted)) => {
+            let rule_view = {
+                let exe_map = rt.wave31.app_rule_executables.read().await;
+                enrich_rule_view_json(&rule, &exe_map)
+            };
             rules_set_ok(
                 rt,
                 catalog,
@@ -105,7 +107,7 @@ pub(crate) async fn handle_rules_toggle(
                 state_version,
                 "toggle",
                 persisted,
-                vec![("rule_id", json!(rule.id)), ("rule", json!(rule.to_view()))],
+                vec![("rule_id", json!(rule.id)), ("rule", rule_view)],
             )
             .await
         }

@@ -4,6 +4,7 @@
 #[path = "handlers_wave31_dto.rs"]
 pub(crate) mod dto;
 
+use std::collections::BTreeMap;
 use std::future::Future;
 use std::pin::Pin;
 
@@ -27,6 +28,8 @@ use crate::handlers_wave31_group::{
 };
 use crate::handlers_wave39_ladder::handle_route_ladder_status;
 use crate::handlers_wave79_exit_failover::handle_circle_exit_failover;
+use crate::handlers_wave81_mesh_path::try_route_wave81_mesh_path_rpc;
+use crate::handlers_wave81_mesh_path_state::MeshPathTracker;
 use crate::runtime::DaemonRuntime;
 
 type BoxRpcFuture<'a> = Pin<Box<dyn Future<Output = ResponseEnvelope> + Send + 'a>>;
@@ -36,6 +39,8 @@ type BoxRpcFuture<'a> = Pin<Box<dyn Future<Output = ResponseEnvelope> + Send + '
 pub struct Wave31State {
     pub circles: RwLock<CircleManager>,
     pub exit_failover: RwLock<CircleExitFailover>,
+    pub mesh_path: RwLock<MeshPathTracker>,
+    pub app_rule_executables: RwLock<BTreeMap<String, String>>,
     pub groups: RwLock<OutboundGroupStore>,
     pub planner: RwLock<MultiExitPlanner>,
 }
@@ -62,7 +67,7 @@ pub(crate) fn try_route_wave31_rpc<'a>(
         "group.select_pool" => Some(Box::pin(handle_group_select_pool(rt, cat, loc, p))),
         "route.active_exits" => Some(Box::pin(handle_route_active_exits(rt, cat, loc, p))),
         "route.ladder_status" => Some(Box::pin(handle_route_ladder_status(rt, cat, loc, p))),
-        _ => None,
+        _ => try_route_wave81_mesh_path_rpc(rt, cat, loc, method, p),
     }
 }
 

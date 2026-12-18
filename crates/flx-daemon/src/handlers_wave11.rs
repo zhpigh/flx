@@ -18,6 +18,10 @@ use serde_json::Value;
 
 use crate::handlers::err_env;
 use crate::handlers_mode::attach_selective_disconnect_facts;
+use crate::handlers_rules_app::{
+    MAX_APP_RULE_META, deny_unknown_rules_set, enrich_rule_view_json, enrich_rule_views_json,
+    parse_strict_condition, parse_strict_condition_vec, parse_strict_node_policy,
+};
 pub(crate) use crate::handlers_rules_test::handle_rules_test;
 use crate::handlers_util::{ok_connected, parse_strict_human_ctx};
 use crate::handlers_wave16::{
@@ -38,6 +42,7 @@ struct UntrustedRuleSetDto {
     action: Option<String>,
     id: Option<String>,
     condition: Option<UntrustedConditionDto>,
+    executable_name: Option<String>,
     outbound: Option<String>,
     enabled: Option<bool>,
     note: Option<String>,
@@ -52,41 +57,28 @@ struct UntrustedRuleSetDto {
 }
 
 #[inline(never)]
-fn parse_opt_cond_vec(
-    obj: &JsonObj<'_>,
-    key: &str,
-) -> Result<Option<Vec<UntrustedConditionDto>>, GuardrailError> {
-    match obj.get(key) {
-        None | Some(Value::Null) => Ok(None),
-        Some(Value::Array(arr)) => arr
-            .iter()
-            .map(UntrustedConditionDto::from_json_value)
-            .collect::<Result<Vec<_>, _>>()
-            .map(Some),
-        Some(_) => Err(GuardrailError::invalid_argument(
-            key,
-            "expected condition array",
-        )),
-    }
-}
-
-#[inline(never)]
 fn parse_rule_set_dto(p: &Value) -> Result<Box<UntrustedRuleSetDto>, GuardrailError> {
     let obj = JsonObj::from_value(p, false)?;
-    let condition = match obj.get("condition") {
-        None | Some(Value::Null) => None,
-        Some(v) => Some(UntrustedConditionDto::from_json_value(v)?),
+    deny_unknown_rules_set(&obj)?;
+    let top_inc = obj.opt_bool("include_child_processes")?;
+    let top_exe = obj.opt_str("executable_name")?;
+    let (condition, executable_name) = match obj.get("condition") {
+        None | Some(Value::Null) => (None, None),
+        Some(v) => {
+            let (c, exe) = parse_strict_condition(v, top_inc, top_exe)?;
+            (Some(c), exe)
+        }
     };
     let node_policy = match obj.get("node_policy") {
         None | Some(Value::Null) => None,
-        Some(v) => Some(UntrustedNodePolicyDto::from_json_value(v)?),
+        Some(v) => Some(parse_strict_node_policy(v)?),
     };
     let node_policies = match obj.get("node_policies") {
         None | Some(Value::Null) => None,
         Some(Value::Object(m)) => {
             let mut out = Vec::with_capacity(m.len());
             for (k, v) in m {
-                out.push((k.clone(), UntrustedNodePolicyDto::from_json_value(v)?));
+                out.push((k.clone(), parse_strict_node_policy(v)?));
             }
             Some(out)
         }
@@ -101,6 +93,7 @@ fn parse_rule_set_dto(p: &Value) -> Result<Box<UntrustedRuleSetDto>, GuardrailEr
         action: obj.opt_str("action")?,
         id: obj.opt_str("id")?,
         condition,
+        executable_name,
         outbound: obj.opt_str("outbound")?,
         enabled: obj.opt_bool("enabled")?,
         note: obj.opt_str("note")?,
@@ -109,8 +102,8 @@ fn parse_rule_set_dto(p: &Value) -> Result<Box<UntrustedRuleSetDto>, GuardrailEr
         node_name: obj.opt_str("node_name")?,
         node_policy,
         mode_override: obj.opt_str("mode_override")?,
-        allow_only: parse_opt_cond_vec(&obj, "allow_only")?,
-        direct_bypass: parse_opt_cond_vec(&obj, "direct_bypass")?,
+        allow_only: parse_strict_condition_vec(&obj, "allow_only")?,
+        direct_bypass: parse_strict_condition_vec(&obj, "direct_bypass")?,
         node_policies,
     }))
 }
@@ -121,13 +114,10 @@ pub(crate) async fn handle_rules_list(
     locale_pref: &str,
 ) -> ResponseEnvelope {
     let status = rt.cp.status().await;
-    let rules: Vec<_> = rt
-        .cp
-        .list_user_rules()
-        .await
-        .into_iter()
-        .map(|r| r.to_view())
-        .collect();
+    let raw_rules = rt.cp.list_user_rules().await;
+    let exe_map = rt.wave31.app_rule_executables.read().await;
+    let rules = enrich_rule_views_json(&raw_rules, &exe_map);
+    drop(exe_map);
     let node_policies = node_policy_views(rt).await;
     let nodes = rt.cp.list_nodes().await;
     let latency_cache = rt.latency_cache.read().await.clone();
@@ -229,6 +219,21 @@ pub(crate) async fn handle_rules_set(
                 .await
             {
                 Ok((state_version, rule, persisted)) => {
+                    let rule_view = {
+                        let mut exe_map = rt.wave31.app_rule_executables.write().await;
+                        if let Some(exe) = dto.executable_name {
+                            if exe_map.len() >= MAX_APP_RULE_META && !exe_map.contains_key(&rule.id)
+                            {
+                                if let Some(first) = exe_map.keys().next().cloned() {
+                                    exe_map.remove(&first);
+                                }
+                            }
+                            exe_map.insert(rule.id.clone(), exe);
+                        } else {
+                            exe_map.remove(&rule.id);
+                        }
+                        enrich_rule_view_json(&rule, &exe_map)
+                    };
                     rules_set_ok(
                         rt,
                         catalog,
@@ -236,7 +241,7 @@ pub(crate) async fn handle_rules_set(
                         state_version,
                         "upsert",
                         persisted,
-                        vec![("rule_id", json!(rule.id)), ("rule", json!(rule.to_view()))],
+                        vec![("rule_id", json!(rule.id)), ("rule", rule_view)],
                     )
                     .await
                 }
@@ -259,6 +264,11 @@ pub(crate) async fn handle_rules_set(
                 .await
             {
                 Ok((state_version, persisted)) => {
+                    rt.wave31
+                        .app_rule_executables
+                        .write()
+                        .await
+                        .remove(rule_id.trim());
                     rules_set_ok(
                         rt,
                         catalog,

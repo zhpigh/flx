@@ -318,6 +318,13 @@ async fn handle_brain_write(
             let _ = rt.sync_pipe.revoke_peer(&receipt.device_id).await;
             let _ = rt.transfer_pipe.revoke_peer(&receipt.device_id).await;
             let _ = rt.stream_pipe.revoke_peer(&receipt.device_id).await;
+            {
+                let mut mp = rt.wave31.mesh_path.write().await;
+                mp.revoke_peer(&receipt.device_id);
+                for w in &receipt.cascaded_wearables {
+                    mp.revoke_peer(w);
+                }
+            }
             for w in &receipt.cascaded_wearables {
                 let _ = rt.sync_pipe.revoke_peer(w).await;
                 let _ = rt.transfer_pipe.revoke_peer(w).await;

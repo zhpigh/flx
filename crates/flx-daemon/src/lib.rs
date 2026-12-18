@@ -12,6 +12,7 @@ mod handlers_intent;
 mod handlers_mode;
 mod handlers_ops;
 mod handlers_pair;
+mod handlers_rules_app;
 mod handlers_rules_test;
 mod handlers_sub;
 mod handlers_sub_remove;
@@ -47,6 +48,9 @@ mod handlers_wave73_stream;
 mod handlers_wave74_ops;
 mod handlers_wave79_exit_failover;
 mod handlers_wave8;
+mod handlers_wave81_mesh_path;
+pub mod handlers_wave81_mesh_path_state;
+mod handlers_wave81_mesh_probe;
 mod handlers_web_share;
 mod handlers_wifi_guard;
 pub mod http_fetch;
@@ -90,6 +94,9 @@ pub use handlers_wave12::NetworkRecoverReport;
 pub use handlers_wave13::PrivacyPostureSnapshot;
 pub use handlers_wave31_circle_group::Wave31State;
 pub use handlers_wave46_brain::BrainRuntimeState;
+pub use handlers_wave81_mesh_path_state::{
+    MAX_TRACKED_MESH_PATHS, MeshPathTracker, PeerPathRecord, mesh_upgrade_session_id,
+};
 pub use http_fetch::{FetchedHttpBytes, fetch_bytes_hardened};
 pub use iceberg_state::{IcebergRuntimeState, TunWorkerState, sync_iceberg_to_runtime};
 pub use latency::{

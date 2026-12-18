@@ -155,6 +155,7 @@ pub(crate) async fn handle_mesh_forget(
     let _ = rt.sync_pipe.revoke_peer(&peer.peer_id).await;
     let _ = rt.transfer_pipe.revoke_peer(&peer.peer_id).await;
     let _ = rt.stream_pipe.revoke_peer(&peer.peer_id).await;
+    let _ = rt.wave31.mesh_path.write().await.revoke_peer(&peer.peer_id);
     {
         let circles = rt.wave31.circles.read().await;
         let mut fo = rt.wave31.exit_failover.write().await;

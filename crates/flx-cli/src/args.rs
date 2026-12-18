@@ -164,6 +164,10 @@ pub enum Commands {
         method: &'static str,
         params: serde_json::Value,
     },
+    Circle {
+        method: &'static str,
+        params: serde_json::Value,
+    },
     Sync(Box<SyncCommands>),
     Stream(Box<crate::args_parse_stream::StreamCommands>),
     Transfer(Box<crate::args_parse_transfer::TransferCommands>),
@@ -222,6 +226,17 @@ pub enum MeshCommands {
         label: String,
         actor: String,
         allow_high_risk: bool,
+    },
+    PathStatus {
+        peer_id: Option<String>,
+        circle_id: Option<String>,
+    },
+    PathProbe {
+        peer_id: String,
+        circle_id: Option<String>,
+        direct_addr: Option<String>,
+        relay_addr: Option<String>,
+        probe_rounds: Option<u32>,
     },
 }
 
