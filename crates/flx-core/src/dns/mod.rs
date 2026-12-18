@@ -1,12 +1,14 @@
 mod cache;
 pub mod engine;
 pub mod sniffer;
+mod split;
 pub mod types;
 pub mod watchdog;
 
 use crate::VecMap;
 use std::net::Ipv4Addr;
 
+pub use cache::normalize_dns_host;
 pub use engine::UnifiedDnsEngine;
 pub use types::{
     DEFAULT_DNS_CACHE_CAPACITY, DEFAULT_DNS_TTL_SECS, DEFAULT_FAKE_IP_BASE,

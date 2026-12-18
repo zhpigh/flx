@@ -72,7 +72,7 @@ pub use dns::{
     DEFAULT_FAKE_IP_CAPACITY, DEFAULT_FAKE_IP_PREFIX, DnsAnomalyKind, DnsEngineStats,
     DnsHealthSnapshot, DnsHealthState, DnsHealthWatchdog, DnsResolutionSource, DnsResolveOutcome,
     DnsUpstreamRoute, DnsWatchdogConfig, FakeIpPool, MESH_DNS_SUFFIX, UnifiedDnsConfig,
-    UnifiedDnsEngine, sniffer,
+    UnifiedDnsEngine, normalize_dns_host, sniffer,
 };
 pub use feedback::{
     AnonymousRelayOption, CrashNotice, CrashNoticeDraft, CrashNoticeStore,

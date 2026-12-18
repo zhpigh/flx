@@ -40,6 +40,9 @@ mod handlers_wave60;
 mod handlers_wave63_transfer;
 mod handlers_wave65_stream;
 mod handlers_wave66_sovereign;
+mod handlers_wave73_dns;
+mod handlers_wave73_dns_eval;
+mod handlers_wave73_stream;
 mod handlers_wave8;
 mod handlers_web_share;
 mod handlers_wifi_guard;
@@ -110,22 +113,27 @@ pub use server_uds::{
     default_runtime_dir_from, default_socket_path, default_token_file,
 };
 pub use stream_pipe::{
-    CongestionState, DEFAULT_BITRATE_KBPS, DEFAULT_CONTROL_MAX_AGE_MS, DEFAULT_FEEDBACK_WINDOW_MS,
-    DEFAULT_REALTIME_MAX_AGE_MS, DEFAULT_STREAM_RECV_LIMIT, DEFAULT_STREAM_STATUS_LIMIT,
-    DEFAULT_STREAM_TTL_SECS, LAN_DIRECT_MAX_RTT_MS, LaneDeliveryModes, LaneDepths,
-    MAX_ACTIVE_STREAMS, MAX_BITRATE_KBPS, MAX_FEC_REDUNDANCY_BPS, MAX_FEEDBACK_ACKED_BYTES,
-    MAX_FEEDBACK_JITTER_MS, MAX_FEEDBACK_RTT_MS, MAX_FEEDBACK_WINDOW_MS, MAX_FRAME_MAX_AGE_MS,
-    MAX_FRAMES_PER_LANE, MAX_HISTORY_STREAMS, MAX_LOSS_RATE_BPS, MAX_STREAM_B64_LEN,
-    MAX_STREAM_PAYLOAD_BYTES, MAX_STREAM_RECV_LIMIT, MAX_STREAM_STATUS_LIMIT, MAX_STREAM_TTL_SECS,
-    MIN_BITRATE_KBPS, OpaqueStreamPayload, SCHEMA_SOVEREIGN_STREAM_V1, StreamAbrSnapshot,
-    StreamActivePath, StreamCloseReceipt, StreamDirection, StreamFeedbackInput,
-    StreamFeedbackReceipt, StreamFrameMacFields, StreamFrameView, StreamGlobalStatus, StreamLane,
-    StreamOpenInput, StreamPathState, StreamPipeManager, StreamRecvPage, StreamRecvQuery,
+    CongestionState, DEFAULT_BITRATE_KBPS, DEFAULT_CONTROL_MAX_AGE_MS, DEFAULT_FEC_MAX_AGE_MS,
+    DEFAULT_FEEDBACK_WINDOW_MS, DEFAULT_REALTIME_MAX_AGE_MS, DEFAULT_STREAM_PROBE_COUNT,
+    DEFAULT_STREAM_PROBE_TIMEOUT_MS, DEFAULT_STREAM_RECV_LIMIT, DEFAULT_STREAM_STATUS_LIMIT,
+    DEFAULT_STREAM_TTL_SECS, FecEncodedShard, FecRecoverShardInput, LAN_DIRECT_MAX_RTT_MS,
+    LaneDeliveryModes, LaneDepths, MAX_ACTIVE_STREAMS, MAX_BITRATE_KBPS, MAX_FEC_BLOCKS,
+    MAX_FEC_FRAME_BYTES, MAX_FEC_REDUNDANCY_BPS, MAX_FEC_SHARDS_PER_BLOCK,
+    MAX_FEEDBACK_ACKED_BYTES, MAX_FEEDBACK_JITTER_MS, MAX_FEEDBACK_RTT_MS, MAX_FEEDBACK_WINDOW_MS,
+    MAX_FRAME_MAX_AGE_MS, MAX_FRAMES_PER_LANE, MAX_HISTORY_STREAMS, MAX_LOSS_RATE_BPS,
+    MAX_STREAM_B64_LEN, MAX_STREAM_PAYLOAD_BYTES, MAX_STREAM_PROBE_COUNT,
+    MAX_STREAM_PROBE_TIMEOUT_MS, MAX_STREAM_RECV_LIMIT, MAX_STREAM_STATUS_LIMIT,
+    MAX_STREAM_TTL_SECS, MIN_BITRATE_KBPS, MIN_STREAM_PROBE_TIMEOUT_MS, OpaqueStreamPayload,
+    SCHEMA_SOVEREIGN_STREAM_V1, StreamAbrSnapshot, StreamActivePath, StreamCloseReceipt,
+    StreamDirection, StreamFecEncodeInput, StreamFecEncodeReceipt, StreamFecRecoverInput,
+    StreamFecRecoverReceipt, StreamFeedbackInput, StreamFeedbackReceipt, StreamFrameMacFields,
+    StreamFrameView, StreamGlobalStatus, StreamLane, StreamOpenInput, StreamPathState,
+    StreamPipeManager, StreamProbeInput, StreamProbeReceipt, StreamRecvPage, StreamRecvQuery,
     StreamSendInput, StreamSendReceipt, StreamSessionView, StreamState, StreamStatusQuery,
     StreamStatusResult, StreamTransportMode, WFQ_HIGH_BURST_LIMIT, clamp_frame_deadline_ms,
     clamp_stream_expires_at_ms, compute_stream_frame_mac_input, generate_stream_id,
-    sign_stream_frame_mac, validate_close_reason, validate_max_age_ms, validate_owner_app,
-    validate_stream_id, validate_stream_ttl, verify_stream_frame_mac,
+    run_stream_udp_probe, sign_stream_frame_mac, validate_close_reason, validate_max_age_ms,
+    validate_owner_app, validate_stream_id, validate_stream_ttl, verify_stream_frame_mac,
 };
 pub use sub_fetch::resolve_subscription_ips_with_resolver;
 pub use sync_pipe::{

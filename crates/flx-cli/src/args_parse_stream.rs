@@ -33,6 +33,7 @@ pub enum StreamCommands {
         expires_at_ms: Option<u64>,
         require_online: Option<bool>,
         transport_mode: Option<String>,
+        fec_enabled: Option<bool>,
         actor: String,
         actor_id: String,
     },
@@ -79,6 +80,10 @@ pub enum StreamCommands {
         actor: String,
         actor_id: String,
     },
+    Rpc {
+        method: &'static str,
+        params: serde_json::Value,
+    },
 }
 
 fn resolve_stream_id(
@@ -106,6 +111,9 @@ pub(crate) fn parse_stream_command(args: &[String]) -> Result<Commands, CliParse
         "close" => parse_close(rest),
         "status" => parse_status(rest),
         "feedback" => parse_feedback(rest),
+        "fec-encode" => crate::args_parse_stream_w73::parse_fec_encode(rest),
+        "fec-recover" => crate::args_parse_stream_w73::parse_fec_recover(rest),
+        "probe" => crate::args_parse_stream_w73::parse_probe(rest),
         other => Err(unexpected_flag(other)),
     }
 }
@@ -114,8 +122,8 @@ fn parse_open(rest: &[String]) -> Result<Commands, CliParseError> {
     let mut cur = Cursor::new(rest);
     let mut pos: Vec<String> = Vec::new();
     let (mut peer_id, mut circle_id, mut stream_id, mut owner_app) = (None, None, None, None);
-    let (mut ttl_secs, mut expires_at_ms, mut require_online, mut transport_mode) =
-        (None, None, None, None);
+    let (mut ttl_secs, mut expires_at_ms, mut require_online, mut transport_mode, mut fec_enabled) =
+        (None, None, None, None, None);
     let (mut actor, mut actor_id) = ("human".to_string(), "cli".to_string());
 
     while let Some(tok) = cur.next_token() {
@@ -138,6 +146,7 @@ fn parse_open(rest: &[String]) -> Result<Commands, CliParseError> {
                 });
             }
             "--transport-mode" => transport_mode = Some(cur.take_val(f, v)?),
+            "--fec-enabled" => fec_enabled = Some(cur.take_bool(f, v)?),
             "--actor" => actor = cur.take_val(f, v)?,
             "--actor-id" => actor_id = cur.take_val(f, v)?,
             _ => return Err(unexpected_flag(tok)),
@@ -158,6 +167,7 @@ fn parse_open(rest: &[String]) -> Result<Commands, CliParseError> {
         expires_at_ms,
         require_online,
         transport_mode,
+        fec_enabled,
         actor,
         actor_id,
     })))

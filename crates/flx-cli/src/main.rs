@@ -3,9 +3,11 @@ mod args_parse;
 mod args_parse_brain;
 mod args_parse_config;
 mod args_parse_conn;
+mod args_parse_dns;
 mod args_parse_feedback;
 mod args_parse_roam;
 mod args_parse_stream;
+mod args_parse_stream_w73;
 mod args_parse_sub;
 mod args_parse_sync;
 mod args_parse_transfer;
@@ -85,18 +87,9 @@ fn build_cli_future(cli: Cli) -> Pin<Box<dyn Future<Output = ExitCode>>> {
         command,
     } = cli;
     match command {
-        Commands::Daemon(d) => Box::pin(async move {
-            run_daemon_cmd(
-                &socket,
-                &token_file,
-                d.profile,
-                d.confirm_ms,
-                d.mixed_listen,
-                d.sysproxy,
-                d.sysproxy_snapshot,
-            )
-            .await
-        }),
+        Commands::Daemon(d) => {
+            Box::pin(async move { run_daemon_cmd(&socket, &token_file, *d).await })
+        }
         Commands::Relay(r) => Box::pin(async move {
             cmd_wave7::run_relay_cmd(
                 &r.listen,
@@ -130,15 +123,14 @@ fn build_cli_future(cli: Cli) -> Pin<Box<dyn Future<Output = ExitCode>>> {
 }
 
 #[inline(never)]
-async fn run_daemon_cmd(
-    socket: &str,
-    token_file: &str,
-    profile: Option<String>,
-    confirm_ms: u64,
-    mixed_listen: Option<String>,
-    sysproxy: bool,
-    sysproxy_snapshot: Option<String>,
-) -> ExitCode {
+async fn run_daemon_cmd(socket: &str, token_file: &str, d: crate::args::DaemonArgs) -> ExitCode {
+    let crate::args::DaemonArgs {
+        profile,
+        confirm_ms,
+        mixed_listen,
+        sysproxy,
+        sysproxy_snapshot,
+    } = d;
     let mixed_listen_addr = match mixed_listen {
         Some(raw) => match raw.parse::<SocketAddr>() {
             Ok(sa) if sa.ip().is_loopback() => Some(sa),
@@ -348,7 +340,8 @@ fn build_client_rpc(cmd: Commands) -> (&'static str, Value) {
         | Commands::Config { method, params }
         | Commands::Tunnel { method, params }
         | Commands::Conn { method, params }
-        | Commands::Roam { method, params } => (method, params),
+        | Commands::Roam { method, params }
+        | Commands::Dns { method, params } => (method, params),
         Commands::Feedback { .. }
         | Commands::Sync(_)
         | Commands::Stream(_)

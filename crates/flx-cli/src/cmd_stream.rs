@@ -32,6 +32,7 @@ pub(crate) async fn execute_stream_cmd(
             expires_at_ms,
             require_online,
             transport_mode,
+            fec_enabled,
             actor,
             actor_id,
         } => {
@@ -52,6 +53,9 @@ pub(crate) async fn execute_stream_cmd(
             }
             if let Some(req_on) = require_online {
                 pairs.push(("require_online", Value::Bool(req_on)));
+            }
+            if let Some(fec) = fec_enabled {
+                pairs.push(("fec_enabled", Value::Bool(fec)));
             }
             client
                 .call("stream.open", flx_core::json_obj(&mut pairs))
@@ -184,6 +188,7 @@ pub(crate) async fn execute_stream_cmd(
                 .call("stream.feedback", flx_core::json_obj(&mut pairs))
                 .await
         }
+        StreamCommands::Rpc { method, params } => client.call(method, params).await,
     }
 }
 

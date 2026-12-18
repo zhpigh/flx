@@ -20,6 +20,7 @@ pub struct StreamOpenParams {
     pub expires_at_ms: Option<u64>,
     pub require_online: Option<bool>,
     pub transport_mode: Option<String>,
+    pub fec_enabled: Option<bool>,
 }
 
 /// Typed parameters for `stream.feedback` via [`LinkCoreClient`].
@@ -106,6 +107,9 @@ impl LinkCoreClient {
         }
         if let Some(ref mode) = req.transport_mode {
             pairs.push(("transport_mode", Value::String(mode.clone())));
+        }
+        if let Some(fec) = req.fec_enabled {
+            pairs.push(("fec_enabled", Value::Bool(fec)));
         }
         self.call("stream.open", flx_core::json_obj(&mut pairs))
             .await

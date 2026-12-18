@@ -8,13 +8,18 @@
 pub mod abr;
 pub mod codec;
 pub mod dto;
+pub mod fec_bridge;
+mod fec_types;
+pub mod probe_bridge;
 pub(crate) mod rpc_parse;
+pub(crate) mod rpc_parse_w73;
 mod send_ops;
 mod session;
 mod state;
 pub mod types;
 
 use std::collections::VecDeque;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use flx_core::GuardrailError;
 use flx_mesh::{CircleManager, encode_hex};
@@ -39,6 +44,17 @@ pub use codec::{
 pub use dto::{
     StreamCloseReceipt, StreamFrameView, StreamGlobalStatus, StreamOpenInput, StreamRecvPage,
     StreamRecvQuery, StreamSendInput, StreamSendReceipt, StreamSessionView, StreamStatusQuery,
+};
+pub use fec_bridge::{
+    DEFAULT_FEC_MAX_AGE_MS, FecEncodedShard, FecRecoverShardInput, MAX_FEC_BLOCKS,
+    MAX_FEC_FRAME_BYTES, MAX_FEC_SHARDS_PER_BLOCK, StreamFecEncodeInput, StreamFecEncodeReceipt,
+    StreamFecRecoverInput, StreamFecRecoverReceipt,
+};
+use fec_types::StreamFecState;
+pub use probe_bridge::{
+    DEFAULT_STREAM_PROBE_COUNT, DEFAULT_STREAM_PROBE_TIMEOUT_MS, MAX_STREAM_PROBE_COUNT,
+    MAX_STREAM_PROBE_TIMEOUT_MS, MIN_STREAM_PROBE_TIMEOUT_MS, StreamProbeInput, StreamProbeReceipt,
+    run_stream_udp_probe,
 };
 use send_ops::{
     SessionBinding, authenticate_or_verify_frame, check_circle_peer, resolve_bound_sender,
@@ -65,6 +81,7 @@ pub enum StreamStatusResult {
 #[derive(Debug)]
 pub struct StreamPipeManager {
     inner: RwLock<StreamPipeInner>,
+    allow_loopback_probe: AtomicBool,
 }
 
 impl Default for StreamPipeManager {
@@ -77,7 +94,17 @@ impl StreamPipeManager {
     pub fn new() -> Self {
         Self {
             inner: RwLock::new(StreamPipeInner::default()),
+            allow_loopback_probe: AtomicBool::new(false),
         }
+    }
+
+    /// Test-only escape hatch allowing `stream.probe` to target loopback (`127.0.0.1` / `::1`).
+    pub fn set_allow_loopback_probe_for_test(&self, allow: bool) {
+        self.allow_loopback_probe.store(allow, Ordering::Relaxed);
+    }
+
+    pub fn allow_loopback_probe(&self) -> bool {
+        self.allow_loopback_probe.load(Ordering::Relaxed)
     }
 
     pub async fn is_peer_revoked(&self, peer_id: &str) -> bool {
@@ -162,6 +189,8 @@ impl StreamPipeManager {
             owner_actor: owner_actor.to_string(),
             owner_app: input.owner_app,
             transport_mode: input.transport_mode,
+            fec_enabled: input.fec_enabled,
+            fec: StreamFecState::default(),
             path: StreamPathState::default(),
             abr: StreamAbrSnapshot::default(),
             require_online: input.require_online,

@@ -43,6 +43,7 @@ const OPEN_KEYS: &[&str] = &[
     "expires_at_ms",
     "require_online",
     "transport_mode",
+    "fec_enabled",
 ];
 
 const SEND_KEYS: &[&str] = &[
@@ -154,6 +155,10 @@ pub(crate) fn parse_stream_open(p: &Value) -> Result<StreamOpenInput, GuardrailE
         Some(raw) => parse_transport_mode(&raw)?,
         None => StreamTransportMode::DatagramHybrid,
     };
+    let fec_enabled = obj.opt_bool("fec_enabled")?.unwrap_or(matches!(
+        transport_mode,
+        StreamTransportMode::DatagramHybrid
+    ));
 
     Ok(StreamOpenInput {
         peer_id,
@@ -164,6 +169,7 @@ pub(crate) fn parse_stream_open(p: &Value) -> Result<StreamOpenInput, GuardrailE
         expires_at_ms,
         require_online,
         transport_mode,
+        fec_enabled,
     })
 }
 

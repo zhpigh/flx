@@ -27,12 +27,12 @@ use crate::safety::GuardrailError;
 /// Thread-safe single-kernel unified anti-leak DNS & Fake-IP engine.
 #[derive(Debug)]
 pub struct UnifiedDnsEngine {
-    config: UnifiedDnsConfig,
+    pub(super) config: UnifiedDnsConfig,
     china_trie: DomainSuffixTrie,
     sensitive_trie: DomainSuffixTrie,
     overseas_packs: Vec<(&'static str, DomainSuffixTrie)>,
-    watchdog: DnsHealthWatchdog,
-    state: RwLock<DnsEngineState>,
+    pub(super) watchdog: DnsHealthWatchdog,
+    pub(super) state: RwLock<DnsEngineState>,
 }
 
 impl Default for UnifiedDnsEngine {
@@ -151,6 +151,15 @@ impl UnifiedDnsEngine {
         ttl_secs: u64,
     ) -> Result<(), GuardrailError> {
         let normalized = normalize_dns_host(domain)?;
+        if route == DnsUpstreamRoute::OverseasSecure
+            && self.watchdog.inspect_answer(ip, true).is_some()
+        {
+            self.record_poison_blocked(1);
+            return Err(GuardrailError::invalid_argument(
+                "ip",
+                "poisoned or non-global IP blocked for overseas DNS cache",
+            ));
+        }
         let (_, pack) = self.classify_domain(&normalized);
         if let Ok(mut st) = self.state.write() {
             st.cache
@@ -363,7 +372,7 @@ impl UnifiedDnsEngine {
         st.to_stats(&self.config)
     }
 
-    fn upstreams_for_route(&self, route: DnsUpstreamRoute) -> Vec<String> {
+    pub(super) fn upstreams_for_route(&self, route: DnsUpstreamRoute) -> Vec<String> {
         match route {
             DnsUpstreamRoute::ChinaDirect => self
                 .watchdog

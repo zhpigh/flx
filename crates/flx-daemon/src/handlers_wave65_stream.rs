@@ -41,9 +41,7 @@ pub(crate) fn try_route_wave65_stream_rpc<'a>(
         "stream.close" => Some(Box::pin(handle_stream_close(rt, cat, loc, p))),
         "stream.status" => Some(Box::pin(handle_stream_status(rt, cat, loc, p))),
         "stream.feedback" => Some(Box::pin(handle_stream_feedback(rt, cat, loc, p))),
-        _ => crate::handlers_wave66_sovereign::try_route_wave66_sovereign_rpc(
-            rt, cat, loc, method, p,
-        ),
+        _ => crate::handlers_wave73_stream::try_route_wave73_stream_rpc(rt, cat, loc, method, p),
     }
 }
 
@@ -366,6 +364,7 @@ fn session_view_facts(sv: u64, v: &StreamSessionView) -> Value {
         "owner_app": v.owner_app,
         "state": v.state,
         "transport_mode": v.transport_mode,
+        "fec_enabled": v.fec_enabled,
         "lane_delivery": jval(&v.lane_delivery),
         "active_path": v.active_path,
         "path_switches": v.path_switches,
@@ -385,6 +384,10 @@ fn session_view_facts(sv: u64, v: &StreamSessionView) -> Value {
         "dropped_overflow": v.dropped_overflow,
         "dropped_stale": v.dropped_stale,
         "anti_starvation_grants": v.anti_starvation_grants,
+        "fec_blocks_encoded": v.fec_blocks_encoded,
+        "fec_blocks_recovered": v.fec_blocks_recovered,
+        "fec_shards_recovered": v.fec_shards_recovered,
+        "fec_inflight_blocks": v.fec_inflight_blocks,
         "close_reason": v.close_reason,
     })
 }

@@ -376,25 +376,47 @@ Pure L1 four-lane QoS byte-frame stream pipe reusing `flx_mesh::QosLane` / `Four
 
 ### RPC Contract (`facts` inside `ResponseEnvelope`)
 
-1. **`stream.open`**: `{ "peer_id", "circle_id"?, "stream_id"?, "owner_app"?, "transport_mode"? ("datagram_hybrid" default | "reliable_only"), "ttl_secs"?, "expires_at_ms"?, "require_online"? }` -> returns `stream_id`, `circle_id`, `peer_id`, `local_peer_id`, `owner_app`, `state: "open"`, `transport_mode`, `lane_delivery` (`realtime_av`/`spatial_sensor`: `unreliable_datagram` under `datagram_hybrid`; `signaling`/`control_tunnel`: `reliable_ordered`), `active_path` (`lan_direct` | `p2p_punch` | `relay_fallback`), `path_switches`, `abr`, `expires_at_ms`, `lanes`, `lane_depths`.
+1. **`stream.open`**: `{ "peer_id", "circle_id"?, "stream_id"?, "owner_app"?, "transport_mode"? ("datagram_hybrid" default | "reliable_only"), "fec_enabled"? (default `true` for `datagram_hybrid`, `false` for `reliable_only`), "ttl_secs"?, "expires_at_ms"?, "require_online"? }` -> returns `stream_id`, `circle_id`, `peer_id`, `local_peer_id`, `owner_app`, `state: "open"`, `transport_mode`, `fec_enabled`, `lane_delivery` (`realtime_av`/`spatial_sensor`: `unreliable_datagram` under `datagram_hybrid`; `signaling`/`control_tunnel`: `reliable_ordered`), `active_path` (`lan_direct` | `p2p_punch` | `relay_fallback`), `path_switches`, `abr`, `fec_blocks_encoded`, `fec_blocks_recovered`, `fec_shards_recovered`, `fec_inflight_blocks`, `expires_at_ms`, `lanes`, `lane_depths`.
 2. **`stream.send`**: `{ "stream_id", "lane", "seq", "payload_b64", "circle_mac"?, "sender_peer_id"?, "max_age_ms"?, "expires_at_ms"?, "direction"? ("outbound"|"inbound") }` -> `outbound` signs with real `local_peer_id` and returns `circle_mac`; `inbound` enforces mandatory `circle_mac` and binds `sender_peer_id == stream.peer_id`.
 3. **`stream.recv`**: `{ "stream_id", "lane"?, "limit"? (1..=64, default 16) }` -> returns `count`, `frames[]`, `lane_depths`, `dropped_expired`, `dropped_overflow`, `dropped_stale`, `anti_starvation_grants`, `has_more`.
 4. **`stream.feedback`**: `{ "stream_id", "rtt_ms" (0..=60000), "loss_rate_bps" (0..=10000), "jitter_ms"?, "acked_bytes"?, "window_ms"? (1..=60000), "probed_path"? ("lan_direct"|"p2p_punch"|"relay_fallback"), "lan_available"?, "p2p_available"? }` -> updates the pure-integer EWMA ABR estimator (`estimated_bandwidth_kbps`, AIMD `recommended_bitrate_kbps`, `congestion_state`: `healthy`|`degraded`|`congested`, `fec_redundancy_bps`) and smoothly switches `active_path` (`lan_direct` preferred when RTT `< 15ms`, falling back to `p2p_punch` or `relay_fallback`) without dropping `stream_id` or queued reliable control frames.
-5. **`stream.close`**: `{ "stream_id", "reason"? }` -> idempotently closes the stream and clears all 4 lane buffers, returning `state`, `already_closed`, `cleared_frames`, `reason`.
-6. **`stream.status`**: `{ "stream_id"?, "circle_id"?, "limit"? (1..=64, default 32) }` -> single-stream telemetry (including `transport_mode`, `lane_delivery`, `active_path`, `path_switches`, `last_path_switch_ms`, `abr`) or bounded global 4-lane depths, sent/received/dequeued/dropped counters, and `active_streams` (`.take(limit + 1)` under lock).
+5. **`stream.fec_encode`** / **`stream.fec_recover`** (Wave 73): wired directly to `flx_mesh::fec::RealtimeFecCodec` (`1 <= k <= 16`, `0 <= m <= 8`, shard `<= 65_536 B`, bounded `MAX_FEC_BLOCKS = 16` oldest-evicting reassembly buffer per stream, mandatory `CircleManager` shard MACs + `sender_peer_id` binding + `expires_at_ms` clamp). `stream.fec_encode` auto-selects `(k, m)` from the stream's ABR `fec_redundancy_bps` (or explicit `parity_shards`/`redundancy_bps`); `stream.fec_recover` reconstructs all `k` original opaque frames byte-for-byte once `>= k` authenticated shards arrive and increments `fec_blocks_recovered` / `fec_shards_recovered` exposed on `stream.status`.
+6. **`stream.probe`** (Wave 73): `{ "stream_id", "target", "count"? (1..=16, default 4), "timeout_ms"? (20..=2000, default 250), "acked_bytes"?, "window_ms"?, "probed_path"?, "lan_available"?, "p2p_available"? }` -> validates `target` via full SSRF / non-canonical IPv4 / NAT64 / `.local` / cross-circle `.flx` guards, executes real async UDP ping/pong probes via `flx_mesh::path_probe::UdpPathProber` (zero locks held during I/O), and feeds measured `rtt_ms`/`jitter_ms`/`loss_rate_bps` into the stream's ABR & path switcher.
+7. **`stream.close`**: `{ "stream_id", "reason"? }` -> idempotently closes the stream and clears all 4 lane buffers and inflight FEC blocks, returning `state`, `already_closed`, `cleared_frames`, `reason`.
+8. **`stream.status`**: `{ "stream_id"?, "circle_id"?, "limit"? (1..=64, default 32) }` -> single-stream telemetry (including `transport_mode`, `fec_enabled`, `lane_delivery`, `active_path`, `path_switches`, `last_path_switch_ms`, `abr`, `fec_blocks_encoded`, `fec_blocks_recovered`, `fec_shards_recovered`, `fec_inflight_blocks`) or bounded global 4-lane depths, sent/received/dequeued/dropped counters, and `active_streams` (`.take(limit + 1)` under lock).
 
 ### Rust SDK & CLI
 
-- **Rust SDK (`flx_daemon::link_core`)**: `stream_open`, `stream_send`, `stream_recv`, `stream_feedback`, `stream_close`, `stream_status` (plus methods on `LinkCoreClient`).
+- **Rust SDK (`flx_daemon::link_core`)**: `stream_open`, `stream_send`, `stream_recv`, `stream_feedback`, `stream_fec_encode`, `stream_fec_recover`, `stream_probe`, `stream_close`, `stream_status` (plus methods on `LinkCoreClient`).
 - **CLI** (reuses `O_NOFOLLOW | O_NONBLOCK` bounded file/stdin readers):
   ```bash
-  flxctl --json stream open --peer peer-mac [--circle personal] [--owner-app mgo] [--transport-mode datagram_hybrid] [--ttl 3600]
+  flxctl --json stream open --peer peer-mac [--circle personal] [--owner-app mgo] [--transport-mode datagram_hybrid] [--fec-enabled true] [--ttl 3600]
   flxctl --json stream send --id <stream_id> --lane signaling --seq 1 --payload-file ./frame.bin --raw
   cat ./av.bin | flxctl --json stream send --id <stream_id> --lane realtime_av --seq 2 --stdin --raw --max-age-ms 500
   flxctl --json stream recv --id <stream_id> [--lane realtime_av] [--limit 16]
   flxctl --json stream feedback --id <stream_id> --rtt-ms 8 --jitter-ms 1 --loss-rate-bps 0 --acked-bytes 5000000 --window-ms 1000 --probed-path lan_direct
+  flxctl --json stream fec-encode --id <stream_id> --frame-b64 <b64> --frame-b64 <b64> [--parity-shards 2]
+  flxctl --json stream fec-recover --id <stream_id> --block-id 1 --data-shards 10 --parity-shards 2 --shard 0:<b64>:<mac>
+  flxctl --json stream probe --id <stream_id> --target <host:port> [--count 4] [--timeout-ms 250]
   flxctl --json stream status [--id <stream_id>]
   flxctl --json stream close --id <stream_id> --reason "session_end"
+  ```
+
+---
+
+## 6.7 Anti-Poisoning Split-DNS Cache & MagicDNS Diagnostic Control Plane (`dns.*`)
+
+Reuses `flx_core::dns::{UnifiedDnsEngine, DnsHealthWatchdog}` (bounded `MAX_DNS_CACHE_ENTRIES = 2048` LRU cache) and `CircleManager` hard circle isolation for `*.flx` MagicDNS (`0600` UDS auth, `deny_unknown`, `untrusted_external` rejected with `UNAUTHORIZED`):
+
+1. **`dns.cache_stats`** (`{}`): read-only telemetry returning `entries`, `max_entries`, `hits`, `misses`, `flushes`, `poison_blocked`, `expired_evicted`, `magic_dns_circles`, `magic_dns_suffixes`, `fake_ip_entries`, `fake_ip_capacity`.
+2. **`dns.flush_cache`** (`{ "domain"?, "circle_id"? }`): audited cache flush for all entries, a single normalized domain, or a circle's `.flx` suffix (rejects cross-circle `.flx` flush with `UNAUTHORIZED`), returning `scope`, `flushed_count`, `remaining_entries`.
+3. **`dns.explain_split`** (`{ "domain", "circle_id"?, "answer_ips"? }`): explains split-DNS routing (`magic_dns` / `cn_direct_dns` / `overseas_encrypted_dns` / `local_bypass`) with strict `circle_id` hard isolation on `*.flx` (defaulting to `personal`). When `answer_ips` (max 32 IPs) is provided for an `overseas_encrypted_dns` domain, blocks private/loopback/Bogon/CGNAT/Fake-IP/NAT64/non-global IPv6 answers (`poisoned: true`, increments `poison_blocked`) and returns `blocked_ips` + safe `sanitized_ips`.
+- **Rust SDK (`flx_daemon::link_core`)**: `dns_cache_stats`, `dns_flush_cache`, `dns_explain_split` (plus methods on `LinkCoreClient`).
+- **CLI**:
+  ```bash
+  flxctl --json dns stats
+  flxctl --json dns flush [--domain www.baidu.com] [--circle personal]
+  flxctl --json dns explain api.openai.com [--circle personal] [--answer-ip 127.0.0.1 --answer-ip 104.18.7.192]
   ```
 
 ---

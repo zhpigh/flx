@@ -20,6 +20,7 @@ pub struct StreamOpenInput {
     pub expires_at_ms: Option<u64>,
     pub require_online: bool,
     pub transport_mode: StreamTransportMode,
+    pub fec_enabled: bool,
 }
 
 /// Validated input for `stream.send` (redacted `Debug`).
@@ -153,6 +154,7 @@ pub struct StreamSessionView {
     pub owner_app: Option<String>,
     pub state: StreamState,
     pub transport_mode: StreamTransportMode,
+    pub fec_enabled: bool,
     pub lane_delivery: LaneDeliveryModes,
     pub active_path: StreamActivePath,
     pub path_switches: u64,
@@ -172,6 +174,10 @@ pub struct StreamSessionView {
     pub dropped_overflow: u64,
     pub dropped_stale: u64,
     pub anti_starvation_grants: u64,
+    pub fec_blocks_encoded: u64,
+    pub fec_blocks_recovered: u64,
+    pub fec_shards_recovered: u64,
+    pub fec_inflight_blocks: usize,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub close_reason: Option<String>,
 }

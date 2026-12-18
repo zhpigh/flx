@@ -31,6 +31,8 @@ mod stream_facade;
 mod sync_facade;
 #[path = "link_core_transfer.rs"]
 mod transfer_facade;
+#[path = "link_core_w73.rs"]
+mod w73_facade;
 
 pub use crate::stream_pipe::{
     DEFAULT_CONTROL_MAX_AGE_MS, DEFAULT_REALTIME_MAX_AGE_MS, DEFAULT_STREAM_RECV_LIMIT,
@@ -67,6 +69,11 @@ pub use transfer_facade::{
     TransferAcceptParams, TransferChunkParams, TransferListParams, TransferOfferParams,
     transfer_accept, transfer_cancel, transfer_chunk, transfer_list, transfer_offer,
     transfer_status,
+};
+pub use w73_facade::{
+    DnsExplainSplitParams, DnsFlushCacheParams, StreamFecEncodeParams, StreamFecRecoverParams,
+    StreamFecRecoverShard, StreamProbeParams, dns_cache_stats, dns_explain_split, dns_flush_cache,
+    stream_fec_encode, stream_fec_recover, stream_probe,
 };
 
 /// Re-export of the compile-time zero-UI L1 mesh/crypto/sync/transfer/circle boundary.

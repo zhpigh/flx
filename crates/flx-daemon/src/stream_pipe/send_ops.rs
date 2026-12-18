@@ -10,6 +10,7 @@ use super::codec::{
     StreamFrameMacFields, clamp_frame_deadline_ms, sign_stream_frame_mac, verify_stream_frame_mac,
 };
 use super::dto::StreamSendInput;
+use super::fec_types::StreamFecRecoverInput;
 use super::types::{MAX_FRAME_MAX_AGE_MS, StreamDirection};
 
 pub(super) struct SessionBinding {
@@ -188,5 +189,78 @@ pub(super) async fn authenticate_or_verify_frame(
             }
             Ok((provided, clamped))
         }
+    }
+}
+
+pub(super) fn check_circle_active_peer(
+    c: &CircleManager,
+    binding: &SessionBinding,
+    step: &str,
+) -> Result<(), GuardrailError> {
+    let circle = c
+        .get_circle(&binding.circle_id)
+        .ok_or_else(|| GuardrailError::not_found(&binding.circle_id))?;
+    if !circle.enabled {
+        return Err(GuardrailError::conflict(&format!(
+            "circle '{}' is disabled",
+            binding.circle_id
+        )));
+    }
+    let Some(peer) = circle.peers.iter().find(|p| p.peer_id == binding.peer_id) else {
+        return Err(GuardrailError::unauthorized(
+            step,
+            "stream peer does not belong to circle",
+        ));
+    };
+    if binding.require_online && !peer.online {
+        return Err(GuardrailError::conflict("stream peer is offline"));
+    }
+    Ok(())
+}
+
+pub(super) fn resolve_fec_sender<'a>(
+    binding: &'a SessionBinding,
+    local_id: &str,
+    input: &StreamFecRecoverInput,
+) -> Result<&'a str, GuardrailError> {
+    match input.direction {
+        Some(StreamDirection::Outbound) => {
+            if binding.local_peer_id != local_id
+                || input
+                    .sender_peer_id
+                    .as_deref()
+                    .is_some_and(|s| s != binding.local_peer_id)
+            {
+                return Err(GuardrailError::unauthorized(
+                    "stream.fec_recover",
+                    "outbound sender_peer_id must match local_peer_id",
+                ));
+            }
+            Ok(binding.local_peer_id.as_str())
+        }
+        Some(StreamDirection::Inbound) => {
+            if input
+                .sender_peer_id
+                .as_deref()
+                .is_some_and(|s| s != binding.peer_id)
+            {
+                return Err(GuardrailError::unauthorized(
+                    "stream.fec_recover",
+                    "inbound sender_peer_id does not match stream peer",
+                ));
+            }
+            Ok(binding.peer_id.as_str())
+        }
+        None => match input.sender_peer_id.as_deref() {
+            Some(s) if s == binding.local_peer_id && binding.local_peer_id == local_id => {
+                Ok(binding.local_peer_id.as_str())
+            }
+            Some(s) if s == binding.peer_id => Ok(binding.peer_id.as_str()),
+            Some(_) => Err(GuardrailError::unauthorized(
+                "stream.fec_recover",
+                "sender_peer_id does not match stream binding",
+            )),
+            None => Ok(binding.peer_id.as_str()),
+        },
     }
 }

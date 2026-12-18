@@ -11,6 +11,7 @@ use super::abr::{
     StreamTransportMode,
 };
 use super::dto::{StreamFrameView, StreamRecvPage, StreamSessionView};
+use super::fec_types::StreamFecState;
 use super::types::{
     LaneDepths, MAX_FRAMES_PER_LANE, OpaqueStreamPayload, StreamDirection, StreamLane, StreamState,
     WFQ_HIGH_BURST_LIMIT,
@@ -70,6 +71,8 @@ pub(super) struct StreamSession {
     pub(super) owner_actor: String,
     pub(super) owner_app: Option<String>,
     pub(super) transport_mode: StreamTransportMode,
+    pub(super) fec_enabled: bool,
+    pub(super) fec: StreamFecState,
     pub(super) path: StreamPathState,
     pub(super) abr: StreamAbrSnapshot,
     pub(super) require_online: bool,
@@ -115,6 +118,7 @@ impl StreamSession {
         for q in &mut self.lanes {
             q.clear();
         }
+        let _ = self.fec.clear_inflight();
         count
     }
 
@@ -316,6 +320,7 @@ impl StreamSession {
             owner_app: self.owner_app.clone(),
             state: self.state,
             transport_mode: self.transport_mode,
+            fec_enabled: self.fec_enabled,
             lane_delivery: self.transport_mode.lane_delivery(),
             active_path: self.path.active_path,
             path_switches: self.path.path_switches,
@@ -334,6 +339,10 @@ impl StreamSession {
             dropped_overflow: self.dropped_overflow,
             dropped_stale: self.dropped_stale,
             anti_starvation_grants: self.anti_starvation_grants,
+            fec_blocks_encoded: self.fec.blocks_encoded,
+            fec_blocks_recovered: self.fec.blocks_recovered,
+            fec_shards_recovered: self.fec.shards_recovered,
+            fec_inflight_blocks: self.fec.inflight_len(),
             close_reason: self.close_reason.clone(),
         }
     }

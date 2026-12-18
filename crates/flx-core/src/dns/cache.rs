@@ -28,6 +28,7 @@ pub(crate) struct CachedDnsEntry {
 pub(crate) struct DnsResponseCache {
     capacity: usize,
     tick: u64,
+    expired_evicted: u64,
     entries: VecMap<String, CachedDnsEntry>,
     lru: VecMap<u64, String>,
 }
@@ -37,6 +38,7 @@ impl DnsResponseCache {
         Self {
             capacity: capacity.max(1),
             tick: 0,
+            expired_evicted: 0,
             entries: VecMap::new(),
             lru: VecMap::new(),
         }
@@ -44,6 +46,10 @@ impl DnsResponseCache {
 
     pub fn len(&self) -> usize {
         self.entries.len()
+    }
+
+    pub const fn expired_evicted(&self) -> u64 {
+        self.expired_evicted
     }
 
     pub fn insert(
@@ -87,6 +93,7 @@ impl DnsResponseCache {
         if now >= entry.expires_at {
             if let Some(expired) = self.entries.remove(canonical) {
                 self.lru.remove(&expired.tick);
+                self.expired_evicted = self.expired_evicted.saturating_add(1);
             }
             return None;
         }
@@ -98,6 +105,52 @@ impl DnsResponseCache {
         }
         self.lru.insert(new_tick, canonical.to_string());
         Some(entry)
+    }
+
+    pub fn purge_expired(&mut self) -> u64 {
+        let now = Instant::now();
+        let expired: Vec<String> = self
+            .entries
+            .iter()
+            .filter(|(_, e)| now >= e.expires_at)
+            .map(|(k, _)| k.clone())
+            .collect();
+        let mut count = 0u64;
+        for key in expired {
+            if let Some(entry) = self.entries.remove(&key) {
+                self.lru.remove(&entry.tick);
+                count = count.saturating_add(1);
+            }
+        }
+        self.expired_evicted = self.expired_evicted.saturating_add(count);
+        count
+    }
+
+    pub fn remove_domain(&mut self, canonical: &str) -> usize {
+        if let Some(old) = self.entries.remove(canonical) {
+            self.lru.remove(&old.tick);
+            1
+        } else {
+            0
+        }
+    }
+
+    pub fn remove_suffix(&mut self, suffix: &str) -> usize {
+        let dot_suffix = format!(".{suffix}");
+        let matched: Vec<String> = self
+            .entries
+            .iter()
+            .filter(|(k, _)| k.as_str() == suffix || k.ends_with(&dot_suffix))
+            .map(|(k, _)| k.clone())
+            .collect();
+        let mut removed = 0usize;
+        for key in matched {
+            if let Some(old) = self.entries.remove(&key) {
+                self.lru.remove(&old.tick);
+                removed += 1;
+            }
+        }
+        removed
     }
 
     pub fn clear(&mut self) -> usize {
@@ -115,7 +168,7 @@ impl DnsResponseCache {
 /// 3. For hostnames, allows at most one trailing FQDN dot and enforces strict RFC-1035/1123
 ///    label syntax: total len `1..=253`, each label `1..=63` bytes of `[a-zA-Z0-9-]`, no leading
 ///    or trailing `-`, and no empty labels (rejects leading `.`, `..`, `/`, `?`, `#`, `@`, `:`).
-pub(crate) fn normalize_dns_host(raw: &str) -> Result<String, GuardrailError> {
+pub fn normalize_dns_host(raw: &str) -> Result<String, GuardrailError> {
     if raw.is_empty() || contains_forbidden_host_char(raw) {
         return Err(GuardrailError::invalid_argument(
             "domain",
@@ -286,6 +339,7 @@ pub(crate) struct DnsEngineState {
     pub(crate) cache_hits: u64,
     pub(crate) cache_misses: u64,
     pub(crate) cache_flushes: u64,
+    pub(crate) poison_blocked: u64,
     pub(crate) private_hits: u64,
     pub(crate) china_direct_queries: u64,
     pub(crate) overseas_queries: u64,
@@ -305,6 +359,7 @@ impl DnsEngineState {
             cache_hits: 0,
             cache_misses: 0,
             cache_flushes: 0,
+            poison_blocked: 0,
             private_hits: 0,
             china_direct_queries: 0,
             overseas_queries: 0,
@@ -325,6 +380,8 @@ impl DnsEngineState {
             cache_hits: self.cache_hits,
             cache_misses: self.cache_misses,
             cache_flushes: self.cache_flushes,
+            cache_expired_evicted: self.cache.expired_evicted(),
+            poison_blocked: self.poison_blocked,
             private_hits: self.private_hits,
             china_direct_queries: self.china_direct_queries,
             overseas_queries: self.overseas_queries,
