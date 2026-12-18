@@ -241,7 +241,7 @@ enum EvidenceScreenshotExporter {
         let ctx = try makeRGBAContext(width: image.width, height: image.height)
         let bg = isDark
             ? CGColor(srgbRed: 10 / 255, green: 10 / 255, blue: 10 / 255, alpha: 1.0)
-            : CGColor(srgbRed: 248 / 255, green: 249 / 255, blue: 250 / 255, alpha: 1.0)
+            : CGColor(srgbRed: 1.0, green: 1.0, blue: 1.0, alpha: 1.0)
         ctx.setFillColor(bg)
         ctx.fill(CGRect(x: 0, y: 0, width: image.width, height: image.height))
         ctx.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
@@ -314,7 +314,7 @@ enum EvidenceScreenshotExporter {
         ctx.setFillColor(
             isDark
                 ? CGColor(srgbRed: 10 / 255, green: 10 / 255, blue: 10 / 255, alpha: 1.0)
-                : CGColor(srgbRed: 236 / 255, green: 238 / 255, blue: 243 / 255, alpha: 1.0)
+                : CGColor(srgbRed: 240 / 255, green: 240 / 255, blue: 240 / 255, alpha: 1.0)
         )
         ctx.fill(CGRect(x: 0, y: 0, width: width, height: height))
 

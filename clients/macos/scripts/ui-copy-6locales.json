@@ -5551,12 +5551,12 @@
       "ar": "الملاحظات والاقتراحات"
     },
     "settings.product_section": {
-      "en": "flx Preferences",
-      "zh-Hans": "flx 专属设置",
-      "zh-Hant": "flx 專屬設定",
-      "ja": "flx 専用設定",
-      "de": "flx-Einstellungen",
-      "ar": "إعدادات flx الخاصة"
+      "en": "Network & Routing",
+      "zh-Hans": "网络与分流",
+      "zh-Hant": "網路與分流",
+      "ja": "ネットワークと経路",
+      "de": "Netzwerk & Routing",
+      "ar": "الشبكة والتوجيه"
     },
     "brain.nav.title": {
       "en": "AI & Models",

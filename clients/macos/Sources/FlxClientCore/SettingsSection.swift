@@ -3,7 +3,7 @@
 import Foundation
 
 /// Six-app unified 7-section fixed settings sidebar (`sovereign.dual-iceberg.v1` §1.1):
-/// 1. General -> 2. AI & Models -> 3. Permissions -> 4. Feedback -> 5. flx Preferences
+/// 1. General -> 2. AI & Models -> 3. Permissions -> 4. Feedback -> 5. Network & Routing
 /// -> 6. Customized (shown ONLY when `customizedCount > 0`) -> 7. Advanced (default collapsed).
 public enum SettingsSection: String, CaseIterable, Identifiable, Equatable, Sendable {
     case general

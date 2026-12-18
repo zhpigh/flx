@@ -39,7 +39,7 @@ enum EvidenceMotionExporter {
     private static func renderCanvas(into ctx: CGContext, size: Int, theme: SolidTheme, progress: Double) {
         let s = CGFloat(size)
         let isDark = (theme == .dark)
-        let bgHex: UInt32 = isDark ? 0x0B0B0C : 0xF3F3F4
+        let bgHex: UInt32 = isDark ? 0x0A0A0A : 0xF5F5F5
         if let bg = CGColor(
             colorSpace: space,
             components: [

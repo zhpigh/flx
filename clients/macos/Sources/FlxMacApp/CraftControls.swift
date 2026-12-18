@@ -23,7 +23,7 @@ func CraftToggleSwitch(
     return _flxPlainBtn(
         flxZList(alignment: isOn ? .trailing : .leading, [
             Capsule()
-                .fill(isOn ? activeColor : (palette.isDark ? Color(hex: 0x2A2A2A) : Color(hex: 0xD1D5DB)))
+                .fill(isOn ? activeColor : (palette.isDark ? Color(hex: 0x2A2A2A) : Color(hex: 0xD4D4D4)))
                 .flxFrame(width: trackW, height: trackH),
             Circle()
                 .fill(knobColor)
@@ -184,14 +184,14 @@ private struct CraftButtonBody: View {
             ).flxDisabled(disabled).flxHover { isHovered = $0 }
         }
         let fg: Color = disabled
-            ? (palette.isDark ? palette.textTertiary : Color(hex: 0x64748B))
+            ? (palette.isDark ? palette.textTertiary : Color(hex: 0x737373))
             : (destructive ? (isHovered ? palette.statusRed : palette.textSecondary) : palette.textPrimary)
         let iconFg: Color = disabled ? fg : (destructive ? fg : palette.textSecondary)
         let bg: Color = disabled
-            ? (palette.isDark ? palette.cardSurface.opacity(0.75) : Color(hex: 0xF8FAFC))
+            ? (palette.isDark ? palette.cardSurface.opacity(0.75) : Color(hex: 0xF7F7F7))
             : (isHovered ? palette.rowHoverFill : palette.cardSurface)
         let borderColor: Color = disabled
-            ? (palette.isDark ? palette.cardBorder.opacity(0.85) : Color(hex: 0xCBD5E1))
+            ? (palette.isDark ? palette.cardBorder.opacity(0.85) : Color(hex: 0xDCDCDC))
             : palette.cardBorder
         var items: [AnyView] = []
         if let systemImage { items.append(flxIcon(systemImage, 12, .regular, iconFg)) }

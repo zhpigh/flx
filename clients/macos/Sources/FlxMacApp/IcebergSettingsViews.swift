@@ -83,14 +83,16 @@ enum IcebergSettingsUI {
     static func cmdKFooter(viewModel: AppViewModel, localeStore: GlobalLocaleStore, palette: FlxCraftPalette) -> AnyView {
         let p = palette
         return _flxPlainBtn(
-            flxHList(alignment: .center, spacing: 8, [
-                flxText(localeStore.ui("iceberg.nav.cmdk_hint", params: ["shortcut": "⌘K"]), 11, .regular, p.textSecondary)
-                    .flxFixed(horizontal: false, vertical: true),
-                flxSpacer(4),
+            flxHList(alignment: .center, spacing: 6, [
+                flxText(localeStore.ui("iceberg.nav.cmdk_hint", params: ["shortcut": "⌘K"]), 10.5, .regular, p.textSecondary)
+                    .flxTrack(-0.15)
+                    .flxLineLimit(2)
+                    .flxFixed(horizontal: false, vertical: true)
+                    .flxFlexFrame(maxWidth: .infinity, alignment: .leading),
                 flxText("⌘K", 10, .medium, p.textSecondary, .monospaced)
-                    .flxPad(.horizontal, 6).flxFrame(height: 19)
+                    .flxPad(.horizontal, 5).flxFrame(height: 19)
                     .craftBoxSurface(fill: p.badgeFill, border: p.badgeBorder, radius: 5, lineWidth: 0.5)
-            ]).flxPad(flxEdge(10, 9)).flxShapeRR(8)
+            ]).flxPad(flxEdge(6, 8)).flxShapeRR(8)
         ) { viewModel.openCommandPalette() }
     }
 

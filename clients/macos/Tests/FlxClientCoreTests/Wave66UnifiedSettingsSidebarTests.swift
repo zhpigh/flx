@@ -210,4 +210,82 @@ final class Wave66UnifiedSettingsSidebarTests: XCTestCase {
             }
         }
     }
+
+    // 5. Wave 66 Lux final polish ratchet: pure neutral light palette (R==G==B, zero Slate blue),
+    //    dark segmented step (#141414/#2A2A2A), natural product section copy, in-place install iron law.
+    func testLuxLightNeutralPaletteProductCopyAndInstallIronLaw() throws {
+        XCTAssertEqual(UiCopyCatalog.translate(key: "settings.product_section", chain: ["zh-Hans"]), "网络与分流")
+        XCTAssertEqual(UiCopyCatalog.translate(key: "settings.product_section", chain: ["en"]), "Network & Routing")
+        XCTAssertEqual(UiCopyCatalog.translate(key: "settings.product_section", chain: ["ja"]), "ネットワークと経路")
+
+        let macosRoot = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        let paletteSrc = try String(
+            contentsOf: macosRoot.appendingPathComponent("Sources/FlxMacApp/FlxThemePalette+SwiftUI.swift"),
+            encoding: .utf8
+        )
+        guard let darkRange = paletteSrc.range(of: "static let dark = FlxCraftPalette("),
+              let lightRange = paletteSrc.range(of: "static let light = FlxCraftPalette("),
+              let resolveRange = paletteSrc.range(of: "static func resolve(") else {
+            XCTFail("Missing dark/light blocks in FlxThemePalette+SwiftUI.swift")
+            return
+        }
+        let darkBlock = String(paletteSrc[darkRange.lowerBound..<lightRange.lowerBound])
+        XCTAssertTrue(darkBlock.contains("trackFill: Color(hex: 0x141414)"))
+        XCTAssertTrue(darkBlock.contains("thumbFill: Color(hex: 0x2A2A2A)"))
+
+        let lightBlock = String(paletteSrc[lightRange.lowerBound..<resolveRange.lowerBound])
+        let neutralKeys = [
+            "rail:", "listColumn:", "stage:", "cardSurface:", "cardSecondary:",
+            "cardBorder:", "hairline:", "rowSelectedFill:", "rowHoverFill:",
+            "inputFill:", "chipInactiveFill:", "chipActiveFill:", "chipActiveText:",
+            "badgeFill:", "badgeBorder:", "trackFill:", "thumbFill:",
+            "textPrimary:", "textSecondary:", "textTertiary:", "neutralMeta:",
+            "accent:", "accentHover:", "textOnAccent:", "chartStroke:", "popoverSurface:"
+        ]
+        let hexRe = try NSRegularExpression(pattern: "0x([0-9A-Fa-f]{6})")
+        for key in neutralKeys {
+            guard let line = lightBlock.split(separator: "\n").first(where: { $0.contains(key) }) else {
+                XCTFail("Missing light palette token \(key)")
+                continue
+            }
+            let s = String(line)
+            guard let m = hexRe.firstMatch(in: s, range: NSRange(s.startIndex..., in: s)),
+                  let r = Range(m.range(at: 1), in: s),
+                  let val = UInt32(s[r], radix: 16) else {
+                XCTFail("Expected hex literal for light token \(key): \(s)")
+                continue
+            }
+            let red = Int((val >> 16) & 0xFF)
+            let green = Int((val >> 8) & 0xFF)
+            let blue = Int(val & 0xFF)
+            XCTAssertEqual(red, green, "Light token \(key) (#\(s[r])) must be pure neutral R==G==B")
+            XCTAssertEqual(green, blue, "Light token \(key) (#\(s[r])) must have zero cool-blue tint B==R")
+        }
+        XCTAssertTrue(lightBlock.contains("stage: Color(hex: 0xFFFFFF)"))
+        XCTAssertTrue(lightBlock.contains("rail: Color(hex: 0xF7F7F7)"))
+        XCTAssertTrue(lightBlock.contains("textPrimary: Color(hex: 0x141414)"))
+        XCTAssertTrue(lightBlock.contains("textSecondary: Color(hex: 0x5C5C5C)"))
+        XCTAssertTrue(lightBlock.contains("trackFill: Color(hex: 0xF0F0F0)"))
+        XCTAssertTrue(lightBlock.contains("inputFill: Color(hex: 0xFFFFFF)"))
+        XCTAssertFalse(paletteSrc.contains("0x0F172A"), "No residual Slate 0x0F172A allowed in FlxThemePalette+SwiftUI.swift")
+
+        let controlsSrc = try String(
+            contentsOf: macosRoot.appendingPathComponent("Sources/FlxMacApp/CraftControls.swift"),
+            encoding: .utf8
+        )
+        for slate in ["0xD1D5DB", "0x64748B", "0xF8FAFC", "0xCBD5E1"] {
+            XCTAssertFalse(controlsSrc.contains(slate), "Residual Slate hex \(slate) found in CraftControls.swift")
+        }
+
+        let installScript = try String(
+            contentsOf: macosRoot.appendingPathComponent("scripts/install-macos-app.sh"),
+            encoding: .utf8
+        )
+        XCTAssertTrue(installScript.contains("rsync -a --delete"))
+        XCTAssertTrue(installScript.contains("lsregister"))
+        XCTAssertFalse(installScript.contains("rm -rf /Applications/flx.app"))
+    }
 }

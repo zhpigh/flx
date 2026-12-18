@@ -35,7 +35,7 @@ extension ThemePreference {
 }
 
 /// Exact `lux-ui-design` obsidian charcoal dark palette (`#0A0A0A` -> `#212121`, R=G=B, |B-R|==0)
-/// + clean studio light palette (`#F4F5F7` rail, `#FAFAFB` list, `#F8F9FA` stage, `#FFFFFF` cards).
+/// + pure neutral studio light palette (`#F7F7F7` rail, `#FAFAFA` list, `#FFFFFF` stage & cards, R=G=B, |B-R|==0).
 final class FlxCraftPalette {
     let isDark: Bool
     let rail: Color
@@ -128,27 +128,27 @@ final class FlxCraftPalette {
 
     static let light = FlxCraftPalette(
         isDark: false,
-        rail: Color(hex: 0xF4F5F7),
-        listColumn: Color(hex: 0xFAFAFB),
-        stage: Color(hex: 0xF8F9FA),
-        stageNSColor: NSColor(srgbRed: 248 / 255, green: 249 / 255, blue: 250 / 255, alpha: 1),
+        rail: Color(hex: 0xF7F7F7),
+        listColumn: Color(hex: 0xFAFAFA),
+        stage: Color(hex: 0xFFFFFF),
+        stageNSColor: NSColor(srgbRed: 1, green: 1, blue: 1, alpha: 1),
         cardSurface: Color(hex: 0xFFFFFF),
-        cardSecondary: Color(hex: 0xF1F3F5),
-        cardBorder: Color(hex: 0x0F172A, alpha: 0.08),
-        hairline: Color(hex: 0x0F172A, alpha: 0.06),
-        rowSelectedFill: Color(hex: 0x0F172A, alpha: 0.068),
-        rowHoverFill: Color(hex: 0x0F172A, alpha: 0.034),
-        inputFill: Color(hex: 0xF1F3F5),
-        chipInactiveFill: Color(hex: 0x0F172A, alpha: 0.048),
+        cardSecondary: Color(hex: 0xF5F5F5),
+        cardBorder: Color(hex: 0xE5E5E5),
+        hairline: Color(hex: 0xEBEBEB),
+        rowSelectedFill: Color(hex: 0xF0F0F0),
+        rowHoverFill: Color(hex: 0xF5F5F5),
+        inputFill: Color(hex: 0xFFFFFF),
+        chipInactiveFill: Color(hex: 0xF0F0F0),
         chipActiveFill: Color(hex: 0x141414),
         chipActiveText: Color(hex: 0xFFFFFF),
-        badgeFill: Color(hex: 0x0F172A, alpha: 0.04),
-        badgeBorder: Color(hex: 0x0F172A, alpha: 0.08),
+        badgeFill: Color(hex: 0xF0F0F0),
+        badgeBorder: Color(hex: 0xE5E5E5),
         trackFill: Color(hex: 0xF0F0F0),
         thumbFill: Color(hex: 0xFFFFFF),
-        textPrimary: Color(hex: 0x0F172A),
-        textSecondary: Color(hex: 0x475569),
-        textTertiary: Color(hex: 0x5B6778),
+        textPrimary: Color(hex: 0x141414),
+        textSecondary: Color(hex: 0x5C5C5C),
+        textTertiary: Color(hex: 0x737373),
         neutralMeta: Color(hex: 0x6B6B6B),
         accent: Color(hex: 0x141414),
         accentHover: Color(hex: 0x2A2A2A),
@@ -157,7 +157,7 @@ final class FlxCraftPalette {
         statusAmber: Color(hex: 0xD97706),
         statusRed: Color(hex: 0xDC2626),
         chartStroke: Color(hex: 0x525252),
-        popoverSurface: Color(hex: 0xFAFAFB)
+        popoverSurface: Color(hex: 0xFFFFFF)
     )
 
     static func resolve(_ theme: SolidTheme) -> FlxCraftPalette {
@@ -191,7 +191,7 @@ internal func _flxElevatedCard(
                 flxRR(cornerRadius)
                     .fill(palette.cardSurface)
                     .shadow(
-                        color: palette.isDark ? .clear : Color(hex: 0x0F172A, alpha: 0.025),
+                        color: palette.isDark ? .clear : Color.black.opacity(0.03),
                         radius: 2,
                         x: 0,
                         y: 1
