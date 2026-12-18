@@ -1024,6 +1024,14 @@
       "rules.drop_invalid_app",
       "rules.test_create_rule_btn",
       "rules.test_created_feedback"
+    ],
+    "w83": [
+      "add.deeplink_invalid",
+      "add.success_with_skipped",
+      "liveconn.tunnel_summary",
+      "liveconn.tunnel_summary_no_dns",
+      "nodes.all_timeout_hint",
+      "nodes.retest_cta"
     ]
   },
   "entries": {
@@ -9743,6 +9751,90 @@
       "pt": "Via {peer}",
       "ru": "Через {peer}",
       "hi": "{peer} के माध्यम से"
+    },
+    "add.success_with_skipped": {
+      "en": "Imported {imported} node(s) · Skipped {skipped} invalid",
+      "zh-Hans": "已导入 {imported} 个节点 · 跳过 {skipped} 条无效线路",
+      "zh-Hant": "已匯入 {imported} 個節點 · 略過 {skipped} 條無效線路",
+      "ja": "{imported} 件のノードを追加 · 無効な {skipped} 件をスキップ",
+      "de": "{imported} Knoten importiert · {skipped} ungültig übersprungen",
+      "ar": "تم استيراد {imported} عقدة · تم تخطي {skipped} غير صالحة",
+      "ko": "노드 {imported}개 가져옴 · 유효하지 않은 {skipped}개 건너뜀",
+      "fr": "{imported} nœud(s) importé(s) · {skipped} invalide(s) ignoré(s)",
+      "es": "{imported} nodo(s) importado(s) · {skipped} no válido(s) omitido(s)",
+      "pt": "{imported} nó(s) importado(s) · {skipped} inválido(s) ignorado(s)",
+      "ru": "Импортировано узлов: {imported} · пропущено недействительных: {skipped}",
+      "hi": "{imported} नोड आयात किए गए · {skipped} अमान्य छोड़े गए"
+    },
+    "add.deeplink_invalid": {
+      "en": "Invalid subscription link format. Please check and try again.",
+      "zh-Hans": "订阅链接格式无效，请检查后重试",
+      "zh-Hant": "訂閱連結格式無效，請檢查後重試",
+      "ja": "サブスクリプションリンクの形式が無効です。確認して再試行してください",
+      "de": "Ungültiges Abonnement-Linkformat. Bitte prüfen und erneut versuchen.",
+      "ar": "تنسيق رابط الاشتراك غير صالح، يرجى التحقق والمحاولة مجددًا",
+      "ko": "구독 링크 형식이 올바르지 않습니다. 확인 후 다시 시도하세요",
+      "fr": "Format de lien d’abonnement invalide. Vérifiez et réessayez.",
+      "es": "Formato de enlace de suscripción no válido. Verifícalo e inténtalo de nuevo.",
+      "pt": "Formato de link de assinatura inválido. Verifique e tente novamente.",
+      "ru": "Неверный формат ссылки подписки. Проверьте и повторите попытку.",
+      "hi": "सदस्यता लिंक प्रारूप अमान्य है, कृपया जांच कर पुनः प्रयास करें"
+    },
+    "nodes.all_timeout_hint": {
+      "en": "All nodes timed out. Retest speed or import a new subscription.",
+      "zh-Hans": "全部节点均超时，可重新测速或导入新订阅",
+      "zh-Hant": "全部節點均逾時，可重新測速或匯入新訂閱",
+      "ja": "すべてのノードがタイムアウトしました。再測定または再追加をお試しください",
+      "de": "Alle Knoten haben das Zeitlimit überschritten. Erneut testen oder Abo importieren.",
+      "ar": "انتهت مهلة جميع العقد، أعد الاختبار أو استورد اشتراكًا جديدًا",
+      "ko": "모든 노드가 시간 초과되었습니다. 다시 측정하거나 새 구독을 가져오세요",
+      "fr": "Tous les nœuds ont expiré. Relancez le test ou importez un abonnement.",
+      "es": "Todos los nodos agotaron el tiempo. Vuelve a probar o importa una suscripción.",
+      "pt": "Todos os nós expiraram. Teste novamente ou importe uma assinatura.",
+      "ru": "Превышено время ожидания всех узлов. Повторите тест или импортируйте подписку.",
+      "hi": "सभी नोड टाइम आउट हो गए, पुनः जांच करें या नई सदस्यता आयात करें"
+    },
+    "nodes.retest_cta": {
+      "en": "Retest",
+      "zh-Hans": "重新测速",
+      "zh-Hant": "重新測速",
+      "ja": "再測定",
+      "de": "Erneut testen",
+      "ar": "إعادة الاختبار",
+      "ko": "다시 측정",
+      "fr": "Retester",
+      "es": "Reintentar",
+      "pt": "Testar novamente",
+      "ru": "Повторить",
+      "hi": "पुनः जांचें"
+    },
+    "liveconn.tunnel_summary": {
+      "en": "Active tunnels {count} · Throughput ↑{up} ↓{down} · DNS cache hit {dns}",
+      "zh-Hans": "活跃隧道 {count} 条 · 实时吞吐 ↑{up} ↓{down} · DNS 缓存命中率 {dns}",
+      "zh-Hant": "活躍隧道 {count} 條 · 即時吞吐 ↑{up} ↓{down} · DNS 快取命中率 {dns}",
+      "ja": "アクティブトンネル {count} 本 · リアルタイム ↑{up} ↓{down} · DNS キャッシュ命中率 {dns}",
+      "de": "Aktive Tunnel {count} · Durchsatz ↑{up} ↓{down} · DNS-Cache-Treffer {dns}",
+      "ar": "الأنفاق النشطة {count} · النقل ↑{up} ↓{down} · إصابة ذاكرة DNS {dns}",
+      "ko": "활성 터널 {count}개 · 실시간 처리량 ↑{up} ↓{down} · DNS 캐시 적중률 {dns}",
+      "fr": "Tunnels actifs {count} · Débit ↑{up} ↓{down} · Cache DNS {dns}",
+      "es": "Túneles activos {count} · Tráfico ↑{up} ↓{down} · Aciertos caché DNS {dns}",
+      "pt": "Túneis ativos {count} · Tráfego ↑{up} ↓{down} · Acerto cache DNS {dns}",
+      "ru": "Активных туннелей: {count} · Поток ↑{up} ↓{down} · Попадания DNS-кэша {dns}",
+      "hi": "सक्रिय सुरंगें {count} · लाइव गति ↑{up} ↓{down} · DNS कैश हिट {dns}"
+    },
+    "liveconn.tunnel_summary_no_dns": {
+      "en": "Active tunnels {count} · Throughput ↑{up} ↓{down}",
+      "zh-Hans": "活跃隧道 {count} 条 · 实时吞吐 ↑{up} ↓{down}",
+      "zh-Hant": "活躍隧道 {count} 條 · 即時吞吐 ↑{up} ↓{down}",
+      "ja": "アクティブトンネル {count} 本 · リアルタイム ↑{up} ↓{down}",
+      "de": "Aktive Tunnel {count} · Durchsatz ↑{up} ↓{down}",
+      "ar": "الأنفاق النشطة {count} · النقل ↑{up} ↓{down}",
+      "ko": "활성 터널 {count}개 · 실시간 처리량 ↑{up} ↓{down}",
+      "fr": "Tunnels actifs {count} · Débit ↑{up} ↓{down}",
+      "es": "Túneles activos {count} · Tráfico ↑{up} ↓{down}",
+      "pt": "Túneis ativos {count} · Tráfego ↑{up} ↓{down}",
+      "ru": "Активных туннелей: {count} · Поток ↑{up} ↓{down}",
+      "hi": "सक्रिय सुरंगें {count} · लाइव गति ↑{up} ↓{down}"
     }
   }
 }

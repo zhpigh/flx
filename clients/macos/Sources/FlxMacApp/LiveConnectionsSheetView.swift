@@ -29,6 +29,9 @@ struct LiveConnectionsSheetView: View {
         let p = palette
         let layoutDir: LayoutDirection = localeStore.direction == .rtl ? .rightToLeft : .leftToRight
         var stack: [AnyView] = [headerRow(p), summaryCard(p)]
+        if let tunnelStrip = LiveConnTunnelSummaryStrip(snapshot: st.l1Observability, palette: p, localeStore: localeStore) {
+            stack.append(tunnelStrip)
+        }
         if st.isConfirmingCloseAll {
             stack.append(confirmCloseAllCard(p))
         }

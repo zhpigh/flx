@@ -302,6 +302,7 @@ public final class Wave62LiveConnState: @unchecked Sendable {
     public var stats: LiveConnStatsSnapshot? = nil
     public var roamStatus: NetworkRoamStatusSnapshot? = nil
     public var lastRoamReport: NetworkRoamReport? = nil
+    public var l1Observability: L1ObservabilitySnapshot? = nil
     public var activeCount: Int = 0
     public var closedHistoryCount: Int = 0
 

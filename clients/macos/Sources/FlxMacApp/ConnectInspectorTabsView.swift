@@ -43,9 +43,16 @@ struct ConnectSubAndDiagCard: View {
 
             let healSub: AnyView
             if let report = viewModel.lastHealReport {
-                let txt = report.state.isVerifiedHealthy
-                    ? localeStore.ui("settings.heal_ok", params: ["ms": "\(report.verifiedRttMs ?? 0)"])
-                    : localeStore.ui("settings.heal_fail")
+                let txt: String
+                if report.state.isVerifiedHealthy {
+                    if let rtt = report.verifiedRttMs, rtt > 0 {
+                        txt = localeStore.ui("settings.heal_ok", params: ["ms": "\(rtt)"])
+                    } else {
+                        txt = localeStore.ui("home.exit_ready")
+                    }
+                } else {
+                    txt = localeStore.ui("settings.heal_fail")
+                }
                 healSub = flxNumericText(txt, 11.5, .regular, report.state.isVerifiedHealthy ? p.statusGreen : p.statusAmber)
             } else {
                 healSub = flxText(localeStore.ui("connect.rules_pin"), 11.5, .regular, p.textSecondary).flxLineLimit(1)

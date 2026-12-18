@@ -95,6 +95,8 @@ struct HomeHeroControlCard: View {
         var cardItems: [AnyView] = [flxHList(alignment: .center, spacing: 8, topRow)]
         if let hint = viewModel.masterSwitchInlineHint {
             cardItems.append(masterSwitchInlineHintBar(hint, palette: p))
+        } else if viewModel.allRoutableNodesTimedOut && !viewModel.isTestingLatency {
+            cardItems.append(allTimedOutGuidanceBar(palette: p))
         }
         cardItems.append(flxHList(alignment: .center, spacing: 8, exitRowItems))
         cardItems.append(
@@ -133,6 +135,33 @@ struct HomeHeroControlCard: View {
         ])
         .flxPad(flxEdge(12, 8))
         .craftBg(p.cardSecondary, radius: 8)
+    }
+
+    @inline(never)
+    private func allTimedOutGuidanceBar(palette p: FlxCraftPalette) -> AnyView {
+        flxHList(alignment: .center, spacing: 8, [
+            flxIcon("bolt.slash", 11.5, .medium, p.textSecondary),
+            flxText(localeStore.ui("nodes.all_timeout_hint"), 12, .regular, p.textSecondary)
+                .flxLineLimit(2).flxFixed(horizontal: false, vertical: true),
+            flxSpacer(6),
+            CraftBorderedButton(
+                title: localeStore.ui("nodes.retest_cta"),
+                systemImage: "speedometer",
+                height: 26, horizontalPadding: 10, palette: p,
+                disabled: viewModel.isTestingLatency || viewModel.connectionPhase == .offline
+            ) {
+                flxTask { await viewModel.testLatency() }
+            },
+            CraftPrimaryButton(
+                title: localeStore.ui("home.switch_hint_import_cta"),
+                height: 26, horizontalPadding: 10, fontSize: 11.5, palette: p
+            ) {
+                viewModel.lastAddError = nil
+                viewModel.isAddSheetPresented = true
+            }
+        ])
+        .flxPad(flxEdge(12, 8))
+        .craftBoxSurface(fill: p.cardSecondary, border: p.hairline, radius: 8, lineWidth: 0.5)
     }
 
     @inline(never)
@@ -178,7 +207,7 @@ struct HomeHeroControlCard: View {
         }
         items.append(flxIcon("chevron.right", 9.5, .semibold, palette.textTertiary))
 
-        return _flxPlainBtn(
+        return AnyView(_flxPlainBtn(
             flxHList(spacing: 6, items)
                 .flxPad(.horizontal, 10).flxFrame(height: 30)
                 .craftBg(isExitHovered ? palette.rowHoverFill : palette.cardSecondary, radius: 8)
@@ -189,6 +218,7 @@ struct HomeHeroControlCard: View {
         .flxA11yLabel(exitLabel)
         .flxHelp(localeStore.ui("home.switch_node_help"))
         .flxHover { isExitHovered = $0 }
+        .animation(.easeInOut(duration: 0.16), value: exitLabel))
     }
 
     private func resolvedLatency(for node: OutboundNode) -> NodeLatencyDisplay {

@@ -116,11 +116,26 @@ struct NodeListSectionView: View {
 
     private var nodeGroupsScrollView: AnyView {
         let groups = displayedGroups
+        let isSearchEmpty = viewModel.nodeSearchQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        var emptyItems: [AnyView] = [
+            flxText(localeStore.ui("nodes.empty_title"), 12.5, .medium, palette.textSecondary),
+            flxText(localeStore.ui("nodes.empty_hint"), 11, .regular, palette.textTertiary).flxTextAlign(.center)
+        ]
+        if isSearchEmpty {
+            emptyItems.append(
+                CraftPrimaryButton(
+                    title: localeStore.ui("home.switch_hint_import_cta"),
+                    systemImage: "plus",
+                    height: 28,
+                    horizontalPadding: 12,
+                    fontSize: 11.5,
+                    palette: palette,
+                    action: openAddNodeSheet
+                ).flxPad(.top, 6)
+            )
+        }
         let inner: AnyView = (groups.isEmpty && !shouldShowAutoSelectRow)
-            ? flxVList(spacing: 6, [
-                flxText(localeStore.ui("nodes.empty_title"), 12.5, .medium, palette.textSecondary),
-                flxText(localeStore.ui("nodes.empty_hint"), 11, .regular, palette.textTertiary).flxTextAlign(.center)
-            ]).flxFlexFrame(maxWidth: .infinity).flxPad(flxEdge(16, 36))
+            ? flxVList(spacing: 6, emptyItems).flxFlexFrame(maxWidth: .infinity).flxPad(flxEdge(16, 36))
             : flxLazyVList(spacing: 2, buildNodeListRows(groups: groups)).flxPad(.top, 2).flxPad(.horizontal, 8).flxPad(.bottom, 16)
         return flxScroll(.vertical, indicators: false, inner).flxClip()
     }
@@ -133,6 +148,7 @@ struct NodeListSectionView: View {
             rows.append(AnyView(AutoSelectNodeRow(
                 isSelected: autoSelected,
                 isActiveConnected: viewModel.isProtectedActive && viewModel.isAutoSelectOutbound,
+                isTestingLatency: viewModel.isTestingLatency,
                 subtitle: viewModel.autoSelectRowSubtitle(),
                 latencyDisplay: fastestNode.map { viewModel.latencyDisplay(for: $0) } ?? .untested,
                 palette: palette,
@@ -143,6 +159,9 @@ struct NodeListSectionView: View {
                 },
                 onSpeedTest: { flxTask { await viewModel.testLatency() } }
             )))
+            if viewModel.allRoutableNodesTimedOut && !viewModel.isTestingLatency {
+                rows.append(allTimedOutListRecoveryStrip)
+            }
             if !groups.isEmpty {
                 rows.append(flxDivider(palette.hairline).flxPad(flxEdge(8, 6)))
             }
@@ -211,6 +230,7 @@ struct NodeListSectionView: View {
                         isMultiSelected: viewModel.wave3031.selectedNodeIdsForPool.contains(node.name),
                         isDefaultExit: isDefaultExit,
                         isActiveConnected: viewModel.isProtectedActive && (activeNodeName == node.name),
+                        isTestingLatency: viewModel.isTestingLatency,
                         overridePolicy: nodePolicy,
                         exclusiveRuleCount: viewModel.nodePolicy(for: node.name)?.customConditionCount ?? 0,
                         latencyDisplay: viewModel.latencyDisplay(for: node),
@@ -270,6 +290,37 @@ struct NodeListSectionView: View {
             let rawGroup = section.rawGroup
             flxTask { _ = await viewModel.removeSubscription(group: rawGroup, removeNodes: true) }
         }
+    }
+
+    private var allTimedOutListRecoveryStrip: AnyView {
+        flxVList(alignment: .leading, spacing: 6, [
+            flxText(localeStore.ui("nodes.all_timeout_hint"), 11, .regular, palette.textSecondary)
+                .flxLineLimit(2).flxFixed(horizontal: false, vertical: true),
+            flxHList(spacing: 6, [
+                CraftBorderedButton(
+                    title: localeStore.ui("nodes.retest_cta"),
+                    systemImage: "speedometer",
+                    height: 24,
+                    horizontalPadding: 8,
+                    palette: palette,
+                    disabled: viewModel.isTestingLatency || viewModel.connectionPhase == .offline
+                ) {
+                    flxTask { await viewModel.testLatency() }
+                },
+                CraftBorderedButton(
+                    title: localeStore.ui("home.switch_hint_import_cta"),
+                    systemImage: "plus",
+                    height: 24,
+                    horizontalPadding: 8,
+                    palette: palette,
+                    action: openAddNodeSheet
+                ),
+                flxSpacer(2)
+            ])
+        ])
+        .flxPad(flxEdge(9, 8))
+        .craftBoxSurface(fill: palette.cardSecondary, border: palette.hairline, radius: 8, lineWidth: 0.5)
+        .flxPad(.vertical, 4)
     }
 
     private func openAddNodeSheet() {

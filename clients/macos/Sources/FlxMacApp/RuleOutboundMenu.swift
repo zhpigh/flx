@@ -26,8 +26,9 @@ enum RuleVisuals {
         localeStore: GlobalLocaleStore
     ) -> String {
         let base = RuleTargetFormatter.humanOutboundLabel(for: target, localeStore: localeStore)
-        if let group = viewModel.regionGroup(for: target), let rtt = group.fastestRttMs {
-            return "\(base) · \(rtt) ms"
+        if let group = viewModel.regionGroup(for: target),
+           let rttText = NodeLatencyGuard.formatOptionalPositiveRtt(group.fastestRttMs) {
+            return "\(base) · \(rttText)"
         }
         return base
     }

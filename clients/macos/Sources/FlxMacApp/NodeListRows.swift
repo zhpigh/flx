@@ -10,6 +10,7 @@ import SwiftUI
 struct AutoSelectNodeRow: View {
     let isSelected: Bool
     let isActiveConnected: Bool
+    var isTestingLatency: Bool = false
     let subtitle: String
     let latencyDisplay: NodeLatencyDisplay
     let palette: FlxCraftPalette
@@ -37,11 +38,14 @@ struct AutoSelectNodeRow: View {
                     flxHList(spacing: 5, subItems)
                 ]),
                 flxSpacer(4),
-                flxNumericText(
-                    latencyText(for: latencyDisplay, localeStore: localeStore),
-                    11.5, .regular,
-                    craftLatencyColor(for: latencyDisplay, palette: palette)
-                ).ltrTechnicalField()
+                isTestingLatency
+                    ? flxText(localeStore.ui("action.testing"), 11, .regular, palette.textSecondary)
+                        .flxLineLimit(1).flxFixed(horizontal: true, vertical: false)
+                    : flxNumericText(
+                        latencyText(for: latencyDisplay, localeStore: localeStore),
+                        11.5, .regular,
+                        craftLatencyColor(for: latencyDisplay, palette: palette)
+                    ).ltrTechnicalField()
             ])
             .flxPad(flxEdge(9, 8))
             .craftBoxSurface(
@@ -71,6 +75,7 @@ struct MasterNodeRow: View {
     var isMultiSelected: Bool = false
     let isDefaultExit: Bool
     let isActiveConnected: Bool
+    var isTestingLatency: Bool = false
     let overridePolicy: NodeOverridePolicy
     let exclusiveRuleCount: Int
     let latencyDisplay: NodeLatencyDisplay
@@ -124,11 +129,14 @@ struct MasterNodeRow: View {
                 iconPart,
                 flxVList(alignment: .leading, spacing: 3, labelStack),
                 flxSpacer(4),
-                flxNumericText(
-                    latencyText(for: latencyDisplay, localeStore: localeStore),
-                    11.5, .regular,
-                    craftLatencyColor(for: latencyDisplay, palette: palette)
-                ).ltrTechnicalField()
+                isTestingLatency
+                    ? flxText(localeStore.ui("action.testing"), 11, .regular, palette.textSecondary)
+                        .flxLineLimit(1).flxFixed(horizontal: true, vertical: false)
+                    : flxNumericText(
+                        latencyText(for: latencyDisplay, localeStore: localeStore),
+                        11.5, .regular,
+                        craftLatencyColor(for: latencyDisplay, palette: palette)
+                    ).ltrTechnicalField()
             ]).flxShapeRect()) {
                 if NSEvent.modifierFlags.contains(.command) { onToggleMultiSelect() } else { onSelect() }
             }

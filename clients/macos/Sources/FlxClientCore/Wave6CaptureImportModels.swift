@@ -48,6 +48,8 @@ public struct NodesImportResult: Decodable, FlxTestEquatable {
     public let rulesImported: Int
     public let proxyGroupsImported: Int
     public let legacyWarnings: [LegacyWeakCryptoWarning]
+    public let skippedCount: Int
+    public let warnings: [String]
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: FlxKey.self)
@@ -55,6 +57,8 @@ public struct NodesImportResult: Decodable, FlxTestEquatable {
         imported = try c.req("imported"); names = try c.req("names")
         rulesImported = try c.req("rules_imported"); proxyGroupsImported = try c.req("proxy_groups_imported")
         legacyWarnings = try c.req("legacy_warnings")
+        skippedCount = try c.int("skipped_count")
+        warnings = (try c.opt("warnings")) ?? []
     }
 
     public init(
@@ -64,7 +68,9 @@ public struct NodesImportResult: Decodable, FlxTestEquatable {
         names: [String],
         rulesImported: Int = 0,
         proxyGroupsImported: Int = 0,
-        legacyWarnings: [LegacyWeakCryptoWarning] = []
+        legacyWarnings: [LegacyWeakCryptoWarning] = [],
+        skippedCount: Int = 0,
+        warnings: [String] = []
     ) {
         self.stateVersion = stateVersion
         self.format = format
@@ -73,6 +79,8 @@ public struct NodesImportResult: Decodable, FlxTestEquatable {
         self.rulesImported = rulesImported
         self.proxyGroupsImported = proxyGroupsImported
         self.legacyWarnings = legacyWarnings
+        self.skippedCount = skippedCount
+        self.warnings = warnings
     }
 }
 

@@ -15,6 +15,13 @@ public extension AppViewModel {
         return isClientAutoSelectActive
     }
 
+    /// True when at least one routable user node exists and every single one timed out on probe.
+    var allRoutableNodesTimedOut: Bool {
+        let routable = routableUserNodes
+        guard !routable.isEmpty else { return false }
+        return routable.allSatisfy { latencyDisplay(for: $0) == .timeout }
+    }
+
     /// Fastest eligible real proxy node (strictly excludes `isInfoPlaceholder` and `.ruleOnly` nodes).
     var autoSelectFastestNode: OutboundNode? {
         let eligible = routableUserNodes.filter { overridePolicy(for: $0.name) != .ruleOnly }
@@ -23,10 +30,10 @@ public extension AppViewModel {
         let healthy = eligible.filter { !latencyFailedNodes.contains($0.name) }
         let pool = healthy.isEmpty ? eligible : healthy
 
-        // Prefer lowest measured positive RTT among healthy eligible nodes
+        // Prefer lowest measured positive RTT among healthy eligible nodes (never stale RTT on timed-out nodes)
         let measuredBest = pool
             .compactMap { node -> (OutboundNode, UInt64)? in
-                guard let rtt = latencyByNode[node.name] ?? node.lastRttMs, rtt > 0 else { return nil }
+                guard case .measured(let rtt) = latencyDisplay(for: node), rtt > 0 else { return nil }
                 return (node, rtt)
             }
             .min { lhs, rhs in lhs.1 < rhs.1 }
@@ -339,9 +346,8 @@ public extension AppViewModel {
                 nodes = decoded
                 reconcileSubscriptionGroupOrder()
                 for node in decoded {
-                    if let rtt = node.lastRttMs, rtt > 0 {
+                    if let rtt = node.lastRttMs, rtt > 0, !latencyFailedNodes.contains(node.name) {
                         latencyByNode[node.name] = rtt
-                        latencyFailedNodes.remove(node.name)
                     }
                 }
             }

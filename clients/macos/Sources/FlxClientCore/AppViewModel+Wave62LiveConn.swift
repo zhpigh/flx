@@ -204,6 +204,17 @@ public extension AppViewModel {
             st.roamStatus = decodedRoam
         }
 
+        // Wave 83B: Optional on-demand L1 tunnel observability (gracefully degrades on older daemons).
+        let obsEnv = await transport.l1Observability(locale: loc)
+        guard generation == st.liveConnRefreshGeneration && !Task.isCancelled else {
+            return false
+        }
+        if obsEnv.ok, let decodedObs = L1ObservabilitySnapshot.decode(from: obsEnv.facts) {
+            st.l1Observability = decodedObs
+        } else {
+            st.l1Observability = nil
+        }
+
         if st.isStatusBannerError { clearLiveConnBanner() } else { st.notifyChange() }
         return true
     }

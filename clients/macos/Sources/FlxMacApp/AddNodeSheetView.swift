@@ -103,19 +103,23 @@ struct AddNodeSheetView: View {
 
         // 2. Check raw clipboard image data (screenshot / copied image)
         if let imgData = pb.data(forType: .png) ?? pb.data(forType: .tiff) {
-            if let text = pb.string(forType: .string)?.trimmingCharacters(in: .whitespacesAndNewlines),
-               !text.isEmpty,
-               (TrafficFormatter.isSubscriptionUrl(text) || text.contains("://")) {
-                viewModel.addInputText = text
-                return
+            if let rawText = pb.string(forType: .string) {
+                let text = SubscriptionImportHelper.normalizePastedText(rawText)
+                if !text.isEmpty,
+                   (TrafficFormatter.isSubscriptionUrl(text)
+                    || SubscriptionImportHelper.isRecognizedDeepLink(text)
+                    || text.contains("://")) {
+                    viewModel.addInputText = text
+                    return
+                }
             }
             decodeQrFromData(imgData)
             return
         }
 
-        // 3. Fall back to plain clipboard text
+        // 3. Fall back to plain clipboard text (auto-trim leading/trailing whitespace & newlines)
         if let clip = pb.string(forType: .string) {
-            viewModel.addInputText = clip
+            viewModel.addInputText = SubscriptionImportHelper.normalizePastedText(clip)
         }
     }
 
