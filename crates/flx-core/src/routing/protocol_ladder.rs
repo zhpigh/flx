@@ -142,13 +142,7 @@ impl ProtocolLadder {
         };
         let cfg = g.config;
         let st = g.scope_mut(scope);
-        let weight = if signal == LadderFailureSignal::QuicBlocked
-            && tier == ProtocolTier::QuicHighThroughput
-        {
-            cfg.quic_block_weight
-        } else {
-            1
-        };
+        let weight = signal.weight_for_tier(tier, &cfg);
         let ts = &mut st.tiers[tier.index()];
         ts.failure_streak = ts.failure_streak.saturating_add(weight);
         ts.recovery_streak = 0;

@@ -174,6 +174,9 @@ impl MlKem768Provider for PureRustMlKem768 {
         let ek_pke = &dk.0[384 * MLKEM_K..384 * MLKEM_K + MLKEM768_EK_LEN];
         let h_ek = &dk.0[384 * MLKEM_K + MLKEM768_EK_LEN..384 * MLKEM_K + MLKEM768_EK_LEN + 32];
         let z = &dk.0[384 * MLKEM_K + MLKEM768_EK_LEN + 32..];
+        if !constant_time_eq(&sha3_256(ek_pke), h_ek) {
+            return Err("corrupted ML-KEM-768 decapsulation key hash");
+        }
 
         let mut m_prime = kpke_decrypt(dk_pke, &ct.0)?;
         let mut kr = sha3_512_parts(&[&m_prime, h_ek]);

@@ -156,7 +156,7 @@ async fn handle_transfer_chunk(
         Ok(v) => v,
         Err(env) => return *env,
     };
-    let input = match parse_pipe_chunk(p) {
+    let input = match parse_pipe_chunk(p).await {
         Ok(v) => v,
         Err(err) => return err_env(cat, loc, step, err),
     };

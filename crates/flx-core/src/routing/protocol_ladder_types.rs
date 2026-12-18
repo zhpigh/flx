@@ -71,6 +71,32 @@ pub enum LadderFailureSignal {
     DpiReset,
     TlsHandshakeTimeout,
     ConsecutiveTimeout,
+    /// UDP rate-limiting or silent packet blackhole (fast-demotes UDP/QUIC tier).
+    UdpThrottledOrBlackhole,
+    /// DPI TCP RST or drop triggered specifically on TLS ClientHello SNI inspection.
+    TlsSniReset,
+    /// Confirmed active probing / endpoint fingerprinting block by censor.
+    ActiveProbeBlocked,
+}
+
+impl LadderFailureSignal {
+    /// Effective failure-streak weight contributed by this signal on `tier`.
+    pub const fn weight_for_tier(self, tier: ProtocolTier, cfg: &LadderConfig) -> u32 {
+        match self {
+            Self::QuicBlocked | Self::UdpThrottledOrBlackhole
+                if matches!(tier, ProtocolTier::QuicHighThroughput) =>
+            {
+                cfg.quic_block_weight
+            }
+            Self::ActiveProbeBlocked => cfg.demote_threshold,
+            Self::QuicBlocked
+            | Self::UdpThrottledOrBlackhole
+            | Self::DpiReset
+            | Self::TlsSniReset
+            | Self::TlsHandshakeTimeout
+            | Self::ConsecutiveTimeout => 1,
+        }
+    }
 }
 
 /// Lifecycle state of an individual protocol tier (RSI #06 Serialize-only).
@@ -255,6 +281,9 @@ pub fn classify_node_tier(node: &OutboundNode) -> ProtocolTier {
         OutboundProtocol::Hysteria2 | OutboundProtocol::Tuic | OutboundProtocol::Masque => {
             ProtocolTier::QuicHighThroughput
         }
+        OutboundProtocol::WireGuard if has_amnezia_wg_opts(node) => {
+            ProtocolTier::QuicHighThroughput
+        }
         OutboundProtocol::AnyTls => ProtocolTier::StealthTcpUtls,
         OutboundProtocol::Vless => {
             let is_reality = node
@@ -273,10 +302,14 @@ pub fn classify_node_tier(node: &OutboundNode) -> ProtocolTier {
                 .get("network")
                 .or_else(|| node.transport_options.get("type"))
                 .map(|s| s.trim().to_ascii_lowercase());
-            if matches!(
-                net.as_deref(),
-                Some("ws" | "websocket" | "grpc" | "xhttp" | "httpupgrade")
-            ) {
+            let has_xhttp_opts = node.transport_options.contains_key("xhttp_path")
+                || node.transport_options.contains_key("xhttp_mode");
+            if has_xhttp_opts
+                || matches!(
+                    net.as_deref(),
+                    Some("ws" | "websocket" | "grpc" | "xhttp" | "splithttp" | "httpupgrade")
+                )
+            {
                 ProtocolTier::CovertTunnel
             } else {
                 ProtocolTier::StealthTcpUtls
@@ -292,4 +325,11 @@ pub fn classify_node_tier(node: &OutboundNode) -> ProtocolTier {
         | OutboundProtocol::TrustTunnel => ProtocolTier::CovertTunnel,
         _ => ProtocolTier::Fallback,
     }
+}
+
+fn has_amnezia_wg_opts(node: &OutboundNode) -> bool {
+    const AMNEZIA_KEYS: [&str; 9] = ["jc", "jmin", "jmax", "s1", "s2", "h1", "h2", "h3", "h4"];
+    AMNEZIA_KEYS
+        .iter()
+        .any(|k| node.transport_options.contains_key(*k))
 }

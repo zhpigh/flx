@@ -200,14 +200,14 @@ pub(crate) fn parse_pipe_accept(p: &Value) -> Result<TransferAcceptInput, Guardr
     })
 }
 
-pub(crate) fn parse_pipe_chunk(p: &Value) -> Result<TransferChunkInput, GuardrailError> {
+pub(crate) async fn parse_pipe_chunk(p: &Value) -> Result<TransferChunkInput, GuardrailError> {
     let obj = JsonObj::from_value(p, false)?;
     obj.deny_unknown(CHUNK_KEYS, RPC_META_KEYS)?;
 
     let transfer_id = validate_transfer_id_slug(&obj.req_str("transfer_id")?)?;
     let chunk_index = obj.req_u32("chunk_index")?;
     let offset = obj.req_u64("offset")?;
-    let data = decode_chunk_b64(&obj.req_str("data_b64")?)?;
+    let raw_b64 = obj.req_str("data_b64")?;
     let chunk_sha256 = validate_sha256_hex(&obj.req_str("chunk_sha256")?, "chunk_sha256")?;
     let raw_mac = match obj.opt_str("circle_mac")? {
         Some(raw) => raw,
@@ -224,6 +224,15 @@ pub(crate) fn parse_pipe_chunk(p: &Value) -> Result<TransferChunkInput, Guardrai
         None => None,
     };
     let expires_at_ms = obj.opt_u64("expires_at_ms")?;
+    let data = if raw_b64.len() >= 16 * 1024 {
+        tokio::task::spawn_blocking(move || decode_chunk_b64(&raw_b64))
+            .await
+            .map_err(|e| {
+                GuardrailError::conflict(&format!("chunk b64 decode task failed: {e}"))
+            })??
+    } else {
+        decode_chunk_b64(&raw_b64)?
+    };
 
     Ok(TransferChunkInput {
         transfer_id,
