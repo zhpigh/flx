@@ -196,14 +196,35 @@ fn format_validated_hop_label(protocol: HopProtocol, host: &str, port: u16) -> S
     }
 }
 
+/// Normalize an `IpAddr` for cycle/duplicate detection (collapsing IPv4-mapped IPv6 to IPv4).
+pub(crate) fn canonical_ip(ip: IpAddr) -> IpAddr {
+    match ip {
+        IpAddr::V6(v6) => v6.to_ipv4_mapped().map_or(IpAddr::V6(v6), IpAddr::V4),
+        IpAddr::V4(v4) => IpAddr::V4(v4),
+    }
+}
+
+/// Canonicalize a hostname or IPv4/IPv6 literal for cycle detection (`[::1]` == `[0:0::1]`).
+fn canonical_host_key(raw: &str) -> String {
+    let trimmed = raw
+        .trim()
+        .trim_start_matches('[')
+        .trim_end_matches(']')
+        .trim_end_matches('.');
+    if let Ok(ip) = trimmed.parse::<IpAddr>() {
+        return canonical_ip(ip).to_string();
+    }
+    trimmed.to_ascii_lowercase()
+}
+
 /// Validate every jump hop in `raw_hops` with full SSRF / non-canonical IPv4 / NAT64 / `.local` /
-/// cross-circle `*.flx` / `peer.online` / loop checks. Loopback jump hops are always rejected
-/// unless explicitly permitted by a test-only `TunnelManager` toggle (`allow_loopback_hops`).
+/// cross-circle `*.flx` / `peer.online` / canonical IPv6 + resolved IP alias loop checks.
+/// Loopback jump hops are always rejected unless explicitly permitted by a test-only
+/// `TunnelManager` toggle (`allow_loopback_hops`).
 pub(crate) async fn validate_tunnel_hops(
     rt: &DaemonRuntime,
     raw_hops: &[String],
-    target_host: &str,
-    target_port: u16,
+    target: &ValidatedTunnelTarget,
     via: &TunnelVia,
     allow_loopback_hops: bool,
 ) -> Result<(Vec<ValidatedHop>, Vec<String>), GuardrailError> {
@@ -216,7 +237,9 @@ pub(crate) async fn validate_tunnel_hops(
     let mut validated = Vec::with_capacity(raw_hops.len());
     let mut labels = Vec::with_capacity(raw_hops.len());
     let mut seen_hosts = BTreeSet::new();
-    let target_lower = target_host.to_ascii_lowercase();
+    let mut seen_ips = BTreeSet::new();
+    let target_key = canonical_host_key(&target.host);
+    let target_ip = target.dial_ip.map(canonical_ip);
 
     for raw in raw_hops {
         if contains_control_or_invisible(raw) || raw.trim().is_empty() {
@@ -235,14 +258,14 @@ pub(crate) async fn validate_tunnel_hops(
                 ),
             )
         })?;
-        let hop_lower = hop_host.to_ascii_lowercase();
-        if !seen_hosts.insert(hop_lower.clone()) {
+        let hop_key = canonical_host_key(&hop_host);
+        if !seen_hosts.insert(hop_key.clone()) {
             return Err(GuardrailError::invalid_argument(
                 "via_hops",
                 &format!("duplicate or cyclic hop '{hop_host}' in via_hops"),
             ));
         }
-        if hop_lower == target_lower && hop_port == target_port {
+        if hop_key == target_key && hop_port == target.port {
             return Err(GuardrailError::invalid_argument(
                 "via_hops",
                 "via_hops cannot loop back to the final target endpoint",
@@ -251,6 +274,20 @@ pub(crate) async fn validate_tunnel_hops(
         // Fail-closed: production never permits loopback jump hops (`allow_loopback_hops == false`).
         let hop_target =
             validate_tunnel_target(rt, &hop_host, hop_port, via, allow_loopback_hops).await?;
+        if let Some(hop_ip) = hop_target.dial_ip.map(canonical_ip) {
+            if !seen_ips.insert(hop_ip) {
+                return Err(GuardrailError::invalid_argument(
+                    "via_hops",
+                    &format!("duplicate or cyclic hop IP '{hop_ip}' in via_hops"),
+                ));
+            }
+            if target_ip == Some(hop_ip) && hop_port == target.port {
+                return Err(GuardrailError::invalid_argument(
+                    "via_hops",
+                    "via_hops cannot loop back to the final target IP endpoint",
+                ));
+            }
+        }
         labels.push(format_validated_hop_label(
             protocol,
             &hop_target.host,

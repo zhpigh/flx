@@ -182,6 +182,28 @@ pub(crate) fn try_reuse_existing(
     Ok(None)
 }
 
+pub(crate) struct PreparedTunnelOpen {
+    pub(crate) req: TunnelOpenRequest,
+    pub(crate) via_label: String,
+    pub(crate) hop_labels: Vec<String>,
+    pub(crate) reuse_key: Option<String>,
+    pub(crate) keepalive_secs: Option<u64>,
+    pub(crate) max_idle_secs: Option<u64>,
+    pub(crate) validated: crate::tunnel::guard::ValidatedTunnelTarget,
+    pub(crate) validated_hops: Vec<crate::tunnel::hops::ValidatedHop>,
+    pub(crate) allow_loopback: bool,
+    pub(crate) allow_loopback_hops: bool,
+    pub(crate) enable_keepalive: bool,
+    pub(crate) listener: tokio::net::TcpListener,
+    pub(crate) local_addr: std::net::SocketAddr,
+}
+
+pub(crate) async fn stop_and_join_entries(entries: Vec<ActiveTunnelEntry>) {
+    for entry in entries {
+        entry.stop_and_join().await;
+    }
+}
+
 pub(crate) fn unix_now_ms() -> u64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)

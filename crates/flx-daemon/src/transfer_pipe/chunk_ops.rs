@@ -1,10 +1,12 @@
 //! Chunk reservation, commit, and single-winner finalization helpers for `TransferPipeManager`.
 
 use std::path::PathBuf;
+use std::sync::Arc;
 
 use constant_time_eq::constant_time_eq;
 use flx_core::GuardrailError;
 use flx_mesh::{CircleManager, expected_chunk_len};
+use tokio::sync::Mutex;
 
 use crate::handlers_wave8::now_unix_ms;
 
@@ -15,6 +17,83 @@ use super::fs_io::PreparedDestPaths;
 use super::offer_ops::{require_enabled_circle, require_online_circle_peer};
 use super::state::TransferPipeInner;
 use super::types::{PipeTransferState, TransferChunkInput, TransferChunkReceipt};
+
+pub(super) async fn hash_chunk_payload(data: Vec<u8>) -> Result<(Vec<u8>, String), GuardrailError> {
+    if data.len() >= 16 * 1024 {
+        tokio::task::spawn_blocking(move || {
+            let sha = super::codec::sha256_hex(&data);
+            (data, sha)
+        })
+        .await
+        .map_err(|e| GuardrailError::conflict(&format!("chunk hash task failed: {e}")))
+    } else {
+        let sha = super::codec::sha256_hex(&data);
+        Ok((data, sha))
+    }
+}
+
+pub(super) fn flatten_io_join<T>(
+    res: Result<Result<T, GuardrailError>, tokio::task::JoinError>,
+    label: &str,
+) -> Result<T, GuardrailError> {
+    match res {
+        Ok(inner) => inner,
+        Err(e) => Err(GuardrailError::conflict(&format!("{label}: {e}"))),
+    }
+}
+
+/// RAII drop guard ensuring a reserved `in_flight_chunks` slot is unconditionally released
+/// even if `spawn_blocking` returns `JoinError` or the enclosing `put_chunk` future is canceled.
+pub(super) struct InFlightChunkGuard {
+    inner: Arc<Mutex<TransferPipeInner>>,
+    transfer_id: String,
+    chunk_index: u32,
+    armed: bool,
+}
+
+impl InFlightChunkGuard {
+    pub(super) fn new(
+        inner: Arc<Mutex<TransferPipeInner>>,
+        transfer_id: String,
+        chunk_index: u32,
+    ) -> Self {
+        Self {
+            inner,
+            transfer_id,
+            chunk_index,
+            armed: true,
+        }
+    }
+
+    pub(super) fn disarm(&mut self) {
+        self.armed = false;
+    }
+}
+
+impl Drop for InFlightChunkGuard {
+    fn drop(&mut self) {
+        if !self.armed {
+            return;
+        }
+        if let Ok(mut st) = self.inner.try_lock() {
+            if let Some(s) = st.active.get_mut(&self.transfer_id) {
+                s.in_flight_chunks.remove(&self.chunk_index);
+            }
+            return;
+        }
+        let inner = Arc::clone(&self.inner);
+        let transfer_id = std::mem::take(&mut self.transfer_id);
+        let chunk_index = self.chunk_index;
+        if let Ok(handle) = tokio::runtime::Handle::try_current() {
+            handle.spawn(async move {
+                let mut st = inner.lock().await;
+                if let Some(s) = st.active.get_mut(&transfer_id) {
+                    s.in_flight_chunks.remove(&chunk_index);
+                }
+            });
+        }
+    }
+}
 
 #[derive(Debug)]
 pub(super) enum ChunkPlan {

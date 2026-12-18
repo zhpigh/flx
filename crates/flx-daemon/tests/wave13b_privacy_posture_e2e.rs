@@ -237,7 +237,7 @@ fn wave13b_rsi06_zero_trust_serialize_only_source_guard() {
             &["pub struct RatchetStats"],
         ),
         (
-            "../../crates/flx-mesh/src/fec.rs",
+            "../../crates/flx-mesh/src/fec/block.rs",
             &["pub struct FecDecoderStats"],
         ),
         (

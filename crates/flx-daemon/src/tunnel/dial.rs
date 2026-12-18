@@ -120,7 +120,11 @@ pub(crate) fn check_kill_switch(
         return Ok(());
     }
     let query = RouteQuery::new(
-        target.dial_ip.is_none().then(|| target.host.clone()),
+        target
+            .host
+            .parse::<std::net::IpAddr>()
+            .is_err()
+            .then(|| target.host.clone()),
         target.dial_ip,
     )
     .with_endpoint(Some(target.port), None);
@@ -141,7 +145,11 @@ pub(crate) async fn dial_single_endpoint(
     enable_keepalive: bool,
 ) -> std::io::Result<BoxedStream> {
     let query = RouteQuery::new(
-        target.dial_ip.is_none().then(|| target.host.clone()),
+        target
+            .host
+            .parse::<std::net::IpAddr>()
+            .is_err()
+            .then(|| target.host.clone()),
         target.dial_ip,
     )
     .with_endpoint(Some(target.port), None);

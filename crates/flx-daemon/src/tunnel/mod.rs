@@ -8,6 +8,7 @@
 //! down all listeners and active connections on `close`, TTL/idle expiration, or daemon `shutdown_rx`.
 
 pub(crate) mod chain;
+mod chain_wire;
 pub mod dial;
 pub mod guard;
 pub mod hops;
@@ -33,7 +34,8 @@ use crate::tunnel::hops::{
 };
 use crate::tunnel::pipe::{TunnelLoopArgs, spawn_tunnel_loop};
 pub(crate) use crate::tunnel::state::{
-    ActiveTunnelEntry, TunnelStats, collect_stale_entries, try_reuse_existing, unix_now_ms,
+    ActiveTunnelEntry, PreparedTunnelOpen, TunnelStats, collect_stale_entries,
+    stop_and_join_entries, try_reuse_existing, unix_now_ms,
 };
 
 pub use hops::{
@@ -132,9 +134,7 @@ impl TunnelManager {
             self.idle_reaped.fetch_add(idle_count, Ordering::Relaxed);
         }
         let count = stale.len();
-        for entry in stale {
-            entry.stop_and_join().await;
-        }
+        stop_and_join_entries(stale).await;
         count
     }
 
@@ -170,15 +170,9 @@ impl TunnelManager {
             allow_loopback,
         )
         .await?;
-        let (validated_hops, hop_labels) = validate_tunnel_hops(
-            rt,
-            &req.via_hops,
-            &req.target_host,
-            req.target_port,
-            &req.via,
-            allow_loopback_hops,
-        )
-        .await?;
+        let (validated_hops, hop_labels) =
+            validate_tunnel_hops(rt, &req.via_hops, &validated, &req.via, allow_loopback_hops)
+                .await?;
         validate_tunnel_route(rt, &req.via, &validated).await?;
 
         let _ = self.reap_stale().await;
@@ -209,84 +203,117 @@ impl TunnelManager {
             return Err(GuardrailError::conflict("refusing non-loopback listener"));
         }
 
+        self.commit_prepared_open(
+            rt,
+            PreparedTunnelOpen {
+                req,
+                via_label,
+                hop_labels,
+                reuse_key,
+                keepalive_secs,
+                max_idle_secs,
+                validated,
+                validated_hops,
+                allow_loopback,
+                allow_loopback_hops,
+                enable_keepalive,
+                listener,
+                local_addr,
+            },
+        )
+        .await
+    }
+
+    pub(crate) async fn commit_prepared_open(
+        &self,
+        rt: &DaemonRuntime,
+        p: PreparedTunnelOpen,
+    ) -> Result<TunnelInfo, GuardrailError> {
         let now_ms = unix_now_ms();
         let now_secs = now_ms / 1000;
         let tunnel_id = self.next_tunnel_id();
-        let expires_at = now_secs.saturating_add(req.ttl_secs);
-        let expires_at_ms = now_ms.saturating_add(req.ttl_secs.saturating_mul(1000));
-        let ttl = Duration::from_secs(req.ttl_secs);
+        let expires_at = now_secs.saturating_add(p.req.ttl_secs);
+        let expires_at_ms = now_ms.saturating_add(p.req.ttl_secs.saturating_mul(1000));
+        let ttl = Duration::from_secs(p.req.ttl_secs);
         let stats = Arc::new(TunnelStats::new_now(now_ms));
         let (shutdown_tx, shutdown_rx) = watch::channel(false);
         let daemon_rx = self.daemon_shutdown_rx.lock().ok().and_then(|g| g.clone());
 
-        let (stale_after_race, result) = {
+        let (reaped_handles, result) = {
             let mut guard = self.entries.write().await;
-            let (stale, idle_count) = collect_stale_entries(&mut guard, unix_now_ms());
+            let (reaped_handles, idle_count) = collect_stale_entries(&mut guard, unix_now_ms());
             if idle_count > 0 {
                 self.idle_reaped.fetch_add(idle_count, Ordering::Relaxed);
             }
-            if let Some(ref rk) = reuse_key
-                && let Some(info) =
-                    try_reuse_existing(&mut guard, rk, &req, &via_label, &hop_labels)?
-            {
-                drop(listener);
-                (stale, Ok(info))
-            } else if guard.len() >= MAX_TUNNELS {
-                drop(listener);
-                (
-                    stale,
-                    Err(GuardrailError::conflict(&format!(
-                        "maximum active tunnels ({MAX_TUNNELS}) reached"
-                    ))),
-                )
-            } else {
-                let join = spawn_tunnel_loop(TunnelLoopArgs {
-                    tunnel_id: tunnel_id.clone(),
-                    listener,
-                    ttl,
-                    max_idle_secs,
-                    rt: rt.clone(),
-                    via: req.via.clone(),
-                    target: validated,
-                    hops: validated_hops,
-                    allow_loopback,
-                    allow_loopback_hops,
-                    enable_keepalive,
-                    stats: Arc::clone(&stats),
-                    idle_reaped: Arc::clone(&self.idle_reaped),
-                    shutdown_tx: shutdown_tx.clone(),
-                    shutdown_rx,
-                    daemon_rx,
-                    entries: Arc::clone(&self.entries),
-                });
+            let reuse_outcome = match p.reuse_key.as_deref() {
+                Some(rk) => try_reuse_existing(&mut guard, rk, &p.req, &p.via_label, &p.hop_labels),
+                None => Ok(None),
+            };
+            match reuse_outcome {
+                Err(err) => {
+                    drop(p.listener);
+                    (reaped_handles, Err(err))
+                }
+                Ok(Some(info)) => {
+                    drop(p.listener);
+                    (reaped_handles, Ok(info))
+                }
+                Ok(None) if guard.len() >= MAX_TUNNELS => {
+                    drop(p.listener);
+                    (
+                        reaped_handles,
+                        Err(GuardrailError::conflict(&format!(
+                            "maximum active tunnels ({MAX_TUNNELS}) reached"
+                        ))),
+                    )
+                }
+                Ok(None) => {
+                    let join = spawn_tunnel_loop(TunnelLoopArgs {
+                        tunnel_id: tunnel_id.clone(),
+                        listener: p.listener,
+                        ttl,
+                        max_idle_secs: p.max_idle_secs,
+                        rt: rt.clone(),
+                        via: p.req.via.clone(),
+                        target: p.validated,
+                        hops: p.validated_hops,
+                        allow_loopback: p.allow_loopback,
+                        allow_loopback_hops: p.allow_loopback_hops,
+                        enable_keepalive: p.enable_keepalive,
+                        stats: Arc::clone(&stats),
+                        idle_reaped: Arc::clone(&self.idle_reaped),
+                        shutdown_tx: shutdown_tx.clone(),
+                        shutdown_rx,
+                        daemon_rx,
+                        entries: Arc::clone(&self.entries),
+                    });
 
-                let entry = ActiveTunnelEntry {
-                    tunnel_id: tunnel_id.clone(),
-                    target_host: req.target_host,
-                    target_port: req.target_port,
-                    listen_addr: local_addr.to_string(),
-                    owner_app: req.owner_app,
-                    via_label,
-                    qos_class: req.qos_class,
-                    keepalive_secs,
-                    max_idle_secs,
-                    reuse_key,
-                    via_hops: hop_labels,
-                    reused: false,
-                    expires_at,
-                    expires_at_ms,
-                    stats,
-                    shutdown_tx: Some(shutdown_tx),
-                    join: Some(join),
-                };
-                let info = entry.snapshot();
-                guard.insert(tunnel_id, entry);
-                (stale, Ok(info))
+                    let entry = ActiveTunnelEntry {
+                        tunnel_id: tunnel_id.clone(),
+                        target_host: p.req.target_host,
+                        target_port: p.req.target_port,
+                        listen_addr: p.local_addr.to_string(),
+                        owner_app: p.req.owner_app,
+                        via_label: p.via_label,
+                        qos_class: p.req.qos_class,
+                        keepalive_secs: p.keepalive_secs,
+                        max_idle_secs: p.max_idle_secs,
+                        reuse_key: p.reuse_key,
+                        via_hops: p.hop_labels,
+                        reused: false,
+                        expires_at,
+                        expires_at_ms,
+                        stats,
+                        shutdown_tx: Some(shutdown_tx),
+                        join: Some(join),
+                    };
+                    let info = entry.snapshot();
+                    guard.insert(tunnel_id, entry);
+                    (reaped_handles, Ok(info))
+                }
             }
         };
-        for entry in stale_after_race {
-            entry.stop_and_join().await;
-        }
+        stop_and_join_entries(reaped_handles).await;
         result
     }
 
@@ -340,9 +367,7 @@ impl TunnelManager {
             removed
         };
         let count = matched.len();
-        for entry in matched {
-            entry.stop_and_join().await;
-        }
+        stop_and_join_entries(matched).await;
         count
     }
 
@@ -354,3 +379,6 @@ impl TunnelManager {
         format!("tun-{n}-{hex:08x}")
     }
 }
+
+#[cfg(test)]
+mod reap_tests;

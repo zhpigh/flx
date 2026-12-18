@@ -69,23 +69,31 @@ pub struct RealtimeFecProfile {
 }
 
 impl RealtimeFecProfile {
-    /// Construct an explicit `(k, m)` profile, enforcing `1 <= k <= 16` and `0 <= m <= 8`.
-    pub fn new(data_shards: usize, parity_shards: usize) -> Result<Self, RealtimeFecError> {
-        if !(REALTIME_FEC_MIN_DATA_SHARDS..=REALTIME_FEC_MAX_DATA_SHARDS).contains(&data_shards)
-            || parity_shards > REALTIME_FEC_MAX_PARITY_SHARDS
+    /// Validate `(data_shards, parity_shards)` bounds (`1..=16`, `0..=8`).
+    pub fn validate(self) -> Result<(), RealtimeFecError> {
+        if !(REALTIME_FEC_MIN_DATA_SHARDS..=REALTIME_FEC_MAX_DATA_SHARDS)
+            .contains(&self.data_shards)
+            || self.parity_shards > REALTIME_FEC_MAX_PARITY_SHARDS
         {
             return Err(RealtimeFecError::InvalidParameters {
-                data_shards,
-                parity_shards,
+                data_shards: self.data_shards,
+                parity_shards: self.parity_shards,
             });
         }
-        let redundancy_bps = ((parity_shards * 10_000) / data_shards)
-            .min(REALTIME_FEC_MAX_REDUNDANCY_BPS as usize) as u16;
-        Ok(Self {
+        Ok(())
+    }
+
+    /// Construct an explicit `(k, m)` profile, enforcing `1 <= k <= 16` and `0 <= m <= 8`.
+    pub fn new(data_shards: usize, parity_shards: usize) -> Result<Self, RealtimeFecError> {
+        let mut profile = Self {
             data_shards,
             parity_shards,
-            redundancy_bps,
-        })
+            redundancy_bps: 0,
+        };
+        profile.validate()?;
+        profile.redundancy_bps = ((parity_shards * 10_000) / data_shards)
+            .min(REALTIME_FEC_MAX_REDUNDANCY_BPS as usize) as u16;
+        Ok(profile)
     }
 
     /// Select `(k, m)` for caller-chosen `data_shards` (`1..=16`) and `fec_redundancy_bps`
@@ -130,7 +138,7 @@ impl RealtimeFecProfile {
     }
 
     pub const fn total_shards(self) -> usize {
-        self.data_shards + self.parity_shards
+        self.data_shards.saturating_add(self.parity_shards)
     }
 
     pub const fn is_passthrough(self) -> bool {
@@ -181,6 +189,7 @@ impl RealtimeFecCodec {
     /// - Original `data_shards` are read by slice reference (zero-copy, emitted untouched).
     /// - When `m == 0`, returns `Ok(Vec::new())` with zero heap allocation after input validation.
     pub fn encode_parity(&self, data_shards: &[&[u8]]) -> Result<Vec<Vec<u8>>, RealtimeFecError> {
+        self.profile.validate()?;
         let k = self.profile.data_shards;
         let m = self.profile.parity_shards;
         if data_shards.len() != k {
@@ -214,6 +223,7 @@ impl RealtimeFecCodec {
         &self,
         received: &[(usize, &[u8])],
     ) -> Result<Vec<Vec<u8>>, RealtimeFecError> {
+        self.profile.validate()?;
         let k = self.profile.data_shards;
         let total = self.profile.total_shards();
         let mut seen = [false; REALTIME_FEC_MAX_DATA_SHARDS + REALTIME_FEC_MAX_PARITY_SHARDS];

@@ -11,10 +11,14 @@
 mod chunk_ops;
 pub mod codec;
 pub mod fs_io;
+#[cfg(test)]
+mod guard_tests;
 mod offer_ops;
 pub(crate) mod rpc_parse;
 mod state;
 pub mod types;
+
+use std::sync::Arc;
 
 use flx_core::GuardrailError;
 use flx_mesh::CircleManager;
@@ -23,8 +27,8 @@ use tokio::sync::{Mutex, RwLock};
 use crate::handlers_wave8::now_unix_ms;
 
 use chunk_ops::{
-    ChunkPlan, PostChunk, commit_chunk_under_lock, finish_finalize_under_lock,
-    reserve_chunk_under_lock,
+    ChunkPlan, InFlightChunkGuard, PostChunk, commit_chunk_under_lock, finish_finalize_under_lock,
+    flatten_io_join, hash_chunk_payload, reserve_chunk_under_lock,
 };
 pub use codec::{
     ChunkMacFields, OfferMacFields, clamp_expires_at_ms, compute_chunk_mac_input,
@@ -51,7 +55,7 @@ pub use types::{
 /// Bounded, circle-isolated resumable chunked byte-stream transfer manager.
 #[derive(Debug, Default)]
 pub struct TransferPipeManager {
-    inner: Mutex<TransferPipeInner>,
+    inner: Arc<Mutex<TransferPipeInner>>,
 }
 
 impl TransferPipeManager {
@@ -163,11 +167,13 @@ impl TransferPipeManager {
         let dest_dir = input.dest_dir.clone();
         let overwrite = input.overwrite;
         let create_part = existing_canon.is_none();
-        let prepared = tokio::task::spawn_blocking(move || {
-            fs_io::prepare_dest_storage(&dest_dir, &tid, &file_name, overwrite, create_part)
-        })
-        .await
-        .map_err(|e| GuardrailError::conflict(&format!("accept io task failed: {e}")))?;
+        let prepared = flatten_io_join(
+            tokio::task::spawn_blocking(move || {
+                fs_io::prepare_dest_storage(&dest_dir, &tid, &file_name, overwrite, create_part)
+            })
+            .await,
+            "accept io task failed",
+        );
 
         let mut st = self.inner.lock().await;
         match prepared {
@@ -220,18 +226,7 @@ impl TransferPipeManager {
         owner_filter: Option<&str>,
         mut input: TransferChunkInput,
     ) -> Result<TransferChunkReceipt, GuardrailError> {
-        let (data_back, observed_sha) = if input.data.len() >= 16 * 1024 {
-            let raw = std::mem::take(&mut input.data);
-            tokio::task::spawn_blocking(move || {
-                let sha = sha256_hex(&raw);
-                (raw, sha)
-            })
-            .await
-            .map_err(|e| GuardrailError::conflict(&format!("chunk hash task failed: {e}")))?
-        } else {
-            let sha = sha256_hex(&input.data);
-            (std::mem::take(&mut input.data), sha)
-        };
+        let (data_back, observed_sha) = hash_chunk_payload(std::mem::take(&mut input.data)).await?;
         input.data = data_back;
         let now_ms = now_unix_ms();
         let (plan, stale) = {
@@ -254,26 +249,35 @@ impl TransferPipeManager {
             ChunkPlan::Duplicate(receipt) => return Ok(receipt),
             ChunkPlan::Write(p) => p,
         };
+        let mut inflight_guard = InFlightChunkGuard::new(
+            Arc::clone(&self.inner),
+            input.transfer_id.clone(),
+            input.chunk_index,
+        );
 
         let offset = input.offset;
         let data = input.data;
         let chunk_bytes = data.len();
-        let write_res = tokio::task::spawn_blocking(move || {
-            fs_io::write_chunk_to_part(&part_path, offset, &data)
-        })
-        .await
-        .map_err(|e| GuardrailError::conflict(&format!("chunk io task failed: {e}")))?;
+        let write_res = flatten_io_join(
+            tokio::task::spawn_blocking(move || {
+                fs_io::write_chunk_to_part(&part_path, offset, &data)
+            })
+            .await,
+            "chunk io task failed",
+        );
 
         let (post, stale_part) = {
             let mut st = self.inner.lock().await;
-            commit_chunk_under_lock(
+            let outcome = commit_chunk_under_lock(
                 &mut st,
                 &input.transfer_id,
                 input.chunk_index,
                 offset,
                 chunk_bytes,
                 write_res,
-            )
+            );
+            inflight_guard.disarm();
+            outcome
         };
         if let Some(p) = stale_part {
             fs_io::remove_part_file_best_effort(&p);
@@ -283,15 +287,19 @@ impl TransferPipeManager {
             PostChunk::Finalize(job) => job,
         };
 
-        let dest = job.dest.clone();
-        let expected_bytes = job.total_bytes;
-        let expected_sha = job.file_sha256.clone();
-        let overwrite = job.overwrite;
-        let fin_res = tokio::task::spawn_blocking(move || {
-            fs_io::finalize_part_file(&dest, expected_bytes, &expected_sha, overwrite)
-        })
-        .await
-        .map_err(|e| GuardrailError::conflict(&format!("finalize io task failed: {e}")))?;
+        let (dest, expected_bytes, expected_sha, overwrite) = (
+            job.dest.clone(),
+            job.total_bytes,
+            job.file_sha256.clone(),
+            job.overwrite,
+        );
+        let fin_res = flatten_io_join(
+            tokio::task::spawn_blocking(move || {
+                fs_io::finalize_part_file(&dest, expected_bytes, &expected_sha, overwrite)
+            })
+            .await,
+            "finalize io task failed",
+        );
 
         let mut st = self.inner.lock().await;
         finish_finalize_under_lock(&mut st, job, fin_res)
