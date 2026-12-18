@@ -3,9 +3,8 @@
 import FlxClientCore
 import SwiftUI
 
-/// Secondary Nodes right-stage cards:
-/// 1. Subscriptions Overview (humanized title, compact quota + reset line, ultra-thin monochrome progress bar)
-/// 2. Collapsible Network Check & Recovery (collapsed by default; zero duplicate Live Connections)
+/// Secondary Nodes right-stage card:
+/// Collapsible Network Check & Recovery (collapsed by default; zero duplicate Subscriptions Overview or Live Connections).
 struct ConnectSubAndDiagCard: View {
     @ObservedObject var viewModel: AppViewModel
     @ObservedObject var themeController: ThemeController
@@ -16,72 +15,7 @@ struct ConnectSubAndDiagCard: View {
     private var palette: FlxCraftPalette { FlxCraftPalette.resolve(themeController.resolvedTheme) }
 
     var body: AnyView {
-        var cards: [AnyView] = []
-        if !viewModel.subscriptions.isEmpty {
-            cards.append(subscriptionsOverviewCard)
-        }
-        cards.append(networkCheckCard)
-        return flxVList(alignment: .leading, spacing: 12, cards)
-    }
-
-    private var subscriptionsOverviewCard: AnyView {
-        let p = palette
-        let groupsByRaw = Dictionary(
-            uniqueKeysWithValues: viewModel.groupedUserNodes(defaultGroupTitle: localeStore.ui("nodes.default_group"))
-                .map { ($0.rawGroup, $0) }
-        )
-
-        var rows: [AnyView] = [
-            flxHList(alignment: .center, spacing: 8, [
-                flxIcon("rectangle.stack", 12, .medium, p.textSecondary),
-                flxText(localeStore.ui("nodes.subs_overview_title"), 13, .semibold, p.textPrimary),
-                flxNumericText("\(viewModel.subscriptions.count)", 11.5, .medium, p.textTertiary),
-                flxSpacer(),
-                _flxPlainBtn(
-                    flxHList(spacing: 4, [
-                        flxText(localeStore.ui("subs.manage"), 11.5, .medium, p.textSecondary),
-                        flxIcon("chevron.right", 9, .semibold, p.textTertiary)
-                    ]).flxPad(.horizontal, 6).flxFrame(height: 22)
-                ) {
-                    viewModel.isSubManagerSheetPresented = true
-                }
-            ])
-        ]
-
-        for sub in viewModel.subscriptions {
-            let section = groupsByRaw[sub.group]
-            let infoNodes = section?.infoNodes ?? []
-            let count = section?.nodes.count ?? sub.nodeCount
-            let cleanTitle = NodeDisplayFormatter.humanizedSubscriptionTitle(sub.group, localeStore: localeStore)
-            let metaLine = formatCompactSubscriptionMeta(subscription: sub, infoNodes: infoNodes, localeStore: localeStore)
-
-            var subBody: [AnyView] = [
-                flxHList(alignment: .center, spacing: 6, [
-                    flxText(cleanTitle, 12.5, .medium, p.textPrimary).flxLineLimit(1),
-                    flxNumericText("· \(count)", 11.5, .regular, p.textTertiary),
-                    flxSpacer(),
-                    _flxPlainBtn(
-                        flxIcon("arrow.clockwise", 11, .medium, p.textSecondary)
-                            .flxFrame(width: 22, height: 22)
-                    ) {
-                        flxTask { await viewModel.refreshSingleSubscription(group: sub.group) }
-                    }.flxDisabled(viewModel.isRefreshingSubscriptions || viewModel.connectionPhase == .offline)
-                     .flxHelp(localeStore.ui("subs.refresh_one"))
-                ])
-            ]
-            if let metaLine {
-                subBody.append(flxNumericText(metaLine, 11, .regular, p.textSecondary).flxLineLimit(1))
-            }
-            if let ratio = sub.usageRatio {
-                subBody.append(CraftThinProgressBar(ratio: ratio, palette: p).flxPad(.top, 2))
-            }
-
-            rows.append(flxDivider(p.hairline))
-            rows.append(flxVList(alignment: .leading, spacing: 4, subBody).flxPad(.vertical, 2))
-        }
-
-        return flxVList(alignment: .leading, spacing: 10, rows)
-            .flxPad(flxEdge(20, 16)).flxClip().craftElevatedCard(palette: p, cornerRadius: 12)
+        networkCheckCard
     }
 
     private var networkCheckCard: AnyView {

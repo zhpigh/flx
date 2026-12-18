@@ -166,14 +166,25 @@ enum FlxBrainSettingsUI {
 
     @inline(never)
     private static func singleActionBar(vm: AppViewModel, loc: GlobalLocaleStore, p: FlxCraftPalette) -> AnyView {
-        _bh(10, [
-            CraftBorderedButton(
+        let cfg = vm.brainState.config
+        let isEmpty = (cfg.readyLocalTools + cfg.cloudEndpoints + cfg.externalAssistants).isEmpty
+        let addBtn: AnyView = isEmpty
+            ? CraftPrimaryButton(
+                title: loc.ui("brain.add_model_btn"),
+                height: 28, horizontalPadding: 12, fontSize: 12, palette: p
+            ) {
+                vm.brainState.addModelExpanded = true
+                vm.brainState.notifyChange()
+            }
+            : CraftBorderedButton(
                 title: loc.ui("brain.add_model_btn"),
                 height: 28, horizontalPadding: 12, palette: p
             ) {
                 vm.brainState.addModelExpanded = true
                 vm.brainState.notifyChange()
-            },
+            }
+        return _bh(10, [
+            addBtn,
             _flxPlainBtn(
                 flxText(loc.ui("brain.scan_local_tools"), 12, .medium, p.textSecondary)
                     .flxPad(.horizontal, 8).flxFrame(height: 28)

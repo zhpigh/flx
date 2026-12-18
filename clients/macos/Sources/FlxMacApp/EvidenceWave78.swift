@@ -41,7 +41,14 @@ extension EvidenceScreenshotExporter {
             section: .aiModels
         )
 
-        // 3. Simplified Settings -> Advanced (Light) & RTL Arabic General (Light)
+        // 3. Simplified Settings -> General (zh-CN), Advanced (Light) & RTL Arabic General (Light)
+        try renderSettingsWindow(
+            filename: "settings-general-zh.png",
+            to: outputDir,
+            theme: .light,
+            locale: "zh-CN",
+            section: .general
+        )
         try renderSettingsWindow(
             filename: "advanced-light.png",
             to: outputDir,

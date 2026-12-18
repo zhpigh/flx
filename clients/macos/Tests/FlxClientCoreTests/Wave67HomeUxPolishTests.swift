@@ -181,7 +181,7 @@ final class Wave67HomeUxPolishTests: XCTestCase {
             activeLeases: 0, activeIsolatedProxies: 0, sysproxyEnabled: true, lastRttMs: 42
         )
         XCTAssertEqual(vm.defaultExitDisplayName(), "优选线路 1")
-        XCTAssertEqual(vm.autoSelectRowSubtitle(), "当前: 优选线路 1")
+        XCTAssertEqual(vm.autoSelectRowSubtitle(), "当前：优选线路 1")
     }
 
     // 4. Home quick-switch picks Top 4 lowest-latency routable nodes and keeps active concrete exit visible

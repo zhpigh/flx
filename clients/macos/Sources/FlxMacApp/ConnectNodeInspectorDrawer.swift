@@ -125,11 +125,9 @@ struct ConnectNodeDetailCard: View {
         }
 
         var detailRows: [AnyView] = [
-            detailRow(label: localeStore.ui("inspector.group"), valueView: flxText(groupTitle, 12, .medium, palette.textPrimary).flxLineLimit(1)),
-            flxDivider(palette.hairline),
-            detailRow(label: localeStore.ui("inspector.protocol"), valueView: CraftProtocolBadge(label: node.protocolShortBadge, palette: palette))
+            detailRow(label: localeStore.ui("inspector.group"), valueView: flxText(groupTitle, 12, .medium, palette.textPrimary).flxLineLimit(1))
         ]
-        if !node.server.isEmpty {
+        if !node.server.isEmpty || !node.protocolShortBadge.isEmpty {
             detailRows.append(flxDivider(palette.hairline))
             detailRows.append(
                 _flxPlainBtn(flxHList(spacing: 5, [
@@ -143,12 +141,18 @@ struct ConnectNodeDetailCard: View {
             if showAdvancedDetails {
                 detailRows.append(flxDivider(palette.hairline))
                 detailRows.append(
-                    detailRow(
-                        label: localeStore.ui("inspector.server"),
-                        valueView: flxNumericText("\(Self.desensitizedHost(node.server)):\(node.port)", 11.5, .regular, palette.textSecondary)
-                            .flxLineLimit(1, trunc: .middle).ltrTechnicalField()
-                    )
+                    detailRow(label: localeStore.ui("inspector.protocol"), valueView: CraftProtocolBadge(label: node.protocolShortBadge, palette: palette))
                 )
+                if !node.server.isEmpty {
+                    detailRows.append(flxDivider(palette.hairline))
+                    detailRows.append(
+                        detailRow(
+                            label: localeStore.ui("inspector.server"),
+                            valueView: flxNumericText("\(Self.desensitizedHost(node.server)):\(node.port)", 11.5, .regular, palette.textSecondary)
+                                .flxLineLimit(1, trunc: .middle).ltrTechnicalField()
+                        )
+                    )
+                }
             }
         }
 

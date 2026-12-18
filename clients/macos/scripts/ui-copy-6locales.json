@@ -3272,7 +3272,7 @@
     },
     "nodes.auto_select_sub_current": {
       "en": "Current: {node}",
-      "zh-Hans": "当前: {node}",
+      "zh-Hans": "当前：{node}",
       "zh-Hant": "目前：{node}",
       "ja": "現在: {node}",
       "de": "Aktuell: {node}",
@@ -5859,7 +5859,7 @@
       "zh-Hant": "AI 與模型",
       "ja": "AI とモデル",
       "de": "KI & Modelle",
-      "ar": "الذكاء الاصطناعي والنماذج"
+      "ar": "الذكاء والنماذج"
     },
     "settings.ai_models_title": {
       "en": "Shared AI & Model Configuration",
@@ -8299,7 +8299,7 @@
       "zh-Hant": "AI 與模型",
       "ja": "AI とモデル",
       "de": "KI & Modelle",
-      "ar": "الذكاء الاصطناعي والنماذج",
+      "ar": "الذكاء والنماذج",
       "ko": "AI 및 모델",
       "fr": "IA et modèles",
       "es": "IA y modelos",
@@ -8312,7 +8312,7 @@
       "zh-Hans": "系统权限",
       "zh-Hant": "系統權限",
       "ja": "システム権限",
-      "de": "Systemberechtigungen",
+      "de": "Berechtigungen",
       "ar": "أذونات النظام",
       "ko": "시스템 권한",
       "fr": "Autorisations",
@@ -8322,11 +8322,11 @@
       "hi": "सिस्टम अनुमतियाँ"
     },
     "iceberg.nav.feedback": {
-      "en": "Feedback & Suggestions",
+      "en": "Feedback",
       "zh-Hans": "问题与建议",
       "zh-Hant": "問題與建議",
       "ja": "フィードバック",
-      "de": "Feedback & Vorschläge",
+      "de": "Feedback",
       "ar": "الملاحظات والاقتراحات",
       "ko": "피드백",
       "fr": "Commentaires",

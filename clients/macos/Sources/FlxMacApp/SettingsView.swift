@@ -93,6 +93,7 @@ struct SettingsWindowContent: View {
 /// zero nested sidebars, zero duplicate Advanced panels, single listen-port truth source).
 struct SettingsView: View {
     private static let sidebarWidth: CGFloat = 196
+    private static let rtlSidebarWidth: CGFloat = 212
 
     @ObservedObject var viewModel: AppViewModel
     @ObservedObject var themeController: ThemeController
@@ -110,13 +111,6 @@ struct SettingsView: View {
         let nextCanon = SovereignLanguages.normalizeStandardCode(next)
         guard localeStore.canonicalLanguageCode != nextCanon else { return }
         flxTask { await viewModel.setLocalePreference(nextCanon); flashSavedBadge() }
-    }
-
-    private func langMenuItem(_ title: String, code: String) -> AnyView {
-        let selected = localeStore.canonicalLanguageCode == code
-        return AnyView(Button { selectLocale(code) } label: {
-            if selected { Label(title, systemImage: "checkmark") } else { Text(title) }
-        })
     }
 
     var body: AnyView {
@@ -177,15 +171,17 @@ struct SettingsView: View {
 
     private func settingsSidebar(_ p: FlxCraftPalette) -> AnyView {
         let navRows = viewModel.visibleSettingsSections.map { sidebarItemButton($0, palette: p) }
+        let effectiveWidth = localeStore.direction == .rtl ? Self.rtlSidebarWidth : Self.sidebarWidth
+        let sidebarFill = p.isDark ? Color(hex: 0x0F0F0F) : p.listColumn
         return flxVList(alignment: .leading, spacing: 0, [
             flxText(localeStore.ui("settings.title"), 14, .semibold, p.textPrimary).flxTrack(-0.2)
                 .flxPad(EdgeInsets(top: 44, leading: 16, bottom: 10, trailing: 16)),
-            flxScroll(.vertical, indicators: false, flxVList(alignment: .leading, spacing: 2, navRows).flxPad(.horizontal, 10))
+            flxScroll(.vertical, indicators: false, flxVList(alignment: .leading, spacing: 2, navRows).flxPad(.horizontal, 8))
                 .flxFlexFrame(maxWidth: .infinity, maxHeight: .infinity),
             flxDivider(p.hairline).flxPad(.horizontal, 14),
             IcebergSettingsUI.cmdKFooter(viewModel: viewModel, localeStore: localeStore, palette: p)
                 .flxPad(EdgeInsets(top: 6, leading: 8, bottom: 10, trailing: 8))
-        ]).flxFrame(width: Self.sidebarWidth).flxFlexFrame(maxHeight: .infinity).flxFillBg(p.listColumn)
+        ]).flxFrame(width: effectiveWidth).flxFlexFrame(maxHeight: .infinity).flxFillBg(sidebarFill)
     }
 
     private func sidebarItemButton(_ section: SettingsSection, palette p: FlxCraftPalette) -> AnyView {
@@ -196,11 +192,11 @@ struct SettingsView: View {
         let row: [AnyView] = [
             flxIcon(section.symbolName, 13, isSelected ? .semibold : .regular, fg).flxFrame(width: 17, alignment: .center),
             flxText(title, 12.5, isSelected ? .semibold : .medium, fg).flxLineLimit(1),
-            flxSpacer(4)
+            flxSpacer(0)
         ]
         return _flxPlainBtn(
             flxHList(spacing: 8, row).flxFlexFrame(maxWidth: .infinity, alignment: .leading)
-                .flxPad(.horizontal, 10).flxFrame(height: 32)
+                .flxPad(.horizontal, 9).flxFrame(height: 32)
                 .craftBg(isSelected ? p.sidebarSelectedFill : (isHovered ? p.rowHoverFill : .clear), radius: 8).flxShapeRR(8)
         ) {
             viewModel.selectSettingsSection(section)
@@ -259,23 +255,26 @@ struct SettingsView: View {
     private var languageRow: AnyView {
         let p = palette
         let options = localeStore.canonicalSelectorOptions
-        let systemOpt = options.first
-        let concreteOpts = Array(options.dropFirst())
+        let selectedCode = localeStore.canonicalLanguageCode
+        let selectedLabel = localeStore.selectedLanguageDisplayLabel
+        let a11yTitle = localeStore.ui("prefs.language")
         let picker = flxHList(spacing: 8, [
-            flxText(localeStore.selectedLanguageDisplayLabel, 12.5, .medium, p.textPrimary).flxLineLimit(1, trunc: .tail),
+            flxText(selectedLabel, 12.5, .medium, p.textPrimary).flxLineLimit(1, trunc: .tail),
             flxIcon("chevron.up.chevron.down", 10, .medium, p.textSecondary)
         ]).flxPad(.horizontal, 12).flxFrame(height: 28)
         .craftBoxSurface(fill: isLanguageMenuHovered ? p.rowHoverFill : p.inputFill, border: p.cardBorder, radius: 8, lineWidth: 0.5)
+        .accessibilityHidden(true)
         .overlay {
-            Menu {
-                if let sys = systemOpt {
-                    langMenuItem(sys.label, code: sys.code)
-                    Divider()
-                }
-                ForEach(concreteOpts) { opt in langMenuItem(opt.label, code: opt.code) }
-            } label: { Color.clear }
-            .menuStyle(.borderlessButton).menuIndicator(.hidden).flxFlexFrame(maxWidth: .infinity, maxHeight: .infinity)
-        }.flxShapeRR(8).flxA11yLabel(localeStore.ui("prefs.language")).flxHover { isLanguageMenuHovered = $0 }
+            SilentLanguagePopUpButton(
+                options: options,
+                selectedCode: selectedCode,
+                accessibilityTitle: a11yTitle,
+                onSelect: selectLocale
+            )
+            .flxFlexFrame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+        .flxShapeRR(8)
+        .flxHover { isLanguageMenuHovered = $0 }
         return labeledRow(icon: "globe", titleKey: "prefs.language", trailing: picker).flxPad(.horizontal, 16).flxFrame(height: 52)
     }
 
@@ -339,5 +338,61 @@ struct SettingsView: View {
     private func flashSavedBadge() {
         showSavedIndicator = true
         flxTask { try? await Task.sleep(nanoseconds: 1_800_000_000); await MainActor.run { showSavedIndicator = false } }
+    }
+}
+
+/// Native AppKit `NSPopUpButton` overlay that exposes standard `AXPopUpButton` + `AXValue`
+/// and real `NSMenu` selection while drawing zero AppKit Aqua chrome (100% Strategy B monochrome).
+final class SilentPopUpButton: NSPopUpButton {
+    var customAccessibilityLabel: String = ""
+    override var focusRingType: NSFocusRingType { get { .none } set {} }
+    override func draw(_ dirtyRect: NSRect) {}
+    override func accessibilityLabel() -> String? { customAccessibilityLabel }
+    override func accessibilityValue() -> Any? { selectedItem?.title }
+}
+
+private struct SilentLanguagePopUpButton: NSViewRepresentable {
+    let options: [SovereignLanguageOption]
+    let selectedCode: String
+    let accessibilityTitle: String
+    let onSelect: (String) -> Void
+
+    final class Coordinator: NSObject {
+        var onSelect: (String) -> Void
+        init(onSelect: @escaping (String) -> Void) { self.onSelect = onSelect }
+        @objc func selectionChanged(_ sender: NSPopUpButton) {
+            if let code = sender.selectedItem?.representedObject as? String { onSelect(code) }
+        }
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator(onSelect: onSelect) }
+
+    func makeNSView(context: Context) -> SilentPopUpButton {
+        let btn = SilentPopUpButton(frame: .zero, pullsDown: false)
+        btn.isBordered = false
+        btn.target = context.coordinator
+        btn.action = #selector(Coordinator.selectionChanged(_:))
+        makeNSViewMenu(btn)
+        return btn
+    }
+
+    func updateNSView(_ btn: SilentPopUpButton, context: Context) {
+        context.coordinator.onSelect = onSelect
+        makeNSViewMenu(btn)
+    }
+
+    private func makeNSViewMenu(_ btn: SilentPopUpButton) {
+        btn.customAccessibilityLabel = accessibilityTitle
+        btn.setAccessibilityTitle(accessibilityTitle)
+        let menu = NSMenu()
+        for (idx, opt) in options.enumerated() {
+            let item = NSMenuItem(title: opt.label, action: nil, keyEquivalent: "")
+            item.representedObject = opt.code
+            menu.addItem(item)
+            if idx == 0 && options.count > 1 { menu.addItem(.separator()) }
+        }
+        btn.menu = menu
+        if let match = menu.items.first(where: { ($0.representedObject as? String) == selectedCode }) { btn.select(match) }
+        btn.setAccessibilityValue(btn.selectedItem?.title)
     }
 }

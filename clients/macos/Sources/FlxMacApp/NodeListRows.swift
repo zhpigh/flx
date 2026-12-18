@@ -20,9 +20,9 @@ struct AutoSelectNodeRow: View {
     @State private var isHovered: Bool = false
 
     var body: AnyView {
-        var subItems: [AnyView] = []
-        if isActiveConnected { subItems.append(CraftStatusDot(color: palette.statusGreen, size: 5.5)) }
-        subItems.append(flxText(subtitle, 11, .regular, palette.textSecondary).flxLineLimit(1, trunc: .tail))
+        let subItems: [AnyView] = [
+            flxText(subtitle, 11, .regular, palette.textSecondary).flxLineLimit(1, trunc: .tail)
+        ]
 
         return _flxPlainBtn(
             flxHList(alignment: .center, spacing: 9, [

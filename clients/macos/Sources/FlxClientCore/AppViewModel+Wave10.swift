@@ -213,56 +213,12 @@ public extension AppViewModel {
 
     /// Concurrent TCP latency probe (`nodes.test_latency`) across routable user nodes or explicit targets.
     func testLatency(names: [String]? = nil) async {
-        let targetNames: [String]
-        if let names {
-            targetNames = names
-        } else {
-            let pool = routableUserNodes.isEmpty ? userNodes : routableUserNodes
-            targetNames = pool.map(\.name)
-        }
+        let targetNames = resolveLatencyProbeTargets(explicitNames: names)
         guard !targetNames.isEmpty else { return }
 
         isTestingLatency = true
         defer { isTestingLatency = false }
-
-        let env = await transport.testNodesLatency(
-            names: targetNames,
-            timeoutMs: 2500,
-            locale: localeStore.requestedLocale
-        )
-        lastEnvelope = env
-        if env.ok, let response = env.facts.decode(NodesLatencyResponse.self) {
-            for item in response.results {
-                if item.reachable, let rtt = item.rttMs, rtt > 0 {
-                    latencyByNode[item.name] = rtt
-                    latencyFailedNodes.remove(item.name)
-                } else if item.reachable {
-                    latencyByNode.removeValue(forKey: item.name)
-                    latencyFailedNodes.remove(item.name)
-                } else {
-                    latencyByNode.removeValue(forKey: item.name)
-                    latencyFailedNodes.insert(item.name)
-                }
-            }
-            let minRtt = response.results.compactMap(\.rttMs).filter { $0 > 0 }.min()
-            let detail = minRtt.map { "\($0) ms" }
-            appendRuntimeLog(
-                category: response.reachableCount > 0 ? .connection : .warning,
-                source: .connection,
-                summary: localeStore.ui(
-                    "logs.ev_latency_tested",
-                    params: ["ok": "\(response.reachableCount)", "total": "\(response.testedCount)"]
-                ),
-                detail: detail
-            )
-            await reconcileAutoSelectAfterLatencyTest()
-        } else if !env.ok {
-            appendRuntimeLog(
-                category: .warning,
-                source: .connection,
-                summary: localeStore.renderEnvelopeMessage(env)
-            )
-        }
+        await executeLatencyProbeBatches(targetNames)
     }
 
     /// Delete a user node safely via `nodes.remove`.

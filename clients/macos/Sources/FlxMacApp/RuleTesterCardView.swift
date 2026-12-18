@@ -41,20 +41,37 @@ func RuleTesterCardView(
             ForEach(quickTestAppNames, id: \.self) { appPickerButton(title: $0, value: $0) }
         }
     } label: {
-        flxText(appVal ?? localeStore.ui("rules.test_app_all"), 11.5, .medium, appVal == nil ? palette.textSecondary : palette.textPrimary).flxLineLimit(1)
+        flxHList(spacing: 4, [
+            flxText(appVal ?? localeStore.ui("rules.test_app_all"), 11.5, .medium, appVal == nil ? palette.textSecondary : palette.textPrimary).flxLineLimit(1),
+            flxIcon("chevron.up.chevron.down", 9, .medium, palette.textTertiary)
+        ])
     }
-    .flxBorderlessMenu().flxFixed(horizontal: true, vertical: true)
-    .flxPad(.horizontal, 9).flxFrame(height: 30)
-    .craftBoxSurface(fill: palette.cardSurface, border: palette.cardBorder, radius: 7)
+    .flxBorderlessMenu(hiddenIndicator: true).flxFixed(horizontal: true, vertical: true)
+    .flxPad(.horizontal, 8).flxFrame(height: 28)
     .flxHelp(localeStore.ui("rules.test_app_picker_help"))
 
-    var rows: [AnyView] = [
-        flxHList(spacing: 8, [
-            flxHList(spacing: 6, inputRow).flxPad(.horizontal, 10).flxFrame(height: 30).craftBoxSurface(fill: palette.inputFill, border: palette.hairline, radius: 7),
-            menuBtn,
-            CraftBorderedButton(title: localeStore.ui(viewModel.isTestingRule ? "rules.testing" : "rules.test_btn"), height: 30, horizontalPadding: 11, palette: palette, disabled: !canRunTest, action: onRunTest)
-        ])
-    ]
+    let testBtn = _flxPlainBtn(
+        flxText(localeStore.ui(viewModel.isTestingRule ? "rules.testing" : "rules.test_btn"), 11.5, .medium, canRunTest ? palette.textPrimary : palette.textTertiary)
+            .flxLineLimit(1)
+            .flxPad(.horizontal, 10).flxFrame(height: 26)
+            .craftBg(canRunTest ? palette.cardSecondary : .clear, radius: 6)
+            .flxShapeRR(6),
+        action: onRunTest
+    )
+    .flxDisabled(!canRunTest)
+    .flxFixed(horizontal: true, vertical: true)
+
+    let unifiedBar = flxHList(spacing: 8, [
+        flxHList(spacing: 6, inputRow),
+        Rectangle().fill(palette.hairline).flxFrame(width: 0.5, height: 18),
+        menuBtn,
+        Rectangle().fill(palette.hairline).flxFrame(width: 0.5, height: 18),
+        testBtn
+    ])
+    .flxPad(.leading, 12).flxPad(.trailing, 6).flxFrame(height: 38)
+    .craftElevatedCard(palette: palette, cornerRadius: 10)
+
+    var rows: [AnyView] = [unifiedBar]
     if let result = viewModel.lastRuleTestResult {
         let layer = viewModel.resolvedMatchedLayer(for: result)
         let tint: Color = layer == .antiSelfLockout ? palette.statusAmber : (layer == .nodePolicy ? palette.accent : (layer == .userRule ? palette.statusGreen : palette.textSecondary))
@@ -74,5 +91,5 @@ func RuleTesterCardView(
             flxText(errorText, 11.5, .regular, palette.statusRed).flxLineLimit(2)
         ]).flxPad(.leading, 2))
     }
-    return flxVList(alignment: .leading, spacing: 8, rows).flxPad(12).craftElevatedCard(palette: palette, cornerRadius: 11)
+    return flxVList(alignment: .leading, spacing: 8, rows)
 }

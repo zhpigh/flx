@@ -3,9 +3,9 @@
 import FlxClientCore
 import SwiftUI
 
-/// Unified top action bar for `ConnectView` (`Nodes` page):
-/// Strictly hosts `Test All`, `Refresh Subs`, and `Import Subscription` — zero duplication
-/// of Home's master switch, throughput telemetry, or routing mode segmented control.
+/// Focused top action bar for `ConnectView` (`Nodes` page):
+/// Hosts `Test All` only — subscription refresh & import stay strictly in the middle column
+/// (zero right-stage duplication of middle-column controls or Home's master switch).
 @MainActor @inline(never)
 func ConnectNodesActionBar(
     viewModel: AppViewModel,
@@ -23,28 +23,6 @@ func ConnectNodesActionBar(
         ) {
             flxTask { await viewModel.testLatency() }
         }.flxHelp(localeStore.ui("help.speed_test")),
-        CraftBorderedButton(
-            title: localeStore.ui(viewModel.isRefreshingSubscriptions ? "action.refreshing_subs" : "action.refresh_subs"),
-            systemImage: "arrow.triangle.2.circlepath",
-            height: 28,
-            horizontalPadding: 12,
-            palette: palette,
-            disabled: viewModel.subscriptions.isEmpty || viewModel.isRefreshingSubscriptions || viewModel.connectionPhase == .offline
-        ) {
-            flxTask { await viewModel.refreshAllSubscriptions() }
-        }.flxHelp(localeStore.ui("help.refresh_subs")),
-        flxSpacer(4),
-        CraftBorderedButton(
-            title: localeStore.ui("home.switch_hint_import_cta"),
-            systemImage: "plus",
-            height: 28,
-            horizontalPadding: 12,
-            palette: palette
-        ) {
-            viewModel.lastAddError = nil
-            viewModel.lastSubFetchResult = nil
-            viewModel.lastImportResult = nil
-            viewModel.isAddSheetPresented = true
-        }.flxHelp(localeStore.ui("add.title"))
+        flxSpacer(4)
     ])
 }

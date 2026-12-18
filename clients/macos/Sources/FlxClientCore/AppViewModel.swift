@@ -171,11 +171,11 @@ public final class AppViewModel: ObservableObject {
     private var hydratedRulesVersion: UInt64 = 0
     private var hydratedLogsVersion: UInt64 = 0
     private var hydratedSubsVersion: UInt64 = 0
-    internal var isReconcilingModeOverride: Bool = false
-    internal var didMigrateLegacyNodeOverrides: Bool = false
-    internal var subAutoRefreshFailedAt: [String: Date] = [:]
-    internal var isAutoRefreshingSub: Bool = false
+    internal var isReconcilingModeOverride: Bool = false; internal var didMigrateLegacyNodeOverrides: Bool = false
+    internal var subAutoRefreshFailedAt: [String: Date] = [:]; internal var isAutoRefreshingSub: Bool = false
     internal var didInitialSubFetchForAutoRefresh: Bool = false
+    internal var lastObservedDaemonLocale: String?; internal var lastObservedDaemonActiveLocale: String?
+    internal var localLocaleMutationUntil: Date?
 
     public init(
         transport: FlxRpcTransport = UdsRpcClient(),
@@ -224,8 +224,8 @@ public final class AppViewModel: ObservableObject {
         if let token = appNapActivityToken { ProcessInfo.processInfo.endActivity(token) }
     }
 
-    /// Start periodic background polling (1.5s interval) without redundant UI mutations.
-    public func startPolling(intervalNanoseconds: UInt64 = 1_500_000_000) {
+    /// Start periodic background polling (0.8s interval for <1s external locale/state hot sync) without redundant UI mutations.
+    public func startPolling(intervalNanoseconds: UInt64 = 800_000_000) {
         pollTask?.cancel()
         pollTask = Task { [weak self] in
             while !Task.isCancelled {
@@ -253,22 +253,16 @@ public final class AppViewModel: ObservableObject {
         let env = await transport.status(locale: localeStore.requestedLocale)
         lastEnvelope = env
 
-        if env.code == .daemonUnreachable {
-            handleDaemonUnreachable(env)
-            return false
-        }
-
+        if env.code == .daemonUnreachable { handleDaemonUnreachable(env); return false }
         if !env.ok {
             offlineSince = nil
             showToast(localeStore.renderEnvelopeMessage(env), tone: .error, logToRuntime: true)
             return false
         }
-
         offlineSince = nil
-        if connectionPhase != .connected {
-            connectionPhase = .connected
-        }
+        if connectionPhase != .connected { connectionPhase = .connected }
         syncAppNapActivity()
+        syncExternalDaemonLocaleIfNeeded(wireLocale: env.facts["locale"]?.stringValue, wireActiveLocale: env.facts["active_locale"]?.stringValue)
 
         if !force,
            status != nil,

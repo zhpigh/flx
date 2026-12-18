@@ -89,6 +89,7 @@ public extension AppViewModel {
 
     func setLocalePreference(_ pref: String) async {
         localeStore.setPreference(pref)
+        markLocalLocaleMutation()
         let icebergLang = SovereignPrefs.icebergLanguageCode(localeStore.preference)
         let cfgEnv = await transport.configSet(
             key: "general.language",
@@ -139,6 +140,7 @@ public extension AppViewModel {
         let langChanged = localeStore.canonicalLanguageCode != SovereignLanguages.normalizeStandardCode(nextLang)
         if langChanged {
             localeStore.setPreference(nextLang)
+            markLocalLocaleMutation()
         }
         _ = FlxRuntimeAppIconSync.shared.sync(for: themeController.resolvedTheme)
         guard themeChanged || langChanged else { return }
@@ -150,6 +152,70 @@ public extension AppViewModel {
                 reason: "sovereign prefs hot sync",
                 locale: self.localeStore.requestedLocale
             )
+        }
+    }
+
+    internal func markLocalLocaleMutation() {
+        lastObservedDaemonLocale = localeStore.canonicalLanguageCode
+        lastObservedDaemonActiveLocale = localeStore.activeCanonicalLanguageCode
+        localLocaleMutationUntil = nowProvider().addingTimeInterval(2.5)
+    }
+
+    /// Hot-syncs external `flxctl locale <tag>` / daemon `status.active_locale` changes into
+    /// `GlobalLocaleStore` & `UiCopyCatalog` so Main + Settings windows refresh live in `< 1s` (0 restart).
+    internal func syncExternalDaemonLocaleIfNeeded(wireLocale: String?, wireActiveLocale: String?) {
+        let rawLocale = wireLocale?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let rawActive = wireActiveLocale?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        guard !rawLocale.isEmpty || !rawActive.isEmpty else { return }
+
+        let normLocale = rawLocale.isEmpty ? nil : SovereignLanguages.normalizeStandardCode(rawLocale)
+        let normActive = rawActive.isEmpty ? nil : SovereignLanguages.normalizeStandardCode(rawActive)
+
+        if let guardUntil = localLocaleMutationUntil {
+            let currentCode = localeStore.canonicalLanguageCode
+            let currentActive = localeStore.activeCanonicalLanguageCode
+            let caughtUp = (normLocale == currentCode) || (normLocale == nil && normActive == currentActive)
+            if caughtUp {
+                localLocaleMutationUntil = nil
+            } else if nowProvider() < guardUntil {
+                return
+            } else {
+                localLocaleMutationUntil = nil
+            }
+        }
+
+        let prevLocale = lastObservedDaemonLocale
+        let prevActive = lastObservedDaemonActiveLocale
+        lastObservedDaemonLocale = normLocale
+        lastObservedDaemonActiveLocale = normActive
+
+        if prevLocale == nil && prevActive == nil {
+            if let explicit = normLocale, explicit != "system",
+               localeStore.canonicalLanguageCode == "system",
+               sovereignPrefsStore?.hasLoadedFile != true {
+                localeStore.setPreference(explicit)
+            }
+            return
+        }
+
+        let localeChanged = (normLocale != prevLocale)
+        let activeChanged = (normActive != prevActive)
+        guard localeChanged || activeChanged else { return }
+
+        let target: String
+        if localeChanged, let nextLoc = normLocale {
+            target = nextLoc
+        } else if let nextAct = normActive, (normLocale == nil || normLocale == "system") {
+            target = nextAct
+        } else if let nextLoc = normLocale {
+            target = nextLoc
+        } else {
+            return
+        }
+
+        if localeStore.canonicalLanguageCode != target {
+            localeStore.setPreference(target)
+            _ = sovereignPrefsStore?.write(language: target, theme: themeController.preference)
         }
     }
 

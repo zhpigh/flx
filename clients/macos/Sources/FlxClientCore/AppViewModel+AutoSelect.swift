@@ -42,12 +42,20 @@ public extension AppViewModel {
         return pool.first
     }
 
-    /// Effective concrete node backing the current default exit (resolves Auto Select to its live fastest node).
+    /// Effective concrete node backing the current default exit (resolves Auto Select & region auto groups to live fastest node).
     var effectiveDefaultExitNode: OutboundNode? {
         if isAutoSelectOutbound {
             return autoSelectFastestNode
         }
-        return activeOutboundNode
+        if let active = activeOutboundNode {
+            return active
+        }
+        if let sel = status?.selectedOutbound, sel.lowercased().hasPrefix("auto:"),
+           let winner = regionGroup(for: sel)?.fastestNode,
+           let matched = nodes.first(where: { $0.name == winner }) {
+            return matched
+        }
+        return status == nil ? autoSelectFastestNode : nil
     }
 
     /// Human-friendly default exit title used on Home & Nodes headers:
@@ -202,6 +210,100 @@ public extension AppViewModel {
             }
         } else {
             await refreshRules()
+        }
+    }
+
+    /// Prioritizes the active Home exit node first so the route capsule updates immediately,
+    /// while skipping airport info placeholder nodes when probing all nodes.
+    internal func resolveLatencyProbeTargets(explicitNames: [String]?) -> [String] {
+        var targets: [String]
+        if let explicitNames {
+            targets = explicitNames
+        } else {
+            let pool = routableUserNodes.isEmpty ? userNodes : routableUserNodes
+            targets = pool.map(\.name)
+        }
+        if explicitNames == nil,
+           let active = effectiveDefaultExitNode,
+           !active.isBuiltin,
+           let idx = targets.firstIndex(of: active.name), idx > 0 {
+            targets.remove(at: idx)
+            targets.insert(active.name, at: 0)
+        }
+        return targets
+    }
+
+    /// Probes latency in timeout-safe chunks (<= 32 nodes per RPC), clamping reachable sub-ms RTT to `>= 1 ms`
+    /// and marking unreachable/omitted/errored nodes `.timeout` so the Home route capsule never stays stuck at `—`.
+    internal func executeLatencyProbeBatches(_ targetNames: [String]) async {
+        let batchSize = 32
+        var totalTested = 0
+        var totalReachable = 0
+        var minPositiveRtt: UInt64?
+        var anyRpcFailed = false
+        var lastErrorMsg: String?
+
+        var offset = 0
+        while offset < targetNames.count {
+            let end = min(offset + batchSize, targetNames.count)
+            let chunk = Array(targetNames[offset..<end])
+            offset = end
+
+            let env = await transport.testNodesLatency(
+                names: chunk,
+                timeoutMs: 2500,
+                locale: localeStore.requestedLocale
+            )
+            lastEnvelope = env
+            if env.ok, let response = env.facts.decode(NodesLatencyResponse.self) {
+                var seen = Set<String>()
+                for item in response.results {
+                    seen.insert(item.name)
+                    if item.reachable {
+                        let effectiveRtt = max(UInt64(1), item.rttMs ?? 1)
+                        latencyByNode[item.name] = effectiveRtt
+                        latencyFailedNodes.remove(item.name)
+                        if let cur = minPositiveRtt { minPositiveRtt = min(cur, effectiveRtt) }
+                        else { minPositiveRtt = effectiveRtt }
+                    } else {
+                        latencyByNode.removeValue(forKey: item.name)
+                        latencyFailedNodes.insert(item.name)
+                    }
+                }
+                for name in chunk where !seen.contains(name) {
+                    if latencyByNode[name] == nil {
+                        latencyFailedNodes.insert(name)
+                    }
+                }
+                totalTested += max(response.testedCount, chunk.count)
+                totalReachable += response.reachableCount
+            } else {
+                anyRpcFailed = true
+                lastErrorMsg = localeStore.renderEnvelopeMessage(env)
+                for name in chunk where latencyByNode[name] == nil {
+                    latencyFailedNodes.insert(name)
+                }
+            }
+        }
+
+        if totalTested > 0 {
+            let summary = localeStore.ui(
+                "logs.ev_latency_tested",
+                params: ["ok": "\(totalReachable)", "total": "\(totalTested)"]
+            )
+            appendRuntimeLog(
+                category: totalReachable > 0 ? .connection : .warning,
+                source: .connection,
+                summary: summary,
+                detail: minPositiveRtt.map { "\($0) ms" }
+            )
+            if totalReachable == 0 {
+                showToast(summary, tone: .error, logToRuntime: false)
+            }
+            await reconcileAutoSelectAfterLatencyTest()
+        } else if anyRpcFailed, let msg = lastErrorMsg {
+            appendRuntimeLog(category: .warning, source: .connection, summary: msg)
+            showToast(msg, tone: .error, logToRuntime: false)
         }
     }
 

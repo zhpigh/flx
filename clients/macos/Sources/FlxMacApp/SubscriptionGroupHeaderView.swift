@@ -113,7 +113,6 @@ struct SubscriptionGroupHeader: View {
             flxIcon(isCollapsed ? "chevron.right" : "chevron.down", 9, .semibold, isHeaderHovered ? palette.textSecondary : palette.textTertiary).flxFrame(width: 10),
             flxText(displayTitle, 11.5, containsActiveOutbound ? .semibold : .medium, containsActiveOutbound || isHeaderHovered ? palette.textPrimary : palette.textSecondary).flxLineLimit(1)
         ]
-        if containsActiveOutbound { btnItems.append(CraftStatusDot(color: palette.statusGreen.opacity(0.9), size: 5)) }
         btnItems.append(flxNumericText("\(count)", 10.5, .regular, palette.textTertiary).ltrTechnicalField())
         btnItems.append(flxSpacer(4))
 

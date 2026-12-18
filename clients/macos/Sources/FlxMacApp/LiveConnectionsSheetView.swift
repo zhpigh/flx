@@ -13,7 +13,6 @@ struct LiveConnectionsSheetView: View {
     @ObservedObject var localeStore: GlobalLocaleStore
 
     @State private var hoveredConnId: String? = nil
-    @State private var isRefreshHovered: Bool = false
 
     private var palette: FlxCraftPalette { FlxCraftPalette.resolve(themeController.resolvedTheme) }
     private var st: Wave62LiveConnState { viewModel.liveConnState }
@@ -43,7 +42,7 @@ struct LiveConnectionsSheetView: View {
 
         return flxVList(alignment: .leading, spacing: 12, stack)
             .flxPad(.top, 36).flxPad(.horizontal, 24).flxPad(.bottom, 20)
-            .flxFlexFrame(maxWidth: .infinity, maxHeight: .infinity)
+            .flxFlexFrame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             .flxFillBg(p.stage)
             .environment(\.layoutDirection, layoutDir)
             .preferredColorScheme(themeController.preference.preferredColorScheme)
@@ -91,25 +90,12 @@ struct LiveConnectionsSheetView: View {
         let downBytes = st.stats?.totalDownloadBytes ?? st.connections.reduce(0) { $0 &+ $1.downloadBytes }
         let trafficText = "↑ \(LiveConnFormatter.formatBytes(upBytes))  ↓ \(LiveConnFormatter.formatBytes(downBytes))"
         let roamText = formattedRoamSummary()
-
         return flxHList(alignment: .center, spacing: 14, [
-            metricBlock(
-                label: localeStore.ui("liveconn.metric_active"),
-                value: "\(st.activeCount)",
-                mono: true, p: p
-            ),
+            metricBlock(label: localeStore.ui("liveconn.metric_active"), value: "\(st.activeCount)", mono: true, p: p),
             Rectangle().fill(p.hairline).flxFrame(width: 0.5, height: 28),
-            metricBlock(
-                label: localeStore.ui("liveconn.metric_traffic"),
-                value: trafficText,
-                mono: true, p: p
-            ),
+            metricBlock(label: localeStore.ui("liveconn.metric_traffic"), value: trafficText, mono: true, p: p),
             Rectangle().fill(p.hairline).flxFrame(width: 0.5, height: 28),
-            metricBlock(
-                label: localeStore.ui("liveconn.metric_roam"),
-                value: roamText,
-                mono: false, p: p
-            ),
+            metricBlock(label: localeStore.ui("liveconn.metric_roam"), value: roamText, mono: false, p: p),
             flxSpacer(8),
             CraftBorderedButton(
                 title: localeStore.ui(st.isRoaming ? "liveconn.action_roaming" : "liveconn.action_roam"),
@@ -119,14 +105,10 @@ struct LiveConnectionsSheetView: View {
             ) { flxTask { _ = await viewModel.triggerManualRoam() } },
             CraftBorderedButton(
                 title: localeStore.ui(st.isClosingAll ? "liveconn.action_closing_all" : "liveconn.action_close_all"),
-                systemImage: "xmark.circle",
-                destructive: true,
+                systemImage: "xmark.circle", destructive: true,
                 height: 28, horizontalPadding: 10, palette: p,
                 disabled: st.activeCount == 0 || st.isClosingAll || isOffline
-            ) {
-                st.isConfirmingCloseAll.toggle()
-                st.notifyChange()
-            }
+            ) { st.isConfirmingCloseAll.toggle(); st.notifyChange() }
         ])
         .flxPad(flxEdge(16, 12))
         .craftElevatedCard(palette: p, cornerRadius: 12)
@@ -225,15 +207,8 @@ struct LiveConnectionsSheetView: View {
             },
             flxSpacer(8),
             flxHList(spacing: 6, searchItems)
-                .flxPad(.horizontal, 10).flxFrame(width: 200, height: 28)
-                .craftBoxSurface(fill: p.inputFill, border: p.hairline, radius: 7, lineWidth: 0.5),
-            _flxPlainBtn(
-                flxIcon("arrow.clockwise", 12, .medium, isRefreshHovered ? p.textPrimary : p.textSecondary)
-                    .flxFrame(width: 28, height: 28)
-                    .craftBoxSurface(fill: isRefreshHovered ? p.rowHoverFill : p.cardSurface, border: p.cardBorder, radius: 7)
-            ) { flxTask { await viewModel.refreshLiveConnectionsSnapshot() } }
-                .flxHelp(localeStore.ui("liveconn.refresh"))
-                .flxHover { isRefreshHovered = $0 }
+                .flxPad(.horizontal, 10).flxFrame(width: 210, height: 28)
+                .craftBoxSurface(fill: p.inputFill, border: p.hairline, radius: 7, lineWidth: 0.5)
         ])
     }
 
@@ -265,10 +240,23 @@ struct LiveConnectionsSheetView: View {
             if idx > 0 { rows.append(flxDivider(p.hairline)) }
             rows.append(connectionRow(conn, p: p))
         }
-        return flxScroll(.vertical, indicators: true, flxLazyVList(spacing: 0, rows).flxPad(flxEdge(12, 4)))
+        let scrollableCard = flxScroll(.vertical, indicators: true, flxLazyVList(spacing: 0, rows).flxPad(flxEdge(12, 4)))
             .flxClip()
             .flxFlexFrame(maxWidth: .infinity, maxHeight: .infinity)
             .craftElevatedCard(palette: p, cornerRadius: 12)
+        if items.count > 24 {
+            return scrollableCard
+        }
+        let naturalCard = flxVList(spacing: 0, rows)
+            .flxPad(flxEdge(12, 4))
+            .flxFlexFrame(maxWidth: .infinity, alignment: .leading)
+            .craftElevatedCard(palette: p, cornerRadius: 12)
+        return AnyView(
+            ViewThatFits(in: .vertical) {
+                naturalCard
+                scrollableCard
+            }
+        )
     }
 
     private func connectionRow(_ conn: LiveConnRecord, p: FlxCraftPalette) -> AnyView {
@@ -351,7 +339,8 @@ struct LiveConnectionsSheetView: View {
                     .flxFlexFrame(maxWidth: 380)
             ])
         ])
-        .flxFlexFrame(maxWidth: .infinity, maxHeight: .infinity)
+        .flxFlexFrame(maxWidth: .infinity)
+        .flxPad(flxEdge(20, 44))
         .craftElevatedCard(palette: p, cornerRadius: 12)
     }
 
@@ -384,10 +373,18 @@ struct LiveConnectionsSheetView: View {
         }
         let payloadLabel: String
         switch rpRaw.lowercased() {
-        case "direct": payloadLabel = localeStore.ui("mode.direct")
+        case "direct", "china_direct": payloadLabel = localeStore.ui("mode.direct")
         case "reject": payloadLabel = localeStore.ui("rules.target.reject")
         case "global": payloadLabel = localeStore.ui("mode.global")
         case "dns": payloadLabel = "DNS"
+        case "github": payloadLabel = "GitHub"
+        case "gemini": payloadLabel = "Gemini"
+        case "openai": payloadLabel = "OpenAI"
+        case "claude": payloadLabel = "Claude"
+        case "youtube": payloadLabel = "YouTube"
+        case "google": payloadLabel = "Google"
+        case "telegram": payloadLabel = "Telegram"
+        case "discord": payloadLabel = "Discord"
         default: payloadLabel = rpRaw
         }
         return "\(typeLabel) · \(payloadLabel)"

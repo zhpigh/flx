@@ -15,14 +15,15 @@ enum IcebergSettingsUI {
     @inline(never)
     static func cmdKFooter(viewModel: AppViewModel, localeStore: GlobalLocaleStore, palette: FlxCraftPalette) -> AnyView {
         let p = palette
+        let isolatedShortcut = "\u{2066}⌘K\u{2069}"
         return _flxPlainBtn(
             flxHList(alignment: .center, spacing: 6, [
-                flxText(localeStore.ui("iceberg.nav.cmdk_hint", params: ["shortcut": "⌘K"]), 10.5, .regular, p.textSecondary)
-                    .flxTrack(-0.15)
+                flxText(localeStore.ui("iceberg.nav.cmdk_hint", params: ["shortcut": isolatedShortcut]), 10.5, .regular, p.textSecondary)
                     .flxLineLimit(2)
                     .flxFixed(horizontal: false, vertical: true)
                     .flxFlexFrame(maxWidth: .infinity, alignment: .leading),
-                flxText("⌘K", 10, .medium, p.textSecondary, .monospaced)
+                flxText(isolatedShortcut, 10, .medium, p.textSecondary, .monospaced)
+                    .ltrTechnicalField()
                     .flxPad(.horizontal, 6).flxFrame(height: 20)
                     .craftBoxSurface(fill: p.badgeFill, border: p.badgeBorder, radius: 6, lineWidth: 0.5)
             ]).flxPad(flxEdge(6, 8)).flxShapeRR(8)
