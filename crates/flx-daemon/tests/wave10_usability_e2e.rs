@@ -214,6 +214,7 @@ async fn wave10a_nodes_test_latency_real_tcp_probe_and_cache() {
     drop(tmp_listener);
 
     let (dir, handle, client) = spawn_test_daemon("lat", false, false).await;
+    handle.runtime.set_allow_loopback_sub_fetch_for_test(true);
     let payload = format!(
         "vless://550e8400-e29b-41d4-a716-446655440000@127.0.0.1:{}#Live-Node\n\
          vless://550e8400-e29b-41d4-a716-446655440000@127.0.0.1:{closed_port}#Dead-Node\n",

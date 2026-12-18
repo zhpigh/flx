@@ -323,6 +323,16 @@ async fn handle_brain_write(
                 let _ = rt.transfer_pipe.revoke_peer(w).await;
                 let _ = rt.stream_pipe.revoke_peer(w).await;
             }
+            {
+                let circles = rt.wave31.circles.read().await;
+                let mut fo = rt.wave31.exit_failover.write().await;
+                for c in circles.list_circles() {
+                    let _ = fo.revoke_exit_node(&c.circle_id, &receipt.device_id, &actor);
+                    for w in &receipt.cascaded_wearables {
+                        let _ = fo.revoke_exit_node(&c.circle_id, w, &actor);
+                    }
+                }
+            }
             (
                 kv_detail("device_id=", &receipt.device_id),
                 json!({

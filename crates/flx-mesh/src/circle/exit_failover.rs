@@ -151,18 +151,23 @@ impl CircleExitFailover {
             return self.fail_closed(circle_id, ExitDenyReason::NoHealthyExitInCircle);
         };
 
-        let eligible = |c: &CircleExitCandidate| -> Option<Ipv4Addr> {
+        let is_circle_healthy = |c: &CircleExitCandidate| -> Option<Ipv4Addr> {
             let ok = c.circle_id == circle_id
-                && c.peer_id != requester_peer_id
                 && !c.revoked
                 && c.healthy
                 && c.share_policy.target_group_id() == Some(group);
             ok.then(|| online.get(c.peer_id.as_str()).copied())
                 .flatten()
         };
+        let eligible = |c: &CircleExitCandidate| -> Option<Ipv4Addr> {
+            (c.peer_id != requester_peer_id)
+                .then(|| is_circle_healthy(c))
+                .flatten()
+        };
 
         let prev = self.active_by_circle.get(circle_id).cloned();
         let mut reason = ExitFailoverReason::PeerOfflineOrRemoved;
+        let mut preserve_active = false;
         if let Some(prev_id) = prev.as_deref()
             && let Some(prev_cand) = bucket.get(prev_id)
         {
@@ -176,7 +181,17 @@ impl CircleExitFailover {
                     None,
                 );
             }
-            reason = diagnose(prev_cand, &online, group);
+            if prev_id == requester_peer_id && is_circle_healthy(prev_cand).is_some() {
+                preserve_active = true;
+            } else {
+                reason = diagnose(prev_cand, &online, group);
+            }
+        } else if prev.is_none()
+            && bucket
+                .get(requester_peer_id)
+                .is_some_and(|c| is_circle_healthy(c).is_some())
+        {
+            preserve_active = true;
         }
 
         let mut ranked: Vec<(&CircleExitCandidate, Ipv4Addr)> = bucket
@@ -191,9 +206,26 @@ impl CircleExitFailover {
         });
 
         let Some((best, vip)) = ranked.first().copied() else {
+            if preserve_active {
+                return CircleExitVerdict::NoAvailableExit {
+                    circle_id: circle_id.to_string(),
+                    reason: ExitDenyReason::NoHealthyExitInCircle,
+                    cleared_previous_exit: None,
+                };
+            }
             return self.fail_closed(circle_id, ExitDenyReason::NoHealthyExitInCircle);
         };
         let best_clone = best.clone();
+        if preserve_active {
+            return selected(
+                circle_id,
+                &best_clone,
+                vip,
+                &circle.vpn_share_policy,
+                group,
+                None,
+            );
+        }
         self.active_by_circle
             .insert(circle_id.to_string(), best_clone.peer_id.clone());
 

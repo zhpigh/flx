@@ -1,11 +1,15 @@
 //! Structured, sanitized subscription import warnings (zero raw URL/token leakage).
 
+use std::net::{Ipv4Addr, Ipv6Addr};
+
 use serde::{Deserialize, Serialize};
 
 use crate::config::ConfigError;
 use crate::config::legacy::ImportReport;
 use crate::config::uri::parse_share_uri;
-use crate::subscription::guard::{MAX_SUBSCRIPTION_NODES, has_control_char};
+use crate::subscription::guard::{
+    MAX_SUBSCRIPTION_NODES, has_control_char, validate_imported_node_host_with_loopback,
+};
 
 /// Upper bound on stored warnings per subscription import to prevent memory amplification.
 pub const MAX_IMPORT_WARNINGS: usize = 64;
@@ -94,23 +98,106 @@ pub fn push_import_warning(list: &mut Vec<ImportWarning>, warning: ImportWarning
     }
 }
 
-/// Scrub node display names for warnings: strip control characters, refuse URI/secret patterns,
-/// and bound length to `MAX_WARNING_NAME_CHARS`.
+/// Scrub node display names for warnings: validate & redact against the FULL input FIRST
+/// (refusing any `scheme://`, query/credential delimiters, `user:pass`, or raw IP literals
+/// even when located past char 64), and only THEN truncate strictly on UTF-8 char boundaries.
 pub fn sanitize_warning_node_name(raw: &str) -> Option<String> {
-    let cleaned: String = raw
-        .chars()
-        .filter(|c| !c.is_control())
-        .take(MAX_WARNING_NAME_CHARS)
-        .collect();
-    let trimmed = cleaned.trim();
-    if trimmed.is_empty()
-        || trimmed.contains("://")
-        || trimmed.contains('?')
-        || trimmed.contains('@')
+    let full_cleaned: String = raw.chars().filter(|c| !c.is_control()).collect();
+    let trimmed = full_cleaned.trim();
+    if trimmed.is_empty() || contains_sensitive_warning_pattern(trimmed) {
+        return None;
+    }
+    let bounded: String = trimmed.chars().take(MAX_WARNING_NAME_CHARS).collect();
+    let final_name = bounded.trim();
+    if final_name.is_empty() {
+        None
+    } else {
+        Some(final_name.to_string())
+    }
+}
+
+/// Return `Some(node_name)` for a rejected node warning ONLY when the warning classification
+/// and node name cannot echo an SSRF host, malformed credential, or raw server string.
+pub fn safe_warning_node_name<'a>(
+    code: ImportWarningCode,
+    node_name: &'a str,
+    server: &str,
+) -> Option<&'a str> {
+    if matches!(
+        code,
+        ImportWarningCode::SsrfHostRejected
+            | ImportWarningCode::MalformedNode
+            | ImportWarningCode::ControlCharRejected
+    ) {
+        return None;
+    }
+    let srv = server.trim().trim_start_matches('[').trim_end_matches(']');
+    if !srv.is_empty()
+        && node_name
+            .to_ascii_lowercase()
+            .contains(&srv.to_ascii_lowercase())
     {
         return None;
     }
-    Some(trimmed.to_string())
+    Some(node_name)
+}
+
+/// Build a fallback synthetic node name when a share URI or SIP008 entry has no remark/fragment.
+/// Never interpolates malformed credentials, URL tokens, or SSRF/non-global hosts into `node.name`.
+pub(crate) fn synthetic_node_name(prefix: &str, server: &str, port: u16) -> String {
+    let trimmed = server.trim();
+    let clean_global = !trimmed.is_empty()
+        && !has_control_char(trimmed)
+        && !trimmed.contains("://")
+        && !trimmed.contains('?')
+        && !trimmed.contains('@')
+        && !trimmed.contains('=')
+        && !trimmed.contains('&')
+        && validate_imported_node_host_with_loopback(trimmed, true, false).is_ok();
+    if clean_global {
+        format!("{prefix}-{trimmed}:{port}")
+    } else {
+        format!("{prefix}-node:{port}")
+    }
+}
+
+fn contains_sensitive_warning_pattern(s: &str) -> bool {
+    s.contains("://")
+        || s.contains('?')
+        || s.contains('@')
+        || s.contains('=')
+        || s.contains('&')
+        || contains_credential_colon(s)
+        || contains_raw_ip_literal(s)
+}
+
+fn contains_credential_colon(s: &str) -> bool {
+    let mut chars = s.chars().peekable();
+    let mut prev: Option<char> = None;
+    while let Some(cur) = chars.next() {
+        if cur == ':'
+            && prev.is_some_and(|p| !p.is_whitespace())
+            && chars.peek().is_some_and(|n| !n.is_whitespace())
+        {
+            return true;
+        }
+        prev = Some(cur);
+    }
+    false
+}
+
+fn contains_raw_ip_literal(s: &str) -> bool {
+    for seg in s.split(|c: char| !c.is_ascii_digit() && c != '.') {
+        if seg.contains('.') && seg.parse::<Ipv4Addr>().is_ok() {
+            return true;
+        }
+    }
+    for seg in s.split(|c: char| !c.is_ascii_hexdigit() && c != ':' && c != '.') {
+        if seg.matches(':').count() >= 2 && seg.parse::<Ipv6Addr>().is_ok() {
+            return true;
+        }
+    }
+    false
 }
 
 /// Classify a per-node validation or parsing `ConfigError` into a stable `ImportWarningCode`

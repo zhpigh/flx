@@ -19,7 +19,7 @@ use serde_json::Value;
 use crate::handlers::{err_env, parse_actor};
 use crate::handlers_ops::parse_plane_context;
 use crate::handlers_util::ok_connected;
-use crate::latency::probe_nodes_latency_core;
+use crate::latency::probe_nodes_latency_core_with_loopback;
 use crate::runtime::DaemonRuntime;
 
 pub(crate) async fn handle_nodes_remove(
@@ -158,7 +158,9 @@ pub(crate) async fn handle_nodes_test_latency(
             .collect(),
     };
 
-    let (results, core_results) = probe_nodes_latency_core(targets, timeout_ms).await;
+    let (results, core_results) =
+        probe_nodes_latency_core_with_loopback(targets, timeout_ms, rt.allow_loopback_sub_fetch())
+            .await;
     apply_probe_results_to_scorer(&core_results, &rt.adaptive_scorer);
 
     {

@@ -158,9 +158,11 @@ async fn run_sub_remove(
 
     if !removal.removed_names.is_empty() {
         let mut cache = rt.latency_cache.write().await;
+        let mut status_cache = rt.probe_status_cache.write().await;
         let mut failed = rt.failed_nodes.write().await;
         for name in &removal.removed_names {
             cache.remove(name);
+            status_cache.remove(name);
             failed.remove(name);
             rt.adaptive_scorer.remove_node(name);
         }

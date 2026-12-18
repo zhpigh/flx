@@ -268,15 +268,31 @@ pub(crate) fn build_tls_config(node: &OutboundNode, default_alpn: &[&str]) -> Tl
     }
 
     let has_reality = is_reality_node(opts);
-    if let Some(pin) = opts
-        .get("cert_sha256_pin")
-        .or_else(|| opts.get("pin_sha256"))
-        .or_else(|| opts.get("pin-sha256"))
-        .or_else(|| opts.get("pinSHA256"))
-        .or_else(|| opts.get("tls_fingerprint"))
-        .or_else(|| (!has_reality).then(|| opts.get("fingerprint")).flatten())
-    {
-        tls = tls.with_cert_sha256_pin(pin.clone());
+    let mut resolved_pin: Option<String> = None;
+    let mut pin_conflict = false;
+    for key in [
+        "cert_sha256_pin",
+        "pin_sha256",
+        "pin-sha256",
+        "pinSHA256",
+        "tls_fingerprint",
+    ] {
+        if let Some(val) = opts.get(key).map(|s| s.trim()).filter(|s| !s.is_empty()) {
+            match &resolved_pin {
+                None => resolved_pin = Some(val.to_string()),
+                Some(prev) if !prev.eq_ignore_ascii_case(val) => pin_conflict = true,
+                Some(_) => {}
+            }
+        }
+    }
+    if pin_conflict {
+        tls = tls.with_cert_sha256_pin("conflicting_cert_sha256_pin");
+    } else if let Some(pin) = resolved_pin.or_else(|| {
+        (!has_reality)
+            .then(|| opts.get("fingerprint").cloned())
+            .flatten()
+    }) {
+        tls = tls.with_cert_sha256_pin(pin);
     }
 
     if has_reality {

@@ -46,7 +46,7 @@ pub use singbox::{parse_singbox_json_report, parse_singbox_json_value};
 pub use sip008::{is_sip008_json_root, parse_sip008_json_report, parse_sip008_json_value};
 pub use warnings::{
     ImportWarning, ImportWarningCode, MAX_IMPORT_WARNINGS, classify_node_error,
-    push_import_warning, sanitize_warning_node_name,
+    push_import_warning, safe_warning_node_name, sanitize_warning_node_name,
 };
 
 /// Auto-detected subscription format (RSI #06 Serialize-only).
@@ -289,7 +289,8 @@ pub fn import_subscription_with_options(
         if let Err(err) = validate_and_sanitize_node(&mut node, opts.reject_non_global_hosts) {
             skipped_count += 1;
             let (code, reason) = classify_node_error(&err);
-            let w = ImportWarning::sanitized(code, idx, Some(&node.name), reason);
+            let raw_name = safe_warning_node_name(code, &node.name, &node.server);
+            let w = ImportWarning::sanitized(code, idx, raw_name, reason);
             if warnings.len() < MAX_IMPORT_WARNINGS {
                 warnings.push(w.summary_line());
             }

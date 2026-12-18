@@ -11,7 +11,9 @@ use crate::config::{
 };
 use crate::subscription::guard::{MAX_SUBSCRIPTION_NODES, has_control_char};
 use crate::subscription::normalize::normalize_protocol_node;
-use crate::subscription::warnings::{ImportWarning, ImportWarningCode, push_import_warning};
+use crate::subscription::warnings::{
+    ImportWarning, ImportWarningCode, push_import_warning, synthetic_node_name,
+};
 
 /// Returns `true` when `root` looks like a SIP008 JSON object (`{"servers": [...]}`).
 pub fn is_sip008_json_root(root: &Value) -> bool {
@@ -169,7 +171,7 @@ fn parse_sip008_server(item: &Value, index: usize) -> Result<OutboundNode, Impor
     };
     let name = raw_name
         .map(String::from)
-        .unwrap_or_else(|| format!("ss-{server}:{port}"));
+        .unwrap_or_else(|| synthetic_node_name("ss", &server, port));
     if has_control_char(&name)
         || has_control_char(&server)
         || has_control_char(method)
@@ -195,7 +197,7 @@ fn parse_sip008_server(item: &Value, index: usize) -> Result<OutboundNode, Impor
                 return Err(ImportWarning::sanitized(
                     ImportWarningCode::ControlCharRejected,
                     index,
-                    Some(&name),
+                    None,
                     "SIP008 plugin option contains forbidden control characters",
                 ));
             }

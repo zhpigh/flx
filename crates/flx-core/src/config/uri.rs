@@ -6,6 +6,7 @@ use base64::engine::general_purpose::{STANDARD, STANDARD_NO_PAD, URL_SAFE, URL_S
 use crate::config::{
     ConfigError, OutboundNode, OutboundProtocol, strip_reserved_transport_options,
 };
+use crate::subscription::warnings::synthetic_node_name;
 
 /// Parse a single standard share URI into a strongly typed `OutboundNode`.
 /// Supports: `vless://`, `hysteria2://` (`hy2://`), `ss://`, `trojan://`, `socks5://`, `http://` (`https://`).
@@ -86,7 +87,7 @@ fn parse_standard_uri(
 
     let name = fragment
         .filter(|s| !s.is_empty())
-        .unwrap_or_else(|| format!("{}-{server}:{port}", protocol.as_str()));
+        .unwrap_or_else(|| synthetic_node_name(protocol.as_str(), &server, port));
 
     let credential = if protocol.is_legacy_weak_crypto() {
         userinfo
@@ -140,7 +141,7 @@ fn parse_vmess_uri(rest: &str) -> Result<OutboundNode, ConfigError> {
             .map(str::trim)
             .filter(|s| !s.is_empty())
             .map(String::from)
-            .unwrap_or_else(|| format!("vmess-{server}:{port}"));
+            .unwrap_or_else(|| synthetic_node_name("vmess", &server, port));
         let mut opts = BTreeMap::new();
         for (k, dst) in [
             ("net", "type"),
@@ -224,7 +225,7 @@ fn parse_shadowsocks_uri(rest: &str) -> Result<OutboundNode, ConfigError> {
 
     let name = fragment
         .filter(|s| !s.is_empty())
-        .unwrap_or_else(|| format!("ss-{server}:{port}"));
+        .unwrap_or_else(|| synthetic_node_name("ss", &server, port));
 
     Ok(OutboundNode::new(
         name,

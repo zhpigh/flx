@@ -23,7 +23,8 @@ pub const CONTROL_WIRE_HEADER_LEN: usize = 35;
 /// Maximum payload bytes per UDP control frame (fits cleanly inside standard MTU).
 pub const MAX_CONTROL_PAYLOAD_BYTES: usize = 1_200;
 
-const MAX_REORDER_BUFFER: usize = 256;
+/// Maximum buffered out-of-order control frames ahead of `next_expected_seq`.
+pub const MAX_REORDER_BUFFER: usize = 256;
 const MAX_PEER_REPLAY_ENTRIES: usize = 256;
 
 /// Wire frame kind for reliable UDP control channel.
@@ -163,21 +164,29 @@ impl OrderedControlState {
             self.duplicates_ignored = self.duplicates_ignored.saturating_add(1);
             return true;
         }
-        if self.reorder_buf.len() >= MAX_REORDER_BUFFER {
+        let delivered = DeliveredControlFrame {
+            seq: frame.seq,
+            path_epoch: frame.path_epoch,
+            payload: frame.payload,
+        };
+        if frame.seq == self.next_expected_seq {
+            self.delivered.push(delivered);
+            self.next_expected_seq = self.next_expected_seq.saturating_add(1);
+            while let Some(next) = self.reorder_buf.remove(&self.next_expected_seq) {
+                self.delivered.push(next);
+                self.next_expected_seq = self.next_expected_seq.saturating_add(1);
+            }
+            return true;
+        }
+        if frame.seq
+            > self
+                .next_expected_seq
+                .saturating_add(MAX_REORDER_BUFFER as u64)
+            || self.reorder_buf.len() >= MAX_REORDER_BUFFER
+        {
             return false;
         }
-        self.reorder_buf.insert(
-            frame.seq,
-            DeliveredControlFrame {
-                seq: frame.seq,
-                path_epoch: frame.path_epoch,
-                payload: frame.payload,
-            },
-        );
-        while let Some(next) = self.reorder_buf.remove(&self.next_expected_seq) {
-            self.delivered.push(next);
-            self.next_expected_seq = self.next_expected_seq.saturating_add(1);
-        }
+        self.reorder_buf.insert(frame.seq, delivered);
         true
     }
 }

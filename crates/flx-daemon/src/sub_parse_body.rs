@@ -9,7 +9,8 @@ use flx_core::subscription::guard::{
     SubscriptionInfoMetadata, has_control_char, validate_and_sanitize_node_with_loopback,
 };
 use flx_core::subscription::warnings::{
-    ImportWarning, ImportWarningCode, MAX_IMPORT_WARNINGS, classify_node_error, push_import_warning,
+    ImportWarning, ImportWarningCode, MAX_IMPORT_WARNINGS, classify_node_error,
+    push_import_warning, safe_warning_node_name,
 };
 use flx_core::{
     GuardrailError, OutboundNode, is_hard_info_placeholder_node, is_info_placeholder_name,
@@ -148,10 +149,11 @@ pub(crate) fn parse_subscription_body_with_opts(
         {
             parsed.skipped_count += 1;
             let (code, reason) = classify_node_error(&err);
+            let raw_name = safe_warning_node_name(code, &node.name, &node.server);
             record_sanitized_warning(
                 &mut parsed.warnings,
                 &mut parsed.structured_warnings,
-                ImportWarning::sanitized(code, idx, Some(&node.name), reason),
+                ImportWarning::sanitized(code, idx, raw_name, reason),
             );
             continue;
         }

@@ -1,11 +1,9 @@
 //! Concurrent TCP latency prober backed by `BootstrapResolver` and bounded by a Semaphore (<= 16).
 
 use std::io::ErrorKind;
-use std::net::IpAddr;
 use std::sync::Arc;
 use std::time::Duration;
 
-use flx_core::subscription::guard::is_strict_loopback_ip;
 use flx_core::vec_map::VecMap;
 use flx_core::{
     NodeProbeResult, OutboundError, OutboundNode, OutboundProtocol, ProbeLatency, TcpLatencyProber,
@@ -212,17 +210,6 @@ fn outcome_to_result(node: OutboundNode, outcome: Result<Duration, String>) -> N
     }
 }
 
-fn is_strict_loopback_literal(server: &str) -> bool {
-    let trimmed = server.trim();
-    let unbracketed = trimmed
-        .strip_prefix('[')
-        .and_then(|s| s.strip_suffix(']'))
-        .unwrap_or(trimmed);
-    unbracketed
-        .parse::<IpAddr>()
-        .is_ok_and(is_strict_loopback_ip)
-}
-
 fn core_probe_to_result(node: &OutboundNode, res: &NodeProbeResult) -> NodeLatencyResult {
     match res.latency {
         ProbeLatency::ReachableMs(ms) => NodeLatencyResult {
@@ -268,64 +255,55 @@ fn core_probe_to_result(node: &OutboundNode, res: &NodeProbeResult) -> NodeLaten
 }
 
 /// Probe `targets` concurrently via Wave 79A's `flx_core::TcpLatencyProber` (`NonZeroU32` >= 1 ms
-/// ceiling, bounded Semaphore concurrency, strict SSRF host/DNS guards).
+/// ceiling, single bounded Semaphore concurrency `<= MAX_LATENCY_CONCURRENCY`, strict SSRF guards).
 ///
-/// Direct literal loopback nodes (`127.0.0.0/8` / `::1`) use `with_loopback_allowed_for_test()`
-/// without DNS lookups so local test proxies work while all domains & private/metadata IPs stay
-/// strictly SSRF-guarded.
+/// Production entry point: loopback targets are ALWAYS rejected (`allow_loopback_for_test = false`).
 pub async fn probe_nodes_latency_core(
     targets: Vec<OutboundNode>,
     timeout_ms: u64,
 ) -> (Vec<NodeLatencyResult>, Vec<NodeProbeResult>) {
+    probe_nodes_latency_core_with_loopback(targets, timeout_ms, false).await
+}
+
+/// Internal latency probe entry point permitting literal loopback targets ONLY when explicitly
+/// enabled by the daemon runtime's test-only flag (`DaemonRuntime::allow_loopback_sub_fetch`),
+/// using a single `TcpLatencyProber` so total concurrency never exceeds `MAX_LATENCY_CONCURRENCY`.
+pub(crate) async fn probe_nodes_latency_core_with_loopback(
+    targets: Vec<OutboundNode>,
+    timeout_ms: u64,
+    allow_loopback_for_test: bool,
+) -> (Vec<NodeLatencyResult>, Vec<NodeProbeResult>) {
     let mut slots: Vec<Option<NodeLatencyResult>> = vec![None; targets.len()];
-    let mut external_idx = Vec::new();
-    let mut external_nodes = Vec::new();
-    let mut loopback_idx = Vec::new();
-    let mut loopback_nodes = Vec::new();
+    let mut probe_idx = Vec::new();
+    let mut probe_nodes = Vec::new();
 
     for (idx, node) in targets.iter().enumerate() {
         if let Some(res) = short_circuit_builtin(node) {
             slots[idx] = Some(res);
-        } else if is_strict_loopback_literal(&node.server) {
-            loopback_idx.push(idx);
-            loopback_nodes.push(node.clone());
         } else {
-            external_idx.push(idx);
-            external_nodes.push(node.clone());
+            probe_idx.push(idx);
+            probe_nodes.push(node.clone());
         }
     }
 
-    let base_cfg = TcpLatencyProberConfig {
+    let mut cfg = TcpLatencyProberConfig {
         max_concurrency: MAX_LATENCY_CONCURRENCY,
         timeout: Duration::from_millis(timeout_ms),
-        allow_loopback_for_test: false,
+        ..TcpLatencyProberConfig::default()
     };
-    let ext_prober = TcpLatencyProber::new(base_cfg);
-    let lb_prober = TcpLatencyProber::new(base_cfg.with_loopback_allowed_for_test());
-
-    let (ext_res, lb_res) = tokio::join!(
-        async {
-            if external_nodes.is_empty() {
-                Vec::new()
-            } else {
-                ext_prober.probe_nodes(&external_nodes).await
-            }
-        },
-        async {
-            if loopback_nodes.is_empty() {
-                Vec::new()
-            } else {
-                lb_prober.probe_nodes(&loopback_nodes).await
-            }
-        }
-    );
-
-    let mut core_results = Vec::with_capacity(ext_res.len() + lb_res.len());
-    for (idx, probe) in external_idx.into_iter().zip(ext_res) {
-        slots[idx] = Some(core_probe_to_result(&targets[idx], &probe));
-        core_results.push(probe);
+    if allow_loopback_for_test {
+        cfg = cfg.with_loopback_allowed_for_test();
     }
-    for (idx, probe) in loopback_idx.into_iter().zip(lb_res) {
+    let prober = TcpLatencyProber::new(cfg);
+
+    let probed = if probe_nodes.is_empty() {
+        Vec::new()
+    } else {
+        prober.probe_nodes(&probe_nodes).await
+    };
+
+    let mut core_results = Vec::with_capacity(probed.len());
+    for (idx, probe) in probe_idx.into_iter().zip(probed) {
         slots[idx] = Some(core_probe_to_result(&targets[idx], &probe));
         core_results.push(probe);
     }
