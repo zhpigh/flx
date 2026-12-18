@@ -6,11 +6,7 @@ import Foundation
 
 /// Genuine macOS capabilities used by flx (strictly scoped — zero irrelevant system permissions).
 public enum FlxPermissionKind: Int, CaseIterable, Sendable {
-    case networkTakeover = 0
-    case localNetworkMesh = 1
-    case launchAtLogin = 2
-    case notifications = 3
-    case camera = 4
+    case networkTakeover = 0, localNetworkMesh = 1, launchAtLogin = 2, notifications = 3, camera = 4
 
     private static let keys = ["network_takeover", "local_network", "launch_at_login", "notifications", "camera"]
     private static let symbols = ["network", "laptopcomputer.and.iphone", "power.circle", "bell", "qrcode.viewfinder"]
@@ -18,16 +14,11 @@ public enum FlxPermissionKind: Int, CaseIterable, Sendable {
     private static let fallbackIdx = [1, 4, 4, 8, 4]
 
     public var key: String { Self.keys[rawValue] }
-
-    public init?(key: String) {
-        guard let idx = Self.keys.firstIndex(of: key) else { return nil }
-        self.init(rawValue: idx)
-    }
-
+    public init?(key: String) { guard let idx = Self.keys.firstIndex(of: key) else { return nil }; self.init(rawValue: idx) }
     fileprivate var bitMask: UInt8 { 1 << UInt8(rawValue) }
-    public var titleKey: String { "perm." + key + ".title" }
-    public var descriptionKey: String { "perm." + key + ".desc" }
-    public var privacyKey: String { "perm." + key + ".privacy" }
+    public var titleKey: String { "perm.\(key).title" }
+    public var descriptionKey: String { "perm.\(key).desc" }
+    public var privacyKey: String { "perm.\(key).privacy" }
     public var symbolName: String { Self.symbols[rawValue] }
     public var primarySettingsDeepLink: String { FlxPermissionDeepLink.prefix + FlxPermissionDeepLink.targets[Self.primaryIdx[rawValue]] }
     public var fallbackSettingsDeepLink: String { FlxPermissionDeepLink.prefix + FlxPermissionDeepLink.targets[Self.fallbackIdx[rawValue]] }
@@ -35,16 +26,9 @@ public enum FlxPermissionKind: Int, CaseIterable, Sendable {
 
 /// Three-state read-only capability status displayed in Settings -> Permissions.
 public enum FlxPermissionStatus: UInt8, Equatable, Sendable {
-    case enabled = 0
-    case notEnabled = 1
-    case optional = 2
-
+    case enabled = 0, notEnabled = 1, optional = 2
     public var labelKey: String {
-        switch self {
-        case .enabled: return "perm.status.enabled"
-        case .notEnabled: return "perm.status.not_enabled"
-        case .optional: return "perm.status.optional"
-        }
+        self == .enabled ? "perm.status.enabled" : (self == .notEnabled ? "perm.status.not_enabled" : "perm.status.optional")
     }
 }
 
@@ -65,8 +49,7 @@ public enum FlxPermissionDeepLink {
         guard raw.hasPrefix(prefix), !raw.contains(".."), !raw.contains("#"),
               raw.rangeOfCharacter(from: .whitespacesAndNewlines) == nil else { return nil }
         let suffix = String(raw.dropFirst(prefix.count))
-        guard targets.contains(suffix), let url = URL(string: raw),
-              url.scheme == "x-apple.systempreferences" else { return nil }
+        guard targets.contains(suffix), let url = URL(string: raw), url.scheme == "x-apple.systempreferences" else { return nil }
         return url
     }
 }
@@ -74,16 +57,12 @@ public enum FlxPermissionDeepLink {
 /// Read-only preflight probe closure. Implementations MUST NEVER trigger system prompts.
 public typealias FlxPermissionProbe = @Sendable (FlxPermissionKind) -> FlxPermissionStatus
 
-/// Unified `sovereign.permissions.v1` permission center for flx on macOS:
-/// - Zero cold-launch system prompts (strictly read-only `preflight()`)
-/// - At most one gentle Just-in-Time Pre-Prompt at a time (no carpet-bombing)
-/// - Automatic `NSApplication.didBecomeActiveNotification` refresh & hot-mount on return
-/// - Strict deep-link allowlist validation with safe fallback
+/// Thin in-process macOS bridge for `sovereign.permissions.v1`:
+/// read-only TCC preflight, single Just-in-Time Pre-Prompt, `didBecomeActive` hot-mount, allowlisted `NSWorkspace` jumps.
 @MainActor
 public final class FlxPermissionCenter {
     public static let acknowledgedDefaultsKey = "flx.macos.perm_acknowledged.v1"
 
-    // Packed 2-bit status per FlxPermissionKind (initial: all .optional == 2 -> 0b10_10_10_10_10 = 0x2AA).
     private var packedStatuses: UInt16 = 0x02AA
     public var activePrePrompt: FlxPermissionKind?
     public private(set) var hotMountCount: Int = 0
@@ -93,12 +72,11 @@ public final class FlxPermissionCenter {
     private let defaults: UserDefaults
     private let openURL: @Sendable (URL) -> Bool
     private var probe: FlxPermissionProbe
-    private var hasInitialPreflight: Bool = false
+    private var hasInitialPreflight = false
     private var acknowledgedMask: UInt8 = 0
     private var dismissedMask: UInt8 = 0
     private var pendingConfirmAction: (@MainActor () -> Void)?
-    private var pendingHotMountKind: FlxPermissionKind?
-    private var pendingHotMountAction: (@MainActor () -> Void)?
+    private var pendingHotMount: (kind: FlxPermissionKind, action: @MainActor () -> Void)?
     private var activationObserver: NSObjectProtocol?
     private weak var observedCenter: NotificationCenter?
 
@@ -107,62 +85,45 @@ public final class FlxPermissionCenter {
     internal var onStateChange: (@MainActor () -> Void)?
 
     public init(
-        probe: @escaping FlxPermissionProbe = FlxPermissionCenter.defaultReadOnlyProbe,
+        probe: @escaping FlxPermissionProbe = { FlxPermissionCenter.defaultReadOnlyProbe($0) },
         defaults: UserDefaults = .standard,
         openURL: @escaping @Sendable (URL) -> Bool = { NSWorkspace.shared.open($0) }
     ) {
-        self.probe = probe
-        self.defaults = defaults
-        self.openURL = openURL
-        if let saved = defaults.stringArray(forKey: Self.acknowledgedDefaultsKey) {
-            for raw in saved { if let k = FlxPermissionKind(key: raw) { acknowledgedMask |= k.bitMask } }
+        self.probe = probe; self.defaults = defaults; self.openURL = openURL
+        for raw in defaults.stringArray(forKey: Self.acknowledgedDefaultsKey) ?? [] {
+            if let k = FlxPermissionKind(key: raw) { acknowledgedMask |= k.bitMask }
         }
     }
 
-    deinit { if let obs = activationObserver, let center = observedCenter { center.removeObserver(obs) } }
+    deinit { if let obs = activationObserver { observedCenter?.removeObserver(obs) } }
 
     public nonisolated static func defaultReadOnlyProbe(_ kind: FlxPermissionKind) -> FlxPermissionStatus {
         probeLive(kind, sysProxyOn: false, localNet: .optional, loginManager: NativeLaunchAtLoginManager())
     }
 
     internal nonisolated static func probeLive(
-        _ kind: FlxPermissionKind,
-        sysProxyOn: Bool,
-        localNet: FlxPermissionStatus,
-        loginManager: LaunchAtLoginManaging
+        _ kind: FlxPermissionKind, sysProxyOn: Bool, localNet: FlxPermissionStatus, loginManager: LaunchAtLoginManaging
     ) -> FlxPermissionStatus {
         switch kind {
         case .networkTakeover: return sysProxyOn ? .enabled : .notEnabled
         case .localNetworkMesh: return localNet
         case .launchAtLogin:
-            switch loginManager.currentState() {
-            case .enabled: return .enabled
-            case .requiresApproval: return .notEnabled
-            case .disabled: return .optional
-            }
+            let s = loginManager.currentState()
+            return s == .enabled ? .enabled : (s == .requiresApproval ? .notEnabled : .optional)
         case .notifications: return .optional
         case .camera:
             switch AVCaptureDevice.authorizationStatus(for: .video) {
             case .authorized: return .enabled
             case .denied, .restricted: return .notEnabled
-            case .notDetermined: return .optional
-            @unknown default: return .optional
+            default: return .optional
             }
         }
     }
 
-    public func updateProbe(_ nextProbe: @escaping FlxPermissionProbe) { self.probe = nextProbe }
-
+    public func updateProbe(_ nextProbe: @escaping FlxPermissionProbe) { probe = nextProbe }
     public func status(for kind: FlxPermissionKind) -> FlxPermissionStatus {
-        let bits = UInt8((packedStatuses >> (kind.rawValue * 2)) & 0x3)
-        return FlxPermissionStatus(rawValue: bits) ?? .optional
+        FlxPermissionStatus(rawValue: UInt8((packedStatuses >> (kind.rawValue * 2)) & 0x3)) ?? .optional
     }
-
-    private func setStatus(_ value: FlxPermissionStatus, for kind: FlxPermissionKind) {
-        let shift = kind.rawValue * 2
-        packedStatuses = (packedStatuses & ~(UInt16(0x3) << shift)) | (UInt16(value.rawValue) << shift)
-    }
-
     public func isAcknowledged(_ kind: FlxPermissionKind) -> Bool { (acknowledgedMask & kind.bitMask) != 0 }
     public func wasDismissedThisSession(_ kind: FlxPermissionKind) -> Bool { (dismissedMask & kind.bitMask) != 0 }
 
@@ -172,72 +133,53 @@ public final class FlxPermissionCenter {
         for kind in FlxPermissionKind.allCases {
             let prev = status(for: kind)
             let current = probe(kind)
-            setStatus(current, for: kind)
-            if hasInitialPreflight && prev != .enabled && current == .enabled {
-                newlyMask |= kind.bitMask
-            }
+            let shift = kind.rawValue * 2
+            packedStatuses = (packedStatuses & ~(UInt16(0x3) << shift)) | (UInt16(current.rawValue) << shift)
+            if hasInitialPreflight && prev != .enabled && current == .enabled { newlyMask |= kind.bitMask }
         }
         hasInitialPreflight = true
-
-        if newlyMask != 0 {
-            for kind in FlxPermissionKind.allCases where (newlyMask & kind.bitMask) != 0 {
-                hotMountCount += 1
-                lastHotMountedKind = kind
-                onHotMount?(kind)
-                if pendingHotMountKind == kind {
-                    let action = pendingHotMountAction
-                    pendingHotMountKind = nil
-                    pendingHotMountAction = nil
-                    action?()
-                }
+        for kind in FlxPermissionKind.allCases where (newlyMask & kind.bitMask) != 0 {
+            hotMountCount += 1; lastHotMountedKind = kind
+            onHotMount?(kind)
+            if pendingHotMount?.kind == kind {
+                let action = pendingHotMount?.action
+                pendingHotMount = nil
+                action?()
             }
         }
         onStateChange?()
     }
 
-    /// Observe `NSApplication.didBecomeActiveNotification` to refresh & hot-mount on return from System Settings.
     public func startObservingActivation(center: NotificationCenter = .default) {
         stopObservingActivation()
-        observedCenter = center
-        isObservingActivation = true
+        observedCenter = center; isObservingActivation = true
         activationObserver = center.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated {
-                guard let self else { return }
-                self.onDidBecomeActive?()
-                self.preflight()
-            }
+            MainActor.assumeIsolated { self?.onDidBecomeActive?(); self?.preflight() }
         }
     }
 
     public func stopObservingActivation() {
-        if let obs = activationObserver, let center = observedCenter { center.removeObserver(obs) }
+        if let obs = activationObserver { observedCenter?.removeObserver(obs) }
         activationObserver = nil; observedCenter = nil; isObservingActivation = false
     }
 
-    /// Gate a user-initiated feature behind a gentle single-item Pre-Prompt when not yet enabled/acknowledged.
     @discardableResult
     public func requestAccessIfNeeded(for kind: FlxPermissionKind, requireEnabledStatus: Bool = false, onProceed: @escaping @MainActor () -> Void) -> Bool {
         let current = status(for: kind)
-        if requireEnabledStatus ? (current == .enabled) : (current == .enabled || isAcknowledged(kind)) {
-            onProceed(); return true
-        }
+        if requireEnabledStatus ? (current == .enabled) : (current == .enabled || isAcknowledged(kind)) { onProceed(); return true }
         activePrePrompt = kind; pendingConfirmAction = onProceed; onStateChange?()
         return false
     }
 
-    /// User tapped "Enable Now": mark acknowledged and execute the gated action.
     public func confirmPrePrompt() {
         guard let kind = activePrePrompt else { return }
         let action = pendingConfirmAction
         activePrePrompt = nil; pendingConfirmAction = nil
         dismissedMask &= ~kind.bitMask; acknowledgedMask |= kind.bitMask
-        var saved: [String] = []
-        for k in FlxPermissionKind.allCases where isAcknowledged(k) { saved.append(k.key) }
-        defaults.set(saved, forKey: Self.acknowledgedDefaultsKey)
+        defaults.set(FlxPermissionKind.allCases.filter(isAcknowledged).map(\.key), forKey: Self.acknowledgedDefaultsKey)
         onStateChange?(); action?()
     }
 
-    /// User tapped "Not Now": close immediately with ZERO system calls or Settings jumps.
     public func dismissPrePrompt() {
         guard let kind = activePrePrompt else { return }
         activePrePrompt = nil; pendingConfirmAction = nil
@@ -245,15 +187,12 @@ public final class FlxPermissionCenter {
     }
 
     public func registerPendingHotMount(for kind: FlxPermissionKind, action: @escaping @MainActor () -> Void) {
-        pendingHotMountKind = kind; pendingHotMountAction = action
+        pendingHotMount = (kind, action)
     }
 
-    /// Open the exact macOS System Settings sub-pane with strict allowlist & safe fallback.
     @discardableResult
     public func openSystemSettings(for kind: FlxPermissionKind) -> Bool {
-        if let primary = FlxPermissionDeepLink.validatedURL(kind.primarySettingsDeepLink), openURL(primary) { return true }
-        if let fallback = FlxPermissionDeepLink.validatedURL(kind.fallbackSettingsDeepLink), openURL(fallback) { return true }
-        return false
+        openValidatedDeepLink(kind.primarySettingsDeepLink) || openValidatedDeepLink(kind.fallbackSettingsDeepLink)
     }
 
     @discardableResult
@@ -263,44 +202,32 @@ public final class FlxPermissionCenter {
     }
 }
 
-/// AppViewModel integration for `sovereign.permissions.v1` (strictly read-only on startup).
+/// Thin `AppViewModel` bridge for `sovereign.permissions.v1` (strictly read-only on startup).
 @MainActor
 public extension AppViewModel {
+    private func syncLivePermissionProbe() {
+        syncLaunchAtLoginStatus()
+        permissionCenter.updateProbe(makeLivePermissionProbe())
+    }
+
     func startPermissionCenter(notificationCenter: NotificationCenter = .default) {
         permissionCenter.updateProbe(makeLivePermissionProbe())
-        permissionCenter.onDidBecomeActive = { [weak self] in
-            guard let self else { return }
-            self.syncLaunchAtLoginStatus()
-            self.permissionCenter.updateProbe(self.makeLivePermissionProbe())
-        }
-        permissionCenter.onHotMount = { [weak self] kind in
-            if kind == .launchAtLogin { self?.syncLaunchAtLoginStatus() }
-        }
+        permissionCenter.onDidBecomeActive = { [weak self] in self?.syncLivePermissionProbe() }
+        permissionCenter.onHotMount = { [weak self] kind in if kind == .launchAtLogin { self?.syncLaunchAtLoginStatus() } }
         permissionCenter.preflight()
         permissionCenter.startObservingActivation(center: notificationCenter)
     }
 
     func stopPermissionCenter() { permissionCenter.stopObservingActivation() }
-
-    func refreshPermissions() {
-        syncLaunchAtLoginStatus()
-        permissionCenter.updateProbe(makeLivePermissionProbe())
-        permissionCenter.preflight()
-    }
+    func refreshPermissions() { syncLivePermissionProbe(); permissionCenter.preflight() }
 
     func requestMasterSwitchFromUI(_ enable: Bool) {
-        if !enable { applyMasterSwitchFromUI(false); return }
+        let apply: @MainActor () -> Void = { [weak self] in
+            Task { await self?.setMasterSwitch(enable); self?.refreshPermissions() }
+        }
+        guard enable else { apply(); return }
         refreshPermissions()
-        permissionCenter.requestAccessIfNeeded(for: .networkTakeover) { [weak self] in
-            self?.applyMasterSwitchFromUI(true)
-        }
-    }
-
-    private func applyMasterSwitchFromUI(_ enable: Bool) {
-        Task {
-            await setMasterSwitch(enable)
-            refreshPermissions()
-        }
+        permissionCenter.requestAccessIfNeeded(for: .networkTakeover, onProceed: apply)
     }
 
     func requestLaunchAtLoginFromUI(_ enable: Bool) {
@@ -308,8 +235,7 @@ public extension AppViewModel {
         refreshPermissions()
         permissionCenter.requestAccessIfNeeded(for: .launchAtLogin) { [weak self] in
             guard let self else { return }
-            self.setLaunchAtLogin(true)
-            self.refreshPermissions()
+            self.setLaunchAtLogin(true); self.refreshPermissions()
             if self.launchAtLoginManager.currentState() == .requiresApproval {
                 _ = self.permissionCenter.openSystemSettings(for: .launchAtLogin)
             }
@@ -324,22 +250,15 @@ public extension AppViewModel {
             if blocked {
                 self.permissionCenter.registerPendingHotMount(for: .localNetworkMesh, action: action)
                 _ = self.permissionCenter.openSystemSettings(for: .localNetworkMesh)
-            } else {
-                action()
-            }
+            } else { action() }
         }
     }
 
     internal func makeLivePermissionProbe() -> FlxPermissionProbe {
-        let sysProxyOn = isSysProxyEnabled
-        let fwStatus = firewallDiagnosis?.status
+        let sysProxyOn = isSysProxyEnabled, fwStatus = firewallDiagnosis?.status
         let hasPeers = !trustedPeers.isEmpty || !meshPeers.isEmpty
         let loginManager = launchAtLoginManager
-        let localNetStatus: FlxPermissionStatus = (fwStatus == .blocked)
-            ? .notEnabled
-            : ((fwStatus == .open || hasPeers) ? .enabled : .optional)
-        return { kind in
-            FlxPermissionCenter.probeLive(kind, sysProxyOn: sysProxyOn, localNet: localNetStatus, loginManager: loginManager)
-        }
+        let localNet: FlxPermissionStatus = fwStatus == .blocked ? .notEnabled : ((fwStatus == .open || hasPeers) ? .enabled : .optional)
+        return { FlxPermissionCenter.probeLive($0, sysProxyOn: sysProxyOn, localNet: localNet, loginManager: loginManager) }
     }
 }

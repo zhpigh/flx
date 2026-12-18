@@ -764,6 +764,7 @@
       "iceberg.adv.audit_log",
       "iceberg.adv.copied",
       "iceberg.adv.copy_cli",
+      "iceberg.adv.more_options",
       "iceberg.adv.open_config",
       "iceberg.adv.open_config_failed",
       "iceberg.cmdk.ai_local_hint",
@@ -807,8 +808,13 @@
       "iceberg.log.reverted",
       "iceberg.log.search_placeholder",
       "iceberg.log.subtitle",
+      "iceberg.nav.advanced",
+      "iceberg.nav.brain",
       "iceberg.nav.cmdk_hint",
       "iceberg.nav.customized",
+      "iceberg.nav.feedback",
+      "iceberg.nav.general",
+      "iceberg.nav.permissions",
       "iceberg.prefs.sync_confirm",
       "iceberg.prefs.sync_done",
       "iceberg.prefs.sync_none",
@@ -7623,6 +7629,54 @@
       "ja": "ライブ接続",
       "de": "Aktive Verbindungen",
       "ar": "الاتصالات المباشرة"
+    },
+    "iceberg.nav.general": {
+      "en": "General",
+      "zh-Hans": "通用",
+      "zh-Hant": "一般",
+      "ja": "一般",
+      "de": "Allgemein",
+      "ar": "عام"
+    },
+    "iceberg.nav.brain": {
+      "en": "AI & Models",
+      "zh-Hans": "AI 与模型",
+      "zh-Hant": "AI 與模型",
+      "ja": "AI とモデル",
+      "de": "KI & Modelle",
+      "ar": "الذكاء الاصطناعي والنماذج"
+    },
+    "iceberg.nav.permissions": {
+      "en": "Permissions",
+      "zh-Hans": "系统权限",
+      "zh-Hant": "系統權限",
+      "ja": "システム権限",
+      "de": "Systemberechtigungen",
+      "ar": "أذونات النظام"
+    },
+    "iceberg.nav.feedback": {
+      "en": "Feedback & Suggestions",
+      "zh-Hans": "问题与建议",
+      "zh-Hant": "問題與建議",
+      "ja": "フィードバック",
+      "de": "Feedback & Vorschläge",
+      "ar": "الملاحظات والاقتراحات"
+    },
+    "iceberg.nav.advanced": {
+      "en": "Advanced",
+      "zh-Hans": "高级",
+      "zh-Hant": "進階",
+      "ja": "詳細設定",
+      "de": "Erweitert",
+      "ar": "متقدم"
+    },
+    "iceberg.adv.more_options": {
+      "en": "More Advanced Options",
+      "zh-Hans": "更多高级参数",
+      "zh-Hant": "更多進階參數",
+      "ja": "その他の詳細設定",
+      "de": "Weitere erweiterte Optionen",
+      "ar": "خيارات متقدمة إضافية"
     }
   }
 }

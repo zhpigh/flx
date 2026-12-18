@@ -33,6 +33,7 @@ public extension AppViewModel {
         if ovEnv.ok, let decoded = ovEnv.facts["overrides"]?.decode([String: IcebergOverrideMeta].self) {
             st.overrides = decoded
         }
+        st.reconcileActiveSettingsSection()
         st.notifyChange()
     }
 
@@ -109,14 +110,10 @@ public extension AppViewModel {
             flashIcebergApplied(actionId)
         case "action.open_audit":
             closeCommandPalette()
-            activePage = .settings
-            setAdvancedExpanded(true)
-            icebergState.isAuditPanelExpanded = true
-            icebergState.notifyChange()
-            Task { await self.refreshIcebergAudit() }
+            openSettings(section: .advanced, showAuditLog: true)
         case "action.open_settings":
             closeCommandPalette()
-            selectPage(.settings)
+            openSettings(section: .general)
         case "action.reset_all":
             closeCommandPalette()
             Task { await self.requestIcebergResetAll() }

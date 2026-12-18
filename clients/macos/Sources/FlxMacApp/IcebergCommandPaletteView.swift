@@ -258,7 +258,7 @@ struct IcebergCommandPaletteView: View {
             var noticeRow: [AnyView] = [flxText(note, 11.5, .regular, p.textSecondary), flxSpacer()]
             if viewModel.brainState.config.isColdStart {
                 noticeRow.append(CraftBorderedButton(title: localeStore.ui("iceberg.cmdk.go_brain"), height: 24, horizontalPadding: 9, palette: p) {
-                    viewModel.closeCommandPalette(); viewModel.selectPage(.settings)
+                    viewModel.closeCommandPalette(); viewModel.openSettings(section: .aiModels)
                 })
             }
             block.append(flxHList(spacing: 8, noticeRow).flxPad(.horizontal, 12).flxPad(.vertical, 6))

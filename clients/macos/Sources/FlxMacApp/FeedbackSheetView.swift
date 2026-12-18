@@ -29,11 +29,13 @@ enum Wave30CrashBanner {
     }
 }
 
-/// Wave 30B sovereign feedback sheet (`sovereign.feedback.v1`).
-struct FeedbackSheetView: View {
+/// Shared `sovereign.feedback.v1` form used both inline in `Settings -> Feedback`
+/// and inside the crash-banner `FeedbackSheetView` modal (zero duplicated logic).
+struct FeedbackFormView: View {
     @ObservedObject var viewModel: AppViewModel
     @ObservedObject var themeController: ThemeController
     @ObservedObject var localeStore: GlobalLocaleStore
+    var embeddedInSettings: Bool = false
 
     @State private var kind: FeedbackKind = .bug
     @State private var summary: String = ""
@@ -43,7 +45,7 @@ struct FeedbackSheetView: View {
     @State private var userConsented: Bool = false
 
     private var palette: FlxCraftPalette { FlxCraftPalette.resolve(themeController.resolvedTheme) }
-    private var fromCrash: Bool { viewModel.wave3031.feedbackFromPendingCrash }
+    private var fromCrash: Bool { !embeddedInSettings && viewModel.wave3031.feedbackFromPendingCrash }
     private var preview: FeedbackPreviewData? { viewModel.wave3031.feedbackPreview }
     private var isBusy: Bool { viewModel.wave3031.isLoadingFeedbackPreview || viewModel.wave3031.isSubmittingFeedback }
     private var canSubmit: Bool {
@@ -52,29 +54,33 @@ struct FeedbackSheetView: View {
     }
 
     var body: AnyView {
-        var scrollRows: [AnyView] = [
+        var rows: [AnyView] = [
             (fromCrash ? viewModel.wave3031.pendingCrashNotice.map { crashContextCard($0) } : nil) ?? composeSection,
             sanitizedPreviewSection,
             monochromeCheckButton(isChecked: userConsented, label: localeStore.ui("fb.consent_label")) { userConsented.toggle() }
         ]
         if let err = viewModel.wave3031.feedbackError, !err.isEmpty {
-            scrollRows.append(flxText(err, 11.5, .medium, palette.statusRed).flxFixed(horizontal: false, vertical: true))
+            rows.append(flxText(err, 11.5, .medium, palette.statusRed).flxFixed(horizontal: false, vertical: true))
         }
-        return AnyView(
-            flxVList(alignment: .leading, spacing: 14, [
-                headerRow,
-                flxScroll(.vertical, indicators: false, flxVList(alignment: .leading, spacing: 12, scrollRows)).flxClip(),
-                flxDivider(palette.hairline),
-                submitActionsRow
-            ])
-            .flxPad(20).flxFrame(width: 540, height: 530).flxFillBg(palette.cardSurface)
-            .preferredColorScheme(themeController.preference.preferredColorScheme)
-            .flxOnAppear {
-                if fromCrash, preview == nil {
-                    flxTask { await viewModel.fetchPendingCrash(); viewModel.wave3031.feedbackPreview = viewModel.wave3031.pendingCrashPreview }
-                }
+        if embeddedInSettings {
+            rows.append(flxDivider(palette.hairline))
+            rows.append(submitActionsRow)
+            return flxVList(alignment: .leading, spacing: 12, rows)
+                .flxPad(16).craftElevatedCard(palette: palette, cornerRadius: 12)
+        }
+        return flxVList(alignment: .leading, spacing: 14, [
+            headerRow,
+            flxScroll(.vertical, indicators: false, flxVList(alignment: .leading, spacing: 12, rows)).flxClip(),
+            flxDivider(palette.hairline),
+            submitActionsRow
+        ])
+        .flxPad(20).flxFrame(width: 540, height: 530).flxFillBg(palette.cardSurface)
+        .preferredColorScheme(themeController.preference.preferredColorScheme)
+        .flxOnAppear {
+            if fromCrash, preview == nil {
+                flxTask { await viewModel.fetchPendingCrash(); viewModel.wave3031.feedbackPreview = viewModel.wave3031.pendingCrashPreview }
             }
-        )
+        }
     }
 
     private var headerRow: AnyView {
@@ -209,6 +215,21 @@ struct FeedbackSheetView: View {
         guard let outcome = await viewModel.submitFeedback(channel: channel, userConsented: userConsented, kind: kind, summary: summary, includeEnv: includeEnv, contactOptional: contact) else { return }
         if channel == .githubUrl, let raw = outcome.githubIssueUrl, let url = URL(string: raw) { NSWorkspace.shared.open(url) }
         else if channel == .mailto, let raw = outcome.mailtoUrl, let url = URL(string: raw) { NSWorkspace.shared.open(url) }
-        viewModel.wave3031.isFeedbackSheetPresented = false
+        if embeddedInSettings {
+            summary = ""; userConsented = false; viewModel.wave3031.feedbackPreview = nil
+        } else {
+            viewModel.wave3031.isFeedbackSheetPresented = false
+        }
+    }
+}
+
+/// Modal wrapper for crash-banner triggered feedback sheet.
+struct FeedbackSheetView: View {
+    @ObservedObject var viewModel: AppViewModel
+    @ObservedObject var themeController: ThemeController
+    @ObservedObject var localeStore: GlobalLocaleStore
+
+    var body: AnyView {
+        AnyView(FeedbackFormView(viewModel: viewModel, themeController: themeController, localeStore: localeStore, embeddedInSettings: false))
     }
 }

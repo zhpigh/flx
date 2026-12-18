@@ -12,6 +12,12 @@ private func _flxFlock(_ fd: Int32, _ op: Int32) -> Int32
 internal final class SovereignJsonFileChannel: @unchecked Sendable {
     static let maxFileBytes: Int = 64 * 1024
 
+    static var defaultSovereignRootURL: URL {
+        let custom = _flxTrim(ProcessInfo.processInfo.environment["SOVEREIGN_CONFIG_DIR"])
+        if !custom.isEmpty { return URL(fileURLWithPath: custom, isDirectory: true) }
+        return FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".config/sovereign", isDirectory: true)
+    }
+
     struct Fingerprint: Equatable {
         let length: Int
         let fnv1a: UInt64
@@ -250,5 +256,74 @@ internal final class SovereignJsonFileChannel: @unchecked Sendable {
         }
         guard let dict = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else { return nil }
         return (dict, data)
+    }
+}
+
+/// Shared synchronized file-backed state holder for thin sovereign config bridges (`SovereignPrefsStore` & `SovereignBrainStore`).
+internal final class SovereignSyncedStore<Value: Sendable>: @unchecked Sendable {
+    let channel: SovereignJsonFileChannel
+    private let lock = NSLock()
+    private let decode: ([String: Any]) -> Value
+    private let shouldNotify: (Value, Value) -> Bool
+    private var state: Value
+    private var loadedFromDisk: Bool
+    private var externalChangeHandler: (@MainActor (Value) -> Void)?
+
+    init(
+        fileURL: URL,
+        queueLabel: String,
+        tmpPrefix: String,
+        defaultValue: Value,
+        decode: @escaping ([String: Any]) -> Value,
+        shouldNotify: @escaping (Value, Value) -> Bool = { _, _ in true }
+    ) {
+        let ch = SovereignJsonFileChannel(fileURL: fileURL, queueLabel: queueLabel, tmpPrefix: tmpPrefix)
+        self.channel = ch
+        self.decode = decode
+        self.shouldNotify = shouldNotify
+        if let dict = ch.readNow() {
+            self.state = decode(dict); self.loadedFromDisk = true
+        } else {
+            self.state = defaultValue; self.loadedFromDisk = false
+        }
+        ch.setOnExternalRaw { [weak self] dict in self?.handleExternal(dict) }
+    }
+
+    deinit { channel.stopWatching() }
+
+    var current: Value { lock.withLock { state } }
+    var hasLoadedFile: Bool { lock.withLock { loadedFromDisk } }
+
+    func setOnExternalChange(_ handler: (@MainActor (Value) -> Void)?) {
+        lock.withLock { externalChangeHandler = handler }
+    }
+
+    @discardableResult
+    func reloadNow() -> Value {
+        guard let dict = channel.readNow() else { return current }
+        let next = decode(dict)
+        return lock.withLock { state = next; loadedFromDisk = true; return next }
+    }
+
+    @discardableResult
+    func atomicUpdate(_ transform: ([String: Any]?, Value) -> (Value, [String: Any])?) -> Bool {
+        var written: Value?
+        let ok = channel.atomicWrite { diskDict in
+            let base = lock.withLock { state }
+            guard let (next, outDict) = transform(diskDict, base) else { return nil }
+            written = next
+            return outDict
+        }
+        if ok, let next = written { lock.withLock { state = next; loadedFromDisk = true } }
+        return ok
+    }
+
+    private func handleExternal(_ dict: [String: Any]) {
+        let next = decode(dict)
+        let notify: (@MainActor (Value) -> Void)? = lock.withLock {
+            let prev = state; state = next; loadedFromDisk = true
+            return shouldNotify(prev, next) ? externalChangeHandler : nil
+        }
+        if let notify { DispatchQueue.main.async { MainActor.assumeIsolated { notify(next) } } }
     }
 }

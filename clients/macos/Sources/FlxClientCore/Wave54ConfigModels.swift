@@ -317,11 +317,12 @@ public final class Wave54ConfigState: @unchecked Sendable {
     public func notifyChange() { onChange?() }
 
     public var configPath: String = SovereignPrefsStore.defaultFileURL.path
-    public var auditPath: String = SovereignPrefsStore.defaultSovereignRootURL.appendingPathComponent("apps/flx/audit.jsonl").path
+    public var auditPath: String = SovereignJsonFileChannel.defaultSovereignRootURL.appendingPathComponent("apps/flx/audit.jsonl").path
     public var specs: [IcebergCapabilitySpec] = IcebergBuiltinSchema.flxSpecs
     public var effective: [String: JSONValue] = IcebergBuiltinSchema.defaultEffective
     public var overrides: [String: IcebergOverrideMeta] = [:]
     public var auditEntries: [IcebergAuditEntry] = []
+    public var activeSettingsSection: SettingsSection = .general
 
     public var isCommandPalettePresented: Bool = false
     public var paletteQuery: String = ""
@@ -352,8 +353,6 @@ public final class Wave54ConfigState: @unchecked Sendable {
     public var auditFilter: IcebergAuditFilterKind = .all
     public var auditSearchQuery: String = ""
     public var expandedAuditEntryId: String? = nil
-    public var editingOverrideKey: String? = nil
-    public var editingOverrideBuffer: String = ""
     public var cliCopiedNotice: Bool = false
     public var exportAuditNotice: String? = nil
 
@@ -363,6 +362,13 @@ public final class Wave54ConfigState: @unchecked Sendable {
     internal var appliedBadgeTask: Task<Void, Never>?
 
     public var hasCustomizedOverrides: Bool { !overrides.isEmpty }
+    public var customizedCount: Int { overrides.count }
+    public var visibleSettingsSections: [SettingsSection] {
+        hasCustomizedOverrides ? SettingsSection.allCases : SettingsSection.allCases.filter { $0 != .customized }
+    }
+    public func reconcileActiveSettingsSection() {
+        if activeSettingsSection == .customized && !hasCustomizedOverrides { activeSettingsSection = .general }
+    }
     public init() {}
     deinit {
         deadManTimerTask?.cancel(); undoToastTimerTask?.cancel()

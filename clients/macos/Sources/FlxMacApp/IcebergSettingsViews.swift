@@ -77,21 +77,40 @@ enum IcebergSettingsUI {
         return flxVList(alignment: .leading, spacing: 6, lines).flxPad(flxEdge(16, 13)).craftElevatedCard(palette: p, cornerRadius: 12)
     }
 
-    // MARK: - Quiet Bottom `⌘K` Entry
+    // MARK: - Quiet Bottom `⌘K` Sidebar Entry
 
     @inline(never)
     static func cmdKFooter(viewModel: AppViewModel, localeStore: GlobalLocaleStore, palette: FlxCraftPalette) -> AnyView {
         let p = palette
         return _flxPlainBtn(
-            flxHList(spacing: 8, [
-                flxIcon("magnifyingglass", 11.5, .regular, p.textTertiary),
-                flxText(localeStore.ui("iceberg.nav.cmdk_hint", params: ["shortcut": "⌘K"]), 12, .regular, p.textSecondary),
-                flxSpacer(),
-                flxText("⌘K", 10.5, .medium, p.textSecondary, .monospaced)
-                    .flxPad(.horizontal, 6).flxFrame(height: 20)
+            flxHList(alignment: .center, spacing: 8, [
+                flxText(localeStore.ui("iceberg.nav.cmdk_hint", params: ["shortcut": "⌘K"]), 11, .regular, p.textSecondary)
+                    .flxFixed(horizontal: false, vertical: true),
+                flxSpacer(4),
+                flxText("⌘K", 10, .medium, p.textSecondary, .monospaced)
+                    .flxPad(.horizontal, 6).flxFrame(height: 19)
                     .craftBoxSurface(fill: p.badgeFill, border: p.badgeBorder, radius: 5, lineWidth: 0.5)
-            ]).flxPad(flxEdge(12, 10)).flxShapeRect()
+            ]).flxPad(flxEdge(10, 9)).flxShapeRR(8)
         ) { viewModel.openCommandPalette() }
+    }
+
+    @inline(never)
+    static func revealConfigFile(viewModel: AppViewModel, localeStore: GlobalLocaleStore) {
+        if let target = Wave54ConfigState.resolveConfigRevealTarget(path: viewModel.icebergState.configPath) {
+            if target.isFile { NSWorkspace.shared.selectFile(target.path, inFileViewerRootedAtPath: "") }
+            else { NSWorkspace.shared.open(URL(fileURLWithPath: target.path, isDirectory: true)) }
+        } else {
+            viewModel.showToast(localeStore.ui("iceberg.adv.open_config_failed"), tone: .error, page: .settings, logToRuntime: false)
+        }
+    }
+
+    @inline(never)
+    static func copyCliCommands(viewModel: AppViewModel) {
+        let st = viewModel.icebergState
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString("flxctl config get\nflxctl config overrides\nflxctl config audit --limit 20", forType: .string)
+        st.cliCopiedNotice = true; st.notifyChange()
+        flxTask { try? await Task.sleep(nanoseconds: 1_800_000_000); st.cliCopiedNotice = false; st.notifyChange() }
     }
 
     // MARK: - Advanced Dual-Iceberg Actions & Activity Log Time Machine
@@ -104,29 +123,11 @@ enum IcebergSettingsUI {
             flxDivider(p.hairline),
             advActionRow(icon: "doc.text", title: localeStore.ui("iceberg.adv.open_config"), trailing: CraftBorderedButton(
                 title: localeStore.ui("iceberg.adv.open_config"), height: 26, horizontalPadding: 10, palette: p
-            ) {
-                if let target = Wave54ConfigState.resolveConfigRevealTarget(path: st.configPath) {
-                    if target.isFile {
-                        NSWorkspace.shared.selectFile(target.path, inFileViewerRootedAtPath: "")
-                    } else {
-                        NSWorkspace.shared.open(URL(fileURLWithPath: target.path, isDirectory: true))
-                    }
-                } else {
-                    viewModel.showToast(localeStore.ui("iceberg.adv.open_config_failed"), tone: .error, page: .settings, logToRuntime: false)
-                }
-            }, p: p),
+            ) { revealConfigFile(viewModel: viewModel, localeStore: localeStore) }, p: p),
             flxDivider(p.hairline),
             advActionRow(icon: "terminal", title: localeStore.ui("iceberg.adv.copy_cli"), trailing: CraftBorderedButton(
                 title: localeStore.ui(st.cliCopiedNotice ? "iceberg.adv.copied" : "iceberg.adv.copy_cli"), height: 26, horizontalPadding: 10, palette: p
-            ) {
-                NSPasteboard.general.clearContents()
-                NSPasteboard.general.setString("flxctl config get\nflxctl config overrides\nflxctl config audit --limit 20", forType: .string)
-                st.cliCopiedNotice = true; st.notifyChange()
-                flxTask {
-                    try? await Task.sleep(nanoseconds: 1_800_000_000)
-                    st.cliCopiedNotice = false; st.notifyChange()
-                }
-            }, p: p),
+            ) { copyCliCommands(viewModel: viewModel) }, p: p),
             flxDivider(p.hairline),
             advActionRow(icon: "clock.arrow.circlepath", title: localeStore.ui("iceberg.adv.audit_log"), trailing: CraftBorderedButton(
                 title: localeStore.ui(st.isAuditPanelExpanded ? "iceberg.val.back" : "iceberg.adv.audit_log"), height: 26, horizontalPadding: 10, palette: p
