@@ -27,8 +27,8 @@ struct HomeOverviewView: View {
         if let fb = activeInlineFeedback { items.append(inlineFeedbackRow(fb)) }
 
         return flxScroll(.vertical, indicators: false,
-            flxVList(alignment: .leading, spacing: 12, items)
-                .flxPad(.top, 34).flxPad(.horizontal, 24).flxPad(.bottom, 20)
+            flxVList(alignment: .leading, spacing: 14, items)
+                .flxPad(.top, 36).flxPad(.horizontal, 26).flxPad(.bottom, 24)
         )
         .flxClip().flxFlexFrame(maxWidth: .infinity, maxHeight: .infinity).flxFillBg(palette.stage)
         .flxOnAppear {
@@ -95,8 +95,8 @@ struct HomeOverviewView: View {
                 ])
                 .flxPad(.horizontal, 10).flxFrame(height: 24)
                 .craftBoxSurface(
-                    fill: isAuto ? p.tileSelectedFill : (isAutoHovered ? p.rowHoverFill : p.cardSecondary),
-                    border: isAuto ? p.tileSelectedBorder : .clear,
+                    fill: isAuto ? p.tileSelectedFill : (isAutoHovered ? p.rowHoverFill : (p.isDark ? p.cardSurface : p.cardSecondary)),
+                    border: isAuto ? p.tileSelectedBorder : (isAutoHovered ? (p.isDark ? Color.white.opacity(0.09) : p.cardBorder) : .clear),
                     radius: 6,
                     lineWidth: 0.5
                 )
@@ -148,10 +148,16 @@ struct HomeOverviewView: View {
             bodyContent = flxVList(spacing: 8, rows)
         }
 
+        if quickNodes.isEmpty {
+            return flxVList(alignment: .leading, spacing: 10, [
+                flxHList(alignment: .center, spacing: 7, headerItems),
+                bodyContent
+            ]).flxPad(flxEdge(18, 16)).flxClip().craftElevatedCard(palette: p, cornerRadius: 12)
+        }
         return flxVList(alignment: .leading, spacing: 10, [
-            flxHList(alignment: .center, spacing: 7, headerItems),
+            flxHList(alignment: .center, spacing: 7, headerItems).flxPad(.horizontal, 2),
             bodyContent
-        ]).flxPad(flxEdge(16, 14)).flxClip().craftElevatedCard(palette: p, cornerRadius: 12)
+        ]).flxPad(.vertical, 2)
     }
 
     @inline(never)
@@ -172,6 +178,13 @@ struct HomeOverviewView: View {
             ? flxIcon("checkmark", 10.5, .bold, p.sidebarSelectedText).flxFrame(width: 14, alignment: .center)
             : SignalStrengthBars(display: lat, palette: p, compact: true).flxFrame(width: 14, alignment: .center)
 
+        let tileFill: Color = isSelected
+            ? p.tileSelectedFill
+            : (isHovered ? (p.isDark ? Color(hex: 0x1D1D1D) : p.rowHoverFill) : (p.isDark ? Color(hex: 0x151515) : p.cardSecondary))
+        let tileBorder: Color = isSelected
+            ? p.tileSelectedBorder
+            : (isHovered ? (p.isDark ? Color.white.opacity(0.09) : p.cardBorder) : .clear)
+
         return _flxPlainBtn(
             flxHList(alignment: .center, spacing: 8, [
                 leadIcon,
@@ -181,15 +194,15 @@ struct HomeOverviewView: View {
                 flxText(latText, 11.5, .regular, latColor, .monospaced)
                     .flxLineLimit(1).flxFixed(horizontal: true, vertical: false).ltrTechnicalField()
             ])
-            .flxPad(.horizontal, 12).flxFrame(height: 44)
+            .flxPad(.horizontal, 14).flxFrame(height: 46)
             .flxFlexFrame(maxWidth: .infinity)
             .craftBoxSurface(
-                fill: isSelected ? p.tileSelectedFill : (isHovered ? p.rowHoverFill : p.cardSecondary),
-                border: isSelected ? p.tileSelectedBorder : .clear,
-                radius: 8,
+                fill: tileFill,
+                border: tileBorder,
+                radius: 10,
                 lineWidth: 0.5
             )
-            .flxShapeRR(8)
+            .flxShapeRR(10)
         ) {
             flxTask { await viewModel.selectNode(node.name) }
         }.flxA11yLabel(label).flxHover { setHover(tileId, $0) }
@@ -258,11 +271,11 @@ struct HomeOverviewView: View {
             flxTask { await viewModel.setMode(modes[idx]) }
         })
 
-        return flxVList(alignment: .leading, spacing: 8, [
+        return flxVList(alignment: .leading, spacing: 10, [
             flxHList(alignment: .center, spacing: 8, topItems),
             flxText(localeStore.ui("home.mode_desc.\(currentMode.rawValue)"), 12, .regular, p.textSecondary)
                 .flxLineLimit(2).flxFixed(horizontal: false, vertical: true)
-        ]).flxPad(flxEdge(16, 14)).flxClip().craftElevatedCard(palette: p, cornerRadius: 12)
+        ]).flxPad(flxEdge(18, 16)).flxClip().craftElevatedCard(palette: p, cornerRadius: 12)
     }
 
     // MARK: - Card 3: Live Connections & Mesh Summary Strip
@@ -291,7 +304,7 @@ struct HomeOverviewView: View {
                     flxSpacer(4),
                     flxIcon("chevron.right", 9, .semibold, p.textTertiary)
                 ]),
-                flxText("↑ \(TrafficFormatter.formatBytes(totalUp)) · ↓ \(TrafficFormatter.formatBytes(totalDown))", 11.5, .regular, p.textTertiary, .monospaced)
+                flxText("↑ \(TrafficFormatter.formatBytes(totalUp)) · ↓ \(TrafficFormatter.formatBytes(totalDown))", 11.5, .regular, p.textSecondary, .monospaced)
                     .flxLineLimit(1).ltrTechnicalField()
             ])
             .flxPad(flxEdge(14, 12))
@@ -317,7 +330,7 @@ struct HomeOverviewView: View {
         let meshSegment = _flxPlainBtn(
             flxVList(alignment: .leading, spacing: 4, [
                 flxHList(spacing: 6, meshTop),
-                flxText(meshSub, 11.5, onlinePeers > 0 ? .regular : .medium, onlinePeers > 0 ? p.textTertiary : p.textSecondary)
+                flxText(meshSub, 11.5, onlinePeers > 0 ? .regular : .medium, p.textSecondary)
                     .flxMonospacedDigit().flxLineLimit(1)
             ])
             .flxPad(flxEdge(14, 12))

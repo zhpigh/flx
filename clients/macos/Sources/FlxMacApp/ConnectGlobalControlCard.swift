@@ -27,8 +27,6 @@ func ConnectGlobalControlCard(
     if let activeNode, !activeNode.isBuiltin {
         let lat = viewModel.latencyDisplay(for: activeNode)
         exitItems.append(flxText("·", 12, .regular, palette.textTertiary))
-        exitItems.append(flxText(activeNode.protocolShortBadge, 11, .regular, palette.textTertiary.opacity(palette.isDark ? 0.72 : 0.76), .monospaced).flxLineLimit(1).flxFixed(horizontal: true, vertical: false).ltrTechnicalField())
-        exitItems.append(flxText("·", 12, .regular, palette.textTertiary))
         exitItems.append(flxText(latencyText(for: lat, localeStore: localeStore), 11.5, .regular, craftLatencyColor(for: lat, palette: palette), .monospaced).flxLineLimit(1).flxFixed(horizontal: true, vertical: false).ltrTechnicalField())
     }
     let speedRow = AnyView(flxText("↑ \(TrafficFormatter.formatSpeed(viewModel.trafficStats.upBps))  ↓ \(TrafficFormatter.formatSpeed(viewModel.trafficStats.downBps))", 11.5, .regular, isConnected ? palette.textSecondary : palette.textTertiary, .monospaced)

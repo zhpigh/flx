@@ -85,20 +85,10 @@ struct DevicesView: View {
 
     private var middleDeviceColumn: AnyView {
         let listContent: AnyView = devices.isEmpty
-            ? flxVList(spacing: 10, [
+            ? flxVList(spacing: 8, [
                 flxText(localeStore.ui("devices.empty_title"), 12.5, .medium, palette.textSecondary),
-                flxText(localeStore.ui("devices.empty_hint"), 11, .regular, palette.textTertiary).flxTextAlign(.center),
-                CraftPrimaryButton(
-                    title: localeStore.ui("devices.pair_my_device_cta"),
-                    systemImage: "qrcode",
-                    height: 28,
-                    horizontalPadding: 12,
-                    fontSize: 11.5,
-                    palette: palette
-                ) {
-                    openPairSheet(joinMode: false)
-                }
-            ]).flxFlexFrame(maxWidth: .infinity).flxPad(flxEdge(16, 36))
+                flxText(localeStore.ui("devices.empty_hint"), 11, .regular, palette.textTertiary).flxTextAlign(.center)
+            ]).flxFlexFrame(maxWidth: .infinity).flxPad(flxEdge(16, 40))
             : flxLazyVList(spacing: 3, devices.map { deviceListRow($0, isSelected: selectedDevice?.id == $0.id) }).flxPad(.horizontal, 8)
         return flxVList(spacing: 0, [
             flxHList(spacing: 6, [

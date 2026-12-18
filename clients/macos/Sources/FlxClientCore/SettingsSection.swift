@@ -88,6 +88,7 @@ public extension AppViewModel {
     /// Open and focus the standalone macOS Settings window directly at `section`
     /// without mutating the main window's active primary page.
     func openSettings(section: SettingsSection = .general, showAuditLog: Bool = false) {
+        if liveConnState.isSheetPresented { closeLiveConnectionsSheet() }
         let target: SettingsSection = showAuditLog ? .activityLog : section
         icebergState.isSettingsWindowPresented = true
         icebergState.settingsWindowOpenNonce &+= 1

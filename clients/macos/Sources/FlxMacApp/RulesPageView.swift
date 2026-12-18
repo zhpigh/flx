@@ -155,7 +155,7 @@ struct RulesPageView: View {
 
     private func runInlineTest() {
         let trimmed = testInput.trimmingCharacters(in: .whitespacesAndNewlines)
-        let target = trimmed.isEmpty ? "https://example.com" : trimmed
+        let target = trimmed.isEmpty ? "https://github.com" : trimmed
         guard !trimmed.isEmpty || selectedTestApp != nil else { return }
         flxTask { await viewModel.testRule(target: target, app: selectedTestApp) }
     }

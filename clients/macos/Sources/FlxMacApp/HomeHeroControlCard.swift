@@ -55,10 +55,10 @@ struct HomeHeroControlCard: View {
             flxHList(alignment: .firstTextBaseline, spacing: 10, [
                 flxText(TrafficFormatter.formatSpeed(viewModel.trafficStats.downBps), 19, .semibold, isConnected ? p.textPrimary : p.textTertiary, .monospaced)
                     .flxTrack(-0.35).flxLineLimit(1).flxFixed(horizontal: true, vertical: false).ltrTechnicalField(),
-                flxText("↑ \(TrafficFormatter.formatSpeed(viewModel.trafficStats.upBps))", 11.5, .medium, isConnected ? p.neutralMeta : p.textTertiary, .monospaced)
+                flxText("↑ \(TrafficFormatter.formatSpeed(viewModel.trafficStats.upBps))", 11.5, .medium, isConnected ? p.textSecondary : p.textTertiary, .monospaced)
                     .flxLineLimit(1).flxFixed(horizontal: true, vertical: false).ltrTechnicalField(),
                 flxSpacer(6),
-                flxText("↑ \(TrafficFormatter.formatBytes(viewModel.trafficStats.totalUpBytes)) · ↓ \(TrafficFormatter.formatBytes(viewModel.trafficStats.totalDownBytes))", 11, .regular, p.textTertiary, .monospaced)
+                flxText("↑ \(TrafficFormatter.formatBytes(viewModel.trafficStats.totalUpBytes)) · ↓ \(TrafficFormatter.formatBytes(viewModel.trafficStats.totalDownBytes))", 11, .regular, p.textSecondary, .monospaced)
                     .flxLineLimit(1).ltrTechnicalField()
             ])
         ]
@@ -77,8 +77,8 @@ struct HomeHeroControlCard: View {
         cardItems.append(flxDivider(p.hairline))
         cardItems.append(AnyView(flxVList(alignment: .leading, spacing: 7, trafficRows).animation(.easeInOut(duration: 0.18), value: hasLive)))
 
-        return flxVList(alignment: .leading, spacing: 12, cardItems)
-            .flxPad(16).flxClip().craftElevatedCard(palette: p, cornerRadius: 12)
+        return flxVList(alignment: .leading, spacing: 14, cardItems)
+            .flxPad(flxEdge(18, 16)).flxClip().craftElevatedCard(palette: p, cornerRadius: 12)
     }
 
     @inline(never)

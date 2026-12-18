@@ -4,7 +4,7 @@ import AppKit
 import FlxClientCore
 import SwiftUI
 
-/// Standard standalone macOS Settings window (`780 × 560`, `⌘,` open, `Esc` close).
+/// Standard standalone macOS Settings window (`760 × 520`, `⌘,` open, `Esc` close).
 /// Strictly inherits live light/dark appearance (zero dark-mode white popups) and mounts
 /// Settings-scoped overlays (`⌘K`, R2/R3 confirm, Dead-Man banner, Undo toast, Pre-Prompt, Brain Share).
 struct SettingsWindowContent: View {
@@ -62,7 +62,7 @@ struct SettingsWindowContent: View {
 
         return flxZList(alignment: .center, layers)
             .ignoresSafeArea(.container, edges: .top)
-            .flxFlexFrame(minWidth: 720, minHeight: 500)
+            .flxFlexFrame(minWidth: 720, minHeight: 460)
             .flxFillBg(p.stage)
             .background { if attachWindowZeroFouc { WindowZeroFoucHelper(themeController: themeController) } }
             .environment(\.layoutDirection, layoutDir)
@@ -182,8 +182,8 @@ struct SettingsView: View {
         let navRows = viewModel.visibleSettingsSections.map { sidebarItemButton($0, palette: p) }
         return flxVList(alignment: .leading, spacing: 0, [
             flxText(localeStore.ui("settings.title"), 14, .semibold, p.textPrimary).flxTrack(-0.2)
-                .flxPad(EdgeInsets(top: 40, leading: 16, bottom: 12, trailing: 16)),
-            flxScroll(.vertical, indicators: false, flxVList(alignment: .leading, spacing: 3, navRows).flxPad(.horizontal, 10))
+                .flxPad(EdgeInsets(top: 34, leading: 16, bottom: 10, trailing: 16)),
+            flxScroll(.vertical, indicators: false, flxVList(alignment: .leading, spacing: 2, navRows).flxPad(.horizontal, 10))
                 .flxFlexFrame(maxWidth: .infinity, maxHeight: .infinity),
             flxDivider(p.hairline).flxPad(.horizontal, 14),
             IcebergSettingsUI.cmdKFooter(viewModel: viewModel, localeStore: localeStore, palette: p)
@@ -203,7 +203,7 @@ struct SettingsView: View {
         ]
         return _flxPlainBtn(
             flxHList(spacing: 8, row).flxFlexFrame(maxWidth: .infinity, alignment: .leading)
-                .flxPad(.horizontal, 10).flxFrame(height: 34)
+                .flxPad(.horizontal, 10).flxFrame(height: 32)
                 .craftBg(isSelected ? p.sidebarSelectedFill : (isHovered ? p.rowHoverFill : .clear), radius: 8).flxShapeRR(8)
         ) {
             viewModel.selectSettingsSection(section)

@@ -2974,12 +2974,12 @@
       "ar": "عبر عقدة وكيل"
     },
     "mesh.route_placeholder": {
-      "en": "Target host, e.g. example.com:443",
-      "zh-Hans": "输入目标地址，如 example.com:443",
-      "zh-Hant": "輸入目標位址，例如 example.com:443",
-      "ja": "接続先を入力（例: example.com:443）",
-      "de": "Zieladresse, z.B. example.com:443",
-      "ar": "أدخل الوجهة مثل example.com:443"
+      "en": "Target host, e.g. github.com",
+      "zh-Hans": "输入目标地址，如 github.com",
+      "zh-Hant": "輸入目標位址，例如 github.com",
+      "ja": "接続先を入力（例: github.com）",
+      "de": "Zieladresse, z.B. github.com",
+      "ar": "أدخل الوجهة مثل github.com"
     },
     "mesh.route_probe_btn": {
       "en": "Test Path",
@@ -4006,12 +4006,12 @@
       "ar": "حذف القاعدة"
     },
     "rules.drag_hint": {
-      "en": "Drag rows to change priority · Drop any .app here to add a rule",
-      "zh-Hans": "上下拖拽可调整匹配优先级 · 拖入任意 .app 可快速建立规则",
-      "zh-Hant": "上下拖曳可調整優先順序 · 拖入任意 .app 即可快速新增",
-      "ja": "ドラッグで優先順を変更 · .app をドロップしてルール追加",
-      "de": "Zum Sortieren ziehen · .app hier ablegen für eine App-Regel",
-      "ar": "اسحب الصفوف لتغيير الأولوية · أسقط أي .app لإضافة قاعدة"
+      "en": "Drag rows to change priority · Drop any app to create a rule",
+      "zh-Hans": "上下拖拽可调整匹配优先级 · 拖入任意应用即可快速建立规则",
+      "zh-Hant": "上下拖曳可調整優先順序 · 拖入任意應用程式即可快速新增",
+      "ja": "ドラッグで優先順を変更 · アプリをドロップしてルール追加",
+      "de": "Zum Sortieren ziehen · Beliebige App hier ablegen für eine Regel",
+      "ar": "اسحب الصفوف لتغيير الأولوية · أسقط أي تطبيق لإضافة قاعدة"
     },
     "rules.drop_active": {
       "en": "Release to create rule for this app",
@@ -4022,20 +4022,20 @@
       "ar": "أفلت لإنشاء قاعدة لهذا التطبيق"
     },
     "rules.drop_hint": {
-      "en": "Drop any .app here to add an app rule",
-      "zh-Hans": "拖入任意 .app 到此处，快速绑定应用分流",
-      "zh-Hant": "拖入任意 .app 到此處，快速綁定應用程式分流",
-      "ja": ".app をここにドロップしてアプリルールを追加",
-      "de": "Beliebige .app hier ablegen fuer eine App-Regel",
-      "ar": "اسحب أي ملف .app إلى هنا لإضافة قاعدة للتطبيق"
+      "en": "Drop any app here to add an app rule",
+      "zh-Hans": "拖入任意应用到此处，快速绑定应用分流",
+      "zh-Hant": "拖入任意應用程式到此處，快速綁定應用分流",
+      "ja": "アプリをここにドロップしてアプリルールを追加",
+      "de": "Beliebige App hier ablegen fuer eine App-Regel",
+      "ar": "أسقط أي تطبيق هنا لإضافة قاعدة للتطبيق"
     },
     "rules.empty_hint": {
-      "en": "Route any app, service, or website in two clicks — or drag an .app right here.",
-      "zh-Hans": "选应用、选服务或贴网址即可分流，也可以直接把 .app 拖到这里。",
-      "zh-Hant": "選應用、選服務或貼網址即可分流，也可直接將 .app 拖到這裡。",
-      "ja": "アプリ・サービス・URL を選ぶだけで振り分けできます。.app のドロップにも対応。",
-      "de": "App, Dienst oder Website in zwei Schritten zuordnen — oder eine .app hierher ziehen.",
-      "ar": "اختر تطبيقاً أو خدمة أو رابط موقع في خطوتين — أو اسحب ملف .app هنا."
+      "en": "Route any app, service, or website in two clicks — or drag an app right here.",
+      "zh-Hans": "选应用、选服务或贴网址即可分流，也可以直接把应用拖到这里。",
+      "zh-Hant": "選應用、選服務或貼網址即可分流，也可直接將應用程式拖到這裡。",
+      "ja": "アプリ・サービス・URL を選ぶだけで振り分けできます。アプリのドロップにも対応。",
+      "de": "App, Dienst oder Website in zwei Schritten zuordnen — oder eine App hierher ziehen.",
+      "ar": "اختر تطبيقاً أو خدمة أو رابط موقع في خطوتين — أو اسحب تطبيقاً هنا."
     },
     "rules.empty_title": {
       "en": "No Custom Rules Yet",

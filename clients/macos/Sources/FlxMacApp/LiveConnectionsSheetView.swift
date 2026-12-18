@@ -40,8 +40,8 @@ struct LiveConnectionsSheetView: View {
         stack.append(listContainer(p))
 
         return flxVList(alignment: .leading, spacing: 12, stack)
-            .flxPad(flxEdge(20, 18))
-            .flxFrame(width: 760, height: 540)
+            .flxPad(.top, 36).flxPad(.horizontal, 24).flxPad(.bottom, 20)
+            .flxFlexFrame(maxWidth: .infinity, maxHeight: .infinity)
             .flxFillBg(p.stage)
             .environment(\.layoutDirection, layoutDir)
             .preferredColorScheme(themeController.preference.preferredColorScheme)
@@ -223,7 +223,7 @@ struct LiveConnectionsSheetView: View {
             },
             flxSpacer(8),
             flxHList(spacing: 6, searchItems)
-                .flxPad(.horizontal, 10).flxFrame(width: 240, height: 28)
+                .flxPad(.horizontal, 10).flxFrame(width: 200, height: 28)
                 .craftBoxSurface(fill: p.inputFill, border: p.hairline, radius: 7, lineWidth: 0.5),
             _flxPlainBtn(
                 flxIcon("arrow.clockwise", 12, .medium, isRefreshHovered ? p.textPrimary : p.textSecondary)

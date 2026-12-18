@@ -41,10 +41,7 @@ func RuleTesterCardView(
             ForEach(quickTestAppNames, id: \.self) { appPickerButton(title: $0, value: $0) }
         }
     } label: {
-        flxHList(spacing: 4, [
-            flxIcon("app", 11, .regular, appVal == nil ? palette.textTertiary : palette.accent),
-            flxText(appVal ?? localeStore.ui("rules.test_app_all"), 11.5, .medium, appVal == nil ? palette.textSecondary : palette.textPrimary).flxLineLimit(1)
-        ])
+        flxText(appVal ?? localeStore.ui("rules.test_app_all"), 11.5, .medium, appVal == nil ? palette.textSecondary : palette.textPrimary).flxLineLimit(1)
     }
     .flxBorderlessMenu().flxFixed(horizontal: true, vertical: true)
     .flxPad(.horizontal, 9).flxFrame(height: 30)

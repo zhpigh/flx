@@ -348,9 +348,8 @@ public final class AppViewModel: ObservableObject {
     }
 
     public func selectPage(_ page: AppPage) {
-        if activeToast?.page != page {
-            dismissToast()
-        }
+        if liveConnState.isSheetPresented { closeLiveConnectionsSheet() }
+        if activeToast?.page != page { dismissToast() }
         activePage = page
         if page == .connect || page == .rules || page == .devices || page == .ai || page == .logs
             || (page == .settings && advancedExpanded) {

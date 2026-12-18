@@ -55,8 +55,9 @@ struct AutoSelectNodeRow: View {
     }
 }
 
-/// Clean dual-line node row:
-/// - Line 1: concise node name; Line 2: faint uppercase protocol (`VLESS` / `HY2` / `ANYTLS`) + policy/exclusive badges
+/// Clean node row:
+/// - Line 1: concise humanized node name (+ live status dot when active); raw protocol stays inside right Node Details inspector
+/// - Optional Line 2: only when per-node override policy or exclusive rules badges are present
 /// - Right: crisp monospaced colored latency (`28 ms`) + hover `···` menu (zero exposed trash buttons)
 /// - Right-click `.contextMenu` provides direct `Node Exclusive Rules...` entry
 struct MasterNodeRow: View {
@@ -88,20 +89,21 @@ struct MasterNodeRow: View {
             ? flxZList([flxRR(7).fill(palette.accent).flxFrame(width: 26, height: 26), flxIcon("checkmark", 11, .bold, palette.textOnAccent)])
             : SignalStrengthBars(display: latencyDisplay, palette: palette, compact: true).flxFrame(width: 26, height: 26).craftBoxSurface(fill: palette.cardSurface, border: palette.cardBorder, radius: 7)
         var subItems: [AnyView] = []
-        if isActiveConnected { subItems.append(CraftStatusDot(color: palette.statusGreen, size: 5.5)) }
-        subItems.append(flxText(node.protocolShortBadge, 10.5, .regular, palette.textTertiary.opacity(palette.isDark ? 0.70 : 0.74), .monospaced).flxLineLimit(1).ltrTechnicalField())
         if overridePolicy != .followGlobal {
             subItems.append(compactPill(localeStore.ui(overridePolicy == .forceGlobal ? "inspector.override_badge_global" : "inspector.override_badge_rule_only"), accent: false))
         }
         if exclusiveRuleCount > 0 { subItems.append(compactPill(localeStore.ui("nodes.exclusive_badge", params: ["count": "\(exclusiveRuleCount)"]), accent: true)) }
 
+        var titleItems: [AnyView] = []
+        if isActiveConnected { titleItems.append(CraftStatusDot(color: palette.statusGreen, size: 5.5)) }
+        titleItems.append(flxText(NodeDisplayFormatter.humanizedNodeLabel(for: node, localeStore: localeStore), 13, isSelected ? .semibold : .medium, palette.textPrimary).flxLineLimit(1))
+        var labelStack: [AnyView] = [flxHList(alignment: .center, spacing: 5, titleItems)]
+        if !subItems.isEmpty { labelStack.append(flxHList(spacing: 5, subItems)) }
+
         var outer: [AnyView] = [
             _flxPlainBtn(flxHList(alignment: .center, spacing: 10, [
                 iconPart,
-                flxVList(alignment: .leading, spacing: 2, [
-                    flxText(NodeDisplayFormatter.humanizedNodeLabel(for: node, localeStore: localeStore), 13, isSelected ? .semibold : .medium, palette.textPrimary).flxLineLimit(1),
-                    flxHList(spacing: 5, subItems)
-                ]),
+                flxVList(alignment: .leading, spacing: 3, labelStack),
                 flxSpacer(4),
                 flxText(latencyText(for: latencyDisplay, localeStore: localeStore), 11.5, .regular, craftLatencyColor(for: latencyDisplay, palette: palette), .monospaced).ltrTechnicalField()
             ]).flxShapeRect()) { if NSEvent.modifierFlags.contains(.command) { onToggleMultiSelect() } else { onSelect() } }

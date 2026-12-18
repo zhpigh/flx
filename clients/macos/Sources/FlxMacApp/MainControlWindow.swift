@@ -48,15 +48,6 @@ struct MainControlWindow: View {
 
     private let primaryPages: [AppPage] = AppPage.sidebarPrimaryPages
 
-    private var liveConnectionsPresented: Binding<Bool> {
-        Binding(
-            get: { viewModel.liveConnState.isSheetPresented },
-            set: { next in
-                if next { viewModel.openLiveConnectionsSheet() } else { viewModel.closeLiveConnectionsSheet() }
-            }
-        )
-    }
-
     var body: AnyView {
         let layoutDir: LayoutDirection = localeStore.direction == .rtl ? .rightToLeft : .leftToRight
         var stageZ: [AnyView] = [
@@ -81,6 +72,9 @@ struct MainControlWindow: View {
             }
             .animation(.easeInOut(duration: 0.18), value: viewModel.visibleToastForCurrentPage?.id).flxAny()
         ]
+        if viewModel.liveConnState.isSheetPresented {
+            stageZ.append(AnyView(LiveConnectionsSheetView(viewModel: viewModel, themeController: themeController, localeStore: localeStore)))
+        }
         if viewModel.icebergState.isCommandPalettePresented {
             stageZ.append(AnyView(IcebergCommandPaletteView(viewModel: viewModel, localeStore: localeStore, palette: palette)))
         }
@@ -112,9 +106,6 @@ struct MainControlWindow: View {
         .sheet(isPresented: $viewModel.wave3031.isFeedbackSheetPresented) { FeedbackSheetView(viewModel: viewModel, themeController: themeController, localeStore: localeStore) }
         .sheet(isPresented: $viewModel.wave3031.isGroupSheetPresented) { OutboundGroupSheetView(viewModel: viewModel, themeController: themeController, localeStore: localeStore) }
         .sheet(isPresented: $viewModel.wave3031.isNewCircleSheetPresented) { NewCircleSheetView(viewModel: viewModel, themeController: themeController, localeStore: localeStore) }
-        .sheet(isPresented: liveConnectionsPresented, onDismiss: { viewModel.closeLiveConnectionsSheet() }) {
-            LiveConnectionsSheetView(viewModel: viewModel, themeController: themeController, localeStore: localeStore)
-        }
         .background { if attachWindowZeroFouc { WindowZeroFoucHelper(themeController: themeController) } }
         .environment(\.layoutDirection, layoutDir)
         .preferredColorScheme(themeController.preference.preferredColorScheme)
@@ -151,7 +142,11 @@ struct MainControlWindow: View {
                 isSelected: viewModel.liveConnState.isSheetPresented,
                 badgeDot: nil
             ) {
-                viewModel.openLiveConnectionsSheet()
+                if viewModel.liveConnState.isSheetPresented {
+                    viewModel.closeLiveConnectionsSheet()
+                } else {
+                    viewModel.openLiveConnectionsSheet()
+                }
             },
             railNavButton(
                 id: AppPage.settings.rawValue,
@@ -168,7 +163,7 @@ struct MainControlWindow: View {
             flxVList(spacing: 4, primaryPages.map { page in
                 railNavButton(
                     id: page.rawValue, title: localeStore.ui(titleKey(for: page)), symbol: iconName(for: page),
-                    isSelected: viewModel.activePage == page,
+                    isSelected: !viewModel.liveConnState.isSheetPresented && viewModel.activePage == page,
                     badgeDot: nil
                 ) { viewModel.selectPage(page) }
             }).flxPad(.horizontal, isRailCollapsed ? 8 : 10),

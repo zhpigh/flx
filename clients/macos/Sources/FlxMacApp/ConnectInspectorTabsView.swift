@@ -39,10 +39,6 @@ struct ConnectInspectorTabsView: View {
             flxSpacer(4)
         ]
         if activeTab == .connections {
-            hdrItems.append(CraftBorderedButton(
-                title: localeStore.ui("liveconn.open_entry"),
-                height: 22, horizontalPadding: 8, palette: palette
-            ) { viewModel.openLiveConnectionsSheet() })
             hdrItems.append(_flxPlainBtn(flxIcon("arrow.clockwise", 11.5, .regular, palette.textSecondary)) {
                 flxTask { await viewModel.fetchConnections() }
             })

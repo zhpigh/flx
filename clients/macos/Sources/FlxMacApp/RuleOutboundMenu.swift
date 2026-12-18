@@ -112,7 +112,7 @@ struct RuleRowView: View {
             } label: { flxText(targetLabel, 11.5, .medium, capsuleTextColor).flxLineLimit(1) }
             .flxBorderlessMenu().flxFixed(horizontal: true, vertical: true)
             .flxPad(.horizontal, 9).flxFrame(height: 24).craftBoxSurface(fill: palette.badgeFill, border: palette.badgeBorder, radius: 12),
-            CraftToggleSwitch(isOn: rule.enabled, activeColor: palette.accent, palette: palette, compact: true, disabled: viewModel.isMutatingRule) { next in
+            CraftToggleSwitch(isOn: rule.enabled, activeColor: palette.accent, palette: palette, compact: true, disabled: viewModel.isMutatingRule, accessibilityLabel: title) { next in
                 flxTask { await viewModel.toggleRule(id: rule.id, enabled: next) }
             }
         ])

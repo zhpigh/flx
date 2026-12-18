@@ -357,7 +357,7 @@ struct FlxMacApp: App {
             )
         }
         .windowStyle(.hiddenTitleBar)
-        .defaultSize(width: 780, height: 560)
+        .defaultSize(width: 760, height: 520)
 
         MenuBarExtra {
             MenuBarPopoverView(
