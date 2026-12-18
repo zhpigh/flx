@@ -18,7 +18,7 @@ use crate::args::{SyncCiphertextSource, SyncCommands};
 #[cfg(any(target_os = "macos", target_os = "ios", target_os = "freebsd"))]
 const SAFE_OPEN_FLAGS: i32 = 0x0100 | 0x0004; // O_NOFOLLOW | O_NONBLOCK
 #[cfg(all(target_os = "linux", any(target_arch = "aarch64", target_arch = "arm")))]
-const SAFE_OPEN_FLAGS: i32 = 0x10000 | 0x0800; // O_NOFOLLOW | O_NONBLOCK
+const SAFE_OPEN_FLAGS: i32 = 0o100000 | 0o4000; // O_NOFOLLOW (0x8000) | O_NONBLOCK (0x0800)
 #[cfg(all(
     target_os = "linux",
     not(any(target_arch = "aarch64", target_arch = "arm"))

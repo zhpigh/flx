@@ -5,11 +5,7 @@ import XCTest
 @testable import FlxClientCore
 
 private actor MockWave62Transport: FlxRpcTransport {
-    struct RecordedCall: Sendable {
-        let method: String
-        let params: JSONValue
-    }
-
+    struct RecordedCall: Sendable { let method: String; let params: JSONValue }
     private(set) var calls: [RecordedCall] = []
     var activeConnections: [JSONValue] = []
     var closedConnections: [JSONValue] = []
@@ -38,17 +34,10 @@ private actor MockWave62Transport: FlxRpcTransport {
         switch method {
         case "conn.list":
             let state = params["state"]?.stringValue ?? "active"
-            let rows: [JSONValue]
-            switch state {
-            case "closed": rows = closedConnections
-            case "all": rows = activeConnections + closedConnections
-            default: rows = activeConnections
-            }
+            let rows: [JSONValue] = state == "closed" ? closedConnections : (state == "all" ? activeConnections + closedConnections : activeConnections)
             return env(ok: true, code: .ok, method: method, facts: .object([
-                "state_version": .int(10),
-                "state": .string(state),
-                "count": .int(Int64(rows.count)),
-                "total_matched": .int(Int64(rows.count)),
+                "state_version": .int(10), "state": .string(state),
+                "count": .int(Int64(rows.count)), "total_matched": .int(Int64(rows.count)),
                 "active_count": .int(Int64(activeConnections.count)),
                 "closed_history_count": .int(Int64(closedConnections.count)),
                 "connections": .array(rows)
@@ -57,47 +46,35 @@ private actor MockWave62Transport: FlxRpcTransport {
             let id = params["id"]?.stringValue ?? ""
             var closed = false
             if let idx = activeConnections.firstIndex(where: { $0["id"]?.stringValue == id }) {
-                let removed = activeConnections.remove(at: idx)
-                closedConnections.insert(removed, at: 0)
+                closedConnections.insert(activeConnections.remove(at: idx), at: 0)
                 closed = true
             }
             return env(ok: true, code: .ok, method: method, facts: .object([
-                "state_version": .int(11),
-                "id": .string(id),
-                "closed": .bool(closed),
-                "cancelled": .bool(closed)
+                "state_version": .int(11), "id": .string(id), "closed": .bool(closed), "cancelled": .bool(closed)
             ]))
         case "conn.close_all":
             let ids = activeConnections.compactMap { $0["id"]?.stringValue }
             closedConnections.insert(contentsOf: activeConnections, at: 0)
             activeConnections.removeAll()
             return env(ok: true, code: .ok, method: method, facts: .object([
-                "state_version": .int(12),
-                "closed_count": .int(Int64(ids.count)),
-                "closed_ids": .array(ids.map(JSONValue.string)),
-                "remaining_active": .int(0),
-                "outbound": params["outbound"] ?? .null,
-                "circle_id": params["circle_id"] ?? .null,
+                "state_version": .int(12), "closed_count": .int(Int64(ids.count)),
+                "closed_ids": .array(ids.map(JSONValue.string)), "remaining_active": .int(0),
+                "outbound": params["outbound"] ?? .null, "circle_id": params["circle_id"] ?? .null,
                 "rule_type": params["rule_type"] ?? .null
             ]))
         case "conn.stats":
             return env(ok: true, code: .ok, method: method, facts: .object([
-                "state_version": .int(10),
-                "active_count": .int(Int64(activeConnections.count)),
+                "state_version": .int(10), "active_count": .int(Int64(activeConnections.count)),
                 "closed_history_count": .int(Int64(closedConnections.count)),
-                "max_active_conns": .int(512),
-                "max_history_conns": .int(1024),
+                "max_active_conns": .int(512), "max_history_conns": .int(1024),
                 "total_opened": .int(Int64(activeConnections.count + closedConnections.count)),
                 "total_closed": .int(Int64(closedConnections.count)),
-                "total_upload_bytes": .int(2048),
-                "total_download_bytes": .int(1_572_864),
+                "total_upload_bytes": .int(2048), "total_download_bytes": .int(1_572_864),
                 "by_outbound": .object([
                     "JP-01": .object([
-                        "active_count": .int(Int64(activeConnections.count)),
-                        "closed_count": .int(0),
+                        "active_count": .int(Int64(activeConnections.count)), "closed_count": .int(0),
                         "total_count": .int(Int64(activeConnections.count)),
-                        "upload_bytes": .int(2048),
-                        "download_bytes": .int(1_572_864)
+                        "upload_bytes": .int(2048), "download_bytes": .int(1_572_864)
                     ])
                 ])
             ]))
@@ -113,38 +90,23 @@ private actor MockWave62Transport: FlxRpcTransport {
                 activeConnections.removeAll()
             }
             return env(ok: true, code: .ok, method: method, facts: .object([
-                "state_version": .int(13),
-                "debounced": .bool(false),
-                "roam_epoch": .int(roamCount),
-                "roam_count": .int(roamCount),
-                "reason": .string(reason),
+                "state_version": .int(13), "debounced": .bool(false), "roam_epoch": .int(roamCount),
+                "roam_count": .int(roamCount), "reason": .string(reason),
                 "circle_id": params["circle_id"] ?? .null,
                 "close_stale_conns": .bool(params["close_stale_conns"]?.boolValue ?? true),
                 "probe_timeout_ms": .int(params["probe_timeout_ms"]?.uint64Value.map(Int64.init) ?? 1500),
-                "closed_conns": .int(Int64(closedCount)),
-                "closed_tunnels": .int(0),
-                "refreshed_circles": .array([.string("personal")]),
-                "refreshed_peers": .int(1),
-                "skipped_revoked_peers": .int(0),
-                "ladder_reset": .bool(true),
-                "ladder_scopes_refreshed": .int(1),
-                "cleared_sessions": .int(2),
-                "cleared_dns_entries": .int(4),
-                "last_roam_at_ms": .int(ts)
+                "closed_conns": .int(Int64(closedCount)), "closed_tunnels": .int(0),
+                "refreshed_circles": .array([.string("personal")]), "refreshed_peers": .int(1),
+                "skipped_revoked_peers": .int(0), "ladder_reset": .bool(true),
+                "ladder_scopes_refreshed": .int(1), "cleared_sessions": .int(2),
+                "cleared_dns_entries": .int(4), "last_roam_at_ms": .int(ts)
             ]))
         case "network.roam_status":
             var obj: [String: JSONValue] = [
-                "state_version": .int(13),
-                "roam_epoch": .int(roamCount),
-                "roam_count": .int(roamCount),
-                "suppressed_debounces": .int(0),
-                "in_flight": .bool(false),
-                "closed_conns": .int(0),
-                "closed_tunnels": .int(0),
-                "refreshed_circles": .array([.string("personal")]),
-                "refreshed_peers": .int(1),
-                "skipped_revoked_peers": .int(0),
-                "ladder_reset": .bool(false),
+                "state_version": .int(13), "roam_epoch": .int(roamCount), "roam_count": .int(roamCount),
+                "suppressed_debounces": .int(0), "in_flight": .bool(false), "closed_conns": .int(0),
+                "closed_tunnels": .int(0), "refreshed_circles": .array([.string("personal")]),
+                "refreshed_peers": .int(1), "skipped_revoked_peers": .int(0), "ladder_reset": .bool(false),
                 "ladder_scopes_refreshed": .int(0),
                 "circle_probe_timestamps_ms": .object(["personal": .int(1_797_552_346_000)])
             ]

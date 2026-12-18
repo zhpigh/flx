@@ -6,6 +6,7 @@ use std::path::PathBuf;
 use constant_time_eq::constant_time_eq;
 use flx_core::GuardrailError;
 use flx_mesh::{ChunkBitmap, CircleManager, CircleView};
+use tokio::sync::RwLock;
 
 use crate::handlers_wave8::now_unix_ms;
 use crate::sync_pipe::validate_peer_id;
@@ -62,22 +63,29 @@ pub(super) fn require_online_circle_peer(
 }
 
 pub(super) async fn build_verified_offer_session(
-    circles: &CircleManager,
+    circles: &RwLock<CircleManager>,
     local_peer_id: &str,
     owner_actor: &str,
     input: TransferOfferInput,
 ) -> Result<(PipeSession, u64), GuardrailError> {
     let local_id = validate_peer_id(local_peer_id, "local_peer_id")?;
+    let sender_peer_id = input
+        .sender_peer_id
+        .clone()
+        .unwrap_or_else(|| local_id.clone());
+    // Fast fail-closed circle & peer pre-check before touching disk (`spawn_blocking`).
+    {
+        let c = circles.read().await;
+        let circle = require_enabled_circle(&c, &input.circle_id)?;
+        require_online_circle_peer(&circle, &input.peer_id, "transfer.offer", "target peer")?;
+        if sender_peer_id != local_id {
+            require_online_circle_peer(&circle, &sender_peer_id, "transfer.offer", "sender peer")?;
+        }
+    }
+
     let (file_name, total_bytes, file_sha256) = resolve_offer_metadata(&input).await?;
     let total_chunks = validate_transfer_geometry(total_bytes, input.chunk_size)?;
     let transfer_id = input.transfer_id.unwrap_or_else(generate_transfer_id);
-    let sender_peer_id = input.sender_peer_id.unwrap_or_else(|| local_id.clone());
-
-    let circle = require_enabled_circle(circles, &input.circle_id)?;
-    require_online_circle_peer(&circle, &input.peer_id, "transfer.offer", "target peer")?;
-    if sender_peer_id != local_id {
-        require_online_circle_peer(&circle, &sender_peer_id, "transfer.offer", "sender peer")?;
-    }
 
     let now_ms = now_unix_ms();
     let raw_expires = input
@@ -88,47 +96,56 @@ pub(super) async fn build_verified_offer_session(
         return Err(GuardrailError::conflict("transfer offer already expired"));
     }
 
-    if let Some(provided_mac) = input.circle_mac {
-        let mac_in = compute_offer_mac_input(&OfferMacFields {
-            circle_id: &input.circle_id,
-            transfer_id: &transfer_id,
-            sender_peer_id: &sender_peer_id,
-            peer_id: &input.peer_id,
-            file_name: &file_name,
-            file_sha256: &file_sha256,
-            total_bytes,
-            chunk_size: input.chunk_size,
-            total_chunks,
-            expires_at_ms: raw_expires,
-        });
-        if !circles.verify_circle_frame(&input.circle_id, &mac_in, &provided_mac) {
+    // Re-verify circle membership & MAC under a short read guard (never held across disk I/O).
+    let offer_mac = {
+        let c = circles.read().await;
+        let circle = require_enabled_circle(&c, &input.circle_id)?;
+        require_online_circle_peer(&circle, &input.peer_id, "transfer.offer", "target peer")?;
+        if sender_peer_id != local_id {
+            require_online_circle_peer(&circle, &sender_peer_id, "transfer.offer", "sender peer")?;
+        }
+        if let Some(provided_mac) = input.circle_mac {
+            let mac_in = compute_offer_mac_input(&OfferMacFields {
+                circle_id: &input.circle_id,
+                transfer_id: &transfer_id,
+                sender_peer_id: &sender_peer_id,
+                peer_id: &input.peer_id,
+                file_name: &file_name,
+                file_sha256: &file_sha256,
+                total_bytes,
+                chunk_size: input.chunk_size,
+                total_chunks,
+                expires_at_ms: raw_expires,
+            });
+            if !c.verify_circle_frame(&input.circle_id, &mac_in, &provided_mac) {
+                return Err(GuardrailError::unauthorized(
+                    "transfer.offer",
+                    "offer circle_mac verification failed",
+                ));
+            }
+        } else if sender_peer_id != local_id {
             return Err(GuardrailError::unauthorized(
                 "transfer.offer",
-                "offer circle_mac verification failed",
+                "remote transfer offer requires circle_mac",
             ));
         }
-    } else if sender_peer_id != local_id {
-        return Err(GuardrailError::unauthorized(
-            "transfer.offer",
-            "remote transfer offer requires circle_mac",
-        ));
-    }
 
-    let offer_mac = sign_offer_mac(
-        circles,
-        &OfferMacFields {
-            circle_id: &input.circle_id,
-            transfer_id: &transfer_id,
-            sender_peer_id: &sender_peer_id,
-            peer_id: &input.peer_id,
-            file_name: &file_name,
-            file_sha256: &file_sha256,
-            total_bytes,
-            chunk_size: input.chunk_size,
-            total_chunks,
-            expires_at_ms,
-        },
-    )?;
+        sign_offer_mac(
+            &c,
+            &OfferMacFields {
+                circle_id: &input.circle_id,
+                transfer_id: &transfer_id,
+                sender_peer_id: &sender_peer_id,
+                peer_id: &input.peer_id,
+                file_name: &file_name,
+                file_sha256: &file_sha256,
+                total_bytes,
+                chunk_size: input.chunk_size,
+                total_chunks,
+                expires_at_ms,
+            },
+        )?
+    };
     let bitmap = ChunkBitmap::empty(total_chunks)
         .map_err(|e| GuardrailError::invalid_argument("chunk_size", &e.to_string()))?;
 

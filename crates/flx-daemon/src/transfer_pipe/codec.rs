@@ -106,7 +106,10 @@ pub fn validate_safe_basename(raw: &str) -> Result<String, GuardrailError> {
             "file_name must be a single basename without separators",
         ));
     }
-    if raw.starts_with(".flx-part.") {
+    if raw
+        .get(..".flx-part.".len())
+        .is_some_and(|prefix| prefix.eq_ignore_ascii_case(".flx-part."))
+    {
         return Err(bad("file_name must not use reserved .flx-part. prefix"));
     }
     for ch in raw.chars() {

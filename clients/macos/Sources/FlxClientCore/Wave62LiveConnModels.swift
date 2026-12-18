@@ -316,8 +316,10 @@ public final class Wave62LiveConnState: @unchecked Sendable {
 
     internal var pollTask: Task<Void, Never>?
     internal var bannerClearTask: Task<Void, Never>?
+    internal var refreshTask: Task<Void, Never>?
+    internal var liveConnRefreshGeneration: UInt64 = 0
 
     public var isPollingActive: Bool { pollTask != nil }
     public init() {}
-    deinit { pollTask?.cancel(); bannerClearTask?.cancel() }
+    deinit { pollTask?.cancel(); bannerClearTask?.cancel(); refreshTask?.cancel() }
 }

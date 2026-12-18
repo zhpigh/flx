@@ -18,7 +18,7 @@ pub mod types;
 
 use flx_core::GuardrailError;
 use flx_mesh::CircleManager;
-use tokio::sync::Mutex;
+use tokio::sync::{Mutex, RwLock};
 
 use crate::handlers_wave8::now_unix_ms;
 
@@ -126,7 +126,7 @@ impl TransferPipeManager {
     /// Initiate a signed `sovereign.transfer.v1` offer inside an enabled circle.
     pub async fn offer(
         &self,
-        circles: &CircleManager,
+        circles: &RwLock<CircleManager>,
         local_peer_id: &str,
         owner_actor: &str,
         input: TransferOfferInput,
@@ -144,15 +144,16 @@ impl TransferPipeManager {
     /// Accept an offered transfer and bind local `dest_dir`, or idempotently resume an active one.
     pub async fn accept(
         &self,
-        circles: &CircleManager,
+        circles: &RwLock<CircleManager>,
         owner_filter: Option<&str>,
         input: TransferAcceptInput,
     ) -> Result<TransferAcceptReceipt, GuardrailError> {
         let now_ms = now_unix_ms();
         let (prep_res, stale) = {
+            let c = circles.read().await;
             let mut st = self.inner.lock().await;
             let stale = st.purge_expired(now_ms);
-            let res = prepare_accept_under_lock(&mut st, circles, owner_filter, &input);
+            let res = prepare_accept_under_lock(&mut st, &c, owner_filter, &input);
             (res, stale)
         };
         unlink_all(&stale);
@@ -213,23 +214,18 @@ impl TransferPipeManager {
     /// verifies whole-file SHA-256 and atomically publishes the destination file.
     pub async fn put_chunk(
         &self,
-        circles: &CircleManager,
+        circles: &RwLock<CircleManager>,
         local_peer_id: &str,
         owner_filter: Option<&str>,
         input: TransferChunkInput,
     ) -> Result<TransferChunkReceipt, GuardrailError> {
         let now_ms = now_unix_ms();
         let (plan, stale) = {
+            let c = circles.read().await;
             let mut st = self.inner.lock().await;
             let stale = st.purge_expired(now_ms);
-            let res = reserve_chunk_under_lock(
-                &mut st,
-                circles,
-                local_peer_id,
-                owner_filter,
-                &input,
-                now_ms,
-            );
+            let res =
+                reserve_chunk_under_lock(&mut st, &c, local_peer_id, owner_filter, &input, now_ms);
             (res, stale)
         };
         unlink_all(&stale);

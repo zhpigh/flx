@@ -59,14 +59,16 @@ pub(super) fn reserve_chunk_under_lock(
             "transfer must be accepted (active) before receiving chunks",
         ));
     }
-    let sender = input
-        .sender_peer_id
-        .as_deref()
-        .unwrap_or(s.sender_peer_id.as_str());
-    if st.revoked_peers.contains(&s.peer_id)
-        || st.revoked_peers.contains(&s.sender_peer_id)
-        || st.revoked_peers.contains(sender)
+    if let Some(ref input_sender) = input.sender_peer_id
+        && input_sender != &s.sender_peer_id
     {
+        return Err(GuardrailError::unauthorized(
+            "transfer.chunk",
+            "sender_peer_id does not match transfer session sender",
+        ));
+    }
+    let sender = s.sender_peer_id.as_str();
+    if st.revoked_peers.contains(&s.peer_id) || st.revoked_peers.contains(sender) {
         return Err(GuardrailError::unauthorized(
             "transfer.chunk",
             "transfer peer is revoked",

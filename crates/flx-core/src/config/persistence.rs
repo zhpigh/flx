@@ -15,7 +15,7 @@ static ATOMIC_TMP_SEQ: AtomicU64 = AtomicU64::new(1);
 #[cfg(any(target_os = "macos", target_os = "ios", target_os = "freebsd"))]
 const UNIX_O_NOFOLLOW: i32 = 0x0100;
 #[cfg(all(target_os = "linux", any(target_arch = "aarch64", target_arch = "arm")))]
-const UNIX_O_NOFOLLOW: i32 = 0x10000;
+const UNIX_O_NOFOLLOW: i32 = 0o100000; // 0x8000 (Linux arm/aarch64 O_NOFOLLOW)
 #[cfg(all(
     target_os = "linux",
     not(any(target_arch = "aarch64", target_arch = "arm"))

@@ -20,13 +20,29 @@ public extension AppViewModel {
         if connectionPhase == .connected && st.isWindowActive {
             startLiveConnPolling()
         }
-        Task { await self.refreshLiveConnectionsSnapshot() }
+        scheduleLiveConnRefresh()
+    }
+
+    private func scheduleLiveConnRefresh() {
+        let st = liveConnState
+        st.liveConnRefreshGeneration &+= 1
+        let scheduledGen = st.liveConnRefreshGeneration
+        st.refreshTask?.cancel()
+        st.refreshTask = Task { [weak self] in
+            guard let self, !Task.isCancelled else { return }
+            guard self.liveConnState.liveConnRefreshGeneration == scheduledGen else { return }
+            _ = await self.performLiveConnRefresh(silent: false, expectedGeneration: scheduledGen)
+        }
     }
 
     func closeLiveConnectionsSheet() {
         let st = liveConnState
+        st.liveConnRefreshGeneration &+= 1
+        st.refreshTask?.cancel()
+        st.refreshTask = nil
         st.isSheetPresented = false
         st.isConfirmingCloseAll = false
+        st.isLoading = false
         stopLiveConnPolling()
         st.notifyChange()
     }
@@ -49,7 +65,7 @@ public extension AppViewModel {
         st.stateFilter = filter
         if filter != .active { st.isConfirmingCloseAll = false }
         st.notifyChange()
-        Task { await self.refreshLiveConnectionsSnapshot() }
+        scheduleLiveConnRefresh()
     }
 
     func setLiveConnSearchQuery(_ query: String) {
@@ -108,20 +124,40 @@ public extension AppViewModel {
     /// Fetch `conn.list`, `conn.stats`, and `network.roam_status` with strict fail-closed decoding.
     @discardableResult
     func refreshLiveConnectionsSnapshot(silent: Bool = false) async -> Bool {
+        await performLiveConnRefresh(silent: silent, expectedGeneration: nil)
+    }
+
+    private func performLiveConnRefresh(silent: Bool, expectedGeneration: UInt64?) async -> Bool {
         let st = liveConnState
+        let generation: UInt64
+        if let expected = expectedGeneration {
+            guard expected == st.liveConnRefreshGeneration && !Task.isCancelled else {
+                return false
+            }
+            generation = expected
+        } else {
+            st.refreshTask?.cancel()
+            st.refreshTask = nil
+            st.liveConnRefreshGeneration &+= 1
+            generation = st.liveConnRefreshGeneration
+        }
+        let requestedFilter = st.stateFilter
         if !silent {
             st.isLoading = true
             st.notifyChange()
         }
         defer {
-            if !silent {
+            if generation == st.liveConnRefreshGeneration && st.isLoading {
                 st.isLoading = false
                 st.notifyChange()
             }
         }
 
         let loc = localeStore.requestedLocale
-        let listEnv = await transport.connList(state: st.stateFilter, limit: 200, locale: loc)
+        let listEnv = await transport.connList(state: requestedFilter, limit: 200, locale: loc)
+        guard generation == st.liveConnRefreshGeneration && !Task.isCancelled else {
+            return false
+        }
         lastEnvelope = listEnv
 
         if listEnv.code == .daemonUnreachable {
@@ -144,6 +180,9 @@ public extension AppViewModel {
         if page.activeCount == 0 { st.isConfirmingCloseAll = false }
 
         let statsEnv = await transport.connStats(locale: loc)
+        guard generation == st.liveConnRefreshGeneration && !Task.isCancelled else {
+            return false
+        }
         if statsEnv.ok, let decodedStats = statsEnv.facts.decode(LiveConnStatsSnapshot.self) {
             st.stats = decodedStats
             st.activeCount = decodedStats.activeCount
@@ -151,6 +190,9 @@ public extension AppViewModel {
         }
 
         let roamEnv = await transport.networkRoamStatus(locale: loc)
+        guard generation == st.liveConnRefreshGeneration && !Task.isCancelled else {
+            return false
+        }
         if roamEnv.ok, let decodedRoam = roamEnv.facts.decode(NetworkRoamStatusSnapshot.self) {
             st.roamStatus = decodedRoam
         }
@@ -179,6 +221,7 @@ public extension AppViewModel {
             return false
         }
 
+        st.liveConnRefreshGeneration &+= 1
         if result.closed && st.stateFilter == .active {
             st.connections.removeAll { $0.id == id }
             st.activeCount = max(0, st.activeCount - 1)
@@ -221,6 +264,7 @@ public extension AppViewModel {
             return nil
         }
 
+        st.liveConnRefreshGeneration &+= 1
         st.activeCount = result.remainingActive
         let summary = result.closedCount > 0
             ? localeStore.ui("liveconn.closed_all_done", params: ["count": "\(result.closedCount)"])
@@ -260,6 +304,7 @@ public extension AppViewModel {
             return nil
         }
 
+        st.liveConnRefreshGeneration &+= 1
         st.lastRoamReport = report
         let summary = report.closedConns > 0
             ? localeStore.ui("liveconn.roam_done", params: ["count": "\(report.closedConns)"])

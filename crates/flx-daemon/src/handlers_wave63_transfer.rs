@@ -79,16 +79,13 @@ pub(crate) async fn handle_transfer_pipe_offer(
     };
     let local_peer_id = rt.mesh.read().await.identity().node_id().to_string();
     let owner_actor = actor.actor_id();
-    let view = {
-        let circles = rt.wave31.circles.read().await;
-        match rt
-            .transfer_pipe
-            .offer(&circles, &local_peer_id, &owner_actor, input)
-            .await
-        {
-            Ok(v) => v,
-            Err(err) => return err_env(cat, loc, step, err),
-        }
+    let view = match rt
+        .transfer_pipe
+        .offer(&rt.wave31.circles, &local_peer_id, &owner_actor, input)
+        .await
+    {
+        Ok(v) => v,
+        Err(err) => return err_env(cat, loc, step, err),
     };
     let detail = format!(
         "transfer_id={},circle={},peer={},bytes={},chunks={}",
@@ -120,16 +117,13 @@ async fn handle_transfer_accept(
         Err(err) => return err_env(cat, loc, step, err),
     };
     let owner = owner_filter(&actor);
-    let receipt = {
-        let circles = rt.wave31.circles.read().await;
-        match rt
-            .transfer_pipe
-            .accept(&circles, owner.as_deref(), input)
-            .await
-        {
-            Ok(v) => v,
-            Err(err) => return err_env(cat, loc, step, err),
-        }
+    let receipt = match rt
+        .transfer_pipe
+        .accept(&rt.wave31.circles, owner.as_deref(), input)
+        .await
+    {
+        Ok(v) => v,
+        Err(err) => return err_env(cat, loc, step, err),
     };
     let detail = format!(
         "transfer_id={},circle={},resumed={},overwrite={}",
@@ -168,16 +162,13 @@ async fn handle_transfer_chunk(
     };
     let local_peer_id = rt.mesh.read().await.identity().node_id().to_string();
     let owner = owner_filter(&actor);
-    let receipt = {
-        let circles = rt.wave31.circles.read().await;
-        match rt
-            .transfer_pipe
-            .put_chunk(&circles, &local_peer_id, owner.as_deref(), input)
-            .await
-        {
-            Ok(v) => v,
-            Err(err) => return err_env(cat, loc, step, err),
-        }
+    let receipt = match rt
+        .transfer_pipe
+        .put_chunk(&rt.wave31.circles, &local_peer_id, owner.as_deref(), input)
+        .await
+    {
+        Ok(v) => v,
+        Err(err) => return err_env(cat, loc, step, err),
     };
     let sv = rt.cp.status().await.state_version;
     ok_connected(

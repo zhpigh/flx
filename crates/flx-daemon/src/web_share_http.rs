@@ -389,7 +389,7 @@ fn create_upload_part(path: &Path) -> Result<File, TransferError> {
         #[cfg(any(target_os = "macos", target_os = "ios", target_os = "freebsd"))]
         opts.custom_flags(0x0100);
         #[cfg(all(target_os = "linux", any(target_arch = "aarch64", target_arch = "arm")))]
-        opts.custom_flags(0x10000);
+        opts.custom_flags(0o100000);
         #[cfg(all(
             target_os = "linux",
             not(any(target_arch = "aarch64", target_arch = "arm"))
