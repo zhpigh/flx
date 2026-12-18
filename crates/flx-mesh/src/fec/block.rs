@@ -10,10 +10,7 @@ use std::collections::BTreeMap;
 use serde::Serialize;
 use thiserror::Error;
 
-use crate::fec_gf256::{
-    cauchy_coeff, compute_checksum_prefix, mul_add_slice, reconstruct_fec_block,
-};
-pub use crate::fec_gf256::{gf_inv, gf_mul};
+use super::gf256::{cauchy_coeff, compute_checksum_prefix, mul_add_slice, reconstruct_fec_block};
 
 pub const DEFAULT_FEC_DATA_SHARDS: u8 = 4;
 pub const DEFAULT_FEC_PARITY_SHARDS: u8 = 2;

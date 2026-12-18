@@ -3,7 +3,7 @@
 
 use std::collections::BTreeMap;
 
-use crate::fec::FecError;
+use super::block::FecError;
 
 const GF_PRIM_POLY: u16 = 0x11D;
 

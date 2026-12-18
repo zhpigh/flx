@@ -18,7 +18,6 @@ pub mod derp_state;
 pub mod discovery;
 pub mod engine;
 pub mod fec;
-mod fec_gf256;
 pub mod identity;
 pub mod ipam;
 pub mod link_core;
@@ -39,6 +38,7 @@ pub mod onion;
 mod onion_wire;
 pub mod ori_crdt_sync;
 pub mod pairing;
+pub mod path_probe;
 pub mod peer_drop;
 pub mod peer_relay;
 mod peer_relay_wire;
@@ -86,7 +86,10 @@ pub use engine::{MeshEngine, MeshLinkTruth, MeshPeerRecord, MeshStatusSnapshot};
 pub use fec::{
     DEFAULT_FEC_DATA_SHARDS, DEFAULT_FEC_MAX_BLOCK_BYTES, DEFAULT_FEC_MAX_INFLIGHT_BLOCKS,
     DEFAULT_FEC_PARITY_SHARDS, FecBlockDecoder, FecBlockEncoder, FecDecoderStats, FecError,
-    FecShard, gf_inv, gf_mul,
+    FecShard, REALTIME_FEC_DEFAULT_DATA_SHARDS, REALTIME_FEC_MAX_DATA_SHARDS,
+    REALTIME_FEC_MAX_PARITY_SHARDS, REALTIME_FEC_MAX_REDUNDANCY_BPS, REALTIME_FEC_MAX_SHARD_BYTES,
+    REALTIME_FEC_MIN_DATA_SHARDS, REALTIME_FEC_WIRE_MAGIC, RealtimeFecCodec, RealtimeFecDatagram,
+    RealtimeFecError, RealtimeFecProfile, gf_inv, gf_mul,
 };
 pub use flx_proto::{
     HYBRID_PQ_TRANSCRIPT_DOMAIN, HYBRID_PQ_VERSION, HybridClientFinish, HybridClientHello,
@@ -156,6 +159,12 @@ pub use pairing::{
     derive_group_verifier, derive_group_wire_auth, derive_pair_fingerprint,
     derive_relay_credentials, derive_routing_tag, derive_server_verifier, derive_wire_auth,
     parse_pairing_uri, validate_relay_url,
+};
+pub use path_probe::{
+    ControlFrame, LAN_DIRECT_MAX_LOSS_BPS, LAN_DIRECT_MAX_RTT_US, PathProbeError,
+    PathProbeObservation, PathSwitchConfig, PathSwitchDecision, PathSwitchEngine,
+    PathSwitchTelemetry, PathTier, UDP_PROBE_MAGIC, UDP_PROBE_PACKET_LEN, UdpPathProber,
+    UdpProbeKind, UdpProbePacket, UdpProbeResponder, UdpProbeSample, UdpProbeStats,
 };
 pub use peer_drop::{PeerDropConfig, PeerDropReceipt, peer_drop_recv, peer_drop_send};
 pub use peer_relay::{
