@@ -22,6 +22,7 @@ use tokio::sync::RwLock;
 
 use crate::feedback_state::FeedbackRuntime;
 use crate::iceberg_state::IcebergRuntimeState;
+use crate::sync_pipe::SyncPipeManager;
 use crate::transfer_runtime::TransferRuntime;
 use crate::tunnel::TunnelManager;
 use crate::wave18_state::Wave18State;
@@ -60,6 +61,7 @@ pub struct DaemonRuntime {
     pub wifi_guard_path: Arc<Mutex<Option<PathBuf>>>,
     pub transfer: Arc<TransferRuntime>,
     pub tunnels: Arc<TunnelManager>,
+    pub sync_pipe: Arc<SyncPipeManager>,
     pub wave18: Arc<Wave18State>,
     pub wave31: Arc<crate::handlers_wave31_circle_group::Wave31State>,
     pub brain: Arc<crate::handlers_wave46_brain::BrainRuntimeState>,
@@ -107,6 +109,7 @@ impl DaemonRuntime {
             wifi_guard_path: Arc::new(Mutex::new(None)),
             transfer: Arc::new(TransferRuntime::default()),
             tunnels: Arc::new(TunnelManager::new()),
+            sync_pipe: Arc::new(SyncPipeManager::new()),
             wave18: Arc::new(Wave18State::default()),
             wave31: Arc::new(crate::handlers_wave31_circle_group::Wave31State::default()),
             brain: Arc::new(crate::handlers_wave46_brain::BrainRuntimeState::default()),

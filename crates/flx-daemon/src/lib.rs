@@ -33,6 +33,7 @@ pub mod handlers_wave46_brain;
 mod handlers_wave5;
 mod handlers_wave54_config;
 mod handlers_wave55_tunnel;
+mod handlers_wave59_sync;
 mod handlers_wave6;
 mod handlers_wave8;
 mod handlers_web_share;
@@ -51,6 +52,7 @@ pub mod server_uds;
 mod server_uds_paths;
 mod sub_fetch;
 mod sub_parse;
+pub mod sync_pipe;
 pub mod transfer_runtime;
 pub mod tunnel;
 pub mod wave18_state;
@@ -90,6 +92,14 @@ pub use server_uds::{
     default_runtime_dir_from, default_socket_path, default_token_file,
 };
 pub use sub_fetch::resolve_subscription_ips_with_resolver;
+pub use sync_pipe::{
+    DEFAULT_RECV_LIMIT, DEFAULT_SYNC_TTL_SECS, MAX_PENDING_PER_TOPIC, MAX_RECV_LIMIT,
+    MAX_SYNC_B64_LEN, MAX_SYNC_PAYLOAD_BYTES, MAX_SYNC_TTL_SECS, MAX_TOPICS, OpaqueCiphertext,
+    RemoteSyncEnvelope, SCHEMA_SOVEREIGN_SYNC_V1, SyncAckInput, SyncAckReceipt, SyncEnvelopeView,
+    SyncOutboxPacket, SyncPipeManager, SyncRecvPage, SyncRecvQuery, SyncSendInput, SyncSendReceipt,
+    SyncStatusSnapshot, SyncTopicStatus, TargetPeer, compute_envelope_mac_input,
+    decode_strict_base64, encode_standard_base64,
+};
 pub use transfer_runtime::{MAX_TRACKED_TRANSFERS, TrackedTransfer, TransferRuntime};
 pub use tunnel::{
     DEFAULT_TUNNEL_TTL_SECS, MAX_TUNNEL_TTL_SECS, MAX_TUNNELS, TunnelInfo, TunnelManager,

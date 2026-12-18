@@ -23,8 +23,18 @@ pub use crate::server_uds::{
     default_client_runtime_dir, default_client_socket_and_token, default_runtime_dir,
     default_socket_path, default_token_file,
 };
+#[path = "link_core_sync.rs"]
+mod sync_facade;
+
+pub use crate::sync_pipe::{
+    DEFAULT_SYNC_TTL_SECS, MAX_PENDING_PER_TOPIC, MAX_SYNC_PAYLOAD_BYTES, MAX_SYNC_TTL_SECS,
+    MAX_TOPICS, SCHEMA_SOVEREIGN_SYNC_V1,
+};
 pub use crate::tunnel::{
     DEFAULT_TUNNEL_TTL_SECS, MAX_TUNNEL_TTL_SECS, MAX_TUNNELS, TunnelInfo, TunnelVia,
+};
+pub use sync_facade::{
+    SyncAckParams, SyncRecvParams, SyncSendParams, sync_ack, sync_recv, sync_send, sync_status,
 };
 
 /// Re-export of the compile-time zero-UI L1 mesh/crypto/sync/transfer/circle boundary.

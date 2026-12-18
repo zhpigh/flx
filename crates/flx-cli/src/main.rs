@@ -4,8 +4,10 @@ mod args_parse_brain;
 mod args_parse_config;
 mod args_parse_feedback;
 mod args_parse_sub;
+mod args_parse_sync;
 mod args_parse_tunnel;
 mod cmd_feedback;
+mod cmd_sync;
 mod cmd_wave5;
 mod cmd_wave7;
 mod mcp;
@@ -112,8 +114,9 @@ fn build_cli_future(cli: Cli) -> Pin<Box<dyn Future<Output = ExitCode>>> {
         }),
         other => Box::pin(async move {
             let tok = resolve_token(token.as_deref(), &token_file).unwrap_or_default();
+            let loc_copy = locale.clone();
             let client = DaemonClient::new(&socket, tok, locale);
-            let env = execute_client_cmd(&client, other).await;
+            let env = execute_client_cmd(&client, other, loc_copy.as_deref()).await;
             emit_envelope(&env, json);
             envelope_exit_code(&env)
         }),
@@ -207,9 +210,17 @@ pub(crate) async fn wait_for_shutdown_signal() {
     let _ = tokio::signal::ctrl_c().await;
 }
 
-async fn execute_client_cmd(client: &DaemonClient, cmd: Commands) -> ResponseEnvelope {
-    if let Commands::Feedback { action } = cmd {
-        return cmd_feedback::execute_feedback_cmd(client, *action).await;
+async fn execute_client_cmd(
+    client: &DaemonClient,
+    cmd: Commands,
+    locale: Option<&str>,
+) -> ResponseEnvelope {
+    match cmd {
+        Commands::Feedback { action } => {
+            return cmd_feedback::execute_feedback_cmd(client, *action).await;
+        }
+        Commands::Sync(action) => return cmd_sync::execute_sync_cmd(client, *action, locale).await,
+        _ => {}
     }
     let (method, params) = build_client_rpc(cmd);
     client.call(method, params).await
@@ -328,6 +339,7 @@ fn build_client_rpc(cmd: Commands) -> (&'static str, Value) {
         | Commands::Config { method, params }
         | Commands::Tunnel { method, params } => (method, params),
         Commands::Feedback { .. }
+        | Commands::Sync(_)
         | Commands::Daemon(_)
         | Commands::Mcp { .. }
         | Commands::Relay(_)

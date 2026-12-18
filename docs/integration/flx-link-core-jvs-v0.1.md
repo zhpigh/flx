@@ -53,6 +53,7 @@ Send `status` with `{}`:
 |---|---|---|---|
 | **Zero-Trust Channel / Mesh / Liquid** | `contracts/rpc-contract-vectors.json` | `identity::*`, `channel::*` (`PeerIdentity`, `ZeroConfigConnector`, `DerpRelayClient`, `MeshRelayServer`, `HybridPqHandshake`, `StreamRatchet`, `MultipathSession`, `FourLaneQosScheduler`, `PortExposureAcl`) | `status`, `mesh.status`, `mesh.peers`, `mesh.expose`, `mesh.disconnect`, `mesh.reconnect`, `mesh.forget`, `liquid.status`, `liquid.route`, `liquid.policy`, `pair.create`, `pair.inspect`, `pair.request`, `pair.pending`, `pair.approve`, `pair.reject`, `intent.connect`, `heal.run` |
 | **`sovereign.transfer.v1`** | `contracts/transfer-contract-vectors.json` | `transfer::*` (`SovereignTransferServer`, `TransferManifest`, `ChunkBitmap`, `TransferPartReceiver`, `TransferQosArbiter`, `compute_blake3_root`, `send_sandbox_file`) | `transfer.offer`, `transfer.resume`, `transfer.web_share`, `transfer.status` |
+| **`sovereign.sync.v1`** | `crates/flx-daemon/src/sync_pipe/` | `flx_daemon::link_core::{sync_send, sync_recv, sync_ack, sync_status}` (over `CircleManager`, `OriSyncChannel`, `ReplayWindow`) | `sync.send`, `sync.recv`, `sync.ack`, `sync.status` |
 | **`ori.crdt.sync.v1`** | `contracts/ori-crdt-sync-vectors.json` | `crdt_sync::*` (`OriSyncChannel`, `OriSyncFrame`, `OriSyncKey`, `OriCrdtStore`, `OriCrdtDelta`, `HlcClock`, `VaultCiphertext`) | Embedded E2EE wire frames over `flx` encrypted relay / P2P channel (zero relay plaintext) |
 | **`CircleManager` Multi-Circle Isolation** | `crates/flx-mesh/src/circle/` | `circle::*` (`CircleManager`, `CircleRootKey`, `IsolationPolicy`, `VpnSharePolicy`, `BridgeRule`, `PERSONAL_CIRCLE_ID`) | `circle.list`, `circle.create`, `circle.toggle`, `circle.set_vpn_share`, `circle.add_bridge`, `group.list`, `group.upsert`, `group.toggle`, `group.delete`, `group.select_pool`, `route.active_exits` |
 | **`sovereign.feedback.v1`** | `contracts/feedback-contract-vectors.json` | `flx_core::feedback::*` (`FeedbackSanitizer`, `build_feedback_preview`, `validate_submit_gate`, `write_local_bundle`, `CrashNoticeStore`, `FrictionRing`) | `feedback.preview`, `feedback.submit`, `feedback.crash_pending`, `feedback.crash_dismiss`, `feedback.report_friction` |
@@ -103,6 +104,168 @@ Pure byte-stream local `127.0.0.1:0` forwarder (zero L7 parsing, SSRF-guarded, `
 - **RPC**: `tunnel.open` (`target` or `target_host`+`target_port`, optional `via` / `via_outbound` / `via_circle` / `ttl_secs` / `owner_app`) -> returns `tunnel_id`, `listen_addr`, `expires_at`; `tunnel.list` -> returns active tunnels with `active_conns`, `bytes_tx`, `bytes_rx`; `tunnel.close` (`tunnel_id`) -> stops listener and drains active connections.
 - **Rust SDK (`flx_daemon::link_core`)**: `open_tunnel(&client, host, port, via, ttl_secs, owner_app)`, `list_tunnels(&client)`, `close_tunnel(&client, tunnel_id)` (or methods on `LinkCoreClient`).
 - **CLI**: `flxctl --json tunnel open --target host:port [--ttl 3600] [--via direct|...] [--app mgo]`, `flxctl --json tunnel list`, `flxctl --json tunnel close --id <id>`.
+
+---
+
+## 6.2 P2P Opaque Encrypted Sync Payload Pipe (`sync.*` / `sovereign.sync.v1`)
+
+L1-only opaque ciphertext delivery pipe for sibling planes (`emo.people.v1`, `ori.clipboard.v1`, `ori.lexicon.v1`, `ori.vault.v1`). **`flx` NEVER decrypts, parses, or logs business payloads** (`ciphertext_b64` is strictly redacted in `Debug` and excluded from audit logs).
+
+### Hard Limits & Security Invariants
+
+| Limit / Guardrail | Value / Rule |
+|---|---|
+| `topic` slug | Strict lowercase `a-z0-9._-`, len `1..=64`, starts/ends with `a-z0-9`, no `..` |
+| `MAX_TOPICS` | `64` distinct `(circle_id, topic)` namespaces |
+| `ciphertext_b64` decoded cap | `1..=524_288` bytes (`512 KiB`), strict RFC 4648 base64 with canonical padding |
+| `ttl_sec` | Default `3600`, hard range `1..=86_400` |
+| `MAX_PENDING_PER_TOPIC` | `512` (bounded outbox and inbox independently; expired entries auto-purged) |
+| `limit` (`sync.recv`) | Default `32`, hard range `1..=128` |
+| `msg_ids` (`sync.ack`) | Max `128` IDs per call; `up_to_seq` and/or `msg_ids` required |
+| Isolation & Auth | `0600` UDS token, `deny_unknown`, `trim`, `CircleManager` hard isolation, `peer.online`, revoked-peer & stale-`epoch` rejection, `untrusted_external` rejected fail-closed (`UNAUTHORIZED`) |
+
+### Exact JSON-RPC 2.0 Request / Response Contract (`facts` payload inside `ResponseEnvelope`)
+
+1. **`sync.send`**
+   - **Request `params`**:
+     ```json
+     {
+       "topic": "emo.people.v1",
+       "circle_id": "personal",
+       "target_peer_id": "*",
+       "msg_id": "msg-2026-0001",
+       "ciphertext_b64": "<strict RFC 4648 base64, <= 512 KiB decoded>",
+       "ttl_sec": 3600,
+       "require_online": false
+     }
+     ```
+     (`circle_id` defaults to `"personal"`; `target_peer_id` defaults to `"*"` broadcast to online non-revoked circle peers; `ttl_sec` defaults to `3600`; `require_online` defaults to `false`).
+   - **Response `facts`** (`code == "OK"`):
+     ```json
+     {
+       "state_version": 42,
+       "schema_version": "sovereign.sync.v1",
+       "topic": "emo.people.v1",
+       "circle_id": "personal",
+       "msg_id": "msg-2026-0001",
+       "epoch": 1,
+       "queued_peers": ["peer-macbook", "peer-iphone"],
+       "expires_at_ms": 1797555946000,
+       "deduplicated": false,
+       "ciphertext_bytes": 1024
+     }
+     ```
+     Repeated sends with the same `(circle_id, topic, msg_id)` while unexpired are idempotent (`deduplicated: true`) and do not duplicate outbox entries.
+
+2. **`sync.recv`**
+   - **Request `params`**:
+     ```json
+     {
+       "topic": "ori.clipboard.v1",
+       "circle_id": "personal",
+       "cursor": 0,
+       "limit": 32,
+       "peer_id": "peer-iphone"
+     }
+     ```
+     (`circle_id`, `cursor`, `limit`, `peer_id` are all optional).
+   - **Response `facts`** (`code == "OK"`):
+     ```json
+     {
+       "state_version": 42,
+       "schema_version": "sovereign.sync.v1",
+       "topic": "ori.clipboard.v1",
+       "circle_id": "personal",
+       "count": 1,
+       "envelopes": [
+         {
+           "msg_id": "clip-001",
+           "seq": 1,
+           "topic": "ori.clipboard.v1",
+           "circle_id": "personal",
+           "sender_peer_id": "peer-iphone",
+           "epoch": 1,
+           "ciphertext_b64": "<verbatim opaque base64>",
+           "received_at_ms": 1797552346000,
+           "expires_at_ms": 1797555946000
+         }
+       ],
+       "next_cursor": 1,
+       "has_more": false
+     }
+     ```
+
+3. **`sync.ack`**
+   - **Request `params`**:
+     ```json
+     {
+       "topic": "ori.clipboard.v1",
+       "circle_id": "personal",
+       "up_to_seq": 1,
+       "msg_ids": ["clip-001"]
+     }
+     ```
+   - **Response `facts`** (`code == "OK"`):
+     ```json
+     {
+       "state_version": 43,
+       "topic": "ori.clipboard.v1",
+       "circle_id": "personal",
+       "acked_count": 1,
+       "remaining_inbox": 0
+     }
+     ```
+     Idempotent: re-acknowledging returns `acked_count: 0` while preserving `msg_id` replay protection.
+
+4. **`sync.status`**
+   - **Request `params`**: `{}` or `{ "topic": "emo.people.v1", "circle_id": "personal" }`
+   - **Response `facts`** (`code == "OK"`):
+     ```json
+     {
+       "state_version": 43,
+       "schema_version": "sovereign.sync.v1",
+       "sync_epoch": 1,
+       "active_peers": 2,
+       "revoked_peers_count": 0,
+       "topic_count": 2,
+       "total_outbox": 1,
+       "total_inbox": 0,
+       "total_dropped": 0,
+       "total_expired": 0,
+       "total_dedup": 1,
+       "topics": [
+         {
+           "topic": "emo.people.v1",
+           "circle_id": "personal",
+           "outbox_depth": 1,
+           "inbox_depth": 0,
+           "next_seq": 0,
+           "dropped_count": 0,
+           "expired_count": 0,
+           "dedup_count": 1
+         }
+       ]
+     }
+     ```
+
+### Machine-Stable Error Codes (`code`)
+
+- `INVALID_ARGUMENT`: malformed `topic`/`circle_id`/`msg_id`/`peer_id`, unknown JSON field (`deny_unknown`), invalid or non-canonical base64, empty or `> 512 KiB` decoded `ciphertext_b64`, out-of-range `ttl_sec`/`limit`, or `sync.ack` missing both `up_to_seq` and `msg_ids`.
+- `UNAUTHORIZED`: `trust == "untrusted_external"`, revoked peer, cross-circle peer mismatch, stale `epoch < sync_epoch`, or invalid circle MAC.
+- `NOT_FOUND`: `circle_id` does not exist.
+- `CONFLICT`: circle disabled, target peer offline when `require_online: true`, `MAX_TOPICS (64)` reached, `MAX_PENDING_PER_TOPIC (512)` queue full, duplicate `msg_id` replay on ingest, or expired envelope.
+
+### Rust SDK & CLI
+
+- **Rust SDK (`flx_daemon::link_core`)**: `sync_send(&client, &SyncSendParams { .. })`, `sync_recv(&client, &SyncRecvParams { .. })`, `sync_ack(&client, &SyncAckParams { .. })`, `sync_status(&client, Some("emo.people.v1"))` (also available as methods on `LinkCoreClient`).
+- **CLI** (prefer `--ciphertext-file` or `stdin` to keep large ciphertexts out of argv):
+  ```bash
+  flxctl --json sync send --topic emo.people.v1 --msg-id m1 --ciphertext-file ./cipher.b64 [--circle personal] [--peer "*"] [--ttl 3600]
+  cat ./cipher.bin | flxctl --json sync send --topic ori.clipboard.v1 --msg-id c1 --stdin --raw
+  flxctl --json sync recv --topic emo.people.v1 --cursor 0 --limit 32
+  flxctl --json sync ack --topic emo.people.v1 --up-to-seq 1
+  flxctl --json sync status --topic emo.people.v1
+  ```
 
 ---
 

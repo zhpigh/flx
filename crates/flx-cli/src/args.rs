@@ -144,6 +144,7 @@ pub enum Commands {
         method: &'static str,
         params: serde_json::Value,
     },
+    Sync(Box<SyncCommands>),
     Feedback {
         action: Box<FeedbackCommands>,
     },
@@ -283,5 +284,56 @@ pub enum FeedbackCommands {
     },
     Crash {
         dismiss: bool,
+    },
+}
+
+pub enum SyncCiphertextSource {
+    File(String),
+    Stdin,
+    Inline(String),
+}
+
+impl std::fmt::Debug for SyncCiphertextSource {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::File(path) => f.debug_tuple("File").field(path).finish(),
+            Self::Stdin => f.write_str("Stdin"),
+            Self::Inline(_) => f.write_str("Inline([REDACTED])"),
+        }
+    }
+}
+
+#[derive(Debug)]
+pub enum SyncCommands {
+    Send {
+        topic: String,
+        circle_id: Option<String>,
+        target_peer_id: Option<String>,
+        msg_id: String,
+        ciphertext_source: SyncCiphertextSource,
+        raw_bytes: bool,
+        ttl_sec: Option<u64>,
+        require_online: bool,
+        actor: String,
+        actor_id: String,
+    },
+    Recv {
+        topic: String,
+        circle_id: Option<String>,
+        cursor: Option<u64>,
+        limit: Option<u64>,
+        peer_id: Option<String>,
+    },
+    Ack {
+        topic: String,
+        circle_id: Option<String>,
+        up_to_seq: Option<u64>,
+        msg_ids: Vec<String>,
+        actor: String,
+        actor_id: String,
+    },
+    Status {
+        topic: Option<String>,
+        circle_id: Option<String>,
     },
 }
