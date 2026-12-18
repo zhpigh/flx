@@ -123,17 +123,20 @@ func DevicesSelectedDeviceCard(
     var btns: [AnyView] = []
     if let device = selectedDevice {
         if device.isConnected {
-            btns.append(CraftBorderedButton(title: localeStore.ui("devices.disconnect"), systemImage: "bolt.slash", palette: palette, disabled: viewModel.isMutatingPeerLifecycle) {
+            btns.append(CraftBorderedButton(title: localeStore.ui("devices.disconnect"), systemImage: "bolt.slash", height: 28, horizontalPadding: 12, palette: palette, disabled: viewModel.isMutatingPeerLifecycle) {
                 flxTask { _ = await viewModel.disconnectTrustedPeer(peerId: device.id) }
             })
         } else {
-            btns.append(CraftPrimaryButton(title: localeStore.ui("devices.reconnect"), systemImage: "arrow.triangle.2.circlepath", height: 28, horizontalPadding: 11, fontSize: 12, palette: palette, disabled: viewModel.isMutatingPeerLifecycle) {
+            btns.append(CraftPrimaryButton(title: localeStore.ui("devices.reconnect"), systemImage: "arrow.triangle.2.circlepath", height: 28, horizontalPadding: 12, fontSize: 12, palette: palette, disabled: viewModel.isMutatingPeerLifecycle) {
                 flxTask { _ = await viewModel.reconnectTrustedPeer(peerId: device.id) }
             })
         }
+        btns.append(CraftBorderedButton(title: localeStore.ui("devices.enter_code_btn"), systemImage: "keyboard", height: 28, horizontalPadding: 12, palette: palette) { onOpenPair(true) })
+        btns.append(CraftBorderedButton(title: localeStore.ui("devices.pair_btn"), systemImage: "qrcode", height: 28, horizontalPadding: 12, palette: palette) { onOpenPair(false) })
+    } else {
+        btns.append(CraftBorderedButton(title: localeStore.ui("devices.enter_code_btn"), systemImage: "keyboard", height: 30, horizontalPadding: 12, palette: palette) { onOpenPair(true) })
+        btns.append(CraftPrimaryButton(title: localeStore.ui("devices.pair_my_device_cta"), systemImage: "qrcode", height: 30, horizontalPadding: 12, fontSize: 12, palette: palette) { onOpenPair(false) })
     }
-    btns.append(CraftBorderedButton(title: localeStore.ui("devices.enter_code_btn"), systemImage: "keyboard", palette: palette) { onOpenPair(true) })
-    btns.append(CraftBorderedButton(title: localeStore.ui("devices.pair_btn"), systemImage: "qrcode", palette: palette) { onOpenPair(false) })
     let deviceActionButtons = flxHList(spacing: 6, btns).flxFixed(horizontal: true, vertical: false)
 
     return flxVList(alignment: .leading, spacing: 14, [

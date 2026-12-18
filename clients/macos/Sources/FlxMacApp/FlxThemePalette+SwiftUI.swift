@@ -52,6 +52,10 @@ final class FlxCraftPalette {
     let chipInactiveFill: Color
     let chipActiveFill: Color
     let chipActiveText: Color
+    let sidebarSelectedFill: Color
+    let sidebarSelectedText: Color
+    let tileSelectedFill: Color
+    let tileSelectedBorder: Color
     let badgeFill: Color
     let badgeBorder: Color
     let trackFill: Color
@@ -74,6 +78,8 @@ final class FlxCraftPalette {
         cardSurface: Color, cardSecondary: Color, cardBorder: Color, hairline: Color,
         rowSelectedFill: Color, rowHoverFill: Color, inputFill: Color,
         chipInactiveFill: Color, chipActiveFill: Color, chipActiveText: Color,
+        sidebarSelectedFill: Color, sidebarSelectedText: Color,
+        tileSelectedFill: Color, tileSelectedBorder: Color,
         badgeFill: Color, badgeBorder: Color, trackFill: Color, thumbFill: Color,
         textPrimary: Color, textSecondary: Color, textTertiary: Color, neutralMeta: Color,
         accent: Color, accentHover: Color, textOnAccent: Color,
@@ -84,7 +90,10 @@ final class FlxCraftPalette {
         self.stageNSColor = stageNSColor; self.cardSurface = cardSurface; self.cardSecondary = cardSecondary
         self.cardBorder = cardBorder; self.hairline = hairline; self.rowSelectedFill = rowSelectedFill
         self.rowHoverFill = rowHoverFill; self.inputFill = inputFill; self.chipInactiveFill = chipInactiveFill
-        self.chipActiveFill = chipActiveFill; self.chipActiveText = chipActiveText; self.badgeFill = badgeFill
+        self.chipActiveFill = chipActiveFill; self.chipActiveText = chipActiveText
+        self.sidebarSelectedFill = sidebarSelectedFill; self.sidebarSelectedText = sidebarSelectedText
+        self.tileSelectedFill = tileSelectedFill; self.tileSelectedBorder = tileSelectedBorder
+        self.badgeFill = badgeFill
         self.badgeBorder = badgeBorder; self.trackFill = trackFill; self.thumbFill = thumbFill
         self.textPrimary = textPrimary; self.textSecondary = textSecondary; self.textTertiary = textTertiary
         self.neutralMeta = neutralMeta; self.accent = accent; self.accentHover = accentHover
@@ -100,14 +109,18 @@ final class FlxCraftPalette {
         stageNSColor: NSColor(srgbRed: 10 / 255, green: 10 / 255, blue: 10 / 255, alpha: 1),
         cardSurface: Color(hex: 0x161616),
         cardSecondary: Color(hex: 0x212121),
-        cardBorder: Color.white.opacity(0.075),
-        hairline: Color.white.opacity(0.075),
+        cardBorder: Color.white.opacity(0.09),
+        hairline: Color.white.opacity(0.08),
         rowSelectedFill: Color.white.opacity(0.09),
         rowHoverFill: Color.white.opacity(0.055),
         inputFill: Color(hex: 0x1B1B1B),
         chipInactiveFill: Color.white.opacity(0.055),
         chipActiveFill: Color(hex: 0xEFEFEF),
         chipActiveText: Color(hex: 0x0A0A0A),
+        sidebarSelectedFill: Color(hex: 0x262626),
+        sidebarSelectedText: Color(hex: 0xF5F5F5),
+        tileSelectedFill: Color(hex: 0x262626),
+        tileSelectedBorder: Color.white.opacity(0.14),
         badgeFill: Color.white.opacity(0.055),
         badgeBorder: Color.white.opacity(0.08),
         trackFill: Color(hex: 0x141414),
@@ -142,6 +155,10 @@ final class FlxCraftPalette {
         chipInactiveFill: Color(hex: 0xF0F0F0),
         chipActiveFill: Color(hex: 0x141414),
         chipActiveText: Color(hex: 0xFFFFFF),
+        sidebarSelectedFill: Color(hex: 0xEFEFEF),
+        sidebarSelectedText: Color(hex: 0x141414),
+        tileSelectedFill: Color(hex: 0xEFEFEF),
+        tileSelectedBorder: Color(hex: 0xD4D4D4),
         badgeFill: Color(hex: 0xF0F0F0),
         badgeBorder: Color(hex: 0xE5E5E5),
         trackFill: Color(hex: 0xF0F0F0),

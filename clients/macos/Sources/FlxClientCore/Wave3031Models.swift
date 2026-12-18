@@ -329,6 +329,8 @@ public struct Wave3031State: Sendable {
     public var vpnShareNoticeCircleId: String? = nil
 
     public var activeExits: ActiveExitSummaryView = .empty
+    public var masterSwitchInlineHint: MasterSwitchInlineHint? = nil
+    public var isApplyingRecommendedRules: Bool = false
 
     public init() {}
 }

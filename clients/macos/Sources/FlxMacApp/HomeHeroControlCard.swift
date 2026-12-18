@@ -32,9 +32,10 @@ struct HomeHeroControlCard: View {
             isOn: viewModel.isSysProxyEnabled,
             activeColor: p.accent,
             palette: p,
-            disabled: viewModel.isTogglingSysProxy || viewModel.connectionPhase == .offline
+            disabled: viewModel.isTogglingSysProxy,
+            accessibilityLabel: localeStore.ui("help.master_switch")
         ) {
-            viewModel.requestMasterSwitchFromUI($0)
+            viewModel.requestHeroMasterSwitchFromUI($0)
         }.flxHelp(localeStore.ui("help.master_switch")))
 
         var exitRowItems: [AnyView] = [defaultExitControl(activeNode: activeNode), flxSpacer(8)]
@@ -42,7 +43,7 @@ struct HomeHeroControlCard: View {
             exitRowItems.append(CraftBorderedButton(
                 title: localeStore.ui(viewModel.isTestingLatency ? "action.testing" : "action.test_all_speed"),
                 systemImage: viewModel.isTestingLatency ? "hourglass" : "speedometer",
-                height: 28, horizontalPadding: 10, palette: p,
+                height: 28, horizontalPadding: 12, palette: p,
                 disabled: viewModel.isTestingLatency || viewModel.connectionPhase == .offline
             ) {
                 flxTask { await viewModel.testLatency() }
@@ -65,15 +66,40 @@ struct HomeHeroControlCard: View {
             trafficRows.append(AnyView(SpeedSparklineView(samples: viewModel.trafficHistory, isActive: isConnected, palette: p).flxFrame(height: 32).transition(.opacity)))
         }
 
-        return flxVList(alignment: .leading, spacing: 12, [
-            flxHList(alignment: .center, spacing: 8, topRow),
-            flxHList(alignment: .center, spacing: 8, exitRowItems),
-            Wave31NodeGroupViews.homeConcurrentCapsule(viewModel: viewModel, palette: p, localeStore: localeStore, isExpanded: isConcurrentExpanded) {
-                withAnimation(.easeInOut(duration: 0.15)) { isConcurrentExpanded.toggle() }
+        var cardItems: [AnyView] = [flxHList(alignment: .center, spacing: 8, topRow)]
+        if let hint = viewModel.masterSwitchInlineHint {
+            cardItems.append(masterSwitchInlineHintBar(hint, palette: p))
+        }
+        cardItems.append(flxHList(alignment: .center, spacing: 8, exitRowItems))
+        cardItems.append(Wave31NodeGroupViews.homeConcurrentCapsule(viewModel: viewModel, palette: p, localeStore: localeStore, isExpanded: isConcurrentExpanded) {
+            withAnimation(.easeInOut(duration: 0.15)) { isConcurrentExpanded.toggle() }
+        })
+        cardItems.append(flxDivider(p.hairline))
+        cardItems.append(AnyView(flxVList(alignment: .leading, spacing: 7, trafficRows).animation(.easeInOut(duration: 0.18), value: hasLive)))
+
+        return flxVList(alignment: .leading, spacing: 12, cardItems)
+            .flxPad(16).flxClip().craftElevatedCard(palette: p, cornerRadius: 12)
+    }
+
+    @inline(never)
+    private func masterSwitchInlineHintBar(_ hint: MasterSwitchInlineHint, palette p: FlxCraftPalette) -> AnyView {
+        flxHList(alignment: .center, spacing: 8, [
+            flxIcon(hint == .missingNodes ? "globe" : "shield", 12, .medium, p.statusAmber),
+            flxText(localeStore.ui(hint.messageKey), 12, .medium, p.textPrimary)
+                .flxLineLimit(2).flxFixed(horizontal: false, vertical: true),
+            flxSpacer(6),
+            CraftPrimaryButton(
+                title: localeStore.ui(hint.actionKey),
+                height: 28, horizontalPadding: 12, fontSize: 12, palette: p
+            ) {
+                viewModel.performMasterSwitchInlineHintAction()
             },
-            flxDivider(p.hairline),
-            AnyView(flxVList(alignment: .leading, spacing: 7, trafficRows).animation(.easeInOut(duration: 0.18), value: hasLive))
-        ]).flxPad(16).flxClip().craftElevatedCard(palette: p, cornerRadius: 12)
+            _flxPlainBtn(flxIcon("xmark", 10, .medium, p.textTertiary).flxFrame(width: 22, height: 22)) {
+                viewModel.dismissMasterSwitchInlineHint()
+            }.flxA11yLabel(localeStore.ui("add.cancel"))
+        ])
+        .flxPad(flxEdge(12, 8))
+        .craftBg(p.cardSecondary, radius: 8)
     }
 
     @inline(never)
@@ -83,7 +109,7 @@ struct HomeHeroControlCard: View {
                 title: localeStore.ui("home.exit_import_cta"),
                 systemImage: "plus",
                 height: 28,
-                horizontalPadding: 11,
+                horizontalPadding: 12,
                 fontSize: 12,
                 palette: palette
             ) {
@@ -107,11 +133,11 @@ struct HomeHeroControlCard: View {
         items.append(flxIcon("chevron.right", 9.5, .semibold, palette.textTertiary))
 
         return _flxPlainBtn(
-            flxHList(spacing: 6, items).flxPad(.horizontal, 10).flxFrame(height: 28)
-                .craftBoxSurface(fill: isExitHovered ? palette.rowHoverFill : palette.cardSecondary, border: palette.hairline, radius: 7, lineWidth: 0.5)
+            flxHList(spacing: 6, items).flxPad(.horizontal, 12).flxFrame(height: 28)
+                .craftBg(isExitHovered ? palette.rowHoverFill : palette.cardSecondary, radius: 8).flxShapeRR(8)
         ) {
             viewModel.selectPage(.connect)
-        }.flxHelp(localeStore.ui("home.switch_node_help")).flxHover { isExitHovered = $0 }
+        }.flxA11yLabel(viewModel.defaultExitDisplayName()).flxHelp(localeStore.ui("home.switch_node_help")).flxHover { isExitHovered = $0 }
     }
 
     private func resolvedLatency(for node: OutboundNode) -> NodeLatencyDisplay {

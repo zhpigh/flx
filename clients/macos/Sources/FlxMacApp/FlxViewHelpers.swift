@@ -180,6 +180,22 @@ func _flxFg(_ v: AnyView, _ color: Color) -> AnyView {
     AnyView(v.foregroundColor(color))
 }
 
+@inline(never)
+func _flxMonoDigit(_ v: AnyView) -> AnyView {
+    AnyView(v.monospacedDigit())
+}
+
+@inline(never)
+func _flxA11yLabel(_ v: AnyView, _ label: String) -> AnyView {
+    label.isEmpty ? v : AnyView(v.accessibilityLabel(Text(label)))
+}
+
+@inline(never)
+func _flxA11yToggle(_ v: AnyView, _ label: String, _ isOn: Bool) -> AnyView {
+    let base = label.isEmpty ? v : AnyView(v.accessibilityLabel(Text(label)))
+    return AnyView(base.accessibilityValue(Text(isOn ? "1" : "0")).accessibilityAddTraits(.isButton))
+}
+
 @MainActor @inline(never)
 func flxTask(_ op: @escaping @MainActor () async -> Void) {
     Task { await op() }
@@ -223,6 +239,9 @@ extension View {
     func flxOnAppear(_ perform: @escaping () -> Void) -> AnyView { _flxOnAppear(AnyView(self), perform) }
     func flxSetFont(_ font: Font) -> AnyView { _flxFont(AnyView(self), font) }
     func flxFg(_ color: Color) -> AnyView { _flxFg(AnyView(self), color) }
+    func flxMonospacedDigit() -> AnyView { _flxMonoDigit(AnyView(self)) }
+    func flxA11yLabel(_ label: String) -> AnyView { _flxA11yLabel(AnyView(self), label) }
+    func flxA11yToggle(_ label: String, isOn: Bool) -> AnyView { _flxA11yToggle(AnyView(self), label, isOn) }
     @inline(__always) func flxAny() -> AnyView { AnyView(self) }
 }
 
@@ -255,5 +274,8 @@ extension AnyView {
     @inline(__always) func flxOnAppear(_ perform: @escaping () -> Void) -> AnyView { _flxOnAppear(self, perform) }
     @inline(__always) func flxSetFont(_ font: Font) -> AnyView { _flxFont(self, font) }
     @inline(__always) func flxFg(_ color: Color) -> AnyView { _flxFg(self, color) }
+    @inline(__always) func flxMonospacedDigit() -> AnyView { _flxMonoDigit(self) }
+    @inline(__always) func flxA11yLabel(_ label: String) -> AnyView { _flxA11yLabel(self, label) }
+    @inline(__always) func flxA11yToggle(_ label: String, isOn: Bool) -> AnyView { _flxA11yToggle(self, label, isOn) }
     @inline(__always) func flxAny() -> AnyView { self }
 }

@@ -27,7 +27,8 @@ enum FlxAppEntry {
             }),
             ("--render-evidence-wave16b", EvidenceScreenshotExporter.renderWave16B),
             ("--render-evidence-wave67", EvidenceScreenshotExporter.renderWave67),
-            ("--render-evidence-wave68", EvidenceScreenshotExporter.renderWave68)
+            ("--render-evidence-wave68", EvidenceScreenshotExporter.renderWave68),
+            ("--render-evidence-wave69", EvidenceScreenshotExporter.renderWave69)
         ]
         for (flag, render) in evidenceJobs {
             if let idx = args.firstIndex(of: flag), idx + 1 < args.count {

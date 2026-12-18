@@ -72,10 +72,10 @@ struct RulesPageView: View {
                 flxText(localeStore.ui("rules.page_subtitle"), 12, .regular, palette.textSecondary).flxLineLimit(1)
             ]),
             flxSpacer(8),
-            CraftBorderedButton(title: localeStore.ui("brain.ondemand.ask_rule"), systemImage: "sparkles", height: 30, horizontalPadding: 11, palette: palette) {
+            CraftBorderedButton(title: localeStore.ui("brain.ondemand.ask_rule"), systemImage: "sparkles", height: 32, horizontalPadding: 12, palette: palette) {
                 if viewModel.requestOnDemandAiFeature() { viewModel.openCommandPalette() }
             },
-            CraftPrimaryButton(title: localeStore.ui("rules.add_btn"), systemImage: "plus", height: 30, horizontalPadding: 12, fontSize: 12, palette: palette) {
+            CraftPrimaryButton(title: localeStore.ui("rules.add_btn"), systemImage: "plus", height: 32, horizontalPadding: 14, fontSize: 12, palette: palette) {
                 viewModel.openAddRuleSheet()
             }
         ])
@@ -103,16 +103,29 @@ struct RulesPageView: View {
     private var emptyRulesCard: AnyView {
         flxVList(spacing: 12, [
             flxZList([
-                AnyView(flxRR(11).fill(palette.inputFill)).flxFrame(width: 44, height: 44),
+                AnyView(flxRR(10).fill(palette.cardSecondary)).flxFrame(width: 44, height: 44),
                 flxIcon("line.3.horizontal.decrease.circle", 19, .light, palette.textSecondary)
             ]),
             flxVList(spacing: 4, [
                 flxText(localeStore.ui("rules.empty_title"), 14.5, .semibold, palette.textPrimary),
                 flxText(localeStore.ui("rules.empty_hint"), 12, .regular, palette.textSecondary).flxTextAlign(.center).flxFlexFrame(maxWidth: 360)
             ]),
-            CraftBorderedButton(title: localeStore.ui("rules.add_btn"), systemImage: "plus", height: 30, horizontalPadding: 14, palette: palette) {
-                viewModel.openAddRuleSheet()
-            }
+            flxHList(spacing: 10, [
+                CraftPrimaryButton(
+                    title: localeStore.ui("rules.apply_recommended_btn"),
+                    systemImage: "sparkles",
+                    height: 32,
+                    horizontalPadding: 14,
+                    fontSize: 12,
+                    palette: palette,
+                    disabled: viewModel.wave3031.isApplyingRecommendedRules
+                ) {
+                    flxTask { _ = await viewModel.applyRecommendedSplitRules() }
+                },
+                CraftBorderedButton(title: localeStore.ui("rules.add_btn"), systemImage: "plus", height: 32, horizontalPadding: 14, palette: palette) {
+                    viewModel.openAddRuleSheet()
+                }
+            ])
         ]).flxFlexFrame(maxWidth: .infinity).flxPad(flxEdge(20, 44)).craftElevatedCard(palette: palette, cornerRadius: 12)
     }
 

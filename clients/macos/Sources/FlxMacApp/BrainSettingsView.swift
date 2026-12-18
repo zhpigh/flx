@@ -17,7 +17,7 @@ func brainBrandBadge(_ brandId: String?, fallbackSymbol: String = "globe", boxSi
     return glyph.flxFrame(width: boxSize, height: boxSize).craftBoxSurface(
         fill: palette.isDark ? Color(hex: 0x212121) : Color(hex: 0xF4F4F4),
         border: palette.isDark ? Color.white.opacity(0.08) : Color.black.opacity(0.06),
-        radius: 8, lineWidth: 0.75
+        radius: 8, lineWidth: 0.5
     )
 }
 
@@ -31,10 +31,10 @@ func brainInputField(_ placeholder: String, text: Binding<String>, secure: Bool 
 
 @inline(never) func _bv(_ s: CGFloat, _ items: [AnyView]) -> AnyView { flxVList(alignment: .leading, spacing: s, items) }
 @inline(never) func _bh(_ s: CGFloat, _ items: [AnyView]) -> AnyView { flxHList(spacing: s, items) }
-@inline(never) func _bSurf(_ v: AnyView, _ p: FlxCraftPalette, _ r: CGFloat = 10) -> AnyView {
-    v.craftBoxSurface(fill: p.cardSecondary, border: p.hairline, radius: r, lineWidth: 0.5)
+@inline(never) func _bSurf(_ v: AnyView, _ p: FlxCraftPalette, _ r: CGFloat = 8) -> AnyView {
+    v.craftBg(p.cardSecondary, radius: r)
 }
-@inline(never) func brainBox(_ content: AnyView, _ p: FlxCraftPalette, pad: CGFloat = 12, radius: CGFloat = 10) -> AnyView {
+@inline(never) func brainBox(_ content: AnyView, _ p: FlxCraftPalette, pad: CGFloat = 12, radius: CGFloat = 8) -> AnyView {
     _bSurf(content.flxPad(pad), p, radius)
 }
 @MainActor @inline(never) func brainBind(_ vm: AppViewModel, _ kp: ReferenceWritableKeyPath<Wave48BrainState, String>) -> Binding<String> {
@@ -140,7 +140,7 @@ enum FlxBrainSettingsUI {
                 brainBrandBadge(ep.brandIconId, fallbackSymbol: "globe", palette: p),
                 _bv(2, [
                     flxText(ep.displayName, 13, .medium, p.textPrimary).flxLineLimit(1),
-                    _bh(5, [CraftStatusDot(color: p.statusGreen, size: 5.5), flxText(maskBadge, 11, .regular, p.textSecondary, .monospaced).flxLineLimit(1)])
+                    flxText(maskBadge, 11, .regular, p.textSecondary, .monospaced).flxLineLimit(1)
                 ]),
                 flxSpacer(6), priAction
             ]).flxPad(flxEdge(12, 10)), p))
@@ -158,12 +158,12 @@ enum FlxBrainSettingsUI {
             CraftBorderedButton(
                 title: loc.ui(open ? "brain.add_model_close" : "brain.add_model_btn"),
                 height: 28,
-                horizontalPadding: 11,
+                horizontalPadding: 12,
                 palette: p
             ) {
                 vm.brainState.addModelExpanded.toggle(); vm.brainState.notifyChange()
             },
-            CraftBorderedButton(title: loc.ui("brain.empty.borrow_lease"), height: 28, horizontalPadding: 11, palette: p) {
+            CraftBorderedButton(title: loc.ui("brain.empty.borrow_lease"), height: 28, horizontalPadding: 12, palette: p) {
                 vm.openBrainShareModal()
             },
             flxSpacer()
@@ -195,21 +195,21 @@ enum FlxBrainSettingsUI {
                 flxText(loc.ui("brain.expose.title"), 13.5, .semibold, p.textPrimary).flxLineLimit(1),
                 flxSpacer(6),
                 _bh(5, [
-                    CraftStatusDot(color: p.statusGreen, size: 5.5),
+                    flxIcon("checkmark", 9.5, .semibold, p.textSecondary),
                     flxText(loc.ui("brain.expose.ready"), 11, .medium, p.textSecondary)
-                ]).flxPad(.horizontal, 8).flxFrame(height: 22).craftCapsuleSurface(fill: p.badgeFill, border: p.badgeBorder, lineWidth: 0.5)
+                ]).flxPad(.horizontal, 8).flxFrame(height: 22).craftBg(p.badgeFill, radius: 6)
             ]),
             flxText(loc.ui("brain.expose.desc"), 12, .regular, p.textSecondary).flxFixed(horizontal: false, vertical: true),
             _bh(8, [
                 CraftPrimaryButton(
                     title: loc.ui(st.mcpCopiedNotice ? "brain.expose.copied" : "brain.expose.copy_mcp"),
                     systemImage: st.mcpCopiedNotice ? "checkmark" : "doc.on.doc",
-                    height: 28, horizontalPadding: 11, fontSize: 11.5, palette: p
+                    height: 28, horizontalPadding: 12, fontSize: 12, palette: p
                 ) { copyExposeText(SovereignBrainConfig.mcpServerConfigJson, isMcp: true, vm: vm) },
                 CraftBorderedButton(
                     title: loc.ui(st.cliCopiedNotice ? "brain.expose.copied" : "brain.expose.copy_cli"),
                     systemImage: st.cliCopiedNotice ? "checkmark" : "terminal",
-                    height: 28, horizontalPadding: 11, palette: p
+                    height: 28, horizontalPadding: 12, palette: p
                 ) { copyExposeText(SovereignBrainConfig.cliQuickCommands, isMcp: false, vm: vm) },
                 flxSpacer(6),
                 _flxPlainBtn(
@@ -295,7 +295,7 @@ enum FlxBrainSettingsUI {
             brainBrandBadge(ep.brandIconId, fallbackSymbol: "terminal", palette: p),
             _bv(2, [
                 flxText(ep.displayName, 13, .medium, p.textPrimary).flxLineLimit(1),
-                _bh(5, [CraftStatusDot(color: p.statusGreen, size: 5.5), flxText(subText, 11, .regular, p.textSecondary).flxLineLimit(1)])
+                flxText(subText, 11, .regular, p.textSecondary).flxLineLimit(1)
             ]),
             flxSpacer(6), priAction,
             _flxPlainBtn(flxIcon("square.and.arrow.up", 12, .regular, p.textSecondary).flxFrame(width: 24, height: 24)) { vm.openBrainShareModal(endpointId: ep.id) },

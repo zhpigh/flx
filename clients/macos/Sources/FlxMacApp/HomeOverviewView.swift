@@ -47,10 +47,10 @@ struct HomeOverviewView: View {
             CraftStatusDot(color: palette.statusAmber, size: 6),
             flxText(localeStore.ui("tx.banner"), 12.5, .medium, palette.textPrimary),
             flxSpacer(),
-            CraftBorderedButton(title: localeStore.ui("tx.cancel"), height: 26, horizontalPadding: 10, palette: palette) {
+            CraftBorderedButton(title: localeStore.ui("tx.cancel"), height: 28, horizontalPadding: 12, palette: palette) {
                 flxTask { await viewModel.rollbackPendingTransaction() }
             },
-            CraftPrimaryButton(title: localeStore.ui("tx.confirm"), height: 26, horizontalPadding: 10, fontSize: 12, palette: palette) {
+            CraftPrimaryButton(title: localeStore.ui("tx.confirm"), height: 28, horizontalPadding: 12, fontSize: 12, palette: palette) {
                 flxTask { await viewModel.confirmPendingTransaction() }
             }
         ]).flxPad(.horizontal, 14).flxFrame(height: 38).craftElevatedCard(palette: palette, cornerRadius: 10)
@@ -91,17 +91,18 @@ struct HomeOverviewView: View {
         if !quickNodes.isEmpty {
             headerItems.append(_flxPlainBtn(
                 flxHList(spacing: 4, [
-                    flxText(localeStore.ui("nodes.auto_select_title"), 11, isAuto ? .semibold : .medium, isAuto ? p.chipActiveText : (isAutoHovered ? p.textPrimary : p.textSecondary))
+                    flxText(localeStore.ui("nodes.auto_select_title"), 11, isAuto ? .semibold : .medium, isAuto ? p.sidebarSelectedText : (isAutoHovered ? p.textPrimary : p.textSecondary))
                 ])
-                .flxPad(.horizontal, 9).flxFrame(height: 22)
-                .craftCapsuleSurface(
-                    fill: isAuto ? p.chipActiveFill : (isAutoHovered ? p.rowSelectedFill : p.cardSecondary),
-                    border: isAuto ? .clear : p.hairline,
+                .flxPad(.horizontal, 10).flxFrame(height: 24)
+                .craftBoxSurface(
+                    fill: isAuto ? p.tileSelectedFill : (isAutoHovered ? p.rowHoverFill : p.cardSecondary),
+                    border: isAuto ? p.tileSelectedBorder : .clear,
+                    radius: 6,
                     lineWidth: 0.5
                 )
             ) {
                 if !isAuto { flxTask { _ = await viewModel.selectAutoFastest() } }
-            }.flxHover { setHover("__auto_select", $0) })
+            }.flxA11yLabel(localeStore.ui("nodes.auto_select_title")).flxHover { setHover("__auto_select", $0) })
         }
         headerItems.append(_flxPlainBtn(
             flxHList(spacing: 4, [
@@ -160,17 +161,21 @@ struct HomeOverviewView: View {
         let isSelected = isQuickNodeSelected(node)
         let isHovered = hoveredTileId == tileId
         let lat = viewModel.latencyDisplay(for: node)
-        let fgPrimary = isSelected ? p.chipActiveText : p.textPrimary
+        let label = viewModel.humanizedNodeLabel(node)
+        let fgPrimary = isSelected ? p.sidebarSelectedText : p.textPrimary
         let latText = quickLatencyLabel(for: lat)
-        let latColor = isSelected ? p.chipActiveText.opacity(0.84) : craftLatencyColor(for: lat, palette: p)
+        let latColor: Color = {
+            if lat == .untested { return isSelected ? p.textSecondary : p.textTertiary }
+            return craftLatencyColor(for: lat, palette: p)
+        }()
         let leadIcon: AnyView = isSelected
-            ? flxIcon("checkmark", 10.5, .bold, p.chipActiveText).flxFrame(width: 14, alignment: .center)
+            ? flxIcon("checkmark", 10.5, .bold, p.sidebarSelectedText).flxFrame(width: 14, alignment: .center)
             : SignalStrengthBars(display: lat, palette: p, compact: true).flxFrame(width: 14, alignment: .center)
 
         return _flxPlainBtn(
             flxHList(alignment: .center, spacing: 8, [
                 leadIcon,
-                flxText(viewModel.humanizedNodeLabel(node), 12.5, isSelected ? .semibold : .medium, fgPrimary)
+                flxText(label, 12.5, isSelected ? .semibold : .medium, fgPrimary)
                     .flxLineLimit(1, trunc: .tail),
                 flxSpacer(4),
                 flxText(latText, 11.5, .regular, latColor, .monospaced)
@@ -179,15 +184,15 @@ struct HomeOverviewView: View {
             .flxPad(.horizontal, 12).flxFrame(height: 44)
             .flxFlexFrame(maxWidth: .infinity)
             .craftBoxSurface(
-                fill: isSelected ? p.chipActiveFill : (isHovered ? p.rowSelectedFill : p.cardSecondary),
-                border: isSelected ? .clear : p.hairline,
-                radius: 9,
+                fill: isSelected ? p.tileSelectedFill : (isHovered ? p.rowHoverFill : p.cardSecondary),
+                border: isSelected ? p.tileSelectedBorder : .clear,
+                radius: 8,
                 lineWidth: 0.5
             )
-            .flxShapeRR(9)
+            .flxShapeRR(8)
         ) {
             flxTask { await viewModel.selectNode(node.name) }
-        }.flxHover { setHover(tileId, $0) }
+        }.flxA11yLabel(label).flxHover { setHover(tileId, $0) }
     }
 
     private func isQuickNodeSelected(_ node: OutboundNode) -> Bool {
@@ -218,16 +223,31 @@ struct HomeOverviewView: View {
             flxIcon("arrow.triangle.branch", 12, .medium, p.textSecondary),
             flxText(localeStore.ui("home.mode_card_title"), 13, .semibold, p.textPrimary)
         ]
-        topItems.append(_flxPlainBtn(
-            flxHList(spacing: 4, [
-                flxText(localeStore.ui("home.pill_rules", params: ["count": "\(enabledRules)"]), 11, .medium, isRulesHovered ? p.textPrimary : p.textSecondary),
-                flxIcon("chevron.right", 8.5, .semibold, p.textTertiary)
-            ])
-            .flxPad(.horizontal, 8).flxFrame(height: 22)
-            .craftCapsuleSurface(fill: isRulesHovered ? p.rowSelectedFill : p.cardSecondary, border: p.hairline, lineWidth: 0.5)
-        ) {
-            viewModel.selectPage(.rules)
-        }.flxHover { setHover("__rules_link", $0) })
+        if enabledRules == 0 {
+            topItems.append(_flxPlainBtn(
+                flxHList(spacing: 4, [
+                    flxIcon("sparkles", 10, .medium, isRulesHovered ? p.textPrimary : p.textSecondary),
+                    flxText(localeStore.ui("home.rules_zero_cta"), 11, .medium, isRulesHovered ? p.textPrimary : p.textSecondary)
+                ])
+                .flxPad(.horizontal, 10).flxFrame(height: 24)
+                .craftBg(isRulesHovered ? p.rowHoverFill : p.cardSecondary, radius: 6).flxShapeRR(6)
+            ) {
+                flxTask { _ = await viewModel.applyRecommendedSplitRules() }
+            }.flxDisabled(viewModel.wave3031.isApplyingRecommendedRules)
+             .flxA11yLabel(localeStore.ui("home.rules_zero_cta"))
+             .flxHover { setHover("__rules_link", $0) })
+        } else {
+            topItems.append(_flxPlainBtn(
+                flxHList(spacing: 4, [
+                    flxText(localeStore.ui("home.pill_rules", params: ["count": "\(enabledRules)"]), 11, .medium, isRulesHovered ? p.textPrimary : p.textSecondary).flxMonospacedDigit(),
+                    flxIcon("chevron.right", 8.5, .semibold, p.textTertiary)
+                ])
+                .flxPad(.horizontal, 10).flxFrame(height: 24)
+                .craftBg(isRulesHovered ? p.rowHoverFill : p.cardSecondary, radius: 6).flxShapeRR(6)
+            ) {
+                viewModel.selectPage(.rules)
+            }.flxA11yLabel(localeStore.ui("nav.rules")).flxHover { setHover("__rules_link", $0) })
+        }
         topItems.append(flxSpacer(8))
         topItems.append(flxSegmented(
             labels: modes.map { localeStore.ui("home.mode.\($0.rawValue)") },
@@ -292,26 +312,32 @@ struct HomeOverviewView: View {
 
         let meshSub = onlinePeers > 0
             ? localeStore.ui("home.summary_mesh_online", params: ["count": "\(onlinePeers)"])
-            : localeStore.ui("home.summary_mesh_empty")
+            : localeStore.ui("home.mesh_zero_cta")
 
         let meshSegment = _flxPlainBtn(
             flxVList(alignment: .leading, spacing: 4, [
                 flxHList(spacing: 6, meshTop),
-                flxText(meshSub, 11.5, .regular, p.textTertiary).flxLineLimit(1)
+                flxText(meshSub, 11.5, onlinePeers > 0 ? .regular : .medium, onlinePeers > 0 ? p.textTertiary : p.textSecondary)
+                    .flxMonospacedDigit().flxLineLimit(1)
             ])
             .flxPad(flxEdge(14, 12))
             .flxFlexFrame(maxWidth: .infinity, alignment: .leading)
-            .craftBg(isMeshHovered ? p.rowHoverFill : .clear, radius: 10)
-            .flxShapeRR(10)
+            .craftBg(isMeshHovered ? p.rowHoverFill : .clear, radius: 8)
+            .flxShapeRR(8)
         ) {
-            viewModel.selectPage(.devices)
-        }.flxHover { setHover("__mesh_summary", $0) }
+            if onlinePeers > 0 {
+                viewModel.selectPage(.devices)
+            } else {
+                viewModel.openQuickPairSheet(joinMode: false)
+            }
+        }.flxA11yLabel(onlinePeers > 0 ? localeStore.ui("home.summary_mesh_title") : localeStore.ui("home.mesh_zero_cta"))
+         .flxHover { setHover("__mesh_summary", $0) }
 
         let roamAction = CraftBorderedButton(
             title: localeStore.ui(viewModel.liveConnState.isRoaming ? "liveconn.action_roaming" : "liveconn.action_roam"),
             systemImage: "arrow.clockwise",
-            height: 30,
-            horizontalPadding: 11,
+            height: 28,
+            horizontalPadding: 12,
             palette: p,
             disabled: viewModel.liveConnState.isRoaming || viewModel.connectionPhase == .offline
         ) {

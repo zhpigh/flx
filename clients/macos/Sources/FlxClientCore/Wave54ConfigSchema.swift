@@ -69,7 +69,7 @@ public enum IcebergBuiltinSchema {
         ),
         IcebergPaletteEntry(
             id: "action.reset_all",
-            kind: .quickAction(id: "action.reset_all", icon: "arrow.counterclockwise", titleKey: "iceberg.l2.reset_all", subtitleKey: "iceberg.nav.customized"),
+            kind: .quickAction(id: "action.reset_all", icon: "arrow.counterclockwise", titleKey: "iceberg.l2.reset_all", subtitleKey: "iceberg.nav.advanced"),
             keywords: ["reset", "default", "restore", "恢复默认", "重置"]
         ),
         IcebergPaletteEntry(

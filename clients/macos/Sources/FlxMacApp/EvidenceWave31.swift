@@ -368,5 +368,15 @@ extension EvidenceScreenshotExporter {
         try renderSettingsWindow(filename: "settings-advanced-light-2x.png", to: outputDir, theme: .light, section: .advanced)
         try renderSettingsWindow(filename: "settings-ai-light-2x.png", to: outputDir, theme: .light, section: .aiModels)
     }
+
+    static func renderWave69(to outputDir: URL) throws {
+        try FileManager.default.createDirectory(at: outputDir, withIntermediateDirectories: true)
+        try renderMainWindow(filename: "home-light-2x.png", to: outputDir, theme: .light, locale: "zh-Hans", configure: EvidenceFixtures.configureHome)
+        try renderMainWindow(filename: "home-dark-2x.png", to: outputDir, theme: .dark, locale: "zh-Hans", configure: EvidenceFixtures.configureHome)
+        try renderSettingsWindow(filename: "settings-general-light-2x.png", to: outputDir, theme: .light, section: .general)
+        try renderSettingsWindow(filename: "settings-general-dark-2x.png", to: outputDir, theme: .dark, section: .general)
+        try renderSettingsWindow(filename: "settings-feedback-dark-2x.png", to: outputDir, theme: .dark, section: .feedback)
+        try renderSettingsWindow(filename: "settings-advanced-dark-2x.png", to: outputDir, theme: .dark, section: .advanced)
+    }
 }
 #endif

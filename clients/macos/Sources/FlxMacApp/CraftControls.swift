@@ -12,6 +12,7 @@ func CraftToggleSwitch(
     palette: FlxCraftPalette,
     compact: Bool = false,
     disabled: Bool = false,
+    accessibilityLabel: String = "",
     onToggle: @escaping (Bool) -> Void
 ) -> AnyView {
     let trackW: CGFloat = compact ? 34 : 38
@@ -33,7 +34,9 @@ func CraftToggleSwitch(
         ])
         .flxOpacity(disabled ? 0.45 : 1.0)
         .contentShape(Capsule()).flxAny()
-    ) { onToggle(!isOn) }.flxDisabled(disabled)
+    ) { onToggle(!isOn) }
+    .flxDisabled(disabled)
+    .flxA11yToggle(accessibilityLabel, isOn: isOn)
 }
 
 /// Non-generic segmented control entry point (zero generic specialization bloat).
@@ -112,14 +115,14 @@ private struct CraftSegmentedControlBody: View {
     }
 }
 
-/// Crisp mgo-style light-bordered action button (`height: 30`, `cornerRadius: 7`, `0.5 pt` border).
+/// Crisp light-bordered secondary button (`height: 28`, concentric `cornerRadius: 8`, `0.5 pt` border, `>= 12 pt` horizontal padding).
 @MainActor @inline(never)
 func CraftBorderedButton(
     title: String,
     systemImage: String? = nil,
     destructive: Bool = false,
-    height: CGFloat = 30,
-    horizontalPadding: CGFloat = 11,
+    height: CGFloat = 28,
+    horizontalPadding: CGFloat = 12,
     palette: FlxCraftPalette,
     disabled: Bool = false,
     action: @escaping () -> Void
@@ -168,20 +171,29 @@ private struct CraftButtonBody: View {
 
     var body: AnyView {
         if isPrimary {
+            let priFg: Color = disabled
+                ? (palette.isDark ? Color(hex: 0x8A8A8A) : Color(hex: 0x8C8C8C))
+                : palette.textOnAccent
+            let priBg: Color = disabled
+                ? (palette.isDark ? Color(hex: 0x262626) : Color(hex: 0xEDEDED))
+                : (isHovered ? palette.accentHover : palette.accent)
+            let priBorder: Color = disabled
+                ? (palette.isDark ? Color.white.opacity(0.09) : Color(hex: 0xE0E0E0))
+                : .clear
             var items: [AnyView] = []
-            if let systemImage { items.append(flxIcon(systemImage, fontSize - 1, .semibold, palette.textOnAccent)) }
-            items.append(flxText(title, fontSize, .medium, palette.textOnAccent).flxLineLimit(1).flxFixed(horizontal: true, vertical: false))
+            if let systemImage { items.append(flxIcon(systemImage, fontSize - 1, .semibold, priFg)) }
+            items.append(flxText(title, fontSize, .medium, priFg).flxLineLimit(1).flxFixed(horizontal: true, vertical: false))
             if let badge = shortcutBadge {
-                items.append(flxText(badge, 10, .medium, palette.textOnAccent.opacity(0.82), .monospaced)
-                    .flxPad(.horizontal, 4.5).flxFrame(height: 16).craftBg(palette.textOnAccent.opacity(0.16), radius: 4).ltrTechnicalField())
+                items.append(flxText(badge, 10, .medium, priFg.opacity(0.82), .monospaced)
+                    .flxPad(.horizontal, 4.5).flxFrame(height: 16).craftBg(priFg.opacity(0.16), radius: 4).ltrTechnicalField())
             }
             return _flxPlainBtn(
                 flxHList(spacing: 6, items)
                     .flxPad(.horizontal, horizontalPadding).flxFrame(height: height)
-                    .craftBg(isHovered && !disabled ? palette.accentHover : palette.accent, radius: 8)
-                    .flxOpacity(disabled ? 0.45 : 1.0).flxShapeRR(8),
+                    .craftBoxSurface(fill: priBg, border: priBorder, radius: 8, lineWidth: 0.5)
+                    .flxShapeRR(8),
                 action: action
-            ).flxDisabled(disabled).flxHover { isHovered = $0 }
+            ).flxDisabled(disabled).flxA11yLabel(title).flxHover { isHovered = $0 }
         }
         let fg: Color = disabled
             ? (palette.isDark ? palette.textTertiary : Color(hex: 0x737373))
@@ -199,10 +211,10 @@ private struct CraftButtonBody: View {
         return _flxPlainBtn(
             flxHList(spacing: 6, items)
                 .flxPad(.horizontal, horizontalPadding).flxFrame(height: height)
-                .craftBoxSurface(fill: bg, border: borderColor, radius: 7, lineWidth: disabled && !palette.isDark ? 0.75 : 0.5)
-                .flxShapeRR(7),
+                .craftBoxSurface(fill: bg, border: borderColor, radius: 8, lineWidth: 0.5)
+                .flxShapeRR(8),
             action: action
-        ).flxDisabled(disabled).flxHover { isHovered = $0 }
+        ).flxDisabled(disabled).flxA11yLabel(title).flxHover { isHovered = $0 }
     }
 }
 

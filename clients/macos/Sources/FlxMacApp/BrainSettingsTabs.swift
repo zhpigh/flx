@@ -26,9 +26,9 @@ extension FlxBrainSettingsUI {
                     ]),
                     flxSpacer(0)
                 ]).flxPad(flxEdge(8, 8)).flxFlexFrame(maxWidth: .infinity, alignment: .leading).craftBoxSurface(
-                    fill: selected ? p.rowSelectedFill : p.cardSecondary,
-                    border: selected ? p.textSecondary.opacity(0.45) : p.hairline,
-                    radius: 9, lineWidth: selected ? 1.0 : 0.5
+                    fill: selected ? p.tileSelectedFill : p.cardSecondary,
+                    border: selected ? p.tileSelectedBorder : .clear,
+                    radius: 8, lineWidth: 0.5
                 )) { vm.brainState.activeCloudProvider = pr.0; vm.brainState.cloudNotice = nil; vm.brainState.notifyChange() })
             }
             gridRows.append(_bh(8, cells))

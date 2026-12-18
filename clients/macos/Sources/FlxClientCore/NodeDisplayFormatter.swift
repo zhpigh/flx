@@ -42,12 +42,13 @@ public enum NodeDisplayFormatter {
         return false
     }
 
-    /// Returns true if `raw` is noisy (URL, masked host, `@handle`/email, generic `节点 #1`, or random ID).
+    /// Returns true if `raw` is noisy (URL, masked host, `@handle`/email, generic `节点 #1`, lone/numeric flag, or random ID).
     public static func containsNoiseOrPlaceholder(_ raw: String) -> Bool {
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return true }
         if containsUrlOrMaskedHost(trimmed) { return true }
         if trimmed.contains("@") { return true }
+        if containsRegionalIndicatorFlag(trimmed) { return true }
         if isGenericNodePlaceholder(trimmed) { return true }
         if isPureNumeric(trimmed) || isRandomIdToken(trimmed) { return true }
         return false
@@ -95,13 +96,26 @@ public enum NodeDisplayFormatter {
             return trimmed
         }
 
-        let explicitIndex = extractTrailingIndex(from: trimmed) ?? extractPlaceholderIndex(from: trimmed)
-        let cleaned = isGenericNodePlaceholder(trimmed) ? "" : stripNoisyTokens(from: trimmed)
+        let flagRegion = extractFlagRegionCode(from: trimmed)
+        let strippedFlags = stripRegionalIndicatorFlags(from: trimmed)
+        let explicitIndex = extractTrailingIndex(from: strippedFlags) ?? extractPlaceholderIndex(from: strippedFlags)
+        let cleaned = isGenericNodePlaceholder(strippedFlags) ? "" : stripNoisyTokens(from: strippedFlags)
         if !cleaned.isEmpty && !isPureNumeric(cleaned) && !isGenericNodePlaceholder(cleaned) {
             if let num = explicitIndex, !cleaned.contains("#\(num)") && !cleaned.hasSuffix(" \(num)") {
                 return "\(cleaned) #\(num)"
             }
             return cleaned
+        }
+
+        if let regionCode = flagRegion,
+           let regionName = localizedRegionName(for: regionCode, localeStore: localeStore) {
+            let flagNum = explicitIndex
+                ?? extractNumericOnly(from: cleaned)
+                ?? extractAtPrefixIndex(from: strippedFlags)
+            if let num = flagNum, num > 0 {
+                return "\(regionName) \(num)"
+            }
+            return regionName
         }
 
         let resolvedIndex = explicitIndex ?? fallbackIndex
@@ -226,12 +240,72 @@ public enum NodeDisplayFormatter {
         return token.dropFirst().allSatisfy { $0.isASCII && $0.isNumber }
     }
 
+    /// Decodes the first ISO 3166-1 alpha-2 country code from a Unicode Regional Indicator flag pair.
+    public static func extractFlagRegionCode(from raw: String) -> String? {
+        let scalars = Array(raw.unicodeScalars)
+        var i = 0
+        while i + 1 < scalars.count {
+            let a = scalars[i].value, b = scalars[i + 1].value
+            if (0x1F1E6...0x1F1FF).contains(a), (0x1F1E6...0x1F1FF).contains(b),
+               let sa = UnicodeScalar(0x41 + (a - 0x1F1E6)), let sb = UnicodeScalar(0x41 + (b - 0x1F1E6)) {
+                return "\(Character(sa))\(Character(sb))"
+            }
+            i += 1
+        }
+        return nil
+    }
+
+    private static func containsRegionalIndicatorFlag(_ raw: String) -> Bool { extractFlagRegionCode(from: raw) != nil }
+
+    private static func stripRegionalIndicatorFlags(from raw: String) -> String {
+        var out = String.UnicodeScalarView()
+        let scalars = Array(raw.unicodeScalars)
+        var i = 0
+        while i < scalars.count {
+            if i + 1 < scalars.count, (0x1F1E6...0x1F1FF).contains(scalars[i].value),
+               (0x1F1E6...0x1F1FF).contains(scalars[i + 1].value) {
+                if let last = out.last, last != " " { out.append(" ") }
+                i += 2; continue
+            }
+            out.append(scalars[i]); i += 1
+        }
+        return String(out).trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    @MainActor
+    private static func localizedRegionName(for code: String, localeStore: GlobalLocaleStore) -> String? {
+        let key = "region.\(code.lowercased())"
+        if UiCopyCatalog.hasDirectTranslation(key: key, locale: "en") {
+            let translated = localeStore.ui(key).trimmingCharacters(in: .whitespacesAndNewlines)
+            if !translated.isEmpty && translated != key { return translated }
+        }
+        if let name = Locale(identifier: localeStore.activeLocale).localizedString(forRegionCode: code)?
+            .trimmingCharacters(in: .whitespacesAndNewlines),
+           !name.isEmpty, name.caseInsensitiveCompare(code) != .orderedSame {
+            return name
+        }
+        return nil
+    }
+
+    private static func extractNumericOnly(from raw: String) -> Int? {
+        let s = raw.trimmingCharacters(in: trimEdgeChars)
+        guard !s.isEmpty, s.allSatisfy({ $0.isASCII && $0.isNumber }), let val = Int(s), val > 0 else { return nil }
+        return val
+    }
+
+    private static func extractAtPrefixIndex(from raw: String) -> Int? {
+        for piece in raw.split(whereSeparator: \.isWhitespace) {
+            let stripped = String(piece).trimmingCharacters(in: wrapperChars)
+            guard let atIdx = stripped.firstIndex(of: "@") else { continue }
+            if let val = extractNumericOnly(from: String(stripped[..<atIdx])) { return val }
+        }
+        return nil
+    }
+
     private static func cleanProtocolBadge(_ raw: String?) -> String? {
         guard let raw else { return nil }
         let lower = raw.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        guard !lower.isEmpty, lower != "direct", lower != "reject", lower != "unknown" else {
-            return nil
-        }
+        guard !lower.isEmpty, lower != "direct", lower != "reject", lower != "unknown" else { return nil }
         switch lower {
         case "hysteria2", "hy2": return "HY2"
         case "shadowsocks", "ss": return "SS"
@@ -246,25 +320,13 @@ public extension AppViewModel {
     /// Human-friendly display label for a node (never exposes raw/masked URLs or `@` garbage).
     func humanizedNodeLabel(_ node: OutboundNode) -> String {
         let idx = routableUserNodes.firstIndex(where: { $0.name == node.name }).map { $0 + 1 }
-        return NodeDisplayFormatter.humanizedNodeLabel(
-            for: node,
-            fallbackIndex: idx,
-            localeStore: localeStore
-        )
+        return NodeDisplayFormatter.humanizedNodeLabel(for: node, fallbackIndex: idx, localeStore: localeStore)
     }
 
     /// Human-friendly display label for a raw outbound identifier string.
     func humanizedNodeLabel(forOutboundName rawName: String) -> String {
-        if let matched = nodes.first(where: { $0.name == rawName }) {
-            return humanizedNodeLabel(matched)
-        }
-        return NodeDisplayFormatter.humanizedNodeLabel(
-            rawName: rawName,
-            group: nil,
-            protocolName: nil,
-            fallbackIndex: nil,
-            localeStore: localeStore
-        )
+        if let matched = nodes.first(where: { $0.name == rawName }) { return humanizedNodeLabel(matched) }
+        return NodeDisplayFormatter.humanizedNodeLabel(rawName: rawName, group: nil, protocolName: nil, fallbackIndex: nil, localeStore: localeStore)
     }
 
     /// Top 4 routable low-latency nodes for Home one-click quick switching
@@ -272,7 +334,6 @@ public extension AppViewModel {
     var homeQuickSwitchNodes: [OutboundNode] {
         let eligible = routableUserNodes.filter { overridePolicy(for: $0.name) != .ruleOnly }
         guard !eligible.isEmpty else { return [] }
-
         var indexed: [(offset: Int, node: OutboundNode, tier: Int, rtt: UInt64)] = []
         indexed.reserveCapacity(eligible.count)
         for (idx, node) in eligible.enumerated() {
@@ -289,18 +350,10 @@ public extension AppViewModel {
             if lhs.rtt != rhs.rtt { return lhs.rtt < rhs.rtt }
             return lhs.offset < rhs.offset
         }
-
         var top = Array(indexed.prefix(4).map(\.node))
-        if let active = effectiveDefaultExitNode,
-           !active.isBuiltin,
-           !active.isInfoPlaceholder,
-           overridePolicy(for: active.name) != .ruleOnly,
-           !top.contains(where: { $0.name == active.name }) {
-            if top.count >= 4 {
-                top[3] = active
-            } else {
-                top.append(active)
-            }
+        if let active = effectiveDefaultExitNode, !active.isBuiltin, !active.isInfoPlaceholder,
+           overridePolicy(for: active.name) != .ruleOnly, !top.contains(where: { $0.name == active.name }) {
+            if top.count >= 4 { top[3] = active } else { top.append(active) }
         }
         return top
     }

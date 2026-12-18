@@ -32,7 +32,7 @@ enum FlxPermissionsUI {
                 flxSpacer(10), capsule
             ]
             if status != .enabled {
-                rItems.append(CraftBorderedButton(title: localeStore.ui("perm.open_settings"), height: 26, horizontalPadding: 10, palette: palette) {
+                rItems.append(CraftBorderedButton(title: localeStore.ui("perm.open_settings"), height: 28, horizontalPadding: 12, palette: palette) {
                     _ = center.openSystemSettings(for: kind)
                 })
             }
@@ -42,7 +42,7 @@ enum FlxPermissionsUI {
             flxHList(alignment: .center, spacing: 8, [
                 flxText(localeStore.ui("perm.section_title"), 11.5, .medium, palette.textSecondary).flxPad(.leading, 4),
                 flxSpacer(),
-                CraftBorderedButton(title: localeStore.ui("perm.recheck"), systemImage: "arrow.clockwise", height: 24, horizontalPadding: 9, palette: palette) {
+                CraftBorderedButton(title: localeStore.ui("perm.recheck"), systemImage: "arrow.clockwise", height: 28, horizontalPadding: 12, palette: palette) {
                     viewModel.refreshPermissions()
                 }
             ]),
@@ -58,7 +58,7 @@ enum FlxPermissionsUI {
                 flxIcon("lock.shield", 12, .regular, palette.textSecondary).flxPad(.top, 1),
                 flxText(localeStore.ui(kind.privacyKey), 11.5, .regular, palette.textSecondary).flxFixed(horizontal: false, vertical: true)
             ]).flxPad(flxEdge(12, 9)).flxFlexFrame(maxWidth: .infinity, alignment: .leading)
-            .craftBoxSurface(fill: palette.cardSurface, border: palette.cardBorder, radius: 9, lineWidth: 0.5)
+            .craftBg(palette.cardSecondary, radius: 8)
         ])
     }
 

@@ -811,7 +811,6 @@
       "iceberg.nav.advanced",
       "iceberg.nav.brain",
       "iceberg.nav.cmdk_hint",
-      "iceberg.nav.customized",
       "iceberg.nav.feedback",
       "iceberg.nav.general",
       "iceberg.nav.permissions",
@@ -934,6 +933,43 @@
       "settings.proxy.copy_addr",
       "settings.proxy.section_control",
       "settings.proxy.section_routing"
+    ],
+    "w69": [
+      "devices.pair_my_device_cta",
+      "home.mesh_zero_cta",
+      "home.rules_zero_cta",
+      "home.switch_hint_import_cta",
+      "home.switch_hint_need_perm",
+      "home.switch_hint_no_nodes",
+      "home.switch_hint_perm_cta",
+      "region.ae",
+      "region.au",
+      "region.br",
+      "region.ca",
+      "region.ch",
+      "region.de",
+      "region.es",
+      "region.fr",
+      "region.gb",
+      "region.hk",
+      "region.in",
+      "region.it",
+      "region.jp",
+      "region.kr",
+      "region.my",
+      "region.nl",
+      "region.ru",
+      "region.se",
+      "region.sg",
+      "region.th",
+      "region.tr",
+      "region.tw",
+      "region.us",
+      "region.vn",
+      "rules.apply_recommended_btn",
+      "rules.recommended_applied",
+      "sidebar.collapse",
+      "sidebar.expand"
     ]
   },
   "entries": {
@@ -2042,12 +2078,12 @@
       "ar": "تم إرسال الملاحظة. شكراً لك."
     },
     "fb.subtitle": {
-      "en": "Review every sanitized line before anything leaves your device.",
-      "zh-Hans": "所有内容先在本地脱敏并明文展示，经你勾选确认后才会发送。",
-      "zh-Hant": "所有內容先在本機脫敏並明文顯示，經您勾選確認後才會傳送。",
-      "ja": "送信前に機密情報を自動除去し、確認いただいた内容のみ送信します。",
-      "de": "Prüfen Sie den vollständig bereinigten Klartext vor dem Senden.",
-      "ar": "راجع كل سطر منقح بوضوح قبل مغادرة أي بيانات لجهازك."
+      "en": "Sensitive details are automatically redacted before sending.",
+      "zh-Hans": "发送前会自动脱敏个人隐私信息，无需手动处理。",
+      "zh-Hant": "傳送前會自動脫敏個人隱私資訊，無需手動處理。",
+      "ja": "送信前に個人情報や機密データは自動で除去されます。",
+      "de": "Sensible Daten werden vor dem Senden automatisch bereinigt.",
+      "ar": "تُزال البيانات الحساسة تلقائياً قبل الإرسال."
     },
     "fb.summary_placeholder": {
       "en": "Describe what happened or what felt confusing...",
@@ -5666,12 +5702,12 @@
       "ar": "تعيين كأساسي"
     },
     "brain.primary.ready_shared": {
-      "en": "Ready · Shared across all 6 apps",
-      "zh-Hans": "已就绪 · 全系 6 应用共享",
-      "zh-Hant": "已就緒 · 全系 6 應用共用",
-      "ja": "準備完了 · 全 6 アプリで共有",
-      "de": "Bereit · In allen 6 Apps geteilt",
-      "ar": "جاهز · مشترك عبر جميع التطبيقات الستة"
+      "en": "Ready",
+      "zh-Hans": "已就绪",
+      "zh-Hant": "已就緒",
+      "ja": "準備完了",
+      "de": "Bereit",
+      "ar": "جاهز"
     },
     "brain.empty.title": {
       "en": "Basic local features ready",
@@ -5682,12 +5718,12 @@
       "ar": "القدرات المحلية الأساسية جاهزة"
     },
     "brain.empty.subtitle": {
-      "en": "Connect any local tool or cloud model to automatically match the best capability across all apps.",
-      "zh-Hans": "接入任意一个本机工具或云端模型，全系应用即可自动匹配最优能力。",
-      "zh-Hant": "接入任一本機工具或雲端模型，全系應用即可自動匹配最佳能力。",
-      "ja": "ローカルツールやクラウドモデルを1つ接続すると、全アプリで最適に連携します。",
-      "de": "Verbinde ein lokales Werkzeug oder Cloud-Modell für automatische Auswahl in allen Apps.",
-      "ar": "صِل أي أداة محلية أو نموذج سحابي لتفعيل التطابق التلقائي في جميع التطبيقات."
+      "en": "Connect any local tool or cloud model to automatically match the right capability.",
+      "zh-Hans": "接入任意一个本机工具或云端模型，即可自动匹配合适的智能能力。",
+      "zh-Hant": "接入任一本機工具或雲端模型，即可自動匹配合適的智慧能力。",
+      "ja": "ローカルツールやクラウドモデルを1つ接続すると、最適な機能を自動で選びます。",
+      "de": "Verbinde ein lokales Werkzeug oder Cloud-Modell für automatische Auswahl.",
+      "ar": "صِل أي أداة محلية أو نموذج سحابي لاختيار القدرة المناسبة تلقائياً."
     },
     "brain.empty.install_local": {
       "en": "Install Free Local Model",
@@ -6408,14 +6444,6 @@
       "ja": "初回 {ms} ms · {rate} 字/秒",
       "de": "Erstes Zeichen {ms} ms · {rate} Z/s",
       "ar": "أول حرف {ms} مللي ث · {rate} رمز/ث"
-    },
-    "iceberg.nav.customized": {
-      "en": "Customized",
-      "zh-Hans": "已自定义",
-      "zh-Hant": "已自訂",
-      "ja": "カスタマイズ済み",
-      "de": "Angepasst",
-      "ar": "مخصّص"
     },
     "iceberg.nav.cmdk_hint": {
       "en": "Can't find a setting? Press {shortcut} to search or ask AI",
@@ -8176,6 +8204,286 @@
       "ja": "優先ルート",
       "de": "Bevorzugte Route",
       "ar": "مسار مفضّل"
+    },
+    "sidebar.collapse": {
+      "en": "Collapse Sidebar",
+      "zh-Hans": "收起侧边栏",
+      "zh-Hant": "收合側邊欄",
+      "ja": "サイドバーを折りたたむ",
+      "de": "Seitenleiste einklappen",
+      "ar": "طي الشريط الجانبي"
+    },
+    "sidebar.expand": {
+      "en": "Expand Sidebar",
+      "zh-Hans": "展开侧边栏",
+      "zh-Hant": "展開側邊欄",
+      "ja": "サイドバーを展開",
+      "de": "Seitenleiste ausklappen",
+      "ar": "توسيع الشريط الجانبي"
+    },
+    "home.switch_hint_no_nodes": {
+      "en": "No available nodes yet. Import a subscription to connect.",
+      "zh-Hans": "还没有可用节点，导入订阅后即可一键开启",
+      "zh-Hant": "尚無可用節點，匯入訂閱後即可一鍵開啟",
+      "ja": "利用可能なノードがありません。購読を読み込んで接続してください。",
+      "de": "Noch keine Knoten verfügbar. Abonnement importieren zum Verbinden.",
+      "ar": "لا توجد عقد متاحة بعد. استورد اشتراكاً للاتصال."
+    },
+    "home.switch_hint_import_cta": {
+      "en": "Import Subscription",
+      "zh-Hans": "导入订阅",
+      "zh-Hant": "匯入訂閱",
+      "ja": "購読を読み込む",
+      "de": "Abo importieren",
+      "ar": "استيراد اشتراك"
+    },
+    "home.switch_hint_need_perm": {
+      "en": "Authorize network access first to enable protection.",
+      "zh-Hans": "开启网络保护需要先授权网络扩展",
+      "zh-Hant": "開啟網路保護需要先授權網路擴充功能",
+      "ja": "保護を有効にするにはネットワーク拡張の許可が必要です。",
+      "de": "Für den Schutz zuerst die Netzwerkerweiterung erlauben.",
+      "ar": "يلزم تفويض ملحق الشبكة أولاً لتفعيل الحماية."
+    },
+    "home.switch_hint_perm_cta": {
+      "en": "Authorize",
+      "zh-Hans": "前往授权",
+      "zh-Hant": "前往授權",
+      "ja": "許可する",
+      "de": "Freigeben",
+      "ar": "تفويض"
+    },
+    "home.rules_zero_cta": {
+      "en": "Use Recommended Rules",
+      "zh-Hans": "使用推荐分流规则",
+      "zh-Hant": "使用推薦分流規則",
+      "ja": "おすすめルールを適用",
+      "de": "Empfohlene Regeln nutzen",
+      "ar": "استخدام القواعد الموصى بها"
+    },
+    "home.mesh_zero_cta": {
+      "en": "Pair My Phone / Computer",
+      "zh-Hans": "配对我的手机 / 电脑",
+      "zh-Hant": "配對我的手機 / 電腦",
+      "ja": "スマホ・PC をペアリング",
+      "de": "Handy / Computer koppeln",
+      "ar": "اقتران هاتفي أو حاسوبي"
+    },
+    "rules.apply_recommended_btn": {
+      "en": "Use Recommended Rules",
+      "zh-Hans": "使用推荐分流规则",
+      "zh-Hant": "使用推薦分流規則",
+      "ja": "おすすめルールを適用",
+      "de": "Empfohlene Regeln anwenden",
+      "ar": "تطبيق القواعد الموصى بها"
+    },
+    "rules.recommended_applied": {
+      "en": "Enabled {count} recommended routing rules",
+      "zh-Hans": "已启用 {count} 条推荐分流规则",
+      "zh-Hant": "已啟用 {count} 條推薦分流規則",
+      "ja": "おすすめルールを {count} 件有効にしました",
+      "de": "{count} empfohlene Regeln aktiviert",
+      "ar": "تم تفعيل {count} قواعد موصى بها"
+    },
+    "devices.pair_my_device_cta": {
+      "en": "Pair My Phone / Computer",
+      "zh-Hans": "配对我的手机 / 电脑",
+      "zh-Hant": "配對我的手機 / 電腦",
+      "ja": "スマホ・PC をペアリング",
+      "de": "Handy / Computer koppeln",
+      "ar": "اقتران هاتفي أو حاسوبي"
+    },
+    "region.nl": {
+      "en": "Netherlands",
+      "zh-Hans": "荷兰",
+      "zh-Hant": "荷蘭",
+      "ja": "オランダ",
+      "de": "Niederlande",
+      "ar": "هولندا"
+    },
+    "region.de": {
+      "en": "Germany",
+      "zh-Hans": "德国",
+      "zh-Hant": "德國",
+      "ja": "ドイツ",
+      "de": "Deutschland",
+      "ar": "ألمانيا"
+    },
+    "region.us": {
+      "en": "United States",
+      "zh-Hans": "美国",
+      "zh-Hant": "美國",
+      "ja": "アメリカ",
+      "de": "USA",
+      "ar": "الولايات المتحدة"
+    },
+    "region.jp": {
+      "en": "Japan",
+      "zh-Hans": "日本",
+      "zh-Hant": "日本",
+      "ja": "日本",
+      "de": "Japan",
+      "ar": "اليابان"
+    },
+    "region.sg": {
+      "en": "Singapore",
+      "zh-Hans": "新加坡",
+      "zh-Hant": "新加坡",
+      "ja": "シンガポール",
+      "de": "Singapur",
+      "ar": "سنغافورة"
+    },
+    "region.hk": {
+      "en": "Hong Kong",
+      "zh-Hans": "香港",
+      "zh-Hant": "香港",
+      "ja": "香港",
+      "de": "Hongkong",
+      "ar": "هونغ كونغ"
+    },
+    "region.tw": {
+      "en": "Taiwan",
+      "zh-Hans": "台湾",
+      "zh-Hant": "台灣",
+      "ja": "台湾",
+      "de": "Taiwan",
+      "ar": "تايوان"
+    },
+    "region.gb": {
+      "en": "United Kingdom",
+      "zh-Hans": "英国",
+      "zh-Hant": "英國",
+      "ja": "イギリス",
+      "de": "Vereinigtes Königreich",
+      "ar": "المملكة المتحدة"
+    },
+    "region.kr": {
+      "en": "South Korea",
+      "zh-Hans": "韩国",
+      "zh-Hant": "韓國",
+      "ja": "韓国",
+      "de": "Südkorea",
+      "ar": "كوريا الجنوبية"
+    },
+    "region.fr": {
+      "en": "France",
+      "zh-Hans": "法国",
+      "zh-Hant": "法國",
+      "ja": "フランス",
+      "de": "Frankreich",
+      "ar": "فرنسا"
+    },
+    "region.ca": {
+      "en": "Canada",
+      "zh-Hans": "加拿大",
+      "zh-Hant": "加拿大",
+      "ja": "カナダ",
+      "de": "Kanada",
+      "ar": "كندا"
+    },
+    "region.au": {
+      "en": "Australia",
+      "zh-Hans": "澳大利亚",
+      "zh-Hant": "澳洲",
+      "ja": "オーストラリア",
+      "de": "Australien",
+      "ar": "أستراليا"
+    },
+    "region.ch": {
+      "en": "Switzerland",
+      "zh-Hans": "瑞士",
+      "zh-Hant": "瑞士",
+      "ja": "スイス",
+      "de": "Schweiz",
+      "ar": "سويسرا"
+    },
+    "region.se": {
+      "en": "Sweden",
+      "zh-Hans": "瑞典",
+      "zh-Hant": "瑞典",
+      "ja": "スウェーデン",
+      "de": "Schweden",
+      "ar": "السويد"
+    },
+    "region.it": {
+      "en": "Italy",
+      "zh-Hans": "意大利",
+      "zh-Hant": "義大利",
+      "ja": "イタリア",
+      "de": "Italien",
+      "ar": "إيطاليا"
+    },
+    "region.es": {
+      "en": "Spain",
+      "zh-Hans": "西班牙",
+      "zh-Hant": "西班牙",
+      "ja": "スペイン",
+      "de": "Spanien",
+      "ar": "إسبانيا"
+    },
+    "region.in": {
+      "en": "India",
+      "zh-Hans": "印度",
+      "zh-Hant": "印度",
+      "ja": "インド",
+      "de": "Indien",
+      "ar": "الهند"
+    },
+    "region.br": {
+      "en": "Brazil",
+      "zh-Hans": "巴西",
+      "zh-Hant": "巴西",
+      "ja": "ブラジル",
+      "de": "Brasilien",
+      "ar": "البرازيل"
+    },
+    "region.tr": {
+      "en": "Turkey",
+      "zh-Hans": "土耳其",
+      "zh-Hant": "土耳其",
+      "ja": "トルコ",
+      "de": "Türkei",
+      "ar": "تركيا"
+    },
+    "region.ae": {
+      "en": "UAE",
+      "zh-Hans": "阿联酋",
+      "zh-Hant": "阿聯酋",
+      "ja": "アラブ首長国連邦",
+      "de": "VAE",
+      "ar": "الإمارات"
+    },
+    "region.my": {
+      "en": "Malaysia",
+      "zh-Hans": "马来西亚",
+      "zh-Hant": "馬來西亞",
+      "ja": "マレーシア",
+      "de": "Malaysia",
+      "ar": "ماليزيا"
+    },
+    "region.th": {
+      "en": "Thailand",
+      "zh-Hans": "泰国",
+      "zh-Hant": "泰國",
+      "ja": "タイ",
+      "de": "Thailand",
+      "ar": "تايلاند"
+    },
+    "region.vn": {
+      "en": "Vietnam",
+      "zh-Hans": "越南",
+      "zh-Hant": "越南",
+      "ja": "ベトナム",
+      "de": "Vietnam",
+      "ar": "فيتنام"
+    },
+    "region.ru": {
+      "en": "Russia",
+      "zh-Hans": "俄罗斯",
+      "zh-Hant": "俄羅斯",
+      "ja": "ロシア",
+      "de": "Russland",
+      "ar": "روسيا"
     }
   }
 }

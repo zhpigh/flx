@@ -166,7 +166,7 @@ struct FeedbackFormView: View {
                 .flxFixed(horizontal: false, vertical: true).flxPad(10))
         }
         return flxVList(alignment: .leading, spacing: 0, rows).flxClip()
-            .craftBoxSurface(fill: palette.cardSecondary, border: palette.hairline, radius: 9)
+            .craftBg(palette.cardSecondary, radius: 8)
     }
 
     private var primarySendButton: AnyView {
@@ -201,7 +201,7 @@ struct FeedbackFormView: View {
     private func monochromeCheckButton(isChecked: Bool, label: String, action: @escaping () -> Void) -> AnyView {
         var boxItems: [AnyView] = [
             AnyView(flxRR(4).fill(isChecked ? palette.accent : palette.inputFill).flxFrame(width: 15, height: 15)
-                .overlay { flxRR(4).strokeBorder(isChecked ? palette.accent : palette.cardBorder, lineWidth: 1) })
+                .overlay { flxRR(4).strokeBorder(isChecked ? palette.accent : palette.cardBorder, lineWidth: 0.5) })
         ]
         if isChecked { boxItems.append(flxIcon("checkmark", 9, .bold, palette.textOnAccent)) }
         return _flxPlainBtn(

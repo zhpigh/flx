@@ -27,18 +27,18 @@ enum SettingsExtraSectionsUI {
             labeledRow(icon: "power.circle", title: localeStore.ui("settings.sysproxy_state"), p: p, trailing: flxHList(spacing: 8, [
                 CraftStatusDot(color: viewModel.isSysProxyEnabled ? p.statusGreen : p.textTertiary, size: 6),
                 flxText(localeStore.ui(viewModel.isSysProxyEnabled ? "settings.sysproxy_on" : "settings.sysproxy_off"), 12, .regular, p.textSecondary),
-                CraftToggleSwitch(isOn: viewModel.isSysProxyEnabled, activeColor: p.accent, palette: p, compact: true) { next in
+                CraftToggleSwitch(isOn: viewModel.isSysProxyEnabled, activeColor: p.accent, palette: p, compact: true, accessibilityLabel: localeStore.ui("settings.sysproxy_state")) { next in
                     viewModel.requestMasterSwitchFromUI(next); onSaved()
                 }
-            ])).flxPad(.horizontal, 16).flxFrame(height: 48),
+            ])).flxPad(.horizontal, 16).flxFrame(height: 50),
             labeledRow(icon: "network", title: localeStore.ui("settings.local_proxy"), p: p, trailing: flxHList(spacing: 8, [
                 flxText(listenAddr, 12, .medium, p.textPrimary, .monospaced).ltrTechnicalField(),
-                CraftBorderedButton(title: localeStore.ui("settings.proxy.copy_addr"), height: 24, horizontalPadding: 9, palette: p, disabled: listenAddr == "—") {
+                CraftBorderedButton(title: localeStore.ui("settings.proxy.copy_addr"), height: 28, horizontalPadding: 12, palette: p, disabled: listenAddr == "—") {
                     NSPasteboard.general.clearContents()
                     NSPasteboard.general.setString(listenAddr, forType: .string)
                     onSaved()
                 }
-            ])).flxPad(.horizontal, 16).flxFrame(height: 48),
+            ])).flxPad(.horizontal, 16).flxFrame(height: 50),
             specToggleRow(key: "capture.tun_enabled", icon: "shield", vm: viewModel, loc: localeStore, p: p, onSaved: onSaved)
         ])
 
@@ -52,15 +52,15 @@ enum SettingsExtraSectionsUI {
             }).flxPad(.horizontal, 16).flxFrame(height: 50),
             labeledRow(icon: "globe", title: localeStore.ui("flx.cfg.routing.exit_outbound.label"), p: p, trailing: flxHList(spacing: 8, [
                 flxText(activeExit, 12, .medium, p.textSecondary).flxLineLimit(1),
-                CraftBorderedButton(title: localeStore.ui("nav.nodes"), height: 26, horizontalPadding: 10, palette: p) {
+                CraftBorderedButton(title: localeStore.ui("nav.nodes"), height: 28, horizontalPadding: 12, palette: p) {
                     viewModel.selectPage(.connect); openMainWindow?()
                 }
-            ])).flxPad(.horizontal, 16).flxFrame(height: 48),
+            ])).flxPad(.horizontal, 16).flxFrame(height: 50),
             labeledRow(icon: "arrow.left.arrow.right", title: localeStore.ui("liveconn.open_entry"), p: p, trailing: CraftBorderedButton(
-                title: localeStore.ui("liveconn.open_entry"), height: 26, horizontalPadding: 10, palette: p
+                title: localeStore.ui("liveconn.open_entry"), height: 28, horizontalPadding: 12, palette: p
             ) {
                 viewModel.openLiveConnectionsSheet(); openMainWindow?()
-            }).flxPad(.horizontal, 16).flxFrame(height: 48),
+            }).flxPad(.horizontal, 16).flxFrame(height: 50),
             labeledRow(
                 icon: "arrow.triangle.2.circlepath",
                 title: localeStore.ui("settings.auto_refresh_subs"),
@@ -100,8 +100,8 @@ enum SettingsExtraSectionsUI {
                 hint: localeStore.ui("settings.mesh.peers_summary", params: ["online": "\(onlinePeers)", "total": "\(totalPeers)"]),
                 p: p,
                 trailing: flxHList(spacing: 8, [
-                    CraftStatusDot(color: onlinePeers > 0 ? p.statusGreen : p.textTertiary, size: 6),
-                    CraftBorderedButton(title: localeStore.ui("settings.mesh.manage_devices"), height: 26, horizontalPadding: 10, palette: p) {
+                    onlinePeers > 0 ? CraftStatusDot(color: p.statusGreen, size: 6) : AnyView(EmptyView()),
+                    CraftBorderedButton(title: localeStore.ui("settings.mesh.manage_devices"), height: 28, horizontalPadding: 12, palette: p) {
                         viewModel.selectPage(.devices); openMainWindow?()
                     }
                 ])
@@ -133,7 +133,7 @@ enum SettingsExtraSectionsUI {
                 title: localeStore.ui("settings.mesh.circles_title"),
                 hint: circleSummary,
                 p: p,
-                trailing: CraftBorderedButton(title: localeStore.ui("settings.mesh.manage_devices"), height: 26, horizontalPadding: 10, palette: p) {
+                trailing: CraftBorderedButton(title: localeStore.ui("settings.mesh.manage_devices"), height: 28, horizontalPadding: 12, palette: p) {
                     viewModel.selectPage(.devices); openMainWindow?()
                 }
             ).flxPad(flxEdge(16, 12))
@@ -142,9 +142,9 @@ enum SettingsExtraSectionsUI {
             let pills = flxHList(spacing: 6, circles.map { c in
                 let sel = c.circleId == activeCircle?.circleId
                 return _flxPlainBtn(
-                    flxText(c.displayName, 11.5, sel ? .semibold : .medium, sel ? p.chipActiveText : p.textSecondary)
+                    flxText(c.displayName, 11.5, sel ? .semibold : .medium, sel ? p.sidebarSelectedText : p.textSecondary)
                         .flxPad(.horizontal, 10).flxFrame(height: 24)
-                        .craftCapsuleSurface(fill: sel ? p.chipActiveFill : p.badgeFill, border: sel ? .clear : p.badgeBorder, lineWidth: 0.5)
+                        .craftBoxSurface(fill: sel ? p.tileSelectedFill : p.badgeFill, border: sel ? p.tileSelectedBorder : .clear, radius: 6, lineWidth: 0.5)
                 ) { viewModel.wave3031.selectedCircleId = c.circleId }
             })
             circleRows.append(flxHList(spacing: 8, [pills, flxSpacer()]).flxPad(flxEdge(16, 10)))

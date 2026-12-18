@@ -131,44 +131,44 @@ struct MainControlWindow: View {
 
     // MARK: - Collapsible Left Rail
     private var leftSlimRail: AnyView {
-        let brandHdr: AnyView = isRailCollapsed
-            ? FlxBrandMark(size: 24, isDark: palette.isDark).flxPad(.top, 38).flxPad(.bottom, 14)
-            : flxHList(spacing: 7, [
-                FlxBrandMark(size: 24, isDark: palette.isDark).flxAny(),
-                flxText(localeStore.ui("app.title"), 13.5, .semibold, palette.textPrimary).flxTrack(-0.25),
-                flxSpacer(0), railToggleButton
-            ]).flxPad(.top, 38).flxPad(.horizontal, 12).flxPad(.bottom, 14)
-        let activeConnCount = max(
-            viewModel.liveConnState.stats?.activeCount ?? viewModel.liveConnState.activeCount,
-            max(Int(viewModel.trafficStats.activeConnections), viewModel.recentConnections.filter(\.active).count)
-        )
-        var bottomItems: [AnyView] = []
-        if isRailCollapsed { bottomItems.append(railToggleButton.flxFrame(height: 32)) }
-        bottomItems.append(railNavButton(
-            id: "live_connections",
-            title: localeStore.ui("liveconn.open_entry"),
-            symbol: "arrow.left.arrow.right",
-            isSelected: viewModel.liveConnState.isSheetPresented,
-            badgeDot: activeConnCount > 0 ? palette.statusGreen : nil
-        ) {
-            viewModel.openLiveConnectionsSheet()
-        })
-        bottomItems.append(railNavButton(
-            id: AppPage.settings.rawValue,
-            title: localeStore.ui("nav.settings"),
-            symbol: "gearshape",
-            isSelected: viewModel.icebergState.isSettingsWindowPresented,
-            badgeDot: viewModel.totalActiveAiGovernanceCount > 0 ? palette.statusAmber : nil
-        ) {
-            viewModel.openSettings(section: viewModel.activeSettingsSection)
-        })
+        var hdrItems: [AnyView] = [
+            railToggleButton,
+            FlxBrandMark(size: 24, isDark: palette.isDark).flxAny()
+        ]
+        if !isRailCollapsed {
+            hdrItems.append(flxText(localeStore.ui("app.title"), 13.5, .semibold, palette.textPrimary).flxTrack(-0.25))
+            hdrItems.append(flxSpacer(0))
+        }
+        let brandHdr = flxHList(spacing: isRailCollapsed ? 4 : 7, hdrItems)
+            .flxFlexFrame(maxWidth: .infinity, alignment: .leading)
+            .flxPad(.top, 40).flxPad(.leading, 8).flxPad(.trailing, isRailCollapsed ? 6 : 12).flxPad(.bottom, 14)
+        let bottomItems: [AnyView] = [
+            railNavButton(
+                id: "live_connections",
+                title: localeStore.ui("liveconn.open_entry"),
+                symbol: "arrow.left.arrow.right",
+                isSelected: viewModel.liveConnState.isSheetPresented,
+                badgeDot: nil
+            ) {
+                viewModel.openLiveConnectionsSheet()
+            },
+            railNavButton(
+                id: AppPage.settings.rawValue,
+                title: localeStore.ui("nav.settings"),
+                symbol: "gearshape",
+                isSelected: viewModel.icebergState.isSettingsWindowPresented,
+                badgeDot: viewModel.totalActiveAiGovernanceCount > 0 ? palette.statusAmber : nil
+            ) {
+                viewModel.openSettings(section: viewModel.activeSettingsSection)
+            }
+        ]
         return flxVList(alignment: isRailCollapsed ? .center : .leading, spacing: 0, [
             brandHdr,
             flxVList(spacing: 4, primaryPages.map { page in
                 railNavButton(
                     id: page.rawValue, title: localeStore.ui(titleKey(for: page)), symbol: iconName(for: page),
                     isSelected: viewModel.activePage == page,
-                    badgeDot: page == .home && viewModel.isProtectedActive ? palette.statusGreen : nil
+                    badgeDot: nil
                 ) { viewModel.selectPage(page) }
             }).flxPad(.horizontal, isRailCollapsed ? 8 : 10),
             flxSpacer(16),
@@ -181,6 +181,8 @@ struct MainControlWindow: View {
             flxIcon("sidebar.left", 13, .regular, hoveredItem == "rail_toggle" ? palette.textPrimary : palette.textSecondary)
                 .flxFrame(width: 26, height: 26).craftBg(hoveredItem == "rail_toggle" ? palette.rowHoverFill : .clear, radius: 6)
         ) { withAnimation(.easeInOut(duration: 0.16)) { isRailCollapsed.toggle() } }
+        .flxA11yLabel(localeStore.ui(isRailCollapsed ? "sidebar.expand" : "sidebar.collapse"))
+        .flxHelp(localeStore.ui(isRailCollapsed ? "sidebar.expand" : "sidebar.collapse"))
         .flxHover { hoveredItem = $0 ? "rail_toggle" : (hoveredItem == "rail_toggle" ? nil : hoveredItem) }
     }
 
@@ -198,7 +200,7 @@ struct MainControlWindow: View {
                 .flxPad(.horizontal, isRailCollapsed ? 0 : 10).flxFrame(height: 32)
                 .craftBg(isSelected ? palette.rowSelectedFill : (isHovered ? palette.rowHoverFill : .clear), radius: 8).flxShapeRR(8),
             action: action
-        ).flxHelp(title).flxHover { hoveredItem = $0 ? id : (hoveredItem == id ? nil : hoveredItem) }
+        ).flxA11yLabel(title).flxHelp(title).flxHover { hoveredItem = $0 ? id : (hoveredItem == id ? nil : hoveredItem) }
     }
 
     private var detailContent: AnyView {

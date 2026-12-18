@@ -165,11 +165,10 @@ func flxText(
     _ color: Color,
     _ design: Font.Design = .default
 ) -> AnyView {
-    AnyView(
-        Text(text)
-            .font(.system(size: size, weight: weight, design: design))
-            .foregroundColor(color)
-    )
+    let base = Text(text)
+        .font(.system(size: size, weight: weight, design: design))
+        .foregroundColor(color)
+    return design == .monospaced ? AnyView(base.monospacedDigit()) : AnyView(base)
 }
 
 @inline(never)

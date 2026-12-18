@@ -179,7 +179,7 @@ final class Wave66UnifiedSettingsSidebarTests: XCTestCase {
         XCTAssertTrue(settingsSrc.contains("settingsSidebar("), "SettingsView must render left fixed sidebar")
         XCTAssertTrue(settingsSrc.contains("rightContentStage("), "SettingsView must render independent right content stage")
         XCTAssertTrue(settingsSrc.contains("sidebarWidth: CGFloat = 196"), "Sidebar width must stay in 184-204pt unified range")
-        XCTAssertTrue(settingsSrc.contains("p.chipActiveFill"), "Selected sidebar item must use Strategy B monochrome fill")
+        XCTAssertTrue(settingsSrc.contains("p.sidebarSelectedFill"), "Selected sidebar item must use soft monochrome fill (zero glaring white bar)")
         let nativeListRe = try NSRegularExpression(pattern: #"\bList\s*\("#)
         XCTAssertNil(
             nativeListRe.firstMatch(in: settingsSrc, range: NSRange(settingsSrc.startIndex..., in: settingsSrc)),
