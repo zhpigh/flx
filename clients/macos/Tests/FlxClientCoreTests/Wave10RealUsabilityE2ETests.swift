@@ -6,7 +6,7 @@ import XCTest
 @testable import FlxClientCore
 
 /// Wave 10A/10B unit tests + real Swift <-> Rust cross-process UDS E2E covering:
-/// - `nodes.test_latency` (real local TCP probe + latency cache propagation into `nodes.list`)
+/// - `nodes.test_latency` (production SSRF guard safely rejects `127.0.0.1` even when a local TCP listener is bound)
 /// - `nodes.remove` (safe deletion + `direct` built-in protection)
 /// - `sysproxy.apply` (strict dry-run mode `FLX_SYSPROXY_DRY_RUN=1` -> NEVER touches host Mac `networksetup`,
 ///   plus Human-only enforcement rejecting AI actors with `UNAUTHORIZED`)
@@ -95,7 +95,8 @@ final class Wave10RealUsabilityE2ETests: XCTestCase {
         let daemonPid = try XCTUnwrap(daemon.processIdentifier)
         let client = daemon.makeRpcClient(defaultLocale: "zh-Hans", timeoutSeconds: 8.0)
 
-        // Start a real local TCP listener so nodes.test_latency measures real loopback TCP RTT
+        // Start a real local TCP listener to prove production flxctl's Wave 80 P0 SSRF guard
+        // safely refuses to probe 127.0.0.1 even when a loopback socket is actively accepting.
         let listener = try LoopbackTcpAcceptor()
         defer { listener.stop() }
 
@@ -107,21 +108,21 @@ final class Wave10RealUsabilityE2ETests: XCTestCase {
         let importEnv = await client.importNodes(payload: surgeConfig)
         XCTAssertTrue(importEnv.ok, "Import failed: \(importEnv.diagnostic ?? importEnv.message)")
 
-        // 1. nodes.test_latency: real TCP connect RTT probe
+        // 1. nodes.test_latency: production flxctl enforces Wave 80 P0 SSRF guard on 127.0.0.1
         let latEnv = await client.testNodesLatency(names: ["local-fast", "dead-node"], timeoutMs: 600)
         XCTAssertTrue(latEnv.ok, "nodes.test_latency failed: \(latEnv.diagnostic ?? latEnv.message)")
         XCTAssertEqual(latEnv.code, .ok)
         let latResp = try XCTUnwrap(latEnv.facts.decode(NodesLatencyResponse.self))
         XCTAssertEqual(latResp.testedCount, 2)
         let fastResult = try XCTUnwrap(latResp.results.first { $0.name == "local-fast" })
-        XCTAssertTrue(fastResult.reachable)
-        XCTAssertNotNil(fastResult.rttMs)
+        XCTAssertFalse(fastResult.reachable, "Production flxctl must block 127.0.0.1 latency probe (Wave 80 P0 SSRF guard)")
+        XCTAssertNil(fastResult.rttMs)
 
-        // Verify cached latency appears in nodes.list
+        // Verify SSRF-rejected loopback probe does not cache a latency value in nodes.list
         let listEnv = await client.listNodes()
         let nodes = try XCTUnwrap(listEnv.facts["nodes"]?.decode([OutboundNode].self))
         let listedFast = try XCTUnwrap(nodes.first { $0.name == "local-fast" })
-        XCTAssertNotNil(listedFast.lastRttMs)
+        XCTAssertNil(listedFast.lastRttMs)
 
         // 2. nodes.remove: delete user node + protect built-in direct
         let removeEnv = await client.removeNode(name: "dead-node")
@@ -171,7 +172,7 @@ final class Wave10RealUsabilityE2ETests: XCTestCase {
     }
 }
 
-/// Lightweight local TCP listener for real loopback RTT measurement in `nodes.test_latency` E2E.
+/// Lightweight local TCP listener verifying production `nodes.test_latency` blocks loopback SSRF even on a live port.
 private final class LoopbackTcpAcceptor: @unchecked Sendable {
     let port: UInt16
     private let listenFd: Int32
