@@ -94,15 +94,15 @@ func DevicesSelectedDeviceCard(
 ) -> AnyView {
     let deviceHeaderInfo: AnyView
     if let device = selectedDevice {
-        let latDisplay: NodeLatencyDisplay = device.lastRttMs.map { .measured(UInt64($0)) } ?? .untested
         var meta: [AnyView] = [
             flxText(DevicesDisplayHelper.statusLabel(device, localeStore: localeStore), 12, .regular, palette.textSecondary).flxLineLimit(1).flxFixed(horizontal: true, vertical: false),
             flxText("·", 12, .regular, palette.textTertiary)
         ]
         if device.isConnected {
-            meta.append(flxText(DevicesDisplayHelper.pathLabel(device.linkTruth, localeStore: localeStore), 12, .regular, palette.textSecondary).flxLineLimit(1).flxFixed(horizontal: true, vertical: false))
-            meta.append(flxText("·", 12, .regular, palette.textTertiary))
-            meta.append(flxText(latencyText(for: latDisplay, localeStore: localeStore), 12, .regular, craftLatencyColor(for: latDisplay, palette: palette), .monospaced).flxLineLimit(1).flxFixed(horizontal: true, vertical: false).ltrTechnicalField())
+            meta.append(
+                flxNumericText(viewModel.meshDevicePathSummary(for: device), 12, .regular, palette.textSecondary)
+                    .flxLineLimit(1).flxFixed(horizontal: true, vertical: false).ltrTechnicalField()
+            )
         } else {
             meta.append(flxText(localeStore.ui("devices.trust_retained"), 12, .regular, palette.textSecondary).flxLineLimit(1).flxFixed(horizontal: true, vertical: false))
         }
@@ -139,24 +139,43 @@ func DevicesSelectedDeviceCard(
     }
     let deviceActionButtons = flxHList(spacing: 6, btns).flxFixed(horizontal: true, vertical: false)
 
-    return flxVList(alignment: .leading, spacing: 14, [
+    var cardRows: [AnyView] = [
         AnyView(ViewThatFits(in: .horizontal) {
             flxHList(alignment: .center, spacing: 10, [deviceHeaderInfo, flxSpacer(8), deviceActionButtons])
             flxVList(alignment: .leading, spacing: 10, [deviceHeaderInfo, deviceActionButtons])
-        }),
-        flxDivider(palette.hairline),
-        flxHList(alignment: .center, spacing: 12, [
-            flxVList(alignment: .leading, spacing: 2, [
-                flxText(localeStore.ui("devices.share_toggle"), 13, .medium, palette.textPrimary),
-                flxText(localeStore.ui("devices.share_hint"), 11.5, .regular, palette.textSecondary)
+        })
+    ]
+    if let device = selectedDevice {
+        cardRows.append(flxDivider(palette.hairline))
+        cardRows.append(flxVList(alignment: .leading, spacing: 8, [
+            flxHList(alignment: .center, spacing: 8, [
+                flxText(localeStore.ui("devices.realtime_path_label"), 12, .regular, palette.textSecondary).flxLineLimit(1),
+                flxSpacer(8),
+                CraftStatusDot(color: DevicesDisplayHelper.statusColor(device, palette: palette), size: 5.5),
+                flxNumericText(viewModel.meshDevicePathSummary(for: device), 12, .medium, palette.textPrimary)
+                    .flxLineLimit(1).ltrTechnicalField()
             ]),
-            flxSpacer(8),
-            CraftToggleSwitch(isOn: shareEnabled, activeColor: palette.accent, palette: palette, disabled: viewModel.isUpdatingLiquidPolicy) { next in
-                let apply: @MainActor () -> Void = { flxTask { await viewModel.setShareEgressPolicy(next ? .auto : .off) } }
-                if next { viewModel.requestLocalNetworkActionFromUI(apply) } else { apply() }
-            }.flxHelp(localeStore.ui("help.share_egress"))
-        ])
-    ]).flxPad(16).craftElevatedCard(palette: palette, cornerRadius: 12)
+            flxHList(alignment: .center, spacing: 8, [
+                flxText(localeStore.ui("devices.circle_egress_label"), 12, .regular, palette.textSecondary).flxLineLimit(1),
+                flxSpacer(8),
+                flxText(viewModel.meshCircleEgressSummary(), 12, .medium, shareEnabled || viewModel.activeSelectedCircle?.isVpnShareEnabled == true ? palette.textPrimary : palette.textSecondary)
+                    .flxLineLimit(1, trunc: .tail)
+            ])
+        ]))
+    }
+    cardRows.append(flxDivider(palette.hairline))
+    cardRows.append(flxHList(alignment: .center, spacing: 12, [
+        flxVList(alignment: .leading, spacing: 2, [
+            flxText(localeStore.ui("devices.share_toggle"), 13, .medium, palette.textPrimary),
+            flxText(localeStore.ui("devices.share_hint"), 11.5, .regular, palette.textSecondary)
+        ]),
+        flxSpacer(8),
+        CraftToggleSwitch(isOn: shareEnabled, activeColor: palette.accent, palette: palette, disabled: viewModel.isUpdatingLiquidPolicy) { next in
+            let apply: @MainActor () -> Void = { flxTask { await viewModel.setShareEgressPolicy(next ? .auto : .off) } }
+            if next { viewModel.requestLocalNetworkActionFromUI(apply) } else { apply() }
+        }.flxHelp(localeStore.ui("help.share_egress"))
+    ]))
+    return flxVList(alignment: .leading, spacing: 14, cardRows).flxPad(16).craftElevatedCard(palette: palette, cornerRadius: 12)
 }
 
 /// Centered single-focus zero-device empty state for `DevicesView` (Phase 2):

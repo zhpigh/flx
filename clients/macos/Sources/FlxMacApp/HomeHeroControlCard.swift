@@ -158,16 +158,23 @@ struct HomeHeroControlCard: View {
                 .flxLineLimit(1, trunc: .tail)
         ]
         if let activeNode, !activeNode.isBuiltin {
-            let lat = resolvedLatency(for: activeNode)
             items.append(flxText("·", 12, .regular, palette.textTertiary))
-            items.append(
-                flxNumericText(
-                    latencyText(for: lat, localeStore: localeStore),
-                    12, .medium,
-                    craftLatencyColor(for: lat, palette: palette)
+            if viewModel.isTestingLatency {
+                items.append(
+                    flxText(localeStore.ui("action.testing"), 12, .medium, palette.textSecondary)
+                        .flxLineLimit(1).flxFixed(horizontal: true, vertical: false)
                 )
-                .flxLineLimit(1).flxFixed(horizontal: true, vertical: false).ltrTechnicalField()
-            )
+            } else {
+                let lat = resolvedLatency(for: activeNode)
+                items.append(
+                    flxNumericText(
+                        latencyText(for: lat, localeStore: localeStore),
+                        12, .medium,
+                        craftLatencyColor(for: lat, palette: palette)
+                    )
+                    .flxLineLimit(1).flxFixed(horizontal: true, vertical: false).ltrTechnicalField()
+                )
+            }
         }
         items.append(flxIcon("chevron.right", 9.5, .semibold, palette.textTertiary))
 

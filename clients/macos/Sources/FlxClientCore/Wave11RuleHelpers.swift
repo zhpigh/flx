@@ -41,21 +41,31 @@ public enum AppBundleInspector {
         }
 
         let stem = standardized.deletingPathExtension().lastPathComponent
-        let info = readInfoDictionary(at: standardized)
+        let bundle = Bundle(url: standardized)
+        let plist = readDirectInfoPlist(at: standardized)
+        let localizedInfo = bundle?.localizedInfoDictionary
+        let bundleInfo = bundle?.infoDictionary
 
-        let rawDisplay = (info?["CFBundleDisplayName"] as? String)
-            ?? (info?["CFBundleName"] as? String)
-            ?? stem
-        let cleanDisplay = rawDisplay.trimmingCharacters(in: .whitespacesAndNewlines)
-        let displayName = cleanDisplay.isEmpty ? stem : cleanDisplay
+        let displayName = firstNonEmpty([
+            plist?["CFBundleDisplayName"] as? String,
+            localizedInfo?["CFBundleDisplayName"] as? String,
+            plist?["CFBundleName"] as? String,
+            localizedInfo?["CFBundleName"] as? String,
+            bundleInfo?["CFBundleDisplayName"] as? String,
+            bundleInfo?["CFBundleName"] as? String
+        ]) ?? stem
 
-        let rawExec = (info?["CFBundleExecutable"] as? String) ?? ""
-        let cleanExec = rawExec.trimmingCharacters(in: .whitespacesAndNewlines)
-        let executableName = cleanExec.isEmpty ? stem : cleanExec
+        let executableName = firstNonEmpty([
+            plist?["CFBundleExecutable"] as? String,
+            bundleInfo?["CFBundleExecutable"] as? String,
+            bundle?.executableURL?.lastPathComponent
+        ]) ?? stem
 
-        let rawBundleId = (info?["CFBundleIdentifier"] as? String)?
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-        let bundleId = (rawBundleId?.isEmpty == false) ? rawBundleId : nil
+        let bundleId = firstNonEmpty([
+            plist?["CFBundleIdentifier"] as? String,
+            bundle?.bundleIdentifier,
+            bundleInfo?["CFBundleIdentifier"] as? String
+        ])
 
         return AppBundleMetadata(
             displayName: displayName,
@@ -65,19 +75,42 @@ public enum AppBundleInspector {
         )
     }
 
-    private static func readInfoDictionary(at appURL: URL) -> [String: Any]? {
+    private static func firstNonEmpty(_ candidates: [String?]) -> String? {
+        for candidate in candidates {
+            if let cleaned = candidate?.trimmingCharacters(in: .whitespacesAndNewlines),
+               !cleaned.isEmpty {
+                return cleaned
+            }
+        }
+        return nil
+    }
+
+    private static func readDirectInfoPlist(at appURL: URL) -> [String: Any]? {
         let plistURL = appURL
             .appendingPathComponent("Contents", isDirectory: true)
             .appendingPathComponent("Info.plist")
-        if let data = try? Data(contentsOf: plistURL),
-           let plist = try? PropertyListSerialization.propertyList(
-               from: data,
-               options: [],
-               format: nil
-           ) as? [String: Any] {
-            return plist
+        guard let data = try? Data(contentsOf: plistURL),
+              let plist = try? PropertyListSerialization.propertyList(
+                  from: data,
+                  options: [],
+                  format: nil
+              ) as? [String: Any] else {
+            return nil
         }
-        return Bundle(url: appURL)?.infoDictionary
+        return plist
+    }
+}
+
+/// Sanitized target payload sent to daemon `rules.test` (zero query/fragment/credential leakage).
+public struct SanitizedRuleTestInput: Equatable, Sendable {
+    public let host: String
+    public let port: UInt16?
+    public let path: String?
+
+    public init(host: String, port: UInt16? = nil, path: String? = nil) {
+        self.host = host
+        self.port = port
+        self.path = path
     }
 }
 
@@ -192,6 +225,49 @@ public extension RuleTargetFormatter {
         default:
             return rule.conditionValue
         }
+    }
+
+    /// Sanitize a pasted full URL or host before calling `rules.test`:
+    /// extracts clean canonical host + optional port/path while stripping `?query`, `#fragment`,
+    /// and `user:pass@` credentials so private URL parameters never cross the IPC boundary.
+    static func sanitizeRuleTestTarget(from raw: String) -> SanitizedRuleTestInput? {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+
+        let schemeDefaultPort: UInt16? = {
+            guard let schemeRange = trimmed.range(of: "://") else { return nil }
+            switch String(trimmed[..<schemeRange.lowerBound]).lowercased() {
+            case "https", "wss": return 443
+            case "http", "ws": return 80
+            default: return nil
+            }
+        }()
+
+        // Strip query/fragment up front before parsing host/port/path
+        let beforeQuery: String
+        if let qIdx = trimmed.firstIndex(where: { $0 == "?" || $0 == "#" }) {
+            beforeQuery = String(trimmed[..<qIdx])
+        } else {
+            beforeQuery = trimmed
+        }
+
+        if let ep = parseApiEndpoint(from: beforeQuery), !ep.host.isEmpty {
+            let effectivePort = ep.port ?? schemeDefaultPort
+            let effectivePath = (ep.pathPrefix == "/") ? nil : ep.pathPrefix
+            return SanitizedRuleTestInput(host: ep.host, port: effectivePort, path: effectivePath)
+        }
+
+        let host = extractDisplayHost(from: beforeQuery)
+        guard !host.isEmpty else { return nil }
+        return SanitizedRuleTestInput(host: host, port: schemeDefaultPort, path: nil)
+    }
+
+    /// Extract a clean rule host from a live connection's `host:port` string
+    /// (strips `:443`, `[ipv6]:port`, accidental credentials, query strings, and control chars).
+    static func liveConnectionRuleHost(from raw: String) -> String {
+        let sanitized = LiveConnFormatter.sanitizeHost(raw)
+        guard sanitized != "—" else { return "" }
+        return extractDisplayHost(from: sanitized)
     }
 
     private static func isValidIPv4(_ host: String) -> Bool {

@@ -168,13 +168,20 @@ struct RulesPageView: View {
     }
 
     private func handleDroppedProviders(_ providers: [NSItemProvider]) -> Bool {
-        guard let provider = providers.first(where: { $0.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier) }) else { return false }
+        guard let provider = providers.first(where: { $0.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier) }) else {
+            viewModel.reportInvalidDroppedApp()
+            return false
+        }
         provider.loadItem(forTypeIdentifier: UTType.fileURL.identifier, options: nil) { item, _ in
             let resolvedURL = (item as? Data).flatMap { URL(dataRepresentation: $0, relativeTo: nil) }
                 ?? (item as? URL) ?? (item as? NSURL).map { $0 as URL }
-            guard let url = resolvedURL, let appInfo = InstalledAppsScanner.inspectAppBundle(at: url) else { return }
-            let draft = appInfo.toDroppedDraft(includeChildren: true)
-            Task { @MainActor in viewModel.openAddRuleSheet(withDroppedApp: draft) }
+            Task { @MainActor in
+                guard let url = resolvedURL else {
+                    viewModel.reportInvalidDroppedApp()
+                    return
+                }
+                _ = await viewModel.createRuleFromDroppedFileURL(url)
+            }
         }
         return true
     }

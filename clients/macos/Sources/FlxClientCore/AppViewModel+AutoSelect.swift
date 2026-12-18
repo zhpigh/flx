@@ -271,16 +271,16 @@ public extension AppViewModel {
                     }
                 }
                 for name in chunk where !seen.contains(name) {
-                    if latencyByNode[name] == nil {
-                        latencyFailedNodes.insert(name)
-                    }
+                    latencyByNode.removeValue(forKey: name)
+                    latencyFailedNodes.insert(name)
                 }
                 totalTested += max(response.testedCount, chunk.count)
                 totalReachable += response.reachableCount
             } else {
                 anyRpcFailed = true
                 lastErrorMsg = localeStore.renderEnvelopeMessage(env)
-                for name in chunk where latencyByNode[name] == nil {
+                for name in chunk {
+                    latencyByNode.removeValue(forKey: name)
                     latencyFailedNodes.insert(name)
                 }
             }

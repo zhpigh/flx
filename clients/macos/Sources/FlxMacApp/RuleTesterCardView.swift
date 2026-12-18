@@ -81,10 +81,30 @@ func RuleTesterCardView(
         ]).flxPad(.horizontal, 7).flxFrame(height: 20)
         .craftCapsuleSurface(fill: tint.opacity(palette.isDark ? 0.14 : 0.10), border: tint.opacity(0.28), lineWidth: 0.5)
         .flxFixed(horizontal: true, vertical: true)
-        rows.append(flxHList(spacing: 7, [
+        var verdictItems: [AnyView] = [
             capsule,
-            flxText(viewModel.formatRuleTestVerdict(result), 11.5, .regular, result.failClosed ? palette.statusAmber : palette.textSecondary).flxLineLimit(2).flxFixed(horizontal: false, vertical: true)
-        ]).flxPad(.leading, 2))
+            flxText(viewModel.formatRuleTestVerdict(result), 11.5, .regular, result.failClosed ? palette.statusAmber : palette.textSecondary)
+                .flxLineLimit(2).flxFixed(horizontal: false, vertical: true)
+        ]
+        if viewModel.canQuickCreateRuleForTestResult(result) {
+            verdictItems.append(flxSpacer(6))
+            verdictItems.append(
+                _flxPlainBtn(
+                    flxHList(spacing: 4, [
+                        flxIcon("plus", 9, .semibold, palette.textSecondary),
+                        flxText(localeStore.ui("rules.test_create_rule_btn"), 11, .medium, palette.textPrimary).flxLineLimit(1)
+                    ])
+                    .flxPad(.horizontal, 8).flxFrame(height: 22)
+                    .craftBoxSurface(fill: palette.badgeFill, border: palette.badgeBorder, radius: 6, lineWidth: 0.5)
+                    .flxShapeRR(6)
+                ) {
+                    flxTask { _ = await viewModel.createRuleFromTestResult(result) }
+                }
+                .flxDisabled(viewModel.isMutatingRule)
+                .flxFixed(horizontal: true, vertical: true)
+            )
+        }
+        rows.append(flxHList(alignment: .center, spacing: 7, verdictItems).flxPad(.leading, 2))
     } else if let errorText = viewModel.lastRuleTestError, !errorText.isEmpty {
         rows.append(flxHList(spacing: 6, [
             CraftStatusDot(color: palette.statusRed, size: 5.5),

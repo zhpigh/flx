@@ -60,12 +60,16 @@ struct ConnectNodeDetailCard: View {
         let headerRow = flxHList(alignment: .center, spacing: 8, [
             flxHList(alignment: .center, spacing: 7, titleBadges),
             flxSpacer(8),
-            SignalStrengthBars(display: latDisplay, palette: palette, compact: true),
-            flxNumericText(
-                latencyText(for: latDisplay, localeStore: localeStore),
-                12.5, .medium,
-                craftLatencyColor(for: latDisplay, palette: palette)
-            ).ltrTechnicalField()
+            viewModel.isTestingLatency
+                ? flxText(localeStore.ui("action.testing"), 12, .medium, palette.textSecondary).flxLineLimit(1)
+                : flxHList(alignment: .center, spacing: 8, [
+                    SignalStrengthBars(display: latDisplay, palette: palette, compact: true),
+                    flxNumericText(
+                        latencyText(for: latDisplay, localeStore: localeStore),
+                        12.5, .medium,
+                        craftLatencyColor(for: latDisplay, palette: palette)
+                    ).ltrTechnicalField()
+                ])
         ])
 
         var actionButtons: [AnyView] = []

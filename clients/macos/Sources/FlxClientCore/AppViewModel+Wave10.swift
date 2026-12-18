@@ -140,12 +140,16 @@ public extension AppViewModel {
 
     /// Resolved latency display for a node.
     /// Zero or negative values are strictly treated as `.untested` (never fake green `0 ms`).
+    /// An explicit failed probe (`.timeout`) always takes precedence over stale cached `node.lastRttMs`.
     func latencyDisplay(for node: OutboundNode) -> NodeLatencyDisplay {
-        if let rtt = latencyByNode[node.name] ?? node.lastRttMs, rtt > 0 {
+        if let rtt = latencyByNode[node.name], rtt > 0 {
             return .measured(rtt)
         }
         if latencyFailedNodes.contains(node.name) {
             return .timeout
+        }
+        if let rtt = node.lastRttMs, rtt > 0 {
+            return .measured(rtt)
         }
         return .untested
     }

@@ -135,7 +135,10 @@ struct DevicesView: View {
     }
 
     private func deviceListRow(_ device: UnifiedMeshDevice, isSelected: Bool) -> AnyView {
-        let latDisplay: NodeLatencyDisplay = device.lastRttMs.flatMap { $0 > 0 ? .measured(UInt64($0)) : nil } ?? .untested
+        let verifiedRtt: UInt64? = device.lastRttMs.flatMap { raw in
+            if raw > 0 { return UInt64(raw) }
+            return device.linkTruth.isVerified ? 1 : nil
+        }
         let isHovered = hoveredPeerId == device.id
         let isMenuHovered = hoveredMenuPeerId == device.id
         var inner: [AnyView] = [
@@ -152,7 +155,8 @@ struct DevicesView: View {
             ]),
             flxSpacer(4)
         ]
-        if device.isConnected {
+        if device.isConnected, let rtt = verifiedRtt {
+            let latDisplay: NodeLatencyDisplay = .measured(rtt)
             inner.append(flxNumericText(latencyText(for: latDisplay, localeStore: localeStore), 11.5, .regular, craftLatencyColor(for: latDisplay, palette: palette)).ltrTechnicalField())
         }
         var outer: [AnyView] = [_flxPlainBtn(flxHList(alignment: .center, spacing: 10, inner).flxShapeRect()) { selectedPeerId = device.id }]

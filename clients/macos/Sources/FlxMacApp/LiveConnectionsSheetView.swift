@@ -314,34 +314,27 @@ struct LiveConnectionsSheetView: View {
             )
         }
         metaItems.append(flxSpacer(4))
+        metaItems.append(LiveConnQuickRuleMenuButton(
+            targetHostPort: hostText, isRowHovered: isHovered,
+            viewModel: viewModel, palette: p, localeStore: localeStore
+        ))
 
         return flxVList(alignment: .leading, spacing: 4, [
             flxHList(alignment: .center, spacing: 8, topLine),
             flxHList(alignment: .center, spacing: 6, metaItems).flxPad(.leading, 13.5)
         ])
-        .flxPad(flxEdge(6, 9))
-        .craftBg(isHovered ? p.rowHoverFill : .clear, radius: 7)
-        .flxHover { hovering in
-            hoveredConnId = hovering ? conn.id : (hoveredConnId == conn.id ? nil : hoveredConnId)
-        }
+        .flxPad(flxEdge(6, 9)).craftBg(isHovered ? p.rowHoverFill : .clear, radius: 7)
+        .flxHover { hovering in hoveredConnId = hovering ? conn.id : (hoveredConnId == conn.id ? nil : hoveredConnId) }
     }
 
     private func emptyStateCard(symbol: String, titleKey: String, hintKey: String, p: FlxCraftPalette) -> AnyView {
         flxVList(spacing: 12, [
-            flxZList([
-                AnyView(flxRR(11).fill(p.inputFill)).flxFrame(width: 44, height: 44),
-                flxIcon(symbol, 18, .light, p.textSecondary)
-            ]),
+            flxZList([AnyView(flxRR(11).fill(p.inputFill)).flxFrame(width: 44, height: 44), flxIcon(symbol, 18, .light, p.textSecondary)]),
             flxVList(spacing: 4, [
                 flxText(localeStore.ui(titleKey), 14, .semibold, p.textPrimary),
-                flxText(localeStore.ui(hintKey), 12, .regular, p.textSecondary)
-                    .flxTextAlign(.center)
-                    .flxFlexFrame(maxWidth: 380)
+                flxText(localeStore.ui(hintKey), 12, .regular, p.textSecondary).flxTextAlign(.center).flxFlexFrame(maxWidth: 380)
             ])
-        ])
-        .flxFlexFrame(maxWidth: .infinity)
-        .flxPad(flxEdge(20, 44))
-        .craftElevatedCard(palette: p, cornerRadius: 12)
+        ]).flxFlexFrame(maxWidth: .infinity).flxPad(flxEdge(20, 44)).craftElevatedCard(palette: p, cornerRadius: 12)
     }
 
     private func localizedOutbound(_ raw: String) -> String {

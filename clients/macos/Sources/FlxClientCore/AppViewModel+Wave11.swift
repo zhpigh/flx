@@ -156,6 +156,7 @@ public extension AppViewModel {
     }
 
     /// Evaluate any URL, domain, IP, or optional app process via `rules.test`.
+    /// Strips `?query`, `#fragment`, and `user:pass@` credentials on the client before RPC dispatch.
     func testRule(target: String, app: String? = nil) async {
         let trimmed = target.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
@@ -164,9 +165,19 @@ public extension AppViewModel {
         lastRuleTestError = nil
         defer { isTestingRule = false }
 
+        let sanitized = RuleTargetFormatter.sanitizeRuleTestTarget(from: trimmed)
+        let wireTarget = sanitized?.host ?? RuleTargetFormatter.extractDisplayHost(from: trimmed)
+        guard !wireTarget.isEmpty else {
+            lastRuleTestResult = nil
+            lastRuleTestError = localeStore.ui("err.invalid_argument")
+            return
+        }
+
         let env = await transport.testRule(
-            target: trimmed,
+            target: wireTarget,
             app: app,
+            port: sanitized?.port,
+            path: sanitized?.path,
             locale: localeStore.requestedLocale
         )
         lastEnvelope = env
@@ -202,7 +213,7 @@ public extension AppViewModel {
 
     /// Format a `RulesTestResult` into a single calm human-readable line.
     func formatRuleTestVerdict(_ result: RulesTestResult) -> String {
-        let matchedName = humanMatchedRuleLabel(result.matchedRule)
+        let matchedName = humanMatchedRuleLabel(result.matchedRule, matchedSource: result.matchedSource)
         let policyLabel = RuleTargetFormatter.humanOutboundLabel(
             for: result.targetPolicy,
             localeStore: localeStore
@@ -230,13 +241,15 @@ public extension AppViewModel {
         )
     }
 
-    private func humanMatchedRuleLabel(_ matchedRule: String) -> String {
+    private func humanMatchedRuleLabel(_ matchedRule: String, matchedSource: String? = nil) -> String {
         if let matched = userRules.first(where: { $0.id == matchedRule }) {
-            return RuleTargetFormatter.humanRuleTitle(
+            let title = RuleTargetFormatter.humanRuleTitle(
                 for: matched,
                 servicePacks: servicePacks,
                 localeStore: localeStore
             )
+            let kindLabel = humanConditionKindLabel(matched.conditionType)
+            return "\(kindLabel) · \(title)"
         }
         if matchedRule.hasPrefix("pinned:") {
             return localeStore.ui("rules.matched_loopback")
@@ -256,10 +269,10 @@ public extension AppViewModel {
         if matchedRule.hasPrefix("builtin:") {
             let packId = String(matchedRule.dropFirst("builtin:".count))
             let key = "rules.pack.\(packId.lowercased())"
-            if UiCopyCatalog.hasDirectTranslation(key: key, locale: "en") {
-                return localeStore.ui(key)
-            }
-            return packId.capitalized
+            let packName = UiCopyCatalog.hasDirectTranslation(key: key, locale: "en")
+                ? localeStore.ui(key)
+                : packId.capitalized
+            return "\(localeStore.ui("liveconn.rule_type.service_pack")) · \(packName)"
         }
         switch matchedRule {
         case "mode:direct":
@@ -269,7 +282,38 @@ public extension AppViewModel {
         case "default":
             return localeStore.ui("rules.matched_default")
         default:
-            return matchedRule
+            break
+        }
+        if let source = matchedSource?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased(),
+           !source.isEmpty {
+            if let kind = source.split(separator: ":", maxSplits: 1).dropFirst().first {
+                let kindStr = String(kind)
+                if source.hasPrefix("user_rule:") {
+                    return humanConditionKindLabel(kindStr)
+                }
+                if source.hasPrefix("service_pack:") || source.hasPrefix("builtin_service_pack:") {
+                    let key = "rules.pack.\(kindStr)"
+                    let packName = UiCopyCatalog.hasDirectTranslation(key: key, locale: "en")
+                        ? localeStore.ui(key)
+                        : kindStr.capitalized
+                    return "\(localeStore.ui("liveconn.rule_type.service_pack")) · \(packName)"
+                }
+            }
+            if source == "anti_self_lockout_pin" { return localeStore.ui("rules.matched_loopback") }
+            if source == "default_outbound" { return localeStore.ui("rules.matched_default") }
+            if source == "base_or_lease_rule" { return localeStore.ui("liveconn.rule_type.rule") }
+        }
+        return localeStore.ui("liveconn.rule_type.rule")
+    }
+
+    private func humanConditionKindLabel(_ rawType: String) -> String {
+        switch rawType.lowercased() {
+        case "service_pack": return localeStore.ui("liveconn.rule_type.service_pack")
+        case "app_process": return localeStore.ui("liveconn.rule_type.app")
+        case "ip_cidr": return localeStore.ui("liveconn.rule_type.ip")
+        case "api_endpoint": return localeStore.ui("rules.subtitle_api_endpoint")
+        case "process_and_target": return localeStore.ui("rules.subtitle_process_target")
+        default: return localeStore.ui("liveconn.rule_type.domain")
         }
     }
 
