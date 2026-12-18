@@ -19,6 +19,7 @@ use flx_core::{
 use flx_heal::SelfHealEngine;
 use flx_mesh::MeshEngine;
 use flx_proto::{EwmaConfig, EwmaFailoverGroup, build_proto_outbound};
+pub(crate) use sysproxy_ops::audit_backup_recovery;
 use tokio::sync::RwLock;
 
 use crate::conn_tracker::ConnTracker;
@@ -91,6 +92,9 @@ pub struct DaemonRuntime {
     pub iceberg: Arc<IcebergRuntimeState>,
     allow_loopback_sub_fetch: Arc<AtomicBool>,
     sysproxy_dry_run: Arc<AtomicBool>,
+    pub(crate) sysproxy_driver_override: Arc<Mutex<Option<Arc<dyn flx_capture::SysProxyDriver>>>>,
+    pub(crate) sysproxy_startup_recovered: Arc<AtomicBool>,
+    shutdown_tx: Arc<Mutex<Option<tokio::sync::watch::Sender<bool>>>>,
 }
 
 impl DaemonRuntime {
@@ -156,6 +160,9 @@ impl DaemonRuntime {
             iceberg,
             allow_loopback_sub_fetch: Arc::new(AtomicBool::new(false)),
             sysproxy_dry_run: Arc::new(AtomicBool::new(false)),
+            sysproxy_driver_override: Arc::new(Mutex::new(None)),
+            sysproxy_startup_recovered: Arc::new(AtomicBool::new(false)),
+            shutdown_tx: Arc::new(Mutex::new(None)),
         }
     }
 
@@ -171,6 +178,26 @@ impl DaemonRuntime {
     }
     pub fn is_sysproxy_dry_run(&self) -> bool {
         self.sysproxy_dry_run.load(Ordering::Relaxed) || is_sysproxy_dry_run_env()
+    }
+    pub fn set_sysproxy_driver_override(&self, driver: Arc<dyn flx_capture::SysProxyDriver>) {
+        if let Ok(mut guard) = self.sysproxy_driver_override.lock() {
+            *guard = Some(driver);
+        }
+    }
+    pub fn sysproxy_startup_recovered(&self) -> bool {
+        self.sysproxy_startup_recovered.load(Ordering::Relaxed)
+    }
+    pub(crate) fn set_shutdown_tx(&self, tx: tokio::sync::watch::Sender<bool>) {
+        if let Ok(mut guard) = self.shutdown_tx.lock() {
+            *guard = Some(tx);
+        }
+    }
+    pub(crate) fn trigger_graceful_shutdown(&self) -> bool {
+        self.shutdown_tx
+            .lock()
+            .ok()
+            .and_then(|g| g.as_ref().map(|tx| tx.send(true).is_ok()))
+            .unwrap_or(false)
     }
 
     pub fn set_sysproxy_snapshot_path(&self, path: PathBuf) {

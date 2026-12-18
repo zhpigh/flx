@@ -42,7 +42,7 @@ pub(crate) fn try_route_wave81_mesh_path_rpc<'a>(
     match method {
         "mesh.path_status" => Some(Box::pin(handle_mesh_path_status(rt, cat, loc, p))),
         "mesh.path_probe" => Some(Box::pin(handle_mesh_path_probe(rt, cat, loc, p))),
-        _ => None,
+        _ => crate::handlers_wave83_l1::try_route_wave83_l1_rpc(rt, cat, loc, method, p),
     }
 }
 

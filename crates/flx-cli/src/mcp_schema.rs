@@ -31,10 +31,11 @@ const MCP_TOOLS_JSON: &str = concat!(
     r#"{"name":"flx_feedback_submit","description":"Submit/export sanitized feedback.","inputSchema":{"type":"object","required":["user_consented"],"properties":{"user_consented":{"type":"boolean"},"channel":{"type":"string","enum":["dry-run","local-bundle","mailto","github-url","anonymous-relay"],"default":"dry-run"},"summary":{"type":"string"},"kind":{"type":"string","enum":["bug","feature","friction","crash"]},"from_pending_crash":{"type":"boolean","default":false},"bundle_dir":{"type":"string"},"relay_url":{"type":"string"},"repro_steps":{"type":"array","items":{"type":"string"}},"error_code":{"type":"string"},"locale":{"type":"string"}}}},"#,
     r#"{"name":"flx_feedback_crash_pending","description":"Check pending crash notice.","inputSchema":{"type":"object","properties":{"locale":{"type":"string"}}}},"#,
     r#"{"name":"flx_feedback_crash_dismiss","description":"Dismiss pending crash notice.","inputSchema":{"type":"object","properties":{"locale":{"type":"string"}}}},"#,
-    r#"{"name":"flx_feedback_report_friction","description":"Record or list friction signals.","inputSchema":{"type":"object","properties":{"tool_or_cmd":{"type":"string"},"summary":{"type":"string"},"category":{"type":"string","enum":["route_failure","timeout","retry_burst","unexpected_error","human_preempted","capability_gap","other"]},"error_code":{"type":"string"},"latency_ms":{"type":"integer"},"retry_count":{"type":"integer"},"param_skeleton":{"type":"array","items":{"type":"string"}},"list_only":{"type":"boolean","default":false},"locale":{"type":"string"}}}}]"#,
+    r#"{"name":"flx_feedback_report_friction","description":"Record or list friction signals.","inputSchema":{"type":"object","properties":{"tool_or_cmd":{"type":"string"},"summary":{"type":"string"},"category":{"type":"string","enum":["route_failure","timeout","retry_burst","unexpected_error","human_preempted","capability_gap","other"]},"error_code":{"type":"string"},"latency_ms":{"type":"integer"},"retry_count":{"type":"integer"},"param_skeleton":{"type":"array","items":{"type":"string"}},"list_only":{"type":"boolean","default":false},"locale":{"type":"string"}}}},"#,
+    r#"{"name":"flx_l1_observability","description":"Read live L1 tunnel, connection, split-DNS, and EWMA failover observability.","inputSchema":{"type":"object","properties":{"locale":{"type":"string"}}}}]"#,
 );
 
-/// Static JSON Schema definitions for the 21 native MCP tools exposed by `flxctl mcp`.
+/// Static JSON Schema definitions for the 22 native MCP tools exposed by `flxctl mcp`.
 pub fn mcp_tool_definitions() -> Value {
     let mut tools: Value =
         serde_json::from_str(MCP_TOOLS_JSON).expect("valid static MCP tool definitions JSON");

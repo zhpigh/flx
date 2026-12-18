@@ -4,8 +4,8 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use flx_core::{
-    Actor, ControlPlane, LoadRecoveryMeta, PlaneContext, Profile, backup_path_for,
-    load_subscriptions_with_recovery, load_wifi_guard_with_recovery,
+    ControlPlane, LoadRecoveryMeta, Profile, backup_path_for, load_subscriptions_with_recovery,
+    load_wifi_guard_with_recovery,
 };
 use thiserror::Error;
 use tokio::sync::{Semaphore, watch};
@@ -13,6 +13,7 @@ use tokio::task::JoinHandle;
 
 use crate::protocol::CapabilityToken;
 use crate::runtime::DaemonRuntime;
+use crate::runtime::audit_backup_recovery;
 use crate::server_conn::handle_connection;
 use crate::server_ipc_win::{bind_local_listener, is_windows_named_pipe_path};
 use crate::server_uds::{
@@ -92,6 +93,22 @@ pub async fn start_daemon(config: DaemonConfig) -> Result<DaemonHandle, DaemonEr
 pub async fn start_daemon_with_limits(
     config: DaemonConfig,
     limits: UdsServerLimits,
+) -> Result<DaemonHandle, DaemonError> {
+    start_daemon_inner(config, limits, None).await
+}
+
+/// Start the 0600 UDS daemon with an injected isolated `SysProxyDriver` (zero host OS mutation).
+pub async fn start_daemon_with_sysproxy_driver(
+    config: DaemonConfig,
+    driver: Arc<dyn flx_capture::SysProxyDriver>,
+) -> Result<DaemonHandle, DaemonError> {
+    start_daemon_inner(config, UdsServerLimits::default(), Some(driver)).await
+}
+
+async fn start_daemon_inner(
+    config: DaemonConfig,
+    limits: UdsServerLimits,
+    sysproxy_driver: Option<Arc<dyn flx_capture::SysProxyDriver>>,
 ) -> Result<DaemonHandle, DaemonError> {
     let is_win_pipe = cfg!(windows) && is_windows_named_pipe_path(&config.socket_path);
     let sock_parent = config
@@ -217,6 +234,10 @@ pub async fn start_daemon_with_limits(
         runtime.transfer.set_sandbox_root(parent.join("transfers"));
         runtime.feedback.configure_base_dir(parent);
     }
+    if let Some(driver) = sysproxy_driver {
+        runtime.set_sysproxy_driver_override(driver);
+    }
+    runtime.audit_startup_sysproxy_recovery().await;
     let mixed_listen_addr = if let Some(bind_addr) = config.mixed_listen_addr {
         Some(runtime.start_mixed_inbound(bind_addr).await?)
     } else {
@@ -245,6 +266,7 @@ pub async fn start_daemon_with_limits(
     let conn_sem = Arc::new(Semaphore::new(limits.max_connections.max(1)));
 
     let (shutdown_tx, mut shutdown_rx) = watch::channel(false);
+    runtime.set_shutdown_tx(shutdown_tx.clone());
     rt_clone.tunnels.attach_daemon_shutdown(shutdown_rx.clone());
     let join = flx_core::spawn_boxed(async move {
         let mut accept_backoff_ms: u64 = 0;
@@ -316,6 +338,7 @@ pub async fn start_daemon_with_limits(
         }
         drop(listener);
         let _ = rt_clone.restore_sysproxy();
+        let _ = rt_clone.dns.flush_cache();
         rt_clone.shutdown_mixed().await;
         rt_clone.tunnels.shutdown_all().await;
         rt_clone.conn_tracker.close_all();
@@ -345,35 +368,4 @@ fn write_restricted_file(path: &Path, content: &str) -> std::io::Result<()> {
             other => std::io::Error::other(other.to_string()),
         },
     )
-}
-
-#[inline(never)]
-async fn audit_backup_recovery(
-    cp: &ControlPlane,
-    file: &str,
-    action: &str,
-    meta: &LoadRecoveryMeta,
-    log_stderr: bool,
-) {
-    let detail = if log_stderr {
-        let d = format!(
-            "file={file},sanitized_fields={},primary_error={}",
-            meta.sanitized_fields,
-            meta.primary_error.as_deref().unwrap_or("unknown")
-        );
-        eprintln!("[flx-daemon] RSI #09 recovered {file} from .bak ({d})");
-        d
-    } else {
-        format!("file={file},sanitized_fields={}", meta.sanitized_fields)
-    };
-    let reason = format!("{file} recovered from .bak");
-    let _ = cp
-        .record_audited_mutation(
-            &Actor::Human("system".to_string()),
-            action,
-            &reason,
-            detail,
-            &PlaneContext::default(),
-        )
-        .await;
 }

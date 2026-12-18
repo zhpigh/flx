@@ -72,8 +72,9 @@ pub(crate) async fn handle_dns_resolve(
     };
 
     sync_mesh_dns_records(rt).await;
-    let state_version = rt.cp.status().await.state_version;
-    match rt.dns.resolve(raw_domain) {
+    let status = rt.cp.status().await;
+    let state_version = status.state_version;
+    match rt.dns.resolve_for_mode(raw_domain, status.mode) {
         Ok(outcome) => ok_connected(
             catalog,
             locale_pref,

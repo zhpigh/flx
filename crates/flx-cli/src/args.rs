@@ -168,6 +168,10 @@ pub enum Commands {
         method: &'static str,
         params: serde_json::Value,
     },
+    L1 {
+        method: &'static str,
+        params: serde_json::Value,
+    },
     Sync(Box<SyncCommands>),
     Stream(Box<crate::args_parse_stream::StreamCommands>),
     Transfer(Box<crate::args_parse_transfer::TransferCommands>),

@@ -346,7 +346,8 @@ fn build_client_rpc(cmd: Commands) -> (&'static str, Value) {
         | Commands::Dns { method, params }
         | Commands::SubSchedule { method, params }
         | Commands::Failover { method, params }
-        | Commands::Circle { method, params } => (method, params),
+        | Commands::Circle { method, params }
+        | Commands::L1 { method, params } => (method, params),
         Commands::Feedback { .. }
         | Commands::Sync(_)
         | Commands::Stream(_)

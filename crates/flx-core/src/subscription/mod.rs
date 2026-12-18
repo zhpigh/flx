@@ -7,6 +7,7 @@
 //! 4. Clash / Mihomo YAML (`proxies:`, `proxy-groups:`, `rules:`, providers)
 //! 5. Base64-encoded or plaintext multi-line share URIs (also unwraps Base64-wrapped structured payloads)
 
+pub mod deeplink;
 pub mod guard;
 pub mod normalize;
 mod normalize_proto;
@@ -31,6 +32,7 @@ use crate::config::{
 };
 use crate::routing::RouteRule;
 
+pub use deeplink::*;
 pub use guard::{
     MAX_INFO_BANNERS, MAX_SUBSCRIPTION_NODES, MAX_SUBSCRIPTION_PAYLOAD_BYTES,
     MAX_SUBSCRIPTION_RULES, SubscriptionInfoMetadata, has_control_char,

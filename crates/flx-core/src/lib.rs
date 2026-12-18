@@ -187,10 +187,12 @@ pub use sub_share::{
 pub use subscription::{
     ImportWarning, ImportWarningCode, MAX_IMPORT_WARNINGS, MAX_INFO_BANNERS,
     MAX_SUBSCRIPTION_NODES, MAX_SUBSCRIPTION_PAYLOAD_BYTES, MAX_SUBSCRIPTION_RULES, PortRange,
-    SubscriptionFormat, SubscriptionImportOptions, SubscriptionImportResult,
-    SubscriptionInfoMetadata, detect_subscription_format, import_subscription_auto,
-    import_subscription_with_options, normalize_alpn_str, normalize_protocol_node,
-    parse_bounded_timeout_ms, parse_port_ranges,
+    SubscriptionDeepLinkKind, SubscriptionFormat, SubscriptionImportOptions,
+    SubscriptionImportResult, SubscriptionInfoMetadata, UnpackedSubscriptionUrl,
+    detect_subscription_format, import_subscription_auto, import_subscription_with_options,
+    normalize_alpn_str, normalize_protocol_node, parse_bounded_timeout_ms, parse_port_ranges,
+    unwrap_subscription_deeplink, unwrap_subscription_deeplink_syntax,
+    unwrap_subscription_deeplink_with_loopback,
 };
 pub use vec_map::VecMap;
 

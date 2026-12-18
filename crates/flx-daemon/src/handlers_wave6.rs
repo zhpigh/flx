@@ -131,6 +131,7 @@ pub(crate) async fn handle_sysproxy_status(
             "snapshot_path": snap_path.display().to_string(),
             "snapshot_present": persisted.is_some(),
             "snapshot_record": persisted,
+            "startup_recovered": rt.sysproxy_startup_recovered(),
         }),
     )
 }

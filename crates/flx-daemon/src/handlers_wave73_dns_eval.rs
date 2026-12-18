@@ -141,15 +141,20 @@ pub(crate) async fn classify_split_route(
             ip,
         );
     }
-    let (up_route, matched_pack) = rt.dns.classify_domain(canonical);
+    let mode = rt.cp.status().await.mode;
+    let (up_route, matched_pack) = rt.dns.classify_domain_for_mode(canonical, mode);
     let upstreams = rt.dns.effective_upstreams(up_route);
     let (route, reason) = match up_route {
         DnsUpstreamRoute::ChinaDirect => (
             "cn_direct_dns",
-            match matched_pack {
-                Some("sensitive_direct") => "matched_sensitive_direct_pack".to_string(),
-                Some("china_direct") => "matched_china_direct_pack".to_string(),
-                _ => "matched_china_direct_rule".to_string(),
+            if mode == flx_core::RoutingMode::Direct {
+                "direct_mode_local_dns".to_string()
+            } else {
+                match matched_pack {
+                    Some("sensitive_direct") => "matched_sensitive_direct_pack".to_string(),
+                    Some("china_direct") => "matched_china_direct_pack".to_string(),
+                    _ => "matched_china_direct_rule".to_string(),
+                }
             },
         ),
         DnsUpstreamRoute::BypassLoopback => {
@@ -158,10 +163,14 @@ pub(crate) async fn classify_split_route(
         DnsUpstreamRoute::LocalPrivate => ("magic_dns", "local_private_dns".to_string()),
         DnsUpstreamRoute::OverseasSecure => (
             "overseas_encrypted_dns",
-            matched_pack.map_or_else(
-                || "default_overseas_encrypted_dns".to_string(),
-                |pk| format!("matched_overseas_pack:{pk}"),
-            ),
+            if mode == flx_core::RoutingMode::Global {
+                "global_mode_overseas_encrypted_dns".to_string()
+            } else {
+                matched_pack.map_or_else(
+                    || "default_overseas_encrypted_dns".to_string(),
+                    |pk| format!("matched_overseas_pack:{pk}"),
+                )
+            },
         ),
     };
     SplitRouteDecision {

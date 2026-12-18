@@ -92,7 +92,7 @@ flxctl --json mesh status
 flxctl --json liquid route github.com --qos control_tunnel
 flxctl --json feedback preview --kind bug --summary "route timeout"
 
-# Native stdio JSON-RPC 2.0 MCP server (21 tools, binds live UDS or embedded fallback)
+# Native stdio JSON-RPC 2.0 MCP server (22 tools, binds live UDS or embedded fallback)
 flxctl mcp
 ```
 
@@ -486,6 +486,26 @@ Backed by `flx_mesh::RelayDirectUpgradeSession`, `UdpPathProber`, `PathSwitchEng
 
 1. **`rules.test`**: accepts full URLs (e.g. `https://api.github.com/repos/a/b?k=v`, `http://example.org:8080/path`, `github.com`), rejects control/invisible characters, strips credentials and query/fragment parameters before logging or echoing `input_target`, enforces `deny_unknown` + `untrusted_external` rejection, and returns `normalized_host`, `matched_rule`, `target_outbound`, and `dns_split_route` (`magic_dns` | `cn_direct_dns` | `overseas_encrypted_dns` | `local_bypass`, reusing Wave 73 `dns.explain_split`) alongside all legacy fields.
 2. **`rules.set` / `rules.list` (`app_process` process-tree inheritance)**: enforces `deny_unknown` on top-level and condition payloads while supporting both legacy `include_children` and Wave 81A `include_child_processes: bool` (default `true`) plus optional `executable_name`, emitting all three on `app_process` views for 100% backward compatibility with existing macOS clients.
+
+---
+
+## 6.11 Live L1 Multi-Tunnel & Failover Observability (`l1.observability`)
+
+Read-only, zero-secret-leakage telemetry endpoint over the shared `0600` `flx.sock` control plane (enforces strict `deny_unknown` and fail-closed `untrusted_external` rejection) giving `mgo`, `sen`, `emo`, `ori`, humans (`flxctl`), and AI agents (`flxctl mcp`) equal observability:
+
+- **RPC**: `l1.observability` (`{}` or standard metadata keys only) -> returns:
+  - `tunnels`: `active_count`, `idle_reaped`, `total_active_conns`, `total_bytes_tx`, `total_bytes_rx`, `by_qos_class` (aggregated per `QosClass`), `by_reuse_key` (aggregated per `reuse_key` slug).
+  - `connections`: `active_count`, `total_opened`, `total_closed`, `total_upload_bytes`, `total_download_bytes`.
+  - `pipes`: `sync_topics`, `sync_outbox`, `sync_inbox`, `stream_active`, `transfer_active`.
+  - `dns`: `cache_entries`, `cache_capacity`, `cache_hits`, `cache_misses`, `cache_flushes`, `poison_blocked`, `fake_ip_entries`, `china_direct_queries`, `overseas_queries`.
+  - `failover`: `active_node`, `failover_count`, `suppressed_flaps`, `pool_exhausted_count`, `strict_hold`.
+  - `sysproxy`: `managed_active`, `snapshot_present`, `startup_recovered`.
+- **Rust SDK (`flx_daemon::link_core`)**: `client.l1_observability().await` / `l1_observability(&client).await`.
+- **CLI & MCP (Human-AI Parity)**:
+  ```bash
+  flxctl --json l1 observability
+  # MCP tool: flx_l1_observability
+  ```
 
 ---
 

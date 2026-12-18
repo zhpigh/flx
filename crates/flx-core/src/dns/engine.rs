@@ -10,8 +10,7 @@ use std::net::{IpAddr, Ipv4Addr};
 use std::sync::RwLock;
 
 use crate::dns::cache::{
-    DnsEngineState, is_loopback_or_private_domain, is_mesh_domain, is_private_bypass_suffix,
-    normalize_dns_host,
+    DnsEngineState, is_loopback_or_private_domain, is_mesh_domain, normalize_dns_host,
 };
 use crate::dns::types::{
     DnsEngineStats, DnsResolutionSource, DnsResolveOutcome, DnsUpstreamRoute, UnifiedDnsConfig,
@@ -239,129 +238,9 @@ impl UnifiedDnsEngine {
         (DnsUpstreamRoute::OverseasSecure, None)
     }
 
-    /// Resolve a domain or IP using the single-kernel anti-leak policy.
+    /// Resolve a domain or IP using the single-kernel anti-leak policy (`RoutingMode::Rule`).
     pub fn resolve(&self, raw_query: &str) -> Result<DnsResolveOutcome, GuardrailError> {
-        let canonical = normalize_dns_host(raw_query)?;
-        let mut st = self
-            .state
-            .write()
-            .map_err(|_| GuardrailError::invalid_argument("dns", "dns engine lock poisoned"))?;
-        st.total_queries = st.total_queries.saturating_add(1);
-
-        if let Ok(ip) = canonical.parse::<IpAddr>() {
-            let is_fake = matches!(ip, IpAddr::V4(v4) if st.fake_ip_pool.contains(v4));
-            let r = if ip.is_loopback() {
-                DnsUpstreamRoute::BypassLoopback
-            } else {
-                DnsUpstreamRoute::LocalPrivate
-            };
-            st.private_hits = st.private_hits.saturating_add(1);
-            return Ok(DnsResolveOutcome::local_hit(
-                raw_query,
-                canonical,
-                DnsResolutionSource::IpLiteral,
-                r,
-                ip,
-                is_fake,
-                0,
-            ));
-        }
-        if is_mesh_domain(&canonical) {
-            let Some(&ip) = st.private.mesh.get(&canonical) else {
-                return Err(GuardrailError::not_found(&canonical));
-            };
-            st.private_hits = st.private_hits.saturating_add(1);
-            return Ok(DnsResolveOutcome::local_hit(
-                raw_query,
-                canonical,
-                DnsResolutionSource::MeshPrivate,
-                DnsUpstreamRoute::LocalPrivate,
-                ip,
-                false,
-                self.config.default_ttl_secs,
-            ));
-        }
-        if let Some(&ip) = st.private.custom.get(&canonical) {
-            st.private_hits = st.private_hits.saturating_add(1);
-            return Ok(DnsResolveOutcome::local_hit(
-                raw_query,
-                canonical,
-                DnsResolutionSource::CustomRecord,
-                DnsUpstreamRoute::LocalPrivate,
-                ip,
-                false,
-                self.config.default_ttl_secs,
-            ));
-        }
-        if canonical == "localhost" || canonical.ends_with(".localhost") {
-            st.private_hits = st.private_hits.saturating_add(1);
-            return Ok(DnsResolveOutcome::local_hit(
-                raw_query,
-                canonical,
-                DnsResolutionSource::Loopback,
-                DnsUpstreamRoute::BypassLoopback,
-                IpAddr::V4(Ipv4Addr::LOCALHOST),
-                false,
-                0,
-            ));
-        }
-
-        if is_private_bypass_suffix(&canonical) {
-            return Err(GuardrailError::not_found(&canonical));
-        }
-
-        if let Some(cached) = st.cache.get_fresh(&canonical) {
-            st.cache_hits = st.cache_hits.saturating_add(1);
-            return Ok(DnsResolveOutcome::new(
-                raw_query,
-                canonical,
-                DnsResolutionSource::CacheHit,
-                cached.route,
-            )
-            .with_ip(Some(cached.ip))
-            .with_upstreams(self.upstreams_for_route(cached.route))
-            .with_flags(false, true, cached.ttl_secs)
-            .with_service_pack(cached.matched_service_pack));
-        }
-
-        st.cache_misses = st.cache_misses.saturating_add(1);
-        let (route, matched_pack) = self.classify_domain(&canonical);
-        match route {
-            DnsUpstreamRoute::ChinaDirect => {
-                st.china_direct_queries = st.china_direct_queries.saturating_add(1);
-                Ok(DnsResolveOutcome::new(
-                    raw_query,
-                    canonical,
-                    DnsResolutionSource::DirectUpstream,
-                    DnsUpstreamRoute::ChinaDirect,
-                )
-                .with_upstreams(self.upstreams_for_route(DnsUpstreamRoute::ChinaDirect))
-                .with_flags(false, false, self.config.default_ttl_secs)
-                .with_service_pack(matched_pack.map(str::to_string)))
-            }
-            _ => {
-                st.overseas_queries = st.overseas_queries.saturating_add(1);
-                let (ip, source, fake_ip) = if self.config.fake_ip_enabled {
-                    (
-                        Some(IpAddr::V4(st.fake_ip_pool.allocate(&canonical))),
-                        DnsResolutionSource::FakeIp,
-                        true,
-                    )
-                } else {
-                    (None, DnsResolutionSource::SecureUpstream, false)
-                };
-                Ok(DnsResolveOutcome::new(
-                    raw_query,
-                    canonical,
-                    source,
-                    DnsUpstreamRoute::OverseasSecure,
-                )
-                .with_ip(ip)
-                .with_upstreams(self.upstreams_for_route(DnsUpstreamRoute::OverseasSecure))
-                .with_flags(fake_ip, false, self.config.default_ttl_secs)
-                .with_service_pack(matched_pack.map(str::to_string)))
-            }
-        }
+        self.resolve_for_mode(raw_query, crate::RoutingMode::Rule)
     }
 
     /// Return a read-only snapshot of engine counters and pool capacities.

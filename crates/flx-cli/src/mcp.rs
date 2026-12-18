@@ -241,6 +241,7 @@ fn resolve_mcp_tool_rpc(
         "flx_feedback_crash_pending" => ("feedback.crash_pending", with_ai_actor(args)),
         "flx_feedback_crash_dismiss" => ("feedback.crash_dismiss", with_ai_actor(args)),
         "flx_feedback_report_friction" => ("feedback.report_friction", with_ai_actor(args)),
+        "flx_l1_observability" => ("l1.observability", json!({})),
         other => return Err(Box::new(invalid_tool_arg("tool", other, loc))),
     };
     Ok(pair)

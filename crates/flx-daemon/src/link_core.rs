@@ -371,4 +371,14 @@ impl LinkCoreClient {
         )
         .await
     }
+
+    /// Read live L1 tunnel, connection, split-DNS, and EWMA failover observability (`l1.observability`).
+    pub async fn l1_observability(&self) -> ResponseEnvelope {
+        self.call("l1.observability", json!({})).await
+    }
+}
+
+/// Read live L1 multi-tunnel & failover observability via `LinkCoreClient` (`l1.observability`).
+pub async fn l1_observability(client: &LinkCoreClient) -> ResponseEnvelope {
+    client.l1_observability().await
 }

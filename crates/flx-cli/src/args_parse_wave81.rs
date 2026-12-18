@@ -166,6 +166,29 @@ fn parse_circle_exit_failover(rest: &[String]) -> Result<Commands, CliParseError
     })
 }
 
+#[inline(never)]
+pub(crate) fn parse_l1_command(args: &[String]) -> Result<Commands, CliParseError> {
+    let Some((sub, rest)) = args.split_first() else {
+        return Err(CliParseError::err(
+            "error: missing subcommand for 'l1' (observability)",
+        ));
+    };
+    match sub.as_str() {
+        "observability" => {
+            if let Some(tok) = rest.first() {
+                return Err(unexpected_flag(tok));
+            }
+            Ok(Commands::L1 {
+                method: "l1.observability",
+                params: flx_core::json_empty_obj(),
+            })
+        }
+        other => Err(CliParseError::err(format!(
+            "error: unrecognized subcommand 'l1 {other}'"
+        ))),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -240,5 +263,13 @@ mod tests {
         };
         assert_eq!(params["action"], "status");
         assert_eq!(params["circle_id"], "personal");
+
+        let Commands::L1 { method, params } = parse_l1_command(&ss(&["observability"])).unwrap()
+        else {
+            panic!("expected L1");
+        };
+        assert_eq!(method, "l1.observability");
+        assert!(params.is_object());
+        assert!(parse_l1_command(&ss(&["observability", "--extra"])).is_err());
     }
 }

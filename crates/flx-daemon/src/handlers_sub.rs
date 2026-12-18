@@ -141,7 +141,7 @@ async fn run_sub_fetch(
     locale_pref: &str,
     p: &Value,
 ) -> Result<ResponseEnvelope, GuardrailError> {
-    let url = crate::handlers_util::param_str(p, "url")
+    let raw_url = crate::handlers_util::param_str(p, "url")
         .ok_or_else(|| GuardrailError::invalid_argument("url", "missing subscription url"))?;
     let actor = parse_actor(p);
     let ctx = parse_plane_context(p)?;
@@ -151,7 +151,10 @@ async fn run_sub_fetch(
             .reject_untrusted_action(&actor, "sub.fetch", "sub.fetch", "untrusted_external", &ctx)
             .await);
     }
-    let validated = validate_sub_url(url, rt.allow_loopback_sub_fetch())?;
+    let unpacked = flx_core::unwrap_subscription_deeplink_syntax(raw_url)
+        .map_err(|e| GuardrailError::invalid_argument("url", &e.to_string()))?;
+    let validated = validate_sub_url(&unpacked.url, rt.allow_loopback_sub_fetch())?;
+    let url = validated.normalized_url.as_str();
     let group = parse_and_validate_group(p, &validated.host)?;
     let timeout_secs = p
         .get("timeout_secs")

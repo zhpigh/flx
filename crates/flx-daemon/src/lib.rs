@@ -51,6 +51,7 @@ mod handlers_wave8;
 mod handlers_wave81_mesh_path;
 pub mod handlers_wave81_mesh_path_state;
 mod handlers_wave81_mesh_probe;
+mod handlers_wave83_l1;
 mod handlers_web_share;
 mod handlers_wifi_guard;
 pub mod http_fetch;
@@ -113,7 +114,10 @@ pub use roam::{
     RoamCoordinator, RoamReason, RoamReport, RoamRequest, RoamStatusSnapshot,
 };
 pub use runtime::{DaemonRuntime, SelectiveDisconnectReport};
-pub use server::{DaemonConfig, DaemonError, DaemonHandle, start_daemon, start_daemon_with_limits};
+pub use server::{
+    DaemonConfig, DaemonError, DaemonHandle, start_daemon, start_daemon_with_limits,
+    start_daemon_with_sysproxy_driver,
+};
 pub use server_ipc_win::{
     WINDOWS_DEFAULT_PIPE_PATH, is_windows_named_pipe_path, windows_pipe_name_for_path,
 };
