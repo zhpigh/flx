@@ -94,7 +94,7 @@ async fn handle_sovereign_read(
         1 => eval_permissions_deeplink(sv, p),
         2 => eval_permissions_evaluate(loc, sv, p),
         3 => eval_brain_presets(sv, p),
-        4 => eval_brain_scan(sv, p),
+        4 => eval_brain_scan(sv, p).await,
         5 => eval_brain_shared_status(rt, sv, p),
         6 => eval_feedback_rsi_queue(rt, sv, p),
         _ => eval_i18n_lookup(cat, loc, sv, p),
@@ -186,7 +186,7 @@ fn eval_brain_presets(sv: u64, p: &Value) -> Result<Value, GuardrailError> {
     }))
 }
 
-fn eval_brain_scan(sv: u64, p: &Value) -> Result<Value, GuardrailError> {
+async fn eval_brain_scan(sv: u64, p: &Value) -> Result<Value, GuardrailError> {
     let timeout_ms = parse_obj(p, true, &["probe_timeout_ms"])?
         .opt_u64("probe_timeout_ms")?
         .unwrap_or(150)
@@ -195,7 +195,9 @@ fn eval_brain_scan(sv: u64, p: &Value) -> Result<Value, GuardrailError> {
         probe_timeout: Duration::from_millis(timeout_ms),
         ..ScanOptions::default()
     };
-    let report = LocalScanner::scan_with_options(&opts);
+    let report = tokio::task::spawn_blocking(move || LocalScanner::scan_with_options(&opts))
+        .await
+        .map_err(|e| GuardrailError::conflict(&format!("brain.scan task failed: {e}")))?;
     Ok(json!({
         "state_version": sv,
         "schema": flx_core::BRAIN_SCHEMA_V1,
