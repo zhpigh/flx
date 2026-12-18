@@ -323,6 +323,13 @@ async fn handle_feedback_submit(
         _ => unreachable!(),
     }
 
+    if normalized != "dry-run" && matches!(actor, Actor::Human(_)) {
+        if let Some(entry) = rt.feedback.record_rsi_summary(&preview, normalized) {
+            facts["rsi_queue_recorded"] = json!(true);
+            facts["rsi_entry_id"] = json!(entry.id);
+        }
+    }
+
     let clear_crash = p
         .get("clear_pending_crash")
         .and_then(Value::as_bool)

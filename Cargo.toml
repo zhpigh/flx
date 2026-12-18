@@ -30,7 +30,12 @@ flx-capture = { path = "crates/flx-capture" }
 flx-heal = { path = "crates/flx-heal" }
 flx-daemon = { path = "crates/flx-daemon" }
 flx-ffi = { path = "crates/flx-ffi" }
+sovereign-proto = { path = "/Users/zhanping/Projects/jvs/crates/sovereign-proto" }
+sovereign-brain-core = { path = "/Users/zhanping/Projects/jvs/crates/sovereign-brain-core" }
 sovereign-config-core = { path = "/Users/zhanping/Projects/jvs/crates/sovereign-config-core" }
+sovereign-permissions-core = { path = "/Users/zhanping/Projects/jvs/crates/sovereign-permissions-core" }
+sovereign-feedback-core = { path = "/Users/zhanping/Projects/jvs/crates/sovereign-feedback-core" }
+sovereign-i18n-core = { path = "/Users/zhanping/Projects/jvs/crates/sovereign-i18n-core" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 thiserror = "2"

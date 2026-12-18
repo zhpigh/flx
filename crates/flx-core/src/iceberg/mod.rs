@@ -138,8 +138,27 @@ mod tests {
             )
             .expect("apply R0 theme");
 
-        assert!(dir.join("apps/flx/config.json").is_file());
-        assert!(dir.join("apps/flx/audit.jsonl").is_file());
+        let flx_dir = dir.join("apps/flx");
+        let cfg_path = flx_dir.join("config.json");
+        let audit_path = flx_dir.join("audit.jsonl");
+        assert!(cfg_path.is_file());
+        assert!(audit_path.is_file());
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let dir_mode = std::fs::metadata(&flx_dir).unwrap().permissions().mode() & 0o777;
+            let cfg_mode = std::fs::metadata(&cfg_path).unwrap().permissions().mode() & 0o777;
+            let audit_mode = std::fs::metadata(&audit_path).unwrap().permissions().mode() & 0o777;
+            assert_eq!(dir_mode, 0o700, "apps/flx dir must be strictly 0700");
+            assert_eq!(
+                cfg_mode, 0o600,
+                "apps/flx/config.json must be strictly 0600"
+            );
+            assert_eq!(
+                audit_mode, 0o600,
+                "apps/flx/audit.jsonl must be strictly 0600"
+            );
+        }
         assert!(
             !dir.join("prefs.json").exists(),
             "must never write shared prefs.json"

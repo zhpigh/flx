@@ -49,6 +49,7 @@ impl Default for TunWorkerState {
 /// Shared daemon state hosting `DualIcebergEngine` (`AppId::Flx`) and 4-tier hot-apply hooks.
 pub struct IcebergRuntimeState {
     engine: StdRwLock<Arc<DualIcebergEngine>>,
+    sovereign_root: StdRwLock<Option<PathBuf>>,
     kill_switch: KillSwitch,
     active_mixed_port: Arc<AtomicU16>,
     pending_rebind: Arc<Mutex<Option<StdTcpListener>>>,
@@ -81,6 +82,7 @@ impl IcebergRuntimeState {
         });
         let state = Self {
             engine: StdRwLock::new(Arc::new(engine)),
+            sovereign_root: StdRwLock::new(None),
             kill_switch,
             active_mixed_port: Arc::new(AtomicU16::new(0)),
             pending_rebind: Arc::new(Mutex::new(None)),
@@ -97,10 +99,19 @@ impl IcebergRuntimeState {
 
     /// Re-root the isolated `AppId::Flx` storage under `root_dir` (`<root_dir>/apps/flx/`).
     pub fn configure_sovereign_root(&self, root_dir: PathBuf) -> Result<(), IcebergConfigError> {
-        let next = Arc::new(open_flx_config_engine_in(root_dir)?);
+        let next = Arc::new(open_flx_config_engine_in(root_dir.clone())?);
         *self.engine.write().expect("iceberg engine lock poisoned") = next;
+        *self
+            .sovereign_root
+            .write()
+            .expect("sovereign root lock poisoned") = Some(root_dir);
         self.attach_subscriber_and_seed();
         Ok(())
+    }
+
+    /// Return the explicitly configured sovereign root directory, if re-rooted for isolation.
+    pub fn sovereign_root(&self) -> Option<PathBuf> {
+        self.sovereign_root.read().ok().and_then(|g| g.clone())
     }
 
     pub fn engine(&self) -> Arc<DualIcebergEngine> {
@@ -296,10 +307,7 @@ impl IcebergRuntimeState {
 
     /// Spawn a real async TTL reaper timer for `config.set --ttl-sec` temporary overrides.
     pub fn spawn_ttl_reaper(&self, rt: DaemonRuntime, expires_at_ms: u64) {
-        let now_ms = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map(|d| d.as_millis() as u64)
-            .unwrap_or(0);
+        let now_ms = sovereign_brain_core::epoch_now_ms();
         let wait_ms = expires_at_ms.saturating_sub(now_ms).saturating_add(25);
         flx_core::spawn_boxed(async move {
             tokio::time::sleep(Duration::from_millis(wait_ms)).await;

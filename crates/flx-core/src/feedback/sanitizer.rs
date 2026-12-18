@@ -5,13 +5,13 @@
 //! KV secrets (`key=`, `jwt=`, `dst=`, etc.), padded & unpadded WireGuard keys, PEM blocks, JWTs,
 //! UUIDs, and case-insensitive macOS/Linux/Windows user paths, followed by fail-closed verification.
 
+use sovereign_proto::{FeedbackSanitizer as ProtoFeedbackSanitizer, Redactor};
+
 use crate::feedback::sanitizer_kv::{
     NODE_HOST_KV_KEYS, SENSITIVE_KV_KEYS, has_unredacted_auth_header, has_unredacted_sensitive_kv,
     redact_auth_headers, redact_sensitive_kv,
 };
-use crate::feedback::sanitizer_paths::{
-    has_unredacted_user_path, redact_paths_and_user, replace_ascii_case_insensitive,
-};
+use crate::feedback::sanitizer_paths::{has_unredacted_user_path, redact_paths_and_user};
 use crate::feedback::sanitizer_tokens::{
     has_secret_token_prefix, is_bare_non_loopback_hostname, is_jwt_token,
     is_non_loopback_host_port, is_non_loopback_ipv4, is_non_loopback_ipv6,
@@ -80,17 +80,24 @@ impl FeedbackSanitizer {
         self
     }
 
-    /// Sanitize `input` deterministically with bounded pre-scan truncation to prevent CPU/RAM DoS.
+    /// Sanitize `input` deterministically by composing shared `sovereign_proto::FeedbackSanitizer`
+    /// + `sovereign_proto::Redactor` with `flx`-exclusive VPN/proxy/WireGuard/host passes.
     pub fn sanitize_text(&self, input: &str, max_chars: usize) -> (String, RedactionReport) {
         let mut report = RedactionReport::default();
         let scan_cap = max_chars
             .saturating_mul(4)
             .clamp(512, MAX_SANITIZE_INPUT_CHARS);
-        let mut text = strip_control_chars_bounded(input, scan_cap);
+        let bounded = strip_control_chars_bounded(input, scan_cap);
 
-        text = redact_pem_blocks(&text, &mut report);
+        // 1. Shared sovereign-proto baseline sanitizer (PEM, proxy/sub URIs, Bearer, KV, tokens,
+        //    UUIDs, user paths, padded WG keys, known terms, IPv4, host:port).
+        let proto = ProtoFeedbackSanitizer::new(self.known_sensitive_terms.clone());
+        let (mut text, proto_report) = proto.sanitize_text(&bounded, scan_cap);
+
+        // 2. flx VPN-specific overlay passes (percent-encoded/comma URIs, Basic auth, VPN KV
+        //    keys such as `sni=`/`dst=`/`presharedkey=`, OS HOME/USER, IPv6, bare hostnames,
+        //    and unpadded WireGuard keys).
         text = redact_urls_and_proxy_uris(&text, &mut report);
-        text = redact_known_terms(&text, &self.known_sensitive_terms, &mut report);
         text = redact_auth_headers(&text, &mut report);
         text = redact_sensitive_kv(
             &text,
@@ -114,10 +121,19 @@ impl FeedbackSanitizer {
         );
         text = redact_tokens_ips_and_hosts(&text, &mut report);
 
+        // 3. Shared sovereign-proto Redactor belt-and-suspenders pass (normalize `[REDACTED]`
+        //    to `[REDACTED_SECRET]` to preserve strict placeholder parity).
+        let redactor_pass = Redactor::new().redact_str(&text);
+        if redactor_pass != text {
+            report.secrets_and_keys_stripped += 1;
+            text = redactor_pass.replace(sovereign_proto::REDACTED_MARKER, "[REDACTED_SECRET]");
+        }
+
         if text.chars().count() > max_chars {
             text = text.chars().take(max_chars).collect();
         }
-        report.total_redactions = report.urls_and_subs_stripped
+        report.total_redactions = proto_report.redactions_applied
+            + report.urls_and_subs_stripped
             + report.secrets_and_keys_stripped
             + report.paths_and_users_stripped
             + report.ips_and_hosts_stripped;
@@ -125,12 +141,15 @@ impl FeedbackSanitizer {
     }
 
     /// Independent fail-closed verification pass over final serialized text/JSON
-    /// (unescapes JSON `\\` and percent-encoding before inspecting every surface).
+    /// (combines `sovereign_proto::FeedbackSanitizer::verify_clean` with `flx` VPN checks).
     pub fn verify_clean(&self, serialized: &str) -> Result<(), String> {
+        let proto = ProtoFeedbackSanitizer::new(self.known_sensitive_terms.clone());
         let unescaped = unescape_json_strings(serialized);
         let decoded = percent_decode_bounded(&unescaped, 2);
+        proto.verify_clean(&unescaped)?;
         self.verify_surface(&unescaped)?;
         if decoded != unescaped {
+            proto.verify_clean(&decoded)?;
             self.verify_surface(&decoded)?;
         }
         Ok(())
@@ -258,64 +277,4 @@ fn strip_control_chars_bounded(s: &str, max_output_chars: usize) -> String {
         .filter(|&c| c == '\n' || c == '\t' || !c.is_control())
         .take(max_output_chars)
         .collect()
-}
-
-fn find_ascii_case_insensitive(haystack: &str, needle: &str) -> Option<usize> {
-    let hb = haystack.as_bytes();
-    let nb = needle.as_bytes();
-    if nb.is_empty() || hb.len() < nb.len() {
-        return None;
-    }
-    hb.windows(nb.len())
-        .position(|w| w.eq_ignore_ascii_case(nb))
-}
-
-fn redact_pem_blocks(input: &str, report: &mut RedactionReport) -> String {
-    let mut out = String::with_capacity(input.len());
-    let mut rest = input;
-    while let Some(start) = find_ascii_case_insensitive(rest, "-----begin ") {
-        out.push_str(&rest[..start]);
-        let after_start = &rest[start..];
-        if let Some(end_marker) = find_ascii_case_insensitive(after_start, "-----end ") {
-            let tail = &after_start[end_marker + 9..];
-            let block_end = tail
-                .find("-----\n")
-                .map(|i| end_marker + 9 + i + 6)
-                .or_else(|| tail.find("-----").map(|i| end_marker + 9 + i + 5))
-                .unwrap_or(after_start.len());
-            out.push_str("[REDACTED_PRIVATE_KEY]");
-            report.secrets_and_keys_stripped += 1;
-            rest = &after_start[block_end..];
-        } else {
-            out.push_str("[REDACTED_PRIVATE_KEY]");
-            report.secrets_and_keys_stripped += 1;
-            rest = "";
-        }
-    }
-    out.push_str(rest);
-    out
-}
-
-fn redact_known_terms(input: &str, terms: &[String], report: &mut RedactionReport) -> String {
-    let mut current = input.to_string();
-    for term in terms {
-        if term.len() < 3 {
-            continue;
-        }
-        let replacement = if term.contains("://") {
-            "[REDACTED_SUB_URL]"
-        } else {
-            "[REDACTED_NODE_HOST]"
-        };
-        let (next, hits) = replace_ascii_case_insensitive(&current, term, replacement);
-        if hits > 0 {
-            if term.contains("://") {
-                report.urls_and_subs_stripped += hits;
-            } else {
-                report.ips_and_hosts_stripped += hits;
-            }
-            current = next;
-        }
-    }
-    current
 }

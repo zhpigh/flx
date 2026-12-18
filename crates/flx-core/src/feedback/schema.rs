@@ -1,72 +1,30 @@
-//! `sovereign.feedback.v1` data contract and error types (zero external dependencies).
+//! `sovereign.feedback.v1` data contract and error types.
+//!
+//! Shared protocol constants and wire structs are re-exported directly from `sovereign-proto`
+//! and `sovereign-feedback-core` (zero duplicate definitions).
 
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
 use crate::config::ConfigError;
 
-/// Unified schema identifier shared across the five-plane sovereign suite.
-pub const FEEDBACK_SCHEMA_VERSION: &str = "sovereign.feedback.v1";
-
-/// Default public repository slug (`owner/repo`) for pre-filled GitHub links.
-pub const DEFAULT_GITHUB_REPO: &str = "flx-network/flx";
-
-/// Default public feedback email address for pre-filled `mailto:` links.
-pub const DEFAULT_FEEDBACK_EMAIL: &str = "feedback@flx.network";
-
-/// Default stateless anonymous relay endpoint (HTTPS only in production).
-pub const DEFAULT_ANONYMOUS_RELAY_URL: &str = "https://feedback.flx.network/v1/submit";
-
-/// Maximum allowed byte size for compact `sovereign.feedback.v1` anonymous relay JSON.
-pub const MAX_ANONYMOUS_PAYLOAD_BYTES: usize = 16 * 1024;
-
-/// Maximum characters preserved in `summary`.
-pub const MAX_SUMMARY_CHARS: usize = 500;
-
-/// Maximum reproduction steps preserved.
-pub const MAX_REPRO_STEPS: usize = 12;
-
-/// Maximum recent sanitized state-machine events attached to diagnostics.
-pub const MAX_RECENT_EVENTS: usize = 10;
-
-/// Maximum characters preserved in `stack_summary`.
-pub const MAX_STACK_SUMMARY_CHARS: usize = 1500;
-
-/// Safe maximum URL length for pre-filled GitHub Issue/Discussion links.
-pub const MAX_GITHUB_URL_LEN: usize = 2000;
-
-/// Safe maximum URL length for pre-filled `mailto:` links.
-pub const MAX_MAILTO_URL_LEN: usize = 1800;
-
-/// Default and maximum bounded capacity of the local AI/CLI friction ring log.
-pub const DEFAULT_FRICTION_RING_CAPACITY: usize = 256;
-
-/// Maximum byte size for a persisted crash notice file.
-pub const MAX_CRASH_NOTICE_BYTES: usize = 4 * 1024;
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Default)]
-#[serde(rename_all = "snake_case")]
-pub enum FeedbackSource {
-    #[default]
-    InApp,
-    CrashRecovery,
-    WebAnon,
-    Github,
-    AiAgent,
-}
-
-impl FeedbackSource {
-    pub fn parse(raw: &str) -> Option<Self> {
-        match raw.trim().to_ascii_lowercase().as_str() {
-            "in_app" | "in-app" | "cli" => Some(Self::InApp),
-            "crash_recovery" | "crash-recovery" | "crash" => Some(Self::CrashRecovery),
-            "web_anon" | "web-anon" => Some(Self::WebAnon),
-            "github" => Some(Self::Github),
-            "ai_agent" | "ai-agent" | "mcp" | "ai" => Some(Self::AiAgent),
-            _ => None,
-        }
-    }
-}
+pub use sovereign_feedback_core::{
+    BundleFormat, FeedbackCategory as SovereignFeedbackCategory,
+    FeedbackDraft as SovereignFeedbackDraft, FeedbackError as SovereignFeedbackError,
+    HumanConfirmation, MAX_RSI_QUEUE_BYTES, MAX_RSI_QUEUE_ENTRIES, RSI_FEEDBACK_SCHEMA,
+    RsiFeedbackEntry, RsiFeedbackQueue, SanitizeOutcome, SanitizedFeedbackPreview,
+    SubmissionArtifact as SovereignSubmissionArtifact,
+    SubmissionChannel as SovereignSubmissionChannel, build_sanitized_preview, prepare_submission,
+    sanitize_text as sovereign_sanitize_text, verify_sanitized_clean,
+};
+pub use sovereign_proto::{
+    AnonymousRelayOption, DEFAULT_ANONYMOUS_RELAY_URL, DEFAULT_FEEDBACK_EMAIL,
+    DEFAULT_FRICTION_RING_CAPACITY, DEFAULT_GITHUB_REPO,
+    FEEDBACK_PROTOCOL as FEEDBACK_SCHEMA_VERSION, FeedbackDiagnostics, FeedbackEndpoints,
+    FeedbackEnv, FeedbackSource, MAX_ANONYMOUS_PAYLOAD_BYTES, MAX_CRASH_NOTICE_BYTES,
+    MAX_GITHUB_URL_LEN, MAX_MAILTO_URL_LEN, MAX_RECENT_EVENTS, MAX_REPRO_STEPS,
+    MAX_STACK_SUMMARY_CHARS, MAX_SUMMARY_CHARS,
+};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Default)]
 #[serde(rename_all = "snake_case")]
@@ -120,37 +78,14 @@ impl FeedbackKind {
             Self::Crash => "crash",
         }
     }
-}
 
-/// Sanitized non-PII runtime environment summary.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct FeedbackEnv {
-    pub app_version: String,
-    pub commit: String,
-    pub os: String,
-    pub locale: String,
-    pub theme: String,
-}
-
-impl Default for FeedbackEnv {
-    fn default() -> Self {
-        Self {
-            app_version: env!("CARGO_PKG_VERSION").to_string(),
-            commit: "local".to_string(),
-            os: format!("{} ({})", std::env::consts::OS, std::env::consts::ARCH),
-            locale: "en-US".to_string(),
-            theme: "system".to_string(),
+    pub const fn to_sovereign_category(self) -> SovereignFeedbackCategory {
+        match self {
+            Self::Bug | Self::Crash => SovereignFeedbackCategory::BugReport,
+            Self::Feature => SovereignFeedbackCategory::FeatureIdea,
+            Self::Friction => SovereignFeedbackCategory::ExperienceFriction,
         }
     }
-}
-
-/// Sanitized diagnostics attached to a `sovereign.feedback.v1` payload.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub struct FeedbackDiagnostics {
-    pub error_code: Option<String>,
-    pub latency_ms: Option<u64>,
-    pub recent_events: Vec<String>,
-    pub stack_summary: Option<String>,
 }
 
 /// Canonical `sovereign.feedback.v1` JSON payload ready for preview and consented submission.
@@ -183,24 +118,6 @@ pub struct FeedbackDraft {
     pub contact_optional: Option<String>,
 }
 
-/// Public target endpoints for the three submission channels.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct FeedbackEndpoints {
-    pub github_repo: String,
-    pub feedback_email: String,
-    pub anonymous_relay_url: String,
-}
-
-impl Default for FeedbackEndpoints {
-    fn default() -> Self {
-        Self {
-            github_repo: DEFAULT_GITHUB_REPO.to_string(),
-            feedback_email: DEFAULT_FEEDBACK_EMAIL.to_string(),
-            anonymous_relay_url: DEFAULT_ANONYMOUS_RELAY_URL.to_string(),
-        }
-    }
-}
-
 /// Counts of redacted sensitive items recorded during fail-closed local sanitization.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RedactionReport {
@@ -220,17 +137,6 @@ impl RedactionReport {
         self.ips_and_hosts_stripped += other.ips_and_hosts_stripped;
         self.total_redactions += other.total_redactions;
     }
-}
-
-/// Route 1: zero-login one-click anonymous relay submission option.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct AnonymousRelayOption {
-    pub endpoint: String,
-    pub compact_json: String,
-    pub payload_bytes: usize,
-    pub max_bytes: usize,
-    pub within_limit: bool,
-    pub requires_consent: bool,
 }
 
 /// Route 2: local sanitized bundle + pre-filled GitHub Issue/Discussion URLs.

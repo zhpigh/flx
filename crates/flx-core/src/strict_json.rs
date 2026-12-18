@@ -1,15 +1,12 @@
 //! RSI #21 strict raw-byte JSON duplicate-key validator & identifier slug guard.
 //!
-//! Defeats JSON duplicate-key smuggling (`{"a": 1, "a": 2}`, nested objects, and objects
-//! inside arrays) directly on raw UTF-8 byte slices BEFORE any `serde_json::Value` or DTO
-//! deserialization can silently drop earlier keys.
+//! Delegates RFC 8259 recursive duplicate-key validation (including Unicode escape equivalents
+//! such as `"ok"` vs `"\u006fk"`) directly to `sovereign_proto::validate_no_duplicate_keys`
+//! while preserving `flx`'s `MAX_STRICT_JSON_DEPTH = 64` anti-DoS depth ceiling.
 
-use std::collections::BTreeSet;
-use std::fmt;
+use serde::de::DeserializeOwned;
 
-use serde::de::{
-    self, DeserializeOwned, DeserializeSeed, Deserializer, MapAccess, SeqAccess, Visitor,
-};
+pub use sovereign_proto::validate_no_duplicate_keys;
 
 /// Hard recursion depth limit matching `serde_strict.rs` to prevent stack exhaustion.
 pub const MAX_STRICT_JSON_DEPTH: usize = 64;
@@ -44,89 +41,43 @@ pub fn is_valid_peer_id(raw: &str) -> bool {
     }
 }
 
-struct StrictNoDupSeed(usize);
-
-impl<'de> DeserializeSeed<'de> for StrictNoDupSeed {
-    type Value = ();
-
-    fn deserialize<D: Deserializer<'de>>(self, deserializer: D) -> Result<(), D::Error> {
-        struct StrictNoDupVisitor(usize);
-
-        impl<'de> Visitor<'de> for StrictNoDupVisitor {
-            type Value = ();
-
-            fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-                f.write_str("valid JSON with no duplicate object keys at any depth")
+/// Enforce `MAX_STRICT_JSON_DEPTH` on raw JSON tokens (ignoring brackets inside quoted strings).
+fn check_json_depth(text: &str) -> Result<(), serde_json::Error> {
+    let bytes = text.as_bytes();
+    let (mut depth, mut in_str, mut escaped) = (0usize, false, false);
+    for &b in bytes {
+        if in_str {
+            if escaped {
+                escaped = false;
+            } else if b == b'\\' {
+                escaped = true;
+            } else if b == b'"' {
+                in_str = false;
             }
-
-            fn visit_bool<E: de::Error>(self, _: bool) -> Result<(), E> {
-                Ok(())
-            }
-
-            fn visit_i64<E: de::Error>(self, _: i64) -> Result<(), E> {
-                Ok(())
-            }
-
-            fn visit_u64<E: de::Error>(self, _: u64) -> Result<(), E> {
-                Ok(())
-            }
-
-            fn visit_f64<E: de::Error>(self, _: f64) -> Result<(), E> {
-                Ok(())
-            }
-
-            fn visit_str<E: de::Error>(self, _: &str) -> Result<(), E> {
-                Ok(())
-            }
-
-            fn visit_string<E: de::Error>(self, _: String) -> Result<(), E> {
-                Ok(())
-            }
-
-            fn visit_none<E: de::Error>(self) -> Result<(), E> {
-                Ok(())
-            }
-
-            fn visit_unit<E: de::Error>(self) -> Result<(), E> {
-                Ok(())
-            }
-
-            fn visit_seq<A: SeqAccess<'de>>(self, mut seq: A) -> Result<(), A::Error> {
-                if self.0 >= MAX_STRICT_JSON_DEPTH {
-                    return Err(de::Error::custom("JSON nesting depth limit exceeded"));
-                }
-                while seq
-                    .next_element_seed(StrictNoDupSeed(self.0 + 1))?
-                    .is_some()
-                {}
-                Ok(())
-            }
-
-            fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<(), A::Error> {
-                if self.0 >= MAX_STRICT_JSON_DEPTH {
-                    return Err(de::Error::custom("JSON nesting depth limit exceeded"));
-                }
-                let mut seen = BTreeSet::new();
-                while let Some(key) = map.next_key::<String>()? {
-                    if !seen.insert(key.clone()) {
-                        return Err(de::Error::custom(format!("duplicate JSON key `{key}`")));
-                    }
-                    map.next_value_seed(StrictNoDupSeed(self.0 + 1))?;
-                }
-                Ok(())
-            }
+            continue;
         }
-
-        deserializer.deserialize_any(StrictNoDupVisitor(self.0))
+        match b {
+            b'"' => in_str = true,
+            b'{' | b'[' => {
+                depth += 1;
+                if depth > MAX_STRICT_JSON_DEPTH {
+                    return Err(serde::de::Error::custom(
+                        "JSON nesting depth limit exceeded",
+                    ));
+                }
+            }
+            b'}' | b']' => depth = depth.saturating_sub(1),
+            _ => {}
+        }
     }
+    Ok(())
 }
 
-/// Stream-validate raw JSON text, recursively rejecting duplicate object keys at every nesting
-/// level (including nested objects and objects inside arrays) plus trailing non-whitespace tokens.
+/// Stream-validate raw JSON text via `sovereign_proto::validate_no_duplicate_keys`, recursively
+/// rejecting duplicate object keys at every nesting level plus trailing non-whitespace tokens.
 pub fn validate_strict_json_str(text: &str) -> Result<(), serde_json::Error> {
-    let mut de = serde_json::Deserializer::from_str(text);
-    StrictNoDupSeed(0).deserialize(&mut de)?;
-    de.end()
+    check_json_depth(text)?;
+    validate_no_duplicate_keys(text).map_err(serde::de::Error::custom)
 }
 
 /// Validate raw UTF-8 JSON bytes for duplicate keys before any typed or dynamic deserialization.

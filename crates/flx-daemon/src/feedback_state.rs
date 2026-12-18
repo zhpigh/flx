@@ -5,7 +5,8 @@ use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use flx_core::feedback::{
-    ensure_confined_dir_0700, generate_feedback_id, resolve_private_feedback_dir,
+    FeedbackPreview, RsiFeedbackEntry, RsiFeedbackQueue, ensure_confined_dir_0700,
+    generate_feedback_id, resolve_private_feedback_dir, to_sovereign_feedback_preview,
 };
 use flx_core::{
     CrashNoticeStore, DEFAULT_FRICTION_RING_CAPACITY, FeedbackEndpoints, FeedbackError,
@@ -70,6 +71,7 @@ const BENIGN_RUNTIME_VALUES: &[&str] = &[
 pub struct FeedbackRuntime {
     pub crash_store: Mutex<CrashNoticeStore>,
     pub friction_ring: Mutex<FrictionRing>,
+    pub rsi_queue: Mutex<Option<RsiFeedbackQueue>>,
     pub base_dir: Mutex<PathBuf>,
     pub bundle_dir: Mutex<PathBuf>,
     pub endpoints: Mutex<FeedbackEndpoints>,
@@ -84,6 +86,7 @@ impl Default for FeedbackRuntime {
                 base.join("pending-crash-notice.json"),
             )),
             friction_ring: Mutex::new(FrictionRing::new(DEFAULT_FRICTION_RING_CAPACITY, None)),
+            rsi_queue: Mutex::new(RsiFeedbackQueue::open_default("flx").ok()),
             bundle_dir: Mutex::new(base.join("bundles")),
             base_dir: Mutex::new(base),
             endpoints: Mutex::new(FeedbackEndpoints::default()),
@@ -109,6 +112,37 @@ impl FeedbackRuntime {
         if let Ok(mut bdir) = self.bundle_dir.lock() {
             *bdir = fb_dir.join("bundles");
         }
+        if let Ok(mut rq) = self.rsi_queue.lock() {
+            *rq = RsiFeedbackQueue::in_root("flx", base_dir.to_path_buf()).ok();
+        }
+    }
+
+    /// Re-root the isolated `sovereign.rsi.v1` local queue under `<sovereign_root>/apps/flx/feedback-queue.jsonl`.
+    pub fn configure_sovereign_root(&self, sovereign_root: PathBuf) {
+        if let Ok(mut rq) = self.rsi_queue.lock() {
+            *rq = RsiFeedbackQueue::in_root("flx", sovereign_root).ok();
+        }
+    }
+
+    /// Record a sanitized local-only `sovereign.rsi.v1` friction summary (0600, 0 network).
+    pub fn record_rsi_summary(
+        &self,
+        preview: &FeedbackPreview,
+        channel_label: &str,
+    ) -> Option<RsiFeedbackEntry> {
+        let sov_preview = to_sovereign_feedback_preview(preview).ok()?;
+        let guard = self.rsi_queue.lock().ok()?;
+        let queue = guard.as_ref()?;
+        queue.record_local_summary(&sov_preview, channel_label).ok()
+    }
+
+    /// Read all sanitized local `sovereign.rsi.v1` entries for `flx` (strictly read-only).
+    pub fn list_rsi_entries(&self) -> Vec<RsiFeedbackEntry> {
+        self.rsi_queue
+            .lock()
+            .ok()
+            .and_then(|g| g.as_ref().and_then(|q| q.list_entries().ok()))
+            .unwrap_or_default()
     }
 
     /// Test-only helper enabling loopback HTTP relay endpoints for zero-mock local listener tests.

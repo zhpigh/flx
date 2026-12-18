@@ -39,6 +39,7 @@ mod handlers_wave6;
 mod handlers_wave60;
 mod handlers_wave63_transfer;
 mod handlers_wave65_stream;
+mod handlers_wave66_sovereign;
 mod handlers_wave8;
 mod handlers_web_share;
 mod handlers_wifi_guard;

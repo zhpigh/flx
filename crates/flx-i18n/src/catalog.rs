@@ -1,7 +1,13 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::Path;
+use std::str::FromStr;
 
+pub use crate::sovereign::extract_placeholders;
+use crate::sovereign::{
+    SovereignI18nCatalog, SovereignLanguage, build_flx_sovereign_catalog, format_template,
+    sovereign_catalog_for_locale,
+};
 use thiserror::Error;
 
 use crate::envelope::LocalizedMessage;
@@ -32,11 +38,14 @@ pub enum PackError {
     Io(#[from] std::io::Error),
 }
 
-/// Runtime-extensible locale catalog with embedded `en` + `zh-Hans` and external JSON hot-loading.
+/// Runtime-extensible locale catalog with embedded `en` + `zh-Hans`, external JSON hot-loading,
+/// and unified `sovereign-i18n-core` public dictionary (`common.* / brain.* / iceberg.* / perm.* /
+/// feedback.*`) plus strictly isolated `flx.*` product overlay.
 #[derive(Debug, Clone)]
 pub struct LocaleCatalog {
     packs: Vec<(String, Vec<(String, String)>)>,
     reference_placeholders: Vec<(String, BTreeSet<String>)>,
+    sovereign: SovereignI18nCatalog,
 }
 
 impl Default for LocaleCatalog {
@@ -81,7 +90,27 @@ impl LocaleCatalog {
         Self {
             packs,
             reference_placeholders,
+            sovereign: build_flx_sovereign_catalog(SovereignLanguage::System),
         }
+    }
+
+    /// Borrow the underlying `sovereign-i18n-core` shared catalog with `flx.*` overlay.
+    pub fn sovereign(&self) -> &SovereignI18nCatalog {
+        &self.sovereign
+    }
+
+    /// Build a `sovereign-i18n-core` catalog hot-switched to `locale_pref` (`"system"` or BCP-47).
+    pub fn sovereign_for_locale(locale_pref: &str) -> SovereignI18nCatalog {
+        sovereign_catalog_for_locale(locale_pref)
+    }
+
+    /// Translate any shared public key (`common.* / brain.* / iceberg.* / perm.* / feedback.*`)
+    /// or `flx.*` overlay key through `sovereign-i18n-core` without duplicating public copy.
+    pub fn translate_shared(&self, locale_pref: &str, key: &str, vars: &[(&str, &str)]) -> String {
+        let mut cat = self.sovereign.clone();
+        let lang = SovereignLanguage::from_str(locale_pref).unwrap_or(SovereignLanguage::System);
+        cat.set_language(lang);
+        cat.format(key, vars)
     }
 
     fn get_pack(&self, tag: &str) -> Option<&[(String, String)]> {
@@ -261,27 +290,6 @@ impl LocaleCatalog {
     }
 }
 
-/// Extract named `{placeholder}` identifiers from a message template.
-pub fn extract_placeholders(template: &str) -> BTreeSet<String> {
-    let mut out = BTreeSet::new();
-    let bytes = template.as_bytes();
-    let mut i = 0;
-    while i < bytes.len() {
-        if bytes[i] == b'{'
-            && let Some(end_rel) = template[i + 1..].find('}')
-        {
-            let name = &template[i + 1..i + 1 + end_rel];
-            if !name.is_empty() && name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_') {
-                out.insert(name.to_string());
-            }
-            i += end_rel + 2;
-            continue;
-        }
-        i += 1;
-    }
-    out
-}
-
 /// Detect forbidden printf-style placeholders (`%s`, `%d`, `%1$s`, `%f`, etc.).
 pub fn contains_printf_placeholder(template: &str) -> bool {
     let bytes = template.as_bytes();
@@ -310,10 +318,12 @@ pub fn contains_printf_placeholder(template: &str) -> bool {
 }
 
 fn interpolate(template: &str, params: &BTreeMap<String, String>) -> String {
-    let mut out = template.to_string();
-    for (k, v) in params {
-        let needle = format!("{{{k}}}");
-        out = out.replace(&needle, v);
+    if params.is_empty() {
+        return template.to_string();
     }
-    out
+    let pairs: Vec<(&str, &str)> = params
+        .iter()
+        .map(|(k, v)| (k.as_str(), v.as_str()))
+        .collect();
+    format_template(template, &pairs)
 }

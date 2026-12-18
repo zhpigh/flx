@@ -6,6 +6,7 @@ pub mod lease_types;
 mod lease_verify;
 pub mod router;
 mod router_tables;
+pub mod sovereign_bridge;
 pub mod sync;
 mod sync_ops;
 pub mod sync_types;
@@ -30,6 +31,20 @@ pub use router::{
     BrainModelRouter, BrainProviderRegion, BrainRouteDecision, BrainRouteMode, BrainRouteQuery,
     BrainRouteTarget,
 };
+pub use sovereign_bridge::{
+    BrainConfig as SovereignBrainConfig, BrainEndpoint as SovereignBrainEndpoint,
+    BrainKind as SovereignBrainKind, BrainResolution as SovereignBrainResolution,
+    BrainRouter as SovereignBrainRouter, BrainStore as SovereignBrainStore,
+    BudgetLedger as SovereignBudgetLedger, BudgetPolicy as SovereignBudgetPolicy,
+    Capability as SovereignBrainCapability, CloudPreset, CloudProtocol, FileVault, LocalScanReport,
+    LocalScanner, ResolveRequest as SovereignResolveRequest, ScanOptions, SecretString,
+    SecretVault, SharedBrainStatusSummary, SovereignBrainError, cloud_presets,
+    ensure_dir_0700 as sovereign_ensure_dir_0700, epoch_now_ms as sovereign_epoch_now_ms,
+    find_cloud_preset, is_loopback_url as sovereign_is_loopback_url, open_shared_brain_store,
+    open_shared_brain_store_in, read_file_0600 as sovereign_read_file_0600,
+    resolve_sovereign_config_dir, summarize_shared_brain_store, validate_safe_cloud_url,
+    write_atomic_0600 as sovereign_write_atomic_0600,
+};
 pub use sync::BrainSyncStore;
 pub use sync_types::{
     BrainCrdtEntry, BrainDeviceKind, BrainDeviceRecord, BrainHlc, BrainKeySlotEnvelope,
@@ -37,7 +52,7 @@ pub use sync_types::{
     MAX_BRAIN_DEVICES, MAX_BRAIN_SYNC_ENTRIES,
 };
 
-pub const BRAIN_SCHEMA_V1: &str = "sovereign.brain.v1";
+pub use sovereign_brain_core::BRAIN_CONFIG_SCHEMA as BRAIN_SCHEMA_V1;
 pub const BRAIN_LEASE_VERIFIER_CTX: &str = "sovereign.brain.v1:lease_verifier";
 pub const BRAIN_LEASE_FINGERPRINT_CTX: &str = "sovereign.brain.v1:lease_fingerprint";
 pub const BRAIN_OWNER_TAG_CTX: &str = "sovereign.brain.v1:owner_tag";

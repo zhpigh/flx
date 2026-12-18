@@ -405,7 +405,12 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2",
+ "sovereign-brain-core",
  "sovereign-config-core",
+ "sovereign-feedback-core",
+ "sovereign-i18n-core",
+ "sovereign-permissions-core",
+ "sovereign-proto",
  "thiserror",
  "tokio",
  "zeroize",
@@ -429,6 +434,12 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2",
+ "sovereign-brain-core",
+ "sovereign-config-core",
+ "sovereign-feedback-core",
+ "sovereign-i18n-core",
+ "sovereign-permissions-core",
+ "sovereign-proto",
  "thiserror",
  "tokio",
  "zeroize",
@@ -466,6 +477,7 @@ version = "0.1.0"
 dependencies = [
  "serde",
  "serde_json",
+ "sovereign-i18n-core",
  "thiserror",
 ]
 
@@ -1191,6 +1203,33 @@ dependencies = [
  "sha2",
  "sovereign-brain-core",
  "sovereign-proto",
+ "thiserror",
+]
+
+[[package]]
+name = "sovereign-feedback-core"
+version = "1.0.0"
+dependencies = [
+ "libc",
+ "serde",
+ "serde_json",
+ "sovereign-brain-core",
+ "sovereign-i18n-core",
+ "sovereign-proto",
+ "thiserror",
+]
+
+[[package]]
+name = "sovereign-i18n-core"
+version = "1.0.0"
+
+[[package]]
+name = "sovereign-permissions-core"
+version = "1.0.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "sovereign-i18n-core",
  "thiserror",
 ]
 

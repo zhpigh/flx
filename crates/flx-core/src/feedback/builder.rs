@@ -2,30 +2,20 @@
 
 use std::path::Path;
 
-use crate::config::persistence::write_atomic_file_no_backup;
+use sovereign_brain_core::write_atomic_0600;
+pub use sovereign_feedback_core::percent_encode;
+pub use sovereign_proto::generate_feedback_id;
+
 use crate::feedback::fs_guard::ensure_secure_dir_0700;
 use crate::feedback::sanitizer::FeedbackSanitizer;
 use crate::feedback::schema::{
     AnonymousRelayOption, FEEDBACK_SCHEMA_VERSION, FeedbackDiagnostics, FeedbackDraft,
     FeedbackEndpoints, FeedbackEnv, FeedbackError, FeedbackKind, FeedbackPayload, FeedbackPreview,
-    GithubSubmissionOption, LocalBundleFiles, MAX_ANONYMOUS_PAYLOAD_BYTES, MAX_GITHUB_URL_LEN,
-    MAX_MAILTO_URL_LEN, MAX_RECENT_EVENTS, MAX_REPRO_STEPS, MAX_STACK_SUMMARY_CHARS,
-    MAX_SUMMARY_CHARS, MailtoSubmissionOption, RedactionReport, SubmissionChannels,
+    GithubSubmissionOption, HumanConfirmation, LocalBundleFiles, MAX_ANONYMOUS_PAYLOAD_BYTES,
+    MAX_GITHUB_URL_LEN, MAX_MAILTO_URL_LEN, MAX_RECENT_EVENTS, MAX_REPRO_STEPS,
+    MAX_STACK_SUMMARY_CHARS, MAX_SUMMARY_CHARS, MailtoSubmissionOption, RedactionReport,
+    SubmissionChannels,
 };
-
-/// Generate a random `fb_<16-hex>` identifier using OS entropy (`getrandom`).
-pub fn generate_feedback_id(prefix: &str) -> String {
-    let mut bytes = [0u8; 8];
-    let _ = getrandom::fill(&mut bytes);
-    let mut hex = String::with_capacity(prefix.len() + 17);
-    hex.push_str(prefix);
-    hex.push('_');
-    for b in bytes {
-        use std::fmt::Write;
-        let _ = write!(&mut hex, "{b:02x}");
-    }
-    hex
-}
 
 /// Build a 100% plaintext-previewable, fail-closed sanitized feedback package and all 3 routes.
 pub fn build_feedback_preview(
@@ -131,14 +121,20 @@ pub fn build_feedback_preview(
 }
 
 /// Hard fail-closed gate that MUST pass before any feedback leaves the machine or exports.
+/// Delegates explicit human consent verification to `sovereign_feedback_core::HumanConfirmation`.
 pub fn validate_submit_gate(
     preview: &FeedbackPreview,
     user_consented: bool,
     for_anonymous_relay: bool,
 ) -> Result<(), FeedbackError> {
-    if !user_consented {
-        return Err(FeedbackError::ConsentRequired);
-    }
+    let confirmation = if user_consented {
+        HumanConfirmation::explicit_human_trigger()
+    } else {
+        HumanConfirmation::none()
+    };
+    confirmation
+        .assert_confirmed()
+        .map_err(|_| FeedbackError::ConsentRequired)?;
     if !preview.payload.redaction_verified || !preview.redaction_report.verified {
         return Err(FeedbackError::RedactionVerificationFailed(
             "payload redaction_verified flag is false".to_string(),
@@ -153,7 +149,8 @@ pub fn validate_submit_gate(
     Ok(())
 }
 
-/// Atomically persist the sanitized JSON and Markdown diagnostic bundle (`0700` dir, `0600` files, no symlinks).
+/// Atomically persist the sanitized JSON and Markdown diagnostic bundle (`0700` dir, `0600` files, no symlinks)
+/// using `sovereign_brain_core::write_atomic_0600`.
 pub fn write_local_bundle(
     dir: &Path,
     preview: &FeedbackPreview,
@@ -174,8 +171,14 @@ pub fn write_local_bundle(
     let safe_dir = ensure_secure_dir_0700(dir, true)?;
     let json_path = safe_dir.join(format!("{id}.json"));
     let markdown_path = safe_dir.join(format!("{id}.md"));
-    write_atomic_file_no_backup(&json_path, preview.json_plaintext.as_bytes())?;
-    write_atomic_file_no_backup(&markdown_path, preview.markdown_bundle.as_bytes())?;
+    let map_io = |e: sovereign_brain_core::BrainError| {
+        FeedbackError::Io(std::io::Error::new(
+            std::io::ErrorKind::PermissionDenied,
+            e.to_string(),
+        ))
+    };
+    write_atomic_0600(&json_path, preview.json_plaintext.as_bytes()).map_err(map_io)?;
+    write_atomic_0600(&markdown_path, preview.markdown_bundle.as_bytes()).map_err(map_io)?;
     Ok(LocalBundleFiles {
         json_path: json_path.display().to_string(),
         markdown_path: markdown_path.display().to_string(),
@@ -380,18 +383,4 @@ fn truncate_chars(s: &str, max: usize) -> String {
         out.push_str("...");
         out
     }
-}
-
-/// RFC 3986 percent-encoding for URL query components (zero external crate).
-pub fn percent_encode(input: &str) -> String {
-    let mut out = String::with_capacity(input.len() + 16);
-    for b in input.bytes() {
-        if b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.' | b'~') {
-            out.push(b as char);
-        } else {
-            use std::fmt::Write;
-            let _ = write!(&mut out, "%{b:02X}");
-        }
-    }
-    out
 }

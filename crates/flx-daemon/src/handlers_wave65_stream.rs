@@ -40,7 +40,9 @@ pub(crate) fn try_route_wave65_stream_rpc<'a>(
         "stream.recv" => Some(Box::pin(handle_stream_recv(rt, cat, loc, p))),
         "stream.close" => Some(Box::pin(handle_stream_close(rt, cat, loc, p))),
         "stream.status" => Some(Box::pin(handle_stream_status(rt, cat, loc, p))),
-        _ => None,
+        _ => crate::handlers_wave66_sovereign::try_route_wave66_sovereign_rpc(
+            rt, cat, loc, method, p,
+        ),
     }
 }
 

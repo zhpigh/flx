@@ -12,6 +12,7 @@ pub mod iceberg;
 pub mod isolated_proxy;
 pub mod json_compact;
 pub mod outbound;
+pub mod permissions;
 pub mod plane;
 pub mod routing;
 pub mod safety;
@@ -99,6 +100,14 @@ pub use outbound::{
     CarrierKind, CryptoSuiteId, DialContext, DialerRegistry, Outbound, OutboundDialer,
     OutboundError, TargetAddr, Transport, TransportPolymorph, build_outbound,
 };
+pub use permissions::{
+    DegradeReason, HotMountCapability, HotMountDiff, HotMountTracker, LocalizedPermissionCopy,
+    PERMISSIONS_PROTOCOL, PermissionError, PermissionKind, PermissionMetadata, PermissionSnapshot,
+    PermissionSpecView, PermissionState, PrePromptDecision, PrePromptPolicy, PrePromptRequest,
+    SilentPreflightSpec, TccGuardRule, TccGuardViolation, flx_permission_specs,
+    is_allowlisted_deep_link, resolve_permission_deeplink, scan_source_for_tcc_violations,
+    silent_preflight_specs, tcc_guard_checklist,
+};
 pub use plane::{ClientPlane, MAX_UNTRUSTED_TTL_SECS, PlaneContext, QosClass, TrustLevel};
 pub use routing::{
     ActiveConnection, ActiveExitGroupSummary, ActiveExitSummary, AdaptiveNodeScorer,
@@ -150,6 +159,10 @@ pub use safety::{
 };
 pub use script::{
     CompiledScript, SandboxEngine, ScriptBudget, ScriptContext, ScriptDecision, ScriptError,
+};
+pub use sovereign_proto::{
+    AntiDriftValidator, MessageOrigin, ObservedEnvelope, PlaneId, PrivacyMaskDecision,
+    REDACTED_MARKER, Redactor, SensitiveContext,
 };
 pub use strict_json::{
     MAX_IDENTIFIER_SLUG_LEN, MAX_STRICT_JSON_DEPTH, is_valid_identifier_slug, is_valid_peer_id,
