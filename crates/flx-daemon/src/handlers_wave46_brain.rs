@@ -317,9 +317,11 @@ async fn handle_brain_write(
             }
             let _ = rt.sync_pipe.revoke_peer(&receipt.device_id).await;
             let _ = rt.transfer_pipe.revoke_peer(&receipt.device_id).await;
+            let _ = rt.stream_pipe.revoke_peer(&receipt.device_id).await;
             for w in &receipt.cascaded_wearables {
                 let _ = rt.sync_pipe.revoke_peer(w).await;
                 let _ = rt.transfer_pipe.revoke_peer(w).await;
+                let _ = rt.stream_pipe.revoke_peer(w).await;
             }
             (
                 kv_detail("device_id=", &receipt.device_id),

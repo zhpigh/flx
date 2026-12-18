@@ -37,7 +37,7 @@ pub(crate) fn try_route_wave63_transfer_rpc<'a>(
         "transfer.chunk" => Some(Box::pin(handle_transfer_chunk(rt, cat, loc, p))),
         "transfer.list" => Some(Box::pin(handle_transfer_list(rt, cat, loc, p))),
         "transfer.cancel" => Some(Box::pin(handle_transfer_cancel(rt, cat, loc, p))),
-        _ => None,
+        _ => crate::handlers_wave65_stream::try_route_wave65_stream_rpc(rt, cat, loc, method, p),
     }
 }
 

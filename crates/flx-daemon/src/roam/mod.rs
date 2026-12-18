@@ -339,6 +339,10 @@ impl RoamCoordinator {
 
         // 6. Commit atomic epoch & telemetry snapshot.
         let next_epoch = self.epoch.fetch_add(1, Ordering::AcqRel).saturating_add(1);
+        let _ = rt
+            .stream_pipe
+            .on_network_roam(req.circle_id.as_deref(), next_epoch)
+            .await;
         let roam_count = if let Ok(mut st) = self.state.lock() {
             st.roam_count = st.roam_count.saturating_add(1);
             st.last_roam_at_ms = Some(now_ms);

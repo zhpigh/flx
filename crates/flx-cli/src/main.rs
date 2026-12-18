@@ -5,11 +5,13 @@ mod args_parse_config;
 mod args_parse_conn;
 mod args_parse_feedback;
 mod args_parse_roam;
+mod args_parse_stream;
 mod args_parse_sub;
 mod args_parse_sync;
 mod args_parse_transfer;
 mod args_parse_tunnel;
 mod cmd_feedback;
+mod cmd_stream;
 mod cmd_sync;
 mod cmd_transfer;
 mod cmd_wave5;
@@ -220,17 +222,17 @@ async fn execute_client_cmd(
     locale: Option<&str>,
 ) -> ResponseEnvelope {
     match cmd {
-        Commands::Feedback { action } => {
-            return cmd_feedback::execute_feedback_cmd(client, *action).await;
-        }
-        Commands::Sync(action) => return cmd_sync::execute_sync_cmd(client, *action, locale).await,
+        Commands::Feedback { action } => cmd_feedback::execute_feedback_cmd(client, *action).await,
+        Commands::Sync(action) => cmd_sync::execute_sync_cmd(client, *action, locale).await,
+        Commands::Stream(action) => cmd_stream::execute_stream_cmd(client, *action, locale).await,
         Commands::Transfer(action) => {
-            return cmd_transfer::execute_transfer_cmd(client, *action, locale).await;
+            cmd_transfer::execute_transfer_cmd(client, *action, locale).await
         }
-        _ => {}
+        other => {
+            let (method, params) = build_client_rpc(other);
+            client.call(method, params).await
+        }
     }
-    let (method, params) = build_client_rpc(cmd);
-    client.call(method, params).await
 }
 
 #[inline(never)]
@@ -349,6 +351,7 @@ fn build_client_rpc(cmd: Commands) -> (&'static str, Value) {
         | Commands::Roam { method, params } => (method, params),
         Commands::Feedback { .. }
         | Commands::Sync(_)
+        | Commands::Stream(_)
         | Commands::Transfer(_)
         | Commands::Daemon(_)
         | Commands::Mcp { .. }
@@ -386,11 +389,11 @@ fn envelope_exit_code(env: &ResponseEnvelope) -> ExitCode {
         ResponseCode::Ok | ResponseCode::ApprovalRequired | ResponseCode::RollbackTriggered => {
             ExitCode::SUCCESS
         }
-        ResponseCode::InvalidArgument | ResponseCode::NotFound | ResponseCode::Conflict => {
-            ExitCode::from(2)
-        }
         ResponseCode::DaemonUnreachable => ExitCode::from(3),
         ResponseCode::Unauthorized | ResponseCode::PinnedByAntiSelfLockout => ExitCode::from(4),
-        ResponseCode::InternalError => ExitCode::from(2),
+        ResponseCode::InvalidArgument
+        | ResponseCode::NotFound
+        | ResponseCode::Conflict
+        | ResponseCode::InternalError => ExitCode::from(2),
     }
 }

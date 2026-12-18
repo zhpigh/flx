@@ -16,7 +16,7 @@ use crate::mcp_schema::mcp_tool_definitions;
 /// Backend target for `flxctl mcp`: either a live UDS daemon or an embedded `DaemonRuntime`.
 enum McpBackend {
     Daemon(DaemonClient),
-    Embedded(DaemonRuntime),
+    Embedded(Box<DaemonRuntime>),
 }
 
 impl McpBackend {
@@ -56,7 +56,7 @@ pub async fn run_mcp_stdio(
         McpBackend::Daemon(DaemonClient::new(socket_path, tok, locale_override.clone()))
     } else {
         let cp = ControlPlane::new(Profile::default(), Duration::from_millis(confirm_ms));
-        McpBackend::Embedded(DaemonRuntime::new(cp))
+        McpBackend::Embedded(Box::new(DaemonRuntime::new(cp)))
     };
 
     let stdin = tokio::io::stdin();

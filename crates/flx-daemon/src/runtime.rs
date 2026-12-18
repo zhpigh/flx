@@ -24,6 +24,7 @@ use crate::conn_tracker::ConnTracker;
 use crate::feedback_state::FeedbackRuntime;
 use crate::iceberg_state::IcebergRuntimeState;
 use crate::roam::RoamCoordinator;
+use crate::stream_pipe::StreamPipeManager;
 use crate::sync_pipe::SyncPipeManager;
 use crate::transfer_pipe::TransferPipeManager;
 use crate::transfer_runtime::TransferRuntime;
@@ -65,6 +66,7 @@ pub struct DaemonRuntime {
     pub transfer: Arc<TransferRuntime>,
     pub transfer_pipe: Arc<TransferPipeManager>,
     pub tunnels: Arc<TunnelManager>,
+    pub stream_pipe: Arc<StreamPipeManager>,
     pub sync_pipe: Arc<SyncPipeManager>,
     pub conn_tracker: Arc<ConnTracker>,
     pub roam: Arc<RoamCoordinator>,
@@ -119,6 +121,7 @@ impl DaemonRuntime {
             transfer: Arc::new(TransferRuntime::default()),
             transfer_pipe: Arc::new(TransferPipeManager::new()),
             tunnels: Arc::new(TunnelManager::new()),
+            stream_pipe: Arc::new(StreamPipeManager::new()),
             sync_pipe: Arc::new(SyncPipeManager::new()),
             conn_tracker,
             roam: Arc::new(RoamCoordinator::new()),

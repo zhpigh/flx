@@ -154,6 +154,7 @@ pub(crate) async fn handle_mesh_forget(
     };
     let _ = rt.sync_pipe.revoke_peer(&peer.peer_id).await;
     let _ = rt.transfer_pipe.revoke_peer(&peer.peer_id).await;
+    let _ = rt.stream_pipe.revoke_peer(&peer.peer_id).await;
     match rt
         .cp
         .record_audited_mutation(

@@ -358,6 +358,45 @@ Pure L1 generic byte-stream chunked transfer pipe with out-of-order concurrent w
 
 ---
 
+## 6.6 Four-Lane Low-Latency Real-Time Stream Pipe (`stream.*` / `sovereign.stream.v1`)
+
+Pure L1 four-lane QoS byte-frame stream pipe reusing `flx_mesh::QosLane` / `FourLanePolicy` weights for real-time signaling, control tunnels, high-frequency spatial sensors, and low-latency audio/video transport (**zero codec/media/render logic and zero payload inspection**).
+
+### Hard Limits & Security Invariants
+
+| Limit / Guardrail | Value / Rule |
+|---|---|
+| Fixed 4 Lanes & Weights | `signaling` (w=16, reliable), `control_tunnel` (w=12, reliable), `spatial_sensor` (w=6, drop-oldest), `realtime_av` (w=8, drop-oldest) |
+| `MAX_ACTIVE_STREAMS` / `MAX_HISTORY_STREAMS` | `32` concurrent open streams (`CONFLICT` at capacity), `64` closed/revoked/expired history ring |
+| `MAX_FRAMES_PER_LANE` | `128` buffered frames per lane (`realtime_av`/`spatial_sensor` drop oldest & increment `dropped_overflow`/`dropped_stale`; `signaling`/`control_tunnel` return explicit `CONFLICT` backpressure) |
+| `MAX_STREAM_PAYLOAD_BYTES` | `256 KiB` decoded (`1..=262_144` bytes) strict RFC 4648 base64; redacted in `Debug` and excluded from audit logs |
+| `ttl_secs` / `max_age_ms` Clamping | Stream `ttl_secs`: `1..=86_400` (default `3600`); frame `max_age_ms`: `1..=60_000` (default `500 ms` real-time, `5000 ms` control); both `expires_at_ms` and frame deadlines are clamped to hard ceilings (anti-pinning) |
+| Scheduling (`stream.recv`) | Purges expired frames (`dropped_expired`), then dequeues via strict priority (`signaling` > `control_tunnel`) + SWRR/WFQ anti-starvation floor across `realtime_av`/`spatial_sensor` (or single `lane` filter); bounded `limit` `1..=64` (default `16`) |
+| Circle Auth, MAC & Revocation | `0600` UDS auth, `deny_unknown`, strict trim, `untrusted_external` rejected (`UNAUTHORIZED`), real `local_peer_id` outbound signing, mandatory domain-separated `circle_mac` binding `(circle_id, stream_id, sender_peer_id, lane, seq, expires_at_ms, payload_b64)` with constant-time verification and strict `sender_peer_id` binding; `mesh.forget` and `brain.device.revoke` (primary + cascaded wearables) immediately close streams and clear all 4 lane buffers; `network.roam` purges expired frames and records `roam_epoch` |
+
+### RPC Contract (`facts` inside `ResponseEnvelope`)
+
+1. **`stream.open`**: `{ "peer_id", "circle_id"?, "stream_id"?, "owner_app"?, "ttl_secs"?, "expires_at_ms"?, "require_online"? }` -> returns `stream_id`, `circle_id`, `peer_id`, `local_peer_id`, `owner_app`, `state: "open"`, `expires_at_ms`, `lanes`, `lane_depths`.
+2. **`stream.send`**: `{ "stream_id", "lane", "seq", "payload_b64", "circle_mac"?, "sender_peer_id"?, "max_age_ms"?, "expires_at_ms"?, "direction"? ("outbound"|"inbound") }` -> `outbound` signs with real `local_peer_id` and returns `circle_mac`; `inbound` enforces mandatory `circle_mac` and binds `sender_peer_id == stream.peer_id`.
+3. **`stream.recv`**: `{ "stream_id", "lane"?, "limit"? (1..=64, default 16) }` -> returns `count`, `frames[]`, `lane_depths`, `dropped_expired`, `dropped_overflow`, `dropped_stale`, `anti_starvation_grants`, `has_more`.
+4. **`stream.close`**: `{ "stream_id", "reason"? }` -> idempotently closes the stream and clears all 4 lane buffers, returning `state`, `already_closed`, `cleared_frames`, `reason`.
+5. **`stream.status`**: `{ "stream_id"?, "circle_id"?, "limit"? (1..=64, default 32) }` -> single-stream telemetry or bounded global 4-lane depths, sent/received/dequeued/dropped counters, and `active_streams` (`.take(limit + 1)` under lock).
+
+### Rust SDK & CLI
+
+- **Rust SDK (`flx_daemon::link_core`)**: `stream_open`, `stream_send`, `stream_recv`, `stream_close`, `stream_status` (plus methods on `LinkCoreClient`).
+- **CLI** (reuses `O_NOFOLLOW | O_NONBLOCK` bounded file/stdin readers):
+  ```bash
+  flxctl --json stream open --peer peer-mac [--circle personal] [--owner-app sen] [--ttl 3600]
+  flxctl --json stream send --id <stream_id> --lane signaling --seq 1 --payload-file ./frame.bin --raw
+  cat ./av.bin | flxctl --json stream send --id <stream_id> --lane realtime_av --seq 2 --stdin --raw --max-age-ms 500
+  flxctl --json stream recv --id <stream_id> [--lane realtime_av] [--limit 16]
+  flxctl --json stream status [--id <stream_id>]
+  flxctl --json stream close --id <stream_id> --reason "session_end"
+  ```
+
+---
+
 ## 7. Security & Taint Guardrails (Non-Negotiable)
 
 - **Actor Separation**: `actor_kind: "ai"` + `actor_id: "<id>"` is subject to Anti-Self-Lockout pins, 2PC dead-man's switch, ephemeral TTL overlays, and human preemption. Outbound feedback relay (`anonymous-relay`), local bundle export (`local-bundle`), and circle creation/mutation strictly require `Actor::Human`.

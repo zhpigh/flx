@@ -38,6 +38,7 @@ mod handlers_wave59_sync;
 mod handlers_wave6;
 mod handlers_wave60;
 mod handlers_wave63_transfer;
+mod handlers_wave65_stream;
 mod handlers_wave8;
 mod handlers_web_share;
 mod handlers_wifi_guard;
@@ -54,6 +55,7 @@ mod server_conn;
 mod server_ipc_win;
 pub mod server_uds;
 mod server_uds_paths;
+pub mod stream_pipe;
 mod sub_fetch;
 mod sub_parse;
 pub mod sync_pipe;
@@ -105,6 +107,19 @@ pub use server_uds::{
     DEFAULT_UDS_WRITE_TIMEOUT, UdsServerLimits, default_client_runtime_dir,
     default_client_runtime_dir_from, default_client_socket_and_token, default_runtime_dir,
     default_runtime_dir_from, default_socket_path, default_token_file,
+};
+pub use stream_pipe::{
+    DEFAULT_CONTROL_MAX_AGE_MS, DEFAULT_REALTIME_MAX_AGE_MS, DEFAULT_STREAM_RECV_LIMIT,
+    DEFAULT_STREAM_STATUS_LIMIT, DEFAULT_STREAM_TTL_SECS, LaneDepths, MAX_ACTIVE_STREAMS,
+    MAX_FRAME_MAX_AGE_MS, MAX_FRAMES_PER_LANE, MAX_HISTORY_STREAMS, MAX_STREAM_B64_LEN,
+    MAX_STREAM_PAYLOAD_BYTES, MAX_STREAM_RECV_LIMIT, MAX_STREAM_STATUS_LIMIT, MAX_STREAM_TTL_SECS,
+    OpaqueStreamPayload, SCHEMA_SOVEREIGN_STREAM_V1, StreamCloseReceipt, StreamDirection,
+    StreamFrameMacFields, StreamFrameView, StreamGlobalStatus, StreamLane, StreamOpenInput,
+    StreamPipeManager, StreamRecvPage, StreamRecvQuery, StreamSendInput, StreamSendReceipt,
+    StreamSessionView, StreamState, StreamStatusQuery, StreamStatusResult, WFQ_HIGH_BURST_LIMIT,
+    clamp_frame_deadline_ms, clamp_stream_expires_at_ms, compute_stream_frame_mac_input,
+    generate_stream_id, sign_stream_frame_mac, validate_close_reason, validate_max_age_ms,
+    validate_owner_app, validate_stream_id, validate_stream_ttl, verify_stream_frame_mac,
 };
 pub use sub_fetch::resolve_subscription_ips_with_resolver;
 pub use sync_pipe::{

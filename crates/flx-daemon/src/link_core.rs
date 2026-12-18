@@ -25,11 +25,19 @@ pub use crate::server_uds::{
 };
 #[path = "link_core_conn_roam.rs"]
 mod conn_roam_facade;
+#[path = "link_core_stream.rs"]
+mod stream_facade;
 #[path = "link_core_sync.rs"]
 mod sync_facade;
 #[path = "link_core_transfer.rs"]
 mod transfer_facade;
 
+pub use crate::stream_pipe::{
+    DEFAULT_CONTROL_MAX_AGE_MS, DEFAULT_REALTIME_MAX_AGE_MS, DEFAULT_STREAM_RECV_LIMIT,
+    DEFAULT_STREAM_TTL_SECS, MAX_ACTIVE_STREAMS, MAX_FRAME_MAX_AGE_MS, MAX_FRAMES_PER_LANE,
+    MAX_STREAM_PAYLOAD_BYTES, MAX_STREAM_RECV_LIMIT, MAX_STREAM_TTL_SECS,
+    SCHEMA_SOVEREIGN_STREAM_V1,
+};
 pub use crate::sync_pipe::{
     DEFAULT_SYNC_TTL_SECS, MAX_PENDING_PER_TOPIC, MAX_SYNC_PAYLOAD_BYTES, MAX_SYNC_TTL_SECS,
     MAX_TOPICS, SCHEMA_SOVEREIGN_SYNC_V1,
@@ -45,6 +53,10 @@ pub use conn_roam_facade::{
     ConnCloseAllParams, ConnListParams, NetworkRoamParams, close_tunnel, conn_close,
     conn_close_all, conn_list, conn_stats, list_tunnels, network_roam, network_roam_status,
     open_tunnel,
+};
+pub use stream_facade::{
+    StreamOpenParams, StreamRecvParams, StreamSendParams, StreamStatusParams, stream_close,
+    stream_open, stream_recv, stream_send, stream_status,
 };
 pub use sync_facade::{
     SyncAckParams, SyncRecvParams, SyncSendParams, sync_ack, sync_recv, sync_send, sync_status,
