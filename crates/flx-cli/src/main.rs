@@ -7,9 +7,11 @@ mod args_parse_feedback;
 mod args_parse_roam;
 mod args_parse_sub;
 mod args_parse_sync;
+mod args_parse_transfer;
 mod args_parse_tunnel;
 mod cmd_feedback;
 mod cmd_sync;
+mod cmd_transfer;
 mod cmd_wave5;
 mod cmd_wave7;
 mod mcp;
@@ -222,6 +224,9 @@ async fn execute_client_cmd(
             return cmd_feedback::execute_feedback_cmd(client, *action).await;
         }
         Commands::Sync(action) => return cmd_sync::execute_sync_cmd(client, *action, locale).await,
+        Commands::Transfer(action) => {
+            return cmd_transfer::execute_transfer_cmd(client, *action, locale).await;
+        }
         _ => {}
     }
     let (method, params) = build_client_rpc(cmd);
@@ -344,6 +349,7 @@ fn build_client_rpc(cmd: Commands) -> (&'static str, Value) {
         | Commands::Roam { method, params } => (method, params),
         Commands::Feedback { .. }
         | Commands::Sync(_)
+        | Commands::Transfer(_)
         | Commands::Daemon(_)
         | Commands::Mcp { .. }
         | Commands::Relay(_)

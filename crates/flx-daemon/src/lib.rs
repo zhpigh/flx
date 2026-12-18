@@ -37,6 +37,7 @@ mod handlers_wave55_tunnel;
 mod handlers_wave59_sync;
 mod handlers_wave6;
 mod handlers_wave60;
+mod handlers_wave63_transfer;
 mod handlers_wave8;
 mod handlers_web_share;
 mod handlers_wifi_guard;
@@ -56,6 +57,7 @@ mod server_uds_paths;
 mod sub_fetch;
 mod sub_parse;
 pub mod sync_pipe;
+pub mod transfer_pipe;
 pub mod transfer_runtime;
 pub mod tunnel;
 pub mod wave18_state;
@@ -112,6 +114,20 @@ pub use sync_pipe::{
     SyncEnvelopeView, SyncOutboxPacket, SyncPipeManager, SyncRecvPage, SyncRecvQuery,
     SyncSendInput, SyncSendReceipt, SyncStatusSnapshot, SyncTopicStatus, TargetPeer,
     compute_envelope_mac_input, decode_strict_base64, encode_standard_base64,
+};
+pub use transfer_pipe::{
+    ChunkMacFields, DEFAULT_PIPE_CHUNK_BYTES, DEFAULT_TRANSFER_LIST_LIMIT,
+    DEFAULT_TRANSFER_TTL_SECS, InspectedSourceFile, MAX_ACTIVE_TRANSFERS, MAX_CHUNKS_PER_TRANSFER,
+    MAX_CONCURRENT_CHUNKS_PER_SESSION, MAX_HISTORY_TRANSFERS, MAX_PIPE_CHUNK_B64_LEN,
+    MAX_PIPE_CHUNK_BYTES, MAX_TRANSFER_FILE_BYTES, MAX_TRANSFER_LIST_LIMIT, MAX_TRANSFER_TTL_SECS,
+    MIN_PIPE_CHUNK_BYTES, MissingChunkRange, OfferMacFields, PipeTransferState, PreparedDestPaths,
+    SCHEMA_SOVEREIGN_TRANSFER_V1, TransferAcceptInput, TransferAcceptReceipt,
+    TransferCancelReceipt, TransferChunkInput, TransferChunkReceipt, TransferListFilter,
+    TransferListPage, TransferOfferInput, TransferPipeManager, TransferSessionView,
+    clamp_expires_at_ms, compute_chunk_mac_input, compute_missing_ranges, compute_offer_mac_input,
+    decode_chunk_b64, decode_mac_hex, inspect_source_file, sha256_hex, sign_chunk_mac,
+    sign_offer_mac, validate_safe_basename, validate_sha256_hex, validate_transfer_geometry,
+    validate_transfer_id_slug, validate_transfer_ttl,
 };
 pub use transfer_runtime::{MAX_TRACKED_TRANSFERS, TrackedTransfer, TransferRuntime};
 pub use tunnel::{

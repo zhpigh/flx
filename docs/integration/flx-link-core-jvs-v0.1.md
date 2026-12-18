@@ -52,7 +52,7 @@ Send `status` with `{}`:
 | Capability / Schema | Authoritative Vector SSOT | Compile-Time Module (`flx_mesh::link_core`) | Live UDS RPC Methods |
 |---|---|---|---|
 | **Zero-Trust Channel / Mesh / Liquid** | `contracts/rpc-contract-vectors.json` | `identity::*`, `channel::*` (`PeerIdentity`, `ZeroConfigConnector`, `DerpRelayClient`, `MeshRelayServer`, `HybridPqHandshake`, `StreamRatchet`, `MultipathSession`, `FourLaneQosScheduler`, `PortExposureAcl`) | `status`, `mesh.status`, `mesh.peers`, `mesh.expose`, `mesh.disconnect`, `mesh.reconnect`, `mesh.forget`, `liquid.status`, `liquid.route`, `liquid.policy`, `pair.create`, `pair.inspect`, `pair.request`, `pair.pending`, `pair.approve`, `pair.reject`, `intent.connect`, `heal.run` |
-| **`sovereign.transfer.v1`** | `contracts/transfer-contract-vectors.json` | `transfer::*` (`SovereignTransferServer`, `TransferManifest`, `ChunkBitmap`, `TransferPartReceiver`, `TransferQosArbiter`, `compute_blake3_root`, `send_sandbox_file`) | `transfer.offer`, `transfer.resume`, `transfer.web_share`, `transfer.status` |
+| **`sovereign.transfer.v1`** | `contracts/transfer-contract-vectors.json` & `crates/flx-daemon/src/transfer_pipe/` | `transfer::*` (`SovereignTransferServer`, `TransferManifest`, `ChunkBitmap`, `TransferPartReceiver`, `TransferQosArbiter`, `compute_blake3_root`, `send_sandbox_file`) & `flx_daemon::link_core::{transfer_offer, transfer_accept, transfer_chunk, transfer_status, transfer_list, transfer_cancel}` | `transfer.offer`, `transfer.accept`, `transfer.chunk`, `transfer.resume`, `transfer.web_share`, `transfer.status`, `transfer.list`, `transfer.cancel` |
 | **`sovereign.sync.v1`** | `crates/flx-daemon/src/sync_pipe/` | `flx_daemon::link_core::{sync_send, sync_recv, sync_ack, sync_status}` (over `CircleManager`, `OriSyncChannel`, `ReplayWindow`) | `sync.send`, `sync.recv`, `sync.ack`, `sync.status` |
 | **`ori.crdt.sync.v1`** | `contracts/ori-crdt-sync-vectors.json` | `crdt_sync::*` (`OriSyncChannel`, `OriSyncFrame`, `OriSyncKey`, `OriCrdtStore`, `OriCrdtDelta`, `HlcClock`, `VaultCiphertext`) | Embedded E2EE wire frames over `flx` encrypted relay / P2P channel (zero relay plaintext) |
 | **`CircleManager` Multi-Circle Isolation** | `crates/flx-mesh/src/circle/` | `circle::*` (`CircleManager`, `CircleRootKey`, `IsolationPolicy`, `VpnSharePolicy`, `BridgeRule`, `PERSONAL_CIRCLE_ID`) | `circle.list`, `circle.create`, `circle.toggle`, `circle.set_vpn_share`, `circle.add_bridge`, `group.list`, `group.upsert`, `group.toggle`, `group.delete`, `group.select_pool`, `route.active_exits` |
@@ -316,6 +316,45 @@ Pure daemon-internal roaming state machine and injectable recovery trigger for l
 - **Error codes**: `INVALID_ARGUMENT` (non-whitelisted `reason`, out-of-range `probe_timeout_ms`, malformed `circle_id`, unknown fields), `NOT_FOUND` (`circle_id` does not exist), `UNAUTHORIZED` (`untrusted_external`).
 - **Rust SDK (`flx_daemon::link_core`)**: `network_roam(&client, &NetworkRoamParams { .. })`, `network_roam_status(&client)` (and methods on `LinkCoreClient`).
 - **CLI**: `flxctl --json roam [--reason interface_change|wake|manual] [--circle <id>] [--no-close-stale-conns] [--probe-timeout-ms 1500]`, `flxctl --json roam status`, `flxctl --json network roam ...`, `flxctl --json network status`.
+
+---
+
+## 6.5 Resumable Chunked Byte-Stream Transfer Pipe (`transfer.*` / `sovereign.transfer.v1`)
+
+Pure L1 generic byte-stream chunked transfer pipe with out-of-order concurrent writes, `ChunkBitmap` resume ranges, `0600` `.flx-part.<transfer_id>.<pid>` staging, whole-file SHA-256 verification before atomic publication, and zero business-layer payload parsing (backwards compatible with legacy Wave 15A manifest/sandbox `transfer.offer`, `transfer.resume`, `transfer.web_share`, and summary `transfer.status`).
+
+### Hard Limits & Security Invariants
+
+| Limit / Guardrail | Value / Rule |
+|---|---|
+| `MAX_ACTIVE_TRANSFERS` / `MAX_HISTORY_TRANSFERS` | `32` active (`offered`/`active`), `128` terminal history ring (`completed`/`canceled`/`failed`/`expired`) |
+| `MAX_TRANSFER_FILE_BYTES` | `1 GiB` (`1_073_741_824` bytes); `total_bytes >= 1` |
+| `chunk_size` / `MAX_CHUNKS_PER_TRANSFER` | `64 B..=512 KiB` (default `256 KiB`), max `16_384` chunks per transfer, max `8` concurrent in-flight chunks per session |
+| `ttl_secs` / `expires_at_ms` | Default `3600s`, range `1..=86_400s`; inbound `expires_at_ms` clamped to `now_ms + 86_400_000` |
+| Path & Temp File Safety | Sender `source_path` opened with `O_NOFOLLOW \| O_NONBLOCK` + regular-file `fstat`; receiver `dest_dir` must be an existing non-symlink directory; remote `file_name` restricted to a single safe basename (rejects `/`, `\`, `..`, `.`, NUL/control/BiDi, `:`, Windows reserved names, `.flx-part.*`); `.flx-part.<transfer_id>.<pid>` created `0600` + `O_NOFOLLOW`; atomic no-clobber publication unless `overwrite: true`; `.flx-part.*` cleaned on cancel/failure/expiry/revocation |
+| Circle Auth & MAC | `0600` UDS token, `deny_unknown`, `untrusted_external` rejected (`UNAUTHORIZED`), `CircleManager` hard isolation, `peer.online` check, `revoke_peer`/`mesh.forget` cancels active sessions & unlinks `.flx-part.*`, mandatory domain-separated `circle_mac` signed with real `local_peer_id` binding `(circle_id, transfer_id, sender_peer_id, chunk_index, offset, len, chunk_sha256, expires_at_ms)` |
+
+### RPC Contract (`facts` inside `ResponseEnvelope`)
+
+1. **`transfer.offer`** (pipe mode): `{ "peer_id", "circle_id"?, "source_path"? | ("file_name", "total_bytes", "file_sha256"), "chunk_size"?, "ttl_secs"?, "expires_at_ms"?, "transfer_id"?, "sender_peer_id"?, "circle_mac"? }` -> returns `transfer_id`, `circle_id`, `peer_id`, `sender_peer_id`, `file_name`, `total_bytes`, `chunk_size`, `total_chunks`, `file_sha256`, `state: "offered"`, `expires_at_ms`, `circle_mac`, `chunk_bitmap`, `missing_ranges`.
+2. **`transfer.accept`**: `{ "transfer_id", "dest_dir", "overwrite"?, "circle_mac"? }` -> verifies offer `circle_mac` & `dest_dir`, creates `0600` `.flx-part.<transfer_id>.<pid>` (or idempotently resumes an active transfer with `resumed: true`), returns `state: "active"`, `chunk_bitmap`, `missing_ranges`.
+3. **`transfer.chunk`**: `{ "transfer_id", "chunk_index", "offset", "data_b64", "chunk_sha256", "circle_mac", "sender_peer_id"?, "expires_at_ms"? }` -> mandatory `circle_mac` + offset/len/SHA-256 checks, writes at `offset`; unique final-chunk winner verifies whole-file SHA-256 and atomically publishes `file_name`, returning `completed: true` & `state: "completed"`.
+4. **`transfer.status`**: `{ "transfer_id": "<id>" }` returns single-session progress (`received_chunks`, `total_chunks`, `received_bytes`, `progress_bps`, `missing_ranges`, `state`, `expires_at_ms`, `chunk_bitmap`); `{}` preserves the Wave 15A summary plus `pipe_active_count` / `pipe_history_count`.
+5. **`transfer.list`**: optional `{ "state": "all"|"offered"|"active"|"completed"|"canceled"|"failed"|"expired", "circle_id", "limit" (1..=128, default 32) }` -> bounded `.take(limit + 1)` under mutex returning `count`, `has_more`, `active_count`, `history_count`, `transfers[]`.
+6. **`transfer.cancel`**: `{ "transfer_id", "reason"? }` -> idempotently cancels transfer and unlinks `.flx-part.*` without awaiting external I/O, returning `state`, `already_terminal`, `part_removed`.
+
+### Rust SDK & CLI
+
+- **Rust SDK (`flx_daemon::link_core`)**: `transfer_offer`, `transfer_accept`, `transfer_chunk`, `transfer_status`, `transfer_list`, `transfer_cancel` (plus methods on `LinkCoreClient`).
+- **CLI**:
+  ```bash
+  flxctl --json transfer offer --peer peer-mac --source-path ./archive.bin [--circle personal] [--chunk-size 262144] [--ttl 3600]
+  flxctl --json transfer accept --id <transfer_id> --dest-dir ./downloads [--overwrite]
+  flxctl --json transfer chunk --id <transfer_id> --index 0 --offset 0 --data-file ./c0.bin --raw --circle-mac <64-hex>
+  flxctl --json transfer status --id <transfer_id>
+  flxctl --json transfer list --state active --limit 32
+  flxctl --json transfer cancel --id <transfer_id> --reason "user_abort"
+  ```
 
 ---
 

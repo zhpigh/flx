@@ -153,6 +153,7 @@ pub enum Commands {
         params: serde_json::Value,
     },
     Sync(Box<SyncCommands>),
+    Transfer(Box<crate::args_parse_transfer::TransferCommands>),
     Feedback {
         action: Box<FeedbackCommands>,
     },

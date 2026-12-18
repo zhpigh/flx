@@ -18,7 +18,9 @@ use serde_json::Value;
 use crate::handlers::{err_env, ok_env, parse_actor};
 use crate::handlers_ops::parse_plane_context;
 use crate::handlers_util::{invalid_arg_env, param_str, reject_untrusted_env};
+use crate::handlers_wave63_transfer::{handle_transfer_pipe_offer, handle_transfer_single_status};
 use crate::runtime::DaemonRuntime;
+use crate::transfer_pipe::rpc_parse::{is_wave63_pipe_offer, parse_status_transfer_id};
 use crate::transfer_runtime::{
     MAX_TRACKED_TRANSFERS, TrackedTransfer, build_offer_manifest, reject_bare_host_path,
 };
@@ -60,6 +62,9 @@ pub(crate) async fn handle_transfer_offer(
         Ok(v) => v,
         Err(env) => return *env,
     };
+    if is_wave63_pipe_offer(p) {
+        return handle_transfer_pipe_offer(rt, catalog, locale_pref, &actor, &ctx, p).await;
+    }
     if let Err(err) = reject_bare_host_path(p) {
         return err_env(catalog, locale_pref, "transfer.offer", err);
     }
@@ -351,6 +356,13 @@ pub(crate) async fn handle_transfer_status(
         Ok(v) => v,
         Err(env) => return *env,
     };
+    let transfer_id = match parse_status_transfer_id(p) {
+        Ok(id) => id,
+        Err(err) => return err_env(catalog, locale_pref, "transfer.status", err),
+    };
+    if let Some(tid) = transfer_id {
+        return handle_transfer_single_status(rt, catalog, locale_pref, &actor, &tid).await;
+    }
     let st = rt.cp.status().await;
     let owner_filter = (!actor.is_human()).then(|| actor.actor_id());
     let transfers = rt
@@ -358,6 +370,7 @@ pub(crate) async fn handle_transfer_status(
         .status_views_for_actor(owner_filter.as_deref())
         .await;
     let web_share = rt.transfer.web_share_status().await;
+    let (pipe_active_count, pipe_history_count) = rt.transfer_pipe.summary_counts().await;
     ok_env(
         catalog,
         locale_pref,
@@ -370,6 +383,8 @@ pub(crate) async fn handle_transfer_status(
             "transfers": transfers,
             "web_share": web_share,
             "qos_bulk_yields": rt.transfer.qos_arbiter.bulk_yields(),
+            "pipe_active_count": pipe_active_count,
+            "pipe_history_count": pipe_history_count,
         }),
         MessageKey::StatusConnected,
         params(&[("version", &st.state_version.to_string())]),

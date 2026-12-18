@@ -27,21 +27,32 @@ pub use crate::server_uds::{
 mod conn_roam_facade;
 #[path = "link_core_sync.rs"]
 mod sync_facade;
-
-pub use conn_roam_facade::{
-    ConnCloseAllParams, ConnListParams, NetworkRoamParams, conn_close, conn_close_all, conn_list,
-    conn_stats, network_roam, network_roam_status,
-};
+#[path = "link_core_transfer.rs"]
+mod transfer_facade;
 
 pub use crate::sync_pipe::{
     DEFAULT_SYNC_TTL_SECS, MAX_PENDING_PER_TOPIC, MAX_SYNC_PAYLOAD_BYTES, MAX_SYNC_TTL_SECS,
     MAX_TOPICS, SCHEMA_SOVEREIGN_SYNC_V1,
 };
+pub use crate::transfer_pipe::{
+    DEFAULT_PIPE_CHUNK_BYTES, DEFAULT_TRANSFER_TTL_SECS, MAX_ACTIVE_TRANSFERS,
+    MAX_HISTORY_TRANSFERS, MAX_PIPE_CHUNK_BYTES, MAX_TRANSFER_FILE_BYTES, MAX_TRANSFER_TTL_SECS,
+};
 pub use crate::tunnel::{
     DEFAULT_TUNNEL_TTL_SECS, MAX_TUNNEL_TTL_SECS, MAX_TUNNELS, TunnelInfo, TunnelVia,
 };
+pub use conn_roam_facade::{
+    ConnCloseAllParams, ConnListParams, NetworkRoamParams, close_tunnel, conn_close,
+    conn_close_all, conn_list, conn_stats, list_tunnels, network_roam, network_roam_status,
+    open_tunnel,
+};
 pub use sync_facade::{
     SyncAckParams, SyncRecvParams, SyncSendParams, sync_ack, sync_recv, sync_send, sync_status,
+};
+pub use transfer_facade::{
+    TransferAcceptParams, TransferChunkParams, TransferListParams, TransferOfferParams,
+    transfer_accept, transfer_cancel, transfer_chunk, transfer_list, transfer_offer,
+    transfer_status,
 };
 
 /// Re-export of the compile-time zero-UI L1 mesh/crypto/sync/transfer/circle boundary.
@@ -333,65 +344,4 @@ impl LinkCoreClient {
         )
         .await
     }
-
-    /// Open a local `127.0.0.1:0` transparent TCP forwarding tunnel (`tunnel.open`).
-    pub async fn open_tunnel(
-        &self,
-        target_host: &str,
-        target_port: u16,
-        via: Option<&str>,
-        ttl_secs: Option<u64>,
-        owner_app: Option<&str>,
-    ) -> ResponseEnvelope {
-        let mut pairs: Vec<(&str, Value)> = vec![
-            ("target_host", Value::String(target_host.to_string())),
-            ("target_port", Value::from(target_port)),
-        ];
-        if let Some(v) = via {
-            pairs.push(("via", Value::String(v.to_string())));
-        }
-        if let Some(ttl) = ttl_secs {
-            pairs.push(("ttl_secs", Value::from(ttl)));
-        }
-        if let Some(app) = owner_app {
-            pairs.push(("owner_app", Value::String(app.to_string())));
-        }
-        self.call("tunnel.open", flx_core::json_obj(&mut pairs))
-            .await
-    }
-
-    /// Close an active transparent TCP forwarding tunnel (`tunnel.close`).
-    pub async fn close_tunnel(&self, tunnel_id: &str) -> ResponseEnvelope {
-        self.call("tunnel.close", json!({ "tunnel_id": tunnel_id }))
-            .await
-    }
-
-    /// List active transparent TCP forwarding tunnels (`tunnel.list`).
-    pub async fn list_tunnels(&self) -> ResponseEnvelope {
-        self.call("tunnel.list", json!({})).await
-    }
-}
-
-/// Open a transparent TCP forwarding tunnel via a live `LinkCoreClient` (`mgo` / `sen` / `jvs`).
-pub async fn open_tunnel(
-    client: &LinkCoreClient,
-    target_host: &str,
-    target_port: u16,
-    via: Option<&str>,
-    ttl_secs: Option<u64>,
-    owner_app: Option<&str>,
-) -> ResponseEnvelope {
-    client
-        .open_tunnel(target_host, target_port, via, ttl_secs, owner_app)
-        .await
-}
-
-/// Close an active transparent TCP forwarding tunnel via a live `LinkCoreClient`.
-pub async fn close_tunnel(client: &LinkCoreClient, tunnel_id: &str) -> ResponseEnvelope {
-    client.close_tunnel(tunnel_id).await
-}
-
-/// List active transparent TCP forwarding tunnels via a live `LinkCoreClient`.
-pub async fn list_tunnels(client: &LinkCoreClient) -> ResponseEnvelope {
-    client.list_tunnels().await
 }

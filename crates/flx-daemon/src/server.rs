@@ -311,6 +311,7 @@ pub async fn start_daemon_with_limits(
         rt_clone.tunnels.shutdown_all().await;
         rt_clone.conn_tracker.close_all();
         rt_clone.transfer.shutdown().await;
+        rt_clone.transfer_pipe.shutdown().await;
         let _ = rt_clone.cp.shutdown_isolated_proxies().await;
         remove_path_if_matching_inode(&sock_cleanup, sock_inode_id);
         remove_path_if_matching_inode(&token_cleanup, token_inode_id);

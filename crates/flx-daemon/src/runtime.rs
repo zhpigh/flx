@@ -25,6 +25,7 @@ use crate::feedback_state::FeedbackRuntime;
 use crate::iceberg_state::IcebergRuntimeState;
 use crate::roam::RoamCoordinator;
 use crate::sync_pipe::SyncPipeManager;
+use crate::transfer_pipe::TransferPipeManager;
 use crate::transfer_runtime::TransferRuntime;
 use crate::tunnel::TunnelManager;
 use crate::wave18_state::Wave18State;
@@ -62,6 +63,7 @@ pub struct DaemonRuntime {
     pub wifi_guard: Arc<RwLock<WifiGuardPolicy>>,
     pub wifi_guard_path: Arc<Mutex<Option<PathBuf>>>,
     pub transfer: Arc<TransferRuntime>,
+    pub transfer_pipe: Arc<TransferPipeManager>,
     pub tunnels: Arc<TunnelManager>,
     pub sync_pipe: Arc<SyncPipeManager>,
     pub conn_tracker: Arc<ConnTracker>,
@@ -115,6 +117,7 @@ impl DaemonRuntime {
             wifi_guard: Arc::new(RwLock::new(WifiGuardPolicy::default())),
             wifi_guard_path: Arc::new(Mutex::new(None)),
             transfer: Arc::new(TransferRuntime::default()),
+            transfer_pipe: Arc::new(TransferPipeManager::new()),
             tunnels: Arc::new(TunnelManager::new()),
             sync_pipe: Arc::new(SyncPipeManager::new()),
             conn_tracker,

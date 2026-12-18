@@ -8,7 +8,7 @@ Usage: flxctl [OPTIONS] <COMMAND>\n\
 Global options: --json, --socket <PATH>, --token-file <PATH>, --token <TOK>, --locale <TAG>, -V/--version, -h/--help\n\
 Commands: daemon, status, nodes, import, diagnose, mode, confirm, rollback, lease, isolated-proxy,\n\
           audit, theme, locale, protocols, ewma, inbound, killswitch, scene, heal, mesh, intent,\n\
-          sysproxy, relay, pair, liquid, route, brain, config, tunnel, conn, roam, network, sync, feedback, mcp";
+          sysproxy, relay, pair, liquid, route, brain, config, tunnel, conn, roam, network, sync, transfer, feedback, mcp";
 
 pub(crate) struct Cursor<'a> {
     args: &'a [String],
@@ -345,6 +345,7 @@ fn parse_command(name: &str, args: &[String]) -> Result<Commands, CliParseError>
         "roam" => crate::args_parse_roam::parse_roam_command(args),
         "network" => crate::args_parse_roam::parse_network_command(args),
         "sync" => crate::args_parse_sync::parse_sync_command(args),
+        "transfer" => crate::args_parse_transfer::parse_transfer_command(args),
         "feedback" => crate::args_parse_feedback::parse_feedback_command(args),
         other => Err(CliParseError::err(format!(
             "error: unrecognized subcommand '{other}'"

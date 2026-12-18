@@ -181,7 +181,7 @@ fn load_ciphertext_b64(src: &SyncCiphertextSource, raw_bytes: bool) -> Result<St
     Ok(trimmed.to_string())
 }
 
-fn read_regular_file_bounded(path: &Path, max_bytes: usize) -> Result<Vec<u8>, String> {
+pub(crate) fn read_regular_file_bounded(path: &Path, max_bytes: usize) -> Result<Vec<u8>, String> {
     let pre =
         fs::symlink_metadata(path).map_err(|e| format!("failed to stat ciphertext file: {e}"))?;
     if pre.file_type().is_symlink() {
@@ -214,7 +214,11 @@ fn read_regular_file_bounded(path: &Path, max_bytes: usize) -> Result<Vec<u8>, S
     read_bounded(file, max_bytes, "ciphertext file")
 }
 
-fn read_bounded<R: Read>(reader: R, max_bytes: usize, label: &str) -> Result<Vec<u8>, String> {
+pub(crate) fn read_bounded<R: Read>(
+    reader: R,
+    max_bytes: usize,
+    label: &str,
+) -> Result<Vec<u8>, String> {
     let mut buf = Vec::new();
     reader
         .take((max_bytes + 1) as u64)
@@ -226,7 +230,7 @@ fn read_bounded<R: Read>(reader: R, max_bytes: usize, label: &str) -> Result<Vec
     Ok(buf)
 }
 
-fn local_invalid_arg(
+pub(crate) fn local_invalid_arg(
     step: &str,
     field: &str,
     detail: &str,
