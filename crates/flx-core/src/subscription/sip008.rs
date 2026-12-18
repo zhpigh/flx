@@ -10,6 +10,8 @@ use crate::config::{
     ConfigError, OutboundNode, OutboundProtocol, strip_reserved_transport_options,
 };
 use crate::subscription::guard::{MAX_SUBSCRIPTION_NODES, has_control_char};
+use crate::subscription::normalize::normalize_protocol_node;
+use crate::subscription::warnings::{ImportWarning, ImportWarningCode, push_import_warning};
 
 /// Returns `true` when `root` looks like a SIP008 JSON object (`{"servers": [...]}`).
 pub fn is_sip008_json_root(root: &Value) -> bool {
@@ -41,116 +43,26 @@ pub fn parse_sip008_json_value(
         ));
     };
 
-    let mut nodes = Vec::with_capacity(servers.len().min(MAX_SUBSCRIPTION_NODES));
-    for item in servers {
-        let Some(entry) = item.as_object() else {
-            return Err(ConfigError::ParseError(
-                "SIP008 server entry must be a JSON object".to_string(),
-            ));
-        };
-        if nodes.len() >= MAX_SUBSCRIPTION_NODES {
-            return Err(ConfigError::ParseError(format!(
-                "SIP008 JSON exceeds maximum {MAX_SUBSCRIPTION_NODES} servers"
-            )));
-        }
-        let server = entry
-            .get("server")
-            .and_then(Value::as_str)
-            .ok_or_else(|| ConfigError::ParseError("SIP008 server missing 'server'".to_string()))?
-            .to_string();
-        let port = entry
-            .get("server_port")
-            .and_then(Value::as_u64)
-            .and_then(|p| u16::try_from(p).ok())
-            .filter(|&p| p > 0)
-            .ok_or_else(|| {
-                ConfigError::ParseError(format!("SIP008 invalid server_port for '{server}'"))
-            })?;
-        let method = entry
-            .get("method")
-            .and_then(Value::as_str)
-            .map(str::trim)
-            .filter(|s| !s.is_empty())
-            .ok_or_else(|| {
-                ConfigError::ParseError(format!("SIP008 missing method for '{server}'"))
-            })?;
-        if has_control_char(method) {
-            return Err(ConfigError::ParseError(
-                "SIP008 method contains forbidden control characters".to_string(),
-            ));
-        }
-        let password = entry
-            .get("password")
-            .and_then(Value::as_str)
-            .filter(|s| !s.is_empty())
-            .ok_or_else(|| {
-                ConfigError::ParseError(format!("SIP008 missing password for '{server}'"))
-            })?;
-        if has_control_char(password) {
-            return Err(ConfigError::ParseError(
-                "SIP008 password contains forbidden control characters".to_string(),
-            ));
-        }
+    if servers.len() > MAX_SUBSCRIPTION_NODES {
+        return Err(ConfigError::ParseError(format!(
+            "SIP008 JSON exceeds maximum {MAX_SUBSCRIPTION_NODES} servers"
+        )));
+    }
 
-        let name = entry
-            .get("remarks")
-            .and_then(Value::as_str)
-            .filter(|s| !s.trim().is_empty())
-            .or_else(|| {
-                entry
-                    .get("id")
-                    .and_then(Value::as_str)
-                    .filter(|s| !s.trim().is_empty())
-            })
-            .map(String::from)
-            .unwrap_or_else(|| format!("ss-{server}:{port}"));
-        if has_control_char(&name) {
-            return Err(ConfigError::ParseError(
-                "SIP008 remarks/id contains forbidden control characters".to_string(),
-            ));
-        }
-
-        let mut opts = BTreeMap::new();
-        set_opt(&mut opts, "cipher", method);
-        if let Some(plugin) = entry
-            .get("plugin")
-            .and_then(Value::as_str)
-            .filter(|s| !s.trim().is_empty())
-        {
-            if has_control_char(plugin) {
-                return Err(ConfigError::ParseError(
-                    "SIP008 plugin contains forbidden control characters".to_string(),
-                ));
+    let mut nodes = Vec::with_capacity(servers.len());
+    let mut import_warnings = Vec::new();
+    let mut skipped_nodes = 0usize;
+    for (idx, item) in servers.iter().enumerate() {
+        match parse_sip008_server(item, idx) {
+            Ok(mut node) => {
+                normalize_protocol_node(&mut node);
+                nodes.push(node);
             }
-            set_opt(&mut opts, "plugin", plugin.trim());
-        }
-        if let Some(plugin_opts) = entry
-            .get("plugin_opts")
-            .and_then(Value::as_str)
-            .filter(|s| !s.trim().is_empty())
-        {
-            if has_control_char(plugin_opts) {
-                return Err(ConfigError::ParseError(
-                    "SIP008 plugin_opts contains forbidden control characters".to_string(),
-                ));
+            Err(warn) => {
+                skipped_nodes += 1;
+                push_import_warning(&mut import_warnings, warn);
             }
-            set_opt(&mut opts, "plugin_opts", plugin_opts.trim());
         }
-        strip_reserved_transport_options(&mut opts);
-
-        let protocol = if method.starts_with("2022-") {
-            OutboundProtocol::Shadowsocks2022
-        } else {
-            OutboundProtocol::Shadowsocks
-        };
-        nodes.push(OutboundNode::new(
-            name,
-            protocol,
-            server,
-            port,
-            Some(password.to_string()),
-            opts,
-        ));
     }
 
     if nodes.is_empty() {
@@ -175,9 +87,134 @@ pub fn parse_sip008_json_value(
             nodes,
             general,
             legacy_warnings,
+            import_warnings,
+            skipped_nodes,
             ..Default::default()
         },
         bytes_used,
         bytes_remaining,
+    ))
+}
+
+fn parse_sip008_server(item: &Value, index: usize) -> Result<OutboundNode, ImportWarning> {
+    let Some(entry) = item.as_object() else {
+        return Err(ImportWarning::sanitized(
+            ImportWarningCode::MalformedNode,
+            index,
+            None,
+            "SIP008 server entry is not a JSON object",
+        ));
+    };
+    let raw_name = entry
+        .get("remarks")
+        .and_then(Value::as_str)
+        .filter(|s| !s.trim().is_empty())
+        .or_else(|| {
+            entry
+                .get("id")
+                .and_then(Value::as_str)
+                .filter(|s| !s.trim().is_empty())
+        });
+    let Some(server) = entry
+        .get("server")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(String::from)
+    else {
+        return Err(ImportWarning::sanitized(
+            ImportWarningCode::EmptyHost,
+            index,
+            raw_name,
+            "SIP008 server missing or empty host",
+        ));
+    };
+    let Some(port) = entry
+        .get("server_port")
+        .and_then(Value::as_u64)
+        .and_then(|p| u16::try_from(p).ok())
+        .filter(|&p| p > 0)
+    else {
+        return Err(ImportWarning::sanitized(
+            ImportWarningCode::InvalidPort,
+            index,
+            raw_name,
+            "SIP008 server has invalid server_port",
+        ));
+    };
+    let Some(method) = entry
+        .get("method")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    else {
+        return Err(ImportWarning::sanitized(
+            ImportWarningCode::MalformedNode,
+            index,
+            raw_name,
+            "SIP008 server missing cipher method",
+        ));
+    };
+    let Some(password) = entry
+        .get("password")
+        .and_then(Value::as_str)
+        .filter(|s| !s.is_empty())
+    else {
+        return Err(ImportWarning::sanitized(
+            ImportWarningCode::MalformedNode,
+            index,
+            raw_name,
+            "SIP008 server missing password",
+        ));
+    };
+    let name = raw_name
+        .map(String::from)
+        .unwrap_or_else(|| format!("ss-{server}:{port}"));
+    if has_control_char(&name)
+        || has_control_char(&server)
+        || has_control_char(method)
+        || has_control_char(password)
+    {
+        return Err(ImportWarning::sanitized(
+            ImportWarningCode::ControlCharRejected,
+            index,
+            None,
+            "SIP008 server field contains forbidden control characters",
+        ));
+    }
+
+    let mut opts = BTreeMap::new();
+    set_opt(&mut opts, "cipher", method);
+    for key in ["plugin", "plugin_opts"] {
+        if let Some(val) = entry
+            .get(key)
+            .and_then(Value::as_str)
+            .filter(|s| !s.trim().is_empty())
+        {
+            if has_control_char(val) {
+                return Err(ImportWarning::sanitized(
+                    ImportWarningCode::ControlCharRejected,
+                    index,
+                    Some(&name),
+                    "SIP008 plugin option contains forbidden control characters",
+                ));
+            }
+            set_opt(&mut opts, key, val.trim());
+        }
+    }
+    strip_reserved_transport_options(&mut opts);
+
+    let protocol = if method.starts_with("2022-") {
+        OutboundProtocol::Shadowsocks2022
+    } else {
+        OutboundProtocol::Shadowsocks
+    };
+    Ok(OutboundNode::new(
+        name,
+        protocol,
+        server,
+        port,
+        Some(password.to_string()),
+        opts,
     ))
 }

@@ -8,9 +8,13 @@
 //! 5. Base64-encoded or plaintext multi-line share URIs (also unwraps Base64-wrapped structured payloads)
 
 pub mod guard;
+pub mod normalize;
+mod normalize_proto;
 pub mod singbox;
+mod singbox_opts;
 mod singbox_rules;
 pub mod sip008;
+pub mod warnings;
 
 use serde::{Serialize, Serializer};
 use serde_json::Value;
@@ -20,7 +24,7 @@ use crate::config::legacy::{ImportReport, LegacyWeakCryptoWarning, detect_legacy
 use crate::config::surge::{
     SurgeProxyGroup, SurgeRule, is_surge_or_shadowrocket_conf, parse_surge_conf,
 };
-use crate::config::uri::{decode_base64_flexible, parse_share_uri};
+use crate::config::uri::decode_base64_flexible;
 use crate::config::{
     ConfigError, OutboundNode, is_hard_info_placeholder_node, is_info_placeholder_name,
     is_reserved_outbound_name,
@@ -34,8 +38,16 @@ pub use guard::{
     validate_and_sanitize_node_with_loopback, validate_imported_node_host,
     validate_imported_node_host_with_loopback,
 };
+pub use normalize::{
+    PortRange, normalize_alpn_str, normalize_protocol_node, parse_bounded_timeout_ms,
+    parse_port_ranges,
+};
 pub use singbox::{parse_singbox_json_report, parse_singbox_json_value};
 pub use sip008::{is_sip008_json_root, parse_sip008_json_report, parse_sip008_json_value};
+pub use warnings::{
+    ImportWarning, ImportWarningCode, MAX_IMPORT_WARNINGS, classify_node_error,
+    push_import_warning, sanitize_warning_node_name,
+};
 
 /// Auto-detected subscription format (RSI #06 Serialize-only).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize)]
@@ -97,6 +109,8 @@ pub struct SubscriptionImportResult {
     pub skipped_count: usize,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub warnings: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub structured_warnings: Vec<ImportWarning>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub legacy_warnings: Vec<LegacyWeakCryptoWarning>,
 }
@@ -224,23 +238,44 @@ pub fn import_subscription_with_options(
     };
     let mut accepted = Vec::with_capacity(report.nodes.len());
     let mut filtered_info_count = 0usize;
-    let mut skipped_count = 0usize;
+    let mut skipped_count = report.skipped_nodes;
+    let mut structured_warnings = Vec::new();
     let mut warnings = Vec::new();
 
-    for mut node in report.nodes {
+    for w in report.import_warnings {
+        if warnings.len() < MAX_IMPORT_WARNINGS {
+            warnings.push(w.summary_line());
+        }
+        push_import_warning(&mut structured_warnings, w);
+    }
+
+    for (idx, mut node) in report.nodes.into_iter().enumerate() {
         if has_control_char(&node.name) || has_control_char(&node.server) {
-            return Err(ConfigError::ParseError(
-                "node name or server contains forbidden control characters".to_string(),
-            ));
+            skipped_count += 1;
+            let w = ImportWarning::sanitized(
+                ImportWarningCode::ControlCharRejected,
+                idx,
+                None,
+                "node name or server contains forbidden control characters",
+            );
+            if warnings.len() < MAX_IMPORT_WARNINGS {
+                warnings.push(w.summary_line());
+            }
+            push_import_warning(&mut structured_warnings, w);
+            continue;
         }
         if is_reserved_outbound_name(&node.name) {
             skipped_count += 1;
-            if warnings.len() < 16 {
-                warnings.push(format!(
-                    "skipped reserved built-in outbound name '{}'",
-                    node.name
-                ));
+            let w = ImportWarning::sanitized(
+                ImportWarningCode::ReservedOutboundName,
+                idx,
+                Some(&node.name),
+                "skipped reserved built-in outbound name",
+            );
+            if warnings.len() < MAX_IMPORT_WARNINGS {
+                warnings.push(w.summary_line());
             }
+            push_import_warning(&mut structured_warnings, w);
             continue;
         }
         let is_info = is_info_placeholder_name(&node.name) || is_hard_info_placeholder_node(&node);
@@ -251,7 +286,17 @@ pub fn import_subscription_with_options(
                 continue;
             }
         }
-        validate_and_sanitize_node(&mut node, opts.reject_non_global_hosts)?;
+        if let Err(err) = validate_and_sanitize_node(&mut node, opts.reject_non_global_hosts) {
+            skipped_count += 1;
+            let (code, reason) = classify_node_error(&err);
+            let w = ImportWarning::sanitized(code, idx, Some(&node.name), reason);
+            if warnings.len() < MAX_IMPORT_WARNINGS {
+                warnings.push(w.summary_line());
+            }
+            push_import_warning(&mut structured_warnings, w);
+            continue;
+        }
+        normalize_protocol_node(&mut node);
         accepted.push(node);
     }
 
@@ -262,10 +307,17 @@ pub fn import_subscription_with_options(
     }
 
     let legacy_warnings = detect_legacy_warnings(&accepted);
-    for lw in &legacy_warnings {
-        if warnings.len() < 16 {
-            warnings.push(format!("{}: {}", lw.node_name, lw.code));
+    for (idx, lw) in legacy_warnings.iter().enumerate() {
+        let w = ImportWarning::sanitized(
+            ImportWarningCode::LegacyWeakCrypto,
+            idx,
+            Some(&lw.node_name),
+            &lw.code,
+        );
+        if warnings.len() < MAX_IMPORT_WARNINGS {
+            warnings.push(w.summary_line());
         }
+        push_import_warning(&mut structured_warnings, w);
     }
 
     Ok(SubscriptionImportResult {
@@ -277,6 +329,7 @@ pub fn import_subscription_with_options(
         filtered_info_count,
         skipped_count,
         warnings,
+        structured_warnings,
         legacy_warnings,
     })
 }
@@ -335,38 +388,8 @@ fn try_parse_plain(trimmed: &str) -> Result<Option<RawParsedSub>, ConfigError> {
         )));
     }
     if trimmed.contains("://") {
-        let nodes = parse_uri_lines_strict(trimmed)?;
-        let report = ImportReport {
-            format: "uri_bundle".to_string(),
-            nodes,
-            ..Default::default()
-        };
+        let report = warnings::parse_uri_lines_tolerant(trimmed)?;
         return Ok(Some((SubscriptionFormat::UriBundle, report, None, None)));
     }
     Ok(None)
-}
-
-fn parse_uri_lines_strict(text: &str) -> Result<Vec<OutboundNode>, ConfigError> {
-    let mut nodes = Vec::new();
-    for line in text.lines() {
-        let l = line.trim();
-        if l.is_empty() || l.starts_with('#') {
-            continue;
-        }
-        if has_control_char(l) {
-            return Err(ConfigError::ParseError(
-                "URI line contains forbidden control characters".to_string(),
-            ));
-        }
-        if nodes.len() >= MAX_SUBSCRIPTION_NODES {
-            return Err(ConfigError::ParseError(format!(
-                "URI subscription exceeds maximum {MAX_SUBSCRIPTION_NODES} nodes"
-            )));
-        }
-        nodes.push(parse_share_uri(l)?);
-    }
-    if nodes.is_empty() {
-        return Err(ConfigError::ParseError("no share URIs found".to_string()));
-    }
-    Ok(nodes)
 }

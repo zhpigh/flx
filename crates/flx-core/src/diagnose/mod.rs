@@ -1,3 +1,5 @@
+pub mod prober;
+
 use std::net::IpAddr;
 use std::time::{Duration, Instant};
 
@@ -11,6 +13,12 @@ use crate::dns::FakeIpPool;
 use crate::host::contains_forbidden_host_char;
 use crate::outbound::{DialerRegistry, OutboundError, TargetAddr, build_outbound};
 use crate::routing::{RouteQuery, RoutingEngine};
+
+pub use prober::{
+    DEFAULT_PROBE_CONCURRENCY, DEFAULT_PROBE_TIMEOUT_MS, MAX_PROBE_CONCURRENCY,
+    MAX_PROBE_TIMEOUT_MS, MIN_PROBE_TIMEOUT_MS, NodeProbeResult, ProbeLatency, TcpLatencyProber,
+    TcpLatencyProberConfig, apply_probe_results_to_scorer,
+};
 
 /// Structured step in a single-URL diagnostic trace.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -220,7 +228,10 @@ pub async fn diagnose_url_with_registry(
 
     let (outcome, probe_ok, latency_ms, advice_key, advice_params, diagnostic) = match probe_res {
         Ok(Ok(_stream)) => {
-            let elapsed = started.elapsed().as_millis() as u64;
+            let elapsed = ProbeLatency::from_elapsed(started.elapsed())
+                .millis()
+                .map(u64::from)
+                .unwrap_or(1);
             let elapsed_s = elapsed.to_string();
             let (_, msg) = ctx.catalog.render(
                 ctx.locale_pref,

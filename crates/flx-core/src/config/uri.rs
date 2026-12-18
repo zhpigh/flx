@@ -16,7 +16,7 @@ pub fn parse_share_uri(raw: &str) -> Result<OutboundNode, ConfigError> {
         .ok_or_else(|| ConfigError::ParseError("missing scheme://".to_string()))?;
     let scheme = scheme_raw.to_ascii_lowercase();
 
-    match scheme.as_str() {
+    let mut node = match scheme.as_str() {
         "vless" => parse_standard_uri(rest, OutboundProtocol::Vless, 443),
         "hysteria2" | "hy2" => parse_standard_uri(rest, OutboundProtocol::Hysteria2, 443),
         "tuic" => parse_standard_uri(rest, OutboundProtocol::Tuic, 443),
@@ -36,7 +36,14 @@ pub fn parse_share_uri(raw: &str) -> Result<OutboundNode, ConfigError> {
         other => Err(ConfigError::ParseError(format!(
             "unsupported URI scheme: {other}"
         ))),
+    }?;
+    if node.port == 0 {
+        return Err(ConfigError::ParseError(
+            "invalid port 0 in share URI".to_string(),
+        ));
     }
+    crate::subscription::normalize::normalize_protocol_node(&mut node);
+    Ok(node)
 }
 
 fn parse_standard_uri(

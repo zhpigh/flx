@@ -22,6 +22,8 @@ use crate::config::{
     ConfigError, OutboundNode, OutboundProtocol, strip_reserved_transport_options,
 };
 use crate::subscription::guard::{MAX_SUBSCRIPTION_NODES, MAX_SUBSCRIPTION_RULES};
+use crate::subscription::normalize::normalize_protocol_node;
+use crate::subscription::warnings::{ImportWarning, ImportWarningCode, push_import_warning};
 
 /// Full Clash/Mihomo YAML importer extracting `proxies`, `proxy-groups`, `proxy-providers`,
 /// `rule-providers`, `rules`, and validated `dialer-proxy` chains.
@@ -38,14 +40,24 @@ pub fn parse_clash_yaml_report(text: &str) -> Result<ImportReport, ConfigError> 
         None => Vec::new(),
     };
     let mut nodes = Vec::new();
-    for map in raw_proxies {
-        if let Some(node) = build_clash_node(map)? {
-            if nodes.len() >= MAX_SUBSCRIPTION_NODES {
-                return Err(ConfigError::ParseError(format!(
-                    "Clash YAML exceeds maximum {MAX_SUBSCRIPTION_NODES} proxies"
-                )));
+    let mut import_warnings = Vec::new();
+    let mut skipped_nodes = 0usize;
+    for (idx, map) in raw_proxies.into_iter().enumerate() {
+        match build_clash_node(map, idx) {
+            Ok(Some(mut node)) => {
+                if nodes.len() >= MAX_SUBSCRIPTION_NODES {
+                    return Err(ConfigError::ParseError(format!(
+                        "Clash YAML exceeds maximum {MAX_SUBSCRIPTION_NODES} proxies"
+                    )));
+                }
+                normalize_protocol_node(&mut node);
+                nodes.push(node);
             }
-            nodes.push(node);
+            Ok(None) => {}
+            Err(warn) => {
+                skipped_nodes += 1;
+                push_import_warning(&mut import_warnings, warn);
+            }
         }
     }
 
@@ -106,29 +118,55 @@ pub fn parse_clash_yaml_report(text: &str) -> Result<ImportReport, ConfigError> 
         rule_providers,
         dialer_chains,
         legacy_warnings,
+        import_warnings,
+        skipped_nodes,
         ..Default::default()
     })
 }
 
 fn build_clash_node(
     mut map: BTreeMap<String, String>,
-) -> Result<Option<OutboundNode>, ConfigError> {
-    let kind = map.remove("type").unwrap_or_default();
-    let Some(mut protocol) = map_protocol_name(&kind) else {
-        return Ok(None);
-    };
-    let name = map
+    index: usize,
+) -> Result<Option<OutboundNode>, ImportWarning> {
+    let name_opt = map
         .remove("name")
         .map(|s| s.trim().to_string())
-        .filter(|s| !s.is_empty())
-        .unwrap_or_else(|| "clash-node".to_string());
+        .filter(|s| !s.is_empty());
+    let kind = map.remove("type").unwrap_or_default();
+    let kind_norm = kind.trim().to_ascii_lowercase();
+    if matches!(kind_norm.as_str(), "direct" | "reject" | "block") {
+        return Ok(None);
+    }
+    let Some(mut protocol) = map_protocol_name(&kind_norm) else {
+        return Err(ImportWarning::sanitized(
+            ImportWarningCode::UnsupportedProtocol,
+            index,
+            name_opt.as_deref(),
+            "unsupported Clash proxy protocol type",
+        ));
+    };
+    let name = name_opt.unwrap_or_else(|| "clash-node".to_string());
     let server = map.remove("server").unwrap_or_default();
-    let port = map
+    if server.trim().is_empty() {
+        return Err(ImportWarning::sanitized(
+            ImportWarningCode::EmptyHost,
+            index,
+            Some(&name),
+            "missing or empty Clash proxy server",
+        ));
+    }
+    let Some(port) = map
         .remove("port")
-        .and_then(|p| p.parse::<u16>().ok())
-        .ok_or_else(|| {
-            ConfigError::ParseError(format!("missing valid port in Clash proxy '{name}'"))
-        })?;
+        .and_then(|p| p.trim().parse::<u16>().ok())
+        .filter(|&p| p > 0)
+    else {
+        return Err(ImportWarning::sanitized(
+            ImportWarningCode::InvalidPort,
+            index,
+            Some(&name),
+            "missing or invalid port in Clash proxy",
+        ));
+    };
 
     normalize_clash_nested_opts(&mut map);
     strip_reserved_transport_options(&mut map);

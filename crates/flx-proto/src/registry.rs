@@ -117,8 +117,8 @@ impl OutboundDialer for VlessDialer {
         let flow = node
             .transport_options
             .get("flow")
-            .map(|s| s.trim().to_string())
-            .filter(|s| !s.is_empty());
+            .map(|s| s.trim().to_ascii_lowercase())
+            .filter(|s| !s.is_empty() && s != "none");
         let transport = build_stream_transport(node, false);
         Ok(Arc::new(VlessOutbound::with_transport(
             node.name.clone(),

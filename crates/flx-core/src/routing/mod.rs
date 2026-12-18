@@ -12,6 +12,7 @@ pub mod failover;
 pub mod geo_update;
 pub mod geosite;
 mod geosite_io;
+pub mod hot_reload;
 pub mod multi_exit_planner;
 mod multi_exit_types;
 pub mod node_policy;
@@ -80,6 +81,10 @@ pub use geo_update::{
 pub use geosite::{
     GeoPackSnapshot, GeoPackSource, GeoPackStatusView, GeoPackStore, MAX_GEO_PACK_BYTES,
     MAX_GEO_PACK_ENTRIES, MAX_GEO_TAGS, load_geo_pack_with_recovery, save_geo_pack_atomic,
+};
+pub use hot_reload::{
+    AtomicRuleSet, ConnectionRouteChange, RouteHotReloadDiff, RuleSet, diff_affected_connections,
+    should_close_on_route_change,
 };
 pub use multi_exit_planner::{
     ActiveExitGroupSummary, ActiveExitSummary, BorrowedCircleSummary, CircleIsolationContext,

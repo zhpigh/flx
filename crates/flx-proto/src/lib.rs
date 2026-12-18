@@ -90,7 +90,10 @@ pub use anytls_wire::{
     ANYTLS_FRAME_HEADER_LEN, anytls_password_hash, encode_anytls_handshake, encode_settings_map,
     parse_settings_map, read_anytls_handshake,
 };
-pub use builder::{build_proto_outbound, build_stream_transport};
+pub use builder::{
+    build_proto_outbound, build_stream_transport, normalized_connect_timeout,
+    normalized_dialer_proxy, normalized_port_ranges,
+};
 pub use dns_client::{DnsClient, DnsUpstream, LocalDnsServer};
 pub use dns_wire::{DnsAnswer, DnsRecordType};
 pub use enterprise::{OvpnConfig, OvpnOpcode, OvpnPacket, OvpnProto};

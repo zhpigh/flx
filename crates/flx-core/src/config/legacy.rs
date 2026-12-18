@@ -6,6 +6,7 @@ use crate::config::clash_providers::{ClashProxyProvider, ClashRuleProvider, Dial
 use crate::config::surge::{SurgeProxyGroup, SurgeRule};
 use crate::config::wg_quick::WgQuickConfig;
 use crate::config::{ConfigError, OutboundNode, OutboundProtocol};
+use crate::subscription::warnings::ImportWarning;
 
 /// Maximum config payload accepted by Wave 5 importers (1 MiB, prevents remote OOM under L-007).
 pub const MAX_IMPORT_PAYLOAD_BYTES: usize = 1024 * 1024;
@@ -45,6 +46,14 @@ pub struct ImportReport {
     pub wg_quick: Option<WgQuickConfig>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub legacy_warnings: Vec<LegacyWeakCryptoWarning>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub import_warnings: Vec<ImportWarning>,
+    #[serde(default, skip_serializing_if = "is_zero_usize")]
+    pub skipped_nodes: usize,
+}
+
+fn is_zero_usize(v: &usize) -> bool {
+    *v == 0
 }
 
 fn serialize_redacted_nodes<S: Serializer>(

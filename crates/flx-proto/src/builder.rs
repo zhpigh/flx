@@ -1,9 +1,14 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
+use std::time::Duration;
 
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use flx_core::outbound::TcpTransport;
+use flx_core::subscription::normalize::{
+    MAX_CONNECT_TIMEOUT_MS, MIN_CONNECT_TIMEOUT_MS, PortRange, normalize_alpn_str,
+    parse_bounded_timeout_ms, parse_port_ranges,
+};
 use flx_core::{Outbound, OutboundNode, Transport};
 
 use crate::registry::global_dialer_registry;
@@ -143,19 +148,20 @@ pub(crate) fn extract_reality_params(node: &OutboundNode) -> RealityParams {
     let pbk = opts
         .get("reality_public_key")
         .or_else(|| opts.get("pbk"))
-        .cloned()
+        .map(|s| s.trim().to_string())
         .unwrap_or_default();
     let sid = opts
         .get("reality_short_id")
         .or_else(|| opts.get("sid"))
-        .cloned()
+        .map(|s| s.trim().to_string())
         .unwrap_or_default();
     let fp = opts
         .get("fp")
         .or_else(|| opts.get("client-fingerprint"))
         .or_else(|| opts.get("client_fingerprint"))
         .or_else(|| opts.get("fingerprint"))
-        .cloned()
+        .map(|s| s.trim().to_ascii_lowercase())
+        .filter(|s| !s.is_empty())
         .unwrap_or_else(|| "chrome".to_string());
     RealityParams {
         public_key: pbk,
@@ -170,15 +176,64 @@ fn resolve_sni(node: &OutboundNode) -> String {
     opts.get("sni")
         .or_else(|| opts.get("servername"))
         .or_else(|| opts.get("server_name"))
-        .cloned()
+        .or_else(|| opts.get("peer"))
+        .map(|s| s.trim().to_string())
         .filter(|s| !s.is_empty())
         .unwrap_or_else(|| {
-            if node.server.is_empty() {
+            if node.server.trim().is_empty() {
                 "localhost".to_string()
             } else {
-                node.server.clone()
+                node.server.trim().to_string()
             }
         })
+}
+
+/// Extract canonical `dialer_proxy` chain target from an `OutboundNode` across Clash/Sing-box/Surge keys.
+pub fn normalized_dialer_proxy(node: &OutboundNode) -> Option<String> {
+    let opts = &node.transport_options;
+    [
+        "dialer_proxy",
+        "dialer-proxy",
+        "detour",
+        "underlying-proxy",
+        "underlying_proxy",
+    ]
+    .iter()
+    .find_map(|k| opts.get(*k))
+    .map(|v| v.trim())
+    .filter(|v| !v.is_empty())
+    .map(String::from)
+}
+
+/// Extract validated port hopping ranges (`1..=65535`) from an `OutboundNode` (`port_ranges` / `ports` / `mport`).
+pub fn normalized_port_ranges(node: &OutboundNode) -> Vec<PortRange> {
+    let opts = &node.transport_options;
+    ["port_ranges", "ports", "mport"]
+        .iter()
+        .find_map(|k| opts.get(*k))
+        .map(|raw| parse_port_ranges(raw))
+        .unwrap_or_default()
+}
+
+/// Extract bounded connect timeout (`100ms..=60s`) from an `OutboundNode`.
+pub fn normalized_connect_timeout(node: &OutboundNode) -> Option<Duration> {
+    let opts = &node.transport_options;
+    if let Some(ms) = opts
+        .get("connect_timeout_ms")
+        .and_then(|v| v.trim().parse::<u64>().ok())
+        .filter(|&v| v > 0)
+    {
+        return Some(Duration::from_millis(
+            ms.clamp(MIN_CONNECT_TIMEOUT_MS, MAX_CONNECT_TIMEOUT_MS),
+        ));
+    }
+    ["connect_timeout", "connect-timeout", "timeout"]
+        .iter()
+        .find_map(|k| opts.get(*k))
+        .and_then(|raw| {
+            parse_bounded_timeout_ms(raw, MIN_CONNECT_TIMEOUT_MS, MAX_CONNECT_TIMEOUT_MS)
+        })
+        .map(Duration::from_millis)
 }
 
 pub(crate) fn build_tls_config(node: &OutboundNode, default_alpn: &[&str]) -> TlsConfig {
@@ -186,11 +241,9 @@ pub(crate) fn build_tls_config(node: &OutboundNode, default_alpn: &[&str]) -> Tl
     let sni = resolve_sni(node);
     let mut tls = TlsConfig::new(sni);
 
-    if let Some(raw_alpn) = opts.get("alpn") {
-        let parsed: Vec<Vec<u8>> = raw_alpn
+    if let Some(clean_alpn) = opts.get("alpn").and_then(|raw| normalize_alpn_str(raw)) {
+        let parsed: Vec<Vec<u8>> = clean_alpn
             .split(',')
-            .map(str::trim)
-            .filter(|s| !s.is_empty())
             .map(|s| s.as_bytes().to_vec())
             .collect();
         if !parsed.is_empty() {

@@ -18,6 +18,8 @@ use crate::routing::RouteRule;
 use crate::subscription::guard::{
     MAX_SUBSCRIPTION_NODES, MAX_SUBSCRIPTION_RULES, has_control_char,
 };
+use crate::subscription::normalize::normalize_protocol_node;
+use crate::subscription::warnings::{ImportWarning, ImportWarningCode, push_import_warning};
 
 /// Parsed `[Proxy Group]` entry from a Shadowrocket / Surge `.conf` file.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -96,6 +98,7 @@ pub fn parse_surge_conf(raw: &str) -> Result<ImportReport, ConfigError> {
         Vec::new(),
         Vec::new(),
     );
+    let (mut import_warnings, mut seen_proxies, mut skipped_nodes) = (Vec::new(), 0usize, 0usize);
 
     for line in raw.lines() {
         let cleaned = strip_surge_comment(line).trim();
@@ -124,13 +127,23 @@ pub fn parse_surge_conf(raw: &str) -> Result<ImportReport, ConfigError> {
                 }
             }
             Section::Proxy => {
-                if let Some(node) = parse_proxy_line(cleaned)? {
-                    if nodes.len() >= MAX_SUBSCRIPTION_NODES {
-                        return Err(ConfigError::ParseError(format!(
-                            "Surge/Shadowrocket config exceeds maximum {MAX_SUBSCRIPTION_NODES} proxies"
-                        )));
+                if seen_proxies >= MAX_SUBSCRIPTION_NODES {
+                    return Err(ConfigError::ParseError(format!(
+                        "Surge/Shadowrocket config exceeds maximum {MAX_SUBSCRIPTION_NODES} proxies"
+                    )));
+                }
+                let idx = seen_proxies;
+                seen_proxies += 1;
+                match parse_proxy_line(cleaned, idx) {
+                    Ok(Some(mut node)) => {
+                        normalize_protocol_node(&mut node);
+                        nodes.push(node);
                     }
-                    nodes.push(node);
+                    Ok(None) => {}
+                    Err(warn) => {
+                        skipped_nodes += 1;
+                        push_import_warning(&mut import_warnings, warn);
+                    }
                 }
             }
             Section::ProxyGroup => {
@@ -172,11 +185,13 @@ pub fn parse_surge_conf(raw: &str) -> Result<ImportReport, ConfigError> {
         rules,
         wg_quick: None,
         legacy_warnings,
+        import_warnings,
+        skipped_nodes,
         ..Default::default()
     })
 }
 
-fn parse_proxy_line(line: &str) -> Result<Option<OutboundNode>, ConfigError> {
+fn parse_proxy_line(line: &str, index: usize) -> Result<Option<OutboundNode>, ImportWarning> {
     let Some((name_raw, rhs_raw)) = line.split_once('=') else {
         return Ok(None);
     };
@@ -194,29 +209,48 @@ fn parse_proxy_line(line: &str) -> Result<Option<OutboundNode>, ConfigError> {
         return Ok(None);
     }
 
-    let mut protocol = map_surge_protocol(&kind).ok_or_else(|| {
-        ConfigError::ParseError(format!(
-            "unsupported Surge/Shadowrocket proxy type '{kind}'"
-        ))
-    })?;
+    let Some(mut protocol) = map_surge_protocol(&kind) else {
+        return Err(ImportWarning::sanitized(
+            ImportWarningCode::UnsupportedProtocol,
+            index,
+            Some(&name),
+            "unsupported Surge/Shadowrocket proxy protocol",
+        ));
+    };
 
     if fields.len() < 3 {
-        return Err(ConfigError::ParseError(format!(
-            "proxy '{name}' missing server or port"
-        )));
+        return Err(ImportWarning::sanitized(
+            ImportWarningCode::MalformedNode,
+            index,
+            Some(&name),
+            "Surge/Shadowrocket proxy missing server or port",
+        ));
     }
     let server = fields[1].trim().to_string();
     if has_control_char(&name) || has_control_char(&server) {
-        return Err(ConfigError::ParseError(format!(
-            "proxy '{name}' contains forbidden control characters"
-        )));
+        return Err(ImportWarning::sanitized(
+            ImportWarningCode::ControlCharRejected,
+            index,
+            None,
+            "Surge/Shadowrocket proxy contains forbidden control characters",
+        ));
     }
-    let port = fields[2]
-        .trim()
-        .parse::<u16>()
-        .ok()
-        .filter(|&p| p > 0)
-        .ok_or_else(|| ConfigError::ParseError(format!("invalid port for proxy '{name}'")))?;
+    if server.is_empty() {
+        return Err(ImportWarning::sanitized(
+            ImportWarningCode::EmptyHost,
+            index,
+            Some(&name),
+            "Surge/Shadowrocket proxy has empty server",
+        ));
+    }
+    let Some(port) = fields[2].trim().parse::<u16>().ok().filter(|&p| p > 0) else {
+        return Err(ImportWarning::sanitized(
+            ImportWarningCode::InvalidPort,
+            index,
+            Some(&name),
+            "Surge/Shadowrocket proxy has invalid port",
+        ));
+    };
 
     let mut opts = BTreeMap::new();
     let mut credential: Option<String> = None;

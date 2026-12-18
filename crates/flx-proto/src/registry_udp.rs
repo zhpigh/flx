@@ -46,10 +46,10 @@ impl OutboundDialer for Hysteria2Dialer {
         let tls = build_tls_config(node, &["h3"]);
         let mut brutal = BrutalConfig::default();
         if let Some(up) = parse_mbps_opt(&node.transport_options, &["up_mbps", "up"]) {
-            brutal.tx_bps = up.saturating_mul(1_000_000);
+            brutal.tx_bps = up.clamp(1, 100_000).saturating_mul(1_000_000);
         }
         if let Some(down) = parse_mbps_opt(&node.transport_options, &["down_mbps", "down"]) {
-            brutal.rx_bps = down.saturating_mul(1_000_000);
+            brutal.rx_bps = down.clamp(1, 100_000).saturating_mul(1_000_000);
         }
         Ok(Arc::new(
             Hysteria2Outbound::with_target(node.name.clone(), target, pw, brutal, tls)
@@ -75,6 +75,11 @@ impl OutboundDialer for TuicDialer {
     }
 
     fn build(&self, node: &OutboundNode) -> Result<Arc<dyn Outbound>, OutboundError> {
+        if node.server.trim().is_empty() || node.port == 0 {
+            return Err(OutboundError::HandshakeFailed(
+                "TUIC node missing valid server/port".to_string(),
+            ));
+        }
         let target = TargetAddr::Domain(node.server.clone(), node.port);
         let tls = build_tls_config(node, &["tuic"]);
         let raw_cred = node.credential_ref.as_deref().unwrap_or("");
