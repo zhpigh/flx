@@ -87,7 +87,7 @@ public enum BrainLiveNetworkClient {
             let effectiveUrl = url.isEmpty ? (SovereignBrainConfig.defaultCloudEndpointUrl(for: prov) ?? "") : url
             let res = await fetchModels(
                 provider: prov, baseUrl: effectiveUrl, apiKey: apiKey,
-                allowLoopback: allowLoopback, session: session
+                allowLoopback: allowLoopback || prov == "custom_openai", session: session
             )
             let tokRate: Double? = (res.status == "available" && (res.ttftMs ?? 0) > 0)
                 ? max(12.0, min(180.0, 24_000.0 / max(100.0, res.ttftMs ?? 300.0)))

@@ -132,22 +132,11 @@ extension FlxBrainSettingsUI {
             parts.append(flxText(note, 11, .regular, p.textSecondary).flxFixed(horizontal: false, vertical: true))
         }
         if !st.addFetchedModels.isEmpty {
-            let modelMenu = AnyView(
-                Menu {
-                    ForEach(st.addFetchedModels, id: \.id) { m in
-                        Button(m.displayName) { vm.brainState.addSelectedModelId = m.id; vm.brainState.notifyChange() }
-                    }
-                } label: {
-                    _bh(6, [
-                        flxText(st.addSelectedModelId.isEmpty ? loc.ui("brain.action.select_model") : st.addSelectedModelId, 11.5, .medium, p.textPrimary).flxLineLimit(1),
-                        flxSpacer(4),
-                        flxIcon("chevron.up.chevron.down", 9, .medium, p.textSecondary)
-                    ]).flxPad(.horizontal, 9).flxFrame(height: 28)
-                        .craftBoxSurface(fill: p.inputFill, border: p.hairline, radius: 7, lineWidth: 0.5)
-                }
-                .menuStyle(.borderlessButton).menuIndicator(.hidden)
-            )
-            parts.append(modelMenu)
+            let menuItems = st.addFetchedModels.map { m in
+                BrainMenuEntry(m.displayName) { vm.brainState.addSelectedModelId = m.id; vm.brainState.notifyChange() }
+            }
+            let title = st.addSelectedModelId.isEmpty ? loc.ui("brain.action.select_model") : st.addSelectedModelId
+            parts.append(brainDropdownMenu(title: title, items: menuItems, height: 28, fullWidth: true, palette: p))
         }
         parts.append(brainInputField(loc.ui("brain.action.manual_model_placeholder"), text: brainBind(vm, \.addManualModelInput), mono: true, height: 28, palette: p))
         parts.append(_bh(8, [

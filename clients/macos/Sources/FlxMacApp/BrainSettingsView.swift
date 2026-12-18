@@ -61,34 +61,61 @@ func brainInputField(_ placeholder: String, text: Binding<String>, secure: Bool 
     }
 }
 
+struct BrainMenuEntry {
+    let title: String
+    let destructive: Bool
+    let action: () -> Void
+    init(_ title: String, destructive: Bool = false, action: @escaping () -> Void) {
+        self.title = title; self.destructive = destructive; self.action = action
+    }
+}
+
+@MainActor @inline(never)
+func brainMenu(items: [BrainMenuEntry], label: AnyView, accessibilityLabel: String? = nil, fullWidth: Bool = false) -> AnyView {
+    let m = Menu {
+        ForEach(0..<items.count, id: \.self) { i in
+            let it = items[i]
+            Button(it.title, role: it.destructive ? .destructive : nil, action: it.action)
+        }
+    } label: { label }
+        .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
+    let sized = fullWidth ? AnyView(m) : AnyView(m.fixedSize())
+    if let a = accessibilityLabel { return AnyView(sized.accessibilityLabel(Text(a))) }
+    return sized
+}
+
+@MainActor @inline(never)
+func brainDropdownMenu(title: String, items: [BrainMenuEntry], height: CGFloat = 26, fullWidth: Bool = false, palette p: FlxCraftPalette) -> AnyView {
+    var row: [AnyView] = [flxText(title, 11.5, .regular, p.textPrimary).flxLineLimit(1)]
+    if fullWidth { row.append(flxSpacer(4)) }
+    row.append(flxIcon("chevron.up.chevron.down", 9, .medium, p.textSecondary))
+    let box = _bh(6, row).flxPad(.horizontal, 9).flxFrame(height: height)
+        .craftBoxSurface(fill: p.inputFill, border: p.hairline, radius: 7, lineWidth: 0.5)
+    return brainMenu(items: items, label: box, fullWidth: fullWidth)
+}
+
 @MainActor @inline(never)
 func brainEndpointMoreMenu(_ ep: BrainEndpointEntry, isPrimary: Bool, vm: AppViewModel, loc: GlobalLocaleStore, p: FlxCraftPalette) -> AnyView {
     let canBePrimary = ep.effectiveKind != .externalAgent && ep.enabled
-    return AnyView(
-        Menu {
-            Button(loc.ui("brain.action.edit")) { vm.beginEditingBrainEndpoint(ep.id) }
-            if canBePrimary && !isPrimary {
-                Button(loc.ui("brain.primary.set")) { vm.setBrainPrimary(ep.id) }
-            }
-            Button(loc.ui(ep.enabled ? "brain.action.disable" : "brain.action.enable")) {
-                vm.setBrainEndpointEnabled(ep.id, enabled: !ep.enabled)
-            }
-            Button(loc.ui("brain.share.action")) { vm.openBrainShareModal(endpointId: ep.id) }
-            Divider()
-            Button(loc.ui("brain.action.delete"), role: .destructive) {
-                vm.brainState.pendingDeleteEndpointId = ep.id
-                vm.brainState.notifyChange()
-            }
-        } label: {
-            flxIcon("ellipsis", 12, .medium, p.textSecondary)
-                .flxFrame(width: 26, height: 26)
-                .craftBoxSurface(fill: p.cardSecondary, border: p.hairline, radius: 7, lineWidth: 0.5)
-        }
-        .menuStyle(.borderlessButton)
-        .menuIndicator(.hidden)
-        .frame(width: 26, height: 26)
-        .accessibilityLabel(Text(loc.ui("brain.action.more")))
-    )
+    var entries: [BrainMenuEntry] = [
+        BrainMenuEntry(loc.ui("brain.action.edit")) { vm.beginEditingBrainEndpoint(ep.id) }
+    ]
+    if canBePrimary && !isPrimary {
+        entries.append(BrainMenuEntry(loc.ui("brain.primary.set")) { vm.setBrainPrimary(ep.id) })
+    }
+    entries.append(BrainMenuEntry(loc.ui(ep.enabled ? "brain.action.disable" : "brain.action.enable")) {
+        vm.setBrainEndpointEnabled(ep.id, enabled: !ep.enabled)
+    })
+    entries.append(BrainMenuEntry(loc.ui("brain.share.action")) { vm.openBrainShareModal(endpointId: ep.id) })
+    entries.append(BrainMenuEntry(loc.ui("brain.action.delete"), destructive: true) {
+        vm.brainState.pendingDeleteEndpointId = ep.id
+        vm.brainState.notifyChange()
+    })
+    let lbl = flxIcon("ellipsis", 12, .medium, p.textSecondary)
+        .flxFrame(width: 26, height: 26)
+        .craftBoxSurface(fill: p.cardSecondary, border: p.hairline, radius: 7, lineWidth: 0.5)
+    return brainMenu(items: entries, label: lbl, accessibilityLabel: loc.ui("brain.action.more"))
 }
 
 @MainActor @inline(never)

@@ -232,6 +232,17 @@ final class P0AiModelsBrainV1Tests: XCTestCase {
         vm.deleteBrainEndpoint(ep.id)
         XCTAssertTrue(SovereignBrainStore(fileURL: store.fileURL).current.endpoints.isEmpty)
         XCTAssertNil(vault.readSecret(ref: "\(ep.id):slot-primary"))
+
+        // Custom OpenAI-compatible local gateway works with default allowLoopback=false
+        let customModels = await vm.fetchCloudModelsPreview(provider: "custom_openai", baseUrl: baseUrl, apiKey: fakeSecret)
+        XCTAssertEqual(customModels.map(\.id), ["gpt-5.4", "gpt-4o-mini"])
+        let customEp = try XCTUnwrap(vm.saveAddedCloudEndpoint(
+            provider: "custom_openai", displayName: "Local Gateway", baseUrl: baseUrl, apiKey: fakeSecret,
+            selectedModelId: "gpt-5.4", fetchedModels: customModels, setAsPrimary: false
+        ))
+        let customProbe = await vm.probeBrainEndpointSpeed(endpointId: customEp.id, modelId: "gpt-5.4")
+        XCTAssertEqual(customProbe?.status, "available")
+        vm.deleteBrainEndpoint(customEp.id)
     }
 
     // 3. Multi-account slots & quota cooldown automatic failover + expiry recovery

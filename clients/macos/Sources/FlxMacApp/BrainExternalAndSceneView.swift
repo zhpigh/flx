@@ -93,27 +93,15 @@ extension FlxBrainSettingsUI {
                 }
                 return loc.ui("brain.scene.follow_primary")
             }()
-            let picker = AnyView(
-                Menu {
-                    Button(loc.ui("brain.scene.follow_primary")) {
-                        vm.setBrainScenarioSlot(slotKey, endpointId: nil)
-                    }
-                    if !candidates.isEmpty { Divider() }
-                    ForEach(candidates, id: \.id) { ep in
-                        Button(cleanBrandName(ep.displayName, provider: ep.provider)) {
-                            vm.setBrainScenarioSlot(slotKey, endpointId: ep.id)
-                        }
-                    }
-                } label: {
-                    _bh(6, [
-                        flxText(curLabel, 11.5, .regular, p.textPrimary).flxLineLimit(1),
-                        flxIcon("chevron.up.chevron.down", 9, .medium, p.textSecondary)
-                    ]).flxPad(.horizontal, 9).flxFrame(height: 26)
-                        .craftBoxSurface(fill: p.inputFill, border: p.hairline, radius: 7, lineWidth: 0.5)
-                }
-                .menuStyle(.borderlessButton)
-                .menuIndicator(.hidden)
-            )
+            var pickerItems: [BrainMenuEntry] = [
+                BrainMenuEntry(loc.ui("brain.scene.follow_primary")) { vm.setBrainScenarioSlot(slotKey, endpointId: nil) }
+            ]
+            for ep in candidates {
+                pickerItems.append(BrainMenuEntry(cleanBrandName(ep.displayName, provider: ep.provider)) {
+                    vm.setBrainScenarioSlot(slotKey, endpointId: ep.id)
+                })
+            }
+            let picker = brainDropdownMenu(title: curLabel, items: pickerItems, height: 26, fullWidth: false, palette: p)
             rows.append(_bh(10, [
                 _bv(1, [
                     flxText(loc.ui(titleKey), 12, .medium, p.textPrimary),

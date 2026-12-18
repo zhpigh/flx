@@ -82,8 +82,9 @@ public extension AppViewModel {
         guard let existing = brainState.config.endpoints.first(where: { $0.id == endpointId }) else { return false }
         let cleanName = _flxTrim(displayName)
         let cleanUrl = _flxTrim(baseUrl)
+        let effLoopback = allowLoopback || existing.provider.lowercased() == "custom_openai"
         if existing.effectiveKind == .cloudApi && !cleanUrl.isEmpty {
-            guard BrainCloudModelParser.isSafeCloudUrl(cleanUrl, allowLoopback: allowLoopback) else {
+            guard BrainCloudModelParser.isSafeCloudUrl(cleanUrl, allowLoopback: effLoopback) else {
                 brainState.cloudNotice = localeStore.ui("brain.cloud.invalid_url")
                 brainState.notifyChange()
                 return false
@@ -203,7 +204,8 @@ public extension AppViewModel {
         let prov = _flxTrim(provider).lowercased()
         let key = _flxTrim(apiKey)
         let effUrl = _flxTrim(baseUrl).isEmpty ? (SovereignBrainConfig.defaultCloudEndpointUrl(for: prov) ?? "") : _flxTrim(baseUrl)
-        guard BrainCloudModelParser.isSafeCloudUrl(effUrl, allowLoopback: allowLoopback) else {
+        let effLoopback = allowLoopback || prov == "custom_openai"
+        guard BrainCloudModelParser.isSafeCloudUrl(effUrl, allowLoopback: effLoopback) else {
             brainState.cloudNotice = localeStore.ui("brain.cloud.invalid_url")
             brainState.notifyChange()
             return []
@@ -218,7 +220,7 @@ public extension AppViewModel {
         brainState.notifyChange()
         let res = await BrainLiveNetworkClient.fetchModels(
             provider: prov, baseUrl: effUrl, apiKey: key.isEmpty ? nil : key,
-            allowLoopback: allowLoopback, session: session
+            allowLoopback: effLoopback, session: session
         )
         brainState.isFetchingModels = false
         if !res.models.isEmpty {
@@ -246,7 +248,8 @@ public extension AppViewModel {
     ) -> BrainEndpointEntry? {
         let prov = _flxTrim(provider).lowercased()
         let effUrl = _flxTrim(baseUrl).isEmpty ? (SovereignBrainConfig.defaultCloudEndpointUrl(for: prov) ?? "") : _flxTrim(baseUrl)
-        guard BrainCloudModelParser.isSafeCloudUrl(effUrl, allowLoopback: allowLoopback) else {
+        let effLoopback = allowLoopback || prov == "custom_openai"
+        guard BrainCloudModelParser.isSafeCloudUrl(effUrl, allowLoopback: effLoopback) else {
             brainState.cloudNotice = localeStore.ui("brain.cloud.invalid_url")
             brainState.notifyChange()
             return nil

@@ -3,7 +3,7 @@
 #
 # RSI #25 Fast (<10s) macOS Performance & Integrity Ratchet:
 # Verifies an existing flx.app bundle (dist or /Applications) for:
-#   1. Bundle size <= 6.00 MiB (6,291,456 bytes; Wave 75 calibrated ratchet, well below 10 MB redline)
+#   1. Bundle size <= 6.15 MiB (6,448,742 bytes; P0 sovereign.brain.v1 calibrated ratchet, well below 10 MB redline)
 #   2. __swift5_fieldmd reflection metadata intact
 #   3. Info.plist NSAppSleepDisabled = true (anti-App Nap)
 #   4. Real cold-start median < 100 ms & observable_reactive=true (headless, 0 popups)
@@ -31,7 +31,7 @@ if [[ -z "$APP_BUNDLE" ]]; then
     fi
 fi
 
-MAX_BUNDLE_BYTES=6291456  # 6.00 MiB = 6.00 * 1024 * 1024 (Wave 75 calibrated ratchet; well below 10 MB redline)
+MAX_BUNDLE_BYTES=6448742  # 6.15 MiB = 6.15 * 1024 * 1024 (P0 sovereign.brain.v1 calibrated ratchet; well below 10 MB redline)
 MAX_COLD_START_MS="100.0"
 
 hash_networksetup() {
@@ -52,7 +52,7 @@ LOCALES_DIR="$APP_BUNDLE/Contents/Resources/locales"
 [[ -x "$MACAPP_BIN" ]] || { echo "FAIL: Missing FlxMacApp binary at $MACAPP_BIN" >&2; exit 1; }
 [[ -f "$PLIST" ]] || { echo "FAIL: Missing Info.plist at $PLIST" >&2; exit 1; }
 
-# 1. Size <= 6.00 MiB
+# 1. Size <= 6.15 MiB
 BUNDLE_BYTES="$(python3 - "$APP_BUNDLE" <<'PY'
 import sys
 from pathlib import Path
@@ -62,7 +62,7 @@ PY
 )"
 BUNDLE_MIB="$(python3 -c "print(f'{int($BUNDLE_BYTES)/(1024*1024):.3f}')")"
 if [[ "$BUNDLE_BYTES" -gt "$MAX_BUNDLE_BYTES" ]]; then
-    echo "FAIL: flx.app size ${BUNDLE_MIB} MiB (${BUNDLE_BYTES} B) > 6.000 MiB limit" >&2
+    echo "FAIL: flx.app size ${BUNDLE_MIB} MiB (${BUNDLE_BYTES} B) > 6.150 MiB limit" >&2
     exit 1
 fi
 
@@ -143,4 +143,4 @@ if [[ "$HASH_BEFORE" != "$HASH_AFTER" ]]; then
 fi
 
 ELAPSED="$(python3 -c "import time; print(f'{time.perf_counter() - float($T_START):.2f}')")"
-echo "PASS perf-ratchet (${ELAPSED}s): app=${APP_BUNDLE} size=${BUNDLE_MIB}MiB(<=6.00MiB) codesign_id=dev.flx.macos __swift5_fieldmd=ok NSAppSleepDisabled=true ${BENCH_OUT} networksetup_sha256=${HASH_AFTER}"
+echo "PASS perf-ratchet (${ELAPSED}s): app=${APP_BUNDLE} size=${BUNDLE_MIB}MiB(<=6.15MiB) codesign_id=dev.flx.macos __swift5_fieldmd=ok NSAppSleepDisabled=true ${BENCH_OUT} networksetup_sha256=${HASH_AFTER}"

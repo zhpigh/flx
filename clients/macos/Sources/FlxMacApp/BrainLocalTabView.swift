@@ -112,24 +112,10 @@ extension FlxBrainSettingsUI {
     private static func localToolExpandedDrawer(_ ep: BrainEndpointEntry, vm: AppViewModel, loc: GlobalLocaleStore, p: FlxCraftPalette) -> AnyView {
         let cfg = vm.brainState.config
         let currentModelLabel = ep.selectedModel?.displayName ?? ep.selectedModelId ?? loc.ui("brain.action.select_model")
-        let modelMenu = AnyView(
-            Menu {
-                ForEach(ep.models, id: \.id) { mod in
-                    Button(mod.displayName) { vm.selectBrainModel(endpointId: ep.id, modelId: mod.id) }
-                }
-                if ep.models.isEmpty {
-                    Button(loc.ui("brain.action.edit")) { vm.beginEditingBrainEndpoint(ep.id) }
-                }
-            } label: {
-                _bh(6, [
-                    flxText(currentModelLabel, 11.5, .medium, p.textPrimary).flxLineLimit(1),
-                    flxIcon("chevron.up.chevron.down", 9, .medium, p.textSecondary)
-                ]).flxPad(.horizontal, 9).flxFrame(height: 26)
-                    .craftBoxSurface(fill: p.inputFill, border: p.hairline, radius: 7, lineWidth: 0.5)
-            }
-            .menuStyle(.borderlessButton)
-            .menuIndicator(.hidden)
-        )
+        let menuItems: [BrainMenuEntry] = ep.models.isEmpty
+            ? [BrainMenuEntry(loc.ui("brain.action.edit")) { vm.beginEditingBrainEndpoint(ep.id) }]
+            : ep.models.map { mod in BrainMenuEntry(mod.displayName) { vm.selectBrainModel(endpointId: ep.id, modelId: mod.id) } }
+        let modelMenu = brainDropdownMenu(title: currentModelLabel, items: menuItems, height: 26, fullWidth: false, palette: p)
 
         var items: [AnyView] = [
             _bh(8, [
