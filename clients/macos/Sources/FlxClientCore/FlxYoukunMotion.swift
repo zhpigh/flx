@@ -180,7 +180,7 @@ public final class FlxDockMotionPlayer {
     private let setContentView: @MainActor (NSView?) -> Void
     private let displayTile: @MainActor () -> Void
     private let tileSize: @MainActor () -> NSSize
-    private let resolveLiveTheme: @MainActor () -> SolidTheme
+    private var resolveLiveTheme: @MainActor () -> SolidTheme
 
     public init(
         iconSync: FlxRuntimeAppIconSync = .shared,
@@ -202,6 +202,10 @@ public final class FlxDockMotionPlayer {
         self.displayTile = displayTile
         self.tileSize = tileSize
         self.resolveLiveTheme = resolveLiveTheme
+    }
+
+    public func setLiveThemeResolver(_ resolver: @escaping @MainActor () -> SolidTheme) {
+        self.resolveLiveTheme = resolver
     }
 
     public func canTrigger(

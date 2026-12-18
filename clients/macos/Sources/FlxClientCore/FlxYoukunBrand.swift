@@ -301,7 +301,7 @@ public enum FlxYoukunBrand {
 }
 
 /// Single authoritative Dock icon theme state synchronizing `NSApp.applicationIconImage`
-/// and `NSApp.dockTile.display()` strictly from macOS system appearance (decoupled from in-app window theme).
+/// and `NSApp.dockTile.display()` from `themeController.resolvedTheme` (General -> Appearance).
 @MainActor
 public final class FlxRuntimeAppIconSync {
     public static let shared = FlxRuntimeAppIconSync()

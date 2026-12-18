@@ -64,7 +64,7 @@ public extension AppViewModel {
 
     func setThemePreference(_ pref: ThemePreference) async {
         themeController.setPreference(pref)
-        _ = FlxRuntimeAppIconSync.shared.sync(for: SystemAppearanceResolver.currentTheme())
+        _ = FlxRuntimeAppIconSync.shared.sync(for: themeController.resolvedTheme)
         let cfgEnv = await transport.configSet(
             key: "general.theme",
             value: .string(pref.rawValue),
@@ -128,7 +128,7 @@ public extension AppViewModel {
     }
 
     /// Applies an external `sovereign.prefs.v1` change without writing back (zero loop)
-    /// while keeping Dock icon strictly bound to macOS system appearance.
+    /// and keeps Dock icon synced to `themeController.resolvedTheme`.
     func applyExternalSovereignPrefs(_ prefs: SovereignPrefs) {
         let nextTheme = prefs.themePreference
         let themeChanged = themeController.preference != nextTheme
@@ -140,7 +140,7 @@ public extension AppViewModel {
         if langChanged {
             localeStore.setPreference(nextLang)
         }
-        _ = FlxRuntimeAppIconSync.shared.sync(for: SystemAppearanceResolver.currentTheme())
+        _ = FlxRuntimeAppIconSync.shared.sync(for: themeController.resolvedTheme)
         guard themeChanged || langChanged else { return }
         Task { [weak self] in
             guard let self else { return }

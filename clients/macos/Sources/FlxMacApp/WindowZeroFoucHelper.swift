@@ -77,11 +77,11 @@ struct WindowZeroFoucHelper: NSViewRepresentable {
             let palette = FlxCraftPalette.resolve(resolved)
             if Thread.isMainThread {
                 MainActor.assumeIsolated {
-                    _ = FlxRuntimeAppIconSync.shared.sync(for: SystemAppearanceResolver.currentTheme())
+                    _ = FlxRuntimeAppIconSync.shared.sync(for: resolved)
                 }
             } else {
                 Task { @MainActor in
-                    _ = FlxRuntimeAppIconSync.shared.sync(for: SystemAppearanceResolver.currentTheme())
+                    _ = FlxRuntimeAppIconSync.shared.sync(for: resolved)
                 }
             }
             guard let window else { return }

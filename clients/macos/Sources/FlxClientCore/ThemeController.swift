@@ -186,9 +186,9 @@ public final class ThemeController: ObservableObject {
     }
 }
 
-/// Authoritative macOS system appearance resolver decoupled from in-app window theme overrides.
-/// Dock static and motion icons strictly follow macOS system appearance to stay continuous with
-/// the unlaunched `.icns` and never flash when the user switches the in-app window theme.
+/// Authoritative macOS system appearance resolver used to track live OS light/dark state
+/// for `ThemeController` so `.system` resolves in real time even while an explicit
+/// `.light`/`.dark` `NSApp.appearance` override is active.
 public enum SystemAppearanceResolver {
     public static func resolveInterfaceStyle(_ style: String?) -> EffectiveAppearance {
         style == "Dark" ? .dark : .light

@@ -166,8 +166,10 @@ final class FlxAppDelegate: NSObject, NSApplicationDelegate {
             if themeController.systemAppearance != liveSys {
                 themeController.updateSystemAppearance(liveSys)
             }
+            _ = FlxRuntimeAppIconSync.shared.sync(for: themeController.resolvedTheme, force: force)
+        } else {
+            _ = FlxRuntimeAppIconSync.shared.sync(for: SystemAppearanceResolver.currentTheme(), force: force)
         }
-        _ = FlxRuntimeAppIconSync.shared.sync(for: SystemAppearanceResolver.currentTheme(), force: force)
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -248,9 +250,12 @@ struct FlxMacApp: App {
             initialPreference: prefsStore.hasLoadedFile ? prefsStore.current.themePreference : nil
         )
         FlxAppDelegate.sharedThemeController = theme
+        FlxDockMotionPlayer.shared.setLiveThemeResolver { [weak theme] in
+            theme?.resolvedTheme ?? SystemAppearanceResolver.currentTheme()
+        }
         if let app = NSApp {
             app.appearance = theme.preference.windowAppearance
-            _ = FlxRuntimeAppIconSync.shared.sync(for: SystemAppearanceResolver.currentTheme(app: app), force: true)
+            _ = FlxRuntimeAppIconSync.shared.sync(for: theme.resolvedTheme, force: true)
         }
         let locales = GlobalLocaleStore(
             deferArchiveLoad: true,

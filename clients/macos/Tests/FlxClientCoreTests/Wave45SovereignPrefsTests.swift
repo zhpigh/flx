@@ -200,8 +200,10 @@ final class Wave45SovereignPrefsTests: XCTestCase {
         XCTAssertEqual(localeStore.preference, "ja")
         XCTAssertEqual(localeStore.activeLocale, "ja")
 
-        // Dock icon remains strictly bound to macOS system appearance (Dark), NOT prefs.json theme (Light)
+        // Wave 70: Dock icon immediately follows resolved app theme (.light) even when macOS system is Dark
         XCTAssertEqual(SystemAppearanceResolver.currentTheme(app: nil, defaults: sysDefaults), .dark)
+        XCTAssertEqual(themeCtrl.resolvedTheme, .light)
+        XCTAssertEqual(FlxRuntimeAppIconSync.shared.dockIconTheme, .light)
     }
 
     func testFailClosedOnInvalidJsonOversizedFileAndSymlink() throws {
