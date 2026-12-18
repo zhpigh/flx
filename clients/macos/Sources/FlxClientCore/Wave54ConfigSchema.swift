@@ -58,6 +58,21 @@ public enum IcebergBuiltinSchema {
             id: "action.reset_all",
             kind: .quickAction(id: "action.reset_all", icon: "arrow.counterclockwise", titleKey: "iceberg.l2.reset_all", subtitleKey: "iceberg.nav.customized"),
             keywords: ["reset", "default", "restore", "恢复默认", "重置"]
+        ),
+        IcebergPaletteEntry(
+            id: "action.open_live_connections",
+            kind: .quickAction(id: "action.open_live_connections", icon: "arrow.left.arrow.right", titleKey: "liveconn.cmdk_open_title", subtitleKey: "liveconn.cmdk_group"),
+            keywords: ["connections", "live", "traffic", "实时连接", "活跃连接", "连接列表", "sslj"]
+        ),
+        IcebergPaletteEntry(
+            id: "action.close_all_connections",
+            kind: .quickAction(id: "action.close_all_connections", icon: "xmark.circle", titleKey: "liveconn.cmdk_close_all_title", subtitleKey: "liveconn.cmdk_group"),
+            keywords: ["close", "disconnect", "drop", "断开全部", "全部断开", "关闭连接", "dkqb"]
+        ),
+        IcebergPaletteEntry(
+            id: "action.roam_network",
+            kind: .quickAction(id: "action.roam_network", icon: "arrow.triangle.2.circlepath", titleKey: "liveconn.cmdk_roam_title", subtitleKey: "liveconn.cmdk_group"),
+            keywords: ["roam", "reconnect", "refresh", "network", "漫游", "重连网络", "刷新网络", "my"]
         )
     ]
 

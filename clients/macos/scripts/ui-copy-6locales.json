@@ -826,6 +826,49 @@
       "iceberg.val.off",
       "iceberg.val.on",
       "iceberg.val.save"
+    ],
+    "w62": [
+      "liveconn.action_close_all",
+      "liveconn.action_closing_all",
+      "liveconn.action_roam",
+      "liveconn.action_roaming",
+      "liveconn.circle_badge",
+      "liveconn.close_one",
+      "liveconn.close_sheet",
+      "liveconn.closed_all_done",
+      "liveconn.closed_all_none",
+      "liveconn.closed_one_done",
+      "liveconn.cmdk_close_all_title",
+      "liveconn.cmdk_group",
+      "liveconn.cmdk_open_title",
+      "liveconn.cmdk_roam_title",
+      "liveconn.confirm_close_all_btn",
+      "liveconn.confirm_close_all_desc",
+      "liveconn.empty_active_hint",
+      "liveconn.empty_active_title",
+      "liveconn.empty_history_hint",
+      "liveconn.empty_history_title",
+      "liveconn.empty_search_hint",
+      "liveconn.empty_search_title",
+      "liveconn.metric_active",
+      "liveconn.metric_roam",
+      "liveconn.metric_traffic",
+      "liveconn.offline_hint",
+      "liveconn.offline_title",
+      "liveconn.open_entry",
+      "liveconn.refresh",
+      "liveconn.roam_done",
+      "liveconn.roam_done_clean",
+      "liveconn.roam_in_flight",
+      "liveconn.roam_last_manual",
+      "liveconn.roam_last_switch",
+      "liveconn.roam_last_wake",
+      "liveconn.roam_ready",
+      "liveconn.rule_default",
+      "liveconn.search_placeholder",
+      "liveconn.tab_active",
+      "liveconn.tab_history",
+      "liveconn.title"
     ]
   },
   "entries": {
@@ -7252,6 +7295,334 @@
       "ja": "設定フォルダを開けませんでした。権限を確認してください",
       "de": "Konfigurationsordner konnte nicht geöffnet werden",
       "ar": "تعذر فتح مجلد الإعدادات"
+    },
+    "liveconn.action_close_all": {
+      "en": "Disconnect All",
+      "zh-Hans": "全部断开",
+      "zh-Hant": "全部斷開",
+      "ja": "すべて切断",
+      "de": "Alle trennen",
+      "ar": "قطع الكل"
+    },
+    "liveconn.action_closing_all": {
+      "en": "Disconnecting…",
+      "zh-Hans": "断开中…",
+      "zh-Hant": "斷開中…",
+      "ja": "切断中…",
+      "de": "Trennt…",
+      "ar": "جارٍ القطع…"
+    },
+    "liveconn.action_roam": {
+      "en": "Refresh Network",
+      "zh-Hans": "刷新网络",
+      "zh-Hant": "重新整理網路",
+      "ja": "ネットワークを再接続",
+      "de": "Netzwerk erneuern",
+      "ar": "تحديث الشبكة"
+    },
+    "liveconn.action_roaming": {
+      "en": "Refreshing…",
+      "zh-Hans": "刷新中…",
+      "zh-Hant": "重新整理中…",
+      "ja": "再接続中…",
+      "de": "Wird erneuert…",
+      "ar": "جارٍ التحديث…"
+    },
+    "liveconn.circle_badge": {
+      "en": "Circle: {name}",
+      "zh-Hans": "圈子：{name}",
+      "zh-Hant": "圈子：{name}",
+      "ja": "サークル: {name}",
+      "de": "Kreis: {name}",
+      "ar": "الدائرة: {name}"
+    },
+    "liveconn.close_one": {
+      "en": "Disconnect",
+      "zh-Hans": "断开此连接",
+      "zh-Hant": "斷開此連線",
+      "ja": "この接続を切断",
+      "de": "Verbindung trennen",
+      "ar": "قطع هذا الاتصال"
+    },
+    "liveconn.close_sheet": {
+      "en": "Done",
+      "zh-Hans": "完成",
+      "zh-Hant": "完成",
+      "ja": "閉じる",
+      "de": "Fertig",
+      "ar": "تم"
+    },
+    "liveconn.closed_all_done": {
+      "en": "Disconnected {count} active connections",
+      "zh-Hans": "已断开 {count} 条活跃连接",
+      "zh-Hant": "已斷開 {count} 條活躍連線",
+      "ja": "{count} 件の接続を切断しました",
+      "de": "{count} aktive Verbindungen getrennt",
+      "ar": "تم قطع {count} اتصال نشط"
+    },
+    "liveconn.closed_all_none": {
+      "en": "No active connections to disconnect",
+      "zh-Hans": "当前没有可断开的活跃连接",
+      "zh-Hant": "目前沒有可斷開的活躍連線",
+      "ja": "切断できるアクティブ接続はありません",
+      "de": "Keine aktiven Verbindungen zum Trennen",
+      "ar": "لا توجد اتصالات نشطة لقطعها"
+    },
+    "liveconn.closed_one_done": {
+      "en": "Disconnected {host}",
+      "zh-Hans": "已断开 {host}",
+      "zh-Hant": "已斷開 {host}",
+      "ja": "{host} を切断しました",
+      "de": "{host} getrennt",
+      "ar": "تم قطع الاتصال بـ {host}"
+    },
+    "liveconn.cmdk_close_all_title": {
+      "en": "Disconnect All Active Connections",
+      "zh-Hans": "断开全部活跃连接",
+      "zh-Hant": "斷開全部活躍連線",
+      "ja": "すべてのアクティブ接続を切断",
+      "de": "Alle aktiven Verbindungen trennen",
+      "ar": "قطع جميع الاتصالات النشطة"
+    },
+    "liveconn.cmdk_group": {
+      "en": "Network & Connections",
+      "zh-Hans": "网络与连接",
+      "zh-Hant": "網路與連線",
+      "ja": "ネットワークと接続",
+      "de": "Netzwerk & Verbindungen",
+      "ar": "الشبكة والاتصالات"
+    },
+    "liveconn.cmdk_open_title": {
+      "en": "Open Live Connections",
+      "zh-Hans": "打开实时连接",
+      "zh-Hant": "開啟即時連線",
+      "ja": "ライブ接続を開く",
+      "de": "Aktive Verbindungen öffnen",
+      "ar": "فتح الاتصالات المباشرة"
+    },
+    "liveconn.cmdk_roam_title": {
+      "en": "Reconnect Network Now",
+      "zh-Hans": "立即重连网络",
+      "zh-Hant": "立即重連網路",
+      "ja": "今すぐネットワークを再接続",
+      "de": "Netzwerk jetzt neu verbinden",
+      "ar": "إعادة اتصال الشبكة الآن"
+    },
+    "liveconn.confirm_close_all_btn": {
+      "en": "Confirm Disconnect",
+      "zh-Hans": "确认断开",
+      "zh-Hant": "確認斷開",
+      "ja": "切断を実行",
+      "de": "Trennen bestätigen",
+      "ar": "تأكيد القطع"
+    },
+    "liveconn.confirm_close_all_desc": {
+      "en": "Disconnect all {count} active connections now? Ongoing transfers may pause.",
+      "zh-Hans": "确认断开当前 {count} 条活跃连接？正在进行的传输可能会暂停。",
+      "zh-Hant": "確認斷開目前 {count} 條活躍連線？進行中的傳輸可能會暫停。",
+      "ja": "現在のアクティブ接続 {count} 件をすべて切断しますか？進行中の通信が一時停止する場合があります。",
+      "de": "Alle {count} aktiven Verbindungen jetzt trennen? Laufende Übertragungen können pausieren.",
+      "ar": "هل تريد قطع جميع الاتصالات النشطة ({count}) الآن؟ قد تتوقف التنزيلات الجارية مؤقتًا."
+    },
+    "liveconn.empty_active_hint": {
+      "en": "Connections routed through flx will appear here in real time.",
+      "zh-Hans": "经过 flx 的实时连接会自动显示在这里。",
+      "zh-Hant": "經過 flx 的即時連線會自動顯示在這裡。",
+      "ja": "flx を経由する接続はリアルタイムでここに表示されます。",
+      "de": "Verbindungen über flx erscheinen hier in Echtzeit.",
+      "ar": "ستظهر الاتصالات التي تمر عبر flx هنا فورًا."
+    },
+    "liveconn.empty_active_title": {
+      "en": "No active connections",
+      "zh-Hans": "暂无活跃连接",
+      "zh-Hant": "暫無活躍連線",
+      "ja": "アクティブな接続はありません",
+      "de": "Keine aktiven Verbindungen",
+      "ar": "لا توجد اتصالات نشطة"
+    },
+    "liveconn.empty_history_hint": {
+      "en": "Recently closed connections stay here briefly so you can review matched rules.",
+      "zh-Hans": "已结束的连接会短暂保留在这里，方便查看命中规则。",
+      "zh-Hant": "已結束的連線會短暫保留在這裡，方便檢視命中規則。",
+      "ja": "終了した接続はルール確認のため一時的にここに記録されます。",
+      "de": "Beendete Verbindungen bleiben hier kurzzeitig zur Regelprüfung sichtbar.",
+      "ar": "تبقى الاتصالات المغلقة هنا لفترة وجيزة لمراجعة القواعد المطابقة."
+    },
+    "liveconn.empty_history_title": {
+      "en": "No recent history yet",
+      "zh-Hans": "暂无历史连接",
+      "zh-Hant": "暫無歷史連線",
+      "ja": "接続履歴はまだありません",
+      "de": "Noch kein Verlauf",
+      "ar": "لا يوجد سجل حديث بعد"
+    },
+    "liveconn.empty_search_hint": {
+      "en": "Try another host, rule, or exit keyword.",
+      "zh-Hans": "试试其他主机名、规则或出口关键词。",
+      "zh-Hant": "試試其他主機名稱、規則或出口關鍵字。",
+      "ja": "別のホスト・ルール・出口キーワードでお試しください。",
+      "de": "Versuchen Sie ein anderes Suchwort für Host, Regel oder Ausgang.",
+      "ar": "جرّب كلمة بحث أخرى للمضيف أو القاعدة أو المخرج."
+    },
+    "liveconn.empty_search_title": {
+      "en": "No matching connections",
+      "zh-Hans": "未找到匹配的连接",
+      "zh-Hant": "找不到符合的連線",
+      "ja": "一致する接続が見つかりません",
+      "de": "Keine passenden Verbindungen",
+      "ar": "لا توجد اتصالات مطابقة"
+    },
+    "liveconn.metric_active": {
+      "en": "Active",
+      "zh-Hans": "活跃连接",
+      "zh-Hant": "活躍連線",
+      "ja": "アクティブ",
+      "de": "Aktiv",
+      "ar": "نشطة"
+    },
+    "liveconn.metric_roam": {
+      "en": "Network Status",
+      "zh-Hans": "网络状态",
+      "zh-Hant": "網路狀態",
+      "ja": "ネットワーク状態",
+      "de": "Netzwerkstatus",
+      "ar": "حالة الشبكة"
+    },
+    "liveconn.metric_traffic": {
+      "en": "Total Traffic",
+      "zh-Hans": "累计流量",
+      "zh-Hant": "累計流量",
+      "ja": "合計通信量",
+      "de": "Gesamtverkehr",
+      "ar": "إجمالي البيانات"
+    },
+    "liveconn.offline_hint": {
+      "en": "Live connections will resume updating automatically once flx is running.",
+      "zh-Hans": "待 flx 恢复运行后，实时连接会自动刷新。",
+      "zh-Hant": "待 flx 恢復執行後，即時連線會自動重新整理。",
+      "ja": "flx が再開すると接続一覧が自動で更新されます。",
+      "de": "Sobald flx wieder läuft, werden Verbindungen automatisch aktualisiert.",
+      "ar": "ستستأنف التحديثات تلقائيًا فور تشغيل flx."
+    },
+    "liveconn.offline_title": {
+      "en": "flx service is currently paused",
+      "zh-Hans": "flx 服务暂未连接",
+      "zh-Hant": "flx 服務暫未連線",
+      "ja": "flx サービスは現在停止中です",
+      "de": "flx-Dienst ist derzeit getrennt",
+      "ar": "خدمة flx متوقفة حاليًا"
+    },
+    "liveconn.open_entry": {
+      "en": "Live Connections",
+      "zh-Hans": "实时连接",
+      "zh-Hant": "即時連線",
+      "ja": "ライブ接続",
+      "de": "Aktive Verbindungen",
+      "ar": "الاتصالات المباشرة"
+    },
+    "liveconn.refresh": {
+      "en": "Refresh",
+      "zh-Hans": "刷新",
+      "zh-Hant": "重新整理",
+      "ja": "更新",
+      "de": "Aktualisieren",
+      "ar": "تحديث"
+    },
+    "liveconn.roam_done": {
+      "en": "Network refreshed ({count} stale connections cleared)",
+      "zh-Hans": "网络已刷新（已清理 {count} 条旧连接）",
+      "zh-Hant": "網路已重新整理（已清理 {count} 條舊連線）",
+      "ja": "ネットワークを再接続しました（{count} 件の古い接続を整理）",
+      "de": "Netzwerk erneuert ({count} alte Verbindungen bereinigt)",
+      "ar": "تم تحديث الشبكة (تم إنهاء {count} اتصال قديم)"
+    },
+    "liveconn.roam_done_clean": {
+      "en": "Network refreshed and ready",
+      "zh-Hans": "网络已刷新，连接已就绪",
+      "zh-Hant": "網路已重新整理，連線已就緒",
+      "ja": "ネットワークを再接続しました",
+      "de": "Netzwerk erneuert und bereit",
+      "ar": "تم تحديث الشبكة وهي جاهزة"
+    },
+    "liveconn.roam_in_flight": {
+      "en": "Reconnecting…",
+      "zh-Hans": "正在重连…",
+      "zh-Hant": "正在重連…",
+      "ja": "再接続中…",
+      "de": "Verbindet neu…",
+      "ar": "جارٍ إعادة الاتصال…"
+    },
+    "liveconn.roam_last_manual": {
+      "en": "Refreshed {time}",
+      "zh-Hans": "已于 {time} 刷新",
+      "zh-Hant": "已於 {time} 重新整理",
+      "ja": "{time} に再接続済み",
+      "de": "Aktualisiert {time}",
+      "ar": "تم التحديث {time}"
+    },
+    "liveconn.roam_last_switch": {
+      "en": "Recovered after switch {time}",
+      "zh-Hans": "切网后于 {time} 恢复",
+      "zh-Hant": "切網後於 {time} 恢復",
+      "ja": "回線切替後に回復 ({time})",
+      "de": "Nach Netzwechsel erneuert {time}",
+      "ar": "تمت الاستعادة بعد تبديل الشبكة {time}"
+    },
+    "liveconn.roam_last_wake": {
+      "en": "Recovered after wake {time}",
+      "zh-Hans": "唤醒后于 {time} 恢复",
+      "zh-Hant": "喚醒後於 {time} 恢復",
+      "ja": "スリープ復帰後に回復 ({time})",
+      "de": "Nach Ruhezustand erneuert {time}",
+      "ar": "تمت الاستعادة بعد الاستيقاظ {time}"
+    },
+    "liveconn.roam_ready": {
+      "en": "Ready",
+      "zh-Hans": "就绪",
+      "zh-Hant": "就緒",
+      "ja": "準備完了",
+      "de": "Bereit",
+      "ar": "جاهز"
+    },
+    "liveconn.rule_default": {
+      "en": "Default",
+      "zh-Hans": "默认规则",
+      "zh-Hant": "預設規則",
+      "ja": "デフォルト",
+      "de": "Standard",
+      "ar": "افتراضي"
+    },
+    "liveconn.search_placeholder": {
+      "en": "Filter by host, rule, or exit…",
+      "zh-Hans": "按主机、规则或出口筛选…",
+      "zh-Hant": "按主機、規則或出口篩選…",
+      "ja": "ホスト・ルール・出口で絞り込み…",
+      "de": "Nach Host, Regel oder Ausgang filtern…",
+      "ar": "التصفية حسب المضيف أو القاعدة أو المخرج…"
+    },
+    "liveconn.tab_active": {
+      "en": "Active",
+      "zh-Hans": "活跃",
+      "zh-Hant": "活躍",
+      "ja": "アクティブ",
+      "de": "Aktiv",
+      "ar": "نشطة"
+    },
+    "liveconn.tab_history": {
+      "en": "History",
+      "zh-Hans": "历史",
+      "zh-Hant": "歷史",
+      "ja": "履歴",
+      "de": "Verlauf",
+      "ar": "السجل"
+    },
+    "liveconn.title": {
+      "en": "Live Connections",
+      "zh-Hans": "实时连接",
+      "zh-Hant": "即時連線",
+      "ja": "ライブ接続",
+      "de": "Aktive Verbindungen",
+      "ar": "الاتصالات المباشرة"
     }
   }
 }

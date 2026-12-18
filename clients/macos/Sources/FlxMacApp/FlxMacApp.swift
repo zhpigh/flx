@@ -332,6 +332,11 @@ struct FlxMacApp: App {
                     Task { await viewModel.testLatency() }
                 }
                 .keyboardShortcut("t", modifiers: [.command])
+
+                Button(localeStore.ui("liveconn.open_entry")) {
+                    viewModel.openLiveConnectionsSheet()
+                }
+                .keyboardShortcut("l", modifiers: [.command, .shift])
             }
         }
 

@@ -46,6 +46,15 @@ struct MainControlWindow: View {
 
     private let primaryPages: [AppPage] = [.home, .connect, .rules, .devices, .ai, .logs]
 
+    private var liveConnectionsPresented: Binding<Bool> {
+        Binding(
+            get: { viewModel.liveConnState.isSheetPresented },
+            set: { next in
+                if next { viewModel.openLiveConnectionsSheet() } else { viewModel.closeLiveConnectionsSheet() }
+            }
+        )
+    }
+
     var body: AnyView {
         let layoutDir: LayoutDirection = localeStore.direction == .rtl ? .rightToLeft : .leftToRight
         var stageZ: [AnyView] = [
@@ -100,6 +109,9 @@ struct MainControlWindow: View {
         .sheet(isPresented: $viewModel.wave3031.isFeedbackSheetPresented) { FeedbackSheetView(viewModel: viewModel, themeController: themeController, localeStore: localeStore) }
         .sheet(isPresented: $viewModel.wave3031.isGroupSheetPresented) { OutboundGroupSheetView(viewModel: viewModel, themeController: themeController, localeStore: localeStore) }
         .sheet(isPresented: $viewModel.wave3031.isNewCircleSheetPresented) { NewCircleSheetView(viewModel: viewModel, themeController: themeController, localeStore: localeStore) }
+        .sheet(isPresented: liveConnectionsPresented, onDismiss: { viewModel.closeLiveConnectionsSheet() }) {
+            LiveConnectionsSheetView(viewModel: viewModel, themeController: themeController, localeStore: localeStore)
+        }
         .background { if attachWindowZeroFouc { WindowZeroFoucHelper(themeController: themeController) } }
         .environment(\.layoutDirection, layoutDir)
         .preferredColorScheme(themeController.preference.preferredColorScheme)

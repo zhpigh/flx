@@ -120,6 +120,15 @@ public extension AppViewModel {
         case "action.reset_all":
             closeCommandPalette()
             Task { await self.requestIcebergResetAll() }
+        case "action.open_live_connections":
+            closeCommandPalette()
+            openLiveConnectionsSheet(confirmCloseAll: false)
+        case "action.close_all_connections":
+            closeCommandPalette()
+            openLiveConnectionsSheet(confirmCloseAll: true)
+        case "action.roam_network":
+            closeCommandPalette()
+            Task { _ = await self.triggerManualRoam() }
         default: break
         }
     }

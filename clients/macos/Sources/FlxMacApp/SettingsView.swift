@@ -240,7 +240,12 @@ struct SettingsView: View {
             flxDivider(p.hairline),
             advRow("settings.local_proxy", flxText(viewModel.status?.mixedListen ?? "—", 12, .regular, p.textSecondary, .monospaced).ltrTechnicalField()),
             flxDivider(p.hairline),
-            advRow("settings.dns_health", flxHList(spacing: 6, [CraftStatusDot(color: dnsDot, size: 6), flxText(dnsLbl, 12, .regular, p.textSecondary)]))
+            advRow("settings.dns_health", flxHList(spacing: 6, [CraftStatusDot(color: dnsDot, size: 6), flxText(dnsLbl, 12, .regular, p.textSecondary)])),
+            flxDivider(p.hairline),
+            advRow("liveconn.open_entry", CraftBorderedButton(
+                title: localeStore.ui("liveconn.open_entry"),
+                systemImage: "arrow.left.arrow.right", height: 26, horizontalPadding: 10, palette: p
+            ) { viewModel.openLiveConnectionsSheet() })
         ]
         if let healthy = viewModel.status?.healthyCount, let quarantined = viewModel.status?.quarantinedCount, (healthy + quarantined) > 0 {
             rows.append(flxDivider(p.hairline))

@@ -37,6 +37,11 @@ struct LogsView: View {
                     .craftCapsuleSurface(fill: palette.badgeFill, border: palette.badgeBorder, lineWidth: 0.5).ltrTechnicalField()
             ]),
             flxSpacer(8),
+            CraftBorderedButton(
+                title: localeStore.ui("liveconn.open_entry"),
+                systemImage: "arrow.left.arrow.right", height: 28, horizontalPadding: 10,
+                palette: palette
+            ) { viewModel.openLiveConnectionsSheet() },
             _flxPlainBtn(
                 flxIcon("arrow.clockwise", 12, .medium, isRefreshHovered ? palette.textPrimary : palette.textSecondary)
                     .flxFrame(width: 28, height: 28)

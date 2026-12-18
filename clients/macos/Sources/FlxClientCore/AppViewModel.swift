@@ -143,6 +143,7 @@ public final class AppViewModel: ObservableObject {
 
     public let brainState: Wave48BrainState = Wave48BrainState()
     public let icebergState: Wave54ConfigState = Wave54ConfigState()
+    public let liveConnState: Wave62LiveConnState = Wave62LiveConnState()
     public let themeController: ThemeController
     public let localeStore: GlobalLocaleStore
     public let permissionCenter: FlxPermissionCenter
@@ -213,6 +214,7 @@ public final class AppViewModel: ObservableObject {
         if let b = sovereignBrainStore { self.brainState.config = b.current }
         self.brainState.onChange = { [weak self] in self?.objectWillChange.send() }
         self.icebergState.onChange = { [weak self] in self?.objectWillChange.send() }
+        self.liveConnState.onChange = { [weak self] in self?.objectWillChange.send() }
         pc.onStateChange = { [weak self] in self?.objectWillChange.send() }
     }
 
