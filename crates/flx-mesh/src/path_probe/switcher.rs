@@ -104,6 +104,29 @@ impl PathSwitchEngine {
         }
     }
 
+    /// Proactively switch to `next` (e.g. relay keepalive during UDP socket rebind) without
+    /// polluting probe statistics, clearing direct streaks so direct must re-prove itself.
+    pub fn force_switch(&mut self, next: PathTier) -> PathSwitchDecision {
+        self.tiers[PathTier::LanDirect.index()].healthy_streak = 0;
+        self.tiers[PathTier::P2pPunch.index()].healthy_streak = 0;
+        if self.active_path == next {
+            return PathSwitchDecision::Steady {
+                active_path: self.active_path,
+            };
+        }
+        self.commit_switch(next)
+    }
+
+    /// Remove an expired unacknowledged control frame from the pending queue.
+    pub fn expire_control(&mut self, seq: u64) -> bool {
+        if let Some(pos) = self.pending_control.iter().position(|f| f.seq == seq) {
+            self.pending_control.remove(pos);
+            true
+        } else {
+            false
+        }
+    }
+
     /// Enqueue a reliable control frame; sequence number is monotonic across all path switches.
     pub fn enqueue_control(&mut self, payload: Vec<u8>) -> Result<ControlFrame, PathProbeError> {
         if self.pending_control.len() >= self.config.max_control_queue {

@@ -54,6 +54,7 @@ pub mod relay_hub;
 pub mod relay_pool;
 pub mod relay_state;
 pub mod replay;
+pub mod roam_keepalive;
 pub mod roaming;
 pub mod sovereign;
 pub mod stun_client;
@@ -209,6 +210,12 @@ pub use relay_pool::{
     extract_relay_host_port, probe_relay_tcp_rtt,
 };
 pub use replay::{REPLAY_WINDOW_BITS, ReplayError, ReplayWindow, ReplayWindowTable};
+pub use roam_keepalive::{
+    MAX_ROAM_PAYLOAD_BYTES, ROAM_WIRE_HEADER_LEN, ROAM_WIRE_MAC_LEN, ROAM_WIRE_MAGIC,
+    ROAM_WIRE_VERSION, RoamControlReceipt, RoamError, RoamFrameKind, RoamKeepaliveConfig,
+    RoamKeepaliveSession, RoamKeepaliveTelemetry, RoamPathSlot, RoamPeerTelemetry, RoamUdpPeer,
+    RoamWireFrame, bind_ephemeral_loopback_udp, derive_roam_circle_tag,
+};
 pub use roaming::{LinkSwitchDebouncer, LinkSwitchEvent, UdpQosMonitor, probe_direct_disco};
 pub use sovereign::{
     MAX_PENDING_PAIR_REQUESTS, MAX_TRUSTED_PEERS, ParsedPermanentCode, PeerLifecycleState,
