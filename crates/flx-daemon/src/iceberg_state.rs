@@ -328,6 +328,7 @@ pub async fn sync_iceberg_to_runtime(rt: &DaemonRuntime) -> u64 {
             let outbounds = build_outbound_map(&r_snap.nodes);
             let groups = build_region_member_groups(&r_snap.nodes);
             rt.kill_switch.set_armed(r_snap.kill_switch);
+            let conn_hook = Arc::clone(&rt.conn_tracker) as Arc<dyn flx_core::ProxyConnHook>;
             let mut initial = MixedRoutingState::new(
                 r_snap.engine,
                 r_snap.mode,
@@ -336,7 +337,8 @@ pub async fn sync_iceberg_to_runtime(rt: &DaemonRuntime) -> u64 {
             )
             .with_outbound_groups(groups)
             .with_adaptive_scorer(Arc::clone(&rt.adaptive_scorer))
-            .with_dns_engine(Arc::clone(&rt.dns));
+            .with_dns_engine(Arc::clone(&rt.dns))
+            .with_conn_hook(conn_hook);
             initial.sniffing_enabled = r_snap.sniffing;
             initial.latency_cache = rt.latency_cache.read().await.clone();
             if let Ok(new_handle) =

@@ -6,7 +6,8 @@ use std::time::Duration;
 
 use flx_core::Actor;
 use flx_daemon::{
-    DaemonConfig, RemoteSyncEnvelope, decode_strict_base64, encode_standard_base64, start_daemon,
+    DaemonConfig, EnvelopeMacFields, RemoteSyncEnvelope, compute_envelope_mac_input,
+    decode_strict_base64, encode_standard_base64, start_daemon,
 };
 use serde_json::Value;
 
@@ -155,6 +156,19 @@ async fn flxctl_sync_cli_file_stdin_recv_ack_status_e2e() {
     assert_eq!(packets.len(), 1);
     {
         let circles = handle.runtime.wave31.circles.read().await;
+        let mac_in = compute_envelope_mac_input(&EnvelopeMacFields {
+            circle_id: &packets[0].circle_id,
+            topic: &packets[0].topic,
+            sender_peer_id: "peer-cli-1",
+            msg_id: &packets[0].msg_id,
+            epoch: packets[0].epoch,
+            wire_seq: Some(packets[0].wire_seq),
+            expires_at_ms: packets[0].expires_at_ms,
+            ciphertext_b64: packets[0].ciphertext.as_b64_str(),
+        });
+        let mac = circles
+            .authenticate_circle_frame(&packets[0].circle_id, &mac_in)
+            .unwrap();
         handle
             .runtime
             .sync_pipe
@@ -169,9 +183,9 @@ async fn flxctl_sync_cli_file_stdin_recv_ack_status_e2e() {
                     ciphertext_b64: packets[0].ciphertext.as_b64_str().to_string(),
                     ttl_sec: Some(600),
                     received_at_ms: None,
-                    expires_at_ms: None,
+                    expires_at_ms: Some(packets[0].expires_at_ms),
                     wire_seq: Some(packets[0].wire_seq),
-                    circle_mac: None,
+                    circle_mac: Some(mac),
                 },
             )
             .await

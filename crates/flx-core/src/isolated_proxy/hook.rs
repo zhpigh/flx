@@ -7,6 +7,7 @@ use std::io;
 use std::pin::Pin;
 use std::sync::Arc;
 use std::task::{Context, Poll};
+use std::time::Duration;
 
 use tokio::io::{AsyncRead, AsyncWrite, AsyncWriteExt, ReadBuf, copy_bidirectional};
 use tokio::net::TcpStream;
@@ -94,11 +95,14 @@ pub async fn relay_with_optional_hook(
             inner: client,
             guard: g.as_ref(),
         };
+        const CANCEL_SHUTDOWN_TIMEOUT: Duration = Duration::from_millis(150);
         tokio::select! {
             biased;
             _ = wait_cancel_rx(&mut cancel_rx) => {
-                let _ = counted.inner.shutdown().await;
-                let _ = upstream.shutdown().await;
+                let _ = tokio::time::timeout(CANCEL_SHUTDOWN_TIMEOUT, async {
+                    let _ = tokio::join!(counted.inner.shutdown(), upstream.shutdown());
+                })
+                .await;
             }
             _ = copy_bidirectional(&mut counted, upstream) => {}
         }

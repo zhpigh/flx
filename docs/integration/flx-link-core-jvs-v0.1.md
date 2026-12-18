@@ -118,11 +118,11 @@ L1-only opaque ciphertext delivery pipe for sibling planes (`emo.people.v1`, `or
 | `topic` slug | Strict lowercase `a-z0-9._-`, len `1..=64`, starts/ends with `a-z0-9`, no `..` |
 | `MAX_TOPICS` | `64` distinct `(circle_id, topic)` namespaces |
 | `ciphertext_b64` decoded cap | `1..=524_288` bytes (`512 KiB`), strict RFC 4648 base64 with canonical padding |
-| `ttl_sec` | Default `3600`, hard range `1..=86_400` |
+| `ttl_sec` | Default `3600`, hard range `1..=86_400`; inbound `expires_at_ms` clamped to `now_ms + MAX_SYNC_TTL_SECS * 1000` |
 | `MAX_PENDING_PER_TOPIC` | `512` (bounded outbox and inbox independently; expired entries auto-purged) |
 | `limit` (`sync.recv`) | Default `32`, hard range `1..=128` |
 | `msg_ids` (`sync.ack`) | Max `128` IDs per call; `up_to_seq` and/or `msg_ids` required |
-| Isolation & Auth | `0600` UDS token, `deny_unknown`, `trim`, `CircleManager` hard isolation, `peer.online`, revoked-peer & stale-`epoch` rejection, `untrusted_external` rejected fail-closed (`UNAUTHORIZED`) |
+| Isolation & Auth | `0600` UDS token, `deny_unknown`, `trim`, `CircleManager` hard isolation, mandatory circle MAC binding `(circle_id, topic, sender_peer_id, msg_id, ciphertext_b64, epoch, wire_seq, expires_at_ms)` signed with local sovereign `peer_id` (fail-closed if missing/tampered), `peer.online`, peer revocation purges outbox targets, unacknowledged inbox envelopes & replay windows, stale-`epoch` rejection, `untrusted_external` rejected fail-closed (`UNAUTHORIZED`) |
 
 ### Exact JSON-RPC 2.0 Request / Response Contract (`facts` payload inside `ResponseEnvelope`)
 

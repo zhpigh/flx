@@ -80,9 +80,10 @@ async fn handle_sync_send(
         Ok(v) => v,
         Err(err) => return err_env(cat, loc, step, err),
     };
+    let local_peer_id = rt.mesh.read().await.identity().node_id().to_string();
     let receipt = {
         let circles = rt.wave31.circles.read().await;
-        match rt.sync_pipe.send(&circles, input).await {
+        match rt.sync_pipe.send(&circles, &local_peer_id, input).await {
             Ok(r) => r,
             Err(err) => return err_env(cat, loc, step, err),
         }

@@ -218,30 +218,73 @@ pub fn validate_ttl_sec(ttl_sec: u64) -> Result<u64, GuardrailError> {
     Ok(ttl_sec)
 }
 
-/// Build the unambiguous length-prefixed MAC input authenticated by `CircleManager` root keys.
-pub fn compute_envelope_mac_input(
-    circle_id: &str,
-    topic: &str,
-    sender_peer_id: &str,
-    msg_id: &str,
-    epoch: u64,
-    ciphertext_b64: &str,
-) -> Vec<u8> {
+/// Borrowed fields bound into a `sovereign.sync.v1` circle MAC.
+/// Custom `Debug` redacts `ciphertext_b64` so payloads never leak into logs.
+#[derive(Clone, Copy)]
+pub struct EnvelopeMacFields<'a> {
+    pub circle_id: &'a str,
+    pub topic: &'a str,
+    pub sender_peer_id: &'a str,
+    pub msg_id: &'a str,
+    pub epoch: u64,
+    pub wire_seq: Option<u64>,
+    pub expires_at_ms: u64,
+    pub ciphertext_b64: &'a str,
+}
+
+impl fmt::Debug for EnvelopeMacFields<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("EnvelopeMacFields")
+            .field("circle_id", &self.circle_id)
+            .field("topic", &self.topic)
+            .field("sender_peer_id", &self.sender_peer_id)
+            .field("msg_id", &self.msg_id)
+            .field("epoch", &self.epoch)
+            .field("wire_seq", &self.wire_seq)
+            .field("expires_at_ms", &self.expires_at_ms)
+            .field("ciphertext_b64", &"[REDACTED]")
+            .finish()
+    }
+}
+
+/// Build the unambiguous domain-separated, length-prefixed MAC input authenticated by
+/// `CircleManager` root keys, binding circle, topic, sender, msg_id, ciphertext, epoch,
+/// optional wire sequence, and expiry timestamp.
+pub fn compute_envelope_mac_input(fields: &EnvelopeMacFields<'_>) -> Vec<u8> {
     let cap = MAC_DOMAIN_PREFIX.len()
-        + 8
         + 4 * 5
-        + circle_id.len()
-        + topic.len()
-        + sender_peer_id.len()
-        + msg_id.len()
-        + ciphertext_b64.len();
+        + 8
+        + 9
+        + 8
+        + fields.circle_id.len()
+        + fields.topic.len()
+        + fields.sender_peer_id.len()
+        + fields.msg_id.len()
+        + fields.ciphertext_b64.len();
     let mut out = Vec::with_capacity(cap);
     out.extend_from_slice(MAC_DOMAIN_PREFIX);
-    for field in [circle_id, topic, sender_peer_id, msg_id, ciphertext_b64] {
+    for field in [
+        fields.circle_id,
+        fields.topic,
+        fields.sender_peer_id,
+        fields.msg_id,
+        fields.ciphertext_b64,
+    ] {
         out.extend_from_slice(&(field.len() as u32).to_be_bytes());
         out.extend_from_slice(field.as_bytes());
     }
-    out.extend_from_slice(&epoch.to_be_bytes());
+    out.extend_from_slice(&fields.epoch.to_be_bytes());
+    match fields.wire_seq {
+        Some(w) => {
+            out.push(1);
+            out.extend_from_slice(&w.to_be_bytes());
+        }
+        None => {
+            out.push(0);
+            out.extend_from_slice(&0u64.to_be_bytes());
+        }
+    }
+    out.extend_from_slice(&fields.expires_at_ms.to_be_bytes());
     out
 }
 

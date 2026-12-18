@@ -106,12 +106,12 @@ pub use server_uds::{
 };
 pub use sub_fetch::resolve_subscription_ips_with_resolver;
 pub use sync_pipe::{
-    DEFAULT_RECV_LIMIT, DEFAULT_SYNC_TTL_SECS, MAX_PENDING_PER_TOPIC, MAX_RECV_LIMIT,
-    MAX_SYNC_B64_LEN, MAX_SYNC_PAYLOAD_BYTES, MAX_SYNC_TTL_SECS, MAX_TOPICS, OpaqueCiphertext,
-    RemoteSyncEnvelope, SCHEMA_SOVEREIGN_SYNC_V1, SyncAckInput, SyncAckReceipt, SyncEnvelopeView,
-    SyncOutboxPacket, SyncPipeManager, SyncRecvPage, SyncRecvQuery, SyncSendInput, SyncSendReceipt,
-    SyncStatusSnapshot, SyncTopicStatus, TargetPeer, compute_envelope_mac_input,
-    decode_strict_base64, encode_standard_base64,
+    DEFAULT_RECV_LIMIT, DEFAULT_SYNC_TTL_SECS, EnvelopeMacFields, MAX_PENDING_PER_TOPIC,
+    MAX_RECV_LIMIT, MAX_SYNC_B64_LEN, MAX_SYNC_PAYLOAD_BYTES, MAX_SYNC_TTL_SECS, MAX_TOPICS,
+    OpaqueCiphertext, RemoteSyncEnvelope, SCHEMA_SOVEREIGN_SYNC_V1, SyncAckInput, SyncAckReceipt,
+    SyncEnvelopeView, SyncOutboxPacket, SyncPipeManager, SyncRecvPage, SyncRecvQuery,
+    SyncSendInput, SyncSendReceipt, SyncStatusSnapshot, SyncTopicStatus, TargetPeer,
+    compute_envelope_mac_input, decode_strict_base64, encode_standard_base64,
 };
 pub use transfer_runtime::{MAX_TRACKED_TRANSFERS, TrackedTransfer, TransferRuntime};
 pub use tunnel::{

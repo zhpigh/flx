@@ -18,12 +18,12 @@ use tokio::sync::RwLock;
 use crate::handlers_wave8::now_unix_ms;
 
 pub use codec::{
-    DEFAULT_RECV_LIMIT, DEFAULT_SYNC_TTL_SECS, MAX_ACK_MSG_IDS, MAX_DEDUP_IDS_PER_TOPIC,
-    MAX_PENDING_PER_TOPIC, MAX_RECV_LIMIT, MAX_SYNC_B64_LEN, MAX_SYNC_PAYLOAD_BYTES,
-    MAX_SYNC_TTL_SECS, MAX_TOPIC_LEN, MAX_TOPICS, OpaqueCiphertext, SCHEMA_SOVEREIGN_SYNC_V1,
-    TargetPeer, compute_envelope_mac_input, decode_strict_base64, encode_standard_base64,
-    validate_circle_id, validate_msg_id, validate_peer_id, validate_target_peer,
-    validate_topic_slug, validate_ttl_sec,
+    DEFAULT_RECV_LIMIT, DEFAULT_SYNC_TTL_SECS, EnvelopeMacFields, MAX_ACK_MSG_IDS,
+    MAX_DEDUP_IDS_PER_TOPIC, MAX_PENDING_PER_TOPIC, MAX_RECV_LIMIT, MAX_SYNC_B64_LEN,
+    MAX_SYNC_PAYLOAD_BYTES, MAX_SYNC_TTL_SECS, MAX_TOPIC_LEN, MAX_TOPICS, OpaqueCiphertext,
+    SCHEMA_SOVEREIGN_SYNC_V1, TargetPeer, compute_envelope_mac_input, decode_strict_base64,
+    encode_standard_base64, validate_circle_id, validate_msg_id, validate_peer_id,
+    validate_target_peer, validate_topic_slug, validate_ttl_sec,
 };
 use ingest::{SyncPipeInner, ingest_remote_envelope_inner};
 pub use types::{
@@ -70,23 +70,24 @@ impl SyncPipeManager {
         st.sync_epoch
     }
 
-    /// Permanently revoke a peer for sync traffic, advance `sync_epoch`, and drop queued outbound
-    /// traffic targeting that peer.
+    /// Permanently revoke a peer, rotate `sync_epoch`, reset replay windows, and drop its queued
+    /// outbox targets and unacknowledged inbox envelopes.
     pub async fn revoke_peer(&self, peer_id: &str) -> u64 {
         let mut st = self.inner.write().await;
         st.revoked_peers.insert(peer_id.to_string());
         let next = st.ori_channel.rotate_epoch();
         st.sync_epoch = st.sync_epoch.max(next);
-        st.replay_windows.retain(|(_, _, p), _| p != peer_id);
+        st.replay_windows.clear();
         for bucket in st.topics.values_mut() {
             for pkt in &mut bucket.outbox {
                 pkt.target_peers.retain(|p| p != peer_id);
             }
-            let before = bucket.outbox.len();
+            let out_before = bucket.outbox.len();
             bucket.outbox.retain(|p| !p.target_peers.is_empty());
-            bucket.dropped_count = bucket
-                .dropped_count
-                .saturating_add((before - bucket.outbox.len()) as u64);
+            let in_before = bucket.inbox.len();
+            bucket.inbox.retain(|e| e.sender_peer_id != peer_id);
+            let dropped = (out_before - bucket.outbox.len()) + (in_before - bucket.inbox.len());
+            bucket.dropped_count = bucket.dropped_count.saturating_add(dropped as u64);
         }
         st.sync_epoch
     }
@@ -95,8 +96,10 @@ impl SyncPipeManager {
     pub async fn send(
         &self,
         circles: &CircleManager,
+        local_peer_id: &str,
         input: SyncSendInput,
     ) -> Result<SyncSendReceipt, GuardrailError> {
+        let sender_peer_id = validate_peer_id(local_peer_id, "local_peer_id")?;
         let circle = circles
             .get_circle(&input.circle_id)
             .ok_or_else(|| GuardrailError::not_found(&input.circle_id))?;
@@ -169,24 +172,26 @@ impl SyncPipeManager {
         }
 
         let expires_at_ms = now_ms.saturating_add(input.ttl_sec.saturating_mul(1000));
-        let mac_input = compute_envelope_mac_input(
-            &input.circle_id,
-            &input.topic,
-            "local",
-            &input.msg_id,
+        let wire_seq = bucket.next_outbox_wire_seq.saturating_add(1);
+        let mac_input = compute_envelope_mac_input(&EnvelopeMacFields {
+            circle_id: &input.circle_id,
+            topic: &input.topic,
+            sender_peer_id: &sender_peer_id,
+            msg_id: &input.msg_id,
             epoch,
-            input.ciphertext.as_b64_str(),
-        );
+            wire_seq: Some(wire_seq),
+            expires_at_ms,
+            ciphertext_b64: input.ciphertext.as_b64_str(),
+        });
         let circle_mac = circles
             .authenticate_circle_frame(&input.circle_id, &mac_input)
             .map_err(|e| GuardrailError::conflict(&e.to_string()))?;
-
-        bucket.next_outbox_wire_seq = bucket.next_outbox_wire_seq.saturating_add(1);
-        let wire_seq = bucket.next_outbox_wire_seq;
+        bucket.next_outbox_wire_seq = wire_seq;
         let ciphertext_bytes = input.ciphertext.decoded_len();
         bucket.outbox.push_back(SyncOutboxPacket {
             topic: input.topic.clone(),
             circle_id: input.circle_id.clone(),
+            sender_peer_id,
             msg_id: input.msg_id.clone(),
             epoch,
             wire_seq,
@@ -251,6 +256,7 @@ impl SyncPipeManager {
                     .as_deref()
                     .is_none_or(|pid| e.sender_peer_id == pid)
             })
+            .take(query.limit.saturating_add(1))
             .cloned()
             .collect();
         let has_more = matched.len() > query.limit;

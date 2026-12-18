@@ -4,6 +4,7 @@
 use std::pin::Pin;
 use std::sync::Arc;
 use std::task::{Context, Poll};
+use std::time::Duration;
 
 use flx_core::outbound::BoxedStream;
 use flx_core::{
@@ -80,12 +81,15 @@ pub(crate) async fn relay_tracked(
         inner: tconn.wrap_client(client),
         guard: hook_guard.as_deref(),
     };
+    const CANCEL_SHUTDOWN_TIMEOUT: Duration = Duration::from_millis(150);
     let mut hook_cancel = hook_guard.as_ref().map(|g| g.cancel_rx());
     tokio::select! {
         biased;
         _ = cancel_rx => {
-            let _ = counted_client.shutdown().await;
-            let _ = upstream.shutdown().await;
+            let _ = tokio::time::timeout(CANCEL_SHUTDOWN_TIMEOUT, async {
+                let _ = tokio::join!(counted_client.shutdown(), upstream.shutdown());
+            })
+            .await;
         }
         _ = async {
             match hook_cancel.as_mut() {
@@ -93,8 +97,10 @@ pub(crate) async fn relay_tracked(
                 None => std::future::pending().await,
             }
         } => {
-            let _ = counted_client.shutdown().await;
-            let _ = upstream.shutdown().await;
+            let _ = tokio::time::timeout(CANCEL_SHUTDOWN_TIMEOUT, async {
+                let _ = tokio::join!(counted_client.shutdown(), upstream.shutdown());
+            })
+            .await;
         }
         _ = copy_bidirectional(&mut counted_client, upstream) => {}
     }
@@ -150,5 +156,90 @@ impl AsyncWrite for HookedCountingStream<'_> {
 
     fn poll_shutdown(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<std::io::Result<()>> {
         Pin::new(&mut self.inner).poll_shutdown(cx)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io;
+    use std::time::Instant;
+    use tokio::net::TcpListener;
+
+    struct HangingShutdownStream;
+
+    impl AsyncRead for HangingShutdownStream {
+        fn poll_read(
+            self: Pin<&mut Self>,
+            _: &mut Context<'_>,
+            _: &mut ReadBuf<'_>,
+        ) -> Poll<io::Result<()>> {
+            Poll::Pending
+        }
+    }
+
+    impl AsyncWrite for HangingShutdownStream {
+        fn poll_write(
+            self: Pin<&mut Self>,
+            _: &mut Context<'_>,
+            buf: &[u8],
+        ) -> Poll<io::Result<usize>> {
+            Poll::Ready(Ok(buf.len()))
+        }
+        fn poll_flush(self: Pin<&mut Self>, _: &mut Context<'_>) -> Poll<io::Result<()>> {
+            Poll::Ready(Ok(()))
+        }
+        fn poll_shutdown(self: Pin<&mut Self>, _: &mut Context<'_>) -> Poll<io::Result<()>> {
+            Poll::Pending
+        }
+    }
+
+    #[tokio::test]
+    async fn mixed_relay_cancel_bounds_hanging_upstream_shutdown() {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let accept = tokio::spawn(async move { listener.accept().await.unwrap().0 });
+        let _peer = TcpStream::connect(addr).await.unwrap();
+        let mut client = accept.await.unwrap();
+
+        let tracker = Arc::new(ConnectionTracker::new());
+        let traffic = TrafficTracker::new();
+        let mut upstream: BoxedStream = Box::new(HangingShutdownStream);
+        let meta = RelayMeta {
+            target_addr: TargetAddr::Domain("blackhole.test".into(), 443),
+            protocol: "https",
+            policy_outbound: "direct".into(),
+            actual_outbound: "direct".into(),
+            outbound_protocol: "direct".into(),
+            rule_match: "mode:direct".into(),
+            initial_up_bytes: 0,
+            conn_hook: None,
+        };
+        let t2 = Arc::clone(&tracker);
+        let cancel_task = tokio::spawn(async move {
+            tokio::time::sleep(Duration::from_millis(40)).await;
+            let report = t2.reconcile_routing(
+                &flx_core::RoutingEngine::compile(&[], "proxy-new"),
+                flx_core::RoutingMode::Global,
+                "proxy-new",
+            );
+            assert_eq!(report.invalidated_ids.len(), 1);
+        });
+        let started = Instant::now();
+        tokio::time::timeout(
+            Duration::from_secs(2),
+            relay_tracked(
+                &mut client,
+                &mut upstream,
+                &tracker,
+                &traffic,
+                RouteQuery::new(Some("blackhole.test".into()), None),
+                meta,
+            ),
+        )
+        .await
+        .expect("mixed_relay cancel must not hang on blackhole poll_shutdown");
+        cancel_task.await.unwrap();
+        assert!(started.elapsed() < Duration::from_secs(1));
     }
 }

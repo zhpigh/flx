@@ -19,7 +19,7 @@ use flx_daemon::link_core::{
 use flx_daemon::{OpaqueCiphertext, decode_strict_base64, encode_standard_base64};
 use flx_i18n::ResponseCode;
 use serde_json::json;
-use support::{auth_mac, ingest, mk_env, rpc_code, spawn_daemon};
+use support::{auth_mac, ingest, mk_env, now_ms, rpc_code, sign_env, spawn_daemon};
 
 #[tokio::test]
 async fn wave59_dual_topic_binary_fidelity_idempotent_send_recv_ack_and_debug_redaction() {
@@ -156,6 +156,7 @@ async fn wave59_dual_topic_binary_fidelity_idempotent_send_recv_ack_and_debug_re
     assert_eq!(sync_ack(&link, &ack_req).await.facts["acked_count"], 0);
     let mut post_ack = mk_env("emo.people.v1", "peer-mac", "emo-msg-1", 1, &emo_b64);
     post_ack.wire_seq = Some(2);
+    post_ack.circle_mac = Some(auth_mac(&h, "personal", &post_ack).await);
     assert_eq!(ingest(&h, post_ack).await, Err(ResponseCode::Conflict));
 
     // 5. Debug & audit ledger must contain ZERO ciphertext substrings.
@@ -297,17 +298,37 @@ async fn wave59_revocation_stale_epoch_offline_queue_cap_and_ttl_expiry() {
         ResponseCode::Unauthorized
     );
     assert_eq!(
-        ingest(&h, mk_env("ori.lexicon.v1", "peer-b", "rev-in", 2, &b64)).await,
+        ingest(
+            &h,
+            sign_env(
+                &h,
+                "personal",
+                mk_env("ori.lexicon.v1", "peer-b", "rev-in", 2, &b64),
+            )
+            .await,
+        )
+        .await,
         Err(ResponseCode::Unauthorized)
     );
     assert_eq!(
-        ingest(&h, mk_env("ori.lexicon.v1", "peer-a", "stale-1", 1, &b64)).await,
+        ingest(
+            &h,
+            sign_env(
+                &h,
+                "personal",
+                mk_env("ori.lexicon.v1", "peer-a", "stale-1", 1, &b64),
+            )
+            .await,
+        )
+        .await,
         Err(ResponseCode::Unauthorized)
     );
 
     // 3. Real 1s TTL expiration reclamation.
     let mut short = mk_env("ori.lexicon.v1", "peer-a", "short-ttl", 2, &b64);
     short.ttl_sec = Some(1);
+    short.expires_at_ms = Some(now_ms().saturating_add(1000));
+    short = sign_env(&h, "personal", short).await;
     assert_eq!(ingest(&h, short).await, Ok(1));
     tokio::time::sleep(Duration::from_millis(1150)).await;
     let after = client
@@ -320,10 +341,20 @@ async fn wave59_revocation_stale_epoch_offline_queue_cap_and_ttl_expiry() {
 
     // 4. MAX_PENDING_PER_TOPIC (512) cap & ack recovery.
     for i in 0..MAX_PENDING_PER_TOPIC {
-        let e = mk_env("emo.people.v1", "peer-a", &format!("cap-{i}"), 2, &b64);
+        let e = sign_env(
+            &h,
+            "personal",
+            mk_env("emo.people.v1", "peer-a", &format!("cap-{i}"), 2, &b64),
+        )
+        .await;
         assert!(ingest(&h, e).await.is_ok());
     }
-    let ov = mk_env("emo.people.v1", "peer-a", "cap-ov", 2, &b64);
+    let ov = sign_env(
+        &h,
+        "personal",
+        mk_env("emo.people.v1", "peer-a", "cap-ov", 2, &b64),
+    )
+    .await;
     assert_eq!(ingest(&h, ov).await, Err(ResponseCode::Conflict));
 
     let ack = client

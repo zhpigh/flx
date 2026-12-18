@@ -146,6 +146,7 @@ impl ConnTracker {
         if let Ok(mut st) = self.inner.state.lock()
             && let Some(entry) = st.active.remove(id)
         {
+            entry.closed_flag.store(true, Ordering::Release);
             let (seq, rec) = entry.into_closed(now_ms);
             st.total_closed = st.total_closed.saturating_add(1);
             st.push_history(seq, rec, self.inner.max_history);
@@ -161,11 +162,10 @@ impl ConnTracker {
         let Some(entry) = st.active.remove(id) else {
             return false;
         };
-        if !entry.closed_flag.swap(true, Ordering::AcqRel) {
-            let (seq, rec) = entry.into_closed(now_unix_ms());
-            st.total_closed = st.total_closed.saturating_add(1);
-            st.push_history(seq, rec, self.inner.max_history);
-        }
+        entry.closed_flag.store(true, Ordering::Release);
+        let (seq, rec) = entry.into_closed(now_unix_ms());
+        st.total_closed = st.total_closed.saturating_add(1);
+        st.push_history(seq, rec, self.inner.max_history);
         true
     }
 
@@ -193,11 +193,10 @@ impl ConnTracker {
         let mut closed = Vec::with_capacity(matched_ids.len());
         for id in matched_ids {
             if let Some(entry) = st.active.remove(&id) {
-                if !entry.closed_flag.swap(true, Ordering::AcqRel) {
-                    let (seq, rec) = entry.into_closed(now_ms);
-                    st.total_closed = st.total_closed.saturating_add(1);
-                    st.push_history(seq, rec, self.inner.max_history);
-                }
+                entry.closed_flag.store(true, Ordering::Release);
+                let (seq, rec) = entry.into_closed(now_ms);
+                st.total_closed = st.total_closed.saturating_add(1);
+                st.push_history(seq, rec, self.inner.max_history);
                 closed.push(id);
             }
         }

@@ -53,6 +53,7 @@ pub struct SyncSendReceipt {
 pub struct SyncOutboxPacket {
     pub topic: String,
     pub circle_id: String,
+    pub sender_peer_id: String,
     pub msg_id: String,
     pub epoch: u64,
     pub wire_seq: u64,
@@ -68,6 +69,7 @@ impl fmt::Debug for SyncOutboxPacket {
         f.debug_struct("SyncOutboxPacket")
             .field("topic", &self.topic)
             .field("circle_id", &self.circle_id)
+            .field("sender_peer_id", &self.sender_peer_id)
             .field("msg_id", &self.msg_id)
             .field("epoch", &self.epoch)
             .field("wire_seq", &self.wire_seq)

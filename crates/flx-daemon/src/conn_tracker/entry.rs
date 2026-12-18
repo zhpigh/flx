@@ -148,7 +148,7 @@ impl LiveConnGuard {
 
 impl Drop for LiveConnGuard {
     fn drop(&mut self) {
-        if self.closed_flag.swap(true, Ordering::AcqRel) {
+        if self.closed_flag.load(Ordering::Acquire) {
             return;
         }
         self.tracker.finalize_dropped(&self.id, now_unix_ms());

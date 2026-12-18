@@ -10,9 +10,9 @@ use zeroize::Zeroize;
 use crate::handlers_wave8::now_unix_ms;
 
 use super::codec::{
-    DEFAULT_SYNC_TTL_SECS, MAX_DEDUP_IDS_PER_TOPIC, MAX_PENDING_PER_TOPIC, MAX_TOPICS,
-    OpaqueCiphertext, compute_envelope_mac_input, validate_circle_id, validate_msg_id,
-    validate_peer_id, validate_topic_slug, validate_ttl_sec,
+    DEFAULT_SYNC_TTL_SECS, EnvelopeMacFields, MAX_DEDUP_IDS_PER_TOPIC, MAX_PENDING_PER_TOPIC,
+    MAX_SYNC_TTL_SECS, MAX_TOPICS, OpaqueCiphertext, compute_envelope_mac_input,
+    validate_circle_id, validate_msg_id, validate_peer_id, validate_topic_slug, validate_ttl_sec,
 };
 use super::types::{RemoteSyncEnvelope, SyncEnvelopeView, SyncOutboxPacket, SyncSendReceipt};
 
@@ -225,9 +225,11 @@ pub(super) fn ingest_remote_envelope_inner(
 
     let now_ms = now_unix_ms();
     let received_at_ms = env.received_at_ms.unwrap_or(now_ms);
-    let expires_at_ms = env
+    let raw_expires_at_ms = env
         .expires_at_ms
         .unwrap_or_else(|| received_at_ms.saturating_add(ttl_sec.saturating_mul(1000)));
+    let max_expires_at_ms = now_ms.saturating_add(MAX_SYNC_TTL_SECS.saturating_mul(1000));
+    let expires_at_ms = raw_expires_at_ms.min(max_expires_at_ms);
 
     if st.revoked_peers.contains(&sender_peer_id) {
         record_drop(st, &circle_id, &topic);
@@ -243,22 +245,29 @@ pub(super) fn ingest_remote_envelope_inner(
             "sender peer does not belong to target circle",
         ));
     }
-    if let Some(mac) = env.circle_mac {
-        let mac_input = compute_envelope_mac_input(
-            &circle_id,
-            &topic,
-            &sender_peer_id,
-            &msg_id,
-            env.epoch,
-            ciphertext.as_b64_str(),
-        );
-        if !circles.verify_circle_frame(&circle_id, &mac_input, &mac) {
-            record_drop(st, &circle_id, &topic);
-            return Err(GuardrailError::unauthorized(
-                "sync.ingest",
-                "circle MAC verification failed",
-            ));
-        }
+    let Some(mac) = env.circle_mac else {
+        record_drop(st, &circle_id, &topic);
+        return Err(GuardrailError::unauthorized(
+            "sync.ingest",
+            "missing required circle MAC",
+        ));
+    };
+    let mac_input = compute_envelope_mac_input(&EnvelopeMacFields {
+        circle_id: &circle_id,
+        topic: &topic,
+        sender_peer_id: &sender_peer_id,
+        msg_id: &msg_id,
+        epoch: env.epoch,
+        wire_seq: env.wire_seq,
+        expires_at_ms: raw_expires_at_ms,
+        ciphertext_b64: ciphertext.as_b64_str(),
+    });
+    if !circles.verify_circle_frame(&circle_id, &mac_input, &mac) {
+        record_drop(st, &circle_id, &topic);
+        return Err(GuardrailError::unauthorized(
+            "sync.ingest",
+            "circle MAC verification failed",
+        ));
     }
     if env.epoch < st.sync_epoch {
         record_drop(st, &circle_id, &topic);

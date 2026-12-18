@@ -3,11 +3,18 @@ use std::time::Duration;
 
 use flx_daemon::link_core::LinkCoreClient;
 use flx_daemon::{
-    DaemonClient, DaemonConfig, DaemonHandle, RemoteSyncEnvelope, compute_envelope_mac_input,
-    start_daemon,
+    DaemonClient, DaemonConfig, DaemonHandle, EnvelopeMacFields, RemoteSyncEnvelope,
+    compute_envelope_mac_input, start_daemon,
 };
 use flx_i18n::ResponseCode;
 use serde_json::Value;
+
+pub fn now_ms() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_millis() as u64
+}
 
 pub async fn spawn_daemon(tag: &str) -> (DaemonHandle, DaemonClient, LinkCoreClient, PathBuf) {
     let dir = std::env::temp_dir().join(format!(
@@ -40,6 +47,7 @@ pub async fn spawn_daemon(tag: &str) -> (DaemonHandle, DaemonClient, LinkCoreCli
 }
 
 pub fn mk_env(topic: &str, sender: &str, id: &str, epoch: u64, b64: &str) -> RemoteSyncEnvelope {
+    let now = now_ms();
     RemoteSyncEnvelope {
         topic: topic.into(),
         circle_id: "personal".into(),
@@ -48,8 +56,8 @@ pub fn mk_env(topic: &str, sender: &str, id: &str, epoch: u64, b64: &str) -> Rem
         epoch,
         ciphertext_b64: b64.into(),
         ttl_sec: Some(300),
-        received_at_ms: None,
-        expires_at_ms: None,
+        received_at_ms: Some(now),
+        expires_at_ms: Some(now.saturating_add(300_000)),
         wire_seq: None,
         circle_mac: None,
     }
@@ -70,14 +78,21 @@ pub async fn rpc_code(c: &DaemonClient, method: &str, p: Value) -> ResponseCode 
 }
 
 pub async fn auth_mac(h: &DaemonHandle, sign_circle: &str, env: &RemoteSyncEnvelope) -> [u8; 32] {
-    let input = compute_envelope_mac_input(
-        &env.circle_id,
-        &env.topic,
-        &env.sender_peer_id,
-        &env.msg_id,
-        env.epoch,
-        &env.ciphertext_b64,
-    );
+    let expires_at_ms = env.expires_at_ms.unwrap_or_else(|| {
+        let base = env.received_at_ms.unwrap_or_else(now_ms);
+        let ttl = env.ttl_sec.unwrap_or(flx_daemon::DEFAULT_SYNC_TTL_SECS);
+        base.saturating_add(ttl.saturating_mul(1000))
+    });
+    let input = compute_envelope_mac_input(&EnvelopeMacFields {
+        circle_id: &env.circle_id,
+        topic: &env.topic,
+        sender_peer_id: &env.sender_peer_id,
+        msg_id: &env.msg_id,
+        epoch: env.epoch,
+        wire_seq: env.wire_seq,
+        expires_at_ms,
+        ciphertext_b64: &env.ciphertext_b64,
+    });
     h.runtime
         .wave31
         .circles
@@ -85,4 +100,13 @@ pub async fn auth_mac(h: &DaemonHandle, sign_circle: &str, env: &RemoteSyncEnvel
         .await
         .authenticate_circle_frame(sign_circle, &input)
         .unwrap()
+}
+
+pub async fn sign_env(
+    h: &DaemonHandle,
+    sign_circle: &str,
+    mut env: RemoteSyncEnvelope,
+) -> RemoteSyncEnvelope {
+    env.circle_mac = Some(auth_mac(h, sign_circle, &env).await);
+    env
 }
