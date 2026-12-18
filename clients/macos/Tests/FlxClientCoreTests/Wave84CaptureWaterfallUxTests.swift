@@ -251,7 +251,9 @@ final class Wave84CaptureWaterfallUxTests: XCTestCase {
         XCTAssertTrue(exported.harJson.contains("application/json"))
 
         let exportCall = try XCTUnwrap(transport.recordedCalls().last { $0.method == "capture.export_har" })
-        XCTAssertEqual(exportCall.params["redact"], .bool(true), "HAR export RPC must always request redact=true")
+        XCTAssertNil(exportCall.params["redact"], "Daemon rejects unknown 'redact' key and redacts HAR unconditionally")
+        XCTAssertNil(exportCall.params["query"], "Daemon rejects unknown 'query' key; host filter uses 'host'")
+        XCTAssertEqual(exportCall.params["limit"]?.uint64Value, UInt64(CaptureWaterfallSnapshot.maxRenderedEntries))
     }
 
     // C1-4: Bounded waterfall entry count guard preventing UI jank on high-volume sessions
@@ -280,7 +282,12 @@ final class Wave84CaptureWaterfallUxTests: XCTestCase {
 
         XCTAssertEqual(Wave84CaptureRpcParams.waterfall(limit: 9_999)["limit"]?.uint64Value, 200)
         XCTAssertEqual(Wave84CaptureRpcParams.waterfall(limit: 0)["limit"]?.uint64Value, 1)
-        XCTAssertNil(Wave84CaptureRpcParams.waterfall(query: "   ")["query"])
+        XCTAssertNil(Wave84CaptureRpcParams.waterfall(query: "   ")["host"])
+        XCTAssertEqual(Wave84CaptureRpcParams.waterfall(query: "api.example.com")["host"], .string("api.example.com"))
+        XCTAssertNil(Wave84CaptureRpcParams.waterfall(query: "api.example.com")["query"])
+        let replayParams = Wave84CaptureRpcParams.replay(id: "cap-000001", reason: "ui replay")
+        XCTAssertEqual(replayParams["entry_id"], .string("cap-000001"))
+        XCTAssertNil(replayParams["id"])
     }
 
     // C2: 12-locale copy parity, zero force unwraps, <= 400 lines, & Strategy B / zero-.monospaced redlines

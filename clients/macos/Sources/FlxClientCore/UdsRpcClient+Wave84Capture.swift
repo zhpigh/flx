@@ -16,7 +16,7 @@ public enum Wave84CaptureRpcParams {
 
     public static func waterfall(query: String? = nil, limit: Int? = defaultLimit) -> JSONValue {
         var obj: [String: JSONValue] = [:]
-        if let q = cleanOpt(query) { obj["query"] = .string(q) }
+        if let host = cleanOpt(query) { obj["host"] = .string(host) }
         if let limit {
             let clamped = min(maxLimit, max(minLimit, limit))
             obj["limit"] = .int(Int64(clamped))
@@ -33,7 +33,7 @@ public enum Wave84CaptureRpcParams {
     ) -> JSONValue {
         let cleanId = id.trimmingCharacters(in: .whitespacesAndNewlines)
         return _flxActorParams(
-            ["id": .string(cleanId)],
+            ["entry_id": .string(cleanId)],
             actorKind: actorKind,
             actorId: actorId,
             trust: trust,
@@ -41,13 +41,13 @@ public enum Wave84CaptureRpcParams {
         )
     }
 
-    /// Always requests fail-closed sanitized HAR export (`redact: true`).
+    /// Daemon enforces fail-closed HAR 1.2 redaction unconditionally; only send allowlisted params.
     public static func exportHar(
         query: String? = nil,
         limit: Int? = defaultLimit
     ) -> JSONValue {
-        var obj: [String: JSONValue] = ["redact": .bool(true)]
-        if let q = cleanOpt(query) { obj["query"] = .string(q) }
+        var obj: [String: JSONValue] = [:]
+        if let host = cleanOpt(query) { obj["host"] = .string(host) }
         if let limit {
             let clamped = min(maxLimit, max(minLimit, limit))
             obj["limit"] = .int(Int64(clamped))

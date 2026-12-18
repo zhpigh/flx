@@ -65,8 +65,16 @@ public extension CaptureWaterfallSnapshot {
             ?? obj["entry_id"]?.stringValue
             ?? "wf-\(fallbackIndex)"
         let method = obj["method"]?.stringValue ?? obj["verb"]?.stringValue ?? "GET"
-        let host = obj["host"]?.stringValue ?? obj["url"]?.stringValue ?? obj["authority"]?.stringValue ?? ""
-        let path = obj["path"]?.stringValue ?? obj["uri"]?.stringValue ?? ""
+        let rawUrl = obj["url"]?.stringValue
+        let host = obj["host"]?.stringValue ?? rawUrl ?? obj["authority"]?.stringValue ?? ""
+        let explicitPath = obj["path"]?.stringValue ?? obj["uri"]?.stringValue ?? ""
+        let path: String = {
+            if !explicitPath.isEmpty { return explicitPath }
+            if let rawUrl, !rawUrl.isEmpty {
+                return CapturePrivacyGuard.sanitizeHostAndPath(host: rawUrl, path: nil).path
+            }
+            return ""
+        }()
         guard !host.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
 
         let status = extractInt(from: [obj], keys: ["status_code", "status", "http_status"])
@@ -84,8 +92,13 @@ public extension CaptureWaterfallSnapshot {
             ?? obj["sensitive_bypassed"]?.boolValue
             ?? obj["mitm_bypassed"]?.boolValue
             ?? obj["passthrough"]?.boolValue
-        let privacyReason = obj["privacy_reason"]?.stringValue ?? obj["bypass_reason"]?.stringValue
-        let ruleName = obj["rewrite_rule"]?.stringValue ?? obj["rule_name"]?.stringValue ?? obj["mock_rule"]?.stringValue
+        let privacyReason = obj["privacy_reason"]?.stringValue
+            ?? obj["bypass_reason"]?.stringValue
+            ?? obj["bypassed_reason"]?.stringValue
+        let ruleName = obj["rewrite_rule"]?.stringValue
+            ?? obj["rule_name"]?.stringValue
+            ?? obj["mock_rule"]?.stringValue
+            ?? obj["matched_rule_id"]?.stringValue
         let isMocked = obj["mocked"]?.boolValue ?? obj["is_mocked"]?.boolValue ?? (obj["mock_rule"] != nil)
         let isRewritten = obj["rewritten"]?.boolValue ?? obj["is_rewritten"]?.boolValue ?? (obj["rewrite_rule"] != nil)
         let replayable = obj["replayable"]?.boolValue ?? obj["can_replay"]?.boolValue ?? true
@@ -166,8 +179,13 @@ public extension CaptureReplayResult {
         guard case .object(let root) = facts else {
             return CaptureReplayResult(sourceId: fallbackSourceId)
         }
-        let sourceId = root["source_id"]?.stringValue ?? root["id"]?.stringValue ?? fallbackSourceId
-        let replayedId = root["replayed_id"]?.stringValue ?? root["new_id"]?.stringValue
+        let sourceId = root["source_entry_id"]?.stringValue
+            ?? root["source_id"]?.stringValue
+            ?? root["id"]?.stringValue
+            ?? fallbackSourceId
+        let replayedId = root["replay_entry_id"]?.stringValue
+            ?? root["replayed_id"]?.stringValue
+            ?? root["new_id"]?.stringValue
         let status: Int? = {
             if case .int(let i) = root["status_code"] ?? root["status"] { return Int(i) }
             return nil
