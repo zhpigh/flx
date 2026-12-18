@@ -62,13 +62,14 @@ pub mod transfer;
 pub mod zero_config;
 
 pub use circle::{
-    BridgeRule, CircleError, CircleManager, CirclePeer, CircleRootKey, CircleView,
-    CrossCircleDenyReason, CrossCircleVerdict, IsolationPolicy, MAX_BRIDGE_RULES,
-    MAX_CIRCLE_DISPLAY_NAME_LEN, MAX_CIRCLE_SLUG_LEN, MAX_CIRCLE_SUBNET_SLOT, MAX_CIRCLES,
-    MAX_PEERS_PER_CIRCLE, MIN_CIRCLE_SUBNET_SLOT, PERSONAL_CIRCLE_DISPLAY_NAME, PERSONAL_CIRCLE_ID,
-    PERSONAL_CIRCLE_SLOT, VpnSharePolicy, VpnShareVerdict, allocate_circle_subnet_slot,
-    build_circle_peer_fqdn, circle_dns_suffix, circle_gateway_ip, circle_subnet_cidr,
-    derive_circle_peer_ip, validate_circle_slug,
+    BridgeRule, CircleError, CircleExitCandidate, CircleExitFailover, CircleExitVerdict,
+    CircleManager, CirclePeer, CircleRootKey, CircleView, CrossCircleDenyReason,
+    CrossCircleVerdict, ExitDenyReason, ExitFailoverEvent, ExitFailoverReason, IsolationPolicy,
+    MAX_BRIDGE_RULES, MAX_CIRCLE_DISPLAY_NAME_LEN, MAX_CIRCLE_SLUG_LEN, MAX_CIRCLE_SUBNET_SLOT,
+    MAX_CIRCLES, MAX_EXIT_FAILOVER_EVENTS, MAX_PEERS_PER_CIRCLE, MIN_CIRCLE_SUBNET_SLOT,
+    PERSONAL_CIRCLE_DISPLAY_NAME, PERSONAL_CIRCLE_ID, PERSONAL_CIRCLE_SLOT, VpnSharePolicy,
+    VpnShareVerdict, allocate_circle_subnet_slot, build_circle_peer_fqdn, circle_dns_suffix,
+    circle_gateway_ip, circle_subnet_cidr, derive_circle_peer_ip, validate_circle_slug,
 };
 pub use derp_client::DerpRelayClient;
 pub use derp_relay::MeshRelayServer;
@@ -161,10 +162,13 @@ pub use pairing::{
     parse_pairing_uri, validate_relay_url,
 };
 pub use path_probe::{
-    ControlFrame, LAN_DIRECT_MAX_LOSS_BPS, LAN_DIRECT_MAX_RTT_US, PathProbeError,
-    PathProbeObservation, PathSwitchConfig, PathSwitchDecision, PathSwitchEngine,
-    PathSwitchTelemetry, PathTier, UDP_PROBE_MAGIC, UDP_PROBE_PACKET_LEN, UdpPathProber,
-    UdpProbeKind, UdpProbePacket, UdpProbeResponder, UdpProbeSample, UdpProbeStats,
+    CONTROL_WIRE_HEADER_LEN, CONTROL_WIRE_MAGIC, ControlFrame, ControlSendReceipt,
+    ControlWireFrame, ControlWireKind, DeliveredControlFrame, DirectUpgradeConfig,
+    DirectUpgradeTelemetry, FaultableDirectUdpProxy, LAN_DIRECT_MAX_LOSS_BPS,
+    LAN_DIRECT_MAX_RTT_US, MAX_CONTROL_PAYLOAD_BYTES, PathProbeError, PathProbeObservation,
+    PathSwitchConfig, PathSwitchDecision, PathSwitchEngine, PathSwitchTelemetry, PathTier,
+    RelayDirectUpgradeSession, UDP_PROBE_MAGIC, UDP_PROBE_PACKET_LEN, UdpControlPeer,
+    UdpPathProber, UdpProbeKind, UdpProbePacket, UdpProbeResponder, UdpProbeSample, UdpProbeStats,
 };
 pub use peer_drop::{PeerDropConfig, PeerDropReceipt, peer_drop_recv, peer_drop_send};
 pub use peer_relay::{

@@ -1,5 +1,7 @@
 //! Public types and telemetry contracts for [`super::PathSwitchEngine`].
 
+use std::time::Duration;
+
 use serde::Serialize;
 
 use super::udp::UdpProbeSample;
@@ -144,4 +146,57 @@ pub struct PathSwitchTelemetry {
     pub next_control_seq: u64,
     pub pending_control_frames: usize,
     pub delivered_control_frames: u64,
+}
+
+/// Configuration for [`super::RelayDirectUpgradeSession`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct DirectUpgradeConfig {
+    pub switch: PathSwitchConfig,
+    pub direct_tier: PathTier,
+    pub probe_interval: Duration,
+    pub probe_timeout: Duration,
+    pub control_retransmit_interval: Duration,
+    pub max_send_wait: Duration,
+}
+
+impl Default for DirectUpgradeConfig {
+    fn default() -> Self {
+        Self {
+            switch: PathSwitchConfig::default(),
+            direct_tier: PathTier::LanDirect,
+            probe_interval: Duration::from_millis(12),
+            probe_timeout: Duration::from_millis(25),
+            control_retransmit_interval: Duration::from_millis(20),
+            max_send_wait: Duration::from_secs(2),
+        }
+    }
+}
+
+/// Receipt returned once a reliable control frame is ACKed end-to-end over UDP.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+pub struct ControlSendReceipt {
+    pub seq: u64,
+    pub acked_on_path: PathTier,
+}
+
+/// Read-only live telemetry snapshot for [`super::RelayDirectUpgradeSession`] (Serialize-only).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+pub struct DirectUpgradeTelemetry {
+    pub active_path: PathTier,
+    pub path_epoch: u32,
+    pub promotions: u64,
+    pub fallbacks: u64,
+    pub flaps_suppressed: u64,
+    pub relay_frames_sent: u64,
+    pub direct_frames_sent: u64,
+    pub control_retransmits: u64,
+    pub pending_control_frames: usize,
+    pub delivered_control_frames: u64,
+    pub direct_p50_rtt_us: u64,
+    pub direct_p99_rtt_us: u64,
+    pub direct_samples: usize,
+    pub last_fallback_ms: Option<u64>,
+    pub probes_sent: u64,
+    pub probes_succeeded: u64,
+    pub probes_failed: u64,
 }

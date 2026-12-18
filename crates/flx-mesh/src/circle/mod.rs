@@ -9,6 +9,7 @@
 //! - per-circle `VpnSharePolicy` (`Disabled` by default on every newly created circle).
 
 pub mod crypto;
+pub mod exit_failover;
 mod isolation;
 pub mod manager;
 mod revocation;
@@ -24,6 +25,7 @@ pub use crypto::{
     build_circle_peer_fqdn, circle_dns_suffix, circle_gateway_ip, circle_subnet_cidr,
     derive_circle_peer_ip, generate_entropy_32, generate_entropy_32_with, validate_circle_slug,
 };
+pub use exit_failover::{CircleExitFailover, MAX_EXIT_FAILOVER_EVENTS};
 pub use manager::CircleManager;
 
 /// Built-in default personal device circle identifier.
@@ -234,5 +236,81 @@ pub enum VpnShareVerdict {
 impl VpnShareVerdict {
     pub const fn is_allowed(&self) -> bool {
         matches!(self, Self::Allowed { .. })
+    }
+}
+
+/// Per-circle exit node candidate record scoped strictly to one `circle_id`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct CircleExitCandidate {
+    pub circle_id: String,
+    pub peer_id: String,
+    pub share_policy: VpnSharePolicy,
+    pub priority: u16,
+    pub rtt_ms: u32,
+    pub healthy: bool,
+    pub revoked: bool,
+}
+
+/// Machine-stable fail-closed denial reason when no exit node can be assigned.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ExitDenyReason {
+    UnknownCircle,
+    CircleDisabled,
+    VpnShareDisabled,
+    RequesterNotAuthorized,
+    NoHealthyExitInCircle,
+}
+
+/// Machine-stable reason why an active exit node failed over to a standby peer.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ExitFailoverReason {
+    PeerOfflineOrRemoved,
+    ExitRevoked,
+    ExitUnhealthy,
+    PolicyIncompatible,
+}
+
+/// Immutable audit record emitted whenever a circle seamlessly switches exit nodes.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct ExitFailoverEvent {
+    pub circle_id: String,
+    pub from_peer_id: String,
+    pub to_peer_id: String,
+    pub reason: ExitFailoverReason,
+}
+
+/// Outcome of resolving or failing over an exit node for `(circle_id, requester_peer_id)`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(tag = "verdict", rename_all = "snake_case")]
+pub enum CircleExitVerdict {
+    Selected {
+        circle_id: String,
+        exit_peer_id: String,
+        exit_virtual_ip: Ipv4Addr,
+        target_group_id: String,
+        mode: &'static str,
+        exposes_subscription_secrets: bool,
+        failover_occurred: bool,
+        previous_exit_peer_id: Option<String>,
+    },
+    NoAvailableExit {
+        circle_id: String,
+        reason: ExitDenyReason,
+        cleared_previous_exit: Option<String>,
+    },
+}
+
+impl CircleExitVerdict {
+    pub const fn is_selected(&self) -> bool {
+        matches!(self, Self::Selected { .. })
+    }
+
+    pub fn exit_peer_id(&self) -> Option<&str> {
+        match self {
+            Self::Selected { exit_peer_id, .. } => Some(exit_peer_id.as_str()),
+            Self::NoAvailableExit { .. } => None,
+        }
     }
 }
