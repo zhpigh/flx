@@ -40,8 +40,13 @@ struct LiveConnectionsSheetView: View {
            !(st.isStatusBannerError && banner.caseInsensitiveCompare("ok") == .orderedSame) {
             stack.append(inlineBanner(banner, isError: st.isStatusBannerError, p: p))
         }
-        stack.append(filterToolbar(p))
-        stack.append(listContainer(p))
+        if st.activeTab == .waterfall {
+            stack.append(LiveConnWaterfallToolbar(viewModel: viewModel, localeStore: localeStore, palette: p, searchBinding: searchBinding, isOffline: isOffline))
+            stack.append(LiveConnWaterfallListSection(viewModel: viewModel, localeStore: localeStore, palette: p, isOffline: isOffline))
+        } else {
+            stack.append(filterToolbar(p))
+            stack.append(listContainer(p))
+        }
 
         return flxVList(alignment: .leading, spacing: 12, stack)
             .flxPad(.top, 36).flxPad(.horizontal, 24).flxPad(.bottom, 20)
@@ -72,6 +77,12 @@ struct LiveConnectionsSheetView: View {
 
     private func headerRow(_ p: FlxCraftPalette) -> AnyView {
         let dotColor = isOffline ? p.statusRed : (viewModel.connectionPhase == .connected ? p.statusGreen : p.statusAmber)
+        let modeTabs: [LiveConnSheetTab] = [.connections, .waterfall]
+        let modeSelected = st.activeTab == .waterfall ? 1 : 0
+        let modeLabels = [
+            localeStore.ui("liveconn.mode_connections"),
+            localeStore.ui("liveconn.mode_waterfall")
+        ]
         return flxHList(alignment: .center, spacing: 8, [
             CraftStatusDot(color: dotColor, size: 7),
             flxText(localeStore.ui("liveconn.title"), 17.5, .semibold, p.textPrimary).flxTrack(-0.3),
@@ -80,6 +91,9 @@ struct LiveConnectionsSheetView: View {
                 .craftCapsuleSurface(fill: p.badgeFill, border: p.badgeBorder, lineWidth: 0.5)
                 .ltrTechnicalField(),
             flxSpacer(8),
+            flxSegmented(labels: modeLabels, selected: modeSelected, palette: p, compact: true) { idx in
+                viewModel.setLiveConnActiveTab(modeTabs[idx])
+            },
             CraftBorderedButton(
                 title: localeStore.ui("liveconn.close_sheet"),
                 height: 28, horizontalPadding: 12, palette: p
@@ -219,12 +233,7 @@ struct LiveConnectionsSheetView: View {
 
     private func listContainer(_ p: FlxCraftPalette) -> AnyView {
         if isOffline {
-            return emptyStateCard(
-                symbol: "wifi.slash",
-                titleKey: "liveconn.offline_title",
-                hintKey: "liveconn.offline_hint",
-                p: p
-            )
+            return LiveConnEmptyStateCard(symbol: "wifi.slash", titleKey: "liveconn.offline_title", hintKey: "liveconn.offline_hint", palette: p, localeStore: localeStore)
         }
         let items = viewModel.filteredLiveConnections
         if items.isEmpty {
@@ -235,7 +244,7 @@ struct LiveConnectionsSheetView: View {
             let hintKey = hasSearch
                 ? "liveconn.empty_search_hint"
                 : (st.stateFilter == .closed ? "liveconn.empty_history_hint" : "liveconn.empty_active_hint")
-            return emptyStateCard(symbol: "arrow.left.arrow.right", titleKey: titleKey, hintKey: hintKey, p: p)
+            return LiveConnEmptyStateCard(symbol: "arrow.left.arrow.right", titleKey: titleKey, hintKey: hintKey, palette: p, localeStore: localeStore)
         }
 
         var rows: [AnyView] = []
@@ -328,16 +337,6 @@ struct LiveConnectionsSheetView: View {
         ])
         .flxPad(flxEdge(6, 9)).craftBg(isHovered ? p.rowHoverFill : .clear, radius: 7)
         .flxHover { hovering in hoveredConnId = hovering ? conn.id : (hoveredConnId == conn.id ? nil : hoveredConnId) }
-    }
-
-    private func emptyStateCard(symbol: String, titleKey: String, hintKey: String, p: FlxCraftPalette) -> AnyView {
-        flxVList(spacing: 12, [
-            flxZList([AnyView(flxRR(11).fill(p.inputFill)).flxFrame(width: 44, height: 44), flxIcon(symbol, 18, .light, p.textSecondary)]),
-            flxVList(spacing: 4, [
-                flxText(localeStore.ui(titleKey), 14, .semibold, p.textPrimary),
-                flxText(localeStore.ui(hintKey), 12, .regular, p.textSecondary).flxTextAlign(.center).flxFlexFrame(maxWidth: 380)
-            ])
-        ]).flxFlexFrame(maxWidth: .infinity).flxPad(flxEdge(20, 44)).craftElevatedCard(palette: p, cornerRadius: 12)
     }
 
     private func localizedOutbound(_ raw: String) -> String {

@@ -38,11 +38,15 @@ public extension AppViewModel {
     func closeLiveConnectionsSheet() {
         let st = liveConnState
         st.liveConnRefreshGeneration &+= 1
+        st.waterfallRefreshGeneration &+= 1
         st.refreshTask?.cancel()
         st.refreshTask = nil
+        st.waterfallTask?.cancel()
+        st.waterfallTask = nil
         st.isSheetPresented = false
         st.isConfirmingCloseAll = false
         st.isLoading = false
+        st.isLoadingWaterfall = false
         stopLiveConnPolling()
         st.notifyChange()
     }
@@ -213,6 +217,14 @@ public extension AppViewModel {
             st.l1Observability = decodedObs
         } else {
             st.l1Observability = nil
+        }
+
+        // Wave 84C: Refresh capture waterfall on demand when Waterfall segment is active.
+        if st.activeTab == .waterfall {
+            _ = await refreshCaptureWaterfall(silent: true)
+            guard generation == st.liveConnRefreshGeneration && !Task.isCancelled else {
+                return false
+            }
         }
 
         if st.isStatusBannerError { clearLiveConnBanner() } else { st.notifyChange() }

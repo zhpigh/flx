@@ -295,6 +295,7 @@ public final class Wave62LiveConnState: @unchecked Sendable {
 
     public var isSheetPresented: Bool = false
     public var isWindowActive: Bool = true
+    public var activeTab: LiveConnSheetTab = .connections
     public var stateFilter: LiveConnStateFilter = .active
     public var searchQuery: String = ""
 
@@ -305,6 +306,14 @@ public final class Wave62LiveConnState: @unchecked Sendable {
     public var l1Observability: L1ObservabilitySnapshot? = nil
     public var activeCount: Int = 0
     public var closedHistoryCount: Int = 0
+
+    // Wave 84C: On-demand traffic waterfall, replay, and sanitized HAR export state
+    public var waterfallSnapshot: CaptureWaterfallSnapshot? = nil
+    public var isWaterfallSupported: Bool = true
+    public var isLoadingWaterfall: Bool = false
+    public var replayingEntryIds: Set<String> = []
+    public var isExportingHar: Bool = false
+    public var lastExportedHar: CaptureHarExportResult? = nil
 
     public var isLoading: Bool = false
     public var isRoaming: Bool = false
@@ -318,9 +327,11 @@ public final class Wave62LiveConnState: @unchecked Sendable {
     internal var pollTask: Task<Void, Never>?
     internal var bannerClearTask: Task<Void, Never>?
     internal var refreshTask: Task<Void, Never>?
+    internal var waterfallTask: Task<Void, Never>?
     internal var liveConnRefreshGeneration: UInt64 = 0
+    internal var waterfallRefreshGeneration: UInt64 = 0
 
     public var isPollingActive: Bool { pollTask != nil }
     public init() {}
-    deinit { pollTask?.cancel(); bannerClearTask?.cancel(); refreshTask?.cancel() }
+    deinit { pollTask?.cancel(); bannerClearTask?.cancel(); refreshTask?.cancel(); waterfallTask?.cancel() }
 }
