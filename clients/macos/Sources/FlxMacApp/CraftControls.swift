@@ -5,9 +5,9 @@ import FlxClientCore
 import SwiftUI
 
 /// Crisp tactile Strategy B pure-monochrome switch rendering consistently in live windows and offscreen captures:
-/// - Dark ON: solid `#EFEFEF` pill + crisp `#111111` circular knob (`3pt` rim, zero dark-knob shadow halo)
-/// - Dark OFF: matte `#2A2A2A` pill + soft `#9A9A9A` circular knob (never glaring `#FFFFFF`)
-/// - Light ON/OFF: neutral `#141414` / `#D4D4D4` pill + `#FFFFFF` circular knob
+/// - Dark ON: solid `#EFEFEF` track + crisp `#0A0A0A` circular knob (`3pt` inset, zero stroke/halo)
+/// - Dark OFF: matte `#2A2A2A` track + soft `#9A9A9A` circular knob (never glaring `#FFFFFF`)
+/// - Light ON/OFF: neutral `#141414` / `#D8D8D8` track + `#FFFFFF` circular knob (`R=G=B`)
 @inline(never)
 func CraftToggleSwitch(
     isOn: Bool,
@@ -18,14 +18,15 @@ func CraftToggleSwitch(
     accessibilityLabel: String = "",
     onToggle: @escaping (Bool) -> Void
 ) -> AnyView {
+    let _ = activeColor
     let trackW: CGFloat = compact ? 36 : 40
     let trackH: CGFloat = compact ? 20 : 22
     let knob: CGFloat = compact ? 14 : 16
     let trackFill: Color = isOn
-        ? (palette.isDark ? Color(hex: 0xEFEFEF) : activeColor)
-        : (palette.isDark ? Color(hex: 0x2A2A2A) : Color(hex: 0xD4D4D4))
+        ? (palette.isDark ? Color(hex: 0xEFEFEF) : Color(hex: 0x141414))
+        : (palette.isDark ? Color(hex: 0x2A2A2A) : Color(hex: 0xD8D8D8))
     let knobColor: Color = isOn
-        ? (palette.isDark ? Color(hex: 0x111111) : Color.white)
+        ? (palette.isDark ? Color(hex: 0x0A0A0A) : Color.white)
         : (palette.isDark ? Color(hex: 0x9A9A9A) : Color.white)
     let knobShadow: Color = (palette.isDark && isOn) ? .clear : Color.black.opacity(0.14)
     let trackStroke: Color = (palette.isDark && !isOn) ? Color.white.opacity(0.08) : .clear

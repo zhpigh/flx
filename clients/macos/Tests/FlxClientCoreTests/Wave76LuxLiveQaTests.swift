@@ -49,12 +49,12 @@ final class Wave76LuxLiveQaTests: XCTestCase {
         XCTAssertTrue(homeSrc.contains("p.tileSelectedBorder"))
     }
 
-    // 2. P1 #2: Strategy B switch ON (#EFEFEF/#111111) + dark OFF soft gray knob (#9A9A9A), zero hollow app square, zero .app suffix
+    // 2. P1 #2: Strategy B switch ON (#EFEFEF/#0A0A0A) + dark OFF soft gray knob (#9A9A9A), zero hollow app square, zero .app suffix
     func testSwitchDarkOffSoftGrayKnobZeroHollowAppIconAndZeroDotAppSuffix() throws {
         let root = macosRoot()
         let controlsSrc = try String(contentsOf: root.appendingPathComponent("Sources/FlxMacApp/CraftControls.swift"), encoding: .utf8)
         XCTAssertTrue(controlsSrc.contains("Color(hex: 0xEFEFEF)"), "Dark ON track must be #EFEFEF")
-        XCTAssertTrue(controlsSrc.contains("Color(hex: 0x111111)"), "Dark ON knob must be #111111")
+        XCTAssertTrue(controlsSrc.contains("Color(hex: 0x0A0A0A)"), "Dark ON knob must be #0A0A0A")
         XCTAssertTrue(controlsSrc.contains("Color(hex: 0x2A2A2A)"), "Dark OFF track must be #2A2A2A")
         XCTAssertTrue(controlsSrc.contains("Color(hex: 0x9A9A9A)"), "Dark OFF knob must be soft gray #9A9A9A across all switches")
         XCTAssertFalse(controlsSrc.contains(": (palette.isDark ? Color(hex: 0xEFEFEF) : Color.white)"), "Dark OFF knob must never use bright #EFEFEF")
@@ -175,5 +175,48 @@ final class Wave76LuxLiveQaTests: XCTestCase {
                 )
             }
         }
+    }
+
+    // 6. Wave 76B: Single unified Strategy B toggle across Rules, Devices, Home, and Settings
+    //    (Dark ON: #EFEFEF track + #0A0A0A knob, Dark OFF: #2A2A2A + #9A9A9A,
+    //     Light ON: #141414 + #FFFFFF, Light OFF: #D8D8D8 + #FFFFFF, zero native .toggleStyle(.switch))
+    func testUnifiedStrategyBToggleAcrossRulesDevicesAndAllMacViews() throws {
+        let root = macosRoot()
+        let controlsSrc = try String(contentsOf: root.appendingPathComponent("Sources/FlxMacApp/CraftControls.swift"), encoding: .utf8)
+        XCTAssertTrue(controlsSrc.contains("? (palette.isDark ? Color(hex: 0xEFEFEF) : Color(hex: 0x141414))"), "ON track must be #EFEFEF in dark and #141414 in light")
+        XCTAssertTrue(controlsSrc.contains(": (palette.isDark ? Color(hex: 0x2A2A2A) : Color(hex: 0xD8D8D8))"), "OFF track must be #2A2A2A in dark and #D8D8D8 in light")
+        XCTAssertTrue(controlsSrc.contains("? (palette.isDark ? Color(hex: 0x0A0A0A) : Color.white)"), "ON knob must be #0A0A0A in dark and #FFFFFF in light")
+        XCTAssertTrue(controlsSrc.contains(": (palette.isDark ? Color(hex: 0x9A9A9A) : Color.white)"), "OFF knob must be #9A9A9A in dark and #FFFFFF in light")
+        XCTAssertTrue(controlsSrc.contains("let trackStroke: Color = (palette.isDark && !isOn) ? Color.white.opacity(0.08) : .clear"), "ON state must never draw a white outer ring")
+        XCTAssertTrue(controlsSrc.contains("let knobShadow: Color = (palette.isDark && isOn) ? .clear : Color.black.opacity(0.14)"), "Dark ON knob must suppress shadow halo")
+        XCTAssertFalse(controlsSrc.contains("Color(hex: 0x111111)"), "Dark ON knob must use #0A0A0A, not #111111")
+
+        for relPath in [
+            "Sources/FlxMacApp/RuleOutboundMenu.swift",
+            "Sources/FlxMacApp/DevicesWave18Cards.swift",
+            "Sources/FlxMacApp/DevicesCircleViews.swift",
+            "Sources/FlxMacApp/HomeHeroControlCard.swift",
+            "Sources/FlxMacApp/SettingsView.swift"
+        ] {
+            let src = try String(contentsOf: root.appendingPathComponent(relPath), encoding: .utf8)
+            XCTAssertTrue(src.contains("CraftToggleSwitch("), "\(relPath) must use unified CraftToggleSwitch")
+        }
+
+        let nativeToggleRe = try NSRegularExpression(pattern: #"\bToggle\s*\("#)
+        let macAppDir = root.appendingPathComponent("Sources/FlxMacApp")
+        let enumerator = FileManager.default.enumerator(at: macAppDir, includingPropertiesForKeys: nil)
+        var switchDefinitions: [String] = []
+        while let url = enumerator?.nextObject() as? URL {
+            guard url.pathExtension == "swift" else { continue }
+            let src = try String(contentsOf: url, encoding: .utf8)
+            let range = NSRange(location: 0, length: (src as NSString).length)
+            XCTAssertNil(nativeToggleRe.firstMatch(in: src, range: range), "Forbidden native Toggle( in \(url.lastPathComponent)")
+            XCTAssertFalse(src.contains(".toggleStyle("), "Forbidden .toggleStyle( in \(url.lastPathComponent)")
+            XCTAssertFalse(src.contains("ToggleStyle"), "Forbidden secondary ToggleStyle in \(url.lastPathComponent)")
+            if src.contains("func CraftToggleSwitch(") {
+                switchDefinitions.append(url.lastPathComponent)
+            }
+        }
+        XCTAssertEqual(switchDefinitions, ["CraftControls.swift"], "Exactly one Strategy B switch definition may exist")
     }
 }
