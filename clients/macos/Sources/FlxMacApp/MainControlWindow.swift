@@ -131,17 +131,18 @@ struct MainControlWindow: View {
 
     // MARK: - Collapsible Left Rail
     private var leftSlimRail: AnyView {
-        var hdrItems: [AnyView] = [
-            railToggleButton,
-            FlxBrandMark(size: 24, isDark: palette.isDark).flxAny()
-        ]
-        if !isRailCollapsed {
-            hdrItems.append(flxText(localeStore.ui("app.title"), 13.5, .semibold, palette.textPrimary).flxTrack(-0.25))
-            hdrItems.append(flxSpacer(0))
-        }
-        let brandHdr = flxHList(spacing: isRailCollapsed ? 4 : 7, hdrItems)
+        let brandHdr: AnyView = isRailCollapsed
+            ? railToggleButton
+                .flxFlexFrame(maxWidth: .infinity, alignment: .center)
+                .flxPad(.top, 40).flxPad(.bottom, 14)
+            : flxHList(spacing: 7, [
+                FlxBrandMark(size: 24, isDark: palette.isDark).flxAny(),
+                flxText(localeStore.ui("app.title"), 13.5, .semibold, palette.textPrimary).flxTrack(-0.25),
+                flxSpacer(0),
+                railToggleButton
+            ])
             .flxFlexFrame(maxWidth: .infinity, alignment: .leading)
-            .flxPad(.top, 40).flxPad(.leading, 8).flxPad(.trailing, isRailCollapsed ? 6 : 12).flxPad(.bottom, 14)
+            .flxPad(.top, 40).flxPad(.leading, 12).flxPad(.trailing, 8).flxPad(.bottom, 14)
         let bottomItems: [AnyView] = [
             railNavButton(
                 id: "live_connections",

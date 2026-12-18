@@ -298,11 +298,13 @@ impl StreamPipeManager {
             "stream.fec_recover",
         )?;
         s.fec.purge_expired(now_ms);
-        if !s.fec.inflight.contains_key(&input.block_id) {
+        let block_key = (expected_sender.to_string(), input.block_id);
+        if !s.fec.inflight.contains_key(&block_key) {
             s.fec.evict_oldest_if_full();
             s.fec.inflight.insert(
-                input.block_id,
+                block_key.clone(),
                 PendingFecBlock {
+                    sender_peer_id: expected_sender.to_string(),
                     data_shards: profile.data_shards,
                     parity_shards: profile.parity_shards,
                     shard_len,
@@ -312,8 +314,9 @@ impl StreamPipeManager {
                 },
             );
         }
-        let block = s.fec.inflight.get_mut(&input.block_id).expect("block");
-        if block.data_shards != profile.data_shards
+        let block = s.fec.inflight.get_mut(&block_key).expect("block");
+        if block.sender_peer_id != expected_sender
+            || block.data_shards != profile.data_shards
             || block.parity_shards != profile.parity_shards
             || block.shard_len != shard_len
         {
@@ -331,7 +334,7 @@ impl StreamPipeManager {
         let received_shards = block.shards.len();
         let (recovered, missing_data_shards, frames_b64) = if received_shards >= profile.data_shards
         {
-            let done = s.fec.inflight.remove(&input.block_id).expect("block");
+            let done = s.fec.inflight.remove(&block_key).expect("block");
             let missing = (0..profile.data_shards)
                 .filter(|i| !done.shards.contains_key(i))
                 .count();

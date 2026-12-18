@@ -159,6 +159,32 @@ pub struct FailoverEvalOutcome {
     pub last_switch: Option<FailoverSwitchRecord>,
 }
 
+pub(crate) fn no_switch_outcome(
+    target: (&str, &str),
+    cfg: FailoverConfig,
+    flags: (bool, bool, bool),
+    counts: (u64, u64),
+    last_switch: Option<FailoverSwitchRecord>,
+    reason: &str,
+) -> FailoverEvalOutcome {
+    FailoverEvalOutcome {
+        group: target.0.to_string(),
+        switched: false,
+        previous_outbound: target.1.to_string(),
+        selected_outbound: target.1.to_string(),
+        suppressed_by_cooldown: flags.0,
+        strict_hold_preserved: flags.1,
+        pool_exhausted: flags.2,
+        reason: reason.to_string(),
+        selected_ewma_ms: None,
+        total_switches: counts.0,
+        suppressed_flaps: counts.1,
+        failure_threshold: cfg.failure_threshold,
+        cooldown_ms: cfg.cooldown_ms,
+        last_switch,
+    }
+}
+
 pub(crate) fn is_dialable_node_name(name: &str, available_nodes: &[OutboundNode]) -> bool {
     available_nodes
         .iter()

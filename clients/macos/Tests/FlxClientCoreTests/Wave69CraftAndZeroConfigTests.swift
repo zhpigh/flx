@@ -165,7 +165,16 @@ final class Wave69CraftAndZeroConfigTests: XCTestCase {
 
         let mainSrc = try String(contentsOf: root.appendingPathComponent("Sources/FlxMacApp/MainControlWindow.swift"), encoding: .utf8)
         XCTAssertFalse(mainSrc.contains("bottomItems.append(railToggleButton"), "Sidebar toggle must NEVER jump to bottom when collapsed")
-        XCTAssertTrue(mainSrc.contains("railToggleButton,\n            FlxBrandMark(size: 24, isDark: palette.isDark)"))
+        XCTAssertFalse(mainSrc.contains("railToggleButton,\n            FlxBrandMark("), "Expanded sidebar must NOT place collapse toggle to the left of brand logo")
+        XCTAssertTrue(
+            mainSrc.contains("FlxBrandMark(size: 24, isDark: palette.isDark).flxAny(),\n                flxText(localeStore.ui(\"app.title\"), 13.5, .semibold, palette.textPrimary).flxTrack(-0.25),\n                flxSpacer(0),\n                railToggleButton"),
+            "Expanded sidebar header must place [brand flx] on the left + Spacer + collapse toggle on the far right"
+        )
+        XCTAssertTrue(
+            mainSrc.contains("isRailCollapsed\n            ? railToggleButton\n                .flxFlexFrame(maxWidth: .infinity, alignment: .center)"),
+            "Collapsed sidebar header must anchor a single centered expand toggle at top with no side-by-side icons"
+        )
+        XCTAssertFalse(mainSrc.contains("ScrollView(.horizontal)"), "Left sidebar must never introduce a horizontal scrollbar")
     }
 
     // 3. #073 + Owner #3: NodeDisplayFormatter cleans 12@exclavevpn & recovers localized region names from Regional Indicator flags

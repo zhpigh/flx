@@ -12,8 +12,8 @@ use std::future::Future;
 use std::pin::Pin;
 
 use flx_core::cjson as json;
-use flx_core::{Actor, GuardrailError, JsonObj, PlaneContext, jval};
-use flx_i18n::{LocaleCatalog, ResponseEnvelope};
+use flx_core::{Actor, GuardrailError, JsonObj, PendingTransaction, PlaneContext, jval};
+use flx_i18n::{EnvelopeInput, LocaleCatalog, MessageKey, ResponseCode, ResponseEnvelope, params};
 use serde_json::Value;
 
 use crate::handlers::err_env;
@@ -73,6 +73,34 @@ pub(crate) fn try_route_wave74_ops_rpc<'a>(
         ))),
         _ => crate::handlers_wave73_stream::try_route_wave73_stream_rpc(rt, cat, loc, method, p),
     }
+}
+
+pub(crate) fn approval_required_env(
+    cat: &LocaleCatalog,
+    loc: &str,
+    step: &'static str,
+    tx: &PendingTransaction,
+    facts: Value,
+) -> ResponseEnvelope {
+    ResponseEnvelope::build(
+        cat,
+        loc,
+        EnvelopeInput {
+            ok: true,
+            code: ResponseCode::ApprovalRequired,
+            step_id: Some(step.to_string()),
+            retryable: false,
+            facts,
+            message_key: MessageKey::ErrApprovalRequired,
+            params: params(&[
+                ("tx_id", &tx.tx_id),
+                ("deadline_ms", &tx.deadline_ms.to_string()),
+            ]),
+            next_action_key: Some(MessageKey::NextConfirmOrWaitRollback),
+            next_action_params: params(&[("tx_id", &tx.tx_id)]),
+            diagnostic: None,
+        },
+    )
 }
 
 pub(crate) async fn guard_trusted(

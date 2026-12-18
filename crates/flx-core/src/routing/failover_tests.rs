@@ -244,3 +244,59 @@ fn failover_strict_hold_exhausted_never_escapes_pool_and_table_is_bounded() {
     }
     assert!(engine.status_snapshot(None).groups.len() <= MAX_FAILOVER_GROUPS);
 }
+
+#[test]
+fn failover_preview_is_side_effect_free_and_config_override_is_non_persistent() {
+    let nodes = vec![
+        make_node("hk-dead", OutboundProtocol::Shadowsocks, "pool-hk"),
+        make_node("hk-fast", OutboundProtocol::Vless, "pool-hk"),
+    ];
+    let pool = vec!["hk-dead".to_string(), "hk-fast".to_string()];
+    let scorer = AdaptiveNodeScorer::new();
+    let now = Instant::now();
+    let mut metrics = HashMap::new();
+    metrics.insert(
+        "hk-fast".to_string(),
+        FailoverNodeMetric {
+            ewma_rtt_ms: Some(15),
+            consecutive_failures: 0,
+            healthy: true,
+        },
+    );
+
+    let engine = EwmaAutoFailoverEngine::default();
+    let base_cfg = engine.config();
+    let override_cfg = FailoverConfig::validate(1, 1_500).unwrap();
+
+    let preview = engine.preview_evaluate(&FailoverEvalInput {
+        group: "pool-hk",
+        current_outbound: "hk-dead",
+        pool_node_ids: &pool,
+        available_nodes: &nodes,
+        metrics: &metrics,
+        scorer: &scorer,
+        consecutive_failures: Some(1),
+        strict_hold: true,
+        now_ms: 500_000,
+        now_instant: now,
+        config_override: Some(override_cfg),
+    });
+    assert!(preview.switched);
+    assert_eq!(preview.selected_outbound, "hk-fast");
+    assert_eq!(preview.failure_threshold, 1);
+    assert_eq!(preview.cooldown_ms, 1_500);
+    // Preview MUST NOT mutate persistent config or tracked group state.
+    assert_eq!(engine.config(), base_cfg);
+    assert!(!engine.has_group("pool-hk"));
+    assert_eq!(engine.status_snapshot(None).total_switches, 0);
+
+    // Explicit commit records the switch while STILL preserving persistent global config.
+    let committed = engine.commit_evaluation(&preview);
+    assert!(committed.switched);
+    assert_eq!(committed.total_switches, 1);
+    assert_eq!(engine.config(), base_cfg);
+    assert_eq!(
+        engine.group_active_outbound("pool-hk").as_deref(),
+        Some("hk-fast")
+    );
+}

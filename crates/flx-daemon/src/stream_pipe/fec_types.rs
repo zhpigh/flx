@@ -26,8 +26,12 @@ pub const DEFAULT_FEC_MAX_AGE_MS: u64 = 5_000;
 
 const STREAM_FEC_MAC_DOMAIN: &[u8] = b"sovereign.stream.v1:fec\0";
 
+/// Composite FEC reassembly key isolating `(sender_peer_id, block_id)` across directions.
+pub(super) type FecBlockKey = (String, u64);
+
 #[derive(Clone)]
 pub(super) struct PendingFecBlock {
+    pub(super) sender_peer_id: String,
     pub(super) data_shards: usize,
     pub(super) parity_shards: usize,
     pub(super) shard_len: usize,
@@ -39,6 +43,7 @@ pub(super) struct PendingFecBlock {
 impl fmt::Debug for PendingFecBlock {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("PendingFecBlock")
+            .field("sender_peer_id", &self.sender_peer_id)
             .field("k", &self.data_shards)
             .field("m", &self.parity_shards)
             .field("shard_len", &self.shard_len)
@@ -52,7 +57,7 @@ impl fmt::Debug for PendingFecBlock {
 #[derive(Debug, Clone)]
 pub(super) struct StreamFecState {
     next_block_id: u64,
-    pub(super) inflight: BTreeMap<u64, PendingFecBlock>,
+    pub(super) inflight: BTreeMap<FecBlockKey, PendingFecBlock>,
     pub(super) blocks_encoded: u64,
     pub(super) blocks_recovered: u64,
     pub(super) shards_recovered: u64,
@@ -103,15 +108,15 @@ impl StreamFecState {
 
     pub(super) fn evict_oldest_if_full(&mut self) {
         while self.inflight.len() >= MAX_FEC_BLOCKS {
-            let Some(&oldest_id) = self
+            let Some(oldest_key) = self
                 .inflight
                 .iter()
-                .min_by_key(|(id, b)| (b.created_at_ms, **id))
-                .map(|(id, _)| id)
+                .min_by_key(|((sender, id), b)| (b.created_at_ms, *id, sender.as_str()))
+                .map(|(k, _)| k.clone())
             else {
                 break;
             };
-            self.inflight.remove(&oldest_id);
+            self.inflight.remove(&oldest_key);
             self.blocks_evicted = self.blocks_evicted.saturating_add(1);
         }
     }

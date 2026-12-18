@@ -15,7 +15,58 @@ use flx_daemon::{
     DaemonClient, DaemonConfig, DaemonHandle, MAX_FEC_BLOCKS, encode_standard_base64, start_daemon,
 };
 use flx_i18n::ResponseCode;
+use flx_mesh::{CircleManager, RealtimeFecCodec, RealtimeFecProfile, encode_hex};
 use serde_json::json;
+
+#[allow(dead_code)]
+pub fn sign_fec_shard_2_1(
+    circles: &CircleManager,
+    stream_id: &str,
+    sender: &str,
+    block_id: u64,
+    shard_index: usize,
+    expires_at_ms: u64,
+    raw_shard: &[u8],
+) -> StreamFecRecoverShard {
+    let payload_b64 = encode_standard_base64(raw_shard);
+    let mut mac_in = Vec::new();
+    mac_in.extend_from_slice(b"sovereign.stream.v1:fec\0");
+    for s in ["personal", stream_id, sender, payload_b64.as_str()] {
+        mac_in.extend_from_slice(&(s.len() as u32).to_be_bytes());
+        mac_in.extend_from_slice(s.as_bytes());
+    }
+    mac_in.extend_from_slice(&block_id.to_be_bytes());
+    mac_in.extend_from_slice(&(shard_index as u16).to_be_bytes());
+    mac_in.extend_from_slice(&2u16.to_be_bytes());
+    mac_in.extend_from_slice(&1u16.to_be_bytes());
+    mac_in.extend_from_slice(&expires_at_ms.to_be_bytes());
+    let mac = circles
+        .authenticate_circle_frame("personal", &mac_in)
+        .unwrap();
+    StreamFecRecoverShard {
+        shard_index,
+        payload_b64,
+        circle_mac: encode_hex(&mac),
+    }
+}
+
+#[allow(dead_code)]
+pub fn pack_fec_shards_2_1(frames: &[&[u8]]) -> Vec<Vec<u8>> {
+    let shard_len = frames.iter().map(|f| f.len()).max().unwrap() + 4;
+    let mut data: Vec<Vec<u8>> = frames
+        .iter()
+        .map(|f| {
+            let mut buf = vec![0u8; shard_len];
+            buf[..4].copy_from_slice(&(f.len() as u32).to_be_bytes());
+            buf[4..4 + f.len()].copy_from_slice(f);
+            buf
+        })
+        .collect();
+    let profile = RealtimeFecProfile::new(frames.len(), 1).unwrap();
+    let refs: Vec<&[u8]> = data.iter().map(Vec::as_slice).collect();
+    data.extend(RealtimeFecCodec::new(profile).encode_parity(&refs).unwrap());
+    data
+}
 
 pub fn unique_tmp_dir(tag: &str) -> PathBuf {
     let dir = PathBuf::from(format!(

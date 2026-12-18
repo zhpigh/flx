@@ -1,33 +1,25 @@
 //! Wave 74 EWMA dead-node auto-failover RPC handlers:
 //! `health.failover_status` and `health.evaluate_failover`.
 
-use std::collections::HashMap;
+#[path = "handlers_wave74_failover_util.rs"]
+mod util;
+
 use std::time::Instant;
 
 use flx_core::cjson as json;
-use flx_core::{
-    CircuitStateKind, DEFAULT_FAILOVER_GROUP, EPHEMERAL_POOL_GROUP_ID, FailoverConfig,
-    FailoverEvalInput, FailoverNodeMetric, GuardrailError, JsonObj, OutagePolicy, OutboundNode,
-    jval,
-};
+use flx_core::{DEFAULT_FAILOVER_GROUP, FailoverEvalInput, GuardrailError, JsonObj, jval};
 use flx_i18n::{LocaleCatalog, ResponseEnvelope};
 use serde_json::Value;
 
 use crate::handlers::err_env;
 use crate::handlers_util::ok_connected;
-use crate::handlers_wave74_ops::{RPC_META_KEYS, guard_trusted, validate_group_label};
+use crate::handlers_wave74_ops::{
+    RPC_META_KEYS, approval_required_env, guard_trusted, validate_group_label,
+};
 use crate::runtime::DaemonRuntime;
-use crate::sub_scheduler::unix_now_ms;
+use util::{collect_failover_metrics, parse_eval_params, resolve_failover_pool};
 
 const FAILOVER_STATUS_KEYS: &[&str] = &["group"];
-const FAILOVER_EVAL_KEYS: &[&str] = &[
-    "group",
-    "consecutive_failures",
-    "now_ms",
-    "strict_hold",
-    "failure_threshold",
-    "cooldown_ms",
-];
 
 pub(crate) async fn handle_failover_status(
     rt: &DaemonRuntime,
@@ -161,7 +153,7 @@ pub(crate) async fn handle_evaluate_failover(
             .unwrap_or_else(|| status.selected_outbound.clone())
     };
 
-    let outcome = rt.failover.evaluate(&FailoverEvalInput {
+    let preview = rt.failover.preview_evaluate(&FailoverEvalInput {
         group: &eff_group,
         current_outbound: &current_outbound,
         pool_node_ids: &pool_ids,
@@ -176,39 +168,88 @@ pub(crate) async fn handle_evaluate_failover(
     });
 
     let mut sv = status.state_version;
-    if outcome.switched {
+    let outcome = if preview.switched {
         let reason = format!(
             "health.evaluate_failover group={} from={} to={}",
-            outcome.group, outcome.previous_outbound, outcome.selected_outbound
+            preview.group, preview.previous_outbound, preview.selected_outbound
         );
         let apply_global = eff_group == DEFAULT_FAILOVER_GROUP
-            || status.selected_outbound == outcome.previous_outbound;
+            || status.selected_outbound == preview.previous_outbound;
         if apply_global {
             match rt
                 .cp
-                .propose_select_node_with_context(&actor, &outcome.selected_outbound, &reason, &ctx)
+                .propose_select_node_with_context(&actor, &preview.selected_outbound, &reason, &ctx)
                 .await
             {
-                Ok(flx_core::ChangeOutcome::Committed { state_version, .. })
-                | Ok(flx_core::ChangeOutcome::PendingConfirm { state_version, .. }) => {
+                Ok(flx_core::ChangeOutcome::Committed { state_version, .. }) => {
                     sv = state_version;
+                    rt.failover.commit_evaluation(&preview)
+                }
+                Ok(flx_core::ChangeOutcome::PendingConfirm { state_version, tx }) => {
+                    let snap = rt.failover.status_snapshot(Some(&preview.group));
+                    let cur_last = snap.groups.first().and_then(|g| g.last_switch.clone());
+                    return approval_required_env(
+                        cat,
+                        loc,
+                        step,
+                        &tx,
+                        json!({
+                            "state_version": state_version,
+                            "committed": false,
+                            "pending_tx": jval(&tx),
+                            "group": preview.group,
+                            "switched": false,
+                            "previous_outbound": preview.previous_outbound,
+                            "selected_outbound": preview.previous_outbound,
+                            "proposed_outbound": preview.selected_outbound,
+                            "suppressed_by_cooldown": false,
+                            "strict_hold_preserved": preview.strict_hold_preserved,
+                            "pool_exhausted": false,
+                            "reason": "approval_required",
+                            "selected_ewma_ms": preview.selected_ewma_ms,
+                            "total_switches": snap.total_switches,
+                            "suppressed_flaps": snap.suppressed_flaps,
+                            "failure_threshold": preview.failure_threshold,
+                            "cooldown_ms": preview.cooldown_ms,
+                            "last_switch": jval(&cur_last),
+                        }),
+                    );
                 }
                 Err(err) => return err_env(cat, loc, step, err),
             }
         } else {
+            if !actor.is_human() {
+                return err_env(
+                    cat,
+                    loc,
+                    step,
+                    GuardrailError::unauthorized(
+                        step,
+                        "AI non-global group failover requires human approval",
+                    ),
+                );
+            }
             let detail = format!(
                 "group={},from={},to={},strict_hold={}",
-                outcome.group, outcome.previous_outbound, outcome.selected_outbound, strict_hold
+                preview.group, preview.previous_outbound, preview.selected_outbound, strict_hold
             );
-            if let Ok(next_sv) = rt
+            match rt
                 .cp
                 .record_audited_mutation(&actor, "health_failover", &reason, detail, &ctx)
                 .await
             {
-                sv = next_sv;
+                Ok(next_sv) => {
+                    sv = next_sv;
+                    rt.failover.commit_evaluation(&preview)
+                }
+                Err(err) => return err_env(cat, loc, step, err),
             }
         }
-    }
+    } else if actor.is_human() {
+        rt.failover.commit_evaluation(&preview)
+    } else {
+        preview
+    };
 
     ok_connected(
         cat,
@@ -217,6 +258,7 @@ pub(crate) async fn handle_evaluate_failover(
         sv,
         json!({
             "state_version": sv,
+            "committed": true,
             "group": outcome.group,
             "switched": outcome.switched,
             "previous_outbound": outcome.previous_outbound,
@@ -233,155 +275,4 @@ pub(crate) async fn handle_evaluate_failover(
             "last_switch": jval(&outcome.last_switch),
         }),
     )
-}
-
-struct ParsedEvalParams {
-    group: Option<String>,
-    consecutive_failures: Option<u32>,
-    now_ms: u64,
-    strict_hold: Option<bool>,
-    config_override: Option<FailoverConfig>,
-}
-
-fn parse_eval_params(
-    p: &Value,
-    current_cfg: FailoverConfig,
-) -> Result<ParsedEvalParams, GuardrailError> {
-    let obj = JsonObj::from_value(p, true)?;
-    obj.deny_unknown(FAILOVER_EVAL_KEYS, RPC_META_KEYS)?;
-    let group = obj
-        .opt_str("group")?
-        .map(|raw| validate_group_label(&raw))
-        .transpose()?;
-    let consecutive_failures = match obj.opt_u64("consecutive_failures")? {
-        Some(v) if v > 1_000 => {
-            return Err(GuardrailError::invalid_argument(
-                "consecutive_failures",
-                "consecutive_failures must be <= 1000",
-            ));
-        }
-        Some(v) => Some(v as u32),
-        None => None,
-    };
-    let now_ms = obj.opt_u64("now_ms")?.unwrap_or_else(unix_now_ms);
-    let strict_hold = obj.opt_bool("strict_hold")?;
-    let ft = obj
-        .opt_u64("failure_threshold")?
-        .map(|v| {
-            u32::try_from(v)
-                .map_err(|_| GuardrailError::invalid_argument("failure_threshold", "1..=10"))
-        })
-        .transpose()?;
-    let cd = obj.opt_u64("cooldown_ms")?;
-    let config_override = if ft.is_some() || cd.is_some() {
-        Some(FailoverConfig::validate(
-            ft.unwrap_or(current_cfg.failure_threshold),
-            cd.unwrap_or(current_cfg.cooldown_ms),
-        )?)
-    } else {
-        None
-    };
-    Ok(ParsedEvalParams {
-        group,
-        consecutive_failures,
-        now_ms,
-        strict_hold,
-        config_override,
-    })
-}
-
-fn sub_group_pool(nodes: &[OutboundNode], group: &str) -> Vec<String> {
-    nodes
-        .iter()
-        .filter(|n| n.group.as_deref() == Some(group))
-        .map(|n| n.name.clone())
-        .collect()
-}
-
-async fn resolve_failover_pool(
-    rt: &DaemonRuntime,
-    group_opt: Option<&str>,
-    selected_outbound: &str,
-    nodes: &[OutboundNode],
-    req_strict_hold: Option<bool>,
-) -> Result<(String, Vec<String>, bool), GuardrailError> {
-    let groups_snap = rt.wave31.groups.read().await.list_groups();
-    if let Some(g) = group_opt.filter(|s| *s != DEFAULT_FAILOVER_GROUP) {
-        if let Some(og) = groups_snap.iter().find(|og| og.group_id == g) {
-            let strict =
-                og.outage_policy == OutagePolicy::StrictHold || req_strict_hold.unwrap_or(false);
-            return Ok((g.to_string(), og.node_ids.clone(), strict));
-        }
-        let sub_pool = sub_group_pool(nodes, g);
-        if !sub_pool.is_empty() {
-            return Ok((g.to_string(), sub_pool, req_strict_hold.unwrap_or(false)));
-        }
-        return Err(GuardrailError::not_found(g));
-    }
-    if let Some(ep) = groups_snap
-        .iter()
-        .find(|og| og.group_id == EPHEMERAL_POOL_GROUP_ID && og.enabled)
-    {
-        let strict =
-            ep.outage_policy == OutagePolicy::StrictHold || req_strict_hold.unwrap_or(false);
-        return Ok((ep.group_id.clone(), ep.node_ids.clone(), strict));
-    }
-    if req_strict_hold == Some(true)
-        && let Some(sub_g) = nodes
-            .iter()
-            .find(|n| n.name == selected_outbound)
-            .and_then(|n| n.group.as_deref())
-    {
-        let sub_pool = sub_group_pool(nodes, sub_g);
-        if !sub_pool.is_empty() {
-            return Ok((DEFAULT_FAILOVER_GROUP.to_string(), sub_pool, true));
-        }
-    }
-    let all_ids = nodes.iter().map(|n| n.name.clone()).collect();
-    Ok((
-        DEFAULT_FAILOVER_GROUP.to_string(),
-        all_ids,
-        req_strict_hold.unwrap_or(false),
-    ))
-}
-
-async fn collect_failover_metrics(rt: &DaemonRuntime) -> HashMap<String, FailoverNodeMetric> {
-    let mut metrics: HashMap<String, FailoverNodeMetric> = rt
-        .adaptive_scorer
-        .snapshot_all()
-        .into_iter()
-        .map(|s| {
-            (
-                s.name,
-                FailoverNodeMetric {
-                    ewma_rtt_ms: s.ema_rtt_ms,
-                    consecutive_failures: s.consecutive_failures,
-                    healthy: s.circuit_state != CircuitStateKind::Open,
-                },
-            )
-        })
-        .collect();
-    for q in rt.ewma.read().await.snapshot().nodes {
-        let entry = metrics.entry(q.node).or_default();
-        if entry.ewma_rtt_ms.is_none()
-            && q.sample_count > 0
-            && q.ewma_ttfb_ms.is_finite()
-            && q.ewma_ttfb_ms >= 0.0
-        {
-            entry.ewma_rtt_ms = Some(q.ewma_ttfb_ms.round() as u64);
-        }
-        entry.consecutive_failures = entry.consecutive_failures.max(q.consecutive_failures);
-        entry.healthy &= q.healthy;
-    }
-    for (name, rtt_ms) in rt.latency_cache.read().await.iter() {
-        metrics
-            .entry(name.clone())
-            .or_default()
-            .ewma_rtt_ms
-            .get_or_insert(*rtt_ms);
-    }
-    for name in rt.failed_nodes.read().await.iter() {
-        metrics.entry(name.clone()).or_default().healthy = false;
-    }
-    metrics
 }

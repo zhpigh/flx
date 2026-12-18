@@ -17,7 +17,7 @@ pub use types::{
     MAX_FAILOVER_FAILURE_THRESHOLD, MAX_FAILOVER_GROUPS, MIN_FAILOVER_COOLDOWN_MS,
     MIN_FAILOVER_FAILURE_THRESHOLD,
 };
-use types::{is_dialable_node_name, pick_lowest_ewma_candidate};
+use types::{is_dialable_node_name, no_switch_outcome, pick_lowest_ewma_candidate};
 
 #[derive(Debug, Clone)]
 struct GroupFailoverState {
@@ -158,55 +158,40 @@ impl EwmaAutoFailoverEngine {
         self.inner.lock().is_ok_and(|g| g.groups.contains_key(key))
     }
 
-    /// Evaluate whether `current_outbound` has reached failure threshold or become unavailable,
-    /// and if so select the lowest-EWMA dialable healthy candidate strictly within `pool_node_ids`.
+    /// Side-effect-free evaluation preview: determines whether `current_outbound` should fail over
+    /// to the lowest-EWMA dialable healthy candidate strictly within `pool_node_ids`, without
+    /// mutating tracked group state or persistent `config` (any `config_override` applies ONLY to
+    /// this single evaluation).
     #[inline(never)]
-    pub fn evaluate(&self, input: &FailoverEvalInput<'_>) -> FailoverEvalOutcome {
+    pub fn preview_evaluate(&self, input: &FailoverEvalInput<'_>) -> FailoverEvalOutcome {
         let group = normalize_group(input.group).to_string();
-        let Ok(mut guard) = self.inner.lock() else {
-            return FailoverEvalOutcome {
-                group,
-                switched: false,
-                previous_outbound: input.current_outbound.to_string(),
-                selected_outbound: input.current_outbound.to_string(),
-                suppressed_by_cooldown: false,
-                strict_hold_preserved: input.strict_hold,
-                pool_exhausted: false,
-                reason: "failover_lock_poisoned".to_string(),
-                selected_ewma_ms: None,
-                total_switches: 0,
-                suppressed_flaps: 0,
-                failure_threshold: DEFAULT_FAILOVER_FAILURE_THRESHOLD,
-                cooldown_ms: DEFAULT_FAILOVER_COOLDOWN_MS,
-                last_switch: None,
-            };
+        let Ok(guard) = self.inner.lock() else {
+            return no_switch_outcome(
+                (&group, input.current_outbound),
+                FailoverConfig::default(),
+                (false, input.strict_hold, false),
+                (0, 0),
+                None,
+                "failover_lock_poisoned",
+            );
         };
 
-        let cfg = if let Some(ov) = input.config_override {
-            let s = ov.sanitized();
-            guard.config = s;
-            s
-        } else {
-            guard.config
-        };
-
-        let st = guard.group_mut(&group);
-        st.strict_hold = input.strict_hold;
-        if st.active_outbound.is_none() && !input.current_outbound.is_empty() {
-            st.active_outbound = Some(input.current_outbound.to_string());
-        }
+        let cfg = input
+            .config_override
+            .map(FailoverConfig::sanitized)
+            .unwrap_or(guard.config);
+        let default_st = GroupFailoverState::new(0);
+        let st = guard.groups.get(&group).unwrap_or(&default_st);
 
         let current = input.current_outbound;
+        let counts = (st.total_switches, st.suppressed_flaps);
         if input.scorer.is_poisoned() {
-            st.last_reason = Some("scorer_poisoned".to_string());
-            return build_no_switch(
-                &group,
-                current,
-                st,
+            return no_switch_outcome(
+                (&group, current),
                 cfg,
-                false,
-                input.strict_hold,
-                false,
+                (false, input.strict_hold, false),
+                counts,
+                st.last_switch.clone(),
                 "scorer_poisoned",
             );
         }
@@ -224,15 +209,12 @@ impl EwmaAutoFailoverEngine {
             || (input.consecutive_failures.is_none() && current_unhealthy);
 
         if !needs_failover {
-            st.last_reason = Some("healthy_below_threshold".to_string());
-            return build_no_switch(
-                &group,
-                current,
-                st,
+            return no_switch_outcome(
+                (&group, current),
                 cfg,
-                false,
-                input.strict_hold,
-                false,
+                (false, input.strict_hold, false),
+                counts,
+                st.last_switch.clone(),
                 "healthy_below_threshold",
             );
         }
@@ -240,16 +222,12 @@ impl EwmaAutoFailoverEngine {
         if let Some(last_ms) = st.last_switch_at_ms
             && input.now_ms.saturating_sub(last_ms) < cfg.cooldown_ms
         {
-            st.suppressed_flaps = st.suppressed_flaps.saturating_add(1);
-            st.last_reason = Some("suppressed_by_cooldown".to_string());
-            return build_no_switch(
-                &group,
-                current,
-                st,
+            return no_switch_outcome(
+                (&group, current),
                 cfg,
-                true,
-                input.strict_hold,
-                false,
+                (true, input.strict_hold, false),
+                counts,
+                st.last_switch.clone(),
                 "suppressed_by_cooldown",
             );
         }
@@ -265,16 +243,12 @@ impl EwmaAutoFailoverEngine {
         );
 
         let Some((best_name, best_ewma_ms)) = best else {
-            st.pool_exhausted_count = st.pool_exhausted_count.saturating_add(1);
-            st.last_reason = Some("pool_exhausted".to_string());
-            return build_no_switch(
-                &group,
-                current,
-                st,
+            return no_switch_outcome(
+                (&group, current),
                 cfg,
-                false,
-                input.strict_hold,
-                true,
+                (false, input.strict_hold, true),
+                counts,
+                st.last_switch.clone(),
                 "pool_exhausted",
             );
         };
@@ -286,12 +260,6 @@ impl EwmaAutoFailoverEngine {
             switched_at_ms: input.now_ms,
             candidate_ewma_ms: best_ewma_ms,
         };
-        st.active_outbound = Some(best_name.clone());
-        st.total_switches = st.total_switches.saturating_add(1);
-        st.last_switch_at_ms = Some(input.now_ms);
-        st.last_switch = Some(record.clone());
-        st.last_reason = Some("ewma_failover".to_string());
-
         FailoverEvalOutcome {
             group,
             switched: true,
@@ -308,6 +276,50 @@ impl EwmaAutoFailoverEngine {
             cooldown_ms: cfg.cooldown_ms,
             last_switch: Some(record),
         }
+    }
+
+    /// Commit a previously previewed failover outcome to bounded group state after control-plane
+    /// authorization succeeds. Never modifies persistent `config`.
+    #[inline(never)]
+    pub fn commit_evaluation(&self, preview: &FailoverEvalOutcome) -> FailoverEvalOutcome {
+        let Ok(mut guard) = self.inner.lock() else {
+            return preview.clone();
+        };
+        let st = guard.group_mut(&preview.group);
+        st.strict_hold = preview.strict_hold_preserved;
+        if st.active_outbound.is_none() && !preview.previous_outbound.is_empty() {
+            st.active_outbound = Some(preview.previous_outbound.clone());
+        }
+        if preview.switched {
+            st.active_outbound = Some(preview.selected_outbound.clone());
+            st.total_switches = st.total_switches.saturating_add(1);
+            if let Some(ref record) = preview.last_switch {
+                st.last_switch_at_ms = Some(record.switched_at_ms);
+                st.last_switch = Some(record.clone());
+            }
+        } else if preview.suppressed_by_cooldown {
+            st.suppressed_flaps = st.suppressed_flaps.saturating_add(1);
+        } else if preview.pool_exhausted {
+            st.pool_exhausted_count = st.pool_exhausted_count.saturating_add(1);
+        }
+        st.last_reason = Some(preview.reason.clone());
+
+        let mut committed = preview.clone();
+        committed.total_switches = st.total_switches;
+        committed.suppressed_flaps = st.suppressed_flaps;
+        committed.last_switch = st.last_switch.clone();
+        committed
+    }
+
+    /// Evaluate and immediately commit `current_outbound` failover state (for direct callers).
+    /// Persistent `config` is never overwritten by `input.config_override`.
+    #[inline(never)]
+    pub fn evaluate(&self, input: &FailoverEvalInput<'_>) -> FailoverEvalOutcome {
+        let preview = self.preview_evaluate(input);
+        if preview.reason == "failover_lock_poisoned" {
+            return preview;
+        }
+        self.commit_evaluation(&preview)
     }
 
     /// Read-only status snapshot across all tracked groups (or a single group).
@@ -343,35 +355,6 @@ impl EwmaAutoFailoverEngine {
             pool_exhausted_count,
             groups,
         }
-    }
-}
-
-#[allow(clippy::too_many_arguments)]
-fn build_no_switch(
-    group: &str,
-    current: &str,
-    st: &GroupFailoverState,
-    cfg: FailoverConfig,
-    suppressed_by_cooldown: bool,
-    strict_hold_preserved: bool,
-    pool_exhausted: bool,
-    reason: &str,
-) -> FailoverEvalOutcome {
-    FailoverEvalOutcome {
-        group: group.to_string(),
-        switched: false,
-        previous_outbound: current.to_string(),
-        selected_outbound: current.to_string(),
-        suppressed_by_cooldown,
-        strict_hold_preserved,
-        pool_exhausted,
-        reason: reason.to_string(),
-        selected_ewma_ms: None,
-        total_switches: st.total_switches,
-        suppressed_flaps: st.suppressed_flaps,
-        failure_threshold: cfg.failure_threshold,
-        cooldown_ms: cfg.cooldown_ms,
-        last_switch: st.last_switch.clone(),
     }
 }
 
