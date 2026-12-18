@@ -8,11 +8,12 @@ use crate::config::legacy::{
     parse_legacy_vpn_descriptor,
 };
 use crate::config::surge::{is_surge_or_shadowrocket_conf, parse_surge_conf};
-use crate::config::uri::{decode_base64_flexible, parse_share_uri};
+use crate::config::uri::decode_base64_flexible;
 use crate::config::wg_quick::{is_wg_quick_conf, parse_wg_quick_report};
 use crate::config::{ConfigError, OutboundNode, OutboundProtocol};
 use crate::subscription::singbox::parse_singbox_json_value;
 use crate::subscription::sip008::{is_sip008_json_root, parse_sip008_json_value};
+use crate::subscription::warnings::parse_uri_lines_tolerant;
 
 /// Lossless importer returning a full `ImportReport` (nodes, rules, proxy groups, wg-quick metadata,
 /// and explicit `LegacyWeakCryptoWarning` warnings).
@@ -55,14 +56,10 @@ pub fn import_with_report(raw: &str) -> Result<ImportReport, ConfigError> {
             && !dec_trimmed.starts_with('[')
             && !dec_trimmed.contains("proxies:")
         {
-            let nodes = parse_uri_lines(dec_trimmed)?;
-            let legacy_warnings = detect_legacy_warnings(&nodes);
-            return Ok(ImportReport {
-                format: "base64_subscription".to_string(),
-                nodes,
-                legacy_warnings,
-                ..Default::default()
-            });
+            let mut report = parse_uri_lines_tolerant(dec_trimmed)?;
+            report.format = "base64_subscription".to_string();
+            report.legacy_warnings = detect_legacy_warnings(&report.nodes);
+            return Ok(report);
         }
         if let Some(report) = try_import_plain(dec_trimmed)? {
             return Ok(report);
@@ -101,14 +98,10 @@ fn try_import_plain(trimmed: &str) -> Result<Option<ImportReport>, ConfigError> 
     }
 
     if trimmed.contains("://") {
-        let nodes = parse_uri_lines(trimmed)?;
-        let legacy_warnings = detect_legacy_warnings(&nodes);
-        return Ok(Some(ImportReport {
-            format: "share_uri".to_string(),
-            nodes,
-            legacy_warnings,
-            ..Default::default()
-        }));
+        let mut report = parse_uri_lines_tolerant(trimmed)?;
+        report.format = "share_uri".to_string();
+        report.legacy_warnings = detect_legacy_warnings(&report.nodes);
+        return Ok(Some(report));
     }
 
     Ok(None)
@@ -117,21 +110,6 @@ fn try_import_plain(trimmed: &str) -> Result<Option<ImportReport>, ConfigError> 
 /// Lossless importer returning all parsed `OutboundNode`s across every supported ecosystem format.
 pub fn import_nodes(raw: &str) -> Result<Vec<OutboundNode>, ConfigError> {
     Ok(import_with_report(raw)?.nodes)
-}
-
-fn parse_uri_lines(text: &str) -> Result<Vec<OutboundNode>, ConfigError> {
-    let mut nodes = Vec::new();
-    for line in text.lines() {
-        let l = line.trim();
-        if l.is_empty() || l.starts_with('#') {
-            continue;
-        }
-        nodes.push(parse_share_uri(l)?);
-    }
-    if nodes.is_empty() {
-        return Err(ConfigError::ParseError("no share URIs found".to_string()));
-    }
-    Ok(nodes)
 }
 
 #[inline(never)]

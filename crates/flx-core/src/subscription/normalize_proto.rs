@@ -137,6 +137,9 @@ pub(super) fn normalize_hysteria2(opts: &mut BTreeMap<String, String>) {
     {
         opts.insert("hop_interval".to_string(), (ms / 1_000).to_string());
     }
+    if let Some(obfs_pw) = first_non_empty(opts, &["obfs_password", "obfs-password"]) {
+        opts.insert("obfs_password".to_string(), obfs_pw);
+    }
 }
 
 pub(super) fn normalize_tuic(opts: &mut BTreeMap<String, String>) {
@@ -185,8 +188,26 @@ pub(super) fn normalize_anytls(opts: &mut BTreeMap<String, String>) {
 }
 
 pub(super) fn normalize_wireguard(opts: &mut BTreeMap<String, String>) {
-    if let Some(pk) = first_non_empty(opts, &["peer_public_key", "public-key", "public_key"]) {
+    if let Some(pk) = first_non_empty(
+        opts,
+        &["peer_public_key", "public-key", "public_key", "publickey"],
+    ) {
         opts.insert("peer_public_key".to_string(), pk);
+    }
+    if let Some(psk) = first_non_empty(
+        opts,
+        &[
+            "preshared_key",
+            "preshared-key",
+            "pre_shared_key",
+            "pre-shared-key",
+            "presharedkey",
+        ],
+    ) {
+        opts.insert("preshared_key".to_string(), psk);
+    }
+    if let Some(addr) = first_non_empty(opts, &["local_address", "address", "ip"]) {
+        opts.insert("local_address".to_string(), addr);
     }
     if let Some(raw_mtu) = opts.get("mtu").cloned() {
         match raw_mtu.trim().parse::<u16>() {

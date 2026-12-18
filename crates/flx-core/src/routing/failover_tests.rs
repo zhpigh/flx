@@ -300,3 +300,49 @@ fn failover_preview_is_side_effect_free_and_config_override_is_non_persistent() 
         Some("hk-fast")
     );
 }
+
+#[test]
+fn failover_skips_loopback_when_public_nodes_exist_and_allows_pure_loopback_pool() {
+    let mut lb_fast = make_node("lb-fake", OutboundProtocol::Vless, "pool-mix");
+    lb_fast.server = "127.0.0.1".to_string();
+    let nodes = vec![
+        make_node("pub-dead", OutboundProtocol::Vless, "pool-mix"),
+        make_node("pub-ok", OutboundProtocol::Vless, "pool-mix"),
+        lb_fast,
+    ];
+    let pool = vec!["pub-dead".into(), "pub-ok".into(), "lb-fake".into()];
+    let mut metrics = HashMap::new();
+    metrics.insert(
+        "pub-ok".into(),
+        FailoverNodeMetric {
+            ewma_rtt_ms: Some(45),
+            consecutive_failures: 0,
+            healthy: true,
+        },
+    );
+    metrics.insert(
+        "lb-fake".into(),
+        FailoverNodeMetric {
+            ewma_rtt_ms: Some(1),
+            consecutive_failures: 0,
+            healthy: true,
+        },
+    );
+    let engine = EwmaAutoFailoverEngine::default();
+    let scorer = AdaptiveNodeScorer::new();
+    let res = engine.evaluate(&FailoverEvalInput {
+        group: "pool-mix",
+        current_outbound: "pub-dead",
+        pool_node_ids: &pool,
+        available_nodes: &nodes,
+        metrics: &metrics,
+        scorer: &scorer,
+        consecutive_failures: Some(3),
+        strict_hold: true,
+        now_ms: 900_000,
+        now_instant: Instant::now(),
+        config_override: None,
+    });
+    assert!(res.switched);
+    assert_eq!(res.selected_outbound, "pub-ok");
+}

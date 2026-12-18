@@ -6,7 +6,8 @@ use std::time::Instant;
 use serde::Serialize;
 
 use crate::config::{
-    OutboundNode, OutboundProtocol, is_info_placeholder_node, is_reserved_outbound_name,
+    OutboundNode, OutboundProtocol, is_hard_info_placeholder_node, is_info_placeholder_node,
+    is_reserved_outbound_name,
 };
 use crate::routing::adaptive::{AdaptiveNodeScorer, CircuitStateKind};
 use crate::safety::GuardrailError;
@@ -185,20 +186,49 @@ pub(crate) fn no_switch_outcome(
     }
 }
 
-pub(crate) fn is_dialable_node_name(name: &str, available_nodes: &[OutboundNode]) -> bool {
+pub(crate) fn pool_has_real_proxy_node(
+    pool_node_ids: &[String],
+    available_nodes: &[OutboundNode],
+) -> bool {
+    pool_node_ids.iter().any(|id| {
+        available_nodes
+            .iter()
+            .find(|n| n.name == *id)
+            .is_some_and(is_strict_dialable_proxy_node)
+    })
+}
+
+pub(crate) fn is_dialable_node_name(
+    name: &str,
+    available_nodes: &[OutboundNode],
+    pool_has_real: bool,
+) -> bool {
     available_nodes
         .iter()
         .find(|n| n.name == name)
-        .is_some_and(is_dialable_proxy_node)
+        .is_some_and(|n| is_eligible_pool_node(n, pool_has_real))
 }
 
-pub(crate) fn is_dialable_proxy_node(node: &OutboundNode) -> bool {
+pub(crate) fn is_strict_dialable_proxy_node(node: &OutboundNode) -> bool {
     !matches!(
         node.protocol,
         OutboundProtocol::Direct | OutboundProtocol::Reject
     ) && node.protocol.is_dialable()
         && !is_reserved_outbound_name(&node.name)
         && !is_info_placeholder_node(node)
+}
+
+fn is_eligible_pool_node(node: &OutboundNode, pool_has_real: bool) -> bool {
+    if pool_has_real {
+        is_strict_dialable_proxy_node(node)
+    } else {
+        !matches!(
+            node.protocol,
+            OutboundProtocol::Direct | OutboundProtocol::Reject
+        ) && node.protocol.is_dialable()
+            && !is_reserved_outbound_name(&node.name)
+            && !is_hard_info_placeholder_node(node)
+    }
 }
 
 pub(crate) fn pick_lowest_ewma_candidate(
@@ -210,6 +240,7 @@ pub(crate) fn pick_lowest_ewma_candidate(
     failure_threshold: u32,
     now_instant: Instant,
 ) -> Option<(String, Option<u64>)> {
+    let pool_has_real = pool_has_real_proxy_node(pool_node_ids, available_nodes);
     let mut best: Option<(u64, String, Option<u64>)> = None;
     for candidate_id in pool_node_ids {
         if candidate_id == current {
@@ -218,7 +249,7 @@ pub(crate) fn pick_lowest_ewma_candidate(
         let Some(node) = available_nodes.iter().find(|n| n.name == *candidate_id) else {
             continue;
         };
-        if !is_dialable_proxy_node(node) {
+        if !is_eligible_pool_node(node, pool_has_real) {
             continue;
         }
         if scorer.is_quarantined_at(&node.name, now_instant)

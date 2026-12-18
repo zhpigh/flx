@@ -157,6 +157,8 @@ pub fn is_sensitive_transport_option_key(key: &str) -> bool {
             | "proxy_authorization"
             | "private_key"
             | "preshared_key"
+            | "pre_shared_key"
+            | "presharedkey"
             | "psk"
             | "token"
             | "secret"

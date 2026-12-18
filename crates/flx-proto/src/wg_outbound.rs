@@ -97,6 +97,7 @@ impl WireGuardOutbound {
             .or_else(|| node.transport_options.get("peer-public-key"))
             .or_else(|| node.transport_options.get("public_key"))
             .or_else(|| node.transport_options.get("public-key"))
+            .or_else(|| node.transport_options.get("publickey"))
             .map(String::as_str)
             .ok_or_else(|| {
                 OutboundError::HandshakeFailed("WireGuard missing peer_public_key".to_string())
@@ -106,7 +107,10 @@ impl WireGuardOutbound {
         let preshared_key = match node
             .transport_options
             .get("preshared_key")
+            .or_else(|| node.transport_options.get("preshared-key"))
+            .or_else(|| node.transport_options.get("pre_shared_key"))
             .or_else(|| node.transport_options.get("pre-shared-key"))
+            .or_else(|| node.transport_options.get("presharedkey"))
             .map(|s| s.trim())
             .filter(|s| !s.is_empty())
         {

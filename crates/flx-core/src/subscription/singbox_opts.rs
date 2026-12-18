@@ -140,12 +140,17 @@ pub(super) fn extract_protocol_options(
             if let Some(hop) = obj.get("hop_interval").and_then(Value::as_str) {
                 set_opt(opts, "hop_interval", hop);
             }
-            if let Some(obfs_type) = obj
-                .get("obfs")
-                .and_then(|o| o.get("type"))
-                .and_then(Value::as_str)
-            {
-                set_opt(opts, "obfs", obfs_type);
+            if let Some(obfs) = obj.get("obfs") {
+                if let Some(obfs_type) = obfs.get("type").and_then(Value::as_str) {
+                    set_opt(opts, "obfs", obfs_type);
+                }
+                if let Some(obfs_pw) = obfs
+                    .get("password")
+                    .and_then(Value::as_str)
+                    .filter(|s| !s.is_empty())
+                {
+                    set_opt(opts, "obfs_password", obfs_pw);
+                }
             }
         }
         OutboundProtocol::Tuic => {
@@ -161,6 +166,14 @@ pub(super) fn extract_protocol_options(
         OutboundProtocol::WireGuard => {
             if let Some(pk) = obj.get("peer_public_key").and_then(Value::as_str) {
                 set_opt(opts, "peer_public_key", pk);
+            }
+            if let Some(psk) = obj
+                .get("pre_shared_key")
+                .or_else(|| obj.get("preshared_key"))
+                .and_then(Value::as_str)
+                .filter(|s| !s.is_empty())
+            {
+                set_opt(opts, "preshared_key", psk);
             }
             if let Some(mtu) = obj.get("mtu").and_then(Value::as_u64) {
                 set_opt(opts, "mtu", &mtu.to_string());

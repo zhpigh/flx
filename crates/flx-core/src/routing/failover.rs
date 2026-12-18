@@ -17,7 +17,9 @@ pub use types::{
     MAX_FAILOVER_FAILURE_THRESHOLD, MAX_FAILOVER_GROUPS, MIN_FAILOVER_COOLDOWN_MS,
     MIN_FAILOVER_FAILURE_THRESHOLD,
 };
-use types::{is_dialable_node_name, no_switch_outcome, pick_lowest_ewma_candidate};
+use types::{
+    is_dialable_node_name, no_switch_outcome, pick_lowest_ewma_candidate, pool_has_real_proxy_node,
+};
 
 #[derive(Debug, Clone)]
 struct GroupFailoverState {
@@ -201,10 +203,11 @@ impl EwmaAutoFailoverEngine {
             .get(current)
             .map_or(0, |m| m.consecutive_failures);
         let eff_failures = input.consecutive_failures.unwrap_or(tracked_failures);
+        let pool_has_real = pool_has_real_proxy_node(input.pool_node_ids, input.available_nodes);
         let current_unhealthy = input.metrics.get(current).is_some_and(|m| !m.healthy)
             || input.scorer.is_quarantined_at(current, input.now_instant)
             || input.scorer.circuit_state_at(current, input.now_instant) == CircuitStateKind::Open
-            || !is_dialable_node_name(current, input.available_nodes);
+            || !is_dialable_node_name(current, input.available_nodes, pool_has_real);
         let needs_failover = eff_failures >= cfg.failure_threshold
             || (input.consecutive_failures.is_none() && current_unhealthy);
 

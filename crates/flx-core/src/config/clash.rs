@@ -179,15 +179,22 @@ fn build_clash_node(
 
     let password = map.remove("password");
     let uuid = map.remove("uuid");
-    let credential = match (&password, &uuid) {
-        (Some(pw), Some(u))
+    let private_key = map
+        .remove("private-key")
+        .or_else(|| map.remove("private_key"));
+    let credential = match (&password, &uuid, &private_key) {
+        (Some(pw), Some(u), _)
             if protocol == OutboundProtocol::Tuic && !pw.is_empty() && !u.is_empty() =>
         {
             map.insert("uuid".to_string(), u.clone());
             Some(pw.clone())
         }
+        (_, _, Some(pk)) if protocol == OutboundProtocol::WireGuard && !pk.is_empty() => {
+            Some(pk.clone())
+        }
         _ => password
             .or(uuid)
+            .or(private_key)
             .filter(|s| !s.is_empty())
             .or_else(|| Some("clash_credential".to_string())),
     };
