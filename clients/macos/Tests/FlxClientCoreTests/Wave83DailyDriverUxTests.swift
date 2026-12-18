@@ -291,6 +291,17 @@ final class Wave83DailyDriverUxTests: XCTestCase {
         XCTAssertEqual(nested.activeTunnels, 2)
         XCTAssertEqual(nested.formattedDnsHitRateText, "90%")
 
+        // 2b. Exact Wave 83A daemon l1.observability shape (tunnels + connections.up_bps/down_bps + dns.cache_hits/misses)
+        let daemonFacts: JSONValue = .object([
+            "state_version": .int(7), "mode": .string("rule"),
+            "tunnels": .object(["active_count": .int(3), "total_active_conns": .int(4), "total_bytes_tx": .int(1024), "total_bytes_rx": .int(8192)]),
+            "connections": .object(["active_count": .int(4), "up_bps": .int(2048), "down_bps": .int(1_048_576)]),
+            "dns": .object(["cache_entries": .int(5), "cache_hits": .int(19), "cache_misses": .int(1)])
+        ])
+        let daemonSnap = try XCTUnwrap(L1ObservabilitySnapshot.decode(from: daemonFacts))
+        XCTAssertEqual(daemonSnap, L1ObservabilitySnapshot(activeTunnels: 3, upBps: 2048, downBps: 1_048_576, dnsCacheHitRatePct: 95.0))
+        XCTAssertEqual(daemonSnap.formattedSummaryLine(localeStore: zh), "活跃隧道 3 条 · 实时吞吐 ↑2.0 KB/s ↓1.0 MB/s · DNS 缓存命中率 95%")
+
         // 3. active_tunnels == 0 -> strictly hidden (zero noise)
         let zeroFacts: JSONValue = .object([
             "active_tunnels": .int(0),

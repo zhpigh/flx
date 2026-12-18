@@ -79,15 +79,16 @@ public struct L1ObservabilitySnapshot: FlxTestEquatable {
 
         let tunnelsObj = root["tunnels"] ?? root["mux_tunnels"] ?? root["flx_sock"]
         let trafficObj = root["throughput"] ?? root["traffic"] ?? root["bandwidth"]
+        let connectionsObj = root["connections"]
         let dnsObj = root["dns_cache"] ?? root["dns"]
 
         let parsedActiveTunnels = extractActiveTunnels(root: root, tunnelsObj: tunnelsObj)
         let parsedUp = extractUInt64(
-            from: [root, trafficObj, tunnelsObj],
+            from: [root, trafficObj, connectionsObj, tunnelsObj],
             keys: ["up_bps", "tx_bps", "upload_bps", "egress_bps"]
         )
         let parsedDown = extractUInt64(
-            from: [root, trafficObj, tunnelsObj],
+            from: [root, trafficObj, connectionsObj, tunnelsObj],
             keys: ["down_bps", "rx_bps", "download_bps", "ingress_bps"]
         )
         let parsedDnsPct = extractDnsHitRatePct(root: root, dnsObj: dnsObj)

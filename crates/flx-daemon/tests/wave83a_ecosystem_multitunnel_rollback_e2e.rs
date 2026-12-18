@@ -226,6 +226,8 @@ async fn wave83a_ecosystem_four_clients_failover_dns_deeplink_and_rollback_e2e()
             .unwrap()
             > 0
     );
+    assert!(obs.facts["connections"]["up_bps"].is_u64());
+    assert!(obs.facts["connections"]["down_bps"].is_u64());
     assert!(obs.facts["pipes"]["sync_topics"].as_u64().unwrap() >= 1);
     assert_eq!(obs.facts["pipes"]["stream_active"], json!(1));
     assert!(obs.facts["dns"]["cache_hits"].as_u64().unwrap() >= 1);

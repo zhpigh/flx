@@ -230,6 +230,8 @@ async fn handle_l1_observability(
                 "total_closed": conn_stats.total_closed,
                 "total_upload_bytes": total_upload_bytes,
                 "total_download_bytes": total_download_bytes,
+                "up_bps": mixed_stats.up_bps,
+                "down_bps": mixed_stats.down_bps,
             }),
             "pipes": json!({
                 "sync_topics": sync_snap.topic_count,
