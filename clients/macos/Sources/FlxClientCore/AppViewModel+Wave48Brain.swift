@@ -22,14 +22,18 @@ public extension AppViewModel {
     }
 
     @inline(never)
-    private func mutateBrain(_ body: (inout SovereignBrainConfig) -> Void) {
+    internal func mutateBrain(_ body: (inout SovereignBrainConfig) -> Void) {
         if let store = sovereignBrainStore { _ = store.mutateAndWrite(body); brainState.config = store.current }
         else { body(&brainState.config) }
         brainState.notifyChange()
     }
 
     func setBrainPrimary(_ id: String) {
-        mutateBrain { if $0.endpoints.contains(where: { $0.id == id }) { $0.primaryEndpointId = id } }
+        mutateBrain { cfg in
+            guard let ep = cfg.endpoints.first(where: { $0.id == id }),
+                  ep.effectiveKind != .externalAgent else { return }
+            cfg.primaryEndpointId = id
+        }
     }
     func setBrainReasoningEffort(_ effort: BrainReasoningEffort) { mutateBrain { $0.reasoningEffort = effort } }
     func setBrainQuotaFailover(_ on: Bool) { mutateBrain { $0.quotaFailoverEnabled = on } }

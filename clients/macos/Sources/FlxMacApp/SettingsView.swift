@@ -53,8 +53,8 @@ struct SettingsWindowContent: View {
         if viewModel.brainState.isShareModalPresented {
             layers.append(FlxBrainShareUI.modalOverlay(viewModel: viewModel, localeStore: localeStore, palette: p))
         }
-        if viewModel.brainState.addModelExpanded {
-            layers.append(FlxBrainSettingsUI.addModelModalOverlay(viewModel: viewModel, localeStore: localeStore, palette: p))
+        if viewModel.brainState.addModelExpanded || viewModel.brainState.editingEndpointId != nil {
+            layers.append(FlxBrainSettingsUI.modalOverlays(viewModel: viewModel, localeStore: localeStore, palette: p))
         }
         let escCloser = AnyView(
             Button("") { handleEscapeKey() }
@@ -82,6 +82,7 @@ struct SettingsWindowContent: View {
     private func handleEscapeKey() {
         if viewModel.icebergState.isCommandPalettePresented { viewModel.closeCommandPalette() }
         else if viewModel.icebergState.activeConfirmPrompt != nil { viewModel.cancelIcebergModal() }
+        else if viewModel.brainState.editingEndpointId != nil { viewModel.cancelEditingBrainEndpoint() }
         else if viewModel.brainState.addModelExpanded { viewModel.brainState.addModelExpanded = false; viewModel.brainState.notifyChange() }
         else if viewModel.brainState.isShareModalPresented { viewModel.dismissBrainShareModal() }
         else if viewModel.permissionCenter.activePrePrompt != nil { viewModel.permissionCenter.dismissPrePrompt() }
@@ -141,8 +142,8 @@ struct SettingsView: View {
         }
         return flxScroll(.vertical, indicators: false,
             flxVList(alignment: .leading, spacing: 18, [flxHList(alignment: .center, spacing: 8, hdr), activeSectionContent(p)])
-                .flxFlexFrame(maxWidth: 580, alignment: .leading)
-                .flxPad(EdgeInsets(top: 38, leading: 28, bottom: 28, trailing: 28))
+                .flxFlexFrame(maxWidth: 620, alignment: .leading)
+                .flxPad(EdgeInsets(top: 36, leading: 24, bottom: 36, trailing: 24))
                 .flxFlexFrame(maxWidth: .infinity, alignment: .center)
         ).flxFlexFrame(maxWidth: .infinity, maxHeight: .infinity).flxFillBg(p.stage)
     }

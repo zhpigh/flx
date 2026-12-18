@@ -91,22 +91,25 @@ final class Wave78P0AuditTests: XCTestCase {
         }
     }
 
-    // 2. P0 #2: AI & Models 3-block blueprint + pure brand names + 6pt solid green dot + modal 3-tabs
+    // 2. P0 #2: AI & Models full sovereign.brain.v1 5-block blueprint + pure brand names + 6pt solid green dot + 3-tabs
     func testBrainSettingsThreeBlockBlueprintInvariants() throws {
         let root = macosRoot()
         let brainSrc = try String(contentsOf: root.appendingPathComponent("Sources/FlxMacApp/BrainSettingsView.swift"), encoding: .utf8)
-        XCTAssertTrue(brainSrc.contains("readyEnginesCard("))
-        XCTAssertTrue(brainSrc.contains("singleActionBar("))
+        XCTAssertTrue(brainSrc.contains("primarySummaryCard("))
+        XCTAssertTrue(brainSrc.contains("reasoningEffortBar("))
+        XCTAssertTrue(brainSrc.contains("mainThreeTabsSection("))
+        XCTAssertTrue(brainSrc.contains("scenePreferencesBlock("))
         XCTAssertTrue(brainSrc.contains("externalCapabilitiesCard("))
-        XCTAssertTrue(brainSrc.contains("addModelModalOverlay("))
         XCTAssertTrue(brainSrc.contains("CraftStatusDot(color: p.statusGreen, size: 6)"))
-        XCTAssertFalse(brainSrc.contains("topSummaryCard("), "Duplicate top summary card is forbidden")
-        XCTAssertFalse(brainSrc.contains("scenePreferencesBlock("), "Scene preferences must not clutter main AI & Models screen")
         XCTAssertFalse(brainSrc.contains("Gemini CLI"), "Local tool display names must strip CLI suffix")
         XCTAssertFalse(brainSrc.contains("\"豆包\""), "Doubao provider label must be localized, not hardcoded Chinese")
 
+        let modalSrc = try String(contentsOf: root.appendingPathComponent("Sources/FlxMacApp/BrainAddEditModalView.swift"), encoding: .utf8)
+        XCTAssertTrue(modalSrc.contains("addModelModalOverlay("))
+        XCTAssertTrue(modalSrc.contains("editEndpointModalOverlay("))
+
         let settingsSrc = try String(contentsOf: root.appendingPathComponent("Sources/FlxMacApp/SettingsView.swift"), encoding: .utf8)
-        XCTAssertTrue(settingsSrc.contains("FlxBrainSettingsUI.addModelModalOverlay("))
+        XCTAssertTrue(settingsSrc.contains("FlxBrainSettingsUI.modalOverlays("))
         XCTAssertTrue(settingsSrc.contains("localeStore.canonicalSelectorOptions"))
         XCTAssertFalse(settingsSrc.contains("priorityLanguageOrder"))
         XCTAssertFalse(settingsSrc.contains("followSystemLabel"))

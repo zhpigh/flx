@@ -608,25 +608,56 @@
     ],
     "w48": [
       "brain.account.active",
+      "brain.account.add",
+      "brain.account.add_backup_key",
       "brain.account.auto_switch",
       "brain.account.cooldown",
+      "brain.account.label_placeholder",
+      "brain.account.remove",
       "brain.account.standby",
+      "brain.action.confirm_delete",
+      "brain.action.delete",
+      "brain.action.disable",
+      "brain.action.disabled_badge",
+      "brain.action.display_name_placeholder",
+      "brain.action.edit",
+      "brain.action.enable",
+      "brain.action.manual_model_placeholder",
+      "brain.action.more",
+      "brain.action.probe",
+      "brain.action.probing",
+      "brain.action.save",
+      "brain.action.select_model",
+      "brain.action.set_primary_toggle",
+      "brain.bench.available",
+      "brain.bench.rate_limited",
+      "brain.bench.timeout",
+      "brain.bench.unauthorized",
+      "brain.bench.unreachable",
+      "brain.bench.untested",
       "brain.cap.chat",
       "brain.cap.fast",
       "brain.cap.local",
       "brain.cap.realtime",
       "brain.cap.speech",
       "brain.cap.vision_gui",
+      "brain.cloud.address_label",
       "brain.cloud.advanced_address",
       "brain.cloud.budget_degrade",
       "brain.cloud.budget_label",
       "brain.cloud.budget_pause",
+      "brain.cloud.configured_header",
       "brain.cloud.custom",
       "brain.cloud.deprecated",
+      "brain.cloud.edit_title",
+      "brain.cloud.fetched_count",
+      "brain.cloud.invalid_url",
       "brain.cloud.key_invalid",
       "brain.cloud.key_placeholder",
       "brain.cloud.key_saved_masked",
       "brain.cloud.model_or_endpoint_required",
+      "brain.cloud.new_key_optional",
+      "brain.cloud.presets_header",
       "brain.cloud.route_label",
       "brain.cloud.route_result_blocked",
       "brain.cloud.route_result_direct",
@@ -642,14 +673,19 @@
       "brain.empty.install_local",
       "brain.empty.subtitle",
       "brain.empty.title",
+      "brain.external.add_title",
       "brain.external.empty",
+      "brain.external.isolated_hint",
+      "brain.external.name_placeholder",
       "brain.guardrail.auto_allowed",
       "brain.guardrail.auto_allowed.desc",
       "brain.guardrail.confirm_local",
       "brain.guardrail.confirm_local.desc",
       "brain.guardrail.qa_only",
       "brain.guardrail.qa_only.desc",
+      "brain.local.empty",
       "brain.local.logged_in",
+      "brain.local.model_label",
       "brain.local.models_count",
       "brain.local.models_title",
       "brain.local.switch_account",
@@ -703,6 +739,7 @@
       "brain.share.wearables",
       "brain.share.wearables.desc",
       "brain.speed.fmt",
+      "brain.speed.ttft_only",
       "brain.tabs.cloud",
       "brain.tabs.external",
       "brain.tabs.local",
@@ -5998,7 +6035,13 @@
       "zh-Hant": "已就緒",
       "ja": "準備完了",
       "de": "Bereit",
-      "ar": "جاهز"
+      "ar": "جاهز",
+      "ko": "Ready",
+      "fr": "Ready",
+      "es": "Ready",
+      "pt": "Ready",
+      "ru": "Ready",
+      "hi": "Ready"
     },
     "brain.empty.title": {
       "en": "Basic local features ready",
@@ -6007,7 +6050,12 @@
       "ja": "基本ローカル機能は利用可能",
       "de": "Lokale Grundfunktionen bereit",
       "ar": "القدرات المحلية الأساسية جاهزة",
-      "ko": "기본 로컬 기능 준비됨"
+      "ko": "기본 로컬 기능 준비됨",
+      "fr": "Fonctions locales prêtes",
+      "es": "Funciones locales listas",
+      "pt": "Recursos locais prontos",
+      "ru": "Базовые локальные функции готовы",
+      "hi": "मूल स्थानीय सुविधाएँ तैयार"
     },
     "brain.empty.subtitle": {
       "en": "Connect any local tool or cloud model to automatically match the right capability.",
@@ -6015,7 +6063,13 @@
       "zh-Hant": "接入任一本機工具或雲端模型，即可自動匹配合適的智慧能力。",
       "ja": "ローカルツールやクラウドモデルを1つ接続すると、最適な機能を自動で選びます。",
       "de": "Verbinde ein lokales Werkzeug oder Cloud-Modell für automatische Auswahl.",
-      "ar": "صِل أي أداة محلية أو نموذج سحابي لاختيار القدرة المناسبة تلقائياً."
+      "ar": "صِل أي أداة محلية أو نموذج سحابي لاختيار القدرة المناسبة تلقائياً.",
+      "ko": "로컬 도구나 클라우드 모델을 연결하면 최적의 기능을 자동으로 매칭합니다.",
+      "fr": "Connectez un outil local ou un modèle cloud pour associer automatiquement la bonne capacité.",
+      "es": "Conecta una herramienta local o modelo en la nube para emparejar automáticamente la capacidad ideal.",
+      "pt": "Conecte uma ferramenta local ou modelo na nuvem para combinar automaticamente o recurso ideal.",
+      "ru": "Подключите локальный инструмент или облачную модель для автоматического подбора.",
+      "hi": "उपयुक्त क्षमता स्वतः मिलान के लिए कोई स्थानीय टूल या क्लाउड मॉडल जोड़ें।"
     },
     "brain.empty.install_local": {
       "en": "Install Free Local Model",
@@ -6024,7 +6078,12 @@
       "ja": "無料ローカルモデルを導入",
       "de": "Kostenloses lokales Modell",
       "ar": "تثبيت نموذج محلي مجاني",
-      "ko": "무료 로컬 모델 설치"
+      "ko": "무료 로컬 모델 설치",
+      "fr": "Installer un modèle local gratuit",
+      "es": "Instalar modelo local gratuito",
+      "pt": "Instalar modelo local gratuito",
+      "ru": "Установить бесплатную локальную модель",
+      "hi": "मुफ़्त स्थानीय मॉडल इंस्टॉल करें"
     },
     "brain.empty.borrow_lease": {
       "en": "Scan Shared Pass",
@@ -6033,7 +6092,12 @@
       "ja": "共有パスをスキャン",
       "de": "Geteilten Pass scannen",
       "ar": "مسح تصريح مشترك",
-      "ko": "공유 패스 스캔"
+      "ko": "공유 패스 스캔",
+      "fr": "Scanner un accès partagé",
+      "es": "Escanear pase compartido",
+      "pt": "Escanear passe compartilhado",
+      "ru": "Сканировать код доступа",
+      "hi": "साझा पास स्कैन करें"
     },
     "brain.account.auto_switch": {
       "en": "Auto-switch on limit",
@@ -6042,7 +6106,12 @@
       "ja": "上限時に自動切替",
       "de": "Bei Limit automatisch wechseln",
       "ar": "التبديل التلقائي عند الحد",
-      "ko": "한도 도달 시 자동 전환"
+      "ko": "한도 도달 시 자동 전환",
+      "fr": "Basculer si limite atteinte",
+      "es": "Cambio automático por límite",
+      "pt": "Troca automática por limite",
+      "ru": "Автопереключение при лимите",
+      "hi": "सीमा पर स्वतः बदलें"
     },
     "brain.account.active": {
       "en": "Active",
@@ -6079,7 +6148,12 @@
       "ja": "{time} まで待機",
       "de": "Pause bis {time}",
       "ar": "تهدئة حتى {time}",
-      "ko": "{time}까지 대기"
+      "ko": "{time}까지 대기",
+      "fr": "Pause jusqu'à {time}",
+      "es": "En espera hasta {time}",
+      "pt": "Em espera até {time}",
+      "ru": "Пауза до {time}",
+      "hi": "{time} तक प्रतीक्षा"
     },
     "brain.local.logged_in": {
       "en": "Signed in",
@@ -6101,7 +6175,13 @@
       "zh-Hant": "{count} 個本機模型 · 零出網",
       "ja": "{count} 個のローカルモデル · オフライン",
       "de": "{count} lokale Modelle · offline",
-      "ar": "{count} نماذج محلية · بدون إنترنت"
+      "ar": "{count} نماذج محلية · بدون إنترنت",
+      "ko": "로컬 모델 {count}개 · 오프라인",
+      "fr": "{count} modèles locaux · hors ligne",
+      "es": "{count} modelos locales · sin conexión",
+      "pt": "{count} modelos locais · offline",
+      "ru": "Локальных моделей: {count} · офлайн",
+      "hi": "{count} स्थानीय मॉडल · ऑफ़लाइन"
     },
     "brain.local.models_title": {
       "en": "Local Models",
@@ -6109,7 +6189,13 @@
       "zh-Hant": "本機模型",
       "ja": "ローカルモデル",
       "de": "Lokale Modelle",
-      "ar": "النماذج المحلية"
+      "ar": "النماذج المحلية",
+      "ko": "로컬 모델",
+      "fr": "Modèles locaux",
+      "es": "Modelos locales",
+      "pt": "Modelos locais",
+      "ru": "Локальные модели",
+      "hi": "स्थानीय मॉडल"
     },
     "brain.local.uninstalled_header": {
       "en": "More local tools ({count} not installed)",
@@ -6117,7 +6203,13 @@
       "zh-Hant": "更多本機工具（{count} 個未安裝）",
       "ja": "その他のローカルツール（未導入 {count} 件）",
       "de": "Weitere lokale Werkzeuge ({count} nicht installiert)",
-      "ar": "أدوات محلية أخرى ({count} غير مثبتة)"
+      "ar": "أدوات محلية أخرى ({count} غير مثبتة)",
+      "ko": "미설치 로컬 도구 ({count})",
+      "fr": "Outils locaux non installés ({count})",
+      "es": "Herramientas locales no instaladas ({count})",
+      "pt": "Ferramentas locais não instaladas ({count})",
+      "ru": "Неустановленные локальные инструменты ({count})",
+      "hi": "इंस्टॉल न किए गए स्थानीय टूल ({count})"
     },
     "brain.local.switch_account": {
       "en": "Switch",
@@ -6125,7 +6217,13 @@
       "zh-Hant": "切換",
       "ja": "切替",
       "de": "Wechseln",
-      "ar": "تبديل"
+      "ar": "تبديل",
+      "ko": "전환",
+      "fr": "Basculer",
+      "es": "Cambiar",
+      "pt": "Trocar",
+      "ru": "Переключить",
+      "hi": "बदलें"
     },
     "brain.cloud.key_placeholder": {
       "en": "Enter access key (stored locally)",
@@ -6134,7 +6232,12 @@
       "ja": "アクセスキーを入力（端末内保存）",
       "de": "Zugriffsschlüssel eingeben (nur lokal)",
       "ar": "أدخل مفتاح الوصول (يُحفظ محلياً فقط)",
-      "ko": "액세스 키 입력 (기기 내 저장)"
+      "ko": "액세스 키 입력 (기기 내 저장)",
+      "fr": "Saisir la clé d'accès (stockage local)",
+      "es": "Ingresar clave de acceso (solo local)",
+      "pt": "Inserir chave de acesso (apenas local)",
+      "ru": "Введите ключ доступа (локально)",
+      "hi": "एक्सेस कुंजी दर्ज करें (स्थानीय रूप से सहेजा गया)"
     },
     "brain.cloud.test_fetch": {
       "en": "Test & Fetch Models",
@@ -6143,7 +6246,12 @@
       "ja": "接続テストして取得",
       "de": "Testen & Modelle laden",
       "ar": "اختبار وجلب النماذج",
-      "ko": "테스트 및 모델 불러오기"
+      "ko": "테스트 및 모델 불러오기",
+      "fr": "Tester et charger les modèles",
+      "es": "Probar y cargar modelos",
+      "pt": "Testar e buscar modelos",
+      "ru": "Проверить и загрузить модели",
+      "hi": "जाँचें और मॉडल लाएँ"
     },
     "brain.cloud.model_or_endpoint_required": {
       "en": "Select a model or enter a server address first",
@@ -6151,7 +6259,13 @@
       "zh-Hant": "請先選擇模型或填寫伺服器位址",
       "ja": "先にモデルを選ぶか接続先アドレスを入力してください",
       "de": "Bitte zuerst ein Modell wählen oder eine Serveradresse eingeben",
-      "ar": "يرجى اختيار نموذج أو إدخال عنوان الخادم أولاً"
+      "ar": "يرجى اختيار نموذج أو إدخال عنوان الخادم أولاً",
+      "ko": "모델을 선택하거나 서버 주소를 먼저 입력하세요",
+      "fr": "Sélectionnez un modèle ou saisissez une adresse",
+      "es": "Selecciona un modelo o ingresa una dirección",
+      "pt": "Selecione um modelo ou informe um endereço",
+      "ru": "Выберите модель или укажите адрес сервера",
+      "hi": "पहले मॉडल चुनें या सर्वर पता दर्ज करें"
     },
     "brain.cloud.speed_test": {
       "en": "Test Selected Speed",
@@ -6160,7 +6274,12 @@
       "ja": "選択モデルの速度計測",
       "de": "Auswahl-Tempo testen",
       "ar": "اختبار سرعة المحدد",
-      "ko": "선택 모델 속도 측정"
+      "ko": "선택 모델 속도 측정",
+      "fr": "Tester la vitesse",
+      "es": "Probar velocidad",
+      "pt": "Testar velocidade",
+      "ru": "Измерить скорость",
+      "hi": "चयनित गति जाँचें"
     },
     "brain.cloud.sort_fastest": {
       "en": "Sort by Fastest",
@@ -6169,7 +6288,12 @@
       "ja": "速い順に並べ替え",
       "de": "Nach Tempo sortieren",
       "ar": "ترتيب حسب الأسرع",
-      "ko": "빠른 순 정렬"
+      "ko": "빠른 순 정렬",
+      "fr": "Trier par vitesse",
+      "es": "Ordenar por rapidez",
+      "pt": "Ordenar por rapidez",
+      "ru": "Сначала быстрые",
+      "hi": "सबसे तेज़ के अनुसार"
     },
     "brain.cloud.custom": {
       "en": "Custom Compatible Service",
@@ -6178,7 +6302,12 @@
       "ja": "カスタム互換サービス",
       "de": "Eigener kompatibler Dienst",
       "ar": "واجهة متوافقة مخصصة",
-      "ko": "사용자 지정 호환 API"
+      "ko": "사용자 지정 호환 API",
+      "fr": "Service compatible personnalisé",
+      "es": "Servicio compatible personalizado",
+      "pt": "Serviço compatível personalizado",
+      "ru": "Свой совместимый сервис",
+      "hi": "कस्टम संगत सेवा"
     },
     "brain.cloud.unconfigured": {
       "en": "Not configured",
@@ -6186,7 +6315,13 @@
       "zh-Hant": "未設定",
       "ja": "未設定",
       "de": "Nicht eingerichtet",
-      "ar": "غير مهيأ"
+      "ar": "غير مهيأ",
+      "ko": "미설정",
+      "fr": "Non configuré",
+      "es": "Sin configurar",
+      "pt": "Não configurado",
+      "ru": "Не настроено",
+      "hi": "सेट नहीं"
     },
     "brain.cloud.advanced_address": {
       "en": "Advanced: Custom Server Address",
@@ -6194,7 +6329,13 @@
       "zh-Hant": "進階：自訂介面位址",
       "ja": "詳細：接続先アドレスを指定",
       "de": "Erweitert: Eigene Serveradresse",
-      "ar": "متقدم: عنوان خادم مخصص"
+      "ar": "متقدم: عنوان خادم مخصص",
+      "ko": "고급: 사용자 지정 주소",
+      "fr": "Avancé : adresse personnalisée",
+      "es": "Avanzado: dirección personalizada",
+      "pt": "Avançado: endereço personalizado",
+      "ru": "Дополнительно: свой адрес",
+      "hi": "उन्नत: कस्टम पता"
     },
     "brain.cloud.search_placeholder": {
       "en": "Search models...",
@@ -6202,7 +6343,13 @@
       "zh-Hant": "搜尋模型…",
       "ja": "モデルを検索…",
       "de": "Modelle suchen…",
-      "ar": "البحث عن النماذج…"
+      "ar": "البحث عن النماذج…",
+      "ko": "모델 검색…",
+      "fr": "Rechercher des modèles…",
+      "es": "Buscar modelos…",
+      "pt": "Buscar modelos…",
+      "ru": "Поиск моделей…",
+      "hi": "मॉडल खोजें…"
     },
     "brain.cloud.deprecated": {
       "en": "Model retired",
@@ -6211,7 +6358,12 @@
       "ja": "このモデルは終了しました",
       "de": "Modell eingestellt",
       "ar": "توقف هذا النموذج عن الخدمة",
-      "ko": "서비스가 종료된 모델"
+      "ko": "서비스가 종료된 모델",
+      "fr": "Modèle retiré",
+      "es": "Modelo retirado",
+      "pt": "Modelo descontinuado",
+      "ru": "Модель устарела",
+      "hi": "मॉडल बंद हो गया"
     },
     "brain.cloud.switch_recommended": {
       "en": "Switch to Recommended",
@@ -6220,7 +6372,12 @@
       "ja": "推奨モデルに切替",
       "de": "Zur Empfehlung wechseln",
       "ar": "التبديل للإصدار الموصى به",
-      "ko": "추천 모델로 전환"
+      "ko": "추천 모델로 전환",
+      "fr": "Passer au recommandé",
+      "es": "Cambiar al recomendado",
+      "pt": "Mudar para o recomendado",
+      "ru": "Выбрать рекомендуемую",
+      "hi": "अनुशंसित पर बदलें"
     },
     "brain.cloud.route_label": {
       "en": "Network Connection",
@@ -6228,7 +6385,13 @@
       "zh-Hant": "網路連線",
       "ja": "ネットワーク接続",
       "de": "Netzwerkverbindung",
-      "ar": "اتصال الشبكة"
+      "ar": "اتصال الشبكة",
+      "ko": "네트워크 연결",
+      "fr": "Connexion réseau",
+      "es": "Conexión de red",
+      "pt": "Conexão de rede",
+      "ru": "Сетевое подключение",
+      "hi": "नेटवर्क कनेक्शन"
     },
     "brain.cloud.budget_label": {
       "en": "Daily / Monthly Usage Limit",
@@ -6236,7 +6399,13 @@
       "zh-Hant": "每日 / 每月用量上限",
       "ja": "日次・月次の利用上限",
       "de": "Tages- / Monatslimit",
-      "ar": "الحد اليومي / الشهري للاستخدام"
+      "ar": "الحد اليومي / الشهري للاستخدام",
+      "ko": "일일 / 월간 사용 한도",
+      "fr": "Limite d'usage jour / mois",
+      "es": "Límite de uso diario / mensual",
+      "pt": "Limite diário / mensal",
+      "ru": "Дневной / месячный лимит",
+      "hi": "दैनिक / मासिक उपयोग सीमा"
     },
     "brain.cloud.budget_degrade": {
       "en": "Switch to Local",
@@ -6244,7 +6413,13 @@
       "zh-Hant": "自動切本機模型",
       "ja": "ローカルへ自動切替",
       "de": "Auf Lokal wechseln",
-      "ar": "التحويل للمحلي تلقائياً"
+      "ar": "التحويل للمحلي تلقائياً",
+      "ko": "로컬로 전환",
+      "fr": "Passer en local",
+      "es": "Cambiar a local",
+      "pt": "Mudar para local",
+      "ru": "Перейти на локальный",
+      "hi": "स्थानीय पर बदलें"
     },
     "brain.cloud.budget_pause": {
       "en": "Pause Calls",
@@ -6252,7 +6427,13 @@
       "zh-Hant": "暫停呼叫",
       "ja": "利用を一時停止",
       "de": "Pausieren",
-      "ar": "إيقاف الاستدعاء"
+      "ar": "إيقاف الاستدعاء",
+      "ko": "호출 일시정지",
+      "fr": "Mettre en pause",
+      "es": "Pausar llamadas",
+      "pt": "Pausar chamadas",
+      "ru": "Приостановить",
+      "hi": "कॉल रोकें"
     },
     "brain.route.auto": {
       "en": "Follow flx Smart Routing",
@@ -6261,7 +6442,12 @@
       "ja": "flx スマート経路に従う",
       "de": "flx Smart-Routing",
       "ar": "اتباع التوجيه الذكي من flx",
-      "ko": "flx 스마트 경로 따르기"
+      "ko": "flx 스마트 경로 따르기",
+      "fr": "Routage intelligent flx",
+      "es": "Ruta inteligente flx",
+      "pt": "Rota inteligente flx",
+      "ru": "Умный маршрут flx",
+      "hi": "flx स्मार्ट रूटिंग"
     },
     "brain.route.direct": {
       "en": "Direct",
@@ -6270,7 +6456,12 @@
       "ja": "直接接続",
       "de": "Direkt",
       "ar": "مباشر",
-      "ko": "직접 연결"
+      "ko": "직접 연결",
+      "fr": "Direct",
+      "es": "Directo",
+      "pt": "Direto",
+      "ru": "Напрямую",
+      "hi": "सीधा"
     },
     "brain.route.via_flx": {
       "en": "Via flx",
@@ -6279,7 +6470,12 @@
       "ja": "flx 経由",
       "de": "Über flx",
       "ar": "عبر flx",
-      "ko": "flx 경유"
+      "ko": "flx 경유",
+      "fr": "Via flx",
+      "es": "Vía flx",
+      "pt": "Via flx",
+      "ru": "Через flx",
+      "hi": "flx द्वारा"
     },
     "brain.thinking.label": {
       "en": "Thinking Depth",
@@ -6413,7 +6609,13 @@
       "zh-Hant": "只提供文字回覆，不能讀取本機檔案或執行操作。",
       "ja": "テキスト応答のみ。端末ファイル閲覧や操作はできません。",
       "de": "Nur Textantworten. Kein Zugriff auf lokale Dateien oder Aktionen.",
-      "ar": "ردود نصية فقط دون قراءة الملفات المحلية أو تنفيذ إجراءات."
+      "ar": "ردود نصية فقط دون قراءة الملفات المحلية أو تنفيذ إجراءات.",
+      "ko": "텍스트 답변만 제공하며 로컬 파일을 읽거나 작업을 실행할 수 없습니다.",
+      "fr": "Réponses texte uniquement, sans accès aux fichiers ni actions.",
+      "es": "Solo respuestas de texto, sin leer archivos ni ejecutar acciones.",
+      "pt": "Apenas respostas em texto, sem ler arquivos ou executar ações.",
+      "ru": "Только текстовые ответы без доступа к файлам и действиям.",
+      "hi": "केवल पाठ उत्तर, स्थानीय फ़ाइलें पढ़ने या क्रिया की अनुमति नहीं।"
     },
     "brain.guardrail.confirm_local.desc": {
       "en": "Always asks for your local confirmation before acting on this Mac.",
@@ -6421,7 +6623,13 @@
       "zh-Hant": "每次操作本機前都會在本機彈窗徵得你同意。",
       "ja": "操作の前に毎回この端末上であなたの確認を求めます。",
       "de": "Fragt vor jeder lokalen Aktion um deine Bestätigung auf diesem Mac.",
-      "ar": "يطلب موافقتك المحلية دائماً قبل تنفيذ أي إجراء على هذا الجهاز."
+      "ar": "يطلب موافقتك المحلية دائماً قبل تنفيذ أي إجراء على هذا الجهاز.",
+      "ko": "이 기기에서 작업을 수행하기 전에 항상 확인을 요청합니다.",
+      "fr": "Demande toujours votre accord local avant d'agir sur ce Mac.",
+      "es": "Siempre pide confirmación local antes de actuar en este Mac.",
+      "pt": "Sempre pede confirmação local antes de agir neste Mac.",
+      "ru": "Всегда запрашивает локальное подтверждение перед действием.",
+      "hi": "इस Mac पर किसी भी क्रिया से पहले हमेशा पुष्टि माँगता है।"
     },
     "brain.guardrail.auto_allowed.desc": {
       "en": "Runs automatically within approved scope. Double-press Esc anytime to stop.",
@@ -6429,7 +6637,13 @@
       "zh-Hant": "允許按已設範圍自動執行，隨時可雙擊 Esc 急停。",
       "ja": "許可範囲内で自動実行します。Esc を 2 回押すといつでも緊急停止できます。",
       "de": "Läuft im freigegebenen Rahmen automatisch. Doppeltes Esc stoppt sofort.",
-      "ar": "يعمل تلقائياً ضمن النطاق المعتمد. اضغط Esc مرتين للتوقف الفوري."
+      "ar": "يعمل تلقائياً ضمن النطاق المعتمد. اضغط Esc مرتين للتوقف الفوري.",
+      "ko": "허용된 범위 내에서 자동 실행합니다. 언제든 Esc를 두 번 눌러 중단할 수 있습니다.",
+      "fr": "S'exécute dans le cadre autorisé. Double-appuyez sur Échap pour arrêter.",
+      "es": "Se ejecuta en el ámbito permitido. Pulsa Esc dos veces para detener.",
+      "pt": "Executa no escopo aprovado. Pressione Esc duas vezes para parar.",
+      "ru": "Выполняется в разрешённых пределах. Двойное нажатие Esc для остановки.",
+      "hi": "अनुमोदित सीमा में स्वतः चलता है। रोकने के लिए दो बार Esc दबाएँ।"
     },
     "brain.external.empty": {
       "en": "No external assistants connected yet. External bots always default to Q&A Only.",
@@ -6437,7 +6651,13 @@
       "zh-Hant": "暫未接入外部助手。接入後預設處於「僅問答」安全隔離狀態。",
       "ja": "外部アシスタントはまだ接続されていません。初期状態は「質問応答のみ」です。",
       "de": "Noch keine externen Assistenten verbunden. Standard ist stets „Nur Fragen“.",
-      "ar": "لا يوجد مساعدون خارجيون متصلون بعد. الوضع الافتراضي دائماً أسئلة وأجوبة فقط."
+      "ar": "لا يوجد مساعدون خارجيون متصلون بعد. الوضع الافتراضي دائماً أسئلة وأجوبة فقط.",
+      "ko": "연결된 외부 어시스턴트가 없습니다. 외부 어시스턴트는 기본으로 '질의응답만' 상태로 격리됩니다.",
+      "fr": "Aucun assistant externe connecté. Ils démarrent toujours en mode Questions uniquement.",
+      "es": "Sin asistentes externos conectados. Siempre inician en modo Solo preguntas.",
+      "pt": "Nenhum assistente externo conectado. Sempre iniciam no modo Apenas perguntas.",
+      "ru": "Внешние ассистенты не подключены. По умолчанию они изолированы в режиме «Только вопросы».",
+      "hi": "कोई बाहरी सहायक नहीं जुड़ा है। बाहरी सहायक हमेशा 'केवल प्रश्नोत्तर' मोड में रहते हैं।"
     },
     "brain.scene.collapsed": {
       "en": "Scene Preferences (Follow Primary by default)",
@@ -6445,7 +6665,13 @@
       "zh-Hant": "場景偏好（預設全部跟隨主力）",
       "ja": "シーン別の優先設定（初期設定はメインに従う）",
       "de": "Szenario-Vorlieben (Standard: Primär folgen)",
-      "ar": "تفضيلات المشاهد (تتبع الأساسي افتراضياً)"
+      "ar": "تفضيلات المشاهد (تتبع الأساسي افتراضياً)",
+      "ko": "상황별 선호 설정 (기본: 기본 모델 따르기)",
+      "fr": "Préférences par scénario (par défaut : Principal)",
+      "es": "Preferencias por escenario (por defecto: Principal)",
+      "pt": "Preferências por cenário (padrão: Principal)",
+      "ru": "Сценарии (по умолчанию — основной)",
+      "hi": "परिदृश्य प्राथमिकताएँ (डिफ़ॉल्ट: मुख्य)"
     },
     "brain.scene.follow_primary": {
       "en": "Follow Primary (Auto)",
@@ -6454,7 +6680,12 @@
       "ja": "メインに従う（自動）",
       "de": "Primär folgen (Auto)",
       "ar": "اتباع الأساسي (تلقائي)",
-      "ko": "기본 따르기 (자동)"
+      "ko": "기본 따르기 (자동)",
+      "fr": "Suivre le principal (auto)",
+      "es": "Seguir principal (auto)",
+      "pt": "Seguir principal (auto)",
+      "ru": "Как основной (авто)",
+      "hi": "मुख्य का पालन (ऑटो)"
     },
     "brain.scene.planning": {
       "en": "Thinking & Planning",
@@ -6463,7 +6694,12 @@
       "ja": "思考と計画",
       "de": "Denken & Planen",
       "ar": "التفكير والتخطيط اليومي",
-      "ko": "일상 사고 및 계획"
+      "ko": "일상 사고 및 계획",
+      "fr": "Réflexion et planification",
+      "es": "Pensamiento y planificación",
+      "pt": "Raciocínio e planejamento",
+      "ru": "Мышление и планирование",
+      "hi": "चिंतन और योजना"
     },
     "brain.scene.planning.desc": {
       "en": "Plan tasks, draft writing, and compose rules",
@@ -6471,7 +6707,13 @@
       "zh-Hant": "規劃任務、起草內容與寫規則",
       "ja": "タスク計画、下書き、ルール作成",
       "de": "Aufgaben planen, Entwürfe und Regeln erstellen",
-      "ar": "تخطيط المهام وصياغة المحتوى وكتابة القواعد"
+      "ar": "تخطيط المهام وصياغة المحتوى وكتابة القواعد",
+      "ko": "작업 계획, 초안 작성 및 규칙 만들기",
+      "fr": "Planifier, rédiger et créer des règles",
+      "es": "Planificar tareas, redactar y crear reglas",
+      "pt": "Planejar tarefas, redigir e criar regras",
+      "ru": "Планирование задач, черновики и правила",
+      "hi": "कार्य योजना, लेखन और नियम बनाना"
     },
     "brain.scene.realtime": {
       "en": "Live Voice & Screen",
@@ -6480,7 +6722,12 @@
       "ja": "リアルタイム音声・画面",
       "de": "Live-Sprache & Bildschirm",
       "ar": "الصوت المباشر ومشاركة الشاشة",
-      "ko": "실시간 음성 및 화면"
+      "ko": "실시간 음성 및 화면",
+      "fr": "Voix et écran en direct",
+      "es": "Voz y pantalla en vivo",
+      "pt": "Voz e tela ao vivo",
+      "ru": "Голос и экран в реальном времени",
+      "hi": "लाइव आवाज़ और स्क्रीन"
     },
     "brain.scene.realtime.desc": {
       "en": "Talk live while viewing the screen together",
@@ -6488,7 +6735,13 @@
       "zh-Hant": "邊看螢幕邊語音交流",
       "ja": "画面を見ながら音声で対話",
       "de": "Live sprechen während des Bildschirmblicks",
-      "ar": "التحدث بالصوت أثناء استعراض الشاشة معاً"
+      "ar": "التحدث بالصوت أثناء استعراض الشاشة معاً",
+      "ko": "화면을 보며 실시간 음성 대화",
+      "fr": "Parler en direct en regardant l'écran",
+      "es": "Hablar en vivo viendo la pantalla",
+      "pt": "Falar ao vivo vendo a tela",
+      "ru": "Живое голосовое общение с просмотром экрана",
+      "hi": "स्क्रीन देखते हुए लाइव बातचीत"
     },
     "brain.scene.fast": {
       "en": "Fast Translation & Summary",
@@ -6497,7 +6750,12 @@
       "ja": "高速翻訳・要約",
       "de": "Schnellübersetzung & Zusammenfassung",
       "ar": "الترجمة السريعة والتلخيص",
-      "ko": "빠른 번역 및 요약"
+      "ko": "빠른 번역 및 요약",
+      "fr": "Traduction et résumé rapides",
+      "es": "Traducción y resumen rápidos",
+      "pt": "Tradução e resumo rápidos",
+      "ru": "Быстрый перевод и сводка",
+      "hi": "त्वरित अनुवाद और सारांश"
     },
     "brain.scene.fast.desc": {
       "en": "Quick translation, polishing, and long-read summaries",
@@ -6505,7 +6763,13 @@
       "zh-Hant": "劃詞翻譯、潤飾與長文速讀",
       "ja": "選択翻訳、推敲、長文の要約",
       "de": "Schnelles Übersetzen, Glätten und Zusammenfassen",
-      "ar": "الترجمة الفورية والتحسين وتلخيص النصوص الطويلة"
+      "ar": "الترجمة الفورية والتحسين وتلخيص النصوص الطويلة",
+      "ko": "빠른 번역, 다듬기 및 긴 글 요약",
+      "fr": "Traduction rapide, réécriture et résumés",
+      "es": "Traducción rápida, estilo y resúmenes",
+      "pt": "Tradução rápida, revisão e resumos",
+      "ru": "Быстрый перевод, правка и краткое содержание",
+      "hi": "त्वरित अनुवाद, सुधार और सारांश"
     },
     "brain.scene.vision": {
       "en": "Vision & Screen Precision",
@@ -6514,7 +6778,12 @@
       "ja": "画像認識・精密操作",
       "de": "Bilderkennung & Präzision",
       "ar": "التعرف على الصور وتحديد المواضع",
-      "ko": "이미지 인식 및 정밀 위치"
+      "ko": "이미지 인식 및 정밀 위치",
+      "fr": "Vision et repérage précis",
+      "es": "Visión y precisión en pantalla",
+      "pt": "Visão e precisão de tela",
+      "ru": "Зрение и точное наведение",
+      "hi": "दृष्टि और सटीक पहचान"
     },
     "brain.scene.vision.desc": {
       "en": "Read images and pinpoint interface controls",
@@ -6522,7 +6791,13 @@
       "zh-Hant": "看圖識字與介面元素定位",
       "ja": "画像の読み取りと画面要素の特定",
       "de": "Bilder lesen und Steuerelemente präzise finden",
-      "ar": "قراءة الصور وتحديد عناصر الواجهة بدقة"
+      "ar": "قراءة الصور وتحديد عناصر الواجهة بدقة",
+      "ko": "이미지 텍스트 인식 및 화면 요소 위치 지정",
+      "fr": "Lire des images et cibler des contrôles",
+      "es": "Leer imágenes y ubicar controles",
+      "pt": "Ler imagens e localizar controles",
+      "ru": "Чтение изображений и точный поиск элементов",
+      "hi": "चित्र पढ़ना और स्क्रीन नियंत्रण पहचानना"
     },
     "brain.scene.offline": {
       "en": "Privacy & Offline Fallback",
@@ -6531,7 +6806,12 @@
       "ja": "プライバシー・オフライン",
       "de": "Datenschutz & Offline-Schutz",
       "ar": "الخصوصية والاحتياطي دون اتصال",
-      "ko": "개인정보 및 오프라인 보호"
+      "ko": "개인정보 및 오프라인 보호",
+      "fr": "Confidentialité et hors ligne",
+      "es": "Privacidad y sin conexión",
+      "pt": "Privacidade e offline",
+      "ru": "Приватность и офлайн",
+      "hi": "गोपनीयता और ऑफ़लाइन"
     },
     "brain.scene.offline.desc": {
       "en": "Password fields, private windows, and offline mode (local models only)",
@@ -6539,7 +6819,13 @@
       "zh-Hant": "密碼框、機密視窗與斷網時強制使用（僅限本機模型）",
       "ja": "パスワード欄や機密ウィンドウ、オフライン時に強制使用（ローカル限定）",
       "de": "Passwortfelder, vertrauliche Fenster & Offline-Modus (nur lokal)",
-      "ar": "حقول كلمات المرور والنوافذ السرية ووضع عدم الاتصال (محلي فقط)"
+      "ar": "حقول كلمات المرور والنوافذ السرية ووضع عدم الاتصال (محلي فقط)",
+      "ko": "비밀번호 입력창, 비공개 창, 오프라인 시 필수 사용 (로컬 모델 전용)",
+      "fr": "Champs mot de passe, fenêtres privées et hors ligne (local uniquement)",
+      "es": "Campos de contraseña, ventanas privadas y sin conexión (solo local)",
+      "pt": "Campos de senha, janelas privadas e offline (somente local)",
+      "ru": "Поля паролей, приватные окна и офлайн (только локально)",
+      "hi": "पासवर्ड फ़ील्ड, निजी विंडो और ऑफ़लाइन (केवल स्थानीय मॉडल)"
     },
     "brain.cap.chat": {
       "en": "Thinking",
@@ -6547,7 +6833,13 @@
       "zh-Hant": "思考",
       "ja": "思考",
       "de": "Denken",
-      "ar": "تفكير"
+      "ar": "تفكير",
+      "ko": "사고",
+      "fr": "Réflexion",
+      "es": "Pensamiento",
+      "pt": "Raciocínio",
+      "ru": "Диалог",
+      "hi": "विचार"
     },
     "brain.cap.fast": {
       "en": "Fast",
@@ -6555,7 +6847,13 @@
       "zh-Hant": "極速",
       "ja": "高速",
       "de": "Schnell",
-      "ar": "سريع"
+      "ar": "سريع",
+      "ko": "고속",
+      "fr": "Rapide",
+      "es": "Rápido",
+      "pt": "Rápido",
+      "ru": "Быстрый",
+      "hi": "तेज़"
     },
     "brain.cap.realtime": {
       "en": "Live",
@@ -6563,7 +6861,13 @@
       "zh-Hant": "即時音視訊",
       "ja": "ライブ",
       "de": "Live",
-      "ar": "مباشر"
+      "ar": "مباشر",
+      "ko": "실시간",
+      "fr": "En direct",
+      "es": "En vivo",
+      "pt": "Ao vivo",
+      "ru": "Реальное время",
+      "hi": "लाइव"
     },
     "brain.cap.vision_gui": {
       "en": "Vision",
@@ -6571,7 +6875,13 @@
       "zh-Hant": "識圖定位",
       "ja": "視覚認識",
       "de": "Vision",
-      "ar": "رؤية"
+      "ar": "رؤية",
+      "ko": "시각 인식",
+      "fr": "Vision",
+      "es": "Visión",
+      "pt": "Visão",
+      "ru": "Зрение",
+      "hi": "दृष्टि"
     },
     "brain.cap.speech": {
       "en": "Voice",
@@ -6579,7 +6889,13 @@
       "zh-Hant": "語音",
       "ja": "音声",
       "de": "Sprache",
-      "ar": "صوت"
+      "ar": "صوت",
+      "ko": "음성",
+      "fr": "Voix",
+      "es": "Voz",
+      "pt": "Voz",
+      "ru": "Голос",
+      "hi": "आवाज़"
     },
     "brain.cap.local": {
       "en": "On-Device",
@@ -6587,7 +6903,13 @@
       "zh-Hant": "本機離線",
       "ja": "端末内",
       "de": "Lokal",
-      "ar": "محلي"
+      "ar": "محلي",
+      "ko": "로컬 오프라인",
+      "fr": "Sur l'appareil",
+      "es": "Local",
+      "pt": "Local",
+      "ru": "Локально",
+      "hi": "स्थानीय"
     },
     "brain.share.action": {
       "en": "Sync / Share",
@@ -6609,7 +6931,13 @@
       "zh-Hant": "第 1 步 · 選擇目標對象",
       "ja": "ステップ 1 · 対象を選択",
       "de": "Schritt 1 · Ziel wählen",
-      "ar": "الخطوة 1 · اختر الهدف"
+      "ar": "الخطوة 1 · اختر الهدف",
+      "ko": "1단계 · 대상 선택",
+      "fr": "Étape 1 · Choisir la cible",
+      "es": "Paso 1 · Elegir destino",
+      "pt": "Etapa 1 · Escolher destino",
+      "ru": "Шаг 1 · Выберите цель",
+      "hi": "चरण 1 · लक्ष्य चुनें"
     },
     "brain.share.step2": {
       "en": "Step 2 · Confirm scope & limits",
@@ -6617,7 +6945,13 @@
       "zh-Hant": "第 2 步 · 確認權限與限額",
       "ja": "ステップ 2 · 権限と上限を確認",
       "de": "Schritt 2 · Rechte & Limit prüfen",
-      "ar": "الخطوة 2 · تأكيد الصلاحيات والحدود"
+      "ar": "الخطوة 2 · تأكيد الصلاحيات والحدود",
+      "ko": "2단계 · 범위 및 한도 확인",
+      "fr": "Étape 2 · Confirmer portée et limites",
+      "es": "Paso 2 · Confirmar alcance y límites",
+      "pt": "Etapa 2 · Confirmar escopo e limites",
+      "ru": "Шаг 2 · Подтвердите права и лимиты",
+      "hi": "चरण 2 · सीमाएँ पुष्टि करें"
     },
     "brain.share.my_devices": {
       "en": "My Primary Devices",
@@ -6626,7 +6960,12 @@
       "ja": "自分のメイン端末",
       "de": "Meine Hauptgeräte",
       "ar": "أجهزتي الرئيسية",
-      "ko": "내 주 기기"
+      "ko": "내 주 기기",
+      "fr": "Mes appareils principaux",
+      "es": "Mis dispositivos principales",
+      "pt": "Meus dispositivos principais",
+      "ru": "Мои основные устройства",
+      "hi": "मेरे मुख्य डिवाइस"
     },
     "brain.share.my_devices.local": {
       "en": "Mac, phone, or tablet · Borrow this computer securely over private tunnel",
@@ -6634,7 +6973,13 @@
       "zh-Hant": "電腦 / 手機 / 平板 · 透過安全通道遠端借用本機算力",
       "ja": "PC・スマホ・タブレット · 安全な経路で本機の能力を遠隔利用",
       "de": "Mac, Handy, Tablet · Lokale Leistung sicher über privaten Kanal nutzen",
-      "ar": "حاسوب أو هاتف أو لوحي · استعارة قدرة هذا الجهاز عبر قناة آمنة"
+      "ar": "حاسوب أو هاتف أو لوحي · استعارة قدرة هذا الجهاز عبر قناة آمنة",
+      "ko": "Mac / 휴대폰 / 태블릿 · 보안 터널로 이 컴퓨터의 모델 사용",
+      "fr": "Mac, téléphone ou tablette · Utiliser ce Mac via tunnel privé",
+      "es": "Mac, teléfono o tableta · Usar este equipo por túnel privado",
+      "pt": "Mac, celular ou tablet · Usar este computador via túnel privado",
+      "ru": "Mac, телефон или планшет · Доступ к этому Mac по защищённому туннелю",
+      "hi": "Mac, फ़ोन या टैबलेट · निजी टनल से इस कंप्यूटर का उपयोग करें"
     },
     "brain.share.my_devices.cloud": {
       "en": "Mac, phone, or tablet · Secure sync so devices work even when this Mac is off",
@@ -6642,7 +6987,13 @@
       "zh-Hant": "電腦 / 手機 / 平板 · 安全同步到目標裝置，本機關機也能獨立使用",
       "ja": "PC・スマホ・タブレット · 安全に同期し、本機オフでも単独利用可能",
       "de": "Mac, Handy, Tablet · Sicher synchronisiert, auch wenn dieser Mac aus ist",
-      "ar": "حاسوب أو هاتف أو لوحي · مزامنة آمنة للعمل حتى عند إيقاف هذا الجهاز"
+      "ar": "حاسوب أو هاتف أو لوحي · مزامنة آمنة للعمل حتى عند إيقاف هذا الجهاز",
+      "ko": "Mac / 휴대폰 / 태블릿 · 안전하게 동기화하여 독립 사용",
+      "fr": "Mac, téléphone ou tablette · Synchronisation sécurisée autonome",
+      "es": "Mac, teléfono o tableta · Sincronización segura independiente",
+      "pt": "Mac, celular ou tablet · Sincronização segura independente",
+      "ru": "Mac, телефон или планшет · Безопасная автономная синхронизация",
+      "hi": "Mac, फ़ोन या टैबलेट · सुरक्षित सिंक, स्वतंत्र रूप से काम करे"
     },
     "brain.share.wearables": {
       "en": "My Wearables & Accessories",
@@ -6651,7 +7002,12 @@
       "ja": "ウェアラブル・小型端末",
       "de": "Wearables & Zubehör",
       "ar": "أجهزتي القابلة للارتداء",
-      "ko": "웨어러블 및 소형 기기"
+      "ko": "웨어러블 및 소형 기기",
+      "fr": "Mes objets connectés",
+      "es": "Mis wearables y accesorios",
+      "pt": "Meus wearables e acessórios",
+      "ru": "Мои носимые устройства",
+      "hi": "मेरे वियरेबल और छोटे डिवाइस"
     },
     "brain.share.wearables.desc": {
       "en": "Watch, glasses, earbuds, car · Zero-key borrowing so losing it never leaks keys",
@@ -6659,7 +7015,13 @@
       "zh-Hant": "手錶 / 眼鏡 / 耳機 / 車機 · 零金鑰借用，裝置遺失不洩露任何金鑰",
       "ja": "時計・メガネ・イヤホン・車載 · 鍵を渡さず利用でき紛失時も安全",
       "de": "Uhr, Brille, Kopfhörer, Auto · Schlüssellos, bei Verlust kein Schlüssel-Leak",
-      "ar": "ساعة أو نظارة أو سماعة أو سيارة · بدون مفاتيح لمنع أي تسرب عند الفقدان"
+      "ar": "ساعة أو نظارة أو سماعة أو سيارة · بدون مفاتيح لمنع أي تسرب عند الفقدان",
+      "ko": "시계 / 안경 / 이어폰 / 차량 · 키 없이 안전하게 대여",
+      "fr": "Montre, lunettes, écouteurs, voiture · Emprunt sans clé",
+      "es": "Reloj, gafas, auriculares, coche · Préstamo sin claves",
+      "pt": "Relógio, óculos, fones, carro · Uso sem chaves",
+      "ru": "Часы, очки, наушники, авто · Доступ без хранения ключей",
+      "hi": "घड़ी, चश्मा, ईयरबड, कार · बिना कुंजी सुरक्षित उपयोग"
     },
     "brain.share.others": {
       "en": "Share with Others",
@@ -6668,7 +7030,12 @@
       "ja": "他の人に共有",
       "de": "Mit anderen teilen",
       "ar": "مشاركة مع الآخرين",
-      "ko": "다른 사람과 공유"
+      "ko": "다른 사람과 공유",
+      "fr": "Partager avec d'autres",
+      "es": "Compartir con otros",
+      "pt": "Compartilhar com outros",
+      "ru": "Поделиться с другими",
+      "hi": "दूसरों के साथ साझा करें"
     },
     "brain.share.others.local": {
       "en": "Family or friends · Answer-only sandbox (no access to your files or actions)",
@@ -6676,7 +7043,13 @@
       "zh-Hant": "家人 / 朋友 / 協作者 · 純問答沙盒（不接觸本機檔案）",
       "ja": "家族・友人・協力者 · 質問応答専用サンドボックス（端末ファイル非接触）",
       "de": "Familie / Freunde · Nur-Antwort-Sandbox ohne Dateizugriff",
-      "ar": "العائلة أو الأصدقاء · بيئة أسئلة فقط دون وصول لملفاتك"
+      "ar": "العائلة أو الأصدقاء · بيئة أسئلة فقط دون وصول لملفاتك",
+      "ko": "가족 / 친구 · 질문 전용 샌드박스 (파일·명령 접근 불가)",
+      "fr": "Famille ou amis · Bac à sable réponses seules (sans accès fichiers)",
+      "es": "Familia o amigos · Entorno solo respuestas (sin acceso a archivos)",
+      "pt": "Família ou amigos · Modo somente respostas (sem acesso a arquivos)",
+      "ru": "Семья или друзья · Только ответы (без доступа к файлам)",
+      "hi": "परिवार या मित्र · केवल उत्तर सैंडबॉक्स (फ़ाइलों तक पहुँच नहीं)"
     },
     "brain.share.others.cloud": {
       "en": "Family or friends · Time- and quota-limited pass without revealing your key",
@@ -6684,7 +7057,13 @@
       "zh-Hant": "家人 / 朋友 / 協作者 · 限時限額借用（對方不見金鑰）",
       "ja": "家族・友人・協力者 · 期限・回数制限付きで鍵を見せずに共有",
       "de": "Familie / Freunde · Zeit- & Mengenlimit ohne Schlüsselweitergabe",
-      "ar": "العائلة أو الأصدقاء · استعارة محدودة الوقت والكمية دون كشف المفتاح"
+      "ar": "العائلة أو الأصدقاء · استعارة محدودة الوقت والكمية دون كشف المفتاح",
+      "ko": "가족 / 친구 · 키를 공개하지 않고 기간·한도 제한 공유",
+      "fr": "Famille ou amis · Accès limité sans révéler votre clé",
+      "es": "Familia o amigos · Pase limitado sin revelar tu clave",
+      "pt": "Família ou amigos · Passe limitado sem revelar sua chave",
+      "ru": "Семья или друзья · Доступ с лимитом без раскрытия ключа",
+      "hi": "परिवार या मित्र · कुंजी दिखाए बिना सीमित साझा पास"
     },
     "brain.share.expiry": {
       "en": "Duration",
@@ -6692,7 +7071,13 @@
       "zh-Hant": "有效期限",
       "ja": "有効期限",
       "de": "Gültigkeit",
-      "ar": "مدة الصلاحية"
+      "ar": "مدة الصلاحية",
+      "ko": "유효 기간",
+      "fr": "Durée",
+      "es": "Duración",
+      "pt": "Duração",
+      "ru": "Срок действия",
+      "hi": "अवधि"
     },
     "brain.share.expiry_1h": {
       "en": "1 Hour",
@@ -6700,7 +7085,13 @@
       "zh-Hant": "1 小時",
       "ja": "1 時間",
       "de": "1 Stunde",
-      "ar": "ساعة واحدة"
+      "ar": "ساعة واحدة",
+      "ko": "1시간",
+      "fr": "1 heure",
+      "es": "1 hora",
+      "pt": "1 hora",
+      "ru": "1 час",
+      "hi": "1 घंटा"
     },
     "brain.share.expiry_6h": {
       "en": "6 Hours",
@@ -6708,7 +7099,13 @@
       "zh-Hant": "6 小時",
       "ja": "6 時間",
       "de": "6 Stunden",
-      "ar": "6 ساعات"
+      "ar": "6 ساعات",
+      "ko": "6시간",
+      "fr": "6 heures",
+      "es": "6 horas",
+      "pt": "6 horas",
+      "ru": "6 часов",
+      "hi": "6 घंटे"
     },
     "brain.share.expiry_24h": {
       "en": "24 Hours",
@@ -6716,7 +7113,13 @@
       "zh-Hant": "24 小時",
       "ja": "24 時間",
       "de": "24 Stunden",
-      "ar": "24 ساعة"
+      "ar": "24 ساعة",
+      "ko": "24시간",
+      "fr": "24 heures",
+      "es": "24 horas",
+      "pt": "24 horas",
+      "ru": "24 часа",
+      "hi": "24 घंटे"
     },
     "brain.share.expiry_exceeded": {
       "en": "Share duration must be between 1 and 24 hours",
@@ -6724,7 +7127,13 @@
       "zh-Hant": "分享有效期限僅支援 1 至 24 小時",
       "ja": "共有の有効期限は 1〜24 時間の範囲で指定してください",
       "de": "Die Freigabedauer muss zwischen 1 und 24 Stunden liegen",
-      "ar": "يجب أن تكون مدة المشاركة بين ساعة و24 ساعة"
+      "ar": "يجب أن تكون مدة المشاركة بين ساعة و24 ساعة",
+      "ko": "공유 유효 기간은 1~24시간만 지원합니다",
+      "fr": "La durée de partage doit être entre 1 et 24 heures",
+      "es": "La duración debe ser de 1 a 24 horas",
+      "pt": "A duração deve ser entre 1 e 24 horas",
+      "ru": "Срок доступа должен быть от 1 до 24 часов",
+      "hi": "साझा अवधि 1 से 24 घंटे के बीच होनी चाहिए"
     },
     "brain.share.wearable_id_placeholder": {
       "en": "Wearable device ID",
@@ -6732,7 +7141,13 @@
       "zh-Hant": "穿戴裝置編號",
       "ja": "ウェアラブル端末 ID",
       "de": "Wearable-Geräte-ID",
-      "ar": "معرّف الجهاز القابل للارتداء"
+      "ar": "معرّف الجهاز القابل للارتداء",
+      "ko": "웨어러블 기기 ID",
+      "fr": "ID de l'appareil portable",
+      "es": "ID del wearable",
+      "pt": "ID do wearable",
+      "ru": "ID носимого устройства",
+      "hi": "वियरेबल डिवाइस आईडी"
     },
     "brain.share.parent_device_placeholder": {
       "en": "Parent device ID",
@@ -6740,7 +7155,13 @@
       "zh-Hant": "所屬主力裝置編號",
       "ja": "親メイン端末 ID",
       "de": "Hauptgeräte-ID",
-      "ar": "معرّف الجهاز الرئيسي"
+      "ar": "معرّف الجهاز الرئيسي",
+      "ko": "연결된 주 기기 ID",
+      "fr": "ID de l'appareil parent",
+      "es": "ID del dispositivo principal",
+      "pt": "ID do dispositivo principal",
+      "ru": "ID основного устройства",
+      "hi": "मुख्य डिवाइस आईडी"
     },
     "brain.share.wearable_ids_required": {
       "en": "Enter both wearable and parent device IDs before syncing",
@@ -6748,7 +7169,13 @@
       "zh-Hant": "請先填寫穿戴裝置編號與所屬主力裝置編號",
       "ja": "ウェアラブル端末 ID と親メイン端末 ID を両方入力してください",
       "de": "Bitte Wearable- und Hauptgeräte-ID angeben",
-      "ar": "يرجى إدخال معرّف الجهاز القابل للارتداء والجهاز الرئيسي معاً"
+      "ar": "يرجى إدخال معرّف الجهاز القابل للارتداء والجهاز الرئيسي معاً",
+      "ko": "웨어러블 ID와 주 기기 ID를 모두 입력하세요",
+      "fr": "Saisissez l'ID du portable et celui de l'appareil parent",
+      "es": "Ingresa los ID del wearable y del dispositivo principal",
+      "pt": "Informe os IDs do wearable e do dispositivo principal",
+      "ru": "Укажите ID носимого и основного устройств",
+      "hi": "वियरेबल और मुख्य डिवाइस दोनों की आईडी दर्ज करें"
     },
     "brain.share.limit": {
       "en": "Usage Limit",
@@ -6756,7 +7183,13 @@
       "zh-Hant": "用量上限",
       "ja": "利用上限",
       "de": "Nutzungslimit",
-      "ar": "حد الاستخدام"
+      "ar": "حد الاستخدام",
+      "ko": "사용 한도",
+      "fr": "Limite d'usage",
+      "es": "Límite de uso",
+      "pt": "Limite de uso",
+      "ru": "Лимит",
+      "hi": "उपयोग सीमा"
     },
     "brain.share.limit_value": {
       "en": "100 requests / day",
@@ -6764,7 +7197,13 @@
       "zh-Hant": "100 次 / 天",
       "ja": "100 回 / 日",
       "de": "100 Anfragen / Tag",
-      "ar": "100 طلب / يوم"
+      "ar": "100 طلب / يوم",
+      "ko": "100회 / 일",
+      "fr": "100 req. / jour",
+      "es": "100 / día",
+      "pt": "100 / dia",
+      "ru": "100 запр. / день",
+      "hi": "100 अनुरोध / दिन"
     },
     "brain.share.next": {
       "en": "Next",
@@ -6772,7 +7211,13 @@
       "zh-Hant": "下一步",
       "ja": "次へ",
       "de": "Weiter",
-      "ar": "التالي"
+      "ar": "التالي",
+      "ko": "다음",
+      "fr": "Suivant",
+      "es": "Siguiente",
+      "pt": "Avançar",
+      "ru": "Далее",
+      "hi": "आगे"
     },
     "brain.share.confirm_sync": {
       "en": "Confirm Sync",
@@ -6780,7 +7225,13 @@
       "zh-Hant": "確認同步",
       "ja": "同期を確認",
       "de": "Sync bestätigen",
-      "ar": "تأكيد المزامنة"
+      "ar": "تأكيد المزامنة",
+      "ko": "동기화 확인",
+      "fr": "Confirmer la synchro",
+      "es": "Confirmar sincronización",
+      "pt": "Confirmar sincronização",
+      "ru": "Подтвердить синхронизацию",
+      "hi": "सिंक पुष्टि करें"
     },
     "brain.share.generate_code": {
       "en": "Generate Share Pass",
@@ -6788,7 +7239,13 @@
       "zh-Hant": "產生分享碼",
       "ja": "共有パスを生成",
       "de": "Freigabe-Code erstellen",
-      "ar": "إنشاء رمز المشاركة"
+      "ar": "إنشاء رمز المشاركة",
+      "ko": "공유 패스 생성",
+      "fr": "Générer un accès",
+      "es": "Generar pase",
+      "pt": "Gerar passe",
+      "ru": "Создать код",
+      "hi": "साझा पास बनाएँ"
     },
     "brain.share.revoke": {
       "en": "Revoke Now",
@@ -6811,7 +7268,12 @@
       "ja": "信頼済み端末を削除",
       "de": "Vertrauenswürdiges Gerät entfernen",
       "ar": "إزالة جهاز موثوق",
-      "ko": "신뢰 기기 제거"
+      "ko": "신뢰 기기 제거",
+      "fr": "Retirer l'appareil",
+      "es": "Quitar dispositivo",
+      "pt": "Remover dispositivo",
+      "ru": "Удалить устройство",
+      "hi": "विश्वस्त डिवाइस हटाएँ"
     },
     "brain.share.sync_summary": {
       "en": "Secure sync · {devices} devices · {leases} active passes",
@@ -6819,7 +7281,13 @@
       "zh-Hant": "安全同步 · {devices} 台裝置 · {leases} 條有效租約",
       "ja": "安全同期 · {devices} 台の端末 · 有効パス {leases} 件",
       "de": "Sicherer Sync · {devices} Geräte · {leases} aktive Pässe",
-      "ar": "مزامنة آمنة · {devices} أجهزة · {leases} تصاريح نشطة"
+      "ar": "مزامنة آمنة · {devices} أجهزة · {leases} تصاريح نشطة",
+      "ko": "안전 동기화 · 기기 {devices}대 · 활성 패스 {leases}개",
+      "fr": "Synchro sécurisée · {devices} appareils · {leases} accès actifs",
+      "es": "Sincronización segura · {devices} dispositivos · {leases} pases activos",
+      "pt": "Sincronização segura · {devices} dispositivos · {leases} passes ativos",
+      "ru": "Синхронизация · устройств: {devices} · активных доступов: {leases}",
+      "hi": "सुरक्षित सिंक · {devices} डिवाइस · {leases} सक्रिय पास"
     },
     "brain.share.lost_device_placeholder": {
       "en": "Lost device ID",
@@ -6827,7 +7295,13 @@
       "zh-Hant": "輸入遺失裝置編號",
       "ja": "紛失端末 ID を入力",
       "de": "Geräte-ID bei Verlust",
-      "ar": "معرّف الجهاز المفقود"
+      "ar": "معرّف الجهاز المفقود",
+      "ko": "분실 기기 ID",
+      "fr": "ID de l'appareil perdu",
+      "es": "ID del dispositivo perdido",
+      "pt": "ID do dispositivo perdido",
+      "ru": "ID утерянного устройства",
+      "hi": "खोए हुए डिवाइस की आईडी"
     },
     "brain.share.revoked_done": {
       "en": "Revoked immediately",
@@ -6835,7 +7309,13 @@
       "zh-Hant": "已立即失效",
       "ja": "即座に無効化しました",
       "de": "Sofort widerrufen",
-      "ar": "تم الإلغاء فوراً"
+      "ar": "تم الإلغاء فوراً",
+      "ko": "즉시 철회됨",
+      "fr": "Révoqué immédiatement",
+      "es": "Revocado de inmediato",
+      "pt": "Revogado imediatamente",
+      "ru": "Немедленно отозвано",
+      "hi": "तुरंत रद्द किया गया"
     },
     "brain.speed.fmt": {
       "en": "First token {ms} ms · {rate} tok/s",
@@ -6843,7 +7323,13 @@
       "zh-Hant": "首字 {ms} ms · {rate} 字/秒",
       "ja": "初回 {ms} ms · {rate} 字/秒",
       "de": "Erstes Zeichen {ms} ms · {rate} Z/s",
-      "ar": "أول حرف {ms} مللي ث · {rate} رمز/ث"
+      "ar": "أول حرف {ms} مللي ث · {rate} رمز/ث",
+      "ko": "첫 토큰 {ms} ms · {rate} tok/s",
+      "fr": "Premier jeton {ms} ms · {rate} tok/s",
+      "es": "Primer token {ms} ms · {rate} tok/s",
+      "pt": "Primeiro token {ms} ms · {rate} tok/s",
+      "ru": "Первый токен {ms} мс · {rate} ток/с",
+      "hi": "पहला टोकन {ms} ms · {rate} tok/s"
     },
     "iceberg.nav.cmdk_hint": {
       "en": "Can't find a setting? Press {shortcut} to search or ask AI",
@@ -7898,7 +8384,13 @@
       "zh-Hant": "請輸入有效的存取金鑰（至少 8 個字元）",
       "ja": "有効なアクセスキー（8文字以上）を入力してください",
       "de": "Bitte einen gültigen Zugriffsschlüssel eingeben (mind. 8 Zeichen)",
-      "ar": "يرجى إدخال مفتاح وصول صالح (8 أحرف على الأقل)"
+      "ar": "يرجى إدخال مفتاح وصول صالح (8 أحرف على الأقل)",
+      "ko": "유효한 액세스 키를 입력하세요(최소 8자)",
+      "fr": "Saisissez une clé d'accès valide (8 caractères min.)",
+      "es": "Ingresa una clave de acceso válida (mín. 8 caracteres)",
+      "pt": "Digite uma chave de acesso válida (mín. 8 caracteres)",
+      "ru": "Введите корректный ключ доступа (от 8 символов)",
+      "hi": "मान्य एक्सेस कुंजी दर्ज करें (कम से कम 8 अक्षर)"
     },
     "brain.cloud.key_saved_masked": {
       "en": "Saved locally (masked): {mask}",
@@ -7906,7 +8398,13 @@
       "zh-Hant": "已遮罩儲存狀態：{mask}",
       "ja": "マスク済み状態で保存：{mask}",
       "de": "Lokal maskiert gespeichert: {mask}",
-      "ar": "تم الحفظ محلياً بصيغة مقنّعة: {mask}"
+      "ar": "تم الحفظ محلياً بصيغة مقنّعة: {mask}",
+      "ko": "로컬 안전 저장됨: {mask}",
+      "fr": "Enregistré localement : {mask}",
+      "es": "Guardado localmente: {mask}",
+      "pt": "Salvo localmente: {mask}",
+      "ru": "Сохранено локально: {mask}",
+      "hi": "स्थानीय रूप से सहेजा गया: {mask}"
     },
     "brain.cloud.route_result_direct": {
       "en": "Current model will connect directly",
@@ -7914,7 +8412,13 @@
       "zh-Hant": "目前模型將走直連",
       "ja": "現在のモデルは直接接続を使用します",
       "de": "Aktuelles Modell verbindet direkt",
-      "ar": "سيتصل النموذج الحالي مباشرة"
+      "ar": "سيتصل النموذج الحالي مباشرة",
+      "ko": "현재 모델은 직접 연결됩니다",
+      "fr": "Ce modèle se connectera directement",
+      "es": "Este modelo se conectará directamente",
+      "pt": "Este modelo conectará diretamente",
+      "ru": "Модель подключится напрямую",
+      "hi": "वर्तमान मॉडल सीधे जुड़ेगा"
     },
     "brain.cloud.route_result_flx": {
       "en": "Current model will route via flx exit ({outbound})",
@@ -7922,7 +8426,13 @@
       "zh-Hant": "目前模型將經 flx 出口（{outbound}）",
       "ja": "現在のモデルは flx 出口（{outbound}）経由で接続します",
       "de": "Aktuelles Modell nutzt flx-Ausgang ({outbound})",
-      "ar": "سيتصل النموذج الحالي عبر مخرج flx ({outbound})"
+      "ar": "سيتصل النموذج الحالي عبر مخرج flx ({outbound})",
+      "ko": "현재 모델은 flx 출구({outbound})를 경유합니다",
+      "fr": "Ce modèle passera par la sortie flx ({outbound})",
+      "es": "Este modelo pasará por la salida flx ({outbound})",
+      "pt": "Este modelo passará pela saída flx ({outbound})",
+      "ru": "Модель пойдёт через выход flx ({outbound})",
+      "hi": "वर्तमान मॉडल flx निकास ({outbound}) से जाएगा"
     },
     "brain.cloud.route_result_flx_auto": {
       "en": "Current model will route via flx exit",
@@ -7930,7 +8440,13 @@
       "zh-Hant": "目前模型將經 flx 出口",
       "ja": "現在のモデルは flx 出口経由で接続します",
       "de": "Aktuelles Modell nutzt den flx-Ausgang",
-      "ar": "سيتصل النموذج الحالي عبر مخرج flx"
+      "ar": "سيتصل النموذج الحالي عبر مخرج flx",
+      "ko": "현재 모델은 flx 출구를 경유합니다",
+      "fr": "Ce modèle passera par flx",
+      "es": "Este modelo pasará por flx",
+      "pt": "Este modelo passará por flx",
+      "ru": "Модель пойдёт через flx",
+      "hi": "वर्तमान मॉडल flx निकास से जाएगा"
     },
     "brain.cloud.route_result_blocked": {
       "en": "Current model route is blocked by privacy policy",
@@ -7938,7 +8454,13 @@
       "zh-Hant": "目前模型路由已被隱私策略攔截",
       "ja": "現在のモデルの経路はプライバシー設定によりブロックされています",
       "de": "Aktuelle Modellroute wird durch Datenschutzrichtlinie blockiert",
-      "ar": "مسار النموذج الحالي محجوب وفق سياسة الخصوصية"
+      "ar": "مسار النموذج الحالي محجوب وفق سياسة الخصوصية",
+      "ko": "개인정보 보호 정책에 의해 경로가 차단되었습니다",
+      "fr": "Route bloquée par la politique de confidentialité",
+      "es": "Ruta bloqueada por la política de privacidad",
+      "pt": "Rota bloqueada pela política de privacidade",
+      "ru": "Маршрут заблокирован политикой приватности",
+      "hi": "गोपनीयता नीति द्वारा मार्ग अवरुद्ध है"
     },
     "devices.pin_target_required": {
       "en": "Enter a target host:port first, or select an active node",
@@ -8730,7 +9252,13 @@
       "zh-Hant": "收起",
       "ja": "閉じる",
       "de": "Fertig",
-      "ar": "تم"
+      "ar": "تم",
+      "ko": "완료",
+      "fr": "Terminé",
+      "es": "Listo",
+      "pt": "Concluído",
+      "ru": "Готово",
+      "hi": "पूर्ण"
     },
     "brain.empty.calm_title": {
       "en": "No AI Engine Connected",
@@ -8878,7 +9406,13 @@
       "zh-Hant": "此功能需要先設定一個可用 AI 模型，平時不會打擾你的正常使用。",
       "ja": "この機能を使うには AI モデルの設定が必要です。",
       "de": "Für diese Funktion bitte zuerst ein KI-Modell einrichten.",
-      "ar": "يرجى إعداد نموذج ذكاء اصطناعي أولاً لاستخدام هذه الميزة."
+      "ar": "يرجى إعداد نموذج ذكاء اصطناعي أولاً لاستخدام هذه الميزة.",
+      "ko": "Configure an AI model first to use smart assistance.",
+      "fr": "Configure an AI model first to use smart assistance.",
+      "es": "Configure an AI model first to use smart assistance.",
+      "pt": "Configure an AI model first to use smart assistance.",
+      "ru": "Configure an AI model first to use smart assistance.",
+      "hi": "Configure an AI model first to use smart assistance."
     },
     "brain.ondemand.go_config": {
       "en": "Open AI & Models",
@@ -8886,7 +9420,13 @@
       "zh-Hant": "前往 AI 與模型設定",
       "ja": "AI とモデル設定へ",
       "de": "KI & Modelle öffnen",
-      "ar": "فتح الذكاء الاصطناعي والنماذج"
+      "ar": "فتح الذكاء الاصطناعي والنماذج",
+      "ko": "Open AI & Models",
+      "fr": "Open AI & Models",
+      "es": "Open AI & Models",
+      "pt": "Open AI & Models",
+      "ru": "Open AI & Models",
+      "hi": "Open AI & Models"
     },
     "brain.ondemand.ask_rule": {
       "en": "AI Helper",
@@ -8894,7 +9434,13 @@
       "zh-Hant": "智慧協助",
       "ja": "AI 補助",
       "de": "KI-Hilfe",
-      "ar": "مساعدة ذكية"
+      "ar": "مساعدة ذكية",
+      "ko": "AI Helper",
+      "fr": "AI Helper",
+      "es": "AI Helper",
+      "pt": "AI Helper",
+      "ru": "AI Helper",
+      "hi": "AI Helper"
     },
     "iceberg.action.sync_others": {
       "en": "Sync Appearance & Language to Other Apps",
@@ -9835,6 +10381,524 @@
       "pt": "Túneis ativos {count} · Tráfego ↑{up} ↓{down}",
       "ru": "Активных туннелей: {count} · Поток ↑{up} ↓{down}",
       "hi": "सक्रिय सुरंगें {count} · लाइव गति ↑{up} ↓{down}"
+    },
+    "brain.action.probe": {
+      "en": "Test",
+      "zh-Hans": "测通",
+      "zh-Hant": "測通",
+      "ja": "接続テスト",
+      "de": "Testen",
+      "ar": "اختبار",
+      "ko": "테스트",
+      "fr": "Tester",
+      "es": "Probar",
+      "pt": "Testar",
+      "ru": "Тест",
+      "hi": "जाँचें"
+    },
+    "brain.action.probing": {
+      "en": "Testing…",
+      "zh-Hans": "测通中…",
+      "zh-Hant": "測通中…",
+      "ja": "テスト中…",
+      "de": "Teste…",
+      "ar": "جارٍ الاختبار…",
+      "ko": "테스트 중…",
+      "fr": "Test…",
+      "es": "Probando…",
+      "pt": "Testando…",
+      "ru": "Проверка…",
+      "hi": "जाँच हो रही…"
+    },
+    "brain.action.edit": {
+      "en": "Edit",
+      "zh-Hans": "编辑",
+      "zh-Hant": "編輯",
+      "ja": "編集",
+      "de": "Bearbeiten",
+      "ar": "تعديل",
+      "ko": "편집",
+      "fr": "Modifier",
+      "es": "Editar",
+      "pt": "Editar",
+      "ru": "Изменить",
+      "hi": "संपादित करें"
+    },
+    "brain.action.disable": {
+      "en": "Disable",
+      "zh-Hans": "停用",
+      "zh-Hant": "停用",
+      "ja": "無効化",
+      "de": "Deaktivieren",
+      "ar": "تعطيل",
+      "ko": "비활성화",
+      "fr": "Désactiver",
+      "es": "Desactivar",
+      "pt": "Desativar",
+      "ru": "Отключить",
+      "hi": "अक्षम करें"
+    },
+    "brain.action.enable": {
+      "en": "Enable",
+      "zh-Hans": "启用",
+      "zh-Hant": "啟用",
+      "ja": "有効化",
+      "de": "Aktivieren",
+      "ar": "تفعيل",
+      "ko": "활성화",
+      "fr": "Activer",
+      "es": "Activar",
+      "pt": "Ativar",
+      "ru": "Включить",
+      "hi": "सक्षम करें"
+    },
+    "brain.action.disabled_badge": {
+      "en": "Disabled",
+      "zh-Hans": "已停用",
+      "zh-Hant": "已停用",
+      "ja": "無効",
+      "de": "Deaktiviert",
+      "ar": "معطّل",
+      "ko": "비활성",
+      "fr": "Désactivé",
+      "es": "Desactivado",
+      "pt": "Desativado",
+      "ru": "Отключено",
+      "hi": "अक्षम"
+    },
+    "brain.action.delete": {
+      "en": "Remove",
+      "zh-Hans": "移除",
+      "zh-Hant": "移除",
+      "ja": "削除",
+      "de": "Entfernen",
+      "ar": "إزالة",
+      "ko": "제거",
+      "fr": "Supprimer",
+      "es": "Eliminar",
+      "pt": "Remover",
+      "ru": "Удалить",
+      "hi": "हटाएँ"
+    },
+    "brain.action.confirm_delete": {
+      "en": "Confirm Remove",
+      "zh-Hans": "确认移除",
+      "zh-Hant": "確認移除",
+      "ja": "削除を確認",
+      "de": "Entfernen bestätigen",
+      "ar": "تأكيد الإزالة",
+      "ko": "제거 확인",
+      "fr": "Confirmer la suppression",
+      "es": "Confirmar eliminación",
+      "pt": "Confirmar remoção",
+      "ru": "Подтвердить удаление",
+      "hi": "हटाने की पुष्टि करें"
+    },
+    "brain.action.save": {
+      "en": "Save",
+      "zh-Hans": "保存",
+      "zh-Hant": "儲存",
+      "ja": "保存",
+      "de": "Speichern",
+      "ar": "حفظ",
+      "ko": "저장",
+      "fr": "Enregistrer",
+      "es": "Guardar",
+      "pt": "Salvar",
+      "ru": "Сохранить",
+      "hi": "सहेजें"
+    },
+    "brain.action.more": {
+      "en": "More",
+      "zh-Hans": "更多",
+      "zh-Hant": "更多",
+      "ja": "その他",
+      "de": "Mehr",
+      "ar": "المزيد",
+      "ko": "더보기",
+      "fr": "Plus",
+      "es": "Más",
+      "pt": "Mais",
+      "ru": "Ещё",
+      "hi": "अधिक"
+    },
+    "brain.action.select_model": {
+      "en": "Select Model",
+      "zh-Hans": "选择模型",
+      "zh-Hant": "選擇模型",
+      "ja": "モデルを選択",
+      "de": "Modell wählen",
+      "ar": "اختر النموذج",
+      "ko": "모델 선택",
+      "fr": "Choisir le modèle",
+      "es": "Elegir modelo",
+      "pt": "Escolher modelo",
+      "ru": "Выбрать модель",
+      "hi": "मॉडल चुनें"
+    },
+    "brain.action.manual_model_placeholder": {
+      "en": "Or enter model name",
+      "zh-Hans": "或手动输入模型名",
+      "zh-Hant": "或手動輸入模型名",
+      "ja": "またはモデル名を入力",
+      "de": "Oder Modellname eingeben",
+      "ar": "أو أدخل اسم النموذج",
+      "ko": "또는 모델명 직접 입력",
+      "fr": "Ou saisir le nom du modèle",
+      "es": "O ingresa el nombre del modelo",
+      "pt": "Ou digite o nome do modelo",
+      "ru": "Или введите имя модели",
+      "hi": "या मॉडल का नाम लिखें"
+    },
+    "brain.action.display_name_placeholder": {
+      "en": "Display name (optional)",
+      "zh-Hans": "显示名称（可选）",
+      "zh-Hant": "顯示名稱（選填）",
+      "ja": "表示名（任意）",
+      "de": "Anzeigename (optional)",
+      "ar": "اسم العرض (اختياري)",
+      "ko": "표시 이름 (선택)",
+      "fr": "Nom d'affichage (optionnel)",
+      "es": "Nombre visible (opcional)",
+      "pt": "Nome de exibição (opcional)",
+      "ru": "Отображаемое имя",
+      "hi": "प्रदर्शन नाम (वैकल्पिक)"
+    },
+    "brain.action.set_primary_toggle": {
+      "en": "Set as Primary after saving",
+      "zh-Hans": "保存后设为当前主力",
+      "zh-Hant": "儲存後設為目前主力",
+      "ja": "保存後にメインに設定",
+      "de": "Nach dem Speichern als Primär setzen",
+      "ar": "تعيين كأساسي بعد الحفظ",
+      "ko": "저장 후 기본 모델로 설정",
+      "fr": "Définir comme principal après enregistrement",
+      "es": "Usar como principal al guardar",
+      "pt": "Definir como principal ao salvar",
+      "ru": "Сделать основным после сохранения",
+      "hi": "सहेजने के बाद मुख्य बनाएँ"
+    },
+    "brain.account.add": {
+      "en": "+ Add Account",
+      "zh-Hans": "+ 添加账号",
+      "zh-Hant": "+ 新增帳號",
+      "ja": "+ アカウントを追加",
+      "de": "+ Konto hinzufügen",
+      "ar": "+ إضافة حساب",
+      "ko": "+ 계정 추가",
+      "fr": "+ Ajouter un compte",
+      "es": "+ Añadir cuenta",
+      "pt": "+ Adicionar conta",
+      "ru": "+ Добавить аккаунт",
+      "hi": "+ खाता जोड़ें"
+    },
+    "brain.account.add_backup_key": {
+      "en": "+ Add Backup Key",
+      "zh-Hans": "+ 添加备用密钥",
+      "zh-Hant": "+ 新增備用金鑰",
+      "ja": "+ 予備キーを追加",
+      "de": "+ Ersatzschlüssel hinzufügen",
+      "ar": "+ إضافة مفتاح احتياطي",
+      "ko": "+ 예비 키 추가",
+      "fr": "+ Ajouter une clé de secours",
+      "es": "+ Añadir clave de respaldo",
+      "pt": "+ Adicionar chave reserva",
+      "ru": "+ Добавить запасной ключ",
+      "hi": "+ बैकअप कुंजी जोड़ें"
+    },
+    "brain.account.label_placeholder": {
+      "en": "Account label (e.g. Work)",
+      "zh-Hans": "账号备注（如 工作号）",
+      "zh-Hant": "帳號備註（如 工作號）",
+      "ja": "アカウント名（例：仕事用）",
+      "de": "Kontoname (z. B. Arbeit)",
+      "ar": "تسمية الحساب (مثل العمل)",
+      "ko": "계정 이름 (예: 업무용)",
+      "fr": "Nom du compte (ex. Travail)",
+      "es": "Etiqueta de cuenta (ej. Trabajo)",
+      "pt": "Nome da conta (ex. Trabalho)",
+      "ru": "Название аккаунта",
+      "hi": "खाता नाम (जैसे कार्य)"
+    },
+    "brain.account.remove": {
+      "en": "Remove",
+      "zh-Hans": "移除",
+      "zh-Hant": "移除",
+      "ja": "削除",
+      "de": "Entfernen",
+      "ar": "إزالة",
+      "ko": "제거",
+      "fr": "Supprimer",
+      "es": "Eliminar",
+      "pt": "Remover",
+      "ru": "Удалить",
+      "hi": "हटाएँ"
+    },
+    "brain.bench.available": {
+      "en": "Available",
+      "zh-Hans": "可用",
+      "zh-Hant": "可用",
+      "ja": "利用可能",
+      "de": "Verfügbar",
+      "ar": "متاح",
+      "ko": "사용 가능",
+      "fr": "Disponible",
+      "es": "Disponible",
+      "pt": "Disponível",
+      "ru": "Доступно",
+      "hi": "उपलब्ध"
+    },
+    "brain.bench.rate_limited": {
+      "en": "Limit Reached",
+      "zh-Hans": "限流",
+      "zh-Hant": "限流",
+      "ja": "上限到達",
+      "de": "Limit erreicht",
+      "ar": "تم بلوغ الحد",
+      "ko": "한도 도달",
+      "fr": "Limite atteinte",
+      "es": "Límite alcanzado",
+      "pt": "Limite atingido",
+      "ru": "Лимит исчерпан",
+      "hi": "सीमा पूर्ण"
+    },
+    "brain.bench.unauthorized": {
+      "en": "Unauthorized",
+      "zh-Hans": "无权限",
+      "zh-Hant": "無權限",
+      "ja": "権限なし",
+      "de": "Nicht autorisiert",
+      "ar": "غير مصرح",
+      "ko": "권한 없음",
+      "fr": "Non autorisé",
+      "es": "Sin permiso",
+      "pt": "Sem permissão",
+      "ru": "Нет доступа",
+      "hi": "अनधिकृत"
+    },
+    "brain.bench.timeout": {
+      "en": "Timed Out",
+      "zh-Hans": "超时",
+      "zh-Hant": "逾時",
+      "ja": "タイムアウト",
+      "de": "Zeitüberschreitung",
+      "ar": "انتهت المهلة",
+      "ko": "시간 초과",
+      "fr": "Délai dépassé",
+      "es": "Tiempo agotado",
+      "pt": "Tempo esgotado",
+      "ru": "Тайм-аут",
+      "hi": "समय समाप्त"
+    },
+    "brain.bench.unreachable": {
+      "en": "Unavailable",
+      "zh-Hans": "不可用",
+      "zh-Hant": "無法連線",
+      "ja": "接続不可",
+      "de": "Nicht erreichbar",
+      "ar": "غير متاح",
+      "ko": "연결 불가",
+      "fr": "Indisponible",
+      "es": "No disponible",
+      "pt": "Indisponível",
+      "ru": "Недоступно",
+      "hi": "अनुपलब्ध"
+    },
+    "brain.bench.untested": {
+      "en": "Not Tested",
+      "zh-Hans": "未测试",
+      "zh-Hant": "未測試",
+      "ja": "未計測",
+      "de": "Nicht getestet",
+      "ar": "لم يُختبر",
+      "ko": "미측정",
+      "fr": "Non testé",
+      "es": "Sin probar",
+      "pt": "Não testado",
+      "ru": "Не проверено",
+      "hi": "अपरिक्षित"
+    },
+    "brain.speed.ttft_only": {
+      "en": "First token {ms} ms",
+      "zh-Hans": "首字 {ms} ms",
+      "zh-Hant": "首字 {ms} ms",
+      "ja": "初回応答 {ms} ms",
+      "de": "Erstes Token {ms} ms",
+      "ar": "أول رمز {ms} ms",
+      "ko": "첫 토큰 {ms} ms",
+      "fr": "Premier jeton {ms} ms",
+      "es": "Primer token {ms} ms",
+      "pt": "Primeiro token {ms} ms",
+      "ru": "Первый токен {ms} мс",
+      "hi": "पहला टोकन {ms} ms"
+    },
+    "brain.cloud.invalid_url": {
+      "en": "Enter a valid https:// server address",
+      "zh-Hans": "请填写有效的 https:// 接口地址",
+      "zh-Hant": "請填寫有效的 https:// 介面位址",
+      "ja": "有効な https:// アドレスを入力してください",
+      "de": "Gib eine gültige https://-Adresse ein",
+      "ar": "أدخل عنوان https:// صالحًا",
+      "ko": "유효한 https:// 주소를 입력하세요",
+      "fr": "Saisissez une adresse https:// valide",
+      "es": "Ingresa una dirección https:// válida",
+      "pt": "Digite um endereço https:// válido",
+      "ru": "Введите корректный адрес https://",
+      "hi": "कृपया मान्य https:// पता दर्ज करें"
+    },
+    "brain.cloud.fetched_count": {
+      "en": "Fetched {count} models ({speed})",
+      "zh-Hans": "已拉取 {count} 个模型（{speed}）",
+      "zh-Hant": "已拉取 {count} 個模型（{speed}）",
+      "ja": "{count} 件のモデルを取得（{speed}）",
+      "de": "{count} Modelle geladen ({speed})",
+      "ar": "تم جلب {count} نموذجًا ({speed})",
+      "ko": "{count}개 모델 불러옴 ({speed})",
+      "fr": "{count} modèles récupérés ({speed})",
+      "es": "{count} modelos obtenidos ({speed})",
+      "pt": "{count} modelos obtidos ({speed})",
+      "ru": "Загружено моделей: {count} ({speed})",
+      "hi": "{count} मॉडल प्राप्त ({speed})"
+    },
+    "brain.cloud.configured_header": {
+      "en": "Configured Cloud Models",
+      "zh-Hans": "已配置的云端模型",
+      "zh-Hant": "已設定的雲端模型",
+      "ja": "設定済みクラウドモデル",
+      "de": "Konfigurierte Cloud-Modelle",
+      "ar": "النماذج السحابية المُعدّة",
+      "ko": "설정된 클라우드 모델",
+      "fr": "Modèles cloud configurés",
+      "es": "Modelos en la nube configurados",
+      "pt": "Modelos na nuvem configurados",
+      "ru": "Настроенные облачные модели",
+      "hi": "कॉन्फ़िगर किए गए क्लाउड मॉडल"
+    },
+    "brain.cloud.presets_header": {
+      "en": "Quick-Add Providers",
+      "zh-Hans": "快速添加预设厂商",
+      "zh-Hant": "快速新增預設廠商",
+      "ja": "プリセットから追加",
+      "de": "Anbieter schnell hinzufügen",
+      "ar": "إضافة سريعة للمزودين",
+      "ko": "프리셋 빠른 추가",
+      "fr": "Ajout rapide de fournisseurs",
+      "es": "Añadir proveedor rápido",
+      "pt": "Adicionar provedor rápido",
+      "ru": "Быстрое добавление провайдера",
+      "hi": "प्रदाता तुरंत जोड़ें"
+    },
+    "brain.cloud.address_label": {
+      "en": "Server Address",
+      "zh-Hans": "接口地址",
+      "zh-Hant": "介面位址",
+      "ja": "接続先アドレス",
+      "de": "Serveradresse",
+      "ar": "عنوان الخادم",
+      "ko": "서버 주소",
+      "fr": "Adresse du serveur",
+      "es": "Dirección del servidor",
+      "pt": "Endereço do servidor",
+      "ru": "Адрес сервера",
+      "hi": "सर्वर पता"
+    },
+    "brain.cloud.edit_title": {
+      "en": "Edit Model Settings",
+      "zh-Hans": "编辑模型配置",
+      "zh-Hant": "編輯模型設定",
+      "ja": "モデル設定を編集",
+      "de": "Modelleinstellungen bearbeiten",
+      "ar": "تعديل إعدادات النموذج",
+      "ko": "모델 설정 편집",
+      "fr": "Modifier le modèle",
+      "es": "Editar configuración del modelo",
+      "pt": "Editar configurações do modelo",
+      "ru": "Изменить настройки модели",
+      "hi": "मॉडल सेटिंग संपादित करें"
+    },
+    "brain.cloud.new_key_optional": {
+      "en": "Update access key (leave blank to keep)",
+      "zh-Hans": "更新访问密钥（留空保持不变）",
+      "zh-Hant": "更新存取金鑰（留空保持不變）",
+      "ja": "アクセスキーを更新（空欄で維持）",
+      "de": "Zugriffsschlüssel aktualisieren (leer lassen zum Behalten)",
+      "ar": "تحديث مفتاح الوصول (اتركه فارغًا للإبقاء)",
+      "ko": "액세스 키 변경 (비워두면 유지)",
+      "fr": "Mettre à jour la clé (laisser vide pour conserver)",
+      "es": "Actualizar clave de acceso (vacío para conservar)",
+      "pt": "Atualizar chave de acesso (vazio para manter)",
+      "ru": "Обновить ключ доступа (пусто — без изменений)",
+      "hi": "एक्सेस कुंजी अपडेट करें (खाली छोड़ें)"
+    },
+    "brain.external.add_title": {
+      "en": "Add External Assistant",
+      "zh-Hans": "接入外部助手",
+      "zh-Hant": "接入外部助手",
+      "ja": "外部アシスタントを追加",
+      "de": "Externen Assistenten hinzufügen",
+      "ar": "إضافة مساعد خارجي",
+      "ko": "외부 어시스턴트 추가",
+      "fr": "Ajouter un assistant externe",
+      "es": "Añadir asistente externo",
+      "pt": "Adicionar assistente externo",
+      "ru": "Добавить внешнего ассистента",
+      "hi": "बाहरी सहायक जोड़ें"
+    },
+    "brain.external.name_placeholder": {
+      "en": "Assistant name (e.g. Orca / OpenClaw)",
+      "zh-Hans": "助手名称（如 Orca / OpenClaw）",
+      "zh-Hant": "助手名稱（如 Orca / OpenClaw）",
+      "ja": "アシスタント名（例：Orca / OpenClaw）",
+      "de": "Assistentenname (z. B. Orca / OpenClaw)",
+      "ar": "اسم المساعد (مثل Orca / OpenClaw)",
+      "ko": "어시스턴트 이름 (예: Orca / OpenClaw)",
+      "fr": "Nom de l'assistant (ex. Orca / OpenClaw)",
+      "es": "Nombre del asistente (ej. Orca / OpenClaw)",
+      "pt": "Nome do assistente (ex. Orca / OpenClaw)",
+      "ru": "Имя ассистента (напр. Orca / OpenClaw)",
+      "hi": "सहायक नाम (जैसे Orca / OpenClaw)"
+    },
+    "brain.external.isolated_hint": {
+      "en": "External assistants stay isolated here and never join Local Tools or Primary models.",
+      "zh-Hans": "外部助手仅在此独立管理，绝不混入本机工具或当前主力模型。",
+      "zh-Hant": "外部助手僅在此獨立管理，絕不混入本機工具或目前主力模型。",
+      "ja": "外部アシスタントはここで独立管理され、ローカルツールやメインには混在しません。",
+      "de": "Externe Assistenten bleiben hier isoliert und erscheinen nie bei lokalen Tools oder Primärmodellen.",
+      "ar": "تبقى المساعدات الخارجية معزولة هنا ولا تُضاف إلى الأدوات المحلية أو النموذج الأساسي.",
+      "ko": "외부 어시스턴트는 여기에서 독립 관리되며 로컬 도구나 기본 모델에 섞이지 않습니다.",
+      "fr": "Les assistants externes restent isolés ici et n'apparaissent jamais dans les outils locaux ou le modèle principal.",
+      "es": "Los asistentes externos permanecen aislados aquí y nunca entran en herramientas locales ni en el modelo principal.",
+      "pt": "Assistentes externos ficam isolados aqui e nunca entram em ferramentas locais ou no modelo principal.",
+      "ru": "Внешние ассистенты изолированы здесь и не попадают в локальные инструменты или основной список.",
+      "hi": "बाहरी सहायक यहीं अलग रहते हैं और स्थानीय टूल या मुख्य मॉडल में शामिल नहीं होते।"
+    },
+    "brain.local.empty": {
+      "en": "No ready local tools detected yet. Click Scan Local Tools to refresh.",
+      "zh-Hans": "暂未发现已就绪的本机工具，可点击「扫描本机工具」重新检测。",
+      "zh-Hant": "暫未發現已就緒的本機工具，可點擊「掃描本機工具」重新偵測。",
+      "ja": "準備完了のローカルツールがありません。「ローカルツールをスキャン」で再検出できます。",
+      "de": "Noch keine bereiten lokalen Tools gefunden. Klicke auf „Lokale Tools scannen“.",
+      "ar": "لم يتم العثور على أدوات محلية جاهزة بعد. انقر على فحص الأدوات المحلية للتحديث.",
+      "ko": "준비된 로컬 도구가 없습니다. '로컬 도구 스캔'을 눌러 다시 확인하세요.",
+      "fr": "Aucun outil local prêt détecté. Cliquez sur Analyser les outils locaux.",
+      "es": "No se detectaron herramientas locales listas. Haz clic en Escanear herramientas locales.",
+      "pt": "Nenhuma ferramenta local pronta encontrada. Clique em Escanear ferramentas locais.",
+      "ru": "Готовые локальные инструменты не найдены. Нажмите «Сканировать локальные инструменты».",
+      "hi": "कोई तैयार स्थानीय टूल नहीं मिला। पुनः जाँचने के लिए स्थानीय टूल स्कैन करें।"
+    },
+    "brain.local.model_label": {
+      "en": "Active Model",
+      "zh-Hans": "当前模型",
+      "zh-Hant": "目前模型",
+      "ja": "使用中のモデル",
+      "de": "Aktives Modell",
+      "ar": "النموذج النشط",
+      "ko": "현재 모델",
+      "fr": "Modèle actif",
+      "es": "Modelo activo",
+      "pt": "Modelo ativo",
+      "ru": "Текущая модель",
+      "hi": "सक्रिय मॉडल"
     }
   }
 }

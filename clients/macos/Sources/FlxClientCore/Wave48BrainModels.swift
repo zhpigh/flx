@@ -122,13 +122,29 @@ public struct BrainEndpointEntry: Sendable {
         self.installed = installed; self.loggedIn = loggedIn
     }
 
-    public var isReadyLocal: Bool { kind == .localTool && enabled && installed && loggedIn }
+    public var effectiveKind: BrainEndpointKind {
+        if kind == .externalAgent { return .externalAgent }
+        if SovereignBrainConfig.isExternalAssistantIdentifier(provider)
+            || SovereignBrainConfig.isExternalAssistantIdentifier(id)
+            || SovereignBrainConfig.isExternalAssistantIdentifier(displayName) {
+            return .externalAgent
+        }
+        return kind
+    }
+
+    public var isReadyLocal: Bool { effectiveKind == .localTool && enabled && installed && loggedIn }
+    public var isConfiguredLocal: Bool { effectiveKind == .localTool && installed && loggedIn }
     public var isLocalOfflineCapable: Bool {
-        kind == .localTool && (capabilities.contains("local") || models.contains { $0.capabilities.contains("local") })
+        effectiveKind == .localTool && (capabilities.contains("local") || models.contains { $0.capabilities.contains("local") })
+    }
+    public var selectedModel: BrainModelEntry? {
+        if let sel = selectedModelId, let m = models.first(where: { $0.id == sel }) { return m }
+        return models.first
     }
     public var supportsReasoning: Bool {
-        if let sel = selectedModelId, let m = models.first(where: { $0.id == sel }) { return m.supportsReasoning }
-        return models.first?.supportsReasoning ?? (kind != .externalAgent)
+        if effectiveKind == .externalAgent { return false }
+        if let m = selectedModel { return m.supportsReasoning }
+        return true
     }
 }
 
@@ -176,13 +192,30 @@ public struct SovereignBrainConfig: Sendable {
 
     public static let cliQuickCommands: String = "flxctl status\nflxctl nodes list\nflxctl config get"
 
+    public static func isExternalAssistantIdentifier(_ raw: String) -> Bool {
+        let s = _normKey(raw)
+        if s.isEmpty { return false }
+        let tokens = ["orca", "openclaw", "a2a", "emo-bot", "emo_bot", "external-bot", "external_bot"]
+        if s == "mcp" || s.hasPrefix("mcp-") || s.hasPrefix("mcp_") || s.hasSuffix("-mcp") { return true }
+        for tok in tokens where s == tok || s.contains(tok) { return true }
+        return false
+    }
+
     public var readyLocalTools: [BrainEndpointEntry] { endpoints.filter { $0.isReadyLocal } }
-    public var cloudEndpoints: [BrainEndpointEntry] { endpoints.filter { $0.kind == .cloudApi } }
-    public var externalAssistants: [BrainEndpointEntry] { endpoints.filter { $0.kind == .externalAgent } }
-    public var isColdStart: Bool { readyLocalTools.isEmpty && cloudEndpoints.isEmpty && externalAssistants.isEmpty }
+    public var configuredLocalTools: [BrainEndpointEntry] { endpoints.filter { $0.isConfiguredLocal } }
+    public var cloudEndpoints: [BrainEndpointEntry] { endpoints.filter { $0.effectiveKind == .cloudApi } }
+    public var externalAssistants: [BrainEndpointEntry] { endpoints.filter { $0.effectiveKind == .externalAgent } }
+    public var primaryEligibleEndpoints: [BrainEndpointEntry] {
+        readyLocalTools + cloudEndpoints.filter(\.enabled)
+    }
+    public var isColdStart: Bool { readyLocalTools.isEmpty && cloudEndpoints.filter(\.enabled).isEmpty && externalAssistants.isEmpty }
     public var primaryEndpoint: BrainEndpointEntry? {
-        if let pid = primaryEndpointId, let m = endpoints.first(where: { $0.id == pid }) { return m }
-        return readyLocalTools.first ?? cloudEndpoints.first ?? endpoints.first
+        let eligible = primaryEligibleEndpoints
+        if let pid = primaryEndpointId, let m = eligible.first(where: { $0.id == pid }) { return m }
+        if let firstEligible = eligible.first { return firstEligible }
+        let nonExternal = configuredLocalTools + cloudEndpoints
+        if let pid = primaryEndpointId, let m = nonExternal.first(where: { $0.id == pid }) { return m }
+        return nonExternal.first
     }
     public static func maskKeyHint(_ raw: String) -> String {
         let s = _flxTrim(raw)
@@ -301,5 +334,29 @@ public final class Wave48BrainState: @unchecked Sendable, CustomDebugStringConve
     public var wearableDeviceIdInput: String = ""
     public var wearableParentDeviceIdInput: String = ""
     public var lostDeviceIdInput: String = ""
+    public var addModalCategory: Int = 0
+    public var addDisplayNameInput: String = ""
+    public var addManualModelInput: String = ""
+    public var addSelectedModelId: String = ""
+    public var addSetAsPrimary: Bool = false
+    public var addFetchedModels: [BrainModelEntry] = []
+    public var isFetchingModels: Bool = false
+    public var probingEndpointIds: Set<String> = []
+    public var editingEndpointId: String? = nil
+    public var editDisplayNameInput: String = ""
+    public var editBaseUrlInput: String = ""
+    public var editModelIdInput: String = ""
+    public var editApiKeyInput: String = ""
+    public var editRoute: BrainNetworkRoute = .followFlxSmart
+    public var editGuardrail: BrainExternalGuardrail = .readOnlyQa
+    public var editEnabled: Bool = true
+    public var newSlotEndpointId: String? = nil
+    public var newSlotLabelInput: String = ""
+    public var newSlotSecretInput: String = ""
+    public var newExternalNameInput: String = ""
+    public var newExternalProviderInput: String = "orca"
+    public var newExternalGuardrail: BrainExternalGuardrail = .readOnlyQa
+    public var pendingDeleteEndpointId: String? = nil
+    public var isScanningLocal: Bool = false
     public init() {}
 }

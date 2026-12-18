@@ -90,23 +90,44 @@ internal enum SovereignBrainCodec {
         let existingById = Dictionary(uniqueKeysWithValues: arr(m, "endpoints").compactMap { e in str(e, "id").map { ($0, e) } })
         m["endpoints"] = cfg.endpoints.map { ep -> NSMutableDictionary in
             let obj = existingById[ep.id].map { NSMutableDictionary(dictionary: $0) } ?? NSMutableDictionary()
-            obj["id"] = ep.id; obj["display_name"] = ep.displayName; obj["kind"] = ep.kind.rawValue
+            obj["id"] = ep.id; obj["display_name"] = ep.displayName; obj["kind"] = ep.effectiveKind.rawValue
             obj["provider"] = ep.provider; obj["enabled"] = ep.enabled; obj["installed"] = ep.installed
             obj["logged_in"] = ep.loggedIn; obj["network_route"] = ep.networkRoute.rawValue
-            put(obj, "brand_icon_id", ep.brandIconId); put(obj, "base_url", ep.baseUrl); put(obj, "selected_model_id", ep.selectedModelId)
-            if ep.kind == .externalAgent { obj["external_guardrail"] = ep.externalGuardrail.rawValue }
-            if obj["models"] == nil { obj["models"] = [] }
-            if obj["capabilities"] == nil { obj["capabilities"] = ep.capabilities }
-            if !ep.accountSlots.isEmpty {
-                let prev = Dictionary(uniqueKeysWithValues: arr(obj, "account_slots").compactMap { s in str(s, "slot_id").map { ($0, s) } })
-                obj["account_slots"] = ep.accountSlots.map { sl -> NSMutableDictionary in
-                    let so = prev[sl.slotId].map { NSMutableDictionary(dictionary: $0) } ?? NSMutableDictionary()
-                    so["slot_id"] = sl.slotId; so["label"] = sl.label
-                    let st = NSMutableDictionary(dictionary: sub(so, "status"))
-                    st["state"] = sl.state; put(st, "until_epoch_ms", sl.cooldownUntilMs)
-                    so["status"] = st
-                    return so
+            if let bid = ep.brandIconId { obj["brand_icon_id"] = bid } else { obj.removeObject(forKey: "brand_icon_id") }
+            if let url = ep.baseUrl, !url.isEmpty { obj["base_url"] = url } else { obj.removeObject(forKey: "base_url") }
+            if let sel = ep.selectedModelId, !sel.isEmpty { obj["selected_model_id"] = sel } else { obj.removeObject(forKey: "selected_model_id") }
+            if ep.effectiveKind == .externalAgent { obj["external_guardrail"] = ep.externalGuardrail.rawValue }
+            obj["capabilities"] = ep.capabilities
+
+            let prevModels = Dictionary(uniqueKeysWithValues: arr(obj, "models").compactMap { mo in str(mo, "id").map { ($0, mo) } })
+            obj["models"] = ep.models.map { mod -> NSMutableDictionary in
+                let mo = prevModels[mod.id].map { NSMutableDictionary(dictionary: $0) } ?? NSMutableDictionary()
+                mo["id"] = mod.id; mo["display_name"] = mod.displayName
+                mo["capabilities"] = mod.capabilities; mo["supports_reasoning"] = mod.supportsReasoning
+                mo["deprecated"] = mod.deprecated
+                if let rep = mod.suggestedReplacement { mo["suggested_replacement"] = rep } else { mo.removeObject(forKey: "suggested_replacement") }
+                if mod.benchStatus != nil || mod.ttftMs != nil || mod.tokPerSec != nil {
+                    let b = NSMutableDictionary(dictionary: sub(mo, "benchmark"))
+                    put(b, "status", mod.benchStatus)
+                    if let ttft = mod.ttftMs { b["ttft_ms"] = ttft } else { b.removeObject(forKey: "ttft_ms") }
+                    if let tps = mod.tokPerSec { b["tok_per_sec"] = tps } else { b.removeObject(forKey: "tok_per_sec") }
+                    mo["benchmark"] = b
+                } else {
+                    mo.removeObject(forKey: "benchmark")
                 }
+                return mo
+            }
+
+            let prevSlots = Dictionary(uniqueKeysWithValues: arr(obj, "account_slots").compactMap { s in str(s, "slot_id").map { ($0, s) } })
+            obj["account_slots"] = ep.accountSlots.map { sl -> NSMutableDictionary in
+                let so = prevSlots[sl.slotId].map { NSMutableDictionary(dictionary: $0) } ?? NSMutableDictionary()
+                so["slot_id"] = sl.slotId; so["label"] = sl.label
+                if let vref = sl.vaultKeyRef { so["vault_key_ref"] = vref } else { so.removeObject(forKey: "vault_key_ref") }
+                let st = NSMutableDictionary(dictionary: sub(so, "status"))
+                st["state"] = sl.state
+                if let until = sl.cooldownUntilMs { st["until_epoch_ms"] = until } else { st.removeObject(forKey: "until_epoch_ms") }
+                so["status"] = st
+                return so
             }
             return obj
         }
