@@ -118,7 +118,9 @@ namespace Flx.Windows.Shell
                     MeshDeviceLifecycleState.Disconnected => "Disconnected (Saved)",
                     _ => "Awaiting First-Time Approval"
                 },
-                MediumLabel: p.RttMs.HasValue ? $"{p.Medium} · {p.RttMs.Value} ms" : p.Medium,
+                MediumLabel: p.RttMs.HasValue && p.RttMs.Value > 0
+                    ? $"{p.Medium} · {FlxLatencyFormatter.FormatMs(p.RttMs)}"
+                    : $"{p.Medium} · {FlxLatencyFormatter.UnmeasuredPlaceholder}",
                 OwnershipBadge: p.Ownership == DeviceOwnership.Mine ? "My Device (Auto Sync)" : "Other Device (Approval Required)",
                 CanDisconnectKeepRecord: p.LifecycleState == MeshDeviceLifecycleState.Connected,
                 CanReconnectWithoutScan: p.LifecycleState == MeshDeviceLifecycleState.Disconnected,

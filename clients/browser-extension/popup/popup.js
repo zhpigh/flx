@@ -185,7 +185,14 @@
     return nm.indexOf('traffic reset') !== -1 || nm.indexOf('expire date') !== -1 || nm.indexOf('剩余流量') !== -1 || nm.indexOf('套餐到期') !== -1;
   }
 
-  function enrichNode(rawNode, idx) {
+  function formatLatencyMs(rttMs) {
+    if (RpcMod && typeof RpcMod.formatLatencyMs === 'function') {
+      return RpcMod.formatLatencyMs(rttMs);
+    }
+    return (typeof rttMs === 'number' && isFinite(rttMs) && rttMs > 0) ? (Math.round(rttMs) + ' ms') : '—';
+  }
+
+  function enrichNode(rawNode) {
     if (!rawNode || !rawNode.name) return null;
     if (rawNode.name === 'direct' || rawNode.name === 'reject') return null;
     if (isInfoPlaceholderNode(rawNode)) return null;
@@ -198,17 +205,18 @@
         break;
       }
     }
-    var rtt = typeof rawNode.rttMs === 'number'
+    var rawRtt = typeof rawNode.rttMs === 'number'
       ? rawNode.rttMs
-      : (rawNode.transport_options && rawNode.transport_options.rtt_ms
+      : (rawNode.transport_options && rawNode.transport_options.rtt_ms !== undefined && rawNode.transport_options.rtt_ms !== ''
         ? Number(rawNode.transport_options.rtt_ms)
-        : (existing ? existing.rttMs : (36 + (idx * 19))));
+        : (existing ? existing.rttMs : NaN));
+    var rtt = (isFinite(rawRtt) && rawRtt > 0) ? Math.round(rawRtt) : null;
     return {
       name: rawNode.name,
       iso: iso,
       cityKey: rawNode.cityKey || (existing ? existing.cityKey : cityKeyForIso(iso, rawNode.name)),
       protocol: rawNode.protocol || (existing ? existing.protocol : 'vless'),
-      rttMs: isNaN(rtt) ? 42 : rtt
+      rttMs: rtt
     };
   }
 
@@ -258,6 +266,7 @@
       activeTabMeshPeer: null,
       liquidStatus: null,
       liquidRoute: null,
+      l1Summary: null,
       siteRuleTest: null,
       siteRuleTarget: '',
       nodePolicies: Object.create(null),
@@ -533,7 +542,7 @@
         var activeGrp = getActiveExitGroup();
         var exitChipText = activeGrp
           ? (activeGrp.name + ' · ' + tr('exit.groupNodes', { count: (activeGrp.node_ids || []).length }))
-          : (formatNodeDisplay(node) + ' · ' + node.rttMs + ' ms');
+          : (formatNodeDisplay(node) + ' · ' + formatLatencyMs(node.rttMs));
         middleRowHtml =
           '<div class="ext-row">' +
             '<span class="ext-row-label">' + escapeHtml(tr('row.exit')) + '</span>' +
@@ -650,7 +659,7 @@
         var lKind = lr ? normalizeLiquidKind(lr.selected_kind) : 'unreachable';
         var lTruth = lr ? normalizeTruth(lr.end_state_truth) : 'unreachable';
         var lTone = (lr && lKind !== 'unreachable') ? liquidTruthTone(lTruth) : (lr ? 'danger' : 'neutral');
-        var lRtt = (lr && typeof lr.estimated_rtt_ms === 'number') ? (lr.estimated_rtt_ms + ' ms') : '';
+        var lRtt = (lr && typeof lr.estimated_rtt_ms === 'number' && lr.estimated_rtt_ms > 0) ? formatLatencyMs(lr.estimated_rtt_ms) : '';
         var lJitterAttr = (lr && typeof lr.estimated_jitter_ms === 'number') ? String(lr.estimated_jitter_ms) : '';
         var lHopsAttr = (lr && Array.isArray(lr.hops)) ? String(lr.hops.length) : '0';
         var lBadgeText = lr ? tr('liquid.truth.' + lTruth) : tr('mesh.truth.pending_verify');
@@ -690,7 +699,7 @@
         ? '<span class="mono tech-ltr" data-tech-field="1" dir="ltr">' +
             escapeHtml(state.standaloneProxy.host + ':' + state.standaloneProxy.port) +
           '</span>'
-        : '<span class="tabular-nums tech-ltr" data-tech-field="1" dir="ltr">' + escapeHtml(node.rttMs + ' ms') + '</span>' +
+        : '<span class="tabular-nums tech-ltr" data-tech-field="1" dir="ltr">' + escapeHtml(formatLatencyMs(node.rttMs)) + '</span>' +
           '<span>·</span>' +
           '<span class="tech-ltr" data-tech-field="1" dir="ltr">' + escapeHtml(protoLabel) + '</span>';
 
@@ -898,7 +907,7 @@
                   '<span class="ext-iso-pill tech-ltr" data-tech-field="1" dir="ltr">' + escapeHtml(n.iso) + '</span>' +
                   '<span class="ext-popover-opt-title">' + escapeHtml(formatNodeCity(n)) + '</span>' +
                 '</span>' +
-                '<span class="ext-popover-opt-sub mono tabular-nums tech-ltr" data-tech-field="1" dir="ltr">' + escapeHtml(n.rttMs + ' ms') + '</span>' +
+                '<span class="ext-popover-opt-sub mono tabular-nums tech-ltr" data-tech-field="1" dir="ltr">' + escapeHtml(formatLatencyMs(n.rttMs)) + '</span>' +
               '</button>';
           }
         }
@@ -932,7 +941,7 @@
                 '<span class="ext-iso-pill tech-ltr" data-tech-field="1" dir="ltr">' + escapeHtml(cn.iso) + '</span>' +
                 '<span class="ext-popover-opt-title">' + escapeHtml(formatNodeCity(cn)) + '</span>' +
               '</span>' +
-              '<span class="ext-popover-opt-sub mono tabular-nums tech-ltr" data-tech-field="1" dir="ltr">' + escapeHtml(cn.rttMs + ' ms') + '</span>' +
+              '<span class="ext-popover-opt-sub mono tabular-nums tech-ltr" data-tech-field="1" dir="ltr">' + escapeHtml(formatLatencyMs(cn.rttMs)) + '</span>' +
             '</button>';
         }
       } else if (state.activePopover === 'mesh') {
@@ -1173,6 +1182,9 @@
         }
         if (typeof facts.selected_outbound === 'string' && facts.selected_outbound && facts.selected_outbound !== 'direct') {
           state.selectedOutbound = facts.selected_outbound;
+        }
+        if (RpcMod && typeof RpcMod.normalizeL1Summary === 'function' && (facts.l1_summary || facts.l1_observability || facts.multipath_dtn || facts.capture_har || facts.protocol_ladder)) {
+          state.l1Summary = RpcMod.normalizeL1Summary(facts);
         }
 
         if (!forceDetails && prevVersion > 0 && state.stateVersion === prevVersion) {
@@ -1897,6 +1909,13 @@
         state.liquidRoute = decision || null;
         renderMain();
       },
+      setL1Summary: function (summary) {
+        state.l1Summary = (summary && RpcMod && typeof RpcMod.normalizeL1Summary === 'function')
+          ? RpcMod.normalizeL1Summary(summary)
+          : null;
+        renderMain();
+      },
+      formatLatencyMs: formatLatencyMs,
       selectMeshPeer: selectMeshPeer,
       setMeshState: function (meshStatus, peers) {
         if (meshStatus) state.meshStatus = meshStatus;

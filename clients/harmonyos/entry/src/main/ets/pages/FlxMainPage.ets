@@ -27,6 +27,7 @@ import {
   computeActiveExitSummary,
   createDefaultPersonalCircle
 } from '../model/FlxWave3031Models';
+import { formatLatencyMs } from '../model/FlxWave86L1Models';
 
 type DeviceBreakpoint = 'phone' | 'pc' | 'tv';
 type MainTab = 'connect' | 'nodes' | 'rules' | 'mesh';
@@ -192,7 +193,7 @@ struct FlxMainPage {
               .fontColor(palette.textPrimary)
           }
 
-          Text(this.connected ? `${fastest?.lastRttMs ?? 28} ms  ${fastest?.protocol ?? 'VLESS'}  198.18.0.1` : 'Disconnected')
+          Text(this.connected ? `${formatLatencyMs(fastest?.lastRttMs)}  ${fastest?.protocol ?? 'VLESS'}  198.18.0.1` : 'Disconnected')
             .fontSize(bodySize)
             .fontColor(palette.textSecondary)
 

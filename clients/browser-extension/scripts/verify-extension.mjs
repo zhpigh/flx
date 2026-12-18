@@ -1209,7 +1209,7 @@ function runGate2Static() {
 
 async function runGate3UnitTests(rpcUrl) {
   const { createTabRouter } = require(path.join(EXT_DIR, 'src/tab-router.js'));
-  const { createRpcClient } = require(path.join(EXT_DIR, 'src/rpc-adapter.js'));
+  const { createRpcClient, formatLatencyMs, normalizeL1Summary } = require(path.join(EXT_DIR, 'src/rpc-adapter.js'));
   const i18n = require(path.join(EXT_DIR, 'src/i18n.js'));
 
   const router = createTabRouter({
@@ -1363,6 +1363,29 @@ async function runGate3UnitTests(rpcUrl) {
   assert.equal(pairCreated.facts.zero_audit_plaintext, true);
   assert.ok(typeof pairCreated.facts.expires_at === 'number' && pairCreated.facts.expires_at > 1700000000 && pairCreated.facts.expires_at < 100000000000, 'expires_at must be Unix seconds');
   assert.equal(Object.prototype.hasOwnProperty.call(pairCreated.facts, 'domain_tag'), false);
+
+  /* Wave 86B: Zero fake 0ms latency guard & Wave 83-85 L1 summary contract */
+  assert.equal(formatLatencyMs(null), '—');
+  assert.equal(formatLatencyMs(undefined), '—');
+  assert.equal(formatLatencyMs(0), '—');
+  assert.equal(formatLatencyMs(-7), '—');
+  assert.equal(formatLatencyMs(38), '38 ms');
+  const normL1 = normalizeL1Summary({
+    schema: 'flx.ffi.l1_summary.v1',
+    protocol_ladder: {
+      tiers: ['quic_high_throughput', 'stealth_tcp_utls', 'covert_tunnel', 'fallback'],
+      default_tier: 'quic_high_throughput',
+      strict_hold_supported: true
+    },
+    l1_observability: { active_tunnels: true, split_dns: true, zero_fake_0ms_probe: true },
+    multipath_dtn: { enabled: true, roam_target_ms: 300, bounded_outage_queue: true },
+    capture_har: { fail_closed_privacy_bypass: true, har_version: '1.2' }
+  });
+  assert.equal(normL1.wave86_compliant, true);
+  assert.equal(normL1.protocol_ladder.strict_hold_supported, true);
+  assert.equal(normL1.l1_observability.zero_fake_0ms_probe, true);
+  assert.equal(normL1.multipath_dtn.roam_target_ms, 300);
+  assert.equal(normL1.capture_har.har_version, '1.2');
   assert.equal(Object.prototype.hasOwnProperty.call(pairCreated.facts, 'expires_at_unix_ms'), false);
 
   const pairInspected = await goodClient.inspectPairUri(pairCreated.facts.uri, 'en');

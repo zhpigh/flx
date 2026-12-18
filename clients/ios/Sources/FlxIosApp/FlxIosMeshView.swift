@@ -129,10 +129,14 @@ public struct FlxIosMeshView: View {
                                 .foregroundColor(palette.textSecondary.color)
                         }
                         Spacer()
-                        if let rtt = peer.rttMs {
-                            Text("\(rtt) ms")
+                        if let rtt = peer.rttMs, rtt > 0 {
+                            Text(FlxLatencyFormatter.formatMs(rtt))
                                 .font(.system(size: 12, design: .monospaced))
                                 .foregroundColor(palette.statusSuccess.color)
+                        } else {
+                            Text(FlxLatencyFormatter.unmeasuredPlaceholder)
+                                .font(.system(size: 12, design: .monospaced))
+                                .foregroundColor(palette.textSecondary.color)
                         }
                     }
 

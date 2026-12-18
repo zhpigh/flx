@@ -25,7 +25,10 @@ pub use crate::engine::{
     FLX_FFI_ABI_PATCH, FLX_OK, FlxEngine, ProtectFn,
 };
 use crate::l1_summary::build_l1_summary_json;
-pub use crate::l1_summary::{FFI_L1_SUMMARY_SCHEMA_V1, SCHEMA_SOVEREIGN_TUNNEL_V1};
+pub use crate::l1_summary::{
+    CAPTURE_HAR_VERSION, FFI_L1_SUMMARY_SCHEMA_V1, MULTIPATH_ROAM_TARGET_MS,
+    SCHEMA_SOVEREIGN_TUNNEL_V1,
+};
 
 /// Cross-platform tunnel handle matching `typedef intptr_t flx_tun_handle_t;`.
 pub type FlxTunHandle = isize;
@@ -326,7 +329,8 @@ pub unsafe extern "C" fn flx_engine_handle_rpc(
 }
 
 /// Returns a heap-allocated NUL-terminated UTF-8 JSON summary describing L1 transport
-/// capabilities (`protocol_ladder`, `pq_hybrid`, `l1_pipes`, `routing_modes`).
+/// capabilities (`protocol_ladder`, `pq_hybrid`, `l1_pipes`, `l1_observability`,
+/// `multipath_dtn`, `capture_har`, `routing_modes`).
 ///
 /// Caller MUST release the returned pointer via `flx_string_free`.
 #[unsafe(no_mangle)]

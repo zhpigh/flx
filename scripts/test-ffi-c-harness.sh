@@ -113,6 +113,7 @@ int main(void) {
     assert_contains(l1_json, "\"schema\":\"flx.ffi.l1_summary.v1\"", "l1_summary.schema");
     assert_contains(l1_json, "\"protocol_ladder\"", "l1_summary.protocol_ladder");
     assert_contains(l1_json, "\"default_tier\":\"quic_high_throughput\"", "l1_summary.default_tier");
+    assert_contains(l1_json, "\"strict_hold_supported\":true", "l1_summary.strict_hold_supported");
     assert_contains(l1_json, "\"stealth_tcp_utls\"", "l1_summary.stealth_tier");
     assert_contains(l1_json, "\"covert_tunnel\"", "l1_summary.covert_tier");
     assert_contains(l1_json, "\"fallback\"", "l1_summary.fallback_tier");
@@ -124,6 +125,17 @@ int main(void) {
     assert_contains(l1_json, "\"sovereign.transfer.v1\"", "l1_summary.pipe_transfer");
     assert_contains(l1_json, "\"sovereign.sync.v1\"", "l1_summary.pipe_sync");
     assert_contains(l1_json, "\"sovereign.tunnel.v1\"", "l1_summary.pipe_tunnel");
+    assert_contains(l1_json, "\"l1_observability\"", "l1_summary.l1_observability");
+    assert_contains(l1_json, "\"active_tunnels\":true", "l1_summary.active_tunnels");
+    assert_contains(l1_json, "\"split_dns\":true", "l1_summary.split_dns");
+    assert_contains(l1_json, "\"zero_fake_0ms_probe\":true", "l1_summary.zero_fake_0ms_probe");
+    assert_contains(l1_json, "\"multipath_dtn\"", "l1_summary.multipath_dtn");
+    assert_contains(l1_json, "\"enabled\":true", "l1_summary.multipath_dtn_enabled");
+    assert_contains(l1_json, "\"roam_target_ms\":300", "l1_summary.roam_target_ms");
+    assert_contains(l1_json, "\"bounded_outage_queue\":true", "l1_summary.bounded_outage_queue");
+    assert_contains(l1_json, "\"capture_har\"", "l1_summary.capture_har");
+    assert_contains(l1_json, "\"fail_closed_privacy_bypass\":true", "l1_summary.fail_closed_privacy_bypass");
+    assert_contains(l1_json, "\"har_version\":\"1.2\"", "l1_summary.har_version");
     assert_contains(l1_json, "\"routing_modes\":[\"rule\",\"global\",\"direct\"]", "l1_summary.routing_modes");
 
     /* Verify repeated call determinism + safe double-free boundary guard */

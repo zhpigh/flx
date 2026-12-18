@@ -36,6 +36,7 @@ from flx_wave3031_models import (
     resolve_wave3031_copy,
     should_show_circle_switcher,
 )
+from flx_wave86_l1_models import L1Summary, format_latency_ms
 
 THEME_IDS = ("system", "light", "dark", "midnight", "warm-paper", "high-contrast")
 BRAND_ICON_NAME = "dev.flx.linux.panel"
@@ -216,6 +217,17 @@ def build_feedback_panel_model(locale: str, preview: FeedbackPreview | None, use
         "user_consented": bool(user_consented),
         "submit_enabled": bool(verified and user_consented),
         "routes": ["anonymous-relay", "github-url", "mailto"],
+    }
+
+
+def build_l1_summary_panel_model(summary: L1Summary | None, sample_rtt_ms: int | None = None) -> Dict[str, Any]:
+    """Builds read-only Wave 83-85 capability & zero-fake-0ms latency summary model for GTK4."""
+    return {
+        "compliant": bool(summary and summary.is_wave86_compliant),
+        "strict_hold_supported": bool(summary and summary.protocol_ladder.strict_hold_supported),
+        "roam_target_ms": summary.multipath_dtn.roam_target_ms if summary else None,
+        "har_version": summary.capture_har.har_version if summary else None,
+        "latency_label": format_latency_ms(sample_rtt_ms),
     }
 
 

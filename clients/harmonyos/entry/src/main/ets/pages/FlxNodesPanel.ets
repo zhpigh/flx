@@ -12,6 +12,7 @@ import {
 } from '../model/FlxWave18Models';
 import { HarmonyCopyBundle } from '../i18n/FlxHarmonyI18n';
 import { FlxCircle, FlxOutboundGroup } from '../model/FlxWave3031Models';
+import { formatLatencyMs } from '../model/FlxWave86L1Models';
 import { FlxOutboundGroupsSection } from './FlxWave3031Panels';
 
 /**
@@ -100,7 +101,7 @@ export struct FlxNodesPanel {
             .fontSize(15)
             .fontWeight(FontWeight.Medium)
             .fontColor(this.palette.textPrimary)
-          Text(fastest ? `Current: ${fastest.name} (${fastest.lastRttMs ?? '--'} ms)` : 'Probing...')
+          Text(fastest ? `Current: ${fastest.name} (${formatLatencyMs(fastest.lastRttMs)})` : 'Probing...')
             .fontSize(12)
             .fontColor(this.palette.textSecondary)
         }
@@ -141,7 +142,7 @@ export struct FlxNodesPanel {
               .margin({ left: 10 })
               .alignItems(HorizontalAlign.Start)
               Blank()
-              Text(node.lastRttMs !== null ? `${node.lastRttMs} ms` : '--')
+              Text(formatLatencyMs(node.lastRttMs))
                 .fontSize(12)
                 .fontColor(this.palette.textSecondary)
             }

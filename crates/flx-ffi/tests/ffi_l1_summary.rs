@@ -4,8 +4,9 @@ use std::ffi::CStr;
 use std::ptr;
 
 use flx_ffi::{
-    FFI_L1_SUMMARY_SCHEMA_V1, FLX_FFI_ABI_PACKED, FLX_OK, FlxJsonBuffer,
-    SCHEMA_SOVEREIGN_TUNNEL_V1, flx_ffi_l1_summary_json, flx_json_buffer_free, flx_string_free,
+    CAPTURE_HAR_VERSION, FFI_L1_SUMMARY_SCHEMA_V1, FLX_FFI_ABI_PACKED, FLX_OK, FlxJsonBuffer,
+    MULTIPATH_ROAM_TARGET_MS, SCHEMA_SOVEREIGN_TUNNEL_V1, flx_ffi_l1_summary_json,
+    flx_json_buffer_free, flx_string_free,
 };
 use serde_json::Value;
 
@@ -50,6 +51,7 @@ fn l1_summary_json_parses_with_required_fields_and_utf8_integrity() {
         ladder["default_tier"].as_str(),
         Some("quic_high_throughput")
     );
+    assert_eq!(ladder["strict_hold_supported"].as_bool(), Some(true));
 
     // Post-quantum hybrid capability (X25519+ML-KEM-768)
     let pq = &v["pq_hybrid"];
@@ -82,6 +84,24 @@ fn l1_summary_json_parses_with_required_fields_and_utf8_integrity() {
             "pipe {name} capabilities must not be empty"
         );
     }
+
+    // Wave 83-85 capabilities: L1 observability, multipath DTN, and capture HAR privacy bypass
+    let obs = &v["l1_observability"];
+    assert_eq!(obs["active_tunnels"].as_bool(), Some(true));
+    assert_eq!(obs["split_dns"].as_bool(), Some(true));
+    assert_eq!(obs["zero_fake_0ms_probe"].as_bool(), Some(true));
+
+    let dtn = &v["multipath_dtn"];
+    assert_eq!(dtn["enabled"].as_bool(), Some(true));
+    assert_eq!(
+        dtn["roam_target_ms"].as_u64(),
+        Some(u64::from(MULTIPATH_ROAM_TARGET_MS))
+    );
+    assert_eq!(dtn["bounded_outage_queue"].as_bool(), Some(true));
+
+    let cap = &v["capture_har"];
+    assert_eq!(cap["fail_closed_privacy_bypass"].as_bool(), Some(true));
+    assert_eq!(cap["har_version"].as_str(), Some(CAPTURE_HAR_VERSION));
 
     // Routing modes aligned with ["rule","global","direct"]
     let modes: Vec<&str> = v["routing_modes"]

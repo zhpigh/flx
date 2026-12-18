@@ -19,5 +19,6 @@ export const flx_engine_handle_rpc: (
   engineHandle: bigint,
   rpcRequestJson: string
 ) => string;
+export const flx_ffi_l1_summary_json: () => string;
 export const flx_string_free: (nativePtr: bigint) => void;
 export const flx_json_buffer_free: (nativePtr: bigint) => void;

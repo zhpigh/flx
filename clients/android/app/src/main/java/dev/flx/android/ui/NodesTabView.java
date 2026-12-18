@@ -9,6 +9,7 @@ import android.view.View;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.TextView;
+import dev.flx.android.ffi.FlxFfiBridge;
 import dev.flx.android.model.FlxNode;
 import dev.flx.android.model.FlxStateStore;
 import java.util.List;
@@ -124,7 +125,7 @@ public final class NodesTabView {
                 info.setOrientation(LinearLayout.VERTICAL);
                 info.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
                 info.addView(FlxUiKit.heading(ctx, p, node.name, 15));
-                String rttStr = node.rttMs > 0 ? (node.rttMs + " ms") : "-- ms";
+                String rttStr = FlxFfiBridge.formatLatencyMs(node.rttMs);
                 TextView sub = FlxUiKit.label(
                     ctx, p, node.protocol.toUpperCase() + "  " + node.server + ":" + node.port + "  " + rttStr, 12, true
                 );

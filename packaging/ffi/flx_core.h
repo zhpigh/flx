@@ -164,7 +164,11 @@ FLX_API flx_json_buffer_t flx_engine_handle_rpc(
 
 /**
  * Returns a heap-allocated NUL-terminated UTF-8 JSON summary of core L1
- * capabilities (`protocol_ladder`, `pq_hybrid`, `l1_pipes`, `routing_modes`).
+ * capabilities (`protocol_ladder` including `strict_hold_supported`,
+ * `pq_hybrid`, `l1_pipes`, `l1_observability` with `active_tunnels` /
+ * `split_dns` / `zero_fake_0ms_probe`, `multipath_dtn` with
+ * `roam_target_ms: 300` / `bounded_outage_queue`, `capture_har` with
+ * `fail_closed_privacy_bypass` / `har_version: "1.2"`, and `routing_modes`).
  *
  * Caller MUST release the returned pointer with `flx_string_free`.
  */

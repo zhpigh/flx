@@ -14,7 +14,7 @@ bash -n "${LINUX_DIR}/scripts/verify-linux.sh"
 sh -n "${LINUX_DIR}/freebsd/flx_daemon.rc"
 
 export PYTHONDONTWRITEBYTECODE=1
-python3 -O - <<'PY' "${LINUX_DIR}/gtk4/flx_wave18_models.py" "${LINUX_DIR}/gtk4/flx_feedback_sanitizer.py" "${LINUX_DIR}/gtk4/flx_feedback_sanitizer_kv.py" "${LINUX_DIR}/gtk4/flx_feedback_sanitizer_tokens.py" "${LINUX_DIR}/gtk4/flx_wave3031_models.py" "${LINUX_DIR}/gtk4/flx_rpc_client.py" "${LINUX_DIR}/gtk4/flx_panel.py"
+python3 -O - <<'PY' "${LINUX_DIR}/gtk4/flx_wave18_models.py" "${LINUX_DIR}/gtk4/flx_feedback_sanitizer.py" "${LINUX_DIR}/gtk4/flx_feedback_sanitizer_kv.py" "${LINUX_DIR}/gtk4/flx_feedback_sanitizer_tokens.py" "${LINUX_DIR}/gtk4/flx_wave3031_models.py" "${LINUX_DIR}/gtk4/flx_wave86_l1_models.py" "${LINUX_DIR}/gtk4/flx_rpc_client.py" "${LINUX_DIR}/gtk4/flx_panel.py"
 import ast, pathlib, sys
 for p in sys.argv[1:]:
     ast.parse(pathlib.Path(p).read_text(encoding="utf-8"), filename=p)
@@ -50,6 +50,13 @@ from flx_wave3031_models import (
     check_feedback_consent_gate,
     resolve_wave3031_copy,
     should_show_circle_switcher,
+)
+from flx_wave86_l1_models import (
+    CAPTURE_HAR_VERSION,
+    EXPECTED_FFI_SYMBOLS,
+    MULTIPATH_ROAM_TARGET_MS,
+    format_latency_ms,
+    parse_l1_summary,
 )
 import flx_panel
 
@@ -188,7 +195,23 @@ pkg_src = (linux_dir / "scripts/build-linux-packages.sh").read_text(encoding="ut
 require("\nName=flx\n" in pkg_src and "Name=Flx" not in pkg_src, ".desktop Name must be lowercase flx")
 panel_src = (linux_dir / "gtk4/flx_panel.py").read_text(encoding="utf-8")
 require('title="flx"' in panel_src and 'title="Flx' not in panel_src, "GTK4 window title must be lowercase flx")
-print("PASS clients/linux Python unit assertions (Wave 18B + Wave 30 + Wave 31 + Wave 38 + Brand)")
+# Wave 86B: flx_ffi_l1_summary_json model parity & zero fake 0ms latency guard
+require(len(EXPECTED_FFI_SYMBOLS) == 10 and "flx_ffi_l1_summary_json" in EXPECTED_FFI_SYMBOLS, "Linux FFI symbol table mismatch")
+require(format_latency_ms(None) == "—" and format_latency_ms(0) == "—" and format_latency_ms(-5) == "—", "Linux zero-fake-0ms guard failed")
+require(format_latency_ms(28) == "28 ms", "Linux positive latency formatting failed")
+w86_sample = json.dumps({
+    "schema": "flx.ffi.l1_summary.v1",
+    "abi_version": 65536,
+    "protocol_ladder": {"tiers": ["quic_high_throughput", "stealth_tcp_utls", "covert_tunnel", "fallback"], "default_tier": "quic_high_throughput", "strict_hold_supported": True},
+    "l1_observability": {"active_tunnels": True, "split_dns": True, "zero_fake_0ms_probe": True},
+    "multipath_dtn": {"enabled": True, "roam_target_ms": MULTIPATH_ROAM_TARGET_MS, "bounded_outage_queue": True},
+    "capture_har": {"fail_closed_privacy_bypass": True, "har_version": CAPTURE_HAR_VERSION},
+})
+w86_parsed = parse_l1_summary(w86_sample)
+require(w86_parsed is not None and w86_parsed.is_wave86_compliant, "Linux Wave 86 L1Summary compliance failed")
+w86_panel = flx_panel.build_l1_summary_panel_model(w86_parsed, 0)
+require(w86_panel["compliant"] and w86_panel["latency_label"] == "—", "Linux Wave 86 panel model mismatch")
+print("PASS clients/linux Python unit assertions (Wave 18B + Wave 30 + Wave 31 + Wave 38 + Wave 86B + Brand)")
 PY
 
 bash "${LINUX_DIR}/scripts/build-linux-packages.sh" --check-only

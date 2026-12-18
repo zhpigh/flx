@@ -14,6 +14,12 @@ pub const FFI_L1_SUMMARY_SCHEMA_V1: &str = "flx.ffi.l1_summary.v1";
 /// Stable tunnel pipe protocol version identifier.
 pub const SCHEMA_SOVEREIGN_TUNNEL_V1: &str = "sovereign.tunnel.v1";
 
+/// Target Wi-Fi <-> cellular roaming handoff latency budget in milliseconds (Wave 84B/85A).
+pub const MULTIPATH_ROAM_TARGET_MS: u32 = 300;
+
+/// Supported sanitized HAR archive specification version (Wave 84A).
+pub const CAPTURE_HAR_VERSION: &str = "1.2";
+
 /// Builds the deterministic compact UTF-8 JSON summary returned by `flx_ffi_l1_summary_json`.
 pub(crate) fn build_l1_summary_json() -> String {
     let tiers: Vec<&'static str> = ProtocolTier::ALL.iter().map(|t| t.as_str()).collect();
@@ -25,7 +31,8 @@ pub(crate) fn build_l1_summary_json() -> String {
         "abi_version": FLX_FFI_ABI_PACKED,
         "protocol_ladder": {
             "tiers": tiers,
-            "default_tier": default_tier
+            "default_tier": default_tier,
+            "strict_hold_supported": true
         },
         "pq_hybrid": {
             "enabled": pq.is_post_quantum_hybrid(),
@@ -52,6 +59,20 @@ pub(crate) fn build_l1_summary_json() -> String {
                 "version": SCHEMA_SOVEREIGN_TUNNEL_V1,
                 "capabilities": ["loopback_tcp", "multi_hop", "keepalive", "strict_hold"]
             }
+        },
+        "l1_observability": {
+            "active_tunnels": true,
+            "split_dns": true,
+            "zero_fake_0ms_probe": true
+        },
+        "multipath_dtn": {
+            "enabled": true,
+            "roam_target_ms": MULTIPATH_ROAM_TARGET_MS,
+            "bounded_outage_queue": true
+        },
+        "capture_har": {
+            "fail_closed_privacy_bypass": true,
+            "har_version": CAPTURE_HAR_VERSION
         },
         "routing_modes": [
             RoutingMode::Rule.as_str(),

@@ -155,7 +155,7 @@ public struct FlxIosNodesView: View {
                             .foregroundColor(palette.textSecondary.color)
                     }
                     Spacer()
-                    Text(node.lastRttMs.map { "\($0) ms" } ?? "--")
+                    Text(FlxLatencyFormatter.formatMs(node.lastRttMs))
                         .font(.system(size: 12, design: .monospaced))
                         .foregroundColor(palette.textSecondary.color)
                 }

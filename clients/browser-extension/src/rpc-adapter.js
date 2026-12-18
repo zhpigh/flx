@@ -999,10 +999,73 @@
     };
   }
 
+  var L1_CAPABILITY_CONTRACT = {
+    schema: 'flx.ffi.l1_summary.v1',
+    roamTargetMs: 300,
+    harVersion: '1.2',
+    unmeasuredLatency: '—'
+  };
+
+  function formatLatencyMs(rttMs) {
+    if (typeof rttMs !== 'number' || !isFinite(rttMs) || rttMs <= 0) {
+      return L1_CAPABILITY_CONTRACT.unmeasuredLatency;
+    }
+    return Math.round(rttMs) + ' ms';
+  }
+
+  function normalizeL1Summary(raw) {
+    var src = (raw && typeof raw === 'object') ? raw : {};
+    var nested = (src.l1_summary && typeof src.l1_summary === 'object') ? src.l1_summary : src;
+    var ladder = (nested.protocol_ladder && typeof nested.protocol_ladder === 'object') ? nested.protocol_ladder : {};
+    var obs = (nested.l1_observability && typeof nested.l1_observability === 'object') ? nested.l1_observability : {};
+    var dtn = (nested.multipath_dtn && typeof nested.multipath_dtn === 'object') ? nested.multipath_dtn : {};
+    var cap = (nested.capture_har && typeof nested.capture_har === 'object') ? nested.capture_har : {};
+    var tiers = Array.isArray(ladder.tiers) ? ladder.tiers.map(String) : [];
+    var roamTarget = typeof dtn.roam_target_ms === 'number' ? dtn.roam_target_ms : 0;
+    var harVer = typeof cap.har_version === 'string' ? cap.har_version : '';
+    var compliant = String(nested.schema || '') === L1_CAPABILITY_CONTRACT.schema
+      && ladder.strict_hold_supported === true
+      && tiers.length >= 4
+      && obs.active_tunnels === true
+      && obs.split_dns === true
+      && obs.zero_fake_0ms_probe === true
+      && dtn.enabled === true
+      && roamTarget === L1_CAPABILITY_CONTRACT.roamTargetMs
+      && dtn.bounded_outage_queue === true
+      && cap.fail_closed_privacy_bypass === true
+      && harVer === L1_CAPABILITY_CONTRACT.harVersion;
+    return {
+      schema: String(nested.schema || ''),
+      protocol_ladder: {
+        tiers: tiers,
+        default_tier: String(ladder.default_tier || ''),
+        strict_hold_supported: ladder.strict_hold_supported === true
+      },
+      l1_observability: {
+        active_tunnels: obs.active_tunnels === true,
+        split_dns: obs.split_dns === true,
+        zero_fake_0ms_probe: obs.zero_fake_0ms_probe === true
+      },
+      multipath_dtn: {
+        enabled: dtn.enabled === true,
+        roam_target_ms: roamTarget,
+        bounded_outage_queue: dtn.bounded_outage_queue === true
+      },
+      capture_har: {
+        fail_closed_privacy_bypass: cap.fail_closed_privacy_bypass === true,
+        har_version: harVer
+      },
+      wave86_compliant: compliant
+    };
+  }
+
   var api = {
     NATIVE_HOST_NAME: NATIVE_HOST_NAME,
     DEFAULT_RPC_URL: DEFAULT_RPC_URL,
     DEFAULT_RELAY_URL: DEFAULT_RELAY_URL,
+    L1_CAPABILITY_CONTRACT: L1_CAPABILITY_CONTRACT,
+    formatLatencyMs: formatLatencyMs,
+    normalizeL1Summary: normalizeL1Summary,
     isValidIpv4: isValidIpv4,
     isValidIpv6: isValidIpv6,
     validateBindableSiteTarget: validateBindableSiteTarget,

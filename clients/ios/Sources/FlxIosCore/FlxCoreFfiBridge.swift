@@ -170,6 +170,19 @@ public final class FlxCoreFfiEngine {
         return String(cString: ptr)
     }
 
+    /// Decodes the Wave 83-85 `flx_ffi_l1_summary_json()` payload into `FlxL1Summary`.
+    public static func l1Summary() -> FlxL1Summary? {
+        guard let raw = l1SummaryJson() else {
+            return nil
+        }
+        return FlxL1Summary.parse(json: raw)
+    }
+
+    /// Enforces the strict iOS PacketTunnel `< 15 MB` Jetsam hard memory guard.
+    public static func isWithinPacketTunnelMemoryBudget(footprintBytes: UInt64) -> Bool {
+        footprintBytes < FlxTunnelMemoryBudget.hardLimitBytes
+    }
+
     public static func freeCString(_ ptr: UnsafeMutablePointer<CChar>?) {
         flx_string_free(ptr)
     }

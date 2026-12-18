@@ -235,7 +235,20 @@ public final class JvmSelfTest {
         if (!rpcRes.contains("\"builtin_light_core\"") || !rpcRes.contains("\"router_ready\":true")) {
             throw new AssertionError("Fallback RPC envelope mismatch: " + rpcRes);
         }
-        System.out.println("PASS JVM self-test: BLAKE3 + PairingCodec + Routing/GeoIP + 100.64 MagicDNS + 3-state + FXT1 + JNI FFI fallback OK");
+        // 7. Wave 86B: zero fake 0ms latency guard & Wave 83-85 L1 capability summary contract
+        if (!"\u2014".equals(FlxFfiBridge.formatLatencyMs(null))
+            || !"\u2014".equals(FlxFfiBridge.formatLatencyMs(0))
+            || !"\u2014".equals(FlxFfiBridge.formatLatencyMs(-5))
+            || !"28 ms".equals(FlxFfiBridge.formatLatencyMs(28))) {
+            throw new AssertionError("Wave 86B zero-fake-0ms formatter mismatch");
+        }
+        String l1Sum = FlxFfiBridge.l1SummaryJsonOrFallback();
+        if (!l1Sum.contains("\"l1_observability\"") || !l1Sum.contains("\"zero_fake_0ms_probe\":true")
+            || !l1Sum.contains("\"multipath_dtn\"") || !l1Sum.contains("\"roam_target_ms\":300")
+            || !l1Sum.contains("\"strict_hold_supported\":true") || !l1Sum.contains("\"har_version\":\"1.2\"")) {
+            throw new AssertionError("Wave 86B L1 summary fallback mismatch: " + l1Sum);
+        }
+        System.out.println("PASS JVM self-test: BLAKE3 + PairingCodec + Routing/GeoIP + 100.64 MagicDNS + 3-state + FXT1 + JNI FFI + Wave86B L1 OK");
     }
 
     private static void readFxt(DataInputStream in) throws Exception {

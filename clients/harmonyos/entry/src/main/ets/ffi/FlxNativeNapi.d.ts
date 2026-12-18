@@ -55,3 +55,28 @@ declare module 'libflx_ffi.so' {
   export function flx_string_free(nativePtr: bigint): void;
   export function flx_json_buffer_free(nativePtr: bigint): void;
 }
+
+/** Wave 83-85 typed capability contract returned by `flx_ffi_l1_summary_json()`. */
+export interface FlxFfiL1SummaryPayload {
+  schema: string;
+  abi_version: number;
+  protocol_ladder: {
+    tiers: string[];
+    default_tier: string;
+    strict_hold_supported: boolean;
+  };
+  l1_observability: {
+    active_tunnels: boolean;
+    split_dns: boolean;
+    zero_fake_0ms_probe: boolean;
+  };
+  multipath_dtn: {
+    enabled: boolean;
+    roam_target_ms: number;
+    bounded_outage_queue: boolean;
+  };
+  capture_har: {
+    fail_closed_privacy_bypass: boolean;
+    har_version: string;
+  };
+}

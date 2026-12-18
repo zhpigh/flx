@@ -2213,18 +2213,31 @@ async function main() {
       const l1DegradedPipesUnknown = Array.from(document.querySelectorAll('[data-l1-pipe]')).every((el) => el.getAttribute('data-pipe-state') === 'unknown');
       const wave82bDegradedOk = Boolean(l1DegradedEl && l1DegradedText.includes('—') && l1DegradedPipesUnknown);
       window.__FLX_ROUTER_TEST_API__.setL1Summary({
-        protocol_ladder: { active_tier: 'quic_high_throughput' },
+        protocol_ladder: { active_tier: 'quic_high_throughput', strict_hold_supported: true },
         pq_hybrid: { enabled: true, label: 'X25519+ML-KEM-768' },
         split_dns: { cache_hits: 42, cache_entries: 128 },
-        l1_pipes: { stream: { ready: true }, transfer: { ready: true }, sync: { ready: true }, tunnel: { ready: false } }
+        l1_pipes: { stream: { ready: true }, transfer: { ready: true }, sync: { ready: true }, tunnel: { ready: false } },
+        l1_observability: { active_tunnels: true, split_dns: true, zero_fake_0ms_probe: true },
+        multipath_dtn: { enabled: true, roam_target_ms: 300, bounded_outage_queue: true },
+        capture_har: { fail_closed_privacy_bypass: true, har_version: '1.2' }
       });
       const l1PopEl = document.querySelector('[data-role="l1-transport-summary"]');
       const l1PopText = l1PopEl ? (l1PopEl.innerText || '') : '';
       const l1PipeNames = Array.from(document.querySelectorAll('[data-l1-pipe]')).map((el) => el.getAttribute('data-l1-pipe'));
       const l1NoGarishColor = Boolean(l1PopEl && !l1PopEl.querySelector('.pill-success,.pill-accent,.is-connected'));
+      const wave86ZeroFake0msOk = window.__FLX_ROUTER_TEST_API__.fmtRtt(0) === '—'
+        && window.__FLX_ROUTER_TEST_API__.fmtRtt(null) === '—'
+        && window.__FLX_ROUTER_TEST_API__.fmtRtt(-5) === '—'
+        && window.__FLX_ROUTER_TEST_API__.fmtRtt(42) === '42 ms';
       const wave82bPopulatedOk = Boolean(
         l1PopEl && l1PopText.includes('QUIC') && l1PopText.includes('X25519+ML-KEM-768')
         && l1PopText.includes('42 / 128') && l1NoGarishColor
+        && l1PopText.includes('DTN <300 ms') && l1PopText.includes('HAR 1.2')
+        && Boolean(document.querySelector('[data-role="l1-strict-hold"]'))
+        && Boolean(document.querySelector('[data-role="l1-observability"][data-zero-fake-0ms="true"]'))
+        && Boolean(document.querySelector('[data-role="l1-multipath-dtn"]'))
+        && Boolean(document.querySelector('[data-role="l1-capture-har"]'))
+        && wave86ZeroFake0msOk
         && JSON.stringify(l1PipeNames) === JSON.stringify(['stream', 'transfer', 'sync', 'tunnel'])
         && document.querySelector('[data-l1-pipe="stream"]').getAttribute('data-pipe-state') === 'ready'
         && document.querySelector('[data-l1-pipe="tunnel"]').getAttribute('data-pipe-state') === 'idle'

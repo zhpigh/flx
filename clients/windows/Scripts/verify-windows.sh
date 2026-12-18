@@ -15,6 +15,7 @@ required_files=(
     "FlxShell/FlxThemeTokens.cs"
     "FlxShell/FlxWave18Models.cs"
     "FlxShell/FlxWave3031Models.cs"
+    "FlxShell/FlxWave86L1Models.cs"
     "FlxShell/FlxFeedbackSanitizer.cs"
     "FlxShell/FlxFeedbackSanitizerKv.cs"
     "FlxShell/FlxFeedbackSanitizerTokens.cs"
@@ -43,7 +44,7 @@ if grep -rnE '\.ToInt32\s*\(\s*\)' "${WIN_DIR}" --include='*.cs' >/dev/null 2>&1
     exit 1
 fi
 
-for sym in flx_abi_version flx_engine_create flx_engine_destroy flx_tunnel_set_protect_callback flx_tunnel_start_with_fd flx_tunnel_stop flx_engine_handle_rpc flx_string_free flx_json_buffer_free; do
+for sym in flx_abi_version flx_engine_create flx_engine_destroy flx_tunnel_set_protect_callback flx_tunnel_start_with_fd flx_tunnel_stop flx_engine_handle_rpc flx_ffi_l1_summary_json flx_string_free flx_json_buffer_free; do
     if ! grep -q "${sym}" "${WIN_DIR}/FlxService/FlxCoreNative.cs"; then
         echo "FAIL: missing FFI symbol ${sym} in FlxCoreNative.cs" >&2
         exit 1
@@ -115,6 +116,9 @@ for tok in (
     "JsonSerializer.Serialize", "VerifyClean", "TrimTrailingIncompletePercent",
     "IsWgBase64Key", "IsJwtToken", "IsNonLoopbackIpv6", "IsNonLoopbackHostPort", "IsBareNonLoopbackHostname",
     "github_pat_", "AKIA", "xoxb-", "xoxp-", "%3a", "%2f", "-----begin ",
+    "l1_observability", "active_tunnels", "split_dns", "zero_fake_0ms_probe",
+    "multipath_dtn", "roam_target_ms", "bounded_outage_queue", "strict_hold_supported",
+    "capture_har", "fail_closed_privacy_bypass", "har_version", "FlxLatencyFormatter",
 ):
     require(tok in cs_blob, f"Missing Wave 30/31/38 contract token in Windows FlxShell: {tok}")
 
@@ -145,4 +149,4 @@ if command -v pwsh >/dev/null 2>&1; then
     pwsh -NoProfile -NonInteractive -File "${WIN_DIR}/Scripts/build-windows-package.ps1" -CheckOnly >/dev/null
 fi
 
-echo "PASS clients/windows/Scripts/verify-windows.sh (${#required_files[@]} files, Win64 IntPtr clean, FFI 9/9 + WinTUN 9/9, MSIX/Inno/PS1 verified)"
+echo "PASS clients/windows/Scripts/verify-windows.sh (${#required_files[@]} files, Win64 IntPtr clean, FFI 10/10 + Wave86 L1 + WinTUN 9/9, MSIX/Inno/PS1 verified)"

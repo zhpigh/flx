@@ -8,7 +8,7 @@ import java.util.Map;
 
 /**
  * Pure-Java JNI bridge probe & dynamic loader for `libflx_ffi.so` / `libflx_jni.so`.
- * Mirrors the 9 C-ABI symbols of `packaging/ffi/flx_core.h` and gracefully falls back
+ * Mirrors the 10 C-ABI symbols of `packaging/ffi/flx_core.h` and gracefully falls back
  * to the built-in lightweight Java core when native shared libraries are absent.
  */
 public final class FlxFfiBridge {
@@ -16,6 +16,11 @@ public final class FlxFfiBridge {
     public static final String BACKEND_BUILTIN = "builtin_light_core";
     public static final int EXPECTED_ABI_MAJOR = 1;
     public static final int FLX_OK = 0;
+    public static final long MAX_APK_BUDGET_BYTES = 2L * 1024L * 1024L;
+    public static final String L1_SUMMARY_SCHEMA_V1 = "flx.ffi.l1_summary.v1";
+    public static final int MULTIPATH_ROAM_TARGET_MS = 300;
+    public static final String CAPTURE_HAR_VERSION = "1.2";
+    public static final String UNMEASURED_LATENCY_PLACEHOLDER = "\u2014";
 
     public interface ProtectSocketCallback {
         boolean protectSocket(int socketFd);
@@ -55,8 +60,42 @@ public final class FlxFfiBridge {
     private static native int flx_tunnel_start_with_fd(long engineHandle, int tunFd, String configJson);
     private static native int flx_tunnel_stop(long engineHandle);
     private static native String flx_engine_handle_rpc(long engineHandle, String rpcRequestJson);
+    private static native String flx_ffi_l1_summary_json();
     private static native void flx_string_free(long nativePtr);
     private static native void flx_json_buffer_free(long nativePtr);
+
+    /**
+     * Zero fake `0 ms` latency presentation contract: unmeasured (`null`) or non-positive (`<= 0`)
+     * values MUST render as `"—"` instead of `"0 ms"`.
+     */
+    public static String formatLatencyMs(Integer rttMs) {
+        if (rttMs == null || rttMs <= 0) {
+            return UNMEASURED_LATENCY_PLACEHOLDER;
+        }
+        return rttMs + " ms";
+    }
+
+    /**
+     * Returns the Wave 83-85 `flx_ffi_l1_summary_json()` payload from native `libflx_ffi.so`,
+     * or the deterministic capability contract snapshot when running on the builtin light core.
+     */
+    public static String l1SummaryJsonOrFallback() {
+        if (isNativeAvailable()) {
+            try {
+                String raw = flx_ffi_l1_summary_json();
+                if (raw != null && !raw.isEmpty()) {
+                    return raw;
+                }
+            } catch (UnsatisfiedLinkError ignored) {
+                // Fall through to deterministic Wave 83-85 capability summary.
+            }
+        }
+        return "{\"schema\":\"" + L1_SUMMARY_SCHEMA_V1 + "\""
+            + ",\"protocol_ladder\":{\"tiers\":[\"quic_high_throughput\",\"stealth_tcp_utls\",\"covert_tunnel\",\"fallback\"],\"default_tier\":\"quic_high_throughput\",\"strict_hold_supported\":true}"
+            + ",\"l1_observability\":{\"active_tunnels\":true,\"split_dns\":true,\"zero_fake_0ms_probe\":true}"
+            + ",\"multipath_dtn\":{\"enabled\":true,\"roam_target_ms\":" + MULTIPATH_ROAM_TARGET_MS + ",\"bounded_outage_queue\":true}"
+            + ",\"capture_har\":{\"fail_closed_privacy_bypass\":true,\"har_version\":\"" + CAPTURE_HAR_VERSION + "\"}}";
+    }
 
     /**
      * Dynamically probes `libflx_ffi.so` (primary) and `libflx_jni.so` (bridge).
