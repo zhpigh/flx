@@ -269,6 +269,56 @@ L1-only opaque ciphertext delivery pipe for sibling planes (`emo.people.v1`, `or
 
 ---
 
+## 6.3 Live Connection & Rule-Hit Diagnostics (`conn.*`)
+
+Bounded real-time connection & rule-hit tracker wired into transparent tunnels, isolated proxies, and mixed inbound. Every active connection carries a real `watch` cancellation token (closing aborts the live stream and transitions the record into a bounded closed history ring).
+
+### Hard Limits & Security Invariants
+
+| Limit / Guardrail | Value / Rule |
+|---|---|
+| `MAX_ACTIVE_CONNS` | `512` concurrent active tracked connections (fail-closed `CONFLICT` at capacity) |
+| `MAX_HISTORY_CONNS` | `1024` closed connection history ring buffer (FIFO eviction of oldest closed record) |
+| `host` | Rejects control characters / CRLF / invisible chars on registration; bounded to `<= 255` UTF-8 bytes |
+| `limit` (`conn.list`) | Default `100`, hard range `1..=512` |
+| Auth & Parsing | `0600` UDS capability token, `deny_unknown`, strict `trim`/whitelists, `untrusted_external` rejected (`UNAUTHORIZED`), mutations audited |
+
+### RPC Contract (`facts` inside `ResponseEnvelope`)
+
+1. **`conn.list`**: optional `{ "state": "active"|"closed"|"all", "outbound", "circle_id", "rule_type", "query", "limit" }` (defaults: `state = "active"`, `limit = 100`). Returns `state`, `count`, `total_matched`, `active_count`, `closed_history_count`, and `connections[]` containing `id`, `network` (`tcp`|`udp`), `host`, `port`, `rule_type`, `rule_payload`, optional `group`, `outbound`, optional `circle_id`, `state`, `upload_bytes`, `download_bytes`, `started_at_ms`, optional `closed_at_ms`, `duration_ms`.
+2. **`conn.close`**: `{ "id": "<conn-id>", "reason"?: "<str>" }` -> aborts the active connection via its cancel token and returns `{ "id", "closed": bool, "cancelled": bool }`.
+3. **`conn.close_all`**: optional `{ "outbound", "circle_id", "rule_type", "reason" }` -> cancels every matching active connection (or all when omitted) and returns `{ "closed_count", "closed_ids", "remaining_active" }`.
+4. **`conn.stats`**: `{}` -> returns `active_count`, `closed_history_count`, `max_active_conns`, `max_history_conns`, `total_opened`, `total_closed`, `total_upload_bytes`, `total_download_bytes`, and `by_outbound` (`{ active_count, closed_count, total_count, upload_bytes, download_bytes }`).
+
+### Error Codes, Rust SDK & CLI
+
+- **Error codes**: `INVALID_ARGUMENT` (unknown fields, malformed `id`/`circle_id`/control chars, invalid `state` or `limit`), `UNAUTHORIZED` (`untrusted_external`), `CONFLICT` (active connection cap `512` reached).
+- **Rust SDK (`flx_daemon::link_core`)**: `conn_list`, `conn_close`, `conn_close_all`, `conn_stats` (and methods on `LinkCoreClient`).
+- **CLI**: `flxctl --json conn list [--state active|closed|all] [--outbound <name>] [--circle <id>] [--rule-type <type>] [--query <substr>] [--limit <n>]`, `flxctl --json conn close --id <id>`, `flxctl --json conn close-all [--outbound <name>] [--circle <id>] [--rule-type <type>]`, `flxctl --json conn stats`.
+
+---
+
+## 6.4 Multi-Circle & Proxy Seamless Roaming Recovery (`network.roam` / `network.roam_status`)
+
+Pure daemon-internal roaming state machine and injectable recovery trigger for link switches and sleep/wake cycles (**never mutates host OS network settings**). `mesh.roam` is accepted as an alias for `network.roam`.
+
+### RPC Contract & Invariants
+
+1. **`network.roam`** (alias `mesh.roam`):
+   - **Request `params`** (`deny_unknown` enforced):
+     - `reason`: optional whitelist `"interface_change" | "wake" | "manual"` (default `"manual"`)
+     - `circle_id`: optional existing circle slug (validated fail-closed `NOT_FOUND`; strictly isolates close/refresh to that circle without cross-circle contamination)
+     - `close_stale_conns`: optional bool (default `true`)
+     - `probe_timeout_ms`: optional integer `100..=10000` (default `1500`)
+   - **Behavior**: closes stale active connections & tunnels (scoped to `circle_id` or global), flushes global session/DNS caches on global roam, gently clears long `ProtocolLadder` backoff cooldowns while **strictly preserving `StrictHold` exit-pool boundaries**, refreshes active circle probe timestamps and triggers non-blocking mesh reconnects while skipping revoked/offline peers, and protects against burst storms via atomic `roam_epoch` + execution lock + `500 ms` automatic debounce for duplicate `(reason, circle_id)` events (`manual` is never debounced).
+   - **Response `facts`**: `debounced`, `roam_epoch`, `roam_count`, `reason`, `circle_id`, `close_stale_conns`, `probe_timeout_ms`, `closed_conns`, `closed_tunnels`, `refreshed_circles`, `refreshed_peers`, `skipped_revoked_peers`, `ladder_reset`, `ladder_scopes_refreshed`, `cleared_sessions`, `cleared_dns_entries`, `last_roam_at_ms`.
+2. **`network.roam_status`**: `{}` (read-only) -> returns `roam_epoch`, `roam_count`, `suppressed_debounces`, `in_flight`, `last_roam_at_ms`, `last_reason`, `last_circle_id`, `closed_conns`, `closed_tunnels`, `refreshed_circles`, `refreshed_peers`, `skipped_revoked_peers`, `ladder_reset`, `ladder_scopes_refreshed`, `circle_probe_timestamps_ms`.
+- **Error codes**: `INVALID_ARGUMENT` (non-whitelisted `reason`, out-of-range `probe_timeout_ms`, malformed `circle_id`, unknown fields), `NOT_FOUND` (`circle_id` does not exist), `UNAUTHORIZED` (`untrusted_external`).
+- **Rust SDK (`flx_daemon::link_core`)**: `network_roam(&client, &NetworkRoamParams { .. })`, `network_roam_status(&client)` (and methods on `LinkCoreClient`).
+- **CLI**: `flxctl --json roam [--reason interface_change|wake|manual] [--circle <id>] [--no-close-stale-conns] [--probe-timeout-ms 1500]`, `flxctl --json roam status`, `flxctl --json network roam ...`, `flxctl --json network status`.
+
+---
+
 ## 7. Security & Taint Guardrails (Non-Negotiable)
 
 - **Actor Separation**: `actor_kind: "ai"` + `actor_id: "<id>"` is subject to Anti-Self-Lockout pins, 2PC dead-man's switch, ephemeral TTL overlays, and human preemption. Outbound feedback relay (`anonymous-relay`), local bundle export (`local-bundle`), and circle creation/mutation strictly require `Actor::Human`.

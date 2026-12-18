@@ -115,6 +115,13 @@ impl ControlPlane {
         }
     }
 
+    pub fn set_isolated_proxy_conn_hook(
+        &self,
+        hook: Arc<dyn crate::isolated_proxy::hook::ProxyConnHook>,
+    ) {
+        self.proxies.set_conn_hook(hook);
+    }
+
     /// Return the active `DialerRegistry` bound to this `ControlPlane`.
     pub fn dialer_registry(&self) -> Arc<DialerRegistry> {
         self.dialer_registry

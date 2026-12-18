@@ -89,6 +89,7 @@ pub use future::{
     KeyExchangeNegotiator, KeyExchangeOffer, KeyExchangeSuite, MediumCapabilities, MediumTransport,
     TransportMedium, contains_forbidden_host_char, extract_canonical_host, plan_intent_route,
 };
+pub use isolated_proxy::hook::{ProxyConnGuard, ProxyConnHook, ProxyConnMeta, wait_cancel_rx};
 pub use isolated_proxy::{IsolatedProxyInfo, IsolatedProxyManager};
 pub use json_compact::{
     JsonObj, from_json_value, json_empty_obj, json_obj, jval, to_json_value, to_pretty_json_string,

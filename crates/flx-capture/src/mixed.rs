@@ -3,8 +3,8 @@ use std::net::SocketAddr;
 use std::sync::Arc;
 
 use flx_core::{
-    AdaptiveNodeScorer, FakeIpPool, Outbound, ProcessResolver, RoutingEngine, RoutingMode,
-    UnifiedDnsEngine,
+    AdaptiveNodeScorer, FakeIpPool, Outbound, ProcessResolver, ProxyConnHook, RoutingEngine,
+    RoutingMode, UnifiedDnsEngine,
 };
 use serde::{Deserialize, Serialize};
 use tokio::net::TcpListener;
@@ -30,6 +30,7 @@ pub struct MixedRoutingState {
     pub fake_ip_pool: FakeIpPool,
     pub dns_engine: Arc<UnifiedDnsEngine>,
     pub sniffing_enabled: bool,
+    pub conn_hook: Option<Arc<dyn ProxyConnHook>>,
 }
 
 impl MixedRoutingState {
@@ -51,7 +52,13 @@ impl MixedRoutingState {
             fake_ip_pool: FakeIpPool::default(),
             dns_engine: Arc::new(UnifiedDnsEngine::default()),
             sniffing_enabled: true,
+            conn_hook: None,
         }
+    }
+
+    pub fn with_conn_hook(mut self, hook: Arc<dyn ProxyConnHook>) -> Self {
+        self.conn_hook = Some(hook);
+        self
     }
 
     pub fn with_dns_engine(mut self, dns_engine: Arc<UnifiedDnsEngine>) -> Self {

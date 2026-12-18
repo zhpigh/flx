@@ -1,17 +1,19 @@
+mod client;
+pub mod hook;
+
 use crate::VecMap;
 use std::io::{Error, ErrorKind};
-use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
-use std::sync::Arc;
+use std::sync::{Arc, RwLock as StdRwLock};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
-use tokio::io::{AsyncReadExt, AsyncWriteExt, copy_bidirectional};
-use tokio::net::{TcpListener, TcpStream};
+use tokio::net::TcpListener;
 use tokio::sync::{RwLock, watch};
 use tokio::task::JoinHandle;
 
-use crate::config::uri::split_host_port;
-use crate::outbound::{Outbound, TargetAddr};
+use crate::isolated_proxy::client::run_isolated_client;
+use crate::isolated_proxy::hook::ProxyConnHook;
+use crate::outbound::Outbound;
 use crate::plane::{ClientPlane, PlaneContext, QosClass, TrustLevel};
 
 const MAX_ISOLATED_PROXY_TTL_SECS: u64 = 86_400;
@@ -45,11 +47,18 @@ struct ActiveProxyEntry {
 #[derive(Debug, Default, Clone)]
 pub struct IsolatedProxyManager {
     entries: Arc<RwLock<VecMap<String, ActiveProxyEntry>>>,
+    conn_hook: Arc<StdRwLock<Option<Arc<dyn ProxyConnHook>>>>,
 }
 
 impl IsolatedProxyManager {
     pub fn new() -> Self {
         Self::default()
+    }
+
+    pub fn set_conn_hook(&self, hook: Arc<dyn ProxyConnHook>) {
+        if let Ok(mut g) = self.conn_hook.write() {
+            *g = Some(hook);
+        }
     }
 
     /// Spawn a real `127.0.0.1:0` proxy supporting HTTP CONNECT, plain HTTP proxy, and SOCKS5.
@@ -110,6 +119,7 @@ impl IsolatedProxyManager {
         let (shutdown_tx, mut shutdown_rx) = watch::channel(false);
         let shutdown_tx_bg = shutdown_tx.clone();
         let entries_ref = Arc::clone(&self.entries);
+        let hook_ref = Arc::clone(&self.conn_hook);
         let id_clone = proxy_id.clone();
         let join = crate::spawn_boxed(async move {
             let sleep = tokio::time::sleep(ttl);
@@ -122,7 +132,9 @@ impl IsolatedProxyManager {
                         let Ok((stream, _peer)) = accepted else { break };
                         let out_clone = Arc::clone(&outbound);
                         let conn_rx = shutdown_rx.clone();
-                        crate::spawn_boxed(run_isolated_client(stream, out_clone, conn_rx));
+                        let hook = hook_ref.read().ok().and_then(|g| g.clone());
+                        let pid = id_clone.clone();
+                        crate::spawn_boxed(run_isolated_client(stream, out_clone, pid, hook, conn_rx));
                     }
                 }
             }
@@ -201,191 +213,6 @@ impl IsolatedProxyManager {
         }
         count
     }
-}
-
-async fn run_isolated_client(
-    client: TcpStream,
-    outbound: Arc<dyn Outbound>,
-    mut shutdown_rx: watch::Receiver<bool>,
-) {
-    if *shutdown_rx.borrow() {
-        return;
-    }
-    tokio::select! {
-        _ = shutdown_rx.changed() => {}
-        _ = handle_client(client, outbound) => {}
-    }
-}
-
-async fn handle_client(client: TcpStream, outbound: Arc<dyn Outbound>) -> std::io::Result<()> {
-    let mut peek_buf = [0u8; 1];
-    let n = client.peek(&mut peek_buf).await?;
-    if n == 0 {
-        return Ok(());
-    }
-    if peek_buf[0] == 0x05 {
-        handle_socks5(client, outbound).await
-    } else {
-        handle_http(client, outbound).await
-    }
-}
-
-async fn handle_socks5(mut client: TcpStream, outbound: Arc<dyn Outbound>) -> std::io::Result<()> {
-    let mut hdr = [0u8; 2];
-    client.read_exact(&mut hdr).await?;
-    if hdr[0] != 0x05 {
-        return Ok(());
-    }
-    let mut methods = vec![0u8; hdr[1] as usize];
-    client.read_exact(&mut methods).await?;
-    // Reply: no authentication required
-    client.write_all(&[0x05, 0x00]).await?;
-
-    let mut req = [0u8; 4];
-    client.read_exact(&mut req).await?;
-    if req[0] != 0x05 || req[1] != 0x01 {
-        let _ = client
-            .write_all(&[0x05, 0x07, 0x00, 0x01, 0, 0, 0, 0, 0, 0])
-            .await;
-        return Ok(());
-    }
-
-    let target = match req[3] {
-        0x01 => {
-            let mut ip = [0u8; 4];
-            let mut port = [0u8; 2];
-            client.read_exact(&mut ip).await?;
-            client.read_exact(&mut port).await?;
-            TargetAddr::Socket(SocketAddr::new(
-                IpAddr::V4(Ipv4Addr::from(ip)),
-                u16::from_be_bytes(port),
-            ))
-        }
-        0x03 => {
-            let mut len = [0u8; 1];
-            client.read_exact(&mut len).await?;
-            let mut domain = vec![0u8; len[0] as usize];
-            let mut port = [0u8; 2];
-            client.read_exact(&mut domain).await?;
-            client.read_exact(&mut port).await?;
-            let host = String::from_utf8_lossy(&domain).into_owned();
-            TargetAddr::Domain(host, u16::from_be_bytes(port))
-        }
-        0x04 => {
-            let mut ip = [0u8; 16];
-            let mut port = [0u8; 2];
-            client.read_exact(&mut ip).await?;
-            client.read_exact(&mut port).await?;
-            TargetAddr::Socket(SocketAddr::new(
-                IpAddr::V6(Ipv6Addr::from(ip)),
-                u16::from_be_bytes(port),
-            ))
-        }
-        _ => {
-            let _ = client
-                .write_all(&[0x05, 0x08, 0x00, 0x01, 0, 0, 0, 0, 0, 0])
-                .await;
-            return Ok(());
-        }
-    };
-
-    let mut upstream = match outbound.connect(&target).await {
-        Ok(s) => s,
-        Err(_) => {
-            let _ = client
-                .write_all(&[0x05, 0x05, 0x00, 0x01, 0, 0, 0, 0, 0, 0])
-                .await;
-            return Ok(());
-        }
-    };
-
-    client
-        .write_all(&[0x05, 0x00, 0x00, 0x01, 0, 0, 0, 0, 0, 0])
-        .await?;
-    let _ = copy_bidirectional(&mut client, &mut upstream).await;
-    Ok(())
-}
-
-async fn handle_http(mut client: TcpStream, outbound: Arc<dyn Outbound>) -> std::io::Result<()> {
-    let mut buf = Vec::with_capacity(1024);
-    let mut byte = [0u8; 1];
-    while buf.len() < 16384 {
-        let n = client.read(&mut byte).await?;
-        if n == 0 {
-            return Ok(());
-        }
-        buf.push(byte[0]);
-        if buf.ends_with(b"\r\n\r\n") {
-            break;
-        }
-    }
-    if !buf.ends_with(b"\r\n\r\n") {
-        let _ = client
-            .write_all(b"HTTP/1.1 431 Request Header Fields Too Large\r\n\r\n")
-            .await;
-        return Ok(());
-    }
-
-    let head = String::from_utf8_lossy(&buf);
-    let mut lines = head.lines();
-    let Some(req_line) = lines.next() else {
-        return Ok(());
-    };
-    let mut parts = req_line.split_whitespace();
-    let (Some(method), Some(uri), Some(version)) = (parts.next(), parts.next(), parts.next())
-    else {
-        return Ok(());
-    };
-
-    if method.eq_ignore_ascii_case("CONNECT") {
-        let Ok((host, port)) = split_host_port(uri, 443) else {
-            let _ = client.write_all(b"HTTP/1.1 400 Bad Request\r\n\r\n").await;
-            return Ok(());
-        };
-        let target = TargetAddr::Domain(host, port);
-        let mut upstream = match outbound.connect(&target).await {
-            Ok(s) => s,
-            Err(_) => {
-                let _ = client.write_all(b"HTTP/1.1 502 Bad Gateway\r\n\r\n").await;
-                return Ok(());
-            }
-        };
-        client
-            .write_all(b"HTTP/1.1 200 Connection Established\r\n\r\n")
-            .await?;
-        let _ = copy_bidirectional(&mut client, &mut upstream).await;
-    } else {
-        // Plain HTTP proxy request (e.g., GET http://host:port/path HTTP/1.1)
-        let stripped = uri.strip_prefix("http://").unwrap_or(uri);
-        let (authority, path) = match stripped.find('/') {
-            Some(idx) => (&stripped[..idx], &stripped[idx..]),
-            None => (stripped, "/"),
-        };
-        let Ok((host, port)) = split_host_port(authority, 80) else {
-            let _ = client.write_all(b"HTTP/1.1 400 Bad Request\r\n\r\n").await;
-            return Ok(());
-        };
-        let target = TargetAddr::Domain(host, port);
-        let mut upstream = match outbound.connect(&target).await {
-            Ok(s) => s,
-            Err(_) => {
-                let _ = client.write_all(b"HTTP/1.1 502 Bad Gateway\r\n\r\n").await;
-                return Ok(());
-            }
-        };
-
-        let mut rebuilt = format!("{method} {path} {version}\r\n");
-        for line in lines {
-            if !line.is_empty() && !line.to_ascii_lowercase().starts_with("proxy-connection:") {
-                rebuilt.push_str(line);
-                rebuilt.push_str("\r\n");
-            }
-        }
-        rebuilt.push_str("\r\n");
-        upstream.write_all(rebuilt.as_bytes()).await?;
-        let _ = copy_bidirectional(&mut client, &mut upstream).await;
-    }
-    Ok(())
 }
 
 fn unix_now_ms() -> u64 {

@@ -362,4 +362,23 @@ impl ProtocolLadder {
             now,
         )
     }
+
+    /// Gently refresh cooldown/backoff state after a network switch or sleep-wake roam so
+    /// higher-priority tiers can be re-probed immediately on the new link.
+    ///
+    /// Strictly preserves `StrictHold` exit-pool boundaries (never alters group pools or policies).
+    /// Returns the number of scopes whose backoff/degraded state was refreshed.
+    pub fn soft_refresh_for_roam(&self, scope: Option<&str>) -> usize {
+        let Ok(mut g) = self.inner.lock() else {
+            return 0;
+        };
+        let target = scope.map(normalize_scope);
+        let mut refreshed = 0usize;
+        for (k, st) in &mut g.scopes {
+            if target.is_none_or(|exp| k.as_str() == exp) && st.soft_refresh_for_roam() {
+                refreshed += 1;
+            }
+        }
+        refreshed
+    }
 }

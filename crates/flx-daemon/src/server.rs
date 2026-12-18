@@ -309,6 +309,7 @@ pub async fn start_daemon_with_limits(
         let _ = rt_clone.restore_sysproxy();
         rt_clone.shutdown_mixed().await;
         rt_clone.tunnels.shutdown_all().await;
+        rt_clone.conn_tracker.close_all();
         rt_clone.transfer.shutdown().await;
         let _ = rt_clone.cp.shutdown_isolated_proxies().await;
         remove_path_if_matching_inode(&sock_cleanup, sock_inode_id);

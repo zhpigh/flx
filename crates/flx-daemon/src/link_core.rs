@@ -23,8 +23,15 @@ pub use crate::server_uds::{
     default_client_runtime_dir, default_client_socket_and_token, default_runtime_dir,
     default_socket_path, default_token_file,
 };
+#[path = "link_core_conn_roam.rs"]
+mod conn_roam_facade;
 #[path = "link_core_sync.rs"]
 mod sync_facade;
+
+pub use conn_roam_facade::{
+    ConnCloseAllParams, ConnListParams, NetworkRoamParams, conn_close, conn_close_all, conn_list,
+    conn_stats, network_roam, network_roam_status,
+};
 
 pub use crate::sync_pipe::{
     DEFAULT_SYNC_TTL_SECS, MAX_PENDING_PER_TOPIC, MAX_SYNC_PAYLOAD_BYTES, MAX_SYNC_TTL_SECS,

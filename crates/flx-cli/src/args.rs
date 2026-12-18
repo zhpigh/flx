@@ -144,6 +144,14 @@ pub enum Commands {
         method: &'static str,
         params: serde_json::Value,
     },
+    Conn {
+        method: &'static str,
+        params: serde_json::Value,
+    },
+    Roam {
+        method: &'static str,
+        params: serde_json::Value,
+    },
     Sync(Box<SyncCommands>),
     Feedback {
         action: Box<FeedbackCommands>,

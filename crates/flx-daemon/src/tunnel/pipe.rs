@@ -14,6 +14,7 @@ use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::{RwLock, watch};
 use tokio::task::{JoinHandle, JoinSet};
 
+use crate::conn_tracker::{ConnOpenSpec, LiveConnGuard, sanitize_conn_host_lossy};
 use crate::runtime::DaemonRuntime;
 use crate::tunnel::dial::dial_tunnel_upstream;
 use crate::tunnel::guard::ValidatedTunnelTarget;
@@ -133,7 +134,30 @@ async fn run_forwarded_conn(
     if *shutdown_rx.borrow() {
         return;
     }
-    let pipe = async move {
+    let (rule_type, group, circle_id) = match &via {
+        TunnelVia::Direct => ("DIRECT", None, None),
+        TunnelVia::Group(g) => ("TUNNEL", Some(g.clone()), None),
+        TunnelVia::Circle(c) => ("TUNNEL", None, Some(c.clone())),
+        TunnelVia::Auto | TunnelVia::Outbound(_) => ("TUNNEL", None, None),
+    };
+    let host = sanitize_conn_host_lossy(&target.host);
+    let conn_guard = (!host.is_empty()).then(|| {
+        rt.conn_tracker
+            .try_register(ConnOpenSpec {
+                network: "tcp".to_string(),
+                host,
+                port: target.port,
+                rule_type: rule_type.to_string(),
+                rule_payload: via.label(),
+                group,
+                outbound: via.label(),
+                circle_id,
+            })
+            .ok()
+    });
+    let conn_guard = conn_guard.flatten();
+    let mut conn_cancel = conn_guard.as_ref().map(LiveConnGuard::cancel_rx);
+    let pipe = async {
         let Ok(mut upstream) = dial_tunnel_upstream(&rt, &via, &target, allow_loopback).await
         else {
             return;
@@ -141,22 +165,25 @@ async fn run_forwarded_conn(
         let mut counted_client = CountingStream {
             inner: client,
             stats,
+            conn_guard: conn_guard.as_ref(),
         };
         let _ = copy_bidirectional(&mut counted_client, &mut upstream).await;
     };
     tokio::select! {
         biased;
         _ = wait_shutdown(&mut shutdown_rx) => {}
+        _ = wait_opt_shutdown(&mut conn_cancel) => {}
         _ = pipe => {}
     }
 }
 
-struct CountingStream {
+struct CountingStream<'a> {
     inner: TcpStream,
     stats: Arc<TunnelStats>,
+    conn_guard: Option<&'a LiveConnGuard>,
 }
 
-impl AsyncRead for CountingStream {
+impl AsyncRead for CountingStream<'_> {
     fn poll_read(
         mut self: Pin<&mut Self>,
         cx: &mut Context<'_>,
@@ -168,13 +195,16 @@ impl AsyncRead for CountingStream {
             let delta = buf.filled().len().saturating_sub(before) as u64;
             if delta > 0 {
                 self.stats.bytes_tx.fetch_add(delta, Ordering::Relaxed);
+                if let Some(g) = self.conn_guard {
+                    g.add_bytes(delta, 0);
+                }
             }
         }
         poll
     }
 }
 
-impl AsyncWrite for CountingStream {
+impl AsyncWrite for CountingStream<'_> {
     fn poll_write(
         mut self: Pin<&mut Self>,
         cx: &mut Context<'_>,
@@ -184,7 +214,11 @@ impl AsyncWrite for CountingStream {
         if let Poll::Ready(Ok(n)) = &poll
             && *n > 0
         {
-            self.stats.bytes_rx.fetch_add(*n as u64, Ordering::Relaxed);
+            let delta = *n as u64;
+            self.stats.bytes_rx.fetch_add(delta, Ordering::Relaxed);
+            if let Some(g) = self.conn_guard {
+                g.add_bytes(0, delta);
+            }
         }
         poll
     }

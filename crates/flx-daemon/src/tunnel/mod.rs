@@ -325,6 +325,37 @@ impl TunnelManager {
         count
     }
 
+    /// Close ONLY active tunnels scoped to `circle_id` (`via == "circle:<circle_id>"`).
+    /// Never affects tunnels belonging to any other circle or non-circle routes.
+    pub async fn close_for_circle(&self, circle_id: &str) -> usize {
+        let prefix = format!("circle:{circle_id}");
+        let matched = {
+            let mut guard = self.entries.write().await;
+            let ids: Vec<String> = guard
+                .iter()
+                .filter(|(_, e)| e.via_label == prefix)
+                .map(|(k, _)| k.clone())
+                .collect();
+            let mut removed = Vec::with_capacity(ids.len());
+            for id in ids {
+                if let Some(entry) = guard.remove(&id) {
+                    removed.push(entry);
+                }
+            }
+            removed
+        };
+        let count = matched.len();
+        for mut entry in matched {
+            if let Some(tx) = entry.shutdown_tx.take() {
+                let _ = tx.send(true);
+            }
+            if let Some(join) = entry.join.take() {
+                let _ = join.await;
+            }
+        }
+        count
+    }
+
     fn next_tunnel_id(&self) -> String {
         let n = self.seq.fetch_add(1, Ordering::Relaxed) + 1;
         let mut rnd = [0u8; 4];

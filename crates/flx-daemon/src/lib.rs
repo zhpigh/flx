@@ -1,6 +1,7 @@
 //! Local 0600 Unix Domain Socket control plane with capability token auth and JSON-RPC 2.0.
 
 pub mod client;
+pub mod conn_tracker;
 pub mod feedback_relay;
 pub mod feedback_state;
 pub mod geo_fetch;
@@ -35,6 +36,7 @@ mod handlers_wave54_config;
 mod handlers_wave55_tunnel;
 mod handlers_wave59_sync;
 mod handlers_wave6;
+mod handlers_wave60;
 mod handlers_wave8;
 mod handlers_web_share;
 mod handlers_wifi_guard;
@@ -44,6 +46,7 @@ pub mod latency;
 pub mod link_core;
 pub mod protocol;
 pub mod provider_fetch;
+pub mod roam;
 pub mod runtime;
 pub mod server;
 mod server_conn;
@@ -61,6 +64,12 @@ mod web_share_http;
 pub mod web_share_ui;
 
 pub use client::DaemonClient;
+pub use conn_tracker::{
+    ConnListFilter, ConnListPage, ConnOpenSpec, ConnRecord, ConnState, ConnStateFilter,
+    ConnStatsSnapshot, ConnTracker, DEFAULT_CONN_LIST_LIMIT, LiveConnGuard, MAX_ACTIVE_CONNS,
+    MAX_CONN_HOST_LEN, MAX_CONN_LIST_LIMIT, MAX_HISTORY_CONNS, OutboundConnStats,
+    sanitize_conn_host_lossy, validate_conn_host,
+};
 pub use feedback_relay::RelaySubmitOutcome;
 pub use feedback_state::FeedbackRuntime;
 pub use geo_fetch::{bootstrap_or_update_geo_pack, spawn_geo_auto_update_loop};
@@ -79,6 +88,10 @@ pub use protocol::{CapabilityToken, RpcRequest, RpcResponse};
 pub use provider_fetch::{
     FetchedProxyProvider, FetchedRuleProvider, MAX_PROVIDER_BODY_BYTES,
     fetch_and_cache_proxy_provider, fetch_and_cache_rule_provider,
+};
+pub use roam::{
+    DEFAULT_PROBE_TIMEOUT_MS, DEFAULT_ROAM_DEBOUNCE_MS, MAX_PROBE_TIMEOUT_MS, MIN_PROBE_TIMEOUT_MS,
+    RoamCoordinator, RoamReason, RoamReport, RoamRequest, RoamStatusSnapshot,
 };
 pub use runtime::DaemonRuntime;
 pub use server::{DaemonConfig, DaemonError, DaemonHandle, start_daemon, start_daemon_with_limits};

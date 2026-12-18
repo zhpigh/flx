@@ -98,6 +98,32 @@ impl ScopeLadderState {
         self.last_transition_at
             .is_none_or(|t| now.saturating_duration_since(t) >= min_dwell)
     }
+
+    pub(crate) fn soft_refresh_for_roam(&mut self) -> bool {
+        let mut touched = self.all_tiers_degraded
+            || self.active_tier != self.preferred_tier
+            || self.last_demotion_reason.is_some()
+            || self.last_transition_at.is_some();
+        for ts in &mut self.tiers {
+            if ts.cooldown_until.is_some()
+                || ts.failure_streak > 0
+                || ts.strike_count > 0
+                || ts.probe_in_flight
+            {
+                touched = true;
+            }
+            ts.cooldown_until = None;
+            ts.failure_streak = 0;
+            ts.recovery_streak = 0;
+            ts.strike_count = 0;
+            ts.probe_in_flight = false;
+        }
+        self.active_tier = self.preferred_tier;
+        self.all_tiers_degraded = false;
+        self.last_demotion_reason = None;
+        self.last_transition_at = None;
+        touched
+    }
 }
 
 pub(crate) fn fail_closed_outcome(

@@ -1,16 +1,16 @@
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 use std::sync::Arc;
 
+use flx_core::TargetAddr;
 use flx_core::config::uri::split_host_port;
 use flx_core::dns::sniffer::{SniffResult, sniff_protocol};
-use flx_core::outbound::BoxedStream;
-use flx_core::{RouteQuery, TargetAddr};
-use tokio::io::{AsyncReadExt, AsyncWriteExt, copy_bidirectional};
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
 use tokio::sync::RwLock;
 
 use crate::killswitch::KillSwitch;
 use crate::mixed::MixedRoutingState;
+use crate::mixed_relay::{RelayMeta, relay_tracked};
 use crate::mixed_route::{dial_candidates, resolve_route_plan};
 use crate::tracker::ConnectionTracker;
 use crate::traffic::TrafficTracker;
@@ -123,14 +123,16 @@ async fn handle_socks5(
     client
         .write_all(&[0x05, 0x00, 0x00, 0x01, 0, 0, 0, 0, 0, 0])
         .await?;
+    let conn_hook = state.read().await.conn_hook.clone();
     let meta = RelayMeta {
-        target: plan.resolved_target.to_string(),
+        target_addr: plan.resolved_target,
         protocol: "socks5",
         policy_outbound: plan.policy_outbound,
         actual_outbound,
         outbound_protocol,
         rule_match: plan.rule_match,
         initial_up_bytes: 0,
+        conn_hook,
     };
     relay_tracked(
         &mut client,
@@ -210,14 +212,16 @@ async fn handle_http(
         client
             .write_all(b"HTTP/1.1 200 Connection Established\r\n\r\n")
             .await?;
+        let conn_hook = state.read().await.conn_hook.clone();
         let meta = RelayMeta {
-            target: plan.resolved_target.to_string(),
+            target_addr: plan.resolved_target,
             protocol: "http_connect",
             policy_outbound: plan.policy_outbound,
             actual_outbound,
             outbound_protocol,
             rule_match: plan.rule_match,
             initial_up_bytes: 0,
+            conn_hook,
         };
         relay_tracked(
             &mut client,
@@ -270,14 +274,16 @@ async fn handle_http(
         }
         rebuilt.push_str("\r\n");
         upstream.write_all(rebuilt.as_bytes()).await?;
+        let conn_hook = state.read().await.conn_hook.clone();
         let meta = RelayMeta {
-            target: plan.resolved_target.to_string(),
+            target_addr: plan.resolved_target,
             protocol: "http",
             policy_outbound: plan.policy_outbound,
             actual_outbound,
             outbound_protocol,
             rule_match: plan.rule_match,
             initial_up_bytes: rebuilt.len() as u64,
+            conn_hook,
         };
         relay_tracked(
             &mut client,
@@ -290,43 +296,4 @@ async fn handle_http(
         .await;
     }
     Ok(())
-}
-
-struct RelayMeta {
-    target: String,
-    protocol: &'static str,
-    policy_outbound: String,
-    actual_outbound: String,
-    outbound_protocol: String,
-    rule_match: String,
-    initial_up_bytes: u64,
-}
-
-async fn relay_tracked(
-    client: &mut TcpStream,
-    upstream: &mut BoxedStream,
-    tracker: &ConnectionTracker,
-    traffic: &TrafficTracker,
-    query: RouteQuery,
-    meta: RelayMeta,
-) {
-    let (conn_id, cancel_rx) = tracker.register(query, meta.policy_outbound);
-    let tconn = traffic.begin_connection_with_protocol(
-        meta.target,
-        meta.protocol,
-        meta.actual_outbound,
-        meta.outbound_protocol,
-        meta.rule_match,
-    );
-    tconn.add_up(meta.initial_up_bytes);
-    let mut counted_client = tconn.wrap_client(client);
-    tokio::select! {
-        _ = cancel_rx => {
-            let _ = counted_client.shutdown().await;
-            let _ = upstream.shutdown().await;
-        }
-        _ = copy_bidirectional(&mut counted_client, upstream) => {}
-    }
-    drop(tconn);
-    tracker.unregister(&conn_id);
 }

@@ -56,6 +56,11 @@ impl SyncPipeManager {
         self.inner.read().await.sync_epoch
     }
 
+    /// Return `true` if `peer_id` has been revoked.
+    pub async fn is_peer_revoked(&self, peer_id: &str) -> bool {
+        self.inner.read().await.revoked_peers.contains(peer_id)
+    }
+
     /// Advance `sync_epoch` (and underlying `OriSyncChannel` epoch) and reset wire replay windows.
     pub async fn rotate_epoch(&self) -> u64 {
         let mut st = self.inner.write().await;

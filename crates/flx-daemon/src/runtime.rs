@@ -1,5 +1,4 @@
 use std::collections::{HashMap, HashSet};
-use std::io::{Error, ErrorKind};
 use std::net::SocketAddr;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -7,10 +6,11 @@ use std::sync::{Arc, Mutex};
 
 use flx_capture::{
     InvalidationReport, KillSwitch, MixedInboundHandle, MixedInboundStatus, MixedRoutingState,
-    OsSysProxyDriver, ProxyEndpoint, ProxySnapshot, ProxySnapshotFile, SceneManager,
-    SysProxyDriver, SysProxyManager, TrafficConnectionRecord, TrafficStats,
-    is_sysproxy_dry_run_env,
+    SceneManager, SysProxyManager, TrafficConnectionRecord, TrafficStats, is_sysproxy_dry_run_env,
 };
+
+#[path = "runtime_sysproxy.rs"]
+mod sysproxy_ops;
 use flx_core::{
     AdaptiveNodeScorer, ControlPlane, Outbound, OutboundNode, ProtocolLadder, SubscriptionMeta,
     UnifiedDnsEngine, WifiGuardPolicy, build_region_member_groups,
@@ -20,8 +20,10 @@ use flx_mesh::MeshEngine;
 use flx_proto::{EwmaConfig, EwmaFailoverGroup, build_proto_outbound};
 use tokio::sync::RwLock;
 
+use crate::conn_tracker::ConnTracker;
 use crate::feedback_state::FeedbackRuntime;
 use crate::iceberg_state::IcebergRuntimeState;
+use crate::roam::RoamCoordinator;
 use crate::sync_pipe::SyncPipeManager;
 use crate::transfer_runtime::TransferRuntime;
 use crate::tunnel::TunnelManager;
@@ -62,6 +64,8 @@ pub struct DaemonRuntime {
     pub transfer: Arc<TransferRuntime>,
     pub tunnels: Arc<TunnelManager>,
     pub sync_pipe: Arc<SyncPipeManager>,
+    pub conn_tracker: Arc<ConnTracker>,
+    pub roam: Arc<RoamCoordinator>,
     pub wave18: Arc<Wave18State>,
     pub wave31: Arc<crate::handlers_wave31_circle_group::Wave31State>,
     pub brain: Arc<crate::handlers_wave46_brain::BrainRuntimeState>,
@@ -83,6 +87,9 @@ impl DaemonRuntime {
         ]);
         let kill_switch = KillSwitch::new(true, true);
         let iceberg = Arc::new(IcebergRuntimeState::new(kill_switch.clone()));
+        let conn_tracker = Arc::new(ConnTracker::new());
+        let conn_hook = Arc::clone(&conn_tracker) as Arc<dyn flx_core::ProxyConnHook>;
+        cp.set_isolated_proxy_conn_hook(conn_hook);
         Self {
             cp,
             mixed: Arc::new(RwLock::new(None)),
@@ -110,6 +117,8 @@ impl DaemonRuntime {
             transfer: Arc::new(TransferRuntime::default()),
             tunnels: Arc::new(TunnelManager::new()),
             sync_pipe: Arc::new(SyncPipeManager::new()),
+            conn_tracker,
+            roam: Arc::new(RoamCoordinator::new()),
             wave18: Arc::new(Wave18State::default()),
             wave31: Arc::new(crate::handlers_wave31_circle_group::Wave31State::default()),
             brain: Arc::new(crate::handlers_wave46_brain::BrainRuntimeState::default()),
@@ -147,161 +156,6 @@ impl DaemonRuntime {
             .unwrap_or_else(|_| std::env::temp_dir().join("flx-sysproxy-snapshot.json"))
     }
 
-    /// Explicitly enable live OS system proxy pointing at `mixed_addr` with crash-safe `0600` snapshot.
-    /// Only invoked when the daemon is explicitly started with `--sysproxy`.
-    pub fn enable_os_sysproxy(
-        &self,
-        mixed_addr: SocketAddr,
-        service_name: Option<String>,
-    ) -> std::io::Result<bool> {
-        let explicit_svc = service_name
-            .map(|s| s.trim().to_string())
-            .filter(|s| !s.is_empty());
-        let driver = Arc::new(OsSysProxyDriver::live(
-            explicit_svc.clone().unwrap_or_else(|| "auto".to_string()),
-        ));
-        let resolved_svc =
-            explicit_svc.or_else(|| driver.probe_live().ok().map(|p| p.service_name));
-        let snap_file = ProxySnapshotFile::new(self.sysproxy_snapshot_path());
-        let mut mgr = SysProxyManager::with_snapshot_file(driver, true, snap_file, resolved_svc);
-        let endpoint = default_proxy_endpoint(mixed_addr);
-        let mutated = mgr.enable_and_snapshot(endpoint)?;
-        if let Ok(mut guard) = self.sysproxy.lock() {
-            *guard = Some(mgr);
-        }
-        Ok(mutated)
-    }
-
-    /// Toggle OS system proxy on (`enable == true`) or off (`enable == false`).
-    /// Honors `set_sysproxy_dry_run(true)` and `FLX_SYSPROXY_DRY_RUN=1` so tests never mutate host OS.
-    pub fn apply_sysproxy(
-        &self,
-        enable: bool,
-        mixed_addr: Option<SocketAddr>,
-        service_name: Option<String>,
-    ) -> std::io::Result<SysProxyApplyOutcome> {
-        let dry_run = self.is_sysproxy_dry_run();
-        let explicit_svc = service_name
-            .map(|s| s.trim().to_string())
-            .filter(|s| !s.is_empty());
-        let svc_arg = explicit_svc.clone().unwrap_or_else(|| "auto".to_string());
-        let probe = OsSysProxyDriver::read_only(&svc_arg).probe_live().ok();
-        let active_services = probe
-            .as_ref()
-            .map(|p| p.detected_services.clone())
-            .unwrap_or_default();
-        let resolved_svc = explicit_svc
-            .clone()
-            .or_else(|| probe.map(|p| p.service_name));
-        let snap_path = self.sysproxy_snapshot_path();
-        let snap_file = ProxySnapshotFile::new(&snap_path);
-
-        if enable {
-            let addr = mixed_addr.ok_or_else(|| {
-                Error::new(
-                    ErrorKind::InvalidInput,
-                    "mixed inbound is not running; cannot enable system proxy",
-                )
-            })?;
-            let endpoint = default_proxy_endpoint(addr);
-            let mut guard = self
-                .sysproxy
-                .lock()
-                .map_err(|_| Error::other("sysproxy mutex poisoned"))?;
-            if let Some(ref mut existing) = *guard {
-                existing.enable_and_snapshot(endpoint)?;
-            } else {
-                let driver: Arc<dyn SysProxyDriver> = if dry_run {
-                    Arc::new(OsSysProxyDriver::read_only(&svc_arg))
-                } else {
-                    Arc::new(OsSysProxyDriver::live(&svc_arg))
-                };
-                let target_services = if let Some(ref explicit) = explicit_svc {
-                    vec![explicit.clone()]
-                } else if !active_services.is_empty() {
-                    active_services.clone()
-                } else {
-                    resolved_svc.iter().cloned().collect()
-                };
-                let mut mgr = SysProxyManager::with_snapshot_file(
-                    driver,
-                    true,
-                    snap_file.clone(),
-                    resolved_svc,
-                )
-                .with_service_names(target_services);
-                mgr.enable_and_snapshot(endpoint)?;
-                *guard = Some(mgr);
-            }
-            drop(guard);
-            let snapshot_exists = snap_file.load().ok().flatten().is_some();
-            return Ok(SysProxyApplyOutcome {
-                enabled: true,
-                mixed_listen: Some(addr.to_string()),
-                active_services,
-                snapshot_exists,
-                dry_run,
-            });
-        }
-
-        let active_mgr = self.sysproxy.lock().ok().and_then(|mut g| g.take());
-        let mut restored_services = active_services;
-        if let Some(mut mgr) = active_mgr {
-            let _ = mgr.disable_or_restore()?;
-        } else if let Some(record) = snap_file.load()? {
-            // P2-2: Strictly restore every service recorded in ProxySnapshotFile after daemon restart.
-            let saved_services = record.resolved_services();
-            for svc in &saved_services {
-                let driver = if dry_run {
-                    OsSysProxyDriver::read_only(svc)
-                } else {
-                    OsSysProxyDriver::live(svc)
-                };
-                driver.restore_snapshot(&record.original_snapshot)?;
-            }
-            let _ = snap_file.remove()?;
-            restored_services = saved_services;
-        } else {
-            let driver = if dry_run {
-                OsSysProxyDriver::read_only(&svc_arg)
-            } else {
-                OsSysProxyDriver::live(&svc_arg)
-            };
-            driver.restore_snapshot(&ProxySnapshot::default())?;
-        }
-        let snapshot_exists = snap_file.load().ok().flatten().is_some();
-        Ok(SysProxyApplyOutcome {
-            enabled: false,
-            mixed_listen: mixed_addr.map(|a| a.to_string()),
-            active_services: restored_services,
-            snapshot_exists,
-            dry_run,
-        })
-    }
-
-    /// Restore OS system proxy settings if active in-memory or present in crash-recovery snapshot file.
-    pub fn restore_sysproxy(&self) -> std::io::Result<bool> {
-        let dry_run = self.is_sysproxy_dry_run();
-        let active_mgr = self.sysproxy.lock().ok().and_then(|mut g| g.take());
-        if let Some(mut mgr) = active_mgr {
-            return mgr.restore();
-        }
-        let snap_file = ProxySnapshotFile::new(self.sysproxy_snapshot_path());
-        if let Some(record) = snap_file.load()? {
-            for svc in record.resolved_services() {
-                let driver = if dry_run {
-                    OsSysProxyDriver::read_only(&svc)
-                } else {
-                    OsSysProxyDriver::live(&svc)
-                };
-                driver.restore_snapshot(&record.original_snapshot)?;
-            }
-            snap_file.remove()?;
-            return Ok(true);
-        }
-        Ok(false)
-    }
-
     /// Start the optional single-port Mixed inbound bound strictly to a loopback `bind_addr`.
     pub async fn start_mixed_inbound(&self, bind_addr: SocketAddr) -> std::io::Result<SocketAddr> {
         if !bind_addr.ip().is_loopback() {
@@ -314,11 +168,13 @@ impl DaemonRuntime {
         let outbounds = build_outbound_map(&snap.nodes);
         let groups = build_region_member_groups(&snap.nodes);
         self.kill_switch.set_armed(snap.kill_switch);
+        let conn_hook = Arc::clone(&self.conn_tracker) as Arc<dyn flx_core::ProxyConnHook>;
         let mut initial =
             MixedRoutingState::new(snap.engine, snap.mode, snap.selected_outbound, outbounds)
                 .with_outbound_groups(groups)
                 .with_adaptive_scorer(Arc::clone(&self.adaptive_scorer))
-                .with_dns_engine(Arc::clone(&self.dns));
+                .with_dns_engine(Arc::clone(&self.dns))
+                .with_conn_hook(conn_hook);
         initial.latency_cache = self.latency_cache.read().await.clone();
         let handle =
             MixedInboundHandle::start(bind_addr, initial, self.kill_switch.clone()).await?;
@@ -385,15 +241,4 @@ pub(crate) fn build_outbound_map(nodes: &[OutboundNode]) -> HashMap<String, Arc<
         .iter()
         .map(|n| (n.name.clone(), build_proto_outbound(n)))
         .collect()
-}
-
-fn default_proxy_endpoint(addr: SocketAddr) -> ProxyEndpoint {
-    ProxyEndpoint {
-        host: addr.ip().to_string(),
-        port: addr.port(),
-        bypass: ["127.0.0.1", "localhost", "::1", "*.local"]
-            .into_iter()
-            .map(String::from)
-            .collect(),
-    }
 }

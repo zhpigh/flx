@@ -2,7 +2,9 @@ mod args;
 mod args_parse;
 mod args_parse_brain;
 mod args_parse_config;
+mod args_parse_conn;
 mod args_parse_feedback;
+mod args_parse_roam;
 mod args_parse_sub;
 mod args_parse_sync;
 mod args_parse_tunnel;
@@ -337,7 +339,9 @@ fn build_client_rpc(cmd: Commands) -> (&'static str, Value) {
         Commands::Route { action } => build_route_rpc(action),
         Commands::Brain { method, params }
         | Commands::Config { method, params }
-        | Commands::Tunnel { method, params } => (method, params),
+        | Commands::Tunnel { method, params }
+        | Commands::Conn { method, params }
+        | Commands::Roam { method, params } => (method, params),
         Commands::Feedback { .. }
         | Commands::Sync(_)
         | Commands::Daemon(_)
