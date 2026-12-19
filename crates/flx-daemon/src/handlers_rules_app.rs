@@ -15,14 +15,7 @@ use crate::tunnel::guard::contains_control_or_invisible;
 pub(crate) const MAX_APP_RULE_META: usize = 512;
 const MAX_EXEC_NAME_LEN: usize = 256;
 
-const RPC_META_KEYS: &[&str] = &[
-    "actor_kind",
-    "actor_id",
-    "client_plane",
-    "qos_class",
-    "trust",
-    "locale",
-];
+use crate::handlers_util::RPC_META_KEYS;
 
 const RULES_SET_KEYS: &[&str] = &[
     "action",

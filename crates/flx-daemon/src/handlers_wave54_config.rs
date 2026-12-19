@@ -52,63 +52,16 @@ pub(crate) fn try_route_wave54_config_rpc<'a>(
     if let Some((step, op)) = read_op {
         return Some(Box::pin(handle_config_read(rt, cat, loc, step, op, p)));
     }
-    if method == "config.issue_token" {
-        return Some(Box::pin(handle_issue_token(rt, cat, loc, p)));
-    }
     let write_op = match method {
         "config.set" => Some(("config.set", 0u8)),
         "config.reset" => Some(("config.reset", 1u8)),
         "config.confirm" => Some(("config.confirm", 2u8)),
         "config.undo" => Some(("config.undo", 3u8)),
         "config.rollback" => Some(("config.rollback", 4u8)),
+        "config.issue_token" => Some(("config.issue_token", 5u8)),
         _ => None,
     };
     write_op.map(|(step, op)| Box::pin(handle_config_write(rt, cat, loc, step, op, p)) as _)
-}
-
-async fn handle_issue_token(
-    rt: &DaemonRuntime,
-    cat: &LocaleCatalog,
-    loc: &str,
-    p: &Value,
-) -> ResponseEnvelope {
-    let step = "config.issue_token";
-    if let Err(err) = require_human_trusted(rt, step, p).await {
-        return err_env(cat, loc, step, err);
-    }
-    let parsed = (|| -> Result<(String, String, u64), GuardrailError> {
-        let obj = parse_cfg_obj(p, false, &["ops_hash", "risk", "ttl_sec"])?;
-        Ok((
-            req_trimmed(&obj, "ops_hash")?,
-            obj.opt_str("risk")?.unwrap_or_else(|| "R2".into()),
-            obj.opt_u64("ttl_sec")?.unwrap_or(60),
-        ))
-    })();
-    let (ops_hash, risk_raw, ttl_sec) = match parsed {
-        Ok(v) => v,
-        Err(err) => return err_env(cat, loc, step, err),
-    };
-    let risk = match RiskLevel::from_str(risk_raw.trim()) {
-        Ok(r) => r,
-        Err(err) => return cfg_err_env(cat, loc, step, err, None),
-    };
-    match rt
-        .iceberg
-        .engine()
-        .issue_local_confirm_token(ops_hash, risk, ttl_sec)
-    {
-        Ok(tok) => {
-            let sv = rt.state_version().await;
-            ok_connected(
-                cat,
-                loc,
-                step,
-                sv,
-                json!({ "state_version": sv, "confirm_token": &tok }),
-            )
-        }
-        Err(err) => cfg_err_env(cat, loc, step, err, None),
-    }
 }
 
 async fn handle_config_read(
@@ -261,6 +214,44 @@ async fn handle_config_write(
     op: u8,
     p: &Value,
 ) -> ResponseEnvelope {
+    if op == 5 {
+        if let Err(err) = require_human_trusted(rt, step, p).await {
+            return err_env(cat, loc, step, err);
+        }
+        let parsed = (|| -> Result<(String, String, u64), GuardrailError> {
+            let obj = parse_cfg_obj(p, false, &["ops_hash", "risk", "ttl_sec"])?;
+            Ok((
+                req_trimmed(&obj, "ops_hash")?,
+                obj.opt_str("risk")?.unwrap_or_else(|| "R2".into()),
+                obj.opt_u64("ttl_sec")?.unwrap_or(60),
+            ))
+        })();
+        let (ops_hash, risk_raw, ttl_sec) = match parsed {
+            Ok(v) => v,
+            Err(err) => return err_env(cat, loc, step, err),
+        };
+        let risk = match RiskLevel::from_str(risk_raw.trim()) {
+            Ok(r) => r,
+            Err(err) => return cfg_err_env(cat, loc, step, err, None),
+        };
+        return match rt
+            .iceberg
+            .engine()
+            .issue_local_confirm_token(ops_hash, risk, ttl_sec)
+        {
+            Ok(tok) => {
+                let sv = rt.state_version().await;
+                ok_connected(
+                    cat,
+                    loc,
+                    step,
+                    sv,
+                    json!({ "state_version": sv, "confirm_token": &tok }),
+                )
+            }
+            Err(err) => cfg_err_env(cat, loc, step, err, None),
+        };
+    }
     let cp_actor = parse_actor(p);
     let ctx = match parse_plane_context(p) {
         Ok(c) => c,

@@ -18,9 +18,7 @@ mod args_parse_wave74;
 mod args_parse_wave81;
 mod args_table;
 mod cmd_feedback;
-mod cmd_stream;
 mod cmd_sync;
-mod cmd_transfer;
 mod cmd_wave7;
 mod mcp;
 mod mcp_schema;
@@ -219,11 +217,7 @@ async fn execute_client_cmd(
 ) -> ResponseEnvelope {
     match cmd {
         Commands::Feedback { action } => cmd_feedback::execute_feedback_cmd(client, *action).await,
-        Commands::Sync(action) => cmd_sync::execute_sync_cmd(client, *action, locale).await,
-        Commands::Stream(action) => cmd_stream::execute_stream_cmd(client, *action, locale).await,
-        Commands::Transfer(action) => {
-            cmd_transfer::execute_transfer_cmd(client, *action, locale).await
-        }
+        Commands::BlobRpc(blob) => cmd_sync::execute_blob_rpc(client, *blob, locale).await,
         other => {
             let (method, params) = build_client_rpc(other);
             client.call(method, params).await
@@ -260,9 +254,7 @@ fn build_client_rpc(cmd: Commands) -> (&'static str, Value) {
         },
         Commands::Rpc { method, params } => (method, params),
         Commands::Feedback { .. }
-        | Commands::Sync(_)
-        | Commands::Stream(_)
-        | Commands::Transfer(_)
+        | Commands::BlobRpc(_)
         | Commands::Daemon(_)
         | Commands::Mcp { .. }
         | Commands::Relay(_)
@@ -280,6 +272,7 @@ fn resolve_token(explicit: Option<&str>, token_file: &str) -> Option<String> {
         .filter(|s| !s.is_empty())
 }
 
+#[inline(never)]
 fn emit_envelope(env: &ResponseEnvelope, as_json: bool) {
     if as_json {
         println!(

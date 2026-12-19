@@ -288,21 +288,14 @@ async fn probe_target(args: &Value, locale_pref: &str) -> ResponseEnvelope {
     {
         Ok(Ok(_stream)) => {
             let latency_ms = started.elapsed().as_millis() as u64;
-            ResponseEnvelope::build(
+            crate::offline::cli_build_env(
                 &LocaleCatalog::new(),
                 locale_pref,
-                EnvelopeInput {
-                    ok: true,
-                    code: ResponseCode::Ok,
-                    step_id: Some("probe_target".to_string()),
-                    retryable: false,
-                    facts: json!({ "host": host, "port": port, "reachable": true, "latency_ms": latency_ms }),
-                    message_key: MessageKey::DiagTcpProbeOk,
-                    params: params(&[("target", &target), ("latency_ms", &latency_ms.to_string())]),
-                    next_action_key: None,
-                    next_action_params: BTreeMap::new(),
-                    diagnostic: None,
-                },
+                ResponseCode::Ok,
+                ("probe_target", MessageKey::DiagTcpProbeOk),
+                json!({ "host": host, "port": port, "reachable": true, "latency_ms": latency_ms }),
+                &[("target", &target), ("latency_ms", &latency_ms.to_string())],
+                None,
             )
         }
         Ok(Err(err)) => probe_err(

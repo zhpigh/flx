@@ -7,11 +7,12 @@
 
 use flx_core::cjson as json;
 use flx_core::contains_forbidden_host_char;
-use flx_i18n::{LocaleCatalog, MessageKey, ResponseEnvelope, params};
+use flx_i18n::{LocaleCatalog, ResponseEnvelope};
 use flx_mesh::{ParsedPermanentCode, create_pairing_uri, parse_pairing_uri, parse_permanent_code};
 use serde_json::Value;
 
-use crate::handlers::{err_env, ok_env};
+use crate::handlers::err_env;
+use crate::handlers_util::ok_connected;
 use crate::handlers_wave8::now_unix_ms;
 use crate::runtime::DaemonRuntime;
 
@@ -19,12 +20,130 @@ fn now_unix_secs() -> u64 {
     now_unix_ms() / 1_000
 }
 
-pub(crate) async fn handle_pair_create(
+pub(crate) async fn handle_pair_v1_rpc(
+    is_inspect: bool,
     rt: &DaemonRuntime,
     catalog: &LocaleCatalog,
     locale_pref: &str,
     p: &Value,
 ) -> ResponseEnvelope {
+    if is_inspect {
+        if let Err(env) = crate::handlers_util::parse_trusted_ctx(
+            rt,
+            catalog,
+            locale_pref,
+            p,
+            ("pair.inspect", "pair.inspect"),
+            "untrusted_external cannot probe local pairing codes",
+        )
+        .await
+        {
+            return env;
+        }
+        let Some(raw) = p
+            .get("uri")
+            .or_else(|| p.get("code"))
+            .or_else(|| p.get("pair_link"))
+            .or_else(|| p.get("qr_payload"))
+            .and_then(Value::as_str)
+        else {
+            return crate::handlers_util::invalid_arg_env(
+                catalog,
+                locale_pref,
+                "pair.inspect",
+                "uri",
+                "missing pairing uri or short code",
+            );
+        };
+        let sv = rt.state_version().await;
+        if let Ok(perm) = parse_permanent_code(raw) {
+            return match perm {
+                ParsedPermanentCode::ShortCode(code) => {
+                    let mesh = rt.mesh.read().await;
+                    let matches_local = mesh
+                        .sovereign
+                        .verify_presented_code(mesh.identity(), &code)
+                        .is_ok();
+                    ok_connected(
+                        catalog,
+                        locale_pref,
+                        "pair.inspect",
+                        sv,
+                        json!({
+                            "state_version": sv,
+                            "valid": true,
+                            "code_kind": "short_code",
+                            "short_code": code,
+                            "matches_local_device": matches_local,
+                            "never_expires": true,
+                            "expires_at": 0,
+                            "expires_in_secs": 0,
+                            "auth_domain_separated": true,
+                        }),
+                    )
+                }
+                ParsedPermanentCode::Uri {
+                    kind,
+                    relay_url,
+                    pubkey_hex,
+                    pubkey_fingerprint,
+                    short_code,
+                    token_fingerprint_hex,
+                    routing_tag_hex,
+                    ..
+                } => ok_connected(
+                    catalog,
+                    locale_pref,
+                    "pair.inspect",
+                    sv,
+                    json!({
+                        "state_version": sv,
+                        "valid": true,
+                        "code_kind": kind,
+                        "relay_url": relay_url,
+                        "pubkey_hex": pubkey_hex,
+                        "pubkey_fingerprint": pubkey_fingerprint,
+                        "short_code": short_code,
+                        "token_fingerprint_sha256": token_fingerprint_hex,
+                        "routing_tag": routing_tag_hex,
+                        "never_expires": true,
+                        "expires_at": 0,
+                        "expires_in_secs": 0,
+                        "auth_domain_separated": true,
+                    }),
+                ),
+            };
+        }
+        let now = now_unix_secs();
+        return match parse_pairing_uri(raw, now) {
+            Ok(parsed) => ok_connected(
+                catalog,
+                locale_pref,
+                "pair.inspect",
+                sv,
+                json!({
+                    "state_version": sv,
+                    "valid": true,
+                    "relay_url": parsed.relay_url,
+                    "pubkey_hex": parsed.pubkey_hex,
+                    "pubkey_fingerprint": parsed.pubkey_fingerprint,
+                    "token_fingerprint_sha256": parsed.token_fingerprint_hex,
+                    "routing_tag": parsed.routing_tag_hex,
+                    "never_expires": false,
+                    "expires_at": parsed.expires_at,
+                    "expires_in_secs": parsed.expires_at.saturating_sub(now),
+                    "auth_domain_separated": true,
+                }),
+            ),
+            Err(err) => crate::handlers_util::invalid_arg_env(
+                catalog,
+                locale_pref,
+                "pair.inspect",
+                "uri",
+                &err.to_string(),
+            ),
+        };
+    }
     let reason = crate::handlers_util::param_str(p, "reason").unwrap_or("pair create");
     let (actor, ctx) = match crate::handlers_util::parse_trusted_ctx(
         rt,
@@ -91,12 +210,13 @@ pub(crate) async fn handle_pair_create(
             .audit_mutation(&actor, "pair_create", reason, audit_detail, &ctx)
             .await
         {
-            Ok(state_version) => ok_env(
+            Ok(sv) => ok_connected(
                 catalog,
                 locale_pref,
                 "pair.create",
+                sv,
                 json!({
-                    "state_version": state_version,
+                    "state_version": sv,
                     "device_node_id": perm.device_node_id,
                     "uri": perm.uri,
                     "pair_link": perm.pair_link,
@@ -115,8 +235,6 @@ pub(crate) async fn handle_pair_create(
                     "zero_audit_plaintext": true,
                     "auth_domain_separated": true,
                 }),
-                MessageKey::StatusConnected,
-                params(&[("version", &state_version.to_string())]),
             ),
             Err(err) => err_env(catalog, locale_pref, "pair.create", err),
         };
@@ -169,12 +287,13 @@ pub(crate) async fn handle_pair_create(
         .audit_mutation(&actor, "pair_create", reason, audit_detail, &ctx)
         .await
     {
-        Ok(state_version) => ok_env(
+        Ok(sv) => ok_connected(
             catalog,
             locale_pref,
             "pair.create",
+            sv,
             json!({
-                "state_version": state_version,
+                "state_version": sv,
                 "uri": created.uri,
                 "pair_link": created.uri,
                 "qr_payload": created.uri,
@@ -191,137 +310,7 @@ pub(crate) async fn handle_pair_create(
                 "zero_audit_plaintext": true,
                 "auth_domain_separated": true,
             }),
-            MessageKey::StatusConnected,
-            params(&[("version", &state_version.to_string())]),
         ),
         Err(err) => err_env(catalog, locale_pref, "pair.create", err),
-    }
-}
-
-pub(crate) async fn handle_pair_inspect(
-    rt: &DaemonRuntime,
-    catalog: &LocaleCatalog,
-    locale_pref: &str,
-    p: &Value,
-) -> ResponseEnvelope {
-    if let Err(env) = crate::handlers_util::parse_trusted_ctx(
-        rt,
-        catalog,
-        locale_pref,
-        p,
-        ("pair.inspect", "pair.inspect"),
-        "untrusted_external cannot probe local pairing codes",
-    )
-    .await
-    {
-        return env;
-    }
-    let Some(raw) = p
-        .get("uri")
-        .or_else(|| p.get("code"))
-        .or_else(|| p.get("pair_link"))
-        .or_else(|| p.get("qr_payload"))
-        .and_then(Value::as_str)
-    else {
-        return crate::handlers_util::invalid_arg_env(
-            catalog,
-            locale_pref,
-            "pair.inspect",
-            "uri",
-            "missing pairing uri or short code",
-        );
-    };
-
-    let sv = rt.state_version().await;
-    if let Ok(perm) = parse_permanent_code(raw) {
-        return match perm {
-            ParsedPermanentCode::ShortCode(code) => {
-                let mesh = rt.mesh.read().await;
-                let matches_local = mesh
-                    .sovereign
-                    .verify_presented_code(mesh.identity(), &code)
-                    .is_ok();
-                ok_env(
-                    catalog,
-                    locale_pref,
-                    "pair.inspect",
-                    json!({
-                        "state_version": sv,
-                        "valid": true,
-                        "code_kind": "short_code",
-                        "short_code": code,
-                        "matches_local_device": matches_local,
-                        "never_expires": true,
-                        "expires_at": 0,
-                        "expires_in_secs": 0,
-                        "auth_domain_separated": true,
-                    }),
-                    MessageKey::StatusConnected,
-                    params(&[("version", &sv.to_string())]),
-                )
-            }
-            ParsedPermanentCode::Uri {
-                kind,
-                relay_url,
-                pubkey_hex,
-                pubkey_fingerprint,
-                short_code,
-                token_fingerprint_hex,
-                routing_tag_hex,
-                ..
-            } => ok_env(
-                catalog,
-                locale_pref,
-                "pair.inspect",
-                json!({
-                    "state_version": sv,
-                    "valid": true,
-                    "code_kind": kind,
-                    "relay_url": relay_url,
-                    "pubkey_hex": pubkey_hex,
-                    "pubkey_fingerprint": pubkey_fingerprint,
-                    "short_code": short_code,
-                    "token_fingerprint_sha256": token_fingerprint_hex,
-                    "routing_tag": routing_tag_hex,
-                    "never_expires": true,
-                    "expires_at": 0,
-                    "expires_in_secs": 0,
-                    "auth_domain_separated": true,
-                }),
-                MessageKey::StatusConnected,
-                params(&[("version", &sv.to_string())]),
-            ),
-        };
-    }
-
-    let now = now_unix_secs();
-    match parse_pairing_uri(raw, now) {
-        Ok(parsed) => ok_env(
-            catalog,
-            locale_pref,
-            "pair.inspect",
-            json!({
-                "state_version": sv,
-                "valid": true,
-                "relay_url": parsed.relay_url,
-                "pubkey_hex": parsed.pubkey_hex,
-                "pubkey_fingerprint": parsed.pubkey_fingerprint,
-                "token_fingerprint_sha256": parsed.token_fingerprint_hex,
-                "routing_tag": parsed.routing_tag_hex,
-                "never_expires": false,
-                "expires_at": parsed.expires_at,
-                "expires_in_secs": parsed.expires_at.saturating_sub(now),
-                "auth_domain_separated": true,
-            }),
-            MessageKey::StatusConnected,
-            params(&[("version", &sv.to_string())]),
-        ),
-        Err(err) => crate::handlers_util::invalid_arg_env(
-            catalog,
-            locale_pref,
-            "pair.inspect",
-            "uri",
-            &err.to_string(),
-        ),
     }
 }

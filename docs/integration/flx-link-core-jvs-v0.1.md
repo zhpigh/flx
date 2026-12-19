@@ -571,6 +571,27 @@ Unified HTTP/HTTPS observability & rewrite control plane over the `0600` `flx.so
 
 ---
 
+## 6.15 Self-Evolving Routing Engine (`route.evolve_*`)
+
+- **Deterministic Pure-Integer Engine (`flx_core::AutoEvolveRoutingEngine`)**: zero floating-point/random jitter, bounded LRU capacity (`<= 256` targets, `<= 16` exits/target), locally distilling `(domain_or_app) -> (best_exit, ladder_tier, score, ttfb_ms, loss_bps, rst_count, sample_count, updated_at)` from real positive `ttfb_ms` (`1..=60000`, fake `0ms` rejected), `loss_bps` (`0..=10000`), TCP `rst_count`, and `dpi_intercepted` observations.
+- **Three Iron Laws**:
+  1. **0 ms Human Explicit Rule Absolute Priority**: any explicit human rule (process tree, domain, Geo, CIDR, ServicePack, Block, NodePolicy, Anti-Self-Lockout pin, or `Direct` mode) immediately supersedes auto-evolve preferences (`yielded_to_human_rule: true`, `evolve_applied: false`).
+  2. **Seamless Failover + Cooldown Hysteresis + `StrictHold`**: consecutive RSTs (`>= 2`), high loss (`>= 2500 bps`), or DPI interception immediately cools the failing exit with exponential backoff, escalates `ProtocolTier` (`quic_high_throughput` → `stealth_tcp_utls` → `covert_tunnel` → `fallback`), and switches to the healthiest alternate proxy exit without ever silently degrading to plaintext `direct` (`escaped_to_direct: false`).
+  3. **Full Observability + One-Click Reset + `0600` Persistence**: persisted atomically to `auto-evolve-routing.json` (`0600`, `.bak` recovery) with URL credentials, queries, paths, and fragments stripped (zero plaintext secrets).
+- **UDS JSON-RPC 2.0 (`0600`, `deny_unknown_fields`, fail-closed `untrusted_external`)**:
+  - `route.evolve_status`: returns `enabled`, `strict_hold`, `entry_count`, `total_observations`, `total_switches`, `total_failovers`, Top `preferences[]`, and optional live human-priority `resolved` decision for `target`.
+  - `route.evolve_observe`: ingests real `ttfb_ms`/`loss_bps`/`rst_count`/`dpi_intercepted` samples, synchronizes `ProtocolLadder` & `AdaptiveNodeScorer`, and returns `observation` + `effective_route`.
+  - `route.evolve_reset`: clears one normalized `target` or all distilled preferences with audited receipt (`cleared_count`, `remaining_count`).
+- **CLI & MCP Symmetry (Human-AI Parity)**:
+  ```bash
+  flxctl --json route evolve-status [--limit 50] [--target <domain|app:name>]
+  flxctl --json route evolve-reset [<target>] [--reason <text>]
+  flxctl --json route evolve-observe <target> --exit <node> --ttfb-ms <n> [--loss-bps <n>] [--rst-count <n>] [--dpi]
+  # MCP tools (read-only/safe): flx_route_evolve_status, flx_route_evolve_reset
+  ```
+
+---
+
 ## 7. Security & Taint Guardrails (Non-Negotiable)
 
 - **Actor Separation**: `actor_kind: "ai"` + `actor_id: "<id>"` is subject to Anti-Self-Lockout pins, 2PC dead-man's switch, ephemeral TTL overlays, and human preemption. Outbound feedback relay (`anonymous-relay`), local bundle export (`local-bundle`), and circle creation/mutation strictly require `Actor::Human`.

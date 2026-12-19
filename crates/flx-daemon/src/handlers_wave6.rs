@@ -10,7 +10,7 @@ use flx_proto::BootstrapResolver;
 use serde_json::Value;
 
 use crate::handlers::{err_env, ok_env};
-use crate::handlers_util::ok_connected;
+use crate::handlers_util::{merge_facts, ok_connected};
 use crate::runtime::DaemonRuntime;
 
 pub(crate) async fn handle_status(
@@ -47,41 +47,41 @@ pub(crate) async fn handle_status(
         .adaptive_scorer
         .summarize_subscription_health_with_registry(&nodes, &reg);
     let dns_health = rt.dns.watchdog_snapshot();
-    let mut facts = flx_core::jval(&status_snapshot);
-    if !facts.is_object() {
-        facts = flx_core::json_empty_obj();
-    }
-    if let Some(obj) = facts.as_object_mut() {
-        obj.insert(
-            "available_themes".into(),
-            json!([
-                "system",
-                "light",
-                "dark",
-                "midnight",
-                "warm-paper",
-                "high-contrast"
-            ]),
-        );
-        obj.insert(
-            "supported_locales_count".into(),
-            json!(GLOBAL_LOCALE_REGISTRY.len()),
-        );
-        obj.insert("mixed_listen".into(), json!(mixed_listen));
-        obj.insert("tun_capability".into(), json!(tun_cap));
-        obj.insert("sysproxy_enabled".into(), json!(sysproxy_enabled));
-        obj.insert("last_rtt_ms".into(), json!(last_rtt_ms));
-        obj.insert(
-            "selected_outbound_latency".into(),
-            json!(selected_outbound_latency),
-        );
-        obj.insert(
-            "quarantined_count".into(),
-            json!(sub_health.quarantined_count),
-        );
-        obj.insert("healthy_count".into(), json!(sub_health.healthy_count));
-        obj.insert("dns_health".into(), json!(dns_health));
-    }
+    let sv = status_snapshot.state_version;
+    let facts = merge_facts(
+        sv,
+        None,
+        flx_core::jval(&status_snapshot),
+        &[
+            (
+                "available_themes",
+                json!([
+                    "system",
+                    "light",
+                    "dark",
+                    "midnight",
+                    "warm-paper",
+                    "high-contrast"
+                ]),
+            ),
+            (
+                "supported_locales_count",
+                json!(GLOBAL_LOCALE_REGISTRY.len()),
+            ),
+            ("mixed_listen", json!(mixed_listen)),
+            ("tun_capability", json!(tun_cap)),
+            ("sysproxy_enabled", json!(sysproxy_enabled)),
+            ("last_rtt_ms", json!(last_rtt_ms)),
+            (
+                "selected_outbound_latency",
+                json!(selected_outbound_latency),
+            ),
+            ("quarantined_count", json!(sub_health.quarantined_count)),
+            ("healthy_count", json!(sub_health.healthy_count)),
+            ("dns_health", json!(dns_health)),
+        ],
+        &[],
+    );
     ok_env(
         catalog,
         locale_pref,
@@ -95,53 +95,46 @@ pub(crate) async fn handle_status(
     )
 }
 
-pub(crate) async fn handle_sysproxy_status(
-    rt: &DaemonRuntime,
-    catalog: &LocaleCatalog,
-    locale_pref: &str,
-) -> ResponseEnvelope {
-    let sv = rt.state_version().await;
-    let probe = OsSysProxyDriver::default().probe_live();
-    let snap_path = rt.sysproxy_snapshot_path();
-    let snap_file = ProxySnapshotFile::new(&snap_path);
-    let persisted = snap_file.load().ok().flatten();
-    let managed_active = rt
-        .sysproxy
-        .lock()
-        .ok()
-        .and_then(|g| g.as_ref().map(|m| m.is_active()))
-        .unwrap_or(false);
-
-    let (probe_ok, probe_val, probe_err) = match probe {
-        Ok(p) => (true, flx_core::jval(&p), None),
-        Err(e) => (false, Value::Null, Some(e.to_string())),
-    };
-
-    ok_connected(
-        catalog,
-        locale_pref,
-        "sysproxy.status",
-        sv,
-        json!({
-            "state_version": sv,
-            "managed_active": managed_active,
-            "probe_ok": probe_ok,
-            "probe": probe_val,
-            "probe_error": probe_err,
-            "snapshot_path": snap_path.display().to_string(),
-            "snapshot_present": persisted.is_some(),
-            "snapshot_record": persisted,
-            "startup_recovered": rt.sysproxy_startup_recovered(),
-        }),
-    )
-}
-
-pub(crate) async fn handle_sysproxy_restore(
+pub(crate) async fn handle_sysproxy_rpc(
+    is_restore: bool,
     rt: &DaemonRuntime,
     catalog: &LocaleCatalog,
     locale_pref: &str,
     p: &Value,
 ) -> ResponseEnvelope {
+    if !is_restore {
+        let sv = rt.state_version().await;
+        let probe = OsSysProxyDriver::default().probe_live();
+        let snap_path = rt.sysproxy_snapshot_path();
+        let persisted = ProxySnapshotFile::new(&snap_path).load().ok().flatten();
+        let managed_active = rt
+            .sysproxy
+            .lock()
+            .ok()
+            .and_then(|g| g.as_ref().map(|m| m.is_active()))
+            .unwrap_or(false);
+        let (probe_ok, probe_val, probe_err) = match probe {
+            Ok(p) => (true, flx_core::jval(&p), None),
+            Err(e) => (false, Value::Null, Some(e.to_string())),
+        };
+        return ok_connected(
+            catalog,
+            locale_pref,
+            "sysproxy.status",
+            sv,
+            json!({
+                "state_version": sv,
+                "managed_active": managed_active,
+                "probe_ok": probe_ok,
+                "probe": probe_val,
+                "probe_error": probe_err,
+                "snapshot_path": snap_path.display().to_string(),
+                "snapshot_present": persisted.is_some(),
+                "snapshot_record": persisted,
+                "startup_recovered": rt.sysproxy_startup_recovered(),
+            }),
+        );
+    }
     let reason = crate::handlers_util::param_str(p, "reason").unwrap_or("sysproxy restore");
     let (actor, ctx) = match crate::handlers_util::parse_trusted_ctx(
         rt,
@@ -156,7 +149,6 @@ pub(crate) async fn handle_sysproxy_restore(
         Ok(v) => v,
         Err(env) => return env,
     };
-
     match rt.restore_sysproxy() {
         Ok(restored) => {
             let snap_path = rt.sysproxy_snapshot_path();
@@ -175,13 +167,13 @@ pub(crate) async fn handle_sysproxy_restore(
                 )
                 .await
             {
-                Ok(state_version) => ok_connected(
+                Ok(sv) => ok_connected(
                     catalog,
                     locale_pref,
                     "sysproxy.restore",
-                    state_version,
+                    sv,
                     json!({
-                        "state_version": state_version,
+                        "state_version": sv,
                         "restored": restored,
                         "snapshot_path": snap_path.display().to_string(),
                         "snapshot_present": snapshot_present,

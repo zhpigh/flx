@@ -157,6 +157,7 @@ fn extract_globals(raw: &[String]) -> Result<(Globals, Vec<String>), CliParseErr
     Ok((g, rest))
 }
 
+#[inline(never)]
 pub fn parse_cli_args(raw: &[String]) -> Result<Cli, CliParseError> {
     let (g, rest) = extract_globals(raw)?;
     let Some((cmd_name, sub_args)) = rest.split_first() else {
@@ -185,6 +186,7 @@ pub fn parse_cli_args(raw: &[String]) -> Result<Cli, CliParseError> {
     })
 }
 
+#[inline(never)]
 fn parse_command(name: &str, args: &[String]) -> Result<Commands, CliParseError> {
     let mut cur = Cursor::new(args);
     let mut pos: Vec<String> = Vec::new();

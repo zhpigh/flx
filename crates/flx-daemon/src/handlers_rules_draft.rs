@@ -23,14 +23,7 @@ use crate::runtime::DaemonRuntime;
 use crate::sync_pipe::rpc_parse::validate_actor_kind;
 use crate::tunnel::guard::contains_control_or_invisible;
 
-const RPC_META_KEYS: &[&str] = &[
-    "actor_kind",
-    "actor_id",
-    "client_plane",
-    "qos_class",
-    "trust",
-    "locale",
-];
+use crate::handlers_util::RPC_META_KEYS;
 const RULE_DRAFT_KEYS: &[&str] = &[
     "prompt",
     "condition",
@@ -84,208 +77,197 @@ fn parse_rule_draft_input(p: &Value) -> Result<RuleDraftInput, GuardrailError> {
     })
 }
 
-pub(crate) async fn handle_rules_draft(
+pub(crate) async fn handle_rules_aux_rpc(
+    op: u8,
     rt: &DaemonRuntime,
     catalog: &LocaleCatalog,
     locale_pref: &str,
     p: &Value,
 ) -> ResponseEnvelope {
-    const STEP: &str = "rules.draft";
-    if let Err(err) = validate_actor_kind(p) {
-        return err_env(catalog, locale_pref, STEP, err);
-    }
-    if let Some(env) = check_trusted_read(rt, catalog, locale_pref, STEP, p).await {
-        return env;
-    }
-    let input = match parse_rule_draft_input(p) {
-        Ok(v) => v,
-        Err(err) => return err_env(catalog, locale_pref, STEP, err),
+    let step = match op {
+        0 => "rules.draft",
+        1 => "rules.geosite_status",
+        _ => "rules.geosite_update",
     };
-    let mut preview = match build_rule_draft_preview(input) {
-        Ok(v) => v,
-        Err(err) => return err_env(catalog, locale_pref, STEP, err),
-    };
-
-    let snap = rt.cp.routing_snapshot().await;
-    let latency_cache = rt.latency_cache.read().await.clone();
-    let failed_nodes = rt.failed_nodes.read().await.clone();
-    let selection = resolve_policy_target_adaptive(
-        &preview.outbound,
-        &snap.nodes,
-        &latency_cache,
-        &failed_nodes,
-        &rt.adaptive_scorer,
-    );
-    let outbound_available = !selection.fail_closed;
-    if selection.fail_closed {
-        preview.warnings.push("outbound_unavailable".to_string());
-    }
-
-    ok_connected(
-        catalog,
-        locale_pref,
-        STEP,
-        snap.state_version,
-        json!({
-            "state_version": snap.state_version,
-            "preview_only": true,
-            "requires_human_apply": true,
-            "outbound_available": outbound_available,
-            "resolved_outbound": selection.resolved_outbound,
-            "draft": preview,
-        }),
-    )
-}
-
-pub(crate) async fn handle_rules_geosite_status(
-    rt: &DaemonRuntime,
-    catalog: &LocaleCatalog,
-    locale_pref: &str,
-    p: &Value,
-) -> ResponseEnvelope {
-    const STEP: &str = "rules.geosite_status";
-    if let Some(env) = check_trusted_read(rt, catalog, locale_pref, STEP, p).await {
-        return env;
-    }
-    if let Err(err) = JsonObj::from_value(p, true)
-        .and_then(|o| o.deny_unknown(&["query_domain", "query_ip"], RPC_META_KEYS))
-    {
-        return err_env(catalog, locale_pref, STEP, err);
-    }
-    let snap = rt.wave18.geo_pack.snapshot();
-    let status = snap.status_view();
-    let matched_domain_tag = match p.get("query_domain") {
-        None | Some(Value::Null) => None,
-        Some(Value::String(dom)) => snap.lookup_domain(dom).map(String::from),
-        Some(_) => {
-            return crate::handlers_util::invalid_arg_env(
+    match op {
+        0 => {
+            if let Err(err) = validate_actor_kind(p) {
+                return err_env(catalog, locale_pref, step, err);
+            }
+            if let Some(env) = check_trusted_read(rt, catalog, locale_pref, step, p).await {
+                return env;
+            }
+            let input = match parse_rule_draft_input(p) {
+                Ok(v) => v,
+                Err(err) => return err_env(catalog, locale_pref, step, err),
+            };
+            let mut preview = match build_rule_draft_preview(input) {
+                Ok(v) => v,
+                Err(err) => return err_env(catalog, locale_pref, step, err),
+            };
+            let snap = rt.routing_snapshot().await;
+            let latency_cache = rt.latency_cache.read().await.clone();
+            let failed_nodes = rt.failed_nodes.read().await.clone();
+            let selection = resolve_policy_target_adaptive(
+                &preview.outbound,
+                &snap.nodes,
+                &latency_cache,
+                &failed_nodes,
+                &rt.adaptive_scorer,
+            );
+            let outbound_available = !selection.fail_closed;
+            if selection.fail_closed {
+                preview.warnings.push("outbound_unavailable".to_string());
+            }
+            ok_connected(
                 catalog,
                 locale_pref,
-                STEP,
-                "query_domain",
-                "query_domain must be a string",
-            );
+                step,
+                snap.state_version,
+                json!({
+                    "state_version": snap.state_version,
+                    "preview_only": true,
+                    "requires_human_apply": true,
+                    "outbound_available": outbound_available,
+                    "resolved_outbound": selection.resolved_outbound,
+                    "draft": preview,
+                }),
+            )
         }
-    };
-    let matched_ip_tag = match p.get("query_ip") {
-        None | Some(Value::Null) => None,
-        Some(Value::String(ip_s)) => {
-            let Ok(ip) = ip_s.trim().parse::<IpAddr>() else {
+        1 => {
+            if let Some(env) = check_trusted_read(rt, catalog, locale_pref, step, p).await {
+                return env;
+            }
+            if let Err(err) = JsonObj::from_value(p, true)
+                .and_then(|o| o.deny_unknown(&["query_domain", "query_ip"], RPC_META_KEYS))
+            {
+                return err_env(catalog, locale_pref, step, err);
+            }
+            let snap = rt.wave18.geo_pack.snapshot();
+            let status = snap.status_view();
+            let matched_domain_tag = match p.get("query_domain") {
+                None | Some(Value::Null) => None,
+                Some(Value::String(dom)) => snap.lookup_domain(dom).map(String::from),
+                Some(_) => {
+                    return crate::handlers_util::invalid_arg_env(
+                        catalog,
+                        locale_pref,
+                        step,
+                        "query_domain",
+                        "query_domain must be a string",
+                    );
+                }
+            };
+            let matched_ip_tag = match p.get("query_ip") {
+                None | Some(Value::Null) => None,
+                Some(Value::String(ip_s)) => {
+                    let Ok(ip) = ip_s.trim().parse::<IpAddr>() else {
+                        return crate::handlers_util::invalid_arg_env(
+                            catalog,
+                            locale_pref,
+                            step,
+                            "query_ip",
+                            ip_s,
+                        );
+                    };
+                    snap.lookup_ip(ip).map(String::from)
+                }
+                Some(_) => {
+                    return crate::handlers_util::invalid_arg_env(
+                        catalog,
+                        locale_pref,
+                        step,
+                        "query_ip",
+                        "query_ip must be an IP string",
+                    );
+                }
+            };
+            let sv = rt.state_version().await;
+            ok_connected(
+                catalog,
+                locale_pref,
+                step,
+                sv,
+                json!({
+                    "state_version": sv,
+                    "geosite": status,
+                    "matched_domain_tag": matched_domain_tag,
+                    "matched_ip_tag": matched_ip_tag,
+                }),
+            )
+        }
+        _ => {
+            let actor = parse_actor(p);
+            let ctx = match parse_plane_context(p) {
+                Ok(c) => c,
+                Err(err) => return err_env(catalog, locale_pref, step, err),
+            };
+            if ctx.trust.is_untrusted() {
+                return crate::handlers_util::reject_untrusted_env(
+                    rt,
+                    catalog,
+                    locale_pref,
+                    &actor,
+                    (step, "geosite update"),
+                    "untrusted_external cannot trigger GeoIP/GeoSite hot-reload",
+                    &ctx,
+                )
+                .await;
+            }
+            if let Err(err) = JsonObj::from_value(p, false).and_then(|o| {
+                o.deny_unknown(
+                    &[
+                        "url",
+                        "expected_sha256",
+                        "force",
+                        "interval_secs",
+                        "timeout_secs",
+                    ],
+                    RPC_META_KEYS,
+                )
+            }) {
+                return err_env(catalog, locale_pref, step, err);
+            }
+            let Some(url) = crate::handlers_util::param_str(p, "url")
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+            else {
                 return crate::handlers_util::invalid_arg_env(
                     catalog,
                     locale_pref,
-                    STEP,
-                    "query_ip",
-                    ip_s,
+                    step,
+                    "url",
+                    "url is required for rules.geosite_update",
                 );
             };
-            snap.lookup_ip(ip).map(String::from)
-        }
-        Some(_) => {
-            return crate::handlers_util::invalid_arg_env(
+            let expected_sha256 = crate::handlers_util::param_str(p, "expected_sha256")
+                .map(str::trim)
+                .filter(|s| !s.is_empty());
+            let force = p.get("force").and_then(Value::as_bool).unwrap_or(true);
+            let interval_secs = p
+                .get("interval_secs")
+                .and_then(Value::as_u64)
+                .unwrap_or(DEFAULT_GEO_UPDATE_INTERVAL_SECS);
+            let timeout_secs = p.get("timeout_secs").and_then(Value::as_u64).unwrap_or(15);
+            let resolver = BootstrapResolver::global();
+            let report = bootstrap_or_update_geo_pack(
+                rt,
+                url,
+                expected_sha256,
+                force,
+                interval_secs,
+                timeout_secs,
+                &resolver,
+            )
+            .await;
+            let sv = rt.state_version().await;
+            ok_connected(
                 catalog,
                 locale_pref,
-                STEP,
-                "query_ip",
-                "query_ip must be an IP string",
-            );
+                step,
+                sv,
+                json!({ "state_version": sv, "update": report }),
+            )
         }
-    };
-    let state_version = rt.state_version().await;
-    ok_connected(
-        catalog,
-        locale_pref,
-        STEP,
-        state_version,
-        json!({
-            "state_version": state_version,
-            "geosite": status,
-            "matched_domain_tag": matched_domain_tag,
-            "matched_ip_tag": matched_ip_tag,
-        }),
-    )
-}
-
-pub(crate) async fn handle_rules_geosite_update(
-    rt: &DaemonRuntime,
-    catalog: &LocaleCatalog,
-    locale_pref: &str,
-    p: &Value,
-) -> ResponseEnvelope {
-    const STEP: &str = "rules.geosite_update";
-    let actor = parse_actor(p);
-    let ctx = match parse_plane_context(p) {
-        Ok(c) => c,
-        Err(err) => return err_env(catalog, locale_pref, STEP, err),
-    };
-    if ctx.trust.is_untrusted() {
-        return crate::handlers_util::reject_untrusted_env(
-            rt,
-            catalog,
-            locale_pref,
-            &actor,
-            (STEP, "geosite update"),
-            "untrusted_external cannot trigger GeoIP/GeoSite hot-reload",
-            &ctx,
-        )
-        .await;
     }
-    if let Err(err) = JsonObj::from_value(p, false).and_then(|o| {
-        o.deny_unknown(
-            &[
-                "url",
-                "expected_sha256",
-                "force",
-                "interval_secs",
-                "timeout_secs",
-            ],
-            RPC_META_KEYS,
-        )
-    }) {
-        return err_env(catalog, locale_pref, STEP, err);
-    }
-    let Some(url) = crate::handlers_util::param_str(p, "url")
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-    else {
-        return crate::handlers_util::invalid_arg_env(
-            catalog,
-            locale_pref,
-            STEP,
-            "url",
-            "url is required for rules.geosite_update",
-        );
-    };
-    let expected_sha256 = crate::handlers_util::param_str(p, "expected_sha256")
-        .map(str::trim)
-        .filter(|s| !s.is_empty());
-    let force = p.get("force").and_then(Value::as_bool).unwrap_or(true);
-    let interval_secs = p
-        .get("interval_secs")
-        .and_then(Value::as_u64)
-        .unwrap_or(DEFAULT_GEO_UPDATE_INTERVAL_SECS);
-    let timeout_secs = p.get("timeout_secs").and_then(Value::as_u64).unwrap_or(15);
-
-    let resolver = BootstrapResolver::global();
-    let report = bootstrap_or_update_geo_pack(
-        rt,
-        url,
-        expected_sha256,
-        force,
-        interval_secs,
-        timeout_secs,
-        &resolver,
-    )
-    .await;
-    let state_version = rt.state_version().await;
-    ok_connected(
-        catalog,
-        locale_pref,
-        STEP,
-        state_version,
-        json!({
-            "state_version": state_version,
-            "update": report,
-        }),
-    )
 }

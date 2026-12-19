@@ -4,13 +4,22 @@ use std::pin::Pin;
 
 use flx_core::cjson as json;
 use flx_core::{
-    Actor, ChangeOutcome, ClientPlane, ControlPlane, GuardrailError, PlaneContext, ProbeLatency,
-    QosClass, TrustLevel,
+    Actor, ChangeOutcome, ClientPlane, GuardrailError, PlaneContext, ProbeLatency, QosClass,
+    TrustLevel,
 };
 use flx_i18n::{EnvelopeInput, LocaleCatalog, MessageKey, ResponseCode, ResponseEnvelope, params};
 use serde_json::Value;
 
 use crate::runtime::DaemonRuntime;
+
+pub(crate) const RPC_META_KEYS: &[&str] = &[
+    "actor_kind",
+    "actor_id",
+    "client_plane",
+    "qos_class",
+    "trust",
+    "locale",
+];
 
 #[inline(never)]
 pub(crate) fn outcome_to_envelope(
@@ -140,20 +149,46 @@ pub(crate) fn ok_env(
 }
 
 #[inline(never)]
+pub(crate) fn merge_facts(
+    sv: u64,
+    schema: Option<&str>,
+    base: Value,
+    extra: &[(&str, Value)],
+    null_defaults: &[&str],
+) -> Value {
+    let mut map = match base {
+        Value::Object(m) => m,
+        _ => serde_json::Map::new(),
+    };
+    map.insert("state_version".into(), Value::from(sv));
+    if let Some(s) = schema {
+        map.insert("schema_version".into(), Value::String(s.into()));
+    }
+    for (k, v) in extra {
+        map.insert((*k).into(), v.clone());
+    }
+    for k in null_defaults {
+        map.entry((*k).to_string()).or_insert(Value::Null);
+    }
+    Value::Object(map)
+}
+
+#[inline(never)]
 pub(crate) fn ok_connected(
-    catalog: &LocaleCatalog,
-    locale_pref: &str,
-    step_id: &str,
-    state_version: u64,
+    cat: &LocaleCatalog,
+    loc: &str,
+    step: &str,
+    sv: u64,
     facts: Value,
 ) -> ResponseEnvelope {
+    let vs = sv.to_string();
     ok_env(
-        catalog,
-        locale_pref,
-        step_id,
+        cat,
+        loc,
+        step,
         facts,
         MessageKey::StatusConnected,
-        params(&[("version", &state_version.to_string())]),
+        params(&[("version", &vs)]),
     )
 }
 
@@ -310,81 +345,51 @@ pub(crate) fn param_opt_str_strict<'a>(
     }
 }
 
-pub(crate) async fn handle_nodes_list(
+pub(crate) async fn handle_simple_list(
+    op: u8,
     rt: &DaemonRuntime,
-    catalog: &LocaleCatalog,
-    locale_pref: &str,
-    state_version: u64,
+    cat: &LocaleCatalog,
+    loc: &str,
+    sv: u64,
 ) -> ResponseEnvelope {
-    let mut nodes = rt.list_nodes().await;
-    let cache = rt.latency_cache.read().await;
-    let probe_cache = rt.probe_status_cache.read().await;
-    let mut redacted = Vec::with_capacity(nodes.len());
-    for node in &mut nodes {
-        node.last_rtt_ms = cache.get(&node.name).copied().filter(|&ms| ms >= 1);
-        let mut view = flx_core::jval(&node.to_redacted_view());
-        if let Some(obj) = view.as_object_mut() {
-            let status = probe_cache
-                .get(&node.name)
-                .copied()
-                .unwrap_or(ProbeLatency::Untested);
-            obj.insert("probe_latency".into(), flx_core::jval(&status));
+    let (step, facts) = match op {
+        0 => {
+            let mut nodes = rt.list_nodes().await;
+            let cache = rt.latency_cache.read().await;
+            let probe_cache = rt.probe_status_cache.read().await;
+            let mut redacted = Vec::with_capacity(nodes.len());
+            for node in &mut nodes {
+                node.last_rtt_ms = cache.get(&node.name).copied().filter(|&ms| ms >= 1);
+                let mut view = flx_core::jval(&node.to_redacted_view());
+                if let Some(obj) = view.as_object_mut() {
+                    let st = probe_cache
+                        .get(&node.name)
+                        .copied()
+                        .unwrap_or(ProbeLatency::Untested);
+                    obj.insert("probe_latency".into(), flx_core::jval(&st));
+                }
+                redacted.push(view);
+            }
+            (
+                "nodes.list",
+                json!({ "state_version": sv, "nodes": redacted }),
+            )
         }
-        redacted.push(view);
-    }
-    ok_connected(
-        catalog,
-        locale_pref,
-        "nodes.list",
-        state_version,
-        json!({ "state_version": state_version, "nodes": redacted }),
-    )
-}
-
-pub(crate) async fn handle_lease_list(
-    cp: &ControlPlane,
-    cat: &LocaleCatalog,
-    loc: &str,
-    sv: u64,
-) -> ResponseEnvelope {
-    let leases = cp.list_leases().await;
-    ok_connected(
-        cat,
-        loc,
-        "lease.list",
-        sv,
-        json!({ "state_version": sv, "leases": leases }),
-    )
-}
-
-pub(crate) async fn handle_isolated_proxy_list(
-    cp: &ControlPlane,
-    cat: &LocaleCatalog,
-    loc: &str,
-    sv: u64,
-) -> ResponseEnvelope {
-    let proxies = cp.list_isolated_proxies().await;
-    ok_connected(
-        cat,
-        loc,
-        "isolated_proxy.list",
-        sv,
-        json!({ "state_version": sv, "proxies": proxies }),
-    )
-}
-
-pub(crate) async fn handle_audit_list(
-    cp: &ControlPlane,
-    cat: &LocaleCatalog,
-    loc: &str,
-    sv: u64,
-) -> ResponseEnvelope {
-    let audit = cp.audit_log().await;
-    ok_connected(
-        cat,
-        loc,
-        "audit.list",
-        sv,
-        json!({ "state_version": sv, "entries": audit }),
-    )
+        1 => {
+            let v = rt.cp.list_leases().await;
+            ("lease.list", json!({ "state_version": sv, "leases": v }))
+        }
+        2 => {
+            let v = rt.cp.list_isolated_proxies().await;
+            (
+                "isolated_proxy.list",
+                json!({ "state_version": sv, "proxies": v }),
+            )
+        }
+        _ => {
+            let v = rt.cp.audit_log().await;
+            ("audit.list", json!({ "state_version": sv, "entries": v }))
+        }
+    };
+    ok_connected(cat, loc, step, sv, facts)
 }

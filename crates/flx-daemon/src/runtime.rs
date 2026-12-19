@@ -12,9 +12,9 @@ use flx_capture::{
 #[path = "runtime_sysproxy.rs"]
 mod sysproxy_ops;
 use flx_core::{
-    AdaptiveNodeScorer, AtomicRuleSet, CaptureEngine, ControlPlane, EwmaAutoFailoverEngine,
-    Outbound, OutboundNode, ProbeLatency, ProtocolLadder, RoutingMode, RuleSet, SubscriptionMeta,
-    UnifiedDnsEngine, WifiGuardPolicy, build_region_member_groups,
+    AdaptiveNodeScorer, AtomicRuleSet, AutoEvolveRoutingEngine, CaptureEngine, ControlPlane,
+    EwmaAutoFailoverEngine, Outbound, OutboundNode, ProbeLatency, ProtocolLadder, RoutingMode,
+    RuleSet, SubscriptionMeta, UnifiedDnsEngine, WifiGuardPolicy, build_region_member_groups,
 };
 use flx_heal::SelfHealEngine;
 use flx_mesh::MeshEngine;
@@ -74,6 +74,8 @@ pub struct DaemonRuntime {
     pub adaptive_scorer: Arc<AdaptiveNodeScorer>,
     pub failover: Arc<EwmaAutoFailoverEngine>,
     pub protocol_ladder: Arc<ProtocolLadder>,
+    pub auto_evolve: Arc<AutoEvolveRoutingEngine>,
+    pub auto_evolve_path: Arc<Mutex<Option<PathBuf>>>,
     pub dns: Arc<UnifiedDnsEngine>,
     pub subscriptions: Arc<RwLock<Vec<SubscriptionMeta>>>,
     pub subscriptions_path: Arc<Mutex<Option<PathBuf>>>,
@@ -146,6 +148,8 @@ impl DaemonRuntime {
             adaptive_scorer: Arc::new(AdaptiveNodeScorer::new()),
             failover: Arc::new(EwmaAutoFailoverEngine::default()),
             protocol_ladder: Arc::new(ProtocolLadder::new()),
+            auto_evolve: Arc::new(AutoEvolveRoutingEngine::default()),
+            auto_evolve_path: Arc::new(Mutex::new(None)),
             dns,
             subscriptions: Arc::new(RwLock::new(Vec::new())),
             subscriptions_path: Arc::new(Mutex::new(None)),

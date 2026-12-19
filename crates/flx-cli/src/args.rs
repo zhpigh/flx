@@ -76,9 +76,7 @@ pub enum Commands {
         method: &'static str,
         params: serde_json::Value,
     },
-    Sync(Box<SyncCommands>),
-    Stream(Box<crate::args_parse_stream::StreamCommands>),
-    Transfer(Box<crate::args_parse_transfer::TransferCommands>),
+    BlobRpc(Box<BlobRpcCmd>),
     Feedback {
         action: Box<FeedbackCommands>,
     },
@@ -146,27 +144,15 @@ pub enum FeedbackCommands {
         consent: bool,
         offline: bool,
     },
-    Friction {
-        tool: String,
-        summary: String,
-        category: String,
-        error_code: Option<String>,
-        latency_ms: Option<u64>,
-        retries: u32,
-        list: bool,
-    },
-    Crash {
-        dismiss: bool,
-    },
 }
 
-pub enum SyncCiphertextSource {
+pub enum BlobSource {
     File(String),
     Stdin,
     Inline(String),
 }
 
-impl std::fmt::Debug for SyncCiphertextSource {
+impl std::fmt::Debug for BlobSource {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Self::File(path) => f.debug_tuple("File").field(path).finish(),
@@ -177,17 +163,13 @@ impl std::fmt::Debug for SyncCiphertextSource {
 }
 
 #[derive(Debug)]
-pub enum SyncCommands {
-    Send {
-        topic: String,
-        circle_id: Option<String>,
-        target_peer_id: Option<String>,
-        msg_id: String,
-        ciphertext_source: SyncCiphertextSource,
-        raw_bytes: bool,
-        ttl_sec: Option<u64>,
-        require_online: bool,
-        actor: String,
-        actor_id: String,
-    },
+pub struct BlobRpcCmd {
+    pub method: &'static str,
+    pub field: &'static str,
+    pub params: serde_json::Value,
+    pub source: BlobSource,
+    pub raw_bytes: bool,
+    pub max_raw_bytes: usize,
+    pub max_b64_bytes: usize,
+    pub fill_chunk_sha256: bool,
 }

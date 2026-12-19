@@ -4,7 +4,9 @@
 use std::future::Future;
 use std::pin::Pin;
 
-use flx_core::{Actor, GuardrailError, OutboundNode, PlaneContext, StatusView};
+use flx_core::{
+    Actor, GuardrailError, OutboundNode, PlaneContext, RoutingSnapshot, StatusView, UserRouteRule,
+};
 use flx_i18n::{LocaleCatalog, ResponseEnvelope};
 use serde_json::Value;
 
@@ -37,6 +39,24 @@ impl DaemonRuntime {
     #[inline(never)]
     pub(crate) fn list_nodes(&self) -> BoxFut<'_, Vec<OutboundNode>> {
         Box::pin(async move { self.cp.list_nodes().await })
+    }
+
+    /// Fetch compiled routing snapshot through one shared boxed future.
+    #[inline(never)]
+    pub(crate) fn routing_snapshot(&self) -> BoxFut<'_, RoutingSnapshot> {
+        Box::pin(async move { self.cp.routing_snapshot().await })
+    }
+
+    /// Fetch user routing rules through one shared boxed future.
+    #[inline(never)]
+    pub(crate) fn list_user_rules(&self) -> BoxFut<'_, Vec<UserRouteRule>> {
+        Box::pin(async move { self.cp.list_user_rules().await })
+    }
+
+    /// Fetch local mesh peer ID through one shared boxed future.
+    #[inline(never)]
+    pub(crate) fn local_peer_id(&self) -> BoxFut<'_, String> {
+        Box::pin(async move { self.mesh.read().await.identity().node_id().to_string() })
     }
 
     /// Record an audited mutation through one shared boxed future across all mutating handlers.

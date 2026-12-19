@@ -220,7 +220,7 @@ async fn start_daemon_inner(
         if let Ok(mut g) = runtime.wifi_guard_path.lock() {
             *g = Some(wifi_path);
         }
-        init_wave18_persistence(&runtime, base_dir).await?;
+        Box::pin(init_wave18_persistence(&runtime, base_dir)).await?;
     }
     let state_parent = if is_win_pipe {
         config.token_file.parent()
@@ -238,13 +238,20 @@ async fn start_daemon_inner(
         runtime.transfer.set_sandbox_root(parent.join("transfers"));
         runtime.feedback.configure_base_dir(parent);
     }
+    let evolve_base = config
+        .profile_path
+        .as_deref()
+        .and_then(|p| p.parent())
+        .filter(|p| !p.as_os_str().is_empty())
+        .or(state_parent);
+    crate::handlers_wave89b_auto_evolve::init_auto_evolve_persistence(&runtime, evolve_base)?;
     if let Some(driver) = sysproxy_driver {
         runtime.set_sysproxy_driver_override(driver);
     }
-    runtime.audit_startup_sysproxy_recovery().await;
-    runtime.audit_startup_utun_recovery().await;
+    Box::pin(runtime.audit_startup_sysproxy_recovery()).await;
+    Box::pin(runtime.audit_startup_utun_recovery()).await;
     let mixed_listen_addr = if let Some(bind_addr) = config.mixed_listen_addr {
-        Some(runtime.start_mixed_inbound(bind_addr).await?)
+        Some(Box::pin(runtime.start_mixed_inbound(bind_addr)).await?)
     } else {
         None
     };

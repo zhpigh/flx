@@ -131,11 +131,11 @@ async fn mcp_stdio_subprocess_full_9_tool_e2e() {
     }));
     assert_eq!(init["result"]["serverInfo"]["name"], "flxctl-mcp");
 
-    // 2. tools/list must expose all 32 required tools (Wave 1-87A)
+    // 2. tools/list must expose all 34 required tools (Wave 1-89B)
     let list =
         send_recv(json!({ "jsonrpc": "2.0", "id": 2, "method": "tools/list", "params": {} }));
     let tools = list["result"]["tools"].as_array().unwrap();
-    assert_eq!(tools.len(), 32);
+    assert_eq!(tools.len(), 34);
     let names: Vec<&str> = tools.iter().map(|t| t["name"].as_str().unwrap()).collect();
     for expected in concat!(
         "flx_status,flx_list_nodes,flx_probe_target,flx_diagnose,flx_switch_mode,flx_select_node,",
@@ -143,7 +143,8 @@ async fn mcp_stdio_subprocess_full_9_tool_e2e() {
         "flx_mesh_expose,flx_intent_connect,flx_liquid_status,flx_liquid_route,flx_feedback_preview,",
         "flx_feedback_submit,flx_feedback_crash_pending,flx_feedback_crash_dismiss,flx_feedback_report_friction,",
         "flx_l1_observability,flx_capture_waterfall,flx_capture_rewrite_list,flx_capture_replay,flx_capture_export_har,",
-        "flx_rules_list,flx_rules_test,flx_rules_draft,flx_geo_status,flx_dns_explain_split,flx_dns_cache_stats"
+        "flx_rules_list,flx_rules_test,flx_rules_draft,flx_geo_status,flx_dns_explain_split,flx_dns_cache_stats,",
+        "flx_route_evolve_status,flx_route_evolve_reset"
     )
     .split(',')
     {

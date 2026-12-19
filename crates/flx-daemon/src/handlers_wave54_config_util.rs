@@ -12,14 +12,7 @@ use flx_core::{GuardrailError, JsonObj};
 use flx_i18n::{EnvelopeInput, LocaleCatalog, MessageKey, ResponseCode, ResponseEnvelope, params};
 use serde_json::Value;
 
-const RPC_META_KEYS: &[&str] = &[
-    "actor_kind",
-    "actor_id",
-    "client_plane",
-    "qos_class",
-    "trust",
-    "locale",
-];
+use crate::handlers_util::RPC_META_KEYS;
 
 #[inline(never)]
 pub(crate) fn parse_cfg_obj<'a>(

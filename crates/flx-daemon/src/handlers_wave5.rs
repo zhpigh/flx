@@ -76,7 +76,6 @@ pub(crate) async fn handle_heal_run(
     };
     let used_custom_candidates = !custom_candidates.is_empty();
     let profile_node_names: Vec<String> = rt
-        .cp
         .list_nodes()
         .await
         .into_iter()
@@ -91,7 +90,7 @@ pub(crate) async fn handle_heal_run(
     let candidates = if used_custom_candidates {
         custom_candidates
     } else {
-        build_default_heal_candidates(rt, target).await
+        Box::pin(build_default_heal_candidates(rt, target)).await
     };
 
     let mut req = HealRequest::simple(target, candidates);
@@ -185,85 +184,66 @@ pub(crate) async fn handle_heal_run(
     )
 }
 
-pub(crate) async fn handle_heal_status(
+pub(crate) async fn handle_wave5_read(
+    op: u8,
     rt: &DaemonRuntime,
     catalog: &LocaleCatalog,
     locale_pref: &str,
     p: &Value,
 ) -> ResponseEnvelope {
-    if let Err(err) = parse_plane_context(p) {
+    if op == 0
+        && let Err(err) = parse_plane_context(p)
+    {
         return err_env(catalog, locale_pref, "heal.status", err);
     }
     let sv = rt.state_version().await;
-    let nodes = rt.list_nodes().await;
-    let subscription_health = rt
-        .adaptive_scorer
-        .summarize_subscription_health_with_registry(&nodes, &rt.cp.dialer_registry());
-    let dns_health = rt.dns.watchdog_snapshot();
-    let conflict_report = crate::handlers_wave22_diag::compute_conflict_report(rt).await;
-    ok_connected(
-        catalog,
-        locale_pref,
-        "heal.status",
-        sv,
-        json!({
-            "state_version": sv,
-            "dns_health": dns_health,
-            "quarantined_count": subscription_health.quarantined_count,
-            "circuit_open_count": subscription_health.circuit_open_count,
-            "healthy_count": subscription_health.healthy_count,
-            "subscription_health": subscription_health,
-            "conflict_summary": conflict_report.summary,
-            "kill_switch": rt.kill_switch.status(),
-        }),
-    )
-}
-
-pub(crate) async fn handle_mesh_status(
-    rt: &DaemonRuntime,
-    catalog: &LocaleCatalog,
-    locale_pref: &str,
-) -> ResponseEnvelope {
-    let sv = rt.state_version().await;
-    let mesh = rt.mesh.read().await.status_snapshot();
-    ok_connected(
-        catalog,
-        locale_pref,
-        "mesh.status",
-        sv,
-        json!({
-            "state_version": sv,
-            "mesh": mesh,
-        }),
-    )
-}
-
-pub(crate) async fn handle_mesh_peers(
-    rt: &DaemonRuntime,
-    catalog: &LocaleCatalog,
-    locale_pref: &str,
-) -> ResponseEnvelope {
-    let sv = rt.state_version().await;
-    let (peers, trusted_peers, pending_pair_count) = {
-        let mesh = rt.mesh.read().await;
-        (
-            mesh.list_peers(),
-            mesh.sovereign.list_trusted(),
-            mesh.sovereign.list_pending().len(),
-        )
+    let (step, facts) = match op {
+        0 => {
+            let nodes = rt.list_nodes().await;
+            let subscription_health = rt
+                .adaptive_scorer
+                .summarize_subscription_health_with_registry(&nodes, &rt.cp.dialer_registry());
+            let dns_health = rt.dns.watchdog_snapshot();
+            let conflict_report = crate::handlers_wave22_diag::compute_conflict_report(rt).await;
+            (
+                "heal.status",
+                json!({
+                    "state_version": sv,
+                    "dns_health": dns_health,
+                    "quarantined_count": subscription_health.quarantined_count,
+                    "circuit_open_count": subscription_health.circuit_open_count,
+                    "healthy_count": subscription_health.healthy_count,
+                    "subscription_health": subscription_health,
+                    "conflict_summary": conflict_report.summary,
+                    "kill_switch": rt.kill_switch.status(),
+                }),
+            )
+        }
+        1 => {
+            let mesh = rt.mesh.read().await.status_snapshot();
+            ("mesh.status", json!({ "state_version": sv, "mesh": mesh }))
+        }
+        _ => {
+            let (peers, trusted_peers, pending_pair_count) = {
+                let mesh = rt.mesh.read().await;
+                (
+                    mesh.list_peers(),
+                    mesh.sovereign.list_trusted(),
+                    mesh.sovereign.list_pending().len(),
+                )
+            };
+            (
+                "mesh.peers",
+                json!({
+                    "state_version": sv,
+                    "peers": peers,
+                    "trusted_peers": trusted_peers,
+                    "pending_pair_count": pending_pair_count,
+                }),
+            )
+        }
     };
-    ok_connected(
-        catalog,
-        locale_pref,
-        "mesh.peers",
-        sv,
-        json!({
-            "state_version": sv,
-            "peers": peers,
-            "trusted_peers": trusted_peers,
-            "pending_pair_count": pending_pair_count,
-        }),
-    )
+    ok_connected(catalog, locale_pref, step, sv, facts)
 }
 
 pub(crate) async fn handle_mesh_expose(

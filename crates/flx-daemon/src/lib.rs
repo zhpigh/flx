@@ -57,6 +57,7 @@ pub mod handlers_wave81_mesh_path_state;
 mod handlers_wave81_mesh_probe;
 mod handlers_wave83_l1;
 mod handlers_wave84_capture;
+mod handlers_wave89b_auto_evolve;
 mod handlers_web_share;
 mod handlers_wifi_guard;
 pub mod http_fetch;

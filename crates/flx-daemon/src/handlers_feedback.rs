@@ -15,8 +15,7 @@ use crate::feedback_relay::post_anonymous_relay;
 use crate::feedback_state::build_runtime_sanitizer;
 use crate::handlers::err_env;
 use crate::handlers_feedback_aux::{
-    build_draft_from_params, guard_trusted_feedback, handle_feedback_crash_dismiss,
-    handle_feedback_crash_pending, handle_feedback_report_friction, map_feedback_err,
+    build_draft_from_params, guard_trusted_feedback, handle_feedback_aux_rpc, map_feedback_err,
     resolve_endpoints,
 };
 use crate::handlers_util::{invalid_arg_env, ok_connected, param_str};
@@ -45,19 +44,22 @@ pub(crate) fn try_route_feedback_rpc<'a>(
             locale_pref,
             p,
         ))),
-        "feedback.crash_pending" => Some(Box::pin(handle_feedback_crash_pending(
+        "feedback.crash_pending" => Some(Box::pin(handle_feedback_aux_rpc(
+            0,
             rt,
             catalog,
             locale_pref,
             p,
         ))),
-        "feedback.crash_dismiss" => Some(Box::pin(handle_feedback_crash_dismiss(
+        "feedback.crash_dismiss" => Some(Box::pin(handle_feedback_aux_rpc(
+            1,
             rt,
             catalog,
             locale_pref,
             p,
         ))),
-        "feedback.report_friction" => Some(Box::pin(handle_feedback_report_friction(
+        "feedback.report_friction" => Some(Box::pin(handle_feedback_aux_rpc(
+            2,
             rt,
             catalog,
             locale_pref,
@@ -90,12 +92,18 @@ async fn handle_feedback_preview(
         Err(err) => return err_env(catalog, locale_pref, "feedback.preview", err),
     };
     let status = rt.cp_status().await;
-    let draft =
-        match build_draft_from_params(rt, p, &status.active_locale, status.theme.as_str()).await {
-            Ok(d) => d,
-            Err(err) => return err_env(catalog, locale_pref, "feedback.preview", err),
-        };
-    let sanitizer = build_runtime_sanitizer(rt).await;
+    let draft = match Box::pin(build_draft_from_params(
+        rt,
+        p,
+        &status.active_locale,
+        status.theme.as_str(),
+    ))
+    .await
+    {
+        Ok(d) => d,
+        Err(err) => return err_env(catalog, locale_pref, "feedback.preview", err),
+    };
+    let sanitizer = Box::pin(build_runtime_sanitizer(rt)).await;
     match build_feedback_preview(&draft, &sanitizer, &endpoints) {
         Ok(preview) => ok_connected(
             catalog,
@@ -225,13 +233,20 @@ async fn handle_feedback_submit(
         };
         CrashNoticeStore::to_feedback_draft(&notice, &status.active_locale, status.theme.as_str())
     } else {
-        match build_draft_from_params(rt, p, &status.active_locale, status.theme.as_str()).await {
+        match Box::pin(build_draft_from_params(
+            rt,
+            p,
+            &status.active_locale,
+            status.theme.as_str(),
+        ))
+        .await
+        {
             Ok(d) => d,
             Err(err) => return err_env(catalog, locale_pref, "feedback.submit", err),
         }
     };
 
-    let sanitizer = build_runtime_sanitizer(rt).await;
+    let sanitizer = Box::pin(build_runtime_sanitizer(rt)).await;
     let preview = match build_feedback_preview(&draft, &sanitizer, &endpoints) {
         Ok(pv) => pv,
         Err(err) => {

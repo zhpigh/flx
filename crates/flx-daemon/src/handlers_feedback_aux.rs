@@ -45,215 +45,183 @@ pub(crate) async fn guard_trusted_feedback(
     Ok(actor)
 }
 
-pub(crate) async fn handle_feedback_crash_pending(
+pub(crate) async fn handle_feedback_aux_rpc(
+    op: u8,
     rt: &DaemonRuntime,
     catalog: &LocaleCatalog,
     locale_pref: &str,
     p: &Value,
 ) -> ResponseEnvelope {
-    let step = "feedback.crash_pending";
-    if let Err(env) =
-        guard_trusted_feedback(rt, catalog, locale_pref, step, "untrusted_external", p).await
-    {
-        return *env;
-    }
-    let endpoints = match resolve_endpoints(rt, p) {
-        Ok(ep) => ep,
-        Err(err) => return err_env(catalog, locale_pref, step, err),
+    let step = match op {
+        0 => "feedback.crash_pending",
+        1 => "feedback.crash_dismiss",
+        _ => "feedback.report_friction",
     };
+    if let Err(env) =
+        guard_trusted_feedback(rt, catalog, locale_pref, step, "untrusted_external", p).await
+    {
+        return *env;
+    }
     let status = rt.cp_status().await;
-    let load_res = rt
-        .feedback
-        .crash_store
-        .lock()
-        .map_err(|_| FeedbackError::InvalidConfig("crash_store lock poisoned".to_string()))
-        .and_then(|s| s.load_pending());
-    match load_res {
-        Ok(Some(notice)) => {
-            let sanitizer = build_runtime_sanitizer(rt).await;
-            let draft = CrashNoticeStore::to_feedback_draft(
-                &notice,
-                &status.active_locale,
-                status.theme.as_str(),
-            );
-            let preview = build_feedback_preview(&draft, &sanitizer, &endpoints).ok();
-            ok_connected(
-                catalog,
-                locale_pref,
-                step,
-                status.state_version,
-                json!({
-                    "has_pending": true, "outbound_sent": false, "notice": notice, "preview": preview,
-                }),
-            )
+    match op {
+        0 => {
+            let endpoints = match resolve_endpoints(rt, p) {
+                Ok(ep) => ep,
+                Err(err) => return err_env(catalog, locale_pref, step, err),
+            };
+            let load_res = rt
+                .feedback
+                .crash_store
+                .lock()
+                .map_err(|_| FeedbackError::InvalidConfig("crash_store lock poisoned".to_string()))
+                .and_then(|s| s.load_pending());
+            match load_res {
+                Ok(Some(notice)) => {
+                    let sanitizer = build_runtime_sanitizer(rt).await;
+                    let draft = CrashNoticeStore::to_feedback_draft(
+                        &notice,
+                        &status.active_locale,
+                        status.theme.as_str(),
+                    );
+                    let preview = build_feedback_preview(&draft, &sanitizer, &endpoints).ok();
+                    ok_connected(
+                        catalog,
+                        locale_pref,
+                        step,
+                        status.state_version,
+                        json!({
+                            "has_pending": true, "outbound_sent": false, "notice": notice, "preview": preview,
+                        }),
+                    )
+                }
+                Ok(None) => ok_connected(
+                    catalog,
+                    locale_pref,
+                    step,
+                    status.state_version,
+                    json!({
+                        "has_pending": false, "outbound_sent": false, "notice": Value::Null, "preview": Value::Null,
+                    }),
+                ),
+                Err(err) => err_env(catalog, locale_pref, step, map_feedback_err(err)),
+            }
         }
-        Ok(None) => ok_connected(
-            catalog,
-            locale_pref,
-            step,
-            status.state_version,
-            json!({
-                "has_pending": false, "outbound_sent": false, "notice": Value::Null, "preview": Value::Null,
-            }),
-        ),
-        Err(err) => err_env(catalog, locale_pref, step, map_feedback_err(err)),
-    }
-}
-
-pub(crate) async fn handle_feedback_crash_dismiss(
-    rt: &DaemonRuntime,
-    catalog: &LocaleCatalog,
-    locale_pref: &str,
-    p: &Value,
-) -> ResponseEnvelope {
-    let step = "feedback.crash_dismiss";
-    if let Err(env) =
-        guard_trusted_feedback(rt, catalog, locale_pref, step, "untrusted_external", p).await
-    {
-        return *env;
-    }
-    let status = rt.cp_status().await;
-    let res = rt
-        .feedback
-        .crash_store
-        .lock()
-        .map_err(|_| FeedbackError::InvalidConfig("crash_store lock poisoned".to_string()))
-        .and_then(|s| s.dismiss());
-    match res {
-        Ok(dismissed) => ok_connected(
-            catalog,
-            locale_pref,
-            step,
-            status.state_version,
-            json!({
-                "dismissed": dismissed, "has_pending": false, "outbound_sent": false,
-            }),
-        ),
-        Err(err) => err_env(catalog, locale_pref, step, map_feedback_err(err)),
-    }
-}
-
-pub(crate) async fn handle_feedback_report_friction(
-    rt: &DaemonRuntime,
-    catalog: &LocaleCatalog,
-    locale_pref: &str,
-    p: &Value,
-) -> ResponseEnvelope {
-    let step = "feedback.report_friction";
-    if let Err(env) =
-        guard_trusted_feedback(rt, catalog, locale_pref, step, "untrusted_external", p).await
-    {
-        return *env;
-    }
-    let status = rt.cp_status().await;
-    let list_only = p.get("list_only").and_then(Value::as_bool).unwrap_or(false);
-    if list_only {
-        let Ok(ring) = rt.feedback.friction_ring.lock() else {
-            return err_env(
-                catalog,
-                locale_pref,
-                "feedback.report_friction",
-                GuardrailError::invalid_argument("friction_ring", "lock poisoned"),
-            );
-        };
-        return ok_connected(
-            catalog,
-            locale_pref,
-            "feedback.report_friction",
-            status.state_version,
-            json!({
-                "recorded": false,
-                "outbound_sent": false,
-                "ring_len": ring.len(),
-                "ring_capacity": ring.capacity(),
-                "events": ring.list_events(),
-                "clusters": ring.cluster_summary(),
-            }),
-        );
-    }
-
-    let summary = param_str(p, "summary").unwrap_or("").trim();
-    if summary.is_empty() {
-        return invalid_arg_env(
-            catalog,
-            locale_pref,
-            "feedback.report_friction",
-            "summary",
-            "friction summary must not be empty",
-        );
-    }
-    let category = match param_str(p, "category") {
-        None => FrictionCategory::Other,
-        Some(raw) => match FrictionCategory::parse(raw) {
-            Some(c) => c,
-            None => {
+        1 => {
+            let res = rt
+                .feedback
+                .crash_store
+                .lock()
+                .map_err(|_| FeedbackError::InvalidConfig("crash_store lock poisoned".to_string()))
+                .and_then(|s| s.dismiss());
+            match res {
+                Ok(dismissed) => ok_connected(
+                    catalog,
+                    locale_pref,
+                    step,
+                    status.state_version,
+                    json!({
+                        "dismissed": dismissed, "has_pending": false, "outbound_sent": false,
+                    }),
+                ),
+                Err(err) => err_env(catalog, locale_pref, step, map_feedback_err(err)),
+            }
+        }
+        _ => {
+            let list_only = p.get("list_only").and_then(Value::as_bool).unwrap_or(false);
+            if list_only {
+                let Ok(ring) = rt.feedback.friction_ring.lock() else {
+                    return err_env(
+                        catalog,
+                        locale_pref,
+                        step,
+                        GuardrailError::invalid_argument("friction_ring", "lock poisoned"),
+                    );
+                };
+                return ok_connected(
+                    catalog,
+                    locale_pref,
+                    step,
+                    status.state_version,
+                    json!({
+                        "recorded": false,
+                        "outbound_sent": false,
+                        "ring_len": ring.len(),
+                        "ring_capacity": ring.capacity(),
+                        "events": ring.list_events(),
+                        "clusters": ring.cluster_summary(),
+                    }),
+                );
+            }
+            let summary = param_str(p, "summary").unwrap_or("").trim();
+            if summary.is_empty() {
                 return invalid_arg_env(
                     catalog,
                     locale_pref,
-                    "feedback.report_friction",
-                    "category",
-                    raw,
+                    step,
+                    "summary",
+                    "friction summary must not be empty",
                 );
             }
-        },
-    };
-    let source = param_str(p, "source")
-        .and_then(FeedbackSource::parse)
-        .unwrap_or_else(|| {
-            if param_str(p, "actor_kind").is_some_and(|a| a.eq_ignore_ascii_case("ai")) {
-                FeedbackSource::AiAgent
-            } else {
-                FeedbackSource::InApp
+            let category = match param_str(p, "category") {
+                None => FrictionCategory::Other,
+                Some(raw) => match FrictionCategory::parse(raw) {
+                    Some(c) => c,
+                    None => return invalid_arg_env(catalog, locale_pref, step, "category", raw),
+                },
+            };
+            let source = param_str(p, "source")
+                .and_then(FeedbackSource::parse)
+                .unwrap_or_else(|| {
+                    if param_str(p, "actor_kind").is_some_and(|a| a.eq_ignore_ascii_case("ai")) {
+                        FeedbackSource::AiAgent
+                    } else {
+                        FeedbackSource::InApp
+                    }
+                });
+            let draft = FrictionEventDraft {
+                source,
+                tool_or_cmd: param_str(p, "tool_or_cmd")
+                    .or_else(|| param_str(p, "tool"))
+                    .unwrap_or("flxctl")
+                    .to_string(),
+                category,
+                error_code: param_str(p, "error_code").map(String::from),
+                latency_ms: p.get("latency_ms").and_then(Value::as_u64),
+                retry_count: p
+                    .get("retry_count")
+                    .and_then(Value::as_u64)
+                    .and_then(|v| u32::try_from(v).ok())
+                    .unwrap_or(0),
+                summary: summary.to_string(),
+                param_skeleton: parse_str_array(p, "param_skeleton"),
+            };
+            let sanitizer = build_runtime_sanitizer(rt).await;
+            let Ok(mut ring) = rt.feedback.friction_ring.lock() else {
+                return err_env(
+                    catalog,
+                    locale_pref,
+                    step,
+                    GuardrailError::invalid_argument("friction_ring", "lock poisoned"),
+                );
+            };
+            match ring.record(&draft, &sanitizer) {
+                Ok(event) => ok_connected(
+                    catalog,
+                    locale_pref,
+                    step,
+                    status.state_version,
+                    json!({
+                        "recorded": true,
+                        "outbound_sent": false,
+                        "event": event,
+                        "ring_len": ring.len(),
+                        "ring_capacity": ring.capacity(),
+                        "clusters": ring.cluster_summary(),
+                    }),
+                ),
+                Err(err) => err_env(catalog, locale_pref, step, map_feedback_err(err)),
             }
-        });
-    let draft = FrictionEventDraft {
-        source,
-        tool_or_cmd: param_str(p, "tool_or_cmd")
-            .or_else(|| param_str(p, "tool"))
-            .unwrap_or("flxctl")
-            .to_string(),
-        category,
-        error_code: param_str(p, "error_code").map(String::from),
-        latency_ms: p.get("latency_ms").and_then(Value::as_u64),
-        retry_count: p
-            .get("retry_count")
-            .and_then(Value::as_u64)
-            .and_then(|v| u32::try_from(v).ok())
-            .unwrap_or(0),
-        summary: summary.to_string(),
-        param_skeleton: parse_str_array(p, "param_skeleton"),
-    };
-
-    let sanitizer = build_runtime_sanitizer(rt).await;
-    let Ok(mut ring) = rt.feedback.friction_ring.lock() else {
-        return err_env(
-            catalog,
-            locale_pref,
-            "feedback.report_friction",
-            GuardrailError::invalid_argument("friction_ring", "lock poisoned"),
-        );
-    };
-    match ring.record(&draft, &sanitizer) {
-        Ok(event) => ok_connected(
-            catalog,
-            locale_pref,
-            "feedback.report_friction",
-            status.state_version,
-            json!({
-                "recorded": true,
-                "outbound_sent": false,
-                "event": event,
-                "ring_len": ring.len(),
-                "ring_capacity": ring.capacity(),
-                "clusters": ring.cluster_summary(),
-            }),
-        ),
-        Err(err) => err_env(
-            catalog,
-            locale_pref,
-            "feedback.report_friction",
-            map_feedback_err(err),
-        ),
+        }
     }
 }
 

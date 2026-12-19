@@ -9,14 +9,7 @@ use flx_mesh::{CircleView, PERSONAL_CIRCLE_ID, PathTier, validate_circle_slug};
 use serde::Serialize;
 use serde_json::Value;
 
-const RPC_META_KEYS: &[&str] = &[
-    "actor_kind",
-    "actor_id",
-    "client_plane",
-    "qos_class",
-    "trust",
-    "locale",
-];
+use crate::handlers_util::RPC_META_KEYS;
 const PATH_STATUS_KEYS: &[&str] = &["peer_id", "circle_id"];
 const PATH_PROBE_KEYS: &[&str] = &[
     "peer_id",

@@ -12,10 +12,11 @@ use flx_core::{
     GuardrailError, JsonObj, UntrustedWifiAction, save_wifi_guard_atomic, validate_ssid,
     validate_trusted_ssids,
 };
-use flx_i18n::{LocaleCatalog, MessageKey, ResponseEnvelope, params};
+use flx_i18n::{LocaleCatalog, ResponseEnvelope};
 use serde_json::Value;
 
-use crate::handlers::{err_env, ok_env};
+use crate::handlers::err_env;
+use crate::handlers_util::ok_connected;
 use crate::runtime::DaemonRuntime;
 
 /// Untrusted JSON ingress DTO for `wifi.guard` / `network.wifi_status` (RSI #06).
@@ -100,10 +101,11 @@ pub(crate) async fn handle_wifi_guard(
     if action == "status" && !has_config && !has_eval {
         let state_version = rt.state_version().await;
         let policy = rt.wifi_guard.read().await.to_view();
-        return ok_env(
+        return ok_connected(
             catalog,
             locale_pref,
             "wifi.guard",
+            state_version,
             json!({
                 "state_version": state_version,
                 "action": "status",
@@ -111,8 +113,6 @@ pub(crate) async fn handle_wifi_guard(
                 "policy": policy,
                 "evaluation": Value::Null,
             }),
-            MessageKey::StatusConnected,
-            params(&[("version", &state_version.to_string())]),
         );
     }
 
@@ -168,10 +168,11 @@ pub(crate) async fn handle_wifi_guard(
         } else {
             Value::Null
         };
-        return ok_env(
+        return ok_connected(
             catalog,
             locale_pref,
             "wifi.guard",
+            status.state_version,
             json!({
                 "state_version": status.state_version,
                 "action": action,
@@ -179,8 +180,6 @@ pub(crate) async fn handle_wifi_guard(
                 "policy": live_policy.to_view(),
                 "evaluation": evaluation,
             }),
-            MessageKey::StatusConnected,
-            params(&[("version", &status.state_version.to_string())]),
         );
     }
 
@@ -279,10 +278,11 @@ pub(crate) async fn handle_wifi_guard(
 
     let state_version = rt.state_version().await;
     let policy = rt.wifi_guard.read().await.to_view();
-    ok_env(
+    ok_connected(
         catalog,
         locale_pref,
         "wifi.guard",
+        state_version,
         json!({
             "state_version": state_version,
             "action": action,
@@ -290,7 +290,5 @@ pub(crate) async fn handle_wifi_guard(
             "policy": policy,
             "evaluation": evaluation,
         }),
-        MessageKey::StatusConnected,
-        params(&[("version", &state_version.to_string())]),
     )
 }

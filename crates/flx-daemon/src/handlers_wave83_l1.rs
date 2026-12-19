@@ -27,14 +27,7 @@ use crate::transfer_pipe::TransferListFilter;
 
 type BoxRpcFuture<'a> = Pin<Box<dyn Future<Output = ResponseEnvelope> + Send + 'a>>;
 
-const RPC_META_KEYS: &[&str] = &[
-    "actor_kind",
-    "actor_id",
-    "client_plane",
-    "qos_class",
-    "trust",
-    "locale",
-];
+use crate::handlers_util::RPC_META_KEYS;
 const STOP_KEYS: &[&str] = &["reason"];
 
 #[derive(Debug, Default, Serialize)]

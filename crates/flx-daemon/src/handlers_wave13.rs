@@ -45,136 +45,158 @@ pub(crate) async fn sync_mesh_dns_records(rt: &DaemonRuntime) {
     rt.dns.sync_mesh_peers(&records);
 }
 
-pub(crate) async fn handle_dns_resolve(
+pub(crate) async fn handle_wave13_rpc(
+    op: u8,
     rt: &DaemonRuntime,
     catalog: &LocaleCatalog,
     locale_pref: &str,
     p: &Value,
 ) -> ResponseEnvelope {
-    let domain_opt = p
-        .get("domain")
-        .or_else(|| p.get("host"))
-        .and_then(Value::as_str);
-    let (_actor, _ctx) = match crate::handlers_util::parse_trusted_ctx(
-        rt,
-        catalog,
-        locale_pref,
-        p,
-        ("dns.resolve", domain_opt.unwrap_or("<missing>")),
-        "untrusted_external cannot invoke Fake-IP mutating dns.resolve",
-    )
-    .await
-    {
-        Ok(v) => v,
-        Err(env) => return env,
-    };
-    let Some(raw_domain) = domain_opt.filter(|s| !s.is_empty()) else {
-        return crate::handlers_util::invalid_arg_env(
-            catalog,
-            locale_pref,
-            "dns.resolve",
-            "domain",
-            "missing or non-string domain",
-        );
-    };
-
-    let circle_id = match p.get("circle_id") {
-        None | Some(Value::Null) => None,
-        Some(Value::String(raw)) => match validate_circle_id(raw) {
-            Ok(cid) => Some(cid),
-            Err(err) => return err_env(catalog, locale_pref, "dns.resolve", err),
-        },
-        Some(_) => {
-            return crate::handlers_util::invalid_arg_env(
+    match op {
+        0 => {
+            let domain_opt = p
+                .get("domain")
+                .or_else(|| p.get("host"))
+                .and_then(Value::as_str);
+            if let Err(env) = crate::handlers_util::parse_trusted_ctx(
+                rt,
                 catalog,
                 locale_pref,
-                "dns.resolve",
-                "circle_id",
-                "circle_id must be a string",
-            );
+                p,
+                ("dns.resolve", domain_opt.unwrap_or("<missing>")),
+                "untrusted_external cannot invoke Fake-IP mutating dns.resolve",
+            )
+            .await
+            {
+                return env;
+            }
+            let Some(raw_domain) = domain_opt.filter(|s| !s.is_empty()) else {
+                return crate::handlers_util::invalid_arg_env(
+                    catalog,
+                    locale_pref,
+                    "dns.resolve",
+                    "domain",
+                    "missing or non-string domain",
+                );
+            };
+            let circle_id = match p.get("circle_id") {
+                None | Some(Value::Null) => None,
+                Some(Value::String(raw)) => match validate_circle_id(raw) {
+                    Ok(cid) => Some(cid),
+                    Err(err) => return err_env(catalog, locale_pref, "dns.resolve", err),
+                },
+                Some(_) => {
+                    return crate::handlers_util::invalid_arg_env(
+                        catalog,
+                        locale_pref,
+                        "dns.resolve",
+                        "circle_id",
+                        "circle_id must be a string",
+                    );
+                }
+            };
+            sync_mesh_dns_records(rt).await;
+            let status = rt.cp_status().await;
+            let sv = status.state_version;
+            if let Ok(canonical) = normalize_dns_host(raw_domain)
+                && is_magic_flx_domain(&canonical)
+            {
+                let eff_circle = circle_id.as_deref().unwrap_or(PERSONAL_CIRCLE_ID);
+                let dec = classify_split_route(rt, &canonical, eff_circle).await;
+                if dec.magic_dns_allowed
+                    && let Some(ip) = dec.resolved_ip.as_deref().and_then(|s| s.parse().ok())
+                {
+                    let outcome = DnsResolveOutcome::local_hit(
+                        raw_domain,
+                        canonical,
+                        DnsResolutionSource::MeshPrivate,
+                        DnsUpstreamRoute::LocalPrivate,
+                        ip,
+                        false,
+                        rt.dns.config().default_ttl_secs,
+                    );
+                    return ok_connected(
+                        catalog,
+                        locale_pref,
+                        "dns.resolve",
+                        sv,
+                        json!({
+                            "state_version": sv,
+                            "circle_id": eff_circle,
+                            "magic_dns": true,
+                            "resolution": outcome,
+                        }),
+                    );
+                }
+                return err_env(
+                    catalog,
+                    locale_pref,
+                    "dns.resolve",
+                    GuardrailError::not_found(&canonical),
+                );
+            }
+            match rt.dns.resolve_for_mode(raw_domain, status.mode) {
+                Ok(outcome) => ok_connected(
+                    catalog,
+                    locale_pref,
+                    "dns.resolve",
+                    sv,
+                    json!({ "state_version": sv, "resolution": outcome }),
+                ),
+                Err(err) => err_env(catalog, locale_pref, "dns.resolve", err),
+            }
         }
-    };
-
-    sync_mesh_dns_records(rt).await;
-    let status = rt.cp_status().await;
-    let state_version = status.state_version;
-    if let Ok(canonical) = normalize_dns_host(raw_domain)
-        && is_magic_flx_domain(&canonical)
-    {
-        let eff_circle = circle_id.as_deref().unwrap_or(PERSONAL_CIRCLE_ID);
-        let dec = classify_split_route(rt, &canonical, eff_circle).await;
-        if dec.magic_dns_allowed
-            && let Some(ip) = dec.resolved_ip.as_deref().and_then(|s| s.parse().ok())
-        {
-            let outcome = DnsResolveOutcome::local_hit(
-                raw_domain,
-                canonical,
-                DnsResolutionSource::MeshPrivate,
-                DnsUpstreamRoute::LocalPrivate,
-                ip,
-                false,
-                rt.dns.config().default_ttl_secs,
-            );
-            return ok_connected(
+        1 => {
+            if let Err(err) = parse_plane_context(p) {
+                return err_env(catalog, locale_pref, "dns.stats", err);
+            }
+            sync_mesh_dns_records(rt).await;
+            let sv = rt.state_version().await;
+            let stats = rt.dns.stats();
+            let watchdog = rt.dns.watchdog_snapshot();
+            ok_connected(
                 catalog,
                 locale_pref,
-                "dns.resolve",
-                state_version,
-                json!({
-                    "state_version": state_version,
-                    "circle_id": eff_circle,
-                    "magic_dns": true,
-                    "resolution": outcome,
-                }),
-            );
+                "dns.stats",
+                sv,
+                json!({ "state_version": sv, "dns": stats, "watchdog": watchdog }),
+            )
         }
-        // Physical cross-circle isolation / NXDOMAIN: zero existence oracle, zero Fake-IP hijack.
-        return err_env(
-            catalog,
-            locale_pref,
-            "dns.resolve",
-            GuardrailError::not_found(&canonical),
-        );
+        _ => {
+            if let Err(err) = parse_plane_context(p) {
+                return err_env(catalog, locale_pref, "privacy.posture", err);
+            }
+            let sv = rt.state_version().await;
+            let dns_stats = rt.dns.stats();
+            let posture = PrivacyPostureSnapshot {
+                ratchet_ready: true,
+                zero_oracle_enabled: true,
+                onion_max_hops: MAX_ONION_HOPS as u8,
+                fec_capable: true,
+                crypto_suites: vec![
+                    CryptoSuiteId::X25519ChaCha20Blake3,
+                    CryptoSuiteId::X25519MlKem1024Hybrid,
+                    CryptoSuiteId::NoiseIkPsk2,
+                    CryptoSuiteId::Tls13Standard,
+                    CryptoSuiteId::StreamAead,
+                ],
+                fake_ip_active: dns_stats.fake_ip_capacity > 0,
+                shaping_buckets: DEFAULT_SHAPING_BUCKETS.to_vec(),
+                fec_default_profile: format!(
+                    "k{}_m{}_gf256_cauchy",
+                    DEFAULT_FEC_DATA_SHARDS, DEFAULT_FEC_PARITY_SHARDS
+                ),
+                wireguard_registered: global_dialer_registry().get("wireguard").is_some(),
+            };
+            ok_connected(
+                catalog,
+                locale_pref,
+                "privacy.posture",
+                sv,
+                json!({ "state_version": sv, "posture": posture }),
+            )
+        }
     }
-    match rt.dns.resolve_for_mode(raw_domain, status.mode) {
-        Ok(outcome) => ok_connected(
-            catalog,
-            locale_pref,
-            "dns.resolve",
-            state_version,
-            json!({
-                "state_version": state_version,
-                "resolution": outcome,
-            }),
-        ),
-        Err(err) => err_env(catalog, locale_pref, "dns.resolve", err),
-    }
-}
-
-pub(crate) async fn handle_dns_stats(
-    rt: &DaemonRuntime,
-    catalog: &LocaleCatalog,
-    locale_pref: &str,
-    p: &Value,
-) -> ResponseEnvelope {
-    if let Err(err) = parse_plane_context(p) {
-        return err_env(catalog, locale_pref, "dns.stats", err);
-    }
-    sync_mesh_dns_records(rt).await;
-    let state_version = rt.state_version().await;
-    let stats = rt.dns.stats();
-    let watchdog = rt.dns.watchdog_snapshot();
-    ok_connected(
-        catalog,
-        locale_pref,
-        "dns.stats",
-        state_version,
-        json!({
-            "state_version": state_version,
-            "dns": stats,
-            "watchdog": watchdog,
-        }),
-    )
 }
 
 /// Read-only FLX-100 century privacy & anti-tracking posture snapshot (RSI #06 Serialize-only).
@@ -189,48 +211,4 @@ pub struct PrivacyPostureSnapshot {
     pub shaping_buckets: Vec<usize>,
     pub fec_default_profile: String,
     pub wireguard_registered: bool,
-}
-
-pub(crate) async fn handle_privacy_posture(
-    rt: &DaemonRuntime,
-    catalog: &LocaleCatalog,
-    locale_pref: &str,
-    p: &Value,
-) -> ResponseEnvelope {
-    if let Err(err) = parse_plane_context(p) {
-        return err_env(catalog, locale_pref, "privacy.posture", err);
-    }
-    let state_version = rt.state_version().await;
-    let dns_stats = rt.dns.stats();
-    let wireguard_registered = global_dialer_registry().get("wireguard").is_some();
-    let posture = PrivacyPostureSnapshot {
-        ratchet_ready: true,
-        zero_oracle_enabled: true,
-        onion_max_hops: MAX_ONION_HOPS as u8,
-        fec_capable: true,
-        crypto_suites: vec![
-            CryptoSuiteId::X25519ChaCha20Blake3,
-            CryptoSuiteId::X25519MlKem1024Hybrid,
-            CryptoSuiteId::NoiseIkPsk2,
-            CryptoSuiteId::Tls13Standard,
-            CryptoSuiteId::StreamAead,
-        ],
-        fake_ip_active: dns_stats.fake_ip_capacity > 0,
-        shaping_buckets: DEFAULT_SHAPING_BUCKETS.to_vec(),
-        fec_default_profile: format!(
-            "k{}_m{}_gf256_cauchy",
-            DEFAULT_FEC_DATA_SHARDS, DEFAULT_FEC_PARITY_SHARDS
-        ),
-        wireguard_registered,
-    };
-    ok_connected(
-        catalog,
-        locale_pref,
-        "privacy.posture",
-        state_version,
-        json!({
-            "state_version": state_version,
-            "posture": posture,
-        }),
-    )
 }

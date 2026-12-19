@@ -4,12 +4,12 @@
 use std::time::Instant;
 
 use flx_core::cjson as json;
-use flx_core::{BorrowedCircleSummary, MultiExitQuery, OutboundGroupSpec};
+use flx_core::{BorrowedCircleSummary, GuardrailError, MultiExitQuery, OutboundGroupSpec};
 use flx_i18n::{LocaleCatalog, ResponseEnvelope};
 use serde_json::Value;
 
 use crate::handlers::err_env;
-use crate::handlers_util::{invalid_arg_env, ok_connected};
+use crate::handlers_util::ok_connected;
 use crate::handlers_wave18_pair::require_human_trusted;
 use crate::handlers_wave31_circle_group::dto::{
     ActiveExitsDto, DeleteGroupDto, EmptyDto, SelectPoolDto, ToggleGroupDto, UpsertGroupDto,
@@ -42,191 +42,124 @@ pub(crate) async fn handle_group_list(
     )
 }
 
-pub(crate) async fn handle_group_upsert(
+/// Unified single-state-machine human-only write handler for `group.upsert` (0),
+/// `group.toggle` (1), `group.delete` (2), and `group.select_pool` (3).
+pub(crate) async fn handle_group_write(
     rt: &DaemonRuntime,
     catalog: &LocaleCatalog,
     locale_pref: &str,
+    op: u8,
     p: &Value,
 ) -> ResponseEnvelope {
-    let (actor, ctx) = match require_human_trusted(rt, "group.upsert", p).await {
+    let (step, action) = match op {
+        0 => ("group.upsert", "group_upsert"),
+        1 => ("group.toggle", "group_toggle"),
+        2 => ("group.delete", "group_delete"),
+        _ => ("group.select_pool", "group_select_pool"),
+    };
+    let (actor, ctx) = match require_human_trusted(rt, step, p).await {
         Ok(v) => v,
-        Err(err) => return err_env(catalog, locale_pref, "group.upsert", err),
+        Err(err) => return err_env(catalog, locale_pref, step, err),
     };
-    let dto: UpsertGroupDto = match parse_strict_params(p, false) {
+    let res: Result<(String, Value), GuardrailError> = match op {
+        0 => match parse_strict_params::<UpsertGroupDto>(p, false) {
+            Ok(dto) => {
+                let spec = OutboundGroupSpec {
+                    group_id: dto.group_id,
+                    name: dto.name,
+                    enabled: dto.enabled,
+                    node_ids: dto.node_ids,
+                    strategy: dto.strategy,
+                    outage_policy: dto.outage_policy,
+                    bindings: dto.bindings,
+                };
+                rt.wave31
+                    .groups
+                    .write()
+                    .await
+                    .upsert_group(spec)
+                    .map_err(|e| GuardrailError::invalid_argument("group", &e.to_string()))
+                    .map(|g| {
+                        let d = format!("group_id={},nodes={}", g.group_id, g.node_ids.len());
+                        (d, json!({ "group": g }))
+                    })
+            }
+            Err(e) => Err(e),
+        },
+        1 => match parse_strict_params::<ToggleGroupDto>(p, false) {
+            Ok(dto) => rt
+                .wave31
+                .groups
+                .write()
+                .await
+                .toggle_group(&dto.group_id, dto.enabled)
+                .map_err(map_group_err)
+                .map(|g| {
+                    let d = format!("group_id={},enabled={}", g.group_id, g.enabled);
+                    (d, json!({ "group": g }))
+                }),
+            Err(e) => Err(e),
+        },
+        2 => match parse_strict_params::<DeleteGroupDto>(p, false) {
+            Ok(dto) => {
+                // Global lock order: circles -> groups -> planner (deadlock-free).
+                let mut circles = rt.wave31.circles.write().await;
+                let mut groups = rt.wave31.groups.write().await;
+                let mut planner = rt.wave31.planner.write().await;
+                groups
+                    .delete_group(&dto.group_id)
+                    .map_err(map_group_err)
+                    .map(|deleted| {
+                        let cleared = circles.clear_vpn_share_for_group(&deleted.group_id);
+                        let removed = planner.remove_bindings_for_group(&deleted.group_id);
+                        let d = format!(
+                            "group_id={},removed_bindings={removed},cleared_circles={}",
+                            deleted.group_id,
+                            cleared.len()
+                        );
+                        let f = json!({
+                            "deleted_group": deleted,
+                            "removed_bindings": removed,
+                            "cleared_vpn_share_circles": cleared,
+                        });
+                        (d, f)
+                    })
+            }
+            Err(e) => Err(e),
+        },
+        _ => match parse_strict_params::<SelectPoolDto>(p, false) {
+            Ok(dto) => rt
+                .wave31
+                .groups
+                .write()
+                .await
+                .select_ephemeral_pool(dto.node_ids, dto.strategy, dto.outage_policy, dto.enabled)
+                .map_err(|e| GuardrailError::invalid_argument("node_ids", &e.to_string()))
+                .map(|pool| {
+                    let d = format!(
+                        "pool_nodes={},enabled={}",
+                        pool.node_ids.len(),
+                        pool.enabled
+                    );
+                    (d, json!({ "group": pool }))
+                }),
+            Err(e) => Err(e),
+        },
+    };
+    let (detail, facts) = match res {
         Ok(v) => v,
-        Err(err) => return err_env(catalog, locale_pref, "group.upsert", err),
+        Err(err) => return err_env(catalog, locale_pref, step, err),
     };
-    let spec = OutboundGroupSpec {
-        group_id: dto.group_id,
-        name: dto.name,
-        enabled: dto.enabled,
-        node_ids: dto.node_ids,
-        strategy: dto.strategy,
-        outage_policy: dto.outage_policy,
-        bindings: dto.bindings,
-    };
-    let group = match rt.wave31.groups.write().await.upsert_group(spec) {
-        Ok(v) => v,
-        Err(err) => {
-            return invalid_arg_env(
-                catalog,
-                locale_pref,
-                "group.upsert",
-                "group",
-                &err.to_string(),
-            );
-        }
-    };
-    let detail = format!("group_id={},nodes={}", group.group_id, group.node_ids.len());
     audit_and_ok(
         rt,
         catalog,
         locale_pref,
         &actor,
         &ctx,
-        "group_upsert",
-        "group.upsert",
+        action,
+        step,
         detail,
-        json!({ "group": group }),
-    )
-    .await
-}
-
-pub(crate) async fn handle_group_toggle(
-    rt: &DaemonRuntime,
-    catalog: &LocaleCatalog,
-    locale_pref: &str,
-    p: &Value,
-) -> ResponseEnvelope {
-    let (actor, ctx) = match require_human_trusted(rt, "group.toggle", p).await {
-        Ok(v) => v,
-        Err(err) => return err_env(catalog, locale_pref, "group.toggle", err),
-    };
-    let dto: ToggleGroupDto = match parse_strict_params(p, false) {
-        Ok(v) => v,
-        Err(err) => return err_env(catalog, locale_pref, "group.toggle", err),
-    };
-    let group = match rt
-        .wave31
-        .groups
-        .write()
-        .await
-        .toggle_group(&dto.group_id, dto.enabled)
-    {
-        Ok(v) => v,
-        Err(err) => return err_env(catalog, locale_pref, "group.toggle", map_group_err(err)),
-    };
-    let detail = format!("group_id={},enabled={}", group.group_id, group.enabled);
-    audit_and_ok(
-        rt,
-        catalog,
-        locale_pref,
-        &actor,
-        &ctx,
-        "group_toggle",
-        "group.toggle",
-        detail,
-        json!({ "group": group }),
-    )
-    .await
-}
-
-pub(crate) async fn handle_group_delete(
-    rt: &DaemonRuntime,
-    catalog: &LocaleCatalog,
-    locale_pref: &str,
-    p: &Value,
-) -> ResponseEnvelope {
-    let (actor, ctx) = match require_human_trusted(rt, "group.delete", p).await {
-        Ok(v) => v,
-        Err(err) => return err_env(catalog, locale_pref, "group.delete", err),
-    };
-    let dto: DeleteGroupDto = match parse_strict_params(p, false) {
-        Ok(v) => v,
-        Err(err) => return err_env(catalog, locale_pref, "group.delete", err),
-    };
-    // Global lock order: circles -> groups -> planner (deadlock-free).
-    let (deleted, cleared_circles, removed_bindings) = {
-        let mut circles = rt.wave31.circles.write().await;
-        let mut groups = rt.wave31.groups.write().await;
-        let mut planner = rt.wave31.planner.write().await;
-        let deleted = match groups.delete_group(&dto.group_id) {
-            Ok(v) => v,
-            Err(err) => return err_env(catalog, locale_pref, "group.delete", map_group_err(err)),
-        };
-        let cleared = circles.clear_vpn_share_for_group(&deleted.group_id);
-        let removed = planner.remove_bindings_for_group(&deleted.group_id);
-        (deleted, cleared, removed)
-    };
-    let detail = format!(
-        "group_id={},removed_bindings={removed_bindings},cleared_circles={}",
-        deleted.group_id,
-        cleared_circles.len()
-    );
-    audit_and_ok(
-        rt,
-        catalog,
-        locale_pref,
-        &actor,
-        &ctx,
-        "group_delete",
-        "group.delete",
-        detail,
-        json!({
-            "deleted_group": deleted,
-            "removed_bindings": removed_bindings,
-            "cleared_vpn_share_circles": cleared_circles
-        }),
-    )
-    .await
-}
-
-pub(crate) async fn handle_group_select_pool(
-    rt: &DaemonRuntime,
-    catalog: &LocaleCatalog,
-    locale_pref: &str,
-    p: &Value,
-) -> ResponseEnvelope {
-    let (actor, ctx) = match require_human_trusted(rt, "group.select_pool", p).await {
-        Ok(v) => v,
-        Err(err) => return err_env(catalog, locale_pref, "group.select_pool", err),
-    };
-    let dto: SelectPoolDto = match parse_strict_params(p, false) {
-        Ok(v) => v,
-        Err(err) => return err_env(catalog, locale_pref, "group.select_pool", err),
-    };
-    let pool = match rt.wave31.groups.write().await.select_ephemeral_pool(
-        dto.node_ids,
-        dto.strategy,
-        dto.outage_policy,
-        dto.enabled,
-    ) {
-        Ok(v) => v,
-        Err(err) => {
-            return invalid_arg_env(
-                catalog,
-                locale_pref,
-                "group.select_pool",
-                "node_ids",
-                &err.to_string(),
-            );
-        }
-    };
-    let detail = format!(
-        "pool_nodes={},enabled={}",
-        pool.node_ids.len(),
-        pool.enabled
-    );
-    audit_and_ok(
-        rt,
-        catalog,
-        locale_pref,
-        &actor,
-        &ctx,
-        "group_select_pool",
-        "group.select_pool",
-        detail,
-        json!({ "group": pool }),
+        facts,
     )
     .await
 }

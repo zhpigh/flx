@@ -1,12 +1,13 @@
-use flx_core::cjson as json;
+use serde_json::Value;
 
 use crate::args::{CliParseError, Commands, PairCommands, RelayArgs, SysproxyCommands};
-use crate::args_parse::{Cursor, no_extra_pos, req_pos, split_flag, unexpected_flag};
+use crate::args_parse::{Cursor, req_pos, split_flag, unexpected_flag};
 use crate::args_table::{
     DefaultVal, FlagKind, FlagSpec, TableOpts, parse_empty_rpc, parse_rpc_table,
-    parse_rpc_table_defaults,
+    parse_rpc_table_defaults, parse_table_value,
 };
 
+#[inline(never)]
 pub(crate) fn parse_nested_command(
     group: &str,
     args: &[String],
@@ -17,32 +18,31 @@ pub(crate) fn parse_nested_command(
         )));
     };
     let mut cur = Cursor::new(rest);
-    let mut pos: Vec<String> = Vec::new();
     match (group, sub.as_str()) {
-        ("lease", "list") => Ok(Commands::Rpc {
-            method: "lease.list",
-            params: json!({}),
-        }),
-        ("lease", "revoke") => Ok(Commands::Rpc {
-            method: "lease.revoke",
-            params: json!({
-                "lease_id": req_pos(&mut rest.to_vec(), "lease_id")?,
-                "actor_kind": "human",
-                "actor_id": "cli"
-            }),
-        }),
-        ("isolated-proxy", "list") => Ok(Commands::Rpc {
-            method: "isolated_proxy.list",
-            params: json!({}),
-        }),
-        ("isolated-proxy", "revoke") => Ok(Commands::Rpc {
-            method: "isolated_proxy.revoke",
-            params: json!({
-                "proxy_id": req_pos(&mut rest.to_vec(), "proxy_id")?,
-                "actor_kind": "human",
-                "actor_id": "cli"
-            }),
-        }),
+        ("lease", "list") => parse_empty_rpc("lease.list", rest),
+        ("lease", "revoke") => parse_rpc_table(
+            "lease.revoke",
+            rest,
+            &[],
+            TableOpts {
+                pos_key: Some("lease_id"),
+                req_pos: true,
+                req_keys: &[],
+                default_actor: true,
+            },
+        ),
+        ("isolated-proxy", "list") => parse_empty_rpc("isolated_proxy.list", rest),
+        ("isolated-proxy", "revoke") => parse_rpc_table(
+            "isolated_proxy.revoke",
+            rest,
+            &[],
+            TableOpts {
+                pos_key: Some("proxy_id"),
+                req_pos: true,
+                req_keys: &[],
+                default_actor: true,
+            },
+        ),
         ("isolated-proxy", "create") => parse_rpc_table_defaults(
             "isolated_proxy.create",
             rest,
@@ -67,42 +67,45 @@ pub(crate) fn parse_nested_command(
             crate::args_parse_wave81::parse_mesh_path_subcommand(sub, rest)
         }
         ("mesh", "expose") => {
-            let (mut allowed_peers, mut label, mut actor, mut allow_high_risk) = (
-                Vec::new(),
-                "mesh-service".to_string(),
-                "human".to_string(),
-                false,
-            );
-            while let Some(tok) = cur.next_token() {
-                if tok.starts_with("--") {
-                    let (f, v) = split_flag(tok);
-                    match f {
-                        "--peer" => allowed_peers.push(cur.take_val(f, v)?),
-                        "--label" => label = cur.take_val(f, v)?,
-                        "--actor" => actor = cur.take_val(f, v)?,
-                        "--allow-high-risk" => allow_high_risk = true,
-                        _ => return Err(unexpected_flag(tok)),
-                    }
-                } else {
-                    pos.push(tok.to_string());
-                }
-            }
-            let port_str = req_pos(&mut pos, "port")?;
-            no_extra_pos(&pos)?;
+            let mut val = parse_table_value(
+                rest,
+                &[
+                    FlagSpec::new("--peer", "allowed_peers", FlagKind::StrList),
+                    FlagSpec::new("--label", "label", FlagKind::Str),
+                    FlagSpec::new(
+                        "--allow-high-risk",
+                        "allow_high_risk",
+                        FlagKind::ConstBool(true),
+                    ),
+                ],
+                TableOpts {
+                    pos_key: Some("port"),
+                    req_pos: true,
+                    req_keys: &[],
+                    default_actor: true,
+                },
+            )?;
+            let map = val.as_object_mut().unwrap();
+            let port_str = map
+                .get("port")
+                .and_then(Value::as_str)
+                .unwrap_or_default()
+                .to_string();
             let port = port_str
                 .parse::<u16>()
                 .map_err(|_| CliParseError::err(format!("error: invalid port '{port_str}'")))?;
+            map.insert("port".to_string(), Value::from(port));
+            map.entry("allowed_peers".to_string())
+                .or_insert_with(|| Value::Array(Vec::new()));
+            map.entry("label".to_string())
+                .or_insert_with(|| Value::String("mesh-service".to_string()));
+            map.entry("allow_high_risk".to_string())
+                .or_insert(Value::Bool(false));
+            map.entry("reason".to_string())
+                .or_insert_with(|| Value::String("cli mesh expose".to_string()));
             Ok(Commands::Rpc {
                 method: "mesh.expose",
-                params: json!({
-                    "port": port,
-                    "allowed_peers": allowed_peers,
-                    "label": label,
-                    "allow_high_risk": allow_high_risk,
-                    "actor_kind": actor,
-                    "actor_id": "cli",
-                    "reason": "cli mesh expose"
-                }),
+                params: val,
             })
         }
         ("intent", "connect") => parse_rpc_table_defaults(
@@ -166,10 +169,7 @@ pub(crate) fn parse_nested_command(
                 uri: req_pos(&mut rest.to_vec(), "uri")?,
             },
         }),
-        ("liquid", "status") => Ok(Commands::Rpc {
-            method: "liquid.status",
-            params: json!({}),
-        }),
+        ("liquid", "status") => parse_empty_rpc("liquid.status", rest),
         ("liquid", "route") => parse_rpc_table(
             "liquid.route",
             rest,
@@ -190,56 +190,96 @@ pub(crate) fn parse_nested_command(
             ],
             TableOpts::EMPTY,
         ),
+        ("route", "evolve-status") => parse_rpc_table(
+            "route.evolve_status",
+            rest,
+            &[
+                FlagSpec::new("--limit", "limit", FlagKind::U64),
+                FlagSpec::new("--target", "target", FlagKind::Str),
+            ],
+            TableOpts {
+                pos_key: Some("target"),
+                ..TableOpts::EMPTY
+            },
+        ),
+        ("route", "evolve-reset") => parse_rpc_table(
+            "route.evolve_reset",
+            rest,
+            &[
+                FlagSpec::new("--target", "target", FlagKind::Str),
+                FlagSpec::new("--reason", "reason", FlagKind::Str),
+            ],
+            TableOpts {
+                pos_key: Some("target"),
+                default_actor: true,
+                ..TableOpts::EMPTY
+            },
+        ),
+        ("route", "evolve-observe") => parse_rpc_table(
+            "route.evolve_observe",
+            rest,
+            &[
+                FlagSpec::new("--target", "target", FlagKind::Str),
+                FlagSpec::new("--exit", "exit_name", FlagKind::Str),
+                FlagSpec::new("--exit-name", "exit_name", FlagKind::Str),
+                FlagSpec::new("--tier", "ladder_tier", FlagKind::Str),
+                FlagSpec::new("--ttfb-ms", "ttfb_ms", FlagKind::U64),
+                FlagSpec::new("--loss-bps", "loss_bps", FlagKind::U64),
+                FlagSpec::new("--rst-count", "rst_count", FlagKind::U64),
+                FlagSpec::new("--dpi", "dpi_intercepted", FlagKind::BoolOptTrue),
+                FlagSpec::new("--now-ms", "now_ms", FlagKind::U64),
+            ],
+            TableOpts {
+                pos_key: Some("target"),
+                req_pos: true,
+                default_actor: true,
+                ..TableOpts::EMPTY
+            },
+        ),
         _ => Err(CliParseError::err(format!(
             "error: unrecognized subcommand '{group} {sub}'"
         ))),
     }
 }
 
+#[inline(never)]
 pub(crate) fn parse_misc_command(name: &str, args: &[String]) -> Result<Commands, CliParseError> {
     let mut cur = Cursor::new(args);
     match name {
         "killswitch" => {
-            let (mut armed, mut healthy) = (None, None);
-            while let Some(tok) = cur.next_token() {
-                match split_flag(tok) {
-                    ("--armed", v) => armed = Some(cur.take_bool("--armed", v)?),
-                    ("--healthy", v) => healthy = Some(cur.take_bool("--healthy", v)?),
-                    _ => return Err(unexpected_flag(tok)),
-                }
-            }
-            Ok(if armed.is_some() || healthy.is_some() {
-                Commands::Rpc {
-                    method: "killswitch.set",
-                    params: json!({ "armed": armed, "tunnel_healthy": healthy }),
-                }
+            let params = parse_table_value(
+                args,
+                &[
+                    FlagSpec::new("--armed", "armed", FlagKind::Bool),
+                    FlagSpec::new("--healthy", "tunnel_healthy", FlagKind::Bool),
+                ],
+                TableOpts::EMPTY,
+            )?;
+            let method = if params.as_object().is_some_and(|m| !m.is_empty()) {
+                "killswitch.set"
             } else {
-                Commands::Rpc {
-                    method: "killswitch.status",
-                    params: json!({}),
-                }
-            })
+                "killswitch.status"
+            };
+            Ok(Commands::Rpc { method, params })
         }
         "scene" => {
-            let (mut ssid, mut interface) = (None, None);
-            while let Some(tok) = cur.next_token() {
-                match split_flag(tok) {
-                    ("--ssid", v) => ssid = Some(cur.take_val("--ssid", v)?),
-                    ("--interface", v) => interface = Some(cur.take_val("--interface", v)?),
-                    _ => return Err(unexpected_flag(tok)),
-                }
-            }
-            Ok(if ssid.is_some() || interface.is_some() {
-                Commands::Rpc {
-                    method: "scene.evaluate",
-                    params: json!({ "ssid": ssid, "interface": interface, "apply": true }),
-                }
+            let mut params = parse_table_value(
+                args,
+                &[
+                    FlagSpec::new("--ssid", "ssid", FlagKind::Str),
+                    FlagSpec::new("--interface", "interface", FlagKind::Str),
+                ],
+                TableOpts::EMPTY,
+            )?;
+            let method = if let Some(m) = params.as_object_mut()
+                && !m.is_empty()
+            {
+                m.insert("apply".to_string(), Value::Bool(true));
+                "scene.evaluate"
             } else {
-                Commands::Rpc {
-                    method: "scene.status",
-                    params: json!({}),
-                }
-            })
+                "scene.status"
+            };
+            Ok(Commands::Rpc { method, params })
         }
         "heal" => parse_rpc_table_defaults(
             "heal.run",

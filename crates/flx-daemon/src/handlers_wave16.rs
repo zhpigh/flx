@@ -35,7 +35,7 @@ pub(crate) fn rules_set_ok<'a>(
     extra: Vec<(&'static str, Value)>,
 ) -> BoxEnvFut<'a> {
     Box::pin(async move {
-        let raw_rules = rt.cp.list_user_rules().await;
+        let raw_rules = rt.list_user_rules().await;
         let exe_map = rt.wave31.app_rule_executables.read().await;
         let rules = enrich_rule_views_json(&raw_rules, &exe_map);
         drop(exe_map);

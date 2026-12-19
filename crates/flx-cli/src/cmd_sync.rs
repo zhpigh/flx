@@ -1,29 +1,30 @@
-//! Execution layer for `flxctl sync send|recv|ack|status`.
+//! Shared bounded file/stdin/inline base64 execution layer for `flxctl sync send`,
+//! `flxctl stream send`, and `flxctl transfer chunk`.
 //!
-//! Reads ciphertext safely from `--ciphertext-file` (`O_NOFOLLOW | O_NONBLOCK`, regular file,
-//! hard byte cap) or `stdin` (hard byte cap) so large opaque ciphertexts never enter argv.
+//! Reads payloads safely via `O_NOFOLLOW | O_NONBLOCK`, regular file check, and hard byte caps
+//! so large opaque ciphertexts/chunks never enter argv.
 
-use std::collections::BTreeMap;
 use std::fs::{self, OpenOptions};
 use std::io::{self, Read};
 use std::path::Path;
 
 use flx_core::cjson as json;
-use flx_daemon::{DaemonClient, MAX_SYNC_B64_LEN, MAX_SYNC_PAYLOAD_BYTES, encode_standard_base64};
-use flx_i18n::{EnvelopeInput, LocaleCatalog, MessageKey, ResponseCode, ResponseEnvelope, params};
+use flx_daemon::{DaemonClient, decode_chunk_b64, encode_standard_base64, sha256_hex};
+use flx_i18n::{LocaleCatalog, MessageKey, ResponseCode, ResponseEnvelope};
 use serde_json::Value;
 
-use crate::args::{SyncCiphertextSource, SyncCommands};
+use crate::args::{BlobRpcCmd, BlobSource};
+use crate::offline::cli_build_env;
 
 #[cfg(any(target_os = "macos", target_os = "ios", target_os = "freebsd"))]
 const SAFE_OPEN_FLAGS: i32 = 0x0100 | 0x0004; // O_NOFOLLOW | O_NONBLOCK
 #[cfg(all(target_os = "linux", any(target_arch = "aarch64", target_arch = "arm")))]
-const SAFE_OPEN_FLAGS: i32 = 0o100000 | 0o4000; // O_NOFOLLOW (0x8000) | O_NONBLOCK (0x0800)
+const SAFE_OPEN_FLAGS: i32 = 0o100000 | 0o4000;
 #[cfg(all(
     target_os = "linux",
     not(any(target_arch = "aarch64", target_arch = "arm"))
 ))]
-const SAFE_OPEN_FLAGS: i32 = 0x20000 | 0x0800; // O_NOFOLLOW | O_NONBLOCK
+const SAFE_OPEN_FLAGS: i32 = 0x20000 | 0x0800;
 #[cfg(all(
     unix,
     not(any(
@@ -35,89 +36,91 @@ const SAFE_OPEN_FLAGS: i32 = 0x20000 | 0x0800; // O_NOFOLLOW | O_NONBLOCK
 ))]
 const SAFE_OPEN_FLAGS: i32 = 0;
 
-const MAX_B64_FILE_READ_BYTES: usize = MAX_SYNC_B64_LEN + 64;
-
-pub(crate) async fn execute_sync_cmd(
+#[inline(never)]
+pub(crate) async fn execute_blob_rpc(
     client: &DaemonClient,
-    cmd: SyncCommands,
+    mut cmd: BlobRpcCmd,
     locale: Option<&str>,
 ) -> ResponseEnvelope {
-    let SyncCommands::Send {
-        topic,
-        circle_id,
-        target_peer_id,
-        msg_id,
-        ciphertext_source,
-        raw_bytes,
-        ttl_sec,
-        require_online,
-        actor,
-        actor_id,
-    } = cmd;
-    let ciphertext_b64 = match load_ciphertext_b64(&ciphertext_source, raw_bytes) {
+    let (b64, sha_opt) = match load_blob_b64(&cmd) {
         Ok(v) => v,
-        Err(msg) => return local_invalid_arg("sync.send", "ciphertext_b64", &msg, locale),
+        Err(msg) => {
+            let catalog = LocaleCatalog::new();
+            return cli_build_env(
+                &catalog,
+                locale.unwrap_or("system"),
+                ResponseCode::InvalidArgument,
+                (cmd.method, MessageKey::ErrInvalidArgument),
+                json!({}),
+                &[("field", cmd.field), ("detail", &msg)],
+                Some(msg.clone()),
+            );
+        }
     };
-    let mut pairs: Vec<(&str, Value)> = vec![
-        ("topic", Value::String(topic)),
-        ("msg_id", Value::String(msg_id)),
-        ("ciphertext_b64", Value::String(ciphertext_b64)),
-        ("actor_kind", Value::String(actor)),
-        ("actor_id", Value::String(actor_id)),
-    ];
-    if let Some(cid) = circle_id {
-        pairs.push(("circle_id", Value::String(cid)));
+    if let Some(map) = cmd.params.as_object_mut() {
+        map.insert(cmd.field.to_string(), Value::String(b64));
+        if let Some(sha) = sha_opt {
+            map.entry("chunk_sha256".to_string())
+                .or_insert_with(|| Value::String(sha));
+        }
     }
-    if let Some(peer) = target_peer_id {
-        pairs.push(("target_peer_id", Value::String(peer)));
-    }
-    if let Some(ttl) = ttl_sec {
-        pairs.push(("ttl_sec", Value::from(ttl)));
-    }
-    if require_online {
-        pairs.push(("require_online", Value::Bool(true)));
-    }
-    client
-        .call("sync.send", flx_core::json_obj(&mut pairs))
-        .await
+    client.call(cmd.method, cmd.params).await
 }
 
-fn load_ciphertext_b64(src: &SyncCiphertextSource, raw_bytes: bool) -> Result<String, String> {
-    let cap = if raw_bytes {
-        MAX_SYNC_PAYLOAD_BYTES
+#[inline(never)]
+fn load_blob_b64(cmd: &BlobRpcCmd) -> Result<(String, Option<String>), String> {
+    let cap = if cmd.raw_bytes {
+        cmd.max_raw_bytes
     } else {
-        MAX_B64_FILE_READ_BYTES
+        cmd.max_b64_bytes
     };
-    let bytes = match src {
-        SyncCiphertextSource::Inline(s) => return Ok(s.trim().to_string()),
-        SyncCiphertextSource::File(path) => read_regular_file_bounded(Path::new(path), cap)?,
-        SyncCiphertextSource::Stdin => read_bounded(io::stdin(), cap, "stdin")?,
+    let bytes = match &cmd.source {
+        BlobSource::Inline(s) => {
+            let trimmed = s.trim();
+            let sha = if cmd.fill_chunk_sha256 {
+                let decoded = decode_chunk_b64(trimmed).map_err(|e| e.to_string())?;
+                Some(sha256_hex(&decoded))
+            } else {
+                None
+            };
+            return Ok((trimmed.to_string(), sha));
+        }
+        BlobSource::File(path) => read_regular_file_bounded(Path::new(path), cap)?,
+        BlobSource::Stdin => read_bounded(io::stdin(), cap, "stdin")?,
     };
-    if raw_bytes {
-        if bytes.is_empty() || bytes.len() > MAX_SYNC_PAYLOAD_BYTES {
+    if cmd.raw_bytes {
+        if bytes.is_empty() || bytes.len() > cmd.max_raw_bytes {
             return Err(format!(
-                "raw ciphertext must be 1..={MAX_SYNC_PAYLOAD_BYTES} bytes"
+                "raw payload must be 1..={} bytes",
+                cmd.max_raw_bytes
             ));
         }
-        return Ok(encode_standard_base64(&bytes));
+        let sha = cmd.fill_chunk_sha256.then(|| sha256_hex(&bytes));
+        return Ok((encode_standard_base64(&bytes), sha));
     }
     let text = String::from_utf8(bytes)
-        .map_err(|_| "ciphertext base64 input is not valid UTF-8".to_string())?;
+        .map_err(|_| "base64 input is not valid UTF-8 (use --raw for binary)".to_string())?;
     let trimmed = text.trim();
     if trimmed.is_empty() {
-        return Err("ciphertext_b64 input is empty".to_string());
+        return Err(format!("{} input is empty", cmd.field));
     }
-    Ok(trimmed.to_string())
+    let sha = if cmd.fill_chunk_sha256 {
+        let decoded = decode_chunk_b64(trimmed).map_err(|e| e.to_string())?;
+        Some(sha256_hex(&decoded))
+    } else {
+        None
+    };
+    Ok((trimmed.to_string(), sha))
 }
 
-pub(crate) fn read_regular_file_bounded(path: &Path, max_bytes: usize) -> Result<Vec<u8>, String> {
-    let pre =
-        fs::symlink_metadata(path).map_err(|e| format!("failed to stat ciphertext file: {e}"))?;
+#[inline(never)]
+fn read_regular_file_bounded(path: &Path, max_bytes: usize) -> Result<Vec<u8>, String> {
+    let pre = fs::symlink_metadata(path).map_err(|e| format!("failed to stat input file: {e}"))?;
     if pre.file_type().is_symlink() {
-        return Err("refusing symlink ciphertext file".to_string());
+        return Err("refusing symlink input file".to_string());
     }
     if !pre.file_type().is_file() {
-        return Err("refusing non-regular ciphertext file".to_string());
+        return Err("refusing non-regular input file".to_string());
     }
     let mut opts = OpenOptions::new();
     opts.read(true);
@@ -130,24 +133,20 @@ pub(crate) fn read_regular_file_bounded(path: &Path, max_bytes: usize) -> Result
     }
     let file = opts
         .open(path)
-        .map_err(|e| format!("failed to open ciphertext file: {e}"))?;
+        .map_err(|e| format!("failed to open input file: {e}"))?;
     let meta = file
         .metadata()
-        .map_err(|e| format!("failed to inspect ciphertext file: {e}"))?;
+        .map_err(|e| format!("failed to inspect input file: {e}"))?;
     if !meta.file_type().is_file() {
-        return Err("refusing non-regular ciphertext file".to_string());
+        return Err("refusing non-regular input file".to_string());
     }
     if meta.len() > max_bytes as u64 {
-        return Err(format!("ciphertext file exceeds {max_bytes} byte limit"));
+        return Err(format!("input file exceeds {max_bytes} byte limit"));
     }
-    read_bounded(file, max_bytes, "ciphertext file")
+    read_bounded(file, max_bytes, "input file")
 }
 
-pub(crate) fn read_bounded<R: Read>(
-    reader: R,
-    max_bytes: usize,
-    label: &str,
-) -> Result<Vec<u8>, String> {
+fn read_bounded<R: Read>(reader: R, max_bytes: usize, label: &str) -> Result<Vec<u8>, String> {
     let mut buf = Vec::new();
     reader
         .take((max_bytes + 1) as u64)
@@ -157,29 +156,4 @@ pub(crate) fn read_bounded<R: Read>(
         return Err(format!("{label} exceeds {max_bytes} byte limit"));
     }
     Ok(buf)
-}
-
-pub(crate) fn local_invalid_arg(
-    step: &str,
-    field: &str,
-    detail: &str,
-    locale: Option<&str>,
-) -> ResponseEnvelope {
-    let catalog = LocaleCatalog::new();
-    ResponseEnvelope::build(
-        &catalog,
-        locale.unwrap_or("system"),
-        EnvelopeInput {
-            ok: false,
-            code: ResponseCode::InvalidArgument,
-            step_id: Some(step.to_string()),
-            retryable: false,
-            facts: json!({}),
-            message_key: MessageKey::ErrInvalidArgument,
-            params: params(&[("field", field), ("detail", detail)]),
-            next_action_key: None,
-            next_action_params: BTreeMap::new(),
-            diagnostic: Some(detail.to_string()),
-        },
-    )
 }

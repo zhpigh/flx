@@ -25,28 +25,20 @@ use flx_i18n::{CoreLocale, LocaleCatalog, ResponseEnvelope, SovereignLanguage};
 use serde_json::Value;
 
 use crate::handlers::err_env;
-use crate::handlers_util::ok_connected;
+use crate::handlers_util::{RPC_META_KEYS, ok_connected};
 use crate::handlers_wave31_circle_group::dto::check_trusted_read;
 use crate::runtime::DaemonRuntime;
 
 type BoxRpcFuture<'a> = Pin<Box<dyn Future<Output = ResponseEnvelope> + Send + 'a>>;
 
-const META_KEYS: &[&str] = &[
-    "actor_kind",
-    "actor_id",
-    "client_plane",
-    "qos_class",
-    "trust",
-    "locale",
-];
-
+#[inline(never)]
 fn parse_obj<'a>(
     p: &'a Value,
     allow_null: bool,
     allowed: &[&str],
 ) -> Result<JsonObj<'a>, GuardrailError> {
     let obj = JsonObj::from_value(p, allow_null)?;
-    obj.deny_unknown(allowed, META_KEYS)?;
+    obj.deny_unknown(allowed, RPC_META_KEYS)?;
     Ok(obj)
 }
 
@@ -94,7 +86,7 @@ async fn handle_sovereign_read(
         1 => eval_permissions_deeplink(sv, p),
         2 => eval_permissions_evaluate(loc, sv, p),
         3 => eval_brain_presets(sv, p),
-        4 => eval_brain_scan(sv, p).await,
+        4 => Box::pin(eval_brain_scan(sv, p)).await,
         5 => eval_brain_shared_status(rt, sv, p),
         6 => eval_feedback_rsi_queue(rt, sv, p),
         _ => eval_i18n_lookup(cat, loc, sv, p),
@@ -105,6 +97,7 @@ async fn handle_sovereign_read(
     }
 }
 
+#[inline(never)]
 fn eval_permissions_spec(loc: &str, sv: u64, p: &Value) -> Result<Value, GuardrailError> {
     let o = parse_obj(p, true, &["kind"])?;
     let eff_loc = param_loc(&o, loc)?;
@@ -125,6 +118,7 @@ fn eval_permissions_spec(loc: &str, sv: u64, p: &Value) -> Result<Value, Guardra
     }))
 }
 
+#[inline(never)]
 fn eval_permissions_deeplink(sv: u64, p: &Value) -> Result<Value, GuardrailError> {
     let o = parse_obj(p, false, &["kind", "url"])?;
     let (kind, url) = (o.opt_str("kind")?, o.opt_str("url")?);
@@ -140,6 +134,7 @@ fn eval_permissions_deeplink(sv: u64, p: &Value) -> Result<Value, GuardrailError
     }))
 }
 
+#[inline(never)]
 fn eval_permissions_evaluate(loc: &str, sv: u64, p: &Value) -> Result<Value, GuardrailError> {
     let o = parse_obj(
         p,
@@ -175,6 +170,7 @@ fn eval_permissions_evaluate(loc: &str, sv: u64, p: &Value) -> Result<Value, Gua
     }))
 }
 
+#[inline(never)]
 fn eval_brain_presets(sv: u64, p: &Value) -> Result<Value, GuardrailError> {
     parse_obj(p, true, &[])?;
     let presets = cloud_presets();
@@ -205,6 +201,7 @@ async fn eval_brain_scan(sv: u64, p: &Value) -> Result<Value, GuardrailError> {
     }))
 }
 
+#[inline(never)]
 fn eval_brain_shared_status(
     rt: &DaemonRuntime,
     sv: u64,
@@ -224,6 +221,7 @@ fn eval_brain_shared_status(
     }))
 }
 
+#[inline(never)]
 fn eval_feedback_rsi_queue(
     rt: &DaemonRuntime,
     sv: u64,
@@ -239,6 +237,7 @@ fn eval_feedback_rsi_queue(
     }))
 }
 
+#[inline(never)]
 fn eval_i18n_lookup(
     cat: &LocaleCatalog,
     loc: &str,

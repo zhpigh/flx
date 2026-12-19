@@ -25,14 +25,7 @@ use super::types::{
     StreamLane,
 };
 
-const RPC_META_KEYS: &[&str] = &[
-    "actor_kind",
-    "actor_id",
-    "client_plane",
-    "qos_class",
-    "trust",
-    "locale",
-];
+use crate::handlers_util::RPC_META_KEYS;
 
 const OPEN_KEYS: &[&str] = &[
     "peer_id",

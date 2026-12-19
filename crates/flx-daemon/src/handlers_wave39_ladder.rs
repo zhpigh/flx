@@ -17,14 +17,7 @@ use crate::handlers_util::ok_connected;
 use crate::handlers_wave31_circle_group::dto::check_trusted_read;
 use crate::runtime::DaemonRuntime;
 
-const RPC_META_KEYS: &[&str] = &[
-    "actor_kind",
-    "actor_id",
-    "client_plane",
-    "qos_class",
-    "trust",
-    "locale",
-];
+use crate::handlers_util::RPC_META_KEYS;
 
 fn validate_strict_slug(
     field: &'static str,

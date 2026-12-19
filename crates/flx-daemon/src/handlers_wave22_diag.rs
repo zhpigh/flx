@@ -13,7 +13,7 @@ use crate::runtime::DaemonRuntime;
 
 /// Compute the live read-only rule & subscription conflict report from `DaemonRuntime`.
 pub(crate) async fn compute_conflict_report(rt: &DaemonRuntime) -> RuleAndSubDiagnosticsReport {
-    let rules = rt.cp.list_user_rules().await;
+    let rules = rt.list_user_rules().await;
     let nodes = rt.list_nodes().await;
     let subs = rt.subscriptions.read().await.clone();
     let failed_nodes = rt.failed_nodes.read().await.clone();

@@ -9,15 +9,15 @@
 
 use flx_core::cjson as json;
 use flx_core::{Actor, GuardrailError, PlaneContext};
-use flx_i18n::{LocaleCatalog, MessageKey, ResponseEnvelope, params};
+use flx_i18n::{LocaleCatalog, ResponseEnvelope};
 use flx_mesh::{
     ChunkBitmap, SOVEREIGN_TRANSFER_SCHEMA_V1, TransferCarrier, TransferState, build_resume_plan,
 };
 use serde_json::Value;
 
-use crate::handlers::{err_env, ok_env, parse_actor};
+use crate::handlers::{err_env, parse_actor};
 use crate::handlers_ops::parse_plane_context;
-use crate::handlers_util::{invalid_arg_env, param_str, reject_untrusted_env};
+use crate::handlers_util::{invalid_arg_env, ok_connected, param_str, reject_untrusted_env};
 use crate::handlers_wave63_transfer::{handle_transfer_pipe_offer, handle_transfer_single_status};
 use crate::runtime::DaemonRuntime;
 use crate::transfer_pipe::rpc_parse::{is_wave63_pipe_offer, parse_status_transfer_id};
@@ -63,14 +63,23 @@ pub(crate) async fn handle_transfer_offer(
         Err(env) => return *env,
     };
     if is_wave63_pipe_offer(p) {
-        return handle_transfer_pipe_offer(rt, catalog, locale_pref, &actor, &ctx, p).await;
+        return Box::pin(handle_transfer_pipe_offer(
+            rt,
+            catalog,
+            locale_pref,
+            &actor,
+            &ctx,
+            p,
+        ))
+        .await;
     }
     if let Err(err) = reject_bare_host_path(p) {
         return err_env(catalog, locale_pref, "transfer.offer", err);
     }
     let dry_run = p.get("dry_run").and_then(Value::as_bool).unwrap_or(false);
     let existing_ids = rt.transfer.known_transfer_ids().await;
-    let manifest = match build_offer_manifest(&rt.transfer, p, &ctx, &existing_ids).await {
+    let manifest = match Box::pin(build_offer_manifest(&rt.transfer, p, &ctx, &existing_ids)).await
+    {
         Ok(m) => m,
         Err(err) => return err_env(catalog, locale_pref, "transfer.offer", err),
     };
@@ -84,10 +93,11 @@ pub(crate) async fn handle_transfer_offer(
     );
     if dry_run {
         let sv = rt.state_version().await;
-        return ok_env(
+        return ok_connected(
             catalog,
             locale_pref,
             "transfer.offer",
+            sv,
             json!({
                 "state_version": sv,
                 "dry_run": true,
@@ -95,8 +105,6 @@ pub(crate) async fn handle_transfer_offer(
                 "manifest": manifest,
                 "resume_plan": plan,
             }),
-            MessageKey::StatusConnected,
-            params(&[("version", &sv.to_string())]),
         );
     }
 
@@ -146,10 +154,11 @@ pub(crate) async fn handle_transfer_offer(
         .audit_mutation(&actor, "transfer_offer", "transfer.offer", detail, &ctx)
         .await
     {
-        Ok(ver) => ok_env(
+        Ok(ver) => ok_connected(
             catalog,
             locale_pref,
             "transfer.offer",
+            ver,
             json!({
                 "state_version": ver,
                 "dry_run": false,
@@ -157,8 +166,6 @@ pub(crate) async fn handle_transfer_offer(
                 "manifest": manifest,
                 "resume_plan": plan,
             }),
-            MessageKey::StatusConnected,
-            params(&[("version", &ver.to_string())]),
         ),
         Err(err) => {
             // P2-2 rollback: remove uncommitted session if audit recording fails.
@@ -275,18 +282,17 @@ pub(crate) async fn handle_transfer_resume(
     if dry_run {
         drop(sessions);
         let sv = rt.state_version().await;
-        return ok_env(
+        return ok_connected(
             catalog,
             locale_pref,
             "transfer.resume",
+            sv,
             json!({
                 "state_version": sv,
                 "dry_run": true,
                 "transfer_id": tid,
                 "resume_plan": plan,
             }),
-            MessageKey::StatusConnected,
-            params(&[("version", &sv.to_string())]),
         );
     }
 
@@ -311,18 +317,17 @@ pub(crate) async fn handle_transfer_resume(
         .audit_mutation(&actor, "transfer_resume", "transfer.resume", detail, &ctx)
         .await
     {
-        Ok(ver) => ok_env(
+        Ok(ver) => ok_connected(
             catalog,
             locale_pref,
             "transfer.resume",
+            ver,
             json!({
                 "state_version": ver,
                 "dry_run": false,
                 "transfer_id": tid,
                 "resume_plan": plan,
             }),
-            MessageKey::StatusConnected,
-            params(&[("version", &ver.to_string())]),
         ),
         Err(err) => {
             rt.transfer
@@ -369,10 +374,11 @@ pub(crate) async fn handle_transfer_status(
         .await;
     let web_share = rt.transfer.web_share_status().await;
     let (pipe_active_count, pipe_history_count) = rt.transfer_pipe.summary_counts().await;
-    ok_env(
+    ok_connected(
         catalog,
         locale_pref,
         "transfer.status",
+        sv,
         json!({
             "state_version": sv,
             "schema_version": SOVEREIGN_TRANSFER_SCHEMA_V1,
@@ -384,7 +390,5 @@ pub(crate) async fn handle_transfer_status(
             "pipe_active_count": pipe_active_count,
             "pipe_history_count": pipe_history_count,
         }),
-        MessageKey::StatusConnected,
-        params(&[("version", &sv.to_string())]),
     )
 }

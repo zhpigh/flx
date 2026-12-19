@@ -13,50 +13,81 @@ use crate::handlers_ops::parse_plane_context;
 use crate::handlers_util::ok_connected;
 use crate::runtime::DaemonRuntime;
 
-pub(crate) async fn handle_protocols_list(
+pub(crate) async fn handle_wave2_read(
+    op: u8,
     rt: &DaemonRuntime,
     catalog: &LocaleCatalog,
     locale_pref: &str,
 ) -> ResponseEnvelope {
     let sv = rt.state_version().await;
-    let caps = protocol_capabilities();
-    ok_connected(
-        catalog,
-        locale_pref,
-        "protocols.list",
-        sv,
-        json!({
-            "state_version": sv,
-            "protocols": caps.protocols,
-            "protocol_status": caps.protocol_status,
-            "dialable_protocols": caps.dialable_protocols,
-            "descriptor_only_protocols": caps.descriptor_only_protocols,
-            "transports": caps.transports,
-            "dns_protocols": caps.dns_protocols,
-            "features": caps.features,
-        }),
-    )
-}
-
-pub(crate) async fn handle_ewma_status(
-    rt: &DaemonRuntime,
-    catalog: &LocaleCatalog,
-    locale_pref: &str,
-) -> ResponseEnvelope {
-    let sv = rt.state_version().await;
-    let snap = rt.ewma.read().await.snapshot();
-    ok_connected(
-        catalog,
-        locale_pref,
-        "ewma.status",
-        sv,
-        json!({
-            "state_version": sv,
-            "active_node": snap.active_node,
-            "switch_count": snap.switch_count,
-            "nodes": snap.nodes,
-        }),
-    )
+    let (step, facts) = match op {
+        0 => {
+            let caps = protocol_capabilities();
+            (
+                "protocols.list",
+                json!({
+                    "state_version": sv,
+                    "protocols": caps.protocols,
+                    "protocol_status": caps.protocol_status,
+                    "dialable_protocols": caps.dialable_protocols,
+                    "descriptor_only_protocols": caps.descriptor_only_protocols,
+                    "transports": caps.transports,
+                    "dns_protocols": caps.dns_protocols,
+                    "features": caps.features,
+                }),
+            )
+        }
+        1 => {
+            let snap = rt.ewma.read().await.snapshot();
+            (
+                "ewma.status",
+                json!({
+                    "state_version": sv,
+                    "active_node": snap.active_node,
+                    "switch_count": snap.switch_count,
+                    "nodes": snap.nodes,
+                }),
+            )
+        }
+        2 => {
+            let tun_cap = flx_capture::probe_tun_capability();
+            let facts = match rt.mixed_status().await {
+                Some(ms) => json!({
+                    "state_version": sv,
+                    "active": true,
+                    "listen_addr": ms.listen_addr,
+                    "active_connections": ms.active_connections,
+                    "connections": ms.connections,
+                    "last_invalidation": ms.last_invalidation,
+                    "tun_capability": tun_cap,
+                }),
+                None => json!({
+                    "state_version": sv,
+                    "active": false,
+                    "listen_addr": Value::Null,
+                    "active_connections": 0usize,
+                    "connections": Value::Array(Vec::new()),
+                    "tun_capability": tun_cap,
+                }),
+            };
+            ("inbound.status", facts)
+        }
+        3 => {
+            let ks = rt.kill_switch.status();
+            (
+                "killswitch.status",
+                json!({ "state_version": sv, "kill_switch": ks }),
+            )
+        }
+        _ => {
+            let scene = rt.scene.read().await.status();
+            (
+                "scene.status",
+                json!({ "state_version": sv, "scene": scene }),
+            )
+        }
+    };
+    ok_connected(catalog, locale_pref, step, sv, facts)
 }
 
 pub(crate) async fn handle_ewma_probe(
@@ -149,54 +180,6 @@ pub(crate) async fn handle_ewma_probe(
     )
 }
 
-pub(crate) async fn handle_inbound_status(
-    rt: &DaemonRuntime,
-    catalog: &LocaleCatalog,
-    locale_pref: &str,
-) -> ResponseEnvelope {
-    let sv = rt.state_version().await;
-    let tun_cap = flx_capture::probe_tun_capability();
-    let facts = match rt.mixed_status().await {
-        Some(ms) => json!({
-            "state_version": sv,
-            "active": true,
-            "listen_addr": ms.listen_addr,
-            "active_connections": ms.active_connections,
-            "connections": ms.connections,
-            "last_invalidation": ms.last_invalidation,
-            "tun_capability": tun_cap,
-        }),
-        None => json!({
-            "state_version": sv,
-            "active": false,
-            "listen_addr": Value::Null,
-            "active_connections": 0usize,
-            "connections": Value::Array(Vec::new()),
-            "tun_capability": tun_cap,
-        }),
-    };
-    ok_connected(catalog, locale_pref, "inbound.status", sv, facts)
-}
-
-pub(crate) async fn handle_killswitch_status(
-    rt: &DaemonRuntime,
-    catalog: &LocaleCatalog,
-    locale_pref: &str,
-) -> ResponseEnvelope {
-    let sv = rt.state_version().await;
-    let ks = rt.kill_switch.status();
-    ok_connected(
-        catalog,
-        locale_pref,
-        "killswitch.status",
-        sv,
-        json!({
-            "state_version": sv,
-            "kill_switch": ks,
-        }),
-    )
-}
-
 pub(crate) async fn handle_killswitch_set(
     rt: &DaemonRuntime,
     catalog: &LocaleCatalog,
@@ -222,29 +205,10 @@ pub(crate) async fn handle_killswitch_set(
             if let Some(h) = healthy {
                 rt.kill_switch.set_tunnel_healthy(h);
             }
-            handle_killswitch_status(rt, catalog, locale_pref).await
+            handle_wave2_read(3, rt, catalog, locale_pref).await
         }
         Err(err) => err_env(catalog, locale_pref, "killswitch.set", err),
     }
-}
-
-pub(crate) async fn handle_scene_status(
-    rt: &DaemonRuntime,
-    catalog: &LocaleCatalog,
-    locale_pref: &str,
-) -> ResponseEnvelope {
-    let sv = rt.state_version().await;
-    let scene = rt.scene.read().await.status();
-    ok_connected(
-        catalog,
-        locale_pref,
-        "scene.status",
-        sv,
-        json!({
-            "state_version": sv,
-            "scene": scene,
-        }),
-    )
 }
 
 pub(crate) async fn handle_scene_evaluate(

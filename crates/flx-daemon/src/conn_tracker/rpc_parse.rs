@@ -15,14 +15,7 @@ use super::types::{
     MAX_CONN_LIST_LIMIT, MAX_CONN_META_LEN, is_forbidden_control_char,
 };
 
-const RPC_META_KEYS: &[&str] = &[
-    "actor_kind",
-    "actor_id",
-    "client_plane",
-    "qos_class",
-    "trust",
-    "locale",
-];
+use crate::handlers_util::RPC_META_KEYS;
 const CONN_LIST_KEYS: &[&str] = &[
     "state",
     "outbound",

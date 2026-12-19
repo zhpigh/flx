@@ -10,11 +10,12 @@ use std::path::Path;
 
 use flx_core::GuardrailError;
 use flx_core::cjson as json;
-use flx_i18n::{LocaleCatalog, MessageKey, ResponseEnvelope, params};
+use flx_i18n::{LocaleCatalog, ResponseEnvelope};
 use flx_mesh::{open_regular_file_nofollow, resolve_confined_path, validate_safe_rel_path};
 use serde_json::Value;
 
-use crate::handlers::{err_env, ok_env};
+use crate::handlers::err_env;
+use crate::handlers_util::ok_connected;
 use crate::runtime::DaemonRuntime;
 use crate::transfer_runtime::reject_bare_host_path;
 use crate::web_share::{
@@ -56,36 +57,34 @@ pub(crate) async fn handle_transfer_web_share(
         "status" => {
             let sv = rt.state_version().await;
             let view = rt.transfer.web_share_status().await;
-            ok_env(
+            ok_connected(
                 catalog,
                 locale_pref,
                 "transfer.web_share",
+                sv,
                 json!({
                     "state_version": sv,
                     "action": "status",
                     "dry_run": dry_run,
                     "web_share": view,
                 }),
-                MessageKey::StatusConnected,
-                params(&[("version", &sv.to_string())]),
             )
         }
         "stop" => {
             if dry_run {
                 let sv = rt.state_version().await;
                 let view = rt.transfer.web_share_status().await;
-                return ok_env(
+                return ok_connected(
                     catalog,
                     locale_pref,
                     "transfer.web_share",
+                    sv,
                     json!({
                         "state_version": sv,
                         "action": "stop",
                         "dry_run": true,
                         "web_share": view,
                     }),
-                    MessageKey::StatusConnected,
-                    params(&[("version", &sv.to_string())]),
                 );
             }
             if let Some(mut h) = rt.transfer.web_share.write().await.take() {
@@ -102,18 +101,17 @@ pub(crate) async fn handle_transfer_web_share(
                 .await
                 .unwrap_or(0);
             let view = rt.transfer.web_share_status().await;
-            ok_env(
+            ok_connected(
                 catalog,
                 locale_pref,
                 "transfer.web_share",
+                ver,
                 json!({
                     "state_version": ver,
                     "action": "stop",
                     "dry_run": false,
                     "web_share": view,
                 }),
-                MessageKey::StatusConnected,
-                params(&[("version", &ver.to_string())]),
             )
         }
         "start" => {
@@ -157,10 +155,11 @@ pub(crate) async fn handle_transfer_web_share(
             if dry_run {
                 let sv = rt.state_version().await;
                 let current = rt.transfer.web_share_status().await;
-                return ok_env(
+                return ok_connected(
                     catalog,
                     locale_pref,
                     "transfer.web_share",
+                    sv,
                     json!({
                         "state_version": sv,
                         "action": "start",
@@ -173,8 +172,6 @@ pub(crate) async fn handle_transfer_web_share(
                         "web_share": current,
                         "zero_audit_plaintext": true,
                     }),
-                    MessageKey::StatusConnected,
-                    params(&[("version", &sv.to_string())]),
                 );
             }
 
@@ -214,10 +211,11 @@ pub(crate) async fn handle_transfer_web_share(
                 )
                 .await
             {
-                Ok(ver) => ok_env(
+                Ok(ver) => ok_connected(
                     catalog,
                     locale_pref,
                     "transfer.web_share",
+                    ver,
                     json!({
                         "state_version": ver,
                         "action": "start",
@@ -236,8 +234,6 @@ pub(crate) async fn handle_transfer_web_share(
                         "web_share": view,
                         "zero_audit_plaintext": true,
                     }),
-                    MessageKey::StatusConnected,
-                    params(&[("version", &ver.to_string())]),
                 ),
                 Err(err) => {
                     // P2-2 rollback: stop and destroy listener if audit recording fails.

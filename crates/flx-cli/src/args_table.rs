@@ -3,7 +3,7 @@
 
 use serde_json::{Map, Value};
 
-use crate::args::{CliParseError, Commands};
+use crate::args::{BlobRpcCmd, BlobSource, CliParseError, Commands};
 use crate::args_parse::{Cursor, no_extra_pos, split_flag, unexpected_flag};
 
 #[derive(Clone, Copy)]
@@ -221,6 +221,63 @@ pub(crate) fn parse_empty_rpc(
         method,
         params: flx_core::json_empty_obj(),
     })
+}
+
+#[inline(never)]
+pub(crate) fn parse_blob_rpc(
+    method: &'static str,
+    field: &'static str,
+    args: &[String],
+    specs: &[FlagSpec],
+    opts: TableOpts,
+    limits: (usize, usize, bool),
+) -> Result<Commands, CliParseError> {
+    let mut val = parse_table_value(args, specs, opts)?;
+    let map = val.as_object_mut().expect("table returns object");
+    let file_src = map
+        .remove("__blob_file")
+        .and_then(|v| v.as_str().map(str::to_string));
+    let use_stdin = map
+        .remove("__blob_stdin")
+        .and_then(|v| v.as_bool())
+        .unwrap_or(false);
+    let inline_b64 = map
+        .remove("__blob_inline")
+        .and_then(|v| v.as_str().map(str::to_string));
+    let raw_bytes = map
+        .remove("__blob_raw")
+        .and_then(|v| v.as_bool())
+        .unwrap_or(false);
+    let src_count = usize::from(file_src.is_some())
+        + usize::from(use_stdin)
+        + usize::from(inline_b64.is_some());
+    if src_count > 1 {
+        return Err(CliParseError::err(
+            "error: specify at most one blob input source (file, --stdin, or inline base64)",
+        ));
+    }
+    let source = if let Some(path) = file_src {
+        BlobSource::File(path)
+    } else if let Some(b64) = inline_b64 {
+        if raw_bytes {
+            return Err(CliParseError::err(
+                "error: --raw cannot be combined with inline base64 input",
+            ));
+        }
+        BlobSource::Inline(b64)
+    } else {
+        BlobSource::Stdin
+    };
+    Ok(Commands::BlobRpc(Box::new(BlobRpcCmd {
+        method,
+        field,
+        params: val,
+        source,
+        raw_bytes,
+        max_raw_bytes: limits.0,
+        max_b64_bytes: limits.1,
+        fill_chunk_sha256: limits.2,
+    })))
 }
 
 #[inline(never)]

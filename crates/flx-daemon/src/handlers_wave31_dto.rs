@@ -10,14 +10,7 @@ pub(crate) use self::util::{
     audit_and_ok, check_trusted_read, map_circle_err, map_group_err, validate_active_exits_query,
 };
 
-const RPC_META_KEYS: &[&str] = &[
-    "actor_kind",
-    "actor_id",
-    "client_plane",
-    "qos_class",
-    "trust",
-    "locale",
-];
+use crate::handlers_util::RPC_META_KEYS;
 
 fn parse_enum<T: Default>(
     obj: &JsonObj<'_>,

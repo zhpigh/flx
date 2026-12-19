@@ -12,6 +12,7 @@ use crate::args::{Commands, SysproxyCommands};
 use crate::cmd_wave7::handle_pair_cmd;
 
 /// Handle purely synchronous `--offline` CLI subcommands without spinning up a Tokio runtime (L-002).
+#[inline(never)]
 pub(crate) fn try_handle_offline_cmd(
     command: &Commands,
     locale_override: Option<&str>,

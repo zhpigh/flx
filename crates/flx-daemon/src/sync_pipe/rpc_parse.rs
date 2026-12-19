@@ -12,14 +12,7 @@ use super::codec::{
 };
 use super::types::{SyncAckInput, SyncRecvQuery, SyncSendInput};
 
-const RPC_META_KEYS: &[&str] = &[
-    "actor_kind",
-    "actor_id",
-    "client_plane",
-    "qos_class",
-    "trust",
-    "locale",
-];
+use crate::handlers_util::RPC_META_KEYS;
 const SEND_KEYS: &[&str] = &[
     "topic",
     "circle_id",

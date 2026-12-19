@@ -19,14 +19,7 @@ use super::types::{
     TransferAcceptInput, TransferChunkInput, TransferListFilter, TransferOfferInput,
 };
 
-const RPC_META_KEYS: &[&str] = &[
-    "actor_kind",
-    "actor_id",
-    "client_plane",
-    "qos_class",
-    "trust",
-    "locale",
-];
+use crate::handlers_util::RPC_META_KEYS;
 
 const OFFER_KEYS: &[&str] = &[
     "transfer_id",

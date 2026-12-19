@@ -9,12 +9,12 @@ use std::future::Future;
 use std::pin::Pin;
 
 use flx_core::cjson as json;
-use flx_core::{Actor, GuardrailError, PlaneContext};
+use flx_core::{Actor, GuardrailError, PlaneContext, jval};
 use flx_i18n::{LocaleCatalog, ResponseEnvelope};
 use serde_json::Value;
 
 use crate::handlers::err_env;
-use crate::handlers_util::ok_connected;
+use crate::handlers_util::{merge_facts, ok_connected};
 use crate::runtime::DaemonRuntime;
 use crate::sync_pipe::rpc_parse::validate_actor_kind;
 use crate::transfer_pipe::rpc_parse::{
@@ -32,33 +32,22 @@ pub(crate) fn try_route_wave63_transfer_rpc<'a>(
     method: &str,
     p: &'a Value,
 ) -> Option<BoxRpcFuture<'a>> {
-    match method {
-        "transfer.accept" => Some(Box::pin(handle_transfer_accept(rt, cat, loc, p))),
-        "transfer.chunk" => Some(Box::pin(handle_transfer_chunk(rt, cat, loc, p))),
-        "transfer.list" => Some(Box::pin(handle_transfer_list(rt, cat, loc, p))),
-        "transfer.cancel" => Some(Box::pin(handle_transfer_cancel(rt, cat, loc, p))),
-        _ => crate::handlers_wave65_stream::try_route_wave65_stream_rpc(rt, cat, loc, method, p),
-    }
+    let op = match method {
+        "transfer.accept" => 0,
+        "transfer.chunk" => 1,
+        "transfer.list" => 2,
+        "transfer.cancel" => 3,
+        _ => {
+            return crate::handlers_wave65_stream::try_route_wave65_stream_rpc(
+                rt, cat, loc, method, p,
+            );
+        }
+    };
+    Some(Box::pin(handle_transfer_pipe_rpc(op, rt, cat, loc, p)))
 }
 
 fn owner_filter(actor: &Actor) -> Option<String> {
     (!actor.is_human()).then(|| actor.actor_id())
-}
-
-fn guard_trusted<'a>(
-    rt: &'a DaemonRuntime,
-    cat: &'a LocaleCatalog,
-    loc: &'a str,
-    step: &'static str,
-    p: &'a Value,
-) -> crate::runtime_helpers::BoxGuardFut<'a> {
-    rt.guard_trusted(
-        cat,
-        loc,
-        step,
-        p,
-        "untrusted_external cannot access transfer pipe",
-    )
 }
 
 pub(crate) async fn handle_transfer_pipe_offer(
@@ -77,7 +66,7 @@ pub(crate) async fn handle_transfer_pipe_offer(
         Ok(v) => v,
         Err(err) => return err_env(cat, loc, step, err),
     };
-    let local_peer_id = rt.mesh.read().await.identity().node_id().to_string();
+    let local_peer_id = rt.local_peer_id().await;
     let owner_actor = actor.actor_id();
     let view = match rt
         .transfer_pipe
@@ -98,101 +87,6 @@ pub(crate) async fn handle_transfer_pipe_offer(
         Ok(sv) => ok_connected(cat, loc, step, sv, session_view_facts(sv, &view)),
         Err(err) => err_env(cat, loc, step, err),
     }
-}
-
-async fn handle_transfer_accept(
-    rt: &DaemonRuntime,
-    cat: &LocaleCatalog,
-    loc: &str,
-    p: &Value,
-) -> ResponseEnvelope {
-    let step = "transfer.accept";
-    let (actor, ctx) = match guard_trusted(rt, cat, loc, step, p).await {
-        Ok(v) => v,
-        Err(env) => return *env,
-    };
-    let input = match parse_pipe_accept(p) {
-        Ok(v) => v,
-        Err(err) => return err_env(cat, loc, step, err),
-    };
-    let owner = owner_filter(&actor);
-    let receipt = match rt
-        .transfer_pipe
-        .accept(&rt.wave31.circles, owner.as_deref(), input)
-        .await
-    {
-        Ok(v) => v,
-        Err(err) => return err_env(cat, loc, step, err),
-    };
-    let detail = format!(
-        "transfer_id={},circle={},resumed={},overwrite={}",
-        receipt.view.transfer_id, receipt.view.circle_id, receipt.resumed, receipt.view.overwrite
-    );
-    match rt
-        .audit_mutation(&actor, "transfer_accept", step, detail, &ctx)
-        .await
-    {
-        Ok(sv) => {
-            let mut facts = session_view_facts(sv, &receipt.view);
-            if let Value::Object(ref mut m) = facts {
-                m.insert("resumed".to_string(), Value::Bool(receipt.resumed));
-            }
-            ok_connected(cat, loc, step, sv, facts)
-        }
-        Err(err) => err_env(cat, loc, step, err),
-    }
-}
-
-async fn handle_transfer_chunk(
-    rt: &DaemonRuntime,
-    cat: &LocaleCatalog,
-    loc: &str,
-    p: &Value,
-) -> ResponseEnvelope {
-    let step = "transfer.chunk";
-    let (actor, _) = match guard_trusted(rt, cat, loc, step, p).await {
-        Ok(v) => v,
-        Err(env) => return *env,
-    };
-    let input = match parse_pipe_chunk(p).await {
-        Ok(v) => v,
-        Err(err) => return err_env(cat, loc, step, err),
-    };
-    let local_peer_id = rt.mesh.read().await.identity().node_id().to_string();
-    let owner = owner_filter(&actor);
-    let receipt = match rt
-        .transfer_pipe
-        .put_chunk(&rt.wave31.circles, &local_peer_id, owner.as_deref(), input)
-        .await
-    {
-        Ok(v) => v,
-        Err(err) => return err_env(cat, loc, step, err),
-    };
-    let sv = rt.state_version().await;
-    ok_connected(
-        cat,
-        loc,
-        step,
-        sv,
-        json!({
-            "state_version": sv,
-            "schema_version": SCHEMA_SOVEREIGN_TRANSFER_V1,
-            "transfer_id": receipt.transfer_id,
-            "chunk_index": receipt.chunk_index,
-            "offset": receipt.offset,
-            "chunk_bytes": receipt.chunk_bytes,
-            "duplicate": receipt.duplicate,
-            "received_chunks": receipt.received_chunks,
-            "total_chunks": receipt.total_chunks,
-            "received_bytes": receipt.received_bytes,
-            "total_bytes": receipt.total_bytes,
-            "state": receipt.state,
-            "completed": receipt.completed,
-            "chunk_bitmap": receipt.chunk_bitmap,
-            "missing_ranges": &receipt.missing_ranges,
-            "final_file_name": receipt.final_file_name,
-        }),
-    )
 }
 
 pub(crate) async fn handle_transfer_single_status(
@@ -234,122 +128,165 @@ pub(crate) async fn handle_transfer_single_status(
     }
 }
 
-async fn handle_transfer_list(
+async fn handle_transfer_pipe_rpc(
+    op: u8,
     rt: &DaemonRuntime,
     cat: &LocaleCatalog,
     loc: &str,
     p: &Value,
 ) -> ResponseEnvelope {
-    let step = "transfer.list";
-    let (actor, _) = match guard_trusted(rt, cat, loc, step, p).await {
-        Ok(v) => v,
-        Err(env) => return *env,
+    let step = match op {
+        0 => "transfer.accept",
+        1 => "transfer.chunk",
+        2 => "transfer.list",
+        _ => "transfer.cancel",
     };
-    let filter = match parse_pipe_list(p) {
-        Ok(v) => v,
-        Err(err) => return err_env(cat, loc, step, err),
-    };
-    let owner_filter = (!actor.is_human()).then(|| actor.actor_id());
-    let page = rt.transfer_pipe.list(owner_filter.as_deref(), filter).await;
-    let sv = rt.state_version().await;
-    ok_connected(
-        cat,
-        loc,
-        step,
-        sv,
-        json!({
-            "state_version": sv,
-            "schema_version": SCHEMA_SOVEREIGN_TRANSFER_V1,
-            "state": page.state,
-            "circle_id": page.circle_id,
-            "count": page.transfers.len(),
-            "has_more": page.has_more,
-            "active_count": page.active_count,
-            "history_count": page.history_count,
-            "transfers": &page.transfers,
-        }),
-    )
-}
-
-async fn handle_transfer_cancel(
-    rt: &DaemonRuntime,
-    cat: &LocaleCatalog,
-    loc: &str,
-    p: &Value,
-) -> ResponseEnvelope {
-    let step = "transfer.cancel";
-    let (actor, ctx) = match guard_trusted(rt, cat, loc, step, p).await {
-        Ok(v) => v,
-        Err(env) => return *env,
-    };
-    let (transfer_id, reason) = match parse_pipe_cancel(p) {
-        Ok(v) => v,
-        Err(err) => return err_env(cat, loc, step, err),
-    };
-    let owner = owner_filter(&actor);
-    let receipt = match rt
-        .transfer_pipe
-        .cancel(&transfer_id, owner.as_deref(), reason)
-        .await
-    {
-        Ok(v) => v,
-        Err(err) => return err_env(cat, loc, step, err),
-    };
-    let detail = format!(
-        "transfer_id={},state={},already_terminal={},part_removed={}",
-        receipt.transfer_id,
-        receipt.state.as_str(),
-        receipt.already_terminal,
-        receipt.part_removed
-    );
-    match rt
-        .audit_mutation(&actor, "transfer_cancel", step, detail, &ctx)
-        .await
-    {
-        Ok(sv) => ok_connected(
+    let (actor, ctx) = match rt
+        .guard_trusted(
             cat,
             loc,
             step,
-            sv,
-            json!({
-                "state_version": sv,
-                "schema_version": SCHEMA_SOVEREIGN_TRANSFER_V1,
-                "transfer_id": receipt.transfer_id,
-                "state": receipt.state,
-                "already_terminal": receipt.already_terminal,
-                "part_removed": receipt.part_removed,
-            }),
-        ),
-        Err(err) => err_env(cat, loc, step, err),
+            p,
+            "untrusted_external cannot access transfer pipe",
+        )
+        .await
+    {
+        Ok(v) => v,
+        Err(env) => return *env,
+    };
+    let owner = owner_filter(&actor);
+    match op {
+        0 => {
+            let input = match parse_pipe_accept(p) {
+                Ok(v) => v,
+                Err(err) => return err_env(cat, loc, step, err),
+            };
+            let receipt = match rt
+                .transfer_pipe
+                .accept(&rt.wave31.circles, owner.as_deref(), input)
+                .await
+            {
+                Ok(v) => v,
+                Err(err) => return err_env(cat, loc, step, err),
+            };
+            let detail = format!(
+                "transfer_id={},circle={},resumed={},overwrite={}",
+                receipt.view.transfer_id,
+                receipt.view.circle_id,
+                receipt.resumed,
+                receipt.view.overwrite
+            );
+            match rt
+                .audit_mutation(&actor, "transfer_accept", step, detail, &ctx)
+                .await
+            {
+                Ok(sv) => {
+                    let mut facts = session_view_facts(sv, &receipt.view);
+                    if let Value::Object(ref mut m) = facts {
+                        m.insert("resumed".to_string(), Value::Bool(receipt.resumed));
+                    }
+                    ok_connected(cat, loc, step, sv, facts)
+                }
+                Err(err) => err_env(cat, loc, step, err),
+            }
+        }
+        1 => {
+            let input = match Box::pin(parse_pipe_chunk(p)).await {
+                Ok(v) => v,
+                Err(err) => return err_env(cat, loc, step, err),
+            };
+            let local_peer_id = rt.local_peer_id().await;
+            let receipt = match Box::pin(rt.transfer_pipe.put_chunk(
+                &rt.wave31.circles,
+                &local_peer_id,
+                owner.as_deref(),
+                input,
+            ))
+            .await
+            {
+                Ok(v) => v,
+                Err(err) => return err_env(cat, loc, step, err),
+            };
+            let sv = rt.state_version().await;
+            ok_connected(
+                cat,
+                loc,
+                step,
+                sv,
+                merge_facts(
+                    sv,
+                    Some(SCHEMA_SOVEREIGN_TRANSFER_V1),
+                    jval(&receipt),
+                    &[],
+                    &[],
+                ),
+            )
+        }
+        2 => {
+            let filter = match parse_pipe_list(p) {
+                Ok(v) => v,
+                Err(err) => return err_env(cat, loc, step, err),
+            };
+            let page = rt.transfer_pipe.list(owner.as_deref(), filter).await;
+            let sv = rt.state_version().await;
+            let count = page.transfers.len();
+            ok_connected(
+                cat,
+                loc,
+                step,
+                sv,
+                merge_facts(
+                    sv,
+                    Some(SCHEMA_SOVEREIGN_TRANSFER_V1),
+                    jval(&page),
+                    &[("count", json!(count))],
+                    &[],
+                ),
+            )
+        }
+        _ => {
+            let (transfer_id, reason) = match parse_pipe_cancel(p) {
+                Ok(v) => v,
+                Err(err) => return err_env(cat, loc, step, err),
+            };
+            let receipt = match rt
+                .transfer_pipe
+                .cancel(&transfer_id, owner.as_deref(), reason)
+                .await
+            {
+                Ok(v) => v,
+                Err(err) => return err_env(cat, loc, step, err),
+            };
+            let detail = format!(
+                "transfer_id={},state={},already_terminal={},part_removed={}",
+                receipt.transfer_id,
+                receipt.state.as_str(),
+                receipt.already_terminal,
+                receipt.part_removed
+            );
+            match rt
+                .audit_mutation(&actor, "transfer_cancel", step, detail, &ctx)
+                .await
+            {
+                Ok(sv) => ok_connected(
+                    cat,
+                    loc,
+                    step,
+                    sv,
+                    merge_facts(
+                        sv,
+                        Some(SCHEMA_SOVEREIGN_TRANSFER_V1),
+                        jval(&receipt),
+                        &[],
+                        &[],
+                    ),
+                ),
+                Err(err) => err_env(cat, loc, step, err),
+            }
+        }
     }
 }
 
 fn session_view_facts(sv: u64, v: &TransferSessionView) -> Value {
-    json!({
-        "state_version": sv,
-        "schema_version": SCHEMA_SOVEREIGN_TRANSFER_V1,
-        "transfer_id": v.transfer_id,
-        "circle_id": v.circle_id,
-        "peer_id": v.peer_id,
-        "sender_peer_id": v.sender_peer_id,
-        "file_name": v.file_name,
-        "total_bytes": v.total_bytes,
-        "chunk_size": v.chunk_size,
-        "total_chunks": v.total_chunks,
-        "qos_class": v.qos_class,
-        "max_inflight_chunks": v.max_inflight_chunks,
-        "received_chunks": v.received_chunks,
-        "received_bytes": v.received_bytes,
-        "progress_bps": v.progress_bps,
-        "file_sha256": v.file_sha256,
-        "state": v.state,
-        "overwrite": v.overwrite,
-        "created_at_ms": v.created_at_ms,
-        "updated_at_ms": v.updated_at_ms,
-        "expires_at_ms": v.expires_at_ms,
-        "circle_mac": v.circle_mac,
-        "chunk_bitmap": v.chunk_bitmap,
-        "missing_ranges": &v.missing_ranges,
-        "error_reason": v.error_reason,
-    })
+    merge_facts(sv, Some(SCHEMA_SOVEREIGN_TRANSFER_V1), jval(v), &[], &[])
 }

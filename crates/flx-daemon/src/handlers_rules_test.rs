@@ -14,21 +14,13 @@ use flx_mesh::{PERSONAL_CIRCLE_ID, validate_circle_slug};
 use serde_json::Value;
 
 use crate::handlers::err_env;
-use crate::handlers_util::ok_connected;
+use crate::handlers_util::{RPC_META_KEYS, ok_connected};
 use crate::handlers_wave31_circle_group::dto::check_trusted_read;
 use crate::handlers_wave73_dns_eval::classify_split_route;
 use crate::runtime::DaemonRuntime;
 use crate::sync_pipe::rpc_parse::validate_actor_kind;
 use crate::tunnel::guard::contains_control_or_invisible;
 
-const RPC_META_KEYS: &[&str] = &[
-    "actor_kind",
-    "actor_id",
-    "client_plane",
-    "qos_class",
-    "trust",
-    "locale",
-];
 const RULE_TEST_KEYS: &[&str] = &[
     "target",
     "app",
@@ -213,8 +205,8 @@ pub(crate) async fn handle_rules_test(
         .filter(|s| !s.is_empty())
         .map(String::from);
 
-    let snap = rt.cp.routing_snapshot().await;
-    let user_rules = rt.cp.list_user_rules().await;
+    let snap = rt.routing_snapshot().await;
+    let user_rules = rt.list_user_rules().await;
     let exe_map = rt.wave31.app_rule_executables.read().await.clone();
     let (match_app, match_ancestors) =
         apply_executable_aliases(app.clone(), dto.app_ancestors, &user_rules, &exe_map);
@@ -235,9 +227,22 @@ pub(crate) async fn handle_rules_test(
     }
     let override_node = dto.node_name.as_deref();
     let effective_selected = override_node.unwrap_or(&snap.selected_outbound);
-    let decision = snap.engine.resolve(snap.mode, effective_selected, &query);
+    let avail_proxy_names: Vec<String> = flx_core::filter_routable_proxy_nodes(&snap.nodes)
+        .into_iter()
+        .map(|n| n.name.clone())
+        .collect();
+    let evolve_dec = rt.auto_evolve.resolve_with_human_priority(
+        &snap.engine,
+        snap.mode,
+        effective_selected,
+        &query,
+        &avail_proxy_names,
+    );
+    let decision = evolve_dec.base_decision;
     let target_policy_raw = if override_node.is_some() && decision.matched_rule == "default" {
         effective_selected
+    } else if evolve_dec.evolve_applied {
+        evolve_dec.outbound.as_str()
     } else {
         &decision.outbound
     };
@@ -284,6 +289,10 @@ pub(crate) async fn handle_rules_test(
             "fail_closed": selection.fail_closed,
             "fail_closed_reason": selection.fail_closed_reason,
             "fallback_candidates": selection.fallback_candidates,
+            "auto_evolve_applied": evolve_dec.evolve_applied,
+            "yielded_to_human_rule": evolve_dec.yielded_to_human_rule,
+            "auto_evolve_ladder_tier": evolve_dec.ladder_tier,
+            "auto_evolve_score": evolve_dec.score,
         }),
     )
 }

@@ -14,19 +14,13 @@ use serde_json::Value;
 
 use crate::capture_replay::{DEFAULT_REPLAY_TIMEOUT_MS, execute_capture_replay};
 use crate::handlers::err_env;
-use crate::handlers_util::{ok_connected, parse_strict_human_ctx, parse_trusted_ctx};
+use crate::handlers_util::{
+    RPC_META_KEYS, ok_connected, parse_strict_human_ctx, parse_trusted_ctx,
+};
 use crate::runtime::DaemonRuntime;
 
 type BoxRpcFuture<'a> = Pin<Box<dyn Future<Output = ResponseEnvelope> + Send + 'a>>;
 
-const RPC_META_KEYS: &[&str] = &[
-    "actor_kind",
-    "actor_id",
-    "client_plane",
-    "qos_class",
-    "trust",
-    "locale",
-];
 const WATERFALL_KEYS: &[&str] = &[
     "limit",
     "offset",
@@ -55,70 +49,95 @@ pub(crate) fn try_route_wave84_capture_rpc<'a>(
     p: &'a Value,
 ) -> Option<BoxRpcFuture<'a>> {
     match method {
-        "capture.waterfall" => Some(Box::pin(handle_capture_waterfall(rt, cat, loc, p))),
+        "capture.waterfall" => Some(Box::pin(handle_capture_read(rt, cat, loc, 0, p))),
+        "capture.rewrite_list" => Some(Box::pin(handle_capture_read(rt, cat, loc, 1, p))),
+        "capture.export_har" => Some(Box::pin(handle_capture_read(rt, cat, loc, 2, p))),
         "capture.rewrite_set" => Some(Box::pin(handle_capture_rewrite_set(rt, cat, loc, p))),
-        "capture.rewrite_list" => Some(Box::pin(handle_capture_rewrite_list(rt, cat, loc, p))),
         "capture.replay" => Some(Box::pin(handle_capture_replay(rt, cat, loc, p))),
-        "capture.export_har" => Some(Box::pin(handle_capture_export_har(rt, cat, loc, p))),
         _ => None,
     }
 }
 
-fn guard_read<'a>(
-    rt: &'a DaemonRuntime,
-    cat: &'a LocaleCatalog,
-    loc: &'a str,
-    step: &'static str,
-    p: &'a Value,
-) -> crate::runtime_helpers::BoxOptEnvFut<'a> {
-    rt.guard_trusted_read(cat, loc, step, p)
-}
-
-async fn handle_capture_waterfall(
+async fn handle_capture_read(
     rt: &DaemonRuntime,
     cat: &LocaleCatalog,
     loc: &str,
+    op: u8,
     p: &Value,
 ) -> ResponseEnvelope {
-    const STEP: &str = "capture.waterfall";
-    if let Some(env) = guard_read(rt, cat, loc, STEP, p).await {
+    let step = match op {
+        0 => "capture.waterfall",
+        1 => "capture.rewrite_list",
+        _ => "capture.export_har",
+    };
+    if let Some(env) = rt.guard_trusted_read(cat, loc, step, p).await {
         return env;
     }
-    let query = match parse_waterfall_query(p) {
-        Ok(q) => q,
-        Err(err) => return err_env(cat, loc, STEP, err),
-    };
     let sv = rt.state_version().await;
-    let proxy_addr = rt
-        .capture_proxy
-        .read()
-        .await
-        .as_ref()
-        .map(|h| h.listen_addr.to_string());
-    let (policy, page) = {
-        let eng = rt.capture.read().await;
-        (eng.policy_snapshot(), eng.query_waterfall(&query))
+    let proxy_addr = if op == 0 {
+        rt.capture_proxy
+            .read()
+            .await
+            .as_ref()
+            .map(|h| h.listen_addr.to_string())
+    } else {
+        None
     };
-    ok_connected(
-        cat,
-        loc,
-        STEP,
-        sv,
-        json!({
-            "state_version": sv,
-            "capture_enabled": policy.capture_enabled,
-            "https_decrypt_enabled": policy.https_decrypt_enabled,
-            "privacy_bypass_enabled": policy.privacy_bypass_enabled,
-            "rewrite_rule_count": policy.rewrite_rule_count,
-            "proxy_listen_addr": proxy_addr,
-            "total_count": page.total_count,
-            "returned_count": page.returned_count,
-            "offset": page.offset,
-            "limit": page.limit,
-            "has_more": page.has_more,
-            "entries": &page.entries,
-        }),
-    )
+    let eng = rt.capture.read().await;
+    let res = match op {
+        0 => eval_waterfall(&eng, sv, proxy_addr, p),
+        1 => JsonObj::from_value(p, true)
+            .and_then(|o| o.deny_unknown(&[], RPC_META_KEYS))
+            .map(|()| policy_rules_facts(sv, &eng.policy_snapshot(), &eng.list_rewrite_rules())),
+        _ => eval_export_har(&eng, sv, p),
+    };
+    drop(eng);
+    match res {
+        Ok(facts) => ok_connected(cat, loc, step, sv, facts),
+        Err(err) => err_env(cat, loc, step, err),
+    }
+}
+
+#[inline(never)]
+fn eval_waterfall(
+    eng: &flx_core::CaptureEngine,
+    sv: u64,
+    proxy_addr: Option<String>,
+    p: &Value,
+) -> Result<Value, GuardrailError> {
+    let query = parse_waterfall_query(p)?;
+    let policy = eng.policy_snapshot();
+    let page = eng.query_waterfall(&query);
+    Ok(json!({
+        "state_version": sv, "capture_enabled": policy.capture_enabled,
+        "https_decrypt_enabled": policy.https_decrypt_enabled,
+        "privacy_bypass_enabled": policy.privacy_bypass_enabled,
+        "rewrite_rule_count": policy.rewrite_rule_count,
+        "proxy_listen_addr": proxy_addr, "total_count": page.total_count,
+        "returned_count": page.returned_count, "offset": page.offset,
+        "limit": page.limit, "has_more": page.has_more, "entries": &page.entries,
+    }))
+}
+
+#[inline(never)]
+fn eval_export_har(
+    eng: &flx_core::CaptureEngine,
+    sv: u64,
+    p: &Value,
+) -> Result<Value, GuardrailError> {
+    let obj = JsonObj::from_value(p, true)?;
+    obj.deny_unknown(EXPORT_HAR_KEYS, RPC_META_KEYS)?;
+    let limit = obj
+        .opt_u64("limit")?
+        .unwrap_or(200)
+        .clamp(1, MAX_WATERFALL_LIST_LIMIT as u64) as usize;
+    let host = obj.opt_str("host")?;
+    let entry_ids = obj.opt_str_vec("entry_ids")?;
+    let (har_json, entry_count) = eng.export_har(limit, host.as_deref(), entry_ids.as_deref());
+    Ok(json!({
+        "state_version": sv, "har_version": "1.2", "entry_count": entry_count,
+        "redaction_applied": true, "har_json": har_json,
+    }))
 }
 
 async fn handle_capture_rewrite_set(
@@ -195,28 +214,6 @@ async fn handle_capture_rewrite_set(
     ok_connected(cat, loc, STEP, sv, policy_rules_facts(sv, &policy, &rules))
 }
 
-async fn handle_capture_rewrite_list(
-    rt: &DaemonRuntime,
-    cat: &LocaleCatalog,
-    loc: &str,
-    p: &Value,
-) -> ResponseEnvelope {
-    const STEP: &str = "capture.rewrite_list";
-    if let Some(env) = guard_read(rt, cat, loc, STEP, p).await {
-        return env;
-    }
-    if let Err(err) = JsonObj::from_value(p, true).and_then(|o| o.deny_unknown(&[], RPC_META_KEYS))
-    {
-        return err_env(cat, loc, STEP, err);
-    }
-    let sv = rt.state_version().await;
-    let (policy, rules) = {
-        let eng = rt.capture.read().await;
-        (eng.policy_snapshot(), eng.list_rewrite_rules())
-    };
-    ok_connected(cat, loc, STEP, sv, policy_rules_facts(sv, &policy, &rules))
-}
-
 fn policy_rules_facts(sv: u64, policy: &CapturePolicySnapshot, rules: &[RewriteRule]) -> Value {
     json!({
         "state_version": sv,
@@ -273,7 +270,7 @@ async fn handle_capture_replay(
     let Some(source) = rt.capture.read().await.get_replay_source(&entry_id) else {
         return err_env(cat, loc, STEP, GuardrailError::not_found(&entry_id));
     };
-    let res = match execute_capture_replay(rt, source, timeout_ms).await {
+    let res = match Box::pin(execute_capture_replay(rt, source, timeout_ms)).await {
         Ok(r) => r,
         Err(err) => return err_env(cat, loc, STEP, err),
     };
@@ -286,43 +283,6 @@ async fn handle_capture_replay(
         "dns_ms": t.dns_ms, "connect_ms": t.connect_ms, "tls_ms": t.tls_ms,
         "ttfb_ms": t.ttfb_ms, "total_ms": t.total_ms,
         "response_headers": &res.response_headers,
-    });
-    ok_connected(cat, loc, STEP, sv, facts)
-}
-
-async fn handle_capture_export_har(
-    rt: &DaemonRuntime,
-    cat: &LocaleCatalog,
-    loc: &str,
-    p: &Value,
-) -> ResponseEnvelope {
-    const STEP: &str = "capture.export_har";
-    if let Some(env) = guard_read(rt, cat, loc, STEP, p).await {
-        return env;
-    }
-    let obj = match JsonObj::from_value(p, true)
-        .and_then(|o| o.deny_unknown(EXPORT_HAR_KEYS, RPC_META_KEYS).map(|()| o))
-    {
-        Ok(o) => o,
-        Err(err) => return err_env(cat, loc, STEP, err),
-    };
-    let limit = match obj.opt_u64("limit") {
-        Ok(v) => v.unwrap_or(200).clamp(1, MAX_WATERFALL_LIST_LIMIT as u64) as usize,
-        Err(err) => return err_env(cat, loc, STEP, err),
-    };
-    let (host, entry_ids) = match (obj.opt_str("host"), obj.opt_str_vec("entry_ids")) {
-        (Ok(h), Ok(ids)) => (h, ids),
-        (Err(err), _) | (_, Err(err)) => return err_env(cat, loc, STEP, err),
-    };
-    let sv = rt.state_version().await;
-    let (har_json, entry_count) =
-        rt.capture
-            .read()
-            .await
-            .export_har(limit, host.as_deref(), entry_ids.as_deref());
-    let facts = json!({
-        "state_version": sv, "har_version": "1.2", "entry_count": entry_count,
-        "redaction_applied": true, "har_json": har_json,
     });
     ok_connected(cat, loc, STEP, sv, facts)
 }

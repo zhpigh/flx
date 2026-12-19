@@ -1,6 +1,12 @@
 pub mod adaptive;
 pub mod adaptive_region;
 mod adaptive_score;
+pub mod auto_evolve;
+mod auto_evolve_persist;
+mod auto_evolve_select;
+#[cfg(test)]
+mod auto_evolve_tests;
+mod auto_evolve_types;
 pub mod auto_quarantine;
 pub(crate) mod compiled_expr;
 pub mod conflict_diag;
@@ -48,6 +54,16 @@ pub use adaptive::{
 pub use adaptive_region::{
     build_region_member_groups, list_region_groups_adaptive, resolve_policy_target_adaptive,
     resolve_policy_target_adaptive_with_incumbent, select_best_outbound_adaptive,
+};
+pub use auto_evolve::{
+    AutoEvolveCandidate, AutoEvolveConfig, AutoEvolveObservation, AutoEvolveObserveOutcome,
+    AutoEvolvePreferenceView, AutoEvolveRouteDecision, AutoEvolveRoutingEngine,
+    AutoEvolveStatusView, DEFAULT_EVOLVE_BASE_COOLDOWN_MS, DEFAULT_EVOLVE_HYSTERESIS_MARGIN,
+    DEFAULT_EVOLVE_LOSS_FAILOVER_BPS, DEFAULT_EVOLVE_MAX_COOLDOWN_MS, DEFAULT_EVOLVE_RST_THRESHOLD,
+    DEFAULT_EVOLVE_SWITCH_COOLDOWN_MS, MAX_AUTO_EVOLVE_EXITS_PER_TARGET, MAX_AUTO_EVOLVE_LOSS_BPS,
+    MAX_AUTO_EVOLVE_RST_COUNT, MAX_AUTO_EVOLVE_TARGETS, MAX_AUTO_EVOLVE_TTFB_MS,
+    compute_auto_evolve_score, load_auto_evolve_with_recovery, normalize_evolve_target,
+    parse_protocol_tier, save_auto_evolve_atomic,
 };
 pub use auto_quarantine::{
     AutoQuarantineConfig, DEFAULT_QUARANTINE_BASE_COOLDOWN, DEFAULT_QUARANTINE_FAILURE_THRESHOLD,

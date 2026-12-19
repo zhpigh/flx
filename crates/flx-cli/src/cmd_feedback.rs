@@ -1,6 +1,5 @@
 //! Wave 30A `flxctl feedback preview|bundle|friction|crash` offline and daemon execution.
 
-use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 use flx_core::cjson as json;
@@ -11,10 +10,11 @@ use flx_core::{
     validate_submit_gate, write_local_bundle,
 };
 use flx_daemon::DaemonClient;
-use flx_i18n::{EnvelopeInput, LocaleCatalog, MessageKey, ResponseCode, ResponseEnvelope, params};
+use flx_i18n::{LocaleCatalog, MessageKey, ResponseCode, ResponseEnvelope};
 use serde_json::Value;
 
 use crate::args::FeedbackCommands;
+use crate::offline::cli_build_env;
 
 pub(crate) fn try_handle_offline_feedback(
     action: &FeedbackCommands,
@@ -250,42 +250,6 @@ pub(crate) async fn execute_feedback_cmd(
                 )
                 .await
         }
-        FeedbackCommands::Friction {
-            tool,
-            summary,
-            category,
-            error_code,
-            latency_ms,
-            retries,
-            list,
-        } => {
-            client
-                .call(
-                    "feedback.report_friction",
-                    json!({
-                        "tool_or_cmd": tool,
-                        "summary": summary,
-                        "category": category,
-                        "error_code": error_code,
-                        "latency_ms": latency_ms,
-                        "retry_count": retries,
-                        "list_only": list,
-                        "actor_kind": "human",
-                        "actor_id": "cli"
-                    }),
-                )
-                .await
-        }
-        FeedbackCommands::Crash { dismiss } => {
-            let method = if dismiss {
-                "feedback.crash_dismiss"
-            } else {
-                "feedback.crash_pending"
-            };
-            client
-                .call(method, json!({ "actor_kind": "human", "actor_id": "cli" }))
-                .await
-        }
     }
 }
 
@@ -328,44 +292,28 @@ pub(crate) fn guard_mcp_feedback_submit(
             "anonymous-relay" | "anonymous_relay" | "local-bundle" | "local_bundle"
         )
     {
-        return Some(ResponseEnvelope::build(
+        return Some(cli_build_env(
             &catalog,
             locale_pref,
-            EnvelopeInput {
-                ok: false,
-                code: ResponseCode::Unauthorized,
-                step_id: Some("feedback.submit".to_string()),
-                retryable: false,
-                facts: json!({ "outbound_sent": false }),
-                message_key: MessageKey::ErrUnauthorized,
-                params: params(&[("action", "feedback.submit")]),
-                next_action_key: Some(MessageKey::NextVerifyInputs),
-                next_action_params: BTreeMap::new(),
-                diagnostic: Some(
-                    "AI/MCP actor cannot export local bundles or transmit to relay".to_string(),
-                ),
-            },
+            ResponseCode::Unauthorized,
+            ("feedback.submit", MessageKey::ErrUnauthorized),
+            json!({ "outbound_sent": false }),
+            &[("action", "feedback.submit")],
+            Some("AI/MCP actor cannot export local bundles or transmit to relay".to_string()),
         ));
     }
     None
 }
 
 fn offline_ok(catalog: &LocaleCatalog, loc: &str, step_id: &str, facts: Value) -> ResponseEnvelope {
-    ResponseEnvelope::build(
+    cli_build_env(
         catalog,
         loc,
-        EnvelopeInput {
-            ok: true,
-            code: ResponseCode::Ok,
-            step_id: Some(step_id.to_string()),
-            retryable: false,
-            facts,
-            message_key: MessageKey::StatusOffline,
-            params: params(&[("mode", "rule")]),
-            next_action_key: None,
-            next_action_params: BTreeMap::new(),
-            diagnostic: None,
-        },
+        ResponseCode::Ok,
+        (step_id, MessageKey::StatusOffline),
+        facts,
+        &[("mode", "rule")],
+        None,
     )
 }
 
@@ -376,20 +324,13 @@ fn offline_err(
     code: ResponseCode,
     detail: &str,
 ) -> ResponseEnvelope {
-    ResponseEnvelope::build(
+    cli_build_env(
         catalog,
         loc,
-        EnvelopeInput {
-            ok: false,
-            code,
-            step_id: Some(step_id.to_string()),
-            retryable: false,
-            facts: json!({ "offline": true }),
-            message_key: MessageKey::ErrInvalidArgument,
-            params: params(&[("field", "feedback")]),
-            next_action_key: None,
-            next_action_params: BTreeMap::new(),
-            diagnostic: Some(detail.to_string()),
-        },
+        code,
+        (step_id, MessageKey::ErrInvalidArgument),
+        json!({ "offline": true }),
+        &[("field", "feedback")],
+        Some(detail.to_string()),
     )
 }

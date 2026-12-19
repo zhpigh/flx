@@ -30,12 +30,12 @@ pub(crate) fn try_route_wave60_rpc<'a>(
     p: &'a Value,
 ) -> Option<BoxRpcFuture<'a>> {
     match method {
-        "conn.list" => Some(Box::pin(handle_conn_list(rt, cat, loc, p))),
-        "conn.close" => Some(Box::pin(handle_conn_close(rt, cat, loc, p))),
-        "conn.close_all" => Some(Box::pin(handle_conn_close_all(rt, cat, loc, p))),
-        "conn.stats" => Some(Box::pin(handle_conn_stats(rt, cat, loc, p))),
+        "conn.list" => Some(Box::pin(handle_wave60_sync(rt, cat, loc, 0, p))),
+        "conn.close" => Some(Box::pin(handle_wave60_sync(rt, cat, loc, 1, p))),
+        "conn.close_all" => Some(Box::pin(handle_wave60_sync(rt, cat, loc, 2, p))),
+        "conn.stats" => Some(Box::pin(handle_wave60_sync(rt, cat, loc, 3, p))),
+        "network.roam_status" => Some(Box::pin(handle_wave60_sync(rt, cat, loc, 4, p))),
         "network.roam" | "mesh.roam" => Some(Box::pin(handle_network_roam(rt, cat, loc, p))),
-        "network.roam_status" => Some(Box::pin(handle_network_roam_status(rt, cat, loc, p))),
         _ => None,
     }
 }
@@ -51,198 +51,168 @@ fn guard_trusted_call<'a>(
     rt.guard_trusted(cat, loc, step, p, deny_detail)
 }
 
-async fn handle_conn_list(
+async fn handle_wave60_sync(
     rt: &DaemonRuntime,
     cat: &LocaleCatalog,
     loc: &str,
+    op: u8,
     p: &Value,
 ) -> ResponseEnvelope {
-    let step = "conn.list";
-    if let Err(env) = guard_trusted_call(
-        rt,
-        cat,
-        loc,
-        step,
-        p,
-        "untrusted_external cannot inspect live connections",
-    )
-    .await
-    {
-        return *env;
-    }
-    let filter = match parse_conn_list(p) {
-        Ok(v) => v,
-        Err(err) => return err_env(cat, loc, step, err),
+    let (step, deny) = match op {
+        0 => (
+            "conn.list",
+            "untrusted_external cannot inspect live connections",
+        ),
+        1 => (
+            "conn.close",
+            "untrusted_external cannot close active connections",
+        ),
+        2 => (
+            "conn.close_all",
+            "untrusted_external cannot bulk-close active connections",
+        ),
+        3 => (
+            "conn.stats",
+            "untrusted_external cannot inspect connection stats",
+        ),
+        _ => (
+            "network.roam_status",
+            "untrusted_external cannot inspect network roam status",
+        ),
     };
+    let (actor, ctx) = match guard_trusted_call(rt, cat, loc, step, p, deny).await {
+        Ok(v) => v,
+        Err(env) => return *env,
+    };
+    match op {
+        0 | 3 | 4 => {
+            let sv = rt.state_version().await;
+            let res = match op {
+                0 => eval_conn_list(rt, sv, p),
+                3 => eval_conn_stats(rt, sv, p),
+                _ => eval_roam_status(rt, sv, p),
+            };
+            match res {
+                Ok(facts) => ok_connected(cat, loc, step, sv, facts),
+                Err(err) => err_env(cat, loc, step, err),
+            }
+        }
+        1 => {
+            let (id, reason) = match parse_conn_close(p) {
+                Ok(v) => v,
+                Err(err) => return err_env(cat, loc, step, err),
+            };
+            let closed = rt.conn_tracker.close(&id);
+            let detail = format!("id={id},closed={closed}");
+            match rt
+                .audit_mutation(&actor, "conn_close", &reason, detail, &ctx)
+                .await
+            {
+                Ok(sv) => ok_connected(
+                    cat,
+                    loc,
+                    step,
+                    sv,
+                    json!({ "state_version": sv, "id": id, "closed": closed, "cancelled": closed }),
+                ),
+                Err(err) => err_env(cat, loc, step, err),
+            }
+        }
+        _ => {
+            let input = match parse_conn_close_all(p) {
+                Ok(v) => v,
+                Err(err) => return err_env(cat, loc, step, err),
+            };
+            let closed_ids = rt.conn_tracker.close_matching(
+                input.outbound.as_deref(),
+                input.circle_id.as_deref(),
+                input.rule_type.as_deref(),
+            );
+            let closed_count = closed_ids.len();
+            let remaining_active = rt.conn_tracker.stats().active_count;
+            let detail = format!(
+                "closed_count={closed_count},outbound={},circle_id={},rule_type={}",
+                input.outbound.as_deref().unwrap_or("*"),
+                input.circle_id.as_deref().unwrap_or("*"),
+                input.rule_type.as_deref().unwrap_or("*"),
+            );
+            match rt
+                .audit_mutation(&actor, "conn_close_all", &input.reason, detail, &ctx)
+                .await
+            {
+                Ok(sv) => ok_connected(
+                    cat,
+                    loc,
+                    step,
+                    sv,
+                    json!({
+                        "state_version": sv, "closed_count": closed_count,
+                        "closed_ids": closed_ids, "remaining_active": remaining_active,
+                        "outbound": input.outbound, "circle_id": input.circle_id,
+                        "rule_type": input.rule_type,
+                    }),
+                ),
+                Err(err) => err_env(cat, loc, step, err),
+            }
+        }
+    }
+}
+
+#[inline(never)]
+fn eval_conn_list(
+    rt: &DaemonRuntime,
+    sv: u64,
+    p: &Value,
+) -> Result<Value, flx_core::GuardrailError> {
+    let filter = parse_conn_list(p)?;
     let page = rt.conn_tracker.list(&filter);
-    let sv = rt.state_version().await;
-    ok_connected(
-        cat,
-        loc,
-        step,
-        sv,
-        json!({
-            "state_version": sv,
-            "state": page.state.as_str(),
-            "count": page.connections.len(),
-            "total_matched": page.total_matched,
-            "active_count": page.active_count,
-            "closed_history_count": page.closed_history_count,
-            "connections": &page.connections,
-        }),
-    )
+    Ok(json!({
+        "state_version": sv, "state": page.state.as_str(), "count": page.connections.len(),
+        "total_matched": page.total_matched, "active_count": page.active_count,
+        "closed_history_count": page.closed_history_count, "connections": &page.connections,
+    }))
 }
 
-async fn handle_conn_close(
+#[inline(never)]
+fn eval_conn_stats(
     rt: &DaemonRuntime,
-    cat: &LocaleCatalog,
-    loc: &str,
+    sv: u64,
     p: &Value,
-) -> ResponseEnvelope {
-    let step = "conn.close";
-    let (actor, ctx) = match guard_trusted_call(
-        rt,
-        cat,
-        loc,
-        step,
-        p,
-        "untrusted_external cannot close active connections",
-    )
-    .await
-    {
-        Ok(v) => v,
-        Err(env) => return *env,
-    };
-    let (id, reason) = match parse_conn_close(p) {
-        Ok(v) => v,
-        Err(err) => return err_env(cat, loc, step, err),
-    };
-    let closed = rt.conn_tracker.close(&id);
-    let detail = format!("id={id},closed={closed}");
-    let sv = match rt
-        .audit_mutation(&actor, "conn_close", &reason, detail, &ctx)
-        .await
-    {
-        Ok(sv) => sv,
-        Err(err) => return err_env(cat, loc, step, err),
-    };
-    ok_connected(
-        cat,
-        loc,
-        step,
-        sv,
-        json!({
-            "state_version": sv,
-            "id": id,
-            "closed": closed,
-            "cancelled": closed,
-        }),
-    )
-}
-
-async fn handle_conn_close_all(
-    rt: &DaemonRuntime,
-    cat: &LocaleCatalog,
-    loc: &str,
-    p: &Value,
-) -> ResponseEnvelope {
-    let step = "conn.close_all";
-    let (actor, ctx) = match guard_trusted_call(
-        rt,
-        cat,
-        loc,
-        step,
-        p,
-        "untrusted_external cannot bulk-close active connections",
-    )
-    .await
-    {
-        Ok(v) => v,
-        Err(env) => return *env,
-    };
-    let input = match parse_conn_close_all(p) {
-        Ok(v) => v,
-        Err(err) => return err_env(cat, loc, step, err),
-    };
-    let closed_ids = rt.conn_tracker.close_matching(
-        input.outbound.as_deref(),
-        input.circle_id.as_deref(),
-        input.rule_type.as_deref(),
-    );
-    let closed_count = closed_ids.len();
-    let remaining_active = rt.conn_tracker.stats().active_count;
-    let detail = format!(
-        "closed_count={closed_count},outbound={},circle_id={},rule_type={}",
-        input.outbound.as_deref().unwrap_or("*"),
-        input.circle_id.as_deref().unwrap_or("*"),
-        input.rule_type.as_deref().unwrap_or("*"),
-    );
-    let sv = match rt
-        .audit_mutation(&actor, "conn_close_all", &input.reason, detail, &ctx)
-        .await
-    {
-        Ok(sv) => sv,
-        Err(err) => return err_env(cat, loc, step, err),
-    };
-    ok_connected(
-        cat,
-        loc,
-        step,
-        sv,
-        json!({
-            "state_version": sv,
-            "closed_count": closed_count,
-            "closed_ids": closed_ids,
-            "remaining_active": remaining_active,
-            "outbound": input.outbound,
-            "circle_id": input.circle_id,
-            "rule_type": input.rule_type,
-        }),
-    )
-}
-
-async fn handle_conn_stats(
-    rt: &DaemonRuntime,
-    cat: &LocaleCatalog,
-    loc: &str,
-    p: &Value,
-) -> ResponseEnvelope {
-    let step = "conn.stats";
-    if let Err(env) = guard_trusted_call(
-        rt,
-        cat,
-        loc,
-        step,
-        p,
-        "untrusted_external cannot inspect connection stats",
-    )
-    .await
-    {
-        return *env;
-    }
-    if let Err(err) = parse_empty_params(p) {
-        return err_env(cat, loc, step, err);
-    }
+) -> Result<Value, flx_core::GuardrailError> {
+    parse_empty_params(p)?;
     let stats = rt.conn_tracker.stats();
-    let sv = rt.state_version().await;
-    ok_connected(
-        cat,
-        loc,
-        step,
-        sv,
-        json!({
-            "state_version": sv,
-            "active_count": stats.active_count,
-            "closed_history_count": stats.closed_history_count,
-            "max_active_conns": stats.max_active_conns,
-            "max_history_conns": stats.max_history_conns,
-            "total_opened": stats.total_opened,
-            "total_closed": stats.total_closed,
-            "total_upload_bytes": stats.total_upload_bytes,
-            "total_download_bytes": stats.total_download_bytes,
-            "by_outbound": &stats.by_outbound,
-        }),
-    )
+    Ok(json!({
+        "state_version": sv, "active_count": stats.active_count,
+        "closed_history_count": stats.closed_history_count,
+        "max_active_conns": stats.max_active_conns,
+        "max_history_conns": stats.max_history_conns,
+        "total_opened": stats.total_opened, "total_closed": stats.total_closed,
+        "total_upload_bytes": stats.total_upload_bytes,
+        "total_download_bytes": stats.total_download_bytes,
+        "by_outbound": &stats.by_outbound,
+    }))
+}
+
+#[inline(never)]
+fn eval_roam_status(
+    rt: &DaemonRuntime,
+    sv: u64,
+    p: &Value,
+) -> Result<Value, flx_core::GuardrailError> {
+    parse_empty_params(p)?;
+    let status = rt.roam.status();
+    Ok(json!({
+        "state_version": sv, "roam_epoch": status.roam_epoch, "roam_count": status.roam_count,
+        "suppressed_debounces": status.suppressed_debounces, "in_flight": status.in_flight,
+        "last_roam_at_ms": status.last_roam_at_ms, "last_reason": status.last_reason,
+        "last_circle_id": status.last_circle_id, "closed_conns": status.closed_conns,
+        "closed_tunnels": status.closed_tunnels, "refreshed_circles": status.refreshed_circles,
+        "refreshed_peers": status.refreshed_peers,
+        "skipped_revoked_peers": status.skipped_revoked_peers,
+        "ladder_reset": status.ladder_reset,
+        "ladder_scopes_refreshed": status.ladder_scopes_refreshed,
+        "circle_probe_timestamps_ms": &status.circle_probe_timestamps_ms,
+    }))
 }
 
 async fn handle_network_roam(
@@ -318,56 +288,6 @@ async fn handle_network_roam(
             "utun_dns_lease_epoch": report.utun_dns_lease_epoch,
             "recovery_us": report.recovery_us,
             "last_roam_at_ms": report.last_roam_at_ms,
-        }),
-    )
-}
-
-async fn handle_network_roam_status(
-    rt: &DaemonRuntime,
-    cat: &LocaleCatalog,
-    loc: &str,
-    p: &Value,
-) -> ResponseEnvelope {
-    let step = "network.roam_status";
-    if let Err(env) = guard_trusted_call(
-        rt,
-        cat,
-        loc,
-        step,
-        p,
-        "untrusted_external cannot inspect network roam status",
-    )
-    .await
-    {
-        return *env;
-    }
-    if let Err(err) = parse_empty_params(p) {
-        return err_env(cat, loc, step, err);
-    }
-    let status = rt.roam.status();
-    let sv = rt.state_version().await;
-    ok_connected(
-        cat,
-        loc,
-        step,
-        sv,
-        json!({
-            "state_version": sv,
-            "roam_epoch": status.roam_epoch,
-            "roam_count": status.roam_count,
-            "suppressed_debounces": status.suppressed_debounces,
-            "in_flight": status.in_flight,
-            "last_roam_at_ms": status.last_roam_at_ms,
-            "last_reason": status.last_reason,
-            "last_circle_id": status.last_circle_id,
-            "closed_conns": status.closed_conns,
-            "closed_tunnels": status.closed_tunnels,
-            "refreshed_circles": status.refreshed_circles,
-            "refreshed_peers": status.refreshed_peers,
-            "skipped_revoked_peers": status.skipped_revoked_peers,
-            "ladder_reset": status.ladder_reset,
-            "ladder_scopes_refreshed": status.ladder_scopes_refreshed,
-            "circle_probe_timestamps_ms": &status.circle_probe_timestamps_ms,
         }),
     )
 }

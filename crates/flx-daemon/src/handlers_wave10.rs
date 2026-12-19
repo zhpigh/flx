@@ -327,42 +327,37 @@ pub(crate) async fn handle_sysproxy_apply(
     }
 }
 
-pub(crate) async fn handle_traffic_stats(
+pub(crate) async fn handle_wave10_read(
+    op: u8,
     rt: &DaemonRuntime,
     catalog: &LocaleCatalog,
     locale_pref: &str,
 ) -> ResponseEnvelope {
     let ver = rt.state_version().await;
-    let stats = rt.traffic_stats().await;
-    ok_connected(
-        catalog,
-        locale_pref,
-        "traffic.stats",
-        ver,
-        json!({
-            "state_version": ver,
-            "up_bps": stats.up_bps,
-            "down_bps": stats.down_bps,
-            "total_up_bytes": stats.total_up_bytes,
-            "total_down_bytes": stats.total_down_bytes,
-            "active_connections": stats.active_connections,
-        }),
-    )
-}
-
-pub(crate) async fn handle_connections_list(
-    rt: &DaemonRuntime,
-    catalog: &LocaleCatalog,
-    locale_pref: &str,
-) -> ResponseEnvelope {
-    let ver = rt.state_version().await;
-    let connections = rt.list_connections().await;
-    let active_connections = connections.iter().filter(|c| c.active).count();
-    ok_connected(
-        catalog,
-        locale_pref,
-        "connections.list",
-        ver,
-        json!({ "state_version": ver, "active_connections": active_connections, "connections": connections }),
-    )
+    let (step, facts) = if op == 0 {
+        let stats = rt.traffic_stats().await;
+        (
+            "traffic.stats",
+            json!({
+                "state_version": ver,
+                "up_bps": stats.up_bps,
+                "down_bps": stats.down_bps,
+                "total_up_bytes": stats.total_up_bytes,
+                "total_down_bytes": stats.total_down_bytes,
+                "active_connections": stats.active_connections,
+            }),
+        )
+    } else {
+        let connections = rt.list_connections().await;
+        let active_connections = connections.iter().filter(|c| c.active).count();
+        (
+            "connections.list",
+            json!({
+                "state_version": ver,
+                "active_connections": active_connections,
+                "connections": connections,
+            }),
+        )
+    };
+    ok_connected(catalog, locale_pref, step, ver, facts)
 }
