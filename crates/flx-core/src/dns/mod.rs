@@ -8,7 +8,7 @@ pub mod watchdog;
 use crate::VecMap;
 use std::net::Ipv4Addr;
 
-pub use cache::normalize_dns_host;
+pub use cache::{is_magic_flx_domain, normalize_dns_host};
 pub use engine::UnifiedDnsEngine;
 pub use types::{
     DEFAULT_DNS_CACHE_CAPACITY, DEFAULT_DNS_TTL_SECS, DEFAULT_FAKE_IP_BASE,

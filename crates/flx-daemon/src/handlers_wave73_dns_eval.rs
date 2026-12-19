@@ -142,13 +142,30 @@ pub(crate) async fn classify_split_route(
         );
     }
     let mode = rt.cp_status().await.mode;
-    let (up_route, matched_pack) = rt.dns.classify_domain_for_mode(canonical, mode);
+    let (mut up_route, mut matched_pack) = rt.dns.classify_domain_for_mode(canonical, mode);
+    let mut geosite_cn_hit = false;
+    if mode == flx_core::RoutingMode::Rule
+        && up_route == DnsUpstreamRoute::OverseasSecure
+        && matched_pack.is_none()
+        && rt
+            .wave18
+            .geo_pack
+            .snapshot()
+            .lookup_domain(canonical)
+            .is_some_and(|tag| tag.eq_ignore_ascii_case("CN"))
+    {
+        up_route = DnsUpstreamRoute::ChinaDirect;
+        matched_pack = Some("geosite_cn");
+        geosite_cn_hit = true;
+    }
     let upstreams = rt.dns.effective_upstreams(up_route);
     let (route, reason) = match up_route {
         DnsUpstreamRoute::ChinaDirect => (
             "cn_direct_dns",
             if mode == flx_core::RoutingMode::Direct {
                 "direct_mode_local_dns".to_string()
+            } else if geosite_cn_hit {
+                "matched_geosite_cn".to_string()
             } else {
                 match matched_pack {
                     Some("sensitive_direct") => "matched_sensitive_direct_pack".to_string(),

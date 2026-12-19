@@ -7,6 +7,7 @@ mod args_parse_conn;
 mod args_parse_dns;
 mod args_parse_feedback;
 mod args_parse_roam;
+mod args_parse_rules;
 mod args_parse_stream;
 mod args_parse_stream_w73;
 mod args_parse_sub;

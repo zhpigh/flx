@@ -11,7 +11,7 @@ use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::net::TcpStream;
 use tokio::time::timeout;
 
-use crate::mcp_schema::mcp_tool_definitions;
+use crate::mcp_schema::{MCP_SIMPLE_ROUTES, mcp_tool_definitions};
 
 /// Backend target for `flxctl mcp`: either a live UDS daemon or an embedded `DaemonRuntime`.
 enum McpBackend {
@@ -171,10 +171,15 @@ fn resolve_mcp_tool_rpc(
     args: &Value,
     loc: &str,
 ) -> Result<(&'static str, Value), Box<ResponseEnvelope>> {
+    if let Some(&(_, method, mode)) = MCP_SIMPLE_ROUTES.iter().find(|r| r.0 == name) {
+        let payload = match mode {
+            0 => json!({}),
+            1 => args.clone(),
+            _ => with_ai_actor(args),
+        };
+        return Ok((method, payload));
+    }
     let pair = match name {
-        "flx_status" => ("status", json!({})),
-        "flx_list_nodes" => ("nodes.list", json!({})),
-        "flx_diagnose" => ("diagnose", args.clone()),
         "flx_switch_mode" => {
             if let Some(tx_id) = args.get("confirm_tx_id").and_then(Value::as_str) {
                 let mut payload = json!({ "tx_id": tx_id, "actor_kind": "ai", "actor_id": "mcp" });
@@ -184,7 +189,6 @@ fn resolve_mcp_tool_rpc(
                 ("mode.set", with_ai_actor(args))
             }
         }
-        "flx_select_node" => ("node.select", with_ai_actor(args)),
         "flx_add_temp_rule" => {
             let mt = args
                 .get("match_type")
@@ -213,14 +217,6 @@ fn resolve_mcp_tool_rpc(
             copy_plane_fields(args, &mut payload);
             ("lease.add", payload)
         }
-        "flx_create_isolated_proxy" => ("isolated_proxy.create", with_ai_actor(args)),
-        "flx_rollback" => ("rollback", with_ai_actor(args)),
-        "flx_heal" => ("heal.run", with_ai_actor(args)),
-        "flx_mesh_status" => ("mesh.status", json!({})),
-        "flx_mesh_peers" => ("mesh.peers", json!({})),
-        "flx_mesh_expose" => ("mesh.expose", with_ai_actor(args)),
-        "flx_intent_connect" => ("intent.connect", with_ai_actor(args)),
-        "flx_liquid_status" => ("liquid.status", json!({})),
         "flx_liquid_route" => {
             // P2-3: Strictly project only whitelisted fields (`target`, `qos_class`); never forward raw args.
             let mut payload = serde_json::Map::new();
@@ -231,21 +227,12 @@ fn resolve_mcp_tool_rpc(
             }
             ("liquid.route", Value::Object(payload))
         }
-        "flx_feedback_preview" => ("feedback.preview", with_ai_actor(args)),
         "flx_feedback_submit" => {
             if let Some(denied) = crate::cmd_feedback::guard_mcp_feedback_submit(args, loc) {
                 return Err(Box::new(denied));
             }
             ("feedback.submit", with_ai_actor(args))
         }
-        "flx_feedback_crash_pending" => ("feedback.crash_pending", with_ai_actor(args)),
-        "flx_feedback_crash_dismiss" => ("feedback.crash_dismiss", with_ai_actor(args)),
-        "flx_feedback_report_friction" => ("feedback.report_friction", with_ai_actor(args)),
-        "flx_l1_observability" => ("l1.observability", json!({})),
-        "flx_capture_waterfall" => ("capture.waterfall", args.clone()),
-        "flx_capture_rewrite_list" => ("capture.rewrite_list", json!({})),
-        "flx_capture_replay" => ("capture.replay", with_ai_actor(args)),
-        "flx_capture_export_har" => ("capture.export_har", args.clone()),
         other => return Err(Box::new(invalid_tool_arg("tool", other, loc))),
     };
     Ok(pair)

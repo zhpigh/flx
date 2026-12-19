@@ -4,7 +4,9 @@
 use std::net::{IpAddr, Ipv4Addr};
 
 use crate::RoutingMode;
-use crate::dns::cache::{is_mesh_domain, is_private_bypass_suffix, normalize_dns_host};
+use crate::dns::cache::{
+    is_magic_flx_domain, is_mesh_domain, is_private_bypass_suffix, normalize_dns_host,
+};
 use crate::dns::engine::UnifiedDnsEngine;
 use crate::dns::types::{DnsResolutionSource, DnsResolveOutcome, DnsUpstreamRoute};
 use crate::dns::watchdog::DnsAnomalyKind;
@@ -108,7 +110,7 @@ impl UnifiedDnsEngine {
             ));
         }
 
-        if is_private_bypass_suffix(&canonical) {
+        if is_private_bypass_suffix(&canonical) || is_magic_flx_domain(&canonical) {
             return Err(GuardrailError::not_found(&canonical));
         }
 
@@ -292,5 +294,17 @@ mod tests {
             .is_err()
         );
         assert!(dns.stats().poison_blocked >= 1);
+
+        // Private `.flx` MagicDNS MUST NEVER leak to overseas DNS or allocate a Fake-IP.
+        let fake_before = dns.stats().fake_ip_entries;
+        for mode in [RoutingMode::Rule, RoutingMode::Global, RoutingMode::Direct] {
+            assert_eq!(
+                dns.classify_domain_for_mode("db.work.flx", mode),
+                (DnsUpstreamRoute::LocalPrivate, None)
+            );
+            assert!(dns.resolve_for_mode("db.work.flx", mode).is_err());
+        }
+        assert!(dns.allocate_fake_ip("db.work.flx").is_err());
+        assert_eq!(dns.stats().fake_ip_entries, fake_before);
     }
 }

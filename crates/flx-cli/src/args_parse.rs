@@ -13,7 +13,7 @@ Usage: flxctl [OPTIONS] <COMMAND>\n\
 Global options: --json, --socket <PATH>, --token-file <PATH>, --token <TOK>, --locale <TAG>, -V/--version, -h/--help\n\
 Commands: daemon, status, nodes, import, diagnose, mode, confirm, rollback, lease, isolated-proxy,\n\
           audit, theme, locale, protocols, ewma, inbound, killswitch, scene, heal, mesh, intent,\n\
-          sysproxy, relay, pair, liquid, route, brain, config, tunnel, conn, roam, network, dns, sub-schedule, failover, circle, l1, capture, sync, stream, transfer, feedback, mcp";
+          sysproxy, relay, pair, liquid, route, rules, brain, config, tunnel, conn, roam, network, dns, sub-schedule, failover, circle, l1, capture, sync, stream, transfer, feedback, mcp";
 
 pub(crate) struct Cursor<'a> {
     args: &'a [String],
@@ -318,6 +318,7 @@ fn parse_command(name: &str, args: &[String]) -> Result<Commands, CliParseError>
         "lease" | "isolated-proxy" | "mesh" | "intent" | "sysproxy" | "pair" | "liquid"
         | "route" => parse_nested_command(name, args),
         "brain" => crate::args_parse_brain::parse_brain_command(args),
+        "rules" => crate::args_parse_rules::parse_rules_command(args),
         "config" => crate::args_parse_config::parse_config_command(args),
         "tunnel" => crate::args_parse_tunnel::parse_tunnel_command(args),
         "conn" => crate::args_parse_conn::parse_conn_command(args),

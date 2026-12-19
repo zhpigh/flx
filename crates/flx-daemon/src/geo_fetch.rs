@@ -68,6 +68,7 @@ pub async fn bootstrap_or_update_geo_pack(
         }
     };
 
+    let old_ruleset = rt.current_ruleset().await;
     match rt
         .wave18
         .geo_pack
@@ -76,6 +77,7 @@ pub async fn bootstrap_or_update_geo_pack(
         Ok(_) => {
             let next = rt.wave18.geo_pack.snapshot();
             rt.cp.set_geo_pack(next.clone()).await;
+            let _ = rt.reconcile_selective_disconnect(&old_ruleset).await;
             let _ = rt.reconcile_mixed_routing().await;
             GeoAutoUpdatePolicy::build_report(GeoUpdateOutcome::HotReloaded, &next, now, None)
         }

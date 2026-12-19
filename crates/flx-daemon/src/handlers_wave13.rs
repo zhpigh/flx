@@ -5,10 +5,15 @@
 //! Fake-IP-mutating `dns.resolve`, prunes stale Mesh peers on sync (P2-3), and emits only
 //! RSI #06 (L-017) Serialize-only wire structs.
 
-use flx_core::CryptoSuiteId;
 use flx_core::cjson as json;
+use flx_core::{
+    CryptoSuiteId, DnsResolutionSource, DnsResolveOutcome, DnsUpstreamRoute, GuardrailError,
+    is_magic_flx_domain, normalize_dns_host,
+};
 use flx_i18n::{LocaleCatalog, ResponseEnvelope};
-use flx_mesh::{DEFAULT_FEC_DATA_SHARDS, DEFAULT_FEC_PARITY_SHARDS, MAX_ONION_HOPS};
+use flx_mesh::{
+    DEFAULT_FEC_DATA_SHARDS, DEFAULT_FEC_PARITY_SHARDS, MAX_ONION_HOPS, PERSONAL_CIRCLE_ID,
+};
 use flx_proto::{DEFAULT_SHAPING_BUCKETS, global_dialer_registry};
 use serde::Serialize;
 use serde_json::Value;
@@ -16,7 +21,9 @@ use serde_json::Value;
 use crate::handlers::err_env;
 use crate::handlers_ops::parse_plane_context;
 use crate::handlers_util::ok_connected;
+use crate::handlers_wave73_dns_eval::classify_split_route;
 use crate::runtime::DaemonRuntime;
+use crate::sync_pipe::validate_circle_id;
 
 /// Synchronize live Mesh local/peer identities into `UnifiedDnsEngine` and prune removed peers.
 pub(crate) async fn sync_mesh_dns_records(rt: &DaemonRuntime) {
@@ -71,9 +78,64 @@ pub(crate) async fn handle_dns_resolve(
         );
     };
 
+    let circle_id = match p.get("circle_id") {
+        None | Some(Value::Null) => None,
+        Some(Value::String(raw)) => match validate_circle_id(raw) {
+            Ok(cid) => Some(cid),
+            Err(err) => return err_env(catalog, locale_pref, "dns.resolve", err),
+        },
+        Some(_) => {
+            return crate::handlers_util::invalid_arg_env(
+                catalog,
+                locale_pref,
+                "dns.resolve",
+                "circle_id",
+                "circle_id must be a string",
+            );
+        }
+    };
+
     sync_mesh_dns_records(rt).await;
     let status = rt.cp_status().await;
     let state_version = status.state_version;
+    if let Ok(canonical) = normalize_dns_host(raw_domain)
+        && is_magic_flx_domain(&canonical)
+    {
+        let eff_circle = circle_id.as_deref().unwrap_or(PERSONAL_CIRCLE_ID);
+        let dec = classify_split_route(rt, &canonical, eff_circle).await;
+        if dec.magic_dns_allowed
+            && let Some(ip) = dec.resolved_ip.as_deref().and_then(|s| s.parse().ok())
+        {
+            let outcome = DnsResolveOutcome::local_hit(
+                raw_domain,
+                canonical,
+                DnsResolutionSource::MeshPrivate,
+                DnsUpstreamRoute::LocalPrivate,
+                ip,
+                false,
+                rt.dns.config().default_ttl_secs,
+            );
+            return ok_connected(
+                catalog,
+                locale_pref,
+                "dns.resolve",
+                state_version,
+                json!({
+                    "state_version": state_version,
+                    "circle_id": eff_circle,
+                    "magic_dns": true,
+                    "resolution": outcome,
+                }),
+            );
+        }
+        // Physical cross-circle isolation / NXDOMAIN: zero existence oracle, zero Fake-IP hijack.
+        return err_env(
+            catalog,
+            locale_pref,
+            "dns.resolve",
+            GuardrailError::not_found(&canonical),
+        );
+    }
     match rt.dns.resolve_for_mode(raw_domain, status.mode) {
         Ok(outcome) => ok_connected(
             catalog,

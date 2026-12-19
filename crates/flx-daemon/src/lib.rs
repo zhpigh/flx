@@ -16,6 +16,7 @@ mod handlers_mode;
 mod handlers_ops;
 mod handlers_pair;
 mod handlers_rules_app;
+mod handlers_rules_draft;
 mod handlers_rules_test;
 mod handlers_sub;
 mod handlers_sub_remove;

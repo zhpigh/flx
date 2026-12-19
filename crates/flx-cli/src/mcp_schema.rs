@@ -60,8 +60,44 @@ const MCP_TOOLS_COMPACT: &str = concat!(
     r#"only_rewritten":~B,"only_bypassed":~B,~L}}},~Ncapture_rewrite_list"~DList active HTTP rewrite/mock rules and fail-closed privacy bypass post"#,
     r#"ure.",~I~O~L}}},~Ncapture_replay"~DReplay a captured request under strict SSRF guards and return real timings.",~I~R"entry_id"~P"entry_id":~"#,
     r#"S,"timeout_ms":{~i~m500,~M30000,~d5000},~E,~L}}},~Ncapture_export_har"~DExport strictly redacted HAR 1.2 JSON (secrets/cookies/tokens replac"#,
-    r#"ed with [REDACTED]).",~I~O"limit":{~i~m1,~M500,~d200},"host":~S,"entry_ids":{"type":"array","items":~S},~L}}}]"#,
+    r#"ed with [REDACTED]).",~I~O"limit":{~i~m1,~M500,~d200},"host":~S,"entry_ids":{"type":"array","items":~S},~L}}},~Nrules_list"~DList 5D routing rules, node policies, and service packs.",~I~O~L}}},~Nrules_test"~DDry-run URL/app routing and split-DNS decision.",~I~R"target"~P"target":~S,"app":~S,"app_ancestors":~A,"port":{~i~m1,~M65535},"path":~S,"node_name":~S,"circle_id":~S,~L}}},~Nrules_draft"~DValidate/preview a natural-language or structured routing rule draft without mutating rules.",~I~O"prompt":~S,"condition":{"type":"object"},"outbound":~S,"note":~S,"executable_name":~S,"include_child_processes":~B,~L}}},~Ngeo_status"~DInspect GeoIP/GeoSite pack version, SHA-256, counts, and optional domain/IP lookup.",~I~O"query_domain":~S,"query_ip":~S,~L}}},~Ndns_explain_split"~DExplain split-DNS routing, .flx MagicDNS circle isolation, and anti-poisoning checks.",~I~R"domain"~P"domain":~S,"circle_id":~S,"answer_ips":~A,~L}}},~Ndns_cache_stats"~DRead split-DNS cache, poison-block, and MagicDNS circle statistics.",~I~O~L}}}]"#,
 );
+
+/// Pass-through MCP tool dispatch table: `(tool_name, rpc_method, mode)` where
+/// mode `0` = empty `{}`, `1` = raw `args`, `2` = `with_ai_actor(args)`.
+pub(crate) const MCP_SIMPLE_ROUTES: &[(&str, &str, u8)] = &[
+    ("flx_status", "status", 0),
+    ("flx_list_nodes", "nodes.list", 0),
+    ("flx_diagnose", "diagnose", 1),
+    ("flx_select_node", "node.select", 2),
+    ("flx_create_isolated_proxy", "isolated_proxy.create", 2),
+    ("flx_rollback", "rollback", 2),
+    ("flx_heal", "heal.run", 2),
+    ("flx_mesh_status", "mesh.status", 0),
+    ("flx_mesh_peers", "mesh.peers", 0),
+    ("flx_mesh_expose", "mesh.expose", 2),
+    ("flx_intent_connect", "intent.connect", 2),
+    ("flx_liquid_status", "liquid.status", 0),
+    ("flx_feedback_preview", "feedback.preview", 2),
+    ("flx_feedback_crash_pending", "feedback.crash_pending", 2),
+    ("flx_feedback_crash_dismiss", "feedback.crash_dismiss", 2),
+    (
+        "flx_feedback_report_friction",
+        "feedback.report_friction",
+        2,
+    ),
+    ("flx_l1_observability", "l1.observability", 0),
+    ("flx_capture_waterfall", "capture.waterfall", 1),
+    ("flx_capture_rewrite_list", "capture.rewrite_list", 0),
+    ("flx_capture_replay", "capture.replay", 2),
+    ("flx_capture_export_har", "capture.export_har", 1),
+    ("flx_rules_list", "rules.list", 0),
+    ("flx_rules_test", "rules.test", 1),
+    ("flx_rules_draft", "rules.draft", 2),
+    ("flx_geo_status", "rules.geosite_status", 1),
+    ("flx_dns_explain_split", "dns.explain_split", 1),
+    ("flx_dns_cache_stats", "dns.cache_stats", 0),
+];
 
 #[inline(never)]
 fn expand_schema(compact: &str) -> String {
@@ -72,7 +108,7 @@ fn expand_schema(compact: &str) -> String {
     s
 }
 
-/// Static JSON Schema definitions for the 26 native MCP tools exposed by `flxctl mcp`.
+/// Static JSON Schema definitions for the 32 native MCP tools exposed by `flxctl mcp`.
 #[inline(never)]
 pub fn mcp_tool_definitions() -> Value {
     let expanded = expand_schema(MCP_TOOLS_COMPACT);
@@ -103,10 +139,10 @@ mod tests {
     use super::*;
 
     #[test]
-    fn mcp_schema_expands_all_26_tools_with_plane_fields() {
+    fn mcp_schema_expands_all_32_tools_with_plane_fields() {
         let defs = mcp_tool_definitions();
         let arr = defs.as_array().expect("tools array");
-        assert_eq!(arr.len(), 26);
+        assert_eq!(arr.len(), 32);
         for name in PLANE_TAGGED_TOOLS {
             let tool = arr
                 .iter()

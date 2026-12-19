@@ -10,7 +10,8 @@ use std::net::{IpAddr, Ipv4Addr};
 use std::sync::RwLock;
 
 use crate::dns::cache::{
-    DnsEngineState, is_loopback_or_private_domain, is_mesh_domain, normalize_dns_host,
+    DnsEngineState, is_loopback_or_private_domain, is_magic_flx_domain, is_mesh_domain,
+    normalize_dns_host,
 };
 use crate::dns::types::{
     DnsEngineStats, DnsResolutionSource, DnsResolveOutcome, DnsUpstreamRoute, UnifiedDnsConfig,
@@ -192,6 +193,7 @@ impl UnifiedDnsEngine {
         let canonical = normalize_dns_host(domain)?;
         if canonical.parse::<IpAddr>().is_ok()
             || is_mesh_domain(&canonical)
+            || is_magic_flx_domain(&canonical)
             || is_loopback_or_private_domain(&canonical)
             || self.sensitive_trie.matches(&canonical)
         {
@@ -218,7 +220,7 @@ impl UnifiedDnsEngine {
         &self,
         canonical_host: &str,
     ) -> (DnsUpstreamRoute, Option<&'static str>) {
-        if is_mesh_domain(canonical_host) {
+        if is_mesh_domain(canonical_host) || is_magic_flx_domain(canonical_host) {
             return (DnsUpstreamRoute::LocalPrivate, None);
         }
         if is_loopback_or_private_domain(canonical_host) {

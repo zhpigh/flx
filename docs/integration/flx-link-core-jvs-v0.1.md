@@ -535,6 +535,27 @@ Unified HTTP/HTTPS observability & rewrite control plane over the `0600` `flx.so
 
 ---
 
+## 6.13 Five-Dimensional Zero-Regex Rule Drafts, M:N Multi-Exit, GeoIP/GeoSite Atomic Hot-Reload & `.flx` MagicDNS Isolation (`rules.draft` / `rules.geosite_*` / `dns.*`)
+
+- **AI/Human Rule Draft Validation & Preview (`rules.draft`)**: strictly read-only (`preview_only: true`, `requires_human_apply: true`; never mutates `ControlPlane` or `rules.json`). Enforces `deny_unknown` and `untrusted_external` rejection (`UNAUTHORIZED`), strips URL credentials/queries/fragments, parses natural-language CN/EN prompts or structured `condition` DTOs in zero-regex O(n) time, flags Anti-Self-Lockout conflicts (`anti_self_lockout_conflict`), and reports live `outbound_available` plus ready-to-apply `apply_params` for Human `rules.set`.
+- **M:N Concurrent Multi-Exit & Selective Disconnect**: per-rule independent outbounds (`exit-jp`, `exit-us`, `direct`, `block`) route concurrently over `MixedInbound`; hot-reloading a rule via `rules.set` (or grabbing a live host from `conn.list`) selectively disconnects ONLY affected connections (`closed_affected_conns`, `preserved_conns`) while preserving unaffected streams.
+- **GeoIP/GeoSite Atomic Hot-Reload (`rules.geosite_status` / `rules.geosite_update`)**: enforces `deny_unknown`, `untrusted_external` rejection, production SSRF guards, SHA-256 verification, and 8 MiB OOM cap; malformed or tampered updates fail closed (`degraded_to_existing: true`) preserving the previous verified pack without interrupting traffic, while valid hot-reloads atomically update `RoutingEngine`, `MixedInbound`, selective disconnect, and Split-DNS (`matched_geosite_cn`).
+- **`.flx` MagicDNS Physical Cross-Circle Isolation (`dns.resolve` / `dns.explain_split` / `dns.cache_stats`)**: `.flx` names (`<device>.<circle>.flx`) never allocate Fake-IPs or leak to public upstreams across `Rule`/`Global`/`Direct` modes; Circle A querying Circle B returns `cross_circle_magic_dns_denied` (`dns.explain_split`) and `NOT_FOUND` NXDOMAIN (`dns.resolve`) with zero existence oracle or IP leak.
+- **CLI & MCP Symmetry (Human-AI Parity)**:
+  ```bash
+  flxctl --json rules list
+  flxctl --json rules test <target> [--app <name>] [--ancestor <name>] [--port <p>] [--path <p>] [--circle <id>]
+  flxctl --json rules draft <prompt> [--outbound <o>] [--note <n>]
+  flxctl --json rules geo-status [--domain <d>] [--ip <ip>]
+  flxctl --json rules geo-update <url> [--sha256 <hex>] [--force]
+  flxctl --json dns resolve <domain> [--circle <id>]
+  flxctl --json dns explain <domain> [--circle <id>] [--answer-ip <ip>]
+  flxctl --json dns stats
+  # MCP tools (read-only/safe): flx_rules_list, flx_rules_test, flx_rules_draft, flx_geo_status, flx_dns_explain_split, flx_dns_cache_stats
+  ```
+
+---
+
 ## 7. Security & Taint Guardrails (Non-Negotiable)
 
 - **Actor Separation**: `actor_kind: "ai"` + `actor_id: "<id>"` is subject to Anti-Self-Lockout pins, 2PC dead-man's switch, ephemeral TTL overlays, and human preemption. Outbound feedback relay (`anonymous-relay`), local bundle export (`local-bundle`), and circle creation/mutation strictly require `Actor::Human`.

@@ -25,6 +25,7 @@ mod protocol_ladder_types;
 pub mod proxy_group;
 pub mod region;
 pub mod region_detect;
+pub mod rule_draft;
 pub mod rules_dto;
 pub mod rules_persist;
 pub mod rules_store;
@@ -119,6 +120,9 @@ pub use region::{
     PolicyTarget, RegionGroupSummary, RegionSelectOutcome, build_outbound_group_candidates,
     detect_node_region, detect_region_from_name, is_auto_policy_target, list_region_groups,
     normalize_region_code, resolve_policy_target,
+};
+pub use rule_draft::{
+    MAX_RULE_DRAFT_PROMPT_BYTES, RuleDraftInput, RuleDraftPreview, build_rule_draft_preview,
 };
 pub use rules_store::{
     RuleCondition, RulesDocument, UntrustedConditionDto, UserRouteRule, UserRuleCondition,

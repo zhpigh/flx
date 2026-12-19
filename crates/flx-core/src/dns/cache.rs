@@ -235,6 +235,12 @@ pub(crate) fn is_mesh_domain(canonical_host: &str) -> bool {
     canonical_host == "flx.mesh" || canonical_host.ends_with(MESH_DNS_SUFFIX)
 }
 
+/// Returns `true` for private circle MagicDNS domains (`flx` or `*.flx`), which MUST stay
+/// strictly local and NEVER leak to public upstreams or get hijacked into Fake-IP.
+pub fn is_magic_flx_domain(canonical_host: &str) -> bool {
+    canonical_host == "flx" || canonical_host.ends_with(".flx")
+}
+
 pub(crate) fn is_private_bypass_suffix(canonical_host: &str) -> bool {
     PRIVATE_BYPASS_APEXES.contains(&canonical_host)
         || PRIVATE_BYPASS_SUFFIXES

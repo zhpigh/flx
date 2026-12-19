@@ -103,7 +103,7 @@ impl DnsResolveOutcome {
         self
     }
 
-    pub(crate) fn local_hit(
+    pub fn local_hit(
         query: &str,
         canonical_host: String,
         source: DnsResolutionSource,
