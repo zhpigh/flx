@@ -119,6 +119,9 @@ for tok in (
     "l1_observability", "active_tunnels", "split_dns", "zero_fake_0ms_probe",
     "multipath_dtn", "roam_target_ms", "bounded_outage_queue", "strict_hold_supported",
     "capture_har", "fail_closed_privacy_bypass", "har_version", "FlxLatencyFormatter",
+    "routing_5d", "mn_multi_exit", "geo_hot_reload", "magicdns_flx_isolated",
+    "anti_dpi_morph", "max_overhead_pct", "utun_self_heal", "anti_loopback_tcp_udp_quic",
+    "nat_traversal", "multi_stun", "upnp_pcp", "relay_zero_sec_p2p_upgrade",
 ):
     require(tok in cs_blob, f"Missing Wave 30/31/38 contract token in Windows FlxShell: {tok}")
 

@@ -52,9 +52,11 @@ from flx_wave3031_models import (
     should_show_circle_switcher,
 )
 from flx_wave86_l1_models import (
+    ANTI_DPI_MORPH_MAX_OVERHEAD_PCT,
     CAPTURE_HAR_VERSION,
     EXPECTED_FFI_SYMBOLS,
     MULTIPATH_ROAM_TARGET_MS,
+    UTUN_SELF_HEAL_ROAM_TARGET_MS,
     format_latency_ms,
     parse_l1_summary,
 )
@@ -206,12 +208,17 @@ w86_sample = json.dumps({
     "l1_observability": {"active_tunnels": True, "split_dns": True, "zero_fake_0ms_probe": True},
     "multipath_dtn": {"enabled": True, "roam_target_ms": MULTIPATH_ROAM_TARGET_MS, "bounded_outage_queue": True},
     "capture_har": {"fail_closed_privacy_bypass": True, "har_version": CAPTURE_HAR_VERSION},
+    "routing_5d": {"mn_multi_exit": True, "geo_hot_reload": True, "magicdns_flx_isolated": True},
+    "anti_dpi_morph": {"enabled": True, "max_overhead_pct": ANTI_DPI_MORPH_MAX_OVERHEAD_PCT},
+    "utun_self_heal": {"anti_loopback_tcp_udp_quic": True, "roam_target_ms": UTUN_SELF_HEAL_ROAM_TARGET_MS},
+    "nat_traversal": {"multi_stun": True, "upnp_pcp": True, "relay_zero_sec_p2p_upgrade": True},
 })
 w86_parsed = parse_l1_summary(w86_sample)
 require(w86_parsed is not None and w86_parsed.is_wave86_compliant, "Linux Wave 86 L1Summary compliance failed")
+require(w86_parsed.is_wave88_compliant, "Linux Wave 88C L1Summary compliance failed")
 w86_panel = flx_panel.build_l1_summary_panel_model(w86_parsed, 0)
-require(w86_panel["compliant"] and w86_panel["latency_label"] == "—", "Linux Wave 86 panel model mismatch")
-print("PASS clients/linux Python unit assertions (Wave 18B + Wave 30 + Wave 31 + Wave 38 + Wave 86B + Brand)")
+require(w86_panel["compliant"] and w86_panel["wave88_compliant"] and w86_panel["latency_label"] == "—", "Linux Wave 88C panel model mismatch")
+print("PASS clients/linux Python unit assertions (Wave 18B + Wave 30 + Wave 31 + Wave 38 + Wave 86B + Wave 88C + Brand)")
 PY
 
 bash "${LINUX_DIR}/scripts/build-linux-packages.sh" --check-only

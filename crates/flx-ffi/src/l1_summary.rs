@@ -20,6 +20,12 @@ pub const MULTIPATH_ROAM_TARGET_MS: u32 = 300;
 /// Supported sanitized HAR archive specification version (Wave 84A).
 pub const CAPTURE_HAR_VERSION: &str = "1.2";
 
+/// Maximum anti-AI-DPI traffic morphing bandwidth overhead percentage (Wave 87B).
+pub const ANTI_DPI_MORPH_MAX_OVERHEAD_PCT: u32 = 15;
+
+/// Target `utun` wake/roam self-heal recovery latency budget in milliseconds (Wave 88A).
+pub const UTUN_SELF_HEAL_ROAM_TARGET_MS: u32 = MULTIPATH_ROAM_TARGET_MS;
+
 /// Builds the deterministic compact UTF-8 JSON summary returned by `flx_ffi_l1_summary_json`.
 pub(crate) fn build_l1_summary_json() -> String {
     let tiers: Vec<&'static str> = ProtocolTier::ALL.iter().map(|t| t.as_str()).collect();
@@ -73,6 +79,24 @@ pub(crate) fn build_l1_summary_json() -> String {
         "capture_har": {
             "fail_closed_privacy_bypass": true,
             "har_version": CAPTURE_HAR_VERSION
+        },
+        "routing_5d": {
+            "mn_multi_exit": true,
+            "geo_hot_reload": true,
+            "magicdns_flx_isolated": true
+        },
+        "anti_dpi_morph": {
+            "enabled": true,
+            "max_overhead_pct": ANTI_DPI_MORPH_MAX_OVERHEAD_PCT
+        },
+        "utun_self_heal": {
+            "anti_loopback_tcp_udp_quic": true,
+            "roam_target_ms": UTUN_SELF_HEAL_ROAM_TARGET_MS
+        },
+        "nat_traversal": {
+            "multi_stun": true,
+            "upnp_pcp": true,
+            "relay_zero_sec_p2p_upgrade": true
         },
         "routing_modes": [
             RoutingMode::Rule.as_str(),

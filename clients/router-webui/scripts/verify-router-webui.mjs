@@ -2219,7 +2219,11 @@ async function main() {
         l1_pipes: { stream: { ready: true }, transfer: { ready: true }, sync: { ready: true }, tunnel: { ready: false } },
         l1_observability: { active_tunnels: true, split_dns: true, zero_fake_0ms_probe: true },
         multipath_dtn: { enabled: true, roam_target_ms: 300, bounded_outage_queue: true },
-        capture_har: { fail_closed_privacy_bypass: true, har_version: '1.2' }
+        capture_har: { fail_closed_privacy_bypass: true, har_version: '1.2' },
+        routing_5d: { mn_multi_exit: true, geo_hot_reload: true, magicdns_flx_isolated: true },
+        anti_dpi_morph: { enabled: true, max_overhead_pct: 15 },
+        utun_self_heal: { anti_loopback_tcp_udp_quic: true, roam_target_ms: 300 },
+        nat_traversal: { multi_stun: true, upnp_pcp: true, relay_zero_sec_p2p_upgrade: true }
       });
       const l1PopEl = document.querySelector('[data-role="l1-transport-summary"]');
       const l1PopText = l1PopEl ? (l1PopEl.innerText || '') : '';
@@ -2233,10 +2237,16 @@ async function main() {
         l1PopEl && l1PopText.includes('QUIC') && l1PopText.includes('X25519+ML-KEM-768')
         && l1PopText.includes('42 / 128') && l1NoGarishColor
         && l1PopText.includes('DTN <300 ms') && l1PopText.includes('HAR 1.2')
+        && l1PopText.includes('5D M:N+.flx') && l1PopText.includes('DPI <=15%')
+        && l1PopText.includes('utun <300 ms') && l1PopText.includes('NAT 0s P2P')
         && Boolean(document.querySelector('[data-role="l1-strict-hold"]'))
         && Boolean(document.querySelector('[data-role="l1-observability"][data-zero-fake-0ms="true"]'))
         && Boolean(document.querySelector('[data-role="l1-multipath-dtn"]'))
         && Boolean(document.querySelector('[data-role="l1-capture-har"]'))
+        && Boolean(document.querySelector('[data-role="l1-routing-5d"]'))
+        && Boolean(document.querySelector('[data-role="l1-anti-dpi"]'))
+        && Boolean(document.querySelector('[data-role="l1-utun-heal"]'))
+        && Boolean(document.querySelector('[data-role="l1-nat-p2p"]'))
         && wave86ZeroFake0msOk
         && JSON.stringify(l1PipeNames) === JSON.stringify(['stream', 'transfer', 'sync', 'tunnel'])
         && document.querySelector('[data-l1-pipe="stream"]').getAttribute('data-pipe-state') === 'ready'

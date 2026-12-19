@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
-"""Wave 83-85 capability summary models, optional C-ABI ctypes bridge, and zero-fake-0ms formatter for Linux."""
+"""Wave 83-88 capability summary models, optional C-ABI ctypes bridge, and zero-fake-0ms formatter for Linux."""
 
 from __future__ import annotations
 
@@ -12,6 +12,8 @@ from typing import Any, Dict, Optional, Tuple
 L1_SUMMARY_SCHEMA_V1 = "flx.ffi.l1_summary.v1"
 MULTIPATH_ROAM_TARGET_MS = 300
 CAPTURE_HAR_VERSION = "1.2"
+ANTI_DPI_MORPH_MAX_OVERHEAD_PCT = 15
+UTUN_SELF_HEAL_ROAM_TARGET_MS = 300
 UNMEASURED_LATENCY_PLACEHOLDER = "—"
 
 EXPECTED_FFI_SYMBOLS: Tuple[str, ...] = (
@@ -63,6 +65,32 @@ class CaptureHarSummary:
 
 
 @dataclass(frozen=True)
+class Routing5dSummary:
+    mn_multi_exit: bool
+    geo_hot_reload: bool
+    magicdns_flx_isolated: bool
+
+
+@dataclass(frozen=True)
+class AntiDpiMorphSummary:
+    enabled: bool
+    max_overhead_pct: int
+
+
+@dataclass(frozen=True)
+class UtunSelfHealSummary:
+    anti_loopback_tcp_udp_quic: bool
+    roam_target_ms: int
+
+
+@dataclass(frozen=True)
+class NatTraversalSummary:
+    multi_stun: bool
+    upnp_pcp: bool
+    relay_zero_sec_p2p_upgrade: bool
+
+
+@dataclass(frozen=True)
 class L1Summary:
     schema: str
     abi_version: int
@@ -70,6 +98,10 @@ class L1Summary:
     l1_observability: L1ObservabilitySummary
     multipath_dtn: MultipathDtnSummary
     capture_har: CaptureHarSummary
+    routing_5d: Routing5dSummary = Routing5dSummary(False, False, False)
+    anti_dpi_morph: AntiDpiMorphSummary = AntiDpiMorphSummary(False, 0)
+    utun_self_heal: UtunSelfHealSummary = UtunSelfHealSummary(False, 0)
+    nat_traversal: NatTraversalSummary = NatTraversalSummary(False, False, False)
 
     @property
     def is_wave86_compliant(self) -> bool:
@@ -87,6 +119,22 @@ class L1Summary:
             and self.capture_har.har_version == CAPTURE_HAR_VERSION
         )
 
+    @property
+    def is_wave88_compliant(self) -> bool:
+        return (
+            self.is_wave86_compliant
+            and self.routing_5d.mn_multi_exit
+            and self.routing_5d.geo_hot_reload
+            and self.routing_5d.magicdns_flx_isolated
+            and self.anti_dpi_morph.enabled
+            and self.anti_dpi_morph.max_overhead_pct == ANTI_DPI_MORPH_MAX_OVERHEAD_PCT
+            and self.utun_self_heal.anti_loopback_tcp_udp_quic
+            and self.utun_self_heal.roam_target_ms == UTUN_SELF_HEAL_ROAM_TARGET_MS
+            and self.nat_traversal.multi_stun
+            and self.nat_traversal.upnp_pcp
+            and self.nat_traversal.relay_zero_sec_p2p_upgrade
+        )
+
 
 def parse_l1_summary(raw_json: str) -> Optional[L1Summary]:
     """Parse a JSON payload returned by `flx_ffi_l1_summary_json()` into `L1Summary`."""
@@ -100,6 +148,10 @@ def parse_l1_summary(raw_json: str) -> Optional[L1Summary]:
     obs = data.get("l1_observability") or {}
     dtn = data.get("multipath_dtn") or {}
     cap = data.get("capture_har") or {}
+    r5d = data.get("routing_5d") or {}
+    dpi = data.get("anti_dpi_morph") or {}
+    utun = data.get("utun_self_heal") or {}
+    nat = data.get("nat_traversal") or {}
     raw_tiers = ladder.get("tiers") or []
     return L1Summary(
         schema=str(data.get("schema") or ""),
@@ -122,6 +174,24 @@ def parse_l1_summary(raw_json: str) -> Optional[L1Summary]:
         capture_har=CaptureHarSummary(
             fail_closed_privacy_bypass=cap.get("fail_closed_privacy_bypass") is True,
             har_version=str(cap.get("har_version") or ""),
+        ),
+        routing_5d=Routing5dSummary(
+            mn_multi_exit=r5d.get("mn_multi_exit") is True,
+            geo_hot_reload=r5d.get("geo_hot_reload") is True,
+            magicdns_flx_isolated=r5d.get("magicdns_flx_isolated") is True,
+        ),
+        anti_dpi_morph=AntiDpiMorphSummary(
+            enabled=dpi.get("enabled") is True,
+            max_overhead_pct=int(dpi.get("max_overhead_pct") or 0),
+        ),
+        utun_self_heal=UtunSelfHealSummary(
+            anti_loopback_tcp_udp_quic=utun.get("anti_loopback_tcp_udp_quic") is True,
+            roam_target_ms=int(utun.get("roam_target_ms") or 0),
+        ),
+        nat_traversal=NatTraversalSummary(
+            multi_stun=nat.get("multi_stun") is True,
+            upnp_pcp=nat.get("upnp_pcp") is True,
+            relay_zero_sec_p2p_upgrade=nat.get("relay_zero_sec_p2p_upgrade") is True,
         ),
     )
 

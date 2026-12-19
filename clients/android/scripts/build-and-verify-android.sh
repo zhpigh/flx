@@ -245,10 +245,16 @@ public final class JvmSelfTest {
         String l1Sum = FlxFfiBridge.l1SummaryJsonOrFallback();
         if (!l1Sum.contains("\"l1_observability\"") || !l1Sum.contains("\"zero_fake_0ms_probe\":true")
             || !l1Sum.contains("\"multipath_dtn\"") || !l1Sum.contains("\"roam_target_ms\":300")
-            || !l1Sum.contains("\"strict_hold_supported\":true") || !l1Sum.contains("\"har_version\":\"1.2\"")) {
-            throw new AssertionError("Wave 86B L1 summary fallback mismatch: " + l1Sum);
+            || !l1Sum.contains("\"strict_hold_supported\":true") || !l1Sum.contains("\"har_version\":\"1.2\"")
+            || !l1Sum.contains("\"routing_5d\"") || !l1Sum.contains("\"mn_multi_exit\":true")
+            || !l1Sum.contains("\"geo_hot_reload\":true") || !l1Sum.contains("\"magicdns_flx_isolated\":true")
+            || !l1Sum.contains("\"anti_dpi_morph\"") || !l1Sum.contains("\"max_overhead_pct\":15")
+            || !l1Sum.contains("\"utun_self_heal\"") || !l1Sum.contains("\"anti_loopback_tcp_udp_quic\":true")
+            || !l1Sum.contains("\"nat_traversal\"") || !l1Sum.contains("\"multi_stun\":true")
+            || !l1Sum.contains("\"upnp_pcp\":true") || !l1Sum.contains("\"relay_zero_sec_p2p_upgrade\":true")) {
+            throw new AssertionError("Wave 86B/88C L1 summary fallback mismatch: " + l1Sum);
         }
-        System.out.println("PASS JVM self-test: BLAKE3 + PairingCodec + Routing/GeoIP + 100.64 MagicDNS + 3-state + FXT1 + JNI FFI + Wave86B L1 OK");
+        System.out.println("PASS JVM self-test: BLAKE3 + PairingCodec + Routing/GeoIP + 100.64 MagicDNS + 3-state + FXT1 + JNI FFI + Wave88C L1 OK");
     }
 
     private static void readFxt(DataInputStream in) throws Exception {

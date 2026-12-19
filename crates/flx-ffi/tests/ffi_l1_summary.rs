@@ -4,8 +4,9 @@ use std::ffi::CStr;
 use std::ptr;
 
 use flx_ffi::{
-    CAPTURE_HAR_VERSION, FFI_L1_SUMMARY_SCHEMA_V1, FLX_FFI_ABI_PACKED, FLX_OK, FlxJsonBuffer,
-    MULTIPATH_ROAM_TARGET_MS, SCHEMA_SOVEREIGN_TUNNEL_V1, flx_ffi_l1_summary_json,
+    ANTI_DPI_MORPH_MAX_OVERHEAD_PCT, CAPTURE_HAR_VERSION, FFI_L1_SUMMARY_SCHEMA_V1,
+    FLX_FFI_ABI_PACKED, FLX_OK, FlxJsonBuffer, MULTIPATH_ROAM_TARGET_MS,
+    SCHEMA_SOVEREIGN_TUNNEL_V1, UTUN_SELF_HEAL_ROAM_TARGET_MS, flx_ffi_l1_summary_json,
     flx_json_buffer_free, flx_string_free,
 };
 use serde_json::Value;
@@ -102,6 +103,31 @@ fn l1_summary_json_parses_with_required_fields_and_utf8_integrity() {
     let cap = &v["capture_har"];
     assert_eq!(cap["fail_closed_privacy_bypass"].as_bool(), Some(true));
     assert_eq!(cap["har_version"].as_str(), Some(CAPTURE_HAR_VERSION));
+
+    // Wave 87-88 capabilities: 5D routing, anti-AI-DPI morphing, utun self-heal & NAT traversal
+    let r5d = &v["routing_5d"];
+    assert_eq!(r5d["mn_multi_exit"].as_bool(), Some(true));
+    assert_eq!(r5d["geo_hot_reload"].as_bool(), Some(true));
+    assert_eq!(r5d["magicdns_flx_isolated"].as_bool(), Some(true));
+
+    let dpi = &v["anti_dpi_morph"];
+    assert_eq!(dpi["enabled"].as_bool(), Some(true));
+    assert_eq!(
+        dpi["max_overhead_pct"].as_u64(),
+        Some(u64::from(ANTI_DPI_MORPH_MAX_OVERHEAD_PCT))
+    );
+
+    let utun = &v["utun_self_heal"];
+    assert_eq!(utun["anti_loopback_tcp_udp_quic"].as_bool(), Some(true));
+    assert_eq!(
+        utun["roam_target_ms"].as_u64(),
+        Some(u64::from(UTUN_SELF_HEAL_ROAM_TARGET_MS))
+    );
+
+    let nat = &v["nat_traversal"];
+    assert_eq!(nat["multi_stun"].as_bool(), Some(true));
+    assert_eq!(nat["upnp_pcp"].as_bool(), Some(true));
+    assert_eq!(nat["relay_zero_sec_p2p_upgrade"].as_bool(), Some(true));
 
     // Routing modes aligned with ["rule","global","direct"]
     let modes: Vec<&str> = v["routing_modes"]

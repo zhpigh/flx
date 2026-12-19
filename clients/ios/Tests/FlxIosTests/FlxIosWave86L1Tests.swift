@@ -43,6 +43,24 @@ final class FlxIosWave86L1Tests: XCTestCase {
             "fail_closed_privacy_bypass": true,
             "har_version": "1.2"
           },
+          "routing_5d": {
+            "mn_multi_exit": true,
+            "geo_hot_reload": true,
+            "magicdns_flx_isolated": true
+          },
+          "anti_dpi_morph": {
+            "enabled": true,
+            "max_overhead_pct": 15
+          },
+          "utun_self_heal": {
+            "anti_loopback_tcp_udp_quic": true,
+            "roam_target_ms": 300
+          },
+          "nat_traversal": {
+            "multi_stun": true,
+            "upnp_pcp": true,
+            "relay_zero_sec_p2p_upgrade": true
+          },
           "routing_modes": [\(modes)]
         }
         """
@@ -52,6 +70,7 @@ final class FlxIosWave86L1Tests: XCTestCase {
             return
         }
         XCTAssertTrue(summary.isWave86Compliant)
+        XCTAssertTrue(summary.isWave88Compliant)
         XCTAssertEqual(summary.protocolLadder.defaultTier, "quic_high_throughput")
         XCTAssertTrue(summary.protocolLadder.strictHoldSupported)
         XCTAssertTrue(summary.l1Observability.activeTunnels)
@@ -62,6 +81,16 @@ final class FlxIosWave86L1Tests: XCTestCase {
         XCTAssertTrue(summary.multipathDtn.boundedOutageQueue)
         XCTAssertTrue(summary.captureHar.failClosedPrivacyBypass)
         XCTAssertEqual(summary.captureHar.harVersion, "1.2")
+        XCTAssertEqual(summary.routing5d?.mnMultiExit, true)
+        XCTAssertEqual(summary.routing5d?.geoHotReload, true)
+        XCTAssertEqual(summary.routing5d?.magicdnsFlxIsolated, true)
+        XCTAssertEqual(summary.antiDpiMorph?.enabled, true)
+        XCTAssertEqual(summary.antiDpiMorph?.maxOverheadPct, 15)
+        XCTAssertEqual(summary.utunSelfHeal?.antiLoopbackTcpUdpQuic, true)
+        XCTAssertEqual(summary.utunSelfHeal?.roamTargetMs, 300)
+        XCTAssertEqual(summary.natTraversal?.multiStun, true)
+        XCTAssertEqual(summary.natTraversal?.upnpPcp, true)
+        XCTAssertEqual(summary.natTraversal?.relayZeroSecP2pUpgrade, true)
         XCTAssertEqual(summary.routingModes.count, 3)
     }
 

@@ -2,7 +2,7 @@
 
 import Foundation
 
-/// Wave 83-85 capability summary decoded from `flx_ffi_l1_summary_json()`.
+/// Wave 83-88 capability summary decoded from `flx_ffi_l1_summary_json()`.
 public struct FlxProtocolLadderSummary: Codable, Equatable, Sendable {
     public let tiers: [String]
     public let defaultTier: String
@@ -87,6 +87,72 @@ public struct FlxCaptureHarSummary: Codable, Equatable, Sendable {
     }
 }
 
+public struct FlxRouting5dSummary: Codable, Equatable, Sendable {
+    public let mnMultiExit: Bool
+    public let geoHotReload: Bool
+    public let magicdnsFlxIsolated: Bool
+
+    enum CodingKeys: String, CodingKey {
+        case mnMultiExit = "mn_multi_exit"
+        case geoHotReload = "geo_hot_reload"
+        case magicdnsFlxIsolated = "magicdns_flx_isolated"
+    }
+
+    public init(mnMultiExit: Bool, geoHotReload: Bool, magicdnsFlxIsolated: Bool) {
+        self.mnMultiExit = mnMultiExit
+        self.geoHotReload = geoHotReload
+        self.magicdnsFlxIsolated = magicdnsFlxIsolated
+    }
+}
+
+public struct FlxAntiDpiMorphSummary: Codable, Equatable, Sendable {
+    public let enabled: Bool
+    public let maxOverheadPct: Int
+
+    enum CodingKeys: String, CodingKey {
+        case enabled
+        case maxOverheadPct = "max_overhead_pct"
+    }
+
+    public init(enabled: Bool, maxOverheadPct: Int) {
+        self.enabled = enabled
+        self.maxOverheadPct = maxOverheadPct
+    }
+}
+
+public struct FlxUtunSelfHealSummary: Codable, Equatable, Sendable {
+    public let antiLoopbackTcpUdpQuic: Bool
+    public let roamTargetMs: Int
+
+    enum CodingKeys: String, CodingKey {
+        case antiLoopbackTcpUdpQuic = "anti_loopback_tcp_udp_quic"
+        case roamTargetMs = "roam_target_ms"
+    }
+
+    public init(antiLoopbackTcpUdpQuic: Bool, roamTargetMs: Int) {
+        self.antiLoopbackTcpUdpQuic = antiLoopbackTcpUdpQuic
+        self.roamTargetMs = roamTargetMs
+    }
+}
+
+public struct FlxNatTraversalSummary: Codable, Equatable, Sendable {
+    public let multiStun: Bool
+    public let upnpPcp: Bool
+    public let relayZeroSecP2pUpgrade: Bool
+
+    enum CodingKeys: String, CodingKey {
+        case multiStun = "multi_stun"
+        case upnpPcp = "upnp_pcp"
+        case relayZeroSecP2pUpgrade = "relay_zero_sec_p2p_upgrade"
+    }
+
+    public init(multiStun: Bool, upnpPcp: Bool, relayZeroSecP2pUpgrade: Bool) {
+        self.multiStun = multiStun
+        self.upnpPcp = upnpPcp
+        self.relayZeroSecP2pUpgrade = relayZeroSecP2pUpgrade
+    }
+}
+
 public struct FlxL1PipeSummary: Codable, Equatable, Sendable {
     public let version: String
     public let capabilities: [String]
@@ -96,6 +162,8 @@ public struct FlxL1Summary: Codable, Equatable, Sendable {
     public static let expectedSchema = "flx.ffi.l1_summary.v1"
     public static let expectedMultipathRoamTargetMs = 300
     public static let expectedHarVersion = "1.2"
+    public static let expectedAntiDpiMaxOverheadPct = 15
+    public static let expectedUtunRoamTargetMs = 300
     /// Strict iOS PacketTunnel memory redline (`< 15 MB`) mirrored from `FlxTunnelMemoryBudget`.
     public static let packetTunnelMemoryHardLimitBytes: UInt64 = FlxTunnelMemoryBudget.hardLimitBytes
 
@@ -107,6 +175,10 @@ public struct FlxL1Summary: Codable, Equatable, Sendable {
     public let l1Observability: FlxL1ObservabilitySummary
     public let multipathDtn: FlxMultipathDtnSummary
     public let captureHar: FlxCaptureHarSummary
+    public let routing5d: FlxRouting5dSummary?
+    public let antiDpiMorph: FlxAntiDpiMorphSummary?
+    public let utunSelfHeal: FlxUtunSelfHealSummary?
+    public let natTraversal: FlxNatTraversalSummary?
     public let routingModes: [String]
 
     enum CodingKeys: String, CodingKey {
@@ -118,6 +190,10 @@ public struct FlxL1Summary: Codable, Equatable, Sendable {
         case l1Observability = "l1_observability"
         case multipathDtn = "multipath_dtn"
         case captureHar = "capture_har"
+        case routing5d = "routing_5d"
+        case antiDpiMorph = "anti_dpi_morph"
+        case utunSelfHeal = "utun_self_heal"
+        case natTraversal = "nat_traversal"
         case routingModes = "routing_modes"
     }
 
@@ -138,6 +214,26 @@ public struct FlxL1Summary: Codable, Equatable, Sendable {
             && multipathDtn.boundedOutageQueue
             && captureHar.failClosedPrivacyBypass
             && captureHar.harVersion == Self.expectedHarVersion
+    }
+
+    public var isWave88Compliant: Bool {
+        guard isWave86Compliant,
+              let r5d = routing5d,
+              let dpi = antiDpiMorph,
+              let utun = utunSelfHeal,
+              let nat = natTraversal else {
+            return false
+        }
+        return r5d.mnMultiExit
+            && r5d.geoHotReload
+            && r5d.magicdnsFlxIsolated
+            && dpi.enabled
+            && dpi.maxOverheadPct == Self.expectedAntiDpiMaxOverheadPct
+            && utun.antiLoopbackTcpUdpQuic
+            && utun.roamTargetMs == Self.expectedUtunRoamTargetMs
+            && nat.multiStun
+            && nat.upnpPcp
+            && nat.relayZeroSecP2pUpgrade
     }
 }
 

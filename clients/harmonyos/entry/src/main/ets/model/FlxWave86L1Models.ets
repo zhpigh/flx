@@ -1,13 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 
 /**
- * HarmonyOS NEXT Wave 83-85 capability summary models & zero fake `0 ms` formatter.
+ * HarmonyOS NEXT Wave 83-88 capability summary models & zero fake `0 ms` formatter.
  * Mirrors `flx_ffi_l1_summary_json()` from `packaging/ffi/flx_core.h`.
  */
 
 export const FLX_L1_SUMMARY_SCHEMA_V1 = 'flx.ffi.l1_summary.v1';
 export const FLX_MULTIPATH_ROAM_TARGET_MS = 300;
 export const FLX_CAPTURE_HAR_VERSION = '1.2';
+export const FLX_ANTI_DPI_MORPH_MAX_OVERHEAD_PCT = 15;
+export const FLX_UTUN_SELF_HEAL_ROAM_TARGET_MS = 300;
 export const FLX_UNMEASURED_LATENCY = '—';
 
 export interface FlxProtocolLadderSummary {
@@ -33,6 +35,28 @@ export interface FlxCaptureHarSummary {
   harVersion: string;
 }
 
+export interface FlxRouting5dSummary {
+  mnMultiExit: boolean;
+  geoHotReload: boolean;
+  magicdnsFlxIsolated: boolean;
+}
+
+export interface FlxAntiDpiMorphSummary {
+  enabled: boolean;
+  maxOverheadPct: number;
+}
+
+export interface FlxUtunSelfHealSummary {
+  antiLoopbackTcpUdpQuic: boolean;
+  roamTargetMs: number;
+}
+
+export interface FlxNatTraversalSummary {
+  multiStun: boolean;
+  upnpPcp: boolean;
+  relayZeroSecP2pUpgrade: boolean;
+}
+
 export interface FlxL1Summary {
   schema: string;
   abiVersion: number;
@@ -40,6 +64,10 @@ export interface FlxL1Summary {
   l1Observability: FlxL1ObservabilitySummary;
   multipathDtn: FlxMultipathDtnSummary;
   captureHar: FlxCaptureHarSummary;
+  routing5d: FlxRouting5dSummary;
+  antiDpiMorph: FlxAntiDpiMorphSummary;
+  utunSelfHeal: FlxUtunSelfHealSummary;
+  natTraversal: FlxNatTraversalSummary;
 }
 
 /**
@@ -60,6 +88,10 @@ export function parseFlxL1Summary(rawJson: string): FlxL1Summary | null {
     const obs = (parsed.l1_observability ?? {}) as Record<string, unknown>;
     const dtn = (parsed.multipath_dtn ?? {}) as Record<string, unknown>;
     const cap = (parsed.capture_har ?? {}) as Record<string, unknown>;
+    const r5d = (parsed.routing_5d ?? {}) as Record<string, unknown>;
+    const dpi = (parsed.anti_dpi_morph ?? {}) as Record<string, unknown>;
+    const utun = (parsed.utun_self_heal ?? {}) as Record<string, unknown>;
+    const nat = (parsed.nat_traversal ?? {}) as Record<string, unknown>;
     const tiers = Array.isArray(ladder.tiers) ? ladder.tiers.map(String) : [];
     return {
       schema: String(parsed.schema ?? ''),
@@ -82,6 +114,24 @@ export function parseFlxL1Summary(rawJson: string): FlxL1Summary | null {
       captureHar: {
         failClosedPrivacyBypass: cap.fail_closed_privacy_bypass === true,
         harVersion: String(cap.har_version ?? '')
+      },
+      routing5d: {
+        mnMultiExit: r5d.mn_multi_exit === true,
+        geoHotReload: r5d.geo_hot_reload === true,
+        magicdnsFlxIsolated: r5d.magicdns_flx_isolated === true
+      },
+      antiDpiMorph: {
+        enabled: dpi.enabled === true,
+        maxOverheadPct: Number(dpi.max_overhead_pct ?? 0)
+      },
+      utunSelfHeal: {
+        antiLoopbackTcpUdpQuic: utun.anti_loopback_tcp_udp_quic === true,
+        roamTargetMs: Number(utun.roam_target_ms ?? 0)
+      },
+      natTraversal: {
+        multiStun: nat.multi_stun === true,
+        upnpPcp: nat.upnp_pcp === true,
+        relayZeroSecP2pUpgrade: nat.relay_zero_sec_p2p_upgrade === true
       }
     };
   } catch {
@@ -102,4 +152,18 @@ export function isWave86SummaryCompliant(summary: FlxL1Summary | null): boolean 
     && summary.multipathDtn.boundedOutageQueue
     && summary.captureHar.failClosedPrivacyBypass
     && summary.captureHar.harVersion === FLX_CAPTURE_HAR_VERSION;
+}
+
+export function isWave88SummaryCompliant(summary: FlxL1Summary | null): boolean {
+  if (!isWave86SummaryCompliant(summary) || !summary) return false;
+  return summary.routing5d.mnMultiExit
+    && summary.routing5d.geoHotReload
+    && summary.routing5d.magicdnsFlxIsolated
+    && summary.antiDpiMorph.enabled
+    && summary.antiDpiMorph.maxOverheadPct === FLX_ANTI_DPI_MORPH_MAX_OVERHEAD_PCT
+    && summary.utunSelfHeal.antiLoopbackTcpUdpQuic
+    && summary.utunSelfHeal.roamTargetMs === FLX_UTUN_SELF_HEAL_ROAM_TARGET_MS
+    && summary.natTraversal.multiStun
+    && summary.natTraversal.upnpPcp
+    && summary.natTraversal.relayZeroSecP2pUpgrade;
 }

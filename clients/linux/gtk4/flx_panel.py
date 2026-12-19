@@ -221,12 +221,16 @@ def build_feedback_panel_model(locale: str, preview: FeedbackPreview | None, use
 
 
 def build_l1_summary_panel_model(summary: L1Summary | None, sample_rtt_ms: int | None = None) -> Dict[str, Any]:
-    """Builds read-only Wave 83-85 capability & zero-fake-0ms latency summary model for GTK4."""
+    """Builds read-only Wave 83-88 capability & zero-fake-0ms latency summary model for GTK4."""
     return {
         "compliant": bool(summary and summary.is_wave86_compliant),
+        "wave88_compliant": bool(summary and summary.is_wave88_compliant),
         "strict_hold_supported": bool(summary and summary.protocol_ladder.strict_hold_supported),
         "roam_target_ms": summary.multipath_dtn.roam_target_ms if summary else None,
         "har_version": summary.capture_har.har_version if summary else None,
+        "anti_dpi_max_overhead_pct": summary.anti_dpi_morph.max_overhead_pct if summary else None,
+        "utun_roam_target_ms": summary.utun_self_heal.roam_target_ms if summary else None,
+        "nat_zero_sec_p2p": bool(summary and summary.nat_traversal.relay_zero_sec_p2p_upgrade),
         "latency_label": format_latency_ms(sample_rtt_ms),
     }
 

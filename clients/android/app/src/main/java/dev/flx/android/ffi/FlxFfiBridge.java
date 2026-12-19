@@ -20,6 +20,8 @@ public final class FlxFfiBridge {
     public static final String L1_SUMMARY_SCHEMA_V1 = "flx.ffi.l1_summary.v1";
     public static final int MULTIPATH_ROAM_TARGET_MS = 300;
     public static final String CAPTURE_HAR_VERSION = "1.2";
+    public static final int ANTI_DPI_MORPH_MAX_OVERHEAD_PCT = 15;
+    public static final int UTUN_SELF_HEAL_ROAM_TARGET_MS = 300;
     public static final String UNMEASURED_LATENCY_PLACEHOLDER = "\u2014";
 
     public interface ProtectSocketCallback {
@@ -94,7 +96,11 @@ public final class FlxFfiBridge {
             + ",\"protocol_ladder\":{\"tiers\":[\"quic_high_throughput\",\"stealth_tcp_utls\",\"covert_tunnel\",\"fallback\"],\"default_tier\":\"quic_high_throughput\",\"strict_hold_supported\":true}"
             + ",\"l1_observability\":{\"active_tunnels\":true,\"split_dns\":true,\"zero_fake_0ms_probe\":true}"
             + ",\"multipath_dtn\":{\"enabled\":true,\"roam_target_ms\":" + MULTIPATH_ROAM_TARGET_MS + ",\"bounded_outage_queue\":true}"
-            + ",\"capture_har\":{\"fail_closed_privacy_bypass\":true,\"har_version\":\"" + CAPTURE_HAR_VERSION + "\"}}";
+            + ",\"capture_har\":{\"fail_closed_privacy_bypass\":true,\"har_version\":\"" + CAPTURE_HAR_VERSION + "\"}"
+            + ",\"routing_5d\":{\"mn_multi_exit\":true,\"geo_hot_reload\":true,\"magicdns_flx_isolated\":true}"
+            + ",\"anti_dpi_morph\":{\"enabled\":true,\"max_overhead_pct\":" + ANTI_DPI_MORPH_MAX_OVERHEAD_PCT + "}"
+            + ",\"utun_self_heal\":{\"anti_loopback_tcp_udp_quic\":true,\"roam_target_ms\":" + UTUN_SELF_HEAL_ROAM_TARGET_MS + "}"
+            + ",\"nat_traversal\":{\"multi_stun\":true,\"upnp_pcp\":true,\"relay_zero_sec_p2p_upgrade\":true}}";
     }
 
     /**

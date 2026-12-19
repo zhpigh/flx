@@ -1379,13 +1379,28 @@ async function runGate3UnitTests(rpcUrl) {
     },
     l1_observability: { active_tunnels: true, split_dns: true, zero_fake_0ms_probe: true },
     multipath_dtn: { enabled: true, roam_target_ms: 300, bounded_outage_queue: true },
-    capture_har: { fail_closed_privacy_bypass: true, har_version: '1.2' }
+    capture_har: { fail_closed_privacy_bypass: true, har_version: '1.2' },
+    routing_5d: { mn_multi_exit: true, geo_hot_reload: true, magicdns_flx_isolated: true },
+    anti_dpi_morph: { enabled: true, max_overhead_pct: 15 },
+    utun_self_heal: { anti_loopback_tcp_udp_quic: true, roam_target_ms: 300 },
+    nat_traversal: { multi_stun: true, upnp_pcp: true, relay_zero_sec_p2p_upgrade: true }
   });
   assert.equal(normL1.wave86_compliant, true);
+  assert.equal(normL1.wave88_compliant, true);
   assert.equal(normL1.protocol_ladder.strict_hold_supported, true);
   assert.equal(normL1.l1_observability.zero_fake_0ms_probe, true);
   assert.equal(normL1.multipath_dtn.roam_target_ms, 300);
   assert.equal(normL1.capture_har.har_version, '1.2');
+  assert.equal(normL1.routing_5d.mn_multi_exit, true);
+  assert.equal(normL1.routing_5d.geo_hot_reload, true);
+  assert.equal(normL1.routing_5d.magicdns_flx_isolated, true);
+  assert.equal(normL1.anti_dpi_morph.enabled, true);
+  assert.equal(normL1.anti_dpi_morph.max_overhead_pct, 15);
+  assert.equal(normL1.utun_self_heal.anti_loopback_tcp_udp_quic, true);
+  assert.equal(normL1.utun_self_heal.roam_target_ms, 300);
+  assert.equal(normL1.nat_traversal.multi_stun, true);
+  assert.equal(normL1.nat_traversal.upnp_pcp, true);
+  assert.equal(normL1.nat_traversal.relay_zero_sec_p2p_upgrade, true);
   assert.equal(Object.prototype.hasOwnProperty.call(pairCreated.facts, 'expires_at_unix_ms'), false);
 
   const pairInspected = await goodClient.inspectPairUri(pairCreated.facts.uri, 'en');

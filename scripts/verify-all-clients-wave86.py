@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
-"""Wave 86B unified cross-client FFI sync, Wave 83-85 capability, zero-fake-0ms & budget offline gate.
+"""Wave 86B/88C unified cross-client FFI sync, Wave 83-88 capability, zero-fake-0ms & budget offline gate.
 
 Zero external dependencies (Python 3 standard library only).
 Usage:
@@ -65,6 +65,21 @@ WAVE86_REQUIRED_TOKENS: Tuple[str, ...] = (
     "capture_har",
     "fail_closed_privacy_bypass",
     "har_version",
+)
+
+WAVE88_REQUIRED_TOKENS: Tuple[str, ...] = (
+    "routing_5d",
+    "mn_multi_exit",
+    "geo_hot_reload",
+    "magicdns_flx_isolated",
+    "anti_dpi_morph",
+    "max_overhead_pct",
+    "utun_self_heal",
+    "anti_loopback_tcp_udp_quic",
+    "nat_traversal",
+    "multi_stun",
+    "upnp_pcp",
+    "relay_zero_sec_p2p_upgrade",
 )
 
 ZERO_FAKE_0MS_CHECKS: Tuple[Tuple[str, Tuple[str, ...]], ...] = (
@@ -141,6 +156,11 @@ def check_static_contracts(repo_root: Path) -> List[str]:
                 errors.append(f"[Wave86] Token '{tok}' missing in {rel}")
         if '"1.2"' not in text and "'1.2'" not in text and '\\"1.2\\"' not in text and "CAPTURE_HAR_VERSION" not in text:
             errors.append(f"[Wave86] HAR version '1.2' missing in {rel}")
+        for tok in WAVE88_REQUIRED_TOKENS:
+            if tok not in text:
+                errors.append(f"[Wave88] Token '{tok}' missing in {rel}")
+        if "15" not in text and "ANTI_DPI_MORPH_MAX_OVERHEAD_PCT" not in text:
+            errors.append(f"[Wave88] Anti-DPI overhead cap '15' missing in {rel}")
 
     for rel, tokens in ZERO_FAKE_0MS_CHECKS:
         p = repo_root / rel
@@ -241,20 +261,72 @@ def check_offline_syntax_and_units(repo_root: Path) -> List[str]:
                 "protocol_ladder:{tiers:['quic_high_throughput','stealth_tcp_utls','covert_tunnel','fallback'],default_tier:'quic_high_throughput',strict_hold_supported:true},"
                 "l1_observability:{active_tunnels:true,split_dns:true,zero_fake_0ms_probe:true},"
                 "multipath_dtn:{enabled:true,roam_target_ms:300,bounded_outage_queue:true},"
-                "capture_har:{fail_closed_privacy_bypass:true,har_version:'1.2'}"
+                "capture_har:{fail_closed_privacy_bypass:true,har_version:'1.2'},"
+                "routing_5d:{mn_multi_exit:true,geo_hot_reload:true,magicdns_flx_isolated:true},"
+                "anti_dpi_morph:{enabled:true,max_overhead_pct:15},"
+                "utun_self_heal:{anti_loopback_tcp_udp_quic:true,roam_target_ms:300},"
+                "nat_traversal:{multi_stun:true,upnp_pcp:true,relay_zero_sec_p2p_upgrade:true}"
                 "}));"
                 "assert.equal(m.isWave86SummaryCompliant(p), true);"
+                "assert.equal(m.isWave88SummaryCompliant(p), true);"
             )
             proc = subprocess.run([node, "--input-type=module", "-e", script], capture_output=True, text=True, check=False)
             if proc.returncode != 0:
                 errors.append(f"[HarmonyOS Runtime] FlxWave86L1Models.ets check failed: {proc.stderr.strip()}")
 
-    # 3. Linux Python model AST + unit check
+        # Browser extension Wave 88C runtime unit check
+        ext_src = repo_root / "clients/browser-extension/src/rpc-adapter.js"
+        ext_script = (
+            f"const ext = require({json.dumps(str(ext_src))});"
+            "const assert = require('node:assert/strict');"
+            "const s = ext.normalizeL1Summary({"
+            "schema:'flx.ffi.l1_summary.v1',"
+            "protocol_ladder:{tiers:['quic_high_throughput','stealth_tcp_utls','covert_tunnel','fallback'],default_tier:'quic_high_throughput',strict_hold_supported:true},"
+            "l1_observability:{active_tunnels:true,split_dns:true,zero_fake_0ms_probe:true},"
+            "multipath_dtn:{enabled:true,roam_target_ms:300,bounded_outage_queue:true},"
+            "capture_har:{fail_closed_privacy_bypass:true,har_version:'1.2'},"
+            "routing_5d:{mn_multi_exit:true,geo_hot_reload:true,magicdns_flx_isolated:true},"
+            "anti_dpi_morph:{enabled:true,max_overhead_pct:15},"
+            "utun_self_heal:{anti_loopback_tcp_udp_quic:true,roam_target_ms:300},"
+            "nat_traversal:{multi_stun:true,upnp_pcp:true,relay_zero_sec_p2p_upgrade:true}"
+            "});"
+            "assert.equal(s.wave86_compliant, true);"
+            "assert.equal(s.wave88_compliant, true);"
+        )
+        proc = subprocess.run([node, "-e", ext_script], capture_output=True, text=True, check=False)
+        if proc.returncode != 0:
+            errors.append(f"[BrowserExt Runtime] rpc-adapter.js check failed: {proc.stderr.strip()}")
+
+    # 3. Linux Python model AST + Wave 88C runtime unit check
     linux_mod = repo_root / "clients/linux/gtk4/flx_wave86_l1_models.py"
     try:
         ast.parse(linux_mod.read_text(encoding="utf-8"), filename=str(linux_mod))
+        import importlib.util
+
+        spec = importlib.util.spec_from_file_location("flx_wave86_l1_models_check", linux_mod)
+        if spec and spec.loader:
+            mod = importlib.util.module_from_spec(spec)
+            sys.modules[spec.name] = mod
+            spec.loader.exec_module(mod)
+            sample = json.dumps({
+                "schema": "flx.ffi.l1_summary.v1",
+                "abi_version": 65536,
+                "protocol_ladder": {"tiers": ["quic_high_throughput", "stealth_tcp_utls", "covert_tunnel", "fallback"], "default_tier": "quic_high_throughput", "strict_hold_supported": True},
+                "l1_observability": {"active_tunnels": True, "split_dns": True, "zero_fake_0ms_probe": True},
+                "multipath_dtn": {"enabled": True, "roam_target_ms": 300, "bounded_outage_queue": True},
+                "capture_har": {"fail_closed_privacy_bypass": True, "har_version": "1.2"},
+                "routing_5d": {"mn_multi_exit": True, "geo_hot_reload": True, "magicdns_flx_isolated": True},
+                "anti_dpi_morph": {"enabled": True, "max_overhead_pct": 15},
+                "utun_self_heal": {"anti_loopback_tcp_udp_quic": True, "roam_target_ms": 300},
+                "nat_traversal": {"multi_stun": True, "upnp_pcp": True, "relay_zero_sec_p2p_upgrade": True},
+            })
+            parsed_linux = mod.parse_l1_summary(sample)
+            if not parsed_linux or not parsed_linux.is_wave86_compliant or not parsed_linux.is_wave88_compliant:
+                errors.append("[Linux Python] parse_l1_summary Wave 88C compliance assertion failed")
     except SyntaxError as exc:
         errors.append(f"[Linux Python] AST parse failed: {exc}")
+    except Exception as exc:
+        errors.append(f"[Linux Python] Runtime check failed: {exc}")
 
     # 4. Android Kotlin standalone bridge compile check (when kotlinc is installed)
     kotlinc = shutil.which("kotlinc")
@@ -289,6 +361,8 @@ def run_selftest(repo_root: Path) -> int:
         ("missing_ios_zero_fake_0ms_field", _mut_missing_ios_field),
         ("broken_ext_zero_fake_0ms_guard", _mut_broken_ext_guard),
         ("router_webui_over_60kb_gzip", _mut_router_over_60kb),
+        ("missing_windows_wave88_nat_traversal", _mut_missing_windows_wave88),
+        ("missing_router_wave88_anti_dpi_morph", _mut_missing_router_wave88),
     )
     for name, fn in mutations:
         with tempfile.TemporaryDirectory(prefix=f"flx-w86-selftest-{name}-") as tmp:
@@ -323,6 +397,16 @@ def _mut_router_over_60kb(root: Path) -> None:
     (root / "clients/router-webui/public/bloat.bin").write_bytes(os.urandom(70 * 1024))
 
 
+def _mut_missing_windows_wave88(root: Path) -> None:
+    p = root / "clients/windows/FlxShell/FlxWave86L1Models.cs"
+    p.write_text(p.read_text(encoding="utf-8").replace("relay_zero_sec_p2p_upgrade", "removed_nat"), encoding="utf-8")
+
+
+def _mut_missing_router_wave88(root: Path) -> None:
+    p = root / "clients/router-webui/public/app.js"
+    p.write_text(p.read_text(encoding="utf-8").replace("anti_dpi_morph", "removed_dpi"), encoding="utf-8")
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Wave 86B unified cross-client offline verification gate")
     parser.add_argument("--check", action="store_true", help="Run all cross-client checks")
@@ -343,8 +427,8 @@ def main() -> int:
         print(
             f"PASS verify-all-clients-wave86.py --check "
             f"({len(syms)} FFI symbols x {len(FFI_BRIDGE_TARGETS)} bridges, "
-            f"Wave 83-85 capabilities + zero-fake-0ms synced across 7 non-macOS clients, "
-            f"Router WebUI {gz_b} B / {gz_b / 1024:.2f} KB <= 60 KB gzip, C11/Node/HarmonyOS/Linux/Kotlin offline checks clean)"
+            f"Wave 83-88 capabilities + zero-fake-0ms synced across 7 non-macOS clients, "
+            f"Router WebUI {gz_b} B / {gz_b / 1024:.2f} KB <= 60 KB gzip, C11/Node/HarmonyOS/BrowserExt/Linux/Kotlin offline checks clean)"
         )
     if args.selftest:
         return run_selftest(repo_root)

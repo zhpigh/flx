@@ -4,17 +4,17 @@
   "gates": {
     "g1": {
       "passed": true,
-      "totalRawBytes": 203014,
-      "totalRawKb": 198.26,
-      "totalGzipBytes": 60789,
-      "totalGzipKb": 59.36,
+      "totalRawBytes": 203178,
+      "totalRawKb": 198.42,
+      "totalGzipBytes": 61019,
+      "totalGzipKb": 59.59,
       "limitRawKb": 220,
       "limitGzipKb": 60,
       "breakdown": [
         {
           "file": "app.js",
-          "rawBytes": 120611,
-          "gzipBytes": 32374
+          "rawBytes": 120775,
+          "gzipBytes": 32604
         },
         {
           "file": "favicon.svg",

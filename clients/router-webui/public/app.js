@@ -332,8 +332,13 @@ l1Dns:null,
 l1Pipes:null,
 l1Obs:null,
 l1Dtn:null,
-l1Cap:null
+l1Cap:null,
+l1R5d:null,
+l1Dpi:null,
+l1Utun:null,
+l1Nat:null
 };
+var L1K=[['protocol_ladder','l1Ladder'],['pq_hybrid','l1Pq'],['l1_pipes','l1Pipes'],['l1_observability','l1Obs'],['multipath_dtn','l1Dtn'],['capture_har','l1Cap'],['routing_5d','l1R5d'],['anti_dpi_morph','l1Dpi'],['utun_self_heal','l1Utun'],['nat_traversal','l1Nat']];
 var rpc=RpcMod.createRouterRpc({
 rpcUrl:qs.rpc||'/rpc',
 token:qs.token||'flx-router-cap-token',
@@ -494,7 +499,11 @@ l1d:S.l1Dns,
 l1k:S.l1Pipes,
 l1o:S.l1Obs,
 l1m:S.l1Dtn,
-l1c:S.l1Cap
+l1c:S.l1Cap,
+l1r:S.l1R5d,
+l1a:S.l1Dpi,
+l1u:S.l1Utun,
+l1n:S.l1Nat
 });
 }
 function makeSlug(name,prefix,existing){
@@ -600,6 +609,10 @@ if(dns&&typeof dns==='object'){hits=typeof dns.cache_hits==='number'?dns.cache_h
 if(S.l1Obs&&typeof S.l1Obs==='object'&&(S.l1Obs.active_tunnels||S.l1Obs.zero_fake_0ms_probe))exHtml+='<span class="pill-neutral mono" data-role="l1-observability" data-zero-fake-0ms="'+(S.l1Obs.zero_fake_0ms_probe?'true':'false')+'">L1 Obs</span>';
 if(S.l1Dtn&&typeof S.l1Dtn==='object'&&S.l1Dtn.enabled)exHtml+='<span class="pill-neutral mono" data-role="l1-multipath-dtn">DTN &lt;'+(S.l1Dtn.roam_target_ms||300)+' ms</span>';
 if(S.l1Cap&&typeof S.l1Cap==='object'&&S.l1Cap.fail_closed_privacy_bypass)exHtml+='<span class="pill-neutral mono" data-role="l1-capture-har">HAR '+esc(S.l1Cap.har_version||'1.2')+'</span>';
+if(S.l1R5d&&typeof S.l1R5d==='object'&&S.l1R5d.mn_multi_exit&&S.l1R5d.geo_hot_reload&&S.l1R5d.magicdns_flx_isolated)exHtml+='<span class="pill-neutral mono" data-role="l1-routing-5d">5D M:N+.flx</span>';
+if(S.l1Dpi&&typeof S.l1Dpi==='object'&&S.l1Dpi.enabled)exHtml+='<span class="pill-neutral mono" data-role="l1-anti-dpi">DPI &lt;='+(S.l1Dpi.max_overhead_pct||15)+'%</span>';
+if(S.l1Utun&&typeof S.l1Utun==='object'&&S.l1Utun.anti_loopback_tcp_udp_quic)exHtml+='<span class="pill-neutral mono" data-role="l1-utun-heal">utun &lt;'+(S.l1Utun.roam_target_ms||300)+' ms</span>';
+if(S.l1Nat&&typeof S.l1Nat==='object'&&S.l1Nat.multi_stun&&S.l1Nat.upnp_pcp&&S.l1Nat.relay_zero_sec_p2p_upgrade)exHtml+='<span class="pill-neutral mono" data-role="l1-nat-p2p">NAT 0s P2P</span>';
 for(pi=0;pi<pNames.length;pi+=1){pn=pNames[pi];pv=pipes&&Object.prototype.hasOwnProperty.call(pipes,pn)?pipes[pn]:null;ps='unknown';if(pv===true||(pv&&typeof pv==='object'&&(pv.ready===true||pv.state==='ready'||pv.state==='active'||pv.enabled===true)))ps='ready';else if(pv===false||(pv&&typeof pv==='object'&&(pv.ready===false||pv.state==='idle'||pv.enabled===false)))ps='idle';st=ps==='ready'?'<span class="l1-dot is-ready" aria-hidden="true"></span><span>'+esc(tr('l1.ready'))+'</span>':(ps==='idle'?'<span class="l1-dot" aria-hidden="true"></span><span>'+esc(tr('status.standby'))+'</span>':'<span class="row-sub">—</span>');pHtml+='<span class="pill-neutral" data-l1-pipe="'+pn+'" data-pipe-state="'+ps+'">'+tech('mono',pn)+'&nbsp;'+st+'</span>';}
 return hRow('',tr('l1.title'),'<div class="l1-strip"><div class="row-body" data-role="l1-ladder-pq"><span class="row-sub">'+esc(tr('l1.ladder')+' · '+tr('l1.pq'))+'</span><div class="pill-wrap">'+tHtml+pqHtml+exHtml+'</div></div><div class="row-body" data-role="l1-split-dns"><span class="row-sub">'+esc(tr('l1.dns'))+'</span><div class="pill-wrap">'+dnsHtml+'</div></div><div class="row-body" data-role="l1-pipes"><span class="row-sub">'+esc(tr('l1.pipes'))+'</span><div class="pill-wrap">'+pHtml+'</div></div></div>','','','l1-transport-summary');
 }
@@ -1370,20 +1383,9 @@ S.selectedOutbound=f.selected_outbound;
 if(typeof f.fake_ip==='boolean')S.fakeIp=f.fake_ip;
 if(typeof f.sniffing==='boolean')S.sniffing=f.sniffing;
 if(typeof f.kill_switch==='boolean')S.killSwitch=f.kill_switch;
-if(f.protocol_ladder!==undefined)S.l1Ladder=f.protocol_ladder;
-else if(f.l1_summary&&f.l1_summary.protocol_ladder!==undefined)S.l1Ladder=f.l1_summary.protocol_ladder;
-if(f.pq_hybrid!==undefined)S.l1Pq=f.pq_hybrid;
-else if(f.l1_summary&&f.l1_summary.pq_hybrid!==undefined)S.l1Pq=f.l1_summary.pq_hybrid;
 if(f.split_dns!==undefined)S.l1Dns=f.split_dns;
 else if(f.dns_health!==undefined)S.l1Dns=f.dns_health;
-if(f.l1_pipes!==undefined)S.l1Pipes=f.l1_pipes;
-else if(f.l1_summary&&f.l1_summary.l1_pipes!==undefined)S.l1Pipes=f.l1_summary.l1_pipes;
-if(f.l1_observability!==undefined)S.l1Obs=f.l1_observability;
-else if(f.l1_summary&&f.l1_summary.l1_observability!==undefined)S.l1Obs=f.l1_summary.l1_observability;
-if(f.multipath_dtn!==undefined)S.l1Dtn=f.multipath_dtn;
-else if(f.l1_summary&&f.l1_summary.multipath_dtn!==undefined)S.l1Dtn=f.l1_summary.multipath_dtn;
-if(f.capture_har!==undefined)S.l1Cap=f.capture_har;
-else if(f.l1_summary&&f.l1_summary.capture_har!==undefined)S.l1Cap=f.l1_summary.capture_har;
+for(var li=0;li<L1K.length;li+=1){var lk=L1K[li][0],ls=L1K[li][1];if(f[lk]!==undefined)S[ls]=f[lk];else if(f.l1_summary&&f.l1_summary[lk]!==undefined)S[ls]=f.l1_summary[lk];}
 }
 if(res.changed){
 if(res.nodesEnv&&res.nodesEnv.ok&&isA(res.nodesEnv.facts.nodes)){
@@ -2373,13 +2375,8 @@ rA();
 },
 setL1Summary:function(summary){
 var s=summary&&typeof summary==='object'?summary:{};
-S.l1Ladder=s.protocol_ladder!==undefined?s.protocol_ladder:null;
-S.l1Pq=s.pq_hybrid!==undefined?s.pq_hybrid:null;
 S.l1Dns=s.split_dns!==undefined?s.split_dns:null;
-S.l1Pipes=s.l1_pipes!==undefined?s.l1_pipes:null;
-S.l1Obs=s.l1_observability!==undefined?s.l1_observability:null;
-S.l1Dtn=s.multipath_dtn!==undefined?s.multipath_dtn:null;
-S.l1Cap=s.capture_har!==undefined?s.capture_har:null;
+for(var i=0;i<L1K.length;i+=1)S[L1K[i][1]]=s[L1K[i][0]]!==undefined?s[L1K[i][0]]:null;
 rA();
 },
 fmtRtt:fmtRtt,

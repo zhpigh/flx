@@ -136,6 +136,16 @@ int main(void) {
     assert_contains(l1_json, "\"capture_har\"", "l1_summary.capture_har");
     assert_contains(l1_json, "\"fail_closed_privacy_bypass\":true", "l1_summary.fail_closed_privacy_bypass");
     assert_contains(l1_json, "\"har_version\":\"1.2\"", "l1_summary.har_version");
+    assert_contains(l1_json, "\"routing_5d\"", "l1_summary.routing_5d");
+    assert_contains(l1_json, "\"mn_multi_exit\":true", "l1_summary.mn_multi_exit");
+    assert_contains(l1_json, "\"geo_hot_reload\":true", "l1_summary.geo_hot_reload");
+    assert_contains(l1_json, "\"magicdns_flx_isolated\":true", "l1_summary.magicdns_flx_isolated");
+    assert_contains(l1_json, "\"anti_dpi_morph\":{\"enabled\":true,\"max_overhead_pct\":15}", "l1_summary.anti_dpi_morph");
+    assert_contains(l1_json, "\"utun_self_heal\":{\"anti_loopback_tcp_udp_quic\":true,\"roam_target_ms\":300}", "l1_summary.utun_self_heal");
+    assert_contains(l1_json, "\"nat_traversal\"", "l1_summary.nat_traversal");
+    assert_contains(l1_json, "\"multi_stun\":true", "l1_summary.multi_stun");
+    assert_contains(l1_json, "\"upnp_pcp\":true", "l1_summary.upnp_pcp");
+    assert_contains(l1_json, "\"relay_zero_sec_p2p_upgrade\":true", "l1_summary.relay_zero_sec_p2p_upgrade");
     assert_contains(l1_json, "\"routing_modes\":[\"rule\",\"global\",\"direct\"]", "l1_summary.routing_modes");
 
     /* Verify repeated call determinism + safe double-free boundary guard */

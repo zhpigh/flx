@@ -1003,6 +1003,8 @@
     schema: 'flx.ffi.l1_summary.v1',
     roamTargetMs: 300,
     harVersion: '1.2',
+    antiDpiMaxOverheadPct: 15,
+    utunRoamTargetMs: 300,
     unmeasuredLatency: '—'
   };
 
@@ -1020,9 +1022,15 @@
     var obs = (nested.l1_observability && typeof nested.l1_observability === 'object') ? nested.l1_observability : {};
     var dtn = (nested.multipath_dtn && typeof nested.multipath_dtn === 'object') ? nested.multipath_dtn : {};
     var cap = (nested.capture_har && typeof nested.capture_har === 'object') ? nested.capture_har : {};
+    var r5d = (nested.routing_5d && typeof nested.routing_5d === 'object') ? nested.routing_5d : {};
+    var dpi = (nested.anti_dpi_morph && typeof nested.anti_dpi_morph === 'object') ? nested.anti_dpi_morph : {};
+    var utun = (nested.utun_self_heal && typeof nested.utun_self_heal === 'object') ? nested.utun_self_heal : {};
+    var nat = (nested.nat_traversal && typeof nested.nat_traversal === 'object') ? nested.nat_traversal : {};
     var tiers = Array.isArray(ladder.tiers) ? ladder.tiers.map(String) : [];
     var roamTarget = typeof dtn.roam_target_ms === 'number' ? dtn.roam_target_ms : 0;
     var harVer = typeof cap.har_version === 'string' ? cap.har_version : '';
+    var dpiOverhead = typeof dpi.max_overhead_pct === 'number' ? dpi.max_overhead_pct : 0;
+    var utunRoam = typeof utun.roam_target_ms === 'number' ? utun.roam_target_ms : 0;
     var compliant = String(nested.schema || '') === L1_CAPABILITY_CONTRACT.schema
       && ladder.strict_hold_supported === true
       && tiers.length >= 4
@@ -1034,6 +1042,17 @@
       && dtn.bounded_outage_queue === true
       && cap.fail_closed_privacy_bypass === true
       && harVer === L1_CAPABILITY_CONTRACT.harVersion;
+    var wave88Compliant = compliant
+      && r5d.mn_multi_exit === true
+      && r5d.geo_hot_reload === true
+      && r5d.magicdns_flx_isolated === true
+      && dpi.enabled === true
+      && dpiOverhead === L1_CAPABILITY_CONTRACT.antiDpiMaxOverheadPct
+      && utun.anti_loopback_tcp_udp_quic === true
+      && utunRoam === L1_CAPABILITY_CONTRACT.utunRoamTargetMs
+      && nat.multi_stun === true
+      && nat.upnp_pcp === true
+      && nat.relay_zero_sec_p2p_upgrade === true;
     return {
       schema: String(nested.schema || ''),
       protocol_ladder: {
@@ -1055,7 +1074,26 @@
         fail_closed_privacy_bypass: cap.fail_closed_privacy_bypass === true,
         har_version: harVer
       },
-      wave86_compliant: compliant
+      routing_5d: {
+        mn_multi_exit: r5d.mn_multi_exit === true,
+        geo_hot_reload: r5d.geo_hot_reload === true,
+        magicdns_flx_isolated: r5d.magicdns_flx_isolated === true
+      },
+      anti_dpi_morph: {
+        enabled: dpi.enabled === true,
+        max_overhead_pct: dpiOverhead
+      },
+      utun_self_heal: {
+        anti_loopback_tcp_udp_quic: utun.anti_loopback_tcp_udp_quic === true,
+        roam_target_ms: utunRoam
+      },
+      nat_traversal: {
+        multi_stun: nat.multi_stun === true,
+        upnp_pcp: nat.upnp_pcp === true,
+        relay_zero_sec_p2p_upgrade: nat.relay_zero_sec_p2p_upgrade === true
+      },
+      wave86_compliant: compliant,
+      wave88_compliant: wave88Compliant
     };
   }
 
