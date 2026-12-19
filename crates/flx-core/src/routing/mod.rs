@@ -15,6 +15,8 @@ mod conflict_diag_targets;
 pub mod endpoint;
 pub mod engine;
 pub mod failover;
+pub mod flow_diag;
+mod flow_diag_types;
 pub mod geo_update;
 pub mod geosite;
 mod geosite_io;

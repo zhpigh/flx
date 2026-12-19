@@ -2,7 +2,13 @@
 //! for `conn.list`, `conn.close`, `conn.close_all`, `conn.stats`, `network.roam`,
 //! and `network.roam_status`.
 
-use flx_core::{GuardrailError, JsonObj, is_valid_identifier_slug};
+use flx_core::routing::flow_diag::{
+    QuickRuleAction, QuickRuleMatchKind, TimelineFilter, TimelineGroupBy,
+};
+use flx_core::{
+    GuardrailError, JsonObj, UserRuleCondition, is_valid_identifier_slug, parse_target_endpoint,
+    validate_process_name,
+};
 use serde_json::Value;
 
 use crate::roam::{
@@ -192,5 +198,117 @@ pub(crate) fn parse_network_roam(p: &Value) -> Result<RoamRequest, GuardrailErro
         close_stale_conns,
         probe_timeout_ms,
         egress_iface,
+    })
+}
+
+const TIMELINE_KEYS: &[&str] = &["group_by", "filter", "limit"];
+const DIAGNOSE_KEYS: &[&str] = &["id", "host", "process_name"];
+const QUICK_RULE_KEYS: &[&str] = &[
+    "match_kind",
+    "pattern",
+    "action",
+    "outbound",
+    "include_child_processes",
+];
+
+pub(crate) struct QuickRuleParsed {
+    pub(crate) condition: UserRuleCondition,
+    pub(crate) action: QuickRuleAction,
+    pub(crate) outbound_opt: Option<String>,
+    pub(crate) note: String,
+}
+
+#[inline(never)]
+pub(crate) fn parse_conn_timeline(
+    p: &Value,
+) -> Result<(TimelineGroupBy, TimelineFilter, usize), GuardrailError> {
+    let obj = JsonObj::from_value(p, true)?;
+    obj.deny_unknown(TIMELINE_KEYS, RPC_META_KEYS)?;
+    let group_by = match opt_clean_str(&obj, "group_by", 16)? {
+        None => TimelineGroupBy::None,
+        Some(raw) => TimelineGroupBy::parse(&raw)
+            .ok_or_else(|| bad_arg("group_by", "must be app, process, domain, or none"))?,
+    };
+    let filter = match opt_clean_str(&obj, "filter", 16)? {
+        None => TimelineFilter::All,
+        Some(raw) => TimelineFilter::parse(&raw)
+            .ok_or_else(|| bad_arg("filter", "must be all, slow, blocked, proxy, or direct"))?,
+    };
+    let limit = obj
+        .opt_u64("limit")?
+        .unwrap_or(DEFAULT_CONN_LIST_LIMIT as u64);
+    if limit == 0 || limit > MAX_CONN_LIST_LIMIT as u64 {
+        return Err(bad_arg(
+            "limit",
+            &format!("limit must be 1..={MAX_CONN_LIST_LIMIT}"),
+        ));
+    }
+    Ok((group_by, filter, limit as usize))
+}
+
+pub(crate) type DiagnoseQueryArgs = (Option<String>, Option<String>, Option<String>);
+
+#[inline(never)]
+pub(crate) fn parse_conn_diagnose(p: &Value) -> Result<DiagnoseQueryArgs, GuardrailError> {
+    let obj = JsonObj::from_value(p, false)?;
+    obj.deny_unknown(DIAGNOSE_KEYS, RPC_META_KEYS)?;
+    let id = match opt_clean_str(&obj, "id", 64)? {
+        Some(s) if is_valid_identifier_slug(&s) => Some(s),
+        Some(_) => return Err(bad_arg("id", "id must be a valid connection slug")),
+        None => None,
+    };
+    let host = match opt_clean_str(&obj, "host", MAX_CONN_HOST_LEN)? {
+        Some(raw) => Some(parse_target_endpoint(&raw)?.host),
+        None => None,
+    };
+    let proc_name = match opt_clean_str(&obj, "process_name", MAX_CONN_META_LEN)? {
+        Some(raw) => {
+            Some(validate_process_name(&raw).map_err(|_| bad_arg("process_name", "invalid name"))?)
+        }
+        None => None,
+    };
+    if id.is_none() && host.is_none() && proc_name.is_none() {
+        return Err(bad_arg(
+            "id",
+            "at least one of id, host, or process_name is required",
+        ));
+    }
+    Ok((id, host, proc_name))
+}
+
+#[inline(never)]
+pub(crate) fn parse_conn_quick_rule(p: &Value) -> Result<QuickRuleParsed, GuardrailError> {
+    let obj = JsonObj::from_value(p, false)?;
+    obj.deny_unknown(QUICK_RULE_KEYS, RPC_META_KEYS)?;
+    let kind_raw = opt_clean_str(&obj, "match_kind", 16)?
+        .ok_or_else(|| bad_arg("match_kind", "match_kind is required"))?;
+    let match_kind = QuickRuleMatchKind::parse(&kind_raw)
+        .ok_or_else(|| bad_arg("match_kind", "must be domain, process, or app"))?;
+    let pattern = opt_clean_str(&obj, "pattern", MAX_CONN_HOST_LEN)?
+        .ok_or_else(|| bad_arg("pattern", "pattern is required"))?;
+    let action_raw = opt_clean_str(&obj, "action", 16)?
+        .ok_or_else(|| bad_arg("action", "action is required"))?;
+    let action = QuickRuleAction::parse(&action_raw)
+        .ok_or_else(|| bad_arg("action", "must be direct, proxy, block, or exit"))?;
+    let outbound_opt = opt_clean_str(&obj, "outbound", MAX_CONN_META_LEN)?;
+    let include_children = obj.opt_bool("include_child_processes")?.unwrap_or(true);
+    let condition = match match_kind {
+        QuickRuleMatchKind::Domain => UserRuleCondition::DomainSuffix {
+            domain: parse_target_endpoint(&pattern)?.host,
+        },
+        QuickRuleMatchKind::Process | QuickRuleMatchKind::App => {
+            let clean = validate_process_name(&pattern)
+                .map_err(|_| bad_arg("pattern", "invalid process/app name"))?;
+            UserRuleCondition::AppProcess {
+                name_or_bundle: clean,
+                include_children,
+            }
+        }
+    };
+    Ok(QuickRuleParsed {
+        condition,
+        action,
+        outbound_opt,
+        note: format!("quick_rule:{kind_raw}:{action_raw}"),
     })
 }

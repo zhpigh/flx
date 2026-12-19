@@ -36,7 +36,7 @@ pub(crate) fn try_route_wave60_rpc<'a>(
         "conn.stats" => Some(Box::pin(handle_wave60_sync(rt, cat, loc, 3, p))),
         "network.roam_status" => Some(Box::pin(handle_wave60_sync(rt, cat, loc, 4, p))),
         "network.roam" | "mesh.roam" => Some(Box::pin(handle_network_roam(rt, cat, loc, p))),
-        _ => None,
+        _ => crate::handlers_wave90_diag::try_route_wave90_diag_rpc(rt, cat, loc, method, p),
     }
 }
 

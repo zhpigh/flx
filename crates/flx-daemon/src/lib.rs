@@ -58,6 +58,7 @@ mod handlers_wave81_mesh_probe;
 mod handlers_wave83_l1;
 mod handlers_wave84_capture;
 mod handlers_wave89b_auto_evolve;
+mod handlers_wave90_diag;
 mod handlers_web_share;
 mod handlers_wifi_guard;
 pub mod http_fetch;
@@ -94,9 +95,10 @@ pub use capture_replay::{
 };
 pub use client::DaemonClient;
 pub use conn_tracker::{
-    ConnListFilter, ConnListPage, ConnOpenSpec, ConnRecord, ConnState, ConnStateFilter,
-    ConnStatsSnapshot, ConnTracker, DEFAULT_CONN_LIST_LIMIT, LiveConnGuard, MAX_ACTIVE_CONNS,
-    MAX_CONN_HOST_LEN, MAX_CONN_LIST_LIMIT, MAX_HISTORY_CONNS, OutboundConnStats,
+    ConnFlowMeta, ConnListFilter, ConnListPage, ConnOpenSpec, ConnRecord, ConnState,
+    ConnStateFilter, ConnStatsSnapshot, ConnTracker, DEFAULT_CONN_LIST_LIMIT, LiveConnGuard,
+    MAX_ACTIVE_CONNS, MAX_CONN_HOST_LEN, MAX_CONN_LIST_LIMIT, MAX_HISTORY_CONNS, OutboundConnStats,
+    TimelineConnView, TimelineCounts, TimelineGroupView, TimelineSnapshot,
     sanitize_conn_host_lossy, validate_conn_host,
 };
 pub use feedback_relay::RelaySubmitOutcome;

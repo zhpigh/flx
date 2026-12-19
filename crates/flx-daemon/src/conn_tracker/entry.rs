@@ -3,7 +3,9 @@
 use std::collections::VecDeque;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::time::Instant;
 
+use flx_core::routing::flow_diag::non_zero_ms;
 use flx_core::{ProxyConnGuard, VecMap};
 use tokio::sync::watch;
 
@@ -11,6 +13,11 @@ use crate::handlers_wave8::now_unix_ms;
 
 use super::ConnTracker;
 use super::types::{ConnRecord, ConnState, MAX_HISTORY_CONNS};
+
+#[inline]
+fn load_opt_ms(atom: &AtomicU64) -> Option<u64> {
+    non_zero_ms(Some(atom.load(Ordering::Relaxed)))
+}
 
 #[derive(Debug)]
 pub(super) struct ActiveConnEntry {
@@ -24,6 +31,15 @@ pub(super) struct ActiveConnEntry {
     pub(super) group: Option<String>,
     pub(super) outbound: String,
     pub(super) circle_id: Option<String>,
+    pub(super) process_name: Option<String>,
+    pub(super) app_name: Option<String>,
+    pub(super) flow_status: Option<String>,
+    pub(super) close_reason: Option<String>,
+    pub(super) dns_ms: Option<u64>,
+    pub(super) connect_ms: Option<u64>,
+    pub(super) tls_ms: Option<u64>,
+    pub(super) ttfb_ms: Arc<AtomicU64>,
+    pub(super) rtt_ms: Arc<AtomicU64>,
     pub(super) upload_bytes: Arc<AtomicU64>,
     pub(super) download_bytes: Arc<AtomicU64>,
     pub(super) started_at_ms: u64,
@@ -49,6 +65,15 @@ impl ActiveConnEntry {
             started_at_ms: self.started_at_ms,
             closed_at_ms: None,
             duration_ms: now_ms.saturating_sub(self.started_at_ms),
+            process_name: self.process_name.clone(),
+            app_name: self.app_name.clone(),
+            flow_status: self.flow_status.clone(),
+            close_reason: self.close_reason.clone(),
+            dns_ms: non_zero_ms(self.dns_ms),
+            connect_ms: non_zero_ms(self.connect_ms),
+            tls_ms: non_zero_ms(self.tls_ms),
+            ttfb_ms: load_opt_ms(&self.ttfb_ms),
+            rtt_ms: load_opt_ms(&self.rtt_ms),
         }
     }
 
@@ -71,6 +96,15 @@ impl ActiveConnEntry {
             started_at_ms: self.started_at_ms,
             closed_at_ms: Some(closed_at),
             duration_ms: closed_at.saturating_sub(self.started_at_ms),
+            process_name: self.process_name,
+            app_name: self.app_name,
+            flow_status: self.flow_status,
+            close_reason: self.close_reason,
+            dns_ms: non_zero_ms(self.dns_ms),
+            connect_ms: non_zero_ms(self.connect_ms),
+            tls_ms: non_zero_ms(self.tls_ms),
+            ttfb_ms: load_opt_ms(&self.ttfb_ms),
+            rtt_ms: load_opt_ms(&self.rtt_ms),
         };
         (self.seq, rec)
     }
@@ -112,6 +146,9 @@ impl TrackerState {
 pub struct LiveConnGuard {
     pub(super) id: String,
     pub(super) tracker: ConnTracker,
+    pub(super) started_instant: Instant,
+    pub(super) ttfb_ms: Arc<AtomicU64>,
+    pub(super) rtt_ms: Arc<AtomicU64>,
     pub(super) upload_bytes: Arc<AtomicU64>,
     pub(super) download_bytes: Arc<AtomicU64>,
     pub(super) total_upload_bytes: Arc<AtomicU64>,
@@ -131,9 +168,21 @@ impl LiveConnGuard {
             self.total_upload_bytes.fetch_add(upload, Ordering::Relaxed);
         }
         if download > 0 {
+            if self.ttfb_ms.load(Ordering::Relaxed) == 0 {
+                let elapsed = (self.started_instant.elapsed().as_millis() as u64).max(1);
+                let _ =
+                    self.ttfb_ms
+                        .compare_exchange(0, elapsed, Ordering::AcqRel, Ordering::Relaxed);
+            }
             self.download_bytes.fetch_add(download, Ordering::Relaxed);
             self.total_download_bytes
                 .fetch_add(download, Ordering::Relaxed);
+        }
+    }
+
+    pub fn record_rtt_ms(&self, ms: u64) {
+        if ms > 0 {
+            self.rtt_ms.store(ms, Ordering::Relaxed);
         }
     }
 

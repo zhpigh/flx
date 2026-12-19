@@ -1,7 +1,7 @@
 //! Value types, bounds, and host sanitization helpers for `ConnTracker` (Wave 60).
 
-use flx_core::GuardrailError;
-use flx_core::VecMap;
+use flx_core::routing::flow_diag::{FlowTimings, is_blocked_flow, is_timeout_or_rst, non_zero_ms};
+use flx_core::{GuardrailError, VecMap};
 use serde::Serialize;
 
 /// Hard cap on simultaneously tracked active connections (anti-OOM).
@@ -57,6 +57,21 @@ pub struct ConnOpenSpec {
     pub circle_id: Option<String>,
 }
 
+/// Optional Surge-grade flow telemetry attached to a tracked connection (Wave 90A).
+/// All timing fields are strictly positive milliseconds (`0` is normalized to `None`).
+#[derive(Debug, Clone, Default)]
+pub struct ConnFlowMeta {
+    pub process_name: Option<String>,
+    pub app_name: Option<String>,
+    pub dns_ms: Option<u64>,
+    pub connect_ms: Option<u64>,
+    pub tls_ms: Option<u64>,
+    pub ttfb_ms: Option<u64>,
+    pub rtt_ms: Option<u64>,
+    pub status: Option<String>,
+    pub close_reason: Option<String>,
+}
+
 /// Public snapshot of an active or closed connection record (RSI #06 Serialize-only).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct ConnRecord {
@@ -78,6 +93,52 @@ pub struct ConnRecord {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub closed_at_ms: Option<u64>,
     pub duration_ms: u64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub process_name: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub app_name: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub flow_status: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub close_reason: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub dns_ms: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub connect_ms: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tls_ms: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub ttfb_ms: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub rtt_ms: Option<u64>,
+}
+
+impl ConnRecord {
+    pub fn effective_status(&self) -> &str {
+        if let Some(ref s) = self.flow_status {
+            return s.as_str();
+        }
+        if is_blocked_flow(&self.outbound, None) {
+            return "blocked";
+        }
+        if is_timeout_or_rst(None, self.close_reason.as_deref()) {
+            return "timeout_or_rst";
+        }
+        match self.state {
+            ConnState::Active => "active",
+            ConnState::Closed => "closed",
+        }
+    }
+
+    pub const fn timings(&self) -> FlowTimings {
+        FlowTimings {
+            dns_ms: non_zero_ms(self.dns_ms),
+            connect_ms: non_zero_ms(self.connect_ms),
+            tls_ms: non_zero_ms(self.tls_ms),
+            ttfb_ms: non_zero_ms(self.ttfb_ms),
+            rtt_ms: non_zero_ms(self.rtt_ms),
+        }
+    }
 }
 
 /// Filter parameters for `conn.list`.

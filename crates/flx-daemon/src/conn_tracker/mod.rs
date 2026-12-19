@@ -9,11 +9,14 @@
 mod entry;
 pub(crate) mod rpc_parse;
 mod selective;
+pub mod timeline;
 pub mod types;
 
 use flx_core::VecMap;
+use flx_core::routing::flow_diag::non_zero_ms;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
+use std::time::Instant;
 
 use flx_core::{GuardrailError, ProxyConnGuard, ProxyConnHook, ProxyConnMeta};
 use tokio::sync::watch;
@@ -21,11 +24,13 @@ use tokio::sync::watch;
 use crate::handlers_wave8::now_unix_ms;
 pub use entry::LiveConnGuard;
 use entry::{ActiveConnEntry, TrackerState};
+use timeline::opt_clean_meta;
+pub use timeline::{TimelineConnView, TimelineCounts, TimelineGroupView, TimelineSnapshot};
 pub use types::{
-    ConnListFilter, ConnListPage, ConnOpenSpec, ConnRecord, ConnState, ConnStateFilter,
-    ConnStatsSnapshot, DEFAULT_CONN_LIST_LIMIT, MAX_ACTIVE_CONNS, MAX_CONN_HOST_LEN,
-    MAX_CONN_LIST_LIMIT, MAX_CONN_META_LEN, MAX_HISTORY_CONNS, OutboundConnStats,
-    sanitize_conn_host_lossy, validate_conn_host,
+    ConnFlowMeta, ConnListFilter, ConnListPage, ConnOpenSpec, ConnRecord, ConnState,
+    ConnStateFilter, ConnStatsSnapshot, DEFAULT_CONN_LIST_LIMIT, MAX_ACTIVE_CONNS,
+    MAX_CONN_HOST_LEN, MAX_CONN_LIST_LIMIT, MAX_CONN_META_LEN, MAX_HISTORY_CONNS,
+    OutboundConnStats, sanitize_conn_host_lossy, validate_conn_host,
 };
 use types::{sanitize_meta_field, validate_network};
 
@@ -72,26 +77,25 @@ impl ConnTracker {
     /// Register a new active connection, returning a RAII [`LiveConnGuard`] holding the live
     /// cancellation receiver and lock-free byte counters.
     pub fn try_register(&self, spec: ConnOpenSpec) -> Result<LiveConnGuard, GuardrailError> {
+        self.try_register_with_meta(spec, ConnFlowMeta::default())
+    }
+
+    /// Register an active connection with optional Surge-grade flow telemetry (`ConnFlowMeta`).
+    pub fn try_register_with_meta(
+        &self,
+        spec: ConnOpenSpec,
+        meta: ConnFlowMeta,
+    ) -> Result<LiveConnGuard, GuardrailError> {
         let network = validate_network(&spec.network)?;
         let host = validate_conn_host(&spec.host)?;
-        let rule_type = sanitize_meta_field(&spec.rule_type, "FINAL");
-        let rule_payload = sanitize_meta_field(&spec.rule_payload, "");
-        let outbound = sanitize_meta_field(&spec.outbound, "direct");
-        let group = spec
-            .group
-            .map(|g| sanitize_meta_field(&g, ""))
-            .filter(|g| !g.is_empty());
-        let circle_id = spec
-            .circle_id
-            .map(|c| sanitize_meta_field(&c, ""))
-            .filter(|c| !c.is_empty());
-
         let (cancel_tx, cancel_rx) = watch::channel(false);
         let upload_bytes = Arc::new(AtomicU64::new(0));
         let download_bytes = Arc::new(AtomicU64::new(0));
+        let ttfb_ms = Arc::new(AtomicU64::new(non_zero_ms(meta.ttfb_ms).unwrap_or(0)));
+        let rtt_ms = Arc::new(AtomicU64::new(non_zero_ms(meta.rtt_ms).unwrap_or(0)));
         let closed_flag = Arc::new(AtomicBool::new(false));
         let started_at_ms = now_unix_ms();
-
+        let started_instant = Instant::now();
         let id = {
             let mut st = self
                 .inner
@@ -116,11 +120,20 @@ impl ConnTracker {
                     network,
                     host,
                     port: spec.port,
-                    rule_type,
-                    rule_payload,
-                    group,
-                    outbound,
-                    circle_id,
+                    rule_type: sanitize_meta_field(&spec.rule_type, "FINAL"),
+                    rule_payload: sanitize_meta_field(&spec.rule_payload, ""),
+                    group: opt_clean_meta(spec.group),
+                    outbound: sanitize_meta_field(&spec.outbound, "direct"),
+                    circle_id: opt_clean_meta(spec.circle_id),
+                    process_name: opt_clean_meta(meta.process_name),
+                    app_name: opt_clean_meta(meta.app_name),
+                    flow_status: opt_clean_meta(meta.status),
+                    close_reason: opt_clean_meta(meta.close_reason),
+                    dns_ms: non_zero_ms(meta.dns_ms),
+                    connect_ms: non_zero_ms(meta.connect_ms),
+                    tls_ms: non_zero_ms(meta.tls_ms),
+                    ttfb_ms: Arc::clone(&ttfb_ms),
+                    rtt_ms: Arc::clone(&rtt_ms),
                     upload_bytes: Arc::clone(&upload_bytes),
                     download_bytes: Arc::clone(&download_bytes),
                     started_at_ms,
@@ -130,10 +143,12 @@ impl ConnTracker {
             );
             id
         };
-
         Ok(LiveConnGuard {
             id,
             tracker: self.clone(),
+            started_instant,
+            ttfb_ms,
+            rtt_ms,
             upload_bytes,
             download_bytes,
             total_upload_bytes: Arc::clone(&self.inner.total_upload_bytes),

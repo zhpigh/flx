@@ -30,6 +30,19 @@ impl ConnTracker {
                 if entry.port > 0 {
                     query.port = Some(entry.port);
                 }
+                let primary_app = entry
+                    .process_name
+                    .clone()
+                    .or_else(|| entry.app_name.clone());
+                let mut ancestors = Vec::new();
+                if let (Some(app), Some(proc_name)) = (&entry.app_name, &entry.process_name)
+                    && !app.eq_ignore_ascii_case(proc_name)
+                {
+                    ancestors.push(app.clone());
+                }
+                if primary_app.is_some() {
+                    query = query.with_app(primary_app, ancestors);
+                }
                 ActiveConnection {
                     conn_id: entry.id.clone(),
                     query,

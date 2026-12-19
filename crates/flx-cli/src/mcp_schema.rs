@@ -61,7 +61,7 @@ const MCP_TOOLS_COMPACT: &str = concat!(
     r#"only_rewritten":~B,"only_bypassed":~B,~L}}},~Ncapture_rewrite_list"~DList active HTTP rewrite/mock rules and fail-closed privacy bypass post"#,
     r#"ure.",~I~O~L}}},~Ncapture_replay"~DReplay a captured request under strict SSRF guards and return real timings.",~I~R"entry_id"~P"entry_id":~"#,
     r#"S,~T~m500,~M30000,~d5000},~E,~L}}},~Ncapture_export_har"~DExport strictly redacted HAR 1.2 JSON (secrets/cookies/tokens replac"#,
-    r#"ed with [REDACTED]).",~I~O"limit":{~i~m1,~M500,~d200},"host":~S,"entry_ids":~A,~L}}},~Nrules_list"~DList 5D routing rules, node policies, and service packs.",~I~O~L}}},~Nrules_test"~DDry-run URL/app routing and split-DNS decision.",~I~R"target"~P"target":~S,"app":~S,"app_ancestors":~A,"port":{~i~m1,~M65535},"path":~S,"node_name":~S,~C,~L}}},~Nrules_draft"~DValidate/preview a natural-language or structured routing rule draft without mutating rules.",~I~O"prompt":~S,"condition":{"type":"object"},"outbound":~S,"note":~S,"executable_name":~S,"include_child_processes":~B,~L}}},~Ngeo_status"~DInspect GeoIP/GeoSite pack version, SHA-256, counts, and optional domain/IP lookup.",~I~O"query_domain":~S,"query_ip":~S,~L}}},~Ndns_explain_split"~DExplain split-DNS routing, .flx MagicDNS circle isolation, and anti-poisoning checks.",~I~R"domain"~P"domain":~S,~C,"answer_ips":~A,~L}}},~Ndns_cache_stats"~DRead split-DNS cache, poison-block, and MagicDNS circle statistics.",~I~O~L}}},~Nroute_evolve_status"~DInspect self-evolving route preferences, scores, and anti-censorship ladder tiers.",~I~O"limit":{~i~m1,~M256,~d50},"target":~S,~L}}},~Nroute_evolve_reset"~DReset self-evolving route preferences for one or all targets.",~I~O"target":~S,~E,~L}}}]"#,
+    r#"ed with [REDACTED]).",~I~O"limit":{~i~m1,~M500,~d200},"host":~S,"entry_ids":~A,~L}}},~Nrules_list"~DList 5D routing rules, node policies, and service packs.",~I~O~L}}},~Nrules_test"~DDry-run URL/app routing and split-DNS decision.",~I~R"target"~P"target":~S,"app":~S,"app_ancestors":~A,"port":{~i~m1,~M65535},"path":~S,"node_name":~S,~C,~L}}},~Nrules_draft"~DValidate/preview a natural-language or structured routing rule draft without mutating rules.",~I~O"prompt":~S,"condition":{"type":"object"},"outbound":~S,"note":~S,"executable_name":~S,"include_child_processes":~B,~L}}},~Ngeo_status"~DInspect GeoIP/GeoSite pack version, SHA-256, counts, and optional domain/IP lookup.",~I~O"query_domain":~S,"query_ip":~S,~L}}},~Ndns_explain_split"~DExplain split-DNS routing, .flx MagicDNS circle isolation, and anti-poisoning checks.",~I~R"domain"~P"domain":~S,~C,"answer_ips":~A,~L}}},~Ndns_cache_stats"~DRead split-DNS cache, poison-block, and MagicDNS circle statistics.",~I~O~L}}},~Nroute_evolve_status"~DInspect self-evolving route preferences, scores, and anti-censorship ladder tiers.",~I~O"limit":{~i~m1,~M256,~d50},"target":~S,~L}}},~Nroute_evolve_reset"~DReset self-evolving route preferences for one or all targets.",~I~O"target":~S,~E,~L}}},~Nconn_timeline"~DQuery grouped live connection timeline and counts.",~I~O"group_by":{~s"app","process","domain","none"]},"filter":{~s"all","slow","blocked","proxy","direct"]},"limit":{~i~m1,~M512,~d100},~L}}},~Nconn_diagnose"~DDiagnose a live flow or host/process with verdict and zero-YAML rule suggestion.",~I~O"id":~S,"host":~S,"process_name":~S,~L}}}]"#,
 );
 
 /// Pass-through MCP tool dispatch table: `(tool_name, rpc_method, mode)` where
@@ -100,6 +100,8 @@ pub(crate) const MCP_SIMPLE_ROUTES: &[(&str, &str, u8)] = &[
     ("flx_dns_cache_stats", "dns.cache_stats", 0),
     ("flx_route_evolve_status", "route.evolve_status", 1),
     ("flx_route_evolve_reset", "route.evolve_reset", 2),
+    ("flx_conn_timeline", "conn.timeline", 1),
+    ("flx_conn_diagnose", "conn.diagnose", 1),
 ];
 
 #[inline(never)]
@@ -111,7 +113,7 @@ fn expand_schema(compact: &str) -> String {
     s
 }
 
-/// Static JSON Schema definitions for the 34 native MCP tools exposed by `flxctl mcp`.
+/// Static JSON Schema definitions for the 36 native MCP tools exposed by `flxctl mcp`.
 #[inline(never)]
 pub fn mcp_tool_definitions() -> Value {
     let expanded = expand_schema(MCP_TOOLS_COMPACT);
@@ -142,10 +144,10 @@ mod tests {
     use super::*;
 
     #[test]
-    fn mcp_schema_expands_all_34_tools_with_plane_fields() {
+    fn mcp_schema_expands_all_36_tools_with_plane_fields() {
         let defs = mcp_tool_definitions();
         let arr = defs.as_array().expect("tools array");
-        assert_eq!(arr.len(), 34);
+        assert_eq!(arr.len(), 36);
         for name in PLANE_TAGGED_TOOLS {
             let tool = arr
                 .iter()

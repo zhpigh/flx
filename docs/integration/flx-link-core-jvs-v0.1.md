@@ -592,6 +592,29 @@ Unified HTTP/HTTPS observability & rewrite control plane over the `0600` `flx.so
 
 ---
 
+## 6.16 Surge-Grade Live Flow Timeline, One-Click Diagnosis & Zero-YAML Quick Rule (`conn.timeline` / `conn.diagnose` / `conn.quick_rule`)
+
+Real-time Surge-grade connection diagnostics over the `0600` `flx.sock` UDS (`deny_unknown_fields`, fail-closed `untrusted_external` rejection, strict zero-fake-`0ms` honest timings where unmeasured stages are omitted/`None`):
+
+- **`conn.timeline`** (read-only):
+  - Params: `{ group_by?: "app"|"process"|"domain"|"none", filter?: "all"|"slow"|"blocked"|"proxy"|"direct", limit?: 1..=512 }`.
+  - Facts: `{ group_by, filter, total, counts: { all, slow, blocked, proxy, direct }, groups: [{ key, count, slow_count, blocked_count, connections: [{ id, host, process_name?, app_name?, outbound, status, dns_ms?, connect_ms?, tls_ms?, ttfb_ms?, rtt_ms?, up_bytes, down_bytes }] }] }`.
+- **`conn.diagnose`** (read-only):
+  - Params: `{ id?: string, host?: string, process_name?: string }` (at least one required; URL credentials/query/fragment stripped).
+  - Combines live connection timings, active routing rules, Split-DNS route, node latency/health, and `AutoEvolveRoutingEngine` / `ProtocolLadder` state to emit `{ verdict: "ok"|"slow_exit"|"blocked"|"dns_split_mismatch"|"timeout_or_rst", reason, host, process_name?, matched_rule?, current_outbound, dns_ms?, connect_ms?, tls_ms?, ttfb_ms?, latency_ms?, suggested_rule?: { match_kind: "domain"|"process"|"app", pattern, action: "direct"|"proxy"|"block"|"exit", outbound?, include_child_processes? } }`.
+- **`conn.quick_rule`** (strictly Human-only audited mutation, zero hand-written YAML):
+  - Params: `{ match_kind: "domain"|"process"|"app", pattern, action: "direct"|"proxy"|"block"|"exit", outbound?, include_child_processes? }`.
+  - Upserts the validated rule into `ControlPlane` (preserving Anti-Self-Lockout pins) and triggers selective `diff_affected_connections` invalidation (`{ applied: true, rule_id, disconnected_count, preserved_conns, closed_conn_ids }`) without disrupting unrelated connections.
+- **CLI & MCP Symmetry (Human-AI Parity)**:
+  ```bash
+  flxctl --json conn timeline [--group-by app|process|domain|none] [--filter all|slow|blocked|proxy|direct] [--limit 100]
+  flxctl --json conn diagnose [<host>] [--id <conn-id>] [--host <host>] [--process-name <name>]
+  flxctl --json conn quick-rule --match-kind domain|process|app --pattern <p> --action direct|proxy|block|exit [--outbound <node>] [--include-child-processes]
+  # MCP tools (read-only/safe): flx_conn_timeline, flx_conn_diagnose
+  ```
+
+---
+
 ## 7. Security & Taint Guardrails (Non-Negotiable)
 
 - **Actor Separation**: `actor_kind: "ai"` + `actor_id: "<id>"` is subject to Anti-Self-Lockout pins, 2PC dead-man's switch, ephemeral TTL overlays, and human preemption. Outbound feedback relay (`anonymous-relay`), local bundle export (`local-bundle`), and circle creation/mutation strictly require `Actor::Human`.
