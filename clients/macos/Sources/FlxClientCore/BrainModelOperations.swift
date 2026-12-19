@@ -19,13 +19,13 @@ public enum BrainSpeedFormatter {
         let ms = max(1, Int(ttft.rounded()))
         if let tps = tokPerSec, tps.isFinite, tps > 0 {
             let rate = max(1, Int(tps.rounded()))
-            return localeStore.ui("brain.speed.fmt", params: ["ms": "\(ms)", "rate": "\(rate)"])
+            return localeStore.ui(_Uk.brain_speed_fmt, "ms", "\(ms)", "rate", "\(rate)")
         }
-        return localeStore.ui("brain.speed.ttft_only", params: ["ms": "\(ms)"])
+        return localeStore.ui(_Uk.brain_speed_ttft_only, "ms", "\(ms)")
     }
 
     public static func statusCopyKey(for benchStatus: String?) -> String? {
-        switch _flxTrim(benchStatus).lowercased() {
+        switch _flxTrimLow(benchStatus) {
         case "available", "ok": return "brain.bench.available"
         case "rate_limited_429", "429": return "brain.bench.rate_limited"
         case "unauthorized", "401", "403": return "brain.bench.unauthorized"
@@ -136,7 +136,7 @@ public enum BrainCloudModelParser {
     public static func modelsFetchURL(provider: String, baseUrl: String) -> URL? {
         let clean = _flxTrim(baseUrl).trimmingCharacters(in: CharacterSet(charactersIn: "/"))
         guard !clean.isEmpty else { return nil }
-        let prov = _flxTrim(provider).lowercased()
+        let prov = _flxTrimLow(provider)
         if prov == "gemini" || prov == "google" {
             let suffix = clean.hasSuffix("/v1beta") ? "/models" : "/v1beta/models"
             return URL(string: clean + suffix)
@@ -155,8 +155,8 @@ public enum BrainCloudModelParser {
     }
 
     public static func inferCapabilities(provider: String, modelId: String) -> [String] {
-        let id = modelId.lowercased()
-        let prov = provider.lowercased()
+        let id = _flxLow(modelId)
+        let prov = _flxLow(provider)
         var caps: [String] = []
         if prov == "ollama" || prov == "lmstudio" || prov == "omlx" || prov == "mlx" || prov == "apple" {
             caps.append("local")
@@ -178,7 +178,7 @@ public enum BrainCloudModelParser {
     }
 
     public static func inferSupportsReasoning(provider: String, modelId: String) -> Bool {
-        let id = modelId.lowercased()
+        let id = _flxLow(modelId)
         if id.contains("embedding") || id.contains("whisper") || id.contains("tts") || id.contains("dall-e") || id.contains("moderation") {
             return false
         }
@@ -188,13 +188,13 @@ public enum BrainCloudModelParser {
             || id.contains("opus") || id.contains("sonnet") {
             return true
         }
-        let prov = provider.lowercased()
+        let prov = _flxLow(provider)
         return prov == "gemini" || prov == "openai" || prov == "anthropic" || prov == "deepseek" || prov == "qwen"
     }
 
     public static func parseModelsResponse(data: Data, provider: String) -> [BrainModelEntry] {
         guard let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return [] }
-        let prov = provider.lowercased()
+        let prov = _flxLow(provider)
         if prov == "gemini" || prov == "google", let list = root["models"] as? [[String: Any]] {
             return parseGeminiList(list)
         }
@@ -219,7 +219,7 @@ public enum BrainCloudModelParser {
             guard !id.isEmpty, !seen.contains(id) else { continue }
             if let methods = item["supportedGenerationMethods"] as? [String],
                !methods.isEmpty,
-               !methods.contains(where: { $0.lowercased().contains("generate") }) {
+               !methods.contains(where: { _flxLow($0).contains("generate") }) {
                 continue
             }
             seen.insert(id)

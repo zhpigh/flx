@@ -12,7 +12,7 @@ public enum Wave62RpcParams {
 
     private static func cleanOpt(_ raw: String?) -> String? {
         guard let raw else { return nil }
-        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmed = _flxTrim(raw)
         return trimmed.isEmpty ? nil : trimmed
     }
 
@@ -43,7 +43,7 @@ public enum Wave62RpcParams {
         actorId: String = "macos",
         trust: String = "trusted_user"
     ) -> JSONValue {
-        let cleanId = id.trimmingCharacters(in: .whitespacesAndNewlines)
+        let cleanId = _flxTrim(id)
         return _flxActorParams(
             ["id": .string(cleanId)],
             actorKind: actorKind,

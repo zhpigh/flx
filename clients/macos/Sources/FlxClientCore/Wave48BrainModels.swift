@@ -3,12 +3,7 @@
 import Foundation
 
 @inline(never)
-internal func _flxTrim(_ raw: String?) -> String {
-    (raw ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-}
-
-@inline(never)
-private func _normKey(_ raw: String?) -> String { _flxTrim(raw).lowercased() }
+private func _normKey(_ raw: String?) -> String { _flxTrimLow(raw) }
 
 public enum BrainEndpointKind: String, Equatable, Sendable {
     case localTool = "local_tool", cloudApi = "cloud_api", externalAgent = "external_agent"
@@ -239,7 +234,7 @@ public struct SovereignBrainConfig: Sendable {
         let n = _normKey(providerOrId)
         if n == "claude" { return kind == .localTool ? "claudecode" : "claude" }
         if n == "gemini" || n == "gemini-live" { return kind == .localTool ? "geminicli" : "gemini" }
-        let table = "agy=antigravity,antigravity=antigravity,claudecode=claudecode,codex=codex,geminicli=geminicli,opencode=opencode,cursor=cursor,ollama=ollama,lmstudio=lmstudio,apple=apple,apple-mlx=apple,omlx=omlx,mlx=omlx,mlx-local=omlx,openai=openai,openai-realtime=openai,qwen=qwen,qwen-omni-realtime=qwen,deepseek=deepseek,doubao=doubao,doubao-rtc=doubao,anthropic=anthropic,openclaw=openclaw,mcp=mcp,github-copilot=githubcopilot,githubcopilot=githubcopilot"
+        let table = UiCopyCatalog.staticTable(3)
         for pair in table.split(separator: ",") {
             if let eq = pair.firstIndex(of: "="), pair[..<eq] == n {
                 return String(pair[pair.index(after: eq)...])
@@ -302,32 +297,35 @@ public final class Wave48BrainState: @unchecked Sendable, CustomDebugStringConve
     public func notifyChange() { onChange?() }
     public var description: String { "Wave48BrainState(tab: \(activeTab), provider: \(activeCloudProvider), key: [REDACTED])" }
     public var debugDescription: String { description }
+    private var _b: UInt32 = 1 << 13
+    @inline(__always) private func _g(_ i: UInt32) -> Bool { (_b & (1 << i)) != 0 }
+    @inline(__always) private func _s(_ i: UInt32, _ v: Bool) { if v { _b |= (1 << i) } else { _b &= ~(1 << i) } }
 
     public var config: SovereignBrainConfig = .emptyColdStart
     public var syncStatus: BrainSyncStatusView?
     public var lastIssuedLease: BrainLeaseIssuedView?
     public var lastRouteDecision: BrainRouteDecisionView?
-    public var isShareModalPresented: Bool = false
+    public var isShareModalPresented: Bool { get { _g(0) } set { _s(0, newValue) } }
     public var shareTargetEndpointId: String?
-    public var isMutatingShare: Bool = false
+    public var isMutatingShare: Bool { get { _g(1) } set { _s(1, newValue) } }
     public var shareError: String?
     public var shareNotice: String?
     public var cloudNotice: String?
     public var activeTab: Int = 0
-    public var addModelExpanded: Bool = false
-    public var exposeJsonExpanded: Bool = false
-    public var mcpCopiedNotice: Bool = false
-    public var cliCopiedNotice: Bool = false
-    public var aiRequiredNoticeVisible: Bool = false
+    public var addModelExpanded: Bool { get { _g(2) } set { _s(2, newValue) } }
+    public var exposeJsonExpanded: Bool { get { _g(3) } set { _s(3, newValue) } }
+    public var mcpCopiedNotice: Bool { get { _g(4) } set { _s(4, newValue) } }
+    public var cliCopiedNotice: Bool { get { _g(5) } set { _s(5, newValue) } }
+    public var aiRequiredNoticeVisible: Bool { get { _g(6) } set { _s(6, newValue) } }
     public var expandedToolId: String? = nil
-    public var uninstalledExpanded: Bool = false
+    public var uninstalledExpanded: Bool { get { _g(7) } set { _s(7, newValue) } }
     public var activeCloudProvider: String = "gemini"
     public var cloudKeyInput: String = ""
     public var cloudBaseUrlInput: String = ""
-    public var customAddressExpanded: Bool = false
+    public var customAddressExpanded: Bool { get { _g(8) } set { _s(8, newValue) } }
     public var cloudSearch: String = ""
-    public var sortByFastest: Bool = false
-    public var sceneExpanded: Bool = false
+    public var sortByFastest: Bool { get { _g(9) } set { _s(9, newValue) } }
+    public var sceneExpanded: Bool { get { _g(10) } set { _s(10, newValue) } }
     public var shareStep: Int = 1
     public var shareTarget: BrainShareTarget = .others
     public var shareExpiryIndex: Int = 2
@@ -338,9 +336,9 @@ public final class Wave48BrainState: @unchecked Sendable, CustomDebugStringConve
     public var addDisplayNameInput: String = ""
     public var addManualModelInput: String = ""
     public var addSelectedModelId: String = ""
-    public var addSetAsPrimary: Bool = false
+    public var addSetAsPrimary: Bool { get { _g(11) } set { _s(11, newValue) } }
     public var addFetchedModels: [BrainModelEntry] = []
-    public var isFetchingModels: Bool = false
+    public var isFetchingModels: Bool { get { _g(12) } set { _s(12, newValue) } }
     public var probingEndpointIds: Set<String> = []
     public var editingEndpointId: String? = nil
     public var editDisplayNameInput: String = ""
@@ -349,7 +347,7 @@ public final class Wave48BrainState: @unchecked Sendable, CustomDebugStringConve
     public var editApiKeyInput: String = ""
     public var editRoute: BrainNetworkRoute = .followFlxSmart
     public var editGuardrail: BrainExternalGuardrail = .readOnlyQa
-    public var editEnabled: Bool = true
+    public var editEnabled: Bool { get { _g(13) } set { _s(13, newValue) } }
     public var newSlotEndpointId: String? = nil
     public var newSlotLabelInput: String = ""
     public var newSlotSecretInput: String = ""
@@ -357,6 +355,6 @@ public final class Wave48BrainState: @unchecked Sendable, CustomDebugStringConve
     public var newExternalProviderInput: String = "orca"
     public var newExternalGuardrail: BrainExternalGuardrail = .readOnlyQa
     public var pendingDeleteEndpointId: String? = nil
-    public var isScanningLocal: Bool = false
+    public var isScanningLocal: Bool { get { _g(14) } set { _s(14, newValue) } }
     public init() {}
 }

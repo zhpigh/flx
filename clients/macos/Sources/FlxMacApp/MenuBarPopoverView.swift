@@ -27,12 +27,12 @@ struct MenuBarPopoverView: View {
                 selected: modeIdx,
                 helps: modes.map { localeStore.ui("help.mode.\($0.rawValue)") },
                 palette: palette, compact: true, equalWidth: true
-            ) { idx in Task { await viewModel.setMode(modes[idx]) } }
+            ) { idx in flxTask { await viewModel.setMode(modes[idx]) } }
         ]
         if viewModel.quickSwitchNodes.isEmpty {
-            parts.append(flxUi(localeStore, "nodes.menubar_empty", 12, .regular, palette.textSecondary).flxPad(4, 8))
+            parts.append(palette.u(localeStore, _Uk.nodes_menubar_empty, _fs(24, 0, 22)).flxPad(4, 8))
         } else {
-            parts.append(flxVList(spacing: 2, viewModel.quickSwitchNodes.map { node in
+            parts.append(flxVC(2, viewModel.quickSwitchNodes.map { node in
                 AnyView(MenuBarNodeRow(
                     node: node, isSelected: viewModel.status?.selectedOutbound == node.name,
                     latencyDisplay: viewModel.latencyDisplay(for: node), palette: palette, localeStore: localeStore,
@@ -41,26 +41,13 @@ struct MenuBarPopoverView: View {
             }))
         }
         if viewModel.totalActiveAiGovernanceCount > 0 {
-            parts.append(flxHList(spacing: 6, [
-                CraftStatusDot(color: palette.statusAmber),
-                flxUi(localeStore, "ai.banner", 11.5, .medium, palette.statusAmber).flxLineLimit(1),
-                flxSpacer(),
-                _flxPlainBtn(flxUi(localeStore, "ai.takeover", 11.5, .medium, palette.accent)) {
-                    flxTask { await viewModel.preemptAiLeases() }
-                }
-            ]).flxPad(8, 6).craftBg(palette.statusAmber.opacity(0.08), radius: 8))
+            parts.append(flxH4(6, palette.dot(29), palette.u(localeStore, _Uk.ai_banner, _fs(23, 1, 29, 1)), flxSpacer(), _flxPlainTask(palette.u(localeStore, _Uk.ai_takeover, _fs(23, 1, 25))) { await viewModel.preemptAiLeases() }).flxPad(8, 6).craftBg(palette.statusAmber.opacity(0.08), radius: 8))
         }
-        parts.append(flxDivider(palette.hairline))
-        parts.append(flxHList(spacing: 4, [
-            AnyView(MenuBarFooterButton(
+        parts.append(palette.div())
+        parts.append(flxH5(4, AnyView(MenuBarFooterButton(
                 title: localeStore.ui(viewModel.isTestingLatency ? "action.testing" : "action.speed_test"),
                 palette: palette, disabled: viewModel.userNodes.isEmpty || viewModel.isTestingLatency
-            ) { flxTask { await viewModel.testLatency() } }).flxHelp(localeStore.ui("help.speed_test")),
-            flxSpacer(),
-            AnyView(MenuBarFooterButton(title: localeStore.ui("menubar.open_window"), palette: palette, emphasized: true, action: openMainWindow)),
-            flxSpacer(),
-            AnyView(MenuBarFooterButton(title: localeStore.ui("menubar.quit"), palette: palette) { NSApp.terminate(nil) })
-        ]))
+            ) { flxTask { await viewModel.testLatency() } }).flxHelp(localeStore.ui(_Uk.help_speed_test)), flxSpacer(), AnyView(MenuBarFooterButton(title: localeStore.ui(_Uk.menubar_open_window), palette: palette, emphasized: true, action: openMainWindow)), flxSpacer(), AnyView(MenuBarFooterButton(title: localeStore.ui(_Uk.menubar_quit), palette: palette) { NSApp.terminate(nil) })))
 
         return AnyView(
             flxVL(12, parts)
@@ -68,89 +55,73 @@ struct MenuBarPopoverView: View {
                 .environment(\.layoutDirection, layoutDir)
                 .preferredColorScheme(themeController.preference.preferredColorScheme)
                 .tint(palette.accent)
-                .flxOnAppear {
-                    flxTask {
+                .flxOnAppearTask {
                         await viewModel.refreshIfChanged()
                         if viewModel.isSysProxyEnabled { await viewModel.fetchTrafficStats() }
                     }
-                }
         )
     }
 
     private func compactHeroCard(isConnected: Bool) -> AnyView {
         let dotColor = craftConnectionDotColor(phase: viewModel.connectionPhase, isSysProxyEnabled: viewModel.isSysProxyEnabled, palette: palette)
         var rows: [AnyView] = [
-            flxHL(8, [
-                CraftStatusDot(color: dotColor),
-                flxVL(2, [
-                    flxText(currentNodeTitle, 13.5, .semibold, palette.textPrimary).flxTrack(-0.2).flxLineLimit(1),
-                    flxHList(spacing: 8, [
-                        flxNumericText("↑ \(TrafficFormatter.formatSpeed(viewModel.trafficStats.upBps))", 10.5, .regular, palette.textSecondary),
-                        flxNumericText("↓ \(TrafficFormatter.formatSpeed(viewModel.trafficStats.downBps))", 10.5, .regular, palette.textSecondary)
-                    ]).ltrTechnicalField()
-                ]),
-                flxSpacer(4),
-                CraftToggleSwitch(
+            flxH4(8, CraftStatusDot(color: dotColor), flxV2(2, palette.t(currentNodeTitle, _fs(27, 2, 21)).flxTrack(-0.2).flxLineLimit(1), flxH2(8, palette.n("↑ \(TrafficFormatter.formatSpeed(viewModel.trafficStats.upBps))", _fs(21, 0, 22)), palette.n("↓ \(TrafficFormatter.formatSpeed(viewModel.trafficStats.downBps))", _fs(21, 0, 22))).ltrTechnicalField()), flxSpacer(4), CraftToggleSwitch(
                     isOn: viewModel.isSysProxyEnabled, activeColor: palette.accent, palette: palette, compact: true,
                     disabled: viewModel.isTogglingSysProxy || viewModel.connectionPhase == .offline
                 ) { next in
                     viewModel.requestMasterSwitchFromUI(next)
                     if viewModel.permissionCenter.activePrePrompt != nil { openMainWindow() }
-                }.flxHelp(localeStore.ui("help.master_switch"))
-            ])
+                }.flxHelp(localeStore.ui(_Uk.help_master_switch)))
         ]
         if TrafficFormatter.hasLiveSparklineSignal(samples: viewModel.trafficHistory, isActive: isConnected) {
             rows.append(SpeedSparklineView(samples: viewModel.trafficHistory, isActive: isConnected, palette: palette).flxFrame(height: 24))
         }
-        return flxVL(8, rows).flxPad(12, 10).craftElevatedCard(palette: palette)
+        return flxVL(8, rows).flxCard(palette, 12, 10)
     }
 
     private var currentNodeTitle: String {
-        viewModel.isSysProxyEnabled ? viewModel.defaultExitDisplayName() : localeStore.ui("status.disconnected")
+        viewModel.isSysProxyEnabled ? viewModel.defaultExitDisplayName() : localeStore.ui(_Uk.status_disconnected)
     }
 }
 
-private struct MenuBarNodeRow: View {
-    let node: OutboundNode
-    let isSelected: Bool
-    let latencyDisplay: NodeLatencyDisplay
-    let palette: FlxCraftPalette
-    @ObservedObject var localeStore: GlobalLocaleStore
-    let onSelect: () -> Void
-    @State private var isHovered: Bool = false
-
-    var body: AnyView {
+@MainActor @inline(never)
+private func MenuBarNodeRow(
+    node: OutboundNode,
+    isSelected: Bool,
+    latencyDisplay: NodeLatencyDisplay,
+    palette: FlxCraftPalette,
+    localeStore: GlobalLocaleStore,
+    onSelect: @escaping () -> Void
+) -> AnyView {
+    let label = NodeDisplayFormatter.humanizedNodeLabel(for: node, localeStore: localeStore)
+    let latStr = latencyText(for: latencyDisplay, localeStore: localeStore)
+    let latCol = craftLatencyColor(for: latencyDisplay, palette: palette)
+    return _flxHoverState { isHovered in
         _flxPlainBtn(
-            flxHL(8, [
-                SignalStrengthBars(display: latencyDisplay, palette: palette, compact: true).flxFrame(width: 12),
-                flxText(NodeDisplayFormatter.humanizedNodeLabel(for: node, localeStore: localeStore), 12.5, isSelected ? .semibold : .regular, palette.textPrimary).flxLineLimit(1),
-                flxSpacer(6),
-                flxNumericText(latencyText(for: latencyDisplay, localeStore: localeStore), 11.5, .regular, craftLatencyColor(for: latencyDisplay, palette: palette)).ltrTechnicalField(),
-                flxIcon("checkmark", 10, .semibold, palette.accent).flxOpacity(isSelected ? 1.0 : 0.0).flxFrame(width: 12)
-            ])
+            flxH5(8, SignalStrengthBars(display: latencyDisplay, palette: palette, compact: true).flxFrame(width: 12), flxText(label, 12.5, isSelected ? .semibold : .regular, palette.textPrimary).flxLineLimit(1), flxSpacer(6), flxNumericText(latStr, 11.5, .regular, latCol).ltrTechnicalField(), palette.ic("checkmark", _fs(20, 2, 25)).flxOpacity(isSelected ? 1.0 : 0.0).flxFrame(width: 12))
             .flxPadH(8).flxFrame(height: 32)
             .craftBg(isSelected ? palette.rowSelectedFill : (isHovered ? palette.rowHoverFill : .clear), radius: 8)
             .flxShapeRR(8),
             action: onSelect
-        ).flxHover { isHovered = $0 }
+        )
     }
 }
 
-private struct MenuBarFooterButton: View {
-    let title: String
-    let palette: FlxCraftPalette
-    var emphasized: Bool = false
-    var disabled: Bool = false
-    let action: () -> Void
-    @State private var isHovered: Bool = false
-
-    var body: AnyView {
+@MainActor @inline(never)
+private func MenuBarFooterButton(
+    title: String,
+    palette: FlxCraftPalette,
+    emphasized: Bool = false,
+    disabled: Bool = false,
+    action: @escaping () -> Void
+) -> AnyView {
+    _flxHoverState { isHovered in
         _flxPlainBtn(
             flxText(title, 12, emphasized ? .medium : .regular, emphasized ? palette.textPrimary : (isHovered ? palette.textPrimary : palette.textSecondary))
                 .flxPadH(6).flxFrame(height: 24)
                 .craftBg(isHovered && !disabled ? palette.rowHoverFill : .clear, radius: 6)
                 .flxOpacity(disabled ? 0.45 : 1.0),
             action: action
-        ).flxDisabled(disabled).flxHover { isHovered = $0 }
+        ).flxDisabled(disabled)
     }
 }

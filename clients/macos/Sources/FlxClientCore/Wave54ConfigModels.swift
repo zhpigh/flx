@@ -49,7 +49,7 @@ public struct IcebergConfigOp: FlxTestEquatable {
     }
 }
 
-public struct IcebergCapabilitySpec: Decodable, Identifiable, FlxTestEquatable {
+public struct IcebergCapabilitySpec: FlxJsonDecodable, Identifiable, FlxTestEquatable {
     public var id: String { key }
     public let key: String
     public let domain: String
@@ -84,22 +84,22 @@ public struct IcebergCapabilitySpec: Decodable, Identifiable, FlxTestEquatable {
         self.descKey = descKey; self.keywords = keywords; self.sensitive = sensitive
     }
 
-    public init(from decoder: Decoder) throws {
-        var d = try FlxDecodeBox(decoder)
+    public init?(json: JSONValue) {
+        guard var d = FlxJsonBox(json) else { return nil }
         key = d.reqStr("key"); domain = d.reqStr("domain"); kind = d.str("kind", "config")
-        tier = d.req("tier", .L3); valueType = d.req("value_type", .string); enumValues = d.arr("enum_values")
-        min = d.optDbl("min"); max = d.optDbl("max"); defaultValue = d.reqJson("default")
-        defaultRationale = d.str("default_rationale"); applyMode = d.str("apply_mode", "instant")
-        restartReason = d.optStr("restart_reason"); riskLevel = d.req("risk_level", .R0)
-        confirmWindowSec = d.u32("confirm_window_sec")
+        tier = d.reqEnum("tier", IcebergTier.self, .L3); valueType = d.reqEnum("value_type", IcebergValueType.self, .string)
+        enumValues = d.arr("enum_values"); min = d.optDbl("min"); max = d.optDbl("max")
+        defaultValue = d.reqJson("default"); defaultRationale = d.str("default_rationale")
+        applyMode = d.str("apply_mode", "instant"); restartReason = d.optStr("restart_reason")
+        riskLevel = d.reqEnum("risk_level", IcebergRiskLevel.self, .R0); confirmWindowSec = d.u32("confirm_window_sec")
         labelKey = d.optStr("label_key") ?? "flx.cfg.\(key).label"
         descKey = d.optStr("desc_key") ?? "flx.cfg.\(key).desc"
         keywords = d.arr("keywords"); sensitive = d.flag("sensitive")
-        try d.finish()
+        guard d.ok else { return nil }
     }
 }
 
-public struct IcebergOverrideMeta: Decodable, FlxTestEquatable {
+public struct IcebergOverrideMeta: FlxJsonDecodable, FlxTestEquatable {
     public let value: JSONValue
     public let updatedBy: String
     public let reason: String
@@ -111,22 +111,22 @@ public struct IcebergOverrideMeta: Decodable, FlxTestEquatable {
         self.updatedAtMs = updatedAtMs; self.txId = txId
     }
 
-    public init(from decoder: Decoder) throws {
-        var d = try FlxDecodeBox(decoder)
+    public init?(json: JSONValue) {
+        guard var d = FlxJsonBox(json) else { return nil }
         value = d.reqJson("value"); updatedBy = d.reqStr("updated_by"); reason = d.reqStr("reason")
         updatedAtMs = d.reqU64("updated_at_ms"); txId = d.reqStr("tx_id")
-        try d.finish()
+        guard d.ok else { return nil }
     }
 
     public var actorKind: IcebergActorKind {
-        let low = updatedBy.lowercased()
+        let low = _flxLow(updatedBy)
         if low.hasPrefix("ai") { return .ai }
         if low.hasPrefix("system") { return .system }
         return .human
     }
 }
 
-public struct IcebergPendingDeadMan: Decodable, FlxTestEquatable {
+public struct IcebergPendingDeadMan: FlxJsonDecodable, FlxTestEquatable {
     public let txId: String; public let deadlineMs: UInt64; public let confirmWindowSec: UInt32
     public let keys: [String]; public let summary: String
 
@@ -135,103 +135,109 @@ public struct IcebergPendingDeadMan: Decodable, FlxTestEquatable {
         self.keys = keys; self.summary = summary
     }
 
-    public init(from decoder: Decoder) throws {
-        var d = try FlxDecodeBox(decoder)
+    public init?(json: JSONValue) {
+        guard var d = FlxJsonBox(json) else { return nil }
         txId = d.reqStr("tx_id"); deadlineMs = d.reqU64("deadline_ms")
         confirmWindowSec = d.reqU32("confirm_window_sec"); keys = d.reqArr("keys"); summary = d.reqStr("summary")
-        try d.finish()
+        guard d.ok else { return nil }
     }
 }
 
-public struct IcebergUndoToast: Decodable, FlxTestEquatable {
+public struct IcebergUndoToast: FlxJsonDecodable, FlxTestEquatable {
     public let txId: String; public let summary: String; public let createdAtMs: UInt64; public let expiresAtMs: UInt64
 
     public init(txId: String, summary: String, createdAtMs: UInt64, expiresAtMs: UInt64) {
         self.txId = txId; self.summary = summary; self.createdAtMs = createdAtMs; self.expiresAtMs = expiresAtMs
     }
 
-    public init(from decoder: Decoder) throws {
-        var d = try FlxDecodeBox(decoder)
+    public init?(json: JSONValue) {
+        guard var d = FlxJsonBox(json) else { return nil }
         txId = d.reqStr("tx_id"); summary = d.reqStr("summary")
         createdAtMs = d.reqU64("created_at_ms"); expiresAtMs = d.reqU64("expires_at_ms")
-        try d.finish()
+        guard d.ok else { return nil }
     }
 }
 
-public struct IcebergApplyReceipt: Decodable, FlxTestEquatable {
+public struct IcebergApplyReceipt: FlxJsonDecodable, FlxTestEquatable {
     public let txId: String; public let traceId: String; public let version: UInt64
     public let applyMode: String; public let highestRisk: IcebergRiskLevel; public let latencyMs: Double
     public let changedKeys: [String]; public let deadman: IcebergPendingDeadMan?
     public let undoToast: IcebergUndoToast?; public let ttlExpiresAtMs: UInt64?; public let summary: String
 
-    public init(from decoder: Decoder) throws {
-        var d = try FlxDecodeBox(decoder)
+    public init?(json: JSONValue) {
+        guard var d = FlxJsonBox(json) else { return nil }
         txId = d.reqStr("tx_id"); traceId = d.reqStr("trace_id"); version = d.reqU64("version")
-        applyMode = d.reqStr("apply_mode"); highestRisk = d.req("highest_risk", .R0); latencyMs = d.reqDbl("latency_ms")
-        changedKeys = d.reqArr("changed_keys"); deadman = d.opt("deadman"); undoToast = d.opt("undo_toast")
+        applyMode = d.reqStr("apply_mode"); highestRisk = d.reqEnum("highest_risk", IcebergRiskLevel.self, .R0)
+        latencyMs = d.reqDbl("latency_ms"); changedKeys = d.reqArr("changed_keys")
+        deadman = d.optObj("deadman", IcebergPendingDeadMan.self)
+        undoToast = d.optObj("undo_toast", IcebergUndoToast.self)
         ttlExpiresAtMs = d.optU64("ttl_expires_at_ms"); summary = d.reqStr("summary")
-        try d.finish()
+        guard d.ok else { return nil }
     }
 }
 
-public struct IcebergUndoReceipt: Decodable, FlxTestEquatable {
+#if !FLX_LEAN_RELEASE
+public struct IcebergUndoReceipt: FlxJsonDecodable, FlxTestEquatable {
     public let undoTxId: String; public let targetTxId: String; public let restoredKeys: [String]
     public let version: UInt64; public let latencyMs: Double; public let isTimeMachine: Bool
 
-    public init(from decoder: Decoder) throws {
-        var d = try FlxDecodeBox(decoder)
+    public init?(json: JSONValue) {
+        guard var d = FlxJsonBox(json) else { return nil }
         undoTxId = d.reqStr("undo_tx_id"); targetTxId = d.reqStr("target_tx_id"); restoredKeys = d.reqArr("restored_keys")
         version = d.reqU64("version"); latencyMs = d.reqDbl("latency_ms"); isTimeMachine = d.reqBool("is_time_machine")
-        try d.finish()
+        guard d.ok else { return nil }
     }
 }
+#endif
 
-public struct IcebergPreviewDiffItem: Decodable, Identifiable, FlxTestEquatable {
+public struct IcebergPreviewDiffItem: FlxJsonDecodable, Identifiable, FlxTestEquatable {
     public var id: String { key }
     public let key: String; public let labelKey: String; public let kind: String
     public let riskLevel: IcebergRiskLevel; public let highlighted: Bool; public let applyMode: String
     public let confirmWindowSec: UInt32; public let before: JSONValue; public let after: JSONValue
     public let reversible: Bool; public let summary: String
 
-    public init(from decoder: Decoder) throws {
-        var d = try FlxDecodeBox(decoder)
+    public init?(json: JSONValue) {
+        guard var d = FlxJsonBox(json) else { return nil }
         key = d.reqStr("key"); labelKey = d.reqStr("label_key"); kind = d.reqStr("kind")
-        riskLevel = d.req("risk_level", .R0); highlighted = d.reqBool("highlighted"); applyMode = d.reqStr("apply_mode")
-        confirmWindowSec = d.reqU32("confirm_window_sec"); before = d.reqJson("before"); after = d.reqJson("after")
+        riskLevel = d.reqEnum("risk_level", IcebergRiskLevel.self, .R0); highlighted = d.reqBool("highlighted")
+        applyMode = d.reqStr("apply_mode"); confirmWindowSec = d.reqU32("confirm_window_sec")
+        before = d.reqJson("before"); after = d.reqJson("after")
         reversible = d.reqBool("reversible"); summary = d.reqStr("summary")
-        try d.finish()
+        guard d.ok else { return nil }
     }
 }
 
-public struct IcebergPreviewBatch: Decodable, FlxTestEquatable {
+public struct IcebergPreviewBatch: FlxJsonDecodable, FlxTestEquatable {
     public let app: String; public let opsHash: String; public let highestRisk: IcebergRiskLevel
     public let effectiveApplyMode: String; public let requiresConfirmation: Bool
     public let deadmanConfirmWindowSec: UInt32; public let reversible: Bool
     public let highlightedCount: Int; public let humanSummary: String; public let items: [IcebergPreviewDiffItem]
 
-    public init(from decoder: Decoder) throws {
-        var d = try FlxDecodeBox(decoder)
-        app = d.reqStr("app"); opsHash = d.reqStr("ops_hash"); highestRisk = d.req("highest_risk", .R0)
+    public init?(json: JSONValue) {
+        guard var d = FlxJsonBox(json) else { return nil }
+        app = d.reqStr("app"); opsHash = d.reqStr("ops_hash"); highestRisk = d.reqEnum("highest_risk", IcebergRiskLevel.self, .R0)
         effectiveApplyMode = d.reqStr("effective_apply_mode"); requiresConfirmation = d.reqBool("requires_confirmation")
         deadmanConfirmWindowSec = d.reqU32("deadman_confirm_window_sec"); reversible = d.reqBool("reversible")
-        highlightedCount = d.reqInt("highlighted_count"); humanSummary = d.reqStr("human_summary"); items = d.req("items", [])
-        try d.finish()
+        highlightedCount = d.reqInt("highlighted_count"); humanSummary = d.reqStr("human_summary")
+        items = d.reqList("items", IcebergPreviewDiffItem.self)
+        guard d.ok else { return nil }
     }
 }
 
-public struct IcebergConfirmToken: Decodable, FlxTestEquatable {
+public struct IcebergConfirmToken: FlxJsonDecodable, FlxTestEquatable {
     public let token: String; public let opsHash: String; public let risk: IcebergRiskLevel
     public let issuedAtMs: UInt64; public let expiresAtMs: UInt64
 
-    public init(from decoder: Decoder) throws {
-        var d = try FlxDecodeBox(decoder)
-        token = d.reqStr("token"); opsHash = d.reqStr("ops_hash"); risk = d.req("risk", .R0)
+    public init?(json: JSONValue) {
+        guard var d = FlxJsonBox(json) else { return nil }
+        token = d.reqStr("token"); opsHash = d.reqStr("ops_hash"); risk = d.reqEnum("risk", IcebergRiskLevel.self, .R0)
         issuedAtMs = d.reqU64("issued_at_ms"); expiresAtMs = d.reqU64("expires_at_ms")
-        try d.finish()
+        guard d.ok else { return nil }
     }
 }
 
-public struct IcebergAuditEntry: FlxDecodeOnlyModel, Identifiable, FlxTestEquatable {
+public struct IcebergAuditEntry: FlxJsonDecodable, Identifiable, FlxTestEquatable {
     public let ts: UInt64; public let id: String; public let app: String
     public let actorKind: IcebergActorKind; public let actorDetail: String; public let kind: String
     public let action: String; public let summary: String; public let risk: IcebergRiskLevel
@@ -239,15 +245,16 @@ public struct IcebergAuditEntry: FlxDecodeOnlyModel, Identifiable, FlxTestEquata
     public let status: IcebergAuditStatus; public let latencyMs: Double; public let reversible: Bool
     public let traceId: String; public let restoreTo: String?
 
-    public init(from decoder: Decoder) throws {
-        var d = try FlxDecodeBox(decoder)
+    public init?(json: JSONValue) {
+        guard var d = FlxJsonBox(json) else { return nil }
         ts = d.reqU64("ts"); id = d.reqStr("id"); app = d.reqStr("app")
-        actorKind = d.req("actor_kind", .human); actorDetail = d.reqStr("actor_detail"); kind = d.reqStr("kind")
-        action = d.reqStr("action"); summary = d.reqStr("summary"); risk = d.req("risk", .R0)
-        approval = d.reqStr("approval"); before = d.reqJson("before"); after = d.reqJson("after")
-        status = d.req("status", .ok); latencyMs = d.reqDbl("latency_ms"); reversible = d.reqBool("reversible")
-        traceId = d.reqStr("trace_id"); restoreTo = d.optStr("restore_to")
-        try d.finish()
+        actorKind = d.reqEnum("actor_kind", IcebergActorKind.self, .human); actorDetail = d.reqStr("actor_detail")
+        kind = d.reqStr("kind"); action = d.reqStr("action"); summary = d.reqStr("summary")
+        risk = d.reqEnum("risk", IcebergRiskLevel.self, .R0); approval = d.reqStr("approval")
+        before = d.reqJson("before"); after = d.reqJson("after")
+        status = d.reqEnum("status", IcebergAuditStatus.self, .ok); latencyMs = d.reqDbl("latency_ms")
+        reversible = d.reqBool("reversible"); traceId = d.reqStr("trace_id"); restoreTo = d.optStr("restore_to")
+        guard d.ok else { return nil }
     }
     #if !FLX_LEAN_RELEASE
     public init(
@@ -267,6 +274,9 @@ public struct IcebergAuditEntry: FlxDecodeOnlyModel, Identifiable, FlxTestEquata
     }
     #endif
 }
+#if !FLX_LEAN_RELEASE
+extension IcebergAuditEntry: Encodable {}
+#endif
 
 public enum IcebergPendingAction: FlxTestEquatable {
     case set(ops: [IcebergConfigOp], reason: String, ttlSec: UInt64?)
@@ -299,6 +309,9 @@ public struct IcebergPaletteEntry: Identifiable, FlxTestEquatable {
 public final class Wave54ConfigState: @unchecked Sendable {
     internal var onChange: (() -> Void)?
     public func notifyChange() { onChange?() }
+    private var _b: UInt32 = 0
+    @inline(__always) private func _g(_ i: UInt32) -> Bool { (_b & (1 << i)) != 0 }
+    @inline(__always) private func _s(_ i: UInt32, _ v: Bool) { if v { _b |= (1 << i) } else { _b &= ~(1 << i) } }
 
     public var configPath: String = SovereignPrefsStore.defaultFileURL.path
     public var auditPath: String = SovereignJsonFileChannel.defaultSovereignRootURL.appendingPathComponent("apps/flx/audit.jsonl").path
@@ -307,11 +320,11 @@ public final class Wave54ConfigState: @unchecked Sendable {
     public var overrides: [String: IcebergOverrideMeta] = [:]
     public var auditEntries: [IcebergAuditEntry] = []
     public var activeSettingsSection: SettingsSection = .general
-    public var isSettingsWindowPresented: Bool = false
+    public var isSettingsWindowPresented: Bool { get { _g(0) } set { _s(0, newValue) } }
     public var settingsWindowOpenNonce: UInt64 = 0
     public var onOpenSettingsWindow: (@MainActor () -> Void)? = nil
 
-    public var isCommandPalettePresented: Bool = false
+    public var isCommandPalettePresented: Bool { get { _g(1) } set { _s(1, newValue) } }
     public var paletteQuery: String = ""
     public var paletteSelectedIndex: Int = 0
     public var paletteExpandedKey: String? = nil
@@ -322,7 +335,7 @@ public final class Wave54ConfigState: @unchecked Sendable {
     public var activeConfirmPrompt: IcebergConfirmPrompt? = nil
     public var r3CooldownRemaining: Int = 0
     public var r3PhraseInput: String = ""
-    public var isMutatingConfig: Bool = false
+    public var isMutatingConfig: Bool { get { _g(2) } set { _s(2, newValue) } }
 
     public var activeDeadMan: IcebergPendingDeadMan? = nil
     public var deadManRemainingSec: Int = 0
@@ -330,17 +343,17 @@ public final class Wave54ConfigState: @unchecked Sendable {
 
     public var activeUndoToast: IcebergUndoToast? = nil
     public var undoToastRemainingSec: Int = 0
-    public var undoToastHovered: Bool = false
+    public var undoToastHovered: Bool { get { _g(3) } set { _s(3, newValue) } }
 
     public var appliedIndicatorKey: String? = nil
     public var lastErrorBanner: String? = nil
-    public var prefsSyncConfirmVisible: Bool = false
+    public var prefsSyncConfirmVisible: Bool { get { _g(4) } set { _s(4, newValue) } }
     public var prefsSyncNotice: String? = nil
-    public var isAuditPanelExpanded: Bool = false
+    public var isAuditPanelExpanded: Bool { get { _g(5) } set { _s(5, newValue) } }
     public var auditFilter: IcebergAuditFilterKind = .all
     public var auditSearchQuery: String = ""
     public var expandedAuditEntryId: String? = nil
-    public var cliCopiedNotice: Bool = false
+    public var cliCopiedNotice: Bool { get { _g(6) } set { _s(6, newValue) } }
     public var exportAuditNotice: String? = nil
 
     internal var deadManTimerTask: Task<Void, Never>?
@@ -360,7 +373,7 @@ public final class Wave54ConfigState: @unchecked Sendable {
 
     /// Resolve Finder reveal target for `configPath`: existing regular file, or parent dir (created `0700` if missing); symlinks fail closed (`nil`).
     public static func resolveConfigRevealTarget(path rawPath: String) -> (path: String, isFile: Bool)? {
-        let trimmed = rawPath.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmed = _flxTrim(rawPath)
         guard !trimmed.isEmpty else { return nil }
         let fileURL = URL(fileURLWithPath: trimmed, isDirectory: false)
         var st = stat()

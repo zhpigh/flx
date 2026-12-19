@@ -11,15 +11,8 @@ public extension AppPage {
 /// Humanizes raw outbound node names so users never see raw URLs, masked hosts,
 /// `@shadowsockskeys` / email garbage, random UUIDs, or dry `Node #1` placeholders.
 public enum NodeDisplayFormatter {
-    private static let urlSchemes: [String] = [
-        "https://", "http://", "vless://", "vmess://", "trojan://",
-        "ss://", "ssr://", "hysteria2://", "hysteria://", "hy2://",
-        "tuic://", "anytls://", "socks5://", "socks://", "wg://", "wireguard://", "flx://"
-    ]
-
-    private static let genericPlaceholderPrefixes: [String] = [
-        "节点", "節點", "node", "server", "proxy"
-    ]
+    private static let urlSchemes: [String] = _flxArr("https://,http://,vless://,vmess://,trojan://,ss://,ssr://,hysteria2://,hysteria://,hy2://,tuic://,anytls://,socks5://,socks://,wg://,wireguard://,flx://")
+    private static let genericPlaceholderPrefixes: [String] = _flxArr("节点,節點,node,server,proxy")
 
     private static let wrapperChars = CharacterSet(charactersIn: "()[]{}（）【】<>\"'`,;:")
     private static let trimEdgeChars = CharacterSet.whitespacesAndNewlines
@@ -27,7 +20,7 @@ public enum NodeDisplayFormatter {
 
     /// Returns true if `raw` contains an HTTP/proxy URL, `[REDACTED]` marker, or masked domain (`a*******9.com`).
     public static func containsUrlOrMaskedHost(_ raw: String) -> Bool {
-        let lower = raw.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let lower = _flxTrimLow(raw)
         guard !lower.isEmpty else { return false }
         if lower.contains("[redacted]") { return true }
         for scheme in urlSchemes where lower.contains(scheme) {
@@ -45,7 +38,7 @@ public enum NodeDisplayFormatter {
     /// Returns true if `raw` is noisy (URL, masked host, bare/bracketed domain, protocol prefix,
     /// `@handle`/email, emoji/flag, ISO-2 code+digits, generic `节点 #1`, or random ID).
     public static func containsNoiseOrPlaceholder(_ raw: String) -> Bool {
-        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmed = _flxTrim(raw)
         guard !trimmed.isEmpty else { return true }
         if containsUrlOrMaskedHost(trimmed) { return true }
         if trimmed.contains("@") { return true }
@@ -90,10 +83,10 @@ public enum NodeDisplayFormatter {
         fallbackIndex: Int? = nil,
         localeStore: GlobalLocaleStore
     ) -> String {
-        let trimmed = rawName.trimmingCharacters(in: .whitespacesAndNewlines)
-        let lower = trimmed.lowercased()
+        let trimmed = _flxTrim(rawName)
+        let lower = _flxLow(trimmed)
         if lower == "direct" {
-            return localeStore.ui("mode.direct")
+            return localeStore.ui(_Uk.mode_direct)
         }
         if !trimmed.isEmpty && !containsNoiseOrPlaceholder(trimmed) {
             return trimmed
@@ -141,13 +134,13 @@ public enum NodeDisplayFormatter {
         }
 
         if let idx = resolvedIndex, idx > 0 {
-            return localeStore.ui("home.route_preferred_numbered", params: ["index": "\(idx)"])
+            return localeStore.ui(_Uk.home_route_preferred_numbered, "index", "\(idx)")
         }
 
         if let proto = cleanProtocolBadge(protocolName) {
-            return "\(proto) \(localeStore.ui("home.route_generic"))"
+            return "\(proto) \(localeStore.ui(_Uk.home_route_generic))"
         }
-        return localeStore.ui("home.route_generic")
+        return localeStore.ui(_Uk.home_route_generic)
     }
 
     @MainActor
@@ -187,7 +180,7 @@ public enum NodeDisplayFormatter {
         for piece in raw.split(whereSeparator: \.isWhitespace) {
             let token = String(piece)
             let stripped = token.trimmingCharacters(in: wrapperChars)
-            let lower = stripped.lowercased()
+            let lower = _flxLow(stripped)
             if stripped.isEmpty
                 || isMaskedOrUrlToken(lower)
                 || isBareDomainToken(token)
@@ -218,7 +211,7 @@ public enum NodeDisplayFormatter {
     }
 
     private static func isGenericNodePlaceholder(_ raw: String) -> Bool {
-        let lower = raw.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let lower = _flxTrimLow(raw)
         for prefix in genericPlaceholderPrefixes where lower.hasPrefix(prefix) {
             let tail = String(lower.dropFirst(prefix.count))
                 .trimmingCharacters(in: CharacterSet.whitespacesAndNewlines.union(CharacterSet(charactersIn: "#-_:")))
@@ -281,7 +274,7 @@ public enum NodeDisplayFormatter {
 
     @MainActor
     private static func localizedRegionName(for code: String, localeStore: GlobalLocaleStore) -> String? {
-        let key = "region.\(code.lowercased())"
+        let key = "region.\(_flxLow(code))"
         if UiCopyCatalog.hasDirectTranslation(key: key, locale: "en") {
             let translated = localeStore.ui(key).trimmingCharacters(in: .whitespacesAndNewlines)
             if !translated.isEmpty && translated != key { return translated }
@@ -311,7 +304,7 @@ public enum NodeDisplayFormatter {
 
     private static func cleanProtocolBadge(_ raw: String?) -> String? {
         guard let raw else { return nil }
-        let lower = raw.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let lower = _flxTrimLow(raw)
         guard !lower.isEmpty, lower != "direct", lower != "reject", lower != "unknown" else { return nil }
         switch lower {
         case "hysteria2", "hy2": return "HY2"

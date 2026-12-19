@@ -105,41 +105,35 @@ public extension AppViewModel {
         return groups.joined(separator: "-")
     }
 
+    @inline(never)
+    private func applyPairInspectEnv(_ env: ResponseEnvelope) -> PairInspectResult? {
+        let safeEnv = env.redactingPairingUri()
+        lastEnvelope = safeEnv
+        if env.ok, let inspected = env.facts.decode(PairInspectResult.self), inspected.valid {
+            lastPairInspectResult = inspected; pairJoinError = nil
+            appendRuntimeLog(
+                category: .connection, source: .system,
+                summary: inspected.neverExpires == true ? localeStore.ui(_Uk.pair_join_verified_permanent) : localeStore.ui(_Uk.pair_join_verified, "secs", "\(inspected.expiresInSecs)"),
+                detail: inspected.relayUrl.isEmpty ? (inspected.shortCode ?? "") : inspected.relayUrl
+            )
+            return inspected
+        }
+        pairJoinError = safeEnv.diagnostic ?? localeStore.renderEnvelopeMessage(safeEnv)
+        return nil
+    }
+
     /// Verify a pasted/scanned `flx://pair?...` URI against the real backend `pair.inspect` RPC
     /// (zero mock/fake peers; refreshes mesh state on verified result).
     @discardableResult
     func inspectAndJoinPairingUri(_ rawUri: String) async -> PairInspectResult? {
-        let trimmed = rawUri.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmed = _flxTrim(rawUri)
         guard !trimmed.isEmpty else { return nil }
-        isJoiningPair = true
-        pairJoinError = nil
-        lastPairInspectResult = nil
+        isJoiningPair = true; pairJoinError = nil; lastPairInspectResult = nil
         defer { isJoiningPair = false }
-
         let env = await transport.pairInspect(uri: trimmed, locale: localeStore.requestedLocale)
-        let safeEnv = env.redactingPairingUri()
-        lastEnvelope = safeEnv
-        if env.ok, let inspected = env.facts.decode(PairInspectResult.self), inspected.valid {
-            lastPairInspectResult = inspected
-            pairJoinError = nil
-            appendRuntimeLog(
-                category: .connection,
-                source: .system,
-                summary: inspected.neverExpires == true
-                    ? localeStore.ui("pair.join_verified_permanent")
-                    : localeStore.ui(
-                        "pair.join_verified",
-                        params: ["secs": "\(inspected.expiresInSecs)"]
-                    ),
-                detail: inspected.relayUrl.isEmpty ? (inspected.shortCode ?? "") : inspected.relayUrl
-            )
-            await fetchDevicesCollections()
-            return inspected
-        } else {
-            let errText = safeEnv.diagnostic ?? localeStore.renderEnvelopeMessage(safeEnv)
-            pairJoinError = errText
-            return nil
-        }
+        guard let inspected = applyPairInspectEnv(env) else { return nil }
+        await fetchDevicesCollections()
+        return inspected
     }
 
     /// Pin traffic through a specific paired device via real `liquid.policy` (`pin_peer_id`).
@@ -147,14 +141,14 @@ public extension AppViewModel {
         let probeTarget = (target ?? liquidProbeTarget).trimmingCharacters(in: .whitespacesAndNewlines)
         let fallbackTarget: String = {
             guard let node = activeOutboundNode, !node.isBuiltin, !node.isInfoNode else { return "" }
-            let host = node.server.trimmingCharacters(in: .whitespacesAndNewlines)
+            let host = _flxTrim(node.server)
             guard !host.isEmpty, node.port > 0 else { return "" }
             let formattedHost = (host.contains(":") && !host.hasPrefix("[")) ? "[\(host)]" : host
             return "\(formattedHost):\(node.port)"
         }()
         let effectiveTarget = probeTarget.isEmpty ? fallbackTarget : probeTarget
         guard !effectiveTarget.isEmpty else {
-            let hint = localeStore.ui("devices.pin_target_required")
+            let hint = localeStore.ui(_Uk.devices_pin_target_required)
             liquidError = hint
             showToast(hint, tone: .info, page: .devices, logToRuntime: false)
             return
@@ -174,7 +168,7 @@ public extension AppViewModel {
             liquidStatus = updated
             liquidError = nil
             showToast(
-                localeStore.ui("devices.borrowed_toast", params: ["device": peer.identity.hostname]),
+                localeStore.ui(_Uk.devices_borrowed_toast, "device", peer.identity.hostname),
                 tone: .success,
                 logToRuntime: true
             )

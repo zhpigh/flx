@@ -7,33 +7,10 @@ import Foundation
 /// or dummy `127.0.0.53` / `0.0.0.0` / `198.18.x.x` records) are always demoted even when
 /// speaking to an older daemon that does not emit `is_info_node`.
 public enum PlaceholderNodeDetector {
-    private static let keywords: [String] = [
-        "traffic reset",
-        "expire date",
-        "expiration",
-        "remaining",
-        "days left",
-        "next reset",
-        "reset date",
-        "剩余流量",
-        "流量剩余",
-        "套餐到期",
-        "到期时间",
-        "过期时间",
-        "距离下次重置",
-        "下次重置",
-        "官网",
-        "重置",
-        "永久域名",
-        "最新地址",
-        "公告",
-        "续费",
-        "有效期",
-        "节点更新"
-    ]
+    private static let keywords: [String] = _flxArr("traffic reset,expire date,expiration,remaining,days left,next reset,reset date,剩余流量,流量剩余,套餐到期,到期时间,过期时间,距离下次重置,下次重置,官网,重置,永久域名,最新地址,公告,续费,有效期,节点更新")
 
     public static func isPlaceholderName(_ name: String) -> Bool {
-        let lower = name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let lower = _flxTrimLow(name)
         guard !lower.isEmpty else { return false }
         if keywords.contains(where: { lower.contains($0) }) {
             return true
@@ -43,7 +20,7 @@ public enum PlaceholderNodeDetector {
     }
 
     public static func isPlaceholderServer(_ server: String) -> Bool {
-        let trimmed = server.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let trimmed = _flxTrimLow(server)
         if trimmed.isEmpty { return true }
         if trimmed == "localhost" || trimmed.hasSuffix(".localhost") { return true }
         let unbracketed: String
@@ -75,7 +52,7 @@ public enum PlaceholderNodeDetector {
     }
 
     public static func isPlaceholder(name: String, server: String, port: UInt16) -> Bool {
-        let lower = name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let lower = _flxTrimLow(name)
         if lower == "direct" || lower == "reject" {
             return false
         }
@@ -87,7 +64,7 @@ public enum PlaceholderNodeDetector {
     public static func formatInfoBannerSummary(from infoNodes: [OutboundNode], locale: String) -> String? {
         for node in infoNodes {
             guard let days = parseResetDays(from: node.name) else { continue }
-            let loc = locale.lowercased()
+            let loc = _flxLow(locale)
             if loc.hasPrefix("zh-hant") || loc.hasPrefix("zh-tw") || loc.hasPrefix("zh-hk") { return "\(days) 天後重置流量" }
             if loc.hasPrefix("zh") { return "\(days) 天后重置流量" }
             if loc.hasPrefix("ja") { return "あと \(days) 日でリセット" }
@@ -106,7 +83,7 @@ public enum PlaceholderNodeDetector {
 
     @inline(never)
     public static func parseResetDays(from name: String) -> Int? {
-        let lower = name.lowercased()
+        let lower = _flxLow(name)
         guard lower.contains("reset") || lower.contains("days left") || lower.contains("重置") else {
             return nil
         }

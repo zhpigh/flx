@@ -24,7 +24,7 @@ public extension FlxRpcTransport {
         locale: String? = nil
     ) async -> ResponseEnvelope {
         var extra: [String: JSONValue] = [:]
-        if let relayUrl, !relayUrl.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+        if let relayUrl, !_flxTrim(relayUrl).isEmpty {
             extra["relay_url"] = .string(relayUrl)
         }
         return await callTrusted("pair.regenerate", extra: extra, actorKind: actorKind, actorId: actorId, locale: locale)

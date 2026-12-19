@@ -61,7 +61,7 @@ public struct GeoPackStatusSnapshot: FlxTestEquatable {
     }
 
     public var isHotReloaded: Bool {
-        source.lowercased() == "disk" || updatedAtUnixSecs > 0
+        _flxLow(source) == "disk" || updatedAtUnixSecs > 0
     }
 
     public init(
@@ -103,7 +103,7 @@ public struct GeoPackStatusSnapshot: FlxTestEquatable {
         let updatedAt = obj["updated_at_unix_secs"]?.uint64Value ?? 0
         let verified = obj["integrity_verified"]?.boolValue ?? true
         let recovered = obj["recovered_from_backup"]?.boolValue
-            ?? (source.lowercased() == "disk_bak_recovered")
+            ?? (_flxLow(source) == "disk_bak_recovered")
         return GeoPackStatusSnapshot(
             loaded: loaded,
             source: source,
@@ -121,7 +121,7 @@ public struct GeoPackStatusSnapshot: FlxTestEquatable {
     public func formattedStatusHint(localeStore: GlobalLocaleStore) -> String? {
         guard shouldDisplayStatusHint else { return nil }
         let key: String
-        if recoveredFromBackup || source.lowercased() == "disk_bak_recovered" {
+        if recoveredFromBackup || _flxLow(source) == "disk_bak_recovered" {
             key = "rules.geo_status_recovered"
         } else if isHotReloaded {
             key = "rules.geo_status_hot_reloaded"
@@ -165,7 +165,7 @@ public extension RuleTargetFormatter {
 
     /// Returns `true` when `rule` matches a `.flx` MagicDNS target.
     static func isMagicDnsRule(_ rule: UserRuleView) -> Bool {
-        switch rule.conditionType.lowercased() {
+        switch _flxLow(rule.conditionType) {
         case "domain_suffix":
             return isMagicDnsDomain(rule.conditionValue)
         case "api_endpoint":
@@ -193,7 +193,7 @@ public extension RuleTargetFormatter {
     /// Canonical display title for a `.flx` MagicDNS rule, or `nil` for non-MagicDNS rules.
     static func formatMagicDnsDisplayTitle(for rule: UserRuleView) -> String? {
         guard isMagicDnsRule(rule) else { return nil }
-        switch rule.conditionType.lowercased() {
+        switch _flxLow(rule.conditionType) {
         case "process_and_target":
             let proc = (rule.process ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
             let host = extractDisplayHost(from: rule.targetHost ?? "")
@@ -213,16 +213,16 @@ public extension RuleTargetFormatter {
     @MainActor
     static func magicDnsSubtitle(for rule: UserRuleView, localeStore: GlobalLocaleStore) -> String {
         let rawHost: String = {
-            switch rule.conditionType.lowercased() {
+            switch _flxLow(rule.conditionType) {
             case "api_endpoint": return rule.host ?? rule.conditionValue
             case "process_and_target": return rule.targetHost ?? ""
             default: return rule.conditionValue
             }
         }()
         if let circle = magicDnsCircleHint(for: rawHost) {
-            return localeStore.ui("rules.subtitle_magic_dns_circle", params: ["circle": circle])
+            return localeStore.ui(_Uk.rules_subtitle_magic_dns_circle, "circle", circle)
         }
-        return localeStore.ui("rules.subtitle_magic_dns")
+        return localeStore.ui(_Uk.rules_subtitle_magic_dns)
     }
 }
 
@@ -237,8 +237,8 @@ public extension AppViewModel {
 
     /// Human-friendly outbound label for a rule target (`direct` / `reject` / `auto:*` / concrete node).
     func humanizedRuleOutboundLabel(for target: String) -> String {
-        let trimmed = target.trimmingCharacters(in: .whitespacesAndNewlines)
-        let lower = trimmed.lowercased()
+        let trimmed = _flxTrim(target)
+        let lower = _flxLow(trimmed)
         if lower == "direct" || lower == "reject" || lower.hasPrefix("auto:") {
             return RuleTargetFormatter.humanOutboundLabel(for: trimmed, localeStore: localeStore)
         }
@@ -251,8 +251,8 @@ public extension AppViewModel {
     /// Optional positive RTT text (`"28 ms"`) for a rule target (`auto:*` region group or concrete node).
     /// Strictly returns `nil` for untested, timed-out, or `0 ms` entries (zero fake `0 ms`).
     func positiveRttText(forRuleTarget target: String) -> String? {
-        let trimmed = target.trimmingCharacters(in: .whitespacesAndNewlines)
-        if trimmed.lowercased().hasPrefix("auto:") {
+        let trimmed = _flxTrim(target)
+        if _flxLow(trimmed).hasPrefix("auto:") {
             return NodeLatencyGuard.formatOptionalPositiveRtt(regionGroup(for: trimmed)?.fastestRttMs)
         }
         guard let node = nodes.first(where: { $0.name.caseInsensitiveCompare(trimmed) == .orderedSame }) else {
@@ -270,7 +270,7 @@ public extension AppViewModel {
         currentTarget: String,
         includeRttHint: Bool = true
     ) -> [RuleOutboundOption] {
-        let current = currentTarget.trimmingCharacters(in: .whitespacesAndNewlines)
+        let current = _flxTrim(currentTarget)
         func isCurrent(_ wire: String) -> Bool {
             current.caseInsensitiveCompare(wire) == .orderedSame
         }
@@ -299,7 +299,7 @@ public extension AppViewModel {
         ))
 
         let regionTargets = availableAutoPolicyTargets.filter {
-            let lower = $0.lowercased()
+            let lower = _flxLow($0)
             return lower.hasPrefix("auto:") && lower != "auto:fastest" && lower != "auto:any"
         }
         for target in regionTargets {
@@ -315,7 +315,7 @@ public extension AppViewModel {
         let sortedNodes = sortNodesHealthFirst(routableUserNodes)
         var seenNodeNames = Set<String>()
         for node in sortedNodes {
-            seenNodeNames.insert(node.name.lowercased())
+            seenNodeNames.insert(_flxLow(node.name))
             options.append(RuleOutboundOption(
                 wireTarget: node.name,
                 displayLabel: humanizedNodeLabel(node),
@@ -325,7 +325,7 @@ public extension AppViewModel {
             ))
         }
 
-        let lowerCurrent = current.lowercased()
+        let lowerCurrent = _flxLow(current)
         let isBuiltinOrAuto = lowerCurrent.isEmpty
             || lowerCurrent == "direct"
             || lowerCurrent == "reject"
@@ -347,9 +347,9 @@ public extension AppViewModel {
         var seen = Set<String>()
         var result: [String] = []
         for rule in userRules where rule.enabled {
-            let trimmed = rule.outbound.trimmingCharacters(in: .whitespacesAndNewlines)
+            let trimmed = _flxTrim(rule.outbound)
             guard !trimmed.isEmpty else { continue }
-            if seen.insert(trimmed.lowercased()).inserted {
+            if seen.insert(_flxLow(trimmed)).inserted {
                 result.append(trimmed)
             }
         }

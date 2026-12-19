@@ -17,26 +17,9 @@ func ConnectStatusCards(
         outer.append(Wave31NodeGroupViews.strictHoldStageStrip(viewModel: viewModel, palette: palette, localeStore: localeStore))
     }
     if viewModel.status?.pendingTx != nil {
-        outer.append(flxHList(spacing: 8, [
-            CraftStatusDot(color: palette.statusAmber),
-            flxUi(localeStore, "tx.banner", 12.5, .medium, palette.textPrimary),
-            flxSpacer(),
-            CraftBorderedButton(title: localeStore.ui("tx.cancel"), height: 26, horizontalPadding: 10, palette: palette) {
-                flxTask { await viewModel.rollbackPendingTransaction() }
-            },
-            CraftPrimaryButton(title: localeStore.ui("tx.confirm"), height: 26, horizontalPadding: 10, fontSize: 12, palette: palette) {
-                flxTask { await viewModel.confirmPendingTransaction() }
-            }
-        ]).flxPadH(14).flxFrame(height: 38).craftElevatedCard(palette: palette))
+        outer.append(flxH5(8, palette.dot(29), palette.u(localeStore, _Uk.tx_banner, _fs(25, 1, 21)), flxSpacer(), palette.ubt(localeStore, _Uk.tx_cancel, nil, _bf(26, 10, 24, false, false)) { await viewModel.rollbackPendingTransaction() }, palette.upbt(localeStore, _Uk.tx_confirm, nil, _bf(26, 10, 24, false, false)) { await viewModel.confirmPendingTransaction() }).flxPadH(14).flxFrame(height: 38).flxCard(palette))
     } else if viewModel.totalActiveAiGovernanceCount > 0 {
-        outer.append(flxHList(spacing: 8, [
-            CraftStatusDot(color: palette.statusAmber),
-            flxUi(localeStore, "ai.banner", 12.5, .medium, palette.textPrimary),
-            flxSpacer(),
-            CraftBorderedButton(title: localeStore.ui("ai.takeover"), height: 26, horizontalPadding: 10, palette: palette) {
-                flxTask { await viewModel.preemptAiLeases() }
-            }
-        ]).flxPadH(14).flxFrame(height: 38).craftElevatedCard(palette: palette))
+        outer.append(flxH4(8, palette.dot(29), palette.u(localeStore, _Uk.ai_banner, _fs(25, 1, 21)), flxSpacer(), palette.ubt(localeStore, _Uk.ai_takeover, nil, _bf(26, 10, 24, false, false)) { await viewModel.preemptAiLeases() }).flxPadH(14).flxFrame(height: 38).flxCard(palette))
     }
     guard !outer.isEmpty else { return AnyView(EmptyView()) }
     return flxVL(10, outer)

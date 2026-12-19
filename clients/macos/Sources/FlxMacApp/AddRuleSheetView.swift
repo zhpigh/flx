@@ -84,28 +84,16 @@ struct AddRuleSheetView: View {
 
     var body: AnyView {
         var rows: [AnyView] = [
-            flxVL(4, [
-                flxUi(localeStore, isEditing ? "rules.sheet_edit_title" : "rules.sheet_title", 15, .semibold, palette.textPrimary).flxTrack(-0.2),
-                flxUi(localeStore, "rules.sheet_subtitle", 12, .regular, palette.textSecondary)
-            ]),
-            flxVL(8, [flxUi(localeStore, "rules.step1_label", 11.5, .semibold, palette.textSecondary), kindSelectorStrip, step1KindPanel]),
-            flxVL(8, [flxUi(localeStore, "rules.step2_label", 11.5, .semibold, palette.textSecondary), outboundPickerButton])
+            flxV2(4, palette.u(localeStore, isEditing ? "rules.sheet_edit_title" : "rules.sheet_title", _fs(30, 2, 21)).flxTrack(-0.2), palette.u(localeStore, _Uk.rules_sheet_subtitle, _fs(24, 0, 22))),
+            flxV3(8, palette.u(localeStore, _Uk.rules_step1_label, _fs(23, 2, 22)), kindSelectorStrip, step1KindPanel),
+            flxV2(8, palette.u(localeStore, _Uk.rules_step2_label, _fs(23, 2, 22)), outboundPickerButton)
         ]
         if let err = viewModel.lastRuleMutationError, !err.isEmpty {
-            rows.append(flxHList(spacing: 6, [
-                flxIcon("xmark.circle.fill", 11.5, .regular, palette.statusRed),
-                flxText(err, 11.5, .regular, palette.statusRed).flxLineLimit(2).flxWrap()
-            ]))
+            rows.append(flxH2(6, palette.ic("xmark.circle.fill", _fs(23, 0, 30)), palette.t(err, _fs(23, 0, 30)).flxLineLimit(2).flxWrap()))
         }
-        rows.append(flxHList(spacing: 8, [
-            flxSpacer(),
-            AnyView(CraftBorderedButton(title: localeStore.ui("add.cancel"), height: 32, horizontalPadding: 14, palette: palette) {
+        rows.append(flxH3(8, flxSpacer(), AnyView(palette.ub(localeStore, _Uk.add_cancel, nil, _bf(32, 14, 24, false, false)) {
                 viewModel.pendingDroppedApp = nil; viewModel.editingRule = nil; viewModel.lastRuleMutationError = nil; dismiss()
-            }.keyboardShortcut(.cancelAction)),
-            AnyView(CraftPrimaryButton(title: localeStore.ui(viewModel.isMutatingRule ? "rules.saving" : "rules.save_btn"), height: 32, horizontalPadding: 16, fontSize: 12.5, palette: palette, disabled: !canSubmit) {
-                flxTask { await saveRuleAndDismiss() }
-            }.keyboardShortcut(.defaultAction))
-        ]).flxPad(.top, 2))
+            }.keyboardShortcut(.cancelAction)), AnyView(palette.pbt(localeStore.ui(viewModel.isMutatingRule ? "rules.saving" : "rules.save_btn"), nil, _bf(32, 16, 25, false, !canSubmit)) { await saveRuleAndDismiss() }.keyboardShortcut(.defaultAction))).flxPad(.top, 2))
         return flxVL(14, rows)
             .flxPad(20).flxFrame(width: 508).flxFillBg(palette.stage).flxOnAppear(configureInitialState)
     }
@@ -147,9 +135,9 @@ struct AddRuleSheetView: View {
     }
 
     private var kindSelectorStrip: AnyView {
-        flxHList(spacing: 3, AddRuleStep1Kind.allCases.map { AnyView(kindSelectorButton($0)) })
+        flxHL(3, AddRuleStep1Kind.allCases.map { AnyView(kindSelectorButton($0)) })
             .flxPad(3)
-            .craftBoxSurface(fill: palette.inputFill, border: palette.hairline, radius: 8)
+            .flxBox(palette, 9, 6, 8)
     }
 
     @inline(never)
@@ -172,12 +160,8 @@ struct AddRuleSheetView: View {
         let items = buildRuleOutboundMenuItems(viewModel: viewModel, localeStore: localeStore, currentTarget: selectedOutbound, showRttHint: true) { next in
             didManuallyPickOutbound = true; selectedOutbound = next
         }
-        return flxMenu(items, label: flxHList(spacing: 8, [
-            flxText(RuleVisuals.outboundMenuTitle(for: selectedOutbound, viewModel: viewModel, localeStore: localeStore), 12.5, .medium, palette.textPrimary).flxLineLimit(1),
-            flxSpacer(4),
-            flxIcon("chevron.up.chevron.down", 10, .medium, palette.textSecondary)
-        ]).flxPadH(12).flxFillWLead().flxFrame(height: 34)
-        .craftBoxSurface(fill: palette.cardSurface, border: palette.cardBorder, radius: 8))
+        return flxMenu(items, label: flxH3(8, palette.t(RuleVisuals.outboundMenuTitle(for: selectedOutbound, viewModel: viewModel, localeStore: localeStore), _fs(25, 1, 21, 1)), flxSpacer(4), palette.ic("chevron.up.chevron.down", _fs(20, 1, 22))).flxPadH(12).flxFillWLead().flxFrame(height: 34)
+        .flxBox(palette, 3, 5, 8))
         .flxShapeRR(8)
     }
 
@@ -186,7 +170,7 @@ struct AddRuleSheetView: View {
         if let editing = viewModel.editingRule {
             selectedOutbound = editing.outbound
             didManuallyPickOutbound = true
-            switch editing.conditionType.lowercased() {
+            switch _flxLow(editing.conditionType) {
             case "app_process":
                 selectedKind = .app
                 let info = InstalledAppInfo(

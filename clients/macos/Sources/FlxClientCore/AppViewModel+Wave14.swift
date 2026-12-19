@@ -130,7 +130,7 @@ public extension AppViewModel {
         }
         let policyKey: String = policy == .followGlobal ? "inspector.override_follow"
             : (policy == .forceGlobal ? "inspector.override_force_global" : "inspector.override_rule_only")
-        appendRuntimeLog(category: .rule, source: .rule, summary: localeStore.ui("logs.ev_node_override", params: ["node": nodeName, "policy": localeStore.ui(policyKey)]))
+        appendRuntimeLog(category: .rule, source: .rule, summary: localeStore.ui(_Uk.logs_ev_node_override, "node", nodeName, "policy", localeStore.ui(policyKey)))
         guard status?.selectedOutbound == nodeName else { return (false, nil) }
         let fb = policy == .ruleOnly ? userNodes.first(where: { $0.name != nodeName && !$0.isInfoPlaceholder && overridePolicy(for: $0.name) != .ruleOnly })?.name : nil
         return (true, fb)
@@ -172,7 +172,7 @@ public extension AppViewModel {
 
         let policy = overridePolicy(for: outboundName)
         if policy == .ruleOnly {
-            let notice = localeStore.ui("inspector.override_rule_only_notice", params: ["node": outboundName])
+            let notice = localeStore.ui(_Uk.inspector_override_rule_only_notice, "node", outboundName)
             showToast(notice, tone: .info, logToRuntime: false)
             appendRuntimeLog(category: .rule, source: .rule, summary: notice)
             return
@@ -204,7 +204,7 @@ public extension AppViewModel {
         appendRuntimeLog(
             category: .connection,
             source: .connection,
-            summary: localeStore.ui("logs.ev_node_selected", params: ["node": displayOutboundName(outboundName)])
+            summary: localeStore.ui(_Uk.logs_ev_node_selected, "node", displayOutboundName(outboundName))
         )
         await refreshIfChanged(force: true)
     }
@@ -247,7 +247,7 @@ public extension AppViewModel {
 
         subscriptions = decoded.subscriptions
         if decoded.subscriptions.isEmpty {
-            let notice = localeStore.ui("subs.none_configured")
+            let notice = localeStore.ui(_Uk.subs_none_configured)
             showToast(notice, tone: .info, logToRuntime: true)
             return
         }
@@ -265,10 +265,7 @@ public extension AppViewModel {
                 appendRuntimeLog(
                     category: .connection,
                     source: .system,
-                    summary: localeStore.ui(
-                        "logs.ev_sub_refreshed",
-                        params: ["group": sub.group, "count": "\(res.importedCount)"]
-                    ),
+                    summary: localeStore.ui(_Uk.logs_ev_sub_refreshed, "group", sub.group, "count", "\(res.importedCount)"),
                     detail: sub.urlHost
                 )
             } else {
@@ -276,23 +273,20 @@ public extension AppViewModel {
                 appendRuntimeLog(
                     category: .warning,
                     source: .system,
-                    summary: localeStore.ui(
-                        "logs.ev_sub_refresh_failed",
-                        params: ["group": sub.group, "error": localeStore.renderEnvelopeMessage(refEnv)]
-                    )
+                    summary: localeStore.ui(_Uk.logs_ev_sub_refresh_failed, "group", sub.group, "error", localeStore.renderEnvelopeMessage(refEnv))
                 )
             }
         }
 
         if failedSubs > 0 {
             showToast(
-                localeStore.ui("subs.refresh_failed", params: ["count": "\(failedSubs)"]),
+                localeStore.ui(_Uk.subs_refresh_failed, "count", "\(failedSubs)"),
                 tone: .error,
                 logToRuntime: false
             )
         } else {
             showToast(
-                localeStore.ui("subs.refreshed", params: ["subs": "\(refreshedSubs)", "nodes": "\(totalImported)"]),
+                localeStore.ui(_Uk.subs_refreshed, "subs", "\(refreshedSubs)", "nodes", "\(totalImported)"),
                 tone: .success,
                 logToRuntime: false
             )

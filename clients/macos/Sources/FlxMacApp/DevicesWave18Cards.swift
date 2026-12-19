@@ -9,44 +9,33 @@ import SwiftUI
 @MainActor @inline(never)
 func DevicesFirewallBannerCard(viewModel: AppViewModel, palette: FlxCraftPalette, localeStore: GlobalLocaleStore) -> AnyView {
     if viewModel.showFirewallClearedBanner {
-        return flxHList(spacing: 8, [
-            CraftStatusDot(color: palette.statusGreen, size: 6.5),
-            flxUi(localeStore, "fw.cleared_title", 12.5, .medium, palette.statusGreen),
-            flxSpacer(4)
-        ]).flxPad(14, 11).craftElevatedCard(palette: palette)
+        return flxH3(8, palette.dot(28, 6.5), palette.u(localeStore, _Uk.fw_cleared_title, _fs(25, 1, 28)), flxSpacer(4)).flxCard(palette, 14, 11)
     }
     guard let diag = viewModel.firewallDiagnosis, diag.status == .blocked else { return AnyView(EmptyView()) }
     var rows: [AnyView] = [
-        flxHL(8, [
-            CraftStatusDot(color: palette.statusAmber, size: 6.5),
-            flxUi(localeStore, "fw.blocked_title", 13, .semibold, palette.textPrimary),
-            flxSpacer(8)
-        ])
+        flxH3(8, palette.dot(29, 6.5), palette.u(localeStore, _Uk.fw_blocked_title, _fs(26, 2, 21)), flxSpacer(8))
     ]
     if !diag.summary.isEmpty {
-        rows.append(flxText(diag.summary, 11.5, .regular, palette.textSecondary).flxWrap())
+        rows.append(palette.t(diag.summary, _fs(23, 0, 22, 2)))
     }
     if !diag.guidanceSteps.isEmpty {
         rows.append(flxVL(4, diag.guidanceSteps.map { step in
             flxHList(alignment: .top, spacing: 6, [
-                flxText("\(step.step).", 11, .semibold, palette.textTertiary, .monospaced).flxFrame(width: 14, alignment: .trailing).ltrTechnicalField(),
-                flxText(step.text, 11.5, .regular, palette.textSecondary).flxWrap()
+                palette.m("\(step.step).", _fs(22, 2, 23)).flxFrame(width: 14, alignment: .trailing).ltrTechnicalField(),
+                palette.t(step.text, _fs(23, 0, 22, 2))
             ])
         }))
     }
     var btns: [AnyView] = []
     if let rawLink = diag.settingsDeepLink, FlxPermissionDeepLink.isAllowed(rawLink) {
-        btns.append(CraftBorderedButton(title: localeStore.ui("fw.open_settings"), systemImage: "gearshape", height: 28, horizontalPadding: 10, palette: palette) {
+        btns.append(palette.ub(localeStore, _Uk.fw_open_settings, "gearshape", _bf(28, 10, 24, false, false)) {
             _ = viewModel.permissionCenter.openValidatedDeepLink(rawLink)
         })
     }
-    btns.append(CraftBorderedButton(
-        title: localeStore.ui(viewModel.isRecheckingFirewall ? "fw.rechecking" : "fw.recheck"),
-        systemImage: "arrow.clockwise", height: 28, horizontalPadding: 10, palette: palette, disabled: viewModel.isRecheckingFirewall
-    ) { flxTask { _ = await viewModel.recheckFirewall() } })
+    btns.append(palette.bt(localeStore.ui(viewModel.isRecheckingFirewall ? "fw.rechecking" : "fw.recheck"), "arrow.clockwise", _bf(28, 10, 24, false, viewModel.isRecheckingFirewall)) { _ = await viewModel.recheckFirewall() })
     btns.append(flxSpacer())
-    rows.append(flxHList(spacing: 8, btns))
-    return flxVL(10, rows).flxPad(14).craftElevatedCard(palette: palette)
+    rows.append(flxHL(8, btns))
+    return flxVL(10, rows).flxCard(palette, 14, 14)
 }
 
 /// First-time pairing approval card shown on `DevicesView` when incoming requests await human consent.
@@ -55,31 +44,11 @@ func DevicesPendingApprovalsCard(viewModel: AppViewModel, palette: FlxCraftPalet
     guard !viewModel.pendingPairRequests.isEmpty else { return AnyView(EmptyView()) }
     var rows: [AnyView] = []
     for (idx, req) in viewModel.pendingPairRequests.enumerated() {
-        if idx > 0 { rows.append(flxDivider(palette.hairline)) }
-        rows.append(flxHL(10, [
-            flxVL(2, [
-                flxText(req.deviceName, 13, .medium, palette.textPrimary).flxLineLimit(1),
-                flxText(String(req.pubkeyFingerprint.prefix(20)), 10.5, .regular, palette.textTertiary, .monospaced).flxLineLimit(1).ltrTechnicalField()
-            ]),
-            flxSpacer(8),
-            CraftBorderedButton(title: localeStore.ui("devices.reject"), height: 26, horizontalPadding: 10, palette: palette, disabled: viewModel.isMutatingPeerLifecycle) {
-                flxTask { await viewModel.rejectPairRequest(req) }
-            },
-            CraftPrimaryButton(title: localeStore.ui("devices.approve_trust"), height: 26, horizontalPadding: 10, fontSize: 11.5, palette: palette, disabled: viewModel.isMutatingPeerLifecycle) {
-                flxTask { _ = await viewModel.approvePairRequest(req) }
-            }
-        ]).flxPad(.vertical, 8))
+        if idx > 0 { rows.append(palette.div()) }
+        rows.append(flxH4(10, flxV2(2, palette.t(req.deviceName, _fs(26, 1, 21, 1)), palette.m(String(req.pubkeyFingerprint.prefix(20)), _fs(21, 0, 23, 5))), flxSpacer(8), palette.ubt(localeStore, _Uk.devices_reject, nil, _bf(26, 10, 24, false, viewModel.isMutatingPeerLifecycle)) { await viewModel.rejectPairRequest(req) }, palette.upbt(localeStore, _Uk.devices_approve_trust, nil, _bf(26, 10, 23, false, viewModel.isMutatingPeerLifecycle)) { _ = await viewModel.approvePairRequest(req) }).flxPad(.vertical, 8))
     }
-    return flxVL(10, [
-        flxHList(spacing: 6, [
-            CraftStatusDot(color: palette.statusAmber),
-            flxUi(localeStore, "devices.pending_title", 13, .semibold, palette.textPrimary),
-            flxText("\(viewModel.pendingPairRequests.count)", 11, .semibold, palette.statusAmber, .monospaced)
-                .flxPadH(6).flxFrame(height: 18).craftCapsuleBg(palette.badgeFill).ltrTechnicalField(),
-            flxSpacer()
-        ]),
-        flxVList(spacing: 0, rows)
-    ]).flxPad(14).craftElevatedCard(palette: palette)
+    return flxV2(10, flxH4(6, palette.dot(29), palette.u(localeStore, _Uk.devices_pending_title, _fs(26, 2, 21)), palette.m("\(viewModel.pendingPairRequests.count)", _fs(22, 2, 29))
+                .flxPadH(6).flxFrame(height: 18).craftCapsuleBg(palette.badgeFill).ltrTechnicalField(), flxSpacer()), flxVC(0, rows)).flxCard(palette, 14, 14)
 }
 
 /// Right-stage selected device card & Share Egress toggle for `DevicesView`.
@@ -95,87 +64,55 @@ func DevicesSelectedDeviceCard(
     let deviceHeaderInfo: AnyView
     if let device = selectedDevice {
         var meta: [AnyView] = [
-            flxText(DevicesDisplayHelper.statusLabel(device, localeStore: localeStore), 12, .regular, palette.textSecondary).flxLineLimit(1).flxNoWrap(),
-            flxText("·", 12, .regular, palette.textTertiary)
+            palette.t(DevicesDisplayHelper.statusLabel(device, localeStore: localeStore), _fs(24, 0, 22, 9)),
+            palette.t("·", _fs(24, 0, 23))
         ]
         if device.isConnected {
             meta.append(
-                flxNumericText(viewModel.meshDevicePathSummary(for: device), 12, .regular, palette.textSecondary)
+                palette.n(viewModel.meshDevicePathSummary(for: device), _fs(24, 0, 22))
                     .flxLineLimit(1).flxNoWrap().ltrTechnicalField()
             )
         } else {
-            meta.append(flxUi(localeStore, "devices.trust_retained", 12, .regular, palette.textSecondary).flxLineLimit(1).flxNoWrap())
+            meta.append(palette.u(localeStore, _Uk.devices_trust_retained, _fs(24, 0, 22, 9)))
         }
-        deviceHeaderInfo = flxVL(4, [
-            flxHList(spacing: 8, [
-                flxText(device.name, 20, .semibold, palette.textPrimary).flxTrack(-0.35).flxLineLimit(1).flxNoWrap(),
-                CraftStatusDot(color: DevicesDisplayHelper.statusColor(device, palette: palette), size: 6)
-            ]),
-            flxHList(spacing: 7, meta).flxNoWrap()
-        ])
+        deviceHeaderInfo = flxV2(4, flxH2(8, palette.t(device.name, _fs(40, 2, 21)).flxTrack(-0.35).flxLineLimit(1).flxNoWrap(), CraftStatusDot(color: DevicesDisplayHelper.statusColor(device, palette: palette), size: 6)), flxHL(7, meta).flxNoWrap())
     } else {
-        deviceHeaderInfo = flxVL(4, [
-            flxUi(localeStore, "devices.title", 19, .semibold, palette.textPrimary).flxTrack(-0.3).flxLineLimit(1).flxNoWrap(),
-            flxUi(localeStore, "devices.empty_hint", 12, .regular, palette.textSecondary).flxLineLimit(1)
-        ])
+        deviceHeaderInfo = flxV2(4, palette.u(localeStore, _Uk.devices_title, _fs(38, 2, 21)).flxTrack(-0.3).flxLineLimit(1).flxNoWrap(), palette.u(localeStore, "devices.empty_hint", _fs(24, 0, 22, 1)))
     }
 
     var btns: [AnyView] = []
     if let device = selectedDevice {
         if device.isConnected {
-            btns.append(CraftBorderedButton(title: localeStore.ui("devices.disconnect"), systemImage: "bolt.slash", height: 28, horizontalPadding: 12, palette: palette, disabled: viewModel.isMutatingPeerLifecycle) {
-                flxTask { _ = await viewModel.disconnectTrustedPeer(peerId: device.id) }
-            })
+            btns.append(palette.ubt(localeStore, _Uk.devices_disconnect, "bolt.slash", _bf(28, 12, 24, false, viewModel.isMutatingPeerLifecycle)) { _ = await viewModel.disconnectTrustedPeer(peerId: device.id) })
         } else {
-            btns.append(CraftPrimaryButton(title: localeStore.ui("devices.reconnect"), systemImage: "arrow.triangle.2.circlepath", height: 28, horizontalPadding: 12, fontSize: 12, palette: palette, disabled: viewModel.isMutatingPeerLifecycle) {
-                flxTask { _ = await viewModel.reconnectTrustedPeer(peerId: device.id) }
-            })
+            btns.append(palette.upbt(localeStore, _Uk.devices_reconnect, "arrow.triangle.2.circlepath", _bf(28, 12, 24, false, viewModel.isMutatingPeerLifecycle)) { _ = await viewModel.reconnectTrustedPeer(peerId: device.id) })
         }
-        btns.append(CraftBorderedButton(title: localeStore.ui("devices.enter_code_btn"), systemImage: "keyboard", height: 28, horizontalPadding: 12, palette: palette) { onOpenPair(true) })
-        btns.append(CraftBorderedButton(title: localeStore.ui("devices.pair_btn"), systemImage: "qrcode", height: 28, horizontalPadding: 12, palette: palette) { onOpenPair(false) })
+        btns.append(palette.ub(localeStore, "devices.enter_code_btn", "keyboard") { onOpenPair(true) })
+        btns.append(palette.ub(localeStore, _Uk.devices_pair_btn, "qrcode") { onOpenPair(false) })
     } else {
-        btns.append(CraftBorderedButton(title: localeStore.ui("devices.enter_code_btn"), systemImage: "keyboard", height: 30, horizontalPadding: 12, palette: palette) { onOpenPair(true) })
-        btns.append(CraftPrimaryButton(title: localeStore.ui("devices.pair_my_device_cta"), systemImage: "qrcode", height: 30, horizontalPadding: 12, fontSize: 12, palette: palette) { onOpenPair(false) })
+        btns.append(palette.ub(localeStore, "devices.enter_code_btn", "keyboard", _bf(30, 12, 24, false, false)) { onOpenPair(true) })
+        btns.append(palette.upb(localeStore, "devices.pair_my_device_cta", "qrcode", _bf(30, 12, 24, false, false)) { onOpenPair(false) })
     }
-    let deviceActionButtons = flxHList(spacing: 6, btns).flxNoWrap()
+    let deviceActionButtons = flxHL(6, btns).flxNoWrap()
 
     var cardRows: [AnyView] = [
         AnyView(ViewThatFits(in: .horizontal) {
-            flxHL(10, [deviceHeaderInfo, flxSpacer(8), deviceActionButtons])
-            flxVL(10, [deviceHeaderInfo, deviceActionButtons])
+            flxH3(10, deviceHeaderInfo, flxSpacer(8), deviceActionButtons)
+            flxV2(10, deviceHeaderInfo, deviceActionButtons)
         })
     ]
     if let device = selectedDevice {
-        cardRows.append(flxDivider(palette.hairline))
-        cardRows.append(flxVL(8, [
-            flxHL(8, [
-                flxUi(localeStore, "devices.realtime_path_label", 12, .regular, palette.textSecondary).flxLineLimit(1),
-                flxSpacer(8),
-                CraftStatusDot(color: DevicesDisplayHelper.statusColor(device, palette: palette), size: 5.5),
-                flxNumericText(viewModel.meshDevicePathSummary(for: device), 12, .medium, palette.textPrimary)
-                    .flxLineLimit(1).ltrTechnicalField()
-            ]),
-            flxHL(8, [
-                flxUi(localeStore, "devices.circle_egress_label", 12, .regular, palette.textSecondary).flxLineLimit(1),
-                flxSpacer(8),
-                flxText(viewModel.meshCircleEgressSummary(), 12, .medium, shareEnabled || viewModel.activeSelectedCircle?.isVpnShareEnabled == true ? palette.textPrimary : palette.textSecondary)
-                    .flxLineLimit(1, trunc: .tail)
-            ])
-        ]))
+        cardRows.append(palette.div())
+        cardRows.append(flxV2(8, flxH4(8, palette.u(localeStore, _Uk.devices_realtime_path_label, _fs(24, 0, 22, 1)), flxSpacer(8), CraftStatusDot(color: DevicesDisplayHelper.statusColor(device, palette: palette), size: 5.5), palette.n(viewModel.meshDevicePathSummary(for: device), _fs(24, 1, 21))
+                    .flxLineLimit(1).ltrTechnicalField()), flxH3(8, palette.u(localeStore, _Uk.devices_circle_egress_label, _fs(24, 0, 22, 1)), flxSpacer(8), flxText(viewModel.meshCircleEgressSummary(), 12, .medium, shareEnabled || viewModel.activeSelectedCircle?.isVpnShareEnabled == true ? palette.textPrimary : palette.textSecondary)
+                    .flxLineLimit(1, trunc: .tail))))
     }
-    cardRows.append(flxDivider(palette.hairline))
-    cardRows.append(flxHL(12, [
-        flxVL(2, [
-            flxUi(localeStore, "devices.share_toggle", 13, .medium, palette.textPrimary),
-            flxUi(localeStore, "devices.share_hint", 11.5, .regular, palette.textSecondary)
-        ]),
-        flxSpacer(8),
-        CraftToggleSwitch(isOn: shareEnabled, activeColor: palette.accent, palette: palette, disabled: viewModel.isUpdatingLiquidPolicy) { next in
+    cardRows.append(palette.div())
+    cardRows.append(flxH3(12, flxV2(2, palette.u(localeStore, _Uk.devices_share_toggle, _fs(26, 1, 21)), palette.u(localeStore, _Uk.devices_share_hint, _fs(23, 0, 22))), flxSpacer(8), CraftToggleSwitch(isOn: shareEnabled, activeColor: palette.accent, palette: palette, disabled: viewModel.isUpdatingLiquidPolicy) { next in
             let apply: @MainActor () -> Void = { flxTask { await viewModel.setShareEgressPolicy(next ? .auto : .off) } }
             if next { viewModel.requestLocalNetworkActionFromUI(apply) } else { apply() }
-        }.flxHelp(localeStore.ui("help.share_egress"))
-    ]))
-    return flxVL(14, cardRows).flxPad(16).craftElevatedCard(palette: palette)
+        }.flxHelp(localeStore.ui(_Uk.help_share_egress))))
+    return flxVL(14, cardRows).flxCard(palette, 16, 16)
 }
 
 /// Centered single-focus zero-device empty state for `DevicesView` (Phase 2):
@@ -191,57 +128,32 @@ func DevicesZeroEmptyStateView(
     var topBanners: [AnyView] = []
     if let err = viewModel.liquidError, !err.isEmpty {
         topBanners.append(
-            flxHList(spacing: 8, [
-                CraftStatusDot(color: palette.statusRed),
-                flxText(err, 12, .medium, palette.textPrimary).flxLineLimit(1),
-                flxSpacer(6),
-                _flxPlainBtn(flxIcon("xmark", 10, .semibold, palette.textTertiary).flxFrame(width: 20, height: 20)) {
+            flxH4(8, palette.dot(30), palette.t(err, _fs(24, 1, 21, 1)), flxSpacer(6), _flxPlainBtn(palette.ic("xmark", _fs(20, 2, 23)).flxFrame(width: 20, height: 20)) {
                     viewModel.liquidError = nil
-                }
-            ]).flxPadH(14).flxFrame(height: 36).craftElevatedCard(palette: palette, cornerRadius: 10)
+                }).flxPadH(14).flxFrame(height: 36).craftElevatedCard(palette: palette, cornerRadius: 10)
         )
     }
     if viewModel.firewallDiagnosis?.status == .blocked || viewModel.showFirewallClearedBanner {
         topBanners.append(DevicesFirewallBannerCard(viewModel: viewModel, palette: palette, localeStore: localeStore))
     }
-    let centerGuide = flxVList(spacing: 14, [
-        flxIcon("laptopcomputer.and.iphone", 20, .light, palette.textSecondary)
+    let centerGuide = flxVC3(14, palette.ic("laptopcomputer.and.iphone", _fs(40, 4, 22))
             .flxFrame(width: 48, height: 48)
-            .craftBoxSurface(fill: palette.cardSurface, border: palette.cardBorder, radius: 12),
-        flxVList(spacing: 4, [
-            flxUi(localeStore, "devices.empty_title", 16, .semibold, palette.textPrimary),
-            flxUi(localeStore, "devices.empty_hint", 12.5, .regular, palette.textSecondary)
-                .flxTextAlign(.center).flxFlexFrame(maxWidth: 340)
-        ]),
-        flxVList(spacing: 10, [
-            CraftPrimaryButton(
-                title: localeStore.ui("devices.pair_scan_cta"),
-                systemImage: "qrcode",
-                height: 32,
-                horizontalPadding: 16,
-                fontSize: 12.5,
-                palette: palette
-            ) { onOpenPair(false) },
-            _flxPlainBtn(
-                flxUi(localeStore, "devices.enter_code_btn", 12, .medium, palette.textSecondary)
+            .flxBox(palette, 3, 5, 12), flxVC2(4, palette.u(localeStore, "devices.empty_title", _fs(32, 2, 21)), palette.u(localeStore, "devices.empty_hint", _fs(25, 0, 22))
+                .flxTextAlign(.center).flxFlexFrame(maxWidth: 340)), flxVC2(10, palette.upb(localeStore, "devices.pair_scan_cta", "qrcode", _bf(32, 16, 25, false, false)) { onOpenPair(false) }, _flxPlainBtn(
+                palette.u(localeStore, "devices.enter_code_btn", _fs(24, 1, 22))
                     .flxPadH(8).flxFrame(height: 24)
-            ) { onOpenPair(true) }
-        ]).flxPad(.top, 2)
-    ])
+            ) { onOpenPair(true) }).flxPad(.top, 2))
     .flxFill()
 
     if topBanners.isEmpty {
         return centerGuide.flxFillBg(palette.stage)
     }
-    return flxVL(12, [
-        flxVL(10, topBanners).flxPad(.top, 38).flxPadH(24),
-        centerGuide
-    ]).flxFill().flxFillBg(palette.stage)
+    return flxV2(12, flxVL(10, topBanners).flxPad(.top, 38).flxPadH(24), centerGuide).flxFill().flxFillBg(palette.stage)
 }
 
 enum DevicesDisplayHelper {
     static func symbol(for hostname: String) -> String {
-        let lower = hostname.lowercased()
+        let lower = _flxLow(hostname)
         if lower.contains("iphone") || lower.contains("phone") { return "iphone" }
         if lower.contains("ipad") || lower.contains("tablet") { return "ipad" }
         if lower.contains("apple tv") || lower.contains("appletv") || isTvHostname(lower) { return "tv" }
@@ -274,24 +186,24 @@ enum DevicesDisplayHelper {
 
     @MainActor
     static func statusLabel(_ device: UnifiedMeshDevice, localeStore: GlobalLocaleStore) -> String {
-        guard device.isConnected else { return localeStore.ui("devices.disconnected") }
-        if device.linkTruth.isVerified { return localeStore.ui("devices.online") }
+        guard device.isConnected else { return localeStore.ui(_Uk.devices_disconnected) }
+        if device.linkTruth.isVerified { return localeStore.ui(_Uk.devices_online) }
         return localeStore.ui(device.linkTruth == .offline ? "devices.offline" : "devices.connecting")
     }
 
     @MainActor
     static func subtitleLabel(_ device: UnifiedMeshDevice, localeStore: GlobalLocaleStore) -> String {
-        device.isConnected ? pathLabel(device.linkTruth, localeStore: localeStore) : localeStore.ui("devices.disconnected")
+        device.isConnected ? pathLabel(device.linkTruth, localeStore: localeStore) : localeStore.ui(_Uk.devices_disconnected)
     }
 
     @MainActor
     static func pathLabel(_ truth: MeshLinkTruth, localeStore: GlobalLocaleStore) -> String {
         switch truth {
-        case .directVerified: return localeStore.ui("devices.path_direct")
-        case .relayedVerified: return localeStore.ui("devices.path_relayed")
-        case .degraded: return localeStore.ui("devices.path_degraded")
-        case .offline: return localeStore.ui("devices.offline")
-        case .connecting, .pendingVerify: return localeStore.ui("devices.path_pending")
+        case .directVerified: return localeStore.ui(_Uk.devices_path_direct)
+        case .relayedVerified: return localeStore.ui(_Uk.devices_path_relayed)
+        case .degraded: return localeStore.ui(_Uk.devices_path_degraded)
+        case .offline: return localeStore.ui(_Uk.devices_offline)
+        case .connecting, .pendingVerify: return localeStore.ui(_Uk.devices_path_pending)
         }
     }
 }

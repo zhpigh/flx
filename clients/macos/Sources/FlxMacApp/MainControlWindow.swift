@@ -56,16 +56,9 @@ struct MainControlWindow: View {
                 .transition(.move(edge: .top).combined(with: .opacity)).flxAny()
         } ?? AnyView(EmptyView())
         var stageZ: [AnyView] = [
-            flxVList(spacing: 0, [
-                Wave30CrashBanner.view(viewModel: viewModel, palette: palette, localeStore: localeStore),
-                onDemandAiBanner,
-                detailContent.flxFill()
-            ])
+            flxVC3(0, Wave30CrashBanner.view(viewModel: viewModel, palette: palette, localeStore: localeStore), onDemandAiBanner, detailContent.flxFill())
             .flxFill().flxFillBg(palette.stage)
-            .flxOverlay(alignment: .top, flxVList(spacing: 8, [
-                IcebergSettingsUI.deadManBannerOverlay(viewModel: viewModel, localeStore: localeStore, palette: palette),
-                toastBanner
-            ]))
+            .flxOverlay(alignment: .top, flxVC2(8, IcebergSettingsUI.deadManBannerOverlay(viewModel: viewModel, localeStore: localeStore, palette: palette), toastBanner))
             .flxOverlay(alignment: .bottomTrailing, IcebergSettingsUI.undoToastOverlay(viewModel: viewModel, localeStore: localeStore, palette: palette))
             .animation(.easeInOut(duration: 0.18), value: viewModel.visibleToastForCurrentPage?.id).flxAny()
         ]
@@ -86,11 +79,7 @@ struct MainControlWindow: View {
         }
 
         let vm = viewModel, tc = themeController, loc = localeStore
-        return flxHList(spacing: 0, [
-            leftSlimRail.flxFrame(width: isRailCollapsed ? 68 : 152).flxFlexFrame(maxHeight: .infinity).flxFillBg(palette.rail),
-            Rectangle().fill(palette.hairline).flxFrame(width: 0.5).flxFlexFrame(maxHeight: .infinity),
-            flxZList(alignment: .center, stageZ).flxFill()
-        ])
+        return flxH3(0, leftSlimRail.flxFrame(width: isRailCollapsed ? 68 : 152).flxFlexFrame(maxHeight: .infinity).flxFillBg(palette.rail), Rectangle().fill(palette.hairline).flxFrame(width: 0.5).flxFlexFrame(maxHeight: .infinity), flxZList(alignment: .center, stageZ).flxFill())
         .ignoresSafeArea(.container, edges: .top).flxAny()
         .flxFlexFrame(minWidth: 780, minHeight: 520)
         .flxSheet($viewModel.isAddSheetPresented) { AnyView(AddNodeSheetView(viewModel: vm, themeController: tc, localeStore: loc)) }
@@ -101,9 +90,9 @@ struct MainControlWindow: View {
         .flxSheet($viewModel.isPairSheetPresented, onDismiss: { vm.clearPairingCode() }) {
             AnyView(PairDeviceSheetView(viewModel: vm, themeController: tc, localeStore: loc))
         }
-        .flxSheet($viewModel.wave3031.isFeedbackSheetPresented) { AnyView(FeedbackSheetView(viewModel: vm, themeController: tc, localeStore: loc)) }
-        .flxSheet($viewModel.wave3031.isGroupSheetPresented) { AnyView(OutboundGroupSheetView(viewModel: vm, themeController: tc, localeStore: loc)) }
-        .flxSheet($viewModel.wave3031.isNewCircleSheetPresented) { AnyView(NewCircleSheetView(viewModel: vm, themeController: tc, localeStore: loc)) }
+        .flxSheet(Binding(get: { vm.wave3031.isFeedbackSheetPresented }, set: { vm.wave3031.isFeedbackSheetPresented = $0 })) { AnyView(FeedbackSheetView(viewModel: vm, themeController: tc, localeStore: loc)) }
+        .flxSheet(Binding(get: { vm.wave3031.isGroupSheetPresented }, set: { vm.wave3031.isGroupSheetPresented = $0 })) { AnyView(OutboundGroupSheetView(viewModel: vm, themeController: tc, localeStore: loc)) }
+        .flxSheet(Binding(get: { vm.wave3031.isNewCircleSheetPresented }, set: { vm.wave3031.isNewCircleSheetPresented = $0 })) { AnyView(NewCircleSheetView(viewModel: vm, themeController: tc, localeStore: loc)) }
         .background { if attachWindowZeroFouc { WindowZeroFoucHelper(themeController: tc) } }
         .environment(\.layoutDirection, layoutDir)
         .preferredColorScheme(themeController.preference.preferredColorScheme)
@@ -124,18 +113,19 @@ struct MainControlWindow: View {
             ? railToggleButton
                 .flxFlexFrame(maxWidth: .infinity, alignment: .center)
                 .flxPad(.top, 40).flxPad(.bottom, 14)
-            : flxHList(spacing: 7, [
+            : flxH4(
+                7,
                 FlxBrandMark(size: 24, isDark: palette.isDark).flxAny(),
                 flxText(localeStore.ui("app.title"), 13.5, .semibold, palette.textPrimary).flxTrack(-0.25),
                 flxSpacer(0),
                 railToggleButton
-            ])
+            )
             .flxFillWLead()
             .flxPad(.top, 40).flxPad(.leading, 12).flxPad(.trailing, 8).flxPad(.bottom, 14)
         let bottomItems: [AnyView] = [
             railNavButton(
                 id: AppPage.settings.rawValue,
-                title: localeStore.ui("nav.settings"),
+                title: localeStore.ui(_Uk.nav_settings),
                 symbol: "gearshape",
                 isSelected: viewModel.icebergState.isSettingsWindowPresented,
                 badgeDot: viewModel.totalActiveAiGovernanceCount > 0 ? palette.statusAmber : nil
@@ -145,7 +135,7 @@ struct MainControlWindow: View {
         ]
         return flxVList(alignment: isRailCollapsed ? .center : .leading, spacing: 0, [
             brandHdr,
-            flxVList(spacing: 4, primaryPages.map { page in
+            flxVC(4, primaryPages.map { page in
                 railNavButton(
                     id: page.rawValue, title: localeStore.ui(titleKey(for: page)), symbol: iconName(for: page),
                     isSelected: !viewModel.liveConnState.isSheetPresented && viewModel.activePage == page,
@@ -153,7 +143,7 @@ struct MainControlWindow: View {
                 ) { viewModel.selectPage(page) }
             }).flxPadH(isRailCollapsed ? 8 : 10),
             flxSpacer(16),
-            flxVList(spacing: 4, bottomItems).flxPadH(isRailCollapsed ? 8 : 10).flxPad(.bottom, 14)
+            flxVC(4, bottomItems).flxPadH(isRailCollapsed ? 8 : 10).flxPad(.bottom, 14)
         ])
     }
 
@@ -176,7 +166,7 @@ struct MainControlWindow: View {
             if let badgeDot { items.append(CraftStatusDot(color: badgeDot)) }
         }
         return _flxPlainBtn(
-            flxHList(spacing: 9, items)
+            flxHL(9, items)
                 .flxFlexFrame(maxWidth: .infinity, alignment: isRailCollapsed ? .center : .leading)
                 .flxPadH(isRailCollapsed ? 0 : 10).flxFrame(height: 32)
                 .craftBg(isSelected ? palette.rowSelectedFill : (isHovered ? palette.rowHoverFill : .clear), radius: 8).flxShapeRR(8),
@@ -213,15 +203,15 @@ struct MainControlWindow: View {
 
     private var onDemandAiBanner: AnyView {
         guard viewModel.brainState.aiRequiredNoticeVisible else { return AnyView(EmptyView()) }
-        return flxHList(spacing: 8, [
-            flxIcon("sparkles", 12, .medium, palette.textSecondary),
-            flxUi(localeStore, "brain.ondemand.notice", 12, .medium, palette.textPrimary).flxLineLimit(1, trunc: .tail),
+        return flxHL(8, [
+            palette.ic("sparkles", _fs(24, 1, 22)),
+            palette.u(localeStore, _Uk.brain_ondemand_notice, _fs(24, 1, 21)).flxLineLimit(1, trunc: .tail),
             flxSpacer(6),
-            CraftPrimaryButton(title: localeStore.ui("brain.ondemand.go_config"), height: 24, horizontalPadding: 10, fontSize: 11.5, palette: palette) {
+            palette.upb(localeStore, _Uk.brain_ondemand_go_config, nil, _bf(24, 10, 23, false, false)) {
                 viewModel.dismissOnDemandAiNotice()
                 viewModel.openSettings(section: .aiModels)
             },
-            _flxPlainBtn(flxIcon("xmark", 10, .medium, palette.textSecondary).flxFrame(width: 22, height: 22)) {
+            _flxPlainBtn(palette.ic("xmark", _fs(20, 1, 22)).flxFrame(width: 22, height: 22)) {
                 viewModel.dismissOnDemandAiNotice()
             }
         ])

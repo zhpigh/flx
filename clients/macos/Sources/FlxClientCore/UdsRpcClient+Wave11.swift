@@ -29,8 +29,8 @@ public extension FlxRpcTransport {
             "outbound": .string(outbound),
             "enabled": .bool(enabled)
         ]
-        if let id, !id.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { extra["id"] = .string(id) }
-        if let note, !note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { extra["note"] = .string(note) }
+        if let id, !_flxTrim(id).isEmpty { extra["id"] = .string(id) }
+        if let note, !_flxTrim(note).isEmpty { extra["note"] = .string(note) }
         return await _flxCallActor(self, "rules.set", extra, actorKind: actorKind, actorId: actorId, trust: trust, reason: reason, locale: locale)
     }
 
@@ -59,7 +59,7 @@ public extension FlxRpcTransport {
         var payload: [String: JSONValue] = [
             "target": .string(target)
         ]
-        if let app, !app.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+        if let app, !_flxTrim(app).isEmpty {
             payload["app"] = .string(app)
         }
         if !appAncestors.isEmpty {
@@ -68,10 +68,10 @@ public extension FlxRpcTransport {
         if let port, port > 0 {
             payload["port"] = .int(Int64(port))
         }
-        if let path, !path.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+        if let path, !_flxTrim(path).isEmpty {
             payload["path"] = .string(path)
         }
-        if let nodeName, !nodeName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+        if let nodeName, !_flxTrim(nodeName).isEmpty {
             payload["node_name"] = .string(nodeName)
         }
         return await _flxCall(self, "rules.test", .object(payload), locale: locale)

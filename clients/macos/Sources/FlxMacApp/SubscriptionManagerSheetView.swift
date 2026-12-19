@@ -14,67 +14,39 @@ struct SubscriptionManagerSheetView: View {
 
     var body: AnyView {
         let p = palette
-        let header = flxHList(spacing: 8, [
-            flxUi(localeStore, "subs.manager_title", 15, .semibold, p.textPrimary).flxTrack(-0.2),
-            flxSpacer(),
-            CraftBorderedButton(title: localeStore.ui("action.add"), systemImage: "plus", height: 26, horizontalPadding: 10, palette: p) {
+        let header = flxSp2(8, p.u(localeStore, _Uk.subs_manager_title, _fs(30, 2, 21)).flxTrack(-0.2), p.ub(localeStore, _Uk.action_add, "plus", _bf(26, 10, 24, false, false)) {
                 dismiss(); viewModel.lastAddError = nil; viewModel.isAddSheetPresented = true
-            }
-        ])
-        let scrollBody = flxScroll(.vertical, indicators: false, flxVL(14, [
-            subscriptionsSection(p),
-            maintenanceSection(p),
-            SubscriptionShareSectionView(viewModel: viewModel, palette: p, localeStore: localeStore)
-        ])).flxFlexFrame(maxHeight: 420)
-        let footer = flxHList(spacing: 8, [
-            flxSpacer(),
-            AnyView(CraftPrimaryButton(title: localeStore.ui("subs.close"), height: 30, horizontalPadding: 16, fontSize: 12.5, palette: p) { dismiss() }.keyboardShortcut(.cancelAction))
-        ])
-        return flxVL(14, [header, scrollBody, footer])
+            })
+        let scrollBody = flxScroll(.vertical, indicators: false, flxV3(14, subscriptionsSection(p), maintenanceSection(p), SubscriptionShareSectionView(viewModel: viewModel, palette: p, localeStore: localeStore))).flxFlexFrame(maxHeight: 420)
+        let footer = flxH2(8, flxSpacer(), AnyView(p.upb(localeStore, _Uk.subs_close, nil, _bf(30, 16, 25, false, false)) { dismiss() }.keyboardShortcut(.cancelAction)))
+        return flxV3(14, header, scrollBody, footer)
             .flxPad(20).flxFrame(width: 484).flxFillBg(p.stage)
-            .flxOnAppear {
-                flxTask {
+            .flxOnAppearTask {
                     await viewModel.refreshSubscriptionsList()
                     await viewModel.fetchPeerSubscriptionSummaries()
                 }
-            }
     }
 
     @inline(never)
     private func subscriptionsSection(_ p: FlxCraftPalette) -> AnyView {
         let listCard: AnyView = viewModel.subscriptions.isEmpty
-            ? flxUi(localeStore, "subs.empty", 12, .regular, p.textSecondary).flxFillWLead().flxPad(14).craftElevatedCard(palette: p, cornerRadius: 10)
-            : flxVList(spacing: 0, viewModel.subscriptions.enumerated().flatMap { idx, sub -> [AnyView] in
-                idx > 0 ? [flxDivider(p.hairline), subscriptionRow(sub, p)] : [subscriptionRow(sub, p)]
+            ? p.u(localeStore, _Uk.subs_empty, _fs(24, 0, 22)).flxFillWLead().flxPad(14).craftElevatedCard(palette: p, cornerRadius: 10)
+            : flxVC(0, viewModel.subscriptions.enumerated().flatMap { idx, sub -> [AnyView] in
+                idx > 0 ? [p.div(), subscriptionRow(sub, p)] : [subscriptionRow(sub, p)]
             }).craftElevatedCard(palette: p, cornerRadius: 10)
-        return flxVL(8, [
-            flxUi(localeStore, "subs.list_section", 11.5, .semibold, p.textSecondary), listCard
-        ])
+        return flxV2(8, p.u(localeStore, _Uk.subs_list_section, _fs(23, 2, 22)), listCard)
     }
 
     @inline(never)
     private func subscriptionRow(_ sub: SubscriptionMetaView, _ p: FlxCraftPalette) -> AnyView {
-        var rows: [AnyView] = [flxHL(8, [
-            flxVL(2, [
-                flxHList(spacing: 6, [
-                    flxText(sub.group, 13, .semibold, p.textPrimary).flxLineLimit(1),
-                    flxText(localeStore.ui("subs.node_count", params: ["count": "\(sub.nodeCount)"]), 10.5, .regular, p.textSecondary, .monospaced)
-                        .flxPadH(6).flxFrame(height: 18).craftCapsuleBg(p.badgeFill).ltrTechnicalField()
-                ]),
-                flxText(sub.urlHost, 11, .regular, p.textTertiary, .monospaced).flxLineLimit(1).ltrTechnicalField()
-            ]),
-            flxSpacer(8),
-            CraftBorderedButton(title: localeStore.ui("subs.refresh_one"), systemImage: "arrow.triangle.2.circlepath", height: 26, horizontalPadding: 8, palette: p, disabled: viewModel.isRefreshingSubscriptions || viewModel.isMutatingSubscription) {
-                flxTask { await viewModel.refreshSingleSubscription(group: sub.group) }
-            },
-            CraftBorderedButton(title: localeStore.ui("subs.delete"), systemImage: "trash", destructive: true, height: 26, horizontalPadding: 8, palette: p, disabled: viewModel.isMutatingSubscription) {
+        var rows: [AnyView] = [flxH4(8, flxV2(2, flxH2(6, p.t(sub.group, _fs(26, 2, 21, 1)), p.m(localeStore.ui(_Uk.subs_node_count, "count", "\(sub.nodeCount)"), _fs(21, 0, 22))
+                        .flxPadH(6).flxFrame(height: 18).craftCapsuleBg(p.badgeFill).ltrTechnicalField()), p.m(sub.urlHost, _fs(22, 0, 23, 5))), flxSpacer(8), p.ubt(localeStore, _Uk.subs_refresh_one, "arrow.triangle.2.circlepath", _bf(26, 8, 24, false, viewModel.isRefreshingSubscriptions || viewModel.isMutatingSubscription)) { await viewModel.refreshSingleSubscription(group: sub.group) }, p.ub(localeStore, "subs.delete", "trash", _bf(26, 8, 24, true, viewModel.isMutatingSubscription)) {
                 if CraftConfirmDialog.confirmDestructive(
-                    title: localeStore.ui("subs.delete_confirm_title"),
-                    message: localeStore.ui("subs.delete_confirm_body", params: ["group": sub.group, "count": "\(sub.nodeCount)"]),
-                    confirmTitle: localeStore.ui("subs.delete"), cancelTitle: localeStore.ui("add.cancel")
+                    title: localeStore.ui(_Uk.subs_delete_confirm_title),
+                    message: localeStore.ui(_Uk.subs_delete_confirm_body, "group", sub.group, "count", "\(sub.nodeCount)"),
+                    confirmTitle: localeStore.ui("subs.delete"), cancelTitle: localeStore.ui(_Uk.add_cancel)
                 ) { flxTask { _ = await viewModel.removeSubscription(group: sub.group, removeNodes: true) } }
-            }
-        ])]
+            })]
         if sub.formattedQuota != nil || sub.formattedExpiryDate != nil {
             var qItems: [AnyView] = []
             if let ratio = sub.usageRatio {
@@ -86,10 +58,10 @@ struct SubscriptionManagerSheetView: View {
                 }).flxFrame(height: 4))
             }
             var meta: [AnyView] = []
-            if let quota = sub.formattedQuota { meta.append(flxText(quota, 11, .regular, p.textSecondary, .monospaced).ltrTechnicalField()) }
+            if let quota = sub.formattedQuota { meta.append(p.m(quota, _fs(22, 0, 22, 4))) }
             meta.append(flxSpacer(4))
-            if let exp = sub.formattedExpiryDate { meta.append(flxText(localeStore.ui("subs.expires", params: ["date": exp]), 11, .regular, p.textTertiary, .monospaced).ltrTechnicalField()) }
-            qItems.append(flxHList(spacing: 8, meta))
+            if let exp = sub.formattedExpiryDate { meta.append(p.m(localeStore.ui(_Uk.subs_expires, "date", exp), _fs(22, 0, 23, 4))) }
+            qItems.append(flxHL(8, meta))
             rows.append(flxVL(5, qItems))
         }
         return flxVL(7, rows).flxPad(14, 11)
@@ -100,30 +72,16 @@ struct SubscriptionManagerSheetView: View {
         let manualCount = viewModel.manualUserNodes.count
         let timeoutCount = viewModel.timedOutUserNodes.count
         func row(_ titleKey: String, count: Int, btnKey: String, img: String, destructive: Bool, disabled: Bool, onTap: @escaping () -> Void) -> AnyView {
-            flxHList(spacing: 10, [
-                flxVL(2, [
-                    flxUi(localeStore, titleKey, 12.5, .medium, p.textPrimary),
-                    flxText(localeStore.ui("subs.node_count", params: ["count": "\(count)"]), 11, .regular, p.textTertiary, .monospaced).ltrTechnicalField()
-                ]),
-                flxSpacer(),
-                CraftBorderedButton(title: localeStore.ui(btnKey), systemImage: img, destructive: destructive, height: 26, horizontalPadding: 10, palette: p, disabled: disabled, action: onTap)
-            ]).flxPad(14, 10)
+            flxSp2(10, flxV2(2, p.u(localeStore, titleKey, _fs(25, 1, 21)), p.m(localeStore.ui(_Uk.subs_node_count, "count", "\(count)"), _fs(22, 0, 23, 4))), CraftBorderedButton(title: localeStore.ui(btnKey), systemImage: img, destructive: destructive, height: 26, horizontalPadding: 10, palette: p, disabled: disabled, action: onTap)).flxPad(14, 10)
         }
-        return flxVL(8, [
-            flxUi(localeStore, "subs.maintenance_section", 11.5, .semibold, p.textSecondary),
-            flxVList(spacing: 0, [
-                row("subs.clear_manual", count: manualCount, btnKey: "subs.clear_short", img: "trash", destructive: true, disabled: manualCount == 0 || viewModel.isMutatingSubscription) {
+        return flxV2(8, p.u(localeStore, _Uk.subs_maintenance_section, _fs(23, 2, 22)), flxVC3(0, row("subs.clear_manual", count: manualCount, btnKey: "subs.clear_short", img: "trash", destructive: true, disabled: manualCount == 0 || viewModel.isMutatingSubscription) {
                     if CraftConfirmDialog.confirmDestructive(
-                        title: localeStore.ui("subs.clear_manual_confirm_title"),
-                        message: localeStore.ui("subs.clear_manual_confirm_body", params: ["count": "\(manualCount)"]),
-                        confirmTitle: localeStore.ui("subs.clear_manual"), cancelTitle: localeStore.ui("add.cancel")
+                        title: localeStore.ui(_Uk.subs_clear_manual_confirm_title),
+                        message: localeStore.ui(_Uk.subs_clear_manual_confirm_body, "count", "\(manualCount)"),
+                        confirmTitle: localeStore.ui(_Uk.subs_clear_manual), cancelTitle: localeStore.ui(_Uk.add_cancel)
                     ) { flxTask { _ = await viewModel.removeSubscription(group: "", removeNodes: true) } }
-                },
-                flxDivider(p.hairline),
-                row("subs.clean_timeout", count: timeoutCount, btnKey: "subs.clean_short", img: "bolt.slash", destructive: timeoutCount > 0, disabled: timeoutCount == 0 || viewModel.isMutatingSubscription) {
+                }, p.div(), row("subs.clean_timeout", count: timeoutCount, btnKey: "subs.clean_short", img: "bolt.slash", destructive: timeoutCount > 0, disabled: timeoutCount == 0 || viewModel.isMutatingSubscription) {
                     flxTask { _ = await viewModel.cleanTimedOutNodes() }
-                }
-            ]).craftElevatedCard(palette: p, cornerRadius: 10)
-        ])
+                }).craftElevatedCard(palette: p, cornerRadius: 10))
     }
 }

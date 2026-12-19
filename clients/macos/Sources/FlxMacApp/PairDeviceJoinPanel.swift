@@ -18,7 +18,7 @@ func PairDeviceJoinPanel(
     onCancel: @escaping () -> Void
 ) -> AnyView {
     let submitJoinPairing: () -> Void = {
-        let trimmed = joinInput.wrappedValue.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmed = _flxTrim(joinInput.wrappedValue)
         guard !trimmed.isEmpty, !viewModel.isJoiningPair else { return }
         localNotice.wrappedValue = nil
         flxTask { _ = await viewModel.inspectAndJoinPairingUri(trimmed) }
@@ -27,7 +27,7 @@ func PairDeviceJoinPanel(
         if let text = NSPasteboard.general.string(forType: .string)?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty {
             joinInput.wrappedValue = text; localNotice.wrappedValue = nil; viewModel.pairJoinError = nil
         } else {
-            localNotice.wrappedValue = localeStore.ui("pair.clipboard_empty"); isLocalNoticeError.wrappedValue = true
+            localNotice.wrappedValue = localeStore.ui(_Uk.pair_clipboard_empty); isLocalNoticeError.wrappedValue = true
         }
     }
     let chooseQrImageFile: () -> Void = {
@@ -36,53 +36,41 @@ func PairDeviceJoinPanel(
         guard panel.runModal() == .OK, let url = panel.url else { return }
         do {
             joinInput.wrappedValue = try QrCodeDecoder.decode(fileURL: url)
-            localNotice.wrappedValue = localeStore.ui("add.qr_detected"); isLocalNoticeError.wrappedValue = false; viewModel.pairJoinError = nil
+            localNotice.wrappedValue = localeStore.ui(_Uk.add_qr_detected); isLocalNoticeError.wrappedValue = false; viewModel.pairJoinError = nil
         } catch let err as QrCodeDecoder.DecodeError {
             isLocalNoticeError.wrappedValue = true
             localNotice.wrappedValue = localeStore.ui(err == .imageTooLarge ? "add.qr_too_large" : (err == .unsupportedFormat ? "add.qr_unsupported_file" : "add.qr_not_found"))
         } catch {
-            isLocalNoticeError.wrappedValue = true; localNotice.wrappedValue = localeStore.ui("add.qr_not_found")
+            isLocalNoticeError.wrappedValue = true; localNotice.wrappedValue = localeStore.ui(_Uk.add_qr_not_found)
         }
     }
 
     var rows: [AnyView] = [
-        flxUi(localeStore, "pair.join_hint", 12, .regular, palette.textSecondary).flxWrap(),
-        flxTextField(localeStore.ui("pair.join_placeholder"), text: joinInput, size: 12, design: .monospaced, color: palette.textPrimary, onSubmit: submitJoinPairing)
+        palette.u(localeStore, _Uk.pair_join_hint, _fs(24, 0, 22, 2)),
+        flxTextField(localeStore.ui(_Uk.pair_join_placeholder), text: joinInput, size: 12, design: .monospaced, color: palette.textPrimary, onSubmit: submitJoinPairing)
             .ltrTechnicalField().flxPadH(11).flxFrame(height: 36)
-            .craftBoxSurface(fill: palette.cardSurface, border: palette.cardBorder, radius: 8),
-        flxHList(spacing: 8, [
-            CraftBorderedButton(title: localeStore.ui("pair.paste_clipboard"), systemImage: "doc.on.clipboard", height: 28, horizontalPadding: 10, palette: palette, action: pasteFromClipboard),
-            CraftBorderedButton(title: localeStore.ui("add.choose_qr_image"), systemImage: "photo", height: 28, horizontalPadding: 10, palette: palette, action: chooseQrImageFile),
-            CraftBorderedButton(title: localeStore.ui("add.scan_camera"), systemImage: "qrcode.viewfinder", height: 28, horizontalPadding: 10, palette: palette) { isCameraPresented.wrappedValue = true },
-            flxSpacer()
-        ])
+            .flxBox(palette, 3, 5, 8),
+        flxH4(8, CraftBorderedButton(title: localeStore.ui(_Uk.pair_paste_clipboard), systemImage: "doc.on.clipboard", height: 28, horizontalPadding: 10, palette: palette, action: pasteFromClipboard), CraftBorderedButton(title: localeStore.ui(_Uk.add_choose_qr_image), systemImage: "photo", height: 28, horizontalPadding: 10, palette: palette, action: chooseQrImageFile), palette.ub(localeStore, _Uk.add_scan_camera, "qrcode.viewfinder", _bf(28, 10, 24, false, false)) { isCameraPresented.wrappedValue = true }, flxSpacer())
     ]
     if let verified = viewModel.lastPairInspectResult {
         var vItems: [AnyView] = [
-            flxHList(spacing: 6, [
-                CraftStatusDot(color: palette.statusGreen),
-                flxText(verified.neverExpires == true ? localeStore.ui("pair.join_verified_permanent") : localeStore.ui("pair.join_verified", params: ["secs": "\(verified.expiresInSecs)"]), 12, .medium, palette.statusGreen)
-            ])
+            flxH2(6, palette.dot(28), palette.t(verified.neverExpires == true ? localeStore.ui(_Uk.pair_join_verified_permanent) : localeStore.ui(_Uk.pair_join_verified, "secs", "\(verified.expiresInSecs)"), _fs(24, 1, 28)))
         ]
         if !verified.relayUrl.isEmpty {
-            vItems.append(flxText(localeStore.ui("pair.join_relay_info", params: ["relay": verified.relayUrl]), 11, .regular, palette.textSecondary, .monospaced).flxLineLimit(1, trunc: .middle).ltrTechnicalField())
+            vItems.append(palette.m(localeStore.ui(_Uk.pair_join_relay_info, "relay", verified.relayUrl), _fs(22, 0, 22)).flxLineLimit(1, trunc: .middle).ltrTechnicalField())
         }
         rows.append(flxVL(4, vItems).flxPad(10).flxFillWLead().craftElevatedCard(palette: palette, cornerRadius: 9))
     } else if let err = viewModel.pairJoinError, !err.isEmpty {
-        rows.append(flxHList(spacing: 6, [CraftStatusDot(color: palette.statusRed, size: 5.5), flxText(err, 11.5, .regular, palette.statusRed).flxWrap()]))
+        rows.append(flxH2(6, palette.dot(30, 5.5), palette.t(err, _fs(23, 0, 30, 2))))
     } else if let note = localNotice.wrappedValue, !note.isEmpty {
         let isErr = isLocalNoticeError.wrappedValue
-        rows.append(flxHList(spacing: 6, [CraftStatusDot(color: isErr ? palette.statusRed : palette.statusGreen, size: 5.5), flxText(note, 11.5, .regular, isErr ? palette.statusRed : palette.textSecondary)]))
+        rows.append(flxH2(6, CraftStatusDot(color: isErr ? palette.statusRed : palette.statusGreen, size: 5.5), flxText(note, 11.5, .regular, isErr ? palette.statusRed : palette.textSecondary)))
     }
-    rows.append(flxHList(spacing: 8, [
-        flxSpacer(),
-        AnyView(CraftBorderedButton(title: localeStore.ui("add.cancel"), height: 30, horizontalPadding: 14, palette: palette, action: onCancel).keyboardShortcut(.cancelAction)),
-        AnyView(CraftPrimaryButton(
+    rows.append(flxH3(8, flxSpacer(), AnyView(CraftBorderedButton(title: localeStore.ui(_Uk.add_cancel), height: 30, horizontalPadding: 14, palette: palette, action: onCancel).keyboardShortcut(.cancelAction)), AnyView(CraftPrimaryButton(
             title: localeStore.ui(viewModel.isJoiningPair ? "pair.joining" : "pair.join_btn"),
             height: 30, horizontalPadding: 16, fontSize: 12, palette: palette,
-            disabled: viewModel.isJoiningPair || joinInput.wrappedValue.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+            disabled: viewModel.isJoiningPair || _flxTrim(joinInput.wrappedValue).isEmpty,
             action: submitJoinPairing
-        ).keyboardShortcut(.defaultAction))
-    ]).flxPad(.top, 4))
+        ).keyboardShortcut(.defaultAction))).flxPad(.top, 4))
     return flxVL(12, rows)
 }

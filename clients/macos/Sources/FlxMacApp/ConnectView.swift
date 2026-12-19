@@ -8,119 +8,66 @@ import SwiftUI
 /// - Right stage: unified top action bar (`Test All` / `Refresh Subs` / `Import`),
 ///   primary node detail & integrated node-rules card (`ConnectNodeDetailCard`),
 ///   and concise Subscriptions + collapsible Network Check card (`ConnectSubAndDiagCard`).
-struct ConnectView: View {
-    @ObservedObject var viewModel: AppViewModel
-    @ObservedObject var themeController: ThemeController
-    @ObservedObject var localeStore: GlobalLocaleStore
-    @Binding var middleColumnWidth: CGFloat
-    @Binding var isRailCollapsed: Bool
-
-    @State private var isRulesExpanded: Bool
-
-    init(
-        viewModel: AppViewModel,
-        themeController: ThemeController,
-        localeStore: GlobalLocaleStore,
-        middleColumnWidth: Binding<CGFloat>,
-        isRailCollapsed: Binding<Bool> = .constant(false),
-        initialDetailStripExpanded: Bool = false,
-        initialInspectorPresented: Bool = false
-    ) {
-        self.viewModel = viewModel
-        self.themeController = themeController
-        self.localeStore = localeStore
-        self._middleColumnWidth = middleColumnWidth
-        self._isRailCollapsed = isRailCollapsed
-        let _ = initialDetailStripExpanded
-        self._isRulesExpanded = State(initialValue: initialInspectorPresented)
-    }
-
-    private var palette: FlxCraftPalette {
-        FlxCraftPalette.resolve(themeController.resolvedTheme)
-    }
-
-    var body: AnyView {
-        AnyView(GeometryReader { geo in connectBody(detailWidth: geo.size.width) })
-    }
-
-    @inline(never)
-    private func connectBody(detailWidth: CGFloat) -> AnyView {
-        let metrics = ConnectLayoutMetrics.solve(
-            detailWidth: Double(detailWidth),
-            requestedMiddleWidth: Double(middleColumnWidth),
-            inspectorRequested: false
+@MainActor @inline(never)
+func ConnectView(
+    viewModel: AppViewModel,
+    themeController: ThemeController,
+    localeStore: GlobalLocaleStore,
+    middleColumnWidth: Binding<CGFloat>,
+    isRailCollapsed: Binding<Bool> = .constant(false),
+    initialDetailStripExpanded: Bool = false,
+    initialInspectorPresented: Bool = false
+) -> AnyView {
+    let _ = isRailCollapsed
+    let _ = initialDetailStripExpanded
+    let palette = FlxCraftPalette.resolve(themeController.resolvedTheme)
+    return _flxIntState(initialInspectorPresented ? 1 : 0) { st in
+        let isRulesBinding = Binding<Bool>(
+            get: { st.wrappedValue != 0 },
+            set: { st.wrappedValue = $0 ? 1 : 0 }
         )
-        var hItems: [AnyView] = [
-            NodeListSectionView(viewModel: viewModel, themeController: themeController, localeStore: localeStore) {
-                withAnimation(.easeInOut(duration: 0.15)) { isRulesExpanded = true }
+        return flxGeo { size in
+            let metrics = ConnectLayoutMetrics.solve(
+                detailWidth: Double(size.width),
+                requestedMiddleWidth: Double(middleColumnWidth.wrappedValue),
+                inspectorRequested: false
+            )
+            let stageView: AnyView
+            if viewModel.userNodes.isEmpty {
+                stageView = flxVC3(14, palette.ic("globe", _fs(40, 4, 22)).flxFrame(width: 48, height: 48).flxBox(palette, 3, 5, 12), flxVC2(4, palette.u(localeStore, _Uk.nodes_empty_title, _fs(32, 2, 21)), palette.u(localeStore, _Uk.nodes_empty_hint, _fs(25, 0, 22)).flxTextAlign(.center).flxFlexFrame(maxWidth: 320)), palette.upb(localeStore, _Uk.nodes_empty_cta, "plus", _bf(32, 16, 25, false, false)) {
+                    viewModel.lastAddError = nil
+                    viewModel.lastSubFetchResult = nil
+                    viewModel.lastImportResult = nil
+                    viewModel.isAddSheetPresented = true
+                }.flxPad(.top, 2)).flxFill().flxFillBg(palette.stage)
+            } else {
+                stageView = flxScroll(
+                    .vertical,
+                    indicators: false,
+                    flxV4(14, ConnectNodesActionBar(viewModel: viewModel, palette: palette, localeStore: localeStore), ConnectStatusCards(viewModel: viewModel, themeController: themeController, localeStore: localeStore), ConnectNodeDetailCard(
+                            viewModel: viewModel,
+                            palette: palette,
+                            localeStore: localeStore,
+                            isRulesExpanded: isRulesBinding
+                        ), ConnectSubAndDiagCard(
+                            viewModel: viewModel,
+                            themeController: themeController,
+                            localeStore: localeStore
+                        )).flxPad(.top, 38).flxPadH(22).flxPad(.bottom, 24)
+                ).flxClip().flxFill().flxFillBg(palette.stage)
             }
-            .flxFrame(width: CGFloat(metrics.effectiveMiddleWidth))
-            .flxFlexFrame(maxHeight: .infinity)
-            .flxClip(),
-            CraftResizableSplitDivider(
-                width: $middleColumnWidth,
-                minWidth: 220,
-                maxWidth: CGFloat(metrics.maxMiddleWidth),
-                palette: palette
-            ).flxAny()
-        ]
-        if viewModel.userNodes.isEmpty {
-            hItems.append(emptyStageView)
-        } else {
-            hItems.append(detailStageView)
-        }
-        return flxHList(spacing: 0, hItems)
-    }
-
-    @inline(never)
-    private var detailStageView: AnyView {
-        flxScroll(
-            .vertical,
-            indicators: false,
-            flxVL(14, [
-                ConnectNodesActionBar(viewModel: viewModel, palette: palette, localeStore: localeStore),
-                ConnectStatusCards(viewModel: viewModel, themeController: themeController, localeStore: localeStore),
-                ConnectNodeDetailCard(
-                    viewModel: viewModel,
-                    palette: palette,
-                    localeStore: localeStore,
-                    isRulesExpanded: $isRulesExpanded
+            return flxH3(0,
+                NodeListSectionView(viewModel: viewModel, themeController: themeController, localeStore: localeStore) {
+                    withAnimation(.easeInOut(duration: 0.15)) { st.wrappedValue = 1 }
+                }.flxFrame(width: CGFloat(metrics.effectiveMiddleWidth)).flxFlexFrame(maxHeight: .infinity).flxClip(),
+                CraftResizableSplitDivider(
+                    width: middleColumnWidth,
+                    minWidth: 220,
+                    maxWidth: CGFloat(metrics.maxMiddleWidth),
+                    palette: palette
                 ).flxAny(),
-                ConnectSubAndDiagCard(
-                    viewModel: viewModel,
-                    themeController: themeController,
-                    localeStore: localeStore
-                ).flxAny()
-            ]).flxPad(.top, 38).flxPadH(22).flxPad(.bottom, 24)
-        )
-        .flxClip()
-        .flxFill()
-        .flxFillBg(palette.stage)
-    }
-
-    private var emptyStageView: AnyView {
-        flxVList(spacing: 14, [
-            flxIcon("globe", 20, .light, palette.textSecondary)
-                .flxFrame(width: 48, height: 48)
-                .craftBoxSurface(fill: palette.cardSurface, border: palette.cardBorder, radius: 12),
-            flxVList(spacing: 4, [
-                flxUi(localeStore, "nodes.empty_title", 16, .semibold, palette.textPrimary),
-                flxUi(localeStore, "nodes.empty_hint", 12.5, .regular, palette.textSecondary)
-                    .flxTextAlign(.center).flxFlexFrame(maxWidth: 320)
-            ]),
-            CraftPrimaryButton(
-                title: localeStore.ui("nodes.empty_cta"),
-                systemImage: "plus",
-                height: 32,
-                horizontalPadding: 16,
-                fontSize: 12.5,
-                palette: palette
-            ) {
-                viewModel.lastAddError = nil
-                viewModel.lastSubFetchResult = nil
-                viewModel.lastImportResult = nil
-                viewModel.isAddSheetPresented = true
-            }.flxPad(.top, 2)
-        ]).flxFill().flxFillBg(palette.stage)
+                stageView
+            )
+        }
     }
 }

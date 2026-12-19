@@ -13,7 +13,7 @@ public extension FlxRpcTransport {
         trust: String = "trusted_user",
         locale: String? = nil
     ) async -> ResponseEnvelope {
-        let normalizedReason = reason.trimmingCharacters(in: .whitespacesAndNewlines)
+        let normalizedReason = _flxTrim(reason)
         let effectiveReason = normalizedReason.isEmpty
             ? NetworkRecoverReason.manual.rawValue
             : normalizedReason

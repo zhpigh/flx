@@ -352,6 +352,6 @@ public final class EmbeddedDaemonManager: @unchecked Sendable {
         guard let token = try? String(contentsOfFile: tokenPath, encoding: .utf8) else {
             return false
         }
-        return !token.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        return !_flxTrim(token).isEmpty
     }
 }

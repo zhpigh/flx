@@ -8,256 +8,130 @@ import SwiftUI
 /// Displays the selected node (or Auto Select's active winner): clean humanized name,
 /// honest latency (`—` when untested, never fake green `0 ms`), subscription, protocol,
 /// collapsible server details, clear single primary CTA, and integrated Node Rules.
-struct ConnectNodeDetailCard: View {
-    @ObservedObject var viewModel: AppViewModel
-    let palette: FlxCraftPalette
-    @ObservedObject var localeStore: GlobalLocaleStore
-    @Binding var isRulesExpanded: Bool
-
-    @State private var hoveredPolicy: NodeOverridePolicy?
-    @State private var showAdvancedDetails: Bool = false
-
-    private var targetNode: OutboundNode? {
-        if let explicit = viewModel.inspectedNodeName,
-           let matched = viewModel.nodes.first(where: { $0.name == explicit && !$0.isBuiltin }) {
-            return matched
-        }
-        return viewModel.effectiveDefaultExitNode ?? viewModel.routableUserNodes.first
+@MainActor @inline(never)
+func ConnectNodeDetailCard(
+    viewModel: AppViewModel,
+    palette: FlxCraftPalette,
+    localeStore: GlobalLocaleStore,
+    isRulesExpanded: Binding<Bool>
+) -> AnyView {
+    let targetNode: OutboundNode? = viewModel.inspectedNodeName.flatMap { explicit in
+        viewModel.nodes.first(where: { $0.name == explicit && !$0.isBuiltin })
+    } ?? viewModel.effectiveDefaultExitNode ?? viewModel.routableUserNodes.first
+    guard let node = targetNode else {
+        return flxVL(6, [palette.u(localeStore, _Uk.nodes_empty_hint, _fs(25, 0, 22))]).flxCard(palette, 18, 18)
     }
 
-    var body: AnyView {
-        guard let node = targetNode else {
-            return flxVL(6, [
-                flxUi(localeStore, "nodes.empty_hint", 12.5, .regular, palette.textSecondary)
-            ]).flxPad(18).craftElevatedCard(palette: palette)
-        }
+    let isAutoViewingWinner = viewModel.isAutoSelectOutbound && viewModel.inspectedNodeName == nil
+    let isCurrentExit = isAutoViewingWinner || (!viewModel.isAutoSelectOutbound && viewModel.status?.selectedOutbound == node.name)
+    let latDisplay = viewModel.latencyDisplay(for: node)
+    let cleanName = NodeDisplayFormatter.humanizedNodeLabel(for: node, localeStore: localeStore)
+    let groupTitle = node.group.map { NodeDisplayFormatter.humanizedSubscriptionTitle($0, localeStore: localeStore) } ?? localeStore.ui(_Uk.nodes_default_group)
 
-        let isAutoViewingWinner = viewModel.isAutoSelectOutbound && viewModel.inspectedNodeName == nil
-        let isCurrentExit = isAutoViewingWinner || (!viewModel.isAutoSelectOutbound && viewModel.status?.selectedOutbound == node.name)
-        let latDisplay = viewModel.latencyDisplay(for: node)
-        let cleanName = NodeDisplayFormatter.humanizedNodeLabel(for: node, localeStore: localeStore)
-        let groupTitle = node.group.map {
-            NodeDisplayFormatter.humanizedSubscriptionTitle($0, localeStore: localeStore)
-        } ?? localeStore.ui("nodes.default_group")
-
-        var titleBadges: [AnyView] = [
-            flxText(cleanName, 17, .semibold, palette.textPrimary).flxTrack(-0.25).flxLineLimit(1, trunc: .tail)
-        ]
-        if isAutoViewingWinner {
-            titleBadges.append(CraftProtocolBadge(label: localeStore.ui("nodes.auto_select_title"), palette: palette))
-        }
-        if isCurrentExit {
-            titleBadges.append(
-                flxHList(spacing: 4, [
-                    CraftStatusDot(color: viewModel.isProtectedActive ? palette.statusGreen : palette.textSecondary, size: 5),
-                    flxUi(localeStore, "nodes.current_exit_badge", 10.5, .medium, palette.textSecondary)
-                ])
-                .flxPadH(7).flxFrame(height: 20)
-                .craftBoxSurface(fill: palette.badgeFill, border: palette.badgeBorder, radius: 6)
-            )
-        }
-
-        let headerRow = flxHL(8, [
-            flxHL(7, titleBadges),
-            flxSpacer(8),
-            viewModel.isTestingLatency
-                ? flxUi(localeStore, "action.testing", 12, .medium, palette.textSecondary).flxLineLimit(1)
-                : flxHL(8, [
-                    SignalStrengthBars(display: latDisplay, palette: palette, compact: true),
-                    flxNumericText(
-                        latencyText(for: latDisplay, localeStore: localeStore),
-                        12.5, .medium,
-                        craftLatencyColor(for: latDisplay, palette: palette)
-                    ).ltrTechnicalField()
-                ])
-        ])
-
-        var actionButtons: [AnyView] = []
-        if !isCurrentExit && !node.isBuiltin && !node.isInfoPlaceholder {
-            actionButtons.append(
-                CraftPrimaryButton(
-                    title: localeStore.ui("nodes.set_as_exit"),
-                    systemImage: "checkmark",
-                    height: 28,
-                    horizontalPadding: 12,
-                    fontSize: 12,
-                    palette: palette
-                ) {
-                    flxTask { await viewModel.selectNode(node.name) }
-                }
-            )
-        }
-        actionButtons.append(
-            CraftBorderedButton(
-                title: localeStore.ui(viewModel.isTestingLatency ? "action.testing" : "inspector.test_node"),
-                systemImage: viewModel.isTestingLatency ? "hourglass" : "speedometer",
-                height: 28,
-                horizontalPadding: 11,
-                palette: palette,
-                disabled: viewModel.isTestingLatency
-            ) {
-                flxTask { await viewModel.testLatency(names: [node.name]) }
-            }
+    var titleBadges: [AnyView] = [palette.t(cleanName, _fs(34, 2, 21)).flxTrack(-0.25).flxLineLimit(1, trunc: .tail)]
+    if isAutoViewingWinner { titleBadges.append(CraftProtocolBadge(label: localeStore.ui(_Uk.nodes_auto_select_title), palette: palette)) }
+    if isCurrentExit {
+        titleBadges.append(
+            flxH2(4, CraftStatusDot(color: viewModel.isProtectedActive ? palette.statusGreen : palette.textSecondary, size: 5), palette.u(localeStore, _Uk.nodes_current_exit_badge, _fs(21, 1, 22)))
+            .flxPadH(7).flxFrame(height: 20).flxBox(palette, 17, 18, 6)
         )
-        if !node.server.isEmpty {
-            actionButtons.append(
-                CraftBorderedButton(
-                    title: localeStore.ui("nodes.copy_link"),
-                    systemImage: "doc.on.doc",
-                    height: 28,
-                    horizontalPadding: 11,
-                    palette: palette
-                ) {
-                    copyNodeAddress(node)
-                }
-            )
-        }
-        if !node.isBuiltin {
-            actionButtons.append(flxSpacer(4))
-            actionButtons.append(
-                CraftBorderedButton(
-                    title: localeStore.ui("nodes.ctx_delete"),
-                    systemImage: "trash",
-                    destructive: true,
-                    height: 28,
-                    horizontalPadding: 10,
-                    palette: palette
-                ) {
-                    flxTask { await viewModel.removeNode(name: node.name) }
-                }
-            )
-        }
+    }
 
-        var detailRows: [AnyView] = [
-            detailRow(label: localeStore.ui("inspector.group"), valueView: flxText(groupTitle, 12, .medium, palette.textPrimary).flxLineLimit(1))
-        ]
+    let headerRow = flxH3(8, flxHL(7, titleBadges), flxSpacer(8), viewModel.isTestingLatency
+            ? palette.u(localeStore, _Uk.action_testing, _fs(24, 1, 22, 1))
+            : flxH2(8, SignalStrengthBars(display: latDisplay, palette: palette, compact: true), flxNumericText(
+                    latencyText(for: latDisplay, localeStore: localeStore), 12.5, .medium, craftLatencyColor(for: latDisplay, palette: palette)
+                ).ltrTechnicalField()))
+
+    var actionButtons: [AnyView] = []
+    if !isCurrentExit && !node.isBuiltin && !node.isInfoPlaceholder {
+        actionButtons.append(palette.upbt(localeStore, _Uk.nodes_set_as_exit, "checkmark", _bf(28, 12, 24, false, false)) { await viewModel.selectNode(node.name) })
+    }
+    actionButtons.append(palette.bt(localeStore.ui(viewModel.isTestingLatency ? "action.testing" : "inspector.test_node"), viewModel.isTestingLatency ? "hourglass" : "speedometer", _bf(28, 11, 24, false, viewModel.isTestingLatency)) { await viewModel.testLatency(names: [node.name]) })
+    if !node.server.isEmpty {
+        actionButtons.append(palette.ub(localeStore, _Uk.nodes_copy_link, "doc.on.doc", _bf(28, 11, 24, false, false)) {
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString("\(node.protocolName)://\(node.server):\(node.port)", forType: .string)
+            viewModel.showToast(localeStore.ui(_Uk.nodes_copied_toast), tone: .info, logToRuntime: false)
+        })
+    }
+    if !node.isBuiltin {
+        actionButtons.append(flxSpacer(4))
+        actionButtons.append(palette.ubt(localeStore, _Uk.nodes_ctx_delete, "trash", _bf(28, 10, 24, true, false)) { await viewModel.removeNode(name: node.name) })
+    }
+
+    let detailRow: (String, AnyView) -> AnyView = { label, valueView in
+        flxH3(8, palette.t(label, _fs(24, 0, 22, 1)), flxSpacer(6), valueView).flxPad(.vertical, 8)
+    }
+
+    return _flxIntState(0) { st in
+        let showAdvancedDetails = (st.wrappedValue & 1) != 0
+        let hoveredPolicyIdx = (st.wrappedValue >> 1) - 1
+        var detailRows: [AnyView] = [detailRow(localeStore.ui(_Uk.inspector_group), palette.t(groupTitle, _fs(24, 1, 21, 1)))]
         if !node.server.isEmpty || !node.protocolShortBadge.isEmpty {
-            detailRows.append(flxDivider(palette.hairline))
+            detailRows.append(palette.div())
             detailRows.append(
-                _flxPlainBtn(flxHList(spacing: 5, [
-                    flxUi(localeStore, "settings.advanced", 11.5, .medium, palette.textSecondary),
-                    flxSpacer(),
-                    flxIcon(showAdvancedDetails ? "chevron.up" : "chevron.down", 9.5, .semibold, palette.textTertiary)
-                ]).flxPad(.vertical, 8).flxShapeRect()) {
-                    withAnimation(.easeInOut(duration: 0.14)) { showAdvancedDetails.toggle() }
+                _flxPlainBtn(flxSp2(5, palette.u(localeStore, _Uk.settings_advanced, _fs(23, 1, 22)), palette.ic(showAdvancedDetails ? "chevron.up" : "chevron.down", _fs(19, 2, 23))).flxPad(.vertical, 8).flxShapeRect()) {
+                    withAnimation(.easeInOut(duration: 0.14)) { _flxSetBit(st, 1, !showAdvancedDetails) }
                 }
             )
             if showAdvancedDetails {
-                detailRows.append(flxDivider(palette.hairline))
-                detailRows.append(
-                    detailRow(label: localeStore.ui("inspector.protocol"), valueView: CraftProtocolBadge(label: node.protocolShortBadge, palette: palette))
-                )
+                detailRows.append(palette.div())
+                detailRows.append(detailRow(localeStore.ui("inspector.protocol"), CraftProtocolBadge(label: node.protocolShortBadge, palette: palette)))
                 if !node.server.isEmpty {
-                    detailRows.append(flxDivider(palette.hairline))
-                    detailRows.append(
-                        detailRow(
-                            label: localeStore.ui("inspector.server"),
-                            valueView: flxNumericText("\(Self.desensitizedHost(node.server)):\(node.port)", 11.5, .regular, palette.textSecondary)
-                                .flxLineLimit(1, trunc: .middle).ltrTechnicalField()
-                        )
-                    )
+                    let host = node.server.hasSuffix(".example") ? "\(node.server.prefix(while: { $0 != "." })).••••" : node.server
+                    detailRows.append(palette.div())
+                    detailRows.append(detailRow(localeStore.ui(_Uk.inspector_server), palette.n("\(host):\(node.port)", _fs(23, 0, 22)).flxLineLimit(1, trunc: .middle).ltrTechnicalField()))
                 }
             }
         }
 
-        var cardItems: [AnyView] = [
-            headerRow,
-            flxHL(8, actionButtons),
-            flxDivider(palette.hairline),
-            flxVL(0, detailRows)
-        ]
-
+        var cardItems: [AnyView] = [headerRow, flxHL(8, actionButtons), palette.div(), flxVL(0, detailRows)]
         if !node.isBuiltin && !node.isInfoPlaceholder {
             let customRuleCount = viewModel.nodePolicy(for: node.name)?.customConditionCount ?? 0
             let hasPolicyOverride = viewModel.overridePolicy(for: node.name) != .followGlobal
             let rulesBadgeCount = customRuleCount + (hasPolicyOverride ? 1 : 0)
-            var rulesHdr: [AnyView] = [
-                flxIcon("slider.horizontal.3", 11.5, .medium, palette.textSecondary),
-                flxUi(localeStore, "inspector.node_rules_entry", 12.5, .medium, palette.textPrimary)
-            ]
+            var rulesHdr: [AnyView] = [palette.ic("slider.horizontal.3", _fs(23, 1, 22)), palette.u(localeStore, _Uk.inspector_node_rules_entry, _fs(25, 1, 21))]
             if rulesBadgeCount > 0 {
-                rulesHdr.append(
-                    flxNumericText("\(rulesBadgeCount)", 10.5, .medium, palette.textSecondary)
-                        .flxPadH(6).flxFrame(height: 18).craftCapsuleBg(palette.badgeFill)
-                )
+                rulesHdr.append(palette.n("\(rulesBadgeCount)", _fs(21, 1, 22)).flxPadH(6).flxFrame(height: 18).craftCapsuleBg(palette.badgeFill))
             }
             rulesHdr.append(flxSpacer())
-            rulesHdr.append(flxIcon(isRulesExpanded ? "chevron.up" : "chevron.down", 9.5, .semibold, palette.textTertiary))
-
-            cardItems.append(flxDivider(palette.hairline))
-            cardItems.append(
-                _flxPlainBtn(flxHL(7, rulesHdr).flxPad(.vertical, 2).flxShapeRect()) {
-                    withAnimation(.easeInOut(duration: 0.15)) { isRulesExpanded.toggle() }
-                }
-            )
-            if isRulesExpanded {
-                cardItems.append(nodeOverrideSection(for: node))
-                cardItems.append(
-                    NodePolicyRulesSectionView(
-                        nodeName: node.name,
-                        viewModel: viewModel,
-                        palette: palette,
-                        localeStore: localeStore
-                    ).flxAny()
-                )
+            rulesHdr.append(palette.ic(isRulesExpanded.wrappedValue ? "chevron.up" : "chevron.down", _fs(19, 2, 23)))
+            cardItems.append(palette.div())
+            cardItems.append(_flxPlainBtn(flxHL(7, rulesHdr).flxPad(.vertical, 2).flxShapeRect()) {
+                withAnimation(.easeInOut(duration: 0.15)) { isRulesExpanded.wrappedValue.toggle() }
+            })
+            if isRulesExpanded.wrappedValue {
+                cardItems.append(_nodeOverrideSection(for: node, hoveredIdx: hoveredPolicyIdx, viewModel: viewModel, palette: palette, localeStore: localeStore) { idx in
+                    st.wrappedValue = (st.wrappedValue & 1) | ((idx + 1) << 1)
+                })
+                cardItems.append(NodePolicyRulesSectionView(nodeName: node.name, viewModel: viewModel, palette: palette, localeStore: localeStore).flxAny())
             }
         }
-
-        return flxVL(12, cardItems)
-            .flxPad(20, 18).flxClip().craftElevatedCard(palette: palette)
+        return flxVL(12, cardItems).flxPad(20, 18).flxClip().flxCard(palette)
     }
+}
 
-    @inline(never)
-    private func nodeOverrideSection(for node: OutboundNode) -> AnyView {
-        let currentPolicy = viewModel.overridePolicy(for: node.name)
-        return flxVL(8, [
-            flxUi(localeStore, "inspector.override_title", 11.5, .semibold, palette.textSecondary),
-            flxVList(spacing: 2, NodeOverridePolicy.allCases.map { policy in
-                let isSelected = currentPolicy == policy
-                let isHovered = hoveredPolicy == policy
-                return _flxPlainBtn(flxHList(spacing: 7, [
-                    flxIcon(isSelected ? "checkmark.circle.fill" : "circle", 11.5, .medium, isSelected ? palette.accent : palette.textTertiary),
-                    flxText(localeStore.ui(policyKey(policy, help: false)), 12, isSelected ? .semibold : .regular, isSelected ? palette.textPrimary : palette.textSecondary)
-                        .flxLineLimit(2).flxTextAlign(.leading),
-                    flxSpacer(2)
-                ]).flxPad(8, 6).craftBg(isSelected ? palette.rowSelectedFill : (isHovered ? palette.rowHoverFill : .clear), radius: 6).flxShapeRR(6)) {
-                    flxTask { await viewModel.setNodeOverridePolicy(policy, for: node.name) }
-                }.flxHelp(localeStore.ui(policyKey(policy, help: true))).flxHover {
-                    hoveredPolicy = $0 ? policy : (hoveredPolicy == policy ? nil : hoveredPolicy)
-                }
-            }).flxPad(5).craftBoxSurface(fill: palette.cardSecondary, border: palette.hairline, radius: 9),
-            flxText(localeStore.ui(policyKey(currentPolicy, help: true)), 11, .regular, palette.textTertiary)
-                .flxWrap()
-        ])
-    }
-
-    private func policyKey(_ policy: NodeOverridePolicy, help: Bool) -> String {
+@MainActor @inline(never)
+private func _nodeOverrideSection(
+    for node: OutboundNode, hoveredIdx: Int, viewModel: AppViewModel, palette: FlxCraftPalette, localeStore: GlobalLocaleStore, setHover: @escaping (Int) -> Void
+) -> AnyView {
+    func policyKey(_ policy: NodeOverridePolicy, help: Bool) -> String {
         switch policy {
         case .followGlobal: return help ? "inspector.override_help_follow" : "inspector.override_follow"
         case .forceGlobal: return help ? "inspector.override_help_force_global" : "inspector.override_force_global"
         case .ruleOnly: return help ? "inspector.override_help_rule_only" : "inspector.override_rule_only"
         }
     }
-
-    private func copyNodeAddress(_ node: OutboundNode) {
-        let addr = "\(node.protocolName)://\(node.server):\(node.port)"
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(addr, forType: .string)
-        viewModel.showToast(localeStore.ui("nodes.copied_toast"), tone: .info, logToRuntime: false)
-    }
-
-    @inline(never)
-    private static func desensitizedHost(_ raw: String) -> String {
-        guard !raw.isEmpty else { return "—" }
-        return raw.hasSuffix(".example") ? "\(raw.prefix(while: { $0 != "." })).••••" : raw
-    }
-
-    @inline(never)
-    private func detailRow(label: String, valueView: AnyView) -> AnyView {
-        flxHL(8, [
-            flxText(label, 12, .regular, palette.textSecondary).flxLineLimit(1),
-            flxSpacer(6),
-            valueView
-        ]).flxPad(.vertical, 8)
-    }
+    let currentPolicy = viewModel.overridePolicy(for: node.name)
+    let all = Array(NodeOverridePolicy.allCases)
+    return flxV3(8, palette.u(localeStore, _Uk.inspector_override_title, _fs(23, 2, 22)), flxVC(2, all.indices.map { i in
+            let policy = all[i]
+            let isSelected = currentPolicy == policy
+            let isHovered = hoveredIdx == i
+            return _flxPlainTask(flxH3(7, flxIcon(isSelected ? "checkmark.circle.fill" : "circle", 11.5, .medium, isSelected ? palette.accent : palette.textTertiary), flxText(localeStore.ui(policyKey(policy, help: false)), 12, isSelected ? .semibold : .regular, isSelected ? palette.textPrimary : palette.textSecondary)
+                    .flxLineLimit(2).flxTextAlign(.leading), flxSpacer(2)).flxPad(8, 6).craftBg(isSelected ? palette.rowSelectedFill : (isHovered ? palette.rowHoverFill : .clear), radius: 6).flxShapeRR(6)) { await viewModel.setNodeOverridePolicy(policy, for: node.name) }.flxHelp(localeStore.ui(policyKey(policy, help: true))).flxHover {
+                setHover($0 ? i : (hoveredIdx == i ? -1 : hoveredIdx))
+            }
+        }).flxPad(5).flxBox(palette, 4, 6, 9), palette.t(localeStore.ui(policyKey(currentPolicy, help: true)), _fs(22, 0, 23)).flxWrap())
 }

@@ -14,72 +14,43 @@ enum FlxPermissionsUI {
         var rows: [AnyView] = []
         for idx in 0..<orderedKinds.count {
             let kind = orderedKinds[idx]
-            if idx > 0 { rows.append(flxDivider(palette.hairline).flxPadH(16)) }
+            if idx > 0 { rows.append(palette.div().flxPadH(16)) }
             let status = center.status(for: kind)
             let ink = status == .enabled ? palette.textPrimary : (status == .notEnabled ? palette.textSecondary : palette.textTertiary)
-            let capsule = flxHList(spacing: 5, [
-                status == .enabled ? flxIcon("checkmark", 9.5, .semibold, ink) : CraftStatusDot(color: ink, size: 5.5),
-                flxUi(localeStore, status.labelKey, 11, .medium, ink).flxLineLimit(1)
-            ]).flxPadH(8).flxFrame(height: 22).craftCapsuleSurface(fill: palette.badgeFill, border: palette.badgeBorder, lineWidth: 0.5)
+            let capsule = flxH2(5, status == .enabled ? flxIcon("checkmark", 9.5, .semibold, ink) : CraftStatusDot(color: ink, size: 5.5), flxUi(localeStore, status.labelKey, 11, .medium, ink).flxLineLimit(1)).flxPadH(8).flxFrame(height: 22).craftCapsuleSurface(fill: palette.badgeFill, border: palette.badgeBorder, lineWidth: 0.5)
             var rItems: [AnyView] = [
                 flxHList(alignment: .top, spacing: 8, [
-                    flxIcon(kind.symbolName, 13.5, .regular, palette.textSecondary).flxFrame(width: 18).flxPad(.top, 2),
-                    flxVL(2, [
-                        flxUi(localeStore, kind.titleKey, 13, .medium, palette.textPrimary).flxLineLimit(1),
-                        flxUi(localeStore, kind.descriptionKey, 11, .regular, palette.textTertiary).flxWrap()
-                    ])
+                    palette.ic(kind.symbolName, _fs(27, 0, 22)).flxFrame(width: 18).flxPad(.top, 2),
+                    flxV2(2, palette.u(localeStore, kind.titleKey, _fs(26, 1, 21, 1)), palette.u(localeStore, kind.descriptionKey, _fs(22, 0, 23, 2)))
                 ]),
                 flxSpacer(10), capsule
             ]
             if status != .enabled {
-                rItems.append(CraftBorderedButton(title: localeStore.ui("perm.open_settings"), height: 28, horizontalPadding: 12, palette: palette) {
+                rItems.append(palette.ub(localeStore, _Uk.perm_open_settings) {
                     _ = center.openSystemSettings(for: kind)
                 })
             }
             rows.append(flxHL(12, rItems).flxPad(16, 11))
         }
-        return flxVL(8, [
-            flxHL(8, [
-                flxUi(localeStore, "perm.section_title", 11.5, .medium, palette.textSecondary).flxPad(.leading, 4),
-                flxSpacer(),
-                CraftBorderedButton(title: localeStore.ui("perm.recheck"), systemImage: "arrow.clockwise", height: 28, horizontalPadding: 12, palette: palette) {
+        return flxV2(8, flxSp2(8, palette.u(localeStore, _Uk.perm_section_title, _fs(23, 1, 22)).flxPad(.leading, 4), palette.ub(localeStore, _Uk.perm_recheck, "arrow.clockwise") {
                     viewModel.refreshPermissions()
-                }
-            ]),
-            flxVList(spacing: 0, rows).craftElevatedCard(palette: palette)
-        ])
+                }), flxVC(0, rows).flxCard(palette))
     }
 
     @inline(never)
     static func explanationBlock(kind: FlxPermissionKind, palette: FlxCraftPalette, localeStore: GlobalLocaleStore) -> AnyView {
-        flxVL(10, [
-            flxUi(localeStore, kind.descriptionKey, 12.5, .regular, palette.textPrimary).flxWrap(),
-            flxHList(alignment: .top, spacing: 8, [
-                flxIcon("lock.shield", 12, .regular, palette.textSecondary).flxPad(.top, 1),
-                flxUi(localeStore, kind.privacyKey, 11.5, .regular, palette.textSecondary).flxWrap()
+        flxV2(10, palette.u(localeStore, kind.descriptionKey, _fs(25, 0, 21, 2)), flxHList(alignment: .top, spacing: 8, [
+                palette.ic("lock.shield", _fs(24, 0, 22)).flxPad(.top, 1),
+                palette.u(localeStore, kind.privacyKey, _fs(23, 0, 22, 2))
             ]).flxPad(12, 9).flxFillWLead()
-            .craftBg(palette.cardSecondary, radius: 8)
-        ])
+            .flxBg(palette, 4, 8))
     }
 
     @inline(never)
     static func prePromptSheet(viewModel: AppViewModel, palette: FlxCraftPalette, localeStore: GlobalLocaleStore) -> AnyView {
         guard let kind = viewModel.permissionCenter.activePrePrompt else { return AnyView(EmptyView()) }
-        let card = flxVL(14, [
-            flxHList(spacing: 10, [
-                flxIcon(kind.symbolName, 15, .medium, palette.textPrimary).flxFrame(width: 30, height: 30)
-                    .craftBoxSurface(fill: palette.cardSurface, border: palette.cardBorder, radius: 8),
-                flxUi(localeStore, kind.titleKey, 15, .semibold, palette.textPrimary).flxTrack(-0.2),
-                flxSpacer()
-            ]),
-            explanationBlock(kind: kind, palette: palette, localeStore: localeStore),
-            flxUi(localeStore, "perm.preprompt.optional_note", 11, .regular, palette.textTertiary).flxWrap(),
-            flxHList(spacing: 8, [
-                flxSpacer(),
-                CraftBorderedButton(title: localeStore.ui("perm.preprompt.later"), height: 30, horizontalPadding: 14, palette: palette) { viewModel.permissionCenter.dismissPrePrompt() },
-                CraftPrimaryButton(title: localeStore.ui("perm.preprompt.confirm"), height: 30, horizontalPadding: 14, fontSize: 12, palette: palette) { viewModel.permissionCenter.confirmPrePrompt() }
-            ])
-        ]).flxPad(20).flxFrame(width: 400).craftElevatedCard(palette: palette)
+        let card = flxV4(14, flxH3(10, palette.ic(kind.symbolName, _fs(30, 1, 21)).flxFrame(width: 30, height: 30)
+                    .flxBox(palette, 3, 5, 8), palette.u(localeStore, kind.titleKey, _fs(30, 2, 21)).flxTrack(-0.2), flxSpacer()), explanationBlock(kind: kind, palette: palette, localeStore: localeStore), palette.u(localeStore, _Uk.perm_preprompt_optional_note, _fs(22, 0, 23, 2)), flxH3(8, flxSpacer(), palette.ub(localeStore, _Uk.perm_preprompt_later, nil, _bf(30, 14, 24, false, false)) { viewModel.permissionCenter.dismissPrePrompt() }, palette.upb(localeStore, _Uk.perm_preprompt_confirm, nil, _bf(30, 14, 24, false, false)) { viewModel.permissionCenter.confirmPrePrompt() })).flxPad(20).flxFrame(width: 400).flxCard(palette)
         return flxZList(alignment: .center, [
             AnyView(Color.black.opacity(palette.isDark ? 0.55 : 0.22)).flxFill(),
             card

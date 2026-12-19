@@ -60,14 +60,14 @@ public extension AppViewModel {
     /// - Manual/ungrouped nodes (`rawGroup == ""`) are always pinned last.
     /// - Airport informational placeholder nodes are demoted to the bottom of each group.
     func groupedUserNodes(defaultGroupTitle: String, preserveOriginalOrder: Bool = false) -> [NodeGroupSection] {
-        let query = nodeSearchQuery.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let query = _flxTrimLow(nodeSearchQuery)
         let filtered: [OutboundNode]
         if query.isEmpty {
             filtered = userNodes
         } else {
             filtered = userNodes.filter { node in
-                node.name.lowercased().contains(query)
-                    || node.protocolShortBadge.lowercased().contains(query)
+                _flxLow(node.name).contains(query)
+                    || _flxLow(node.protocolShortBadge).contains(query)
                     || (node.group?.lowercased().contains(query) ?? false)
             }
         }
@@ -154,6 +154,19 @@ public extension AppViewModel {
         return .untested
     }
 
+    @inline(never)
+    private func applySysProxyEnv(_ env: ResponseEnvelope) {
+        applyActionEnvelope(env)
+        if env.ok, let result = env.facts.decode(SysProxyApplyResult.self) {
+            isSysProxyEnabled = result.sysproxyEnabled
+            syncAppNapActivity()
+            appendRuntimeLog(category: .connection, source: .system, summary: localeStore.ui(result.sysproxyEnabled ? "logs.ev_proxy_enabled" : "logs.ev_proxy_disabled"))
+            if !result.sysproxyEnabled { trafficStats = .zero; trafficHistory = []; recentConnections = [] }
+        } else if !env.ok {
+            appendRuntimeLog(category: .warning, source: .system, summary: localeStore.renderEnvelopeMessage(env))
+        }
+    }
+
     /// Master switch: ON applies macOS system proxy (`sysproxy.apply(enable: true)`);
     /// OFF restores original macOS system proxy (`sysproxy.apply(enable: false)`).
     func setMasterSwitch(_ enable: Bool) async {
@@ -163,56 +176,19 @@ public extension AppViewModel {
 
         let locale = localeStore.requestedLocale
         if enable {
-            if status?.mode == .direct {
-                let modeEnv = await transport.setMode(.rule, locale: locale)
-                if modeEnv.ok {
-                    globalPreferredMode = .rule
-                    nodeOverrideStore.saveGlobalPreferredMode(.rule)
-                    isModeOverriddenByNode = false
-                }
+            if status?.mode == .direct, (await transport.setMode(.rule, locale: locale)).ok {
+                globalPreferredMode = .rule; nodeOverrideStore.saveGlobalPreferredMode(.rule); isModeOverriddenByNode = false
             }
-            if let current = status?.selectedOutbound, current.lowercased() == "direct",
-               !routableUserNodes.isEmpty {
-                let selectedAuto = await selectAutoFastest()
-                if !selectedAuto, let firstEligible = firstEligibleDefaultNode {
+            if let current = status?.selectedOutbound, _flxLow(current) == "direct", !routableUserNodes.isEmpty {
+                if !(await selectAutoFastest()), let firstEligible = firstEligibleDefaultNode {
                     await selectNodeRespectingOverride(firstEligible.name)
                 }
             }
         }
-
-        let env = await transport.applySysProxy(
-            enable: enable,
-            reason: enable ? "macos connect switch on" : "macos connect switch off",
-            locale: locale
-        )
-        applyActionEnvelope(env)
-        if env.ok, let result = env.facts.decode(SysProxyApplyResult.self) {
-            isSysProxyEnabled = result.sysproxyEnabled
-            syncAppNapActivity()
-            appendRuntimeLog(
-                category: .connection,
-                source: .system,
-                summary: localeStore.ui(
-                    result.sysproxyEnabled ? "logs.ev_proxy_enabled" : "logs.ev_proxy_disabled"
-                )
-            )
-            if !result.sysproxyEnabled {
-                trafficStats = .zero
-                trafficHistory = []
-                recentConnections = []
-            }
-        } else if !env.ok {
-            appendRuntimeLog(
-                category: .warning,
-                source: .system,
-                summary: localeStore.renderEnvelopeMessage(env)
-            )
-        }
+        let env = await transport.applySysProxy(enable: enable, reason: enable ? "macos connect switch on" : "macos connect switch off", locale: locale)
+        applySysProxyEnv(env)
         await refreshIfChanged(force: true)
-        if isSysProxyEnabled {
-            await fetchTrafficStats()
-            await fetchConnections()
-        }
+        if isSysProxyEnabled { await fetchTrafficStats(); await fetchConnections() }
     }
 
     /// Concurrent TCP latency probe (`nodes.test_latency`) across routable user nodes or explicit targets.
@@ -240,7 +216,7 @@ public extension AppViewModel {
             appendRuntimeLog(
                 category: .connection,
                 source: .system,
-                summary: localeStore.ui("logs.ev_node_removed", params: ["node": name])
+                summary: localeStore.ui(_Uk.logs_ev_node_removed, "node", name)
             )
             await refreshIfChanged(force: true)
         }
@@ -260,6 +236,25 @@ public extension AppViewModel {
         showToast(summary, tone: (imported == 0 && effSkipped > 0) ? .warning : .success, logToRuntime: false)
     }
 
+    @inline(never)
+    private func applyAddResult(_ env: ResponseEnvelope, isSub: Bool) -> (imported: Int, skipped: Int, warnings: Int)? {
+        lastEnvelope = env
+        if isSub {
+            guard env.ok, let res = env.facts.decode(SubFetchResult.self) else {
+                recordAddError(SubscriptionImportHelper.redactSecrets(in: localeStore.renderEnvelopeMessage(env))); return nil
+            }
+            lastSubFetchResult = res; addInputText = ""; isAddSheetPresented = false
+            appendRuntimeLog(category: .connection, source: .system, summary: localeStore.ui(_Uk.logs_ev_sub_fetched, "group", res.group, "count", "\(res.importedCount)"))
+            return (res.importedCount, res.skippedCount, res.warnings.count)
+        }
+        guard env.ok, let res = env.facts.decode(NodesImportResult.self) else {
+            recordAddError(SubscriptionImportHelper.redactSecrets(in: localeStore.renderEnvelopeMessage(env))); return nil
+        }
+        lastImportResult = res; addInputText = ""; isAddSheetPresented = false
+        appendRuntimeLog(category: .connection, source: .system, summary: localeStore.ui(_Uk.logs_ev_nodes_imported, "count", "\(res.imported)"))
+        return (res.imported, res.skippedCount, res.warnings.count)
+    }
+
     /// routes single HTTP(S) URLs to `sub.fetch`, and routes share links/configs to `nodes.import`.
     /// Surfaces a restrained, desensitized import summary when invalid nodes are skipped.
     func submitAddInput(_ rawOverride: String? = nil) async {
@@ -269,31 +264,21 @@ public extension AppViewModel {
         defer { isAddingNodes = false }
 
         let locale = localeStore.requestedLocale
+        let isSub: Bool
+        let env: ResponseEnvelope
         switch prepared {
         case .empty: return
-        case .invalidDeepLink:
-            recordAddError(localeStore.ui("add.deeplink_invalid"))
+        case .invalidDeepLink: recordAddError(localeStore.ui(_Uk.add_deeplink_invalid)); return
         case .subscriptionUrl(let url, let groupHint, _):
-            let env = await transport.subFetch(url: url, group: groupHint, locale: locale)
-            lastEnvelope = env
-            guard env.ok, let res = env.facts.decode(SubFetchResult.self) else {
-                recordAddError(SubscriptionImportHelper.redactSecrets(in: localeStore.renderEnvelopeMessage(env))); return
-            }
-            lastSubFetchResult = res; addInputText = ""; isAddSheetPresented = false
-            appendRuntimeLog(category: .connection, source: .system, summary: localeStore.ui("logs.ev_sub_fetched", params: ["group": res.group, "count": "\(res.importedCount)"]))
-            await refreshIfChanged(force: true); await refreshSubscriptionsList(); await selectFirstUserNodeIfDirect()
-            showImportSummaryToast(imported: res.importedCount, skipped: res.skippedCount, warnings: res.warnings.count)
+            isSub = true; env = await transport.subFetch(url: url, group: groupHint, locale: locale)
         case .rawPayload(let payload, _):
-            let env = await transport.importNodes(payload: payload, locale: locale)
-            lastEnvelope = env
-            guard env.ok, let res = env.facts.decode(NodesImportResult.self) else {
-                recordAddError(SubscriptionImportHelper.redactSecrets(in: localeStore.renderEnvelopeMessage(env))); return
-            }
-            lastImportResult = res; addInputText = ""; isAddSheetPresented = false
-            appendRuntimeLog(category: .connection, source: .system, summary: localeStore.ui("logs.ev_nodes_imported", params: ["count": "\(res.imported)"]))
-            await refreshIfChanged(force: true); await selectFirstUserNodeIfDirect()
-            showImportSummaryToast(imported: res.imported, skipped: res.skippedCount, warnings: res.warnings.count)
+            isSub = false; env = await transport.importNodes(payload: payload, locale: locale)
         }
+        guard let counts = applyAddResult(env, isSub: isSub) else { return }
+        await refreshIfChanged(force: true)
+        if isSub { await refreshSubscriptionsList() }
+        await selectFirstUserNodeIfDirect()
+        showImportSummaryToast(imported: counts.imported, skipped: counts.skipped, warnings: counts.warnings)
     }
 
     /// Poll real-time upload/download throughput (`traffic.stats`) and append to sparkline history.
@@ -327,7 +312,7 @@ public extension AppViewModel {
     }
 
     private func selectFirstUserNodeIfDirect() async {
-        guard let current = status?.selectedOutbound, current.lowercased() == "direct",
+        guard let current = status?.selectedOutbound, _flxLow(current) == "direct",
               let first = firstEligibleDefaultNode else {
             return
         }

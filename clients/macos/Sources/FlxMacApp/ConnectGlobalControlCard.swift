@@ -12,17 +12,5 @@ func ConnectNodesActionBar(
     palette: FlxCraftPalette,
     localeStore: GlobalLocaleStore
 ) -> AnyView {
-    flxHL(8, [
-        CraftBorderedButton(
-            title: localeStore.ui(viewModel.isTestingLatency ? "action.testing" : "action.test_all_speed"),
-            systemImage: viewModel.isTestingLatency ? "hourglass" : "speedometer",
-            height: 28,
-            horizontalPadding: 12,
-            palette: palette,
-            disabled: viewModel.routableUserNodes.isEmpty || viewModel.isTestingLatency
-        ) {
-            flxTask { await viewModel.testLatency() }
-        }.flxHelp(localeStore.ui("help.speed_test")),
-        flxSpacer(4)
-    ])
+    flxH2(8, palette.bt(localeStore.ui(viewModel.isTestingLatency ? "action.testing" : "action.test_all_speed"), viewModel.isTestingLatency ? "hourglass" : "speedometer", _bf(28, 12, 24, false, viewModel.routableUserNodes.isEmpty || viewModel.isTestingLatency)) { await viewModel.testLatency() }.flxHelp(localeStore.ui(_Uk.help_speed_test)), flxSpacer(4))
 }

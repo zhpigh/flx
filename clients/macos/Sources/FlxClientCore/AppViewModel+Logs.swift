@@ -21,11 +21,11 @@ public func flxSortStrings(_ items: [String], by before: (String, String) -> Boo
 public extension AppViewModel {
     /// Localized friendly display name for built-in outbound targets (`direct` / `reject`).
     func displayOutboundName(_ outbound: String) -> String {
-        switch outbound.lowercased() {
+        switch _flxLow(outbound) {
         case "direct":
-            return localeStore.ui("mode.direct")
+            return localeStore.ui(_Uk.mode_direct)
         case "reject":
-            return localeStore.ui("rules.target.reject")
+            return localeStore.ui(_Uk.rules_target_reject)
         default:
             return outbound
         }
@@ -33,11 +33,11 @@ public extension AppViewModel {
 
     /// Localized human-friendly actor label (never exposes raw `mcp-agent` / `macos`).
     func displayActorLabel(_ actorId: String) -> String {
-        let lower = actorId.lowercased()
+        let lower = _flxLow(actorId)
         if lower.contains("ai") || lower.contains("mcp") || lower.contains("agent") {
-            return localeStore.ui("ai.actor_assistant")
+            return localeStore.ui(_Uk.ai_actor_assistant)
         }
-        return localeStore.ui("ai.actor_local")
+        return localeStore.ui(_Uk.ai_actor_local)
     }
 
     /// Append a sanitized client-side runtime event to the bounded 200-entry ring buffer.
@@ -115,10 +115,7 @@ public extension AppViewModel {
                     timestampMs: conn.startedAtMs,
                     category: .connection,
                     source: .connection,
-                    summary: localeStore.ui(
-                        "logs.ev_conn_route",
-                        params: ["target": conn.target, "outbound": outboundDisplay]
-                    ),
+                    summary: localeStore.ui(_Uk.logs_ev_conn_route, "target", conn.target, "outbound", outboundDisplay),
                     detail: "\(conn.protocolName.uppercased()) · ↑ \(TrafficFormatter.formatBytes(conn.upBytes)) ↓ \(TrafficFormatter.formatBytes(conn.downBytes))",
                     actorId: nil
                 )
@@ -137,11 +134,11 @@ public extension AppViewModel {
             }
         }
 
-        let trimmed = searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let trimmed = _flxTrimLow(searchQuery)
         return combined.filter { entry in
             if filter != .all && entry.category != filter { return false }
             guard !trimmed.isEmpty else { return true }
-            return entry.summary.lowercased().contains(trimmed)
+            return _flxLow(entry.summary).contains(trimmed)
                 || (entry.detail?.lowercased().contains(trimmed) ?? false)
                 || (entry.actorId?.lowercased().contains(trimmed) ?? false)
         }
@@ -159,8 +156,8 @@ public extension AppViewModel {
 
     private func classifyAuditEntry(_ entry: AuditEntry) -> RuntimeLogCategory {
         if entry.code != .ok { return .warning }
-        let stage = entry.stage.lowercased()
-        let key = entry.messageKey.lowercased()
+        let stage = _flxLow(entry.stage)
+        let key = _flxLow(entry.messageKey)
         if stage.contains("reject") || stage.contains("rollback") || stage.contains("expired") || stage.contains("fail") {
             return .warning
         }

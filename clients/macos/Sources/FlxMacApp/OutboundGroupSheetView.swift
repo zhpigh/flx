@@ -17,68 +17,50 @@ struct OutboundGroupSheetView: View {
     private var palette: FlxCraftPalette { FlxCraftPalette.resolve(themeController.resolvedTheme) }
     private var editing: OutboundGroupView? { viewModel.wave3031.editingGroup }
     private var canSave: Bool {
-        !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !selectedNodes.isEmpty && !viewModel.wave3031.isMutatingGroup
+        !_flxTrim(name).isEmpty && !selectedNodes.isEmpty && !viewModel.wave3031.isMutatingGroup
     }
 
     var body: AnyView {
         let p = palette
-        let header = flxHList(spacing: 6, [
-            flxUi(localeStore, editing == nil ? "w31.new_group" : "w31.edit_group", 17, .semibold, p.textPrimary).flxTrack(-0.25),
-            flxSpacer(),
-            flxText("Esc", 10, .medium, p.textTertiary, .monospaced)
+        let header = flxH4(6, p.u(localeStore, editing == nil ? "w31.new_group" : "w31.edit_group", _fs(34, 2, 21)).flxTrack(-0.25), flxSpacer(), p.m("Esc", _fs(20, 1, 23))
                 .flxPadH(5.5).flxFrame(height: 20)
-                .craftBoxSurface(fill: p.inputFill, border: p.hairline, radius: 5).ltrTechnicalField(),
-            _flxPlainBtn(flxIcon("xmark", 11.5, .semibold, p.textSecondary).flxFrame(width: 26, height: 26).craftBg(p.inputFill, radius: 7)) {
+                .flxBox(p, 9, 6, 5).ltrTechnicalField(), _flxPlainBtn(p.ic("xmark", _fs(23, 2, 22)).flxFrame(width: 26, height: 26).flxBg(p, 9, 7)) {
                 viewModel.wave3031.isGroupSheetPresented = false
-            }.flxHelp(localeStore.ui("add.cancel"))
-        ])
-        let nameField = flxVL(6, [
-            flxUi(localeStore, "w31.group_name_label", 12, .medium, p.textSecondary),
-            flxTextField(localeStore.ui("w31.group_name_placeholder"), text: $name, size: 13, color: p.textPrimary)
-                .flxPad(10, 8).craftBoxSurface(fill: p.inputFill, border: p.cardBorder, radius: 8)
-        ])
+            }.flxHelp(localeStore.ui(_Uk.add_cancel)))
+        let nameField = flxV2(6, p.u(localeStore, _Uk.w31_group_name_label, _fs(24, 1, 22)), flxTextField(localeStore.ui(_Uk.w31_group_name_placeholder), text: $name, size: 13, color: p.textPrimary)
+                .flxPad(10, 8).flxBox(p, 9, 5, 8))
         let nodeRows = viewModel.routableUserNodes.map { node -> AnyView in
             let checked = selectedNodes.contains(node.name)
             var boxItems: [AnyView] = [
                 flxRR(4).fill(checked ? p.accent : p.inputFill).flxFrame(width: 15, height: 15)
                     .overlay { flxRR(4).strokeBorder(checked ? p.accent : p.cardBorder, lineWidth: 1) }.flxAny()
             ]
-            if checked { boxItems.append(flxIcon("checkmark", 9, .bold, p.textOnAccent)) }
-            return _flxPlainBtn(flxHList(spacing: 8, [
-                flxZList(boxItems),
-                flxText(node.name, 12.5, checked ? .semibold : .regular, p.textPrimary).flxLineLimit(1),
-                flxSpacer(4),
-                flxText(node.protocolShortBadge, 10, .regular, p.textTertiary.opacity(p.isDark ? 0.68 : 0.72), .monospaced).ltrTechnicalField()
-            ]).flxPad(9, 6).craftBg(checked ? p.rowSelectedFill : .clear, radius: 7).flxShapeRR(7)) {
+            if checked { boxItems.append(p.ic("checkmark", _fs(18, 3, 27))) }
+            return _flxPlainBtn(flxH4(8, flxZList(boxItems), flxText(node.name, 12.5, checked ? .semibold : .regular, p.textPrimary).flxLineLimit(1), flxSpacer(4), flxText(node.protocolShortBadge, 10, .regular, p.textTertiary.opacity(p.isDark ? 0.68 : 0.72), .monospaced).ltrTechnicalField()).flxPad(9, 6).craftBg(checked ? p.rowSelectedFill : .clear, radius: 7).flxShapeRR(7)) {
                 if checked { selectedNodes.remove(node.name) } else { selectedNodes.insert(node.name) }
             }
         }
         var nodeBlock: [AnyView] = [
-            flxUi(localeStore, "w31.group_nodes_label", 12, .medium, p.textSecondary),
+            p.u(localeStore, _Uk.w31_group_nodes_label, _fs(24, 1, 22)),
             flxScroll(.vertical, indicators: true, flxVL(3, nodeRows).flxPad(6).flxPad(.bottom, 14))
                 .flxFrame(height: 150)
                 .flxOverlay(alignment: .bottom, AnyView(LinearGradient(colors: [.clear, p.inputFill.opacity(0.92)], startPoint: .top, endPoint: .bottom).frame(height: 24).allowsHitTesting(false)))
-                .clipShape(flxRR(9)).craftBoxSurface(fill: p.inputFill, border: p.hairline, radius: 9)
+                .clipShape(flxRR(9)).flxBox(p, 9, 6, 9)
         ]
         if !selectedNodes.isEmpty {
-            nodeBlock.append(flxHList(spacing: 6, [
-                CraftStatusDot(color: p.statusGreen, size: 5.5),
-                flxText(localeStore.ui("w31.pool_lock_hint", params: ["count": "\(selectedNodes.count)"]), 11.5, .regular, p.textSecondary).flxWrap()
-            ]))
+            nodeBlock.append(flxH2(6, p.dot(28, 5.5), p.t(localeStore.ui(_Uk.w31_pool_lock_hint, "count", "\(selectedNodes.count)"), _fs(23, 0, 22, 2))))
         }
         let strats = OutboundGroupStrategy.allCases
         let policies = OutagePolicy.allCases
         var footItems: [AnyView] = []
         if let editing {
-            footItems.append(CraftBorderedButton(title: localeStore.ui("w31.group_delete"), destructive: true, height: 30, horizontalPadding: 10, palette: p) {
-                flxTask { _ = await viewModel.deleteOutboundGroup(groupId: editing.groupId); viewModel.wave3031.isGroupSheetPresented = false }
-            })
+            footItems.append(p.ubt(localeStore, _Uk.w31_group_delete, nil, _bf(30, 10, 24, true, false)) { _ = await viewModel.deleteOutboundGroup(groupId: editing.groupId); viewModel.wave3031.isGroupSheetPresented = false })
         }
         footItems.append(flxSpacer())
-        footItems.append(AnyView(CraftBorderedButton(title: localeStore.ui("add.cancel"), height: 30, horizontalPadding: 12, palette: p) {
+        footItems.append(AnyView(p.ub(localeStore, _Uk.add_cancel, nil, _bf(30, 12, 24, false, false)) {
             viewModel.wave3031.isGroupSheetPresented = false
         }.keyboardShortcut(.cancelAction)))
-        footItems.append(AnyView(CraftPrimaryButton(title: localeStore.ui("w31.save"), shortcutBadge: "⌘↩", height: 30, horizontalPadding: 12, fontSize: 12, palette: p, disabled: !canSave) {
+        footItems.append(AnyView(CraftPrimaryButton(title: localeStore.ui(_Uk.w31_save), shortcutBadge: "⌘↩", height: 30, horizontalPadding: 12, fontSize: 12, palette: p, disabled: !canSave) {
             let ordered = viewModel.routableUserNodes.map(\.name).filter { selectedNodes.contains($0) }
             let finalNodes = ordered.isEmpty ? flxSortStrings(Array(selectedNodes)) : ordered
             flxTask {
@@ -91,16 +73,10 @@ struct OutboundGroupSheetView: View {
 
         return AnyView(flxVL(14, [
             header, nameField, flxVL(6, nodeBlock),
-            flxVL(6, [
-                flxUi(localeStore, "w31.strategy_label", 12, .medium, p.textSecondary),
-                flxSegmented(labels: strats.map { localeStore.ui("w31.strategy.\($0.rawValue)") }, selected: strats.firstIndex(of: strategy) ?? 0, palette: p, equalWidth: true) { strategy = strats[$0] }
-            ]),
-            flxVL(6, [
-                flxUi(localeStore, "w31.outage_label", 12, .medium, p.textSecondary),
-                flxSegmented(labels: policies.map { localeStore.ui("w31.outage.\($0.rawValue)") }, selected: policies.firstIndex(of: outagePolicy) ?? 0, palette: p, equalWidth: true) { outagePolicy = policies[$0] }
-            ]),
-            flxDivider(p.hairline),
-            flxHList(spacing: 8, footItems)
+            flxV2(6, p.u(localeStore, _Uk.w31_strategy_label, _fs(24, 1, 22)), flxSegmented(labels: strats.map { localeStore.ui("w31.strategy.\($0.rawValue)") }, selected: strats.firstIndex(of: strategy) ?? 0, palette: p, equalWidth: true) { strategy = strats[$0] }),
+            flxV2(6, p.u(localeStore, _Uk.w31_outage_label, _fs(24, 1, 22)), flxSegmented(labels: policies.map { localeStore.ui("w31.outage.\($0.rawValue)") }, selected: policies.firstIndex(of: outagePolicy) ?? 0, palette: p, equalWidth: true) { outagePolicy = policies[$0] }),
+            p.div(),
+            flxHL(8, footItems)
         ])
         .flxPad(20).flxFrame(width: 460).flxFillBg(p.cardSurface)
         .preferredColorScheme(themeController.preference.preferredColorScheme)

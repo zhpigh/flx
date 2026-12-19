@@ -9,19 +9,19 @@ public enum LiveConnStateFilter: String, CaseIterable, Equatable, Sendable, Iden
 }
 
 /// Lifecycle state of a tracked connection (`active` | `closed`), matching `ConnState`.
-public enum LiveConnState: String, FlxDecodeOnlyModel, Equatable, Sendable {
+public enum LiveConnState: String, Equatable, Sendable {
     case active, closed
 }
 
 /// Whitelisted roaming trigger reasons (`interface_change` | `wake` | `manual`), matching `RoamReason`.
-public enum NetworkRoamReason: String, FlxDecodeOnlyModel, Equatable, Sendable {
+public enum NetworkRoamReason: String, Equatable, Sendable {
     case interfaceChange = "interface_change"
     case wake
     case manual
 }
 
 /// Single active or closed connection record returned by `conn.list`.
-public struct LiveConnRecord: FlxDecodeOnlyModel, Identifiable, FlxTestEquatable {
+public struct LiveConnRecord: FlxJsonDecodable, Identifiable, FlxTestEquatable {
     public let id: String
     public let network: String
     public let host: String
@@ -38,17 +38,17 @@ public struct LiveConnRecord: FlxDecodeOnlyModel, Identifiable, FlxTestEquatable
     public let closedAtMs: UInt64?
     public let durationMs: UInt64
 
-    public init(from decoder: Decoder) throws {
-        var d = try FlxDecodeBox(decoder)
+    public init?(json: JSONValue) {
+        guard var d = FlxJsonBox(json) else { return nil }
         id = d.reqStr("id"); network = d.reqStr("network")
         host = d.reqStr("host"); port = d.reqU16("port")
         ruleType = d.reqStr("rule_type"); rulePayload = d.str("rule_payload")
         group = d.optStr("group"); outbound = d.reqStr("outbound")
-        circleId = d.optStr("circle_id"); state = d.req("state", .active)
+        circleId = d.optStr("circle_id"); state = d.reqEnum("state", LiveConnState.self, .active)
         uploadBytes = d.reqU64("upload_bytes"); downloadBytes = d.reqU64("download_bytes")
         startedAtMs = d.reqU64("started_at_ms"); closedAtMs = d.optU64("closed_at_ms")
         durationMs = d.reqU64("duration_ms")
-        try d.finish()
+        guard d.ok else { return nil }
     }
 
     public init(
@@ -71,18 +71,18 @@ public struct LiveConnRecord: FlxDecodeOnlyModel, Identifiable, FlxTestEquatable
     }
 
     public var protocolBadge: String {
-        network.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+        _flxTrim(network).uppercased()
     }
 
     public var ruleDisplay: String {
-        let rt = ruleType.trimmingCharacters(in: .whitespacesAndNewlines)
-        let rp = rulePayload.trimmingCharacters(in: .whitespacesAndNewlines)
+        let rt = _flxTrim(ruleType)
+        let rp = _flxTrim(rulePayload)
         return rp.isEmpty ? rt : "\(rt) · \(rp)"
     }
 }
 
 /// Paginated response facts from `conn.list`.
-public struct LiveConnListPage: FlxDecodeOnlyModel, FlxTestEquatable {
+public struct LiveConnListPage: FlxJsonDecodable, FlxTestEquatable {
     public let stateVersion: UInt64
     public let state: String
     public let count: Int
@@ -91,31 +91,33 @@ public struct LiveConnListPage: FlxDecodeOnlyModel, FlxTestEquatable {
     public let closedHistoryCount: Int
     public let connections: [LiveConnRecord]
 
-    public init(from decoder: Decoder) throws {
-        let c = try decoder.container(keyedBy: FlxKey.self)
-        stateVersion = try c.u64("state_version"); state = try c.req("state")
-        count = try c.req("count"); totalMatched = try c.req("total_matched")
-        activeCount = try c.req("active_count"); closedHistoryCount = try c.req("closed_history_count")
-        connections = try c.req("connections")
+    public init?(json: JSONValue) {
+        guard var d = FlxJsonBox(json) else { return nil }
+        stateVersion = d.u64("state_version"); state = d.reqStr("state")
+        count = d.reqInt("count"); totalMatched = d.reqInt("total_matched")
+        activeCount = d.reqInt("active_count"); closedHistoryCount = d.reqInt("closed_history_count")
+        connections = d.reqList("connections", LiveConnRecord.self)
+        guard d.ok else { return nil }
     }
 }
 
 /// Response facts from `conn.close`.
-public struct LiveConnCloseResult: FlxDecodeOnlyModel, FlxTestEquatable {
+public struct LiveConnCloseResult: FlxJsonDecodable, FlxTestEquatable {
     public let stateVersion: UInt64
     public let id: String
     public let closed: Bool
     public let cancelled: Bool
 
-    public init(from decoder: Decoder) throws {
-        let c = try decoder.container(keyedBy: FlxKey.self)
-        stateVersion = try c.u64("state_version"); id = try c.req("id")
-        closed = try c.req("closed"); cancelled = try c.req("cancelled")
+    public init?(json: JSONValue) {
+        guard var d = FlxJsonBox(json) else { return nil }
+        stateVersion = d.u64("state_version"); id = d.reqStr("id")
+        closed = d.reqBool("closed"); cancelled = d.reqBool("cancelled")
+        guard d.ok else { return nil }
     }
 }
 
 /// Response facts from `conn.close_all`.
-public struct LiveConnCloseAllResult: FlxDecodeOnlyModel, FlxTestEquatable {
+public struct LiveConnCloseAllResult: FlxJsonDecodable, FlxTestEquatable {
     public let stateVersion: UInt64
     public let closedCount: Int
     public let closedIds: [String]
@@ -124,32 +126,34 @@ public struct LiveConnCloseAllResult: FlxDecodeOnlyModel, FlxTestEquatable {
     public let circleId: String?
     public let ruleType: String?
 
-    public init(from decoder: Decoder) throws {
-        let c = try decoder.container(keyedBy: FlxKey.self)
-        stateVersion = try c.u64("state_version"); closedCount = try c.req("closed_count")
-        closedIds = try c.req("closed_ids"); remainingActive = try c.req("remaining_active")
-        outbound = try c.opt("outbound"); circleId = try c.opt("circle_id"); ruleType = try c.opt("rule_type")
+    public init?(json: JSONValue) {
+        guard var d = FlxJsonBox(json) else { return nil }
+        stateVersion = d.u64("state_version"); closedCount = d.reqInt("closed_count")
+        closedIds = d.reqArr("closed_ids"); remainingActive = d.reqInt("remaining_active")
+        outbound = d.optStr("outbound"); circleId = d.optStr("circle_id"); ruleType = d.optStr("rule_type")
+        guard d.ok else { return nil }
     }
 }
 
 /// Per-outbound aggregated counters returned inside `conn.stats`.
-public struct OutboundConnStats: FlxDecodeOnlyModel, FlxTestEquatable {
+public struct OutboundConnStats: FlxJsonDecodable, FlxTestEquatable {
     public let activeCount: Int
     public let closedCount: Int
     public let totalCount: Int
     public let uploadBytes: UInt64
     public let downloadBytes: UInt64
 
-    public init(from decoder: Decoder) throws {
-        let c = try decoder.container(keyedBy: FlxKey.self)
-        activeCount = try c.req("active_count"); closedCount = try c.req("closed_count")
-        totalCount = try c.req("total_count"); uploadBytes = try c.req("upload_bytes")
-        downloadBytes = try c.req("download_bytes")
+    public init?(json: JSONValue) {
+        guard var d = FlxJsonBox(json) else { return nil }
+        activeCount = d.reqInt("active_count"); closedCount = d.reqInt("closed_count")
+        totalCount = d.reqInt("total_count"); uploadBytes = d.reqU64("upload_bytes")
+        downloadBytes = d.reqU64("download_bytes")
+        guard d.ok else { return nil }
     }
 }
 
 /// Aggregate telemetry snapshot returned by `conn.stats`.
-public struct LiveConnStatsSnapshot: FlxDecodeOnlyModel, FlxTestEquatable {
+public struct LiveConnStatsSnapshot: FlxJsonDecodable, FlxTestEquatable {
     public let stateVersion: UInt64
     public let activeCount: Int
     public let closedHistoryCount: Int
@@ -161,19 +165,19 @@ public struct LiveConnStatsSnapshot: FlxDecodeOnlyModel, FlxTestEquatable {
     public let totalDownloadBytes: UInt64
     public let byOutbound: [String: OutboundConnStats]
 
-    public init(from decoder: Decoder) throws {
-        var d = try FlxDecodeBox(decoder)
+    public init?(json: JSONValue) {
+        guard var d = FlxJsonBox(json) else { return nil }
         stateVersion = d.u64("state_version"); activeCount = d.reqInt("active_count")
         closedHistoryCount = d.reqInt("closed_history_count"); maxActiveConns = d.reqInt("max_active_conns")
         maxHistoryConns = d.reqInt("max_history_conns"); totalOpened = d.reqU64("total_opened")
         totalClosed = d.reqU64("total_closed"); totalUploadBytes = d.reqU64("total_upload_bytes")
-        totalDownloadBytes = d.reqU64("total_download_bytes"); byOutbound = d.opt("by_outbound") ?? [:]
-        try d.finish()
+        totalDownloadBytes = d.reqU64("total_download_bytes"); byOutbound = d.objMap("by_outbound", OutboundConnStats.self)
+        guard d.ok else { return nil }
     }
 }
 
 /// Response facts from `network.roam`.
-public struct NetworkRoamReport: FlxDecodeOnlyModel, FlxTestEquatable {
+public struct NetworkRoamReport: FlxJsonDecodable, FlxTestEquatable {
     public let stateVersion: UInt64
     public let debounced: Bool
     public let roamEpoch: UInt64
@@ -193,23 +197,23 @@ public struct NetworkRoamReport: FlxDecodeOnlyModel, FlxTestEquatable {
     public let clearedDnsEntries: Int
     public let lastRoamAtMs: UInt64
 
-    public init(from decoder: Decoder) throws {
-        var d = try FlxDecodeBox(decoder)
+    public init?(json: JSONValue) {
+        guard var d = FlxJsonBox(json) else { return nil }
         stateVersion = d.u64("state_version"); debounced = d.reqBool("debounced")
         roamEpoch = d.reqU64("roam_epoch"); roamCount = d.reqU64("roam_count")
-        reason = d.req("reason", .manual); circleId = d.optStr("circle_id")
+        reason = d.reqEnum("reason", NetworkRoamReason.self, .manual); circleId = d.optStr("circle_id")
         closeStaleConns = d.reqBool("close_stale_conns"); probeTimeoutMs = d.reqU64("probe_timeout_ms")
         closedConns = d.reqInt("closed_conns"); closedTunnels = d.reqInt("closed_tunnels")
         refreshedCircles = d.reqArr("refreshed_circles"); refreshedPeers = d.reqInt("refreshed_peers")
         skippedRevokedPeers = d.reqInt("skipped_revoked_peers"); ladderReset = d.reqBool("ladder_reset")
         ladderScopesRefreshed = d.reqInt("ladder_scopes_refreshed"); clearedSessions = d.reqInt("cleared_sessions")
         clearedDnsEntries = d.reqInt("cleared_dns_entries"); lastRoamAtMs = d.reqU64("last_roam_at_ms")
-        try d.finish()
+        guard d.ok else { return nil }
     }
 }
 
 /// Read-only status snapshot returned by `network.roam_status`.
-public struct NetworkRoamStatusSnapshot: FlxDecodeOnlyModel, FlxTestEquatable {
+public struct NetworkRoamStatusSnapshot: FlxJsonDecodable, FlxTestEquatable {
     public let stateVersion: UInt64
     public let roamEpoch: UInt64
     public let roamCount: UInt64
@@ -227,18 +231,22 @@ public struct NetworkRoamStatusSnapshot: FlxDecodeOnlyModel, FlxTestEquatable {
     public let ladderScopesRefreshed: Int
     public let circleProbeTimestampsMs: [String: UInt64]
 
-    public init(from decoder: Decoder) throws {
-        var d = try FlxDecodeBox(decoder)
+    public init?(json: JSONValue) {
+        guard var d = FlxJsonBox(json) else { return nil }
         stateVersion = d.u64("state_version"); roamEpoch = d.reqU64("roam_epoch")
         roamCount = d.reqU64("roam_count"); suppressedDebounces = d.reqU64("suppressed_debounces")
         inFlight = d.reqBool("in_flight"); lastRoamAtMs = d.optU64("last_roam_at_ms")
-        lastReason = d.opt("last_reason"); lastCircleId = d.optStr("last_circle_id")
+        lastReason = d.optEnum("last_reason", NetworkRoamReason.self); lastCircleId = d.optStr("last_circle_id")
         closedConns = d.reqInt("closed_conns"); closedTunnels = d.reqInt("closed_tunnels")
         refreshedCircles = d.reqArr("refreshed_circles"); refreshedPeers = d.reqInt("refreshed_peers")
         skippedRevokedPeers = d.reqInt("skipped_revoked_peers"); ladderReset = d.reqBool("ladder_reset")
         ladderScopesRefreshed = d.reqInt("ladder_scopes_refreshed")
-        circleProbeTimestampsMs = d.opt("circle_probe_timestamps_ms") ?? [:]
-        try d.finish()
+        var tsMap: [String: UInt64] = [:]
+        if case .object(let rawMap) = d.o["circle_probe_timestamps_ms"] {
+            for (k, v) in rawMap { if let u = v.uint64Value { tsMap[k] = u } }
+        }
+        circleProbeTimestampsMs = tsMap
+        guard d.ok else { return nil }
     }
 }
 
@@ -296,9 +304,12 @@ public enum LiveConnFormatter {
 public final class Wave62LiveConnState: @unchecked Sendable {
     internal var onChange: (() -> Void)?
     public func notifyChange() { onChange?() }
+    private var _b: UInt32 = (1 << 1) | (1 << 2)
+    @inline(__always) private func _g(_ i: UInt32) -> Bool { (_b & (1 << i)) != 0 }
+    @inline(__always) private func _s(_ i: UInt32, _ v: Bool) { if v { _b |= (1 << i) } else { _b &= ~(1 << i) } }
 
-    public var isSheetPresented: Bool = false
-    public var isWindowActive: Bool = true
+    public var isSheetPresented: Bool { get { _g(0) } set { _s(0, newValue) } }
+    public var isWindowActive: Bool { get { _g(1) } set { _s(1, newValue) } }
     public var activeTab: LiveConnSheetTab = .connections
     public var stateFilter: LiveConnStateFilter = .active
     public var searchQuery: String = ""
@@ -313,20 +324,20 @@ public final class Wave62LiveConnState: @unchecked Sendable {
 
     // Wave 84C: On-demand traffic waterfall, replay, and sanitized HAR export state
     public var waterfallSnapshot: CaptureWaterfallSnapshot? = nil
-    public var isWaterfallSupported: Bool = true
-    public var isLoadingWaterfall: Bool = false
+    public var isWaterfallSupported: Bool { get { _g(2) } set { _s(2, newValue) } }
+    public var isLoadingWaterfall: Bool { get { _g(3) } set { _s(3, newValue) } }
     public var replayingEntryIds: Set<String> = []
-    public var isExportingHar: Bool = false
+    public var isExportingHar: Bool { get { _g(4) } set { _s(4, newValue) } }
     public var lastExportedHar: CaptureHarExportResult? = nil
 
-    public var isLoading: Bool = false
-    public var isRoaming: Bool = false
-    public var isClosingAll: Bool = false
+    public var isLoading: Bool { get { _g(5) } set { _s(5, newValue) } }
+    public var isRoaming: Bool { get { _g(6) } set { _s(6, newValue) } }
+    public var isClosingAll: Bool { get { _g(7) } set { _s(7, newValue) } }
     public var closingConnIds: Set<String> = []
-    public var isConfirmingCloseAll: Bool = false
+    public var isConfirmingCloseAll: Bool { get { _g(8) } set { _s(8, newValue) } }
 
     public var statusBanner: String? = nil
-    public var isStatusBannerError: Bool = false
+    public var isStatusBannerError: Bool { get { _g(9) } set { _s(9, newValue) } }
 
     internal var pollTask: Task<Void, Never>?
     internal var bannerClearTask: Task<Void, Never>?

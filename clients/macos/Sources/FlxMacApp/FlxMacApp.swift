@@ -316,7 +316,7 @@ struct FlxMacApp: App {
         .defaultSize(width: 920, height: 620)
         .commands {
             CommandGroup(replacing: .appSettings) {
-                Button(localeStore.ui("nav.settings")) {
+                Button(localeStore.ui(_Uk.nav_settings)) {
                     viewModel.openSettings(section: viewModel.activeSettingsSection)
                     openWindow(id: "settings")
                     NSApp.activate(ignoringOtherApps: true)
@@ -325,17 +325,17 @@ struct FlxMacApp: App {
             }
 
             CommandMenu("flx") {
-                Button(localeStore.ui("iceberg.cmdk.menu_title")) {
+                Button(localeStore.ui(_Uk.iceberg_cmdk_menu_title)) {
                     viewModel.toggleCommandPalette()
                 }
                 .keyboardShortcut("k", modifiers: [.command])
 
-                Button(localeStore.ui("add.title")) {
+                Button(localeStore.ui(_Uk.add_title)) {
                     viewModel.isAddSheetPresented = true
                 }
                 .keyboardShortcut("i", modifiers: [.command])
 
-                Button(localeStore.ui("action.speed_test")) {
+                Button(localeStore.ui(_Uk.action_speed_test)) {
                     Task { await viewModel.testLatency() }
                 }
                 .keyboardShortcut("t", modifiers: [.command])
@@ -347,7 +347,7 @@ struct FlxMacApp: App {
             }
         }
 
-        Window(localeStore.ui("settings.title"), id: "settings") {
+        Window(localeStore.ui(_Uk.settings_title), id: "settings") {
             SettingsWindowContent(
                 viewModel: viewModel,
                 themeController: themeController,

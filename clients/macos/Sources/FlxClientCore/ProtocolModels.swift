@@ -3,7 +3,7 @@
 import Foundation
 
 #if FLX_LEAN_RELEASE
-public typealias FlxDecodeOnlyModel = Decodable
+public typealias FlxDecodeOnlyModel = Any
 public typealias FlxTestEquatable = Sendable
 #else
 public typealias FlxDecodeOnlyModel = Codable
@@ -11,7 +11,7 @@ public typealias FlxTestEquatable = Equatable & Sendable
 #endif
 
 /// Recursive JSON value matching `serde_json::Value` in `flx-daemon`.
-public enum JSONValue: Codable, FlxTestEquatable {
+public enum JSONValue: FlxDecodeOnlyModel, FlxTestEquatable {
     case null
     case bool(Bool)
     case int(Int64)
@@ -20,6 +20,7 @@ public enum JSONValue: Codable, FlxTestEquatable {
     case array([JSONValue])
     case object([String: JSONValue])
 
+    #if !FLX_LEAN_RELEASE
     public init(from decoder: Decoder) throws {
         let container = try decoder.singleValueContainer()
         if container.decodeNil() {
@@ -47,26 +48,14 @@ public enum JSONValue: Codable, FlxTestEquatable {
     public func encode(to encoder: Encoder) throws {
         var container = encoder.singleValueContainer()
         switch self {
-        case .null:
-            try container.encodeNil()
-        case .bool(let v):
-            try container.encode(v)
-        case .int(let v):
-            try container.encode(v)
-        case .double(let v):
-            try container.encode(v)
-        case .string(let v):
-            try container.encode(v)
-        case .array(let v):
-            try container.encode(v)
-        case .object(let v):
-            try container.encode(v)
+        case .null: try container.encodeNil()
+        case .bool(let v): try container.encode(v)
+        case .int(let v): try container.encode(v)
+        case .double(let v): try container.encode(v)
+        case .string(let v): try container.encode(v)
+        case .array(let v): try container.encode(v)
+        case .object(let v): try container.encode(v)
         }
-    }
-
-    @inline(never)
-    internal func encodedJsonData() -> Data? {
-        try? JSONEncoder().encode(self)
     }
 
     @inline(never)
@@ -76,9 +65,21 @@ public enum JSONValue: Codable, FlxTestEquatable {
         return open(type)
     }
 
+    @_disfavoredOverload
     @inline(__always)
     public func decode<T: Decodable>(_ type: T.Type) -> T? {
         _decodeAny(type) as? T
+    }
+    #endif
+
+    @inline(never)
+    internal func encodedJsonData() -> Data? {
+        encodeJsonData()
+    }
+
+    @inline(__always)
+    public func decode<T: FlxJsonDecodable>(_ type: T.Type) -> T? {
+        T(json: self)
     }
 
     public subscript(key: String) -> JSONValue? {
@@ -146,7 +147,7 @@ public enum ThemePreference: String, FlxDecodeOnlyModel, CaseIterable, Equatable
 
     /// Map current and legacy raw theme strings into the 3 standard appearance options.
     public static func fromLegacyRawValue(_ raw: String) -> ThemePreference? {
-        switch raw.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() {
+        switch _flxTrimLow(raw) {
         case "system":
             return .system
         case "light", "warm-paper":
@@ -158,11 +159,13 @@ public enum ThemePreference: String, FlxDecodeOnlyModel, CaseIterable, Equatable
         }
     }
 
+    #if !FLX_LEAN_RELEASE
     public init(from decoder: Decoder) throws {
         let container = try decoder.singleValueContainer()
         let raw = try container.decode(String.self)
         self = Self.fromLegacyRawValue(raw) ?? .system
     }
+    #endif
 
     /// Resolve to `.light` or `.dark` without mutating a persisted `.system` preference.
     public func resolve(systemAppearance: EffectiveAppearance) -> SolidTheme {
@@ -186,7 +189,7 @@ public enum SolidTheme: String, FlxDecodeOnlyModel, CaseIterable, Equatable, Sen
     public var id: String { rawValue }
 
     public static func fromLegacyRawValue(_ raw: String) -> SolidTheme? {
-        switch raw.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() {
+        switch _flxTrimLow(raw) {
         case "light", "warm-paper":
             return .light
         case "dark", "midnight", "high-contrast":
@@ -196,11 +199,13 @@ public enum SolidTheme: String, FlxDecodeOnlyModel, CaseIterable, Equatable, Sen
         }
     }
 
+    #if !FLX_LEAN_RELEASE
     public init(from decoder: Decoder) throws {
         let container = try decoder.singleValueContainer()
         let raw = try container.decode(String.self)
         self = Self.fromLegacyRawValue(raw) ?? .light
     }
+    #endif
 
     /// Underlying light/dark color scheme.
     public var colorScheme: EffectiveAppearance {
@@ -215,7 +220,7 @@ public enum EffectiveAppearance: String, FlxDecodeOnlyModel, Equatable, Sendable
 }
 
 /// JSON-RPC 2.0 request envelope sent over local 0600 UDS.
-public struct RpcRequest: Codable, FlxTestEquatable {
+public struct RpcRequest: FlxDecodeOnlyModel, FlxTestEquatable {
     public let jsonrpc: String
     public let id: JSONValue
     public let method: String
@@ -238,6 +243,20 @@ public struct RpcRequest: Codable, FlxTestEquatable {
         self.locale = locale
     }
 
+    @inline(never)
+    public func encodeJsonData() -> Data? {
+        var obj: [String: JSONValue] = [
+            "jsonrpc": .string(jsonrpc),
+            "id": id,
+            "method": .string(method),
+            "params": params
+        ]
+        if let token { obj["token"] = .string(token) }
+        if let locale { obj["locale"] = .string(locale) }
+        return JSONValue.object(obj).encodeJsonData()
+    }
+
+    #if !FLX_LEAN_RELEASE
     public func encode(to encoder: Encoder) throws {
         var c = encoder.container(keyedBy: FlxKey.self)
         try c.encode(jsonrpc, forKey: FlxKey("jsonrpc"))
@@ -253,12 +272,13 @@ public struct RpcRequest: Codable, FlxTestEquatable {
         jsonrpc = try c.req("jsonrpc"); id = try c.req("id"); method = try c.req("method")
         params = try c.req("params"); token = try c.opt("token"); locale = try c.opt("locale")
     }
+    #endif
 }
 
 /// Dual-layer response envelope returned by `flx-daemon`.
 /// Machine-stable layer: `ok`, `code`, `stepId`, `retryable`, `facts`, `activeLocale`, `direction`, `messageKey`, `params`.
 /// Human presentation layer: `message`, `nextAction`, `diagnostic`.
-public struct ResponseEnvelope: FlxDecodeOnlyModel, FlxTestEquatable {
+public struct ResponseEnvelope: FlxDecodeOnlyModel, FlxJsonDecodable, FlxTestEquatable {
     public let ok: Bool
     public let code: ResponseCode
     public let stepId: String?
@@ -272,12 +292,22 @@ public struct ResponseEnvelope: FlxDecodeOnlyModel, FlxTestEquatable {
     public let nextAction: String?
     public let diagnostic: String?
 
+    public init?(json: JSONValue) {
+        guard var d = FlxJsonBox(json), let p = d.strMap("params") else { return nil }
+        ok = d.reqBool("ok"); code = d.reqEnum("code", ResponseCode.self, .ok)
+        stepId = d.optStr("step_id"); retryable = d.reqBool("retryable")
+        facts = d.reqJson("facts"); activeLocale = d.reqStr("active_locale")
+        direction = d.reqEnum("direction", TextDirection.self, .ltr)
+        messageKey = d.reqStr("message_key"); params = p; message = d.reqStr("message")
+        nextAction = d.optStr("next_action"); diagnostic = d.optStr("diagnostic")
+        guard d.ok else { return nil }
+    }
+
     #if !FLX_LEAN_RELEASE
     enum CodingKeys: String, CodingKey {
         case ok, code, stepId = "step_id", retryable, facts, activeLocale = "active_locale"
         case direction, messageKey = "message_key", params, message, nextAction = "next_action", diagnostic
     }
-    #endif
 
     public init(from decoder: Decoder) throws {
         var d = try FlxDecodeBox(decoder)
@@ -288,48 +318,38 @@ public struct ResponseEnvelope: FlxDecodeOnlyModel, FlxTestEquatable {
         message = d.reqStr("message"); nextAction = d.optStr("next_action"); diagnostic = d.optStr("diagnostic")
         try d.finish()
     }
+    #endif
 
     public init(
-        ok: Bool,
-        code: ResponseCode,
-        stepId: String?,
-        retryable: Bool,
-        facts: JSONValue,
-        activeLocale: String,
-        direction: TextDirection,
-        messageKey: String,
-        params: [String: String],
-        message: String,
-        nextAction: String?,
-        diagnostic: String?
+        ok: Bool, code: ResponseCode, stepId: String?, retryable: Bool, facts: JSONValue,
+        activeLocale: String, direction: TextDirection, messageKey: String, params: [String: String],
+        message: String, nextAction: String?, diagnostic: String?
     ) {
-        self.ok = ok
-        self.code = code
-        self.stepId = stepId
-        self.retryable = retryable
-        self.facts = facts
-        self.activeLocale = activeLocale
-        self.direction = direction
-        self.messageKey = messageKey
-        self.params = params
-        self.message = message
-        self.nextAction = nextAction
-        self.diagnostic = diagnostic
+        self.ok = ok; self.code = code; self.stepId = stepId; self.retryable = retryable
+        self.facts = facts; self.activeLocale = activeLocale; self.direction = direction
+        self.messageKey = messageKey; self.params = params; self.message = message
+        self.nextAction = nextAction; self.diagnostic = diagnostic
     }
 }
 
 /// JSON-RPC 2.0 response wrapper matching `flx_daemon::protocol::RpcResponse`.
-public struct RpcResponse: FlxDecodeOnlyModel, FlxTestEquatable {
+public struct RpcResponse: FlxDecodeOnlyModel, FlxJsonDecodable, FlxTestEquatable {
     public let jsonrpc: String
     public let id: JSONValue
     public let result: ResponseEnvelope
 
+    public init?(json: JSONValue) {
+        guard var d = FlxJsonBox(json), let res = d.reqObj("result", ResponseEnvelope.self) else { return nil }
+        jsonrpc = d.reqStr("jsonrpc"); id = d.reqJson("id"); result = res
+        guard d.ok else { return nil }
+    }
+
+    #if !FLX_LEAN_RELEASE
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: FlxKey.self)
         jsonrpc = try c.req("jsonrpc"); id = try c.req("id"); result = try c.req("result")
     }
 
-    #if !FLX_LEAN_RELEASE
     public init(jsonrpc: String, id: JSONValue, result: ResponseEnvelope) {
         self.jsonrpc = jsonrpc; self.id = id; self.result = result
     }
@@ -337,14 +357,15 @@ public struct RpcResponse: FlxDecodeOnlyModel, FlxTestEquatable {
 }
 
 /// Localized triplet returned inside diagnostic steps & advice.
-public struct LocalizedTriplet: FlxDecodeOnlyModel, FlxTestEquatable {
+public struct LocalizedTriplet: FlxJsonDecodable, FlxTestEquatable {
     public let key: String
     public let params: [String: String]
     public let localized: String
 
-    public init(from decoder: Decoder) throws {
-        let c = try decoder.container(keyedBy: FlxKey.self)
-        key = try c.req("key"); params = try c.req("params"); localized = try c.req("localized")
+    public init?(json: JSONValue) {
+        guard var d = FlxJsonBox(json), let p = d.strMap("params") else { return nil }
+        key = d.reqStr("key"); params = p; localized = d.reqStr("localized")
+        guard d.ok else { return nil }
     }
 
     public init(key: String, params: [String: String] = [:], localized: String) {
@@ -353,3 +374,6 @@ public struct LocalizedTriplet: FlxDecodeOnlyModel, FlxTestEquatable {
         self.localized = localized
     }
 }
+#if !FLX_LEAN_RELEASE
+extension LocalizedTriplet: Encodable {}
+#endif

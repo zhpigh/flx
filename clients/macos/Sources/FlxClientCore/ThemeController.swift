@@ -3,6 +3,7 @@
 import AppKit
 import Foundation
 
+#if !FLX_LEAN_RELEASE
 /// RGBA color value in sRGB space matching `design/tokens/tokens.json` 1:1.
 public struct FlxRGBA: FlxTestEquatable {
     public let r: Double
@@ -125,6 +126,7 @@ public struct FlxThemePalette: FlxTestEquatable {
         appearance == .dark ? .dark : .light
     }
 }
+#endif
 
 /// Clean three-mode appearance controller (`system | light | dark`).
 /// Legacy persisted theme strings (`midnight`, `warm-paper`, `high-contrast`) map cleanly
@@ -163,9 +165,11 @@ public final class ThemeController: ObservableObject {
         resolvedTheme.colorScheme
     }
 
+    #if !FLX_LEAN_RELEASE
     public var palette: FlxThemePalette {
         FlxThemePalette.palette(for: resolvedTheme)
     }
+    #endif
 
     /// Update and immediately persist three-mode appearance preference.
     public func setPreference(_ newPreference: ThemePreference) {

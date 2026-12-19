@@ -5,32 +5,16 @@ import FlxClientCore
 import SwiftUI
 
 extension SolidTheme {
-    var nsAppearanceName: NSAppearance.Name {
-        colorScheme == .light ? .aqua : .darkAqua
-    }
-
-    var nsAppearance: NSAppearance? {
-        NSAppearance(named: nsAppearanceName)
-    }
+    var nsAppearanceName: NSAppearance.Name { colorScheme == .light ? .aqua : .darkAqua }
+    var nsAppearance: NSAppearance? { NSAppearance(named: nsAppearanceName) }
 }
 
 extension ThemePreference {
-    /// SwiftUI `.preferredColorScheme(_:)` target; `nil` preserves live macOS appearance for `.system`.
     var preferredColorScheme: ColorScheme? {
-        switch self {
-        case .system: return nil
-        case .light: return .light
-        case .dark: return .dark
-        }
+        self == .system ? nil : (self == .light ? .light : .dark)
     }
-
-    /// AppKit `NSWindow.appearance` / `NSApp.appearance` target (`nil` follows macOS System Appearance).
     var windowAppearance: NSAppearance? {
-        switch self {
-        case .system: return nil
-        case .light: return SolidTheme.light.nsAppearance
-        case .dark: return SolidTheme.dark.nsAppearance
-        }
+        self == .system ? nil : (self == .light ? SolidTheme.light.nsAppearance : SolidTheme.dark.nsAppearance)
     }
 }
 
@@ -66,7 +50,7 @@ final class FlxCraftPalette {
         ]
     }
 
-    @inline(never) private func _at(_ i: Int) -> Color { c[i] }
+    @inline(never) func _at(_ i: Int) -> Color { c[i] }
     var rail: Color { _at(0) }; var listColumn: Color { _at(1) }; var stage: Color { _at(2) }
     var cardSurface: Color { _at(3) }; var cardSecondary: Color { _at(4) }; var cardBorder: Color { _at(5) }
     var hairline: Color { _at(6) }; var rowSelectedFill: Color { _at(7) }; var rowHoverFill: Color { _at(8) }
@@ -80,6 +64,61 @@ final class FlxCraftPalette {
     var statusRed: Color { _at(30) }; var timeoutText: Color { _at(31) }; var chartStroke: Color { _at(32) }
     var popoverSurface: Color { _at(33) }
 
+    @inline(never) private static func _weight(_ w: Int) -> Font.Weight {
+        switch w {
+        case 1: return .medium
+        case 2: return .semibold
+        case 3: return .bold
+        case 4: return .light
+        default: return .regular
+        }
+    }
+
+    /// Packed typography/icon/surface builders (`style = (flags << 17) | (sizeX2 << 10) | (weight << 6) | colorSlot`).
+    /// Flags: `1 = lineLimit(1)`, `2 = wrap`, `4 = ltr`, `8 = noWrap`.
+    @inline(never) private static func _fl(_ v: AnyView, _ st: Int) -> AnyView {
+        let f = st >> 17
+        guard f != 0 else { return v }
+        var r = v
+        if (f & 1) != 0 { r = _flxLineN(r, 1) }
+        if (f & 2) != 0 { r = _flxWrap(r) }
+        if (f & 4) != 0 { r = _flxLtrTechnical(r) }
+        if (f & 8) != 0 { r = _flxNoWrap(r) }
+        return r
+    }
+    @inline(never) func t(_ text: String, _ st: Int) -> AnyView {
+        Self._fl(flxText(text, CGFloat((st >> 10) & 0x7F) * 0.5, Self._weight((st >> 6) & 0xF), c[st & 0x3F]), st)
+    }
+    @inline(never) func n(_ text: String, _ st: Int) -> AnyView {
+        Self._fl(flxNumericText(text, CGFloat((st >> 10) & 0x7F) * 0.5, Self._weight((st >> 6) & 0xF), c[st & 0x3F]), st)
+    }
+    @inline(never) func m(_ text: String, _ st: Int) -> AnyView {
+        Self._fl(flxText(text, CGFloat((st >> 10) & 0x7F) * 0.5, Self._weight((st >> 6) & 0xF), c[st & 0x3F], .monospaced), st)
+    }
+    @MainActor @inline(never) func u(_ loc: GlobalLocaleStore, _ key: String, _ st: Int) -> AnyView {
+        t(loc.ui(key), st)
+    }
+    @MainActor @inline(never) func u(_ loc: GlobalLocaleStore, _ id: Int, _ st: Int) -> AnyView {
+        t(loc.ui(id), st)
+    }
+    @inline(never) func ic(_ name: String, _ st: Int) -> AnyView {
+        flxIcon(name, CGFloat((st >> 10) & 0x7F) * 0.5, Self._weight((st >> 6) & 0xF), c[st & 0x3F])
+    }
+    @inline(never) func div() -> AnyView { flxDivider(c[6]) }
+    @inline(never) func dot(_ ci: Int, _ sz: CGFloat = 6) -> AnyView { CraftStatusDot(color: c[ci], size: sz) }
+    @inline(never) func box(_ v: AnyView, _ f: Int, _ b: Int, _ r: CGFloat) -> AnyView {
+        _flxBox05(v, fill: c[f], border: b < 0 ? .clear : c[b], radius: r)
+    }
+    @inline(never) func bg(_ v: AnyView, _ f: Int, _ r: CGFloat) -> AnyView {
+        _flxBg(v, fill: c[f], radius: r)
+    }
+    @inline(never) func card(_ v: AnyView, _ h: CGFloat = 0, _ vert: CGFloat = 0) -> AnyView {
+        _flxCard12((h != 0 || vert != 0) ? _flxPadHV(v, h, vert) : v, palette: self)
+    }
+    @inline(never) func pill(_ v: AnyView, _ h: CGFloat, _ px: CGFloat, _ f: Int, _ b: Int, _ r: CGFloat) -> AnyView {
+        box(_flxH(_flxPadH(v, px), h), f, b, r)
+    }
+
     static let dark = FlxCraftPalette(
         isDark: true,
         rail: Color(hex: 0x0F0F0F),
@@ -88,10 +127,8 @@ final class FlxCraftPalette {
         stageNSColor: NSColor(srgbRed: 10 / 255, green: 10 / 255, blue: 10 / 255, alpha: 1),
         cardSurface: Color(hex: 0x161616),
         cardSecondary: Color(hex: 0x1A1A1A),
-        cardBorder: Color.white.opacity(0.06),
-        hairline: Color.white.opacity(0.06),
-        rowSelectedFill: Color.white.opacity(0.09),
-        rowHoverFill: Color.white.opacity(0.055),
+        cardBorder: Color.white.opacity(0.06), hairline: Color.white.opacity(0.06),
+        rowSelectedFill: Color.white.opacity(0.09), rowHoverFill: Color.white.opacity(0.055),
         inputFill: Color(hex: 0x1B1B1B),
         chipInactiveFill: Color.white.opacity(0.055),
         chipActiveFill: Color(hex: 0xEFEFEF),
@@ -100,8 +137,7 @@ final class FlxCraftPalette {
         sidebarSelectedText: Color(hex: 0xF5F5F5),
         tileSelectedFill: Color(hex: 0x222222),
         tileSelectedBorder: Color.white.opacity(0.11),
-        badgeFill: Color.white.opacity(0.055),
-        badgeBorder: Color.white.opacity(0.06),
+        badgeFill: Color.white.opacity(0.055), badgeBorder: Color.white.opacity(0.06),
         trackFill: Color(hex: 0x141414),
         thumbFill: Color(hex: 0x2A2A2A),
         textPrimary: Color(hex: 0xEFEFEF),
@@ -111,9 +147,7 @@ final class FlxCraftPalette {
         accent: Color(hex: 0xEFEFEF),
         accentHover: Color(hex: 0xFFFFFF),
         textOnAccent: Color(hex: 0x0A0A0A),
-        statusGreen: Color(hex: 0x22C55E),
-        statusAmber: Color(hex: 0xF59E0B),
-        statusRed: Color(hex: 0xF87171),
+        statusGreen: Color(hex: 0x22C55E), statusAmber: Color(hex: 0xF59E0B), statusRed: Color(hex: 0xF87171),
         timeoutText: Color(hex: 0xA88484),
         chartStroke: Color(hex: 0x8A8A8A),
         popoverSurface: Color(hex: 0x212121)
@@ -150,9 +184,7 @@ final class FlxCraftPalette {
         accent: Color(hex: 0x141414),
         accentHover: Color(hex: 0x2A2A2A),
         textOnAccent: Color(hex: 0xFFFFFF),
-        statusGreen: Color(hex: 0x16A34A),
-        statusAmber: Color(hex: 0xD97706),
-        statusRed: Color(hex: 0xDC2626),
+        statusGreen: Color(hex: 0x16A34A), statusAmber: Color(hex: 0xD97706), statusRed: Color(hex: 0xDC2626),
         timeoutText: Color(hex: 0x8F6D6D),
         chartStroke: Color(hex: 0x525252),
         popoverSurface: Color(hex: 0xFFFFFF)
@@ -162,6 +194,8 @@ final class FlxCraftPalette {
         theme == .dark ? .dark : .light
     }
 }
+
+@inline(__always) func _fs(_ sz2: Int, _ w: Int, _ c: Int, _ fl: Int = 0) -> Int { (fl << 17) | (sz2 << 10) | (w << 6) | c }
 
 extension Color {
     init(hex: UInt32, alpha: Double = 1.0) {
@@ -275,42 +309,21 @@ extension AnyView {
     }
     @inline(__always) func craftBg(_ fill: Color, radius: CGFloat) -> AnyView { _flxBg(self, fill: fill, radius: radius) }
     @inline(__always) func craftCapsuleBg(_ fill: Color) -> AnyView { _flxCapsuleBg(self, fill: fill) }
+    @inline(__always) func flxBox(_ p: FlxCraftPalette, _ f: Int, _ b: Int, _ r: CGFloat) -> AnyView { p.box(self, f, b, r) }
+    @inline(__always) func flxBg(_ p: FlxCraftPalette, _ f: Int, _ r: CGFloat) -> AnyView { p.bg(self, f, r) }
+    @inline(__always) func flxCard(_ p: FlxCraftPalette, _ h: CGFloat = 0, _ v: CGFloat = 0) -> AnyView { p.card(self, h, v) }
+    @inline(__always) func flxPill(_ p: FlxCraftPalette, _ h: CGFloat, _ px: CGFloat, _ f: Int, _ b: Int, _ r: CGFloat) -> AnyView { p.pill(self, h, px, f, b, r) }
 }
 
 extension View {
-    /// Forces strict Left-to-Right isolation for network/numeric strings in RTL locales.
-    func ltrTechnicalField() -> AnyView {
-        _flxLtrTechnical(AnyView(self))
-    }
-
-    func craftElevatedCard(palette: FlxCraftPalette, cornerRadius: CGFloat = 12) -> AnyView {
-        _flxElevatedCard(AnyView(self), palette: palette, cornerRadius: cornerRadius)
-    }
-
-    func craftBoxSurface(
-        fill: Color,
-        border: Color,
-        radius: CGFloat = 8,
-        lineWidth: CGFloat = 0.5
-    ) -> AnyView {
-        _flxBoxSurface(AnyView(self), fill: fill, border: border, radius: radius, lineWidth: lineWidth)
-    }
-
-    func craftCapsuleSurface(
-        fill: Color,
-        border: Color,
-        lineWidth: CGFloat = 0.5
-    ) -> AnyView {
-        _flxCapsuleSurface(AnyView(self), fill: fill, border: border, lineWidth: lineWidth)
-    }
-
-    func craftBg(_ fill: Color, radius: CGFloat) -> AnyView {
-        _flxBg(AnyView(self), fill: fill, radius: radius)
-    }
-
-    func craftCapsuleBg(_ fill: Color) -> AnyView {
-        _flxCapsuleBg(AnyView(self), fill: fill)
-    }
+    func ltrTechnicalField() -> AnyView { _flxLtrTechnical(AnyView(self)) }
+    func craftElevatedCard(palette: FlxCraftPalette, cornerRadius: CGFloat = 12) -> AnyView { _flxElevatedCard(AnyView(self), palette: palette, cornerRadius: cornerRadius) }
+    func craftBoxSurface(fill: Color, border: Color, radius: CGFloat = 8, lineWidth: CGFloat = 0.5) -> AnyView { _flxBoxSurface(AnyView(self), fill: fill, border: border, radius: radius, lineWidth: lineWidth) }
+    func craftCapsuleSurface(fill: Color, border: Color, lineWidth: CGFloat = 0.5) -> AnyView { _flxCapsuleSurface(AnyView(self), fill: fill, border: border, lineWidth: lineWidth) }
+    func craftBg(_ fill: Color, radius: CGFloat) -> AnyView { _flxBg(AnyView(self), fill: fill, radius: radius) }
+    func craftCapsuleBg(_ fill: Color) -> AnyView { _flxCapsuleBg(AnyView(self), fill: fill) }
+    func flxBox(_ p: FlxCraftPalette, _ f: Int, _ b: Int, _ r: CGFloat) -> AnyView { p.box(AnyView(self), f, b, r) }
+    func flxBg(_ p: FlxCraftPalette, _ f: Int, _ r: CGFloat) -> AnyView { p.bg(AnyView(self), f, r) }
 }
 
 func craftConnectionDotColor(
@@ -354,7 +367,7 @@ func latencyText(for display: NodeLatencyDisplay, localeStore: GlobalLocaleStore
     case .measured(let ms):
         return ms > 0 ? "\(ms) ms" : "—"
     case .timeout:
-        return localeStore.ui("nodes.timeout")
+        return localeStore.ui(_Uk.nodes_timeout)
     case .untested:
         return "—"
     }

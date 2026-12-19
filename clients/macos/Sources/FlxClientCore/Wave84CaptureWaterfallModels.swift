@@ -137,8 +137,8 @@ public struct WaterfallEntry: Identifiable, FlxTestEquatable {
         responseBytes: UInt64? = nil
     ) {
         let sanitized = CapturePrivacyGuard.sanitizeHostAndPath(host: host, path: path)
-        let cleanMethod = method.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
-        self.id = id.trimmingCharacters(in: .whitespacesAndNewlines)
+        let cleanMethod = _flxTrim(method).uppercased()
+        self.id = _flxTrim(id)
         self.method = cleanMethod.isEmpty ? "REQ" : cleanMethod
         self.host = sanitized.host
         self.path = sanitized.path
@@ -252,10 +252,10 @@ public struct CaptureHarExportResult: FlxTestEquatable {
         self.harJson = harJson
         self.entryCount = max(0, entryCount)
         self.redactedFieldCount = max(0, redactedFieldCount)
-        let cleanName = suggestedFilename.trimmingCharacters(in: .whitespacesAndNewlines)
+        let cleanName = _flxTrim(suggestedFilename)
         if cleanName.isEmpty {
             self.suggestedFilename = "flx-capture-sanitized.har"
-        } else if cleanName.lowercased().hasSuffix(".har") {
+        } else if _flxLow(cleanName).hasSuffix(".har") {
             self.suggestedFilename = cleanName
         } else {
             self.suggestedFilename = "\(cleanName).har"

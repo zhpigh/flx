@@ -18,7 +18,7 @@ public extension AppViewModel {
         page: AppPage? = nil,
         logToRuntime: Bool = true
     ) {
-        let trimmed = message.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmed = _flxTrim(message)
         guard !trimmed.isEmpty else {
             dismissToast()
             return
@@ -129,7 +129,7 @@ public extension AppViewModel {
         var changed = false
 
         for sub in subscriptions {
-            let group = sub.group.trimmingCharacters(in: .whitespacesAndNewlines)
+            let group = _flxTrim(sub.group)
             if !group.isEmpty && !seen.contains(group) {
                 order.append(group)
                 seen.insert(group)
@@ -156,8 +156,8 @@ public extension AppViewModel {
     /// Reorder a real subscription group via drag-and-drop and persist immediately to UserDefaults.
     @discardableResult
     func moveSubscriptionGroup(_ sourceGroup: String, to targetGroup: String) -> Bool {
-        let source = sourceGroup.trimmingCharacters(in: .whitespacesAndNewlines)
-        let target = targetGroup.trimmingCharacters(in: .whitespacesAndNewlines)
+        let source = _flxTrim(sourceGroup)
+        let target = _flxTrim(targetGroup)
         guard !source.isEmpty, !target.isEmpty, source != target else { return false }
         guard subscription(forGroup: source) != nil, subscription(forGroup: target) != nil else {
             return false
@@ -181,7 +181,7 @@ public extension AppViewModel {
 
     /// Refresh a single real subscription group via `sub.refresh` while preserving custom rules.
     func refreshSingleSubscription(group: String) async {
-        let trimmed = group.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmed = _flxTrim(group)
         guard !trimmed.isEmpty, !isRefreshingSubscriptions, !isMutatingSubscription else { return }
         isRefreshingSubscriptions = true
         defer { isRefreshingSubscriptions = false }
@@ -198,17 +198,14 @@ public extension AppViewModel {
                 }
             }
             showToast(
-                localeStore.ui("subs.refreshed", params: ["subs": "1", "nodes": "\(res.importedCount)"]),
+                localeStore.ui(_Uk.subs_refreshed, "subs", "1", "nodes", "\(res.importedCount)"),
                 tone: .success,
                 logToRuntime: false
             )
             appendRuntimeLog(
                 category: .connection,
                 source: .system,
-                summary: localeStore.ui(
-                    "logs.ev_sub_refreshed",
-                    params: ["group": trimmed, "count": "\(res.importedCount)"]
-                )
+                summary: localeStore.ui(_Uk.logs_ev_sub_refreshed, "group", trimmed, "count", "\(res.importedCount)")
             )
             await refreshIfChanged(force: true)
             await refreshSubscriptionsList()
@@ -259,7 +256,7 @@ public extension AppViewModel {
         isMutatingSubscription = true
         defer { isMutatingSubscription = false }
 
-        let trimmed = group.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmed = _flxTrim(group)
         let (affectedNames, activeWasRemoved) = collectSubRemovalAffected(trimmed)
         let env = await transport.removeSubscription(
             group: trimmed, removeNodes: removeNodes,
@@ -284,7 +281,7 @@ public extension AppViewModel {
         guard !isMutatingSubscription else { return 0 }
         let targets = timedOutUserNodes
         guard !targets.isEmpty else {
-            showToast(localeStore.ui("subs.no_timeout_nodes"), tone: .info, logToRuntime: false)
+            showToast(localeStore.ui(_Uk.subs_no_timeout_nodes), tone: .info, logToRuntime: false)
             return 0
         }
 
@@ -308,7 +305,7 @@ public extension AppViewModel {
         }
 
         showToast(
-            localeStore.ui("subs.timeout_cleaned", params: ["count": "\(removedCount)"]),
+            localeStore.ui(_Uk.subs_timeout_cleaned, "count", "\(removedCount)"),
             tone: .success,
             logToRuntime: true
         )

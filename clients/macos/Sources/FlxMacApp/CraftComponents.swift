@@ -17,17 +17,14 @@ enum FlxYoukunMark {
 /// Official dual-theme Youkun squircle emblem matching SSOT `app-icon-light.svg` (porcelain white +
 /// charcoal Youkun) and `app-icon-dark.svg` (matte obsidian + silver/white Youkun).
 /// Clicking triggers a single-shot 420ms "Breakwater Glide" micro-motion (1.2s throttle, Reduce Motion safe).
-struct FlxBrandMark: View {
-    var size: CGFloat = 24
-    var isDark: Bool = false
-
-    @State private var motionProgress: Double = 0.0
-
-    var body: AnyView {
-        let theme: SolidTheme = isDark ? .dark : .light
-        return AnyView(Image(nsImage: FlxYoukunBrand.makeAnimatedApplicationIconImage(for: theme, pixelSize: 64, progress: motionProgress))
+@MainActor @inline(never)
+func FlxBrandMark(size: CGFloat = 24, isDark: Bool = false) -> AnyView {
+    let theme: SolidTheme = isDark ? .dark : .light
+    return _flxIntState(0) { st in
+        let progress = Double(st.wrappedValue) / 10000.0
+        return AnyView(Image(nsImage: FlxYoukunBrand.makeAnimatedApplicationIconImage(for: theme, pixelSize: 64, progress: progress))
             .resizable().interpolation(.high).frame(width: size, height: size)
-            .onTapGesture { FlxYoukunMotion.runOnce(slot: 1) { p, _ in motionProgress = p } })
+            .onTapGesture { FlxYoukunMotion.runOnce(slot: 1) { p, _ in st.wrappedValue = Int((p * 10000.0).rounded()) } })
     }
 }
 

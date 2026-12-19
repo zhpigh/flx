@@ -9,7 +9,7 @@ public extension RoutingMode {
 }
 
 /// Transparent 4-layer routing attribution returned by Wave 16A `rules.test`.
-public enum MatchedLayer: String, Decodable, Equatable, Sendable {
+public enum MatchedLayer: String, Equatable, Sendable {
     case antiSelfLockout = "anti_self_lockout"
     case nodePolicy = "node_policy"
     case userRule = "user_rule"
@@ -18,7 +18,7 @@ public enum MatchedLayer: String, Decodable, Equatable, Sendable {
 
 /// Wire view of a condition inside `NodePolicyView` (`allow_only` / `direct_bypass`),
 /// matching `flx_core::UserRuleConditionView`.
-public struct UserRuleConditionView: Decodable, FlxTestEquatable, Identifiable {
+public struct UserRuleConditionView: FlxJsonDecodable, FlxTestEquatable, Identifiable {
     public let conditionType: String
     public let value: String
     public let host: String?
@@ -30,12 +30,13 @@ public struct UserRuleConditionView: Decodable, FlxTestEquatable, Identifiable {
 
     public var id: String { "\(conditionType):\(value)" }
 
-    public init(from decoder: Decoder) throws {
-        let c = try decoder.container(keyedBy: FlxKey.self)
-        conditionType = try c.req("type"); value = try c.req("value")
-        host = try c.opt("host"); port = try c.opt("port")
-        pathPrefix = try c.opt("path_prefix"); process = try c.opt("process")
-        targetHost = try c.opt("target_host"); includeChildren = try c.opt("include_children")
+    public init?(json: JSONValue) {
+        guard var d = FlxJsonBox(json) else { return nil }
+        conditionType = d.reqStr("type"); value = d.reqStr("value")
+        host = d.optStr("host"); port = d.optU16("port")
+        pathPrefix = d.optStr("path_prefix"); process = d.optStr("process")
+        targetHost = d.optStr("target_host"); includeChildren = d.optBool("include_children")
+        guard d.ok else { return nil }
     }
 
     public init(
@@ -59,7 +60,7 @@ public struct UserRuleConditionView: Decodable, FlxTestEquatable, Identifiable {
     }
 
     public func toConditionInput() -> UserRuleConditionInput {
-        switch conditionType.lowercased() {
+        switch _flxLow(conditionType) {
         case "service_pack":
             return .servicePack(id: value)
         case "app_process":
@@ -85,7 +86,7 @@ public struct UserRuleConditionView: Decodable, FlxTestEquatable, Identifiable {
 
 /// Persistent per-node exclusive policy returned by Wave 16A `rules.list` / `rules.set`,
 /// matching `flx_core::NodePolicyView`.
-public struct NodePolicyView: Decodable, FlxTestEquatable, Identifiable {
+public struct NodePolicyView: FlxJsonDecodable, FlxTestEquatable, Identifiable {
     public let nodeName: String
     public let modeOverride: NodeOverridePolicy
     public let allowOnly: [UserRuleConditionView]
@@ -113,12 +114,13 @@ public struct NodePolicyView: Decodable, FlxTestEquatable, Identifiable {
         self.directBypass = directBypass
     }
 
-    public init(from decoder: Decoder) throws {
-        let c = try decoder.container(keyedBy: FlxKey.self)
-        self.nodeName = try c.req("node_name")
-        self.modeOverride = try c.opt("mode_override") ?? .followGlobal
-        self.allowOnly = try c.opt("allow_only") ?? []
-        self.directBypass = try c.opt("direct_bypass") ?? []
+    public init?(json: JSONValue) {
+        guard var d = FlxJsonBox(json) else { return nil }
+        self.nodeName = d.reqStr("node_name")
+        self.modeOverride = d.enumVal("mode_override", .followGlobal)
+        self.allowOnly = d.list("allow_only", UserRuleConditionView.self)
+        self.directBypass = d.list("direct_bypass", UserRuleConditionView.self)
+        guard d.ok else { return nil }
     }
 
     public func toInput() -> NodePolicyInput {
@@ -183,7 +185,7 @@ public extension RuleTargetFormatter {
     /// `https://generativelanguage.googleapis.com/v1beta`, or `[2001:db8::1]:8443/v1`
     /// into canonical `host`, optional `port`, and optional `pathPrefix` (zero regex).
     static func parseApiEndpoint(from raw: String) -> ParsedApiEndpoint? {
-        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmed = _flxTrim(raw)
         guard !trimmed.isEmpty, !containsForbiddenEndpointChar(trimmed) else { return nil }
 
         let afterScheme: String
@@ -232,7 +234,7 @@ public extension RuleTargetFormatter {
             }
             explicitPort = p
         } else {
-            host = hostport.lowercased()
+            host = _flxLow(hostport)
         }
 
         let cleanHost = host.trimmingCharacters(in: CharacterSet(charactersIn: "."))
@@ -258,7 +260,7 @@ public extension RuleTargetFormatter {
         process rawProcess: String,
         target rawTarget: String
     ) -> UserRuleConditionInput? {
-        let proc = rawProcess.trimmingCharacters(in: .whitespacesAndNewlines)
+        let proc = _flxTrim(rawProcess)
         guard !proc.isEmpty,
               proc.utf8.count <= 256,
               !proc.unicodeScalars.contains(where: { $0.value < 0x20 || $0.value == 0x7F }) else {
@@ -276,7 +278,7 @@ public extension RuleTargetFormatter {
     /// - When input has a non-root path or explicit `:port` on a domain (not CIDR/IP) -> `api_endpoint`
     /// - Otherwise -> `ip_cidr` or `domain_suffix` via `parseHostOrCidrCondition`.
     static func parseNodePolicyCondition(from raw: String, isApp: Bool = false) -> UserRuleConditionInput? {
-        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmed = _flxTrim(raw)
         guard !trimmed.isEmpty else { return nil }
         if isApp {
             guard trimmed.utf8.count <= 256,

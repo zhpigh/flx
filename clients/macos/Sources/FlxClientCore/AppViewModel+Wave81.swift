@@ -36,7 +36,7 @@ public extension AppViewModel {
         )
         if saved {
             flashRuleFeedback(
-                localeStore.ui("rules.drop_added_feedback", params: ["app": meta.displayName]),
+                localeStore.ui(_Uk.rules_drop_added_feedback, "app", meta.displayName),
                 isError: false
             )
         }
@@ -45,7 +45,7 @@ public extension AppViewModel {
 
     /// Surface a calm inline prompt when a user drops a non-`.app` file or folder onto the Rules page.
     func reportInvalidDroppedApp() {
-        flashRuleFeedback(localeStore.ui("rules.drop_invalid_app"), isError: true)
+        flashRuleFeedback(localeStore.ui(_Uk.rules_drop_invalid_app), isError: true)
     }
 
     // MARK: - 2. Live Connections 1-Click "Set as Rule"
@@ -57,7 +57,7 @@ public extension AppViewModel {
         let cleanHost = RuleTargetFormatter.liveConnectionRuleHost(from: target)
         guard !cleanHost.isEmpty,
               let condition = RuleTargetFormatter.parseHostOrCidrCondition(from: cleanHost) else {
-            setLiveConnBanner(localeStore.ui("err.internal"), isError: true)
+            setLiveConnBanner(localeStore.ui(_Uk.err_internal), isError: true)
             return false
         }
         let saved = await upsertRule(
@@ -69,11 +69,11 @@ public extension AppViewModel {
         )
         if saved {
             setLiveConnBanner(
-                localeStore.ui("liveconn.rule_created", params: ["host": cleanHost]),
+                localeStore.ui(_Uk.liveconn_rule_created, "host", cleanHost),
                 isError: false
             )
         } else {
-            let errText = lastRuleMutationError ?? localeStore.ui("err.internal")
+            let errText = lastRuleMutationError ?? localeStore.ui(_Uk.err_internal)
             setLiveConnBanner(errText, isError: true)
         }
         return saved
@@ -103,10 +103,10 @@ public extension AppViewModel {
 
     /// Check whether `userRules` already contains a dedicated rule for `cleanHost`.
     func hasDedicatedUserRule(forHost cleanHost: String) -> Bool {
-        let lower = cleanHost.lowercased()
+        let lower = _flxLow(cleanHost)
         return userRules.contains { rule in
-            let kind = rule.conditionType.lowercased()
-            let val = rule.conditionValue.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            let kind = _flxLow(rule.conditionType)
+            let val = _flxTrimLow(rule.conditionValue)
             switch kind {
             case "domain_suffix":
                 return val == lower
@@ -141,7 +141,7 @@ public extension AppViewModel {
         if saved {
             await testRule(target: cleanHost, app: result.app)
             flashRuleFeedback(
-                localeStore.ui("rules.test_created_feedback", params: ["host": cleanHost]),
+                localeStore.ui(_Uk.rules_test_created_feedback, "host", cleanHost),
                 isError: false
             )
         }
@@ -155,29 +155,29 @@ public extension AppViewModel {
     /// Never emits fake `0 ms` or dangling `· —`.
     func meshDevicePathSummary(for device: UnifiedMeshDevice) -> String {
         guard device.isConnected else {
-            return localeStore.ui("devices.disconnected")
+            return localeStore.ui(_Uk.devices_disconnected)
         }
         switch device.linkTruth {
         case .directVerified:
             if let rtt = device.lastRttMs {
                 let effective = max(UInt32(1), rtt)
-                return "\(localeStore.ui("devices.path_direct_short")) · \(effective) ms"
+                return "\(localeStore.ui(_Uk.devices_path_direct_short)) · \(effective) ms"
             }
-            return localeStore.ui("devices.path_direct")
+            return localeStore.ui(_Uk.devices_path_direct)
         case .relayedVerified:
             if let rtt = device.lastRttMs, rtt > 0 {
-                return "\(localeStore.ui("devices.path_relayed")) · \(rtt) ms"
+                return "\(localeStore.ui(_Uk.devices_path_relayed)) · \(rtt) ms"
             }
-            return localeStore.ui("devices.path_relayed")
+            return localeStore.ui(_Uk.devices_path_relayed)
         case .degraded:
             if let rtt = device.lastRttMs, rtt > 0 {
-                return "\(localeStore.ui("devices.path_degraded")) · \(rtt) ms"
+                return "\(localeStore.ui(_Uk.devices_path_degraded)) · \(rtt) ms"
             }
-            return localeStore.ui("devices.path_degraded")
+            return localeStore.ui(_Uk.devices_path_degraded)
         case .offline:
-            return localeStore.ui("devices.offline")
+            return localeStore.ui(_Uk.devices_offline)
         case .connecting, .pendingVerify:
-            return localeStore.ui("devices.path_pending")
+            return localeStore.ui(_Uk.devices_path_pending)
         }
     }
 
@@ -187,29 +187,26 @@ public extension AppViewModel {
     func meshCircleEgressSummary() -> String {
         if let circle = activeSelectedCircle, circle.isVpnShareEnabled {
             let circleName = circle.isPersonal
-                ? localeStore.ui("w31.circle_personal")
+                ? localeStore.ui(_Uk.w31_circle_personal)
                 : circle.displayName
             let groupLabel = wave3031.outboundGroups
                 .first { $0.groupId == circle.vpnShareTargetGroupId }?.name
-                ?? localeStore.ui("w31.default_shared_group")
-            return localeStore.ui(
-                "devices.egress_circle_bound",
-                params: ["circle": circleName, "exit": groupLabel]
-            )
+                ?? localeStore.ui(_Uk.w31_default_shared_group)
+            return localeStore.ui(_Uk.devices_egress_circle_bound, "circle", circleName, "exit", groupLabel)
         }
         if let decision = lastLiquidDecision,
            (decision.selectedKind == .peerSingleHopEgress || decision.selectedKind == .peerMultiHopCascade),
            let hop = decision.hops.first(where: { !$0.isEmpty }) {
             let peerName = unifiedMeshDevices.first(where: { $0.id == hop })?.name ?? hop
-            return localeStore.ui("devices.egress_via_peer", params: ["peer": peerName])
+            return localeStore.ui(_Uk.devices_egress_via_peer, "peer", peerName)
         }
         let shareEnabled = (liquidStatus?.shareEgress ?? .auto) != .off
         guard shareEnabled else {
-            return localeStore.ui("devices.egress_summary_off")
+            return localeStore.ui(_Uk.devices_egress_summary_off)
         }
         let exitLabel = routableUserNodes.isEmpty
-            ? localeStore.ui("mode.direct")
+            ? localeStore.ui(_Uk.mode_direct)
             : homeExitDisplayName()
-        return localeStore.ui("devices.egress_summary_on", params: ["exit": exitLabel])
+        return localeStore.ui(_Uk.devices_egress_summary_on, "exit", exitLabel)
     }
 }

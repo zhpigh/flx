@@ -84,76 +84,41 @@ public struct L1ObservabilitySnapshot: FlxTestEquatable {
         let dnsObj = root["dns_cache"] ?? root["dns"]
 
         let parsedActiveTunnels = extractActiveTunnels(root: root, tunnelsObj: tunnelsObj)
-        let parsedUp = extractUInt64(
-            from: [root, trafficObj, connectionsObj, tunnelsObj],
-            keys: ["up_bps", "tx_bps", "upload_bps", "egress_bps"]
-        )
-        let parsedDown = extractUInt64(
-            from: [root, trafficObj, connectionsObj, tunnelsObj],
-            keys: ["down_bps", "rx_bps", "download_bps", "ingress_bps"]
-        )
+        let parsedUp = extractUInt64(from: [root, trafficObj, connectionsObj, tunnelsObj], keys: _flxArr("up_bps,tx_bps,upload_bps,egress_bps"))
+        let parsedDown = extractUInt64(from: [root, trafficObj, connectionsObj, tunnelsObj], keys: _flxArr("down_bps,rx_bps,download_bps,ingress_bps"))
         let parsedDnsPct = extractDnsHitRatePct(root: root, dnsObj: dnsObj)
 
-        guard parsedActiveTunnels != nil || parsedUp != nil || parsedDown != nil || parsedDnsPct != nil else {
-            return nil
-        }
-
-        return L1ObservabilitySnapshot(
-            activeTunnels: parsedActiveTunnels ?? 0,
-            upBps: parsedUp ?? 0,
-            downBps: parsedDown ?? 0,
-            dnsCacheHitRatePct: parsedDnsPct
-        )
+        guard parsedActiveTunnels != nil || parsedUp != nil || parsedDown != nil || parsedDnsPct != nil else { return nil }
+        return L1ObservabilitySnapshot(activeTunnels: parsedActiveTunnels ?? 0, upBps: parsedUp ?? 0, downBps: parsedDown ?? 0, dnsCacheHitRatePct: parsedDnsPct)
     }
 
+    @inline(never)
     private static func extractActiveTunnels(root: [String: JSONValue], tunnelsObj: JSONValue?) -> Int? {
-        if let direct = extractInt(
-            from: [root],
-            keys: ["active_tunnels", "active_mux_tunnels", "tunnel_count"]
-        ) {
-            return max(0, direct)
-        }
-        if let nested = extractInt(
-            from: [tunnelsObj],
-            keys: ["active_tunnels", "active_mux_tunnels", "active_count", "active", "tunnel_count", "count"]
-        ) {
-            return max(0, nested)
-        }
+        if let direct = extractInt(from: [root], keys: _flxArr("active_tunnels,active_mux_tunnels,tunnel_count")) { return max(0, direct) }
+        if let nested = extractInt(from: [tunnelsObj], keys: _flxArr("active_tunnels,active_mux_tunnels,active_count,active,tunnel_count,count")) { return max(0, nested) }
         if case .array(let items) = tunnelsObj {
-            let activeItems = items.filter { item in
+            return items.filter { item in
                 if let isActive = item["active"]?.boolValue { return isActive }
-                if let state = item["state"]?.stringValue?.lowercased() {
-                    return state == "active" || state == "open" || state == "connected"
-                }
+                if let s = item["state"]?.stringValue { let l = _flxLow(s); return l == "active" || l == "open" || l == "connected" }
                 return true
-            }
-            return activeItems.count
+            }.count
         }
         return nil
     }
 
+    @inline(never)
     private static func extractDnsHitRatePct(root: [String: JSONValue], dnsObj: JSONValue?) -> Double? {
-        if let pct = extractDouble(
-            from: [root, dnsObj],
-            keys: ["dns_cache_hit_rate_pct", "hit_rate_pct", "cache_hit_rate_pct", "dns_hit_rate_pct"]
-        ) {
+        if let pct = extractDouble(from: [root, dnsObj], keys: _flxArr("dns_cache_hit_rate_pct,hit_rate_pct,cache_hit_rate_pct,dns_hit_rate_pct")) {
             return min(100.0, max(0.0, pct))
         }
-        if let ratio = extractDouble(
-            from: [root, dnsObj],
-            keys: ["dns_cache_hit_rate", "hit_rate", "cache_hit_rate", "dns_hit_rate"]
-        ) {
-            let scaled = (ratio >= 0.0 && ratio <= 1.0) ? (ratio * 100.0) : ratio
-            return min(100.0, max(0.0, scaled))
+        if let ratio = extractDouble(from: [root, dnsObj], keys: _flxArr("dns_cache_hit_rate,hit_rate,cache_hit_rate,dns_hit_rate")) {
+            return min(100.0, max(0.0, (ratio >= 0.0 && ratio <= 1.0) ? (ratio * 100.0) : ratio))
         }
-        let hits = extractUInt64(from: [root, dnsObj], keys: ["dns_cache_hits", "cache_hits", "hits"])
-        let misses = extractUInt64(from: [root, dnsObj], keys: ["dns_cache_misses", "cache_misses", "misses"])
+        let hits = extractUInt64(from: [root, dnsObj], keys: _flxArr("dns_cache_hits,cache_hits,hits"))
+        let misses = extractUInt64(from: [root, dnsObj], keys: _flxArr("dns_cache_misses,cache_misses,misses"))
         if let h = hits, let m = misses {
             let total = h &+ m
-            if total > 0 {
-                return min(100.0, max(0.0, (Double(h) * 100.0) / Double(total)))
-            }
-            return nil
+            return total > 0 ? min(100.0, max(0.0, (Double(h) * 100.0) / Double(total))) : nil
         }
         return nil
     }

@@ -27,7 +27,7 @@ func brainInputField(_ placeholder: String, text: Binding<String>, secure: Bool 
         ? AnyView(SecureField(placeholder, text: text)).flxPlainTextField().flxSetFont(flxFont(11.5, .regular, mono ? .monospaced : .default))
         : flxTextField(placeholder, text: text, size: 11.5, design: mono ? .monospaced : .default, color: palette.textPrimary)
     return field.flxPadH(9).flxFrame(height: height)
-        .craftBoxSurface(fill: palette.inputFill, border: palette.hairline, radius: 7)
+        .flxBox(palette, 9, 6, 7)
 }
 
 @inline(never) func _bv(_ s: CGFloat, _ items: [AnyView]) -> AnyView { flxVL(s, items) }
@@ -43,8 +43,8 @@ func brainInputField(_ placeholder: String, text: Binding<String>, secure: Bool 
 }
 @MainActor @inline(never) func brainDisclosureHeader(_ title: String, open: Bool, padH: CGFloat, padV: CGFloat, _ p: FlxCraftPalette, onTap: @escaping () -> Void) -> AnyView {
     _flxPlainBtn(_bh(6, [
-        flxText(title, 12, .medium, p.textPrimary), flxSpacer(),
-        flxIcon(open ? "chevron.up" : "chevron.down", 10, .medium, p.textSecondary)
+        p.t(title, _fs(24, 1, 21)), flxSpacer(),
+        p.ic(open ? "chevron.up" : "chevron.down", _fs(20, 1, 22))
     ]).flxPad(padH, padV).flxShapeRect(), action: onTap)
 }
 @inline(never) func _bPill(_ text: String, _ p: FlxCraftPalette, h: CGFloat = 18) -> AnyView {
@@ -81,11 +81,11 @@ func brainMenu(items: [BrainMenuEntry], label: AnyView, accessibilityLabel: Stri
 
 @MainActor @inline(never)
 func brainDropdownMenu(title: String, items: [BrainMenuEntry], height: CGFloat = 26, fullWidth: Bool = false, palette p: FlxCraftPalette) -> AnyView {
-    var row: [AnyView] = [flxText(title, 11.5, .regular, p.textPrimary).flxLineLimit(1)]
+    var row: [AnyView] = [p.t(title, _fs(23, 0, 21, 1))]
     if fullWidth { row.append(flxSpacer(4)) }
-    row.append(flxIcon("chevron.up.chevron.down", 9, .medium, p.textSecondary))
+    row.append(p.ic("chevron.up.chevron.down", _fs(18, 1, 22)))
     let box = _bh(6, row).flxPadH(9).flxFrame(height: height)
-        .craftBoxSurface(fill: p.inputFill, border: p.hairline, radius: 7)
+        .flxBox(p, 9, 6, 7)
     return brainMenu(items: items, label: box, fullWidth: fullWidth)
 }
 
@@ -93,34 +93,34 @@ func brainDropdownMenu(title: String, items: [BrainMenuEntry], height: CGFloat =
 func brainEndpointMoreMenu(_ ep: BrainEndpointEntry, isPrimary: Bool, vm: AppViewModel, loc: GlobalLocaleStore, p: FlxCraftPalette) -> AnyView {
     let canBePrimary = ep.effectiveKind != .externalAgent && ep.enabled
     var entries: [BrainMenuEntry] = [
-        BrainMenuEntry(loc.ui("brain.action.edit")) { vm.beginEditingBrainEndpoint(ep.id) }
+        BrainMenuEntry(loc.ui(_Uk.brain_action_edit)) { vm.beginEditingBrainEndpoint(ep.id) }
     ]
     if canBePrimary && !isPrimary {
-        entries.append(BrainMenuEntry(loc.ui("brain.primary.set")) { vm.setBrainPrimary(ep.id) })
+        entries.append(BrainMenuEntry(loc.ui(_Uk.brain_primary_set)) { vm.setBrainPrimary(ep.id) })
     }
     entries.append(BrainMenuEntry(loc.ui(ep.enabled ? "brain.action.disable" : "brain.action.enable")) {
         vm.setBrainEndpointEnabled(ep.id, enabled: !ep.enabled)
     })
-    entries.append(BrainMenuEntry(loc.ui("brain.share.action")) { vm.openBrainShareModal(endpointId: ep.id) })
-    entries.append(BrainMenuEntry(loc.ui("brain.action.delete"), destructive: true) {
+    entries.append(BrainMenuEntry(loc.ui(_Uk.brain_share_action)) { vm.openBrainShareModal(endpointId: ep.id) })
+    entries.append(BrainMenuEntry(loc.ui(_Uk.brain_action_delete), destructive: true) {
         vm.brainState.pendingDeleteEndpointId = ep.id
         vm.brainState.notifyChange()
     })
-    let lbl = flxIcon("ellipsis", 12, .medium, p.textSecondary)
+    let lbl = p.ic("ellipsis", _fs(24, 1, 22))
         .flxFrame(width: 26, height: 26)
-        .craftBoxSurface(fill: p.cardSecondary, border: p.hairline, radius: 7)
-    return brainMenu(items: entries, label: lbl, accessibilityLabel: loc.ui("brain.action.more"))
+        .flxBox(p, 4, 6, 7)
+    return brainMenu(items: entries, label: lbl, accessibilityLabel: loc.ui(_Uk.brain_action_more))
 }
 
 @MainActor @inline(never)
 func brainPendingDeleteBar(_ ep: BrainEndpointEntry, vm: AppViewModel, loc: GlobalLocaleStore, p: FlxCraftPalette) -> AnyView {
     _bh(8, [
-        flxText(loc.ui("brain.action.confirm_delete") + " · \(FlxBrainSettingsUI.cleanBrandName(ep.displayName, provider: ep.provider))", 11.5, .medium, p.statusRed).flxLineLimit(1),
+        p.t(loc.ui(_Uk.brain_action_confirm_delete) + " · \(FlxBrainSettingsUI.cleanBrandName(ep.displayName, provider: ep.provider))", _fs(23, 1, 30, 1)),
         flxSpacer(4),
-        CraftBorderedButton(title: loc.ui("add.cancel"), height: 24, horizontalPadding: 9, palette: p) {
+        p.ub(loc, _Uk.add_cancel, nil, _bf(24, 9, 24, false, false)) {
             vm.brainState.pendingDeleteEndpointId = nil; vm.brainState.notifyChange()
         },
-        CraftBorderedButton(title: loc.ui("brain.action.delete"), destructive: true, height: 24, horizontalPadding: 9, palette: p) {
+        p.ub(loc, _Uk.brain_action_delete, nil, _bf(24, 9, 24, true, false)) {
             vm.deleteBrainEndpoint(ep.id)
         }
     ]).flxPad(12, 8).craftBoxSurface(fill: p.statusRed.opacity(0.08), border: p.statusRed.opacity(0.28), radius: 8, lineWidth: 0.5)
@@ -137,7 +137,7 @@ enum FlxBrainSettingsUI {
     static func cloudPresets(loc: GlobalLocaleStore) -> [(String, String, String)] {
         [
             ("gemini", "Gemini", "gemini"), ("openai", "OpenAI", "openai"), ("qwen", "Qwen", "qwen"),
-            ("deepseek", "DeepSeek", "deepseek"), ("doubao", loc.ui("brain.provider.doubao"), "doubao"),
+            ("deepseek", "DeepSeek", "deepseek"), ("doubao", loc.ui(_Uk.brain_provider_doubao), "doubao"),
             ("anthropic", "Anthropic", "anthropic")
         ]
     }
@@ -158,17 +158,17 @@ enum FlxBrainSettingsUI {
 
     /// Strip `CLI` / `Harness` engineering suffixes to show pure brand names (`Claude`, `Codex`, `Gemini`, `Ollama`).
     static func cleanBrandName(_ raw: String, provider: String = "") -> String {
-        var name = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        var name = _flxTrim(raw)
         for suffix in [" CLI", " cli", " Harness", " harness"] {
             if name.hasSuffix(suffix) {
                 name = String(name.dropLast(suffix.count)).trimmingCharacters(in: .whitespacesAndNewlines)
             }
         }
-        let lower = name.lowercased()
+        let lower = _flxLow(name)
         if lower == "claude code" || lower == "claudecode" || lower == "claude-code" { return "Claude" }
         if lower == "geminicli" || lower == "gemini-cli" { return "Gemini" }
         if lower.isEmpty {
-            let p = provider.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            let p = _flxTrimLow(provider)
             if p == "claudecode" { return "Claude" }
             if p == "geminicli" { return "Gemini" }
             return provider.isEmpty ? "AI" : provider
@@ -196,21 +196,19 @@ enum FlxBrainSettingsUI {
         guard let pri = cfg.primaryEndpoint else {
             return _bv(10, [
                 _bv(4, [
-                    flxUi(loc, "brain.empty.title", 14, .semibold, p.textPrimary),
-                    flxUi(loc, "brain.empty.subtitle", 12, .regular, p.textSecondary).flxWrap()
+                    p.u(loc, _Uk.brain_empty_title, _fs(28, 2, 21)),
+                    p.u(loc, _Uk.brain_empty_subtitle, _fs(24, 0, 22, 2))
                 ]),
                 _bh(8, [
-                    CraftPrimaryButton(title: loc.ui("brain.add_model_btn"), height: 28, horizontalPadding: 12, fontSize: 12, palette: p) {
+                    CraftPrimaryButton(title: loc.ui(_Uk.brain_add_model_btn), height: 28, horizontalPadding: 12, fontSize: 12, palette: p) {
                         vm.openAddBrainModal(category: 0)
                     },
-                    CraftBorderedButton(title: loc.ui("brain.scan_local_tools"), height: 28, horizontalPadding: 11, palette: p) {
-                        flxTask { await vm.scanLocalBrainTools() }
-                    },
-                    CraftBorderedButton(title: loc.ui("brain.empty.borrow_lease"), height: 28, horizontalPadding: 11, palette: p) {
+                    p.ubt(loc, _Uk.brain_scan_local_tools, nil, _bf(28, 11, 24, false, false)) { await vm.scanLocalBrainTools() },
+                    p.ub(loc, _Uk.brain_empty_borrow_lease, nil, _bf(28, 11, 24, false, false)) {
                         vm.openBrainShareModal()
                     }
                 ])
-            ]).flxFillWLead().flxPad(14).craftElevatedCard(palette: p)
+            ]).flxFillWLead().flxCard(p, 14, 14)
         }
         let brandTitle = cleanBrandName(pri.displayName, provider: pri.provider)
         let modelTitle = pri.selectedModel?.displayName ?? pri.selectedModelId
@@ -218,7 +216,7 @@ enum FlxBrainSettingsUI {
         let selMod = pri.selectedModel
         let speedStr = BrainSpeedFormatter.formatSpeed(ttftMs: selMod?.ttftMs, tokPerSec: selMod?.tokPerSec, localeStore: loc)
         let statusKey = BrainSpeedFormatter.statusCopyKey(for: selMod?.benchStatus)
-        let statusText = statusKey.map { loc.ui($0) } ?? loc.ui("brain.local.logged_in")
+        let statusText = statusKey.map { loc.ui($0) } ?? loc.ui(_Uk.brain_local_logged_in)
         let dotCol = statusKey != nil ? brainBenchDotColor(selMod?.benchStatus, palette: p) : p.statusGreen
         let isProbing = vm.brainState.probingEndpointIds.contains(pri.id)
         let fallbackSym = pri.effectiveKind == .localTool ? "terminal" : "globe"
@@ -227,28 +225,25 @@ enum FlxBrainSettingsUI {
             brainBrandBadge(pri.brandIconId, fallbackSymbol: fallbackSym, boxSize: 32, iconSize: 20, palette: p),
             _bv(3, [
                 _bh(6, [
-                    _bPill(loc.ui("brain.primary.badge"), p, h: 18),
-                    flxText(fullName, 13.5, .semibold, p.textPrimary).flxLineLimit(1)
+                    _bPill(loc.ui(_Uk.brain_primary_badge), p, h: 18),
+                    p.t(fullName, _fs(27, 2, 21, 1))
                 ]),
                 _bh(5, [
                     CraftStatusDot(color: dotCol),
-                    flxText(statusText, 11.5, .regular, p.textSecondary).flxLineLimit(1),
-                    flxText("·", 11.5, .regular, p.textTertiary),
-                    flxNumericText(speedStr, 11.5, .regular, p.textSecondary).flxLineLimit(1)
+                    p.t(statusText, _fs(23, 0, 22, 1)),
+                    p.t("·", _fs(23, 0, 23)),
+                    p.n(speedStr, _fs(23, 0, 22, 1))
                 ])
             ]),
             flxSpacer(4),
-            CraftBorderedButton(
-                title: loc.ui(isProbing ? "brain.action.probing" : "brain.action.probe"),
-                height: 28, horizontalPadding: 10, palette: p, disabled: isProbing
-            ) { flxTask { await vm.probeBrainEndpointSpeed(endpointId: pri.id) } },
-            CraftBorderedButton(title: loc.ui("brain.share.action"), height: 28, horizontalPadding: 10, palette: p) {
+            p.bt(loc.ui(isProbing ? "brain.action.probing" : "brain.action.probe"), nil, _bf(28, 10, 24, false, isProbing)) { await vm.probeBrainEndpointSpeed(endpointId: pri.id) },
+            p.ub(loc, _Uk.brain_share_action, nil, _bf(28, 10, 24, false, false)) {
                 vm.openBrainShareModal(endpointId: pri.id)
             },
-            CraftBorderedButton(title: loc.ui("brain.add_model_btn"), height: 28, horizontalPadding: 10, palette: p) {
+            p.ub(loc, _Uk.brain_add_model_btn, nil, _bf(28, 10, 24, false, false)) {
                 vm.openAddBrainModal(category: 0)
             }
-        ]).flxPad(14, 12).craftElevatedCard(palette: p)
+        ]).flxCard(p, 14, 12)
     }
 
     // MARK: - Block 2: Unified Thinking Depth Row (Auto / Off / Low / Medium / High)
@@ -259,12 +254,12 @@ enum FlxBrainSettingsUI {
         let labels = all.map { loc.ui("brain.thinking.\($0.rawValue)") }
         let idx = all.firstIndex(of: vm.brainState.config.reasoningEffort) ?? 0
         return _bh(10, [
-            flxUi(loc, "brain.thinking.label", 12.5, .medium, p.textPrimary),
+            p.u(loc, _Uk.brain_thinking_label, _fs(25, 1, 21)),
             flxSpacer(8),
             flxSegmented(labels: labels, selected: idx, palette: p, compact: true) {
                 vm.setBrainReasoningEffort(all[$0])
             }
-        ]).flxPad(14, 9).craftElevatedCard(palette: p)
+        ]).flxCard(p, 14, 9)
     }
 
     // MARK: - Block 3: Main-Screen 3-Tab Switcher (Local / Cloud / External)
@@ -275,23 +270,19 @@ enum FlxBrainSettingsUI {
         let tabIdx = min(2, max(0, st.activeTab))
         let rightAction: AnyView
         if tabIdx == 0 {
-            rightAction = CraftBorderedButton(
-                title: loc.ui("brain.scan_local_tools"),
-                systemImage: "arrow.clockwise",
-                height: 28, horizontalPadding: 10, palette: p, disabled: st.isScanningLocal
-            ) { flxTask { await vm.scanLocalBrainTools() } }
+            rightAction = p.ubt(loc, _Uk.brain_scan_local_tools, "arrow.clockwise", _bf(28, 10, 24, false, st.isScanningLocal)) { await vm.scanLocalBrainTools() }
         } else if tabIdx == 1 {
-            rightAction = CraftBorderedButton(title: loc.ui("brain.add_model_btn"), height: 28, horizontalPadding: 10, palette: p) {
+            rightAction = p.ub(loc, _Uk.brain_add_model_btn, nil, _bf(28, 10, 24, false, false)) {
                 vm.openAddBrainModal(category: 0)
             }
         } else {
-            rightAction = CraftBorderedButton(title: "+ \(loc.ui("brain.external.add_title"))", height: 28, horizontalPadding: 10, palette: p) {
+            rightAction = p.b("+ \(loc.ui(_Uk.brain_external_add_title))", nil, _bf(28, 10, 24, false, false)) {
                 vm.openAddBrainModal(category: 1)
             }
         }
         let tabHeader = _bh(8, [
             flxSegmented(
-                labels: [loc.ui("brain.tabs.local"), loc.ui("brain.tabs.cloud"), loc.ui("brain.tabs.external")],
+                labels: [loc.ui(_Uk.brain_tabs_local), loc.ui(_Uk.brain_tabs_cloud), loc.ui(_Uk.brain_tabs_external)],
                 selected: tabIdx, palette: p
             ) {
                 vm.brainState.activeTab = $0
@@ -315,42 +306,34 @@ enum FlxBrainSettingsUI {
         var rows: [AnyView] = [
             _bh(8, [
                 brainBrandBadge("mcp", fallbackSymbol: "terminal", boxSize: 26, iconSize: 15, palette: p),
-                flxUi(loc, "brain.expose.title", 13, .semibold, p.textPrimary).flxLineLimit(1),
+                p.u(loc, _Uk.brain_expose_title, _fs(26, 2, 21, 1)),
                 flxSpacer(6),
                 _bh(6, [
                     CraftStatusDot(color: p.statusGreen, size: 6),
-                    flxUi(loc, "brain.expose.ready", 11.5, .medium, p.textSecondary)
+                    p.u(loc, _Uk.brain_expose_ready, _fs(23, 1, 22))
                 ])
             ]),
-            flxUi(loc, "brain.expose.desc", 11.5, .regular, p.textSecondary).flxWrap(),
+            p.u(loc, _Uk.brain_expose_desc, _fs(23, 0, 22, 2)),
             _bh(8, [
-                CraftBorderedButton(
-                    title: loc.ui(st.mcpCopiedNotice ? "brain.expose.copied" : "brain.expose.copy_mcp"),
-                    systemImage: st.mcpCopiedNotice ? "checkmark" : "doc.on.doc",
-                    height: 26, horizontalPadding: 10, palette: p
-                ) { copyExposeText(SovereignBrainConfig.mcpServerConfigJson, isMcp: true, vm: vm) },
-                CraftBorderedButton(
-                    title: loc.ui(st.cliCopiedNotice ? "brain.expose.copied" : "brain.expose.copy_cli"),
-                    systemImage: st.cliCopiedNotice ? "checkmark" : "terminal",
-                    height: 26, horizontalPadding: 10, palette: p
-                ) { copyExposeText(SovereignBrainConfig.cliQuickCommands, isMcp: false, vm: vm) },
+                p.b(loc.ui(st.mcpCopiedNotice ? "brain.expose.copied" : "brain.expose.copy_mcp"), st.mcpCopiedNotice ? "checkmark" : "doc.on.doc", _bf(26, 10, 24, false, false)) { copyExposeText(SovereignBrainConfig.mcpServerConfigJson, isMcp: true, vm: vm) },
+                p.b(loc.ui(st.cliCopiedNotice ? "brain.expose.copied" : "brain.expose.copy_cli"), st.cliCopiedNotice ? "checkmark" : "terminal", _bf(26, 10, 24, false, false)) { copyExposeText(SovereignBrainConfig.cliQuickCommands, isMcp: false, vm: vm) },
                 flxSpacer(6),
                 _flxPlainBtn(
-                    flxUi(loc, st.exposeJsonExpanded ? "brain.expose.hide_json" : "brain.expose.view_json", 11.5, .medium, p.textSecondary)
+                    p.u(loc, st.exposeJsonExpanded ? "brain.expose.hide_json" : "brain.expose.view_json", _fs(23, 1, 22))
                         .flxPadH(6).flxFrame(height: 24)
                 ) { st.exposeJsonExpanded.toggle(); st.notifyChange() }
             ])
         ]
         if st.exposeJsonExpanded {
             rows.append(
-                flxText(SovereignBrainConfig.mcpServerConfigJson, 11, .regular, p.textSecondary, .monospaced)
+                p.m(SovereignBrainConfig.mcpServerConfigJson, _fs(22, 0, 22))
                     .flxWrap()
                     .flxFillWLead()
                     .ltrTechnicalField().flxPad(10)
-                    .craftBoxSurface(fill: p.cardSecondary, border: p.hairline, radius: 8)
+                    .flxBox(p, 4, 6, 8)
             )
         }
-        return _bv(8, rows).flxPad(12).craftElevatedCard(palette: p)
+        return _bv(8, rows).flxCard(p, 12, 12)
     }
 
     private static func copyExposeText(_ text: String, isMcp: Bool, vm: AppViewModel) {

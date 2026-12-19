@@ -6,29 +6,8 @@ import Foundation
 /// Sensitive domains (banking, Apple services, OAuth/SSO identity providers) are always treated
 /// as privacy-bypassed without ever prompting the user to decrypt them.
 public enum CapturePrivacyGuard {
-    private static let sensitiveDomainSuffixes: [String] = [
-        // Apple / iCloud / Apple Pay / Push / Auth
-        "apple.com", "icloud.com", "apple-cloudkit.com", "cdn-apple.com",
-        "mzstatic.com", "aaplimg.com", "me.com", "mac.com",
-        // Banking & financial institutions
-        "icbc.com.cn", "cmbchina.com", "ccb.com", "boc.cn", "abchina.com",
-        "bankcomm.com", "spdb.com.cn", "pingan.com", "unionpay.com",
-        "alipay.com", "tenpay.com", "paypal.com", "stripe.com",
-        "chase.com", "bankofamerica.com", "wellsfargo.com", "citibank.com",
-        "hsbc.com", "jpmorgan.com", "americanexpress.com", "visa.com",
-        "mastercard.com", "squareup.com", "wise.com", "revolut.com",
-        "monzo.com", "schwab.com", "fidelity.com",
-        // OAuth / SSO / Identity providers
-        "accounts.google.com", "oauth2.googleapis.com",
-        "login.microsoftonline.com", "login.live.com",
-        "auth0.com", "okta.com", "oktapreview.com", "duo.com",
-        "onelogin.com", "login.yahoo.com"
-    ]
-
-    private static let exactSensitiveLabels: Set<String> = [
-        "bank", "banking", "ebank", "netbank", "onlinebanking", "applepay",
-        "oauth", "oauth2", "sso", "auth", "login", "signin", "idmsa", "openid"
-    ]
+    private static let sensitiveDomainSuffixes: [String] = _flxArr(UiCopyCatalog.staticTable(2))
+    private static let exactSensitiveLabels: Set<String> = _flxSet("bank,banking,ebank,netbank,onlinebanking,applepay,oauth,oauth2,sso,auth,login,signin,idmsa,openid")
 
     /// Normalize a raw host string (stripping scheme, userinfo, path, query, port, and trailing dot).
     public static func normalizedHostname(_ rawHost: String) -> String {
@@ -96,7 +75,7 @@ public enum CapturePrivacyGuard {
     /// Strip invisible control characters, userinfo credentials, query parameters, and fragments
     /// so waterfall rows never render tokens or secrets.
     public static func sanitizeHostAndPath(host rawHost: String, path rawPath: String?) -> (host: String, path: String) {
-        var hostCandidate = rawHost.trimmingCharacters(in: .whitespacesAndNewlines)
+        var hostCandidate = _flxTrim(rawHost)
         var pathCandidate = rawPath?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
 
         if let schemeRange = hostCandidate.range(of: "://") {
@@ -145,18 +124,11 @@ public enum CapturePrivacyGuard {
 public enum CaptureHarSanitizer {
     public static let redactedMarker = "[REDACTED]"
 
-    private static let sensitiveHeaderNames: Set<String> = [
-        "authorization", "proxy-authorization", "cookie", "set-cookie",
-        "x-api-key", "api-key", "x-auth-token", "x-access-token",
-        "x-csrf-token", "x-xsrf-token", "x-session-token"
-    ]
-
-    private static let sensitiveQueryTokens: [String] = [
-        "token", "secret", "key", "pass", "pwd", "auth", "sig", "code", "session", "jwt", "credential"
-    ]
+    private static let sensitiveHeaderNames: Set<String> = _flxSet("authorization,proxy-authorization,cookie,set-cookie,x-api-key,api-key,x-auth-token,x-access-token,x-csrf-token,x-xsrf-token,x-session-token")
+    private static let sensitiveQueryTokens: [String] = _flxArr("token,secret,key,pass,pwd,auth,sig,code,session,jwt,credential")
 
     public static func sanitizeIfNeeded(_ rawHarJson: String) -> (json: String, redactedCount: Int) {
-        let trimmed = rawHarJson.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmed = _flxTrim(rawHarJson)
         guard let data = trimmed.data(using: .utf8),
               let parsed = try? JSONSerialization.jsonObject(with: data, options: []) else {
             return (trimmed, 0)
@@ -177,7 +149,7 @@ public enum CaptureHarSanitizer {
             var out: [String: Any] = [:]
             out.reserveCapacity(dict.count)
             for (k, v) in dict {
-                let lowerKey = k.lowercased()
+                let lowerKey = _flxLow(k)
                 if lowerKey == "headers", let list = v as? [Any] {
                     out[k] = sanitizeNameValueArray(list, matchAll: false, matchHeaders: true, redactedCount: &redactedCount)
                 } else if lowerKey == "cookies", let list = v as? [Any] {
@@ -236,7 +208,7 @@ public enum CaptureHarSanitizer {
             var nextItems: [URLQueryItem] = []
             nextItems.reserveCapacity(items.count)
             for item in items {
-                let low = item.name.lowercased()
+                let low = _flxLow(item.name)
                 let isSensitive = sensitiveQueryTokens.contains { low.contains($0) }
                 if isSensitive, let val = item.value, !val.isEmpty, val != redactedMarker {
                     nextItems.append(URLQueryItem(name: item.name, value: redactedMarker))

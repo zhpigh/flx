@@ -75,34 +75,30 @@ public extension AppViewModel {
         wave3031.isFeedbackSheetPresented = true
     }
 
-    @discardableResult
-    func loadFeedbackPreview(
-        kind: FeedbackKind,
-        summary: String,
-        reproSteps: [String] = [],
-        includeEnv: Bool = true,
-        contactOptional: String? = nil
-    ) async -> FeedbackPreviewData? {
-        let trimmed = summary.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else {
-            wave3031.feedbackError = localeStore.ui("fb.err_empty")
-            return nil
-        }
-        wave3031.isLoadingFeedbackPreview = true
-        wave3031.feedbackError = nil
-        defer { wave3031.isLoadingFeedbackPreview = false }
-        let env = await transport.feedbackPreview(
-            kind: kind, summary: trimmed, reproSteps: reproSteps,
-            includeEnv: includeEnv, contactOptional: contactOptional,
-            locale: localeStore.requestedLocale
-        )
+    @inline(never)
+    private func finishFeedbackPreview(_ env: ResponseEnvelope) -> FeedbackPreviewData? {
         lastEnvelope = env
         if env.ok, let preview = FeedbackPreviewData(json: env.facts["preview"]) {
-            wave3031.feedbackPreview = preview
-            return preview
+            wave3031.feedbackPreview = preview; return preview
         }
         wave3031.feedbackError = env.diagnostic ?? localeStore.renderEnvelopeMessage(env)
         return nil
+    }
+
+    @discardableResult
+    func loadFeedbackPreview(
+        kind: FeedbackKind, summary: String, reproSteps: [String] = [],
+        includeEnv: Bool = true, contactOptional: String? = nil
+    ) async -> FeedbackPreviewData? {
+        let trimmed = _flxTrim(summary)
+        guard !trimmed.isEmpty else { wave3031.feedbackError = localeStore.ui(_Uk.fb_err_empty); return nil }
+        wave3031.isLoadingFeedbackPreview = true; wave3031.feedbackError = nil
+        defer { wave3031.isLoadingFeedbackPreview = false }
+        let env = await transport.feedbackPreview(
+            kind: kind, summary: trimmed, reproSteps: reproSteps,
+            includeEnv: includeEnv, contactOptional: contactOptional, locale: localeStore.requestedLocale
+        )
+        return finishFeedbackPreview(env)
     }
 
     @inline(never)
@@ -118,7 +114,7 @@ public extension AppViewModel {
             if outcome.pendingCrashCleared || fromCrash {
                 wave3031.pendingCrashNotice = nil; wave3031.pendingCrashPreview = nil
             }
-            showToast(localeStore.ui("fb.sent_toast"), tone: .success, page: activePage, logToRuntime: true)
+            showToast(localeStore.ui(_Uk.fb_sent_toast), tone: .success, page: activePage, logToRuntime: true)
             return outcome
         }
         wave3031.feedbackError = env.diagnostic ?? localeStore.renderEnvelopeMessage(env)
@@ -135,14 +131,14 @@ public extension AppViewModel {
         includeEnv: Bool = true,
         contactOptional: String? = nil
     ) async -> FeedbackSubmitOutcome? {
-        guard userConsented else { wave3031.feedbackError = localeStore.ui("fb.err_consent"); return nil }
+        guard userConsented else { wave3031.feedbackError = localeStore.ui(_Uk.fb_err_consent); return nil }
         wave3031.isSubmittingFeedback = true; wave3031.feedbackError = nil
         defer { wave3031.isSubmittingFeedback = false }
 
         let fromCrash = wave3031.feedbackFromPendingCrash
         let env = await transport.feedbackSubmit(
             channel: channel, userConsented: true, fromPendingCrash: fromCrash,
-            kind: kind, summary: summary.trimmingCharacters(in: .whitespacesAndNewlines),
+            kind: kind, summary: _flxTrim(summary),
             reproSteps: reproSteps, includeEnv: includeEnv, contactOptional: contactOptional,
             clearPendingCrash: fromCrash ? true : nil, locale: localeStore.requestedLocale
         )
@@ -156,8 +152,8 @@ public extension AppViewModel {
         reproSteps: [String] = [], includeEnv: Bool = true, contactOptional: String? = nil
     ) async -> FeedbackSubmitOutcome? {
         let fromCrash = wave3031.feedbackFromPendingCrash
-        let trimmed = summary.trimmingCharacters(in: .whitespacesAndNewlines)
-        if !fromCrash && trimmed.isEmpty { wave3031.feedbackError = localeStore.ui("fb.err_empty"); return nil }
+        let trimmed = _flxTrim(summary)
+        if !fromCrash && trimmed.isEmpty { wave3031.feedbackError = localeStore.ui(_Uk.fb_err_empty); return nil }
         let safeSummary = fromCrash ? trimmed : Self.sanitizeFeedbackText(trimmed)
         if !fromCrash && wave3031.feedbackPreview == nil {
             _ = await loadFeedbackPreview(kind: kind, summary: safeSummary, reproSteps: reproSteps, includeEnv: includeEnv, contactOptional: contactOptional)
@@ -227,7 +223,7 @@ public extension AppViewModel {
         outagePolicy: OutagePolicy,
         bindings: [String] = []
     ) async -> OutboundGroupView? {
-        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmed = _flxTrim(name)
         guard !trimmed.isEmpty, !nodeIds.isEmpty else { return nil }
         wave3031.isMutatingGroup = true
         defer { wave3031.isMutatingGroup = false }
@@ -243,7 +239,7 @@ public extension AppViewModel {
         wave3031.selectedNodeIdsForPool.removeAll()
         wave3031.isGroupSheetPresented = false
         await fetchOutboundGroups()
-        showToast(localeStore.ui("w31.group_saved_toast", params: ["name": saved.name, "count": "\(saved.nodeIds.count)"]), tone: .success, page: .connect, logToRuntime: true)
+        showToast(localeStore.ui(_Uk.w31_group_saved_toast, "name", saved.name, "count", "\(saved.nodeIds.count)"), tone: .success, page: .connect, logToRuntime: true)
         return saved
     }
 
@@ -266,7 +262,7 @@ public extension AppViewModel {
         guard env.ok, let updated = OutboundGroupView(json: env.facts["group"]) else { showW31Error(env, page: .connect); return nil }
         await fetchOutboundGroups()
         if !enabled {
-            showToast(localeStore.ui("w31.group_paused_toast", params: ["name": updated.name]), tone: .info, page: .connect, logToRuntime: true)
+            showToast(localeStore.ui(_Uk.w31_group_paused_toast, "name", updated.name), tone: .info, page: .connect, logToRuntime: true)
         }
         return updated
     }
@@ -308,7 +304,7 @@ public extension AppViewModel {
 
     @discardableResult
     func createCircle(displayName: String, circleId: String? = nil) async -> CircleItemView? {
-        let trimmed = displayName.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmed = _flxTrim(displayName)
         guard !trimmed.isEmpty else { return nil }
         wave3031.isMutatingCircle = true
         defer { wave3031.isMutatingCircle = false }
@@ -320,7 +316,7 @@ public extension AppViewModel {
         wave3031.selectedCircleId = created.circleId
         wave3031.isNewCircleSheetPresented = false
         await fetchCircles()
-        showToast(localeStore.ui("w31.circle_created_toast", params: ["name": created.displayName]), tone: .success, page: .devices, logToRuntime: true)
+        showToast(localeStore.ui(_Uk.w31_circle_created_toast, "name", created.displayName), tone: .success, page: .devices, logToRuntime: true)
         return created
     }
 
@@ -354,7 +350,7 @@ public extension AppViewModel {
         var resolvedGroupId = prep.resolvedGroupId
         if !prep.fallbackNodes.isEmpty {
             let gEnv = await transport.groupUpsert(
-                groupId: "default-shared-exit", name: localeStore.ui("w31.default_shared_group"),
+                groupId: "default-shared-exit", name: localeStore.ui(_Uk.w31_default_shared_group),
                 enabled: true, nodeIds: prep.fallbackNodes, strategy: .fastest,
                 outagePolicy: .strictHold, bindings: [], locale: localeStore.requestedLocale
             )

@@ -3,7 +3,7 @@
 import Foundation
 
 /// Per-node routing override policy persisted locally without altering global mode defaults.
-public enum NodeOverridePolicy: String, CaseIterable, Identifiable, FlxDecodeOnlyModel, Sendable {
+public enum NodeOverridePolicy: String, CaseIterable, Identifiable, Equatable, Sendable {
     case followGlobal = "follow_global"
     case forceGlobal = "force_global"
     case ruleOnly = "rule_only"
@@ -25,7 +25,7 @@ public final class NodeOverrideStore {
 
     public func loadPolicies() -> [String: NodeOverridePolicy] {
         guard let data = defaults.data(forKey: policiesKey),
-              let rawMap = try? JSONDecoder().decode([String: String].self, from: data) else {
+              let rawMap = (try? JSONSerialization.jsonObject(with: data)) as? [String: String] else {
             return [:]
         }
         var result: [String: NodeOverridePolicy] = [:]
@@ -44,7 +44,7 @@ public final class NodeOverrideStore {
         }
         if compact.isEmpty {
             defaults.removeObject(forKey: policiesKey)
-        } else if let data = try? JSONEncoder().encode(compact) {
+        } else if let data = try? JSONSerialization.data(withJSONObject: compact) {
             defaults.set(data, forKey: policiesKey)
         }
     }
@@ -62,7 +62,7 @@ public final class NodeOverrideStore {
         guard let raw = defaults.stringArray(forKey: Self.subscriptionGroupOrderKey) else { return [] }
         var seen = Set<String>()
         return raw.compactMap { item in
-            let trimmed = item.trimmingCharacters(in: .whitespacesAndNewlines)
+            let trimmed = _flxTrim(item)
             guard !trimmed.isEmpty, seen.insert(trimmed).inserted else { return nil }
             return trimmed
         }
@@ -71,7 +71,7 @@ public final class NodeOverrideStore {
     public func saveSubscriptionGroupOrder(_ order: [String]) {
         var seen = Set<String>()
         let sanitized = order.compactMap { item -> String? in
-            let trimmed = item.trimmingCharacters(in: .whitespacesAndNewlines)
+            let trimmed = _flxTrim(item)
             guard !trimmed.isEmpty, seen.insert(trimmed).inserted else { return nil }
             return trimmed
         }
@@ -85,7 +85,7 @@ public final class NodeOverrideStore {
 
 /// Wire view of a persisted subscription returned by `sub.list` / `sub.refresh`
 /// matching `flx_core::SubscriptionMetaView` (zero URL token exposure).
-public struct SubscriptionMetaView: FlxDecodeOnlyModel, FlxTestEquatable, Identifiable {
+public struct SubscriptionMetaView: FlxJsonDecodable, FlxTestEquatable, Identifiable {
     public let group: String
     public let urlHost: String
     public let nodeCount: Int
@@ -98,6 +98,15 @@ public struct SubscriptionMetaView: FlxDecodeOnlyModel, FlxTestEquatable, Identi
 
     public var id: String { group }
 
+    public init?(json: JSONValue) {
+        guard var d = FlxJsonBox(json) else { return nil }
+        group = d.reqStr("group"); urlHost = d.reqStr("url_host"); nodeCount = d.reqInt("node_count")
+        uploadBytes = d.optU64("upload_bytes"); downloadBytes = d.optU64("download_bytes")
+        totalBytes = d.optU64("total_bytes"); expireUnixSecs = d.optU64("expire_unix_secs")
+        lastUpdatedUnixSecs = d.reqU64("last_updated_unix_secs"); autoRefreshSecs = d.reqU64("auto_refresh_secs")
+        guard d.ok else { return nil }
+    }
+
     #if !FLX_LEAN_RELEASE
     enum CodingKeys: String, CodingKey {
         case group, urlHost = "url_host", nodeCount = "node_count", uploadBytes = "upload_bytes"
@@ -105,14 +114,6 @@ public struct SubscriptionMetaView: FlxDecodeOnlyModel, FlxTestEquatable, Identi
         case lastUpdatedUnixSecs = "last_updated_unix_secs", autoRefreshSecs = "auto_refresh_secs"
     }
     #endif
-
-    public init(from decoder: Decoder) throws {
-        let c = try decoder.container(keyedBy: FlxKey.self)
-        group = try c.req("group"); urlHost = try c.req("url_host"); nodeCount = try c.req("node_count")
-        uploadBytes = try c.opt("upload_bytes"); downloadBytes = try c.opt("download_bytes")
-        totalBytes = try c.opt("total_bytes"); expireUnixSecs = try c.opt("expire_unix_secs")
-        lastUpdatedUnixSecs = try c.req("last_updated_unix_secs"); autoRefreshSecs = try c.req("auto_refresh_secs")
-    }
 
     public init(
         group: String,
@@ -165,9 +166,12 @@ public struct SubscriptionMetaView: FlxDecodeOnlyModel, FlxTestEquatable, Identi
         return String(format: "%04d-%02d-%02d", y, m, d)
     }
 }
+#if !FLX_LEAN_RELEASE
+extension SubscriptionMetaView: Encodable {}
+#endif
 
 /// Decoded facts from `sub.remove` matching `crates/flx-daemon/src/handlers_sub_remove.rs`.
-public struct SubRemoveResult: Decodable, FlxTestEquatable {
+public struct SubRemoveResult: FlxJsonDecodable, FlxTestEquatable {
     public let group: String
     public let removeNodes: Bool
     public let removedSubscription: Bool
@@ -177,12 +181,13 @@ public struct SubRemoveResult: Decodable, FlxTestEquatable {
     public let switchedOutbound: Bool
     public let stateVersion: UInt64
 
-    public init(from decoder: Decoder) throws {
-        let c = try decoder.container(keyedBy: FlxKey.self)
-        group = try c.req("group"); removeNodes = try c.req("remove_nodes")
-        removedSubscription = try c.req("removed_subscription"); removedNodesCount = try c.req("removed_nodes_count")
-        remainingNodesCount = try c.req("remaining_nodes_count"); selectedOutbound = try c.req("selected_outbound")
-        switchedOutbound = try c.req("switched_outbound"); stateVersion = try c.req("state_version")
+    public init?(json: JSONValue) {
+        guard var d = FlxJsonBox(json) else { return nil }
+        group = d.reqStr("group"); removeNodes = d.reqBool("remove_nodes")
+        removedSubscription = d.reqBool("removed_subscription"); removedNodesCount = d.reqInt("removed_nodes_count")
+        remainingNodesCount = d.reqInt("remaining_nodes_count"); selectedOutbound = d.reqStr("selected_outbound")
+        switchedOutbound = d.reqBool("switched_outbound"); stateVersion = d.reqU64("state_version")
+        guard d.ok else { return nil }
     }
 }
 
@@ -219,20 +224,21 @@ public struct PageToast: FlxTestEquatable, Identifiable {
 }
 
 /// Decoded facts from `sub.list`.
-public struct SubListResult: Decodable, FlxTestEquatable {
+public struct SubListResult: FlxJsonDecodable, FlxTestEquatable {
     public let stateVersion: UInt64
     public let count: Int
     public let subscriptions: [SubscriptionMetaView]
 
-    public init(from decoder: Decoder) throws {
-        let c = try decoder.container(keyedBy: FlxKey.self)
-        stateVersion = try c.req("state_version"); count = try c.req("count")
-        subscriptions = try c.req("subscriptions")
+    public init?(json: JSONValue) {
+        guard var d = FlxJsonBox(json) else { return nil }
+        stateVersion = d.reqU64("state_version"); count = d.reqInt("count")
+        subscriptions = d.reqList("subscriptions", SubscriptionMetaView.self)
+        guard d.ok else { return nil }
     }
 }
 
 /// Decoded facts from `sub.refresh`.
-public struct SubRefreshResult: Decodable, FlxTestEquatable {
+public struct SubRefreshResult: FlxJsonDecodable, FlxTestEquatable {
     public let group: String
     public let importedCount: Int
     public let removedCount: Int
@@ -242,12 +248,13 @@ public struct SubRefreshResult: Decodable, FlxTestEquatable {
     public let subscription: SubscriptionMetaView?
     public let stateVersion: UInt64
 
-    public init(from decoder: Decoder) throws {
-        let c = try decoder.container(keyedBy: FlxKey.self)
-        group = try c.req("group"); importedCount = try c.req("imported_count")
-        removedCount = try c.req("removed_count"); skippedCount = try c.req("skipped_count")
-        totalNodes = try c.req("total_nodes"); warnings = try c.req("warnings")
-        subscription = try c.opt("subscription"); stateVersion = try c.req("state_version")
+    public init?(json: JSONValue) {
+        guard var d = FlxJsonBox(json) else { return nil }
+        group = d.reqStr("group"); importedCount = d.reqInt("imported_count")
+        removedCount = d.reqInt("removed_count"); skippedCount = d.reqInt("skipped_count")
+        totalNodes = d.reqInt("total_nodes"); warnings = d.reqArr("warnings")
+        subscription = d.optObj("subscription", SubscriptionMetaView.self); stateVersion = d.reqU64("state_version")
+        guard d.ok else { return nil }
     }
 }
 
@@ -383,15 +390,10 @@ public enum LogSanitizer {
 
 public extension ServicePackSummary {
     /// Shared built-in service pack fallback list (single source of truth across Add Rule sheet & fixtures).
-    static let builtinFallbacks: [ServicePackSummary] = [
-        ServicePackSummary(id: "gemini", displayName: "Google Gemini", category: "ai", recommendedTarget: "auto:US", domainCount: 11),
-        ServicePackSummary(id: "openai", displayName: "OpenAI / ChatGPT", category: "ai", recommendedTarget: "auto:US", domainCount: 7),
-        ServicePackSummary(id: "claude", displayName: "Anthropic Claude", category: "ai", recommendedTarget: "auto:US", domainCount: 3),
-        ServicePackSummary(id: "tiktok", displayName: "TikTok", category: "media", recommendedTarget: "auto:JP", domainCount: 16),
-        ServicePackSummary(id: "netflix", displayName: "Netflix", category: "media", recommendedTarget: "auto:US", domainCount: 8),
-        ServicePackSummary(id: "youtube", displayName: "YouTube", category: "media", recommendedTarget: "auto:SG", domainCount: 7),
-        ServicePackSummary(id: "github", displayName: "GitHub", category: "developer", recommendedTarget: "auto:fastest", domainCount: 7),
-        ServicePackSummary(id: "china_direct", displayName: "China Direct", category: "direct", recommendedTarget: "direct", domainCount: 31),
-        ServicePackSummary(id: "sensitive_direct", displayName: "Sensitive Direct (Banking / Gov / LAN)", category: "direct", recommendedTarget: "direct", domainCount: 28)
-    ]
+    static let builtinFallbacks: [ServicePackSummary] = UiCopyCatalog.staticTable(5)
+        .split(separator: ";").compactMap { row in
+            let f = row.split(separator: "|")
+            guard f.count == 5, let n = Int(f[4]) else { return nil }
+            return ServicePackSummary(id: String(f[0]), displayName: String(f[1]), category: String(f[2]), recommendedTarget: String(f[3]), domainCount: n)
+        }
 }

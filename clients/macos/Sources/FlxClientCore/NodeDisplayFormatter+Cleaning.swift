@@ -10,26 +10,9 @@ import Foundation
 /// - Extracts standalone/hyphen-wrapped ISO-2 country codes (`NL-1614`, `-US-`, `UK-07`) for localized region mapping
 /// - Humanizes bare-domain subscription titles (`resourcemap.lol` -> `Resourcemap`)
 extension NodeDisplayFormatter {
-    static let protocolPrefixes: [String] = [
-        "hysteria2-", "wireguard-", "hysteria-", "shadowsocks-",
-        "anytls-", "trojan-", "socks5-", "vless-", "vmess-",
-        "socks-", "tuic-", "hy2-", "ssr-", "ss-", "wg-"
-    ]
-
-    static let commonDomainTlds: Set<String> = [
-        "com", "net", "org", "io", "co", "cc", "me", "tv", "pro", "dev", "app",
-        "xyz", "top", "vip", "lol", "icu", "club", "shop", "site", "info", "biz",
-        "cloud", "online", "store", "tech", "link", "live", "work", "page", "run",
-        "gg", "ai", "uk", "de", "nl", "jp", "sg", "hk", "tw", "us", "ca", "au", "fr", "kr", "cn"
-    ]
-
-    static let isoRegionCodes: Set<String> = [
-        "AE", "AR", "AT", "AU", "BE", "BG", "BR", "CA", "CH", "CL", "CN", "CO", "CZ",
-        "DE", "DK", "EE", "EG", "ES", "FI", "FR", "GB", "GR", "HK", "HU", "ID", "IE",
-        "IL", "IN", "IS", "IT", "JP", "KR", "KZ", "LT", "LU", "LV", "MO", "MX", "MY",
-        "NG", "NL", "NO", "NZ", "PE", "PH", "PK", "PL", "PT", "RO", "RU", "SA", "SE",
-        "SG", "SK", "TH", "TR", "TW", "UA", "UK", "US", "VN", "ZA"
-    ]
+    static let protocolPrefixes: [String] = _flxArr("hysteria2-,wireguard-,hysteria-,shadowsocks-,anytls-,trojan-,socks5-,vless-,vmess-,socks-,tuic-,hy2-,ssr-,ss-,wg-")
+    static let commonDomainTlds: Set<String> = _flxSet("com,net,org,io,co,cc,me,tv,pro,dev,app,xyz,top,vip,lol,icu,club,shop,site,info,biz,cloud,online,store,tech,link,live,work,page,run,gg,ai,uk,de,nl,jp,sg,hk,tw,us,ca,au,fr,kr,cn")
+    static let isoRegionCodes: Set<String> = _flxSet("AE,AR,AT,AU,BE,BG,BR,CA,CH,CL,CN,CO,CZ,DE,DK,EE,EG,ES,FI,FR,GB,GR,HK,HU,ID,IE,IL,IN,IS,IT,JP,KR,KZ,LT,LU,LV,MO,MX,MY,NG,NL,NO,NZ,PE,PH,PK,PL,PT,RO,RU,SA,SE,SG,SK,TH,TR,TW,UA,UK,US,VN,ZA")
 
     static func containsDecorativeEmoji(_ raw: String) -> Bool {
         for scalar in raw.unicodeScalars {
@@ -80,7 +63,7 @@ extension NodeDisplayFormatter {
 
     static func isBareDomainToken(_ rawToken: String) -> Bool {
         let trimmed = rawToken.trimmingCharacters(in: CharacterSet(charactersIn: "()[]{}（）【】<>\"'`,;:"))
-        let lower = trimmed.lowercased()
+        let lower = _flxLow(trimmed)
         guard !lower.isEmpty, lower.contains("."), lower.allSatisfy({ $0.isASCII }) else { return false }
         let host = String(lower.prefix { $0 != "/" && $0 != "?" && $0 != ":" })
         let parts = host.split(separator: ".", omittingEmptySubsequences: false)
@@ -117,7 +100,7 @@ extension NodeDisplayFormatter {
         var changed = true
         while changed {
             changed = false
-            let lower = current.lowercased()
+            let lower = _flxLow(current)
             for prefix in protocolPrefixes where lower.hasPrefix(prefix) {
                 current = String(current.dropFirst(prefix.count))
                 changed = true
@@ -166,11 +149,11 @@ extension NodeDisplayFormatter {
         _ rawTitle: String,
         localeStore: GlobalLocaleStore
     ) -> String {
-        let trimmed = rawTitle.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return localeStore.ui("nodes.sub_fallback_title") }
+        let trimmed = _flxTrim(rawTitle)
+        guard !trimmed.isEmpty else { return localeStore.ui(_Uk.nodes_sub_fallback_title) }
         let noEmoji = stripAllFlagsAndDecorativeEmojis(from: trimmed)
         if noEmoji.isEmpty || containsUrlOrMaskedHost(noEmoji) {
-            return localeStore.ui("nodes.sub_fallback_title")
+            return localeStore.ui(_Uk.nodes_sub_fallback_title)
         }
         if isBareDomainToken(noEmoji) {
             let host = noEmoji
@@ -187,7 +170,7 @@ extension NodeDisplayFormatter {
             if !stem.isEmpty {
                 return stem.prefix(1).uppercased() + stem.dropFirst()
             }
-            return localeStore.ui("nodes.sub_fallback_title")
+            return localeStore.ui(_Uk.nodes_sub_fallback_title)
         }
         return noEmoji
     }

@@ -39,25 +39,25 @@ public extension AppViewModel {
 
     // MARK: - Permanent Pairing Credential & First-Time Approval
 
-    func regeneratePairingCredential(relayUrl: String? = nil) async {
-        let trimmed = (relayUrl ?? pairRelayInput).trimmingCharacters(in: .whitespacesAndNewlines)
-        let effectiveRelay: String? = (trimmed.isEmpty || trimmed == "https://relay.flx.example") ? nil : trimmed
-        isCreatingPair = true
-        pairCopied = false
-        defer { isCreatingPair = false }
-
-        let env = await transport.pairRegenerate(relayUrl: effectiveRelay, locale: localeStore.requestedLocale)
+    @inline(never)
+    private func applyRegeneratePairEnv(_ env: ResponseEnvelope) {
         let safeEnv = env.redactingPairingUri()
         lastEnvelope = safeEnv
-        if env.ok,
-           let created = env.facts["credential"]?.decode(PairCreateResult.self)
-            ?? env.facts.decode(PairCreateResult.self) {
-            activePairSession = created
-            pairError = nil
-            showToast(localeStore.ui("pair.regenerated_toast"), tone: .success, page: .devices, logToRuntime: true)
+        if env.ok, let created = env.facts["credential"]?.decode(PairCreateResult.self) ?? env.facts.decode(PairCreateResult.self) {
+            activePairSession = created; pairError = nil
+            showToast(localeStore.ui(_Uk.pair_regenerated_toast), tone: .success, page: .devices, logToRuntime: true)
         } else {
             pairError = safeEnv.diagnostic ?? localeStore.renderEnvelopeMessage(safeEnv)
         }
+    }
+
+    func regeneratePairingCredential(relayUrl: String? = nil) async {
+        let trimmed = _flxTrim(relayUrl ?? pairRelayInput)
+        let effectiveRelay: String? = (trimmed.isEmpty || trimmed == "https://relay.flx.example") ? nil : trimmed
+        isCreatingPair = true; pairCopied = false
+        defer { isCreatingPair = false }
+        let env = await transport.pairRegenerate(relayUrl: effectiveRelay, locale: localeStore.requestedLocale)
+        applyRegeneratePairEnv(env)
     }
 
     func fetchPendingPairRequests() async {
@@ -69,13 +69,14 @@ public extension AppViewModel {
 
     @discardableResult
     func approvePairRequest(_ request: PendingPairRequest, isOwnDevice: Bool = false) async -> TrustedPeerView? {
-        await mutateTrustedPeer(toastKey: "devices.approved_toast", tone: .success) {
-            await self.transport.pairApprove(
-                requestId: request.requestId, isOwnDevice: isOwnDevice, locale: self.localeStore.requestedLocale
-            )
-        } onSuccess: { _ in
-            self.pendingPairRequests.removeAll { $0.requestId == request.requestId }
-        }
+        await mutateTrustedPeer(
+            method: "pair.approve",
+            params: ["request_id": .string(request.requestId), "is_own_device": .bool(isOwnDevice)],
+            reason: "macos approve pair request",
+            toastKey: "devices.approved_toast",
+            tone: .success,
+            removePendingRequestId: request.requestId
+        )
     }
 
     func rejectPairRequest(_ request: PendingPairRequest) async {
@@ -95,16 +96,18 @@ public extension AppViewModel {
 
     @discardableResult
     func disconnectTrustedPeer(peerId: String) async -> TrustedPeerView? {
-        await mutateTrustedPeer(toastKey: "devices.disconnected_toast", tone: .info) {
-            await self.transport.meshDisconnect(peerId: peerId, locale: self.localeStore.requestedLocale)
-        }
+        await mutateTrustedPeer(
+            method: "mesh.disconnect", params: ["peer_id": .string(peerId)],
+            reason: "macos disconnect trusted peer", toastKey: "devices.disconnected_toast", tone: .info
+        )
     }
 
     @discardableResult
     func reconnectTrustedPeer(peerId: String) async -> TrustedPeerView? {
-        await mutateTrustedPeer(toastKey: "devices.reconnected_toast", tone: .success) {
-            await self.transport.meshReconnect(peerId: peerId, locale: self.localeStore.requestedLocale)
-        }
+        await mutateTrustedPeer(
+            method: "mesh.reconnect", params: ["peer_id": .string(peerId)],
+            reason: "macos reconnect trusted peer", toastKey: "devices.reconnected_toast", tone: .success
+        )
     }
 
     @inline(never)
@@ -118,7 +121,7 @@ public extension AppViewModel {
         activeSubShareGrants.removeAll { $0.peerId == peerId }
         peerSubSummaries.removeAll { $0.peerId == peerId }
         liquidError = nil
-        showToast(localeStore.ui("devices.forgotten_toast", params: ["device": name]), tone: .info, page: .devices, logToRuntime: true)
+        showToast(localeStore.ui(_Uk.devices_forgotten_toast, "device", name), tone: .info, page: .devices, logToRuntime: true)
         return true
     }
 
@@ -159,10 +162,10 @@ public extension AppViewModel {
         if let grant = env.facts["delivery"]?.decode(SubShareDeliveryView.self)?.grant {
             upsertById(&activeSubShareGrants, item: grant)
             incomingSubShareRequests.removeAll { $0.requestId == req.requestId }
-            showToast(localeStore.ui("subs.share_synced_toast", params: ["group": group]), tone: .success, page: .connect, logToRuntime: true)
+            showToast(localeStore.ui(_Uk.subs_share_synced_toast, "group", group), tone: .success, page: .connect, logToRuntime: true)
         } else {
             upsertById(&incomingSubShareRequests, item: req)
-            showToast(localeStore.ui("subs.share_requested_toast", params: ["group": group]), tone: .info, page: .connect, logToRuntime: true)
+            showToast(localeStore.ui(_Uk.subs_share_requested_toast, "group", group), tone: .info, page: .connect, logToRuntime: true)
         }
         return req
     }
@@ -179,20 +182,37 @@ public extension AppViewModel {
         return req
     }
 
+    @inline(never)
+    private func applyRespondSubShare(_ env: ResponseEnvelope, requestId: String, mode: SubShareMode) -> SubShareDeliveryView? {
+        lastEnvelope = env
+        guard env.ok, let delivery = env.facts["delivery"]?.decode(SubShareDeliveryView.self) else {
+            reportWave18Error(env, page: .connect, setLiquidError: false); return nil
+        }
+        incomingSubShareRequests.removeAll { $0.requestId == requestId }
+        if let grant = delivery.grant { upsertById(&activeSubShareGrants, item: grant) }
+        let key = mode == .reject ? "subs.share_rejected_toast" : "subs.share_approved_toast"
+        showToast(localeStore.ui(key, "group", delivery.request.group), tone: mode == .reject ? .info : .success, page: .connect, logToRuntime: true)
+        return delivery
+    }
+
+    @inline(never)
+    private func applyRevokeSubShare(_ env: ResponseEnvelope, grantId: String) -> SubShareRevokeOutcome? {
+        lastEnvelope = env
+        guard env.ok, let outcome = env.facts["revocation"]?.decode(SubShareRevokeOutcome.self) else {
+            reportWave18Error(env, page: .connect, setLiquidError: false); return nil
+        }
+        let revokedSet = Set(outcome.revokedGrantIds)
+        activeSubShareGrants.removeAll { revokedSet.contains($0.grantId) || $0.grantId == grantId }
+        showToast(localeStore.ui(_Uk.subs_share_revoked_toast), tone: .info, page: .connect, logToRuntime: true)
+        return outcome
+    }
+
     @discardableResult
     func respondSubShareRequest(requestId: String, mode: SubShareMode) async -> SubShareDeliveryView? {
         isMutatingSubShare = true
         defer { isMutatingSubShare = false }
         let env = await transport.meshSubSyncRespond(requestId: requestId, mode: mode, locale: localeStore.requestedLocale)
-        lastEnvelope = env
-        guard env.ok, let delivery = env.facts["delivery"]?.decode(SubShareDeliveryView.self) else {
-            reportWave18Error(env, page: .connect, setLiquidError: false)
-            return nil
-        }
-        incomingSubShareRequests.removeAll { $0.requestId == requestId }
-        if let grant = delivery.grant { upsertById(&activeSubShareGrants, item: grant) }
-        let key = mode == .reject ? "subs.share_rejected_toast" : "subs.share_approved_toast"
-        showToast(localeStore.ui(key, params: ["group": delivery.request.group]), tone: mode == .reject ? .info : .success, page: .connect, logToRuntime: true)
+        guard let delivery = applyRespondSubShare(env, requestId: requestId, mode: mode) else { return nil }
         await fetchPeerSubscriptionSummaries()
         return delivery
     }
@@ -202,14 +222,7 @@ public extension AppViewModel {
         isMutatingSubShare = true
         defer { isMutatingSubShare = false }
         let env = await transport.meshSubSyncRevoke(grantId: grantId, locale: localeStore.requestedLocale)
-        lastEnvelope = env
-        guard env.ok, let outcome = env.facts["revocation"]?.decode(SubShareRevokeOutcome.self) else {
-            reportWave18Error(env, page: .connect, setLiquidError: false)
-            return nil
-        }
-        let revokedSet = Set(outcome.revokedGrantIds)
-        activeSubShareGrants.removeAll { revokedSet.contains($0.grantId) || $0.grantId == grantId }
-        showToast(localeStore.ui("subs.share_revoked_toast"), tone: .info, page: .connect, logToRuntime: true)
+        guard let outcome = applyRevokeSubShare(env, grantId: grantId) else { return nil }
         await fetchPeerSubscriptionSummaries()
         return outcome
     }
@@ -249,24 +262,27 @@ public extension AppViewModel {
 
     // MARK: - Private Shared Helpers
 
+    @inline(never)
     private func mutateTrustedPeer(
+        method: String,
+        params: [String: JSONValue],
+        reason: String,
         toastKey: String,
         tone: ToastTone,
-        call: () async -> ResponseEnvelope,
-        onSuccess: ((TrustedPeerView) -> Void)? = nil
+        removePendingRequestId: String? = nil
     ) async -> TrustedPeerView? {
         isMutatingPeerLifecycle = true
         defer { isMutatingPeerLifecycle = false }
-        let env = await call()
+        let env = await _flxCallTrusted(transport, method, params, reason: reason, locale: localeStore.requestedLocale)
         lastEnvelope = env
         guard env.ok, let peer = env.facts["peer"]?.decode(TrustedPeerView.self) else {
             reportWave18Error(env, page: .devices, setLiquidError: true)
             return nil
         }
-        onSuccess?(peer)
+        if let rid = removePendingRequestId { pendingPairRequests.removeAll { $0.requestId == rid } }
         upsertById(&trustedPeers, item: peer)
         liquidError = nil
-        showToast(localeStore.ui(toastKey, params: ["device": peer.deviceName]), tone: tone, page: .devices, logToRuntime: true)
+        showToast(localeStore.ui(toastKey, "device", peer.deviceName), tone: tone, page: .devices, logToRuntime: true)
         await fetchDevicesCollections()
         return peer
     }

@@ -5,161 +5,100 @@ import FlxClientCore
 import SwiftUI
 
 /// Page 5 (`Logs`): Clean mgo-style standalone runtime logs console.
-struct LogsView: View {
-    @ObservedObject var viewModel: AppViewModel
-    @ObservedObject var themeController: ThemeController
-    @ObservedObject var localeStore: GlobalLocaleStore
+@MainActor @inline(never)
+func LogsView(
+    viewModel: AppViewModel,
+    themeController: ThemeController,
+    localeStore: GlobalLocaleStore
+) -> AnyView {
+    let palette = FlxCraftPalette.resolve(themeController.resolvedTheme)
+    let allCats = Array(RuntimeLogCategory.allCases)
+    return _flxBagState { bag in
+        let b = bag.wrappedValue
+        let catIdx = min(allCats.count - 1, max(0, b.i & 3))
+        let selectedFilter = allCats[catIdx]
+        let didCopy = (b.i & 4) != 0
+        let isRefreshHovered = (b.i & 8) != 0
+        let entries = viewModel.aggregatedLogs(filter: selectedFilter, searchQuery: b.s0)
 
-    @State private var selectedFilter: RuntimeLogCategory = .all
-    @State private var searchQuery: String = ""
-    @State private var didCopy: Bool = false
-    @State private var isRefreshHovered: Bool = false
-    @State private var expandedLogIds: Set<String> = []
-
-    private var palette: FlxCraftPalette { FlxCraftPalette.resolve(themeController.resolvedTheme) }
-    private var filteredEntries: [RuntimeLogEntry] { viewModel.aggregatedLogs(filter: selectedFilter, searchQuery: searchQuery) }
-
-    var body: AnyView {
-        flxVL(14, [headerRow, filterAndSearchRow, logListContainer])
-            .flxPad(.top, 38).flxPadH(24).flxPad(.bottom, 20)
-            .flxFlexFrame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            .flxFillBg(palette.stage)
-            .flxOnAppear { flxTask { await viewModel.refreshLogs() } }
-    }
-
-    private var headerRow: AnyView {
-        let entries = filteredEntries
-        return flxHL(10, [
-            flxHList(spacing: 8, [
-                flxUi(localeStore, "logs.title", 20, .semibold, palette.textPrimary).flxTrack(-0.35),
-                flxText("\(entries.count)", 11.5, .medium, palette.textSecondary, .monospaced)
-                    .flxPadH(7).flxFrame(height: 20)
-                    .craftCapsuleSurface(fill: palette.badgeFill, border: palette.badgeBorder, lineWidth: 0.5).ltrTechnicalField()
-            ]),
+        let searchBinding = Binding<String>(get: { bag.wrappedValue.s0 }, set: { bag.wrappedValue.s0 = $0 })
+        let headerRow = flxH5(10,
+            flxH2(8, palette.u(localeStore, _Uk.logs_title, _fs(40, 2, 21)).flxTrack(-0.35), palette.m("\(entries.count)", _fs(23, 1, 22))
+                .flxPadH(7).flxFrame(height: 20).craftCapsuleSurface(fill: palette.badgeFill, border: palette.badgeBorder, lineWidth: 0.5).ltrTechnicalField()),
             flxSpacer(8),
-            _flxPlainBtn(
+            _flxPlainTask(
                 flxIcon("arrow.clockwise", 12, .medium, isRefreshHovered ? palette.textPrimary : palette.textSecondary)
                     .flxFrame(width: 28, height: 28)
                     .craftBoxSurface(fill: isRefreshHovered ? palette.rowHoverFill : palette.cardSurface, border: palette.cardBorder, radius: 7)
-            ) { flxTask { await viewModel.refreshLogs() } }.flxHover { isRefreshHovered = $0 },
-            CraftBorderedButton(
-                title: localeStore.ui(didCopy ? "logs.copied" : "logs.copy"),
-                systemImage: didCopy ? "checkmark" : "doc.on.doc", height: 28, horizontalPadding: 10,
-                palette: palette, disabled: entries.isEmpty
-            ) { copyFilteredLogs() },
-            CraftBorderedButton(
-                title: localeStore.ui("logs.clear"), systemImage: "trash", destructive: true,
-                height: 28, horizontalPadding: 10, palette: palette, disabled: entries.isEmpty
-            ) { viewModel.clearLogs() }
-        ])
-    }
+            ) { await viewModel.refreshLogs() }.flxHover { h in bag.wrappedValue.i = h ? (bag.wrappedValue.i | 8) : (bag.wrappedValue.i & ~8) },
+            palette.b(localeStore.ui(didCopy ? _Uk.logs_copied : _Uk.logs_copy), didCopy ? "checkmark" : "doc.on.doc", _bf(28, 10, 24, false, entries.isEmpty)) {
+                let text = viewModel.formattedLogsForCopy(filter: selectedFilter, searchQuery: bag.wrappedValue.s0)
+                guard !text.isEmpty else { return }
+                NSPasteboard.general.clearContents(); NSPasteboard.general.setString(text, forType: .string)
+                bag.wrappedValue.i |= 4
+                flxTask { try? await Task.sleep(nanoseconds: 1_500_000_000); await MainActor.run { bag.wrappedValue.i &= ~4 } }
+            },
+            palette.ub(localeStore, _Uk.logs_clear, "trash", _bf(28, 10, 24, true, entries.isEmpty)) { viewModel.clearLogs() }
+        )
 
-    private var filterAndSearchRow: AnyView {
         var searchItems: [AnyView] = [
-            flxIcon("magnifyingglass", 11.5, .regular, palette.textTertiary),
-            flxTextField(localeStore.ui("logs.search_placeholder"), text: $searchQuery, color: palette.textPrimary)
+            palette.ic("magnifyingglass", _fs(23, 0, 23)),
+            flxTextField(localeStore.ui(_Uk.logs_search_placeholder), text: searchBinding, color: palette.textPrimary)
         ]
-        if !searchQuery.isEmpty {
-            searchItems.append(_flxPlainBtn(flxIcon("xmark.circle.fill", 11, .regular, palette.textTertiary)) { searchQuery = "" })
+        if !b.s0.isEmpty {
+            searchItems.append(_flxPlainBtn(palette.ic("xmark.circle.fill", _fs(22, 0, 23))) { bag.wrappedValue.s0 = "" })
         }
-        return flxHList(spacing: 10, [
-            flxHList(spacing: 6, RuntimeLogCategory.allCases.map { cat in
-                let active = selectedFilter == cat
-                return _flxPlainBtn(
-                    flxText(localeStore.ui(filterTitleKey(for: cat)), 11.5, active ? .medium : .regular, active ? palette.chipActiveText : palette.textSecondary)
-                        .flxPadH(10).flxFrame(height: 26)
-                        .craftCapsuleBg(active ? palette.chipActiveFill : palette.chipInactiveFill)
-                ) { selectedFilter = cat }
-            }),
-            flxSpacer(8),
-            flxHList(spacing: 6, searchItems)
-                .flxPadH(9).flxFrame(width: 200, height: 28)
-                .craftBoxSurface(fill: palette.inputFill, border: palette.hairline, radius: 7)
-        ])
-    }
+        let filterAndSearchRow = flxH3(10, flxHL(6, allCats.indices.map { idx in
+            let cat = allCats[idx]
+            let active = idx == catIdx
+            let fk: Int = cat == .all ? _Uk.logs_filter_all : (cat == .connection ? _Uk.logs_filter_connection : (cat == .rule ? _Uk.logs_filter_rule : _Uk.logs_filter_warning))
+            return _flxPlainBtn(
+                flxText(localeStore.ui(fk), 11.5, active ? .medium : .regular, active ? palette.chipActiveText : palette.textSecondary)
+                    .flxPadH(10).flxFrame(height: 26).craftCapsuleBg(active ? palette.chipActiveFill : palette.chipInactiveFill)
+            ) { bag.wrappedValue.i = (bag.wrappedValue.i & ~3) | idx }
+        }), flxSpacer(8), flxHL(6, searchItems).flxPadH(9).flxFrame(width: 200, height: 28).flxBox(palette, 9, 6, 7))
 
-    private var logListContainer: AnyView {
-        let entries = filteredEntries
-        if entries.isEmpty { return emptyStateCard }
-        var rows: [AnyView] = []
-        for (idx, entry) in entries.enumerated() {
-            if idx > 0 { rows.append(flxDivider(palette.hairline)) }
-            rows.append(logRow(entry))
-        }
-        return flxScroll(.vertical, indicators: true, flxLazyVList(spacing: 0, rows).flxPad(14, 4))
-            .flxClip().flxFill()
-            .craftElevatedCard(palette: palette)
-    }
-
-    private func logRow(_ entry: RuntimeLogEntry) -> AnyView {
-        let hasDetail = (entry.detail?.isEmpty == false)
-        let isExpanded = expandedLogIds.contains(entry.id)
-        var line: [AnyView] = [
-            flxText(LogSanitizer.formatTimestamp(entry.timestampMs), 11, .regular, palette.textTertiary, .monospaced)
-                .flxFrame(width: 58, alignment: .leading).ltrTechnicalField(),
-            CraftStatusDot(color: categoryDotColor(for: entry.category), size: 5.5),
-            flxText(localeStore.ui(sourceBadgeKey(for: entry.source)), 10, .medium, palette.textSecondary)
-                .flxPadH(6).flxFrame(height: 18)
-                .craftBoxSurface(fill: palette.badgeFill, border: palette.badgeBorder, radius: 5),
-            AnyView(flxText(entry.summary, 12.5, .regular, palette.textPrimary).flxLineLimit(1, trunc: .tail).textSelection(.enabled)),
-            flxSpacer(8)
-        ]
-        if hasDetail {
-            line.append(_flxPlainBtn(
-                flxIcon(isExpanded ? "chevron.down" : "chevron.right", 9.5, .semibold, palette.textTertiary)
-                    .flxFrame(width: 22, height: 22).flxShapeRect()
-            ) {
-                withAnimation(.easeInOut(duration: 0.14)) {
-                    if isExpanded { expandedLogIds.remove(entry.id) } else { expandedLogIds.insert(entry.id) }
-                }
-            }.flxHelp(localeStore.ui("logs.detail_toggle")))
-        }
-        var col: [AnyView] = [flxHL(10, line)]
-        if isExpanded, let detail = entry.detail, !detail.isEmpty {
-            col.append(AnyView(flxText(detail, 11, .regular, palette.textTertiary, .monospaced).flxPad(.leading, 74).textSelection(.enabled)).ltrTechnicalField())
-        }
-        return flxVL(6, col).flxPad(.vertical, 9)
-    }
-
-    private var emptyStateCard: AnyView {
-        flxVList(spacing: 12, [
-            flxZList([
+        let logListContainer: AnyView
+        if entries.isEmpty {
+            logListContainer = flxVC2(12, flxZList([
                 AnyView(flxRR(11).fill(palette.inputFill)).flxFrame(width: 44, height: 44),
-                flxIcon("waveform.path.ecg", 18, .light, palette.textSecondary)
-            ]),
-            flxVList(spacing: 4, [
-                flxUi(localeStore, "logs.empty_title", 14.5, .semibold, palette.textPrimary),
-                flxUi(localeStore, "logs.empty_hint", 12, .regular, palette.textSecondary).flxTextAlign(.center).flxFlexFrame(maxWidth: 360)
-            ])
-        ]).flxFill().craftElevatedCard(palette: palette)
-    }
-
-    private func copyFilteredLogs() {
-        let text = viewModel.formattedLogsForCopy(filter: selectedFilter, searchQuery: searchQuery)
-        guard !text.isEmpty else { return }
-        NSPasteboard.general.clearContents(); NSPasteboard.general.setString(text, forType: .string)
-        didCopy = true
-        flxTask { try? await Task.sleep(nanoseconds: 1_500_000_000); await MainActor.run { didCopy = false } }
-    }
-
-    private func filterTitleKey(for category: RuntimeLogCategory) -> String {
-        switch category {
-        case .all: return "logs.filter_all"; case .connection: return "logs.filter_connection"
-        case .rule: return "logs.filter_rule"; case .warning: return "logs.filter_warning"
+                palette.ic("waveform.path.ecg", _fs(36, 4, 22))
+            ]), flxVC2(4, palette.u(localeStore, _Uk.logs_empty_title, _fs(29, 2, 21)), palette.u(localeStore, _Uk.logs_empty_hint, _fs(24, 0, 22)).flxTextAlign(.center).flxFlexFrame(maxWidth: 360))).flxFill().flxCard(palette)
+        } else {
+            var rows: [AnyView] = []
+            for (idx, entry) in entries.enumerated() {
+                if idx > 0 { rows.append(palette.div()) }
+                let hasDetail = (entry.detail?.isEmpty == false)
+                let isExpanded = b.set.contains(entry.id)
+                let dotCol: Color = entry.category == .warning ? palette.statusAmber : (entry.category == .rule ? palette.accent : palette.statusGreen)
+                let sk: Int = entry.source == .connection ? _Uk.logs_source_connection : (entry.source == .rule ? _Uk.logs_source_rule : (entry.source == .audit ? _Uk.logs_source_audit : _Uk.logs_source_system))
+                var line: [AnyView] = [
+                    palette.m(LogSanitizer.formatTimestamp(entry.timestampMs), _fs(22, 0, 23)).flxFrame(width: 58, alignment: .leading).ltrTechnicalField(),
+                    CraftStatusDot(color: dotCol, size: 5.5),
+                    palette.u(localeStore, sk, _fs(20, 1, 22)).flxPadH(6).flxFrame(height: 18).flxBox(palette, 17, 18, 5),
+                    AnyView(palette.t(entry.summary, _fs(25, 0, 21)).flxLineLimit(1, trunc: .tail).textSelection(.enabled)),
+                    flxSpacer(8)
+                ]
+                if hasDetail {
+                    line.append(_flxPlainBtn(palette.ic(isExpanded ? "chevron.down" : "chevron.right", _fs(19, 2, 23)).flxFrame(width: 22, height: 22).flxShapeRect()) {
+                        withAnimation(.easeInOut(duration: 0.14)) {
+                            if isExpanded { bag.wrappedValue.set.remove(entry.id) } else { bag.wrappedValue.set.insert(entry.id) }
+                        }
+                    }.flxHelp(localeStore.ui(_Uk.logs_detail_toggle)))
+                }
+                var col: [AnyView] = [flxHL(10, line)]
+                if isExpanded, let detail = entry.detail, !detail.isEmpty {
+                    col.append(AnyView(palette.m(detail, _fs(22, 0, 23)).flxPad(.leading, 74).textSelection(.enabled)).ltrTechnicalField())
+                }
+                rows.append(flxVL(6, col).flxPad(.vertical, 9))
+            }
+            logListContainer = flxScroll(.vertical, indicators: true, flxLazyVList(spacing: 0, rows).flxPad(14, 4)).flxClip().flxFill().flxCard(palette)
         }
-    }
 
-    private func sourceBadgeKey(for source: RuntimeLogSource) -> String {
-        switch source {
-        case .connection: return "logs.source_connection"; case .rule: return "logs.source_rule"
-        case .audit: return "logs.source_audit"; case .system: return "logs.source_system"
-        }
-    }
-
-    private func categoryDotColor(for category: RuntimeLogCategory) -> Color {
-        switch category {
-        case .warning: return palette.statusAmber; case .rule: return palette.accent
-        case .all, .connection: return palette.statusGreen
-        }
+        return flxV3(14, headerRow, filterAndSearchRow, logListContainer)
+            .flxPad(.top, 38).flxPadH(24).flxPad(.bottom, 20)
+            .flxFlexFrame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .flxFillBg(palette.stage)
+            .flxOnAppearTask { await viewModel.refreshLogs() }
     }
 }

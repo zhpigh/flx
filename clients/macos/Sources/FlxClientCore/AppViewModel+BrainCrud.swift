@@ -82,17 +82,17 @@ public extension AppViewModel {
         guard let existing = brainState.config.endpoints.first(where: { $0.id == endpointId }) else { return false }
         let cleanName = _flxTrim(displayName)
         let cleanUrl = _flxTrim(baseUrl)
-        let effLoopback = allowLoopback || existing.provider.lowercased() == "custom_openai"
+        let effLoopback = allowLoopback || _flxLow(existing.provider) == "custom_openai"
         if existing.effectiveKind == .cloudApi && !cleanUrl.isEmpty {
             guard BrainCloudModelParser.isSafeCloudUrl(cleanUrl, allowLoopback: effLoopback) else {
-                brainState.cloudNotice = localeStore.ui("brain.cloud.invalid_url")
+                brainState.cloudNotice = localeStore.ui(_Uk.brain_cloud_invalid_url)
                 brainState.notifyChange()
                 return false
             }
         }
         let rawKey = _flxTrim(newApiKey)
         if !rawKey.isEmpty && rawKey.count < 8 {
-            brainState.cloudNotice = localeStore.ui("brain.cloud.key_invalid")
+            brainState.cloudNotice = localeStore.ui(_Uk.brain_cloud_key_invalid)
             brainState.notifyChange()
             return false
         }
@@ -172,7 +172,7 @@ public extension AppViewModel {
     // MARK: - Add Cloud Model + Real `/v1/models` Fetch + Add External Assistant
 
     func openAddBrainModal(provider: String? = nil, category: Int = 0) {
-        let prov = _flxTrim(provider).lowercased()
+        let prov = _flxTrimLow(provider)
         if !prov.isEmpty {
             brainState.activeCloudProvider = prov
             brainState.cloudBaseUrlInput = SovereignBrainConfig.defaultCloudEndpointUrl(for: prov) ?? ""
@@ -201,17 +201,17 @@ public extension AppViewModel {
         allowLoopback: Bool = false,
         session: URLSession = .shared
     ) async -> [BrainModelEntry] {
-        let prov = _flxTrim(provider).lowercased()
+        let prov = _flxTrimLow(provider)
         let key = _flxTrim(apiKey)
         let effUrl = _flxTrim(baseUrl).isEmpty ? (SovereignBrainConfig.defaultCloudEndpointUrl(for: prov) ?? "") : _flxTrim(baseUrl)
         let effLoopback = allowLoopback || prov == "custom_openai"
         guard BrainCloudModelParser.isSafeCloudUrl(effUrl, allowLoopback: effLoopback) else {
-            brainState.cloudNotice = localeStore.ui("brain.cloud.invalid_url")
+            brainState.cloudNotice = localeStore.ui(_Uk.brain_cloud_invalid_url)
             brainState.notifyChange()
             return []
         }
         if !key.isEmpty && key.count < 8 {
-            brainState.cloudNotice = localeStore.ui("brain.cloud.key_invalid")
+            brainState.cloudNotice = localeStore.ui(_Uk.brain_cloud_key_invalid)
             brainState.notifyChange()
             return []
         }
@@ -227,7 +227,7 @@ public extension AppViewModel {
             brainState.addFetchedModels = res.models
             if brainState.addSelectedModelId.isEmpty { brainState.addSelectedModelId = res.models[0].id }
             let speedText = BrainSpeedFormatter.formatSpeed(ttftMs: res.ttftMs, tokPerSec: nil, localeStore: localeStore)
-            brainState.cloudNotice = localeStore.ui("brain.cloud.fetched_count", params: ["count": "\(res.models.count)", "speed": speedText])
+            brainState.cloudNotice = localeStore.ui(_Uk.brain_cloud_fetched_count, "count", "\(res.models.count)", "speed", speedText)
         } else if let sk = BrainSpeedFormatter.statusCopyKey(for: res.status) {
             brainState.cloudNotice = localeStore.ui(sk)
         }
@@ -246,21 +246,21 @@ public extension AppViewModel {
         setAsPrimary: Bool = false,
         allowLoopback: Bool = false
     ) -> BrainEndpointEntry? {
-        let prov = _flxTrim(provider).lowercased()
+        let prov = _flxTrimLow(provider)
         let effUrl = _flxTrim(baseUrl).isEmpty ? (SovereignBrainConfig.defaultCloudEndpointUrl(for: prov) ?? "") : _flxTrim(baseUrl)
         let effLoopback = allowLoopback || prov == "custom_openai"
         guard BrainCloudModelParser.isSafeCloudUrl(effUrl, allowLoopback: effLoopback) else {
-            brainState.cloudNotice = localeStore.ui("brain.cloud.invalid_url")
+            brainState.cloudNotice = localeStore.ui(_Uk.brain_cloud_invalid_url)
             brainState.notifyChange()
             return nil
         }
         let rawKey = _flxTrim(apiKey)
         if !rawKey.isEmpty && rawKey.count < 8 {
-            brainState.cloudNotice = localeStore.ui("brain.cloud.key_invalid")
+            brainState.cloudNotice = localeStore.ui(_Uk.brain_cloud_key_invalid)
             brainState.notifyChange()
             return nil
         }
-        let existing = brainState.config.cloudEndpoints.first { $0.provider.lowercased() == prov && prov != "custom_openai" }
+        let existing = brainState.config.cloudEndpoints.first { _flxLow($0.provider) == prov && prov != "custom_openai" }
         let epId = existing?.id ?? (prov == "custom_openai" ? "cloud-custom-\(Int(Date().timeIntervalSince1970))" : "cloud-\(prov)")
         let cleanName = _flxTrim(displayName).isEmpty ? prov.capitalized : _flxTrim(displayName)
         var models = fetchedModels
@@ -318,7 +318,7 @@ public extension AppViewModel {
         guardrail: BrainExternalGuardrail = .readOnlyQa
     ) -> BrainEndpointEntry? {
         let cleanName = _flxTrim(name)
-        let prov = _flxTrim(provider).lowercased()
+        let prov = _flxTrimLow(provider)
         guard !cleanName.isEmpty else { return nil }
         let safeProv = prov.isEmpty ? "external_bot" : prov
         let epId = "ext-\(safeProv)-\(Int(Date().timeIntervalSince1970 * 1000) % 100_000)"

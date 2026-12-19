@@ -24,10 +24,10 @@ func formatCompactSubscriptionMeta(
         } else {
             compactUsed = usedStr
         }
-        parts.append(localeStore.ui("nodes.sub_used_quota", params: ["used": compactUsed, "total": totalStr]))
+        parts.append(localeStore.ui(_Uk.nodes_sub_used_quota, "used", compactUsed, "total", totalStr))
     }
     if let days = infoNodes.compactMap({ PlaceholderNodeDetector.parseResetDays(from: $0.name) }).first {
-        parts.append(localeStore.ui("nodes.reset_days_compact", params: ["days": "\(days)"]))
+        parts.append(localeStore.ui(_Uk.nodes_reset_days_compact, "days", "\(days)"))
     } else if let expiry = subscription?.formattedExpiryDate {
         parts.append(expiry)
     }
@@ -60,112 +60,80 @@ func CraftThinProgressBar(ratio: Double, palette: FlxCraftPalette) -> AnyView {
 /// - Humanizes bare-domain subscription titles (`resourcemap.lol` -> `Resourcemap`)
 /// - Compact 1-line quota/reset readout + ultra-thin monochrome progress bar
 /// - Clean hover `···` menu + native `.contextMenu`
-struct SubscriptionGroupHeader: View {
-    let title: String
-    let count: Int
-    let subscription: SubscriptionMetaView?
-    var infoNodes: [OutboundNode] = []
-    let isManualGroup: Bool
-    let isRealSubscription: Bool
-    let isCollapsed: Bool
-    let containsActiveOutbound: Bool
-    let isDropTargeted: Bool
-    let isBusy: Bool
-    let hasRoutableNodes: Bool
-    let hasTimedOutNodes: Bool
-    let palette: FlxCraftPalette
-    @ObservedObject var localeStore: GlobalLocaleStore
-    let onToggle: () -> Void
-    let onRefreshSubscription: (() -> Void)?
-    let onTestGroup: () -> Void
-    let onManageSubscriptions: () -> Void
-    let onAddNode: () -> Void
-    let onCleanTimedOut: () -> Void
-    let onDeleteGroup: () -> Void
-
-    @State private var isHeaderHovered: Bool = false
-    @State private var isMenuHovered: Bool = false
-
-    private var displayTitle: String {
-        isManualGroup ? title : NodeDisplayFormatter.humanizedSubscriptionTitle(title, localeStore: localeStore)
+@MainActor @inline(never)
+func SubscriptionGroupHeader(
+    title: String,
+    count: Int,
+    subscription: SubscriptionMetaView?,
+    infoNodes: [OutboundNode] = [],
+    isManualGroup: Bool,
+    isRealSubscription: Bool,
+    isCollapsed: Bool,
+    containsActiveOutbound: Bool,
+    isDropTargeted: Bool,
+    isBusy: Bool,
+    hasRoutableNodes: Bool,
+    hasTimedOutNodes: Bool,
+    palette: FlxCraftPalette,
+    localeStore: GlobalLocaleStore,
+    onToggle: @escaping () -> Void,
+    onRefreshSubscription: (() -> Void)?,
+    onTestGroup: @escaping () -> Void,
+    onManageSubscriptions: @escaping () -> Void,
+    onAddNode: @escaping () -> Void,
+    onCleanTimedOut: @escaping () -> Void,
+    onDeleteGroup: @escaping () -> Void
+) -> AnyView {
+    let displayTitle = isManualGroup ? title : NodeDisplayFormatter.humanizedSubscriptionTitle(title, localeStore: localeStore)
+    let compactMetaLine = formatCompactSubscriptionMeta(subscription: subscription, infoNodes: infoNodes, localeStore: localeStore)
+    var menuItems: [FlxMenuItem] = []
+    if isRealSubscription, let onRefreshSubscription {
+        menuItems.append(.item(localeStore.ui(_Uk.subs_refresh_one), icon: "arrow.clockwise", disabled: isBusy, action: onRefreshSubscription))
     }
-
-    private var compactMetaLine: String? {
-        formatCompactSubscriptionMeta(subscription: subscription, infoNodes: infoNodes, localeStore: localeStore)
+    menuItems.append(.item(localeStore.ui(_Uk.nodes_ctx_test_group), icon: "gauge.with.needle", disabled: isBusy || !hasRoutableNodes, action: onTestGroup))
+    if isManualGroup {
+        menuItems.append(.item(localeStore.ui(_Uk.nodes_ctx_add_node), icon: "plus", action: onAddNode))
+        menuItems.append(.item(localeStore.ui(_Uk.subs_clean_timeout), icon: "bolt.slash", disabled: isBusy || !hasTimedOutNodes, action: onCleanTimedOut))
+    } else {
+        menuItems.append(.item(localeStore.ui(_Uk.subs_manage), icon: "rectangle.stack", action: onManageSubscriptions))
     }
+    menuItems.append(.divider)
+    menuItems.append(.item(localeStore.ui(isManualGroup ? "subs.clear_manual_menu" : "subs.delete_menu"), icon: "trash", destructive: true, disabled: isBusy, action: onDeleteGroup))
 
-    private var headerFill: Color {
-        if isDropTargeted { return palette.accent.opacity(palette.isDark ? 0.14 : 0.10) }
-        if isHeaderHovered { return palette.rowHoverFill }
-        if containsActiveOutbound && isCollapsed { return palette.accent.opacity(palette.isDark ? 0.08 : 0.055) }
-        return .clear
-    }
-
-    private var headerBorderColor: Color {
-        if isDropTargeted { return palette.accent.opacity(0.65) }
-        if isHeaderHovered { return palette.cardBorder }
-        if containsActiveOutbound && isCollapsed { return palette.accent.opacity(0.28) }
-        return .clear
-    }
-
-    var body: AnyView {
-        var btnItems: [AnyView] = [
+    return _flxIntState(0) { st in
+        let isHeaderHovered = (st.wrappedValue & 1) != 0
+        let isMenuHovered = (st.wrappedValue & 2) != 0
+        let headerFill: Color = isDropTargeted ? palette.accent.opacity(palette.isDark ? 0.14 : 0.10)
+            : (isHeaderHovered ? palette.rowHoverFill : (containsActiveOutbound && isCollapsed ? palette.accent.opacity(palette.isDark ? 0.08 : 0.055) : .clear))
+        let headerBorderColor: Color = isDropTargeted ? palette.accent.opacity(0.65)
+            : (isHeaderHovered ? palette.cardBorder : (containsActiveOutbound && isCollapsed ? palette.accent.opacity(0.28) : .clear))
+        let btnItems: [AnyView] = [
             flxIcon(isCollapsed ? "chevron.right" : "chevron.down", 9, .semibold, isHeaderHovered ? palette.textSecondary : palette.textTertiary).flxFrame(width: 10),
-            flxText(displayTitle, 11.5, containsActiveOutbound ? .semibold : .medium, containsActiveOutbound || isHeaderHovered ? palette.textPrimary : palette.textSecondary).flxLineLimit(1)
+            flxText(displayTitle, 11.5, containsActiveOutbound ? .semibold : .medium, containsActiveOutbound || isHeaderHovered ? palette.textPrimary : palette.textSecondary).flxLineLimit(1),
+            palette.n("\(count)", _fs(21, 0, 23, 4)),
+            flxSpacer(4)
         ]
-        btnItems.append(flxNumericText("\(count)", 10.5, .regular, palette.textTertiary).ltrTechnicalField())
-        btnItems.append(flxSpacer(4))
-
-        let menuItems = buildGroupMenuItems()
         var rows: [AnyView] = [
-            flxHList(spacing: 4, [
-                _flxPlainBtn(flxHList(spacing: 5, btnItems).flxShapeRect(), action: onToggle),
-                flxMenu(menuItems, label: flxIcon("ellipsis", 11, .medium, isMenuHovered ? palette.textPrimary : palette.textSecondary)
+            flxH2(4, _flxPlainBtn(flxHL(5, btnItems).flxShapeRect(), action: onToggle), flxMenu(menuItems, label: flxIcon("ellipsis", 11, .medium, isMenuHovered ? palette.textPrimary : palette.textSecondary)
                     .flxFrame(width: 22, height: 20).craftBg(isMenuHovered ? palette.rowSelectedFill : .clear, radius: 5).flxShapeRR(5),
                     fixed: true)
-                .flxHelp(localeStore.ui("nodes.group_actions_help"))
-                .flxOpacity(isHeaderHovered || isMenuHovered ? 1 : 0).flxHover { isMenuHovered = $0 }
-            ])
+                .flxHelp(localeStore.ui(_Uk.nodes_group_actions_help))
+                .flxOpacity(isHeaderHovered || isMenuHovered ? 1 : 0).flxHover { _flxSetBit(st, 2, $0) })
         ]
         if let meta = compactMetaLine {
-            rows.append(
-                flxNumericText(meta, 10, .regular, palette.textTertiary)
-                    .flxLineLimit(1, trunc: .tail)
-                    .flxPad(.leading, 15)
-            )
+            rows.append(palette.n(meta, _fs(20, 0, 23)).flxLineLimit(1, trunc: .tail).flxPad(.leading, 15))
         }
         if let ratio = subscription?.usageRatio {
-            rows.append(
-                CraftThinProgressBar(ratio: ratio, palette: palette)
-                    .flxPad(.leading, 15).flxPad(.trailing, 6).flxPad(.top, 2)
-            )
+            rows.append(CraftThinProgressBar(ratio: ratio, palette: palette).flxPad(.leading, 15).flxPad(.trailing, 6).flxPad(.top, 2))
         }
-
         return flxVL(3, rows)
             .flxPad(8, 6)
             .craftBoxSurface(fill: headerFill, border: headerBorderColor, radius: 8, lineWidth: isDropTargeted ? 1.0 : 0.5)
             .flxShapeRR(8)
             .animation(.easeOut(duration: 0.12), value: isHeaderHovered)
             .animation(.easeOut(duration: 0.12), value: isDropTargeted)
-            .flxHover { isHeaderHovered = $0 }
+            .flxHover { _flxSetBit(st, 1, $0) }
             .flxContextMenu(menuItems)
-    }
-
-    private func buildGroupMenuItems() -> [FlxMenuItem] {
-        var items: [FlxMenuItem] = []
-        if isRealSubscription, let onRefreshSubscription {
-            items.append(.item(localeStore.ui("subs.refresh_one"), icon: "arrow.clockwise", disabled: isBusy, action: onRefreshSubscription))
-        }
-        items.append(.item(localeStore.ui("nodes.ctx_test_group"), icon: "gauge.with.needle", disabled: isBusy || !hasRoutableNodes, action: onTestGroup))
-        if isManualGroup {
-            items.append(.item(localeStore.ui("nodes.ctx_add_node"), icon: "plus", action: onAddNode))
-            items.append(.item(localeStore.ui("subs.clean_timeout"), icon: "bolt.slash", disabled: isBusy || !hasTimedOutNodes, action: onCleanTimedOut))
-        } else {
-            items.append(.item(localeStore.ui("subs.manage"), icon: "rectangle.stack", action: onManageSubscriptions))
-        }
-        items.append(.divider)
-        items.append(.item(localeStore.ui(isManualGroup ? "subs.clear_manual_menu" : "subs.delete_menu"), icon: "trash", destructive: true, disabled: isBusy, action: onDeleteGroup))
-        return items
     }
 }
 

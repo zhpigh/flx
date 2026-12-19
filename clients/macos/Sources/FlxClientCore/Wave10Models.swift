@@ -3,7 +3,7 @@
 import Foundation
 
 /// Decoded facts from `sub.fetch` matching `crates/flx-daemon/src/handlers_wave10.rs`.
-public struct SubFetchResult: Decodable, FlxTestEquatable {
+public struct SubFetchResult: FlxJsonDecodable, FlxTestEquatable {
     public let group: String
     public let importedCount: Int
     public let skippedCount: Int
@@ -11,12 +11,12 @@ public struct SubFetchResult: Decodable, FlxTestEquatable {
     public let warnings: [String]
     public let stateVersion: UInt64
 
-    public init(from decoder: Decoder) throws {
-        var d = try FlxDecodeBox(decoder)
+    public init?(json: JSONValue) {
+        guard var d = FlxJsonBox(json) else { return nil }
         group = d.reqStr("group"); importedCount = d.reqInt("imported_count")
         skippedCount = d.reqInt("skipped_count"); totalNodes = d.reqInt("total_nodes")
         warnings = d.reqArr("warnings"); stateVersion = d.reqU64("state_version")
-        try d.finish()
+        guard d.ok else { return nil }
     }
 
     public init(
@@ -37,7 +37,7 @@ public struct SubFetchResult: Decodable, FlxTestEquatable {
 }
 
 /// Single node TCP latency probe result returned by `nodes.test_latency`.
-public struct NodeLatencyResult: Decodable, FlxTestEquatable, Identifiable {
+public struct NodeLatencyResult: FlxJsonDecodable, FlxTestEquatable, Identifiable {
     public let name: String
     public let host: String
     public let port: UInt16
@@ -47,12 +47,12 @@ public struct NodeLatencyResult: Decodable, FlxTestEquatable, Identifiable {
 
     public var id: String { name }
 
-    public init(from decoder: Decoder) throws {
-        var d = try FlxDecodeBox(decoder)
+    public init?(json: JSONValue) {
+        guard var d = FlxJsonBox(json) else { return nil }
         name = d.reqStr("name"); host = d.reqStr("host")
         port = d.reqU16("port"); reachable = d.reqBool("reachable")
         rttMs = d.optU64("rtt_ms"); error = d.optStr("error")
-        try d.finish()
+        guard d.ok else { return nil }
     }
 
     public init(
@@ -73,16 +73,17 @@ public struct NodeLatencyResult: Decodable, FlxTestEquatable, Identifiable {
 }
 
 /// Complete response facts from `nodes.test_latency`.
-public struct NodesLatencyResponse: Decodable, FlxTestEquatable {
+public struct NodesLatencyResponse: FlxJsonDecodable, FlxTestEquatable {
     public let stateVersion: UInt64
     public let results: [NodeLatencyResult]
     public let testedCount: Int
     public let reachableCount: Int
 
-    public init(from decoder: Decoder) throws {
-        let c = try decoder.container(keyedBy: FlxKey.self)
-        stateVersion = try c.req("state_version"); results = try c.req("results")
-        testedCount = try c.req("tested_count"); reachableCount = try c.req("reachable_count")
+    public init?(json: JSONValue) {
+        guard var d = FlxJsonBox(json) else { return nil }
+        stateVersion = d.reqU64("state_version"); results = d.reqList("results", NodeLatencyResult.self)
+        testedCount = d.reqInt("tested_count"); reachableCount = d.reqInt("reachable_count")
+        guard d.ok else { return nil }
     }
 
     public init(
@@ -98,24 +99,27 @@ public struct NodesLatencyResponse: Decodable, FlxTestEquatable {
     }
 }
 
+#if !FLX_LEAN_RELEASE
 /// Decoded facts from `nodes.remove`.
-public struct NodeRemoveResult: Decodable, FlxTestEquatable {
+public struct NodeRemoveResult: FlxJsonDecodable, FlxTestEquatable {
     public let stateVersion: UInt64
     public let removed: Bool
     public let name: String
     public let selectedOutbound: String
     public let fellBackToDirect: Bool
 
-    public init(from decoder: Decoder) throws {
-        let c = try decoder.container(keyedBy: FlxKey.self)
-        stateVersion = try c.req("state_version"); removed = try c.req("removed")
-        name = try c.req("name"); selectedOutbound = try c.req("selected_outbound")
-        fellBackToDirect = try c.req("fell_back_to_direct")
+    public init?(json: JSONValue) {
+        guard var d = FlxJsonBox(json) else { return nil }
+        stateVersion = d.reqU64("state_version"); removed = d.reqBool("removed")
+        name = d.reqStr("name"); selectedOutbound = d.reqStr("selected_outbound")
+        fellBackToDirect = d.reqBool("fell_back_to_direct")
+        guard d.ok else { return nil }
     }
 }
+#endif
 
 /// Decoded facts from `sysproxy.apply`.
-public struct SysProxyApplyResult: Decodable, FlxTestEquatable {
+public struct SysProxyApplyResult: FlxJsonDecodable, FlxTestEquatable {
     public let stateVersion: UInt64
     public let sysproxyEnabled: Bool
     public let mixedListen: String?
@@ -123,12 +127,12 @@ public struct SysProxyApplyResult: Decodable, FlxTestEquatable {
     public let snapshotExists: Bool
     public let dryRun: Bool
 
-    public init(from decoder: Decoder) throws {
-        var d = try FlxDecodeBox(decoder)
+    public init?(json: JSONValue) {
+        guard var d = FlxJsonBox(json) else { return nil }
         stateVersion = d.reqU64("state_version"); sysproxyEnabled = d.reqBool("sysproxy_enabled")
         mixedListen = d.optStr("mixed_listen"); activeServices = d.reqArr("active_services")
         snapshotExists = d.reqBool("snapshot_exists"); dryRun = d.reqBool("dry_run")
-        try d.finish()
+        guard d.ok else { return nil }
     }
 
     public init(
@@ -149,7 +153,7 @@ public struct SysProxyApplyResult: Decodable, FlxTestEquatable {
 }
 
 /// Real-time aggregate throughput & connection stats returned by `traffic.stats`.
-public struct TrafficStats: Decodable, Equatable, Sendable {
+public struct TrafficStats: FlxJsonDecodable, Equatable, Sendable {
     public let stateVersion: UInt64?
     public let upBps: UInt64
     public let downBps: UInt64
@@ -157,12 +161,12 @@ public struct TrafficStats: Decodable, Equatable, Sendable {
     public let totalDownBytes: UInt64
     public let activeConnections: UInt64
 
-    public init(from decoder: Decoder) throws {
-        var d = try FlxDecodeBox(decoder)
+    public init?(json: JSONValue) {
+        guard var d = FlxJsonBox(json) else { return nil }
         stateVersion = d.optU64("state_version"); upBps = d.reqU64("up_bps")
         downBps = d.reqU64("down_bps"); totalUpBytes = d.reqU64("total_up_bytes")
         totalDownBytes = d.reqU64("total_down_bytes"); activeConnections = d.reqU64("active_connections")
-        try d.finish()
+        guard d.ok else { return nil }
     }
 
     public static let zero = TrafficStats(
@@ -192,7 +196,7 @@ public struct TrafficStats: Decodable, Equatable, Sendable {
 }
 
 /// Active or recent connection entry returned by `connections.list`.
-public struct TrafficConnectionRecord: Decodable, FlxTestEquatable, Identifiable {
+public struct TrafficConnectionRecord: FlxJsonDecodable, FlxTestEquatable, Identifiable {
     public let id: String
     public let target: String
     public let protocolName: String
@@ -203,13 +207,14 @@ public struct TrafficConnectionRecord: Decodable, FlxTestEquatable, Identifiable
     public let active: Bool
     public let startedAtMs: UInt64
 
-    public init(from decoder: Decoder) throws {
-        let c = try decoder.container(keyedBy: FlxKey.self)
-        id = try c.req("id"); target = try c.req("target")
-        protocolName = try c.req("protocol"); outbound = try c.req("outbound")
-        ruleMatch = try c.req("rule_match"); upBytes = try c.req("up_bytes")
-        downBytes = try c.req("down_bytes"); active = try c.req("active")
-        startedAtMs = try c.req("started_at_ms")
+    public init?(json: JSONValue) {
+        guard var d = FlxJsonBox(json) else { return nil }
+        id = d.reqStr("id"); target = d.reqStr("target")
+        protocolName = d.reqStr("protocol"); outbound = d.reqStr("outbound")
+        ruleMatch = d.reqStr("rule_match"); upBytes = d.reqU64("up_bytes")
+        downBytes = d.reqU64("down_bytes"); active = d.reqBool("active")
+        startedAtMs = d.reqU64("started_at_ms")
+        guard d.ok else { return nil }
     }
 
     public init(
@@ -236,15 +241,16 @@ public struct TrafficConnectionRecord: Decodable, FlxTestEquatable, Identifiable
 }
 
 /// Decoded facts from `connections.list`.
-public struct ConnectionsListResult: Decodable, FlxTestEquatable {
+public struct ConnectionsListResult: FlxJsonDecodable, FlxTestEquatable {
     public let stateVersion: UInt64
     public let activeConnections: Int
     public let connections: [TrafficConnectionRecord]
 
-    public init(from decoder: Decoder) throws {
-        let c = try decoder.container(keyedBy: FlxKey.self)
-        stateVersion = try c.req("state_version"); activeConnections = try c.req("active_connections")
-        connections = try c.req("connections")
+    public init?(json: JSONValue) {
+        guard var d = FlxJsonBox(json) else { return nil }
+        stateVersion = d.reqU64("state_version"); activeConnections = d.reqInt("active_connections")
+        connections = d.reqList("connections", TrafficConnectionRecord.self)
+        guard d.ok else { return nil }
     }
 }
 
@@ -283,14 +289,14 @@ public enum TrafficFormatter {
     }
 
     public static func isSubscriptionUrl(_ raw: String) -> Bool {
-        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmed = _flxTrim(raw)
         guard !trimmed.isEmpty,
               !trimmed.contains("\n"),
               !trimmed.contains("\r"),
               !trimmed.contains(" ") else {
             return false
         }
-        let lower = trimmed.lowercased()
+        let lower = _flxLow(trimmed)
         guard lower.hasPrefix("https://") || lower.hasPrefix("http://"),
               let url = URL(string: trimmed),
               let host = url.host, !host.isEmpty else {
@@ -303,7 +309,7 @@ public enum TrafficFormatter {
 public extension OutboundNode {
     /// Concise uppercase protocol badge for compact node list rows.
     var protocolShortBadge: String {
-        switch protocolName.lowercased() {
+        switch _flxLow(protocolName) {
         case "vless": return "VLESS"
         case "vmess": return "VMESS"
         case "anytls": return "ANYTLS"

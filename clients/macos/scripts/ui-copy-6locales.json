@@ -1106,6 +1106,13 @@
       "subs.share_revoke_btn",
       "subs.share_revoked_toast",
       "subs.share_synced_toast"
+    ],
+    "w89": [
+      "rules.evolve_human_priority",
+      "rules.evolve_more_hint",
+      "rules.evolve_reset_btn",
+      "rules.evolve_reset_done",
+      "rules.evolve_title"
     ]
   },
   "entries": {
@@ -11398,6 +11405,76 @@
       "pt": "Esta ação requer uma versão mais recente do serviço de rede local",
       "ru": "Для этого действия требуется более новая версия локальной сетевой службы",
       "hi": "इस क्रिया के लिए नई स्थानीय नेटवर्क सेवा आवश्यक है"
+    },
+    "rules.evolve_title": {
+      "en": "Auto-evolve routes ({count})",
+      "zh-Hans": "自进化路由（{count}）",
+      "zh-Hant": "自進化路由（{count}）",
+      "ja": "自動進化ルート（{count}）",
+      "ko": "자동 진화 경로 ({count})",
+      "fr": "Routes auto-évolutives ({count})",
+      "de": "Auto-Evolve-Routen ({count})",
+      "es": "Rutas autoevolutivas ({count})",
+      "pt": "Rotas autoevolutivas ({count})",
+      "ru": "Автоэволюция маршрутов ({count})",
+      "ar": "المسارات ذاتية التطور ({count})",
+      "hi": "स्व-विकसित रूट ({count})"
+    },
+    "rules.evolve_human_priority": {
+      "en": "Human rules always take precedence",
+      "zh-Hans": "人类规则始终优先",
+      "zh-Hant": "人類規則始終優先",
+      "ja": "手動ルールが常に優先されます",
+      "ko": "사용자 규칙이 항상 우선합니다",
+      "fr": "Les règles humaines sont toujours prioritaires",
+      "de": "Manuelle Regeln haben immer Vorrang",
+      "es": "Las reglas manuales siempre tienen prioridad",
+      "pt": "As regras manuais têm sempre prioridade",
+      "ru": "Правила пользователя всегда имеют приоритет",
+      "ar": "القواعد اليدوية لها الأولوية دائماً",
+      "hi": "मानव नियम हमेशा प्राथमिकता रखते हैं"
+    },
+    "rules.evolve_reset_btn": {
+      "en": "Reset learning",
+      "zh-Hans": "重置学习",
+      "zh-Hant": "重設學習",
+      "ja": "学習をリセット",
+      "ko": "학습 재설정",
+      "fr": "Réinitialiser",
+      "de": "Lernen zurücksetzen",
+      "es": "Restablecer aprendizaje",
+      "pt": "Redefinir aprendizado",
+      "ru": "Сбросить обучение",
+      "ar": "إعادة تعيين التعلم",
+      "hi": "सीखना रीसेट करें"
+    },
+    "rules.evolve_reset_done": {
+      "en": "Learned route history cleared",
+      "zh-Hans": "已清空自进化学习记录",
+      "zh-Hant": "已清除自進化學習記錄",
+      "ja": "学習済みのルート履歴をクリアしました",
+      "ko": "학습된 경로 기록을 지웠습니다",
+      "fr": "Historique des routes apprises effacé",
+      "de": "Gelernte Routenhistorie gelöscht",
+      "es": "Historial de rutas aprendidas borrado",
+      "pt": "Histórico de rotas aprendidas limpo",
+      "ru": "История изученных маршрутов очищена",
+      "ar": "تم مسح سجل المسارات المتعلمة",
+      "hi": "सीखे गए रूट का इतिहास साफ़ किया गया"
+    },
+    "rules.evolve_more_hint": {
+      "en": "+{count} more learned routes",
+      "zh-Hans": "另有 {count} 条已沉淀路由",
+      "zh-Hant": "另有 {count} 條已沉澱路由",
+      "ja": "他 {count} 件の学習済みルート",
+      "ko": "추가 학습 경로 {count}개",
+      "fr": "+{count} autres routes apprises",
+      "de": "+{count} weitere gelernte Routen",
+      "es": "+{count} rutas aprendidas más",
+      "pt": "+{count} rotas aprendidas adicionais",
+      "ru": "Ещё {count} изученных маршрутов",
+      "ar": "+{count} مسارات متعلمة أخرى",
+      "hi": "+{count} और सीखे गए रूट"
     }
   }
 }

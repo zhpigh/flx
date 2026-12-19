@@ -90,8 +90,8 @@ public extension AppViewModel {
 
         let existingPacks = Set(
             userRules
-                .filter { $0.conditionType.lowercased() == "service_pack" }
-                .map { $0.conditionValue.lowercased() }
+                .filter { _flxLow($0.conditionType) == "service_pack" }
+                .map { _flxLow($0.conditionValue) }
         )
         var addedCount = 0
         for preset in Self.recommendedSplitRulePresets where !existingPacks.contains(preset.packId) {
@@ -106,7 +106,7 @@ public extension AppViewModel {
         }
         if addedCount > 0 {
             flashRuleFeedback(
-                localeStore.ui("rules.recommended_applied", params: ["count": "\(addedCount)"]),
+                localeStore.ui(_Uk.rules_recommended_applied, "count", "\(addedCount)"),
                 isError: false
             )
         }
@@ -122,7 +122,7 @@ public extension AppViewModel {
             self.pairJoinError = nil
             self.isPairSheetPresented = true
             if !joinMode {
-                Task { await self.createPairingCode() }
+                _flxRunTask { await self.createPairingCode() }
             }
         }
     }

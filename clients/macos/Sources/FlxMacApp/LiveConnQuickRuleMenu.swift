@@ -17,7 +17,7 @@ func LiveConnQuickRuleMenuButton(
     guard !cleanHost.isEmpty else { return AnyView(EmptyView()) }
 
     let regionTargets = viewModel.availableAutoPolicyTargets.filter {
-        let low = $0.lowercased()
+        let low = _flxLow($0)
         return low.hasPrefix("auto:") && low != "auto:fastest" && low != "auto:any"
     }
     let customGroups = viewModel.wave3031.outboundGroups.filter(\.enabled)
@@ -47,10 +47,7 @@ func LiveConnQuickRuleMenuButton(
         }
     }
 
-    return flxMenu(items, label: flxHList(spacing: 3, [
-        flxIcon("line.3.horizontal.decrease", 9, .medium, isRowHovered ? palette.textPrimary : palette.textSecondary),
-        flxUi(localeStore, "liveconn.set_as_rule", 10.5, .medium, isRowHovered ? palette.textPrimary : palette.textSecondary).flxLineLimit(1)
-    ])
+    return flxMenu(items, label: flxH2(3, flxIcon("line.3.horizontal.decrease", 9, .medium, isRowHovered ? palette.textPrimary : palette.textSecondary), flxUi(localeStore, "liveconn.set_as_rule", 10.5, .medium, isRowHovered ? palette.textPrimary : palette.textSecondary).flxLineLimit(1))
     .flxPadH(7).flxFrame(height: 20)
     .craftBoxSurface(
         fill: isRowHovered ? palette.rowSelectedFill : palette.badgeFill,
@@ -58,5 +55,5 @@ func LiveConnQuickRuleMenuButton(
     ), fixed: true)
     .flxDisabled(viewModel.isMutatingRule)
     .flxOpacity(isRowHovered ? 1.0 : 0.72)
-    .flxHelp(localeStore.ui("liveconn.set_as_rule"))
+    .flxHelp(localeStore.ui(_Uk.liveconn_set_as_rule))
 }

@@ -17,12 +17,8 @@ public enum PreparedSubscriptionInput: FlxTestEquatable {
 /// - `sub://<base64>` (standard or URL-safe Base64, with optional `#remark` / `?remarks=`)
 /// All malformed or non-HTTP(S) deep-link targets fail closed to `.invalidDeepLink` without leaking secrets.
 public enum SubscriptionImportHelper {
-    private static let clashDeepLinkSchemes: Set<String> = ["clash", "clashx", "clash-verge"]
-    private static let supportedNodeUriPrefixes: [String] = [
-        "vless://", "vmess://", "ss://", "ssr://", "trojan://",
-        "hy2://", "hysteria2://", "tuic://", "anytls://", "wg://", "wireguard://",
-        "socks://", "socks5://"
-    ]
+    private static let clashDeepLinkSchemes: Set<String> = _flxSet("clash,clashx,clash-verge")
+    private static let supportedNodeUriPrefixes: [String] = _flxArr("vless://,vmess://,ss://,ssr://,trojan://,hy2://,hysteria2://,tuic://,anytls://,wg://,wireguard://,socks://,socks5://")
 
     /// Strip leading/trailing whitespace, newlines, BOM, and zero-width invisible characters.
     public static func normalizePastedText(_ raw: String) -> String {
@@ -45,7 +41,7 @@ public enum SubscriptionImportHelper {
         let cleaned = normalizePastedText(raw)
         guard !cleaned.isEmpty else { return .empty }
 
-        let lower = cleaned.lowercased()
+        let lower = _flxLow(cleaned)
         if clashDeepLinkSchemes.contains(where: { lower.hasPrefix("\($0)://") }) {
             return unwrapClashDeepLink(cleaned)
         }
@@ -79,12 +75,9 @@ public enum SubscriptionImportHelper {
         let imported = max(0, importedCount)
         let skipped = effectiveSkippedCount(skippedCount: skippedCount, warningCount: warningCount)
         if skipped > 0 {
-            return localeStore.ui(
-                "add.success_with_skipped",
-                params: ["imported": "\(imported)", "skipped": "\(skipped)"]
-            )
+            return localeStore.ui(_Uk.add_success_with_skipped, "imported", "\(imported)", "skipped", "\(skipped)")
         }
-        return localeStore.ui("add.success", params: ["count": "\(imported)"])
+        return localeStore.ui(_Uk.add_success, "count", "\(imported)")
     }
 
     /// Redact any subscription URLs, deep links, userinfo credentials, or secret query tokens from feedback text.
@@ -115,9 +108,9 @@ public enum SubscriptionImportHelper {
 
         if let comps = URLComponents(string: raw),
            let items = comps.queryItems,
-           let urlItem = items.first(where: { $0.name.lowercased() == "url" })?.value {
+           let urlItem = items.first(where: { _flxLow($0.name) == "url" })?.value {
             rawUrlValue = urlItem
-            rawNameValue = items.first(where: { $0.name.lowercased() == "name" })?.value
+            rawNameValue = items.first(where: { _flxLow($0.name) == "name" })?.value
         } else if let qIdx = raw.firstIndex(of: "?") {
             let query = String(raw[raw.index(after: qIdx)...])
             let pairs = parseRawQueryPairs(query)
@@ -136,13 +129,13 @@ public enum SubscriptionImportHelper {
 
     private static func unwrapShadowrocketDeepLink(_ raw: String) -> PreparedSubscriptionInput {
         guard !raw.contains("\n"), !raw.contains("\r") else { return .invalidDeepLink }
-        let lower = raw.lowercased()
+        let lower = _flxLow(raw)
         let prefix = "shadowrocket://add/"
         guard lower.hasPrefix(prefix) else { return .invalidDeepLink }
         let rest = normalizePastedText(String(raw.dropFirst(prefix.count)))
         guard !rest.isEmpty else { return .invalidDeepLink }
 
-        let restLower = rest.lowercased()
+        let restLower = _flxLow(rest)
         if restLower.hasPrefix("sub://") {
             return unwrapSubScheme(rest)
         }
@@ -154,7 +147,7 @@ public enum SubscriptionImportHelper {
         }
         if let percentDecoded = rest.removingPercentEncoding.map(normalizePastedText),
            !percentDecoded.isEmpty {
-            if percentDecoded.lowercased().hasPrefix("sub://") {
+            if _flxLow(percentDecoded).hasPrefix("sub://") {
                 return unwrapSubScheme(percentDecoded)
             }
             if let validHttp = decodeCandidateHttpUrl(percentDecoded) {
@@ -239,7 +232,7 @@ public enum SubscriptionImportHelper {
     }
 
     private static func isRecognizedNodeUri(_ text: String) -> Bool {
-        let lower = text.lowercased()
+        let lower = _flxLow(text)
         return supportedNodeUriPrefixes.contains { lower.hasPrefix($0) }
     }
 

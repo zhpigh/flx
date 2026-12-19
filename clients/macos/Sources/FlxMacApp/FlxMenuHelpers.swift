@@ -10,50 +10,33 @@ enum FlxMenuItem {
     case sub(String, icon: String? = nil, [FlxMenuItem])
 }
 
-private struct FlxMenuLeafView: View {
-    let item: FlxMenuItem
-
-    var body: some View {
-        switch item {
-        case .item(let title, let icon, let destructive, let disabled, let action):
-            Button(role: destructive ? .destructive : nil, action: action) {
-                if let icon {
-                    Label(title, systemImage: icon)
-                } else {
-                    Text(title)
-                }
-            }
-            .disabled(disabled)
-        case .divider:
-            Divider()
-        case .sub:
-            EmptyView()
-        }
+@ViewBuilder
+private func _flxMenuLeaf(_ item: FlxMenuItem) -> some View {
+    switch item {
+    case .item(let title, let icon, let destructive, let disabled, let action):
+        Button(role: destructive ? .destructive : nil, action: action) {
+            if let icon { Label(title, systemImage: icon) } else { Text(title) }
+        }.disabled(disabled)
+    case .divider:
+        Divider()
+    case .sub:
+        EmptyView()
     }
 }
 
-private struct FlxMenuListView: View {
-    let items: [FlxMenuItem]
-
-    var body: some View {
-        ForEach(0..<items.count, id: \.self) { idx in
-            let item = items[idx]
-            switch item {
-            case .sub(let title, let icon, let children):
-                Menu {
-                    ForEach(0..<children.count, id: \.self) { cIdx in
-                        FlxMenuLeafView(item: children[cIdx])
-                    }
-                } label: {
-                    if let icon {
-                        Label(title, systemImage: icon)
-                    } else {
-                        Text(title)
-                    }
-                }
-            default:
-                FlxMenuLeafView(item: item)
+@ViewBuilder
+private func _flxMenuList(_ items: [FlxMenuItem]) -> some View {
+    ForEach(0..<items.count, id: \.self) { idx in
+        let item = items[idx]
+        switch item {
+        case .sub(let title, let icon, let children):
+            Menu {
+                ForEach(0..<children.count, id: \.self) { cIdx in _flxMenuLeaf(children[cIdx]) }
+            } label: {
+                if let icon { Label(title, systemImage: icon) } else { Text(title) }
             }
+        default:
+            _flxMenuLeaf(item)
         }
     }
 }
@@ -67,7 +50,7 @@ func flxMenu(
     accessibilityLabel: String? = nil
 ) -> AnyView {
     let base = Menu {
-        FlxMenuListView(items: items)
+        _flxMenuList(items)
     } label: {
         label
     }
@@ -82,7 +65,7 @@ func flxMenu(
 
 @MainActor @inline(never)
 func _flxContextMenu(_ v: AnyView, _ items: [FlxMenuItem]) -> AnyView {
-    AnyView(v.contextMenu { FlxMenuListView(items: items) })
+    AnyView(v.contextMenu { _flxMenuList(items) })
 }
 
 @MainActor @inline(never)

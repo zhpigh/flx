@@ -56,12 +56,12 @@ public enum SovereignBrandIcons {
     private static var imageCache: [String: NSImage] = [:]
 
     public static var brandIds: Set<String> { Set(offsets.keys) }
-    public static func hasIcon(for brandId: String) -> Bool { offsets[brandId.lowercased()] != nil }
+    public static func hasIcon(for brandId: String) -> Bool { offsets[_flxLow(brandId)] != nil }
 
     /// Renders a crisp 2x monochrome `NSImage` for `brandId`, or `nil` for unknown/custom brands.
     @inline(never)
     public static func makeImage(brandId: String, size: CGFloat = 18, isDark: Bool) -> NSImage? {
-        let key = brandId.lowercased()
+        let key = _flxLow(brandId)
         guard let entry = offsets[key] else { return nil }
         let pxSize = max(8, Int(round(size * 2.0)))
         let cacheKey = "\(key):\(pxSize):\(isDark ? 1 : 0)"

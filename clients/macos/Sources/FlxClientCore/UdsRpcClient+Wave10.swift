@@ -16,7 +16,7 @@ public extension FlxRpcTransport {
         locale: String? = nil
     ) async -> ResponseEnvelope {
         var extra: [String: JSONValue] = ["url": .string(url), "timeout_secs": .int(Int64(timeoutSecs))]
-        if let group, !group.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { extra["group"] = .string(group) }
+        if let group, !_flxTrim(group).isEmpty { extra["group"] = .string(group) }
         return await _flxCallActor(self, "sub.fetch", extra, actorKind: actorKind, actorId: actorId, trust: trust, locale: locale)
     }
 

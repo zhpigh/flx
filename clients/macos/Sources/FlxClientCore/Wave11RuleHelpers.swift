@@ -33,7 +33,7 @@ public struct AppBundleMetadata: Equatable, Hashable, Sendable {
 public enum AppBundleInspector {
     public static func inspectAppBundle(at url: URL) -> AppBundleMetadata? {
         let standardized = url.standardizedFileURL
-        guard standardized.pathExtension.lowercased() == "app" else { return nil }
+        guard _flxLow(standardized.pathExtension) == "app" else { return nil }
         var isDir: ObjCBool = false
         guard FileManager.default.fileExists(atPath: standardized.path, isDirectory: &isDir),
               isDir.boolValue else {
@@ -118,7 +118,7 @@ public extension RuleTargetFormatter {
     /// Parse a user URL, host:port, bare IP (IPv4/IPv6), or CIDR into the exact backend
     /// `UserRuleConditionInput` (`ip_cidr` for IP/CIDR targets, `domain_suffix` for domains).
     static func parseHostOrCidrCondition(from raw: String) -> UserRuleConditionInput? {
-        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmed = _flxTrim(raw)
         guard !trimmed.isEmpty else { return nil }
 
         // 1. Direct CIDR input (`10.0.0.0/8`, `192.168.1.0/24`, `2001:db8::/32`) without scheme
@@ -133,7 +133,7 @@ public extension RuleTargetFormatter {
                     return .ipCidr(cidr: "\(ipPart)/\(prefix)")
                 }
                 if isValidIPv6(ipPart), (0...128).contains(prefix) {
-                    return .ipCidr(cidr: "\(ipPart.lowercased())/\(prefix)")
+                    return .ipCidr(cidr: "\(_flxLow(ipPart))/\(prefix)")
                 }
             }
         }
@@ -173,15 +173,15 @@ public extension RuleTargetFormatter {
         for target: String,
         localeStore: GlobalLocaleStore
     ) -> String {
-        let trimmed = target.trimmingCharacters(in: .whitespacesAndNewlines)
-        let lower = trimmed.lowercased()
+        let trimmed = _flxTrim(target)
+        let lower = _flxLow(trimmed)
         switch lower {
         case "direct":
-            return localeStore.ui("rules.target.direct")
+            return localeStore.ui(_Uk.rules_target_direct)
         case "reject":
-            return localeStore.ui("rules.target.reject")
+            return localeStore.ui(_Uk.rules_target_reject)
         case "auto:fastest", "auto:any":
-            return localeStore.ui("rules.target.auto_fastest")
+            return localeStore.ui(_Uk.rules_target_auto_fastest)
         default:
             if lower.hasPrefix("auto:") {
                 let code = String(trimmed.dropFirst(5)).uppercased()
@@ -189,7 +189,7 @@ public extension RuleTargetFormatter {
                 let regionName = UiCopyCatalog.hasDirectTranslation(key: regionKey, locale: "en")
                     ? localeStore.ui(regionKey)
                     : code
-                return localeStore.ui("rules.target.auto_region", params: ["region": regionName])
+                return localeStore.ui(_Uk.rules_target_auto_region, "region", regionName)
             }
             return trimmed
         }
@@ -202,9 +202,9 @@ public extension RuleTargetFormatter {
         servicePacks: [ServicePackSummary],
         localeStore: GlobalLocaleStore
     ) -> String {
-        switch rule.conditionType.lowercased() {
+        switch _flxLow(rule.conditionType) {
         case "service_pack":
-            let packKey = "rules.pack.\(rule.conditionValue.lowercased())"
+            let packKey = "rules.pack.\(_flxLow(rule.conditionValue))"
             if UiCopyCatalog.hasDirectTranslation(key: packKey, locale: "en") {
                 return localeStore.ui(packKey)
             }
@@ -237,7 +237,7 @@ public extension RuleTargetFormatter {
     /// extracts clean canonical host + optional port/path while stripping `?query`, `#fragment`,
     /// and `user:pass@` credentials so private URL parameters never cross the IPC boundary.
     static func sanitizeRuleTestTarget(from raw: String) -> SanitizedRuleTestInput? {
-        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmed = _flxTrim(raw)
         guard !trimmed.isEmpty else { return nil }
 
         let schemeDefaultPort: UInt16? = {

@@ -26,17 +26,17 @@ extension FlxBrainSettingsUI {
     ) -> AnyView {
         var rows: [AnyView] = [
             _bh(8, [
-                flxUi(loc, titleKey, 15, .semibold, p.textPrimary).flxTrack(-0.2),
+                p.u(loc, titleKey, _fs(30, 2, 21)).flxTrack(-0.2),
                 flxSpacer(),
-                _flxPlainBtn(flxIcon("xmark", 12, .medium, p.textSecondary).flxFrame(width: 28, height: 28), action: onCancel)
+                _flxPlainBtn(p.ic("xmark", _fs(24, 1, 22)).flxFrame(width: 28, height: 28), action: onCancel)
             ])
         ]
         if let topExtra { rows.append(topExtra) }
         rows.append(flxScroll(.vertical, indicators: false, body).flxFlexFrame(maxHeight: maxBodyHeight))
         rows.append(_bh(8, [
             flxSpacer(),
-            CraftBorderedButton(title: loc.ui("add.cancel"), height: 28, horizontalPadding: 14, palette: p, action: onCancel),
-            CraftPrimaryButton(title: loc.ui("brain.action.save"), height: 28, horizontalPadding: 14, fontSize: 12, palette: p, action: onSave)
+            CraftBorderedButton(title: loc.ui(_Uk.add_cancel), height: 28, horizontalPadding: 14, palette: p, action: onCancel),
+            CraftPrimaryButton(title: loc.ui(_Uk.brain_action_save), height: 28, horizontalPadding: 14, fontSize: 12, palette: p, action: onSave)
         ]))
         let card = _bv(12, rows).flxPad(16).flxFrame(width: width).craftElevatedCard(palette: p, cornerRadius: 16)
         return flxModalBackdrop(card, isDark: p.isDark, onDismiss: onCancel)
@@ -52,7 +52,7 @@ extension FlxBrainSettingsUI {
             viewModel.brainState.notifyChange()
         }
         let seg = flxSegmented(
-            labels: [localeStore.ui("brain.tabs.cloud"), localeStore.ui("brain.tabs.external")],
+            labels: [localeStore.ui(_Uk.brain_tabs_cloud), localeStore.ui(_Uk.brain_tabs_external)],
             selected: catIdx, palette: palette, equalWidth: true
         ) {
             viewModel.brainState.addModalCategory = $0
@@ -80,7 +80,7 @@ extension FlxBrainSettingsUI {
                 let selected = st.activeCloudProvider == pr.0
                 cells.append(_flxPlainBtn(_bh(6, [
                     brainBrandBadge(pr.2, fallbackSymbol: "globe", boxSize: 22, iconSize: 14, palette: p),
-                    flxText(pr.1, 11.5, .medium, p.textPrimary).flxLineLimit(1),
+                    p.t(pr.1, _fs(23, 1, 21, 1)),
                     flxSpacer(0)
                 ]).flxPad(7, 6).flxFillWLead().craftBoxSurface(
                     fill: selected ? p.tileSelectedFill : p.cardSecondary,
@@ -99,8 +99,8 @@ extension FlxBrainSettingsUI {
         }
         let customSelected = st.activeCloudProvider == "custom_openai"
         let customRow = _flxPlainBtn(_bh(6, [
-            flxIcon("globe", 12, .regular, p.textSecondary),
-            flxText("+ \(loc.ui("brain.cloud.custom"))", 11.5, .medium, p.textPrimary), flxSpacer()
+            p.ic("globe", _fs(24, 0, 22)),
+            p.t("+ \(loc.ui(_Uk.brain_cloud_custom))", _fs(23, 1, 21)), flxSpacer()
         ]).flxPad(10, 6).craftBoxSurface(
             fill: customSelected ? p.tileSelectedFill : p.cardSecondary,
             border: customSelected ? p.tileSelectedBorder : p.hairline,
@@ -115,38 +115,33 @@ extension FlxBrainSettingsUI {
         }
 
         var parts: [AnyView] = [
-            flxVList(spacing: 6, gridRows),
+            flxVC(6, gridRows),
             customRow,
-            brainInputField(loc.ui("brain.cloud.address_label") + " (https://...)", text: brainBind(vm, \.cloudBaseUrlInput), mono: true, height: 28, palette: p),
+            brainInputField(loc.ui(_Uk.brain_cloud_address_label) + " (https://...)", text: brainBind(vm, \.cloudBaseUrlInput), mono: true, height: 28, palette: p),
             _bh(8, [
-                brainInputField(loc.ui("brain.cloud.key_placeholder"), text: brainBind(vm, \.cloudKeyInput), secure: true, height: 28, palette: p),
-                CraftBorderedButton(
-                    title: loc.ui(st.isFetchingModels ? "brain.action.probing" : "brain.cloud.test_fetch"),
-                    height: 28, horizontalPadding: 10, palette: p, disabled: st.isFetchingModels
-                ) {
-                    flxTask {
+                brainInputField(loc.ui(_Uk.brain_cloud_key_placeholder), text: brainBind(vm, \.cloudKeyInput), secure: true, height: 28, palette: p),
+                p.bt(loc.ui(st.isFetchingModels ? "brain.action.probing" : "brain.cloud.test_fetch"), nil, _bf(28, 10, 24, false, st.isFetchingModels)) {
                         _ = await vm.fetchCloudModelsPreview(
                             provider: st.activeCloudProvider,
                             baseUrl: st.cloudBaseUrlInput,
                             apiKey: st.cloudKeyInput
                         )
                     }
-                }
             ])
         ]
         if let note = st.cloudNotice, !note.isEmpty {
-            parts.append(flxText(note, 11, .regular, p.textSecondary).flxWrap())
+            parts.append(p.t(note, _fs(22, 0, 22, 2)))
         }
         if !st.addFetchedModels.isEmpty {
             let menuItems = st.addFetchedModels.map { m in
                 BrainMenuEntry(m.displayName) { vm.brainState.addSelectedModelId = m.id; vm.brainState.notifyChange() }
             }
-            let title = st.addSelectedModelId.isEmpty ? loc.ui("brain.action.select_model") : st.addSelectedModelId
+            let title = st.addSelectedModelId.isEmpty ? loc.ui(_Uk.brain_action_select_model) : st.addSelectedModelId
             parts.append(brainDropdownMenu(title: title, items: menuItems, height: 28, fullWidth: true, palette: p))
         }
-        parts.append(brainInputField(loc.ui("brain.action.manual_model_placeholder"), text: brainBind(vm, \.addManualModelInput), mono: true, height: 28, palette: p))
+        parts.append(brainInputField(loc.ui(_Uk.brain_action_manual_model_placeholder), text: brainBind(vm, \.addManualModelInput), mono: true, height: 28, palette: p))
         parts.append(_bh(8, [
-            flxUi(loc, "brain.action.set_primary_toggle", 11.5, .medium, p.textSecondary),
+            p.u(loc, _Uk.brain_action_set_primary_toggle, _fs(23, 1, 22)),
             flxSpacer(),
             CraftToggleSwitch(isOn: st.addSetAsPrimary, activeColor: p.accent, palette: p, compact: true) {
                 vm.brainState.addSetAsPrimary = $0; vm.brainState.notifyChange()
@@ -162,7 +157,7 @@ extension FlxBrainSettingsUI {
         let chips = quickBots.map { pair in
             let sel = st.newExternalProviderInput == pair.0
             return _flxPlainBtn(
-                flxText(pair.1, 11.5, .medium, p.textPrimary).flxPadH(10).flxFrame(height: 26)
+                p.t(pair.1, _fs(23, 1, 21)).flxPadH(10).flxFrame(height: 26)
                     .craftBoxSurface(fill: sel ? p.tileSelectedFill : p.cardSecondary, border: sel ? p.tileSelectedBorder : p.hairline, radius: 7)
             ) {
                 vm.brainState.newExternalProviderInput = pair.0
@@ -176,12 +171,12 @@ extension FlxBrainSettingsUI {
         let gKey = gIdx == 1 ? "confirm_local" : (gIdx == 2 ? "auto_allowed" : "qa_only")
         return _bv(10, [
             _bh(6, chips),
-            brainInputField(loc.ui("brain.external.name_placeholder"), text: brainBind(vm, \.newExternalNameInput), height: 28, palette: p),
+            brainInputField(loc.ui(_Uk.brain_external_name_placeholder), text: brainBind(vm, \.newExternalNameInput), height: 28, palette: p),
             flxSegmented(
-                labels: [loc.ui("brain.guardrail.qa_only"), loc.ui("brain.guardrail.confirm_local"), loc.ui("brain.guardrail.auto_allowed")],
+                labels: [loc.ui(_Uk.brain_guardrail_qa_only), loc.ui(_Uk.brain_guardrail_confirm_local), loc.ui(_Uk.brain_guardrail_auto_allowed)],
                 selected: gIdx, palette: p, equalWidth: true
             ) { vm.brainState.newExternalGuardrail = BrainExternalGuardrail.all[$0]; vm.brainState.notifyChange() },
-            flxText(loc.ui("brain.guardrail.\(gKey).desc"), 11, .regular, p.textSecondary).flxWrap()
+            p.t(loc.ui("brain.guardrail.\(gKey).desc"), _fs(22, 0, 22, 2))
         ])
     }
 
@@ -189,8 +184,8 @@ extension FlxBrainSettingsUI {
     private static func saveAddModal(catIdx: Int, vm: AppViewModel, loc: GlobalLocaleStore) {
         let st = vm.brainState
         if catIdx == 0 {
-            let presetName = cloudPresets(loc: loc).first(where: { $0.0 == st.activeCloudProvider })?.1 ?? loc.ui("brain.cloud.custom")
-            let chosenModel = st.addManualModelInput.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            let presetName = cloudPresets(loc: loc).first(where: { $0.0 == st.activeCloudProvider })?.1 ?? loc.ui(_Uk.brain_cloud_custom)
+            let chosenModel = _flxTrim(st.addManualModelInput).isEmpty
                 ? st.addSelectedModelId : st.addManualModelInput
             _ = vm.saveAddedCloudEndpoint(
                 provider: st.activeCloudProvider,
@@ -215,37 +210,37 @@ extension FlxBrainSettingsUI {
               let ep = st.config.endpoints.first(where: { $0.id == eid }) else { return AnyView(EmptyView()) }
         let p = palette
         var fields: [AnyView] = [
-            brainInputField(localeStore.ui("brain.action.display_name_placeholder"), text: brainBind(viewModel, \.editDisplayNameInput), height: 28, palette: p)
+            brainInputField(localeStore.ui(_Uk.brain_action_display_name_placeholder), text: brainBind(viewModel, \.editDisplayNameInput), height: 28, palette: p)
         ]
         if ep.effectiveKind == .cloudApi {
-            fields.append(brainInputField(localeStore.ui("brain.cloud.address_label"), text: brainBind(viewModel, \.editBaseUrlInput), mono: true, height: 28, palette: p))
-            fields.append(brainInputField(localeStore.ui("brain.cloud.new_key_optional"), text: brainBind(viewModel, \.editApiKeyInput), secure: true, height: 28, palette: p))
+            fields.append(brainInputField(localeStore.ui(_Uk.brain_cloud_address_label), text: brainBind(viewModel, \.editBaseUrlInput), mono: true, height: 28, palette: p))
+            fields.append(brainInputField(localeStore.ui(_Uk.brain_cloud_new_key_optional), text: brainBind(viewModel, \.editApiKeyInput), secure: true, height: 28, palette: p))
         }
         if ep.effectiveKind != .externalAgent {
-            fields.append(brainInputField(localeStore.ui("brain.action.manual_model_placeholder"), text: brainBind(viewModel, \.editModelIdInput), mono: true, height: 28, palette: p))
+            fields.append(brainInputField(localeStore.ui(_Uk.brain_action_manual_model_placeholder), text: brainBind(viewModel, \.editModelIdInput), mono: true, height: 28, palette: p))
         }
         if ep.effectiveKind == .cloudApi {
             let rIdx = st.editRoute == .direct ? 1 : (st.editRoute == .viaFlx ? 2 : 0)
             fields.append(flxSegmented(
-                labels: [localeStore.ui("brain.route.auto"), localeStore.ui("brain.route.direct"), localeStore.ui("brain.route.via_flx")],
+                labels: [localeStore.ui(_Uk.brain_route_auto), localeStore.ui(_Uk.brain_route_direct), localeStore.ui(_Uk.brain_route_via_flx)],
                 selected: rIdx, palette: p, equalWidth: true
             ) { viewModel.brainState.editRoute = BrainNetworkRoute.all[$0]; viewModel.brainState.notifyChange() })
         } else if ep.effectiveKind == .externalAgent {
             let gIdx = st.editGuardrail == .localConfirmRequired ? 1 : (st.editGuardrail == .authorizedAuto ? 2 : 0)
             fields.append(flxSegmented(
-                labels: [localeStore.ui("brain.guardrail.qa_only"), localeStore.ui("brain.guardrail.confirm_local"), localeStore.ui("brain.guardrail.auto_allowed")],
+                labels: [localeStore.ui(_Uk.brain_guardrail_qa_only), localeStore.ui(_Uk.brain_guardrail_confirm_local), localeStore.ui(_Uk.brain_guardrail_auto_allowed)],
                 selected: gIdx, palette: p, equalWidth: true
             ) { viewModel.brainState.editGuardrail = BrainExternalGuardrail.all[$0]; viewModel.brainState.notifyChange() })
         }
         fields.append(_bh(8, [
-            flxUi(localeStore, st.editEnabled ? "brain.action.enable" : "brain.action.disable", 12, .medium, p.textPrimary),
+            p.u(localeStore, st.editEnabled ? "brain.action.enable" : "brain.action.disable", _fs(24, 1, 21)),
             flxSpacer(),
             CraftToggleSwitch(isOn: st.editEnabled, activeColor: p.accent, palette: p, compact: true) {
                 viewModel.brainState.editEnabled = $0; viewModel.brainState.notifyChange()
             }
         ]))
         if let note = st.cloudNotice, !note.isEmpty {
-            fields.append(flxText(note, 11, .regular, p.statusAmber).flxWrap())
+            fields.append(p.t(note, _fs(22, 0, 29, 2)))
         }
 
         return brainModalShell(

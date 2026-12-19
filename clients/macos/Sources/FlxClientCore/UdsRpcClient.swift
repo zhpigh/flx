@@ -53,14 +53,14 @@ public final class UdsRpcClient: FlxRpcTransport, @unchecked Sendable {
     /// Read capability token from explicit override or the 0600 token file.
     public func resolveCapabilityToken() -> String? {
         if let explicitToken {
-            let trimmed = explicitToken.trimmingCharacters(in: .whitespacesAndNewlines)
+            let trimmed = _flxTrim(explicitToken)
             return trimmed.isEmpty ? nil : trimmed
         }
         guard let tokenFilePath else { return nil }
         guard let content = try? String(contentsOfFile: tokenFilePath, encoding: .utf8) else {
             return nil
         }
-        let trimmed = content.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmed = _flxTrim(content)
         return trimmed.isEmpty ? nil : trimmed
     }
 
@@ -89,13 +89,7 @@ public final class UdsRpcClient: FlxRpcTransport, @unchecked Sendable {
     }
 
     /// Long-running RPC methods that perform remote DNS/HTTP/TCP probing require a 30s read window.
-    public static let longRunningMethods: Set<String> = [
-        "sub.fetch",
-        "sub.refresh",
-        "heal.run",
-        "nodes.test_latency",
-        "nodes.import"
-    ]
+    public static let longRunningMethods: Set<String> = _flxSet("sub.fetch,sub.refresh,heal.run,nodes.test_latency,nodes.import")
 
     /// Effective socket read timeout for `method` (at least 30s for long-running RPCs).
     public static func effectiveReadTimeout(
@@ -170,7 +164,7 @@ public final class UdsRpcClient: FlxRpcTransport, @unchecked Sendable {
             token: token,
             locale: locale
         )
-        guard var payload = try? JSONEncoder().encode(rpcReq) else {
+        guard var payload = rpcReq.encodeJsonData() else {
             return makeClientError(
                 code: .internalError,
                 stepId: "uds.encode",
@@ -225,20 +219,19 @@ public final class UdsRpcClient: FlxRpcTransport, @unchecked Sendable {
             )
         }
 
-        do {
-            let rpcResp = try JSONDecoder().decode(RpcResponse.self, from: lineData)
-            return rpcResp.result
-        } catch {
+        guard let parsed = JSONValue.parseJsonData(lineData),
+              let rpcResp = RpcResponse(json: parsed) else {
             return makeClientError(
                 code: .internalError,
                 stepId: "uds.decode",
                 retryable: false,
                 messageKey: "err.internal",
                 params: [:],
-                diagnostic: "failed to decode RpcResponse: \(error.localizedDescription)",
+                diagnostic: "failed to decode RpcResponse",
                 locale: locale
             )
         }
+        return rpcResp.result
     }
 
     private func connectUnixSocket(fd: Int32, path: String) -> Bool {

@@ -14,7 +14,7 @@ public extension AppViewModel {
         pendingDroppedApp = nil
         lastRuleMutationError = nil
         isAddRuleSheetPresented = true
-        Task { await refreshRules() }
+        _flxRunTask { await self.refreshRules() }
     }
 
     /// Reorder a rule by dragging `sourceId` onto `targetId`, persisting order via `rules.set` (`action: "reorder"`).
@@ -58,11 +58,11 @@ public extension AppViewModel {
         if env.ok, let result = env.facts.decode(RulesSetResult.self) {
             userRules = result.rules
             applyBackendNodePolicies(result.nodePolicies)
-            flashRuleFeedback(localeStore.ui("rules.feedback_reordered"), isError: false)
+            flashRuleFeedback(localeStore.ui(_Uk.rules_feedback_reordered), isError: false)
             appendRuntimeLog(
                 category: .rule,
                 source: .rule,
-                summary: localeStore.ui("logs.ev_rules_reordered")
+                summary: localeStore.ui(_Uk.logs_ev_rules_reordered)
             )
             await refreshIfChanged(force: true)
             return true
@@ -157,11 +157,11 @@ public extension AppViewModel {
         if env.ok, let res = env.facts.decode(RulesSetResult.self) {
             userRules = res.rules
             applyBackendNodePolicies(res.nodePolicies)
-            let notice = localeStore.ui("inspector.policy_saved", params: ["node": nodeName])
+            let notice = localeStore.ui(_Uk.inspector_policy_saved, "node", nodeName)
             appendRuntimeLog(
                 category: .rule,
                 source: .rule,
-                summary: localeStore.ui("logs.ev_node_policy_saved", params: ["node": nodeName])
+                summary: localeStore.ui(_Uk.logs_ev_node_policy_saved, "node", nodeName)
             )
             showToast(notice, tone: .success, logToRuntime: false)
             await refreshIfChanged(force: true)
@@ -250,7 +250,7 @@ public extension AppViewModel {
         let st = launchAtLoginManager.currentState()
         launchAtLoginEnabled = (st == .enabled)
         if st == .requiresApproval {
-            launchAtLoginStatusMessage = localeStore.ui("settings.launch_at_login_approval")
+            launchAtLoginStatusMessage = localeStore.ui(_Uk.settings_launch_at_login_approval)
         } else if st == .enabled {
             launchAtLoginStatusMessage = nil
         }
@@ -266,20 +266,20 @@ public extension AppViewModel {
             case .enabled:
                 launchAtLoginStatusMessage = nil
             case .requiresApproval:
-                launchAtLoginStatusMessage = localeStore.ui("settings.launch_at_login_approval")
+                launchAtLoginStatusMessage = localeStore.ui(_Uk.settings_launch_at_login_approval)
             case .disabled:
                 launchAtLoginStatusMessage = enabled
-                    ? localeStore.ui("settings.launch_at_login_failed")
+                    ? localeStore.ui(_Uk.settings_launch_at_login_failed)
                     : nil
             }
         } catch {
             let actual = launchAtLoginManager.currentState()
             launchAtLoginEnabled = (actual == .enabled)
-            launchAtLoginStatusMessage = localeStore.ui("settings.launch_at_login_failed")
+            launchAtLoginStatusMessage = localeStore.ui(_Uk.settings_launch_at_login_failed)
             appendRuntimeLog(
                 category: .warning,
                 source: .system,
-                summary: localeStore.ui("settings.launch_at_login_failed")
+                summary: localeStore.ui(_Uk.settings_launch_at_login_failed)
             )
         }
     }
@@ -351,10 +351,7 @@ public extension AppViewModel {
                 appendRuntimeLog(
                     category: .connection,
                     source: .system,
-                    summary: localeStore.ui(
-                        "logs.ev_sub_auto_refreshed",
-                        params: ["group": sub.group, "count": "\(res.importedCount)"]
-                    ),
+                    summary: localeStore.ui(_Uk.logs_ev_sub_auto_refreshed, "group", sub.group, "count", "\(res.importedCount)"),
                     detail: sub.urlHost
                 )
             } else {
@@ -362,10 +359,7 @@ public extension AppViewModel {
                 appendRuntimeLog(
                     category: .warning,
                     source: .system,
-                    summary: localeStore.ui(
-                        "logs.ev_sub_auto_refresh_failed",
-                        params: ["group": sub.group, "error": localeStore.renderEnvelopeMessage(env)]
-                    )
+                    summary: localeStore.ui(_Uk.logs_ev_sub_auto_refresh_failed, "group", sub.group, "error", localeStore.renderEnvelopeMessage(env))
                 )
             }
         }

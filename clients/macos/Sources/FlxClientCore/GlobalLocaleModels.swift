@@ -36,7 +36,7 @@ public enum SovereignLanguages {
             .map(String.init)?
             .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         if stripped.isEmpty { return "system" }
-        let norm = stripped.lowercased().replacingOccurrences(of: "_", with: "-")
+        let norm = _flxLow(stripped).replacingOccurrences(of: "_", with: "-")
         if norm == "system" || norm == "auto" { return "system" }
         if norm == "zh-tw" || norm == "zh-hk" || norm == "zh-mo" || norm == "zh-hant"
             || norm.hasPrefix("zh-hant-") || norm.hasPrefix("zh-tw-")
@@ -93,7 +93,7 @@ public enum SovereignLanguages {
 }
 
 /// Metadata for one entry in `locales/manifest.json` (200 global languages).
-public struct GlobalLocaleEntry: FlxDecodeOnlyModel, FlxTestEquatable, Identifiable {
+public struct GlobalLocaleEntry: FlxDecodeOnlyModel, FlxJsonDecodable, FlxTestEquatable, Identifiable {
     public let code: String
     public let endonym: String
     public let englishName: String
@@ -104,45 +104,68 @@ public struct GlobalLocaleEntry: FlxDecodeOnlyModel, FlxTestEquatable, Identifia
 
     public var id: String { code }
 
+    public init?(json: JSONValue) {
+        guard var d = FlxJsonBox(json) else { return nil }
+        code = d.reqStr("code"); endonym = d.reqStr("endonym"); englishName = d.reqStr("english_name")
+        dir = d.reqEnum("dir", TextDirection.self, .ltr); fallback = d.reqArr("fallback")
+        tier = d.reqStr("tier"); packFile = d.optStr("pack_file")
+        guard d.ok else { return nil }
+    }
+
+    public init(
+        code: String, endonym: String, englishName: String, dir: TextDirection,
+        fallback: [String], tier: String, packFile: String?
+    ) {
+        self.code = code; self.endonym = endonym; self.englishName = englishName; self.dir = dir
+        self.fallback = fallback; self.tier = tier; self.packFile = packFile
+    }
+
     #if !FLX_LEAN_RELEASE
     enum CodingKeys: String, CodingKey {
         case code, endonym, englishName = "english_name", dir, fallback, tier, packFile = "pack_file"
     }
-    #endif
-}
-
-extension GlobalLocaleEntry {
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: FlxKey.self)
         code = try c.req("code"); endonym = try c.req("endonym"); englishName = try c.req("english_name")
         dir = try c.req("dir"); fallback = try c.req("fallback"); tier = try c.req("tier")
         packFile = try c.opt("pack_file")
     }
+    #endif
 }
 
 /// Root schema of `locales/manifest.json`.
-public struct LocaleManifest: FlxDecodeOnlyModel, FlxTestEquatable {
+public struct LocaleManifest: FlxDecodeOnlyModel, FlxJsonDecodable, FlxTestEquatable {
     public let schemaVersion: Int
     public let defaultLocale: String
     public let sourcePack: String
     public let locales: [GlobalLocaleEntry]
 
+    public init?(json: JSONValue) {
+        guard var d = FlxJsonBox(json) else { return nil }
+        schemaVersion = d.reqInt("schema_version"); defaultLocale = d.reqStr("default_locale")
+        sourcePack = d.reqStr("source_pack"); locales = d.reqList("locales", GlobalLocaleEntry.self)
+        guard d.ok else { return nil }
+    }
+
+    public init(schemaVersion: Int, defaultLocale: String, sourcePack: String, locales: [GlobalLocaleEntry]) {
+        self.schemaVersion = schemaVersion; self.defaultLocale = defaultLocale
+        self.sourcePack = sourcePack; self.locales = locales
+    }
+
     #if !FLX_LEAN_RELEASE
     enum CodingKeys: String, CodingKey {
         case schemaVersion = "schema_version", defaultLocale = "default_locale", sourcePack = "source_pack", locales
     }
-    #endif
-}
-
-extension LocaleManifest {
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: FlxKey.self)
         schemaVersion = try c.req("schema_version"); defaultLocale = try c.req("default_locale")
         sourcePack = try c.req("source_pack"); locales = try c.req("locales")
     }
+    #endif
 }
 
 extension GlobalLocaleStore {
+    #if !FLX_LEAN_RELEASE
     private struct PackedLocalesArchive: Decodable {
         let manifest: LocaleManifest
         let keys: [String]
@@ -153,6 +176,7 @@ extension GlobalLocaleStore {
             manifest = try c.req("manifest"); keys = try c.req("keys"); packs = try c.req("packs")
         }
     }
+    #endif
 
     internal nonisolated static func loadDirectoryAndArchiveOffMain(
         explicitDir: URL?
@@ -160,7 +184,7 @@ extension GlobalLocaleStore {
         guard let dir = explicitDir ?? discoverLocalesDirectory() else { return (nil, nil, nil) }
         let manifestURL = dir.appendingPathComponent("manifest.json")
         if let data = try? Data(contentsOf: manifestURL),
-           let manifest = try? JSONDecoder().decode(LocaleManifest.self, from: data) {
+           let manifest = JSONValue.parseJsonData(data).flatMap(LocaleManifest.init(json:)) {
             return (dir, manifest, nil)
         }
         if let (manifest, tables) = decodeArchiveOffMain(dir: dir) {
@@ -172,8 +196,15 @@ extension GlobalLocaleStore {
     private nonisolated static func decodeArchiveOffMain(dir: URL) -> (LocaleManifest, [String: [String: String]])? {
         let archiveURL = dir.appendingPathComponent("locales.lzma")
         guard let compressed = try? Data(contentsOf: archiveURL),
-              let raw = BoundedLzma.decompress(compressed, maxOutputBytes: 2 * 1024 * 1024),
-              let root = try? JSONDecoder().decode(PackedLocalesArchive.self, from: raw) else {
+              let raw = BoundedLzma.decompress(compressed, maxOutputBytes: 2 * 1024 * 1024) else {
+            return nil
+        }
+        if raw.starts(with: [0x46, 0x4C, 0x58, 0x4C, 0x31, 0x1E]),
+           let text = String(data: raw, encoding: .utf8) {
+            return decodeCompactArchive(text)
+        }
+        #if !FLX_LEAN_RELEASE
+        guard let root = try? JSONDecoder().decode(PackedLocalesArchive.self, from: raw) else {
             return nil
         }
         var tables: [String: [String: String]] = [:]
@@ -187,6 +218,43 @@ extension GlobalLocaleStore {
             tables[loc] = dict
         }
         return (root.manifest, tables)
+        #else
+        return nil
+        #endif
+    }
+
+    private nonisolated static func decodeCompactArchive(_ text: String) -> (LocaleManifest, [String: [String: String]])? {
+        let secs = text.split(separator: "\u{1E}", omittingEmptySubsequences: false)
+        guard secs.count >= 4 else { return nil }
+        let hdr = secs[1].split(separator: "\u{1F}", omittingEmptySubsequences: false)
+        guard hdr.count >= 3 else { return nil }
+        let entries: [GlobalLocaleEntry] = secs[2].split(separator: "\u{1D}", omittingEmptySubsequences: true).compactMap { row in
+            let f = row.split(separator: "\u{1F}", omittingEmptySubsequences: false)
+            guard f.count >= 7 else { return nil }
+            let pf = String(f[6])
+            return GlobalLocaleEntry(
+                code: String(f[0]), endonym: String(f[1]), englishName: String(f[2]),
+                dir: f[3] == "rtl" ? .rtl : .ltr,
+                fallback: f[5].isEmpty ? [] : f[5].split(separator: ",").map(String.init),
+                tier: String(f[4]), packFile: pf.isEmpty ? nil : pf
+            )
+        }
+        let manifest = LocaleManifest(
+            schemaVersion: Int(hdr[0]) ?? 1, defaultLocale: String(hdr[1]),
+            sourcePack: String(hdr[2]), locales: entries
+        )
+        let keys = secs[3].split(separator: "\u{1F}", omittingEmptySubsequences: false).map(String.init)
+        var tables: [String: [String: String]] = [:]
+        tables.reserveCapacity(max(0, secs.count - 4))
+        for sec in secs.dropFirst(4) {
+            let vals = sec.split(separator: "\u{1F}", omittingEmptySubsequences: false)
+            guard let loc = vals.first else { continue }
+            var dict: [String: String] = [:]
+            dict.reserveCapacity(keys.count)
+            for idx in 0..<min(keys.count, vals.count - 1) { dict[keys[idx]] = String(vals[idx + 1]) }
+            tables[String(loc)] = dict
+        }
+        return (manifest, tables)
     }
 
     private nonisolated static func hasLocaleData(in dir: URL, fm: FileManager) -> Bool {

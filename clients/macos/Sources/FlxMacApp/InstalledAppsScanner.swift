@@ -85,7 +85,7 @@ enum InstalledAppsScanner {
             ) else {
                 continue
             }
-            for item in items where item.pathExtension.lowercased() == "app" {
+            for item in items where _flxLow(item.pathExtension) == "app" {
                 autoreleasepool {
                     guard let info = inspectAppBundle(at: item) else { return }
                     let dedupKey = (info.bundleId ?? info.executableName).lowercased()
@@ -127,9 +127,9 @@ enum InstalledAppsScanner {
 
     /// Cached best-effort lookup of a real macOS app icon from an executable name, app name, or bundle ID.
     static func icon(forAppIdentifier identifier: String) -> NSImage? {
-        let trimmed = identifier.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmed = _flxTrim(identifier)
         guard !trimmed.isEmpty else { return nil }
-        let key = trimmed.lowercased()
+        let key = _flxLow(trimmed)
 
         iconCache.lock.lock()
         if let cached = iconCache.byIdentifier[key] {

@@ -13,10 +13,12 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 SRC = ROOT / "scripts" / "ui-copy-6locales.json"
+TABLES_SRC = ROOT / "scripts" / "static-tables.json"
 BRAND_BLOB = ROOT / "scripts" / "brand-icons-mono.lzma"
 OUT = ROOT / "Sources" / "FlxCopyBlob" / "FlxCopyBlob.c"
-LOCALES = ["en", "zh-Hans", "zh-Hant", "ja", "de", "ar"]
-EXTENDED_LOCALES = ["ko", "fr", "es", "pt", "ru", "hi"]
+LOCALES = ["en", "de", "zh-Hans", "zh-Hant", "ja", "ar"]
+EXTENDED_LOCALES = ["fr", "es", "pt", "ko", "ru", "hi"]
+PACK_LOCALE_ORDER = ["en", "de", "fr", "es", "pt", "zh-Hans", "zh-Hant", "ja", "ko", "ru", "ar", "hi"]
 
 
 def _format_c_bytes(data: bytes) -> list[str]:
@@ -43,19 +45,32 @@ def main() -> int:
         if any(vals):
             tables[loc] = vals
 
-    # Compact lossless unit-separator UTF-8 table: keys\x1e loc\x1f val0\x1f val1 ... \x1e ...
+    # Compact lossless unit-separator UTF-8 table with prefix-delta keys and language-family locale order
     for k in keys:
         if "\x1e" in k or "\x1f" in k:
             print(f"FAIL: control separator in key {k}", file=sys.stderr)
             return 1
-    parts = ["\x1f".join(keys)]
-    for loc, vals in tables.items():
+    packed_keys, prev_k = [], ""
+    for k in keys:
+        c = 0
+        while c < len(prev_k) and c < len(k) and prev_k[c] == k[c]:
+            c += 1
+        packed_keys.append(f"{c}:{k[c:]}" if c >= 3 else k)
+        prev_k = k
+    parts = ["\x1f".join(packed_keys)]
+    ordered_locs = [loc for loc in PACK_LOCALE_ORDER if loc in tables] + [loc for loc in tables if loc not in PACK_LOCALE_ORDER]
+    for loc in ordered_locs:
+        vals = tables[loc]
         for v in vals:
             if "\x1e" in v or "\x1f" in v:
                 print(f"FAIL: control separator in {loc} copy", file=sys.stderr)
                 return 1
         parts.append(loc + "\x1f" + "\x1f".join(vals))
-    raw = "\x1e".join(parts).encode("utf-8")
+    static_tables = json.loads(TABLES_SRC.read_text(encoding="utf-8")) if TABLES_SRC.is_file() else []
+    payload_str = "\x1e".join(parts)
+    if static_tables:
+        payload_str += "\x1d" + "\x1f".join(static_tables)
+    raw = payload_str.encode("utf-8")
     lzma_filters = [{
         "id": lzma.FILTER_LZMA2,
         "preset": 9 | lzma.PRESET_EXTREME,
@@ -65,7 +80,7 @@ def main() -> int:
         "nice_len": 273,
         "mf": lzma.MF_BT4,
     }]
-    compressed = lzma.compress(raw, format=lzma.FORMAT_XZ, filters=lzma_filters)
+    compressed = lzma.compress(raw, format=lzma.FORMAT_XZ, check=lzma.CHECK_NONE, filters=lzma_filters)
 
     wave_lines = [
         f"{w}\x1f" + ",".join(str(key_idx[k]) for k in sorted(ks) if k in key_idx)
@@ -106,7 +121,22 @@ def main() -> int:
     ]
     OUT.parent.mkdir(parents=True, exist_ok=True)
     OUT.write_text("\n".join(lines), encoding="utf-8")
-    print(f"Packed {len(keys)} keys x {len(tables)} locales: {len(raw):,} B -> {len(compressed):,} B (+ {len(waves_compressed):,} B waves + {len(brand_bytes):,} B brands)")
+
+    # Emit compact compile-time integer UI copy IDs (<= 300 lines, 0 runtime metadata/cstring overhead)
+    ids_out = ROOT / "Sources" / "FlxClientCore" / "UiCopyIds.swift"
+    id_defs = [f"public static let {k.replace('.', '_').replace('-', '_')}: Int = {i}" for i, k in enumerate(keys)]
+    id_lines = [
+        "// SPDX-License-Identifier: Apache-2.0",
+        "// Auto-generated from ui-copy-6locales.json via scripts/pack-ui-copy.py",
+        "public enum _Uk {",
+    ]
+    for i in range(0, len(id_defs), 5):
+        id_lines.append("    " + "; ".join(id_defs[i:i + 5]))
+    id_lines.append("}")
+    id_lines.append("")
+    ids_out.write_text("\n".join(id_lines), encoding="utf-8")
+
+    print(f"Packed {len(keys)} keys x {len(tables)} locales: {len(raw):,} B -> {len(compressed):,} B (+ {len(waves_compressed):,} B waves + {len(brand_bytes):,} B brands, {len(id_lines)}L UiCopyIds.swift)")
     return 0
 
 

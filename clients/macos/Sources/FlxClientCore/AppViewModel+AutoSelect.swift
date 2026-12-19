@@ -57,7 +57,7 @@ public extension AppViewModel {
         if let active = activeOutboundNode {
             return active
         }
-        if let sel = status?.selectedOutbound, sel.lowercased().hasPrefix("auto:"),
+        if let sel = status?.selectedOutbound, _flxLow(sel).hasPrefix("auto:"),
            let winner = regionGroup(for: sel)?.fastestNode,
            let matched = nodes.first(where: { $0.name == winner }) {
             return matched
@@ -70,36 +70,36 @@ public extension AppViewModel {
     func defaultExitDisplayName() -> String {
         if isAutoSelectOutbound {
             if let fastest = autoSelectFastestNode {
-                return localeStore.ui("nodes.auto_select_display", params: ["node": humanizedNodeLabel(fastest)])
+                return localeStore.ui(_Uk.nodes_auto_select_display, "node", humanizedNodeLabel(fastest))
             }
-            return localeStore.ui("nodes.auto_select_title")
+            return localeStore.ui(_Uk.nodes_auto_select_title)
         }
         if let selected = status?.selectedOutbound, !selected.isEmpty {
-            return selected.lowercased() == "direct" ? localeStore.ui("mode.direct") : humanizedNodeLabel(forOutboundName: selected)
+            return _flxLow(selected) == "direct" ? localeStore.ui(_Uk.mode_direct) : humanizedNodeLabel(forOutboundName: selected)
         }
-        return localeStore.ui("mode.direct")
+        return localeStore.ui(_Uk.mode_direct)
     }
 
     /// Clean Home exit label: `Auto Select · <Fastest Node>` in auto mode, or the concrete humanized node name.
     func homeExitDisplayName() -> String {
         if isAutoSelectOutbound {
             if let fastest = autoSelectFastestNode {
-                return "\(localeStore.ui("nodes.auto_select_title")) · \(humanizedNodeLabel(fastest))"
+                return "\(localeStore.ui(_Uk.nodes_auto_select_title)) · \(humanizedNodeLabel(fastest))"
             }
-            return localeStore.ui("nodes.auto_select_title")
+            return localeStore.ui(_Uk.nodes_auto_select_title)
         }
         if let selected = status?.selectedOutbound, !selected.isEmpty {
-            return selected.lowercased() == "direct" ? localeStore.ui("mode.direct") : humanizedNodeLabel(forOutboundName: selected)
+            return _flxLow(selected) == "direct" ? localeStore.ui(_Uk.mode_direct) : humanizedNodeLabel(forOutboundName: selected)
         }
-        return localeStore.ui("mode.direct")
+        return localeStore.ui(_Uk.mode_direct)
     }
 
     /// Subtitle for the pinned top "Auto Select" row in `NodeListSectionView`.
     func autoSelectRowSubtitle() -> String {
         guard let fastest = autoSelectFastestNode else {
-            return localeStore.ui("nodes.auto_select_sub_empty")
+            return localeStore.ui(_Uk.nodes_auto_select_sub_empty)
         }
-        return localeStore.ui("nodes.auto_select_sub_current", params: ["node": humanizedNodeLabel(fastest)])
+        return localeStore.ui(_Uk.nodes_auto_select_sub_current, "node", humanizedNodeLabel(fastest))
     }
 
     /// Stable health-first node ordering:
@@ -155,10 +155,7 @@ public extension AppViewModel {
                 appendRuntimeLog(
                     category: .connection,
                     source: .connection,
-                    summary: localeStore.ui(
-                        "logs.ev_node_selected",
-                        params: ["node": localeStore.ui("nodes.auto_select_title")]
-                    )
+                    summary: localeStore.ui(_Uk.logs_ev_node_selected, "node", localeStore.ui(_Uk.nodes_auto_select_title))
                 )
                 await refreshRules()
                 return true
@@ -182,10 +179,7 @@ public extension AppViewModel {
                 appendRuntimeLog(
                     category: .connection,
                     source: .connection,
-                    summary: localeStore.ui(
-                        "logs.ev_node_selected",
-                        params: ["node": defaultExitDisplayName()]
-                    )
+                    summary: localeStore.ui(_Uk.logs_ev_node_selected, "node", defaultExitDisplayName())
                 )
                 await refreshIfChanged(force: true)
                 return true
@@ -240,77 +234,56 @@ public extension AppViewModel {
         return targets
     }
 
+    @inline(never)
+    private func applyLatencyBatch(_ env: ResponseEnvelope, chunk: [String], totalTested: inout Int, totalReachable: inout Int, minRtt: inout UInt64?, anyFailed: inout Bool, lastErr: inout String?) {
+        lastEnvelope = env
+        if env.ok, let response = env.facts.decode(NodesLatencyResponse.self) {
+            var seen = Set<String>()
+            for item in response.results {
+                seen.insert(item.name)
+                if item.reachable {
+                    let rtt = max(UInt64(1), item.rttMs ?? 1)
+                    latencyByNode[item.name] = rtt; latencyFailedNodes.remove(item.name)
+                    minRtt = minRtt.map { min($0, rtt) } ?? rtt
+                } else {
+                    latencyByNode.removeValue(forKey: item.name); latencyFailedNodes.insert(item.name)
+                }
+            }
+            for name in chunk where !seen.contains(name) { latencyByNode.removeValue(forKey: name); latencyFailedNodes.insert(name) }
+            totalTested += max(response.testedCount, chunk.count); totalReachable += response.reachableCount
+        } else {
+            anyFailed = true; lastErr = localeStore.renderEnvelopeMessage(env)
+            for name in chunk { latencyByNode.removeValue(forKey: name); latencyFailedNodes.insert(name) }
+        }
+    }
+
+    @inline(never)
+    private func finishLatencyBatches(totalTested: Int, totalReachable: Int, minRtt: UInt64?, anyFailed: Bool, lastErr: String?) -> Bool {
+        if totalTested > 0 {
+            let summary = localeStore.ui(_Uk.logs_ev_latency_tested, "ok", "\(totalReachable)", "total", "\(totalTested)")
+            appendRuntimeLog(category: totalReachable > 0 ? .connection : .warning, source: .connection, summary: summary, detail: minRtt.map { "\($0) ms" })
+            if totalReachable == 0 { showToast(summary, tone: .error, logToRuntime: false) }
+            return true
+        }
+        if anyFailed, let msg = lastErr { appendRuntimeLog(category: .warning, source: .connection, summary: msg); showToast(msg, tone: .error, logToRuntime: false) }
+        return false
+    }
+
     /// Probes latency in timeout-safe chunks (<= 32 nodes per RPC), clamping reachable sub-ms RTT to `>= 1 ms`
     /// and marking unreachable/omitted/errored nodes `.timeout` so the Home route capsule never stays stuck at `—`.
     internal func executeLatencyProbeBatches(_ targetNames: [String]) async {
-        let batchSize = 32
-        var totalTested = 0
-        var totalReachable = 0
-        var minPositiveRtt: UInt64?
-        var anyRpcFailed = false
-        var lastErrorMsg: String?
-
+        var totalTested = 0, totalReachable = 0, anyRpcFailed = false
+        var minPositiveRtt: UInt64?, lastErrorMsg: String?
         var offset = 0
         while offset < targetNames.count {
-            let end = min(offset + batchSize, targetNames.count)
+            let end = min(offset + 32, targetNames.count)
             let chunk = Array(targetNames[offset..<end])
             offset = end
-
-            let env = await transport.testNodesLatency(
-                names: chunk,
-                timeoutMs: 2500,
-                locale: localeStore.requestedLocale
-            )
-            lastEnvelope = env
-            if env.ok, let response = env.facts.decode(NodesLatencyResponse.self) {
-                var seen = Set<String>()
-                for item in response.results {
-                    seen.insert(item.name)
-                    if item.reachable {
-                        let effectiveRtt = max(UInt64(1), item.rttMs ?? 1)
-                        latencyByNode[item.name] = effectiveRtt
-                        latencyFailedNodes.remove(item.name)
-                        if let cur = minPositiveRtt { minPositiveRtt = min(cur, effectiveRtt) }
-                        else { minPositiveRtt = effectiveRtt }
-                    } else {
-                        latencyByNode.removeValue(forKey: item.name)
-                        latencyFailedNodes.insert(item.name)
-                    }
-                }
-                for name in chunk where !seen.contains(name) {
-                    latencyByNode.removeValue(forKey: name)
-                    latencyFailedNodes.insert(name)
-                }
-                totalTested += max(response.testedCount, chunk.count)
-                totalReachable += response.reachableCount
-            } else {
-                anyRpcFailed = true
-                lastErrorMsg = localeStore.renderEnvelopeMessage(env)
-                for name in chunk {
-                    latencyByNode.removeValue(forKey: name)
-                    latencyFailedNodes.insert(name)
-                }
-            }
+            let env = await transport.testNodesLatency(names: chunk, timeoutMs: 2500, locale: localeStore.requestedLocale)
+            applyLatencyBatch(env, chunk: chunk, totalTested: &totalTested, totalReachable: &totalReachable, minRtt: &minPositiveRtt, anyFailed: &anyRpcFailed, lastErr: &lastErrorMsg)
         }
-
-        if totalTested > 0 {
-            let summary = localeStore.ui(
-                "logs.ev_latency_tested",
-                params: ["ok": "\(totalReachable)", "total": "\(totalTested)"]
-            )
-            appendRuntimeLog(
-                category: totalReachable > 0 ? .connection : .warning,
-                source: .connection,
-                summary: summary,
-                detail: minPositiveRtt.map { "\($0) ms" }
-            )
-            if totalReachable == 0 {
-                showToast(summary, tone: .error, logToRuntime: false)
-            }
+        if finishLatencyBatches(totalTested: totalTested, totalReachable: totalReachable, minRtt: minPositiveRtt, anyFailed: anyRpcFailed, lastErr: lastErrorMsg) {
             await reconcileAutoSelectAfterLatencyTest()
-        } else if anyRpcFailed, let msg = lastErrorMsg {
-            appendRuntimeLog(category: .warning, source: .connection, summary: msg)
-            showToast(msg, tone: .error, logToRuntime: false)
         }
     }
 
@@ -335,40 +308,29 @@ public extension AppViewModel {
         }
     }
 
+    @inline(never)
+    private func applyDecodedNodes(_ decoded: [OutboundNode]) {
+        nodes = decoded
+        reconcileSubscriptionGroupOrder()
+        for node in decoded {
+            if let rtt = node.lastRttMs, rtt > 0, !latencyFailedNodes.contains(node.name) { latencyByNode[node.name] = rtt }
+        }
+    }
+
     internal func fetchPrimaryCollections(snapshot: StatusSnapshot) async {
         let locale = localeStore.requestedLocale
         let nEnv = await transport.listNodes(locale: locale)
         if nEnv.ok, let rawNodes = nEnv.facts["nodes"] {
-            let decoded: [OutboundNode]? = await Task.detached(priority: .userInitiated) {
-                rawNodes.decode([OutboundNode].self)
-            }.value
-            if let decoded {
-                nodes = decoded
-                reconcileSubscriptionGroupOrder()
-                for node in decoded {
-                    if let rtt = node.lastRttMs, rtt > 0, !latencyFailedNodes.contains(node.name) {
-                        latencyByNode[node.name] = rtt
-                    }
-                }
-            }
+            let decoded: [OutboundNode]? = await Task.detached(priority: .userInitiated) { rawNodes.decode([OutboundNode].self) }.value
+            if let decoded { applyDecodedNodes(decoded) }
         }
-
         if snapshot.activeLeases > 0 {
             let lEnv = await transport.listLeases(locale: locale)
-            if lEnv.ok, let decoded = lEnv.facts["leases"]?.decode([TempRuleLease].self) {
-                leases = decoded
-            }
-        } else if !leases.isEmpty {
-            leases = []
-        }
-
+            if lEnv.ok, let decoded = lEnv.facts["leases"]?.decode([TempRuleLease].self) { leases = decoded }
+        } else if !leases.isEmpty { leases = [] }
         if snapshot.activeIsolatedProxies > 0 {
             let pEnv = await transport.listIsolatedProxies(locale: locale)
-            if pEnv.ok, let decoded = pEnv.facts["proxies"]?.decode([IsolatedProxyInfo].self) {
-                isolatedProxies = decoded
-            }
-        } else if !isolatedProxies.isEmpty {
-            isolatedProxies = []
-        }
+            if pEnv.ok, let decoded = pEnv.facts["proxies"]?.decode([IsolatedProxyInfo].self) { isolatedProxies = decoded }
+        } else if !isolatedProxies.isEmpty { isolatedProxies = [] }
     }
 }

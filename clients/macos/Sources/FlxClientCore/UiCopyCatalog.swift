@@ -9,35 +9,74 @@ import Foundation
 /// zero duplicated key literals, zero emoji, zero competitor names).
 public enum UiCopyCatalog {
     private struct DecodedCatalog: Sendable {
-        let tables: [String: [String: String]]
+        let keys: [String]
+        let keyToIndex: [String: Int]
+        let indexedTables: [String: [String]]
+        let staticTables: [String]
+        #if !FLX_LEAN_RELEASE
         let allEnglishKeys: Set<String>
         let waveKeys: [String: Set<String>]
+        #endif
+    }
+
+    internal static func staticTable(_ index: Int) -> String {
+        let t = loaded.staticTables
+        return index >= 0 && index < t.count ? t[index] : ""
     }
 
     private static let loaded: DecodedCatalog = decodeCatalog()
 
+    #if !FLX_LEAN_RELEASE
     public static var allEnglishKeys: Set<String> {
         loaded.allEnglishKeys
     }
 
     internal static var allTablesForAudit: [String: [String: String]] {
-        loaded.tables
+        var out: [String: [String: String]] = [:]
+        for (loc, vals) in loaded.indexedTables {
+            var d: [String: String] = [:]
+            d.reserveCapacity(vals.count)
+            for idx in 0..<min(loaded.keys.count, vals.count) where !vals[idx].isEmpty {
+                d[loaded.keys[idx]] = vals[idx]
+            }
+            out[loc] = d
+        }
+        return out
     }
 
     internal static func waveKeys(for wave: String) -> Set<String> {
         loaded.waveKeys[wave] ?? []
     }
+    #endif
 
     public static func hasDirectTranslation(key: String, locale: String) -> Bool {
-        loaded.tables[locale]?[key] != nil
+        guard let idx = loaded.keyToIndex[key], let arr = loaded.indexedTables[locale], idx < arr.count else { return false }
+        return !arr[idx].isEmpty
+    }
+
+    @inline(never)
+    public static func translate(id: Int, chain: [String]) -> String {
+        guard id >= 0 && id < loaded.keys.count else { return "" }
+        for tag in chain {
+            if let arr = loaded.indexedTables[tag], id < arr.count {
+                let v = arr[id]
+                if !v.isEmpty { return v }
+            }
+        }
+        if let en = loaded.indexedTables["en"], id < en.count, !en[id].isEmpty { return en[id] }
+        return loaded.keys[id]
+    }
+
+    @inline(never)
+    public static func translate(id: Int, chain: [String], params: [String: String]) -> String {
+        let template = translate(id: id, chain: chain)
+        return params.isEmpty ? template : GlobalLocaleStore.interpolate(template, params: params)
     }
 
     @inline(never)
     public static func translate(key: String, chain: [String]) -> String {
-        for tag in chain {
-            if let template = loaded.tables[tag]?[key] { return template }
-        }
-        return loaded.tables["en"]?[key] ?? key
+        guard let idx = loaded.keyToIndex[key] else { return key }
+        return translate(id: idx, chain: chain)
     }
 
     @inline(never)
@@ -54,30 +93,53 @@ public enum UiCopyCatalog {
         let compressed = Data(bytes: flx_ui_copy_lzma_ptr(), count: flx_ui_copy_lzma_len())
         guard let raw = BoundedLzma.decompress(compressed, maxOutputBytes: 1024 * 1024),
               let text = String(data: raw, encoding: .utf8) else {
-            return DecodedCatalog(tables: [:], allEnglishKeys: [], waveKeys: [:])
+            #if FLX_LEAN_RELEASE
+            return DecodedCatalog(keys: [], keyToIndex: [:], indexedTables: [:], staticTables: [])
+            #else
+            return DecodedCatalog(keys: [], keyToIndex: [:], indexedTables: [:], staticTables: [], allEnglishKeys: [], waveKeys: [:])
+            #endif
         }
-        let sections = text.split(separator: "\u{1E}", omittingEmptySubsequences: false)
+        let mainAndTables = text.split(separator: "\u{1D}", maxSplits: 1, omittingEmptySubsequences: false)
+        let mainText = mainAndTables.first ?? Substring()
+        let staticTables: [String] = mainAndTables.count > 1
+            ? mainAndTables[1].split(separator: "\u{1F}", omittingEmptySubsequences: false).map(String.init)
+            : []
+        let sections = mainText.split(separator: "\u{1E}", omittingEmptySubsequences: false)
         guard let keySec = sections.first else {
-            return DecodedCatalog(tables: [:], allEnglishKeys: [], waveKeys: [:])
+            #if FLX_LEAN_RELEASE
+            return DecodedCatalog(keys: [], keyToIndex: [:], indexedTables: [:], staticTables: staticTables)
+            #else
+            return DecodedCatalog(keys: [], keyToIndex: [:], indexedTables: [:], staticTables: staticTables, allEnglishKeys: [], waveKeys: [:])
+            #endif
         }
-        let keys = keySec.split(separator: "\u{1F}", omittingEmptySubsequences: false).map(String.init)
-        var tables: [String: [String: String]] = [:]
-        tables.reserveCapacity(max(0, sections.count - 1))
+        var keys: [String] = []
+        var prevKey = ""
+        for rawTok in keySec.split(separator: "\u{1F}", omittingEmptySubsequences: false) {
+            let s = String(rawTok)
+            if let colon = s.firstIndex(of: ":"), let n = Int(s[..<colon]), n <= prevKey.count {
+                let full = String(prevKey.prefix(n)) + s[s.index(after: colon)...]
+                keys.append(full); prevKey = full
+            } else {
+                keys.append(s); prevKey = s
+            }
+        }
+        var keyToIndex: [String: Int] = [:]
+        keyToIndex.reserveCapacity(keys.count)
+        for (i, k) in keys.enumerated() { keyToIndex[k] = i }
+        var indexedTables: [String: [String]] = [:]
+        indexedTables.reserveCapacity(max(0, sections.count - 1))
         for sec in sections.dropFirst() {
             let fields = sec.split(separator: "\u{1F}", omittingEmptySubsequences: false)
             guard let locSub = fields.first else { continue }
-            var dict: [String: String] = [:]
-            dict.reserveCapacity(keys.count)
+            var vals: [String] = []
+            vals.reserveCapacity(keys.count)
             let limit = min(keys.count, fields.count - 1)
-            for idx in 0..<limit {
-                let v = fields[idx + 1]
-                if !v.isEmpty { dict[keys[idx]] = String(v) }
-            }
-            tables[String(locSub)] = dict
+            for idx in 0..<limit { vals.append(String(fields[idx + 1])) }
+            indexedTables[String(locSub)] = vals
         }
 
-        var waveMap: [String: Set<String>] = [:]
         #if !FLX_LEAN_RELEASE
+        var waveMap: [String: Set<String>] = [:]
         let wComp = Data(bytes: flx_ui_copy_waves_lzma_ptr(), count: flx_ui_copy_waves_lzma_len())
         if let wRaw = BoundedLzma.decompress(wComp, maxOutputBytes: 128 * 1024),
            let wText = String(data: wRaw, encoding: .utf8) {
@@ -91,16 +153,21 @@ public enum UiCopyCatalog {
                 waveMap[String(parts[0])] = set
             }
         }
-        #endif
-
         return DecodedCatalog(
-            tables: tables,
+            keys: keys,
+            keyToIndex: keyToIndex,
+            indexedTables: indexedTables,
+            staticTables: staticTables,
             allEnglishKeys: Set(keys),
             waveKeys: waveMap
         )
+        #else
+        return DecodedCatalog(keys: keys, keyToIndex: keyToIndex, indexedTables: indexedTables, staticTables: staticTables)
+        #endif
     }
 }
 
+#if !FLX_LEAN_RELEASE
 internal enum UiCopyCatalogWave11 {
     static var allEnglishKeys: Set<String> { UiCopyCatalog.waveKeys(for: "w11") }
 }
@@ -176,3 +243,8 @@ internal enum UiCopyCatalogWave84 {
 internal enum UiCopyCatalogWave87 {
     static var allEnglishKeys: Set<String> { UiCopyCatalog.waveKeys(for: "w87") }
 }
+
+internal enum UiCopyCatalogWave89 {
+    static var allEnglishKeys: Set<String> { UiCopyCatalog.waveKeys(for: "w89") }
+}
+#endif

@@ -9,20 +9,28 @@ import Foundation
 public extension AppViewModel {
     // MARK: - Hydration (`config.schema`, `config.get`, `config.overrides`, `config.audit`)
 
+    @inline(never)
+    private func applyIcebergSchema(_ env: ResponseEnvelope) {
+        guard env.ok else { return }
+        let st = icebergState
+        if let p = env.facts["config_path"]?.stringValue, !p.isEmpty { st.configPath = p }
+        if let p = env.facts["audit_path"]?.stringValue, !p.isEmpty { st.auditPath = p }
+        if let decoded = env.facts["specs"]?.decode([IcebergCapabilitySpec].self), !decoded.isEmpty { st.specs = decoded }
+    }
+
+    @inline(never)
+    private func applyIcebergGet(_ env: ResponseEnvelope) {
+        guard env.ok else { return }
+        let st = icebergState
+        if let eff = env.facts["effective"]?.decode([String: JSONValue].self) { st.effective = eff }
+        if let pending = env.facts["pending_deadman"]?.decode([IcebergPendingDeadMan].self), let first = pending.first { activateIcebergDeadMan(first) }
+        else if st.activeDeadMan != nil { clearIcebergDeadMan() }
+    }
+
     func refreshIcebergConfig() async {
         let loc = localeStore.requestedLocale, st = icebergState
-        let schemaEnv = await transport.configSchema(locale: loc)
-        if schemaEnv.ok {
-            if let p = schemaEnv.facts["config_path"]?.stringValue, !p.isEmpty { st.configPath = p }
-            if let p = schemaEnv.facts["audit_path"]?.stringValue, !p.isEmpty { st.auditPath = p }
-            if let decoded = schemaEnv.facts["specs"]?.decode([IcebergCapabilitySpec].self), !decoded.isEmpty { st.specs = decoded }
-        }
-        let getEnv = await transport.configGet(locale: loc)
-        if getEnv.ok {
-            if let eff = getEnv.facts["effective"]?.decode([String: JSONValue].self) { st.effective = eff }
-            if let pending = getEnv.facts["pending_deadman"]?.decode([IcebergPendingDeadMan].self), let first = pending.first { activateIcebergDeadMan(first) }
-            else if st.activeDeadMan != nil { clearIcebergDeadMan() }
-        }
+        applyIcebergSchema(await transport.configSchema(locale: loc))
+        applyIcebergGet(await transport.configGet(locale: loc))
         let ovEnv = await transport.configOverrides(locale: loc)
         if ovEnv.ok, let decoded = ovEnv.facts["overrides"]?.decode([String: IcebergOverrideMeta].self) { st.overrides = decoded }
         st.reconcileActiveSettingsSection(); st.notifyChange()
@@ -50,7 +58,7 @@ public extension AppViewModel {
         st.paletteQuery = ""; st.paletteSelectedIndex = 0; st.paletteExpandedKey = nil
         st.paletteEditBuffer = ""; st.paletteAiNotice = nil; st.isCommandPalettePresented = true
         st.notifyChange()
-        Task { await self.refreshIcebergConfig() }
+        _flxRunTask { await self.refreshIcebergConfig() }
     }
 
     func closeCommandPalette() {
@@ -92,23 +100,23 @@ public extension AppViewModel {
         switch actionId {
         case "action.cycle_theme":
             let next: ThemePreference = themeController.resolvedTheme == .dark ? .light : .dark
-            Task { await self.setThemePreference(next) }
+            _flxRunTask { await self.setThemePreference(next) }
             flashIcebergApplied(actionId)
         case "action.sync_prefs_other_apps":
             let synced = syncPrefsToOtherApps(); closeCommandPalette()
-            showToast(icebergState.prefsSyncNotice ?? localeStore.ui("iceberg.prefs.sync_none"), tone: synced.isEmpty ? .info : .success, page: activePage, logToRuntime: false)
+            showToast(icebergState.prefsSyncNotice ?? localeStore.ui(_Uk.iceberg_prefs_sync_none), tone: synced.isEmpty ? .info : .success, page: activePage, logToRuntime: false)
         case "action.open_audit":
             closeCommandPalette(); openSettings(section: .activityLog)
         case "action.open_settings":
             closeCommandPalette(); openSettings(section: .general)
         case "action.reset_all":
-            closeCommandPalette(); Task { await self.requestIcebergResetAll() }
+            closeCommandPalette(); _flxRunTask { await self.requestIcebergResetAll() }
         case "action.open_live_connections":
             closeCommandPalette(); openLiveConnectionsSheet(confirmCloseAll: false)
         case "action.close_all_connections":
             closeCommandPalette(); openLiveConnectionsSheet(confirmCloseAll: true)
         case "action.roam_network":
-            closeCommandPalette(); Task { _ = await self.triggerManualRoam() }
+            closeCommandPalette(); _flxRunTask { _ = await self.triggerManualRoam() }
         default: break
         }
     }
@@ -241,7 +249,7 @@ public extension AppViewModel {
         guard let prompt = icebergState.activeConfirmPrompt else { return false }
         if icebergState.isMutatingConfig { return false }
         if prompt.risk == .R3 {
-            let expected = localeStore.ui("iceberg.confirm.r3_word")
+            let expected = localeStore.ui(_Uk.iceberg_confirm_r3_word)
             return icebergState.r3CooldownRemaining == 0 && _flxTrim(icebergState.r3PhraseInput).caseInsensitiveCompare(expected) == .orderedSame
         }
         return true
@@ -289,14 +297,8 @@ public extension AppViewModel {
     @discardableResult
     func tickDeadManSecond() -> Bool {
         guard icebergState.activeDeadMan != nil else { return false }
-        if icebergState.deadManRemainingSec > 1 {
-            icebergState.deadManRemainingSec -= 1
-            icebergState.notifyChange()
-            return false
-        }
-        icebergState.deadManRemainingSec = 0
-        icebergState.notifyChange()
-        return true
+        if icebergState.deadManRemainingSec > 1 { icebergState.deadManRemainingSec -= 1; icebergState.notifyChange(); return false }
+        icebergState.deadManRemainingSec = 0; icebergState.notifyChange(); return true
     }
 
     func confirmIcebergDeadMan() async {
@@ -310,7 +312,7 @@ public extension AppViewModel {
         guard let dm = icebergState.activeDeadMan else { return }
         let env = await transport.configRollback(txId: dm.txId, locale: localeStore.requestedLocale)
         clearIcebergDeadMan()
-        if isAutoTimeout { icebergState.deadManStatusNotice = localeStore.ui("iceberg.rollback.auto_reverted") }
+        if isAutoTimeout { icebergState.deadManStatusNotice = localeStore.ui(_Uk.iceberg_rollback_auto_reverted) }
         else if !env.ok { icebergState.lastErrorBanner = localeStore.renderEnvelopeMessage(env) }
         icebergState.notifyChange()
         await refreshIcebergConfig()
@@ -318,17 +320,12 @@ public extension AppViewModel {
 
     func clearIcebergDeadMan() {
         icebergState.deadManTimerTask?.cancel(); icebergState.deadManTimerTask = nil
-        icebergState.activeDeadMan = nil; icebergState.deadManRemainingSec = 0
-        icebergState.notifyChange()
+        icebergState.activeDeadMan = nil; icebergState.deadManRemainingSec = 0; icebergState.notifyChange()
     }
 
     func activateIcebergUndoToast(_ toast: IcebergUndoToast, startTimer: Bool = true) {
         let st = icebergState
-        st.undoToastTimerTask?.cancel()
-        st.activeUndoToast = toast
-        st.undoToastHovered = false
-        st.undoToastRemainingSec = 5
-        st.notifyChange()
+        st.undoToastTimerTask?.cancel(); st.activeUndoToast = toast; st.undoToastHovered = false; st.undoToastRemainingSec = 5; st.notifyChange()
         guard startTimer else { return }
         st.undoToastTimerTask = Task { [weak self] in
             while !Task.isCancelled {
@@ -344,13 +341,8 @@ public extension AppViewModel {
         let st = icebergState
         guard st.activeUndoToast != nil else { return true }
         if st.undoToastHovered { return false }
-        if st.undoToastRemainingSec > 1 {
-            st.undoToastRemainingSec -= 1
-            st.notifyChange()
-            return false
-        }
-        dismissIcebergUndoToast()
-        return true
+        if st.undoToastRemainingSec > 1 { st.undoToastRemainingSec -= 1; st.notifyChange(); return false }
+        dismissIcebergUndoToast(); return true
     }
 
     func setIcebergUndoToastHovered(_ hovering: Bool) { icebergState.undoToastHovered = hovering }
@@ -382,8 +374,8 @@ public extension AppViewModel {
         let synced = sovereignPrefsStore?.syncToOtherApps(appsDirectory: appsDirectory) ?? []
         icebergState.prefsSyncConfirmVisible = false
         icebergState.prefsSyncNotice = synced.isEmpty
-            ? localeStore.ui("iceberg.prefs.sync_none")
-            : localeStore.ui("iceberg.prefs.sync_done", params: ["count": "\(synced.count)"])
+            ? localeStore.ui(_Uk.iceberg_prefs_sync_none)
+            : localeStore.ui(_Uk.iceberg_prefs_sync_done, "count", "\(synced.count)")
         icebergState.notifyChange()
         return synced
     }

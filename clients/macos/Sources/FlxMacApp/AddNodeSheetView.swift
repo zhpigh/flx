@@ -43,7 +43,7 @@ struct AddNodeSheetView: View {
             ))
         }
         var rows: [AnyView] = [
-            flxUi(localeStore, "add.title", 15, .semibold, palette.textPrimary).flxTrack(-0.2),
+            palette.u(localeStore, _Uk.add_title, _fs(30, 2, 21)).flxTrack(-0.2),
             flxZList(alignment: .topLeading, editorItems)
                 .craftBoxSurface(fill: palette.cardSurface, border: isDropTargeted ? palette.accent : palette.cardBorder, radius: 8, lineWidth: isDropTargeted ? 1.5 : 0.5)
                 .onDrop(of: [.fileURL, .image, .png, .jpeg], isTargeted: $isDropTargeted) { handleImageDrop($0) }.flxAny()
@@ -57,25 +57,19 @@ struct AddNodeSheetView: View {
                 .flxSetFont(flxFont(12)).flxFg(palette.statusRed).flxWrap())
         }
         var tools: [AnyView] = [
-            CraftBorderedButton(title: localeStore.ui("add.paste_clipboard"), systemImage: "doc.on.clipboard", height: 30, horizontalPadding: 10, palette: palette) { pasteFromClipboardOrQrImage() },
-            CraftBorderedButton(title: localeStore.ui("add.choose_qr_image"), systemImage: "photo", height: 30, horizontalPadding: 10, palette: palette) { chooseQrImageFile() }
+            palette.ub(localeStore, _Uk.add_paste_clipboard, "doc.on.clipboard", _bf(30, 10, 24, false, false)) { pasteFromClipboardOrQrImage() },
+            palette.ub(localeStore, _Uk.add_choose_qr_image, "photo", _bf(30, 10, 24, false, false)) { chooseQrImageFile() }
         ]
         if hasCamera {
-            tools.append(CraftBorderedButton(title: localeStore.ui("add.scan_camera"), systemImage: "qrcode.viewfinder", height: 30, horizontalPadding: 10, palette: palette) { isCameraSheetPresented = true })
+            tools.append(palette.ub(localeStore, _Uk.add_scan_camera, "qrcode.viewfinder", _bf(30, 10, 24, false, false)) { isCameraSheetPresented = true })
         }
         tools.append(flxSpacer(4))
-        rows.append(flxHList(spacing: 6, tools))
-        let submitDisabled = viewModel.isAddingNodes || viewModel.addInputText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        rows.append(flxHList(spacing: 8, [
-            flxSpacer(),
-            AnyView(CraftBorderedButton(title: localeStore.ui("add.cancel"), height: 32, horizontalPadding: 14, palette: palette) { dismiss() }.keyboardShortcut(.cancelAction)),
-            AnyView(CraftPrimaryButton(title: localeStore.ui(viewModel.isAddingNodes ? "add.adding" : "add.submit"), height: 32, horizontalPadding: 16, fontSize: 12.5, palette: palette, disabled: submitDisabled) {
-                flxTask {
+        rows.append(flxHL(6, tools))
+        let submitDisabled = viewModel.isAddingNodes || _flxTrim(viewModel.addInputText).isEmpty
+        rows.append(flxH3(8, flxSpacer(), AnyView(palette.ub(localeStore, _Uk.add_cancel, nil, _bf(32, 14, 24, false, false)) { dismiss() }.keyboardShortcut(.cancelAction)), AnyView(palette.pbt(localeStore.ui(viewModel.isAddingNodes ? "add.adding" : "add.submit"), nil, _bf(32, 16, 25, false, submitDisabled)) {
                     await viewModel.submitAddInput()
                     if viewModel.lastAddError == nil && !viewModel.isAddSheetPresented { dismiss() }
-                }
-            }.keyboardShortcut(.defaultAction))
-        ]))
+                }.keyboardShortcut(.defaultAction))))
         return flxVL(14, rows)
             .flxPad(20).flxFrame(width: 472).flxFillBg(palette.stage)
             .flxSheet($isCameraSheetPresented) {
@@ -205,18 +199,18 @@ struct AddNodeSheetView: View {
     private func applyDecodedQr(_ payload: String) {
         viewModel.addInputText = payload
         viewModel.lastAddError = nil
-        qrFeedbackText = localeStore.ui("add.qr_detected")
+        qrFeedbackText = localeStore.ui(_Uk.add_qr_detected)
         isQrFeedbackError = false
     }
 
     private func showQrError(_ error: QrCodeDecoder.DecodeError? = nil) {
         switch error {
         case .imageTooLarge:
-            qrFeedbackText = localeStore.ui("add.qr_too_large")
+            qrFeedbackText = localeStore.ui(_Uk.add_qr_too_large)
         case .unsupportedFormat:
-            qrFeedbackText = localeStore.ui("add.qr_unsupported_file")
+            qrFeedbackText = localeStore.ui(_Uk.add_qr_unsupported_file)
         default:
-            qrFeedbackText = localeStore.ui("add.qr_not_found")
+            qrFeedbackText = localeStore.ui(_Uk.add_qr_not_found)
         }
         isQrFeedbackError = true
     }
@@ -227,7 +221,7 @@ struct AddNodeSheetView: View {
     }
 
     private func isSupportedImageURL(_ url: URL) -> Bool {
-        let ext = url.pathExtension.lowercased()
+        let ext = _flxLow(url.pathExtension)
         return ["png", "jpg", "jpeg", "heic", "heif", "webp", "tiff", "tif", "bmp"].contains(ext)
     }
 }

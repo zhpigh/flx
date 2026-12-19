@@ -7,17 +7,14 @@ import Foundation
 @MainActor
 public final class GlobalLocaleStore: ObservableObject {
     public static let storageKey = "flx.localePreference"
-    private static let bundledPackCodes: Set<String> = [
-        "ar", "bn", "de", "en", "es", "fa", "fr", "he", "hi", "id", "it", "ja", "ko",
-        "ms", "nl", "pl", "pt-BR", "ru", "sv", "th", "tr", "uk", "ur", "vi", "zh-Hans", "zh-Hant"
-    ]
+    private static let bundledPackCodes: Set<String> = _flxSet("ar,bn,de,en,es,fa,fr,he,hi,id,it,ja,ko,ms,nl,pl,pt-BR,ru,sv,th,tr,uk,ur,vi,zh-Hans,zh-Hant")
 
     @Published public private(set) var preference: String
     @Published public private(set) var systemDetectedLocale: String
     @Published public private(set) var entries: [GlobalLocaleEntry] = []
     @Published public private(set) var loadedPacks: [String: [String: String]] = [:]
 
-    private struct State {
+    private final class State {
         let explicitLocalesDir: URL?
         var resolvedLocalesDir: URL?
         var didDiscoverLocalesDir: Bool = false
@@ -26,8 +23,11 @@ public final class GlobalLocaleStore: ObservableObject {
         var packedTables: [String: [String: String]]?
         var archiveLoaded: Bool = false
         var prewarmTask: Task<Void, Never>?
+        init(explicitLocalesDir: URL?, defaults: UserDefaults) {
+            self.explicitLocalesDir = explicitLocalesDir; self.defaults = defaults
+        }
     }
-    private var s: State
+    private let s: State
 
     public init(
         localesDirectory: URL? = nil,
@@ -42,13 +42,13 @@ public final class GlobalLocaleStore: ObservableObject {
         )
 
         if let initialPreference {
-            let trimmedInit = initialPreference.trimmingCharacters(in: .whitespacesAndNewlines)
-            self.preference = (trimmedInit.isEmpty || trimmedInit.lowercased() == "system")
+            let trimmedInit = _flxTrim(initialPreference)
+            self.preference = (trimmedInit.isEmpty || _flxLow(trimmedInit) == "system")
                 ? "system"
                 : (BCP47Resolver.canonicalize(trimmedInit) ?? "system")
         } else if let saved = defaults.string(forKey: Self.storageKey),
-                  !saved.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            self.preference = saved.lowercased() == "system"
+                  !_flxTrim(saved).isEmpty {
+            self.preference = _flxLow(saved) == "system"
                 ? "system"
                 : (BCP47Resolver.canonicalize(saved) ?? "system")
         } else {
@@ -114,14 +114,14 @@ public final class GlobalLocaleStore: ObservableObject {
     }
 
     public var requestedLocale: String {
-        (preference.lowercased() == "system" || preference.isEmpty) ? systemDetectedLocale : (BCP47Resolver.canonicalize(preference) ?? "en")
+        (_flxLow(preference) == "system" || preference.isEmpty) ? systemDetectedLocale : (BCP47Resolver.canonicalize(preference) ?? "en")
     }
 
     /// Strictly read-only resolved active locale (never mutates `@Published loadedPacks` during SwiftUI render).
     public var activeLocale: String {
         for tag in fallbackChain(for: requestedLocale) {
             if loadedPacks[tag] != nil || s.packedTables?[tag] != nil { return tag }
-            if s.archiveLoaded, s.entryIndex[tag.lowercased()]?.packFile != nil { return tag }
+            if s.archiveLoaded, s.entryIndex[_flxLow(tag)]?.packFile != nil { return tag }
             if !s.archiveLoaded && Self.bundledPackCodes.contains(tag) { return tag }
         }
         return "en"
@@ -154,9 +154,9 @@ public final class GlobalLocaleStore: ObservableObject {
     }
 
     public func setPreference(_ raw: String) {
-        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmed = _flxTrim(raw)
         let normalized: String
-        if trimmed.isEmpty || trimmed.lowercased() == "system" { normalized = "system" }
+        if trimmed.isEmpty || _flxLow(trimmed) == "system" { normalized = "system" }
         else if let canon = BCP47Resolver.canonicalize(trimmed) { normalized = canon }
         else { return }
         guard preference != normalized else { return }
@@ -173,9 +173,9 @@ public final class GlobalLocaleStore: ObservableObject {
 
     public func entry(for tag: String) -> GlobalLocaleEntry? {
         guard let canon = BCP47Resolver.canonicalize(tag) else { return nil }
-        if let exact = s.entryIndex[canon.lowercased()] { return exact }
+        if let exact = s.entryIndex[_flxLow(canon)] { return exact }
         let primary = String(canon.split(separator: "-").first ?? "")
-        return s.entryIndex[primary.lowercased()]
+        return s.entryIndex[_flxLow(primary)]
     }
 
     public var detectedSystemEndonym: String { entry(for: systemDetectedLocale)?.endonym ?? systemDetectedLocale }
@@ -193,17 +193,17 @@ public final class GlobalLocaleStore: ObservableObject {
 
     public func searchLocales(query: String) -> [GlobalLocaleEntry] {
         ensureManifestLooseOrPrewarm()
-        let needle = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let needle = _flxTrimLow(query)
         if needle.isEmpty { return entries }
         return entries.filter {
-            $0.endonym.lowercased().contains(needle)
-                || $0.englishName.lowercased().contains(needle)
-                || $0.code.lowercased().contains(needle)
+            _flxLow($0.endonym).contains(needle)
+                || _flxLow($0.englishName).contains(needle)
+                || _flxLow($0.code).contains(needle)
         }
     }
 
     public func fallbackChain(for tag: String) -> [String] {
-        let manifestEntry = BCP47Resolver.canonicalize(tag).flatMap { s.entryIndex[$0.lowercased()] }
+        let manifestEntry = BCP47Resolver.canonicalize(tag).flatMap { s.entryIndex[_flxLow($0)] }
         return BCP47Resolver.fallbackChain(for: tag, manifestEntry: manifestEntry)
     }
 
@@ -234,7 +234,7 @@ public final class GlobalLocaleStore: ObservableObject {
     }
 
     public func renderEnvelopeMessage(_ envelope: ResponseEnvelope) -> String {
-        if envelope.activeLocale.lowercased() == activeLocale.lowercased()
+        if _flxLow(envelope.activeLocale) == _flxLow(activeLocale)
             && !envelope.message.isEmpty {
             return envelope.message
         }
@@ -248,15 +248,16 @@ public final class GlobalLocaleStore: ObservableObject {
         return ui("err.internal")
     }
 
-    @inline(never)
-    public func ui(_ key: String) -> String {
-        UiCopyCatalog.translate(key: key, chain: fallbackChain(for: requestedLocale))
-    }
-
-    @inline(never)
-    public func ui(_ key: String, params: [String: String]) -> String {
-        UiCopyCatalog.translate(key: key, chain: fallbackChain(for: requestedLocale), params: params)
-    }
+    @inline(never) public func ui(_ key: String) -> String { UiCopyCatalog.translate(key: key, chain: fallbackChain(for: requestedLocale)) }
+    @inline(never) public func ui(_ key: String, params: [String: String]) -> String { UiCopyCatalog.translate(key: key, chain: fallbackChain(for: requestedLocale), params: params) }
+    @inline(never) public func ui(_ key: String, _ k1: String, _ v1: String) -> String { UiCopyCatalog.translate(key: key, chain: fallbackChain(for: requestedLocale), params: [k1: v1]) }
+    @inline(never) public func ui(_ key: String, _ k1: String, _ v1: Int) -> String { UiCopyCatalog.translate(key: key, chain: fallbackChain(for: requestedLocale), params: [k1: String(v1)]) }
+    @inline(never) public func ui(_ key: String, _ k1: String, _ v1: String, _ k2: String, _ v2: String) -> String { UiCopyCatalog.translate(key: key, chain: fallbackChain(for: requestedLocale), params: [k1: v1, k2: v2]) }
+    @inline(never) public func ui(_ id: Int) -> String { UiCopyCatalog.translate(id: id, chain: fallbackChain(for: requestedLocale)) }
+    @inline(never) public func ui(_ id: Int, params: [String: String]) -> String { UiCopyCatalog.translate(id: id, chain: fallbackChain(for: requestedLocale), params: params) }
+    @inline(never) public func ui(_ id: Int, _ k1: String, _ v1: String) -> String { UiCopyCatalog.translate(id: id, chain: fallbackChain(for: requestedLocale), params: [k1: v1]) }
+    @inline(never) public func ui(_ id: Int, _ k1: String, _ v1: Int) -> String { UiCopyCatalog.translate(id: id, chain: fallbackChain(for: requestedLocale), params: [k1: String(v1)]) }
+    @inline(never) public func ui(_ id: Int, _ k1: String, _ v1: String, _ k2: String, _ v2: String) -> String { UiCopyCatalog.translate(id: id, chain: fallbackChain(for: requestedLocale), params: [k1: v1, k2: v2]) }
 
     @discardableResult
     public func loadAllBundledPacks() -> [String] {
@@ -289,7 +290,7 @@ public final class GlobalLocaleStore: ObservableObject {
         guard let dir = currentLocalesDir() else { return false }
         let fileURL = dir.appendingPathComponent("\(canon).json")
         guard let data = try? Data(contentsOf: fileURL),
-              let dict = try? JSONDecoder().decode([String: String].self, from: data) else {
+              let dict = (try? JSONSerialization.jsonObject(with: data)) as? [String: String] else {
             return false
         }
         loadedPacks[canon] = dict
@@ -308,7 +309,7 @@ public final class GlobalLocaleStore: ObservableObject {
         guard let dir = currentLocalesDir() else { return false }
         let manifestURL = dir.appendingPathComponent("manifest.json")
         guard let data = try? Data(contentsOf: manifestURL),
-              let manifest = try? JSONDecoder().decode(LocaleManifest.self, from: data) else {
+              let manifest = JSONValue.parseJsonData(data).flatMap(LocaleManifest.init(json:)) else {
             return false
         }
         entries = manifest.locales
@@ -341,6 +342,6 @@ public final class GlobalLocaleStore: ObservableObject {
     }
 
     private func rebuildIndex() {
-        s.entryIndex = Dictionary(uniqueKeysWithValues: entries.map { ($0.code.lowercased(), $0) })
+        s.entryIndex = Dictionary(uniqueKeysWithValues: entries.map { (_flxLow($0.code), $0) })
     }
 }

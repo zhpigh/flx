@@ -69,7 +69,7 @@ public typealias FlxPermissionProbe = @Sendable (FlxPermissionKind) -> FlxPermis
 public final class FlxPermissionCenter {
     public static let acknowledgedDefaultsKey = "flx.macos.perm_acknowledged.v1"
 
-    private struct State {
+    private final class State {
         var packedStatuses: UInt16 = 0x02AA
         let defaults: UserDefaults
         let openURL: @Sendable (URL) -> Bool
@@ -81,6 +81,9 @@ public final class FlxPermissionCenter {
         var pendingHotMount: (kind: FlxPermissionKind, action: @MainActor () -> Void)?
         var activationObserver: NSObjectProtocol?
         weak var observedCenter: NotificationCenter?
+        init(defaults: UserDefaults, openURL: @escaping @Sendable (URL) -> Bool, probe: @escaping FlxPermissionProbe) {
+            self.defaults = defaults; self.openURL = openURL; self.probe = probe
+        }
     }
 
     public var activePrePrompt: FlxPermissionKind?
@@ -88,7 +91,7 @@ public final class FlxPermissionCenter {
     public private(set) var lastHotMountedKind: FlxPermissionKind?
     public private(set) var isObservingActivation: Bool = false
 
-    private var s: State
+    private let s: State
 
     public var onHotMount: (@MainActor (FlxPermissionKind) -> Void)?
     public var onDidBecomeActive: (@MainActor () -> Void)?
@@ -99,7 +102,7 @@ public final class FlxPermissionCenter {
         defaults: UserDefaults = .standard,
         openURL: @escaping @Sendable (URL) -> Bool = { NSWorkspace.shared.open($0) }
     ) {
-        var st = State(defaults: defaults, openURL: openURL, probe: probe)
+        let st = State(defaults: defaults, openURL: openURL, probe: probe)
         for raw in defaults.stringArray(forKey: Self.acknowledgedDefaultsKey) ?? [] {
             if let k = FlxPermissionKind(key: raw) { st.acknowledgedMask |= k.bitMask }
         }

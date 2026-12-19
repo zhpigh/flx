@@ -112,7 +112,7 @@ public extension AppViewModel {
     }
 
     internal func setLiveConnBanner(_ message: String, isError: Bool) {
-        let trimmed = message.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmed = _flxTrim(message)
         guard !trimmed.isEmpty else { return }
         if isError && trimmed.caseInsensitiveCompare("ok") == .orderedSame { return }
         let st = liveConnState
@@ -171,7 +171,7 @@ public extension AppViewModel {
         }
         guard env.ok, let page = env.facts.decode(LiveConnListPage.self) else {
             if !env.ok { setLiveConnBanner(localeStore.renderEnvelopeMessage(env), isError: true) }
-            else if !silent { setLiveConnBanner(localeStore.ui("err.internal"), isError: true) }
+            else if !silent { setLiveConnBanner(localeStore.ui(_Uk.err_internal), isError: true) }
             return false
         }
         let st = liveConnState
@@ -214,126 +214,98 @@ public extension AppViewModel {
         return true
     }
 
+    @inline(never)
+    private func reportLiveConnErr(_ env: ResponseEnvelope, toastIfClosed: Bool) {
+        let msg = env.ok ? localeStore.ui(_Uk.err_internal) : localeStore.renderEnvelopeMessage(env)
+        setLiveConnBanner(msg, isError: true)
+        if toastIfClosed && !liveConnState.isSheetPresented { showToast(msg, tone: .error, logToRuntime: true) }
+    }
+
+    @inline(never)
+    private func applyCloseOne(_ env: ResponseEnvelope, id: String, hostDisplay: String?) -> Bool? {
+        lastEnvelope = env
+        guard env.ok, let result = env.facts.decode(LiveConnCloseResult.self) else {
+            reportLiveConnErr(env, toastIfClosed: false); return nil
+        }
+        let st = liveConnState
+        st.liveConnRefreshGeneration &+= 1
+        if result.closed && st.stateFilter == .active {
+            st.connections.removeAll { $0.id == id }; st.activeCount = max(0, st.activeCount - 1)
+        }
+        setLiveConnBanner(localeStore.ui(_Uk.liveconn_closed_one_done, "host", hostDisplay ?? id), isError: false)
+        return result.closed
+    }
+
+    @inline(never)
+    private func applyCloseAll(_ env: ResponseEnvelope) -> Int? {
+        lastEnvelope = env
+        guard env.ok, let result = env.facts.decode(LiveConnCloseAllResult.self) else {
+            reportLiveConnErr(env, toastIfClosed: true); return nil
+        }
+        let st = liveConnState
+        st.liveConnRefreshGeneration &+= 1; st.activeCount = result.remainingActive
+        let summary = result.closedCount > 0 ? localeStore.ui(_Uk.liveconn_closed_all_done, "count", "\(result.closedCount)") : localeStore.ui(_Uk.liveconn_closed_all_none)
+        setLiveConnBanner(summary, isError: false)
+        if !st.isSheetPresented { showToast(summary, tone: .success, logToRuntime: true) }
+        return result.closedCount
+    }
+
+    @inline(never)
+    private func applyRoamReport(_ env: ResponseEnvelope) -> NetworkRoamReport? {
+        lastEnvelope = env
+        guard env.ok, let report = env.facts.decode(NetworkRoamReport.self) else {
+            reportLiveConnErr(env, toastIfClosed: true); return nil
+        }
+        let st = liveConnState
+        st.liveConnRefreshGeneration &+= 1; st.lastRoamReport = report
+        let summary = report.closedConns > 0 ? localeStore.ui(_Uk.liveconn_roam_done, "count", "\(report.closedConns)") : localeStore.ui(_Uk.liveconn_roam_done_clean)
+        setLiveConnBanner(summary, isError: false)
+        if !st.isSheetPresented { showToast(summary, tone: .success, logToRuntime: true) }
+        appendRuntimeLog(category: .connection, source: .system, summary: summary)
+        return report
+    }
+
     /// Abort a single active connection by ID via `conn.close`.
     @discardableResult
     func closeLiveConnection(id rawId: String, hostDisplay: String? = nil) async -> Bool {
-        let id = rawId.trimmingCharacters(in: .whitespacesAndNewlines)
+        let id = _flxTrim(rawId)
         guard !id.isEmpty, !liveConnState.closingConnIds.contains(id) else { return false }
         let st = liveConnState
-        st.closingConnIds.insert(id)
-        st.notifyChange()
-        defer {
-            st.closingConnIds.remove(id)
-            st.notifyChange()
-        }
-
+        st.closingConnIds.insert(id); st.notifyChange()
+        defer { st.closingConnIds.remove(id); st.notifyChange() }
         let env = await transport.connClose(id: id, reason: "macos ui close", locale: localeStore.requestedLocale)
-        lastEnvelope = env
-        guard env.ok, let result = env.facts.decode(LiveConnCloseResult.self) else {
-            let msg = env.ok ? localeStore.ui("err.internal") : localeStore.renderEnvelopeMessage(env)
-            setLiveConnBanner(msg, isError: true)
-            return false
-        }
-
-        st.liveConnRefreshGeneration &+= 1
-        if result.closed && st.stateFilter == .active {
-            st.connections.removeAll { $0.id == id }
-            st.activeCount = max(0, st.activeCount - 1)
-        }
-        let targetHost = hostDisplay ?? id
-        setLiveConnBanner(localeStore.ui("liveconn.closed_one_done", params: ["host": targetHost]), isError: false)
+        guard let closed = applyCloseOne(env, id: id, hostDisplay: hostDisplay) else { return false }
         await refreshLiveConnectionsSnapshot(silent: true)
-        return result.closed
+        return closed
     }
 
     /// Bulk-close matching active connections via `conn.close_all`.
     @discardableResult
-    func closeAllLiveConnections(
-        outbound: String? = nil,
-        circleId: String? = nil,
-        ruleType: String? = nil
-    ) async -> Int? {
+    func closeAllLiveConnections(outbound: String? = nil, circleId: String? = nil, ruleType: String? = nil) async -> Int? {
         let st = liveConnState
         guard !st.isClosingAll else { return nil }
-        st.isConfirmingCloseAll = false
-        st.isClosingAll = true
-        st.notifyChange()
-        defer {
-            st.isClosingAll = false
-            st.notifyChange()
-        }
-
-        let env = await transport.connCloseAll(
-            outbound: outbound,
-            circleId: circleId,
-            ruleType: ruleType,
-            reason: "macos ui close all",
-            locale: localeStore.requestedLocale
-        )
-        lastEnvelope = env
-        guard env.ok, let result = env.facts.decode(LiveConnCloseAllResult.self) else {
-            let msg = env.ok ? localeStore.ui("err.internal") : localeStore.renderEnvelopeMessage(env)
-            setLiveConnBanner(msg, isError: true)
-            if !st.isSheetPresented { showToast(msg, tone: .error, logToRuntime: true) }
-            return nil
-        }
-
-        st.liveConnRefreshGeneration &+= 1
-        st.activeCount = result.remainingActive
-        let summary = result.closedCount > 0
-            ? localeStore.ui("liveconn.closed_all_done", params: ["count": "\(result.closedCount)"])
-            : localeStore.ui("liveconn.closed_all_none")
-        setLiveConnBanner(summary, isError: false)
-        if !st.isSheetPresented { showToast(summary, tone: .success, logToRuntime: true) }
+        st.isConfirmingCloseAll = false; st.isClosingAll = true; st.notifyChange()
+        defer { st.isClosingAll = false; st.notifyChange() }
+        let env = await transport.connCloseAll(outbound: outbound, circleId: circleId, ruleType: ruleType, reason: "macos ui close all", locale: localeStore.requestedLocale)
+        guard let count = applyCloseAll(env) else { return nil }
         await refreshLiveConnectionsSnapshot(silent: true)
-        return result.closedCount
+        return count
     }
 
     /// Trigger manual roaming recovery via `network.roam` (`reason = "manual"`).
     @discardableResult
-    func triggerManualRoam(
-        circleId: String? = nil,
-        closeStaleConns: Bool = true
-    ) async -> NetworkRoamReport? {
+    func triggerManualRoam(circleId: String? = nil, closeStaleConns: Bool = true) async -> NetworkRoamReport? {
         let st = liveConnState
         guard !st.isRoaming else { return nil }
-        st.isRoaming = true
-        st.notifyChange()
-        defer {
-            st.isRoaming = false
-            st.notifyChange()
-        }
-
-        let env = await transport.networkRoam(
-            reason: .manual,
-            circleId: circleId,
-            closeStaleConns: closeStaleConns,
-            locale: localeStore.requestedLocale
-        )
-        lastEnvelope = env
-        guard env.ok, let report = env.facts.decode(NetworkRoamReport.self) else {
-            let msg = env.ok ? localeStore.ui("err.internal") : localeStore.renderEnvelopeMessage(env)
-            setLiveConnBanner(msg, isError: true)
-            if !st.isSheetPresented { showToast(msg, tone: .error, logToRuntime: true) }
-            return nil
-        }
-
-        st.liveConnRefreshGeneration &+= 1
-        st.lastRoamReport = report
-        let summary = report.closedConns > 0
-            ? localeStore.ui("liveconn.roam_done", params: ["count": "\(report.closedConns)"])
-            : localeStore.ui("liveconn.roam_done_clean")
-        setLiveConnBanner(summary, isError: false)
-        if !st.isSheetPresented { showToast(summary, tone: .success, logToRuntime: true) }
-        appendRuntimeLog(category: .connection, source: .system, summary: summary)
+        st.isRoaming = true; st.notifyChange()
+        defer { st.isRoaming = false; st.notifyChange() }
+        let env = await transport.networkRoam(reason: .manual, circleId: circleId, closeStaleConns: closeStaleConns, locale: localeStore.requestedLocale)
+        guard let report = applyRoamReport(env) else { return nil }
         if st.isSheetPresented {
             await refreshLiveConnectionsSnapshot(silent: true)
         } else {
             let roamEnv = await transport.networkRoamStatus(locale: localeStore.requestedLocale)
-            if roamEnv.ok, let decoded = roamEnv.facts.decode(NetworkRoamStatusSnapshot.self) {
-                st.roamStatus = decoded
-                st.notifyChange()
-            }
+            if roamEnv.ok, let decoded = roamEnv.facts.decode(NetworkRoamStatusSnapshot.self) { st.roamStatus = decoded; st.notifyChange() }
         }
         return report
     }

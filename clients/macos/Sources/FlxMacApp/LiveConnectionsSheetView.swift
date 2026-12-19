@@ -80,13 +80,13 @@ struct LiveConnectionsSheetView: View {
         let modeTabs: [LiveConnSheetTab] = [.connections, .waterfall]
         let modeSelected = st.activeTab == .waterfall ? 1 : 0
         let modeLabels = [
-            localeStore.ui("liveconn.mode_connections"),
-            localeStore.ui("liveconn.mode_waterfall")
+            localeStore.ui(_Uk.liveconn_mode_connections),
+            localeStore.ui(_Uk.liveconn_mode_waterfall)
         ]
         return flxHL(8, [
             CraftStatusDot(color: dotColor, size: 7),
-            flxUi(localeStore, "liveconn.title", 17.5, .semibold, p.textPrimary).flxTrack(-0.3),
-            flxNumericText("\(st.activeCount)", 11.5, .medium, p.textSecondary)
+            p.u(localeStore, _Uk.liveconn_title, _fs(35, 2, 21)).flxTrack(-0.3),
+            p.n("\(st.activeCount)", _fs(23, 1, 22))
                 .flxPadH(7).flxFrame(height: 20)
                 .craftCapsuleSurface(fill: p.badgeFill, border: p.badgeBorder, lineWidth: 0.5)
                 .ltrTechnicalField(),
@@ -94,10 +94,7 @@ struct LiveConnectionsSheetView: View {
             flxSegmented(labels: modeLabels, selected: modeSelected, palette: p, compact: true) { idx in
                 viewModel.setLiveConnActiveTab(modeTabs[idx])
             },
-            CraftBorderedButton(
-                title: localeStore.ui("liveconn.close_sheet"),
-                height: 28, horizontalPadding: 12, palette: p
-            ) { viewModel.closeLiveConnectionsSheet() }
+            p.ub(localeStore, _Uk.liveconn_close_sheet) { viewModel.closeLiveConnectionsSheet() }
                 .keyboardShortcut(.escape, modifiers: []).flxAny()
         ])
     }
@@ -108,94 +105,60 @@ struct LiveConnectionsSheetView: View {
         let trafficText = "↑ \(LiveConnFormatter.formatBytes(upBytes))  ↓ \(LiveConnFormatter.formatBytes(downBytes))"
         let roamText = formattedRoamSummary()
         return flxHL(14, [
-            metricBlock(label: localeStore.ui("liveconn.metric_active"), value: "\(st.activeCount)", mono: true, p: p),
+            metricBlock(label: localeStore.ui(_Uk.liveconn_metric_active), value: "\(st.activeCount)", mono: true, p: p),
             Rectangle().fill(p.hairline).flxFrame(width: 0.5, height: 28),
-            metricBlock(label: localeStore.ui("liveconn.metric_traffic"), value: trafficText, mono: true, p: p),
+            metricBlock(label: localeStore.ui(_Uk.liveconn_metric_traffic), value: trafficText, mono: true, p: p),
             Rectangle().fill(p.hairline).flxFrame(width: 0.5, height: 28),
-            metricBlock(label: localeStore.ui("liveconn.metric_roam"), value: roamText, mono: false, p: p),
+            metricBlock(label: localeStore.ui(_Uk.liveconn_metric_roam), value: roamText, mono: false, p: p),
             flxSpacer(8),
-            CraftBorderedButton(
-                title: localeStore.ui(st.isRoaming ? "liveconn.action_roaming" : "liveconn.action_roam"),
-                systemImage: "arrow.triangle.2.circlepath",
-                height: 28, horizontalPadding: 10, palette: p,
-                disabled: st.isRoaming || isOffline
-            ) { flxTask { _ = await viewModel.triggerManualRoam() } },
-            CraftBorderedButton(
-                title: localeStore.ui(st.isClosingAll ? "liveconn.action_closing_all" : "liveconn.action_close_all"),
-                systemImage: "xmark.circle", destructive: true,
-                height: 28, horizontalPadding: 10, palette: p,
-                disabled: st.activeCount == 0 || st.isClosingAll || isOffline
-            ) { st.isConfirmingCloseAll.toggle(); st.notifyChange() }
+            p.bt(localeStore.ui(st.isRoaming ? "liveconn.action_roaming" : "liveconn.action_roam"), "arrow.triangle.2.circlepath", _bf(28, 10, 24, false, st.isRoaming || isOffline)) { _ = await viewModel.triggerManualRoam() },
+            p.b(localeStore.ui(st.isClosingAll ? "liveconn.action_closing_all" : "liveconn.action_close_all"), "xmark.circle", _bf(28, 10, 24, true, st.activeCount == 0 || st.isClosingAll || isOffline)) { st.isConfirmingCloseAll.toggle(); st.notifyChange() }
         ])
         .flxPad(16, 12)
-        .craftElevatedCard(palette: p)
+        .flxCard(p)
     }
 
     private func metricBlock(label: String, value: String, mono: Bool, p: FlxCraftPalette) -> AnyView {
-        let valueView = (mono ? flxNumericText(value, 12.5, .semibold, p.textPrimary) : flxText(value, 12.5, .semibold, p.textPrimary))
+        let valueView = (mono ? p.n(value, _fs(25, 2, 21)) : p.t(value, _fs(25, 2, 21)))
             .flxLineLimit(1)
-        return flxVL(2, [
-            flxText(label, 10.5, .regular, p.textTertiary).flxLineLimit(1),
-            mono ? valueView.ltrTechnicalField() : valueView
-        ])
+        return flxV2(2, p.t(label, _fs(21, 0, 23, 1)), mono ? valueView.ltrTechnicalField() : valueView)
     }
 
     private func formattedRoamSummary() -> String {
         if st.isRoaming || st.roamStatus?.inFlight == true {
-            return localeStore.ui("liveconn.roam_in_flight")
+            return localeStore.ui(_Uk.liveconn_roam_in_flight)
         }
         guard let roam = st.roamStatus, roam.roamCount > 0, let ts = roam.lastRoamAtMs else {
-            return localeStore.ui("liveconn.roam_ready")
+            return localeStore.ui(_Uk.liveconn_roam_ready)
         }
         let timeStr = LiveConnFormatter.formatClockTime(epochMs: ts)
         switch roam.lastReason {
         case .wake:
-            return localeStore.ui("liveconn.roam_last_wake", params: ["time": timeStr])
+            return localeStore.ui(_Uk.liveconn_roam_last_wake, "time", timeStr)
         case .interfaceChange:
-            return localeStore.ui("liveconn.roam_last_switch", params: ["time": timeStr])
+            return localeStore.ui(_Uk.liveconn_roam_last_switch, "time", timeStr)
         case .manual, .none:
-            return localeStore.ui("liveconn.roam_last_manual", params: ["time": timeStr])
+            return localeStore.ui(_Uk.liveconn_roam_last_manual, "time", timeStr)
         }
     }
 
     // MARK: - Inline Confirmation & Feedback
 
     private func confirmCloseAllCard(_ p: FlxCraftPalette) -> AnyView {
-        flxHL(10, [
-            CraftStatusDot(color: p.statusAmber, size: 7),
-            flxText(
-                localeStore.ui("liveconn.confirm_close_all_desc", params: ["count": "\(st.activeCount)"]),
-                12, .medium, p.textPrimary
-            ).flxWrap(),
-            flxSpacer(8),
-            CraftBorderedButton(
-                title: localeStore.ui("iceberg.confirm.cancel"),
-                height: 26, horizontalPadding: 10, palette: p
-            ) {
+        flxH5(10, p.dot(29, 7), p.t(localeStore.ui(_Uk.liveconn_confirm_close_all_desc, "count", "\(st.activeCount)"), _fs(24, 1, 21, 2)), flxSpacer(8), p.ub(localeStore, _Uk.iceberg_confirm_cancel, nil, _bf(26, 10, 24, false, false)) {
                 st.isConfirmingCloseAll = false
                 st.notifyChange()
-            },
-            CraftPrimaryButton(
-                title: localeStore.ui("liveconn.confirm_close_all_btn"),
-                height: 26, horizontalPadding: 11, fontSize: 12, palette: p,
-                disabled: st.isClosingAll
-            ) { flxTask { _ = await viewModel.closeAllLiveConnections() } }
-        ])
+            }, p.upbt(localeStore, _Uk.liveconn_confirm_close_all_btn, nil, _bf(26, 11, 24, false, st.isClosingAll)) { _ = await viewModel.closeAllLiveConnections() })
         .flxPad(14, 10)
         .craftBoxSurface(fill: p.cardSurface, border: p.statusAmber.opacity(0.45), radius: 10, lineWidth: 0.75)
     }
 
     private func inlineBanner(_ text: String, isError: Bool, p: FlxCraftPalette) -> AnyView {
-        flxHList(spacing: 8, [
-            CraftStatusDot(color: isError ? p.statusRed : p.statusGreen),
-            flxText(text, 12, .medium, isError ? p.statusRed : p.textPrimary).flxLineLimit(2),
-            flxSpacer(4),
-            _flxPlainBtn(flxIcon("xmark", 10, .medium, p.textTertiary).flxFrame(width: 20, height: 20)) {
+        flxH4(8, CraftStatusDot(color: isError ? p.statusRed : p.statusGreen), flxText(text, 12, .medium, isError ? p.statusRed : p.textPrimary).flxLineLimit(2), flxSpacer(4), _flxPlainBtn(p.ic("xmark", _fs(20, 1, 23)).flxFrame(width: 20, height: 20)) {
                 viewModel.clearLiveConnBanner()
-            }
-        ])
+            })
         .flxPad(12, 8)
-        .craftBoxSurface(fill: p.inputFill, border: p.hairline, radius: 8)
+        .flxBox(p, 9, 6, 8)
     }
 
     // MARK: - Filter Toolbar
@@ -204,28 +167,24 @@ struct LiveConnectionsSheetView: View {
         let tabs: [LiveConnStateFilter] = [.active, .closed]
         let selectedIdx = st.stateFilter == .closed ? 1 : 0
         let labels = [
-            "\(localeStore.ui("liveconn.tab_active")) (\(st.activeCount))",
-            "\(localeStore.ui("liveconn.tab_history")) (\(st.closedHistoryCount))"
+            "\(localeStore.ui(_Uk.liveconn_tab_active)) (\(st.activeCount))",
+            "\(localeStore.ui(_Uk.liveconn_tab_history)) (\(st.closedHistoryCount))"
         ]
         var searchItems: [AnyView] = [
-            flxIcon("magnifyingglass", 11.5, .regular, p.textTertiary),
-            flxTextField(localeStore.ui("liveconn.search_placeholder"), text: searchBinding, color: p.textPrimary)
+            p.ic("magnifyingglass", _fs(23, 0, 23)),
+            flxTextField(localeStore.ui(_Uk.liveconn_search_placeholder), text: searchBinding, color: p.textPrimary)
         ]
         if !st.searchQuery.isEmpty {
             searchItems.append(_flxPlainBtn(
-                flxIcon("xmark.circle.fill", 11, .regular, p.textTertiary)
+                p.ic("xmark.circle.fill", _fs(22, 0, 23))
             ) { viewModel.setLiveConnSearchQuery("") })
         }
 
-        return flxHList(spacing: 10, [
-            flxSegmented(labels: labels, selected: selectedIdx, palette: p) { idx in
+        return flxH3(10, flxSegmented(labels: labels, selected: selectedIdx, palette: p) { idx in
                 viewModel.setLiveConnStateFilter(tabs[idx])
-            },
-            flxSpacer(8),
-            flxHList(spacing: 6, searchItems)
+            }, flxSpacer(8), flxHL(6, searchItems)
                 .flxPadH(10).flxFrame(width: 210, height: 28)
-                .craftBoxSurface(fill: p.inputFill, border: p.hairline, radius: 7)
-        ])
+                .flxBox(p, 9, 6, 7))
     }
 
     // MARK: - Connection List & Rows
@@ -236,7 +195,7 @@ struct LiveConnectionsSheetView: View {
         }
         let items = viewModel.filteredLiveConnections
         if items.isEmpty {
-            let hasSearch = !st.searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            let hasSearch = !_flxTrim(st.searchQuery).isEmpty
             let titleKey = hasSearch
                 ? "liveconn.empty_search_title"
                 : (st.stateFilter == .closed ? "liveconn.empty_history_title" : "liveconn.empty_active_title")
@@ -248,20 +207,20 @@ struct LiveConnectionsSheetView: View {
 
         var rows: [AnyView] = []
         for (idx, conn) in items.enumerated() {
-            if idx > 0 { rows.append(flxDivider(p.hairline)) }
+            if idx > 0 { rows.append(p.div()) }
             rows.append(connectionRow(conn, p: p))
         }
         let scrollableCard = flxScroll(.vertical, indicators: true, flxLazyVList(spacing: 0, rows).flxPad(12, 4))
             .flxClip()
             .flxFill()
-            .craftElevatedCard(palette: p)
+            .flxCard(p)
         if items.count > 24 {
             return scrollableCard
         }
-        let naturalCard = flxVList(spacing: 0, rows)
+        let naturalCard = flxVC(0, rows)
             .flxPad(12, 4)
             .flxFillWLead()
-            .craftElevatedCard(palette: p)
+            .flxCard(p)
         return AnyView(
             ViewThatFits(in: .vertical) {
                 naturalCard
@@ -285,43 +244,40 @@ struct LiveConnectionsSheetView: View {
 
         var topLine: [AnyView] = [
             CraftStatusDot(color: conn.state == .active ? p.statusGreen : p.textTertiary, size: 5.5),
-            flxText(hostText, 12.5, .medium, p.textPrimary)
+            p.t(hostText, _fs(25, 1, 21))
                 .flxLineLimit(1, trunc: .middle)
                 .flxHelp(hostText)
                 .ltrTechnicalField(),
             CraftProtocolBadge(label: conn.protocolBadge, palette: p),
             flxSpacer(8),
-            flxNumericText(
-                "↑ \(LiveConnFormatter.formatBytes(conn.uploadBytes))  ↓ \(LiveConnFormatter.formatBytes(conn.downloadBytes))  ·  \(LiveConnFormatter.formatDuration(conn.durationMs))",
-                11, .regular, p.textSecondary
-            ).flxLineLimit(1).flxNoWrap().ltrTechnicalField()
+            p.n("↑ \(LiveConnFormatter.formatBytes(conn.uploadBytes))  ↓ \(LiveConnFormatter.formatBytes(conn.downloadBytes))  ·  \(LiveConnFormatter.formatDuration(conn.durationMs))", _fs(22, 0, 22, 13))
         ]
 
         if conn.state == .active {
             topLine.append(
-                _flxPlainBtn(
+                _flxPlainTask(
                     flxIcon(isClosing ? "hourglass" : "xmark", 10, .semibold, isHovered ? p.statusRed : p.textSecondary)
                         .flxFrame(width: 24, height: 24)
                         .craftBoxSurface(
                             fill: isHovered ? p.rowSelectedFill : p.badgeFill,
                             border: p.badgeBorder, radius: 6, lineWidth: 0.5
                         )
-                ) { flxTask { _ = await viewModel.closeLiveConnection(id: conn.id, hostDisplay: hostText) } }
+                ) { _ = await viewModel.closeLiveConnection(id: conn.id, hostDisplay: hostText) }
                     .flxDisabled(isClosing)
-                    .flxHelp(localeStore.ui("liveconn.close_one"))
+                    .flxHelp(localeStore.ui(_Uk.liveconn_close_one))
             )
         }
 
         var metaItems: [AnyView] = [
-            flxText(ruleText, 11, .regular, p.textSecondary).flxLineLimit(1, trunc: .tail),
-            flxIcon("arrow.right", 9, .medium, p.textTertiary),
-            flxText(routeLabel, 11, .medium, p.textPrimary).flxLineLimit(1, trunc: .tail)
+            p.t(ruleText, _fs(22, 0, 22)).flxLineLimit(1, trunc: .tail),
+            p.ic("arrow.right", _fs(18, 1, 23)),
+            p.t(routeLabel, _fs(22, 1, 21)).flxLineLimit(1, trunc: .tail)
         ]
         if let cid = conn.circleId, !cid.isEmpty {
             metaItems.append(
-                flxText(localeStore.ui("liveconn.circle_badge", params: ["name": cid]), 10, .medium, p.textSecondary)
+                p.t(localeStore.ui(_Uk.liveconn_circle_badge, "name", cid), _fs(20, 1, 22))
                     .flxPadH(6).flxFrame(height: 17)
-                    .craftBoxSurface(fill: p.badgeFill, border: p.badgeBorder, radius: 5)
+                    .flxBox(p, 17, 18, 5)
             )
         }
         metaItems.append(flxSpacer(4))
@@ -330,46 +286,43 @@ struct LiveConnectionsSheetView: View {
             viewModel: viewModel, palette: p, localeStore: localeStore
         ))
 
-        return flxVL(4, [
-            flxHL(8, topLine),
-            flxHL(6, metaItems).flxPad(.leading, 13.5)
-        ])
+        return flxV2(4, flxHL(8, topLine), flxHL(6, metaItems).flxPad(.leading, 13.5))
         .flxPad(6, 9).craftBg(isHovered ? p.rowHoverFill : .clear, radius: 7)
         .flxHover { hovering in hoveredConnId = hovering ? conn.id : (hoveredConnId == conn.id ? nil : hoveredConnId) }
     }
 
     private func localizedOutbound(_ raw: String) -> String {
-        switch raw.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() {
-        case "direct": return localeStore.ui("mode.direct")
-        case "reject": return localeStore.ui("rules.target.reject")
+        switch _flxTrimLow(raw) {
+        case "direct": return localeStore.ui(_Uk.mode_direct)
+        case "reject": return localeStore.ui(_Uk.rules_target_reject)
         default: return raw
         }
     }
 
     private func localizedRuleDisplay(for conn: LiveConnRecord) -> String {
-        let rtRaw = conn.ruleType.trimmingCharacters(in: .whitespacesAndNewlines)
-        let rpRaw = conn.rulePayload.trimmingCharacters(in: .whitespacesAndNewlines)
-        let rtLower = rtRaw.lowercased()
+        let rtRaw = _flxTrim(conn.ruleType)
+        let rpRaw = _flxTrim(conn.rulePayload)
+        let rtLower = _flxLow(rtRaw)
         let typeLabel: String
         switch rtLower {
         case "service_pack": typeLabel = localeStore.ui("liveconn.rule_type.service_pack")
         case "default", "final": typeLabel = localeStore.ui("liveconn.rule_type.default")
         case "rule", "user_rule": typeLabel = localeStore.ui("liveconn.rule_type.rule")
         case "domain", "domain_suffix", "domain-suffix", "domain_keyword", "domain-keyword":
-            typeLabel = localeStore.ui("liveconn.rule_type.domain")
-        case "ip_cidr", "ip-cidr", "geoip": typeLabel = localeStore.ui("liveconn.rule_type.ip")
-        case "process", "app_process", "process_and_target": typeLabel = localeStore.ui("liveconn.rule_type.app")
-        case "node_policy": typeLabel = localeStore.ui("rules.layer.node_policy")
+            typeLabel = localeStore.ui(_Uk.liveconn_rule_type_domain)
+        case "ip_cidr", "ip-cidr", "geoip": typeLabel = localeStore.ui(_Uk.liveconn_rule_type_ip)
+        case "process", "app_process", "process_and_target": typeLabel = localeStore.ui(_Uk.liveconn_rule_type_app)
+        case "node_policy": typeLabel = localeStore.ui(_Uk.rules_layer_node_policy)
         default: typeLabel = rtRaw
         }
         if rpRaw.isEmpty {
-            return (rtLower == "final" || rtLower == "default") ? localeStore.ui("liveconn.rule_default") : typeLabel
+            return (rtLower == "final" || rtLower == "default") ? localeStore.ui(_Uk.liveconn_rule_default) : typeLabel
         }
         let payloadLabel: String
-        switch rpRaw.lowercased() {
-        case "direct", "china_direct": payloadLabel = localeStore.ui("mode.direct")
-        case "reject": payloadLabel = localeStore.ui("rules.target.reject")
-        case "global": payloadLabel = localeStore.ui("mode.global")
+        switch _flxLow(rpRaw) {
+        case "direct", "china_direct": payloadLabel = localeStore.ui(_Uk.mode_direct)
+        case "reject": payloadLabel = localeStore.ui(_Uk.rules_target_reject)
+        case "global": payloadLabel = localeStore.ui(_Uk.mode_global)
         case "dns": payloadLabel = "DNS"
         case "github": payloadLabel = "GitHub"
         case "gemini": payloadLabel = "Gemini"

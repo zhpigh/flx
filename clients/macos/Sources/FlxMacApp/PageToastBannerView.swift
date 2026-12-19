@@ -19,31 +19,26 @@ enum CraftConfirmDialog {
 }
 
 /// Restrained top-floating page-scoped Toast notification following Lux UI Design tokens.
-struct PageToastBannerView: View {
-    let toast: PageToast
-    let palette: FlxCraftPalette
-    let onDismiss: () -> Void
-    @State private var isCloseHovered: Bool = false
-
-    private var dotColor: Color {
-        switch toast.tone {
-        case .success: return palette.statusGreen
-        case .warning: return palette.statusAmber
-        case .error: return palette.statusRed
-        case .info: return palette.accent
-        }
+@MainActor @inline(never)
+func PageToastBannerView(
+    toast: PageToast,
+    palette: FlxCraftPalette,
+    onDismiss: @escaping () -> Void
+) -> AnyView {
+    let dotColor: Color
+    switch toast.tone {
+    case .success: dotColor = palette.statusGreen
+    case .warning: dotColor = palette.statusAmber
+    case .error: dotColor = palette.statusRed
+    case .info: dotColor = palette.accent
     }
-
-    var body: AnyView {
-        flxHList(spacing: 8, [
-            CraftStatusDot(color: dotColor),
-            flxText(toast.message, 12, .medium, palette.textPrimary).flxLineLimit(2).flxTextAlign(.leading).flxWrap(),
-            _flxPlainBtn(
+    return _flxIntState(0) { st in
+        let isCloseHovered = st.wrappedValue != 0
+        return flxH3(8, CraftStatusDot(color: dotColor), palette.t(toast.message, _fs(24, 1, 21)).flxLineLimit(2).flxTextAlign(.leading).flxWrap(), _flxPlainBtn(
                 flxIcon("xmark", 10, .semibold, isCloseHovered ? palette.textPrimary : palette.textTertiary)
                     .flxFrame(width: 20, height: 20).craftBg(isCloseHovered ? palette.rowHoverFill : .clear, radius: 5),
                 action: onDismiss
-            ).flxHover { isCloseHovered = $0 }
-        ])
+            ).flxHover { _flxSetBit(st, 1, $0) })
         .flxPad(12, 8)
         .craftBoxSurface(fill: palette.cardSurface, border: palette.cardBorder, radius: 10, lineWidth: 0.75)
         .flxShadow(color: Color.black.opacity(palette.isDark ? 0.36 : 0.08), radius: 12, y: 4)

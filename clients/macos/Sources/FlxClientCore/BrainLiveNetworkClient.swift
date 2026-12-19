@@ -28,7 +28,7 @@ public enum BrainLiveNetworkClient {
         var req = URLRequest(url: url, timeoutInterval: 8.0)
         req.httpMethod = "GET"
         req.setValue("application/json", forHTTPHeaderField: "Accept")
-        let key = _flxTrim(apiKey), prov = _flxTrim(provider).lowercased()
+        let key = _flxTrim(apiKey), prov = _flxTrimLow(provider)
         if !key.isEmpty {
             if prov == "gemini" || prov == "google" {
                 req.setValue(key, forHTTPHeaderField: "x-goog-api-key")
@@ -82,7 +82,7 @@ public enum BrainLiveNetworkClient {
         allowLoopback: Bool = false,
         session: URLSession = .shared
     ) async -> BrainProbeOutcome {
-        let prov = ep.provider.lowercased()
+        let prov = _flxLow(ep.provider)
         if ep.effectiveKind == .cloudApi {
             let url = _flxTrim(ep.baseUrl)
             let effectiveUrl = url.isEmpty ? (SovereignBrainConfig.defaultCloudEndpointUrl(for: prov) ?? "") : url
@@ -116,7 +116,7 @@ public enum BrainLiveNetworkClient {
 
     public static func findLocalBinary(for provider: String) -> String? {
         let names: [String]
-        switch provider.lowercased() {
+        switch _flxLow(provider) {
         case "antigravity", "agy": names = ["agy", "antigravity"]
         case "claudecode", "claude": names = ["claude"]
         case "codex": names = ["codex"]
@@ -154,7 +154,7 @@ public enum BrainLiveNetworkClient {
     }
 
     public static func scanLocalTools(session: URLSession = .shared) async -> [BrainEndpointEntry] {
-        let rows = "local-antigravity|Antigravity|antigravity|antigravity|0|;local-claudecode|Claude|claudecode|claudecode|0|;local-codex|Codex|codex|codex|0|;local-geminicli|Gemini|geminicli|geminicli|0|;local-opencode|OpenCode|opencode|opencode|0|;local-cursor|Cursor|cursor|cursor|0|;local-ollama|Ollama|ollama|ollama|1|http://127.0.0.1:11434;local-lmstudio|LM Studio|lmstudio|lmstudio|1|http://127.0.0.1:1234/v1;local-omlx|Apple MLX|omlx|apple|1|"
+        let rows = UiCopyCatalog.staticTable(4)
         var found: [BrainEndpointEntry] = []
         for row in rows.split(separator: ";") {
             let p = row.split(separator: "|", omittingEmptySubsequences: false).map(String.init)

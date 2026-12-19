@@ -19,7 +19,7 @@ public extension AppViewModel {
             category: env.ok ? .rule : .warning,
             source: .rule,
             summary: env.ok
-                ? localeStore.ui("logs.ev_mode_set", params: ["mode": localeStore.ui("mode.\(mode.rawValue)")])
+                ? localeStore.ui(_Uk.logs_ev_mode_set, "mode", localeStore.ui("mode.\(mode.rawValue)"))
                 : localeStore.renderEnvelopeMessage(env)
         )
         let prev = isReconcilingModeOverride
@@ -38,7 +38,7 @@ public extension AppViewModel {
         appendRuntimeLog(
             category: env.ok ? .rule : .warning,
             source: .system,
-            summary: env.ok ? localeStore.ui("logs.ev_human_preempt") : localeStore.renderEnvelopeMessage(env)
+            summary: env.ok ? localeStore.ui(_Uk.logs_ev_human_preempt) : localeStore.renderEnvelopeMessage(env)
         )
         await refreshIfChanged(force: true)
     }
@@ -62,55 +62,32 @@ public extension AppViewModel {
 
     // MARK: - Consumer Settings Instant Auto-Save (Zero Save Buttons)
 
-    func setThemePreference(_ pref: ThemePreference) async {
-        themeController.setPreference(pref)
-        _ = FlxRuntimeAppIconSync.shared.sync(for: themeController.resolvedTheme)
-        let cfgEnv = await transport.configSet(
-            key: "general.theme",
-            value: .string(pref.rawValue),
-            reason: "instant theme auto-save",
-            locale: localeStore.requestedLocale
-        )
+    @inline(never)
+    private func syncAutoSavePref(
+        key: String, value: String, reason: String, theme: ThemePreference? = nil, localePref: String? = nil
+    ) async {
+        let cfgEnv = await transport.configSet(key: key, value: .string(value), reason: reason, locale: localeStore.requestedLocale)
         if cfgEnv.ok {
             _ = sovereignPrefsStore?.reloadNow()
             await refreshIcebergConfig()
         } else {
-            _ = sovereignPrefsStore?.write(language: localeStore.preference, theme: pref)
+            _ = sovereignPrefsStore?.write(language: localeStore.preference, theme: theme ?? themeController.preference)
         }
-        let env = await transport.setPreferences(
-            theme: pref,
-            reason: "instant theme auto-save",
-            locale: localeStore.requestedLocale
-        )
-        if env.ok {
-            await refreshIfChanged(force: true)
-        }
+        let env = await transport.setPreferences(theme: theme, localePref: localePref, reason: reason, locale: localeStore.requestedLocale)
+        if env.ok { await refreshIfChanged(force: true) }
+    }
+
+    func setThemePreference(_ pref: ThemePreference) async {
+        themeController.setPreference(pref)
+        _ = FlxRuntimeAppIconSync.shared.sync(for: themeController.resolvedTheme)
+        await syncAutoSavePref(key: "general.theme", value: pref.rawValue, reason: "instant theme auto-save", theme: pref)
     }
 
     func setLocalePreference(_ pref: String) async {
         localeStore.setPreference(pref)
         markLocalLocaleMutation()
         let icebergLang = SovereignPrefs.icebergLanguageCode(localeStore.preference)
-        let cfgEnv = await transport.configSet(
-            key: "general.language",
-            value: .string(icebergLang),
-            reason: "instant locale auto-save",
-            locale: localeStore.requestedLocale
-        )
-        if cfgEnv.ok {
-            _ = sovereignPrefsStore?.reloadNow()
-            await refreshIcebergConfig()
-        } else {
-            _ = sovereignPrefsStore?.write(language: localeStore.preference, theme: themeController.preference)
-        }
-        let env = await transport.setPreferences(
-            localePref: localeStore.preference,
-            reason: "instant locale auto-save",
-            locale: localeStore.requestedLocale
-        )
-        if env.ok {
-            await refreshIfChanged(force: true)
-        }
+        await syncAutoSavePref(key: "general.language", value: icebergLang, reason: "instant locale auto-save", localePref: localeStore.preference)
     }
 
     /// Starts local hot sync watching this app's isolated `~/.config/sovereign/apps/flx/config.json`.
@@ -253,28 +230,27 @@ public extension AppViewModel {
         }
     }
 
+    @inline(never)
+    private func applySelfHealEnv(_ env: ResponseEnvelope) {
+        lastEnvelope = env
+        if env.ok, let report = env.facts["report"]?.decode(HealReport.self) {
+            lastHealReport = report; dismissToast()
+            appendRuntimeLog(
+                category: report.state.isVerifiedHealthy ? .connection : .warning, source: .system,
+                summary: report.state.isVerifiedHealthy ? localeStore.ui(_Uk.logs_ev_heal_ok, "ms", "\(report.verifiedRttMs ?? 0)") : localeStore.ui(_Uk.logs_ev_heal_fail)
+            )
+        } else {
+            showToast(localeStore.renderEnvelopeMessage(env), tone: .error, logToRuntime: true)
+        }
+    }
+
     func runSelfHeal(target: String? = nil) async {
-        let resolvedTarget = (target ?? healTargetInput).trimmingCharacters(in: .whitespacesAndNewlines)
+        let resolvedTarget = _flxTrim(target ?? healTargetInput)
         guard !resolvedTarget.isEmpty else { return }
         isHealing = true
         defer { isHealing = false }
-
         let env = await transport.runHeal(target: resolvedTarget, locale: localeStore.requestedLocale)
-        lastEnvelope = env
-        if env.ok, let report = env.facts["report"]?.decode(HealReport.self) {
-            lastHealReport = report
-            dismissToast()
-            appendRuntimeLog(
-                category: report.state.isVerifiedHealthy ? .connection : .warning,
-                source: .system,
-                summary: report.state.isVerifiedHealthy
-                    ? localeStore.ui("logs.ev_heal_ok", params: ["ms": "\(report.verifiedRttMs ?? 0)"])
-                    : localeStore.ui("logs.ev_heal_fail")
-            )
-        } else {
-            let errText = localeStore.renderEnvelopeMessage(env)
-            showToast(errText, tone: .error, logToRuntime: true)
-        }
+        applySelfHealEnv(env)
     }
 
     /// Remaining seconds for an expiring lease or isolated proxy.

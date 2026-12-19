@@ -22,31 +22,20 @@ struct AutoSelectNodeRow: View {
 
     var body: AnyView {
         let subItems: [AnyView] = [
-            flxText(subtitle, 11, .regular, palette.textSecondary).flxLineLimit(1, trunc: .tail)
+            palette.t(subtitle, _fs(22, 0, 22)).flxLineLimit(1, trunc: .tail)
         ]
 
         return _flxPlainBtn(
-            flxHL(9, [
-                flxIcon("bolt", 12, .medium, isSelected ? palette.textPrimary : palette.textSecondary)
-                    .flxFrame(width: 18, alignment: .center),
-                flxVL(2, [
-                    flxHList(spacing: 5, [
-                        flxText(localeStore.ui("nodes.auto_select_title"), 13, isSelected ? .semibold : .medium, palette.textPrimary).flxLineLimit(1),
-                        flxUi(localeStore, "nodes.auto_select_badge", 9.5, .medium, palette.textSecondary)
-                            .flxPadH(5).flxFrame(height: 15).craftCapsuleBg(palette.badgeFill).flxLineLimit(1)
-                    ]),
-                    flxHList(spacing: 5, subItems)
-                ]),
-                flxSpacer(4),
-                isTestingLatency
-                    ? flxUi(localeStore, "action.testing", 11, .regular, palette.textSecondary)
+            flxH4(9, flxIcon("bolt", 12, .medium, isSelected ? palette.textPrimary : palette.textSecondary)
+                    .flxFrame(width: 18, alignment: .center), flxV2(2, flxH2(5, flxText(localeStore.ui(_Uk.nodes_auto_select_title), 13, isSelected ? .semibold : .medium, palette.textPrimary).flxLineLimit(1), palette.u(localeStore, _Uk.nodes_auto_select_badge, _fs(19, 1, 22))
+                            .flxPadH(5).flxFrame(height: 15).craftCapsuleBg(palette.badgeFill).flxLineLimit(1)), flxHL(5, subItems)), flxSpacer(4), isTestingLatency
+                    ? palette.u(localeStore, _Uk.action_testing, _fs(22, 0, 22))
                         .flxLineLimit(1).flxNoWrap()
                     : flxNumericText(
                         latencyText(for: latencyDisplay, localeStore: localeStore),
                         11.5, .regular,
                         craftLatencyColor(for: latencyDisplay, palette: palette)
-                    ).ltrTechnicalField()
-            ])
+                    ).ltrTechnicalField())
             .flxPad(9, 8)
             .craftBoxSurface(
                 fill: isSelected ? palette.rowSelectedFill : (isHovered ? palette.rowHoverFill : .clear),
@@ -59,8 +48,8 @@ struct AutoSelectNodeRow: View {
         )
         .flxHover { isHovered = $0 }
         .flxContextMenu([
-            .item(localeStore.ui("nodes.auto_select_title"), icon: "bolt", disabled: isSelected, action: onSelect),
-            .item(localeStore.ui("nodes.ctx_test_auto"), icon: "gauge.with.needle", action: onSpeedTest)
+            .item(localeStore.ui(_Uk.nodes_auto_select_title), icon: "bolt", disabled: isSelected, action: onSelect),
+            .item(localeStore.ui(_Uk.nodes_ctx_test_auto), icon: "gauge.with.needle", action: onSpeedTest)
         ])
     }
 }
@@ -99,7 +88,7 @@ struct MasterNodeRow: View {
         let iconPart: AnyView = isMultiSelected
             ? flxZList([
                 flxRR(5).fill(palette.accent).flxFrame(width: 18, height: 18),
-                flxIcon("checkmark", 9.5, .bold, palette.textOnAccent)
+                palette.ic("checkmark", _fs(19, 3, 27))
             ])
             : SignalStrengthBars(display: latencyDisplay, palette: palette, compact: true)
                 .flxFrame(width: 18, alignment: .center)
@@ -109,12 +98,12 @@ struct MasterNodeRow: View {
             subItems.append(compactPill(localeStore.ui(overridePolicy == .forceGlobal ? "inspector.override_badge_global" : "inspector.override_badge_rule_only"), accent: false))
         }
         if exclusiveRuleCount > 0 {
-            subItems.append(compactPill(localeStore.ui("nodes.exclusive_badge", params: ["count": "\(exclusiveRuleCount)"]), accent: true))
+            subItems.append(compactPill(localeStore.ui(_Uk.nodes_exclusive_badge, "count", "\(exclusiveRuleCount)"), accent: true))
         }
 
         let nameColor: Color = isTimedOut && !isSelected ? palette.textSecondary : palette.textPrimary
         var titleItems: [AnyView] = []
-        if isActiveConnected { titleItems.append(CraftStatusDot(color: palette.statusGreen, size: 5.5)) }
+        if isActiveConnected { titleItems.append(palette.dot(28, 5.5)) }
         titleItems.append(
             flxText(
                 NodeDisplayFormatter.humanizedNodeLabel(for: node, localeStore: localeStore),
@@ -122,22 +111,17 @@ struct MasterNodeRow: View {
             ).flxLineLimit(1, trunc: .tail)
         )
         var labelStack: [AnyView] = [flxHL(5, titleItems)]
-        if !subItems.isEmpty { labelStack.append(flxHList(spacing: 5, subItems)) }
+        if !subItems.isEmpty { labelStack.append(flxHL(5, subItems)) }
 
         var outer: [AnyView] = [
-            _flxPlainBtn(flxHL(9, [
-                iconPart,
-                flxVL(3, labelStack),
-                flxSpacer(4),
-                isTestingLatency
-                    ? flxUi(localeStore, "action.testing", 11, .regular, palette.textSecondary)
+            _flxPlainBtn(flxH4(9, iconPart, flxVL(3, labelStack), flxSpacer(4), isTestingLatency
+                    ? palette.u(localeStore, _Uk.action_testing, _fs(22, 0, 22))
                         .flxLineLimit(1).flxNoWrap()
                     : flxNumericText(
                         latencyText(for: latencyDisplay, localeStore: localeStore),
                         11.5, .regular,
                         craftLatencyColor(for: latencyDisplay, palette: palette)
-                    ).ltrTechnicalField()
-            ]).flxShapeRect()) {
+                    ).ltrTechnicalField()).flxShapeRect()) {
                 if NSEvent.modifierFlags.contains(.command) { onToggleMultiSelect() } else { onSelect() }
             }
         ]
@@ -158,14 +142,14 @@ struct MasterNodeRow: View {
             .item(grp.name, icon: grp.nodeIds.contains(node.name) ? "checkmark" : nil) { onAddToGroup(grp) }
         }
         if !customGroups.isEmpty { grpItems.append(.divider) }
-        grpItems.append(.item(localeStore.ui("w31.new_group"), icon: "plus", action: onCreateGroupWithNode))
+        grpItems.append(.item(localeStore.ui(_Uk.w31_new_group), icon: "plus", action: onCreateGroupWithNode))
         return [
-            .item(localeStore.ui("nodes.ctx_set_default"), icon: "checkmark.circle", disabled: isDefaultExit, action: onSetDefault),
-            .item(localeStore.ui("nodes.ctx_test"), icon: "gauge.with.needle", action: onTestLatency),
-            .item(localeStore.ui("nodes.ctx_node_rules"), icon: "slider.horizontal.3", action: onInspect),
-            .sub(localeStore.ui("w31.add_to_group"), icon: "rectangle.3.group", grpItems),
+            .item(localeStore.ui(_Uk.nodes_ctx_set_default), icon: "checkmark.circle", disabled: isDefaultExit, action: onSetDefault),
+            .item(localeStore.ui(_Uk.nodes_ctx_test), icon: "gauge.with.needle", action: onTestLatency),
+            .item(localeStore.ui(_Uk.nodes_ctx_node_rules), icon: "slider.horizontal.3", action: onInspect),
+            .sub(localeStore.ui(_Uk.w31_add_to_group), icon: "rectangle.3.group", grpItems),
             .divider,
-            .item(localeStore.ui("nodes.ctx_delete"), icon: "trash", destructive: true, action: onDelete)
+            .item(localeStore.ui(_Uk.nodes_ctx_delete), icon: "trash", destructive: true, action: onDelete)
         ]
     }
 

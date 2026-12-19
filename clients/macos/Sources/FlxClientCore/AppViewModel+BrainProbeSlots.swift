@@ -12,7 +12,7 @@ public extension AppViewModel {
         guard let ep = brainState.config.endpoints.first(where: { $0.id == endpointId }) else { return nil }
         let rawSec = _flxTrim(secret)
         if !rawSec.isEmpty && rawSec.count < 8 {
-            brainState.cloudNotice = localeStore.ui("brain.cloud.key_invalid")
+            brainState.cloudNotice = localeStore.ui(_Uk.brain_cloud_key_invalid)
             brainState.notifyChange()
             return nil
         }
@@ -170,7 +170,7 @@ public extension AppViewModel {
         brainState.isScanningLocal = false
         mutateBrain { cfg in
             for item in discovered where item.effectiveKind == .localTool {
-                if let idx = cfg.endpoints.firstIndex(where: { $0.id == item.id || ($0.effectiveKind == .localTool && $0.provider.lowercased() == item.provider.lowercased()) }) {
+                if let idx = cfg.endpoints.firstIndex(where: { $0.id == item.id || ($0.effectiveKind == .localTool && _flxLow($0.provider) == _flxLow(item.provider)) }) {
                     cfg.endpoints[idx].installed = true
                     cfg.endpoints[idx].loggedIn = true
                     if !item.models.isEmpty {

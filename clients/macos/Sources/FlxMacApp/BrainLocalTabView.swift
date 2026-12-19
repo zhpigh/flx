@@ -14,7 +14,7 @@ extension FlxBrainSettingsUI {
         var readyBrands: Set<String> = []
         for ep in locals {
             readyBrands.insert((ep.brandIconId ?? ep.provider).lowercased())
-            readyBrands.insert(ep.provider.lowercased())
+            readyBrands.insert(_flxLow(ep.provider))
         }
         var uninstalled: [(String, String)] = []
         for t in knownLocalTools where !readyBrands.contains(t.1) {
@@ -25,20 +25,18 @@ extension FlxBrainSettingsUI {
         if locals.isEmpty {
             blocks.append(
                 _bh(10, [
-                    flxUi(loc, "brain.local.empty", 12, .regular, p.textSecondary).flxWrap(),
+                    p.u(loc, _Uk.brain_local_empty, _fs(24, 0, 22, 2)),
                     flxSpacer(6),
-                    CraftBorderedButton(title: loc.ui("brain.scan_local_tools"), height: 26, horizontalPadding: 10, palette: p) {
-                        flxTask { await vm.scanLocalBrainTools() }
-                    }
-                ]).flxPad(14).craftElevatedCard(palette: p)
+                    p.ubt(loc, _Uk.brain_scan_local_tools, nil, _bf(26, 10, 24, false, false)) { await vm.scanLocalBrainTools() }
+                ]).flxCard(p, 14, 14)
             )
         } else {
             var rows: [AnyView] = []
             for (idx, ep) in locals.enumerated() {
-                if idx > 0 { rows.append(flxDivider(p.hairline).flxPadH(12)) }
+                if idx > 0 { rows.append(p.div().flxPadH(12)) }
                 rows.append(localToolLiveRow(ep, vm: vm, loc: loc, p: p))
             }
-            blocks.append(flxVList(spacing: 0, rows).craftElevatedCard(palette: p))
+            blocks.append(flxVC(0, rows).flxCard(p))
         }
 
         if !uninstalled.isEmpty {
@@ -57,10 +55,10 @@ extension FlxBrainSettingsUI {
         let expanded = vm.brainState.expandedToolId == ep.id
         let isProbing = vm.brainState.probingEndpointIds.contains(ep.id)
         var titleItems: [AnyView] = [flxText(title, 13.5, .medium, ep.enabled ? p.textPrimary : p.textTertiary).flxLineLimit(1)]
-        if !ep.enabled { titleItems.append(_bPill(loc.ui("brain.action.disabled_badge"), p, h: 17)) }
+        if !ep.enabled { titleItems.append(_bPill(loc.ui(_Uk.brain_action_disabled_badge), p, h: 17)) }
         let priControl: AnyView = isPri
-            ? _bPill(loc.ui("brain.primary.badge"), p, h: 24)
-            : CraftBorderedButton(title: loc.ui("brain.primary.set"), height: 26, horizontalPadding: 9, palette: p, disabled: !ep.enabled) {
+            ? _bPill(loc.ui(_Uk.brain_primary_badge), p, h: 24)
+            : p.ub(loc, _Uk.brain_primary_set, nil, _bf(26, 9, 24, false, !ep.enabled)) {
                 vm.setBrainPrimary(ep.id)
             }
         let header = _bh(8, [
@@ -69,12 +67,9 @@ extension FlxBrainSettingsUI {
             _bv(2, [_bh(6, titleItems), _bh(4, subItems)]),
             flxSpacer(4),
             priControl,
-            CraftBorderedButton(
-                title: loc.ui(isProbing ? "brain.action.probing" : "brain.action.probe"),
-                height: 26, horizontalPadding: 8, palette: p, disabled: isProbing || !ep.enabled
-            ) { flxTask { await vm.probeBrainEndpointSpeed(endpointId: ep.id) } },
+            p.bt(loc.ui(isProbing ? "brain.action.probing" : "brain.action.probe"), nil, _bf(26, 8, 24, false, isProbing || !ep.enabled)) { await vm.probeBrainEndpointSpeed(endpointId: ep.id) },
             brainEndpointMoreMenu(ep, isPrimary: isPri, vm: vm, loc: loc, p: p),
-            _flxPlainBtn(flxIcon(expanded ? "chevron.down" : "chevron.right", 10.5, .medium, p.textTertiary).flxFrame(width: 22, height: 26)) {
+            _flxPlainBtn(p.ic(expanded ? "chevron.down" : "chevron.right", _fs(21, 1, 23)).flxFrame(width: 22, height: 26)) {
                 vm.brainState.expandedToolId = expanded ? nil : ep.id; vm.brainState.notifyChange()
             }
         ]).flxPad(12, 10)
@@ -83,7 +78,7 @@ extension FlxBrainSettingsUI {
             sections.append(brainPendingDeleteBar(ep, vm: vm, loc: loc, p: p).flxPad(12, 6))
         }
         if expanded {
-            sections.append(flxDivider(p.hairline).flxPadH(12))
+            sections.append(p.div().flxPadH(12))
             sections.append(drawer())
         }
         return _bv(0, sections)
@@ -95,11 +90,11 @@ extension FlxBrainSettingsUI {
         let speedStr = BrainSpeedFormatter.formatSpeed(ttftMs: selMod?.ttftMs, tokPerSec: selMod?.tokPerSec, localeStore: loc)
         let modelPart: String = selMod?.displayName
             ?? ((ep.selectedModelId?.isEmpty == false) ? ep.selectedModelId : nil)
-            ?? ((ep.isLocalOfflineCapable && !ep.models.isEmpty) ? loc.ui("brain.local.models_count", params: ["count": "\(ep.models.count)"]) : loc.ui("brain.local.logged_in"))
+            ?? ((ep.isLocalOfflineCapable && !ep.models.isEmpty) ? loc.ui(_Uk.brain_local_models_count, "count", "\(ep.models.count)") : loc.ui(_Uk.brain_local_logged_in))
         let subItems: [AnyView] = [
-            flxText(modelPart, 11, .regular, p.textSecondary).flxLineLimit(1),
-            flxText("·", 11, .regular, p.textTertiary),
-            flxNumericText(speedStr, 11, .regular, p.textSecondary).flxLineLimit(1)
+            p.t(modelPart, _fs(22, 0, 22, 1)),
+            p.t("·", _fs(22, 0, 23)),
+            p.n(speedStr, _fs(22, 0, 22, 1))
         ]
         return endpointLiveRowShell(
             ep, title: cleanBrandName(ep.displayName, provider: ep.provider),
@@ -112,22 +107,22 @@ extension FlxBrainSettingsUI {
     @inline(never)
     private static func localToolExpandedDrawer(_ ep: BrainEndpointEntry, vm: AppViewModel, loc: GlobalLocaleStore, p: FlxCraftPalette) -> AnyView {
         let cfg = vm.brainState.config
-        let currentModelLabel = ep.selectedModel?.displayName ?? ep.selectedModelId ?? loc.ui("brain.action.select_model")
+        let currentModelLabel = ep.selectedModel?.displayName ?? ep.selectedModelId ?? loc.ui(_Uk.brain_action_select_model)
         let menuItems: [BrainMenuEntry] = ep.models.isEmpty
-            ? [BrainMenuEntry(loc.ui("brain.action.edit")) { vm.beginEditingBrainEndpoint(ep.id) }]
+            ? [BrainMenuEntry(loc.ui(_Uk.brain_action_edit)) { vm.beginEditingBrainEndpoint(ep.id) }]
             : ep.models.map { mod in BrainMenuEntry(mod.displayName) { vm.selectBrainModel(endpointId: ep.id, modelId: mod.id) } }
         let modelMenu = brainDropdownMenu(title: currentModelLabel, items: menuItems, height: 26, fullWidth: false, palette: p)
 
         var items: [AnyView] = [
             _bh(8, [
-                flxUi(loc, "brain.local.model_label", 11.5, .medium, p.textSecondary),
+                p.u(loc, _Uk.brain_local_model_label, _fs(23, 1, 22)),
                 flxSpacer(4),
                 modelMenu,
-                CraftBorderedButton(title: loc.ui("brain.action.edit"), height: 26, horizontalPadding: 9, palette: p) {
+                p.ub(loc, _Uk.brain_action_edit, nil, _bf(26, 9, 24, false, false)) {
                     vm.beginEditingBrainEndpoint(ep.id)
                 }
             ]),
-            flxDivider(p.hairline),
+            p.div(),
             accountSlotsSection(ep, isCloud: false, quotaFailover: cfg.quotaFailoverEnabled, vm: vm, loc: loc, p: p)
         ]
         if let stKey = BrainSpeedFormatter.statusCopyKey(for: ep.selectedModel?.benchStatus) {
@@ -135,9 +130,9 @@ extension FlxBrainSettingsUI {
             items.insert(
                 _bh(6, [
                     CraftStatusDot(color: brainBenchDotColor(ep.selectedModel?.benchStatus, palette: p), size: 6),
-                    flxUi(loc, stKey, 11, .medium, p.textSecondary),
-                    flxText("·", 11, .regular, p.textTertiary),
-                    flxNumericText(speed, 11, .regular, p.textSecondary)
+                    p.u(loc, stKey, _fs(22, 1, 22)),
+                    p.t("·", _fs(22, 0, 23)),
+                    p.n(speed, _fs(22, 0, 22))
                 ]),
                 at: 1
             )
@@ -157,15 +152,12 @@ extension FlxBrainSettingsUI {
         let addingHere = vm.brainState.newSlotEndpointId == ep.id
         var rows: [AnyView] = [
             _bh(8, [
-                flxUi(loc, "brain.account.auto_switch", 11.5, .medium, p.textSecondary),
+                p.u(loc, _Uk.brain_account_auto_switch, _fs(23, 1, 22)),
                 CraftToggleSwitch(isOn: quotaFailover, activeColor: p.accent, palette: p, compact: true) {
                     vm.setBrainQuotaFailover($0)
                 },
                 flxSpacer(4),
-                CraftBorderedButton(
-                    title: loc.ui(isCloud ? "brain.account.add_backup_key" : "brain.account.add"),
-                    height: 24, horizontalPadding: 8, palette: p
-                ) {
+                p.b(loc.ui(isCloud ? "brain.account.add_backup_key" : "brain.account.add"), nil, _bf(24, 8, 24, false, false)) {
                     vm.brainState.newSlotEndpointId = addingHere ? nil : ep.id
                     vm.brainState.newSlotLabelInput = ""
                     vm.brainState.newSlotSecretInput = ""
@@ -175,12 +167,12 @@ extension FlxBrainSettingsUI {
         ]
         if addingHere {
             var inputRow: [AnyView] = [
-                brainInputField(loc.ui("brain.account.label_placeholder"), text: brainBind(vm, \.newSlotLabelInput), height: 26, palette: p)
+                brainInputField(loc.ui(_Uk.brain_account_label_placeholder), text: brainBind(vm, \.newSlotLabelInput), height: 26, palette: p)
             ]
             if isCloud {
-                inputRow.append(brainInputField(loc.ui("brain.cloud.key_placeholder"), text: brainBind(vm, \.newSlotSecretInput), secure: true, height: 26, palette: p))
+                inputRow.append(brainInputField(loc.ui(_Uk.brain_cloud_key_placeholder), text: brainBind(vm, \.newSlotSecretInput), secure: true, height: 26, palette: p))
             }
-            inputRow.append(CraftPrimaryButton(title: loc.ui("brain.action.save"), height: 26, horizontalPadding: 10, fontSize: 11.5, palette: p) {
+            inputRow.append(p.upb(loc, _Uk.brain_action_save, nil, _bf(26, 10, 23, false, false)) {
                 _ = vm.addBrainAccountSlot(
                     endpointId: ep.id,
                     label: vm.brainState.newSlotLabelInput,
@@ -192,26 +184,26 @@ extension FlxBrainSettingsUI {
         for slot in ep.accountSlots {
             let dotColor: Color = slot.state == "active" ? p.statusGreen : (slot.state == "cooldown" ? p.statusAmber : p.textTertiary)
             let stateText: String = {
-                if slot.state == "active" { return loc.ui("brain.account.active") }
+                if slot.state == "active" { return loc.ui(_Uk.brain_account_active) }
                 if slot.state == "cooldown" {
                     let t = BrainSpeedFormatter.formatCooldownTime(untilEpochMs: slot.cooldownUntilMs)
-                    return loc.ui("brain.account.cooldown", params: ["time": t.isEmpty ? "—" : t])
+                    return loc.ui(_Uk.brain_account_cooldown, "time", t.isEmpty ? "—" : t)
                 }
-                return loc.ui("brain.account.standby")
+                return loc.ui(_Uk.brain_account_standby)
             }()
             var sItems: [AnyView] = [
                 CraftStatusDot(color: dotColor),
-                flxText(slot.label, 11.5, .medium, p.textPrimary).flxLineLimit(1),
-                flxText(stateText, 11, .regular, p.textSecondary).flxLineLimit(1),
+                p.t(slot.label, _fs(23, 1, 21, 1)),
+                p.t(stateText, _fs(22, 0, 22, 1)),
                 flxSpacer(4)
             ]
             if slot.state != "active" {
-                sItems.append(CraftBorderedButton(title: loc.ui("brain.local.switch_account"), height: 22, horizontalPadding: 8, palette: p) {
+                sItems.append(p.ub(loc, _Uk.brain_local_switch_account, nil, _bf(22, 8, 24, false, false)) {
                     vm.switchBrainAccountSlot(endpointId: ep.id, slotId: slot.slotId)
                 })
             }
             if ep.accountSlots.count > 1 {
-                sItems.append(CraftBorderedButton(title: loc.ui("brain.account.remove"), destructive: true, height: 22, horizontalPadding: 7, palette: p) {
+                sItems.append(p.ub(loc, _Uk.brain_account_remove, nil, _bf(22, 7, 24, true, false)) {
                     vm.removeBrainAccountSlot(endpointId: ep.id, slotId: slot.slotId)
                 })
             }
@@ -224,20 +216,20 @@ extension FlxBrainSettingsUI {
     private static func uninstalledLocalDisclosure(_ items: [(String, String)], vm: AppViewModel, loc: GlobalLocaleStore, p: FlxCraftPalette) -> AnyView {
         let open = vm.brainState.uninstalledExpanded
         let hdr = brainDisclosureHeader(
-            loc.ui("brain.local.uninstalled_header", params: ["count": "\(items.count)"]),
+            loc.ui(_Uk.brain_local_uninstalled_header, "count", "\(items.count)"),
             open: open, padH: 14, padV: 10, p
         ) {
             vm.brainState.uninstalledExpanded.toggle(); vm.brainState.notifyChange()
         }
-        guard open else { return hdr.craftElevatedCard(palette: p) }
-        var rows: [AnyView] = [hdr, flxDivider(p.hairline).flxPadH(12)]
+        guard open else { return hdr.flxCard(p) }
+        var rows: [AnyView] = [hdr, p.div().flxPadH(12)]
         for t in items {
             rows.append(_bh(10, [
                 brainBrandBadge(t.1, fallbackSymbol: "terminal", boxSize: 24, iconSize: 15, palette: p).flxOpacity(0.5),
-                flxText(t.0, 12, .medium, p.textSecondary),
+                p.t(t.0, _fs(24, 1, 22)),
                 flxSpacer()
             ]).flxPad(14, 5))
         }
-        return _bv(2, rows).flxPad(.bottom, 6).craftElevatedCard(palette: p)
+        return _bv(2, rows).flxPad(.bottom, 6).flxCard(p)
     }
 }

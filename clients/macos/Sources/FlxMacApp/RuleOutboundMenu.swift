@@ -9,7 +9,7 @@ import UniformTypeIdentifiers
 /// `RulesPageView` and `AddRuleSheetView`.
 enum RuleVisuals {
     static func serviceSymbol(for packId: String) -> String {
-        switch packId.lowercased() {
+        switch _flxLow(packId) {
         case "gemini", "openai", "claude": return "sparkles"
         case "tiktok", "netflix", "youtube": return "play.rectangle"
         case "github": return "chevron.left.forwardslash.chevron.right"
@@ -68,7 +68,7 @@ func buildRuleOutboundMenuItems(
                 quick.append(sel)
             }
             for opt in quick { items.append(entry(opt)) }
-            items.append(.sub(localeStore.ui("rules.target.section_nodes"), icon: "server.rack", specific.map(entry)))
+            items.append(.sub(localeStore.ui(_Uk.rules_target_section_nodes), icon: "server.rack", specific.map(entry)))
         }
     }
     return items
@@ -77,131 +77,90 @@ func buildRuleOutboundMenuItems(
 /// Crisp, Lux-compliant row for a single persistent four-layer routing rule:
 /// - Zero exposed trash buttons: Edit / Move Up / Move Down / Delete live cleanly inside hover `···` + `.contextMenu`
 /// - Subtle drag handle on hover + `.onDrag` / `.onDrop` priority reordering
-struct RuleRowView: View {
-    let rule: UserRuleView
-    let isFirst: Bool
-    let isLast: Bool
-    let isDropTargeted: Bool
-    @ObservedObject var viewModel: AppViewModel
-    let palette: FlxCraftPalette
-    @ObservedObject var localeStore: GlobalLocaleStore
+@MainActor @inline(never)
+func RuleRowView(
+    rule: UserRuleView,
+    isFirst: Bool,
+    isLast: Bool,
+    isDropTargeted: Bool,
+    viewModel: AppViewModel,
+    palette: FlxCraftPalette,
+    localeStore: GlobalLocaleStore
+) -> AnyView {
+    let title = RuleTargetFormatter.humanRuleTitle(for: rule, servicePacks: viewModel.servicePacks, localeStore: localeStore)
+    let targetLabel = viewModel.humanizedRuleOutboundLabel(for: rule.outbound)
+    let mut = viewModel.isMutatingRule
+    let actionItems: [FlxMenuItem] = [
+        .item(localeStore.ui(_Uk.rules_ctx_edit), icon: "pencil", disabled: mut) { viewModel.openEditRuleSheet(rule) },
+        .item(localeStore.ui(_Uk.rules_ctx_move_up), icon: "arrow.up", disabled: isFirst || mut) { flxTask { await viewModel.moveRule(id: rule.id, by: -1) } },
+        .item(localeStore.ui(_Uk.rules_ctx_move_down), icon: "arrow.down", disabled: isLast || mut) { flxTask { await viewModel.moveRule(id: rule.id, by: 1) } },
+        .divider,
+        .item(localeStore.ui(_Uk.rules_ctx_delete), icon: "trash", destructive: true, disabled: mut) { flxTask { await viewModel.deleteRule(id: rule.id) } }
+    ]
+    let outItems = buildRuleOutboundMenuItems(viewModel: viewModel, localeStore: localeStore, currentTarget: rule.outbound, showRttHint: true) { nextOutbound in
+        flxTask { await viewModel.updateRuleOutbound(id: rule.id, outbound: nextOutbound) }
+    }
+    let icon = _ruleRowLeadingIcon(rule: rule, palette: palette)
+    let subtitle = _ruleRowSubtitle(rule: rule, localeStore: localeStore)
+    let capsuleColor: Color = !rule.enabled ? palette.textTertiary : (_flxLow(rule.outbound) == "reject" ? palette.statusRed : (_flxLow(rule.outbound) == "direct" ? palette.textSecondary : palette.textPrimary))
 
-    @State private var isHovered: Bool = false
-    @State private var isMenuHovered: Bool = false
-
-    var body: AnyView {
-        let title = RuleTargetFormatter.humanRuleTitle(for: rule, servicePacks: viewModel.servicePacks, localeStore: localeStore)
-        let targetLabel = viewModel.humanizedRuleOutboundLabel(for: rule.outbound)
-        let actionItems = buildRuleActionMenuItems()
-        let outItems = buildRuleOutboundMenuItems(viewModel: viewModel, localeStore: localeStore, currentTarget: rule.outbound, showRttHint: true) { nextOutbound in
-            flxTask { await viewModel.updateRuleOutbound(id: rule.id, outbound: nextOutbound) }
-        }
-        return flxHList(spacing: 10, [
-            flxIcon("line.3.horizontal", 10, .medium, palette.textTertiary).flxFrame(width: 12).flxOpacity(isHovered ? 0.85 : 0.22),
-            leadingIcon.flxFrame(width: 22, height: 22),
-            flxVL(2, [
-                flxText(title, 12.5, .medium, rule.enabled ? palette.textPrimary : palette.textTertiary).flxLineLimit(1, trunc: .middle),
-                flxText(subtitleText, 11, .regular, palette.textSecondary).flxLineLimit(1)
-            ]),
+    return _flxIntState(0) { st in
+        let isHovered = (st.wrappedValue & 1) != 0
+        let isMenuHovered = (st.wrappedValue & 2) != 0
+        let rowFill: Color = isDropTargeted ? palette.accent.opacity(palette.isDark ? 0.14 : 0.09) : (isHovered ? palette.rowHoverFill : .clear)
+        return flxHL(10, [
+            palette.ic("line.3.horizontal", _fs(20, 1, 23)).flxFrame(width: 12).flxOpacity(isHovered ? 0.85 : 0.22),
+            icon.flxFrame(width: 22, height: 22),
+            flxV2(2, flxText(title, 12.5, .medium, rule.enabled ? palette.textPrimary : palette.textTertiary).flxLineLimit(1, trunc: .middle), palette.t(subtitle, _fs(22, 0, 22, 1))),
             flxSpacer(8),
             flxMenu(actionItems, label: flxIcon("ellipsis", 11.5, .medium, isMenuHovered ? palette.textPrimary : palette.textSecondary)
                 .flxFrame(width: 24, height: 24).craftBg(isMenuHovered ? palette.rowSelectedFill : .clear, radius: 6).flxShapeRR(6), fixed: true)
-            .flxHelp(localeStore.ui("rules.row_actions_help")).flxOpacity(isHovered || isMenuHovered ? 1 : 0).flxHover { isMenuHovered = $0 },
-            flxMenu(outItems, label: flxText(targetLabel, 11.5, .medium, capsuleTextColor).flxLineLimit(1), hiddenIndicator: false, fixed: true)
-                .flxPadH(9).flxFrame(height: 24).craftBoxSurface(fill: palette.badgeFill, border: palette.badgeBorder, radius: 12),
-            CraftToggleSwitch(isOn: rule.enabled, activeColor: palette.accent, palette: palette, compact: true, disabled: viewModel.isMutatingRule, accessibilityLabel: title) { next in
+            .flxHelp(localeStore.ui(_Uk.rules_row_actions_help)).flxOpacity(isHovered || isMenuHovered ? 1 : 0).flxHover { _flxSetBit(st, 2, $0) },
+            flxMenu(outItems, label: flxText(targetLabel, 11.5, .medium, capsuleColor).flxLineLimit(1), hiddenIndicator: false, fixed: true)
+                .flxPill(palette, 24, 9, 17, 18, 12),
+            CraftToggleSwitch(isOn: rule.enabled, activeColor: palette.accent, palette: palette, compact: true, disabled: mut, accessibilityLabel: title) { next in
                 flxTask { await viewModel.toggleRule(id: rule.id, enabled: next) }
             }
         ])
         .flxPad(6, 8)
         .craftBoxSurface(fill: rowFill, border: isDropTargeted ? palette.accent.opacity(0.75) : .clear, radius: 7, lineWidth: isDropTargeted ? 1.0 : 0)
-        .flxShapeRR(7).flxHover { isHovered = $0 }.flxContextMenu(actionItems)
+        .flxShapeRR(7).flxHover { _flxSetBit(st, 1, $0) }.flxContextMenu(actionItems)
     }
+}
 
-    private func buildRuleActionMenuItems() -> [FlxMenuItem] {
-        let mut = viewModel.isMutatingRule
-        return [
-            .item(localeStore.ui("rules.ctx_edit"), icon: "pencil", disabled: mut) { viewModel.openEditRuleSheet(rule) },
-            .item(localeStore.ui("rules.ctx_move_up"), icon: "arrow.up", disabled: isFirst || mut) { flxTask { await viewModel.moveRule(id: rule.id, by: -1) } },
-            .item(localeStore.ui("rules.ctx_move_down"), icon: "arrow.down", disabled: isLast || mut) { flxTask { await viewModel.moveRule(id: rule.id, by: 1) } },
-            .divider,
-            .item(localeStore.ui("rules.ctx_delete"), icon: "trash", destructive: true, disabled: mut) { flxTask { await viewModel.deleteRule(id: rule.id) } }
-        ]
+@MainActor @inline(never)
+private func _ruleRowLeadingIcon(rule: UserRuleView, palette: FlxCraftPalette) -> AnyView {
+    func sym(_ name: String) -> AnyView {
+        flxZList([flxRR(6).fill(palette.badgeFill).flxFrame(width: 22, height: 22), palette.ic(name, _fs(22, 1, 22))])
     }
-
-    private var rowFill: Color {
-        if isDropTargeted {
-            return palette.accent.opacity(palette.isDark ? 0.14 : 0.09)
+    switch _flxLow(rule.conditionType) {
+    case "app_process":
+        if let nsImg = InstalledAppsScanner.icon(forAppIdentifier: rule.conditionValue) {
+            return AnyView(Image(nsImage: nsImg).resizable().interpolation(.high).aspectRatio(contentMode: .fit).flxFrame(width: 18, height: 18))
         }
-        return isHovered ? palette.rowHoverFill : .clear
-    }
-
-    private var leadingIcon: AnyView {
-        switch rule.conditionType.lowercased() {
-        case "app_process":
-            if let nsImg = InstalledAppsScanner.icon(forAppIdentifier: rule.conditionValue) {
-                return AnyView(Image(nsImage: nsImg)
-                    .resizable()
-                    .interpolation(.high)
-                    .aspectRatio(contentMode: .fit)
-                    .flxFrame(width: 18, height: 18))
-            }
-            return AnyView(symbolBadge("app"))
-        case "service_pack":
-            return AnyView(symbolBadge(RuleVisuals.serviceSymbol(for: rule.conditionValue)))
-        case "api_endpoint":
-            return AnyView(symbolBadge(RuleTargetFormatter.isMagicDnsRule(rule) ? "dot.radiowaves.left.and.right" : "point.3.connected.trianglepath.dotted"))
-        case "process_and_target":
-            if let proc = rule.process,
-               let nsImg = InstalledAppsScanner.icon(forAppIdentifier: proc) {
-                return AnyView(Image(nsImage: nsImg)
-                    .resizable()
-                    .interpolation(.high)
-                    .aspectRatio(contentMode: .fit)
-                    .flxFrame(width: 18, height: 18))
-            }
-            return AnyView(symbolBadge("app.badge"))
-        case "ip_cidr":
-            return AnyView(symbolBadge("network"))
-        default:
-            return AnyView(symbolBadge(RuleTargetFormatter.isMagicDnsRule(rule) ? "dot.radiowaves.left.and.right" : "globe"))
+        return sym("app")
+    case "service_pack": return sym(RuleVisuals.serviceSymbol(for: rule.conditionValue))
+    case "api_endpoint": return sym(RuleTargetFormatter.isMagicDnsRule(rule) ? "dot.radiowaves.left.and.right" : "point.3.connected.trianglepath.dotted")
+    case "process_and_target":
+        if let proc = rule.process, let nsImg = InstalledAppsScanner.icon(forAppIdentifier: proc) {
+            return AnyView(Image(nsImage: nsImg).resizable().interpolation(.high).aspectRatio(contentMode: .fit).flxFrame(width: 18, height: 18))
         }
+        return sym("app.badge")
+    case "ip_cidr": return sym("network")
+    default: return sym(RuleTargetFormatter.isMagicDnsRule(rule) ? "dot.radiowaves.left.and.right" : "globe")
     }
+}
 
-    @inline(never)
-    private func symbolBadge(_ systemName: String) -> AnyView {
-        flxZList([flxRR(6).fill(palette.badgeFill).flxFrame(width: 22, height: 22), flxIcon(systemName, 11, .medium, palette.textSecondary)])
-    }
-
-    private var subtitleText: String {
-        if RuleTargetFormatter.isMagicDnsRule(rule) {
-            return RuleTargetFormatter.magicDnsSubtitle(for: rule, localeStore: localeStore)
-        }
-        switch rule.conditionType.lowercased() {
-        case "service_pack":
-            return localeStore.ui("rules.subtitle_service")
-        case "app_process":
-            return localeStore.ui(
-                (rule.includeChildren ?? true) ? "rules.subtitle_app_children" : "rules.subtitle_app"
-            )
-        case "api_endpoint":
-            return localeStore.ui("rules.subtitle_api_endpoint")
-        case "process_and_target":
-            return localeStore.ui("rules.subtitle_process_target")
-        case "ip_cidr":
-            return localeStore.ui("rules.subtitle_cidr")
-        default:
-            return localeStore.ui("rules.subtitle_domain")
-        }
-    }
-
-    private var capsuleTextColor: Color {
-        guard rule.enabled else { return palette.textTertiary }
-        switch rule.outbound.lowercased() {
-        case "reject": return palette.statusRed
-        case "direct": return palette.textSecondary
-        default: return palette.textPrimary
-        }
+@MainActor
+private func _ruleRowSubtitle(rule: UserRuleView, localeStore: GlobalLocaleStore) -> String {
+    if RuleTargetFormatter.isMagicDnsRule(rule) { return RuleTargetFormatter.magicDnsSubtitle(for: rule, localeStore: localeStore) }
+    switch _flxLow(rule.conditionType) {
+    case "service_pack": return localeStore.ui(_Uk.rules_subtitle_service)
+    case "app_process": return localeStore.ui((rule.includeChildren ?? true) ? "rules.subtitle_app_children" : "rules.subtitle_app")
+    case "api_endpoint": return localeStore.ui(_Uk.rules_subtitle_api_endpoint)
+    case "process_and_target": return localeStore.ui(_Uk.rules_subtitle_process_target)
+    case "ip_cidr": return localeStore.ui(_Uk.rules_subtitle_cidr)
+    default: return localeStore.ui(_Uk.rules_subtitle_domain)
     }
 }
 

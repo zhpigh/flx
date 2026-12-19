@@ -136,7 +136,7 @@ struct SettingsView: View {
             ]).flxPadH(10).flxFrame(height: 24).craftCapsuleSurface(fill: p.cardSurface, border: p.cardBorder, lineWidth: 0.5))
         }
         return flxScroll(.vertical, indicators: false,
-            flxVL(18, [flxHL(8, hdr), activeSectionContent(p)])
+            flxV2(18, flxHL(8, hdr), activeSectionContent(p))
                 .flxFlexFrame(maxWidth: 620, alignment: .leading)
                 .flxPad(EdgeInsets(top: 36, leading: 24, bottom: 36, trailing: 24))
                 .flxFlexFrame(maxWidth: .infinity, alignment: .center)
@@ -169,15 +169,10 @@ struct SettingsView: View {
         let navRows = viewModel.visibleSettingsSections.map { sidebarItemButton($0, palette: p) }
         let effectiveWidth = localeStore.direction == .rtl ? Self.rtlSidebarWidth : Self.sidebarWidth
         let sidebarFill = p.isDark ? Color(hex: 0x0F0F0F) : p.listColumn
-        return flxVL(0, [
-            flxUi(localeStore, "settings.title", 14, .semibold, p.textPrimary).flxTrack(-0.2)
-                .flxPad(EdgeInsets(top: 44, leading: 16, bottom: 10, trailing: 16)),
-            flxScroll(.vertical, indicators: false, flxVL(2, navRows).flxPadH(8))
-                .flxFill(),
-            flxDivider(p.hairline).flxPadH(14),
-            IcebergSettingsUI.cmdKFooter(viewModel: viewModel, localeStore: localeStore, palette: p)
-                .flxPad(EdgeInsets(top: 6, leading: 8, bottom: 10, trailing: 8))
-        ]).flxFrame(width: effectiveWidth).flxFlexFrame(maxHeight: .infinity).flxFillBg(sidebarFill)
+        return flxV4(0, flxUi(localeStore, "settings.title", 14, .semibold, p.textPrimary).flxTrack(-0.2)
+                .flxPad(EdgeInsets(top: 44, leading: 16, bottom: 10, trailing: 16)), flxScroll(.vertical, indicators: false, flxVL(2, navRows).flxPadH(8))
+                .flxFill(), flxDivider(p.hairline).flxPadH(14), IcebergSettingsUI.cmdKFooter(viewModel: viewModel, localeStore: localeStore, palette: p)
+                .flxPad(EdgeInsets(top: 6, leading: 8, bottom: 10, trailing: 8))).flxFrame(width: effectiveWidth).flxFlexFrame(maxHeight: .infinity).flxFillBg(sidebarFill)
     }
 
     private func sidebarItemButton(_ section: SettingsSection, palette p: FlxCraftPalette) -> AnyView {
@@ -213,7 +208,7 @@ struct SettingsView: View {
         }
         let card = flxVList(spacing: 0, stacked).craftElevatedCard(palette: p)
         guard let titleKey else { return card }
-        return flxVL(8, [flxUi(localeStore, titleKey, 11.5, .medium, p.textSecondary).flxPad(.leading, 4), card])
+        return flxV2(8, flxUi(localeStore, titleKey, 11.5, .medium, p.textSecondary).flxPad(.leading, 4), card)
     }
 
     /// General strictly contains 3 items: Appearance, Language, Launch at Login (`Sync to Other Apps` lives in `⌘K`).
@@ -227,15 +222,9 @@ struct SettingsView: View {
     private func labeledRow(icon: String, titleKey: String, hintKey: String? = nil, trailing: AnyView) -> AnyView {
         let p = palette
         let textPart: AnyView = hintKey.map { hk in
-            flxVL(2, [
-                flxUi(localeStore, titleKey, 13, .medium, p.textPrimary),
-                flxUi(localeStore, hk, 11, .regular, p.textTertiary).flxLineLimit(1)
-            ])
+            flxV2(2, flxUi(localeStore, titleKey, 13, .medium, p.textPrimary), flxUi(localeStore, hk, 11, .regular, p.textTertiary).flxLineLimit(1))
         } ?? flxUi(localeStore, titleKey, 13, .medium, p.textPrimary)
-        return flxHL(12, [
-            flxHList(spacing: 8, [flxIcon(icon, 13.5, .regular, p.textSecondary).flxFrame(width: 18), textPart]),
-            flxSpacer(12), trailing
-        ])
+        return flxH3(12, flxHList(spacing: 8, [flxIcon(icon, 13.5, .regular, p.textSecondary).flxFrame(width: 18), textPart]), flxSpacer(12), trailing)
     }
 
     private var themeRow: AnyView {
@@ -253,7 +242,7 @@ struct SettingsView: View {
         let options = localeStore.canonicalSelectorOptions
         let selectedCode = localeStore.canonicalLanguageCode
         let selectedLabel = localeStore.selectedLanguageDisplayLabel
-        let a11yTitle = localeStore.ui("prefs.language")
+        let a11yTitle = localeStore.ui(_Uk.prefs_language)
         let picker = flxHList(spacing: 8, [
             flxText(selectedLabel, 12.5, .medium, p.textPrimary).flxLineLimit(1, trunc: .tail),
             flxIcon("chevron.up.chevron.down", 10, .medium, p.textSecondary)
@@ -278,7 +267,7 @@ struct SettingsView: View {
         let p = palette
         var items: [AnyView] = [labeledRow(
             icon: "power.circle", titleKey: "settings.launch_at_login", hintKey: "settings.launch_at_login_hint",
-            trailing: CraftToggleSwitch(isOn: viewModel.launchAtLoginEnabled, activeColor: p.accent, palette: p, accessibilityLabel: localeStore.ui("settings.launch_at_login")) { next in
+            trailing: CraftToggleSwitch(isOn: viewModel.launchAtLoginEnabled, activeColor: p.accent, palette: p, accessibilityLabel: localeStore.ui(_Uk.settings_launch_at_login)) { next in
                 viewModel.requestLaunchAtLoginFromUI(next)
                 if viewModel.launchAtLoginStatusMessage == nil && viewModel.permissionCenter.activePrePrompt == nil { flashSavedBadge() }
             }

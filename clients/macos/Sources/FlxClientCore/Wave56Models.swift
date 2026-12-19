@@ -5,7 +5,7 @@ import Foundation
 // MARK: - Wave 5 Self-Heal Models (`flx-heal`)
 
 /// End-state truth for `heal.run` (never claims `.healthyVerified` before real bidirectional probe receipt).
-public enum HealState: String, Decodable, Equatable, Sendable {
+public enum HealState: String, Equatable, Sendable {
     case pendingVerify = "pending_verify"
     case connecting = "connecting"
     case healthyVerified = "healthy_verified"
@@ -19,25 +19,19 @@ public enum HealState: String, Decodable, Equatable, Sendable {
 }
 
 /// Ordered automatic protocol escalation tier matching `flx_heal::EscalationTier`.
-public enum EscalationTier: String, Decodable, Equatable, Sendable {
+public enum EscalationTier: String, Equatable, Sendable {
     case direct = "direct"
     case udpQuic = "udp_quic"
     case tcpTls = "tcp_tls"
     case relay443 = "relay443"
 
-    public init(from decoder: Decoder) throws {
-        let container = try decoder.singleValueContainer()
-        let raw = try container.decode(String.self).lowercased()
-        switch raw {
-        case "direct": self = .direct
-        case "udp_quic", "udp": self = .udpQuic
-        case "tcp_tls", "tls": self = .tcpTls
-        case "relay443", "relay_443", "relay": self = .relay443
-        default:
-            throw DecodingError.dataCorruptedError(
-                in: container,
-                debugDescription: "Unknown EscalationTier: \(raw)"
-            )
+    public static func parse(_ raw: String) -> EscalationTier? {
+        switch _flxLow(raw) {
+        case "direct": return .direct
+        case "udp_quic", "udp": return .udpQuic
+        case "tcp_tls", "tls": return .tcpTls
+        case "relay443", "relay_443", "relay": return .relay443
+        default: return nil
         }
     }
 
@@ -52,7 +46,7 @@ public enum EscalationTier: String, Decodable, Equatable, Sendable {
 }
 
 /// Audit record of each real probe attempt along the escalation ladder.
-public struct ProbeAttemptRecord: Decodable, FlxTestEquatable, Identifiable {
+public struct ProbeAttemptRecord: FlxJsonDecodable, FlxTestEquatable, Identifiable {
     public let candidate: String
     public let tier: EscalationTier
     public let protocolLabel: String
@@ -65,14 +59,14 @@ public struct ProbeAttemptRecord: Decodable, FlxTestEquatable, Identifiable {
 
     public var id: String { "\(tier.rawValue):\(candidate):\(protocolLabel)" }
 
-    public init(from decoder: Decoder) throws {
-        var d = try FlxDecodeBox(decoder)
-        candidate = d.reqStr("candidate"); tier = d.req("tier", .direct)
+    public init?(json: JSONValue) {
+        guard var d = FlxJsonBox(json), let t = d.optStr("tier").flatMap(EscalationTier.parse) else { return nil }
+        candidate = d.reqStr("candidate"); tier = t
         protocolLabel = d.reqStr("protocol_label"); ok = d.reqBool("ok")
-        rootCause = d.reqStr("root_cause"); rttMs = d.opt("rtt_ms")
-        throughputKbps = d.opt("throughput_kbps"); verifiedBytes = d.reqInt("verified_bytes")
+        rootCause = d.reqStr("root_cause"); rttMs = d.optU32("rtt_ms")
+        throughputKbps = d.optU32("throughput_kbps"); verifiedBytes = d.reqInt("verified_bytes")
         detail = d.reqStr("detail")
-        try d.finish()
+        guard d.ok else { return nil }
     }
 
     public init(
@@ -99,7 +93,7 @@ public struct ProbeAttemptRecord: Decodable, FlxTestEquatable, Identifiable {
 }
 
 /// Complete machine-readable healing report returned in `heal.run` facts (`facts.report`).
-public struct HealReport: Decodable, FlxTestEquatable {
+public struct HealReport: FlxJsonDecodable, FlxTestEquatable {
     public let target: String
     public let state: HealState
     public let detectedCauses: [String]
@@ -116,17 +110,17 @@ public struct HealReport: Decodable, FlxTestEquatable {
     public let killSwitchKeptArmed: Bool
     public let attempts: [ProbeAttemptRecord]
 
-    public init(from decoder: Decoder) throws {
-        var d = try FlxDecodeBox(decoder)
-        target = d.reqStr("target"); state = d.req("state", .failed)
+    public init?(json: JSONValue) {
+        guard var d = FlxJsonBox(json) else { return nil }
+        target = d.reqStr("target"); state = d.reqEnum("state", HealState.self, .failed)
         detectedCauses = d.reqArr("detected_causes"); winningCandidate = d.optStr("winning_candidate")
-        winningTier = d.opt("winning_tier"); winningProtocol = d.optStr("winning_protocol")
-        verifiedRttMs = d.opt("verified_rtt_ms"); verifiedThroughputKbps = d.opt("verified_throughput_kbps")
-        verifiedBidirectionalBytes = d.reqInt("verified_bidirectional_bytes"); effectiveMtu = d.opt("effective_mtu")
-        effectiveMss = d.opt("effective_mss"); captivePortalUrl = d.optStr("captive_portal_url")
+        winningTier = d.optStr("winning_tier").flatMap(EscalationTier.parse); winningProtocol = d.optStr("winning_protocol")
+        verifiedRttMs = d.optU32("verified_rtt_ms"); verifiedThroughputKbps = d.optU32("verified_throughput_kbps")
+        verifiedBidirectionalBytes = d.reqInt("verified_bidirectional_bytes"); effectiveMtu = d.optU16("effective_mtu")
+        effectiveMss = d.optU16("effective_mss"); captivePortalUrl = d.optStr("captive_portal_url")
         captivePortalAllowedDomain = d.optStr("captive_portal_allowed_domain"); killSwitchKeptArmed = d.reqBool("kill_switch_kept_armed")
-        attempts = d.req("attempts", [])
-        try d.finish()
+        attempts = d.reqList("attempts", ProbeAttemptRecord.self)
+        guard d.ok else { return nil }
     }
 
     public init(
@@ -167,7 +161,7 @@ public struct HealReport: Decodable, FlxTestEquatable {
 // MARK: - Wave 5 Universal Mesh Models (`flx-mesh`)
 
 /// End-state truth for every Mesh link (never claims Verified before real probe receipt).
-public enum MeshLinkTruth: String, Decodable, Equatable, Sendable {
+public enum MeshLinkTruth: String, Equatable, Sendable {
     case pendingVerify = "pending_verify"
     case connecting = "connecting"
     case directVerified = "direct_verified"
@@ -181,19 +175,19 @@ public enum MeshLinkTruth: String, Decodable, Equatable, Sendable {
 }
 
 /// Public summary of a sovereign Ed25519 peer identity.
-public struct PublicPeerIdentity: Decodable, FlxTestEquatable {
+public struct PublicPeerIdentity: FlxJsonDecodable, FlxTestEquatable {
     public let nodeId: String
     public let pubkeyHex: String
     public let pubkeyFingerprint: String
     public let hostname: String
     public let virtualIp: String
 
-    public init(from decoder: Decoder) throws {
-        var d = try FlxDecodeBox(decoder)
+    public init?(json: JSONValue) {
+        guard var d = FlxJsonBox(json) else { return nil }
         nodeId = d.reqStr("node_id"); pubkeyHex = d.reqStr("pubkey_hex")
         pubkeyFingerprint = d.reqStr("pubkey_fingerprint"); hostname = d.reqStr("hostname")
         virtualIp = d.reqStr("virtual_ip")
-        try d.finish()
+        guard d.ok else { return nil }
     }
 
     public init(
@@ -212,7 +206,7 @@ public struct PublicPeerIdentity: Decodable, FlxTestEquatable {
 }
 
 /// Live record of a discovered or configured Mesh peer (`mesh.peers`).
-public struct MeshPeerRecord: Decodable, FlxTestEquatable, Identifiable {
+public struct MeshPeerRecord: FlxJsonDecodable, FlxTestEquatable, Identifiable {
     public let identity: PublicPeerIdentity
     public let endpoints: [String]
     public let linkTruth: MeshLinkTruth
@@ -221,12 +215,12 @@ public struct MeshPeerRecord: Decodable, FlxTestEquatable, Identifiable {
 
     public var id: String { identity.nodeId }
 
-    public init(from decoder: Decoder) throws {
-        var d = try FlxDecodeBox(decoder)
-        identity = d.req("identity", PublicPeerIdentity(nodeId: "", pubkeyHex: "", pubkeyFingerprint: "", hostname: "", virtualIp: ""))
-        endpoints = d.reqArr("endpoints"); linkTruth = d.req("link_truth", .offline)
-        lastRttMs = d.opt("last_rtt_ms"); advertisedSubnets = d.reqArr("advertised_subnets")
-        try d.finish()
+    public init?(json: JSONValue) {
+        guard var d = FlxJsonBox(json), let idObj = d.reqObj("identity", PublicPeerIdentity.self) else { return nil }
+        identity = idObj
+        endpoints = d.reqArr("endpoints"); linkTruth = d.reqEnum("link_truth", MeshLinkTruth.self, .offline)
+        lastRttMs = d.optU32("last_rtt_ms"); advertisedSubnets = d.reqArr("advertised_subnets")
+        guard d.ok else { return nil }
     }
 
     public init(
@@ -245,7 +239,7 @@ public struct MeshPeerRecord: Decodable, FlxTestEquatable, Identifiable {
 }
 
 /// Allowed port rule inside `PortExposureAcl`.
-public struct PortExposureRule: Decodable, FlxTestEquatable, Identifiable {
+public struct PortExposureRule: FlxJsonDecodable, FlxTestEquatable, Identifiable {
     public let port: UInt16
     public let allowedPeers: [String]
     public let requirePeerSignature: Bool
@@ -260,10 +254,11 @@ public struct PortExposureRule: Decodable, FlxTestEquatable, Identifiable {
         Self.highRiskDefaultDeniedPorts.contains(port)
     }
 
-    public init(from decoder: Decoder) throws {
-        let c = try decoder.container(keyedBy: FlxKey.self)
-        port = try c.req("port"); allowedPeers = try c.req("allowed_peers")
-        requirePeerSignature = try c.req("require_peer_signature"); label = try c.req("label")
+    public init?(json: JSONValue) {
+        guard var d = FlxJsonBox(json) else { return nil }
+        port = d.reqU16("port"); allowedPeers = d.reqArr("allowed_peers")
+        requirePeerSignature = d.reqBool("require_peer_signature"); label = d.reqStr("label")
+        guard d.ok else { return nil }
     }
 
     public init(
@@ -280,7 +275,7 @@ public struct PortExposureRule: Decodable, FlxTestEquatable, Identifiable {
 }
 
 /// Advertised LAN subnet routed through a Mesh gateway peer (`Subnet Router`).
-public struct SubnetRoute: Decodable, FlxTestEquatable, Identifiable {
+public struct SubnetRoute: FlxJsonDecodable, FlxTestEquatable, Identifiable {
     public let cidr: String
     public let gatewayPeerId: String
     public let metric: UInt16
@@ -288,10 +283,11 @@ public struct SubnetRoute: Decodable, FlxTestEquatable, Identifiable {
 
     public var id: String { "\(cidr)->\(gatewayPeerId)" }
 
-    public init(from decoder: Decoder) throws {
-        let c = try decoder.container(keyedBy: FlxKey.self)
-        cidr = try c.req("cidr"); gatewayPeerId = try c.req("gateway_peer_id")
-        metric = try c.req("metric"); verified = try c.req("verified")
+    public init?(json: JSONValue) {
+        guard var d = FlxJsonBox(json) else { return nil }
+        cidr = d.reqStr("cidr"); gatewayPeerId = d.reqStr("gateway_peer_id")
+        metric = d.reqU16("metric"); verified = d.reqBool("verified")
+        guard d.ok else { return nil }
     }
 
     public init(cidr: String, gatewayPeerId: String, metric: UInt16 = 10, verified: Bool = false) {
@@ -303,15 +299,16 @@ public struct SubnetRoute: Decodable, FlxTestEquatable, Identifiable {
 }
 
 /// Encrypted Exit Node configuration (`flx_mesh::ExitNodeConfig`).
-public struct ExitNodeConfig: Decodable, FlxTestEquatable {
+public struct ExitNodeConfig: FlxJsonDecodable, FlxTestEquatable {
     public let peerId: String
     public let allowLanAccess: Bool
     public let state: MeshLinkTruth
 
-    public init(from decoder: Decoder) throws {
-        let c = try decoder.container(keyedBy: FlxKey.self)
-        peerId = try c.req("peer_id"); allowLanAccess = try c.req("allow_lan_access")
-        state = try c.req("state")
+    public init?(json: JSONValue) {
+        guard var d = FlxJsonBox(json) else { return nil }
+        peerId = d.reqStr("peer_id"); allowLanAccess = d.reqBool("allow_lan_access")
+        state = d.reqEnum("state", MeshLinkTruth.self, .offline)
+        guard d.ok else { return nil }
     }
 
     public init(peerId: String, allowLanAccess: Bool = true, state: MeshLinkTruth = .pendingVerify) {
@@ -322,7 +319,7 @@ public struct ExitNodeConfig: Decodable, FlxTestEquatable {
 }
 
 /// Read-only status snapshot emitted by `mesh.status` (`facts.mesh`).
-public struct MeshStatusSnapshot: Decodable, FlxTestEquatable {
+public struct MeshStatusSnapshot: FlxJsonDecodable, FlxTestEquatable {
     public let networkName: String
     public let magicDnsSuffix: String
     public let localNodeId: String
@@ -336,15 +333,15 @@ public struct MeshStatusSnapshot: Decodable, FlxTestEquatable {
     public let subnetRoutes: [SubnetRoute]
     public let exitNode: ExitNodeConfig?
 
-    public init(from decoder: Decoder) throws {
-        var d = try FlxDecodeBox(decoder)
+    public init?(json: JSONValue) {
+        guard var d = FlxJsonBox(json) else { return nil }
         networkName = d.reqStr("network_name"); magicDnsSuffix = d.reqStr("magic_dns_suffix")
         localNodeId = d.reqStr("local_node_id"); localPubkeyFingerprint = d.reqStr("local_pubkey_fingerprint")
-        localVirtualIp = d.reqStr("local_virtual_ip"); overallTruth = d.req("overall_truth", .offline)
+        localVirtualIp = d.reqStr("local_virtual_ip"); overallTruth = d.reqEnum("overall_truth", MeshLinkTruth.self, .offline)
         activeInterface = d.reqStr("active_interface"); suppressedLinkFlickers = d.reqU64("suppressed_link_flickers")
-        peerCount = d.reqInt("peer_count"); exposedPorts = d.req("exposed_ports", [])
-        subnetRoutes = d.req("subnet_routes", []); exitNode = d.opt("exit_node")
-        try d.finish()
+        peerCount = d.reqInt("peer_count"); exposedPorts = d.reqList("exposed_ports", PortExposureRule.self)
+        subnetRoutes = d.reqList("subnet_routes", SubnetRoute.self); exitNode = d.optObj("exit_node", ExitNodeConfig.self)
+        guard d.ok else { return nil }
     }
 
     public init(

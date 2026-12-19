@@ -311,50 +311,50 @@ public struct ActiveExitSummaryView: FlxTestEquatable {
     }
 }
 
-/// Consolidated Wave 30B + 31B UI state held in a single `@Published` slot on `AppViewModel`
-/// to keep Combine reflection metadata and Swift binary footprint minimal.
-public struct Wave3031State: Sendable {
-    public var isFeedbackSheetPresented: Bool = false
-    public var feedbackFromPendingCrash: Bool = false
-    public var pendingCrashNotice: CrashNoticeView? = nil
-    public var pendingCrashPreview: FeedbackPreviewData? = nil
-    public var feedbackPreview: FeedbackPreviewData? = nil
-    public var isLoadingFeedbackPreview: Bool = false
-    public var isSubmittingFeedback: Bool = false
-    public var feedbackError: String? = nil
-    public var lastFeedbackOutcome: FeedbackSubmitOutcome? = nil
+/// Consolidated Wave 30B + 31B UI state held in a single reference container on `AppViewModel`
+/// (eliminates giant struct value witnesses while preserving reactive `objectWillChange` notifications).
+public final class Wave3031State: @unchecked Sendable {
+    internal var onChange: (() -> Void)?
+    @inline(never) private func _n() { onChange?() }
+    private var _b: UInt32 = 0
+    @inline(__always) private func _g(_ i: UInt32) -> Bool { (_b & (1 << i)) != 0 }
+    @inline(never) private func _s(_ i: UInt32, _ v: Bool) { _n(); if v { _b |= (1 << i) } else { _b &= ~(1 << i) } }
 
-    public var outboundGroups: [OutboundGroupView] = []
-    public var isGroupSheetPresented: Bool = false
-    public var editingGroup: OutboundGroupView? = nil
-    public var draftGroupNodeIds: [String] = []
-    public var selectedNodeIdsForPool: Set<String> = []
-    public var isMutatingGroup: Bool = false
-
-    public var circles: [CircleItemView] = []
-    public var selectedCircleId: String = "personal"
-    public var circlePeersByCircleId: [String: [MeshPeerRecord]] = [:]
-    public var isNewCircleSheetPresented: Bool = false
-    public var isMutatingCircle: Bool = false
-    public var vpnShareNoticeCircleId: String? = nil
-
-    public var activeExits: ActiveExitSummaryView = .empty
-    public var masterSwitchInlineHint: MasterSwitchInlineHint? = nil
-    public var isApplyingRecommendedRules: Bool = false
-
+    public var isFeedbackSheetPresented: Bool { get { _g(0) } set { _s(0, newValue) } }
+    public var feedbackFromPendingCrash: Bool { get { _g(1) } set { _s(1, newValue) } }
+    public var pendingCrashNotice: CrashNoticeView? = nil { willSet { _n() } }
+    public var pendingCrashPreview: FeedbackPreviewData? = nil { willSet { _n() } }
+    public var feedbackPreview: FeedbackPreviewData? = nil { willSet { _n() } }
+    public var isLoadingFeedbackPreview: Bool { get { _g(2) } set { _s(2, newValue) } }
+    public var isSubmittingFeedback: Bool { get { _g(3) } set { _s(3, newValue) } }
+    public var feedbackError: String? = nil { willSet { _n() } }
+    public var lastFeedbackOutcome: FeedbackSubmitOutcome? = nil { willSet { _n() } }
+    public var outboundGroups: [OutboundGroupView] = [] { willSet { _n() } }
+    public var isGroupSheetPresented: Bool { get { _g(4) } set { _s(4, newValue) } }
+    public var editingGroup: OutboundGroupView? = nil { willSet { _n() } }
+    public var draftGroupNodeIds: [String] = [] { willSet { _n() } }
+    public var selectedNodeIdsForPool: Set<String> = [] { willSet { _n() } }
+    public var isMutatingGroup: Bool { get { _g(5) } set { _s(5, newValue) } }
+    public var circles: [CircleItemView] = [] { willSet { _n() } }
+    public var selectedCircleId: String = "personal" { willSet { _n() } }
+    public var circlePeersByCircleId: [String: [MeshPeerRecord]] = [:] { willSet { _n() } }
+    public var isNewCircleSheetPresented: Bool { get { _g(6) } set { _s(6, newValue) } }
+    public var isMutatingCircle: Bool { get { _g(7) } set { _s(7, newValue) } }
+    public var vpnShareNoticeCircleId: String? = nil { willSet { _n() } }
+    public var activeExits: ActiveExitSummaryView = .empty { willSet { _n() } }
+    public var masterSwitchInlineHint: MasterSwitchInlineHint? = nil { willSet { _n() } }
+    public var isApplyingRecommendedRules: Bool { get { _g(8) } set { _s(8, newValue) } }
     public init() {}
 }
 
 public enum Wave3031Slug {
-    private static let reserved: Set<String> = [
-        "localhost", "local", "flx", "mesh", "default", "all", "any", "system", "admin", "root", "direct", "reject"
-    ]
+    private static let reserved: Set<String> = _flxSet("localhost,local,flx,mesh,default,all,any,system,admin,root,direct,reject")
 
     /// Convert arbitrary localized display text into a strict 1..=32 ASCII `[a-z0-9-]` slug.
     public static func makeSlug(from displayName: String, prefix: String, existing: Set<String> = []) -> String {
         var out = ""
         var prevDash = false
-        for scalar in displayName.lowercased().unicodeScalars {
+        for scalar in _flxLow(displayName).unicodeScalars {
             if (scalar.value >= 97 && scalar.value <= 122) || (scalar.value >= 48 && scalar.value <= 57) {
                 out.unicodeScalars.append(scalar)
                 prevDash = false

@@ -53,7 +53,7 @@ public extension FlxRpcTransport {
         locale: String? = nil
     ) async -> ResponseEnvelope {
         var extra: [String: JSONValue] = [:]
-        if let relayUrl, !relayUrl.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+        if let relayUrl, !_flxTrim(relayUrl).isEmpty {
             extra["relay_url"] = .string(relayUrl)
         }
         if let ttlSecs, ttlSecs > 0 { extra["ttl_secs"] = .int(Int64(ttlSecs)) }

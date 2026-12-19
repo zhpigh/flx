@@ -42,7 +42,7 @@ public enum UserRuleConditionInput: Equatable, Sendable {
 }
 
 /// Wire view of a persistent user routing rule returned by `rules.list` / `rules.set`.
-public struct UserRuleView: Decodable, FlxTestEquatable, Identifiable {
+public struct UserRuleView: FlxJsonDecodable, FlxTestEquatable, Identifiable {
     public let id: String
     public let enabled: Bool
     public let conditionType: String
@@ -56,15 +56,15 @@ public struct UserRuleView: Decodable, FlxTestEquatable, Identifiable {
     public let outbound: String
     public let note: String?
 
-    public init(from decoder: Decoder) throws {
-        var d = try FlxDecodeBox(decoder)
+    public init?(json: JSONValue) {
+        guard var d = FlxJsonBox(json) else { return nil }
         id = d.reqStr("id"); enabled = d.reqBool("enabled")
-        host = d.optStr("host"); port = d.opt("port")
+        host = d.optStr("host"); port = d.optU16("port")
         process = d.optStr("process"); outbound = d.reqStr("outbound")
         note = d.optStr("note"); conditionType = d.reqStr("condition_type")
         conditionValue = d.reqStr("condition_value"); includeChildren = d.optBool("include_children")
         pathPrefix = d.optStr("path_prefix"); targetHost = d.optStr("target_host")
-        try d.finish()
+        guard d.ok else { return nil }
     }
 
     public init(
@@ -96,7 +96,7 @@ public struct UserRuleView: Decodable, FlxTestEquatable, Identifiable {
     }
 
     public func toConditionInput() -> UserRuleConditionInput {
-        switch conditionType.lowercased() {
+        switch _flxLow(conditionType) {
         case "service_pack":
             return .servicePack(id: conditionValue)
         case "app_process":
@@ -118,7 +118,7 @@ public struct UserRuleView: Decodable, FlxTestEquatable, Identifiable {
 }
 
 /// Wire summary of a built-in zero-regex service pack returned by `rules.list`.
-public struct ServicePackSummary: Decodable, FlxTestEquatable, Identifiable {
+public struct ServicePackSummary: FlxJsonDecodable, FlxTestEquatable, Identifiable {
     public let id: String
     public let displayName: String
     public let category: String
@@ -126,12 +126,12 @@ public struct ServicePackSummary: Decodable, FlxTestEquatable, Identifiable {
     public let domainCount: Int
     public let sampleDomains: [String]
 
-    public init(from decoder: Decoder) throws {
-        var d = try FlxDecodeBox(decoder)
+    public init?(json: JSONValue) {
+        guard var d = FlxJsonBox(json) else { return nil }
         id = d.reqStr("id"); displayName = d.reqStr("display_name")
         category = d.reqStr("category"); recommendedTarget = d.reqStr("recommended_target")
         domainCount = d.reqInt("domain_count"); sampleDomains = d.reqArr("sample_domains")
-        try d.finish()
+        guard d.ok else { return nil }
     }
 
     public init(
@@ -152,7 +152,7 @@ public struct ServicePackSummary: Decodable, FlxTestEquatable, Identifiable {
 }
 
 /// Wire summary of an auto-region or `auto:fastest` policy group returned by `rules.list`.
-public struct RegionGroupSummary: Decodable, FlxTestEquatable, Identifiable {
+public struct RegionGroupSummary: FlxJsonDecodable, FlxTestEquatable, Identifiable {
     public let target: String
     public let region: String
     public let nodeCount: Int
@@ -163,13 +163,13 @@ public struct RegionGroupSummary: Decodable, FlxTestEquatable, Identifiable {
 
     public var id: String { target }
 
-    public init(from decoder: Decoder) throws {
-        var d = try FlxDecodeBox(decoder)
+    public init?(json: JSONValue) {
+        guard var d = FlxJsonBox(json) else { return nil }
         target = d.reqStr("target"); region = d.reqStr("region")
         nodeCount = d.reqInt("node_count"); reachableCount = d.reqInt("reachable_count")
         fastestNode = d.optStr("fastest_node"); fastestRttMs = d.optU64("fastest_rtt_ms")
         candidates = d.reqArr("candidates")
-        try d.finish()
+        guard d.ok else { return nil }
     }
 
     public init(
@@ -192,25 +192,26 @@ public struct RegionGroupSummary: Decodable, FlxTestEquatable, Identifiable {
 }
 
 /// Decoded facts from `rules.list`.
-public struct RulesListResult: Decodable, FlxTestEquatable {
+public struct RulesListResult: FlxJsonDecodable, FlxTestEquatable {
     public let stateVersion: UInt64
     public let rules: [UserRuleView]
     public let nodePolicies: [String: NodePolicyView]
     public let servicePacks: [ServicePackSummary]
     public let regionGroups: [RegionGroupSummary]
 
-    public init(from decoder: Decoder) throws {
-        let c = try decoder.container(keyedBy: FlxKey.self)
-        self.stateVersion = try c.req("state_version")
-        self.rules = try c.opt("rules") ?? []
-        self.nodePolicies = try c.opt("node_policies") ?? [:]
-        self.servicePacks = try c.opt("service_packs") ?? []
-        self.regionGroups = try c.opt("region_groups") ?? []
+    public init?(json: JSONValue) {
+        guard var d = FlxJsonBox(json) else { return nil }
+        stateVersion = d.reqU64("state_version")
+        rules = d.list("rules", UserRuleView.self)
+        nodePolicies = d.objMap("node_policies", NodePolicyView.self)
+        servicePacks = d.list("service_packs", ServicePackSummary.self)
+        regionGroups = d.list("region_groups", RegionGroupSummary.self)
+        guard d.ok else { return nil }
     }
 }
 
 /// Decoded facts from `rules.set` (`upsert`, `delete`, `toggle`, `reorder`, `set_node_policy`, `delete_node_policy`).
-public struct RulesSetResult: Decodable, FlxTestEquatable {
+public struct RulesSetResult: FlxJsonDecodable, FlxTestEquatable {
     public let stateVersion: UInt64
     public let action: String
     public let ruleId: String?
@@ -223,20 +224,20 @@ public struct RulesSetResult: Decodable, FlxTestEquatable {
     public let rules: [UserRuleView]
     public let nodePolicies: [String: NodePolicyView]
 
-    public init(from decoder: Decoder) throws {
-        var d = try FlxDecodeBox(decoder)
-        self.stateVersion = d.reqU64("state_version"); self.action = d.reqStr("action")
-        self.ruleId = d.optStr("rule_id"); self.rule = d.opt("rule")
-        self.order = d.opt("order"); self.nodeName = d.optStr("node_name")
-        self.nodePolicy = d.opt("node_policy"); self.rulesCount = d.int("rules_count")
-        self.persisted = d.flag("persisted"); self.rules = d.opt("rules") ?? []
-        self.nodePolicies = d.opt("node_policies") ?? [:]
-        try d.finish()
+    public init?(json: JSONValue) {
+        guard var d = FlxJsonBox(json) else { return nil }
+        stateVersion = d.reqU64("state_version"); action = d.reqStr("action")
+        ruleId = d.optStr("rule_id"); rule = d.optObj("rule", UserRuleView.self)
+        order = d.optArr("order"); nodeName = d.optStr("node_name")
+        nodePolicy = d.optObj("node_policy", NodePolicyView.self); rulesCount = d.int("rules_count")
+        persisted = d.flag("persisted"); rules = d.list("rules", UserRuleView.self)
+        nodePolicies = d.objMap("node_policies", NodePolicyView.self)
+        guard d.ok else { return nil }
     }
 }
 
 /// Decoded facts from `rules.test`.
-public struct RulesTestResult: Decodable, FlxTestEquatable {
+public struct RulesTestResult: FlxJsonDecodable, FlxTestEquatable {
     public let stateVersion: UInt64
     public let inputTarget: String
     public let canonicalHost: String
@@ -254,17 +255,17 @@ public struct RulesTestResult: Decodable, FlxTestEquatable {
     public let failClosedReason: String?
     public let fallbackCandidates: [String]
 
-    public init(from decoder: Decoder) throws {
-        var d = try FlxDecodeBox(decoder)
+    public init?(json: JSONValue) {
+        guard var d = FlxJsonBox(json) else { return nil }
         stateVersion = d.reqU64("state_version"); inputTarget = d.reqStr("input_target")
-        canonicalHost = d.reqStr("canonical_host"); port = d.opt("port")
+        canonicalHost = d.reqStr("canonical_host"); port = d.optU16("port")
         path = d.optStr("path"); app = d.optStr("app")
-        mode = d.reqStr("mode"); matchedLayer = d.opt("matched_layer")
+        mode = d.reqStr("mode"); matchedLayer = d.optEnum("matched_layer", MatchedLayer.self)
         matchedRuleId = d.optStr("matched_rule_id"); matchedRule = d.reqStr("matched_rule")
         matchedSource = d.optStr("matched_source"); targetPolicy = d.reqStr("target_policy")
         resolvedOutbound = d.optStr("resolved_outbound"); failClosed = d.reqBool("fail_closed")
         failClosedReason = d.optStr("fail_closed_reason"); fallbackCandidates = d.reqArr("fallback_candidates")
-        try d.finish()
+        guard d.ok else { return nil }
     }
 
     public init(
@@ -341,7 +342,7 @@ public enum RuleTargetFormatter {
 
     /// Strip scheme, path, query, fragment, leading wildcard/dot, and port from user URL or connection target.
     public static func extractDisplayHost(from raw: String) -> String {
-        var text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        var text = _flxTrim(raw)
         guard !text.isEmpty else { return "" }
         if text.hasPrefix("*.") {
             text = String(text.dropFirst(2))

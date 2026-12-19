@@ -14,21 +14,15 @@ func LiveConnEmptyStateCard(
     palette p: FlxCraftPalette,
     localeStore: GlobalLocaleStore
 ) -> AnyView {
-    flxVList(spacing: 12, [
-        flxZList([
+    flxVC2(12, flxZList([
             AnyView(flxRR(11).fill(p.inputFill)).flxFrame(width: 44, height: 44),
-            flxIcon(symbol, 18, .light, p.textSecondary)
-        ]),
-        flxVList(spacing: 4, [
-            flxUi(localeStore, titleKey, 14, .semibold, p.textPrimary),
-            flxUi(localeStore, hintKey, 12, .regular, p.textSecondary)
+            p.ic(symbol, _fs(36, 4, 22))
+        ]), flxVC2(4, p.u(localeStore, titleKey, _fs(28, 2, 21)), p.u(localeStore, hintKey, _fs(24, 0, 22))
                 .flxTextAlign(.center)
-                .flxFlexFrame(maxWidth: 380)
-        ])
-    ])
+                .flxFlexFrame(maxWidth: 380)))
     .flxFlexFrame(maxWidth: .infinity)
     .flxPad(20, 44)
-    .craftElevatedCard(palette: p)
+    .flxCard(p)
 }
 
 /// Top single-layer action toolbar for the Wave 84 traffic waterfall:
@@ -49,77 +43,54 @@ func LiveConnWaterfallToolbar(
     let exportDisabled = isOffline || st.isExportingHar || !st.isWaterfallSupported || !hasEntries
 
     var leftItems: [AnyView] = [
-        flxHList(spacing: 6, [
-            flxIcon("slider.horizontal.3", 10.5, .medium, p.textSecondary),
-            flxNumericText(
-                localeStore.ui("waterfall.rules_badge", params: ["rewrite": "\(rewriteCount)", "mock": "\(mockCount)"]),
-                11.5, .medium, p.textSecondary
-            ).flxLineLimit(1)
-        ])
+        flxH2(6, p.ic("slider.horizontal.3", _fs(21, 1, 22)), p.n(localeStore.ui(_Uk.waterfall_rules_badge, "rewrite", "\(rewriteCount)", "mock", "\(mockCount)"), _fs(23, 1, 22, 1)))
         .flxPadH(10)
         .flxFrame(height: 28)
-        .craftBoxSurface(fill: p.badgeFill, border: p.badgeBorder, radius: 7)
+        .flxBox(p, 17, 18, 7)
     ]
 
     if let snap, snap.isTruncated {
         leftItems.append(
-            flxNumericText(
-                localeStore.ui("waterfall.bounded_notice", params: [
-                    "shown": "\(snap.entries.count)",
-                    "total": "\(snap.totalCapturedCount)"
-                ]),
-                10.5, .regular, p.textTertiary
-            ).flxLineLimit(1)
+            p.n(localeStore.ui(_Uk.waterfall_bounded_notice, "shown", "\(snap.entries.count)", "total", "\(snap.totalCapturedCount)"), _fs(21, 0, 23, 1))
         )
     }
 
     var searchItems: [AnyView] = [
-        flxIcon("magnifyingglass", 11.5, .regular, p.textTertiary),
-        flxTextField(localeStore.ui("liveconn.search_placeholder"), text: searchBinding, color: p.textPrimary)
+        p.ic("magnifyingglass", _fs(23, 0, 23)),
+        flxTextField(localeStore.ui(_Uk.liveconn_search_placeholder), text: searchBinding, color: p.textPrimary)
     ]
     if !st.searchQuery.isEmpty {
         searchItems.append(_flxPlainBtn(
-            flxIcon("xmark.circle.fill", 11, .regular, p.textTertiary)
+            p.ic("xmark.circle.fill", _fs(22, 0, 23))
         ) { viewModel.setLiveConnSearchQuery("") })
     }
 
-    let copyHarButton = _flxPlainBtn(
+    let copyHarButton = _flxPlainTask(
         flxIcon("doc.on.doc", 11.5, .regular, exportDisabled ? p.textTertiary : p.textSecondary)
             .flxFrame(width: 28, height: 28)
-            .craftBoxSurface(fill: p.cardSurface, border: p.cardBorder, radius: 8)
+            .flxBox(p, 3, 5, 8)
             .flxShapeRR(8)
     ) {
-        flxTask {
             guard let result = await viewModel.exportSanitizedHar() else { return }
             NSPasteboard.general.clearContents()
             NSPasteboard.general.setString(result.harJson, forType: .string)
             viewModel.reportHarExportCopied(entryCount: result.entryCount)
         }
-    }
     .flxDisabled(exportDisabled)
-    .flxHelp(localeStore.ui("waterfall.copy_har"))
-    .flxA11yLabel(localeStore.ui("waterfall.copy_har"))
+    .flxHelp(localeStore.ui(_Uk.waterfall_copy_har))
+    .flxA11yLabel(localeStore.ui(_Uk.waterfall_copy_har))
 
-    let exportHarButton = CraftBorderedButton(
-        title: localeStore.ui("waterfall.export_har"),
-        systemImage: "square.and.arrow.up",
-        height: 28,
-        horizontalPadding: 10,
-        palette: p,
-        disabled: exportDisabled
-    ) {
-        flxTask {
+    let exportHarButton = p.ubt(localeStore, _Uk.waterfall_export_har, "square.and.arrow.up", _bf(28, 10, 24, false, exportDisabled)) {
             guard let result = await viewModel.exportSanitizedHar() else { return }
             saveSanitizedHarToDisk(result, viewModel: viewModel)
         }
-    }
 
     var toolbarItems = leftItems
     toolbarItems.append(flxSpacer(8))
     toolbarItems.append(
-        flxHList(spacing: 6, searchItems)
+        flxHL(6, searchItems)
             .flxPadH(10).flxFrame(width: 190, height: 28)
-            .craftBoxSurface(fill: p.inputFill, border: p.hairline, radius: 7)
+            .flxBox(p, 9, 6, 7)
     )
     toolbarItems.append(copyHarButton)
     toolbarItems.append(exportHarButton)
@@ -176,7 +147,7 @@ func LiveConnWaterfallListSection(
     }
     let items = viewModel.filteredWaterfallEntries
     if items.isEmpty {
-        let hasSearch = !st.searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        let hasSearch = !_flxTrim(st.searchQuery).isEmpty
         return LiveConnEmptyStateCard(
             symbol: "waveform.path.ecg",
             titleKey: hasSearch ? "liveconn.empty_search_title" : "waterfall.empty_title",
@@ -190,7 +161,7 @@ func LiveConnWaterfallListSection(
     var rows: [AnyView] = []
     rows.reserveCapacity(items.count * 2)
     for (idx, entry) in items.enumerated() {
-        if idx > 0 { rows.append(flxDivider(p.hairline)) }
+        if idx > 0 { rows.append(p.div()) }
         rows.append(AnyView(LiveConnWaterfallRow(
             entry: entry,
             scaleTotalMs: maxScaleMs,
@@ -204,5 +175,5 @@ func LiveConnWaterfallListSection(
     return flxScroll(.vertical, indicators: true, flxLazyVList(spacing: 0, rows).flxPad(12, 4))
         .flxClip()
         .flxFill()
-        .craftElevatedCard(palette: p)
+        .flxCard(p)
 }

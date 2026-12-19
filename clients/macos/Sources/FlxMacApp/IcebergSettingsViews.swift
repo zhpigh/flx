@@ -17,16 +17,13 @@ enum IcebergSettingsUI {
         let p = palette
         let isolatedShortcut = "\u{2066}⌘K\u{2069}"
         return _flxPlainBtn(
-            flxHL(6, [
-                flxText(localeStore.ui("iceberg.nav.cmdk_hint", params: ["shortcut": isolatedShortcut]), 10.5, .regular, p.textSecondary)
+            flxH2(6, p.t(localeStore.ui(_Uk.iceberg_nav_cmdk_hint, "shortcut", isolatedShortcut), _fs(21, 0, 22))
                     .flxLineLimit(2)
                     .flxWrap()
-                    .flxFillWLead(),
-                flxText(isolatedShortcut, 10, .medium, p.textSecondary, .monospaced)
+                    .flxFillWLead(), p.m(isolatedShortcut, _fs(20, 1, 22))
                     .ltrTechnicalField()
                     .flxPadH(6).flxFrame(height: 20)
-                    .craftBoxSurface(fill: p.badgeFill, border: p.badgeBorder, radius: 6)
-            ]).flxPad(6, 8).flxShapeRR(8)
+                    .flxBox(p, 17, 18, 6)).flxPad(6, 8).flxShapeRR(8)
         ) { viewModel.openCommandPalette() }
     }
 
@@ -36,7 +33,7 @@ enum IcebergSettingsUI {
             if target.isFile { NSWorkspace.shared.selectFile(target.path, inFileViewerRootedAtPath: "") }
             else { NSWorkspace.shared.open(URL(fileURLWithPath: target.path, isDirectory: true)) }
         } else {
-            viewModel.showToast(localeStore.ui("iceberg.adv.open_config_failed"), tone: .error, page: .settings, logToRuntime: false)
+            viewModel.showToast(localeStore.ui(_Uk.iceberg_adv_open_config_failed), tone: .error, page: .settings, logToRuntime: false)
         }
     }
 
@@ -59,20 +56,13 @@ enum IcebergSettingsUI {
             advActionRow(
                 icon: "doc.text",
                 title: localeStore.ui("iceberg.adv.config_file_label"),
-                trailing: CraftBorderedButton(
-                    title: localeStore.ui("iceberg.adv.reveal_in_finder"),
-                    height: 28, horizontalPadding: 12, palette: p
-                ) { revealConfigFile(viewModel: viewModel, localeStore: localeStore) },
+                trailing: p.ub(localeStore, "iceberg.adv.reveal_in_finder") { revealConfigFile(viewModel: viewModel, localeStore: localeStore) },
                 p: p
             ),
             advActionRow(
                 icon: "arrow.counterclockwise",
                 title: localeStore.ui("iceberg.adv.reset_defaults_label"),
-                trailing: CraftBorderedButton(
-                    title: localeStore.ui("iceberg.l2.reset_all"),
-                    destructive: true, height: 28, horizontalPadding: 12, palette: p,
-                    disabled: !st.hasCustomizedOverrides
-                ) { flxTask { await viewModel.requestIcebergResetAll() } },
+                trailing: p.ubt(localeStore, _Uk.iceberg_l2_reset_all, nil, _bf(28, 12, 24, true, !st.hasCustomizedOverrides)) { await viewModel.requestIcebergResetAll() },
                 p: p
             )
         ]
@@ -80,14 +70,7 @@ enum IcebergSettingsUI {
 
     @inline(never)
     private static func advActionRow(icon: String, title: String, trailing: AnyView, p: FlxCraftPalette) -> AnyView {
-        flxHList(spacing: 12, [
-            flxHList(spacing: 8, [
-                flxIcon(icon, 13.5, .regular, p.textSecondary).flxFrame(width: 18),
-                flxText(title, 13, .medium, p.textPrimary)
-            ]),
-            flxSpacer(12),
-            trailing
-        ]).flxPadH(16).flxFrame(height: 50)
+        flxH3(12, flxH2(8, p.ic(icon, _fs(27, 0, 22)).flxFrame(width: 18), p.t(title, _fs(26, 1, 21))), flxSpacer(12), trailing).flxPadH(16).flxFrame(height: 50)
     }
 
     @inline(never)
@@ -103,38 +86,30 @@ enum IcebergSettingsUI {
             }
         )
         var items: [AnyView] = [
-            flxHList(spacing: 8, [
-                flxUi(localeStore, "iceberg.log.subtitle", 11, .regular, p.textTertiary).flxWrap(),
-                flxSpacer(),
-                CraftBorderedButton(title: localeStore.ui(st.exportAuditNotice != nil ? "iceberg.log.exported" : "iceberg.log.export"), height: 28, horizontalPadding: 12, palette: p) {
+            flxSp2(8, p.u(localeStore, _Uk.iceberg_log_subtitle, _fs(22, 0, 23, 2)), p.b(localeStore.ui(st.exportAuditNotice != nil ? "iceberg.log.exported" : "iceberg.log.export")) {
                     NSPasteboard.general.clearContents()
                     NSPasteboard.general.setString(viewModel.exportSanitizedIcebergAuditText(), forType: .string)
                     st.exportAuditNotice = "ok"; st.notifyChange()
                     flxTask { try? await Task.sleep(nanoseconds: 1_800_000_000); st.exportAuditNotice = nil; st.notifyChange() }
-                }
-            ]),
-            flxHList(spacing: 8, [
-                flxSegmented(labels: filters.map { localeStore.ui($0.labelKey) }, selected: filters.firstIndex(of: st.auditFilter) ?? 0, palette: p, compact: true) { idx in
+                }),
+            flxSp2(8, flxSegmented(labels: filters.map { localeStore.ui($0.labelKey) }, selected: filters.firstIndex(of: st.auditFilter) ?? 0, palette: p, compact: true) { idx in
                     st.auditFilter = filters[idx]; st.notifyChange()
                     flxTask { await viewModel.refreshIcebergAudit() }
-                },
-                flxSpacer(),
-                flxTextField(localeStore.ui("iceberg.log.search_placeholder"), text: searchBind, size: 11.5, color: p.textPrimary)
+                }, flxTextField(localeStore.ui(_Uk.iceberg_log_search_placeholder), text: searchBind, size: 11.5, color: p.textPrimary)
                     .flxPadH(10).flxFrame(width: 170, height: 28)
-                    .craftBoxSurface(fill: p.inputFill, border: p.cardBorder, radius: 8)
-            ])
+                    .flxBox(p, 9, 5, 8))
         ]
         if st.auditEntries.isEmpty {
-            items.append(flxUi(localeStore, "iceberg.log.empty", 12, .regular, p.textTertiary).flxPad(.vertical, 10))
+            items.append(p.u(localeStore, _Uk.iceberg_log_empty, _fs(24, 0, 23)).flxPad(.vertical, 10))
         } else {
             var rows: [AnyView] = []
             for entry in st.auditEntries.prefix(20) {
                 rows.append(auditEntryRow(entry: entry, vm: viewModel, loc: localeStore, p: p))
             }
-            items.append(flxVList(spacing: 6, rows))
+            items.append(flxVC(6, rows))
         }
         return flxVL(10, items)
-            .flxPad(14).craftElevatedCard(palette: p)
+            .flxCard(p, 14, 14)
     }
 
     @inline(never)
@@ -143,8 +118,8 @@ enum IcebergSettingsUI {
         let expanded = st.expandedAuditEntryId == entry.id
         let badgeKey = entry.actorKind == .ai ? "iceberg.actor.ai" : (entry.actorKind == .system ? "iceberg.actor.system" : "iceberg.actor.human")
         let badge: AnyView = entry.actorKind == .ai
-            ? flxHList(spacing: 3, [flxIcon("sparkles", 9.5, .medium, p.textSecondary), flxUi(loc, badgeKey, 10.5, .medium, p.textPrimary)])
-                .flxFrame(width: 46, height: 20).craftBoxSurface(fill: p.rowSelectedFill, border: p.hairline, radius: 5)
+            ? flxH2(3, p.ic("sparkles", _fs(19, 1, 22)), p.u(loc, badgeKey, _fs(21, 1, 21)))
+                .flxFrame(width: 46, height: 20).flxBox(p, 7, 6, 5)
             : flxUi(loc, badgeKey, 10.5, .medium, entry.actorKind == .system ? p.textTertiary : p.textPrimary)
                 .flxFrame(width: 46, height: 20)
                 .craftBoxSurface(fill: .clear, border: entry.actorKind == .human ? p.cardBorder : .clear, radius: 5)
@@ -153,41 +128,24 @@ enum IcebergSettingsUI {
         let f = DateFormatter(); f.dateFormat = "HH:mm:ss"
         var topRow: [AnyView] = [
             badge,
-            flxVL(2, [
-                flxText(entry.summary, 12, .medium, p.textPrimary).flxLineLimit(1),
-                flxHList(spacing: 6, [
-                    flxText(f.string(from: tsDate), 10.5, .regular, p.textTertiary, .monospaced),
-                    entry.status == .failed ? CraftStatusDot(color: p.statusRed, size: 5) : (entry.risk >= .R2 ? CraftStatusDot(color: p.statusAmber, size: 5) : AnyView(EmptyView()))
-                ])
-            ]),
+            flxV2(2, p.t(entry.summary, _fs(24, 1, 21, 1)), flxH2(6, p.m(f.string(from: tsDate), _fs(21, 0, 23)), entry.status == .failed ? p.dot(30, 5) : (entry.risk >= .R2 ? p.dot(29, 5) : AnyView(EmptyView())))),
             flxSpacer()
         ]
         if entry.status == .rolledBack {
-            topRow.append(flxUi(loc, "iceberg.log.reverted", 11, .regular, p.textTertiary))
+            topRow.append(p.u(loc, _Uk.iceberg_log_reverted, _fs(22, 0, 23)))
         } else if entry.reversible {
-            topRow.append(CraftBorderedButton(title: loc.ui("iceberg.toast.undo"), height: 22, horizontalPadding: 8, palette: p) {
-                flxTask { await vm.undoIcebergAuditEntry(entry) }
-            })
+            topRow.append(p.ubt(loc, _Uk.iceberg_toast_undo, nil, _bf(22, 8, 24, false, false)) { await vm.undoIcebergAuditEntry(entry) })
         }
-        topRow.append(_flxPlainBtn(flxIcon(expanded ? "chevron.up" : "chevron.down", 10, .medium, p.textTertiary).flxFrame(width: 22, height: 22)) {
+        topRow.append(_flxPlainBtn(p.ic(expanded ? "chevron.up" : "chevron.down", _fs(20, 1, 23)).flxFrame(width: 22, height: 22)) {
             st.expandedAuditEntryId = expanded ? nil : entry.id; st.notifyChange()
         })
-        var content: [AnyView] = [flxHList(spacing: 8, topRow)]
+        var content: [AnyView] = [flxHL(8, topRow)]
         if expanded {
-            content.append(flxDivider(p.hairline))
-            content.append(flxHList(spacing: 8, [
-                flxVL(3, [
-                    flxText("\(loc.ui("iceberg.log.before")): \(vm.formatIcebergValue(entry.before))", 11, .regular, p.textSecondary).flxLineLimit(1),
-                    flxText("\(loc.ui("iceberg.log.after")): \(vm.formatIcebergValue(entry.after))", 11, .regular, p.textPrimary).flxLineLimit(1)
-                ]),
-                flxSpacer(),
-                CraftBorderedButton(title: loc.ui("iceberg.log.restore_here"), height: 24, horizontalPadding: 9, palette: p) {
-                    flxTask { await vm.restoreIcebergAuditTo(entry) }
-                }
-            ]))
+            content.append(p.div())
+            content.append(flxSp2(8, flxV2(3, p.t("\(loc.ui(_Uk.iceberg_log_before)): \(vm.formatIcebergValue(entry.before))", _fs(22, 0, 22, 1)), p.t("\(loc.ui(_Uk.iceberg_log_after)): \(vm.formatIcebergValue(entry.after))", _fs(22, 0, 21, 1))), p.ubt(loc, _Uk.iceberg_log_restore_here, nil, _bf(24, 9, 24, false, false)) { await vm.restoreIcebergAuditTo(entry) }))
         }
         return flxVL(6, content).flxPad(12, 9)
-            .craftBg(p.cardSecondary, radius: 8)
+            .flxBg(p, 4, 8)
     }
 
     // MARK: - R2 / R3 Merged Confirmation Modal, 15s Dead-Man Banner, 5s AI Undo Toast
@@ -201,12 +159,8 @@ enum IcebergSettingsUI {
         let count = max(1, items.count)
         let isR3 = prompt.risk == .R3
         var parts: [AnyView] = [
-            flxHList(spacing: 8, [
-                flxText(localeStore.ui("iceberg.confirm.title", params: ["count": "\(count)"]), 15, .semibold, p.textPrimary).flxTrack(-0.2),
-                flxSpacer(),
-                flxUi(localeStore, prompt.isAiInitiated ? "iceberg.confirm.by_ai" : "iceberg.confirm.by_human", 10.5, .medium, p.textSecondary)
-                    .flxPadH(8).flxFrame(height: 20).craftBoxSurface(fill: p.badgeFill, border: p.badgeBorder, radius: 6)
-            ])
+            flxSp2(8, p.t(localeStore.ui(_Uk.iceberg_confirm_title, "count", "\(count)"), _fs(30, 2, 21)).flxTrack(-0.2), p.u(localeStore, prompt.isAiInitiated ? "iceberg.confirm.by_ai" : "iceberg.confirm.by_human", _fs(21, 1, 22))
+                    .flxPill(p, 20, 8, 17, 18, 6))
         ]
         if !items.isEmpty {
             var diffRows: [AnyView] = []
@@ -218,45 +172,30 @@ enum IcebergSettingsUI {
                 let riskNote = localeStore.ui(item.riskLevel == .R3 ? "iceberg.confirm.risk_critical" : "iceberg.confirm.risk_high")
                 diffRows.append(flxHList(alignment: .top, spacing: 8, [
                     CraftStatusDot(color: dotColor).flxPad(.top, 5),
-                    flxVL(2, [
-                        flxText("\(label): \(beforeStr) → \(afterStr)", 12.5, .medium, p.textPrimary),
-                        flxText(riskNote, 11, .regular, p.textSecondary)
-                    ]),
+                    flxV2(2, p.t("\(label): \(beforeStr) → \(afterStr)", _fs(25, 1, 21)), p.t(riskNote, _fs(22, 0, 22))),
                     flxSpacer()
                 ]))
             }
-            parts.append(flxVList(spacing: 8, diffRows).flxPad(12).craftBoxSurface(fill: p.cardSecondary, border: p.hairline, radius: 10))
+            parts.append(flxVC(8, diffRows).flxPad(12).flxBox(p, 4, 6, 10))
         } else {
-            parts.append(flxText(prompt.reasonText, 12.5, .regular, p.textSecondary).flxWrap())
+            parts.append(p.t(prompt.reasonText, _fs(25, 0, 22, 2)))
         }
         if (prompt.preview?.deadmanConfirmWindowSec ?? 0) > 0 {
-            parts.append(flxHList(spacing: 6, [
-                CraftStatusDot(color: p.statusAmber),
-                flxUi(localeStore, "iceberg.confirm.deadman_note", 11.5, .regular, p.statusAmber).flxWrap()
-            ]))
+            parts.append(flxH2(6, p.dot(29), p.u(localeStore, _Uk.iceberg_confirm_deadman_note, _fs(23, 0, 29, 2))))
         }
         if isR3 {
-            let word = localeStore.ui("iceberg.confirm.r3_word")
+            let word = localeStore.ui(_Uk.iceberg_confirm_r3_word)
             let phraseBind = Binding<String>(get: { st.r3PhraseInput }, set: { st.r3PhraseInput = $0; st.notifyChange() })
-            parts.append(flxVL(6, [
-                flxText(localeStore.ui("iceberg.confirm.r3_prompt", params: ["word": word]), 11.5, .medium, p.statusRed),
-                flxTextField(word, text: phraseBind, size: 12.5, weight: .medium, color: p.textPrimary)
+            parts.append(flxV2(6, p.t(localeStore.ui(_Uk.iceberg_confirm_r3_prompt, "word", word), _fs(23, 1, 30)), flxTextField(word, text: phraseBind, size: 12.5, weight: .medium, color: p.textPrimary)
                     .flxPadH(10).flxFrame(height: 30)
-                    .craftBoxSurface(fill: p.inputFill, border: p.cardBorder, radius: 7)
-            ]))
+                    .flxBox(p, 9, 5, 7)))
         }
         let applyLabel = (isR3 && st.r3CooldownRemaining > 0)
-            ? localeStore.ui("iceberg.confirm.r3_cooldown", params: ["sec": "\(st.r3CooldownRemaining)"])
-            : localeStore.ui("iceberg.confirm.apply")
-        parts.append(flxHList(spacing: 8, [
-            flxSpacer(),
-            CraftBorderedButton(title: localeStore.ui("iceberg.confirm.cancel"), height: 30, horizontalPadding: 14, palette: p) {
+            ? localeStore.ui(_Uk.iceberg_confirm_r3_cooldown, "sec", "\(st.r3CooldownRemaining)")
+            : localeStore.ui(_Uk.iceberg_confirm_apply)
+        parts.append(flxH3(8, flxSpacer(), p.ub(localeStore, _Uk.iceberg_confirm_cancel, nil, _bf(30, 14, 24, false, false)) {
                 viewModel.cancelIcebergModal()
-            },
-            CraftPrimaryButton(title: applyLabel, height: 30, horizontalPadding: 14, fontSize: 12, palette: p, disabled: !viewModel.canConfirmActiveIcebergModal) {
-                flxTask { await viewModel.confirmIcebergModal() }
-            }
-        ]))
+            }, p.pbt(applyLabel, nil, _bf(30, 14, 24, false, !viewModel.canConfirmActiveIcebergModal)) { await viewModel.confirmIcebergModal() }))
         return flxZList(alignment: .center, [
             AnyView(Color.black.opacity(p.isDark ? 0.45 : 0.16)).flxFill(),
             flxVL(14, parts).flxPad(20).flxFrame(width: 456).craftElevatedCard(palette: p, cornerRadius: 16)
@@ -268,33 +207,16 @@ enum IcebergSettingsUI {
         let st = viewModel.icebergState
         let p = palette
         if st.activeDeadMan != nil {
-            return flxHL(12, [
-                CraftStatusDot(color: p.statusAmber, size: 8),
-                flxVL(2, [
-                    flxUi(localeStore, "iceberg.rollback.title", 12.5, .semibold, p.textPrimary),
-                    flxText(localeStore.ui("iceberg.rollback.countdown", params: ["sec": "\(st.deadManRemainingSec)"]), 11.5, .regular, p.textSecondary, .monospaced)
-                ]),
-                flxSpacer(),
-                CraftBorderedButton(title: localeStore.ui("iceberg.rollback.revert"), height: 28, horizontalPadding: 10, palette: p) {
-                    flxTask { await viewModel.rollbackIcebergDeadMan(isAutoTimeout: false) }
-                },
-                CraftPrimaryButton(title: localeStore.ui("iceberg.rollback.keep"), height: 28, horizontalPadding: 12, fontSize: 12, palette: p) {
-                    flxTask { await viewModel.confirmIcebergDeadMan() }
-                }
-            ])
+            return flxH5(12, p.dot(29, 8), flxV2(2, p.u(localeStore, _Uk.iceberg_rollback_title, _fs(25, 2, 21)), p.m(localeStore.ui(_Uk.iceberg_rollback_countdown, "sec", "\(st.deadManRemainingSec)"), _fs(23, 0, 22))), flxSpacer(), p.ubt(localeStore, _Uk.iceberg_rollback_revert, nil, _bf(28, 10, 24, false, false)) { await viewModel.rollbackIcebergDeadMan(isAutoTimeout: false) }, p.upbt(localeStore, _Uk.iceberg_rollback_keep, nil, _bf(28, 12, 24, false, false)) { await viewModel.confirmIcebergDeadMan() })
             .flxPad(16, 11).flxFrame(width: 480)
             .craftBoxSurface(fill: p.isDark ? Color(hex: 0x212121) : Color.white, border: p.statusAmber.opacity(0.45), radius: 12, lineWidth: 0.5)
             .flxShadow(color: Color.black.opacity(p.isDark ? 0.35 : 0.10), radius: 12, y: 4)
             .flxPad(.top, 14)
         }
         if let notice = st.deadManStatusNotice, !notice.isEmpty {
-            return flxHList(spacing: 8, [
-                CraftStatusDot(color: p.textSecondary),
-                flxText(notice, 12, .medium, p.textPrimary),
-                _flxPlainBtn(flxIcon("xmark", 10, .medium, p.textSecondary).flxFrame(width: 20, height: 20)) {
+            return flxH3(8, p.dot(22), p.t(notice, _fs(24, 1, 21)), _flxPlainBtn(p.ic("xmark", _fs(20, 1, 22)).flxFrame(width: 20, height: 20)) {
                     st.deadManStatusNotice = nil; st.notifyChange()
-                }
-            ]).flxPad(14, 9).craftElevatedCard(palette: p, cornerRadius: 10).flxPad(.top, 14)
+                }).flxPad(14, 9).craftElevatedCard(palette: p, cornerRadius: 10).flxPad(.top, 14)
         }
         return AnyView(EmptyView())
     }
@@ -304,17 +226,9 @@ enum IcebergSettingsUI {
         let st = viewModel.icebergState
         guard let toast = st.activeUndoToast else { return AnyView(EmptyView()) }
         let p = palette
-        return flxHList(spacing: 10, [
-            flxIcon("sparkles", 12, .medium, p.textSecondary),
-            flxText(localeStore.ui("iceberg.toast.ai_done", params: ["summary": toast.summary]), 12, .medium, p.textPrimary).flxLineLimit(1),
-            flxSpacer(),
-            CraftBorderedButton(title: localeStore.ui("iceberg.toast.undo"), height: 24, horizontalPadding: 9, palette: p) {
-                flxTask { await viewModel.undoIcebergToast() }
-            },
-            _flxPlainBtn(flxIcon("xmark", 10, .medium, p.textSecondary).flxFrame(width: 20, height: 20)) {
+        return flxH5(10, p.ic("sparkles", _fs(24, 1, 22)), p.t(localeStore.ui(_Uk.iceberg_toast_ai_done, "summary", toast.summary), _fs(24, 1, 21, 1)), flxSpacer(), p.ubt(localeStore, _Uk.iceberg_toast_undo, nil, _bf(24, 9, 24, false, false)) { await viewModel.undoIcebergToast() }, _flxPlainBtn(p.ic("xmark", _fs(20, 1, 22)).flxFrame(width: 20, height: 20)) {
                 viewModel.dismissIcebergUndoToast()
-            }
-        ])
+            })
         .flxPad(12, 9).flxFrame(width: 336, height: 44)
         .craftBoxSurface(fill: p.isDark ? Color(hex: 0x242424) : Color.white, border: p.cardBorder, radius: 12, lineWidth: 0.5)
         .flxShadow(color: Color.black.opacity(p.isDark ? 0.35 : 0.10), radius: 10, y: 4)

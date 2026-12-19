@@ -28,17 +28,13 @@ struct PairDeviceSheetView: View {
 
     var body: AnyView {
         let p = palette
-        let header = flxHL(10, [
-            flxUi(localeStore, "pair.modal_title", 15, .semibold, p.textPrimary).flxTrack(-0.2),
-            flxSpacer(8),
-            flxSegmented(labels: [localeStore.ui("pair.mode_share"), localeStore.ui("pair.mode_join")], selected: mode == .share ? 0 : 1, palette: p, compact: true) { idx in
+        let header = flxH3(10, p.u(localeStore, _Uk.pair_modal_title, _fs(30, 2, 21)).flxTrack(-0.2), flxSpacer(8), flxSegmented(labels: [localeStore.ui(_Uk.pair_mode_share), localeStore.ui(_Uk.pair_mode_join)], selected: mode == .share ? 0 : 1, palette: p, compact: true) { idx in
                 let next: PairSheetMode = idx == 0 ? .share : .join
                 mode = next; localNotice = nil
                 if next == .share && viewModel.activePairSession == nil && !viewModel.isCreatingPair {
                     flxTask { await viewModel.createPairingCode() }
                 }
-            }
-        ])
+            })
         let content: AnyView = mode == .share
             ? shareModeBody(p)
             : PairDeviceJoinPanel(
@@ -46,7 +42,7 @@ struct PairDeviceSheetView: View {
                 joinInput: $joinInput, localNotice: $localNotice, isLocalNoticeError: $isLocalNoticeError,
                 isCameraPresented: $isCameraPresented, onCancel: { dismiss() }
             )
-        return flxVL(14, [header, content])
+        return flxV2(14, header, content)
             .flxPad(20).flxFrame(width: 448).flxFillBg(p.stage)
             .flxOnAppear { mode = viewModel.pairSheetInitialJoinMode ? .join : .share }
             .flxSheet($isCameraPresented) {
@@ -54,7 +50,7 @@ struct PairDeviceSheetView: View {
                     palette: p, localeStore: localeStore,
                     onDetected: { payload in
                         isCameraPresented = false; joinInput = payload
-                        localNotice = localeStore.ui("add.qr_detected"); isLocalNoticeError = false
+                        localNotice = localeStore.ui(_Uk.add_qr_detected); isLocalNoticeError = false
                     },
                     onCancel: { isCameraPresented = false }
                 ))
@@ -77,68 +73,44 @@ struct PairDeviceSheetView: View {
             } else {
                 shortCode = AppViewModel.formatShortPairingCode(from: session.routingTag)
             }
-            topItems.append(flxVL(10, [
-                copyableCredentialBlock(label: localeStore.ui("pair.link_label"), value: Self.desensitizedPairLink(session.effectivePairLink), buttonTitle: localeStore.ui(viewModel.pairCopied ? "pair.copied" : "pair.copy_link"), isCopied: viewModel.pairCopied, p: p) {
+            topItems.append(flxV3(10, copyableCredentialBlock(label: localeStore.ui(_Uk.pair_link_label), value: Self.desensitizedPairLink(session.effectivePairLink), buttonTitle: localeStore.ui(viewModel.pairCopied ? "pair.copied" : "pair.copy_link"), isCopied: viewModel.pairCopied, p: p) {
                     copySecretString(session.effectivePairLink); viewModel.pairCopied = true; copiedShortCode = false
-                },
-                copyableCredentialBlock(label: localeStore.ui("pair.short_code_label"), value: shortCode, buttonTitle: localeStore.ui(copiedShortCode ? "pair.copied" : "pair.copy_short"), isCopied: copiedShortCode, p: p) {
+                }, copyableCredentialBlock(label: localeStore.ui(_Uk.pair_short_code_label), value: shortCode, buttonTitle: localeStore.ui(copiedShortCode ? "pair.copied" : "pair.copy_short"), isCopied: copiedShortCode, p: p) {
                     copySecretString(shortCode); copiedShortCode = true
-                },
-                flxUi(localeStore, "pair.permanent_hint", 11, .regular, p.textTertiary).flxWrap()
-            ]).flxFillWLead())
+                }, p.u(localeStore, _Uk.pair_permanent_hint, _fs(22, 0, 23, 2))).flxFillWLead())
 
             var advItems: [AnyView] = [
-                _flxPlainBtn(flxHList(spacing: 5, [
-                    flxIcon(showAdvancedRelay ? "chevron.down" : "chevron.right", 9.5, .semibold, p.textTertiary),
-                    flxUi(localeStore, "pair.advanced_relay", 11, .regular, p.textTertiary)
-                ])) { showAdvancedRelay.toggle() }
+                _flxPlainBtn(flxH2(5, p.ic(showAdvancedRelay ? "chevron.down" : "chevron.right", _fs(19, 2, 23)), p.u(localeStore, _Uk.pair_advanced_relay, _fs(22, 0, 23)))) { showAdvancedRelay.toggle() }
             ]
             if showAdvancedRelay {
                 let relayPlaceholder: String = "https://relay.flx.example"
                 advItems.append(flxTextField(relayPlaceholder, text: $viewModel.pairRelayInput, size: 11.5, design: .monospaced, color: p.textPrimary)
                     .flxPad(9, 6).craftBoxSurface(fill: p.inputFill, border: p.cardBorder, radius: 7, lineWidth: 0.75).ltrTechnicalField())
             }
-            return flxVL(14, [
-                flxHList(alignment: .top, spacing: 14, topItems),
-                flxUi(localeStore, "pair.scan_hint", 11.5, .regular, p.textSecondary),
-                flxVL(6, advItems),
-                flxHList(spacing: 8, [
-                    CraftBorderedButton(title: localeStore.ui("pair.regenerate"), systemImage: "arrow.clockwise", height: 30, horizontalPadding: 12, palette: p, disabled: viewModel.isCreatingPair) {
+            return flxV4(14, flxHList(alignment: .top, spacing: 14, topItems), p.u(localeStore, _Uk.pair_scan_hint, _fs(23, 0, 22)), flxVL(6, advItems), flxH4(8, p.ub(localeStore, _Uk.pair_regenerate, "arrow.clockwise", _bf(30, 12, 24, false, viewModel.isCreatingPair)) {
                         copiedShortCode = false; flxTask { await viewModel.regeneratePairingCredential() }
-                    },
-                    flxSpacer(),
-                    AnyView(CraftBorderedButton(title: localeStore.ui("pair.done"), height: 30, horizontalPadding: 14, palette: p) { dismiss() }.keyboardShortcut(.cancelAction)),
-                    AnyView(CraftPrimaryButton(title: localeStore.ui(viewModel.pairCopied ? "pair.copied" : "pair.copy_link"), systemImage: viewModel.pairCopied ? "checkmark" : "doc.on.doc", height: 30, horizontalPadding: 14, fontSize: 12, palette: p) {
+                    }, flxSpacer(), AnyView(p.ub(localeStore, _Uk.pair_done, nil, _bf(30, 14, 24, false, false)) { dismiss() }.keyboardShortcut(.cancelAction)), AnyView(p.pb(localeStore.ui(viewModel.pairCopied ? "pair.copied" : "pair.copy_link"), viewModel.pairCopied ? "checkmark" : "doc.on.doc", _bf(30, 14, 24, false, false)) {
                         copySecretString(session.effectivePairLink); viewModel.pairCopied = true; copiedShortCode = false
-                    }.keyboardShortcut(.defaultAction))
-                ])
-            ])
+                    }.keyboardShortcut(.defaultAction))))
         }
         let body: AnyView = viewModel.pairError.map {
-            flxText($0, 12, .regular, p.statusRed).flxTextAlign(.center).flxPad(.vertical, 20)
+            p.t($0, _fs(24, 0, 30)).flxTextAlign(.center).flxPad(.vertical, 20)
         } ?? AnyView(ProgressView().controlSize(.regular)).flxFlexFrame(maxWidth: .infinity).flxPad(.vertical, 44)
         var actions: [AnyView] = [flxSpacer()]
         if viewModel.pairError != nil {
-            actions.append(CraftBorderedButton(title: localeStore.ui("pair.regenerate"), height: 30, horizontalPadding: 12, palette: p) { flxTask { await viewModel.createPairingCode() } })
+            actions.append(p.ubt(localeStore, _Uk.pair_regenerate, nil, _bf(30, 12, 24, false, false)) { await viewModel.createPairingCode() })
         }
-        actions.append(AnyView(CraftBorderedButton(title: localeStore.ui("pair.done"), height: 30, horizontalPadding: 14, palette: p) { dismiss() }.keyboardShortcut(.cancelAction)))
-        return flxVList(spacing: 12, [body, flxHList(spacing: 8, actions)])
+        actions.append(AnyView(p.ub(localeStore, _Uk.pair_done, nil, _bf(30, 14, 24, false, false)) { dismiss() }.keyboardShortcut(.cancelAction)))
+        return flxVC2(12, body, flxHL(8, actions))
     }
 
     @inline(never)
     private func copyableCredentialBlock(label: String, value: String, buttonTitle: String, isCopied: Bool, p: FlxCraftPalette, onCopy: @escaping () -> Void) -> AnyView {
         let copyFg = isCopied ? p.statusGreen : p.accent
-        return flxVL(4, [
-            flxHList(spacing: 6, [
-                flxText(label, 11, .medium, p.textSecondary),
-                flxSpacer(),
-                _flxPlainBtn(flxHList(spacing: 3, [flxIcon(isCopied ? "checkmark" : "doc.on.doc", 10, .semibold, copyFg), flxText(buttonTitle, 10.5, .medium, copyFg)]), action: onCopy)
-            ]),
-            flxText(value, 11, .regular, p.textPrimary, .monospaced)
+        return flxV2(4, flxSp2(6, p.t(label, _fs(22, 1, 22)), _flxPlainBtn(flxH2(3, flxIcon(isCopied ? "checkmark" : "doc.on.doc", 10, .semibold, copyFg), flxText(buttonTitle, 10.5, .medium, copyFg)), action: onCopy)), p.m(value, _fs(22, 0, 21))
                 .flxLineLimit(1, trunc: .tail).textSelection(.enabled).ltrTechnicalField()
                 .flxFillWLead().flxPadH(8).flxFrame(height: 28)
-                .craftBoxSurface(fill: p.inputFill, border: p.hairline, radius: 7)
-        ])
+                .flxBox(p, 9, 6, 7))
     }
 
     private static func desensitizedPairLink(_ raw: String) -> String {

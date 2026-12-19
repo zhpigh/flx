@@ -80,7 +80,7 @@ struct WindowZeroFoucHelper: NSViewRepresentable {
                     _ = FlxRuntimeAppIconSync.shared.sync(for: resolved)
                 }
             } else {
-                Task { @MainActor in
+                flxTask { @MainActor in
                     _ = FlxRuntimeAppIconSync.shared.sync(for: resolved)
                 }
             }

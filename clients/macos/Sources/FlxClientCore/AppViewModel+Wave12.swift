@@ -7,6 +7,25 @@ import Foundation
 /// - `startNetworkWakeObserver(...)` / `stopNetworkWakeObserver()` -> debounced wake & path monitor
 @MainActor
 public extension AppViewModel {
+    @inline(never)
+    private func applyRecoverEnv(_ env: ResponseEnvelope, reason: NetworkRecoverReason) -> Bool {
+        lastEnvelope = env
+        if env.ok, let decoded = env.facts.decode(NetworkRecoverResult.self) {
+            lastNetworkRecoverResult = decoded
+            isNetworkRecoverError = false
+            let summary = formatNetworkRecoverSummary(decoded)
+            networkRecoverStatusMessage = summary
+            let reasonKey = reason == .wake ? "logs.ev_recover_wake" : (reason == .networkChange ? "logs.ev_recover_network" : "logs.ev_recover_manual")
+            appendRuntimeLog(category: .connection, source: .system, summary: summary, detail: localeStore.ui(reasonKey))
+            return true
+        }
+        let errText = localeStore.renderEnvelopeMessage(env)
+        isNetworkRecoverError = true
+        networkRecoverStatusMessage = errText
+        appendRuntimeLog(category: .warning, source: .system, summary: errText)
+        return false
+    }
+
     /// Flush stale connection pools, clear DNS cache, and reset tripped circuits via `network.recover`.
     @discardableResult
     func recoverNetwork(reason: NetworkRecoverReason = .manual) async -> Bool {
@@ -14,55 +33,22 @@ public extension AppViewModel {
         isRecoveringNetwork = true
         defer { isRecoveringNetwork = false }
 
-        let env = await transport.recoverNetwork(
-            reason: reason.rawValue,
-            locale: localeStore.requestedLocale
-        )
-        lastEnvelope = env
-
-        if env.ok, let decoded = env.facts.decode(NetworkRecoverResult.self) {
-            lastNetworkRecoverResult = decoded
-            isNetworkRecoverError = false
-            let summary = formatNetworkRecoverSummary(decoded)
-            networkRecoverStatusMessage = summary
-            let reasonKey: String
-            switch reason {
-            case .wake: reasonKey = "logs.ev_recover_wake"
-            case .networkChange: reasonKey = "logs.ev_recover_network"
-            case .manual: reasonKey = "logs.ev_recover_manual"
-            }
-            appendRuntimeLog(
-                category: .connection,
-                source: .system,
-                summary: summary,
-                detail: localeStore.ui(reasonKey)
-            )
-            await refreshIfChanged(force: true)
-            if isSysProxyEnabled {
-                await fetchTrafficStats()
-                if activePage == .home || activePage == .connect || activePage == .logs {
-                    await fetchConnections()
-                }
-            }
-            return true
-        } else {
-            let errText = localeStore.renderEnvelopeMessage(env)
-            isNetworkRecoverError = true
-            networkRecoverStatusMessage = errText
-            appendRuntimeLog(category: .warning, source: .system, summary: errText)
-            return false
+        let env = await transport.recoverNetwork(reason: reason.rawValue, locale: localeStore.requestedLocale)
+        guard applyRecoverEnv(env, reason: reason) else { return false }
+        await refreshIfChanged(force: true)
+        if isSysProxyEnabled {
+            await fetchTrafficStats()
+            if activePage == .home || activePage == .connect || activePage == .logs { await fetchConnections() }
         }
+        return true
     }
 
     /// Format a `NetworkRecoverResult` into a single calm, jargon-free human sentence.
     func formatNetworkRecoverSummary(_ result: NetworkRecoverResult) -> String {
         if result.totalResetCount > 0 {
-            return localeStore.ui(
-                "recover.done_with_count",
-                params: ["count": "\(result.totalResetCount)"]
-            )
+            return localeStore.ui(_Uk.recover_done_with_count, "count", "\(result.totalResetCount)")
         }
-        return localeStore.ui("recover.done_simple")
+        return localeStore.ui(_Uk.recover_done_simple)
     }
 
     /// Start automatic debounced sleep-wake and network interface change recovery.
@@ -75,7 +61,7 @@ public extension AppViewModel {
             debounceSeconds: debounceSeconds,
             enableSystemMonitors: enableSystemMonitors
         ) { [weak self] reason in
-            Task { @MainActor [weak self] in
+            _flxRunTask { @MainActor [weak self] in
                 guard let self else { return }
                 _ = await self.recoverNetwork(reason: reason)
             }

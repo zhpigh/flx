@@ -2,6 +2,8 @@
 
 import Foundation
 
+#if !FLX_LEAN_RELEASE
+
 /// Single shared `CodingKey` for `FlxClientCore` RPC response models, avoiding
 /// dozens of per-struct `CodingKeys` enums and duplicate `KeyedDecodingContainer` specializations.
 public struct FlxKey: CodingKey, Sendable {
@@ -133,3 +135,4 @@ public struct FlxDecodeBox {
         if let err = firstError { throw err }
     }
 }
+#endif

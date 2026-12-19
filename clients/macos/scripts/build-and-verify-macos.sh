@@ -171,8 +171,19 @@ for src in sorted(src_dir.glob("*.json")):
         continue
     packs[src.stem] = json.loads(src.read_text(encoding="utf-8"))
 all_keys = sorted({k for d in packs.values() for k in d.keys()})
-table_packs = {loc: [d.get(k, "") for k in all_keys] for loc, d in packs.items()}
-raw = json.dumps({"manifest": manifest, "keys": all_keys, "packs": table_packs}, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+hdr = "\x1f".join([str(manifest.get("schema_version", 1)), manifest.get("default_locale", "en"), manifest.get("source_pack", "locales/en.json")])
+m_rows = "\x1d".join(
+    "\x1f".join([
+        e["code"], e["endonym"], e["english_name"], e["dir"],
+        e["tier"], ",".join(e.get("fallback", [])), e.get("pack_file") or ""
+    ])
+    for e in manifest["locales"]
+)
+parts = ["FLXL1", hdr, m_rows, "\x1f".join(all_keys)]
+for loc in sorted(packs.keys()):
+    d = packs[loc]
+    parts.append(loc + "\x1f" + "\x1f".join(d.get(k, "") for k in all_keys))
+raw = "\x1e".join(parts).encode("utf-8")
 dst_file.write_bytes(lzma.compress(
     raw,
     format=lzma.FORMAT_XZ,
@@ -473,6 +484,367 @@ SAFARI_APPEX="$APP_BUNDLE/Contents/PlugIns/FlxSafariExtension.appex"
 bash "$REPO_ROOT/clients/browser-extension/safari/build-safari-extension.sh" \
     --out "$SAFARI_APPEX" \
     --minify
+
+# Lossless Wave 89C Safari .appex resource & binary plist optimization (100% Manifest V3 CSP-safe, zero eval, syntax + deepStrictEqual verified)
+plutil -convert binary1 "$APP_BUNDLE/Contents/Info.plist"
+plutil -convert binary1 "$SAFARI_APPEX/Contents/Info.plist"
+plutil -lint "$APP_BUNDLE/Contents/Info.plist" >/dev/null
+plutil -lint "$SAFARI_APPEX/Contents/Info.plist" >/dev/null
+
+python3 - "$SAFARI_APPEX/Contents/Resources" <<'PY'
+import json, re, subprocess, sys
+from collections import Counter
+from pathlib import Path
+
+res = Path(sys.argv[1])
+
+# 1. Lossless CSS custom-property shortening (only CSS-private --vars never referenced in JS/HTML)
+css_path = res / "popup/popup.css"
+css = css_path.read_text(encoding="utf-8")
+js_html = "\n".join(p.read_text(encoding="utf-8") for p in res.rglob("*.js")) + (res / "popup/popup.html").read_text(encoding="utf-8")
+js_vars = set(re.findall(r"--[a-zA-Z0-9_-]+", js_html))
+vc = Counter(re.findall(r"--[a-zA-Z0-9_-]+", css))
+css_only = [v for v, _ in vc.most_common() if v not in js_vars and len(v) > 4]
+short_vars = [f"--{c}" for c in "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"] + [
+    f"--{a}{b}" for a in "abcdefghijklmnopqrstuvwxyz" for b in "abcdefghijklmnopqrstuvwxyz"
+]
+vmap = {v: short_vars[i] for i, v in enumerate(css_only)}
+css_opt = re.sub(r"--[a-zA-Z0-9_-]+", lambda m: vmap.get(m.group(0), m.group(0)), css)
+css_opt = re.sub(r"(?<=[: ,(])0(\.\d+)", r"\1", css_opt)
+css_opt = re.sub(r"#([0-9a-fA-F])\1([0-9a-fA-F])\2([0-9a-fA-F])\3\b", r"#\1\2\3", css_opt)
+def _opt_css_rule(m):
+    sel, body = m.group(1), m.group(2)
+    if body.count("background-") == 1 and "background-color:" in body and "background:" not in body:
+        body = body.replace("background-color:", "background:")
+    return sel + "{" + re.sub(r";\s*$", "", body) + "}"
+css_opt = re.sub(r"([^{}]+)\{([^{}]+)\}", _opt_css_rule, css_opt)
+css_opt = re.sub(r"(?<=[: ,])0px\b", "0", css_opt)
+if len(css_opt) < len(css):
+    css_path.write_text(css_opt, encoding="utf-8")
+
+# 2. Lossless 100% CSP-safe 2-tier LZ77 helper (zero eval, pure JSON.parse)
+def lz77_build(payload: str):
+    escs = [ch for ch in "~^|`@#$" if ch not in payload]
+    if len(escs) < 2:
+        return None
+    e_long, e_short = escs[0], escs[1]
+    alpha = "".join(chr(c) for c in range(32, 127) if chr(c) not in ('"', "'", "\\", "`", e_long, e_short))
+    base = len(alpha)
+    out_c, i_c, n_c, idx_map = [], 0, len(payload), {}
+    max_d = base * base - 1
+    while i_c < n_c:
+        best_len, best_dist = 0, 0
+        if i_c + 4 <= n_c:
+            cands = idx_map.get(payload[i_c:i_c + 4])
+            if cands:
+                for p in reversed(cands[-96:]):
+                    d = i_c - p
+                    if d > max_d:
+                        break
+                    ml, lim = 4, min(base + 3, n_c - i_c)
+                    while ml < lim and payload[p + ml] == payload[i_c + ml]:
+                        ml += 1
+                    if ml > best_len:
+                        best_len, best_dist = ml, d
+                        if ml == lim:
+                            break
+        if best_len >= 4:
+            m_bytes = len(payload[i_c:i_c + best_len].encode("utf-8"))
+            if best_dist < base and m_bytes > 3:
+                out_c.append(e_short + alpha[best_dist] + alpha[best_len - 4])
+                for k2 in range(i_c, i_c + best_len):
+                    if k2 + 4 <= n_c:
+                        idx_map.setdefault(payload[k2:k2 + 4], []).append(k2)
+                i_c += best_len
+                continue
+            if m_bytes > 4:
+                out_c.append(e_long + alpha[best_dist // base] + alpha[best_dist % base] + alpha[best_len - 4])
+                for k2 in range(i_c, i_c + best_len):
+                    if k2 + 4 <= n_c:
+                        idx_map.setdefault(payload[k2:k2 + 4], []).append(k2)
+                i_c += best_len
+                continue
+        if i_c + 4 <= n_c:
+            idx_map.setdefault(payload[i_c:i_c + 4], []).append(i_c)
+        out_c.append(payload[i_c])
+        i_c += 1
+    comp_str = "".join(out_c)
+    return (
+        "(function(s,a){var o='',i=0,n=s.length,b=a.length,c,d,l,p;"
+        f"for(;i<n;)if((c=s[i])==='{e_short}'){{d=a.indexOf(s[i+1]);l=a.indexOf(s[i+2])+4;for(p=o.length-d;l--;)o+=o[p++];i+=3}}"
+        f"else if(c==='{e_long}'){{d=a.indexOf(s[i+1])*b+a.indexOf(s[i+2]);l=a.indexOf(s[i+3])+4;for(p=o.length-d;l--;)o+=o[p++];i+=4}}"
+        "else{o+=c;i++}return JSON.parse(o)})("
+        + json.dumps(comp_str, ensure_ascii=False) + "," + json.dumps(alpha) + ")"
+    )
+
+# 2a. Lossless 100% CSP-safe LZ77 compression of src/i18n.js GLOBAL_LANGUAGES & DICTS
+i18n_path = res / "src/i18n.js"
+i18n_src = i18n_path.read_text(encoding="utf-8")
+m_gl = re.search(r"var GLOBAL_LANGUAGES=(\[.*?\]);", i18n_src)
+m_d = re.search(r"var DICTS=\(function\(k,f,s\)\{.*?\}\)\((\[.*?\]),(\{.*?\}),(\{.*?\})\);", i18n_src)
+if m_gl and m_d and m_gl.end() <= m_d.start():
+    payload = "[" + m_gl.group(1) + "," + m_d.group(1) + "," + m_d.group(2) + "," + m_d.group(3) + "]"
+    lz_expr = lz77_build(payload)
+    if lz_expr:
+        decoder_js = (
+            "var _z=" + lz_expr
+            + ";var GLOBAL_LANGUAGES=_z[0],DICTS=(function(k,f,s){var d={},l,a,o,i;for(l in f){a=f[l];o={};for(i=0;i<k.length;i++)if(a[i]!==null)o[k[i]]=a[i];d[l]=o}for(l in s)d[l]=s[l];return d})(_z[1],_z[2],_z[3]);"
+        )
+        between = i18n_src[m_gl.end():m_d.start()]
+        i18n_opt = i18n_src[:m_gl.start()] + decoder_js + between + i18n_src[m_d.end():]
+        if len(i18n_opt.encode("utf-8")) < len(i18n_src.encode("utf-8")):
+            subprocess.check_call(
+                [
+                    "node", "-e",
+                    """
+const vm=require('vm'),assert=require('assert');
+const a={window:{}},b={window:{}};
+vm.runInNewContext(process.argv[1],a);
+vm.runInNewContext(process.argv[2],b);
+assert.deepStrictEqual(JSON.parse(JSON.stringify(a.window.FlxExtI18n.GLOBAL_LANGUAGES)),JSON.parse(JSON.stringify(b.window.FlxExtI18n.GLOBAL_LANGUAGES)));
+for(const loc of ['en','zh-Hans','zh-Hant','ja','de','ar']){
+  for(const k of ['brand.title','mode.rule','status.connected','rules.title']){
+    assert.strictEqual(a.window.FlxExtI18n.t(loc,k),b.window.FlxExtI18n.t(loc,k));
+  }
+}
+""",
+                    i18n_src, i18n_opt,
+                ]
+            )
+            i18n_path.write_text(i18n_opt, encoding="utf-8")
+
+# 3. Lossless src/icons.js LZ77 SVG compression (verified with deepStrictEqual on every FlxExtIcons.svgMarkup)
+icons_path = res / "src/icons.js"
+icons_src = icons_path.read_text(encoding="utf-8")
+icons_eval = subprocess.check_output(
+    [
+        "node", "-e",
+        """
+const vm=require('vm');
+const ctx={window:{}};
+vm.runInNewContext(process.argv[1],ctx);
+const api=ctx.window.FlxExtIcons, out={};
+for(const n of api.names){
+  const m=api.svgMarkup(n,16);
+  const i1=m.indexOf('>')+1, i2=m.lastIndexOf('</svg>');
+  out[n]=m.slice(i1,i2);
+}
+process.stdout.write(JSON.stringify(out));
+""",
+        icons_src,
+    ],
+    text=True,
+)
+icons_lz = lz77_build(icons_eval)
+if icons_lz:
+    icons_opt = (
+        "(function(r){'use strict';var P=" + icons_lz + ";"
+        "function s(n,z){var p=z||16;return n==='brand'?"
+        "'<svg class=\"flx-icon\" width=\"'+p+'\" height=\"'+p+'\" viewBox=\"0 0 512 512\" fill=\"none\" aria-hidden=\"true\">'+P.brand+'</svg>':"
+        "'<svg class=\"flx-icon\" width=\"'+p+'\" height=\"'+p+'\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\">'+(P[n]||P.globe)+'</svg>'}"
+        "var a={svgMarkup:s,names:Object.keys(P)};"
+        "if(typeof module!=='undefined'&&module.exports)module.exports=a;r.FlxExtIcons=a})"
+        "(typeof window!=='undefined'?window:globalThis);"
+    )
+    if len(icons_opt.encode("utf-8")) < len(icons_src.encode("utf-8")):
+        subprocess.check_call(
+            [
+                "node", "-e",
+                """
+const vm=require('vm'),assert=require('assert');
+const a={window:{}},b={window:{}};
+vm.runInNewContext(process.argv[1],a);
+vm.runInNewContext(process.argv[2],b);
+assert.strictEqual(JSON.stringify(a.window.FlxExtIcons.names),JSON.stringify(b.window.FlxExtIcons.names));
+for(const n of a.window.FlxExtIcons.names){
+  assert.strictEqual(a.window.FlxExtIcons.svgMarkup(n,16),b.window.FlxExtIcons.svgMarkup(n,16));
+  assert.strictEqual(a.window.FlxExtIcons.svgMarkup(n,24),b.window.FlxExtIcons.svgMarkup(n,24));
+}
+assert.strictEqual(a.window.FlxExtIcons.svgMarkup('__unknown__',16),b.window.FlxExtIcons.svgMarkup('__unknown__',16));
+""",
+                icons_src, icons_opt,
+            ]
+        )
+        icons_path.write_text(icons_opt, encoding="utf-8")
+
+# 4. Safe brace-stack lexical IIFE-local ES5 identifier mangler (never touches strings, regexes, .props, object keys:, or globals)
+JS_KW = {
+    "break","case","catch","class","const","continue","debugger","default","delete","do","else","enum","export",
+    "extends","false","finally","for","function","if","import","in","instanceof","let","new","null","return",
+    "super","switch","this","throw","true","try","typeof","var","void","while","with","yield","async","await",
+    "arguments","undefined","window","document","globalThis","chrome","browser","console","JSON","Object","Array",
+    "String","Number","Boolean","Math","Date","RegExp","Error","Promise","Set","Map","URL","URLSearchParams",
+    "setTimeout","clearTimeout","setInterval","clearInterval","encodeURIComponent","decodeURIComponent","parseInt",
+    "parseFloat","isNaN","isFinite","navigator","location","localStorage","matchMedia","requestAnimationFrame",
+    "HTMLElement","Node","Event","CustomEvent","module","exports","require","self","root","FlxIcons","FlxI18n",
+    "FlxRpcAdapter","FlxTabRouter","FlxExtIcons","FlxExtI18n","FlxExtRpc","FlxExtBackground","DOMParser","fetch",
+    "AbortController","TextEncoder","TextDecoder","btoa","atob","Intl","Symbol","WeakMap","WeakSet","Proxy","Reflect"
+}
+
+def tokenize_js(src: str):
+    toks, i, n = [], 0, len(src)
+    prev_val = ""
+    while i < n:
+        c = src[i]
+        if c in ('"', "'", "`"):
+            q, s0 = c, i; i += 1
+            while i < n:
+                ch = src[i]
+                if ch == "\\" and i + 1 < n: i += 2; continue
+                if ch == q: i += 1; break
+                i += 1
+            v = src[s0:i]; toks.append(("STR", v)); prev_val = v; continue
+        if c == "/" and prev_val in ("", "(", ",", "=", ":", "[", "!", "&", "|", "&&", "||", "?", "{", "}", ";", "\n", "return", "case", "typeof", "in", "of"):
+            s0 = i; i += 1; in_cls = False
+            while i < n:
+                ch = src[i]
+                if ch == "\\" and i + 1 < n: i += 2; continue
+                if ch == "[": in_cls = True
+                elif ch == "]": in_cls = False
+                elif ch == "/" and not in_cls:
+                    i += 1
+                    while i < n and src[i].isalpha(): i += 1
+                    break
+                i += 1
+            v = src[s0:i]; toks.append(("REG", v)); prev_val = v; continue
+        if c.isalpha() or c in ("_", "$"):
+            s0 = i; i += 1
+            while i < n and (src[i].isalnum() or src[i] in ("_", "$")): i += 1
+            v = src[s0:i]; toks.append(("ID", v)); prev_val = v; continue
+        if c.isdigit():
+            s0 = i; i += 1
+            while i < n and (src[i].isalnum() or src[i] in (".", "_")): i += 1
+            v = src[s0:i]; toks.append(("NUM", v)); prev_val = v; continue
+        if c in " \t\r\n":
+            s0 = i; i += 1
+            while i < n and src[i] in " \t\r\n": i += 1
+            toks.append(("WS", src[s0:i])); continue
+        for op in ("===", "!==", ">>>", "&&", "||", "<=", ">=", "==", "!=", "++", "--", "+=", "-=", "*=", "/=", "<<", ">>", "=>"):
+            if src.startswith(op, i):
+                toks.append(("OP", op)); prev_val = op; i += len(op); break
+        else:
+            toks.append(("OP", c)); prev_val = c; i += 1
+    return toks
+
+def mangle_iife_js(src: str) -> str:
+    if not src.startswith("(function("):
+        return src
+    if "eval(" in src or "with(" in src or "with (" in src:
+        return src
+    toks = tokenize_js(src)
+    nz = [idx for idx, (k, _) in enumerate(toks) if k != "WS"]
+    all_ids = {toks[idx][1] for idx in nz if toks[idx][0] == "ID"}
+
+    # Classify each '{' as object literal ('obj') vs statement/function block ('blk')
+    brace_stack = []
+    obj_key_pos = set()
+    OBJ_PREV = {"=", "(", "[", ",", ":", "?", "return", "&&", "||", "!", "+", "-", "*", "/", "%", "==", "!=", "===", "!==", "<", ">", "<=", ">=", "=>", "throw", "yield"}
+    for pos, idx in enumerate(nz):
+        k, v = toks[idx]
+        prev_v = toks[nz[pos - 1]][1] if pos > 0 else ""
+        nxt_v = toks[nz[pos + 1]][1] if pos + 1 < len(nz) else ""
+        if v == "{":
+            # 'function foo(...) {' or 'if/for/while/switch/catch (...) {' -> blk
+            is_obj = prev_v in OBJ_PREV
+            brace_stack.append("obj" if is_obj else "blk")
+        elif v == "}":
+            if brace_stack:
+                brace_stack.pop()
+        elif k == "ID" and nxt_v == ":" and brace_stack and brace_stack[-1] == "obj" and prev_v in ("{", ","):
+            obj_key_pos.add(pos)
+
+    # Collect locally declared identifiers (var, function name, function params, catch param)
+    decls = set()
+    for pos, idx in enumerate(nz):
+        k, v = toks[idx]
+        if k != "ID" or v in JS_KW or len(v) < 2:
+            continue
+        prev = toks[nz[pos - 1]] if pos > 0 else ("", "")
+        nxt = toks[nz[pos + 1]] if pos + 1 < len(nz) else ("", "")
+        if prev[1] == "." or pos in obj_key_pos:
+            continue
+        if prev[1] in ("var", "function"):
+            decls.add(v)
+        elif prev[1] == "(" and nxt[1] == ")" and pos >= 2 and toks[nz[pos - 2]][1] == "catch":
+            decls.add(v)
+        elif prev[1] in ("(", ",") and nxt[1] in (",", ")"):
+            q = pos - 1
+            while q >= 0 and toks[nz[q]][1] not in ("(", ";", "{", "}"):
+                q -= 1
+            if q >= 1:
+                b1 = toks[nz[q - 1]]
+                b2 = toks[nz[q - 2]] if q >= 2 else ("", "")
+                if b1[1] == "function" or (b1[0] == "ID" and b2[1] == "function"):
+                    decls.add(v)
+        elif prev[1] == "," and nxt[1] in ("=", ",", ";"):
+            q = pos - 1
+            bal = 0
+            while q >= 0:
+                tv = toks[nz[q]][1]
+                if tv in (")", "]", "}"): bal += 1
+                elif tv in ("(", "[", "{"):
+                    if bal == 0: break
+                    bal -= 1
+                elif bal == 0 and tv == "var":
+                    decls.add(v); break
+                elif bal == 0 and tv in (";", "return"):
+                    break
+                q -= 1
+
+    # Count only renameable identifier occurrences (never .prop, never obj key:)
+    ref_counts = Counter()
+    rename_tok_indices = {}
+    for pos, idx in enumerate(nz):
+        k, v = toks[idx]
+        if k != "ID" or v not in decls:
+            continue
+        prev_v = toks[nz[pos - 1]][1] if pos > 0 else ""
+        if prev_v == "." or pos in obj_key_pos:
+            continue
+        # Also skip bare label before ':' in switch/loop (not inside ternary)
+        nxt_v = toks[nz[pos + 1]][1] if pos + 1 < len(nz) else ""
+        if nxt_v == ":" and prev_v in ("{", ";", "}"):
+            decls.discard(v)
+            continue
+        ref_counts[v] += 1
+        rename_tok_indices.setdefault(v, []).append(idx)
+
+    # Sort by net byte savings potential: (len(name) - 1) * count
+    cands = sorted(
+        [(name, cnt) for name, cnt in ref_counts.items() if name in decls and cnt >= 2 and len(name) >= 2],
+        key=lambda x: -((len(x[0]) - 1) * x[1]),
+    )
+    alpha = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"
+    pool = [c for c in alpha] + [a + b for a in alpha for b in alpha]
+    used = set(all_ids) | JS_KW
+    short_iter = (nm for nm in pool if nm not in used)
+    rmap = {}
+    for name, cnt in cands:
+        try:
+            sn = next(short_iter)
+        except StopIteration:
+            break
+        if len(sn) < len(name):
+            rmap[name] = sn
+            used.add(sn)
+    if not rmap:
+        return src
+    out_toks = [v for _, v in toks]
+    for name, sn in rmap.items():
+        for idx in rename_tok_indices[name]:
+            out_toks[idx] = sn
+    return "".join(out_toks)
+
+for rel in ["popup/popup.js", "src/rpc-adapter.js", "src/tab-router.js", "src/background.js", "src/i18n.js"]:
+    fp = res / rel
+    raw_js = fp.read_text(encoding="utf-8")
+    opt_js = mangle_iife_js(raw_js)
+    if len(opt_js) < len(raw_js):
+        fp.write_text(opt_js, encoding="utf-8")
+        r = subprocess.run(["node", "--check", str(fp)], capture_output=True, text=True)
+        if r.returncode != 0:
+            raise RuntimeError(f"Post-minified Safari JS syntax check failed for {rel}: {r.stderr.strip()}")
+PY
 
 EXT_POINT="$(/usr/libexec/PlistBuddy -c 'Print :NSExtension:NSExtensionPointIdentifier' "$SAFARI_APPEX/Contents/Info.plist" 2>/dev/null || echo "")"
 EXT_BID="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$SAFARI_APPEX/Contents/Info.plist" 2>/dev/null || echo "")"
