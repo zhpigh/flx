@@ -38,6 +38,7 @@ const ROAM_KEYS: &[&str] = &[
     "circle_id",
     "close_stale_conns",
     "probe_timeout_ms",
+    "egress_iface",
 ];
 
 #[derive(Debug, Clone)]
@@ -178,10 +179,25 @@ pub(crate) fn parse_network_roam(p: &Value) -> Result<RoamRequest, GuardrailErro
         ));
     }
 
+    let egress_iface = opt_clean_str(&obj, "egress_iface", 16)?;
+    if let Some(ref iface) = egress_iface {
+        let ok = iface.as_bytes()[0].is_ascii_alphabetic()
+            && iface
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'.' | b'-'));
+        if !ok {
+            return Err(bad_arg(
+                "egress_iface",
+                "egress_iface must be a valid interface name",
+            ));
+        }
+    }
+
     Ok(RoamRequest {
         reason,
         circle_id,
         close_stale_conns,
         probe_timeout_ms,
+        egress_iface,
     })
 }

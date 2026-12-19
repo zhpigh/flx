@@ -264,6 +264,7 @@ async fn handle_l1_observability(
                 "snapshot_present": snapshot_present,
                 "startup_recovered": rt.sysproxy_startup_recovered(),
             }),
+            "utun": rt.utun.snapshot(),
         }),
     )
 }
@@ -296,6 +297,7 @@ async fn handle_daemon_stop(
         Err(env) => return env,
     };
 
+    let utun_rolled_back = rt.utun.rollback().unwrap_or(false);
     let sysproxy_restored = rt.restore_sysproxy().unwrap_or(false);
     let dns_cache_flushed = rt.dns.flush_cache();
     let snapshot_present = ProxySnapshotFile::new(rt.sysproxy_snapshot_path())
@@ -310,7 +312,7 @@ async fn handle_daemon_stop(
             "daemon_stop",
             reason,
             format!(
-                "sysproxy_restored={sysproxy_restored},dns_flushed={dns_cache_flushed},snapshot_present={snapshot_present}"
+                "utun_rolled_back={utun_rolled_back},sysproxy_restored={sysproxy_restored},dns_flushed={dns_cache_flushed},snapshot_present={snapshot_present}"
             ),
             &ctx,
         )
@@ -334,6 +336,7 @@ async fn handle_daemon_stop(
         json!({
             "state_version": sv,
             "stopping": true,
+            "utun_rolled_back": utun_rolled_back,
             "sysproxy_restored": sysproxy_restored,
             "dns_cache_flushed": dns_cache_flushed,
             "snapshot_present": snapshot_present,

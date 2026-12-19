@@ -93,7 +93,7 @@ impl StreamLane {
     pub fn parse(raw: &str) -> Option<Self> {
         match raw.trim() {
             "signaling" => Some(Self::Signaling),
-            "control_tunnel" => Some(Self::ControlTunnel),
+            "control_tunnel" | "interactive" | "Interactive" => Some(Self::ControlTunnel),
             "spatial_sensor" => Some(Self::SpatialSensor),
             "realtime_av" => Some(Self::RealtimeAv),
             _ => None,

@@ -33,6 +33,7 @@ use crate::sync_pipe::SyncPipeManager;
 use crate::transfer_pipe::TransferPipeManager;
 use crate::transfer_runtime::TransferRuntime;
 use crate::tunnel::TunnelManager;
+use crate::utun_selfheal::UtunSelfHealCoordinator;
 use crate::wave18_state::Wave18State;
 
 /// Result of toggling system proxy via `sysproxy.apply`.
@@ -86,6 +87,8 @@ pub struct DaemonRuntime {
     pub sync_pipe: Arc<SyncPipeManager>,
     pub conn_tracker: Arc<ConnTracker>,
     pub roam: Arc<RoamCoordinator>,
+    pub utun: Arc<UtunSelfHealCoordinator>,
+    pub uds_socket_path: Arc<Mutex<Option<PathBuf>>>,
     pub wave18: Arc<Wave18State>,
     pub wave31: Arc<crate::handlers_wave31_circle_group::Wave31State>,
     pub brain: Arc<crate::handlers_wave46_brain::BrainRuntimeState>,
@@ -156,6 +159,8 @@ impl DaemonRuntime {
             sync_pipe: Arc::new(SyncPipeManager::new()),
             conn_tracker,
             roam: Arc::new(RoamCoordinator::new()),
+            utun: Arc::new(UtunSelfHealCoordinator::new()),
+            uds_socket_path: Arc::new(Mutex::new(None)),
             wave18: Arc::new(Wave18State::default()),
             wave31: Arc::new(crate::handlers_wave31_circle_group::Wave31State::default()),
             brain: Arc::new(crate::handlers_wave46_brain::BrainRuntimeState::default()),
@@ -220,6 +225,16 @@ impl DaemonRuntime {
             .lock()
             .map(|g| g.clone())
             .unwrap_or_else(|_| std::env::temp_dir().join("flx-sysproxy-snapshot.json"))
+    }
+
+    pub fn set_uds_socket_path(&self, path: PathBuf) {
+        if let Ok(mut guard) = self.uds_socket_path.lock() {
+            *guard = Some(path);
+        }
+    }
+
+    pub fn uds_socket_path(&self) -> Option<PathBuf> {
+        self.uds_socket_path.lock().ok().and_then(|g| g.clone())
     }
 
     /// Start the optional single-port Mixed inbound bound strictly to a loopback `bind_addr`.

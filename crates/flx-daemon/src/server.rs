@@ -227,10 +227,14 @@ async fn start_daemon_inner(
     } else {
         config.socket_path.parent()
     };
+    runtime.set_uds_socket_path(config.socket_path.clone());
     if let Some(parent) = state_parent
         && !parent.as_os_str().is_empty()
     {
         runtime.set_sysproxy_snapshot_path(parent.join("sysproxy-snapshot.json"));
+        runtime
+            .utun
+            .set_snapshot_path(parent.join("utun-lease-snapshot.json"));
         runtime.transfer.set_sandbox_root(parent.join("transfers"));
         runtime.feedback.configure_base_dir(parent);
     }
@@ -238,6 +242,7 @@ async fn start_daemon_inner(
         runtime.set_sysproxy_driver_override(driver);
     }
     runtime.audit_startup_sysproxy_recovery().await;
+    runtime.audit_startup_utun_recovery().await;
     let mixed_listen_addr = if let Some(bind_addr) = config.mixed_listen_addr {
         Some(runtime.start_mixed_inbound(bind_addr).await?)
     } else {
@@ -337,6 +342,7 @@ async fn start_daemon_inner(
             }
         }
         drop(listener);
+        let _ = rt_clone.utun.rollback();
         let _ = rt_clone.restore_sysproxy();
         let _ = rt_clone.dns.flush_cache();
         rt_clone.shutdown_capture_proxy().await;

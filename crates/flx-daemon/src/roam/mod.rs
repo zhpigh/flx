@@ -8,6 +8,7 @@
 use flx_core::VecMap;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::time::Instant;
 
 use flx_core::GuardrailError;
 use flx_mesh::MeshLinkTruth;
@@ -62,6 +63,7 @@ pub struct RoamRequest {
     pub circle_id: Option<String>,
     pub close_stale_conns: bool,
     pub probe_timeout_ms: u64,
+    pub egress_iface: Option<String>,
 }
 
 /// Outcome returned by `network.roam`.
@@ -84,6 +86,9 @@ pub struct RoamReport {
     pub ladder_scopes_refreshed: usize,
     pub cleared_sessions: usize,
     pub cleared_dns_entries: usize,
+    pub utun_lease_generation: u64,
+    pub utun_dns_lease_epoch: u64,
+    pub recovery_us: u64,
     pub last_roam_at_ms: u64,
 }
 
@@ -175,7 +180,7 @@ impl RoamCoordinator {
             return RoamStatusSnapshot {
                 roam_epoch: epoch,
                 in_flight,
-                ..RoamStatusSnapshot::default()
+                ..Default::default()
             };
         };
         RoamStatusSnapshot {
@@ -197,13 +202,12 @@ impl RoamCoordinator {
         }
     }
 
-    /// Execute a roaming recovery pass with strict circle isolation, `StrictHold` preservation,
-    /// revoked-peer skipping, and concurrency + debounce protection.
     pub async fn execute(
         &self,
         rt: &DaemonRuntime,
         req: RoamRequest,
     ) -> Result<RoamReport, GuardrailError> {
+        let started = Instant::now();
         let _exec_guard = self.exec_lock.lock().await;
         self.in_flight.store(true, Ordering::Release);
         let _in_flight_guard = InFlightGuard(&self.in_flight);
@@ -249,6 +253,9 @@ impl RoamCoordinator {
                 ladder_scopes_refreshed: 0,
                 cleared_sessions: 0,
                 cleared_dns_entries: 0,
+                utun_lease_generation: 0,
+                utun_dns_lease_epoch: 0,
+                recovery_us: started.elapsed().as_micros() as u64,
                 last_roam_at_ms: prev_ms,
             });
         }
@@ -271,24 +278,25 @@ impl RoamCoordinator {
             (0, 0)
         };
 
-        // 3. Global pool/DNS flush only on global roam (never pollute global state on scoped roam).
-        let (cleared_sessions, cleared_dns_entries) = if req.circle_id.is_none() {
-            let sessions = {
-                let guard = rt.mixed.read().await;
-                match guard.as_ref() {
+        let (cleared_sessions, cleared_dns_entries, utun_lease_generation, utun_dns_lease_epoch) =
+            if req.circle_id.is_none() {
+                let sessions = match rt.mixed.read().await.as_ref() {
                     Some(h) => h.clear_outbound_session_pools().await,
                     None => 0,
-                }
+                };
+                let dns = BootstrapResolver::global().clear_cache() + rt.dns.flush_cache();
+                rt.dns.watchdog().notify_network_changed();
+                let _ = rt.adaptive_scorer.reset_for_network_recovery();
+                rt.failed_nodes.write().await.clear();
+                let iface = req.egress_iface.as_deref();
+                let u = rt
+                    .utun
+                    .rebuild_on_wake_or_switch(rt, req.reason.as_str(), iface, None, None)
+                    .await;
+                (sessions, dns, u.lease_generation, u.dns_lease_epoch)
+            } else {
+                (0, 0, 0, 0)
             };
-            let dns_boot = BootstrapResolver::global().clear_cache();
-            let dns_unified = rt.dns.flush_cache();
-            rt.dns.watchdog().notify_network_changed();
-            let _ = rt.adaptive_scorer.reset_for_network_recovery();
-            rt.failed_nodes.write().await.clear();
-            (sessions, dns_boot + dns_unified)
-        } else {
-            (0, 0)
-        };
 
         // 4. Gently refresh ProtocolLadder cooldowns while strictly keeping StrictHold pools intact.
         let ladder_scopes_refreshed = match req.circle_id.as_deref() {
@@ -326,9 +334,9 @@ impl RoamCoordinator {
         let refreshed_peers = eligible_peer_ids.len();
         if !eligible_peer_ids.is_empty() {
             let mut mesh = rt.mesh.write().await;
-            let live_peers = mesh.list_peers();
+            let live = mesh.list_peers();
             for pid in &eligible_peer_ids {
-                if live_peers
+                if live
                     .iter()
                     .any(|p| p.identity.node_id == *pid && p.link_truth != MeshLinkTruth::Offline)
                 {
@@ -380,6 +388,9 @@ impl RoamCoordinator {
             ladder_scopes_refreshed,
             cleared_sessions,
             cleared_dns_entries,
+            utun_lease_generation,
+            utun_dns_lease_epoch,
+            recovery_us: started.elapsed().as_micros() as u64,
             last_roam_at_ms: now_ms,
         })
     }

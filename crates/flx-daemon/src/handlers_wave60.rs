@@ -314,6 +314,9 @@ async fn handle_network_roam(
             "ladder_scopes_refreshed": report.ladder_scopes_refreshed,
             "cleared_sessions": report.cleared_sessions,
             "cleared_dns_entries": report.cleared_dns_entries,
+            "utun_lease_generation": report.utun_lease_generation,
+            "utun_dns_lease_epoch": report.utun_dns_lease_epoch,
+            "recovery_us": report.recovery_us,
             "last_roam_at_ms": report.last_roam_at_ms,
         }),
     )

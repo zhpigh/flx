@@ -556,6 +556,21 @@ Unified HTTP/HTTPS observability & rewrite control plane over the `0600` `flx.so
 
 ---
 
+## 6.14 Single-Switch `utun` Anti-Loop Self-Heal (`< 300ms`) & Five-App Concurrent L1 Interop (`ori` / `mgo` / `sen` / `jvs`)
+
+- **Full-Protocol `utun` Anti-Loop Policy (`flx_core::UtunAntiLoopPolicy`)**: under the single master switch, TCP / UDP / QUIC / UDS transparent capture deterministically exempts local outbound proxy sockets, UDS control-plane sockets (`flx.sock`), `fwmark` bypass sockets, low-TTL/hop-limit (`<= 1`) packets, loopback (IPv4/IPv6/IPv4-mapped), RFC1918/ULA private LAN, link-local, CGNAT/Mesh (`100.64.0.0/10`), multicast/broadcast, active upstream proxy node IPs, and DoH/DoT upstream resolver IPs extracted from `UnifiedDnsConfig`.
+- **Sleep-Wake & Wi-Fi↔5G `< 300ms` Zero-Drop Self-Heal (`network.roam` / `network.recover`)**:
+  - `network.roam` (with optional validated `egress_iface` and `close_stale_conns: false`) and `network.recover` atomically rebuild `utun` route plans and DNS leases (`utun_lease_generation`, `utun_dns_lease_epoch`, `recovery_us` / `within_300ms_sla`), flush stale DNS/session caches, refresh `AdaptiveNodeScorer`/`ProtocolLadder`, and propagate `roam_epoch` to active `stream.*` sessions without dropping reliable control frames or live L1 tunnels (`< 300ms` SLA).
+  - Live `utun` lease telemetry (`active`, `lease_generation`, `dns_lease_epoch`, `egress_iface`, `last_heal_duration_us`, `total_heals`, `startup_recovered`, `snapshot_present`) is exposed read-only under `l1.observability.facts.utun`.
+  - Graceful `daemon.stop` / shutdown atomically rolls back both `utun` and `sysproxy` (`utun_rolled_back`, `sysproxy_restored`, zero leftover `0600` snapshot files); unclean crashes auto-recover on next startup with audited `utun_crash_recovered` & `sysproxy_crash_recovered` entries.
+- **Four-Client Five-App Concurrent L1 Interop over `0600` `flx.sock`**:
+  - `ori`: `stream.*` on `Interactive` lane (canonical alias of `control_tunnel`) low-latency bidirectional frames with 0-drop survival across wake/NIC switch.
+  - `mgo`: `stream.*` (`realtime_av` + GF(256) FEC 10% deterministic loss → 100% byte-exact recovery + real UDP probe) and SSH (`control_tunnel`) / RDP (`realtime_av`) `tunnel.*`.
+  - `sen`: `tunnel.*` (`database_long_lived` multi-hop `socks5://` + `http://` with `reuse_key` deduplication) and `transfer.*` (16-way concurrent resumable chunks with `missing_ranges` bitmap & 100% SHA-256 verification).
+  - `jvs`: dual-circle E2EE `sync.*` (0 cross-circle leakage, fail-closed MAC/revocation), `l1.observability`, and wake / Wi-Fi↔5G self-heal orchestration.
+
+---
+
 ## 7. Security & Taint Guardrails (Non-Negotiable)
 
 - **Actor Separation**: `actor_kind: "ai"` + `actor_id: "<id>"` is subject to Anti-Self-Lockout pins, 2PC dead-man's switch, ephemeral TTL overlays, and human preemption. Outbound feedback relay (`anonymous-relay`), local bundle export (`local-bundle`), and circle creation/mutation strictly require `Actor::Human`.

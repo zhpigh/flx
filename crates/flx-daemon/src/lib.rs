@@ -81,6 +81,7 @@ pub mod sync_pipe;
 pub mod transfer_pipe;
 pub mod transfer_runtime;
 pub mod tunnel;
+pub mod utun_selfheal;
 pub mod wave18_state;
 pub mod web_share;
 mod web_share_http;
@@ -197,6 +198,7 @@ pub use tunnel::{
     MIN_TUNNEL_KEEPALIVE_SECS, MIN_TUNNEL_MAX_IDLE_SECS, TunnelInfo, TunnelManager,
     TunnelOpenRequest, TunnelVia,
 };
+pub use utun_selfheal::{UtunSelfHealCoordinator, UtunSelfHealOutcome};
 pub use wave18_state::Wave18State;
 pub use web_share::{
     DEFAULT_WEB_SHARE_IDLE_SECS, MAX_WEB_SHARE_CONNS, MAX_WEB_SHARE_CONNS_PER_IP,

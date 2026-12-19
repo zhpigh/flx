@@ -21,6 +21,7 @@ pub mod script;
 pub mod strict_json;
 pub mod sub_share;
 pub mod subscription;
+pub mod tun_guard;
 pub mod vec_map;
 
 pub use brain::{
@@ -207,6 +208,11 @@ pub use subscription::{
     normalize_alpn_str, normalize_protocol_node, parse_bounded_timeout_ms, parse_port_ranges,
     unwrap_subscription_deeplink, unwrap_subscription_deeplink_syntax,
     unwrap_subscription_deeplink_with_loopback,
+};
+pub use tun_guard::{
+    DEFAULT_UTUN_BYPASS_FWMARK, UTUN_SELFHEAL_SLA_MS, UtunAntiLoopPolicy, UtunFlowMeta,
+    UtunLeaseSnapshot, UtunLoopBypassReason, UtunLoopDecision, UtunProtocol,
+    extract_dns_upstream_ips, parse_upstream_spec_ip,
 };
 pub use vec_map::{VecMap, VecSet};
 
