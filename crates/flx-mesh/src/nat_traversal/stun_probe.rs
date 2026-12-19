@@ -1,14 +1,10 @@
-//! Concurrent multi-STUN probing, fine-grained NAT classification (Full-Cone / Restricted /
-//! Port-Restricted / Symmetric), and Symmetric NAT Birthday-Paradox UDP hole punching.
+//! Concurrent and ordered RFC 5389/5780 multi-STUN probing routines.
 
-use flx_core::VecSet;
+use flx_core::VecMap;
 use std::io::{Error, ErrorKind};
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::time::{Duration, Instant};
 
-use flx_core::VecMap;
-
-use serde::{Deserialize, Serialize};
 use tokio::net::UdpSocket;
 use tokio::time::timeout;
 
@@ -16,89 +12,14 @@ use crate::nat::{
     MAX_STUN_PACKET_BYTES, STUN_BINDING_REQUEST, STUN_BINDING_SUCCESS, STUN_MAGIC_COOKIE,
     StunPacket,
 };
-use crate::stun_client::{NatType, is_globally_routable_ip};
+
+use super::nat_types::{ConcurrentStunReport, StunObservation, classify_detailed_nat};
+use super::transport::TraversalSocket;
 
 /// RFC 5780 / RFC 3489 CHANGE-REQUEST STUN attribute type.
 pub const STUN_ATTR_CHANGE_REQUEST: u16 = 0x0003;
 const CHANGE_IP_FLAG: u32 = 0x0000_0004;
 const CHANGE_PORT_FLAG: u32 = 0x0000_0002;
-
-/// Fine-grained NAT mapping and filtering behavior classification.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Default)]
-#[serde(rename_all = "snake_case")]
-pub enum DetailedNatType {
-    OpenInternet,
-    FullCone,
-    RestrictedCone,
-    PortRestrictedCone,
-    Symmetric,
-    UdpBlocked,
-    #[default]
-    Unknown,
-}
-
-impl DetailedNatType {
-    pub const fn can_assist_peer_relay(self) -> bool {
-        matches!(
-            self,
-            Self::OpenInternet | Self::FullCone | Self::RestrictedCone
-        )
-    }
-
-    pub const fn is_cone(self) -> bool {
-        matches!(
-            self,
-            Self::FullCone | Self::RestrictedCone | Self::PortRestrictedCone
-        )
-    }
-
-    pub const fn needs_birthday_punch(self) -> bool {
-        matches!(self, Self::Symmetric)
-    }
-
-    pub const fn to_coarse(self) -> NatType {
-        match self {
-            Self::OpenInternet => NatType::OpenInternet,
-            Self::FullCone | Self::RestrictedCone | Self::PortRestrictedCone => {
-                NatType::FullOrRestrictedCone
-            }
-            Self::Symmetric => NatType::Symmetric,
-            Self::UdpBlocked => NatType::UdpBlocked,
-            Self::Unknown => NatType::Unknown,
-        }
-    }
-}
-
-/// Port allocation stride inferred across distinct STUN server observations.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum NatStridePattern {
-    Fixed,
-    Sequential { delta: i32 },
-    Random,
-}
-
-/// Single verified STUN server reflexive observation.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct StunObservation {
-    pub server: SocketAddr,
-    pub mapped_addr: SocketAddr,
-    pub rtt_ms: u32,
-}
-
-/// Result of concurrent multi-STUN probing and NAT classification.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct ConcurrentStunReport {
-    pub local_addr: SocketAddr,
-    pub observations: Vec<StunObservation>,
-    pub nat_type: DetailedNatType,
-    pub stride: NatStridePattern,
-    pub change_ip_supported: bool,
-    pub change_port_supported: bool,
-    pub probes_attempted: usize,
-    pub probes_succeeded: usize,
-    pub best_rtt_ms: Option<u32>,
-}
 
 /// Encode an RFC 5389/5780 STUN Binding Request carrying a `CHANGE-REQUEST` attribute.
 pub fn encode_stun_change_request(tx_id: [u8; 12], change_ip: bool, change_port: bool) -> Vec<u8> {
@@ -173,6 +94,70 @@ pub async fn probe_stun_concurrent(
     probe_stun_with_filtering(sock, servers, None, total_timeout).await
 }
 
+/// Probe `>= 2` STUN servers in strict send order over a `TraversalSocket` to accurately
+/// distinguish `EndpointIndependent` (Cone) from `AddressPortDependent` (Symmetric) and
+/// measure deterministic sequential `port_stride`.
+pub async fn probe_stun_ordered_socket(
+    sock: &TraversalSocket,
+    servers: &[SocketAddr],
+    per_probe_timeout: Duration,
+) -> ConcurrentStunReport {
+    let local_addr = sock
+        .local_addr()
+        .unwrap_or_else(|_| SocketAddr::new(IpAddr::V4(Ipv4Addr::UNSPECIFIED), 0));
+    let mut observations = Vec::with_capacity(servers.len());
+    let mut best_rtt: Option<u32> = None;
+    let mut buf = [0u8; 1500];
+
+    for &srv in servers {
+        let mut tx_id = [0u8; 12];
+        if getrandom::fill(&mut tx_id).is_err() {
+            continue;
+        }
+        let pkt = StunPacket::binding_request(tx_id).encode();
+        let started = Instant::now();
+        if sock.send_to(&pkt, srv).await.is_err() {
+            continue;
+        }
+        let deadline = started + per_probe_timeout;
+        while let Some(rem) = deadline.checked_duration_since(Instant::now()) {
+            match timeout(rem, sock.recv_from(&mut buf)).await {
+                Ok(Ok((n, _src))) => {
+                    if let Ok(resp) = StunPacket::decode(&buf[..n])
+                        && resp.msg_type == STUN_BINDING_SUCCESS
+                        && resp.transaction_id == tx_id
+                        && let Some(mapped) = resp.xor_mapped_addr
+                    {
+                        let rtt_ms = started.elapsed().as_millis() as u32;
+                        best_rtt = Some(best_rtt.map_or(rtt_ms, |prev| prev.min(rtt_ms)));
+                        observations.push(StunObservation {
+                            server: srv,
+                            mapped_addr: mapped,
+                            rtt_ms,
+                        });
+                        break;
+                    }
+                }
+                _ => break,
+            }
+        }
+    }
+
+    let (nat_type, stride) =
+        classify_detailed_nat(local_addr, &observations, false, false, servers.len());
+    ConcurrentStunReport {
+        local_addr,
+        probes_succeeded: observations.len(),
+        observations,
+        nat_type,
+        stride,
+        change_ip_supported: false,
+        change_port_supported: false,
+        probes_attempted: servers.len(),
+        best_rtt_ms: best_rtt,
+    }
+}
+
 /// Concurrent multi-STUN probe with optional RFC 5780 CHANGE-REQUEST filtering tests to
 /// distinguish `FullCone`, `RestrictedCone`, and `PortRestrictedCone`.
 pub async fn probe_stun_with_filtering(
@@ -184,19 +169,19 @@ pub async fn probe_stun_with_filtering(
     let local_addr = sock
         .local_addr()
         .unwrap_or_else(|_| SocketAddr::new(IpAddr::V4(Ipv4Addr::UNSPECIFIED), 0));
-    let mut pending: VecMap<[u8; 12], (SocketAddr, Instant)> = VecMap::new();
-    for &srv in servers {
+    let mut pending: VecMap<[u8; 12], (usize, SocketAddr, Instant)> = VecMap::new();
+    for (idx, &srv) in servers.iter().enumerate() {
         let mut tx_id = [0u8; 12];
         if getrandom::fill(&mut tx_id).is_err() {
             continue;
         }
         let pkt = StunPacket::binding_request(tx_id).encode();
         if sock.send_to(&pkt, srv).await.is_ok() {
-            pending.insert(tx_id, (srv, Instant::now()));
+            pending.insert(tx_id, (idx, srv, Instant::now()));
         }
     }
 
-    let mut observations = Vec::with_capacity(servers.len());
+    let mut indexed: Vec<(usize, StunObservation)> = Vec::with_capacity(servers.len());
     let mut best_rtt: Option<u32> = None;
     let deadline = Instant::now() + total_timeout;
     let mut buf = [0u8; 1500];
@@ -210,20 +195,25 @@ pub async fn probe_stun_with_filtering(
                 if let Ok(resp) = StunPacket::decode(&buf[..n])
                     && resp.msg_type == STUN_BINDING_SUCCESS
                     && let Some(mapped) = resp.xor_mapped_addr
-                    && let Some((srv, started)) = pending.remove(&resp.transaction_id)
+                    && let Some((idx, srv, started)) = pending.remove(&resp.transaction_id)
                 {
                     let rtt_ms = started.elapsed().as_millis() as u32;
                     best_rtt = Some(best_rtt.map_or(rtt_ms, |prev| prev.min(rtt_ms)));
-                    observations.push(StunObservation {
-                        server: srv,
-                        mapped_addr: mapped,
-                        rtt_ms,
-                    });
+                    indexed.push((
+                        idx,
+                        StunObservation {
+                            server: srv,
+                            mapped_addr: mapped,
+                            rtt_ms,
+                        },
+                    ));
                 }
             }
             _ => break,
         }
     }
+    flx_core::compact_sort_by_key(&mut indexed, |(idx, _)| *idx);
+    let observations: Vec<StunObservation> = indexed.into_iter().map(|(_, obs)| obs).collect();
 
     let mut change_ip_ok = false;
     let mut change_port_ok = false;
@@ -289,58 +279,4 @@ async fn send_change_probe(
         }
     }
     false
-}
-
-/// Pure classifier returning `(DetailedNatType, NatStridePattern)`.
-pub fn classify_detailed_nat(
-    local_addr: SocketAddr,
-    observations: &[StunObservation],
-    change_ip_ok: bool,
-    change_port_ok: bool,
-    probes_attempted: usize,
-) -> (DetailedNatType, NatStridePattern) {
-    if probes_attempted == 0 {
-        return (DetailedNatType::Unknown, NatStridePattern::Fixed);
-    }
-    if observations.is_empty() {
-        return (DetailedNatType::UdpBlocked, NatStridePattern::Fixed);
-    }
-    let unique_mapped: VecSet<SocketAddr> = observations.iter().map(|o| o.mapped_addr).collect();
-    if unique_mapped.len() >= 2 {
-        let stride = infer_port_stride(observations);
-        return (DetailedNatType::Symmetric, stride);
-    }
-    let mapped = observations[0].mapped_addr;
-    if mapped == local_addr && is_globally_routable_ip(mapped.ip()) {
-        return (DetailedNatType::OpenInternet, NatStridePattern::Fixed);
-    }
-    if change_ip_ok {
-        return (DetailedNatType::FullCone, NatStridePattern::Fixed);
-    }
-    if change_port_ok {
-        return (DetailedNatType::RestrictedCone, NatStridePattern::Fixed);
-    }
-    (DetailedNatType::PortRestrictedCone, NatStridePattern::Fixed)
-}
-
-/// Infer port allocation stride from ordered multi-STUN observations.
-pub fn infer_port_stride(observations: &[StunObservation]) -> NatStridePattern {
-    if observations.len() < 2 {
-        return NatStridePattern::Fixed;
-    }
-    let ports: Vec<i32> = observations
-        .iter()
-        .map(|o| i32::from(o.mapped_addr.port()))
-        .collect();
-    if ports.iter().all(|&p| p == ports[0]) {
-        return NatStridePattern::Fixed;
-    }
-    let first_delta = ports[1] - ports[0];
-    if first_delta != 0
-        && first_delta.abs() <= 64
-        && ports.windows(2).all(|w| w[1] - w[0] == first_delta)
-    {
-        return NatStridePattern::Sequential { delta: first_delta };
-    }
-    NatStridePattern::Random
 }

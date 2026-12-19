@@ -140,9 +140,24 @@ pub use nat_birthday::{
     generate_birthday_candidate_ports,
 };
 pub use nat_traversal::{
-    ConcurrentStunReport, DetailedNatType, NatStridePattern, STUN_ATTR_CHANGE_REQUEST,
-    StunObservation, classify_detailed_nat, decode_stun_change_request, encode_stun_change_request,
-    infer_port_stride, probe_stun_concurrent, probe_stun_with_filtering,
+    CircleBorrowFallback, ConcurrentStunReport, DeliveredTraversalFrame, DetailedNatType,
+    DoubleSymmetricConfig, DoubleSymmetricPeer, DoubleSymmetricPeerTelemetry,
+    DoubleSymmetricSession, DoubleSymmetricTelemetry, MAX_PORT_MAPPING_LEASE_SECS,
+    MAX_PORT_MAPPING_PROBE_TIMEOUT, MAX_PREDICTED_PORTS_PER_ROUND, MAX_PREDICTED_PUNCH_ROUNDS,
+    MAX_TOTAL_PUNCH_PROBES, MAX_TRAVERSAL_DATAGRAM_BYTES, MAX_TRAVERSAL_PAYLOAD_BYTES,
+    MIN_PORT_MAPPING_LEASE_SECS, NAT_GATEWAY_ENVELOPE_LEN, NAT_GATEWAY_ENVELOPE_MAGIC,
+    NAT_TRAVERSAL_AEAD_TAG_LEN, NAT_TRAVERSAL_HEADER_LEN, NAT_TRAVERSAL_MAGIC,
+    NAT_TRAVERSAL_VERSION, NatMappingBehavior, NatPmpMapResponse, NatPmpResultCode,
+    NatStridePattern, NatTraversalError, NatTraversalFrame, NatTraversalFrameKind, PcpMapResponse,
+    PcpResultCode, PeerPunchTarget, PortMappingLease, PortMappingLeaseManager,
+    PortMappingProbeOutcome, PortPredictionBudget, PunchRole, STUN_ATTR_CHANGE_REQUEST,
+    StunObservation, SymmetricPortPredictor, TraversalRelayHeader, TraversalSendReceipt,
+    TraversalSocket, TraversalTransportPath, classify_detailed_nat, compute_predicted_port_window,
+    decode_gateway_frame, decode_nat_pmp_udp_response_detailed, decode_pcp_map_response_detailed,
+    decode_stun_change_request, derive_traversal_circle_tag, encode_gateway_frame,
+    encode_nat_pmp_udp_response, encode_pcp_map_response, encode_stun_change_request,
+    infer_port_stride, peek_traversal_relay_header, probe_stun_concurrent,
+    probe_stun_ordered_socket, probe_stun_with_filtering,
 };
 pub use onion::{
     MAX_ONION_HOPS, MIN_ONION_HOPS, ONION_HEADER_LEN, ONION_VERSION, OnionError, OnionHopSpec,
