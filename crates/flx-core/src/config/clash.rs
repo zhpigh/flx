@@ -9,7 +9,7 @@ use std::collections::BTreeMap;
 
 use crate::config::clash_providers::{
     ClashProxyProvider, ClashRuleProvider, ProviderSourceType, RuleProviderBehavior,
-    validate_dialer_proxy_chains_with_groups, validate_provider_relative_path,
+    validate_dialer_proxy_chains_checked, validate_provider_relative_path,
 };
 use crate::config::clash_rules::parse_clash_rule_line;
 use crate::config::clash_yaml::{
@@ -70,13 +70,25 @@ pub fn parse_clash_yaml_report(text: &str) -> Result<ImportReport, ConfigError> 
         }
     }
 
-    let dialer_chains = validate_dialer_proxy_chains_with_groups(&nodes, &proxy_groups)?;
-
     let mut proxy_providers = Vec::new();
     if let Some(pp_lines) = sections.get("proxy-providers") {
         for (name, map) in parse_yaml_named_maps(pp_lines, MAX_SUBSCRIPTION_NODES)? {
             proxy_providers.push(build_proxy_provider(name, &map)?);
         }
+    }
+
+    let (dialer_chains, missing_upstreams) =
+        validate_dialer_proxy_chains_checked(&nodes, &proxy_groups, proxy_providers.is_empty())?;
+    for (idx, node_name) in missing_upstreams.into_iter().enumerate() {
+        push_import_warning(
+            &mut import_warnings,
+            ImportWarning::sanitized(
+                ImportWarningCode::DialerProxyInvalid,
+                idx,
+                Some(&node_name),
+                "dialer-proxy upstream pending provider resolution",
+            ),
+        );
     }
 
     let mut rule_providers = Vec::new();

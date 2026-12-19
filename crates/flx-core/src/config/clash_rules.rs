@@ -131,19 +131,23 @@ pub fn parse_rule_provider_payload(
         match behavior {
             RuleProviderBehavior::Domain => {
                 if let Some(suf) = item.strip_prefix("+.").or_else(|| item.strip_prefix('.')) {
-                    if !suf.is_empty() {
+                    let clean = suf.to_ascii_lowercase();
+                    if is_valid_rule_domain(&clean) {
                         rules.push(RouteRule {
                             id: rule_id,
-                            expr: RuleExpr::DomainSuffix(suf.to_ascii_lowercase()),
+                            expr: RuleExpr::DomainSuffix(clean),
                             outbound: target.clone(),
                         });
                     }
                 } else {
-                    rules.push(RouteRule {
-                        id: rule_id,
-                        expr: RuleExpr::DomainExact(item.to_ascii_lowercase()),
-                        outbound: target.clone(),
-                    });
+                    let clean = item.to_ascii_lowercase();
+                    if is_valid_rule_domain(&clean) {
+                        rules.push(RouteRule {
+                            id: rule_id,
+                            expr: RuleExpr::DomainExact(clean),
+                            outbound: target.clone(),
+                        });
+                    }
                 }
             }
             RuleProviderBehavior::IpCidr => {
@@ -173,4 +177,14 @@ pub fn parse_rule_provider_payload(
         }
     }
     Ok(rules)
+}
+
+fn is_valid_rule_domain(s: &str) -> bool {
+    !s.is_empty()
+        && s.len() <= 253
+        && !s.starts_with('.')
+        && !s.ends_with('.')
+        && !s.contains("..")
+        && s.bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'.' || b == b'_')
 }

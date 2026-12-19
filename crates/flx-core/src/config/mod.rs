@@ -1,4 +1,7 @@
 pub mod clash;
+mod clash_dialer;
+mod clash_group_types;
+pub mod clash_groups;
 pub mod clash_providers;
 pub mod clash_rules;
 mod clash_yaml;
@@ -328,12 +331,10 @@ impl Profile {
         }
         canonicalize_bcp47(trimmed).ok_or_else(|| ConfigError::InvalidLocale(raw.to_string()))
     }
-
     /// Update theme preference strictly within `system | light | dark`.
     pub fn set_theme(&mut self, theme: ThemeMode) {
         self.theme = theme;
     }
-
     /// Update locale preference after validating `"system"` or BCP-47 tag.
     pub fn set_locale(&mut self, raw: &str) -> Result<String, ConfigError> {
         let validated = Self::validate_locale_pref(raw)?;
@@ -368,12 +369,10 @@ impl Profile {
         let body = crate::to_pretty_json_string(self)?;
         write_atomic_restricted_file_checked(path, body.as_bytes(), is_valid_profile_bytes)
     }
-
     /// Load and validate profile from a JSON file with RSI #09 `.bak` recovery & sanitization.
     pub fn load_from_file(path: &Path) -> Result<Self, ConfigError> {
         load_profile_with_recovery(path).map(|(profile, _)| profile)
     }
-
     /// Load and validate profile, returning explicit `.bak` recovery & sanitization metadata.
     pub fn load_from_file_with_recovery(
         path: &Path,
@@ -381,7 +380,6 @@ impl Profile {
         load_profile_with_recovery(path)
     }
 }
-
 #[derive(Debug, Error)]
 pub enum ConfigError {
     #[error("invalid value for {field}: {value}")]

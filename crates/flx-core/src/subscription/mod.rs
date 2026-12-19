@@ -11,6 +11,10 @@ pub mod deeplink;
 pub mod guard;
 pub mod normalize;
 mod normalize_proto;
+pub mod provider_cache;
+pub mod provider_http;
+mod provider_slot;
+mod provider_types;
 pub mod singbox;
 mod singbox_opts;
 mod singbox_rules;
@@ -44,6 +48,7 @@ pub use normalize::{
     PortRange, normalize_alpn_str, normalize_protocol_node, parse_bounded_timeout_ms,
     parse_port_ranges,
 };
+pub use provider_cache::*;
 pub use singbox::{parse_singbox_json_report, parse_singbox_json_value};
 pub use sip008::{is_sip008_json_root, parse_sip008_json_report, parse_sip008_json_value};
 pub use warnings::{
@@ -118,12 +123,11 @@ pub struct SubscriptionImportResult {
 }
 
 impl SubscriptionImportResult {
-    /// Convert all representable imported rules into executable `flx-core` `RouteRule`s.
     pub fn to_route_rules(&self) -> Vec<RouteRule> {
         self.rules
             .iter()
             .enumerate()
-            .filter_map(|(idx, r)| r.to_route_rule(format!("sub-rule-{idx}")))
+            .filter_map(|(i, r)| r.to_route_rule(format!("sub-rule-{i}")))
             .collect()
     }
 }
@@ -185,14 +189,10 @@ fn detect_plain_format(trimmed: &str) -> Option<SubscriptionFormat> {
     None
 }
 
-/// Unified zero-friction auto-detecting subscription importer with strict security defaults:
-/// - Enforces 1 MiB payload cap, 2048 node cap, 4096 rule cap
-/// - Rejects control characters & illegal/non-global SSRF hosts (`is_non_global_ipv6` / `extract_canonical_host`)
-/// - Extracts provider info pseudo-nodes (`Traffic Reset:`, `剩余流量`, `过期时间`, etc.) to `info_metadata`
+/// Unified zero-friction auto-detecting subscription importer with strict security defaults.
 pub fn import_subscription_auto(raw: &str) -> Result<SubscriptionImportResult, ConfigError> {
     import_subscription_with_options(raw, SubscriptionImportOptions::default())
 }
-
 /// Unified auto-detecting importer with configurable safety/filtering options.
 #[inline(never)]
 pub fn import_subscription_with_options(
@@ -207,14 +207,12 @@ pub fn import_subscription_with_options(
     }
     if raw.contains('\0') {
         return Err(ConfigError::ParseError(
-            "subscription payload contains forbidden NUL byte".to_string(),
+            "subscription payload contains forbidden NUL byte".into(),
         ));
     }
     let trimmed = strip_bom_trim(raw);
     if trimmed.is_empty() {
-        return Err(ConfigError::ParseError(
-            "empty subscription payload".to_string(),
-        ));
+        return Err(ConfigError::ParseError("empty subscription payload".into()));
     }
 
     let (format, report, bytes_used, bytes_remaining) = parse_auto_raw(trimmed, cap)?;

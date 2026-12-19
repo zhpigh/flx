@@ -1,21 +1,22 @@
 //! Clash/Mihomo `dialer-proxy` chain cycle validation and `proxy-providers` / `rule-providers`
 //! declarations with strict anti-traversal path confinement.
 
-use crate::vec_map::VecMap;
 use std::fs;
 use std::io::{Error, ErrorKind};
 use std::path::{Component, Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
+use crate::config::ConfigError;
+pub use crate::config::clash_dialer::{
+    DialerProxyChain, MAX_DIALER_CHAIN_HOPS, resolve_dialer_via_hops, validate_dialer_proxy_chains,
+    validate_dialer_proxy_chains_checked, validate_dialer_proxy_chains_strict,
+    validate_dialer_proxy_chains_with_groups,
+};
 pub use crate::config::clash_rules::{
     clash_rule_to_route_rule, parse_clash_rule_line, parse_rule_provider_payload,
 };
-use crate::config::surge::SurgeProxyGroup;
-use crate::config::{ConfigError, OutboundNode};
 
-/// Maximum permitted hops in a `dialer-proxy` proxy chain before rejecting as excessive.
-pub const MAX_DIALER_CHAIN_HOPS: usize = 8;
 /// Maximum permitted provider relative path length.
 pub const MAX_PROVIDER_PATH_LEN: usize = 256;
 /// Maximum rules imported from a single `rule-providers` payload (OOM guard).
@@ -86,127 +87,6 @@ pub struct ClashRuleProvider {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub path: Option<String>,
     pub interval_secs: u64,
-}
-
-/// Validated `dialer-proxy` hop chain resolved from Clash `proxies:` entries.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct DialerProxyChain {
-    pub node_name: String,
-    pub hops: Vec<String>,
-}
-
-/// Validate `dialer-proxy` links across all parsed nodes and reject self-loops,
-/// multi-hop cycles, duplicate names, or chains deeper than `MAX_DIALER_CHAIN_HOPS`.
-pub fn validate_dialer_proxy_chains(
-    nodes: &[OutboundNode],
-) -> Result<Vec<DialerProxyChain>, ConfigError> {
-    validate_dialer_proxy_chains_with_groups(nodes, &[])
-}
-
-/// Validate `dialer-proxy` and `proxy-groups` dependency graph for direct/indirect cycles,
-/// duplicate proxy/group names, and chains deeper than `MAX_DIALER_CHAIN_HOPS`.
-pub fn validate_dialer_proxy_chains_with_groups(
-    nodes: &[OutboundNode],
-    groups: &[SurgeProxyGroup],
-) -> Result<Vec<DialerProxyChain>, ConfigError> {
-    let mut seen_names: Vec<&str> = Vec::new();
-    let mut next_hop: VecMap<&str, &str> = VecMap::new();
-    let mut edges: VecMap<&str, Vec<&str>> = VecMap::new();
-
-    for node in nodes {
-        let name = node.name.trim();
-        if seen_names.contains(&name) {
-            return Err(ConfigError::ParseError(format!(
-                "duplicate proxy or group name detected: '{name}'"
-            )));
-        }
-        seen_names.push(name);
-        if let Some(dp) = node
-            .transport_options
-            .get("dialer_proxy")
-            .or_else(|| node.transport_options.get("dialer-proxy"))
-            .map(String::as_str)
-            .map(str::trim)
-            .filter(|s| !s.is_empty())
-        {
-            next_hop.insert(name, dp);
-            edges.entry(name).or_default().push(dp);
-        }
-    }
-    for group in groups {
-        let gname = group.name.trim();
-        if seen_names.contains(&gname) {
-            return Err(ConfigError::ParseError(format!(
-                "duplicate proxy or group name detected: '{gname}'"
-            )));
-        }
-        seen_names.push(gname);
-        let members: Vec<&str> = group
-            .members
-            .iter()
-            .map(|m| m.trim())
-            .filter(|m| !m.is_empty())
-            .collect();
-        edges.entry(gname).or_default().extend(members);
-    }
-
-    let mut stack: Vec<&str> = Vec::new();
-    for &start in edges.keys() {
-        stack.clear();
-        stack.push(start);
-        dfs_check_cycle_and_depth(start, &edges, &mut stack)?;
-    }
-
-    let mut chains = Vec::new();
-    for node in nodes {
-        let name = node.name.trim();
-        let Some(&first_hop) = next_hop.get(name) else {
-            continue;
-        };
-        let mut hops = Vec::new();
-        let mut cur = first_hop;
-        loop {
-            hops.push(cur.to_string());
-            match next_hop.get(cur) {
-                Some(&nxt) => cur = nxt,
-                None => break,
-            }
-        }
-        chains.push(DialerProxyChain {
-            node_name: name.to_string(),
-            hops,
-        });
-    }
-    Ok(chains)
-}
-
-fn dfs_check_cycle_and_depth<'a>(
-    cur: &'a str,
-    edges: &VecMap<&'a str, Vec<&'a str>>,
-    stack: &mut Vec<&'a str>,
-) -> Result<(), ConfigError> {
-    let Some(neighbors) = edges.get(cur) else {
-        return Ok(());
-    };
-    for &nxt in neighbors {
-        if stack.contains(&nxt) {
-            stack.push(nxt);
-            return Err(ConfigError::ParseError(format!(
-                "dialer-proxy cycle detected: {}",
-                stack.join(" -> ")
-            )));
-        }
-        if stack.len() > MAX_DIALER_CHAIN_HOPS {
-            return Err(ConfigError::ParseError(format!(
-                "dialer-proxy chain for '{}' exceeds max hops ({MAX_DIALER_CHAIN_HOPS})",
-                stack[0]
-            )));
-        }
-        stack.push(nxt);
-        dfs_check_cycle_and_depth(nxt, edges, stack)?;
-        stack.pop();
-    }
-    Ok(())
 }
 
 /// Strictly validate a relative provider cache/file path to defeat path traversal (`../`,

@@ -28,6 +28,8 @@ pub enum ImportWarningCode {
     ControlCharRejected,
     ReservedOutboundName,
     LegacyWeakCrypto,
+    ProviderRefreshFailed,
+    DialerProxyInvalid,
 }
 
 impl ImportWarningCode {
@@ -41,6 +43,8 @@ impl ImportWarningCode {
             Self::ControlCharRejected => "control_char_rejected",
             Self::ReservedOutboundName => "reserved_outbound_name",
             Self::LegacyWeakCrypto => "legacy_weak_crypto",
+            Self::ProviderRefreshFailed => "provider_refresh_failed",
+            Self::DialerProxyInvalid => "dialer_proxy_invalid",
         }
     }
 }

@@ -36,9 +36,17 @@ pub struct ImportReport {
     pub proxy_groups: Vec<SurgeProxyGroup>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub rules: Vec<SurgeRule>,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[serde(
+        default,
+        skip_serializing_if = "Vec::is_empty",
+        serialize_with = "serialize_redacted_proxy_providers"
+    )]
     pub proxy_providers: Vec<ClashProxyProvider>,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[serde(
+        default,
+        skip_serializing_if = "Vec::is_empty",
+        serialize_with = "serialize_redacted_rule_providers"
+    )]
     pub rule_providers: Vec<ClashRuleProvider>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub dialer_chains: Vec<DialerProxyChain>,
@@ -62,6 +70,40 @@ fn serialize_redacted_nodes<S: Serializer>(
 ) -> Result<S::Ok, S::Error> {
     let views: Vec<_> = nodes.iter().map(OutboundNode::to_redacted_view).collect();
     views.serialize(serializer)
+}
+
+fn serialize_redacted_proxy_providers<S: Serializer>(
+    providers: &[ClashProxyProvider],
+    serializer: S,
+) -> Result<S::Ok, S::Error> {
+    let redacted: Vec<ClashProxyProvider> = providers
+        .iter()
+        .map(|p| {
+            let mut copy = p.clone();
+            if copy.url.is_some() {
+                copy.url = Some("[REDACTED]".to_string());
+            }
+            copy
+        })
+        .collect();
+    redacted.serialize(serializer)
+}
+
+fn serialize_redacted_rule_providers<S: Serializer>(
+    providers: &[ClashRuleProvider],
+    serializer: S,
+) -> Result<S::Ok, S::Error> {
+    let redacted: Vec<ClashRuleProvider> = providers
+        .iter()
+        .map(|p| {
+            let mut copy = p.clone();
+            if copy.url.is_some() {
+                copy.url = Some("[REDACTED]".to_string());
+            }
+            copy
+        })
+        .collect();
+    redacted.serialize(serializer)
 }
 
 /// Inspect a list of imported nodes and produce explicit `LegacyWeakCryptoWarning` entries
